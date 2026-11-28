@@ -5,7 +5,7 @@
    together to a second row on the right. The real web/ UI runs in headless Edge. Skipped without Edge. */
 const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),os=require('node:os'),path=require('node:path');
 const {startService,startWeb,startEdge}=require('./library-views-perf.cjs');
-const sleep=ms=>new Promise(r=>setTimeout(r,ms)),CI=!!process.env.CI;
+const sleep=ms=>new Promise(r=>setTimeout(r,ms)),CI=!!(process.env.CI||process.env.GITHUB_ACTIONS);
 const hasEdge=[process.env.MEGULIT_EDGE,'C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe','C:\\Program Files\\Microsoft\\Edge\\Application\\msedge.exe'].some(p=>p&&fs.existsSync(p));
 const PROBE=err=>`(async()=>{const old=document.querySelector('#reader-notice [data-reader-diagnostics]');old&&old.remove();window.__megulitTest.readerNotice(${JSON.stringify(err)},2);await new Promise(r=>setTimeout(r,300));
  const p=document.querySelector('#reader-notice'),q=n=>n.getBoundingClientRect(),lines=n=>Math.round(q(n).height/parseFloat(getComputedStyle(n).lineHeight==='normal'?parseFloat(getComputedStyle(n).fontSize)*1.4:getComputedStyle(n).lineHeight));
