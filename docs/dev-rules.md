@@ -15,7 +15,7 @@
 
 - 完整构建：`.\Build.ps1 -Check`，需要 Rust、Node.js 和 .NET 的 `csc`。环境问题可运行 `tools/check-env.ps1` 诊断。
 - 本地应只运行与改动相关的测试：`.\Build.ps1 -TestsChanged`（按与 `origin/main` 的差异选择测试），或 `node --test validation/<文件>.test.cjs`。全量测试由 CI 执行。
-- 测试的临时文件（无头 Edge 的配置目录、假游戏库等）可以放到别的盘：在本机用户环境变量里设 `MEGULIT_TEST_TMP`，指向一个空目录或者还不存在的目录。用 `os.tmpdir()` 的测试、helper 和截图工具，文件开头都要 `require('./helpers/test-tmp.cjs')`，`validation/test-tmp.test.cjs` 会检查。这个 helper 在 CI 以外把 TEMP、TMP 指到这个目录，并清掉崩溃的测试留下、超过 12 小时的残留。没设这个变量，或者在 CI 上，照旧用系统临时目录。
+- 测试的临时文件（无头 Edge 的配置目录、假游戏库等）可以放到别的盘：在本机用户环境变量里设 `MEGULIT_TEST_TMP`。用 `os.tmpdir()` 的测试、helper 和截图工具，文件开头都要 `require('./helpers/test-tmp.cjs')`，`validation/test-tmp.test.cjs` 会检查。这个 helper 在 CI 以外让每个测试进程在 `MEGULIT_TEST_TMP` 下面建一个自己的、带标记的 `megulit-run-*` 子目录，把 TEMP、TMP 指到那里，进程退出时删掉。崩溃的测试留下的子目录，等超过 12 小时、建它的进程也已经结束，下次运行时会清掉。只删带标记的子目录，`MEGULIT_TEST_TMP` 里别的东西一律不碰。没设这个变量，或者在 CI 上，照旧用系统临时目录。
 - 修改原生代码时，须运行 `native/native-builds.json` 中对应组件的自测；修改 HookBridge 时须运行 `--self-test` 且退出码为 0；并运行 `node tools/native-stale.cjs` 确认二进制不早于源码。
 
 ### 缺陷修复与回归测试
