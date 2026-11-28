@@ -57,6 +57,10 @@ module.exports={
   orphanDraw:true,
  },
  page:{
+  /* 2026-11-29 (Ciel, 群友: 上一句不刷走) the text stream's own page rules (core/page-text.cjs: a page drawn again, a sentence continued after a
+     comma) may keep earlier lines on the reader's page; false = this engine's text box holds one sentence and clears it at each click,
+     whatever its stream resends (an engine declaration; a player's ADV pick, page.presentation, does not touch it). true = the kernel */
+  textPages:true,
   /* KiriKiri: a message layer cleared by the game (KAG [cm], MessageLayer.clear) after its line was reported takes that line off the
      placement (the reader never redraws a line the game has cleared); false = kernel: nothing is said at a clear */
   reportClear:false,

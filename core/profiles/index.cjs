@@ -94,7 +94,7 @@ function copyPrints(input){const exe=String(input.exe||'');if(!exe||!path.isAbso
  printMemo.set(k,out);return out;}
 const OUTSIDE=[['sharedGame','shared-game'],['shared','shared'],['auto','auto'],['officialGame','official-game'],['official','official'],['verifiedLocal','verified-local'],['stepDown','stepdown']];
 function profileFor(input={}){input=input||{};const hit=findGame(input);const game=hit?.game||null;const {clean}=require('./domains.cjs');
- const engine=engineId(input.engine)||engineId(game?.engine)||'';const eng=loadEngine(engine);
+ const engine=engineId(input.engine)||engineId(game?.engine)||(input.folder?lunaEngine(input.folder):'');const eng=loadEngine(engine);
   let s=clone(DEFAULTS);const layers=['core'],rejected=[];if(eng){s=merge(s,clone(eng.settings||{}));layers.push('engine');}
  /* a repository game file, or a skeleton seed (identity + pinned values: under this PC's calibration, the gate decides) */
  if(game&&(!game.seed||game.status==='skeleton')){s=merge(s,clone(game.settings||{}));layers.push(game.seed?'seed-skeleton':'game');}
@@ -136,6 +136,12 @@ function get(p,key,fallback){let v=p;for(const k of String(key).split('.')){if(v
 /* the language block of a profile for the source language the reader reads ('ja', 'en', 'zh-Hans' -> 'zh-Hans', else 'zh'), {} when the
    profile has none: the caller then keeps the language-free settings */
 function forLang(p,tag){const L=p?.lang||{};const t=String(tag||'ja');return L[t]||L[t.split('-')[0]]||{};}
+/* 2026-11-29 a game folder the library names no engine for: the engine file that declares a LunaHook engine class (`lunaHook`) whose
+   static check matches the folder (services/original-engines/registry.cjs lunaHook). Only engine files that declare one take part, so
+   every other engine keeps the library's answer alone. '' when none */
+function lunaEngine(dir){if(!dir)return '';const owners=[];for(const f of readDir(ENGINE_DIR)){const e=loadEngine(f.slice(0,-4));if(Array.isArray(e?.lunaHook)&&e.lunaHook.length)owners.push(e);}if(!owners.length)return '';
+ let hits=[];try{hits=require('../../services/original-engines/registry.cjs').lunaHook(dir);}catch{return '';}
+ for(const h of hits){const e=owners.find(o=>o.lunaHook.includes(h.cls));if(e)return e.engine;}return '';}
 /* the RegExps of choice.filters (bad sources are skipped) */
 function choiceFilters(p){const out=[];for(const src of get(p,'choice.filters',[]))try{out.push(new RegExp(String(src),'u'));}catch{}return out;}
-module.exports={DEFAULTS,OPEN,forLang,profileFor,merge,apply,known,engineId,matchScore,findGame,games,loadEngine,unknownKeys,traceLine,get,choiceFilters,reload,GENERIC_EXE,ENGINE_DIR,GAME_DIR};
+module.exports={DEFAULTS,OPEN,forLang,profileFor,merge,apply,known,engineId,lunaEngine,matchScore,findGame,games,loadEngine,unknownKeys,traceLine,get,choiceFilters,reload,GENERIC_EXE,ENGINE_DIR,GAME_DIR};
