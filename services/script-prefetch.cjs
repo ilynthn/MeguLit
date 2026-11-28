@@ -26,10 +26,12 @@ async function ahead(reader,{count=AHEAD}={}){
   // A local model is used only when it is already running; prefetch never starts a download.
   try{await reader.localReady?.(options,null,()=>false);}catch{return 0;}
   const {normalizeTranslation}=require('../core/translation-format.cjs');
-  for(const item of provider.upcoming(count)){
+  for(const item of provider.upcoming(count,options.contextLines)){
    if(provider.fill.has(item.text))continue;
-   t.service.clearContext?.();for(const line of item.context)t.service.observeSource?.(line);
-   /* 2026-11-16 (死に逝く君、館に芽吹く憎悪: 「然后%p-1;%fMS 哥特;——」): a script line's engine tags never go to the translator */const source=require('../core/language-tracks.cjs').engineMarkup(item.text);let text='';try{text=normalizeTranslation(await t.service.translate(source,options,()=>true));}catch{break;}
+   /* the context lines and the line itself numbered by their place in the script (core/providers.cjs observeSource), so the window
+      is aligned the same way for every line of a stretch and the provider's prefix cache applies */
+   t.service.clearContext?.();item.context.forEach((line,k)=>t.service.observeSource?.(line,item.contextAt?.[k]));
+   /* 2026-11-16 (死に逝く君、館に芽吹く憎悪: 「然后%p-1;%fMS 哥特;——」): a script line's engine tags never go to the translator */const source=require('../core/language-tracks.cjs').engineMarkup(item.text);t.service.observeSource?.(source,item.at);let text='';try{text=normalizeTranslation(await t.service.translate(source,options,()=>true));}catch{break;}
    if(!text)continue;provider.fill.set(item.text,text);if(provider===reader.gal?.hooks?.originalText)reader.embedCached?.(item.text,text,{language:options.learnerLanguage==='en'?'en':'',source:'machine'});done++;
   }
  }finally{t.running=false;}

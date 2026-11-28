@@ -3,9 +3,10 @@ const budget=require('../services/background-budget.cjs');
 const tmp=path.join(os.tmpdir(),'cpu-budget-'+process.pid);fs.mkdirSync(tmp,{recursive:true});test.after(()=>fs.rmSync(tmp,{recursive:true,force:true}));
 test('real maintenance worker asks the service again after input activity and cannot trust its own playing closure',async()=>{
  const source=`const {parentPort}=require('node:worker_threads');require(${JSON.stringify(require.resolve('../services/background-budget.cjs'))}).wait('root',{delay:5}).then(ok=>parentPort.postMessage({done:ok}));`;
+ /* the deadline only ends a hung worker: starting a worker thread on a loaded CI runner alone took over 3 s */
  const worker=new Worker(source,{eval:true,workerData:{backgroundBudget:true}});let checks=0;
  budget.attach(worker,'root',{allowed:async()=>++checks>=2});
- try{const result=await new Promise((resolve,reject)=>{const timer=setTimeout(()=>reject(Error('worker permission timeout')),3000);worker.on('message',m=>{if(m.done){clearTimeout(timer);resolve(m);}});worker.on('error',reject);});assert.equal(result.done,true);assert.equal(checks,2);}finally{await worker.terminate();}
+ try{const result=await new Promise((resolve,reject)=>{const timer=setTimeout(()=>reject(Error('worker permission timeout')),30000);worker.on('message',m=>{if(m.done){clearTimeout(timer);resolve(m);}});worker.on('error',reject);});assert.equal(result.done,true);assert.equal(checks,2);}finally{await worker.terminate();}
 });
 test('automatic feed checks permission at start and before every package, retaining manual sync responsiveness',async()=>{
  const feed=require('../services/adapter-feed.cjs'),root=path.join(tmp,'feed');fs.mkdirSync(path.join(root,'data/config'),{recursive:true});fs.writeFileSync(path.join(root,'data/config/online.json'),JSON.stringify({relayUrl:'https://relay.test'}));

@@ -115,7 +115,7 @@
    'スライダーで即時プレビュー'],'取消':['Cancel','キャンセル'],'保存并应用':['Save & apply','保存して適用'],'阅读设置':['Reading settings','読書設定'],
   '启用中文翻译':['Enable translation','翻訳を有効化'],'背景全透明（绑定游戏后固定开启）':['Fully transparent background (always on when bound to a game)','背景を完全透過（ゲーム連携中は常にオン）'],'翻译引擎':['Translation engine',
    '翻訳エンジン'],'API 地址':['API URL','API アドレス'],'模型名':['Model','モデル名'],'Azure 区域':['Azure region','Azure リージョン'],'DeepL 接口':['DeepL plan','DeepL プラン'],'结合前文翻译':['Use previous lines as context',
-   '前の文を文脈として使う'],'参考前几句':['Context lines','参照する前文の数'],'免费':['Free','無料'],'翻译 API':['Translation APIs','翻訳 API'],'大模型':['LLMs','大規模言語モデル'],'本地 / 离线':['Local / offline',
+   '前の文を文脈として使う'],'参考前几句':['Context lines','参照する前文の数'],'上下文已加长到 40 句，可在这里调':['Context is now 40 lines; adjust it here','文脈を 40 文に増やしました。ここで調整できます'],'免费':['Free','無料'],'翻译 API':['Translation APIs','翻訳 API'],'大模型':['LLMs','大規模言語モデル'],'本地 / 离线':['Local / offline',
    'ローカル / オフライン'],'Google 免费':['Google (free)','Google（無料）'],'GPT / OpenAI 兼容接口（自定义地址）':['GPT / OpenAI-compatible (custom URL)','GPT / OpenAI 互換（任意のURL）'],'ID:密钥':['ID:Secret',
    'ID:シークレット'],
   '普通窗口译文外观（高级）':['Normal-window translation style (advanced)','通常ウィンドウの訳文スタイル（詳細）'],'自定义译文字体与颜色':['Custom translation font & color','訳文のフォントと色'],'颜色跟随 MeguLit 主题':['Follow MeguLit theme color',

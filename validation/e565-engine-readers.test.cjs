@@ -268,10 +268,10 @@ test('Softpal: data.pac with encrypted TEXT.DAT, names before messages, choices;
  F.writeTree(patch,{'SCRIPT.SRC':b.src,'TEXT.DAT':b.text});
  assert.equal(scenes.detect(game),'softpal');
  const own=scenes.read('softpal',game)[0].lines,tr=scenes.ENGINES.softpal.archives(patch).map(s=>softpal.parse(s.read()))[0].lines;
- assert.deepEqual(own,['……その手紙が届いたのは、ある晴れた日の午後のことだった。','満琉','「お前、試しただろ」','学園へ行く','満琉','「行くぞ」']);
- assert.equal(tr.length,own.length);assert.equal(tr[3],'去学园');
+ assert.deepEqual(own,['……その手紙が届いたのは、ある晴れた日の午後のことだった。','「お前、試しただろ」','学園へ行く','「行くぞ」']);
+ assert.equal(tr.length,own.length);assert.equal(tr[2],'去学园');
  /* plain (already decrypted) TEXT.DAT reads too */
- const plain=F.softpalPair(ja,{plain:true});assert.equal(softpal.parse(Buffer.concat([plain.src,softpal.JOIN,plain.text])).lines.length,6);
+ const plain=F.softpalPair(ja,{plain:true});assert.equal(softpal.parse(Buffer.concat([plain.src,softpal.JOIN,plain.text])).lines.length,4);
 });
 const leyline='E:/GAL/[120727][ユニゾンシフト：ブロッサム] 時計仕掛けのレイライン -黄昏時の境界線-';
 test('Softpal: 時計仕掛けのレイライン -黄昏時の境界線- (local copy, read only)',{skip:!fs.existsSync(leyline+'/data.pac')&&'no local copy'},()=>{

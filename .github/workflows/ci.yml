@@ -1,10 +1,14 @@
 name: CI
 
 on:
+  # HANDOFF.md / HANDOFF-done.md are the claim board, pushed straight to main many times a day; no test reads them, and a
+  # full run for each push kept the Windows runners queued (main runs waited about 84 minutes). Tag pushes ignore paths.
   push:
     branches: [main]
     tags: ['v*']
+    paths-ignore: [HANDOFF.md, HANDOFF-done.md]
   pull_request:
+    paths-ignore: [HANDOFF.md, HANDOFF-done.md]
   workflow_dispatch:
     inputs:
       full_build:
@@ -16,9 +20,11 @@ permissions:
   contents: read
 
 concurrency:
-  # A newer push to the same pull request supersedes its running checks. Pushes, tags and manual runs never cancel each other.
-  group: ci-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
-  cancel-in-progress: true
+  # A newer push to the same pull request supersedes its running checks. Pushes to main share one group without cancelling:
+  # the running check finishes, and of the pushes waiting behind it only the newest runs (it tests everything before it).
+  # Tags and manual runs never cancel each other.
+  group: ci-${{ github.event_name == 'pull_request' && github.ref || github.event_name == 'push' && github.ref == 'refs/heads/main' && 'main' || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   syntax:
@@ -255,6 +261,10 @@ jobs:
           $env:TEMP = node -p "require('node:fs').realpathSync.native(require('node:os').tmpdir())"
           if ($LASTEXITCODE -ne 0 -or -not (Test-Path -LiteralPath $env:TEMP -PathType Container)) { throw 'Could not resolve test temp directory' }
           $env:TMP = $env:TEMP
+          # Every node process in the test run refuses api / cn-api.megulit.com (tools/no-live-relay.cjs).
+          # Set here, not on the job: actions/checkout also runs node, before the file exists.
+          $guard = (Resolve-Path tools/no-live-relay.cjs).Path.Replace([char]92, [char]47)  # NODE_OPTIONS reads backslashes inside quotes as escapes
+          $env:NODE_OPTIONS = "--require `"$guard`""
           # Every runner needs the same parallelism to compute the same shard plan.
           $parallelism = 3
           $plan = node tools/test-shards.cjs --plan ${{ matrix.shard }} 3 $parallelism | ConvertFrom-Json

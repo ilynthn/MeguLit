@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 'use strict';
+process.env.MEGULIT_RELAY_BASE??='off';/* the service it starts never reaches the real relay (tools/no-live-relay.cjs) */
 /* 2026-11-28 (owner, 1.4.26: 现在游戏库刷新要等特别久) the refresh button waited for VNDB: the scan asked VNDB for every folder
    game one name at a time (and downloaded each cover) before it answered, so a library of 54 games on a 300 ms line took 37 s to
    refresh and 77 s to come up the first time. The scan now answers after a pass that asks nothing on the network; VNDB checks,
@@ -9,8 +10,9 @@ const test=require('node:test'),assert=require('node:assert/strict');
 const fs=require('node:fs'),os=require('node:os'),path=require('node:path'),{spawn}=require('node:child_process');
 const GAMES=24,LATENCY=1000;
 /* the time the refresh button may turn: a scan, then the library list (home). A scan that waits for one VNDB answer per game
-   cannot come in under this on a 1 s line. */
-const REFRESH_LIMIT=6000;
+   needs at least GAMES × LATENCY = 24 s on a 1 s line, so it cannot come in under this. 6 s missed once on a loaded CI runner
+   (the second refresh competes with the first one's background network pass in the same process); 10 s still leaves that gap. */
+const REFRESH_LIMIT=10000;
 
 function service(root,log){
  const child=spawn(process.execPath,[path.join(__dirname,'..','services','server.cjs')],{windowsHide:true,stdio:['pipe','pipe','ignore'],
@@ -35,15 +37,17 @@ test('a refresh answers before the VNDB lookups, which then fill in names and co
  fs.mkdirSync(path.join(games,'tools'));fs.writeFileSync(path.join(games,'tools','Tool.exe'),exe(1));
  fs.mkdirSync(path.join(root,'data','config'),{recursive:true});fs.writeFileSync(path.join(root,'data','config','library.json'),JSON.stringify({folders:[games],steamPath:'',setupDone:true}));
  const svc=service(root,log);t.after(()=>svc.stop());
+ /* the service starting up (loading its modules on a busy runner) is not the refresh: wait until it answers before timing */
+ await svc.call({action:'settings_get'});
  /* the scan's own VNDB name lookups (the details enrichment a refresh also restarts searches on its own, with its own cache) */
  const searches=()=>{try{return JSON.parse(fs.readFileSync(log,'utf8'))['vndb:scan']||0;}catch{return 0;}};
- const refresh=async startup=>{const at=Date.now();await svc.within(REFRESH_LIMIT,{action:'library_scan',...(startup?{startup:true}:{})});const home=await svc.within(REFRESH_LIMIT,{action:'home'});return {ms:Date.now()-at,home};};
+ const refresh=async(startup,label)=>{const at=Date.now(),tag=e=>{e.message=label+': '+e.message;throw e;};await svc.within(REFRESH_LIMIT,{action:'library_scan',...(startup?{startup:true}:{})}).catch(tag);const home=await svc.within(REFRESH_LIMIT,{action:'home'}).catch(tag);return {ms:Date.now()-at,home};};
 
  // the first scan lists every game of a known engine at once, under its folder name
- let r=await refresh(true);
+ let r=await refresh(true,'first scan');
  assert.ok(r.ms<REFRESH_LIMIT,`first scan ${r.ms} ms`);assert.equal(r.home.games.length,GAMES);
  // a manual refresh while the lookups still run answers at once too
- r=await refresh(false);assert.ok(r.ms<REFRESH_LIMIT,`refresh ${r.ms} ms`);assert.equal(r.home.games.length,GAMES);
+ r=await refresh(false,'refresh during lookups');assert.ok(r.ms<REFRESH_LIMIT,`refresh ${r.ms} ms`);assert.equal(r.home.games.length,GAMES);
 
  // the lookups then name every game after its work and bring its cover, and the page is told to reload its list
  const named=home=>home.games.filter(g=>/^作品\d+$/.test(g.title)&&g.cover).length;
@@ -54,7 +58,7 @@ test('a refresh answers before the VNDB lookups, which then fill in names and co
 
  // once known, a refresh asks VNDB for no name again
  for(let quiet=0,last=-1;quiet<5;await sleep(1000)){const s=searches();quiet=s===last?quiet+1:0;last=s;}
- const before=searches();r=await refresh(false);
+ const before=searches();r=await refresh(false,'refresh after lookups');
  assert.ok(r.ms<REFRESH_LIMIT,`refresh ${r.ms} ms`);await sleep(4000);
  assert.equal(searches()-before,0,'the scan looks up no name it found before');
  assert.equal(r.home.games.filter(g=>/^作品\d+$/.test(g.title)).length,GAMES,'and the list keeps the work names');
