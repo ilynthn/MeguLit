@@ -63,7 +63,8 @@ function createTranslationService(fetcher = fetch, environmentKey = '') {
     if (typeof text !== 'string' || !text.trim()) return;
     text = text.slice(0,4000);
     if (history.at(-1)?.source !== text) history.push({id:++serial,source:text});
-    if(history.length>9) history.shift();
+    /* the longest context (core/context-budget.cjs LINES.max) plus the line being translated */
+    if(history.length>require('./context-budget.cjs').LINES.max+1) history.shift();
   }
   function clearContext(){history.length=0;}
   let queue = Promise.resolve();
@@ -102,9 +103,10 @@ function createTranslationService(fetcher = fetch, environmentKey = '') {
     /* #1128: the line being translated is never one of its own context lines. It reached them when another request was written into the
        history between the reader's galSource and a later request for it (guard retry, an earlier page line), as the game's own drawn copy
        (one character apart, or doubled 「X　X」), or through a detached request; the LLM then translated it twice in one answer. */
-    const context = options.contextEnabled === false || !(isLLM(options.provider) || options.provider === 'deepl') || options.provider === 'sakura' ? [] : (options.detached ? history : history.slice(0,-1)).filter(h=>!sameSentence(h.source,text)).slice(-Math.max(1,Math.min(8,Number(options.contextLines) || 4))).map(h=>({source:h.source,...(h.translation?{translation:h.translation}:{})}));
-    // Bound context size and freeze this snapshot before a later sentence arrives.
-    while(context.length&&JSON.stringify(context).length>8000)context.shift();
+    const candidates = options.contextEnabled === false || !(isLLM(options.provider) || options.provider === 'deepl') || options.provider === 'sakura' ? [] : (options.detached ? history : history.slice(0,-1)).filter(h=>!sameSentence(h.source,text)).map(h=>({position:h.id,source:h.source,translation:h.translation}));
+    /* 2026-11-29 a line count and a token budget, the window opening on a block boundary (core/context-budget.cjs); the entries are
+       copied here, so a later sentence does not change this request */
+    const context = require('./context-budget.cjs').pick(candidates,options).map(h=>({source:h.source,...(h.translation?{translation:h.translation}:{})}));
     // The sentence translation follows the learner language (Sakura is a Chinese-only model and stays Chinese).
     const lang = options.learnerLanguage === 'en' && options.provider !== 'sakura' ? 'en' : 'zh';
     if (options.provider === 'google') {

@@ -17,7 +17,14 @@ function cleanPreferences(value = {}) {
   if (['zh','en'].includes(value.learnerLanguage)) result.learnerLanguage=value.learnerLanguage;
   if (['machine','follow','local'].includes(value.reviewEngine)) result.reviewEngine=value.reviewEngine;
   if (['sudachi','unidic'].includes(value.readingEngine)) result.readingEngine=value.readingEngine;
-  if (Number.isFinite(value.contextLines)) result.contextLines = Math.max(1,Math.min(8,Math.round(value.contextLines)));
+  /* 2026-11-29 long context (core/context-budget.cjs): up to 80 lines within a token budget; contextPrice is what the user pays per
+     million input tokens, only for the estimate on the settings page; contextNotice: the reader still has to say once that the
+     context grew from 4 to 40 lines */
+  const budget = require('./context-budget.cjs');
+  if (Number.isFinite(value.contextLines)) result.contextLines = Math.max(budget.LINES.min,Math.min(budget.LINES.max,Math.round(value.contextLines)));
+  if (Number.isFinite(value.contextTokens)) result.contextTokens = Math.max(budget.TOKENS.min,Math.min(budget.TOKENS.max,Math.round(value.contextTokens)));
+  if (Number.isFinite(value.contextPrice) && value.contextPrice >= 0 && value.contextPrice <= 1000) result.contextPrice = Math.round(value.contextPrice*100)/100;
+  if (typeof value.contextNotice === 'boolean') result.contextNotice = value.contextNotice;
   // One bad field must not discard every other saved setting.
   if (typeof value.baseUrl === 'string') try { result.baseUrl = normalizeBase(value.baseUrl); } catch {}
   if (typeof value.model === 'string' && value.model.length < 201 && !/[\r\n]/.test(value.model)) result.model = value.model.trim();

@@ -1,6 +1,26 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 export const translationKind=provider=>['google','microsoft'].includes(provider)?'free':['sakura','llamacpp','ollama','lmstudio'].includes(provider)?'local':'api';
 export const managedLocal=provider=>['sakura','llamacpp'].includes(provider);
+/* 2026-11-29 long context: what one translated line costs with the chosen context, shown under the context sliders.
+   An estimate for a typical line (25 Japanese characters, a translation of about the same length), counted like
+   core/context-budget.cjs counts (one token per kana or kanji): the instructions, the previous lines up to the token budget, the line. */
+export const PER_LINE=58,SYSTEM=170,CURRENT=25,OUTPUT=25;
+export const PRESETS={long:{contextLines:40,contextTokens:3000},saver:{contextLines:8,contextTokens:3000}};
+export function inputTokens(lines,budget){return SYSTEM+Math.min(Math.max(1,lines)*PER_LINE,budget)+CURRENT;}
+export function estimate({contextLines,contextTokens,contextPrice=0,contextEnabled=true}){
+ const lines=contextEnabled?Number(contextLines)||40:0,budget=Number(contextTokens)||3000;
+ const input=contextEnabled?inputTokens(lines,budget):SYSTEM+CURRENT;
+ const saver=inputTokens(PRESETS.saver.contextLines,PRESETS.saver.contextTokens);
+ const perThousand=input*1000,price=Number(contextPrice)>0?perThousand/1e6*Number(contextPrice):null;
+ return {input,output:OUTPUT,ratio:input/saver,perThousand,price};
+}
+const fmt=(n,locale)=>Math.round(n).toLocaleString(locale==='zh'?'zh-CN':locale==='ja'?'ja-JP':'en-US');
+export function estimateText(values,locale){
+ const e=estimate(values),ratio=e.ratio.toFixed(1),money=e.price===null?'':e.price<0.01?'<0.01':e.price.toFixed(2);
+ if(locale==='en')return `About ${fmt(e.input,locale)} input tokens per line, ${ratio}× the saver preset (8 lines); ${(e.perThousand/1e6).toFixed(1)}M tokens per 1,000 lines`+(money?`, about ${money} at your price`:'; enter your price below to see the cost')+'. With a provider that caches prompts, most previous lines are billed at the cached price.';
+ if(locale==='ja')return `1 文あたり入力約 ${fmt(e.input,locale)} トークン、節約（8 文）の ${ratio} 倍。1,000 文で約 ${fmt(e.perThousand/1e4,locale)} 万トークン`+(money?`、入力した料金で約 ${money}`:'。下に料金を入れると費用も表示します')+'。プロンプトキャッシュのあるサービスでは、文脈の大半がキャッシュ料金になります。';
+ return `每句约 ${fmt(e.input,locale)} 输入 token，是「省钱」（8 句）的 ${ratio} 倍；每千句约 ${fmt(e.perThousand/1e4,locale)} 万 token`+(money?`，按你填的价格约 ${money}`:'，在下面填上价格即可显示花费')+'。服务商支持前缀缓存时，大部分前文按缓存价计费。';
+}
 export function downloadProgress(job){return job?.total>0?Math.min(job.state==='done'?100:99,Math.max(0,job.received/job.total*100)):null;}
 const ui={zh:{free:'免费在线机翻',api:'API 翻译',local:'本地模型',kind:'翻译方式',models:'本地翻译模型',runtime:'本地服务程序',hint:'先安装服务程序，再下载并使用模型，翻译时自动启动；也可以在下面手动启动',external:'此引擎使用你已部署的 Ollama / LM Studio 服务，请填写它的地址与模型名',
  download:'下载',install:'下载并安装',cancel:'取消下载',use:'使用此模型',installed:'已安装',idle:'未安装',downloading:'下载中',cancelled:'已取消',error:'下载失败，可重试',start:'启动本地服务',starting:'正在加载模型',
@@ -69,5 +89,16 @@ export function configureTranslation({content,form,data,locale,api,esc,toast}){
   values});}
  async function refresh(){if(!panel.isConnected)return;try{status=await api('model_status');if(panel.isConnected)draw();}catch{if(panel.isConnected)panel.querySelector('.local-model-status').textContent=w.failed;
   }clearTimeout(timer);if(panel.isConnected)timer=setTimeout(refresh,1500);}
+ /* 2026-11-29 long context: the cost of one line under the context rows, updated as the sliders move, and two presets */
+ const contextRow=row('contextLines');if(contextRow){
+  const presets=document.createElement('div');presets.className='context-presets';
+  presets.innerHTML=`<button type="button" class="secondary" data-preset="long">${esc(({zh:'长上下文（40 句）',en:'Long context (40 lines)',ja:'長い文脈（40 文）'})[locale])}</button><button type="button" class="secondary" data-preset="saver">${esc(({zh:'省钱（8 句）',en:'Saver (8 lines)',ja:'節約（8 文）'})[locale])}</button>`;
+  const note=document.createElement('p');note.className='settings-help context-estimate';note.setAttribute('aria-live','polite');
+  contextRow.querySelector('.setting-description')?.append(presets,note);
+  const value=name=>form.elements.namedItem(name);
+  const show=()=>{note.textContent=estimateText({contextLines:Number(value('contextLines')?.value),contextTokens:Number(value('contextTokens')?.value),contextPrice:Number(value('contextPrice')?.value)||0,contextEnabled:value('contextEnabled')?.checked!==false},locale);};
+  for(const button of presets.querySelectorAll('[data-preset]'))button.onclick=()=>{for(const [name,v] of Object.entries(PRESETS[button.dataset.preset])){const input=value(name);if(!input)continue;input.value=String(v);input.dispatchEvent(new Event('input',{bubbles:true}));input.dispatchEvent(new Event('change',{bubbles:true}));}show();};
+  form.addEventListener('input',show);form.addEventListener('change',show);show();
+ }
  refresh();return()=>{clearTimeout(timer);};
 }
