@@ -145,8 +145,6 @@
 
 ### 阅读层
 
-<img src="docs/images/readme/reader.jpg" width="100%" alt="阅读层">
-
 两种显示方式，都不抢焦点，点它也不会让剧情往下走
 
 - **内嵌**：原文、注音、翻译直接画进游戏的文本框位置，选项按钮也一样
@@ -430,8 +428,8 @@ GPL-3.0-or-later，见 [LICENSE](LICENSE)；第三方组件按各自许可证，
 <td width="50%"><img src="docs/images/readme/library.jpg" alt="Library"></td>
 </tr>
 <tr>
-<td><img src="docs/images/readme/reader.jpg" alt="Reading layer"></td>
 <td><img src="docs/images/readme/altt.jpg" alt="Alt+T panel"></td>
+<td><img src="docs/images/readme/learning-grammar.jpg" alt="Grammar"></td>
 </tr>
 <tr>
 <td><img src="docs/images/readme/learning-kana.jpg" alt="Kana"></td>
@@ -508,7 +506,7 @@ GPL-3.0-or-later · [LICENSE](LICENSE) · [THIRD-PARTY.md](THIRD-PARTY.md)
 <table>
 <tr>
 <td width="50%"><img src="docs/images/readme/home.jpg" alt="ホーム"></td>
-<td width="50%"><img src="docs/images/readme/reader.jpg" alt="リーディングレイヤー"></td>
+<td width="50%"><img src="docs/images/readme/altt.jpg" alt="Alt+T パネル"></td>
 </tr>
 <tr>
 <td><img src="docs/images/readme/learning-kana.jpg" alt="五十音"></td>

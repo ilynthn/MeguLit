@@ -87,12 +87,14 @@ async function altt(d){
  await scene(d,{choices:false});
  await d.evaluate('window.__tomoyoChinese.toggleGalMenu()');await sleep(1200);
  await d.evaluate('document.querySelector(".tomoyo-cn-dialog[open] [data-menu-key=misc]").click()');await sleep(1800);
+ /* README: only MeguLit's own panel, on a plain dark ground (no painted game scene, no fake dialogue box) */
+ await d.evaluate(`(()=>{const b=document.getElementById('demo-backdrop');if(b)b.innerHTML='';if(b)b.style.background='linear-gradient(160deg,#14101a,#241822 60%,#1a1220)';const u=document.getElementById('demo-ui');if(u)u.remove();document.querySelectorAll('.sentence-window').forEach(n=>n.style.display='none');return 1;})()`);await sleep(600);
 }
 
 async function main(){
  const d=await openDemo({games:[],fixtures:{}});
  try{
-  const todo=[['reader',reader],['altt',altt]].filter(([n])=>run(n));
+  const todo=[['altt',altt]].filter(([n])=>run(n));
   for(const [n,fn] of todo){await fn(d);console.log(await d.shot(n));}
  }finally{await d.close();}
 }
