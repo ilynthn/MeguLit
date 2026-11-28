@@ -49,7 +49,7 @@ function event(message){if(message.type==='hotkeys'){window.MeguHotkeys?.set(mes
  if(message.type==='bindHotkeyResult'){b.bindHotkeyResult?.(message);return;}
  /* 2026-11-27 再带我走一遍 from the main window (services/bridge.cjs onboarding_replay) */
  if(message.type==='onboarding'){if(message.action==='replay')b.onboardingReplay?.();return;}
- const method={glassFrame:'glassFrame',gameStyleStatus:'gameStyleStatus',hookTextPos:'textPosition',lineStyleSample:'lineStyleSample',textPlace:'textPlace',textPlaceMode:'textPlaceMode',textPlaceExtra:'textPlaceExtra',textPlacePage:'textPlacePage',artText:'artText',enginePreferences:'enginePreferences',hookPage:'hookPage',waitMarkerFrame:'waitMarkerFrame',maskFrame:'galMaskFrame'}[message.type];
+ const method={workPromptSuggestion:'workPromptSuggestion',glassFrame:'glassFrame',gameStyleStatus:'gameStyleStatus',hookTextPos:'textPosition',lineStyleSample:'lineStyleSample',textPlace:'textPlace',textPlaceMode:'textPlaceMode',textPlaceExtra:'textPlaceExtra',textPlacePage:'textPlacePage',artText:'artText',enginePreferences:'enginePreferences',hookPage:'hookPage',waitMarkerFrame:'waitMarkerFrame',maskFrame:'galMaskFrame'}[message.type];
  if(method){b[method]?.(message);return;}
  if(message.type==='workTranslationPrompt'){b.workTranslationPrompt?.(message.key,message.prompt);return;}
  if(typeof message.hookNativeLog==='boolean'){document.body.classList.toggle('megulit-native-log',message.hookNativeLog);window.__megulitHitRegionsRefresh?.(true);}

@@ -46,7 +46,9 @@ function schedule(reader,{key,exe,game},{delay=DELAY,build=run}={}){
  const {vndbId,titles}=require('../core/name-reading.cjs').gameVndb(game);
  const log=line=>{try{reader.runtime?.log?.(line);}catch{}};
  reader.gameMemoryTimer=setTimeout(()=>{reader.gameMemoryTimer=null;if(reader.workKey!==key)return;
-  build({root:reader.root,key,exe,gameId:game?.id||null,vndbId,titles,title:{ja:String(game?.title||'')}},{log}).then(value=>{if(value&&reader.workKey===key)try{reader.emit?.('reader-event',{type:'gameMemory',key,characters:value.characters.length,terms:value.terms.length});}catch{}});
+  build({root:reader.root,key,exe,gameId:game?.id||null,vndbId,titles,title:{ja:String(game?.title||'')}},{log}).then(value=>{if(value&&reader.workKey===key)try{reader.emit?.('reader-event',{type:'gameMemory',key,characters:value.characters.length,terms:value.terms.length});}catch{}
+   /* the per-game prompt written from it, or offered (core/game-prompt.cjs) */
+   try{reader.applyGamePrompt?.(key);}catch(error){log('game prompt: '+error.message);}});
  },delay);
  reader.gameMemoryTimer.unref?.();
 }

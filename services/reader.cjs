@@ -226,6 +226,35 @@ class Reader{
   try{const memory=require('../core/game-memory.cjs'),st=fs.statSync(memory.file(this.root,key)),stamp=key+'|'+st.size+'|'+st.mtimeMs;
    if(this.gameMemoryCache?.stamp!==stamp)this.gameMemoryCache={stamp,value:memory.view(memory.load(this.root,key))};return this.gameMemoryCache.value;}catch{return null;}
  }
+ /* 2026-11-29 the per-game prompt written from the game profile (core/game-prompt.cjs), after a build (services/game-memory-job.cjs):
+    written when the user has none (or still has the last one written, unedited), otherwise offered in Alt+T as lines to append.
+    Only for an engine that reads the prompt (a language model): owner 「启用api的话自动根据游戏写好提示词」. */
+ applyGamePrompt(key){
+  if(!key||key!==this.workKey||!this.root)return null;
+  const prefs=this.prefs?.()||{};let provider;try{provider=require('../core/providers.cjs').resolveOptions(prefs).provider;}catch{return null;}
+  if(!require('../core/providers.cjs').sendsMemory(provider))return null;
+  const memory=require('../core/game-memory.cjs'),prompts=require('../core/game-prompt.cjs');
+  let view;try{view=memory.view(memory.load(this.root,key));}catch{return null;}
+  const title=String(view.title?.ja||this.runtime?.pendingGame?.title||'');
+  const text=prompts.draft(view,{lang:prefs.learnerLanguage==='en'?'en':'zh',title});
+  const auto=prompts.readAuto(this.folder),entry=auto[key]||{},current=readJSON(path.join(this.folder,'game-translation-prompts.json'))[key]||'';
+  const next=prompts.decide(current,entry,text);
+  if(next.action==='write'){this.saveWorkPrompt(key,next.text);auto[key]={text:next.text.trim(),at:Date.now()};prompts.writeAuto(this.folder,auto);}
+  else if(next.action==='suggest'){auto[key]={...entry,suggestion:next.lines,at:Date.now()};prompts.writeAuto(this.folder,auto);this.emit('reader-event',{type:'workPromptSuggestion',key,lines:next.lines});}
+  return next;
+ }
+ /* the Alt+T card's answer: append the offered lines to the user's prompt, or set them aside so the same lines are not offered again */
+ answerPromptSuggestion(key,accept){
+  if(!key||key!==this.workKey)return;
+  const prompts=require('../core/game-prompt.cjs'),auto=prompts.readAuto(this.folder),entry=auto[key];if(!entry?.suggestion?.length)return;
+  const lines=entry.suggestion,{suggestion,...rest}=entry;
+  if(accept){const current=readJSON(path.join(this.folder,'game-translation-prompts.json'))[key]||'';const add=prompts.newLines(current,lines.join('\n'));
+   if(add.length){const text=(current.trim()?current.trim()+'\n':'')+add.join('\n');this.saveWorkPrompt(key,text);}
+   auto[key]=rest;}
+  else auto[key]={...rest,ignored:lines.join('\n')};
+  prompts.writeAuto(this.folder,auto);
+ }
+ /* writes the prompt and tells the page (setWorkPrompt emits workTranslationPrompt) */
  saveWorkPrompt(key,prompt){
   if(!key||key!==this.workKey||typeof prompt!=='string')return;
   const file=path.join(this.folder,'game-translation-prompts.json'),values=readJSON(file),clean=prompt.trim();
@@ -520,7 +549,10 @@ class Reader{
   switch(r.type){
    case 'lookupViewed':{const surface=typeof r.surface==='string'?r.surface.trim():'';if(!surface||surface.length>100||typeof r.operationId!=='string'||!/^[a-z0-9-]{8,100}$/i.test(r.operationId))throw Error('INVALID_LOOKUP');require('./torch-local-trial.cjs').feedback(this,r);const now=Date.now();if(this.lastLookup?.surface!==surface||now-this.lastLookup.time>2000){this.lastLookup={surface,time:now};const line=typeof this.lastLine==='string'&&this.lastLine.replace(/\s+/g,'').includes(surface)?this.lastLine.replace(/\s+/g,''):'';const t=line?this.sentenceTranslation(line,this.embedCached(line)||''):{};require('./unknown-words.cjs').recordLookup(this.root,{surface,gameId:this.gameId,operationId:r.operationId,sentence:line,translation:t.translation||'',translationSource:t.translationSource||''});}break;}
    case 'loadPreferences':reply('restoreSettings',this.prefs());break;
-   case 'loadGalPreferences':reply('restoreGalSettings',{...(g?.preferences||require('../core/game-style.js').clean()),translationPrompt:this.workPrompt||''});reply('workTranslationPrompt',this.workKey||'',this.workPrompt||'');reply('galStatus',{...g?.state,type:'restore'});reply('learningStatus',this.runtime.learning().status());break;
+   case 'workPromptSuggestionAnswer':this.answerPromptSuggestion(String(r.key||''),r.accept===true);break;
+   case 'loadGalPreferences':reply('restoreGalSettings',{...(g?.preferences||require('../core/game-style.js').clean()),translationPrompt:this.workPrompt||''});reply('workTranslationPrompt',this.workKey||'',this.workPrompt||'');reply('galStatus',{...g?.state,type:'restore'});reply('learningStatus',this.runtime.learning().status());
+    /* a pending offer from the game profile (core/game-prompt.cjs), after the prompt itself */
+    {const offer=this.workKey&&require('../core/game-prompt.cjs').readAuto(this.folder)[this.workKey]?.suggestion;if(offer?.length)reply('workPromptSuggestion',{key:this.workKey,lines:offer});}break;
    case 'learningRequest':try{const result=r.engine==='unidic'&&r.result?(r.command==='tokenize_text'?this.runtime.learning().readings.resolve(this.runtime.learning().withNames(r.result)):this.runtime.learning().adaptResult(r.result,r.language)):await this.runtime.learning().request(r.command,r.args,r.language||this.prefs().learnerLanguage||'zh',{names:true});reply('learningDeliver',r.id,result,'');}catch(e){reply('learningDeliver',r.id,null,e.message);}break;
    case 'galReadings':reply('deliverReadings',r.id,this.runtime.learning().readings.resolve(r.tokens||[]));break;
    /* Alt+T 外观 → 危险区: the same reset and undo as Settings → 数据与备份 (services/settings-reset.cjs) */
