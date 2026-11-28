@@ -68,7 +68,7 @@ function messages(z){const out=[];let name=null,voice=null;for(let i=16+z.readUI
 const RUBY=/\[([^\[\]\/]+)\/([^\[\]]+)\]/g;
 function clean(s){return s.replace(RUBY,'$1').replace(/\\n/g,'\n').replace(/\\[a-zA-Z@]+/g,'').replace(/\\/g,'').trim();}
 // The speaker name of a message (0x21), decoded like the text; '' when blank.
-function speaker(s){return clean(s).replace(/\s+/g,' ').trim().slice(0,24);}
+function speaker(s){return kit.cleanSpeaker(clean(s));}
 function ruby(s){const pairs=[];for(const m of s.matchAll(RUBY))if(!/^・+$/.test(m[2]))pairs.push([m[1],m[2]]);return pairs.length?pairs:null;}
 
 const sceneFile=dir=>{const f=path.join(dir,'scene.int');return fs.existsSync(f)?f:'';};

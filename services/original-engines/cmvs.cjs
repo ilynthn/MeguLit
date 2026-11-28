@@ -327,7 +327,7 @@ const texts=buf=>scriptSlots(buf,false).identity;
 function parse(buf){
  const {identity,display}=scriptSlots(buf,true),lines=[],anchors=[],records=[],identityIndices=[],who=[],identityWho=[];
  const identityProjection={lines:[],anchors:[]};
- const nameOf=m=>String(m?.speaker||'').trim().slice(0,24);
+ const nameOf=m=>kit.cleanSpeaker(m?.speaker);
  for(let i=0;i<identity.length;i++){
   const before=identity[i],after=display[i];
   const identityIndex=before.kind==='line'?identityProjection.lines.length:-1;

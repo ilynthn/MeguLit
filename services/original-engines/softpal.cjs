@@ -38,7 +38,7 @@ function parse(buf){const b=Buffer.isBuffer(buf)?buf:Buffer.from(buf),at=b.index
  const src=b.subarray(0,at),table=textTable(b.subarray(at+JOIN.length));if(!table)return {lines:[],anchors:[]};
  const refs=scriptRefs(src),used=[];for(const r of refs){if(r.name!=null&&table.has(r.name))used.push(table.get(r.name));if(table.has(r.text))used.push(table.get(r.text));}
  const dec=pickDecoder(used),lines=[],anchors=[],who=[];
- for(const r of refs){if(!table.has(r.text))continue;const n=r.name!=null&&table.has(r.name)?clean(dec.decode(table.get(r.name))).replace(/\s+/g,' ').slice(0,24):'';const t=clean(dec.decode(table.get(r.text)));if(t){lines.push(t);who.push(n);}}
+ for(const r of refs){if(!table.has(r.text))continue;const n=r.name!=null&&table.has(r.name)?kit.cleanSpeaker(clean(dec.decode(table.get(r.name)))):'';const t=clean(dec.decode(table.get(r.text)));if(t){lines.push(t);who.push(n);}}
  /* who: each line's speaker ('' = narration, choice), parallel to lines; the script index keeps it (services/original-text.cjs) */
  return {lines,anchors,...(who.some(Boolean)?{who}:{})};}
 function packs(dir){let names;try{names=fs.readdirSync(dir);}catch{return [];}return names.filter(n=>/\.pac$/i.test(n)).map(n=>path.join(dir,n)).filter(f=>{const l=pacList(f);return l&&l.some(e=>/^script\.src$/i.test(e.name))&&l.some(e=>/^text\.dat$/i.test(e.name));});}
