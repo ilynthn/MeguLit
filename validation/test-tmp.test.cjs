@@ -29,24 +29,44 @@ test('the helper leaves CI alone, uses MEGULIT_TEST_TMP, and without it keeps th
  const env={TEMP:'C:\\keep'};assert.equal(tmp.install(env),'');assert.equal(env.TEMP,'C:\\keep','unset: TEMP is left alone');
 });
 
-test('install points TEMP and TMP at the folder, and only a folder it made is swept of stale leftovers',t=>{
- const base=fs.mkdtempSync(path.join(os.tmpdir(),'megulit-test-tmp-'));t.after(()=>fs.rmSync(base,{recursive:true,force:true,maxRetries:10,retryDelay:150}));
- const old=Date.now()-tmp.STALE_MS-60000,age=p=>fs.utimesSync(p,old/1000,old/1000);
- // a new folder: made, marked, and the environment switched over
- const mine=path.join(base,'mine'),env={MEGULIT_TEST_TMP:mine,TEMP:'C:\\elsewhere'};
- assert.equal(tmp.install(env),mine);assert.deepEqual([env.TEMP,env.TMP,env.MEGULIT_TEST_TMP],[mine,mine,mine]);
- assert.ok(fs.existsSync(path.join(mine,tmp.MARKER)));
- // the next run clears what a crashed run left 12 hours ago and keeps what is recent
- const stale=path.join(mine,'megulit-views-old'),fresh=path.join(mine,'megulit-views-new');
- fs.mkdirSync(path.join(stale,'edge'),{recursive:true});fs.mkdirSync(fresh);age(stale);
- tmp.install({MEGULIT_TEST_TMP:mine,TEMP:'C:\\elsewhere'});
- assert.ok(!fs.existsSync(stale),'stale leftover removed');assert.ok(fs.existsSync(fresh),'recent folder kept');assert.ok(fs.existsSync(path.join(mine,tmp.MARKER)));
+const old=Date.now()-tmp.STALE_MS-60000,age=p=>fs.utimesSync(p,old/1000,old/1000);
+const gonePid=()=>require('node:child_process').spawnSync(process.execPath,['-e','0']).pid;
+function scratch(t){const base=fs.mkdtempSync(path.join(os.tmpdir(),'megulit-tmp-check-'));t.after(()=>fs.rmSync(base,{recursive:true,force:true,maxRetries:10,retryDelay:150}));return base;}
+function runFolder(base,name,pid,stale){const dir=path.join(base,tmp.PREFIX+name);fs.mkdirSync(path.join(dir,'edge'),{recursive:true});
+ const marker=path.join(dir,tmp.RUN_MARKER);fs.writeFileSync(marker,JSON.stringify({megulitTestRun:1,pid}));if(stale)age(marker);return dir;}
+
+test('install gives the process its own marked folder under MEGULIT_TEST_TMP and finish removes only that folder',t=>{
+ const base=scratch(t),env={MEGULIT_TEST_TMP:base,TEMP:'C:\\elsewhere'};
+ const dir=tmp.install(env,{onExit:false});
+ assert.equal(path.dirname(dir),base);assert.ok(path.basename(dir).startsWith(tmp.PREFIX));
+ assert.deepEqual([env.TEMP,env.TMP,env.MEGULIT_TEST_TMP_ON,env.MEGULIT_TEST_TMP],[dir,dir,dir,base],'TEMP / TMP point at the own folder, the base is kept');
+ assert.equal(tmp.runInfo(dir).pid,process.pid);
+ const theirs=path.join(base,'design.md');fs.writeFileSync(theirs,'x');
+ fs.mkdirSync(path.join(dir,'megulit-views-1','edge'),{recursive:true});
+ assert.equal(tmp.finish(dir),true);assert.ok(!fs.existsSync(dir),'the own folder is removed when the process is done');
+ assert.ok(fs.existsSync(base)&&fs.existsSync(theirs),'MEGULIT_TEST_TMP itself and what else is in it stay');
+ assert.equal(tmp.finish(base),false,'finish never removes a folder that is not a marked run folder');assert.ok(fs.existsSync(base));
  // a process the run started keeps the TEMP its parent handed it (a test may give a child its own empty TEMP)
- const child={MEGULIT_TEST_TMP:mine,MEGULIT_TEST_TMP_ON:mine,TEMP:path.join(base,'own'),TMP:path.join(base,'own')};
- assert.equal(tmp.install(child),mine);assert.equal(child.TEMP,path.join(base,'own'));assert.equal(child.TMP,path.join(base,'own'));
- // a folder that already held other things is used but never swept
- const shared=path.join(base,'shared');fs.mkdirSync(shared);const keep=path.join(shared,'precious');fs.mkdirSync(keep);age(keep);
- const env2={MEGULIT_TEST_TMP:shared};assert.equal(tmp.install(env2),shared);assert.equal(env2.TEMP,shared);
- tmp.install({MEGULIT_TEST_TMP:shared,TEMP:'C:\\elsewhere'});
- assert.ok(fs.existsSync(keep),'nothing in an unmarked folder is deleted');assert.ok(!fs.existsSync(path.join(shared,tmp.MARKER)));
+ const parent=tmp.install({MEGULIT_TEST_TMP:base},{onExit:false});t.after(()=>tmp.finish(parent));
+ const child={MEGULIT_TEST_TMP:base,MEGULIT_TEST_TMP_ON:parent,TEMP:path.join(base,'own'),TMP:path.join(base,'own')};
+ assert.equal(tmp.install(child,{onExit:false}),parent);assert.deepEqual([child.TEMP,child.TMP],[path.join(base,'own'),path.join(base,'own')]);
+});
+
+test('the clean-up removes only stale marked run folders of finished processes; anything unmarked stays, however old',t=>{
+ const base=scratch(t),dead=gonePid();
+ // things that are not ours, all older than 12 hours: a file, a folder, a folder named like ours but without a marker,
+ // one whose marker is not ours, and a file named like a run folder
+ const file=path.join(base,'game-memory-design.md');fs.writeFileSync(file,'notes');age(file);
+ const folder=path.join(base,'logs');fs.mkdirSync(folder);fs.writeFileSync(path.join(folder,'a.log'),'x');age(folder);
+ const lookalike=path.join(base,tmp.PREFIX+'lookalike');fs.mkdirSync(lookalike);fs.writeFileSync(path.join(lookalike,'keep.txt'),'x');age(lookalike);
+ const forged=path.join(base,tmp.PREFIX+'forged');fs.mkdirSync(forged);fs.writeFileSync(path.join(forged,tmp.RUN_MARKER),'not ours');age(path.join(forged,tmp.RUN_MARKER));
+ const named=path.join(base,tmp.PREFIX+'file');fs.writeFileSync(named,'x');age(named);
+ // ours: a crashed run over 12 hours old, a recent one, and an old one whose process still runs
+ const crashed=runFolder(base,'crashed',dead,true),recent=runFolder(base,'recent',dead,false),running=runFolder(base,'running',process.ppid||process.pid,true);
+ assert.equal(tmp.sweep(base),1);
+ assert.ok(!fs.existsSync(crashed),'a crashed run over 12 hours old is removed');
+ for(const kept of [file,folder,path.join(folder,'a.log'),lookalike,path.join(lookalike,'keep.txt'),forged,named,recent,running,base])assert.ok(fs.existsSync(kept),'kept: '+path.relative(base,kept));
+ // and install runs the same clean-up, nothing more
+ const crashed2=runFolder(base,'crashed2',dead,true);const dir=tmp.install({MEGULIT_TEST_TMP:base},{onExit:false});t.after(()=>tmp.finish(dir));
+ assert.ok(!fs.existsSync(crashed2));assert.ok(fs.existsSync(file)&&fs.existsSync(folder)&&fs.existsSync(lookalike));
 });
