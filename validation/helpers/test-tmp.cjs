@@ -30,4 +30,4 @@ function install(env=process.env){
  env.TEMP=env.TMP=env.MEGULIT_TEST_TMP=env.MEGULIT_TEST_TMP_ON=dir;return dir;
 }
 install();
-module.exports={install,chosenDir,sweep,onCI,DEFAULT_DIR,STALE_MS,MARKER};
+module.exports={install,chosenDir,sweep,onCI,STALE_MS,MARKER};
