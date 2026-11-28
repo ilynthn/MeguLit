@@ -71,7 +71,7 @@ test('the window helper minimizes with SW_SHOWMINNOACTIVE; the in-game 启动 An
  assert.doesNotMatch(launch,/\.show\(\)|windowsHide:false|spawn\(/,'ankiLaunch neither shows Anki nor spawns it visibly');
  assert.match(launch,/ankiProcess\(\)/);
  assert.doesNotMatch(fs.readFileSync(path.join(__dirname,'..','core','anki-installer.cjs'),'utf8'),/start\(\{hide:false\}\)/);
- assert.match(fs.readFileSync(path.join(__dirname,'..','services','bridge.cjs'),'utf8'),/case 'anki_reconnect':return await runtime\.ankiProcess\(\)\.reconnect\(/);
+ assert.match(fs.readFileSync(path.join(__dirname,'..','services','anki-actions.cjs'),'utf8'),/case 'anki_reconnect':return await runtime\.ankiProcess\(\)\.reconnect\(/);
 });
 
 /* the 复习 tab in headless Edge: 重新连接 loads the review into the Anki block, or says why, and the rest of the page stays */

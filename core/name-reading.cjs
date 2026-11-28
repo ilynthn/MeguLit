@@ -141,6 +141,16 @@ async function vnForTitles(titles,{folder,find,now}){
  if(file&&changed){fs.mkdirSync(folder,{recursive:true});fs.writeFileSync(file+'.tmp',JSON.stringify(known));fs.renameSync(file+'.tmp',file);}
  return found;
 }
+/* The VNDB id and the titles a library game is looked up by (services/reader.cjs bindNames, the game profile). */
+function gameVndb(game){let vndbId='',titles=[];try{const lib=JSON.parse(game?.original||'{}').library||{};vndbId=lib.vndbId||'';titles=[game?.title,...(Array.isArray(lib.names)?lib.names:[])];}catch{titles=[game?.title];}return {vndbId,titles:titles.filter(Boolean)};}
+/* The characters cached below for a game, without asking VNDB (the game profile reads them in a worker): {id, characters}, empty when
+   nothing is cached yet. A game without an id is found through titles.json as gameNames left it. */
+function cachedCharacters(folder,vndbId,titles){
+ const digits=/^v?(\d+)$/i.exec(String(vndbId||''))?.[1];let id=digits?'v'+digits:'';
+ if(!id&&folder)try{const known=JSON.parse(fs.readFileSync(path.join(folder,'titles.json'),'utf8'));for(const t of (titles||[]).map(t=>String(t||'').trim()))if(known?.[t]?.id){id=known[t].id;break;}}catch{}
+ if(!id||!folder)return {id:'',characters:[]};
+ try{const v=JSON.parse(fs.readFileSync(path.join(folder,id+'.json'),'utf8'));return {id,characters:Array.isArray(v.characters)?v.characters:[]};}catch{return {id,characters:[]};}
+}
 /* The game's names from VNDB, kept in cache/vndb-names/<id>.json for a week and used as they are when VNDB is unreachable. */
 async function gameNames(vndbId,{folder,fetcher=fetch,lookup,now=Date.now(),titles,find}={}){
  if(!vndbId&&titles?.length)vndbId=await vnForTitles(titles,{folder,find,now});
@@ -151,13 +161,13 @@ async function gameNames(vndbId,{folder,fetcher=fetch,lookup,now=Date.now(),titl
  try{
   const characters=[];
   for(let page=1;page<=20;page++){
-   const r=await fetcher('https://api.vndb.org/kana/character',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({filters:['vn','=',['id','=','v'+id]],fields:'name,original',results:100,page}),signal:AbortSignal.timeout(9000)});
+   const r=await fetcher('https://api.vndb.org/kana/character',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({filters:['vn','=',['id','=','v'+id]],fields:'name,original,aliases,sex',results:100,page}),signal:AbortSignal.timeout(9000)});
    if(!r.ok)throw Error('VNDB '+r.status);const j=await r.json();
-   for(const c of j.results||[])characters.push({id:c.id,name:c.name,original:c.original});if(!j.more)break;
+   /* aliases and sex also feed the game profile (core/game-memory-build.cjs) */for(const c of j.results||[])characters.push({id:c.id,name:c.name,original:c.original,...(Array.isArray(c.aliases)&&c.aliases.length?{aliases:c.aliases.slice(0,12)}:{}),...(c.sex?{sex:c.sex}:{})});if(!j.more)break;
   }
   if(file){fs.mkdirSync(folder,{recursive:true});fs.writeFileSync(file+'.tmp',JSON.stringify({at:now,vndbId:'v'+id,characters}));fs.renameSync(file+'.tmp',file);}
   return new Map(characterNames(characters,lookup));
  }catch{return new Map(characterNames(cached?.characters||[],lookup));}
 }
 
-module.exports={romajiKana,characterNames,nameTokens,gameNames,vndbTitle};
+module.exports={romajiKana,characterNames,nameTokens,gameNames,vndbTitle,gameVndb,cachedCharacters};

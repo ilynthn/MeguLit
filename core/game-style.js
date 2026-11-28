@@ -42,7 +42,7 @@
     // Where the top colour starts turning into the bottom colour, as % of the line height (0 = from the top).
     for(const key of ['textGradientStart','readTextGradientStart'])if(Number.isFinite(Number(value[key])))result[key]=Math.max(0,Math.min(95,Number(value[key])));
     for(const key of ['textGradientTop','textGradientBottom','readTextGradientTop','readTextGradientBottom'])if(/^#[0-9a-f]{6}$/i.test(value[key]))result[key]=value[key];
-    if(typeof value.translationPrompt==='string')result.translationPrompt=value.translationPrompt.trim().slice(0,2000);
+    if(typeof value.translationPrompt==='string')result.translationPrompt=value.translationPrompt.trim();
     if(['game','originalGothic','originalMincho','yuGothic','yuMincho','meiryo'].includes(value.choiceFont)||/^game:[0-9a-f]{10}$/.test(value.choiceFont))result.choiceFont=value.choiceFont;
     for(const key of ['choiceSelectedColor','choiceUnselectedColor','choiceCnColor'])if(/^#[0-9a-f]{6}$/i.test(value[key]))result[key]=value[key];
     /* E264 per-row furigana Y offsets, px, comma separated, row 1 first */

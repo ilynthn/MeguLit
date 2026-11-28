@@ -16,7 +16,7 @@
 > - 认 exe、封包、剧本指纹、Steam / VNDB 编号，补丁版、汉化版、不同发行版都能找到自己那颗
 > - 玩的时候一直在自检，丢句、没选项、原文没藏住就先退回读模式并上报，我们把那份差分修好，热更新送到大家手上
 >
-> 现在 [`The Seed/`](The%20Seed) 里先种下了 55 部游戏。读取、自动回传和热更新从 1.4.22 起已经上线，大家玩得越多，长出来的就越多
+> 现在 [`The Seed/`](The%20Seed) 里已经种下了一百多部游戏。读取、自动回传和热更新从 1.4.22 起已经上线，大家玩得越多，长出来的就越多
 >
 > <sub>名字致敬《刀剑神域》里的 The Seed；共享的思路致敬当年大家在论坛上互相贴的 Textractor 钩子码 · Named after <i>Sword Art Online</i>'s The Seed; the sharing idea is a nod to the Textractor hook codes people used to post for each other · 名前は『ソードアート・オンライン』の The Seed から。共有の発想は、かつて皆で貼り合った Textractor のフックコードへのオマージュ</sub>
 
@@ -44,7 +44,7 @@
 
 <br>
 
-<img src="docs/screenshots/home.jpg" width="900" alt="MeguLit 首页">
+<img src="docs/images/readme/home.jpg" width="900" alt="MeguLit 首页">
 
 </div>
 
@@ -69,6 +69,7 @@
 - **AI 讲解**：选中词或整句，让 AI 讲语法和语境
 - **声音**：有配音的句子播游戏原声，没配音的才用本地语音
 - **学习**：查过的词进生词本，一键做成带截图和原声的 Anki 卡片；零基础可以从五十音和语法课开始
+- **游戏之外**：文库里读日文轻小说和电子书（日中对照），日报看 Galgame 和轻小说新闻，社区里有作品榜、每周热词和交流
 
 界面有简体中文、English、日本語。主要面向学日语的中文 / 英文用户，反过来用日语学中文或英文也可以
 
@@ -76,26 +77,35 @@
 
 ## 最近更新
 
-### 下个版本
+### 1.4.26
 
-- **新图标**：深石榴红的魔导书；启动画面只留进度条，结束时变成 MeguLit 标志
-- **胶囊外置**：阅读层的胶囊可以拖到游戏窗口外面放，位置会记住；收起时只留一条细线，原文、注音、翻译照常显示
-- **新手引导**：前 5 次进游戏会一步步介绍胶囊、Alt+T 菜单和文字设置，可以跳过，「教程」里能重看
+- **新图标和新手引导**：深石榴红的魔导书；前 5 次进游戏会一步步介绍胶囊、Alt+T 菜单和文字设置，可以跳过，「教程」里能重看
+- **阅读层**：胶囊可以拖到游戏窗口外面放，位置会记住；台词按说话人上色，可以分角色改色；选项译文和选项注音可调
 - **热键自定义**：Alt+M / T / H / L 都能改，鼠标侧键也能绑
 - **口语查词**：点读认得口语缩约和方言语尾（舐めんなし 这类）；可以导入个人辞典，也接入了 Weblio
-- **零延迟汉化识别**：放在游戏目录里的汉化、汉化启动程序、借码位的外挂汉化，都能直接当译文用
+- **零延迟汉化识别**：放在游戏目录里的汉化、汉化启动程序、官方多语言版，都能直接当译文用
 - **文库和电子书**：在 MeguLit 里读轻小说和电子书，也能联网找书
-- **个人中心**：官网上的个人主页：收藏的句子能点读查词，单词本和阅读进度从电脑自动同步过去
-- **Alt+T 外观**：按面板分组重新排版，滑杆旁边能直接输入数字
+- **个人中心**：官网上的个人主页，收藏的句子能点读查词，单词本和阅读进度从电脑自动同步过去
 
-### 已发布
+### 下个版本（已经合进 main）
+
+- **首页**：The Seed 和 QQ 交流群两颗胶囊居中放在顶栏下面；换卡的溶解改成柔和的噪点蒙版
+- **社区**：顶栏的「广场」改名「社区」。三个作品榜、按作品排名、每周热词（只算实词），还有交流和适配请求
+- **日报**：新增「轻小说」分类
+- **文库**：内置「成为小说家」和「哔哩轻小说」书源，可以日中对照着读
+- **学习**：五十音补上拗音和特殊音，平 / 片假名切换着看；复习页加了「重新连接 Anki」
+- **传火碑**：顶栏新增的 3D 页面，一座石砌的教堂，碑上刻着为各部作品分享过校准的玩家署名
+- **账号**：桌面端和官网都能设置、修改密码
+- **游戏库**：刷新不再等联网，先出列表，VNDB 信息放到后台补
+
+### 更早
 
 | | |
 |---|---|
 | **内嵌显示** | 原文、注音、翻译直接画进游戏里，选项按钮也能内嵌。新支持 ファタモルガーナの館（海市蜃楼之馆）、沙耶の唄（沙耶之歌）HD、魔法使いの夜（魔法使之夜）整页、euphoria、穢翼のユースティア（秽翼的尤斯蒂娅）等 |
 | **游戏原声** | 有配音的句子一律播游戏自己的 CV：CLANNAD、千恋＊万花（千恋万花）、WHITE ALBUM2（白色相簿2）等；Anki 录音自动去掉背景音乐 |
 | **语法课** | 从 N5 一路到 N0（含 2025–2026 流行语），例句来自你读过的台词 |
-| **新首页和日报** | 首页重做，自己挑展示的作品；「日报」看 Galgame 新闻和每日热词 |
+| **The Seed** | 每个游戏、每个版本一份几 KB 的差分，认出游戏就用调好的设置，大家的校准自动共享、热更新送到手上 |
 | **零延迟翻译** | 你装过的汉化补丁直接当译文，KiriKiri、BGI、Siglus、YU-RIS、Artemis、Ren'Py 等引擎都能对上；没汉化的句子提前机翻 |
 | **日文原版恢复** | Steam 中文 / 英文版一键换回日文，也能用日文原版的压缩包、文件夹或光盘镜像对照替换，全部备份、一键还原 |
 
@@ -105,100 +115,95 @@
 
 ## 功能预览
 
+下面的截图都是 MeguLit 自己的界面。首页、游戏库和学习页来自真实的使用数据，Alt+T 面板只有界面
+
+### 首页
+
+<img src="docs/images/readme/home.jpg" width="100%" alt="首页">
+
+- 当天的问候、学习活动日历和累计阅读，一眼看到这几天读了多少
+- 中间是你选的作品卡片，右下一排缩略图换作品；卡片可以拖着转，换卡时画面慢慢溶解
+- 卡片旁边竖排放着从这部作品里挑的台词，点「选择台词」能自己挑
+- 顶栏下面两颗胶囊：**The Seed** 讲怎么共享适配，**QQ 交流群** 点开有二维码
+
 ### 游戏库
 
-<div align="center">
-<img src="docs/screenshots/library-search.gif" width="820" alt="游戏库搜索">
-<br><sub>每打一个字母，不相关的封面就散开，剩下的排到中间</sub>
-</div>
+<img src="docs/images/readme/library.jpg" width="100%" alt="游戏库">
 
-<br>
-
-<table>
-<tr>
-<td width="50%"><img src="docs/screenshots/library.jpg" alt="游戏库"></td>
-<td width="50%"><img src="docs/screenshots/game-detail.jpg" alt="作品详情"></td>
-</tr>
-<tr>
-<td><sub><b>游戏库</b> · 扫描文件夹和 Steam，系列作品自动归到一起</sub></td>
-<td><sub><b>作品详情</b> · 简介、各站评分、阅读记录、关联单词和收藏的句子</sub></td>
-</tr>
-</table>
+- 扫描文件夹和 Steam，自动认出日文原版 EXE，系列作品自动归到一起
+- 三种视图：**多轨道**、**无限墙**、**列表**，右上的开关一点就换；每打一个字母，不相关的封面就散开
+- 点封面进作品详情：简介、各站评分、阅读记录、关联单词和收藏的句子，启动游戏也在这里
+- 刷新不用等联网，先出列表，VNDB 的信息放到后台补
 
 1. 第一次打开时选好放游戏的文件夹，MeguLit 会自动找出日文原版 EXE
 2. 点封面进入作品详情，点「启动游戏」。需要转区的游戏可以单独开 Locale Emulator
 3. 游戏启动后阅读层自动接上，按 <kbd>Alt</kbd> + <kbd>T</kbd> 呼出菜单
 
-### 自动更新
+### The Seed
 
-<img src="docs/screenshots/auto-update.jpg" width="100%" alt="自动更新">
-
-- 每次启动都会联网检查一次新版本，有的话直接在后台下载
-- 卡片上写着版本号、更新内容，以及安装包比现在大还是小多少
-- 下载有真实进度条，下完先校验，再由你选「重启并更新」或「稍后」
-- 也可以随时到「关于」页点「检查更新」手动检查
-- 只替换程序文件，游戏库、学习记录和设置都会保留
+每个游戏、每个版本一份几 KB 的差分，全是纯数据。认出游戏就直接用调好的设置，你玩的时候帮它调好的，下一个人打开就能用。首页的 The Seed 胶囊里有说明，点「看看都有哪些游戏」能看到已经种下的作品：按游戏社折叠，只展开第一个，每部写着引擎和是否实测过
 
 ### 阅读层
 
 两种显示方式，都不抢焦点，点它也不会让剧情往下走
 
 - **内嵌**：原文、注音、翻译直接画进游戏的文本框位置，选项按钮也一样
-- **阅读层**：浮在游戏上面，内嵌不了的游戏用它
+- **阅读层**：浮在游戏上面，内嵌不了的游戏用它；胶囊可以拖到游戏窗口外面
 
-
-- **点一下**查单词，**拖一段**查短语，离线词典
-- 注音优先用游戏自带的 ruby，没有再用词典和上下文
+- **注音**优先用游戏自带的 ruby，没有再用词典和上下文
+- **点读**：点一下查单词，拖一段查短语，离线词典；口语缩约和方言也认
+- **选项译文**：选项也带注音和译文，两样都能单独调
+- **分角色字色**：台词按说话人上色，可以给每个角色单独改色
 - 翻译支持 DeepL、Bing、Google、Gemini、DeepSeek、Sakura、Ollama 和 OpenAI 兼容接口，密钥加密存在本地
 - 选中词或整句，让 AI 讲语法和语境
 - 有配音的句子播游戏原声，没配音的才用本地 TTS
 - 每部作品单独记字体、颜色和位置
 
-### 历史
+### Alt+T 面板
 
-<table>
-<tr>
-<td width="50%"><img src="docs/screenshots/history.jpg" alt="阅读会话"></td>
-<td width="50%"><img src="docs/screenshots/dialogue.jpg" alt="对话记录"></td>
-</tr>
-<tr>
-<td><sub><b>阅读会话</b> · 每次玩了多久、读了多少字</sub></td>
-<td><sub><b>对话记录</b> · 读过的每一句原文和译文</sub></td>
-</tr>
-</table>
+<img src="docs/images/readme/altt.jpg" width="100%" alt="Alt+T 面板">
+
+游戏里按 <kbd>Alt</kbd> + <kbd>T</kbd> 呼出，再按一下收起。按面板分组：文字、注音、翻译、声音和外观，滑杆旁边可以直接输入数字，顶上有实时预览；常用的放在前面，其余收进「更多」。热键都能在设置里改
 
 ### 学习
 
-<table>
-<tr>
-<td width="50%"><img src="docs/screenshots/anki.jpg" alt="Anki 复习"></td>
-<td width="50%"><img src="docs/screenshots/words.jpg" alt="单词本"></td>
-</tr>
-<tr>
-<td><sub><b>Anki 复习</b> · 直接用 Anki 的卡片和调度，评分写回 Anki</sub></td>
-<td><sub><b>单词本</b> · 查过的词、读音、释义和掌握程度</sub></td>
-</tr>
-</table>
+<img src="docs/images/readme/learning-review.jpg" width="100%" alt="复习：接上 Anki 背自己读过的句子">
 
-<img src="docs/screenshots/stats.jpg" width="100%" alt="学习统计">
+<sub>复习页接着 Anki 背卡：原句带注音、词义、译文，还有出处游戏和当时的截图，底下四个评分按钮</sub>
 
-<img src="docs/screenshots/stats-trend.jpg" width="100%" alt="字数走势与阅读时段">
+- **复习**：直接用 Anki 的卡片和调度，评分写回 Anki；连不上时有「重新连接 Anki」，写明连不上的原因
+- **五十音**：平 / 片假名，清音、浊音、半浊音、拗音和特殊音；点格子看笔顺、发音要点和易混字。详见 [五十音](#zh-kana)
+- **语法**：从 N5 一路到 N0，例句取自你读过的台词；还有「哪一句是日本人会说的」这类动手玩的练习
+- **单词、句子、读过的词、词典、回收站**：查过的词进生词本，一键制卡会带上游戏截图和原声；没配音的旁白用本地 TTS 补
+- **学习统计**：阅读字数、时长、查词、日历、每部作品的阅读量、字数走势和阅读时段
 
-<p align="center"><sub><b>学习统计</b> · 阅读字数、时长、查词、日历、每部作品的阅读量、字数走势、阅读时段和星期分布</sub></p>
+<img src="docs/images/readme/learning-kana.jpg" width="100%" alt="五十音">
 
-<table>
-<tr>
-<td width="50%"><img src="docs/screenshots/empty-state.jpg" alt="空页面"></td>
-<td width="50%"><img src="docs/screenshots/tools.jpg" alt="工具"></td>
-</tr>
-<tr>
-<td><sub><b>空页面</b> · 告诉你这里会出现什么、怎么让它出现</sub></td>
-<td><sub><b>工具</b> · 日文原版恢复、修复内嵌替换</sub></td>
-</tr>
-</table>
+<img src="docs/images/readme/learning-grammar.jpg" width="100%" alt="语法">
 
-- 在阅读层查词时点「制卡」，会带上游戏截图和原声；没配音的旁白用本地 TTS 补
-- Anki 需要自己安装 Anki 和 AnkiConnect，MeguLit 可以一键装好 AnkiConnect
+Anki 需要自己安装 Anki 和 AnkiConnect，MeguLit 可以一键装好 AnkiConnect。「历史」页记着每次阅读玩了多久、读了多少字，还有读过的每一句原文和译文
+
+### 文库
+
+在 MeguLit 里读日文轻小说和电子书：本地的 EPUB、PDF 放进书架，也能联网找书（内置「成为小说家」「哔哩轻小说」书源）。可以日中对照着读，右边是当前页的译文；点词也能查
+
+### 日报
+
+每天一份：**Galgame** 新闻、**动画漫画**和**轻小说**三个分类，右边是从日本搜索趋势里挑出的 20 个每日热词，点一个词直接看释义和例句，也能做成 Anki 卡片
+
+### 社区
+
+登录账号后可以参与：**作品榜**有三张，按作品排名；**每周热词**和新收录单词只算实词；**交流**里可以发帖、回帖，也能提交「适配请求」。不登录也能看
+
+### 传火碑
+
+一座石砌的 3D 教堂，碑立在中央，刻着为各部作品分享过校准的玩家署名。场景跟着电脑的时间走：白天有日光，黄昏点起火把，夜里有月光。滚轮拉近拉远，按住拖动换角度；离开页面就释放显存
+
+### 设置、账号和自动更新
+
+- 设置里有账号和密码：桌面端和官网都能设置、修改密码；个人中心（官网上的个人主页）收藏的句子、单词本和阅读进度会自动同步
+- **自动更新**：每次启动联网检查一次，有新版本在后台下载，下完先校验，再由你选「重启并更新」或「稍后」；也可以随时到「关于」页点「检查更新」。只替换程序文件，游戏库、学习记录和设置都会保留
+- **关于**页有一键上传问题反馈、更新日志和 QQ 交流群入口
 
 <br>
 
@@ -208,36 +213,11 @@
 
 给零基础的人：先认得每一个假名，再到游戏里把它读出来
 
-<img src="docs/screenshots/kana-home.jpg" width="100%" alt="五十音主页">
+**学习 → 五十音 → 开始学习**。主页记住你学到哪一课，右边是平假名熟悉度；五十音图里有平 / 片假名，清音、浊音・半浊音、拗音和特殊音四类，点格子看笔顺、发音要点和易混字
 
-**学习 → 五十音 → 开始学习**。主页记住你学到哪一课，右边是平假名熟悉度
-
-<table>
-<tr>
-<td width="50%"><img src="docs/screenshots/kana-lesson.jpg" alt="一课"></td>
-<td width="50%"><img src="docs/screenshots/kana-chart.jpg" alt="五十音图"></td>
-</tr>
-<tr>
-<td><sub><b>一课四步</b> · 认识 → 辨认 → 回忆 → 混合。笔顺、字源、例词，还有<b>你自己玩过的游戏里</b>含这个假名的台词</sub></td>
-<td><sub><b>五十音图</b> · 平 / 片假名，清音、浊音、拗音；点格子看笔顺、发音要点和易混字</sub></td>
-</tr>
-<tr>
-<td><img src="docs/screenshots/kana-games.jpg" alt="假名游戏"></td>
-<td><img src="docs/screenshots/kana-play-choice.jpg" alt="行段识别"></td>
-</tr>
-<tr>
-<td><sub><b>假名游戏</b> · 三种玩法、四档难度，规则都写在面板上</sub></td>
-<td><sub><b>行段识别</b> · 先按辅音字母选行，再按元音选段</sub></td>
-</tr>
-<tr>
-<td><img src="docs/screenshots/kana-results.jpg" alt="结算"></td>
-<td><img src="docs/screenshots/kana-records.jpg" alt="学习手帐"></td>
-</tr>
-<tr>
-<td><sub><b>结算</b> · 达成率、判定、答题轨迹和错题分析，一键错题再挑战</sub></td>
-<td><sub><b>学习手帐</b> · 熟悉度、到期复习（1 → 3 → 7 → 21 天）、个人最佳</sub></td>
-</tr>
-</table>
+- **一课四步**：认识 → 辨认 → 回忆 → 混合。笔顺、字源、例词，还有你自己玩过的游戏里含这个假名的台词
+- **假名游戏**：三种玩法、四档难度，规则都写在面板上；结算有达成率、判定、答题轨迹和错题分析，可以一键错题再挑战
+- **学习手帐**：熟悉度、到期复习（1 → 3 → 7 → 21 天）、个人最佳
 
 <details>
 <summary><b>玩法、难度和评分规则</b></summary>
@@ -264,8 +244,6 @@
 快捷键：<kbd>Enter</kbd> 下一个，<kbd>Space</kbd> 发音，<kbd>←</kbd> <kbd>→</kbd> 切换假名，答题时按 <kbd>1</kbd>–<kbd>4</kbd>
 
 </details>
-
-<img src="docs/screenshots/kanji.jpg" width="100%" alt="汉字读音">
 
 <sub><b>汉字读音</b> · 学完假名可以玩《漢字でGO!》。MeguLit 只是在窗口里原样打开 PLiCy 上的官方页面（作者 Micelle，含广告），<b>不是 MeguLit 的一部分</b>；不想在 MeguLit 里玩，可以点「在浏览器打开」</sub>
 
@@ -363,14 +341,23 @@ KiriKiri、YU-RIS、Artemis、BGI、Siglus、Ren'Py、Unity 等主流引擎都�
 |---|:---:|---|
 | 抓取游戏文本 | ✅ | 基于 LunaHook 和自有读取器，自动挑文本流，不对可以手动换 |
 | 内嵌显示 | ✅ | 原文、注音、翻译画进游戏；选项按钮也支持 |
-| 阅读层 · 注音 · 点读 | ✅ | 游戏自带 ruby 优先；点读不推进剧情 |
+| 阅读层 · 注音 · 点读 | ✅ | 游戏自带 ruby 优先；点读不推进剧情；选项也有译文和注音 |
+| 分角色字色 | ✅ | 台词按说话人上色，每个角色可以单独改色 |
+| Alt+T 面板 · 热键 | ✅ | 按面板分组，滑杆可输入数字，热键可自定义（含鼠标侧键）；胶囊可拖出游戏窗口 |
 | 汉化补丁对照 | ✅ | 已装的汉化当译文，零延迟 |
 | 实时翻译 · AI 讲解 | ✅ | 多家翻译和大模型接口，密钥加密存在本地 |
 | 游戏原声 · 本地语音 | ✅ | 有配音播原声，没配音用本地 TTS |
-| 生词本 · Anki | ✅ | 单词、例句、回收站；制卡带截图和原声 |
-| 游戏库 · 启动器 | ✅ | 扫文件夹和 Steam，自动认日文原版 EXE |
+| 游戏库 · 启动器 | ✅ | 扫文件夹和 Steam，自动认日文原版 EXE；多轨道 / 无限墙 / 列表三种视图 |
+| 首页 | ✅ | 问候、学习活动、累计阅读，作品卡片和台词；The Seed、QQ 交流群入口 |
+| The Seed | ✅ | 每个游戏每个版本一份差分，认出就用，校准共享、热更新；目录按游戏社折叠 |
+| 生词本 · Anki | ✅ | 单词、例句、回收站；制卡带截图和原声；复习直接用 Anki 的调度 |
 | 学习统计 · 等级段位 | ✅ | 年 / 月 / 周 / 日，每块单独切换 |
-| 五十音 · 语法课 | ✅ | 25 课五十音、三个小游戏；语法 N5–N0 |
+| 五十音 · 语法课 | ✅ | 五十音含清音、浊音、拗音和特殊音，三个小游戏；语法 N5–N0 |
+| 文库 | ✅ | 轻小说和电子书，联网书源，日中对照 |
+| 日报 | ✅ | Galgame、动画漫画、轻小说新闻和每日热词 |
+| 社区 | ✅ | 作品榜、每周热词、交流和适配请求 |
+| 传火碑 | ✅ | 3D 页面，刻着分享过校准的玩家署名 |
+| 账号 · 个人中心 | ✅ | 桌面端和官网都能设置密码；收藏、单词本和阅读进度同步到网页 |
 | 自动更新 · 备份恢复 | ✅ | 只换程序文件；备份恢复失败自动回滚 |
 | 本地翻译模型 | ✅ | 需要显卡，在设置里下载 |
 
@@ -379,7 +366,6 @@ KiriKiri、YU-RIS、Artemis、BGI、Siglus、Ren'Py、Unity 等主流引擎都�
 - [ ] **第四个假名小游戏：太鼓风节奏游戏**，随机用你装的 Galgame 的 BGM，检测 BPM 和鼓点，跟着节奏认假名
 - [ ] 五十音学习的英文、日文界面
 - [ ] 保住游戏原生 LOG 里的原文；开场、章节标题、独立字幕
-- [ ] 联网排行榜：阅读量、生词数、连续打卡天数
 - [ ] 更多学习语言，以及 Galgame 以外的游戏
 
 ## 从源码构建
@@ -417,6 +403,37 @@ GPL-3.0-or-later，见 [LICENSE](LICENSE)；第三方组件按各自许可证，
 - **Voice**: voiced lines play the game's own voice; local speech only fills in unvoiced lines
 - **Learning**: looked-up words go to a word list and become Anki cards with a screenshot and the original audio; beginners can start with kana and grammar lessons
 
+### What is in it
+
+- **Home**: greeting, learning activity and total reading, the card of the work you picked with lines from it, plus the **The Seed** and **QQ group** capsules
+- **Library**: scans folders and Steam, finds the Japanese original EXE, three views (Tracks, Infinite wall, Grid)
+- **Reading layer**: furigana, click-to-look-up (colloquial and dialect forms too), translated and furigana'd choices, per-speaker text colours, a capsule you can drag out of the game window
+- **Alt+T panel**: grouped by page, sliders take typed numbers, hotkeys are customisable
+- **Learning**: Anki review with Anki's own scheduler, kana (including yoon and special sounds), grammar N5–N0
+- **Library of novels**: Japanese light novels and e-books, with a Japanese–Chinese side-by-side mode
+- **Daily**: Galgame, anime/manga and light-novel news, plus 20 hot words a day
+- **Community**: work charts, weekly hot words, discussion and adaptation requests (formerly "Plaza")
+- **Torch monument (传火碑)**: a 3D page with the names of players who shared calibrations
+- **The Seed**: one small data diff per game and release, shared and hot-updated; the catalogue folds by developer
+- **Account**: password and profile in Settings; favourites, word list and progress sync to the web profile
+- **QQ group**: 1131267542, open it from the capsule on Home
+
+<table>
+<tr>
+<td width="50%"><img src="docs/images/readme/home.jpg" alt="Home"></td>
+<td width="50%"><img src="docs/images/readme/library.jpg" alt="Library"></td>
+</tr>
+<tr>
+<td><img src="docs/images/readme/altt.jpg" alt="Alt+T panel"></td>
+<td><img src="docs/images/readme/learning-grammar.jpg" alt="Grammar"></td>
+</tr>
+<tr>
+<td colspan="2"><img src="docs/images/readme/learning-kana.jpg" alt="Kana"></td>
+</tr>
+</table>
+
+<sub>All screenshots are MeguLit's own interface. They come from a real library and real learning data.</sub>
+
 ### Recently
 
 | | |
@@ -428,17 +445,6 @@ GPL-3.0-or-later，见 [LICENSE](LICENSE)；第三方组件按各自许可证，
 | **Restore Japanese** | Switch Steam Chinese / English releases back to Japanese, with backups and one-click undo |
 
 Supported engines and what works for each: [engine coverage](docs/engine-coverage.md)
-
-<table>
-<tr>
-<td width="50%"><img src="docs/screenshots/library-search.gif" alt="Library search"></td>
-<td width="50%"><img src="docs/screenshots/stats.jpg" alt="Statistics"></td>
-</tr>
-<tr>
-<td><img src="docs/screenshots/kana-lesson.jpg" alt="Kana lesson"></td>
-<td><img src="docs/screenshots/kana-results.jpg" alt="Kana results"></td>
-</tr>
-</table>
 
 ### Install
 
@@ -473,6 +479,34 @@ GPL-3.0-or-later · [LICENSE](LICENSE) · [THIRD-PARTY.md](THIRD-PARTY.md)
 - **音声**：ボイス付きの文はゲーム本来のボイスを再生。ボイスのない文だけローカル音声で補います
 - **学習**：調べた単語は単語帳へ。スクショと原音付きの Anki カードも作れます。五十音と文法講座もあります
 
+### 主な機能
+
+- **ホーム**：あいさつ、学習アクティビティ、累計読書時間、選んだ作品のカードとその台詞。**The Seed** と **QQ グループ**のカプセルもここに
+- **ライブラリ**：フォルダと Steam をスキャンして日本語原版の EXE を自動認識。マルチトラック・無限ウォール・一覧の 3 つの表示
+- **リーディングレイヤー**：ふりがな、クリックで辞書（口語・方言にも対応）、選択肢の訳文とふりがな、話者ごとの文字色。カプセルはゲームウィンドウの外へ出せます
+- **Alt+T パネル**：ページ別に整理。スライダーは数値入力もでき、ホットキーも変更できます
+- **学習**：Anki 本来のスケジューラによる復習、五十音（拗音・特殊音を含む）、文法 N5–N0
+- **文庫**：日本語のライトノベルと電子書籍。日中対訳で読めます
+- **日報**：ギャルゲー・アニメ漫画・ライトノベルのニュースと、毎日 20 語のホットワード
+- **コミュニティ**：作品ランキング、毎週のホットワード、交流、対応リクエスト（旧「広場」）
+- **伝火碑（でんかひ）**：キャリブレーションを共有したプレイヤーの名が刻まれた 3D ページ
+- **The Seed**：ゲームとバージョンごとの小さな差分データ。共有され、ホットアップデートで届きます。一覧は開発元ごとに折りたたみ
+- **アカウント**：設定でパスワードを設定。お気に入り・単語帳・進捗は Web プロフィールに同期
+- **QQ グループ**：1131267542（ホームのカプセルから開けます）
+
+<table>
+<tr>
+<td width="50%"><img src="docs/images/readme/home.jpg" alt="ホーム"></td>
+<td width="50%"><img src="docs/images/readme/altt.jpg" alt="Alt+T パネル"></td>
+</tr>
+<tr>
+<td><img src="docs/images/readme/learning-kana.jpg" alt="五十音"></td>
+<td><img src="docs/images/readme/learning-grammar.jpg" alt="文法"></td>
+</tr>
+</table>
+
+<sub>スクリーンショットはすべて MeguLit 自身の画面で、実際のライブラリと学習データです</sub>
+
 ### 最近の更新
 
 | | |
@@ -484,13 +518,6 @@ GPL-3.0-or-later · [LICENSE](LICENSE) · [THIRD-PARTY.md](THIRD-PARTY.md)
 | **日本語原版に戻す** | Steam の中国語 / 英語版を日本語に戻せます。すべてバックアップし、ワンクリックで元に戻せます |
 
 対応エンジンと機能ごとの対応状況：[エンジン対応表](docs/engine-coverage.md)
-
-<table>
-<tr>
-<td width="50%"><img src="docs/screenshots/kana-home.jpg" alt="五十音"></td>
-<td width="50%"><img src="docs/screenshots/kana-records.jpg" alt="学習手帳"></td>
-</tr>
-</table>
 
 ### インストール
 

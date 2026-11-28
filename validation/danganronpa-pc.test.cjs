@@ -72,7 +72,7 @@ test('withdrawal clears only a source actually delivered by this engine',()=>{
 test('shared glue is an exact incremental transform and includes source/deferred/final gates',()=>{
  const {HookNative}=require('../core/hook-native.cjs'),source=read('core/hook-native.cjs');
  assert.match(HookNative.prototype.start.toString(),/danganronpa-pc-source\.cjs'\)\.receive\(this,m,name\)/);
- for(const method of ['source','deliverSource','emitSource'])assert.match(HookNative.prototype[method].toString(),/danganronpa-pc-source\.cjs'\)\.shouldBlock\(this,/);
+ for(const method of ['source','deliverSource','emitSource'])assert.match(HookNative.prototype[method].toString(),/source-gates\.cjs'\)\.blocks\(this,/);assert.match(read('core/source-gates.cjs'),/'\.\/danganronpa-pc-source\.cjs',\(e,h,m,origin\)=>e\.shouldBlock\(h,m,origin\)/);
  assert.match(HookNative.prototype.setOwnerTestGrant.toString(),/danganronpa-pc-source\.cjs'\)\.clear\(this\)/);
  assert.match(source,/cfg\.spikechunsoftInput===true/);
  assert.throws(()=>hookSource(source),/DR1_GLUE_ANCHOR/);assert.equal(ownerSource('const DRAW=new Set([\'roles\']);'),"const DRAW=new Set(['spikechunsoftInput','roles']);");

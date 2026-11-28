@@ -47,6 +47,8 @@ const DOMAINS={
  'hide.engineTrial.skipAside':{enum:[null,true,false],layer:'version'},
  'hide.glyphAfterLine':{bool:true},
  'hide.gpuBodyRecheck':{bool:true},
+ 'hide.nameChannel':{enum:[null,'stream','script','font','inline']},
+ 'hide.nameBrackets':{enum:[null,'【】','［］']},
  'choice.ocrLoose':{bool:true},
  'selfCheck.window':{number:[5,200]},
  'selfCheck.minLines':{number:[1,200]},

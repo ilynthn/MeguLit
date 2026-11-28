@@ -65,6 +65,8 @@ function decodeText(buf){
  return new TextDecoder(codepage(buf)).decode(buf);}
 const cstr=(b,at,limit=b.length)=>{if(at<0||at>=b.length)return null;const e=b.indexOf(0,at);return b.subarray(at,e<0||e>limit?limit:e);};
 const trimBoth=t=>t.replace(/^[\s　]+|[\s　]+$/g,'');
+/* a script's speaker name as every reader hands it on (the `who` array, services/original-text.cjs whoOf): blanks folded, trimmed, 24 at most */
+const cleanSpeaker=t=>String(t==null?'':t).replace(/[\s　]+/g,' ').trim().slice(0,24);
 /* E584 Shift-JIS (cp932) encoder for keys and passphrases given as text (Marble, adapter-pack params): the decode table
    inverted once, first code wins; null when a character has no cp932 form */
 let sjisMap=null;
@@ -321,7 +323,7 @@ function engine(def){const A=def.archives;
  const archiveEntries=file=>{if(!A)return null;let l;try{l=A.list(file);}catch{return null;}if(!l)return null;return l.filter(e=>!A.entry||A.entry.test(e.name)).map(e=>{const n=A.keepPath?e.name:path.posix.basename(String(e.name).replace(/\\/g,'/'));return {name:n,read:typeof e.read==='function'?e.read:()=>A.read?A.read(file,e):entryRead(file,e)};});};
  return {id:def.id,hint:def.hint,scenes,archiveEntries,archives:def.overlay===false?()=>[]:scenes,sources:dir=>[...arcFiles(dir),...looseFiles(dir)],parse:buf=>{try{return def.parse(Buffer.isBuffer(buf)?buf:Buffer.from(buf));}catch{return {lines:[],anchors:[]};}},test:def.test||(n=>!!def.loose&&def.loose.name.test(n)),...(def.extra||{})};}
 
-module.exports={SJIS,cname,asarList,zipList,zipRead,peInfo,readAt,size,head,tail,names,isFile,walk,files,KANA,KANA_G,hasKana,codepage,codepageOf,decodeText,krkrScrambled,decoder,cstr,trimBoth,ascii,decodeRuns,encodeSjis,
+module.exports={cleanSpeaker,SJIS,cname,asarList,zipList,zipRead,peInfo,readAt,size,head,tail,names,isFile,walk,files,KANA,KANA_G,hasKana,codepage,codepageOf,decodeText,krkrScrambled,decoder,cstr,trimBoth,ascii,decodeRuns,encodeSjis,
  xor,xorDword,rol,ror,not,msvcRand,xorStream,nibbleSwap,rolBytes,rorBytes,records,lzss,lzDistance,SIGLUS_TOKEN,inflate,inflateRaw,zstd,unpackAny,huffman,table,entryRead,peResource,rdInt,stringTable,pointerTable,opcodeWalk,lineGrammar,engine,
  sjisWeights,gbkWeights,textScore,xorKeyByColumns};
 

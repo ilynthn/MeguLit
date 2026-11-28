@@ -24,9 +24,12 @@ test.before(()=>{base=fs.mkdtempSync(path.join(os.tmpdir(),'torch-render-temp-')
 test.after(()=>{fs.rmSync(base,{recursive:true,force:true,maxRetries:10,retryDelay:200});});
 const fresh=name=>{const dir=path.join(base,name);fs.mkdirSync(dir);return dir;};
 
+/* --quick: the same start, scene checks and clean-up as a full run, without its long camera tour (2026-11-29: the full run
+   took 330-410 s on CI, close to the 600 s limit) */
 test('a passing exterior render leaves nothing in TEMP',{timeout:600000},async()=>{
  const temp=fresh('pass');
- const {code,output}=await run('torch-exterior-render.cjs',['--low'],{temp});
+ const {code,output}=await run('torch-exterior-render.cjs',['--low','--quick'],{temp});
+ assert.match(output,/"quick":true/);
  assert.equal(code,0,output.slice(-2000));
  assert.deepEqual(left(temp,'megulit-torch-exterior-'),[]);
 });

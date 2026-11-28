@@ -6,7 +6,7 @@
 
 ## 通用开发规则（改 AGENTS.md 时拆出的细则）
 
-- [dev-rules.md](dev-rules.md) **[权威]** 构建、测试、CI、第三方代码、不得提交的文件。写测试、开 PR 前读。
+- [dev-rules.md](dev-rules.md) **[权威]** 隐私与安全、构建、测试、CI、第三方代码、不得提交的文件。写测试、开 PR 前读。
 - [architecture.md](architecture.md) **[权威]** 项目组成、目录职责、归属方、修复放哪一层。不知道代码该放哪时读。
 
 ## 阅读层与隐藏层

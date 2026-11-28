@@ -93,7 +93,7 @@ test('the Japanese restore tool offers the language switch for KiriKiri and Unit
  fs.writeFileSync(path.join(game,'g.cf'),'datapath="'+enc('$(appdatapath)/g')+'"\n');fs.mkdirSync(path.join(appData,'g'));fs.writeFileSync(path.join(appData,'g','datasu.ksd'),ksd('%[ "textLanguageType" => 2 ]'));
  const d=jr.detect(game,{...noSteam,appData});assert.equal(d.adapter,'language-switch');assert.equal(d.state,'restorable');
  const app=fs.readFileSync(path.join(__dirname,'../web/app.js'),'utf8');assert.match(app,/'steam-guide':n=>/);assert.match(app,/data-jr-steam/);
- assert.match(fs.readFileSync(path.join(__dirname,'../services/bridge.cjs'),'utf8'),/case 'jp_restore_steam'/);
+ assert.match(fs.readFileSync(path.join(__dirname,'../services/japanese-actions.cjs'),'utf8'),/case 'jp_restore_steam'/);
  fs.rmSync(game,{recursive:true,force:true});fs.rmSync(appData,{recursive:true,force:true});
 });
 

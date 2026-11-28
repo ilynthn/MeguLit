@@ -14,6 +14,8 @@ const fs=require('node:fs'),path=require('node:path'),{execFileSync}=require('no
 
 /* How many require hops from a changed file to a source a test names (see the shadow comparison). */
 const DEPTH=1;
+/* The action groups of services/bridge.cjs (japanese-actions.cjs ...): tests name the bridge, so a hop goes through them. */
+const THROUGH=/^services\/[a-z-]+-actions\.cjs$/;
 /* A test that lists directories, and one that lists its own folder (validation/). */
 const LISTS=/readdirSync|readdir\(|opendirSync|globSync|ls-files/;
 const SELF_DIR=/readdirSync\(\s*__dirname|\b(dir|DIR)\s*=\s*__dirname/;
@@ -98,7 +100,8 @@ function select({root,base,rev,depth=DEPTH}){
    if(d)note(t,`lists ${d.join('/')}/, which holds ${f}`);}
   /* the changed file and the sources that require it, up to depth hops away */
   const reach=new Map([[f,null]]);let ring=[f];
-  for(let d=0;d<depth&&ring.length;d++){const next=[];for(const x of ring)for(const u of users.get(x)||[])if(!reach.has(u)){reach.set(u,x);next.push(u);}ring=next;}
+  for(let d=0;d<depth&&ring.length;d++){const next=[];
+   const visit=x=>{for(const u of users.get(x)||[])if(!reach.has(u)){reach.set(u,x);next.push(u);if(THROUGH.test(u))visit(u);}};ring.forEach(visit);ring=next;}
   for(const [src,via] of reach){
    const keys=[path.posix.basename(src)];
    for(const [t,text] of texts){if(reasons.has(t))continue;

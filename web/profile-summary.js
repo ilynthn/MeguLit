@@ -48,6 +48,8 @@ const settingNames = {
  'hide.engineTrial.clickMs':'同一次点击的文本时间窗（毫秒）',
  'hide.engineTrial.skipAside':'隐藏试验跳过场景标签和姓名牌',
  'hide.glyphAfterLine':'整句画完后成批画的字（选项、名牌）不再顺带隐藏',
+ 'hide.nameChannel':'说话人名字的来源（隐藏层据此保留游戏名牌）',
+ 'hide.nameBrackets':'台词行首包住名字的括号',
  'hide.gpuBodyRecheck':'出字完成后复核 GPU 台词坐标',
  'selfCheck.window':'自检取样行数',
  'selfCheck.minLines':'自检最少行数',
@@ -103,6 +105,8 @@ const settingNames = {
 
 const enums = {
  'placement.firstLineAnchor':{glyph:'字形位置',box:'文本框',page:'页面'},
+ 'hide.nameChannel':{stream:'单独的文本流',script:'剧本指令',font:'名牌用自己的字体单独绘制',inline:'写在台词行首'},
+ 'hide.nameBrackets':{'【】':'【名字】','［］':'［名字］'},
  'page.presentation':{adv:'对话框式（ADV）',nvl:'整页式（NVL）',mixed:'混合排版'},
  'calibrate.positionSource':{engine:'引擎坐标',glyph:'字形位置',ocr:'屏幕文字识别（OCR）'},
  'source.versionMatch':{exe:'只认程序哈希',prints:'程序哈希认不出时按封包 / 剧本指纹认（候选）'},

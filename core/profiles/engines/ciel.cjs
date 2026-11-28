@@ -14,5 +14,10 @@ module.exports={
      core/page-text.cjs takes that as a page game's resend (CHAOS;CHILD) and the reader kept up to six lines on one page. Declared ADV,
      no line joins a page, and no sentence continues the one before. */
   page:{presentation:'adv',textPages:false},
+  /* 2026-11-29 (群友, MeguLit 1.4.26: the name plate beside the text box was empty while the text was hidden): the hook text starts with
+     the speaker in brackets (the user's log: 77 lines like 【隼人】「もう、大丈夫なのか？」, the reader splits the name off), and the game
+     draws the name on its plate through the same TextOutA calls; the GDI hide matched the plate's characters against the whole hooked
+     text. Declared here, the GDI hide leaves the bracketed name to the plate. */
+  hide:{nameChannel:'inline',nameBrackets:'【】'},
  },
 };

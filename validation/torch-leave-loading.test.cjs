@@ -3,7 +3,11 @@
 /* 2026-11-28 user: 现在点传火碑会卡住强制加载 不让切走. The real web/ in headless Edge (startEdge, --headless=new): open 传火碑,
    and while the hall is still loading click 首页 in the top bar. The click must take the page off 传火碑 within 200 ms (measured
    from the click's own timestamp, so time the main thread was busy counts), the hall must not go on building in the background,
-   and every WebGL context it opened must be released. A hall that finished loading is still kept for the next visit. */
+   and every WebGL context it opened must be released. A hall that finished loading is still kept for the next visit.
+   CI 2026-11-29: clicking once torch:bake-assets was measured raced the rest of the build; on a busy runner the hall was ready
+   before the click got there, and leaving rightly kept it. With window.__holdBuild (this test only) the build is held at its
+   next slice (a zero-delay timer) once the hall's renderer exists, until 首页 is clicked, so the click always lands mid-build
+   with a WebGL context to release. A build that does not slice is never held and is done before the click (builds 1). */
 const test=require('node:test'),assert=require('node:assert/strict'),path=require('node:path');
 const {startService,startWeb,startEdge}=require('./library-views-perf.cjs');
 const {renderTemp}=require('./helpers/render-temp.cjs');
@@ -13,10 +17,12 @@ const CI=!!process.env.CI;
 const TRACK=`
  window.__gl=[];
  const getContext=HTMLCanvasElement.prototype.getContext;
- HTMLCanvasElement.prototype.getContext=function(type,...rest){const c=getContext.call(this,type,...rest);if(c&&/webgl/.test(type)&&!__gl.includes(c))__gl.push(c);return c;};
+ HTMLCanvasElement.prototype.getContext=function(type,...rest){const c=getContext.call(this,type,...rest);if(c&&/webgl/.test(type)&&!__gl.includes(c)){__gl.push(c);if(this.classList.contains('tm-canvas'))window.__building=true;}return c;};
  document.addEventListener('click',e=>{if(e.target.closest?.('[data-route=home]'))window.__clickAt=e.timeStamp;},true);
  new MutationObserver(()=>{if(window.__clickAt&&window.__leftAt===undefined&&!document.querySelector('.torch-monument'))window.__leftAt=performance.now();})
   .observe(document,{childList:true,subtree:true});
+ const later=setTimeout;
+ window.setTimeout=function(fn,ms,...rest){if(ms||!window.__holdBuild||!window.__building||window.__clickAt||typeof fn!=='function')return later.call(this,fn,ms,...rest);const held=()=>window.__clickAt?fn(...rest):later(held,16);return later(held,16);};
 `;
 
 async function session(run){
@@ -57,9 +63,9 @@ async function session(run){
 
 test('leaving 传火碑 while the hall is loading switches away within 200 ms and releases the hall',{timeout:CI?400000:120000},async()=>{
  await session(async({evaluate,wait,clickHome,hallState})=>{
-  await evaluate('document.querySelector("[data-route=torch]").click()');
-  /* the local assets are in: the hall is now being put together */
-  await wait('performance.getEntriesByName("torch:bake-assets").length>0',CI?180000:30000);
+  await evaluate('window.__holdBuild=true;document.querySelector("[data-route=torch]").click()');
+  /* the hall's renderer exists: the build is now held mid-way until the click */
+  await wait('!!window.__building',CI?180000:30000);
   await clickHome();
   const took=await wait('window.__leftAt!==undefined&&window.__leftAt-window.__clickAt');
   /* whatever was still queued has run by now */

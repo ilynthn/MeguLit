@@ -3,7 +3,7 @@
 /* 2026-11-15 night test (死に逝く君 汉化硬盘版): 恢复日文 turned the Chinese overlay (patch.xp3) off but kept the same program,
    so the record still said contentLanguage zh and the next launch was refused with JAPANESE_EXECUTABLE_REQUIRED. */
 const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path');
-const src=fs.readFileSync(path.join(__dirname,'..','services','bridge.cjs'),'utf8');
+const read=f=>fs.readFileSync(path.join(__dirname,'..','services',f),'utf8'),src=read('japanese-actions.cjs'),bridge=read('bridge.cjs');
 test('a restore that changed files marks the program on record Japanese; its undo marks it translated again',()=>{
  const m=/const changedFiles=r=>(.+?);\r?\n/.exec(src);assert.ok(m,'changedFiles defined');
  const changedFiles=eval('r=>'+m[1]);
@@ -19,5 +19,5 @@ test('a restore that changed files marks the program on record Japanese; its und
 test('the launch preflight lets a verified Japanese program through and stops a translated one',()=>{
  const gl=fs.readFileSync(path.join(__dirname,'..','services','game-language.cjs'),'utf8');
  assert.match(gl,/!lib\.originalExecutableVerified&&\(localTranslated\|\|lib\.contentLanguage==='zh'\)/);
- assert.match(src,/original\.library=\{\.\.\.lib,exe:file,contentLanguage:'zh',originalExecutableVerified:false\}/);
+ assert.match(bridge,/original\.library=\{\.\.\.lib,exe:file,contentLanguage:'zh',originalExecutableVerified:false\}/);
 });
