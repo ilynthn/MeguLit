@@ -51,16 +51,19 @@ test('a change that interrupts a running one picks up from the screen, and quick
  /* the red of the first game only keeps fading: dropping the running change (as the old wipe did) jumps the card back to red */
  assert.ok(dist(after,red)>=dist(before,red)-12,'no jump back when a change is interrupted: '+JSON.stringify({before,after,red}));
  assert.ok(layers.dissolve>=2,'the interrupted change keeps going under the new one: '+JSON.stringify(layers));
- /* quick changes, one every 90 ms, then let it settle */
- await evaluate(`(()=>{window.__gaps=[];let last=0;const f=t=>{if(last)__gaps.push(t-last);last=t;if(!window.__stopGaps)requestAnimationFrame(f);};requestAnimationFrame(f);return 1;})()`);
+ /* quick changes, one every 90 ms, then let it settle. CI 2026-11-29: a loaded runner drew 11 frames in 4 s (gaps ~400 ms) with the page idle
+    most of that time, so a frame gap alone also measures the machine; the page's own work is what a long animation frame records */
+ await evaluate(`(()=>{window.__gaps=[];window.__loaf=null;let last=0;const f=t=>{if(last)__gaps.push(t-last);last=t;if(!window.__stopGaps)requestAnimationFrame(f);};requestAnimationFrame(f);
+  try{const o=new PerformanceObserver(l=>{for(const e of l.getEntries())__loaf.push(e.duration);});o.observe({type:'long-animation-frame'});window.__loaf=[];}catch{}return 1;})()`);
  const order=[0,1,2,0,2,1,0,1];for(const i of order){await page.chip(i);await sleep(90);}
- await sleep(2500);const gaps=await evaluate('(window.__stopGaps=1,__gaps)');
+ await sleep(2500);const {gaps,loaf}=await evaluate('(window.__stopGaps=1,{gaps:__gaps,loaf:__loaf})');
  const s=await page.state(),final=await mean();await page.shot(SHOTS,'switch-3-settled',clip);
  assert.equal(s.onChip,order[order.length-1],'the last pick is the one shown');
  assert.ok(dist(final,[40,160,70])<45,'the card shows the last pick, with no leftover of the others: '+JSON.stringify(final));
  assert.deepEqual({dissolve:s.dissolve,old:s.old,ghosts:s.ghosts,busy:s.busy},{dissolve:0,old:0,ghosts:0,busy:false},'nothing is left behind');
- const worst=Math.max(...gaps);t.diagnostic(`frame gaps during quick changes: max ${worst.toFixed(1)} ms, ${gaps.length} frames`);
- assert.ok(worst<400,'the page keeps painting during quick changes (worst frame gap '+worst.toFixed(1)+' ms)');
+ const worst=Math.max(...gaps),busy=loaf?Math.max(0,...loaf):null;t.diagnostic(`frame gaps during quick changes: max ${worst.toFixed(1)} ms, ${gaps.length} frames; longest animation frame ${busy==null?'n/a':busy.toFixed(1)+' ms'}`);
+ /* a gap counts against the page only when the page itself held a frame that long (no long-animation-frame support: the gap decides) */
+ assert.ok(worst<400||busy!=null&&busy<400,'the page keeps painting during quick changes (worst frame gap '+worst.toFixed(1)+' ms, longest animation frame '+(busy==null?'n/a':busy.toFixed(1)+' ms')+')');
 });
 
 test('a drag turns the card freely and springs back; a drag is never a click or a double-click',async t=>{
