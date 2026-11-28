@@ -4,14 +4,17 @@
   const bridge = window.__tomoyoChinese;
   if (!bridge || bridge.openSettings) return;
   const defaults = { font: 'Microsoft YaHei', size: 18, color: '', bold: false, enabled: bridge.isEnabled(), transparent: true, provider: 'google', baseUrl: 'https://api.openai.com/v1', model: 'gpt-4.1-mini' };
-  defaults.region = ''; defaults.deeplTier = 'free'; defaults.contextEnabled = true; defaults.scriptTranslation = true; defaults.contextLines = 4; defaults.learnerLanguage='zh';defaults.readingEngine='sudachi';
+  defaults.region = ''; defaults.deeplTier = 'free'; defaults.contextEnabled = true; defaults.scriptTranslation = true; defaults.contextLines = 40; defaults.contextNotice = false; defaults.contextMigrated = 0; defaults.learnerLanguage='zh';defaults.readingEngine='sudachi';
   defaults.lookupProvider='moji';defaults.contextProvider='deepseek';defaults.lookupProfiles={"deepseek":{"baseUrl":"https://api.deepseek.com","model":"deepseek-flash"},"gemini":{"baseUrl":"https://generativelanguage.googleapis.com/v1beta/openai","model":""},"gpt":{"baseUrl":"https://api.openai.com/v1","model":"gpt-4.1-mini"},"qwen":{"baseUrl":"https://dashscope.aliyuncs.com/compatible-mode/v1","model":"qwen-plus"},"kimi":{"baseUrl":"https://api.moonshot.ai/v1","model":"kimi-k2.6"},"glm":{"baseUrl":"https://open.bigmodel.cn/api/paas/v4","model":"glm-4.7"}};
   let settings = { ...defaults }, dialog, status, pendingSave = null, saveSerial = 0;
   try {
     const saved = JSON.parse(localStorage.getItem('tomoyo-chinese-settings') || '{}');
     for (const key of Object.keys(defaults)) if (saved[key] !== undefined) settings[key] = saved[key];
+    /* 2026-11-29 the same one-time move as core/context-budget.cjs migrate, for a copy kept here when preferences.json has no
+       context count (only script translation was ever saved there): the old default 4 becomes 40 */
+    if (settings.contextMigrated !== 1) { if (saved.contextLines === 4) { settings.contextLines = 40; settings.contextNotice = true; } settings.contextMigrated = 1; if (Object.keys(saved).length) localStorage.setItem('tomoyo-chinese-settings', JSON.stringify(settings)); }
   } catch {}
-  bridge.options = () => ({ provider: settings.provider, baseUrl: settings.baseUrl, model: settings.model, region:settings.region || '', deeplTier:settings.deeplTier || 'free', contextEnabled:settings.contextEnabled!==false,contextLines:settings.contextLines||4,learnerLanguage:settings.learnerLanguage||'zh',readingEngine:settings.readingEngine||'sudachi',lookupProvider:settings.lookupProvider,contextProvider:settings.contextProvider||'deepseek',lookupProfiles:settings.lookupProfiles });
+  bridge.options = () => ({ provider: settings.provider, baseUrl: settings.baseUrl, model: settings.model, region:settings.region || '', deeplTier:settings.deeplTier || 'free', contextEnabled:settings.contextEnabled!==false,contextLines:settings.contextLines||40,learnerLanguage:settings.learnerLanguage||'zh',readingEngine:settings.readingEngine||'sudachi',lookupProvider:settings.lookupProvider,contextProvider:settings.contextProvider||'deepseek',lookupProfiles:settings.lookupProfiles });
   bridge.updateLearningSettings=value=>{settings={...settings,...value};localStorage.setItem('tomoyo-chinese-settings',JSON.stringify(settings));try{window.__tomoyoTranslateRequest(JSON.stringify({type:'learningSettings',settings}));}catch{}bridge.refresh();};
   // Translation text colour for applyGameStyle (gal.js): '#rrggbb', or '' to follow the theme. Saved like the dialog's
   // save button, without touching the API key.
@@ -135,7 +138,7 @@
         <label>Azure 区域<input name="region" type="text" placeholder="例如 eastasia；全局资源留空" maxlength="60"></label>
         <label>DeepL 接口<select name="deeplTier"><option value="free">API Free</option><option value="pro">API Pro / 付费接口</option></select></label>
         <label>API Key<input name="apiKey" type="password" autocomplete="off" placeholder="已配置可留空；密钥由 Windows 加密保存"></label>
-        <label><input name="contextEnabled" type="checkbox">结合前文翻译</label><label>参考前几句<input name="contextLines" type="range" min="1" max="8" step="1"><output data-context-count></output></label><small>DeepSeek / GPT 参考前文和已有译文；DeepL 参考前文原文；Google / Bing 按当前句翻译</small><small data-api-hint></small><div class="tome-models" data-models hidden></div>
+        <label><input name="contextEnabled" type="checkbox">结合前文翻译</label><label>参考前几句<input name="contextLines" type="range" min="1" max="80" step="1"><output data-context-count></output></label><small data-context-notice hidden>上下文已加长到 40 句，可在这里调</small><small>DeepSeek / GPT 参考前文和已有译文；DeepL 参考前文原文；Google / Bing 按当前句翻译</small><small data-api-hint></small><div class="tome-models" data-models hidden></div>
       </div>
       <div class="tomoyo-cn-status" role="status"></div>
       <footer><button type="button" data-cancel>取消</button><button type="submit">保存并应用</button></footer>
@@ -166,7 +169,9 @@
     field('deeplTier').value = settings.deeplTier || 'free';
     field('contextEnabled').checked = settings.contextEnabled !== false;
     field('scriptTranslation').checked = settings.scriptTranslation !== false;
-    field('contextLines').value = settings.contextLines || 4;
+    field('contextLines').value = settings.contextLines || 40;
+    /* 2026-11-29 the old default of 4 lines became 40 (core/context-budget.cjs migrate): said once, here where it is set */
+    if (settings.contextNotice === true) { dialog.querySelector('[data-context-notice]').hidden = false; settings = { ...settings, contextNotice:false }; localStorage.setItem('tomoyo-chinese-settings', JSON.stringify(settings)); try { window.__tomoyoTranslateRequest(JSON.stringify({ type:'learningSettings', settings:{ contextNotice:false } })); } catch {} }
     status = dialog.querySelector('.tomoyo-cn-status');
     keyField = field('apiKey');
     keyOptions = () => { const f = readForm(); return { provider:f.provider, baseUrl:f.baseUrl || 'https://api.openai.com/v1', region:f.region, deeplTier:f.deeplTier }; };
