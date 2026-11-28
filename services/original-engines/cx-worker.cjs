@@ -28,20 +28,20 @@ function rubyOf(s){
    and [name, [[speaker, text, length, plain, plain]], [voices] or null, …] in single-language KiriKiri Z scenes (死に逝く騎士、
    異世界に響く断末魔, マガルミナ, ましろ色シンフォニー SANA EDITION ...: every voiced line read as "" and every unvoiced one was
    dropped). The language slots are the first of t[2], t[1] holding [speaker, text] arrays; the voices the first array of
-   objects with a voice after them. */
+   objects with a voice after them. The speaker is the first slot's speaker (s[0], the Japanese name; null or "" for narration). */
 const isSlots=a=>Array.isArray(a)&&a.some(s=>Array.isArray(s)&&typeof s[1]==='string');
 function slotsOf(t){if(isSlots(t[2]))return t[2];if(isSlots(t[1]))return t[1];return typeof t[2]==='string'?t[2]:null;}
 function voiceOf(t){for(const k of [3,2]){const v=t[k];if(Array.isArray(v)){const hit=v.find(x=>x&&typeof x.voice==='string');if(hit)return hit.voice;}}return null;}
 function textsOf(doc){
  const scenes=[];
  for(const scene of Array.isArray(doc.root?.scenes)?doc.root.scenes:[]){
-  const rows=[],ruby=[],voices=[];
+  const rows=[],ruby=[],voices=[],who=[];
   for(const t of Array.isArray(scene?.texts)?scene.texts:[]){if(!Array.isArray(t))continue;const slots=slotsOf(t),vo=voiceOf(t);
-   if(Array.isArray(slots)){rows.push(slots.map(s=>Array.isArray(s)?clean(s[1]):''));voices.push(vo||null);ruby.push(rubyOf(Array.isArray(slots[0])?slots[0][1]:''));}
-   else if(typeof slots==='string'){rows.push([clean(slots)]);voices.push(vo||null);ruby.push(rubyOf(slots));}}
+   if(Array.isArray(slots)){rows.push(slots.map(s=>Array.isArray(s)?clean(s[1]):''));voices.push(vo||null);ruby.push(rubyOf(Array.isArray(slots[0])?slots[0][1]:''));who.push(Array.isArray(slots[0])&&typeof slots[0][0]==='string'?clean(slots[0][0]):'');}
+   else if(typeof slots==='string'){rows.push([clean(slots)]);voices.push(vo||null);ruby.push(rubyOf(slots));who.push('');}}
   // the scene's menu: each select's Japanese text (the game's own choices, not guessed from short lines)
   const selects=(Array.isArray(scene?.selects)?scene.selects:[]).map(o=>typeof o?.text==='string'?clean(o.text):'').filter(Boolean).map(text=>({text}));
-  if(rows.length||selects.length)scenes.push({label:typeof scene.label==='string'?scene.label:'',rows,ruby,...(voices.some(Boolean)?{voices}:{}),...(selects.length?{selects}:{})});
+  if(rows.length||selects.length)scenes.push({label:typeof scene.label==='string'?scene.label:'',rows,ruby,...(voices.some(Boolean)?{voices}:{}),...(who.some(Boolean)?{who}:{}),...(selects.length?{selects}:{})});
  }
  return scenes;
 }

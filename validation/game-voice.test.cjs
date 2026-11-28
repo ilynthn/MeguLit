@@ -12,7 +12,8 @@ test('voice-ref: KAG voice tags and name macros give the voice name',()=>{
  assert.equal(ref.fromTag('[bg storage=room]'),null);assert.equal(ref.fromTag('@playse storage=door'),null);});
 test('KAG: the voice goes to the speech after it, through a speaker label line',()=>{
  const p=scenes.parseKs(Buffer.from('@voice storage=a001\n【ティアナ】\n「あい」\nおか\n[vo s=b02]「うえ」[p]\n'));
- assert.deepEqual(p.lines,['【ティアナ】','「あい」','おか','「うえ」']);assert.deepEqual(p.voices,[null,'a001',null,'b02']);
+ /* the label line is the speaker of the speech after it (who), not a line of its own */
+ assert.deepEqual(p.lines,['「あい」','おか','「うえ」']);assert.deepEqual(p.voices,['a001',null,'b02']);assert.deepEqual(p.who,['ティアナ','','']);
  assert.equal(scenes.parseKs(Buffer.from('あいう\n')).voices,undefined);});
 test('paz: the voice column goes with its text',()=>{
  const p=paz.parse(Buffer.from('.message\t40\tsk\\sk1042.ogg\tA\tabc\n.message\t50\t\t\tdef','latin1'));

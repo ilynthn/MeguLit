@@ -35,9 +35,10 @@ const walk=(dir,depth,test,out=[])=>kit.walk(dir,depth,test,out);
 
 // ---- KiriKiri -------------------------------------------------------------------------------------------------
 // Text lines are what is left of a line after its tags; command lines (@...), labels (*...) and tag-only lines are
-// anchors when they hold no text a translation would change.
+// anchors when they hold no text a translation would change. A speaker label line (【名前】) is no line: it names the speaker
+// (who) of the text line after it, and of the lines that go on the same message ([r] at the end, or a 「 not closed yet).
 function parseKs(buf){
- const lines=[],anchors=[],ruby=[],voices=[],vt=voiceRef.tracker(),choices=[],cs=choiceScan();let script=false,cont=false;
+ const lines=[],anchors=[],ruby=[],voices=[],who=[],vt=voiceRef.tracker(),choices=[],cs=choiceScan();let script=false,cont=false,speaker='',open=0;
  // a choice set ends at [s] or a page clear; it sits after the lines read so far (the option lines themselves stay in lines)
  const flush=()=>{const o=cs.take();if(o)choices.push({after:lines.length-1,options:o});};
  for(const raw of decode(buf).split(/\r?\n/)){if(cs.stop)flush();const t=raw.trim();if(!t||t[0]===';')continue;
@@ -50,11 +51,15 @@ function parseKs(buf){
   // A tag whose name is Japanese is a macro that prints that word (女王蜂の王房: [輝夜] [めのう] for character names,
   // [輝夜ruby] with its reading, [漢字'よみ] for ruby); keep the word, drop the reading.
   const text=t.replace(/\[\[|\[([぀-ヿ一-鿿々ー]+)(?:ruby|'[^\]]*)?\]/g,(m,jp)=>m==='[['?'\x01':jp).replace(/\[[^\]]*\]/g,'').replace(/\x01/g,'[').trim();
-  if(!text){vt.see(t);if(ascii(t))anchors.push(t);continue;}vt.see(t);/* E450 a speaker label line (【名前】) passes its voice on to the speech after it */if(!/^【[^】]*】$/.test(text))voices[lines.length]=vt.take();
+  if(!text){vt.see(t);if(ascii(t))anchors.push(t);continue;}vt.see(t);
+  /* E450 a speaker label line (【名前】) passes its voice on to the speech after it; it is the speaker, not a line */
+  const label=/^【([^】]*)】$/.exec(text);if(label){speaker=kit.cleanSpeaker(label[1]);open=0;continue;}voices[lines.length]=vt.take();
+  who[lines.length]=speaker;if(speaker){open+=(text.match(/「/g)||[]).length-(text.match(/」/g)||[]).length;if(!(/\[r\]\s*$/i.test(t)||open>0))speaker='',open=0;}
   const pairs=[];for(const m of t.matchAll(/\[\[|\[([぀-ヿ一-鿿々ー]+)'([^\]]+)\]/g))if(m[1])pairs.push([m[1],m[2]]);if(pairs.length)ruby[lines.length]=pairs;
   lines.push(text);}
  // the game's own readings ([漢字'よみ]), only when the script has any
- flush();const out=ruby.length?{lines,anchors,ruby:lines.map((_,i)=>ruby[i]||null)}:{lines,anchors};const v=voiceRef.keep(lines.map((_,i)=>voices[i]||null));if(v)out.voices=v;if(choices.length)out.choices=choices;return out;
+ flush();const out=ruby.length?{lines,anchors,ruby:lines.map((_,i)=>ruby[i]||null)}:{lines,anchors};const v=voiceRef.keep(lines.map((_,i)=>voices[i]||null));if(v)out.voices=v;
+ if(who.some(Boolean))out.who=lines.map((_,i)=>who[i]||'');if(choices.length)out.choices=choices;return out;
 }
 function xp3Scenes(file,test){let t;try{t=xp3.list(file);}catch{return [];}if(!t)return [];
  // An entry flagged "protected" can still be stored as plain text (女王蜂の王房): try the first one and keep the
@@ -170,16 +175,24 @@ function parseArtemis(buf){if(buf.length>=9&&buf.toString('latin1',0,5)==='ASB\0
    {"ruby", text="よみ"} before a base string is the game's own reading. Pages of one message are joined by a newline. */
 function luaBlock(text,open){let depth=0,q=false;for(let i=open;i<text.length;i++){const c=text[i];if(q){if(c==='\\'){i++;continue;}if(c==='"')q=false;continue;}if(c==='"'){q=true;continue;}if(c==='{')depth++;else if(c==='}'&&--depth===0)return i;}return -1;}
 function luaLang(block){/* {{ "text", {"ruby", text="よみ"}, "base", {"/ruby"}, ... }, {...next page} } */
- const pages=[],ruby=[];let depth=0,page='',pending=null,i=0;
+ const pages=[],ruby=[];let depth=0,page='',pending=null,i=0,name='';
  while(i<block.length){const c=block[i];
   if(c==='"'){let j=i+1,s='';while(j<block.length&&block[j]!=='"'){if(block[j]==='\\'){s+=block[j+1];j+=2;continue;}s+=block[j++];}
    if(depth===2){page+=s;if(pending){ruby.push([s,pending]);pending=null;}}i=j+1;continue;}
-  /* name = {"name", name="…"}: the speaker tag some patch builds put in each language table, not a page */
-  if(c==='{'&&depth===1&&/\bname\s*=\s*$/.test(block.slice(Math.max(0,i-16),i))){const end=luaBlock(block,i);if(end<0)break;i=end+1;continue;}
+  /* name = {"name", name="…"} (or {"…"}): the speaker of the message in this language, not a page */
+  if(c==='{'&&depth===1&&/\bname\s*=\s*$/.test(block.slice(Math.max(0,i-16),i))){const end=luaBlock(block,i);if(end<0)break;name=artemisName(block.slice(i,end+1));i=end+1;continue;}
   if(c==='{'){if(depth===2){const end=luaBlock(block,i);if(end<0)break;const tag=block.slice(i,end+1),r=/^\{\s*"ruby"\s*,\s*text\s*=\s*"((?:[^"\\]|\\.)*)"/.exec(tag);if(r)pending=r[1];i=end+1;continue;}depth++;if(depth===2)page='';}
   else if(c==='}'){if(depth===2&&page)pages.push(page);depth--;}
   i++;}
- return {text:pages.join('\n'),ruby};}
+ return {text:pages.join('\n'),ruby,name};}
+const luaStr=s=>s.replace(/\\(.)/g,'$1');
+function artemisName(tag){const a=/\bname\s*=\s*"((?:[^"\\]|\\.)*)"/.exec(tag);if(a)return kit.cleanSpeaker(luaStr(a[1]));
+ for(const m of tag.matchAll(/"((?:[^"\\]|\\.)*)"/g))if(m[1]!=='name')return kit.cleanSpeaker(luaStr(m[1]));return '';}
+/* vo = {{"vo", file="…", ch="…"}, …}: the voice of the message, beside its language tables (the first one when there are several) */
+function artemisVoice(block){const k=/\bvo\s*=\s*\{/.exec(block);if(!k)return null;const o=k.index+k[0].length-1,e=luaBlock(block,o);if(e<0)return null;
+ const t=block.slice(o,e+1),file=/\bfile\s*=\s*"([^"]*)"/.exec(t),ch=/\bch\s*=\s*"([^"]*)"/.exec(t);return file?voiceRef.clean(ch&&ch[1]?ch[1]+'/'+file[1]:file[1]):null;}
+/* who and voices of the messages, kept only when some message has one */
+function speakers(rows,nameOf){const out={},who=rows.map(r=>nameOf(r)||''),v=voiceRef.keep(rows.map(r=>r.vo||null));if(who.some(Boolean))out.who=who;if(v)out.voices=v;return out;}
 const AST_PLACEHOLDER=/^\s*(?:\*[^*\r\n]+\*\s*)+$/;
 function parseAstMulti(text){const rows=[],anchors=[],re=/\btext\s*=\s*\{/g;let m,last=0,matched=false;
  while((m=re.exec(text))){const open=text.indexOf('{',m.index),end=luaBlock(text,open);if(end<0)break;
@@ -191,15 +204,16 @@ function parseAstMulti(text){const rows=[],anchors=[],re=/\btext\s*=\s*\{/g;let 
    while(i<whole.length){item.lastIndex=i;const it=item.exec(whole);if(!it)break;const o=it.index+it[0].length-1,e=luaBlock(whole,o);if(e<0)break;messages.push(whole.slice(o,e+1));i=e+1;}}
   else messages.push(whole);
   for(const block of messages){const langs={};for(const k of block.matchAll(/\b(ja|cn|tw|en)\s*=\s*\{/g)){const o=k.index+k[0].length-1,e=luaBlock(block,o);if(e>0&&!(k[1] in langs))langs[k[1]]=luaLang(block.slice(o,e+1));}
-   if(langs.ja){matched=true;rows.push(langs);}}
+   if(langs.ja){matched=true;rows.push({...langs,vo:artemisVoice(block)});}}
   last=end+1;re.lastIndex=end+1;}
  if(!matched)return null;
  const jaNonEmpty=rows.map(r=>r.ja.text).filter(Boolean);
  /* Releases without Japanese (Steam HENPRI) keep "*テキスト*" placeholders in every ja slot: fall back to the release's real language so placeholders are not counted as Japanese. */
  if(jaNonEmpty.length&&jaNonEmpty.every(t=>AST_PLACEHOLDER.test(t))){
   const pick=rows.some(r=>r.en?.text)?'en':rows.some(r=>r.cn?.text)?'cn':rows.some(r=>r.tw?.text)?'tw':'';
-  return {lines:pick?rows.map(r=>pick==='cn'?(r.cn||r.tw)?.text||'':r[pick]?.text||''):[],anchors,zh:[],ruby:[]};}
- return {lines:rows.map(r=>r.ja.text),anchors,zh:rows.map(r=>(r.cn||r.tw)?.text||''),ruby:rows.map(r=>r.ja.ruby.length?r.ja.ruby:null)};}
+  const lang=r=>pick==='cn'?(r.cn||r.tw):r[pick];
+  return {lines:pick?rows.map(r=>lang(r)?.text||''):[],anchors,zh:[],ruby:[],...(pick?speakers(rows,r=>lang(r)?.name||r.ja.name):{})};}
+ return {lines:rows.map(r=>r.ja.text),anchors,zh:rows.map(r=>(r.cn||r.tw)?.text||''),ruby:rows.map(r=>r.ja.ruby.length?r.ja.ruby:null),...speakers(rows,r=>r.ja.name)};}
 function parseAst(buf){const lines=[],anchors=[],text=decode(buf),re=/"((?:[^"\\]|\\.)*)"/g;let m;
  if(/\bja\s*=\s*\{/.test(text)&&/\btext\s*=\s*\{/.test(text)){const multi=parseAstMulti(text);if(multi)return multi;}
  while((m=re.exec(text))){const s=m[1].replace(/\\(.)/g,'$1');if(ascii(s))anchors.push(s);else lines.push(s);}
@@ -530,8 +544,9 @@ const siglus={
 const os=require('node:os');
 const MEDIA_XP3=/^(?:bg|fg|ev|sd)?image|^(?:bgm|voice|sound|se|movie|video|thum|emote|font|sysse)/i;
 const cxArchives=dir=>{try{return fs.readdirSync(dir).filter(f=>/\.xp3$/i.test(f)&&!MEDIA_XP3.test(f)).map(f=>path.join(dir,f));}catch{return [];}};
-const cxCache=(file,version=8)=>{const st=fs.statSync(file);return path.join(os.tmpdir(),'megulit-cx',crypto.createHash('sha256').update(path.resolve(file).toLowerCase()+'|'+st.size+'|'+st.mtimeMs+'|'+version).digest('hex').slice(0,24)+'.json');};
-const cxRetryCache=file=>cxCache(file,'8-hx-2025');
+/* 9: cx-worker keeps each line's speaker (who); an older cache is read until the new one is built */
+const cxCache=(file,version=9)=>{const st=fs.statSync(file);return path.join(os.tmpdir(),'megulit-cx',crypto.createHash('sha256').update(path.resolve(file).toLowerCase()+'|'+st.size+'|'+st.mtimeMs+'|'+version).digest('hex').slice(0,24)+'.json');};
+const cxRetryCache=file=>cxCache(file,'9-hx-2025');
 const cxBuilds=new Map(),cxMemo=new Map(),cxQueue=[],cxStarted=new Map();let cxRunning=false;
 const finishedCxWorkers=new WeakSet();
 let cxProbe=null;
@@ -565,7 +580,7 @@ function cxDocs(file){
   }
  }catch{return null;}
  // Keep the earlier scenes available while rebuilding caches that omitted Riddle PSB files.
- let legacy=null;for(const v of [7,6])try{legacy=cxCachedDocs(cxCache(file,v));if(legacy)break;}catch{}
+ let legacy=null;for(const v of [8,7,6])try{legacy=cxCachedDocs(cxCache(file,v));if(legacy)break;}catch{}
  if(cxProbe)return legacy;
  if(!cxBuilds.has(out)){
   // Only archives that look like cx KiriKiri (encrypted entries) are worth a worker; one worker at a time.
@@ -637,14 +652,14 @@ const kirikiriCx={
  // Keep the previous source fingerprint until the replacement cache is published.
  sources:dir=>cxArchives(dir).flatMap(f=>{let c='';try{c=cxReadCache(f,cxCache(f));if(!fs.existsSync(c))c=cxCache(f,6);}catch{}return c?[f,c]:[f];}),
  // ruby: the game's own readings for each Japanese line ([base, reading] pairs), used before any dictionary reading.
- parse(buf){const doc=JSON.parse(buf.toString('utf8')),lines=[],zh=[],ruby=[],voices=[];
+ parse(buf){const doc=JSON.parse(buf.toString('utf8')),lines=[],zh=[],ruby=[],voices=[],who=[];
   /* the Chinese slot is found by its text (ATRI: ja/en/zh-Hans/zh-Hant; PureStation: ja/zh-Hans/zh-Hant; 9-nine-: ja/en/zh-Hant) */
   const slot=chineseSlot(doc.scenes.flatMap(s=>s.rows)),order=slot>0?[slot]:[2,3];
   const choices=[];
-  for(const scene of doc.scenes){scene.rows.forEach((row,k)=>{lines.push(row[0]||'');zh.push(unquoteSlot(order.map(i=>row[i]).find(Boolean)||'',row[0]||''));ruby.push(scene.ruby?.[k]?.length?scene.ruby[k]:null);voices.push(scene.voices?.[k]||null);});
+  for(const scene of doc.scenes){scene.rows.forEach((row,k)=>{lines.push(row[0]||'');zh.push(unquoteSlot(order.map(i=>row[i]).find(Boolean)||'',row[0]||''));ruby.push(scene.ruby?.[k]?.length?scene.ruby[k]:null);voices.push(scene.voices?.[k]||null);who.push(kit.cleanSpeaker(scene.who?.[k]));});
    // the scene's menu (selects, cached by cx-worker) comes after its last line
    const options=(scene.selects||[]).map(o=>typeof o==='string'?o:o?.text).filter(t=>typeof t==='string'&&t);if(options.length)choices.push({after:lines.length-1,options});}
-  const v=voiceRef.keep(voices),out={lines,anchors:[],zh,ruby};if(v)out.voices=v;if(choices.length)out.choices=choices;return out;},
+  const v=voiceRef.keep(voices),out={lines,anchors:[],zh,ruby};if(v)out.voices=v;if(who.some(Boolean))out.who=who;if(choices.length)out.choices=choices;return out;},
  test:()=>false,
  // The release's own Simplified (else Traditional) Chinese slot is the translation of each Japanese line.
  patchLines(base,found){let any=false;const list=base.map(scene=>{const zh=scene.zh||[];if(!zh.some(Boolean))return scene;any=true;return {...scene,patched:true,lines:scene.lines.map((t,k)=>zh[k]||t)};});if(any)return list;
