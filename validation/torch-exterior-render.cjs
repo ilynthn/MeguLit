@@ -1,10 +1,13 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
 'use strict';
-// Usage: node validation/torch-exterior-render.cjs [--low] [--keep]
+// Usage: node validation/torch-exterior-render.cjs [--low] [--keep] [--quick]
 const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path');
 const {startService,startWeb,startEdge,png}=require('./library-views-perf.cjs');
 const {renderTemp}=require('./helpers/render-temp.cjs');
 const tier=process.argv.includes('--low')?'low':'high';
+/* --quick (validation/torch-render-temp.test.cjs): the whole start, the scene facts and one picture, then a normal pass;
+   the long camera tour is left out */
+const quick=process.argv.includes('--quick');
 /* removed when the run ends, whatever the outcome; --keep leaves it for the screenshots */
 const temp=renderTemp('megulit-torch-exterior-'),out=temp.dir;
 const pause=ms=>new Promise(resolve=>setTimeout(resolve,ms));
@@ -23,7 +26,7 @@ async function main(){
   cdp=await startEdge(path.join(out,'edge'));
   const send=(method,params)=>cdp.send(method,params);
   const evaluate=expression=>cdp.evaluate(expression);
-  await send('Emulation.setDeviceMetricsOverride',{width:1440,height:900,deviceScaleFactor:1,mobile:false});
+  await send('Emulation.setDeviceMetricsOverride',{width:quick?960:1440,height:quick?600:900,deviceScaleFactor:1,mobile:false});
   await send('Emulation.setFocusEmulationEnabled',{enabled:true});
   await send('Emulation.setEmulatedMedia',{features:[{name:'prefers-reduced-motion',value:'reduce'}]});
   await send('Page.addScriptToEvaluateOnNewDocument',{source:`
@@ -87,6 +90,13 @@ async function main(){
   const relief=tier==='low'?[2048,256]:[4096,512];
   assert.deepEqual(facts.relief,[...relief,...relief]);
   assert.equal(facts.aniso,tier==='low'?4:16);
+  if(quick){
+   const photo=await send('Page.captureScreenshot',{format:'png'});
+   fs.writeFileSync(path.join(out,'quick.png'),Buffer.from(photo.data,'base64'));
+   assert.deepEqual(await evaluate('window.glErrors'),[]);
+   console.log(JSON.stringify({out,facts,quick}));
+   return;
+  }
 
   await evaluate(`
    window.pose=null;const camera=d.camera;
