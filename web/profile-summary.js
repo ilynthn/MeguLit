@@ -24,6 +24,7 @@ const settingNames = {
  'placement.translationGrowsDown':'译文只向下展开',
  'placement.orphanDraw':'重绘未配对的隐藏行',
  'page.effectFrames':'将重复绘制识别为文字特效帧',
+ 'page.textPages':'文本流可把前几句留在同一页（关：对话框一次一句）',
  'page.presentation':'正文排版',
  'page.flowPage':'流式页面排版',
  'page.holdMs':'台词等待页面定位时限（毫秒）',
