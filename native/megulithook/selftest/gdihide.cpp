@@ -94,6 +94,14 @@ int main()
   MeguLitGdiHide::BlankChar(L'\x3042');
   MeguLitGdiHide::BlankChar(L'\x3044');
   Check(logs == before + 1, "the first blanked character of a new line is reported once");
+
+  // 2026-11-29 revert of #1436: a font-height rule for every engine let short strings of the line in another font be drawn (a
+  // wrapped tail, ruby, a second dialogue size showed through). Without an engine declaration the GDI hide decides by the text alone.
+  Sleep(450);
+  FeedChars(dialogue, L"「美咲も鷹也も、もう帰ろうよ」");
+  Check(SkipW(body, L"「美咲も鷹也も、もう帰ろうよ」"), "the line is hidden");
+  HDC other = FontDC(20);
+  Check(SkipW(other, L"美咲") && SkipW(other, L"よ」"), "short strings of the line in another font are hidden too (no font rule for every engine)");
   printf("%d failure(s)\n", failures);
   return failures;
 }

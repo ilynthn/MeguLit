@@ -67,6 +67,8 @@ function messages(z){const out=[];let name=null,voice=null;for(let i=16+z.readUI
  return out;}
 const RUBY=/\[([^\[\]\/]+)\/([^\[\]]+)\]/g;
 function clean(s){return s.replace(RUBY,'$1').replace(/\\n/g,'\n').replace(/\\[a-zA-Z@]+/g,'').replace(/\\/g,'').trim();}
+// The speaker name of a message (0x21), decoded like the text; '' when blank.
+function speaker(s){return kit.cleanSpeaker(clean(s));}
 function ruby(s){const pairs=[];for(const m of s.matchAll(RUBY))if(!/^・+$/.test(m[2]))pairs.push([m[1],m[2]]);return pairs.length?pairs:null;}
 
 const sceneFile=dir=>{const f=path.join(dir,'scene.int');return fs.existsSync(f)?f:'';};
@@ -78,14 +80,15 @@ const catsystem2={
   let cn=[];try{cn=cnFile?kif(cnFile):[];}catch{}
   return kif(jp).map((e,k)=>({name:'scene'+String(e.index).padStart(4,'0')+'.cst',read:()=>{
    const z=catScene(e.read());if(!z)return Buffer.from('{"ja":[],"zh":[]}');
-   const mj=messages(z),ja=mj.map(m=>sjis.decode(m.text)),voices=mj.map(m=>m.voice||null);let zh=[];
+   const mj=messages(z),ja=mj.map(m=>sjis.decode(m.text)),voices=mj.map(m=>m.voice||null),who=mj.map(m=>m.name?speaker(sjis.decode(m.name)):'');let zh=[];
    const c=cn[k];if(c)try{const zc=catScene(c.read()),all=zc?messages(zc):[];if(all.length===2*ja.length&&all.slice(0,ja.length).every((m,j)=>sjis.decode(m.text)===ja[j]))zh=all.slice(ja.length).map((m,j)=>m.text.some(x=>x>=0x80)&&m.text.equals(mj[j].text)?'':gbk.decode(m.text));}catch{}
-   return Buffer.from(JSON.stringify({ja,zh,...(voices.some(Boolean)?{voices}:{})}));}}));},
+   return Buffer.from(JSON.stringify({ja,zh,...(voices.some(Boolean)?{voices}:{}),...(who.some(Boolean)?{who}:{})}));}}));},
  archives:()=>[],
  sources:dir=>[sceneFile(dir),patchFile(dir)].filter(Boolean),
  parse(buf){const doc=JSON.parse(buf.toString('utf8'));const lines=[],zh=[],rb=[];
   doc.ja.forEach((t,k)=>{lines.push(clean(t));zh.push(doc.zh[k]?clean(doc.zh[k]):'');rb.push(ruby(t));});
-  return Array.isArray(doc.voices)?{lines,anchors:[],zh,ruby:rb,voices:doc.voices}:{lines,anchors:[],zh,ruby:rb};},
+  const who=Array.isArray(doc.who)&&doc.who.length===lines.length&&doc.who.some(Boolean)?{who:doc.who.map(w=>String(w||''))}:{};
+  return Array.isArray(doc.voices)?{lines,anchors:[],zh,ruby:rb,voices:doc.voices,...who}:{lines,anchors:[],zh,ruby:rb,...who};},
  test:()=>false,
  patchLines(base){let any=false;const list=base.map(scene=>{const zh=scene.zh||[];if(!zh.some(Boolean))return scene;any=true;return {...scene,patched:true,lines:scene.lines.map((t,k)=>zh[k]||t)};});return any?list:null;},
  _internal:{gameKey,peResource,decipherName,kif,catScene,messages,clean,twister},
