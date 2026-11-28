@@ -37,7 +37,7 @@ const COVER_JS=`(g=>{const W=480,H=680,c=new OffscreenCanvas(W,H),x=c.getContext
  const mid=Math.ceil(t.length/2);const lines=t.length>7?[t.slice(0,mid),t.slice(mid)]:[t];lines.forEach((ln,i)=>x.fillText(ln,W/2,H*.83+i*(fs+8)-(lines.length-1)*(fs+8)/2));
  return c.convertToBlob({type:'image/png'}).then(b=>b.arrayBuffer()).then(a=>{let s='';const u=new Uint8Array(a);for(let i=0;i<u.length;i+=8192)s+=String.fromCharCode(...u.subarray(i,i+8192));return btoa(s);});})`;
 
-/* README_REAL_FROM=<MeguLit install dir>: the data folder is COPIED (read only) into the temp root, so the shots show the real library. Paths are rewritten before they reach the page. */
+/* README_REAL_FROM=<MeguLit install dir> (look at every image before committing: the library and nickname show up): the data folder is COPIED (read only) into the temp root, so the shots show the real library. Paths are rewritten before they reach the page. */
 const REAL_FROM=process.env.README_REAL_FROM||'';
 /* with real data these answers come from the copied data, not from a fixture; network pages (daily, community, torch, seed catalogue) keep theirs */
 const REAL_LOCAL=/^(home|game_detail|learning_activity|kana_progress|kana_progress_save|kana_game_words|grammar_report|statistics|history)$/;
