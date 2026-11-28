@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 'use strict';
+require('./helpers/test-tmp.cjs');/* local runs keep temp files off C: (MEGULIT_TEST_TMP) */
 /* E602 ShiinaRio WARC 1.2–1.7 decryption in JS (shiinario-crypt.cjs), checked against GARbro 1.5.44's ArcFormats.dll:
    warc-vectors.json is what tools/warc-vectors.ps1 got from GARbro's own Decoder, range coder and WarOpener. */
 const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path'),os=require('node:os');

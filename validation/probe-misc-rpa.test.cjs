@@ -1,4 +1,5 @@
 'use strict';
+require('./helpers/test-tmp.cjs');/* local runs keep temp files off C: (MEGULIT_TEST_TMP) */
 /* #247 Ren'Py rpa variant headers (ALT-1.0, unknown tag, ZiX offset/key maths) */
 const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path'),os=require('node:os'),zlib=require('node:zlib');
 const F=require('./helpers/engine-fixtures.cjs');

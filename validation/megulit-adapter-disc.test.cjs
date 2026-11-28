@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 'use strict';
+require('./helpers/test-tmp.cjs');/* local runs keep temp files off C: (MEGULIT_TEST_TMP) */
 /* 2026-11-27 制服カノジョ3 (ENTERGRAM package edition): the disc was an .mdf that is a plain ISO, its root an Inno Setup installer with
    split data (Launcher.exe + Launcher-1..3.bin), and the first install into a folder under a junction was refused by Inno
    (error 448) and rolled back. Each of these was a person's step; the adapter now tells them apart. */

@@ -1,4 +1,5 @@
 'use strict';
+require('./helpers/test-tmp.cjs');/* local runs keep temp files off C: (MEGULIT_TEST_TMP) */
 /* 2026-11-19 (user: 做成通用修复): the built-in defaults named the process 'BGI' (a leftover from the first test game). A game
    without a window title got the style profile name "BGI", and a saved bind with no process of its own looked for BGI.exe.
    The default is empty; the process is only ever the one actually bound. */

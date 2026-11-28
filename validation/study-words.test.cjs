@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 'use strict';
+require('./helpers/test-tmp.cjs');/* local runs keep temp files off C: (MEGULIT_TEST_TMP) */
 /* 2026-11-15 学习 › 单词 now uses the game page's 关联单词 layout (detail-collect.js mountWords, scope 'all') over every game:
    study_words sums the lines met in all games, names each line's game, keeps words saved without a line, and marks 常查单词
    (lookup counts; looked-up surfaces never saved come back as lookup-only rows). Status picker and delete sit in the detail

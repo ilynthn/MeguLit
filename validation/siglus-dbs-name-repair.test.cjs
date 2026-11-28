@@ -1,4 +1,5 @@
 'use strict';
+require('./helpers/test-tmp.cjs');/* local runs keep temp files off C: (MEGULIT_TEST_TMP) */
 const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path'),os=require('node:os'),crypto=require('node:crypto'),{spawnSync}=require('node:child_process');
 const I=require('../core/japanese-restore.cjs')._internal,R=require('../core/siglus-dbs-name-repair.cjs'),table=require('./helpers/siglus-dbs-table.cjs');
 const hash=b=>crypto.createHash('sha256').update(b).digest('hex');

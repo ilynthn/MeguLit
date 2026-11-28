@@ -1,4 +1,5 @@
 'use strict';
+require('./helpers/test-tmp.cjs');/* local runs keep temp files off C: (MEGULIT_TEST_TMP) */
 /* 2026-11-27 (user: "按住卡牌往下压的话 这里会有bug") the real home page in headless Edge: pointer on the big cover card, press,
    drag down past the card, let go. The 单击/双击 hint box must never sit on the card while it is pressed or dragged, and after
    letting go both the card and the hint are back where they were. Same for a double-click draw.

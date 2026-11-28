@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 'use strict';
+require('./helpers/test-tmp.cjs');/* local runs keep temp files off C: (MEGULIT_TEST_TMP) */
 /* ① locating marks for GetGlyphOutline engines (core/glyph-locate.cjs), on synthetic captures: a text box on a noisy
    background, the game's own animation elsewhere, a few stray faint changes, and the three marks the DLL leaves
    (coverage 1/64 of the text colour on one pixel). The engine may scale its glyph pixels to the window (k). */

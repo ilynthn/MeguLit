@@ -1,4 +1,5 @@
 'use strict';
+require('./helpers/test-tmp.cjs');/* local runs keep temp files off C: (MEGULIT_TEST_TMP) */
 /* 2026-11-13 MeguLitDump32/64.dll as the cold "runtime-dump" runtime pack (docs/runtime-dump-pack.md): listed in
    runtime.json but hidden from Settings, not removable, never in "download full", installed into runtime/runtime-dump
    from its own file list, fetched in the background by HookNative.fetchRuntimeDump once per launch and silently given

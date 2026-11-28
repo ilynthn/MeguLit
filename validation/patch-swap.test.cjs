@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Reversible patch/original swap on a temporary game folder; never touches real games.
+require('./helpers/test-tmp.cjs');/* local runs keep temp files off C: (MEGULIT_TEST_TMP) */
 const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path'),os=require('node:os');
 const swap=require('../services/patch-swap.cjs');
 function fixture(){const root=fs.mkdtempSync(path.join(os.tmpdir(),'megulit-swap-')),game=path.join(root,'game'),bak=path.join(game,'clfvbak');

@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 'use strict';
+require('./helpers/test-tmp.cjs');/* local runs keep temp files off C: (MEGULIT_TEST_TMP) */
 /* Steam VN adaptation (KiriKiri Z cx: 9-nine- Episode 4, ATRI -My Dear Moments-; Siglus multi-language: Summer Pockets).
    A: the cx program generator keeps its random state from one stage to the next (GARbro CxProgram.Clear keeps m_seed);
       restarting it decoded about half the entries of a cx archive wrong.

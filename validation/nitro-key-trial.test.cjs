@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 'use strict';
+require('./helpers/test-tmp.cjs');/* local runs keep temp files off C: (MEGULIT_TEST_TMP) */
 /* #464 / #463: Nitro+ archive keys are picked by trial (the key that turns the index into sane entries wins), never by
    game name. Tokyo Necro's Steam build (#464) uses an NPK2 key not in GARbro's table; STEINS;GATE PC (#463) uses the
    ~BUCKTICK headerless .npa that PR #448 reads. */

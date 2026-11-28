@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 'use strict';
+require('./helpers/test-tmp.cjs');/* local runs keep temp files off C: (MEGULIT_TEST_TMP) */
 // E409 Steam "The Song of Saya" + the 2003 Japanese script.pak: the Japanese script is ported into script.npk.
 const test=require('node:test'),assert=require('node:assert'),fs=require('node:fs'),os=require('node:os'),path=require('node:path');
 const npk=require('../core/nitroplus-npk.cjs'),port=require('../core/saya-script-port.cjs'),jio=require('../core/japanese-import-original.cjs');

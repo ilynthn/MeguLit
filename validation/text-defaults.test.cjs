@@ -2,6 +2,7 @@
 // E215 global text defaults: the home settings page edits a preset for works without saved settings (white text,
 // black outline out of the box). Merge order: built-in → preset → the work's saved settings; saving one work's text
 // settings never changes the preset or another work.
+require('./helpers/test-tmp.cjs');/* local runs keep temp files off C: (MEGULIT_TEST_TMP) */
 const test=require('node:test'),assert=require('node:assert/strict'),fs=require('fs'),os=require('os'),path=require('path');
 const {Settings}=require('../services/settings.cjs'),presets=require('../core/text-defaults.cjs'),{GameStyleSync}=require('../core/game-style-sync.cjs');
 function root(){const r=fs.mkdtempSync(path.join(os.tmpdir(),'megulit-text-'));fs.mkdirSync(path.join(r,'data','config'),{recursive:true});return r;}

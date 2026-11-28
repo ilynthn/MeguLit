@@ -1,4 +1,5 @@
 'use strict';
+require('./helpers/test-tmp.cjs');/* local runs keep temp files off C: (MEGULIT_TEST_TMP) */
 /* #1111 (user 2026-11-24, lookup card of 甦る: 「よみがえる这种词下面没有显示异表记下拉栏 明明ひきちぎる这种组合词都会有… 并且不能仅凭读音
    相同就合并，否则会把同音异义词也混在一起」). The JMdict rows are the bundled jmdict.json entries 1606020 (蘇る), 1168810 (引きちぎる),
    1384830 (切る), 1423000 (着る), 1304400 (斬る). The token rows are SudachiDict Full 20261015 output. */

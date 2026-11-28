@@ -1,4 +1,5 @@
 'use strict';
+require('./helpers/test-tmp.cjs');/* local runs keep temp files off C: (MEGULIT_TEST_TMP) */
 /* 2026-11-27 Settings → 热键 in the real main window (headless Edge, the real service): click a key, press the keys or a mouse
    side button, and the key is saved and shown at once; a key another action holds is refused with that action named; 恢复默认
    puts the default back. The Alt+T menu mounts the same panel (web/reader/modules/menu-layout.js).

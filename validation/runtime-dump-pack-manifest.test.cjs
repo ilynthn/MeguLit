@@ -1,4 +1,5 @@
 'use strict';
+require('./helpers/test-tmp.cjs');/* local runs keep temp files off C: (MEGULIT_TEST_TMP) */
 /* 2026-11-28: pack-manifest.cjs moved the "runtime-dump" line in front of "archives-legacy" without a comma, so pack.ps1
    failed on the current setup/runtime.json. The entry is now replaced where it is, or added after "archives". */
 const test=require('node:test'),assert=require('node:assert'),fs=require('fs'),os=require('os'),path=require('path'),{execFileSync}=require('child_process');

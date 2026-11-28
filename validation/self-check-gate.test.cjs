@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 'use strict';
+require('./helpers/test-tmp.cjs');/* local runs keep temp files off C: (MEGULIT_TEST_TMP) */
 /* 2026-11-21 (owner: 游戏差分全自动生成) replay of the owner's incr9 run (E:\MeguLit-Test-1421\logs, trimmed to the lines the gate reads):
    - ファタモルガーナの館 (22:51:03-22:53:42Z): lines drawn nowhere and dropped, choices filtered to nothing -> the gate steps it down,
      and the first-play calibration finds no hide combination that passes -> read mode.

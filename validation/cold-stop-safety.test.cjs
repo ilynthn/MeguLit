@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 'use strict';
+require('./helpers/test-tmp.cjs');/* local runs keep temp files off C: (MEGULIT_TEST_TMP) */
 const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),os=require('node:os'),path=require('node:path');
 const {EventEmitter}=require('node:events'),{PassThrough}=require('node:stream'),Module=require('node:module');
 const root=path.join(__dirname,'..'),svcFile=path.join(root,'services/cold-test.cjs'),requireSvc=Module.createRequire(svcFile);

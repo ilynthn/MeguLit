@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Usage: node validation/torch-ground-render.cjs after high
+require('./helpers/test-tmp.cjs');/* local runs keep temp files off C: (MEGULIT_TEST_TMP) */
 const fs=require('node:fs'),os=require('node:os'),path=require('node:path'),assert=require('node:assert/strict');
 const {startService,startWeb,startEdge,png}=require('./library-views-perf.cjs');
 const {renderTemp}=require('./helpers/render-temp.cjs');

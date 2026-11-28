@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 'use strict';
+require('./helpers/test-tmp.cjs');/* local runs keep temp files off C: (MEGULIT_TEST_TMP) */
 // Steins;Gate (PC) .npa: u32 index size + index, both index and entries XOR-ed with ~"BUCKTICK"; scripts are compiled .nsb
 // whose <PRE @box> arguments hold the text. Built by hand here; no game files are read.
 const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),os=require('node:os'),path=require('node:path');

@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 'use strict';
+require('./helpers/test-tmp.cjs');/* local runs keep temp files off C: (MEGULIT_TEST_TMP) */
 const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),os=require('node:os'),path=require('node:path');
 const jr=require('../core/japanese-restore.cjs'),dbs=require('./helpers/siglus-dbs-table.cjs');
 const body='この町は嫌いだ。',choice='話しかける',bodyZh='我讨厌这座小镇。',choiceZh='上前搭话';

@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 'use strict';
+require('./helpers/test-tmp.cjs');/* local runs keep temp files off C: (MEGULIT_TEST_TMP) */
 /* engine-draw, Artemis (core/artemis-draw.lua appended to boot.lua by core/artemis-language.cjs { bilingual }).
    1. always: the block is well-formed Lua 5.1 (luac-free check: the interpreter loads it) and the plan wiring is there;
    2. on this PC, when THE SHELL Part I and the Lua 5.1 interpreter are here: the game's own msg/message.lua, msg/lang.lua and

@@ -1,4 +1,5 @@
 'use strict';
+require('./helpers/test-tmp.cjs');/* local runs keep temp files off C: (MEGULIT_TEST_TMP) */
 // E330 AQUAPLUS KCAP (WHITE ALBUM2), E331 NScripter, E329 YU-RIS scripts outside ysbin.ypf (euphoria: pac\bn.ypf).
 const test=require('node:test'),assert=require('node:assert'),fs=require('node:fs'),os=require('node:os'),path=require('node:path');
 const scenes=require('../services/original-engines/scenes.cjs');

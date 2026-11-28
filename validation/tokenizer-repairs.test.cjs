@@ -1,4 +1,5 @@
 'use strict';
+require('./helpers/test-tmp.cjs');/* local runs keep temp files off C: (MEGULIT_TEST_TMP) */
 // SudachiDict misreadings repaired in LocalLearning.tokenize (user, 2026-11-23: そのうち上の二人 was annotated じょう). The
 // worker is stubbed with SudachiDict Full 20261015 output for each line and for each kanji on its own. Every rule was
 // checked against 20k real game lines; the counter-examples here are lines where a wider rule went wrong.

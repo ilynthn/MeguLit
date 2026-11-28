@@ -1,4 +1,5 @@
 'use strict';
+require('./helpers/test-tmp.cjs');/* local runs keep temp files off C: (MEGULIT_TEST_TMP) */
 /* RRFZ #1289 review 2 (SudachiDict Full + bundled JMdict): the kana word's own entry heads the card only when it is the same part of
    speech as the token. イイ (形容詞, lemma 良い) was headed by イイ Iran-Iraq, ちょ (副詞, 一寸) by 著, よー (形状詞, 様) by the interjection,
    いふ (動詞, 言う) by 畏怖, こひ (名詞, 恋) by 虎皮; katakana メッチャ / ヤッパリ were never looked up in hiragana; いい merged 謂 / 易々 / 唯々

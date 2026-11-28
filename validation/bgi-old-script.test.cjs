@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 'use strict';
+require('./helpers/test-tmp.cjs');/* local runs keep temp files off C: (MEGULIT_TEST_TMP) */
 /* Older BGI scripts (キラ☆キラ): no BurikoCompiledScript magic, header size 0x10, push-string (3) operands are absolute offsets. */
 const test=require('node:test'),assert=require('node:assert');
 const bgi=require('../services/original-engines/bgi.cjs'),sjis=require('../services/original-engines/kit.cjs').encodeSjis;

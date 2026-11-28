@@ -1,4 +1,5 @@
 'use strict';
+require('./helpers/test-tmp.cjs');/* local runs keep temp files off C: (MEGULIT_TEST_TMP) */
 /* 2026-11-13 opening live test of 9-nine Ep4 / 千恋＊万花 / 魔法少女ノ魔女裁判: KiriKiri krkrsteam builds keep the text language in
    Steam's remote storage (userdata/<user>/<appid>/remote/datasc.ksd) or SteamEmu/Saves, not in data_anchor.ksd; only the text
    language key is switched (not uiLanguageType, subLanguageType, langinit_cn or a per-backlog textlang); an undo whose value

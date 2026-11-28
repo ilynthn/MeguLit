@@ -1,4 +1,5 @@
 'use strict';
+require('./helpers/test-tmp.cjs');/* local runs keep temp files off C: (MEGULIT_TEST_TMP) */
 const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),os=require('node:os'),path=require('node:path');
 const shots=require('../services/scene-shots.cjs');
 const jpeg=Buffer.from([0xff,0xd8,0xff,0xd9]).toString('base64');

@@ -1,4 +1,5 @@
 'use strict';
+require('./helpers/test-tmp.cjs');/* local runs keep temp files off C: (MEGULIT_TEST_TMP) */
 /* SPDX-License-Identifier: GPL-3.0-or-later
    Updates without a restart (services/hot-update.cjs): which installs get the small package, and how it is applied. */
 const test=require('node:test'),assert=require('node:assert/strict');

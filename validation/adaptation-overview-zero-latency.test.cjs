@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 'use strict';
+require('./helpers/test-tmp.cjs');/* local runs keep temp files off C: (MEGULIT_TEST_TMP) */
 /* 2026-11-13 adaptation overview: the zero-latency column and the patch state behind it.
    - brief() tells a Chinese script that failed pairing and one the user removed from plain machine translation
    - the running-script index carries a reader stamp, so a reader fix reads the script again (Fata Morgana kept a stale index)

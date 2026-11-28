@@ -1,4 +1,5 @@
 'use strict';
+require('./helpers/test-tmp.cjs');/* local runs keep temp files off C: (MEGULIT_TEST_TMP) */
 /* #1132 (QQ essence 2026-11-23: 「按下alt h … 再按一下我可以显示日文，但其实是啥文本都没有了」). With the cover off the hook stops hiding,
    the game repaints the current line itself and core says so (textPlace clear, then visible with hiding); Alt+H again puts the hide
    back but the game does not repaint the line, so no hidden report ever came for it and the reader kept its Japanese hidden with no

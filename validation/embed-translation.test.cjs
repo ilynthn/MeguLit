@@ -1,4 +1,5 @@
 'use strict';
+require('./helpers/test-tmp.cjs');/* local runs keep temp files off C: (MEGULIT_TEST_TMP) */
 // "译文行用游戏自己画" (user, 2026-11-09): with the per-work switch on, the hook bridge holds a
 // dialogue line, MeguLit translates it and the translation is written back so the game draws Chinese in its own box.
 const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path');

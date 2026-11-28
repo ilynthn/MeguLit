@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 'use strict';
+require('./helpers/test-tmp.cjs');/* local runs keep temp files off C: (MEGULIT_TEST_TMP) */
 /* CMVS 3.x CPZ6 (アマツツミ, クロノクロック: cmvs32 3.26): a CPZ6 header with the CPZ6/7 index and entry constants and the
    CPZ5 entry seed subtrahend (cmvs-schemes.json "cpz6"). Synthetic archives written by the fixture encoder, no game text. */
 const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path'),os=require('node:os');

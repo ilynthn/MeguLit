@@ -1,4 +1,5 @@
 'use strict';
+require('./test-tmp.cjs');/* local runs keep temp files off C: (MEGULIT_TEST_TMP) */
 /* The real home page on a temp data root in headless Edge, with a few fake games whose covers are flat colours, plus real-input helpers
    (CDP mouse events) and pixel sampling of screenshots. Used by the home cover card tests. */
 const fs=require('node:fs'),os=require('node:os'),path=require('node:path');

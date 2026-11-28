@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+require('./helpers/test-tmp.cjs');/* local runs keep temp files off C: (MEGULIT_TEST_TMP) */
 const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),os=require('node:os'),path=require('node:path');
 const {Reader}=require('../services/reader.cjs'),{ReadingStatistics}=require('../services/reading-statistics.cjs'),{openStore}=require('../services/store.cjs');
 function setup(t){const root=fs.mkdtempSync(path.join(os.tmpdir(),'tome-reader-'));fs.mkdirSync(path.join(root,'data','config'),{recursive:true});t.after(()=>fs.rmSync(root,{recursive:true,force:true}));const runtime={root,folder:path.join(root,'data','config'),emit:()=>{},config:()=>({}),learning:()=>({installed:()=>true,request:async(command,args)=>({command,text:args.text}),readings:{resolve:tokens=>tokens}}),local:()=>({ensure:async()=>{}})};return {root,runtime,reader:new Reader(runtime)};}

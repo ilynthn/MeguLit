@@ -1,4 +1,5 @@
 'use strict';
+require('./helpers/test-tmp.cjs');/* local runs keep temp files off C: (MEGULIT_TEST_TMP) */
 // apply() and restore() must refuse while the game runs. The running check read process paths from PowerShell as
 // UTF-8, but PowerShell printed them in the console code page, so a game under a Japanese or Chinese folder never
 // matched and the game files could be rewritten while it ran.

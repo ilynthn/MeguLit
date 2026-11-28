@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+require('./helpers/test-tmp.cjs');/* local runs keep temp files off C: (MEGULIT_TEST_TMP) */
 const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path');
 const {fixture,database}=require('./helpers/torch-release.cjs');
 const diff=require('../core/game-diff.cjs'),protocol=require('../core/torch-release.cjs');

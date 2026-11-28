@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 'use strict';
+require('./helpers/test-tmp.cjs');/* local runs keep temp files off C: (MEGULIT_TEST_TMP) */
 /* 2026-11-26 tools/megulit-adapter/cold.cjs (the cold stage of MeguLit-Adapter, formerly tools/adapt-auto.cjs) without a game: arguments, folder triage (Switch / disc image / no exe), exe + engine lookup on a
    temp KiriKiri-shaped folder, the WGC helper and app-copy slot, and judge(): the cold self-check + Cardinal scores → pass / fail / inconclusive,
    where anything not measured stays inconclusive. */

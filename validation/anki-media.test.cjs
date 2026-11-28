@@ -1,3 +1,4 @@
+require('./helpers/test-tmp.cjs');/* local runs keep temp files off C: (MEGULIT_TEST_TMP) */
 const test=require('node:test'),assert=require('node:assert/strict'),{DatabaseSync}=require('node:sqlite');
 const {templateSounds,playMap}=require('../services/anki-media.cjs'),{AnkiReviewer}=require('../services/anki-review.cjs'),{fitScale}=require('../web/anki-fit.js');
 test('Anki audio indices follow active template order, independently for each side',()=>{

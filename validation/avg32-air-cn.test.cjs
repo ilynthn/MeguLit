@@ -1,4 +1,5 @@
 'use strict';
+require('./helpers/test-tmp.cjs');/* local runs keep temp files off C: (MEGULIT_TEST_TMP) */
 /* E564: AIR 中文版 (air_cn.exe + air_cn.ini, DAT\SEEN.TXT in GBK) is found through the ini, read as Chinese and marked
    chinese-only (pairing needs the Japanese AVG32 original). Skips when the game folder is not on this PC. */
 const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),os=require('node:os'),path=require('node:path');

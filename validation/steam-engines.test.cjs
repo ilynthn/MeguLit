@@ -1,4 +1,5 @@
 'use strict';
+require('./helpers/test-tmp.cjs');/* local runs keep temp files off C: (MEGULIT_TEST_TMP) */
 // E340 Unity TextAssets (月に寄りそう乙女の作法), E341 Higurashi Unity scripts, E342 MAGES SC3 (STEINS;GATE),
 // E343 Capcom Unity Ace Attorney scriptmessage bundles (逆転検事 1&2). Synthetic data first, then real Steam installs.
 const test=require('node:test'),assert=require('node:assert'),fs=require('node:fs'),os=require('node:os'),path=require('node:path');

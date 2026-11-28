@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 'use strict';
+require('./helpers/test-tmp.cjs');/* local runs keep temp files off C: (MEGULIT_TEST_TMP) */
 /* Text architecture ① in the normal launch flow (core/glyph-dots.cjs): with 文字显示 = compositor a game MeguLit starts
    as a plain process goes through MeguLitLaunch<bit>.exe (dots before the first glyph, dot-blind + the remembered dialogue
    font); HookBridge starts in dot mode; Steam / Locale Emulator / shell-open launches keep the late attach. */

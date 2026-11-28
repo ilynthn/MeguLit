@@ -1,3 +1,4 @@
+require('./helpers/test-tmp.cjs');/* local runs keep temp files off C: (MEGULIT_TEST_TMP) */
 process.env.MEGULIT_RELAY_BASE??='off';/* tests never reach the real relay */
 // SPDX-License-Identifier: GPL-3.0-or-later
 /* 2026-11-12 card back CGs (services/game-cg, services/cg-decoders): each engine's save and image formats on small

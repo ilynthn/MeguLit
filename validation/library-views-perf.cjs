@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 'use strict';
+require('./helpers/test-tmp.cjs');/* local runs keep temp files off C: (MEGULIT_TEST_TMP) */
 /* Library view switch smoothness (2026-11-13): the real web/ UI in headless Edge on fake data (60 games with generated
    covers), cycles the three views (tracks -> wall -> list -> tracks) with the LED switch, records every frame interval
    and long animation frame for 1.6 s after each click, and screenshots each settled view.

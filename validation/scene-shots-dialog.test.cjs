@@ -1,3 +1,4 @@
+require('./helpers/test-tmp.cjs');/* local runs keep temp files off C: (MEGULIT_TEST_TMP) */
 const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path'),os=require('node:os');
 const shots=require('../services/scene-shots.cjs');
 const jpeg=Buffer.from('fake').toString('base64');

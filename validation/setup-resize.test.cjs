@@ -2,6 +2,7 @@
 // Setup skin window resizing (setup/setup-web.ps1, class SetupWin): the pure maths only, no window is created.
 // The C# of SetupWin is cut out of the script, compiled with Add-Type in a throw-away PowerShell and its static helpers are called:
 // zoom factor of the page for a client width, min/max clamps (480x307 logical minimum, at most the work area, 1000:640 ratio), WM_SIZING aspect lock.
+require('./helpers/test-tmp.cjs');/* local runs keep temp files off C: (MEGULIT_TEST_TMP) */
 const test = require('node:test'), assert = require('node:assert/strict'), fs = require('node:fs'), path = require('node:path'), os = require('node:os'), { execFileSync } = require('node:child_process');
 const repo = path.join(__dirname, '..');
 const src = fs.readFileSync(path.join(repo, 'setup', 'setup-web.ps1'), 'utf8');

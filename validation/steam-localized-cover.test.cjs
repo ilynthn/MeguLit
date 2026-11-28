@@ -1,4 +1,5 @@
 'use strict';
+require('./helpers/test-tmp.cjs');/* local runs keep temp files off C: (MEGULIT_TEST_TMP) */
 // A Steam client in Chinese (or another non-English language) caches library art with a language suffix, often with
 // no unsuffixed copy: appcache/librarycache/<appid>/<hash>/library_capsule_schinese.jpg. Those games got no local cover.
 const test=require('node:test'),assert=require('node:assert/strict');

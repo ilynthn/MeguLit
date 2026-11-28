@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 'use strict';
+require('./helpers/test-tmp.cjs');/* local runs keep temp files off C: (MEGULIT_TEST_TMP) */
 /* 日文环境 + 文字显示 = 合成层: the game is started through MeguLitLaunch32 (LE's loader). When its window is slower than the
    15 s wait the game is still starting: falling back to LEProc then opened a second copy. Only a launcher that started no
    game falls back. Process starts and waits are stubbed; nothing is launched. */

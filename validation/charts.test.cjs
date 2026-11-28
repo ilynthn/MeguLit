@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+require('./helpers/test-tmp.cjs');/* local runs keep temp files off C: (MEGULIT_TEST_TMP) */
 /* 2026-11-28 排行榜 · 作品榜: Galgame / 轻小说 / 乙游 rankings. Recorded API responses (validation/fixtures/charts, taken
    from VNDB, Bangumi and AniList on 2026-11-28 and cut to the first page) go through the relay's parsers and cron into a
    D1 stand-in, out of GET /api/charts, through the app's service (with its cache fallback) and onto the page. */

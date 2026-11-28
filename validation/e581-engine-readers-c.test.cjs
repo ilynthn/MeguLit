@@ -1,4 +1,5 @@
 'use strict';
+require('./helpers/test-tmp.cjs');/* local runs keep temp files off C: (MEGULIT_TEST_TMP) */
 /* E581–E584 QLIE, Entis GLS, AliceSoft System 3.x, Marble: readers built from public specs, tested on synthetic game
    folders (validation/helpers/engine-fixtures-c.cjs). Each builds a Japanese game and a Chinese patch and checks 1:1
    pairing, plus the per-title key paths (exe resources, key files, recovered keys). */

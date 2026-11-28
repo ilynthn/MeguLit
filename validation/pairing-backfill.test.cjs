@@ -1,4 +1,5 @@
 'use strict';
+require('./helpers/test-tmp.cjs');/* local runs keep temp files off C: (MEGULIT_TEST_TMP) */
 /* Live test 2026-11-13: Summer Pockets, 魔法少女ノ魔女裁判 and DDLC Plus had patches aligned before the pairing report existed;
    the status now samples the pairing once from the saved indexes and keeps it, without touching the patch state. */
 const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path'),os=require('node:os'),crypto=require('node:crypto');

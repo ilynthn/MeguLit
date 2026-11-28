@@ -1,4 +1,5 @@
 'use strict';
+require('./helpers/test-tmp.cjs');/* local runs keep temp files off C: (MEGULIT_TEST_TMP) */
 // E373 Summer Pockets (Steam, EN/ZH only): one-word English names are translations, 「名／注記」 speaker keys show the
 // name only, and *_ch.dbs locale twins take the base table instead of being read as a multi-column table.
 const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),os=require('node:os'),path=require('node:path');

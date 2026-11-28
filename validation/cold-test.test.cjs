@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 'use strict';
+require('./helpers/test-tmp.cjs');/* local runs keep temp files off C: (MEGULIT_TEST_TMP) */
 /* 2026-11-21 (owner: 闲时冷测试) the idle-time cold test without a game and without MeguLit.exe: conditions, pick, save snapshot +
    restore (temp folders), the one-recording offline score (replays of the owner's incr9 logs: ファタモルガーナの館 fails,
    千恋＊万花 passes), the picture policy, the driver state machine, the run with a fake ColdDesk, the service end to end with a

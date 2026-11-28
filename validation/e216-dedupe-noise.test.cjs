@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+require('./helpers/test-tmp.cjs');/* local runs keep temp files off C: (MEGULIT_TEST_TMP) */
 const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),os=require('node:os'),path=require('node:path');
 const {openStore}=require('../services/store.cjs'),{reconcile}=require('../services/library.cjs'),{identifierNoise}=require('../core/text-noise.cjs');
 test('a second program in the same scanned folder updates the existing work instead of adding a duplicate',t=>{

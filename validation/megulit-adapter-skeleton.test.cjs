@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 'use strict';
+require('./helpers/test-tmp.cjs');/* local runs keep temp files off C: (MEGULIT_TEST_TMP) */
 /* tools/megulit-adapter/skeleton.cjs: a batch of folders -> skeleton seeds in RRFZ's format + the confidence list. Synthetic
    folders only (an exe stub and an XP3 header), no game files; the seeds go to a temporary The Seed. */
 const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),os=require('node:os'),path=require('node:path');

@@ -1,4 +1,5 @@
 'use strict';
+require('./helpers/test-tmp.cjs');/* local runs keep temp files off C: (MEGULIT_TEST_TMP) */
 /* 2026-11-15 (user: 优化一下这里的排版): the 「游戏内功能未就绪」 notice squeezed its title to three characters a line, showed a bare
    SERVICE_FAILED and pressed the two buttons into vertical text. Now the title and button labels stay on one line, a code other
    than READER_* reads as a sentence (raw text only in the tooltip and diagnostics), and on a narrow window the buttons move

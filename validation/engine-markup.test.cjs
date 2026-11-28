@@ -1,3 +1,4 @@
+require('./helpers/test-tmp.cjs');/* local runs keep temp files off C: (MEGULIT_TEST_TMP) */
 const test=require('node:test'),assert=require('node:assert'),fs=require('fs'),path=require('path');
 const {engineMarkup,japaneseTrack}=require('../core/language-tracks.cjs');
 test('2026-11-16: engine markup with arguments is stripped before text is shown or translated (all engines)',()=>{

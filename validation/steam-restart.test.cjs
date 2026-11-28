@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 'use strict';
+require('./helpers/test-tmp.cjs');/* local runs keep temp files off C: (MEGULIT_TEST_TMP) */
 /* 2026-11-15 (user: 石头门启动失败): a direct Steam start quit with 53 and Steam asked to confirm 'mages_sgate'. */
 const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),os=require('node:os'),path=require('node:path');
 const restart=require('../services/steam-restart.cjs'),{stamp}=restart._internal;

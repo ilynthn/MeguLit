@@ -1,4 +1,5 @@
 'use strict';
+require('./helpers/test-tmp.cjs');/* local runs keep temp files off C: (MEGULIT_TEST_TMP) */
 /* E660–E665 F4b proprietary engines: Circus (adv32) and Whale complete; DDSystem, SystemAoi and KID archive layer + generic
    scan; fingerprints for the engines only GARbro knows. Synthetic game folders (validation/helpers/engine-fixtures-f4b.cjs),
    each a Japanese game plus a Chinese (GBK) patch, paired 1:1. */

@@ -1,4 +1,5 @@
 'use strict';
+require('./helpers/test-tmp.cjs');/* local runs keep temp files off C: (MEGULIT_TEST_TMP) */
 // A VNDB entry set by the user in the edit dialog (save_game vndb) is kept apart from automatic matching: library scans
 // rewrite original.library, and refresh, title search and the Steam appid lookup must not replace it.
 const test=require('node:test'),assert=require('node:assert/strict');

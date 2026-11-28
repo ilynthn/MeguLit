@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 'use strict';
+require('./helpers/test-tmp.cjs');/* local runs keep temp files off C: (MEGULIT_TEST_TMP) */
 /* 2026-11-21 Cardinal (core/cardinal/, services/cardinal.cjs, services/cardinal/, docs/cardinal.md): the scores are pure and come from
    the profile's cardinal.* rules (domains registered, no user preference), the tape keeps the session's bridge records, the record the
    relay takes has exactly its fields and no identity, uploading follows the sharing switches, and a run in the background writes

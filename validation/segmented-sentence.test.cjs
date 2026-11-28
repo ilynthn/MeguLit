@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 'use strict';
+require('./helpers/test-tmp.cjs');/* local runs keep temp files off C: (MEGULIT_TEST_TMP) */
 /* 2026-11-19 user (素晴らしき日々 BGI, 17:45): 「やっぱり……いい女には、たばこと屋上と……そしてヒラヒラ服だわね……」 is one sentence the game adds to
    its box one click at a time; the reader showed four sentences replacing each other and each its own translation piece.
    Not split by a commit: the reader never joined it (BGI sends no page reports; v1.4.16 left たばこと/屋上と to the game as

@@ -1,4 +1,5 @@
 'use strict';
+require('./helpers/test-tmp.cjs');/* local runs keep temp files off C: (MEGULIT_TEST_TMP) */
 /* #1134 / #1135 (user 2026-11-23: 「人名/特殊名词等注音优先扫描游戏文本+VNDB数据 不要靠自己猜」) and #1131 (2026-11-24: the speech button,
    the furigana and the lookup card each read differently). Readings come from, in order: the game's ruby on this line, ruby it
    printed before, ruby its whole script always gives the word, VNDB names, the dictionary; a name the tokenizer only guessed has

@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 'use strict';
+require('./helpers/test-tmp.cjs');/* local runs keep temp files off C: (MEGULIT_TEST_TMP) */
 /* #1248 (2026-11-27, Unity game with TextMeshPro): the reader showed
    「今日は芹香の希望で<space=0.8767014>山中<space=0.8767014>にある、」. Rich-text markup never reaches the reader or the translator,
    on Unity setter streams, IL2CPP streams and any other engine's stream. */

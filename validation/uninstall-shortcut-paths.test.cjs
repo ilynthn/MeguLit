@@ -2,6 +2,7 @@
 // The uninstaller reads MeguLit's shortcuts to see which point into the install. The paths were passed to PowerShell
 // after -Command, which split them at every space: the Start menu shortcuts ("...\Start Menu\Programs\...") and
 // "Uninstall MeguLit.lnk" read as empty and were left behind. Real .lnk files in a temporary folder.
+require('./helpers/test-tmp.cjs');/* local runs keep temp files off C: (MEGULIT_TEST_TMP) */
 const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path'),os=require('node:os');
 const {execFileSync}=require('node:child_process');
 const {realShortcuts}=require('../services/uninstall.cjs')._internal;

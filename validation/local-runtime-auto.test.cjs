@@ -1,4 +1,5 @@
 'use strict';
+require('./helpers/test-tmp.cjs');/* local runs keep temp files off C: (MEGULIT_TEST_TMP) */
 /* v1.1.1: a local engine with a downloaded model but no llama.cpp runtime downloads the runtime by itself and says so. */
 const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),os=require('node:os'),path=require('node:path');
 const {LocalLlm}=require('../core/local-llm.cjs');

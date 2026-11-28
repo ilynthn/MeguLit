@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 'use strict';
+require('./helpers/test-tmp.cjs');/* local runs keep temp files off C: (MEGULIT_TEST_TMP) */
 /* ExHIBIT: a seed that is not in rld-seeds.json is found among the 32-bit windows of the game exe. */
 const test=require('node:test'),assert=require('node:assert'),fs=require('node:fs'),os=require('node:os'),path=require('node:path');
 const ex=require('../services/original-engines/exhibit.cjs');

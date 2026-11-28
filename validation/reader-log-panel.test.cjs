@@ -1,4 +1,5 @@
 'use strict';
+require('./helpers/test-tmp.cjs');/* local runs keep temp files off C: (MEGULIT_TEST_TMP) */
 /* 2026-11-14 (user, ダストマニア on beta38): the reader's 对话记录 stayed a 70 px translucent strip with squashed rows.
    Cause: the 推镜 GSAP push tweened the panel while its CSS open animation ran; GSAP read the running keyframe scale
    (1 0.03…1), baked it into an inline transform and the panel kept that squash. The real reader page (every module of

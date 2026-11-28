@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 'use strict';
+require('./helpers/test-tmp.cjs');/* local runs keep temp files off C: (MEGULIT_TEST_TMP) */
 // E700 FPD containers (Fate/stay night REMASTERED obb/*.bin, #396). Synthetic only: a small x64 PE that carries a key
 // builder shaped like the game's (static table in .data, 16 byte-xor stores, crc state immediates, the key string
 // passed by "lea rcx"), optionally behind a SteamStub 3.1 header, and FPD archives written by the format's rules.

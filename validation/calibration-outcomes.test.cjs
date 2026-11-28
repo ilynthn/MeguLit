@@ -1,3 +1,4 @@
+require('./helpers/test-tmp.cjs');/* local runs keep temp files off C: (MEGULIT_TEST_TMP) */
 process.env.MEGULIT_RELAY_BASE??='off';/* tests never reach the real relay */
 // SPDX-License-Identifier: GPL-3.0-or-later
 /* 2026-11-19 (user, 素晴らしき日々 / BGI 1.647, windowed): "校准像一坨屎，黑字白描边变成全黑了", "莫名其妙点了校准之后字就不替换了".

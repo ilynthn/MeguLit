@@ -1,4 +1,5 @@
 'use strict';
+require('./helpers/test-tmp.cjs');/* local runs keep temp files off C: (MEGULIT_TEST_TMP) */
 const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),os=require('node:os'),path=require('node:path'),zlib=require('node:zlib');
 const is=require('../core/installshield.cjs');
 // E348: InstallShield 6 cabinets (the 2003 沙耶の唄 disc) are unpacked without running the setup; setup engine files are skipped.

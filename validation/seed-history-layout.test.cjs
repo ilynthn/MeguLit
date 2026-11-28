@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 'use strict';
+require('./helpers/test-tmp.cjs');/* local runs keep temp files off C: (MEGULIT_TEST_TMP) */
 const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),os=require('node:os'),path=require('node:path');
 const Seed=require('../core/profiles/seed.cjs'),Diff=require('../core/game-diff.cjs');
 function fixture(run){const root=fs.mkdtempSync(path.join(os.tmpdir(),'megulit-seed-layout-'));try{return run(root);}finally{fs.rmSync(root,{recursive:true,force:true});}}

@@ -1,4 +1,5 @@
 'use strict';
+require('./helpers/test-tmp.cjs');/* local runs keep temp files off C: (MEGULIT_TEST_TMP) */
 /* E610 F1 bundled-asset family (webbundle.cjs): Twine, WebGAL, Monogatari, RenJS, Narrat, ink, Bitsy, GB Studio, GDevelop,
    Construct, Decker, Cocos2d, LÖVE, Corona / Solar2D, Defold, Visual Novel Maker and the generic HTML5 / Electron / NW.js
    reader, on synthetic folders (validation/helpers/engine-fixtures-bundled.cjs). Each builds a Japanese game and a Chinese

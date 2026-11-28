@@ -2,6 +2,7 @@
 // The setup window's watchdog (setup\setup-web.ps1): the page has to report its first video frame in time; a page that comes up but
 // never shows video (MEGULIT_SETUP_WEB_TEST=stall) is reloaded once, then the classic window takes over. A healthy page never trips it.
 // Real setup-runtime.ps1 + WebView2 on HidDesk's hidden desktop (nothing on the user's screen).
+require('./helpers/test-tmp.cjs');/* local runs keep temp files off C: (MEGULIT_TEST_TMP) */
 const test = require('node:test'), assert = require('node:assert/strict'), fs = require('node:fs'), path = require('node:path'), { spawn, execFileSync } = require('node:child_process');
 const repo = path.join(__dirname, '..');
 const hiddesk = process.env.MEGULIT_HIDDESK || 'E:\\Apps\\megu-testbed\\HidDesk.exe';

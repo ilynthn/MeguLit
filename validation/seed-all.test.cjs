@@ -3,6 +3,7 @@
 // trimmed 千恋＊万花 runtime sample) gives one complete seed (game.json + versions/<exe>.json, no path or name inside) and one
 // skeleton for a game without a sample; the summary counts them.
 'use strict';
+require('./helpers/test-tmp.cjs');/* local runs keep temp files off C: (MEGULIT_TEST_TMP) */
 process.env.MEGULIT_RELAY_BASE??='off';
 const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path'),os=require('node:os'),crypto=require('node:crypto');
 const Seed=require('../tools/diff-maker/seed-all.cjs'),SeedFormat=require('../core/profiles/seed.cjs');

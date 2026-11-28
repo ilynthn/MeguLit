@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 'use strict';
+require('./helpers/test-tmp.cjs');/* local runs keep temp files off C: (MEGULIT_TEST_TMP) */
 process.env.MEGULIT_RELAY_BASE??='off';/* the service it starts never reaches the real relay (tools/no-live-relay.cjs) */
 // Actual dialog → persistent dispatch → real worker, using only an owned synthetic game/store
 const fs=require('node:fs'),path=require('node:path'),os=require('node:os'),http=require('node:http');

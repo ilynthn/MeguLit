@@ -1,4 +1,5 @@
 'use strict';
+require('./helpers/test-tmp.cjs');/* local runs keep temp files off C: (MEGULIT_TEST_TMP) */
 /* #1128 (QQ essence 2026-11-24: 「偶发性双重译文」, the screenshot shows one 死に逝く君 sentence with two different Chinese lines). With the
    translation written back into the game (embedTranslation, or the E352 auto embed from an imported patch table) the game draws its
    own translation and the overlay hides its own. That was one page-wide switch: each line the game's font could not draw, and the

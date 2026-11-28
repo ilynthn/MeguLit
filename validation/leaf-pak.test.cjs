@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 'use strict';
+require('./helpers/test-tmp.cjs');/* local runs keep temp files off C: (MEGULIT_TEST_TMP) */
 // WHITE ALBUM (1998) Leaf PAK: WAMES.PAK (LZSS) with the Chinese build's CNMES.PAK beside it. Built by hand; no game files.
 const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),os=require('node:os'),path=require('node:path');
 const lp=require('../services/original-engines/leaf-pak.cjs'),{encodeSjis}=require('../services/original-engines/kit.cjs');

@@ -1,4 +1,5 @@
 'use strict';
+require('./helpers/test-tmp.cjs');/* local runs keep temp files off C: (MEGULIT_TEST_TMP) */
 // E461 (user: "例句的配音对不上例句", WHITE ALBUM2 「…ぶっちゃけ甘えてる。俺に。」 played another line's voice).
 const test=require('node:test'),assert=require('node:assert/strict');
 const a=require('../services/original-engines/aquaplus.cjs');

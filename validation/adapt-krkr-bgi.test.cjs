@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 'use strict';
+require('./helpers/test-tmp.cjs');/* local runs keep temp files off C: (MEGULIT_TEST_TMP) */
 /* 2026-11-13 adapt/krkr-bgi: live recordings (HookBridge messages, MEGULIT_HOOK_RECORD format) replayed through HookNative.
    - サノバウィッチ (KiriKiri Z, Steam 日简繁): the hook's container string holds the game's own Simplified Chinese track,
      which pairs each Japanese line with the official translation (scriptTranslation), no machine translation needed.

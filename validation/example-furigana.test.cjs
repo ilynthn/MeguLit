@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 'use strict';
+require('./helpers/test-tmp.cjs');/* local runs keep temp files off C: (MEGULIT_TEST_TMP) */
 // 2026-11-14 (user: 所有地方提取例句出来的时候记得注音啊): one renderer gives every example line furigana.
 // Reading order: the game's ruby → the dictionary reading for the word in context → nothing (names, tokenizer guesses).
 const test=require('node:test');

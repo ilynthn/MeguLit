@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+require('./helpers/test-tmp.cjs');/* local runs keep temp files off C: (MEGULIT_TEST_TMP) */
 /* #146 / #148 (WHITE ALBUM2, AQUAPLUS Leaf hook, v1.4.8; strings copied from the user's hook-events.log) and #147 */
 const test=require('node:test'),assert=require('node:assert'),fs=require('fs'),path=require('path');
 const {ChoiceCapture}=require('../core/choice-capture.cjs');

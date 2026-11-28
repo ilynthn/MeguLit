@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 'use strict';
+require('./helpers/test-tmp.cjs');/* local runs keep temp files off C: (MEGULIT_TEST_TMP) */
 /* 2026-11-21 developer panel (services/seed-producer.cjs): VNDB's description cut to a short plain intro, the links (VNDB page, official
    site, Moegirlpedia search, Japanese Wikipedia), cached, opened by the service from its own answer only. No network. */
 const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path'),os=require('node:os');

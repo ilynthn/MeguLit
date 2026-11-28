@@ -1,4 +1,5 @@
 'use strict';
+require('./helpers/test-tmp.cjs');/* local runs keep temp files off C: (MEGULIT_TEST_TMP) */
 // E451 Capcom Unity Ace Attorney Trilogy (逆転裁判123 成歩堂セレクション): encrypted GS<n>/scenario/*.mdt, Japanese paired
 // with the Simplified Chinese file message by message and text box by text box. Synthetic data first, then the real install.
 const test=require('node:test'),assert=require('node:assert'),fs=require('node:fs'),os=require('node:os'),path=require('node:path'),crypto=require('node:crypto');

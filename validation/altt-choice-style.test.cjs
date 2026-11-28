@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 'use strict';
+require('./helpers/test-tmp.cjs');/* local runs keep temp files off C: (MEGULIT_TEST_TMP) */
 /* 2026-11-28 (user: 选项下面的译文颜色啊位置 大小 字体啥的也要能修改才对啊 包括选项的注音 有的时候位置不对也应该可以修改啊): the option
    overlay (choice-overlay.js) takes its translation's colour, size, font and offsets and its furigana's size, font and offsets from
    Alt+T: 选项译文 on the 翻译 page, 选项注音 in 文字 → 注音设置 (user: 这他妈不该放在翻译或者字体里面吗). The values are reader text settings: cleaned like the others, the default for every game, and saved per work.

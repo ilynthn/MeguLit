@@ -1,3 +1,4 @@
+require('./helpers/test-tmp.cjs');/* local runs keep temp files off C: (MEGULIT_TEST_TMP) */
 const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),os=require('node:os'),path=require('node:path');
 const {openStore,SCHEMA}=require('../services/store.cjs'),series=require('../services/series.cjs'),{recognize}=require('../core/series-recognition.cjs');
 function fixture(t){const root=fs.mkdtempSync(path.join(os.tmpdir(),'megulit-series-'));const db=openStore(root);t.after(()=>{db.close();fs.rmSync(root,{recursive:true,force:true});});let n=0;const game=(title,extra={})=>{const id='g'+(++n);db.prepare('INSERT INTO games(id,title,executable,original) VALUES(?,?,?,?)').run(id,title,extra.exe||`E:\\Games\\${id}.exe`,JSON.stringify(extra.original||{}));return id;};return {root,db,game,call:r=>series.handle(db,root,r),state:()=>series.snapshot(db,root)};}

@@ -1,4 +1,5 @@
 'use strict';
+require('./helpers/test-tmp.cjs');/* local runs keep temp files off C: (MEGULIT_TEST_TMP) */
 // A folder named like a Unity data folder ("SomeGame_Data", the folder a game was unpacked into) made its parent
 // look like a Unity game. When that parent was a library folder, folderGames returned it as a single game and skipped
 // every game inside it.

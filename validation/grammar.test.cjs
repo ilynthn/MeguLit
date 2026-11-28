@@ -1,4 +1,5 @@
 'use strict';
+require('./helpers/test-tmp.cjs');/* local runs keep temp files off C: (MEGULIT_TEST_TMP) */
 /* 学习 → 语法 (2026-11-11): N5 lessons, grammar found in the lines you read (with the minute you read them), exercises
    cut from real lines, progress and Anki cards. */
 const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),os=require('node:os'),path=require('node:path');

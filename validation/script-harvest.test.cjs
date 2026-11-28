@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 'use strict';
+require('./helpers/test-tmp.cjs');/* local runs keep temp files off C: (MEGULIT_TEST_TMP) */
 // services/script-harvest.cjs on dump folders laid out the way MeguLitDump32/64.dll writes them: a compiled Japanese
 // script found by seed expansion (several overlapping copies), a Chinese patch decrypted from a file, engine markup.
 // No game is involved; the last test reads the native self-test's real DLL output when it is on this machine.

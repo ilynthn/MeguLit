@@ -1,3 +1,4 @@
+require('./helpers/test-tmp.cjs');/* local runs keep temp files off C: (MEGULIT_TEST_TMP) */
 process.env.MEGULIT_RELAY_BASE??='off';/* tests never reach the real relay */
 // SPDX-License-Identifier: GPL-3.0-or-later
 /* 2026-11-28 (user: 切时长/字数/次数一直跳「请求太频繁，7 秒后自动重试」) switching the reading board's tabs must not hit the relay

@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 'use strict';
+require('./helpers/test-tmp.cjs');/* local runs keep temp files off C: (MEGULIT_TEST_TMP) */
 /* Text contrast check (2026-11-13 user report: a light custom background / panel colour left text unreadable).
    Opens the real web/ UI in headless Edge on fake data (the real services on an empty temp root, three made-up games),
    under several user backgrounds, screenshots every page at 1920x1080, and for every visible text node compares its colour

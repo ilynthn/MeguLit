@@ -1,4 +1,5 @@
 'use strict';
+require('./helpers/test-tmp.cjs');/* local runs keep temp files off C: (MEGULIT_TEST_TMP) */
 /* E630–E639 F3 game-maker binaries (services/original-engines/makers.cjs): GameMaker, Director, HSP, Clickteam, AGS, SRPG
    Studio, Java / libGDX, MonoGame / XNA, OHRRPGCE, RPG Paper Maker read from synthetic game folders
    (validation/helpers/engine-fixtures-f3.cjs). Each builds a Japanese game and a Chinese patch and checks 1:1 pairing;

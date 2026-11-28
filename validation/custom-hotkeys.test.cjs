@@ -1,4 +1,5 @@
 'use strict';
+require('./helpers/test-tmp.cjs');/* local runs keep temp files off C: (MEGULIT_TEST_TMP) */
 /* 2026-11-27 (owner: 支持Alt+T alt+H L之类的热键可以自定义设置 也可以绑定在鼠标上 热键设置入口在alt+t菜单和设置里面都加一下).
    Every MeguLit key can be chosen (a combination, a mouse side button, the middle button with a modifier); the choice is kept
    in data/config/hotkeys.json, a key another action holds is refused, a key Windows or games use gets a note, and every hint

@@ -1,4 +1,5 @@
 'use strict';
+require('./helpers/test-tmp.cjs');/* local runs keep temp files off C: (MEGULIT_TEST_TMP) */
 /* E592–E596 string-pool family (docs/engine-families.md A): CMVS, Lucifen, KaGuYa, LC-ScriptEngine, Yuka. Readers built
    on kit.cjs from public specs, tested on synthetic game folders (validation/helpers/engine-fixtures-d.cjs). Each builds a
    Japanese game and a Chinese (GBK) patch and checks 1:1 pairing. */

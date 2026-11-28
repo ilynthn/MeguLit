@@ -1,4 +1,5 @@
 'use strict';
+require('./helpers/test-tmp.cjs');/* local runs keep temp files off C: (MEGULIT_TEST_TMP) */
 /* SPDX-License-Identifier: GPL-3.0-or-later
    Player report (v1.4.19 -> v1.4.25): the update card said "下载失败 · UPDATE_LAUNCH_FAILED", "重启并更新" did nothing,
    and quitting and reopening MeguLit fixed it. The update script is started through WMI, which takes 6-11 s on a warm

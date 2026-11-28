@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 'use strict';
+require('./helpers/test-tmp.cjs');/* local runs keep temp files off C: (MEGULIT_TEST_TMP) */
 /* engine-draw, KiriKiri (docs/engine-draw-protocol.md): roles and the in-game replacement of native/krkrtext/script.inc.
    The engine-draw part of the script (from its "engine-draw" block to the visibility tick) is turned into JavaScript by a
    small TJS-to-JS rewrite (only the TJS forms that block uses) and run against a stand-in KAG message layer: no game, no DLL. */

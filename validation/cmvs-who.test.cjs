@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 'use strict';
+require('./helpers/test-tmp.cjs');/* local runs keep temp files off C: (MEGULIT_TEST_TMP) */
 /* The CMVS reader pairs each line with its speaker; the script index keeps that speaker (who, parallel to lines)
    so the provider names it for a resolved line. Fixtures: the classified PS3 script of cmvs-dialogue.test.cjs. */
 const assert = require('node:assert/strict');

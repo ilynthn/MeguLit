@@ -1,4 +1,5 @@
 'use strict';
+require('./helpers/test-tmp.cjs');/* local runs keep temp files off C: (MEGULIT_TEST_TMP) */
 /* RRFZ #1192 (SudachiDict Full + JMdict): Sudachi normalizes colloquial kana words to a kanji lemma read otherwise (めっちゃ→目茶 めちゃ,
    やっぱり→矢張り やはり, いい→良い よい, ちっちゃい→小さい ちいさい, すっごく→凄い すごい). #1192 headed the card with that lemma and listed the
    word itself as a homophone. The lemma heads it only when read as the word is; else the entries read as the kana word do.

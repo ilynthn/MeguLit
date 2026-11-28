@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 'use strict';
+require('./helpers/test-tmp.cjs');/* local runs keep temp files off C: (MEGULIT_TEST_TMP) */
 /* 2026-11-27 千恋＊万花（千恋万花）and ファタモルガーナの館（海市蜃楼之馆）cold runs: the KiriKiri hook reported every line drawn
    visible (hidden=0) and the screenshots showed the original, while the installed app hides both. No cold run ever had
    'replacement=True': core hides only for a bound reader window (core/hook-native.cjs state.bound, else 'disable

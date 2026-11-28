@@ -1,5 +1,6 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
 'use strict';
+require('./helpers/test-tmp.cjs');/* local runs keep temp files off C: (MEGULIT_TEST_TMP) */
 const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path'),os=require('node:os'),crypto=require('node:crypto'),{execFileSync}=require('node:child_process');
 const I=require('../services/cardinal/identity.cjs'),Jobs=require('../services/cardinal.cjs'),Live=require('../services/self-check-live.cjs'),Tape=require('../core/cardinal/tape.cjs'),Profiles=require('../core/profiles/index.cjs');
 const base=process.env.MEGULIT_TMP||(fs.existsSync('H:/MeguLit-Work')?'H:/MeguLit-Work/night-1423/cardinal-session-identity':os.tmpdir());fs.mkdirSync(base,{recursive:true});

@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 'use strict';
+require('./helpers/test-tmp.cjs');/* local runs keep temp files off C: (MEGULIT_TEST_TMP) */
 // E450 The game's own voice for a line: voice references in scripts, the catalog of a game folder, scan, runtime clips.
 const test=require('node:test'),assert=require('node:assert'),fs=require('node:fs'),os=require('node:os'),path=require('node:path');
 const ref=require('../services/original-engines/voice-ref.cjs'),scenes=require('../services/original-engines/scenes.cjs'),paz=require('../services/original-engines/paz.cjs');

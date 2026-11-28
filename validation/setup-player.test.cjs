@@ -5,6 +5,7 @@
 // events), transitions entered at the loop point (cut) or cross-faded, only ever along the chain of ADJACENT clips (no progress overlay
 // on the video any more), light/dark cross-fade on the same clip, and the fatal paths (missing files, broken video) that make
 // the host fall back to the classic window.
+require('./helpers/test-tmp.cjs');/* local runs keep temp files off C: (MEGULIT_TEST_TMP) */
 const test = require('node:test'), assert = require('node:assert/strict'), fs = require('node:fs'), path = require('node:path'), http = require('node:http'), { spawn, execFileSync } = require('node:child_process');
 const repo = path.join(__dirname, '..');
 const CHROME = process.env.CHROME || 'C:/Program Files/Google/Chrome/Application/chrome.exe', FFMPEG = process.env.FFMPEG || 'D:/ffmpeg/bin/ffmpeg';

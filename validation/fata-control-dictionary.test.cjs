@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 'use strict';
+require('./helpers/test-tmp.cjs');/* local runs keep temp files off C: (MEGULIT_TEST_TMP) */
 const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),os=require('node:os'),path=require('node:path'),Module=require('node:module'),vm=require('node:vm');
 const {HookNative}=require('../core/hook-native.cjs'),P=require('../core/profiles/index.cjs');
 const {parseChars}=require('../core/text-paths.cjs'),{UiTracker,krkrControlText,settings}=require('../core/engine-draw.cjs');

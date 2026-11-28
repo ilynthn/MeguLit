@@ -1,4 +1,5 @@
 'use strict';
+require('./helpers/test-tmp.cjs');/* local runs keep temp files off C: (MEGULIT_TEST_TMP) */
 // E525 Japanese restore for multi-language releases: KiriKiri system-variable save, Unity settings, Steam language.
 const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),os=require('node:os'),path=require('node:path'),zlib=require('node:zlib');
 const LS=require('../core/game-language-switch.cjs'),{readKrkr,writeKrkr,japaneseLike,setAcfLanguage,decodeCf,prefPairs}=LS._internal;

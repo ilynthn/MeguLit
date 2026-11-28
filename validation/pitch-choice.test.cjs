@@ -1,4 +1,5 @@
 'use strict';
+require('./helpers/test-tmp.cjs');/* local runs keep temp files off C: (MEGULIT_TEST_TMP) */
 /* #1114 (user, 2026-11-24: 「切换不同的音调完全失效 永远都是一个发音」, lookup card of 甦る with 0 平板 / 3 中高 / 4 中高).
    AivisSpeech 1.2.0 reads the intonation from AudioQuery.kana when it is set, over the accent in accent_phrases. Measured on the
    bundled engine (speaker まお ノーマル): ヨ'ミガエル and ヨミガエル' gave the same F0 contour with kana 甦る, a falling and a

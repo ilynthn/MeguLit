@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 'use strict';
+require('./helpers/test-tmp.cjs');/* local runs keep temp files off C: (MEGULIT_TEST_TMP) */
 /* 2026-11-28 Bangumi as a source of work and developer introductions (core/bangumi.cjs, services/info-source.cjs,
    core/synopsis-policy.cjs, core/library.cjs Synopses, services/seed-producer.cjs). The answers are recorded from api.bgm.tv
    (validation/fixtures/bangumi, summaries cut short); no network. */

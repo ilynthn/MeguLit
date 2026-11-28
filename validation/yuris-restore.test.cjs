@@ -1,4 +1,5 @@
 'use strict';
+require('./helpers/test-tmp.cjs');/* local runs keep temp files off C: (MEGULIT_TEST_TMP) */
 const test=require('node:test'),assert=require('node:assert'),fs=require('node:fs'),os=require('node:os'),path=require('node:path');
 const jr=require('../core/japanese-restore.cjs');
 function ypf(names){const idx=Buffer.concat(names.map(n=>Buffer.from(n,'latin1').map(x=>x^0xFF)));return Buffer.concat([Buffer.from('YPF\0','latin1'),Buffer.alloc(28),idx]);}

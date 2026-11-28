@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 'use strict';
+require('./helpers/test-tmp.cjs');/* local runs keep temp files off C: (MEGULIT_TEST_TMP) */
 /* #376 (CLANNAD HD, 1.4.16): after 恢复日语 the record said localeMode japanese and the Steam build (steam_api.dll beside
    SiglusEngine_Steam.exe) was started through the Japanese-environment helper: 「Steam の初期化に失敗しました」, no window.
    A Steam folder is never started through the helper; restore keeps its start mode and undo puts back the old one. */

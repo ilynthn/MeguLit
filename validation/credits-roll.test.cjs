@@ -1,4 +1,5 @@
 'use strict';
+require('./helpers/test-tmp.cjs');/* local runs keep temp files off C: (MEGULIT_TEST_TMP) */
 // SPDX-License-Identifier: GPL-3.0-or-later
 /* 2026-11-27 (owner: 关于页感谢太少了 除了我以外保留跳转链接 其他需要感谢的就类似电影结尾致谢名单那样就行了):
    the Alt+T 关于 page keeps MeguLit's own card with its GitHub / bilibili links, and everyone else is a credits roll read from

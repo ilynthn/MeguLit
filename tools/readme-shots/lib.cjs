@@ -1,4 +1,5 @@
 'use strict';
+require('../../validation/helpers/test-tmp.cjs');/* local runs keep temp files off C: (MEGULIT_TEST_TMP) */
 /* README screenshots: the real web/ UI in headless Edge (CDP) on a temp data root with demo data.
    Never starts MeguLit itself, never opens a visible window, never touches the user's real library.
    Usage from a page script:  const {openDemo}=require('./lib.cjs');  const d=await openDemo({fixtures:{...}});  await d.go('library');  await d.shot('library');  await d.close();

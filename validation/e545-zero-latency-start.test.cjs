@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 'use strict';
+require('./helpers/test-tmp.cjs');/* local runs keep temp files off C: (MEGULIT_TEST_TMP) */
 // E545 (user: 零延迟翻译 only worked after switching the setting off and on again). With the switch on, a cold start
 // (MeguLit just started, the game launched from the library) must have the script provider ready before the first line,
 // keep it when the game process binds, pick up a patch found later, without launching speculative translations.

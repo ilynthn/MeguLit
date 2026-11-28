@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 'use strict';
+require('./helpers/test-tmp.cjs');/* local runs keep temp files off C: (MEGULIT_TEST_TMP) */
 /* 2026-11-29 long context in the reader: the reader sends its own context count with each request (bridge.options), so its
    default and its stored copy decide what the game gets. The old default 4 becomes 40 once, the user is told once next to the
    slider (Alt+T / reading settings), and a count the user chose stays. Real reader modules in headless Edge. */

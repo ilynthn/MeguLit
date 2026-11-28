@@ -1,4 +1,5 @@
 'use strict';
+require('./helpers/test-tmp.cjs');/* local runs keep temp files off C: (MEGULIT_TEST_TMP) */
 /* E585–E591 Tmr-Hiro, NekoSDK, Ikura GDL, ExHIBIT, EAGLS (record-stream family) and Seraph, Interheart FPK (archive layer + generic
    scan): readers built from public specs on the shared kit, tested on synthetic game folders (validation/helpers/engine-fixtures-e.cjs).
    Each builds a Japanese game and a Chinese (GBK) patch and checks 1:1 pairing. */

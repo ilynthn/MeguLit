@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 'use strict';
+require('./helpers/test-tmp.cjs');/* local runs keep temp files off C: (MEGULIT_TEST_TMP) */
 // E297: KiriKiri Z games with Hxv4 archives (cxdec v2, サノバウィッチ). The game's own plug-in reads every scene file
 // (native/scncapture), and MeguLit does that once in the background when the library finds such a game (cold run).
 const test=require('node:test'),assert=require('node:assert'),fs=require('node:fs'),os=require('node:os'),path=require('node:path');

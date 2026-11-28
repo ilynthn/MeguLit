@@ -1,4 +1,5 @@
 'use strict';
+require('./helpers/test-tmp.cjs');/* local runs keep temp files off C: (MEGULIT_TEST_TMP) */
 /* tools/build-jmdict.cjs turns the official JMdict_e.gz and JmdictFurigana.txt into the files core/learning-native.cjs reads.
    Run against the real 2026-11-26 release (219,246 entries, 1,202 new since the 2026-10 copy): every entry of the old
    jmdict.json keeps its Chinese definitions and freq_rank by id, and spellings / readings / pos / priority / ke_inf / re_inf /

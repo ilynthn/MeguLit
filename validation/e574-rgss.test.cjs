@@ -1,4 +1,5 @@
 'use strict';
+require('./helpers/test-tmp.cjs');/* local runs keep temp files off C: (MEGULIT_TEST_TMP) */
 /* E574 RPG Maker XP / VX / VX Ace: RGSSAD v1 and v3 archives, Ruby Marshal data, messages through the MV reader */
 const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path'),os=require('node:os');
 const F=require('./helpers/engine-fixtures.cjs'),R=require('./helpers/engine-fixtures-rgss.cjs');

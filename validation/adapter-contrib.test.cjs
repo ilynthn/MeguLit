@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 'use strict';
+require('./helpers/test-tmp.cjs');/* local runs keep temp files off C: (MEGULIT_TEST_TMP) */
 /* 2026-11-15 adaptation contribution (services/adapter-contrib.cjs, relay/src/contrib.js, tools/contrib-workbench.cjs).
    Offline: a synthetic game (PE with .text/.rdata/.rsrc, XP3 archives with scripts, an image, a voice file, a script-named
    PNG, a translation patch, saves, a readme, media folders), the relay in-process (D1 on node:sqlite, R2 in a Map).

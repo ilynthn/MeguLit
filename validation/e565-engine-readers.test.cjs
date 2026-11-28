@@ -1,4 +1,5 @@
 'use strict';
+require('./helpers/test-tmp.cjs');/* local runs keep temp files off C: (MEGULIT_TEST_TMP) */
 /* E565–E567 readers built from public format specs, tested on synthetic game folders (validation/helpers/engine-fixtures.cjs):
    Majiro (scenario.arc + .mjo), Ren'Py compiled scripts (.rpyc, .rpa, compiled tl), TyranoScript (loose, app.asar,
    package.nw, exe-appended zip). Each builds a Japanese game and a Chinese patch and checks the lines pair 1:1. */

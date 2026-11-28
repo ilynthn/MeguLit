@@ -1,4 +1,5 @@
 'use strict';
+require('./helpers/test-tmp.cjs');/* local runs keep temp files off C: (MEGULIT_TEST_TMP) */
 /* E570–E572 System-NNN, codeX RScript (Liar-soft), AST: readers built from public specs, tested on synthetic game folders
    (validation/helpers/engine-fixtures-a.cjs). Each builds a Japanese game and a Chinese patch and checks 1:1 pairing. */
 const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path'),os=require('node:os');

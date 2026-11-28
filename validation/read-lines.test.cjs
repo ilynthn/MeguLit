@@ -1,4 +1,5 @@
 'use strict';
+require('./helpers/test-tmp.cjs');/* local runs keep temp files off C: (MEGULIT_TEST_TMP) */
 const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),os=require('node:os'),path=require('node:path');
 const {GameStyleSync}=require('../core/game-style-sync.cjs');
 // E335: a new line handed over again (voice end, repaint, other text in between) stays unread for this run.

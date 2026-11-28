@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 'use strict';
+require('./helpers/test-tmp.cjs');/* local runs keep temp files off C: (MEGULIT_TEST_TMP) */
 /* #1143 (QQ, euphoria HDリマスター): the first screen after 最初から始める is a choice (オープニングを見る / メインルームへ), drawn on the
    YU-RIS2 and YU-RIS streams before any dialogue. HookBridge auto-selected YU-RIS2 as the dialogue stream, the two options went
    out as one dialogue line (each drawn twice) and the choice detector dropped both as part of that line: OCR was never asked.

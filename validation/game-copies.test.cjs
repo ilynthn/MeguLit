@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 'use strict';
+require('./helpers/test-tmp.cjs');/* local runs keep temp files off C: (MEGULIT_TEST_TMP) */
 /* 2026-11-27 tools/game-copies.cjs: every agent plays its own game copy under its own lock, so several games run at once.
    Before, all runs shared one machine-wide lock and queued. Checks: two different copies are locked (and run) at the same
    time; one copy never has two owners; a dead owner's lock is taken over, a live owner's lock is never overwritten; the

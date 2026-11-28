@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 'use strict';
+require('./helpers/test-tmp.cjs');/* local runs keep temp files off C: (MEGULIT_TEST_TMP) */
 /* 1.4.26 P0 (owner: 学习界面 anki 直接消失了): opening 学习 → 复习 left the tab blank under the sub-tab bar. The first Anki
    render runs before learning() puts the tab into the page, and #1250 made it require #review-content to be connected, so
    it returned before drawing anything. Loads the real index.html in headless Edge and opens 复习 with Anki connected,

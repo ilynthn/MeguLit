@@ -1,4 +1,5 @@
 'use strict';
+require('./helpers/test-tmp.cjs');/* local runs keep temp files off C: (MEGULIT_TEST_TMP) */
 // 2026-11-13 MAGES games index their font sheets with different character lists (STEINS;GATE 0 / CHAOS;CHILD: default,
 // Linear Bounded Phenogram, My Darling's Embrace: their own). The script reader picks the list per script.mpk.
 // Synthetic data first, then the real Steam installs when present (Japanese language).

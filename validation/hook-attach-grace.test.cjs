@@ -1,4 +1,5 @@
 'use strict';
+require('./helpers/test-tmp.cjs');/* local runs keep temp files off C: (MEGULIT_TEST_TMP) */
 /* #468 (寒蝉 rig, 2026-11-20, fate2/base1420 logs): a bridge injecting into a Unity game that is still starting is silent for
    up to 12 s (it waits for the hook loader). The 12 s heartbeat ended it mid-handshake; the DLL stayed injected, never connected
    to the next bridges ("already injected", bridge-shutdown every ~20 s) and the game hung. Until the bridge reports the process

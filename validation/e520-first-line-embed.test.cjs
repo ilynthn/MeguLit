@@ -1,4 +1,5 @@
 // E520 (user: a game that embedded before must replace its first line after a restart, no warm-up lines, no reload).
+require('./helpers/test-tmp.cjs');/* local runs keep temp files off C: (MEGULIT_TEST_TMP) */
 const test=require('node:test'),assert=require('node:assert'),fs=require('fs'),path=require('path');
 const {HookControl}=require('../core/hook-control.cjs');
 const {Matcher}=require('../services/original-text.cjs');

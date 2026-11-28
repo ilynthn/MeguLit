@@ -1,4 +1,5 @@
 'use strict';
+require('./helpers/test-tmp.cjs');/* local runs keep temp files off C: (MEGULIT_TEST_TMP) */
 /* JMdict words split by SudachiDict (core/learning-native.cjs dictionaryWords, user 2026-11-27: 何時の間にか was annotated
    なんじのあいだにか, 「你把这种用法一次性全部做好不行吗」). The worker is stubbed with SudachiDict Full 20261015 output for each line,
    the dictionary with the JMdict 2026-10 entries these lines reach (real data, trimmed to the fields the path reads).

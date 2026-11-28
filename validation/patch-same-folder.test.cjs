@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 'use strict';
+require('./helpers/test-tmp.cjs');/* local runs keep temp files off C: (MEGULIT_TEST_TMP) */
 /* Zero-latency translation finds a Chinese translation that sits in the game's own folder (user, 2026-11-28: "汉化包就在
    文件夹里说不能选和游戏一样的目录，选中了汉化版 exe 却又说没有汉化包"). OZMAFIA!! (夜鸮汉化): the Japanese release is untouched
    (ozmafia.exe, pac\ysbin.ypf, the official Japanese pac\update1.ypf); ozmafia_cn.exe loads mai.dll, which serves Chinese

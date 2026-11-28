@@ -1,4 +1,5 @@
 'use strict';
+require('./helpers/test-tmp.cjs');/* local runs keep temp files off C: (MEGULIT_TEST_TMP) */
 // A folder game is named the way its folder is. VNDB often keeps that name only as an alias (千恋万花 for
 // 千恋＊万花, 拔作岛 for 抜きゲーみたいな島に…). The search finds the work, but the match ignored aliases, so the game got
 // no VNDB entry and no cover.

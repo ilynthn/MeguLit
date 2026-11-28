@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 'use strict';
+require('./helpers/test-tmp.cjs');/* local runs keep temp files off C: (MEGULIT_TEST_TMP) */
 /* 2026-11-27 services/window-shot.cjs + native/MeguLitWgcShot.exe: a game window's picture with Windows.Graphics.Capture, so
    a covered or background game (D3D too) still gives its own picture and the run does not need the foreground. When WGC
    cannot be used the helper falls back to PrintWindow and the log says why. The covered-D3D-window check itself is the

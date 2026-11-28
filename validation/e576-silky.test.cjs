@@ -1,4 +1,5 @@
 'use strict';
+require('./helpers/test-tmp.cjs');/* local runs keep temp files off C: (MEGULIT_TEST_TMP) */
 /* E576 Silky's family (Silky Engine, AI6WIN, AI5WIN): archives and .mes scripts from synthetic files built per the spec */
 const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path'),os=require('node:os');
 const F={...require('./helpers/engine-fixtures.cjs'),...require('./helpers/engine-fixtures-a.cjs')};

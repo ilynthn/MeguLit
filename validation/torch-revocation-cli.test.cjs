@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 'use strict';
+require('./helpers/test-tmp.cjs');/* local runs keep temp files off C: (MEGULIT_TEST_TMP) */
 const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path'),os=require('node:os'),crypto=require('node:crypto'),{spawnSync}=require('node:child_process');
 const tool=require('../tools/torch-release.cjs'),P=require('../core/torch-release.cjs'),D=require('../core/game-diff.cjs'),{fixture,database,signer,malwareClean}=require('./helpers/torch-release.cjs');
 const script=path.resolve(__dirname,'../tools/torch-release.cjs'),template=(reason='compatibility-failed')=>({schema:'megulit.torch-revocation',version:1,profileHash:'a'.repeat(64),reason});

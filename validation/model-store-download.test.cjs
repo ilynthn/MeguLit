@@ -1,4 +1,5 @@
 'use strict';
+require('./helpers/test-tmp.cjs');/* local runs keep temp files off C: (MEGULIT_TEST_TMP) */
 const test=require('node:test'),assert=require('node:assert'),fs=require('node:fs'),os=require('node:os'),path=require('node:path');
 const {ModelStore,MODELS}=require('../core/model-store.cjs');
 const wait=async(store,id)=>{for(let i=0;i<200&&store.jobs[id].state==='downloading';i++)await new Promise(r=>setTimeout(r,10));};

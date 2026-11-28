@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 'use strict';
+require('./helpers/test-tmp.cjs');/* local runs keep temp files off C: (MEGULIT_TEST_TMP) */
 const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),os=require('node:os'),path=require('node:path'),crypto=require('node:crypto'),{spawnSync}=require('node:child_process');
 const S=require('../services/maintainer-signing.cjs'),CLI=require('../tools/seed-key-bootstrap.cjs'),D=require('../core/game-diff.cjs'),P=require('../core/torch-release.cjs');
 const windows={skip:process.platform!=='win32'};

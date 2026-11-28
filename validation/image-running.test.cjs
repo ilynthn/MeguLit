@@ -1,4 +1,5 @@
 'use strict';
+require('./helpers/test-tmp.cjs');/* local runs keep temp files off C: (MEGULIT_TEST_TMP) */
 // The cold runs (kirikiri-cold.cjs, voice-cold.cjs) skip a game the player already has open. They looked for the exe
 // name in tasklist's output, which is in the console code page (GBK on Chinese Windows), so a game with a Chinese or
 // Japanese exe name counted as closed and was started a second time in the background.

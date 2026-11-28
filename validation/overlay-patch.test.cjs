@@ -1,4 +1,5 @@
 'use strict';
+require('./helpers/test-tmp.cjs');/* local runs keep temp files off C: (MEGULIT_TEST_TMP) */
 // E595 a Chinese patch laid over the Japanese release in one folder (死に逝く君、館に芽吹く憎悪 汉化硬盘版 layout).
 const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),os=require('node:os'),path=require('node:path');
 const ov=require('../core/overlay-patch.cjs'),jr=require('../core/japanese-restore.cjs'),auto=require('../core/japanese-auto.cjs'),jio=require('../core/japanese-import-original.cjs');

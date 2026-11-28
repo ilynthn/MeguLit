@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 'use strict';
+require('./helpers/test-tmp.cjs');/* local runs keep temp files off C: (MEGULIT_TEST_TMP) */
 /* 2026-11-19 (user, live 千恋＊万花: "点校准之后 alt+t 闪闪闪的"). Calibration samples read the screen, so each one hid the
    subtitle and the Alt+T menu (gameStylePreview → body.tome-style-probing). The game draws Japanese, but its line was still
    hidden while calibrating (recording 14:55: during a capture the box held only MeguLit's translation line, no game text),

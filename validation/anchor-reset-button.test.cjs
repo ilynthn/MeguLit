@@ -1,4 +1,5 @@
 'use strict';
+require('./helpers/test-tmp.cjs');/* local runs keep temp files off C: (MEGULIT_TEST_TMP) */
 /* 2026-11-19 (user, 素晴らしき日々: 「默认的位置贼偏」; asked for a button): 校准 has 「回到游戏原字位置」 next to 拖动文本框. It is greyed
    with 「本作品尚无引擎坐标」 until the line sits on the engine's glyph places; then one click sets this game's anchored offset to
    0, fills the fields with 0, applies it and saves it to the game's style profile. The real reader page runs in headless Edge. */

@@ -2,6 +2,7 @@
 // 2026-11-21 layered game profile wiring: hook-native gets the profile (trace + hook state gameProfile for the reader),
 // a profile key changes kernel behaviour for that game only (choice.filters), the reader keeps a frozen copy.
 'use strict';
+require('./helpers/test-tmp.cjs');/* local runs keep temp files off C: (MEGULIT_TEST_TMP) */
 process.env.MEGULIT_RELAY_BASE??='off';
 const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path'),os=require('node:os');
 const Profiles=require('../core/profiles/index.cjs');

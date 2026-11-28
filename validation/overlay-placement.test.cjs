@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 'use strict';
+require('./helpers/test-tmp.cjs');/* local runs keep temp files off C: (MEGULIT_TEST_TMP) */
 const assert = require('node:assert');
 const { OverlayPlacement } = require('../core/overlay-placement.cjs');
 const sent = [], p = new OverlayPlacement({ send: m => sent.push(m) });

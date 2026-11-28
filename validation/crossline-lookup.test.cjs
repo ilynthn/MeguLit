@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 'use strict';
+require('./helpers/test-tmp.cjs');/* local runs keep temp files off C: (MEGULIT_TEST_TMP) */
 /* 2026-11-21 (user group, screenshot: 「…じっとりと汗」 / 「ばんでいた。…」 wrapped by the game after 汗; clicking 汗 showed 汗 and ばんで
    apart, 汗ばむ never): core/learning-native.cjs request() with the real SudachiDict Full tokens of the whole sentences
    (validation/helpers/crossline-fixture.cjs, captured from the reading worker) and the real JMdict entries.

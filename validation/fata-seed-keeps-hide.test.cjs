@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 'use strict';
+require('./helpers/test-tmp.cjs');/* local runs keep temp files off C: (MEGULIT_TEST_TMP) */
 /* 2026-11-21 1.4.22 test pack v2 (owner, ファタモルガーナの館, E:\MeguLit-Test-1421\logs 02:44-02:48Z): the self-check kept the seed's hide
    mode ("selfCheck seed kept ... over=pairRate"), yet at 02:45:51.577Z reader-host.log has readMode reason=text-effects paired=5
    orphan=3: three orphans within 30 ms (a backlog burst after a click) made text-place.js send galTextEffects, the reader took read

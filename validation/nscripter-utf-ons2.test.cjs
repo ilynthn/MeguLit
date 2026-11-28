@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 'use strict';
+require('./helpers/test-tmp.cjs');/* local runs keep temp files off C: (MEGULIT_TEST_TMP) */
 /* 2026-11-16 probes #214 (Narcissu: 0.utf), #255 (Umineko: ONS2 *.file), #173/#174/#197 (月姬 Chinese builds read as
    "not Japanese"). ONS2 = onscripter-ru release script: 16-byte header + zlib, two table-substitution passes. */
 const test=require('node:test'),assert=require('node:assert'),fs=require('node:fs'),os=require('node:os'),path=require('node:path'),zlib=require('node:zlib');

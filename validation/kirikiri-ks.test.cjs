@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 'use strict';
+require('./helpers/test-tmp.cjs');/* local runs keep temp files off C: (MEGULIT_TEST_TMP) */
 // E296 (魔法使いの夜): KiriKiri 2 scripts XORed with two bytes split at a per-file boundary are decrypted from their own
 // text; the packed Chinese build's scripts, read from the running game by MeguLitScn32.dll into run-<program>/, line up
 // with them file by file, and each Chinese line the game shows gets its Japanese original at once.

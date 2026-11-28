@@ -1,4 +1,5 @@
 'use strict';
+require('./helpers/test-tmp.cjs');/* local runs keep temp files off C: (MEGULIT_TEST_TMP) */
 /* 2026-11-19 (user: "这蓝框咋又跑出来了 能不能根治一下 也是搞了三十多次的问题了"). The blue strip on top of the Alt+T menu was the
    classic caption Windows painted into the reader window: tao keeps WS_CAPTION on "undecorated" windows and hands
    WM_NCACTIVATE to DefWindowProc; the bridge removed the bits afterwards from another process and tao wrote them back.

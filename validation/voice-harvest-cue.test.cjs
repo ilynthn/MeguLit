@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 'use strict';
+require('./helpers/test-tmp.cjs');/* local runs keep temp files off C: (MEGULIT_TEST_TMP) */
 // services/voice-harvest.cjs, middleware cues (CRI / Wwise via modules/AudioMore.cpp): cue-only events.jsonl lines
 // (no file, name "<acb>|<cue>" or a Wwise event) bound to hooked lines, with script names winning over time.
 const test=require('node:test'),assert=require('node:assert'),fs=require('node:fs'),path=require('node:path'),os=require('node:os');

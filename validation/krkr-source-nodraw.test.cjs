@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 'use strict';
+require('./helpers/test-tmp.cjs');/* local runs keep temp files off C: (MEGULIT_TEST_TMP) */
 /* 2026-11-26 source no-draw for KiriKiri without KAG3 (オルフレール). The hook DLL (native/megulithook/MeguLitDrawSkip.h, self-test
    selftest/drawskip.cpp) hands a switched-on layer DrawText an empty text; HookBridge locks the dialogue contexts behind the no-KAG
    gate and counts what was not drawn (DrawSkipSelfTest, run by native/Build-HookBridge.ps1). Here: the wire between them, the count

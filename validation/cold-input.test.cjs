@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 'use strict';
+require('./helpers/test-tmp.cjs');/* local runs keep temp files off C: (MEGULIT_TEST_TMP) */
 /* 2026-11-26 the cold test's input ladder (core/cold-test/input-fallback.cjs + services/cold-test-run.cjs inputLadder): PostMessage
    first, InputShim (testbed InputCtl) when a watched click changed nothing, SendInput only on a visible run; without
    opts.inputFallback (the app's idle cold test) nothing but ColdDesk's PostMessage is sent */

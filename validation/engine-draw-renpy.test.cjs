@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 'use strict';
+require('./helpers/test-tmp.cjs');/* local runs keep temp files off C: (MEGULIT_TEST_TMP) */
 /* engine-draw, Ren'Py (native/MeguLitRenpy.py): the script against the stand-in Ren'Py (native/renpytext/selftest/host.py
    --sink-draw) with a control file asking for roles and embed. No game. */
 const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),os=require('node:os'),path=require('node:path'),{spawnSync}=require('node:child_process');

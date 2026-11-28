@@ -1,3 +1,4 @@
+require('./helpers/test-tmp.cjs');/* local runs keep temp files off C: (MEGULIT_TEST_TMP) */
 const test=require('node:test'),assert=require('node:assert');
 const store=require('../services/store.cjs');
 test('home showcase keeps only ids and a known mode',()=>{

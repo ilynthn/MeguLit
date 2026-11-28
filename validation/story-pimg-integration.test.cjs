@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 'use strict';
+require('./helpers/test-tmp.cjs');/* local runs keep temp files off C: (MEGULIT_TEST_TMP) */
 const fs=require('node:fs'),path=require('node:path'),os=require('node:os'),Module=require('node:module'),{EventEmitter}=require('node:events');
 function load(name,overrides){const file=path.join(__dirname,'..','services',name),m=new Module(file,module);m.filename=file;m.paths=Module._nodeModulePaths(path.dirname(file));const normal=m.require.bind(m);m.require=id=>Object.hasOwn(overrides,id)?overrides[id]:normal(id);m._compile(fs.readFileSync(file,'utf8'),file);return m.exports;}
 const sha=b=>require('node:crypto').createHash('sha256').update(b).digest('hex');

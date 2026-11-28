@@ -1,4 +1,5 @@
 'use strict';
+require('./helpers/test-tmp.cjs');/* local runs keep temp files off C: (MEGULIT_TEST_TMP) */
 const test=require('node:test'),assert=require('node:assert'),fs=require('fs'),path=require('path'),os=require('os'),cp=require('child_process');
 /* the release build runs tests without git on PATH: the check needs git, so it is skipped there */
 /* Release.ps1 builds the package from the previous zip; files deleted from the repository must not be carried over,

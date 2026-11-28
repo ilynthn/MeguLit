@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 'use strict';
+require('./helpers/test-tmp.cjs');/* local runs keep temp files off C: (MEGULIT_TEST_TMP) */
 /* 2026-11-28 per-speaker text colours (owner, アイキス3 sexy (アイキス3 sexy): アヤメ's lines are bright pink in the game, the reader
    showed a grey pink; 分角色 under Alt+T → 文字 → 字体 lists the speakers with their colours, per work).
    The texel side of the colour (a grey-pink mean of stroke edges) is native/gpuhide/selftest/tracecolor.cpp (CI: run.cmd → run-color.cmd).

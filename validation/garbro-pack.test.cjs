@@ -1,4 +1,5 @@
 'use strict';
+require('./helpers/test-tmp.cjs');/* local runs keep temp files off C: (MEGULIT_TEST_TMP) */
 /* E470 GARbro as the on-demand "archives" runtime pack: manifest, download + SHA-256 check + source fallback, install
    into runtime/garbro, ensure(), uninstall, and the fallback reader's text scan. A live check runs against a real GARbro
    when MEGULIT_GARBRO_TEST_DIR points at an unpacked release (no network, no game needed). */

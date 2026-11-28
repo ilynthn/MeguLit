@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 'use strict';
+require('../validation/helpers/test-tmp.cjs');/* local runs keep temp files off C: (MEGULIT_TEST_TMP) */
 /* 2026-11-27 pictures of the 新手引导 (web/assets/onboarding/<step>.webp): the real reader page in headless Edge over
    MeguLit's own default background with a sample line, the tour walked to each step, its card hidden, and the lit part
    cropped to 16:9. The ring the tour draws is the annotation. Run again after the capsule or the Alt+T menu changes:

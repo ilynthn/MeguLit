@@ -1,4 +1,5 @@
 'use strict';
+require('./helpers/test-tmp.cjs');/* local runs keep temp files off C: (MEGULIT_TEST_TMP) */
 /* 2026-11-15 (user: 优化点读卡尺寸啊 然后把滚动条隐藏了 这字尼玛太大了): the lookup card had a 40 px headword, a 520 px width
    and a visible scrollbar. Now: headword 24 px, body type one step down, width scaled with the screen (360-440 px), height at
    most half the game window, no scrollbar but a bottom fade while more is below, and placed above or below the whole

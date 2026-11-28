@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 'use strict';
+require('../validation/helpers/test-tmp.cjs');/* local runs keep temp files off C: (MEGULIT_TEST_TMP) */
 /* 2026-11-21 传火碑 bake: builds the hall in a headless browser (the same code the app runs, web/torch-*.js), then writes
    web/assets/torch/: every procedural texture as webp, the ambient-occlusion volume (ao.bin, deflated) and manifest.json with
    the hash of the scene's source. Run it after changing web/torch-hall.js, web/torch-textures.js or web/torch-bake.js:

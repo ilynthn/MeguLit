@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 'use strict';
+require('./helpers/test-tmp.cjs');/* local runs keep temp files off C: (MEGULIT_TEST_TMP) */
 /* 2026-11-27 tools/megulit-adapter/live.cjs: the live check's input goes to the game's own window only (ColdDesk.exe "attach <pid>",
    PostMessage), never the real mouse or keyboard; pictures are of one window (services/window-shot.cjs). Several agents run games
    on one desktop at once, and a real click landed on another agent's window. */

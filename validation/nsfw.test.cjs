@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 'use strict';
+require('./helpers/test-tmp.cjs');/* local runs keep temp files off C: (MEGULIT_TEST_TMP) */
 /* 2026-11-21 NSFW setting (services/nsfw.cjs): off by default, the R18 filter forces the veil, covers VNDB rates adult are flagged by file
    name, ratings come from VNDB by id (only ids sent), a cover without an id is never veiled. No network. */
 const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path'),os=require('node:os');

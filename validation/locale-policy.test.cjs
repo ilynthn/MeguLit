@@ -1,3 +1,4 @@
+require('./helpers/test-tmp.cjs');/* local runs keep temp files off C: (MEGULIT_TEST_TMP) */
 const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path'),os=require('node:os');
 const {chineseSystem4Patch}=require('../core/locale-policy.cjs'),{useJapanese,josouOriginal}=require('../services/locale-launch.cjs');
 function fixture(t){const dir=fs.mkdtempSync(path.join(os.tmpdir(),'megulit-locale-policy-'));t.after(()=>fs.rmSync(dir,{recursive:true,force:true}));const exe=path.join(dir,'Game.exe'),pe=Buffer.alloc(128);pe.writeUInt16LE(0x5a4d);pe.writeUInt32LE(64,60);pe.writeUInt32LE(0x4550,64);pe.writeUInt16LE(0x14c,68);fs.writeFileSync(exe,pe);return {dir,exe,ini:path.join(dir,'AliceStart.ini')};}

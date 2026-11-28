@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 'use strict';
+require('./helpers/test-tmp.cjs');/* local runs keep temp files off C: (MEGULIT_TEST_TMP) */
 /* 2026-11-27 (アイキス3 sexy: iso+mds, Update Ver.1.03, bonus discs; GIGA's Setup.exe / Update.exe start elevated and ignore our
    messages, Update.exe wants HKLM\Software\GIGA\<game>) MeguLit-Adapter installs a disc-only game itself: the game disc is picked
    among the bonus and music discs, its files are read out without the installer's, every update is checked against the size and

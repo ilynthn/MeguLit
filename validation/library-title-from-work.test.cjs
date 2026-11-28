@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 'use strict';
+require('./helpers/test-tmp.cjs');/* local runs keep temp files off C: (MEGULIT_TEST_TMP) */
 /* The library showed a game by its folder or program name and kept it: a copy in a folder named Ozmafia-ozmafia-joki stayed
    "Ozmafia-ozmafia-joki" on the shelf after VNDB had found OZMAFIA!!, whose name only went into the aliases. The title now
    follows core/library-title.cjs: the user's own name, else the work's name (the seed's, else VNDB's original-script name),

@@ -1,6 +1,7 @@
 // Signature memory (user: a game that embedded before replaces its first line after a restart, also after an update,
 // ASLR or on another build). Two mock game builds with the dialogue function moved and its call targets / absolute
 // operands changed; the signature captured in build A must find the function in build B. No real game is started.
+require('./helpers/test-tmp.cjs');/* local runs keep temp files off C: (MEGULIT_TEST_TMP) */
 const test=require('node:test'),assert=require('node:assert'),fs=require('fs'),path=require('path'),os=require('os'),{execFileSync,spawn}=require('child_process');
 const root=path.join(__dirname,'..'),read=f=>fs.readFileSync(path.join(root,f),'utf8');
 const csc=['C:/Windows/Microsoft.NET/Framework64/v4.0.30319/csc.exe'].find(f=>fs.existsSync(f));

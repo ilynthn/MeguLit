@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 'use strict';
+require('./helpers/test-tmp.cjs');/* local runs keep temp files off C: (MEGULIT_TEST_TMP) */
 /* 2026-11-28 owner (然后这边的那些拗音啥的呢？？): 学习 → 五十音 only had 平假名 / 片假名 / 浊音 boards. Now the board is
    清音 / 浊音・半浊音 / 拗音 / 特殊音 with a 平/片 switch above it; 拗音, 促音・长音 and the katakana loanword sounds have
    lessons, familiarity and strokes (two boxes for a two-character sound). The 25 old lessons keep their ids and order, so

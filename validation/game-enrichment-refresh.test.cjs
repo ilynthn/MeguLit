@@ -1,4 +1,5 @@
 'use strict';
+require('./helpers/test-tmp.cjs');/* local runs keep temp files off C: (MEGULIT_TEST_TMP) */
 // The VNDB entry corrected in the edit dialog while the details panel is still fetching the old match: the forced refresh
 // save_game asks for must run after that fetch, not be folded into it.
 const test=require('node:test'),assert=require('node:assert/strict');

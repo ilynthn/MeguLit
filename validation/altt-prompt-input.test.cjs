@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 'use strict';
+require('./helpers/test-tmp.cjs');/* local runs keep temp files off C: (MEGULIT_TEST_TMP) */
 /* Alt+T translation page, the per-game prompt box: it can be typed into and pasted into, it has no length limit anywhere on the way
    (box, style clean, service save, request to the model), and it shows how long the text is. */
 const test = require('node:test');

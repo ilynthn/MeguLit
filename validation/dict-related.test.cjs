@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+require('./helpers/test-tmp.cjs');/* local runs keep temp files off C: (MEGULIT_TEST_TMP) */
 const test=require('node:test');const assert=require('node:assert');const fs=require('node:fs');const path=require('node:path');
 const {related,tokens}=require('../services/dict-related.cjs');
 

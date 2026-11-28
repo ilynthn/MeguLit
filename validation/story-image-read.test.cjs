@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 'use strict';
+require('./helpers/test-tmp.cjs');/* local runs keep temp files off C: (MEGULIT_TEST_TMP) */
 const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path'),os=require('node:os'),{read}=require('../services/story-image.cjs');
 function fixture(t,bytes=24){const root=fs.mkdtempSync(path.join(os.tmpdir(),'megulit-image-read-')),file=path.join(root,'full.png'),fd=fs.openSync(file,'w'),head=Buffer.alloc(24);Buffer.from('89504e470d0a1a0a','hex').copy(head);head.writeUInt32BE(1920,16);head.writeUInt32BE(2160,20);fs.writeSync(fd,head);fs.ftruncateSync(fd,bytes);fs.closeSync(fd);t.after(()=>fs.rmSync(root,{recursive:true,force:true}));return file;}
 test('oversized file is refused from fstat before any body read',t=>{const file=fixture(t,24*1024*1024+1),original=fs.readSync;let reads=0;fs.readSync=(...args)=>{reads++;return original(...args);};try{assert.throws(()=>read(file),/MEMORIES_IMAGE_TOO_LARGE/);assert.equal(reads,0);}finally{fs.readSync=original;}});

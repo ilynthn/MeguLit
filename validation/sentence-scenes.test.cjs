@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 'use strict';
+require('./helpers/test-tmp.cjs');/* local runs keep temp files off C: (MEGULIT_TEST_TMP) */
 /* 2026-11-13 collected sentences keep the game's picture of that moment, only ever a frame without the dialogue box
    (services/sentence-scenes.cjs). The native side (GalWindowBridge sceneFrame / sceneProbe) is faked here; its own
    hashing is checked by GalWindowBridge.exe --scene-frame-self-test. */

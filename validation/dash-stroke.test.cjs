@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 'use strict';
+require('./helpers/test-tmp.cjs');/* local runs keep temp files off C: (MEGULIT_TEST_TMP) */
 /* Dashes in the reader (web/reader/modules/text-place.js, rule ".sentence-text .char-token.megulit-dash"), in a real
    browser (headless Edge via CDP; skipped only when Edge is not installed).
    2026-11-15 regression: 「――」 was fixed three times for in-place drawing only and the last version drew it thinner than the

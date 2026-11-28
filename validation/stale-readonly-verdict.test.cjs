@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 'use strict';
+require('./helpers/test-tmp.cjs');/* local runs keep temp files off C: (MEGULIT_TEST_TMP) */
 /* 2026-11-19 (user test copy: 千恋＊万花 kept 「实测只能读取」 after its hide was fixed the same day). A "readonly" verdict
    (original.library.hook, written by services/reader.cjs when a run could only read) never expired: reader.cjs did not
    write over it and only a startup scan of a catalog game reset it, so a game outside the scanned folders kept the old label

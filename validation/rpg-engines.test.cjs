@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 'use strict';
+require('./helpers/test-tmp.cjs');/* local runs keep temp files off C: (MEGULIT_TEST_TMP) */
 // E375: RPG Maker MV/MZ (www/data JSON) and WOLF RPG Editor (.mps / CommonEvent.dat, loose or in a plain DXArchive).
 // Every fixture is built here: small JSON maps, hand-made event commands and a hand-made unencrypted .wolf archive.
 const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),os=require('node:os'),path=require('node:path');

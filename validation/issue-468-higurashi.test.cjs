@@ -1,4 +1,5 @@
 'use strict';
+require('./helpers/test-tmp.cjs');/* local runs keep temp files off C: (MEGULIT_TEST_TMP) */
 /* #468 ひぐらしのなく頃に解 (Unity, whole-page NVL, TextController.SetText): the hooked text always wins, every piece reaches the
    reader once and fast, and an OCR reading of the page the hook already gave is never a line (「最高潮」 read as 「最咼潮」).
    higurashi.jsonl: live HookBridge recording (ひぐらし 奉, same TextController). higurashi-ocr.jsonl: its first page plus what the

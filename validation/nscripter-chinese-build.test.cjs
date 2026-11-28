@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 'use strict';
+require('./helpers/test-tmp.cjs');/* local runs keep temp files off C: (MEGULIT_TEST_TMP) */
 /* 2026-11-14 月姬 v1.4 / v1.6 (Chinese NScripter builds) "can't be played": the patched engine draws GBK through TextOutA,
    LunaHook read it as Shift-JIS (half-width katakana noise), no stream was picked and the reader waited with no word why;
    importing a Japanese original skipped the script (0.txt). */

@@ -1,4 +1,5 @@
 'use strict';
+require('./helpers/test-tmp.cjs');/* local runs keep temp files off C: (MEGULIT_TEST_TMP) */
 /* 2026-11-19 (user, 死に逝く君 / 素晴らしき日々: 校准 moved only the box while the line sat on the engine's glyph places, and a stray
    offset came along to the next game): one chain on the real reader page in headless Edge. A line anchored on engine places ->
    校准 (the game's first ink is 30 px right / 100 px up) lands in the offset and the line moves there -> the 上边距 slider moves it

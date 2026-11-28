@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 'use strict';
+require('./helpers/test-tmp.cjs');/* local runs keep temp files off C: (MEGULIT_TEST_TMP) */
 /* engine-draw, Unity (native/unitytext/MeguLitUnityText.cs): the replacement text the plugin gives the dialogue component
    (static Build, pure string work) is compiled out of the plugin source into a tiny .NET harness and run here; the node
    side of the control socket (DRAW / EMB out, ask in) is checked directly. Skipped without Roslyn csc. No Unity, no game. */

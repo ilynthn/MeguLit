@@ -1,4 +1,5 @@
 'use strict';
+require('./helpers/test-tmp.cjs');/* local runs keep temp files off C: (MEGULIT_TEST_TMP) */
 /* #1110 Weblio lookups: page parsing from offline fixtures, robots.txt, timeout / failure messages, cache and wiring */
 const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),os=require('node:os'),path=require('node:path');
 const W=require('../services/weblio-dictionary.cjs');

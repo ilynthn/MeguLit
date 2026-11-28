@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 'use strict';
+require('./helpers/test-tmp.cjs');/* local runs keep temp files off C: (MEGULIT_TEST_TMP) */
 // services/voice-harvest.cjs: matching recorded clips to hooked lines, against simulated play sessions (no game, no DLL).
 // The simulation: lines shown at reading pace, voice starting with jitter around the hook time, unvoiced lines, a click
 // sound effect on every advance, looping music, skipping (voice cut by the next line), backlog replays. The native side

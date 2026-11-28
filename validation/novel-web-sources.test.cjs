@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 'use strict';
+require('./helpers/test-tmp.cjs');/* local runs keep temp files off C: (MEGULIT_TEST_TMP) */
 /* 2026-11-28 文库内置书源（店主：默认内置 syosetu 和 linovelib，日中对照逐段对上，国内访问有回退）。
    fixtures/novel-web/ 是 2026-11-28 从两站录下来的页面，正文只留开头几段：
      syosetu-*：本好きの下剋上（小书痴的下克上）网络版 n4830bu；linovelib-*：同一作品的书籍版译文 /novel/73，

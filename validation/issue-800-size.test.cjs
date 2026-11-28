@@ -1,4 +1,5 @@
 'use strict';
+require('./helpers/test-tmp.cjs');/* local runs keep temp files off C: (MEGULIT_TEST_TMP) */
 // Issue 800: a text size changed in Settings was not kept. A work's saved settings held the sizes of the moment it was saved,
 // usually the built-in 34 / 30, so the next start of that game put them back.
 const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),os=require('node:os'),path=require('node:path');

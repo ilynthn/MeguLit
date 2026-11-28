@@ -15,6 +15,7 @@
 
 - 完整构建：`.\Build.ps1 -Check`，需要 Rust、Node.js 和 .NET 的 `csc`。环境问题可运行 `tools/check-env.ps1` 诊断。
 - 本地应只运行与改动相关的测试：`.\Build.ps1 -TestsChanged`（按与 `origin/main` 的差异选择测试），或 `node --test validation/<文件>.test.cjs`。全量测试由 CI 执行。
+- 本机跑测试时，临时文件（无头 Edge 的配置目录、假游戏库等）不写 C 盘：用 `os.tmpdir()` 的测试、helper 和截图工具，文件开头都要 `require('./helpers/test-tmp.cjs')`（`validation/test-tmp.test.cjs` 会检查）。这个 helper 在 CI 以外把 TEMP、TMP 指到 `MEGULIT_TEST_TMP`（默认 `H:megulit-test-tmp`，H 盘存在时才用），并清掉崩溃的测试留下、超过 12 小时的残留。CI 上不受影响。
 - 修改原生代码时，须运行 `native/native-builds.json` 中对应组件的自测；修改 HookBridge 时须运行 `--self-test` 且退出码为 0；并运行 `node tools/native-stale.cjs` 确认二进制不早于源码。
 
 ### 缺陷修复与回归测试

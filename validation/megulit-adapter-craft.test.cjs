@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 'use strict';
+require('./helpers/test-tmp.cjs');/* local runs keep temp files off C: (MEGULIT_TEST_TMP) */
 /* 2026-11-28 MeguLit-Adapter craft stage: craft-anything's read-only answers (folder runtime, imports, program strings) become engine
    evidence, a hide expectation and the maker's line. The answers below are the shapes craft-anything 0.6.1 returned for the real
    programs (only the program's own words: no script text): ISLAND (CatSystem2), ハミダシクリエイティブ (Artemis, FreeType),

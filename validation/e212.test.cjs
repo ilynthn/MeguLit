@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+require('./helpers/test-tmp.cjs');/* local runs keep temp files off C: (MEGULIT_TEST_TMP) */
 const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path'),os=require('node:os'),{spawnSync}=require('node:child_process');
 const {openStore}=require('../services/store.cjs'),{originalExecutable}=require('../services/game-language.cjs');
 const {waitForVisibleGame}=require('../services/game-readiness.cjs'),{reconcile}=require('../services/library.cjs');

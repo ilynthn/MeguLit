@@ -1,3 +1,4 @@
+require('./helpers/test-tmp.cjs');/* local runs keep temp files off C: (MEGULIT_TEST_TMP) */
 const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path'),os=require('node:os');
 const {openStore}=require('../services/store.cjs'),{GameEnrichment,candidates}=require('../services/game-enrichment.cjs');
 function setup(t){const root=fs.mkdtempSync(path.join(os.tmpdir(),'megulit-enrichment-'));t.after(()=>fs.rmSync(root,{recursive:true,force:true}));const db=openStore(root);db.prepare('INSERT INTO games(id,title,executable,original) VALUES(?,?,?,?)').run('g','Rance 01','E:\\游戏\\Rance01.exe','{"hook":{"preset":"keep"},"library":{"localeMode":"off"}}');db.prepare('INSERT INTO reading_sessions(id,game_id,started_at,active_seconds) VALUES(1,?,?,?)').run('g',10,77);db.close();fs.mkdirSync(path.join(root,'data/config'),{recursive:true});return root;}

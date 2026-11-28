@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Full uninstall (services/uninstall.cjs) on a fake install, fake game folders, fake environment folders and a fake
 // registry; never touches the real MeguLit, real games, the real registry or real shortcuts.
+require('./helpers/test-tmp.cjs');/* local runs keep temp files off C: (MEGULIT_TEST_TMP) */
 const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path'),os=require('node:os'),crypto=require('node:crypto');
 const U=require('../services/uninstall.cjs'),swap=require('../services/patch-swap.cjs');
 const sha=t=>crypto.createHash('sha256').update(t).digest('hex');

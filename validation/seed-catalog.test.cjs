@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 'use strict';
+require('./helpers/test-tmp.cjs');/* local runs keep temp files off C: (MEGULIT_TEST_TMP) */
 /* The Seed catalog page: services/seed-catalog.cjs against a stub VNDB (no real network) and the page's pure parts in
    web/seed-catalog.js (grouping, names, which covers each mode shows, the mode switch, the cover queue, escaping) */
 const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),os=require('node:os'),path=require('node:path');

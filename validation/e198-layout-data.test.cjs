@@ -1,3 +1,4 @@
+require('./helpers/test-tmp.cjs');/* local runs keep temp files off C: (MEGULIT_TEST_TMP) */
 const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path'),os=require('node:os');
 const {openStore}=require('../services/store.cjs'),{HistoryTranslations}=require('../services/history-view.cjs');
 function fixture(t){const root=fs.mkdtempSync(path.join(os.tmpdir(),'megulit-e198-'));t.after(()=>fs.rmSync(root,{recursive:true,force:true}));const db=openStore(root);db.prepare('INSERT INTO games(id,title) VALUES(?,?)').run('a','Game A');db.prepare('INSERT INTO reading_events(id,game_id,text,read_at) VALUES(?,?,?,?)').run(1,'a','日本語です',Math.floor(Date.now()/1000));db.close();return root;}

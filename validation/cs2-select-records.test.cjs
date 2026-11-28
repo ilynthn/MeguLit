@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 'use strict';
+require('./helpers/test-tmp.cjs');/* local runs keep temp files off C: (MEGULIT_TEST_TMP) */
 /* ISLAND（アイランド） 2026-11-27 live run (side-by-side MeguLit, the game's own copy): at the first three-way choice of the prologue the
    ISLAND source stream (EmbedToMeCS2_DrawPreserve) handed over the CatSystem2 select command's records, one per option,
      「0 com01_selC_1 俺は俺だ」「1 com01_selC_2 わからない」「2 com01_selC_3 ……せつな」

@@ -3,6 +3,7 @@
 // parallel probe, segments from several fast sources at once, a source that slows down mid-way gets replaced,
 // a 404 source is dropped, resume only fetches missing segments, a no-Range source is used alone, SHA-256 is enforced.
 // Windows only (runs powershell.exe); nothing is shown on screen.
+require('./helpers/test-tmp.cjs');/* local runs keep temp files off C: (MEGULIT_TEST_TMP) */
 const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path'),os=require('node:os'),crypto=require('node:crypto'),http=require('node:http'),{spawn}=require('node:child_process');
 const repo=path.join(__dirname,'..'),script=path.join(repo,'setup','setup-runtime.ps1'),driver=path.join(__dirname,'helpers','setup-download','driver.ps1');
 const MB=1<<20,skip=process.platform!=='win32';

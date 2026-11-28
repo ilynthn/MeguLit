@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 'use strict';
+require('./helpers/test-tmp.cjs');/* local runs keep temp files off C: (MEGULIT_TEST_TMP) */
 /* #299 / #307 / #311 (Strawberry Nauts, Fate/stay night REMASTERED, ライムライト・レモネードジャム; diagnostics 1.4.14-1.4.15):
    layer 4 sent "ToMe_PAGE ... awake=0 armed=1 gh=0" with every line although it never located a page (the game draws its
    text another way). hook-native took that for "text window gone" and hid the reader 0.1 s after each line came

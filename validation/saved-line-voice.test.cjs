@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+require('./helpers/test-tmp.cjs');/* local runs keep temp files off C: (MEGULIT_TEST_TMP) */
 /* 2026-11-15 user: 我游戏里有cv的例句怎么出来朗读还是ai合成？ — a voiced line of 沙耶の唄 saved on the game page played the
    synthesized voice. Cause: the N4 reader never handed its <voice SRC> on (the voice index had 0 voiced lines for the
    game) and NPK2 voice.npk had no key, so the text lookup missed; the save itself kept no voice. Now a saved line keeps

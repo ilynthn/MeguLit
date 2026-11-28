@@ -1,3 +1,4 @@
+require('./helpers/test-tmp.cjs');/* local runs keep temp files off C: (MEGULIT_TEST_TMP) */
 const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path'),os=require('node:os'),{Worker}=require('node:worker_threads');
 const budget=require('../services/background-budget.cjs');
 const tmp=path.join(os.tmpdir(),'cpu-budget-'+process.pid);fs.mkdirSync(tmp,{recursive:true});test.after(()=>fs.rmSync(tmp,{recursive:true,force:true}));

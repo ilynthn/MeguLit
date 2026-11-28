@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+require('./helpers/test-tmp.cjs');/* local runs keep temp files off C: (MEGULIT_TEST_TMP) */
 /* 2026-11-27 megulit.com user centre (site/public/me/, assets/js/me-*.mjs): dictionary look-up on a tapped character, the
    dashboard numbers, the incremental sync into the local store, the dictionary builder, the service worker's offline behaviour,
    the top-bar account button, and the PWA files. Pure logic runs in Node; the service worker and the button run in a vm with a

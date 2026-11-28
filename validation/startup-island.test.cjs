@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 'use strict';
+require('./helpers/test-tmp.cjs');/* local runs keep temp files off C: (MEGULIT_TEST_TMP) */
 // 2026-11-27 (user: 「下个版本启动器只保留进度条 最后动效取消变圆然后出来那个小脸 换成变形成透明的MeguLit的logo」).
 // Builds native/StartupIsland.exe with its real build script, runs its offscreen timeline (--frames: a scripted load,
 // no window, no engine) and reads the rendered PNG frames back: while loading only the bar is drawn; when the bar

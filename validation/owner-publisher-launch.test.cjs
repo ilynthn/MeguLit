@@ -1,4 +1,5 @@
 'use strict';
+require('./helpers/test-tmp.cjs');/* local runs keep temp files off C: (MEGULIT_TEST_TMP) */
 const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path'),os=require('node:os'),crypto=require('node:crypto');
 const O=require('../core/owner-tests.cjs'),P=require('../core/profiles/index.cjs'),{Runtime}=require('../services/runtime.cjs');
 const source=fs.readFileSync(path.join(__dirname,'../services/bridge.cjs'),'utf8'),launchSource=source.slice(source.indexOf('async function launch('),source.indexOf('\nfunction deleteWord('));

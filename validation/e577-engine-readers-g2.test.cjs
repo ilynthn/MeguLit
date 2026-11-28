@@ -1,4 +1,5 @@
 'use strict';
+require('./helpers/test-tmp.cjs');/* local runs keep temp files off C: (MEGULIT_TEST_TMP) */
 /* E577–E579 NeXAS, Malie, ShiinaRio: readers built from public specs, tested on synthetic game folders
    (validation/helpers/engine-fixtures-g2.cjs). Each builds a Japanese game and a Chinese patch and checks 1:1 pairing.
    The Malie ciphers are also checked against vectors produced by GARbro's own ArcFormats.dll (1.5.44). */

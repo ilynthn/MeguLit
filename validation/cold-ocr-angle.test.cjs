@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 'use strict';
+require('./helpers/test-tmp.cjs');/* local runs keep temp files off C: (MEGULIT_TEST_TMP) */
 /* 2026-11-27 Windows OCR deskews a slanted picture (ファタモルガーナの館 title: TextAngle 8.5) and reports its boxes in the rotated picture;
    services/cold-ocr.ps1 turns them back, so a menu click lands on the words. A picture with a slanted logo and level menu words: the
    box of the words must be where they were drawn. Skipped where Windows has no Japanese OCR */

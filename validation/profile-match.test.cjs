@@ -3,6 +3,7 @@
 // prints (core/game-print.cjs) exe/head/pe -> pack/script/steam/vndb/title -> engine; the relay answers both layers with the print
 // that matched; version keys only on an exe-level match; a non-exact diff is a candidate the self-check gate may refuse.
 'use strict';
+require('./helpers/test-tmp.cjs');/* local runs keep temp files off C: (MEGULIT_TEST_TMP) */
 process.env.MEGULIT_RELAY_BASE??='off';
 const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path'),os=require('node:os'),crypto=require('node:crypto');
 const Domains=require('../core/profiles/domains.cjs'),GameDiff=require('../core/game-diff.cjs');

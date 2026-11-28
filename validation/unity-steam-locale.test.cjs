@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 'use strict';
+require('./helpers/test-tmp.cjs');/* local runs keep temp files off C: (MEGULIT_TEST_TMP) */
 const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),os=require('node:os'),path=require('node:path');
 const LE=require('../core/locale-emulator.cjs');
 function pe(machine,dll=false){const b=Buffer.alloc(256);b.write('MZ');b.writeUInt32LE(128,60);b.write('PE\0\0',128,'binary');b.writeUInt16LE(machine,132);b.writeUInt16LE(dll?0x2000:0,150);return b;}

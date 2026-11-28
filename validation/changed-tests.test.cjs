@@ -1,4 +1,5 @@
 'use strict';
+require('./helpers/test-tmp.cjs');/* local runs keep temp files off C: (MEGULIT_TEST_TMP) */
 /* tools/changed-tests.cjs (Build.ps1 -TestsChanged) on a throwaway repository: a test runs when it names a changed file
    or a source one require away from it, a shared-ground change runs everything, and --rev reads a past commit the same
    way the working tree is read. */

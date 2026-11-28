@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 'use strict';
+require('./helpers/test-tmp.cjs');/* local runs keep temp files off C: (MEGULIT_TEST_TMP) */
 const test=require('node:test'),assert=require('node:assert/strict');
 const {SelfCheck}=require('../core/self-check.cjs'),AP=require('../core/auto-profile.cjs');
 const lines=()=>Array.from({length:20},(_,i)=>({kind:'line',seq:i+1,chars:12,at:i*100}));

@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 'use strict';
+require('./helpers/test-tmp.cjs');/* local runs keep temp files off C: (MEGULIT_TEST_TMP) */
 // 2026-11-14 (user: an Anki card picture from WHITE ALBUM2 held MeguLit's own lookup card and furigana): every saved game
 // picture (Anki card, collected sentence, scene shots, card wall) is the game window's own surface, never a copy of the
 // screen, so MeguLit's overlays can never be in it. The native check runs a stand-in game with an overlay popup on top,

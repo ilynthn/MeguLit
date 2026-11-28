@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 'use strict';
+require('./helpers/test-tmp.cjs');/* local runs keep temp files off C: (MEGULIT_TEST_TMP) */
 /* QQ group (舐めんなし: click on it, nothing happens): the lookup card for a colloquial or dialect word SudachiDict leaves unknown,
    and the AI gloss asked for when nothing is found. The word-level cases are in colloquial-lookup.test.cjs. This file only uses
    the lookup card and the AI service, so it runs on the code before core/colloquial.cjs existed (and fails there: empty card). */

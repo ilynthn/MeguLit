@@ -1,4 +1,5 @@
 'use strict';
+require('./helpers/test-tmp.cjs');/* local runs keep temp files off C: (MEGULIT_TEST_TMP) */
 /* 2026-11-15 (user video, "alt+t面板尺寸调整问题非常大"): resizing the Alt+T panel by an edge left blank areas, cut the
    footer off, flashed and made the panel jump. The window region was rebuilt from the panel on every frame of the
    resize (the bridge cannot keep up, so the visible part lagged the panel), and the frosted-glass picture only covered

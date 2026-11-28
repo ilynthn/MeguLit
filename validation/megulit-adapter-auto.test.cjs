@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 'use strict';
+require('./helpers/test-tmp.cjs');/* local runs keep temp files off C: (MEGULIT_TEST_TMP) */
 /* 2026-11-27 MeguLit-Adapter auto (owner: 新游戏下载完脚本自动跑到「店主可以测」，不花 LLM token): a finished download -> an installed
    own copy -> the adapter with --tester -> a PR -> a test build -> the tester's checklist and a card for the owner's test bench;
    a stuck note where a person decides. Checks, on real code with fixtures (no game, no installer of a real game is run):

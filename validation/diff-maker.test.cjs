@@ -5,6 +5,7 @@
 // ファタモルガーナの館, trimmed; RPG Maker MZ: a made-up sample game reported as engine-draw records) must regenerate exactly
 // the committed fixtures, and every generated probe fixture must replay green.
 'use strict';
+require('./helpers/test-tmp.cjs');/* local runs keep temp files off C: (MEGULIT_TEST_TMP) */
 process.env.MEGULIT_RELAY_BASE??='off';
 const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path');
 const root=path.join(__dirname,'..');

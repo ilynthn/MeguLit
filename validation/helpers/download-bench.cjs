@@ -1,4 +1,5 @@
 'use strict';
+require('./test-tmp.cjs');/* local runs keep temp files off C: (MEGULIT_TEST_TMP) */
 /* Old vs new downloader under the same throttled simulation of a mainland China line (not part of the test run):
      node validation/helpers/download-bench.cjs [old-ref=main] [sizeMB=48]
    Simulated line: 4 MB/s in total for the player. Each source has its own per-connection speed and host limit taken

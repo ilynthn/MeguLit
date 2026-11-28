@@ -1,4 +1,5 @@
 'use strict';
+require('./helpers/test-tmp.cjs');/* local runs keep temp files off C: (MEGULIT_TEST_TMP) */
 /* E601 one engine registry: the library's fingerprints and the script readers are linked in services/original-engines/registry.cjs */
 const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path'),os=require('node:os');
 const registry=require('../services/original-engines/registry.cjs'),scenes=require('../services/original-engines/scenes.cjs'),library=require('../core/library.cjs');

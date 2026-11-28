@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 'use strict';
+require('./helpers/test-tmp.cjs');/* local runs keep temp files off C: (MEGULIT_TEST_TMP) */
 /* 2026-11-14: いろとりどりのヒカリ showed as two identical cards. Fixtures rebuild the real shape: one work installed
    twice in different folders (2012 Chinese-patched copy + 2022 HD), both active, same VNDB id. Different installs of
    one work go into one automatic 合集 with edition notes; rows of the very same install merge into one. */

@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 'use strict';
+require('./helpers/test-tmp.cjs');/* local runs keep temp files off C: (MEGULIT_TEST_TMP) */
 /* 2026-11-12 转职: eight elements, the level holds at Lv.20 until one is chosen and the waiting experience is paid back
    at once; the interface (web/reader-class.js) and the service (services/reader-class.cjs) count the same; the relay
    accepts the element and level with a submission. */

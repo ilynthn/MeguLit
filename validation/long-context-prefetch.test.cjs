@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 'use strict';
+require('./helpers/test-tmp.cjs');/* local runs keep temp files off C: (MEGULIT_TEST_TMP) */
 /* 2026-11-29 long context on the zero-latency path: lines translated ahead from the script (services/script-prefetch.cjs) carried
    at most 4 earlier script lines, numbered afresh for every line, so a long context and the provider's prefix cache never reached
    them. Now they carry the translation setting's count of earlier script lines, numbered by their place in the script, and the lines

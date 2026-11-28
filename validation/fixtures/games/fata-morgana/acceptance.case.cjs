@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 'use strict';
+require('../../../helpers/test-tmp.cjs');/* local runs keep temp files off C: (MEGULIT_TEST_TMP) */
 /* ファタモルガーナの館 acceptance (2026-11-21, owner: one owner, a real DOM-level replay, everything green before a test package).
    The owner's own logs of 2026-11-21 (owner-20261121/logs: engine-draw / hook-events / reader-host excerpts, 02:56-02:58 and
    03:31-03:36 UTC; recordings 11.57.19, 12.35.41 local) replayed through the whole chain the owner's PC runs

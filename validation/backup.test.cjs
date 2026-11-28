@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+require('./helpers/test-tmp.cjs');/* local runs keep temp files off C: (MEGULIT_TEST_TMP) */
 const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),os=require('node:os'),path=require('node:path'),zlib=require('node:zlib');
 const {openStore}=require('../services/store.cjs'),{exportBackup,previewBackup,applyBackup}=require('../services/backup.cjs');
 function fixture(t){const root=fs.mkdtempSync(path.join(os.tmpdir(),'tome-backup-'));t.after(()=>fs.rmSync(root,{recursive:true,force:true}));const db=openStore(root);db.prepare("INSERT INTO games(id,title) VALUES('one','Fixture')").run();db.close();fs.mkdirSync(path.join(root,'data','config'));fs.writeFileSync(path.join(root,'data','config','secrets.dpapi'),'opaque-ciphertext-fixture');return root;}

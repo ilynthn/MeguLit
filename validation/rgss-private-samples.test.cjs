@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 'use strict';
+require('./helpers/test-tmp.cjs');/* local runs keep temp files off C: (MEGULIT_TEST_TMP) */
 const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path'),os=require('node:os'),crypto=require('node:crypto');
 const O=require('../core/owner-tests.cjs'),D=require('../core/text-paths-rgss.cjs'),L=require('../core/text-paths-launch.cjs'),C=require('../core/rgss-scripts.cjs'),R=require('../services/original-engines/rgss.cjs'),P=require('../core/profiles/index.cjs'),LP=require('../services/launch-path.cjs'),TP=require('../core/text-paths.cjs');
 const receipts=process.env.MEGULIT_RGSS_PRIVATE_RECEIPTS,hash=b=>crypto.createHash('sha256').update(b).digest('hex');

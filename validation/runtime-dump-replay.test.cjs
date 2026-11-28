@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 'use strict';
+require('./helpers/test-tmp.cjs');/* local runs keep temp files off C: (MEGULIT_TEST_TMP) */
 // corpus() on a very large dump (review item 11: push(...lines) threw RangeError past ~100k lines), and line cutting / pairing
 // on real captured game text from earlier hook replays (H:\MeguLit-Work\scratch\replay, E:\MeguLit\data\hook-streams).
 // Replay-based tests are skipped when those folders are not on this machine. No game is involved.

@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 'use strict';
+require('./helpers/test-tmp.cjs');/* local runs keep temp files off C: (MEGULIT_TEST_TMP) */
 // 2026-11-14 (user: 「很久都没见过的蓝框又出来了 顶部」): a blue caption strip titled "MeguLit tools" with an x ran across the top
 // of the monitor. That was Windows' "Ghost" window: when a process stops reading messages for 5 s, every visible window
 // of it is covered by a stand-in with the same title and size and a basic caption. The reader overlay spans the monitor,

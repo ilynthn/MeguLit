@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 'use strict';
+require('./helpers/test-tmp.cjs');/* local runs keep temp files off C: (MEGULIT_TEST_TMP) */
 /* Multi-track drift evidence: idle drift frame cost, search -> rails, clear -> drift, interrupted typing; strips + perf.json.
    create-NN.png, perf.json. The real web/ UI in headless Edge on 60 fake games with generated covers (bright, dark and mid tones).
    Every animation runs twice: once measured (low-cost screencast for presented-frame gaps + rAF main-thread frames + LoAF),

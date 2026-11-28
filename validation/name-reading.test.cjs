@@ -1,4 +1,5 @@
 'use strict';
+require('./helpers/test-tmp.cjs');/* local runs keep temp files off C: (MEGULIT_TEST_TMP) */
 // Character names (user, 2026-11-23: 「猜不准就去联网查，直到你保证他准确」). SudachiDict reads an unknown name kanji by kanji
 // (Cafe Stella: 昂晴 のぼるはれ, 明月 あかつき, 希 まれ); VNDB lists 高嶺 昂晴 as Takamine Kousei. The VNDB rows below are
 // copied from api.vndb.org/kana/character for v26414 and v751 on 2026-11-23.

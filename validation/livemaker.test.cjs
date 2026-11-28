@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 'use strict';
+require('./helpers/test-tmp.cjs');/* local runs keep temp files off C: (MEGULIT_TEST_TMP) */
 const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path'),os=require('node:os'),crypto=require('node:crypto'),zlib=require('node:zlib');
 const L=require('../services/original-engines/livemaker.cjs'),dir=path.join(__dirname,'fixtures/livemaker'),fixture=n=>fs.readFileSync(path.join(dir,n));
 const throws=(fn,code)=>assert.throws(fn,e=>e.code===`LIVEMAKER_${code}`);

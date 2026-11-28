@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 'use strict';
+require('./helpers/test-tmp.cjs');/* local runs keep temp files off C: (MEGULIT_TEST_TMP) */
 /* engine-draw kernel (core/engine-draw.cjs, docs/engine-draw-protocol.md): routing by role, the replacement table and its
    KiriKiri control file, UI items as art-text items, and the hook-native / placement wiring. No game, no app. */
 const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),os=require('node:os'),path=require('node:path');

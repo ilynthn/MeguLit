@@ -1,4 +1,5 @@
 'use strict';
+require('./helpers/test-tmp.cjs');/* local runs keep temp files off C: (MEGULIT_TEST_TMP) */
 /* 2026-11-15 (user: 把之前的窗口绑定功能放到校准这边): the 校准 page has 「绑定游戏窗口」 after 拖动文本框 and its hint, before the
    imports: a pick button, the reconnect hint, which window is bound, and the window list. The old 「窗口绑定（高级）」 fold
    is gone. The real reader page runs in headless Edge. Skipped without Edge. */

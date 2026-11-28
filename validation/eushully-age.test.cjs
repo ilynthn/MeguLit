@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 'use strict';
+require('./helpers/test-tmp.cjs');/* local runs keep temp files off C: (MEGULIT_TEST_TMP) */
 /* Eushully AGE: a synthetic S3IN sys4ini.bin + ALF with one SYS4 script (name, two-line message with ruby). */
 const test=require('node:test'),assert=require('node:assert'),fs=require('node:fs'),os=require('node:os'),path=require('node:path');
 const sjis=require('../services/original-engines/kit.cjs').encodeSjis;

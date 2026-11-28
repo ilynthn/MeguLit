@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 'use strict';
+require('./helpers/test-tmp.cjs');/* local runs keep temp files off C: (MEGULIT_TEST_TMP) */
 /* 2026-11-26 KiriKiri without KAG3 (オルフレール: its own cメッセージ system, native/krkrtext reports "wait kag" for good). The bridge's
    behaviour is checked by HookBridge.exe --self-test (KrkrNoKagSelfTest, run by native/Build-HookBridge.ps1); here: the gate is
    wired where the selection is decided, and a cold run leaves Cardinal's tape in its folder for tools/cardinal.cjs --tape. */

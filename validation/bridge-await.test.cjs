@@ -1,4 +1,5 @@
 'use strict';
+require('./helpers/test-tmp.cjs');/* local runs keep temp files off C: (MEGULIT_TEST_TMP) */
 /* User (v1.4.3): picking a Japanese level on the learning page showed SERVICE_FAILED, and the picker never came back.
    service-errors.log: "learning_level_set Error: database is not open". The bridge returned the handler's promise
    without awaiting it, so its finally closed the database while the handler was still marking grammar points; the

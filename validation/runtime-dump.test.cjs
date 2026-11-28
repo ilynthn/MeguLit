@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 'use strict';
+require('./helpers/test-tmp.cjs');/* local runs keep temp files off C: (MEGULIT_TEST_TMP) */
 // services/runtime-dump.cjs against a dump folder laid out the way MeguLitDump32/64.dll writes it (the native side has its
 // own self-test: native/runtimedump/selftest/run.ps1). No game is involved.
 const test=require('node:test'),assert=require('node:assert'),fs=require('node:fs'),path=require('node:path'),os=require('node:os');

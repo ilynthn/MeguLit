@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 'use strict';
+require('./helpers/test-tmp.cjs');/* local runs keep temp files off C: (MEGULIT_TEST_TMP) */
 /* 2026-11-15 (v1.4.10 user could not send logs; the 检查完成 dialog showed a dead 确认上传)
    - one-click log / feedback uploads try cn-api first, then api.megulit.com, and skip the local 429 / backoff gate
    - a hidden dialog button stays hidden despite the plate CSS; the finished check dialog has one primary 完成 */

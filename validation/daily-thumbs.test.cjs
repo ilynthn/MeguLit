@@ -1,4 +1,5 @@
 'use strict';
+require('./helpers/test-tmp.cjs');/* local runs keep temp files off C: (MEGULIT_TEST_TMP) */
 /* 2026-11-29 日报 thumbnails used 72% of the relay's free daily quota. The app now reads the public copy
    (img.megulit.com, no Worker call) first, falls back to the Worker, keeps pictures 7 days and remembers a missing
    one for a day. */

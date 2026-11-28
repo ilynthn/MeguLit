@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 'use strict';
+require('../../../helpers/test-tmp.cjs');/* local runs keep temp files off C: (MEGULIT_TEST_TMP) */
 /* The BALDR SKY Steam install (app 741140, installdir "Baldr Sky") as files, from the GOG manifest of the same Sekai Project
    build (gogdb 4ef57bc9a1365570fd500b99ff05a431) and SteamDB's config (one launch option: BaldrSky.exe). Sizes are scaled
    down; programs are 32-bit PE headers. Returns {root,steam,apps,dir,exe,dive1}. */

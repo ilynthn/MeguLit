@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 'use strict';
+require('./helpers/test-tmp.cjs');/* local runs keep temp files off C: (MEGULIT_TEST_TMP) */
 const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path'),os=require('node:os'),crypto=require('node:crypto'),{EventEmitter}=require('node:events'),{PassThrough}=require('node:stream');
 const Runner=require('../services/cardinal-trusted-runner.cjs'),D=require('../core/game-diff.cjs'),P=require('../core/torch-release.cjs'),{signer}=require('./helpers/torch-release.cjs'),{instrument}=require('./helpers/cardinal-timing.cjs');
 const hash=v=>crypto.createHash('sha256').update(v).digest('hex');

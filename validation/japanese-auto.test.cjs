@@ -1,4 +1,5 @@
 'use strict';
+require('./helpers/test-tmp.cjs');/* local runs keep temp files off C: (MEGULIT_TEST_TMP) */
 // E590 automatic Japanese: setting switch, file restore with self-check revert, redirect plug-in, no Japanese data, undo, switches.
 const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),os=require('node:os'),path=require('node:path'),zlib=require('node:zlib');
 const jr=require('../core/japanese-restore.cjs'),{encrypt,decrypt,parse}=jr._internal,auto=require('../core/japanese-auto.cjs'),LS=require('../core/game-language-switch.cjs');

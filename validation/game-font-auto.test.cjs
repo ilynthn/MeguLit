@@ -1,4 +1,5 @@
 'use strict';
+require('./helpers/test-tmp.cjs');/* local runs keep temp files off C: (MEGULIT_TEST_TMP) */
 /* 2026-11-19 (user: "这些字体…可以通过读内存来获取并使用吧 怎么没实装？给我自动装上 校准的时候也要自动去换 手动点查找的时候也要自动去找";
    "扫描游戏字体现在基本上无法使用"; then "别描边"). 千恋＊万花 showed 未发现可导入的游戏字体文件: its dialogue font is a KiriKiri
    pre-rendered glyph file inside the encrypted data.xp3 (font/font1_<size>.tft, "スキップ"), next to outline fonts in the

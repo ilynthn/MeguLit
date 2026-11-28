@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 'use strict';
+require('./helpers/test-tmp.cjs');/* local runs keep temp files off C: (MEGULIT_TEST_TMP) */
 /* the dot font rides along only with the capture compositor (off by default since 2026-11-14) */
 process.env.MEGULIT_CAPTURE_COMPOSITOR = '1';
 /* Text architecture ③ (docs/text-architecture.md): engines that do not take glyphs from Windows hide the current line

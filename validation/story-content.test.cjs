@@ -1,4 +1,5 @@
 'use strict';
+require('./helpers/test-tmp.cjs');/* local runs keep temp files off C: (MEGULIT_TEST_TMP) */
 const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path'),os=require('node:os'),z=require('node:zlib');
 const content=require('../services/story-content.cjs'),structure=require('../services/story-structure.cjs'),data=require('../services/story-data.cjs'),{readYpf,enrich}=require('../tools/story-content.cjs');
 function table(names){const h=Buffer.alloc(16);h.write('YSCM');h.writeUInt32LE(names.length,8);return Buffer.concat([h,...names.map(s=>Buffer.concat([Buffer.from(s+'\0'),Buffer.from([0])]))]);}

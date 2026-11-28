@@ -1,4 +1,5 @@
 'use strict';
+require('./helpers/test-tmp.cjs');/* local runs keep temp files off C: (MEGULIT_TEST_TMP) */
 /* #1129 (external log: some lines, narration among them, never got a translation): the log asks for every line it holds without a translation
    (the reader's translateGuard) and keeps every late answer. The real reader page runs in headless Edge, stub transport; skipped without Edge. */
 const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),os=require('node:os'),path=require('node:path'),http=require('node:http');

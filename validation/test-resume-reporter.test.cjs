@@ -1,4 +1,5 @@
 'use strict';
+require('./helpers/test-tmp.cjs');/* local runs keep temp files off C: (MEGULIT_TEST_TMP) */
 /* Build.ps1 test resume on Node 23+: node --test prints the spec reporter by default even into a pipe, which
    tools/test-resume.cjs record cannot read ("failures unreadable": every file stayed unpassed and the next -TestsOnly ran
    them all again), and Build.ps1's "not ok" failure summary came out empty. Build.ps1 names the TAP reporter. */

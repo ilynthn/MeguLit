@@ -1,6 +1,7 @@
 process.env.MEGULIT_RELAY_BASE??='off';/* tests never reach the real relay */
 // SPDX-License-Identifier: GPL-3.0-or-later
 'use strict';
+require('./helpers/test-tmp.cjs');/* local runs keep temp files off C: (MEGULIT_TEST_TMP) */
 /* 2026-11-28 排行榜 → 新收录单词 (owner: 「这个地方的算法要改改 tm は是个啥单词」): the big word in the middle of the board was the
    particle は (the week's most looked-up term), and every 「N 个」 counted each saved row. Now (core/content-word.cjs):
    - only nouns, verbs, い/な-adjectives and adverbs count, each once by its dictionary form;

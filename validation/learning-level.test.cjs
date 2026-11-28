@@ -1,4 +1,5 @@
 'use strict';
+require('./helpers/test-tmp.cjs');/* local runs keep temp files off C: (MEGULIT_TEST_TMP) */
 /* 学习 → 日语水平 and the grammar redesign (2026-11-11): the first-visit level choice marks what lies below it as known,
    lessons are six guided steps, practice drags the answer into the gap, the page is kept between visits, and the
    kana chart on the learning home can be clicked to hear a kana and set its familiarity. */

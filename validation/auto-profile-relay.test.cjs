@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 'use strict';
+require('./helpers/test-tmp.cjs');/* local runs keep temp files off C: (MEGULIT_TEST_TMP) */
 /* 2026-11-21 (owner: 每部游戏按 exe 哈希一份差分；官方差分优先，用户校准兜底；只是数据；签名只在我们本机，客户端验签) relay/src/auto-profile.js
    in-process (D1 on node:sqlite, R2 in a Map), our offline signing tool (tools/sign-profile.cjs) and the app side
    (services/auto-profile-feed.cjs, services/self-check-live.cjs, services/runtime-sample.cjs, services/probe-auto.cjs runtimeOnly,

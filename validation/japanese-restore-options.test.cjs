@@ -1,4 +1,5 @@
 'use strict';
+require('./helpers/test-tmp.cjs');/* local runs keep temp files off C: (MEGULIT_TEST_TMP) */
 const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path'),os=require('node:os'),crypto=require('node:crypto');
 const O=require('../services/japanese-restore-options.cjs'),S=require('../core/profiles/seed.cjs');
 test('restore options use the actual executable hash and built-in version only, including column zero',t=>{

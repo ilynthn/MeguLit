@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 'use strict';
+require('./helpers/test-tmp.cjs');/* local runs keep temp files off C: (MEGULIT_TEST_TMP) */
 // S9 (2026-11-19, 27 probes of Chinese builds): a translation laid over the Japanese release in the same folder, or one
 // that replaced the script archive and kept the Japanese one in a backup folder, still has the Japanese script. The
 // game runs the Chinese lines; the Japanese lines under them are adopted as the original by themselves.

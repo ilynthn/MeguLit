@@ -1,4 +1,5 @@
 'use strict';
+require('./helpers/test-tmp.cjs');/* local runs keep temp files off C: (MEGULIT_TEST_TMP) */
 const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs');
 const nani=require('../services/original-engines/naninovel.cjs');
 // E355: a Naninovel localization document gives the Japanese source and the release's own translation per line.

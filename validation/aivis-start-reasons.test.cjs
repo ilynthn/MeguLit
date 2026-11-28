@@ -5,6 +5,7 @@
    180 s and marked the GPU unusable on the way. These tests drive the real Services start loop with a fake engine process,
    the real service bridge (services/server.cjs) and the real settings page in headless Edge. */
 'use strict';
+require('./helpers/test-tmp.cjs');/* local runs keep temp files off C: (MEGULIT_TEST_TMP) */
 process.env.MEGULIT_RELAY_BASE??='off';/* the service it starts never reaches the real relay (tools/no-live-relay.cjs) */
 const test=require('node:test'),assert=require('node:assert/strict');
 const {EventEmitter}=require('node:events');

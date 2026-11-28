@@ -1,4 +1,5 @@
 'use strict';
+require('./helpers/test-tmp.cjs');/* local runs keep temp files off C: (MEGULIT_TEST_TMP) */
 /* 2026-11-19 (user, 素晴らしき日々: 「默认的位置贼偏」, the menu showed 上边距 43): the anchored offset written by 千恋＊万花's field bug
    (anchorDY 43) sat in the global preferences and came along to the next game, whose own profile had none. The offset is a
    per-game position value: the defaults carry 0, so a game without its own offset starts on the game's place. */

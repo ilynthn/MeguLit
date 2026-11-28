@@ -1,4 +1,5 @@
 'use strict';
+require('./helpers/test-tmp.cjs');/* local runs keep temp files off C: (MEGULIT_TEST_TMP) */
 /* E620–E629 the F2 plain-text script family: one grammar-profile reader (services/original-engines/plaintext.cjs +
    plaintext-profiles.json), tested on synthetic game folders (validation/helpers/engine-fixtures-f2.cjs). Each engine:
    the library names it, scenes.detect picks the reader, the Japanese game and a Chinese (GBK) patch pair 1:1. */

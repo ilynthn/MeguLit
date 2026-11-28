@@ -1,4 +1,5 @@
 'use strict';
+require('./helpers/test-tmp.cjs');/* local runs keep temp files off C: (MEGULIT_TEST_TMP) */
 /* 2026-11-21 (user: 让问号在圈的正中心，注册和登录不要和上面的我的主页冲突): signed out, the 我的主页 chip on the
    leaderboard showed its default avatar's ? to the right of the circle (the rank value's .lb-mychip>span spacing and rule also
    hit the avatar <span>) and 注册 / 登录 ran into 我的主页 (the global button font sets line-height 1 on the chip, so both

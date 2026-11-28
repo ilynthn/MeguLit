@@ -1,4 +1,5 @@
 'use strict';
+require('./helpers/test-tmp.cjs');/* local runs keep temp files off C: (MEGULIT_TEST_TMP) */
 /* P0 2026-11-21: an installed pack whose pack.json contract is below what the manifest entry asks for is not installed, so the
    fixed runtime-dump pack replaces the 2026-11-13 one once it is published; without a contract in the manifest nothing changes */
 const test=require('node:test'),assert=require('node:assert'),fs=require('fs'),os=require('os'),path=require('path');

@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 'use strict';
+require('./helpers/test-tmp.cjs');/* local runs keep temp files off C: (MEGULIT_TEST_TMP) */
 /* Read / unread styles, replayed without a game (validation/helpers/read-style-replay/*.jsonl, one JSON object per row):
      meta    what the recording is (engine, kind synthetic|live, game)
      line    a raw engine record as the game side wrote it (ToMe_KRKR / ToMe_RENPY begin|end ... [color=] [paint=] [text=]),

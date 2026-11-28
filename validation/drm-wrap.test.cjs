@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 'use strict';
+require('./helpers/test-tmp.cjs');/* local runs keep temp files off C: (MEGULIT_TEST_TMP) */
 /* E-DRM: DRM-wrapped programs and the launcher that starts them (core/drm-wrap.cjs), with fake PE files. */
 const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),os=require('node:os'),path=require('node:path');
 const drm=require('../core/drm-wrap.cjs'),library=require('../core/library.cjs');

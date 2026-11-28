@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 'use strict';
+require('./helpers/test-tmp.cjs');/* local runs keep temp files off C: (MEGULIT_TEST_TMP) */
 const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),os=require('node:os'),path=require('node:path');
 const xp3=require('../services/original-engines/xp3.cjs'),cx=require('../services/original-engines/cx-filter.cjs'),scenes=require('../services/original-engines/scenes.cjs'),kit=require('../services/original-engines/kit.cjs');
 const {probeGame}=require('../services/adapter-probe-core.cjs'),F=require('./helpers/engine-fixtures.cjs');

@@ -1,4 +1,5 @@
 'use strict';
+require('./helpers/test-tmp.cjs');/* local runs keep temp files off C: (MEGULIT_TEST_TMP) */
 /* E573 the shared engine kit: every piece the readers and the adapter-pack runtime now take from one place */
 const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path'),os=require('node:os');
 const kit=require('../services/original-engines/kit.cjs'),F=require('./helpers/engine-fixtures.cjs');

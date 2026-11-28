@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 'use strict';
+require('./helpers/test-tmp.cjs');/* local runs keep temp files off C: (MEGULIT_TEST_TMP) */
 /* 2026-11-28 QQ 交流群 entry. The home page pill (web/qq-group.js) opens a card with the group's QR code, the number with a
    copy button and 「用电脑 QQ 加群」, which opens the group's join page (qm.qq.com) and lets it hand over to the desktop QQ;
    when the page cannot be opened the number is copied with the toast 「群号已复制」. The tencent://groupwpa route is gone:

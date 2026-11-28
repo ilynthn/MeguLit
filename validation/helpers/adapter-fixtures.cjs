@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 'use strict';
+require('./test-tmp.cjs');/* local runs keep temp files off C: (MEGULIT_TEST_TMP) */
 /* E561 shared fixtures for the adapter pipeline tests: a throw-away MeguLit root, a synthetic game in a made-up archive
    format ("MGPK": u32 count, 32-byte Shift-JIS names, u32 offset/size; entries xor 0x5a over zlib), a test signing key
    that only these tests trust, and the frozen format-1 pack that reads that game. */

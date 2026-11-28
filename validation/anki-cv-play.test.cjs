@@ -1,4 +1,5 @@
 'use strict';
+require('./helpers/test-tmp.cjs');/* local runs keep temp files off C: (MEGULIT_TEST_TMP) */
 /* 2026-11-14 regression (user: "读取游戏cv配音又失败"): in practice (练习) the word and example ▶ showed
    「Anki 暂时无法完成此操作」. practice() never handed the card to withMedia, so the 2026-11-12 ord fix in playMap never ran,
    the [anki:play] markers became Anki-replay buttons, and guiCurrentCard failed with "Gui review is not currently active". */

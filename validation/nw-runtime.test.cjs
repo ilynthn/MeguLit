@@ -1,5 +1,6 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
 'use strict';
+require('./helpers/test-tmp.cjs');/* local runs keep temp files off C: (MEGULIT_TEST_TMP) */
 const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path'),os=require('node:os'),crypto=require('node:crypto');
 const N=require('../core/nw-runtime.cjs'),W=require('../core/text-paths-web.cjs'),L=require('../core/text-paths-launch.cjs');
 const markers='node-webkit\0d:\\builder\\nw\\src\\shell_main.cc\0remote-debugging-port\0nw.exe.pdb\0';

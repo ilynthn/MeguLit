@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 'use strict';
+require('./helpers/test-tmp.cjs');/* local runs keep temp files off C: (MEGULIT_TEST_TMP) */
 /* 2026-11-28 owner: 「加个手动重新连接的按钮啊 大哥 而且现在anki软件老是显示出来」.
    1. 复习 → 尚未连接 has 重新连接 Anki: it starts Anki in the background when it is not running, waits about 10 s for
       AnkiConnect, loads the review in that block, and otherwise says why (no Anki, no AnkiConnect, port taken, timeout).

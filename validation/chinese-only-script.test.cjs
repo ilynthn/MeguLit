@@ -1,4 +1,5 @@
 'use strict';
+require('./helpers/test-tmp.cjs');/* local runs keep temp files off C: (MEGULIT_TEST_TMP) */
 // E452 (#108 小红帽与迷失森林): a package whose script text was replaced by Chinese is not used as Japanese, for every
 // engine: kana under 5 % of kana + Han (speaker-name lines left out) marks it Chinese only, and the Tools dialog says
 // the Japanese original has to be added by hand.

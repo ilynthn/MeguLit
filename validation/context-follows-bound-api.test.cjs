@@ -1,4 +1,5 @@
 'use strict';
+require('./helpers/test-tmp.cjs');/* local runs keep temp files off C: (MEGULIT_TEST_TMP) */
 /* #1117: context explanations used the DeepSeek preset even when the player had bound another API for translations (quota or key errors from an API
    the player never set up). They now use the bound API; a source picked on purpose with its own key still wins. */
 const test = require('node:test'), assert = require('node:assert/strict');

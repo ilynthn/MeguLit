@@ -1,4 +1,5 @@
 'use strict';
+require('./helpers/test-tmp.cjs');/* local runs keep temp files off C: (MEGULIT_TEST_TMP) */
 /* E459 (user, v1.4.3): 学习 → 单词 / 句子 / 读过的词 / 学习统计 stayed on 「…」 while 语法 and 五十音 opened. The
    service answers every page from one thread; the grammar report scanned ~20 000 lines synchronously for about 8 s
    (and the grammar page asks again every two seconds), so the other pages' requests timed out and the page kept the

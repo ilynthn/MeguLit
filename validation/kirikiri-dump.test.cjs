@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 'use strict';
+require('./helpers/test-tmp.cjs');/* local runs keep temp files off C: (MEGULIT_TEST_TMP) */
 // E293: KiriKiri Z games whose archives use strong per-game encryption (サノバウィッチ). MeguLitScn32/64.dll saves the
 // scene files the engine decrypts to cache/kirikiri-scn/<key>/; the kirikiri-dump engine reads them, asks for the scenes
 // they lead to, and the live provider gives each Japanese line the game's own Chinese as soon as its scene is saved.

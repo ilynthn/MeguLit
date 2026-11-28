@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 'use strict';
+require('./helpers/test-tmp.cjs');/* local runs keep temp files off C: (MEGULIT_TEST_TMP) */
 /* 2026-11-27 The 传火碑 render scripts left their scratch folders (service root, Edge profile, screenshots; 50–75 MB each) in TEMP
    after every run, and a day of runs filled the system drive. Each script here runs with TEMP pointed at an empty folder of
    our own; afterwards none of its scratch folders may be left in it: after a full passing run, and after a run that fails

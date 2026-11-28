@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 'use strict';
+require('./helpers/test-tmp.cjs');/* local runs keep temp files off C: (MEGULIT_TEST_TMP) */
 /* 官方多语言同目录 (owner, 2026-11-28: 汉化和日文在一个文件夹里的类型非常常见，一定要做好): an official multilingual KiriKiri
    release keeps one archive per language beside the shared data.xp3 and one launcher per language. ファタモルガーナの館 names
    them data_jp.xp3 / data_zh.xp3 (handled since E414); other releases use another base or separator (scenario_ja.xp3 +

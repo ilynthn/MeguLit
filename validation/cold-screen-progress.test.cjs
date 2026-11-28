@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 'use strict';
+require('./helpers/test-tmp.cjs');/* local runs keep temp files off C: (MEGULIT_TEST_TMP) */
 /* 2026-11-27 ファタモルガーナの館（海市蜃楼之馆）: after 「館の扉を開く」 the prologue is pictures of text fading in and out
    (「鬱蒼と茂る闇の森をかき分けると」「しかし 何時の間にか」), the hook gives no line, and the cold run ended 'stalled' 45 s after its
    5th line while the runner's own OCR read new text on the screen. New Japanese text on the screen now keeps the run going

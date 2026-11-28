@@ -2,6 +2,7 @@
 // E322 (user, 2026-11-10: the whole reading layer faded out by itself, in several games). The scene probe read the
 // screen, MeguLit's own layer included, so MeguLit's own text changing after a click looked like the game's picture
 // changing. These checks keep it on the game window's own picture and make every whole-layer hide carry its cause.
+require('./helpers/test-tmp.cjs');/* local runs keep temp files off C: (MEGULIT_TEST_TMP) */
 const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path'),os=require('node:os'),{execFileSync}=require('node:child_process');
 const {Immersion}=require('../core/immersion.cjs');
 const read=f=>fs.readFileSync(path.join(__dirname,'..',f),'utf8');

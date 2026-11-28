@@ -1,4 +1,5 @@
 'use strict';
+require('./helpers/test-tmp.cjs');/* local runs keep temp files off C: (MEGULIT_TEST_TMP) */
 const test=require('node:test'),assert=require('node:assert/strict');
 const fs=require('node:fs'),path=require('node:path'),os=require('node:os');
 const probe=require('../services/adapter-probe.cjs'),core=require('../services/adapter-probe-core.cjs'),sample=require('../services/adapter-sample.cjs');

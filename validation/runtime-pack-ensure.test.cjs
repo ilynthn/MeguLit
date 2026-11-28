@@ -1,4 +1,5 @@
 'use strict';
+require('./helpers/test-tmp.cjs');/* local runs keep temp files off C: (MEGULIT_TEST_TMP) */
 const test=require('node:test'),assert=require('node:assert'),fs=require('node:fs'),os=require('node:os'),path=require('node:path');
 const {RuntimePacks}=require('../core/runtime-packs.cjs');
 test('ensure() gives up after its own download fails instead of restarting it every 300 ms',async()=>{

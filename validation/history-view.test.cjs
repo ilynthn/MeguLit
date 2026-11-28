@@ -1,3 +1,4 @@
+require('./helpers/test-tmp.cjs');/* local runs keep temp files off C: (MEGULIT_TEST_TMP) */
 const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),os=require('node:os'),path=require('node:path');
 const {ReadingStatistics}=require('../services/reading-statistics.cjs'),{openStore}=require('../services/store.cjs'),{dialogue}=require('../services/history-view.cjs');
 function fixture(t){const root=fs.mkdtempSync(path.join(os.tmpdir(),'megulit-history-'));t.after(()=>fs.rmSync(root,{recursive:true,force:true}));const db=openStore(root);db.prepare('INSERT INTO games(id,title) VALUES(?,?)').run('a','First');db.prepare('INSERT INTO games(id,title) VALUES(?,?)').run('b','Second');db.close();return {root,stats:new ReadingStatistics(root)};}

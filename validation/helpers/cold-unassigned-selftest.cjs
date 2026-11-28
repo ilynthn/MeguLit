@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 'use strict';
+require('./test-tmp.cjs');/* local runs keep temp files off C: (MEGULIT_TEST_TMP) */
 const fs=require('node:fs'),path=require('node:path'),os=require('node:os'),assert=require('node:assert/strict'),{spawnSync}=require('node:child_process');
 const compiler=process.argv[2];assert.ok(compiler,'pass the installed csc.exe path');
 let source=fs.readFileSync(path.join(__dirname,'../../native/ColdDesk.cs'),'utf8');

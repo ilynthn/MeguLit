@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 'use strict';
+require('../../../helpers/test-tmp.cjs');/* local runs keep temp files off C: (MEGULIT_TEST_TMP) */
 /* 2026-11-21 1.4.22 test (owner): ファタモルガーナの館 showed only the Chinese, its Japanese gone from the dialogue box
    (「私のすべては、消滅した。」). The owner's run E:\MeguLit-Test-1421\logs 02:14-02:27Z: the profile was
    `layers=core+engine+auto+seed-game+seed` with the seed's status `read` (seed-all's verdict from an incr9 sample, older than the

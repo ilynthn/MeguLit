@@ -1,4 +1,5 @@
 'use strict';
+require('./helpers/test-tmp.cjs');/* local runs keep temp files off C: (MEGULIT_TEST_TMP) */
 /* #479: a probe killed on its budget never hands back an empty result: progress is written before the disk is touched,
    and the folder walk stops at its deadline with what it counted */
 const test=require('node:test'),assert=require('node:assert'),fs=require('fs'),os=require('os'),path=require('path');

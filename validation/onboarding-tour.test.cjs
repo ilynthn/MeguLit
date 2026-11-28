@@ -1,5 +1,6 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
 'use strict';
+require('./helpers/test-tmp.cjs');/* local runs keep temp files off C: (MEGULIT_TEST_TMP) */
 /* 2026-11-27 新手引导: the in-game tour shows at the first five game launches and never again, stops at once when skipped or finished,
    lights a real element of the reader at every step, names hotkeys through MeguLitHotkeys.label, and can be opened again
    from the main window's top bar (教程) and from the Alt+T menu. The real reader page and the real main window (with the

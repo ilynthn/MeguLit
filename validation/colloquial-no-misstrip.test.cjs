@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 'use strict';
+require('./helpers/test-tmp.cjs');/* local runs keep temp files off C: (MEGULIT_TEST_TMP) */
 /* PR #1339 CI (crossline-lookup.test.cjs, 「少女は頬を赤 / らめて俯いた。」: a drag over the game's line break gave 赤らむ, not 赤らめる):
    the colloquial fallback read the bare stem 赤らめ as the imperative of 赤らむ and put that over the words SudachiDict had already
    found. A contraction, a dialect ending or a deinflection guess is only for a word nothing else finds; a word that is listed, or a

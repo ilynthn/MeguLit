@@ -1,4 +1,5 @@
 'use strict';
+require('./helpers/test-tmp.cjs');/* local runs keep temp files off C: (MEGULIT_TEST_TMP) */
 // E452 Steam VN group: minori PAZ (eden*), Naninovel voices by text id (魔法少女ノ魔女裁判, IL2CPP), DDLC Plus (Mono).
 // Synthetic data first, then the real Steam installs when present (read only).
 const test=require('node:test'),assert=require('node:assert'),fs=require('node:fs'),os=require('node:os'),path=require('node:path');

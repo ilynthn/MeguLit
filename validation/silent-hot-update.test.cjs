@@ -1,4 +1,5 @@
 'use strict';
+require('./helpers/test-tmp.cjs');/* local runs keep temp files off C: (MEGULIT_TEST_TMP) */
 /* SPDX-License-Identifier: GPL-3.0-or-later
    Silent hot updates (user 2026-11-15: 自动静默，要用户点的只包含热更新无法的内容): a small package that fits is applied
    with no card, the full package still asks, a failed small package is put back and offered as the full one next time,

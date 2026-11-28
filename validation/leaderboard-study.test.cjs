@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+require('./helpers/test-tmp.cjs');/* local runs keep temp files off C: (MEGULIT_TEST_TMP) */
 /* 2026-11-15 学习练习 board (user: one board for every study practice, ranked by questions, hover shows the parts).
    Client: every practice source is counted per period (kana runs, grammar answers, Anki answers, other practice) with
    the study time. Relay: parts stored, study = their sum, older kana-only clients count kana as their whole study.

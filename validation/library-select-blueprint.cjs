@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 'use strict';
+require('./helpers/test-tmp.cjs');/* local runs keep temp files off C: (MEGULIT_TEST_TMP) */
 /* Library multi-select "Blueprint" evidence (rubric set): normal.png, enter-NN.png, selected-bright.png, selected-dark.png, bar.png,
    create-NN.png, perf.json. The real web/ UI in headless Edge on 60 fake games with generated covers (bright, dark and mid tones).
    Every animation runs twice: once measured (low-cost screencast for presented-frame gaps + rAF main-thread frames + LoAF),

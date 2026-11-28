@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+require('./helpers/test-tmp.cjs');/* local runs keep temp files off C: (MEGULIT_TEST_TMP) */
 const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path'),os=require('node:os'),{EventEmitter}=require('node:events');
 const {Runtime}=require('../services/runtime.cjs'),{Reader}=require('../services/reader.cjs'),{openStore}=require('../services/store.cjs'),legacy=require('../services/legacy-reader-sql.cjs');
 function fixture(t){const root=fs.mkdtempSync(path.join(os.tmpdir(),'tome-lifecycle-'));fs.mkdirSync(path.join(root,'logs'),{recursive:true});fs.mkdirSync(path.join(root,'data/config'),{recursive:true});t.after(()=>fs.rmSync(root,{recursive:true,force:true}));return root;}

@@ -1,6 +1,7 @@
 process.env.MEGULIT_RELAY_BASE??='off';/* tests never reach the real relay */
 // SPDX-License-Identifier: GPL-3.0-or-later
 'use strict';
+require('./helpers/test-tmp.cjs');/* local runs keep temp files off C: (MEGULIT_TEST_TMP) */
 const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),os=require('node:os'),path=require('node:path'),crypto=require('node:crypto');
 const shared=require('../services/shared-adaptation.cjs'),sync=require('../services/shared-adaptation-sync.cjs');
 const sha=b=>crypto.createHash('sha256').update(b).digest('hex');

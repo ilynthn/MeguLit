@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 'use strict';
+require('./helpers/test-tmp.cjs');/* local runs keep temp files off C: (MEGULIT_TEST_TMP) */
 const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path'),os=require('node:os'),crypto=require('node:crypto'),net=require('node:net'),{spawnSync}=require('node:child_process');
 const C=require('../core/rgss-scripts.cjs'),F=require('./helpers/engine-fixtures-rgss.cjs'),R=require('../services/original-engines/rgss.cjs'),P=require('../core/profiles/index.cjs'),TP=require('../core/text-paths.cjs'),D=require('../core/text-paths-rgss.cjs'),{pageScript}=require('../core/rgss-page.cjs'),z=require('node:zlib');
 const tmp=t=>{const dir=fs.mkdtempSync(path.join(os.tmpdir(),'megulit-rgss-'));t.after(()=>fs.rmSync(dir,{recursive:true,force:true}));return dir;};

@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 'use strict';
+require('./helpers/test-tmp.cjs');/* local runs keep temp files off C: (MEGULIT_TEST_TMP) */
 /* 群友 report on 1.4.26 (京梅's scenes, 「全自动：自动读台词、同步原文样式、替换原文」 on): 「会设置的颜色跟原文颜色变来变去」 — the reader
    showed a line in the colour the user had picked (red), then switched it to the game's white while the same line was on screen, and
    「不隐藏原文这个文字颜色还是会跟着原文的颜色变」. Rule: a colour the user picked paints every line; only without one, with 同步原文样式 on,

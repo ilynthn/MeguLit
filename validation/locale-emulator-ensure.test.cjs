@@ -1,4 +1,5 @@
 'use strict';
+require('./helpers/test-tmp.cjs');/* local runs keep temp files off C: (MEGULIT_TEST_TMP) */
 // User report (2026-11-09): 穢翼のユースティア needs Japanese locale; launching told the user to install Locale Emulator
 // from a Library button that no longer exists. Launch now installs it on its own (GitHub, then relays, pinned by
 // size + sha256); when every source fails the error says the download failed, and the failure is logged.

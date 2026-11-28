@@ -1,4 +1,5 @@
 'use strict';
+require('./helpers/test-tmp.cjs');/* local runs keep temp files off C: (MEGULIT_TEST_TMP) */
 const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),os=require('node:os'),path=require('node:path');
 const reset=require('../services/settings-reset.cjs'),wait=require('../services/wait-marker-migration.cjs');
 const tmp=t=>{const root=fs.mkdtempSync(path.join(os.tmpdir(),'megulit-reset-'));t.after(()=>fs.rmSync(root,{recursive:true,force:true}));fs.mkdirSync(path.join(root,'data','config'),{recursive:true});return root;};

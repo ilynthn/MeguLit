@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 'use strict';
+require('./test-tmp.cjs');/* local runs keep temp files off C: (MEGULIT_TEST_TMP) */
 /* 2026-11-27 The browser render scripts (torch-exterior-render, torch-courtyard-render, torch-ground-render) each make a scratch
    folder under TEMP for the service root, the headless Edge profile and their screenshots, 50–75 MB a run. They were never
    removed, and a day of runs filled the system drive. The folder now goes when the script ends: after it passes, after a failed

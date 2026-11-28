@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 'use strict';
+require('./helpers/test-tmp.cjs');/* local runs keep temp files off C: (MEGULIT_TEST_TMP) */
 /* 2026-11-21 info source setting (services/info-source.cjs): auto = Moegirlpedia first only in the Chinese UI, or forced either way by the switch.
    2026-11-28 forRoot is the order of sources (Bangumi's Chinese introduction first in the Chinese UI, validation/bangumi-intro.test.cjs). */
 const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path'),os=require('node:os');

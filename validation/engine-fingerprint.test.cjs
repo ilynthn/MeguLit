@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 'use strict';
+require('./helpers/test-tmp.cjs');/* local runs keep temp files off C: (MEGULIT_TEST_TMP) */
 /* probe engine fingerprints: inventories of real unknown-pack probes (issues 294 âge, 300/301 Unity, 303 Leaf) classify
    as unsupported-engine with the right engine; archive magics are raw header bytes, never '?'-masked. */
 const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path'),os=require('node:os');

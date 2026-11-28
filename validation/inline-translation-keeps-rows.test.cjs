@@ -1,4 +1,5 @@
 'use strict';
+require('./helpers/test-tmp.cjs');/* local runs keep temp files off C: (MEGULIT_TEST_TMP) */
 /* #1104 (sugar, 2026-11-24, ファタモルガーナの館 with 中文紧随日文 on: 「鬼畜文字框会把文本一齐靠左挤在一起」). Reproduced live on
    2026-11-26 (isolated install, fata_jp.exe, new game): the line 「目の前にある事実を\n受け入れている」 kept its two rows with the option
    off and ran into one row with it on, because the inline rule set the Japanese to white-space:normal (the "\n" token collapsed to a

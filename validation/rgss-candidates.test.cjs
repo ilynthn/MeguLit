@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 'use strict';
+require('./helpers/test-tmp.cjs');/* local runs keep temp files off C: (MEGULIT_TEST_TMP) */
 const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path'),os=require('node:os'),zlib=require('node:zlib'),{spawnSync}=require('node:child_process');
 const C=require('../core/rgss-scripts.cjs'),R=require('../services/original-engines/rgss.cjs'),F=require('./helpers/engine-fixtures-rgss.cjs'),{declaredVariant}=require('../core/rgss-variants.cjs'),{candidatePageScript,pageScript}=require('../core/rgss-page.cjs'),TP=require('../core/text-paths.cjs');
 const ruby=process.env.MEGULIT_RUBY;

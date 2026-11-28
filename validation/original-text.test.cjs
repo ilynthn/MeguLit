@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Japanese original text for translated System4 builds. Synthetic AIN files only; no game files are read or written.
+require('./helpers/test-tmp.cjs');/* local runs keep temp files off C: (MEGULIT_TEST_TMP) */
 const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path'),os=require('node:os'),zlib=require('node:zlib');
 const ot=require('../services/original-text.cjs');
 function ain(lines,encoding,functions=['main','scene'],table1=false){

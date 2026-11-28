@@ -1,4 +1,5 @@
 'use strict';
+require('./helpers/test-tmp.cjs');/* local runs keep temp files off C: (MEGULIT_TEST_TMP) */
 const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path'),os=require('node:os'),{spawnSync}=require('node:child_process');
 test('private installer finalizer verifies overlay, backs up, rejects links and retains failed transactions',{timeout:90000},t=>{
  const repo=path.resolve(__dirname,'..'),base=process.env.MEGULIT_FINALIZE_TEST_TEMP||os.tmpdir();fs.mkdirSync(base,{recursive:true});const work=fs.mkdtempSync(path.join(base,'installer-finalize-'));

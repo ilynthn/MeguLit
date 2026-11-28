@@ -1,4 +1,5 @@
 'use strict';
+require('./helpers/test-tmp.cjs');/* local runs keep temp files off C: (MEGULIT_TEST_TMP) */
 /* #1099 personal dictionaries: Yomitan zip and TSV / CSV import, on-off, order, delete, lookup with the dictionary's name */
 const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),os=require('node:os'),path=require('node:path'),zlib=require('node:zlib');
 const U=require('../services/user-dictionaries.cjs');

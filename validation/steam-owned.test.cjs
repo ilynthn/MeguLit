@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 'use strict';
+require('./helpers/test-tmp.cjs');/* local runs keep temp files off C: (MEGULIT_TEST_TMP) */
 /* E-SteamOwned: a game Steam installed is started through Steam whatever its library source; its SteamStub is no crack case. */
 const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),os=require('node:os'),path=require('node:path');
 const owned=require('../core/steam-owned.cjs'),drm=require('../core/drm-wrap.cjs');

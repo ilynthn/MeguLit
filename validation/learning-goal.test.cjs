@@ -1,4 +1,5 @@
 'use strict';
+require('./helpers/test-tmp.cjs');/* local runs keep temp files off C: (MEGULIT_TEST_TMP) */
 const test=require('node:test'),assert=require('node:assert/strict'),fs=require('fs'),os=require('os'),path=require('path');
 const G=require('../services/learning-goal.cjs');
 const tmp=()=>fs.mkdtempSync(path.join(os.tmpdir(),'megulit-goal-'));

@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 'use strict';
+require('./helpers/test-tmp.cjs');/* local runs keep temp files off C: (MEGULIT_TEST_TMP) */
 // E280: Chinese-only packages (装甲悪鬼村正 repack, user 2026-11-10) are named as such, and a Nitroplus package can
 // import nss.npa / system.npa plus the program from a Japanese original, with backup and undo.
 const test = require('node:test');

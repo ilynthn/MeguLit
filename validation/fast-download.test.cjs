@@ -1,4 +1,5 @@
 'use strict';
+require('./helpers/test-tmp.cjs');/* local runs keep temp files off C: (MEGULIT_TEST_TMP) */
 /* core/fast-download.cjs against real local HTTP sources: different speeds, one that slows down halfway, one 404, one
    without Range support, one serving a different file; parallel pieces, switching sources, resuming and the hash check. */
 const test=require('node:test'),assert=require('node:assert/strict'),http=require('node:http'),fs=require('node:fs'),os=require('node:os'),path=require('node:path'),crypto=require('node:crypto');

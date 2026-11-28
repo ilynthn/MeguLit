@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+require('./helpers/test-tmp.cjs');/* local runs keep temp files off C: (MEGULIT_TEST_TMP) */
 /* 2026-11-14 user recording of 学习 (句子 / 词典 / 学习统计): opening 词典 counted a look-up for each often-looked-up
    word, the search box jumped when the panels arrived, clearing the search kept the old results, 朗读 waited for a
    cold AivisSpeech start although its clip was cached, and the calendar caption went stale. */

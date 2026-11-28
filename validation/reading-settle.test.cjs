@@ -1,4 +1,5 @@
 'use strict';
+require('./helpers/test-tmp.cjs');/* local runs keep temp files off C: (MEGULIT_TEST_TMP) */
 // Furigana of single words (user, 2026-11-23: 「要保证读音和注音是一样的注音是对的」). SudachiDict gave 一回 いちかい and
 // 箱 after の ばこ. Only a word whose reading JMdict does not list at all takes the dictionary's single reading; a run
 // over 1500 game lines showed wider rules turned right readings wrong (来て らい, 分 ふん, 乾 けん, 街 がい).

@@ -1,4 +1,5 @@
 'use strict';
+require('./helpers/test-tmp.cjs');/* local runs keep temp files off C: (MEGULIT_TEST_TMP) */
 // The Steam library capsule is fetched from its un-hashed path. Newer Steam apps keep it under a hashed folder, so
 // that path answers 404. The VNDB cover must still be used then.
 const test=require('node:test'),assert=require('node:assert/strict');

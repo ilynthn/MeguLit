@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 'use strict';
+require('./helpers/test-tmp.cjs');/* local runs keep temp files off C: (MEGULIT_TEST_TMP) */
 // services/runtime-cg.cjs and its card wall source, against a dump folder laid out the way RuntimeCg.cpp writes it (the
 // native side, with a stand-in game that shows some CGs and only preloads others, is native/runtimedump/selftest/run.ps1).
 // No game is involved.

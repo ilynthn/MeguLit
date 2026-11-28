@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 'use strict';
+require('./helpers/test-tmp.cjs');/* local runs keep temp files off C: (MEGULIT_TEST_TMP) */
 /* 2026-11-28 分角色, in Alt+T → 文字 → 颜色 (web/reader/modules/speaker-colors.js), in the real reader page in headless Edge:
    a work that colours by speaker lists them (name, swatch, 改色, 恢复默认); a work that does not says 「该作品不分角色字体颜色」;
    the game's colour of a speaker is learned from the painted line; a colour the user picks repaints the line on screen at once

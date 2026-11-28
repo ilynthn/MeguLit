@@ -1,4 +1,5 @@
 'use strict';
+require('./helpers/test-tmp.cjs');/* local runs keep temp files off C: (MEGULIT_TEST_TMP) */
 const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path'),os=require('node:os'),crypto=require('node:crypto');
 const O=require('../core/owner-tests.cjs'),P=require('../core/profiles/index.cjs'),S=require('../core/owner-steam-direct.cjs');
 const sha=b=>crypto.createHash('sha256').update(b).digest('hex');

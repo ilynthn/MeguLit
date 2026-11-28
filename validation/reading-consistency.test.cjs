@@ -1,4 +1,5 @@
 'use strict';
+require('./helpers/test-tmp.cjs');/* local runs keep temp files off C: (MEGULIT_TEST_TMP) */
 /* #1131 (user 2026-11-24: 「点读之后的小喇叭发音和注音以及点读查询后的发音不一致 并且是错误的」). Furigana and lookup read the line
    without the game's line breaks (tokenizeWhole); the speech button read it with them, so a word the game wrapped (黒｜ずんでいた) was
    cut there and spoken another way. And a word whose token reading the card's dictionary entry did not list was spoken by the

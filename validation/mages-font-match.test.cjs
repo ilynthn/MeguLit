@@ -1,4 +1,5 @@
 'use strict';
+require('./helpers/test-tmp.cjs');/* local runs keep temp files off C: (MEGULIT_TEST_TMP) */
 /* E532: MAGES glyph sheet -> closest installed font (core/mages-font.cjs + services/font-match.ps1). */
 const test=require('node:test'),assert=require('node:assert'),fs=require('node:fs'),path=require('node:path'),os=require('node:os');
 const repo=path.join(__dirname,'..');const mf=require(path.join(repo,'core','mages-font.cjs'));const {png}=require(path.join(repo,'services','cg-decoders.cjs'));

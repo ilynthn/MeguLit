@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 'use strict';
+require('./helpers/test-tmp.cjs');/* local runs keep temp files off C: (MEGULIT_TEST_TMP) */
 /* 2026-11-27 MeguLit-Adapter without a game: the engine rule table only claims what the code has, the plan picks the script
    reader / engine hide first, the questions and the seed status follow the answers, HANDOFF rows are read and written, the
    game lock queues, and the version layer of a patched exe is found by its prints only when the game asks for it. */

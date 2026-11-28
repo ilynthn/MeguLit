@@ -1,4 +1,5 @@
 'use strict';
+require('./helpers/test-tmp.cjs');/* local runs keep temp files off C: (MEGULIT_TEST_TMP) */
 /* 2026-11-15 (user: alt+t现在调整位置和尺寸非常卡): dragging the Alt+T panel by its header sends no glass message per frame (each one
    went through Tauri to the bridge and moved its magnifier read) and does not re-place the picture, which rides along
    with the panel's transform; release sends one update. The real reader page runs in headless Edge with a stub Tauri

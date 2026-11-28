@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 'use strict';
+require('./helpers/test-tmp.cjs');/* local runs keep temp files off C: (MEGULIT_TEST_TMP) */
 /* core/glyph-locate-host.cjs on synthetic captures (no game): a GetGlyphOutline engine whose records have no position.
    base frame (marks off) → MARK on → marked frame of the next line → locate; a second agreeing line confirms and saves
    the calibration, MARK goes off for good, and OverlayPlacement places the following lines from it (located), also

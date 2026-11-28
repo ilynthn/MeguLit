@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 'use strict';
+require('./helpers/test-tmp.cjs');/* local runs keep temp files off C: (MEGULIT_TEST_TMP) */
 /* 2026-11-29 owner: 「有的游戏没汉化组 上下文才8句」. A translation request carried at most 8 previous lines (the history kept 9),
    cut again at 8000 characters. Now a line count up to 80 (default 40) and a token budget decide, the window opening on a block
    boundary so consecutive requests of one stretch share their opening lines and the provider's prefix cache can bill them cheaper.

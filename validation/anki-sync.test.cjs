@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+require('./helpers/test-tmp.cjs');/* local runs keep temp files off C: (MEGULIT_TEST_TMP) */
 const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),os=require('node:os'),path=require('node:path');
 const {openStore}=require('../services/store.cjs'),{AnkiSync,link,pickEntry}=require('../services/anki-sync.cjs');
 function fixture(t){const root=fs.mkdtempSync(path.join(os.tmpdir(),'tome-anki-sync-'));const db=openStore(root);t.after(()=>{db.close();fs.rmSync(root,{recursive:true,force:true});});db.prepare('INSERT INTO vocabulary VALUES(?,?,?,?,?,?,?,?)').run(1,'言葉','ことば','["preserved definition"]',0,123,null,'{"custom":true}');return {db,root};}

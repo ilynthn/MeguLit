@@ -4,6 +4,7 @@
    yet every line of theirs was labelled 「原声」; a click found no clip, fell back to synthesis, and with the speech engine
    down nothing played and nothing said why. These tests scan a small game of their own, then take it away. */
 'use strict';
+require('./helpers/test-tmp.cjs');/* local runs keep temp files off C: (MEGULIT_TEST_TMP) */
 const test=require('node:test'),assert=require('node:assert/strict');
 const fs=require('node:fs'),os=require('node:os'),path=require('node:path');
 

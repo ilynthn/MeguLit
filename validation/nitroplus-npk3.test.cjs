@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 'use strict';
+require('./helpers/test-tmp.cjs');/* local runs keep temp files off C: (MEGULIT_TEST_TMP) */
 // NPK3 (You and Me and Her / 君と彼女と彼女の恋。 Steam, MwareStuff NPK3Tool layout): NPK2 with zstd segments.
 // Synthetic archive from the spec; no game text.
 const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),os=require('node:os'),path=require('node:path'),zlib=require('node:zlib');

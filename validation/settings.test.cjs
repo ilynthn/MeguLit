@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+require('./helpers/test-tmp.cjs');/* local runs keep temp files off C: (MEGULIT_TEST_TMP) */
 const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),os=require('node:os'),path=require('node:path');
 const {Settings}=require('../services/settings.cjs');
 function fixture(t){const root=fs.mkdtempSync(path.join(os.tmpdir(),'tome-settings-'));t.after(()=>fs.rmSync(root,{recursive:true,force:true}));const settings=new Settings(root),put=(name,value)=>fs.writeFileSync(settings.file(name),JSON.stringify(value));return {root,settings,put,read:name=>JSON.parse(fs.readFileSync(settings.file(name),'utf8'))};}

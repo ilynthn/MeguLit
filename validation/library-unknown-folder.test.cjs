@@ -1,4 +1,5 @@
 'use strict';
+require('./helpers/test-tmp.cjs');/* local runs keep temp files off C: (MEGULIT_TEST_TMP) */
 // User report (2026-11-09): 装甲悪鬼村正 never showed up in the library. Older Nitroplus games pack scripts as .npa
 // (only .npk was known), and downloaded folder names like "[160825][Nitroplus] 装甲悪鬼村正 DL版" hid the title from
 // VNDB. Folders that still cannot be confirmed are reported so the user can add them by hand.

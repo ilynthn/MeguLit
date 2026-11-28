@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 'use strict';
+require('./helpers/test-tmp.cjs');/* local runs keep temp files off C: (MEGULIT_TEST_TMP) */
 /* Furigana font: Noto Sans JP ships with MeguLit (web/fonts, SIL OFL 1.1) and is the default. It must load from the bundled
    file whether or not the PC has the font installed, be listed (and marked as bundled, not "system font" or "requires
    installation") in the Alt+T 文字 → 注音字体 list and in the home text settings, and users still on the pre-v1.2.2 default

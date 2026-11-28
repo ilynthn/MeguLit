@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 'use strict';
+require('./helpers/test-tmp.cjs');/* local runs keep temp files off C: (MEGULIT_TEST_TMP) */
 /* 1.4.26: Settings → 运行组件 drew broken Chinese. 「注音分词词典」 read as 「汪音…」, 语 and 通 lost their tops, and the
    last row was the bare id "disc-mount" with no note. Two causes:
    - the name and state cells used line-height:1 with overflow:hidden (kept for the ellipsis), which cut off the

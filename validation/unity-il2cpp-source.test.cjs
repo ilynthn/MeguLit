@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 'use strict';
+require('./helpers/test-tmp.cjs');/* local runs keep temp files off C: (MEGULIT_TEST_TMP) */
 const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),os=require('node:os'),path=require('node:path'),net=require('node:net'),crypto=require('node:crypto');
 const I=require('../core/unity-il2cpp-source.cjs'),U=require('../core/text-paths-unity.cjs'),L=require('../core/text-paths-launch.cjs'),O=require('../core/owner-tests.cjs');
 const OWNER={pid:process.pid,started:'638000000000000000'},SCOPE='a'.repeat(32);

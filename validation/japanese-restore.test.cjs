@@ -1,4 +1,5 @@
 'use strict';
+require('./helpers/test-tmp.cjs');/* local runs keep temp files off C: (MEGULIT_TEST_TMP) */
 // E237 Japanese restore: synthetic Siglus .dbs tables (built with the module's own encoder), applied and undone in a temp dir.
 const assert=require('node:assert/strict'),fs=require('node:fs'),os=require('node:os'),path=require('node:path');
 const jr=require('../core/japanese-restore.cjs'),{encrypt,decrypt,parse}=jr._internal;

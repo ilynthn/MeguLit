@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 'use strict';
+require('./helpers/test-tmp.cjs');/* local runs keep temp files off C: (MEGULIT_TEST_TMP) */
 // 2026-11-16 (#184 #194 #275 #276 #291): a first probe of a cx KiriKiri game read 0 lines and reported "decrypt-failed
 // encrypted-archive" because the background cx build was still running when the probe worker returned. The probe now
 // builds the cx caches itself before reading.

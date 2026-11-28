@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 'use strict';
+require('./helpers/test-tmp.cjs');/* local runs keep temp files off C: (MEGULIT_TEST_TMP) */
 /* #303 AQUAPLUS big-endian "Filename" PCK (WHITE ALBUM -綴られる冬の想い出- PC): Data/Game/Script.sdat, one MES.BIN per
    scene. Synthetic files built the way the reader's header comment describes the format. */
 const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path'),os=require('node:os');

@@ -1,4 +1,5 @@
 'use strict';
+require('./helpers/test-tmp.cjs');/* local runs keep temp files off C: (MEGULIT_TEST_TMP) */
 /* 2026-11-29 The Seed live sync was ~18% of the relay's free daily quota: the change-log cursor now survives a restart,
    so a new process asks only for what is new. */
 process.env.MEGULIT_RELAY_BASE??='off';

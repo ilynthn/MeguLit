@@ -2,6 +2,7 @@
 // E496 import sampling: a Japanese original (or a Chinese patch) is accepted only when ~100 sampled lines really pair with
 // their counterpart and the timeline holds; a drifted pairing is lined up again, a wrong version is refused with the reason.
 // Synthetic scripts only (validation/helpers/align-sample-fixtures.cjs); no game files are read or written.
+require('./helpers/test-tmp.cjs');/* local runs keep temp files off C: (MEGULIT_TEST_TMP) */
 const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path'),os=require('node:os'),zlib=require('node:zlib');
 const ot=require('../services/original-text.cjs'),sampler=require('../services/align-sample.cjs'),{cases,script}=require('./helpers/align-sample-fixtures.cjs');
 
