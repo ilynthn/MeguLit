@@ -94,6 +94,11 @@ const RULES={
    {how:'choice locate takes the half-read OCR rows of the outlined options (choice.ocrLoose)',file:'native/PageLocator.cs'}]},
  malie:{label:'Malie',registry:['Malie'],seed:[],draw:[],hide:[]},
  shiinario:{label:'ShiinaRio',registry:['ShiinaRio'],seed:[],draw:[],hide:[]},
+ /* 2026-11-29 たいせつなきみのために、ぼくにできるいちばんのこと (LunaHook names it Ciel by sys/kidoku.dat; the hook HBXN-20*0@3D1F7 hands over the
+    whole line, read-only): the engine draws one character per TextOutA call (shadow, then body) at the game's text speed, so the GDI hide
+    keeps hiding characters that continue the line in order past its 3 s single-character window (the second row came out) */
+ ciel:{label:'Ciel',registry:[],seed:[],draw:[],
+  hide:[{how:'GDI hide follows the line in order past the single-character window (MeguLitGdiHideFlags.h CharsInOrder, set by the Ciel engine)',file:'native/megulithook/Ciel.cpp',mark:'MeguLitGdiHide::CharsInOrder = true;',caveat:'超过 3 秒后单独画的一个字，只要正好接着台词顺序（或是台词第一个字），也会被藏；Ciel 画在对话框外、又恰好是台词下一个字的单字会一起被藏（推测，未实测）'}]},
  garbro:{label:'GARbro fallback',registry:[],readers:['garbro'],seed:['garbro'],draw:[],hide:[]},
 };
 /* the profile engine id (core/profiles engineId) -> the rule id here, where they differ */

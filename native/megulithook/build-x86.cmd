@@ -11,6 +11,8 @@ set "INCLUDE=%MEGULIT_HOOK_TREE%\atl\VC\Tools\MSVC\14.44.35207\atlmfc\include;%I
 set "LIB=%MEGULIT_HOOK_TREE%\atl\VC\Tools\MSVC\14.44.35207\atlmfc\lib\x86;%LIB%"
 rem GDI hide (MeguLitGdiHide.h): the hook core files changed for it are copied over the upstream tree first
 for %%F in (MeguLitGdiHide.h MeguLitMarks.h MeguLitEmbedWait.h texthook.cc hijackfuns.cc embed_util.cc main.cc veh_hook.cpp hookfinder.cc enginecontrol.cpp) do copy /y "%~dp0%%F" "%MEGULIT_HOOK_TREE%\src\src\NativeImpl\LunaHook\LunaHook\%%F" >nul || exit /b 1
+rem per-engine GDI hide switches (MeguLitGdiHideFlags.h), next to MeguLitGdiHide.h (engine32\Ciel.cpp finds it there too: include_directories(.))
+copy /y "%~dp0MeguLitGdiHideFlags.h" "%MEGULIT_HOOK_TREE%\src\src\NativeImpl\LunaHook\LunaHook\MeguLitGdiHideFlags.h" >nul || exit /b 1
 rem source no-draw (MeguLitDrawSkip.h): texthook.cc runs it; the KiriKiri engine file registers its layer DrawText
 copy /y "%~dp0MeguLitDrawSkip.h" "%MEGULIT_HOOK_TREE%\src\src\NativeImpl\LunaHook\LunaHook\MeguLitDrawSkip.h" >nul || exit /b 1
 copy /y "%~dp0MeguLitDrawSkip.h" "%MEGULIT_HOOK_TREE%\src\src\NativeImpl\LunaHook\LunaHook\engine32\MeguLitDrawSkip.h" >nul || exit /b 1
@@ -26,7 +28,7 @@ copy /y "%~dp0..\shared\MeguLitSafeUnhook.h" "%MEGULIT_HOOK_TREE%\src\src\Native
 rem the crash witness (native\shared\MeguLitCrashWitness.h), armed by main.cc
 copy /y "%~dp0..\shared\MeguLitCrashWitness.h" "%MEGULIT_HOOK_TREE%\src\src\NativeImpl\LunaHook\LunaHook\MeguLitCrashWitness.h" >nul || exit /b 1
 rem the changed engine files go to engine32 (copied by hand before; the YU-RIS in-place marks need Yuris.cpp built)
-for %%F in (Artemis.cpp BGI.cpp Siglus.cpp SiglusDraw.h SiglusDrawSig.h Yuris.cpp YurisDraw.h YurisDrawSig.h Pal.cpp ToMeIslandDraw.h ToMeIslandFlow.h ToMeTextPos.h MeguLitSg.cpp EuphoriaHD474Draw.h EuphoriaDrawFlow.h CatSystem.cpp CS2Draw.h CS2DrawSig.h BgiDraw.h BgiDrawSig.h) do copy /y "%~dp0%%F" "%MEGULIT_HOOK_TREE%\src\src\NativeImpl\LunaHook\LunaHook\engine32\%%F" >nul || exit /b 1
+for %%F in (Artemis.cpp BGI.cpp Ciel.cpp Siglus.cpp SiglusDraw.h SiglusDrawSig.h Yuris.cpp YurisDraw.h YurisDrawSig.h Pal.cpp ToMeIslandDraw.h ToMeIslandFlow.h ToMeTextPos.h MeguLitSg.cpp EuphoriaHD474Draw.h EuphoriaDrawFlow.h CatSystem.cpp CS2Draw.h CS2DrawSig.h BgiDraw.h BgiDrawSig.h) do copy /y "%~dp0%%F" "%MEGULIT_HOOK_TREE%\src\src\NativeImpl\LunaHook\LunaHook\engine32\%%F" >nul || exit /b 1
 copy /y "%~dp0PalTextBounds.h" "%MEGULIT_HOOK_TREE%\src\src\NativeImpl\LunaHook\LunaHook\engine32\PalTextBounds.h" >nul || exit /b 1
 rem one hook runtime (2026-11-19): the exact-program adapters (ISLAND, STEINS;GATE) are engines our enginecollection32.cpp lists first, euphoria HD sits in Yuris.cpp;
 rem the STEINS;GATE adapter is compiled from native\mages under its own namespaces (MeguLitSg.cpp), upstream engines\mages untouched

@@ -190,6 +190,122 @@ int main()
   decl->open = 0;
   n = CielLine(ciel, name40, text48, L"【隼人】「もう、大丈夫なのか？」", L"隼人", q1, &plate);
   Check(plate == 2, "the declaration withdrawn: unchanged behaviour again");
+
+  // 2026-11-29 (たいせつなきみのために、ぼくにできるいちばんのこと, Ciel; 群友: 原文第二行没藏住): the engine draws one character per
+  // TextOutA call (shadow, then body) at the game's text speed; the second row of a long line comes more than
+  // SingleCharWindow after the hook delivered the line. Without the engine's switch (the kernel rule) it is drawn.
+  const wchar_t *longLine = L"「うわっ！　オーボー！　いいですよ？　だったら生徒会長権限で先輩も道連れにしちゃいますから」";
+  const size_t row = wcslen(L"「うわっ！　オーボー！　いいですよ？　だったら生徒会長権");
+  auto drawLine = [&](size_t from, size_t to) { bool hidden = true; for (size_t i = from; i < to; i++) { if (longLine[i] == 0x3000) continue; /* a blank: nothing to hide */ hidden = CharA(text48, longLine[i]) && hidden; hidden = CharA(text48, longLine[i]) && hidden; } return hidden; };
+  Sleep(450);
+  FeedSjis(ciel, longLine);
+  Check(drawLine(0, row), "slow text: the first row, drawn inside the time window, is hidden");
+  Sleep(MeguLitGdiHide::SingleCharWindow + 200);
+  Check(!CharA(text48, L'限'), "kernel rule (no engine switch): a single character after the time window is drawn");
+  MeguLitGdiHide::CharsInOrder = true;
+  Sleep(450);
+  FeedSjis(ciel, longLine);
+  Check(drawLine(0, row), "Ciel switch: the first row is hidden");
+  Sleep(MeguLitGdiHide::SingleCharWindow + 200);
+  Check(drawLine(row, wcslen(longLine)), "Ciel switch: the second row, drawn after the time window, is hidden (shadow and body)");
+  Check(drawLine(0, wcslen(longLine)), "Ciel switch: the page drawn again from its start is hidden");
+  Check(!CharA(text48, L'セ') && !CharA(name40, L'京'), "Ciel switch: a character that does not continue the line stays");
+  // a run of one character (ああああああ, ――――) and an inline ruby reading longer than three kana, both drawn after the window
+  auto drawAll = [&](const wchar_t *s, size_t from) { bool hidden = true; for (size_t i = from; s[i]; i++) { if (s[i] == 0x3000) continue; hidden = CharA(text48, s[i]) && hidden; hidden = CharA(text48, s[i]) && hidden; } return hidden; };
+  const wchar_t *runLine = L"「もう、本当にいい加減にしてよね……ああああああっ、もうだめだって言ってるでしょ」";
+  const size_t runRow = wcslen(L"「もう、本当にいい加減にしてよね……");
+  Sleep(450);
+  FeedSjis(ciel, runLine);
+  for (size_t i = 0; i < runRow; i++)
+    CharA(text48, runLine[i]);
+  Sleep(MeguLitGdiHide::SingleCharWindow + 200);
+  Check(drawAll(runLine, runRow), "Ciel switch: after the window, a row past a run of one character (ああああああっ) is hidden");
+  Sleep(450);
+  FeedSjis(ciel, L"「君の大切たいせつな約束やくそくだから、ずっと覚えてるよ。だから忘れないで、絶対ぜったいに」");
+  const wchar_t *drawnRuby = L"「君の大切な約束だから、ずっと覚えてるよ。だから忘れないで、絶対に」";
+  const size_t rubyRow = wcslen(L"「君の大切な約束だから、ずっと");
+  for (size_t i = 0; i < rubyRow; i++)
+    CharA(text48, drawnRuby[i]);
+  Sleep(MeguLitGdiHide::SingleCharWindow + 200);
+  Check(drawAll(drawnRuby, rubyRow), "Ciel switch: after the window, a row drawn without inline ruby readings of four kana is hidden");
+  // the line names the speaker first (京梅さんは…) and the name plate is drawn again after the window (a menu closed): the
+  // plate stays, and the dialogue's place in the line is not moved by it
+  const wchar_t *nameLine = L"京梅さんは、寮長権限で休日外出禁止にしちゃうって言ってたけど、本当にやるのかな";
+  const size_t nameRow = wcslen(L"京梅さんは、寮長権限で休日外出禁止にしちゃうって");
+  Sleep(450);
+  FeedSjis(ciel, nameLine);
+  CharA(name40, L'京');
+  CharA(name40, L'梅');
+  for (size_t i = 0; i < nameRow; i++)
+    CharA(text48, nameLine[i]);
+  Sleep(MeguLitGdiHide::SingleCharWindow + 200);
+  bool plateStays = !CharA(name40, L'京') & !CharA(name40, L'梅');
+  Check(plateStays, "Ciel switch: the name plate drawn again after the window stays");
+  Check(drawAll(nameLine, nameRow), "Ciel switch: the dialogue drawn after the name plate is still hidden");
+  MeguLitGdiHide::CharsInOrder = false;
+  // both declarations at once (Ciel: name brackets and the in-order switch): the plate drawn again after the time window keeps
+  // its name, the second row of the line is still hidden
+  MeguLitGdiHide::CharsInOrder = true;
+  decl->open = L'【';
+  Sleep(1100); // the DLL looks for the declaration at most once a second
+  const wchar_t *both = L"「隼人も、もう帰ろうよ。だって先輩も待ってるって言ってたじゃない」";
+  const size_t bothRow = wcslen(L"「隼人も、もう帰ろうよ。だって");
+  Sleep(450);
+  FeedSjis(ciel, L"【隼人】「隼人も、もう帰ろうよ。だって先輩も待ってるって言ってたじゃない」");
+  CharA(name40, L'隼');
+  CharA(name40, L'人');
+  for (size_t i = 0; i < bothRow; i++)
+    CharA(text48, both[i]);
+  Sleep(MeguLitGdiHide::SingleCharWindow + 200);
+  Check(!CharA(name40, L'隼') && !CharA(name40, L'人'), "brackets and in-order: the plate drawn again after the window keeps 隼人");
+  bool rest = true;
+  for (size_t i = bothRow; both[i]; i++)
+    rest = CharA(text48, both[i]) && rest;
+  Check(rest, "brackets and in-order: the second row after the window is hidden");
+  MeguLitGdiHide::CharsInOrder = false;
+  decl->open = 0;
+  // review cases (in-order switch on): a choice drawn in the dialogue font after the window is not the line's
+  MeguLitGdiHide::CharsInOrder = true;
+  const wchar_t *tired = L"「そうだね、もう帰ろうか。今日はもう疲れたし」";
+  Sleep(450);
+  FeedSjis(ciel, tired);
+  for (const wchar_t *p = tired; *p; p++)
+    CharA(text48, *p);
+  Sleep(MeguLitGdiHide::SingleCharWindow + 200);
+  int choice = 0;
+  for (const wchar_t *p = L"今日は疲れた"; *p; p++)
+    choice += CharA(text48, *p);
+  Check(choice <= 1, "in-order: a choice drawn after the window (今日は疲れた) is not hidden as the line");
+  // a name the line mentions mid-line (no brackets) drawn on the plate after the window stays
+  const wchar_t *mid = L"「それなら隼人も一緒に行こうよ、きっと楽しいから」";
+  Sleep(450);
+  FeedSjis(ciel, mid);
+  CharA(name40, L'隼');
+  CharA(name40, L'人');
+  for (const wchar_t *p = mid; *p; p++)
+    CharA(text48, *p);
+  Sleep(MeguLitGdiHide::SingleCharWindow + 200);
+  Check(!CharA(name40, L'隼') && !CharA(name40, L'人'), "in-order: the plate naming someone mid-line stays after the window");
+  // brackets declared: the plate drawn with a shadow (each character twice) stays; plate and dialogue in one height keep the dialogue hidden
+  decl->open = L'【';
+  Sleep(1100);
+  const wchar_t *same = L"「ああ、そうかあ。あたしも行く」";
+  Sleep(450);
+  FeedSjis(ciel, L"【あかり】「ああ、そうかあ。あたしも行く」");
+  int shadowPlate = 0;
+  for (const wchar_t *p = L"あかり"; *p; p++)
+    shadowPlate += CharA(name40, *p) + CharA(name40, *p);
+  Check(shadowPlate == 0, "brackets: the plate drawn with a shadow (each character twice) stays");
+  Sleep(450);
+  FeedSjis(ciel, L"【あかり】「ああ、そうかあ。あたしも行く」");
+  for (const wchar_t *p = L"あかり"; *p; p++)
+    CharA(text48, *p);
+  int sameHidden = 0;
+  for (const wchar_t *p = same; *p; p++)
+    sameHidden += CharA(text48, *p);
+  Check(sameHidden == (int)wcslen(same), "brackets: plate and dialogue in the same height, every dialogue character is hidden (あ of the line is not the plate)");
+  decl->open = 0;
+  MeguLitGdiHide::CharsInOrder = false;
   UnmapViewOfFile(decl);
   CloseHandle(span);
   printf("%d failure(s)\n", failures);

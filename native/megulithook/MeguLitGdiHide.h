@@ -14,6 +14,7 @@
 // itself also has, 隼人 named in the line or 人 in 人が多い, is still the plate's). Without a declaration: unchanged.
 // The first hidden string of each line is reported as "MeguLit_GDIHIDE" so the host can mark the stream hide-only.
 #pragma once
+#include "MeguLitGdiHideFlags.h"
 void attachFunction(uintptr_t _hook_font_flag);
 namespace MeguLitGdiHide
 {
@@ -29,6 +30,32 @@ namespace MeguLitGdiHide
   inline std::atomic<long> Seen = 0;
   constexpr DWORD NewLineGap = 400, ArmedFor = 60000, SingleCharWindow = 3000, RubyWindow = 3000;
   constexpr size_t MaxLine = 2048;
+  // CharsInOrder (MeguLitGdiHideFlags.h): one place in the current line per font height (the name plate's characters never
+  // move the dialogue's place): where the last single character drawn under that height was found (-1 = nowhere yet), and
+  // that character.
+  // steps: places in a row this height walked along the line; only a height that walked three is the dialogue's (the plate's
+  // height walks a place or two of a name the line mentions, 京梅さんは…, and never hides by order)
+  struct Order { long height = 0, line = -1, pos = -1, steps = 0; wchar_t last = 0; DWORD used = 0; };
+  inline Order Orders[4];
+  constexpr long Walked = 3; // places in a row along the line before a height counts as the dialogue's
+  // the height's place moves to k: one step more when k goes on from the place (a few characters on at most), else a new walk
+  inline bool Placed(Order *o, long k)
+  {
+    if (o->pos >= 0 && k > o->pos && k <= o->pos + 16)
+      o->steps++;
+    else if (k != o->pos)
+      o->steps = 1;
+    o->pos = k;
+    return o->steps >= Walked;
+  }
+  // this height walked the current line (the dialogue's font), Lock held
+  inline bool WalkedHeight(long height, long line)
+  {
+    for (auto &x : Orders)
+      if (x.height == height && x.line == line && x.steps >= Walked)
+        return true;
+    return false;
+  }
 
   inline std::wstring Decode(const HookParam &hp, const TextBuffer &buff)
   {
@@ -158,6 +185,7 @@ namespace MeguLitGdiHide
   // the plate's walk through the current line's name (Lock held exclusive)
   inline long NameLine = -1;
   inline size_t NamePos = 0;
+  inline long NameHeight = 0, BodyInNameHeight = -1; // the line whose dialogue was drawn in the plate's height (then no plate is drawn again) // the plate's font height, when the engine's in-order switch measures it (CharsInOrder)
   inline bool Kana(wchar_t c) { return (c >= 0x3041 && c <= 0x309f) || (c >= 0x30a0 && c <= 0x30ff); }
 
   // The drawn string is part of the line; ruby readings the stream carries inline (類たぐい for 類 with the reading
@@ -195,6 +223,76 @@ namespace MeguLitGdiHide
     return false;
   }
 
+  // CharsInOrder (Lock held exclusive): `c`, drawn under `height`, continues `text` (the current line, without its declared speaker) in
+  // order from that height's place: the character there drawn again (shadow, then body), or the next one past copies of it (a run
+  // such as ああああ or ――――), up to three other characters and twelve kana (an inline ruby reading, as PartOf) skipped; or two
+  // characters drawn one after the other that stand side by side in the line; or the line's first character (the page drawn again).
+  // Moves the place on a match; `resync` (inside SingleCharWindow, where the line itself decides) moves it to the next place of `c`
+  // even out of order.
+  inline bool InOrder(const std::wstring &text, wchar_t c, long height, long line, bool resync, DWORD now)
+  {
+    Order *o = nullptr;
+    for (auto &x : Orders)
+      if (x.height == height && x.line == line)
+        o = &x;
+    if (!o)
+    {
+      o = &Orders[0];
+      for (auto &x : Orders)
+        if (x.used < o->used)
+          o = &x;
+      *o = Order{height, line};
+    }
+    o->used = now;
+    wchar_t last = o->last;
+    o->last = c;
+    if (text.empty())
+      return false;
+    long pos = o->pos;
+    if (pos >= 0 && (size_t)pos < text.size() && text[pos] == c)
+      return o->steps >= Walked; // the same character again (shadow, then body)
+    if (pos >= 0 && (size_t)pos < text.size())
+    {
+      wchar_t run = text[pos];
+      for (size_t k = (size_t)pos + 1, other = 0, kana = 0; k < text.size(); k++)
+      {
+        if (text[k] == c)
+        {
+          return Placed(o, (long)k);
+        }
+        if (text[k] == run)
+          continue;
+        if (Kana(text[k]) ? ++kana > 12 : ++other > 3)
+          break;
+      }
+    }
+    if (last && pos >= 0)
+      for (size_t k = (size_t)pos + 1; k < text.size() && k <= (size_t)pos + 6; k++)
+        if (text[k] == c && text[k - 1] == last)
+        {
+          return Placed(o, (long)k);
+        }
+    size_t first = 0;
+    while (first < text.size() && Blank(text[first]))
+      first++;
+    if (first < text.size() && text[first] == c)
+    {
+      bool walked = o->steps >= Walked; // the page drawn again from its start: a height that walked the line still is the dialogue's
+      o->pos = (long)first;
+      o->steps = walked ? Walked : 1;
+      return walked;
+    }
+    if (resync)
+    {
+      size_t k = text.find(c, (size_t)(pos + 1));
+      if (k == std::wstring::npos)
+        k = text.find(c);
+      if (k != std::wstring::npos)
+        Placed(o, (long)k);
+    }
+    return false;
+  }
+
   // True when the string drawn now belongs to the selected dialogue line and must not be drawn.
   inline bool Skip(HDC hdc, const wchar_t *s, int n, const char *fn)
   {
@@ -214,7 +312,17 @@ namespace MeguLitGdiHide
     long line, height = 0;
     wchar_t open = 0, close = 0;
     bool named = Brackets(open, close), plate = false;
-    if (named)
+    // the engine's switch (Ciel): a single character drawn after the time window is still hidden when it continues the line in order;
+    // its height keeps the name plate's characters apart from the dialogue's place
+    bool inOrder = CharsInOrder && drawn.size() == 1;
+    if (inOrder)
+    {
+      TEXTMETRICW tm;
+      if (hdc && GetTextMetricsW(hdc, &tm))
+        height = tm.tmHeight;
+    }
+    bool exclusive = named || inOrder;
+    if (exclusive)
       AcquireSRWLockExclusive(&Lock);
     else
       AcquireSRWLockShared(&Lock);
@@ -223,28 +331,45 @@ namespace MeguLitGdiHide
     bool armed = now - LastFeed < ArmedFor;
     if (armed)
     {
+      std::wstring name, body, previousName, previousBody;
       if (named) // the engine declared its name brackets: the plate's name is not part of the line
       {
-        std::wstring name, body, previousName, previousBody;
         bool has = Split(Current, open, close, name, body);
         Split(Previous, open, close, previousName, previousBody);
         if (NameLine != line)
           NameLine = line, NamePos = 0;
         if (has && NamePos < name.size() && name.compare(NamePos, drawn.size(), drawn) == 0)
+        {
           NamePos += drawn.size(), plate = true; // the plate, drawn in order (a character or the whole name per call)
+          if (height > 0)
+            NameHeight = height;
+        }
         else if (has && drawn == name)
           plate = true; // the whole plate drawn again
+        else if (has && height > 0 && height == NameHeight && drawn.size() == 1 && NamePos > 0 && NamePos <= name.size() && name[NamePos - 1] == drawn[0] &&
+                 BodyInNameHeight != line && !WalkedHeight(height, line))
+          plate = true; // the plate's last character drawn again (shadow, then body)
+        else if (has && height > 0 && height == NameHeight && BodyInNameHeight != line && !WalkedHeight(height, line) && name.compare(0, drawn.size(), drawn) == 0)
+          NamePos = drawn.size(), plate = true; // the plate drawn again from its start in its own font (a menu closed), never the dialogue's
+        if (!plate && height > 0 && height == NameHeight)
+          BodyInNameHeight = line; // the dialogue in the plate's height: from here on a character of the name is the line's
         if (!plate)
           hit = (drawn.size() > 1 || now - LastFeed < SingleCharWindow) && (PartOf(body, drawn) || PartOf(previousBody, drawn));
       }
       else
         hit = (drawn.size() > 1 || now - LastFeed < SingleCharWindow) &&
               (PartOf(Current, drawn) || PartOf(Previous, drawn));
+      if (inOrder && !plate && check_embed_able(tp))
+      {
+        bool fresh = now - LastFeed < SingleCharWindow;
+        if (InOrder(named ? body : Current, drawn[0], height, line, fresh && hit, now) && !fresh)
+          hit = true;
+      }
       if (!hit && drawn.size() <= 10 && now - LastHide < RubyWindow && HiddenHeight > 0 &&
           std::all_of(drawn.begin(), drawn.end(), Kana))
         ruby = true;
     }
-    if (named)
+    if (exclusive)
       ReleaseSRWLockExclusive(&Lock);
     else
       ReleaseSRWLockShared(&Lock);
@@ -258,7 +383,7 @@ namespace MeguLitGdiHide
     if (!armed || !(hit || ruby) || !check_embed_able(tp))
       return false;
     TEXTMETRICW tm;
-    if (hdc && GetTextMetricsW(hdc, &tm))
+    if (!height && hdc && GetTextMetricsW(hdc, &tm))
       height = tm.tmHeight;
     if (ruby && !(height > 0 && height * 10 < HiddenHeight * 7))
       return false;
