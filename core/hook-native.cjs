@@ -551,7 +551,8 @@ class HookNative{
   const raw=m.text.replace(/<[^>]*>/g,''),k=HookNative.flat(raw),R=this.hookRecent||[],cur=R.length?R[R.length-1].key:'';if(cur.length<2||!k.includes(cur))return;
   const prev=R.length>=2?R[R.length-2].key:'';
   /* One wrapped sentence (TextRender during calibration) is still ADV. Start a page only when the other stream
-     demonstrably retains two distinct dialogue lines. An established page may then report its first new line alone. */
+     demonstrably retains two distinct dialogue lines. An established page may then report its first new line alone; a declared
+     page (page.textPages true) is established from its first line, so its other stream turns it from then on. */
   if(!P.pages){
    if(k===cur)return;
    const dialogue=raw.replace(/【[^】\n]*】/g,''),flatDialogue=HookNative.flat(dialogue);

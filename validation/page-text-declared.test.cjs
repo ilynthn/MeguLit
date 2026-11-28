@@ -2,7 +2,7 @@
 'use strict';
 /* dcc4bf37 follow-up (#1450): the page rules of core/page-text.cjs were a guess for every engine: a stream became a page stream only
    once it sent a page again, and any ADV engine whose stream happened to resend old lines was taken for one (Ciel, #1450). Now a game
-   whose text box is a page declares it (page.textPages true: CHAOS;CHILD), an ADV engine declares the opposite (false: Ciel), and the
+   whose text box is a page declares it (page.textPages true: CHAOS;CHILD, in its seed), an ADV engine declares the opposite (false: Ciel), and the
    guess is left to the ones that declare nothing. Replay: synthetic lines, one per click, no resend; core and the reader's page model
    (web/reader/modules/hook-reader.js) as shipped. */
 process.env.MEGULIT_RELAY_BASE??='off';
@@ -34,6 +34,8 @@ function replay(profile){const clock={now:1e6};const r=reader(clock),seen=[];
 
 test('a game that declares its text page (CHAOS;CHILD) keeps the page\'s lines from the first one, before any resend',()=>{
  const p=Profiles.profileFor({engine:'MAGES',title:'CHAOS;CHILD'});assert.equal(Profiles.get(p,'page.textPages',null),true);
+ /* declared in its verified seed (The Seed/mages/chaos-child), whose other settings stay */
+ assert.equal(p.seedStatus,'verified');assert.match(p.layers,/seed-game/);assert.equal(Profiles.get(p,'lang.ja.annotation',null),'ruby');
  const seen=replay(p);
  assert.deepEqual(seen[0],[]);
  assert.ok(seen.at(-1).length>=2,'the page keeps its earlier lines above the current one: '+JSON.stringify(seen.at(-1)));
