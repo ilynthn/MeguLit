@@ -44,7 +44,7 @@
 
 <br>
 
-<img src="docs/images/readme/home.jpg" width="900" alt="MeguLit 首页（演示数据）">
+<img src="docs/images/readme/home.jpg" width="900" alt="MeguLit 首页">
 
 </div>
 
@@ -115,7 +115,7 @@
 
 ## 功能预览
 
-下面的截图都是 MeguLit 自己的界面。首页和游戏库来自真实的游戏库，其余页面用演示数据，作品、文章和人名是虚构的
+下面的截图都是 MeguLit 自己的界面。首页、游戏库和学习页来自真实的使用数据，Alt+T 面板只有界面
 
 ### 首页
 
@@ -181,25 +181,17 @@ Anki 需要自己安装 Anki 和 AnkiConnect，MeguLit 可以一键装好 AnkiCo
 
 ### 文库
 
-<img src="docs/images/readme/novel.jpg" width="100%" alt="文库">
-
 在 MeguLit 里读日文轻小说和电子书：本地的 EPUB、PDF 放进书架，也能联网找书（内置「成为小说家」「哔哩轻小说」书源）。可以日中对照着读，右边是当前页的译文；点词也能查
 
 ### 日报
-
-<img src="docs/images/readme/daily.jpg" width="100%" alt="日报">
 
 每天一份：**Galgame** 新闻、**动画漫画**和**轻小说**三个分类，右边是从日本搜索趋势里挑出的 20 个每日热词，点一个词直接看释义和例句，也能做成 Anki 卡片
 
 ### 社区
 
-<img src="docs/images/readme/community.jpg" width="100%" alt="社区">
-
 登录账号后可以参与：**作品榜**有三张，按作品排名；**每周热词**和新收录单词只算实词；**交流**里可以发帖、回帖，也能提交「适配请求」。不登录也能看
 
 ### 传火碑
-
-<img src="docs/images/readme/torch.jpg" width="100%" alt="传火碑">
 
 一座石砌的 3D 教堂，碑立在中央，刻着为各部作品分享过校准的玩家署名。场景跟着电脑的时间走：白天有日光，黄昏点起火把，夜里有月光。滚轮拉近拉远，按住拖动换角度；离开页面就释放显存
 
@@ -432,16 +424,11 @@ GPL-3.0-or-later，见 [LICENSE](LICENSE)；第三方组件按各自许可证，
 <td><img src="docs/images/readme/learning-grammar.jpg" alt="Grammar"></td>
 </tr>
 <tr>
-<td><img src="docs/images/readme/learning-kana.jpg" alt="Kana"></td>
-<td><img src="docs/images/readme/novel.jpg" alt="Novel library"></td>
-</tr>
-<tr>
-<td><img src="docs/images/readme/daily.jpg" alt="Daily"></td>
-<td><img src="docs/images/readme/community.jpg" alt="Community"></td>
+<td colspan="2"><img src="docs/images/readme/learning-kana.jpg" alt="Kana"></td>
 </tr>
 </table>
 
-<sub>All screenshots are MeguLit's own interface. Home and Library show a real library; the other pages use invented demo data.</sub>
+<sub>All screenshots are MeguLit's own interface. They come from a real library and real learning data.</sub>
 
 ### Recently
 
@@ -510,11 +497,11 @@ GPL-3.0-or-later · [LICENSE](LICENSE) · [THIRD-PARTY.md](THIRD-PARTY.md)
 </tr>
 <tr>
 <td><img src="docs/images/readme/learning-kana.jpg" alt="五十音"></td>
-<td><img src="docs/images/readme/daily.jpg" alt="日報"></td>
+<td><img src="docs/images/readme/learning-grammar.jpg" alt="文法"></td>
 </tr>
 </table>
 
-<sub>スクリーンショットはすべて MeguLit 自身の画面です。ホームとライブラリは実際のライブラリ、ほかのページはデモ用の架空データです</sub>
+<sub>スクリーンショットはすべて MeguLit 自身の画面で、実際のライブラリと学習データです</sub>
 
 ### 最近の更新
 
