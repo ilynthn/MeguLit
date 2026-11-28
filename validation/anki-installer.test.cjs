@@ -1,4 +1,5 @@
 'use strict';
+process.env.MEGULIT_RELAY_BASE??='off';/* the service it starts never reaches the real relay (tools/no-live-relay.cjs) */
 const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),os=require('node:os'),path=require('node:path');
 const wait=async(m,phase)=>{for(let i=0;i<100;i++){if(m.status().phase===phase)return;await new Promise(r=>setTimeout(r,20));}};
 function fixture(t){
@@ -138,7 +139,7 @@ test('the install dialog shows the failed Anki directory and a way forward',asyn
  for(const [language,message] of Object.entries(messages)){
   document.documentElement.lang=language;
   const ask={addEventListener(_event,handler){this.onclick=handler;}},go={},line={},bar={querySelector:()=>({style:{}})};
-  const elements={'[data-install-ask]':ask,'[data-install-go]':go,'[data-install-state]':line,'.anki-install-bar':bar,'[data-connect]':{},'[data-launch]':{}};
+  const elements={'[data-install-ask]':ask,'[data-install-go]':go,'[data-install-state]':line,'.anki-install-bar':bar,'[data-connect]':{},'[data-launch]':{},'[data-reconnect]':{}};
   const querySelector=selector=>elements[selector]||null;
   const landing={matches:()=>true,classList:{add:noop,remove:noop},removeAttribute:noop,querySelector};
   const target={firstElementChild:landing,querySelector};

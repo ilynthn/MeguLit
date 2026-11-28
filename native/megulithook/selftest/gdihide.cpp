@@ -53,6 +53,50 @@ static HDC FontDC(int height)
   return dc;
 }
 static bool SkipW(HDC dc, const wchar_t *s) { return MeguLitGdiHide::Skip(dc, s, (int)wcslen(s), "TextOutW"); }
+static std::string Sjis(const wchar_t *s, int n)
+{
+  char out[512];
+  int m = WideCharToMultiByte(932, 0, s, n, out, sizeof out, nullptr, nullptr);
+  return std::string(out, m > 0 ? m : 0);
+}
+// A hook that hands over the whole line at once in Shift-JIS (LunaHook's Ciel hook: 【隼人】「もう、大丈夫なのか？」).
+static void FeedSjis(const ThreadParam &tp, const wchar_t *s)
+{
+  HookParam hp{0, 932};
+  std::string a = Sjis(s, (int)wcslen(s));
+  TextBuffer b{};
+  memcpy(b.data, a.data(), a.size());
+  b.size = a.size();
+  MeguLitGdiHide::Feed(tp, hp, b);
+}
+// The declaration HookBridge maps (native/HookBridge.cs SyncNameSpan): Local\MeguLitNameSpan-<pid> {magic 'MGNB', version 1, open, close}.
+#pragma pack(push, 4)
+struct SpanDecl
+{
+  DWORD magic, version;
+  wchar_t open, close;
+};
+#pragma pack(pop)
+// One character per TextOutA call, as Ciel draws its text window and its name plate.
+static bool CharA(HDC dc, wchar_t c)
+{
+  std::string a = Sjis(&c, 1);
+  return MeguLitGdiHide::SkipA(dc, a.data(), (int)a.size(), "TextOutA");
+}
+// Ciel's way, one line: the hook text (name in brackets, then the line), the plate drawn one character per call, then the line's
+// characters after the name. Returns how many of the line's characters were hidden; *plate how many of the plate's.
+static int CielLine(const ThreadParam &tp, HDC plateFont, HDC textFont, const wchar_t *hooked, const wchar_t *name, const wchar_t *line, int *plate)
+{
+  Sleep(450);
+  FeedSjis(tp, hooked);
+  *plate = 0;
+  for (const wchar_t *p = name; *p; p++)
+    *plate += CharA(plateFont, *p);
+  int hidden = 0;
+  for (const wchar_t *p = line; *p; p++)
+    hidden += CharA(textFont, *p);
+  return hidden;
+}
 
 int main()
 {
@@ -94,6 +138,60 @@ int main()
   MeguLitGdiHide::BlankChar(L'\x3042');
   MeguLitGdiHide::BlankChar(L'\x3044');
   Check(logs == before + 1, "the first blanked character of a new line is reported once");
+
+  // 2026-11-29 revert of #1436: a font-height rule for every engine let short strings of the line in another font be drawn (a
+  // wrapped tail, ruby, a second dialogue size showed through). Without an engine declaration the GDI hide decides by the text alone.
+  Sleep(450);
+  FeedChars(dialogue, L"「美咲も鷹也も、もう帰ろうよ」");
+  Check(SkipW(body, L"「美咲も鷹也も、もう帰ろうよ」"), "the line is hidden");
+  HDC other = FontDC(20);
+  Check(SkipW(other, L"美咲") && SkipW(other, L"よ」"), "short strings of the line in another font are hidden too (no font rule for every engine)");
+  // 2026-11-29 name plates, per engine (群友, a Ciel game: 「人名也会被隐藏」; the hook text carries the speaker as 【隼人】 before the line)
+  ThreadParam ciel{1, 0x43d1f7, 0, 0};
+  HDC name40 = FontDC(40), text48 = FontDC(48);
+  const wchar_t *q1 = L"「もう、大丈夫なのか？」";
+  int plate = 0, n = CielLine(ciel, name40, text48, L"【隼人】「もう、大丈夫なのか？」", L"隼人", q1, &plate);
+  Check(n == (int)wcslen(q1) && plate == 2, "an engine without a name declaration: unchanged, the plate's 隼人 is hidden with the line (the reader shows the speaker)");
+  // the engine profile declares hide.nameChannel 'inline' with hide.nameBrackets '【】' (core/profiles/engines/ciel.cjs): HookBridge maps it
+  wchar_t mapName[64];
+  swprintf_s(mapName, L"Local\\MeguLitNameSpan-%lu", GetCurrentProcessId());
+  HANDLE span = CreateFileMappingW(INVALID_HANDLE_VALUE, nullptr, PAGE_READWRITE, 0, sizeof(SpanDecl), mapName);
+  auto *decl = (SpanDecl *)MapViewOfFile(span, FILE_MAP_WRITE, 0, 0, sizeof(SpanDecl));
+  decl->magic = 0x424E474D;
+  decl->version = 1;
+  decl->open = L'【';
+  decl->close = L'】';
+  Sleep(1100); // the DLL looks for the declaration at most once a second
+  n = CielLine(ciel, name40, text48, L"【隼人】「もう、大丈夫なのか？」", L"隼人", q1, &plate);
+  Check(plate == 0, "declared 【】: the plate keeps 隼人");
+  Check(n == (int)wcslen(q1), "declared 【】: the line after the name is hidden");
+  const wchar_t *q2 = L"「隼人も、もう帰ろうよ」";
+  n = CielLine(ciel, name40, text48, L"　【美咲】\n「隼人も、もう帰ろうよ」", L"美咲", q2, &plate);
+  Check(plate == 0 && n == (int)wcslen(q2), "declared 【】: blanks and a line break around the name; a name the line itself says (隼人) stays hidden as the line's");
+  // the plate's characters are also in the line, or in the previous line (the speaker was just addressed by name)
+  n = CielLine(ciel, name40, text48, L"【美咲】「隼人も、もう帰ろうよ」", L"美咲", q2, &plate);
+  const wchar_t *q4 = L"「ああ」";
+  n = CielLine(ciel, name40, text48, L"【隼人】「ああ」", L"隼人", q4, &plate);
+  Check(plate == 0 && n == (int)wcslen(q4), "declared 【】: the plate keeps 隼人 although the previous line said 隼人");
+  const wchar_t *q5 = L"「隼人って呼んでくれ」";
+  n = CielLine(ciel, name40, text48, L"【隼人】「隼人って呼んでくれ」", L"隼人", q5, &plate);
+  Check(plate == 0 && n == (int)wcslen(q5), "declared 【】: the plate keeps 隼人 although its own line says 隼人, and that line is hidden whole");
+  const wchar_t *q6 = L"「人が多いね」";
+  n = CielLine(ciel, name40, text48, L"【真人】「人が多いね」", L"真人", q6, &plate);
+  Check(plate == 0 && n == (int)wcslen(q6), "declared 【】: one kanji shared with the line (人) stays on the plate");
+  // not a speaker the way the reader splits one: the whole line is the line's
+  const wchar_t *q7 = L"【注意】この作品はフィクションです";
+  n = CielLine(ciel, name40, text48, q7, L"", q7, &plate);
+  Check(n == (int)wcslen(q7), "declared 【】: 【注意】 followed by narration is not a speaker, the whole line is hidden (as the reader shows it whole)");
+  n = CielLine(ciel, name40, text48, L"【注意は大事だ", L"", L"【注意は大事だ", &plate);
+  Check(n == (int)wcslen(L"【注意は大事だ"), "declared 【】: an unclosed bracket leaves the whole line to hide (nothing of the text is swallowed)");
+  n = CielLine(ciel, name40, text48, L"そう思って、耳を澄まそうとする。", L"", L"そう思って、耳を澄まそうとする。", &plate);
+  Check(n == (int)wcslen(L"そう思って、耳を澄まそうとする。"), "declared 【】: a narration line without a name is hidden whole");
+  decl->open = 0;
+  n = CielLine(ciel, name40, text48, L"【隼人】「もう、大丈夫なのか？」", L"隼人", q1, &plate);
+  Check(plate == 2, "the declaration withdrawn: unchanged behaviour again");
+  UnmapViewOfFile(decl);
+  CloseHandle(span);
   printf("%d failure(s)\n", failures);
   return failures;
 }

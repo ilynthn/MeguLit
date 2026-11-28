@@ -30,6 +30,16 @@ test('hook DLL: GDI functions skip only matched dialogue and otherwise pass thro
  const e=read('native/megulithook/embed_util.cc');
  assert.match(e,/if \(hp\.embed_hook_font\)\s*\{\s*MeguLitGdiHide::FontWanted = true;\s*attachFunction\(hp\.embed_hook_font\);/,'font switching only when an embed hook asked for it, as before');
  for(const f of ['build-x86.cmd','build-x64.cmd'])assert.match(read('native/megulithook/'+f),/for %%F in \(MeguLitGdiHide\.h (MeguLitDrawSkip\.h )?(MeguLitMarks\.h )?(MeguLitEmbedWait\.h )?texthook\.cc hijackfuns\.cc embed_util\.cc( main\.cc)?( veh_hook\.cpp)?( hookfinder\.cc)?( enginecontrol\.cpp)?\) do copy \/y/,f);});
+test('name plates, per engine: only an engine whose profile declares name brackets has its leading bracketed name left out of the hide; the self-test runs in CI',()=>{
+ const h=read('native/megulithook/MeguLitGdiHide.h');
+ assert.ok(h.includes('bool named = Brackets(open, close)')&&h.includes('if (named)'),'the name rule runs only when the engine declared it');
+ assert.ok(h.includes('L"Local\\\\MeguLitNameSpan-%lu"'));
+ const b=read('native/HookBridge.cs');
+ assert.ok(b.includes('SetNameBrackets(d!=null&&d.TryGetValue("nameBrackets",out av)?av as string:null);')&&b.includes('"Local\\\\MeguLitNameSpan-"+Pid'),'HookBridge maps the declared brackets from the profile');
+ const builds=JSON.parse(read('native/native-builds.json'));
+ assert.ok(builds.find(n=>n.name==='fontprobe'&&n.ci===true).selftests.includes('native/megulithook/selftest/run-gdihide.cmd'),'CI runs the GDI hide self-test');
+ const s=read('native/megulithook/selftest/gdihide.cpp');
+ for(const name of ['an engine without a name declaration: unchanged','declared 【】: the plate keeps 隼人','declared 【】: an unclosed bracket leaves the whole line to hide','the declaration withdrawn: unchanged behaviour again'])assert.ok(s.includes(name),name);});
 test('host: probe on selection, hide-only only after the DLL reports a hidden string',()=>{
  const b=read('native/HookBridge.cs');
  assert.ok(b.includes('static bool Armed(Candidate c){return c!=null&&(c.embed||c.gdiProbe);}'));

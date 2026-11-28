@@ -5,26 +5,30 @@
    together to a second row on the right. The real web/ UI runs in headless Edge. Skipped without Edge. */
 const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),os=require('node:os'),path=require('node:path');
 const {startService,startWeb,startEdge}=require('./library-views-perf.cjs');
-const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+const sleep=ms=>new Promise(r=>setTimeout(r,ms)),CI=!!(process.env.CI||process.env.GITHUB_ACTIONS);
 const hasEdge=[process.env.MEGULIT_EDGE,'C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe','C:\\Program Files\\Microsoft\\Edge\\Application\\msedge.exe'].some(p=>p&&fs.existsSync(p));
 const PROBE=err=>`(async()=>{const old=document.querySelector('#reader-notice [data-reader-diagnostics]');old&&old.remove();window.__megulitTest.readerNotice(${JSON.stringify(err)},2);await new Promise(r=>setTimeout(r,300));
  const p=document.querySelector('#reader-notice'),q=n=>n.getBoundingClientRect(),lines=n=>Math.round(q(n).height/parseFloat(getComputedStyle(n).lineHeight==='normal'?parseFloat(getComputedStyle(n).fontSize)*1.4:getComputedStyle(n).lineHeight));
  const title=p.querySelector('.reader-notice-title'),buttons=[...p.querySelectorAll('.reader-notice-actions>button')];
  return {panel:q(p).toJSON(),title:q(title).toJSON(),titleH:title.scrollHeight,fs:parseFloat(getComputedStyle(title).fontSize),detail:p.querySelector('.reader-notice-detail').textContent,tip:p.title,
   buttons:buttons.map(b=>({r:q(b).toJSON(),ws:getComputedStyle(b).whiteSpace,fit:b.scrollWidth<=b.clientWidth+1,fs:parseFloat(getComputedStyle(b).fontSize)}))};})()`;
-test('reader notice: one-line title and buttons, readable message, buttons wrap together on a narrow window',{skip:!hasEdge&&'Edge not installed',timeout:180000},async()=>{
+test('reader notice: one-line title and buttons, readable message, buttons wrap together on a narrow window',{skip:!hasEdge&&'Edge not installed',timeout:CI?400000:180000},async()=>{
  const temp=fs.mkdtempSync(path.join(process.env.MEGULIT_WORK||os.tmpdir(),'megulit-reader-notice-'));const root=path.join(temp,'root');fs.mkdirSync(root);
  const service=startService(root);let web,cdp;
  // Let the app finish its initial reader health check before injecting the errors under test.
  const startupError='READER_NATIVE_MISSING';
- try{web=await startWeb({call:request=>request.action==='reader_status'?{error:startupError}:service.call(request)});cdp=await startEdge(path.join(temp,'edge'));
+ try{web=await startWeb({warm:service.warm,call:request=>request.action==='reader_status'?{error:startupError}:service.call(request)});cdp=await startEdge(path.join(temp,'edge'));
+  /* a cold first service read on a loaded runner outlasts the page's 12 s limit (app.js api) and start() stops on the loading screen,
+     so the notice never mounts: warm the service first, and if start() still failed press its retry like a user would */
+  await service.call({action:'home'});
   const url=`http://127.0.0.1:${web.address().port}/#%7B%7D`;
   const navigation=await cdp.send('Page.navigate',{url});
   assert.ok(!navigation.errorText,`Home navigation failed (${navigation.errorText})`);
   let state;
-  for(const deadline=Date.now()+45000;Date.now()<deadline;){
-   state=await cdp.evaluate(`({href:location.href,readyState:document.readyState,hasTest:!!window.__megulitTest,title:document.querySelector('#reader-notice')?.title||''})`).catch(()=>null);
+  for(const deadline=Date.now()+(CI?120000:45000);Date.now()<deadline;){
+   state=await cdp.evaluate(`({href:location.href,readyState:document.readyState,hasTest:!!window.__megulitTest,retry:!!document.querySelector('#startup-retry'),title:document.querySelector('#reader-notice')?.title||''})`).catch(()=>null);
    if(state?.href===url&&state.hasTest&&state.title===startupError)break;
+   if(state?.retry)await cdp.evaluate(`document.querySelector('#startup-retry').click()`).catch(()=>{});
    await sleep(100);
   }
   assert.equal(state?.hasTest&&state?.title===startupError,true,`initial reader status displayed (${JSON.stringify(state)})`);

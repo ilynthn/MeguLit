@@ -344,10 +344,6 @@ function deleteWord(db,id) {
   return {deleted:id};
 }
 // E280: after a Japanese import (or its undo) the game starts from the Japanese program (or the translated one again).
-/* 2026-11-15 (night test, 死に逝く君 汉化硬盘版): turning a Chinese overlay off keeps the same program, so the record still said
-   contentLanguage zh and the launch was refused with JAPANESE_EXECUTABLE_REQUIRED right after 恢复日文 succeeded. A restore that
-   changed files marks the program on record as the Japanese original; its undo marks it translated again. */
-const changedFiles=r=>!!r&&((r.removed|0)+(r.replaced|0)+(r.added|0)+(r.imported|0))>0;
 function importedExecutable(db,id,file,language){
   if(language==='ja'){require('./game-language.cjs').originalExecutable(db,id,root,'select',file);}
   const row=db.prepare('SELECT original FROM games WHERE id=?').get(id),original=JSON.parse(row?.original||'{}'),lib=original.library||{};
@@ -425,17 +421,17 @@ async function dispatch(request,runtime=null) {
     if(['story_list','story_graph','story_image'].includes(request.action))return await require('./story-progress.cjs').handle(db,root,request);
     /* E563 probe → desensitized upload → adapter packs (services/adapter-actions.cjs) */
     if(String(request.action).startsWith('adapter_'))return await require('./adapter-actions.cjs').handle(db,root,request,runtime);
+    /* jp_ / anki_ / seed_ actions live in their own files: a change to one group does not touch this switch */
+    if(String(request.action).startsWith('jp_'))return await require('./japanese-actions.cjs').handle(db,root,request,runtime,{require,fs,path,spawn,importedExecutable,scriptActivity,enableRestoredTranslation,pairRestoredTranslation});
+    if(String(request.action).startsWith('anki_'))return await require('./anki-actions.cjs').handle(db,root,request,runtime,{require,path,store,findAnki});
+    if(String(request.action).startsWith('seed_'))return await require('./seed-actions.cjs').handle(db,root,request,runtime,{require});
     switch(request.action) {
-      case 'anki_sync':{
-        const {AnkiSync,pickEntry}=require('./anki-sync.cjs'),{Anki}=require('../core/anki.cjs');const config=store.readJSON(path.join(root,'data','config','v4-preferences.json'));
-        const result=await new AnkiSync({db,anki:new Anki(),config,resolveEntry:async(text,reading)=>{if(!runtime)return null;const result=await runtime.learning().request('lookup_exact',{text,start:0,end:[...text].length},'zh');return pickEntry(result.entries,text,reading,result);}}).run();runtime?.emit('reader-event',{type:'word-status-changed'});return result;
-      }
       case 'set_word_status':{const id=Number(request.id),status=Number(request.status);if(!Number.isSafeInteger(id)||!Number.isInteger(status)||status<0||status>4)throw Error('INVALID_WORD_STATUS');if(!db.prepare('UPDATE vocabulary SET status=? WHERE id=?').run(status,id).changes)throw Error('WORD_NOT_FOUND');runtime?.emit('reader-event',{type:'word-status-changed'});return {id,status};}
       case 'library_scan':case 'library_find_steam':case 'reader_bootstrap':if(!runtime)throw Error('PERSISTENT_RUNTIME_REQUIRED');return runtime.call(request);
-      case 'reader_status':case 'reader_health':case 'reader_detach':case 'reader_attach':case 'reader_message':case 'reader_invoke':case 'model_status':case 'model_download':case 'model_cancel':case 'pack_status':case 'pack_download':case 'pack_cancel':case 'local_start':case 'local_stop':case 'runtime_download':case 'runtime_cancel':case 'speakers':case 'speakers_cached':case 'speech_preview':case 'sentence_voice':case 'sentence_voice_has':case 'kana_speak':case 'tokenize':case 'translate_preview':
+      case 'reader_status':case 'reader_health':case 'reader_detach':case 'reader_attach':case 'reader_message':case 'reader_invoke':case 'model_status':case 'model_download':case 'model_cancel':case 'pack_status':case 'pack_download':case 'pack_cancel':case 'local_start':case 'local_stop':case 'runtime_download':case 'runtime_cancel':case 'speakers':case 'speakers_cached':case 'speech_status':case 'speech_preview':case 'sentence_voice':case 'sentence_voice_has':case 'kana_speak':case 'tokenize':case 'translate_preview':
         if(!runtime)throw Error('PERSISTENT_RUNTIME_REQUIRED');return await runtime.call(request);
       case 'home': try{require('./import-source.cjs').backfill(db);}catch{}return store.home(db,root);
-      case 'novel_shelf':case 'novel_scan':case 'novel_import':case 'novel_detail':case 'novel_chapter':case 'novel_find':case 'novel_online_search':case 'novel_online_save':case 'novel_online_clear':case 'novel_online_reviews':case 'novel_image':case 'novel_remove':case 'novel_progress':case 'novel_progress_save':case 'novel_bookmarks':case 'novel_bookmark_add':case 'novel_bookmark_remove':case 'novel_event':case 'novel_excerpts':case 'novel_excerpt_add':case 'novel_excerpt_remove':case 'novel_excerpt_translate':case 'novel_annotate':case 'novel_lookup':case 'novel_save_word':case 'novel_pdf':case 'novel_source_config':case 'novel_source_cover':case 'novel_source_open':case 'novel_source_detail':case 'novel_source_download_start':case 'novel_source_download_status':case 'novel_source_import':case 'novel_source_test':case 'novel_discover':case 'novel_search':return await require('./novel/index.cjs').dispatch(request,{db,root,runtime});
+      case 'novel_shelf':case 'novel_scan':case 'novel_import':case 'novel_detail':case 'novel_chapter':case 'novel_find':case 'novel_online_search':case 'novel_online_save':case 'novel_online_clear':case 'novel_online_reviews':case 'novel_image':case 'novel_remove':case 'novel_progress':case 'novel_progress_save':case 'novel_bookmarks':case 'novel_bookmark_add':case 'novel_bookmark_remove':case 'novel_event':case 'novel_excerpts':case 'novel_excerpt_add':case 'novel_excerpt_remove':case 'novel_excerpt_translate':case 'novel_annotate':case 'novel_lookup':case 'novel_save_word':case 'novel_pdf':case 'novel_source_config':case 'novel_source_cover':case 'novel_source_open':case 'novel_source_detail':case 'novel_source_download_start':case 'novel_source_download_status':case 'novel_source_import':case 'novel_web_config':case 'novel_web_test':case 'novel_web_search':case 'novel_web_work':case 'novel_web_pair':case 'novel_web_chapter':case 'novel_web_open':case 'novel_source_test':case 'novel_discover':case 'novel_search':return await require('./novel/index.cjs').dispatch(request,{db,root,runtime});
       case 'game_shots':case 'game_shot':{const game=db.prepare('SELECT executable FROM games WHERE id=? AND removed_at IS NULL').get(String(request.id));if(!game)throw Error('GAME_NOT_FOUND');const shots=require('./scene-shots.cjs');
         return request.action==='game_shots'?{items:shots.list(root,game.executable)}:shots.read(root,game.executable,String(request.file||''));}
       case 'game_cgs':case 'game_cg':{const game=db.prepare('SELECT executable FROM games WHERE id=? AND removed_at IS NULL').get(String(request.id));if(!game)throw Error('GAME_NOT_FOUND');const cg=require('./game-cg.cjs');
@@ -509,77 +505,6 @@ async function dispatch(request,runtime=null) {
         const row=db.prepare('SELECT original FROM games WHERE id=?').get(id);
         return {...result,patch:result.changed?await pairRestoredTranslation(id,runtime):false,localeJapanese:JSON.parse(row?.original||'{}').library?.localeMode==='japanese'};}
       // E237 Japanese restore (Tools page): list library games that ship Japanese data, then apply or undo per game.
-      /* E590 automatic Japanese: notices, global and per-game switch, status, undo */
-      case 'jp_auto_notices':{const ja=require('../core/japanese-auto.cjs');return ja.takeNotices(root).map(n=>({...n,title:db.prepare('SELECT title FROM games WHERE id=?').get(n.id)?.title||''}));}
-      case 'jp_auto_get':return {enabled:require('../core/japanese-auto.cjs').read(root).enabled};
-      case 'jp_auto_set':{const ja=require('../core/japanese-auto.cjs');if(request.id!=null){ja.setGameOff(root,String(request.id),request.off===true);return {ok:true};}return ja.setEnabled(root,request.enabled!==false);}
-      case 'jp_auto_status':case 'jp_auto_undo':{const id=String(request.id),row=db.prepare('SELECT executable FROM games WHERE id=? AND removed_at IS NULL').get(id);if(!row?.executable)throw Error('GAME_NOT_FOUND');const dir=path.dirname(row.executable),ja=require('../core/japanese-auto.cjs');
-       if(request.action==='jp_auto_status')return ja.status(root,id,dir,{executable:row.executable,...require('./japanese-restore-options.cjs').forExecutable(row.executable)});return require('./embedded-japanese-jobs.cjs').runLegacy(id,dir,{operation:'undo',requestId:request.requestId},async()=>{if(require('../core/japanese-restore.cjs')._internal.gameRunning(dir))throw Error('GAME_RUNNING');const result=ja.undo(root,id,dir,{options:require('./japanese-restore-options.cjs').forExecutable(row.executable)});runtime?.reader?.refreshTextSource?.();return result;});}
-      case 'jp_restore_scan':case 'jp_restore_scan_status':case 'jp_restore_scan_cancel':{
-       const id=String(request.id),row=db.prepare('SELECT executable FROM games WHERE id=? AND removed_at IS NULL').get(id);if(!row?.executable)throw Error('GAME_NOT_FOUND');
-       const jobs=require('./embedded-japanese-jobs.cjs');
-       const query={jobId:request.jobId?String(request.jobId):undefined,requestId:request.requestId?String(request.requestId):undefined,retireIfMissing:request.retireIfMissing===true,operation:request.operation};
-       if(request.action==='jp_restore_scan_status')return jobs.status(id,query);
-       if(request.action==='jp_restore_scan_cancel')return jobs.cancel(id,query);
-       return jobs.start(id,path.dirname(row.executable),{requestId:String(request.requestId||'')});}
-      case 'jp_restore_list':{const fs=require('node:fs'),path=require('node:path');return db.prepare('SELECT id,title,executable FROM games WHERE removed_at IS NULL ORDER BY title').all().map(g=>{const dir=g.executable?path.dirname(g.executable):'';let hint='';try{if(dir&&(fs.existsSync(path.join(dir,'.megulit-japanese'))||fs.existsSync(path.join(dir,'.megulit-japanese-import'))))hint='applied';else if(dir&&require('../core/japanese-import.cjs').translatedOnly(dir,g.executable))hint='translated';else if(dir&&fs.existsSync(path.join(dir,'dat'))&&fs.readdirSync(path.join(dir,'dat')).some(f=>/\.dbs$/i.test(f)))hint='candidate';else if(dir&&fs.readdirSync(dir).some(n=>/^(scene|gameexe)(jp|ja|en|zh|cn|tw)?\.(pck|dat)$/i.test(n)||/_(jp|ja)\.(xp3|pck|arc|dat)$/i.test(n)))hint='unsupported';}catch{}return dir?{id:g.id,title:g.title,hint:hint||'import',dir:dir.toLowerCase()}:null;}).filter(Boolean).filter((g,i,all)=>all.findIndex(o=>o.dir===g.dir)===i).map(({dir,...g})=>g);}
-      case 'jp_restore_steam':case 'jp_restore_detect':case 'jp_restore_apply':case 'jp_restore_undo':case 'jp_import_apply':case 'jp_import_preview':case 'jp_import_cancel':case 'jp_import_reveal':{const id=String(request.id),row=db.prepare('SELECT executable FROM games WHERE id=? AND removed_at IS NULL').get(id);if(!row?.executable)throw Error('GAME_NOT_FOUND');const dir=require('node:path').dirname(row.executable),jr=require('../core/japanese-restore.cjs'),ji=require('../core/japanese-import.cjs');
-       if(request.action==='jp_restore_apply'&&request.embedded===true)return require('./embedded-japanese-jobs.cjs').start(id,dir,{operation:'restore',requestId:String(request.requestId||''),scanToken:String(request.scanToken||''),onDone:result=>{
-        result.patch=false;
-        if(result.already)return;
-        const provider=require('./embedded-japanese.cjs').provider(dir);
-        result.patch=enableRestoredTranslation({hasPairs:provider?.hasLocalPairs?.()===true,embedded:true},runtime);
-       }});
-       const jobService=require('./embedded-japanese-jobs.cjs'),knownRequest=request.action==='jp_restore_undo'?jobService.known(id,request.requestId):null;
-       if(request.action==='jp_restore_undo'&&(require('./embedded-japanese.cjs').manifest(dir)||knownRequest&&!knownRequest.legacy&&knownRequest.operation==='undo'))return jobService.start(id,dir,{operation:'undo',requestId:String(request.requestId||''),onDone:()=>runtime?.reader?.refreshTextSource?.()});
-       const perform=async()=>{
-       /* E525 Steam store languages (cached by the Chinese-build guide, fetched in the background when missing) */
-       const steamApp=require('../core/game-language-switch.cjs')._internal.steamApp(dir),lsOptions=require('./japanese-restore-options.cjs').forExecutable(row.executable);/* engine-draw (Artemis): this game's diff asks the game to draw its own Chinese track under the Japanese */try{const g=db.prepare('SELECT engine,title FROM games WHERE id=?').get(id)||{},P=require('../core/profiles/index.cjs'),pr=P.profileFor({exe:row.executable,engine:g.engine,title:g.title});if(P.get(pr,'draw.embed',false)===true&&P.get(pr,'draw.embedTranslation',true)!==false)lsOptions.bilingual='cn';}catch{}if(steamApp){try{const net=require('./cn-version-guide.cjs').online(root,{appid:steamApp.appid});if(net.state==='done'&&typeof net.steamJapanese==='boolean')lsOptions.steamJapanese=net.steamJapanese;}catch{}}
-       if(request.action==='jp_restore_steam'){if(!steamApp)throw Error('NOT_STEAM');const child=spawn('explorer.exe',['steam://nav/games/details/'+steamApp.appid],{windowsHide:true,detached:true,stdio:'ignore'});child.on('error',()=>{});child.unref();return {ok:true,appid:steamApp.appid};}
-       /* E280 Chinese-only packages: say so, and import the script archives from a Japanese original the user points at */
-       const imported=ji.detect(dir,row.executable),jio=require('../core/japanese-import-original.cjs'),generic=jio.readManifest(dir)?.adapter===jio.ADAPTER;
-       /* E328 after the game is switched to Japanese, the files moved aside are the translation patch: build the
-          zero-latency translation from them at once and report whether it worked */
-       const withPatch=async r=>({...r,patch:await pairRestoredTranslation(id,runtime)});
-       /* E327 import from a Japanese original the user has: folder, program or archive; preview first, then apply */
-       if(request.action==='jp_import_preview'){
-        if(request.discoverArchive===true)return jio.discoverArchive(dir,row.executable);
-        return imported?.state==='importable'&&/\.exe$/i.test(String(request.source||''))?
-         ji.preview(dir,row.executable,String(request.source||'')):jio.preview(dir,String(request.source||''),row.executable);
-       }
-       if(request.action==='jp_import_cancel'){jio.cleanup(dir);return {ok:true};}
-       /* E339: show the .iso made from an installer disc in Explorer (selected, not opened) */
-       if(request.action==='jp_import_reveal'){const file=require('node:path').resolve(String(request.path||''));if(!/\.iso$/i.test(file)||!fs.existsSync(file))throw Error('IMPORT_SOURCE_MISSING');const child=spawn('explorer.exe',['/select,'+file],{windowsHide:true,detached:true,stdio:'ignore'});child.on('error',()=>{});child.unref();return {ok:true};}
-       if(request.action==='jp_import_apply'&&(imported?.state!=='importable'||request.archiveToken||!/\.exe$/i.test(String(request.source||'')))){
-        const beforeWrite=()=>{if(jr._internal.gameRunning(dir))throw Error('GAME_RUNNING');};
-        beforeWrite();
-        return jio.apply(dir,String(request.source||''),row.executable,{archiveToken:request.archiveToken,beforeWrite}).then(r=>{
-         if(r.archive){let patch=false;try{runtime?.reader?.refreshTextSource?.();const paired=jio.localArchive(row.executable);
-          patch=scriptActivity({hasPairs:paired?.coverage.paired>0,perGame:true}).active;}catch{}
-          return {...r,patch};}
-         try{r.sourceHidden=require('./import-source.cjs').link(db,id,String(request.source||'')).length;}catch{}
-         if(r.separate){importedExecutable(db,id,r.exe,'ja');return withPatch(r);}
-         if(r.exe&&require('node:path').basename(r.exe).toLowerCase()!==require('node:path').basename(row.executable).toLowerCase())importedExecutable(db,id,r.exe,'ja');else if(changedFiles(r))importedExecutable(db,id,row.executable,'ja');return withPatch(r);
-        });}
-       if(request.action==='jp_restore_undo'&&generic){if(jr._internal.gameRunning(dir))throw Error('GAME_RUNNING');const r=jio.restore(dir);if(!r.archive&&!r.skipped.length)importedExecutable(db,id,r.exe&&r.exe.toLowerCase()!==row.executable.toLowerCase()?r.exe:row.executable,'zh');return r;}
-       if(request.action==='jp_restore_detect'){
-        const archive=generic&&jio.archiveManifest(dir);
-        if(archive)return {state:'imported',archive:true,verified:!!jio.localArchive(row.executable,archive),coverage:archive.coverage};
-        const r=jr.detect(dir,lsOptions);if(imported&&(imported.state==='imported'||['none','unsupported'].includes(r.state)))return imported;
-        if(r.state==='already'&&r.adapter==='siglus-dbs')return {...r,state:'resources'};
-        /* Cached script indexes and reading history cannot establish what the selected launcher loads now. */
-        if(['none','unsupported'].includes(r.state)){const tl=require('../core/translated-launcher.cjs').inspect(row.executable);if(tl.translated)return {state:'translated',executable:row.executable,original:tl.original};}
-        return r;}
-       if(request.action==='jp_import_apply'){if(jr._internal.gameRunning(dir))throw Error('GAME_RUNNING');const r=ji.apply(dir,row.executable,request.source);importedExecutable(db,id,r.exe,'ja');try{r.sourceHidden=require('./import-source.cjs').link(db,id,String(request.source||'')).length;}catch{}return withPatch(r);}
-       if(request.action==='jp_restore_undo'&&imported?.state==='imported'){if(jr._internal.gameRunning(dir))throw Error('GAME_RUNNING');const r=ji.restore(dir);if(!r.skipped.length)importedExecutable(db,id,r.exe,'zh');return r;}
-       /* E595 a Chinese patch over the release: turned off by the import's backed-up remove step (undo = jp_restore_undo) */
-       if(request.action==='jp_restore_apply'&&jr.detect(dir,lsOptions).adapter==='overlay-patch'){if(jr._internal.gameRunning(dir))throw Error('GAME_RUNNING');return jio.apply(dir,dir,row.executable).then(r=>{if(changedFiles(r))importedExecutable(db,id,r.exe||row.executable,'ja');return withPatch({...r,applied:r.imported,cells:0});});}
-       return request.action==='jp_restore_apply'?withPatch(jr.apply(dir,lsOptions)):jr.restore(dir,lsOptions);
-       };
-       if(!['jp_restore_apply','jp_restore_undo','jp_import_apply'].includes(request.action))return perform();
-       return jobService.runLegacy(id,dir,{operation:request.action==='jp_restore_undo'?'undo':'restore',requestId:request.requestId},async()=>{
-        const result=await perform();if(request.action==='jp_restore_undo')runtime?.reader?.refreshTextSource?.();return result;
-       });}
       case 'game_cover':return require('./game-cover.cjs').setCover(db,root,String(request.id),request.path);
       /* E362 adaptation overview + one-click diagnostic package (built locally; shown to the user before any upload) */
       case 'adaptation_overview':return require('./adaptation-overview.cjs').overview(db,root);
@@ -590,17 +515,9 @@ async function dispatch(request,runtime=null) {
       case 'diagnostics_build_all':return require('./diagnostics.cjs').buildAll(root,db,{version:String(request.version||'').slice(0,40)}); /* E394 whole-app package from About */
       case 'logs_export_desktop':return require('./log-export.cjs').exportToDesktop(root,db,{problem:String(request.problem||''),version:String(request.version||'').slice(0,40)}); /* 提取日志: whole-app package on the desktop for the QQ group */
       case 'logs_export_reveal':{const file=require('./log-export.cjs').ownExport(request.path);const child=spawn('explorer.exe',['/select,'+file],{windowsHide:true,detached:true,stdio:'ignore'});child.on('error',()=>{});child.unref();return {ok:true};}
-      case 'seed_stats':return require('./seed-stats.cjs').stats(root); /* The Seed live counts for the About page, null when the relay does not answer */
       case 'library_developers':return require('./nsfw.cjs').developers(db,root);
       case 'game_developer':return await require('./nsfw.cjs').developerOf(db,root,String(request.id||''));
       case 'nsfw_state':return await require('./nsfw.cjs').state(db,root,{wait:request.wait===true});
-      case 'seed_catalog':return await require('./seed-catalog.cjs').catalog(root); /* The Seed catalog page: the seeded games with VNDB names and developers */
-      case 'seed_catalog_engines':return await require('./seed-catalog.cjs').engineCounts(root);
-      case 'seed_catalog_engine':return await require('./seed-catalog.cjs').enginePage(root,request.engine,request.page);
-      case 'seed_logo':return await require('./seed-logo.cjs').logo(root,String(request.pid||''));
-      case 'seed_producer':return await require('./seed-producer.cjs').producer(root,String(request.pid||''),{moegirl:require('./info-source.cjs').forRoot(root,String(request.locale||''))});
-      case 'seed_producer_open':return require('./seed-producer.cjs').open(root,String(request.pid||''),String(request.kind||''));
-      case 'seed_cover':return await require('./seed-catalog.cjs').cover(root,String(request.vndb||''),{nsfw:request.nsfw===true,resolveMissing:request.resolveMissing===true});
       case 'yui_consent':return {enabled:require('./yui.cjs').enabled(root)};
       case 'yui_consent_set':return require('./yui.cjs').setEnabled(root,request.enabled);
       case 'feedback_send':return require('./feedback.cjs').send(root,{kind:String(request.kind||''),text:String(request.text||''),contact:String(request.contact||''),lang:String(request.lang||'zh'),version:String(request.version||'')}); /* E394 in-app feedback through the relay */
@@ -621,6 +538,9 @@ async function dispatch(request,runtime=null) {
       case 'settings_get':return new(require('./settings.cjs').Settings)(root).get(String(request.profile||''));
       case 'settings_save':{const libraryOnlyBefore=request.scope==='library'?runtime?.libraryOnly?.():undefined;const leaving=request.scope==='online'&&request.values?.leaderboardEnabled===false&&require('./leaderboard.cjs').config(root).enabled;const settings=new(require('./settings.cjs').Settings)(root),/* issue 800: the page sends every field; the running work drops its sizes only when the global ones changed */sizesBefore=request.scope==='text'&&!request.profile?settings.read('text'):undefined;const result=settings.save({scope:request.scope,values:request.values,appendFolders:request.appendFolders===true,profile:String(request.profile||'')});await runtime?.settingsSaved({...request,sizesBefore,libraryOnlyBefore});if(leaving)await require('./leaderboard.cjs').leave(root).catch(()=>{});return leaving?new(require('./settings.cjs').Settings)(root).get(String(request.profile||'')):result;}
       /* E415 每日 page: Galgame news and hot words from the relay (services/daily.cjs) */
+      /* 2026-11-28 排行榜 · 作品榜: Galgame / light novel / otome rankings from the relay (services/charts.cjs) */
+      case 'charts_view':return await require('./charts.cjs').view(root,db,{board:String(request.board||''),source:String(request.source||'')});
+      case 'charts_open':{const url=String(request.url||'');if(!require('./charts.cjs').canOpen(url))throw Error('URL_NOT_ALLOWED');const child=spawn('explorer.exe',[new URL(url).href],{windowsHide:true,detached:true,stdio:'ignore'});child.on('error',()=>{});child.unref();return {opened:true};}
       case 'daily_view':return await require('./daily.cjs').view(root,db,{runtime,force:request.force===true});
       case 'daily_article':return await require('./daily.cjs').article(root,String(request.link||''),{runtime});
       case 'daily_translate':return await require('./daily.cjs').translate(root,runtime,request.texts,String(request.target||'zh'),{withEngine:true});
@@ -667,31 +587,7 @@ async function dispatch(request,runtime=null) {
       case 'leaderboard_library':return require('./leaderboard.cjs').libraryTitles(db);
       case 'leaderboard_leave':return await require('./leaderboard.cjs').leave(root);
       case 'save_key':return new(require('./settings.cjs').Settings)(root).saveKey({provider:request.provider,baseUrl:request.baseUrl,apiKey:request.apiKey});
-      case 'anki_find':return {path:findAnki(runtime)};
-      /* 2026-11-12 one-click Anki: download the official installer, install it, add AnkiConnect, start and connect */
-      case 'anki_install':return require('../core/anki-installer.cjs').start(root,{runtime});
       case 'windows_feature_install':{const feature=neededFeature.get(String(request.id||''))||'DirectPlay';const r=await require('../core/windows-features.cjs').install(feature);neededFeature.delete(String(request.id||''));return r;}
-      case 'anki_install_status':return require('../core/anki-installer.cjs').status();
-      case 'anki_install_connect':return await require('../core/anki-process.cjs').installAnkiConnect(process.env,{locate:()=>findAnki(runtime)});
-      case 'anki_connect_status':return {installed:require('../core/anki-process.cjs').ankiConnectInstalled()};
-      case 'anki_launch':{const runner=runtime.ankiProcess(),hide=!!runtime.config().ankiHidden;if(String(request.reason||'')==='ANKI_PORT_TAKEN')return await runner.repair({hide});return await runner.start({hide});}
-      case 'anki_repair':return await runtime.ankiProcess().repair({hide:!!runtime.config().ankiHidden});
-      case 'anki_hide':return {hidden:(await runtime.ankiProcess().hide())>0};
-      case 'anki_open':return await runtime.ankiProcess().open(String(request.target||''),String(request.deck||''));
-      case 'anki_status':case 'anki_current':case 'anki_start':case 'anki_show_answer':case 'anki_grade':case 'anki_play_audio':case 'anki_stop':case 'anki_practice':case 'anki_deck_config':case 'anki_deck_limits':{
-        const {AnkiReviewer}=require('./anki-review.cjs');
-        const reviewConfig=store.readJSON(path.join(root,'data','config','v4-preferences.json'),store.readJSON(path.join(root,'migration','baseline-20261103','config','v4-preferences.json')));const reviewer=new AnkiReviewer({db,config:reviewConfig,mediaDir:require('../core/anki-media-cache.cjs').dirFor(root),voiceCheck:async(text,buf)=>{const gv=require('./game-voice.cjs');await Promise.race([gv.refreshStale(root),new Promise(r=>setTimeout(r,8000).unref?.())]);return gv.recordedFits(root,text,buf);},gameVoice:async text=>{const v=require('./game-voice.cjs').find(root,text);return v?.source==='scan'?v:null;},speak:runtime?async text=>{const c=runtime.config?.()||reviewConfig;try{await runtime.services().ensureSpeech(c.aivisUrl,c.aivisGpu);}catch{}return runtime.speech().synthesize({surface:text,reading:'',pitch:[]},c);}:null});
-        if(request.action==='anki_status')return await reviewer.status();
-        if(request.action==='anki_current')return await reviewer.snapshot(null,{recover:true});
-        if(request.action==='anki_stop')return await reviewer.stop();
-        if(request.action==='anki_practice')return request.end===true?reviewer.endPractice():await reviewer.practice(String(request.deck||''),request.advance===true,request.resume===true);
-        if(request.action==='anki_deck_config')return await reviewer.deckConfig(String(request.deck||''));
-        if(request.action==='anki_deck_limits')return await reviewer.saveDeckLimits(String(request.deck||''),{newPerDay:request.newPerDay,revPerDay:request.revPerDay});
-        if(request.action==='anki_start')return await reviewer.start(String(request.deck||''));
-        if(request.action==='anki_show_answer')return await reviewer.showAnswer(Number(request.cardId));
-        if(request.action==='anki_play_audio')return await reviewer.playAudio(Number(request.cardId));
-        return await reviewer.grade({cardId:Number(request.cardId),ease:Number(request.ease),operationId:request.operationId});
-      }
       case 'ui_state':return cleanUiState(store.readJSON(path.join(root,'data','ui-state.json'),store.readJSON(path.join(root,'migration','baseline-20261103','config','ui-state.json'))));
       case 'preserve_ui':{
         const values=cleanUiState(request.values),file=path.join(root,'data','ui-state.json');
@@ -822,6 +718,7 @@ async function dispatch(request,runtime=null) {
       case 'dialogue':return require('./history-view.cjs').dialogue(db);
       case 'update_check':return await require('./update.cjs').check(String(request.current||''),fetch,root);
       case 'update_required_status':return require('./relay-gate.cjs').requiredStatus();
+      case 'relay_quota_status':return require('./relay-gate.cjs').quotaStatus();
       case 'update_apply':return await require('./update.cjs').apply(root,String(request.current||''));
       case 'update_start':{const u=require('./update.cjs');u.start(root,String(request.current||''),fetch,{forceLatest:request.forceLatest===true});return u.status();}
       case 'update_status':return require('./update.cjs').status();

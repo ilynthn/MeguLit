@@ -11,7 +11,7 @@ const test=require('node:test'),assert=require('node:assert/strict'),fs=require(
 const {startService,startWeb,startEdge}=require('./library-views-perf.cjs');
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));
 const hasEdge=[process.env.MEGULIT_EDGE,'C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe','C:\\Program Files\\Microsoft\\Edge\\Application\\msedge.exe'].some(p=>p&&fs.existsSync(p));
-const OPEN=`(()=>{const b=document.querySelector('[data-route="leaderboard"]')||[...document.querySelectorAll('button,a,[role=tab]')].find(e=>/排行榜/.test(e.textContent));if(!b)return false;b.click();return true;})()`;
+const OPEN=`(()=>{const b=document.querySelector('[data-route="leaderboard"]')||[...document.querySelectorAll('button,a,[role=tab]')].find(e=>/社区/.test(e.textContent));if(!b)return false;b.click();return true;})()`;
 const DIAG=`({href:location.href,readyState:document.readyState,ready:!!window.__TOME_READY__,hasRetry:!!document.querySelector('#startup-retry'),body:(document.body?.innerText||'').slice(0,160)})`;
 const PROBE=`(()=>{const c=document.querySelector('.lb-mychip');if(!c)return null;const a=c.querySelector('.leaderboard-avatar'),s=c.querySelector('small'),t=c.querySelector('strong');
  const r=document.createRange();r.selectNodeContents(a);const g=r.getBoundingClientRect(),ab=a.getBoundingClientRect();
@@ -31,12 +31,13 @@ test('我的主页 chip: the default avatar ? sits in the middle of the circle, 
   const url=`http://127.0.0.1:${web.address().port}/#%7B%7D`;
   const nav=await cdp.send('Page.navigate',{url});
   assert.ok(!nav.errorText,`navigation failed (${nav.errorText})`);
-  let opened=false,diag=null;
-  for(const deadline=Date.now()+45000;Date.now()<deadline&&!opened;){
+  let opened=false,diag=null,retried=0;
+  for(const deadline=Date.now()+(process.env.CI||process.env.GITHUB_ACTIONS?90000:45000);Date.now()<deadline&&!opened;){
    await sleep(200);
    diag=await cdp.evaluate(DIAG).catch(()=>null);
    if(diag?.href!==url)continue;
-   if(diag.hasRetry)break;
+   /* the first reads timed out on a busy runner: 重试 once, as a reader would; a startup that keeps failing still runs out the deadline */
+   if(diag.hasRetry){if(retried++)break;await cdp.evaluate(`document.querySelector('#startup-retry').click()`).catch(()=>{});continue;}
    opened=await cdp.evaluate(OPEN).catch(()=>false);
   }
   assert.ok(opened,`leaderboard tab found (${JSON.stringify(diag)})`);

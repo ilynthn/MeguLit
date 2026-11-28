@@ -68,7 +68,8 @@ async function replayReader(messages) {
     })()`);
   } finally {
     await browser?.stop();
-    fs.rmSync(dir, { recursive: true, force: true });
+    // Edge's network process can still hold Network\Cookies for a moment after the browser exits (EBUSY)
+    fs.rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 150 });
   }
 }
 

@@ -134,7 +134,7 @@ test('the listed pages call the shared renderer',()=>{
   /* Anki exports use the same rule */
   const svc=n=>fs.readFileSync(path.join(__dirname,'..','services',n),'utf8');
   assert.match(svc('bridge.cjs'),/case 'example_ruby'/);assert.match(svc('bridge.cjs'),/exampleCardHtml\(text,/);assert.match(svc('reader.cjs'),/exampleCardHtml\(args\.text,/);
-  assert.doesNotMatch(svc('bridge.cjs')+svc('reader.cjs'),/furiganaHtml\(/);
+  assert.doesNotMatch(['bridge.cjs','japanese-actions.cjs','anki-actions.cjs','seed-actions.cjs','reader.cjs'].map(f=>svc(f)).join('\n'),/furiganaHtml\(/);
 });
 
 test('grammar lesson steps: no 01–06 numbers, names and 第 n / 6 步 stay',()=>{

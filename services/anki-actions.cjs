@@ -1,0 +1,40 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+'use strict';
+/* anki_ actions of the bridge: sync, installing and running Anki, reviewing.
+   dispatch passes its own require, so a test that swaps a module inside bridge.cjs reaches these actions too. */
+async function handle(db,root,request,runtime,{require,path,store,findAnki}) {
+    switch(request.action) {
+      case 'anki_sync':{
+        const {AnkiSync,pickEntry}=require('./anki-sync.cjs'),{Anki}=require('../core/anki.cjs');const config=store.readJSON(path.join(root,'data','config','v4-preferences.json'));
+        const result=await new AnkiSync({db,anki:new Anki(),config,resolveEntry:async(text,reading)=>{if(!runtime)return null;const result=await runtime.learning().request('lookup_exact',{text,start:0,end:[...text].length},'zh');return pickEntry(result.entries,text,reading,result);}}).run();runtime?.emit('reader-event',{type:'word-status-changed'});return result;
+      }
+      case 'anki_find':return {path:findAnki(runtime)};
+      /* 2026-11-12 one-click Anki: download the official installer, install it, add AnkiConnect, start and connect */
+      case 'anki_install':return require('../core/anki-installer.cjs').start(root,{runtime});
+      case 'anki_install_status':return require('../core/anki-installer.cjs').status();
+      case 'anki_install_connect':return await require('../core/anki-process.cjs').installAnkiConnect(process.env,{locate:()=>findAnki(runtime)});
+      case 'anki_connect_status':return {installed:require('../core/anki-process.cjs').ankiConnectInstalled()};
+      case 'anki_launch':{const runner=runtime.ankiProcess(),hide=!!runtime.config().ankiHidden;if(String(request.reason||'')==='ANKI_PORT_TAKEN')return await runner.repair({hide});return await runner.start({hide});}
+      case 'anki_repair':return await runtime.ankiProcess().repair({hide:!!runtime.config().ankiHidden});
+      case 'anki_reconnect':return await runtime.ankiProcess().reconnect({hide:!!runtime.config().ankiHidden});
+      case 'anki_hide':return {hidden:(await runtime.ankiProcess().hide())>0};
+      case 'anki_open':return await runtime.ankiProcess().open(String(request.target||''),String(request.deck||''));
+      case 'anki_status':case 'anki_current':case 'anki_start':case 'anki_show_answer':case 'anki_grade':case 'anki_play_audio':case 'anki_stop':case 'anki_practice':case 'anki_deck_config':case 'anki_deck_limits':{
+        const {AnkiReviewer}=require('./anki-review.cjs');
+        const reviewConfig=store.readJSON(path.join(root,'data','config','v4-preferences.json'),store.readJSON(path.join(root,'migration','baseline-20261103','config','v4-preferences.json')));const reviewer=new AnkiReviewer({db,config:reviewConfig,mediaDir:require('../core/anki-media-cache.cjs').dirFor(root),voiceCheck:async(text,buf)=>{const gv=require('./game-voice.cjs');await Promise.race([gv.refreshStale(root),new Promise(r=>setTimeout(r,8000).unref?.())]);return gv.recordedFits(root,text,buf);},gameVoice:async text=>{const v=require('./game-voice.cjs').find(root,text);return v?.source==='scan'?v:null;},speak:runtime?async text=>{const c=runtime.config?.()||reviewConfig;try{await runtime.services().ensureSpeech(c.aivisUrl,c.aivisGpu);}catch{}return runtime.speech().synthesize({surface:text,reading:'',pitch:[]},c);}:null});
+        if(request.action==='anki_status')return await reviewer.status();
+        if(request.action==='anki_current')return await reviewer.snapshot(null,{recover:true});
+        if(request.action==='anki_stop')return await reviewer.stop();
+        if(request.action==='anki_practice')return request.end===true?reviewer.endPractice():await reviewer.practice(String(request.deck||''),request.advance===true,request.resume===true);
+        if(request.action==='anki_deck_config')return await reviewer.deckConfig(String(request.deck||''));
+        if(request.action==='anki_deck_limits')return await reviewer.saveDeckLimits(String(request.deck||''),{newPerDay:request.newPerDay,revPerDay:request.revPerDay});
+        /* AnkiConnect's review actions can bring a hidden Anki's main window back: MeguLit's own hidden Anki is hidden again */
+        if(request.action==='anki_start'){const r=await reviewer.start(String(request.deck||''));runtime.ankiProcess().rehide();return r;}
+        if(request.action==='anki_show_answer')return await reviewer.showAnswer(Number(request.cardId));
+        if(request.action==='anki_play_audio')return await reviewer.playAudio(Number(request.cardId));
+        return await reviewer.grade({cardId:Number(request.cardId),ease:Number(request.ease),operationId:request.operationId});
+      }
+      default:throw Error('UNKNOWN_ACTION');
+    }
+}
+module.exports={handle};

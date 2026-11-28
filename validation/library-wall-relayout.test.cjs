@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 'use strict';
+process.env.MEGULIT_RELAY_BASE??='off';/* the service it starts never reaches the real relay (tools/no-live-relay.cjs) */
 // E426: switching the library from the simple list to the infinite wall drew only the top two rows until the next
 // resize. The wall's row range mirrored the space above the search capsule, which is still gliding mid-switch.
 const test = require('node:test');

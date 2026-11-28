@@ -122,6 +122,6 @@ test('one shared "has Japanese" answer: script state, captured history, else und
  fs.mkdirSync(path.join(data,'data','config'),{recursive:true});fs.writeFileSync(path.join(data,'data','config','original-text.json'),JSON.stringify({h:{status:'native-japanese'},c:{status:'chinese-only'}}));
  assert.deepStrictEqual(p.verdict(data,db,'h'),{japanese:true,by:'script'});assert.strictEqual(p.verdict(data,db,'c').japanese,false);
  const bridge=fs.readFileSync(path.join(root,'services/bridge.cjs'),'utf8'),app=fs.readFileSync(path.join(root,'web/app.js'),'utf8');
- assert.doesNotMatch(bridge,/japanese-presence\.cjs'\)\.verdict\(root,db,id\)/,'cached presence does not decide the restore state');
+ assert.doesNotMatch([bridge,...['japanese-actions.cjs','anki-actions.cjs','seed-actions.cjs'].map(f=>fs.readFileSync(path.join(root,'services',f),'utf8'))].join('\n'),/japanese-presence\.cjs'\)\.verdict\(root,db,id\)/,'cached presence does not decide the restore state');
  for(const w of ['游戏实际显示的正文语言尚未验证','The displayed dialogue language is unverified','ゲームで表示される本文の言語は未確認です'])assert.ok(app.includes(w),w);
 });

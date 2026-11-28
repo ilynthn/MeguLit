@@ -26,6 +26,12 @@ module.exports={
      layout call (one glyph or one ruby base per call, the line joined afterwards): every short piece is blanked while the line is hidden.
      [] = the kernel: a short piece follows the label rule (kanji / katakana pieces go back unchanged) */
   embedGlyphPieces:[],
+  /* 2026-11-28 (アオイトリ, CMVS: one context of the dialogue hook sends only the glyphs drawn for the first time, its sibling the whole
+     line 1-10 ms before or after it) HookBridge watches same-hook siblings for a first-glyph context: an all-new early line of the
+     selected stream waits up to 60 ms for the sibling's line, the whole-line sibling takes the selection in either order
+     (native/HookBridge.cs FirstGlyphLine), and a short quoted first line (『ねえ』) can be auto-selected.
+     false = the kernel: lines are handled at once, no sibling is preferred, the first line needs four kana or kanji */
+  firstGlyphSiblings:false,
   siglusDbsNameColumn:null,
   /* 2026-11-27 MeguLit-Adapter: how this game's built-in version layer is found. 'exe' = the kernel as before: only the exe's
      SHA-256 (The Seed versions/<sha>.json). 'prints' = when the exe hash misses (no-DVD, update, a Chinese patch's renamed exe), the
@@ -122,6 +128,16 @@ module.exports={
   glyphAfterLine:false,
   /* Recheck GPU dialogue coordinates against traced glyphs after the row finishes drawing (CMVS). */
   gpuBodyRecheck:false,
+  /* 2026-11-29 (群友: 人名也会被隐藏, 很多游戏都这样; owner: 分引擎) where this engine's speaker name comes from, so the hide layers keep
+     the game's own name plate: 'stream' a hook stream of its own (never written back), 'script' a script command, 'font' a name plate
+     drawn by its own text calls in its own font, 'inline' at the start of the hooked line itself (with nameBrackets). null = not
+     declared: the hide layers stay as they are and, while the game's text is hidden, the reader shows the speaker above its own line
+     (core HookNative.speakerPlate, web/reader/modules/text-position.js) */
+  nameChannel:null,
+  /* with nameChannel 'inline': the brackets the hooked line starts its speaker with ('【】': 【隼人】「…」, or '［］'; the pairs the reader
+     splits a speaker by, core/hook-native.cjs splitSpeaker); the GDI hide of the hook DLL leaves that name to the game's plate
+     (native/megulithook/MeguLitGdiHide.h Brackets / Split, via HookBridge). null = none */
+  nameBrackets:null,
  },
  /* self-check thresholds of the auto-profile layer (feat/auto-profile): a window of lines whose hide/drop/repeat/pairing
     rates decide a fallback */

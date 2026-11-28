@@ -64,5 +64,5 @@ test('launch and home use the link; both imports record it',()=>{
  const bridge=fs.readFileSync(path.join(__dirname,'..','services','bridge.cjs'),'utf8');
  assert.match(bridge,/sources\.targetOf\(db,[\s\S]{0,140}return launch\(db,target,runtime,windowsLaunch,\{redirected:true\}\)/);
  assert.match(bridge,/case 'home': try\{require\('\.\/import-source\.cjs'\)\.backfill\(db\);\}catch\{\}/);
- assert.equal((bridge.match(/import-source\.cjs'\)\.link\(db,id,/g)||[]).length,2);
+ assert.equal((fs.readFileSync(path.join(__dirname,'..','services','japanese-actions.cjs'),'utf8').match(/import-source\.cjs'\)\.link\(db,id,/g)||[]).length,2);
 });
