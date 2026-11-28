@@ -37,7 +37,7 @@ test('the script teaches the profile: names, readings, first person, sentence en
  assert.ok(nene.tics.some(t=>/のです$/.test(t)),'her ending: '+nene.tics.join(','));assert.ok(!nene.tics.includes('～です'),'not the bare です the longer ending covers');
  assert.deepEqual(shuuji.firstPerson,['俺']);
  assert.equal(shuuji.calls['綾地寧々'],'綾地さん');assert.equal(nene.calls['保科柊史'],'保科君');
- assert.deepEqual(nene.firstSeen,{scene:1,line:1},'first line is in the second scene');
+ assert.deepEqual(nene.firstSeen,{scene:1,line:0},'her first line opens the second scene');
  assert.ok(by['七緒']&&by['七緒'].id==='name:七緒','a speaker VNDB does not list is kept under the script name');
  assert.ok(!by['出てこない人'],'a VNDB character the script never mentions is left out');
  assert.ok(!p.characters.some(c=>/？/.test(c.name)),'an unknown speaker (？？？) is not a character');
@@ -100,12 +100,17 @@ test('the job: builds from the stored script and the cached VNDB names, in a wor
  assert.equal(fs.existsSync(memory.file(path.join(tmp,'none'),'2')),false);
 });
 
-test('scheduled after binding, dropped when the game changes first',async()=>{
- const job=require('../services/game-memory-job.cjs');const events=[];
- const reader={root:path.join(tmp,'sched'),workKey:'k1',emit:(e,d)=>events.push(d)};
- job.schedule(reader,{key:'k1',exe:'',game:null},{delay:5});reader.workKey='k2';job.schedule(reader,{key:'k2',exe:'',game:null},{delay:5});
- job.cancel(reader);await new Promise(r=>setTimeout(r,40));
- assert.equal(events.length,0);assert.equal(reader.gameMemoryTimer,null);
+test('scheduled after binding; dropped when the game changes or the reader stops first',async()=>{
+ const job=require('../services/game-memory-job.cjs'),calls=[];
+ const build=async j=>{calls.push(j.key);return null;};
+ const wait=()=>new Promise(r=>setTimeout(r,40));
+ const reader={root:path.join(tmp,'sched'),workKey:'k1'};
+ job.schedule(reader,{key:'k1',exe:'',game:null},{delay:5,build});await wait();
+ assert.deepEqual(calls,['k1'],'built once for the bound game');
+ job.schedule(reader,{key:'k1',exe:'',game:null},{delay:5,build});reader.workKey='k2';await wait();
+ assert.deepEqual(calls,['k1'],'the game changed before the build: dropped');
+ reader.workKey='k3';job.schedule(reader,{key:'k3',exe:'',game:null},{delay:5,build});job.cancel(reader);await wait();
+ assert.deepEqual(calls,['k1'],'the reader stopped (cancel): dropped');
 });
 
 test('profiles stay on this computer: not in the diagnostics package, kept by the local backup',()=>{
@@ -116,7 +121,18 @@ test('profiles stay on this computer: not in the diagnostics package, kept by th
  const pack=diag.buildAll(root,db,{version:'0',who:{user:'u',profile:'p',names:[]}});
  assert.ok(!pack.entries.some(e=>/game-memory/.test(e.name)),pack.entries.map(e=>e.name).join(','));
  assert.ok(!fs.readFileSync(pack.path).toString('utf8').includes('秘密の名前'));
- assert.match(fs.readFileSync(path.join(__dirname,'../services/backup.cjs'),'utf8'),/'game-memory'/);
+ });
+
+test('a backup carries the profiles and can be imported again',async()=>{
+ const {exportBackup,previewBackup,applyBackup}=require('../services/backup.cjs');
+ const root=fs.mkdtempSync(path.join(tmp,'backup-'));fs.mkdirSync(path.join(root,'data'),{recursive:true});
+ memory.save(root,'g1',{...memory.empty('g1'),characters:[{id:'name:A',name:'A',user:{zh:'甲'}}],updatedAt:1});
+ memory.save(root,'g1',{...memory.load(root,'g1'),updatedAt:2});/* a .bak beside it */
+ const file=path.join(root,'copy.megulitbak');await exportBackup(root,file);
+ const {id}=previewBackup(root,file);
+ fs.rmSync(path.join(root,'data','game-memory'),{recursive:true,force:true});
+ applyBackup(root,id);
+ assert.equal(memory.view(memory.load(root,'g1')).characters[0].zh,'甲','restored with the edit');
 });
 
 test('no speaker column: the speaker named in the text (before the quote, or on its own line before it) is used; plain prose is not',()=>{
@@ -137,4 +153,61 @@ test('no speaker column: the speaker named in the text (before the quote, or on 
  const cries=[],who=[];for(let i=0;i<20;i++){cries.push('あっ','待ってさん'+i,'行くのだ');who.push('甲','甲','甲');cries.push('普通の文です。');who.push('乙');}
  const tics=build({lines:cries,who}).characters.find(c=>c.name==='甲').tics;
  assert.ok(!tics.some(t=>/っ$|さん$/.test(t)),tics.join(','));
+});
+
+test('review fixes: pronouns inside words, tics as units, one-kanji names, narration before quotes, calls inside longer names',()=>{
+ const {firstPersons,inferSpeakers}=require('../core/game-memory-build.cjs');
+ assert.deepEqual(firstPersons(['オレンジジュースが好き','オレンジ色の空','カフェオレを飲む','くわしく教えて','ふさわしい場所','わずらわしいな','ボクシング部','公僕だ','下僕め']),[]);
+ assert.deepEqual(firstPersons(['おれたちは行く','おれって馬鹿だ','おれなんか','おれが行く']),['おれ']);
+ /* tics: よね after varying words is the ending, not うよね */
+ const lines=[],who=[];for(let i=0;i<10;i++){lines.push('それは違うと思うよね。','今日は晴れだよね。','あれは'+i+'回目かもよね。');who.push('甲','甲','甲');lines.push('そうですか。','行きましょう'+i+'。');who.push('乙','乙');}
+ const ko=build({lines,who}).characters.find(c=>c.name==='甲');
+ assert.ok(ko.tics.includes('～よね'),ko.tics.join(','));assert.ok(!ko.tics.some(x=>/[うれも]よね$/.test(x)),ko.tics.join(','));
+ /* a one-kanji given name is the VNDB character, with its gender and calls */
+ const l2=[],w2=[];for(let i=0;i<6;i++){l2.push('衛宮くん、行くわよ'+i+'。','凛さん、待って'+i+'。');w2.push('凛','士郎');}
+ const p=build({lines:l2,who:w2,vndbCharacters:[{id:'c9',original:'遠坂 凛',sex:['f','f']},{id:'c8',original:'衛宮 士郎',sex:['m','m']}]});
+ const rin=p.characters.filter(c=>/凛/.test(c.name));
+ assert.equal(rin.length,1,'one 凛, not a VNDB one and a script one: '+rin.map(c=>c.id).join(','));
+ assert.equal(rin[0].id,'vndb:c9');assert.equal(rin[0].gender,'f');assert.equal(rin[0].lines,6);
+ assert.equal(p.characters.find(c=>c.id==='vndb:c8').calls['遠坂凛'],'凛さん','a one-kanji name with its suffix');
+ /* narration in front of a quote is not a speaker; a hiragana name is */
+ const n=[];for(let i=0;i<30;i++)n.push('彼は「そうか'+i+'」と言った','そして「行こう'+i+'」','あかり「うん'+i+'」');
+ const sp=inferSpeakers(n);assert.ok(sp,'speakers found');assert.ok(!sp.includes('彼は')&&!sp.includes('そして'));assert.ok(sp.includes('あかり'));
+ /* リナ is not called inside カリナ */
+ const l3=[],w3=[];for(let i=0;i<6;i++){l3.push('カリナさんが来た'+i+'。');w3.push('甲');l3.push('はい'+i+'。');w3.push('リナ');}
+ assert.equal(build({lines:l3,who:w3}).characters.find(c=>c.name==='甲')?.calls['リナ'],undefined);
+});
+
+test('review fixes: edits follow a character VNDB names later, survive an edit during a build, a delete and the size limit',()=>{
+ const job=require('../services/game-memory-job.cjs'),builder=require('../core/game-memory-build.cjs');
+ const root=path.join(tmp,'follow'),key='f1';
+ /* first build before VNDB was cached: 寧々 is name:寧々; the user names her in Chinese */
+ memory.save(root,key,memory.merge(memory.load(root,key),{...build(script()),key,updatedAt:1}));
+ memory.edit(root,key,'characters','name:寧々',{zh:'宁宁'});
+ memory.save(root,key,memory.merge(memory.load(root,key),{...build({...script(),vndbCharacters:vndb}),key,updatedAt:2}));
+ const v=memory.view(memory.load(root,key));
+ assert.equal(v.characters.find(c=>c.id==='vndb:c1').zh,'宁宁');assert.ok(!v.characters.some(c=>c.id==='name:寧々'),'no stale copy');
+ /* delete, then undo: the earlier edit comes back */
+ memory.edit(root,key,'characters','vndb:c1',{deleted:true});assert.ok(!memory.view(memory.load(root,key)).characters.some(c=>c.id==='vndb:c1'));
+ memory.edit(root,key,'characters','vndb:c1',{deleted:null});assert.equal(memory.view(memory.load(root,key)).characters.find(c=>c.id==='vndb:c1').zh,'宁宁');
+ /* an edit made while a build runs is kept */
+ const original=builder.build;
+ builder.build=(...a)=>{memory.edit(root,key,'terms','term:オカルト',{zh:'神秘学'});return original(...a);};
+ try{fs.mkdirSync(path.join(root,'cache','vndb-names'),{recursive:true});fs.writeFileSync(path.join(root,'cache','vndb-names','v16044.json'),JSON.stringify({characters:vndb}));
+  job.runNow({root,key,exe:'',gameId:null,vndbId:'v16044',now:3});
+ }finally{builder.build=original;}
+ assert.equal(memory.view(memory.load(root,key)).terms.find(x=>x.ja==='オカルト')?.zh,'神秘学');
+ /* past the limit the user's entries are kept first */
+ const many=Array.from({length:memory.LIMITS.characters+20},(_,i)=>({id:'name:x'+i,name:'x'+i}));many.at(-1).user={zh:'留'};
+ const kept=memory.clean({characters:many},'k').characters;
+ assert.equal(kept.length,memory.LIMITS.characters);assert.ok(kept.some(c=>c.user.zh==='留'));
+});
+
+test('review fixes: a change in the cached VNDB characters (sex added, same count) rebuilds the profile',()=>{
+ const job=require('../services/game-memory-job.cjs'),root=path.join(tmp,'vndb-change'),dir=path.join(root,'cache','vndb-names');fs.mkdirSync(dir,{recursive:true});
+ fs.writeFileSync(path.join(dir,'v1.json'),JSON.stringify({characters:vndb.map(({sex,aliases,...c})=>c)}));
+ const a=job.runNow({root,key:'v',exe:'',gameId:null,vndbId:'v1',now:10});
+ fs.writeFileSync(path.join(dir,'v1.json'),JSON.stringify({characters:vndb}));
+ const b=job.runNow({root,key:'v',exe:'',gameId:null,vndbId:'v1',now:20});
+ assert.ok(a&&b);assert.equal(b.updatedAt,20,'rebuilt');assert.notEqual(b.sources.build.vndb,a.sources.build.vndb);
 });

@@ -163,7 +163,7 @@ class Reader{
  /* Furigana and the speech button read the game's character names as VNDB lists them (昂晴 こうせい, not のぼるはる). */
  bindNames(game){
   // A game without a VNDB id is found on VNDB by its titles (name-reading.cjs vnForTitles).
-  let vndbId='',titles=[];try{const lib=JSON.parse(game?.original||'{}').library||{};vndbId=lib.vndbId||'';titles=[game?.title,...(Array.isArray(lib.names)?lib.names:[])];}catch{}
+  const {vndbId,titles}=require('../core/name-reading.cjs').gameVndb(game);
   // Names are an extra: no learning module, or any failure here, never stops binding the game.
   let learning;try{learning=this.runtime.learning?.();}catch{}if(typeof learning?.useNames!=='function')return;
   const gameId=game?.id||null;learning.useNames(null);this.bindReadings(learning,game);if(!vndbId&&!titles.some(Boolean))return;
@@ -755,6 +755,7 @@ class Reader{
  findAnkiLegacy(){const env=process.env;for(const file of [this.runtime.config().ankiPath,...[env.LOCALAPPDATA&&path.join(env.LOCALAPPDATA,'Programs'),env.ProgramFiles,env['ProgramFiles(x86)']].filter(Boolean).map(folder=>path.join(folder,'Anki','anki.exe'))])if(file&&fs.existsSync(file)&&fs.statSync(file).isFile())return file;return '';}
  async mine({entry,args,noteId}){if(!entry?.id)return;const db=openStore(this.root);try{db.exec('BEGIN IMMEDIATE');db.prepare('INSERT OR IGNORE INTO vocabulary(id,spelling,reading,definitions,status,created_at,original) VALUES(?,?,?,?,0,?,?)').run(entry.id,entry.spellings?.[0]||entry.readings?.[0]||'',entry.readings?.[0]||'',JSON.stringify(entry.definitions||[]),Math.floor(Date.now()/1000),JSON.stringify({entry,noteId}));if(args?.text&&!require('./saved-sentences.cjs').findExample(db,entry.id,args.text,this.gameId))db.prepare('INSERT INTO examples(word_id,game_id,text,translation,highlight_start,highlight_end,created_at,original) VALUES(?,?,?,?,?,?,?,?)').run(entry.id,this.gameId,args.text,args.translation||'',args.start||0,args.end||0,Math.floor(Date.now()/1000),JSON.stringify({translationSource:args.translationSource||(args.translation?'machine':''),readAt:Math.floor(Date.now()/1000)}));require('./anki-sync.cjs').link(db,Number(entry.id),Number(noteId));/* every Anki card leaves its line in 学习 → 句子 (source auto; a manual save stays manual) */let kept=null;if(args?.text)try{kept=require('./saved-sentences.cjs').save(db,{gameId:this.gameId,text:args.text,translation:args.translation||'',source:'auto'});}catch{}db.exec('COMMIT');if(kept?.id){require('./sentence-scenes.cjs').attach(this,kept.id);require('./saved-line-voice.cjs').attach({root:this.root,reader:this},kept.id,args.text);}if(kept?.created)this.runtime.emit?.('reader-event',{type:'sentence-saved'});return {sentenceSaved:!!kept?.created};}catch(e){db.exec('ROLLBACK');throw e;}finally{db.close();}}
  stop(){
+  try{require('./game-memory-job.cjs').cancel(this);}catch{}
   try{require('../core/owner-tests.cjs').revokeFor(this.root);}catch{}
   if(this.stopping)return this.stopping;
   Reader.prototype.clearGameVisuals.call(this);this.visualIdentity='';

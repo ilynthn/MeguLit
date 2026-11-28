@@ -141,6 +141,16 @@ async function vnForTitles(titles,{folder,find,now}){
  if(file&&changed){fs.mkdirSync(folder,{recursive:true});fs.writeFileSync(file+'.tmp',JSON.stringify(known));fs.renameSync(file+'.tmp',file);}
  return found;
 }
+/* The VNDB id and the titles a library game is looked up by (services/reader.cjs bindNames, the game profile). */
+function gameVndb(game){let vndbId='',titles=[];try{const lib=JSON.parse(game?.original||'{}').library||{};vndbId=lib.vndbId||'';titles=[game?.title,...(Array.isArray(lib.names)?lib.names:[])];}catch{titles=[game?.title];}return {vndbId,titles:titles.filter(Boolean)};}
+/* The characters cached below for a game, without asking VNDB (the game profile reads them in a worker): {id, characters}, empty when
+   nothing is cached yet. A game without an id is found through titles.json as gameNames left it. */
+function cachedCharacters(folder,vndbId,titles){
+ const digits=/^v?(\d+)$/i.exec(String(vndbId||''))?.[1];let id=digits?'v'+digits:'';
+ if(!id&&folder)try{const known=JSON.parse(fs.readFileSync(path.join(folder,'titles.json'),'utf8'));for(const t of (titles||[]).map(t=>String(t||'').trim()))if(known?.[t]?.id){id=known[t].id;break;}}catch{}
+ if(!id||!folder)return {id:'',characters:[]};
+ try{const v=JSON.parse(fs.readFileSync(path.join(folder,id+'.json'),'utf8'));return {id,characters:Array.isArray(v.characters)?v.characters:[]};}catch{return {id,characters:[]};}
+}
 /* The game's names from VNDB, kept in cache/vndb-names/<id>.json for a week and used as they are when VNDB is unreachable. */
 async function gameNames(vndbId,{folder,fetcher=fetch,lookup,now=Date.now(),titles,find}={}){
  if(!vndbId&&titles?.length)vndbId=await vnForTitles(titles,{folder,find,now});
@@ -160,4 +170,4 @@ async function gameNames(vndbId,{folder,fetcher=fetch,lookup,now=Date.now(),titl
  }catch{return new Map(characterNames(cached?.characters||[],lookup));}
 }
 
-module.exports={romajiKana,characterNames,nameTokens,gameNames,vndbTitle};
+module.exports={romajiKana,characterNames,nameTokens,gameNames,vndbTitle,gameVndb,cachedCharacters};

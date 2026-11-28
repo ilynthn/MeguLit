@@ -22,8 +22,9 @@ const text=(v,max=200)=>typeof v==='string'?v.slice(0,max):'';
 const list=(v,max,item=x=>text(x,60))=>Array.isArray(v)?v.slice(0,max).map(item).filter(x=>x!==''&&x!==null&&x!==undefined):[];
 const where=v=>v&&Number.isSafeInteger(v.line)?{scene:Number.isSafeInteger(v.scene)?v.scene:0,line:v.line}:null;
 function cleanUser(kind,u){
- if(!u||typeof u!=='object')return {};if(u.deleted===true)return {deleted:true};
- const out={};
+ if(!u||typeof u!=='object')return {};
+ /* a deleted entry keeps the user's other changes, so undoing the delete brings them back */
+ const out=u.deleted===true?{deleted:true}:{};
  for(const k of USER_FIELDS[kind])if(Object.hasOwn(u,k)){
   if(['aliases','firstPerson','tics'].includes(k))out[k]=list(u[k],12);
   else if(k==='calls')out[k]=calls(u[k]);
@@ -45,12 +46,18 @@ function cleanTerm(t){
   firstSeen:where(t.firstSeen),from:t.from&&typeof t.from==='object'?Object.fromEntries(Object.entries(t.from).slice(0,8).map(([k,v])=>[text(k,20),text(v,20)])):{},user:cleanUser('terms',t.user)};
 }
 function cleanSynopsis(s){if(!s||typeof s!=='object')return null;return {scene:Number.isSafeInteger(s.scene)?s.scene:0,title:text(s.title,80),text:text(s.text,1200),upTo:Number.isSafeInteger(s.upTo)?s.upTo:0,at:Number(s.at)||0,from:text(s.from,20),user:typeof s.user==='string'?s.user.slice(0,1200):null};}
+/* over the limit, entries the user touched are kept first, then the automatic ones in order */
+function bounded(v,max,item){
+ const all=(Array.isArray(v)?v:[]).map(item).filter(Boolean);if(all.length<=max)return all;
+ const touched=all.filter(e=>Object.keys(e.user||{}).length),keep=new Set([...touched.slice(0,max),...all.filter(e=>!Object.keys(e.user||{}).length)].slice(0,max));
+ return all.filter(e=>keep.has(e));
+}
 /* the stored shape, bounded; anything else in the file is dropped */
 function clean(value,key){
  const v=value&&typeof value==='object'&&!Array.isArray(value)?value:{},out=empty(key);
  out.title={ja:text(v.title?.ja,200),zh:text(v.title?.zh,200)};out.vndb=/^v\d{1,9}$/.test(v.vndb)?v.vndb:'';out.engine=text(v.engine,40);out.updatedAt=Number(v.updatedAt)||0;
  out.sources=v.sources&&typeof v.sources==='object'?JSON.parse(JSON.stringify(v.sources)):{};out.progress=v.progress&&typeof v.progress==='object'?{scene:Number(v.progress.scene)||0,line:Number(v.progress.line)||0}:{};
- out.characters=list(v.characters,LIMITS.characters,cleanCharacter);out.terms=list(v.terms,LIMITS.terms,cleanTerm);out.synopsis=list(v.synopsis,LIMITS.synopsis,cleanSynopsis);
+ out.characters=bounded(v.characters,LIMITS.characters,cleanCharacter);out.terms=bounded(v.terms,LIMITS.terms,cleanTerm);out.synopsis=list(v.synopsis,LIMITS.synopsis,cleanSynopsis);
  return out;
 }
 
@@ -62,7 +69,8 @@ function load(root,key){
 /* written to a temporary file, the previous one kept as .bak, then renamed: a crash mid-write leaves one good copy */
 function save(root,key,memory){
  const f=file(root,key),value=clean(memory,key);fs.mkdirSync(path.dirname(f),{recursive:true});
- const tmp=f+'.'+process.pid+'.tmp';fs.writeFileSync(tmp,JSON.stringify(value,null,1));
+ /* worker threads share the pid: the thread and a random part keep two writers apart */
+ const tmp=f+'.'+process.pid+'.'+require('node:worker_threads').threadId+'.'+Math.random().toString(36).slice(2,8)+'.tmp';fs.writeFileSync(tmp,JSON.stringify(value,null,1));
  try{if(fs.existsSync(f))fs.copyFileSync(f,f+'.bak');}catch{}
  fs.renameSync(tmp,f);return value;
 }
@@ -73,7 +81,10 @@ function merge(stored,auto){
  const out={...stored,...auto,key:stored.key||auto.key,schema:SCHEMA};
  for(const kind of ['characters','terms']){
   const before=new Map((stored[kind]||[]).map(e=>[e.id,e])),seen=new Set(),merged=[];
-  for(const e of auto[kind]||[]){const old=before.get(e.id);seen.add(e.id);merged.push({...e,user:old?.user||{}});}
+  for(const e of auto[kind]||[]){
+   /* an entry renamed by the build (name:寧々 became vndb:c1 once VNDB was cached) takes the user's edits of its former id */
+   let old=before.get(e.id);if(!Object.keys(old?.user||{}).length)for(const id of e.formerIds||[]){const o=before.get(id);if(Object.keys(o?.user||{}).length&&!seen.has(id)){old=o;seen.add(id);break;}}
+   const {formerIds,...rest}=e;seen.add(e.id);merged.push({...rest,user:old?.user||{}});}
   for(const e of stored[kind]||[])if(!seen.has(e.id)&&Object.keys(e.user||{}).length)merged.push(e);
   out[kind]=merged;
  }
