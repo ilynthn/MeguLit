@@ -12,11 +12,14 @@ export const PRESETS={long:{contextLines:40,contextTokens:3000,memoryTokens:600}
 export function inputTokens(lines,budget){return SYSTEM+Math.min(Math.max(1,lines)*PER_LINE,budget)+CURRENT;}
 /* local: a model on this computer (core/providers.cjs localEngine): no bill, and its previous lines stay within localTokens
    (core/context-budget.cjs LOCAL_TOKENS, a 4k window). context: whether the engine is sent previous lines at all (sendsContext). */
-export function estimate({contextLines,contextTokens,memoryTokens=600,contextPrice=0,contextEnabled=true,local=false,context=true,localTokens=1500}){
+/* profile: whether the engine is sent the game profile (core/providers.cjs sendsMemory: the chat models, not DeepL) */
+export function estimate({contextLines,contextTokens,memoryTokens=600,contextPrice=0,contextEnabled=true,local=false,context=true,profile=true,localTokens=1500}){
  const lines=contextEnabled&&context?Number(contextLines)||40:0,budget=local?Math.min(Number(contextTokens)||3000,localTokens):Number(contextTokens)||3000;
- /* the profile is sent to the engines that take previous lines, whether or not context translation is on */
- const memory=context&&Number(memoryTokens)>0?Math.min(Number(memoryTokens),MEMORY,local?localTokens/2:Infinity):0;
- const input=(lines?inputTokens(lines,local?Math.max(0,budget-memory):budget):SYSTEM+CURRENT)+memory;
+ /* the profile goes with every line that names someone, whether or not context translation is on; on a local model its share
+    is set aside from the window first (core/providers.cjs) */
+ const memory=profile&&context&&Number(memoryTokens)>0?Math.min(Number(memoryTokens),MEMORY,local?localTokens/2:Infinity):0;
+ const reserve=profile&&local&&Number(memoryTokens)>0?Math.min(Number(memoryTokens),localTokens/2):0;
+ const input=(lines?inputTokens(lines,local?Math.max(500,budget-reserve):budget):SYSTEM+CURRENT)+memory;
  const saver=inputTokens(PRESETS.saver.contextLines,PRESETS.saver.contextTokens);
  const perThousand=input*1000,price=Number(contextPrice)>0?perThousand/1e6*Number(contextPrice):null;
  return {input,output:OUTPUT,ratio:input/saver,perThousand,price:local?null:price,local,context:!!lines||memory>0,localTokens,memory};
@@ -116,7 +119,7 @@ export function mountContextEstimate({form,row,locale,esc,providers={},localToke
  const onThisComputer=url=>{try{return ['localhost','127.0.0.1','[::1]'].includes(new URL(String(url)).hostname);}catch{return false;}};
  const show=()=>{const provider=value('provider')?.value||'',meta=providers[provider]||{};
   note.textContent=estimateText({contextLines:Number(value('contextLines')?.value),contextTokens:Number(value('contextTokens')?.value),memoryTokens:value('memoryTokens')?Number(value('memoryTokens').value):600,contextPrice:Number(value('contextPrice')?.value)||0,
-   contextEnabled:value('contextEnabled')?.checked!==false,context:meta.context!==false,local:meta.local===true||onThisComputer(value('baseUrl')?.value),localTokens},locale);};
+   contextEnabled:value('contextEnabled')?.checked!==false,context:meta.context!==false,profile:meta.memory!==false,local:meta.local===true||onThisComputer(value('baseUrl')?.value),localTokens},locale);};
  for(const button of box.querySelectorAll('[data-preset]'))button.onclick=()=>{for(const [name,v] of Object.entries(PRESETS[button.dataset.preset])){const input=value(name);if(!input)continue;input.value=String(v);input.dispatchEvent(new Event('input',{bubbles:true}));input.dispatchEvent(new Event('change',{bubbles:true}));}show();};
  form.addEventListener('input',show);form.addEventListener('change',show);show();
  return {box,show};

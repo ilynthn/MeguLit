@@ -29,7 +29,7 @@ function reset(root,now=Date.now()){
   }else if(name==='preferences.json'){
    /* lookup API profiles (addresses and models) are user data, not style: keep them */
    const old=parse(files[name]),keep={};/* contextMigrated: the one-time move from 4 to 40 context lines is done; a reset must not run it again on a count chosen after it */
-   for(const key of ['lookupProfiles','contextMigrated'])if(Object.hasOwn(old,key))keep[key]=old[key];
+   for(const key of ['lookupProfiles','contextMigrated','memoryMigrated'])if(Object.hasOwn(old,key))keep[key]=old[key];
    atomic(file,JSON.stringify(keep,null,2));
   }else if(name==='gal-preferences.json'){
    /* the bound game and its process are session state, not a preference */

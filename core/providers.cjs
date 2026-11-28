@@ -18,6 +18,8 @@ const llmProvider = provider => ['gpt','deepseek'].includes(provider) || ENGINES
 /* the engines sent previous lines: language models and DeepL (its context field); Sakura keeps its own prompt. The settings page
    asks the same (services/settings.cjs providers). */
 function sendsContext(provider) { return (llmProvider(provider) || provider === 'deepl') && provider !== 'sakura'; }
+/* the engines a request carries the game profile excerpt to (core/game-memory.cjs): the chat models that take the JSON request */
+function sendsMemory(provider) { return llmProvider(provider) && sendsContext(provider); }
 /* a model on this computer: a local engine, or any engine pointed at this computer */
 function localEngine(provider, baseUrl) { if (ENGINES[provider]?.group === 'local') return true; try { return isLocalBase(normalizeBase(baseUrl || 'https://api.openai.com/v1')); } catch { return false; } }
 
@@ -120,18 +122,22 @@ function createTranslationService(fetcher = fetch, environmentKey = '') {
     const budget = require('./context-budget.cjs'), local = localEngine(options.provider, options.baseUrl);
     /* the window ends at the line being translated, even when its drawn copy just before it was left out above */
     const next = options.detached ? serial + 1 : entry.id;
-    const contextTokens = local ? Math.min(Number(options.contextTokens)||budget.TOKENS.default,budget.LOCAL_TOKENS) : options.contextTokens;
-    let context = budget.pick(candidates,{...options,contextTokens},next);
     /* 2026-11-29 the game profile (core/game-memory.cjs): the characters and terms of this line and its previous lines, for the LLM
-       engines that take the JSON request (not DeepL, not Sakura, whose prompt format is its own). memoryTokens 0 sends none (the
-       saver preset). On a local model the excerpt is kept and the previous lines make room for it within LOCAL_TOKENS. */
-    const memoryTokens = options.memoryTokens === undefined ? require('./game-memory.cjs').EXCERPT.tokens : Number(options.memoryTokens)||0;
-    const notes = isLLM(options.provider) && sendsContext(options.provider) && options.gameMemory && memoryTokens > 0
-      ? require('./game-memory.cjs').excerpt(options.gameMemory, text, context.map(h=>h.source), local ? Math.min(memoryTokens, budget.LOCAL_TOKENS/2) : memoryTokens) : null;
-    if (notes && local && context.length) context = budget.pick(context,{...options,contextTokens:Math.max(budget.TOKENS.min,contextTokens-budget.tokens(JSON.stringify(notes)))},next);
-    context = context.map(h=>({source:h.source,...(h.translation?{translation:h.translation}:{})}));
+       engines that take the JSON request (sendsMemory: not DeepL, not Sakura, whose prompt format is its own). memoryTokens 0
+       sends none (the saver preset); the explanation sent with it counts toward memoryTokens. */
     // The sentence translation follows the learner language (Sakura is a Chinese-only model and stays Chinese).
     const lang = options.learnerLanguage === 'en' && options.provider !== 'sakura' ? 'en' : 'zh';
+    const memory = require('./game-memory.cjs');
+    const about = lang === 'en' ? 'Characters and terms of this game that appear here: keep their names the same in every line; firstPerson is how they refer to themselves, calls how they address others; style and tics describe how they talk.' : '本作品在这里出场的人物和术语：有 zh 时按 zh 译；firstPerson 是自称，calls 是对别人的称呼，style 和 tics 是说话方式，用来把握语气。';
+    const memoryTokens = (options.memoryTokens === undefined || options.memoryTokens === null ? memory.EXCERPT.tokens : Math.max(0,Number(options.memoryTokens)||0));
+    const withMemory = sendsMemory(options.provider) && !!options.gameMemory && memoryTokens > 0;
+    /* on a model on this computer the profile's share is set aside first, a fixed amount, so the previous lines keep their block
+       boundaries from line to line and the two together stay within LOCAL_TOKENS */
+    const reserve = withMemory && local ? Math.min(memoryTokens, budget.LOCAL_TOKENS/2) : 0;
+    const contextTokens = local ? Math.max(budget.TOKENS.min, Math.min(Number(options.contextTokens)||budget.TOKENS.default, budget.LOCAL_TOKENS - reserve)) : options.contextTokens;
+    let context = budget.pick(candidates,{...options,contextTokens},next);
+    const notes = withMemory ? memory.excerpt(options.gameMemory, text, context.map(h=>h.source), (local ? reserve : memoryTokens) - budget.tokens(about) - 8, {lang}) : null;
+    context = context.map(h=>({source:h.source,...(h.translation?{translation:h.translation}:{})}));
     if (options.provider === 'google') {
       const result = await google(text, isCurrent, lang, foreground);
       return sanity.foreignScript(result, text) ? '' : result;
@@ -189,7 +195,7 @@ function createTranslationService(fetcher = fetch, environmentKey = '') {
                every line, so the cached prefix runs through the previous lines */
             { role: 'user', content: context.length || notes ? JSON.stringify({instruction:context.length ? (lang === 'en' ? 'The previous lines are only for understanding characters, references and tone. Translate only current; do not retranslate earlier lines or add plot.' : '前文仅供理解人物、指代和语气。只翻译 current，不重复翻译前文，不补写剧情。') : (lang === 'en' ? 'Translate only current.' : '只翻译 current。'),
               ...(context.length?{previous:context}:{}),
-              ...(notes?{profile:{about:lang === 'en' ? 'Characters and terms of this game that appear here: use zh as the fixed rendering when given (for English, keep names consistent); firstPerson is how they refer to themselves, calls how they address others; style and tics describe how they talk.' : '本作品在这里出场的人物和术语：有 zh 时按 zh 译；firstPerson 是自称，calls 是对别人的称呼，style 和 tics 是说话方式，用来把握语气。',...notes}}:{}),
+              ...(notes?{profile:{about,...notes}}:{}),
               current:text}) : text },
           ],
           ...(OPEN_SAMPLING.has(options.provider) ? { temperature: 0.3 } : {}),
@@ -245,4 +251,4 @@ function createTranslationService(fetcher = fetch, environmentKey = '') {
   }
   return { translate, lookup, setKey, hasKey, observeSource, clearContext };
 }
-module.exports = { normalizeBase, isLocalBase, sendsContext, localEngine, parseCompletion, resolveOptions, createTranslationService, isKnownProvider };
+module.exports = { normalizeBase, isLocalBase, sendsContext, sendsMemory, localEngine, parseCompletion, resolveOptions, createTranslationService, isKnownProvider };

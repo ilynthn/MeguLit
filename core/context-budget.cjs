@@ -48,14 +48,19 @@ function pick(lines,{contextLines=LINES.default,contextTokens=TOKENS.default}={}
 function migrate(folder){
  const file=path.join(folder,'preferences.json');
  let value;try{value=JSON.parse(fs.readFileSync(file,'utf8').replace(/^﻿/,''));}catch{return false;}
- if(!value||typeof value!=='object'||Array.isArray(value)||value.contextMigrated===1)return false;
- const next={...value,contextMigrated:1};
- /* on the old default: stored as 4, or never stored (the reader then sent its own default 4) */
- if(value.contextLines===LINES.old){next.contextLines=LINES.default;next.contextNotice=true;}
- else if(value.contextLines===undefined)next.contextNotice=true;
+ if(!value||typeof value!=='object'||Array.isArray(value)||(value.contextMigrated===1&&value.memoryMigrated===1))return false;
+ const next={...value};
+ if(value.contextMigrated!==1){next.contextMigrated=1;
+  /* on the old default: stored as 4, or never stored (the reader then sent its own default 4) */
+  if(value.contextLines===LINES.old){next.contextLines=LINES.default;next.contextNotice=true;}
+  else if(value.contextLines===undefined)next.contextNotice=true;}
+ /* 2026-11-29 the game profile excerpt (core/game-memory.cjs) costs tokens too: a user who chose to save (the saver preset's
+    8 lines or fewer, or context translation off) is not made to pay for it unasked; memoryMigrated marks it done */
+ if(value.memoryMigrated!==1){next.memoryMigrated=1;
+  if(value.memoryTokens===undefined&&(value.contextEnabled===false||(Number.isFinite(next.contextLines)&&next.contextLines<=LINES.saver)))next.memoryTokens=0;}
  const tmp=file+'.'+process.pid+'.ctx.tmp';
  try{fs.writeFileSync(tmp,JSON.stringify(next,null,2));fs.renameSync(tmp,file);}catch{try{fs.rmSync(tmp,{force:true});}catch{}return false;}
- return next.contextNotice===true;
+ return value.contextMigrated!==1&&next.contextNotice===true;
 }
 
 module.exports={LINES,TOKENS,BLOCK,LOCAL_TOKENS,blockFor,tokens,lineTokens,pick,migrate};

@@ -93,7 +93,7 @@ test('migration: only the old default 4 becomes 40 (with a one-time notice); a c
  const read=d=>JSON.parse(fs.readFileSync(path.join(d,'preferences.json'),'utf8'));
  const old=at('old',{provider:'deepseek',contextLines:4});
  assert.equal(migrate(old),true);
- assert.deepEqual(read(old),{provider:'deepseek',contextLines:40,contextMigrated:1,contextNotice:true});
+ assert.deepEqual(read(old),{provider:'deepseek',contextLines:40,contextMigrated:1,contextNotice:true,memoryMigrated:1},'moved to 40, so the game profile is not turned off');
  assert.equal(migrate(old),false,'once only');
  /* the user later goes back to 4 on purpose: it stays */
  fs.writeFileSync(path.join(old,'preferences.json'),JSON.stringify({...read(old),contextLines:4}));migrate(old);assert.equal(read(old).contextLines,4);

@@ -109,41 +109,61 @@ function edit(root,key,kind,id,changes){
  return view(save(root,key,memory));
 }
 
+const EXCERPT={characters:6,terms:12,calls:4,tokens:600,maxTokens:3000};
+/* A short form (kana only, or one kanji) is also an ordinary word: せつな of せつない, アイ of アイス, 凛 of 凛とした, ひかり of
+   ひかりが差す. It counts only where it stands as a name: not inside a run of kana (or of kanji, for a kanji), and followed by
+   an honorific, punctuation, a bracket or the end of the line; one of three kana or more may also take a particle (not と or に,
+   as in 凛と or まことに of ordinary prose). Longer kanji names and mixed forms count wherever they appear. */
+const KANA=/[ぁ-ゟ゠-ヿㇰ-ㇿｦ-ﾟ]/,KANJI=/[㐀-鿿豈-﫿々〆]/;
+const HONORIFIC=/^(?:さん|くん|君|ちゃん|様|さま|先輩|せんぱい|先生|せんせい|殿|たん|氏|姉|兄|ねえ|にい)/,STOP=/^(?:$|[、。，．！？!?…‥・\s」』）)】〉》"'”’～〜ー―-])/,PARTICLE=/^(?:は|が|の|を|へ|も|や|って|から|より|まで|だ|さ|ね|よ)/;
+function shortForm(form){return [...form].every(c=>KANA.test(c))&&form.length<=4||(form.length===1&&KANJI.test(form));}
+function standsAlone(line,form,at){
+ const before=line[at-1]||'',after=line.slice(at+form.length),kanji=KANJI.test(form);
+ if(kanji?KANJI.test(before):KANA.test(before))return false;
+ if(HONORIFIC.test(after)||STOP.test(after))return true;
+ return !kanji&&form.length>=3&&PARTICLE.test(after);
+}
+function appears(line,form){
+ if(!form||!line.includes(form))return false;
+ if(!shortForm(form))return true;
+ for(let at=line.indexOf(form);at>=0;at=line.indexOf(form,at+1))if(standsAlone(line,form,at))return true;
+ return false;
+}
 /* 2026-11-29 what one translation request carries from the profile: the characters and terms that appear in the line being
    translated or in the previous lines sent with it, not the whole table. Those in the line itself come first, then the most
-   recently mentioned; at most EXCERPT.characters and EXCERPT.terms, within `tokens` (core/context-budget.cjs counts them).
-   memory: view() of a profile; text: the line; context: the previous lines' sources, oldest first.
-   Returns null when nothing matches, so a request for a line without names stays exactly as before. */
-const EXCERPT={characters:6,terms:12,calls:4,tokens:600,maxTokens:3000};
-function excerpt(memory,text,context=[],tokens=EXCERPT.tokens){
+   recently mentioned; at most EXCERPT.characters and EXCERPT.terms, within `tokens` (counted as core/context-budget.cjs counts).
+   memory: view() of a profile; text: the line; context: the previous lines' sources, oldest first; lang 'en' leaves out the
+   Chinese renderings. Returns null when nothing matches, so a request for a line without names stays exactly as before. */
+function excerpt(memory,text,context=[],tokens=EXCERPT.tokens,{lang='zh'}={}){
  const budget=Math.max(0,Math.min(EXCERPT.maxTokens,Math.round(Number(tokens))||0));
  if(!memory||!budget||typeof text!=='string')return null;
- const lines=[...(Array.isArray(context)?context:[]).map(String),text];
- /* where a form appears: the latest line holding it (the line itself is the last), or -1 */
- const last=forms=>{for(let i=lines.length-1;i>=0;i--)for(const f of forms)if(f&&f.length>=(/[一-鿿]/.test(f)?1:2)&&lines[i].includes(f))return i;return -1;};
- /* a one-kanji name (凛) is only taken when it stands apart: no kanji on either side of it (凛然, 凛々しい are words) */
- const lone=(form,i)=>{if(form.length!==1)return true;const s=lines[i];for(let at=s.indexOf(form);at>=0;at=s.indexOf(form,at+1)){const a=s[at-1]||'',b=s[at+1]||'';if(!/[一-鿿々]/.test(a)&&!/[一-鿿々]/.test(b))return true;}return false;};
- const rank=(entries,forms)=>entries.map((e,order)=>{const f=forms(e).filter(Boolean);let at=last(f);if(at>=0&&!f.some(x=>lines[at].includes(x)&&lone(x,at)))at=-1;return {e,at,order};})
-  .filter(x=>x.at>=0).sort((a,b)=>(b.at===lines.length-1)-(a.at===lines.length-1)||b.at-a.at||a.order-b.order).map(x=>x.e);
- const people=rank(memory.characters||[],c=>[c.name,...(c.aliases||[]),c.reading&&c.reading.length>=3?c.reading:''] ).slice(0,EXCERPT.characters);
+ const lines=[...(Array.isArray(context)?context:[]).map(String),text],all=lines.join('\n');
+ /* the latest line where one of the forms appears as a name (the line itself is the last), or -1; a form not anywhere in the
+    joined text is dropped before the line-by-line look */
+ const latest=forms=>{const present=forms.filter(f=>f&&f.length&&all.includes(f));if(!present.length)return -1;
+  for(let i=lines.length-1;i>=0;i--)if(present.some(f=>appears(lines[i],f)))return i;return -1;};
+ const rank=(entries,forms)=>entries.map((e,order)=>({e,at:latest(forms(e)),order})).filter(x=>x.at>=0).sort((a,b)=>b.at-a.at||a.order-b.order).map(x=>x.e);
+ /* the name and its aliases; the reading is sent with the name but is not a form to look for (a kana reading is often a word) */
+ const people=rank(memory.characters||[],c=>[c.name,...(c.aliases||[])]).slice(0,EXCERPT.characters);
  const names=new Set(people.map(c=>c.name));
+ const zh=lang!=='en';
  const characters=people.map(c=>{
-  const out={name:c.name};if(c.reading&&c.reading!==c.name)out.reading=c.reading;if(c.zh)out.zh=c.zh;if(c.gender)out.gender=c.gender;
+  const out={name:c.name};if(c.reading&&c.reading!==c.name)out.reading=c.reading;if(zh&&c.zh)out.zh=c.zh;if(c.gender)out.gender=c.gender;
   if(c.firstPerson?.length)out.firstPerson=c.firstPerson.slice(0,2);
   /* how they address the others in this excerpt first, then anyone */
   const calls=Object.entries(c.calls||{}).sort(([a],[b])=>names.has(b)-names.has(a)).slice(0,EXCERPT.calls);if(calls.length)out.calls=Object.fromEntries(calls);
   if(c.tics?.length)out.tics=c.tics.slice(0,3);if(c.style)out.style=c.style;return out;});
- const terms=rank((memory.terms||[]).filter(t=>t.ja&&!names.has(t.ja)),t=>[t.ja]).slice(0,EXCERPT.terms).map(t=>({ja:t.ja,...(t.reading?{reading:t.reading}:{}),...(t.zh?{zh:t.zh}:{})}));
- const cost=require('./context-budget.cjs').tokens;
- const size=v=>cost(JSON.stringify(v));
- /* over the budget: terms go from the end, then characters, then a character's style and calls */
+ const terms=rank((memory.terms||[]).filter(t=>t.ja&&!names.has(t.ja)),t=>[t.ja]).slice(0,EXCERPT.terms).map(t=>({ja:t.ja,...(t.reading?{reading:t.reading}:{}),...(zh&&t.zh?{zh:t.zh}:{})}));
+ const size=v=>require('./context-budget.cjs').tokens(JSON.stringify(v));
+ /* over the budget, the least relevant goes first (the end of each list): styles, then calls and tics, then terms, then
+    characters; the character of the line itself keeps its notes longest */
  const out={characters,terms};
+ for(let i=out.characters.length-1;i>=0&&size(out)>budget;i--)delete out.characters[i].style;
+ for(let i=out.characters.length-1;i>=0&&size(out)>budget;i--){delete out.characters[i].calls;delete out.characters[i].tics;}
  while(out.terms.length&&size(out)>budget)out.terms.pop();
- for(const c of out.characters){if(size(out)<=budget)break;delete c.style;}
- for(const c of out.characters){if(size(out)<=budget)break;delete c.calls;delete c.tics;}
  while(out.characters.length&&size(out)>budget)out.characters.pop();
  if(!out.characters.length)delete out.characters;if(!out.terms.length)delete out.terms;
  return out.characters||out.terms?out:null;
 }
 
-module.exports={SCHEMA,LIMITS,CHARACTER_FIELDS,TERM_FIELDS,EXCERPT,folder,file,empty,clean,load,save,merge,view,edit,excerpt};
+module.exports={SCHEMA,LIMITS,CHARACTER_FIELDS,TERM_FIELDS,EXCERPT,folder,file,empty,clean,load,save,merge,view,edit,excerpt,appears};

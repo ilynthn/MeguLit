@@ -69,7 +69,7 @@ test('the excerpt keeps to its token budget, dropping terms, then styles, then c
  assert.equal(wide.terms.length,memory.EXCERPT.terms,'at most twelve terms');
  for(const tokens of [600,300,120]){const e=memory.excerpt(many,text,[],tokens);assert.ok(budget.tokens(JSON.stringify(e))<=tokens,tokens+': '+budget.tokens(JSON.stringify(e)));}
  const tight=memory.excerpt(many,text,[],300);
- assert.ok(!tight.terms,'terms go first');assert.ok(tight.characters.length>0,'characters stay longer');
+ assert.ok(tight.characters.length>0,'characters stay longest');assert.ok(tight.characters.every(c=>!c.style),'styles go first');
 });
 
 test('a one-kanji name counts only standing apart, not inside a word',()=>{
@@ -111,5 +111,66 @@ test('settings: memoryTokens is stored within 0 to 3000, the estimate counts it 
  assert.equal(m.estimate({...m.PRESETS.saver}).ratio,1,'the saver preset is the baseline');
  for(const locale of ['zh','en','ja'])assert.match(m.estimateText({contextLines:40,contextTokens:3000,memoryTokens:600},locale),/游戏档案|game profile|ゲームプロファイル/);
  const schema=require('../services/settings-schema.cjs');const field=(schema.fields||schema.FIELDS||[]).find?.(x=>x.key==='memoryTokens');
- if(field){assert.equal(field.min,0);assert.equal(field.max,3000);}
+
+});
+
+test('a short name is not found inside an ordinary word (せつない, まなざし, アイス, 凛とした, まことに)',()=>{
+ const p=memory.view(memory.clean({schema:1,characters:[
+  {id:'a',name:'雪菜',reading:'せつな'},{id:'b',name:'まな'},{id:'c',name:'アイ'},{id:'d',name:'凛'},{id:'e',name:'まこと'}]},'g3'));
+ const names=(text,context=[])=>(memory.excerpt(p,text,context,600)?.characters||[]).map(c=>c.name);
+ for(const line of ['せつないね','まなざしが痛い','アイスを食べる','凛とした声だった','まことに申し訳ない','凛然とした態度'])assert.deepEqual(names(line),[],line);
+ assert.deepEqual(names('まなちゃん、おはよう'),['まな']);assert.deepEqual(names('アイ、こっち'),['アイ']);assert.deepEqual(names('「凛」'),['凛']);
+ assert.deepEqual(names('まことは来ない'),['まこと'],'a name of three kana with a particle');
+ assert.deepEqual(names('凛然とした',['凛、来て']),['凛'],'found in an earlier line when the latest has only the word');
+});
+
+test('over the budget the least relevant goes first: the character of the line keeps its style, terms outlast styles',()=>{
+ const style='丁寧だが少し皮肉っぽい話し方をする。'.repeat(2);
+ const p=memory.view(memory.clean({schema:1,characters:Array.from({length:6},(_,i)=>({id:'c'+i,name:'人物'+'甲乙丙丁戊己'[i],style,firstPerson:['私']})),terms:[{id:'t',ja:'聖杯戦争',zh:'圣杯战争'}]},'g4'));
+ const context=Array.from({length:5},(_,i)=>'人物'+'乙丙丁戊己'[i]+'が来た。');
+ const e=memory.excerpt(p,'人物甲は聖杯戦争に参加した',context,260);
+ assert.ok(budget.tokens(JSON.stringify(e))<=260);
+ assert.equal(e.characters[0].name,'人物甲');assert.ok(e.characters[0].style,'the line\'s own character keeps its style');
+ assert.ok(!e.characters.at(-1).style,'the least relevant loses it first');
+ assert.deepEqual(e.terms?.map(t=>t.ja),['聖杯戦争'],'the term stays while styles are cut');
+});
+
+test('the profile actually sent, its explanation included, stays within memoryTokens; English requests get no Chinese names',async()=>{
+ for(const memoryTokens of [600,250]){const f=fixture({memoryTokens});await f.service.translate('「春希、雪菜、かずさ、軽音楽同好会と峰城大付属の学園祭」',f.o);
+  const profile=sent(f.bodies[0]).profile;assert.ok(budget.tokens(JSON.stringify(profile))<=memoryTokens,memoryTokens+': '+budget.tokens(JSON.stringify(profile)));}
+ const en=fixture({learnerLanguage:'en'});await en.service.translate('「雪菜、峰城大付属に行こう」',en.o);
+ const profile=sent(en.bodies[0]).profile;assert.ok(profile.characters.length&&profile.terms.length);
+ assert.ok(!JSON.stringify(profile).includes('"zh"'),'no zh field for an English learner');assert.doesNotMatch(profile.about,/[\u4e00-\u9fff]/);
+});
+
+test('only the chat models get the profile: DeepL, Bing and Sakura requests carry none of it',async()=>{
+ for(const provider of ['deepl','bing','sakura']){
+  const bodies=[];const service=createTranslationService(async(url,request)=>{bodies.push(String(request.body));
+   return {ok:true,json:async()=>/microsofttranslator/.test(url)?[{translations:[{text:'译'}]}]:{translations:[{text:'译'}],choices:[{message:{content:'译'}}]}};},'fixture-key');
+  const o=require('../core/providers.cjs').resolveOptions({provider,contextEnabled:true,gameMemory:PROFILE,memoryTokens:600});
+  try{service.setKey(o.baseUrl,'k');}catch{}
+  await service.translate('「雪菜、春希くんはどこ？」',o);await service.translate('「軽音楽同好会の部室だよ」',o);
+  assert.ok(bodies.length>0,provider+' was asked');
+  for(const b of bodies)assert.doesNotMatch(b,/profile|firstPerson|春希くん"|轻音乐/,provider);
+ }
+ assert.equal(require('../core/providers.cjs').sendsMemory('deepl'),false);assert.equal(require('../core/providers.cjs').sendsMemory('deepseek'),true);
+});
+
+test('a user who chose to save is not made to pay for the profile: 8 lines or fewer, or context off, get memoryTokens 0 once',()=>{
+ const at=(name,value)=>{const d=path.join(tmp,'mig-'+name);fs.mkdirSync(d,{recursive:true});if(value)fs.writeFileSync(path.join(d,'preferences.json'),JSON.stringify(value));return d;};
+ const read=d=>JSON.parse(fs.readFileSync(path.join(d,'preferences.json'),'utf8'));
+ const saver=at('saver',{contextLines:8,contextMigrated:1});budget.migrate(saver);assert.equal(read(saver).memoryTokens,0);assert.equal(read(saver).memoryMigrated,1);
+ const off=at('off',{contextEnabled:false,contextLines:40,contextMigrated:1});budget.migrate(off);assert.equal(read(off).memoryTokens,0);
+ const long=at('long',{contextLines:40,contextMigrated:1});budget.migrate(long);assert.equal(read(long).memoryTokens,undefined,'the default 600 applies');
+ const chosen=at('chosen',{contextLines:8,memoryTokens:300,contextMigrated:1});budget.migrate(chosen);assert.equal(read(chosen).memoryTokens,300,'a value the user set stays');
+ const again=at('again',{contextLines:8,memoryMigrated:1,contextMigrated:1});budget.migrate(again);assert.equal(read(again).memoryTokens,undefined,'runs once');
+ assert.equal(budget.migrate(at('notice',{contextLines:8,contextMigrated:1,contextNotice:true})),false,'an earlier notice is not reported again');
+});
+
+test('the estimate adds the profile only for engines that get it',async()=>{
+ const m=await import('data:text/javascript;base64,'+Buffer.from(fs.readFileSync(path.join(__dirname,'..','web','translation-settings.js'),'utf8')).toString('base64'));
+ assert.equal(m.estimate({contextLines:40,contextTokens:3000,memoryTokens:600,profile:false}).memory,0);
+ assert.doesNotMatch(m.estimateText({contextLines:40,contextTokens:3000,memoryTokens:600,profile:false},'zh'),/游戏档案/,'DeepL is not told it carries the profile');
+ const field=require('../services/settings-schema.cjs').fields.find(x=>x.key==='memoryTokens');assert.equal(field.min,0);assert.equal(field.max,3000);
+ const meta=require('../services/settings.cjs');assert.ok(meta,'settings loads');
 });
