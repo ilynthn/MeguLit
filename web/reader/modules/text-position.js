@@ -50,14 +50,17 @@
   const first=tok&&shown(tok)?tok:shown(cn)?cn:null,r=first?.getBoundingClientRect();if(!r||(!r.width&&!r.height)){el.style.visibility='hidden';return;}
   let top=r.top;if(first===tok)for(const n of s.querySelectorAll('rt,.char-token')){const q=n.getBoundingClientRect();if(q.height&&q.bottom<=r.bottom+1&&q.top<top&&q.top>=r.top-r.height*1.2)top=q.top;}
   const h=el.offsetHeight||0,y=Math.max(2,top-h-6),x=Math.max(2,r.left);el.style.left=Math.round(x)+'px';el.style.top=Math.round(y)+'px';el.style.visibility='';};
- const plate=()=>{let el=document.querySelector('.mg-speaker-plate');const name=plateOn?String(lineSpeaker||'').replace(/[\s　]+/g,' ').trim().slice(0,24):'';
-  if(!name){el?.remove();clearInterval(plateTimer);plateTimer=0;return;}
-  if(!document.querySelector('.sentence-window.tomoyo-hook-reader')){/* the line's window is built when the line is painted: look again for a few frames */if(plateTries++<20)requestAnimationFrame(plate);return;}plateTries=0;
+ const frame=f=>typeof requestAnimationFrame==='function'?requestAnimationFrame(f):setTimeout(f,16);
+ const plate=()=>{const name=plateOn?String(lineSpeaker||'').replace(/[\s　]+/g,' ').trim().slice(0,24):'';
+  /* nothing to show: nothing to touch (no plate was ever made in most sessions) */
+  if(!name){if(plateTimer){clearInterval(plateTimer);plateTimer=0;}document.querySelector?.('.mg-speaker-plate')?.remove();return;}
+  let el=document.querySelector('.mg-speaker-plate');
+  if(!document.querySelector('.sentence-window.tomoyo-hook-reader')){/* the line's window is built when the line is painted: look again for a few frames */if(plateTries++<20)frame(plate);return;}plateTries=0;
   if(!document.getElementById('mg-speaker-plate-style')){const st=document.createElement('style');st.id='mg-speaker-plate-style';
    st.textContent='.mg-speaker-plate{position:fixed;z-index:2147480000;max-width:60vw;padding:1px 12px 2px 10px;border-left:3px solid var(--tomoyo-gal-line-color,var(--theme-text,#f3f3f5));border-radius:4px 8px 8px 4px;background:rgba(20,22,27,.68);color:var(--tomoyo-gal-line-color,var(--theme-text,#f3f3f5));font-size:calc(var(--tomoyo-gal-jp-size,28px) * .62);font-weight:700;line-height:1.5;letter-spacing:.04em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;pointer-events:none;-webkit-text-stroke:0}';
    document.head.append(st);}
   if(!el){el=document.createElement('div');el.className='mg-speaker-plate';el.style.visibility='hidden';document.body.append(el);}if(el.textContent!==name)el.textContent=name;
-  plateAt(el);requestAnimationFrame(()=>plateAt(el));if(!plateTimer)plateTimer=setInterval(()=>{const x=document.querySelector('.mg-speaker-plate');if(x)plateAt(x);else{clearInterval(plateTimer);plateTimer=0;}},250);};
+  plateAt(el);frame(()=>plateAt(el));if(!plateTimer)plateTimer=setInterval(()=>{const x=document.querySelector('.mg-speaker-plate');if(x)plateAt(x);else{clearInterval(plateTimer);plateTimer=0;}},250);};
  api.speakerPlate=()=>document.querySelector('.mg-speaker-plate')?.textContent||'';
  const priorStatus=b.galStatus;b.galStatus=m=>{/* the speaker of the line this message brings (or names late): set before the line is painted */if(typeof m.hookSource==='string'){lineSpeaker=typeof m.hookSpeaker==='string'?m.hookSpeaker:'';plateOn=m.hookSpeakerPlate===true&&!!m.hookSource.trim();plateTries=0;plate();}else if(m.hookSpeakerLate&&typeof m.hookSpeaker==='string'&&m.hookSpeaker){lineSpeaker=m.hookSpeaker;plateOn=m.hookSpeakerPlate===true;plateTries=0;plate();if(colorSource)setTimeout(repaintCurrent,0);}if(m.type==='gameClosed'||m.hookSource===null){plateOn=false;plate();}else if(typeof m.hookSpeakerPlate==='boolean'&&typeof m.hookSource!=='string'&&!m.hookSpeakerLate){/* the hide switched on or off with the line still up */plateOn=m.hookSpeakerPlate;plateTries=0;plate();}if(typeof m.hookSourceRead==='boolean')readState=m.hookSourceReadOrigin==='engine'?(m.hookSourceRead?'read':'unread'):'';else if(typeof m.hookSource==='string')readState='';
   /* the engine named the state of the sentence already on screen (no new source with it): paint it again under that state */
