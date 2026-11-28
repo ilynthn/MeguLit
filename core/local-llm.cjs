@@ -23,7 +23,7 @@ class LocalLlm{
  log(line){if(!this.logFile)return;try{fs.appendFileSync(this.logFile,new Date().toISOString()+' '+line+'\n');}catch{}}
  exe(){const direct=path.join(this.dir,'llama-server.exe');if(fs.existsSync(direct))return direct;
   try{for(const d of fs.readdirSync(this.dir,{withFileTypes:true}))if(d.isDirectory()){const p=path.join(this.dir,d.name,'llama-server.exe');if(fs.existsSync(p))return p;}}catch{}return '';}
- status(){const j=this.job;return {version:RUNTIME.version,size:RUNTIME.size,installed:!!this.exe(),running:!!this.server,starting:!!this.starting,model:this.server?.model||'',job:j?{state:j.state,received:j.received,total:j.total,error:j.error}:null};}
+ status(){const j=this.job;return {version:RUNTIME.version,size:RUNTIME.size,installed:!!this.exe(),running:!!this.server,starting:!!this.starting,model:this.server?.model||'',modelId:this.server?.modelId||'',ngl:this.server?Number(this.server.ngl):null,ctx:this.server?.ctx||null,job:j?{state:j.state,received:j.received,total:j.total,error:j.error}:null};}
  download(){
   if(this.job?.state==='downloading')return this.status();
   const controller=new AbortController(),job={state:'downloading',received:0,total:RUNTIME.size,error:'',controller};this.job=job;
@@ -86,7 +86,7 @@ class LocalLlm{
    const args=['-m',this.models.file(model),'--host','127.0.0.1','--port',String(target.port),'-ngl',layers,'-c','4096'];
    this.log('start '+model.file+' port='+target.port+' ngl='+layers);
    const child=this.spawn(exe,args,{cwd:path.dirname(exe),windowsHide:true,stdio:['ignore','pipe','pipe']});
-   const server={child,port:target.port,model:model.file,exited:false,tail:''};this.server=server;
+   const server={child,port:target.port,model:model.file,modelId:model.id,ngl:Number(layers),ctx:4096,exited:false,tail:''};this.server=server;
    const keep=d=>{server.tail=(server.tail+String(d)).slice(-2000);};child.stdout?.on('data',keep);child.stderr?.on('data',keep);
    child.on('exit',code=>{server.exited=true;this.log('server exit code='+code+' '+server.tail.replace(/\s+/g,' ').slice(-400));if(this.server===server)this.server=null;});
    child.on('error',e=>{server.exited=true;this.log('server error '+e.message);if(this.server===server)this.server=null;});

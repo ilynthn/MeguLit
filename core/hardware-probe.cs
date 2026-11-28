@@ -83,12 +83,15 @@ public static class MeguLitHardwareProbe {
               try {
                 if (PdhGetFormattedCounterArray(counter, 0x400, ref size, out count, buffer) == 0) {
                   counterRead = true;
-                  // PDH_FMT_COUNTERVALUE_ITEM_W: the name pointer, then PDH_FMT_COUNTERVALUE (status, then the 8-byte aligned
-                  // value): the value at 16 and 24 bytes per item, on x86 and x64 alike
+                  // PDH_FMT_COUNTERVALUE_ITEM_W: the name pointer, then PDH_FMT_COUNTERVALUE (CStatus, then the 8-byte aligned
+                  // value): on x64 the value is at 16 and an item is 24 bytes; on x86 at 8 and 16 bytes
+                  int valueAt = IntPtr.Size == 8 ? 16 : 8, stride = valueAt + 8;
                   for (int i = 0; i < count; i++) {
-                    IntPtr item = new IntPtr(buffer.ToInt64() + i * 24);
+                    IntPtr item = new IntPtr(buffer.ToInt64() + i * stride);
                     string name = Marshal.PtrToStringUni(Marshal.ReadIntPtr(item));
-                    long value = Marshal.ReadInt64(item, 16);
+                    uint status = (uint)Marshal.ReadInt32(item, IntPtr.Size);
+                    if (status != 0 && status != 1) continue; // PDH_CSTATUS_VALID_DATA, PDH_CSTATUS_NEW_DATA
+                    long value = Marshal.ReadInt64(item, valueAt);
                     var m = Regex.Match(name ?? "", "luid_0x([0-9A-Fa-f]{8})_0x([0-9A-Fa-f]{8})");
                     if (!m.Success || value < 0) continue;
                     string key = "0x" + m.Groups[1].Value.ToUpperInvariant() + "_0x" + m.Groups[2].Value.ToUpperInvariant();

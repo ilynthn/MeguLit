@@ -145,7 +145,12 @@ case 'library_scan':{this.libraryScans??=new(require('./library-scan.cjs').Libra
    case 'model_advice':{const advisor=require('../core/hardware-advisor.cjs'),store=this.models(),installed=store.status().models.filter(m=>m.installed),shapes={},sizesMB={};
     for(const m of installed){const file=store.file(store.find(m.id)),shape=advisor.ggufShape(file);if(shape)shapes[m.id]=shape;try{sizesMB[m.id]=Math.round(require('node:fs').statSync(file).size/1048576);}catch{}}
     const profile=await advisor.detect({fresh:request.fresh===true,root:this.root});
-    return {profile,...advisor.recommend(profile,{installed:installed.map(m=>m.id),purpose:request.purpose==='memory'?'memory':'translate',shapes,sizesMB,gameRunning:!!this.reader?.workKey})};}
+    /* the memory MeguLit's own llama-server holds counts as free: it is let go when the server restarts with the chosen model */
+    const server=this.local().status(),own=server.running&&server.modelId?advisor.serverHoldsMB({shape:shapes[server.modelId]||advisor.SHAPES[server.modelId],sizeMB:sizesMB[server.modelId],ctx:server.ctx||4096,ngl:server.ngl}):0;
+    const advice=advisor.recommend(profile,{installed:installed.map(m=>m.id),purpose:request.purpose==='memory'?'memory':'translate',shapes,sizesMB,ownServerMB:own,gameRunning:!!this.reader?.gamePid});
+    /* the adapter ids stay here: the page needs names and sizes only */
+    const strip=g=>g&&(({luid,...rest})=>rest)(g);
+    return {...advice,gpu:strip(advice.gpu),profile:{...profile,gpus:profile.gpus.map(strip)},ownServerMB:own};}
    case 'model_download':return this.models().download(String(request.id),String(request.source||'hf'));
    case 'pack_status':return this.packs().status();
    case 'pack_download':return this.packs().download(request.ids);

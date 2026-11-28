@@ -71,7 +71,9 @@ test('8 GB card with 5 GB free while a game runs, 32 GB memory with 18 GB free: 
  const r=advisor.recommend(pc({vram:8*GB,free:5*GB}),{gameRunning:true});
  assert.equal(r.best,'galtransl4b');
  const best=r.choices[0];assert.equal(best.fits,'gpu');assert.equal(best.ctx,8192);assert.equal(best.ngl,99);
- const seven=r.choices.find(c=>c.id==='sakuragal7b');assert.equal(seven.fits,'partial');assert.ok(seven.ngl>=7&&seven.ngl<28,'layers on the card: '+seven.ngl);
+ const seven=r.choices.find(c=>c.id==='sakuragal7b');assert.equal(seven.fits,'partial');
+ /* each layer takes its weights (4055/28 MB) and its share of the 8k KV cache (448/28 MB): (4608-600)/160.8 = 24 layers */
+ assert.equal(seven.ngl,24);assert.equal(seven.ctx,8192);assert.equal(seven.ramMB,Math.ceil(4*(4055/28+16)));
  assert.match(r.reason.zh,/显存 8\.0 GB，现在剩 5\.0 GB/);assert.match(r.reason.zh,/内存 32 GB，剩 18 GB/);
  assert.match(r.reason.zh,/推荐 GalTransl v4 4B：全部放在显卡上，窗口 8k/);assert.match(r.reason.zh,/想要质量更高可以选 Sakura-GalTransl 7B：显卡放 \d+\/28 层/);
  assert.match(r.reason.en,/8\.0 GB of video memory, 5\.0 GB free now/);assert.match(r.reason.ja,/ビデオメモリ 8\.0 GB、いまの空き 5\.0 GB/);
@@ -98,7 +100,7 @@ test('a model already downloaded comes first among its size; too little disk rul
  assert.equal(advisor.recommend(p).best,'sakuragal7b');
  assert.equal(advisor.recommend(p,{installed:['sakura7b']}).best,'sakura7b','the installed 7B, not a second download of the same size');
  const tight=advisor.recommend(pc({vram:16*GB,free:15*GB,disk:5*GB}));
- const fourteen=tight.choices.find(c=>c.id==='sakuragal14b');assert.equal(fourteen.fits,'no');assert.match(fourteen.reason.zh,/硬盘剩 5\.0 GB/);
+ const fourteen=tight.choices.find(c=>c.id==='sakuragal14b');assert.equal(fourteen.fits,'no');assert.equal(fourteen.blocked,'disk');assert.equal(fourteen.ngl,0);assert.match(fourteen.reason.zh,/硬盘剩 5\.0 GB/);
  assert.notEqual(tight.best,'sakuragal14b');
  const mem=advisor.recommend(p,{purpose:'memory'});
  assert.equal(mem.best,'qwen3_8b');assert.match(mem.choices.find(c=>c.id==='sakuragal7b').reason.zh,/只会翻译/);
@@ -132,7 +134,11 @@ test('serverArgs reads what is free right before the start: less free video memo
  assert.equal(less.fits,'partial');assert.ok(less.ngl>0&&less.ngl<48,'layers: '+less.ngl);
  free=11*GB;assert.equal((await advisor.serverArgs('sakuragal7b',{detectNow,manualCtx:4096})).ctx,4096,'manual window');
  free=6*GB;const forced=await advisor.serverArgs('sakuragal14b',{detectNow,manualCtx:16384});
- assert.ok(forced.ctx<16384&&forced.fits==='partial'&&forced.manual===false,'a manual window that would put the model on the CPU gives way to the automatic choice');
+ const auto=await advisor.serverArgs('sakuragal14b',{detectNow});
+ assert.equal(forced.manual,true);assert.equal(forced.ctx,16384);assert.equal(forced.fits,'partial');assert.ok(forced.ngl<auto.ngl,'the larger manual window leaves fewer layers on the card');
+ free=3*GB;const cpu=await advisor.serverArgs('galtransl4b',{detectNow,manualCtx:16384});
+ assert.equal(cpu.manual,false,'a manual window that would push the model onto the CPU gives way to the automatic choice');assert.equal(cpu.fits,'partial');
+ assert.equal(await advisor.serverArgs('unknown-model',{detectNow}),null,'a model it does not know: the caller keeps its defaults');
  const none=await advisor.serverArgs('sakuragal14b',{detectNow:async()=>pc({ram:8*GB,freeRam:2*GB})});
  assert.equal(none.fits,'no');assert.equal(none.ngl,0);
 });
@@ -150,4 +156,26 @@ test('model_advice: the service detects this computer and recommends, through th
  assert.equal(data.profile.sources.probe,true,'the probe compiled and ran');assert.ok(Array.isArray(data.profile.gpus));assert.ok(data.profile.ramMB>0);
  assert.equal(data.choices.length,6);for(const l of ['zh','en','ja'])assert.equal(typeof data.reason[l],'string');
  await request('__shutdown');
+});
+
+test('memory held by MeguLit own llama-server counts as free: a 7B running on an 8 GB card is not turned into a CPU recommendation',()=>{
+ const p=pc({vram:8*GB,free:2000});
+ assert.ok(advisor.recommend(p).choices.every(c=>c.fits!=='gpu'),'without it, nothing fits on the card');
+ const own=advisor.serverHoldsMB({shape:advisor.SHAPES.sakuragal7b,sizeMB:4055,ctx:4096,ngl:99});
+ assert.equal(own,Math.round(4055+224+advisor.COMPUTE_MB));
+ const r=advisor.recommend(p,{ownServerMB:own});assert.equal(r.best,'sakuragal7b');assert.equal(r.choices[0].fits,'gpu');
+ assert.equal(advisor.serverHoldsMB({shape:advisor.SHAPES.sakuragal7b,sizeMB:4055,ngl:0}),0,'a server that fell back to the CPU holds no video memory');
+});
+
+test('GGUF: key_length, KV heads given per layer, a version 2 file, and a long list before the architecture keys',()=>{
+ const build=(version,kv)=>{const parts=[];const u32=v=>{const b=Buffer.alloc(4);b.writeUInt32LE(v);parts.push(b);},u64=v=>{const b=Buffer.alloc(8);b.writeBigUInt64LE(BigInt(v));parts.push(b);};
+  const str=x=>{const b=Buffer.from(x,'utf8');u64(b.length);parts.push(b);};
+  parts.push(Buffer.from('GGUF'));u32(version);u64(0);u64(kv.length);
+  for(const [k,t,v] of kv){str(k);u32(t);if(t===8)str(v);else if(t===9){u32(v.type);u64(v.items.length);for(const x of v.items)v.type===8?str(x):u32(x);}else u32(v);}
+  const file=path.join(tmp,'g'+Math.random().toString(36).slice(2)+'.gguf');fs.writeFileSync(file,Buffer.concat(parts));return file;};
+ const qwen3=build(3,[['general.tags',9,{type:8,items:Array.from({length:2000},(_,i)=>'tag'+i)}],['general.architecture',8,'qwen3'],['qwen3.block_count',4,36],['qwen3.context_length',4,40960],
+  ['qwen3.embedding_length',4,4096],['qwen3.attention.head_count',4,32],['qwen3.attention.head_count_kv',9,{type:4,items:Array(36).fill(8)}],['qwen3.attention.key_length',4,128]]);
+ assert.deepEqual(advisor.ggufShape(qwen3),{arch:'qwen3',layers:36,kvHeads:8,headDim:128,trainCtx:40960});
+ const v2=build(2,[['general.architecture',8,'llama'],['llama.block_count',4,32],['llama.context_length',4,4096],['llama.embedding_length',4,4096],['llama.attention.head_count',4,32],['llama.attention.head_count_kv',4,8]]);
+ assert.deepEqual(advisor.ggufShape(v2),{arch:'llama',layers:32,kvHeads:8,headDim:128,trainCtx:4096});
 });

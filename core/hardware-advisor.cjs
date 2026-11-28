@@ -39,16 +39,20 @@ const TRANSLATE_ONLY=new Set(['galtransl4b','sakuragal7b','sakura7b','sakuragal1
 
 /* ---------- detection ---------- */
 
-function run(file,args,{timeout=8000,exec}={}){
- if(exec)return Promise.resolve().then(()=>exec(file,args,{timeout}));
- return new Promise(resolve=>require('node:child_process').execFile(file,args,{windowsHide:true,timeout,maxBuffer:4*MB},(error,stdout)=>resolve(error?null:String(stdout||''))));
+function run(file,args,{timeout=8000,exec,input}={}){
+ if(exec)return Promise.resolve().then(()=>exec(file,args,{timeout,input}));
+ return new Promise(resolve=>{const child=require('node:child_process').execFile(file,args,{windowsHide:true,timeout,maxBuffer:4*MB},(error,stdout)=>resolve(error?null:String(stdout||'')));
+  if(input!==undefined){child.stdin.on('error',()=>{});child.stdin.end(input);}});
 }
 /* DXGI adapters, dedicated memory in use per adapter (performance counter by its English name) and the commit charge, from
    core/hardware-probe.cs compiled by PowerShell (about 1 s) */
 async function probe(options){
  let source;try{source=fs.readFileSync(path.join(__dirname,'hardware-probe.cs'),'utf8');}catch{return null;}
  const script="$ErrorActionPreference='Stop'\n$ProgressPreference='SilentlyContinue'\nAdd-Type -TypeDefinition @'\n"+source+"\n'@\n[Console]::Out.Write([MeguLitHardwareProbe]::Read())";
- const out=await run('powershell.exe',['-NoProfile','-NonInteractive','-EncodedCommand',Buffer.from(script,'utf16le').toString('base64')],{timeout:15000,...options});
+ /* the script goes in on stdin as plain text (-Command -), as core/anki-process.cjs does: an encoded command with Add-Type is what
+    antivirus heuristics flag, and stdin has no command-line length limit. From stdin a multi-line statement runs only once a
+    blank line follows it. */
+ const out=await run('powershell.exe',['-NoProfile','-NonInteractive','-ExecutionPolicy','Bypass','-Command','-'],{timeout:15000,input:script.replace(/\r\n/g,'\n')+'\n\n',...options});
  const json=out&&out.slice(out.indexOf('{"'));try{return json?JSON.parse(json):null;}catch{return null;}
 }
 /* the display adapters' class key: the 64-bit memory size and the driver's name (Win32_VideoController.AdapterRAM is 32-bit and
@@ -82,7 +86,7 @@ const VIRTUAL=/virtual|parsec|gameviewer|remote|basic render|basic display|idd|s
 
 async function readGpus(options){
  const sources={};let gpus=[];
- const [p,reg]=await Promise.all([probe(options),registry(options)]);sources.probe=!!p?.adapters;sources.registry=!!reg;
+ const [p,reg]=await Promise.all([probe(options),registry(options)]);sources.probe=!!p?.adapters;sources.registry=!!reg?.length;
  const regNames=(reg||[]).filter(c=>!VIRTUAL.test(c.name));
  if(p?.adapters?.length){
   const counted=p.usedMB&&typeof p.usedMB==='object';
@@ -137,7 +141,7 @@ function ggufShape(file){
  let fd;try{fd=fs.openSync(file,'r');}catch{return null;}
  try{
   const CHUNK=1<<20,LIMIT=256*MB;let base=0,buf=Buffer.alloc(0),pos=0;
-  const need=n=>{if(pos+n<=base+buf.length)return;if(pos+n-base>LIMIT)throw Error('GGUF_TOO_FAR');const fresh=Buffer.alloc(Math.max(CHUNK,n));const got=fs.readSync(fd,fresh,0,fresh.length,pos);if(got<n)throw Error('GGUF_SHORT');buf=fresh.subarray(0,got);base=pos;};
+  const need=n=>{if(pos+n<=base+buf.length)return;if(pos+n>LIMIT)throw Error('GGUF_TOO_FAR');const fresh=Buffer.alloc(Math.max(CHUNK,n));const got=fs.readSync(fd,fresh,0,fresh.length,pos);if(got<n)throw Error('GGUF_SHORT');buf=fresh.subarray(0,got);base=pos;};
   const u32=()=>{need(4);const v=buf.readUInt32LE(pos-base);pos+=4;return v;};
   const u64=()=>{need(8);const v=buf.readBigUInt64LE(pos-base);pos+=8;if(v>BigInt(Number.MAX_SAFE_INTEGER))throw Error('GGUF_BIG');return Number(v);};
   const str=()=>{const n=u64();if(n>1<<20)throw Error('GGUF_STRING');need(n);const v=buf.toString('utf8',pos-base,pos-base+n);pos+=n;return v;};
@@ -157,7 +161,6 @@ function ggufShape(file){
   for(let i=0;i<count;i++){
    const key=str(),type=u32(),keep=wanted(key);const v=value(type,keep);if(keep)meta[key]=v;if(key==='general.architecture')arch=String(v);
    if(arch&&[`${arch}.block_count`,`${arch}.attention.head_count_kv`,`${arch}.embedding_length`,`${arch}.attention.head_count`].every(k=>k in meta)&&(`${arch}.context_length` in meta)&&(`${arch}.attention.key_length` in meta||/^tokenizer\./.test(key)))break;
-   if(/^tokenizer\./.test(key)&&arch&&`${arch}.block_count` in meta)break;
   }
   const n=v=>Array.isArray(v)?Math.max(...v.map(Number).filter(Number.isFinite)):Number(v);
   const layers=n(meta[arch+'.block_count']),heads=n(meta[arch+'.attention.head_count']),kv=n(meta[arch+'.attention.head_count_kv'])||heads;
@@ -176,11 +179,12 @@ function place(shape,weightsMB,{vram,ram,windows=WINDOWS}){
  for(const ctx of fit(windows)){const need=weightsMB+kvMB(shape,ctx)+COMPUTE_MB;if(need<=vram)return {fits:'gpu',ctx,ngl:99,layersOnGpu:shape.layers,needMB:Math.ceil(need)};}
  const perLayer=weightsMB/shape.layers;
  for(const ctx of fit(windows.filter(w=>SPLIT_WINDOWS.includes(w)).length?windows.filter(w=>SPLIT_WINDOWS.includes(w)):windows)){
-  const kv=kvMB(shape,ctx),n=Math.min(shape.layers-1,Math.floor((vram-kv-COMPUTE_MB)/perLayer));
-  if(n>=Math.ceil(shape.layers*MIN_SPLIT)&&weightsMB-n*perLayer<=ram)return {fits:'partial',ctx,ngl:n,layersOnGpu:n,needMB:Math.ceil(n*perLayer+kv+COMPUTE_MB),ramMB:Math.ceil(weightsMB-n*perLayer)};
+  /* llama.cpp keeps each layer's KV cache with the layer: the layers left on the CPU keep theirs in memory */
+  const kvLayer=kvMB(shape,ctx)/shape.layers,n=Math.min(shape.layers-1,Math.floor((vram-COMPUTE_MB)/(perLayer+kvLayer))),rest=(shape.layers-n)*(perLayer+kvLayer);
+  if(n>=Math.ceil(shape.layers*MIN_SPLIT)&&rest<=ram)return {fits:'partial',ctx,ngl:n,layersOnGpu:n,needMB:Math.ceil(n*(perLayer+kvLayer)+COMPUTE_MB),ramMB:Math.ceil(rest)};
  }
  for(const ctx of fit(windows.filter(w=>SPLIT_WINDOWS.includes(w)).length?windows.filter(w=>SPLIT_WINDOWS.includes(w)):windows)){
-  const need=weightsMB+kvMB(shape,ctx);if(need<=ram)return {fits:'cpu',ctx,ngl:0,layersOnGpu:0,needMB:0,ramMB:Math.ceil(need)};
+  const need=weightsMB+kvMB(shape,ctx)+COMPUTE_MB;if(need<=ram)return {fits:'cpu',ctx,ngl:0,layersOnGpu:0,needMB:0,ramMB:Math.ceil(need)};
  }
  return {fits:'no',ctx:0,ngl:0,layersOnGpu:0,needMB:Math.ceil(weightsMB+kvMB(shape,4096)+COMPUTE_MB)};
 }
@@ -198,6 +202,7 @@ function available(profile,{gameRunning=false,ownServerMB=0}={}){
  if(Number.isFinite(profile?.commitFreeMB))ram=Math.min(ram,Math.max(0,profile.commitFreeMB-reserve));
  return {gpu,vram,ram,freeKnown:!!gpu&&gpu.freeVramMB!==null&&gpu.freeVramMB!==undefined};
 }
+/* the tier is named after card sizes but follows the video memory available now (an 8 GB card with a game open can be '4g') */
 function tierOf(gpu,{vram,ram}){
  if(!gpu||vram<3072)return ram>=6144?'cpu':'none';
  return vram<5120?'4g':vram<8192?'6g':vram<12288?'8g':vram<16384?'12g':'16g';
@@ -248,7 +253,7 @@ function recommend(profile,{installed=[],purpose='translate',gameRunning=false,o
   const shape=shapes[m.id]||SHAPES[m.id],weights=sizesMB[m.id]||Math.round(m.size*1024);
   const p=place(shape,weights,a),c={id:m.id,name:NAMES[m.id]||m.id,installed:have.has(m.id),...p,layers:shape.layers,sizeMB:weights,shapeFrom:shapes[m.id]?'file':'guess',
    speed:speeds[m.id]?.msPerLine?{msPerLine:speeds[m.id].msPerLine,measured:true}:{msPerLine:null,measured:false}};
-  let disk=null;if(!c.installed&&Number.isFinite(profile?.freeDiskMB)&&profile.freeDiskMB<weights+1024){disk={free:profile.freeDiskMB,need:weights+1024};c.fits='no';c.disk=true;}
+  let disk=null;if(!c.installed&&Number.isFinite(profile?.freeDiskMB)&&profile.freeDiskMB<weights+1024){disk={free:profile.freeDiskMB,need:weights+1024};c.fits='no';c.ctx=0;c.ngl=0;c.layersOnGpu=0;c.blocked='disk';}
   if(purpose==='memory'&&TRANSLATE_ONLY.has(m.id))c.unsuitable=true;
   c.reason=placementText(c,{purpose,disk});return c;
  });
@@ -262,6 +267,7 @@ function recommend(profile,{installed=[],purpose='translate',gameRunning=false,o
  const summary={},hw=hardwareText(profile,a);
  for(const l of ['zh','en','ja']){
   const pick=best?({zh:`推荐 ${best.name}：${best.reason.zh}。`,en:`Recommended: ${best.name}, ${best.reason.en}.`,ja:`おすすめは ${best.name}：${best.reason.ja}。`})[l]
+   :purpose==='memory'?({zh:'现在的显存和内存放不下能完善游戏档案的模型（Qwen3 8B）。',en:'The model that can fill in a game profile (Qwen3 8B) does not fit the free video memory and memory now.',ja:'ゲームプロファイルを補完できるモデル（Qwen3 8B）が、いまの空きビデオメモリとメモリに入りません。'})[l]
    :({zh:'现在的显存和内存放不下任何一个本地模型。',en:'No local model fits the free video memory and memory now.',ja:'いまの空きビデオメモリとメモリにはどのローカルモデルも入りません。'})[l];
   const alt=best&&sorted.find(c=>c!==best&&c.fits!=='no'&&!c.unsuitable&&SIZE[c.id]>SIZE[best.id]);
   const better=alt?({zh:`想要质量更高可以选 ${alt.name}：${alt.reason.zh}。`,en:`For higher quality: ${alt.name}, ${alt.reason.en}.`,ja:`品質を上げるなら ${alt.name}：${alt.reason.ja}。`})[l]:'';
@@ -277,7 +283,7 @@ function recommend(profile,{installed=[],purpose='translate',gameRunning=false,o
    tried first; nothing is forced onto a card that cannot hold it */
 async function serverArgs(modelId,{file,sizeMB,manualCtx,ownServerMB=0,gameRunning=false,detectNow=()=>detect({fresh:true}),models}={}){
  const m=(models||require('./model-store.cjs').MODELS).find(x=>x.id===modelId);
- const shape=(file&&ggufShape(file))||SHAPES[modelId];if(!shape)return {ctx:4096,ngl:0,fits:'unknown'};
+ const shape=(file&&ggufShape(file))||SHAPES[modelId];if(!shape)return null;/* a model it knows nothing of: the caller keeps its own defaults */
  let weights=sizeMB||(m?Math.round(m.size*1024):0);if(file&&!sizeMB)try{weights=Math.round(fs.statSync(file).size/MB);}catch{}
  const profile=await detectNow(),a=available(profile,{gameRunning,ownServerMB});
  const windows=[4096,8192,16384].includes(Number(manualCtx))?[Number(manualCtx)]:WINDOWS;
@@ -288,5 +294,11 @@ async function serverArgs(modelId,{file,sizeMB,manualCtx,ownServerMB=0,gameRunni
  return {ctx:p.ctx,ngl:p.fits==='gpu'?99:p.ngl,fits:p.fits,layers:shape.layers,layersOnGpu:p.layersOnGpu,manual,available:a};
 }
 
-module.exports={detect,recommend,serverArgs,ggufShape,place,available,kvMB,SHAPES,NAMES,WINDOWS,COMPUTE_MB,GAME_RUNNING_MB,GAME_LATER_MB,RAM_RESERVE_MB,RAM_RESERVE_SMALL_MB,UNKNOWN_FREE_MARGIN_MB,
+/* the video memory MeguLit's own llama-server holds now (freed when it restarts with another model): weights and cache of the
+   layers it put on the card, and the compute buffer. ngl 0 (it fell back to the CPU): nothing. */
+function serverHoldsMB({shape,sizeMB,ctx=4096,ngl=99}){
+ if(!shape||!(sizeMB>0)||!(ngl>0))return 0;const n=Math.min(shape.layers,ngl);
+ return Math.round(n*(sizeMB/shape.layers+kvMB(shape,ctx)/shape.layers)+COMPUTE_MB);
+}
+module.exports={serverHoldsMB,detect,recommend,serverArgs,ggufShape,place,available,kvMB,SHAPES,NAMES,WINDOWS,COMPUTE_MB,GAME_RUNNING_MB,GAME_LATER_MB,RAM_RESERVE_MB,RAM_RESERVE_SMALL_MB,UNKNOWN_FREE_MARGIN_MB,
  _private:{readGpus,registry,nvidiaSmi,probe,integratedOf,vendorOf,tierOf}};
