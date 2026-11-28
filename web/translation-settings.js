@@ -7,16 +7,21 @@ export const managedLocal=provider=>['sakura','llamacpp'].includes(provider);
 export const PER_LINE=58,SYSTEM=170,CURRENT=25,OUTPUT=25;
 export const PRESETS={long:{contextLines:40,contextTokens:3000},saver:{contextLines:8,contextTokens:3000}};
 export function inputTokens(lines,budget){return SYSTEM+Math.min(Math.max(1,lines)*PER_LINE,budget)+CURRENT;}
-export function estimate({contextLines,contextTokens,contextPrice=0,contextEnabled=true}){
- const lines=contextEnabled?Number(contextLines)||40:0,budget=Number(contextTokens)||3000;
+/* a model on this computer: no bill, and its context stays within core/context-budget.cjs LOCAL_TOKENS (a 4k window) */
+export const LOCAL_TOKENS=1500;
+export function estimate({contextLines,contextTokens,contextPrice=0,contextEnabled=true,provider=''}){
+ const local=translationKind(provider)==='local',lines=contextEnabled?Number(contextLines)||40:0,budget=local?Math.min(Number(contextTokens)||3000,LOCAL_TOKENS):Number(contextTokens)||3000;
  const input=contextEnabled?inputTokens(lines,budget):SYSTEM+CURRENT;
  const saver=inputTokens(PRESETS.saver.contextLines,PRESETS.saver.contextTokens);
  const perThousand=input*1000,price=Number(contextPrice)>0?perThousand/1e6*Number(contextPrice):null;
- return {input,output:OUTPUT,ratio:input/saver,perThousand,price};
+ return {input,output:OUTPUT,ratio:input/saver,perThousand,price:local?null:price,local};
 }
 const fmt=(n,locale)=>Math.round(n).toLocaleString(locale==='zh'?'zh-CN':locale==='ja'?'ja-JP':'en-US');
 export function estimateText(values,locale){
  const e=estimate(values),ratio=e.ratio.toFixed(1),money=e.price===null?'':e.price<0.01?'<0.01':e.price.toFixed(2);
+ if(e.local)return ({zh:`本地模型，不计费。每句约 ${fmt(e.input,locale)} 输入 token；本地模型的窗口通常只有 4k，前文最多用约 ${fmt(LOCAL_TOKENS,locale)} token，句数多时会少带几句。前文越长，每句越慢`,
+  en:`Local model, no charge. About ${fmt(e.input,locale)} input tokens per line; local models usually have a 4k window, so the previous lines use at most about ${fmt(LOCAL_TOKENS,locale)} tokens and fewer lines are sent when needed. Longer context makes each line slower`,
+  ja:`ローカルモデルのため料金はかかりません。1 文あたり入力約 ${fmt(e.input,locale)} トークン。ローカルモデルの窓は多くが 4k なので、文脈は最大約 ${fmt(LOCAL_TOKENS,locale)} トークンまでで、文数が多いと少なめに送ります。文脈が長いほど 1 文ごとに遅くなります`})[locale]||'';
  if(locale==='en')return `About ${fmt(e.input,locale)} input tokens per line, ${ratio}× the saver preset (8 lines); ${(e.perThousand/1e6).toFixed(1)}M tokens per 1,000 lines`+(money?`, about ${money} at your price`:'; enter your price below to see the cost')+'. With a provider that caches prompts, most previous lines are billed at the cached price.';
  if(locale==='ja')return `1 文あたり入力約 ${fmt(e.input,locale)} トークン、節約（8 文）の ${ratio} 倍。1,000 文で約 ${fmt(e.perThousand/1e4,locale)} 万トークン`+(money?`、入力した料金で約 ${money}`:'。下に料金を入れると費用も表示します')+'。プロンプトキャッシュのあるサービスでは、文脈の大半がキャッシュ料金になります。';
  return `每句约 ${fmt(e.input,locale)} 输入 token，是「省钱」（8 句）的 ${ratio} 倍；每千句约 ${fmt(e.perThousand/1e4,locale)} 万 token`+(money?`，按你填的价格约 ${money}`:'，在下面填上价格即可显示花费')+'。服务商支持前缀缓存时，大部分前文按缓存价计费。';
@@ -96,7 +101,7 @@ export function configureTranslation({content,form,data,locale,api,esc,toast}){
   const note=document.createElement('p');note.className='settings-help context-estimate';note.setAttribute('aria-live','polite');
   contextRow.querySelector('.setting-description')?.append(presets,note);
   const value=name=>form.elements.namedItem(name);
-  const show=()=>{note.textContent=estimateText({contextLines:Number(value('contextLines')?.value),contextTokens:Number(value('contextTokens')?.value),contextPrice:Number(value('contextPrice')?.value)||0,contextEnabled:value('contextEnabled')?.checked!==false},locale);};
+  const show=()=>{note.textContent=estimateText({contextLines:Number(value('contextLines')?.value),contextTokens:Number(value('contextTokens')?.value),contextPrice:Number(value('contextPrice')?.value)||0,contextEnabled:value('contextEnabled')?.checked!==false,provider:value('provider')?.value||''},locale);};
   for(const button of presets.querySelectorAll('[data-preset]'))button.onclick=()=>{for(const [name,v] of Object.entries(PRESETS[button.dataset.preset])){const input=value(name);if(!input)continue;input.value=String(v);input.dispatchEvent(new Event('input',{bubbles:true}));input.dispatchEvent(new Event('change',{bubbles:true}));}show();};
   form.addEventListener('input',show);form.addEventListener('change',show);show();
  }

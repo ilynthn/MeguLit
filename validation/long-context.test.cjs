@@ -122,3 +122,23 @@ test('the settings estimate: tokens per line, the ratio to the saver preset, the
  const guess=m.estimate({contextLines:Math.max(...bodies.slice(-10).map(b=>sent(b).previous.length)),contextTokens:3000}).input;
  assert.ok(Math.abs(real-guess)/real<0.3,'estimate '+guess+' vs sent '+real);
 });
+
+test('a model on this computer (4k window) gets at most about 1500 tokens of context; a cloud model keeps the full budget',async()=>{
+ const budget=require('../core/context-budget.cjs');
+ const long=i=>line(i)+'あいうえおかきくけこさしすせそたちつてとなにぬねの'.repeat(2);
+ const run=async options=>{const f=fixture(options);for(let i=0;i<60;i++)await f.service.translate(long(i),f.o);return sent(f.bodies.at(-1)).previous;};
+ for(const provider of ['ollama','sakura','lmstudio','llamacpp']){
+  const prev=await run({provider,model:'test-model',contextLines:40,contextTokens:3000});
+  if(provider==='sakura'){assert.equal(prev.length,0,'Sakura takes no context (its own prompt format, a later PR)');continue;}
+  const cost=prev.reduce((n,h)=>n+budget.lineTokens(h),0);
+  assert.ok(prev.length>0&&cost<=budget.LOCAL_TOKENS,provider+': '+prev.length+' lines, '+cost+' tokens');
+ }
+ /* a self-run server picked as "GPT / custom" on 127.0.0.1 is local too */
+ const custom=await run({provider:'gpt',baseUrl:'http://127.0.0.1:5000/v1',contextLines:40,contextTokens:3000});
+ assert.ok(custom.reduce((n,h)=>n+budget.lineTokens(h),0)<=budget.LOCAL_TOKENS);
+ const cloud=await run({provider:'gpt',contextLines:40,contextTokens:3000});
+ assert.ok(cloud.reduce((n,h)=>n+budget.lineTokens(h),0)>budget.LOCAL_TOKENS,'the cloud budget is not cut');
+ const m=await import('data:text/javascript;base64,'+fs.readFileSync(path.join(__dirname,'../web/translation-settings.js')).toString('base64'));
+ assert.equal(m.LOCAL_TOKENS,budget.LOCAL_TOKENS,'the settings page and the translator agree on the local cap');
+ for(const locale of ['zh','en','ja'])assert.match(m.estimateText({contextLines:40,contextTokens:3000,contextPrice:2,provider:'ollama'},locale),/不计费|no charge|料金はかかりません/);
+});

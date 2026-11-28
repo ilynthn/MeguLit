@@ -106,7 +106,10 @@ function createTranslationService(fetcher = fetch, environmentKey = '') {
     const candidates = options.contextEnabled === false || !(isLLM(options.provider) || options.provider === 'deepl') || options.provider === 'sakura' ? [] : (options.detached ? history : history.slice(0,-1)).filter(h=>!sameSentence(h.source,text)).map(h=>({position:h.id,source:h.source,translation:h.translation}));
     /* 2026-11-29 a line count and a token budget, the window opening on a block boundary (core/context-budget.cjs); the entries are
        copied here, so a later sentence does not change this request */
-    const context = require('./context-budget.cjs').pick(candidates,options).map(h=>({source:h.source,...(h.translation?{translation:h.translation}:{})}));
+    /* a model on this computer often has a 4k window (MeguLit starts llama-server with 4096): its context stays within LOCAL_TOKENS
+       until the window is read from the server */
+    const budget = require('./context-budget.cjs'), local = ENGINES[options.provider]?.group === 'local' || (() => { try { return isLocalBase(normalizeBase(options.baseUrl || 'https://api.openai.com/v1')); } catch { return false; } })();
+    const context = budget.pick(candidates,local?{...options,contextTokens:Math.min(Number(options.contextTokens)||budget.TOKENS.default,budget.LOCAL_TOKENS)}:options).map(h=>({source:h.source,...(h.translation?{translation:h.translation}:{})}));
     // The sentence translation follows the learner language (Sakura is a Chinese-only model and stays Chinese).
     const lang = options.learnerLanguage === 'en' && options.provider !== 'sakura' ? 'en' : 'zh';
     if (options.provider === 'google') {

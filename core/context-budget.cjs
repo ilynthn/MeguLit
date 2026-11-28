@@ -8,6 +8,9 @@ const fs=require('node:fs'),path=require('node:path');
 const LINES={min:1,max:80,default:40,saver:8,old:4};
 const TOKENS={min:500,max:16000,default:3000};
 const BLOCK=10;
+/* the context of a model served on this computer until its real window is read: 4096 tokens, less the instructions, the line and
+   the answer (llama-server answers within the same window) */
+const LOCAL_TOKENS=1500;
 
 /* An estimate, not a tokenizer: one token per kana, kanji or full-width character (the BPE vocabularies of the hosted models give
    0.6 to 1.0, so this is the expensive side), one per four other characters. */
@@ -54,4 +57,4 @@ function migrate(folder){
  return next.contextNotice===true;
 }
 
-module.exports={LINES,TOKENS,BLOCK,blockFor,tokens,lineTokens,pick,migrate};
+module.exports={LINES,TOKENS,BLOCK,LOCAL_TOKENS,blockFor,tokens,lineTokens,pick,migrate};
