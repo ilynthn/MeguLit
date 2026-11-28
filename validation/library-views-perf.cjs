@@ -24,7 +24,11 @@ function startService(root){const child=spawn(process.execPath,[path.join(ROOT,'
  const call=(request,ms=SLOW_RUNNER?120000:35000)=>new Promise((res,rej)=>{if(closed)return rej(closed);const id=next++;child.stdin.write(JSON.stringify({id,request})+'\n');
   const timer=setTimeout(()=>{if(waits.delete(id))rej(Error('SERVICE_TIMEOUT'));},ms);
   waits.set(id,{resolve:res,reject:rej,timer});});
- return {call,stop:async()=>{if(!closed){await call({action:'__shutdown'},5000).catch(()=>{});finish(Error('SERVICE_CLOSED'));}child.kill();}};}
+ /* 2026-11-29 (CI): the page's first reads (ui_state, home) give up after 12 s and show 载入失败，请重试; a service still loading
+    on a busy runner took longer, so the page never came up. startWeb asks the same reads first, with the service's own
+    generous timeout, so the page meets a service that is up. A failing read is left for the page to report. */
+ const warm=async()=>{for(const action of ['ui_state','home'])await call({action}).catch(()=>{});};
+ return {call,warm,stop:async()=>{if(!closed){await call({action:'__shutdown'},5000).catch(()=>{});finish(Error('SERVICE_CLOSED'));}child.kill();}};}
 
 /* ---------- static server + test transport ---------- */
 const TRANSPORT=`<script>(()=>{const S=JSON.parse(decodeURIComponent((location.hash.slice(1))||'%7B%7D'));const svg=c=>'data:image/svg+xml,'+encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="1920" height="1080"><rect width="100%" height="100%" fill="'+c+'"/></svg>');
@@ -34,7 +38,7 @@ const TRANSPORT=`<script>(()=>{const S=JSON.parse(decodeURIComponent((location.h
   if(r.action==='home'&&d&&d.preferences){if(S.color){d.preferences.glassColor=S.color;d.preferences.homeBackground='custom.png';d.preferences.backgroundDim=0;d.background={...(d.background||{}),dim:0};}if(S.theme)d.preferences.themeMode=S.theme;}
   return d;};})();</script>`;
 const TYPES={'.html':'text/html; charset=utf-8','.js':'text/javascript; charset=utf-8','.css':'text/css; charset=utf-8','.png':'image/png','.webp':'image/webp','.jpg':'image/jpeg','.svg':'image/svg+xml','.woff2':'font/woff2','.ttf':'font/ttf','.json':'application/json','.mp3':'audio/mpeg','.gif':'image/gif'};
-function startWeb(service){const server=http.createServer(async(req,res)=>{try{
+async function startWeb(service){await service?.warm?.();const server=http.createServer(async(req,res)=>{try{
   if(req.method==='POST'&&req.url==='/svc'){let body='';for await(const c of req)body+=c;let reply;try{reply={ok:true,data:await service.call(JSON.parse(body))};}catch(e){reply={ok:false,error:e.message};}
    res.writeHead(200,{'content-type':'application/json'});return res.end(JSON.stringify(reply===undefined?null:reply));}
   let rel=decodeURIComponent(new URL(req.url,'http://x').pathname);if(rel==='/__site-updates.json'){res.writeHead(200,{'content-type':'application/json'});return res.end(fs.readFileSync(path.join(ROOT,'site','public','assets','updates.json')));}if(rel==='/')rel='/index.html';const file=path.join(WEB,path.normalize(rel));

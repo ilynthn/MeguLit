@@ -17,7 +17,7 @@ test('reader notice: one-line title and buttons, readable message, buttons wrap 
  const service=startService(root);let web,cdp;
  // Let the app finish its initial reader health check before injecting the errors under test.
  const startupError='READER_NATIVE_MISSING';
- try{web=await startWeb({call:request=>request.action==='reader_status'?{error:startupError}:service.call(request)});cdp=await startEdge(path.join(temp,'edge'));
+ try{web=await startWeb({warm:service.warm,call:request=>request.action==='reader_status'?{error:startupError}:service.call(request)});cdp=await startEdge(path.join(temp,'edge'));
   /* a cold first service read on a loaded runner outlasts the page's 12 s limit (app.js api) and start() stops on the loading screen,
      so the notice never mounts: warm the service first, and if start() still failed press its retry like a user would */
   await service.call({action:'home'});

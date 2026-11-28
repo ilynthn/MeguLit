@@ -5,6 +5,13 @@
 // (Luna_UseEmbed) even when the hook is not EMBED_ABLE; every text that stream delivers is kept here as the current
 // and previous line, and any TextOut/ExtTextOut/DrawText call whose string is part of those lines is not drawn.
 // Short kana-only strings in a clearly smaller font right after a hidden line (ruby) are dropped with it.
+// Name plates, per engine (2026-11-29, 群友 on a Ciel game: 「人名也会被隐藏」; owner: 分引擎): an engine whose hook text starts with
+// the speaker in brackets (Ciel: 【隼人】「もう、大丈夫なのか？」, the plate drawn by the same TextOutA calls) declares it in its profile
+// (hide.nameChannel 'inline', hide.nameBrackets '【】'); HookBridge hands the declared pair to this DLL once (Local\MeguLitNameSpan-<pid>,
+// see Brackets). Only then the leading bracketed name is read the way the reader splits it (core/hook-native.cjs splitSpeaker: 1 to 16
+// characters, blanks and line breaks around it, then a quote or nothing; anything else leaves the line whole), the draws of that name in
+// order are the plate's and stay drawn, and the rest of the line is what the draws are matched against (so a plate character the line
+// itself also has, 隼人 named in the line or 人 in 人が多い, is still the plate's). Without a declaration: unchanged.
 // The first hidden string of each line is reported as "MeguLit_GDIHIDE" so the host can mark the stream hide-only.
 #pragma once
 void attachFunction(uintptr_t _hook_font_flag);
@@ -80,6 +87,77 @@ namespace MeguLitGdiHide
   }
 
   inline bool Blank(wchar_t c) { return c <= 0x20 || c == 0x3000 || c == 0x200b; }
+
+  // The engine's declared name brackets (profile hide.nameBrackets via HookBridge): {magic 'MGNB', version 1, open, close}. Looked up
+  // at most once a second until the host made it; open == 0 = no declaration.
+#pragma pack(push, 4)
+  struct NameSpan
+  {
+    DWORD magic, version;
+    wchar_t open, close;
+  };
+#pragma pack(pop)
+  inline volatile const NameSpan *SpanView = nullptr;
+  inline DWORD SpanTried = 0;
+  inline bool Brackets(wchar_t &open, wchar_t &close)
+  {
+    if (!SpanView)
+    {
+      DWORD now = GetTickCount();
+      if (SpanTried && now - SpanTried < 1000)
+        return false;
+      SpanTried = now ? now : 1;
+      wchar_t name[64];
+      swprintf_s(name, L"Local\\MeguLitNameSpan-%lu", GetCurrentProcessId());
+      HANDLE m = OpenFileMappingW(FILE_MAP_READ, FALSE, name);
+      if (!m)
+        return false;
+      void *v = MapViewOfFile(m, FILE_MAP_READ, 0, 0, sizeof(NameSpan));
+      if (!v || InterlockedCompareExchangePointer((PVOID *)&SpanView, v, NULL) != NULL)
+      {
+        if (v)
+          UnmapViewOfFile(v);
+        CloseHandle(m);
+      }
+      if (!SpanView)
+        return false;
+    }
+    const volatile NameSpan *s = SpanView;
+    if (s->magic != 0x424E474D || s->version != 1 || !s->open || !s->close)
+      return false;
+    open = s->open;
+    close = s->close;
+    return true;
+  }
+  // The line's leading bracketed name and the rest, split the way the reader splits it (core/hook-native.cjs splitSpeaker): blanks and line
+  // breaks before and after; a name of 1 to 16 characters with no bracket or line break inside; then a quote or nothing. Otherwise false:
+  // the whole line is the line's (an unclosed bracket, 【注意】この作品は…).
+  inline bool Split(const std::wstring &line, wchar_t open, wchar_t close, std::wstring &name, std::wstring &body)
+  {
+    name.clear();
+    body = line;
+    size_t i = 0;
+    while (i < line.size() && Blank(line[i]))
+      i++;
+    if (i >= line.size() || line[i] != open)
+      return false;
+    size_t j = i + 1;
+    while (j < line.size() && j <= i + 17 && line[j] != close && line[j] != open && line[j] != L'\n' && line[j] != L'\r')
+      j++;
+    if (j >= line.size() || line[j] != close || j == i + 1 || j > i + 17)
+      return false;
+    size_t k = j + 1;
+    while (k < line.size() && Blank(line[k]))
+      k++;
+    if (k < line.size() && line[k] != L'「' && line[k] != L'『' && line[k] != L'（' && line[k] != L'(')
+      return false;
+    name = line.substr(i + 1, j - i - 1);
+    body = line.substr(k);
+    return true;
+  }
+  // the plate's walk through the current line's name (Lock held exclusive)
+  inline long NameLine = -1;
+  inline size_t NamePos = 0;
   inline bool Kana(wchar_t c) { return (c >= 0x3041 && c <= 0x309f) || (c >= 0x30a0 && c <= 0x30ff); }
 
   // The drawn string is part of the line; ruby readings the stream carries inline (類たぐい for 類 with the reading
@@ -134,19 +212,44 @@ namespace MeguLitGdiHide
     ThreadParam tp;
     bool hit = false, ruby = false;
     long line, height = 0;
-    AcquireSRWLockShared(&Lock);
+    wchar_t open = 0, close = 0;
+    bool named = Brackets(open, close), plate = false;
+    if (named)
+      AcquireSRWLockExclusive(&Lock);
+    else
+      AcquireSRWLockShared(&Lock);
     tp = Tp;
     line = Line;
     bool armed = now - LastFeed < ArmedFor;
     if (armed)
     {
-      hit = (drawn.size() > 1 || now - LastFeed < SingleCharWindow) &&
-            (PartOf(Current, drawn) || PartOf(Previous, drawn));
+      if (named) // the engine declared its name brackets: the plate's name is not part of the line
+      {
+        std::wstring name, body, previousName, previousBody;
+        bool has = Split(Current, open, close, name, body);
+        Split(Previous, open, close, previousName, previousBody);
+        if (NameLine != line)
+          NameLine = line, NamePos = 0;
+        if (has && NamePos < name.size() && name.compare(NamePos, drawn.size(), drawn) == 0)
+          NamePos += drawn.size(), plate = true; // the plate, drawn in order (a character or the whole name per call)
+        else if (has && drawn == name)
+          plate = true; // the whole plate drawn again
+        if (!plate)
+          hit = (drawn.size() > 1 || now - LastFeed < SingleCharWindow) && (PartOf(body, drawn) || PartOf(previousBody, drawn));
+      }
+      else
+        hit = (drawn.size() > 1 || now - LastFeed < SingleCharWindow) &&
+              (PartOf(Current, drawn) || PartOf(Previous, drawn));
       if (!hit && drawn.size() <= 10 && now - LastHide < RubyWindow && HiddenHeight > 0 &&
           std::all_of(drawn.begin(), drawn.end(), Kana))
         ruby = true;
     }
-    ReleaseSRWLockShared(&Lock);
+    if (named)
+      ReleaseSRWLockExclusive(&Lock);
+    else
+      ReleaseSRWLockShared(&Lock);
+    if (plate)
+      return false;
     if (Seen < 12 && now - LastFeed < ArmedFor)
     {
       Seen++;
