@@ -22,7 +22,7 @@ async function ahead(reader,{count=AHEAD}={}){
  const prefs=reader.prefs?.()||{};if(prefs.scriptPrefetch===false)return 0;
  const t=translator(reader);if(t.running)return 0;t.running=true;let done=0;
  try{
-  const options=require('../core/providers.cjs').resolveOptions({...prefs,translationPrompt:reader.workPrompt||''});
+  const options=require('../core/providers.cjs').resolveOptions({...prefs,translationPrompt:reader.workPrompt||'',gameMemory:reader.gameMemoryView?.()||null});
   // A local model is used only when it is already running; prefetch never starts a download.
   try{await reader.localReady?.(options,null,()=>false);}catch{return 0;}
   const {normalizeTranslation}=require('../core/translation-format.cjs');

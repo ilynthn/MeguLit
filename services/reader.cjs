@@ -219,6 +219,13 @@ class Reader{
   this.workPrompt=key?readJSON(path.join(this.folder,'game-translation-prompts.json'))[key]||'':'';
   this.emit('reader-event',{type:'workTranslationPrompt',key,prompt:this.workPrompt});
  }
+ /* 2026-11-29 the bound game's profile as translators see it (core/game-memory.cjs view), read again only when the file changed
+    (a build, an edit); null when there is none. Translation requests take their excerpt from it (core/providers.cjs). */
+ gameMemoryView(){
+  const key=this.workKey;if(!key||!this.root)return null;
+  try{const memory=require('../core/game-memory.cjs'),st=fs.statSync(memory.file(this.root,key)),stamp=key+'|'+st.size+'|'+st.mtimeMs;
+   if(this.gameMemoryCache?.stamp!==stamp)this.gameMemoryCache={stamp,value:memory.view(memory.load(this.root,key))};return this.gameMemoryCache.value;}catch{return null;}
+ }
  saveWorkPrompt(key,prompt){
   if(!key||key!==this.workKey||typeof prompt!=='string')return;
   const file=path.join(this.folder,'game-translation-prompts.json'),values=readJSON(file),clean=prompt.trim();
@@ -314,7 +321,7 @@ class Reader{
  // E285: the overlay's display choice picks the translation language (日文＋英文 / 仅英文 translate into English).
  cardinalTarget(){return this.targetLanguage();}
  targetLanguage(options){if(!options)try{options=this.langOptions(this.prefs());}catch{options=this.langOptions({});}return options.learnerLanguage==='en'?'en':'zh';}
- requestOptions(request={}){return this.langOptions(require('../core/providers.cjs').resolveOptions({...this.prefs(),...(request.options&&typeof request.options==='object'?request.options:{}),translationPrompt:this.workPrompt||''}));}
+ requestOptions(request={}){return this.langOptions(require('../core/providers.cjs').resolveOptions({...this.prefs(),...(request.options&&typeof request.options==='object'?request.options:{}),translationPrompt:this.workPrompt||'',gameMemory:this.gameMemoryView()}));}
  displayLanguage(){const d=this.gal?.preferences?.display;return d==='bilingual-en'||d==='english'?'en':'';}
  langOptions(o){const lang=this.displayLanguage();return lang?{...o,learnerLanguage:lang}:o;}
  /* 2026-11-21 (owner, 千恋＊万花 中文版: 「電車を降りて、駅前でタクシーを捕まえたものの…」 paired with the patch (exact #9) and shown without Chinese): the
@@ -477,7 +484,7 @@ class Reader{
   const generation=this.visualGeneration,game=this.gameId;
   return chain.translate(text,list,async o=>{
    if(o.provider==='filled')return reviewed;
-   const opts={...o,translationPrompt:this.workPrompt||'',learnerLanguage:requestLanguage,...(detached?{detached:true}:{})};
+   const opts={...o,translationPrompt:this.workPrompt||'',gameMemory:this.gameMemoryView(),learnerLanguage:requestLanguage,...(detached?{detached:true}:{})};
    // Reuse an exact MT answer only after all higher-ranked providers have been tried.
    const key=!quiet&&strict&&chain.isMt(o.provider)?JSON.stringify([game,requestLanguage,o.provider,text]):null;
    if(key&&this.strictMtCache?.has(key)){cachedProvider=o.provider;return this.strictMtCache.get(key);}

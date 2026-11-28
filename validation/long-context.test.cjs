@@ -107,7 +107,7 @@ test('the settings estimate: tokens per line, the ratio to the saver preset, the
  const m=await import('data:text/javascript;base64,'+fs.readFileSync(path.join(__dirname,'../web/translation-settings.js')).toString('base64'));
  const e=m.estimate({contextLines:40,contextTokens:3000});
  assert.ok(e.ratio>3&&e.ratio<5,'ratio '+e.ratio);
- assert.equal(m.estimate({contextLines:8,contextTokens:3000}).ratio,1);
+ assert.equal(m.estimate({contextLines:8,contextTokens:3000,memoryTokens:0}).ratio,1,'the saver preset: 8 lines, no game profile');
  assert.equal(e.price,null);
  assert.match(m.estimateText({contextLines:40,contextTokens:3000},'zh'),/输入 token.*倍.*填上价格/);
  assert.match(m.estimateText({contextLines:40,contextTokens:3000,contextPrice:2},'zh'),/约 5\.\d\d/);
@@ -119,7 +119,7 @@ test('the settings estimate: tokens per line, the ratio to the saver preset, the
  const service=createTranslationService(async(url,request)=>{bodies.push(request.body);return {ok:true,json:async()=>({choices:[{message:{content:'中'.repeat(24)+bodies.length}}]})};},'k'),bodies=[];
  for(let i=0;i<60;i++)await service.translate(typical(i),{provider:'gpt',contextLines:40});
  const messages=JSON.parse(bodies.at(-1)).messages,real=messages.reduce((n,x)=>n+budget.tokens(x.content),0);
- const guess=m.estimate({contextLines:Math.max(...bodies.slice(-10).map(b=>sent(b).previous.length)),contextTokens:3000}).input;
+ const guess=m.estimate({contextLines:Math.max(...bodies.slice(-10).map(b=>sent(b).previous.length)),contextTokens:3000,memoryTokens:0}).input;
  assert.ok(Math.abs(real-guess)/real<0.3,'estimate '+guess+' vs sent '+real);
 });
 

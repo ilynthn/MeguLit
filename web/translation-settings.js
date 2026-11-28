@@ -5,27 +5,33 @@ export const managedLocal=provider=>['sakura','llamacpp'].includes(provider);
    An estimate for a typical line (25 Japanese characters, a translation of about the same length), counted like
    core/context-budget.cjs counts (one token per kana or kanji): the instructions, the previous lines up to the token budget, the line. */
 export const PER_LINE=58,SYSTEM=170,CURRENT=25,OUTPUT=25;
-export const PRESETS={long:{contextLines:40,contextTokens:3000},saver:{contextLines:8,contextTokens:3000}};
+/* the game profile excerpt (core/game-memory.cjs excerpt): a line with two or three named characters and a few terms takes about
+   this much; never more than the memoryTokens budget */
+export const MEMORY=200;
+export const PRESETS={long:{contextLines:40,contextTokens:3000,memoryTokens:600},saver:{contextLines:8,contextTokens:3000,memoryTokens:0}};
 export function inputTokens(lines,budget){return SYSTEM+Math.min(Math.max(1,lines)*PER_LINE,budget)+CURRENT;}
 /* local: a model on this computer (core/providers.cjs localEngine): no bill, and its previous lines stay within localTokens
    (core/context-budget.cjs LOCAL_TOKENS, a 4k window). context: whether the engine is sent previous lines at all (sendsContext). */
-export function estimate({contextLines,contextTokens,contextPrice=0,contextEnabled=true,local=false,context=true,localTokens=1500}){
+export function estimate({contextLines,contextTokens,memoryTokens=600,contextPrice=0,contextEnabled=true,local=false,context=true,localTokens=1500}){
  const lines=contextEnabled&&context?Number(contextLines)||40:0,budget=local?Math.min(Number(contextTokens)||3000,localTokens):Number(contextTokens)||3000;
- const input=lines?inputTokens(lines,budget):SYSTEM+CURRENT;
+ /* the profile is sent to the engines that take previous lines, whether or not context translation is on */
+ const memory=context&&Number(memoryTokens)>0?Math.min(Number(memoryTokens),MEMORY,local?localTokens/2:Infinity):0;
+ const input=(lines?inputTokens(lines,local?Math.max(0,budget-memory):budget):SYSTEM+CURRENT)+memory;
  const saver=inputTokens(PRESETS.saver.contextLines,PRESETS.saver.contextTokens);
  const perThousand=input*1000,price=Number(contextPrice)>0?perThousand/1e6*Number(contextPrice):null;
- return {input,output:OUTPUT,ratio:input/saver,perThousand,price:local?null:price,local,context:!!lines,localTokens};
+ return {input,output:OUTPUT,ratio:input/saver,perThousand,price:local?null:price,local,context:!!lines||memory>0,localTokens,memory};
 }
 const fmt=(n,locale)=>Math.round(n).toLocaleString(locale==='zh'?'zh-CN':locale==='ja'?'ja-JP':'en-US');
 export function estimateText(values,locale){
  const e=estimate(values),ratio=e.ratio.toFixed(1),money=e.price===null?'':e.price<0.01?'<0.01':e.price.toFixed(2);
+ const mem=e.memory?({zh:`（含游戏档案约 ${fmt(e.memory,locale)}）`,en:` (about ${fmt(e.memory,locale)} of them for the game profile)`,ja:`（うちゲームプロファイル約 ${fmt(e.memory,locale)}）`})[locale]||'':'';
  if(!e.context)return ({zh:'当前引擎不参考前文（或已关闭上下文翻译），句数和 token 上限对它不起作用',en:'This engine is not sent previous lines (or context translation is off); the line count and token budget do not apply',ja:'このエンジンには文脈を送りません（または文脈翻訳がオフ）。文数とトークン上限は影響しません'})[locale]||'';
- if(e.local)return ({zh:`本地模型，不计费。每句约 ${fmt(e.input,locale)} 输入 token；本地模型的窗口通常只有 4k，前文最多用约 ${fmt(e.localTokens,locale)} token，句数多时会少带几句。前文越长，每句越慢`,
-  en:`Local model, no charge. About ${fmt(e.input,locale)} input tokens per line; local models usually have a 4k window, so the previous lines use at most about ${fmt(e.localTokens,locale)} tokens and fewer lines are sent when needed. Longer context makes each line slower`,
-  ja:`ローカルモデルのため料金はかかりません。1 文あたり入力約 ${fmt(e.input,locale)} トークン。ローカルモデルの窓は多くが 4k なので、文脈は最大約 ${fmt(e.localTokens,locale)} トークンまでで、文数が多いと少なめに送ります。文脈が長いほど 1 文ごとに遅くなります`})[locale]||'';
- if(locale==='en')return `About ${fmt(e.input,locale)} input tokens per line, ${ratio}× the saver preset (8 lines); ${(e.perThousand/1e6).toFixed(1)}M tokens per 1,000 lines`+(money?`, about ${money} at your price`:'; enter your price below to see the cost')+'. With a provider that caches prompts, most previous lines are billed at the cached price.';
- if(locale==='ja')return `1 文あたり入力約 ${fmt(e.input,locale)} トークン、節約（8 文）の ${ratio} 倍。1,000 文で約 ${fmt(e.perThousand/1e4,locale)} 万トークン`+(money?`、入力した料金で約 ${money}`:'。下に料金を入れると費用も表示します')+'。プロンプトキャッシュのあるサービスでは、文脈の大半がキャッシュ料金になります。';
- return `每句约 ${fmt(e.input,locale)} 输入 token，是「省钱」（8 句）的 ${ratio} 倍；每千句约 ${fmt(e.perThousand/1e4,locale)} 万 token`+(money?`，按你填的价格约 ${money}`:'，在下面填上价格即可显示花费')+'。服务商支持前缀缓存时，大部分前文按缓存价计费。';
+ if(e.local)return ({zh:`本地模型，不计费。每句约 ${fmt(e.input,locale)} 输入 token${mem}；本地模型的窗口通常只有 4k，前文最多用约 ${fmt(e.localTokens,locale)} token，句数多时会少带几句。前文越长，每句越慢`,
+  en:`Local model, no charge. About ${fmt(e.input,locale)} input tokens per line${mem}; local models usually have a 4k window, so the previous lines use at most about ${fmt(e.localTokens,locale)} tokens and fewer lines are sent when needed. Longer context makes each line slower`,
+  ja:`ローカルモデルのため料金はかかりません。1 文あたり入力約 ${fmt(e.input,locale)} トークン${mem}。ローカルモデルの窓は多くが 4k なので、文脈は最大約 ${fmt(e.localTokens,locale)} トークンまでで、文数が多いと少なめに送ります。文脈が長いほど 1 文ごとに遅くなります`})[locale]||'';
+ if(locale==='en')return `About ${fmt(e.input,locale)} input tokens per line${mem}, ${ratio}× the saver preset (8 lines, no profile); ${(e.perThousand/1e6).toFixed(1)}M tokens per 1,000 lines`+(money?`, about ${money} at your price`:'; enter your price below to see the cost')+'. With a provider that caches prompts, most previous lines are billed at the cached price.';
+ if(locale==='ja')return `1 文あたり入力約 ${fmt(e.input,locale)} トークン${mem}、節約（8 文・プロファイルなし）の ${ratio} 倍。1,000 文で約 ${fmt(e.perThousand/1e4,locale)} 万トークン`+(money?`、入力した料金で約 ${money}`:'。下に料金を入れると費用も表示します')+'。プロンプトキャッシュのあるサービスでは、文脈の大半がキャッシュ料金になります。';
+ return `每句约 ${fmt(e.input,locale)} 输入 token${mem}，是「省钱」（8 句、不带档案）的 ${ratio} 倍；每千句约 ${fmt(e.perThousand/1e4,locale)} 万 token`+(money?`，按你填的价格约 ${money}`:'，在下面填上价格即可显示花费')+'。服务商支持前缀缓存时，大部分前文按缓存价计费。';
 }
 export function downloadProgress(job){return job?.total>0?Math.min(job.state==='done'?100:99,Math.max(0,job.received/job.total*100)):null;}
 const ui={zh:{free:'免费在线机翻',api:'API 翻译',local:'本地模型',kind:'翻译方式',models:'本地翻译模型',runtime:'本地服务程序',hint:'先安装服务程序，再下载并使用模型，翻译时自动启动；也可以在下面手动启动',external:'此引擎使用你已部署的 Ollama / LM Studio 服务，请填写它的地址与模型名',
@@ -103,13 +109,13 @@ export function configureTranslation({content,form,data,locale,api,esc,toast}){
 export function mountContextEstimate({form,row,locale,esc,providers={},localTokens=1500}){
  if(!row)return null;
  const box=document.createElement('div');box.className='context-estimate-box';
- box.innerHTML=`<div class="context-presets"><button type="button" class="secondary" data-preset="long">${esc(({zh:'长上下文（40 句）',en:'Long context (40 lines)',ja:'長い文脈（40 文）'})[locale])}</button><button type="button" class="secondary" data-preset="saver">${esc(({zh:'省钱（8 句）',en:'Saver (8 lines)',ja:'節約（8 文）'})[locale])}</button></div><p class="settings-help context-estimate" aria-live="polite"></p>`;
+ box.innerHTML=`<div class="context-presets"><button type="button" class="secondary" data-preset="long">${esc(({zh:'长上下文（40 句）',en:'Long context (40 lines)',ja:'長い文脈（40 文）'})[locale])}</button><button type="button" class="secondary" data-preset="saver">${esc(({zh:'省钱（8 句，不带档案）',en:'Saver (8 lines, no profile)',ja:'節約（8 文・プロファイルなし）'})[locale])}</button></div><p class="settings-help context-estimate" aria-live="polite"></p>`;
  row.after(box);const note=box.querySelector('.context-estimate');
  const value=name=>form.elements.namedItem(name);
  /* a custom address on this computer is local too, as core/providers.cjs isLocalBase decides */
  const onThisComputer=url=>{try{return ['localhost','127.0.0.1','[::1]'].includes(new URL(String(url)).hostname);}catch{return false;}};
  const show=()=>{const provider=value('provider')?.value||'',meta=providers[provider]||{};
-  note.textContent=estimateText({contextLines:Number(value('contextLines')?.value),contextTokens:Number(value('contextTokens')?.value),contextPrice:Number(value('contextPrice')?.value)||0,
+  note.textContent=estimateText({contextLines:Number(value('contextLines')?.value),contextTokens:Number(value('contextTokens')?.value),memoryTokens:value('memoryTokens')?Number(value('memoryTokens').value):600,contextPrice:Number(value('contextPrice')?.value)||0,
    contextEnabled:value('contextEnabled')?.checked!==false,context:meta.context!==false,local:meta.local===true||onThisComputer(value('baseUrl')?.value),localTokens},locale);};
  for(const button of box.querySelectorAll('[data-preset]'))button.onclick=()=>{for(const [name,v] of Object.entries(PRESETS[button.dataset.preset])){const input=value(name);if(!input)continue;input.value=String(v);input.dispatchEvent(new Event('input',{bubbles:true}));input.dispatchEvent(new Event('change',{bubbles:true}));}show();};
  form.addEventListener('input',show);form.addEventListener('change',show);show();
