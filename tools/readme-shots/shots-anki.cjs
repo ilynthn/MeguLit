@@ -1,7 +1,7 @@
 'use strict';
 /* README: the 复习 page on a real MeguLit card. Read only: a copy of the Anki collection file (README_ANKI_COLLECTION) and of one media file
    (README_ANKI_MEDIA) are read here, nothing is written back, Anki itself is never contacted, graded or brought to the front.
-   README_REAL_FROM=<install dir> README_REAL_ALL=1 for the rest of the page (see lib.cjs).  node tools/readme-shots/shots-anki.cjs <noteId> */
+   Run it without README_REAL_FROM (the page chrome is the plain demo root); anki_* always uses the fixtures below.  node tools/readme-shots/shots-anki.cjs <noteId> */
 const fs=require('node:fs'),path=require('node:path');
 const {DatabaseSync}=require('node:sqlite');
 const {openDemo,sleep}=require('./lib.cjs');

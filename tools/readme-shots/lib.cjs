@@ -48,7 +48,7 @@ async function openDemo({fixtures={},games=GAMES,hash='%7B%7D',theme='dark',loca
  const service=startService(root);const real=service.call;
  const devOf={},nameOf={};
  /* every answer that could carry a local path or the account is rewritten here */
- service.call=async(req,ms)=>{if(process.env.README_TRACE)console.log('svc',req&&req.action);const fx=REAL_FROM&&(process.env.README_REAL_ALL||REAL_LOCAL.test(req&&req.action||''))?null:fixtures[req&&req.action];const getReal=()=>real(req,ms);
+ service.call=async(req,ms)=>{if(process.env.README_TRACE)console.log('svc',req&&req.action);const fx=REAL_FROM&&!/^anki_/.test(req&&req.action||'')&&(process.env.README_REAL_ALL||REAL_LOCAL.test(req&&req.action||''))?null:fixtures[req&&req.action];/* anki_* never reaches the real service: a copied profile would point it at the live AnkiConnect */const getReal=()=>real(req,ms);
   if(fx)return fx(req,getReal,{devOf,nameOf});
   const out=await getReal();
   if(req&&req.action==='home'&&out&&out.games){for(const g of out.games)g.executable='D:\\Games\\'+(nameOf[g.id]||'Demo')+'\\game.exe';
