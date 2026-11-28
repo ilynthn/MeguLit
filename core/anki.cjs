@@ -9,6 +9,9 @@ const KANJI=/[\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff々〆ヶ]/;
 const hiragana=s=>String(s||'').replace(/[\u30a1-\u30f4]/g,c=>String.fromCharCode(c.charCodeAt(0)-0x60));
 const katakana=s=>String(s||'').replace(/[\u3041-\u3094]/g,c=>String.fromCharCode(c.charCodeAt(0)+0x60));
 const answerReading=(word,reading)=>KANJI.test(String(word||''))?hiragana(reading):'';
+/* the cards' tags began with the project's first code name; new cards use megulit:: and both are looked for (cards already in the user's Anki are never rewritten) */
+const tagQuery=tag=>{const rest=String(tag).replace(/^(?:tomoyo|megulit)::/,'');return '(tag:tomoyo::'+rest+' or tag:megulit::'+rest+')';};
+const cardKeyTag=tagQuery('tomoyo::cardkey');
 const circled=list=>(list||[]).filter(n=>Number.isInteger(n)&&n>=0&&n<=20).map(n=>CIRCLED[n]).join('');
 // Card design: word + pitch on the front with the context sentence dimmed; back adds reading, meaning,
 // the sentence with furigana and the word highlighted, its translation and audio.
@@ -95,14 +98,14 @@ class Anki{
  }
  async save(word,c,audio,id,extra={}){const {available,owned}=await this.prepareModel(c);await this.call(c,'createDeck',{deck:c.ankiDeck});
   const quote=s=>'"'+String(s||'').replace(/([\\"*_])/g,'\\$1')+'"',tag='tomoyo::'+id;
-  let found=await this.call(c,'findNotes',{query:'tag:'+tag+' deck:'+quote(c.ankiDeck)+' note:'+quote(c.ankiModel)});
+  let found=await this.call(c,'findNotes',{query:tagQuery(tag)+' deck:'+quote(c.ankiDeck)+' note:'+quote(c.ankiModel)});
   const rawWord=String(word.base||word.surface||'').trim();
   if(!found.length&&!word.cardKey){
    const rawReading=String(word.reading||''),trimmed=rawReading.trim();
    for(const altReading of new Set([trimmed,hiragana(trimmed),katakana(trimmed)])){
     if(!altReading||altReading===rawReading)continue;
     const altTag='tomoyo::'+createHash('sha256').update(JSON.stringify([rawWord,altReading])).digest('hex');
-    const altFound=await this.call(c,'findNotes',{query:'tag:'+altTag+' deck:'+quote(c.ankiDeck)+' note:'+quote(c.ankiModel)});
+    const altFound=await this.call(c,'findNotes',{query:tagQuery(altTag)+' deck:'+quote(c.ankiDeck)+' note:'+quote(c.ankiModel)});
     if(altFound.length){found=altFound;break;}
    }
   }
@@ -116,7 +119,7 @@ class Anki{
     if(sameWordIds.length){
      const [inDeckList,cardKeyList]=await Promise.all([
       this.call(c,'findNotes',{query:'deck:'+quote(c.ankiDeck)+' note:'+quote(c.ankiModel)+' '+wordQuery}),
-      this.call(c,'findNotes',{query:'tag:tomoyo::cardkey note:'+quote(c.ankiModel)+' '+wordQuery}),
+      this.call(c,'findNotes',{query:cardKeyTag+' note:'+quote(c.ankiModel)+' '+wordQuery}),
      ]);
      const inDeckIds=new Set(inDeckList),cardKeyIds=new Set(cardKeyList),exact=[];
      for(let i=0;i<sameWordIds.length;i+=500){

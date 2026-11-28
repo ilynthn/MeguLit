@@ -263,7 +263,7 @@ function shell(){
    }catch(error){toast(errorMessage(error));}}));
   document.querySelectorAll('[data-route]').forEach(button=>button.addEventListener('click',()=>{navigate(button.dataset.route);}));
   /* 2026-11-27 a small red dot on 教程 until the 新手引导 has been seen once (the reader marks it in ui-state.json) */
-  api('ui_state').then(v=>{try{if(JSON.parse(v?.['tomoyo-onboarding']||'{}').seen!==true)document.querySelector('[data-top-guide]')?.setAttribute('data-new','');}catch{document.querySelector('[data-top-guide]')?.setAttribute('data-new','');}}).catch(()=>{});
+  api('ui_state').then(v=>{try{if(JSON.parse(v?.['megulit-onboarding']||v?.['tomoyo-onboarding']/* @legacy-tomoyo */||'{}').seen!==true)document.querySelector('[data-top-guide]')?.setAttribute('data-new','');}catch{document.querySelector('[data-top-guide]')?.setAttribute('data-new','');}}).catch(()=>{});
   document.querySelector('[data-top-guide]')?.addEventListener('click',()=>{document.querySelector('[data-top-guide]')?.removeAttribute('data-new');api('onboarding_seen').catch(()=>{});openGuide({api,locale,esc,toast,version:VERSION});});
   import('./nsfw.js').then(m=>m.initNsfw({api,locale})).catch(()=>{});
   import('./developer.js').then(m=>m.initLibraryDevelopers({api,locale,esc})).catch(()=>{});

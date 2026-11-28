@@ -21,12 +21,13 @@ function fake(){const notes=new Map(),addOptions=[],queries=[];let next=100;cons
    queries.push(p.query);
    const deckMatch=/deck:"((?:\\.|[^"])*)"/.exec(p.query);
    const noteMatch=/note:"((?:\\.|[^"])*)"/.exec(p.query);
-   const tagMatch=/tag:(\S+)/.exec(p.query);
+   const orGroup=/\((tag:[^\s)]+(?: or tag:[^\s)]+)+)\)/.exec(p.query),orTags=orGroup?[...orGroup[1].matchAll(/tag:([^\s)]+)/g)].map(m=>m[1]):[],andTags=[...p.query.replace(orGroup?.[0]||'','').matchAll(/tag:([^\s)]+)/g)].map(m=>m[1]);
    const wordMatches=[...p.query.matchAll(/Word:"((?:\\.|[^"])*)"/g)].map(m=>ankiPattern(m[1],false));
    return [...notes].filter(([,n])=>{
     if(deckMatch&&!ankiPattern(deckMatch[1],true).test(n.deckName||'MeguLit'))return false;
     if(noteMatch&&!ankiPattern(noteMatch[1],true).test(n.modelName||''))return false;
-    if(tagMatch&&!n.tags.includes(tagMatch[1]))return false;
+    if(andTags.some(t=>!n.tags.includes(t)))return false;
+    if(orTags.length&&!orTags.some(t=>n.tags.includes(t)))return false;
     if(wordMatches.length&&!wordMatches.some(re=>re.test(String(n.fields.Word||''))))return false;
     return true;
    }).map(([id])=>id);
@@ -194,6 +195,15 @@ test('cross-deck news cardKey cards do not hijack or block ordinary game mining,
  const rOrdKata=await f.anki.sync({surface:'準備',base:'準備',reading:'ジュンビ',meaning:'准备',pos:'名詞',pitch:[1],sentence:'準備する。'},c,null);
  const rKeyHira=await f.anki.sync({surface:'準備',base:'準備',reading:'じゅんび',cardKey:'news:準備:https://example.test/4',meaning:'新闻准备',pos:'名詞',pitch:[1],sentence:'大会の準備。'},c,null);
  assert.notEqual(rKeyHira.id,rOrdKata.id);assert.equal(f.notes.get(rOrdKata.id).fields.Sentence,'準備する。');
+
+ // Scenario G (the tag prefix was renamed): a card whose tags were written as megulit::… is found again exactly like one tagged tomoyo::…, and is updated, not copied.
+ const g1=await f.anki.sync({surface:'天気',base:'天気',reading:'てんき',cardKey:'news:天気:https://example.test/5',meaning:'天气',pos:'名詞',pitch:[0],sentence:'いい天気。'},c,null);
+ const gNote=f.notes.get(g1.id);gNote.tags=gNote.tags.map(t=>t.replace(/^tomoyo/,'megulit'));
+ const g2=await f.anki.sync({surface:'天気',base:'天気',reading:'てんき',cardKey:'news:天気:https://example.test/5',meaning:'天气',pos:'名詞',pitch:[0],sentence:'いい天気ですね。'},c,null);
+ assert.equal(g2.id,g1.id);assert.equal(g2.updated,true);assert.equal([...f.notes.values()].filter(n=>n.fields.Word==='天気').length,1);
+ assert.equal(f.notes.get(g1.id).fields.Sentence,'いい天気ですね。');
+ assert.ok(f.queries.some(q=>q.includes('(tag:tomoyo::cardkey or tag:megulit::cardkey)')),'both card-key tags are asked for as one alternative');
+ assert.ok(f.queries.some(q=>/\(tag:tomoyo::[0-9a-f]+ or tag:megulit::[0-9a-f]+\)/.test(q)),'both per-card tags are asked for as one alternative');
 
  const rHiraFirst=await f.anki.sync({surface:'予定',base:'予定',reading:'よてい',meaning:'预定',pos:'名詞',pitch:[0],sentence:'古い予定。'},c,null);
  const rKataUpdate=await f.anki.sync({surface:'予定',base:'予定',reading:' ヨテイ ',meaning:'预定',pos:'名詞',pitch:[0],sentence:'新しい予定。'},c,null);

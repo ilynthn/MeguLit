@@ -13,7 +13,7 @@ function boundedBase64(data){
  return compact&&compact.length<=MAX_ENCODED?compact:null;
 }
 /* only MeguLit's own clip names: no folders, no other add-ons' files */
-const ours=name=>typeof name==='string'&&/^tomoyo_[A-Za-z0-9_]{1,120}\.(?:wav|mp3|ogg|m4a)$/.test(name);
+const ours=name=>typeof name==='string'&&/^(?:tomoyo|megulit)_[A-Za-z0-9_]{1,120}\.(?:wav|mp3|ogg|m4a)$/.test(name);
 function read(dir,name){if(!dir||!ours(name))return null;try{const file=path.join(dir,name),size=fs.statSync(file).size;if(!size||size>LIMIT)return null;return fs.readFileSync(file).toString('base64');}catch{return null;}}
 function write(dir,name,base64){if(!dir||!ours(name))return false;base64=boundedBase64(base64);if(!base64)return false;try{
  fs.mkdirSync(dir,{recursive:true});const file=path.join(dir,name),tmp=file+'.'+process.pid+'.tmp';fs.writeFileSync(tmp,Buffer.from(base64,'base64'));fs.renameSync(tmp,file);return true;}catch{return false;}}

@@ -157,7 +157,9 @@ function finalizeMigration(root,snapshot,db,counts){
     const native=readJSON(path.join(snapshot,'config','native-preferences.json'));
     const translation=readJSON(path.join(snapshot,'config','preferences.json'));
     const ui=readJSON(path.join(snapshot,'config','ui-state.json'));
-    const language=['zh','ja','en'].includes(ui['tomoyo-ui-language'])?ui['tomoyo-ui-language']:['zh','ja','en'].includes(native.uiLanguage)?native.uiLanguage:'zh';
+    const uiLanguage=['megulit-ui-language','tomoyo-ui-language'] // @legacy-tomoyo
+      .map(k=>ui[k]).find(v=>['zh','ja','en'].includes(v));
+    const language=uiLanguage?uiLanguage:['zh','ja','en'].includes(native.uiLanguage)?native.uiLanguage:'zh';
     fs.writeFileSync(prefsFile,JSON.stringify({schema:1,language,accent:translation.themeColor||'#ad1539',closeToTray:typeof native.closeToTray==='boolean'?native.closeToTray:true,username:typeof native.username==='string'?native.username:'',fontFamily:'',homeBackground:'',backgroundDim:.78},null,2));
   }
   fs.writeFileSync(path.join(root,'migration','migration-report.json'),JSON.stringify({schema:1,createdAt:db.prepare("SELECT value FROM meta WHERE key='migration-complete'").get().value,counts,games:db.prepare('SELECT COUNT(*) AS n FROM games').get().n,independentSchema:true,legacyRuntimeRequired:false,localStorage:'Checkpoint preserved; restored values require WebView verification',inheritedGameTests:'235 reported in source handoff; not rerun in a game'},null,2));
