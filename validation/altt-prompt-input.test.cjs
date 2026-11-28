@@ -81,5 +81,10 @@ test('the prompt box can be clicked, typed into and pasted into, shows its lengt
   assert.equal(value, 'ab' + LONG, 'typed keys and a pasted 20 000 character text are all there');
   const meter = await evaluate("document.querySelector('[data-prompt-meter]').textContent");
   assert(/20002/.test(meter) && /token/.test(meter), 'the box shows its length and a token estimate: ' + meter);
+  /* the header: 教程 and × are two controls on one line with a clear gap, × is big enough to hit */
+  const g = await evaluate("(()=>{const r=e=>e.getBoundingClientRect(),t=r(document.getElementById('mg-menu-tour')),c=r(document.querySelector('.tomoyo-cn-dialog[open] .tome-menu-close'));return {gap:c.left-t.right,dy:Math.abs((t.top+t.height/2)-(c.top+c.height/2)),cw:c.width,ch:c.height}})()");
+  assert(g.gap >= 12, 'at least 12px between 教程 and ×: ' + JSON.stringify(g));
+  assert(g.dy <= 2, '教程 and × share a centre line: ' + JSON.stringify(g));
+  assert(g.cw >= 28 && g.ch >= 28, '× is at least 28x28: ' + JSON.stringify(g));
   assert(await evaluate("!!document.querySelector('[data-prompt-help] ol li:nth-child(2)')&&document.querySelector('[data-prompt-help]').textContent.includes('Ctrl+V')"), 'the help names the copy and paste keys');
 });
