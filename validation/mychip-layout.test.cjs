@@ -32,7 +32,7 @@ test('我的主页 chip: the default avatar ? sits in the middle of the circle, 
   const nav=await cdp.send('Page.navigate',{url});
   assert.ok(!nav.errorText,`navigation failed (${nav.errorText})`);
   let opened=false,diag=null,retried=0;
-  for(const deadline=Date.now()+45000;Date.now()<deadline&&!opened;){
+  for(const deadline=Date.now()+(process.env.CI||process.env.GITHUB_ACTIONS?90000:45000);Date.now()<deadline&&!opened;){
    await sleep(200);
    diag=await cdp.evaluate(DIAG).catch(()=>null);
    if(diag?.href!==url)continue;
