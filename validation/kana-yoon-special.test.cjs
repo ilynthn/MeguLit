@@ -58,7 +58,9 @@ test('kana index board switches 平/片 and 清音/浊音/拗音/特殊音, and 
   el.querySelector('[data-mk-lv="2"]').click();const marked=el.querySelector('[data-mk="っ"]').className;
   el.remove();
   /* a 拗音 lesson draws a stroke box per character; a 促音・长音 lesson offers the contrast word */
-  const yl=await mount('lesson',mk([]),{id:'yk0'});await new Promise(r=>setTimeout(r,400));
+  const yl=await mount('lesson',mk([]),{id:'yk0'});
+  /* the stroke data is fetched first: wait until every box is drawn (a loaded runner takes well over a fixed 400 ms) */
+  for(const t0=Date.now();Date.now()-t0<15000&&[...yl.querySelectorAll('.grid-box .strokes')].some(b=>!b.querySelector('.st'));)await new Promise(r=>setTimeout(r,50));
   const yoonBoxes=yl.querySelectorAll('.grid-box .strokes').length,yoonStrokes=yl.querySelectorAll('.grid-box .strokes .st').length,yoonHead=yl.querySelector('.kana-line .ja').textContent;yl.remove();
   const sl=await mount('lesson',mk([]),{id:'s0'});const pair=sl.querySelector('.pair-box')?.textContent||'';
   for(let i=0;i<20&&!sl.querySelector('.choice');i++)sl.querySelector('#nx')?.click();
