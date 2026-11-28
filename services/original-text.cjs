@@ -991,6 +991,13 @@ function scriptPairs(root,executable){
 }
 /* Reading (core/game-reading.cjs, #1134): the ruby of the whole stored script, one entry per line (null or [[base,reading],…]),
    from the Japanese original when it replaces the running script, else from the running script; null when there is none. */
+/* 2026-11-29 the stored script of a game for its game profile (core/game-memory-build.cjs): the index file, read by the caller (a worker
+   thread, so a 100 000-line index is not parsed on the service thread); null when the game has no ready script */
+function scriptIndexFile(root,executable,id){
+ const entry=providerEntry(root,executable,id,{runtimeOnly:true});if(!entry)return null;const state=entry[1];
+ const file=state.mode==='original'&&state.status==='ready'&&state.original?.index?state.original.index:state.runtime?.index;
+ return file&&fs.existsSync(file)?file:null;
+}
 function scriptRuby(root,executable,id){
  const entry=providerEntry(root,executable,id,{runtimeOnly:true});if(!entry)return null;const state=entry[1];
  try{const file=state.mode==='original'&&state.status==='ready'&&state.original?.index?state.original.index:state.runtime?.index;if(!file)return null;
@@ -1135,4 +1142,4 @@ function localPairs(root,db,id){
  if(embedded.manifest(dir))return {hasPairs:embedded.provider(dir)?.hasLocalPairs?.()===true,embedded:true};
  return {hasPairs:staticProvider(root,executable,{id:String(id)})?.hasLocalPairs?.()===true,embedded:false};
 }
-module.exports={scriptRuby,contributionScript,backupOriginal,locateBackup,_fillStore:fillStore,providerKey,foreignKey,foreignNear,foreignSeq,scriptPairs,brief,autoPatchLater,autoPatch,buildPatch,collect,nearbyPatchSources,patchHint,importPatch,importPatchSource,clearPatch,locate,readScript,ADAPTERS,readAin,_ain:{mtXor,inflateAin},align,Matcher,importOriginal,status,setMode,provider,localPairs,scanRunning,japaneseLine,chineseOnly,norm,discover,findCandidates};
+module.exports={scriptRuby,scriptIndexFile,SCHEMA,contributionScript,backupOriginal,locateBackup,_fillStore:fillStore,providerKey,foreignKey,foreignNear,foreignSeq,scriptPairs,brief,autoPatchLater,autoPatch,buildPatch,collect,nearbyPatchSources,patchHint,importPatch,importPatchSource,clearPatch,locate,readScript,ADAPTERS,readAin,_ain:{mtXor,inflateAin},align,Matcher,importOriginal,status,setMode,provider,localPairs,scanRunning,japaneseLine,chineseOnly,norm,discover,findCandidates};

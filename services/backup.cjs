@@ -9,7 +9,7 @@ function inventory(folder,prefix='',out={}){for(const item of fs.readdirSync(fol
 async function exportBackup(root,destination){
  if(typeof destination!=='string'||!path.isAbsolute(destination)||!/\.(?:megulitbak|tomebak)$/i.test(destination))throw Error('INVALID_BACKUP_PATH');const temporary=stage(root,'backup-export-');
  try{const data=path.join(temporary,'data');fs.mkdirSync(data);const db=openStore(root);try{await backup(db,path.join(data,'megulit.sqlite'));}finally{db.close();}
-  for(const name of ['config','assets','sentence-scenes','saved-voice','user-dictionaries','preferences.json','ui-state.json']){const source=path.join(root,'data',name);if(fs.existsSync(source))fs.cpSync(source,path.join(data,name),{recursive:true,dereference:false});}
+  for(const name of ['config','assets','sentence-scenes','saved-voice','user-dictionaries','game-memory','preferences.json','ui-state.json']){const source=path.join(root,'data',name);if(fs.existsSync(source))fs.cpSync(source,path.join(data,name),{recursive:true,dereference:false});}
   const files=inventory(data,'data/'),payload=Buffer.from(JSON.stringify({schema:1,createdAt:new Date().toISOString(),files})),output=Buffer.concat([MAGIC,zlib.gzipSync(payload,{level:1})]);
   const file=destination+'.'+crypto.randomUUID()+'.tmp';
   try{fs.writeFileSync(file,output);fs.renameSync(file,destination);}

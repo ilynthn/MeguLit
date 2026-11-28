@@ -151,9 +151,9 @@ async function gameNames(vndbId,{folder,fetcher=fetch,lookup,now=Date.now(),titl
  try{
   const characters=[];
   for(let page=1;page<=20;page++){
-   const r=await fetcher('https://api.vndb.org/kana/character',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({filters:['vn','=',['id','=','v'+id]],fields:'name,original',results:100,page}),signal:AbortSignal.timeout(9000)});
+   const r=await fetcher('https://api.vndb.org/kana/character',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({filters:['vn','=',['id','=','v'+id]],fields:'name,original,aliases,sex',results:100,page}),signal:AbortSignal.timeout(9000)});
    if(!r.ok)throw Error('VNDB '+r.status);const j=await r.json();
-   for(const c of j.results||[])characters.push({id:c.id,name:c.name,original:c.original});if(!j.more)break;
+   /* aliases and sex also feed the game profile (core/game-memory-build.cjs) */for(const c of j.results||[])characters.push({id:c.id,name:c.name,original:c.original,...(Array.isArray(c.aliases)&&c.aliases.length?{aliases:c.aliases.slice(0,12)}:{}),...(c.sex?{sex:c.sex}:{})});if(!j.more)break;
   }
   if(file){fs.mkdirSync(folder,{recursive:true});fs.writeFileSync(file+'.tmp',JSON.stringify({at:now,vndbId:'v'+id,characters}));fs.renameSync(file+'.tmp',file);}
   return new Map(characterNames(characters,lookup));
