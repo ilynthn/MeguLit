@@ -62,8 +62,9 @@ const BAR="(()=>{const r=document.querySelector('.field-search').getBoundingClie
 
 // Positions of the visible cards, sampled every frame for `ms`, in the page. With after=true the clock starts when the
 // view is replaced, so the old view's own motion (the drifting tracks) is not counted for the new one.
-const TRACK=(ms,after=false)=>`window.__track=[];(()=>{let t0=performance.now();const tick=()=>{const t=performance.now()-t0;
+const TRACK=(ms,after=false,fromCards=false)=>`window.__track=[];(()=>{let t0=performance.now(),armed=${!fromCards};const tick=()=>{
  const host=document.querySelector('#library-results');const cards=host?[...host.querySelectorAll('.library-card')].slice(0,40):[];
+ if(!armed&&cards.length){armed=true;t0=performance.now();}if(!armed)return requestAnimationFrame(tick);const t=performance.now()-t0;
  window.__track.push({t,cards:cards.map(c=>{const r=c.getBoundingClientRect();return [Math.round(r.left*10)/10,Math.round(r.top*10)/10,Math.round(r.width*10)/10];})});
  if(t<${ms})requestAnimationFrame(tick);};
  if(!${after})return requestAnimationFrame(tick);
@@ -108,10 +109,19 @@ test('switching views never paints a frame without covers, and the list and the 
    assert.ok(worst.length<3&&span<40,`the library was empty on screen while switching to ${view} (${worst.length} frames, ${span} ms): `+
     JSON.stringify(shares.map(s=>[s.at,Math.round(s.share*10000)/10000])));
    // The list and the wall spread out / gather in: their covers travel, frame after frame, while they arrive.
-   if(view!=='tracks'){const track=await evaluate('window.__track');
-    assert.ok(moving(track,900)>=4,`covers move while the ${view} arrives (frames with movement: ${moving(track,900)})`);}
   }
  }finally{edge.onEvent=null;}
+ // The list and the wall spread out / gather in: their covers travel, frame after frame, while they arrive. Counted with the
+ // screencast off: capturing frames slows a small runner so far that the page paints too few frames to count.
+ for(const view of ['tracks','wall','list']){
+  await evaluate(TRACK(900,true));
+  await evaluate(`(async()=>{const motion=await import('/library-switch-motion.js'),end=performance.now()+5000;document.querySelector('.library-wall-toggle').click();
+   while(!motion.isBusy()){if(performance.now()>end)throw Error('switch did not start');await new Promise(requestAnimationFrame);}})()`);
+  await wait(settled);await sleep(300);
+  assert.equal(await evaluate("document.querySelector('.library-wall-toggle').dataset.view"),view);
+  if(view!=='tracks'){const track=await evaluate('window.__track');
+   assert.ok(moving(track,900)>=4,`covers move while the ${view} arrives (frames with movement: ${moving(track,900)})`);}
+ }
 });
 
 test('the switch keeps the search field, lands the capsule exactly and skips the motion under reduced motion', {timeout:120000}, async t=>{
@@ -149,7 +159,8 @@ test('opening the library from another page plays the entrance of its view', {ti
  for(const view of ['list','tracks','wall']){
   await evaluate(`localStorage.setItem('megulit-library-view',${JSON.stringify(view)});window.__megulitTest.navigate('home');1`);
   await wait("!document.querySelector('#library-results')");await sleep(900);
-  await evaluate(TRACK(800)+";window.__megulitTest.navigate('library');1");
+  /* a slow machine takes longer to build the page: the clock starts when the first cards are there, not at the click */
+  await evaluate(TRACK(800,false,true)+";window.__megulitTest.navigate('library');1");
   await wait("!!document.querySelector('#library-results .library-card')");await sleep(1000);await wait(settled);
   const track=await evaluate('window.__track');
   assert.ok(moving(track,800)>=4,`covers move into place when the library opens in the ${view} view (frames with movement: ${moving(track,800)})`);

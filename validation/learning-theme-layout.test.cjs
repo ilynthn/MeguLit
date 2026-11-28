@@ -7,7 +7,7 @@ test('learning map keeps the selected words in place and learning pages follow t
  t.after(()=>server.close());
  const profile=fs.mkdtempSync(path.join(os.tmpdir(),'megu-learning-'));
  let edge;
- t.after(async()=>{await edge?.stop();fs.rmSync(profile,{recursive:true,force:true,maxRetries:3,retryDelay:200});});
+ t.after(async()=>{await edge?.stop();await new Promise(r=>setTimeout(r,500));try{fs.rmSync(profile,{recursive:true,force:true,maxRetries:10,retryDelay:300});}catch{}});
  try{edge=await startEdge(profile);}catch(error){if(error.message==='EDGE_NOT_FOUND')return t.skip('Edge unavailable');throw error;}
  const {send,evaluate}=edge;
  await send('Emulation.setEmulatedMedia',{features:[{name:'prefers-reduced-motion',value:'no-preference'}]});
