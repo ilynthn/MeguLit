@@ -212,9 +212,6 @@ jobs:
       fail-fast: false
       matrix:
         shard: [1, 2, 3]
-    env:
-      # every node process in the test run refuses api / cn-api.megulit.com (tools/no-live-relay.cjs)
-      NODE_OPTIONS: --require ${{ github.workspace }}/tools/no-live-relay.cjs
     steps:
       - uses: actions/checkout@v4
 
@@ -258,6 +255,10 @@ jobs:
           $env:TEMP = node -p "require('node:fs').realpathSync.native(require('node:os').tmpdir())"
           if ($LASTEXITCODE -ne 0 -or -not (Test-Path -LiteralPath $env:TEMP -PathType Container)) { throw 'Could not resolve test temp directory' }
           $env:TMP = $env:TEMP
+          # Every node process in the test run refuses api / cn-api.megulit.com (tools/no-live-relay.cjs).
+          # Set here, not on the job: actions/checkout also runs node, before the file exists.
+          $guard = (Resolve-Path tools/no-live-relay.cjs).Path
+          $env:NODE_OPTIONS = "--require `"$guard`""
           # Every runner needs the same parallelism to compute the same shard plan.
           $parallelism = 3
           $plan = node tools/test-shards.cjs --plan ${{ matrix.shard }} 3 $parallelism | ConvertFrom-Json
