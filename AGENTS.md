@@ -7,8 +7,8 @@
 
 ## 协作
 
-- 认领和进度在 [GitHub 看板](https://github.com/users/ilynthn/projects/1)（待认领 / 进行中 / 等合并 / 完成）。开工前先看看板，已被认领的不得重复做；开工前在看板「+ Add item」建卡指派给自己，或先开 Draft PR；PR 开出后把认领卡收起。撞车时 RRFZ 优先。HANDOFF.md 已停用，只留说明。
-- 不得直推 `main`，没有例外。走独立分支和 PR，CI 全部完成且通过后 squash 合并，不用自动合并。适配游戏前查 [docs/adapted-games.md](docs/adapted-games.md) 的已适配表，去重以 VNDB 作品号加发行版本为准。
+- 开工前读 [HANDOFF.md](HANDOFF.md)，按其认领、登记；已被认领的不得重复做。适配游戏前查其「已适配的游戏」表，去重以 VNDB 作品号加发行版本为准，不以 exe 哈希为准。
+- 不得直推 `main`。走独立分支和 PR，CI 全部完成且通过后 squash 合并，不用自动合并。唯一例外：HANDOFF.md 可直推，且不夹带其他文件。
 - 发布版本只由维护者执行。上传或共享用户数据的新途径、新网络服务、新注入方式、签名发布流程、适配包格式，须先经维护者决定。
 - 不得使用 `git stash`，改用临时提交或独立 worktree。
 
