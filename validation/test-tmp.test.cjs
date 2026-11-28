@@ -21,14 +21,12 @@ test('every validation file and screenshot tool that uses os.tmpdir() loads the 
  assert.deepEqual(missing,[],'add require(\'./helpers/test-tmp.cjs\') at the top of these files');
 });
 
-test('the helper leaves CI alone, prefers MEGULIT_TEST_TMP, and only uses the default drive when it exists',()=>{
+test('the helper leaves CI alone, uses MEGULIT_TEST_TMP, and without it keeps the system temp folder',()=>{
  assert.equal(tmp.chosenDir({CI:'true',MEGULIT_TEST_TMP:'X:\\t'}),'');
  assert.equal(tmp.chosenDir({GITHUB_ACTIONS:'true'}),'');
  assert.equal(tmp.chosenDir({MEGULIT_TEST_TMP:path.join(os.tmpdir(),'a','..','b')}),path.join(os.tmpdir(),'b'));
- if(process.platform==='win32'){
-  assert.equal(tmp.chosenDir({},()=>true),tmp.DEFAULT_DIR);
-  assert.equal(tmp.chosenDir({},()=>false),'','no H: drive: the system temp folder stays');
- }
+ assert.equal(tmp.chosenDir({}),'','unset: no folder is chosen');
+ const env={TEMP:'C:\\keep'};assert.equal(tmp.install(env),'');assert.equal(env.TEMP,'C:\\keep','unset: TEMP is left alone');
 });
 
 test('install points TEMP and TMP at the folder, and only a folder it made is swept of stale leftovers',t=>{

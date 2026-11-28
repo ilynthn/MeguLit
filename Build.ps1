@@ -9,12 +9,6 @@ function Invoke-TaskTests([switch]$Changed) {
  # a changed fingerprint runs the whole suite. MEGULIT_TEST_STATE names the state file (Release.ps1: one per tag).
  # -TestsChanged (tools/changed-tests.cjs): only the test files that name a file changed since the merge-base with
  # origin/main (MEGULIT_TEST_BASE: another base), or a source one require away from it; shared ground runs everything.
- # Off CI the tests' temp files (headless Edge profiles, fake libraries) go to MEGULIT_TEST_TMP (default H:\megulit-test-tmp
- # when H: exists), not C:; validation/helpers/test-tmp.cjs does the same for a single `node --test` run.
- if (-not ($env:CI -or $env:GITHUB_ACTIONS)) {
-  $taskTmp = if ($env:MEGULIT_TEST_TMP) { $env:MEGULIT_TEST_TMP } elseif (Test-Path -LiteralPath 'H:\') { 'H:\megulit-test-tmp' } else { '' }
-  if ($taskTmp) { New-Item -ItemType Directory -Force -Path $taskTmp | Out-Null; $env:MEGULIT_TEST_TMP = $taskTmp }
- }
  $taskState = if ($env:MEGULIT_TEST_STATE) { $env:MEGULIT_TEST_STATE } else { Join-Path $env:TEMP 'megulit-build-tests.json' }
  $taskList = Join-Path $env:TEMP ('megulit-tests-run-' + $PID + '.txt')
  if ($Changed) {

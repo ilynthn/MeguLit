@@ -1,19 +1,15 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 'use strict';
 /* 2026-11-29 (C: down to 8 GB): local test runs and screenshots wrote headless Edge profiles, megulit-views and the like
-   into C:\…\Temp. On this machine a test process now points TEMP / TMP at MEGULIT_TEST_TMP (default H:\megulit-test-tmp,
-   used only when that drive exists), so every os.tmpdir() in the process and in what it starts (services, headless
+   into C:\…\Temp. With MEGULIT_TEST_TMP set (a user environment variable on a machine that wants it; no path is written
+   here, and unset means the system temp folder as before), a test process points TEMP / TMP at it, so every os.tmpdir() in the process and in what it starts (services, headless
    Edge's --user-data-dir under the test's temp folder) lands there. Tests still delete their own folders; what a crashed
    run leaves behind is cleared on the next run once it is 12 hours old. CI (CI / GITHUB_ACTIONS) is left as it is.
    Loaded at the top of every validation file that uses os.tmpdir() (validation/test-tmp.test.cjs checks that). */
 const fs=require('node:fs'),path=require('node:path');
-const DEFAULT_DIR='H:\\megulit-test-tmp',STALE_MS=12*3600*1000,MARKER='.megulit-test-tmp';
+const STALE_MS=12*3600*1000,MARKER='.megulit-test-tmp';
 function onCI(env=process.env){return !!(env.CI||env.GITHUB_ACTIONS);}
-function chosenDir(env=process.env,exists=fs.existsSync){
- if(onCI(env))return '';
- if(env.MEGULIT_TEST_TMP)return path.resolve(env.MEGULIT_TEST_TMP);
- return process.platform==='win32'&&exists(path.parse(DEFAULT_DIR).root)?DEFAULT_DIR:'';
-}
+function chosenDir(env=process.env){return !onCI(env)&&env.MEGULIT_TEST_TMP?path.resolve(env.MEGULIT_TEST_TMP):'';}
 function sweep(dir,now=Date.now()){
  let names=[];try{names=fs.readdirSync(dir);}catch{return 0;}let removed=0;
  for(const name of names){if(name===MARKER)continue;const full=path.join(dir,name);
