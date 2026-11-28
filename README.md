@@ -167,10 +167,15 @@
 
 ### 学习
 
-<img src="docs/images/readme/learning-kana.jpg" width="100%" alt="五十音">
+<img src="docs/images/readme/learning-review.jpg" width="100%" alt="复习：接上 Anki 背自己读过的句子">
+
+<sub>复习页接着 Anki 背卡：原句带注音、词义、译文，还有出处游戏和当时的截图，底下四个评分按钮</sub>
 
 - **复习**：直接用 Anki 的卡片和调度，评分写回 Anki；连不上时有「重新连接 Anki」，写明连不上的原因
 - **五十音**：平 / 片假名，清音、浊音、半浊音、拗音和特殊音；点格子看笔顺、发音要点和易混字。详见 [五十音](#zh-kana)
+
+<img src="docs/images/readme/learning-kana.jpg" width="100%" alt="五十音">
+
 - **语法**：从 N5 一路到 N0，例句取自你读过的台词；还有「哪一句是日本人会说的」这类动手玩的练习
 - **单词、句子、读过的词、词典、回收站**：查过的词进生词本，一键制卡会带上游戏截图和原声；没配音的旁白用本地 TTS 补
 - **学习统计**：阅读字数、时长、查词、日历、每部作品的阅读量、字数走势和阅读时段
