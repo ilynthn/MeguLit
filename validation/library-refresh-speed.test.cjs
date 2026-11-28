@@ -35,6 +35,8 @@ test('a refresh answers before the VNDB lookups, which then fill in names and co
  fs.mkdirSync(path.join(games,'tools'));fs.writeFileSync(path.join(games,'tools','Tool.exe'),exe(1));
  fs.mkdirSync(path.join(root,'data','config'),{recursive:true});fs.writeFileSync(path.join(root,'data','config','library.json'),JSON.stringify({folders:[games],steamPath:'',setupDone:true}));
  const svc=service(root,log);t.after(()=>svc.stop());
+ /* the service starting up (loading its modules on a busy runner) is not the refresh: wait until it answers before timing */
+ await svc.call({action:'settings_get'});
  /* the scan's own VNDB name lookups (the details enrichment a refresh also restarts searches on its own, with its own cache) */
  const searches=()=>{try{return JSON.parse(fs.readFileSync(log,'utf8'))['vndb:scan']||0;}catch{return 0;}};
  const refresh=async startup=>{const at=Date.now();await svc.within(REFRESH_LIMIT,{action:'library_scan',...(startup?{startup:true}:{})});const home=await svc.within(REFRESH_LIMIT,{action:'home'});return {ms:Date.now()-at,home};};
