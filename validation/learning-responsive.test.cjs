@@ -17,9 +17,15 @@ function seed(n){const db=openStore(root);try{db.prepare("INSERT OR IGNORE INTO 
    (E987: 605 ms at concurrency 8, 1xx ms alone); a real block (the old 8 s scan) is CPU time and still counts whole */
 async function longestBlock(run){let last=Date.now(),cpu=process.cpuUsage(),worst=0;const iv=setInterval(()=>{const n=Date.now(),c=process.cpuUsage(cpu);worst=Math.max(worst,Math.min(n-last,(c.user+c.system)/1000));last=n;cpu=process.cpuUsage();},5);try{await run();await new Promise(r=>setTimeout(r,15));}finally{clearInterval(iv);}return worst;}
 
+/* on a held clock (CI: counting turns in 60 ms of wall time failed when the runner took the core away): a turn inside the
+   slice never lets a setImmediate run, the first turn after it does, and the slice then starts again */
 test('breather gives way after the slice and not before',async()=>{
- const b=breather(10);let turns=0;const t=Date.now();while(Date.now()-t<60){await b();turns++;}assert.ok(turns>1000,'cheap when not due');
- let ran=false;setImmediate(()=>ran=true);const b2=breather(0);await b2();assert.equal(ran,true,'other work runs when a slice is over');
+ const now=Date.now;let clock=now();Date.now=()=>clock;
+ try{const b=breather(10);let ran=false;setImmediate(()=>ran=true);
+  clock+=9;for(let i=0;i<1000;i++)await b();assert.equal(ran,false,'cheap when not due');
+  clock+=1;await b();assert.equal(ran,true,'other work runs when a slice is over');
+  ran=false;setImmediate(()=>ran=true);await b();assert.equal(ran,false,'a new slice after giving way');}
+ finally{Date.now=now;}
 });
 
 test('the grammar report on 4 000 recorded lines never holds the service for long, and asking again is cached',async()=>{
