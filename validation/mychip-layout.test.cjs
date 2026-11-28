@@ -31,12 +31,13 @@ test('我的主页 chip: the default avatar ? sits in the middle of the circle, 
   const url=`http://127.0.0.1:${web.address().port}/#%7B%7D`;
   const nav=await cdp.send('Page.navigate',{url});
   assert.ok(!nav.errorText,`navigation failed (${nav.errorText})`);
-  let opened=false,diag=null;
-  for(const deadline=Date.now()+45000;Date.now()<deadline&&!opened;){
+  let opened=false,diag=null,retried=0;
+  for(const deadline=Date.now()+(process.env.CI||process.env.GITHUB_ACTIONS?90000:45000);Date.now()<deadline&&!opened;){
    await sleep(200);
    diag=await cdp.evaluate(DIAG).catch(()=>null);
    if(diag?.href!==url)continue;
-   if(diag.hasRetry)break;
+   /* the first reads timed out on a busy runner: 重试 once, as a reader would; a startup that keeps failing still runs out the deadline */
+   if(diag.hasRetry){if(retried++)break;await cdp.evaluate(`document.querySelector('#startup-retry').click()`).catch(()=>{});continue;}
    opened=await cdp.evaluate(OPEN).catch(()=>false);
   }
   assert.ok(opened,`leaderboard tab found (${JSON.stringify(diag)})`);

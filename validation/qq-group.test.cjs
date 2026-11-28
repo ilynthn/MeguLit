@@ -11,7 +11,7 @@ const web=()=>import('../web/qq-group.js');
 const read=f=>fs.readFileSync(path.join(ROOT,f),'utf8');
 
 test('the app no longer opens QQ through tencent://groupwpa (the new QQ refuses its parameters)',()=>{
- for(const f of ['web/qq-group.js','web/home-tv.js','services/bridge.cjs'])assert.doesNotMatch(read(f),/tencent:\/\/|open_qq_group/,f);
+ for(const f of ['web/qq-group.js','web/home-tv.js','services/bridge.cjs','services/japanese-actions.cjs','services/anki-actions.cjs','services/seed-actions.cjs'])assert.doesNotMatch(read(f),/tencent:\/\/|open_qq_group/,f);
  assert.equal(fs.existsSync(path.join(ROOT,'core','qq-group.cjs')),false,'the tencent:// launcher is removed');
 });
 

@@ -5,12 +5,13 @@
 // (Luna_UseEmbed) even when the hook is not EMBED_ABLE; every text that stream delivers is kept here as the current
 // and previous line, and any TextOut/ExtTextOut/DrawText call whose string is part of those lines is not drawn.
 // Short kana-only strings in a clearly smaller font right after a hidden line (ruby) are dropped with it.
-// Names (2026-11-29, a Ciel game drawing one character per TextOutA call; 群友: 人名也会被隐藏, 很多游戏都这样): the
-// name box is drawn through the same GDI calls, and a name the line mentions (美咲ちゃんの…) or a single character of it is
-// "part of the line". The dialogue font height is learned (a hidden string of four or more characters, or three
-// characters drawn one per call in line order under one height); once known, a string shorter than four characters is
-// hidden only under that height, so the name plate (its own font) keeps the game's name. Same rule as the glyph hide
-// (native/fontprobe/GlyphMatch.h: "a short string in another font: a menu item or a name that happens to be in the line").
+// Name plates, per engine (2026-11-29, 群友 on a Ciel game: 「人名也会被隐藏」; owner: 分引擎): an engine whose hook text starts with
+// the speaker in brackets (Ciel: 【隼人】「もう、大丈夫なのか？」, the plate drawn by the same TextOutA calls) declares it in its profile
+// (hide.nameChannel 'inline', hide.nameBrackets '【】'); HookBridge hands the declared pair to this DLL once (Local\MeguLitNameSpan-<pid>,
+// see Brackets). Only then the leading bracketed name is read the way the reader splits it (core/hook-native.cjs splitSpeaker: 1 to 16
+// characters, blanks and line breaks around it, then a quote or nothing; anything else leaves the line whole), the draws of that name in
+// order are the plate's and stay drawn, and the rest of the line is what the draws are matched against (so a plate character the line
+// itself also has, 隼人 named in the line or 人 in 人が多い, is still the plate's). Without a declaration: unchanged.
 // The first hidden string of each line is reported as "MeguLit_GDIHIDE" so the host can mark the stream hide-only.
 #pragma once
 void attachFunction(uintptr_t _hook_font_flag);
@@ -21,12 +22,6 @@ namespace MeguLitGdiHide
   inline ThreadParam Tp{};
   inline DWORD LastFeed = 0, LastHide = 0;
   inline long Line = 0, Reported = -1, HiddenHeight = 0;
-  // The dialogue font height (tmHeight) of the selected stream, 0 = not known yet; Runs: per height, the in-order walk of
-  // single characters through the current line that teaches it.
-  inline long DialogueHeight = 0;
-  struct Run { long height = 0, line = -1, pos = -1; int len = 0; };
-  inline Run Runs[4];
-  constexpr int LearnRun = 3, RelearnRun = 8;
   inline std::atomic<bool> Attached = false;
   // Set by solvefont: an EMBED_ABLE hook asked for the font hijack, so the GDI functions also switch fonts.
   inline bool FontWanted = false;
@@ -72,12 +67,6 @@ namespace MeguLitGdiHide
       return;
     DWORD now = GetTickCount();
     AcquireSRWLockExclusive(&Lock);
-    if (!(Tp == tp))
-    {
-      DialogueHeight = 0; // another stream, maybe another text window and font
-      for (auto &r : Runs)
-        r = Run{};
-    }
     if (!(Tp == tp) || now - LastFeed > NewLineGap)
     {
       Previous = Current;
@@ -98,6 +87,77 @@ namespace MeguLitGdiHide
   }
 
   inline bool Blank(wchar_t c) { return c <= 0x20 || c == 0x3000 || c == 0x200b; }
+
+  // The engine's declared name brackets (profile hide.nameBrackets via HookBridge): {magic 'MGNB', version 1, open, close}. Looked up
+  // at most once a second until the host made it; open == 0 = no declaration.
+#pragma pack(push, 4)
+  struct NameSpan
+  {
+    DWORD magic, version;
+    wchar_t open, close;
+  };
+#pragma pack(pop)
+  inline volatile const NameSpan *SpanView = nullptr;
+  inline DWORD SpanTried = 0;
+  inline bool Brackets(wchar_t &open, wchar_t &close)
+  {
+    if (!SpanView)
+    {
+      DWORD now = GetTickCount();
+      if (SpanTried && now - SpanTried < 1000)
+        return false;
+      SpanTried = now ? now : 1;
+      wchar_t name[64];
+      swprintf_s(name, L"Local\\MeguLitNameSpan-%lu", GetCurrentProcessId());
+      HANDLE m = OpenFileMappingW(FILE_MAP_READ, FALSE, name);
+      if (!m)
+        return false;
+      void *v = MapViewOfFile(m, FILE_MAP_READ, 0, 0, sizeof(NameSpan));
+      if (!v || InterlockedCompareExchangePointer((PVOID *)&SpanView, v, NULL) != NULL)
+      {
+        if (v)
+          UnmapViewOfFile(v);
+        CloseHandle(m);
+      }
+      if (!SpanView)
+        return false;
+    }
+    const volatile NameSpan *s = SpanView;
+    if (s->magic != 0x424E474D || s->version != 1 || !s->open || !s->close)
+      return false;
+    open = s->open;
+    close = s->close;
+    return true;
+  }
+  // The line's leading bracketed name and the rest, split the way the reader splits it (core/hook-native.cjs splitSpeaker): blanks and line
+  // breaks before and after; a name of 1 to 16 characters with no bracket or line break inside; then a quote or nothing. Otherwise false:
+  // the whole line is the line's (an unclosed bracket, 【注意】この作品は…).
+  inline bool Split(const std::wstring &line, wchar_t open, wchar_t close, std::wstring &name, std::wstring &body)
+  {
+    name.clear();
+    body = line;
+    size_t i = 0;
+    while (i < line.size() && Blank(line[i]))
+      i++;
+    if (i >= line.size() || line[i] != open)
+      return false;
+    size_t j = i + 1;
+    while (j < line.size() && j <= i + 17 && line[j] != close && line[j] != open && line[j] != L'\n' && line[j] != L'\r')
+      j++;
+    if (j >= line.size() || line[j] != close || j == i + 1 || j > i + 17)
+      return false;
+    size_t k = j + 1;
+    while (k < line.size() && Blank(line[k]))
+      k++;
+    if (k < line.size() && line[k] != L'「' && line[k] != L'『' && line[k] != L'（' && line[k] != L'(')
+      return false;
+    name = line.substr(i + 1, j - i - 1);
+    body = line.substr(k);
+    return true;
+  }
+  // the plate's walk through the current line's name (Lock held exclusive)
+  inline long NameLine = -1;
+  inline size_t NamePos = 0;
   inline bool Kana(wchar_t c) { return (c >= 0x3041 && c <= 0x309f) || (c >= 0x30a0 && c <= 0x30ff); }
 
   // The drawn string is part of the line; ruby readings the stream carries inline (類たぐい for 類 with the reading
@@ -135,46 +195,6 @@ namespace MeguLitGdiHide
     return false;
   }
 
-  inline bool NearHeight(long a, long b) { return a > 0 && b > 0 && a - b <= 1 && b - a <= 1; }
-  // One character drawn on its own under `height` (Lock held exclusive): walks the current line in order for that height;
-  // three in a row teach the dialogue height (eight correct a height a name plate taught first).
-  inline void Walk(wchar_t c, long height, long line)
-  {
-    if (height <= 0 || Current.empty())
-      return;
-    Run *r = nullptr;
-    for (auto &x : Runs)
-      if (x.height == height)
-        r = &x;
-    if (!r)
-    {
-      r = &Runs[0];
-      for (auto &x : Runs)
-        if (x.len < r->len)
-          r = &x;
-      *r = Run{height};
-    }
-    size_t next = std::wstring::npos;
-    if (r->line == line && r->pos >= 0)
-      for (size_t k = (size_t)r->pos + 1, skipped = 0; k < Current.size() && skipped <= 3; k++, skipped++)
-        if (Current[k] == c)
-        {
-          next = k;
-          break;
-        }
-    if (next != std::wstring::npos)
-      r->len++;
-    else
-    {
-      next = Current.find(c);
-      r->len = next == std::wstring::npos ? 0 : 1;
-    }
-    r->line = line;
-    r->pos = next == std::wstring::npos ? -1 : (long)next;
-    if (DialogueHeight == 0 ? r->len >= LearnRun : (!NearHeight(height, DialogueHeight) && r->len >= RelearnRun))
-      DialogueHeight = height;
-  }
-
   // True when the string drawn now belongs to the selected dialogue line and must not be drawn.
   inline bool Skip(HDC hdc, const wchar_t *s, int n, const char *fn)
   {
@@ -192,28 +212,44 @@ namespace MeguLitGdiHide
     ThreadParam tp;
     bool hit = false, ruby = false;
     long line, height = 0;
-    TEXTMETRICW tm;
-    if (hdc && GetTextMetricsW(hdc, &tm))
-      height = tm.tmHeight;
-    AcquireSRWLockExclusive(&Lock);
+    wchar_t open = 0, close = 0;
+    bool named = Brackets(open, close), plate = false;
+    if (named)
+      AcquireSRWLockExclusive(&Lock);
+    else
+      AcquireSRWLockShared(&Lock);
     tp = Tp;
     line = Line;
     bool armed = now - LastFeed < ArmedFor;
     if (armed)
     {
-      hit = (drawn.size() > 1 || now - LastFeed < SingleCharWindow) &&
-            (PartOf(Current, drawn) || PartOf(Previous, drawn));
-      if (drawn.size() == 1 && check_embed_able(tp))
-        Walk(drawn[0], height, line);
-      if (hit && drawn.size() >= 4 && DialogueHeight == 0 && height > 0)
-        DialogueHeight = height;
-      if (hit && drawn.size() < 4 && DialogueHeight > 0 && height > 0 && !NearHeight(height, DialogueHeight))
-        hit = false; // a short string in another font: the name plate (or a menu item) naming someone the line mentions
+      if (named) // the engine declared its name brackets: the plate's name is not part of the line
+      {
+        std::wstring name, body, previousName, previousBody;
+        bool has = Split(Current, open, close, name, body);
+        Split(Previous, open, close, previousName, previousBody);
+        if (NameLine != line)
+          NameLine = line, NamePos = 0;
+        if (has && NamePos < name.size() && name.compare(NamePos, drawn.size(), drawn) == 0)
+          NamePos += drawn.size(), plate = true; // the plate, drawn in order (a character or the whole name per call)
+        else if (has && drawn == name)
+          plate = true; // the whole plate drawn again
+        if (!plate)
+          hit = (drawn.size() > 1 || now - LastFeed < SingleCharWindow) && (PartOf(body, drawn) || PartOf(previousBody, drawn));
+      }
+      else
+        hit = (drawn.size() > 1 || now - LastFeed < SingleCharWindow) &&
+              (PartOf(Current, drawn) || PartOf(Previous, drawn));
       if (!hit && drawn.size() <= 10 && now - LastHide < RubyWindow && HiddenHeight > 0 &&
           std::all_of(drawn.begin(), drawn.end(), Kana))
         ruby = true;
     }
-    ReleaseSRWLockExclusive(&Lock);
+    if (named)
+      ReleaseSRWLockExclusive(&Lock);
+    else
+      ReleaseSRWLockShared(&Lock);
+    if (plate)
+      return false;
     if (Seen < 12 && now - LastFeed < ArmedFor)
     {
       Seen++;
@@ -221,6 +257,9 @@ namespace MeguLitGdiHide
     }
     if (!armed || !(hit || ruby) || !check_embed_able(tp))
       return false;
+    TEXTMETRICW tm;
+    if (hdc && GetTextMetricsW(hdc, &tm))
+      height = tm.tmHeight;
     if (ruby && !(height > 0 && height * 10 < HiddenHeight * 7))
       return false;
     bool report = false;

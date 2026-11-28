@@ -109,7 +109,7 @@ test('bridge: switching 参加排行榜 off in Settings calls leave',async t=>{
  /* bridge reads MEGULIT_ROOT at load time, so load it in a child with its own root */
  const {execFileSync}=require('node:child_process');
  lb.join(root,{name:'Kazuma',consent:true});
- const out=execFileSync(process.execPath,['-e',`require(${JSON.stringify(path.join(__dirname,'..','services','bridge.cjs'))}).dispatch({action:'settings_save',scope:'online',values:{leaderboardEnabled:false}}).then(r=>console.log(JSON.stringify(r.values.online))).catch(e=>console.log('ERR '+e.message))`],{env:{...process.env,MEGULIT_ROOT:root,MEGULIT_RELAY_BASE:''},encoding:'utf8'});
+ const out=execFileSync(process.execPath,['-e',`require(${JSON.stringify(path.join(__dirname,'..','services','bridge.cjs'))}).dispatch({action:'settings_save',scope:'online',values:{leaderboardEnabled:false}}).then(r=>console.log(JSON.stringify(r.values.online))).catch(e=>console.log('ERR '+e.message))`],{env:{...process.env,MEGULIT_ROOT:root,MEGULIT_RELAY_BASE:'off'},encoding:'utf8'});
  assert.equal(JSON.parse(out.trim().split('\n').pop()).leaderboardEnabled,false);
  assert.equal(lb.config(root,NO_ENV).installId,'','id forgotten');
 });
@@ -239,7 +239,7 @@ test('E394 个人主页: leaderboard fields leave 联网服务, search lands on 
  const view=fs.readFileSync(path.join(__dirname,'..','web','leaderboard-view.js'),'utf8');assert.doesNotMatch(view,/data-lb-leave/,'no leave button on the 排行榜 page');assert.match(view,/openProfilePanel\(/);
  const {root}=fixture(t);lb.join(root,{name:'Kazuma',shareGames:true,consent:true});
  const {execFileSync}=require('node:child_process');
- const out=execFileSync(process.execPath,['-e',`require(${JSON.stringify(path.join(__dirname,'..','services','bridge.cjs'))}).dispatch({action:'leaderboard_profile'}).then(r=>console.log(JSON.stringify(r))).catch(e=>console.log('ERR '+e.message))`],{env:{...process.env,MEGULIT_ROOT:root,MEGULIT_RELAY_BASE:''},encoding:'utf8'});
+ const out=execFileSync(process.execPath,['-e',`require(${JSON.stringify(path.join(__dirname,'..','services','bridge.cjs'))}).dispatch({action:'leaderboard_profile'}).then(r=>console.log(JSON.stringify(r))).catch(e=>console.log('ERR '+e.message))`],{env:{...process.env,MEGULIT_ROOT:root,MEGULIT_RELAY_BASE:'off'},encoding:'utf8'});
  const r=JSON.parse(out.trim().split('\n').pop());assert.deepEqual([r.joined,r.name,r.shareGames,typeof r.configured],[true,'Kazuma',true,'boolean']);assert.equal(r.board,undefined,'no board fetch');
 });
 

@@ -68,7 +68,7 @@ test('import refuses a translated source, the same folder, or a folder without t
 });
 
 test('restore tool is wired: list, detect, import, undo and the launch message', () => {
-  const bridge = fs.readFileSync(path.join(__dirname, '..', 'services', 'bridge.cjs'), 'utf8');
+  const bridge = fs.readFileSync(path.join(__dirname, '..', 'services', 'japanese-actions.cjs'), 'utf8');
   assert.match(bridge, /translatedOnly\(dir,g\.executable\)\)hint='translated'/);
   assert.match(bridge, /case 'jp_import_apply'/);
   assert.match(bridge, /ji\.apply\(dir,row\.executable,request\.source\);importedExecutable\(db,id,r\.exe,'ja'\)/);

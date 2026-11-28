@@ -83,7 +83,9 @@ test('the reader’s furigana, lookup and speech button read the bound game’s 
  const reader=fs.readFileSync(path.join(__dirname,'..','services','reader.cjs'),'utf8');
  assert.match(reader,/this\.gameId=game\?\.id\|\|null;this\.bindNames\(game\);/);
  assert.match(reader,/gameNames\(vndbId,\{titles,folder:path\.join\(this\.root,'cache','vndb-names'\)/);
- assert.match(reader,/titles=\[game\?\.title,\.\.\.\(Array\.isArray\(lib\.names\)\?lib\.names:\[\]\)\]/,'a game without a VNDB id is looked up by its titles');
+ /* 2026-11-29 the id and titles come from core/name-reading.cjs gameVndb (shared with the game profile) */
+ assert.match(reader,/const \{vndbId,titles\}=require\('\.\.\/core\/name-reading\.cjs'\)\.gameVndb\(game\);/);
+ assert.deepEqual(require('../core/name-reading.cjs').gameVndb({title:'白鷺の街',original:JSON.stringify({library:{names:['Shirasagi']}})}),{vndbId:'',titles:['白鷺の街','Shirasagi']},'a game without a VNDB id is looked up by its titles');
  assert.match(reader,/if\(!vndbId&&!titles\.some\(Boolean\)\)return;/,'and is not skipped for having no id');
  assert.equal(reader.match(/this\.gameId=null;this\.runtime\.localLearning\?\.useNames\(null\);/g)?.length,2,'game change and game exit');
  assert.match(reader,/readings\.resolve\(this\.runtime\.learning\(\)\.withNames\(r\.result\)\)/,'the UniDic engine path too');

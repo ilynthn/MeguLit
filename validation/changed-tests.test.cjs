@@ -36,6 +36,15 @@ test('a changed source selects the tests naming it and the sources one require a
  assert.deepEqual(select({root:r.root,base:r.base,depth:2}).selected,['validation/leaf.test.cjs','validation/mid.test.cjs','validation/top.test.cjs']);
 });
 
+test('a hop goes through an action group of the bridge, and through nothing else',t=>{
+ const r=repo(t);
+ r.write('services/demo-actions.cjs',"require('../core/leaf.cjs');\n");r.write('services/bridge.cjs',"require('./demo-actions.cjs');\n");r.write('services/host.cjs',"require('./bridge.cjs');\n");
+ for(const f of ['bridge','host'])r.write(`validation/${f}.test.cjs`,`require('../services/${f}.cjs');\n`);
+ r.git('add','-A');r.git('commit','-qm','bridge');const base=r.git('rev-parse','HEAD').trim();r.write('core/leaf.cjs','module.exports=2;\n');
+ assert.deepEqual(select({root:r.root,base,depth:1}).selected,['validation/bridge.test.cjs','validation/leaf.test.cjs','validation/mid.test.cjs']);
+ assert.deepEqual(select({root:r.root,base,depth:0}).selected,['validation/leaf.test.cjs']);
+});
+
 test('edited and untracked test files run; a change nothing names runs none',t=>{
  const r=repo(t);
  r.write('validation/top.test.cjs',"require('../core/top.cjs');// edited\n");

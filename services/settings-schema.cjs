@@ -31,7 +31,8 @@ choice('translation','reviewEngine','社区评价翻译','Community review trans
 choice('translation','learnerLanguage','学习者语言','Learner language','学習者の言語',[option('zh','中文','Chinese','中国語'),option('en','英语','English','英語')]);
 bool('translation','contextEnabled','上下文翻译','Context translation','文脈を使って翻訳');bool('translation','scriptColdRun','后台准备加密剧本','Prepare encrypted scripts in the background',
  '暗号化シナリオをバックグラウンドで準備');bool('translation','scriptTranslation','零延迟翻译（汉化脚本）','Zero-latency translation (translation script)','ゼロ遅延翻訳（翻訳スクリプト）');num('translation',
- 'contextLines','上下文句数','Context lines','文脈の文数',1,8);bool('translation','enabled','显示译文','Show translation','翻訳を表示');
+ 'contextLines','上下文句数','Context lines','文脈の文数',1,80);num('translation','contextTokens','上下文 token 上限','Context token budget','文脈のトークン上限',500,16000,1);
+field('translation','contextPrice','每百万输入 token 价格（选填，用于估算花费）','Price per million input tokens (optional, for the estimate)','入力 100 万トークンあたりの料金（任意・見積もり用）','number',{min:0,step:0.01});bool('translation','enabled','显示译文','Show translation','翻訳を表示');
 choice('dictionary','readingEngine','分词与读音引擎','Tokenizer and readings','分かち書き・読み方',[option('sudachi','SudachiDict Full'),option('unidic','UniDic')]);
 choice('dictionary','contextProvider','上下文解释来源（需自备 AI 的 API Key，推荐 DeepSeek）','Context explanations (your own AI API key; DeepSeek recommended)','文脈解説の取得先（AI の API キーが必要・DeepSeek 推奨）',
  [option('deepseek','DeepSeek（推荐，性价比高）','DeepSeek (recommended, great value)','DeepSeek（推奨・高コスパ）'),option('follow','跟随翻译引擎','Follow translation engine','翻訳エンジンに合わせる'),

@@ -863,7 +863,7 @@ function liveProvider(root,id,executable){
   position(){return inner?.position?inner.position():-1;},
   save(){return inner?.save?{inner,v:inner.save()}:null;},
   load(x){if(x&&x.inner===inner)inner.load(x.v);},
-  upcoming(count){return inner?.upcoming?inner.upcoming(count):[];}};
+  upcoming(count,lines){return inner?.upcoming?inner.upcoming(count,lines):[];}};
 }
 // Each rebuild writes indexes under new names; only the ones in use are kept.
 function pruneIndexes(root,id){const s=readState(root)[id],keep=new Set([s?.runtime?.index,s?.original?.index,s?.patch?.index].filter(Boolean)),dir=indexDir(root,id);if(!s?.runtime?.index)return;
@@ -991,6 +991,13 @@ function scriptPairs(root,executable){
 }
 /* Reading (core/game-reading.cjs, #1134): the ruby of the whole stored script, one entry per line (null or [[base,reading],…]),
    from the Japanese original when it replaces the running script, else from the running script; null when there is none. */
+/* 2026-11-29 the stored script of a game for its game profile (core/game-memory-build.cjs): the index file, read by the caller (a worker
+   thread, so a 100 000-line index is not parsed on the service thread); null when the game has no ready script */
+function scriptIndexFile(root,executable,id){
+ const entry=providerEntry(root,executable,id,{runtimeOnly:true});if(!entry)return null;const state=entry[1];
+ const file=state.mode==='original'&&state.status==='ready'&&state.original?.index?state.original.index:state.runtime?.index;
+ return file&&fs.existsSync(file)?file:null;
+}
 function scriptRuby(root,executable,id){
  const entry=providerEntry(root,executable,id,{runtimeOnly:true});if(!entry)return null;const state=entry[1];
  try{const file=state.mode==='original'&&state.status==='ready'&&state.original?.index?state.original.index:state.runtime?.index;if(!file)return null;
@@ -1095,9 +1102,11 @@ function staticProvider(root,executable,opts={}){
     return {...r,translation:r.japanese,japanese:undefined,source:'local-script'};}
   return {...api,
    // The next lines after the reading position that still need a translation, each with the lines before it as context.
-   upcoming(count=8){if(m.last<0)return [];const out=[];
+   /* 2026-11-29 long context: up to `lines` earlier script lines (the translation setting), each with its place in the script (at,
+      contextAt), so the translator's window opens on the same script lines for every line of a stretch */
+   upcoming(count=8,lines=4){if(m.last<0)return [];const out=[];const want=Math.max(1,Math.min(80,Math.round(Number(lines))||4));
     for(let i=m.last+1;i<rt.length&&i<=m.last+200&&out.length<count;i++){const t=rt[i];if(!t||!prose(t)||!japaneseLine(t)||!untranslated(i)||fill.has(t))continue;
-     const context=[];for(let k=i-1;k>=0&&k>=i-12&&context.length<4;k--)if(rt[k]&&prose(rt[k]))context.unshift(rt[k]);out.push({text:t,context});}
+     const context=[],contextAt=[];for(let k=i-1;k>=0&&k>=i-3*want-8&&context.length<want;k--)if(rt[k]&&prose(rt[k])){context.unshift(rt[k]);contextAt.unshift(k);}out.push({text:t,at:i,context,contextAt});}
     return out;}};
  }catch{return null;}
 }
@@ -1133,4 +1142,4 @@ function localPairs(root,db,id){
  if(embedded.manifest(dir))return {hasPairs:embedded.provider(dir)?.hasLocalPairs?.()===true,embedded:true};
  return {hasPairs:staticProvider(root,executable,{id:String(id)})?.hasLocalPairs?.()===true,embedded:false};
 }
-module.exports={scriptRuby,contributionScript,backupOriginal,locateBackup,_fillStore:fillStore,providerKey,foreignKey,foreignNear,foreignSeq,scriptPairs,brief,autoPatchLater,autoPatch,buildPatch,collect,nearbyPatchSources,patchHint,importPatch,importPatchSource,clearPatch,locate,readScript,ADAPTERS,readAin,_ain:{mtXor,inflateAin},align,Matcher,importOriginal,status,setMode,provider,localPairs,scanRunning,japaneseLine,chineseOnly,norm,discover,findCandidates};
+module.exports={scriptRuby,scriptIndexFile,readIndex,SCHEMA,contributionScript,backupOriginal,locateBackup,_fillStore:fillStore,providerKey,foreignKey,foreignNear,foreignSeq,scriptPairs,brief,autoPatchLater,autoPatch,buildPatch,collect,nearbyPatchSources,patchHint,importPatch,importPatchSource,clearPatch,locate,readScript,ADAPTERS,readAin,_ain:{mtXor,inflateAin},align,Matcher,importOriginal,status,setMode,provider,localPairs,scanRunning,japaneseLine,chineseOnly,norm,discover,findCandidates};
