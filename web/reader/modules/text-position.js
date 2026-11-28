@@ -35,7 +35,31 @@
    if(!plausibleMap(next))return;map=next;if(options.persist!==false)send({type:'textPosMapSave',map:next,key:b.gameProfileKey?.()});repaint();return next;}
  };
  window.__tomeTextPosition=api;
- const priorStatus=b.galStatus;b.galStatus=m=>{/* the speaker of the line this message brings (or names late): set before the line is painted */if(typeof m.hookSource==='string')lineSpeaker=typeof m.hookSpeaker==='string'?m.hookSpeaker:'';else if(m.hookSpeakerLate&&typeof m.hookSpeaker==='string'&&m.hookSpeaker){lineSpeaker=m.hookSpeaker;if(colorSource)setTimeout(repaintCurrent,0);}if(typeof m.hookSourceRead==='boolean')readState=m.hookSourceReadOrigin==='engine'?(m.hookSourceRead?'read':'unread'):'';else if(typeof m.hookSource==='string')readState='';
+ /* 2026-11-29 speaker plate (群友: 人名也会被隐藏, 很多游戏都这样): while the game's text is hidden and the engine does not declare that its
+    hide keeps the game's name plate (core HookNative.speakerPlate / keepsName, profile hide.nameChannel), the reader shows the speaker it
+    knows just above its own line, in the line's colour (the speaker's colour from 分角色 or the game). Placed on its own (fixed): the
+    line's size and place never move for it; read mode, a hidden reader line, a line without a speaker and a closed game remove it. */
+ let plateOn=false,plateTries=0,plateTimer=0;
+ /* fixed to the screen at the first row of the line on screen (the hook reader window is a full-screen frame in the placed and page
+    modes, and clips in the dialogue band): just above that row and its furigana, flush with its first character; measured again
+    while it is shown, so it follows the line when the text box moves. Nothing of the line's own layout changes for it. */
+ const shown=n=>!!n&&(typeof n.checkVisibility!=='function'||n.checkVisibility({visibilityProperty:true,opacityProperty:true}));
+ const plateAt=el=>{const host=document.querySelector('.sentence-window.tomoyo-hook-reader');if(!shown(host)){el.style.visibility='hidden';return;}
+  /* the line on screen: its first character (the live line of a page), else the translation when only Chinese is shown */
+  const s=host.querySelector('.sentence-text:not(.megulit-old-line)'),tok=shown(s)?s.querySelector('.char-token')||s:null,cn=host.querySelector('.tomoyo-cn-output');
+  const first=tok&&shown(tok)?tok:shown(cn)?cn:null,r=first?.getBoundingClientRect();if(!r||(!r.width&&!r.height)){el.style.visibility='hidden';return;}
+  let top=r.top;if(first===tok)for(const n of s.querySelectorAll('rt,.char-token')){const q=n.getBoundingClientRect();if(q.height&&q.bottom<=r.bottom+1&&q.top<top&&q.top>=r.top-r.height*1.2)top=q.top;}
+  const h=el.offsetHeight||0,y=Math.max(2,top-h-6),x=Math.max(2,r.left);el.style.left=Math.round(x)+'px';el.style.top=Math.round(y)+'px';el.style.visibility='';};
+ const plate=()=>{let el=document.querySelector('.mg-speaker-plate');const name=plateOn?String(lineSpeaker||'').replace(/[\s　]+/g,' ').trim().slice(0,24):'';
+  if(!name){el?.remove();clearInterval(plateTimer);plateTimer=0;return;}
+  if(!document.querySelector('.sentence-window.tomoyo-hook-reader')){/* the line's window is built when the line is painted: look again for a few frames */if(plateTries++<20)requestAnimationFrame(plate);return;}plateTries=0;
+  if(!document.getElementById('mg-speaker-plate-style')){const st=document.createElement('style');st.id='mg-speaker-plate-style';
+   st.textContent='.mg-speaker-plate{position:fixed;z-index:2147480000;max-width:60vw;padding:1px 12px 2px 10px;border-left:3px solid var(--tomoyo-gal-line-color,var(--theme-text,#f3f3f5));border-radius:4px 8px 8px 4px;background:rgba(20,22,27,.68);color:var(--tomoyo-gal-line-color,var(--theme-text,#f3f3f5));font-size:calc(var(--tomoyo-gal-jp-size,28px) * .62);font-weight:700;line-height:1.5;letter-spacing:.04em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;pointer-events:none;-webkit-text-stroke:0}';
+   document.head.append(st);}
+  if(!el){el=document.createElement('div');el.className='mg-speaker-plate';el.style.visibility='hidden';document.body.append(el);}if(el.textContent!==name)el.textContent=name;
+  plateAt(el);requestAnimationFrame(()=>plateAt(el));if(!plateTimer)plateTimer=setInterval(()=>{const x=document.querySelector('.mg-speaker-plate');if(x)plateAt(x);else{clearInterval(plateTimer);plateTimer=0;}},250);};
+ api.speakerPlate=()=>document.querySelector('.mg-speaker-plate')?.textContent||'';
+ const priorStatus=b.galStatus;b.galStatus=m=>{/* the speaker of the line this message brings (or names late): set before the line is painted */if(typeof m.hookSource==='string'){lineSpeaker=typeof m.hookSpeaker==='string'?m.hookSpeaker:'';plateOn=m.hookSpeakerPlate===true&&!!m.hookSource.trim();plateTries=0;plate();}else if(m.hookSpeakerLate&&typeof m.hookSpeaker==='string'&&m.hookSpeaker){lineSpeaker=m.hookSpeaker;plateOn=m.hookSpeakerPlate===true;plateTries=0;plate();if(colorSource)setTimeout(repaintCurrent,0);}if(m.type==='gameClosed'||m.hookSource===null){plateOn=false;plate();}else if(typeof m.hookSpeakerPlate==='boolean'&&typeof m.hookSource!=='string'&&!m.hookSpeakerLate){/* the hide switched on or off with the line still up */plateOn=m.hookSpeakerPlate;plateTries=0;plate();}if(typeof m.hookSourceRead==='boolean')readState=m.hookSourceReadOrigin==='engine'?(m.hookSourceRead?'read':'unread'):'';else if(typeof m.hookSource==='string')readState='';
   /* the engine named the state of the sentence already on screen (no new source with it): paint it again under that state */
   if(typeof m.hookSourceRead==='boolean'&&m.hookSourceReadOrigin==='engine'&&typeof m.hookSource!=='string'&&colorSource)repaintCurrent();if(m.type==='gameClosed'){api.resetSession('');}else if(m.hookSource===null||typeof m.hookSource==='string'&&!m.hookSource.trim())b.lineColorReset?.();else if(typeof m.hookSource==='string')b.lineColorFor?.(m.hookSource,m.hookSequence);else if(m.gameStarted||m.gameProcessId){const old=identity.split('|'),next=String(m.gameProcessId||old[0]||'')+'|'+String(m.gameStarted||old[1]||'');if(identity&&next!==identity)api.resetSession(next);identity=next;}
   // The history marker can arrive after TextRender has identified this exact draw as read.
