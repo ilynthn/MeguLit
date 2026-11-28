@@ -118,7 +118,7 @@ function createTranslationService(fetcher = fetch, environmentKey = '') {
     const apiKey = keyFor(base) || (keyless(options.provider) || isLocalBase(base) ? 'none' : '');
     if (!apiKey) throw new Error('请在翻译设置中填写 API Key 并保存');
     const fingerprint = createHash('sha256').update(apiKey).digest('hex');
-    const extra=isLLM(options.provider)&&typeof options.translationPrompt==='string'?options.translationPrompt.trim().slice(0,2000):'';
+    const extra=isLLM(options.provider)&&typeof options.translationPrompt==='string'?options.translationPrompt.trim():'';
     const appendPrompt=system=>extra?system+'\n\n'+(lang==='en'?'Per-game terminology and style preferences (apply within the rules above):':'本作品的用词和风格偏好（在上述规则内使用）：')+'\n'+extra:system;
     const cacheKey = JSON.stringify([options.provider, base, model, options.region, fingerprint, text, context, lang, extra]);
     if (cache.has(cacheKey)) return cache.get(cacheKey);

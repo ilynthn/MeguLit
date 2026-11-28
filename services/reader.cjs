@@ -220,7 +220,7 @@ class Reader{
  }
  saveWorkPrompt(key,prompt){
   if(!key||key!==this.workKey||typeof prompt!=='string')return;
-  const file=path.join(this.folder,'game-translation-prompts.json'),values=readJSON(file),clean=prompt.trim().slice(0,2000);
+  const file=path.join(this.folder,'game-translation-prompts.json'),values=readJSON(file),clean=prompt.trim();
   if(clean)values[key]=clean;else delete values[key];
   atomic(file,values);this.setWorkPrompt(key);this.translation?.clearContext();
  }
