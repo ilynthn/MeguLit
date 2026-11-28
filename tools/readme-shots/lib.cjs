@@ -37,27 +37,35 @@ const COVER_JS=`(g=>{const W=480,H=680,c=new OffscreenCanvas(W,H),x=c.getContext
  const mid=Math.ceil(t.length/2);const lines=t.length>7?[t.slice(0,mid),t.slice(mid)]:[t];lines.forEach((ln,i)=>x.fillText(ln,W/2,H*.83+i*(fs+8)-(lines.length-1)*(fs+8)/2));
  return c.convertToBlob({type:'image/png'}).then(b=>b.arrayBuffer()).then(a=>{let s='';const u=new Uint8Array(a);for(let i=0;i<u.length;i+=8192)s+=String.fromCharCode(...u.subarray(i,i+8192));return btoa(s);});})`;
 
+/* README_REAL_FROM=<MeguLit install dir>: the data folder is COPIED (read only) into the temp root, so the shots show the real library. Paths are rewritten before they reach the page. */
+const REAL_FROM=process.env.README_REAL_FROM||'';
+/* with real data these answers come from the copied data, not from a fixture; network pages (daily, community, torch, seed catalogue) keep theirs */
+const REAL_LOCAL=/^(home|game_detail|learning_activity|kana_progress|kana_progress_save|kana_game_words|grammar_report|statistics|history)$/;
 async function openDemo({fixtures={},games=GAMES,hash='%7B%7D',theme='dark',locale='zh',keepDialogs=false,after}={}){
  const temp=fs.mkdtempSync(path.join(os.tmpdir(),'megu-readme-'));const root=path.join(temp,'root');fs.mkdirSync(root);
+ if(REAL_FROM){const src=path.join(REAL_FROM,'data'),dst=path.join(root,'data');fs.mkdirSync(dst,{recursive:true});
+  for(const name of fs.readdirSync(src)){if(/^(megulit.sqlite.*|preferences.json|ui-state.json|kana-progress.json|learning-level.json|grammar-.*.json|config|assets|cache)$/.test(name))fs.cpSync(path.join(src,name),path.join(dst,name),{recursive:true});}}
  const service=startService(root);const real=service.call;
  const devOf={},nameOf={};
  /* every answer that could carry a local path or the account is rewritten here */
- service.call=async(req,ms)=>{const fx=fixtures[req&&req.action];const getReal=()=>real(req,ms);
+ service.call=async(req,ms)=>{const fx=REAL_FROM&&REAL_LOCAL.test(req&&req.action||'')?null:fixtures[req&&req.action];const getReal=()=>real(req,ms);
   if(fx)return fx(req,getReal,{devOf,nameOf});
   const out=await getReal();
   if(req&&req.action==='home'&&out&&out.games){for(const g of out.games)g.executable='D:\\Games\\'+(nameOf[g.id]||'Demo')+'\\game.exe';
-   if(out.preferences){out.preferences.username='';if(theme)out.preferences.themeMode=theme;if(locale)out.preferences.language=locale;}}
+   if(out.preferences){if(!REAL_FROM)out.preferences.username='';if(theme)out.preferences.themeMode=theme;if(locale)out.preferences.language=locale;}}
   if(req&&req.action==='game_detail'&&out&&out.game){out.game.executable='D:\\Games\\'+(nameOf[out.game.id]||'Demo')+'\\game.exe';if(out.info){out.info.executable=out.game.executable;out.info.developer=devOf[out.game.id]||out.info.developer;}}
   if(req&&req.action==='library_developers'&&out)out.byGame={...(out.byGame||{}),...devOf};
   return out;};
  const web=await startWeb(service);let edge;
  const close=async()=>{try{await edge?.stop();}catch{}web.close();await service.stop().catch(()=>{});await sleep(400);try{fs.rmSync(temp,{recursive:true,force:true,maxRetries:8,retryDelay:300});}catch{}};
  try{edge=await startEdge(path.join(temp,'edge'));const {send,evaluate}=edge;
-  for(let i=0;i<games.length;i++){const g=games[i];const dir=path.join(temp,'g'+i);fs.mkdirSync(dir);const exe=path.join(dir,'game.exe');fs.writeFileSync(exe,'MZ');
+  if(!REAL_FROM)for(let i=0;i<games.length;i++){const g=games[i];const dir=path.join(temp,'g'+i);fs.mkdirSync(dir);const exe=path.join(dir,'game.exe');fs.writeFileSync(exe,'MZ');
    await service.call({action:'save_game',title:g.title,executable:exe});}
-  const home=await service.call({action:'home'});
+  const home=REAL_FROM?{games:[]}:await service.call({action:'home'});
   for(const [i,gm] of home.games.entries()){const meta=games.find(g=>g.title===gm.title)||games[i];devOf[gm.id]=meta.dev;nameOf[gm.id]='Demo'+(i+1);
    const b64=await evaluate(`${COVER_JS}(${JSON.stringify(meta)})`);const file=path.join(temp,'c'+i+'.png');fs.writeFileSync(file,Buffer.from(b64,'base64'));await service.call({action:'game_cover',id:gm.id,path:file});}
+  /* the page pauses its animations while the window has no focus, and a headless page never has it */
+  await send('Emulation.setFocusEmulationEnabled',{enabled:true}).catch(()=>{});
   await send('Emulation.setEmulatedMedia',{features:[{name:'prefers-reduced-motion',value:'no-preference'}]});
   await send('Page.navigate',{url:`http://127.0.0.1:${web.address().port}/#${hash}`});
   for(let i=0;i<120;i++){await sleep(250);if(await evaluate('!!(window.__megulitTest&&document.querySelector("#main"))').catch(()=>false))break;}
@@ -65,6 +73,8 @@ async function openDemo({fixtures={},games=GAMES,hash='%7B%7D',theme='dark',loca
   const clean=()=>evaluate(`(()=>{if(${keepDialogs})return 0;document.querySelectorAll('dialog').forEach(d=>{try{d.close();}catch{}d.remove();});if(!document.getElementById('readme-clean')){const st=document.createElement('style');st.id='readme-clean';st.textContent='.toast,.toast-stack,[class*=toast],#reader-notice{display:none!important}';document.head.append(st);}return 1;})()`);
   await clean();
   const api={send,evaluate,sleep,temp,service,clean,
+   /* a painted demo cover as a data: URL, for fixtures that answer cover requests */
+   async coverURL(meta){return 'data:image/png;base64,'+await evaluate(`${COVER_JS}(${JSON.stringify(meta)})`);},
    async go(route,tab='',wait=2500){await evaluate(`window.__megulitTest.navigate(${JSON.stringify(route)},${JSON.stringify(tab)})`);await sleep(wait);await clean();},
    /* PNG from CDP, re-encoded as JPEG in the page; quality drops until the file is under the size cap */
    async shot(name,{clip,quality=.86}={}){fs.mkdirSync(OUT,{recursive:true});const r=await send('Page.captureScreenshot',{format:'png',...(clip?{clip:{...clip,scale:1}}:{})});
@@ -75,4 +85,4 @@ async function openDemo({fixtures={},games=GAMES,hash='%7B%7D',theme='dark',loca
    close};
   if(after)await after(api);
   return api;}catch(e){await close();throw e;}}
-module.exports={openDemo,GAMES,sleep,OUT};
+module.exports={REAL:!!REAL_FROM,openDemo,GAMES,sleep,OUT};
