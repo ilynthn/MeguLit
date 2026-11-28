@@ -1,6 +1,6 @@
 # docs 总目录
 
-会话接活的读法：先读本页，按任务所在区域挑 1 到 2 篇，其余不要读。硬规矩在 [../AGENTS.md](../AGENTS.md)，认领和进度在 [GitHub 看板](https://github.com/users/ilynthn/projects/1)（HANDOFF.md 已停用）。
+会话接活的读法：先读本页，按任务所在区域挑 1 到 2 篇，其余不要读。硬规矩在 [../AGENTS.md](../AGENTS.md)，认领登记在 [../HANDOFF.md](../HANDOFF.md)。
 
 标记：**[权威]** 当前有效的设计或接口；**[候选]** 2026-11-22 前后的候选交付说明，记录当时的证据和边界，改对应代码前读；**[旧]** 可能过时或已被取代，见文末清单。
 
@@ -74,8 +74,6 @@
 
 ## 适配与 The Seed
 
-- [adapted-games.md](adapted-games.md) **[权威]** 已适配游戏登记表（原 HANDOFF.md），适配前查重、适配后登记。
-- [adapted-done-log.md](adapted-done-log.md) 做完和放弃的历史记录（原 HANDOFF-done.md），开工前搜一下有没有做过。
 - [diff-layers.md](diff-layers.md) **[权威]** 分层差分与「当前权威接口」。修任何游戏问题前先判断放哪层。
 - [auto-profile.md](auto-profile.md) 游戏差分全自动生成的最终模型。
 - [cardinal.md](cardinal.md) **[权威]** 阅读层回放打分。
