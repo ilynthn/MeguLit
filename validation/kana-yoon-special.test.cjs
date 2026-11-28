@@ -61,11 +61,11 @@ test('kana index board switches 平/片 and 清音/浊音/拗音/特殊音, and 
   const yl=await mount('lesson',mk([]),{id:'yk0'});
   /* the stroke data is fetched first: wait until every box is drawn (a loaded runner takes well over a fixed 400 ms) */
   for(const t0=Date.now();Date.now()-t0<15000&&[...yl.querySelectorAll('.grid-box .strokes')].some(b=>!b.querySelector('.st'));)await new Promise(r=>setTimeout(r,50));
-  const yoonBoxes=yl.querySelectorAll('.grid-box .strokes').length,yoonStrokes=yl.querySelectorAll('.grid-box .strokes .st').length,yoonHead=yl.querySelector('.kana-line .ja').textContent;yl.remove();
+  const yoonBoxes=yl.querySelectorAll('.grid-box .strokes').length,yoonStrokes=yl.querySelectorAll('.grid-box .strokes .st').length,yoonFetch=yl.querySelector('.grid-box .strokes .st')?'':await fetch('/kana/kanjivg/'+[...yl.querySelector('.kana-line .ja').textContent][0].codePointAt(0).toString(16).padStart(5,'0')+'.svg').then(r=>r.status+' '+r.headers.get('content-type')).catch(e=>String(e)),yoonHead=yl.querySelector('.kana-line .ja').textContent;yl.remove();
   const sl=await mount('lesson',mk([]),{id:'s0'});const pair=sl.querySelector('.pair-box')?.textContent||'';
   for(let i=0;i<20&&!sl.querySelector('.choice');i++)sl.querySelector('#nx')?.click();
   const prompt=sl.querySelector('.prompt .big')?.textContent||'',choices=[...sl.querySelectorAll('.choice')].map(b=>b.textContent.replace(/^\\d/,''));sl.remove();
-  return {stage,title,expected:D.LESSONS[21].title,cats,scripts,yoonH,yoonK,yoonTitle,specialK,specialH,note,card,marked,yoonBoxes,yoonStrokes,yoonHead,pair,prompt,choices};
+  return {stage,title,expected:D.LESSONS[21].title,cats,scripts,yoonH,yoonK,yoonTitle,specialK,specialH,note,card,marked,yoonBoxes,yoonStrokes,yoonFetch,yoonHead,pair,prompt,choices};
  })()`);
  assert.equal(out.stage,'22/'+out.stage.split('/')[1],'old progress continues at lesson 22');
  assert.equal(out.title,out.expected);
@@ -79,7 +79,7 @@ test('kana index board switches 平/片 and 清音/浊音/拗音/特殊音, and 
  assert.match(out.card,/切手/,'っ opens a card with its example word');
  assert.match(out.marked,/\bm2\b/,'familiarity can be set on っ');
  assert.equal(out.yoonBoxes,2,'a two-character sound shows two stroke boxes');
- assert.ok(out.yoonStrokes>=3,'both characters are drawn');
+ assert.ok(out.yoonStrokes>=3,'both characters are drawn'+(out.yoonFetch?' (stroke file: '+out.yoonFetch+')':''));
  assert.equal(out.yoonHead,'キャ');
  assert.match(out.pair,/きって.*≠.*きて/,'促音 lesson shows the word against its contrast word');
  const pairOf={kitte:'kite',sakki:'saki',motto:'moto',itta:'ita',obaasan:'obasan',ojiisan:'ojisan',yuuki:'yuki',sugooi:'sugoi'};

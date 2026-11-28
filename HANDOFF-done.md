@@ -2,6 +2,7 @@
 
 从 HANDOFF.md 挪过来的，最新的在最上面。每行：日期 · 谁 · 做什么 · issue · PR。细节点 PR 看。开工前先在这里搜一下要做的事
 
+- 11-29 · RRFZ · 开工查重脚本 `tools/claim-check.cjs`：只列出撞车的 PR 和登记，AGENTS.md 和本表规矩改成开工跑它、不必通读 HANDOFF · — · #1444
 - 11-28 · RRFZ · Claude · アオイトリ（青鸟）开场选上送整句的文本流，第一句短句也能选上（CMVS 首次字形兄弟上下文，档案键 source.firstGlyphSiblings） · — · #1426
 - 11-28 · RRFZ · Claude · アオイトリ（青鸟）居中的单行长句不再折行、跳出对话框（阅读器 text-place.js） · — · #1427
 - 11-28 · 魚魚棟 · Claude · 广场：Gal / 轻小说 / 乙游作品榜（VNDB、Bangumi、AniList，relay 待部署）、按游戏排名卡片、切换不再撞限流、交流「适配请求」、关于页统计修正 · — · #1408

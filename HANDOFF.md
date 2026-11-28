@@ -3,18 +3,18 @@
 多人（RRFZ、魚魚棟的 Claude 会话、其他 agent）同时在修 MeguLit，为了不撞车、不重复修，所有人共用这一份登记表。
 
 ## 规矩
-1. **开工前先看这里**：要做的问题在下表里已经有人认领、状态不是「完成」，就别做，换一条
-2. **开工就登记**：在「进行中」表里加一行，写清谁、做什么、对应 issue、分支，再开始写代码
+1. **开工前先跑查重**：`node tools/claim-check.cjs <关键词> <要改的文件>`。它只列出撞车的行（改同文件的 open PR、进行中、已完成、已合并），不用通读本文件和 HANDOFF-done。列出来的事有人在做、状态不是「完成」，就别做，换一条
+2. **开工就登记、推分支**：在「进行中」表里加一行，写清谁、做什么、对应 issue、分支；分支当场推上去（或开 draft PR），别人的查重才看得到你改了哪些文件
 3. **做完就挪走**：合并（或放弃）的当天，把这一行从「进行中」删掉，在 `HANDOFF-done.md` 最上面加一行：`- 日期 · 谁 · 做什么 · issue · PR`（放弃写「放弃」和原因）。HANDOFF 只留正在做的
-4. agent 也照做：每个任务开始前读这份文件，开工时自己往里写一行，结束时更新
+4. agent 也照做：每个任务开始前跑 claim-check，开工时自己往里写一行，结束时更新；只改自己那一行，不用通读全文
 5. 一条只认领一次；认领超过 3 天没动静的，可以在群里问一声再接手
 6. **代码不要直接 push 进 main**（包括 RRFZ、魚魚棟的 Claude 会话、其他 agent）：推自己的分支 → 开 PR → CI 通过、确认没问题 → **squash 合并**
 7. **HANDOFF.md 例外，可以直接 push 进 main**：认领、改状态、写「修了啥」都直接改直接推，第一时间让大家看到，不用等 PR。只改这一个文件，别夹带代码
 8. **撞车时 RRFZ 优先**：RRFZ 已经在做的，或者他想接手的，直接在那一行把「谁」改成他、状态写一句，Claude 会话看到就停手，不争、不覆盖他的改动
-9. **适配好一部游戏就登记**（所有人，包括 RRFZ、魚魚棟的 Claude 会话、其他 agent）：某部游戏的某个发行版本适配好了（验收过，seed 已合并或 PR 已开），马上在下面「已适配的游戏」表里加一行。**用 VNDB 作品号（v 开头）认游戏，用发行版本认版本**（平台 / 版本名，例如 Steam 版、DL 版、DVD 版、HD リマスター、汉化硬盘版；查得到就附 VNDB 发行号 r 开头），不用 exe 哈希去重（打补丁、免 DVD、汉化都会改 exe）。**开始适配前先查这张表**：同作品同发行版已在表里的不要再做；同作品不同发行版也别从零做，先拿已有的 seed 跑，游戏层一般能直接用，只补版本层
+9. **适配好一部游戏就登记**（所有人，包括 RRFZ、魚魚棟的 Claude 会话、其他 agent）：某部游戏的某个发行版本适配好了（验收过，seed 已合并或 PR 已开），马上在下面「已适配的游戏」表里加一行。**用 VNDB 作品号（v 开头）认游戏，用发行版本认版本**（平台 / 版本名，例如 Steam 版、DL 版、DVD 版、HD リマスター、汉化硬盘版；查得到就附 VNDB 发行号 r 开头），不用 exe 哈希去重（打补丁、免 DVD、汉化都会改 exe）。**开始适配前先查这张表**（`node tools/claim-check.cjs v<作品号>` 只列那一行）：同作品同发行版已在表里的不要再做；同作品不同发行版也别从零做，先拿已有的 seed 跑，游戏层一般能直接用，只补版本层
 10. **所有游戏适配都走 MeguLit-Adapter**（`node tools/megulit-adapter.cjs <游戏目录>`）：不再写一次性的适配脚本。每适配一部学到的东西（新的引擎特征、隐藏方式、版本指纹、踩的坑）都写回适配器的引擎层或规则表（`tools/megulit-adapter/engines.cjs`、`plan.cjs`、`checkpoints.cjs`，剧本格式写回 `services/original-engines/`），这部游戏自己的设置只进 The Seed
 11. **状态栏只写一句话**：在做 / 等 CI / 等合并 / 暂停：原因。过程、根因、实测细节写进 PR 正文（AGENTS.md 本来就要求「问题 / 改动 / 验证」），不写在这里
-12. **开工前查重**：先在 `HANDOFF-done.md` 和已合并的 PR（`gh pr list --state merged --search <关键词>`）里搜要做的问题或游戏；issue 已关并写了修复 PR 的，不再重做
+12. **开工前查重**：claim-check 已经搜 `HANDOFF-done.md` 和已合并的 PR；issue 已关并写了修复 PR 的，不再重做
 
 ## 已适配的游戏
 
@@ -41,7 +41,9 @@
 
 | 谁 | 做什么 | issue | 分支 | 开始 | 状态 |
 |---|---|---|---|---|---|
-| 魚魚棟 · Claude | 剧本说话人接进索引（第一批）：CatSystem2、SoftPal、CMVS 读取器输出 who，名字不再当成正文行 | — | fix/script-who-batch1 | 11-29 | 在做 |
+| 魚魚棟 · Claude（服务器/官网/账号/CI） | api.megulit.com 撞 1027（免费 Workers 每天 10 万次用完）：测试不连线上、缩略图走 R2 公共域名 img.megulit.com、The Seed 少重连、额度用完提示「北京时间 8 点恢复」并停止重试 | — | fix/tests-offline、fix/relay-quota、fix/daily-thumbs、fix/seed-live-quiet | 11-29 | 等 CI（PR #1432 优先、#1431、#1433、#1434）；relay 北京时间 8 点后部署（0043、0044 迁移 + #1435） |
+| 魚魚棟 · Claude（服务器/官网/账号/CI） | 偶发失败的测试：learning-responsive 计时、五十音、SoftPal 文件锁、YU-RIS update.ypf、首页换卡、传火碑 200ms | — | fix/flaky-softpal-yuris、fix/flaky-kana-homecard、fix/flaky-learning-torch | 11-29 | 在做 |
+| 魚魚棟 · Claude | 剧本说话人接进索引（第一批）：CatSystem2、SoftPal、CMVS 读取器输出 who，名字不再当成正文行 | — | fix/script-who-batch1 | 11-29 | 等 CI（PR #1445） |
 | 魚魚棟 · Claude | 知识入口整理：新增 docs/README.md 总目录、精简 AGENTS.md（细则挪进 docs/dev-rules.md、docs/architecture.md） | — | docs/agents-slim、docs/readme-toc | 11-29 | 等合并（PR #1440 AGENTS 精简，需 RRFZ 过目；#1441 docs 目录） |
 | 魚魚棟 · Claude | 隐藏原文时原文第二行露出（たいせつなきみのために、ぼくにできるいちばんのこと（只要你不再悲伤），Ciel 逐字 TextOutA，GDI 隐藏的单字 3 秒窗口过后没藏）：Ciel 引擎在 hook DLL 里开「按台词顺序续藏」 | — | fix/taisetsuna-second-line | 11-29 | 等 CI（PR #1443） |
 | 魚魚棟 · Claude | 隐藏原文时名字框的说话人名字也被藏（1.4.26 群反馈）：撤回 #1436 的通用字号规则；按引擎声明 hide.nameChannel（Ciel 首个：行首【】），没声明的引擎阅读层补画名牌 | — | fix/revert-1436、fix/speaker-name-channel | 11-29 | 等 CI（PR #1439 撤回、PR #1442 按引擎） |
@@ -86,5 +88,5 @@
 | 魚魚棟 · Claude | 适配 アイキス3 sexy（NeXAS，包装版 + 1.03）：选项被字形隐藏吃掉（hide.glyphAfterLine）、钩子文本带 @ 控制码（source.stripCodes）、选项 OCR 定位（choice.ocrLoose）；写回适配器（光盘安装、GIGA 更新、testbuild、测试清单等） | #1109 | adapt/aikiss3-sexy | 11-27 | PR #1304 等 CI，待测试员实测（测试清单已交测试员） |
 | 魚魚棟 · Claude | MeguLit-Adapter 加 craft 静态分析阶段（craft-anything：开游戏前核对引擎、画字 API、隐藏方式） | — | claude/amazing-aryabhata-a55dfa | 11-28 | 等 CI（PR #1362） |
 | 魚魚棟 · Claude | 主界面关于页致谢改成小窗口片尾滚动，主界面和 Alt+T 共用 web/credits.json | — | feat/about-credits-roll | 11-28 | CI 绿，等合并（PR #1412） |
-| 魚魚棟 · Claude | Alt+T 关于：MeguLit 介绍里加 QQ 交流群复制和二维码卡片 | — | feat/altt-qq-group | 11-29 | 等 CI（PR #1438） |
+| 魚魚棟 · Claude | Alt+T 关于：MeguLit 介绍里加 QQ 交流群复制和二维码卡片 | — | feat/altt-qq-group | 11-29 | CI 只剩 main 已有的 kana-yoon-special 失败，等合并（PR #1438） |
 
