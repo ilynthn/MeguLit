@@ -162,10 +162,10 @@ class Reader{
   this.gal?.hooks?.trace?.('game font confirmed ('+reason+'): '+JSON.stringify(values?.japaneseFont||''));return values;}
  /* Furigana and the speech button read the game's character names as VNDB lists them (昂晴 こうせい, not のぼるはる). */
  bindNames(game){
-  // A game without a VNDB id is found on VNDB by its titles (name-reading.cjs vnForTitles).
-  const {vndbId,titles}=require('../core/name-reading.cjs').gameVndb(game);
   // Names are an extra: no learning module, or any failure here, never stops binding the game.
   let learning;try{learning=this.runtime.learning?.();}catch{}if(typeof learning?.useNames!=='function')return;
+  // A game without a VNDB id is found on VNDB by its titles (name-reading.cjs vnForTitles).
+  const {vndbId,titles}=require('../core/name-reading.cjs').gameVndb(game);
   const gameId=game?.id||null;learning.useNames(null);this.bindReadings(learning,game);if(!vndbId&&!titles.some(Boolean))return;
   require('../core/name-reading.cjs').gameNames(vndbId,{titles,folder:path.join(this.root,'cache','vndb-names'),lookup:s=>learning.readings.lookup(s)})
    .then(names=>{if(this.gameId===gameId)learning.useNames(names);}).catch(()=>{});
