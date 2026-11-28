@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 'use strict';
+process.env.MEGULIT_RELAY_BASE??='off';/* the service it starts never reaches the real relay (tools/no-live-relay.cjs) */
 /* 2026-11-28 (owner, 1.4.26: 现在游戏库刷新要等特别久) the refresh button waited for VNDB: the scan asked VNDB for every folder
    game one name at a time (and downloaded each cover) before it answered, so a library of 54 games on a 300 ms line took 37 s to
    refresh and 77 s to come up the first time. The scan now answers after a pass that asks nothing on the network; VNDB checks,

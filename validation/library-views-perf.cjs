@@ -16,7 +16,7 @@ const sleep=ms=>new Promise(r=>setTimeout(r,ms));
    generous; a call that really hangs still fails, a little later. */
 const SLOW_RUNNER=!!process.env.CI||!!process.env.GITHUB_ACTIONS;
 /* ---------- services on a temp root ---------- */
-function startService(root){const child=spawn(process.execPath,[path.join(ROOT,'services','server.cjs')],{windowsHide:true,env:{...process.env,MEGULIT_ROOT:root},stdio:['pipe','pipe','ignore']});
+function startService(root){const child=spawn(process.execPath,[path.join(ROOT,'services','server.cjs')],{windowsHide:true,env:{MEGULIT_RELAY_BASE:'off',...process.env,MEGULIT_ROOT:root},stdio:['pipe','pipe','ignore']});
  let next=1,buf='',closed;const waits=new Map();
  const finish=error=>{closed=error;for(const w of waits.values()){clearTimeout(w.timer);w.reject(error);}waits.clear();};
  child.once('error',finish);child.once('close',()=>finish(Error('SERVICE_CLOSED')));child.stdin.on('error',finish);

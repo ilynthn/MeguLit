@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+process.env.MEGULIT_RELAY_BASE??='off';/* the service it starts never reaches the real relay (tools/no-live-relay.cjs) */
 const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),os=require('node:os'),path=require('node:path'),{spawn}=require('node:child_process'),readline=require('node:readline');
 const {openStore}=require('../services/store.cjs');
 test('persistent service correlates parallel requests, survives errors, and exits on owner shutdown',async t=>{
