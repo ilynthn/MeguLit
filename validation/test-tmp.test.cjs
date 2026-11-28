@@ -75,8 +75,23 @@ test('a script run on its own puts its temp files under MEGULIT_TEST_TMP and the
  const base=scratch(t),env={MEGULIT_TEST_TMP:base,TEMP:'C:\\elsewhere'};
  assert.equal(tmp.install(env,{onExit:false}),base);assert.deepEqual([env.TEMP,env.TMP,env.MEGULIT_TEST_TMP_ON],[base,base,base]);
  assert.deepEqual(fs.readdirSync(base),[],'no run folder: what the script keeps (--keep renders, evidence) stays where it put it');
- const child={MEGULIT_TEST_TMP:base,NODE_TEST_CONTEXT:'child',MEGULIT_TEST_TMP_ON:base,TEMP:path.join(base,'own')};
- assert.equal(tmp.install(child,{onExit:false}),base);assert.equal(child.TEMP,path.join(base,'own'),'a child it starts keeps the TEMP it was given');
+ const script={MEGULIT_TEST_TMP:base,MEGULIT_TEST_TMP_ON:base,TEMP:path.join(base,'own')};
+ assert.equal(tmp.install(script,{onExit:false}),base);assert.equal(script.TEMP,path.join(base,'own'),'a script it starts keeps the TEMP it was given');
+ // a test process under it (Build.ps1 → tools/run-isolated.cjs → node --test) still gets its own folder, so its leftovers are cleaned up
+ const testChild={MEGULIT_TEST_TMP:base,NODE_TEST_CONTEXT:'child-v8',MEGULIT_TEST_TMP_ON:base,TEMP:base};
+ const dir=tmp.install(testChild,{onExit:false});t.after(()=>tmp.finish(dir));
+ assert.ok(path.basename(dir).startsWith(tmp.PREFIX));assert.equal(testChild.TEMP,dir);assert.ok(tmp.runInfo(dir));
+});
+
+test('a folder that cannot be removed yet keeps its marker, so a later clean-up takes it',{skip:process.platform!=='win32'&&'an open working directory blocks removal on Windows only'},async t=>{
+ const base=scratch(t),dir=tmp.install({MEGULIT_TEST_TMP:base,NODE_TEST_CONTEXT:'child'},{onExit:false});
+ const busy=path.join(dir,'busy');fs.mkdirSync(busy);fs.writeFileSync(path.join(dir,'a.txt'),'x');
+ /* a process whose working directory is inside the folder: Windows will not remove that directory */
+ const child=require('node:child_process').spawn(process.execPath,['-e','setTimeout(()=>{},60000)'],{cwd:busy,stdio:'ignore'});
+ t.after(()=>{try{child.kill();}catch{}});await new Promise(r=>setTimeout(r,500));
+ assert.equal(tmp.finish(dir),false);assert.ok(tmp.runInfo(dir),'still marked as ours');
+ child.kill();await new Promise(r=>child.once('exit',r));
+ assert.equal(tmp.finish(dir),true);assert.ok(!fs.existsSync(dir));
 });
 
 test('finish removes the marker last, and links in or as run folders are removed as links, never followed',{skip:process.platform!=='win32'&&'junctions are Windows only'},t=>{

@@ -42,16 +42,21 @@ function finish(dir){const info=runInfo(dir);if(!info||info.pid!==process.pid)re
  let ok=true,names=[];try{names=fs.readdirSync(dir);}catch{return false;}
  for(const name of names){if(name===RUN_MARKER)continue;try{fs.rmSync(path.join(dir,name),{recursive:true,force:true,maxRetries:5,retryDelay:150});}catch{ok=false;}}
  if(!ok)return false;
- try{fs.rmSync(dir,{recursive:true,force:true,maxRetries:5,retryDelay:150});return true;}catch{return false;}}
+ /* the marker, then the now-empty folder (not recursive): if something was written in between, the marker comes back */
+ const marker=path.join(dir,RUN_MARKER);let text;try{text=fs.readFileSync(marker,'utf8');}catch{return false;}
+ try{fs.unlinkSync(marker);fs.rmdirSync(dir);return true;}catch{try{if(fs.existsSync(dir))fs.writeFileSync(marker,text);}catch{}return false;}}
 function install(env=process.env,{onExit=true}={}){
  const base=chosenDir(env);if(!base)return '';
  /* a process a test run started keeps the TEMP its parent gave it: a test may hand a child its own empty TEMP on purpose
     (torch-render-temp.test.cjs checks the child cleans up after itself) */
- const parent=env.MEGULIT_TEST_TMP_ON;
- if(parent&&(path.resolve(parent)===base||(info=>info&&alive(info.pid))(runInfo(parent))))return parent;
+ const parent=env.MEGULIT_TEST_TMP_ON,test=!!env.NODE_TEST_CONTEXT;
+ if(parent&&(info=>info&&alive(info.pid))(runInfo(parent)))return parent;
+ /* a script started by a script run on its own keeps its TEMP too; a test process always gets its own folder (Build.ps1 runs
+    the tests through tools/run-isolated.cjs, which is such a script) */
+ if(parent&&!test&&path.resolve(parent)===base)return parent;
  /* a script run on its own (a screenshot tool, a render kept with --keep, evidence written to a temp folder) is not a test:
     its temp files go under MEGULIT_TEST_TMP too, but nothing of it is deleted here, so what it keeps stays */
- if(!env.NODE_TEST_CONTEXT){try{fs.mkdirSync(base,{recursive:true});}catch{return '';}env.TEMP=env.TMP=env.MEGULIT_TEST_TMP_ON=base;return base;}
+ if(!test){try{fs.mkdirSync(base,{recursive:true});}catch{return '';}env.TEMP=env.TMP=env.MEGULIT_TEST_TMP_ON=base;return base;}
  let dir;
  try{fs.mkdirSync(base,{recursive:true});sweep(base);
   dir=fs.mkdtempSync(path.join(base,PREFIX));fs.writeFileSync(path.join(dir,RUN_MARKER),JSON.stringify({megulitTestRun:1,pid:process.pid}));}
