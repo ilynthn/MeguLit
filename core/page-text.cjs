@@ -26,8 +26,9 @@ class PageText {
   /* #468 a page another stream shows the game holding (hook-native auxPage) is turned by that evidence, not after six lines */
   cap(now = Date.now()) { return this.auxPageAt && now - this.auxPageAt < 120000 ? 40 : 6; }
   samePage(now = Date.now()) { return !this.ended && (this.onPage || 0) < this.cap(now) && now - this.displayAt >= 900; } /* skipping (lines under 0.9 s apart, live 2026-11-20 Ctrl-skip piled a wall of lines): no page is stacked */ /* a text page holds a few lines: more in a row came without a resend (skipping), so a new page */
-  /* only a stream that has sent a page again is a page stream; others (ADV games) get no page reports at all */
-  get pages() { return this.paging === true; }
+  /* only a stream that has sent a page again is a page stream; others (ADV games) get no page reports at all. An engine that
+     declares its text page (page.textPages true, `declared`) is one from its first line, whatever it has sent */
+  get pages() { return this.declared === true || this.paging === true; }
   /* what part of `text` is new: { drop: reason } or { text } (the new part, original spacing kept) */
   take(text, now = Date.now()) {
     const raw = String(text || ''), k = key(raw);
