@@ -2,9 +2,10 @@
 'use strict';
 /* 2026-11-29 (C: down to 8 GB): local test runs and screenshots wrote headless Edge profiles, megulit-views and the like
    into C:\…\Temp. With MEGULIT_TEST_TMP set (a user environment variable on a machine that wants it; no path is written
-   here, and unset means the system temp folder as before), each test process makes its own folder under it and points
-   TEMP / TMP there, so every os.tmpdir() in the process and in what it starts (services, headless Edge's --user-data-dir
-   under the test's temp folder) lands in it. CI (CI / GITHUB_ACTIONS) is left as it is.
+   here, and unset means the system temp folder as before), each process node --test runs (NODE_TEST_CONTEXT) makes its own
+   folder under it and points TEMP / TMP there, so every os.tmpdir() in the process and in what it starts (services,
+   headless Edge's --user-data-dir under the test's temp folder) lands in it. A script run on its own points TEMP / TMP at
+   MEGULIT_TEST_TMP itself and nothing of it is deleted. CI (CI / GITHUB_ACTIONS) is left as it is.
 
    Deleting is narrow on purpose: MEGULIT_TEST_TMP may hold other people's files. Only a folder this helper made is ever
    removed: a direct child named megulit-run-* (a real folder, not a link) holding the RUN_MARKER file this helper wrote,
@@ -35,14 +36,22 @@ function sweep(base,now=Date.now()){
   try{fs.rmSync(dir,{recursive:true,force:true,maxRetries:3,retryDelay:100});removed++;}catch{}}
  return removed;
 }
-/* this process's own folder when it is done: removed only if it is still a marked folder of this process */
+/* this process's own folder when it is done: removed only if it is still a marked folder of this process. The marker goes
+   last, so a file still locked (headless Edge shutting down) leaves the folder marked for a later sweep, not orphaned */
 function finish(dir){const info=runInfo(dir);if(!info||info.pid!==process.pid)return false;
+ let ok=true,names=[];try{names=fs.readdirSync(dir);}catch{return false;}
+ for(const name of names){if(name===RUN_MARKER)continue;try{fs.rmSync(path.join(dir,name),{recursive:true,force:true,maxRetries:5,retryDelay:150});}catch{ok=false;}}
+ if(!ok)return false;
  try{fs.rmSync(dir,{recursive:true,force:true,maxRetries:5,retryDelay:150});return true;}catch{return false;}}
 function install(env=process.env,{onExit=true}={}){
  const base=chosenDir(env);if(!base)return '';
  /* a process a test run started keeps the TEMP its parent gave it: a test may hand a child its own empty TEMP on purpose
     (torch-render-temp.test.cjs checks the child cleans up after itself) */
- const parent=env.MEGULIT_TEST_TMP_ON;if(parent){const info=runInfo(parent);if(info&&alive(info.pid))return parent;}
+ const parent=env.MEGULIT_TEST_TMP_ON;
+ if(parent&&(path.resolve(parent)===base||(info=>info&&alive(info.pid))(runInfo(parent))))return parent;
+ /* a script run on its own (a screenshot tool, a render kept with --keep, evidence written to a temp folder) is not a test:
+    its temp files go under MEGULIT_TEST_TMP too, but nothing of it is deleted here, so what it keeps stays */
+ if(!env.NODE_TEST_CONTEXT){try{fs.mkdirSync(base,{recursive:true});}catch{return '';}env.TEMP=env.TMP=env.MEGULIT_TEST_TMP_ON=base;return base;}
  let dir;
  try{fs.mkdirSync(base,{recursive:true});sweep(base);
   dir=fs.mkdtempSync(path.join(base,PREFIX));fs.writeFileSync(path.join(dir,RUN_MARKER),JSON.stringify({megulitTestRun:1,pid:process.pid}));}

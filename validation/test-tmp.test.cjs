@@ -36,7 +36,7 @@ function runFolder(base,name,pid,stale){const dir=path.join(base,tmp.PREFIX+name
  const marker=path.join(dir,tmp.RUN_MARKER);fs.writeFileSync(marker,JSON.stringify({megulitTestRun:1,pid}));if(stale)age(marker);return dir;}
 
 test('install gives the process its own marked folder under MEGULIT_TEST_TMP and finish removes only that folder',t=>{
- const base=scratch(t),env={MEGULIT_TEST_TMP:base,TEMP:'C:\\elsewhere'};
+ const base=scratch(t),env={MEGULIT_TEST_TMP:base,NODE_TEST_CONTEXT:'child',TEMP:'C:\\elsewhere'};
  const dir=tmp.install(env,{onExit:false});
  assert.equal(path.dirname(dir),base);assert.ok(path.basename(dir).startsWith(tmp.PREFIX));
  assert.deepEqual([env.TEMP,env.TMP,env.MEGULIT_TEST_TMP_ON,env.MEGULIT_TEST_TMP],[dir,dir,dir,base],'TEMP / TMP point at the own folder, the base is kept');
@@ -47,8 +47,8 @@ test('install gives the process its own marked folder under MEGULIT_TEST_TMP and
  assert.ok(fs.existsSync(base)&&fs.existsSync(theirs),'MEGULIT_TEST_TMP itself and what else is in it stay');
  assert.equal(tmp.finish(base),false,'finish never removes a folder that is not a marked run folder');assert.ok(fs.existsSync(base));
  // a process the run started keeps the TEMP its parent handed it (a test may give a child its own empty TEMP)
- const parent=tmp.install({MEGULIT_TEST_TMP:base},{onExit:false});t.after(()=>tmp.finish(parent));
- const child={MEGULIT_TEST_TMP:base,MEGULIT_TEST_TMP_ON:parent,TEMP:path.join(base,'own'),TMP:path.join(base,'own')};
+ const parent=tmp.install({MEGULIT_TEST_TMP:base,NODE_TEST_CONTEXT:'child'},{onExit:false});t.after(()=>tmp.finish(parent));
+ const child={MEGULIT_TEST_TMP:base,NODE_TEST_CONTEXT:'child',MEGULIT_TEST_TMP_ON:parent,TEMP:path.join(base,'own'),TMP:path.join(base,'own')};
  assert.equal(tmp.install(child,{onExit:false}),parent);assert.deepEqual([child.TEMP,child.TMP],[path.join(base,'own'),path.join(base,'own')]);
 });
 
@@ -67,6 +67,27 @@ test('the clean-up removes only stale marked run folders of finished processes; 
  assert.ok(!fs.existsSync(crashed),'a crashed run over 12 hours old is removed');
  for(const kept of [file,folder,path.join(folder,'a.log'),lookalike,path.join(lookalike,'keep.txt'),forged,named,recent,running,base])assert.ok(fs.existsSync(kept),'kept: '+path.relative(base,kept));
  // and install runs the same clean-up, nothing more
- const crashed2=runFolder(base,'crashed2',dead,true);const dir=tmp.install({MEGULIT_TEST_TMP:base},{onExit:false});t.after(()=>tmp.finish(dir));
+ const crashed2=runFolder(base,'crashed2',dead,true);const dir=tmp.install({MEGULIT_TEST_TMP:base,NODE_TEST_CONTEXT:'child'},{onExit:false});t.after(()=>tmp.finish(dir));
  assert.ok(!fs.existsSync(crashed2));assert.ok(fs.existsSync(file)&&fs.existsSync(folder)&&fs.existsSync(lookalike));
+});
+
+test('a script run on its own puts its temp files under MEGULIT_TEST_TMP and the helper deletes nothing of it',t=>{
+ const base=scratch(t),env={MEGULIT_TEST_TMP:base,TEMP:'C:\\elsewhere'};
+ assert.equal(tmp.install(env,{onExit:false}),base);assert.deepEqual([env.TEMP,env.TMP,env.MEGULIT_TEST_TMP_ON],[base,base,base]);
+ assert.deepEqual(fs.readdirSync(base),[],'no run folder: what the script keeps (--keep renders, evidence) stays where it put it');
+ const child={MEGULIT_TEST_TMP:base,NODE_TEST_CONTEXT:'child',MEGULIT_TEST_TMP_ON:base,TEMP:path.join(base,'own')};
+ assert.equal(tmp.install(child,{onExit:false}),base);assert.equal(child.TEMP,path.join(base,'own'),'a child it starts keeps the TEMP it was given');
+});
+
+test('finish removes the marker last, and links in or as run folders are removed as links, never followed',{skip:process.platform!=='win32'&&'junctions are Windows only'},t=>{
+ const base=scratch(t),outside=scratch(t),dead=gonePid();const precious=path.join(outside,'precious.md');fs.writeFileSync(precious,'keep');
+ // a run folder holding a junction to a folder outside, and a run-folder name that is itself a junction
+ const crashed=runFolder(base,'with-link',dead,true);fs.symlinkSync(outside,path.join(crashed,'edge','link'),'junction');
+ const linkRun=path.join(base,tmp.PREFIX+'link');fs.symlinkSync(crashed,linkRun,'junction');
+ assert.equal(tmp.runInfo(linkRun),null,'a junction is never taken for a run folder');
+ assert.equal(tmp.sweep(base),1);assert.ok(!fs.existsSync(crashed));
+ assert.ok(fs.existsSync(precious),'the folder a link points at is untouched');
+ // the own folder: everything but the marker goes first
+ const dir=tmp.install({MEGULIT_TEST_TMP:base,NODE_TEST_CONTEXT:'child'},{onExit:false});fs.symlinkSync(outside,path.join(dir,'link'),'junction');
+ fs.writeFileSync(path.join(dir,'a.txt'),'x');assert.equal(tmp.finish(dir),true);assert.ok(!fs.existsSync(dir));assert.ok(fs.existsSync(precious));
 });
