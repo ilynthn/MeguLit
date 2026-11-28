@@ -140,6 +140,12 @@ case 'library_scan':{this.libraryScans??=new(require('./library-scan.cjs').Libra
      if(who==='megulit')return {managed:true,running:true,loaded:llm.status().model,models:[],reachable:true};
      if(who==='none')return {managed:true,running:false,loaded:'',models:[],reachable:false};}
     return {managed:false,...await require('../core/local-models.cjs').list(globalThis.fetch,{provider,baseUrl})};}
+   /* 2026-11-29 which local model this computer can run, and how (core/hardware-advisor.cjs): read on this computer only, for the
+      settings page's model picker. The downloaded models' own GGUF headers and sizes replace the built-in guesses. */
+   case 'model_advice':{const advisor=require('../core/hardware-advisor.cjs'),store=this.models(),installed=store.status().models.filter(m=>m.installed),shapes={},sizesMB={};
+    for(const m of installed){const file=store.file(store.find(m.id)),shape=advisor.ggufShape(file);if(shape)shapes[m.id]=shape;try{sizesMB[m.id]=Math.round(require('node:fs').statSync(file).size/1048576);}catch{}}
+    const profile=await advisor.detect({fresh:request.fresh===true,root:this.root});
+    return {profile,...advisor.recommend(profile,{installed:installed.map(m=>m.id),purpose:request.purpose==='memory'?'memory':'translate',shapes,sizesMB,gameRunning:!!this.reader?.workKey})};}
    case 'model_download':return this.models().download(String(request.id),String(request.source||'hf'));
    case 'pack_status':return this.packs().status();
    case 'pack_download':return this.packs().download(request.ids);
