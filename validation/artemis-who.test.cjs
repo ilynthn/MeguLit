@@ -18,6 +18,8 @@ test('Artemis .ast: who and voices beside lines; narration has neither',()=>{
  assert.deepEqual(r.voices,['hy/hy_0001',null,'ao/ao_0001']);
  const one='astver=2.0\nast={{{"text"},},text={[1]={ja={name={"name",name="滋比古"},{"「はっ……」",},},},[2]={ja={{"鳥の声で目覚めた。",},},},},}\n';
  assert.deepEqual(sc.ENGINES.artemis.parse(Buffer.from(one,'utf8')).who,['滋比古',''],'one text table for the whole file');
+ const styled=sc.ENGINES.artemis.parse(Buffer.from('astver=2.0\nast={a={text={ja={name={"name",color="#f00"},{"「はい」"}}}}}\n','utf8'));
+ assert.equal(styled.who,undefined,'a named attribute (color) is never the speaker');
  const plain=sc.ENGINES.artemis.parse(Buffer.from('astver=2.0\nast={a={text={ja={{"雨。"}}}}}\n','utf8'));
  assert.equal(plain.who,undefined,'a script without speakers stores nothing');assert.equal(plain.voices,undefined);
 });

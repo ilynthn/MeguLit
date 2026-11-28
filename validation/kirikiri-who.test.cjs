@@ -13,6 +13,8 @@ test('KiriKiri .ks: a label line is no line; who names the speech after it and t
  assert.deepEqual(r.who,['隼人','隼人','','葵','葵','葵','']);
  assert.deepEqual(r.voices,[null,null,null,'ao0001',null,null,null],'the voice still goes to the speech after the label');
  assert.equal(scenes.parseKs(Buffer.from('　窓の外は雨だ。[p]\r\n')).who,undefined,'a script without labels stores nothing');
+ const unclosed=scenes.parseKs(Buffer.from(['【隼人】','「閉じ忘れた台詞[p]','　雨が降る。[p]'].join('\r\n')));
+ assert.deepEqual(unclosed.who,['隼人',''],'a 「 never closed does not carry the speaker past [p] into narration');
 });
 
 test('KiriKiri .ks: the script index keeps the speakers and the provider gives them with a resolved line',t=>{

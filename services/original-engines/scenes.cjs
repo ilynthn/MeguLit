@@ -54,7 +54,7 @@ function parseKs(buf){
   if(!text){vt.see(t);if(ascii(t))anchors.push(t);continue;}vt.see(t);
   /* E450 a speaker label line (【名前】) passes its voice on to the speech after it; it is the speaker, not a line */
   const label=/^【([^】]*)】$/.exec(text);if(label){speaker=kit.cleanSpeaker(label[1]);open=0;continue;}voices[lines.length]=vt.take();
-  who[lines.length]=speaker;if(speaker){open+=(text.match(/「/g)||[]).length-(text.match(/」/g)||[]).length;if(!(/\[r\]\s*$/i.test(t)||open>0))speaker='',open=0;}
+  who[lines.length]=speaker;if(speaker){open+=(text.match(/「/g)||[]).length-(text.match(/」/g)||[]).length;if(/\[p\]/i.test(t)||!(/\[r\]\s*$/i.test(t)||open>0))speaker='',open=0;}/* [p] always ends the message, a 「 never closed too */
   const pairs=[];for(const m of t.matchAll(/\[\[|\[([぀-ヿ一-鿿々ー]+)'([^\]]+)\]/g))if(m[1])pairs.push([m[1],m[2]]);if(pairs.length)ruby[lines.length]=pairs;
   lines.push(text);}
  // the game's own readings ([漢字'よみ]), only when the script has any
@@ -187,7 +187,8 @@ function luaLang(block){/* {{ "text", {"ruby", text="よみ"}, "base", {"/ruby"}
  return {text:pages.join('\n'),ruby,name};}
 const luaStr=s=>s.replace(/\\(.)/g,'$1');
 function artemisName(tag){const a=/\bname\s*=\s*"((?:[^"\\]|\\.)*)"/.exec(tag);if(a)return kit.cleanSpeaker(luaStr(a[1]));
- for(const m of tag.matchAll(/"((?:[^"\\]|\\.)*)"/g))if(m[1]!=='name')return kit.cleanSpeaker(luaStr(m[1]));return '';}
+ /* else the first positional string ({"葵"}), never a named one ({"name", color="#f00"}) */
+ for(const m of tag.matchAll(/[{,]\s*"((?:[^"\\]|\\.)*)"/g))if(m[1]!=='name')return kit.cleanSpeaker(luaStr(m[1]));return '';}
 /* vo = {{"vo", file="…", ch="…"}, …}: the voice of the message, beside its language tables (the first one when there are several) */
 function artemisVoice(block){const k=/\bvo\s*=\s*\{/.exec(block);if(!k)return null;const o=k.index+k[0].length-1,e=luaBlock(block,o);if(e<0)return null;
  const t=block.slice(o,e+1),file=/\bfile\s*=\s*"([^"]*)"/.exec(t),ch=/\bch\s*=\s*"([^"]*)"/.exec(t);return file?voiceRef.clean(ch&&ch[1]?ch[1]+'/'+file[1]:file[1]):null;}
@@ -580,7 +581,8 @@ function cxDocs(file){
   }
  }catch{return null;}
  // Keep the earlier scenes available while rebuilding caches that omitted Riddle PSB files.
- let legacy=null;for(const v of [8,7,6])try{legacy=cxCachedDocs(cxCache(file,v));if(legacy)break;}catch{}
+ /* the first earlier cache with scenes (an HxCrypt game's scenes may be in its retry cache, its plain cache empty), else an empty one */
+ let legacy=null;for(const v of ['8-hx-2025',8,7,6])try{const d=cxCachedDocs(cxCache(file,v));if(d?.length){legacy=d;break;}if(d&&!legacy)legacy=d;}catch{}
  if(cxProbe)return legacy;
  if(!cxBuilds.has(out)){
   // Only archives that look like cx KiriKiri (encrypted entries) are worth a worker; one worker at a time.
