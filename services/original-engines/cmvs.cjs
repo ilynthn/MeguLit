@@ -325,20 +325,24 @@ function scriptSlots(buf,withDisplay){
 /* The full push sequence remains available for alignment and the legacy oracle. */
 const texts=buf=>scriptSlots(buf,false).identity;
 function parse(buf){
- const {identity,display}=scriptSlots(buf,true),lines=[],anchors=[],records=[],identityIndices=[];
+ const {identity,display}=scriptSlots(buf,true),lines=[],anchors=[],records=[],identityIndices=[],who=[],identityWho=[];
  const identityProjection={lines:[],anchors:[]};
+ const nameOf=m=>String(m?.speaker||'').trim().slice(0,24);
  for(let i=0;i<identity.length;i++){
   const before=identity[i],after=display[i];
   const identityIndex=before.kind==='line'?identityProjection.lines.length:-1;
-  if(before.kind==='line')identityProjection.lines.push(before.t);
+  if(before.kind==='line'){identityProjection.lines.push(before.t);identityWho.push(nameOf(after.message));}
   else if(before.kind==='anchor')identityProjection.anchors.push(before.t);
   if(after.kind==='line'){
-   lines.push(after.t);
+   lines.push(after.t);who.push(nameOf(after.message));
    records.push({text:after.t,...(after.message||{speaker:'',voice:'',lineId:null})});
    identityIndices.push(identityIndex);
   }else if(after.kind==='anchor')anchors.push(after.t);
  }
- return {lines,anchors,records,identityIndices,identityProjection};
+ /* who: each line's speaker ('' = narration), parallel to lines; the script index keeps it (services/original-text.cjs whoOf).
+    The identity projection is what the index stores, so it carries its own who, parallel to its own lines. */
+ if(identityWho.some(Boolean))identityProjection.who=identityWho;
+ return {lines,anchors,records,identityIndices,identityProjection,...(who.some(Boolean)?{who}:{})};
 }
 
 const PS=/\.ps[23]$/i,PSS=/\.pss$/i;
