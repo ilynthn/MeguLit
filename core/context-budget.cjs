@@ -23,12 +23,11 @@ const blockFor=limit=>limit>=2*BLOCK?BLOCK:Math.max(1,Math.floor(limit/2));
 const lineTokens=h=>tokens(h.source)+tokens(h.translation||'')+8;/* +8: the JSON keys and quotes of one entry */
 
 /* lines: the candidates, oldest first, each {position, source, translation?}; position is the line's place in the order it was
-   read (it only grows). Returns the context entries to send, oldest first. */
-function pick(lines,{contextLines=LINES.default,contextTokens=TOKENS.default}={}){
+   read or in the script (it only grows); next: the position of the line being translated. Returns the entries to send, oldest first. */
+const clamp=(value,{min,max,default:fallback})=>{const n=Math.round(Number(value));return Number.isFinite(n)&&value!==null&&value!==''?Math.max(min,Math.min(max,n)):fallback;};
+function pick(lines,{contextLines=LINES.default,contextTokens=TOKENS.default}={},next=lines.at(-1)?.position+1){
  if(!lines.length)return [];
- const limit=Math.max(LINES.min,Math.min(LINES.max,Math.round(Number(contextLines))||LINES.default));
- const budget=Math.max(TOKENS.min,Math.min(TOKENS.max,Math.round(Number(contextTokens))||TOKENS.default));
- const next=lines.at(-1).position+1;
+ const limit=clamp(contextLines,LINES),budget=clamp(contextTokens,TOKENS);
  /* the first position the window may hold: at most `limit` lines back, rounded up to a block boundary. A short limit (the 8-line
     saver) takes half of it as the block, so the window keeps between half and all of its lines rather than dropping to none. */
  const block=blockFor(limit);
@@ -51,7 +50,9 @@ function migrate(folder){
  let value;try{value=JSON.parse(fs.readFileSync(file,'utf8').replace(/^﻿/,''));}catch{return false;}
  if(!value||typeof value!=='object'||Array.isArray(value)||value.contextMigrated===1)return false;
  const next={...value,contextMigrated:1};
+ /* on the old default: stored as 4, or never stored (the reader then sent its own default 4) */
  if(value.contextLines===LINES.old){next.contextLines=LINES.default;next.contextNotice=true;}
+ else if(value.contextLines===undefined)next.contextNotice=true;
  const tmp=file+'.'+process.pid+'.ctx.tmp';
  try{fs.writeFileSync(tmp,JSON.stringify(next,null,2));fs.renameSync(tmp,file);}catch{try{fs.rmSync(tmp,{force:true});}catch{}return false;}
  return next.contextNotice===true;

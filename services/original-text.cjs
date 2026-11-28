@@ -863,7 +863,7 @@ function liveProvider(root,id,executable){
   position(){return inner?.position?inner.position():-1;},
   save(){return inner?.save?{inner,v:inner.save()}:null;},
   load(x){if(x&&x.inner===inner)inner.load(x.v);},
-  upcoming(count){return inner?.upcoming?inner.upcoming(count):[];}};
+  upcoming(count,lines){return inner?.upcoming?inner.upcoming(count,lines):[];}};
 }
 // Each rebuild writes indexes under new names; only the ones in use are kept.
 function pruneIndexes(root,id){const s=readState(root)[id],keep=new Set([s?.runtime?.index,s?.original?.index,s?.patch?.index].filter(Boolean)),dir=indexDir(root,id);if(!s?.runtime?.index)return;
@@ -1095,9 +1095,11 @@ function staticProvider(root,executable,opts={}){
     return {...r,translation:r.japanese,japanese:undefined,source:'local-script'};}
   return {...api,
    // The next lines after the reading position that still need a translation, each with the lines before it as context.
-   upcoming(count=8){if(m.last<0)return [];const out=[];
+   /* 2026-11-29 long context: up to `lines` earlier script lines (the translation setting), each with its place in the script (at,
+      contextAt), so the translator's window opens on the same script lines for every line of a stretch */
+   upcoming(count=8,lines=4){if(m.last<0)return [];const out=[];const want=Math.max(1,Math.min(80,Math.round(Number(lines))||4));
     for(let i=m.last+1;i<rt.length&&i<=m.last+200&&out.length<count;i++){const t=rt[i];if(!t||!prose(t)||!japaneseLine(t)||!untranslated(i)||fill.has(t))continue;
-     const context=[];for(let k=i-1;k>=0&&k>=i-12&&context.length<4;k--)if(rt[k]&&prose(rt[k]))context.unshift(rt[k]);out.push({text:t,context});}
+     const context=[],contextAt=[];for(let k=i-1;k>=0&&k>=i-3*want-8&&context.length<want;k--)if(rt[k]&&prose(rt[k])){context.unshift(rt[k]);contextAt.unshift(k);}out.push({text:t,at:i,context,contextAt});}
     return out;}};
  }catch{return null;}
 }

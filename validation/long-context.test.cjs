@@ -139,6 +139,46 @@ test('a model on this computer (4k window) gets at most about 1500 tokens of con
  const cloud=await run({provider:'gpt',contextLines:40,contextTokens:3000});
  assert.ok(cloud.reduce((n,h)=>n+budget.lineTokens(h),0)>budget.LOCAL_TOKENS,'the cloud budget is not cut');
  const m=await import('data:text/javascript;base64,'+fs.readFileSync(path.join(__dirname,'../web/translation-settings.js')).toString('base64'));
- assert.equal(m.LOCAL_TOKENS,budget.LOCAL_TOKENS,'the settings page and the translator agree on the local cap');
- for(const locale of ['zh','en','ja'])assert.match(m.estimateText({contextLines:40,contextTokens:3000,contextPrice:2,provider:'ollama'},locale),/不计费|no charge|料金はかかりません/);
+ /* the page is given the cap and the engine kinds by the service (services/settings.cjs get) */
+ for(const locale of ['zh','en','ja'])assert.match(m.estimateText({contextLines:40,contextTokens:3000,contextPrice:2,local:true,localTokens:budget.LOCAL_TOKENS},locale),/不计费|no charge|料金はかかりません/);
+ assert.ok(m.estimate({contextLines:40,contextTokens:3000,local:true,localTokens:budget.LOCAL_TOKENS}).input<m.estimate({contextLines:40,contextTokens:3000}).input);
+ assert.match(m.estimateText({contextLines:40,contextTokens:3000,context:false},'zh'),/不参考前文/,'an engine without context is told so, not given a cost');
+});
+
+test('review fixes: window ends at the line being translated, single-line drops, clamps, BOM, no stored count, reset keeps the migration mark',async()=>{
+ const budget=require('../core/context-budget.cjs');
+ /* the drawn copy just before the line was left out: the window is still measured from the line itself */
+ const lines=Array.from({length:30},(_,i)=>({position:i,source:'はい'+i}));
+ assert.equal(budget.pick(lines.slice(0,29),{contextLines:20},30)[0].position,10);
+ assert.equal(budget.pick(lines.slice(0,29),{contextLines:20})[0].position,10,'without next: the last candidate plus one');
+ /* one block heavier than the budget: single lines go, oldest first; one line alone over it: nothing */
+ const heavy=Array.from({length:10},(_,i)=>({position:20+i,source:'あ'.repeat(200)}));
+ const kept=budget.pick(heavy,{contextLines:20,contextTokens:500});
+ assert.ok(kept.length>=1&&kept.length<10&&kept.at(-1).position===29,'kept '+kept.length);
+ assert.deepEqual(budget.pick([{position:5,source:'あ'.repeat(900)}],{contextLines:20,contextTokens:500}),[]);
+ assert.equal(budget.pick(lines,{contextLines:0}).length,1,'0 lines is the minimum, 1');
+ assert.equal(cleanPreferences({contextPrice:5000}).contextPrice,1000,'a price over the cap is kept at the cap, not dropped');
+ const {fields}=require('../services/settings-schema.cjs');
+ assert.equal(fields.find(f=>f.key==='contextTokens').step,1,'any whole budget is valid in the form (the page saves only a valid form)');
+ const dir=path.join(tmp,'review');fs.mkdirSync(dir,{recursive:true});const file=path.join(dir,'preferences.json');
+ fs.writeFileSync(file,'﻿'+JSON.stringify({contextLines:4}));
+ assert.equal(budget.migrate(dir),true,'a file with a BOM is read');assert.equal(JSON.parse(fs.readFileSync(file,'utf8')).contextLines,40);
+ fs.writeFileSync(file,JSON.stringify({scriptTranslation:true}));
+ assert.equal(budget.migrate(dir),true,'no stored count: the reader sent its default 4, so the user is told too');
+ assert.equal(JSON.parse(fs.readFileSync(file,'utf8')).contextLines,undefined,'the new default applies; nothing to rewrite');
+ /* a settings reset keeps the mark, so a count chosen after the move is not moved again */
+ const root=path.join(tmp,'reset');fs.mkdirSync(path.join(root,'data','config'),{recursive:true});
+ fs.writeFileSync(path.join(root,'data','config','preferences.json'),JSON.stringify({contextLines:12,contextMigrated:1,provider:'deepseek'}));
+ require('../services/settings-reset.cjs').reset(root);
+ const after=JSON.parse(fs.readFileSync(path.join(root,'data','config','preferences.json'),'utf8'));
+ assert.equal(after.contextMigrated,1);assert.equal(after.contextLines,undefined);
+ fs.writeFileSync(path.join(root,'data','config','preferences.json'),JSON.stringify({...after,contextLines:4}));
+ assert.equal(budget.migrate(path.join(root,'data','config')),false);
+ /* the settings page asks the translator which engines take context and which are local */
+ const p=require('../core/providers.cjs');
+ assert.equal(p.sendsContext('google'),false);assert.equal(p.sendsContext('sakura'),false);assert.equal(p.sendsContext('deepseek'),true);assert.equal(p.sendsContext('deepl'),true);
+ assert.equal(p.localEngine('ollama'),true);assert.equal(p.localEngine('gpt','http://127.0.0.1:5000/v1'),true);assert.equal(p.localEngine('gpt'),false);
+ const {Settings}=require('../services/settings.cjs');const sroot=path.join(tmp,'settings-data');fs.mkdirSync(sroot,{recursive:true});
+ const data=new Settings(sroot).get();
+ assert.equal(data.providers.google.context,false);assert.equal(data.providers.ollama.local,true);assert.equal(data.providers.deepseek.local,false);assert.equal(data.contextLocalTokens,budget.LOCAL_TOKENS);
 });

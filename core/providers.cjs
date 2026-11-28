@@ -14,6 +14,12 @@ function normalizeBase(value = 'https://api.openai.com/v1') {
 
 /* a service on this computer (Ollama, LM Studio, a local OpenAI-compatible server) needs no key */
 function isLocalBase(value) { try { return ['localhost', '127.0.0.1', '[::1]'].includes(new URL(String(value)).hostname); } catch { return false; } }
+const llmProvider = provider => ['gpt','deepseek'].includes(provider) || ENGINES[provider]?.kind === 'llm';
+/* the engines sent previous lines: language models and DeepL (its context field); Sakura keeps its own prompt. The settings page
+   asks the same (services/settings.cjs providers). */
+function sendsContext(provider) { return (llmProvider(provider) || provider === 'deepl') && provider !== 'sakura'; }
+/* a model on this computer: a local engine, or any engine pointed at this computer */
+function localEngine(provider, baseUrl) { if (ENGINES[provider]?.group === 'local') return true; try { return isLocalBase(normalizeBase(baseUrl || 'https://api.openai.com/v1')); } catch { return false; } }
 
 function parseCompletion(body) {
   const content = body?.choices?.[0]?.message?.content;
@@ -59,17 +65,20 @@ function createTranslationService(fetcher = fetch, environmentKey = '') {
   const cache = new Map();
   const inFlight = new Map();
   const history = []; let serial = 0;
-  function observeSource(text) {
+  /* position: the line's place in the script, for script prefetch (services/script-prefetch.cjs), which rebuilds the context for
+     each line it translates ahead; without it lines are numbered in the order they are seen. The context window is aligned on these
+     numbers (core/context-budget.cjs), so the same stretch of script opens with the same lines however it was reached. */
+  function observeSource(text, position) {
     if (typeof text !== 'string' || !text.trim()) return;
     text = text.slice(0,4000);
-    if (history.at(-1)?.source !== text) history.push({id:++serial,source:text});
+    if (history.at(-1)?.source !== text) { if (Number.isSafeInteger(position) && position >= 0) serial = position; else ++serial; history.push({id:serial,source:text}); }
     /* the longest context (core/context-budget.cjs LINES.max) plus the line being translated */
     if(history.length>require('./context-budget.cjs').LINES.max+1) history.shift();
   }
   function clearContext(){history.length=0;}
   let queue = Promise.resolve();
   const keyFor = base => keys.get(base) || (base === 'https://api.openai.com/v1' ? environmentKey : '') || '';
-  const isLLM = provider => ['gpt','deepseek'].includes(provider) || ENGINES[provider]?.kind === 'llm';
+  const isLLM = llmProvider;
   /* QQ #1116 (a Chinese translation that opened with a Hangul syllable): with no temperature the server samples at its own
      default (0.7 to 1.0 on Ollama, LM Studio, llama-server, SiliconFlow, DashScope); the small open models those serve
      (Qwen2.5-7B is the default of two of them) then pick a stray token of another script now and then. A translation
@@ -103,13 +112,15 @@ function createTranslationService(fetcher = fetch, environmentKey = '') {
     /* #1128: the line being translated is never one of its own context lines. It reached them when another request was written into the
        history between the reader's galSource and a later request for it (guard retry, an earlier page line), as the game's own drawn copy
        (one character apart, or doubled 「X　X」), or through a detached request; the LLM then translated it twice in one answer. */
-    const candidates = options.contextEnabled === false || !(isLLM(options.provider) || options.provider === 'deepl') || options.provider === 'sakura' ? [] : (options.detached ? history : history.slice(0,-1)).filter(h=>!sameSentence(h.source,text)).map(h=>({position:h.id,source:h.source,translation:h.translation}));
+    const candidates = options.contextEnabled === false || !sendsContext(options.provider) ? [] : (options.detached ? history : history.slice(0,-1)).filter(h=>!sameSentence(h.source,text)).map(h=>({position:h.id,source:h.source,translation:h.translation}));
     /* 2026-11-29 a line count and a token budget, the window opening on a block boundary (core/context-budget.cjs); the entries are
        copied here, so a later sentence does not change this request */
     /* a model on this computer often has a 4k window (MeguLit starts llama-server with 4096): its context stays within LOCAL_TOKENS
        until the window is read from the server */
-    const budget = require('./context-budget.cjs'), local = ENGINES[options.provider]?.group === 'local' || (() => { try { return isLocalBase(normalizeBase(options.baseUrl || 'https://api.openai.com/v1')); } catch { return false; } })();
-    const context = budget.pick(candidates,local?{...options,contextTokens:Math.min(Number(options.contextTokens)||budget.TOKENS.default,budget.LOCAL_TOKENS)}:options).map(h=>({source:h.source,...(h.translation?{translation:h.translation}:{})}));
+    const budget = require('./context-budget.cjs'), local = localEngine(options.provider, options.baseUrl);
+    /* the window ends at the line being translated, even when its drawn copy just before it was left out above */
+    const next = options.detached ? serial + 1 : entry.id;
+    const context = budget.pick(candidates,local?{...options,contextTokens:Math.min(Number(options.contextTokens)||budget.TOKENS.default,budget.LOCAL_TOKENS)}:options,next).map(h=>({source:h.source,...(h.translation?{translation:h.translation}:{})}));
     // The sentence translation follows the learner language (Sakura is a Chinese-only model and stays Chinese).
     const lang = options.learnerLanguage === 'en' && options.provider !== 'sakura' ? 'en' : 'zh';
     if (options.provider === 'google') {
@@ -220,4 +231,4 @@ function createTranslationService(fetcher = fetch, environmentKey = '') {
   }
   return { translate, lookup, setKey, hasKey, observeSource, clearContext };
 }
-module.exports = { normalizeBase, isLocalBase, parseCompletion, resolveOptions, createTranslationService, isKnownProvider };
+module.exports = { normalizeBase, isLocalBase, sendsContext, localEngine, parseCompletion, resolveOptions, createTranslationService, isKnownProvider };

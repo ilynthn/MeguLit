@@ -7,21 +7,22 @@ export const managedLocal=provider=>['sakura','llamacpp'].includes(provider);
 export const PER_LINE=58,SYSTEM=170,CURRENT=25,OUTPUT=25;
 export const PRESETS={long:{contextLines:40,contextTokens:3000},saver:{contextLines:8,contextTokens:3000}};
 export function inputTokens(lines,budget){return SYSTEM+Math.min(Math.max(1,lines)*PER_LINE,budget)+CURRENT;}
-/* a model on this computer: no bill, and its context stays within core/context-budget.cjs LOCAL_TOKENS (a 4k window) */
-export const LOCAL_TOKENS=1500;
-export function estimate({contextLines,contextTokens,contextPrice=0,contextEnabled=true,provider=''}){
- const local=translationKind(provider)==='local',lines=contextEnabled?Number(contextLines)||40:0,budget=local?Math.min(Number(contextTokens)||3000,LOCAL_TOKENS):Number(contextTokens)||3000;
- const input=contextEnabled?inputTokens(lines,budget):SYSTEM+CURRENT;
+/* local: a model on this computer (core/providers.cjs localEngine): no bill, and its previous lines stay within localTokens
+   (core/context-budget.cjs LOCAL_TOKENS, a 4k window). context: whether the engine is sent previous lines at all (sendsContext). */
+export function estimate({contextLines,contextTokens,contextPrice=0,contextEnabled=true,local=false,context=true,localTokens=1500}){
+ const lines=contextEnabled&&context?Number(contextLines)||40:0,budget=local?Math.min(Number(contextTokens)||3000,localTokens):Number(contextTokens)||3000;
+ const input=lines?inputTokens(lines,budget):SYSTEM+CURRENT;
  const saver=inputTokens(PRESETS.saver.contextLines,PRESETS.saver.contextTokens);
  const perThousand=input*1000,price=Number(contextPrice)>0?perThousand/1e6*Number(contextPrice):null;
- return {input,output:OUTPUT,ratio:input/saver,perThousand,price:local?null:price,local};
+ return {input,output:OUTPUT,ratio:input/saver,perThousand,price:local?null:price,local,context:!!lines,localTokens};
 }
 const fmt=(n,locale)=>Math.round(n).toLocaleString(locale==='zh'?'zh-CN':locale==='ja'?'ja-JP':'en-US');
 export function estimateText(values,locale){
  const e=estimate(values),ratio=e.ratio.toFixed(1),money=e.price===null?'':e.price<0.01?'<0.01':e.price.toFixed(2);
- if(e.local)return ({zh:`本地模型，不计费。每句约 ${fmt(e.input,locale)} 输入 token；本地模型的窗口通常只有 4k，前文最多用约 ${fmt(LOCAL_TOKENS,locale)} token，句数多时会少带几句。前文越长，每句越慢`,
-  en:`Local model, no charge. About ${fmt(e.input,locale)} input tokens per line; local models usually have a 4k window, so the previous lines use at most about ${fmt(LOCAL_TOKENS,locale)} tokens and fewer lines are sent when needed. Longer context makes each line slower`,
-  ja:`ローカルモデルのため料金はかかりません。1 文あたり入力約 ${fmt(e.input,locale)} トークン。ローカルモデルの窓は多くが 4k なので、文脈は最大約 ${fmt(LOCAL_TOKENS,locale)} トークンまでで、文数が多いと少なめに送ります。文脈が長いほど 1 文ごとに遅くなります`})[locale]||'';
+ if(!e.context)return ({zh:'当前引擎不参考前文（或已关闭上下文翻译），句数和 token 上限对它不起作用',en:'This engine is not sent previous lines (or context translation is off); the line count and token budget do not apply',ja:'このエンジンには文脈を送りません（または文脈翻訳がオフ）。文数とトークン上限は影響しません'})[locale]||'';
+ if(e.local)return ({zh:`本地模型，不计费。每句约 ${fmt(e.input,locale)} 输入 token；本地模型的窗口通常只有 4k，前文最多用约 ${fmt(e.localTokens,locale)} token，句数多时会少带几句。前文越长，每句越慢`,
+  en:`Local model, no charge. About ${fmt(e.input,locale)} input tokens per line; local models usually have a 4k window, so the previous lines use at most about ${fmt(e.localTokens,locale)} tokens and fewer lines are sent when needed. Longer context makes each line slower`,
+  ja:`ローカルモデルのため料金はかかりません。1 文あたり入力約 ${fmt(e.input,locale)} トークン。ローカルモデルの窓は多くが 4k なので、文脈は最大約 ${fmt(e.localTokens,locale)} トークンまでで、文数が多いと少なめに送ります。文脈が長いほど 1 文ごとに遅くなります`})[locale]||'';
  if(locale==='en')return `About ${fmt(e.input,locale)} input tokens per line, ${ratio}× the saver preset (8 lines); ${(e.perThousand/1e6).toFixed(1)}M tokens per 1,000 lines`+(money?`, about ${money} at your price`:'; enter your price below to see the cost')+'. With a provider that caches prompts, most previous lines are billed at the cached price.';
  if(locale==='ja')return `1 文あたり入力約 ${fmt(e.input,locale)} トークン、節約（8 文）の ${ratio} 倍。1,000 文で約 ${fmt(e.perThousand/1e4,locale)} 万トークン`+(money?`、入力した料金で約 ${money}`:'。下に料金を入れると費用も表示します')+'。プロンプトキャッシュのあるサービスでは、文脈の大半がキャッシュ料金になります。';
  return `每句约 ${fmt(e.input,locale)} 输入 token，是「省钱」（8 句）的 ${ratio} 倍；每千句约 ${fmt(e.perThousand/1e4,locale)} 万 token`+(money?`，按你填的价格约 ${money}`:'，在下面填上价格即可显示花费')+'。服务商支持前缀缓存时，大部分前文按缓存价计费。';
@@ -94,16 +95,23 @@ export function configureTranslation({content,form,data,locale,api,esc,toast}){
   values});}
  async function refresh(){if(!panel.isConnected)return;try{status=await api('model_status');if(panel.isConnected)draw();}catch{if(panel.isConnected)panel.querySelector('.local-model-status').textContent=w.failed;
   }clearTimeout(timer);if(panel.isConnected)timer=setTimeout(refresh,1500);}
- /* 2026-11-29 long context: the cost of one line under the context rows, updated as the sliders move, and two presets */
- const contextRow=row('contextLines');if(contextRow){
-  const presets=document.createElement('div');presets.className='context-presets';
-  presets.innerHTML=`<button type="button" class="secondary" data-preset="long">${esc(({zh:'长上下文（40 句）',en:'Long context (40 lines)',ja:'長い文脈（40 文）'})[locale])}</button><button type="button" class="secondary" data-preset="saver">${esc(({zh:'省钱（8 句）',en:'Saver (8 lines)',ja:'節約（8 文）'})[locale])}</button>`;
-  const note=document.createElement('p');note.className='settings-help context-estimate';note.setAttribute('aria-live','polite');
-  contextRow.querySelector('.setting-description')?.append(presets,note);
-  const value=name=>form.elements.namedItem(name);
-  const show=()=>{note.textContent=estimateText({contextLines:Number(value('contextLines')?.value),contextTokens:Number(value('contextTokens')?.value),contextPrice:Number(value('contextPrice')?.value)||0,contextEnabled:value('contextEnabled')?.checked!==false,provider:value('provider')?.value||''},locale);};
-  for(const button of presets.querySelectorAll('[data-preset]'))button.onclick=()=>{for(const [name,v] of Object.entries(PRESETS[button.dataset.preset])){const input=value(name);if(!input)continue;input.value=String(v);input.dispatchEvent(new Event('input',{bubbles:true}));input.dispatchEvent(new Event('change',{bubbles:true}));}show();};
-  form.addEventListener('input',show);form.addEventListener('change',show);show();
- }
+ mountContextEstimate({form,row:row('contextLines'),locale,esc,providers:data.providers||{},localTokens:data.contextLocalTokens||1500});
  refresh();return()=>{clearTimeout(timer);};
+}
+/* 2026-11-29 long context: the cost of one line under the context row, updated as the fields change, and two presets. Placed after
+   the row, not inside it: a settings row is a <label>, and a button inside would become the control every click on the row acts on. */
+export function mountContextEstimate({form,row,locale,esc,providers={},localTokens=1500}){
+ if(!row)return null;
+ const box=document.createElement('div');box.className='context-estimate-box';
+ box.innerHTML=`<div class="context-presets"><button type="button" class="secondary" data-preset="long">${esc(({zh:'长上下文（40 句）',en:'Long context (40 lines)',ja:'長い文脈（40 文）'})[locale])}</button><button type="button" class="secondary" data-preset="saver">${esc(({zh:'省钱（8 句）',en:'Saver (8 lines)',ja:'節約（8 文）'})[locale])}</button></div><p class="settings-help context-estimate" aria-live="polite"></p>`;
+ row.after(box);const note=box.querySelector('.context-estimate');
+ const value=name=>form.elements.namedItem(name);
+ /* a custom address on this computer is local too, as core/providers.cjs isLocalBase decides */
+ const onThisComputer=url=>{try{return ['localhost','127.0.0.1','[::1]'].includes(new URL(String(url)).hostname);}catch{return false;}};
+ const show=()=>{const provider=value('provider')?.value||'',meta=providers[provider]||{};
+  note.textContent=estimateText({contextLines:Number(value('contextLines')?.value),contextTokens:Number(value('contextTokens')?.value),contextPrice:Number(value('contextPrice')?.value)||0,
+   contextEnabled:value('contextEnabled')?.checked!==false,context:meta.context!==false,local:meta.local===true||onThisComputer(value('baseUrl')?.value),localTokens},locale);};
+ for(const button of box.querySelectorAll('[data-preset]'))button.onclick=()=>{for(const [name,v] of Object.entries(PRESETS[button.dataset.preset])){const input=value(name);if(!input)continue;input.value=String(v);input.dispatchEvent(new Event('input',{bubbles:true}));input.dispatchEvent(new Event('change',{bubbles:true}));}show();};
+ form.addEventListener('input',show);form.addEventListener('change',show);show();
+ return {box,show};
 }

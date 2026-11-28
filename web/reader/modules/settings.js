@@ -26,6 +26,8 @@
   bridge.restoreSettings = saved => {
     if (!saved || !Object.keys(saved).length) return;
     for (const key of Object.keys(defaults)) if (saved[key] !== undefined) settings[key] = saved[key];
+    /* a count saved in preferences.json is the host's: its notice flag decides, not one this copy set for an older count */
+    if (saved.contextLines !== undefined) settings.contextNotice = saved.contextNotice === true;
     localStorage.setItem('tomoyo-chinese-settings', JSON.stringify(settings));
     applyAppearance();
     bridge.refresh();

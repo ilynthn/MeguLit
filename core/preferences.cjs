@@ -23,7 +23,7 @@ function cleanPreferences(value = {}) {
   const budget = require('./context-budget.cjs');
   if (Number.isFinite(value.contextLines)) result.contextLines = Math.max(budget.LINES.min,Math.min(budget.LINES.max,Math.round(value.contextLines)));
   if (Number.isFinite(value.contextTokens)) result.contextTokens = Math.max(budget.TOKENS.min,Math.min(budget.TOKENS.max,Math.round(value.contextTokens)));
-  if (Number.isFinite(value.contextPrice) && value.contextPrice >= 0 && value.contextPrice <= 1000) result.contextPrice = Math.round(value.contextPrice*100)/100;
+  if (Number.isFinite(value.contextPrice) && value.contextPrice >= 0) result.contextPrice = Math.round(Math.min(1000,value.contextPrice)*100)/100;
   if (typeof value.contextNotice === 'boolean') result.contextNotice = value.contextNotice;
   // One bad field must not discard every other saved setting.
   if (typeof value.baseUrl === 'string') try { result.baseUrl = normalizeBase(value.baseUrl); } catch {}
