@@ -22,14 +22,16 @@ function sweep(dir,now=Date.now()){
 }
 function install(env=process.env){
  const dir=chosenDir(env);if(!dir)return '';
- if(env.TEMP===dir&&env.TMP===dir&&env.MEGULIT_TEST_TMP===dir)return dir;
+ /* a process this run started (MEGULIT_TEST_TMP_ON) keeps the TEMP its parent gave it: a test may hand a child its own
+    empty TEMP on purpose (torch-render-temp.test.cjs checks the child cleans up after itself) */
+ if(env.MEGULIT_TEST_TMP_ON===dir)return dir;
  /* only a folder this helper made (empty or new, then marked) is ever swept: MEGULIT_TEST_TMP pointed at a folder that holds
     anything else is used as it is and nothing in it is deleted */
  const marker=path.join(dir,MARKER);
  try{const fresh=!fs.existsSync(dir)||!fs.readdirSync(dir).length;fs.mkdirSync(dir,{recursive:true});if(fresh)fs.writeFileSync(marker,'');}catch{return '';}
  /* once per run: the first process to switch over clears what crashed runs left behind */
  if(env.TEMP!==dir&&fs.existsSync(marker))sweep(dir);
- env.TEMP=env.TMP=env.MEGULIT_TEST_TMP=dir;return dir;
+ env.TEMP=env.TMP=env.MEGULIT_TEST_TMP=env.MEGULIT_TEST_TMP_ON=dir;return dir;
 }
 install();
 module.exports={install,chosenDir,sweep,onCI,DEFAULT_DIR,STALE_MS,MARKER};

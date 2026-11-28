@@ -43,6 +43,9 @@ test('install points TEMP and TMP at the folder, and only a folder it made is sw
  fs.mkdirSync(path.join(stale,'edge'),{recursive:true});fs.mkdirSync(fresh);age(stale);
  tmp.install({MEGULIT_TEST_TMP:mine,TEMP:'C:\\elsewhere'});
  assert.ok(!fs.existsSync(stale),'stale leftover removed');assert.ok(fs.existsSync(fresh),'recent folder kept');assert.ok(fs.existsSync(path.join(mine,tmp.MARKER)));
+ // a process the run started keeps the TEMP its parent handed it (a test may give a child its own empty TEMP)
+ const child={MEGULIT_TEST_TMP:mine,MEGULIT_TEST_TMP_ON:mine,TEMP:path.join(base,'own'),TMP:path.join(base,'own')};
+ assert.equal(tmp.install(child),mine);assert.equal(child.TEMP,path.join(base,'own'));assert.equal(child.TMP,path.join(base,'own'));
  // a folder that already held other things is used but never swept
  const shared=path.join(base,'shared');fs.mkdirSync(shared);const keep=path.join(shared,'precious');fs.mkdirSync(keep);age(keep);
  const env2={MEGULIT_TEST_TMP:shared};assert.equal(tmp.install(env2),shared);assert.equal(env2.TEMP,shared);
