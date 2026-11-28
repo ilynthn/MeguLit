@@ -54,7 +54,7 @@ test('a change that interrupts a running one picks up from the screen, and quick
  /* quick changes, one every 90 ms, then let it settle. CI 2026-11-29: a loaded runner drew 11 frames in 4 s (gaps ~400 ms) with the page idle
     most of that time, so a frame gap alone also measures the machine; the page's own work is what a long animation frame records */
  await evaluate(`(()=>{window.__gaps=[];window.__loaf=null;let last=0;const f=t=>{if(last)__gaps.push(t-last);last=t;if(!window.__stopGaps)requestAnimationFrame(f);};requestAnimationFrame(f);
-  try{const o=new PerformanceObserver(l=>{for(const e of l.getEntries())__loaf.push(e.duration);});o.observe({type:'long-animation-frame'});window.__loaf=[];}catch{}return 1;})()`);
+  if((PerformanceObserver.supportedEntryTypes||[]).includes('long-animation-frame')){window.__loaf=[];new PerformanceObserver(l=>{for(const e of l.getEntries())__loaf.push(e.duration);}).observe({type:'long-animation-frame'});}return 1;})()`);
  const order=[0,1,2,0,2,1,0,1];for(const i of order){await page.chip(i);await sleep(90);}
  await sleep(2500);const {gaps,loaf}=await evaluate('(window.__stopGaps=1,{gaps:__gaps,loaf:__loaf})');
  const s=await page.state(),final=await mean();await page.shot(SHOTS,'switch-3-settled',clip);
