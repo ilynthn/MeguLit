@@ -89,7 +89,11 @@ test('a truncated or foreign file is not listed',()=>{
 test('the scene reader reads the KAG scenario out of the archives, speaker lines included',()=>{
  const scenes=require('../services/original-engines/scenes.cjs'),e=scenes.ENGINES.fpd,d=game({stub:true});
  const list=e.scenes(d);assert.deepEqual(list.map(s=>s.name),['root/data/kag/a-00.ks','root/data/kag/b-01.ks']);
- const lines=list.flatMap(s=>e.parse(s.read()).lines);assert.ok(lines.includes('「これはテスト用の台詞です」'));assert.ok(lines.includes('【士郎】'));assert.ok(lines.includes('「新しい行です」'));assert.ok(!lines.some(l=>/古い行/.test(l)));});
+ const parsed=list.map(s=>e.parse(s.read())),lines=parsed.flatMap(p=>p.lines),who=parsed.flatMap(p=>p.who||p.lines.map(()=>''));
+ assert.ok(lines.includes('「これはテスト用の台詞です」'));assert.ok(lines.includes('「新しい行です」'));assert.ok(!lines.some(l=>/古い行/.test(l)));
+ /* #1466: the KAG speaker label (【士郎】) is no line of its own; it is the speaker (who) of the speech after it, and narration has none */
+ assert.ok(!lines.includes('【士郎】'));assert.equal(who.length,lines.length);
+ assert.equal(who[lines.indexOf('「これはテスト用の台詞です」')],'士郎');assert.equal(who[lines.indexOf('ふと、空を見上げた。')],'');});
 
 test('the registry recognises the folder and names the fpd reader',()=>{
  const registry=require('../services/original-engines/registry.cjs'),d=game({patch:false});
