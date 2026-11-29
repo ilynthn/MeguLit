@@ -81,7 +81,8 @@ export function mountModelAdvice(host, { api, locale = 'zh', esc, toast, hooks, 
   box.className = 'model-advice';
   host.append(box);
 
-  const nothingInstalled = () => !(hooks.getStatus()?.models || []).some(model => model.installed);
+  /* unknown (no status yet) is not "first time" */
+  const nothingInstalled = () => { const status = hooks.getStatus(); return !!status && !(status.models || []).some(model => model.installed); };
   const text = value => (value && (value[locale] || value.zh)) || '';
 
   async function load(fresh = false) {
@@ -115,7 +116,7 @@ export function mountModelAdvice(host, { api, locale = 'zh', esc, toast, hooks, 
     const best = advice.choices?.find(choice => choice.id === advice.best);
     const others = (advice.choices || []).filter(choice => choice !== best);
     const progress = run ? `<div class="ma-progress" role="status"><div class="ma-steps">${run.steps.map((step, i) => `<span${i < run.at ? ' data-done' : i === run.at ? ' data-now' : ''}>${esc(t.step[step])}</span>`).join('')}</div><div class="ma-bar"><i style="width:${run.percent || 0}%"></i></div>
-      <p class="ma-sum">${esc(run.percent ? t.downloading(run.percent) : t.step[run.steps[run.at]])}</p><div class="ma-actions"><button type="button" data-ma-cancel>${esc(t.cancel)}</button></div></div>` : '';
+      <p class="ma-sum">${esc(run.percent ? t.downloading(run.percent) : t.step[run.steps[run.at]])}</p>${['runtime', 'model'].includes(run.steps[run.at]) ? `<div class="ma-actions"><button type="button" data-ma-cancel>${esc(t.cancel)}</button></div>` : ''}</div>` : '';
     const note = !run && last ? `<p class="ma-result"${last.bad ? ' data-bad' : ''}>${esc(last.note)}</p>` : '';
     box.innerHTML = `${head}<p class="ma-sum">${esc(text(advice.reason))}</p>
       ${best ? pickCard(best, true) : `<p class="ma-warn">${esc(t.noBest)}</p>`}${advice.cloud ? `<p class="ma-sum">${esc(t.cloud)}</p>` : ''}${progress}${note}
@@ -158,6 +159,10 @@ export function mountModelAdvice(host, { api, locale = 'zh', esc, toast, hooks, 
       }
       run.at++; run.percent = 0; paint();
       await hooks.useModel(id);
+      if (run.cancelled) return finish(t.cancelled, true);
+      /* a server already running another model would answer the test line with that one */
+      const running = hooks.getStatus()?.runtime;
+      if (running?.running && running.modelId && running.modelId !== id) await api('local_stop', {});
       await api('local_start', {});
       run.at++; paint();
       const started = Date.now();
@@ -183,9 +188,9 @@ export function mountModelAdvice(host, { api, locale = 'zh', esc, toast, hooks, 
     if (!button || !alive) return;
     if (button.hasAttribute('data-ma-detect')) { load(true); return; }
     if (button.hasAttribute('data-ma-cancel')) {
-      const id = run?.id;
+      const id = run?.id, step = run?.steps[run.at];
       if (run) run.cancelled = true;
-      try { if (id) await api('model_cancel', { id }); } catch { /* 已经停了 */ }
+      try { await api(step === 'runtime' ? 'runtime_cancel' : 'model_cancel', step === 'runtime' ? {} : { id }); } catch { /* 已经停了 */ }
       return;
     }
     if (button.dataset.maInstall) { install(button.dataset.maInstall); return; }
@@ -195,5 +200,5 @@ export function mountModelAdvice(host, { api, locale = 'zh', esc, toast, hooks, 
   };
 
   load(false);
-  return { refresh: () => load(false), destroy() { alive = false; box.remove(); } };
+  return { refresh: () => load(false), repaint: paint, destroy() { alive = false; box.remove(); } };
 }

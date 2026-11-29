@@ -18,7 +18,7 @@ const PAGE = `(async()=>{
  const T=zh=>({zh,en:zh,ja:zh});
  const choice=(id,o)=>({id,name:id.toUpperCase(),installed:false,fits:'gpu',ctx:8192,sizeMB:4600,reason:T('全部放在显卡上，窗口 8k'),disk:null,unsuitable:false,...o});
  window.__calls=[];window.__toasts=[];window.__used=[];
- const state={runtime:{installed:false,job:null},models:[{id:'a',installed:false,job:null},{id:'b',installed:false,job:null},{id:'c',installed:false,job:null},{id:'d',installed:false,job:null}]};
+ const state={runtime:{installed:false,running:false,modelId:'',job:null},models:[{id:'a',installed:false,job:null},{id:'b',installed:false,job:null},{id:'c',installed:false,job:null},{id:'d',installed:false,job:null}]};
  window.__state=state;
  const advice={best:'a',cloud:false,reason:T('这台电脑：测试显卡。推荐 A。'),choices:[choice('a',{}),choice('b',{fits:'partial',ctx:4096}),choice('c',{disk:{free:1024,need:5700}}),choice('d',{unsuitable:true}),choice('e',{fits:'no'})]};
  window.__advice=advice;
@@ -26,6 +26,7 @@ const PAGE = `(async()=>{
   if(action==='model_advice'){if(window.__adviceFail)throw Error('X');return JSON.parse(JSON.stringify(window.__advice));}
   if(action==='runtime_download'){state.runtime.job={state:'downloading',received:1,total:4};setTimeout(()=>{state.runtime.installed=true;state.runtime.job=null;},250);return {};}
   if(action==='model_download'){const m=state.models.find(x=>x.id===req.id);m.job={state:'downloading',received:2,total:4};setTimeout(()=>{m.installed=true;m.job=null;},250);return {};}
+  if(action==='runtime_cancel'){state.runtime.job={state:'cancelled',received:1,total:4};return {};}
   if(action==='model_cancel'){const m=state.models.find(x=>x.id===req.id);m.job={state:'cancelled',received:2,total:4};return {};}
   if(action==='translate_preview')return {text:window.__preview??'今天天气真好呢。'};
   return {};};
@@ -66,10 +67,27 @@ test('help me choose: advice, one-click install, blocked choices, cancel and fir
   assert.deepEqual(order.filter(a => ['runtime_download', 'model_download', 'local_start', 'translate_preview'].includes(a)), ['runtime_download', 'model_download', 'local_start', 'translate_preview']);
   assert.deepEqual(await evaluate("window.__calls.find(c=>c[0]==='model_download')[1]"), { id: 'a', source: 'hf' });
 
+  /* a server already running another model is stopped first, or the test line would be answered by that model */
+  await evaluate("window.__state.runtime.installed=true;window.__state.runtime.running=true;window.__state.runtime.modelId='zzz';window.__calls.length=0;document.querySelector('.ma-others').open=true;document.querySelector('[data-ma-choice=b] [data-ma-install]').click();1");
+  await until("window.__calls.some(c=>c[0]==='local_start')");
+  const names = await evaluate("window.__calls.map(c=>c[0])");
+  assert.ok(names.indexOf('local_stop') >= 0 && names.indexOf('local_stop') < names.indexOf('local_start'), 'the old server is stopped before the new model starts: ' + names);
+  await until("!document.querySelector('[data-ma-cancel]')&&document.querySelector('.model-advice .ma-result')");
+  await evaluate("window.__state.runtime.running=false;window.__state.runtime.modelId='';window.__state.models[1].installed=false;1");
+
   /* a failed test line is said, not hidden */
   await evaluate("window.__preview='';window.__state.models[1].installed=false;");
   await evaluate("window.__used.length=0;window.__calls.length=0;document.querySelector('.ma-others').open=true;document.querySelector('[data-ma-choice=b] [data-ma-install]').click()");
   await until("document.querySelector('.model-advice .ma-result[data-bad]')?.textContent.includes('试译')");
+
+  /* cancel stops the server download too, and the box is not marked first-run when a model is already there */
+  await evaluate("window.__state.runtime.installed=false;window.__state.models[0].installed=false;window.__calls.length=0;document.querySelector('[data-ma-detect]').click()");
+  await until("!!document.querySelector('[data-ma-choice=a] [data-ma-install]')");
+  await evaluate("document.querySelector('[data-ma-choice=a] [data-ma-install]').click()");
+  await until("!!document.querySelector('[data-ma-cancel]')");
+  await evaluate("document.querySelector('[data-ma-cancel]').click()");
+  await until("window.__calls.some(c=>c[0]==='runtime_cancel')");
+  await until("document.querySelector('.model-advice .ma-result')?.textContent.includes('取消')");
 
   /* cancel stops the install */
   await evaluate("window.__state.models[3].installed=false;window.__advice.choices[0].installed=false;window.__state.models[0].installed=false;window.__state.runtime.installed=true;window.__advice.choices[1].installed=false;");

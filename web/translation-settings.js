@@ -138,7 +138,7 @@ export function configureTranslation({content,form,data,locale,api,esc,toast}){
   const where=({zh:p.ngl>=99?'全部放在显卡上':p.ngl>0?`显卡放 ${p.ngl}${p.layers?'/'+p.layers:''} 层，其余放内存`:'只用 CPU',en:p.ngl>=99?'entirely on the graphics card':p.ngl>0?`${p.ngl}${p.layers?' of '+p.layers:''} layers on the graphics card, the rest in memory`:'CPU only',ja:p.ngl>=99?'すべてグラフィックカード':p.ngl>0?`グラフィックカードに ${p.ngl}${p.layers?'/'+p.layers:''} 層、残りはメモリ`:'CPU のみ'})[locale];
   const fell=p.fellBack?({zh:'（显存或内存不够，按较小的设置启动）',en:' (not enough memory for the first choice; started with less)',ja:'（メモリが足りないため小さい設定で起動）'})[locale]:'';
   return `<p class="settings-help local-placement">${esc(({zh:`运行方式：${where}，窗口 ${k}`,en:`Running ${where}, ${k} window`,ja:`実行方法：${where}、コンテキスト長 ${k}`})[locale]+fell)}</p>`;}
- function draw(){if(!status)return;const target=panel.querySelector('.local-model-status'),managed=managedLocal(provider.value);target.hidden=!managed;panel.querySelector('.download-source').hidden=!managed;panel.querySelector('.model-advice-host').hidden=!managed;
+ function draw(){if(!status)return;const target=panel.querySelector('.local-model-status'),managed=managedLocal(provider.value);target.hidden=!managed;panel.querySelector('.download-source').hidden=!managed;const adviceHost=panel.querySelector('.model-advice-host');adviceHost.hidden=!managed;adviceHost.__advice?.repaint();
   target.innerHTML=managed?card(status.runtime,true)+placementLine(status.runtime)+`<div class="local-run-controls"><button type="button" class="secondary" data-job="local_start" ${!status.runtime.installed||!status.models.some(m=>m.installed)||busy?'disabled':''}>${status.runtime.starting?w.starting:status.runtime.running?w.running:w.start}</button>${status.runtime.running?`<button type="button" class="secondary" data-job="local_stop">${w.stop}</button>`:''}</div>`+status.models.map(item=>card(item)).join(''):'';
   for(const button of target.querySelectorAll('[data-job]'))button.onclick=async()=>{button.disabled=true;const action=button.dataset.job;try{if(action==='local_start'){
    busy=true;await saveCurrent();}await api(action,{id:button.dataset.id,source:panel.querySelector('[name=download-source]:checked')?.value||'hf'});await refresh();
@@ -153,7 +153,8 @@ export function configureTranslation({content,form,data,locale,api,esc,toast}){
   values});}
  async function refresh(){if(!panel.isConnected)return;try{status=await api('model_status');if(panel.isConnected)draw();}catch{if(panel.isConnected)panel.querySelector('.local-model-status').textContent=w.failed;
   }clearTimeout(timer);if(panel.isConnected)timer=setTimeout(refresh,1500);}
- const advice=mountModelAdvice(panel.querySelector('.local-hint').parentElement.insertBefore(Object.assign(document.createElement('div'),{className:'model-advice-host'}),panel.querySelector('.download-source')),{api,locale,esc,toast,
+ const adviceHost=Object.assign(document.createElement('div'),{className:'model-advice-host',hidden:true});panel.querySelector('.download-source').before(adviceHost);
+ const advice=adviceHost.__advice=mountModelAdvice(adviceHost,{api,locale,esc,toast,
   hooks:{getStatus:()=>status,refreshStatus:refresh,source:()=>panel.querySelector('[name=download-source]:checked')?.value||'hf',useModel}});
  mountContextEstimate({form,row:row('contextLines'),locale,esc,providers:data.providers||{},localTokens:data.contextLocalTokens||1500});
  refresh();return()=>{clearTimeout(timer);advice.destroy();};
