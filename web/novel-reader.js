@@ -136,6 +136,7 @@ export async function openReader(host, ctx) {
     root.dataset.dir = prefs.dir;
     root.dataset.paper = prefs.paper;
     root.dataset.turn = prefs.turn;
+    root.dataset.ruby = showRuby() ? 'on' : 'off';
     root.style.setProperty('--nr-size', prefs.size + 'px');
     root.style.setProperty('--nr-pad', prefs.pad + '%');
     root.style.setProperty('--nr-paper', paper.paper);
@@ -389,16 +390,32 @@ export async function openReader(host, ctx) {
         point = end;
       }
     }
+    const hiddenEnds = new Map();
+    if (annotations.length) {
+      const ranges = words.concat(annotations.map(([start, end, , through]) => {
+        if (through > end) hiddenEnds.set(through, end);
+        return [start, through || end];
+      })).sort((a, b) => a[0] - b[0]);
+      words = [];
+      // A source ruby can span more than one dictionary or Intl.Segmenter word.
+      for (const [start, end] of ranges) {
+        const previous = words.at(-1);
+        if (previous && start < previous[1]) previous[1] = Math.max(previous[1], end);
+        else words.push([start, end]);
+      }
+    }
     let annotation = 0;
     function textHtml(start, end) {
       const parts = [];
       let point = start;
       while (annotation < annotations.length && annotations[annotation][0] < end) {
-        const [a, b, reading] = annotations[annotation++];
-        if (a < point || b > end || a >= b || !reading) continue;
+        const [a, b, reading, through = b] = annotations[annotation++];
+        if (a < point || through > end || a >= b || !reading) continue;
         parts.push(esc(characters.slice(point, a).join('')),
           `<ruby>${esc(characters.slice(a, b).join(''))}<rt>${esc(reading)}</rt></ruby>`);
-        point = b;
+        // Hidden inline readings keep legacy offsets for the text hit and selection code.
+        if (through > b) parts.push(`<span hidden>${esc(characters.slice(b, through).join(''))}</span>`);
+        point = through;
       }
       parts.push(esc(characters.slice(point, end).join('')));
       return parts.join('');
@@ -410,10 +427,11 @@ export async function openReader(host, ctx) {
       const before = characters.slice(cursor, start).join('');
       const word = characters.slice(start, end).join('');
       const baseStart = units + before.length;
-      const baseEnd = baseStart + word.length;
+      const hitEnd = hiddenEnds.get(end) ?? end;
+      const baseEnd = baseStart + (hitEnd === end ? word.length : characters.slice(start, hitEnd).join('').length);
       html += textHtml(cursor, start);
-      html += `<span class="nr-word" data-word-from="${start}" data-word-to="${end}" data-base-start="${baseStart}" data-base-end="${baseEnd}">${textHtml(start, end)}</span>`;
-      units = baseEnd;
+      html += `<span class="nr-word" data-word-from="${start}" data-word-to="${hitEnd}" data-base-start="${baseStart}" data-base-end="${baseEnd}">${textHtml(start, end)}</span>`;
+      units = baseStart + word.length;
       cursor = end;
     }
     return html + textHtml(cursor, characters.length);
@@ -609,7 +627,7 @@ export async function openReader(host, ctx) {
   }
 
   async function chapterMarkup(data, annotations) {
-    const spans = shouldRuby() ? annotations?.paragraphs : null;
+    const spans = annotations?.paragraphs || data.ruby;
     const figures = new Map();
     for (const img of data.images || []) {
       const key = Number(img.after) || 0;
@@ -664,10 +682,11 @@ export async function openReader(host, ctx) {
     queueProgress();
   }
 
-  const shouldRuby = () => prefs.ruby === 'on' || (prefs.ruby === 'auto' && /^ja/i.test(bookLang || ''));
+  function showRuby() {
+    return prefs.ruby === 'on' || (prefs.ruby !== 'off' && /^(?:ja|jpn)/i.test(bookLang));
+  }
 
   async function loadRuby(index) {
-    if (!shouldRuby() && !/^ja/i.test(bookLang)) return null;
     try {
       const data = await api('novel_annotate', { id, index });
       return data?.available ? data : null;
@@ -694,18 +713,23 @@ export async function openReader(host, ctx) {
   }
 
   function applyRubyWhenIdle(prepared) {
-    if ((!shouldRuby() && !/^ja/i.test(bookLang)) || !prepared.data.paragraphs.some(Boolean)) return;
-    prepared.rich ??= loadRuby(prepared.data.idx).then(annotations => annotations && alive ? chapterMarkup(prepared.data, annotations) : null);
+    if ((!showRuby() && !/^(?:ja|jpn)/i.test(bookLang)) || !prepared.data.paragraphs.some(Boolean)) return;
+    if (!prepared.rich) {
+      prepared.rich = loadRuby(prepared.data.idx).then(annotations => {
+        if (annotations && alive) return chapterMarkup(prepared.data, annotations);
+        prepared.rich = null;
+        return null;
+      });
+    }
     void prepared.rich.then(markup => {
       if (!markup || !alive || currentChapter !== prepared || prepared.markup === markup) return;
       function apply() {
-        if (!alive || currentChapter !== prepared) return;
-        if (turningChapter || panel || lookupCard || drag || performance.now() - lastTurnAt < 450) {
+        if (!alive || currentChapter !== prepared || prepared.markup === markup) return;
+        if (turningChapter || (panel && panel !== 'type') || lookupCard || drag || performance.now() - lastTurnAt < 450) {
           rubyTimer = setTimeout(apply, 450);
           return;
         }
-        const picture = !columns.includes(page) && figuresByPage.get(page)?.[0];
-        const file = picture?.dataset.nrImg;
+        const file = columns.includes(page) ? undefined : figuresByPage.get(page)?.[0]?.dataset.nrImg;
         chapter.restoreOffset = offsetOfPage();
         prepared.markup = markup;
         renderChapter(markup, false);
@@ -779,6 +803,7 @@ export async function openReader(host, ctx) {
     }
     if (!alive) return;
     bookLang = detail.book.languages || '';
+    root.dataset.ruby = showRuby() ? 'on' : 'off';
     applyType(root, prefs, bookLang);
     booted = true;
     await loadChapter(chapterIdx, charOffset, startPage);
@@ -1220,7 +1245,7 @@ export async function openReader(host, ctx) {
         };
       }
     } else {
-      panelEl.innerHTML = readerSettings(prefs, PAPERS, labels, w, esc);
+      panelEl.innerHTML = readerSettings(prefs, PAPERS, labels, w, esc, showRuby());
       bindTypeset();
     }
     const close = document.createElement('button');
@@ -1577,6 +1602,20 @@ export async function openReader(host, ctx) {
   document.addEventListener('fullscreenchange', onFullscreenChange);
 
   function bindTypeset() {
+    const ruby = panelEl.querySelector('[data-reader-ruby]');
+    ruby.onclick = () => {
+      const enabled = !showRuby();
+      prefs.ruby = enabled ? 'on' : 'off';
+      ruby.setAttribute('aria-checked', String(enabled));
+      const apply = () => {
+        root.dataset.ruby = prefs.ruby;
+        return true;
+      };
+      if (chapter) withParagraphAnchor(apply);
+      else apply();
+      savePrefs(prefs);
+      if (enabled && currentChapter) applyRubyWhenIdle(currentChapter);
+    };
     const slider = panelEl.querySelector('[data-reader-size]');
     const output = panelEl.querySelector('output');
     function setSize(value) {

@@ -8,6 +8,34 @@ const path = require('node:path');
 const test = require('node:test');
 const { openStore } = require('../services/store.cjs');
 
+test('EPUB 原书注音在旧缓存中仍可恢复，普通括号和进度偏移保持原样', async t => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'megulit-novel-ruby-'));
+  const db = openStore(root);
+  t.after(() => { db.close(); fs.rmSync(root, { recursive: true, force: true }); });
+  const { zip } = require('./helpers/engine-fixtures.cjs');
+  const { dispatch } = require('../services/novel/index.cjs');
+  const call = (action, values) => dispatch({ action, ...values }, { root, db });
+  const file = path.join(root, 'fixture.epub');
+  fs.writeFileSync(file, zip({
+    'META-INF/container.xml': '<container><rootfile full-path="book.opf"/></container>',
+    'book.opf': '<package><metadata><dc:title>注音付きの本</dc:title><dc:language>ja</dc:language></metadata><manifest><item id="p" href="p.xhtml" media-type="application/xhtml+xml"/></manifest><spine><itemref idref="p"/></spine></package>',
+    'p.xhtml': '<html><body><p>　<ruby>図書館<rp>（</rp><rt>としょかん</rt><rp>）</rp></ruby>（ここ）へ行く。</p></body></html>'
+  }));
+  const { imported: [{ id }] } = await call('novel_import', { paths: [file] });
+  const args = { id, index: 0 };
+  const paragraph = '図書館（としょかん）（ここ）へ行く。';
+  const cached = path.join(root, 'data', 'novel-cache', id, '0.json');
+  const payload = JSON.parse(fs.readFileSync(cached, 'utf8'));
+  assert.deepEqual((await call('novel_chapter', args)).paragraphs, [paragraph]);
+  assert.deepEqual(payload.ruby, [[[0, 3, 'としょかん', 10]]]);
+  delete payload.ruby;
+  fs.writeFileSync(cached, JSON.stringify(payload));
+  const recovered = await call('novel_annotate', args);
+  assert.equal(recovered.available, true);
+  assert.deepEqual(recovered.paragraphs, [[[0, 3, 'としょかん', 10]]]);
+  assert.deepEqual((await call('novel_chapter', args)).paragraphs, [paragraph]);
+});
+
 test('文库支持离线导入、去重、读取、记录进度和移出', async t => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'megulit-novel-test-'));
   const db = openStore(root);

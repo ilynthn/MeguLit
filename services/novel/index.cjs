@@ -128,7 +128,7 @@ async function dispatch(request, ctx) {
       return library.removeExcerpt(db, String(request.id || ''), request.excerptId);
     /* 注音与点读：走 runtime 的 Sudachi + JMdict（services/novel/annotate.cjs） */
     case 'novel_annotate':
-      return annotate.chapter(root, ctx.runtime, String(request.id || ''), request.index);
+      return annotate.chapter(root, runtime, String(request.id || ''), request.index, db);
     case 'novel_lookup':
       return annotate.lookup(root, db, ctx.runtime, request);
     case 'novel_save_word':

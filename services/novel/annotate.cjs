@@ -12,6 +12,7 @@ const { exampleSpans } = require('../../core/example-ruby.cjs');
 const VERSION = 2;
 const CHUNK = 3000;           // tokenize 的上限是 4000，留余量
 const SURROGATE = /[\uD800-\uDFFF]/;
+let recentEpub;
 
 const cacheFile = (root, id, idx) => path.join(root, 'data', 'novel-cache', id, String(idx) + '.ruby.json');
 const chapterFile = (root, id, idx) => path.join(root, 'data', 'novel-cache', id, String(idx) + '.json');
@@ -48,6 +49,7 @@ async function annotateParagraph(learning, text) {
   const spans = [];
   const words = [];
   let offset = 0;
+  let failed = false;
   for (const piece of cut(text)) {
     try {
       const tokens = await tokensOf(learning, piece);
@@ -60,40 +62,75 @@ async function annotateParagraph(learning, text) {
       if (!SURROGATE.test(piece)) {
         for (const span of exampleSpans(piece, tokens, [])) spans.push([span.start + offset, span.end + offset, span.reading]);
       }
-    } catch { /* 单块失败不影响整段 */ }
+    } catch { failed = true; }
     offset += [...piece].length;
   }
-  return { spans, words };
+  return { spans, words, failed };
 }
 
-async function chapter(root, runtime, id, index) {
+async function sourceRuby(db, id, idx, data, paragraphs) {
+  if (Array.isArray(data.ruby)) return data.ruby;
+  if (!db || !paragraphs.some(line => /（[^）]*[\p{Script=Hiragana}\p{Script=Katakana}][^）]*）/u.test(line))) return [];
+  const file = db.prepare('SELECT local_path FROM novels WHERE id=?').get(id)?.local_path;
+  if (!/\.(epub|zip)$/i.test(file || '')) return [];
+  try {
+    const stat = await fs.promises.stat(file);
+    const key = JSON.stringify([file, stat.size, stat.mtimeMs]);
+    if (recentEpub?.key !== key) {
+      const promise = require('./parse-epub.cjs').readEpub(file, { textOnly: true });
+      recentEpub = { key, promise };
+    }
+    const { chapters } = await recentEpub.promise;
+    const chapter = chapters[idx];
+    if (chapter?.paragraphs.length !== paragraphs.length) return [];
+    // Existing positions are safe only when the original paragraph matches the imported text exactly.
+    return chapter.ruby.map((spans, index) => chapter.paragraphs[index] === paragraphs[index] ? spans : []);
+  } catch {
+    return [];
+  }
+}
+
+async function chapter(root, runtime, id, index, db) {
   const idx = Number(index) || 0;
   const data = readChapter(root, id, idx);
   const paragraphs = Array.isArray(data.paragraphs) ? data.paragraphs : [];
+  const embedded = await sourceRuby(db, id, idx, data, paragraphs);
+  const withSource = generated => paragraphs.map((_, index) => {
+    const spans = embedded[index] || [];
+    const other = generated[index] || [];
+    return spans.length ? spans.concat(other.filter(([start, end]) =>
+      !spans.some(([from, , , through]) => start < through && end > from))).sort((a, b) => a[0] - b[0]) : other;
+  });
   const learning = runtime?.learning?.();
   if (!learning || typeof learning.tokenize !== 'function' || !learning.installed?.()) {
+    if (embedded.some(spans => spans.length)) return { available: true, paragraphs: withSource([]), words: [] };
     return { available: false, reason: 'TOKENIZER_MISSING' };
   }
   const hash = crypto.createHash('sha1').update(paragraphs.join('\u0000')).digest('hex');
   const file = cacheFile(root, id, idx);
   try {
     const cached = JSON.parse(fs.readFileSync(file, 'utf8'));
-    if (cached.version === VERSION && cached.hash === hash && Array.isArray(cached.paragraphs) && Array.isArray(cached.words)) {
-      return { available: true, hash, cached: true, paragraphs: cached.paragraphs, words: cached.words };
+    if (cached.version === VERSION && cached.hash === hash && Array.isArray(cached.paragraphs) && Array.isArray(cached.words) &&
+        cached.words.some(words => words.length)) {
+      return { available: true, hash, cached: true, paragraphs: withSource(cached.paragraphs), words: cached.words };
     }
   } catch { /* 没缓存就重算 */ }
   const result = [];
   const words = [];
+  let failed = false;
   for (const text of paragraphs) {
     const annotated = await annotateParagraph(learning, text);
     result.push(annotated.spans);
     words.push(annotated.words);
+    failed ||= annotated.failed;
   }
-  try {
-    fs.writeFileSync(file + '.tmp', JSON.stringify({ version: VERSION, hash, paragraphs: result, words }));
-    fs.renameSync(file + '.tmp', file);
-  } catch { /* 缓存写失败只影响下次速度 */ }
-  return { available: true, hash, cached: false, paragraphs: result, words };
+  if (!failed) {
+    try {
+      fs.writeFileSync(file + '.tmp', JSON.stringify({ version: VERSION, hash, paragraphs: result, words }));
+      fs.renameSync(file + '.tmp', file);
+    } catch { /* 缓存写失败只影响下次速度 */ }
+  }
+  return { available: true, hash, cached: false, paragraphs: withSource(result), words };
 }
 
 async function resolve(learning, text, offset, requestedEnd) {

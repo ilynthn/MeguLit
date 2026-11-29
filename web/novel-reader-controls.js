@@ -58,7 +58,7 @@ export function readerCustomSettings(mode, labels, esc) {
     </div>`;
 }
 
-export function readerSettings(prefs, papers, labels, w, esc) {
+export function readerSettings(prefs, papers, labels, w, esc, showRuby) {
   const option = (key, value, title, current, icon = '') =>
     `<button type="button" data-setting="${key}" data-value="${value}" aria-pressed="${current === value}">${icon ? readerIcon(icon) : ''}<span>${esc(title)}</span></button>`;
   const pop = (name, icon, content) => `<details class="nr-setting-pop"><summary aria-label="${esc(name)}" title="${esc(name)}">${readerIcon(icon)}</summary><div class="nr-setting-options">${content}</div></details>`;
@@ -72,6 +72,9 @@ export function readerSettings(prefs, papers, labels, w, esc) {
         </div>
       </div>
       <label class="nr-font-slider">${readerIcon('type')}<input type="range" min="15" max="30" step="1" value="${prefs.size}" aria-label="${esc(w.fontSize)}" data-reader-size><output>${prefs.size}px</output></label>
+      <button type="button" class="nr-ruby-switch" role="switch" aria-checked="${showRuby}" data-reader-ruby>
+        <span>${esc(w.ruby)}</span><span class="nr-ruby-track" aria-hidden="true"></span>
+      </button>
       <div class="nr-layout-choice" aria-label="${esc(labels.spread)}" ${prefs.dir === 'h' ? '' : 'hidden'}>
         ${option('spread','auto',w.auto,prefs.spread)}${option('spread','single',w.singlePage,prefs.spread)}${option('spread','double',w.doublePage,prefs.spread)}
       </div>

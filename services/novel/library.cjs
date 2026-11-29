@@ -171,6 +171,7 @@ async function parseFile(file, bytes) {
       chapters: book.chapters.map(chapter => ({
         title: chapter.title,
         paragraphs: chapter.paragraphs,
+        ruby: chapter.ruby,
         images: chapter.images || []
       }))
     };
@@ -234,6 +235,7 @@ function insertBook(db, root, file, book, hash, bytes, owned) {
       version: 1,
       title: chapter.title,
       paragraphs: chapter.paragraphs,
+      ruby: chapter.ruby,
       images: (chapter.images || []).map(img => ({ after: img.after, file: nameByHref.get(img.href) })).filter(img => img.file)
     });
   });
@@ -521,7 +523,7 @@ function chapter(db, root, id, index) {
   let payload;
   try { payload = JSON.parse(fs.readFileSync(file, 'utf8')); } catch { throw Error('NOVEL_CACHE_MISSING'); }
   db.prepare('UPDATE novels SET last_opened_at=? WHERE id=?').run(now(), id);
-  return { idx: Number(index) || 0, title: payload.title || row.title, paragraphs: payload.paragraphs || [], images: payload.images || [] };
+  return { idx: Number(index) || 0, title: payload.title || row.title, paragraphs: payload.paragraphs || [], images: payload.images || [], ruby: payload.ruby };
 }
 
 async function findInBook(db, root, id, request = {}) {

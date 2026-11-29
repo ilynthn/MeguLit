@@ -26,13 +26,14 @@ const js = [
  "const api=async (action,args)=>{calls.push([action,args]);switch(action){case 'novel_detail':return illustrated==='bilingual'?{book:{languages:'ja',chapterCount:1},editions:[{languages:'zh',format:'epub'}]}:{book:{languages:'en',chapterCount:3}};case 'novel_bookmarks':return [];case 'novel_chapter':if(illustrated===true&&args.index===1)await new Promise(resolve=>acceptChapter=resolve);return {idx:args.index,paragraphs:illustrated==='bilingual'?"+JSON.stringify(jpParagraphs)+":(illustrated==='adjacent'?[]:illustrated&&args.index===0?paragraphs.slice(0,1):paragraphs).map(text=>'CH'+args.index+' '+text),images:illustrated==='adjacent'&&args.index===0?[{after:0,file:'first.png'},{after:0,file:'second.png'}]:illustrated===true&&args.index===1?[{after:0,file:'fixture.png'}]:[]};case 'novel_bilingual':return {available:true,sentences:{'0:10':'向时钟塔走去。','0:0':'到了夕凪图书馆。','1:0':'过了桥。'}};case 'daily_translate':if(args.mode==='google') await new Promise(resolve=>{window.releaseTranslation=resolve;});return {texts:args.texts.map(text=>args.mode+' '+text)};case 'novel_image':return new Promise(resolve=>{acceptImage=resolve;waitingImages.set(args.name,resolve);});default:return {};}};",
  "window.mount=async (turn,hasIllustration=false)=>{window.reader?.exit();illustrated=hasIllustration;acceptChapter=acceptImage=null;waitingImages.clear();localStorage.setItem('megulit-novel-reader',JSON.stringify({turn,spread:'single'}));window.reader=await openReader(h,{api,esc,w,id:'fixture',toast:message=>{window.err=message},onExit:()=>h.replaceChildren()});};",
  "window.turnState=()=>{const r=h.querySelector('.novel-reader'),b=r.querySelector('[data-nr-body]');return {x:Number(/-?[0-9.]+/.exec(b.style.transform)?.[0]||0),active:r.getAnimations({subtree:true}).length,first:b.querySelector('p')?.textContent.slice(0,3),paper:getComputedStyle(r).backgroundColor,ink:getComputedStyle(r).color}};",
+ "window.mountRuby=async (reset,embedded=true)=>{window.reader?.exit();if(reset)localStorage.removeItem('megulit-novel-reader');const api=async action=>{if(action==='novel_detail')return {book:{languages:embedded?'jpn':'ja',chapterCount:1}};if(action==='novel_bookmarks')return [];if(action==='novel_chapter')return {idx:0,paragraphs:['図書館（としょかん）（ここ）へ行く。'],ruby:embedded?[[[0,3,'としょかん',10]]]:undefined};if(action==='novel_annotate')return {available:true,paragraphs:embedded?[[[0,3,'としょかん',10],[15,16,'い']]]:[[[15,16,'い']]],words:[[[0,2],[2,3],[4,9],[15,17]]]};return {};};window.reader=await openReader(h,{api,esc,w,id:'ruby',toast:message=>{window.err=message},onExit:()=>h.replaceChildren()});};",
  "window.wheel=(dy)=>h.querySelector('[data-nr-stage]').dispatchEvent(new WheelEvent('wheel',{deltaY:dy,bubbles:true,cancelable:true}));",
  "window.key=(key,repeat=false)=>window.dispatchEvent(new KeyboardEvent('keydown',{key,repeat,cancelable:true}));",
  "window.glyph=(i)=>{const word=h.querySelectorAll('p:first-of-type .nr-word')[i],r=word.getBoundingClientRect();return {x:r.x+r.width*.44,y:r.y+r.height/2};};",
  "window.panelTitle=()=>h.querySelector('.nr-pop strong')?.textContent||'';",
  "window.hasReader=()=>Boolean(h.querySelector('.novel-reader'));",
  "window.hasHighlight=()=>Boolean(h.querySelector('.nr-selection-layer span')); window.picture=()=>h.querySelector('.nr-viewport figure :is(img,canvas)'); window.picturePending=()=>typeof acceptImage==='function'; window.adjacentRequests=()=>[...waitingImages.keys()];",
- "window.unhandled=[];window.addEventListener('unhandledrejection',event=>window.unhandled.push(event.reason?.message));",
+ "window.unhandled=[];window.addEventListener('unhandledrejection',event=>window.unhandled.push(event.reason?.message));window.addEventListener('error',event=>window.unhandled.push(event.error?.stack));",
  "window.versionFixture=()=>{window.reader?.exit();const editions=[{id:'1',hash:'aaa111',title:'Clock 2',language:'Japanese',extension:'epub',downloadable:true},{id:'2',hash:'bbb222',title:'时钟 第二卷',language:'Chinese',extension:'epub',downloadable:true}];let controller;window.chosenDownload=null;const run=book=>{controller?.abort();controller=new AbortController();const service=async(action,args)=>{if(action==='novel_source_editions')return {books:editions};if(action==='novel_source_download_start'){window.chosenDownload=args;return {phase:'done',bookId:'fixture'};}if(action==='novel_source_download_status')return {phase:'idle'};return {};};paintDiscoveryDetail(h,{selection:{origin:'https://books.example.org',provider:'book-site',book,editions},signal:controller.signal,api:service,esc,w:discoverMessages('zh'),locale:'zh',backButton:()=>'<button data-nv-back>Back</button>',onImported:()=>{},onEdition:run});};run(editions[0]);};",
  "window.mountShelfFixture=async view=>{window.disposeShelf?.();localStorage.setItem('megulit-novel-view',view);const rows=[{id:'v1',title:'夢のシリーズ 1'},{id:'v2',title:'夢のシリーズ 2'}].map(book=>({...book,author:'作家',format:'epub',chapterCount:1,chars:30}));const api=async action=>action==='novel_shelf'?{books:rows,collections:[{id:'collection-test',title:'夢のシリーズ',books:['v1','v2']}]}:{};window.disposeShelf=await mountNovel(document.querySelector('#main'),{api,invoke:async()=>{},esc,locale:'zh',toast:()=>{}});};",
  "window.dragFixture=async (view,newVolume=false)=>{window.disposeShelf?.();h.replaceChildren();h.hidden=true;const main=document.querySelector('#main');main.style.cssText='height:100vh;overflow:auto';localStorage.setItem('megulit-novel-view',view);const titles=['Alpha','Bravo','Charlie','Delta','Series 1','Series 2'];if(newVolume)titles.push('Series 3','Echo');const rows=titles.map((title,index)=>({id:'drag-'+index,title,author:'Writer',format:'epub',chapterCount:2,chars:500}));const series=['drag-4','drag-5'];if(newVolume)series.push('drag-6');const api=async action=>action==='novel_shelf'?{books:rows,collections:[{id:'drag-series',title:'Series',books:series}]}:{};window.disposeShelf=await mountNovel(main,{api,invoke:async()=>{},esc,locale:'zh',toast:()=>{}});};",
@@ -211,6 +212,29 @@ test('文库点读、选句、Escape 和三种翻页模式', { skip: !edgeInstal
   await sleep(160);
   assert.equal((await browser.evaluate(pairs))[0][1], 'api '+jpParagraphs[0], 'a late result cannot overwrite the selected mode');
   await browser.evaluate('key("Escape")');
+  await browser.evaluate('(async()=>{await mountRuby(true,false);return true})()');
+  for (let i=0;i<60&&!await browser.evaluate('Boolean(document.querySelector(".nr-body rt"))');i++) await sleep(20);
+  assert.equal(await browser.evaluate('document.querySelector(".nr-body rt")?.textContent'), 'い',
+    '无插图的正文页也能应用自动注音');
+  assert.deepEqual(await browser.evaluate('window.unhandled'), []);
+
+  await browser.evaluate('(async()=>{await mountRuby(true);key("a");return true})()');
+  const rubySwitch = 'document.querySelector("[data-reader-ruby]")';
+  const rubyReading = 'document.querySelector(".nr-body rt")';
+  assert.equal(await browser.evaluate(`${rubyReading}?.textContent`), 'としょかん', '原书注音跨分词边界且直接出现在汉字上方');
+  assert.equal(await browser.evaluate(`${rubySwitch}.getAttribute("aria-checked")`), 'true');
+  assert.equal(await browser.evaluate('document.querySelector(".nr-body p").innerText.includes("（としょかん）")'), false);
+  assert.equal(await browser.evaluate('document.querySelector(".nr-body p").innerText.includes("（ここ）")'), true);
+  await browser.evaluate(`${rubySwitch}.click()`);
+  assert.equal(await browser.evaluate(`getComputedStyle(${rubyReading}).display`), 'none');
+  for (let i=0;i<50&&(await browser.evaluate('document.querySelectorAll(".nr-body rt").length'))<2;i++) await sleep(20);
+  assert.equal(await browser.evaluate('document.querySelectorAll(".nr-body rt").length'), 2, '面板打开时后台注音也能到达');
+  assert.equal(await browser.evaluate(`getComputedStyle(${rubyReading}).display`), 'none', '晚到的注音沿用关闭状态');
+  await browser.evaluate('(async()=>{await mountRuby(false);key("a");return true})()');
+  assert.equal(await browser.evaluate(`${rubySwitch}.getAttribute("aria-checked")`), 'false');
+  await browser.evaluate(`${rubySwitch}.click()`);
+  assert(await browser.evaluate(`${rubyReading}.getBoundingClientRect().height > 0`), '开启后原书注音立即可见');
+
   const download = await browser.evaluate(`(async()=>{
     versionFixture();
     document.querySelector('[data-source-download]').click();

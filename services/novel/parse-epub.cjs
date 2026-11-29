@@ -57,7 +57,9 @@ function htmlToBlocks(html) {
       const base = inner.replace(/<rt\b[^>]*>[\s\S]*?<\/rt>/gi, '').replace(/<rp\b[^>]*>[\s\S]*?<\/rp>/gi, '');
       const surface = stripTags(base);
       const reading = rt ? stripTags(rt[1]) : '';
-      return reading ? `${surface}（${reading}）` : surface;
+      if (!reading) return surface;
+      const inline = `（${reading}）`;
+      return surface ? `\u0000RUBY\u0000${surface}\u0000RT\u0000${inline}\u0000ENDRUBY\u0000` : inline;
     })
     .replace(/<br\s*\/?>/gi, '\n')
     .replace(/<\/(p|div|h[1-6]|li|blockquote|tr|section|article|dd|dt)>/gi, '\n')
@@ -65,6 +67,7 @@ function htmlToBlocks(html) {
   text = decodeEntities(text).replace(/\u00a0/g, ' ');
   const paragraphs = [];
   const images = [];
+  const ruby = [];
   for (const raw of text.split(/\n+/)) {
     const marker = /^\u0000IMG(\d+)\u0000$/.exec(raw.trim());
     if (marker) {
@@ -73,9 +76,22 @@ function htmlToBlocks(html) {
       continue;
     }
     const line = raw.replace(/[ \t\u3000]+/g, ' ').trim();
-    if (line) paragraphs.push(line);
+    if (!line) continue;
+    const spans = [];
+    let cursor = 0;
+    let offset = 0;
+    // Keep the cached text identical so existing progress, bookmarks and excerpts keep their offsets.
+    paragraphs.push(line.replace(/\u0000RUBY\u0000(.+?)\u0000RT\u0000（(.+?)）\u0000ENDRUBY\u0000/g, (match, base, reading, index) => {
+      const start = offset + [...line.slice(cursor, index)].length;
+      const end = start + [...base].length;
+      offset = end + [...reading].length + 2;
+      cursor = index + match.length;
+      spans.push([start, end, reading, offset]);
+      return base + '（' + reading + '）';
+    }));
+    ruby.push(spans);
   }
-  return { paragraphs, images };
+  return { paragraphs, images, ruby };
 }
 
 function htmlToParagraphs(html) {
@@ -193,7 +209,7 @@ function seriesInfo(opf) {
   return name ? { title: name.trim().slice(0, 160), position: position?.trim() && Number.isFinite(Number(position)) ? Number(position) : null } : null;
 }
 
-async function readEpub(file) {
+async function readEpub(file, { textOnly = false } = {}) {
   const list = await zip.entries(file, { maxIndex: MAX_BYTES, maxEntries: 20000 }).catch(() => { throw Error('NOVEL_EPUB_DAMAGED'); });
   if (!list.length) throw Error('NOVEL_EPUB_DAMAGED');
   const normalize = name => resolveHref('', name).normalize('NFC');
@@ -258,15 +274,18 @@ async function readEpub(file) {
     /* 正文第一行常常就是章名本身，和目录标题重复，去掉 */
     if (chapterTitle && paragraphs.length > 1 && squash(paragraphs[0]) === squash(chapterTitle)) {
       paragraphs.shift();
+      blocks.ruby.shift();
       for (const img of blocks.images) img.after = Math.max(0, img.after - 1);
     }
     chapters.push({
       title: chapterTitle,
       paragraphs,
+      ruby: blocks.ruby,
       images: blocks.images.map(img => ({ after: img.after, href: resolveHref(path.posix.dirname(href), img.src) }))
     });
   }
   if (!chapters.length) throw Error('NOVEL_EPUB_CONTENT');
+  if (textOnly) return { chapters };
 
   /* 插图实体：按 href 去重，交给导入层落盘 */
   const assets = [];
