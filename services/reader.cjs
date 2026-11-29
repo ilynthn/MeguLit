@@ -243,15 +243,14 @@ class Reader{
   else if(next.action==='suggest'){auto[key]={...entry,suggestion:next.lines,at:Date.now()};prompts.writeAuto(this.folder,auto);this.emit('reader-event',{type:'workPromptSuggestion',key,lines:next.lines});}
   return next;
  }
- /* the Alt+T card's answer: append the offered lines to the user's prompt, or set them aside so the same lines are not offered again */
- answerPromptSuggestion(key,accept){
+ /* the Alt+T card's answer. 追加: the page put the lines in the prompt box itself (the user saves the form as usual, and
+    typing not yet saved is kept); the offer is done. 不用了: those lines are not offered again. lines: what the card showed. */
+ answerPromptSuggestion(key,accept,lines){
   if(!key||key!==this.workKey)return;
-  const prompts=require('../core/game-prompt.cjs'),auto=prompts.readAuto(this.folder),entry=auto[key];if(!entry?.suggestion?.length)return;
-  const lines=entry.suggestion,{suggestion,...rest}=entry;
-  if(accept){const current=readJSON(path.join(this.folder,'game-translation-prompts.json'))[key]||'';const add=prompts.newLines(current,lines.join('\n'));
-   if(add.length){const text=(current.trim()?current.trim()+'\n':'')+add.join('\n');this.saveWorkPrompt(key,text);}
-   auto[key]=rest;}
-  else auto[key]={...rest,ignored:lines.join('\n')};
+  const prompts=require('../core/game-prompt.cjs'),auto=prompts.readAuto(this.folder),entry=auto[key];if(!entry)return;
+  const shown=(Array.isArray(lines)?lines:entry.suggestion||[]).filter(x=>typeof x==='string').map(x=>x.trim().slice(0,2000)).filter(Boolean).slice(0,200);
+  const {suggestion,...rest}=entry;
+  auto[key]=accept?rest:{...rest,ignored:[...new Set([...(Array.isArray(rest.ignored)?rest.ignored:[]),...shown])].slice(-500)};
   prompts.writeAuto(this.folder,auto);
  }
  /* writes the prompt and tells the page (setWorkPrompt emits workTranslationPrompt) */
@@ -549,7 +548,7 @@ class Reader{
   switch(r.type){
    case 'lookupViewed':{const surface=typeof r.surface==='string'?r.surface.trim():'';if(!surface||surface.length>100||typeof r.operationId!=='string'||!/^[a-z0-9-]{8,100}$/i.test(r.operationId))throw Error('INVALID_LOOKUP');require('./torch-local-trial.cjs').feedback(this,r);const now=Date.now();if(this.lastLookup?.surface!==surface||now-this.lastLookup.time>2000){this.lastLookup={surface,time:now};const line=typeof this.lastLine==='string'&&this.lastLine.replace(/\s+/g,'').includes(surface)?this.lastLine.replace(/\s+/g,''):'';const t=line?this.sentenceTranslation(line,this.embedCached(line)||''):{};require('./unknown-words.cjs').recordLookup(this.root,{surface,gameId:this.gameId,operationId:r.operationId,sentence:line,translation:t.translation||'',translationSource:t.translationSource||''});}break;}
    case 'loadPreferences':reply('restoreSettings',this.prefs());break;
-   case 'workPromptSuggestionAnswer':this.answerPromptSuggestion(String(r.key||''),r.accept===true);break;
+   case 'workPromptSuggestionAnswer':this.answerPromptSuggestion(String(r.key||''),r.accept===true,r.lines);break;
    case 'loadGalPreferences':reply('restoreGalSettings',{...(g?.preferences||require('../core/game-style.js').clean()),translationPrompt:this.workPrompt||''});reply('workTranslationPrompt',this.workKey||'',this.workPrompt||'');reply('galStatus',{...g?.state,type:'restore'});reply('learningStatus',this.runtime.learning().status());
     /* a pending offer from the game profile (core/game-prompt.cjs), after the prompt itself */
     {const offer=this.workKey&&require('../core/game-prompt.cjs').readAuto(this.folder)[this.workKey]?.suggestion;if(offer?.length)reply('workPromptSuggestion',{key:this.workKey,lines:offer});}break;

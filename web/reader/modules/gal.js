@@ -708,7 +708,19 @@
   bridge.galPreferences = () => ({ ...preferences });
   /* 2026-11-12 values the engine told us (its own font): applied and kept like a choice in the menu */
   bridge.enginePreferences=m=>{try{if(m&&m.values&&typeof m.values==='object')bridge.applyGalPreferences(m.values,{persist:true});}catch{}};
-  bridge.workTranslationPrompt=(key,prompt)=>{bridge.workPromptKey=key;bridge.applyGalPreferences({translationPrompt:prompt},{persist:false});};
+  /* the prompt for the bound game. 2026-11-29 one the host sends while the open Alt+T form holds typing in the prompt box that is not
+     saved yet (the background draft from the game profile, core/game-prompt.cjs) does not replace that typing: the user's save decides.
+     A pending offer for another game goes. */
+  bridge.workTranslationPrompt=(key,prompt)=>{const sameGame=key===bridge.workPromptKey;bridge.workPromptKey=key;
+   if(bridge.promptOffer&&bridge.promptOffer.key!==key)bridge.promptOffer=null;bridge.renderPromptOffer?.();
+   const box=document.querySelector('.tomoyo-cn-dialog[open] [name=galTranslationPrompt]');
+   /* unsaved: the box differs from the last prompt the host sent (the form's live preview copies typing into preferences) */
+   const sent=bridge.workPromptSent;bridge.workPromptSent=String(prompt||'');
+   if(sameGame&&box&&sent!==undefined&&box.value.trim()!==sent.trim())return;
+   bridge.applyGalPreferences({translationPrompt:prompt},{persist:false});};
+  /* an offer of lines from the game profile (services/reader.cjs applyGamePrompt), shown by the card in the Alt+T prompt section */
+  bridge.workPromptSuggestion=m=>{const lines=Array.isArray(m?.lines)?m.lines.filter(x=>typeof x==='string'&&x.trim()).slice(0,200):[];
+   bridge.promptOffer=lines.length&&m.key?{key:String(m.key),lines}:null;bridge.renderPromptOffer?.();};
   bridge.workPromptSaveFailed=()=>{const hint=document.querySelector('[name=galTranslationPrompt]')?.parentElement.querySelector('small');if(hint)hint.textContent=({
    zh:'提示词保存失败，请重试',ja:'追加指示を保存できませんでした',en:'Could not save the prompt. Try again'})[document.documentElement.lang.slice(0,2)];};
   // Live position tracking (text-position.js): moves the text box for the current line without saving each move.
@@ -968,18 +980,22 @@
      const fill=document.createElement('button');fill.type='button';fill.textContent=pc.fill;
      fill.addEventListener('click',()=>{extra.value=pc.template;extra.dispatchEvent(new Event('input',{bubbles:true}));extra.focus();});
      row.append(fill);help.append(row);prompt.__help=help;}
-    /* 2026-11-29 the game profile has lines the user's own prompt lacks (core/game-prompt.cjs): offered here, never written over it */
+    /* 2026-11-29 the game profile has lines the user's own prompt lacks (core/game-prompt.cjs): offered here, never written over it.
+       The offer itself is kept by bridge.workPromptSuggestion (set up with the module, so one that arrives before Alt+T is first
+       opened is not lost); this card shows it. 追加 puts the lines into the box, where the user saves them with the form. */
     const suggestCopy={zh:{title:'游戏档案里有 {n} 条新内容，可以追加到提示词末尾',add:'追加',skip:'不用了'},en:{title:'The game profile has {n} new lines you can append to these instructions',add:'Append',skip:'No thanks'},
-     ja:{title:'ゲームプロファイルに、追加指示の末尾へ足せる新しい内容が {n} 行あります',add:'追加する',skip:'今回は不要'}}[document.documentElement.lang.slice(0,2)]||{title:'The game profile has {n} new lines you can append to these instructions',add:'Append',skip:'No thanks'};
-    const card=document.createElement('div');card.dataset.promptSuggestion='';card.hidden=true;
+     ja:{title:'ゲームプロファイルに、追加指示の末尾へ足せる新しい内容が {n} 行あります',add:'追加する',skip:'追加しない'}}[document.documentElement.lang.slice(0,2)]||{title:'The game profile has {n} new lines you can append to these instructions',add:'Append',skip:'No thanks'};
+    const card=document.createElement('div');card.dataset.promptSuggestion='';card.dataset.noI18n='';card.setAttribute('role','status');card.hidden=true;
     const cardTitle=document.createElement('p'),cardList=document.createElement('pre'),cardRow=document.createElement('div');cardRow.dataset.promptActions='';
     const addButton=document.createElement('button'),skipButton=document.createElement('button');addButton.type=skipButton.type='button';addButton.textContent=suggestCopy.add;skipButton.textContent=suggestCopy.skip;
     cardRow.append(addButton,skipButton);card.append(cardTitle,cardList,cardRow);
-    const answer=accept=>{const key=card.dataset.key;card.hidden=true;send({type:'workPromptSuggestionAnswer',key,accept});};
+    const answer=accept=>{const offer=bridge.promptOffer;if(!offer)return;bridge.promptOffer=null;card.hidden=true;
+     if(accept){extra.value=(extra.value.trim()?extra.value.replace(/\s+$/,'')+'\n':'')+offer.lines.join('\n');extra.dispatchEvent(new Event('input',{bubbles:true}));}
+     send({type:'workPromptSuggestionAnswer',key:offer.key,accept,lines:offer.lines});};
     addButton.addEventListener('click',()=>answer(true));skipButton.addEventListener('click',()=>answer(false));
-    bridge.workPromptSuggestion=m=>{const lines=Array.isArray(m?.lines)?m.lines.filter(s=>typeof s==='string'):[];
-     if(!lines.length||(bridge.workPromptKey&&m.key!==bridge.workPromptKey)){card.hidden=true;return;}
-     card.dataset.key=m.key;cardTitle.textContent=suggestCopy.title.replace('{n}',lines.length);cardList.textContent=lines.join('\n');card.hidden=false;};
+    bridge.renderPromptOffer=()=>{const offer=bridge.promptOffer;if(!offer||offer.key!==bridge.workPromptKey){card.hidden=true;return;}
+     cardTitle.textContent=suggestCopy.title.replace('{n}',offer.lines.length);cardList.textContent=offer.lines.join('\n');card.hidden=false;};
+    bridge.renderPromptOffer();
     form.querySelector("[name=apiKey]").closest("label").after(prompt);prompt.after(card);if(prompt.__help)card.after(prompt.__help);
     const choice=document.createElement('div');choice.dataset.megulitChoiceFields='';choice.dataset.noI18n='';
     const fontLabel=document.createElement('label'),font=document.createElement('select');font.name='galChoiceFont';fontLabel.textContent=uiCopy[2]||'Choice font';

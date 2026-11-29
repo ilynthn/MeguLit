@@ -31,15 +31,17 @@ test('the draft names the main cast with how they speak and address each other, 
  assert.ok(prompts.draft(big).length<=prompts.LIMITS.chars,'kept short');
 });
 
-test('written when empty or unedited; the user\'s own text is never replaced, only offered lines to append; set-aside lines are not offered again',()=>{
+test('written when empty or unedited; never over the user\'s text, and what they removed or turned down stays out',()=>{
  assert.deepEqual(prompts.decide('',{},'A\nB'),{action:'write',text:'A\nB'});
  assert.deepEqual(prompts.decide('A\nB',{text:'A\nB'},'A\nB\nC'),{action:'write',text:'A\nB\nC'},'the last draft, unedited: updated');
  assert.deepEqual(prompts.decide('A\nB',{text:'A\nB'},'A\nB'),{action:'none'});
- assert.deepEqual(prompts.decide('my own\nB',{text:'A\nB'},'A\nB\nC'),{action:'suggest',lines:['A','C']});
- assert.deepEqual(prompts.decide('my own\nB',{text:'A\nB',ignored:'A\nC'},'A\nB\nC'),{action:'none'},'set aside before');
- assert.deepEqual(prompts.decide('my own\nB',{text:'A\nB',ignored:'A\nC'},'A\nB\nC\nD'),{action:'suggest',lines:['A','C','D']},'something new since');
+ assert.deepEqual(prompts.decide('',{text:'A\nB'},'A\nB\nC'),{action:'none'},'emptied after a draft was written: cleared on purpose, not written again');
+ assert.deepEqual(prompts.decide('my own\nB',{text:'A\nB'},'A\nB\nC'),{action:'suggest',lines:['C']},'A was deleted from the draft: not offered back');
+ assert.deepEqual(prompts.decide('my own\nB',{text:'A\nB',ignored:['C']},'A\nB\nC'),{action:'none'},'turned down before');
+ assert.deepEqual(prompts.decide('my own\nB',{text:'A\nB',ignored:['C']},'A\nB\nC\nD'),{action:'suggest',lines:['D']},'only the new line, not the turned-down one again');
+ assert.deepEqual(prompts.decide('mine\n- 春希（はるき）：自称「俺」',{text:'x'},'人物：\n- 春希（はるき）：自称「俺」；口癖「な」\n- かずさ：自称「あたし」'),{action:'suggest',lines:['人物：','- かずさ：自称「あたし」']},'a changed line about someone already described is not added next to it');
  assert.deepEqual(prompts.decide('x',{},''),{action:'none'});
- assert.deepEqual(prompts.newLines('人物：\n- a',['人物：','- a','- b','术语对照：','专有名词：','x、y'].join('\n')),['- b','专有名词：','x、y'],'a heading only with something new under it');
+ assert.deepEqual(prompts.newLines('人物：\n- a',['人物：','- a','- b','术语对照：','专有名词：','- y'].join('\n')),['- b','专有名词：','- y'],'a heading only with something new under it');
 });
 
 /* the reader's host side: a Reader with only what these methods use */
@@ -60,20 +62,25 @@ test('after a build, an empty prompt is written and the page told; with Google n
  assert.equal(r.applyGamePrompt('other'),null,'only for the bound game');
 });
 
-test('the user edits it; a later build offers only the new lines; append adds them, set aside keeps them from coming back',()=>{
+test('the user edits it; a later build offers only the new lines; 追加 is done in the page, 不用了 keeps them from coming back',()=>{
  const r=reader();r.applyGamePrompt('w1');
  r.saveWorkPrompt('w1','我自己写的：语气要轻松');
  memory.save(r.root,'w1',{...PROFILE,characters:[...PROFILE.characters,{id:'c5',name:'小春',firstPerson:['私'],calls:{'春希':'春希先輩'},lines:300}]});
  r.events.length=0;const next=r.applyGamePrompt('w1');
  assert.equal(next.action,'suggest');assert.equal(stored(r),'我自己写的：语气要轻松','the user\'s text is untouched');
- const offer=r.events.find(e=>e.type==='workPromptSuggestion');assert.ok(offer.lines.some(l=>l.includes('小春')));assert.ok(!offer.lines.includes(prompts.MARK.zh),'the mark line is not offered');
- r.answerPromptSuggestion('w1',true);
- assert.ok(stored(r).startsWith('我自己写的：语气要轻松\n'),'appended after the user\'s text');assert.match(stored(r),/小春：自称「私」；称呼春希为「春希先輩」/);
+ const offer=r.events.find(e=>e.type==='workPromptSuggestion');assert.deepEqual(offer.lines,['人物（人名和称呼全篇保持一致）：','- 小春：自称「私」；称呼春希为「春希先輩」'],'only what is new since the last draft');
+ assert.deepEqual(prompts.readAuto(r.folder).w1.suggestion,offer.lines,'kept for the next time Alt+T loads');
+ r.answerPromptSuggestion('w1',true,offer.lines);
+ assert.equal(stored(r),'我自己写的：语气要轻松','the host does not write: the page put the lines in the box, the user saves the form');
  assert.equal(prompts.readAuto(r.folder).w1.suggestion,undefined,'answered');
- /* set aside: the same lines are not offered at the next build */
- const s=reader();s.applyGamePrompt('w1');s.saveWorkPrompt('w1','mine');s.applyGamePrompt('w1');
- s.answerPromptSuggestion('w1',false);assert.equal(stored(s),'mine');
+ /* turned down: the same lines are not offered at the next build */
+ const s=reader();s.applyGamePrompt('w1');s.saveWorkPrompt('w1','mine');
+ memory.save(s.root,'w1',{...PROFILE,characters:[...PROFILE.characters,{id:'c5',name:'小春',firstPerson:['私'],lines:300}]});
+ const o=s.applyGamePrompt('w1');assert.equal(o.action,'suggest');
+ s.answerPromptSuggestion('w1',false,o.lines);assert.equal(stored(s),'mine');
  s.events.length=0;assert.equal(s.applyGamePrompt('w1').action,'none');assert.ok(!s.events.some(e=>e.type==='workPromptSuggestion'));
+ /* cleared on purpose */
+ const c=reader();c.applyGamePrompt('w1');c.saveWorkPrompt('w1','');assert.equal(c.applyGamePrompt('w1').action,'none');assert.equal(stored(c),undefined,'not written again');
 });
 
 test('the build job hands the finished profile to the reader',async()=>{
@@ -103,21 +110,29 @@ test('Alt+T shows the offer under the prompt box; 追加 answers the host and hi
  await send('Page.navigate',{url:`http://127.0.0.1:${web.address().port}/reader/index.html`});
  for(let i=0;i<240&&!await evaluate('!!window.__TOME_READER_READY__').catch(()=>false);i++)await sleep(250);
  await evaluate('window.__tomoyoChinese.galStatus({bound:true,interfaceMode:"translation"});window.__tomoyoChinese.workTranslationPrompt("work-1","我自己写的：语气要轻松")');
+ /* the offer arrives at startup, before Alt+T was ever opened (the replay on loadGalPreferences) */
+ await evaluate("window.__tomoyoChinese.workPromptSuggestion({key:'work-1',lines:['人物（人名和称呼全篇保持一致）：','- 小春：自称「私」；称呼春希为「春希先輩」']})");
  await evaluate('window.__tomoyoChinese.toggleGalMenu()');
  await until("!!document.querySelector('.tomoyo-cn-dialog[open] [data-menu-key=translate]')");
  await evaluate('document.querySelector(".tomoyo-cn-dialog[open] [data-menu-key=translate]").click()');
  await until("!!document.querySelector('.tomoyo-cn-dialog[open] [name=provider]')");
  await evaluate("(()=>{const s=document.querySelector('.tomoyo-cn-dialog[open] [name=provider]');s.value='deepseek';s.dispatchEvent(new Event('change',{bubbles:true}));})()");await sleep(600);
- assert.equal(await evaluate("document.querySelector('[data-prompt-suggestion]').hidden"),true,'no offer, no card');
- await evaluate(`window.__tomoyoChinese.workPromptSuggestion({key:'work-1',lines:['- 小春：自称「私」；称呼春希为「春希先輩」','术语对照：']})`);
  await evaluate("document.querySelector('[data-prompt-suggestion]').scrollIntoView({block:'center'})");await sleep(500);
  const card=await evaluate("(()=>{const c=document.querySelector('[data-prompt-suggestion]'),r=c.getBoundingClientRect();return {hidden:c.hidden,h:r.height,text:c.textContent,afterBox:!!c.previousElementSibling?.querySelector?.('[name=galTranslationPrompt]')}})()");
- assert.equal(card.hidden,false);assert.ok(card.h>40,'shown with a size');assert.match(card.text,/2 条新内容/);assert.match(card.text,/小春/);assert.ok(card.afterBox,'right under the prompt box, outside its label');
+ assert.equal(card.hidden,false,'the offer made before the menu opened is shown');assert.ok(card.h>40);assert.match(card.text,/2 条新内容/);assert.match(card.text,/小春/);assert.ok(card.afterBox,'right under the prompt box, outside its label');
  if(process.env.MEGULIT_SHOT){const shot=await send('Page.captureScreenshot',{format:'png'});fs.writeFileSync(process.env.MEGULIT_SHOT,Buffer.from(shot.data,'base64'));}
+ /* typing not yet saved survives a prompt the host sends meanwhile */
+ await evaluate("(()=>{const t=document.querySelector('[name=galTranslationPrompt]');t.value='我自己写的：语气要轻松\\n正在打字';t.dispatchEvent(new Event('input',{bubbles:true}));})()");
+ await evaluate('window.__tomoyoChinese.workTranslationPrompt("work-1","【由游戏档案自动生成，可直接修改】")');
+ assert.equal(await evaluate("document.querySelector('[name=galTranslationPrompt]').value"),'我自己写的：语气要轻松\n正在打字','the typing is kept');
  const b=await evaluate("(()=>{const r=[...document.querySelectorAll('[data-prompt-suggestion] button')][0].getBoundingClientRect();return {x:r.x+r.width/2,y:r.y+r.height/2}})()");
  await send('Input.dispatchMouseEvent',{type:'mousePressed',x:b.x,y:b.y,button:'left',buttons:1,clickCount:1});await send('Input.dispatchMouseEvent',{type:'mouseReleased',x:b.x,y:b.y,button:'left',buttons:0,clickCount:1});
  await sleep(300);
- assert.ok((await evaluate('window.__sent')).some(m=>m.type==='workPromptSuggestionAnswer'&&m.key==='work-1'&&m.accept===true),'the host is told to append');
+ assert.equal(await evaluate("document.querySelector('[name=galTranslationPrompt]').value"),'我自己写的：语气要轻松\n正在打字\n人物（人名和称呼全篇保持一致）：\n- 小春：自称「私」；称呼春希为「春希先輩」','追加 appends after what is in the box, typing included');
+ const answer=(await evaluate('window.__sent')).find(m=>m.type==='workPromptSuggestionAnswer');
+ assert.deepEqual({key:answer.key,accept:answer.accept,lines:answer.lines.length},{key:'work-1',accept:true,lines:2},'the host is told which lines were taken');
  assert.equal(await evaluate("document.querySelector('[data-prompt-suggestion]').hidden"),true,'and the card goes away');
- assert.equal(await evaluate("document.querySelector('[name=galTranslationPrompt]').value"),'我自己写的：语气要轻松','the box is not changed by the page itself; the host sends the saved text');
+ /* an offer for one game goes when another is bound */
+ await evaluate("window.__tomoyoChinese.workPromptSuggestion({key:'work-1',lines:['- x']})");assert.equal(await evaluate("document.querySelector('[data-prompt-suggestion]').hidden"),false);
+ await evaluate('window.__tomoyoChinese.workTranslationPrompt("work-2","")');assert.equal(await evaluate("document.querySelector('[data-prompt-suggestion]').hidden"),true,'another game: the old offer is gone');
 });
