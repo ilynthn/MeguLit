@@ -166,13 +166,17 @@ function excerpt(memory,text,context=[],tokens=EXCERPT.tokens,{lang='zh'}={}){
  const people=rank(memory.characters||[],c=>[c.name,...(c.aliases||[])]).slice(0,EXCERPT.characters);
  const names=new Set(people.map(c=>c.name));
  const zh=lang!=='en';
+ const glossary=memory.terms||[];
  const characters=people.map(c=>{
-  const out={name:c.name};if(c.reading&&c.reading!==c.name)out.reading=c.reading;if(zh&&c.zh)out.zh=c.zh;if(c.gender)out.gender=c.gender;
+  const out={name:c.name};if(c.reading&&c.reading!==c.name)out.reading=c.reading;if(c.gender)out.gender=c.gender;
+  const rendering=zh&&(c.zh||glossary.find(t=>t.ja===c.name&&t.zh)?.zh);
+  if(rendering)out.zh=rendering;
+  const aliases=(c.aliases||[]).filter(a=>a!==c.name&&latest([a])>=0);if(aliases.length)out.aliases=aliases;
   if(c.firstPerson?.length)out.firstPerson=c.firstPerson.slice(0,2);
   /* how they address the others in this excerpt first, then anyone */
   const calls=Object.entries(c.calls||{}).sort(([a],[b])=>names.has(b)-names.has(a)).slice(0,EXCERPT.calls);if(calls.length)out.calls=Object.fromEntries(calls);
   if(c.tics?.length)out.tics=c.tics.slice(0,3);if(c.style)out.style=c.style;return out;});
- const terms=rank((memory.terms||[]).filter(t=>t.ja&&!names.has(t.ja)),t=>[t.ja]).slice(0,EXCERPT.terms).map(t=>({ja:t.ja,...(t.reading?{reading:t.reading}:{}),...(zh&&t.zh?{zh:t.zh}:{})}));
+ const terms=rank(glossary.filter(t=>t.ja&&!names.has(t.ja)),t=>[t.ja]).slice(0,EXCERPT.terms).map(t=>({ja:t.ja,...(t.reading?{reading:t.reading}:{}),...(zh&&t.zh?{zh:t.zh}:{})}));
  const size=v=>require('./context-budget.cjs').tokens(JSON.stringify(v));
  /* over the budget, the least relevant goes first (the end of each list): styles, then calls and tics, then terms, then
     characters; the character of the line itself keeps its notes longest */
