@@ -28,7 +28,7 @@ test('fits on the card: started once with the advised window, everything on the 
  const s=server({advice:{fits:'gpu',ctx:16384,ngl:99,layers:28}});
  await s.llm.ensure({...target});
  assert.deepEqual(s.starts,[{ngl:99,ctx:16384}]);
- assert.deepEqual(s.llm.status().placement,{ctx:16384,ngl:99,layers:null,fellBack:false,model:'sakuragal7b'});
+ assert.deepEqual(s.llm.status().placement,{ctx:16384,ngl:99,layers:28,fellBack:false,model:'sakuragal7b'});
  assert.equal(s.llm.status().ctx,16384,'the window the server runs with, for the budget of each request');
 });
 
@@ -58,6 +58,24 @@ test('the 本地模型窗口 setting reaches the advice; nothing fits: straight 
  assert.equal(cleanPreferences({localContext:'16384'}).localContext,'16384');assert.equal(cleanPreferences({localContext:'999'}).localContext,undefined);
  const field=require('../services/settings-schema.cjs').fields.find(f=>f.key==='localContext');assert.deepEqual(field.options.map(o=>o.value),['auto','4096','8192','16384']);
  for(const l of ['zh','en','ja'])assert.ok(field.label[l]&&field.options[0].label[l]);
+});
+
+test('a Stop while the server loads ends the start: no fallback is started after it',async()=>{
+ const s=server({advice:{fits:'gpu',ctx:8192,ngl:99,layers:28},accept:()=>false});
+ const slowStop=s.llm.ensure({...target}).catch(e=>e.code);
+ await new Promise(r=>setTimeout(r,5));await s.llm.stop();
+ assert.equal(await slowStop,'LOCAL_SERVER_STOPPED');
+ assert.ok(s.starts.length<=1,'at most the start that was running: '+JSON.stringify(s.starts));
+});
+
+test('a start that failed is not tried first again for a while; the game being open is passed to the advice',async()=>{
+ const s=server({advice:{fits:'gpu',ctx:8192,ngl:99,layers:28},accept:a=>a.ctx<=4096});
+ await s.llm.ensure({...target});assert.deepEqual(s.starts.map(a=>a.ctx),[8192,4096]);
+ await s.llm.stop();s.starts.length=0;
+ await s.llm.ensure({...target});assert.deepEqual(s.starts,[{ngl:99,ctx:4096}],'the 8192 that failed a moment ago is skipped');
+ const g=server({advice:{fits:'gpu',ctx:8192,ngl:99,layers:28}});g.llm.gameRunning=()=>true;await g.llm.ensure({...target});
+ assert.equal(g.asked[0].gameRunning,true);
+ assert.equal(s.llm.status().placement.ctx,4096);await s.llm.stop();assert.equal(s.llm.status().placement,null,'no placement once stopped');
 });
 
 test('the settings panel says how the server runs, and when it had to fall back',async()=>{
