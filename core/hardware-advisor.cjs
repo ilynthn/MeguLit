@@ -22,6 +22,9 @@ const MB=1024*1024;
    it runs), and what one started later takes; what Windows and other programs need of the memory */
 const COMPUTE_MB=600,GAME_RUNNING_MB=512,GAME_LATER_MB=1536,RAM_RESERVE_MB=3072,RAM_RESERVE_SMALL_MB=2048,UNKNOWN_FREE_MARGIN_MB=2048;
 const WINDOWS=[16384,8192,4096],SPLIT_WINDOWS=[8192,4096],MIN_SPLIT=0.25,CACHE_MS=10*60*1000;
+/* translation needs no more than 8k (40 previous lines and the game profile come to about 4k): a larger window would take video
+   memory from the game for nothing (游戏优先). 16k only when chosen by hand, or for filling in a profile. */
+const TRANSLATE_WINDOWS=[8192,4096];
 /* the shapes the KV cache follows, from memory of the base models (Qwen2.5-7B, Qwen2.5-14B, Qwen3-8B, Qwen3-4B): used only until
    the downloaded file's own header is read (ggufShape) */
 const SHAPES={
@@ -251,7 +254,7 @@ function recommend(profile,{installed=[],purpose='translate',gameRunning=false,o
  const a=available(profile,{gameRunning,ownServerMB}),have=new Set(installed),order=ORDER[purpose]||ORDER.translate;
  const choices=list.filter(m=>SHAPES[m.id]||shapes[m.id]).map(m=>{
   const shape=shapes[m.id]||SHAPES[m.id],weights=sizesMB[m.id]||Math.round(m.size*1024);
-  const p=place(shape,weights,a),c={id:m.id,name:NAMES[m.id]||m.id,installed:have.has(m.id),...p,layers:shape.layers,sizeMB:weights,shapeFrom:shapes[m.id]?'file':'guess',
+  const p=place(shape,weights,{...a,windows:purpose==='memory'?WINDOWS:TRANSLATE_WINDOWS}),c={id:m.id,name:NAMES[m.id]||m.id,installed:have.has(m.id),...p,layers:shape.layers,sizeMB:weights,shapeFrom:shapes[m.id]?'file':'guess',
    speed:speeds[m.id]?.msPerLine?{msPerLine:speeds[m.id].msPerLine,measured:true}:{msPerLine:null,measured:false}};
   let disk=null;if(!c.installed&&Number.isFinite(profile?.freeDiskMB)&&profile.freeDiskMB<weights+1024){disk={free:profile.freeDiskMB,need:weights+1024};c.fits='no';c.ctx=0;c.ngl=0;c.layersOnGpu=0;c.blocked='disk';}
   if(purpose==='memory'&&TRANSLATE_ONLY.has(m.id))c.unsuitable=true;
@@ -286,10 +289,10 @@ async function serverArgs(modelId,{file,sizeMB,manualCtx,ownServerMB=0,gameRunni
  const shape=(file&&ggufShape(file))||SHAPES[modelId];if(!shape)return null;/* a model it knows nothing of: the caller keeps its own defaults */
  let weights=sizeMB||(m?Math.round(m.size*1024):0);if(file&&!sizeMB)try{weights=Math.round(fs.statSync(file).size/MB);}catch{}
  const profile=await detectNow(),a=available(profile,{gameRunning,ownServerMB});
- const windows=[4096,8192,16384].includes(Number(manualCtx))?[Number(manualCtx)]:WINDOWS;
+ const manualWindow=[4096,8192,16384].includes(Number(manualCtx)),windows=manualWindow?[Number(manualCtx)]:TRANSLATE_WINDOWS;
  let p=place(shape,weights,{...a,windows}),manual=windows.length===1;
  /* a manual window that would push the model further off the card (onto the CPU, say) than the automatic choice gives way to it */
- if(manual){const auto=place(shape,weights,a);if(RANK[auto.fits]<RANK[p.fits]){p=auto;manual=false;}}
+ if(manual){const auto=place(shape,weights,{...a,windows:TRANSLATE_WINDOWS});if(RANK[auto.fits]<RANK[p.fits]){p=auto;manual=false;}}
  if(p.fits==='no')return {ctx:4096,ngl:0,fits:'no',layers:shape.layers,available:a};
  return {ctx:p.ctx,ngl:p.fits==='gpu'?99:p.ngl,fits:p.fits,layers:shape.layers,layersOnGpu:p.layersOnGpu,manual,available:a};
 }
@@ -300,5 +303,5 @@ function serverHoldsMB({shape,sizeMB,ctx=4096,ngl=99}){
  if(!shape||!(sizeMB>0)||!(ngl>0))return 0;const n=Math.min(shape.layers,ngl);
  return Math.round(n*(sizeMB/shape.layers+kvMB(shape,ctx)/shape.layers)+COMPUTE_MB);
 }
-module.exports={serverHoldsMB,detect,recommend,serverArgs,ggufShape,place,available,kvMB,SHAPES,NAMES,WINDOWS,COMPUTE_MB,GAME_RUNNING_MB,GAME_LATER_MB,RAM_RESERVE_MB,RAM_RESERVE_SMALL_MB,UNKNOWN_FREE_MARGIN_MB,
+module.exports={serverHoldsMB,detect,recommend,serverArgs,ggufShape,place,available,kvMB,SHAPES,NAMES,WINDOWS,TRANSLATE_WINDOWS,COMPUTE_MB,GAME_RUNNING_MB,GAME_LATER_MB,RAM_RESERVE_MB,RAM_RESERVE_SMALL_MB,UNKNOWN_FREE_MARGIN_MB,
  _private:{readGpus,registry,nvidiaSmi,probe,integratedOf,vendorOf,tierOf}};

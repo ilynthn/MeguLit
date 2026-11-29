@@ -89,7 +89,8 @@ test('no dedicated card: with plenty of memory GalTransl 4B on the CPU; with lit
 });
 
 test('every tier: the best model and where it goes follow the free video memory',()=>{
- const cases=[[16*GB,15.5*GB,'sakuragal14b','gpu',16384],[12*GB,11.5*GB,'sakuragal14b','gpu',8192],[8*GB,7.8*GB,'sakuragal7b','gpu',16384],[6*GB,5.8*GB,'galtransl4b','gpu',4096],[4*GB,3.9*GB,'galtransl4b','partial',8192]];
+ /* translation takes at most 8k (TRANSLATE_WINDOWS): a larger window would only take video memory from the game */
+ const cases=[[16*GB,15.5*GB,'sakuragal14b','gpu',8192],[12*GB,11.5*GB,'sakuragal14b','gpu',8192],[8*GB,7.8*GB,'sakuragal7b','gpu',8192],[6*GB,5.8*GB,'galtransl4b','gpu',4096],[4*GB,3.9*GB,'galtransl4b','partial',8192]];
  for(const [vram,free,best,fits,ctx] of cases){const r=advisor.recommend(pc({vram,free:Math.round(free)}));
   assert.equal(r.best,best,vram/GB+' GB');assert.equal(r.choices[0].fits,fits,vram/GB+' GB');assert.equal(r.choices[0].ctx,ctx,vram/GB+' GB');
   const need=r.choices[0].needMB;assert.ok(need<=r.available.vramMB,'what it needs fits what is available');}
