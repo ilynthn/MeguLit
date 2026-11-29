@@ -1010,8 +1010,9 @@ function scriptRuby(root,executable,id){
 }
 /* the script's speaker of a resolved line (index who, parallel to lines): speaker '' when the script names none */
 const withSpeaker=(r,who)=>{if(!r||!Array.isArray(who)||!Array.isArray(r.indices)||!r.indices.length)return r;const n=who[r.indices[0]];return typeof n==='string'&&n?{...r,speaker:n}:r;};
-/* the script's colour of a resolved line (index colors): none when the script gives none */
-const withColor=(r,colors)=>{if(!r||!Array.isArray(colors)||!Array.isArray(r.indices)||!r.indices.length)return r;const c=colors[r.indices[0]];return typeof c==='string'&&COLOR.test(c)?{...r,color:c}:r;};
+/* the script's colour of a resolved line (index colors): only when every script line it spans has that one colour (a sentence over two
+   lines, grey then white, has none); none when the script gives none */
+const withColor=(r,colors)=>{if(!r||!Array.isArray(colors)||!Array.isArray(r.indices)||!r.indices.length)return r;const c=colors[r.indices[0]];return typeof c==='string'&&COLOR.test(c)&&r.indices.every(i=>colors[i]===c)?{...r,color:c}:r;};
 function displayColors(runtime,index=runtime){
  const colors=colorsFit(index)?index.colors:null;if(!Array.isArray(runtime.display))return colors||undefined;
  return colors?runtime.display.map(row=>colors[row.identityIndex]??null):undefined;

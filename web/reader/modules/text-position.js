@@ -105,8 +105,10 @@
  const paintLine=(color,text,style)=>{const gs=window.MeguLitGameStyle,p=b.galPreferences?.()||{},root=document.documentElement.style,mineAll=p.colorSource==='user',game=mineAll?{...p,colorSource:''}:p;
   /* 2026-11-29 a sentence the game neither drew nor showed in pixels takes the colour its script writes it in (KAG [font color], Artemis
      {"font", color}; hookScriptColor), under the same rules as a drawn colour (同步原文样式, the user's colour first); it is that line's own,
-     so no read state and no 分角色 colour is learned from it */
-  const fromScript=!color&&!style&&!!text&&!!lineScript;if(fromScript)color=lineScript;
+     so no read state and no 分角色 colour is learned from it. The engine's read state comes first: a read line keeps the colour sampled
+     for that state, or the read colour the user saved (read yellow, never the script's grey) */
+  const readFirst=!!readState&&(stateStyle.has(readState)||readState==='read'&&!!p.readTextColor);
+  const fromScript=!color&&!style&&!!text&&!!lineScript&&!readFirst;if(fromScript)color=lineScript;
   let paint=gs?.linePaint?gs.linePaint(game,text||'',color,style||null):null;if(!gs?.linePaint&&gs?.lineColor){const c=gs.lineColor(game,text||'',color);paint=c?{color:c,edge:'',sampled:!!color}:null;}
   if(paint?.sampled&&readState&&!fromScript)stateStyle.set(readState,paint);
   else if(!color&&!style&&text&&readState&&p.autoGameStyle!==false&&stateStyle.has(readState))paint=stateStyle.get(readState);

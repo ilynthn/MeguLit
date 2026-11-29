@@ -65,7 +65,7 @@ function reader(t,prefs={}){
  hook.trace=()=>{};hook.send=()=>{};t.after(()=>hook.stop());
  const box={nvl:false,same:false,x0:120,y0:540,x1:1000,y1:540,size:28,sw:1280,sh:720,count:0};
  return {preferences,color:()=>vars.get('--tomoyo-gal-line-color'),
-  line(text,scriptColor){now+=1000;hook.scriptColor=()=>scriptColor||'';hook.source({text,sourceName:'KiriKiriZ',origin:'live'},'');},
+  status:m=>b.galStatus(m),drawn:(text,color)=>b.lineColorDrawn(text,color,null),line(text,scriptColor){now+=1000;hook.scriptColor=()=>scriptColor||'';hook.source({text,sourceName:'KiriKiriZ',origin:'live'},'');},
   draw(line,color,phase='begin'){hook.pageLine({type:'hookEngineLine',engine:'krkr',line,phase,...box,...(color?{color}:{}),text:''});}};
 }
 
@@ -82,4 +82,29 @@ test('a colour the user picked paints every line, over the script\'s colour',t=>
 test('同步原文样式 off: the script\'s colour is not used either',t=>{
  const off=reader(t,{autoGameStyle:false});off.line('地の文はこの色。','#9d9d9d');
  assert.notEqual(off.color(),'#9d9d9d','同步原文样式 off: the game\'s colours, the script\'s too, are not used');
+});
+
+/* independent review (2026-11-29): three ways the first version painted the wrong colour */
+test('KAG: a [font color] inside a macro definition colours nothing; a colour the reader cannot read ends the line colour',()=>{
+ const macro=scenes.parseKs(Buffer.from(['[macro name=jinobun][ctrlSpeakingPerson speaker="jinobun"][font color="0x9D9D9D"][endmacro]','[macro name=red]','[font color=0xff0000]','[endmacro]','　地の文。[p]','　次の文。[p]',''].join('\r\n')));
+ assert.equal(macro.colors,undefined,'macro bodies are definitions, not text in that colour');
+ const unknown=scenes.parseKs(Buffer.from(['[font color=0x9D9D9D]','　灰色。[p]','[font color=default]','　戻った。[p]',''].join('\r\n')));
+ assert.deepEqual(unknown.colors,['#9d9d9d',null]);
+});
+
+test('a sentence over two script lines in two colours gets no colour (every line it spans must share it)',t=>{
+ const top=tmp(t,'ks-color2-'),dir=path.join(top,'game');fs.mkdirSync(dir,{recursive:true});
+ const executable=path.join(dir,'Game.exe');fs.writeFileSync(executable,'MZ');
+ fs.writeFileSync(path.join(dir,'first.ks'),Buffer.from(['*a','[font color=0x9D9D9D]灰色の文が続いて[r]','[resetfont]白い文で終わる。[p]','[font color=0x9D9D9D]','　全部灰色の文です。[p]',''].join('\r\n')));
+ original.scanRunning(top,'1',executable);const p=original.provider(top,executable,{id:'1'});
+ const two=p.resolve('灰色の文が続いて白い文で終わる。');
+ if(two?.indices?.length>1)assert.equal(two.color,undefined,'grey then white: no colour for the whole sentence');
+ assert.equal(p.resolve('全部灰色の文です。')?.color,'#9d9d9d');
+});
+
+test('an engine read state comes first: a read line keeps read yellow, never the script\'s grey',t=>{
+ /* the hide mode: the engine reports each line read, the game draws nothing the reader can see; the first line was sampled read yellow */
+ const r=reader(t);let seq=0;const send=(text,extra)=>r.status({hookSource:text,hookSequence:++seq,hookSourceRead:true,hookSourceReadOrigin:'engine',...extra});
+ send('一行目は既読。',{});r.drawn('一行目は既読。','#ffff00');assert.equal(r.color(),'#ffff00');
+ send('窓辺に猫が座っていた。',{hookScriptColor:'#9d9d9d'});assert.equal(r.color(),'#ffff00','read state sampled yellow wins over the script colour');
 });
