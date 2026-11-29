@@ -33,6 +33,10 @@
 
 `The Seed/renpy/`：flowers-blooming-at-the-end-of-summer（skeleton）
 
+### Windows 8.0.3 样本
+
+《陰キャラブコメ インシツマシマシ（孤僻爱情喜剧）》Windows 全语音日文版 v1.4 的离线探针用现有读取器读出 3433 条日文。沿用《여름의 끝에 피는 꽃（夏末盛开的花）》的 skeleton 结构，作品身份放游戏层，发行版的 exe SHA-256 放版本层。用同一个 exe 核对加载器，base 缺作品配置，加入 Seed 后精确命中。这个检查覆盖匹配和离线读取，原生显示、隐藏、注音及选项由远程验收确认。[PR #1522](https://github.com/ilynthn/MeguLit/pull/1522)
+
 ## 相关代码 / 相关文档
 
 - 代码：`native/renpytext/`、`native/MeguLitRenpy.py`、`native/CardinalDialogue.rpy`、`services/original-engines/renpy-*.cjs`

@@ -21,6 +21,12 @@
 
 Mono 插件把组件 alpha 置 0；IL2CPP 不隐藏。Naninovel：`native/HookBridge.cs` 用零尺寸字形（reveal 会改顶点色，alpha 盖不住）
 
+### 07th-Mod 的剧本发现和显示来源
+
+- 《ひぐらしのなく頃に奉 綿流し編（寒蝉鸣泣之时 第二章 棉流篇）》07th-Mod 5.2.3 包含 `StreamingAssets/Update` 的 93 份 TXT 和 `CompiledUpdateScripts` 的 93 份 MG。现有 `services/original-engines/higurashi.cjs` 扫 `Scripts`，对该补丁的脚本目录返回 0 个场景。直接用现有解析器读这批 TXT 时，87 份共解析出 10054 条日文槽台词。若目标版本验证了脚本覆盖顺序，在 Higurashi 读取器统一处理场景发现和去重，后续以鬼隐篇已有回放和对应原版 TXT 检查兼容性
+- 依次查四参数 `TextController.SetText` 的日文槽、旧版 `TMPro.TextMeshPro.set_text` 的屏显中文，再验证 hide 开关和历史、菜单。Mono 插件当前枚举 TMP_Text 和 uGUI Text。以目标版本证明旧组件和正文角色确实需要额外支持后，再在 Unity Mono 绘制层复用现有隐藏开关。作品和版本指纹放各自的 Seed 层。ycx 的 MG 优先级及中文隐藏路线均待目标组合实测
+- 鬼隐篇已有 `The Seed/unity/higurashi-hou-ch1-onikakushi/` 和 `validation/issue-468-higurashi.test.cjs`，可复用其身份层结构，以及正文分段和 NVL 跨页回放
+
 ## 已知坑
 
 - Naninovel 的 TextRevealer 每帧改顶点色，可能覆盖 alpha 0（待实机）

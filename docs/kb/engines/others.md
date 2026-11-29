@@ -4,6 +4,11 @@
 
 识别规则都在 `services/original-engines/registry.cjs`（目录指纹）和 `services/engine-fingerprint.cjs`（魔数）；画字签名在 `native/megulithook/` 和 `tools/engine-sigs/`；按版本钉死的输入诊断（`draw.<eng>Input`）默认关
 
+## AVG32
+
+- 《さよならを教えて ～comment te dire adieu～（对你说再见）》的 PC 样本中，适配器找到 `AVG3217D.EXE`，引擎识别返回 unknown，而同一次离线探针由 `avg32` 读取器读出 13494 条含日文的台词。检查适配器和探针的引擎识别时，优先复用 `services/original-engines/avg32.cjs` 对 `TXT/SEEN.TXT` 封包的 PACL 检测，并检查 RealLive 的识别与读取行为
+- 在运行时引擎和正文路径确认前，先保留探针结论，样本尚无 Seed 或隐藏验收结果
+
 ## Majiro
 
 - 识别：`scenario.arc` + `.arc`，或任何名字的 MajiroArcV 封包；魔数 `MajiroArcV`
