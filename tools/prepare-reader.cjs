@@ -2,7 +2,7 @@
 'use strict';
 const fs=require('node:fs'),path=require('node:path'),crypto=require('node:crypto'),root=path.resolve(__dirname,'..');
 /* the overlay snapshot is the original source and still carries the project's first code name; the same rename as in the repository is applied to what is read from it */
-const oldNames=text=>require('./drop-tomoyo.cjs').rename(text);
+const oldNames=text=>require('./drop-tomoyo.cjs').rename(text); // @legacy-tomoyo
 const snapshot=path.join(root,'migration/original-overlay-20261104/app'),target=path.join(root,'web/reader/modules');
 // The committed web/reader/modules are MeguLit's maintained reader source. The ToMe overlay snapshot they were first
 // migrated from is not part of the public repository; when it is absent the build uses the committed modules as they
