@@ -54,7 +54,10 @@ export function bindNovelCover(image, volume, source = novelCoverSource(image)) 
   if (coverParts.has(source)) { apply(coverParts.get(source)); return; }
   const prepare = () => {
     if (coverSources.get(image) !== source || image.getAttribute('src') !== source || !image.naturalWidth) return;
-    if (image.naturalWidth <= image.naturalHeight) return;
+    // A wrap cover is two portrait panels and a spine, about 1.4–1.6 wide per unit of height. Square-ish and 16:9 images are
+    // ordinary landscape covers (web thumbnails, a spread used as the cover) and stay whole.
+    const ratio = image.naturalWidth / image.naturalHeight;
+    if (ratio < 1.3 || ratio > 1.72) return;
     let parts;
     try { parts = coverParts.get(source) || splitCover(image); }
     catch { return; /* The original image stays visible if canvas access is denied. */ }
