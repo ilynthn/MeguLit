@@ -109,21 +109,21 @@ test('Alt+T shows the offer under the prompt box; 追加 answers the host and hi
  await send('Page.addScriptToEvaluateOnNewDocument',{source:STUB});
  await send('Page.navigate',{url:`http://127.0.0.1:${web.address().port}/reader/index.html`});
  for(let i=0;i<240&&!await evaluate('!!window.__TOME_READER_READY__').catch(()=>false);i++)await sleep(250);
- await evaluate('window.__tomoyoChinese.galStatus({bound:true,interfaceMode:"translation"});window.__tomoyoChinese.workTranslationPrompt("work-1","我自己写的：语气要轻松")');
+ await evaluate('window.__megulitChinese.galStatus({bound:true,interfaceMode:"translation"});window.__megulitChinese.workTranslationPrompt("work-1","我自己写的：语气要轻松")');
  /* the offer arrives at startup, before Alt+T was ever opened (the replay on loadGalPreferences) */
- await evaluate("window.__tomoyoChinese.workPromptSuggestion({key:'work-1',lines:['人物（人名和称呼全篇保持一致）：','- 小春：自称「私」；称呼春希为「春希先輩」']})");
- await evaluate('window.__tomoyoChinese.toggleGalMenu()');
- await until("!!document.querySelector('.tomoyo-cn-dialog[open] [data-menu-key=translate]')");
- await evaluate('document.querySelector(".tomoyo-cn-dialog[open] [data-menu-key=translate]").click()');
- await until("!!document.querySelector('.tomoyo-cn-dialog[open] [name=provider]')");
- await evaluate("(()=>{const s=document.querySelector('.tomoyo-cn-dialog[open] [name=provider]');s.value='deepseek';s.dispatchEvent(new Event('change',{bubbles:true}));})()");await sleep(600);
+ await evaluate("window.__megulitChinese.workPromptSuggestion({key:'work-1',lines:['人物（人名和称呼全篇保持一致）：','- 小春：自称「私」；称呼春希为「春希先輩」']})");
+ await evaluate('window.__megulitChinese.toggleGalMenu()');
+ await until("!!document.querySelector('.megulit-cn-dialog[open] [data-menu-key=translate]')");
+ await evaluate('document.querySelector(".megulit-cn-dialog[open] [data-menu-key=translate]").click()');
+ await until("!!document.querySelector('.megulit-cn-dialog[open] [name=provider]')");
+ await evaluate("(()=>{const s=document.querySelector('.megulit-cn-dialog[open] [name=provider]');s.value='deepseek';s.dispatchEvent(new Event('change',{bubbles:true}));})()");await sleep(600);
  await evaluate("document.querySelector('[data-prompt-suggestion]').scrollIntoView({block:'center'})");await sleep(500);
  const card=await evaluate("(()=>{const c=document.querySelector('[data-prompt-suggestion]'),r=c.getBoundingClientRect();return {hidden:c.hidden,h:r.height,text:c.textContent,afterBox:!!c.previousElementSibling?.querySelector?.('[name=galTranslationPrompt]')}})()");
  assert.equal(card.hidden,false,'the offer made before the menu opened is shown');assert.ok(card.h>40);assert.match(card.text,/2 条新内容/);assert.match(card.text,/小春/);assert.ok(card.afterBox,'right under the prompt box, outside its label');
  if(process.env.MEGULIT_SHOT){const shot=await send('Page.captureScreenshot',{format:'png'});fs.writeFileSync(process.env.MEGULIT_SHOT,Buffer.from(shot.data,'base64'));}
  /* typing not yet saved survives a prompt the host sends meanwhile */
  await evaluate("(()=>{const t=document.querySelector('[name=galTranslationPrompt]');t.value='我自己写的：语气要轻松\\n正在打字';t.dispatchEvent(new Event('input',{bubbles:true}));})()");
- await evaluate('window.__tomoyoChinese.workTranslationPrompt("work-1","【由游戏档案自动生成，可直接修改】")');
+ await evaluate('window.__megulitChinese.workTranslationPrompt("work-1","【由游戏档案自动生成，可直接修改】")');
  assert.equal(await evaluate("document.querySelector('[name=galTranslationPrompt]').value"),'我自己写的：语气要轻松\n正在打字','the typing is kept');
  const b=await evaluate("(()=>{const r=[...document.querySelectorAll('[data-prompt-suggestion] button')][0].getBoundingClientRect();return {x:r.x+r.width/2,y:r.y+r.height/2}})()");
  await send('Input.dispatchMouseEvent',{type:'mousePressed',x:b.x,y:b.y,button:'left',buttons:1,clickCount:1});await send('Input.dispatchMouseEvent',{type:'mouseReleased',x:b.x,y:b.y,button:'left',buttons:0,clickCount:1});
@@ -133,6 +133,6 @@ test('Alt+T shows the offer under the prompt box; 追加 answers the host and hi
  assert.deepEqual({key:answer.key,accept:answer.accept,lines:answer.lines.length},{key:'work-1',accept:true,lines:2},'the host is told which lines were taken');
  assert.equal(await evaluate("document.querySelector('[data-prompt-suggestion]').hidden"),true,'and the card goes away');
  /* an offer for one game goes when another is bound */
- await evaluate("window.__tomoyoChinese.workPromptSuggestion({key:'work-1',lines:['- x']})");assert.equal(await evaluate("document.querySelector('[data-prompt-suggestion]').hidden"),false);
- await evaluate('window.__tomoyoChinese.workTranslationPrompt("work-2","")');assert.equal(await evaluate("document.querySelector('[data-prompt-suggestion]').hidden"),true,'another game: the old offer is gone');
+ await evaluate("window.__megulitChinese.workPromptSuggestion({key:'work-1',lines:['- x']})");assert.equal(await evaluate("document.querySelector('[data-prompt-suggestion]').hidden"),false);
+ await evaluate('window.__megulitChinese.workTranslationPrompt("work-2","")');assert.equal(await evaluate("document.querySelector('[data-prompt-suggestion]').hidden"),true,'another game: the old offer is gone');
 });

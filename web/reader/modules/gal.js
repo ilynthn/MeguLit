@@ -713,7 +713,7 @@
      A pending offer for another game goes. */
   bridge.workTranslationPrompt=(key,prompt)=>{const sameGame=key===bridge.workPromptKey;bridge.workPromptKey=key;
    if(bridge.promptOffer&&bridge.promptOffer.key!==key)bridge.promptOffer=null;bridge.renderPromptOffer?.();
-   const box=document.querySelector('.tomoyo-cn-dialog[open] [name=galTranslationPrompt]');
+   const box=document.querySelector('.megulit-cn-dialog[open] [name=galTranslationPrompt]');
    /* unsaved: the box differs from the last prompt the host sent (the form's live preview copies typing into preferences) */
    const sent=bridge.workPromptSent;bridge.workPromptSent=String(prompt||'');
    if(sameGame&&box&&sent!==undefined&&box.value.trim()!==sent.trim())return;
