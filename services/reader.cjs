@@ -649,7 +649,7 @@ class Reader{
   if(action==='markSentence'){if(!this.sentenceMarks)throw Error('SENTENCE_EXPIRED');return this.sentenceMarks.mark(this.root,this.gameId,args);}
   if(action==='load')return config;
   if(action==='configure'){atomic(path.join(this.folder,'v4-preferences.json'),{...readJSON(path.join(this.folder,'v4-preferences.json')),...require('../core/v4-config.cjs').cleanV4(args)});const current=this.runtime.config();this.immersion?.configure(current);this.sendDialogConfig(current);this.gal?.setGameAudio(current.ankiGameMedia!==false);return current;}
-  const mapped={modelStatus:'model_status',modelDownload:'model_download',modelCancel:'model_cancel',runtimeDownload:'runtime_download',runtimeCancel:'runtime_cancel',speakers:'speakers',speakersCached:'speakers_cached',preview:'speech_preview'};
+  const mapped={localModels:'local_models',modelStatus:'model_status',modelDownload:'model_download',modelCancel:'model_cancel',runtimeDownload:'runtime_download',runtimeCancel:'runtime_cancel',speakers:'speakers',speakersCached:'speakers_cached',preview:'speech_preview'};
   if(mapped[action])return this.runtime.call({action:mapped[action],...args});
   if(action==='backgroundGet'){const image=require('./assets.cjs').get(this.root,args.slot==='game'?'panels':'home');if(image||args.slot==='game')return {image};
    /* The home page shows its built-in background when none is chosen; the in-game panels follow the home background, so

@@ -220,6 +220,20 @@
       field('transparent').checked = !!window.__tomoyoMode?.isTranslation();
       field('transparent').disabled = true;
       const provider = field('provider').value, eng = ENG[provider], useGPT = provider === 'gpt' || !!eng?.editable, llm = ['gpt','deepseek'].includes(provider) || eng?.kind === 'llm'; { const list = dialog.querySelector('#megulit-reader-model-list'); if (list) list.replaceChildren(...(Array.isArray(eng?.models) ? eng.models : (window.__tomoyoModelLists || {})[provider] || []).map(name => Object.assign(document.createElement('option'), { value: name }))); }
+      /* 2026-11-29 模型名 for a model on this computer (services/runtime.cjs local_models), as on the settings page: MeguLit's own
+         server needs none and says what it runs; Ollama / LM Studio list theirs; a server that does not answer is named */
+      if (['sakura','llamacpp','ollama','lmstudio'].includes(provider) && bridge.v4Request) { const ask = (dialog.__modelAsk = (dialog.__modelAsk || 0) + 1), modelField = field('model');
+        let note = modelField.closest('label').querySelector('small.model-note'); if (!note) { note = document.createElement('small'); note.className = 'model-note'; modelField.closest('label').append(note); }
+        const lang = (document.documentElement.lang || 'zh').slice(0, 2), t = { zh:{ managed:'由 MeguLit 管理，无需填写。', loaded:f => '当前加载：' + f, idle:'服务未启动，翻译时自动启动', count:n => '本地服务有 ' + n + ' 个模型，点输入框可以选', none:o => '连不上本地服务（' + o + '），请先启动 ' + (provider === 'ollama' ? 'Ollama' : provider === 'lmstudio' ? 'LM Studio 的服务器' : '本地模型服务') },
+          en:{ managed:'Managed by MeguLit; nothing to enter. ', loaded:f => 'Loaded now: ' + f, idle:'Not running; it starts when translating', count:n => 'The local server has ' + n + ' models; click the field to pick one', none:o => 'Cannot reach the local server (' + o + '); start ' + (provider === 'ollama' ? 'Ollama' : provider === 'lmstudio' ? 'the LM Studio server' : 'your local model server') + ' first' },
+          ja:{ managed:'MeguLit が管理するため入力不要です。', loaded:f => '読み込み中のモデル：' + f, idle:'停止中です。翻訳時に自動起動します', count:n => 'ローカルサーバーに ' + n + ' 個のモデルがあります。入力欄から選べます', none:o => 'ローカルサーバー（' + o + '）に接続できません。先に ' + (provider === 'ollama' ? 'Ollama' : provider === 'lmstudio' ? 'LM Studio のサーバー' : 'ローカルモデルのサーバー') + ' を起動してください' } }[lang] || null;
+        bridge.v4Request('localModels', { provider, baseUrl: field('baseUrl').value }).then(r => { if (ask !== dialog.__modelAsk || !t) return;
+          if (r?.managed) { modelField.readOnly = true; note.textContent = t.managed + (r.running && r.loaded ? t.loaded(r.loaded) : t.idle); return; }
+          modelField.readOnly = false; if (!r?.reachable) { let o = field('baseUrl').value; try { o = new URL(o).origin; } catch {} note.textContent = t.none(o); return; }
+          const list = dialog.querySelector('#megulit-reader-model-list'); if (list) list.replaceChildren(...r.models.map(name => Object.assign(document.createElement('option'), { value: name })));
+          if (!modelField.value.trim() && r.loaded) { modelField.value = r.loaded; modelField.dispatchEvent(new Event('input', { bubbles: true })); }
+          note.textContent = r.loaded ? t.loaded(r.loaded) : t.count(r.models.length);
+        }).catch(() => {}); } else { field('model').readOnly = false; const note = field('model').closest('label').querySelector('small.model-note'); if (note) note.textContent = ''; }
       dialog.querySelector('.tomoyo-cn-gpt').hidden = provider === 'google';
       field('baseUrl').closest('label').hidden = !useGPT;
       field('model').closest('label').hidden = !llm;
