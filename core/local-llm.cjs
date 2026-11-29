@@ -69,8 +69,9 @@ class LocalLlm{
  /* 2026-11-29 the request is told which model file MeguLit's server runs (options.localModel): Sakura and GalTransl models take
     different prompts (core/providers.cjs sakuraFamily). A server the user runs keeps what the user typed as the model name. */
  async ensure(options){
-  await this.ensureServer(options);
-  const target=this.local(options);if(target&&options&&this.server&&!this.server.exited&&this.server.port===target.port)options.localModel=this.server.model;
+  try{await this.ensureServer(options);}finally{
+  if(options){const target=this.local(options);
+  if(target&&this.server&&!this.server.exited&&this.server.port===target.port)options.localModel=this.server.model;else delete options.localModel;}}
  }
  async ensureServer(options){
   const target=this.local(options);if(!target)return;

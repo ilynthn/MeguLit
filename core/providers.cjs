@@ -26,14 +26,15 @@ function localEngine(provider, baseUrl) { if (ENGINES[provider]?.group === 'loca
 /* 2026-11-29 the Sakura engine serves two families with their own prompts: Sakura v1.0 (light novels) and GalTransl
    (Sakura-GalTransl, GalTransl v4), told apart by the model file the server runs (localModel, from core/local-llm.cjs) or the model
    name the user typed */
-function sakuraFamily(options) { return /galtransl/i.test(String(options.localModel || '') + ' ' + String(options.model || '')) ? 'galtransl' : 'sakura'; }
-/* the glossary both families take, one src->dst #note line each, from the game profile excerpt (core/game-memory.cjs): characters
-   whose name can stay as written in Chinese (no kana) or that have a Chinese rendering, terms that have one */
+function sakuraFamily(options) { return /galtransl/i.test(String(options.localModel || options.model || '')) ? 'galtransl' : 'sakura'; }
+/* the glossary both families take, one src->dst #note line each, from the game profile excerpt (core/game-memory.cjs): the characters
+   and terms that have a Chinese rendering. A name without one is left to the model: 佐々木->佐々木 would keep 々 (and 桜, 広) in the
+   Chinese line, where the model would otherwise write 佐佐木 */
 function sakuraGlossary(notes) {
   if (!notes) return [];
   const out = [];
   for (const c of notes.characters || []) {
-    const dst = c.zh || (/[぀-ヿ]/.test(c.name) ? '' : c.name);
+    const dst = c.zh;
     if (dst) out.push(c.name + '->' + dst + ' #' + ({ f:'女', m:'男' }[c.gender] || '') + '角色名');
   }
   for (const t of notes.terms || []) if (t.zh) out.push(t.ja + '->' + t.zh);
@@ -189,11 +190,15 @@ function createTranslationService(fetcher = fetch, environmentKey = '') {
     const extra=isLLM(options.provider)&&typeof options.translationPrompt==='string'?options.translationPrompt.trim():'';
     const appendPrompt=system=>extra?system+'\n\n'+(lang==='en'?'Per-game terminology and style preferences (apply within the rules above):':'本作品的用词和风格偏好（在上述规则内使用）：')+'\n'+extra:system;
     /* Sakura and GalTransl: the profile as their glossary; GalTransl also takes the previous translations as its history (the
-       card suggests 7 to 10 lines) */
+       card: the previous round's translations; the last ten lines at most) */
     const sakura = options.provider === 'sakura' ? { family:sakuraFamily(options), glossary:[], history:[] } : null;
     if (sakura) {
-      if (options.gameMemory && memoryTokens > 0) sakura.glossary = sakuraGlossary(memory.excerpt(options.gameMemory, text, history.slice(-11, -1).map(h=>h.source), memoryTokens, { lang:'zh' }));
-      if (sakura.family === 'galtransl' && options.contextEnabled !== false && !options.detached) sakura.history = history.slice(0,-1).filter(h=>h.translation&&!sameSentence(h.source,text)).slice(-10).map(h=>String(h.translation).replace(/\r?\n/g,' '));
+      /* the model runs on this computer, so the glossary costs nothing: it does not follow memoryTokens (the saver preset, or the
+         one-time move that turned the profile off for users who had context translation off) */
+      if (options.gameMemory) sakura.glossary = sakuraGlossary(memory.excerpt(options.gameMemory, text, history.slice(-11, -1).map(h=>h.source), memory.EXCERPT.tokens, { lang:'zh' }));
+      /* the lines just before this one (not translations from far back when the recent ones have none: lines shown from a fan
+         translation or the script cache are never translated here) */
+      if (sakura.family === 'galtransl' && options.contextEnabled !== false && !options.detached) sakura.history = history.slice(-11,-1).filter(h=>h.translation&&!sameSentence(h.source,text)).map(h=>String(h.translation).replace(/\r?\n/g,' '));
     }
     const cacheKey = JSON.stringify([options.provider, base, model, options.region, fingerprint, text, context, lang, extra, notes, sakura]);
     if (cache.has(cacheKey)) return cache.get(cacheKey);
