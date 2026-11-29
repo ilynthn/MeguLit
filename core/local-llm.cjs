@@ -66,7 +66,13 @@ class LocalLlm{
  pick(target){const installed=this.models.status().models.filter(m=>m.installed);if(!installed.length)return null;
   const named=installed.find(m=>m.id===target.model||m.file===target.model);if(named)return named;
   for(const id of ORDER[target.provider]){const m=installed.find(x=>x.id===id);if(m)return m;}return installed[0];}
+ /* 2026-11-29 the request is told which model file MeguLit's server runs (options.localModel): Sakura and GalTransl models take
+    different prompts (core/providers.cjs sakuraFamily). A server the user runs keeps what the user typed as the model name. */
  async ensure(options){
+  await this.ensureServer(options);
+  const target=this.local(options);if(target&&options&&this.server&&!this.server.exited&&this.server.port===target.port)options.localModel=this.server.model;
+ }
+ async ensureServer(options){
   const target=this.local(options);if(!target)return;
   if(this.server&&this.server.port===target.port&&await this.alive(target.origin))return;
   if(!this.server&&(await this.owner(target))==='user')return; // the user's own server
