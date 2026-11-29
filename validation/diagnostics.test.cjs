@@ -20,6 +20,23 @@ test('scrub replaces user name, profile paths and e-mails but keeps hook codes',
  assert.match(out,/C:\\Users\\Public\\Documents/);
 });
 
+test('Naninovel drop metadata is exported with the local text preview removed', t => {
+ const {root,db}=fixture(t);
+ const file=path.join(root,'logs','hook-diagnostics.log');
+ const metadata={setter:'TMP_Text:set_text',component:12,gameAssemblyRvas:'123,456',length:28,lines:2};
+ const line='2026-11-01T10:02:01.0000000Z naninovel-drop '+JSON.stringify(metadata);
+ const privateText='未公開の本文\r\n"}\t機密';
+ fs.appendFileSync(file,line+'\tpreview='+JSON.stringify(privateText)+'\r\n');
+
+ for(const bundle of [diag.build(root,db,'a',{who,now:new Date('2026-11-01T12:00:00Z')}),diag.buildAll(root,db,{who})]){
+  const logs=diag.zipEntries(fs.readFileSync(bundle.path)).find(entry=>entry.name==='logs/hook-diagnostics.log');
+  assert.ok(logs.data.toString('utf8').split('\n').includes(line));
+  assert.doesNotMatch(logs.data.toString('utf8'),/未公開|機密|preview=/);
+ }
+ assert.ok(fs.readFileSync(file,'utf8').includes(JSON.stringify(privateText)),'the excerpt stays in the local log');
+ db.close();
+});
+
 test('run windows follow launches and stop at the next game',()=>{
  const t=Date.parse('2026-11-01T10:00:00Z'),e=(gameId,stage,min)=>({gameId,stage,at:t+min*60000});
  const w=diag.runWindows([e('a','launch-request',0),e('a','new-window-ready',1),e('b','launch-request',30),e('a','launch-request',60)],'a',t+90*60000);

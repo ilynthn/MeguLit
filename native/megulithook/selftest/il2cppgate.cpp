@@ -30,6 +30,9 @@ extern "C" __declspec(noinline) void __cdecl Setter(const void *self, const Fake
   Il2cppDraw::Regs r{};
 #endif
   Il2cppDraw::Observe((uintptr_t)_ReturnAddress(), (uintptr_t)_AddressOfReturnAddress(), r, self, s, "tmp");
+  if (s && s->length)
+    Il2cppDraw::ObserveDropped((uintptr_t)Setter, 0x24, 0, (uintptr_t)_ReturnAddress(),
+                              (uintptr_t)_AddressOfReturnAddress(), r, self, s->chars, s->length);
 }
 extern "C" __declspec(noinline) void __cdecl Adapter(const void *self, const FakeString *s) { Setter(self, s); volatile int k = 0; (void)k; }
 extern "C" __declspec(noinline) void __cdecl Write(const FakeString *s) { Adapter(&Component, s); volatile int k = 1; (void)k; }
@@ -75,6 +78,22 @@ int main(int argc, char **argv) {
   Check(CountOf("ev=text role=system kind=tmp") >= 1, "a menu: system");
   Check(CountOf("text=\xe7\xa7\x81\xe3\x81\xae\xe5\x90\x8d\xe3\x81\xaf") == 1, "the same text on the same object once (UTF-8)");
   Check(CountOf("ev=clear") == 1, "an empty string is a clear");
+  Check(CountOf("MeguLit_NANINOVEL_DROP") == 0, "no drop metadata before the Naninovel printer is installed");
+  Ready = 0;
+  DropPrinter.store((uintptr_t)Write);
+  auto dropped = Str(L"abc");
+  for (int i = 0; i < 6; i++) Setter(i % 2 ? &Other : &Component, &dropped);
+  Check(CountOf("MeguLit_NANINOVEL_DROP") == 5, "drop metadata uses a shared setter allowance with draw.roles off");
+  Check(CountOf(":24:0 3 e71fa2190541574b 1 ") == 3 &&
+        CountOf(":24:0 3 e71fa2190541574b 2 ") == 2, "drop metadata has the signature and stable component IDs");
+  Check(CountOf(" 1 -") == 0 && CountOf(" 2 -") == 0, "drop metadata includes a module-relative caller");
+  int component = 0;
+  for (int i = 0; i < 5; i++) Check(ReserveDrop(1, nullptr, component, 100), "reserve a sample within the minute");
+  Check(!ReserveDrop(1, nullptr, component, 60099) && ReserveDrop(1, nullptr, component, 60100),
+        "the setter's allowance renews after a rolling minute");
+  for (int i = DropSamples.load(); i < DropSessionLimit; i++) ReserveDrop((uintptr_t)(2 + i), nullptr, component, 100);
+  Check(DropSamples.load() == DropSessionLimit && !ReserveDrop(301, nullptr, component, 120000),
+        "drop metadata stops at the session cap");
   for (auto &l : Lines) printf("  %s\n", l.c_str());
   if (argc > 1) { FILE *f = fopen(argv[1], "wb"); if (f) { for (auto &l : Lines) fprintf(f, "%s\n", l.c_str()); fclose(f); } }
   printf("il2cpp draw runtime: %d failure(s)\n", Failures);
