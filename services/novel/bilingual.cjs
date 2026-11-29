@@ -6,7 +6,7 @@ const path = require('node:path');
 const { isMainThread, parentPort, Worker, workerData } = require('node:worker_threads');
 const { languageOf } = require('./editions.cjs');
 
-const version = 2;
+const version = 3;
 const han = /\p{Script=Han}/u;
 const { standard } = require('./forms.cjs');
 
@@ -28,17 +28,75 @@ function features(value) {
 
 const editorialHeading = /^\s*(?:(?:[【［（(「]\s*)?(?:(?:追加的|附加的)?[译譯]者(?:的)?[话話]|译者序|譯者序|译后记|譯後記|译者注|譯者註|译注|譯註|校对注|校對註|汉化组(?:注|的话|后记)|漢化組(?:註|的話|後記)|翻译组(?:注|的话)|翻譯組(?:註|的話))(?=\s|[:：】］）)」]|$)|(?:转载请(?:注明|保留)|轉載請(?:註明|保留)|仅供(?:学习|交流)|僅供(?:學習|交流)))/u;
 const enclosedNote = /[（(【\[]\s*(?:译者注|譯者註|译注|譯註|汉化组注|漢化組註)\s*[:：][^）)】\]\n]*[）)】\]]/gu;
+const brackets = new Map(['「」', '『』', '“”', '‘’', '«»', '（）', '()', '【】', '［］', '[]', '〈〉', '《》', '""'].map(pair => [...pair]));
+const dialogueOpen = /^[「『“‘«"]/u;
+
+function enclosedRanges(text) {
+  const stack = [];
+  const ranges = [];
+  for (let index = 0; index < text.length; index++) {
+    const char = text[index];
+    const top = stack.at(-1);
+    if (top?.close === char) {
+      ranges.push([stack.pop().start, index + 1]);
+    } else if (brackets.has(char)) {
+      stack.push({ start: index, close: brackets.get(char) });
+    }
+  }
+  ranges.sort((a, b) => a[0] - b[0]);
+  return ranges.reduce((outer, range) => {
+    if (!outer.length || range[0] >= outer.at(-1)[1]) outer.push(range);
+    return outer;
+  }, []);
+}
+
+function outsideRanges(cuts, ranges) {
+  let index = 0;
+  return cuts.filter(cut => {
+    while (ranges[index]?.[1] <= cut) index++;
+    return !ranges[index] || cut <= ranges[index][0];
+  });
+}
+
+function translatedParagraphs(paragraphs) {
+  const joined = paragraphs.filter(text => !editorialHeading.test(text)).map(text => text.replace(enclosedNote, '')).join('\n');
+  const breaks = outsideRanges(Array.from(joined.matchAll(/\n/g), match => match.index), enclosedRanges(joined));
+  const lines = [];
+  let start = 0;
+  for (const end of [...breaks, joined.length]) {
+    lines.push(joined.slice(start, end).replaceAll('\n', ''));
+    start = end + 1;
+  }
+  return lines;
+}
+
+function sentenceSpans(paragraph, segmenter, translated) {
+  const ranges = enclosedRanges(paragraph);
+  const cuts = [...segmenter.segment(paragraph)].map(({ index }) => index);
+  if (translated) {
+    for (const [start, end] of ranges) {
+      if (dialogueOpen.test(paragraph[start]) && !paragraph.slice(0, start).trim() &&
+          /^\s*[^\s\p{P}]/u.test(paragraph.slice(end))) cuts.push(end);
+    }
+  }
+  const starts = outsideRanges([...new Set(cuts)].sort((a, b) => a - b), ranges);
+  return starts.map((start, i) => {
+    const segment = paragraph.slice(start, starts[i + 1]);
+    const text = segment.trim();
+    const index = start + segment.length - segment.trimStart().length;
+    return { text, index };
+  });
+}
 
 function units(chapters, locale) {
   const segmenter = new Intl.Segmenter(locale, { granularity: 'sentence' });
   const translated = locale === 'zh';
   return chapters.flatMap(chapter => {
     if (translated && editorialHeading.test(chapter.title || '')) return [];
-    return chapter.paragraphs.flatMap((paragraph, paragraphIndex) => {
-      if (translated && editorialHeading.test(paragraph)) return [];
-      const spans = [...segmenter.segment(translated ? paragraph.replace(enclosedNote, '') : paragraph)];
-      return spans.flatMap(({ segment, index }, i) => {
-        const text = segment.trim();
+    const paragraphs = translated ? translatedParagraphs(chapter.paragraphs) : chapter.paragraphs;
+    return paragraphs.flatMap((paragraph, paragraphIndex) => {
+      const spans = sentenceSpans(paragraph, segmenter, translated);
+      return spans.flatMap(({ text, index }, i) => {
         if (!text || (translated && editorialHeading.test(text))) return [];
         const normalized = text.normalize('NFKC');
         return [{
@@ -239,13 +297,14 @@ if (!isMainThread) {
   const { root, source, target } = workerData;
   try {
     const chapters = align(readChapters(root, source), readChapters(root, target));
+    const result = { chapters };
     if (Object.keys(chapters).length) {
       fs.mkdirSync(path.dirname(workerData.cache), { recursive: true });
       const temp = workerData.cache + '.' + process.pid + '.tmp';
-      fs.writeFileSync(temp, JSON.stringify(chapters));
+      fs.writeFileSync(temp, JSON.stringify(result));
       fs.renameSync(temp, workerData.cache);
     }
-    parentPort.postMessage(chapters);
+    parentPort.postMessage(result);
   } catch { parentPort.postMessage({}); }
 }
 
@@ -289,7 +348,7 @@ async function chapter(db, root, id, index) {
   const pending = prepare(db, root, id);
   if (!pending) return { available: false, sentences: {} };
   const value = await pending;
-  return { available: true, sentences: value[Number(index)] || {} };
+  return { available: true, sentences: value.chapters?.[Number(index)] || {} };
 }
 
 module.exports = { align, chapter, prepare };

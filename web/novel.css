@@ -1252,6 +1252,7 @@
   color: var(--g-t1);
   font-family: var(--nr-font, serif);
 }
+.novel-reader .nr-pop { z-index: 6; max-width: calc(100% - 24px); box-sizing: border-box; }
 .nr-pop .nr-pop-body { max-height: 260px; overflow: auto; }
 .nr-pop .rd-pop-head { position: relative; padding-right: 24px; }
 .nr-pop .rd-pop-head strong { color: var(--g-t1); }
@@ -1494,6 +1495,7 @@ body.nv-reading-body {
 .nr-menu-row svg { color: var(--nr-accent-ui); }
 .nr-menu-trio { display: grid; grid-template-columns: repeat(3, 1fr); gap: 5px; }
 .nr-menu-trio .nr-menu-tool { justify-content: center; }
+.nr-reader-ui .nr-menu-tool:disabled { color: var(--nr-muted-ui); opacity: .45; cursor: default; background: var(--nr-chip); }
 .nr-reader-ui .nr-panel {
   top: auto;
   right: clamp(14px, 2.7vw, 40px);

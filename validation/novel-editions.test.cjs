@@ -99,6 +99,25 @@ test('本地双语保留缺少共同汉字的对话并跳过汉化组附加内�
   });
 });
 
+test('引号和括号内部的标点不会把半句译文配到下一段', () => {
+  const original = [{ idx: 0, paragraphs: [
+    '「いや！　そこまで仲良くないし」',
+    '勢いよく言い放った。廊下の奥から足音が近づいた。',
+    '手帳（本当に手帳なのか？　妙な模様だ）を閉じた。',
+    '玄関の窓から雨粒が見えた。'
+  ] }];
+  const dialogue = '「什么！？我才不要！我们还没那么熟。」';
+  const note = '他合上了手账（真的是手账吗？图案也太奇怪了）。';
+  for (const lines of [[dialogue + '他脱口而出。', '走廊深处传来脚步声。'],
+    ['「什么！？我才不要！', '我们还没那么熟。」他脱口而出。', '走廊深处传来脚步声。']]) {
+    const sentences = align(original, [{ idx: 0, paragraphs: [...lines, note, '玄关的窗外能看见雨滴。'] }])[0];
+    assert.equal(sentences['0:0'], dialogue);
+    assert.equal(Object.entries(sentences).filter(([key]) => key.startsWith('1:')).map(([,text]) => text).join(''),
+      '他脱口而出。走廊深处传来脚步声。');
+    assert.equal(sentences['2:0'], note);
+  }
+});
+
 test('发现结果保持各版本独立，后台注入的别名不把独立短篇、未标卷和前后册串在一起', () => {
   const { attachEditionAliases } = require('../services/novel/editions.cjs');
   const original = { id: 'ja', title: '時計塔 Vol. 2 上巻', language: 'japanese', author: '作家' };

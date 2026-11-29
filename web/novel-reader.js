@@ -59,6 +59,7 @@ export async function openReader(host, ctx) {
   let bookLang = '';
   let segmenter;
   let lookupCard = null;
+  let sentencePanelPosition = null;
   let lookupRequest = 0;
   let selection = null;
   let drag = null;
@@ -143,7 +144,7 @@ export async function openReader(host, ctx) {
     root.style.setProperty('--nr-ink', paper.ink);
     root.style.setProperty('--nr-rule', paper.rule);
     applyType(root, prefs, bookLang);
-    root.dataset.bilingual = String(prefs.bilingual);
+    root.dataset.bilingual = String(bilingualEnabled());
     syncChrome();
     /* 供 CSS 给承载层上色，接缝处不会透出背景图 */
     document.documentElement.style.setProperty('--nv-paper', paper.paper);
@@ -154,8 +155,9 @@ export async function openReader(host, ctx) {
     root.dataset.uiTheme = ['dark', 'light'].includes(prefs.chrome) ? prefs.chrome
       : document.documentElement.dataset.theme === 'light' ? 'light' : 'dark';
     const language = menu.querySelector('[data-reader-action="language"]');
-    language.setAttribute('aria-pressed', String(prefs.bilingual));
-    language.title = prefs.bilingual ? labels.singleLang : labels.dualLang;
+    language.disabled = !allowsBilingual();
+    language.setAttribute('aria-pressed', String(bilingualEnabled()));
+    language.title = bilingualEnabled() ? labels.singleLang : labels.dualLang;
     language.setAttribute('aria-label', language.title);
   }
 
@@ -661,7 +663,7 @@ export async function openReader(host, ctx) {
     attachedPictures.clear();
     const template = document.createElement('template');
     template.innerHTML = markup;
-    if (prefs.bilingual) putTranslations(template.content.querySelectorAll('[data-nr-translation]'));
+    if (bilingualEnabled()) putTranslations(template.content.querySelectorAll('[data-nr-translation]'));
     body.replaceChildren(template.content);
     body.scrollTop = 0;
     layout();
@@ -716,7 +718,10 @@ export async function openReader(host, ctx) {
     if ((!showRuby() && !/^(?:ja|jpn)/i.test(bookLang)) || !prepared.data.paragraphs.some(Boolean)) return;
     if (!prepared.rich) {
       prepared.rich = loadRuby(prepared.data.idx).then(annotations => {
-        if (annotations && alive) return chapterMarkup(prepared.data, annotations);
+        if (annotations && alive) {
+          prepared.ruby = annotations.paragraphs;
+          return chapterMarkup(prepared.data, annotations);
+        }
         prepared.rich = null;
         return null;
       });
@@ -725,7 +730,7 @@ export async function openReader(host, ctx) {
       if (!markup || !alive || currentChapter !== prepared || prepared.markup === markup) return;
       function apply() {
         if (!alive || currentChapter !== prepared || prepared.markup === markup) return;
-        if (turningChapter || (panel && panel !== 'type') || lookupCard || drag || performance.now() - lastTurnAt < 450) {
+        if (turningChapter || (panel && panel !== 'type' && panel !== 'custom') || lookupCard || drag || performance.now() - lastTurnAt < 450) {
           rubyTimer = setTimeout(apply, 450);
           return;
         }
@@ -804,6 +809,8 @@ export async function openReader(host, ctx) {
     if (!alive) return;
     bookLang = detail.book.languages || '';
     root.dataset.ruby = showRuby() ? 'on' : 'off';
+    root.dataset.bilingual = String(bilingualEnabled());
+    syncChrome();
     applyType(root, prefs, bookLang);
     booted = true;
     await loadChapter(chapterIdx, charOffset, startPage);
@@ -849,6 +856,14 @@ export async function openReader(host, ctx) {
     }, 1000);
   }
 
+  function allowsBilingual() {
+    return !/^(?:zh|chi|zho|cmn|chinese|中文|汉语|漢語|简体中文|繁體中文)(?:[-_\s]|$)/i.test(bookLang.trim());
+  }
+
+  function bilingualEnabled() {
+    return allowsBilingual() && prefs.bilingual;
+  }
+
   function hasLocalEdition() {
     return /^(?:ja|jpn)/i.test(bookLang) && detail?.editions?.some(edition =>
       /^(?:zh|chi|zho|cmn)/i.test(edition.languages) && ['epub', 'txt'].includes(edition.format));
@@ -875,7 +890,7 @@ export async function openReader(host, ctx) {
   }
 
   function putTranslations(nodes = body.querySelectorAll('[data-nr-translation]')) {
-    if (!prefs.bilingual || !chapter) return false;
+    if (!bilingualEnabled() || !chapter) return false;
     const mode = translationMode();
     const edition = mode === 'edition';
     const aligned = currentChapter?.aligned;
@@ -958,7 +973,7 @@ export async function openReader(host, ctx) {
   function queueTranslationPaint(source, mode, apply) {
     clearTimeout(translationPaintTimer);
     function commit() {
-      if (!alive || !prefs.bilingual || chapter !== source || translationMode() !== mode) return;
+      if (!alive || !bilingualEnabled() || chapter !== source || translationMode() !== mode) return;
       if (performance.now() - lastTurnAt < 380 || turningChapter || drag || lookupCard || (panel && panel !== 'custom')) {
         translationPaintTimer = setTimeout(commit, 180);
         return;
@@ -969,25 +984,25 @@ export async function openReader(host, ctx) {
   }
 
   function requestLocalPaint() {
-    if (!prefs.bilingual || !localMode() || !hasLocalEdition() || !currentChapter) return;
+    if (!bilingualEnabled() || !localMode() || !hasLocalEdition() || !currentChapter) return;
     const source = chapter;
     const prepared = currentChapter;
     if (prepared.aligned && appliedLocal === prepared.aligned) return;
     void loadLocal(prepared).then(() => {
-      if (!alive || !prefs.bilingual || !localMode() || currentChapter !== prepared || appliedLocal === prepared.aligned) return;
+      if (!alive || !bilingualEnabled() || !localMode() || currentChapter !== prepared || appliedLocal === prepared.aligned) return;
       queueTranslationPaint(source, 'edition', () => putTranslations());
     });
   }
 
   function scheduleTranslation() {
     clearTimeout(translateTimer);
-    if (!prefs.bilingual || !chapter || !alive || localMode()) return;
+    if (!bilingualEnabled() || !chapter || !alive || localMode()) return;
     translateTimer = setTimeout(translateVisible, 335);
   }
 
   async function translateVisible() {
     const mode = translationMode();
-    if (!prefs.bilingual || !chapter || !alive || mode === 'edition' || machinePending.has(mode)) return;
+    if (!bilingualEnabled() || !chapter || !alive || mode === 'edition' || machinePending.has(mode)) return;
     const source = chapter;
     const requestedPage = page;
     const missing = visibleParagraphs().map(({ paragraph }) => {
@@ -996,7 +1011,7 @@ export async function openReader(host, ctx) {
     }).filter(item => item.text && !translations.has(item.key)).slice(0, 6);
     if (!missing.length) return;
     machinePending.add(mode);
-    const stillSelected = () => alive && prefs.bilingual && translationMode() === mode;
+    const stillSelected = () => alive && bilingualEnabled() && translationMode() === mode;
     let received = false;
     try {
       const result = await api('daily_translate', { texts: missing.map(entry => entry.text), target: machineTarget(), reader: 'novel', mode,
@@ -1223,7 +1238,8 @@ export async function openReader(host, ctx) {
       panelEl.innerHTML = typePanel(prefs, bookLang, locale, esc);
       bindType({ prefs, bookLang, locale, esc, panelEl, save: () => savePrefs(prefs), apply: system => applyType(root, prefs, bookLang, system), relayout: () => relayout(), back: () => drawer('type') });
     } else if (kind === 'custom') {
-      panelEl.innerHTML = readerCustomSettings(translationMode(), labels, esc);
+      panelEl.innerHTML = readerCustomSettings(translationMode(), labels, w, esc, showRuby(), allowsBilingual());
+      bindRubySwitch();
       panelEl.querySelector('.nr-custom-back').onclick = () => drawer('type');
       const options = panelEl.querySelectorAll('[data-setting="translationSource"]');
       for (const option of options) {
@@ -1234,7 +1250,7 @@ export async function openReader(host, ctx) {
           savePrefs(prefs);
           reportedTranslationError = undefined;
           for (const choice of options) choice.setAttribute('aria-pressed', String(choice === option));
-          if (!prefs.bilingual) return;
+          if (!bilingualEnabled()) return;
           if (changed) {
             clearTimeout(translationPaintTimer);
             withParagraphAnchor(() => putTranslations());
@@ -1245,7 +1261,7 @@ export async function openReader(host, ctx) {
         };
       }
     } else {
-      panelEl.innerHTML = readerSettings(prefs, PAPERS, labels, w, esc, showRuby());
+      panelEl.innerHTML = readerSettings(prefs, PAPERS, labels, w, esc);
       bindTypeset();
     }
     const close = document.createElement('button');
@@ -1261,8 +1277,10 @@ export async function openReader(host, ctx) {
 
   function closeLookup() {
     ++lookupRequest;
+    stopAudio();
     lookupCard?.remove();
     lookupCard = null;
+    sentencePanelPosition = null;
     clearHit();
   }
 
@@ -1294,6 +1312,7 @@ export async function openReader(host, ctx) {
       box.style.cssText = `left:${rect.left - paper.left}px;top:${rect.top - paper.top}px;width:${rect.right - rect.left}px;height:${rect.bottom - rect.top}px`;
       return box;
     }));
+    if (sentencePanelPosition) placePanel(lookupCard, sentencePanelPosition.x, sentencePanelPosition.y, boxes);
   }
 
   function drawSelection(pieces, text) {
@@ -1321,15 +1340,14 @@ export async function openReader(host, ctx) {
     return { text: body, start, end };
   }
 
-  /* 一次只播一条：连点或事件重入时先停掉上一条，避免"读两遍" */
-  let speaking = false;
-  let currentAudio = null;
+  const speechPreviewLimit = 200; // speech_preview 校验 UTF-16 长度
+  let speechPlayback = null;
   /* 合成结果按文本缓存：同一个词第二次点立刻出声，不用再等引擎 */
   const clipCache = new Map();
 
   function stopAudio() {
-    try { currentAudio?.pause(); } catch { /* ignore */ }
-    currentAudio = null;
+    speechPlayback?.abort();
+    speechPlayback = null;
   }
 
   async function clipFor(phrase) {
@@ -1344,45 +1362,118 @@ export async function openReader(host, ctx) {
     return url;
   }
 
+  function speechParts(text) {
+    let rest = String(text || '').trim();
+    if (rest.length <= speechPreviewLimit) return rest ? [rest] : [];
+    const parts = [];
+    const graphemes = new Intl.Segmenter(undefined, { granularity: 'grapheme' });
+    const words = new Intl.Segmenter(undefined, { granularity: 'word' });
+    while (rest.length > speechPreviewLimit) {
+      const limit = graphemes.segment(rest).containing(speechPreviewLimit).index ||
+        (/[\uD800-\uDBFF]/.test(rest[speechPreviewLimit - 1]) ? speechPreviewLimit - 1 : speechPreviewLimit);
+      const sample = rest.slice(0, limit);
+      const sentence = Array.from(sample.matchAll(/(?:[。！？!?…]+|\.(?=\s|$))[」』”’）】）》]*|\n+/g)).at(-1);
+      const sentenceEnd = sentence ? sentence.index + sentence[0].length : 0;
+      const pause = Array.from(sample.matchAll(/[、，,；;：:\s]+/g)).at(-1);
+      const pauseEnd = pause ? pause.index + pause[0].length : 0;
+      const wordEnd = words.segment(rest).containing(limit).index;
+      const cut = [sentenceEnd, pauseEnd, wordEnd, limit].find(end => end >= limit / 2);
+      parts.push(rest.slice(0, cut).trim());
+      rest = rest.slice(cut).trimStart();
+    }
+    if (rest) parts.push(rest);
+    return parts;
+  }
+
+  function playSpeechClip(source, signal) {
+    const audio = new Audio(source);
+    return new Promise((resolve, reject) => {
+      const finish = error => {
+        audio.removeEventListener('ended', ended);
+        audio.removeEventListener('error', failed);
+        signal.removeEventListener('abort', cancelled);
+        if (error) reject(error);
+        else resolve();
+      };
+      const ended = () => finish();
+      const failed = () => finish(Error('AUDIO_PLAYBACK_FAILED'));
+      const cancelled = () => { audio.pause(); finish(); };
+      audio.addEventListener('ended', ended, { once: true });
+      audio.addEventListener('error', failed, { once: true });
+      signal.addEventListener('abort', cancelled, { once: true });
+      audio.play().catch(finish);
+    });
+  }
+
   async function speak(text, button) {
-    const phrase = String(text || '').slice(0, 200);
-    if (!phrase || speaking) return;
-    speaking = true;
+    if (!alive || button?.disabled) return;
+    const parts = speechParts(text);
+    if (!parts.length) return;
     stopAudio();
+    const playback = new AbortController();
+    speechPlayback = playback;
+    const { signal } = playback;
     const label = button?.textContent;
     if (button) { button.disabled = true; button.textContent = w.generating; }
     try {
-      const audio = new Audio(await clipFor(phrase));
-      currentAudio = audio;
-      audio.addEventListener('ended', () => { if (currentAudio === audio) currentAudio = null; }, { once: true });
-      await audio.play();
+      let next = clipFor(parts[0]);
+      for (let index = 0; index < parts.length && !signal.aborted; index++) {
+        const source = await next;
+        if (signal.aborted) break;
+        if (button) button.textContent = label;
+        const playing = playSpeechClip(source, signal);
+        if (index + 1 < parts.length) {
+          next = clipFor(parts[index + 1]);
+          next.catch(() => {}); // 下一段提前合成，等当前音频结束后播放
+        }
+        await playing;
+      }
     } catch (error) {
-      toast(`${w.speakFailed} · ${String(error?.message || error)}`);
+      if (!signal.aborted) toast(`${w.speakFailed} · ${String(error?.message || error)}`);
     } finally {
-      speaking = false;
+      if (speechPlayback === playback) speechPlayback = null;
       if (button) { button.disabled = false; if (label) button.textContent = label; }
     }
   }
 
   /* 统一的面板骨架：结构与日报的 .rd-pop 一致，样式直接吃 daily.css */
   /* 面板定位：贴边时自动收回窗口内；内容异步变高后要再调一次 */
-  function placePanel(card, x, y) {
+  function placePanel(card, x, y, boxes = []) {
     if (!card?.isConnected) return;
     const rr = root.getBoundingClientRect();
+    const margin = 12;
+    card.style.maxHeight = Math.max(0, rr.height - margin * 2) + 'px';
     const w = card.offsetWidth || 332;
     const h = card.offsetHeight || 200;
-    const margin = 12;
-    const left = Math.min(Math.max(margin, x - rr.left - w / 2), Math.max(margin, rr.width - w - margin));
-    const top = Math.min(Math.max(margin, y - rr.top + 18), Math.max(margin, rr.height - h - margin));
+    const gap = 14;
+    const candidates = [];
+    if (boxes.length) {
+      const l = Math.min(...boxes.map(box => box.left));
+      const r = Math.max(...boxes.map(box => box.right));
+      const t = Math.min(...boxes.map(box => box.top));
+      const b = Math.max(...boxes.map(box => box.bottom));
+      candidates.push([x - w / 2, b + gap], [x - w / 2, t - h - gap],
+        [r + gap, y - h / 2], [l - w - gap, y - h / 2]);
+    }
+    candidates.push([x - w / 2, y + gap]);
+    let best;
+    for (const [cx, cy] of candidates) {
+      const left = Math.min(Math.max(margin, cx - rr.left), Math.max(margin, rr.width - w - margin));
+      const top = Math.min(Math.max(margin, cy - rr.top), Math.max(margin, rr.height - h - margin));
+      const x0 = rr.left + left, y0 = rr.top + top;
+      const overlap = boxes.reduce((area, box) => area +
+        Math.max(0, Math.min(x0 + w, box.right) - Math.max(x0, box.left)) *
+        Math.max(0, Math.min(y0 + h, box.bottom) - Math.max(y0, box.top)), 0);
+      if (!best || overlap < best.overlap) best = { left, top, overlap };
+      if (!overlap) break;
+    }
+    const { left, top } = best;
     card.style.left = Math.round(left) + 'px';
     card.style.top = Math.round(top) + 'px';
-    card.style.maxHeight = Math.max(180, rr.height - margin * 2) + 'px';
   }
 
   function buildPanel({ title, sub, body, actions, x, y }) {
     closeLookup();
-    const rootRect = root.getBoundingClientRect();
-    const width = 332;
     const card = document.createElement('div');
     card.className = 'rd-pop nr-pop rd-pop-in';
     card.innerHTML = `<div class="rd-pop-head"><strong>${esc(title)}</strong>${sub ? `<span>${esc(sub)}</span>` : ''}<button type="button" class="nr-pop-x" data-nr-close aria-label="${esc(w.close)}">×</button></div>
@@ -1500,24 +1591,61 @@ export async function openReader(host, ctx) {
     }
   }
 
+  function selectedTextWithoutRuby(pieces, prepared) {
+    const readings = prepared.ruby || prepared.data.ruby;
+    return pieces.map(({ para, start, end }) => {
+      const index = Number(para.dataset.i);
+      const text = prepared.data.paragraphs[index] || '';
+      const spans = readings?.[index]?.filter(([, to, , through]) => through > to);
+      if (!spans?.length) return text.slice(start, end);
+      const chars = [...text];
+      let from = [...text.slice(0, start)].length;
+      const to = from + [...text.slice(start, end)].length;
+      const parts = [];
+      for (const [, baseEnd, , through] of spans) {
+        if (through <= from) continue;
+        if (baseEnd >= to) break;
+        if (baseEnd > from) parts.push(chars.slice(from, baseEnd).join(''));
+        from = Math.min(to, through);
+      }
+      parts.push(chars.slice(from, to).join(''));
+      return parts.join('');
+    }).join('\n').trim();
+  }
+
   async function openSentencePanel(text, pieces, x, y, savedTranslation = '') {
     if (!text || !chapter) return;
+    const prepared = currentChapter;
     const { para, start } = pieces[0];
     const paraIndex = Number(para.dataset.i);
     const offsetOfRange = [...rawParagraph(para).slice(0, start)].length;
+    let plainText = selectedTextWithoutRuby(pieces, prepared) || text;
+    let translation = savedTranslation;
     const card = buildPanel({
       title: w.sentence,
       sub: '',
-      body: `<p class="nr-card-text">${esc(text)}</p><p class="nr-card-trans" data-nr-tr>${esc(savedTranslation || w.translating)}</p>`,
+      body: `<p class="nr-card-text">${esc(plainText)}</p><p class="nr-card-trans" data-nr-tr>${esc(translation || w.translating)}</p>`,
       actions: [`<button type="button" class="dl-btn" data-nr-speak>${esc(w.speak)}</button>`,
                 `<button type="button" class="dl-btn" data-nr-note>${esc(w.addNote)}</button>`],
       x, y
     });
+    sentencePanelPosition = { x, y };
     drawSelection(pieces, text);
     /* 先绑定：发音/摘录不用等翻译 */
-    let translation = savedTranslation;
+    const cleaned = !prepared.ruby && !prepared.data.ruby && text.includes('（') && prepared.rich
+      ? prepared.rich.then(() => {
+        plainText = selectedTextWithoutRuby(pieces, prepared) || text;
+        if (card.isConnected) {
+          card.querySelector('.nr-card-text').textContent = plainText;
+          refreshSelection();
+        }
+      }).catch(() => {}) : null;
     const tr = card.querySelector('[data-nr-tr]');
-    card.querySelector('[data-nr-speak]').onclick = event => speak(text, event.currentTarget);
+    card.querySelector('[data-nr-speak]').onclick = async event => {
+      const button = event.currentTarget;
+      if (cleaned) await cleaned;
+      if (card.isConnected) speak(plainText, button);
+    };
     card.querySelector('[data-nr-note]').onclick = async event => {
       const button = event.currentTarget;
       button.disabled = true;
@@ -1530,16 +1658,22 @@ export async function openReader(host, ctx) {
         toast(String(error?.message || error));
       }
     };
-    if (savedTranslation) return;
+    if (translation) return;
     try {
-      const result = await api('daily_translate', { texts: [text], target: locale === 'en' ? 'en' : 'zh' });
+      if (cleaned) await cleaned;
+      if (!card.isConnected) return;
+      const result = await api('daily_translate', { texts: [plainText], target: locale === 'en' ? 'en' : 'zh' });
       const list = Array.isArray(result) ? result : result?.texts;
       translation = String(list?.[0] || '').trim();
-      if (tr.isConnected) tr.textContent = translation || w.translationEmpty;
-      placePanel(card, x, y);
+      if (tr.isConnected) {
+        tr.textContent = translation || w.translationEmpty;
+        refreshSelection();
+      }
     } catch {
-      if (tr.isConnected) tr.textContent = w.translationFailed;
-      placePanel(card, x, y);
+      if (tr.isConnected) {
+        tr.textContent = w.translationFailed;
+        refreshSelection();
+      }
     }
   }
 
@@ -1601,7 +1735,7 @@ export async function openReader(host, ctx) {
   };
   document.addEventListener('fullscreenchange', onFullscreenChange);
 
-  function bindTypeset() {
+  function bindRubySwitch() {
     const ruby = panelEl.querySelector('[data-reader-ruby]');
     ruby.onclick = () => {
       const enabled = !showRuby();
@@ -1616,6 +1750,9 @@ export async function openReader(host, ctx) {
       savePrefs(prefs);
       if (enabled && currentChapter) applyRubyWhenIdle(currentChapter);
     };
+  }
+
+  function bindTypeset() {
     const slider = panelEl.querySelector('[data-reader-size]');
     const output = panelEl.querySelector('output');
     function setSize(value) {
@@ -1692,6 +1829,7 @@ export async function openReader(host, ctx) {
       closeMenu();
       setFullscreen(!fullscreen);
     } else if (action === 'language') {
+      if (!allowsBilingual()) return;
       withParagraphAnchor(() => {
         prefs.bilingual = !prefs.bilingual;
         applyPrefs();
@@ -1700,7 +1838,7 @@ export async function openReader(host, ctx) {
       clearTimeout(translationPaintTimer);
       requestLocalPaint();
       scheduleTranslation();
-      if (prefs.bilingual && localMode() && !hasLocalEdition()) toast(labels.noLocalTranslation);
+      if (bilingualEnabled() && localMode() && !hasLocalEdition()) toast(labels.noLocalTranslation);
       closeMenu();
     } else drawer(action);
   });
@@ -1870,6 +2008,7 @@ export async function openReader(host, ctx) {
   function exit() {
     if (!alive) return;
     alive = false;
+    stopAudio();
     clearTimeout(saveTimer);
     clearTimeout(queryTimer);
     clearTimeout(translateTimer);
