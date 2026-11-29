@@ -62,7 +62,7 @@ const BAR="(()=>{const r=document.querySelector('.field-search').getBoundingClie
 
 // Positions of the visible cards, sampled every frame for `ms`, in the page. With after=true the clock starts when the
 // view is replaced, so the old view's own motion (the drifting tracks) is not counted for the new one.
-const TRACK=(ms,after=false,fromCards=false)=>`window.__track=[];(()=>{let t0=performance.now(),armed=${!fromCards};const tick=()=>{
+const TRACK=(ms,after=false)=>`window.__track=[];(()=>{let t0=performance.now(),armed=true;const tick=()=>{
  const host=document.querySelector('#library-results');const cards=host?[...host.querySelectorAll('.library-card')].slice(0,40):[];
  if(!armed&&cards.length){armed=true;t0=performance.now();}if(!armed)return requestAnimationFrame(tick);const t=performance.now()-t0;
  window.__track.push({t,cards:cards.map(c=>{const r=c.getBoundingClientRect();return [Math.round(r.left*10)/10,Math.round(r.top*10)/10,Math.round(r.width*10)/10];})});
