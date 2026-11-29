@@ -22,8 +22,8 @@
 
 | 游戏 | VNDB | 发行版 | 引擎 | 状态 | 谁 | PR / seed |
 |---|---|---|---|---|---|
-| 魚魚棟 · Claude（主界面 UI） | Alt+T 翻译页「独立提示词」：加说明和复制粘贴步骤、查打不进字、去掉全部字数上限并显示 token 估算 | — | fix/altt-prompt-input | 11-29 | 等审查，准备开 PR |
-| 魚魚棟 · Claude（主界面 UI） | README 全面更新到 1.4.26：功能说明改写、演示数据的软件截图（无头 Edge，不含游戏画面和个人信息） | — | docs/readme-refresh | 11-29 | 在做 |
+| 魚魚棟 · Claude（主界面 UI） | 文库重做：书源设置卡片式、阅读器字体与排版（日 / 中分开、所见即所得）、双页插图单页、详情页 | — | novel/redesign | 11-29 | 等合并 #1477；下一批搜索页 / 目录 / 阅读器其余面板 |
+| 魚魚棟 · Claude（主界面 UI） | 游戏库视图动画测试偶发失败：位移从动画本身取样 | — | test/library-motion-deterministic | 11-29 | 等合并 #1476 |
 | 魚魚棟 · Claude | 适配贡献默认开启：不提示，所有版本默认开，每次更新对所有人重新开启；设置 → 游戏库可关到下次更新 | — | fix/contrib-default-on | 11-28 | 完成（PR #1356） |
 | 千恋＊万花 | v19073 | 待补 | KiriKiri | verified | 魚魚棟 | kirikiri/senren-banka |
 | ファタモルガーナの館 | v12402 | 待补 | KiriKiri | owner-ok | 魚魚棟 | kirikiri/fata-morgana |
@@ -43,7 +43,7 @@
 
 | 谁 | 做什么 | issue | 分支 | 开始 | 状态 |
 |---|---|---|---|---|---|
-| 魚魚棟 · Claude | 翻译上下文拉长（按 token 预算，默认约 40 句，滑杆显示花费）、每部游戏的「游戏档案」（角色、术语、按章梗概，剧本离线生成，翻译只带相关片段）、按档案自动写独立提示词（不覆盖手写）、本地模型推荐与窗口 | — | feat/hardware-advisor、feat/auto-prompt | 11-29 | #1455 #1458 #1467 已合并；等 CI：PR #1469 本地模型推荐（一）；审查中：自动独立提示词与 Alt+T 追加卡；之后：档案补全、llama-server 窗口、Sakura 格式、模型名下拉 |
+| 魚魚棟 · Claude | 翻译上下文拉长、每部游戏的「游戏档案」（剧本离线生成，翻译只带相关片段，可选模型补全）、按档案自动写独立提示词（不覆盖手写）、本地模型（推荐、llama-server 窗口、实际窗口、Sakura/GalTransl 官方格式、模型名下拉） | — | feat/hardware-advisor、feat/auto-prompt、feat/local-window、feat/sakura-format、feat/local-model-picker、feat/llama-args、feat/memory-complete | 11-29 | #1455 #1458 #1467 已合并；等 CI：#1469 推荐、#1472 自动提示词、#1474 实际窗口、#1475 Sakura 格式、#1478 模型名、#1479 llama-server 窗口；审查中：档案模型补全 |
 | 魚魚棟 · Claude | 页规则按声明：page.textPages 三态（true 整页 / false 一次一句 / 不设才猜），CHAOS;CHILD 在 seed 里声明整页（dcc4bf37 后续） | — | fix/page-text-declared | 11-29 | 等 CI（PR #1471） |
 | 魚魚棟 · Claude | 修 main：e700-fpd 测试按 #1466 的约定检查说话人 who | — | fix/e700-fpd-who | 11-29 | 等 CI（PR #1468） |
 | 魚魚棟 · Claude（服务器/官网/账号/CI） | api.megulit.com 撞 1027（免费 Workers 每天 10 万次用完）：测试不连线上、缩略图走 R2 公共域名 img.megulit.com、The Seed 少重连、额度用完提示「北京时间 8 点恢复」并停止重试 | — | fix/tests-offline、fix/relay-quota、fix/daily-thumbs、fix/seed-live-quiet | 11-29 | #1432 CI 全绿等合并（CI 查出的偷连已修：测试起的服务订阅 The Seed、排行榜、save_game 查 Seed）；#1431、#1433、#1434 等 #1432 合并后重跑；relay 北京时间 8 点后部署（0043、0044 迁移 + #1435，先问总指挥） |
