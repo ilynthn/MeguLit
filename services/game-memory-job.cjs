@@ -10,8 +10,11 @@ const path=require('node:path'),fs=require('node:fs'),crypto=require('node:crypt
 const {Worker,isMainThread,workerData,parentPort}=require('node:worker_threads');
 const BUILDER=2,DELAY=30000;
 
-/* one build: returns the stored profile, or null when there was nothing to build from */
-function runNow({root,key,exe,gameId,vndbId='',titles=[],title={},now=Date.now()}){
+/* one build: returns the stored profile, or null when there was nothing to build from. The work (reading the script, building)
+   is computeNow, in the worker; the write (load, merge, save) is commitNow, on the service thread, where the page's edits
+   (services/game-memory-api.cjs) are written too: the two never interleave, so an edit made while a build runs is kept. */
+function runNow(job){return commitNow(job,computeNow(job));}
+function computeNow({root,key,exe,gameId,vndbId='',titles=[],title={}}){
  const memory=require('../core/game-memory.cjs'),ot=require('./original-text.cjs');
  const indexFile=exe?ot.scriptIndexFile(root,exe,gameId):null;
  const vn=require('../core/name-reading.cjs').cachedCharacters(path.join(root,'cache','vndb-names'),vndbId,titles);
@@ -19,13 +22,20 @@ function runNow({root,key,exe,gameId,vndbId='',titles=[],title={},now=Date.now()
  /* the VNDB part changes with any edit there (aliases and sex added to an old cache keep the count), so it is a hash */
  const want={builder:BUILDER,index:stamp,vndb:vn.id+':'+crypto.createHash('sha1').update(JSON.stringify(vn.characters)).digest('hex').slice(0,16)};
  const before=memory.load(root,key),had=before.sources?.build||{};
- if(before.updatedAt&&had.builder===want.builder&&had.index===want.index&&had.vndb===want.vndb)return before;
+ if(before.updatedAt&&had.builder===want.builder&&had.index===want.index&&had.vndb===want.vndb)return {same:true};
  let index=null;if(indexFile)try{index=ot.readIndex(indexFile);if(!Array.isArray(index.lines))index=null;}catch{index=null;}
- if(!index&&!vn.characters.length)return null;
+ if(!index&&!vn.characters.length)return {nothing:true};
  const auto=require('../core/game-memory-build.cjs').build({lines:index?.lines||[],who:index?.who,sizes:index?.sizes,ruby:index?.ruby,vndbCharacters:vn.characters,title,engine:index?.engine||'',vndb:vn.id});
- /* read again right before merging: an edit the user made while the build ran is kept */
- const stored=memory.load(root,key);
- const next=memory.merge(stored,{...auto,key,updatedAt:now,sources:{...stored.sources,...auto.sources,build:want,vndb:{id:vn.id,characters:vn.characters.length}}});
+ return {auto,want,vndb:{id:vn.id,characters:vn.characters.length}};
+}
+function commitNow({root,key,now=Date.now()},computed){
+ const memory=require('../core/game-memory.cjs');
+ if(!computed||computed.nothing)return null;
+ if(computed.same)return memory.load(root,key);
+ /* a profile that exists but cannot be read (damaged, or from a newer MeguLit) is never written over */
+ if(memory.state(root,key)==='unreadable')throw Error('GAME_MEMORY_UNREADABLE');
+ const {auto,want,vndb}=computed,stored=memory.load(root,key);
+ const next=memory.merge(stored,{...auto,key,updatedAt:now,sources:{...stored.sources,...auto.sources,build:want,vndb}});
  return memory.save(root,key,next);
 }
 
@@ -34,7 +44,9 @@ function run(job,{log=()=>{}}={}){
  return new Promise(resolve=>{
   let worker;try{worker=new Worker(__filename,{workerData:job});}catch(error){log('game memory: worker did not start: '+error.message);return resolve(null);}
   let done=false;const finish=v=>{if(!done){done=true;resolve(v);}};
-  worker.once('message',m=>{if(!m?.ok)log('game memory: build failed: '+m?.error);finish(m?.ok?m.value:null);});
+  worker.once('message',m=>{if(!m?.ok){log('game memory: build failed: '+m?.error);return finish(null);}
+   if(job.mode)return finish(m.value);
+   try{finish(commitNow(job,m.value));}catch(error){log('game memory: not saved: '+error.message);finish(null);}});
   worker.once('error',error=>{log('game memory: worker error: '+error.message);finish(null);});worker.once('exit',()=>finish(null));
  });
 }
@@ -52,7 +64,7 @@ function schedule(reader,{key,exe,game},{delay=DELAY,build=run}={}){
 }
 
 if(!isMainThread&&workerData&&parentPort){
- try{parentPort.postMessage({ok:true,value:runNow(workerData)});}catch(error){parentPort.postMessage({ok:false,error:String(error?.message||error)});}
+ try{parentPort.postMessage({ok:true,value:computeNow(workerData)});}catch(error){parentPort.postMessage({ok:false,error:String(error?.message||error)});}
 }
 
-module.exports={schedule,cancel,run,runNow,BUILDER,DELAY};
+module.exports={schedule,cancel,run,runNow,computeNow,commitNow,BUILDER,DELAY};

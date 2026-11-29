@@ -61,6 +61,13 @@ function clean(value,key){
  return out;
 }
 
+/* 2026-11-29 'missing' (never built), 'ok', or 'unreadable': a file is there but neither it nor its .bak can be read as this schema
+   (damaged, or written by a newer MeguLit). An unreadable profile is never written over (edit, services/game-memory-job.cjs). */
+function state(root,key){
+ const f=file(root,key);let any=false;
+ for(const name of [f,f+'.bak']){if(!fs.existsSync(name))continue;any=true;try{const v=JSON.parse(fs.readFileSync(name,'utf8').replace(/^﻿/,''));if(v?.schema===SCHEMA)return 'ok';}catch{}}
+ return any?'unreadable':'missing';
+}
 function load(root,key){
  const f=file(root,key);
  for(const name of [f,f+'.bak'])try{const v=JSON.parse(fs.readFileSync(name,'utf8').replace(/^﻿/,''));if(v?.schema===SCHEMA)return clean(v,key);}catch{}
@@ -102,6 +109,7 @@ function view(memory){
 /* a user edit to one entry: fields set, a field given as null goes back to automatic, {deleted:true} hides it */
 function edit(root,key,kind,id,changes){
  if(!['characters','terms'].includes(kind))throw Error('GAME_MEMORY_KIND');
+ if(state(root,key)==='unreadable')throw Error('GAME_MEMORY_UNREADABLE');
  const memory=load(root,key),entries=memory[kind];let entry=entries.find(e=>e.id===id);
  if(!entry){if(!changes||changes.deleted)return view(memory);entry={id:text(id,140)||('user:'+Date.now()),user:{}};entries.push(kind==='characters'?cleanCharacter(entry):cleanTerm(entry));entry=entries.at(-1);}
  const next={...entry.user};for(const [k,v] of Object.entries(changes||{}))if(v===null)delete next[k];else next[k]=v;
@@ -166,4 +174,4 @@ function excerpt(memory,text,context=[],tokens=EXCERPT.tokens,{lang='zh'}={}){
  return out.characters||out.terms?out:null;
 }
 
-module.exports={SCHEMA,LIMITS,CHARACTER_FIELDS,TERM_FIELDS,EXCERPT,folder,file,empty,clean,load,save,merge,view,edit,excerpt,appears};
+module.exports={state,SCHEMA,LIMITS,CHARACTER_FIELDS,TERM_FIELDS,EXCERPT,folder,file,empty,clean,load,save,merge,view,edit,excerpt,appears};
