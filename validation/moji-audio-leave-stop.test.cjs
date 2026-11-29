@@ -41,7 +41,7 @@ const HARNESS_SCRIPT=`<script>
   pause(){ this.paused = true; }
  }
  window.Audio = FakeAudio;
- window.__TOME_TEST_TRANSPORT__ = async (command, args = {}) => {
+ window.__MEGULIT_TEST_TRANSPORT__ = async (command, args = {}) => {
   if (command !== 'service') return null;
   const req = args.request || {};
   switch (req.action) {
@@ -116,7 +116,7 @@ test('MOJi dictionary audio stops on clearing search, while new search is pendin
  let booted=false,lastState=null;
  while(Date.now()<bootDeadline){
   try{
-   lastState=await browser.evaluate(`({path:location.pathname,readyState:document.readyState,ready:!!window.__TOME_READY__,hasTest:!!window.__megulitTest,errors:(window.__dictStopTest?.bootErrors||[]).slice(0,5)})`);
+   lastState=await browser.evaluate(`({path:location.pathname,readyState:document.readyState,ready:!!window.__MEGULIT_READY__,hasTest:!!window.__megulitTest,errors:(window.__dictStopTest?.bootErrors||[]).slice(0,5)})`);
    if(lastState.path==='/__test-dict-stop.html'&&lastState.readyState==='complete'&&lastState.ready&&lastState.hasTest){booted=true;break;}
   }catch(e){lastState={evalError:String(e?.message||e)};}
   await new Promise(r=>setTimeout(r,50));

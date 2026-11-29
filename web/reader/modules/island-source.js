@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Shared UTF-16 token and speaker split matching ToMeIslandFlow::Spoken/Token.
-(function(root,factory){const api=factory();if(typeof module==='object'&&module.exports)module.exports=api;else root.TomeIslandSource=api;})(typeof window==='object'?window:this,function(){
+(function(root,factory){const api=factory();if(typeof module==='object'&&module.exports)module.exports=api;else root.MeguLitIslandSource=api;})(typeof window==='object'?window:this,function(){
  'use strict';
  function split(input){
   const text=String(input||''),ch=[...text],n=ch.length,open=v=>v==='「'||v==='『',close=v=>v==='」'||v==='』',blank=v=>v===' '||v==='\u3000'||v==='\r';

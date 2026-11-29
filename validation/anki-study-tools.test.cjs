@@ -182,14 +182,14 @@ test('practice mode supports R-key audio replay on answer and prevents double-ad
  assert.ok(replayBtn,'practice toolbar should provide a replay button for audio cards');
  assert.equal(replayBtn.hidden,true,'replay button is hidden while front side has no audio');
  fireKey('r');
- assert.equal(posted.filter(m=>m.type==='tome-anki-play-all').length,0);
+ assert.equal(posted.filter(m=>m.type==='megulit-anki-play-all').length,0);
 
  // Flip to answer (has audio): replay button becomes visible and pressing R triggers play-all.
  const primary1=target.querySelector('[data-controls] button.primary');
  primary1.click();
  assert.equal(replayBtn.hidden,false,'replay button becomes visible on answer with audio');
  fireKey('r');
- assert.equal(posted.filter(m=>m.type==='tome-anki-play-all').length,1,'R key replays card audio in practice mode');
+ assert.equal(posted.filter(m=>m.type==='megulit-anki-play-all').length,1,'R key replays card audio in practice mode');
 
  // Rapid double-click / double Space on Next must send only one advance request, not skip a card.
  const nextBtn=target.querySelector('[data-controls] button.primary');

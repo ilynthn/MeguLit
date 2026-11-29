@@ -11,7 +11,7 @@
   ja:{save:'☆ 文を保存',saved:'★ 保存済み',savedTitle:'学習 → 文 に保存済み。クリックで解除',saveTitle:'この文と訳文を 学習 → 文 に保存',removed:'保存を解除しました',failed:'保存に失敗しました：',also:'文も保存しました'},
   en:{save:'☆ Save sentence',saved:'★ Saved',savedTitle:'Saved to Learning → Sentences; click to remove',saveTitle:'Save this whole line and its translation to Learning → Sentences',removed:'Removed',failed:'Could not save: ',also:'Sentence saved too'}
  };
- const t=()=>T[window.__tomeI18n?.get?.()]||T.zh;
+ const t=()=>T[window.__megulitI18n?.get?.()]||T.zh;
  const send=m=>{try{window.__megulitTranslateRequest(JSON.stringify(m));}catch{}};
  const known=new Map(),waiting=new Map();
  function plain(node){const chars=node.querySelectorAll('.char-token');if(chars.length)return Array.from(chars,c=>c.textContent).join('').trim();const copy=node.cloneNode(true);for(const r of copy.querySelectorAll('rt,rp'))r.remove();return copy.textContent.trim();}
@@ -39,5 +39,5 @@
  };
  b.savedSentences=api;
  /* the main app deleted one from 学习 → 句子 */
- addEventListener('tome-sentences-changed',()=>{known.clear();for(const f of listeners)try{f('');}catch{}});
+ addEventListener('megulit-sentences-changed',()=>{known.clear();for(const f of listeners)try{f('');}catch{}});
 })();

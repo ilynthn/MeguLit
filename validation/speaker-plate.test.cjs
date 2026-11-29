@@ -114,7 +114,7 @@ test('reader: the plate shows the speaker just above the line in the line\'s col
   await cdp.send('Emulation.setDeviceMetricsOverride',{width:1280,height:720,deviceScaleFactor:1,mobile:false});
   await cdp.send('Emulation.setEmulatedMedia',{features:[{name:'prefers-reduced-motion',value:'reduce'}]});
   await cdp.send('Page.navigate',{url:`http://127.0.0.1:${server.address().port}/reader/index.html`});
-  await waitFor(cdp,'!!window.__TOME_READER_READY__&&!!window.__tomeTextPosition',20000);
+  await waitFor(cdp,'!!window.__MEGULIT_READER_READY__&&!!window.__megulitTextPosition',20000);
   await cdp.evaluate(`(()=>{const f=document.createElement('div');f.style.cssText='position:fixed;inset:0;z-index:-2147483647;pointer-events:none;background:linear-gradient(160deg,#3b2a35,#14161d)';document.body.prepend(f);
    const b=window.__megulitChinese;window.__megulitMode.set('translation');
    b.galLayout({readerX:400,readerY:560,readerWidth:787,readerHeight:140,clientX:100,clientY:40,clientWidth:1080,clientHeight:660});

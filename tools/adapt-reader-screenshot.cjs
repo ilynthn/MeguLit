@@ -16,7 +16,7 @@ module.exports=function adaptReaderScreenshot(text){
     const range=document.createRange();range.selectNodeContents(node);
     const margin=4;for(const rect of range.getClientRects())if(rect.width&&rect.height)boxes.push([rect.left-margin,rect.top-margin,rect.right+margin,rect.bottom+margin]);
     for(const base of node.querySelectorAll('.megulit-ruby-base[data-megulit-reading]')){
-     if(base.firstElementChild?.classList.contains('tome-typewriter-pending'))continue;
+     if(base.firstElementChild?.classList.contains('megulit-typewriter-pending'))continue;
      const rect=base.getBoundingClientRect(),ruby=getComputedStyle(base,'::before');
      const w=parseFloat(ruby.width)||0,h=parseFloat(ruby.height)||0;
      const x=rect.left+(parseFloat(ruby.left)||0),y=rect.top+(parseFloat(ruby.top)||0);

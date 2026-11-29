@@ -60,7 +60,7 @@ async function waitFor(cdp, expr, label, timeoutMs = 30000) {
   const diag = await cdp.evaluate(`(() => ({
     href: location.href,
     readyState: document.readyState,
-    tomeReady: !!window.__TOME_READY__,
+    megulitReady: !!window.__MEGULIT_READY__,
     bootErrors: (window.__bootErrors || []).slice(0, 5),
     appText: (document.querySelector('#app')?.textContent || '').trim().slice(0, 120),
   }))()`).catch(err => ({ evalError: String(err?.message || err) }));
@@ -92,7 +92,7 @@ test('local review prevents double-click skip, recovers on record_review error, 
           holdRecord: false,
           failNextRecord: false,
         };
-        window.__TOME_TEST_TRANSPORT__ = async (command, args) => {
+        window.__MEGULIT_TEST_TRANSPORT__ = async (command, args) => {
           if (command !== 'service') return {};
           const req = args?.request || {};
           switch (req.action) {
@@ -135,7 +135,7 @@ test('local review prevents double-click skip, recovers on record_review error, 
     await cdp.send('Page.navigate', { url });
     await waitFor(
       cdp,
-      "document.readyState === 'complete' && window.__TOME_READY__ === true && !!document.querySelector('[data-route=\"learning\"]')",
+      "document.readyState === 'complete' && window.__MEGULIT_READY__ === true && !!document.querySelector('[data-route=\"learning\"]')",
       'app boot and learning route button',
     );
     await cdp.evaluate("document.querySelector('[data-route=\"learning\"]').click()");

@@ -21,7 +21,7 @@ const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&
 
 /* ---------- API (spec: cards_state / cards_insert / cards_eject / cards_add_toploaders / cards_set_mode) ---------- */
 const invoke=(command,args={})=>{
- if(window.__TOME_TEST_TRANSPORT__)return window.__TOME_TEST_TRANSPORT__(command,args);
+ if(window.__MEGULIT_TEST_TRANSPORT__)return window.__MEGULIT_TEST_TRANSPORT__(command,args);
  const native=window.__TAURI_INTERNALS__?.invoke;
  if(!native)return Promise.reject(Error('DESKTOP_REQUIRED'));
  return native(command,args);
@@ -988,4 +988,4 @@ function openViewer(cell){
 }
 
 /* test hooks for the headless checks (validation/card-wall-*.cjs) */
-if(window.__TOME_TEST_TRANSPORT__)window.__megulitCardWall={open:openCardWall,close:closeCardWall,page:()=>page,insertMotion,hangMotion,scuffPicks,sleeveY,inMouth,binProgress,setMode,activate,refresh,stillTransform};
+if(window.__MEGULIT_TEST_TRANSPORT__)window.__megulitCardWall={open:openCardWall,close:closeCardWall,page:()=>page,insertMotion,hangMotion,scuffPicks,sleeveY,inMouth,binProgress,setMode,activate,refresh,stillTransform};

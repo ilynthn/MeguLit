@@ -29,9 +29,9 @@ test('校准: 回到游戏原字位置 is greyed without engine places; with the
  const temp=fs.mkdtempSync(path.join(process.env.MEGULIT_WORK||os.tmpdir(),'megulit-anchor-reset-'));let server,cdp;
  try{server=await serve();cdp=await startEdge(path.join(temp,'edge'));
   await cdp.send('Page.navigate',{url:`http://127.0.0.1:${server.address().port}/reader/index.html`});
-  let ready=false;for(let i=0;i<120&&!ready;i++){await sleep(250);ready=await cdp.evaluate('!!window.__TOME_READER_READY__').catch(()=>false);}
+  let ready=false;for(let i=0;i<120&&!ready;i++){await sleep(250);ready=await cdp.evaluate('!!window.__MEGULIT_READER_READY__').catch(()=>false);}
   assert.ok(ready,'reader page loaded');
-  await cdp.evaluate(`(()=>{window.__megulitMode.set('translation');document.body.classList.add('megulit-gal-bound');setTimeout(()=>dispatchEvent(new CustomEvent('tome-region-applied',{detail:{surfaceWidth:innerWidth*devicePixelRatio,surfaceHeight:innerHeight*devicePixelRatio}})),0);window.__megulitChinese.toggleGalMenu();return 1})()`);
+  await cdp.evaluate(`(()=>{window.__megulitMode.set('translation');document.body.classList.add('megulit-gal-bound');setTimeout(()=>dispatchEvent(new CustomEvent('megulit-region-applied',{detail:{surfaceWidth:innerWidth*devicePixelRatio,surfaceHeight:innerHeight*devicePixelRatio}})),0);window.__megulitChinese.toggleGalMenu();return 1})()`);
   await sleep(1500);const s=await cdp.evaluate(PROBE);
   assert.equal(s.text,'回到游戏原字位置');assert.deepEqual(s.before,[true,'本作品尚无引擎坐标'],'disabled, the reason as tooltip (the look is the menu-wide :disabled style)');
   assert.ok(s.sameRow,'in the row of 拖动文本框');assert.deepEqual(s.look,[true,true,true],'looks like 拖动文本框');

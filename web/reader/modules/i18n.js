@@ -3,7 +3,7 @@
 // so game lines, sentences and dictionary entries are never touched. Original text is kept for switching back.
 (function installI18n(){
  'use strict';
- if(window.__tomeI18n)return;
+ if(window.__megulitI18n)return;
  if(!document.documentElement||!document.body){document.addEventListener('DOMContentLoaded',installI18n,{once:true});return;}
  // English (MeguLit) source -> [中文, 日本語]
  const EN={
@@ -315,17 +315,17 @@ Object.assign(ZH,{"隐藏点击等待图标（绘制 Hook，仅支持已适配�
  function start(){walk(document.body);observer.observe(document.body,{subtree:true,childList:true,characterData:true,attributes:true,attributeFilter:ATTRS});document.documentElement.lang=lang==='zh'?'zh-CN':lang;
   placePicker();}
  function setLang(v){if(!LANGS.some(([k])=>k===v))return;lang=v;try{localStorage.setItem(KEY,v);}catch{}document.documentElement.lang=v==='zh'?'zh-CN':v;busy=true;
-  try{walk(document.body);}finally{busy=false;}for(const b of document.querySelectorAll('.tome-pick'))syncPick(b);for(const l of document.querySelectorAll('[data-tome-lang-label]'))l.textContent=LABEL[v];
-  dispatchEvent(new Event('tome-language-change'));}
+  try{walk(document.body);}finally{busy=false;}for(const b of document.querySelectorAll('.megulit-pick'))syncPick(b);for(const l of document.querySelectorAll('[data-megulit-lang-label]'))l.textContent=LABEL[v];
+  dispatchEvent(new Event('megulit-language-change'));}
  const LABEL={zh:'界面语言',en:'Language',ja:'表示言語'};
  // Custom dropdown that matches MeguLit's own select (the native one renders a grey system list).
  function picker(){
-  const box=document.createElement('div');box.className='tome-pick';box.dataset.tomeLang='1';box.dataset.noI18n='';
-  const btn=document.createElement('button');btn.type='button';btn.className='tome-pick-btn';btn.setAttribute('aria-haspopup','listbox');btn.setAttribute('aria-expanded',
+  const box=document.createElement('div');box.className='megulit-pick';box.dataset.megulitLang='1';box.dataset.noI18n='';
+  const btn=document.createElement('button');btn.type='button';btn.className='megulit-pick-btn';btn.setAttribute('aria-haspopup','listbox');btn.setAttribute('aria-expanded',
    'false');
   const cur=document.createElement('span');const chev=document.createElementNS('http://www.w3.org/2000/svg','svg');chev.setAttribute('viewBox','0 0 24 24');chev.innerHTML='<path d="m6 9 6 6 6-6"/>';
    btn.append(cur,chev);
-  const list=document.createElement('ul');list.className='tome-pick-list';list.setAttribute('role','listbox');list.hidden=true;
+  const list=document.createElement('ul');list.className='megulit-pick-list';list.setAttribute('role','listbox');list.hidden=true;
   for(const [k,t] of LANGS){const li=document.createElement('li');li.setAttribute('role','option');li.dataset.value=k;li.tabIndex=-1;li.innerHTML='<span></span><svg viewBox="0 0 24 24"><path d="m5 12 5 5 9-10"/></svg>';
    li.firstChild.textContent=t;li.onclick=()=>{close();setLang(k);btn.focus();};li.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();li.click();
    }else if(e.key==='ArrowDown'){e.preventDefault();(li.nextElementSibling||list.firstElementChild).focus();}else if(e.key==='ArrowUp'){e.preventDefault();(li.previousElementSibling||list.lastElementChild).focus();
@@ -338,57 +338,57 @@ Object.assign(ZH,{"隐藏点击等待图标（绘制 Hook，仅支持已适配�
   btn.onclick=()=>list.hidden?open():close();btn.onkeydown=e=>{if(e.key==='ArrowDown'){e.preventDefault();open();}};
   box.append(btn,list);syncPick(box);return box;
  }
- function syncPick(box){const t=(LANGS.find(([k])=>k===lang)||LANGS[0])[1];box.querySelector('.tome-pick-btn span').textContent=t;for(const li of box.querySelectorAll('li'))li.setAttribute('aria-selected',
+ function syncPick(box){const t=(LANGS.find(([k])=>k===lang)||LANGS[0])[1];box.querySelector('.megulit-pick-btn span').textContent=t;for(const li of box.querySelectorAll('li'))li.setAttribute('aria-selected',
   String(li.dataset.value===lang));}
  // MeguLit Settings > General: add a row above "Theme"; MeguLit menu > 外观: add a row at the top.
  function findText(src){const w=document.createTreeWalker(document.body,NodeFilter.SHOW_TEXT);let n;while((n=w.nextNode()))if((source.get(n)??n.nodeValue).trim()===src)return n;
   return null;}
  function placePicker(){
-  if(!document.querySelector('.tome-lang-row')){const theme=findText('Theme'),user=findText('Username');
+  if(!document.querySelector('.megulit-lang-row')){const theme=findText('Theme'),user=findText('Username');
    if(theme&&user){let a=theme.parentElement;while(a&&!a.contains(user))a=a.parentElement;if(a){let row=theme.parentElement;while(row.parentElement!==a)row=row.parentElement;
-    const mine=document.createElement(row.tagName);mine.className=row.className+' tome-lang-row';mine.dataset.noI18n='';const label=document.createElement('span');
-     label.dataset.tomeLangLabel='';label.textContent=LABEL[lang];const first=row.firstElementChild;if(first)label.className=first.className;mine.append(label,picker());
+    const mine=document.createElement(row.tagName);mine.className=row.className+' megulit-lang-row';mine.dataset.noI18n='';const label=document.createElement('span');
+     label.dataset.megulitLangLabel='';label.textContent=LABEL[lang];const first=row.firstElementChild;if(first)label.className=first.className;mine.append(label,picker());
      a.insertBefore(mine,row);}}}
   // Alt+T: the language picker lives on the About page (user, 2026-11-02), not among the appearance settings.
   const misc=document.querySelector('.megulit-cn-dialog [data-menu-category=about]')||document.querySelector('.megulit-cn-dialog [data-menu-category=misc]');
-  for(const old of document.querySelectorAll('.megulit-cn-dialog .tome-lang-misc'))if(misc&&!misc.contains(old))old.remove();
-  if(misc&&!misc.querySelector('.tome-lang-misc')){const box=document.createElement('label');box.className='tome-lang-misc';box.dataset.noI18n='';const t=document.createElement('span');
-   t.dataset.tomeLangLabel='';t.textContent=LABEL[lang];box.append(t,picker());misc.prepend(box);}
+  for(const old of document.querySelectorAll('.megulit-cn-dialog .megulit-lang-misc'))if(misc&&!misc.contains(old))old.remove();
+  if(misc&&!misc.querySelector('.megulit-lang-misc')){const box=document.createElement('label');box.className='megulit-lang-misc';box.dataset.noI18n='';const t=document.createElement('span');
+   t.dataset.megulitLangLabel='';t.textContent=LABEL[lang];box.append(t,picker());misc.prepend(box);}
  }
  const style=document.createElement('style');style.textContent=`
  .logo:has(> img[src="/tomoyo_full.png"]){display:none!important}
  /* No spin arrows on number fields anywhere; just type the number. */
  input[type=number]::-webkit-inner-spin-button,input[type=number]::-webkit-outer-spin-button{-webkit-appearance:none!important;margin:0}
  input[type=number]{-moz-appearance:textfield;appearance:textfield}
- .tome-speaker-pick{display:flex;gap:8px;align-items:center;margin-top:8px}
- .tome-speaker-select{flex:1;min-width:0;margin:0!important}
- .tome-speaker-pick:has(.tome-speaker-select[hidden]){margin-top:0}
- .tome-speaker-try{flex:none;margin:0!important;padding:8px 14px!important;border-radius:8px!important;white-space:nowrap;font-weight:600}
- .tome-speaker-hint{display:block;margin:-6px 0 10px;font-size:12px;line-height:1.6;color:var(--theme-textSecondary,#999)}
+ .megulit-speaker-pick{display:flex;gap:8px;align-items:center;margin-top:8px}
+ .megulit-speaker-select{flex:1;min-width:0;margin:0!important}
+ .megulit-speaker-pick:has(.megulit-speaker-select[hidden]){margin-top:0}
+ .megulit-speaker-try{flex:none;margin:0!important;padding:8px 14px!important;border-radius:8px!important;white-space:nowrap;font-weight:600}
+ .megulit-speaker-hint{display:block;margin:-6px 0 10px;font-size:12px;line-height:1.6;color:var(--theme-textSecondary,#999)}
  /* Statistics page: let numbers and labels adapt to the window instead of being cut with "…". */
  .stat-grid.svelte-d07ngg{grid-template-columns:repeat(auto-fit,minmax(min(100%,180px),1fr))!important}
  .stat-value.svelte-d07ngg{white-space:normal!important;overflow:visible!important;text-overflow:clip!important;overflow-wrap:anywhere;font-size:clamp(1.05rem,1.7vw,1.5rem)!important}
  .stat-label.svelte-d07ngg,.profile-stat.svelte-d07ngg .meta-label,.profile-stat.svelte-d07ngg .meta-value{white-space:normal!important;overflow:visible!important;text-overflow:clip!important}
  .center-value.svelte-1w3qdrw{overflow:visible!important;text-overflow:clip!important;font-size:clamp(1rem,1.6vw,1.45rem)!important}
  .cover-title.svelte-d07ngg,.mb-title.svelte-d07ngg{white-space:normal!important;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
- .tome-lang-row{display:flex;align-items:center;justify-content:space-between}
- .tome-pick{position:relative;min-width:160px}
- .tome-pick-btn{all:unset;box-sizing:border-box;display:flex;align-items:center;justify-content:space-between;gap:12px;width:100%;padding:9px 12px 9px 14px;border-radius:10px;border:1px solid var(--theme-border,#3a3a40);background:var(--theme-surface,#16161a);color:var(--theme-text,#eee);font-size:14px;font-weight:600;cursor:pointer;transition:border-color .15s}
- .tome-pick-btn:hover,.tome-pick.open .tome-pick-btn{border-color:color-mix(in srgb,var(--theme-text,#eee) 30%,transparent)}
- .tome-pick-btn:focus-visible{outline:2px solid var(--theme-primary,#e0495a);outline-offset:2px}
- .tome-pick-btn svg{width:14px;height:14px;fill:none;stroke:var(--theme-textSecondary,#aaa);stroke-width:2.4;stroke-linecap:round;stroke-linejoin:round;transition:transform .15s}
- .tome-pick.open .tome-pick-btn svg{transform:rotate(180deg)}
- .tome-pick-list{position:absolute;top:calc(100% + 6px);right:0;left:0;z-index:2000;margin:0;padding:5px;list-style:none;border-radius:12px;border:1px solid var(--theme-border,#3a3a40);background:var(--theme-surface,#16161a);box-shadow:0 14px 34px rgba(0,0,0,.45)}
- .tome-pick-list li{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:8px 10px;border-radius:8px;font-size:14px;color:var(--theme-text,#eee);cursor:pointer;outline:none;white-space:nowrap}
- .tome-pick-list li:hover,.tome-pick-list li:focus{background:color-mix(in srgb,var(--theme-text,#eee) 8%,transparent)}
- .tome-pick-list li[aria-selected=true]{background:color-mix(in srgb,var(--theme-primary,#e0495a) 16%,transparent);color:var(--tome-picture-accent,var(--theme-primary,#e0495a));font-weight:700}
- .tome-pick-list li svg{width:15px;height:15px;fill:none;stroke:currentColor;stroke-width:2.6;stroke-linecap:round;stroke-linejoin:round;visibility:hidden}
- .tome-pick-list li[aria-selected=true] svg{visibility:visible}
- .tome-lang-misc{display:flex!important;align-items:center;justify-content:space-between;gap:12px;margin:4px 0 14px!important}`;
+ .megulit-lang-row{display:flex;align-items:center;justify-content:space-between}
+ .megulit-pick{position:relative;min-width:160px}
+ .megulit-pick-btn{all:unset;box-sizing:border-box;display:flex;align-items:center;justify-content:space-between;gap:12px;width:100%;padding:9px 12px 9px 14px;border-radius:10px;border:1px solid var(--theme-border,#3a3a40);background:var(--theme-surface,#16161a);color:var(--theme-text,#eee);font-size:14px;font-weight:600;cursor:pointer;transition:border-color .15s}
+ .megulit-pick-btn:hover,.megulit-pick.open .megulit-pick-btn{border-color:color-mix(in srgb,var(--theme-text,#eee) 30%,transparent)}
+ .megulit-pick-btn:focus-visible{outline:2px solid var(--theme-primary,#e0495a);outline-offset:2px}
+ .megulit-pick-btn svg{width:14px;height:14px;fill:none;stroke:var(--theme-textSecondary,#aaa);stroke-width:2.4;stroke-linecap:round;stroke-linejoin:round;transition:transform .15s}
+ .megulit-pick.open .megulit-pick-btn svg{transform:rotate(180deg)}
+ .megulit-pick-list{position:absolute;top:calc(100% + 6px);right:0;left:0;z-index:2000;margin:0;padding:5px;list-style:none;border-radius:12px;border:1px solid var(--theme-border,#3a3a40);background:var(--theme-surface,#16161a);box-shadow:0 14px 34px rgba(0,0,0,.45)}
+ .megulit-pick-list li{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:8px 10px;border-radius:8px;font-size:14px;color:var(--theme-text,#eee);cursor:pointer;outline:none;white-space:nowrap}
+ .megulit-pick-list li:hover,.megulit-pick-list li:focus{background:color-mix(in srgb,var(--theme-text,#eee) 8%,transparent)}
+ .megulit-pick-list li[aria-selected=true]{background:color-mix(in srgb,var(--theme-primary,#e0495a) 16%,transparent);color:var(--megulit-picture-accent,var(--theme-primary,#e0495a));font-weight:700}
+ .megulit-pick-list li svg{width:15px;height:15px;fill:none;stroke:currentColor;stroke-width:2.6;stroke-linecap:round;stroke-linejoin:round;visibility:hidden}
+ .megulit-pick-list li[aria-selected=true] svg{visibility:visible}
+ .megulit-lang-misc{display:flex!important;align-items:center;justify-content:space-between;gap:12px;margin:4px 0 14px!important}`;
  (document.head||document.documentElement).appendChild(style);
  // Original (untranslated) text of an element, so other scripts can find UI by its source wording.
  const srcText=el=>{let t='';const w=document.createTreeWalker(el,NodeFilter.SHOW_TEXT);let n;while((n=w.nextNode()))t+=source.get(n)??n.nodeValue;return t.trim();
   };
- window.__tomeI18n={set:setLang,get:()=>lang,src:srcText,EN,ZH};
+ window.__megulitI18n={set:setLang,get:()=>lang,src:srcText,EN,ZH};
  if(document.body)start();else document.addEventListener('DOMContentLoaded',start,{once:true});
 })();

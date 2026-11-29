@@ -34,11 +34,11 @@ async function withReader(fn){
   const url=`http://127.0.0.1:${server.address().port}/reader/index.html`;
   /* one game launch: a fresh reader page (empty localStorage), bound, a line on screen, then the status that names the launch */
   const launch=async(identity,{before=''}={})=>{await cdp.send('Page.navigate',{url});
-   let ready=false;for(let i=0;i<160&&!ready;i++){await sleep(250);ready=await cdp.evaluate('!!window.__TOME_READER_READY__').catch(()=>false);}
+   let ready=false;for(let i=0;i<160&&!ready;i++){await sleep(250);ready=await cdp.evaluate('!!window.__MEGULIT_READER_READY__').catch(()=>false);}
    assert.ok(ready,'reader page loaded');
    await cdp.evaluate(`(()=>{window.__megulitMode.set('translation');document.body.classList.add('megulit-gal-bound');/* no real game here: keep the page bound */setInterval(()=>document.body.classList.add('megulit-gal-bound'),50);
     const line=document.querySelector('.sentence-window .sentence-text');line.innerHTML='<span class="char-token">今日は</span><span class="char-token">、いい</span><span class="char-token">天気ですね。</span>';
-    setTimeout(()=>dispatchEvent(new CustomEvent('tome-region-applied',{detail:{surfaceWidth:innerWidth*devicePixelRatio,surfaceHeight:innerHeight*devicePixelRatio}})),0);${before}
+    setTimeout(()=>dispatchEvent(new CustomEvent('megulit-region-applied',{detail:{surfaceWidth:innerWidth*devicePixelRatio,surfaceHeight:innerHeight*devicePixelRatio}})),0);${before}
     const s={gameStyleState:'profile',gameStyleKey:'a'.repeat(64),gameStyleIdentity:${JSON.stringify(identity)},gameStyleGameName:'Test'};
     window.__megulitChinese.gameStyleStatus(s);setTimeout(()=>window.__megulitChinese.gameStyleStatus(s),300);return 1;})()`);
    await sleep(2200);};
@@ -219,7 +219,7 @@ test('remembered keys: the new names are written, older names are mirrored, an o
   let file={};for(let i=0;i<30&&file['megulit-run']!=='"ten"';i++){await sleep(200);file=JSON.parse(fs.readFileSync(uiFile,'utf8'));}
   assert.equal(file['megulit-run'],'"ten"');
   assert.equal(file['tomoyo-run'],'"ten"','the name an older MeguLit reads follows'); // @legacy-tomoyo
-  assert.equal(file['tome-run'],'"ten"');
+  assert.equal(file['megulit-run'],'"ten"');
   assert.equal(file['megulit-storage-v2'],'1','the file says the new names were written last');
  });
 });

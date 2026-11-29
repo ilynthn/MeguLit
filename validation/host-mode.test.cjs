@@ -1,7 +1,7 @@
 const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('node:vm'),path=require('node:path');
 test('dedicated reader mode does not poll legacy media routes or navigate on repeated status reports',()=>{
  const routes=[],intervals=[],values=new Map([['megulit-interface-mode','normal'],['megulit-reader-path','/media/9']]);
- const classes={toggle(){},remove(){},add(){},contains:()=>false},root={classList:classes},window={__tomeOverlayRoute:path=>routes.push(path),__tomeCreateTaskbarSync:()=>()=>{},__TAURI_INTERNALS__:{invoke:async()=>{}},dispatchEvent(){},__megulitChinese:{applyTransparency(){}}};
+ const classes={toggle(){},remove(){},add(){},contains:()=>false},root={classList:classes},window={__megulitOverlayRoute:path=>routes.push(path),__megulitCreateTaskbarSync:()=>()=>{},__TAURI_INTERNALS__:{invoke:async()=>{}},dispatchEvent(){},__megulitChinese:{applyTransparency(){}}};
  const document={documentElement:root,body:{classList:classes},querySelectorAll:()=>[],querySelector:()=>({}),addEventListener(){},createElement:()=>({}),head:{appendChild(){}}};
  const context={window,document,location:{pathname:'/reader/index.html'},localStorage:{getItem:k=>values.get(k)||null,setItem:(k,v)=>values.set(k,v)},sessionStorage:{getItem:()=>1,setItem(){}},setInterval:fn=>intervals.push(fn),setTimeout:()=>1,clearTimeout(){},requestAnimationFrame:()=>1,matchMedia:()=>({matches:false}),Event:class{},innerHeight:700};
  vm.runInNewContext(fs.readFileSync(path.join(__dirname,'../web/reader/modules/interface-mode-host.js'),'utf8'),context);

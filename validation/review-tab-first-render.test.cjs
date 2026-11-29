@@ -42,7 +42,7 @@ const STATUS = {
 async function openReview(cdp, url, mode) {
   await cdp.send('Page.addScriptToEvaluateOnNewDocument', {
     source: `(() => {
-      window.__TOME_TEST_TRANSPORT__ = async (command, args) => {
+      window.__MEGULIT_TEST_TRANSPORT__ = async (command, args) => {
         if (command !== 'service') return {};
         switch (args?.request?.action) {
           case 'home': return { games: [], stats: { readingSeconds: 0, words: 0, lookups: 0 }, preferences: { language: 'zh', accent: '#ad1539' } };
@@ -64,7 +64,7 @@ async function openReview(cdp, url, mode) {
     }
     throw new Error('timed out waiting for ' + label);
   };
-  await until("window.__TOME_READY__ === true && !!document.querySelector('[data-route=\"learning\"]')", 'app boot');
+  await until("window.__MEGULIT_READY__ === true && !!document.querySelector('[data-route=\"learning\"]')", 'app boot');
   await cdp.evaluate("document.querySelector('[data-route=\"learning\"]').click()");
   await until("!!document.querySelector('#learning-content [data-review-source=\"anki\"]')", '复习 committed into the page');
   /* the Anki block is drawn before the tab is committed, so give a late draw time to land before reading what is there */

@@ -9,8 +9,8 @@
   'use strict';
   if (document.readyState === 'loading' || !window.__megulitChinese?.galStatus) { document.addEventListener('DOMContentLoaded', installSourceIndicator, { once: true }); return; }
   const b = window.__megulitChinese;
-  if (b.tomeSourceIndicator) return;
-  b.tomeSourceIndicator = true;
+  if (b.megulitSourceIndicator) return;
+  b.megulitSourceIndicator = true;
   const lang = (document.documentElement.lang || 'zh').slice(0, 2);
   const ALL = ({
     zh: { title: '文字来源', hook: '读内存（Hook）', script: '游戏脚本', ocr: '图形识别（兜底）', none: '等待游戏',
@@ -46,27 +46,27 @@
   };
   const css = document.createElement('style');
   css.textContent = `
-  .tome-src{display:grid;gap:8px;margin:0 0 12px;padding:2px 0;font-size:12.5px}
-  .tome-src[data-tone=ok]{--src-c:#58b886}.tome-src[data-tone=warn]{--src-c:#e0a24a}.tome-src[data-tone=idle]{--src-c:#7891ad}
-  .tome-src-head{display:flex;align-items:center;gap:10px}.tome-src-head>i{flex:none;width:9px;height:9px;border-radius:50%;background:var(--src-c)}
-  .tome-src-head>strong{flex:1;min-width:0}.tome-src-body{display:grid;gap:2px;padding-left:19px;margin-top:-4px}.tome-src strong{font-size:13.5px;font-weight:650}.tome-src[data-tone=warn] strong{color:var(--src-c)}.tome-src small{opacity:.78;line-height:1.55;font-size:12px}
-  .tome-src button{margin:0;padding:4px 12px;border-radius:8px;font-size:12.5px;cursor:pointer;border:1px solid color-mix(in srgb,var(--src-c,#7891ad) 55%,transparent);background:color-mix(in srgb,var(--src-c,#7891ad) 16%,transparent);color:inherit}
-  .tome-src button:hover{background:color-mix(in srgb,var(--src-c,#7891ad) 28%,transparent)}.tome-src button[disabled]{opacity:.55;cursor:default}
-  .tome-src label.tome-src-switch{display:flex;align-items:flex-start;gap:8px;cursor:pointer;margin:0}.tome-src-switch input{appearance:none;-webkit-appearance:none;flex:none;box-sizing:border-box;width:18px;height:18px;margin:1px 0 0;border-radius:6px;border:1.5px solid color-mix(in srgb,var(--theme-text,#e9eaf0) 38%,transparent);background:color-mix(in srgb,var(--theme-text,#e9eaf0) 6%,transparent);display:grid;place-items:center;cursor:pointer;transition:background .16s ease,border-color .16s ease,transform .12s ease}
-  .tome-src-switch input::after{content:"";width:9px;height:5px;margin-top:-2px;border:2px solid #fff;border-top:0;border-right:0;transform:rotate(-45deg) scale(0);transition:transform .16s cubic-bezier(.3,1.5,.5,1)}
-  .tome-src-switch input:hover{border-color:var(--src-c,#7891ad)}.tome-src-switch input:active{transform:scale(.92)}
-  .tome-src-switch input:checked{background:var(--theme-primary,#ad1539);border-color:var(--theme-primary,#ad1539)}.tome-src-switch input:checked::after{transform:rotate(-45deg) scale(1)}
-  .tome-src-switch input:focus-visible{outline:2px solid var(--src-c,#7891ad);outline-offset:2px}
-  @media (prefers-reduced-motion:reduce){.tome-src-switch input,.tome-src-switch input::after{transition:none}}
+  .megulit-src{display:grid;gap:8px;margin:0 0 12px;padding:2px 0;font-size:12.5px}
+  .megulit-src[data-tone=ok]{--src-c:#58b886}.megulit-src[data-tone=warn]{--src-c:#e0a24a}.megulit-src[data-tone=idle]{--src-c:#7891ad}
+  .megulit-src-head{display:flex;align-items:center;gap:10px}.megulit-src-head>i{flex:none;width:9px;height:9px;border-radius:50%;background:var(--src-c)}
+  .megulit-src-head>strong{flex:1;min-width:0}.megulit-src-body{display:grid;gap:2px;padding-left:19px;margin-top:-4px}.megulit-src strong{font-size:13.5px;font-weight:650}.megulit-src[data-tone=warn] strong{color:var(--src-c)}.megulit-src small{opacity:.78;line-height:1.55;font-size:12px}
+  .megulit-src button{margin:0;padding:4px 12px;border-radius:8px;font-size:12.5px;cursor:pointer;border:1px solid color-mix(in srgb,var(--src-c,#7891ad) 55%,transparent);background:color-mix(in srgb,var(--src-c,#7891ad) 16%,transparent);color:inherit}
+  .megulit-src button:hover{background:color-mix(in srgb,var(--src-c,#7891ad) 28%,transparent)}.megulit-src button[disabled]{opacity:.55;cursor:default}
+  .megulit-src label.megulit-src-switch{display:flex;align-items:flex-start;gap:8px;cursor:pointer;margin:0}.megulit-src-switch input{appearance:none;-webkit-appearance:none;flex:none;box-sizing:border-box;width:18px;height:18px;margin:1px 0 0;border-radius:6px;border:1.5px solid color-mix(in srgb,var(--theme-text,#e9eaf0) 38%,transparent);background:color-mix(in srgb,var(--theme-text,#e9eaf0) 6%,transparent);display:grid;place-items:center;cursor:pointer;transition:background .16s ease,border-color .16s ease,transform .12s ease}
+  .megulit-src-switch input::after{content:"";width:9px;height:5px;margin-top:-2px;border:2px solid #fff;border-top:0;border-right:0;transform:rotate(-45deg) scale(0);transition:transform .16s cubic-bezier(.3,1.5,.5,1)}
+  .megulit-src-switch input:hover{border-color:var(--src-c,#7891ad)}.megulit-src-switch input:active{transform:scale(.92)}
+  .megulit-src-switch input:checked{background:var(--theme-primary,#ad1539);border-color:var(--theme-primary,#ad1539)}.megulit-src-switch input:checked::after{transform:rotate(-45deg) scale(1)}
+  .megulit-src-switch input:focus-visible{outline:2px solid var(--src-c,#7891ad);outline-offset:2px}
+  @media (prefers-reduced-motion:reduce){.megulit-src-switch input,.megulit-src-switch input::after{transition:none}}
   .megulit-src-chip{position:absolute;right:10px;top:-14px;z-index:3;display:inline-flex;align-items:center;gap:6px;padding:3px 10px;border-radius:999px;font:600 12px/1.5 "Microsoft YaHei",sans-serif;color:#ffe9c7;background:rgba(60,38,12,.9);border:1px solid rgba(224,162,74,.55);cursor:pointer;text-shadow:none;-webkit-text-stroke:0}
   .megulit-src-chip i{width:7px;height:7px;border-radius:50%;background:#e0a24a}.sentence-window{position:relative}
   `;
   document.head.append(css);
   const el = (tag, cls, html) => { const n = document.createElement(tag); if (cls) n.className = cls; if (html != null) n.innerHTML = html; return n; };
   const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
-  const policyRow = () => `<label class="tome-src-switch"><input type="checkbox" data-src-ocr><span>${esc(T.policy)}</span></label><small>${esc(T.policyHint)}</small>`;
+  const policyRow = () => `<label class="megulit-src-switch"><input type="checkbox" data-src-ocr><span>${esc(T.policy)}</span></label><small>${esc(T.policyHint)}</small>`;
   const retryBtn = () => `<button type="button" data-src-retry hidden>${esc(T.retry)}</button>`;
-  const markup = () => `<div class="tome-src-head"><i></i><strong data-src-line></strong>${retryBtn()}</div><div class="tome-src-body"><small data-src-sub></small><small data-src-status></small><small data-src-reason hidden></small></div>${policyRow()}`;
+  const markup = () => `<div class="megulit-src-head"><i></i><strong data-src-line></strong>${retryBtn()}</div><div class="megulit-src-body"><small data-src-sub></small><small data-src-status></small><small data-src-reason hidden></small></div>${policyRow()}`;
   const setText = (n, v) => { if (n && n.textContent !== v) n.textContent = v; };
   function paint(p) {
     const i = info(), kindName = T[i.kind] || T.none, tone = i.kind === 'ocr' ? 'warn' : i.kind === 'none' ? 'idle' : 'ok';
@@ -96,10 +96,10 @@
   function setOcr(on) { state = { ...state, ocrReadLines: on }; send({ type: 'hookPrefs', settings: { ocrReadLines: on } }); repaint(); }
   function repaint() { for (const p of panels) { if (p.isConnected) paint(p); else panels.delete(p); } chip(); }
   function mount() {
-    for (const host of document.querySelectorAll('.tome-hooks')) {
+    for (const host of document.querySelectorAll('.megulit-hooks')) {
       if (host.dataset.srcMounted) continue;
       host.dataset.srcMounted = '1';
-      const p = el('section', 'tome-src', markup()); p.setAttribute('aria-label', T.title);
+      const p = el('section', 'megulit-src', markup()); p.setAttribute('aria-label', T.title);
       host.prepend(p); panels.add(p);
       p.querySelector('[data-src-retry]').onclick = retry;
       const sw = p.querySelector('[data-src-ocr]'); if (sw) sw.onchange = () => setOcr(sw.checked);
@@ -110,5 +110,5 @@
   b.galStatus = m => { previous(m); if (m && typeof m === 'object') { const keep = {}; for (const k of ['textSource', 'ocrReadLines', 'hookThreads', 'hookProfile', 'processAttached', 'receivedText', 'hookCaptureCharacters', 'hookVisualVerified', 'hookCheckState']) if (k in m) keep[k] = m[k]; state = { ...state, ...keep }; if (m.textSource?.kind !== 'ocr' && retryUntil) retryUntil = 0; repaint(); } };
   new MutationObserver(() => { mount(); chip(); }).observe(document.documentElement, { childList: true, subtree: true });
   mount();
-  b.tomeSourceState = () => ({ ...state, info: info() });
+  b.megulitSourceState = () => ({ ...state, info: info() });
 })();

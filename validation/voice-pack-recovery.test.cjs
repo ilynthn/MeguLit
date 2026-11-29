@@ -45,12 +45,12 @@ test('voice settings join the same transfer and resume persisted ranges after a 
  assert.match((await send(first,'voicePackStatus')).error,/HTTP 429/);
  const target=path.join(dir,uuid+'.aivmx');
  assert.equal(fs.existsSync(target),false);
- assert.deepEqual(JSON.parse(fs.readFileSync(target+'.tome-download.part.json')).done,[[0,split]]);
+ assert.deepEqual(JSON.parse(fs.readFileSync(target+'.megulit-download.part.json')).done,[[0,split]]);
  restarted=true;ranges.length=0;
  const second=reader();await send(second,'voicePackInstall');await second.voicePack.jobs.get(uuid).completion;
  const state=await send(second,'voicePackStatus');
  assert.equal(state.voices[0].installed,true);assert.equal(state.voices[0].error,'');
  assert.deepEqual(ranges,['bytes='+split+'-','bytes='+split+'-'+(bytes.length-1)]);
  assert.deepEqual(fs.readFileSync(target),bytes);
- assert.equal(fs.readdirSync(dir).some(f=>f.includes('.tome-download')),false);
+ assert.equal(fs.readdirSync(dir).some(f=>f.includes('.megulit-download')),false);
 });

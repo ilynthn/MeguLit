@@ -25,7 +25,7 @@ function words(){return [...document.querySelectorAll('.g-dict-chips button')].m
 /* (user: the words and short phrases come from my own reading) through the app's existing service calls only: short
    phrases cut from recent dialogue, the saved words (what goes to Anki), the words looked up most; kana fill the gaps,
    and a small default list only when there is nothing yet */
-const call=(action,params={})=>{const req={request:{action,...params}};if(window.__TOME_TEST_TRANSPORT__)return window.__TOME_TEST_TRANSPORT__('service',req);const n=window.__TAURI_INTERNALS__?.invoke;return n?n('service',req):Promise.reject(Error('DESKTOP_REQUIRED'));};
+const call=(action,params={})=>{const req={request:{action,...params}};if(window.__MEGULIT_TEST_TRANSPORT__)return window.__MEGULIT_TEST_TRANSPORT__('service',req);const n=window.__TAURI_INTERNALS__?.invoke;return n?n('service',req):Promise.reject(Error('DESKTOP_REQUIRED'));};
 const FALLBACK=['言葉','物語','約束','記憶','魔法','世界','夢','光'];
 async function loadPool(f){
  const [lines,vocab]=await Promise.all([call('dialogue').catch(()=>[]),call('vocabulary').catch(()=>[])]);

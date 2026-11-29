@@ -30,7 +30,7 @@ test('configured Chinese fits the actual wrapped text on CLANNAD sequence 33 and
     }};
   });
   await page.goto('http://127.0.0.1:'+web.address().port+'/reader/index.html');
-  await page.waitForFunction(()=>window.__TOME_READER_READY__);
+  await page.waitForFunction(()=>window.__MEGULIT_READER_READY__);
   await page.evaluate(()=>{
     const b=window.__megulitChinese;
     b.localTokenize=async text=>Object.entries({'山':'ヤマ','切':'キ','開':'ヒラ','楽':'ラク','登校':'トウコウ'}).filter(([word])=>text.includes(word)).map(([surface,reading])=>({surface,reading,start:text.indexOf(surface),end:text.indexOf(surface)+surface.length,source:'SudachiDict Full'}));

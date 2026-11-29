@@ -124,11 +124,11 @@
     descA:'画面上部中央。普段は細い線、ポインタを合わせるとクイックバーに。左右にドラッグ',descB:'左右の端に寄せて主なキーを常駐。ホバーで名前を表示。上下にドラッグ、中央を越えると反対側へ',
     descC:'隅の半透明の小さな点。クリックでショートカットと常駐スイッチ。四隅のどこかへ吸着',reset:'位置を戻す'}};
   /* 2026-11-27 the words name the default keys (Alt+T, Alt+H, L for the log); shown with the keys chosen in 热键 (web/hotkeys.js) */
-  const t=k=>{const v=(T[window.__tomeI18n?.get?.()]||T.zh)[k]??T.zh[k];return typeof v==='string'&&window.MeguHotkeys?window.MeguHotkeys.localize(v.replace(/（L）|\(L\)/,m=>m.replace('L','Alt+L'))):v;};
+  const t=k=>{const v=(T[window.__megulitI18n?.get?.()]||T.zh)[k]??T.zh[k];return typeof v==='string'&&window.MeguHotkeys?window.MeguHotkeys.localize(v.replace(/（L）|\(L\)/,m=>m.replace('L','Alt+L'))):v;};
   /* the key of an action as the capsule writes it: 'Alt T'; '' when the action has no key */
   const keyOf=(action,fallback)=>{const H=window.MeguHotkeys;if(!H)return fallback;return H.get(action)?H.display(action).replace(/\+/g,' '):'';};
   const GLYPH={zh:{translate:'译',text:'字',calibrate:'校',log:'记',hide:'收'},ja:{translate:'訳',text:'字',calibrate:'校',log:'履',hide:'収'},en:{translate:'Tr',text:'Aa',calibrate:'Ca',log:'Lg',hide:'Tk'}};
-  const glyph=k=>(GLYPH[window.__tomeI18n?.get?.()]||GLYPH.zh)[k];
+  const glyph=k=>(GLYPH[window.__megulitI18n?.get?.()]||GLYPH.zh)[k];
   let gsap=window.gsap||null;const reduce=window.matchMedia('(prefers-reduced-motion: reduce)');
   const loadGsap=()=>{if(gsap||loadGsap.p)return;loadGsap.p=1;const s=document.createElement('script');s.src=new URL('../vendor/gsap.min.js',document.baseURI).href;s.async=true;
    s.onload=()=>{gsap=window.gsap||null;};s.onerror=()=>{loadGsap.p=0;};document.head.append(s);};
@@ -215,11 +215,11 @@
 :is(#mg-cap,.mg-cap-set) .mg-cap-switch:checked::after{transform:translateX(14px)}
 .mg-cap-set{--cap-mid:.22s;--cap-ease-out:cubic-bezier(.19,1,.22,1);padding:18px 0 14px;margin:0;border-top:1px solid color-mix(in srgb,var(--theme-text,#eee) 9%,transparent)}
 .megulit-cn-dialog .mg-cap-set h4,.mg-cap-set h4{margin:0 0 6px;font-size:15px;text-wrap:balance}
-.mg-cap-set>small{display:block;margin:0 0 10px;color:var(--tome-picture-muted,#b5b9c9);line-height:1.6;text-wrap:pretty}
+.mg-cap-set>small{display:block;margin:0 0 10px;color:var(--megulit-picture-muted,#b5b9c9);line-height:1.6;text-wrap:pretty}
 .mg-cap-set .mg-cap-row{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:40px}
 .mg-cap-set .mg-cap-row>span{display:flex;flex-direction:column;gap:3px}
 .megulit-cn-dialog .mg-cap-set .mg-cap-row>span>b{font-size:14px;font-weight:500}
-.mg-cap-set .mg-cap-row>span>small{color:var(--tome-picture-muted,#b5b9c9);font-size:12px}
+.mg-cap-set .mg-cap-row>span>small{color:var(--megulit-picture-muted,#b5b9c9);font-size:12px}
 .mg-cap-set .mg-subtabs{--mg-seg-cols:3}
 .mg-cap-set .mg-subtabs>button{display:flex!important;flex-direction:column;align-items:center;gap:6px;padding:9px 4px 8px!important}
 .mg-cap-set .mg-subtabs>button svg{width:42px;height:26px;flex:none}
@@ -227,7 +227,7 @@
 .mg-cap-set .mg-subtabs>button svg .cap{fill:currentColor}
 .mg-cap-set .mg-subtabs>button svg .txt{fill:currentColor;opacity:.25}
 .mg-cap-set .mg-subtabs>button[aria-selected=true] svg .cap{fill:var(--menu-accent,#e0495a)}
-.mg-cap-set .mg-cap-desc{display:block;min-height:3.2em;margin:2px 0 6px;color:var(--tome-picture-muted,#b5b9c9);line-height:1.6;text-wrap:pretty}
+.mg-cap-set .mg-cap-desc{display:block;min-height:3.2em;margin:2px 0 6px;color:var(--megulit-picture-muted,#b5b9c9);line-height:1.6;text-wrap:pretty}
 .mg-cap-set .mg-cap-reset{margin:0!important;padding:5px 12px!important;height:30px;border-radius:6px;cursor:pointer}
 @media (prefers-reduced-motion:reduce){#mg-cap button,:is(#mg-cap,.mg-cap-set) .mg-cap-switch,:is(#mg-cap,.mg-cap-set) .mg-cap-switch::after{transition:none}#mg-cap button:active{transform:none}}
 `;
@@ -311,12 +311,12 @@
   function setHit(r){setBox(hitRule,r);window.__megulitHitRegionsRefresh?.();}
   const hitFor=(g,state)=>grow(vp(state==='idle'?g.hitIdle:shape(g,state)));
 
-  const OBST='.sentence-window .sentence-text,.megulit-cn-output,.tome-page-lines>div,.megulit-dialogue-band,.megulit-selection-card,.tome-backlog[data-open],.megulit-choice,.megulit-choice-cn,#megulit-place-extras span,.tome-box-deco,.megulit-learning-notice,.tome-first-run';
+  const OBST='.sentence-window .sentence-text,.megulit-cn-output,.megulit-page-lines>div,.megulit-dialogue-band,.megulit-selection-card,.megulit-backlog[data-open],.megulit-choice,.megulit-choice-cn,#megulit-place-extras span,.megulit-box-deco,.megulit-learning-notice,.megulit-first-run';
   function obstacles(){
    const out=[],range=document.createRange();
    for(const n of document.querySelectorAll(OBST)){
     if(rootEl.contains(n))continue;const st=window.getComputedStyle(n);if(st.display==='none'||st.visibility==='hidden'||Number(st.opacity)===0||n.closest('[hidden]'))continue;
-    let r;if(n.matches('.sentence-text,.megulit-cn-output,.tome-page-lines>div')){if(!n.textContent.trim())continue;range.selectNodeContents(n);r=range.getBoundingClientRect();}else r=n.getBoundingClientRect();
+    let r;if(n.matches('.sentence-text,.megulit-cn-output,.megulit-page-lines>div')){if(!n.textContent.trim())continue;range.selectNodeContents(n);r=range.getBoundingClientRect();}else r=n.getBoundingClientRect();
     if(r.width>2&&r.height>2)out.push({x:r.left-8,y:r.top-8,w:r.width+16,h:r.height+16});
    }
    const d=openDialog();if(d)out.push({x:d.offsetLeft-8,y:d.offsetTop-8,w:d.offsetWidth+16,h:d.offsetHeight+16});
@@ -408,7 +408,7 @@
    const box={x:d.offsetLeft,y:d.offsetTop,w:d.offsetWidth,h:d.offsetHeight};return !overlaps(vp(g.full),[box]);}
 
   function syncActive(){
-   const d=openDialog(),tab=d?.dataset.menuTab||'',log=!!document.querySelector('.tome-backlog[data-open]');
+   const d=openDialog(),tab=d?.dataset.menuTab||'',log=!!document.querySelector('.megulit-backlog[data-open]');
    for(const b of surface.querySelectorAll('[data-act]')){const a=b.dataset.act,on=a==='menu'?!!d:a==='log'?log:a.startsWith('tab:')?!!d&&tab===a.slice(4):false;
     if(on!==b.hasAttribute('data-active')){b.toggleAttribute('data-active',on);if(a!=='card')b.setAttribute('aria-pressed',String(on));}}
   }
@@ -550,7 +550,7 @@
   new MutationObserver(schedule).observe(document.body,{attributes:true,attributeFilter:['class']});
   new MutationObserver(records=>{if(records.some(r=>!rootEl.contains(r.target)))schedule();}).observe(document.body,{subtree:true,childList:true,attributes:true,attributeFilter:['open','data-menu-tab','data-open','data-leaving']});
   window.addEventListener('resize',()=>{if(!cur.visible)return;cur.g=null;layout(true);if(cur.state)go(cur.state,{force:true,instant:true});});
-  window.addEventListener('tome-language-change',()=>{if(cur.visible)setPrefs({},{rebuild:true});else build();paintSettings();});
+  window.addEventListener('megulit-language-change',()=>{if(cur.visible)setPrefs({},{rebuild:true});else build();paintSettings();});
   window.MeguHotkeys?.onChange(()=>{if(cur.visible)setPrefs({},{rebuild:true});else build();paintSettings();});
   window.addEventListener('keydown',e=>{if(e.key==='Escape'&&cur.style==='c'&&cur.state==='open'){go('rest');settle();}});
   document.fonts?.ready.then(()=>{if(cur.visible){cur.g=null;layout(true);if(cur.state)go(cur.state,{force:true,instant:true});}});

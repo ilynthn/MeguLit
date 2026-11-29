@@ -20,7 +20,7 @@ function serve(){const server=http.createServer((req,res)=>{const rel=decodeURIC
  return new Promise(r=>server.listen(0,'127.0.0.1',()=>r(server)));}
 const OPEN=`(async()=>{const w=ms=>new Promise(r=>setTimeout(r,ms));const b=window.__megulitChinese;
  if(document.querySelector('.megulit-cn-dialog[open]')){b.toggleGalMenu();await w(700);}
- setTimeout(()=>dispatchEvent(new CustomEvent('tome-region-applied',{detail:{surfaceWidth:innerWidth*devicePixelRatio,surfaceHeight:innerHeight*devicePixelRatio}})),0);
+ setTimeout(()=>dispatchEvent(new CustomEvent('megulit-region-applied',{detail:{surfaceWidth:innerWidth*devicePixelRatio,surfaceHeight:innerHeight*devicePixelRatio}})),0);
  b.toggleGalMenu();await w(300);
  /* wait until the panel has finished opening (CI runners are slow: a fixed wait read the box mid-animation, so the press missed the corner) */
  let box='',same=0;for(let i=0;i<100&&same<3;i++){const d=document.querySelector('.megulit-cn-dialog[open]');const r=d&&d.getBoundingClientRect(),k=r?[r.left,r.top,r.right,r.bottom].map(Math.round).join():'';
@@ -36,10 +36,10 @@ test('Alt+T edge resize: whole-layer region and glass during the drag, footer pi
  const temp=fs.mkdtempSync(path.join(process.env.MEGULIT_WORK||os.tmpdir(),'megulit-altt-resize-'));let server,cdp;
  try{server=await serve();cdp=await startEdge(path.join(temp,'edge'));
   await cdp.send('Page.navigate',{url:`http://127.0.0.1:${server.address().port}/reader/index.html`});
-  let ready=false;for(let i=0;i<120&&!ready;i++){await sleep(250);ready=await cdp.evaluate('!!window.__TOME_READER_READY__').catch(()=>false);}
+  let ready=false;for(let i=0;i<120&&!ready;i++){await sleep(250);ready=await cdp.evaluate('!!window.__MEGULIT_READER_READY__').catch(()=>false);}
   assert.ok(ready,'reader page loaded');
   /* translation layer with a glass menu surface: the bridge's glass read follows the reported boxes */
-  await cdp.evaluate(`(()=>{window.__megulitMode.set('translation');document.body.classList.add('megulit-gal-bound');document.documentElement.dataset.tomeMenuSurface='glass';return 1})()`);
+  await cdp.evaluate(`(()=>{window.__megulitMode.set('translation');document.body.classList.add('megulit-gal-bound');document.documentElement.dataset.megulitMenuSurface='glass';return 1})()`);
   const mouse=(type,x,y)=>cdp.send('Input.dispatchMouseEvent',{type,x,y,button:'left',buttons:type==='mouseReleased'?0:1,clickCount:1,pointerType:'mouse'});
   const start=await cdp.evaluate(OPEN);
   /* the south-west corner: grows left and down, so the right edge must stay put */

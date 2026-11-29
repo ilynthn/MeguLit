@@ -36,7 +36,7 @@ test('Senren ADV keeps the first clickable glyph on its game row across a turn a
       };
     });
     await page.goto('http://reader.test/reader/index.html');
-    await page.waitForFunction(()=>window.__TOME_READER_READY__);
+    await page.waitForFunction(()=>window.__MEGULIT_READER_READY__);
     const frames = await page.evaluate(async ({profile,key}) => {
       const b=window.__megulitChinese, send=window.readerEvent;
       window.__megulitMode.set('translation');

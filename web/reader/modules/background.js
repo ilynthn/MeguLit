@@ -5,14 +5,14 @@
 (function installBackground(){
  'use strict';
  const b=window.__megulitChinese;if(!b?.v4Request){setTimeout(installBackground,200);return;}if(b.backgroundInstalled)return;b.backgroundInstalled=true;
- const KEY='tome-background';
+ const KEY='megulit-background';
  const defaults={blur:0,dim:35,saturate:100,glass:true,glassBlur:14,glassAlpha:55};
  let cfg={...defaults};try{cfg={...defaults,...JSON.parse(localStorage.getItem(KEY)||'{}')};}catch{}
  let image='',homeDefault='';
  // The Alt+T menu over the game: same picture, its own effect values.
  // Used by every panel over the game (Alt+T menu, backlog, lookup card). The picture follows the home picture unless
  // the user picks one for these panels on the home settings page (custom); the Alt+T menu no longer edits it.
- const GAME_KEY='tome-menu-background',gameDefaults={blur:16,dim:40,saturate:110,alpha:62,custom:false,radius:18,border:8,glassBlur:18,glassDim:0,glassSaturate:100,
+ const GAME_KEY='megulit-menu-background',gameDefaults={blur:16,dim:40,saturate:110,alpha:62,custom:false,radius:18,border:8,glassBlur:18,glassDim:0,glassSaturate:100,
   surfaces:{menu:'image',log:'image',card:'image'}};
  let gameImage='';
  let gcfg={...gameDefaults};try{gcfg={...gameDefaults,...JSON.parse(localStorage.getItem(GAME_KEY)||'{}')};}catch{}
@@ -43,160 +43,160 @@
    border:'枠の明るさ',alpha:'パネルの不透明度',picture:'背景画像',title:'ホーム背景',text:'好きな画像に変更し、ぼかし・暗さ・すりガラスのパネルを加えられます。字幕の翻訳モードには影響しません',pick:'画像を選択',adjust:'表示範囲を調整',cropTitle:'表示範囲を調整',
    cropHint:'枠をドラッグして表示範囲を選び、ホイールかスライダーで拡大します。ホームにそのままプレビューされます',zoom:'拡大',ok:'確定',cancel:'キャンセル',clear:'既定に戻す',blur:'背景のぼかし',dim:'背景を暗く',saturate:'彩度',glass:'すりガラスのパネル（サイドバー・作品カード・メニュー）',
    glassBlur:'すりガラスのぼかし',glassAlpha:'すりガラスの不透明度',none:'背景画像は未設定',set:'背景画像を設定済み'}};
- const t=k=>((T[window.__tomeI18n?.get?.()]||T.zh)[k]||T.zh[k]);
+ const t=k=>((T[window.__megulitI18n?.get?.()]||T.zh)[k]||T.zh[k]);
 
- const layer=document.createElement('div');layer.id='tome-bg';layer.setAttribute('aria-hidden','true');
+ const layer=document.createElement('div');layer.id='megulit-bg';layer.setAttribute('aria-hidden','true');
  const style=document.createElement('style');style.textContent=`
-  #tome-bg{position:fixed;inset:-40px;z-index:-1;pointer-events:none;background-position:center;background-size:cover;background-repeat:no-repeat;display:none}
-  html.tome-has-bg #tome-bg{display:block}
-  .tome-crop{position:fixed;z-index:2147483000;box-sizing:border-box;display:flex;flex-direction:column;gap:12px;padding:14px;border-radius:16px;background:var(--theme-surface,#18181b);color:var(--theme-text,#eee);border:1px solid color-mix(in srgb,var(--theme-text,#eee) 12%,transparent);box-shadow:0 24px 60px rgba(0,0,0,.5);font-size:13px;animation:tome-crop-in .16s ease-out}
-  @keyframes tome-crop-in{from{opacity:0;transform:translateY(-6px)}}
-  .tome-crop header{display:flex;align-items:center;justify-content:space-between;cursor:grab;user-select:none;font-weight:700;font-size:14px}
-  .tome-crop header button{all:unset;display:grid;place-items:center;width:28px;height:28px;border-radius:8px;cursor:pointer;font-size:18px;color:var(--theme-textSecondary,#aaa)}.tome-crop header button:hover{background:color-mix(in srgb,var(--theme-text,#eee) 8%,transparent);color:var(--theme-text,#eee)}
-  .tome-crop-stage{position:relative;overflow:hidden;border-radius:10px;align-self:center;min-width:200px;min-height:120px;background:#000;touch-action:none}
-  .tome-crop-stage img{display:block;width:100%;height:100%;object-fit:fill;user-select:none;-webkit-user-drag:none;pointer-events:none}
-  .tome-crop-stage i{position:absolute;box-sizing:border-box;border:2px solid #fff;border-radius:4px;box-shadow:0 0 0 9999px rgba(0,0,0,.55),0 0 0 1px rgba(0,0,0,.4);cursor:grab}.tome-crop-stage i.tome-dragging{cursor:grabbing}
-  .tome-crop-zoom{display:flex;align-items:center;gap:12px}.tome-crop-zoom input{flex:1;min-width:0;accent-color:var(--theme-primary,#e0495a)}.tome-crop-zoom output{min-width:44px;text-align:right;font-variant-numeric:tabular-nums;color:var(--theme-textSecondary,#aaa)}
-  .tome-crop small{color:var(--theme-textSecondary,#999);line-height:1.5;max-width:520px}
-  .tome-crop footer{display:flex;justify-content:flex-end;gap:8px}.tome-crop footer button{padding:8px 18px;border-radius:9px;border:1px solid var(--theme-border,#34343b);background:transparent;color:var(--theme-text,#eee);font:inherit;font-weight:600;cursor:pointer}
-  .tome-crop footer button[data-ok]{background:var(--theme-primary,#e0495a);border-color:transparent;color:#fff}
-  body.megulit-ui-translation #tome-bg{display:none!important}
-  html.tome-has-bg body:not(.megulit-ui-translation),html.tome-has-bg body:not(.megulit-ui-translation) main.page{background:transparent!important}
-  html.tome-has-bg:has(body:not(.megulit-ui-translation)){background:var(--theme-background,#0d0d0f)}
-  html.tome-glass body:not(.megulit-ui-translation) .side-nav,html.tome-glass body:not(.megulit-ui-translation) .page .card,html.tome-glass body:not(.megulit-ui-translation) .megulit-cn-dialog{background:color-mix(in srgb,var(--theme-surface,#121218) calc(var(--tome-glass-alpha,.55)*100%),transparent)!important;-webkit-backdrop-filter:blur(var(--tome-glass-blur,14px)) saturate(1.2);backdrop-filter:blur(var(--tome-glass-blur,14px)) saturate(1.2);border-radius:14px}
-  html.tome-glass body:not(.megulit-ui-translation) .page .card{padding:8px}
-  .settings-content>.tome-bg-panel{display:none}.settings-content.tome-bg-selected>:not(.tome-bg-panel){display:none!important}.settings-content.tome-bg-selected>.tome-bg-panel{display:block!important}
+  #megulit-bg{position:fixed;inset:-40px;z-index:-1;pointer-events:none;background-position:center;background-size:cover;background-repeat:no-repeat;display:none}
+  html.megulit-has-bg #megulit-bg{display:block}
+  .megulit-crop{position:fixed;z-index:2147483000;box-sizing:border-box;display:flex;flex-direction:column;gap:12px;padding:14px;border-radius:16px;background:var(--theme-surface,#18181b);color:var(--theme-text,#eee);border:1px solid color-mix(in srgb,var(--theme-text,#eee) 12%,transparent);box-shadow:0 24px 60px rgba(0,0,0,.5);font-size:13px;animation:megulit-crop-in .16s ease-out}
+  @keyframes megulit-crop-in{from{opacity:0;transform:translateY(-6px)}}
+  .megulit-crop header{display:flex;align-items:center;justify-content:space-between;cursor:grab;user-select:none;font-weight:700;font-size:14px}
+  .megulit-crop header button{all:unset;display:grid;place-items:center;width:28px;height:28px;border-radius:8px;cursor:pointer;font-size:18px;color:var(--theme-textSecondary,#aaa)}.megulit-crop header button:hover{background:color-mix(in srgb,var(--theme-text,#eee) 8%,transparent);color:var(--theme-text,#eee)}
+  .megulit-crop-stage{position:relative;overflow:hidden;border-radius:10px;align-self:center;min-width:200px;min-height:120px;background:#000;touch-action:none}
+  .megulit-crop-stage img{display:block;width:100%;height:100%;object-fit:fill;user-select:none;-webkit-user-drag:none;pointer-events:none}
+  .megulit-crop-stage i{position:absolute;box-sizing:border-box;border:2px solid #fff;border-radius:4px;box-shadow:0 0 0 9999px rgba(0,0,0,.55),0 0 0 1px rgba(0,0,0,.4);cursor:grab}.megulit-crop-stage i.megulit-dragging{cursor:grabbing}
+  .megulit-crop-zoom{display:flex;align-items:center;gap:12px}.megulit-crop-zoom input{flex:1;min-width:0;accent-color:var(--theme-primary,#e0495a)}.megulit-crop-zoom output{min-width:44px;text-align:right;font-variant-numeric:tabular-nums;color:var(--theme-textSecondary,#aaa)}
+  .megulit-crop small{color:var(--theme-textSecondary,#999);line-height:1.5;max-width:520px}
+  .megulit-crop footer{display:flex;justify-content:flex-end;gap:8px}.megulit-crop footer button{padding:8px 18px;border-radius:9px;border:1px solid var(--theme-border,#34343b);background:transparent;color:var(--theme-text,#eee);font:inherit;font-weight:600;cursor:pointer}
+  .megulit-crop footer button[data-ok]{background:var(--theme-primary,#e0495a);border-color:transparent;color:#fff}
+  body.megulit-ui-translation #megulit-bg{display:none!important}
+  html.megulit-has-bg body:not(.megulit-ui-translation),html.megulit-has-bg body:not(.megulit-ui-translation) main.page{background:transparent!important}
+  html.megulit-has-bg:has(body:not(.megulit-ui-translation)){background:var(--theme-background,#0d0d0f)}
+  html.megulit-glass body:not(.megulit-ui-translation) .side-nav,html.megulit-glass body:not(.megulit-ui-translation) .page .card,html.megulit-glass body:not(.megulit-ui-translation) .megulit-cn-dialog{background:color-mix(in srgb,var(--theme-surface,#121218) calc(var(--megulit-glass-alpha,.55)*100%),transparent)!important;-webkit-backdrop-filter:blur(var(--megulit-glass-blur,14px)) saturate(1.2);backdrop-filter:blur(var(--megulit-glass-blur,14px)) saturate(1.2);border-radius:14px}
+  html.megulit-glass body:not(.megulit-ui-translation) .page .card{padding:8px}
+  .settings-content>.megulit-bg-panel{display:none}.settings-content.megulit-bg-selected>:not(.megulit-bg-panel){display:none!important}.settings-content.megulit-bg-selected>.megulit-bg-panel{display:block!important}
   /* Same rows as the app's own settings pages: label on the left, control on the right, thin divider between. */
-  .tome-bg-menu{display:flex;flex-direction:column;gap:1.1rem}
-  .tome-bg-menu .setting-label{display:flex;flex-direction:column;gap:2px;min-width:0}
-  .tome-bg-menu .tome-bg-hint{font-size:12px;color:var(--theme-textSecondary,#91919f);line-height:1.6}
-  .tome-bg-menu .tome-bg-actions{display:flex;gap:8px;align-items:center;flex:none}
-  .tome-bg-menu .tome-bg-actions button{appearance:none;background:var(--theme-surface,#18181b);color:inherit;border:2px solid var(--theme-border,#2a2a2e);border-radius:8px;padding:5px 14px;font:500 14.4px/1.4 inherit;cursor:pointer;transition:border-color .15s,background .15s}
-  .tome-bg-menu .tome-bg-actions button:hover{border-color:var(--theme-primary,#df435e)}
-  .tome-bg-menu .tome-bg-actions button:focus-visible{outline:2px solid var(--theme-primary,#df435e);outline-offset:2px}
-  .tome-bg-menu .tome-bg-range{display:flex;align-items:center;gap:12px;flex:0 1 320px;min-width:140px}
-  .tome-bg-menu input[type=range]{flex:1;min-width:0;margin:0;accent-color:var(--theme-primary,#df435e)}
-  .tome-bg-menu output{min-width:3.4em;text-align:right;font-size:12px;font-variant-numeric:tabular-nums;color:var(--theme-textSecondary,#a5a5b2)}
-  @media(max-width:650px){.tome-bg-menu .setting-row{flex-wrap:wrap}.tome-bg-menu .tome-bg-range{flex-basis:100%}}
+  .megulit-bg-menu{display:flex;flex-direction:column;gap:1.1rem}
+  .megulit-bg-menu .setting-label{display:flex;flex-direction:column;gap:2px;min-width:0}
+  .megulit-bg-menu .megulit-bg-hint{font-size:12px;color:var(--theme-textSecondary,#91919f);line-height:1.6}
+  .megulit-bg-menu .megulit-bg-actions{display:flex;gap:8px;align-items:center;flex:none}
+  .megulit-bg-menu .megulit-bg-actions button{appearance:none;background:var(--theme-surface,#18181b);color:inherit;border:2px solid var(--theme-border,#2a2a2e);border-radius:8px;padding:5px 14px;font:500 14.4px/1.4 inherit;cursor:pointer;transition:border-color .15s,background .15s}
+  .megulit-bg-menu .megulit-bg-actions button:hover{border-color:var(--theme-primary,#df435e)}
+  .megulit-bg-menu .megulit-bg-actions button:focus-visible{outline:2px solid var(--theme-primary,#df435e);outline-offset:2px}
+  .megulit-bg-menu .megulit-bg-range{display:flex;align-items:center;gap:12px;flex:0 1 320px;min-width:140px}
+  .megulit-bg-menu input[type=range]{flex:1;min-width:0;margin:0;accent-color:var(--theme-primary,#df435e)}
+  .megulit-bg-menu output{min-width:3.4em;text-align:right;font-size:12px;font-variant-numeric:tabular-nums;color:var(--theme-textSecondary,#a5a5b2)}
+  @media(max-width:650px){.megulit-bg-menu .setting-row{flex-wrap:wrap}.megulit-bg-menu .megulit-bg-range{flex-basis:100%}}
   /* In-game menu: the picture is blurred once in its own layer (no backdrop-filter, which re-blurs every frame over
      the whole transparent overlay and made other video stutter); a tint on top sets the panel opacity. */
   html body.megulit-ui-translation .megulit-cn-dialog{background:transparent!important;isolation:isolate}
-  .megulit-cn-dialog{--tome-p-glass-blur:var(--tome-menu-glass-blur,18px);--tome-p-glass-bright:var(--tome-menu-glass-bright,1);--tome-p-glass-sat:var(--tome-menu-glass-sat,1);--tome-p-alpha:var(--tome-menu-alpha,.62);--tome-p-image:var(--tome-menu-image,none);--tome-p-radius:var(--tome-menu-radius,18px);--tome-p-border:var(--tome-menu-border,.08)}
-  .tome-backlog{--tome-p-glass-blur:var(--tome-log-glass-blur,18px);--tome-p-glass-bright:var(--tome-log-glass-bright,1);--tome-p-glass-sat:var(--tome-log-glass-sat,1);--tome-p-alpha:var(--tome-log-alpha,.62);--tome-p-image:var(--tome-log-image,none);--tome-p-radius:var(--tome-log-radius,18px);--tome-p-border:var(--tome-log-border,.08)}
-  .megulit-selection-card{--tome-p-glass-blur:var(--tome-card-glass-blur,18px);--tome-p-glass-bright:var(--tome-card-glass-bright,1);--tome-p-glass-sat:var(--tome-card-glass-sat,1);--tome-p-alpha:var(--tome-card-alpha,.62);--tome-p-image:var(--tome-card-image,none);--tome-p-radius:var(--tome-card-radius,18px);--tome-p-border:var(--tome-card-border,.08)}
-  .tome-menu-bg{--tome-p-picture-limit:${pictureLimit};--tome-p-picture-ink-tint:${pictureInkTint};position:absolute;inset:0;z-index:-1;border-radius:inherit;overflow:hidden;pointer-events:none;background:var(--theme-surface,#121218);opacity:var(--tome-p-alpha,.62)}
-  .tome-menu-bg>i{position:absolute;inset:0;background-position:center;background-size:cover;background-image:var(--tome-p-image,none);will-change:transform}
-  ${[['menu','.megulit-cn-dialog'],['log','.tome-backlog'],['card','.megulit-selection-card']].map(([p,selector])=>
-   `${selector}{--tome-p-readable-image:var(--tome-${p}-readable-image);--tome-p-picture-peak:var(--tome-${p}-picture-peak);--tome-p-picture-tint:var(--tome-${p}-picture-tint)}`).join('\n')}
-  body:not(.megulit-ui-translation) .tome-menu-bg{display:none}
+  .megulit-cn-dialog{--megulit-p-glass-blur:var(--megulit-menu-glass-blur,18px);--megulit-p-glass-bright:var(--megulit-menu-glass-bright,1);--megulit-p-glass-sat:var(--megulit-menu-glass-sat,1);--megulit-p-alpha:var(--megulit-menu-alpha,.62);--megulit-p-image:var(--megulit-menu-image,none);--megulit-p-radius:var(--megulit-menu-radius,18px);--megulit-p-border:var(--megulit-menu-border,.08)}
+  .megulit-backlog{--megulit-p-glass-blur:var(--megulit-log-glass-blur,18px);--megulit-p-glass-bright:var(--megulit-log-glass-bright,1);--megulit-p-glass-sat:var(--megulit-log-glass-sat,1);--megulit-p-alpha:var(--megulit-log-alpha,.62);--megulit-p-image:var(--megulit-log-image,none);--megulit-p-radius:var(--megulit-log-radius,18px);--megulit-p-border:var(--megulit-log-border,.08)}
+  .megulit-selection-card{--megulit-p-glass-blur:var(--megulit-card-glass-blur,18px);--megulit-p-glass-bright:var(--megulit-card-glass-bright,1);--megulit-p-glass-sat:var(--megulit-card-glass-sat,1);--megulit-p-alpha:var(--megulit-card-alpha,.62);--megulit-p-image:var(--megulit-card-image,none);--megulit-p-radius:var(--megulit-card-radius,18px);--megulit-p-border:var(--megulit-card-border,.08)}
+  .megulit-menu-bg{--megulit-p-picture-limit:${pictureLimit};--megulit-p-picture-ink-tint:${pictureInkTint};position:absolute;inset:0;z-index:-1;border-radius:inherit;overflow:hidden;pointer-events:none;background:var(--theme-surface,#121218);opacity:var(--megulit-p-alpha,.62)}
+  .megulit-menu-bg>i{position:absolute;inset:0;background-position:center;background-size:cover;background-image:var(--megulit-p-image,none);will-change:transform}
+  ${[['menu','.megulit-cn-dialog'],['log','.megulit-backlog'],['card','.megulit-selection-card']].map(([p,selector])=>
+   `${selector}{--megulit-p-readable-image:var(--megulit-${p}-readable-image);--megulit-p-picture-peak:var(--megulit-${p}-picture-peak);--megulit-p-picture-tint:var(--megulit-${p}-picture-tint)}`).join('\n')}
+  body:not(.megulit-ui-translation) .megulit-menu-bg{display:none}
   /* The backlog and the lookup card use the same layer as the Alt+T menu, each with its own values. */
-  body.megulit-ui-translation .tome-backlog,body.megulit-ui-translation .megulit-selection-card{background:transparent!important;isolation:isolate}
+  body.megulit-ui-translation .megulit-backlog,body.megulit-ui-translation .megulit-selection-card{background:transparent!important;isolation:isolate}
   /* Keep the lookup background in the scroll viewport on the compositor. A scroll listener
      that moves it after scrolling leaves frames where the background travels with the content. */
-  .megulit-selection-card>.tome-menu-bg{position:sticky;inset:0 auto auto 0;height:var(--tome-card-viewport-height,0px);margin-bottom:calc(-1 * var(--tome-card-viewport-height,0px))}
+  .megulit-selection-card>.megulit-menu-bg{position:sticky;inset:0 auto auto 0;height:var(--megulit-card-viewport-height,0px);margin-bottom:calc(-1 * var(--megulit-card-viewport-height,0px))}
   /* The backlog fades its children in with an animation that fills forwards, which pinned this layer at opacity 1: the
      log's own panel opacity (26%) showed fully opaque (user, 2026-11-03). The layer keeps its opacity setting instead. */
-  .tome-backlog>.tome-menu-bg{animation:none!important}
+  .megulit-backlog>.megulit-menu-bg{animation:none!important}
   /* While the backlog is dragged its page blur (backdrop-filter over MeguLit's own text) is re-run over the whole
      transparent overlay every frame, which made the drag stutter (user, 2026-11-03); it returns on release. */
-  body.megulit-ui-translation .tome-backlog.tome-log-dragging{-webkit-backdrop-filter:none!important;backdrop-filter:none!important}
+  body.megulit-ui-translation .megulit-backlog.megulit-log-dragging{-webkit-backdrop-filter:none!important;backdrop-filter:none!important}
   /* Glass panels show an opaque live picture (below), which covers MeguLit's own text under them: no page blur needed,
      which also removes the backlog's backdrop-filter cost (E148). */
-  html:is([data-tome-log-surface=glass],[data-tome-log-surface=both]) body.megulit-ui-translation .tome-backlog{-webkit-backdrop-filter:none!important;backdrop-filter:none!important}
-  body.megulit-ui-translation :is(.megulit-cn-dialog,.tome-backlog,.megulit-selection-card){border-radius:var(--tome-p-radius,18px)!important;border-color:rgba(255,255,255,var(--tome-p-border,.08))!important}
+  html:is([data-megulit-log-surface=glass],[data-megulit-log-surface=both]) body.megulit-ui-translation .megulit-backlog{-webkit-backdrop-filter:none!important;backdrop-filter:none!important}
+  body.megulit-ui-translation :is(.megulit-cn-dialog,.megulit-backlog,.megulit-selection-card){border-radius:var(--megulit-p-radius,18px)!important;border-color:rgba(255,255,255,var(--megulit-p-border,.08))!important}
   /* Per-surface background: picture (default), frosted glass (blurred game frame), both, or plain tint. */
   /* Frosted glass (E148): the bridge reads what is really behind the panels (game, desktop, other windows) and sends a
      small picture; this layer scales, blurs, darkens and positions it on the GPU, like the home page's glass. The tint
      (::after) sets how dark the panel looks. */
-  .tome-menu-bg>b{position:absolute;inset:-40px;display:none;background-repeat:no-repeat;filter:blur(var(--tome-p-glass-blur,18px)) brightness(var(--tome-p-glass-bright,1)) saturate(var(--tome-p-glass-sat,1))}
-  html:is([data-tome-menu-surface=glass],[data-tome-menu-surface=both]) .megulit-cn-dialog>.tome-menu-bg>b,html:is([data-tome-log-surface=glass],[data-tome-log-surface=both]) .tome-backlog>.tome-menu-bg>b,html:is([data-tome-card-surface=glass],[data-tome-card-surface=both]) .megulit-selection-card>.tome-menu-bg>b{display:block}
-  html[data-tome-menu-surface=glass] .megulit-cn-dialog>.tome-menu-bg,html[data-tome-menu-surface=both] .megulit-cn-dialog>.tome-menu-bg,html[data-tome-log-surface=glass] .tome-backlog>.tome-menu-bg,html[data-tome-log-surface=both] .tome-backlog>.tome-menu-bg,html[data-tome-card-surface=glass] .megulit-selection-card>.tome-menu-bg,html[data-tome-card-surface=both] .megulit-selection-card>.tome-menu-bg{opacity:1;background:transparent}
-  html[data-tome-menu-surface=glass] .megulit-cn-dialog>.tome-menu-bg::after,html[data-tome-menu-surface=both] .megulit-cn-dialog>.tome-menu-bg::after,html[data-tome-log-surface=glass] .tome-backlog>.tome-menu-bg::after,html[data-tome-log-surface=both] .tome-backlog>.tome-menu-bg::after,html[data-tome-card-surface=glass] .megulit-selection-card>.tome-menu-bg::after,html[data-tome-card-surface=both] .megulit-selection-card>.tome-menu-bg::after{content:"";position:absolute;inset:0;background:var(--theme-surface,#121218);opacity:calc(var(--tome-p-alpha,.62) * .6)}
-  html[data-tome-menu-surface=glass] .megulit-cn-dialog>.tome-menu-bg>i,html[data-tome-menu-surface=plain] .megulit-cn-dialog>.tome-menu-bg>i,html[data-tome-log-surface=glass] .tome-backlog>.tome-menu-bg>i,html[data-tome-log-surface=plain] .tome-backlog>.tome-menu-bg>i,html[data-tome-card-surface=glass] .megulit-selection-card>.tome-menu-bg>i,html[data-tome-card-surface=plain] .megulit-selection-card>.tome-menu-bg>i{display:none}
-  html[data-tome-menu-surface=both] .megulit-cn-dialog>.tome-menu-bg>i,html[data-tome-log-surface=both] .tome-backlog>.tome-menu-bg>i,html[data-tome-card-surface=both] .megulit-selection-card>.tome-menu-bg>i{opacity:.55}
-  .tome-bg-surfaces{display:flex;flex-direction:column;gap:10px;margin-top:16px}.tome-bg-surfaces>h5{margin:0;font-size:11.5px;font-weight:700;color:var(--theme-textSecondary,#7a7c82)}
-  .tome-bg-surfaces .setting-row{display:flex;align-items:center;justify-content:space-between;gap:12px}.tome-bg-surfaces select{min-width:190px}
+  .megulit-menu-bg>b{position:absolute;inset:-40px;display:none;background-repeat:no-repeat;filter:blur(var(--megulit-p-glass-blur,18px)) brightness(var(--megulit-p-glass-bright,1)) saturate(var(--megulit-p-glass-sat,1))}
+  html:is([data-megulit-menu-surface=glass],[data-megulit-menu-surface=both]) .megulit-cn-dialog>.megulit-menu-bg>b,html:is([data-megulit-log-surface=glass],[data-megulit-log-surface=both]) .megulit-backlog>.megulit-menu-bg>b,html:is([data-megulit-card-surface=glass],[data-megulit-card-surface=both]) .megulit-selection-card>.megulit-menu-bg>b{display:block}
+  html[data-megulit-menu-surface=glass] .megulit-cn-dialog>.megulit-menu-bg,html[data-megulit-menu-surface=both] .megulit-cn-dialog>.megulit-menu-bg,html[data-megulit-log-surface=glass] .megulit-backlog>.megulit-menu-bg,html[data-megulit-log-surface=both] .megulit-backlog>.megulit-menu-bg,html[data-megulit-card-surface=glass] .megulit-selection-card>.megulit-menu-bg,html[data-megulit-card-surface=both] .megulit-selection-card>.megulit-menu-bg{opacity:1;background:transparent}
+  html[data-megulit-menu-surface=glass] .megulit-cn-dialog>.megulit-menu-bg::after,html[data-megulit-menu-surface=both] .megulit-cn-dialog>.megulit-menu-bg::after,html[data-megulit-log-surface=glass] .megulit-backlog>.megulit-menu-bg::after,html[data-megulit-log-surface=both] .megulit-backlog>.megulit-menu-bg::after,html[data-megulit-card-surface=glass] .megulit-selection-card>.megulit-menu-bg::after,html[data-megulit-card-surface=both] .megulit-selection-card>.megulit-menu-bg::after{content:"";position:absolute;inset:0;background:var(--theme-surface,#121218);opacity:calc(var(--megulit-p-alpha,.62) * .6)}
+  html[data-megulit-menu-surface=glass] .megulit-cn-dialog>.megulit-menu-bg>i,html[data-megulit-menu-surface=plain] .megulit-cn-dialog>.megulit-menu-bg>i,html[data-megulit-log-surface=glass] .megulit-backlog>.megulit-menu-bg>i,html[data-megulit-log-surface=plain] .megulit-backlog>.megulit-menu-bg>i,html[data-megulit-card-surface=glass] .megulit-selection-card>.megulit-menu-bg>i,html[data-megulit-card-surface=plain] .megulit-selection-card>.megulit-menu-bg>i{display:none}
+  html[data-megulit-menu-surface=both] .megulit-cn-dialog>.megulit-menu-bg>i,html[data-megulit-log-surface=both] .megulit-backlog>.megulit-menu-bg>i,html[data-megulit-card-surface=both] .megulit-selection-card>.megulit-menu-bg>i{opacity:.55}
+  .megulit-bg-surfaces{display:flex;flex-direction:column;gap:10px;margin-top:16px}.megulit-bg-surfaces>h5{margin:0;font-size:11.5px;font-weight:700;color:var(--theme-textSecondary,#7a7c82)}
+  .megulit-bg-surfaces .setting-row{display:flex;align-items:center;justify-content:space-between;gap:12px}.megulit-bg-surfaces select{min-width:190px}
   /* Home settings page: the same dark rounded select with a chevron as in the Alt+T menu, not the native white box (user, 2026-11-03). */
-  body:not(.megulit-ui-translation) .tome-bg-surfaces select{-webkit-appearance:none;appearance:none;min-height:36px;padding:7px 34px 7px 12px;border-radius:10px;border:1px solid color-mix(in srgb,var(--theme-text,#eee) 14%,transparent);background:color-mix(in srgb,var(--theme-surface,#18181b) 78%,transparent) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%23999' stroke-width='2.5' stroke-linecap='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E") no-repeat right 12px center;color:var(--theme-text,#e8e9ec);font:inherit;font-size:13px;cursor:pointer;transition:border-color .15s,box-shadow .15s;outline:none}
-  body:not(.megulit-ui-translation) .tome-bg-surfaces select:hover{border-color:color-mix(in srgb,var(--theme-text,#eee) 26%,transparent)}
-  body:not(.megulit-ui-translation) .tome-bg-surfaces select:focus-visible{border-color:var(--theme-primary,#e0495a);box-shadow:0 0 0 3px color-mix(in srgb,var(--theme-primary,#e0495a) 22%,transparent)}
-  body:not(.megulit-ui-translation) .tome-bg-surfaces select option{background:var(--theme-surface,#18181b);color:var(--theme-text,#e8e9ec)}
-  .tome-bg-grid .setting-label,.tome-bg-surfaces .setting-label{white-space:nowrap}
-  .megulit-cn-dialog .tome-bg-grid{align-items:start}.megulit-cn-dialog .tome-bg-grid>.setting-row{display:flex!important;flex-direction:column;align-items:stretch;justify-content:flex-start!important;gap:6px;height:auto!important;min-height:0!important;padding:6px 0!important}.megulit-cn-dialog .tome-bg-grid>.setting-row>*{flex:none!important;min-height:0!important}
-  .tome-game-bg{margin:0 0 22px}.tome-bg-grid{display:grid;grid-template-columns:1fr 1fr;gap:4px 18px}.tome-bg-grid>.setting-row{display:block}.tome-bg-grid .tome-bg-range{display:flex;align-items:center;gap:8px}.tome-bg-grid .tome-bg-range input{flex:1;min-width:0}.tome-game-bg>h4{margin:4px 0;font-size:11.5px;font-weight:700;color:var(--theme-textSecondary,#7a7c82)}
-  .tome-bg-panels{display:flex;flex-direction:column;gap:6px;margin-top:12px}.tome-bg-panels>details{border:1px solid rgba(127,127,127,.18);border-radius:10px;padding:0 12px}
-  .tome-bg-panels>details>summary{cursor:pointer;padding:8px 0;font-size:12.5px;font-weight:700;list-style:none;display:flex;align-items:center;gap:8px;outline:none}.tome-bg-panels>details>summary::-webkit-details-marker{display:none}
-  .tome-bg-panels>details>summary::before{content:"";width:6px;height:6px;border-right:1.5px solid currentColor;border-bottom:1.5px solid currentColor;transform:rotate(-45deg);transition:transform .15s;opacity:.7}.tome-bg-panels>details[open]>summary::before{transform:rotate(45deg)}
-  .tome-bg-panels>details>.tome-bg-grid{padding-bottom:10px}
+  body:not(.megulit-ui-translation) .megulit-bg-surfaces select{-webkit-appearance:none;appearance:none;min-height:36px;padding:7px 34px 7px 12px;border-radius:10px;border:1px solid color-mix(in srgb,var(--theme-text,#eee) 14%,transparent);background:color-mix(in srgb,var(--theme-surface,#18181b) 78%,transparent) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%23999' stroke-width='2.5' stroke-linecap='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E") no-repeat right 12px center;color:var(--theme-text,#e8e9ec);font:inherit;font-size:13px;cursor:pointer;transition:border-color .15s,box-shadow .15s;outline:none}
+  body:not(.megulit-ui-translation) .megulit-bg-surfaces select:hover{border-color:color-mix(in srgb,var(--theme-text,#eee) 26%,transparent)}
+  body:not(.megulit-ui-translation) .megulit-bg-surfaces select:focus-visible{border-color:var(--theme-primary,#e0495a);box-shadow:0 0 0 3px color-mix(in srgb,var(--theme-primary,#e0495a) 22%,transparent)}
+  body:not(.megulit-ui-translation) .megulit-bg-surfaces select option{background:var(--theme-surface,#18181b);color:var(--theme-text,#e8e9ec)}
+  .megulit-bg-grid .setting-label,.megulit-bg-surfaces .setting-label{white-space:nowrap}
+  .megulit-cn-dialog .megulit-bg-grid{align-items:start}.megulit-cn-dialog .megulit-bg-grid>.setting-row{display:flex!important;flex-direction:column;align-items:stretch;justify-content:flex-start!important;gap:6px;height:auto!important;min-height:0!important;padding:6px 0!important}.megulit-cn-dialog .megulit-bg-grid>.setting-row>*{flex:none!important;min-height:0!important}
+  .megulit-game-bg{margin:0 0 22px}.megulit-bg-grid{display:grid;grid-template-columns:1fr 1fr;gap:4px 18px}.megulit-bg-grid>.setting-row{display:block}.megulit-bg-grid .megulit-bg-range{display:flex;align-items:center;gap:8px}.megulit-bg-grid .megulit-bg-range input{flex:1;min-width:0}.megulit-game-bg>h4{margin:4px 0;font-size:11.5px;font-weight:700;color:var(--theme-textSecondary,#7a7c82)}
+  .megulit-bg-panels{display:flex;flex-direction:column;gap:6px;margin-top:12px}.megulit-bg-panels>details{border:1px solid rgba(127,127,127,.18);border-radius:10px;padding:0 12px}
+  .megulit-bg-panels>details>summary{cursor:pointer;padding:8px 0;font-size:12.5px;font-weight:700;list-style:none;display:flex;align-items:center;gap:8px;outline:none}.megulit-bg-panels>details>summary::-webkit-details-marker{display:none}
+  .megulit-bg-panels>details>summary::before{content:"";width:6px;height:6px;border-right:1.5px solid currentColor;border-bottom:1.5px solid currentColor;transform:rotate(-45deg);transition:transform .15s;opacity:.7}.megulit-bg-panels>details[open]>summary::before{transform:rotate(45deg)}
+  .megulit-bg-panels>details>.megulit-bg-grid{padding-bottom:10px}
   /* Alt+T 外观 page (buildGameLook). Labels 14px in the text colour, hints 12.5px in the picture-aware muted colour, groups
      apart by space and a hairline, value fields beside every slider. */
-  .megulit-cn-dialog:not(#q1):not(#q2):not(#q3) .tome-look{container-type:inline-size;display:flex;flex-direction:column;gap:0;margin:0;font-size:14px;line-height:1.5}
-  .megulit-cn-dialog:not(#q1):not(#q2):not(#q3) .tome-look [hidden]{display:none!important}
-  .megulit-cn-dialog:not(#q1):not(#q2):not(#q3) .tome-look-head{display:flex;flex-direction:column;gap:4px;margin:2px 0 14px}
-  .megulit-cn-dialog:not(#q1):not(#q2):not(#q3) .tome-look-head>h4{margin:0!important;font-size:16px!important;font-weight:650!important;color:var(--theme-text,#ece6e0)!important;letter-spacing:.01em}
-  .megulit-cn-dialog:not(#q1):not(#q2):not(#q3) .tome-look-head>small,.megulit-cn-dialog:not(#q1):not(#q2):not(#q3) .tome-look .tome-bg-hint{display:block;margin:0!important;font-size:12.5px!important;line-height:1.6!important;color:var(--tome-picture-muted,#b9b4c4)!important;text-wrap:pretty}
-  .megulit-cn-dialog:not(#q1):not(#q2):not(#q3) .tome-look-preview{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin:2px 0 6px}
-  .megulit-cn-dialog:not(#q1):not(#q2):not(#q3) .tome-look-tile{position:relative;height:78px;overflow:hidden;isolation:isolate;border-radius:var(--r,18px);border:1px solid rgba(255,255,255,var(--bd,.08));transition:border-radius .15s ease-out}
-  .megulit-cn-dialog:not(#q1):not(#q2):not(#q3) .tome-look-tile>b{position:absolute;inset:-14px;background:radial-gradient(circle at 22% 30%,#f6d39a 0 9%,transparent 30%),linear-gradient(135deg,#5d6fae 0%,#b98aa8 48%,#efb38e 100%)}
-  .megulit-cn-dialog:not(#q1):not(#q2):not(#q3) .tome-look-tile>i{position:absolute;inset:0;display:none;background:var(--img,none) center/cover}
-  .megulit-cn-dialog:not(#q1):not(#q2):not(#q3) .tome-look-tile>u{position:absolute;inset:0;background:var(--theme-surface,#121218);opacity:var(--a,.62)}
-  .megulit-cn-dialog:not(#q1):not(#q2):not(#q3) .tome-look-tile>span{position:absolute;left:10px;top:7px;font-size:12px;font-weight:600;color:var(--theme-text,#ece6e0);opacity:.92}
-  .megulit-cn-dialog:not(#q1):not(#q2):not(#q3) .tome-look-tile>em{position:absolute;left:10px;right:8px;bottom:8px;font-style:normal;font-size:12.5px;color:var(--theme-text,#ece6e0);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-  .megulit-cn-dialog:not(#q1):not(#q2):not(#q3) .tome-look-tile[data-look-tile=menu]{--r:var(--tome-menu-radius,18px);--bd:var(--tome-menu-border,.08);--a:var(--tome-menu-alpha,.62);--img:var(--tome-menu-image,none);--gb:var(--tome-menu-glass-blur,18px);--gl:var(--tome-menu-glass-bright,1);--gs:var(--tome-menu-glass-sat,1)}
-  html:is(:not([data-tome-menu-surface]),[data-tome-menu-surface=image],[data-tome-menu-surface=both]) .megulit-cn-dialog:not(#q1):not(#q2):not(#q3) .tome-look-tile[data-look-tile=menu]>i{display:block}
-  html[data-tome-menu-surface=both] .megulit-cn-dialog:not(#q1):not(#q2):not(#q3) .tome-look-tile[data-look-tile=menu]>i{opacity:.55}
-  html:is([data-tome-menu-surface=glass],[data-tome-menu-surface=both]) .megulit-cn-dialog:not(#q1):not(#q2):not(#q3) .tome-look-tile[data-look-tile=menu]>b{filter:blur(calc(var(--gb) / 2)) brightness(var(--gl)) saturate(var(--gs))}
-  html:is([data-tome-menu-surface=glass],[data-tome-menu-surface=both]) .megulit-cn-dialog:not(#q1):not(#q2):not(#q3) .tome-look-tile[data-look-tile=menu]>u{opacity:calc(var(--a) * .6)}
-.megulit-cn-dialog:not(#q1):not(#q2):not(#q3) .tome-look-tile[data-look-tile=log]{--r:var(--tome-log-radius,18px);--bd:var(--tome-log-border,.08);--a:var(--tome-log-alpha,.62);--img:var(--tome-log-image,none);--gb:var(--tome-log-glass-blur,18px);--gl:var(--tome-log-glass-bright,1);--gs:var(--tome-log-glass-sat,1)}
-  html:is(:not([data-tome-log-surface]),[data-tome-log-surface=image],[data-tome-log-surface=both]) .megulit-cn-dialog:not(#q1):not(#q2):not(#q3) .tome-look-tile[data-look-tile=log]>i{display:block}
-  html[data-tome-log-surface=both] .megulit-cn-dialog:not(#q1):not(#q2):not(#q3) .tome-look-tile[data-look-tile=log]>i{opacity:.55}
-  html:is([data-tome-log-surface=glass],[data-tome-log-surface=both]) .megulit-cn-dialog:not(#q1):not(#q2):not(#q3) .tome-look-tile[data-look-tile=log]>b{filter:blur(calc(var(--gb) / 2)) brightness(var(--gl)) saturate(var(--gs))}
-  html:is([data-tome-log-surface=glass],[data-tome-log-surface=both]) .megulit-cn-dialog:not(#q1):not(#q2):not(#q3) .tome-look-tile[data-look-tile=log]>u{opacity:calc(var(--a) * .6)}
-.megulit-cn-dialog:not(#q1):not(#q2):not(#q3) .tome-look-tile[data-look-tile=card]{--r:var(--tome-card-radius,18px);--bd:var(--tome-card-border,.08);--a:var(--tome-card-alpha,.62);--img:var(--tome-card-image,none);--gb:var(--tome-card-glass-blur,18px);--gl:var(--tome-card-glass-bright,1);--gs:var(--tome-card-glass-sat,1)}
-  html:is(:not([data-tome-card-surface]),[data-tome-card-surface=image],[data-tome-card-surface=both]) .megulit-cn-dialog:not(#q1):not(#q2):not(#q3) .tome-look-tile[data-look-tile=card]>i{display:block}
-  html[data-tome-card-surface=both] .megulit-cn-dialog:not(#q1):not(#q2):not(#q3) .tome-look-tile[data-look-tile=card]>i{opacity:.55}
-  html:is([data-tome-card-surface=glass],[data-tome-card-surface=both]) .megulit-cn-dialog:not(#q1):not(#q2):not(#q3) .tome-look-tile[data-look-tile=card]>b{filter:blur(calc(var(--gb) / 2)) brightness(var(--gl)) saturate(var(--gs))}
-  html:is([data-tome-card-surface=glass],[data-tome-card-surface=both]) .megulit-cn-dialog:not(#q1):not(#q2):not(#q3) .tome-look-tile[data-look-tile=card]>u{opacity:calc(var(--a) * .6)}
-  .megulit-cn-dialog:not(#q1):not(#q2):not(#q3) .tome-look-group{display:flex;flex-direction:column;gap:2px;padding:18px 0 14px;border-top:1px solid color-mix(in srgb,var(--theme-text,#eee) 9%,transparent)}
-  .megulit-cn-dialog:not(#q1):not(#q2):not(#q3) .tome-look-preview+.megulit-cn-dialog:not(#q1):not(#q2):not(#q3) .tome-look-group{margin-top:12px}
-  .megulit-cn-dialog:not(#q1):not(#q2):not(#q3) .tome-look-title{display:flex;align-items:center;gap:8px;margin:0 0 6px!important;font-size:15px!important;font-weight:650!important;color:var(--theme-text,#ece6e0)!important}
-  .megulit-cn-dialog:not(#q1):not(#q2):not(#q3) .tome-look .tome-look-row{display:grid!important;grid-template-columns:minmax(6.5em,9.5em) minmax(0,1fr)!important;align-items:center!important;column-gap:16px!important;min-height:42px!important;height:auto!important;margin:0!important;padding:3px 0!important;border:0!important;background:none!important}
-  .megulit-cn-dialog:not(#q1):not(#q2):not(#q3) .tome-look .tome-look-label{font-size:14px;color:var(--theme-text,#ece6e0);white-space:normal;line-height:1.35}
-  .megulit-cn-dialog:not(#q1):not(#q2):not(#q3) .tome-look .tome-look-row>.tome-bg-range{display:flex!important;align-items:center;gap:12px;min-width:0;flex:none!important}
-  .megulit-cn-dialog:not(#q1):not(#q2):not(#q3) .tome-look .tome-look-row input[type=range]{flex:1 1 auto;min-width:60px;margin:0!important}
-  .megulit-cn-dialog:not(#q1):not(#q2):not(#q3) .tome-look .tome-look-num{position:relative;display:inline-flex!important;align-items:center;flex:none;width:76px;height:32px;margin:0!important;padding:0!important;border:0!important;background:none!important;cursor:text}
-  .megulit-cn-dialog:not(#q1):not(#q2):not(#q3) .tome-look .tome-look-num>input[type=number]{width:100%!important;min-width:0!important;height:32px!important;min-height:0!important;margin:0!important;padding:0 26px 0 8px!important;border-radius:8px!important;
+  .megulit-cn-dialog:not(#q1):not(#q2):not(#q3) .megulit-look{container-type:inline-size;display:flex;flex-direction:column;gap:0;margin:0;font-size:14px;line-height:1.5}
+  .megulit-cn-dialog:not(#q1):not(#q2):not(#q3) .megulit-look [hidden]{display:none!important}
+  .megulit-cn-dialog:not(#q1):not(#q2):not(#q3) .megulit-look-head{display:flex;flex-direction:column;gap:4px;margin:2px 0 14px}
+  .megulit-cn-dialog:not(#q1):not(#q2):not(#q3) .megulit-look-head>h4{margin:0!important;font-size:16px!important;font-weight:650!important;color:var(--theme-text,#ece6e0)!important;letter-spacing:.01em}
+  .megulit-cn-dialog:not(#q1):not(#q2):not(#q3) .megulit-look-head>small,.megulit-cn-dialog:not(#q1):not(#q2):not(#q3) .megulit-look .megulit-bg-hint{display:block;margin:0!important;font-size:12.5px!important;line-height:1.6!important;color:var(--megulit-picture-muted,#b9b4c4)!important;text-wrap:pretty}
+  .megulit-cn-dialog:not(#q1):not(#q2):not(#q3) .megulit-look-preview{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin:2px 0 6px}
+  .megulit-cn-dialog:not(#q1):not(#q2):not(#q3) .megulit-look-tile{position:relative;height:78px;overflow:hidden;isolation:isolate;border-radius:var(--r,18px);border:1px solid rgba(255,255,255,var(--bd,.08));transition:border-radius .15s ease-out}
+  .megulit-cn-dialog:not(#q1):not(#q2):not(#q3) .megulit-look-tile>b{position:absolute;inset:-14px;background:radial-gradient(circle at 22% 30%,#f6d39a 0 9%,transparent 30%),linear-gradient(135deg,#5d6fae 0%,#b98aa8 48%,#efb38e 100%)}
+  .megulit-cn-dialog:not(#q1):not(#q2):not(#q3) .megulit-look-tile>i{position:absolute;inset:0;display:none;background:var(--img,none) center/cover}
+  .megulit-cn-dialog:not(#q1):not(#q2):not(#q3) .megulit-look-tile>u{position:absolute;inset:0;background:var(--theme-surface,#121218);opacity:var(--a,.62)}
+  .megulit-cn-dialog:not(#q1):not(#q2):not(#q3) .megulit-look-tile>span{position:absolute;left:10px;top:7px;font-size:12px;font-weight:600;color:var(--theme-text,#ece6e0);opacity:.92}
+  .megulit-cn-dialog:not(#q1):not(#q2):not(#q3) .megulit-look-tile>em{position:absolute;left:10px;right:8px;bottom:8px;font-style:normal;font-size:12.5px;color:var(--theme-text,#ece6e0);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .megulit-cn-dialog:not(#q1):not(#q2):not(#q3) .megulit-look-tile[data-look-tile=menu]{--r:var(--megulit-menu-radius,18px);--bd:var(--megulit-menu-border,.08);--a:var(--megulit-menu-alpha,.62);--img:var(--megulit-menu-image,none);--gb:var(--megulit-menu-glass-blur,18px);--gl:var(--megulit-menu-glass-bright,1);--gs:var(--megulit-menu-glass-sat,1)}
+  html:is(:not([data-megulit-menu-surface]),[data-megulit-menu-surface=image],[data-megulit-menu-surface=both]) .megulit-cn-dialog:not(#q1):not(#q2):not(#q3) .megulit-look-tile[data-look-tile=menu]>i{display:block}
+  html[data-megulit-menu-surface=both] .megulit-cn-dialog:not(#q1):not(#q2):not(#q3) .megulit-look-tile[data-look-tile=menu]>i{opacity:.55}
+  html:is([data-megulit-menu-surface=glass],[data-megulit-menu-surface=both]) .megulit-cn-dialog:not(#q1):not(#q2):not(#q3) .megulit-look-tile[data-look-tile=menu]>b{filter:blur(calc(var(--gb) / 2)) brightness(var(--gl)) saturate(var(--gs))}
+  html:is([data-megulit-menu-surface=glass],[data-megulit-menu-surface=both]) .megulit-cn-dialog:not(#q1):not(#q2):not(#q3) .megulit-look-tile[data-look-tile=menu]>u{opacity:calc(var(--a) * .6)}
+.megulit-cn-dialog:not(#q1):not(#q2):not(#q3) .megulit-look-tile[data-look-tile=log]{--r:var(--megulit-log-radius,18px);--bd:var(--megulit-log-border,.08);--a:var(--megulit-log-alpha,.62);--img:var(--megulit-log-image,none);--gb:var(--megulit-log-glass-blur,18px);--gl:var(--megulit-log-glass-bright,1);--gs:var(--megulit-log-glass-sat,1)}
+  html:is(:not([data-megulit-log-surface]),[data-megulit-log-surface=image],[data-megulit-log-surface=both]) .megulit-cn-dialog:not(#q1):not(#q2):not(#q3) .megulit-look-tile[data-look-tile=log]>i{display:block}
+  html[data-megulit-log-surface=both] .megulit-cn-dialog:not(#q1):not(#q2):not(#q3) .megulit-look-tile[data-look-tile=log]>i{opacity:.55}
+  html:is([data-megulit-log-surface=glass],[data-megulit-log-surface=both]) .megulit-cn-dialog:not(#q1):not(#q2):not(#q3) .megulit-look-tile[data-look-tile=log]>b{filter:blur(calc(var(--gb) / 2)) brightness(var(--gl)) saturate(var(--gs))}
+  html:is([data-megulit-log-surface=glass],[data-megulit-log-surface=both]) .megulit-cn-dialog:not(#q1):not(#q2):not(#q3) .megulit-look-tile[data-look-tile=log]>u{opacity:calc(var(--a) * .6)}
+.megulit-cn-dialog:not(#q1):not(#q2):not(#q3) .megulit-look-tile[data-look-tile=card]{--r:var(--megulit-card-radius,18px);--bd:var(--megulit-card-border,.08);--a:var(--megulit-card-alpha,.62);--img:var(--megulit-card-image,none);--gb:var(--megulit-card-glass-blur,18px);--gl:var(--megulit-card-glass-bright,1);--gs:var(--megulit-card-glass-sat,1)}
+  html:is(:not([data-megulit-card-surface]),[data-megulit-card-surface=image],[data-megulit-card-surface=both]) .megulit-cn-dialog:not(#q1):not(#q2):not(#q3) .megulit-look-tile[data-look-tile=card]>i{display:block}
+  html[data-megulit-card-surface=both] .megulit-cn-dialog:not(#q1):not(#q2):not(#q3) .megulit-look-tile[data-look-tile=card]>i{opacity:.55}
+  html:is([data-megulit-card-surface=glass],[data-megulit-card-surface=both]) .megulit-cn-dialog:not(#q1):not(#q2):not(#q3) .megulit-look-tile[data-look-tile=card]>b{filter:blur(calc(var(--gb) / 2)) brightness(var(--gl)) saturate(var(--gs))}
+  html:is([data-megulit-card-surface=glass],[data-megulit-card-surface=both]) .megulit-cn-dialog:not(#q1):not(#q2):not(#q3) .megulit-look-tile[data-look-tile=card]>u{opacity:calc(var(--a) * .6)}
+  .megulit-cn-dialog:not(#q1):not(#q2):not(#q3) .megulit-look-group{display:flex;flex-direction:column;gap:2px;padding:18px 0 14px;border-top:1px solid color-mix(in srgb,var(--theme-text,#eee) 9%,transparent)}
+  .megulit-cn-dialog:not(#q1):not(#q2):not(#q3) .megulit-look-preview+.megulit-cn-dialog:not(#q1):not(#q2):not(#q3) .megulit-look-group{margin-top:12px}
+  .megulit-cn-dialog:not(#q1):not(#q2):not(#q3) .megulit-look-title{display:flex;align-items:center;gap:8px;margin:0 0 6px!important;font-size:15px!important;font-weight:650!important;color:var(--theme-text,#ece6e0)!important}
+  .megulit-cn-dialog:not(#q1):not(#q2):not(#q3) .megulit-look .megulit-look-row{display:grid!important;grid-template-columns:minmax(6.5em,9.5em) minmax(0,1fr)!important;align-items:center!important;column-gap:16px!important;min-height:42px!important;height:auto!important;margin:0!important;padding:3px 0!important;border:0!important;background:none!important}
+  .megulit-cn-dialog:not(#q1):not(#q2):not(#q3) .megulit-look .megulit-look-label{font-size:14px;color:var(--theme-text,#ece6e0);white-space:normal;line-height:1.35}
+  .megulit-cn-dialog:not(#q1):not(#q2):not(#q3) .megulit-look .megulit-look-row>.megulit-bg-range{display:flex!important;align-items:center;gap:12px;min-width:0;flex:none!important}
+  .megulit-cn-dialog:not(#q1):not(#q2):not(#q3) .megulit-look .megulit-look-row input[type=range]{flex:1 1 auto;min-width:60px;margin:0!important}
+  .megulit-cn-dialog:not(#q1):not(#q2):not(#q3) .megulit-look .megulit-look-num{position:relative;display:inline-flex!important;align-items:center;flex:none;width:76px;height:32px;margin:0!important;padding:0!important;border:0!important;background:none!important;cursor:text}
+  .megulit-cn-dialog:not(#q1):not(#q2):not(#q3) .megulit-look .megulit-look-num>input[type=number]{width:100%!important;min-width:0!important;height:32px!important;min-height:0!important;margin:0!important;padding:0 26px 0 8px!important;border-radius:8px!important;
    border:1px solid color-mix(in srgb,var(--theme-text,#eee) 14%,transparent)!important;background:color-mix(in srgb,var(--theme-text,#eee) 6%,transparent)!important;color:var(--theme-text,#ece6e0)!important;
    font:inherit!important;font-size:13.5px!important;font-variant-numeric:tabular-nums;text-align:right!important;box-shadow:none!important;transition:border-color .15s,background-color .15s}
-  .megulit-cn-dialog:not(#q1):not(#q2):not(#q3) .tome-look .tome-look-num>input[type=number]:hover{border-color:color-mix(in srgb,var(--theme-text,#eee) 26%,transparent)!important}
-  .megulit-cn-dialog:not(#q1):not(#q2):not(#q3) .tome-look .tome-look-num>input[type=number]:focus{outline:none;border-color:var(--menu-accent,#e0495a)!important;background:color-mix(in srgb,var(--menu-accent,#e0495a) 10%,transparent)!important}
-  .megulit-cn-dialog:not(#q1):not(#q2):not(#q3) .tome-look .tome-look-num>span{position:absolute;right:8px;font-size:12px;color:var(--tome-picture-muted,#b9b4c4);pointer-events:none}
-  .megulit-cn-dialog:not(#q1):not(#q2):not(#q3) .tome-look .tome-look-chips{--mg-seg-cols:2;margin:0!important}
-  @container (min-width:560px){.megulit-cn-dialog:not(#q1):not(#q2):not(#q3) .tome-look .tome-look-chips{--mg-seg-cols:4}}
-  .megulit-cn-dialog:not(#q1):not(#q2):not(#q3) .tome-look .tome-look-chips>button{font-size:13px!important}
-  .megulit-cn-dialog:not(#q1):not(#q2):not(#q3) .tome-look .tome-look-more{margin:6px 0 0!important;padding:0!important;border:0!important;background:none!important}
-  .megulit-cn-dialog:not(#q1):not(#q2):not(#q3) .tome-look .tome-look-more>summary{display:inline-flex!important;margin:0!important;align-items:center;gap:8px;min-height:32px!important;padding:4px 0!important;font-size:13px!important;font-weight:600;color:var(--tome-picture-muted,#b9b4c4)!important;list-style:none;cursor:pointer;background:none!important;border:0!important}
-  .megulit-cn-dialog:not(#q1):not(#q2):not(#q3) .tome-look .tome-look-more>summary::-webkit-details-marker{display:none}
-  .megulit-cn-dialog:not(#q1):not(#q2):not(#q3) .tome-look .tome-look-more>summary::after{content:"";width:6px;height:6px;border-right:1.5px solid currentColor;border-bottom:1.5px solid currentColor;transform:translateY(-2px) rotate(45deg);transition:transform .15s}
-  .megulit-cn-dialog:not(#q1):not(#q2):not(#q3) .tome-look .tome-look-more[open]>summary::after{transform:translateY(1px) rotate(-135deg)}
-  .megulit-cn-dialog:not(#q1):not(#q2):not(#q3) .tome-look .tome-look-more>summary:hover{color:var(--theme-text,#ece6e0)!important}
-  .megulit-cn-dialog:not(#q1):not(#q2):not(#q3) .tome-look .tome-look-more[open]{padding-bottom:4px!important}
-  .megulit-cn-dialog:not(#q1):not(#q2):not(#q3) .tome-look .tome-look-cap{margin:10px 0 2px;font-size:12.5px;font-weight:600;color:var(--tome-picture-muted,#b9b4c4)}
-  .megulit-cn-dialog:not(#q1):not(#q2):not(#q3) .tome-look-choice>small{margin:0 0 10px!important}
-  .megulit-cn-dialog:not(#q1):not(#q2):not(#q3) .tome-look-choice{margin-top:14px}
-  .megulit-cn-dialog:not(#q1):not(#q2):not(#q3) .tome-look-choice-sample{position:relative;height:96px;margin:0 0 6px;border-radius:2px;overflow:hidden;background:radial-gradient(circle at 80% 20%,#f6d39a55 0 8%,transparent 30%),linear-gradient(135deg,#46557f 0%,#7d6487 55%,#b98a7c 100%)}
-  .megulit-cn-dialog:not(#q1):not(#q2):not(#q3) .tome-look-choice-line{position:absolute;left:50%;top:38%;transform:translateX(-50%);font:22px/1 "Yu Gothic","Meiryo",sans-serif;white-space:nowrap}
-  .megulit-cn-dialog:not(#q1):not(#q2):not(#q3) .tome-look-choice-game{color:#fff;text-shadow:0 1px 2px #000a}
-  .megulit-cn-dialog:not(#q1):not(#q2):not(#q3) .tome-look-choice-over{position:absolute;left:0;top:0;color:transparent;translate:var(--mg-choice-ruby-x,0px) var(--mg-choice-ruby-y,0px)}
-  .megulit-cn-dialog:not(#q1):not(#q2):not(#q3) .tome-look-choice-over rt{font-size:calc(.5em * var(--mg-choice-ruby-scale,1));font-family:var(--mg-choice-ruby-font,inherit);line-height:1;color:var(--megulit-gal-color,#fffaf2);text-shadow:0 0 2px #000,0 0 1px #000}
-  .megulit-cn-dialog:not(#q1):not(#q2):not(#q3) .tome-look-choice-cn{position:absolute;top:calc(100% + .1em);left:50%;transform:translateX(-50%);translate:var(--mg-choice-cn-x,0px) var(--mg-choice-cn-y,0px);white-space:nowrap;font-size:calc(17.6px * var(--mg-choice-cn-scale,1));line-height:1.2;
+  .megulit-cn-dialog:not(#q1):not(#q2):not(#q3) .megulit-look .megulit-look-num>input[type=number]:hover{border-color:color-mix(in srgb,var(--theme-text,#eee) 26%,transparent)!important}
+  .megulit-cn-dialog:not(#q1):not(#q2):not(#q3) .megulit-look .megulit-look-num>input[type=number]:focus{outline:none;border-color:var(--menu-accent,#e0495a)!important;background:color-mix(in srgb,var(--menu-accent,#e0495a) 10%,transparent)!important}
+  .megulit-cn-dialog:not(#q1):not(#q2):not(#q3) .megulit-look .megulit-look-num>span{position:absolute;right:8px;font-size:12px;color:var(--megulit-picture-muted,#b9b4c4);pointer-events:none}
+  .megulit-cn-dialog:not(#q1):not(#q2):not(#q3) .megulit-look .megulit-look-chips{--mg-seg-cols:2;margin:0!important}
+  @container (min-width:560px){.megulit-cn-dialog:not(#q1):not(#q2):not(#q3) .megulit-look .megulit-look-chips{--mg-seg-cols:4}}
+  .megulit-cn-dialog:not(#q1):not(#q2):not(#q3) .megulit-look .megulit-look-chips>button{font-size:13px!important}
+  .megulit-cn-dialog:not(#q1):not(#q2):not(#q3) .megulit-look .megulit-look-more{margin:6px 0 0!important;padding:0!important;border:0!important;background:none!important}
+  .megulit-cn-dialog:not(#q1):not(#q2):not(#q3) .megulit-look .megulit-look-more>summary{display:inline-flex!important;margin:0!important;align-items:center;gap:8px;min-height:32px!important;padding:4px 0!important;font-size:13px!important;font-weight:600;color:var(--megulit-picture-muted,#b9b4c4)!important;list-style:none;cursor:pointer;background:none!important;border:0!important}
+  .megulit-cn-dialog:not(#q1):not(#q2):not(#q3) .megulit-look .megulit-look-more>summary::-webkit-details-marker{display:none}
+  .megulit-cn-dialog:not(#q1):not(#q2):not(#q3) .megulit-look .megulit-look-more>summary::after{content:"";width:6px;height:6px;border-right:1.5px solid currentColor;border-bottom:1.5px solid currentColor;transform:translateY(-2px) rotate(45deg);transition:transform .15s}
+  .megulit-cn-dialog:not(#q1):not(#q2):not(#q3) .megulit-look .megulit-look-more[open]>summary::after{transform:translateY(1px) rotate(-135deg)}
+  .megulit-cn-dialog:not(#q1):not(#q2):not(#q3) .megulit-look .megulit-look-more>summary:hover{color:var(--theme-text,#ece6e0)!important}
+  .megulit-cn-dialog:not(#q1):not(#q2):not(#q3) .megulit-look .megulit-look-more[open]{padding-bottom:4px!important}
+  .megulit-cn-dialog:not(#q1):not(#q2):not(#q3) .megulit-look .megulit-look-cap{margin:10px 0 2px;font-size:12.5px;font-weight:600;color:var(--megulit-picture-muted,#b9b4c4)}
+  .megulit-cn-dialog:not(#q1):not(#q2):not(#q3) .megulit-look-choice>small{margin:0 0 10px!important}
+  .megulit-cn-dialog:not(#q1):not(#q2):not(#q3) .megulit-look-choice{margin-top:14px}
+  .megulit-cn-dialog:not(#q1):not(#q2):not(#q3) .megulit-look-choice-sample{position:relative;height:96px;margin:0 0 6px;border-radius:2px;overflow:hidden;background:radial-gradient(circle at 80% 20%,#f6d39a55 0 8%,transparent 30%),linear-gradient(135deg,#46557f 0%,#7d6487 55%,#b98a7c 100%)}
+  .megulit-cn-dialog:not(#q1):not(#q2):not(#q3) .megulit-look-choice-line{position:absolute;left:50%;top:38%;transform:translateX(-50%);font:22px/1 "Yu Gothic","Meiryo",sans-serif;white-space:nowrap}
+  .megulit-cn-dialog:not(#q1):not(#q2):not(#q3) .megulit-look-choice-game{color:#fff;text-shadow:0 1px 2px #000a}
+  .megulit-cn-dialog:not(#q1):not(#q2):not(#q3) .megulit-look-choice-over{position:absolute;left:0;top:0;color:transparent;translate:var(--mg-choice-ruby-x,0px) var(--mg-choice-ruby-y,0px)}
+  .megulit-cn-dialog:not(#q1):not(#q2):not(#q3) .megulit-look-choice-over rt{font-size:calc(.5em * var(--mg-choice-ruby-scale,1));font-family:var(--mg-choice-ruby-font,inherit);line-height:1;color:var(--megulit-gal-color,#fffaf2);text-shadow:0 0 2px #000,0 0 1px #000}
+  .megulit-cn-dialog:not(#q1):not(#q2):not(#q3) .megulit-look-choice-cn{position:absolute;top:calc(100% + .1em);left:50%;transform:translateX(-50%);translate:var(--mg-choice-cn-x,0px) var(--mg-choice-cn-y,0px);white-space:nowrap;font-size:calc(17.6px * var(--mg-choice-cn-scale,1));line-height:1.2;
    font-family:var(--mg-choice-cn-font,inherit);color:var(--mg-choice-cn-color,var(--megulit-translation-color,#ffe9a8));text-shadow:0 0 3px #000,0 0 2px #000,0 0 1px #000}
-  .megulit-cn-dialog:not(#q1):not(#q2):not(#q3) .tome-look .tome-look-colour{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
-  .megulit-cn-dialog:not(#q1):not(#q2):not(#q3) .tome-look .tome-look-follow{font-size:12.5px!important}
-  .megulit-cn-dialog:not(#q1):not(#q2):not(#q3) .tome-look .tome-look-follow[aria-pressed=true]{color:var(--theme-text,#ece6e0)!important;border-color:color-mix(in srgb,var(--menu-accent,#e0495a) 55%,transparent)!important}
-  .megulit-cn-dialog:not(#q1):not(#q2):not(#q3) .tome-look .tome-look-row>select{width:100%;min-width:0}
-  @container (max-width:320px){.megulit-cn-dialog:not(#q1):not(#q2):not(#q3) .tome-look .tome-look-row{grid-template-columns:minmax(0,1fr)!important;row-gap:4px!important;padding:6px 0!important}.megulit-cn-dialog:not(#q1):not(#q2):not(#q3) .tome-look-preview{grid-template-columns:minmax(0,1fr)}.megulit-cn-dialog:not(#q1):not(#q2):not(#q3) .tome-look-tile{height:56px}}
-  @media (prefers-reduced-motion:reduce){.megulit-cn-dialog:not(#q1):not(#q2):not(#q3) .tome-look *{transition:none!important}}`;
+  .megulit-cn-dialog:not(#q1):not(#q2):not(#q3) .megulit-look .megulit-look-colour{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+  .megulit-cn-dialog:not(#q1):not(#q2):not(#q3) .megulit-look .megulit-look-follow{font-size:12.5px!important}
+  .megulit-cn-dialog:not(#q1):not(#q2):not(#q3) .megulit-look .megulit-look-follow[aria-pressed=true]{color:var(--theme-text,#ece6e0)!important;border-color:color-mix(in srgb,var(--menu-accent,#e0495a) 55%,transparent)!important}
+  .megulit-cn-dialog:not(#q1):not(#q2):not(#q3) .megulit-look .megulit-look-row>select{width:100%;min-width:0}
+  @container (max-width:320px){.megulit-cn-dialog:not(#q1):not(#q2):not(#q3) .megulit-look .megulit-look-row{grid-template-columns:minmax(0,1fr)!important;row-gap:4px!important;padding:6px 0!important}.megulit-cn-dialog:not(#q1):not(#q2):not(#q3) .megulit-look-preview{grid-template-columns:minmax(0,1fr)}.megulit-cn-dialog:not(#q1):not(#q2):not(#q3) .megulit-look-tile{height:56px}}
+  @media (prefers-reduced-motion:reduce){.megulit-cn-dialog:not(#q1):not(#q2):not(#q3) .megulit-look *{transition:none!important}}`;
  document.head.append(style);document.body.prepend(layer);
 
  // Visible area of the home picture (user, 2026-11-02): crop = {x,y,zoom}. x/y are background-position percentages and
@@ -221,10 +221,10 @@
  let cropBox=null;
  function cropWindow(src,crop,onOk){
   cropBox?.__cancel?.();
-  const box=document.createElement('div');box.className='tome-crop';box.dataset.noI18n='';box.setAttribute('role','dialog');cropBox=box;
-  box.innerHTML='<header><span></span><button type="button" data-x>×</button></header><div class="tome-crop-stage"><img alt=""><i></i></div><label class="tome-crop-zoom"><span></span><input type="range" min="1" max="4" step="any"><output></output></label><small></small><footer><button type="button" data-cancel></button><button type="button" data-ok></button></footer>';
-  const $=q=>box.querySelector(q),stage=$('.tome-crop-stage'),img=$('img'),frame=$('i'),zoom=$('input'),out=$('output');
-  $('header span').textContent=t('cropTitle');$('.tome-crop-zoom span').textContent=t('zoom');$('small').textContent=t('cropHint');$('[data-cancel]').textContent=t('cancel');
+  const box=document.createElement('div');box.className='megulit-crop';box.dataset.noI18n='';box.setAttribute('role','dialog');cropBox=box;
+  box.innerHTML='<header><span></span><button type="button" data-x>×</button></header><div class="megulit-crop-stage"><img alt=""><i></i></div><label class="megulit-crop-zoom"><span></span><input type="range" min="1" max="4" step="any"><output></output></label><small></small><footer><button type="button" data-cancel></button><button type="button" data-ok></button></footer>';
+  const $=q=>box.querySelector(q),stage=$('.megulit-crop-stage'),img=$('img'),frame=$('i'),zoom=$('input'),out=$('output');
+  $('header span').textContent=t('cropTitle');$('.megulit-crop-zoom span').textContent=t('zoom');$('small').textContent=t('cropHint');$('[data-cancel]').textContent=t('cancel');
    $('[data-ok]').textContent=t('ok');$('[data-x]').setAttribute('aria-label',t('cancel'));
   let c={x:50,y:50,zoom:1,...crop},size=null;const clamp=v=>Math.max(0,Math.min(100,v));
   const draw=()=>{preview={src,crop:{...c}};paint();zoom.value=String(c.zoom);out.textContent=Number((c.zoom*100).toFixed(2))+'%';if(!size)return;const g=geometry(size,
@@ -245,8 +245,8 @@
    }else draw();};
   stage.addEventListener('wheel',e=>{e.preventDefault();zoom.value=String(Math.max(1,Math.min(4,c.zoom*(e.deltaY<0?1.08:1/1.08))));zoom.oninput();},{passive:false});
   frame.addEventListener('pointerdown',e=>{if(!size)return;e.preventDefault();try{frame.setPointerCapture(e.pointerId);}catch{}const r=stage.getBoundingClientRect(),
-   g=geometry(size,c).frame,sx=e.clientX,sy=e.clientY;frame.classList.add('tome-dragging');
-   const move=ev=>moveTo(g.left+(ev.clientX-sx)/r.width,g.top+(ev.clientY-sy)/r.height),up=()=>{frame.classList.remove('tome-dragging');frame.removeEventListener('pointermove',
+   g=geometry(size,c).frame,sx=e.clientX,sy=e.clientY;frame.classList.add('megulit-dragging');
+   const move=ev=>moveTo(g.left+(ev.clientX-sx)/r.width,g.top+(ev.clientY-sy)/r.height),up=()=>{frame.classList.remove('megulit-dragging');frame.removeEventListener('pointermove',
     move);frame.removeEventListener('pointerup',up);};frame.addEventListener('pointermove',move);frame.addEventListener('pointerup',up);});
   const head=$('header');head.addEventListener('pointerdown',e=>{if(e.target.closest('button'))return;e.preventDefault();try{head.setPointerCapture(e.pointerId);
    }catch{}const r=box.getBoundingClientRect(),dx=e.clientX-r.left,dy=e.clientY-r.top;
@@ -260,16 +260,16 @@
  }
  function paint(){
   const root=document.documentElement;
-  root.classList.toggle('tome-glass',!!(preview||image)&&cfg.glass);
-  const shown=preview?preview.src:image,crop=preview?preview.crop:cfg.crop;root.classList.toggle('tome-has-bg',!!shown);
+  root.classList.toggle('megulit-glass',!!(preview||image)&&cfg.glass);
+  const shown=preview?preview.src:image,crop=preview?preview.crop:cfg.crop;root.classList.toggle('megulit-has-bg',!!shown);
   layer.style.backgroundImage=shown?'url("'+shown+'")':'';place(shown,crop);
   // Dimming is a dark overlay drawn over the picture; blur and saturation are filters on the picture itself.
   layer.style.filter=image?'blur('+cfg.blur+'px) saturate('+cfg.saturate+'%) brightness('+(100-cfg.dim)+'%)':'';
-  root.style.setProperty('--tome-glass-blur',cfg.glassBlur+'px');root.style.setProperty('--tome-glass-alpha',String(cfg.glassAlpha/100));
-  for(const p of PANELS){const v=gcfg.panels[p];root.style.setProperty('--tome-'+p+'-glass-blur',(Number(v.glassBlur)||0)+'px');root.style.setProperty('--tome-'+p+'-glass-bright',
-   String(1-(Number(v.glassDim)||0)/100));root.style.setProperty('--tome-'+p+'-glass-sat',String((Number.isFinite(Number(v.glassSaturate))?Number(v.glassSaturate):100)/100));
-   root.style.setProperty('--tome-'+p+'-alpha',String(v.alpha/100));root.style.setProperty('--tome-'+p+'-radius',v.radius+'px');root.style.setProperty('--tome-'+p+'-border',
-   String(v.border/100));}root.style.setProperty('--tome-panel-glass',(Number(gcfg.glassBlur)||0)+'px');for(const k of ['menu','log','card'])root.dataset['tome'+k[0].toUpperCase()+k.slice(1)+'Surface']=['image',
+  root.style.setProperty('--megulit-glass-blur',cfg.glassBlur+'px');root.style.setProperty('--megulit-glass-alpha',String(cfg.glassAlpha/100));
+  for(const p of PANELS){const v=gcfg.panels[p];root.style.setProperty('--megulit-'+p+'-glass-blur',(Number(v.glassBlur)||0)+'px');root.style.setProperty('--megulit-'+p+'-glass-bright',
+   String(1-(Number(v.glassDim)||0)/100));root.style.setProperty('--megulit-'+p+'-glass-sat',String((Number.isFinite(Number(v.glassSaturate))?Number(v.glassSaturate):100)/100));
+   root.style.setProperty('--megulit-'+p+'-alpha',String(v.alpha/100));root.style.setProperty('--megulit-'+p+'-radius',v.radius+'px');root.style.setProperty('--megulit-'+p+'-border',
+   String(v.border/100));}root.style.setProperty('--megulit-panel-glass',(Number(gcfg.glassBlur)||0)+'px');for(const k of ['menu','log','card'])root.dataset['megulit'+k[0].toUpperCase()+k.slice(1)+'Surface']=['image',
    'glass','both','plain'].includes(gcfg.surfaces?.[k])?gcfg.surfaces[k]:'image';renderMenuImage();
  }
  // The in-game menu's picture is rendered once, small and already blurred/dimmed (a blurred picture needs no detail),
@@ -330,7 +330,7 @@
   for(const [key,picture] of panelImages)if(!used.has(key)){revokePicture(picture);panelImages.delete(key);}
  }
  function showPanelPicture(p,key,picture){
-  const root=document.documentElement,prefix='--tome-'+p+'-';
+  const root=document.documentElement,prefix='--megulit-'+p+'-';
   panelKeys[p]=key;
   if(picture){
    root.style.setProperty(prefix+'image','url("'+picture.url+'")');
@@ -340,7 +340,7 @@
   }else{
    for(const name of ['image','readable-image','picture-peak','picture-tint'])root.style.removeProperty(prefix+name);
   }
-  root.toggleAttribute('data-tome-'+p+'-picture',!!picture);
+  root.toggleAttribute('data-megulit-'+p+'-picture',!!picture);
  }
  function renderMenuImage(){
   const source=gcfg.custom&&gameImage?gameImage:imageHome(),settings=gcfg.panels,request=++pictureRequest;
@@ -379,12 +379,12 @@
   const k=input.dataset.bgKey;if(input.type==='checkbox')input.checked=!!cfg[k];else input.value=cfg[k];const out=input.parentElement.querySelector('output');if(out)out.textContent=cfg[k]+(k==='blur'||k==='glassBlur'?' px':'%');
   }}
  function buildMenu(misc){
-  menu=document.createElement('section');menu.className='tome-bg-menu';menu.dataset.noI18n='';
+  menu=document.createElement('section');menu.className='megulit-bg-menu';menu.dataset.noI18n='';
   const el=(tag,cls)=>{const n=document.createElement(tag);if(cls)n.className=cls;return n;};
   const row=(copy,control,hint)=>{const r=el('div','setting-row svelte-1u31gb4'),l=el('div','setting-label svelte-1u31gb4'),s=el('span');s.dataset.bgCopy=copy;s.textContent=t(copy);
    l.append(s);if(hint)l.append(hint);r.append(l,control);return r;};
-  const state=el('small','tome-bg-hint');state.dataset.bgState='';
-  const actions=el('div','tome-bg-actions');
+  const state=el('small','megulit-bg-hint');state.dataset.bgState='';
+  const actions=el('div','megulit-bg-actions');
   const pick=el('button');pick.type='button';pick.dataset.bgCopy='pick';pick.textContent=t('pick');
   pick.onclick=async()=>{try{const file=await window.__TAURI_INTERNALS__.invoke('plugin:dialog|open',{options:{multiple:false,directory:false,filters:[{name:'Image',
    extensions:['png','jpg','jpeg','webp','gif','bmp']}]}});if(typeof file!=='string'||!file)return;const peek=await b.v4Request('backgroundPeek',{path:file});cropWindow(peek.image,
@@ -395,12 +395,12 @@
   const clear=el('button');clear.type='button';clear.dataset.bgCopy='clear';clear.textContent=t('clear');clear.onclick=async()=>{try{await b.v4Request('backgroundClear',
    {});}catch{}image='';cfg={...defaults};save();refreshMenu();};
   actions.append(adjust,pick,clear);
-  const slider=(k,min,max)=>{const box=el('div','tome-bg-range');const i=el('input');i.type='range';i.min=min;i.max=max;i.step='any';i.dataset.bgKey=k;i.oninput=()=>{
+  const slider=(k,min,max)=>{const box=el('div','megulit-bg-range');const i=el('input');i.type='range';i.min=min;i.max=max;i.step='any';i.dataset.bgKey=k;i.oninput=()=>{
    cfg[k]=Number(Number(i.value).toFixed(3));save();refreshMenu();};box.append(i,el('output'));return row(k,box);};
   // The app's own switch: only the switch toggles, the label text does not.
   const sw=el('label','switch svelte-1u31gb4'),gi=el('input','svelte-1u31gb4');gi.type='checkbox';gi.dataset.bgKey='glass';gi.onchange=()=>{cfg.glass=gi.checked;
    save();};sw.append(gi,el('span','switch-track svelte-1u31gb4'));
-  const desc=el('small','tome-bg-hint');desc.dataset.bgCopy='text';desc.textContent=t('text');
+  const desc=el('small','megulit-bg-hint');desc.dataset.bgCopy='text';desc.textContent=t('text');
   const pic=row('picture',actions,desc);pic.querySelector('.setting-label').append(state);
   menu.append(pic,slider('blur',0,40),slider('dim',0,85),slider('saturate',0,200),row('glass',sw),slider('glassBlur',0,40),slider('glassAlpha',10,95));
   misc.append(menu);buildGameMenu(menu);refreshMenu();
@@ -408,10 +408,10 @@
  // The Alt+T menu's own section in its Misc tab: picture (shared) and the menu's effect values.
  // inGame: the Alt+T menu's copy (effects only; the separate picture is chosen on the home settings page).
  function buildGameMenu(misc,inGame=false){
-  const box=document.createElement('section');box.className='tome-bg-menu tome-game-bg';box.dataset.noI18n='';
+  const box=document.createElement('section');box.className='megulit-bg-menu megulit-game-bg';box.dataset.noI18n='';
   const el=(tag,cls)=>{const n=document.createElement(tag);if(cls)n.className=cls;return n;};
-  const h=el('h4');h.dataset.bgCopy='gameTitle';const desc=el('small','tome-bg-hint');desc.dataset.bgCopy='gameText';const state=el('small','tome-bg-hint');state.dataset.bgState='';
-  const actions=el('div','tome-bg-actions'),pick=el('button'),clear=el('button');pick.type=clear.type='button';pick.dataset.bgCopy='pick';clear.dataset.bgCopy='clear';
+  const h=el('h4');h.dataset.bgCopy='gameTitle';const desc=el('small','megulit-bg-hint');desc.dataset.bgCopy='gameText';const state=el('small','megulit-bg-hint');state.dataset.bgState='';
+  const actions=el('div','megulit-bg-actions'),pick=el('button'),clear=el('button');pick.type=clear.type='button';pick.dataset.bgCopy='pick';clear.dataset.bgCopy='clear';
   pick.onclick=async()=>{try{const file=await window.__TAURI_INTERNALS__.invoke('plugin:dialog|open',{options:{multiple:false,directory:false,filters:[{name:'Image',
    extensions:['png','jpg','jpeg','webp','gif','bmp']}]}});if(typeof file!=='string'||!file)return;await b.v4Request('backgroundSet',{path:file,slot:'game'});gcfg.custom=true;
    saveGame();await load();}catch(e){state.textContent=String(e.message||e);}};
@@ -419,19 +419,19 @@
   actions.append(pick,clear);
   const row=(copy,control)=>{const r=el('div','setting-row svelte-1u31gb4'),l=el('div','setting-label svelte-1u31gb4'),s=el('span');s.dataset.bgCopy=copy;l.append(s);
    r.append(l,control);return r;};
-  const slider=(p,k,min,max)=>{const range=el('div','tome-bg-range'),i=el('input');i.type='range';i.min=min;i.max=max;i.step='any';i.dataset.gamePanel=p;i.dataset.gameKey=k;
+  const slider=(p,k,min,max)=>{const range=el('div','megulit-bg-range'),i=el('input');i.type='range';i.min=min;i.max=max;i.step='any';i.dataset.gamePanel=p;i.dataset.gameKey=k;
    i.oninput=()=>{gcfg.panels[p][k]=Number(Number(i.value).toFixed(3));saveGame();};range.append(i,el('output'));return row(k,range);};
   // The app's own switch: on = a separate picture for in-game panels, off = follow the home picture.
   const sw=el('label','switch svelte-1u31gb4'),ci=el('input','svelte-1u31gb4');ci.type='checkbox';ci.dataset.gameKey='custom';ci.onchange=()=>{gcfg.custom=ci.checked;
    saveGame();};sw.append(ci,el('span','switch-track svelte-1u31gb4'));
   const pic=row('picture',actions);pic.querySelector('.setting-label').append(state);h.after(desc);
   // The same six sliders for each panel, in a group that expands (user, 2026-11-03).
-  const grid=el('div','tome-bg-panels');for(const [p,copy] of [['menu','menuSurface'],['log','logSurface'],['card','cardSurface']]){const group=el('details'),sum=el('summary'),
-   g=el('div','tome-bg-grid');sum.dataset.bgCopy=copy;g.append(slider(p,'blur',0,40),slider(p,'dim',0,85),slider(p,'saturate',0,200),slider(p,'alpha',20,100),slider(p,
+  const grid=el('div','megulit-bg-panels');for(const [p,copy] of [['menu','menuSurface'],['log','logSurface'],['card','cardSurface']]){const group=el('details'),sum=el('summary'),
+   g=el('div','megulit-bg-grid');sum.dataset.bgCopy=copy;g.append(slider(p,'blur',0,40),slider(p,'dim',0,85),slider(p,'saturate',0,200),slider(p,'alpha',20,100),slider(p,
    'radius',0,28),slider(p,'border',0,40),slider(p,'glassBlur',0,40),slider(p,'glassDim',0,85),slider(p,'glassSaturate',0,200));group.append(sum,g);grid.append(group);
    }
   // Each in-game panel picks its own background: picture, frosted glass, both, or a plain tint (user, 2026-11-02).
-  const surf=el('div','tome-bg-surfaces'),surfHead=el('h5');surfHead.dataset.bgCopy='surfaces';const surfTip=el('small','tome-bg-hint');surfTip.dataset.bgCopy='glassTip';
+  const surf=el('div','megulit-bg-surfaces'),surfHead=el('h5');surfHead.dataset.bgCopy='surfaces';const surfTip=el('small','megulit-bg-hint');surfTip.dataset.bgCopy='glassTip';
    surf.append(surfHead,surfTip);
   for(const [k,copy] of [['menu','menuSurface'],['log','logSurface'],['card','cardSurface']]){const select=el('select');select.dataset.gameSurface=k;for(const [v,
    c] of [['image','modeImage'],['glass','modeGlass'],['both','modeBoth'],['plain','modePlain']]){const o=new Option('',v);o.dataset.bgCopy=c;select.add(o);}select.onchange=()=>{
@@ -443,35 +443,35 @@
     panel is one group: background as chips, the three everyday sliders, and its picture and glass sliders under 更多. Every
     slider row is label | slider | value, and the value is a number field that can be typed into. The strip at the top shows
     the three panels with their current values and repaints as they change. Same controls, data attributes and storage
-    as before (data-game-panel / data-game-key / data-game-surface, localStorage tome-menu-background). */
+    as before (data-game-panel / data-game-key / data-game-surface, localStorage megulit-menu-background). */
  function buildGameLook(misc){
   const el=(tag,cls)=>{const n=document.createElement(tag);if(cls)n.className=cls;return n;};
   const copy=(tag,cls,key)=>{const n=el(tag,cls);n.dataset.bgCopy=key;return n;};
-  const box=el('section','tome-bg-menu tome-game-bg tome-look');box.dataset.noI18n='';
-  const source=el('small','tome-bg-hint');source.dataset.gameSource='';
-  const head=el('div','tome-look-head');head.append(copy('h4','','gameTitle'),copy('small','tome-bg-hint','gameText'),source);
-  const preview=el('div','tome-look-preview');preview.setAttribute('aria-hidden','true');
-  for(const [p,c] of LOOK_PANELS){const tile=el('div','tome-look-tile');tile.dataset.lookTile=p;tile.append(el('b','tome-look-tile-scene'),el('i','tome-look-tile-picture'),el('u','tome-look-tile-tint'),copy('span','tome-look-tile-name',c),copy('em','','sample'));preview.append(tile);}
+  const box=el('section','megulit-bg-menu megulit-game-bg megulit-look');box.dataset.noI18n='';
+  const source=el('small','megulit-bg-hint');source.dataset.gameSource='';
+  const head=el('div','megulit-look-head');head.append(copy('h4','','gameTitle'),copy('small','megulit-bg-hint','gameText'),source);
+  const preview=el('div','megulit-look-preview');preview.setAttribute('aria-hidden','true');
+  for(const [p,c] of LOOK_PANELS){const tile=el('div','megulit-look-tile');tile.dataset.lookTile=p;tile.append(el('b','megulit-look-tile-scene'),el('i','megulit-look-tile-picture'),el('u','megulit-look-tile-tint'),copy('span','megulit-look-tile-name',c),copy('em','','sample'));preview.append(tile);}
   box.append(head,preview);
   const unit=k=>k==='blur'||k==='radius'||k==='glassBlur'?'px':'%';
-  const slider=(p,k,min,max)=>{const row=el('div','setting-row tome-look-row'),range=el('div','tome-bg-range'),i=el('input'),value=el('label','tome-look-num'),n=el('input'),u=el('span');
+  const slider=(p,k,min,max)=>{const row=el('div','setting-row megulit-look-row'),range=el('div','megulit-bg-range'),i=el('input'),value=el('label','megulit-look-num'),n=el('input'),u=el('span');
    i.type='range';i.min=min;i.max=max;i.step='any';i.dataset.gamePanel=p;i.dataset.gameKey=k;
    n.type='number';n.min=min;n.max=max;n.step=1;n.inputMode='numeric';n.dataset.numPanel=p;n.dataset.numKey=k;u.textContent=unit(k);
    const set=v=>{v=Number(v);if(!Number.isFinite(v)){refreshGameMenu();return;}v=Math.min(max,Math.max(min,v));gcfg.panels[p][k]=Number(v.toFixed(3));saveGame();};
    i.oninput=()=>set(i.value);n.onchange=()=>set(n.value===''?NaN:n.value);
    /* Enter applies the typed value at once; change alone waits for the field to lose focus. */
    n.onkeydown=e=>{if(e.key==='Enter'){set(n.value===''?NaN:n.value);n.select();}};
-   value.append(n,u);range.append(i,value);row.append(copy('span','tome-look-label',k),range);return row;};
-  for(const [p,c] of LOOK_PANELS){const group=el('section','tome-look-group');group.dataset.lookGroup=p;
-   const row=el('div','setting-row tome-look-row tome-look-surface'),chips=el('div','mg-subtabs tome-look-chips'),select=el('select');chips.setAttribute('role','tablist');
+   value.append(n,u);range.append(i,value);row.append(copy('span','megulit-look-label',k),range);return row;};
+  for(const [p,c] of LOOK_PANELS){const group=el('section','megulit-look-group');group.dataset.lookGroup=p;
+   const row=el('div','setting-row megulit-look-row megulit-look-surface'),chips=el('div','mg-subtabs megulit-look-chips'),select=el('select');chips.setAttribute('role','tablist');
    select.dataset.gameSurface=p;select.hidden=true;select.tabIndex=-1;select.setAttribute('aria-hidden','true');
    for(const [v,cc] of LOOK_MODES){select.add(new Option(t(cc),v));const chip=copy('button','',cc);chip.type='button';chip.dataset.surfacePick=v;chip.setAttribute('role','tab');
     chip.onclick=()=>{select.value=v;select.dispatchEvent(new Event('change'));};chips.append(chip);}
    select.onchange=()=>{gcfg.surfaces={...gameDefaults.surfaces,...gcfg.surfaces,[p]:select.value};saveGame();};
-   chips.append(select);row.append(copy('span','tome-look-label','surfaceRow'),chips);
-   const more=el('details','tome-look-more');more.append(copy('summary','','more'),copy('div','tome-look-cap','capImage'),slider(p,'blur',0,40),slider(p,'dim',0,85),slider(p,'saturate',0,200),
-    copy('div','tome-look-cap','capGlass'),slider(p,'glassBlur',0,40),slider(p,'glassDim',0,85),slider(p,'glassSaturate',0,200));
-   group.append(copy('h5','tome-look-title',c),row,slider(p,'alpha',20,100),slider(p,'radius',0,28),slider(p,'border',0,40),more);box.append(group);}
+   chips.append(select);row.append(copy('span','megulit-look-label','surfaceRow'),chips);
+   const more=el('details','megulit-look-more');more.append(copy('summary','','more'),copy('div','megulit-look-cap','capImage'),slider(p,'blur',0,40),slider(p,'dim',0,85),slider(p,'saturate',0,200),
+    copy('div','megulit-look-cap','capGlass'),slider(p,'glassBlur',0,40),slider(p,'glassDim',0,85),slider(p,'glassSaturate',0,200));
+   group.append(copy('h5','megulit-look-title',c),row,slider(p,'alpha',20,100),slider(p,'radius',0,28),slider(p,'border',0,40),more);box.append(group);}
   misc.prepend(box);refreshGameMenu();
  }
  /* 2026-11-28 (user: 选项下面的译文颜色啊位置 大小 字体啥的也要能修改才对啊 包括选项的注音 有的时候位置不对也应该可以修改啊; then
@@ -484,31 +484,31 @@
  const choicePrefs=()=>b.galPreferences?.()||{},setChoice=values=>{b.applyGalPreferences?.(values);refreshChoice();};
  function buildChoiceGroup(kind){
   const el=(tag,cls)=>{const n=document.createElement(tag);if(cls)n.className=cls;return n;},copy=(tag,cls,key)=>{const n=el(tag,cls);n.dataset.bgCopy=key;return n;};
-  const group=el('section','tome-look tome-look-group tome-look-choice');group.dataset.lookGroup='choice-'+kind;group.dataset.noI18n='';
-  const sample=el('div','tome-look-choice-sample');sample.setAttribute('aria-hidden','true');
-  const line=el('div','tome-look-choice-line'),game=copy('span','tome-look-choice-game','choiceSample'),over=el('span','tome-look-choice-over'),cn=copy('span','tome-look-choice-cn','choiceSampleCn');
+  const group=el('section','megulit-look megulit-look-group megulit-look-choice');group.dataset.lookGroup='choice-'+kind;group.dataset.noI18n='';
+  const sample=el('div','megulit-look-choice-sample');sample.setAttribute('aria-hidden','true');
+  const line=el('div','megulit-look-choice-line'),game=copy('span','megulit-look-choice-game','choiceSample'),over=el('span','megulit-look-choice-over'),cn=copy('span','megulit-look-choice-cn','choiceSampleCn');
   line.append(game,over,cn);sample.append(line);
   /* a sub-tab or page that was hidden when the group was built: line the furigana up as soon as the sample has a size */
   if(window.ResizeObserver)new ResizeObserver(()=>refreshChoice()).observe(sample);
-  const label=(row,key)=>{row.append(copy('span','tome-look-label',key));return row;};
-  const slider=(k,key)=>{const [min,max,unit]=CHOICE_SLIDERS[k],row=label(el('div','setting-row tome-look-row'),key),range=el('div','tome-bg-range'),i=el('input'),value=el('label','tome-look-num'),n=el('input'),u=el('span');
+  const label=(row,key)=>{row.append(copy('span','megulit-look-label',key));return row;};
+  const slider=(k,key)=>{const [min,max,unit]=CHOICE_SLIDERS[k],row=label(el('div','setting-row megulit-look-row'),key),range=el('div','megulit-bg-range'),i=el('input'),value=el('label','megulit-look-num'),n=el('input'),u=el('span');
    i.type='range';i.min=min;i.max=max;i.step=1;i.dataset.choiceKey=k;n.type='number';n.min=min;n.max=max;n.step=1;n.inputMode='numeric';n.dataset.choiceNum=k;u.textContent=unit;
    const set=v=>{v=Number(v);if(!Number.isFinite(v)){refreshChoice();return;}setChoice({[k]:Math.round(Math.min(max,Math.max(min,v)))});};
    i.oninput=()=>set(i.value);n.onchange=()=>set(n.value===''?NaN:n.value);n.onkeydown=e=>{if(e.key==='Enter'){set(n.value===''?NaN:n.value);n.select();}};
    value.append(n,u);range.append(i,value);row.append(range);return row;};
-  const font=(k,options,follow)=>{const row=label(el('div','setting-row tome-look-row'),'cFont'),select=el('select','tome-look-select');select.dataset.choiceKey=k;
+  const font=(k,options,follow)=>{const row=label(el('div','setting-row megulit-look-row'),'cFont'),select=el('select','megulit-look-select');select.dataset.choiceKey=k;
    select.add(new Option('',''));select.options[0].dataset.bgCopy=follow;for(const [id,family] of options)select.add(new Option(family,id));
    select.onchange=()=>setChoice({[k]:select.value});row.append(select);return row;};
-  const fonts=window.MeguLitGameStyle?.fontOptions||{},more=el('details','tome-look-more');more.append(copy('summary','','more'));
+  const fonts=window.MeguLitGameStyle?.fontOptions||{},more=el('details','megulit-look-more');more.append(copy('summary','','more'));
   if(kind==='cn'){
-   const colour=el('div','setting-row tome-look-row');label(colour,'cColor');const cbox=el('div','tome-look-colour'),picker=el('input'),follow=copy('button','tome-look-follow','cFollowColor');
+   const colour=el('div','setting-row megulit-look-row');label(colour,'cColor');const cbox=el('div','megulit-look-colour'),picker=el('input'),follow=copy('button','megulit-look-follow','cFollowColor');
    picker.type='color';picker.dataset.choiceKey='choiceCnColor';picker.oninput=()=>setChoice({choiceCnColor:picker.value});follow.type='button';follow.dataset.choiceFollow='';follow.onclick=()=>setChoice({choiceCnColor:''});
    cbox.append(picker,follow);colour.append(cbox);
    more.append(font('choiceCnFont',(fonts.chineseFont||[]).filter(([id])=>id!=='patch'),'cFollowFont'),slider('choiceCnX','cX'));
-   group.append(copy('h5','tome-look-title','choiceCn'),copy('small','tome-bg-hint','hintCn'),sample,colour,slider('choiceCnScale','cSize'),slider('choiceCnY','cY'),more);
+   group.append(copy('h5','megulit-look-title','choiceCn'),copy('small','megulit-bg-hint','hintCn'),sample,colour,slider('choiceCnScale','cSize'),slider('choiceCnY','cY'),more);
   }else{
    more.append(font('choiceRubyFont',(fonts.rubyFont||[]).filter(([id])=>id!=='inherit'),'cFollowFont'),slider('choiceRubyX','cX'));
-   group.append(copy('h5','tome-look-title','choiceRuby'),copy('small','tome-bg-hint','hintRuby'),sample,slider('choiceRubyScale','cSize'),slider('choiceRubyY','cY'),more);
+   group.append(copy('h5','megulit-look-title','choiceRuby'),copy('small','megulit-bg-hint','hintRuby'),sample,slider('choiceRubyScale','cSize'),slider('choiceRubyY','cY'),more);
   }
   return group;
  }
@@ -516,31 +516,31 @@
  function mountChoiceGroups(dialog){
   const translate=dialog.querySelector('[data-menu-category=translate]');if(translate&&!translate.querySelector('[data-look-group=choice-cn]'))translate.append(buildChoiceGroup('cn'));
   const ruby=dialog.querySelector('[data-menu-category=text] [name=galRubyFont]')?.closest('details');if(ruby&&!ruby.querySelector('[data-look-group=choice-ruby]'))ruby.append(buildChoiceGroup('ruby'));
-  if(dialog.querySelector('.tome-look-choice'))refreshChoice();
+  if(dialog.querySelector('.megulit-look-choice'))refreshChoice();
  }
  function refreshChoice(){const p=choicePrefs(),G=window.MeguLitGameStyle,num=(v,d)=>Number.isFinite(Number(v))?Number(v):d;
-  for(const group of document.querySelectorAll('.tome-look-choice')){
+  for(const group of document.querySelectorAll('.megulit-look-choice')){
    for(const node of group.querySelectorAll('[data-bg-copy]')){const text=t(node.dataset.bgCopy);if(node.textContent!==text)node.textContent=text;}
    for(const input of group.querySelectorAll('input[data-choice-key],select[data-choice-key]')){if(document.activeElement===input)continue;const k=input.dataset.choiceKey;
     const v=k==='choiceCnColor'?(p.choiceCnColor||p.translationColor||'#ffe9a8'):k in CHOICE_SLIDERS?String(num(p[k],k.endsWith('Scale')?100:0)):(p[k]||'');if(input.value!==v)input.value=v;}
-   for(const n of group.querySelectorAll('[data-choice-num]')){const k=n.dataset.choiceNum,v=String(num(p[k],k.endsWith('Scale')?100:0));if(document.activeElement!==n&&n.value!==v)n.value=v;const l=n.closest('.tome-look-row')?.querySelector('.tome-look-label')?.textContent||'';if(n.getAttribute('aria-label')!==l)n.setAttribute('aria-label',l);}
+   for(const n of group.querySelectorAll('[data-choice-num]')){const k=n.dataset.choiceNum,v=String(num(p[k],k.endsWith('Scale')?100:0));if(document.activeElement!==n&&n.value!==v)n.value=v;const l=n.closest('.megulit-look-row')?.querySelector('.megulit-look-label')?.textContent||'';if(n.getAttribute('aria-label')!==l)n.setAttribute('aria-label',l);}
    const follow=group.querySelector('[data-choice-follow]');if(follow){const on=String(!p.choiceCnColor);if(follow.getAttribute('aria-pressed')!==on)follow.setAttribute('aria-pressed',on);}
-   const s=group.querySelector('.tome-look-choice-sample').style,set=(k,v)=>{if(v)s.setProperty(k,v);else s.removeProperty(k);};
+   const s=group.querySelector('.megulit-look-choice-sample').style,set=(k,v)=>{if(v)s.setProperty(k,v);else s.removeProperty(k);};
    set('--mg-choice-cn-color',p.choiceCnColor||'');set('--mg-choice-cn-font',p.choiceCnFont&&G?.chineseFonts?.[p.choiceCnFont]||'');set('--mg-choice-cn-scale',String(num(p.choiceCnScale,100)/100));
    set('--mg-choice-cn-x',num(p.choiceCnX,0)+'px');set('--mg-choice-cn-y',num(p.choiceCnY,0)+'px');set('--mg-choice-ruby-scale',String(num(p.choiceRubyScale,100)/100));
    set('--mg-choice-ruby-font',p.choiceRubyFont&&(G?.japaneseFonts?.[p.choiceRubyFont]||({round:'Meiryo,sans-serif',gothic:'"MS Gothic",sans-serif',mincho:'"MS Mincho",serif'})[p.choiceRubyFont])||'');
    set('--mg-choice-ruby-x',num(p.choiceRubyX,0)+'px');set('--mg-choice-ruby-y',num(p.choiceRubyY,0)+'px');
-   const over=group.querySelector('.tome-look-choice-over'),text=t('choiceSample'),ruby=t('choiceSampleRuby'),at=text.indexOf('一緒'),key=text+'|'+ruby;
+   const over=group.querySelector('.megulit-look-choice-over'),text=t('choiceSample'),ruby=t('choiceSampleRuby'),at=text.indexOf('一緒'),key=text+'|'+ruby;
    if(over.dataset.text!==key){over.dataset.text=key;over.replaceChildren(document.createTextNode(text.slice(0,at)));const r=document.createElement('ruby');r.append('一緒');const rt=document.createElement('rt');rt.textContent=ruby;r.append(rt);over.append(r,text.slice(at+2));}
    /* the copy's furigana pushes its text down: line its text up with the game's, then the offsets move only the furigana */
-   const base=document.createRange(),gameRange=document.createRange(),gameNode=group.querySelector('.tome-look-choice-game').firstChild,baseNode=over.querySelector('ruby').firstChild;
+   const base=document.createRange(),gameRange=document.createRange(),gameNode=group.querySelector('.megulit-look-choice-game').firstChild,baseNode=over.querySelector('ruby').firstChild;
    if(gameNode&&baseNode&&gameNode.textContent.indexOf('一緒')>=0){gameRange.setStart(gameNode,gameNode.textContent.indexOf('一緒'));gameRange.setEnd(gameNode,gameNode.textContent.indexOf('一緒')+1);base.setStart(baseNode,0);base.setEnd(baseNode,1);
     const g=gameRange.getBoundingClientRect(),o=base.getBoundingClientRect();if(g.height&&o.height){over.style.left=((parseFloat(over.style.left)||0)+g.left-(o.left-num(p.choiceRubyX,0)))+'px';over.style.top=((parseFloat(over.style.top)||0)+g.top-(o.top-num(p.choiceRubyY,0)))+'px';}}
   }}
- function refreshGameMenu(){refreshChoice();for(const box of document.querySelectorAll('.tome-game-bg')){for(const select of box.querySelectorAll('[data-game-surface]')){const v=gcfg.surfaces?.[select.dataset.gameSurface]||'image';
+ function refreshGameMenu(){refreshChoice();for(const box of document.querySelectorAll('.megulit-game-bg')){for(const select of box.querySelectorAll('[data-game-surface]')){const v=gcfg.surfaces?.[select.dataset.gameSurface]||'image';
   if(select.value!==v)select.value=v;for(const chip of select.parentElement.querySelectorAll('[data-surface-pick]')){const on=String(chip.dataset.surfacePick===v);if(chip.getAttribute('aria-selected')!==on)chip.setAttribute('aria-selected',on);
    const pick=chip.dataset.surfacePick,tip=pick==='glass'||pick==='both'?t('glassGo'):t(chip.dataset.bgCopy);if(chip.title!==tip)chip.title=tip;}}for(const node of box.querySelectorAll('[data-bg-copy]')){const text=t(node.dataset.bgCopy);if(node.textContent!==text)node.textContent=text;
-  }const st=box.querySelector('[data-bg-state]');if(st)st.textContent=gameImage?t('set'):t('none');const acts=box.querySelector('.tome-bg-actions');if(acts)acts.hidden=!gcfg.custom;
+  }const st=box.querySelector('[data-bg-state]');if(st)st.textContent=gameImage?t('set'):t('none');const acts=box.querySelector('.megulit-bg-actions');if(acts)acts.hidden=!gcfg.custom;
   const src=box.querySelector('[data-game-source]');if(src)src.textContent=gcfg.custom&&gameImage?t('sourceCustom'):t('sourceHome');
   for(const input of box.querySelectorAll('[data-game-key]')){const k=input.dataset.gameKey;if(input.type==='checkbox'){input.checked=!!gcfg[k];continue;}const v=gcfg.panels[input.dataset.gamePanel]?.[k];
    if(document.activeElement!==input)input.value=v;const out=input.parentElement.querySelector('output');if(out)out.textContent=v+(k==='blur'||k==='radius'||k==='glassBlur'?' px':'%');
@@ -549,42 +549,42 @@
  function saveGame(){try{localStorage.setItem(GAME_KEY,JSON.stringify(gcfg));}catch{}paint();refreshGameMenu();}
  b.backgroundPanel=()=>{const host=document.createElement('div');buildMenu(host);return host.firstElementChild;};
  // Runs as soon as the settings page or menu appears (the 600 ms timer alone made the 主页背景 tab pop in late).
- const tick=()=>{for(const old of document.querySelectorAll('.megulit-cn-dialog .tome-bg-menu:not(.tome-game-bg)'))old.remove();
+ const tick=()=>{for(const old of document.querySelectorAll('.megulit-cn-dialog .megulit-bg-menu:not(.megulit-game-bg)'))old.remove();
   const dialog=document.querySelector('.megulit-cn-dialog[open]');
-  if(dialog){if(!dialog.querySelector(':scope>.tome-menu-bg')){const layer=document.createElement('div');layer.className='tome-menu-bg';layer.setAttribute('aria-hidden',
+  if(dialog){if(!dialog.querySelector(':scope>.megulit-menu-bg')){const layer=document.createElement('div');layer.className='megulit-menu-bg';layer.setAttribute('aria-hidden',
    'true');layer.append(document.createElement('b'),document.createElement('i'));dialog.prepend(layer);}
-   const misc=dialog.querySelector('[data-menu-category=misc]');if(misc&&!misc.querySelector('.tome-game-bg'))buildGameMenu(misc,true);
+   const misc=dialog.querySelector('[data-menu-category=misc]');if(misc&&!misc.querySelector('.megulit-game-bg'))buildGameMenu(misc,true);
    /* the panel groups come first on the page, whichever of them and the capsule's own section was mounted first */
-   const look=misc?.querySelector(':scope>.tome-look');if(look&&misc.firstElementChild!==look)misc.prepend(look);
+   const look=misc?.querySelector(':scope>.megulit-look');if(look&&misc.firstElementChild!==look)misc.prepend(look);
    /* the option groups on 翻译 and 文字; their samples line the furigana up once shown (a hidden tab has no geometry) and follow settings restored for a work */
    mountChoiceGroups(dialog);}
   const page=document.querySelector('.settings-page'),content=page?.querySelector('.settings-content'),nav=page?.querySelector('.settings-tabs');if(!content||!nav)return;
-  let tab=nav.querySelector('[data-tome-bg-tab]');if(!tab){tab=document.createElement('button');tab.type='button';tab.dataset.tomeBgTab='';tab.dataset.noI18n='';
-   tab.className=nav.querySelector('button')?.className||'';tab.classList.remove('active');tab.onclick=()=>{content.classList.remove('tome-about-selected','megulit-learning-selected');
-   nav.classList.remove('tome-about-selected');content.classList.add('tome-bg-selected');tab.classList.add('active');if(!content.querySelector(':scope>.tome-bg-panel')){
-   const panel=document.createElement('section');panel.className='tome-bg-panel';panel.append(b.backgroundPanel());content.append(panel);}};nav.append(tab);nav.addEventListener('click',
-   e=>{if(e.target.closest('button')&&!e.target.closest('[data-tome-bg-tab]')){content.classList.remove('tome-bg-selected');tab.classList.remove('active');}});}
+  let tab=nav.querySelector('[data-megulit-bg-tab]');if(!tab){tab=document.createElement('button');tab.type='button';tab.dataset.megulitBgTab='';tab.dataset.noI18n='';
+   tab.className=nav.querySelector('button')?.className||'';tab.classList.remove('active');tab.onclick=()=>{content.classList.remove('megulit-about-selected','megulit-learning-selected');
+   nav.classList.remove('megulit-about-selected');content.classList.add('megulit-bg-selected');tab.classList.add('active');if(!content.querySelector(':scope>.megulit-bg-panel')){
+   const panel=document.createElement('section');panel.className='megulit-bg-panel';panel.append(b.backgroundPanel());content.append(panel);}};nav.append(tab);nav.addEventListener('click',
+   e=>{if(e.target.closest('button')&&!e.target.closest('[data-megulit-bg-tab]')){content.classList.remove('megulit-bg-selected');tab.classList.remove('active');}});}
   if(tab.textContent!==t('title'))tab.textContent=t('title');
  };(window.__megulitReaderIntervals?.set||setInterval)(tick,600);let tickQueued=false;new MutationObserver(()=>{if(tickQueued)return;tickQueued=true;setTimeout(()=>{tickQueued=false;tick();},0);}).observe(document.body,
   {childList:true,subtree:true});
 
- function menuLayer(dialog){if(dialog?.classList?.contains('megulit-cn-dialog')&&!dialog.querySelector(':scope>.tome-menu-bg')){const layer=document.createElement('div');
-  layer.className='tome-menu-bg';layer.setAttribute('aria-hidden','true');layer.append(document.createElement('b'),document.createElement('i'));dialog.prepend(layer);
+ function menuLayer(dialog){if(dialog?.classList?.contains('megulit-cn-dialog')&&!dialog.querySelector(':scope>.megulit-menu-bg')){const layer=document.createElement('div');
+  layer.className='megulit-menu-bg';layer.setAttribute('aria-hidden','true');layer.append(document.createElement('b'),document.createElement('i'));dialog.prepend(layer);
   }}
  // Added when the menu is shown, before its first frame (a timer used to add it up to 0.6 s later).
  for(const name of ['show','showModal']){const original=HTMLDialogElement.prototype[name];HTMLDialogElement.prototype[name]=function(){menuLayer(this);const result=original.apply(this,
   arguments);/* 2026-11-19 (user: a focus ring sat on the menu's close button as soon as Alt+T opened it): opening is not keyboard navigation. The first focus goes to the panel itself, which draws no ring; Tab then walks the controls with MeguLit's own :focus-visible ring, a mouse click never shows one */if(this.classList.contains('megulit-cn-dialog')){const panel=this;let frames=0;/* the panel cannot take focus before its first frame: tried again for a moment, until it has it or the player has moved on */const grab=()=>{try{if(!panel.isConnected||!panel.open||document.activeElement===panel)return;const a=document.activeElement;if(a&&a!==document.body&&!panel.contains(a))return;if(!panel.hasAttribute('tabindex'))panel.tabIndex=-1;panel.focus({preventScroll:true});if(document.activeElement!==panel&&++frames<40)requestAnimationFrame(grab);}catch{}};grab();}requestAnimationFrame(()=>glassReport());return result;};}
- function warmLookupGlass(panel){if(!panel.matches('.megulit-selection-card')||!['glass','both'].includes(document.documentElement.dataset.tomeCardSurface))return;
+ function warmLookupGlass(panel){if(!panel.matches('.megulit-selection-card')||!['glass','both'].includes(document.documentElement.dataset.megulitCardSurface))return;
   panel.dataset.glassPending='';panel.style.visibility='hidden';setTimeout(()=>revealLookupGlass(panel),350);}
  function revealLookupGlass(panel){if(!panel.hasAttribute('data-glass-pending'))return;panel.removeAttribute('data-glass-pending');panel.style.visibility='';cardEntrance(panel);
   window.__megulitHitRegionsRefresh?.(true);}
- function cardEntrance(panel){if(panel.__tomeMoved||matchMedia('(prefers-reduced-motion: reduce)').matches||!panel.animate)return;try{panel.__tomeEntrance=panel.animate([
+ function cardEntrance(panel){if(panel.__megulitMoved||matchMedia('(prefers-reduced-motion: reduce)').matches||!panel.animate)return;try{panel.__megulitEntrance=panel.animate([
   {filter:'opacity(0)'},{filter:'opacity(1)'}],{duration:180,easing:'cubic-bezier(.2,.8,.2,1)'});}catch{}}
  // Backlog panel and lookup card are appended to body: give each the same background layer as soon as it appears.
- const panels=()=>{for(const n of document.querySelectorAll('body>.tome-backlog,body>.megulit-selection-card'))if(!n.querySelector(':scope>.tome-menu-bg')){const l=document.createElement('div');
-  l.className='tome-menu-bg';l.setAttribute('aria-hidden','true');l.append(document.createElement('b'),document.createElement('i'));n.prepend(l);
+ const panels=()=>{for(const n of document.querySelectorAll('body>.megulit-backlog,body>.megulit-selection-card'))if(!n.querySelector(':scope>.megulit-menu-bg')){const l=document.createElement('div');
+  l.className='megulit-menu-bg';l.setAttribute('aria-hidden','true');l.append(document.createElement('b'),document.createElement('i'));n.prepend(l);
   if(n.matches('.megulit-selection-card')){
-   const fit=()=>{const height=n.clientHeight+'px';if(l.style.getPropertyValue('--tome-card-viewport-height')!==height)l.style.setProperty('--tome-card-viewport-height',height);};
+   const fit=()=>{const height=n.clientHeight+'px';if(l.style.getPropertyValue('--megulit-card-viewport-height')!==height)l.style.setProperty('--megulit-card-viewport-height',height);};
    const size=new ResizeObserver(fit);size.observe(n);fit();
    warmLookupGlass(n);
   }else{
@@ -597,9 +597,9 @@
  // Reported every animation frame while one is open (dragging and the open/close animations move it by transform).
  let glassKey='',glassFrame=0;const glassHeld=new WeakMap();
  /* during a drag or resize the panel list cannot change: kept instead of a selector query every frame and every picture */
- let glassLive=null;const glassPanels=()=>glassLive&&glassLive.every(l=>l.isConnected&&l.parentElement?.matches('.megulit-menu-resizing,.tome-menu-dragging,[data-lookup-drag]'))?glassLive:(glassLive=null,glassQuery());
- const glassQuery=()=>[...document.querySelectorAll('.megulit-cn-dialog[open]>.tome-menu-bg,.megulit-cn-dialog[data-leaving]>.tome-menu-bg,.tome-backlog[data-open]>.tome-menu-bg,.tome-backlog[data-leaving]>.tome-menu-bg,body>.megulit-selection-card>.tome-menu-bg')].filter(l=>{
-  const k=l.parentElement.matches('.megulit-cn-dialog')?'menu':l.parentElement.matches('.tome-backlog')?'log':'card';return ['glass','both'].includes(document.documentElement.dataset['tome'+k[0].toUpperCase()+k.slice(1)+'Surface']);
+ let glassLive=null;const glassPanels=()=>glassLive&&glassLive.every(l=>l.isConnected&&l.parentElement?.matches('.megulit-menu-resizing,.megulit-menu-dragging,[data-lookup-drag]'))?glassLive:(glassLive=null,glassQuery());
+ const glassQuery=()=>[...document.querySelectorAll('.megulit-cn-dialog[open]>.megulit-menu-bg,.megulit-cn-dialog[data-leaving]>.megulit-menu-bg,.megulit-backlog[data-open]>.megulit-menu-bg,.megulit-backlog[data-leaving]>.megulit-menu-bg,body>.megulit-selection-card>.megulit-menu-bg')].filter(l=>{
+  const k=l.parentElement.matches('.megulit-cn-dialog')?'menu':l.parentElement.matches('.megulit-backlog')?'log':'card';return ['glass','both'].includes(document.documentElement.dataset['megulit'+k[0].toUpperCase()+k.slice(1)+'Surface']);
   });
  const glassReport=()=>{const scale=Number(devicePixelRatio)||1,list=document.body.classList.contains('megulit-ui-translation')?glassPanels().map(l=>l.parentElement).filter(p=>(p.hasAttribute('data-glass-pending')||p.checkVisibility?.({
   visibilityProperty:true})!==false)&&getComputedStyle(p).display!=='none'):[];
@@ -616,17 +616,17 @@
       its magnifier read each time (and read the whole screen while live): the drag fell to 20-40 ms frames. The drag
       keeps the read where it was and the picture rides along with the panel's transform; a resize reads, once, as far as
       the screen edge on the sides being dragged, so a growing panel never shows an empty band. One full update on release. */
-   const live=p.matches('.megulit-menu-resizing,.tome-menu-dragging,[data-lookup-drag]');if(live&&glassHeld.has(p))return glassHeld.get(p);if(!live)glassHeld.delete(p);
-   const r=p.getBoundingClientRect(),v=gcfg.panels[p.matches('.megulit-cn-dialog')?'menu':p.matches('.tome-backlog')?'log':'card'],fw=Math.max(r.width,
+   const live=p.matches('.megulit-menu-resizing,.megulit-menu-dragging,[data-lookup-drag]');if(live&&glassHeld.has(p))return glassHeld.get(p);if(!live)glassHeld.delete(p);
+   const r=p.getBoundingClientRect(),v=gcfg.panels[p.matches('.megulit-cn-dialog')?'menu':p.matches('.megulit-backlog')?'log':'card'],fw=Math.max(r.width,
    p.offsetWidth||0)+96,fh=Math.max(r.height,p.offsetHeight||0)+96,cx=(r.left+r.right)/2,cy=(r.top+r.bottom)/2,op=Math.max(0,Math.min(1,parseFloat(getComputedStyle(p).opacity)));
-   const edge=live?String(p.dataset.tomeResizeEdge||''):'';let fl=cx-fw/2,ft=cy-fh/2,fr=cx+fw/2,fb=cy+fh/2;
+   const edge=live?String(p.dataset.megulitResizeEdge||''):'';let fl=cx-fw/2,ft=cy-fh/2,fr=cx+fw/2,fb=cy+fh/2;
    if(edge.includes('w'))fl=0;if(edge.includes('e'))fr=innerWidth;if(edge.includes('n'))ft=0;if(edge.includes('s'))fb=innerHeight;
    const rect={x:Math.round(r.left*scale),y:Math.round(r.top*scale),width:Math.round(r.width*scale),height:Math.round(r.height*scale),fx:Math.round(fl*scale),
    fy:Math.round(ft*scale),fw:Math.round((fr-fl)*scale),fh:Math.round((fb-ft)*scale),alpha:Math.round((Number.isFinite(op)?op:1)*100),radius:Math.round((parseFloat(getComputedStyle(p).borderTopLeftRadius)||0)*scale),
    blur:Math.round((Number(v.glassBlur)||0)*scale),dim:Number(v.glassDim)||0,saturate:Number.isFinite(Number(v.glassSaturate))?Number(v.glassSaturate):100};if(live)glassHeld.set(p,rect);return rect;}).filter(r=>r.width>2&&r.height>2).slice(0,
    16);
   const radius=rects[0]?.radius||0,key=JSON.stringify(rects);
-  if(!glassLive&&list.some(p=>p.matches('.megulit-menu-resizing,.tome-menu-dragging,[data-lookup-drag]')))glassLive=list.map(p=>p.querySelector(':scope>.tome-menu-bg')).filter(Boolean);
+  if(!glassLive&&list.some(p=>p.matches('.megulit-menu-resizing,.megulit-menu-dragging,[data-lookup-drag]')))glassLive=list.map(p=>p.querySelector(':scope>.megulit-menu-bg')).filter(Boolean);
   if(key!==glassKey){glassKey=key;try{window.__megulitTranslateRequest(JSON.stringify({type:'galGlass',rects,radius}));}catch{}}
   placeGlass(list);
   if(rects.length&&!glassFrame)glassFrame=requestAnimationFrame(()=>{glassFrame=0;glassReport();});};
@@ -637,19 +637,19 @@
   }}};
  // Lines the picture up with the screen behind each glass panel. The layer sits 40 px outside the panel's unscaled box
  // (the open animation scales the panel around its centre, and the picture with it).
- function placeGlass(list){const scale=Number(devicePixelRatio)||1;for(const p of list){const layer=p.querySelector(':scope>.tome-menu-bg>b');if(!layer)continue;
-   if(p.matches('.tome-menu-dragging,[data-lookup-drag]')&&glassArea&&layer.style.backgroundImage)continue; /* dragged: the picture moves with the panel's transform */
+ function placeGlass(list){const scale=Number(devicePixelRatio)||1;for(const p of list){const layer=p.querySelector(':scope>.megulit-menu-bg>b');if(!layer)continue;
+   if(p.matches('.megulit-menu-dragging,[data-lookup-drag]')&&glassArea&&layer.style.backgroundImage)continue; /* dragged: the picture moves with the panel's transform */
    if(!glassArea){if(layer.style.backgroundImage)layer.style.backgroundImage='';continue;}
    const r=p.getBoundingClientRect(),w=p.offsetWidth||r.width,h=p.offsetHeight||r.height,left=(r.left+r.right)/2-w/2-40,top=(r.top+r.bottom)/2-h/2-40;
    const size=(glassArea.w/scale)+'px '+(glassArea.h/scale)+'px',pos=(glassArea.x/scale-left)+'px '+(glassArea.y/scale-top)+'px';
    if(layer.style.backgroundImage!==glassUrl)layer.style.backgroundImage=glassUrl;if(layer.style.backgroundSize!==size)layer.style.backgroundSize=size;if(layer.style.backgroundPosition!==pos)layer.style.backgroundPosition=pos;
     }}
- (window.__megulitReaderIntervals?.set||setInterval)(glassReport,120);window.__tomeGlassReport=glassReport; // style probing hides panels and needs their glass gone at once
+ (window.__megulitReaderIntervals?.set||setInterval)(glassReport,120);window.__megulitGlassReport=glassReport; // style probing hides panels and needs their glass gone at once
  new MutationObserver(()=>{panels();requestAnimationFrame(()=>glassReport());}).observe(document.body,{childList:true});
  // Opening a panel starts the glass reports on its first frame (the 120 ms timer alone missed the start of the unfold).
  new MutationObserver(()=>requestAnimationFrame(()=>glassReport())).observe(document.body,{subtree:true,attributes:true,attributeFilter:["data-open","data-leaving",
   "open"]});panels();
- addEventListener('tome-language-change',()=>{refreshMenu();refreshGameMenu();});
+ addEventListener('megulit-language-change',()=>{refreshMenu();refreshGameMenu();});
  load();
 
  b.hostRefreshAppearance=async()=>{

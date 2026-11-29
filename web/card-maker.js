@@ -90,7 +90,7 @@ const ICON={back:'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 
 
 /* ---------- the service ---------- */
 function serviceApi(){
- const t=typeof window!=='undefined'&&(window.__TOME_TEST_TRANSPORT__||window.__TAURI_INTERNALS__?.invoke);
+ const t=typeof window!=='undefined'&&(window.__MEGULIT_TEST_TRANSPORT__||window.__TAURI_INTERNALS__?.invoke);
  if(window.__MEGULIT_CARDS_MOCK__||!t)return mockApi;
  return (action,params={})=>t('service',{request:{action,...params}});
 }

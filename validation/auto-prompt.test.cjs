@@ -108,7 +108,7 @@ test('Alt+T shows the offer under the prompt box; 追加 answers the host and hi
  await send('Emulation.setFocusEmulationEnabled',{enabled:true}).catch(()=>{});
  await send('Page.addScriptToEvaluateOnNewDocument',{source:STUB});
  await send('Page.navigate',{url:`http://127.0.0.1:${web.address().port}/reader/index.html`});
- for(let i=0;i<240&&!await evaluate('!!window.__TOME_READER_READY__').catch(()=>false);i++)await sleep(250);
+ for(let i=0;i<240&&!await evaluate('!!window.__MEGULIT_READER_READY__').catch(()=>false);i++)await sleep(250);
  await evaluate('window.__megulitChinese.galStatus({bound:true,interfaceMode:"translation"});window.__megulitChinese.workTranslationPrompt("work-1","我自己写的：语气要轻松")');
  /* the offer arrives at startup, before Alt+T was ever opened (the replay on loadGalPreferences) */
  await evaluate("window.__megulitChinese.workPromptSuggestion({key:'work-1',lines:['人物（人名和称呼全篇保持一致）：','- 小春：自称「私」；称呼春希为「春希先輩」']})");

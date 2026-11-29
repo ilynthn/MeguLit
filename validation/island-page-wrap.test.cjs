@@ -22,7 +22,7 @@ const BOX = { x0: 230, size: 27, sw: 1280, sh: 720 };
 
 async function show(page, text, sequence, pos) {
   return page.evaluate(([text, sequence, pos]) => {
-    const b = window.__megulitChinese, token = new window.TomeIslandPage.Page().source(text, 1, 0).token;
+    const b = window.__megulitChinese, token = new window.MeguLitIslandPage.Page().source(text, 1, 0).token;
     b.islandPage.accept({ hookSourceEngine: 'cs2', hookSource: text, hookSequence: sequence });
     b.islandPage.position({ engine: 'cs2_screen_v1', token, line: sequence, ...pos });
   }, [text, sequence, pos]);
@@ -30,7 +30,7 @@ async function show(page, text, sequence, pos) {
 const frames = page => page.evaluate(() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))));
 async function measure(page, text) {
   return page.evaluate(text => {
-    const node = [...document.querySelectorAll('.tome-island-pair')].find(n => n.querySelector('.sentence-text').textContent === text);
+    const node = [...document.querySelectorAll('.megulit-island-pair')].find(n => n.querySelector('.sentence-text').textContent === text);
     const box = node.getBoundingClientRect(), chars = [...node.querySelectorAll('.sentence-text .char-token')].map(c => c.getBoundingClientRect());
     const cn = node.querySelector('.megulit-cn-output').getBoundingClientRect();
     return { left: box.left, right: box.right, rows: new Set(chars.map(c => Math.round(c.top))).size, charRight: Math.max(...chars.map(c => c.right)), cnRight: cn.width ? cn.right : 0, cnRows: cn.height };

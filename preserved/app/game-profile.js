@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-(function(root,factory){const api=factory();if(typeof module==='object'&&module.exports)module.exports=api;else root.TomeGameProfile=api;})(typeof globalThis==='object'?globalThis:this,function(){
+(function(root,factory){const api=factory();if(typeof module==='object'&&module.exports)module.exports=api;else root.MeguLitGameProfile=api;})(typeof globalThis==='object'?globalThis:this,function(){
  'use strict';
  const textKeys=['autoGameStyle','typewriter','typewriterSpeed','style','display','japaneseSize','translationSize','japaneseSpacingPx','chineseSpacingPx','lineHeight','lineHeightMode','gap','translationWidth','textColor','readTextColor','textGradient','textGradientTop','textGradientBottom','textGradientStart','readTextGradientStart','readTextGradient','readTextGradientTop','readTextGradientBottom','shadow','japaneseFont','chineseFont','rubyFont','japaneseBold','chineseBold','japaneseOutline','chineseOutline','japaneseOutlineColor','chineseOutlineColor','japaneseOutlineWidth','chineseOutlineWidth','rubyOutline','rubyOutlineColor','rubyOutlineWidth','rubyScale','rubyOffsetX','rubyOffsetY','furigana','autoScale'];
  const positionKeys=['x','y','width','height','paddingX','paddingY','livePosition'];

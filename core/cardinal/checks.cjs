@@ -18,7 +18,7 @@ const norm=t=>String(t||'').replace(/[^぀-ヿ㐀-鿿]/g,'');
 const jpGlyphs=s=>(s.glyphs||[]).filter(g=>JP.test(g.text)&&!['ui','zh'].includes(g.kind)&&!/[A-Za-z]{2}|[一-鿿]{2,}[，。：]/.test(g.text)&&g.kind!=='other');
 const lineGlyphs=s=>jpGlyphs(s).filter(g=>g.kind==='line');
 // Earlier rows on the same page are still clickable, but cannot complete the current source sentence.
-const currentGlyphs=s=>lineGlyphs(s).filter(g=>!g.retained&&!/(?:^|\s)(?:megulit-old-line|tome-page-lines)(?:\s|$)/.test(g.parentCls||''));
+const currentGlyphs=s=>lineGlyphs(s).filter(g=>!g.retained&&!/(?:^|\s)(?:megulit-old-line|megulit-page-lines|tome-page-lines)(?:\s|$)/.test(g.parentCls||'')); // @legacy-tomoyo: runs saved by an older MeguLit
 const inside=(g,hits)=>(hits||[]).some(h=>{const cx=g.rect.x+g.rect.w/2,cy=g.rect.y+g.rect.h/2;return cx>=h.x-1&&cx<=h.x+h.width+1&&cy>=h.y-1&&cy<=h.y+h.height+1;});
 const menuOpen=s=>String(s.body||'').includes('megulit-menu-open');
 const opts=t=>({...T0,...(t||{})});
@@ -110,7 +110,7 @@ function hold(run){const o=run.o;const off=(o.hbSent||[]).filter(m=>m.type==='di
 const READ_MODE=/render mode switched in place \S+ -> read\b|text effects: .*read mode(?! not taken)|switched to read mode|read mode on/i;
 function readMode(run){const name=run.name||'run',o=run.o,bad=[];let firstAt=null;
  for(const l of o.hookEvents||[])if(READ_MODE.test(l)){bad.push(name+': '+l.slice(25,140));const at=Date.parse(l.slice(0,24))-(o.t0||0);if(Number.isFinite(at)&&(firstAt==null||at<firstAt))firstAt=at;}
- const rs=(o.samples||[]).find(s=>s.hookHide===false&&s.hookProfile==='read'&&/megulit-read-mode|tome-read-mode/.test(s.body||''));
+ const rs=(o.samples||[]).find(s=>s.hookHide===false&&s.hookProfile==='read'&&/megulit-read-mode|tome-read-mode/.test(s.body||'')/* @legacy-tomoyo: runs saved by an older MeguLit */);
  if(rs){bad.push(name+': reader in read mode');if(firstAt==null||rs.at<firstAt)firstAt=rs.at;}
  return {bad,firstAt};}
 

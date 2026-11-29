@@ -98,7 +98,7 @@ window.__megulitGalPrefs = { display: 'bilingual', translationPrompt: '' };
 <script>
 (() => {
   const b = window.__megulitChinese;
-  window.TomeTypewriter.configure({ enabled: false, speed: 120 });
+  window.MeguLitTypewriter.configure({ enabled: false, speed: 120 });
   b.quietTranslation = true;
   b.isGalBound = () => true;
   b.galLayoutInfo = () => ({ clientX: 0, clientY: 0, clientWidth: 1280, clientHeight: 720, readerX: 64, readerY: 500, readerWidth: 1152, readerHeight: 180 });

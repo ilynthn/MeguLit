@@ -12,7 +12,7 @@ import {configureSpeech} from './speech-settings.js';
 import {mountRuntimePacks} from './runtime-packs.js';
 import {discoverMessages, mountNovelSourceSettings} from './novel-discover.js';
 let stopPacks=()=>{};
-const categoryStateKey='tome-settings-open-categories';
+const categoryStateKey='megulit-settings-open-categories';
 let savedCategories=null;
 try{const value=JSON.parse(localStorage.getItem(categoryStateKey));if(Array.isArray(value))savedCategories=value.filter(id=>typeof id==='string');}catch{}
 const openCategories=new Set(savedCategories||[]);
@@ -118,7 +118,7 @@ export async function renderSettings({main,api,invoke,text,locale,esc,toast,head
   if(!box.checked){setTimeout(()=>dispatchEvent(new Event('megulit-nsfw-changed')),900);return;}
   event.stopImmediatePropagation();box.checked=false;import('./nsfw.js').then(m=>m.confirmAdult({locale,esc})).then(ok=>{if(!ok)return;box.dataset.confirmed='1';box.checked=true;box.dispatchEvent(new Event('change',{bubbles:true}));});},true);
  if(section==='background')form.addEventListener('input',()=>{const update={};for(const field of fields){const element=form.elements.namedItem(field.key);update[field.key]=field.type==='boolean'?element.checked:field.type==='number'?Number(element.value):element.value;
-  }dispatchEvent(new CustomEvent('tome-background-preview',{detail:update}));});
+  }dispatchEvent(new CustomEvent('megulit-background-preview',{detail:update}));});
  /* v1.1.6 (user): the slider stays stepless; its number shows a whole value, or one or two decimals on small ranges */
  const shown=range=>{const v=Number(range.value),span=Number(range.max)-Number(range.min);const d=span>=20?0:span>=2?1:2;return String(Number(v.toFixed(d)));};
  form.querySelectorAll('[data-slider-number]').forEach(number=>{const range=form.elements.namedItem(number.dataset.sliderNumber);range.addEventListener('input',
@@ -138,7 +138,7 @@ export async function renderSettings({main,api,invoke,text,locale,esc,toast,head
   api('preferences').then(preferences=>{if(enabled.isConnected){toggle.checked=!!preferences.homeBackground;toggle.disabled=false;}}).catch(()=>toast(text.serviceFailed));
   toggle.onchange=async()=>{toggle.disabled=true;try{await api('save_preferences',{values:{homeBackground:toggle.checked}});await onSaved({scope:'background-toggle'});
    }catch{toggle.checked=!toggle.checked;toast(text.serviceFailed);}finally{toggle.disabled=false;}};
-  controls.querySelector('[data-crop]').onclick=()=>dispatchEvent(new Event('tome-open-home-crop'));controls.querySelector('[data-choose]').onclick=()=>dispatchEvent(new Event('tome-pick-home-picture'));
+  controls.querySelector('[data-crop]').onclick=()=>dispatchEvent(new Event('megulit-open-home-crop'));controls.querySelector('[data-choose]').onclick=()=>dispatchEvent(new Event('megulit-pick-home-picture'));
  }
  if(section==='library'){
   mountHiddenGames({content,api,locale,esc,toast,onSaved,text});
@@ -223,7 +223,7 @@ function mountGlassSettings({body,data,locale,esc,api,toast,text,main,onSaved}){
    }},field.type==='boolean'?0:350);};
   // keep these events away from the General form, whose autosave and re-render would undo the switch
   for(const type of ['input','change'])row.addEventListener(type,event=>event.stopPropagation());
-  input.addEventListener(field.type==='boolean'?'change':'input',()=>{if(number)number.value=input.value;values[field.key]=read();dispatchEvent(new CustomEvent('tome-background-preview',
+  input.addEventListener(field.type==='boolean'?'change':'input',()=>{if(number)number.value=input.value;values[field.key]=read();dispatchEvent(new CustomEvent('megulit-background-preview',
    {detail:{[field.key]:read()}}));save();});
   number?.addEventListener('change',()=>{if(Number.isFinite(Number(number.value))){input.value=number.value;number.value=input.value;input.dispatchEvent(new Event('input'));
    }});}

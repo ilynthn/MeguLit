@@ -74,10 +74,10 @@ test("E323: the wait marker moving up the page is the game's page turn; moving d
 
 test("E323 wiring: per-sentence indent, marker on the current line, box probes off on a flow page",()=>{
  const gal=read('web/reader/modules/gal.js'),wait=read('web/reader/modules/wait-marker.js'),imm=read('core/immersion.cjs'),view=read('web/reader/modules/island-page.js');
- assert.match(gal,/for\(const sentence of document\.querySelectorAll\('\.sentence-text'\)\)\{\r?\n\s+let leading=!sentence\.closest\('\.tome-island-flow'\);/);
- assert.match(wait,/\.tome-island-pair\.tome-island-current/);
+ assert.match(gal,/for\(const sentence of document\.querySelectorAll\('\.sentence-text'\)\)\{\r?\n\s+let leading=!sentence\.closest\('\.megulit-island-flow'\);/);
+ assert.match(wait,/\.megulit-island-pair\.megulit-island-current/);
  assert.match(imm,/source\(text,engine,origin\)\{const flow=engine==='nvl';/);assert.match(imm,/scene\(visible,why='scene'\)\{[^\n]*if\(this\.isFlow\(\)\)\{/);assert.match(imm,/autoBox\(visible\)\{[^}]*\|\|this\.isFlow\(\)\)return;/);
- assert.match(view,/\.tome-island-flow \.sentence-text\[data-megulit-native-breaks\]\{white-space:pre-wrap!important/,"a paragraph with the game's own breaks still wraps at the box width");
+ assert.match(view,/\.megulit-island-flow \.sentence-text\[data-megulit-native-breaks\]\{white-space:pre-wrap!important/,"a paragraph with the game's own breaks still wraps at the box width");
  assert.doesNotMatch(view,/--megulit-gal-gap'\)\)\|\|8/,'the slider gap is not added between lines');
 });
 
@@ -140,7 +140,7 @@ test('E352 wiring: writeback keeps indent and engine codes; embed lookups drop r
  assert.match(bridge,/string reply=hide\?\(p\.hidden\?\?\"\"\):EmbedTextPolicy\.Writeback\(p\.text,trans\);/);
  assert.match(reader,/extractSourceRuby\(text\)\.text;if\(plain\.trim\(\)\)text=plain;/);
  assert.equal(require('../core/source-ruby.cjs').extractSourceRuby('　彼女がはじめて命に<rふ>触</r>れた。').text,'　彼女がはじめて命に触れた。');
- assert.match(view,/\.tome-island-pair\.tome-island-game-drawn\{visibility:hidden!important\}/);
+ assert.match(view,/\.megulit-island-pair\.megulit-island-game-drawn\{visibility:hidden!important\}/);
 });
 
 // E358 (user report on 1.2.8, WoH prologue: the Chinese the game drew had a blank for every third character). The game
@@ -395,8 +395,8 @@ test('E422: a scene hide before the first page line is lifted; a page game is kn
 
 test('E422: the drag frame goes around the page lines, not the 0x0 text window',()=>{
  const view=read('web/reader/modules/island-page.js');
- assert.match(view,/body\.tome-box-dragging \.sentence-window\.tome-island-page\{outline:none!important\}/);
- assert.match(view,/body\.tome-box-dragging \.sentence-window\.tome-island-page \.tome-island-pair:not\(\[hidden\]\)\{outline:2px dashed/);
+ assert.match(view,/body\.megulit-box-dragging \.sentence-window\.megulit-island-page\{outline:none!important\}/);
+ assert.match(view,/body\.megulit-box-dragging \.sentence-window\.megulit-island-page \.megulit-island-pair:not\(\[hidden\]\)\{outline:2px dashed/);
 });
 
 test('E422: dragging over a page selects only inside the sentence it began in; the native selection never starts on a line',()=>{

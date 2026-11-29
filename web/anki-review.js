@@ -49,7 +49,7 @@ const ankiReasons={
   ANKI_UNAVAILABLE:'AnkiConnect に接続できません。Anki が起動しているか確認してください',ANKI_INVALID_RESPONSE:'AnkiConnect の応答を読めません。プラグインを更新してください',ANKI_INVALID_CARD:'カード番号が無効です。再読み込みしてください',ANKI_FAILED:'Anki がこの操作を拒否しました（AnkiConnect のエラー）',ANKI_CLOSE_REQUIRED:'Anki を閉じられませんでした（保存・同期中または確認画面が表示中の可能性があります）。Anki を閉じてから再試行してください'},
  en:{ANKI_REVIEW_INACTIVE:'Anki is not in review, and this only works during an Anki review',ANKI_MEDIA_MISSING:'No audio file was found for this card (neither in MeguLit nor in Anki media)',ANKI_TIMEOUT:'AnkiConnect timed out; Anki may be stuck on a dialog or syncing',
   ANKI_UNAVAILABLE:'Could not reach AnkiConnect; make sure Anki is open',ANKI_INVALID_RESPONSE:'AnkiConnect sent a reply MeguLit cannot read; update the add-on',ANKI_INVALID_CARD:'Invalid card id; refresh the page',ANKI_FAILED:'Anki refused this action (AnkiConnect error)',ANKI_CLOSE_REQUIRED:'Anki stayed open (it may be saving, syncing or waiting on a dialog). Close Anki and try again'}};
-const mixKey='tome-anki-audio-mix',mixChannels=['master','word','sentence','game'];
+const mixKey='megulit-anki-audio-mix',mixChannels=['master','word','sentence','game'];
 const mixLabels={
  zh:['音量混音器','总音量','单词读音','合成例句','游戏原声','控制 MeguLit 卡片内播放的声音'],
  en:['Volume mixer','Master','Word pronunciation','Synthesized example','Original game voice','Controls audio played in MeguLit cards'],
@@ -120,7 +120,7 @@ export async function renderAnkiReview({target,api,text,esc,isCurrent,toast,quie
    const input=event.target,key=input.dataset.mix;if(!key)return;
    mix[key]=Number(input.value);input.nextElementSibling.value=input.value+'%';
    try{localStorage.setItem(mixKey,JSON.stringify(mix));}catch{}
-   currentFrame?.contentWindow?.postMessage({type:'tome-anki-mix',nonce:currentFrame.dataset.nonce,mix},'*');
+   currentFrame?.contentWindow?.postMessage({type:'megulit-anki-mix',nonce:currentFrame.dataset.nonce,mix},'*');
   });
   mixer.addEventListener('keydown',event=>{if(event.key==='Escape'){mixer.open=false;mixer.querySelector('summary').focus();}});
  }
@@ -174,7 +174,7 @@ export async function renderAnkiReview({target,api,text,esc,isCurrent,toast,quie
   {cardId:card.cardId});if(isCurrent()&&currentCard===card&&Array.isArray(r?.clips)&&r.clips.length)playClips(r.clips);}catch(error){if(isCurrent())failed(error);}finally{if(button)button.disabled=false;}}
  function playCardAudio(card){
   if(!currentFrame||currentCard!==card)return;
-  currentFrame.contentWindow.postMessage({type:'tome-anki-play-all',nonce:currentFrame.dataset.nonce},'*');
+  currentFrame.contentWindow.postMessage({type:'megulit-anki-play-all',nonce:currentFrame.dataset.nonce},'*');
  }
  /* ---- HUD stage (2026-11-13): no panel box, every part is a block placed by percentage; full screen; custom look ---- */
  const H=globalThis.MeguHud,M=globalThis.MeguAnkiHud,ankiKeyAction=M.keyAction,hc=hudCopy[locale]||hudCopy.zh;
@@ -189,7 +189,7 @@ export async function renderAnkiReview({target,api,text,esc,isCurrent,toast,quie
    iframe.allow='autoplay';iframe.referrerPolicy='no-referrer';
   iframe.src='anki-card.html#'+nonce;iframe.dataset.nonce=nonce;
   const play=card.when&&typeof auto==='object'?auto[card.when]||'off':'off';iframe.onload=()=>{if(isCurrent()&&currentFrame===iframe)iframe.contentWindow.postMessage({
-   type:'tome-anki-card',nonce,html:card.html,fit,copy,mix,auto:play,hud:hudMessage()},'*');};return iframe;
+   type:'megulit-anki-card',nonce,html:card.html,fit,copy,mix,auto:play,hud:hudMessage()},'*');};return iframe;
  }
  function stage(){return target.querySelector('.anki-hud');}
  const canvas=()=>stage()?.querySelector('.anki-hud-canvas');
@@ -327,7 +327,7 @@ export async function renderAnkiReview({target,api,text,esc,isCurrent,toast,quie
    const rect=H.normRect(r,r,{w:.3,h:.3}),f=box.textContent.trim()?H.fitContent(box,rect.w*c.width/100,rect.h*c.height/100,{max:6,minPx:10}):null;
    if(!f){hostShown[id]=rect;H.applyRect(el,rect);continue;}
    const h=H.hugRect(rect,f.nw,f.nh,c.width,c.height,f.max,f.min);hostShown[id]=h.frame;H.applyRect(el,h.frame);box.style.transform='scale('+h.scale+')';box.style.left=h.ox+'px';box.style.top=h.oy+'px';}
-  if(changed)saveHud();post({type:'tome-anki-hud',frames:{...hostShown}});if(editing&&dock.px===null)placeDock(s,'keep');
+  if(changed)saveHud();post({type:'megulit-anki-hud',frames:{...hostShown}});if(editing&&dock.px===null)placeDock(s,'keep');
  }
  function paintBg(){
   const s=stage();if(!s)return;const bg=s.querySelector('.anki-hud-bg'),b=hud.style.bg;
@@ -346,12 +346,12 @@ export async function renderAnkiReview({target,api,text,esc,isCurrent,toast,quie
  function applyHud(){
   const s=stage();if(!s)return;for(const [k,v] of Object.entries(M.cssVars(hud.style)))s.style.setProperty(k,v);
   s.dataset.snap=hud.snap.mode;s.style.setProperty('--hud-grid',hud.snap.grid+'px');
-  placeBlocks();paintBg();post({type:'tome-anki-hud',...hudMessage()});
+  placeBlocks();paintBg();post({type:'megulit-anki-hud',...hudMessage()});
  }
  function setEditing(on){
   editing=!!on;const s=stage();if(!s)return;s.classList.toggle('editing',editing);const box=dockOf(s);dockHome();box.hidden=!editing;if(editing)watchDock();
   s.querySelectorAll('.anki-hud-bar details[open]').forEach(d=>d.open=false);s.querySelector('[data-hud-layout]')?.setAttribute('aria-pressed',String(editing));
-  post({type:'tome-anki-hud',edit:editing});if(editing){delete box.dataset.placed;placeDock(s);(dock.collapsed?box.querySelector('[data-dock-expand]'):box.querySelector('[data-hud-done]'))?.focus({preventScroll:true});}else moving(false);
+  post({type:'megulit-anki-hud',edit:editing});if(editing){delete box.dataset.placed;placeDock(s);(dock.collapsed?box.querySelector('[data-dock-expand]'):box.querySelector('[data-hud-done]'))?.focus({preventScroll:true});}else moving(false);
  }
  function resetHud(){hud={...hud,layout:M.cleanLayout({}),style:M.cleanStyle({}),snap:M.cleanSnap({})};dock={...dock,px:null,py:null};saveDock();saveHud();const s=stage();if(s){mountEdit(s);placeDock(s,true);}applyHud();const bar=s?.querySelector('.anki-hud-bar');if(bar){bar.querySelector('.anki-look')?.remove();mountLook(bar);}}
  /* Full screen: the stage covers the window (fixed, above the top bar) and the window itself goes full screen through
@@ -435,13 +435,13 @@ export async function renderAnkiReview({target,api,text,esc,isCurrent,toast,quie
  document.addEventListener('keydown',keydown);
  const messages=event=>{if(!isCurrent()){stop();return;}
   if(!currentFrame||event.source!==currentFrame.contentWindow||event.data?.nonce!==currentFrame.dataset.nonce)return;const d=event.data;
-  if(d.type==='tome-anki-replay')replay(currentCard,target.querySelector('[data-replay]'));
-  else if(d.type==='tome-anki-hud-move'&&Object.hasOwn(M.LAYOUT,d.id)){hud.layout[d.id]=H.normRect(d.rect,M.LAYOUT[d.id]);saveHud();}
-  else if(d.type==='tome-anki-hud-drag')moving(!!d.on);
-  else if(d.type==='tome-anki-hud-frames'&&d.frames&&typeof d.frames==='object'){cardFrames=Object.fromEntries(Object.entries(d.frames).filter(([k])=>Object.hasOwn(M.LAYOUT,k)).map(([k,r])=>[k,H.normRect(r,M.LAYOUT[k],{w:.3,h:.3})]));}
-  else if(d.type==='tome-anki-shot'){shotSrc=/^data:image\/(?:png|jpe?g|webp|gif);base64,[A-Za-z0-9+/=]+$/.test(String(d.src||''))?d.src:'';paintBg();}
-  else if(d.type==='tome-anki-key')key(String(d.key||''));
-  else if(d.type==='tome-anki-lookup')lookup(String(d.word||'').slice(0,60));};
+  if(d.type==='megulit-anki-replay')replay(currentCard,target.querySelector('[data-replay]'));
+  else if(d.type==='megulit-anki-hud-move'&&Object.hasOwn(M.LAYOUT,d.id)){hud.layout[d.id]=H.normRect(d.rect,M.LAYOUT[d.id]);saveHud();}
+  else if(d.type==='megulit-anki-hud-drag')moving(!!d.on);
+  else if(d.type==='megulit-anki-hud-frames'&&d.frames&&typeof d.frames==='object'){cardFrames=Object.fromEntries(Object.entries(d.frames).filter(([k])=>Object.hasOwn(M.LAYOUT,k)).map(([k,r])=>[k,H.normRect(r,M.LAYOUT[k],{w:.3,h:.3})]));}
+  else if(d.type==='megulit-anki-shot'){shotSrc=/^data:image\/(?:png|jpe?g|webp|gif);base64,[A-Za-z0-9+/=]+$/.test(String(d.src||''))?d.src:'';paintBg();}
+  else if(d.type==='megulit-anki-key')key(String(d.key||''));
+  else if(d.type==='megulit-anki-lookup')lookup(String(d.word||'').slice(0,60));};
  window.addEventListener('message',messages);
  const stop=()=>{stopReplay();window.removeEventListener('message',messages);document.removeEventListener('keydown',keydown);document.removeEventListener('fullscreenchange',fullscreenSync);document.removeEventListener('fullscreenchange',dockHome);window.removeEventListener('resize',dockResize);clearInterval(poll);leaveHud();dockEl?.remove();clearInterval(dockWatch);};stopMessages=stop;
  function progress(s,html){s.querySelector('.anki-hud-progress').innerHTML=html;requestAnimationFrame(placeBlocks);}
@@ -455,7 +455,7 @@ export async function renderAnkiReview({target,api,text,esc,isCurrent,toast,quie
   mountFrame(s,{...card,when:card.answerShown?'flip':'next'});s.querySelector('[data-reload]').onclick=reload;s.querySelector('[data-stop]').onclick=stopStudy;
   const play=s.querySelector('[data-replay]');if(play)play.onclick=()=>playCardAudio(card);
   s.querySelector('[data-fit]').onclick=event=>{fit=!fit;event.currentTarget.textContent=fit?copy.fit:copy.original;event.currentTarget.setAttribute('aria-pressed',
-   String(fit));currentFrame.contentWindow.postMessage({type:'tome-anki-fit',nonce:currentFrame.dataset.nonce,fit},'*');};
+   String(fit));currentFrame.contentWindow.postMessage({type:'megulit-anki-fit',nonce:currentFrame.dataset.nonce,fit},'*');};
   const controls=s.querySelector('[data-controls]');controls.replaceChildren();requestAnimationFrame(placeBlocks);
   if(!card.answerShown){const button=document.createElement('button');button.className='hud-primary';button.innerHTML='<strong>'+esc(text.showAnswer)+'</strong><kbd>'+esc(hc.space)+'</kbd>';button.onclick=async()=>{button.disabled=true;
    try{drawCard(await api('anki_show_answer',{cardId:card.cardId}));}catch(error){button.disabled=false;failed(error);}};controls.append(button);}
@@ -488,7 +488,7 @@ export async function renderAnkiReview({target,api,text,esc,isCurrent,toast,quie
     target,api,text,esc,isCurrent,toast,cover,windowAction});};return;}
   landing.innerHTML='<div class="eyebrow">'+text.ankiConnected+'</div><h2>'+text.ankiReview+'</h2><p class="muted">'+text.ankiStartHint+'</p><div class="review-controls"><select data-deck aria-label="'+text.chooseDeck+'">'+status.decks.map(deck=>'<option'+(deck===status.defaultDeck?' selected':'')+'>'+esc(deck)+'</option>').join('')+'</select><button class="primary" data-start>'+text.startAnki+'</button></div><button class="text-button" data-current>'+text.ankiRefresh+'</button><div class="review-controls anki-tools"><button class="text-button" data-limits>'+copy.settings+'</button><button class="text-button" data-open="addons">'+copy.addons+'</button><button class="text-button" data-open="overview">'+copy.openAnki+'</button><button class="text-button" data-hide-anki>'+copy.hideAnki+'</button></div>';
   const sync=document.createElement('button');sync.className='secondary';sync.textContent=document.documentElement.lang.startsWith('ja')?'単語と復習履歴を同期':document.documentElement.lang.startsWith('en')?'Sync vocabulary and review history':'同步单词与复习记录';
-   sync.onclick=async()=>{sync.disabled=true;try{const result=await api('anki_sync');toast(`${sync.textContent} · +${result.imported} / ${result.reviews}`);window.dispatchEvent(new Event('tome-word-status-changed'));
+   sync.onclick=async()=>{sync.disabled=true;try{const result=await api('anki_sync');toast(`${sync.textContent} · +${result.imported} / ${result.reviews}`);window.dispatchEvent(new Event('megulit-word-status-changed'));
    }catch(error){failed(error);}finally{sync.disabled=false;}};target.querySelector('.review-controls').append(sync);
   target.querySelector('[data-start]').onclick=async event=>{event.currentTarget.disabled=true;try{drawCard(await api('anki_start',{deck:target.querySelector('[data-deck]').value}));
    }catch(error){failed(error);drawDecks();}};target.querySelector('[data-current]').onclick=reload;

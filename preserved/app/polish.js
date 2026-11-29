@@ -79,7 +79,7 @@
  .megulit-cn-dialog section button,.megulit-cn-dialog fieldset button,.megulit-v4-settings button{padding:7px 14px;margin:10px 8px 0 0;border:1px solid var(--mg-line);background:transparent;color:var(--mg-text);cursor:pointer}
  .megulit-cn-dialog section button:hover,.megulit-cn-dialog fieldset button:hover,.megulit-v4-settings button:hover{border-color:var(--mg-accent);color:var(--mg-accent)}
   /* Filled accent buttons (save) keep white text on hover/press: red text on the red fill made the label vanish. */
-  .megulit-v4-settings button.tome-voice-save:is(:hover,:active,:focus-visible),.megulit-cn-dialog button.tome-voice-save:is(:hover,:active,:focus-visible){color:#fff!important;border-color:transparent!important;filter:brightness(1.08)}
+  .megulit-v4-settings button.megulit-voice-save:is(:hover,:active,:focus-visible),.megulit-cn-dialog button.megulit-voice-save:is(:hover,:active,:focus-visible){color:#fff!important;border-color:transparent!important;filter:brightness(1.08)}
  .megulit-cn-dialog footer{padding:14px 22px!important;gap:10px!important;background:color-mix(in srgb,var(--mg-surface) 92%,#000 8%)!important}
  .megulit-cn-dialog footer button{min-width:84px;border-radius:10px!important;font-weight:600}
  .megulit-cn-dialog footer button:hover{border-color:color-mix(in srgb,var(--mg-text) 30%,transparent)!important}

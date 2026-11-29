@@ -11,7 +11,7 @@
  const R='html:not(#mgr1):not(#mgr2):not(#mgr3):not(#mgr4):not(#mgr5):not(#mgr6):not(#mgr7):not(#mgr8)';
  const css=String.raw`
 ${R} body{
- & .megulit-cn-dialog,& .megulit-selection-card,& .tome-backlog{
+ & .megulit-cn-dialog,& .megulit-selection-card,& .megulit-backlog{
   /* 2026-11-19 (user: alt+t 菜单选中的高亮做和谐点, 太割裂): keyboard focus is a soft warm-gold hairline with a faint glow, not a bright orange box; the shape follows the element; a mouse click shows nothing (:focus-visible only) */
   & :is(button,summary,input,select,textarea,[role=tab]):focus-visible{outline:1px solid color-mix(in srgb,var(--mgc-gold) 40%,transparent)!important;outline-offset:1px!important;box-shadow:0 0 0 3px color-mix(in srgb,var(--mgc-gold) 12%,transparent),0 0 14px color-mix(in srgb,var(--mgc-gold) 16%,transparent)!important}
   & summary:focus-visible{outline:none!important;border-radius:10px;background-color:color-mix(in srgb,var(--mgc-gold) 5%,transparent)!important;box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--mgc-gold) 26%,transparent),0 0 14px color-mix(in srgb,var(--mgc-gold) 10%,transparent)!important}
@@ -31,31 +31,31 @@ ${R} body{
  & .megulit-menu-tabs button[aria-selected=true]::after{content:""!important;position:absolute!important;left:-4.5px!important;top:50%!important;width:7px!important;height:7px!important;margin-top:-3.5px!important;transform:rotate(45deg)!important;background:var(--mgc-red)!important;border:1px solid color-mix(in srgb,var(--mgc-red) 60%,#fff)!important;border-radius:0!important;display:block!important;opacity:1!important}
 
  /* ---------- buttons in the menu ---------- */
- & .megulit-cn-dialog button:not(.megulit-menu-tabs button):not(.tome-color-swatch):not(.tome-menu-close):not(.megulit-ruby-row-chip):not([type=submit]):not(.tome-reset-row>button):not(.mg-subtabs>button):not([data-game-style-sync]):not(.tome-ac-bind-cta){
+ & .megulit-cn-dialog button:not(.megulit-menu-tabs button):not(.megulit-color-swatch):not(.megulit-menu-close):not(.megulit-ruby-row-chip):not([type=submit]):not(.megulit-reset-row>button):not(.mg-subtabs>button):not([data-game-style-sync]):not(.megulit-ac-bind-cta){
   min-height:32px;padding:0 14px!important;border:1px solid var(--mgc-line)!important;border-radius:var(--mgc-r)!important;background:transparent!important;color:var(--mgc-ink)!important;
   font:500 13px/1 var(--mgc-ui)!important;letter-spacing:.03em!important;box-shadow:none!important;transform:none!important;transition:background-color var(--mgc-t),border-color var(--mgc-t)!important}
- & .megulit-cn-dialog button:not(.megulit-menu-tabs button):not(.tome-color-swatch):not(.tome-menu-close):not(.megulit-ruby-row-chip):not([type=submit]):not(.tome-reset-row>button):not(.mg-subtabs>button):not([data-game-style-sync]):not(.tome-ac-bind-cta):hover:not(:disabled){background:var(--mgc-tint)!important;border-color:color-mix(in srgb,var(--mgc-ink) 55%,transparent)!important}
- & .megulit-cn-dialog button:not(.megulit-menu-tabs button):not(.tome-color-swatch):not(.tome-menu-close):not(.megulit-ruby-row-chip):not([type=submit]):not(.tome-reset-row>button):not(.mg-subtabs>button):not([data-game-style-sync]):not(.tome-ac-bind-cta):active:not(:disabled){background:var(--mgc-tint-2)!important;border-color:var(--mgc-ink)!important}
+ & .megulit-cn-dialog button:not(.megulit-menu-tabs button):not(.megulit-color-swatch):not(.megulit-menu-close):not(.megulit-ruby-row-chip):not([type=submit]):not(.megulit-reset-row>button):not(.mg-subtabs>button):not([data-game-style-sync]):not(.megulit-ac-bind-cta):hover:not(:disabled){background:var(--mgc-tint)!important;border-color:color-mix(in srgb,var(--mgc-ink) 55%,transparent)!important}
+ & .megulit-cn-dialog button:not(.megulit-menu-tabs button):not(.megulit-color-swatch):not(.megulit-menu-close):not(.megulit-ruby-row-chip):not([type=submit]):not(.megulit-reset-row>button):not(.mg-subtabs>button):not([data-game-style-sync]):not(.megulit-ac-bind-cta):active:not(:disabled){background:var(--mgc-tint-2)!important;border-color:var(--mgc-ink)!important}
  /* 2026-11-19: same :not chain as the base rule, otherwise the base rule (more specific) wins and a disabled button looks enabled */
- & .megulit-cn-dialog button:not(.megulit-menu-tabs button):not(.tome-color-swatch):not(.tome-menu-close):not(.megulit-ruby-row-chip):not([type=submit]):not(.tome-reset-row>button):not(.mg-subtabs>button):not([data-game-style-sync]):not(.tome-ac-bind-cta):disabled,& .megulit-cn-dialog button:disabled{border-style:dashed!important;border-color:color-mix(in srgb,var(--mgc-ink) 22%,transparent)!important;color:var(--mgc-ink-3)!important;background:transparent!important;opacity:.55!important;cursor:not-allowed!important}
+ & .megulit-cn-dialog button:not(.megulit-menu-tabs button):not(.megulit-color-swatch):not(.megulit-menu-close):not(.megulit-ruby-row-chip):not([type=submit]):not(.megulit-reset-row>button):not(.mg-subtabs>button):not([data-game-style-sync]):not(.megulit-ac-bind-cta):disabled,& .megulit-cn-dialog button:disabled{border-style:dashed!important;border-color:color-mix(in srgb,var(--mgc-ink) 22%,transparent)!important;color:var(--mgc-ink-3)!important;background:transparent!important;opacity:.55!important;cursor:not-allowed!important}
  /* the menu's save button is the crimson plate */
- & .megulit-cn-dialog footer button[type=submit],& .megulit-cn-dialog button[type=submit]{min-height:36px;padding:0 18px!important;border:1px solid var(--mgc-red)!important;border-radius:var(--mgc-r)!important;background:var(--mgc-red)!important;color:var(--tome-picture-on-accent,#fff)!important;
+ & .megulit-cn-dialog footer button[type=submit],& .megulit-cn-dialog button[type=submit]{min-height:36px;padding:0 18px!important;border:1px solid var(--mgc-red)!important;border-radius:var(--mgc-r)!important;background:var(--mgc-red)!important;color:var(--megulit-picture-on-accent,#fff)!important;
   font:600 14px/1 var(--mgc-ui)!important;letter-spacing:.04em!important;box-shadow:none!important;transform:none!important;transition:background-color var(--mgc-t)!important}
  & .megulit-cn-dialog button[type=submit]:hover:not(:disabled){background:var(--mgc-red-hi)!important;border-color:var(--mgc-red-hi)!important;box-shadow:inset 0 -2px 0 var(--mgc-red-lo)!important}
  & .megulit-cn-dialog button[type=submit]:active:not(:disabled){background:var(--mgc-red-lo)!important;border-color:var(--mgc-red-lo)!important;box-shadow:none!important}
  & .megulit-cn-dialog button[type=submit]:disabled{background:transparent!important;border:1px dashed color-mix(in srgb,var(--mgc-ink) 25%,transparent)!important;color:var(--mgc-ink-3)!important}
  /* danger: crimson text on a hairline, the deep blood plate with a left rule when pressed */
- & .megulit-cn-dialog .tome-reset-row>button{min-height:34px;padding:0 14px!important;border:1px solid color-mix(in srgb,var(--mgc-red) 45%,transparent)!important;border-radius:var(--mgc-r)!important;background:transparent!important;color:var(--mgc-red-ink)!important;font:500 13px/1 var(--mgc-ui)!important;box-shadow:none!important}
- & .megulit-cn-dialog .tome-reset-row>button:hover{background:color-mix(in srgb,var(--mgc-red) 16%,transparent)!important;border-color:var(--mgc-red)!important}
- & .megulit-cn-dialog .tome-reset-row>button:active{background:var(--mgc-red-deep)!important;border-color:var(--mgc-red-deep)!important;border-left:4px solid #ff8a90!important;color:var(--tome-picture-on-accent,#fff)!important}
+ & .megulit-cn-dialog .megulit-reset-row>button{min-height:34px;padding:0 14px!important;border:1px solid color-mix(in srgb,var(--mgc-red) 45%,transparent)!important;border-radius:var(--mgc-r)!important;background:transparent!important;color:var(--mgc-red-ink)!important;font:500 13px/1 var(--mgc-ui)!important;box-shadow:none!important}
+ & .megulit-cn-dialog .megulit-reset-row>button:hover{background:color-mix(in srgb,var(--mgc-red) 16%,transparent)!important;border-color:var(--mgc-red)!important}
+ & .megulit-cn-dialog .megulit-reset-row>button:active{background:var(--mgc-red-deep)!important;border-color:var(--mgc-red-deep)!important;border-left:4px solid #ff8a90!important;color:var(--megulit-picture-on-accent,#fff)!important}
  /* close buttons (menu, card, backlog) and backlog icon buttons */
- & :is(.megulit-cn-dialog .tome-menu-close,.megulit-selection-card header button:not(.megulit-anki-button):not(.mg-ai-btn):not(.megulit-speak-button):not(.megulit-save-sentence-button),.tome-backlog header button,.tome-log-actions button){border:1px solid transparent!important;border-radius:var(--mgc-r)!important;background:transparent!important;color:var(--mgc-ink-2)!important;box-shadow:none!important;transform:none!important;transition:background-color var(--mgc-t),color var(--mgc-t),border-color var(--mgc-t)!important}
- & :is(.megulit-cn-dialog .tome-menu-close,.megulit-selection-card header button:not(.megulit-anki-button):not(.mg-ai-btn):not(.megulit-speak-button):not(.megulit-save-sentence-button),.tome-backlog header button,.tome-log-actions button):hover{background:var(--mgc-tint)!important;border-color:color-mix(in srgb,var(--mgc-ink) 40%,transparent)!important;color:var(--mgc-ink)!important}
- & :is(.megulit-cn-dialog .tome-menu-close,.megulit-selection-card header button:not(.megulit-anki-button):not(.mg-ai-btn):not(.megulit-speak-button):not(.megulit-save-sentence-button),.tome-backlog header button,.tome-log-actions button):active{background:var(--mgc-tint-2)!important}
+ & :is(.megulit-cn-dialog .megulit-menu-close,.megulit-selection-card header button:not(.megulit-anki-button):not(.mg-ai-btn):not(.megulit-speak-button):not(.megulit-save-sentence-button),.megulit-backlog header button,.megulit-log-actions button){border:1px solid transparent!important;border-radius:var(--mgc-r)!important;background:transparent!important;color:var(--mgc-ink-2)!important;box-shadow:none!important;transform:none!important;transition:background-color var(--mgc-t),color var(--mgc-t),border-color var(--mgc-t)!important}
+ & :is(.megulit-cn-dialog .megulit-menu-close,.megulit-selection-card header button:not(.megulit-anki-button):not(.mg-ai-btn):not(.megulit-speak-button):not(.megulit-save-sentence-button),.megulit-backlog header button,.megulit-log-actions button):hover{background:var(--mgc-tint)!important;border-color:color-mix(in srgb,var(--mgc-ink) 40%,transparent)!important;color:var(--mgc-ink)!important}
+ & :is(.megulit-cn-dialog .megulit-menu-close,.megulit-selection-card header button:not(.megulit-anki-button):not(.mg-ai-btn):not(.megulit-speak-button):not(.megulit-save-sentence-button),.megulit-backlog header button,.megulit-log-actions button):active{background:var(--mgc-tint-2)!important}
  /* ruby-row chips: a segmented row, the chosen count is solid crimson */
  & .megulit-ruby-row-chip{border:1px solid var(--mgc-line)!important;border-radius:var(--mgc-r)!important;background:transparent!important;color:var(--mgc-ink-2)!important;font:500 12px/1 var(--mgc-mono)!important;box-shadow:none!important}
  & .megulit-ruby-row-chip:hover{background:var(--mgc-tint)!important;color:var(--mgc-ink)!important}
- & .megulit-ruby-row-chip.is-on{background:var(--mgc-red)!important;border-color:var(--mgc-red)!important;color:var(--tome-picture-on-accent,#fff)!important}
+ & .megulit-ruby-row-chip.is-on{background:var(--mgc-red)!important;border-color:var(--mgc-red)!important;color:var(--megulit-picture-on-accent,#fff)!important}
 
  /* ---------- switches (every menu checkbox is drawn as a switch): rounded rail, diamond knob ---------- */
  & .megulit-cn-dialog input[type=checkbox]{-webkit-appearance:none!important;appearance:none!important;width:42px!important;height:22px!important;border-radius:11px!important;background:color-mix(in srgb,var(--mgc-ink) 14%,transparent)!important;border:1px solid color-mix(in srgb,var(--mgc-ink) 30%,transparent)!important;box-shadow:none!important;transition:background-color var(--mgc-t),border-color var(--mgc-t)!important}
@@ -67,11 +67,11 @@ ${R} body{
  & .megulit-cn-dialog input[type=checkbox]:disabled{border-style:dashed!important;opacity:.5!important}
 
  /* ---------- fields ---------- */
- & :is(.megulit-cn-dialog,.tome-backlog) :is(input:not([type=range]):not([type=checkbox]):not([type=color]):not([type=radio]),select,textarea){border:1px solid var(--mgc-line)!important;border-radius:var(--mgc-r)!important;background-color:color-mix(in srgb,var(--mgc-well) 70%,transparent)!important;color:var(--mgc-ink)!important;box-shadow:none!important;font-family:var(--mgc-ui)!important;transition:border-color var(--mgc-t),background-color var(--mgc-t)!important}
- & :is(.megulit-cn-dialog,.tome-backlog) :is(input:not([type=range]):not([type=checkbox]):not([type=color]):not([type=radio]),select,textarea):hover:not(:disabled){border-color:color-mix(in srgb,var(--mgc-ink) 40%,transparent)!important}
- & :is(.megulit-cn-dialog,.tome-backlog) :is(input:not([type=range]):not([type=checkbox]):not([type=color]):not([type=radio]),select,textarea):focus{border-color:var(--mgc-ink)!important}
- & :is(.megulit-cn-dialog,.tome-backlog) :is(input,select,textarea)::placeholder{color:var(--mgc-ink-3)!important}
- & .tome-log-search{border-radius:var(--mgc-r)!important}
+ & :is(.megulit-cn-dialog,.megulit-backlog) :is(input:not([type=range]):not([type=checkbox]):not([type=color]):not([type=radio]),select,textarea){border:1px solid var(--mgc-line)!important;border-radius:var(--mgc-r)!important;background-color:color-mix(in srgb,var(--mgc-well) 70%,transparent)!important;color:var(--mgc-ink)!important;box-shadow:none!important;font-family:var(--mgc-ui)!important;transition:border-color var(--mgc-t),background-color var(--mgc-t)!important}
+ & :is(.megulit-cn-dialog,.megulit-backlog) :is(input:not([type=range]):not([type=checkbox]):not([type=color]):not([type=radio]),select,textarea):hover:not(:disabled){border-color:color-mix(in srgb,var(--mgc-ink) 40%,transparent)!important}
+ & :is(.megulit-cn-dialog,.megulit-backlog) :is(input:not([type=range]):not([type=checkbox]):not([type=color]):not([type=radio]),select,textarea):focus{border-color:var(--mgc-ink)!important}
+ & :is(.megulit-cn-dialog,.megulit-backlog) :is(input,select,textarea)::placeholder{color:var(--mgc-ink-3)!important}
+ & .megulit-log-search{border-radius:var(--mgc-r)!important}
 
  /* ---------- sliders: 2px rail, diamond thumb ---------- */
  & .megulit-cn-dialog input[type=range]{accent-color:var(--mgc-red)!important}
@@ -80,7 +80,7 @@ ${R} body{
  & .megulit-cn-dialog input[type=range]:active::-webkit-slider-thumb{background:var(--mgc-red)!important;border-color:#fff!important}
 
  /* ---------- marks ---------- */
- & :is(.megulit-menu-header,.megulit-cn-dialog,.tome-backlog) kbd{border:1px solid color-mix(in srgb,var(--mgc-ink) 35%,transparent)!important;border-bottom-width:2px!important;border-radius:var(--mgc-r)!important;background:transparent!important;color:var(--mgc-ink)!important;font:500 11px/1 var(--mgc-mono)!important;letter-spacing:.06em!important;box-shadow:none!important}
+ & :is(.megulit-menu-header,.megulit-cn-dialog,.megulit-backlog) kbd{border:1px solid color-mix(in srgb,var(--mgc-ink) 35%,transparent)!important;border-bottom-width:2px!important;border-radius:var(--mgc-r)!important;background:transparent!important;color:var(--mgc-ink)!important;font:500 11px/1 var(--mgc-mono)!important;letter-spacing:.06em!important;box-shadow:none!important}
  & .megulit-download-track{height:4px!important;border-radius:0!important;background:var(--mgc-line)!important}
  & .megulit-download-track>*{border-radius:0!important;background:var(--mgc-red)!important}
 
@@ -90,8 +90,8 @@ ${R} body{
  & .megulit-selection-card footer button:active,& .megulit-selection-card :is(.mg-ai-btn,.megulit-save-sentence-button):active{background:var(--mgc-tint-2)!important}
  & .megulit-selection-card :is(.mg-ai-btn,.megulit-save-sentence-button){display:inline-flex!important;flex-direction:row!important;align-items:center!important;justify-content:center!important;gap:6px!important;height:32px!important;min-height:32px!important;max-height:32px!important;width:auto!important;min-width:0!important;padding:0 12px!important;font:500 12.5px/1 var(--mgc-ui)!important;letter-spacing:.02em!important;white-space:nowrap!important}
  & .megulit-selection-card .mg-ai-btn svg{width:15px!important;height:15px!important;flex:none!important;margin:0!important;color:inherit!important;fill:currentColor!important;stroke:currentColor!important;stroke-width:1.6!important;stroke-linecap:round!important;stroke-linejoin:round!important}
- & .megulit-selection-card .mg-ai-btn[aria-pressed=true]{background:var(--mgc-red)!important;border-color:var(--mgc-red)!important;color:var(--tome-picture-on-accent,#fff)!important}
- & .megulit-selection-card .megulit-anki-button{position:relative!important;display:inline-flex!important;align-items:center!important;gap:7px!important;height:32px!important;min-height:32px!important;padding:0 18px 0 12px!important;border:0!important;border-radius:var(--mgc-r) 0 var(--mgc-r) var(--mgc-r)!important;background:var(--mgc-red)!important;color:var(--tome-picture-on-accent,#fff)!important;font:600 13px/1 var(--mgc-ui)!important;letter-spacing:.03em!important;box-shadow:none!important;outline:none!important;overflow:hidden!important;transform:none!important;filter:none!important;opacity:1!important;cursor:pointer!important;clip-path:polygon(0 0,calc(100% - 9px) 0,100% 9px,100% 100%,0 100%)!important;transition:background-color var(--mgc-t),color var(--mgc-t),box-shadow var(--mgc-t)!important}
+ & .megulit-selection-card .mg-ai-btn[aria-pressed=true]{background:var(--mgc-red)!important;border-color:var(--mgc-red)!important;color:var(--megulit-picture-on-accent,#fff)!important}
+ & .megulit-selection-card .megulit-anki-button{position:relative!important;display:inline-flex!important;align-items:center!important;gap:7px!important;height:32px!important;min-height:32px!important;padding:0 18px 0 12px!important;border:0!important;border-radius:var(--mgc-r) 0 var(--mgc-r) var(--mgc-r)!important;background:var(--mgc-red)!important;color:var(--megulit-picture-on-accent,#fff)!important;font:600 13px/1 var(--mgc-ui)!important;letter-spacing:.03em!important;box-shadow:none!important;outline:none!important;overflow:hidden!important;transform:none!important;filter:none!important;opacity:1!important;cursor:pointer!important;clip-path:polygon(0 0,calc(100% - 9px) 0,100% 9px,100% 100%,0 100%)!important;transition:background-color var(--mgc-t),color var(--mgc-t),box-shadow var(--mgc-t)!important}
   /* 切角 (user pick 2026-11-13): a flash-card corner folded back in deeper red */
  & .megulit-selection-card .megulit-anki-button::after{content:''!important;position:absolute!important;top:0!important;right:0!important;width:9px!important;height:9px!important;background:linear-gradient(225deg,transparent 50%,var(--mgc-red-lo) 50%)!important;pointer-events:none!important}
  & .megulit-selection-card .megulit-anki-button svg{width:14px!important;height:14px!important;flex:none!important;fill:none!important;stroke:currentColor!important;stroke-width:2.6!important;stroke-linecap:round!important;stroke-linejoin:round!important;animation:none!important}
@@ -101,7 +101,7 @@ ${R} body{
  & .megulit-selection-card .megulit-anki-button:active:not(:disabled)::after{background:linear-gradient(225deg,transparent 50%,var(--mgc-red-deep) 50%)!important}
  & .megulit-selection-card .megulit-anki-button:disabled:not([data-state]){opacity:.55!important;cursor:default!important}
   /* syncing: deeper red, a short white line sweeps along the bottom edge */
- & .megulit-selection-card .megulit-anki-button[data-state=busy]{background:var(--mgc-red-lo)!important;color:var(--tome-picture-on-accent,rgba(255,255,255,.8))!important;cursor:progress!important}
+ & .megulit-selection-card .megulit-anki-button[data-state=busy]{background:var(--mgc-red-lo)!important;color:var(--megulit-picture-on-accent,rgba(255,255,255,.8))!important;cursor:progress!important}
  & .megulit-selection-card .megulit-anki-button[data-state=busy]::after{background:linear-gradient(225deg,transparent 50%,var(--mgc-red-deep) 50%)!important}
  & .megulit-selection-card .megulit-anki-button[data-state=busy]::before{content:''!important;position:absolute!important;left:0!important;bottom:0!important;width:40%!important;height:2px!important;background:rgba(255,255,255,.75)!important;animation:megulit-anki-sweep 1.1s cubic-bezier(.45,0,.55,1) infinite!important;pointer-events:none!important}
   /* added: neutral frame, red check; the cut corner is closed by a 1px diagonal so it reads as cut, not broken */
@@ -112,22 +112,22 @@ ${R} body{
  & .megulit-selection-card .megulit-word-facts>span{border-radius:var(--mgc-r)!important;border-color:var(--mgc-line)!important;color:var(--mgc-ink-2)!important;font-weight:600}
  & .megulit-selection-card .megulit-word-facts>.megulit-word-jlpt{border-color:color-mix(in srgb,var(--mgc-red) 55%,transparent)!important;color:var(--mgc-ink)!important;font-weight:800}
  & .megulit-selection-card .megulit-speak-button:hover{background:var(--mgc-tint)!important;border-color:color-mix(in srgb,var(--mgc-ink) 50%,transparent)!important}
- & .megulit-selection-card footer button:is(.active,.on,.is-on,[aria-pressed=true]){background:var(--mgc-red)!important;border-color:var(--mgc-red)!important;color:var(--tome-picture-on-accent,#fff)!important}
+ & .megulit-selection-card footer button:is(.active,.on,.is-on,[aria-pressed=true]){background:var(--mgc-red)!important;border-color:var(--mgc-red)!important;color:var(--megulit-picture-on-accent,#fff)!important}
 }
 @keyframes megulit-anki-sweep{from{transform:translateX(-100%)}to{transform:translateX(250%)}}
 /* Alt+T sections without boxes (2026-11-15, user: 内部就不要按部分来加玻璃底框了 看的很烦 / anki这种就挺好): like the 学习 →
    Anki section, every section's heading, notes and controls sit directly on the panel, sections are set apart by a faint
    line and some room, and the status block inside 原文隐藏 (game connected, N characters, picture to confirm) is plain
    rows. Controls keep their own borders; the red 危险区 and the 记录 look preview keep theirs on purpose. */
-${R}:not(#mgq1):not(#mgq2) body .megulit-cn-dialog .megulit-menu-content :is(.tome-mask-card,.megulit-v4-immersion,.tome-gamefont,.tome-game-style-sync,.tome-calibration-imports,.megulit-dictionary-card,.tome-voice-pack,.tome-bg-panels,.tome-credit){
+${R}:not(#mgq1):not(#mgq2) body .megulit-cn-dialog .megulit-menu-content :is(.megulit-mask-card,.megulit-v4-immersion,.megulit-gamefont,.megulit-game-style-sync,.megulit-calibration-imports,.megulit-dictionary-card,.megulit-voice-pack,.megulit-bg-panels,.megulit-credit){
  border:0!important;border-top:1px solid var(--line,rgba(243,239,232,.1))!important;border-radius:0!important;background:transparent!important;box-shadow:none!important;backdrop-filter:none!important;
  padding:18px 0 4px!important;margin:18px 0 0!important}
-${R}:not(#mgq1):not(#mgq2) body .megulit-cn-dialog .megulit-menu-content :is(.tome-mask-card,.megulit-v4-immersion,.tome-gamefont,.tome-game-style-sync,.tome-calibration-imports,.megulit-dictionary-card,.tome-voice-pack,.tome-bg-panels,.tome-credit):is(:first-child,:first-of-type:not(:has(~*:first-child))){margin-top:6px!important}
-${R}:not(#mgq1):not(#mgq2) body .megulit-cn-dialog .megulit-menu-content :is(.tome-hook-main,.tome-hook-summary,.tome-hook-proof,.megulit-hook-state){
+${R}:not(#mgq1):not(#mgq2) body .megulit-cn-dialog .megulit-menu-content :is(.megulit-mask-card,.megulit-v4-immersion,.megulit-gamefont,.megulit-game-style-sync,.megulit-calibration-imports,.megulit-dictionary-card,.megulit-voice-pack,.megulit-bg-panels,.megulit-credit):is(:first-child,:first-of-type:not(:has(~*:first-child))){margin-top:6px!important}
+${R}:not(#mgq1):not(#mgq2) body .megulit-cn-dialog .megulit-menu-content :is(.megulit-hook-main,.megulit-hook-summary,.megulit-hook-proof,.megulit-hook-state){
  border:0!important;border-radius:0!important;background:transparent!important;box-shadow:none!important;padding-inline:0!important;padding-block:2px!important;margin-inline:0!important}
-${R}:not(#mgq1):not(#mgq2) body .megulit-cn-dialog .megulit-menu-content :is(.tome-hook-summary,.tome-hook-proof,.megulit-hook-state){margin-top:10px!important}
-${R}:not(#mgq1):not(#mgq2) body .megulit-cn-dialog .megulit-menu-content :is(.tome-mask-card,.megulit-v4-immersion,.tome-gamefont,.tome-game-style-sync,.tome-calibration-imports,.megulit-dictionary-card,.tome-voice-pack,.tome-bg-panels,.tome-credit)>:is(h4,h5,legend,summary):first-child{margin-top:0!important;padding-inline:0!important}
-${R}:not(#mgq1):not(#mgq2) body .megulit-cn-dialog .megulit-menu-content :is(.tome-bg-panels,.tome-voice-pack) details>:is(summary,:not(summary)){padding-inline:0!important}
+${R}:not(#mgq1):not(#mgq2) body .megulit-cn-dialog .megulit-menu-content :is(.megulit-hook-summary,.megulit-hook-proof,.megulit-hook-state){margin-top:10px!important}
+${R}:not(#mgq1):not(#mgq2) body .megulit-cn-dialog .megulit-menu-content :is(.megulit-mask-card,.megulit-v4-immersion,.megulit-gamefont,.megulit-game-style-sync,.megulit-calibration-imports,.megulit-dictionary-card,.megulit-voice-pack,.megulit-bg-panels,.megulit-credit)>:is(h4,h5,legend,summary):first-child{margin-top:0!important;padding-inline:0!important}
+${R}:not(#mgq1):not(#mgq2) body .megulit-cn-dialog .megulit-menu-content :is(.megulit-bg-panels,.megulit-voice-pack) details>:is(summary,:not(summary)){padding-inline:0!important}
 /* 点读卡 (2026-11-15, user: 字太大, 滚动条隐藏): one step smaller everywhere, on the Alt+T menu's type scale; headword at
    60% of the former 40 px; tighter rows; (one id-selector more than reader-panels.js, whose 40 px headword had nine); no scrollbar (wheel and touchpad still scroll); a fade at the bottom while more
    content is below; a narrow card turns the AI and save buttons into icons. */
@@ -143,10 +143,10 @@ ${R}:not(#mgq1):not(#mgq2) body .megulit-selection-card :is(.mg-ai-btn,.megulit-
 ${R}:not(#mgq1):not(#mgq2) body .megulit-selection-card .megulit-anki-button{padding:0 14px 0 9px!important}
 ${R}:not(#mgq1):not(#mgq2) body .megulit-selection-card :is(.mg-ai-btn,.megulit-anki-button) svg{width:13px!important;height:13px!important}
 ${R}:not(#mgq1):not(#mgq2) body .megulit-selection-card>header>button:not(.megulit-anki-button){width:26px!important;height:26px!important;min-height:26px!important;padding:0!important;font-size:14px!important;flex:none!important}
-${R}:not(#mgq1):not(#mgq2) body .megulit-selection-card.tome-card-compact .mg-ai-btn>span{display:none!important}
-${R}:not(#mgq1):not(#mgq2) body .megulit-selection-card.tome-card-compact .mg-ai-btn{width:28px!important;padding:0!important}
-${R}:not(#mgq1):not(#mgq2) body .megulit-selection-card.tome-card-compact .megulit-save-sentence-button{font-size:0!important;width:28px!important;padding:0!important}
-${R}:not(#mgq1):not(#mgq2) body .megulit-selection-card.tome-card-compact .megulit-save-sentence-button::before{content:"☆";font-size:14px}
+${R}:not(#mgq1):not(#mgq2) body .megulit-selection-card.megulit-card-compact .mg-ai-btn>span{display:none!important}
+${R}:not(#mgq1):not(#mgq2) body .megulit-selection-card.megulit-card-compact .mg-ai-btn{width:28px!important;padding:0!important}
+${R}:not(#mgq1):not(#mgq2) body .megulit-selection-card.megulit-card-compact .megulit-save-sentence-button{font-size:0!important;width:28px!important;padding:0!important}
+${R}:not(#mgq1):not(#mgq2) body .megulit-selection-card.megulit-card-compact .megulit-save-sentence-button::before{content:"☆";font-size:14px}
 ${R}:not(#mgq1):not(#mgq2) body .megulit-selection-card .megulit-selection-body{padding:12px 14px 14px!important}
 ${R}:not(#mgq1):not(#mgq2) body .megulit-selection-card .megulit-word-heading{gap:10px!important}
 ${R}:not(#mgq1):not(#mgq2) body .megulit-selection-card .megulit-word-heading strong{font-size:24px!important;line-height:1.15!important}
@@ -159,7 +159,7 @@ ${R}:not(#mgq1):not(#mgq2) body .megulit-selection-card .megulit-sense{padding:4
 ${R}:not(#mgq1):not(#mgq2) body .megulit-selection-card .megulit-sense *{font-size:inherit!important}
 ${R}:not(#mgq1):not(#mgq2) body .megulit-selection-card :is(.megulit-senses summary,.megulit-muted,footer,.megulit-card-meta){font-size:11.5px!important}
 ${R}:not(#mgq1):not(#mgq2) body .megulit-selection-card .megulit-word-part{padding-top:10px!important;margin-top:10px!important}
-@media (prefers-reduced-motion:reduce){${R} body :is(.megulit-cn-dialog,.megulit-selection-card,.tome-backlog) *{transition:none!important}${R} body .megulit-selection-card .megulit-anki-button[data-state=busy]::before{animation:none!important;width:100%!important;opacity:.5}}
+@media (prefers-reduced-motion:reduce){${R} body :is(.megulit-cn-dialog,.megulit-selection-card,.megulit-backlog) *{transition:none!important}${R} body .megulit-selection-card .megulit-anki-button[data-state=busy]::before{animation:none!important;width:100%!important;opacity:.5}}
 `;
  const style=document.createElement('style');style.id='megulit-controls-b';style.textContent=css;document.head.appendChild(style);
  /* The reader's appearance is applied as --theme-* on <html> (bootstrap.js). Mirror its light / dark choice onto the

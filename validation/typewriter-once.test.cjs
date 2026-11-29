@@ -17,7 +17,7 @@ const modules = ['typewriter.js', 'line-once.js', 'hook-reader.js', 'interaction
 const html = `<!doctype html><html><head><meta charset="utf-8"><style>body{margin:0}.sentence-window{position:fixed;left:100px;bottom:20px;width:1200px;height:150px}.sentence-text{font-size:32px}</style></head><body class="megulit-gal-bound">
 <div class="sentence-window"><div class="sentence-text"></div><div class="megulit-cn-row"><div class="megulit-cn-output"></div></div></div>
 <script>window.__regions=[];window.__miss=[];window.__megulitTranslateRequest=s=>{const m=JSON.parse(s);if(m.type!=='galHitRegions')return;window.__regions.push(m);
- for(const t of document.querySelectorAll('.megulit-hook-reader .sentence-text .char-token')){const cs=getComputedStyle(t);if(cs.display==='none'||t.classList.contains('tome-typewriter-pending'))continue;const r=t.getBoundingClientRect(),y=r.top+r.height/2;
+ for(const t of document.querySelectorAll('.megulit-hook-reader .sentence-text .char-token')){const cs=getComputedStyle(t);if(cs.display==='none'||t.classList.contains('megulit-typewriter-pending'))continue;const r=t.getBoundingClientRect(),y=r.top+r.height/2;
   if(![.1,.3,.5,.7,.9].every(f=>{const x=r.left+r.width*f;return m.regions.some(q=>x>=q.x&&x<q.x+q.width&&y>=q.y&&y<q.y+q.height);}))window.__miss.push(t.dataset.index+':'+t.textContent+'@'+cs.opacity);}};
 window.__megulitChinese={galStatus(){}};</script></body></html>`;
 const A = '全く意味のわからない話だったが、', B = 'それが今起こっている事の一端だった';
@@ -30,12 +30,12 @@ const A = '全く意味のわからない話だったが、', B = 'それが今�
     const result = await page.evaluate(async ({ A, B }) => {
       const b = window.__megulitChinese, frame = () => new Promise(r => requestAnimationFrame(() => r()));
       const wait = async ms => { const end = performance.now() + ms; while (performance.now() < end) { await frame(); watch(); } };
-      window.TomeTypewriter.configure({ enabled: true, speed: 35 });
+      window.MeguLitTypewriter.configure({ enabled: true, speed: 35 });
       const rect = i => [300 + (i % 20) * 33, 640 + Math.floor(i / 20) * 46, 33, 34];
       const place = (text, n, extra = {}) => b.textPlace({ text, client: [1600, 900], rects: [...text].map((c, i) => i < n ? rect(i) : null), ...extra });
       /* per character (by index and letter): times it was let in, when it was first seen, whether it hid again */
       const typed = new Map(), first = new Map(), lost = [];
-      new MutationObserver(list => { for (const m of list) { const t = m.target; if (!t.classList?.contains('char-token') || !t.closest('.megulit-hook-reader')) continue; const was = String(m.oldValue || '').split(/\s+/).includes('tome-typewriter-pending'); if (was && !t.classList.contains('tome-typewriter-pending')) { const k = t.dataset.index + ':' + t.textContent; typed.set(k, (typed.get(k) || 0) + 1); } } }).observe(document.body, { subtree: true, attributes: true, attributeFilter: ['class'], attributeOldValue: true });
+      new MutationObserver(list => { for (const m of list) { const t = m.target; if (!t.classList?.contains('char-token') || !t.closest('.megulit-hook-reader')) continue; const was = String(m.oldValue || '').split(/\s+/).includes('megulit-typewriter-pending'); if (was && !t.classList.contains('megulit-typewriter-pending')) { const k = t.dataset.index + ':' + t.textContent; typed.set(k, (typed.get(k) || 0) + 1); } } }).observe(document.body, { subtree: true, attributes: true, attributeFilter: ['class'], attributeOldValue: true });
       function watch() {
         const now = performance.now(), seen = new Set();
         for (const t of document.querySelectorAll('.megulit-hook-reader .sentence-text .char-token')) { const cs = getComputedStyle(t), k = t.dataset.index + ':' + t.textContent; if (cs.display === 'none' || cs.visibility === 'hidden' || Number(cs.opacity) === 0) continue; seen.add(k); if (!first.has(k)) first.set(k, now); }
@@ -53,12 +53,12 @@ const A = '全く意味のわからない話だったが、', B = 'それが今�
       const AB = A + B, lenA = [...A].length;
       b.galStatus({ hookActive: true, hookSource: AB, hookSequence: 1 }); place(AB, lenA);
       await wait(30);
-      const keptRightAway = [...A].every((c, i) => { const t = document.querySelector('.megulit-hook-reader .char-token[data-index="' + i + '"]'); return t && !t.classList.contains('tome-typewriter-pending') && getComputedStyle(t).display !== 'none'; });
+      const keptRightAway = [...A].every((c, i) => { const t = document.querySelector('.megulit-hook-reader .char-token[data-index="' + i + '"]'); return t && !t.classList.contains('megulit-typewriter-pending') && getComputedStyle(t).display !== 'none'; });
       for (let n = lenA + 2; n <= [...AB].length; n += 2) {
         place(AB, n); await wait(30);
         /* ruby arrives while it types: tokens are wrapped in place (gal.js), the translation lands, the line gets its colour */
         if (n === lenA + 6) { const s = document.querySelector('.megulit-hook-reader .sentence-text'), t = [...s.querySelectorAll('.char-token')]; const base = document.createElement('span'); base.className = 'megulit-ruby-base'; base.dataset.megulitReading = 'いみ'; t[2].before(base); base.append(t[2], t[3]); }
-        if (n === lenA + 10) window.TomeTypewriter.text(document.querySelector('.megulit-hook-reader .megulit-cn-output') || document.querySelector('.megulit-cn-output'), '完全听不懂的话，但那正是现在发生之事的一端');
+        if (n === lenA + 10) window.MeguLitTypewriter.text(document.querySelector('.megulit-hook-reader .megulit-cn-output') || document.querySelector('.megulit-cn-output'), '完全听不懂的话，但那正是现在发生之事的一端');
         if (n === lenA + 12) place(AB, n, { color: '#ffffff' });
       }
       place(AB, [...AB].length); await wait(1500);

@@ -19,14 +19,14 @@ test('the log asks for lines without a translation and keeps late answers',{skip
  const temp=fs.mkdtempSync(path.join(os.tmpdir(),'megulit-log-missing-')),cdp=await startEdge(temp),server=await serve();
  try{
   await cdp.send('Page.navigate',{url:`http://127.0.0.1:${server.address().port}/reader/index.html`});
-  for(let i=0;i<100&&!(await cdp.evaluate('!!window.__TOME_READER_READY__').catch(()=>false));i++)await sleep(100);
+  for(let i=0;i<100&&!(await cdp.evaluate('!!window.__MEGULIT_READER_READY__').catch(()=>false));i++)await sleep(100);
   const out=await cdp.evaluate(`(async()=>{const w=ms=>new Promise(r=>setTimeout(r,ms)),b=window.__megulitChinese,sent=[];window.__megulitMode.set('translation');
    window.__megulitTranslateRequest=m=>{try{sent.push(JSON.parse(m));}catch{}};
    b.openBacklog();await w(300);
    const asked=sent.filter(m=>m.type==='translateGuard').map(m=>m.text);
    b.deliverBackfill('雨が降り始めた。','雨开始下了。','guard',null);await w(300);
    b.deliverBackfill('誰もいない教室に、足音だけが響いた。','空无一人的教室里，只回荡着脚步声。','late',null);await w(300);
-   const rows=[...document.querySelectorAll('.tome-log-item')].map(r=>({src:r.querySelector('.tome-log-src').textContent,tr:r.querySelector('.tome-log-tr').textContent}));
+   const rows=[...document.querySelectorAll('.megulit-log-item')].map(r=>({src:r.querySelector('.megulit-log-src').textContent,tr:r.querySelector('.megulit-log-tr').textContent}));
    return {asked,rows};})()`);
   assert.deepEqual(out.asked.sort(),['誰もいない教室に、足音だけが響いた。','雨が降り始めた。'].sort(),'the two untranslated lines (not the newest) are asked');
   assert.equal(out.rows.find(r=>/雨が/.test(r.src)).tr,'雨开始下了。');
@@ -39,7 +39,7 @@ test('a log with more than six untranslated lines asks for all of them in batche
  const temp=fs.mkdtempSync(path.join(os.tmpdir(),'megulit-log-batches-')),cdp=await startEdge(temp),server=await serve(many);
  try{
   await cdp.send('Page.navigate',{url:`http://127.0.0.1:${server.address().port}/reader/index.html`});
-  for(let i=0;i<100&&!(await cdp.evaluate('!!window.__TOME_READER_READY__').catch(()=>false));i++)await sleep(100);
+  for(let i=0;i<100&&!(await cdp.evaluate('!!window.__MEGULIT_READER_READY__').catch(()=>false));i++)await sleep(100);
   const out=await cdp.evaluate(`(async()=>{const w=ms=>new Promise(r=>setTimeout(r,ms)),b=window.__megulitChinese,sent=[];window.__megulitMode.set('translation');
    window.__megulitTranslateRequest=m=>{try{sent.push(JSON.parse(m));}catch{}};
    b.openBacklog();await w(300);const first=sent.filter(m=>m.type==='translateGuard').length;await w(4600);

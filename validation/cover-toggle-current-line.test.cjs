@@ -28,7 +28,7 @@ async function reader(t,temp){
  const navigation=await cdp.send('Page.navigate',{url});
  assert.ok(!navigation.errorText,`Reader navigation failed (${navigation.errorText})`);
  const ready=await waitFor(cdp,`location.href === ${JSON.stringify(url)} &&
-  (window.__TOME_READER_READY__ === true || document.querySelector('#reader-status')?.textContent)`,30000);
+  (window.__MEGULIT_READER_READY__ === true || document.querySelector('#reader-status')?.textContent)`,30000);
  assert.equal(ready,true,ready ? `Reader bootstrap failed (${ready})` : 'Reader bootstrap did not finish');
  await cdp.evaluate(`(()=>{const b=__megulitChinese;__megulitMode.set('translation');
   b.galStatus({bound:true,interfaceMode:'translation'});

@@ -11,7 +11,6 @@ window.__megulitPickExecutable=()=>native('pick_executable');
 const status=document.querySelector('#reader-status');let phase='bootstrap',loaded=false,uiState={};const queued=[];
 const health=(stage,error='')=>api('reader_health',{phase:stage,error:String(error)}).catch(()=>{});
 // The original modules retain their own names, classes, storage keys and public interfaces.
-for(const suffix of ['Chinese','Invoke','NativeInvoke','NativePreferences','Engines','TranslateRequest','Mode'])Object.defineProperty(window,'__tome'+suffix,{configurable:true,get:()=>window['__megulit'+suffix],set:value=>window['__megulit'+suffix]=value});
 function deliver(result){for(const reply of result?.replies||[]){const fn=window.__megulitChinese?.[reply.method];if(typeof fn==='function')fn(...reply.args);}}
 function snapshot(){const values={...uiState};for(let i=0;i<localStorage.length;i++){const key=localStorage.key(i);if(stateKey(key))values[key]=localStorage.getItem(key);}return withOldNames(values);}
 window.__megulitTranslateRequest=payload=>{let message;try{message=JSON.parse(payload);}catch{return;}
@@ -35,15 +34,15 @@ const invoke=(command,args={})=>{
 };
 window.__megulitInvoke=invoke;window.__megulitNativeInvoke=invoke;installHostTransport(invoke,window);
 // Legacy /media paths address this reader, never the independent homepage.
-window.__tomeOverlayRoute=path=>{const reader=path==='@reader'||/^\/media\/\d+\/?$/.test(path);native('window_action',{action:reader?'enter_overlay':'show_home'}).catch(()=>{});};
+window.__megulitOverlayRoute=path=>{const reader=path==='@reader'||/^\/media\/\d+\/?$/.test(path);native('window_action',{action:reader?'enter_overlay':'show_home'}).catch(()=>{});};
 function appearance(p){const light=p.themeMode==='light',values={'--theme-primary':p.accent||'#ad1539','--theme-background':light?'#f5f5f7':p.themeMode==='black'?'#08090c':'#14161b','--theme-surface':light?'#ffffff':'#24272e','--theme-border':light?'#d5d6de':'#393e49','--theme-text':light?'#252832':'#f3f3f5','--theme-textSecondary':light?'#626878':'#adb1bc'};for(const[key,value]of Object.entries(values))document.documentElement.style.setProperty(key,value);document.documentElement.style.colorScheme=light?'light':'dark';if(p.fontFamily)document.documentElement.style.fontFamily='"'+String(p.fontFamily).replace(/["\\;{}]/g,'')+'",sans-serif';}
 /* 2026-11-27 the player's hotkeys (web/hotkeys.js): every hint in this page reads MeguHotkeys.display(action) */
 api('hotkeys_get').then(state=>window.MeguHotkeys?.set(state?.bindings)).catch(()=>{});
 function event(message){if(message.type==='hotkeys'){window.MeguHotkeys?.set(message.bindings);return;}if(message.type==='libraryOnly'&&message.enabled){loaded=false;queued.length=0;native('window_action',{action:'reader_disabled'}).catch(()=>{});return;}if(!loaded){queued.push(message);return;}if(typeof message.bound==='boolean')window.__megulitReaderIntervals?.setBound(message.bound);if(message.type==='gameClosed')window.__megulitReaderIntervals?.setBound(false);if(message.type==='activeGame'){localStorage.setItem('megulit-reader-path',message.legacyId==null?'':'/media/'+message.legacyId);return;}const b=window.__megulitChinese;if(!b)return;
- if(message.type==='compositorLookup'){b.compositorLookup?.(message);return;} if(message.type==='word-status-changed'){dispatchEvent(new Event('tome-word-status-changed'));return;}if(message.type==='sentence-saved'){dispatchEvent(new Event('tome-sentences-changed'));return;}
+ if(message.type==='compositorLookup'){b.compositorLookup?.(message);return;} if(message.type==='word-status-changed'){dispatchEvent(new Event('megulit-word-status-changed'));return;}if(message.type==='sentence-saved'){dispatchEvent(new Event('megulit-sentences-changed'));return;}
  if(message.type==='appearance'){appearance(message.preferences);return;}
- if(message.type==='panelAppearance'){for(const[key,value]of Object.entries(message.values||{}))if(['tome-background','tome-menu-background'].includes(key))localStorage.setItem(key,value);b.hostRefreshAppearance?.().catch(error=>{status.textContent=String(error);});return;}
- if(message.type==='language'){window.__tomeI18n?.set?.(message.language);return;}
+ if(message.type==='panelAppearance'){for(const[key,value]of Object.entries(message.values||{}))if(['megulit-background','megulit-menu-background'].includes(key))localStorage.setItem(key,value);b.hostRefreshAppearance?.().catch(error=>{status.textContent=String(error);});return;}
+ if(message.type==='language'){window.__megulitI18n?.set?.(message.language);return;}
  if(message.type==='call'){deliver({replies:[message]});return;}
  /* Alt+M bound the window in front, or said why not (services/bind-hotkey.cjs) */
  if(message.type==='bindHotkeyResult'){b.bindHotkeyResult?.(message);return;}
@@ -71,8 +70,8 @@ try{
  if((await api('reader_status')).libraryOnly){await native('window_action',{action:'reader_disabled'});throw Error('READER_DISABLED');}
  const home=await api('home'),saved=await api('ui_state'),bootstrap=await api('reader_bootstrap');uiState=saved;window.__megulitEngines=bootstrap.engines;window.__megulitModelLists=bootstrap.models||{};window.__megulitNativePreferences=bootstrap.native;
  for(const[key,value]of Object.entries(saved))localStorage.setItem(key,value);
- for(const[key,value]of Object.entries(saved))if(key.startsWith('tome-')&&persisted('megulit-'+key.slice(5))&&localStorage.getItem('megulit-'+key.slice(5))===null)localStorage.setItem('megulit-'+key.slice(5),value); // only fills a key the service did not provide
- window.__megulitUiState=snapshot();localStorage.setItem('tome-ui-language',home.preferences.language);localStorage.setItem('megulit-ui-language',home.preferences.language);appearance(home.preferences);
+ for(const[key,value]of Object.entries(saved))if(key.startsWith('tome-')&&persisted('megulit-'+key.slice(5))&&localStorage.getItem('megulit-'+key.slice(5))===null)localStorage.setItem('megulit-'+key.slice(5),value); // @legacy-tomoyo: only fills a key the service did not provide
+ window.__megulitUiState=snapshot();localStorage.setItem('megulit-ui-language',home.preferences.language);appearance(home.preferences);
  const callback=internal.transformCallback(response=>event(response.payload));await native('plugin:event|listen',{event:'reader-event',target:{kind:'Any'},handler:callback});
  phase='native-attach';const connected=await native('reader_connect');if(connected?.libraryOnly)throw Error('READER_DISABLED');
  for(const name of modules){
@@ -94,6 +93,6 @@ try{
  await import('./word-status.js');installLearningNotice(window.__megulitChinese);loaded=true;for(const message of queued.splice(0))event(message);
  installHostRegions(message=>api('reader_message',{message}).catch(error=>{status.textContent=String(error);}));
  installGameUiScan(window.__megulitChinese);
- deliver(await api('reader_message',{message:{type:'loadGalPreferences'}}));window.__TOME_READER_READY__=true;document.documentElement?.classList?.add?.('megulit-ready');await health('ready');
+ deliver(await api('reader_message',{message:{type:'loadGalPreferences'}}));window.__MEGULIT_READER_READY__=true;document.documentElement?.classList?.add?.('megulit-ready');await health('ready');
  const set=Storage.prototype.setItem;let timer;Storage.prototype.setItem=function(key,value){set.call(this,key,value);if(this===localStorage&&stateKey(key)){clearTimeout(timer);timer=setTimeout(()=>{uiState=snapshot();api('preserve_ui',{values:uiState,megulitKeys:2}).catch(()=>{});},400);}}; // @legacy-tomoyo
 }catch(error){status.textContent=String(error);await health(phase,error);}

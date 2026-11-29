@@ -30,7 +30,7 @@ test('review pages slice native source pages into any page size',async()=>{
 });
 test('generated colour picker keeps history only and supports the accent save action',()=>{
  const text=fs.readFileSync(path.join(root,'web/reader/modules/color-picker.js'),'utf8');
- assert(text.includes('list.hidden=!chips.length;for(const value of chips)'));assert(text.includes("new CustomEvent('tome-color-action'"));assert(text.includes('.slice(0,8)'));
+ assert(text.includes('list.hidden=!chips.length;for(const value of chips)'));assert(text.includes("new CustomEvent('megulit-color-action'"));assert(text.includes('.slice(0,8)'));
  assert(fs.readFileSync(path.join(root,'web/index.html'),'utf8').includes('reader/modules/color-picker.js'));
 });
 test('saved accent colours are hex, unique and capped at eight',()=>{

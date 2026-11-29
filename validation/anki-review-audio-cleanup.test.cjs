@@ -22,7 +22,7 @@ function setupEnv(t){
    this.classes=new Set();
    this.classList={add:(...cs)=>cs.forEach(c=>this.classes.add(c)),remove:(...cs)=>cs.forEach(c=>this.classes.delete(c)),toggle:(c,on)=>on===undefined?(this.classes.has(c)?this.classes.delete(c):this.classes.add(c)):(on?this.classes.add(c):this.classes.delete(c)),contains:c=>this.classes.has(c)};
    if(this.tagName==='IFRAME'){
-    const cw={postMessage:msg=>{if(msg?.type==='tome-anki-play-all')for(const fn of [...(winListeners.get('message')||[])])fn({source:cw,data:{type:'tome-anki-replay',nonce:msg.nonce}});}};
+    const cw={postMessage:msg=>{if(msg?.type==='megulit-anki-play-all')for(const fn of [...(winListeners.get('message')||[])])fn({source:cw,data:{type:'megulit-anki-replay',nonce:msg.nonce}});}};
     this.contentWindow=cw;
    }
   }

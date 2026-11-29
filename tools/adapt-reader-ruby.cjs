@@ -62,7 +62,7 @@ function gal(text) {
  text=replace(text,'.sentence-text .megulit-ruby-base[data-megulit-reading] { position:relative; }',
   `.sentence-text .megulit-ruby-base { position:relative;display:inline-block;white-space:nowrap;vertical-align:baseline;padding-right:var(--megulit-ruby-trailing-space,0px);text-indent:0!important; } /* E259: the sentence's hanging indent (text-indent:-17px for 「) was inherited by every inline-block base and shifted its kanji left over the previous glyph: the real cause of kana/kanji overlap */ /* E257: an inline-block drops the letter-spacing after its last glyph, so the next glyph overlapped; give it back */
     .sentence-text .megulit-ruby-base::before { transition:opacity 70ms linear; }
-    .sentence-text .megulit-ruby-base:has(> .tome-typewriter-pending:first-child)::before { opacity:0;transition:none; }
+    .sentence-text .megulit-ruby-base:has(> .megulit-typewriter-pending:first-child)::before { opacity:0;transition:none; }
     @media (prefers-reduced-motion:reduce) { .sentence-text .megulit-ruby-base::before { transition:none; } }`);
  text=replace(text,'var(--megulit-ruby-width,1em)/2 + var(--megulit-ruby-offset-x,0px) + var(--megulit-ruby-shift,0px)',
   '50% - var(--megulit-ruby-trailing-space,0px)/2 + var(--megulit-ruby-offset-x,0px)');
@@ -98,7 +98,7 @@ function gal(text) {
     for(const base of scope.querySelectorAll('.megulit-ruby-base'))base.replaceWith(...base.childNodes);
   }
   function rubyTargets() {
-    const page=[...document.querySelectorAll('.tome-island-page .sentence-text')];
+    const page=[...document.querySelectorAll('.megulit-island-page .sentence-text')];
     if(page.length)return page;
     const one=document.querySelector('.sentence-text');return one?[one]:[];
   }
@@ -197,8 +197,8 @@ function islandPage(text) {
  text=replace(text,'const readOnly=p.hookHide===false,items=[];','const readOnly=p.hookHide===false;');
  text=replace(text,'Math.max(size*2,Math.min(cw,width+size*.6))','Math.max(size*2,width+size*.6)');
  text=replace(text,'if(centered){width=Math.min(cw-24,Math.max(width,cw*.7));x=ox+(cw-width)/2;}','');
- text=replace(text,'text-align:var(--tome-island-align,left)!important}\nbody.megulit-gal-bound .tome-island-pair .megulit-cn-output',
-  'text-align:left!important}\nbody.megulit-gal-bound .tome-island-pair .megulit-cn-output');
+ text=replace(text,'text-align:var(--megulit-island-align,left)!important}\nbody.megulit-gal-bound .megulit-island-pair .megulit-cn-output',
+  'text-align:left!important}\nbody.megulit-gal-bound .megulit-island-pair .megulit-cn-output');
  text=replace(text,'Math.max(width,Math.min(cw*share/100,ox+cw-x-16))','Math.max(width,cw*share/100)');
  text=replace(text,"never past the game's right edge and never narrower than the Japanese.","never narrower than the Japanese.");
  const stack=text.indexOf('// Furigana needs its own band above'),regions=text.indexOf('   w.__megulitHitRegionsRefresh?.();}',stack);
@@ -208,8 +208,8 @@ function islandPage(text) {
  // character nodes so the pending class is cleared on every glyph.
  text=replace(text,'function revealWithRuby(jp){const chars=[...jp.children];',
   "function revealWithRuby(jp){const chars=[...jp.querySelectorAll('.char-token')];");
- text=replace(text,'w.TomeTypewriter?.reveal(jp,[...jp.children],{instant:false})',
-  'w.TomeTypewriter?.reveal(jp,chars,{instant:false})');
+ text=replace(text,'w.MeguLitTypewriter?.reveal(jp,[...jp.children],{instant:false})',
+  'w.MeguLitTypewriter?.reveal(jp,chars,{instant:false})');
  return replace(text,'line-height:var(--megulit-gal-ruby-line-height,2.55)!important;margin-top:-.3em!important',
   'line-height:max(calc(var(--megulit-ruby-line) * 1em),var(--megulit-ruby-floor,0px))!important;margin-top:-.3em!important');
 }

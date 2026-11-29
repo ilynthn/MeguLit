@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 (function install(){
- 'use strict';if(!document.head||!window.__megulitChinese?.galPreferences||!window.TomeGameProfile){document.addEventListener('DOMContentLoaded',install,{once:true});
+ 'use strict';if(!document.head||!window.__megulitChinese?.galPreferences||!window.MeguLitGameProfile){document.addEventListener('DOMContentLoaded',install,{once:true});
   return;}
  const b=window.__megulitChinese;if(b.gameStyleStatus)return;
- const tools=window.TomeGameProfile,session=new tools.Session(),owner=Date.now().toString(36)+'-'+Math.random().toString(36).slice(2),pick=tools.pick;
+ const tools=window.MeguLitGameProfile,session=new tools.Session(),owner=Date.now().toString(36)+'-'+Math.random().toString(36).slice(2),pick=tools.pick;
  const send=m=>{try{window.__megulitTranslateRequest(JSON.stringify(m));}catch{}};
  const lex={
   zh:{saved:'使用已保存设置 · {time}',preview:'正在预览设置 · 尚未保存',unsaved:'尚未保存作品设置',unbound:'绑定游戏后可按作品保存校准设置',firstRunTitle:'「{game}」新游戏提示',firstRunCount:'本作第 {n}/5 次启动时显示 · 可在设置「阅读记录」里关闭',
@@ -42,7 +42,7 @@
    notSaved:'プレビューは保存済みの設定を上書きしません。確認後に保存してください',importText:'文字の外観をインポート',importPosition:'位置と折り返しをインポート',importPick:'この PC に保存済みの作品を選択…',importSave:'保存',importNone:'ほかに保存済みの作品はまだありません',
    importPreview:'「{source}」の{part}をプレビュー中です。保存は現在の作品だけに書き込み、取り消しで元に戻します',partText:'文字の外観',partPosition:'位置と折り返し',importMissing:'その作品の設定が見つかりません'}
  };
- const lang=()=>{const l=window.__tomeI18n?.get?.()||'zh';return l.startsWith('ja')?'ja':l.startsWith('en')?'en':'zh';};
+ const lang=()=>{const l=window.__megulitI18n?.get?.()||'zh';return l.startsWith('ja')?'ja':l.startsWith('en')?'en':'zh';};
  const t=(key,extra={})=>{let s=lex[lang()][key]||lex.zh[key]||key;for(const [k,v]of Object.entries({game:session.name||lex[lang()].unknown,...extra}))s=s.replaceAll('{'+k+'}',
   v);return s;};
  const date=at=>at?new Intl.DateTimeFormat({zh:'zh-CN',en:'en-GB',ja:'ja-JP'}[lang()],{timeZone:'Asia/Tokyo',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',
@@ -67,11 +67,11 @@
  function rememberItem(part){
   itemUndo={part,prefs:pick(b.galPreferences(),part),map:part==='position'?getMap():undefined};
  }
- const getMap=()=>window.__tomeTextPosition?.getMap?.()||null;
- function values(){const p=pick(b.galPreferences());const tp=window.__tomeTextPosition;if(tp?.state?.().following){p.x=session.base.prefs.x;p.y=session.base.prefs.y;/* a width the follow fitted to the window is not a setting either */const fw=tp.followState?.().setWidth;if(fw!=null&&p.width===fw&&Number.isFinite(Number(session.base.prefs.width)))p.width=session.base.prefs.width;}return p;
+ const getMap=()=>window.__megulitTextPosition?.getMap?.()||null;
+ function values(){const p=pick(b.galPreferences());const tp=window.__megulitTextPosition;if(tp?.state?.().following){p.x=session.base.prefs.x;p.y=session.base.prefs.y;/* a width the follow fitted to the window is not a setting either */const fw=tp.followState?.().setWidth;if(fw!=null&&p.width===fw&&Number.isFinite(Number(session.base.prefs.width)))p.width=session.base.prefs.width;}return p;
   }
  const dirty=()=>session.dirty(values(),getMap());
- const apply=(prefs,map,preview=true)=>{if(map!==undefined)window.__tomeTextPosition?.setMap?.(map);return b.applyGalPreferences(tools.followFont?tools.followFont(pick(prefs)):pick(prefs),{preview,persist:!preview});
+ const apply=(prefs,map,preview=true)=>{if(map!==undefined)window.__megulitTextPosition?.setMap?.(map);return b.applyGalPreferences(tools.followFont?tools.followFont(pick(prefs)):pick(prefs),{preview,persist:!preview});
   };
  const isBusy=()=>['revealing','measuring','sampling','waitingOriginal','waitingSource'].includes(last.gameStyleState);
  // Shared measurement and ink-alignment routines are inserted here by the build script.
@@ -98,7 +98,7 @@
   return out;}
  // Moves the box until MeguLit's first glyph ink sits where the game's first glyph ink was measured (client pixels).
  function correct(target){
-  if(document.body.classList.contains('tome-style-probing'))return false;
+  if(document.body.classList.contains('megulit-style-probing'))return false;
   const text=document.querySelector('.sentence-text'),tok=text?.querySelector('.char-token');if(!tok)return false;const rect=tok.getBoundingClientRect();if(!rect.width||!rect.height)return false;
   const cs=getComputedStyle(tok),c=document.createElement('canvas').getContext('2d');c.font=cs.fontWeight+' '+cs.fontSize+' '+cs.fontFamily;
   const line=(text.textContent||'').split('\n')[0].slice(0,40)||tok.textContent,ml=c.measureText(line),m1=c.measureText(tok.textContent||line[0]||'あ');
@@ -123,7 +123,7 @@
  /* the one way a measured first ink (client device px: inkLeft/inkTop, client width/height) lands on the reader: box x/y, or the
     game's anchored offset while the line sits on engine places; resolves true once our first ink is within 2 px */
  b.alignToGameInk=target=>new Promise(done=>runCorrection(target,done));
- function stopMeasurement(){measurementSerial++;clearTimeout(correctionTimer);clearInterval(correctionTimer);aligning=false;document.body.classList.remove('tome-style-probing');
+ function stopMeasurement(){measurementSerial++;clearTimeout(correctionTimer);clearInterval(correctionTimer);aligning=false;document.body.classList.remove('megulit-style-probing');
   send({type:'gameStyleCancel',key:session.key,owner});}
  b.gameProfileKey=()=>session.key;
  b.gameStyleCommitReady=()=>!saving&&!aligning;
@@ -141,10 +141,10 @@
   // turned off in the home settings. A launch counts once, however many status updates it sends.
   let seen={};try{seen=JSON.parse(localStorage.getItem('megulit-new-game-tip')||'{}')||{};}catch{}if(!seen||typeof seen!=='object'||Array.isArray(seen))seen={};
   const launch=String(m.gameStyleIdentity||'')||'page:'+firstRunPage,entry=seen[key]&&typeof seen[key]==='object'?seen[key]:{count:0,last:''};
-  if(entry.last===launch||entry.count>=5||document.querySelector('.tome-first-run')||isBusy())return;
+  if(entry.last===launch||entry.count>=5||document.querySelector('.megulit-first-run')||isBusy())return;
   seen[key]={count:(Number(entry.count)||0)+1,last:launch};const keys=Object.keys(seen);if(keys.length>300)delete seen[keys[0]];
   try{localStorage.setItem('megulit-new-game-tip',JSON.stringify(seen));}catch{}
-  const box=document.createElement('div');box.className='tome-first-run';box.dataset.noI18n='';box.setAttribute('role','status');box.innerHTML='<b></b><p></p><small></small><button type="button"></button>';
+  const box=document.createElement('div');box.className='megulit-first-run';box.dataset.noI18n='';box.setAttribute('role','status');box.innerHTML='<b></b><p></p><small></small><button type="button"></button>';
   const game=m.gameStyleGameName||t('unknown');box.querySelector('b').textContent=t('firstRunTitle').replace('{game}',game);box.querySelector('p').textContent=t('firstRun');
   box.querySelector('small').textContent=t('firstRunCount').replace('{n}',String(seen[key].count));const ok=box.querySelector('button');ok.textContent=t('gotIt');
   const close=()=>{box.remove();window.__megulitHitRegionsRefresh?.(true);};ok.onclick=close;setTimeout(close,30000);document.body.append(box);window.__megulitHitRegionsRefresh?.(true);
@@ -157,8 +157,8 @@
   last={...last,gameStyleState:'measured'};paint();}
  function resync(part='all'){
   if(!session.key){message=t('unbound');paint();return;}
-  /* The visible-client capture reads the screen: an overlay hint over the game was measured as its text and moved the box to the top (user, 2026-11-08). Close it before measuring. */document.querySelector('.tome-first-run')?.remove();
-  stopMeasurement();window.__tomeTextPosition?.startCalibration?.();message='';last={...last,gameStyleState:'revealing'};send({type:'gameStyleSync',key:session.key,
+  /* The visible-client capture reads the screen: an overlay hint over the game was measured as its text and moved the box to the top (user, 2026-11-08). Close it before measuring. */document.querySelector('.megulit-first-run')?.remove();
+  stopMeasurement();window.__megulitTextPosition?.startCalibration?.();message='';last={...last,gameStyleState:'revealing'};send({type:'gameStyleSync',key:session.key,
    part,owner});paint();
  }
  function receivedMeasurement(m){
@@ -171,10 +171,10 @@
   if(m.gameStyleAutomatic===true&&b.galPreferences().colorSource==='user'){for(const k of ['textColor','readTextColor','speechTextColor','narrationTextColor','textGradient','textGradientTop','textGradientBottom','readTextGradient','readTextGradientTop','readTextGradientBottom'])delete out[k];}
   else if(m.gameStyleAutomatic!==true)out.colorSource='';const part=m.gameStylePurpose||'all',
    generation=++measurementSerial,key=session.key;
-  document.body.classList.remove('tome-style-probing');
+  document.body.classList.remove('megulit-style-probing');
   apply(pick(out,part));message=t('measured');aligning=part!=='text';
   const complete=()=>{if(generation!==measurementSerial||key!==session.key)return;aligning=false;
-   if(part!=='text'){const target={...r,textWidth:Number(r.style?.width)*r.width/100,samples:r.positionSamples};const map=window.__tomeTextPosition?.finishCalibration?.(target,
+   if(part!=='text'){const target={...r,textWidth:Number(r.style?.width)*r.width/100,samples:r.positionSamples};const map=window.__megulitTextPosition?.finishCalibration?.(target,
     b.galPreferences(),{persist:false});message=t('positionReady');}
    if(m.gameStyleAutomatic===true)save();else if(itemUndo?.part===part)finishItem();paint();};
   if(part!=='text'&&Number.isFinite(r.inkLeft)&&Number.isFinite(r.inkTop)&&!b.pageTranslationActive?.())runCorrection({inkLeft:r.inkLeft,inkTop:r.inkTop,width:r.width,
@@ -190,7 +190,7 @@
   /* 2026-11-28 the work's speaker colour table (core/game-style-sync.cjs speakerTable) rides on every status: 分角色 (speaker-colors.js) */
   if(m.gameStyleSpeakers!==undefined)b.speakerColorsReceived?.(m.gameStyleSpeakers,m.gameStyleKey||'');
   if(typeof m.gameStylePreview==='boolean'){
-   document.body.classList.toggle('tome-style-probing',m.gameStylePreview);window.__tomeGlassReport?.(); // drop or restore glass windows now, not on the next 120 ms tick
+   document.body.classList.toggle('megulit-style-probing',m.gameStylePreview);window.__megulitGlassReport?.(); // drop or restore glass windows now, not on the next 120 ms tick
    if(m.gameStylePreview&&Number.isSafeInteger(m.gameStyleCaptureId)&&document.body.classList.contains('megulit-ui-translation'))requestAnimationFrame(()=>requestAnimationFrame(()=>send({
     type:'gameStyleCaptureReady',id:m.gameStyleCaptureId})));
   }
@@ -200,7 +200,7 @@
   if(m.gameStyleState==='profile'){
    const changed=(m.gameStyleKey||'')!==session.key||!!m.gameStyleIdentity&&m.gameStyleIdentity!==gameIdentity;
    if(changed||!dirty()&&!saving){if(changed){itemUndo=storedUndo(m.gameStyleKey,m.gameStyleSavedAt);measurementSerial++;clearInterval(correctionTimer);saving=null;aligning=false;gameIdentity=m.gameStyleIdentity||'';
-    window.__tomeTextPosition?.resetSession?.(gameIdentity);}
+    window.__megulitTextPosition?.resetSession?.(gameIdentity);}
     const p={...pick(b.galPreferences()),...(tools.followFont?tools.followFont(m.gameStyleEffectivePrefs):m.gameStyleEffectivePrefs)};session.load(m.gameStyleKey,m.gameStyleGameName,p,m.gameStylePositionMap,m.gameStyleSavedAt||Math.max(m.gameStyleTextSavedAt||0,
      m.gameStylePositionSavedAt||0),m.gameStyleHistory||[]);apply(p,m.gameStylePositionMap||null,false);message='';}
   }else if(m.gameStyleState==='saved'){
@@ -210,13 +210,13 @@
    session.saved(m.gameStyleKey||session.key,prefs,map,m.gameStyleSavedAt,m.gameStyleHistory||[]);saving=null;apply(prefs,map,false);message='';
   }else if(m.gameStyleState==='saveFailed'){if(saving&&m.gameStyleSaveId&&m.gameStyleSaveId!==saving.id)return;saving=null;message=t('failed');}
   else if(m.gameStyleState==='measured'&&m.gameStyle)receivedMeasurement(m);
-  else if(['following','timeout','unmatched','unavailable','cancelled','autoGaveUp'].includes(m.gameStyleState))window.__tomeTextPosition?.cancelCalibration?.();
-  else if(m.gameStyleState==='positionMap'&&!dirty())window.__tomeTextPosition?.setMap?.(m.gameStylePositionMap);
+  else if(['following','timeout','unmatched','unavailable','cancelled','autoGaveUp'].includes(m.gameStyleState))window.__megulitTextPosition?.cancelCalibration?.();
+  else if(m.gameStyleState==='positionMap'&&!dirty())window.__megulitTextPosition?.setMap?.(m.gameStylePositionMap);
   last={...last,...m};paint();
  };
- const oldStatus=b.galStatus;b.galStatus=m=>{oldStatus?.(m);if(typeof m.gameStylePreview==='boolean')document.body.classList.toggle('tome-style-probing',m.gameStylePreview);if(typeof m.gameStyleReveal==='boolean')document.body.classList.toggle('megulit-original-shown',m.gameStyleReveal);
+ const oldStatus=b.galStatus;b.galStatus=m=>{oldStatus?.(m);if(typeof m.gameStylePreview==='boolean')document.body.classList.toggle('megulit-style-probing',m.gameStylePreview);if(typeof m.gameStyleReveal==='boolean')document.body.classList.toggle('megulit-original-shown',m.gameStyleReveal);
   if('hookReselectState' in m)paintStreamProbe();
-  if(m.type==='gameClosed'){measurementSerial++;clearInterval(correctionTimer);aligning=false;document.body.classList.remove('tome-style-probing');}};
+  if(m.type==='gameClosed'){measurementSerial++;clearInterval(correctionTimer);aligning=false;document.body.classList.remove('megulit-style-probing');}};
  function paintStreamProbe(){
   const value=b.hookReselectText?.()||'';
   for(const state of document.querySelectorAll('[data-calibrate-stream-status]')){
@@ -229,9 +229,9 @@
  // Two import groups (user, 2026-11-02): text appearance, and position/wrapping with its coordinate map. Each previews a
  // saved work's group and has its own save, which writes only that group of the current work (and its 7-version history).
  let importList=[],importing=null;
- function buildImports(dialog){const host=dialog.querySelector('[data-menu-category=calibrate]'),history=host?.querySelector('.tome-calibration-history');if(!host||host.querySelector('.tome-calibration-imports'))return;
-  const box=document.createElement('div');box.className='tome-calibration-imports';box.dataset.noI18n='';
-  for(const part of ['text','position']){const row=document.createElement('div');row.className='tome-import-row';row.dataset.importPart=part;const label=document.createElement('span');
+ function buildImports(dialog){const host=dialog.querySelector('[data-menu-category=calibrate]'),history=host?.querySelector('.megulit-calibration-history');if(!host||host.querySelector('.megulit-calibration-imports'))return;
+  const box=document.createElement('div');box.className='megulit-calibration-imports';box.dataset.noI18n='';
+  for(const part of ['text','position']){const row=document.createElement('div');row.className='megulit-import-row';row.dataset.importPart=part;const label=document.createElement('span');
    label.dataset.importLabel='';const select=document.createElement('select');select.dataset.importSelect='';const button=document.createElement('button');button.type='button';
    button.dataset.importSave='';button.disabled=true;
    select.onchange=()=>{if(!select.value||!session.key)return;importing={part,source:select.value};button.disabled=false;send({type:'gameStyleImportPreview',key:session.key,
@@ -241,7 +241,7 @@
     map,saveId:id});importing=null;select.value='';button.disabled=true;paint();};
    row.append(label,select,button);box.append(row);}
   history?history.before(box):host.append(box);}
- function paintImports(dialog){const box=dialog.querySelector('.tome-calibration-imports');if(!box)return;for(const row of box.querySelectorAll('[data-import-part]')){
+ function paintImports(dialog){const box=dialog.querySelector('.megulit-calibration-imports');if(!box)return;for(const row of box.querySelectorAll('[data-import-part]')){
   const part=row.dataset.importPart,label=row.querySelector('[data-import-label]'),select=row.querySelector('[data-import-select]'),button=row.querySelector('[data-import-save]');
   const title=t(part==='text'?'importText':'importPosition');if(label.textContent!==title)label.textContent=title;if(button.textContent!==t('importSave'))button.textContent=t('importSave');
   const works=importList.filter(w=>part==='text'?w.textSavedAt:w.positionSavedAt),signature=JSON.stringify([lang(),works.map(w=>[w.key,w.name,part==='text'?w.textSavedAt:w.positionSavedAt])]);
@@ -266,7 +266,7 @@
     }
    const submit=dialog.querySelector('footer button[type=submit]');if(submit){submit.disabled=!!saving||aligning;submit.dataset.noI18n='';const label=saving?t('saving'):t('save');
     if(submit.textContent!==label)submit.textContent=label;}
-   const box=dialog.querySelector('.tome-game-style-sync');if(box){
+   const box=dialog.querySelector('.megulit-game-style-sync');if(box){
     const sync=box.querySelector('[data-game-style-sync]');if(sync){sync.dataset.noI18n='';sync.textContent=t('sync');sync.disabled=!!saving||aligning;sync.onclick=()=>{
      /* 2026-11-21 (owner: after 文本框上边距 moved the text, 校准当前句 did not bring it back): calibrating puts the line back on the game's own place (offset 0) */
      itemUndo=null;window.__megulitChinese?.galAnchorOffsetReset?.();send({type:'hookReselect',onlyIfBad:true});resync('all');};}
@@ -289,11 +289,11 @@
      streamButton.dataset.noI18n='';streamButton.onclick=()=>send({type:'hookReselect'});const state=document.createElement('small');state.dataset.calibrateStreamStatus='';state.dataset.noI18n='';state.setAttribute('role','status');box.append(streamButton,state);}streamButton.textContent=({en:'Re-pick text stream',
      ja:'テキストストリームを選び直す'})[document.documentElement.lang?.slice(0,2)]||'重新选取文本流';
     paintStreamProbe();
-    const label=box.querySelector('.tome-auto-style-switch');if(label){label.dataset.noI18n='';const n=[...label.childNodes].find(n=>n.nodeType===3);if(n&&n.textContent!==t('automatic'))n.textContent=t('automatic');
+    const label=box.querySelector('.megulit-auto-style-switch');if(label){label.dataset.noI18n='';const n=[...label.childNodes].find(n=>n.nodeType===3);if(n&&n.textContent!==t('automatic'))n.textContent=t('automatic');
      }
     /* E349: on a full-screen page the box position is the page's FIRST line; calibrating on a later line moved the whole page. */let flowHint=box.querySelector('[data-flow-hint]');
-     if(!flowHint){flowHint=document.createElement('small');flowHint.dataset.flowHint='';flowHint.dataset.noI18n='';box.append(flowHint);}flowHint.hidden=!document.body.classList.contains('tome-flow-page');
-     {const grid=document.body.classList.contains('tome-flow-grid-page'),lang=document.documentElement.lang?.slice(0,2);flowHint.textContent=grid?(({en:'Full-screen page: laid out on the game\'s own page grid; box calibration is not used.',
+     if(!flowHint){flowHint=document.createElement('small');flowHint.dataset.flowHint='';flowHint.dataset.noI18n='';box.append(flowHint);}flowHint.hidden=!document.body.classList.contains('megulit-flow-page');
+     {const grid=document.body.classList.contains('megulit-flow-grid-page'),lang=document.documentElement.lang?.slice(0,2);flowHint.textContent=grid?(({en:'Full-screen page: laid out on the game\'s own page grid; box calibration is not used.',
      ja:'全画面ページ：ゲーム自身のレイアウトに合わせます。位置の校正は不要です。'})[lang]||'整页游戏：按游戏自己的版面逐行对齐，不用校准位置'):(({en:'Full-screen page: calibrate on the first line of a page.',ja:'全画面ページ：ページの最初の行で校正してください。'})[lang]||'整页游戏：请在一页的第一句时校准');
      }
     let state=box.querySelector('[data-game-style-state]');if(!state){state=document.createElement('small');state.dataset.gameStyleState='';box.append(state);}state.dataset.noI18n='';
@@ -301,13 +301,13 @@
      if(state.textContent!==info)state.textContent=info;
     state.dataset.error=String(['saveFailed','unmatched','timeout','unavailable','retrying','autoGaveUp'].includes(last.gameStyleState));state.title=last.gameStyleReason||'';
    }
-   const position=dialog.querySelector('[data-position-state]');if(position){position.dataset.noI18n='';const tp=window.__tomeTextPosition?.state?.()||{},label=t(!tp.source?'noSource':!tp.calibrated?'needMap':tp.following?'following':'ready');
+   const position=dialog.querySelector('[data-position-state]');if(position){position.dataset.noI18n='';const tp=window.__megulitTextPosition?.state?.()||{},label=t(!tp.source?'noSource':!tp.calibrated?'needMap':tp.following?'following':'ready');
     if(position.textContent!==label)position.textContent=label;}
    paintImports(dialog);
-   const history=dialog.querySelector('.tome-calibration-history');if(history){const title=history.querySelector('summary');if(title.textContent!==t('history'))title.textContent=t('history');
+   const history=dialog.querySelector('.megulit-calibration-history');if(history){const title=history.querySelector('summary');if(title.textContent!==t('history'))title.textContent=t('history');
     const list=history.querySelector('[data-calibration-history-list]'),signature=JSON.stringify([lang(),session.savedAt,session.history.map(h=>h.id)]);if(list.dataset.signature!==signature){
     list.dataset.signature=signature;list.replaceChildren();if(!session.history.length){const empty=document.createElement('small');empty.textContent=t('empty');
-    list.append(empty);}for(const [i,version]of session.history.entries()){const row=document.createElement('div');row.className='tome-calibration-version';const label=document.createElement('span');
+    list.append(empty);}for(const [i,version]of session.history.entries()){const row=document.createElement('div');row.className='megulit-calibration-version';const label=document.createElement('span');
     label.textContent=(i+1)+'. '+date(version.savedAt)+(version.savedAt===session.savedAt?' · '+t('current'):'');const button=document.createElement('button');button.type='button';
     button.textContent=t('restore');button.dataset.historyId=version.id;button.onclick=()=>restore(version.id);row.append(label,button);list.append(row);}}}
   }}finally{repainting=false;}
@@ -315,41 +315,41 @@
  const style=document.createElement('style');style.textContent=`
  .megulit-menu-header h3{flex-wrap:wrap!important;align-items:center!important;gap:4px 10px!important}
  [data-calibration-current]{flex:1;min-width:160px;font-size:11px!important;font-weight:400!important;letter-spacing:0;line-height:1.55;color:var(--theme-textSecondary,#aaa);overflow-wrap:anywhere}
- [data-calibration-current][data-preview=true]{color:var(--tome-picture-accent,var(--theme-primary,#e0495a))}
+ [data-calibration-current][data-preview=true]{color:var(--megulit-picture-accent,var(--theme-primary,#e0495a))}
  /* Window-sized containers never draw a focus ring (user, 2026-11-09): Alt+T is a keyboard action, so Chromium drew a
     light-blue focus-visible ring on a container as large as the reader window; the window only shows its hit regions,
     so the ring's top edge appeared as a blue line above the new-game tip, or above the menu dragged to the top. */
  html:focus,html:focus-visible,body:focus,body:focus-visible,dialog:focus,dialog:focus-visible,.sentence-window:focus,.sentence-window:focus-visible{outline:none!important}
- .tome-first-run{position:fixed;z-index:2147481000;left:50%;top:24px;transform:translateX(-50%);box-sizing:border-box;width:min(520px,calc(100vw - 32px));padding:14px 16px 12px;border-radius:14px;background:color-mix(in srgb,var(--theme-surface,#18181b) 94%,transparent);color:var(--theme-text,#eee);border:1px solid color-mix(in srgb,var(--theme-primary,#e0495a) 45%,transparent);box-shadow:none;font-size:13px;line-height:1.6}
- .tome-first-run b{display:block;margin-bottom:4px;font-size:14px}.tome-first-run p{margin:0 0 10px;color:var(--theme-textSecondary,#bbb)}
- .tome-first-run button{float:right;padding:5px 14px;border-radius:8px;border:0;background:var(--theme-primary,#e0495a);color:#fff;font:inherit;font-weight:600;cursor:pointer}
- .tome-game-style-sync{display:flex;flex-wrap:wrap;gap:8px;margin:8px 0 18px;padding:12px;border:1px solid var(--menu-border,#444);border-radius:12px}
- .tome-game-style-sync>label,.tome-game-style-sync>small{flex-basis:100%;margin:0!important;line-height:1.65}
- .tome-game-style-sync>button{margin:0!important;padding:7px 9px!important;font-size:12px!important}
- .tome-game-style-sync>button[data-game-style-sync]{border-color:var(--menu-accent)!important}
- [data-game-style-state][data-error=true]{color:var(--tome-picture-accent,#e6a56f)!important}
- .tome-calibration-imports{display:flex;flex-direction:column;gap:10px;margin:0 0 16px;padding:12px;border:1px solid var(--menu-border,#444);border-radius:12px}
- .tome-import-row{display:grid;grid-template-columns:1fr auto;gap:6px 8px;align-items:center}
- .tome-import-row>span{grid-column:1/-1;font-size:12.5px;font-weight:600}
- .tome-import-row>select{min-width:0;width:100%}
- .tome-import-row>button{margin:0!important;padding:6px 14px!important;font-size:12px!important}
- .tome-calibration-version{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px;padding:10px 0;border-top:1px solid var(--menu-border,#444)}
- .tome-calibration-version span{font-size:11.5px;font-variant-numeric:tabular-nums}
- .tome-calibration-version button{font-size:11.5px!important;margin:0!important}
+ .megulit-first-run{position:fixed;z-index:2147481000;left:50%;top:24px;transform:translateX(-50%);box-sizing:border-box;width:min(520px,calc(100vw - 32px));padding:14px 16px 12px;border-radius:14px;background:color-mix(in srgb,var(--theme-surface,#18181b) 94%,transparent);color:var(--theme-text,#eee);border:1px solid color-mix(in srgb,var(--theme-primary,#e0495a) 45%,transparent);box-shadow:none;font-size:13px;line-height:1.6}
+ .megulit-first-run b{display:block;margin-bottom:4px;font-size:14px}.megulit-first-run p{margin:0 0 10px;color:var(--theme-textSecondary,#bbb)}
+ .megulit-first-run button{float:right;padding:5px 14px;border-radius:8px;border:0;background:var(--theme-primary,#e0495a);color:#fff;font:inherit;font-weight:600;cursor:pointer}
+ .megulit-game-style-sync{display:flex;flex-wrap:wrap;gap:8px;margin:8px 0 18px;padding:12px;border:1px solid var(--menu-border,#444);border-radius:12px}
+ .megulit-game-style-sync>label,.megulit-game-style-sync>small{flex-basis:100%;margin:0!important;line-height:1.65}
+ .megulit-game-style-sync>button{margin:0!important;padding:7px 9px!important;font-size:12px!important}
+ .megulit-game-style-sync>button[data-game-style-sync]{border-color:var(--menu-accent)!important}
+ [data-game-style-state][data-error=true]{color:var(--megulit-picture-accent,#e6a56f)!important}
+ .megulit-calibration-imports{display:flex;flex-direction:column;gap:10px;margin:0 0 16px;padding:12px;border:1px solid var(--menu-border,#444);border-radius:12px}
+ .megulit-import-row{display:grid;grid-template-columns:1fr auto;gap:6px 8px;align-items:center}
+ .megulit-import-row>span{grid-column:1/-1;font-size:12.5px;font-weight:600}
+ .megulit-import-row>select{min-width:0;width:100%}
+ .megulit-import-row>button{margin:0!important;padding:6px 14px!important;font-size:12px!important}
+ .megulit-calibration-version{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px;padding:10px 0;border-top:1px solid var(--menu-border,#444)}
+ .megulit-calibration-version span{font-size:11.5px;font-variant-numeric:tabular-nums}
+ .megulit-calibration-version button{font-size:11.5px!important;margin:0!important}
  .megulit-cn-dialog footer{flex-wrap:wrap!important;gap:8px!important}
- body.megulit-ui-translation.tome-style-probing .sentence-window,body.megulit-ui-translation.tome-style-probing .megulit-native-mask{visibility:hidden!important}
+ body.megulit-ui-translation.megulit-style-probing .sentence-window,body.megulit-ui-translation.megulit-style-probing .megulit-native-mask{visibility:hidden!important}
  body.megulit-original-shown .sentence-window,body.megulit-original-shown .megulit-native-mask,body.megulit-original-shown #megulit-page-ahead{visibility:hidden!important}
  /* the Alt+T menu stays: it never shows the source line, and the player is looking at it while calibrating (2026-11-19: it blinked on every sample) */
  /* The probe reads the screen (visible-client), overlays included. The backlog lists the current line too, so with it
     open the probe matched the source text inside the log and moved MeguLit's text onto it, again on every retry. Hide
     every panel that can show Japanese text over the game while measuring (its glass window goes with it). */
- body.megulit-ui-translation.tome-style-probing :is(.tome-backlog,.megulit-selection-card,.lookup-tooltip){visibility:hidden!important}
+ body.megulit-ui-translation.megulit-style-probing :is(.megulit-backlog,.megulit-selection-card,.lookup-tooltip){visibility:hidden!important}
  `;document.head.append(style);
  let queued=false;const schedule=()=>{if(queued)return;queued=true;requestAnimationFrame(()=>{queued=false;paint();});};
  for(const event of ['input','change','pointerup'])document.addEventListener(event,e=>{if(e.target?.closest?.('.megulit-cn-dialog'))schedule();},true);
  new MutationObserver(()=>{if(document.querySelector('.megulit-cn-dialog:not([data-calibration-wired])'))schedule();}).observe(document.documentElement,{subtree:true,
   childList:true});
- addEventListener('tome-language-change',paint);window.__tomeStyleSyncPaint=paint;
+ addEventListener('megulit-language-change',paint);window.__megulitStyleSyncPaint=paint;
  b.calibrationState=()=>({key:session.key,savedAt:session.savedAt,preview:dirty(),saving:!!saving,aligning,history:session.history.length,state:last.gameStyleState});
  paint();send({type:'gameStyleProfileRequest'});
 })();

@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Layout-only adaptation for the statistics page. Preserve theme, type and icons.
 (function installStatsLayout(){
- 'use strict';if(window.__tomeStatsLayout)return;if(!document.documentElement){document.addEventListener('DOMContentLoaded',installStatsLayout,{once:true});return;}window.__tomeStatsLayout=true;
- const style=document.createElement('style');style.id='tome-statistics-layout';style.textContent=`
- .analytics-layout{container-type:inline-size;container-name:tome-analytics;box-sizing:border-box!important;width:100%!important;max-width:none!important;min-width:0!important;padding:clamp(12px,2.2vw,30px)!important;max-height:100dvh;overflow-y:auto!important;overflow-x:clip;scrollbar-gutter:stable;scrollbar-width:thin!important}
+ 'use strict';if(window.__megulitStatsLayout)return;if(!document.documentElement){document.addEventListener('DOMContentLoaded',installStatsLayout,{once:true});return;}window.__megulitStatsLayout=true;
+ const style=document.createElement('style');style.id='megulit-statistics-layout';style.textContent=`
+ .analytics-layout{container-type:inline-size;container-name:megulit-analytics;box-sizing:border-box!important;width:100%!important;max-width:none!important;min-width:0!important;padding:clamp(12px,2.2vw,30px)!important;max-height:100dvh;overflow-y:auto!important;overflow-x:clip;scrollbar-gutter:stable;scrollbar-width:thin!important}
  .analytics-layout :is(.layout-grid,.sidebar,.main-charts,.chart-grid,.stat-grid,.panel,.chart-panel,.heatmap-panel,.line-chart-wrapper,.bar-chart-wrapper,.donut-chart,.heatmap-wrapper,.heatmap-outer){min-width:0!important;box-sizing:border-box;max-width:100%}
  .analytics-layout .layout-grid{display:grid;grid-template-columns:minmax(220px,.7fr) minmax(0,2fr)!important;gap:clamp(12px,2vw,24px)!important;align-items:start}
  .analytics-layout .sidebar{display:grid;grid-template-columns:minmax(0,1fr);gap:16px;align-items:start}
@@ -39,16 +39,16 @@
  .analytics-layout::-webkit-scrollbar{width:7px!important;display:block!important}
  .analytics-layout .heatmap-clip::-webkit-scrollbar{height:6px!important;display:block!important}
  .analytics-layout::-webkit-scrollbar-thumb,.analytics-layout .heatmap-clip::-webkit-scrollbar-thumb{background:var(--theme-border,#444);border-radius:6px}
- @container tome-analytics (max-width:1050px){
+ @container megulit-analytics (max-width:1050px){
   .analytics-layout .layout-grid{grid-template-columns:minmax(0,1fr)!important}
   .analytics-layout .sidebar{grid-template-columns:repeat(auto-fit,minmax(min(100%,250px),1fr));gap:16px}
  }
- @container tome-analytics (max-width:620px){
+ @container megulit-analytics (max-width:620px){
   .analytics-layout .layout-grid,.analytics-layout .chart-grid{grid-template-columns:minmax(0,1fr)!important}
   .analytics-layout .filter-group{flex-basis:100%}
   .analytics-layout .title-group{gap:8px}
  }
- @container tome-analytics (max-width:360px){
+ @container megulit-analytics (max-width:360px){
   .analytics-layout .stat-grid{grid-template-columns:minmax(0,1fr)!important}
   .analytics-layout .donut-legend{flex-basis:100%}
  }

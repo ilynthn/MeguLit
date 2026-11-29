@@ -6,7 +6,7 @@
 (function install(){
  'use strict';const b=window.__megulitChinese;if(!b){document.addEventListener('DOMContentLoaded',install,{once:true});return;}if(b.textPosition)return;
  const send=m=>{try{window.__megulitTranslateRequest(JSON.stringify(m));}catch{}};
- const repaint=()=>window.__tomeStyleSyncPaint?.();
+ const repaint=()=>window.__megulitStyleSyncPaint?.();
  let identity='',map=null,last=null,lastAt=0,cal=null,following=false,applied='';
  // Engine units are pixels of the game's own canvas: a value far outside any canvas means the hook read something that
  // is not a coordinate (an early ISLAND build reported a pointer), and must never move the text box.
@@ -33,7 +33,7 @@
    const next={engine:c.engine,s,bx:target.inkLeft-s*c.x0,by:target.inkTop-s*c.y0,dx:target.inkLeft-prefs.x*target.width/100,dy:target.inkTop-prefs.y*target.height/100,cw:target.width,ch:target.height};
    if(!plausibleMap(next))return;map=next;if(options.persist!==false)send({type:'textPosMapSave',map:next,key:b.gameProfileKey?.()});repaint();return next;}
  };
- window.__tomeTextPosition=api;
+ window.__megulitTextPosition=api;
  const priorStatus=b.galStatus;b.galStatus=m=>{if(m.type==='gameClosed')api.resetSession('');else if(m.gameStarted||m.gameProcessId){const old=identity.split('|'),next=String(m.gameProcessId||old[0]||'')+'|'+String(m.gameStarted||old[1]||'');if(identity&&next!==identity)api.resetSession(next);identity=next;}return priorStatus?.(m);};
  // ISLAND (CS2) reports dialogue in its message texture: pages sit in 720-high slots of a tall texture (y 4364-4837
  // seen for one on-screen page), and the message layer is drawn about 63 px right and 8 px down on the 1280x720

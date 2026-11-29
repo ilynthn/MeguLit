@@ -6,7 +6,7 @@
    game; outside in-place mode the font's two short pieces were back. The rule now: every dash token, on every path, is one
    stroke across its whole box at mid height, 7 % of the size thick, joined to its neighbour; its glyph is not painted; the
    long-vowel mark ー is a letter and stays the font's.
-   #1119 regression: when a new unread sentence containing dashes arrives while body.tome-line-read / tome-line-color still
+   #1119 regression: when a new unread sentence containing dashes arrives while body.megulit-line-read / megulit-line-color still
    holds the previous read line's colour, pinning --megulit-dash-color to the initial computed colour froze the dash in the
    read colour after the sentence switched to unread. */
 const test = require('node:test');
@@ -44,19 +44,19 @@ const readStateHtml = `<!doctype html><html><head><meta charset="utf-8"><style>
   --megulit-gal-read-fill:currentColor;
   --megulit-gal-line-color:#ffffff;
 }
-body.tome-line-read .sentence-window:not(.tome-island-page){
+body.megulit-line-read .sentence-window:not(.megulit-island-page){
   --megulit-gal-color:var(--megulit-gal-read-color);
   --megulit-gal-fill:var(--megulit-gal-read-fill);
 }
-body.tome-line-color .sentence-window:not(.tome-island-page){
+body.megulit-line-color .sentence-window:not(.megulit-island-page){
   --megulit-gal-color:var(--megulit-gal-line-color);
   --megulit-gal-fill:currentColor;
 }
 .sentence-window{position:fixed;left:100px;bottom:20px;width:900px;height:150px}
 .sentence-text{font:32px/1.5 "MS Gothic",monospace;color:var(--megulit-gal-color);white-space:pre-wrap}
 .sentence-text .char-token{color:inherit;-webkit-text-fill-color:var(--megulit-gal-fill,currentColor)!important}
-body.megulit-gal-bound:is(.tome-line-read,.tome-line-color) .sentence-window:not(.tome-island-page) .sentence-text .char-token{color:var(--megulit-gal-color)!important}
-</style></head><body class="megulit-gal-bound megulit-game-style tome-line-read">
+body.megulit-gal-bound:is(.megulit-line-read,.megulit-line-color) .sentence-window:not(.megulit-island-page) .sentence-text .char-token{color:var(--megulit-gal-color)!important}
+</style></head><body class="megulit-gal-bound megulit-game-style megulit-line-read">
 <main><div class="sentence-window megulit-hook-reader"><div class="sentence-text"></div><div class="megulit-cn-row">x</div></div></main>
 <script>window.__megulitChinese={};</script><script>${code}</script></body></html>`;
 
@@ -180,7 +180,7 @@ test('unread dashes follow read/unread line colour changes instead of freezing i
     await sleep(300);
 
     const lineHtml = [...'――——──━ーあ'].map(c => `<span class="char-token">${c}</span>`).join('');
-    // 1. New unread sentence inserted while body.tome-line-read is still true from the previous read line,
+    // 1. New unread sentence inserted while body.megulit-line-read is still true from the previous read line,
     //    then read state clears to unread (white).
     await cdp.evaluate(`(() => { document.querySelector('.sentence-text').innerHTML = ${JSON.stringify(lineHtml)}; return 1; })()`);
     await cdp.evaluate(FRAME);
@@ -190,8 +190,8 @@ test('unread dashes follow read/unread line colour changes instead of freezing i
       if (t.dash) assert.equal(t.pinned, '', `currentColor dash must not pin --megulit-dash-color (${t.c})`);
     }
 
-    // Now the line switches to unread (tome-line-read removed).
-    await cdp.evaluate(`(() => { document.body.classList.remove('tome-line-read'); return 1; })()`);
+    // Now the line switches to unread (megulit-line-read removed).
+    await cdp.evaluate(`(() => { document.body.classList.remove('megulit-line-read'); return 1; })()`);
     await cdp.evaluate(FRAME);
     const afterUnread = await cdp.evaluate(STROKES);
     for (const t of afterUnread) {
@@ -199,9 +199,9 @@ test('unread dashes follow read/unread line colour changes instead of freezing i
       if (t.dash) assert.equal(t.pinned, '', `unread dash stays unpinned (${t.c})`);
     }
 
-    // 2. Per-pair container colour change (tome-island-page style, without mutating body or documentElement) flows via currentColor.
+    // 2. Per-pair container colour change (megulit-island-page style, without mutating body or documentElement) flows via currentColor.
     await cdp.evaluate(`(() => {
-      document.querySelector('.sentence-window').classList.add('tome-island-page');
+      document.querySelector('.sentence-window').classList.add('megulit-island-page');
       document.querySelector('.sentence-window').style.setProperty('--megulit-gal-color', 'rgb(120, 210, 255)');
       return 1;
     })()`);
@@ -212,22 +212,22 @@ test('unread dashes follow read/unread line colour changes instead of freezing i
       if (t.dash) assert.equal(t.pinned, '', `container-coloured dash stays unpinned (${t.c})`);
     }
     await cdp.evaluate(`(() => {
-      document.querySelector('.sentence-window').classList.remove('tome-island-page');
+      document.querySelector('.sentence-window').classList.remove('megulit-island-page');
       document.querySelector('.sentence-window').style.removeProperty('--megulit-gal-color');
       return 1;
     })()`);
 
-    // 3. Stale tome-line-read stays true, while per-line engine colour (tome-line-color) arrives as unread white.
+    // 3. Stale megulit-line-read stays true, while per-line engine colour (megulit-line-color) arrives as unread white.
     await cdp.evaluate(`(() => {
-      document.body.classList.add('tome-line-read');
-      document.body.classList.remove('tome-line-color');
+      document.body.classList.add('megulit-line-read');
+      document.body.classList.remove('megulit-line-color');
       document.querySelector('.sentence-text').innerHTML = ${JSON.stringify(lineHtml)};
       return 1;
     })()`);
     await cdp.evaluate(FRAME);
     await cdp.evaluate(`(() => {
       document.documentElement.style.setProperty('--megulit-gal-line-color', '#ffffff');
-      document.body.classList.add('tome-line-color');
+      document.body.classList.add('megulit-line-color');
       return 1;
     })()`);
     await cdp.evaluate(FRAME);
@@ -238,15 +238,15 @@ test('unread dashes follow read/unread line colour changes instead of freezing i
 
     // 4. Gradient transparent fill switching from read to unread also updates dashes via currentColor without pinning.
     await cdp.evaluate(`(() => {
-      document.body.classList.remove('tome-line-color');
-      document.body.classList.add('tome-line-read');
+      document.body.classList.remove('megulit-line-color');
+      document.body.classList.add('megulit-line-read');
       document.documentElement.style.setProperty('--megulit-gal-fill', 'transparent');
       document.documentElement.style.setProperty('--megulit-gal-read-fill', 'transparent');
       document.querySelector('.sentence-text').innerHTML = ${JSON.stringify(lineHtml)};
       return 1;
     })()`);
     await cdp.evaluate(FRAME);
-    await cdp.evaluate(`(() => { document.body.classList.remove('tome-line-read'); return 1; })()`);
+    await cdp.evaluate(`(() => { document.body.classList.remove('megulit-line-read'); return 1; })()`);
     await cdp.evaluate(FRAME);
     const afterGradientUnread = await cdp.evaluate(STROKES);
     for (const t of afterGradientUnread) {

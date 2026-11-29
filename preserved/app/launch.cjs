@@ -13,7 +13,7 @@ const { GameFonts, exePath } = require('./game-fonts.cjs');
 const { Library, Synopses } = require('./library.cjs');
 // A game whose hook delivered real text gets its home-page lamp confirmed (one program lookup per game process).
 const hookCheckedPids = new Set();
-function confirmHook(){const pid=Number(galNative?.state?.gameProcessId);if(!pid||hookCheckedPids.has(pid))return;hookCheckedPids.add(pid);exePath(pid).then(exe=>{if(exe&&library.verify(exe))broadcast('window.__tomeLibraryChanged?.()');}).catch(()=>{});}
+function confirmHook(){const pid=Number(galNative?.state?.gameProcessId);if(!pid||hookCheckedPids.has(pid))return;hookCheckedPids.add(pid);exePath(pid).then(exe=>{if(exe&&library.verify(exe))broadcast('window.__megulitLibraryChanged?.()');}).catch(()=>{});}
 const { createReadingResolver } = require('./reading.cjs');
 const { LocalLearning } = require('./learning-native.cjs');
 const {cleanLookup,lookupOptions,presets:lookupPresets}=require('./lookup-models.cjs');
@@ -32,7 +32,7 @@ const version = '3.0.0';
 const {engine:appPath,hiddenStartup} = require('./paths.cjs');
 const logPath = path.join(L.logs, 'startup.log');
 const statePath = path.join(L.cache, 'running.json');
-const injectScripts = ['ui-state.js','native-transport.js','taskbar-sync.js','interface-mode.js','game-style.js','game-profile.js','typewriter.js','ruby-layout.js','furigana.js','inject.js','settings.js','learning.js','learning-layout.js','gal.js','game-fonts-ui.js','menu-layout.js','lookup-layout.js','selection.js','island-source.js','island-page.js','hook-reader.js','wait-marker.js','hook-panel.js','v4.js','voice-layout.js','interaction.js','backlog.js','box-preview.js','polish.js','i18n.js','about.js','nav-shell.js','library.js','background.js','settings-tabs.js','anki-sync.js','stats-layout.js','difficulty.js','color-picker.js','ui-behavior.js','game-style-sync-ui.js','text-position.js'].map(name => 'try{\n'+fs.readFileSync(path.join(__dirname,name),'utf8')+'\n}catch(e){console.error('+JSON.stringify('[ToMe] '+name)+',e);try{window.__tomeScriptErrors=(window.__tomeScriptErrors||[]).concat('+JSON.stringify(name)+'+": "+e.message);}catch{}}').join('\n')+'\n'+localFontScript();
+const injectScripts = ['ui-state.js','native-transport.js','taskbar-sync.js','interface-mode.js','game-style.js','game-profile.js','typewriter.js','ruby-layout.js','furigana.js','inject.js','settings.js','learning.js','learning-layout.js','gal.js','game-fonts-ui.js','menu-layout.js','lookup-layout.js','selection.js','island-source.js','island-page.js','hook-reader.js','wait-marker.js','hook-panel.js','v4.js','voice-layout.js','interaction.js','backlog.js','box-preview.js','polish.js','i18n.js','about.js','nav-shell.js','library.js','background.js','settings-tabs.js','anki-sync.js','stats-layout.js','difficulty.js','color-picker.js','ui-behavior.js','game-style-sync-ui.js','text-position.js'].map(name => 'try{\n'+fs.readFileSync(path.join(__dirname,name),'utf8')+'\n}catch(e){console.error('+JSON.stringify('[ToMe] '+name)+',e);try{window.__megulitScriptErrors=(window.__megulitScriptErrors||[]).concat('+JSON.stringify(name)+'+": "+e.message);}catch{}}').join('\n')+'\n'+localFontScript();
 let nativeSnapshot={};try{nativeSnapshot=JSON.parse(fs.readFileSync(path.join(folder,'native-preferences.json'),'utf8'));}catch{}
 const uiStatePath=path.join(folder,'ui-state.json');
 function cleanUiState(values){const out={};let total=0;if(values&&typeof values==='object'&&!Array.isArray(values))for(const [key,value]of Object.entries(values)){if(!/^megulit-[\w.-]{1,80}$/.test(key)||/key|token|secret|password/i.test(key)||typeof value!=='string'||value.length>50000)continue;total+=value.length;if(total>500000)break;out[key]=value;}return out;}
@@ -216,7 +216,7 @@ async function injectPage(target) {
         case 'librarySteam':result=await library.findSteam();break;
         case 'libraryCheck':result=library.check(a.kind,a.value);break;
         case 'librarySettings':result=library.settings(a);break;
-        case 'libraryScan':result=await library.scan(p=>broadcast('window.__tomeLibraryProgress?.('+JSON.stringify(p)+')'));break;
+        case 'libraryScan':result=await library.scan(p=>broadcast('window.__megulitLibraryProgress?.('+JSON.stringify(p)+')'));break;
         case 'libraryManualAdd':result=library.manualAdd(a);break;case 'libraryRestore':result=await library.restore(a);break;
         case 'libraryLink':result=library.link(a.links);break;
         case 'librarySynopsis':result=await synopses.get(a);break;

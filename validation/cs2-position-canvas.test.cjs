@@ -14,7 +14,7 @@ function loadTextPosition(layout,source=read('web/reader/modules/text-position.j
  const b={previewed:[],galPreferences:()=>prefs,galLayoutInfo:()=>layout,previewGalPosition:v=>b.previewed.push(v)};
  /* the v1.4.16 file (regression guard below) reads the names before the rename (#1484) */
  const ctx={window:{__megulitChinese:b,MeguLitGameStyle:gs,devicePixelRatio:1,__megulitTranslateRequest(){},__tomoyoChinese:b,TomoyoGameStyle:gs,__tomoyoTranslateRequest(){}},/* @legacy-tomoyo */document:doc,getComputedStyle:()=>({getPropertyValue:()=>'',fontSize:'26px'}),Date,Math,Number,String,Map,JSON,Object};
- vm.runInNewContext(source,ctx);return {api:ctx.window.__tomeTextPosition,b};}
+ vm.runInNewContext(source,ctx);return {api:ctx.window.__megulitTextPosition||ctx.window.__tomeTextPosition/* @legacy-tomoyo: the v1.4.16 file names it the old way */,b};}
 
 test('an ISLAND line follows its canvas position without a calibration map',()=>{
  const {api,b}=loadTextPosition({clientWidth:1280,clientHeight:720});

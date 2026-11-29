@@ -52,7 +52,7 @@ test('Alt+T: locked with the running file for Sakura, the Ollama models to pick 
  const until=async(js,ms=60000)=>{const end=Date.now()+ms;while(Date.now()<end){if(await evaluate(js).catch(()=>false))return;await sleep(200);}throw new Error('timed out waiting for '+js);};
  await send('Page.addScriptToEvaluateOnNewDocument',{source:STUB});
  await send('Page.navigate',{url:`http://127.0.0.1:${web.address().port}/reader/index.html`});
- for(let i=0;i<240&&!await evaluate('!!window.__TOME_READER_READY__').catch(()=>false);i++)await sleep(250);
+ for(let i=0;i<240&&!await evaluate('!!window.__MEGULIT_READER_READY__').catch(()=>false);i++)await sleep(250);
  await evaluate(`window.__local={sakura:{managed:true,running:true,loaded:'Galtransl-v4-4B-2601-Q5_K_S.gguf',models:[],reachable:true},ollama:{managed:false,reachable:true,models:['llama3:8b','gemma2:9b'],loaded:'llama3:8b'},lmstudio:{managed:false,reachable:false,models:[],loaded:''}}`);
  await evaluate('window.__megulitChinese.galStatus({bound:true,interfaceMode:"translation"})');
  await evaluate('window.__megulitChinese.toggleGalMenu()');

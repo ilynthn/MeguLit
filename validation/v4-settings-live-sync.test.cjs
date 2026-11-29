@@ -107,7 +107,7 @@ test('v4.js live-syncs restoreV4Config to lookup audio, auto-speak, precapture, 
   },'');
   await tick();
   const field=k=>host.querySelector('[data-v4-key="'+k+'"]');
-  const spkSelects=()=>host.querySelectorAll('.tome-speaker-select');
+  const spkSelects=()=>host.querySelectorAll('.megulit-speaker-select');
   const afterLoad={
    volume:Number(field('aivisVolume').value),
    volumeOut:field('aivisVolume').closest('label').querySelector('output').textContent,
@@ -160,7 +160,7 @@ test('v4.js live-syncs restoreV4Config to lookup audio, auto-speak, precapture, 
    speakerOptions:spkSelects()[0].options.length,
    autoSpeak:field('aivisAutoSpeak').checked,
    deck:field('ankiDeck').value,
-   edgeHidden:host.querySelector('.tome-imm-edge').hidden,
+   edgeHidden:host.querySelector('.megulit-imm-edge').hidden,
    precaptureNull:window.__megulitChinese.precaptureReader()===null,
   };
 
@@ -284,7 +284,7 @@ test('v4.js handles empty speaker cache sync/reset, ignores invalid restoreV4Con
   const host=document.createElement('div');host.className='megulit-learning-panel';document.body.append(host);
   await tick();
   const field=k=>host.querySelector('[data-v4-key="'+k+'"]');
-  const spkSelects=()=>host.querySelectorAll('.tome-speaker-select');
+  const spkSelects=()=>host.querySelectorAll('.megulit-speaker-select');
   const detection=host.querySelector('.megulit-v4-immersion select');
   const afterLoad={
    speakerVal:field('aivisSpeaker').value,

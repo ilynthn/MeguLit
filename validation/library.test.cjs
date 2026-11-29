@@ -27,7 +27,7 @@ test('a saved Steam common path reaches manifest AppIDs and invalidates old nega
  assert.notEqual(offline.missing,true);
 });
 test('scanning updates canonical works, preserves manual settings, and never resurrects removed works',t=>{
- const root=fs.mkdtempSync(path.join(os.tmpdir(),'tome-library-'));t.after(()=>fs.rmSync(root,{recursive:true,force:true}));let db=openStore(root);db.prepare("INSERT INTO games(id,legacy_id,title,executable,removed_at) VALUES('deleted',6,'CLANNAD','C:\\Games\\clannad.exe',123)").run();db.prepare("INSERT INTO games(id,title,executable,original) VALUES('manual','Manual','C:\\Games\\manual.exe','{\"custom\":true}')").run();db.close();
+ const root=fs.mkdtempSync(path.join(os.tmpdir(),'megulit-library-'));t.after(()=>fs.rmSync(root,{recursive:true,force:true}));let db=openStore(root);db.prepare("INSERT INTO games(id,legacy_id,title,executable,removed_at) VALUES('deleted',6,'CLANNAD','C:\\Games\\clannad.exe',123)").run();db.prepare("INSERT INTO games(id,title,executable,original) VALUES('manual','Manual','C:\\Games\\manual.exe','{\"custom\":true}')").run();db.close();
  assert.deepEqual(reconcile(root,[{mediaId:6,title:'CLANNAD',exe:'C:\\Games\\clannad.exe'},{title:'Manual renamed',exe:'C:\\Games\\manual.exe',cover:'cover.png'},{title:'New game',exe:'C:\\Games\\new.exe'}]),{added:1,updated:1});db=openStore(root);try{assert.equal(games(db,root).length,2);assert(!games(db,root).some(g=>g.title==='CLANNAD'));assert.equal(JSON.parse(db.prepare("SELECT original FROM games WHERE id='manual'").get().original).custom,true);}finally{db.close();}
 });
 test('refresh preserves a user-edited game name, cover and Japanese locale override',t=>{

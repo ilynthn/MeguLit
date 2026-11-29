@@ -30,7 +30,7 @@ function fixture(t,prefs={}){
  hook.trace=()=>{};hook.send=()=>{};t.after(()=>hook.stop());
  const box={nvl:false,same:false,x0:120,y0:540,x1:1000,y1:540,size:28,sw:1280,sh:720,count:0};
  /* the colour the line is shown in: the per-line colour when one is set, else the paint from the settings (gal.js --megulit-gal-color) */
- const shown=()=>classes.has('tome-line-color')?vars.get('--megulit-gal-line-color'):ctx.MeguLitGameStyle.paintFor(ctx.MeguLitGameStyle.clean(preferences),false,'').color;
+ const shown=()=>classes.has('megulit-line-color')?vars.get('--megulit-gal-line-color'):ctx.MeguLitGameStyle.paintFor(ctx.MeguLitGameStyle.clean(preferences),false,'').color;
  return {b,preferences,learned,shown,setUser:(n,c)=>{user={...user,[n]:c};},
   source(text){now+=1000;hook.source({text,sourceName:'KiriKiriZ',origin:'live'},'');},
   draw(line,color,phase='begin'){hook.pageLine({type:'hookEngineLine',engine:'krkr',line,phase,...box,...(color?{color}:{})});},
@@ -120,7 +120,7 @@ test('Alt+T: picking a text colour marks it as the user\'s; other edits and a ca
  const temp=fs.mkdtempSync(path.join(os.tmpdir(),'megulit-colour-altt-'));const cdp=await startEdge(path.join(temp,'edge'));
  t.after(async()=>{await cdp.stop();server.close();await sleep(300);try{fs.rmSync(temp,{recursive:true,force:true});}catch{}});
  await cdp.send('Page.navigate',{url:`http://127.0.0.1:${server.address().port}/reader/index.html`});
- let ready=false;for(let i=0;i<160&&!ready;i++){await sleep(250);ready=await cdp.evaluate('!!window.__TOME_READER_READY__').catch(()=>false);}
+ let ready=false;for(let i=0;i<160&&!ready;i++){await sleep(250);ready=await cdp.evaluate('!!window.__MEGULIT_READER_READY__').catch(()=>false);}
  assert.ok(ready,'reader loaded');
  const source=()=>cdp.evaluate('window.__megulitChinese.galPreferences().colorSource');
  const edit=(name,value)=>cdp.evaluate(`(()=>{const f=document.querySelector('.megulit-cn-dialog [name=${name}]');f.value=${JSON.stringify(value)};f.dispatchEvent(new Event('input',{bubbles:true}));f.dispatchEvent(new Event('change',{bubbles:true}));return 1;})()`);

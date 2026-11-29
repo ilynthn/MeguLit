@@ -30,7 +30,8 @@ class Settings{
   atomic(file,{...libraryForSave(file),scriptTranslation:enabled});
  }
  ui(){return readJSON(path.join(this.root,'data','ui-state.json'));}
- uiObject(name,fallback){try{return {...fallback,...JSON.parse(this.ui()[name]||'{}')};}catch{return {...fallback};}}
+ /* the renamed keys are filled from the old ones first (ui-state-keys.cjs), so a file written by an older MeguLit reads the same */
+ uiObject(name,fallback){try{return {...fallback,...JSON.parse(require('./ui-state-keys.cjs').upgradeUiState(this.ui())[name]||'{}')};}catch{return {...fallback};}}
  read(scope,profile='',libraryConfig){
   if(gameScopes.has(scope)){
     // Text style for works without saved settings comes from the global preset edited here (E215), not from the live
@@ -49,9 +50,9 @@ class Settings{
   if(v4Scopes.has(scope))return cleanV4(readJSON(this.file('v4-preferences.json')));
   if(nativeScopes.has(scope))return {...nativeDefaults,...readJSON(this.file('native-preferences.json'))};
   if(['translation','dictionary'].includes(scope))return {enabled:true,provider:'google',contextEnabled:true,scriptTranslation:true,scriptColdRun:true,contextLines:40,contextTokens:3000,memoryComplete:false,memoryTokens:600,localContext:'auto',contextPrice:0,learnerLanguage:'zh',readingEngine:'sudachi',reviewEngine:'machine',...cleanPreferences(readJSON(this.file('preferences.json')))};
-  if(scope==='background')return this.uiObject('tome-background',backgroundDefaults);
+  if(scope==='background')return this.uiObject('megulit-background',backgroundDefaults);
   if(scope==='panels'){
-    const value=this.uiObject('tome-menu-background',{...panelDefaults,surfaces:{menu:'image',log:'image',card:'image'}});value.panels={...value.panels};
+    const value=this.uiObject('megulit-menu-background',{...panelDefaults,surfaces:{menu:'image',log:'image',card:'image'}});value.panels={...value.panels};
     for(const panel of ['menu','log','card'])value.panels[panel]={...panelDefaults,...Object.fromEntries(Object.keys(panelDefaults).map(k=>[k,value[k]??panelDefaults[k]])),...value.panels[panel]};return value;
   }
   if(scope==='online')return {relayUrl:'',leaderboardEnabled:false,leaderboardName:'',leaderboardShareGames:false,...readJSON(path.join(this.folder,'online.json'))};
@@ -117,7 +118,8 @@ class Settings{
     if(scope==='translation'){const profiles=readJSON(this.file('translation-profiles.json'));profiles[next.provider]=Object.fromEntries(['baseUrl','model','region','deeplTier'].filter(key=>Object.hasOwn(cleaned,key)).map(key=>[key,cleaned[key]]));atomic(this.file('translation-profiles.json'),profiles);}
   }
   else if(scope==='background'||scope==='panels'){
-    const ui=this.ui();ui[scope==='background'?'tome-background':'tome-menu-background']=JSON.stringify(next);atomic(path.join(this.root,'data','ui-state.json'),ui);
+    const ui=this.ui(),name=scope==='background'?'background':'menu-background';ui['megulit-'+name]=ui['tome-'+name]=JSON.stringify(next); // @legacy-tomoyo: an older MeguLit reads tome-…
+    atomic(path.join(this.root,'data','ui-state.json'),ui);
   }else if(scope==='online'){
     /* E377: nickname through the leaderboard filter, relay address https (http only for localhost) */
     if(Object.hasOwn(values,'leaderboardName')&&next.leaderboardName!==''){const checked=require('./leaderboard.cjs').cleanName(next.leaderboardName);if(!checked.ok)throw Error('LEADERBOARD_'+checked.error);next.leaderboardName=checked.name;}

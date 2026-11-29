@@ -172,7 +172,7 @@ class Library{
    if((!g.engine||g.engine.generic)&&!vn){if(!lookupFailed)this.state.notGal[rootKey]=stamp;continue;}delete this.state.notGal[rootKey];
    const old=known.get(g.dir.toLowerCase())||{};const key=crypto.createHash('sha1').update(g.dir.toLowerCase()).digest('hex').slice(0,16);
    let cover=old.cover&&fs.existsSync(old.cover)?old.cover:'';
-   if(!cover){const target=path.join(this.coverDir,'tome-'+key+'.jpg');
+   if(!cover){const target=path.join(this.coverDir,'megulit-'+key+'.jpg');
     if(c.cover){try{fs.copyFileSync(c.cover,target);cover=target;}catch{}}
     else if(vn?.cover&&await download(vn.cover,target))cover=target;}
    games.push({key,source:c.source,appid:c.appid||null,title:c.source==='steam'?c.title:(vn?.title||names[0]),names:[...new Set([...names,vn?.title].filter(Boolean))],dir:g.dir,exe:g.exe,engine:g.engine?.name||'',

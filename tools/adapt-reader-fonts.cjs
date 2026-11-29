@@ -10,7 +10,7 @@ function adapt(name,text){
  if(name==='game-fonts-ui'){
   const from=text.indexOf('   const list=fontsOf(lang);'),to=text.indexOf('   const want=',from);
   if(from<0||to<0)throw Error('FONT_OPTIONS_ANCHOR');
-  text=text.slice(0,from)+String.raw`   const ui=window.__tomeI18n?.get?.()||document.documentElement.lang.slice(0,2);
+  text=text.slice(0,from)+String.raw`   const ui=window.__megulitI18n?.get?.()||document.documentElement.lang.slice(0,2);
    const notes=({
     zh:{sans:'系统字体 · 黑体',serif:'系统字体 · 明朝／衬线',mono:'系统字体 · 等宽',round:'圆润字形',inherit:'跟随正文',patch:'《素晴日》汉化字体',original:'游戏字体',optional:'需本机安装',bundled:'MeguLit 自带 · 无需安装'},
     en:{sans:'System font · sans-serif',serif:'System font · serif',mono:'System font · monospace',round:'Rounded',inherit:'Follow body text',patch:'Subahibi Chinese patch font',original:'Game font',optional:'Requires installation',bundled:'Bundled with MeguLit · no install needed'},
@@ -67,9 +67,9 @@ function adapt(name,text){
   return replace(text,'layoutInfo ? layoutInfo.readerWidth/(Number(window.devicePixelRatio)||1)', 'layoutInfo ? (layoutInfo.clientWidth>0?layoutInfo.clientWidth*preferences.width/100:layoutInfo.readerWidth)/(Number(window.devicePixelRatio)||1)');
  }
  if(name==='hook-reader'||name==='island-page')return replace(text,"span.className='char-token';",String.raw`span.className=/^\p{Script=Latin}$/u.test(c)?'char-token megulit-latin':'char-token';`);
- if(name==='typewriter')return replace(text,"span.className='tome-translation-char';span.textContent=character",String.raw`span.className=/^\p{Script=Latin}$/u.test(character)?'tome-translation-char megulit-latin':'tome-translation-char';span.textContent=character`);
- if(name==='inject')return replace(text,'else { window.TomeTypewriter?.stop(output); delete output.dataset.tomeTyping; output.textContent = text; }',String.raw`else {
-      window.TomeTypewriter?.stop(output); delete output.dataset.tomeTyping;
+ if(name==='typewriter')return replace(text,"span.className='megulit-translation-char';span.textContent=character",String.raw`span.className=/^\p{Script=Latin}$/u.test(character)?'megulit-translation-char megulit-latin':'megulit-translation-char';span.textContent=character`);
+ if(name==='inject')return replace(text,'else { window.MeguLitTypewriter?.stop(output); delete output.dataset.megulitTyping; output.textContent = text; }',String.raw`else {
+      window.MeguLitTypewriter?.stop(output); delete output.dataset.megulitTyping;
       const parts=text.split(/(\p{Script=Latin}+)/u);
       output.replaceChildren(...parts.map((part,index)=>{
         if(index%2===0)return part;

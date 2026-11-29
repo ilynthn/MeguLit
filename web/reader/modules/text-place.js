@@ -20,28 +20,28 @@
   let cnBelow = { key: null, below: false }; const UNMATCHED_MS = 400;
   let on = false, line = null, frame = 0, lastGeom = '', anchor = null, anchorLine = '', anchorLimit = NaN, anchorMode = true, drawnByGame = '', drawnHiding = false, drawnEmbedded = 0, pageOwn = false, page = null; const clones = new Map();
   const style = document.createElement('style');
-  const inline = 'html body.megulit-inline-translation:not(.megulit-place-game-drawn):not(.megulit-readonly-hook) .sentence-window.megulit-hook-reader:not(.megulit-place-window):not(.tome-island-page)';
+  const inline = 'html body.megulit-inline-translation:not(.megulit-place-game-drawn):not(.megulit-readonly-hook) .sentence-window.megulit-hook-reader:not(.megulit-place-window):not(.megulit-island-page)';
   style.textContent = [
     'html body .sentence-window.megulit-dialogue-band{box-sizing:border-box!important;position:fixed!important;display:block!important;padding:var(--megulit-band-ruby-room,0px) 0 0!important;background:none!important;overflow:hidden!important;text-align:left!important;font-size:calc(var(--megulit-gal-jp-size,26px) * var(--megulit-band-fit,1))!important;line-height:var(--megulit-dialogue-pitch,1.6)!important}',
     'html body .sentence-window.megulit-dialogue-band .sentence-text,html body .sentence-window.megulit-dialogue-band .megulit-cn-row:not([hidden]){position:static!important;text-indent:0!important;white-space:normal!important;overflow-wrap:anywhere!important;line-break:strict!important}',
     'html body .sentence-window.megulit-dialogue-band .sentence-text{font-size:inherit!important;line-height:inherit!important}',
     'html body .sentence-window.megulit-dialogue-band .megulit-cn-output{font-size:calc(var(--megulit-gal-cn-size,20px) * var(--megulit-band-fit,1))!important}',
-    'html body .megulit-dialogue-band :is(.megulit-old-line,.tome-page-lines){display:none!important}',
+    'html body .megulit-dialogue-band :is(.megulit-old-line,.megulit-page-lines){display:none!important}',
     'body.megulit-placed .sentence-window.megulit-place-window{left:0!important;top:0!important;right:auto!important;bottom:auto!important;width:100vw!important;height:100vh!important;max-height:none!important;margin:0!important;padding:0!important;background:none!important;border:0!important;box-shadow:none!important;outline:0!important;backdrop-filter:none!important;overflow:visible!important;transform:none!important;pointer-events:none}',
     'body.megulit-placed .sentence-window.megulit-place-window::before,body.megulit-placed .sentence-window.megulit-place-window::after{display:none!important}',
-    'body.megulit-placed .tome-box-deco,body.megulit-placed .sentence-window:not(.megulit-place-window){display:none!important}',
+    'body.megulit-placed .megulit-box-deco,body.megulit-placed .sentence-window:not(.megulit-place-window){display:none!important}',
     'body.megulit-placed .megulit-place-window .sentence-text{position:absolute!important;left:0!important;top:0!important;width:100vw!important;height:100vh!important;margin:0!important;padding:0!important;transform:none!important;overflow:visible!important}',
     'body.megulit-native-cells .megulit-place-window .char-token.megulit-native-cell,body.megulit-placed .megulit-place-window .sentence-text.megulit-native-sentence{opacity:0!important}',
-    'body.megulit-placed .megulit-place-window .tome-page-lines{display:none!important}',
+    'body.megulit-placed .megulit-place-window .megulit-page-lines{display:none!important}',
     /* 2026-11-21 (ファタ two-row page: every placed row 11 px under its box): the reader's line-height margin (gal.js, a more specific
        selector) moved the full-window sentence off the surface's top; a placed page's sentence sits exactly at 0,0 */
     'html body.megulit-placed .sentence-window.megulit-place-window .sentence-text:not(#megulit-x){margin:0!important;top:0!important;left:0!important}',
-    '.megulit-anchor-window.megulit-anchor-center .sentence-text,.megulit-anchor-window.megulit-anchor-center .megulit-cn-row,.megulit-anchor-window.megulit-anchor-center .megulit-cn-output,.megulit-anchor-window.megulit-anchor-center .tome-page-lines{text-align:center!important;text-align-last:center!important}',
+    '.megulit-anchor-window.megulit-anchor-center .sentence-text,.megulit-anchor-window.megulit-anchor-center .megulit-cn-row,.megulit-anchor-window.megulit-anchor-center .megulit-cn-output,.megulit-anchor-window.megulit-anchor-center .megulit-page-lines{text-align:center!important;text-align-last:center!important}',
     '.megulit-anchor-window .sentence-text{position:relative;scale:var(--megulit-anchor-scale,none)}',
     'body.megulit-place-gone .sentence-window.megulit-hook-reader,body.megulit-place-gone .sentence-window.megulit-hook-reader *{opacity:0!important;visibility:hidden!important}', /* 2026-11-20 (CHAOS;CHILD: the game cleared its text at a scene change, the old line stayed): gone with the game's line until the next one */
-    '.megulit-anchor-window .tome-page-lines{opacity:.6;position:absolute;left:0;right:0;bottom:100%}',
-    '.megulit-anchor-window.megulit-page-fresh .tome-page-lines{display:none!important}',
-    '.megulit-anchor-window.megulit-page-fresh:not(.megulit-anchor-center) .tome-page-lines{display:none!important}',
+    '.megulit-anchor-window .megulit-page-lines{opacity:.6;position:absolute;left:0;right:0;bottom:100%}',
+    '.megulit-anchor-window.megulit-page-fresh .megulit-page-lines{display:none!important}',
+    '.megulit-anchor-window.megulit-page-fresh:not(.megulit-anchor-center) .megulit-page-lines{display:none!important}',
     '.megulit-anchor-window.megulit-game-rows .sentence-text{white-space:nowrap!important}' +
     '.megulit-anchor-window.megulit-rows-predicted .sentence-text{white-space:normal!important;max-width:var(--megulit-centre-width)!important;margin-left:auto!important;margin-right:auto!important}', /* a line on the game's rows breaks where the game broke it, nowhere else */ /* dialogue lines never carry the dimmed page above them (2026-11-20 user: the old lines covered the screen) */
     'body.megulit-placed .megulit-place-window .megulit-ruby-base{position:absolute!important;display:block!important;margin:0!important;padding:0!important}',
@@ -53,7 +53,7 @@
     'body.megulit-place-garbled .sentence-window.megulit-hook-reader{visibility:hidden!important}', /* a broken copy of the game's Japanese line: the game's own text is drawn instead */
     /* fallback (the game drew its line blank but said nowhere where): the reader keeps its own place, without any plate */
     'body.megulit-place-fallback .sentence-window.megulit-hook-reader,body.megulit-place-fallback .sentence-window.megulit-hook-reader .megulit-cn-row,body.megulit-place-game-drawn .sentence-window.megulit-hook-reader,body.megulit-place-game-drawn .sentence-window.megulit-hook-reader .megulit-cn-row{background:none!important;border-color:transparent!important;box-shadow:none!important;backdrop-filter:none!important}',
-    'body.megulit-place-fallback .sentence-window.megulit-hook-reader::before,body.megulit-place-fallback .sentence-window.megulit-hook-reader::after,body.megulit-place-fallback .tome-box-deco,body.megulit-place-game-drawn .sentence-window.megulit-hook-reader::before,body.megulit-place-game-drawn .sentence-window.megulit-hook-reader::after,body.megulit-place-game-drawn .tome-box-deco{display:none!important}',
+    'body.megulit-place-fallback .sentence-window.megulit-hook-reader::before,body.megulit-place-fallback .sentence-window.megulit-hook-reader::after,body.megulit-place-fallback .megulit-box-deco,body.megulit-place-game-drawn .sentence-window.megulit-hook-reader::before,body.megulit-place-game-drawn .sentence-window.megulit-hook-reader::after,body.megulit-place-game-drawn .megulit-box-deco{display:none!important}',
     /* the game still draws this line itself (core/overlay-placement.cjs `visible`, an unarmed page): the reader stays in its
        own window, Japanese on top (clickable for lookups) and the translation under it, but never on a plate (2026-11-16 user:
        no plate behind any MeguLit text). Only a placed page whose places do not hold the line yet hides its Japanese. */
@@ -153,7 +153,7 @@
     appliedOffset = {x:offX / cwc * 100, y:offY / chc * 100};
     const inlineTranslation = pr.translationInline && win.matches(inline);
     const tokenBounds = () => {
-      const rects = [...sentence.querySelectorAll('.char-token')].filter(t => !t.closest('.tome-page-lines')).map(t => t.getBoundingClientRect()).filter(r => r.width > 0);
+      const rects = [...sentence.querySelectorAll('.char-token')].filter(t => !t.closest('.megulit-page-lines')).map(t => t.getBoundingClientRect()).filter(r => r.width > 0);
       return rects.length ? [Math.min(...rects.map(r => r.left)), Math.max(...rects.map(r => r.right))] : null;
     };
     /* 2026-11-28 (アオイトリ（青鸟）: a one-row line wider than the reader box): a centred line on the game's rows is not broken where
@@ -521,7 +521,7 @@
   /* the reader's current line, as the placement compares it (blanks out) */
   function readerLine() {
     const sentence = target()?.querySelector('.sentence-text:not(.megulit-old-line)');
-    return sentence ? [...sentence.querySelectorAll('.char-token')].filter(t => !t.closest('.tome-page-lines') && !t.hasAttribute('data-megulit-leading-space') && !blank(t.textContent)).map(t => t.textContent).join('') : '';
+    return sentence ? [...sentence.querySelectorAll('.char-token')].filter(t => !t.closest('.megulit-page-lines') && !t.hasAttribute('data-megulit-leading-space') && !blank(t.textContent)).map(t => t.textContent).join('') : '';
   }
   /* one switch for "the game's own line is on screen, the reader's Japanese stays out": a line the game draws while MeguLit is hiding
      (line model, `hiding`), or a page the layer does not hide (page model, pageOwn). 2026-11-19 (user, 沙耶の唄 1.4.17: the first
@@ -602,7 +602,7 @@
   }
   /* put a sentence's character tokens on their boxes (boxes[j] for the j-th shown token; a missing box = not drawn yet) */
   function layout(sentence, boxes, geom, visible = boxes.length, nativeCells = null) {
-    const tokens = [...sentence.querySelectorAll('.char-token')].filter(t => !t.closest('.tome-page-lines'));
+    const tokens = [...sentence.querySelectorAll('.char-token')].filter(t => !t.closest('.megulit-page-lines'));
     const shown = tokens.filter(t => !t.hasAttribute('data-megulit-leading-space') && !blank(t.textContent));
     const size = glyphSize(shown, boxes);
     for (const t of tokens) if (!shown.includes(t)) t.classList.add('megulit-unplaced');
@@ -790,7 +790,7 @@
       let node = src.__megulitShown;
       if (!node || node.parentElement !== win || node.querySelectorAll('.megulit-ruby-base').length !== bases) {
         node?.remove(); node = src.cloneNode(true); node.__megulitText = src.__megulitText; node.__megulitAt = src.__megulitAt; src.__megulitShown = node;
-        node.classList.add('megulit-old-line'); node.removeAttribute('data-sequence'); for (const t of node.querySelectorAll('.tome-typewriter-pending')) t.classList.remove('tome-typewriter-pending'); for (const t of node.querySelectorAll('.tome-page-lines,.tome-inline-wait')) t.remove();
+        node.classList.add('megulit-old-line'); node.removeAttribute('data-sequence'); for (const t of node.querySelectorAll('.megulit-typewriter-pending')) t.classList.remove('megulit-typewriter-pending'); for (const t of node.querySelectorAll('.megulit-page-lines,.megulit-inline-wait')) t.remove();
         win.append(node);
       }
       keep.add(node);
@@ -869,7 +869,7 @@
     const counts = []; let cur = 0;
     shown.forEach((t, j) => { const r = rows.rowOf[j]; if (r >= 0) cur = r; counts[cur] = (counts[cur] || 0) + jpWeight(t.textContent); });
     const filled = counts.filter(Boolean), total = filled.reduce((a, c) => a + c, 0);
-    const chars = [...out.querySelectorAll('.tome-translation-char')], text = chars.map(c => c.textContent).join('');
+    const chars = [...out.querySelectorAll('.megulit-translation-char')], text = chars.map(c => c.textContent).join('');
     const ready = out.dataset.state === 'ready' && chars.length >= filled.length * 2 && text.length === chars.length;
     const shares = []; let acc = 0; for (let i = 0; i < filled.length - 1; i++) { acc += filled[i]; shares.push(acc / total); }
     const want = new Set(ready && filled.length >= 2 ? cnSplit(text, shares).map(i => chars[i]) : []);
@@ -949,7 +949,7 @@
        the game cleared this line (textPlace gone, an engine that reports its clear) and the reader already shows the next one before
        its placement: the cleared line is the anchor only, never matched against the reader's text */
     if (goneText && [...String(line.text)].filter(c => !blank(c)).join('') === goneText) { document.body.classList.remove('megulit-place-garbled'); if (anchorMode && anchor) { release(true); pin(win, sentence); } return; }
-    const tokens = [...sentence.querySelectorAll('.char-token')].filter(t => !t.closest('.tome-page-lines'));
+    const tokens = [...sentence.querySelectorAll('.char-token')].filter(t => !t.closest('.megulit-page-lines'));
     const shown = tokens.filter(t => !t.hasAttribute('data-megulit-leading-space') && !blank(t.textContent));
     const readerText = shown.map(t => t.textContent).join(''), placeText = [...line.text].filter(c => !blank(c)).join('');
     /* map the reader's characters onto the record (the record may carry a speaker or more before the reader's text) */

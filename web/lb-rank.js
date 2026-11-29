@@ -2,7 +2,7 @@
 /* 2026-11-12 转职 on the leaderboard: the relay reports each reader's level and element; your own row is filled in
    from this PC when the relay has not caught up yet (before your next submission). Read-only. */
 import {readerLevel,rankTitle,SCHOOLS,elementName} from './reader-class.js';
-const call=(action,params={})=>{const req={request:{action,...params}};if(window.__TOME_TEST_TRANSPORT__)return window.__TOME_TEST_TRANSPORT__('service',req);const n=window.__TAURI_INTERNALS__?.invoke;return n?n('service',req):Promise.reject(Error('DESKTOP_REQUIRED'));};
+const call=(action,params={})=>{const req={request:{action,...params}};if(window.__MEGULIT_TEST_TRANSPORT__)return window.__MEGULIT_TEST_TRANSPORT__('service',req);const n=window.__TAURI_INTERNALS__?.invoke;return n?n('service',req):Promise.reject(Error('DESKTOP_REQUIRED'));};
 let cache=null,at=0,busy=null;
 async function mine(){
  if(cache&&Date.now()-at<30000)return cache;if(busy)return busy;

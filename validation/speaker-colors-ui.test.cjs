@@ -25,7 +25,7 @@ function stub(){return `<script>(${function(){
 
 async function waitFor(cdp,condition,timeout=8000){const end=performance.now()+timeout;do{if(await cdp.evaluate(condition).catch(()=>false))return;await sleep(50);}while(performance.now()<end);assert.fail(condition+' did not become true');}
 const text=cdp=>cdp.evaluate(`(()=>{const b=document.querySelector('${box}');return b?{state:b.dataset.state,say:b.querySelector('.mg-speakers-say').hidden?'':b.querySelector('.mg-speakers-say').textContent,rows:[...b.querySelectorAll('.mg-speaker')].map(r=>({name:r.dataset.name,color:r.querySelector('input').value,reset:getComputedStyle(r.querySelector('[data-act=reset]')).visibility==='visible',change:r.querySelector('[data-act=change]').textContent}))}:null;})()`);
-const lineColor=cdp=>cdp.evaluate(`document.body.classList.contains('tome-line-color')?getComputedStyle(document.documentElement).getPropertyValue('--megulit-gal-line-color').trim():''`);
+const lineColor=cdp=>cdp.evaluate(`document.body.classList.contains('megulit-line-color')?getComputedStyle(document.documentElement).getPropertyValue('--megulit-gal-line-color').trim():''`);
 const status=(cdp,speakers)=>cdp.evaluate(`window.__megulitChinese.gameStyleStatus({type:'gameStyleStatus',gameStyleState:'speakers',gameStyleKey:'${KEY}',gameStyleSpeakers:${JSON.stringify(speakers)}})`);
 async function shot(cdp,name){const dir=process.env.MEGULIT_SPEAKER_SHOTS;if(!dir)return;await cdp.evaluate(`document.querySelector('${box}')?.scrollIntoView({block:'center'})`);await waitFor(cdp,`(()=>{const p=document.querySelector("${menu}");return !!p&&getComputedStyle(p).opacity==="1"&&!p.dataset.surfacePending&&document.querySelector("${box}").getBoundingClientRect().height>0;})()`);await sleep(400);const r=await cdp.send('Page.captureScreenshot',{format:'png'});fs.mkdirSync(dir,{recursive:true});fs.writeFileSync(path.join(dir,name+'.png'),Buffer.from(r.data,'base64'));}
 
@@ -39,7 +39,7 @@ test('分角色: listed with the game\'s colours, an honest note for a work that
   await cdp.send('Emulation.setDeviceMetricsOverride',{width:1280,height:720,deviceScaleFactor:1,mobile:false});
   await cdp.send('Emulation.setEmulatedMedia',{features:[{name:'prefers-reduced-motion',value:'reduce'}]});
   const url=`http://127.0.0.1:${server.address().port}/reader/index.html`;await cdp.send('Page.navigate',{url});
-  await waitFor(cdp,'!!window.__TOME_READER_READY__&&!!window.__megulitChinese?.speakerColorsReceived',20000);
+  await waitFor(cdp,'!!window.__MEGULIT_READER_READY__&&!!window.__megulitChinese?.speakerColorsReceived',20000);
   await cdp.evaluate(`(()=>{const f=document.createElement('div');f.style.cssText='position:fixed;inset:0;z-index:-2147483647;pointer-events:none;background:linear-gradient(160deg,#3b2a35,#14161d)';document.body.prepend(f);
    const b=window.__megulitChinese;window.__megulitMode.set('translation');b.galStatus({bound:true,interfaceMode:'translation'});
    b.galLayout({clientX:0,clientY:0,clientWidth:innerWidth,clientHeight:innerHeight,surfaceWidth:innerWidth,surfaceHeight:innerHeight});})()`);
@@ -95,7 +95,7 @@ test('分角色: listed with the game\'s colours, an honest note for a work that
   assert.equal(await lineColor(cdp),AYAME);
 
   /* the language follows the reader */
-  await cdp.evaluate(`window.__tomeI18n?.set?.('ja');dispatchEvent(new Event('tome-language-change'))`);
+  await cdp.evaluate(`window.__megulitI18n?.set?.('ja');dispatchEvent(new Event('megulit-language-change'))`);
   assert.equal(await cdp.evaluate(`document.querySelector('${box} .mg-speakers-head').textContent`),'キャラ別');
  }finally{
   await cdp?.stop();server.closeAllConnections();await new Promise(r=>server.close(r));

@@ -24,7 +24,7 @@ const CN = ['「果然……好女人要有的是，', '「果然……好女人
     for (const [i, content] of modules.entries()) { await page.addScriptTag({ content }); if (i === 2) await page.evaluate(() => { const b = window.__megulitChinese; b.galStatus = () => {}; b.options = () => ({}); }); }
     const r = await page.evaluate(async ({ STAGES, CN }) => {
       const b = window.__megulitChinese, sleep = ms => new Promise(f => setTimeout(f, ms)), cn = () => document.querySelector('.megulit-hook-reader .megulit-cn-output')?.textContent || '';
-      window.TomeTypewriter.configure({ enabled: false });
+      window.MeguLitTypewriter.configure({ enabled: false });
       const last = () => window.__requests.at(-1), out = { stages: [], blanks: 0 };
       let watching = true; (async () => { let seen = false; while (watching) { const t = cn(); if (t) seen = true; if (seen && (!t.trim() || /暂不可用|无法翻译/.test(t))) out.blanks++; await sleep(16); } })();
       for (const [i, s] of STAGES.entries()) {

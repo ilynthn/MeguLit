@@ -30,7 +30,7 @@ test('Fata keeps the latest sentence in the dialogue box during calibration drag
   const navigation=await cdp.send('Page.navigate',{url});
   assert.ok(!navigation.errorText,`Reader navigation failed (${navigation.errorText})`);
   const ready=await waitFor(cdp,`location.href === ${JSON.stringify(url)} &&
-   (window.__TOME_READER_READY__ === true || document.querySelector('#reader-status')?.textContent)`,30000);
+   (window.__MEGULIT_READER_READY__ === true || document.querySelector('#reader-status')?.textContent)`,30000);
   assert.equal(ready,true,ready ? `Reader bootstrap failed (${ready})` : 'Reader bootstrap did not finish');
   await cdp.evaluate(`(()=>{const b=__megulitChinese;window.__megulitMode.set('translation');
    const diff=${JSON.stringify(JSON.parse(fs.readFileSync(path.join(ROOT,'The Seed','kirikiri','fata-morgana','game.json'))).settings)};
@@ -41,10 +41,10 @@ test('Fata keeps the latest sentence in the dialogue box during calibration drag
    const win=document.createElement('div');win.className='sentence-window megulit-hook-reader';win.innerHTML='<div class="sentence-text" data-sequence="1" data-megulit-native-breaks>'+[...${JSON.stringify('だって、わたくし、この時を待ちわびていたのですから……。\n'.repeat(2))}].map(c=>'<span class="char-token">'+c+'</span>').join('')+'</div><div class="megulit-cn-row"><span class="megulit-cn-output" data-state="ready">'+'我一直在等这一刻的到来。'.repeat(7)+'</span></div>';document.body.append(win);
    b.textPlaceMode({on:true,game:'fata'});b.textPlacePage({engineRows:true,awake:true,armed:true,client:[800,600],lines:[{id:1,text:'前の台詞',rects:[[720,490,20,24]]}]});})()`);
   // The mode cover hides the guide from the region reporter even while its DOM rectangle exists.
-  assert.ok(await waitFor(cdp,`document.documentElement.matches('.megulit-ui-translation:not(.tome-mode-cover,.tome-mode-in-translation)')`),
+  assert.ok(await waitFor(cdp,`document.documentElement.matches('.megulit-ui-translation:not(.megulit-mode-cover,.megulit-mode-in-translation)')`),
    'reader finished switching to translation mode');
   await cdp.evaluate(`__megulitChinese.toggleGalMenu();document.querySelector('[data-gal-drag]').click()`);
-  const get=()=>cdp.evaluate(`(()=>{const win=document.querySelector('.megulit-dialogue-band'),guide=document.querySelector('.tome-subtitle-drag-guide');
+  const get=()=>cdp.evaluate(`(()=>{const win=document.querySelector('.megulit-dialogue-band'),guide=document.querySelector('.megulit-subtitle-drag-guide');
    const sentence=win.querySelector('.sentence-text');
    const first=sentence.querySelector('.char-token').getBoundingClientRect();
    const tokens=[...sentence.querySelectorAll('.char-token')].filter(n=>n.textContent.trim()).map(n=>n.getBoundingClientRect());
@@ -70,7 +70,7 @@ test('Fata keeps the latest sentence in the dialogue box during calibration drag
   assert.ok(Math.abs(after.guide[2]-before.guide[2])<=1,'dragging translates the whole box at its current width');
   assert.equal(after.region,true,`native region covers all four sides after release ${JSON.stringify(after)}`);
   await cdp.evaluate('document.querySelector("[data-gal-drag]").click()');await sleep(100);
-  assert.equal(await cdp.evaluate('!!document.querySelector(".tome-subtitle-drag-guide")'),false);
+  assert.equal(await cdp.evaluate('!!document.querySelector(".megulit-subtitle-drag-guide")'),false);
   await cdp.evaluate(`(()=>{const b=__megulitChinese;b.restoreGalSettings({anchorDX:0,anchorDY:0});
    b.galLayout({clientX:0,clientY:0,clientWidth:1280,clientHeight:720,readerX:90,readerY:480,readerWidth:1152,readerHeight:192});})()`);
   await sleep(100);
@@ -90,7 +90,7 @@ test('Fata keeps the latest sentence in the dialogue box during calibration drag
    for(const [key,v] of Object.entries({left:'60px',top:'635px',height:'140px',width:'940px'}))w.style.setProperty(key,v,'important');
    document.querySelector('[data-gal-drag]').click();})()`);
   await sleep(100);
-  const generic=await cdp.evaluate(`(()=>{const g=document.querySelector('.tome-subtitle-drag-guide'),r=g.getBoundingClientRect();
+  const generic=await cdp.evaluate(`(()=>{const g=document.querySelector('.megulit-subtitle-drag-guide'),r=g.getBoundingClientRect();
    const registered=__sent.findLast(m=>m.type==='galHitRegions')?.regions.some(h=>h.menu&&h.x===r.left&&h.y===r.top&&h.width===r.width&&h.height===r.height);
    return [r.left,r.top,r.right,r.bottom,registered,getComputedStyle(g).borderBottomStyle];})()`);
   assert.deepEqual(generic,[80,635,880,680,true,'dashed'],'all four edges remain in the window region when an ordinary game box extends beyond its client');
@@ -101,14 +101,14 @@ test('Alt+T header drag: no glass message or picture re-placement per frame, one
  const temp=fs.mkdtempSync(path.join(process.env.MEGULIT_WORK||os.tmpdir(),'megulit-altt-drag-'));let server,cdp;const sleep=ms=>new Promise(r=>setTimeout(r,ms));
  try{server=await serve();cdp=await startEdge(path.join(temp,'edge'));
   await cdp.send('Page.navigate',{url:`http://127.0.0.1:${server.address().port}/reader/index.html`});
-  let ready=false;for(let i=0;i<120&&!ready;i++){await sleep(250);ready=await cdp.evaluate('!!window.__TOME_READER_READY__').catch(()=>false);}
+  let ready=false;for(let i=0;i<120&&!ready;i++){await sleep(250);ready=await cdp.evaluate('!!window.__MEGULIT_READER_READY__').catch(()=>false);}
   assert.ok(ready,'reader page loaded');
-  await cdp.evaluate(`(()=>{window.__megulitMode.set('translation');document.body.classList.add('megulit-gal-bound');document.documentElement.dataset.tomeMenuSurface='glass';
-   setInterval(()=>dispatchEvent(new CustomEvent('tome-region-applied',{detail:{surfaceWidth:innerWidth,surfaceHeight:innerHeight}})),100);window.__megulitChinese.toggleGalMenu();
+  await cdp.evaluate(`(()=>{window.__megulitMode.set('translation');document.body.classList.add('megulit-gal-bound');document.documentElement.dataset.megulitMenuSurface='glass';
+   setInterval(()=>dispatchEvent(new CustomEvent('megulit-region-applied',{detail:{surfaceWidth:innerWidth,surfaceHeight:innerHeight}})),100);window.__megulitChinese.toggleGalMenu();
    const c=document.createElement('canvas');c.width=40;c.height=30;c.getContext('2d').fillRect(0,0,40,30);const image=c.toDataURL('image/jpeg').split(',')[1];
    setInterval(()=>{const g=window.__sent.filter(m=>m.type==='galGlass'&&m.rects.length).at(-1);if(g){const r=g.rects[0];window.__megulitChinese.glassFrame({type:'glassFrame',x:r.fx,y:r.fy,w:r.fw,h:r.fh,image});}},33);return 1})()`);
   await sleep(2500);
-  const STATE=`(()=>{const d=document.querySelector('.megulit-cn-dialog[open]'),b=d.querySelector(':scope>.tome-menu-bg>b');return {glass:window.__sent.filter(m=>m.type==='galGlass').length,pos:b.style.backgroundPosition,img:!!b.style.backgroundImage,dragging:d.classList.contains('tome-menu-dragging'),fx:window.__sent.filter(m=>m.type==='galGlass'&&m.rects.length).at(-1)?.rects[0].fx/devicePixelRatio,box:(r=>[r.left,r.top].map(Math.round))(d.getBoundingClientRect())};})()`;
+  const STATE=`(()=>{const d=document.querySelector('.megulit-cn-dialog[open]'),b=d.querySelector(':scope>.megulit-menu-bg>b');return {glass:window.__sent.filter(m=>m.type==='galGlass').length,pos:b.style.backgroundPosition,img:!!b.style.backgroundImage,dragging:d.classList.contains('megulit-menu-dragging'),fx:window.__sent.filter(m=>m.type==='galGlass'&&m.rects.length).at(-1)?.rects[0].fx/devicePixelRatio,box:(r=>[r.left,r.top].map(Math.round))(d.getBoundingClientRect())};})()`;
   const [x,y]=await cdp.evaluate(`(()=>{const r=document.querySelector('.megulit-cn-dialog[open] .megulit-menu-header').getBoundingClientRect();return [Math.round(r.left+r.width/2),Math.round(r.top+r.height/2)]})()`);
   const mouse=(type,a,b)=>cdp.send('Input.dispatchMouseEvent',{type,x:a,y:b,button:'left',buttons:type==='mouseReleased'?0:1,clickCount:1,pointerType:'mouse'});
   await cdp.send('Input.dispatchMouseEvent',{type:'mouseMoved',x,y});await mouse('mousePressed',x,y);
@@ -130,12 +130,12 @@ test('lookup background stays in the viewport before the scroll event and at the
  try{
   server=await serve();cdp=await startEdge(path.join(temp,'edge'));
   await cdp.send('Page.navigate',{url:'http://127.0.0.1:'+server.address().port+'/reader/index.html'});
-  const ready=await waitFor(cdp,'!!window.__TOME_READER_READY__',30000);
+  const ready=await waitFor(cdp,'!!window.__MEGULIT_READER_READY__',30000);
   assert.ok(ready,'reader page loaded: '+await cdp.evaluate('document.querySelector("#reader-status")?.textContent||""').catch(()=>''));
-  await cdp.evaluate("(()=>{window.__megulitMode.set('translation');document.body.classList.add('megulit-gal-bound');document.documentElement.dataset.tomeCardSurface='image';const card=document.createElement('div');card.className='megulit-selection-card';card.style.cssText='top:80px;left:100px;width:320px;height:190px';const content=document.createElement('div');content.style.height='760px';content.textContent='Scroll fixture';card.append(content);document.body.append(card);return true})()");
-  assert.ok(await waitFor(cdp,"!!document.querySelector('.megulit-selection-card .tome-menu-bg')"),'card background mounted');
+  await cdp.evaluate("(()=>{window.__megulitMode.set('translation');document.body.classList.add('megulit-gal-bound');document.documentElement.dataset.megulitCardSurface='image';const card=document.createElement('div');card.className='megulit-selection-card';card.style.cssText='top:80px;left:100px;width:320px;height:190px';const content=document.createElement('div');content.style.height='760px';content.textContent='Scroll fixture';card.append(content);document.body.append(card);return true})()");
+  assert.ok(await waitFor(cdp,"!!document.querySelector('.megulit-selection-card .megulit-menu-bg')"),'card background mounted');
   await nextFrame(cdp);
-  const result=await cdp.evaluate("(()=>{const card=document.querySelector('.megulit-selection-card'),bg=card.querySelector('.tome-menu-bg'),content=bg.nextElementSibling,top=content.getBoundingClientRect().top;return [35,200,10000].map(at=>{card.scrollTop=at;const a=card.getBoundingClientRect(),b=bg.getBoundingClientRect();return {offset:b.top-a.top-card.clientTop,height:b.height,viewport:card.clientHeight,contentShift:top-content.getBoundingClientRect().top,scroll:card.scrollTop}})})()");
+  const result=await cdp.evaluate("(()=>{const card=document.querySelector('.megulit-selection-card'),bg=card.querySelector('.megulit-menu-bg'),content=bg.nextElementSibling,top=content.getBoundingClientRect().top;return [35,200,10000].map(at=>{card.scrollTop=at;const a=card.getBoundingClientRect(),b=bg.getBoundingClientRect();return {offset:b.top-a.top-card.clientTop,height:b.height,viewport:card.clientHeight,contentShift:top-content.getBoundingClientRect().top,scroll:card.scrollTop}})})()");
   for(const sample of result){
    assert.ok(sample.scroll>0);
    assert.equal(sample.contentShift,sample.scroll);
@@ -152,7 +152,7 @@ test('lookup drags on the first press and routes wheel input at its new position
  try{
   server=await serve();cdp=await startEdge(path.join(temp,'edge'));
   await cdp.send('Page.navigate',{url:'http://127.0.0.1:'+server.address().port+'/reader/index.html'});
-  const ready=await waitFor(cdp,'!!window.__TOME_READER_READY__',30000);
+  const ready=await waitFor(cdp,'!!window.__MEGULIT_READER_READY__',30000);
   assert.ok(ready,'reader page loaded: '+await cdp.evaluate('document.querySelector("#reader-status")?.textContent||""').catch(()=>''));
   await cdp.evaluate("(()=>{window.__megulitMode.set('translation');document.body.classList.add('megulit-gal-bound');window.__megulitChinese.localLookup=async()=>({entries:[]});window.__megulitChinese.openLocalSelection({text:'台詞です',start:0,end:2},{left:innerWidth/2,right:innerWidth/2+30,top:innerHeight*.72,bottom:innerHeight*.72+20,width:30,height:20});return true})()");
   assert.ok(await waitFor(cdp,"!!document.querySelector('.megulit-selection-card .megulit-selection-body')&&!!document.querySelector('.megulit-selection-card>header')"),'selection card rendered');
@@ -185,7 +185,7 @@ test('lookup drags on the first press and routes wheel input at its new position
   assert.deepEqual(await cdp.evaluate(`(()=>{const p=document.querySelector('.megulit-selection-card'),surface=document.elementFromPoint(12,12);
    return [getComputedStyle(surface).cursor,getComputedStyle(p.querySelector('header button')).cursor];})()`),['grabbing','grabbing']);
   await native('end',x+120,y+43);
-  assert.ok(await cdp.evaluate("!document.querySelector('.tome-lookup-drag-surface')"));
+  assert.ok(await cdp.evaluate("!document.querySelector('.megulit-lookup-drag-surface')"));
   const wheel=await cdp.evaluate(`(()=>{const p=document.querySelector('.megulit-selection-card'),r=p.getBoundingClientRect();
    __megulitResolveWheel(1,r.right-.5,r.top+.5);__megulitResolveWheel(2,r.right-36,r.top+60);__megulitResolveWheel(3,${start[0]}+8,${start[1]}+8);
    return {targets:window.__sent.filter(m=>m.type==='galWheelDecision').map(m=>m.panel),inside:[r.right-36,r.top+60]};})()`);
@@ -214,7 +214,7 @@ test('Alt+T switches between stacked and inline Chinese in the current native di
   const navigation=await cdp.send('Page.navigate',{url});
   assert.ok(!navigation.errorText,`Reader navigation failed (${navigation.errorText})`);
   const ready=await waitFor(cdp,`location.href === ${JSON.stringify(url)} &&
-   (window.__TOME_READER_READY__ === true || document.querySelector('#reader-status')?.textContent)`,30000);
+   (window.__MEGULIT_READER_READY__ === true || document.querySelector('#reader-status')?.textContent)`,30000);
   assert.equal(ready,true,ready ? `Reader bootstrap failed (${ready})` : 'Reader bootstrap did not finish');
   await cdp.evaluate(`(()=>{const b=__megulitChinese;__megulitMode.set('translation');
    b.galStatus({bound:true,interfaceMode:'translation'});

@@ -6,7 +6,7 @@
 (function install(){
  'use strict';const b=window.__megulitChinese;if(!b){document.addEventListener('DOMContentLoaded',install,{once:true});return;}if(b.textPosition)return;
  const send=m=>{try{window.__megulitTranslateRequest(JSON.stringify(m));}catch{}};
- const repaint=()=>window.__tomeStyleSyncPaint?.();
+ const repaint=()=>window.__megulitStyleSyncPaint?.();
  let identity='',map=null,last=null,lastAt=0,cal=null,following=false,applied='',baseWidth=null,setWidth=null,dropped=null;
  // Engine units are pixels of the game's own canvas: a value far outside any canvas means the hook read something that
  // is not a coordinate (an early ISLAND build reported a pointer), and must never move the text box.
@@ -34,7 +34,7 @@
    const next={px:Number(prefs.x),py:Number(prefs.y),pw:Number(prefs.width),engine:c.engine,s,bx:target.inkLeft-s*c.x0,by:target.inkTop-s*c.y0,dx:target.inkLeft-prefs.x*target.width/100,dy:target.inkTop-prefs.y*target.height/100,cw:target.width,ch:target.height};
    if(!plausibleMap(next))return;map=next;if(options.persist!==false)send({type:'textPosMapSave',map:next,key:b.gameProfileKey?.()});repaint();return next;}
  };
- window.__tomeTextPosition=api;
+ window.__megulitTextPosition=api;
  /* 2026-11-29 speaker plate (群友: 人名也会被隐藏, 很多游戏都这样): while the game's text is hidden and the engine does not declare that its
     hide keeps the game's name plate (core HookNative.speakerPlate / keepsName, profile hide.nameChannel), the reader shows the speaker it
     knows just above its own line, in the line's colour (the speaker's colour from 分角色 or the game). Placed on its own (fixed): the
@@ -93,7 +93,7 @@
     colour learned for its kind (speech in 「」 or narration) at calibration, else the text colour. */
  /* A colour belongs to a draw transaction, never to a wall-clock cache. Source can arrive on either side of begin. */
  let colorSource='',colorSequence=null,colorDraw=null,latestDraw=null,retiredDraw=null,waitingDraw=false;
- const sourceToken=text=>text?window.TomeIslandSource?.token(text)??null:null;
+ const sourceToken=text=>text?window.MeguLitIslandSource?.token(text)??null:null;
  /* Read styles: every sentence is painted from its own evidence (the engine's draw call, else the game's pixels: fill, opacity,
     outline). A sentence with none takes the last reliable sample of the same engine-reported read state, never the other state's
     and never a guess; with no state or no sample the saved colours apply. Furigana reads the same variables. */
@@ -116,7 +116,7 @@
   /* 2026-11-28 per-speaker colours (speaker-colors.js): the colour the game drew this speaker's line with is learned for the work's
      分角色 list; a colour the user picked for the speaker paints the line instead, read state and the game's outline kept */
   {const sc=window.MeguLitSpeakerColors,who=sc&&text?String(lineSpeaker||'').trim()||sc.nameIn(text):'';if(who){if(seen?.sampled&&seen.color&&!fromScript)b.speakerColorsLearn?.(who,seen.color);const mine=b.speakerColorsOverride?.(who);if(mine)paint={color:mine,edge:paint?.edge||'',sampled:false};}}
-  const on=!!paint?.color,edge=on&&!!paint.edge;document.body.classList.toggle('tome-line-color',on);document.body.classList.toggle('tome-line-edge',edge);
+  const on=!!paint?.color,edge=on&&!!paint.edge;document.body.classList.toggle('megulit-line-color',on);document.body.classList.toggle('megulit-line-edge',edge);
   if(on)root.setProperty('--megulit-gal-line-color',paint.color);else root.removeProperty('--megulit-gal-line-color');
   if(edge)root.setProperty('--megulit-gal-line-edge',paint.edge);else root.removeProperty('--megulit-gal-line-edge');};
  api.lineStyleState=()=>({readState,states:Object.fromEntries(stateStyle),pixel:pixelPaint});
@@ -146,7 +146,7 @@
  let engineRead=null,readEarly=null;
  const repaintCurrent=()=>{if(!colorSource)return;if(colorDraw?.claimed&&(colorDraw.color||colorDraw.style)){paintLine(colorDraw.color,colorSource,colorDraw.style);return;}const own=pixelFor(colorSource);paintLine(own?.color||'',colorSource,own?.style);};
  b.lineColorRepaint=repaintCurrent; /* 分角色: a colour changed for a speaker applies to the line on screen at once */
- const applyRead=()=>{if(!matchesSample(engineRead,colorSource))return false;claimPlacement(engineRead);readState=engineRead.read?'read':'unread';document.body.classList.toggle('tome-line-read',engineRead.read);return true;};
+ const applyRead=()=>{if(!matchesSample(engineRead,colorSource))return false;claimPlacement(engineRead);readState=engineRead.read?'read':'unread';document.body.classList.toggle('megulit-line-read',engineRead.read);return true;};
  b.lineReadDrawn=(text,read,draw)=>{
   if(typeof read!=='boolean')return;
   const sample={text:String(text||''),token:draw?sourceToken(text):null,draw,read};
@@ -161,7 +161,7 @@
   sourceGeneration++;currentPlacement=null;colorSource=next;colorSequence=seq;
   if(matchesSample(readEarly,next))engineRead=readEarly;
   readEarly=null;
-  if(!applyRead()&&previousNativeRead)document.body.classList.toggle('tome-line-read',false);
+  if(!applyRead()&&previousNativeRead)document.body.classList.toggle('megulit-line-read',false);
   if(!pixelFor(next))pixelPaint=matchesSample(pixelEarly,next)?pixelEarly:null;
   claimPlacement(pixelPaint);pixelEarly=null; /* pixels seen before their source arrived stay; another sentence's never carry over */
   if(colorDraw&&!colorDraw.claimed&&colorDraw.sourceToken!=null&&colorDraw.sourceToken===sourceToken(next)){colorDraw.claimed=true;waitingDraw=false;paintLine(colorDraw.color,next,colorDraw.style);return;}
@@ -195,7 +195,7 @@
   if(!m||![m.x0,m.y0,m.x1,m.y1].every(unit)||m.x1<m.x0||m.y1<m.y0||!Number.isFinite(m.size)||m.size<=0||m.size>256)return;const firstSource=!last;last=m;lastAt=Date.now();
   if(!refresh)lineColor(m);
   if(cal){if(Number.isSafeInteger(m.token)&&m.token>=0)cal.lines.set(m.token,{...m});cal.engine=m.engine;cal.x0=Math.min(cal.x0,m.x0);cal.y0=Math.min(cal.y0,m.y0);cal.x1=Math.max(cal.x1,m.x1);cal.y1=Math.max(cal.y1,m.y1);cal.size=Math.max(cal.size,m.size||0);}
-  if(b.textPlaceUsesDialogueArea?.()||document.body.classList.contains('tome-box-dragging')){following=false;return;}
+  if(b.textPlaceUsesDialogueArea?.()||document.body.classList.contains('megulit-box-dragging')){following=false;return;}
   if(b.islandPage?.position(m)){repaint();return;}
   /* ADV lines (E550) arrive as the game starts drawing, before their text: no page token to match */
   if(!/_adv_v1$/.test(m.engine)){if(b.pagePositionReady?.()===false)return;const currentToken=b.currentPageToken?.();if(currentToken!=null&&m.token!==currentToken)return;}

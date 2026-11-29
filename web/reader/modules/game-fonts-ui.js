@@ -8,16 +8,16 @@
  const send=m=>{try{window.__megulitTranslateRequest(JSON.stringify(m));}catch{}};
  const prefs=()=>{try{return b.galPreferences?.()||JSON.parse(localStorage.getItem('megulit-gal-settings')||'{}')||{};}catch{return {};}};
  const style=document.createElement('style');style.textContent=`
- .tome-gamefont{margin:4px 0 12px;padding:11px 13px;border-radius:12px;border:1px solid var(--theme-border,#3a3a40);background:color-mix(in srgb,var(--theme-text,#eee) 3%,transparent)}
- .tome-gamefont-head{display:flex;align-items:center;gap:9px;font-size:13px;font-weight:600}
- .tome-gamefont-head i{width:10px;height:10px;border-radius:50%;flex:none;background:#6b6b73}
- .tome-gamefont[data-state=on] i{background:#43c47f;box-shadow:0 0 8px #43c47fb0}
- .tome-gamefont[data-state=found] i{background:#e2b04a;box-shadow:0 0 6px #e2b04a80}
- .tome-gamefont[data-state=on]{border-color:color-mix(in srgb,#43c47f 45%,transparent)}
- .tome-gamefont small{display:block;margin-top:6px!important;line-height:1.6}
- .tome-gamefont-actions{display:flex;flex-wrap:wrap;gap:6px;margin-top:9px}
- .tome-gamefont-actions button{font-size:12px!important;padding:5px 11px!important;border-radius:8px!important;cursor:pointer}
- .tome-gamefont-actions button[hidden]{display:none!important}`;
+ .megulit-gamefont{margin:4px 0 12px;padding:11px 13px;border-radius:12px;border:1px solid var(--theme-border,#3a3a40);background:color-mix(in srgb,var(--theme-text,#eee) 3%,transparent)}
+ .megulit-gamefont-head{display:flex;align-items:center;gap:9px;font-size:13px;font-weight:600}
+ .megulit-gamefont-head i{width:10px;height:10px;border-radius:50%;flex:none;background:#6b6b73}
+ .megulit-gamefont[data-state=on] i{background:#43c47f;box-shadow:0 0 8px #43c47fb0}
+ .megulit-gamefont[data-state=found] i{background:#e2b04a;box-shadow:0 0 6px #e2b04a80}
+ .megulit-gamefont[data-state=on]{border-color:color-mix(in srgb,#43c47f 45%,transparent)}
+ .megulit-gamefont small{display:block;margin-top:6px!important;line-height:1.6}
+ .megulit-gamefont-actions{display:flex;flex-wrap:wrap;gap:6px;margin-top:9px}
+ .megulit-gamefont-actions button{font-size:12px!important;padding:5px 11px!important;border-radius:8px!important;cursor:pointer}
+ .megulit-gamefont-actions button[hidden]{display:none!important}`;
  document.head.append(style);
 
  const T={
@@ -31,7 +31,7 @@
  zh:{using:'正在用游戏字体：',usingSystem:'正在用游戏字体名对应的系统字体：',picked:'找到了游戏字体，当前用的是你手选的字体',pickedDetail:'点“恢复为游戏原字体”改回游戏字体：',from:'来源：',none:'没有找到游戏字体',tried:'已查：',folder:'游戏目录字体文件',archive:'封包',registered:'游戏自己注册的字体',engine:'引擎报告的字体名',count:' 个',noArchive:'没有可读的封包',noFont:'里没有字体',bitmapOnly:'里只有预渲染字形',noName:'无',prerendered:'',recognised:'认出游戏字体：',closest:'游戏用的是预渲染字形，已选用最接近的字体：',similar:'相似度 ',need:'（认定为同一款需要 ',bitmap:'游戏字形：',called:'，游戏里叫 ',mem:'游戏内存',rest:'；仍可在上方列表选系统字体'},
  en:{using:'Using the game font: ',usingSystem:'Using the system font named by the game: ',picked:'Game font found; your own pick is in use',pickedDetail:'Restore the game font to switch back to: ',from:'Source: ',none:'No game font found',tried:'Tried: ',folder:'font files in the game folder',archive:'archives',registered:'fonts the game registered',engine:'font name the engine reports',count:'',noArchive:'no readable archive',noFont:'hold no font',bitmapOnly:'hold only pre-rendered glyphs',noName:'none',prerendered:'',recognised:'Game font recognised: ',closest:'The game draws pre-rendered glyphs; the closest font is used: ',similar:'similarity ',need:' (the same face needs ',bitmap:'Game glyphs: ',called:', named in the game ',mem:'game memory',rest:'; a system font can still be chosen above'},
  ja:{using:'ゲームのフォントを使用中：',usingSystem:'ゲームが指定した名前のシステムフォントを使用中：',picked:'ゲームのフォントがあります。選んだフォントを使用中',pickedDetail:'「ゲームのフォントに戻す」で切り替え：',from:'取得元：',none:'ゲームのフォントは見つかりませんでした',tried:'確認済み：',folder:'ゲームフォルダのフォントファイル',archive:'アーカイブ',registered:'ゲームが登録したフォント',engine:'エンジンが示すフォント名',count:'',noArchive:'読めるアーカイブなし',noFont:'にフォントなし',bitmapOnly:'はプリレンダー字形のみ',noName:'なし',prerendered:'',recognised:'ゲームのフォントを特定：',closest:'ゲームはプリレンダー字形を使用。最も近いフォントを使用中：',similar:'類似度 ',need:'（同一と判定するには ',bitmap:'ゲームの字形：',called:'、ゲーム内の名前 ',mem:'ゲームのメモリ',rest:'。上の一覧からシステムフォントも選べます'}};
- const s=k=>(S[window.__tomeI18n?.get?.()]||S.zh)[k];
+ const s=k=>(S[window.__megulitI18n?.get?.()]||S.zh)[k];
  const sourceOf=f=>{const v=String(f?.source||'');if(f?.loaded==='mem')return s('mem')+' '+v.replace(/^内存 /,'');return v.replace(/ \(pre-rendered\)(#\d+)?$/,s('prerendered'));};
  function tried(){const q=info?.sources||{},parts=[];
   parts.push(s('folder')+' '+(q.folder?.found??0)+s('count'));
@@ -40,7 +40,7 @@
   const named=q.engine?.face||q.probe?.face||'';parts.push(s('engine')+' '+(named||s('noName')));
   return s('tried')+parts.join('；')+s('rest');}
  function inUse(){const p=prefs(),select=document.querySelector('select[name=galJapaneseFont]');let key=select?.value||p.japaneseFont||'';if(key==='@game')key=p.japaneseFont||'';return {key,user:p.japaneseFontSource==='user'};}
- const t=k=>(T[window.__tomeI18n?.get?.()]||T.zh)[k];
+ const t=k=>(T[window.__megulitI18n?.get?.()]||T.zh)[k];
  const fontsOf=lang=>(info?.fonts||[]).filter(f=>f.lang===lang&&loaded.has(f.id));
  const label=()=>info?.label||'游戏';
  function register(f){const fam='ToMeGF-'+f.id,stack='"'+fam+'",'+(f.lang==='zh'?'"Microsoft YaHei",SimHei,sans-serif':'"MS Gothic","ＭＳ ゴシック",sans-serif');(f.lang==='zh'?gs.chineseFonts:gs.japaneseFonts)['game:'+f.id]=stack;return fam;}
@@ -56,7 +56,7 @@
   const use=inUse(),hit=ja.find(f=>use.key==='game:'+f.id);
   /* a pre-rendered game face is never claimed as the font in use: recognised (>= 0.90) or the closest real font */
   const pr=info.sources?.archive;if(pr?.prerendered&&pr.match&&!use.user&&(use.key==='engine:'+pr.match.family||(hit&&hit.family===pr.match.family))){const m=pr.match;
-   return {state:'on',title:(m.recognized?s('recognised'):s('closest'))+m.family,detail:s('similar')+Number(m.score).toFixed(2)+(m.recognized?'':s('need')+'0.90）'.replace('）',window.__tomeI18n?.get?.()==='en'?')':'）'))+'；'+s('bitmap')+pr.prerendered.source+(pr.prerendered.family?s('called')+pr.prerendered.family:'')};}
+   return {state:'on',title:(m.recognized?s('recognised'):s('closest'))+m.family,detail:s('similar')+Number(m.score).toFixed(2)+(m.recognized?'':s('need')+'0.90）'.replace('）',window.__megulitI18n?.get?.()==='en'?')':'）'))+'；'+s('bitmap')+pr.prerendered.source+(pr.prerendered.family?s('called')+pr.prerendered.family:'')};}
   if(hit)return {state:'on',title:s('using')+hit.family,detail:s('from')+sourceOf(hit)};
   if(use.key.startsWith('engine:')&&!use.user)return {state:'on',title:s('usingSystem')+use.key.slice(7),detail:tried()};
   if(!zh.length&&!ja.length)return {state:'off',title:s('none'),detail:info.fonts?.length?t('loadError'):tried()};
@@ -67,8 +67,8 @@
  function ensureBox(){
   const select=document.querySelector('.megulit-cn-dialog select[name=galJapaneseFont]');if(!select)return null;
   // The game-font scan has its own fold (游戏字体) under the text groups, not inside 日文设置 (user, 2026-11-02).
-  const panel=select.closest('[data-menu-category=text]'),host=panel?.querySelector('[data-text-game-font]')||panel||select.closest('.megulit-gal-fields'),anchor=null;let box=document.querySelector('.megulit-cn-dialog .tome-gamefont');
-  if(!box){box=document.createElement('div');box.className='tome-gamefont';box.dataset.noI18n='';box.innerHTML='<div class="tome-gamefont-head"><i></i><span data-gf-title></span></div><small data-gf-detail></small><div class="tome-gamefont-actions"><button type="button" data-gf-apply>使用游戏字体</button><button type="button" data-gf-follow>恢复为游戏原字体</button><button type="button" data-gf-rescan>重新查找游戏字体</button></div>';
+  const panel=select.closest('[data-menu-category=text]'),host=panel?.querySelector('[data-text-game-font]')||panel||select.closest('.megulit-gal-fields'),anchor=null;let box=document.querySelector('.megulit-cn-dialog .megulit-gamefont');
+  if(!box){box=document.createElement('div');box.className='megulit-gamefont';box.dataset.noI18n='';box.innerHTML='<div class="megulit-gamefont-head"><i></i><span data-gf-title></span></div><small data-gf-detail></small><div class="megulit-gamefont-actions"><button type="button" data-gf-apply>使用游戏字体</button><button type="button" data-gf-follow>恢复为游戏原字体</button><button type="button" data-gf-rescan>重新查找游戏字体</button></div>';
    box.querySelector('[data-gf-apply]').onclick=()=>send({type:'gameFontsApply'});
    box.querySelector('[data-gf-follow]').onclick=()=>{for(const s of document.querySelectorAll('select[name=galJapaneseFont]'))if(s.querySelector('option[value="@game"]'))s.value='@game';send({type:'gameFontFollow'});};
    box.querySelector('[data-gf-rescan]').onclick=()=>{busy=true;paint();send({type:'gameFontsRescan'});};
@@ -81,7 +81,7 @@
   for(const [name,lang,key] of [['galJapaneseFont','ja','japaneseFont'],['galChineseFont','zh','chineseFont'],['galRubyFont','ja','rubyFont'],['galEnglishFont','en','englishFont']])for(const select of document.querySelectorAll(`select[name=${name}]`)){
    const pending=select.dataset.gfPopulated?select.value:p[key];select.dataset.gfPopulated='1';
    for(const o of [...select.querySelectorAll('option[data-game]')])o.remove();
-   const ui=window.__tomeI18n?.get?.()||document.documentElement.lang.slice(0,2);
+   const ui=window.__megulitI18n?.get?.()||document.documentElement.lang.slice(0,2);
    const notes=({
     zh:{sans:'系统字体 · 黑体',serif:'系统字体 · 明朝／衬线',mono:'系统字体 · 等宽',round:'圆润字形',inherit:'跟随正文',patch:'《素晴日》汉化字体',original:'游戏字体',optional:'需本机安装',bundled:'MeguLit 自带 · 无需安装'},
     en:{sans:'System font · sans-serif',serif:'System font · serif',mono:'System font · monospace',round:'Rounded',inherit:'Follow body text',patch:'Subahibi Chinese patch font',original:'Game font',optional:'Requires installation',bundled:'Bundled with MeguLit · no install needed'},
@@ -99,11 +99,11 @@
  function paint(){
   options();const box=ensureBox();if(!box)return;const s=state();box.dataset.state=s.state;
   box.querySelector('[data-gf-title]').textContent=busy?t('busy'):s.title;box.querySelector('[data-gf-detail]').textContent=busy?'':s.detail;
-  box.querySelector('[data-gf-apply]').textContent=t('apply');box.querySelector('[data-gf-rescan]').textContent=t('rescan');box.querySelector('[data-gf-follow]').textContent=({zh:'恢复为游戏原字体',en:'Restore the game font',ja:'ゲームのフォントに戻す'})[window.__tomeI18n?.get?.()||'zh']||'恢复为游戏原字体';
+  box.querySelector('[data-gf-apply]').textContent=t('apply');box.querySelector('[data-gf-rescan]').textContent=t('rescan');box.querySelector('[data-gf-follow]').textContent=({zh:'恢复为游戏原字体',en:'Restore the game font',ja:'ゲームのフォントに戻す'})[window.__megulitI18n?.get?.()||'zh']||'恢复为游戏原字体';
   box.querySelector('[data-gf-apply]').hidden=!s.apply;box.querySelector('[data-gf-rescan]').disabled=busy;
  }
- b.gameFontsRefresh=paint;addEventListener('tome-language-change',paint);
+ b.gameFontsRefresh=paint;addEventListener('megulit-language-change',paint);
  document.addEventListener('change',e=>{if(e.target?.matches?.('select[name=galJapaneseFont],select[name=galChineseFont]'))setTimeout(paint,50);},true);
- let queued=false;new MutationObserver(()=>{if(queued)return;queued=true;requestAnimationFrame(()=>{queued=false;if(document.querySelector('.megulit-cn-dialog select[name=galJapaneseFont]')&&(!document.querySelector('.megulit-cn-dialog .tome-gamefont')||document.querySelector('select[name=galJapaneseFont]:not([data-gf-done])'))){for(const s of document.querySelectorAll('select[name=galJapaneseFont]'))s.dataset.gfDone='1';paint();}});}).observe(document.documentElement,{childList:true,subtree:true});
+ let queued=false;new MutationObserver(()=>{if(queued)return;queued=true;requestAnimationFrame(()=>{queued=false;if(document.querySelector('.megulit-cn-dialog select[name=galJapaneseFont]')&&(!document.querySelector('.megulit-cn-dialog .megulit-gamefont')||document.querySelector('select[name=galJapaneseFont]:not([data-gf-done])'))){for(const s of document.querySelectorAll('select[name=galJapaneseFont]'))s.dataset.gfDone='1';paint();}});}).observe(document.documentElement,{childList:true,subtree:true});
  send({type:'gameFontsLoad'});
 })();

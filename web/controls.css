@@ -84,23 +84,23 @@ button[aria-busy=true] { cursor: progress; }
 .word-actions .select-trigger { min-height: 36px; font-size: 12px; padding-block: 7px; }
 
 /* A generous pointer target with a thin painted track; numbers remain small and centered. */
-:is(.settings-content, .tome-crop, .panel) input[type=range] {
+:is(.settings-content, .megulit-crop, .panel) input[type=range] {
   appearance: none; -webkit-appearance: none; width: 100%; min-width: 0; height: 28px; min-height: 28px;
   padding: 0; margin-block: 0; border: 0; border-radius: 8px; cursor: pointer;
   background: linear-gradient(to right, var(--accent) 0 var(--range-fill, 0%), color-mix(in srgb, var(--muted) 24%, transparent) var(--range-fill, 0%) 100%) center / 100% 4px no-repeat;
   box-shadow: none;
 }
-:is(.settings-content, .tome-crop, .panel) input[type=range]::-webkit-slider-runnable-track { height: 4px; border: 0; background: transparent; border-radius: 8px; }
-:is(.settings-content, .tome-crop, .panel) input[type=range]::-webkit-slider-thumb {
+:is(.settings-content, .megulit-crop, .panel) input[type=range]::-webkit-slider-runnable-track { height: 4px; border: 0; background: transparent; border-radius: 8px; }
+:is(.settings-content, .megulit-crop, .panel) input[type=range]::-webkit-slider-thumb {
   appearance: none; -webkit-appearance: none; width: 14px; height: 14px; margin-top: -5px;
   border: 2px solid var(--accent); border-radius: 50%; background: var(--text);
   box-shadow: 0 1px 4px #0004; transition: box-shadow .14s, border-color .14s;
 }
-:is(.settings-content, .tome-crop, .panel) input[type=range]:hover::-webkit-slider-thumb,
-:is(.settings-content, .tome-crop, .panel) input[type=range]:focus-visible::-webkit-slider-thumb {
+:is(.settings-content, .megulit-crop, .panel) input[type=range]:hover::-webkit-slider-thumb,
+:is(.settings-content, .megulit-crop, .panel) input[type=range]:focus-visible::-webkit-slider-thumb {
   border-color: var(--control-focus); box-shadow: 0 0 0 5px color-mix(in srgb, var(--accent) 13%, transparent), 0 1px 4px #0003;
 }
-:is(.settings-content, .tome-crop, .panel) input[type=range]:focus-visible { outline: none; box-shadow: none; }
+:is(.settings-content, .megulit-crop, .panel) input[type=range]:focus-visible { outline: none; box-shadow: none; }
 .settings-content .settings-row .setting-slider {
   display: grid; grid-template-columns: minmax(100px, 1fr) 58px; align-items: center;
   width: 236px; max-width: 48%; min-width: 0; gap: 15px; flex: none;
@@ -153,16 +153,16 @@ button[aria-busy=true] { cursor: progress; }
 .secondary { min-height: 39px; padding: 10px 15px; border: 1px solid var(--control-edge); border-radius: 11px; background: var(--control-fill); color: var(--text); font-size: 13px; transition: background .15s, border-color .15s; }
 .secondary:hover { border-color: var(--control-hover-edge); background: var(--control-highlight); }
 .primary { box-shadow: inset 0 1px #ffffff0d, 0 3px 9px color-mix(in srgb, var(--accent) 12%, transparent); }
-dialog, .tome-crop, .home-glass :is(dialog, .tome-crop) {
+dialog, .megulit-crop, .home-glass :is(dialog, .megulit-crop) {
   background: var(--floating-fill); border: 1px solid var(--control-edge); border-radius: 18px;
   box-shadow: var(--floating-shadow); backdrop-filter: blur(var(--floating-blur)); -webkit-backdrop-filter: blur(var(--floating-blur));
 }
 dialog::backdrop { background: color-mix(in srgb, var(--bg) 66%, transparent); }
-.tome-crop { padding: 18px; gap: 16px; }
-.tome-crop header { font-size: 14px; font-weight: 600; }
-.tome-crop footer { padding-top: 4px; gap: 9px; }
-.tome-crop small { color: var(--muted); font-size: 11px; }
-.tome-crop output { color: var(--muted); text-align: center; }
+.megulit-crop { padding: 18px; gap: 16px; }
+.megulit-crop header { font-size: 14px; font-weight: 600; }
+.megulit-crop footer { padding-top: 4px; gap: 9px; }
+.megulit-crop small { color: var(--muted); font-size: 11px; }
+.megulit-crop output { color: var(--muted); text-align: center; }
 .library-card .edit-button { background: color-mix(in srgb, var(--bg) 88%, transparent); backdrop-filter: blur(var(--floating-blur)); }
 .game-card:hover { border-color: color-mix(in srgb, var(--accent) 35%, var(--control-edge)); }
 .library-card-meta { gap: 10px; padding: 8px 7px 10px; }

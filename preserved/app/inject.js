@@ -51,15 +51,15 @@
     if (!output) return;
     output.dataset.state = error ? 'error' : 'ready';
     if (output.textContent === text) return;
-    if (animate && window.TomeTypewriter) window.TomeTypewriter.text(output, text);
-    else { window.TomeTypewriter?.stop(output); delete output.dataset.tomeTyping; output.textContent = text; }
+    if (animate && window.MeguLitTypewriter) window.MeguLitTypewriter.text(output, text);
+    else { window.MeguLitTypewriter?.stop(output); delete output.dataset.megulitTyping; output.textContent = text; }
     output.style.opacity = error ? '.7' : '1';
   }
   function ensureRow(sentence) {
     const nextParent = sentence.closest('.sentence-window');
     if (!nextParent) return false;
     if (parent !== nextParent || !row?.isConnected) {
-      if (output) window.TomeTypewriter?.stop(output);
+      if (output) window.MeguLitTypewriter?.stop(output);
       row?.remove();
       parent = nextParent;
       parent.classList.add('megulit-cn-active');
@@ -81,7 +81,7 @@
     const sentence = document.querySelector('.sentence-text');
     if (!sentence) {
       if (bridge.sourceText) { bridge.sourceText = ''; bridge.onSourceText?.(''); }
-      if (output) window.TomeTypewriter?.stop(output);
+      if (output) window.MeguLitTypewriter?.stop(output);
       row?.remove();
       parent?.classList.remove('megulit-cn-active');
       row = output = parent = null;

@@ -38,7 +38,7 @@ test('review keys: space flips then rates Good, digits rate, F/L/Esc drive full 
 test('the card frame loads the shared drag code and splits MeguLit notes into blocks',()=>{
  assert.match(read('anki-card.html'),/<script defer src="hud-drag\.js"><\/script>/);
  const card=read('anki-card.js');assert.match(card,/MeguHud\.attach/);assert.match(card,/'\.tm-head'/);assert.match(card,/'\.tm-shot'/);assert.match(card,/hud-whole/);
- assert.match(card,/type:'tome-anki-hud-move'/);assert.match(card,/type:'tome-anki-lookup'/);assert.match(card,/type:'tome-anki-key'/);
+ assert.match(card,/type:'megulit-anki-hud-move'/);assert.match(card,/type:'megulit-anki-lookup'/);assert.match(card,/type:'megulit-anki-key'/);
 });
 test('the review page keeps every tool and adds layout, appearance and full screen',()=>{
  const src=read('anki-review.js');
@@ -116,8 +116,8 @@ test('four layout presets cover every block and the user can keep their own layo
 });
 test('the layout editor offers presets, saved layouts, free/grid placement and draws guides',()=>{
  const src=read('anki-review.js'),card=read('anki-card.js'),css=read('anki-layout.css');
- for(const s of ['data-hud-preset','data-hud-saved','data-hud-save','data-hud-mode','data-hud-grid','H.snapRect','H.hugRect','H.drawGuides','tome-anki-hud-frames'])assert.ok(src.includes(s),s);
- for(const s of ['MeguHud.snapRect','MeguHud.hugRect','MeguHud.drawGuides','tome-anki-hud-frames',"id==='shot'"])assert.ok(card.includes(s),s);
+ for(const s of ['data-hud-preset','data-hud-saved','data-hud-save','data-hud-mode','data-hud-grid','H.snapRect','H.hugRect','H.drawGuides','megulit-anki-hud-frames'])assert.ok(src.includes(s),s);
+ for(const s of ['MeguHud.snapRect','MeguHud.hugRect','MeguHud.drawGuides','megulit-anki-hud-frames',"id==='shot'"])assert.ok(card.includes(s),s);
  assert.match(css,/\.anki-hud\.editing\[data-snap=grid\] \.anki-hud-grid\{opacity:1\}/);assert.match(read('anki-card.css'),/\.hud-guide-x/);
 });
 
@@ -150,7 +150,7 @@ test('blocks never overlap: a long example pushes the screenshot, which gives up
 });
 test('the layout tools are a compact floating dock that moves, folds and keeps out of the way',()=>{
  const src=read('anki-review.js'),css=read('anki-layout.css');
- for(const s of ['data-dock-grip','data-dock-collapse','data-dock-expand','hud-dock-presets','hud-dock-seg','hud-dock-menu','hud-dock-tip','function placeDock','megulit-anki-hud-dock',"'tome-anki-hud-drag'"])assert.ok(src.includes(s),s);
+ for(const s of ['data-dock-grip','data-dock-collapse','data-dock-expand','hud-dock-presets','hud-dock-seg','hud-dock-menu','hud-dock-tip','function placeDock','megulit-anki-hud-dock',"'megulit-anki-hud-drag'"])assert.ok(src.includes(s),s);
  assert.match(css,/\.anki-hud\.hud-moving \.anki-hud-edit,\.anki-hud-edit\.hud-moving\{opacity:\.08;pointer-events:none\}/);assert.match(css,/\.anki-hud-edit\.collapsed \.hud-dock-panel\{/);
  assert.match(css,/@media \(prefers-reduced-motion:reduce\)\{\.anki-hud-edit,/);assert.doesNotMatch(css,/transition:all/);
  /* Done is the dock's own quiet button, never the site's red sweep (unify.css button.primary) */

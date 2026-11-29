@@ -50,7 +50,7 @@ async function boot(d){
  await d.send('Page.addScriptToEvaluateOnNewDocument',{source:STUB});
  const origin=await d.evaluate('location.origin');
  await d.send('Page.navigate',{url:origin+'/reader/index.html'});
- for(let i=0;i<160;i++){await sleep(250);if(await d.evaluate('!!window.__TOME_READER_READY__').catch(()=>false))break;}
+ for(let i=0;i<160;i++){await sleep(250);if(await d.evaluate('!!window.__MEGULIT_READER_READY__').catch(()=>false))break;}
  await d.evaluate(BACKDROP);
 }
 

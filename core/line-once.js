@@ -8,7 +8,7 @@
    - collapse(text): a frame of whole sentences in which runs of the same sentence (or the whole run of sentences repeated)
      become one copy; the kanji form wins and every kanji/kana difference becomes a ruby pair.
    - stripStageNotes(text): script stage notes (■自動車（車内／走行）) that come through the dialogue stream. */
-(function(root,factory){const api=factory();if(typeof module==='object'&&module.exports)module.exports=api;else root.TomeLineOnce=api;})(typeof window==='object'?window:this,function(){
+(function(root,factory){const api=factory();if(typeof module==='object'&&module.exports)module.exports=api;else root.MeguLitLineOnce=api;})(typeof window==='object'?window:this,function(){
  'use strict';
  const KANJI=/[々〆〻㐀-䶿一-鿿豈-﫿]/;
  const KANA=/[ぁ-ゖァ-ヺーゝゞヽヾ]/;

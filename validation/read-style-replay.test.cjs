@@ -31,7 +31,7 @@ function reader(t,prefs={}){
  for(const f of ['island-source','hook-reader','text-position'])vm.runInContext(read('web/reader/modules/'+f+'.js'),ctx);
  let now=100000,lastPos=null;const route=m=>{if(m.type==='hookTextPos'){if(m.color||m.style)lastPos=m;b.textPosition(m);}else if(m.type==='lineStyleSample')b.lineStyleSample(m);else b.galStatus(m);};
  const hook=new HookNative({native:__dirname,hook:__dirname,logs:'Z:/no-read-style-log'},route,()=>{},()=>now);hook.trace=()=>{};hook.send=()=>{};t.after(()=>hook.stop());
- const paint=()=>({color:classes.has('tome-line-color')?vars.get('--megulit-gal-line-color'):null,edge:classes.has('tome-line-edge')?vars.get('--megulit-gal-line-edge'):null});
+ const paint=()=>({color:classes.has('megulit-line-color')?vars.get('--megulit-gal-line-color'):null,edge:classes.has('megulit-line-edge')?vars.get('--megulit-gal-line-edge'):null});
  return {b,window,classes,paint,
   play(row){
    if(row.t==='line'){const m=pageInfo(row.raw);assert.ok(m,'unparsed engine record: '+row.raw);hook.pageLine(m);}
@@ -41,8 +41,8 @@ function reader(t,prefs={}){
    else if(row.t==='drawn')b.lineColorDrawn(row.text,row.color); /* ToMe_CHARS color: the engine side read its own glyphs */
    else if(row.t==='gline'){hook.glyphDots({type:'hookGlyphDots',state:'line',seq:row.seq,text:row.text});hook.glyphColorFlush();} /* blank-glyph line announced (ToMe_GLYPHDOT line) */
    else if(row.t==='gcolor')hook.glyphColor({type:'hookGlyphColor',seq:row.seq,color:row.color,alpha:row.alpha,src:row.src}); /* its draw colour (ToMe_GLYPHDOT color / ToMe_GLYPHCOL) */
-   else if(row.t==='sample')route({type:'lineStyleSample',sourceToken:window.TomeIslandSource.token(row.text),style:row.style});
-   else if(row.t==='expect'){const p=paint();assert.equal(p.color,row.color,'fill of line '+row.line);assert.equal(p.edge,row.edge,'outline of line '+row.line);if(typeof row.readClass==='boolean')assert.equal(classes.has('tome-line-read'),row.readClass,'read class of line '+row.line);return 1;}
+   else if(row.t==='sample')route({type:'lineStyleSample',sourceToken:window.MeguLitIslandSource.token(row.text),style:row.style});
+   else if(row.t==='expect'){const p=paint();assert.equal(p.color,row.color,'fill of line '+row.line);assert.equal(p.edge,row.edge,'outline of line '+row.line);if(typeof row.readClass==='boolean')assert.equal(classes.has('megulit-line-read'),row.readClass,'read class of line '+row.line);return 1;}
    else if(row.t==='expectPos'){/* live recordings: the colour the reader is given for the sentence equals the game's pixels of that step */
     assert.ok(lastPos,'no draw colour reached the reader for '+row.shot);const h=c=>[1,3,5].map(i=>parseInt(c.slice(i,i+2),16)),x=h(lastPos.style?.fill||lastPos.color),y=h(row.pixel),d=Math.abs(x[0]-y[0])+Math.abs(x[1]-y[1])+Math.abs(x[2]-y[2]);
     assert.ok(d<=48,row.shot+' '+row.text+': reader '+(lastPos.style?.fill||lastPos.color)+' vs game pixels '+row.pixel);if(lastPos.style)assert.equal(lastPos.style.fill,lastPos.color);return 1;}
@@ -55,13 +55,13 @@ for(const f of fixtures)test('read-style replay: '+f,t=>{const rows=rowsOf(f),me
 test('the four cases are present: colour switch, no distinction, dimming, flag + pixels',()=>{for(const n of ['colour-read-to-unread','no-distinction','no-evidence','dim-read-to-unread','flag-and-pixels'])assert.ok(fixtures.includes(n+'.jsonl'),n);});
 test('furigana and the base text read the same per-line variables',()=>{const css=read('web/reader/modules/gal.js');
  assert.ok(css.includes('.megulit-ruby-base[data-megulit-reading]::before { -webkit-text-fill-color:var(--megulit-gal-color'));
- assert.ok(css.includes('body.tome-line-edge .sentence-window:not(.tome-island-page) { --megulit-jp-stroke-color:var(--megulit-gal-line-edge); --megulit-ruby-stroke-color:var(--megulit-gal-line-edge); --megulit-cn-stroke-color:var(--megulit-gal-line-edge); }'));});
+ assert.ok(css.includes('body.megulit-line-edge .sentence-window:not(.megulit-island-page) { --megulit-jp-stroke-color:var(--megulit-gal-line-edge); --megulit-ruby-stroke-color:var(--megulit-gal-line-edge); --megulit-cn-stroke-color:var(--megulit-gal-line-edge); }'));});
 test('a read sample never paints an unread sentence and the memory ends with the game session',t=>{const r=reader(t);
  r.play({t:'status',hookSourceRead:true,hookSourceReadOrigin:'engine',text:'既読の一行目の文章です。'});r.play({t:'sample',text:'既読の一行目の文章です。',style:{fill:'#b0e2ff',alpha:.5,edge:'#102030',edgeAlpha:1}});
  assert.deepEqual(r.paint(),{color:'#b0e2ff80',edge:'#102030'});
  r.play({t:'status',hookSourceRead:false,hookSourceReadOrigin:'engine',text:'未読の二行目の文章です。'});assert.deepEqual(r.paint(),{color:null,edge:null},'no unread sample yet: the saved colours, not the read one');
  r.play({t:'status',hookSourceRead:true,hookSourceReadOrigin:'engine',text:'既読の三行目の文章です。'});assert.deepEqual(r.paint(),{color:'#b0e2ff80',edge:'#102030'},'same state: last reliable sample');
- r.play({t:'status',hookSourceRead:true,hookSourceReadOrigin:'tome-history',text:'履歴だけが既読と言う文章です。'});assert.equal(r.paint().color,null,'the reader\'s own history is not the game\'s read state');
+ r.play({t:'status',hookSourceRead:true,hookSourceReadOrigin:'megulit-history',text:'履歴だけが既読と言う文章です。'});assert.equal(r.paint().color,null,'the reader\'s own history is not the game\'s read state');
  r.b.galStatus({type:'gameClosed'});r.play({t:'status',hookSourceRead:true,hookSourceReadOrigin:'engine',text:'次の起動の既読の文章です。'});assert.equal(r.paint().color,null);});
 test('paint field: malformed or absent parts are dropped, never guessed',()=>{
  assert.deepEqual(HookNative.paint('f:ffff00ff'),{fill:'#ffff00',alpha:1});assert.equal(HookNative.paint('f:ffff00'),null);assert.equal(HookNative.paint('e:000000ff:2'),null);assert.equal(HookNative.paint('f:ffff00ff,x:1'),null);
@@ -124,7 +124,7 @@ test('draw-colour evidence of GPU-hidden lines is wired end to end: glyph trace,
  assert.ok(gpu.includes('Trace.Write(tex, k.x, k.y, k.w, k.h, k.whole, read, rgb, GetTickCount())')&&gpu.includes('g.col = x.col; g.hasCol = x.hasCol;'));
  /* the tint never searches the written image: a bounded number of texel reads under the glyph's own coverage */
  const tint=trace.slice(trace.indexOf('static uint32_t Tint'),trace.indexOf('template <class R> void Write'));assert.ok(tint.includes('n < 8')&&!/for \(int y/.test(tint));});
-test('a screen line reported with its own colour paints that sentence in the single-line reader (CatSystem2 layout)',t=>{const r=reader(t),tok=s=>r.window.TomeIslandSource.token(s);
+test('a screen line reported with its own colour paints that sentence in the single-line reader (CatSystem2 layout)',t=>{const r=reader(t),tok=s=>r.window.MeguLitIslandSource.token(s);
  const pos=(text,color)=>r.b.textPosition({type:'hookTextPos',engine:'cs2_screen_v2',line:1,token:tok(text),x0:230,y0:160,x1:800,y1:190,size:28,color});
  r.play({t:'status',text:'既に読んだ台詞がここにあります。'});pos('既に読んだ台詞がここにあります。','#b0e2ff');assert.equal(r.paint().color,'#b0e2ff');
  pos('次に出てくる未読の台詞です。','#ffffff');assert.equal(r.paint().color,'#b0e2ff',"the next line's colour waits for its sentence");

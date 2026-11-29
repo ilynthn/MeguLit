@@ -9,14 +9,14 @@
    the overlay region while the tour is open, interaction.js). Steps without an act move on with 下一步.
    Steps, words, pictures and the launch count: web/onboarding-steps.js. Shown at the first five game launches (a launch =
    the identity in the 'profile' status, game-style-sync-ui.js); 跳过教程 or walking it to the end (开始玩) stops it for good; 教程 in the Alt+T header and in
-   the main window's top bar bring it back. It closes before a calibration capture (body.tome-style-probing). */
+   the main window's top bar bring it back. It closes before a calibration capture (body.megulit-style-probing). */
 (function(){
  'use strict';
  if(window.__megulitTour)return;
  const O=window.MeguLitOnboarding;if(!O||!document.body)return;
  let store;try{store=window.localStorage;}catch{const m=new Map();store={getItem:k=>m.has(k)?m.get(k):null,setItem:(k,v)=>{m.set(k,String(v));}};}
  const bridge=()=>window.__megulitChinese||{};
- const lang=()=>{const l=window.__tomeI18n?.get?.()||'zh';return O.TEXT[l]?l:'zh';};
+ const lang=()=>{const l=window.__megulitI18n?.get?.()||'zh';return O.TEXT[l]?l:'zh';};
  const w=k=>O.words(lang())[k];
  const read=()=>O.clean(store.getItem(O.KEY));
  /* bootstrap mirrors megulit- keys to ui-state.json on change; ask for it now too, the mirror is only installed once loading ends */
@@ -174,9 +174,9 @@
  addEventListener('keydown',e=>{if(!cur||e.repeat)return;const want=O.hotkey('menu').toLowerCase().split('+'),key=want.pop(),mods={alt:e.altKey,ctrl:e.ctrlKey,shift:e.shiftKey};
   if(want.every(m=>mods[m])&&String(e.code).toLowerCase()==='key'+key)cur.byKey++;},true);
  function start({auto=false}={}){
-  if(document.body.classList.contains('tome-style-probing'))return false;
+  if(document.body.classList.contains('megulit-style-probing'))return false;
   if(cur)end({keepMenu:true});
-  cur={index:0,auto,opened:false,done:false,byKey:0,doneSteps:new Set(),root:build(),tick:setInterval(()=>{check();place();if(document.body.classList.contains('tome-style-probing'))end();},120)};
+  cur={index:0,auto,opened:false,done:false,byKey:0,doneSteps:new Set(),root:build(),tick:setInterval(()=>{check();place();if(document.body.classList.contains('megulit-style-probing'))end();},120)};
   if(!reduce?.matches){cur.root.animate?.([{opacity:0},{opacity:1}],{duration:220,easing:'ease-out'});}
   if(!read().seen)write(O.seen(read()));
   go(0);window.__megulitHitRegionsRefresh?.(true);return true;
@@ -187,7 +187,7 @@
   window.__megulitHitRegionsRefresh?.(true);
  }
  /* the per-work first-run tip (game-style-sync-ui.js) speaks first; the tour waits until it is gone */
- function whenClear(fn,tries=0){if(document.querySelector('.tome-first-run')&&tries<80){setTimeout(()=>whenClear(fn,tries+1),500);return;}fn();}
+ function whenClear(fn,tries=0){if(document.querySelector('.megulit-first-run')&&tries<80){setTimeout(()=>whenClear(fn,tries+1),500);return;}fn();}
  let live=false;
  window.addEventListener('megulit-game-launch',e=>{
   live=true;const r=O.launch(read(),e.detail?.identity);if(r.state.last!==read().last||r.show)write(r.state);
@@ -198,11 +198,11 @@
  /* 教程 in the Alt+T header */
  function paintDot(){const b=document.getElementById('mg-menu-tour');if(!b)return;if(read().seen)delete b.dataset.new;else b.dataset.new='';}
  function headerButton(){const head=document.querySelector('.megulit-cn-dialog .megulit-menu-header');if(!head||head.querySelector('#mg-menu-tour'))return;
-  const b=document.createElement('button');b.type='button';b.id='mg-menu-tour';b.className='tome-menu-tour';b.dataset.noI18n='';
+  const b=document.createElement('button');b.type='button';b.id='mg-menu-tour';b.className='megulit-menu-tour';b.dataset.noI18n='';
   b.innerHTML='<span></span>';b.querySelector('span').textContent=w('again');b.title=w('againTip');b.setAttribute('aria-label',w('againTip'));
-  b.onclick=e=>{e.preventDefault();e.stopPropagation();start();};head.insertBefore(b,head.querySelector('.tome-menu-close'));paintDot();}
+  b.onclick=e=>{e.preventDefault();e.stopPropagation();start();};head.insertBefore(b,head.querySelector('.megulit-menu-close'));paintDot();}
  new MutationObserver(headerButton).observe(document.body,{subtree:true,attributes:true,attributeFilter:['open']});headerButton();
- window.addEventListener('tome-language-change',()=>{const b=document.getElementById('mg-menu-tour');if(b){b.querySelector('span').textContent=w('again');b.title=w('againTip');b.setAttribute('aria-label',w('againTip'));}if(cur)paint();});
+ window.addEventListener('megulit-language-change',()=>{const b=document.getElementById('mg-menu-tour');if(b){b.querySelector('span').textContent=w('again');b.title=w('againTip');b.setAttribute('aria-label',w('againTip'));}if(cur)paint();});
  window.addEventListener('megulit-hotkeys-changed',()=>{if(cur)paint();});
  window.addEventListener('resize',()=>place());
  window.__megulitTour={start,end,state:()=>cur?{index:cur.index,step:O.STEPS[cur.index].id,auto:cur.auto,done:cur.done}:null};

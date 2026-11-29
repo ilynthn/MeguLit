@@ -139,7 +139,7 @@
   try{if(root&&typeof root.dispatchEvent==='function'&&typeof root.CustomEvent==='function'){root.dispatchEvent(new root.CustomEvent('megu-hotkeys',{detail:{...current}}));root.dispatchEvent(new root.CustomEvent('megulit-hotkeys-changed',{detail:{...current}}));}}catch(e){}
   return true;}
  const get=action=>action?current[action]:{...current};
- const pageLang=()=>{try{return root.__tomeI18n&&root.__tomeI18n.get?root.__tomeI18n.get():(root.document&&root.document.documentElement.lang)||'zh';}catch(e){return 'zh';}};
+ const pageLang=()=>{try{return root.__megulitI18n&&root.__megulitI18n.get?root.__megulitI18n.get():(root.document&&root.document.documentElement.lang)||'zh';}catch(e){return 'zh';}};
  /* THE function for hints: the current key of an action as people read it; '未设置' when it has none */
  function display(action,lang){const l=lang||pageLang();const v=current[action];return v?label(v,l):off[lang2(l)];}
  /* a text written with the default keys (Alt+M / Alt+T / Alt+H / Alt+L) -> the same text with the current ones, in one pass */

@@ -20,17 +20,38 @@ test('old keys fill the new names and stay where they are',()=>{
   assert.equal(up['megulit-ui-language'],'ja');
   assert.equal(up['megulit-version'],'["1.4.0","d"]');
   for(const k of Object.keys(old))assert.equal(up[k],old[k],k+' is kept for an older MeguLit');
-  assert.equal(up['megulit-background'],undefined,'tome- keys that were never tomoyo- keys are not renamed here');
+  assert.equal(up['megulit-background'],'{"x":1}','a tome- key that was never a tomoyo- key is renamed too');
 });
 test('before a new-name client has run, the old key is the latest writer and wins every time',()=>{
   const up=keys.upgradeUiState({'tomoyo-gal-settings':'new','megulit-gal-settings':'stale','tome-tomoyo-gal-settings':'older'});
   assert.equal(up['megulit-gal-settings'],'new');
   assert.equal(keys.upgradeUiState({'tome-tomoyo-menu-tab':'t'})['megulit-menu-tab'],'t');
 });
-test('once the new-name client has marked the file, the new key wins and an old key only fills a gap',()=>{
-  const up=keys.upgradeUiState({[keys.MARK]:'1','tomoyo-gal-settings':'old','megulit-gal-settings':'fresh','tomoyo-ui-language':'ja'});
-  assert.equal(up['megulit-gal-settings'],'fresh');
-  assert.equal(up['megulit-ui-language'],'ja');
+test('between old names the newest generation wins: tomoyo- over tome-tomoyo- over tome-',()=>{
+  const up=keys.upgradeUiState({'tome-run':'3','tome-tomoyo-run':'2','tomoyo-run':'1'});
+  assert.equal(up['megulit-run'],'1');
+  assert.equal(keys.upgradeUiState({'tome-run':'3','tome-tomoyo-run':'2'})['megulit-run'],'2');
+  assert.equal(keys.upgradeUiState({'tome-run':'3'})['megulit-run'],'3');
+});
+test('the background settings read an older file and write both names',()=>{
+  const {Settings}=require('../services/settings.cjs'),{upgradeUiState}=keys;
+  write({'tome-background':JSON.stringify({blur:9}),'tome-menu-background':JSON.stringify({dim:12})});
+  const s=new Settings(root);
+  assert.equal(s.read('background').blur,9);assert.equal(s.read('panels').dim,12);
+  s.save({scope:'background',values:{blur:11}});
+  const file=read();
+  assert.equal(JSON.parse(file['megulit-background']).blur,11);assert.equal(JSON.parse(file['tome-background']).blur,11,'an older MeguLit finds it');
+  assert.equal(JSON.parse(upgradeUiState(file)['megulit-background']).blur,11);
+  assert.equal(JSON.parse(file['tome-menu-background']).dim,12,'the other panel is left alone');
+});
+test('a copy that differs was written later by an older MeguLit and wins; equal copies change nothing',()=>{
+  const same=keys.upgradeUiState({[keys.MARK]:'1','tomoyo-gal-settings':'a','tome-gal-settings':'a','megulit-gal-settings':'a'});
+  assert.equal(same['megulit-gal-settings'],'a');
+  /* the new build ran (both names equal), then main was installed again and changed only the name it knows, then the new build again */
+  const back=keys.upgradeUiState({[keys.MARK]:'1','megulit-gal-settings':'NEW','tome-gal-settings':'CHANGED'});
+  assert.equal(back['megulit-gal-settings'],'CHANGED');
+  const gap=keys.upgradeUiState({[keys.MARK]:'1','tomoyo-ui-language':'ja'});assert.equal(gap['megulit-ui-language'],'ja');
+  assert.equal(keys.upgradeUiState({'megulit-x':'n','tome-x':'3','tomoyo-x':'1'})['megulit-x'],'1','of several differing copies the newest generation wins');
 });
 test('keys that could hold secrets or are not state keys are still dropped',()=>{
   const clean=cleanUiState({'tomoyo-ok':'1','tomoyo-api-key':'x','megulit-token-x':'x','other-thing':'x','tomoyo-big':'x'.repeat(50001),'megulit-ok':'2'});

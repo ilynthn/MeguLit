@@ -10,8 +10,8 @@ test('the real bootstrap attaches and becomes ready with non-writable Tauri invo
  const context={window,document:{addEventListener(){},querySelector:selector=>selector==='.megulit-selection-card'?null:status,documentElement:{style:{setProperty(){}},},body:{}},localStorage,Storage,modules:[],persisted:names.persisted,stateKey:names.stateKey,withOldNames:names.withOldNames,installGameUiScan,installHostTransport,installLookupDismiss:options=>installLookupDismiss(options,window),installLearningNotice:bridge=>installLearningNotice(bridge,{doc:context.document}),hostRegionMessage:m=>m,installHostRegions(){},MutationObserver:class{observe(){}},setTimeout,clearTimeout,addEventListener(){},dispatchEvent(){},Response,TextDecoder,URL};
  Object.assign(window,{document:context.document,MutationObserver:context.MutationObserver,addEventListener(){}});
  await vm.runInNewContext('(async()=>{"use strict";'+source+'})()',context);
- assert.equal(internal.invoke,original);assert.equal(window.__TOME_READER_READY__,true,status.textContent);assert(calls.some(c=>c.command==='reader_connect'));assert(calls.some(c=>c.args?.request?.phase==='ready'));
- window.__tomeOverlayRoute('/media/9');assert.equal(calls.at(-1).args.action,'enter_overlay');
+ assert.equal(internal.invoke,original);assert.equal(window.__MEGULIT_READER_READY__,true,status.textContent);assert(calls.some(c=>c.command==='reader_connect'));assert(calls.some(c=>c.args?.request?.phase==='ready'));
+ window.__megulitOverlayRoute('/media/9');assert.equal(calls.at(-1).args.action,'enter_overlay');
 });
 test('legacy IPC routes without changing the native bridge, while reader window commands do not recurse',async()=>{
  const {installHostTransport}=await import('../web/reader/host-transport.js'),routed=[],native=[],internal={runCallback(){}};

@@ -20,10 +20,10 @@
  // ── Mode transitions ──────────────────────────────────────────────────────────────────────────────────────────────
  // normal → translation: the main window squeezes down into the dialogue box, then the box sharpens in.
  // translation → normal: the box blurs away, then the main window unfolds upward from the bottom.
- // While a switch is in progress the page is covered (html.tome-mode-cover), so no intermediate page is ever shown.
+ // While a switch is in progress the page is covered (html.megulit-mode-cover), so no intermediate page is ever shown.
  const root=()=>document.documentElement,reduced=()=>matchMedia('(prefers-reduced-motion: reduce)').matches;
  let transition=0,requestPending=0,coverTimer=0;
- function cover(on){root().classList.toggle('tome-mode-cover',on);clearTimeout(coverTimer);if(on)coverTimer=setTimeout(()=>{if(root().classList.contains('tome-mode-cover'))reveal(mode);},2600);}
+ function cover(on){root().classList.toggle('megulit-mode-cover',on);clearTimeout(coverTimer);if(on)coverTimer=setTimeout(()=>{if(root().classList.contains('megulit-mode-cover'))reveal(mode);},2600);}
  function frames(n){return new Promise(r=>{const step=()=>n--<=0?r():requestAnimationFrame(step);requestAnimationFrame(step);});}
  function visibleWindow(){return [...document.querySelectorAll('.sentence-window')].find(n=>n.getClientRects().length)||null;}
  async function ready(target,serial){const until=Date.now()+1600;while(Date.now()<until&&serial===transition){
@@ -31,17 +31,17 @@
    const path=location.pathname,ok=target==='translation'?(!isReader(readerPath)||isReader(path))&&(!isReader(path)||(!!visibleWindow()&&document.body?.classList.contains('mini-mode')))&&(document.body?.classList.contains('megulit-gal-bound')||innerHeight<=320):(!isReader(path)||path===normalPath)&&!!document.querySelector('main');
    if(ok)break;await frames(1);}
   await frames(2);}
- function play(cls,ms,full){const r=root();r.classList.remove('tome-mode-in-normal','tome-mode-in-translation','tome-mode-out-normal','tome-mode-out-translation');void r.offsetWidth;r.classList.add(cls);if(full)r.classList.add('tome-region-full');return new Promise(done=>setTimeout(()=>{r.classList.remove(cls);if(full)r.classList.remove('tome-region-full');done();},reduced()?0:ms));}
- async function reveal(target){const serial=++transition;await ready(target,serial);if(serial!==transition)return;cover(false);await play(target==='translation'?'tome-mode-in-translation':'tome-mode-in-normal',target==='translation'?320:380,target==='translation');}
+ function play(cls,ms,full){const r=root();r.classList.remove('megulit-mode-in-normal','megulit-mode-in-translation','megulit-mode-out-normal','megulit-mode-out-translation');void r.offsetWidth;r.classList.add(cls);if(full)r.classList.add('megulit-region-full');return new Promise(done=>setTimeout(()=>{r.classList.remove(cls);if(full)r.classList.remove('megulit-region-full');done();},reduced()?0:ms));}
+ async function reveal(target){const serial=++transition;await ready(target,serial);if(serial!==transition)return;cover(false);await play(target==='translation'?'megulit-mode-in-translation':'megulit-mode-in-normal',target==='translation'?320:380,target==='translation');}
  // Alt+M (from the native hotkey via 'modeRequest', or pressed inside the window): play the leaving half first.
  async function requestToggle(){
   if(requestPending&&Date.now()-requestPending<1500)return;requestPending=Date.now();
   const from=mode,send=()=>{try{window.__megulitTranslateRequest(JSON.stringify({type:'galToggleMode'}));}catch{}};
   document.querySelector('.megulit-cn-dialog[open]')?.dispatchEvent(new Event('cancel',{cancelable:true}));window.__megulitChinese?.closeBacklog?.();
-  await play(from==='translation'?'tome-mode-out-translation':'tome-mode-out-normal',from==='translation'?200:260,from==='translation');
-  cover(true);root().classList.add('tome-mode-hold');await frames(1);send();
+  await play(from==='translation'?'megulit-mode-out-translation':'megulit-mode-out-normal',from==='translation'?200:260,from==='translation');
+  cover(true);root().classList.add('megulit-mode-hold');await frames(1);send();
   // If the switch never arrives (older window component), uncover again.
-  setTimeout(()=>{root().classList.remove('tome-mode-hold');if(mode===from&&root().classList.contains('tome-mode-cover')){cover(false);}requestPending=0;},1400);
+  setTimeout(()=>{root().classList.remove('megulit-mode-hold');if(mode===from&&root().classList.contains('megulit-mode-cover')){cover(false);}requestPending=0;},1400);
  }
  async function navigate(){
   if(mode==='translation'&&!isReader(location.pathname)){
@@ -57,15 +57,15 @@
   }else if(mode==='normal'&&isReader(location.pathname)&&normalPath!==location.pathname)go(normalPath);
  }
  // Serialise and coalesce native changes: overlapping acknowledgements used to retry each other forever.
- const syncTaskbar=window.__tomeCreateTaskbarSync({initial:false,
+ const syncTaskbar=window.__megulitCreateTaskbarSync({initial:false,
   hidden:()=>mode==='translation',
   invoke:()=>{const internal=window.__TAURI_INTERNALS__;return internal?.invoke?hidden=>internal.invoke('plugin:window|set_skip_taskbar',{label:'main',value:hidden}):null;},
-  notify:state=>{window.__tomeTaskbarState=state;}
+  notify:state=>{window.__megulitTaskbarState=state;}
  });
  function set(value,navigation=false){
   const next=value==='translation'?'translation':'normal';
   if(next!==mode&&next==='translation'){normalPath=location.pathname;try{localStorage.setItem('megulit-normal-path',normalPath);}catch{}}
-  const changed=next!==mode;if(changed){cover(true);root().classList.remove('tome-mode-hold');requestPending=0;}
+  const changed=next!==mode;if(changed){cover(true);root().classList.remove('megulit-mode-hold');requestPending=0;}
   mode=next;try{localStorage.setItem('megulit-interface-mode',mode);}catch{}
   syncTaskbar();remember();paint();window.dispatchEvent(new Event('resize'));if(navigation||mode==='translation'&&!isReader(location.pathname))navigate();
   if(changed&&document.body)reveal(mode);
@@ -102,7 +102,7 @@
  }
  // Translation mode only shows the reader page through the window region; if anything routes away from it (a stray
  // back navigation, a home link), go back, otherwise dragging the menu exposes the library behind the dialogue box.
- setInterval(()=>{if(mode==='translation'&&isReader(readerPath)&&!isReader(location.pathname)&&!root().classList.contains('tome-mode-cover'))go(readerPath);},500);
+ setInterval(()=>{if(mode==='translation'&&isReader(readerPath)&&!isReader(location.pathname)&&!root().classList.contains('megulit-mode-cover'))go(readerPath);},500);
  window.__megulitMode={set,requestToggle,go,gameClosed,isTranslation:()=>mode==='translation',get:()=>mode,prepareNativeSettings:manualSettings,restoreNativeSettings:restoreSettings};hook();
  // Named apart from ready(target,serial) above: two declarations of one name in this scope would make the later one
  // replace the earlier, so reveal() would skip waiting for the page and add another copy of these styles every switch.
@@ -110,23 +110,23 @@
   const style=document.createElement('style');style.textContent=`html.megulit-ui-normal,body.megulit-ui-normal { background:var(--theme-background,#12213a)!important; opacity:1!important; backdrop-filter:none!important; } html.megulit-ui-translation,body.megulit-ui-translation { background:transparent!important; background-image:none!important; box-shadow:none!important; backdrop-filter:none!important; }
   /* While covered the window is fully transparent: no theme background (it showed as an empty dark window) and no
      stray child that sets its own visibility. */
-  html.tome-mode-cover,html.tome-mode-cover body { background:transparent!important; background-image:none!important; }
-  html.tome-mode-cover body,html.tome-mode-cover body * { visibility:hidden!important; }
-  html.tome-mode-cover body * { animation-play-state:paused!important; }
+  html.megulit-mode-cover,html.megulit-mode-cover body { background:transparent!important; background-image:none!important; }
+  html.megulit-mode-cover body,html.megulit-mode-cover body * { visibility:hidden!important; }
+  html.megulit-mode-cover body * { animation-play-state:paused!important; }
   /* The main view squeezes into its bottom edge and unfolds from it. Only scale and opacity are animated (compositor,
      full frame rate); the theme background is on body alone meanwhile, so it unfolds with the content. */
-  html.tome-mode-out-normal,html.tome-mode-in-normal { background:transparent!important; }
-  html.tome-mode-out-normal body { transform-origin:50% 100%; will-change:scale,opacity; animation:tome-squeeze .24s cubic-bezier(.5,0,.75,0) both; }
-  @keyframes tome-squeeze { from { scale:1 1; opacity:1; } 60% { opacity:1; } to { scale:1 .06; opacity:0; } }
-  html.tome-mode-in-normal body { transform-origin:50% 100%; will-change:scale,opacity; animation:tome-unfold .34s cubic-bezier(.16,1,.3,1) both; }
-  @keyframes tome-unfold { from { scale:1 .06; opacity:0; } 30% { opacity:1; } to { scale:1 1; opacity:1; } }
-  html.tome-mode-in-normal body > * { animation:tome-unfold-content .34s cubic-bezier(.3,0,.2,1) both; }
-  @keyframes tome-unfold-content { from { opacity:0; } 35% { opacity:0; } to { opacity:1; } }
-  html.tome-mode-out-translation :is(.sentence-window,.megulit-native-mask) { transform-origin:50% 100%; animation:tome-box-out .18s cubic-bezier(.5,0,.75,0) both; }
-  @keyframes tome-box-out { to { opacity:0; scale:1 .9; } }
-  html.tome-mode-in-translation .sentence-window { transform-origin:50% 100%; animation:tome-box-in .3s cubic-bezier(.16,1,.3,1) both; }
-  @keyframes tome-box-in { from { opacity:0; scale:1 .82; translate:0 6px; } to { opacity:1; scale:1 1; translate:0 0; } }
-  @media (prefers-reduced-motion: reduce) { html[class*=tome-mode-] body, html[class*=tome-mode-] .sentence-window { animation:none!important; } }`;
+  html.megulit-mode-out-normal,html.megulit-mode-in-normal { background:transparent!important; }
+  html.megulit-mode-out-normal body { transform-origin:50% 100%; will-change:scale,opacity; animation:megulit-squeeze .24s cubic-bezier(.5,0,.75,0) both; }
+  @keyframes megulit-squeeze { from { scale:1 1; opacity:1; } 60% { opacity:1; } to { scale:1 .06; opacity:0; } }
+  html.megulit-mode-in-normal body { transform-origin:50% 100%; will-change:scale,opacity; animation:megulit-unfold .34s cubic-bezier(.16,1,.3,1) both; }
+  @keyframes megulit-unfold { from { scale:1 .06; opacity:0; } 30% { opacity:1; } to { scale:1 1; opacity:1; } }
+  html.megulit-mode-in-normal body > * { animation:megulit-unfold-content .34s cubic-bezier(.3,0,.2,1) both; }
+  @keyframes megulit-unfold-content { from { opacity:0; } 35% { opacity:0; } to { opacity:1; } }
+  html.megulit-mode-out-translation :is(.sentence-window,.megulit-native-mask) { transform-origin:50% 100%; animation:megulit-box-out .18s cubic-bezier(.5,0,.75,0) both; }
+  @keyframes megulit-box-out { to { opacity:0; scale:1 .9; } }
+  html.megulit-mode-in-translation .sentence-window { transform-origin:50% 100%; animation:megulit-box-in .3s cubic-bezier(.16,1,.3,1) both; }
+  @keyframes megulit-box-in { from { opacity:0; scale:1 .82; translate:0 6px; } to { opacity:1; scale:1 1; translate:0 0; } }
+  @media (prefers-reduced-motion: reduce) { html[class*=megulit-mode-] body, html[class*=megulit-mode-] .sentence-window { animation:none!important; } }`;
   (document.head||document.documentElement).appendChild(style);paint();
  }
  if(document.documentElement)installStyles();else document.addEventListener('DOMContentLoaded',installStyles,{once:true});

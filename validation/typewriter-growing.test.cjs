@@ -26,9 +26,9 @@ async function open(browser) {
   await page.goto('http://megulit.test/');
   for (const [i, content] of modules.entries()) { await page.addScriptTag({ content }); if (i === 2) await page.evaluate(() => { const b = window.__megulitChinese; b.galStatus = () => {}; b.options = () => ({}); }); }
   await page.evaluate(() => {
-    const b = window.__megulitChinese; window.TomeTypewriter.configure({ enabled: true, speed: 60 });
+    const b = window.__megulitChinese; window.MeguLitTypewriter.configure({ enabled: true, speed: 60 });
     window.__typed = new Map(); window.__first = new Map(); window.__lost = []; window.__cnEmpty = 0;
-    new MutationObserver(list => { for (const m of list) { const t = m.target; if (!t.classList?.contains('char-token') || !t.closest('.megulit-hook-reader')) continue; if (String(m.oldValue || '').split(/\s+/).includes('tome-typewriter-pending') && !t.classList.contains('tome-typewriter-pending')) { const k = t.dataset.index + ':' + t.textContent; window.__typed.set(k, (window.__typed.get(k) || 0) + 1); } } }).observe(document.body, { subtree: true, attributes: true, attributeFilter: ['class'], attributeOldValue: true });
+    new MutationObserver(list => { for (const m of list) { const t = m.target; if (!t.classList?.contains('char-token') || !t.closest('.megulit-hook-reader')) continue; if (String(m.oldValue || '').split(/\s+/).includes('megulit-typewriter-pending') && !t.classList.contains('megulit-typewriter-pending')) { const k = t.dataset.index + ':' + t.textContent; window.__typed.set(k, (window.__typed.get(k) || 0) + 1); } } }).observe(document.body, { subtree: true, attributes: true, attributeFilter: ['class'], attributeOldValue: true });
     window.__frame = () => new Promise(r => requestAnimationFrame(() => r()));
     window.__watch = () => {
       const now = performance.now(), seen = new Set();

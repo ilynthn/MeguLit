@@ -15,7 +15,7 @@ const {startService}=require('./library-views-perf.cjs');
 
 /* ---------- static server + test transport ---------- */
 const TRANSPORT=`<script>(()=>{const S=JSON.parse(decodeURIComponent((location.hash.slice(1))||'%7B%7D'));const svg=c=>'data:image/svg+xml,'+encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="1920" height="1080"><rect width="100%" height="100%" fill="'+c+'"/></svg>');
- window.__TOME_TEST_TRANSPORT__=async(command,args)=>{if(command!=='service')return null;const r=(args&&args.request)||{};
+ window.__MEGULIT_TEST_TRANSPORT__=async(command,args)=>{if(command!=='service')return null;const r=(args&&args.request)||{};
   if(r.action==='background'&&S.color)return svg(S.color);if(r.action==='site_updates')return fetch('/__site-updates.json').then(x=>x.ok?x.json():[]).catch(()=>[]);if(/^(update_check|update_status|launch|focus_game)$/.test(r.action))return {};
   let out;try{out=await fetch('/svc',{method:'POST',body:JSON.stringify(r)}).then(x=>x.json());}catch{out={ok:false,error:'SERVICE_FAILED'};}if(!out.ok)throw Error(out.error);let d=out.data;
   if(r.action==='home'&&d&&d.preferences){if(S.color){d.preferences.glassColor=S.color;d.preferences.homeBackground='custom.png';d.preferences.backgroundDim=0;d.background={...(d.background||{}),dim:0};}if(S.theme)d.preferences.themeMode=S.theme;}
@@ -96,7 +96,7 @@ async function main(){fs.mkdirSync(OUT,{recursive:true});const tmpRoot=path.reso
  const interrupt=async(s=1)=>{await type(Q);await sleep(420*s);await type(EMPTY);await sleep(380*s);await type('2');};
  try{await cdp.send('Page.navigate',{url:'http://127.0.0.1:'+port+'/#%7B%7D'});
   for(let i=0;i<80;i++){await sleep(250);if(await cdp.evaluate('!!(window.__megulitTest&&document.querySelector("#main"))').catch(()=>false))break;}await sleep(2000);
-  await cdp.evaluate('(()=>{localStorage.setItem("megulit-library-view","tracks");localStorage.setItem("tome-library-wall","on");return 1;})()');await cdp.evaluate(HIDE);
+  await cdp.evaluate('(()=>{localStorage.setItem("megulit-library-view","tracks");localStorage.setItem("megulit-library-wall","on");return 1;})()');await cdp.evaluate(HIDE);
   await cdp.evaluate('(async()=>{await window.__megulitTest.navigate("library");return 1;})()');await sleep(3500);await cdp.send('Input.dispatchMouseEvent',{type:'mouseMoved',x:5,y:1075});
   perf.covers=await cdp.evaluate('document.querySelectorAll(".field-drift .field-plane>mg-cell").length');console.log('covers in drift',perf.covers);
   await shoot('drift-idle');

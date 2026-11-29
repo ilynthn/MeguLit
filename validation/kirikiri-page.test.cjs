@@ -144,9 +144,9 @@ test('full-screen embed: a new sentence dims the earlier ones, a page turn clear
  f.tick(400);f.end(4,false,'次のページ。');feed();
  assert.deepEqual(look(),[['次のページ。','bright']]);
  const view=fs.readFileSync(path.join(__dirname,'..','web/reader/modules/island-page.js'),'utf8');
- assert.match(view,/classList\.toggle\('tome-island-past',dim&&model\.past\(r\)\)/);
- assert.match(view,/\.tome-island-pair\{[^}]*transition:opacity/);
- assert.match(view,/\.tome-island-pair\.tome-island-past\{opacity:var\(--tome-island-past-opacity,\.3\)\}/,'E349: earlier lines are 30 % opaque, not darkened');assert.doesNotMatch(view,/tome-island-past\{filter/);
+ assert.match(view,/classList\.toggle\('megulit-island-past',dim&&model\.past\(r\)\)/);
+ assert.match(view,/\.megulit-island-pair\{[^}]*transition:opacity/);
+ assert.match(view,/\.megulit-island-pair\.megulit-island-past\{opacity:var\(--megulit-island-past-opacity,\.3\)\}/,'E349: earlier lines are 30 % opaque, not darkened');assert.doesNotMatch(view,/megulit-island-past\{filter/);
  assert.match(view,/dim=engine!=='cs2'/,'ISLAND (cs2) pages keep their look');
 });
 
@@ -166,7 +166,7 @@ function fakeWindow(layout){
   before(x){x.remove();const p=this.parent;x.parent=p;p.children.splice(p.children.indexOf(this),0,x);}
   querySelectorAll(sel){const out=[];const walk=e=>{for(const c of e.children){if(c.matches(sel))out.push(c);walk(c);}};walk(this);return out;}
   querySelector(sel){return this.querySelectorAll(sel)[0]||null;}
-  getBoundingClientRect(){if(!this.classList.contains('tome-island-pair'))return {height:0,top:0,bottom:0};const cn=this.querySelector('.megulit-cn-output'),h=40+(cn&&!cn.hidden&&cn.textContent?30:0),top=parseFloat(this.style.props.top)||0;return {height:h,top,bottom:top+h};}}
+  getBoundingClientRect(){if(!this.classList.contains('megulit-island-pair'))return {height:0,top:0,bottom:0};const cn=this.querySelector('.megulit-cn-output'),h=40+(cn&&!cn.hidden&&cn.textContent?30:0),top=parseFloat(this.style.props.top)||0;return {height:h,top,bottom:top+h};}}
  const doc={createElement:t=>new El(t),addEventListener(){},querySelectorAll:sel=>doc.documentElement.querySelectorAll(sel)};
  doc.documentElement=new El('html');doc.head=new El('head');doc.body=new El('body');doc.documentElement.append(doc.head,doc.body);
  doc.body.classList.add('megulit-ui-translation','megulit-gal-bound');const native=new El('div');native.className='sentence-window';doc.body.append(native);
@@ -184,7 +184,7 @@ test('NVL without engine positions (魔法使いの夜): lines go down the page 
  const {w,b,doc,sent}=fakeWindow({clientX:0,clientY:0,clientWidth:1280,clientHeight:720,readerX:100,readerY:60,readerWidth:1080,readerHeight:120});
  IslandPage.install(w);
  let seq=0;const say=text=>b.islandPage.accept({hookSource:text,hookSourceEngine:'nvl',hookSequence:++seq,hookSourceLine:0});
- const pairs=()=>doc.querySelectorAll('.tome-island-pair').filter(n=>!n.hidden).map(n=>[n.querySelector('.sentence-text').textContent,parseFloat(n.style.props.top),n.classList.contains('tome-island-past')?'dim':'bright']).sort((x,y)=>x[1]-y[1]);
+ const pairs=()=>doc.querySelectorAll('.megulit-island-pair').filter(n=>!n.hidden).map(n=>[n.querySelector('.sentence-text').textContent,parseFloat(n.style.props.top),n.classList.contains('megulit-island-past')?'dim':'bright']).sort((x,y)=>x[1]-y[1]);
  say('ただし、残りの一割は真実だ。');
  assert.deepEqual(pairs(),[['ただし、残りの一割は真実だ。',60,'bright']],'the first line starts at the top of the text box');
  assert.equal(sent.filter(m=>m.text).length,1,'a FLOW line is translated at once (no page report will come)');
@@ -268,11 +268,11 @@ test('E351 WoH page grid: lines sit on the game\'s rows and columns, wrap where 
  // A 1546x870 client at (58,85), like the user's screenshot; the (wrong) auto-calibrated box is ignored.
  const {w,b,doc}=fakeWindow({clientX:58,clientY:85,clientWidth:1546,clientHeight:870,readerX:900,readerY:500,readerWidth:600,readerHeight:100});
  IslandPage.install(w);let seq=0;const say=text=>b.islandPage.accept({hookSource:text,hookSourceEngine:'nvl',hookFlowGrid:'woh',hookSequence:++seq,hookSourceLine:0});
- const view=()=>doc.querySelectorAll('.tome-island-pair').filter(n=>!n.hidden).map(n=>({text:n.querySelector('.sentence-text').textContent,left:Math.round(parseFloat(n.style.props.left)),top:Math.round(parseFloat(n.style.props.top)),indent:Math.round(parseFloat(n.style.props['--tome-flow-indent'])),brs:n.querySelectorAll('.tome-flow-br').length,past:n.classList.contains('tome-island-past')})).sort((a,c)=>a.top-c.top||a.indent-c.indent);
+ const view=()=>doc.querySelectorAll('.megulit-island-pair').filter(n=>!n.hidden).map(n=>({text:n.querySelector('.sentence-text').textContent,left:Math.round(parseFloat(n.style.props.left)),top:Math.round(parseFloat(n.style.props.top)),indent:Math.round(parseFloat(n.style.props['--megulit-flow-indent'])),brs:n.querySelectorAll('.megulit-flow-br').length,past:n.classList.contains('megulit-island-past')})).sort((a,c)=>a.top-c.top||a.indent-c.indent);
  say('　数分後。');say('お父さんが車のボンネットを開けると、そこにはひとつの命があった。');
  const pitch=.0257*1546,row=.074*870,left=Math.round(58+.1445*1546),top0=Math.round(85+.174*870-row/2);
  assert.deepEqual(view().map(v=>[v.left,v.top,v.indent,v.brs,v.past]),[[left,top0,0,0,true],[left,top0,Math.round(5*pitch),1,false]],'the second sentence continues the first row after 「数分後。」 and breaks once, before 「ひ」');
- const br=doc.querySelectorAll('.tome-flow-br')[0];assert.equal(br.parent.children[br.parent.children.indexOf(br)+1].textContent,'ひ');
+ const br=doc.querySelectorAll('.megulit-flow-br')[0];assert.equal(br.parent.children[br.parent.children.indexOf(br)+1].textContent,'ひ');
  say('　ただし、残りの一割は真実だ。');
  assert.equal(view().at(-1).top,Math.round(top0+2*row),'an indented sentence starts the row after the last one ended');
  const {gridLayout}=IslandPage;
@@ -290,11 +290,11 @@ test('E358 per line: a line the game draws in translation is not drawn again; a 
  say('　数分後。');say('お父さんが車のボンネットを開けると、そこにはひとつの命があった。');
  b.islandPage.accept({embedTranslating:true,embedLine:{source:'　数分後。',text:'　几分钟后。',drawn:true}});
  b.islandPage.accept({embedTranslating:false,embedLine:{source:'お父さんが車のボンネットを開けると、そこにはひとつの命があった。',text:'',drawn:false}});
- const nodes=doc.querySelectorAll('.tome-island-pair'),by=t=>nodes.find(n=>n.querySelector('.sentence-text').textContent===t);
- assert.ok(by('　数分後。').classList.contains('tome-island-game-drawn'),'drawn by the game: hidden');
- assert.ok(by('お父さんが車のボンネットを開けると、そこにはひとつの命があった。').classList.contains('tome-island-overlay-drawn'),'drawn by MeguLit');
- const pitch=.0257*1546;assert.equal(Math.round(parseFloat(by('お父さんが車のボンネットを開けると、そこにはひとつの命があった。').style.props['--tome-flow-indent'])),Math.round(6*pitch),'continues after the 6 cells the game drew 「　几分钟后。」 in');
- const css=fs.readFileSync(file,'utf8');assert.match(css,/body\.megulit-embed-translation \.sentence-window\.tome-island-page \.tome-island-pair:not\(\.tome-island-overlay-drawn\)\{visibility:hidden!important\}/);
+ const nodes=doc.querySelectorAll('.megulit-island-pair'),by=t=>nodes.find(n=>n.querySelector('.sentence-text').textContent===t);
+ assert.ok(by('　数分後。').classList.contains('megulit-island-game-drawn'),'drawn by the game: hidden');
+ assert.ok(by('お父さんが車のボンネットを開けると、そこにはひとつの命があった。').classList.contains('megulit-island-overlay-drawn'),'drawn by MeguLit');
+ const pitch=.0257*1546;assert.equal(Math.round(parseFloat(by('お父さんが車のボンネットを開けると、そこにはひとつの命があった。').style.props['--megulit-flow-indent'])),Math.round(6*pitch),'continues after the 6 cells the game drew 「　几分钟后。」 in');
+ const css=fs.readFileSync(file,'utf8');assert.match(css,/body\.megulit-embed-translation \.sentence-window\.megulit-island-page \.megulit-island-pair:not\(\.megulit-island-overlay-drawn\)\{visibility:hidden!important\}/);
 });
 
 test('session boundaries discard native drawing status before the same line arrives in another game',t=>{
@@ -306,13 +306,13 @@ test('session boundaries discard native drawing status before the same line arri
   IslandPage.install(w);
   const source='\u6570\u5206\u5f8c\u3002';
   const say=()=>b.islandPage.accept({hookSource:source,hookSourceEngine:'nvl',hookSequence:1,hookSourceLine:0});
-  const pair=()=>doc.querySelectorAll('.tome-island-pair')[0];
+  const pair=()=>doc.querySelectorAll('.megulit-island-pair')[0];
   say();
   b.islandPage.accept({embedLine:{source,text:'older translation',drawn:true}});
-  assert.ok(pair().classList.contains('tome-island-game-drawn'));
+  assert.ok(pair().classList.contains('megulit-island-game-drawn'));
   b.islandPage.accept(boundary);
   say();
-  assert.equal(pair().classList.contains('tome-island-game-drawn'),false);
+  assert.equal(pair().classList.contains('megulit-island-game-drawn'),false);
  }
 });
 
@@ -322,7 +322,7 @@ test('E410 flow page from the script: a page start clears the page, a line alrea
  const file=require.resolve('../web/reader/modules/island-page.js');delete require.cache[file];const IslandPage=require(file);
  const {w,b,doc}=fakeWindow({clientX:58,clientY:85,clientWidth:1546,clientHeight:870,readerX:900,readerY:500,readerWidth:600,readerHeight:100});
  IslandPage.install(w);let seq=0;const say=(text,index,pageStart,row='new')=>b.islandPage.accept({hookSource:text,hookSourceEngine:'nvl',hookFlowGrid:'woh',hookSequence:++seq,hookSourceLine:0,hookFlowPageStart:pageStart,hookSourceIndex:index,hookFlowRow:row});
- const shown=()=>doc.querySelectorAll('.tome-island-pair').filter(n=>!n.hidden).map(n=>n.querySelector('.sentence-text').textContent);
+ const shown=()=>doc.querySelectorAll('.megulit-island-pair').filter(n=>!n.hidden).map(n=>n.querySelector('.sentence-text').textContent);
  say('　その子の影になったのは８年前の冬のこと。',0,true);say('　彼女がはじめて命に触れた、厳かな朝の出来事だ。',1,false);
  assert.equal(shown().length,2);
  say('　彼女がはじめて命に触れた、厳かな朝の出来事だ。',1,false);assert.equal(shown().length,2,'the same script line again is not a second copy');
@@ -339,7 +339,7 @@ test('E411 a line of only symbols (『■■■■■―――』) is shown as i
  const file=require.resolve('../web/reader/modules/island-page.js');delete require.cache[file];const IslandPage=require(file);
  const {w,b,doc}=fakeWindow({clientX:58,clientY:85,clientWidth:1546,clientHeight:870,readerX:900,readerY:500,readerWidth:600,readerHeight:100});
  IslandPage.install(w);let seq=0;const say=(text,index,pageStart)=>b.islandPage.accept({hookSource:text,hookSourceEngine:'nvl',hookFlowGrid:'woh',hookSequence:++seq,hookSourceLine:0,hookFlowPageStart:pageStart,hookSourceIndex:index,hookFlowRow:'new'});
- const shown=()=>doc.querySelectorAll('.tome-island-pair').filter(n=>!n.hidden).map(n=>n.querySelector('.sentence-text').textContent);
+ const shown=()=>doc.querySelectorAll('.megulit-island-pair').filter(n=>!n.hidden).map(n=>n.querySelector('.sentence-text').textContent);
  say('　いつも通りにキーを差し込んでぐるりと回して、',13,false);say('　そんな、今まで何十回とくり返してきた、小さな彼女の誇らしげな仕事が終わったとき。',15,false);
  say('『■■■■■―――』',16,true);assert.deepEqual(shown(),['『■■■■■―――』'],'the page with the dim lines is cleared');
  say('　甲高い悲鳴が響く。',17,false);assert.deepEqual(shown().sort(),['　甲高い悲鳴が響く。','『■■■■■―――』'].sort());
@@ -351,14 +351,14 @@ test('E423 a page the game redraws (its lines handed over again from the first) 
  const saved=global.MutationObserver;global.MutationObserver=class{observe(){}};t.after(()=>{global.MutationObserver=saved;});
  const file=require.resolve('../web/reader/modules/island-page.js');delete require.cache[file];const IslandPage=require(file);
  const {w,b,doc}=fakeWindow({clientX:58,clientY:85,clientWidth:1546,clientHeight:870,readerX:900,readerY:500,readerWidth:600,readerHeight:100});
- const typed=[];w.TomeTypewriter={text:(el,v)=>typed.push(v),reveal(){},stop(){}};
+ const typed=[];w.MeguLitTypewriter={text:(el,v)=>typed.push(v),reveal(){},stop(){}};
  IslandPage.install(w);let seq=0;const say=(text,index,pageStart)=>b.islandPage.accept({hookSource:text,hookSourceEngine:'nvl',hookFlowGrid:'woh',hookSequence:++seq,hookSourceLine:0,hookFlowPageStart:pageStart,hookSourceIndex:index,hookFlowRow:'new'});
  const page=[['　彼女の家は山の中腹にあった。',2,true],['　まわりは何もない荒れ地。',3,false],['　おとなりに住む幼馴染みなんて望むべくもなく。',4,false]];
  for(const l of page)say(...l);
- const records=[...b.islandPage.model.records],nodes=doc.querySelectorAll('.tome-island-pair');
+ const records=[...b.islandPage.model.records],nodes=doc.querySelectorAll('.megulit-island-pair');
  for(const l of page)say(...l);
  assert.deepEqual(b.islandPage.model.records,records,'the same records: the page was not cleared');
- assert.equal(doc.querySelectorAll('.tome-island-pair').length,nodes.length,'no new line nodes');
+ assert.equal(doc.querySelectorAll('.megulit-island-pair').length,nodes.length,'no new line nodes');
  assert.ok(records.every(r=>b.islandPage.model.records.includes(r)));
  say('　けれど水も星も綺麗な、思い出の家だった。',5,false);say('　もっとも、それは夏だけの話。',6,true);
  assert.deepEqual(b.islandPage.model.records.map(r=>r.index),[6],'a real next page still clears it');
@@ -369,7 +369,7 @@ test('E426 a translation shown changed on the page grid (the grid sets the inden
  const saved=global.MutationObserver;global.MutationObserver=class{observe(){}};t.after(()=>{global.MutationObserver=saved;});
  const file=require.resolve('../web/reader/modules/island-page.js');delete require.cache[file];const IslandPage=require(file);
  const {w,b,doc,sent}=fakeWindow({clientX:58,clientY:85,clientWidth:1546,clientHeight:870,readerX:900,readerY:500,readerWidth:600,readerHeight:100});
- const typed=[];w.TomeTypewriter={text:(el,v)=>{typed.push(v);el.textContent=v;},reveal(){},stop(){}};
+ const typed=[];w.MeguLitTypewriter={text:(el,v)=>{typed.push(v);el.textContent=v;},reveal(){},stop(){}};
  IslandPage.install(w);let seq=0;const say=(text,index,pageStart)=>b.islandPage.accept({hookSource:text,hookSourceEngine:'nvl',hookFlowGrid:'woh',hookSequence:++seq,hookSourceLine:0,hookFlowPageStart:pageStart,hookSourceIndex:index,hookFlowRow:'new'});
  say('　けれど水も星も綺麗な、思い出の家だった。',5,true);
  const req=sent.find(m=>m.text==='　けれど水も星も綺麗な、思い出の家だった。');assert.ok(req,'translation asked');

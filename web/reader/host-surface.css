@@ -1,7 +1,7 @@
 /* The reader hosts floating tools, not another homepage. These rules must win
    over the retained module themes, including their injected background styles. */
 html:root:root:root:root,html:root:root:root:root body{background:transparent!important;background-image:none!important;box-shadow:none!important;border:0!important;outline:0!important}
-html:root:root:root:root #tome-bg{display:none!important}
+html:root:root:root:root #megulit-bg{display:none!important}
 html:root:root:root:root .megulit-cn-dialog::backdrop{background:transparent!important;backdrop-filter:none!important;-webkit-backdrop-filter:none!important}
 html:root:root:root:root body.megulit-ui-normal #reader-base{display:none!important}
 /* Host artwork uses the same restrained surface and accent as the new home. */
@@ -17,10 +17,10 @@ html:root:root:root:root .megulit-cn-dialog input[type=range]{height:20px!import
 body.megulit-gal-bound #reader-host{display:block;position:fixed;inset:0;pointer-events:none}
 body.megulit-gal-bound #reader-base{pointer-events:auto;transition:opacity .14s ease-out}
 /* E213.2: #reader-host is click-through, so its dialogue text must opt back in or lookups and selection never start. */
-body.megulit-gal-bound:not(.megulit-dialog-hidden):not(.tome-box-dragging) #reader-host .sentence-text{pointer-events:auto}
+body.megulit-gal-bound:not(.megulit-dialog-hidden):not(.megulit-box-dragging) #reader-host .sentence-text{pointer-events:auto}
 body.megulit-dialog-hidden #reader-base{opacity:0!important;pointer-events:none}
 /* The game's own LOG is open (E215.2): no MeguLit text over it. */
-body.megulit-line-unreadable #reader-host,body.megulit-line-unreadable .tome-island-page,body.megulit-line-unreadable .tome-island-pair,body.megulit-line-unreadable .megulit-wait-marker,body.megulit-native-log #reader-host,body.megulit-native-log .tome-island-page,body.megulit-native-log .tome-island-pair,body.megulit-native-log .megulit-selection-card,body.megulit-native-log .megulit-wait-marker{visibility:hidden!important;pointer-events:none!important}
+body.megulit-line-unreadable #reader-host,body.megulit-line-unreadable .megulit-island-page,body.megulit-line-unreadable .megulit-island-pair,body.megulit-line-unreadable .megulit-wait-marker,body.megulit-native-log #reader-host,body.megulit-native-log .megulit-island-page,body.megulit-native-log .megulit-island-pair,body.megulit-native-log .megulit-selection-card,body.megulit-native-log .megulit-wait-marker{visibility:hidden!important;pointer-events:none!important}
 @media(prefers-reduced-motion:reduce){body.megulit-gal-bound #reader-base{transition:none}}
 [data-megulit-ui-scan] small{display:block;margin:6px 0}
 [data-megulit-ui-scan] ol{max-height:14em;overflow:auto}

@@ -66,13 +66,13 @@ function serve(){const server=http.createServer((req,res)=>{const rel=decodeURIC
  return new Promise(r=>server.listen(0,'127.0.0.1',()=>r(server)));}
 
 const OPEN_ABOUT=`(async()=>{const w=ms=>new Promise(r=>setTimeout(r,ms));window.__megulitMode.set('translation');document.body.classList.add('megulit-gal-bound');
- setTimeout(()=>dispatchEvent(new CustomEvent('tome-region-applied',{detail:{surfaceWidth:innerWidth*devicePixelRatio,surfaceHeight:innerHeight*devicePixelRatio}})),0);
+ setTimeout(()=>dispatchEvent(new CustomEvent('megulit-region-applied',{detail:{surfaceWidth:innerWidth*devicePixelRatio,surfaceHeight:innerHeight*devicePixelRatio}})),0);
  window.__megulitChinese.toggleGalMenu();await w(1200);const d=document.querySelector('.megulit-cn-dialog[open]');const tab=d&&d.querySelector('.megulit-menu-tabs button[data-menu-key=about]');if(!tab)return 'no about tab';tab.click();
- for(let i=0;i<40&&!document.querySelector('.megulit-cn-dialog[open] .tome-roll-item');i++)await w(100);return 'ok';})()`;
-const STATE=`(()=>{const d=document.querySelector('.megulit-cn-dialog[open]'),roll=d&&d.querySelector('.tome-roll');const r=roll?roll.getBoundingClientRect():null;
- return {cards:[...d.querySelectorAll('.tome-credit')].map(c=>({name:c.querySelector('b')?.textContent,links:[...c.querySelectorAll('.tome-credit-links button')].map(b=>b.textContent)})),
-  names:[...d.querySelectorAll('.tome-roll-item b')].map(b=>b.textContent),heads:[...d.querySelectorAll('.tome-roll-head')].map(h=>h.textContent),
-  rollButtons:roll?roll.querySelectorAll('button,a').length:-1,note:d.querySelector('.tome-credit-note')?.textContent||'',
+ for(let i=0;i<40&&!document.querySelector('.megulit-cn-dialog[open] .megulit-roll-item');i++)await w(100);return 'ok';})()`;
+const STATE=`(()=>{const d=document.querySelector('.megulit-cn-dialog[open]'),roll=d&&d.querySelector('.megulit-roll');const r=roll?roll.getBoundingClientRect():null;
+ return {cards:[...d.querySelectorAll('.megulit-credit')].map(c=>({name:c.querySelector('b')?.textContent,links:[...c.querySelectorAll('.megulit-credit-links button')].map(b=>b.textContent)})),
+  names:[...d.querySelectorAll('.megulit-roll-item b')].map(b=>b.textContent),heads:[...d.querySelectorAll('.megulit-roll-head')].map(h=>h.textContent),
+  rollButtons:roll?roll.querySelectorAll('button,a').length:-1,note:d.querySelector('.megulit-credit-note')?.textContent||'',
   top:roll?roll.scrollTop:-1,max:roll?roll.scrollHeight-roll.clientHeight:-1,height:r?Math.round(r.height):0,static:!!roll&&roll.classList.contains('static'),
   centre:r?[Math.round(r.left+r.width/2),Math.round(r.top+Math.min(r.height,300)/2)]:null};})()`;
 
@@ -84,7 +84,7 @@ test('Alt+T 关于: MeguLit card keeps its links, everyone else rolls like film 
   const shoot=async name=>{if(!shots)return;const box=await cdp.evaluate(`(()=>{const r=document.querySelector('.megulit-cn-dialog[open]').getBoundingClientRect();return [r.left,r.top,r.width,r.height]})()`);
    const r=await cdp.send('Page.captureScreenshot',{format:'png',clip:{x:box[0],y:box[1],width:box[2],height:box[3],scale:1}});fs.writeFileSync(path.join(shots,name+'.png'),Buffer.from(r.data,'base64'));};
   const load=async()=>{await cdp.send('Page.navigate',{url:`http://127.0.0.1:${server.address().port}/reader/index.html`});
-   let ready=false;for(let i=0;i<120&&!ready;i++){await sleep(250);ready=await cdp.evaluate('!!window.__TOME_READER_READY__').catch(()=>false);}
+   let ready=false;for(let i=0;i<120&&!ready;i++){await sleep(250);ready=await cdp.evaluate('!!window.__MEGULIT_READER_READY__').catch(()=>false);}
    assert.ok(ready,'reader page loaded');assert.equal(await cdp.evaluate(OPEN_ABOUT),'ok');};
   /* CI 2026-11-27: the Windows runner has animations off, so headless Edge reports prefers-reduced-motion: reduce by default.
      The moving roll is checked with no-preference set explicitly; reduce is checked at the end. */
@@ -99,7 +99,7 @@ test('Alt+T 关于: MeguLit card keeps its links, everyone else rolls like film 
   await shoot('after-start');
   /* creeps upward on its own */
   const t0=s.top;await sleep(1600);s=await cdp.evaluate(STATE);assert.ok(s.top>t0+10,'auto scroll: '+t0+' -> '+s.top);
-  await cdp.evaluate(`document.querySelector('.tome-roll').scrollTop=${Math.round(s.max*0.45)}`);await sleep(900);await shoot('after-middle');
+  await cdp.evaluate(`document.querySelector('.megulit-roll').scrollTop=${Math.round(s.max*0.45)}`);await sleep(900);await shoot('after-middle');
   /* hover stops it */
   await cdp.send('Input.dispatchMouseEvent',{type:'mouseMoved',x:s.centre[0],y:s.centre[1]});await sleep(300);
   const h0=(await cdp.evaluate(STATE)).top;await sleep(1200);const h1=(await cdp.evaluate(STATE)).top;assert.ok(Math.abs(h1-h0)<=1,'paused while hovered: '+h0+' -> '+h1);

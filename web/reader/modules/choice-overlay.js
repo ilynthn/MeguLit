@@ -39,8 +39,8 @@
    '.megulit-choice-summary{position:fixed;display:grid;gap:.2em;pointer-events:none;color:white;text-shadow:0 0 3px black,1px 1px 2px black;font:clamp(14px,2.2vh,26px)/1.3 sans-serif}'+
    '.megulit-choice-summary .megulit-choice-cn{position:static;transform:none;white-space:normal;font:inherit}'+
    /* the game cleared its text box for the options: the line MeguLit drew there goes while they are up */
-   'body.megulit-choice-covers-line .sentence-window:not(.tome-island-page),body.megulit-choice-only .sentence-window:not(.tome-island-page){opacity:0!important;visibility:hidden!important}'+
-   'body:is(.megulit-choice-covers-line,.megulit-choice-only) .sentence-window:not(.tome-island-page),body:is(.megulit-choice-covers-line,.megulit-choice-only) .sentence-window:not(.tome-island-page) *{pointer-events:none!important}'+
+   'body.megulit-choice-covers-line .sentence-window:not(.megulit-island-page),body.megulit-choice-only .sentence-window:not(.megulit-island-page){opacity:0!important;visibility:hidden!important}'+
+   'body:is(.megulit-choice-covers-line,.megulit-choice-only) .sentence-window:not(.megulit-island-page),body:is(.megulit-choice-covers-line,.megulit-choice-only) .sentence-window:not(.megulit-island-page) *{pointer-events:none!important}'+
    /* the art-text scan reads the option rows as art text: its copies go while the options are up */
    'body.megulit-choices-up .megulit-art{visibility:hidden!important}';
    if(!st.isConnected)d.head.append(st);}
@@ -77,7 +77,7 @@
    }
    if(nodes[0]?.matches('.megulit-choice-summary')){layer.replaceChildren();nodes.length=0;}
    /* one text size for every option, from the lowest row (OCR boxes differ by a few pixels; CLANNAD drew one option larger) */const low=Math.min(...current.items.map(it=>mapBox(it,current.sw,current.sh,info,dpr).height));
-   {const win=[...d.querySelectorAll('.sentence-window')].find(n=>!n.classList.contains('tome-island-page')),r=win?.getBoundingClientRect(),hit=!!r&&r.width>0&&current.items.some(it=>{const q=mapBox(it,current.sw,current.sh,info,dpr);return q.x<r.right&&q.x+q.width>r.left&&q.y<r.bottom&&q.y+q.height>r.top;});d.body.classList.toggle('megulit-choice-covers-line',hit);}
+   {const win=[...d.querySelectorAll('.sentence-window')].find(n=>!n.classList.contains('megulit-island-page')),r=win?.getBoundingClientRect(),hit=!!r&&r.width>0&&current.items.some(it=>{const q=mapBox(it,current.sw,current.sh,info,dpr);return q.x<r.right&&q.x+q.width>r.left&&q.y<r.bottom&&q.y+q.height>r.top;});d.body.classList.toggle('megulit-choice-covers-line',hit);}
    current.items.forEach((item,i)=>{
     let node=nodes[i];if(!node){node=d.createElement('div');node.className='megulit-choice';node.innerHTML='<div class="megulit-choice-jp"></div><div class="megulit-choice-cn"></div>';layer.append(node);}
     const box=mapBox(item,current.sw,current.sh,info,dpr),size=Math.max(10,low*.86);
@@ -113,7 +113,7 @@
      the game's own ruby in the line and the hide check state, to reader-host.log. */
   let lineTimer=0,lastLine='',checkState='';
   function lineDiagnostic(text){
-   const win=[...d.querySelectorAll('.sentence-window')].find(n=>!n.classList.contains('tome-island-page')),jp=win?.querySelector('.sentence-text');if(!jp)return;
+   const win=[...d.querySelectorAll('.sentence-window')].find(n=>!n.classList.contains('megulit-island-page')),jp=win?.querySelector('.sentence-text');if(!jp)return;
    const cs=getComputedStyle(jp),first=jp.querySelector('.char-token')?.getBoundingClientRect(),box=jp.getBoundingClientRect(),root=getComputedStyle(d.documentElement),info=b.galLayoutInfo?.()||{},dpr=w.devicePixelRatio||1,p=b.galPreferences?.()||{};
    const gameRuby=b.gameRuby&&typeof b.gameRuby==='object'?Object.keys(b.gameRuby).filter(k=>text.includes(k)):[];
    const cn=win.querySelector('.megulit-cn-output'),cr=cn?.getBoundingClientRect();
@@ -126,7 +126,7 @@
     engineRowBreaks:jp.querySelectorAll('br.megulit-row-br').length,estimatedPlacement:b.textPlaceStatus?.().line?.approx===true,
     readerY:parseFloat(root.getPropertyValue('--megulit-reader-y'))||0,readerYGame:Number.isFinite(info.readerY)?info.readerY/dpr:-1,clientY:Number.isFinite(info.clientY)?info.clientY/dpr:-1,
     rubyLift:parseFloat(jp.querySelector('[data-megulit-reading]')?.style.getPropertyValue('--megulit-ruby-lift'))||0,settingY:Number(p.y)||0,settingLineHeight:Number(p.lineHeight)||0,
-    hideCheck:checkState,readMarked:d.body.classList.contains('tome-line-read'),text:text.slice(0,60)});
+    hideCheck:checkState,readMarked:d.body.classList.contains('megulit-line-read'),text:text.slice(0,60)});
   }
   const statusBefore=b.galStatus;
   b.galStatus=m=>{statusBefore?.(m);if(!m||typeof m!=='object')return;if(typeof m.hookCheckState==='string')checkState=m.hookCheckState;

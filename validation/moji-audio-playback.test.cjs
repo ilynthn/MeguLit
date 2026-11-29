@@ -42,7 +42,7 @@ const HARNESS_SCRIPT=`<script>
   pause(){ this.paused = true; }
  }
  window.Audio = FakeAudio;
- window.__TOME_TEST_TRANSPORT__ = async (command, args = {}) => {
+ window.__MEGULIT_TEST_TRANSPORT__ = async (command, args = {}) => {
   if (command !== 'service') return null;
   const req = args.request || {};
   switch (req.action) {
@@ -115,7 +115,7 @@ test('MOJi dictionary audio stops previous playback, drops stale responses, and 
  let booted=false,lastState=null;
  while(Date.now()<bootDeadline){
   try{
-   lastState=await browser.evaluate(`({path:location.pathname,readyState:document.readyState,ready:!!window.__TOME_READY__,hasTest:!!window.__megulitTest,errors:(window.__testState?.bootErrors||[]).slice(0,5)})`);
+   lastState=await browser.evaluate(`({path:location.pathname,readyState:document.readyState,ready:!!window.__MEGULIT_READY__,hasTest:!!window.__megulitTest,errors:(window.__testState?.bootErrors||[]).slice(0,5)})`);
    if(lastState.path==='/__test-dict.html'&&lastState.readyState==='complete'&&lastState.ready&&lastState.hasTest){booted=true;break;}
   }catch(e){lastState={evalError:String(e?.message||e)};}
   await new Promise(r=>setTimeout(r,50));
@@ -129,7 +129,7 @@ test('MOJi dictionary audio stops previous playback, drops stale responses, and 
    while (Date.now() < end) { const v = fn(); if (v) return v; await wait(20); }
    throw new Error('TIMEOUT: ' + label);
   };
-  await waitFor(() => window.__TOME_READY__ && window.__megulitTest, 'app ready');
+  await waitFor(() => window.__MEGULIT_READY__ && window.__megulitTest, 'app ready');
   await window.__megulitTest.navigate('learning', 'dictionary');
   const openResults = async q => {
    const input = await waitFor(() => document.querySelector('#lookup-input'), 'lookup input');

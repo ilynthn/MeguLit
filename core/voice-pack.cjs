@@ -29,7 +29,7 @@ class VoicePack{
  }
  constructor(options={}){this.fetch=options.fetch||fetch;this.dir=options.dir||modelsDir();this.log=options.log||(()=>{});this.job=null;this.jobs=new Map();this.state={running:false,done:0,total:0,current:'',bytes:0,size:0,error:'',installed:[]};this.sweep();}
  // A half-written download left by a crash or a closed app is removed at start; only this pack's own temp names.
- sweep(){for(const v of VOICES){const tmp=path.join(this.dir,v.uuid+'.aivmx.tome-download');if(!this.jobs.has(v.uuid))try{fs.unlinkSync(tmp);}catch{}}}
+ sweep(){for(const v of VOICES){if(this.jobs.has(v.uuid))continue;for(const suffix of ['.aivmx.megulit-download','.aivmx.tome-download'/* @legacy-tomoyo: left by an older MeguLit */])try{fs.unlinkSync(path.join(this.dir,v.uuid+suffix));}catch{}}}
  installed(){let names=[];try{names=fs.readdirSync(this.dir);}catch{}return VOICES.filter(v=>names.includes(v.uuid+'.aivmx')).map(v=>v.uuid);}
  // Per voice: installed, or its own download job with progress / error (user picks voices one by one, 2026-11-02).
  status(){const installed=this.installed(),current=this.jobs.get(this.currentUuid);return {...this.state,bytes:current?.bytes??this.state.bytes,size:current?.size??this.state.size,installed,voices:VOICES.map(v=>{const job=this.jobs.get(v.uuid);return {name:v.name,gender:v.gender,uuid:v.uuid,recommended:v.recommended===true,installed:installed.includes(v.uuid),running:!!job?.running,bytes:job?.bytes||0,size:job?.size||0,error:job?.error||''};})};}
@@ -62,7 +62,7 @@ class VoicePack{
   const metadata=await this.fetchVoice(API+voice.uuid,{signal:cancel?AbortSignal.any([cancel,AbortSignal.timeout(30000)]):AbortSignal.timeout(30000)});if(metadata.ok===false)throw Error(voice.name+' 下载失败 HTTP '+metadata.status);const meta=await metadata.json();const file=(meta.model_files||[]).find(f=>f.model_type==='AIVMX');
   if(!file||!/^[a-f0-9]{64}$/i.test(String(file.checksum||''))||!(file.file_size>0))throw Error('AivisHub 没有 '+voice.name+' 的 AIVMX 文件信息');
   if(!['ACML 1.0','CC0'].includes(file.license_type))throw Error(voice.name+' 的许可已变为 '+file.license_type+'，已跳过');
-  const target=path.join(this.dir,voice.uuid+'.aivmx'),tmp=target+'.tome-download';progress.bytes=0;progress.size=file.file_size;
+  const target=path.join(this.dir,voice.uuid+'.aivmx'),tmp=target+'.megulit-download';progress.bytes=0;progress.size=file.file_size;
   const endpoint=API+voice.uuid+'/download?model_type=AIVMX',downloader=require('./fast-download.cjs');
   let source=endpoint,renewal,renewed=false;
   const redirected=response=>response.ok&&response.redirected&&response.url?.startsWith('https://')?response.url:'';

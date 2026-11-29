@@ -6,7 +6,7 @@
    data/config/settings-reset-backups/<id>/ first so undo restores the exact bytes. */
 const fs=require('node:fs'),path=require('node:path');
 const CONFIG_FILES=['gal-preferences.json','text-defaults.json','v4-preferences.json','native-preferences.json','preferences.json','game-style-profiles.json'];
-const UI_KEYS=['tome-background','tome-menu-background'];
+const UI_KEYS=['megulit-background','megulit-menu-background','tome-background','tome-menu-background']; // @legacy-tomoyo
 const KEEP_BACKUPS=5;
 function atomic(file,text){fs.mkdirSync(path.dirname(file),{recursive:true});const tmp=file+'.'+process.pid+'.tmp';fs.writeFileSync(tmp,text);fs.renameSync(tmp,file);}
 function readText(file){try{return fs.readFileSync(file,'utf8');}catch{return null;}}

@@ -41,7 +41,7 @@ function cleanUiState(values){
   for(const[key,value]of Object.entries(values)){
     if(key===uiKeysModule().MARK||!uiKeysModule().isStateKey(key)||typeof value!=='string'||value.length>50000)continue;
     /* a renamed key and the old key it was made from are one setting: only one of them counts toward the size limit */
-    if(key.startsWith('megulit-')&&(old.has('tomoyo-'+key.slice(8))||old.has('tome-tomoyo-'+key.slice(8)))){out[key]=value;continue;} // @legacy-tomoyo
+    if(key.startsWith('megulit-')&&(old.has('tomoyo-'+key.slice(8))||old.has('tome-tomoyo-'+key.slice(8))||old.has('tome-'+key.slice(8)))){out[key]=value;continue;} // @legacy-tomoyo
     total+=value.length;if(total>400000)continue;out[key]=value;
   }
   return out;

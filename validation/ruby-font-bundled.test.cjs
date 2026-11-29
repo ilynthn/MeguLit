@@ -131,7 +131,7 @@ test('the reader loads the bundled Noto Sans JP for furigana and lists it as bun
   const url = `http://127.0.0.1:${server.address().port}/reader/index.html`;
   const navigation = await cdp.send('Page.navigate', {url});
   assert.ok(!navigation.errorText, navigation.errorText);
-  await waitFor('!!window.__TOME_READER_READY__');
+  await waitFor('!!window.__MEGULIT_READER_READY__');
 
   /* The furigana font the reader paints with, and whether that face is the bundled file (served by this test's server). */
   const font = await cdp.evaluate(`(async () => {

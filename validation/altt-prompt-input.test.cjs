@@ -60,7 +60,7 @@ test('the prompt box can be clicked, typed into and pasted into, shows its lengt
   await send('Emulation.setFocusEmulationEnabled', { enabled: true }).catch(() => {});
   await send('Page.addScriptToEvaluateOnNewDocument', { source: STUB });
   await send('Page.navigate', { url: `http://127.0.0.1:${web.address().port}/reader/index.html` });
-  for (let i = 0; i < 240 && !await evaluate('!!window.__TOME_READER_READY__').catch(() => false); i++) await sleep(250);
+  for (let i = 0; i < 240 && !await evaluate('!!window.__MEGULIT_READER_READY__').catch(() => false); i++) await sleep(250);
   await evaluate('window.__megulitChinese.galStatus({bound:true,interfaceMode:"translation"});window.__megulitChinese.workTranslationPrompt("work-1","")');
   await evaluate('window.__megulitChinese.toggleGalMenu()');
   await until("!!document.querySelector('.megulit-cn-dialog[open] [data-menu-key=translate]')");
@@ -86,7 +86,7 @@ test('the prompt box can be clicked, typed into and pasted into, shows its lengt
   const meter = await evaluate("document.querySelector('[data-prompt-meter]').textContent");
   assert(/20002/.test(meter) && /token/.test(meter), 'the box shows its length and a token estimate: ' + meter);
   /* the header: 教程 and × are two controls on one line with a clear gap, × is big enough to hit */
-  const g = await evaluate("(()=>{const r=e=>e.getBoundingClientRect(),t=r(document.getElementById('mg-menu-tour')),c=r(document.querySelector('.megulit-cn-dialog[open] .tome-menu-close'));return {gap:c.left-t.right,dy:Math.abs((t.top+t.height/2)-(c.top+c.height/2)),cw:c.width,ch:c.height}})()");
+  const g = await evaluate("(()=>{const r=e=>e.getBoundingClientRect(),t=r(document.getElementById('mg-menu-tour')),c=r(document.querySelector('.megulit-cn-dialog[open] .megulit-menu-close'));return {gap:c.left-t.right,dy:Math.abs((t.top+t.height/2)-(c.top+c.height/2)),cw:c.width,ch:c.height}})()");
   assert(g.gap >= 12, 'at least 12px between 教程 and ×: ' + JSON.stringify(g));
   assert(g.dy <= 2, '教程 and × share a centre line: ' + JSON.stringify(g));
   assert(g.cw >= 28 && g.ch >= 28, '× is at least 28x28: ' + JSON.stringify(g));

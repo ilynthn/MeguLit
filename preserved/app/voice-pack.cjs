@@ -18,7 +18,7 @@ const modelsDir=()=>path.join(process.env.APPDATA||path.join(process.env.USERPRO
 class VoicePack{
  constructor(options={}){this.fetch=options.fetch||fetch;this.dir=options.dir||modelsDir();this.log=options.log||(()=>{});this.job=null;this.jobs=new Map();this.state={running:false,done:0,total:0,current:'',bytes:0,size:0,error:'',installed:[]};this.sweep();}
  // A half-written download left by a crash or a closed app is removed at start; only this pack's own temp names.
- sweep(){for(const v of VOICES){const tmp=path.join(this.dir,v.uuid+'.aivmx.tome-download');if(!this.jobs.has(v.uuid))try{fs.unlinkSync(tmp);}catch{}}}
+ sweep(){for(const v of VOICES){const tmp=path.join(this.dir,v.uuid+'.aivmx.megulit-download');if(!this.jobs.has(v.uuid))try{fs.unlinkSync(tmp);}catch{}}}
  installed(){let names=[];try{names=fs.readdirSync(this.dir);}catch{}return VOICES.filter(v=>names.includes(v.uuid+'.aivmx')).map(v=>v.uuid);}
  // Per voice: installed, or its own download job with progress / error (user picks voices one by one, 2026-11-02).
  status(){const installed=this.installed();return {...this.state,installed,voices:VOICES.map(v=>{const job=this.jobs.get(v.uuid);return {name:v.name,gender:v.gender,uuid:v.uuid,recommended:v.recommended===true,installed:installed.includes(v.uuid),running:!!job?.running,bytes:job?.bytes||0,size:job?.size||0,error:job?.error||''};})};}
@@ -44,7 +44,7 @@ class VoicePack{
   if(!file||!/^[a-f0-9]{64}$/i.test(String(file.checksum||''))||!(file.file_size>0))throw Error('AivisHub 没有 '+voice.name+' 的 AIVMX 文件信息');
   if(!['ACML 1.0','CC0'].includes(file.license_type))throw Error(voice.name+' 的许可已变为 '+file.license_type+'，已跳过');
   const response=await this.fetch(API+voice.uuid+'/download?model_type=AIVMX',{signal});if(!response.ok||!response.body)throw Error(voice.name+' 下载失败 HTTP '+response.status);
-  const target=path.join(this.dir,voice.uuid+'.aivmx'),tmp=target+'.tome-download',hash=createHash('sha256');progress.bytes=0;progress.size=file.file_size;
+  const target=path.join(this.dir,voice.uuid+'.aivmx'),tmp=target+'.megulit-download',hash=createHash('sha256');progress.bytes=0;progress.size=file.file_size;
   const count=new Transform({transform:(chunk,encoding,done)=>{progress.bytes+=chunk.length;if(progress.bytes>file.file_size){done(Error(voice.name+' 大小超出预期'));return;}hash.update(chunk);done(null,chunk);}});
   try{await pipeline(Readable.fromWeb(response.body),count,fs.createWriteStream(tmp),{signal});if(progress.bytes!==file.file_size||hash.digest('hex')!==String(file.checksum).toLowerCase())throw Error(voice.name+' 校验失败');fs.renameSync(tmp,target);this.log('[ToMe] voice installed: '+voice.name);}
   catch(e){try{fs.unlinkSync(tmp);}catch{}throw e;}}

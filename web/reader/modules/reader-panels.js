@@ -8,18 +8,18 @@
  'use strict';if(!document.head||!document.body){document.addEventListener('DOMContentLoaded',installReaderPanels,{once:true});return;}
  if(window.__megulitPanels)return;window.__megulitPanels=true;
  const R='html:not(#mgp1):not(#mgp2):not(#mgp3):not(#mgp4):not(#mgp5):not(#mgp6):not(#mgp7):not(#mgp8):not(#mgp9) body';
- const P=':is(.megulit-cn-dialog,.megulit-selection-card,.tome-backlog)';
- const G=R.replace('html','html:is([data-tome-card-surface=glass],[data-tome-card-surface=both])');
- const pictureSurfaces=':is([data-tome-menu-surface=image][data-tome-menu-picture] .megulit-cn-dialog,[data-tome-log-surface=image][data-tome-log-picture] .tome-backlog,[data-tome-card-surface=image][data-tome-card-picture] .megulit-selection-card)';
+ const P=':is(.megulit-cn-dialog,.megulit-selection-card,.megulit-backlog)';
+ const G=R.replace('html','html:is([data-megulit-card-surface=glass],[data-megulit-card-surface=both])');
+ const pictureSurfaces=':is([data-megulit-menu-surface=image][data-megulit-menu-picture] .megulit-cn-dialog,[data-megulit-log-surface=image][data-megulit-log-picture] .megulit-backlog,[data-megulit-card-surface=image][data-megulit-card-picture] .megulit-selection-card)';
  const picturePanels=`${R}.megulit-ui-translation ${pictureSurfaces}`;
- const pictureLayer=`${picturePanels}>.tome-menu-bg`;
+ const pictureLayer=`${picturePanels}>.megulit-menu-bg`;
  const css=String.raw`
 ${R} ${P}{--ink:#f3efe8;--ink2:#cfc8bd;--ink3:#b0aaa0;--line:rgba(243,239,232,.13);--red:#d8343e;--redi:#ff7880;
- color:var(--ink)!important;border:1px solid rgba(243,239,232,var(--tome-p-border,.08))!important;border-radius:var(--tome-p-radius,18px)!important;
+ color:var(--ink)!important;border:1px solid rgba(243,239,232,var(--megulit-p-border,.08))!important;border-radius:var(--megulit-p-radius,18px)!important;
  box-shadow:0 24px 64px rgba(0,0,0,.5)!important}
-${R} ${P} .tome-menu-bg{background-color:#0a090a!important}
+${R} ${P} .megulit-menu-bg{background-color:#0a090a!important}
 ${R} .mgp-line{position:absolute;left:0;bottom:-1px;height:2px;width:100%;background:var(--red);transform-origin:0 50%;pointer-events:none}
-${R} ${P} :is(.hint,small,.megulit-muted,.tome-imm-hint,.tome-bg-hint,.tome-speaker-hint,.tome-voice-note,.megulit-card-meta *,.tome-log-tr){letter-spacing:0!important}
+${R} ${P} :is(.hint,small,.megulit-muted,.megulit-imm-hint,.megulit-bg-hint,.megulit-speaker-hint,.megulit-voice-note,.megulit-card-meta *,.megulit-log-tr){letter-spacing:0!important}
 
 /* ---------- Alt+T: one-line header, hotkeys live in the footer's left column ---------- */
 ${R} .megulit-cn-dialog form{position:relative!important}
@@ -37,11 +37,11 @@ ${R} .megulit-cn-dialog .megulit-menu-tabs button[aria-selected=true] :is(span,s
 ${R} .megulit-cn-dialog .megulit-menu-tabs button[aria-selected=true] svg{color:var(--redi)!important}
 ${R} .megulit-cn-dialog .megulit-menu-content{padding:18px 22px!important}
 ${R} .megulit-cn-dialog .megulit-menu-content fieldset{border:0!important;padding:0!important;background:transparent!important}
-${R} .megulit-cn-dialog .megulit-menu-content :is(.tome-mask-card,.tome-hook-main,.megulit-dictionary-card,.tome-voice-pack,.tome-calibration-imports,.tome-game-style-sync,.tome-bg-panels){border:1px solid var(--line)!important;border-radius:2px!important;background:rgba(243,239,232,.03)!important;box-shadow:none!important}
-${R} .megulit-cn-dialog .megulit-menu-content :is(legend,h4,h5,.megulit-ruby-rows-title,.tome-gamefont-head,.tome-voice-pack-head){font:700 13px/1.4 "Microsoft YaHei UI",sans-serif!important;letter-spacing:0!important;text-transform:none!important;color:var(--ink)!important}
+${R} .megulit-cn-dialog .megulit-menu-content :is(.megulit-mask-card,.megulit-hook-main,.megulit-dictionary-card,.megulit-voice-pack,.megulit-calibration-imports,.megulit-game-style-sync,.megulit-bg-panels){border:1px solid var(--line)!important;border-radius:2px!important;background:rgba(243,239,232,.03)!important;box-shadow:none!important}
+${R} .megulit-cn-dialog .megulit-menu-content :is(legend,h4,h5,.megulit-ruby-rows-title,.megulit-gamefont-head,.megulit-voice-pack-head){font:700 13px/1.4 "Microsoft YaHei UI",sans-serif!important;letter-spacing:0!important;text-transform:none!important;color:var(--ink)!important}
 ${R} .megulit-cn-dialog .megulit-menu-content details{border:0!important;border-top:1px solid var(--line)!important;border-radius:0!important;background:transparent!important}
 ${R} .megulit-cn-dialog .megulit-menu-content details>summary{font:700 13.5px/1.3 "Microsoft YaHei UI",sans-serif!important;padding:12px 2px!important;color:var(--ink)!important}
-${R} .megulit-cn-dialog .megulit-menu-content :is(.hint,small,.megulit-muted,.tome-imm-hint,.tome-bg-hint,.tome-speaker-hint,.tome-voice-note){font-size:12px!important;line-height:1.65!important;color:var(--ink3)!important}
+${R} .megulit-cn-dialog .megulit-menu-content :is(.hint,small,.megulit-muted,.megulit-imm-hint,.megulit-bg-hint,.megulit-speaker-hint,.megulit-voice-note){font-size:12px!important;line-height:1.65!important;color:var(--ink3)!important}
 ${R} .megulit-cn-dialog .megulit-menu-content label{font-size:13.5px!important;font-weight:500!important;color:var(--ink)!important}
 ${R} .megulit-cn-dialog :is(.megulit-slider-value,output){color:var(--ink)!important;background:rgba(243,239,232,.08)!important;font:600 12px/1 "Cascadia Mono",Consolas,monospace!important;border-radius:2px!important}
 ${R} .megulit-cn-dialog form>footer{position:relative;min-height:0!important;border-top:1px solid var(--line)!important;padding:58px 22px 14px!important;background:transparent!important;align-items:center!important}
@@ -49,7 +49,7 @@ ${R} .megulit-cn-dialog form>footer{position:relative;min-height:0!important;bor
 /* ---------- 点读卡 ---------- */
 ${R} .megulit-selection-card>header{position:relative;padding:10px 14px!important;border-bottom:1px solid var(--line)!important;background:transparent!important}
 ${R} .megulit-selection-card .megulit-selection-body{padding:18px 22px 10px!important}
-${R} .megulit-selection-card .megulit-word-heading strong{position:relative;font:700 32px/1.1 "Noto Sans JP","Yu Gothic UI","Microsoft YaHei UI",sans-serif!important;color:var(--tome-picture-text,#fff)!important;letter-spacing:.01em!important}
+${R} .megulit-selection-card .megulit-word-heading strong{position:relative;font:700 32px/1.1 "Noto Sans JP","Yu Gothic UI","Microsoft YaHei UI",sans-serif!important;color:var(--megulit-picture-text,#fff)!important;letter-spacing:.01em!important}
 ${R} .megulit-selection-card .megulit-word-heading strong::after{content:"";position:absolute;left:0;bottom:-7px;width:24px;height:3px;background:var(--red)}
 ${R} .megulit-selection-card .megulit-word-reading{margin-top:14px!important;font:500 14px/1.5 "Noto Sans JP","Yu Gothic UI",sans-serif!important;letter-spacing:.06em!important;color:var(--ink2)!important}
 ${R} .megulit-selection-card .megulit-word-pos{font:400 12px/1 "Microsoft YaHei UI",sans-serif!important;letter-spacing:0!important;color:var(--ink3)!important;border:0!important;padding:0!important}
@@ -61,24 +61,24 @@ ${R} .megulit-selection-card .megulit-card-meta{padding:6px 22px 12px!important}
 ${R} .megulit-selection-card .megulit-card-meta :is(small,span){font:400 12px/1.4 "Microsoft YaHei UI",sans-serif!important;color:var(--ink3)!important}
 
 /* ---------- 对话记录 ---------- */
-${R} .tome-backlog>header{position:relative;padding:16px 22px 14px!important;border-bottom:1px solid var(--line)!important;background:transparent!important}
-${R} .tome-backlog .tome-log-heading span{display:none!important}
-${R} .tome-backlog .tome-log-heading h3{margin:0!important;font:700 17px/1.2 "Microsoft YaHei UI",sans-serif!important}
-${R} .tome-backlog .tome-log-count{font:400 12px/1 "Microsoft YaHei UI",sans-serif!important;color:var(--ink3)!important}
-${R} .tome-backlog .tome-log-break{font:400 12px/1 "Cascadia Mono",Consolas,monospace!important;letter-spacing:0!important;color:var(--ink3)!important}
-${R} .tome-backlog .tome-log-item{background:transparent!important;border-radius:0!important;border-bottom:1px solid var(--line)!important;padding:14px 22px!important;box-shadow:none!important}
-${R} .tome-backlog .tome-log-item:last-of-type .tome-log-src{font-weight:700!important;color:var(--tome-picture-text,#fff)!important}
-${R} .tome-backlog .tome-log-item:last-of-type .tome-log-name i{color:var(--redi)!important}
-${R} .tome-backlog .tome-log-item:hover{background:rgba(243,239,232,.04)!important}
-${R} .tome-backlog .tome-log-name i{font:500 12px/1.4 "Microsoft YaHei UI",sans-serif!important;font-style:normal!important;letter-spacing:0!important;color:var(--ink3)!important}
-${R} .tome-backlog .tome-log-src{font:500 18px/1.75 "Noto Sans JP","Yu Gothic UI",sans-serif!important;color:var(--ink)!important}
-${R} .tome-backlog .tome-log-tr{margin-top:4px!important;font:400 13.5px/1.6 "Microsoft YaHei UI",sans-serif!important;color:var(--ink2)!important}
-${R} .tome-backlog>footer{border-top:1px solid var(--line)!important;font:400 12px/1 "Microsoft YaHei UI",sans-serif!important;color:var(--ink3)!important;background:transparent!important}
+${R} .megulit-backlog>header{position:relative;padding:16px 22px 14px!important;border-bottom:1px solid var(--line)!important;background:transparent!important}
+${R} .megulit-backlog .megulit-log-heading span{display:none!important}
+${R} .megulit-backlog .megulit-log-heading h3{margin:0!important;font:700 17px/1.2 "Microsoft YaHei UI",sans-serif!important}
+${R} .megulit-backlog .megulit-log-count{font:400 12px/1 "Microsoft YaHei UI",sans-serif!important;color:var(--ink3)!important}
+${R} .megulit-backlog .megulit-log-break{font:400 12px/1 "Cascadia Mono",Consolas,monospace!important;letter-spacing:0!important;color:var(--ink3)!important}
+${R} .megulit-backlog .megulit-log-item{background:transparent!important;border-radius:0!important;border-bottom:1px solid var(--line)!important;padding:14px 22px!important;box-shadow:none!important}
+${R} .megulit-backlog .megulit-log-item:last-of-type .megulit-log-src{font-weight:700!important;color:var(--megulit-picture-text,#fff)!important}
+${R} .megulit-backlog .megulit-log-item:last-of-type .megulit-log-name i{color:var(--redi)!important}
+${R} .megulit-backlog .megulit-log-item:hover{background:rgba(243,239,232,.04)!important}
+${R} .megulit-backlog .megulit-log-name i{font:500 12px/1.4 "Microsoft YaHei UI",sans-serif!important;font-style:normal!important;letter-spacing:0!important;color:var(--ink3)!important}
+${R} .megulit-backlog .megulit-log-src{font:500 18px/1.75 "Noto Sans JP","Yu Gothic UI",sans-serif!important;color:var(--ink)!important}
+${R} .megulit-backlog .megulit-log-tr{margin-top:4px!important;font:400 13.5px/1.6 "Microsoft YaHei UI",sans-serif!important;color:var(--ink2)!important}
+${R} .megulit-backlog>footer{border-top:1px solid var(--line)!important;font:400 12px/1 "Microsoft YaHei UI",sans-serif!important;color:var(--ink3)!important;background:transparent!important}
 /* ---------- round 3 ---------- */
 /* weights: body 400, options 500, section titles 600, headword 800 */
 ${R} .megulit-cn-dialog .megulit-menu-content :is(label,p,div,span){font-weight:400}
 ${R} .megulit-cn-dialog .megulit-menu-content label{font-weight:500!important}
-${R} .megulit-cn-dialog .megulit-menu-content :is(legend,h4,h5,.megulit-ruby-rows-title,.tome-gamefont-head,.tome-voice-pack-head),${R} .megulit-cn-dialog .megulit-menu-content details>summary{font-weight:600!important;font-size:14px!important}
+${R} .megulit-cn-dialog .megulit-menu-content :is(legend,h4,h5,.megulit-ruby-rows-title,.megulit-gamefont-head,.megulit-voice-pack-head),${R} .megulit-cn-dialog .megulit-menu-content details>summary{font-weight:600!important;font-size:14px!important}
 ${R} .megulit-cn-dialog .megulit-menu-content details>summary::before{content:none!important;display:none!important;border:0!important;transform:none!important;background:none!important;height:auto!important;position:static!important;opacity:1!important;box-shadow:none!important;mask:none!important;-webkit-mask:none!important}
 ${R} .megulit-cn-dialog .megulit-menu-content details>summary{list-style:none!important}
 ${R} .megulit-cn-dialog .megulit-menu-content details>summary::-webkit-details-marker{display:none!important}
@@ -93,83 +93,83 @@ ${R} .megulit-cn-dialog .megulit-menu-tabs button{padding-block:7px!important}
 /* word card: reading in gilt (the one gold text), no underline under the headword, meta fully opaque */
 ${R} .megulit-selection-card .megulit-word-heading strong{font-weight:800!important}
 ${R} .megulit-selection-card .megulit-word-heading strong::after{display:none!important}
-${R} .megulit-selection-card .megulit-word-reading{margin-top:8px!important;color:var(--tome-picture-reading,#d9b46a)!important}
+${R} .megulit-selection-card .megulit-word-reading{margin-top:8px!important;color:var(--megulit-picture-reading,#d9b46a)!important}
 ${R} .megulit-selection-card .megulit-card-meta,${R} .megulit-selection-card .megulit-card-meta :not(.megulit-mark-sentence){opacity:1!important;color:var(--ink3)!important}
 ${R} .megulit-selection-card .megulit-card-meta .megulit-mark-sentence{color:var(--ink3)!important;border-color:var(--line)!important;border-radius:var(--mgc-r,2px)!important}
 ${R} .megulit-selection-card .megulit-card-meta .megulit-mark-sentence:hover:not(:disabled){color:var(--ink)!important;border-color:var(--red)!important;background:rgba(243,239,232,.08)!important}
 ${R} .megulit-selection-card .megulit-card-meta .megulit-mark-sentence:disabled{opacity:.55!important;border-style:dashed!important}
 /* backlog: no stripes at all; current line = speaker in red + brighter text */
-${R} .tome-backlog .tome-log-item,${R} .tome-backlog .tome-log-item:last-of-type{border-left:0!important;box-shadow:none!important;background-image:none!important;background-color:transparent!important;outline:0!important}
-${R} .tome-backlog .tome-log-item::before,${R} .tome-backlog .tome-log-item::after{display:none!important;content:none!important}
-${R} .tome-backlog .tome-log-tr{border-left:0!important;padding-left:0!important;color:var(--tome-picture-muted,#c5beb3)!important}
-${R} .tome-backlog .tome-log-item:last-of-type .tome-log-src{font-weight:500!important}
+${R} .megulit-backlog .megulit-log-item,${R} .megulit-backlog .megulit-log-item:last-of-type{border-left:0!important;box-shadow:none!important;background-image:none!important;background-color:transparent!important;outline:0!important}
+${R} .megulit-backlog .megulit-log-item::before,${R} .megulit-backlog .megulit-log-item::after{display:none!important;content:none!important}
+${R} .megulit-backlog .megulit-log-tr{border-left:0!important;padding-left:0!important;color:var(--megulit-picture-muted,#c5beb3)!important}
+${R} .megulit-backlog .megulit-log-item:last-of-type .megulit-log-src{font-weight:500!important}
 
 /* ---------- round 4 ---------- */
-${R} .megulit-cn-dialog .megulit-menu-content :is(legend,h4,h5,.megulit-ruby-rows-title,.tome-gamefont-head,.tome-voice-pack-head),${R} .megulit-cn-dialog .megulit-menu-content details>summary{font-size:15px!important;font-weight:600!important;color:var(--tome-picture-text,#fff)!important}
+${R} .megulit-cn-dialog .megulit-menu-content :is(legend,h4,h5,.megulit-ruby-rows-title,.megulit-gamefont-head,.megulit-voice-pack-head),${R} .megulit-cn-dialog .megulit-menu-content details>summary{font-size:15px!important;font-weight:600!important;color:var(--megulit-picture-text,#fff)!important}
 ${R} .megulit-cn-dialog .megulit-menu-content label{font-weight:400!important;color:var(--ink)!important}
-${R} .megulit-cn-dialog .tome-bg-surfaces .setting-row{display:grid!important;grid-template-columns:96px minmax(0,1fr)!important;align-items:center!important;gap:12px!important}
+${R} .megulit-cn-dialog .megulit-bg-surfaces .setting-row{display:grid!important;grid-template-columns:96px minmax(0,1fr)!important;align-items:center!important;gap:12px!important}
 ${R} .megulit-cn-dialog .megulit-dictionary-title span{display:inline-block;padding:3px 7px!important;border:1px solid var(--line)!important;border-radius:2px!important;background:rgba(243,239,232,.06)!important;color:var(--ink2)!important;font:400 12px/1 "Microsoft YaHei UI",sans-serif!important}
-${R} .tome-backlog :is(.tome-log-tr,.tome-log-tr *){font-size:13px!important}
+${R} .megulit-backlog :is(.megulit-log-tr,.megulit-log-tr *){font-size:13px!important}
 ${R} .megulit-selection-card .megulit-word-heading strong{font-size:40px!important;line-height:1.05!important}
 
-${R} .tome-backlog :is(.tome-log-tr,.tome-log-tr *){opacity:1!important;color:var(--ink3)!important}
-${R} .megulit-cn-dialog .megulit-menu-content :is(.tome-bg-panels,.tome-mask-card,.tome-voice-pack,.tome-calibration-imports)>details:first-of-type{border-top:0!important}
-${R} .megulit-cn-dialog .megulit-menu-content :is(.tome-bg-panels,.tome-mask-card,.tome-voice-pack,.tome-calibration-imports)>:first-child{border-top:0!important;margin-top:0!important}
+${R} .megulit-backlog :is(.megulit-log-tr,.megulit-log-tr *){opacity:1!important;color:var(--ink3)!important}
+${R} .megulit-cn-dialog .megulit-menu-content :is(.megulit-bg-panels,.megulit-mask-card,.megulit-voice-pack,.megulit-calibration-imports)>details:first-of-type{border-top:0!important}
+${R} .megulit-cn-dialog .megulit-menu-content :is(.megulit-bg-panels,.megulit-mask-card,.megulit-voice-pack,.megulit-calibration-imports)>:first-child{border-top:0!important;margin-top:0!important}
 
 /* ---------- round 5: small layout fixes ---------- */
 ${R} .megulit-cn-dialog .megulit-menu-content details{border:0!important;border-top:1px solid var(--line)!important;background:transparent!important;border-radius:0!important}
 ${R} .megulit-cn-dialog .megulit-menu-content details>summary{display:flex!important;align-items:center!important;min-height:48px!important;padding:0 2px!important}
-${R} .megulit-cn-dialog .tome-bg-panels{border:0!important;background:transparent!important;padding:0!important}
-${R} .megulit-cn-dialog .tome-bg-surfaces .setting-row>*{align-self:center!important;margin-block:0!important}
-${R} .megulit-cn-dialog .megulit-menu-content :is(.hint,.tome-bg-hint)+:is(.hint,.tome-bg-hint){margin-top:8px!important}
-${R} .megulit-cn-dialog .megulit-menu-content p.tome-bg-hint,${R} .megulit-cn-dialog .megulit-menu-content .tome-bg-hint p{margin-block:0 8px!important}
+${R} .megulit-cn-dialog .megulit-bg-panels{border:0!important;background:transparent!important;padding:0!important}
+${R} .megulit-cn-dialog .megulit-bg-surfaces .setting-row>*{align-self:center!important;margin-block:0!important}
+${R} .megulit-cn-dialog .megulit-menu-content :is(.hint,.megulit-bg-hint)+:is(.hint,.megulit-bg-hint){margin-top:8px!important}
+${R} .megulit-cn-dialog .megulit-menu-content p.megulit-bg-hint,${R} .megulit-cn-dialog .megulit-menu-content .megulit-bg-hint p{margin-block:0 8px!important}
 ${R} .megulit-selection-card .megulit-word-heading{align-items:center!important}
 ${R} .megulit-selection-card .megulit-word-pos{align-self:center!important}
 
-${R} .megulit-cn-dialog .megulit-menu-content [class*=tome-bg] details>summary{padding:0 14px!important}
-${R} .megulit-cn-dialog .megulit-menu-content [class*=tome-bg] details>:not(summary){padding-inline:14px!important}
+${R} .megulit-cn-dialog .megulit-menu-content [class*=megulit-bg] details>summary{padding:0 14px!important}
+${R} .megulit-cn-dialog .megulit-menu-content [class*=megulit-bg] details>:not(summary){padding-inline:14px!important}
 
 /* ---------- 外观 → 危险区 (settings-reset.js): the menu's own h4 and button rules gave the heading a 22 px top margin and
    white 15 px type, and the button a 10 px top / 8 px right margin, so the zone looked loose and lopsided (2026-11-14). ---------- */
-${R} .megulit-cn-dialog .tome-reset-zone{margin:24px 0 8px!important;padding:14px 16px!important;border:1px solid rgba(216,52,62,.38)!important;border-radius:2px!important;background:rgba(216,52,62,.04)!important}
-${R} .megulit-cn-dialog .megulit-menu-content .tome-reset-zone h4{margin:0 0 10px!important;padding:0!important;font:600 12.5px/1.4 "Microsoft YaHei UI",sans-serif!important;letter-spacing:.04em!important;color:var(--redi)!important}
-${R} .megulit-cn-dialog .tome-reset-zone .tome-reset-row{display:flex!important;align-items:center!important;justify-content:space-between!important;gap:16px!important}
-${R} .megulit-cn-dialog .tome-reset-zone .tome-reset-row>span{min-width:0;font:500 14px/1.45 "Microsoft YaHei UI",sans-serif!important;color:var(--ink)!important}
-${R} .megulit-cn-dialog .megulit-menu-content .tome-reset-zone small{display:block!important;margin-top:4px!important;font-size:12px!important;line-height:1.6!important;color:var(--ink3)!important}
-${R} .megulit-cn-dialog .tome-reset-zone [data-reset-open]{flex:none!important;margin:0!important;height:32px!important;padding:0 14px!important;border-radius:2px!important;border:1px solid rgba(216,52,62,.55)!important;background:transparent!important;color:var(--redi)!important;font:500 13px/1 "Microsoft YaHei UI",sans-serif!important;white-space:nowrap}
-${R} .megulit-cn-dialog .tome-reset-zone [data-reset-open]:hover{background:rgba(216,52,62,.12)!important}
+${R} .megulit-cn-dialog .megulit-reset-zone{margin:24px 0 8px!important;padding:14px 16px!important;border:1px solid rgba(216,52,62,.38)!important;border-radius:2px!important;background:rgba(216,52,62,.04)!important}
+${R} .megulit-cn-dialog .megulit-menu-content .megulit-reset-zone h4{margin:0 0 10px!important;padding:0!important;font:600 12.5px/1.4 "Microsoft YaHei UI",sans-serif!important;letter-spacing:.04em!important;color:var(--redi)!important}
+${R} .megulit-cn-dialog .megulit-reset-zone .megulit-reset-row{display:flex!important;align-items:center!important;justify-content:space-between!important;gap:16px!important}
+${R} .megulit-cn-dialog .megulit-reset-zone .megulit-reset-row>span{min-width:0;font:500 14px/1.45 "Microsoft YaHei UI",sans-serif!important;color:var(--ink)!important}
+${R} .megulit-cn-dialog .megulit-menu-content .megulit-reset-zone small{display:block!important;margin-top:4px!important;font-size:12px!important;line-height:1.6!important;color:var(--ink3)!important}
+${R} .megulit-cn-dialog .megulit-reset-zone [data-reset-open]{flex:none!important;margin:0!important;height:32px!important;padding:0 14px!important;border-radius:2px!important;border:1px solid rgba(216,52,62,.55)!important;background:transparent!important;color:var(--redi)!important;font:500 13px/1 "Microsoft YaHei UI",sans-serif!important;white-space:nowrap}
+${R} .megulit-cn-dialog .megulit-reset-zone [data-reset-open]:hover{background:rgba(216,52,62,.12)!important}
 
 /* ---------- 点读卡 over a bright frame (user, 2026-11-14, ダストマニア): with 纯色 at the saved opacity the ink tint let a
    white game through, the card turned pale grey and the light chips / × / reading vanished. The tint behind the card never
    drops below 88% (glass: the tint over the blurred frame below 80%), whatever the background type or saved opacity. ---------- */
-${R} .megulit-selection-card>.tome-menu-bg{--tome-p-layer-alpha:max(var(--tome-p-alpha,.62),.88);opacity:var(--tome-p-layer-alpha)!important}
+${R} .megulit-selection-card>.megulit-menu-bg{--megulit-p-layer-alpha:max(var(--megulit-p-alpha,.62),.88);opacity:var(--megulit-p-layer-alpha)!important}
 /* 对话记录 the same (user's beta38 shot: at 81% the game's own line read straight through the log rows) */
-${R} .tome-backlog>.tome-menu-bg{--tome-p-layer-alpha:max(var(--tome-p-alpha,.62),.9);opacity:var(--tome-p-layer-alpha)!important}
-${G} .megulit-selection-card>.tome-menu-bg{opacity:1!important}
-${G} .megulit-selection-card>.tome-menu-bg::after{opacity:max(calc(var(--tome-p-alpha,.62) * .6),.8)!important;background:#0a090a!important}
+${R} .megulit-backlog>.megulit-menu-bg{--megulit-p-layer-alpha:max(var(--megulit-p-alpha,.62),.9);opacity:var(--megulit-p-layer-alpha)!important}
+${G} .megulit-selection-card>.megulit-menu-bg{opacity:1!important}
+${G} .megulit-selection-card>.megulit-menu-bg::after{opacity:max(calc(var(--megulit-p-alpha,.62) * .6),.8)!important;background:#0a090a!important}
 /* Bind the theme, control and polish text tokens at the panel, where the picture palette is in effect. */
 ${picturePanels}{color-scheme:dark;--ink2:#e6ded3;--ink3:#ddd5cb;--redi:#ffd0d4;
- --tome-picture-text:var(--ink);--tome-picture-muted:var(--ink3);--tome-picture-accent:var(--redi);
- --tome-picture-on-accent:#fff;--tome-picture-reading:#efd49c;--tome-picture-text-opacity:1;--tome-picture-inactive-control-opacity:.35;
+ --megulit-picture-text:var(--ink);--megulit-picture-muted:var(--ink3);--megulit-picture-accent:var(--redi);
+ --megulit-picture-on-accent:#fff;--megulit-picture-reading:#efd49c;--megulit-picture-text-opacity:1;--megulit-picture-inactive-control-opacity:.35;
  --theme-text:var(--ink);--theme-textSecondary:var(--ink3);--theme-primary:var(--mgc-red);
  --theme-background:#14161b;--theme-surface:#24272e;--theme-border:#393e49;
  --mg-text:var(--ink);--mg-sub:var(--ink3);--mg-accent:var(--theme-primary);--mg-tint:color-mix(in srgb,var(--mg-accent) 14%,transparent);
  --mg-base:var(--theme-background);--mg-surface:var(--theme-surface);
  --mgc-ink:var(--ink);--mgc-ink-2:var(--ink2);--mgc-ink-3:var(--ink3);--mgc-well:var(--theme-background);
  --mgc-red-ink:var(--redi);--mgc-red-hi:#bd303a}
-${picturePanels} :is(button:disabled,.megulit-autospeak-hint,.tome-hook-time,.tome-trouble>summary small){opacity:1!important}
-${picturePanels} .tome-menu-close{color:var(--mgc-ink)!important}
+${picturePanels} :is(button:disabled,.megulit-autospeak-hint,.megulit-hook-time,.megulit-trouble>summary small){opacity:1!important}
+${picturePanels} .megulit-menu-close{color:var(--mgc-ink)!important}
 ${picturePanels} .megulit-anki-button:disabled:not([data-state]){background:#443436!important}
 /* Keep the picture's weight A. The requested opacity B solves A * peak + (B - A) * tint + (1 - B) * 255 = limit.
    Cap B at the value for a bright picture on the ink tint so a lighter backing never hides more of the game.
    The picture palette also covers the brighter result when that cap is reached. */
-${pictureLayer}{--tome-p-picture-alpha:clamp(0,var(--tome-p-layer-alpha,var(--tome-p-alpha,.62)),1);
- --tome-p-tint:var(--tome-p-picture-tint,var(--tome-p-picture-ink-tint));
- --tome-p-requested-alpha:calc((255 - var(--tome-p-picture-limit) + var(--tome-p-picture-alpha) * (var(--tome-p-picture-peak) - var(--tome-p-tint))) / (255 - var(--tome-p-tint)));
- --tome-p-alpha-cap:calc(1 - (1 - var(--tome-p-picture-alpha)) * (var(--tome-p-picture-limit) - var(--tome-p-picture-ink-tint)) / (255 - var(--tome-p-picture-ink-tint)));
- --tome-p-composite-alpha:clamp(var(--tome-p-picture-alpha),var(--tome-p-requested-alpha),var(--tome-p-alpha-cap));
- opacity:var(--tome-p-composite-alpha)!important;background-color:rgb(var(--tome-p-tint) var(--tome-p-tint) var(--tome-p-tint))!important}
-${pictureLayer}>i{background-image:var(--tome-p-readable-image,var(--tome-p-image,none));opacity:calc(var(--tome-p-picture-alpha) / var(--tome-p-composite-alpha))}
+${pictureLayer}{--megulit-p-picture-alpha:clamp(0,var(--megulit-p-layer-alpha,var(--megulit-p-alpha,.62)),1);
+ --megulit-p-tint:var(--megulit-p-picture-tint,var(--megulit-p-picture-ink-tint));
+ --megulit-p-requested-alpha:calc((255 - var(--megulit-p-picture-limit) + var(--megulit-p-picture-alpha) * (var(--megulit-p-picture-peak) - var(--megulit-p-tint))) / (255 - var(--megulit-p-tint)));
+ --megulit-p-alpha-cap:calc(1 - (1 - var(--megulit-p-picture-alpha)) * (var(--megulit-p-picture-limit) - var(--megulit-p-picture-ink-tint)) / (255 - var(--megulit-p-picture-ink-tint)));
+ --megulit-p-composite-alpha:clamp(var(--megulit-p-picture-alpha),var(--megulit-p-requested-alpha),var(--megulit-p-alpha-cap));
+ opacity:var(--megulit-p-composite-alpha)!important;background-color:rgb(var(--megulit-p-tint) var(--megulit-p-tint) var(--megulit-p-tint))!important}
+${pictureLayer}>i{background-image:var(--megulit-p-readable-image,var(--megulit-p-image,none));opacity:calc(var(--megulit-p-picture-alpha) / var(--megulit-p-composite-alpha))}
 ${R} .megulit-selection-card .megulit-sense{grid-template-columns:minmax(0,1fr)!important}
 ${R} .megulit-selection-card>header button:not(.megulit-anki-button),${R} .megulit-selection-card>footer button{color:var(--ink2)!important;border-color:rgba(243,239,232,.24)!important}
 ${R} .megulit-selection-card>header button:not(.megulit-anki-button):hover,${R} .megulit-selection-card>footer button:hover{color:var(--ink)!important;background:rgba(243,239,232,.08)!important}
@@ -198,7 +198,7 @@ ${R} .megulit-selection-card>header button:not(.megulit-anki-button):hover,${R} 
   const card=n.matches('.megulit-selection-card')?n:n.querySelector?.('.megulit-selection-card');
   if(card&&!seen.has(card)){seen.add(card);const w=card.querySelector('.megulit-word-heading strong'),h=card.querySelector(':scope>header');
    requestAnimationFrame(()=>play(card,h,h,tl=>{if(w)tl.fromTo(w,{x:-10},{x:0,duration:.24,clearProps:'transform'},.02);}));}
-  const log=n.matches('.tome-backlog')?n:n.querySelector?.('.tome-backlog');
+  const log=n.matches('.megulit-backlog')?n:n.querySelector?.('.megulit-backlog');
   if(log&&!seen.has(log)){seen.add(log);const h=log.querySelector(':scope>header');requestAnimationFrame(()=>play(log,h,h));}
  };
  new MutationObserver(list=>{for(const m of list){

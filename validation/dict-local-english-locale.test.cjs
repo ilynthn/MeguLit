@@ -55,7 +55,7 @@ async function waitFor(cdp, expr, label, timeoutMs = 30000) {
   const diag = await cdp.evaluate(`(() => ({
     href: location.href,
     readyState: document.readyState,
-    tomeReady: !!window.__TOME_READY__,
+    megulitReady: !!window.__MEGULIT_READY__,
     dictCalls: (window.__dictCalls || []).length,
     bootErrors: (window.__bootErrors || []).slice(0, 5),
     appText: (document.querySelector('#app')?.textContent || '').trim().slice(0, 120),
@@ -111,7 +111,7 @@ test('dictionary page in English locale sends language=en for local lookup and J
         window.addEventListener('unhandledrejection', e => window.__bootErrors.push(String(e.reason || 'rejection')));
         localStorage.setItem('megulit-ui-language', 'en');
         window.__dictCalls = [];
-        window.__TOME_TEST_TRANSPORT__ = async (cmd, args) => {
+        window.__MEGULIT_TEST_TRANSPORT__ = async (cmd, args) => {
           if (cmd !== 'service') return {};
           const req = args?.request || {};
           const a = req.action;
@@ -136,7 +136,7 @@ test('dictionary page in English locale sends language=en for local lookup and J
     await cdp.send('Page.navigate', { url });
     await waitFor(
       cdp,
-      "document.readyState === 'complete' && window.__TOME_READY__ === true && !!document.querySelector('[data-route=\"learning\"]')",
+      "document.readyState === 'complete' && window.__MEGULIT_READY__ === true && !!document.querySelector('[data-route=\"learning\"]')",
       'app boot and learning route button',
     );
     await cdp.evaluate("document.querySelector('[data-route=\"learning\"]').click()");

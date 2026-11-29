@@ -216,7 +216,7 @@ internal static partial class CardinalCollector {
                             var url=PageUrl(reader,port);
                             if(pageId!=null && !Equals(reader["id"],pageId))throw new IOException("LIVE_PAGE_CHANGED");
                             if(pageId==null){
-                                if(Evaluate(url,"String(window.__TOME_READER_READY__ === true)")!="true")return false;
+                                if(Evaluate(url,"String(window.__MEGULIT_READER_READY__ === true)")!="true")return false;
                                 pageId=(string)reader["id"]; Evaluate(url,probe);
                                 emit(new {kind="page",pageId});
                             }
@@ -230,7 +230,7 @@ internal static partial class CardinalCollector {
                                 Evaluate(url,"window.__TAURI_INTERNALS__.invoke('service',{request:{action:'reader_message',message:"+message+"}}).then(()=> 'sent')");
                                 bindRequested=true;
                             }
-                            string dom=Evaluate(url,"JSON.stringify({sample:window.__replayProbe(),pid:String(window.__megulitChinese.tomeHookStatus().gameProcessId),birth:String(window.__megulitChinese.tomeHookStatus().gameStarted),translation:("+TranslationExpression+")})");
+                            string dom=Evaluate(url,"JSON.stringify({sample:window.__replayProbe(),pid:String(window.__megulitChinese.megulitHookStatus().gameProcessId),birth:String(window.__megulitChinese.megulitHookStatus().gameStarted),translation:("+TranslationExpression+")})");
                             Verify(browser,job,ticks,port);verifyGame();
                             emit(new {kind="dom",pageId,dom=Json.DeserializeObject(dom)});
                         }

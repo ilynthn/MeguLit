@@ -43,7 +43,7 @@ function runAutoplay(tracksSpec,mode){
   clearTimeout(){}
  };
  vm.runInNewContext(fs.readFileSync(path.join(__dirname,'../web/anki-card.js'),'utf8'),context);
- handlers.message({source:parent,data:{type:'tome-anki-card',nonce:'auto-1',html:'<div>card</div>',auto:mode}});
+ handlers.message({source:parent,data:{type:'megulit-anki-card',nonce:'auto-1',html:'<div>card</div>',auto:mode}});
  return async()=>{
   for(let step=0;step<20&&(timers.length);step++){
    const fn=timers.shift();

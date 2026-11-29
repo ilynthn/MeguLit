@@ -38,7 +38,7 @@ test('over the line the log decides: up opens it, down stays the game\'s; an ope
 test('backlog says which wheels are its own',()=>{
  const src=log.match(/b\.backlogWheelTarget=target=>\{([\s\S]+?)\};\r?\n/)[1],others=log.match(/const OTHER_PANELS='([^']+)'/)[1];
  const run=(panel,cfg,target)=>new Function('panel','cfg','OTHER_PANELS','target',src)(panel,cfg,others,target);
- const line=el('.char-token',away,['.sentence-window']),card=el('.megulit-selection-card',away),list=el('.tome-log-list',away,['.tome-backlog']);
+ const line=el('.char-token',away,['.sentence-window']),card=el('.megulit-selection-card',away),list=el('.megulit-log-list',away,['.megulit-backlog']);
  assert.equal(run(null,{wheel:true},line),'up');
  assert.equal(run(null,{wheel:false},line),'');
  assert.equal(run(null,{wheel:true},card),'');

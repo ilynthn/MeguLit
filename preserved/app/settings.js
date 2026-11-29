@@ -29,13 +29,13 @@
   };
   const style = document.createElement('style');
   style.textContent = `
-    .tome-models { display:grid; gap:8px; margin:10px 0; padding:10px; border:1px solid color-mix(in srgb,currentColor 18%,transparent); border-radius:10px; }
-    .tome-models-head { display:flex; align-items:center; justify-content:space-between; gap:8px; }
-    .tome-models-head select { width:auto; }
-    .tome-models-head strong { white-space:nowrap; }
-    .tome-model-row { display:grid; grid-template-columns:1fr auto; gap:2px 8px; align-items:center; }
-    .tome-model-row small { grid-column:1; opacity:.7; word-break:break-all; }
-    .tome-model-row button { grid-column:2; grid-row:1 / span 2; }
+    .megulit-models { display:grid; gap:8px; margin:10px 0; padding:10px; border:1px solid color-mix(in srgb,currentColor 18%,transparent); border-radius:10px; }
+    .megulit-models-head { display:flex; align-items:center; justify-content:space-between; gap:8px; }
+    .megulit-models-head select { width:auto; }
+    .megulit-models-head strong { white-space:nowrap; }
+    .megulit-model-row { display:grid; grid-template-columns:1fr auto; gap:2px 8px; align-items:center; }
+    .megulit-model-row small { grid-column:1; opacity:.7; word-break:break-all; }
+    .megulit-model-row button { grid-column:2; grid-row:1 / span 2; }
     .megulit-cn-dialog { width:430px; max-width:calc(100vw - 30px); max-height:calc(100vh - 30px); box-sizing:border-box; overflow-y:auto; padding:22px; border:1px solid #494c5c; border-radius:14px; background:#20222c; color:#eceef5; font:14px/1.6 'Microsoft YaHei',sans-serif; pointer-events:auto!important; -webkit-app-region:no-drag; }
     .megulit-cn-dialog { position:fixed;inset:0;margin:auto;height:fit-content;z-index:2147482000; }
     .megulit-cn-dialog h3 { margin:0 0 14px; font-size:18px; }
@@ -133,7 +133,7 @@
         <label>Azure 区域<input name="region" type="text" placeholder="例如 eastasia；全局资源留空" maxlength="60"></label>
         <label>DeepL 接口<select name="deeplTier"><option value="free">API Free</option><option value="pro">API Pro / 付费接口</option></select></label>
         <label>API Key<input name="apiKey" type="password" autocomplete="off" placeholder="已配置可留空；密钥由 Windows 加密保存"></label>
-        <label><input name="contextEnabled" type="checkbox">结合前文翻译</label><label>参考前几句<input name="contextLines" type="range" min="1" max="8" step="1"><output data-context-count></output></label><small>DeepSeek / GPT 参考前文和已有译文；DeepL 参考前文原文；Google / Bing 按当前句翻译</small><small data-api-hint></small><div class="tome-models" data-models hidden></div>
+        <label><input name="contextEnabled" type="checkbox">结合前文翻译</label><label>参考前几句<input name="contextLines" type="range" min="1" max="8" step="1"><output data-context-count></output></label><small>DeepSeek / GPT 参考前文和已有译文；DeepL 参考前文原文；Google / Bing 按当前句翻译</small><small data-api-hint></small><div class="megulit-models" data-models hidden></div>
       </div>
       <div class="megulit-cn-status" role="status"></div>
       <footer><button type="button" data-cancel>取消</button><button type="submit">保存并应用</button></footer>
@@ -176,15 +176,15 @@
       let s; try { s = await bridge.v4Request('modelStatus', {}); } catch { return; }
       if (!box.isConnected) return;
       const gb = n => (n / 1073741824).toFixed(2) + ' GB';
-      const head = document.createElement('div'); head.className = 'tome-models-head';
+      const head = document.createElement('div'); head.className = 'megulit-models-head';
       const title = document.createElement('strong'); title.textContent = '离线模型下载'; const src = document.createElement('select');
       for (const [v, t] of [['hf', 'HuggingFace（海外）'], ['mirror', 'hf-mirror（国内镜像）']]) src.append(new Option(t, v)); src.value = models.source; src.onchange = () => { models.source = src.value; };
       head.append(title, src);
       const rows = s.models.map(m => {
-        const row = document.createElement('div'); row.className = 'tome-model-row';
+        const row = document.createElement('div'); row.className = 'megulit-model-row';
         const name = document.createElement('span'); name.textContent = m.label; const meta = document.createElement('small');
         const job = m.job, busy = job?.state === 'downloading';
-        const w = ({ en:['Downloading ','Download failed: ','Downloaded · ',' GB · suggested VRAM '], ja:['ダウンロード中 ','ダウンロード失敗：','ダウンロード済み · ',' GB · 推奨 VRAM '] })[window.__tomeI18n?.get?.()] || ['下载中 ','下载失败：','已下载 · ',' GB · 建议显存 '];
+        const w = ({ en:['Downloading ','Download failed: ','Downloaded · ',' GB · suggested VRAM '], ja:['ダウンロード中 ','ダウンロード失敗：','ダウンロード済み · ',' GB · 推奨 VRAM '] })[window.__megulitI18n?.get?.()] || ['下载中 ','下载失败：','已下载 · ',' GB · 建议显存 '];
         meta.dataset.noI18n = '';
         meta.textContent = busy ? w[0] + gb(job.received) + ' / ' + (job.total ? gb(job.total) : '?') : job?.state === 'error' ? w[1] + job.error : m.installed ? w[2] + m.file : m.size + w[3] + m.vram + ' GB';
         const act = document.createElement('button'); act.type = 'button';
@@ -193,10 +193,10 @@
         row.append(name, meta, act); return row;
       });
       // The runtime that runs these files (user, 2026-11-03: a downloaded model alone only gave "fetch failed").
-      const lang = window.__tomeI18n?.get?.(), rt = s.runtime, rjob = rt?.job, rbusy = rjob?.state === 'downloading';
+      const lang = window.__megulitI18n?.get?.(), rt = s.runtime, rjob = rt?.job, rbusy = rjob?.state === 'downloading';
       const L = ({ en:{ name:'llama.cpp local runtime (runs the models; NVIDIA / AMD / Intel GPUs)', ready:'Installed · ', running:' · running ', get:'Download', cancel:'Cancel', del:'Delete', fail:'Download failed: ', note:'Saved in ', note2:'. With the runtime and one model downloaded, pick the Sakura or llama.cpp engine: ToMe starts the local server itself (the first line takes a while to load). A server you run yourself at the address above is used as is' },
         ja:{ name:'llama.cpp ローカル実行環境（モデルを動かす本体・NVIDIA / AMD / Intel GPU 対応）', ready:'インストール済み · ', running:' · 実行中 ', get:'ダウンロード', cancel:'取消', del:'削除', fail:'ダウンロード失敗：', note:'保存先：', note2:'。実行環境とモデルを 1 つダウンロードし、Sakura か llama.cpp エンジンを選ぶと ToMe がローカルサーバーを自動で起動します（最初の 1 行は読み込みに時間がかかります）。上のアドレスで自分で起動したサーバーはそのまま使います' } })[lang] || { name:'llama.cpp 本地运行库（运行上面的模型，NVIDIA / AMD / Intel 显卡通用）', ready:'已安装 · ', running:' · 正在运行 ', get:'下载', cancel:'取消', del:'删除', fail:'下载失败：', note:'保存位置：', note2:'。下载运行库和一个模型后，选 Sakura 或 llama.cpp 引擎即可，ToMe 会自动启动本地服务（第一句需要等模型加载）；上方地址上你自己启动的服务会直接使用' };
-      const runtime = document.createElement('div'); runtime.className = 'tome-model-row';
+      const runtime = document.createElement('div'); runtime.className = 'megulit-model-row';
       if (rt) { const name = document.createElement('span'); name.textContent = L.name; name.dataset.noI18n = ''; const meta = document.createElement('small'); meta.dataset.noI18n = '';
         meta.textContent = rbusy ? gb(rjob.received) + ' / ' + gb(rjob.total || rt.size) : rjob?.state === 'error' ? L.fail + rjob.error : rt.installed ? L.ready + rt.version + (rt.running ? L.running + rt.model : '') : rt.version + ' · ' + (rt.size / 1048576).toFixed(0) + ' MB';
         const act = document.createElement('button'); act.type = 'button'; act.dataset.noI18n = ''; act.textContent = rbusy ? L.cancel : rt.installed ? L.del : L.get;

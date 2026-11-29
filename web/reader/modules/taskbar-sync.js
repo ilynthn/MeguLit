@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-(function(root,factory){const create=factory();if(typeof module==='object'&&module.exports)module.exports={createTaskbarSync:create};else root.__tomeCreateTaskbarSync=create;})(typeof window==='object'?window:globalThis,function(){
+(function(root,factory){const create=factory();if(typeof module==='object'&&module.exports)module.exports={createTaskbarSync:create};else root.__megulitCreateTaskbarSync=create;})(typeof window==='object'?window:globalThis,function(){
  'use strict';
  return function createTaskbarSync({invoke,hidden,notify,initial,schedule=setTimeout}){
   let busy=false,applied=initial,retry=null;

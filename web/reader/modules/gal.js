@@ -139,21 +139,21 @@
   let surfaceTimer = 0;
   const surfaceMismatch = layout => { const dpr = Math.max(.5, Number(window.devicePixelRatio)||1); return Number.isFinite(layout?.surfaceWidth) && Number.isFinite(layout?.surfaceHeight) && (Math.abs(window.innerWidth*dpr - layout.surfaceWidth) > 80 || Math.abs(window.innerHeight*dpr - layout.surfaceHeight) > 80);
    };
-  const holdSurface = () => { document.body?.classList.add('tome-surface-pending'); clearTimeout(surfaceTimer); surfaceTimer = setTimeout(() => { releaseSurface();
+  const holdSurface = () => { document.body?.classList.add('megulit-surface-pending'); clearTimeout(surfaceTimer); surfaceTimer = setTimeout(() => { releaseSurface();
    placeLayers(); apply(); }, 600); };
   const releaseSurface = () => { clearTimeout(surfaceTimer); surfaceTimer = 0;
-    if (document.body?.classList.contains('tome-surface-pending')) {
-      document.body.classList.remove('tome-surface-pending');
+    if (document.body?.classList.contains('megulit-surface-pending')) {
+      document.body.classList.remove('megulit-surface-pending');
       bridge.gameFit?.schedule();
     }
   };
-  addEventListener('resize', () => { if (!layoutInfo) return; if (surfaceMismatch(layoutInfo)) holdSurface(); else if (document.body?.classList.contains('tome-surface-pending')) {
+  addEventListener('resize', () => { if (!layoutInfo) return; if (surfaceMismatch(layoutInfo)) holdSurface(); else if (document.body?.classList.contains('megulit-surface-pending')) {
    releaseSurface(); placeLayers(); apply(); } });
   const style = document.createElement('style');
   style.textContent = `
-    .tome-island-layout-hint { display:none; }
-    body.tome-island-active .tome-island-layout-hint { display:block; }
-    body.tome-island-active label:has(>select[name=galPreset]),body.tome-island-active [data-gal-drag],body.tome-island-active [data-gal-anchor-reset],body.tome-island-active [data-gal-position-sync],body.tome-island-active .tome-live-position,body.tome-island-active .tome-manual-region-hint { display:none!important; }
+    .megulit-island-layout-hint { display:none; }
+    body.megulit-island-active .megulit-island-layout-hint { display:block; }
+    body.megulit-island-active label:has(>select[name=galPreset]),body.megulit-island-active [data-gal-drag],body.megulit-island-active [data-gal-anchor-reset],body.megulit-island-active [data-gal-position-sync],body.megulit-island-active .megulit-live-position,body.megulit-island-active .megulit-manual-region-hint { display:none!important; }
     .sentence-window .sentence-text.megulit-furigana {
       --megulit-ruby-line:var(--megulit-gal-ruby-line-height,2.55);
       line-height:calc(var(--megulit-ruby-line) * 1em)!important;
@@ -168,26 +168,26 @@
     .megulit-ruby-rows .megulit-ruby-row-chip { display:inline-flex!important; align-items:center; justify-content:center; text-align:center; min-width:24px; height:22px; padding:0 6px; border-radius:6px; border:1px solid #ffffff26; background:transparent; color:inherit; font:600 11px/1 ui-monospace,monospace; cursor:pointer; transition:background-color .15s,border-color .15s,transform .1s; }
     .megulit-ruby-rows .megulit-ruby-row-chip:active { transform:scale(.96); }
     .megulit-ruby-rows .megulit-ruby-row-chip.is-set { border-color:#c8303c99; }
-    .megulit-ruby-rows .megulit-ruby-row-chip.is-on { background:#c8303c; border-color:#c8303c; color:var(--tome-picture-on-accent,#fff); }
+    .megulit-ruby-rows .megulit-ruby-row-chip.is-on { background:#c8303c; border-color:#c8303c; color:var(--megulit-picture-on-accent,#fff); }
     .megulit-ruby-rows .megulit-ruby-row-chip:focus-visible { outline:2px solid #c8303c; outline-offset:2px; }
-    .megulit-ruby-rows-value { font:11px ui-monospace,monospace; color:var(--tome-picture-accent,#c8303c); min-width:3ch; text-align:right; }
+    .megulit-ruby-rows-value { font:11px ui-monospace,monospace; color:var(--megulit-picture-accent,#c8303c); min-width:3ch; text-align:right; }
     .megulit-ruby-rows-slider { grid-column:1/-1; width:100%; }
     body.megulit-game-style .sentence-window .sentence-text:not(.megulit-furigana) { margin-top:calc((1.95 - var(--megulit-gal-line-height,1.95)) * .5em)!important; margin-bottom:calc((1.95 - var(--megulit-gal-line-height,1.95)) * .5em)!important; } /* furigana needs room between wrapped rows even with a tight line height */
     .sentence-text .megulit-ruby-base { position:relative;display:inline-block;white-space:nowrap;vertical-align:baseline;padding-right:var(--megulit-ruby-trailing-space,0px);text-indent:0!important; } /* E259: the sentence's hanging indent (text-indent:-17px for 「) was inherited by every inline-block base and shifted its kanji left over the previous glyph: the real cause of kana/kanji overlap */ /* E257: an inline-block drops the letter-spacing after its last glyph, so the next glyph overlapped; give it back */
     .sentence-text .megulit-ruby-base::before { transition:opacity 70ms linear; }
-    .sentence-text .megulit-ruby-base:has(> .tome-typewriter-pending:first-child)::before { opacity:0;transition:none; }
+    .sentence-text .megulit-ruby-base:has(> .megulit-typewriter-pending:first-child)::before { opacity:0;transition:none; }
     @media (prefers-reduced-motion:reduce) { .sentence-text .megulit-ruby-base::before { transition:none; } }
-    body.tome-line-read .sentence-window:not(.tome-island-page) { --megulit-gal-color:var(--megulit-gal-read-color); --megulit-gal-gradient:var(--megulit-gal-read-gradient); --megulit-gal-fill:var(--megulit-gal-read-fill); --megulit-gal-jp-stroke:var(--megulit-gal-read-jp-stroke); --megulit-gal-cn-stroke:var(--megulit-gal-read-cn-stroke); --megulit-gal-jp-filter:var(--megulit-gal-read-jp-filter); --megulit-gal-cn-filter:var(--megulit-gal-read-cn-filter); }
-    body.tome-line-color .sentence-window:not(.tome-island-page) { --megulit-gal-color:var(--megulit-gal-line-color); --megulit-gal-gradient:none; --megulit-gal-fill:currentColor; } /* E550 per-line colour (text-position.js paintLine) */
+    body.megulit-line-read .sentence-window:not(.megulit-island-page) { --megulit-gal-color:var(--megulit-gal-read-color); --megulit-gal-gradient:var(--megulit-gal-read-gradient); --megulit-gal-fill:var(--megulit-gal-read-fill); --megulit-gal-jp-stroke:var(--megulit-gal-read-jp-stroke); --megulit-gal-cn-stroke:var(--megulit-gal-read-cn-stroke); --megulit-gal-jp-filter:var(--megulit-gal-read-jp-filter); --megulit-gal-cn-filter:var(--megulit-gal-read-cn-filter); }
+    body.megulit-line-color .sentence-window:not(.megulit-island-page) { --megulit-gal-color:var(--megulit-gal-line-color); --megulit-gal-gradient:none; --megulit-gal-fill:currentColor; } /* E550 per-line colour (text-position.js paintLine) */
     /* A bound normal-mode reader also fills solid glyphs with currentColor. Use the same line colour as its ruby. */
-    body.megulit-gal-bound:is(.tome-line-read,.tome-line-color) .sentence-window:not(.tome-island-page) :is(.sentence-text .char-token,.megulit-cn-output) { color:var(--megulit-gal-color)!important; }
-    body.tome-line-edge .sentence-window:not(.tome-island-page) { --megulit-jp-stroke-color:var(--megulit-gal-line-edge); --megulit-ruby-stroke-color:var(--megulit-gal-line-edge); --megulit-cn-stroke-color:var(--megulit-gal-line-edge); } /* the outline the game drew this sentence with; furigana and the translation under it follow the line (they take its colour too) */
-    body.tome-surface-pending .sentence-window, body.tome-surface-pending .megulit-native-mask, body.tome-surface-pending .tome-inline-wait { visibility:hidden!important; }
-    .tome-subtitle-drag-guide { position:fixed;box-sizing:border-box;border:2px dashed var(--theme-primary,#e0495a);background:transparent;pointer-events:auto;touch-action:none;cursor:move;z-index:2147481000; }
-    .tome-subtitle-drag-guide[hidden] { display:none!important; }
-    [data-gal-drag].tome-dragging { background:var(--theme-primary,#e0495a)!important; color:#fff!important; border-color:transparent!important; }
+    body.megulit-gal-bound:is(.megulit-line-read,.megulit-line-color) .sentence-window:not(.megulit-island-page) :is(.sentence-text .char-token,.megulit-cn-output) { color:var(--megulit-gal-color)!important; }
+    body.megulit-line-edge .sentence-window:not(.megulit-island-page) { --megulit-jp-stroke-color:var(--megulit-gal-line-edge); --megulit-ruby-stroke-color:var(--megulit-gal-line-edge); --megulit-cn-stroke-color:var(--megulit-gal-line-edge); } /* the outline the game drew this sentence with; furigana and the translation under it follow the line (they take its colour too) */
+    body.megulit-surface-pending .sentence-window, body.megulit-surface-pending .megulit-native-mask, body.megulit-surface-pending .megulit-inline-wait { visibility:hidden!important; }
+    .megulit-subtitle-drag-guide { position:fixed;box-sizing:border-box;border:2px dashed var(--theme-primary,#e0495a);background:transparent;pointer-events:auto;touch-action:none;cursor:move;z-index:2147481000; }
+    .megulit-subtitle-drag-guide[hidden] { display:none!important; }
+    [data-gal-drag].megulit-dragging { background:var(--theme-primary,#e0495a)!important; color:#fff!important; border-color:transparent!important; }
     .sentence-text .megulit-ruby-base[data-megulit-reading]::before { content:attr(data-megulit-reading); position:absolute; left:calc(50% - var(--megulit-ruby-trailing-space,0px)/2 + var(--megulit-ruby-offset-x,0px) + var(--megulit-ruby-row-x,0px)); top:calc(var(--megulit-ruby-top,0px) - var(--megulit-ruby-lift,calc(.22em - var(--megulit-ruby-offset-y,0px)))); transform:translate(-50%,-100%); font-size:var(--megulit-ruby-actual-size,max(6px,var(--megulit-ruby-scale,.52em))); line-height:1; font-weight:var(--megulit-jp-weight,400); white-space:nowrap; pointer-events:none; letter-spacing:var(--megulit-ruby-letter-spacing,0em); margin-left:calc(var(--megulit-ruby-letter-spacing,0em)/2); text-shadow:var(--megulit-gal-shadow,0 1px 2px #000e); }
-    body.megulit-gal-bound [data-gal-reader-container] > :not([data-gal-reader-container]):not(.sentence-window):not(.megulit-cn-dialog):not(.word-image-preview-portal):not(.megulit-native-mask):not(.tome-backlog):not(.tome-box-deco):not(.tome-mode-veil):not(.mg-bubble) { display:none!important; }
+    body.megulit-gal-bound [data-gal-reader-container] > :not([data-gal-reader-container]):not(.sentence-window):not(.megulit-cn-dialog):not(.word-image-preview-portal):not(.megulit-native-mask):not(.megulit-backlog):not(.megulit-box-deco):not(.megulit-mode-veil):not(.mg-bubble) { display:none!important; }
     body.megulit-gal-bound [data-gal-reader-container] { transform:none!important; perspective:none!important; filter:none!important; opacity:1!important; isolation:auto!important; contain:none!important; will-change:auto!important; mix-blend-mode:normal!important; z-index:auto!important; }
     .megulit-native-mask { position:fixed!important; z-index:10!important; pointer-events:none!important; user-select:none!important; max-width:none!important; margin:0!important; padding:0!important; border:0!important; opacity:1!important; filter:none!important; }
     body:not(.megulit-gal-bound) .megulit-native-mask { display:none!important; }
@@ -232,11 +232,11 @@
     .sentence-text .megulit-ruby-base[data-megulit-reading]::before { -webkit-text-fill-color:var(--megulit-gal-color,#fffaf2)!important;background-image:none!important; }
     /* E578 (live beta38, ダストマニア: the game's line and MeguLit's copy a few px apart looked doubled and smeared): where the hook cannot hide the game's
        text (megulit-readonly-hook) the Japanese line stays laid out on the game's own text for lookups and ruby, but its glyphs are not painted. */
-    body.megulit-gal-bound.megulit-readonly-hook .sentence-window:not(.tome-island-page) .sentence-text .char-token { -webkit-text-fill-color:transparent!important;background-image:none!important;filter:none!important;-webkit-text-stroke:0!important;text-shadow:none!important; }
+    body.megulit-gal-bound.megulit-readonly-hook .sentence-window:not(.megulit-island-page) .sentence-text .char-token { -webkit-text-fill-color:transparent!important;background-image:none!important;filter:none!important;-webkit-text-stroke:0!important;text-shadow:none!important; }
     .megulit-gal-fields { border:1px solid #505465; border-radius:8px; padding:10px 12px; margin:14px 0; }
     .megulit-gal-fields legend { padding:0 5px; }
-    .megulit-gal-fields button { background:#343847; color:var(--tome-picture-text,#eef1fa); border:1px solid #505465; border-radius:5px; padding:5px 8px; margin:6px 6px 0 0; cursor:pointer; }
-    .megulit-gal-state { margin-top:6px; color:var(--tome-picture-muted,#b5d8fc); }
+    .megulit-gal-fields button { background:#343847; color:var(--megulit-picture-text,#eef1fa); border:1px solid #505465; border-radius:5px; padding:5px 8px; margin:6px 6px 0 0; cursor:pointer; }
+    .megulit-gal-state { margin-top:6px; color:var(--megulit-picture-muted,#b5d8fc); }
     body.megulit-gal-bound .sentence-text, body.megulit-game-style .sentence-text { font-weight:var(--megulit-jp-weight,400)!important; }
     body.megulit-ui-translation .megulit-cn-output,body.megulit-ui-translation .megulit-cn-output *,body.megulit-game-style .megulit-cn-output,body.megulit-game-style .megulit-cn-output * { font-weight:var(--megulit-cn-weight,400)!important; font-synthesis:weight!important; font-synthesis-weight:auto!important; }
     .sentence-window.megulit-cn-active .sentence-text, .sentence-window.megulit-cn-active .megulit-cn-row { box-sizing:border-box!important; align-self:stretch!important; min-width:0!important; width:100%!important; margin-left:0!important; margin-right:0!important; padding-left:0!important; padding-right:0!important; border-left:0!important; border-right:0!important; text-indent:0!important; text-align:left!important; }
@@ -252,7 +252,7 @@
     body.megulit-game-style .sentence-text,body.megulit-gal-bound .sentence-text,body.megulit-game-style .sentence-text .char-token,body.megulit-gal-bound .sentence-text .char-token { -webkit-text-stroke:var(--megulit-gal-jp-stroke,var(--megulit-jp-stroke,0px)) var(--megulit-jp-stroke-color,#fff)!important; paint-order:stroke fill!important; text-shadow:none!important; -webkit-font-smoothing:antialiased; text-rendering:geometricPrecision; }
     body.megulit-game-style .megulit-cn-output,body.megulit-gal-bound .megulit-cn-output { -webkit-text-stroke:var(--megulit-gal-cn-stroke,var(--megulit-cn-stroke,0px)) var(--megulit-cn-stroke-color,#fff)!important; paint-order:stroke fill!important; text-shadow:none!important; -webkit-font-smoothing:antialiased; text-rendering:geometricPrecision; }
     .sentence-text .megulit-ruby-base[data-megulit-reading]::before { -webkit-text-stroke:var(--megulit-ruby-stroke,0px) var(--megulit-ruby-stroke-color,#fff)!important; paint-order:stroke fill!important; text-shadow:none!important; }
-    .megulit-slider-value { color:var(--tome-picture-reading,#dfc9a7); font-variant-numeric:tabular-nums; float:right; }
+    .megulit-slider-value { color:var(--megulit-picture-reading,#dfc9a7); font-variant-numeric:tabular-nums; float:right; }
     body.megulit-game-style .sentence-text,body.megulit-gal-bound .sentence-text { font-family:var(--megulit-gal-jp-font)!important; }
     body.megulit-game-style .megulit-cn-output,body.megulit-gal-bound .megulit-cn-output { font-family:var(--megulit-gal-cn-font)!important; }
     .sentence-text .megulit-ruby-base[data-megulit-reading]::before { font-family:var(--megulit-ruby-font,"Meiryo",sans-serif)!important; font-synthesis:none; text-rendering:optimizeLegibility; -webkit-font-smoothing:antialiased; font-weight:400!important; }
@@ -264,7 +264,7 @@
     for(const base of scope.querySelectorAll('.megulit-ruby-base'))if(!base.closest('.megulit-old-line'))base.replaceWith(...base.childNodes);
   }
   function rubyTargets() {
-    const page=[...document.querySelectorAll('.tome-island-page .sentence-text')];
+    const page=[...document.querySelectorAll('.megulit-island-page .sentence-text')];
     if(page.length)return page;
     const one=document.querySelector('.sentence-text');return one?[one]:[];
   }
@@ -311,7 +311,7 @@
     const rows=[];
     /* E276 (user: every row chip moved every row): a page draws each line as its own .sentence-text, so rows counted per
        element always started at row 1. Rows are counted over the whole page, so row 2 is the page's second line. */
-    const page=sentence.closest('.tome-island-page'),rowChars=page?[...page.querySelectorAll('.sentence-text .char-token')]:chars;
+    const page=sentence.closest('.megulit-island-page'),rowChars=page?[...page.querySelectorAll('.sentence-text .char-token')]:chars;
     for(const char of rowChars){
       if(!char.textContent.trim())continue;
       const r=char.getBoundingClientRect();if(!r.width||!r.height)continue;
@@ -404,20 +404,20 @@
     if(dialogFields&&dialogFields.state.textContent!==message)dialogFields.state.textContent=message;
   }
   async function updateRuby() {
-    const targets = rubyTargets(), page = !!targets[0]?.closest('.tome-island-page');
+    const targets = rubyTargets(), page = !!targets[0]?.closest('.megulit-island-page');
     if (!page) return updateLineRuby();
     const id = ++renderSerial;
     for (const sentence of targets) {
       const text = sourceText(sentence);
       if (!preferences.furigana || !text) { paint([], sentence, false); continue; }
       const cacheKey = (bridge.options?.().readingEngine || 'sudachi') + '\0' + text;
-      if (sentence.__tomeRubyText === text && sentence.__tomeRubyKey === cacheKey && tokenCache.has(cacheKey)) { paint(tokenCache.get(cacheKey), sentence, false);
+      if (sentence.__megulitRubyText === text && sentence.__megulitRubyKey === cacheKey && tokenCache.has(cacheKey)) { paint(tokenCache.get(cacheKey), sentence, false);
        continue; }
       try {
         const tokens = await rubyTokens(text);
         if (id !== renderSerial || !preferences.furigana) return;
         if (!sentence.isConnected || sourceText(sentence) !== text) continue;
-        sentence.__tomeRubyText = text; sentence.__tomeRubyKey = cacheKey; paint(tokens, sentence, false);
+        sentence.__megulitRubyText = text; sentence.__megulitRubyKey = cacheKey; paint(tokens, sentence, false);
       } catch(error) { if (id !== renderSerial || !preferences.furigana || !sentence.isConnected || sourceText(sentence) !== text) return;
        clearRuby(sentence); reportRubyFailure(error);
        return; }
@@ -439,7 +439,7 @@
     const text = sourceText(sentence);if (!preferences.furigana || !text) return false;
     const key = rubyKey(text), tokens = await rubyTokens(text);
     if (!preferences.furigana || !sentence.isConnected || sourceText(sentence) !== text) return false;
-    sentence.__tomeRubyText = text; sentence.__tomeRubyKey = key; paint(tokens, sentence, false); bridge.islandPage?.refresh?.(); return true;
+    sentence.__megulitRubyText = text; sentence.__megulitRubyKey = key; paint(tokens, sentence, false); bridge.islandPage?.refresh?.(); return true;
   };
   // The backlog annotates past lines with the same readings as the current one: the game's own ruby first, then the
   // tokenizer with its whole-word dictionary readings (E138). null while furigana is off.
@@ -487,7 +487,7 @@
        It is per sentence now, and a flow page keeps the game's own paragraph indent on every line. */
     const spans=[...document.querySelectorAll('.sentence-text .char-token')];
     for(const sentence of document.querySelectorAll('.sentence-text')){
-      let leading=!sentence.closest('.tome-island-flow');
+      let leading=!sentence.closest('.megulit-island-flow');
       for(const span of sentence.querySelectorAll('.char-token')){
         const text=span.textContent||'';
         const hide=leading&&/^[ \t\u00a0\u3000]+$/.test(text);
@@ -524,8 +524,8 @@
   // Transparent text fill exposes a centred WebKit stroke underneath thin glyphs. Dilate the final painted alpha
   // instead and merge the coloured glyph ON TOP, keeping the gradient visible even with a light outline.
   function gradientOutline(name,on,width,color) {
-    const ns='http://www.w3.org/2000/svg',id='tome-gradient-'+name+'-outline';let svg=document.getElementById('tome-gradient-filters');
-    if(!svg){svg=document.createElementNS(ns,'svg');svg.id='tome-gradient-filters';svg.setAttribute('width','0');svg.setAttribute('height','0');svg.style.cssText='position:absolute;pointer-events:none;';
+    const ns='http://www.w3.org/2000/svg',id='megulit-gradient-'+name+'-outline';let svg=document.getElementById('megulit-gradient-filters');
+    if(!svg){svg=document.createElementNS(ns,'svg');svg.id='megulit-gradient-filters';svg.setAttribute('width','0');svg.setAttribute('height','0');svg.style.cssText='position:absolute;pointer-events:none;';
      document.body.append(svg);}
     let filter=document.getElementById(id);if(!filter){filter=document.createElementNS(ns,'filter');filter.id=id;filter.setAttribute('x','-100%');filter.setAttribute('y',
      '-100%');filter.setAttribute('width','300%');filter.setAttribute('height','300%');filter.setAttribute('color-interpolation-filters','sRGB');
@@ -566,7 +566,7 @@
     root.setProperty('--megulit-gal-pad-y', scaled(insets.padY));
     root.setProperty('--megulit-gal-out-x', scaled(insets.outX));
     root.setProperty('--megulit-gal-out-y', scaled(insets.outY));
-    window.TomeTypewriter?.configure({enabled:preferences.typewriter,speed:preferences.typewriterSpeed});
+    window.MeguLitTypewriter?.configure({enabled:preferences.typewriter,speed:preferences.typewriterSpeed});
     root.setProperty('--megulit-gal-gap', scaled(preferences.gap));
     root.setProperty('--megulit-translation-line-offset',preferences.translationLineHeight);root.setProperty('--megulit-gal-line-height', appearance.lineHeightFor(preferences));
      root.setProperty('--megulit-gal-ruby-line-height',appearance.lineHeightFor(preferences,true));root.setProperty('--megulit-ruby-offset-x',scaled(preferences.rubyOffsetX));
@@ -665,7 +665,7 @@
     if(Number.isFinite(style.lineHeight))next.lineHeight=style.lineHeight-1.95;
     const cleaned = appearance.clean(next), changed = {};
     for (const key of Object.values(map).concat('japaneseOutline')) if (cleaned[key] !== preferences[key]) changed[key] = cleaned[key];
-    if (changed.textColor) try { localStorage.setItem('tome-previous-text-color', preferences.textColor); } catch {}
+    if (changed.textColor) try { localStorage.setItem('megulit-previous-text-color', preferences.textColor); } catch {}
     if(commitSynchronizedStyle)commitSynchronizedStyle(changed);syncOpenForm(changed);
     preferences = cleaned; localStorage.setItem('megulit-gal-settings', JSON.stringify({...preferences,translationPrompt:undefined,anchorDX:undefined,anchorDY:undefined})); send({ type:'galConfigure',
      settings:preferences }); apply();
@@ -694,9 +694,9 @@
    };
   // Measure the current pair in CSS pixels, then convert the correction to the game's gap units.
   bridge.calibratedTranslationGap = () => {
-    if(document.body.classList.contains('megulit-original-shown')||document.body.classList.contains('tome-style-probing'))return null;
+    if(document.body.classList.contains('megulit-original-shown')||document.body.classList.contains('megulit-style-probing'))return null;
     const source=[...document.querySelectorAll('.sentence-text')].reverse().find(n=>n.getBoundingClientRect().height>0);
-    const pair=source?.closest('.tome-island-pair,.sentence-window');
+    const pair=source?.closest('.megulit-island-pair,.sentence-window');
     const translation=pair?.querySelector('.megulit-cn-output');
     if(!source?.textContent.trim()||!translation?.textContent.trim()||!translation.getBoundingClientRect().height||!(gameScale>0))return null;
     const range=document.createRange();range.selectNodeContents(translation);
@@ -780,7 +780,7 @@
     }
     bridge.cardinalPair?.source(message);
     if(message?.type==='modeRequest'){if(window.__megulitMode?.requestToggle)window.__megulitMode.requestToggle();else send({type:'galToggleMode'});return;}
-    if(message?.type==='regionApplied'){window.dispatchEvent(new CustomEvent('tome-region-applied',{detail:message}));return;}
+    if(message?.type==='regionApplied'){window.dispatchEvent(new CustomEvent('megulit-region-applied',{detail:message}));return;}
     if(typeof message.hookActive==='boolean'){bridge.hookActive=message.hookActive;if(!message.hookActive)bridge.hookSourceText='';}
     if(typeof message.hookSource==='string'){bridge.hookSourceText=message.hookSource;bridge.hookSpeaker=typeof message.hookSpeaker==='string'?message.hookSpeaker:'';
      }
@@ -815,7 +815,7 @@
     if (typeof message.coverEnabled === 'boolean') document.body.classList.toggle('megulit-cover-hidden',!message.coverEnabled);
     /* Issue 127 (user): Alt+H hides MeguLit's layer, but the game drew the current line blank, so its original only comes back with the next line. Say so, and where to show only the original or only the translation instead. */
     if (typeof message.coverEnabled === 'boolean') { const was=document.body.dataset.megulitCover; document.body.dataset.megulitCover=String(message.coverEnabled);
-     document.querySelector('.megulit-cover-hint')?.remove(); if (!message.coverEnabled && was!=='false') { const lang=(window.__tomeI18n?.get?.()||document.documentElement.lang||'zh').slice(0,
+     document.querySelector('.megulit-cover-hint')?.remove(); if (!message.coverEnabled && was!=='false') { const lang=(window.__megulitI18n?.get?.()||document.documentElement.lang||'zh').slice(0,
      2), words={zh:['已隐藏 MeguLit 字幕','这一句游戏已经画成空白，原文要从下一句起才由游戏显示。只想看原文或只看译文：按 Alt+T，在「显示内容」里切换。'],en:['MeguLit subtitles hidden','The game already drew this line blank: its original shows again from the next line. To see only the original or only the translation, press Alt+T and change “Show”.'],
      ja:['MeguLit の字幕を隠しました','この行はゲーム側で空白として描画済みのため、原文は次の行から表示されます。原文だけ・訳文だけにしたいときは Alt+T の「表示内容」で切り替えてください。']}[lang]||null; const w=words||['已隐藏 MeguLit 字幕','这一句游戏已经画成空白，原文要从下一句起才由游戏显示。只想看原文或只看译文：按 Alt+T，在「显示内容」里切换。'];
      const tip=document.createElement('div'); tip.className='megulit-cover-hint'; tip.dataset.noI18n=''; tip.setAttribute('role','status'); tip.style.cssText='position:fixed;left:50%;bottom:9%;transform:translateX(-50%);z-index:2147483000;max-width:min(560px,86vw);padding:12px 18px;border-radius:12px;background:rgba(18,12,14,.92);color:#f3e6da;font:400 13.5px/1.65 "Microsoft YaHei",sans-serif;box-shadow:0 12px 32px rgba(0,0,0,.45);pointer-events:none;transition:opacity .3s';
@@ -842,7 +842,7 @@
     paintBoundWindow();
   };
   const paintBoundWindow = () => { const boundLabel = document.querySelector('[data-gal-bound-window]'); if (!boundLabel) return;
-    const lang = (window.__tomeI18n?.get?.()||'zh').slice(0,2), w = {zh:['当前：','未绑定'],en:['Bound: ','Not bound'],ja:['割り当て中：','未割り当て']}[lang] || ['当前：','未绑定'];
+    const lang = (window.__megulitI18n?.get?.()||'zh').slice(0,2), w = {zh:['当前：','未绑定'],en:['Bound: ','Not bound'],ja:['割り当て中：','未割り当て']}[lang] || ['当前：','未绑定'];
     boundLabel.textContent = bridge.galBoundTitle ? w[0] + bridge.galBoundTitle : w[1]; boundLabel.title = bridge.galBoundTitle || ''; };
   bridge.paintBoundWindow = paintBoundWindow;
   const open = bridge.openSettings;
@@ -857,15 +857,15 @@
       <label><input type="checkbox" name="galFurigana">汉字上方自动注音（本地）</label>
       <label>日文字号<input type="number" name="galJapaneseSize" min="14" max="60"></label>
       <label>版式预设<select name="galPreset"><option value="custom">自定义位置</option><option value="bottom">底部对话框（ADV）</option><option value="full">全屏文本（NVL）</option><option value="top">画面上方字幕</option></select></label>
-      <div class="tome-window-bind" data-gal-window-bind><div class="tome-window-bind-row" style="display:flex;align-items:center;gap:12px;flex-wrap:wrap"><button type="button" data-gal-pick>绑定游戏窗口</button><small data-gal-bound-window data-no-i18n>未绑定</small></div>
+      <div class="megulit-window-bind" data-gal-window-bind><div class="megulit-window-bind-row" style="display:flex;align-items:center;gap:12px;flex-wrap:wrap"><button type="button" data-gal-pick>绑定游戏窗口</button><small data-gal-bound-window data-no-i18n>未绑定</small></div>
        <small class="megulit-hotkey-hint" data-gal-bind-hint>先开游戏后开 MeguLit，或 MeguLit 重开后，用这里或 Alt+M 重新连接</small>
-       <div class="tome-window-bind-list"><label>游戏窗口<select name="galGame"><option value="">点击刷新选择窗口</option></select></label><button type="button" data-gal-refresh>刷新窗口</button><button type="button" data-gal-bind>绑定此窗口</button><button type="button" data-gal-unbind>解除绑定</button></div></div>
-      <div class="megulit-cn-grid"><label>文本框左边距<input type="number" name="galX" min="0" max="95" step="0.1"></label><label>文本框上边距<input type="number" name="galY" min="0" max="95" step="0.1"></label><label>文字换行宽度<input type="number" name="galWidth" min="20" max="100" step="0.1"></label><input type="hidden" name="galHeight"><small class="tome-manual-region-hint">显示区域随实际文字增长，高度自动调整</small><small class="tome-island-layout-hint">按原文位置排布，文字可自然延伸到游戏窗口外</small></div>
-      <div class="tome-window-bind-row" style="display:flex;align-items:center;gap:12px;flex-wrap:wrap"><button type="button" data-gal-drag>拖动文本框</button><button type="button" data-gal-anchor-reset>回到游戏原字位置</button></div>
-      <div class="tome-position-sync"><button type="button" data-gal-position-sync>同步位置</button><small data-position-state></small></div>
-      <div class="tome-game-style-sync"><label class="tome-auto-style-switch"><input type="checkbox" name="galAutoGameStyle">自动同步游戏原文样式</label><button type="button" data-game-style-sync>从游戏同步</button><small data-game-style-state></small></div>
+       <div class="megulit-window-bind-list"><label>游戏窗口<select name="galGame"><option value="">点击刷新选择窗口</option></select></label><button type="button" data-gal-refresh>刷新窗口</button><button type="button" data-gal-bind>绑定此窗口</button><button type="button" data-gal-unbind>解除绑定</button></div></div>
+      <div class="megulit-cn-grid"><label>文本框左边距<input type="number" name="galX" min="0" max="95" step="0.1"></label><label>文本框上边距<input type="number" name="galY" min="0" max="95" step="0.1"></label><label>文字换行宽度<input type="number" name="galWidth" min="20" max="100" step="0.1"></label><input type="hidden" name="galHeight"><small class="megulit-manual-region-hint">显示区域随实际文字增长，高度自动调整</small><small class="megulit-island-layout-hint">按原文位置排布，文字可自然延伸到游戏窗口外</small></div>
+      <div class="megulit-window-bind-row" style="display:flex;align-items:center;gap:12px;flex-wrap:wrap"><button type="button" data-gal-drag>拖动文本框</button><button type="button" data-gal-anchor-reset>回到游戏原字位置</button></div>
+      <div class="megulit-position-sync"><button type="button" data-gal-position-sync>同步位置</button><small data-position-state></small></div>
+      <div class="megulit-game-style-sync"><label class="megulit-auto-style-switch"><input type="checkbox" name="galAutoGameStyle">自动同步游戏原文样式</label><button type="button" data-game-style-sync>从游戏同步</button><small data-game-style-state></small></div>
       <label>原文替换方式<select name="galMaskMode"><option value="hook">Hook 引擎与原文替换内嵌</option></select></label>
-      <label class="tome-auto-style-switch" data-embed-translation><input type="checkbox" name="galEmbedTranslation">译文由游戏自己显示（写回游戏文本框）</label>
+      <label class="megulit-auto-style-switch" data-embed-translation><input type="checkbox" name="galEmbedTranslation">译文由游戏自己显示（写回游戏文本框）</label>
       <small class="megulit-hotkey-hint">开启后游戏文本框直接显示译文，位置和字体都由游戏自己处理；Alt+H 只开关 MeguLit 自己的显示，不影响游戏写回的译文</small>
       <small class="megulit-hotkey-hint" data-mask-hotkey><kbd>Alt+H</kbd> 随时一键关闭 / 恢复内嵌（连同全部 MeguLit 覆盖），用来对比游戏原文；开着「译文由游戏自己显示」时，游戏里的译文不受 Alt+H 影响，只由这个开关控制</small>
       <div data-gal-hook-options><label>对话文本流<select name="galHookThread"><option value="">先绑定游戏并推进一句</option></select></label><button type="button" data-gal-hook-select>使用这条对话流</button><div class="megulit-hook-state" role="status"></div><small>选择前请核对内容是完整对话。仅读取的流可以显示台词，不能清空游戏原文；可清空的流仅在覆盖模式启用替换。Alt+H 隐藏覆盖会关闭替换，台词读取继续。</small></div>
@@ -1055,7 +1055,7 @@
       box.__draw=draw;draw();}}
     let committed = { ...preferences };
     commitSynchronizedStyle=changed=>Object.assign(committed,changed);
-    const colorHistoryKey='tome-previous-text-color';
+    const colorHistoryKey='megulit-previous-text-color';
     let previousColor=localStorage.getItem(colorHistoryKey)||'';
     if(!/^#[0-9a-f]{6}$/i.test(previousColor))previousColor='';
     const colorUndo=document.createElement('button');colorUndo.type='button';colorUndo.setAttribute('data-gal-color-undo','');colorUndo.textContent='恢复上一个颜色';colorUndo.disabled=!previousColor;
@@ -1079,7 +1079,7 @@
        the game's style profile (not an undo of unsaved edits); it needs the engine's glyph places, so without them it is greyed with the reason as its tooltip (the position state line below already says 本作品尚无引擎坐标) */
     const anchorReset = group.querySelector('[data-gal-anchor-reset]'),
      anchorResetWords = {zh:['回到游戏原字位置','本作品尚无引擎坐标'],en:['Back to the game text position','No engine positions for this game yet'],ja:['ゲームの文字位置に戻す','この作品はまだエンジン座標がありません']};
-    const paintAnchorReset = () => { const w = anchorResetWords[(window.__tomeI18n?.get?.()||'zh').slice(0,2)] || anchorResetWords.zh, on = document.body.classList.contains('megulit-anchored'); /* the button: this line sits on the game's places now (the fields use the stable mode, anchoredNow) */ anchorReset.dataset.noI18n = '';
+    const paintAnchorReset = () => { const w = anchorResetWords[(window.__megulitI18n?.get?.()||'zh').slice(0,2)] || anchorResetWords.zh, on = document.body.classList.contains('megulit-anchored'); /* the button: this line sits on the game's places now (the fields use the stable mode, anchoredNow) */ anchorReset.dataset.noI18n = '';
      anchorReset.textContent = w[0]; anchorReset.disabled = !on; anchorReset.title = on ? '' : w[1]; anchorReset.setAttribute('aria-disabled', String(!on)); };
     const fillPosition = () => {
       fieldsAreOffset = anchoredNow();
@@ -1097,8 +1097,8 @@
     modeWatch.observe(document.body, { attributes: true, attributeFilter: ['class'] }); dialog.addEventListener('close', () => modeWatch.disconnect(), { once: true });
     /* 2026-11-19 (user): with the text following the game's own glyph place there is no text box to pad: the two padding controls are greyed out with a one-line reason, and come back in box mode */
     const syncPadding = () => { const off = anchoredNow(), labels = ['galPaddingX', 'galPaddingY'].map(n => f(n)?.closest('label')).filter(Boolean); if (!labels.length) return;
-      for (const l of labels) { l.classList.toggle('tome-pad-off', off); l.style.opacity = off ? '.45' : ''; l.style.pointerEvents = off ? 'none' : ''; for (const i of l.querySelectorAll('input')) i.disabled = off; }
-      let note = dialog.querySelector('.tome-pad-note'); if (!note) { note = document.createElement('small'); note.className = 'tome-pad-note'; note.textContent = '正文跟随游戏原字位置时不生效'; note.style.cssText = 'display:block;opacity:.7;font-size:11.5px;margin:2px 0 6px'; labels.at(-1).insertAdjacentElement('afterend', note); }
+      for (const l of labels) { l.classList.toggle('megulit-pad-off', off); l.style.opacity = off ? '.45' : ''; l.style.pointerEvents = off ? 'none' : ''; for (const i of l.querySelectorAll('input')) i.disabled = off; }
+      let note = dialog.querySelector('.megulit-pad-note'); if (!note) { note = document.createElement('small'); note.className = 'megulit-pad-note'; note.textContent = '正文跟随游戏原字位置时不生效'; note.style.cssText = 'display:block;opacity:.7;font-size:11.5px;margin:2px 0 6px'; labels.at(-1).insertAdjacentElement('afterend', note); }
       note.hidden = !off; };
     queueMicrotask(syncPadding); const padWatch = new MutationObserver(syncPadding); padWatch.observe(document.body, { attributes: true, attributeFilter: ['class'] }); dialog.addEventListener('close', () => padWatch.disconnect(), { once: true });
     const sliderOutputs = [];
@@ -1164,16 +1164,16 @@
     /* 绑定游戏窗口 (2026-11-15, user: 把之前的窗口绑定功能放到校准这边): click, then click the game window; the bridge takes the
        next window brought to the front and binds it the same way as Alt+M (services/bind-hotkey.cjs). Clicking again cancels. */
     const pickButton = group.querySelector('[data-gal-pick]'), pickWords = {zh:['绑定游戏窗口','请点一下游戏窗口…（再点这里取消）'],en:['Bind game window','Click the game window… (click here again to cancel)'],ja:['ゲームウィンドウを割り当て','ゲームのウィンドウをクリックしてください…（もう一度押すと取消）']};
-    const pickLabel = on => { const w = pickWords[(window.__tomeI18n?.get?.()||'zh').slice(0,2)] || pickWords.zh; pickButton.dataset.noI18n = ''; pickButton.textContent = w[on?1:0]; pickButton.classList.toggle('tome-picking', on); pickButton.setAttribute('aria-pressed', String(on)); };
+    const pickLabel = on => { const w = pickWords[(window.__megulitI18n?.get?.()||'zh').slice(0,2)] || pickWords.zh; pickButton.dataset.noI18n = ''; pickButton.textContent = w[on?1:0]; pickButton.classList.toggle('megulit-picking', on); pickButton.setAttribute('aria-pressed', String(on)); };
     bridge.galPickState = on => pickLabel(on === true);
-    pickButton.onclick = () => { const on = !pickButton.classList.contains('tome-picking'); pickLabel(on); send({ type: 'galPickWindow', active: on }); };
+    pickButton.onclick = () => { const on = !pickButton.classList.contains('megulit-picking'); pickLabel(on); send({ type: 'galPickWindow', active: on }); };
     pickLabel(false); bridge.paintBoundWindow?.();
     group.querySelector('[data-gal-unbind]').onclick = () => { preferences.bindEnabled = false; send({ type: 'galUnbind' }); save(); };
     // Drag the text box with the mouse: first click starts, dragging moves it live, second click keeps the position.
     const dragButton = group.querySelector('[data-gal-drag]'), dragWords = {zh:['拖动文本框','确定位置'],en:['Drag text box','Confirm position'],ja:['テキスト枠をドラッグ','位置を確定']};
-    const dragLabel = on => { const w = dragWords[(window.__tomeI18n?.get?.()||'zh').slice(0,2)] || dragWords.zh; dragButton.dataset.noI18n = ''; dragButton.textContent = w[on?1:0];
-     dragButton.classList.toggle('tome-dragging', on); };
-    const guide = document.createElement('div'); guide.className = 'tome-subtitle-drag-guide'; guide.setAttribute('aria-hidden','true');
+    const dragLabel = on => { const w = dragWords[(window.__megulitI18n?.get?.()||'zh').slice(0,2)] || dragWords.zh; dragButton.dataset.noI18n = ''; dragButton.textContent = w[on?1:0];
+     dragButton.classList.toggle('megulit-dragging', on); };
+    const guide = document.createElement('div'); guide.className = 'megulit-subtitle-drag-guide'; guide.setAttribute('aria-hidden','true');
     let dragStart = null, dragFrame = 0, guideFrame = 0;
     const paintGuide = () => {
      if (!guide.isConnected) return;
@@ -1226,7 +1226,7 @@
      e.stopPropagation();
     };
     const dragMode = on => {
-     document.body.classList.toggle('tome-box-dragging',on);dragLabel(on);
+     document.body.classList.toggle('megulit-box-dragging',on);dragLabel(on);
      for (const [type,handler] of [['pointerdown',dragDown],['pointermove',dragMove],['pointerup',dragEnd],['pointercancel',dragEnd]]) {
       if(on)window.addEventListener(type,handler,true);else window.removeEventListener(type,handler,true);
      }
@@ -1234,7 +1234,7 @@
      else{cancelAnimationFrame(guideFrame);cancelAnimationFrame(dragFrame);guideFrame=dragFrame=0;dragStart=null;delete guide.dataset.dragging;guide.remove();}
      window.__megulitHitRegionsRefresh?.(true);
     };
-    dragButton.onclick = () => { const on = !document.body.classList.contains('tome-box-dragging'); dragMode(on); if (!on) save(); };
+    dragButton.onclick = () => { const on = !document.body.classList.contains('megulit-box-dragging'); dragMode(on); if (!on) save(); };
     dragLabel(false); dialog.addEventListener('close', () => dragMode(false), { once:true });
     bridge.galAnchorOffsetReset = () => { if (anchoredNow()) bridge.applyGalPreferences({ anchorDX: 0, anchorDY: 0 }, { preview: true }); }; /* 校准当前句 / 仅校准位置 put the line back on the game's own place */
     anchorReset.onclick = () => { if (!anchoredNow()) return; if (bridge.gameStyleCommitReady?.() === false) return; preferences = { ...current(), anchorDX: 0, anchorDY: 0 };
@@ -1242,7 +1242,7 @@
      committed = { ...preferences }; send({ type: 'galConfigure', settings: preferences }); bridge.saveGameProfileFromMenu?.(preferences); apply(); };
     form.addEventListener('submit', save, true);
     dialog.addEventListener('close', () => { if(previewFrame){cancelAnimationFrame(previewFrame);previewFrame=0;}colourTouched=false;/* issue 468 (寒蝉: Alt+T 里调小字号，一关设置又变大): a text size changed in the menu is the user's size, kept on close like the home settings' size (same value, sizeSource user); other unsaved edits are still dropped */{const size={japaneseSize:Number(f('galJapaneseSize')?.value),translationSize:Number(f('galChineseSize')?.value??committed.translationSize)};if(Number.isFinite(size.japaneseSize)&&Number.isFinite(size.translationSize)&&(size.japaneseSize!==committed.japaneseSize||size.translationSize!==committed.translationSize)){committed=appearance.clean({...committed,...size,sizeSource:'user'});localStorage.setItem('megulit-gal-settings', JSON.stringify({...committed,translationPrompt:undefined,anchorDX:undefined,anchorDY:undefined}));send({ type: 'galConfigure', settings: committed });bridge.saveGameProfileFromMenu?.(committed);}}preferences = {...committed,interfaceMode:preferences.interfaceMode};
-     dialogFields = null;commitSynchronizedStyle=null;/* 2026-11-16 Alt+T: closing only drops the menu's unsaved edits; re-sending the snapshot as a preview turned the embed off */if(bound)send({type:'galPreviewEnd'});setTimeout(()=>send({ type: 'galMenu', open: !!document.querySelector('.megulit-cn-dialog[open],.tome-backlog[data-open],.megulit-cn-dialog[data-leaving],.tome-backlog[data-leaving]') }),
+     dialogFields = null;commitSynchronizedStyle=null;/* 2026-11-16 Alt+T: closing only drops the menu's unsaved edits; re-sending the snapshot as a preview turned the embed off */if(bound)send({type:'galPreviewEnd'});setTimeout(()=>send({ type: 'galMenu', open: !!document.querySelector('.megulit-cn-dialog[open],.megulit-backlog[data-open],.megulit-cn-dialog[data-leaving],.megulit-backlog[data-leaving]') }),
      340);apply(); }, { once: true });
     send({ type: 'galWindows' }); send({ type: 'galMenu', open: true });
   };

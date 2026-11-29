@@ -26,7 +26,7 @@ const LINE={zh:['今日は、いい天気ですね。','今天天气真好呢。
  fs.mkdirSync(OUT,{recursive:true});if(PNG)fs.mkdirSync(PNG,{recursive:true});
  const temp=fs.mkdtempSync(path.join(process.env.MEGULIT_WORK||os.tmpdir(),'megulit-tour-shots-'));const server=await serve();const cdp=await startEdge(path.join(temp,'edge'));
  try{await cdp.send('Page.navigate',{url:`http://127.0.0.1:${server.address().port}/reader/index.html`});
-  let ready=false;for(let i=0;i<160&&!ready;i++){await sleep(250);ready=await cdp.evaluate('!!window.__TOME_READER_READY__').catch(()=>false);}
+  let ready=false;for(let i=0;i<160&&!ready;i++){await sleep(250);ready=await cdp.evaluate('!!window.__MEGULIT_READER_READY__').catch(()=>false);}
   if(!ready)throw Error('reader did not load');
   const [ja,tr]=LINE[LANG]||LINE.zh;
   await cdp.evaluate(`(()=>{window.__megulitMode.set('translation');document.body.classList.add('megulit-gal-bound');/* no real game here: keep the page bound */setInterval(()=>document.body.classList.add('megulit-gal-bound'),50);
@@ -37,7 +37,7 @@ const LINE={zh:['今日は、いい天気ですね。','今天天气真好呢。
    /* the reader puts an unbound line where its calibration says; for the picture it sits low in the middle like a game's text box */
    const box=document.querySelector('.sentence-window');const pin=()=>{for(const [k,v] of Object.entries({position:'fixed',left:'16%',right:'16%',top:'auto',bottom:'8%',width:'auto',transform:'none',translate:'none'}))box.style.setProperty(k,v,'important');};pin();setInterval(pin,100);
    /* a pointer on 天気 for the lookup picture */const hand=document.createElement('div');hand.className='mg-shot-hand';hand.innerHTML='<svg viewBox="0 0 24 24" width="34" height="34"><path d="M5 3l13 7.5-6 1.6 3.6 6.4-2.6 1.5-3.6-6.4L5 18z" fill="#fff" stroke="#1a0d10" stroke-width="1.4" stroke-linejoin="round"/></svg>';document.body.append(hand);
-   setTimeout(()=>dispatchEvent(new CustomEvent('tome-region-applied',{detail:{surfaceWidth:innerWidth*devicePixelRatio,surfaceHeight:innerHeight*devicePixelRatio}})),0);return 1;})()`);
+   setTimeout(()=>dispatchEvent(new CustomEvent('megulit-region-applied',{detail:{surfaceWidth:innerWidth*devicePixelRatio,surfaceHeight:innerHeight*devicePixelRatio}})),0);return 1;})()`);
   await sleep(1500);
   await cdp.evaluate(`window.__megulitTour.start()`);
   const steps=require(path.join(WEB,'onboarding-steps.js')).STEPS;

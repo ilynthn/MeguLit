@@ -38,7 +38,7 @@ test('reader restart restores installed status and bounds the recorded opening n
  for(let boot=0;boot<2;boot++){
   learning=new FixtureLearning(folder);
   await page.goto('http://127.0.0.1:'+web.address().port+'/reader/index.html');
-  await page.waitForFunction(()=>window.__TOME_READER_READY__);
+  await page.waitForFunction(()=>window.__MEGULIT_READER_READY__);
   assert.deepEqual(await page.evaluate(()=>{const b=window.__megulitChinese;return [b.localLearningReady,b.localLearningProgress,!!document.querySelector('.megulit-learning-notice')];}),[true,{stage:'ready',percent:100},false]);
   await page.evaluate(()=>window.__megulitChinese.openSettings());
   await page.waitForFunction(()=>document.querySelector('.megulit-learning-panel [data-learning-stage]'));
@@ -122,7 +122,7 @@ test('reopened CLANNAD replaces the old OCR page and Alt+T re-pick leads to clic
   }};
  });
  await page.goto('http://127.0.0.1:'+web.address().port+'/reader/index.html');
- await page.waitForFunction(()=>window.__TOME_READER_READY__);
+ await page.waitForFunction(()=>window.__MEGULIT_READER_READY__);
  const flush=extra=>page.evaluate(batch=>{for(const m of batch)window.readerEvent(m);},[...events.splice(0),...(extra||[])]);
  const bounds={readerX:495,readerY:806,readerWidth:787,readerHeight:188,clientX:248,clientY:64,clientWidth:1243,clientHeight:933};
  const bind=async (gameProcessId,gameStarted,gameHwnd)=>{
@@ -137,7 +137,7 @@ test('reopened CLANNAD replaces the old OCR page and Alt+T re-pick leads to clic
   },bounds);
  };
  const publish=async (text,origin)=>{now+=2000;hook.emitSource(text,origin);await flush();};
- const rendered=text=>page.waitForFunction(expected=>document.querySelector('.megulit-hook-reader .sentence-text')?.__tomeHookText===expected,text,{timeout:5000});
+ const rendered=text=>page.waitForFunction(expected=>document.querySelector('.megulit-hook-reader .sentence-text')?.__megulitHookText===expected,text,{timeout:5000});
  const previous=notice.split('\n').slice(0,2).join('\n');
  await bind(20668,'639309410009754317','4850222');
  await publish(previous,'ocr');
@@ -182,13 +182,13 @@ test('reopened CLANNAD replaces the old OCR page and Alt+T re-pick leads to clic
    return output?.textContent===window.fixtureTranslations[expected];
   },text,{timeout:5000});
   await page.waitForFunction(()=>{
-   const token=document.querySelector('.megulit-hook-reader .char-token:not(.tome-typewriter-pending)');
+   const token=document.querySelector('.megulit-hook-reader .char-token:not(.megulit-typewriter-pending)');
    if(!token)return false;
    const r=token.getBoundingClientRect(),x=(r.left+r.right)*devicePixelRatio/2,y=(r.top+r.bottom)*devicePixelRatio/2;
    return r.width>0&&window.readerRegions.some(h=>!h.pass&&x>=h.x&&x<h.x+h.width&&y>=h.y&&y<h.y+h.height);
   },undefined,{timeout:6000});
   const pos=await page.evaluate(()=>{
-   const token=document.querySelector('.megulit-hook-reader .char-token:not(.tome-typewriter-pending)'),r=token.getBoundingClientRect();
+   const token=document.querySelector('.megulit-hook-reader .char-token:not(.megulit-typewriter-pending)'),r=token.getBoundingClientRect();
    return {x:(r.left+r.right)/2,y:(r.top+r.bottom)/2,top:r.top,bottom:r.bottom,history:window.__megulitChinese.hookPageLines()};
   });
   assert.deepEqual(pos.history,[]);

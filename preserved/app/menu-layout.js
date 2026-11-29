@@ -49,23 +49,23 @@
  /* Alt+T: the panel unfolds from its horizontal centre line up and down, and folds back to it on close. */
  /* Only scale and opacity are animated, so the compositor runs it at full frame rate; clip-path and blur forced a
     repaint of the whole panel every frame (about 25 fps). "scale" leaves the drag offset in "transform" alone. */
- .megulit-cn-dialog.tome-menu-enter { transform-origin:50% 50%; will-change:scale,opacity; animation:tome-menu-unfold .3s cubic-bezier(.16,1,.3,1) both!important; }
- .megulit-cn-dialog[data-leaving] { display:block!important; pointer-events:none!important; transform-origin:50% 50%; will-change:scale,opacity; animation:tome-menu-fold .17s cubic-bezier(.5,0,.75,0) both!important; }
- @keyframes tome-menu-unfold { from { scale:1 .03; opacity:0; } 30% { opacity:1; } to { scale:1 1; opacity:1; } }
- @keyframes tome-menu-fold { from { scale:1 1; opacity:1; } 70% { opacity:1; } to { scale:1 .03; opacity:0; } }
- .megulit-cn-dialog.tome-menu-enter > * { animation:tome-menu-content .3s cubic-bezier(.3,0,.2,1) both; }
- @keyframes tome-menu-content { from { opacity:0; } 35% { opacity:0; } to { opacity:1; } }
+ .megulit-cn-dialog.megulit-menu-enter { transform-origin:50% 50%; will-change:scale,opacity; animation:megulit-menu-unfold .3s cubic-bezier(.16,1,.3,1) both!important; }
+ .megulit-cn-dialog[data-leaving] { display:block!important; pointer-events:none!important; transform-origin:50% 50%; will-change:scale,opacity; animation:megulit-menu-fold .17s cubic-bezier(.5,0,.75,0) both!important; }
+ @keyframes megulit-menu-unfold { from { scale:1 .03; opacity:0; } 30% { opacity:1; } to { scale:1 1; opacity:1; } }
+ @keyframes megulit-menu-fold { from { scale:1 1; opacity:1; } 70% { opacity:1; } to { scale:1 .03; opacity:0; } }
+ .megulit-cn-dialog.megulit-menu-enter > * { animation:megulit-menu-content .3s cubic-bezier(.3,0,.2,1) both; }
+ @keyframes megulit-menu-content { from { opacity:0; } 35% { opacity:0; } to { opacity:1; } }
  /* Dragging: the panel follows the pointer with a GPU transform and lifts slightly. */
- .megulit-cn-dialog.tome-menu-dragging { transition:box-shadow .16s ease,scale .16s ease!important; scale:1.006; cursor:grabbing; will-change:transform; }
- .megulit-cn-dialog.tome-menu-dragging .megulit-menu-header { cursor:grabbing; }
- .megulit-cn-dialog.tome-menu-settle { transition:scale .2s cubic-bezier(.2,.8,.2,1)!important; }
- body:not(.megulit-ui-translation) .megulit-cn-dialog.tome-menu-dragging { box-shadow:0 30px 80px rgba(0,0,0,.5)!important; }
- .megulit-cn-dialog .tome-mask-card { margin-top:14px; padding:2px 14px 14px; border:1px solid var(--mg-line,var(--menu-border)); border-radius:14px; background:color-mix(in srgb,var(--theme-text,#eee) 2.5%,transparent); }
- .megulit-cn-dialog .tome-mask-card > h4 { margin:12px 0 2px!important; }
- .megulit-cn-dialog .tome-mask-card .tome-hooks { margin:10px 0 0; padding:0; border:0; background:transparent; }
- .megulit-cn-dialog .tome-mask-card details { margin-top:12px!important; }
- .megulit-cn-dialog .tome-mask-legacy { margin-top:10px; padding-top:6px; border-top:1px dashed var(--mg-line,var(--menu-border)); }
- @media (prefers-reduced-motion: reduce) { .megulit-cn-dialog.tome-menu-enter,.megulit-cn-dialog[data-leaving] { animation-duration:1ms!important; } }
+ .megulit-cn-dialog.megulit-menu-dragging { transition:box-shadow .16s ease,scale .16s ease!important; scale:1.006; cursor:grabbing; will-change:transform; }
+ .megulit-cn-dialog.megulit-menu-dragging .megulit-menu-header { cursor:grabbing; }
+ .megulit-cn-dialog.megulit-menu-settle { transition:scale .2s cubic-bezier(.2,.8,.2,1)!important; }
+ body:not(.megulit-ui-translation) .megulit-cn-dialog.megulit-menu-dragging { box-shadow:0 30px 80px rgba(0,0,0,.5)!important; }
+ .megulit-cn-dialog .megulit-mask-card { margin-top:14px; padding:2px 14px 14px; border:1px solid var(--mg-line,var(--menu-border)); border-radius:14px; background:color-mix(in srgb,var(--theme-text,#eee) 2.5%,transparent); }
+ .megulit-cn-dialog .megulit-mask-card > h4 { margin:12px 0 2px!important; }
+ .megulit-cn-dialog .megulit-mask-card .megulit-hooks { margin:10px 0 0; padding:0; border:0; background:transparent; }
+ .megulit-cn-dialog .megulit-mask-card details { margin-top:12px!important; }
+ .megulit-cn-dialog .megulit-mask-legacy { margin-top:10px; padding-top:6px; border-top:1px dashed var(--mg-line,var(--menu-border)); }
+ @media (prefers-reduced-motion: reduce) { .megulit-cn-dialog.megulit-menu-enter,.megulit-cn-dialog[data-leaving] { animation-duration:1ms!important; } }
  .megulit-cn-dialog.megulit-menu-resizing, .megulit-cn-dialog.megulit-menu-resizing * { user-select:none!important }
  .megulit-menu-tabs { overflow-y:auto; overflow-x:hidden }
  .megulit-about h4 { margin:18px 0 6px!important; font-size:13px; color:var(--theme-text,#e8e9ec) }
@@ -89,11 +89,11 @@
   header.addEventListener('pointerdown',down=>{
    if(down.button!==0||down.target.closest('button,input,select,a,[data-edge]'))return;down.preventDefault();header.setPointerCapture(down.pointerId);
    const r=dialog.getBoundingClientRect(),start=place(r.left,r.top);let pos=start,frame=0,lastEvent=down;
-   dialog.classList.remove('tome-menu-settle');dialog.classList.add('megulit-menu-resizing','tome-menu-dragging');
+   dialog.classList.remove('megulit-menu-settle');dialog.classList.add('megulit-menu-resizing','megulit-menu-dragging');
    const paint=()=>{frame=0;pos=clamp(start.x+lastEvent.clientX-down.clientX,start.y+lastEvent.clientY-down.clientY,r.width,r.height);dialog.style.setProperty('transform','translate3d('+(pos.x-start.x)+'px,'+(pos.y-start.y)+'px,0)','important');};
    const move=e=>{lastEvent=e.getCoalescedEvents?.().at(-1)||e;if(!frame)frame=requestAnimationFrame(paint);};
    const up=()=>{header.removeEventListener('pointermove',move);header.removeEventListener('pointerup',up);header.removeEventListener('pointercancel',up);if(frame){cancelAnimationFrame(frame);paint();}
-    dialog.style.removeProperty('transform');place(pos.x,pos.y);dialog.classList.remove('tome-menu-dragging');dialog.classList.add('tome-menu-settle');dialog.classList.remove('megulit-menu-resizing');setTimeout(()=>dialog.classList.remove('tome-menu-settle'),220);try{localStorage.setItem(key,JSON.stringify(pos));}catch{}};
+    dialog.style.removeProperty('transform');place(pos.x,pos.y);dialog.classList.remove('megulit-menu-dragging');dialog.classList.add('megulit-menu-settle');dialog.classList.remove('megulit-menu-resizing');setTimeout(()=>dialog.classList.remove('megulit-menu-settle'),220);try{localStorage.setItem(key,JSON.stringify(pos));}catch{}};
    header.addEventListener('pointermove',move);header.addEventListener('pointerup',up);header.addEventListener('pointercancel',up);
   });
  }
@@ -108,9 +108,9 @@
   const panels={};for(const [key,label] of categories){const p=document.createElement('section');p.dataset.menuCategory=key;panels[key]=p;const b=document.createElement('button');b.type='button';b.textContent=label;b.setAttribute('role','tab');b.dataset.menuKey=key;nav.appendChild(b);b.onclick=()=>{activate(key);try{localStorage.setItem('megulit-menu-tab',key);content.scrollTop=Number(localStorage.getItem('megulit-menu-scroll-'+key))||0;}catch{}};}
   // 文字: font/size/outline per language, colours and spacing, each its own collapsed group (user, 2026-11-02).
   // 校准: calibration, position, live following, window binding, imports and history only.
-  const text=panels.text,calibration=panels.calibrate;text.classList.add('tome-text-panel');calibration.classList.add('tome-calibration-panel');
+  const text=panels.text,calibration=panels.calibrate;text.classList.add('megulit-text-panel');calibration.classList.add('megulit-calibration-panel');
   const section=(host,title,attr)=>{const d=document.createElement('details');d.dataset[attr]='';const summary=document.createElement('summary');summary.textContent=title;d.append(summary);host.append(d);return d;};
-  const general=document.createElement('div');general.className='tome-text-general';text.append(general);
+  const general=document.createElement('div');general.className='megulit-text-general';text.append(general);
   const jp=section(text,'日文设置','textJapanese'),cn=section(text,'中文设置','textChinese'),ruby=section(text,'注音设置','textRuby'),colours=section(text,'颜色设置','textColours'),spacing=section(text,'行距与间距','textSpacing'),gameFont=section(text,'游戏字体','textGameFont');
   // Position and live follow sit directly in the calibration page, not in a fold (user, 2026-11-02); only window binding folds.
   const position=document.createElement('div');position.dataset.calibrationPosition='';calibration.append(position);
@@ -123,8 +123,8 @@
    const names=[...n.querySelectorAll('[name]')].map(x=>x.name);if(n.name)names.push(n.name);
    const mask=names.some(x=>/^gal(Mask|Scan|Blur|Fast|Hook|HideWait|RelocateWait|WaitCover)/.test(x))||n.hasAttribute('data-gal-hook-options')||n.classList.contains('megulit-mask-state')||(n.tagName==='SMALL'&&/遮罩|局部模糊|扫描/.test(n.textContent));
    if(mask){panels.mask.append(n);continue;}
-   if(n.classList.contains('tome-game-style-sync')){calibration.prepend(n);continue;}
-   const pos=names.some(x=>/^gal(X|Y|Width|Height|Preset|Game|LivePosition)$/.test(x))||['bind','unbind','refresh','drag'].some(k=>n.hasAttribute('data-gal-'+k))||n.classList.contains('tome-position-sync')||n.classList.contains('megulit-gal-state');
+   if(n.classList.contains('megulit-game-style-sync')){calibration.prepend(n);continue;}
+   const pos=names.some(x=>/^gal(X|Y|Width|Height|Preset|Game|LivePosition)$/.test(x))||['bind','unbind','refresh','drag'].some(k=>n.hasAttribute('data-gal-'+k))||n.classList.contains('megulit-position-sync')||n.classList.contains('megulit-gal-state');
    if(pos){const windowControl=names.some(x=>/^gal(Game|Preset)$/.test(x))||['bind','unbind','refresh'].some(k=>n.hasAttribute('data-gal-'+k))||n.classList.contains('megulit-gal-state');(windowControl?advanced:position).append(n);continue;}
    if(n.classList.contains('megulit-gal-spacing')){unwrap(n,spacing);continue;}
    if(n.classList.contains('megulit-ruby-menu')){unwrap(n,ruby);continue;}
@@ -139,9 +139,9 @@
   // Each size goes into its own language group, right under that language's font.
   const placeSize=(name,host,font)=>{for(const n of sizes){const field=n.querySelector('[name='+name+']');if(!field)continue;const label=field.closest('label');const anchor=host.querySelector('[name='+font+']')?.closest('label');if(anchor)anchor.after(label);else host.prepend(label);}};
   placeSize('galJapaneseSize',jp,'galJapaneseFont');placeSize('galChineseSize',cn,'galChineseFont');for(const n of sizes)if(!n.querySelector('[name]'))n.remove();
-  const history=document.createElement('details');history.className='tome-calibration-history';history.dataset.noI18n='';history.innerHTML='<summary></summary><div data-calibration-history-list></div>';calibration.append(history);
+  const history=document.createElement('details');history.className='megulit-calibration-history';history.dataset.noI18n='';history.innerHTML='<summary></summary><div data-calibration-history-list></div>';calibration.append(history);
   group.append(text,calibration,panels.mask);
-  const about=panels.about;about.classList.add('megulit-about');about.replaceChildren(window.__tomeAboutPanel?.()||document.createTextNode('ToMe'));
+  const about=panels.about;about.classList.add('megulit-about');about.replaceChildren(window.__megulitAboutPanel?.()||document.createTextNode('ToMe'));
   for(const n of [...form.children]){
    if(n===footer||n===group)continue;
    if(n.tagName==='H3'||n.tagName==='SMALL'){n.remove();continue;}
@@ -191,21 +191,21 @@
  // Idempotent: nodes are only moved when they are not already in place, so the observer that calls this settles.
  function organizeMask(panel){
   if(!panel)return;const q=sel=>panel.querySelector(sel);
-  const card=(cls,title)=>{let c=panel.querySelector(':scope>.'+cls);if(!c){c=document.createElement('div');c.className='tome-mask-card '+cls;const h=document.createElement('h4');h.textContent=title;c.append(h);}return c;};
-  const hide=card('tome-mask-hide','原文隐藏'),wait=card('tome-mask-wait','点击等待图标');
+  const card=(cls,title)=>{let c=panel.querySelector(':scope>.'+cls);if(!c){c=document.createElement('div');c.className='megulit-mask-card '+cls;const h=document.createElement('h4');h.textContent=title;c.append(h);}return c;};
+  const hide=card('megulit-mask-hide','原文隐藏'),wait=card('megulit-mask-wait','点击等待图标');
   const put=(parent,nodes)=>{for(const n of nodes)if(n&&n.parentElement!==parent)parent.append(n);};
   const opts=q('[data-gal-hook-options]');
   put(hide,[q('[name=galMaskMode]')?.closest('label'),opts,q('[data-gal-full-color]')]);
   put(wait,[q('[name=galRelocateWaitMarker]')?.closest('label'),q('[name=galHideWaitMarker]')?.closest('label'),q('[name=galWaitCoverStyle]')?.closest('label'),q('[data-gal-wait-state]')]);
-  let diag=q(':scope>details.tome-mask-diag');if(!diag){diag=document.createElement('details');diag.className='tome-mask-diag';diag.innerHTML='<summary>状态与诊断</summary>';}
+  let diag=q(':scope>details.megulit-mask-diag');if(!diag){diag=document.createElement('details');diag.className='megulit-mask-diag';diag.innerHTML='<summary>状态与诊断</summary>';}
   put(diag,[q('.megulit-mask-state:not([data-gal-wait-state])'),q('.megulit-v4-hook')]);
   // The old single-stream picker duplicates the stream list; keep it, but inside the advanced section.
-  const adv=opts?.querySelector('.tome-hook-advanced');
-  if(adv){let legacy=adv.querySelector(':scope>.tome-mask-legacy');if(!legacy){legacy=document.createElement('div');legacy.className='tome-mask-legacy';adv.append(legacy);}
+  const adv=opts?.querySelector('.megulit-hook-advanced');
+  if(adv){let legacy=adv.querySelector(':scope>.megulit-mask-legacy');if(!legacy){legacy=document.createElement('div');legacy.className='megulit-mask-legacy';adv.append(legacy);}
    put(legacy,[opts.querySelector('[name=galHookThread]')?.closest('label'),opts.querySelector('[data-gal-hook-select]'),opts.querySelector('.megulit-hook-state'),...[...opts.children].filter(n=>n.tagName==='SMALL')]);}
   const scan=[...panel.querySelectorAll(':scope>details')].find(d=>d!==diag);
   // Immersion mode sits in the embed tab right below the click-wait icon card (user, 2026-11-03), as a card of its own.
-  const imm=q(':scope>.megulit-v4-immersion');if(imm&&!imm.classList.contains('tome-mask-card'))imm.classList.add('tome-mask-card');
+  const imm=q(':scope>.megulit-v4-immersion');if(imm&&!imm.classList.contains('megulit-mask-card'))imm.classList.add('megulit-mask-card');
   const order=[hide,wait,imm,scan,diag].filter(Boolean),kids=[...panel.children].filter(n=>order.includes(n));
   if(kids.length!==order.length||kids.some((n,i)=>n!==order[i]))for(const n of order)panel.append(n);
  }
@@ -222,14 +222,14 @@
  addEventListener('resize',()=>fitMenu(document.querySelector('.megulit-cn-dialog[open]:not([data-leaving])')));
  HTMLDialogElement.prototype.show=function(){const menu=this.classList.contains('megulit-cn-dialog')&&!this.hasAttribute('data-leaving');
   if(menu){if(document.body.classList.contains('megulit-ui-translation'))this.dataset.surfacePending='true';this.style.setProperty('scale','1 .03');this.style.setProperty('opacity','0');}
-  const result=nativeShow.apply(this,arguments);if(menu){fitMenu(this);this.classList.remove('tome-menu-enter');
+  const result=nativeShow.apply(this,arguments);if(menu){fitMenu(this);this.classList.remove('megulit-menu-enter');
    // Over a game the window only paints inside its region, which grows to the menu a little later (page → launcher →
    // GalWindowBridge). Hold the folded, transparent state until the bridge confirms the new region, or the opening
    // panel showed through the dialogue line as a dark bar. 250 ms is the fallback.
-   const start=()=>{if(!this.open||this.hasAttribute('data-leaving'))return;delete this.dataset.surfacePending;fitMenu(this);void this.offsetWidth;this.classList.add('tome-menu-enter');let cleared=false;const done=()=>{if(cleared)return;cleared=true;this.classList.remove('tome-menu-enter');this.style.removeProperty('scale');this.style.removeProperty('opacity');};const end=e=>{if(e.target!==this)return;this.removeEventListener('animationend',end);done();};this.addEventListener('animationend',end);setTimeout(done,450);};
-   if(document.body.classList.contains('megulit-ui-translation')){window.__tomeWaitForSurface(this,start);}
+   const start=()=>{if(!this.open||this.hasAttribute('data-leaving'))return;delete this.dataset.surfacePending;fitMenu(this);void this.offsetWidth;this.classList.add('megulit-menu-enter');let cleared=false;const done=()=>{if(cleared)return;cleared=true;this.classList.remove('megulit-menu-enter');this.style.removeProperty('scale');this.style.removeProperty('opacity');};const end=e=>{if(e.target!==this)return;this.removeEventListener('animationend',end);done();};this.addEventListener('animationend',end);setTimeout(done,450);};
+   if(document.body.classList.contains('megulit-ui-translation')){window.__megulitWaitForSurface(this,start);}
    else start();}return result;};
- bridge.menuLeave=dialog=>{if(!dialog?.isConnected){dialog?.remove();return;}dialog.classList.remove('tome-menu-enter','tome-menu-dragging','megulit-menu-resizing');dialog.setAttribute('data-leaving','');let gone=false;const finish=()=>{if(gone)return;gone=true;dialog.remove();};dialog.addEventListener('animationend',finish,{once:true});setTimeout(finish,320);};
+ bridge.menuLeave=dialog=>{if(!dialog?.isConnected){dialog?.remove();return;}dialog.classList.remove('megulit-menu-enter','megulit-menu-dragging','megulit-menu-resizing');dialog.setAttribute('data-leaving','');let gone=false;const finish=()=>{if(gone)return;gone=true;dialog.remove();};dialog.addEventListener('animationend',finish,{once:true});setTimeout(finish,320);};
  const finishLeaving=()=>{for(const ghost of document.querySelectorAll('.megulit-cn-dialog[data-leaving]'))ghost.remove();};
  function refresh(){
   const dialog=document.querySelector('.megulit-cn-dialog:not([data-leaving])');decorate(dialog);

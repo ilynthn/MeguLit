@@ -134,7 +134,7 @@ test('native character rows have one reader view and place its Chinese below the
       const jp = document.querySelector('.megulit-hook-reader .sentence-text .char-token').getBoundingClientRect();
       const cn = document.querySelector('.megulit-hook-reader .megulit-cn-row').getBoundingClientRect();
       return {
-        spatial: document.querySelectorAll('.tome-island-page').length,
+        spatial: document.querySelectorAll('.megulit-island-page').length,
         previous: document.querySelector('.megulit-old-line').textContent,
         translationX: cn.left,
         belowJapanese: cn.top >= jp.bottom

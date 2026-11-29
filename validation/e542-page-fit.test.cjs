@@ -79,10 +79,10 @@ test('the same sentence refits on a resized or moved client without carrying ove
  assert.ok(win.getBoundingClientRect().bottom<=420);
  bridge.galLayout({...layout});flush();
  assert.deepStrictEqual(bridge.gameFit.state(),compact,'another poll with identical client geometry keeps its fit');
- classes.add('tome-surface-pending');
+ classes.add('megulit-surface-pending');
  bridge.galLayout({clientX:0,clientY:300,clientWidth:1100,clientHeight:600});flush();
  assert.deepStrictEqual(bridge.gameFit.state(),compact,'new native bounds do not fit the old hidden layout');
- classes.delete('tome-surface-pending');
+ classes.delete('megulit-surface-pending');
  anchor=330;bridge.gameFit.schedule();flush();
  assert.deepStrictEqual(bridge.gameFit.state(),{fit:1,shift:0,room:0});
  assert.deepStrictEqual(win.getBoundingClientRect(),{top:330,bottom:550,height:220});
@@ -91,7 +91,7 @@ test('the same sentence refits on a resized or moved client without carrying ove
 test('E542 fit: loaded in the reader, only for the bound dialogue window, reset by a new line',()=>{
  assert.ok(JSON.parse(read('web/reader/modules.json')).includes('game-fit'));assert.match(read('web/reader/module-list.js'),/"game-fit"/);
  const src=read('web/reader/modules/game-fit.js');
- assert.match(src,/body\.megulit-gal-bound\.megulit-fit-on'\+own\+' \.sentence-window:not\(\.tome-island-page\)/);assert.match(src,/const own=':not\(\.megulit-anchored\):not\(\.megulit-placed\)';/,'never on a line text-place.js places');
+ assert.match(src,/body\.megulit-gal-bound\.megulit-fit-on'\+own\+' \.sentence-window:not\(\.megulit-island-page\)/);assert.match(src,/const own=':not\(\.megulit-anchored\):not\(\.megulit-placed\)';/,'never on a line text-place.js places');
  assert.match(src,/m\.hookSource!==line\)\{line=m\.hookSource;reset\(\);/);
  assert.doesNotMatch(src,/background:/,'nothing is drawn over the game');
 });

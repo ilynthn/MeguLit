@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 'use strict';
 /* 2026-11-19 (user, live 千恋＊万花: "点校准之后 alt+t 闪闪闪的"). Calibration samples read the screen, so each one hid the
-   subtitle and the Alt+T menu (gameStylePreview → body.tome-style-probing). The game draws Japanese, but its line was still
+   subtitle and the Alt+T menu (gameStylePreview → body.megulit-style-probing). The game draws Japanese, but its line was still
    hidden while calibrating (recording 14:55: during a capture the box held only MeguLit's translation line, no game text),
    so no sample ever matched, every new line reset the per-line attempts, and the menu the
    player had just used blinked two or three times per line until the 90 s deadline.
@@ -62,7 +62,7 @@ test('a calibration whose original does show still measures it on a later line',
 
 test('the Alt+T menu is not among what a screen read hides; the probe can capture the game window alone',()=>{
  const ui=fs.readFileSync(path.join(__dirname,'..','web','reader','modules','game-style-sync-ui.js'),'utf8');
- const rule=ui.split('\n').find(l=>l.includes('tome-style-probing .sentence-window'));assert.ok(rule);assert.ok(!rule.includes('megulit-cn-dialog'),'the menu stays');
+ const rule=ui.split('\n').find(l=>l.includes('megulit-style-probing .sentence-window'));assert.ok(rule);assert.ok(!rule.includes('megulit-cn-dialog'),'the menu stays');
  const probe=fs.readFileSync(path.join(__dirname,'..','native','GameStyleProbe.cs'),'utf8');
  assert.ok(probe.includes('if(captureMode=="window"){if(!GameCapture.Into(target,full,3,false))throw new Exception("capture deferred");}'),'window mode never falls back to the screen');
  assert.ok(probe.includes('Console.WriteLine(Json.Serialize(new{id=d["id"],error=e.Message}))'),'an error answers its request');

@@ -184,7 +184,7 @@ html:not(#mgc1):not(#mgc2):not(#mgc3):not(#mgc4):not(#mgc5):not(#mgc6):not(#mgc7
 & body .settings-content .settings-row .setting-slider input[type=number],& body .settings-content .settings-row>input[type=number]{border-radius:var(--mgc-r)!important;font-family:var(--mgc-mono)!important}
 
 /* ---------- slider: a 2px rail, crimson travelled, diamond thumb ---------- */
-& body :is(.settings-content,.tome-crop,.panel,dialog,.main) input[type=range]{
+& body :is(.settings-content,.megulit-crop,.panel,dialog,.main) input[type=range]{
  background:linear-gradient(to right,var(--mgc-red) 0 var(--range-fill,0%),var(--mgc-line) var(--range-fill,0%) 100%) center/100% 2px no-repeat!important;
  &::-webkit-slider-thumb{width:15px!important;height:15px!important;margin-top:-6px!important;border-radius:0!important;transform:rotate(45deg)!important;background:var(--mgc-ink)!important;border:1px solid var(--mgc-gold)!important;box-shadow:none!important;transition:transform var(--mgc-t) var(--mgc-ease),background-color var(--mgc-t)!important}
  &:hover::-webkit-slider-thumb{transform:rotate(45deg) scale(1.15)!important;background:#fff!important;border-color:var(--mgc-red)!important;box-shadow:0 0 0 2px var(--mgc-ground),0 0 0 3px var(--mgc-red)!important}

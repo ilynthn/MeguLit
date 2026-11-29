@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path'),os=require('node:os'),{EventEmitter}=require('node:events');
 const {Runtime}=require('../services/runtime.cjs'),{Reader}=require('../services/reader.cjs'),{openStore}=require('../services/store.cjs'),legacy=require('../services/legacy-reader-sql.cjs');
-function fixture(t){const root=fs.mkdtempSync(path.join(os.tmpdir(),'tome-lifecycle-'));fs.mkdirSync(path.join(root,'logs'),{recursive:true});fs.mkdirSync(path.join(root,'data/config'),{recursive:true});t.after(()=>fs.rmSync(root,{recursive:true,force:true}));return root;}
+function fixture(t){const root=fs.mkdtempSync(path.join(os.tmpdir(),'megulit-lifecycle-'));fs.mkdirSync(path.join(root,'logs'),{recursive:true});fs.mkdirSync(path.join(root,'data/config'),{recursive:true});t.after(()=>fs.rmSync(root,{recursive:true,force:true}));return root;}
 
 test('a concurrent reader attachment waits until the previous shortcut owner has exited',async t=>{
  const root=fixture(t),runtime=new Runtime(root);let release,attached=false;runtime.reader={stopping:new Promise(resolve=>{release=resolve;}),attach:()=>{attached=true;return {attached:true};}};

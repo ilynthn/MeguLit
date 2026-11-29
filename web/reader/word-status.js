@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-const api=(command,args={})=>window.__tomeInvoke(command,args);let prefs=window.__tomeNativePreferences||{},revision=0,queued=false;
+const api=(command,args={})=>window.__megulitInvoke(command,args);let prefs=window.__megulitNativePreferences||{},revision=0,queued=false;
 const painted=new WeakMap();
 function schedule(){if(queued)return;queued=true;setTimeout(()=>{queued=false;paint();},120);}
-async function paint(){const b=window.__tomeChinese;if(!b?.localTokenize)return;for(const host of document.querySelectorAll('.sentence-text')){
+async function paint(){const b=window.__megulitChinese;if(!b?.localTokenize)return;for(const host of document.querySelectorAll('.sentence-text')){
  const chars=[...host.querySelectorAll('.char-token')],text=chars.map(char=>char.textContent).join(''),key=revision+':'+text,previous=painted.get(host);
  if(!text){painted.delete(host);continue;}
  if(previous?.key===key&&previous.chars.length===chars.length&&chars.every((char,i)=>char===previous.chars[i]))continue;
@@ -19,5 +19,5 @@ async function paint(){const b=window.__tomeChinese;if(!b?.localTokenize)return;
    }}
  }catch{if(painted.get(host)===entry)painted.delete(host);}
 }}
-new MutationObserver(schedule).observe(document.documentElement,{subtree:true,childList:true,characterData:true});addEventListener('tome-word-status-changed',()=>{api('get_settings').then(value=>{prefs=value;window.__tomeNativePreferences=value;revision++;schedule();}).catch(()=>{});});
-addEventListener('storage',()=>{api('get_settings').then(value=>{prefs=value;window.__tomeNativePreferences=value;revision++;schedule();}).catch(()=>{});});schedule();
+new MutationObserver(schedule).observe(document.documentElement,{subtree:true,childList:true,characterData:true});addEventListener('megulit-word-status-changed',()=>{api('get_settings').then(value=>{prefs=value;window.__megulitNativePreferences=value;revision++;schedule();}).catch(()=>{});});
+addEventListener('storage',()=>{api('get_settings').then(value=>{prefs=value;window.__megulitNativePreferences=value;revision++;schedule();}).catch(()=>{});});schedule();

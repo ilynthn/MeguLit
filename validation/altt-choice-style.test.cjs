@@ -41,7 +41,7 @@ test('Alt+T 翻译 → 选项译文, 文字 → 注音设置 → 选项注音: e
   server=await serve();cdp=await startEdge(path.join(temp,'edge'));
   await cdp.send('Emulation.setDeviceMetricsOverride',{width:1366,height:768,deviceScaleFactor:1,mobile:false});
   await cdp.send('Page.navigate',{url:`http://127.0.0.1:${server.address().port}/reader/index.html`});
-  let ready=false;for(let i=0;i<160&&!ready;i++){await sleep(250);ready=await cdp.evaluate('!!window.__TOME_READER_READY__').catch(()=>false);}
+  let ready=false;for(let i=0;i<160&&!ready;i++){await sleep(250);ready=await cdp.evaluate('!!window.__MEGULIT_READER_READY__').catch(()=>false);}
   assert.ok(ready,'Reader bootstrap did not finish');
   // Two options are up (the host's hookChoices), with furigana on 一緒 and their translations delivered.
   await cdp.evaluate(`(()=>{const b=window.__megulitChinese;window.__megulitMode.set('translation');b.galStatus({bound:true,interfaceMode:'translation'});
@@ -54,12 +54,12 @@ test('Alt+T 翻译 → 选项译文, 文字 → 注音设置 → 选项注音: e
   assert.ok(up,'options drawn with furigana and translation');
   await cdp.evaluate(`window.__megulitChinese.toggleGalMenu()`);await sleep(800);
   await cdp.evaluate(`document.querySelector('.megulit-cn-dialog[open] [data-menu-key=translate]').click()`);
-  let built=false;for(let i=0;i<40&&!built;i++){await sleep(100);built=await cdp.evaluate(`document.querySelectorAll('.megulit-cn-dialog[open] .tome-look-choice').length===2`);}
+  let built=false;for(let i=0;i<40&&!built;i++){await sleep(100);built=await cdp.evaluate(`document.querySelectorAll('.megulit-cn-dialog[open] .megulit-look-choice').length===2`);}
   assert.ok(built,'both option groups built');
   // 选项译文 on the 翻译 page, 选项注音 next to the line's furigana settings in 文字 → 注音设置, nothing on 外观.
   const where=await cdp.evaluate(`(()=>{const d=document.querySelector('.megulit-cn-dialog[open]'),cn=d.querySelector('[data-look-group=choice-cn]'),ruby=d.querySelector('[data-look-group=choice-ruby]');
-   return {cn:cn.closest('[data-menu-category]').dataset.menuCategory,cnTitle:cn.querySelector('.tome-look-title').textContent,ruby:ruby.closest('[data-menu-category]').dataset.menuCategory,
-    rubyPane:!!ruby.closest('details')?.querySelector('[name=galRubyFont]'),rubyTitle:ruby.querySelector('.tome-look-title').textContent,onLook:!!d.querySelector('[data-menu-category=misc] .tome-look-choice'),
+   return {cn:cn.closest('[data-menu-category]').dataset.menuCategory,cnTitle:cn.querySelector('.megulit-look-title').textContent,ruby:ruby.closest('[data-menu-category]').dataset.menuCategory,
+    rubyPane:!!ruby.closest('details')?.querySelector('[name=galRubyFont]'),rubyTitle:ruby.querySelector('.megulit-look-title').textContent,onLook:!!d.querySelector('[data-menu-category=misc] .megulit-look-choice'),
     cnKeys:[...cn.querySelectorAll('[data-choice-key]')].map(n=>n.dataset.choiceKey).sort(),rubyKeys:[...ruby.querySelectorAll('[data-choice-key]')].map(n=>n.dataset.choiceKey).sort()};})()`);
   assert.deepEqual(where,{cn:'translate',cnTitle:'选项译文',ruby:'text',rubyPane:true,rubyTitle:'选项注音',onLook:false,
    cnKeys:KEYS.filter(k=>k.startsWith('choiceCn')).sort(),rubyKeys:KEYS.filter(k=>k.startsWith('choiceRuby')).sort()},'placement');
@@ -71,7 +71,7 @@ test('Alt+T 翻译 → 选项译文, 文字 → 注音设置 → 选项注音: e
     translationColor:getComputedStyle(document.documentElement).getPropertyValue('--megulit-translation-color').trim()||'#ffe9a8'};})()`;
   const SAVED=`(()=>{const s=JSON.parse(localStorage.getItem('megulit-gal-settings')||'{}'),c=window.__sent.filter(m=>m.type==='galConfigure').at(-1)?.settings||{};return {s,c};})()`;
   const at=async()=>{await sleep(120);return cdp.evaluate(READ);};
-  const ui=(selector,value,event='change')=>cdp.evaluate(`(()=>{const n=document.querySelector('.megulit-cn-dialog[open] .tome-look-choice ${selector}');if(!n)throw Error('missing ${selector}');n.value=${JSON.stringify(String(value))};n.dispatchEvent(new Event('${event}',{bubbles:true}));})()`);
+  const ui=(selector,value,event='change')=>cdp.evaluate(`(()=>{const n=document.querySelector('.megulit-cn-dialog[open] .megulit-look-choice ${selector}');if(!n)throw Error('missing ${selector}');n.value=${JSON.stringify(String(value))};n.dispatchEvent(new Event('${event}',{bubbles:true}));})()`);
   const saved=async(key,value)=>{const {s,c}=await cdp.evaluate(SAVED);assert.equal(s[key],value,key+' kept as the default');assert.equal(c[key],value,key+' sent to the app');};
 
   // Untouched: the overlay looks as before (furigana half the option's size, translation in the line translation's colour).
@@ -80,13 +80,13 @@ test('Alt+T 翻译 → 选项译文, 文字 → 注音设置 → 选项注音: e
   assert.equal(base.jpColor,'rgba(0, 0, 0, 0)','the option copy stays invisible (the game draws the option)');
 
   // Every control on the page exists.
-  const controls=await cdp.evaluate(`[...document.querySelectorAll('.megulit-cn-dialog[open] .tome-look-choice [data-choice-key]')].map(n=>n.dataset.choiceKey).sort()`);
+  const controls=await cdp.evaluate(`[...document.querySelectorAll('.megulit-cn-dialog[open] .megulit-look-choice [data-choice-key]')].map(n=>n.dataset.choiceKey).sort()`);
   assert.deepEqual(controls,[...KEYS].sort(),'one control per setting');
 
   // Translation colour, then back to the line translation's colour.
   await ui('input[type=color][data-choice-key=choiceCnColor]','#ff3366','input');
   assert.equal((await at()).cnColor,'rgb(255, 51, 102)','translation colour');await saved('choiceCnColor','#ff3366');
-  assert.equal(await cdp.evaluate(`getComputedStyle(document.querySelector('.megulit-cn-dialog[open] .tome-look-choice-cn')).color`),'rgb(255, 51, 102)','sample follows');
+  assert.equal(await cdp.evaluate(`getComputedStyle(document.querySelector('.megulit-cn-dialog[open] .megulit-look-choice-cn')).color`),'rgb(255, 51, 102)','sample follows');
   await cdp.evaluate(`document.querySelector('.megulit-cn-dialog[open] [data-choice-follow]').click()`);
   assert.equal((await at()).cnColor,base.cnColor,'back to the line translation colour');await saved('choiceCnColor','');
 

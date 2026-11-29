@@ -86,9 +86,9 @@
     output.dataset.state = error ? 'error' : 'ready';
     bridge.cardinalPair?.notify();
     if (output.textContent === text) return;
-    if (animate && window.TomeTypewriter) { const now = [...text]; let from = 0; while (from < was.length && from < now.length && was[from] === now[from]) from++; window.TomeTypewriter.text(output, text, { from }); }
+    if (animate && window.MeguLitTypewriter) { const now = [...text]; let from = 0; while (from < was.length && from < now.length && was[from] === now[from]) from++; window.MeguLitTypewriter.text(output, text, { from }); }
     else {
-      window.TomeTypewriter?.stop(output); delete output.dataset.tomeTyping;
+      window.MeguLitTypewriter?.stop(output); delete output.dataset.megulitTyping;
       const parts=text.split(/(\p{Script=Latin}+)/u);
       output.replaceChildren(...parts.map((part,index)=>{
         if(index%2===0)return part;
@@ -102,7 +102,7 @@
     const nextParent = sentence.closest('.sentence-window');
     if (!nextParent) return false;
     if (parent !== nextParent || !row?.isConnected) {
-      if (output) window.TomeTypewriter?.stop(output);
+      if (output) window.MeguLitTypewriter?.stop(output);
       row?.remove();
       parent = nextParent;
       parent.classList.add('megulit-cn-active');
@@ -131,7 +131,7 @@
     if (!sentence) {
       skip('no sentence on screen');
       if (bridge.sourceText) { bridge.sourceText = ''; bridge.onSourceText?.(''); }
-      if (output) window.TomeTypewriter?.stop(output);
+      if (output) window.MeguLitTypewriter?.stop(output);
       row?.remove();
       parent?.classList.remove('megulit-cn-active');
       row = output = parent = null;
@@ -172,7 +172,7 @@
     if(sentence&&text&&enabled&&translationVisible&&!output?.isConnected&&ensureRow(sentence))reserve(text);
     /* 2026-11-13 (STEINS;GATE: each new line showed the previous line's translation for ~250 ms): the translation is
        requested after a 220 ms debounce, so the old one goes the moment the source line changes */
-    if(output&&text&&text!==bridge.current&&enabled&&translationVisible&&output.dataset.state!=='pending'&&!(output.dataset.state==='ready'&&grown(bridge.current,text))){reserve(text);window.TomeTypewriter?.stop(output);output.replaceChildren();bridge.markTranslationSource(output,null);output.dataset.state='pending';}
+    if(output&&text&&text!==bridge.current&&enabled&&translationVisible&&output.dataset.state!=='pending'&&!(output.dataset.state==='ready'&&grown(bridge.current,text))){reserve(text);window.MeguLitTypewriter?.stop(output);output.replaceChildren();bridge.markTranslationSource(output,null);output.dataset.state='pending';}
     clearTimeout(bridge.timer);
     bridge.timer = setTimeout(read, 220);
   }
@@ -221,12 +221,12 @@
     }, ms));
   }
   bridge.translationGuard = guard;
-  /* the page's earlier lines (.tome-page-tr, hook-reader): each one still empty at 0.6 / 1.5 / 3 s after it was first seen is asked by its text */
+  /* the page's earlier lines (.megulit-page-tr, hook-reader): each one still empty at 0.6 / 1.5 / 3 s after it was first seen is asked by its text */
   const pageSeen = new Map();
   function pageGuard() {
     if (sourcePreview || !enabled || !translationVisible) return; const now = performance.now();
-    for (const tr of document.querySelectorAll('.tome-page-lines .tome-page-tr')) {
-      const jp = [...(tr.parentElement?.querySelectorAll('.tome-page-char') || [])].map(c => c.textContent).join('').trim(); if (!jp) continue;
+    for (const tr of document.querySelectorAll('.megulit-page-lines .megulit-page-tr')) {
+      const jp = [...(tr.parentElement?.querySelectorAll('.megulit-page-char') || [])].map(c => c.textContent).join('').trim(); if (!jp) continue;
       if (tr.textContent.trim()) { pageSeen.delete(jp); continue; }
       let s = pageSeen.get(jp); if (!s) { s = { at: now, step: 0 }; pageSeen.set(jp, s); if (pageSeen.size > 200) pageSeen.delete(pageSeen.keys().next().value); }
       const due = [600, 1500, 3000][s.step]; if (due == null || now - s.at < due) continue; s.step++;

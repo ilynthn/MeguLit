@@ -17,25 +17,25 @@ function serve(){const server=http.createServer((req,res)=>{const rel=decodeURIC
  return new Promise(r=>server.listen(0,'127.0.0.1',()=>r(server)));}
 const PROBE=`(async()=>{const w=ms=>new Promise(r=>setTimeout(r,ms));const d=document.querySelector('.megulit-cn-dialog[open]');d.querySelector('[data-menu-key=calibrate]').click();await w(300);
  const p=d.querySelector('[data-menu-category=calibrate]'),all=[...p.querySelectorAll('*')],at=n=>all.indexOf(n),q=s=>p.querySelector(s);
- const block=q('[data-calibration-window-bind]'),pick=q('[data-gal-pick]'),bound=q('[data-gal-bound-window]'),bar=q('.tome-ac-bindbar'),tabs=q('.mg-subtabs');
- const out={summaries:[...p.querySelectorAll('summary')].map(s=>s.textContent.trim()),drag:at(q('[data-gal-drag]')),sync:at(q('.tome-position-sync')),block:at(block),imports:at(q('.tome-calibration-imports')),
-  barOk:!!bar&&bar.contains(bound)&&at(bar)<at(block)&&at(block)<at(tabs)&&at(tabs)<at(q('[data-gal-drag]'))&&at(q('[data-gal-drag]'))<at(q('.tome-calibration-imports')),manualOpen:!block.classList.contains('tome-ac-off')&&!!block.getClientRects().length,tabLabels:[...p.querySelectorAll('.mg-subtabs>button')].map(b=>b.textContent),impInTab:!!q('.tome-calibration-imports')&&!q('.tome-calibration-imports').classList.contains('tome-ac-off')?'visible':'hidden',
+ const block=q('[data-calibration-window-bind]'),pick=q('[data-gal-pick]'),bound=q('[data-gal-bound-window]'),bar=q('.megulit-ac-bindbar'),tabs=q('.mg-subtabs');
+ const out={summaries:[...p.querySelectorAll('summary')].map(s=>s.textContent.trim()),drag:at(q('[data-gal-drag]')),sync:at(q('.megulit-position-sync')),block:at(block),imports:at(q('.megulit-calibration-imports')),
+  barOk:!!bar&&bar.contains(bound)&&at(bar)<at(block)&&at(block)<at(tabs)&&at(tabs)<at(q('[data-gal-drag]'))&&at(q('[data-gal-drag]'))<at(q('.megulit-calibration-imports')),manualOpen:!block.classList.contains('megulit-ac-off')&&!!block.getClientRects().length,tabLabels:[...p.querySelectorAll('.mg-subtabs>button')].map(b=>b.textContent),impInTab:!!q('.megulit-calibration-imports')&&!q('.megulit-calibration-imports').classList.contains('megulit-ac-off')?'visible':'hidden',
   inBlock:['[data-gal-pick]','[data-gal-bind-hint]','select[name=galGame]','[data-gal-refresh]','[data-gal-bind]','[data-gal-unbind]','.megulit-gal-state'].map(s=>!!block?.querySelector(s)),
   presetVisible:!!q('[name=galPreset]')?.getClientRects().length&&!q('[name=galPreset]').closest('details'),gridVisible:!!q('[name=galX]')?.getClientRects().length&&!q('[name=galX]').closest('details'),
   hint:q('[data-gal-bind-hint]')?.textContent.trim(),bound:bound?.textContent,pick:pick?.textContent,pickBox:(()=>{const s=getComputedStyle(pick),o=getComputedStyle(q('[data-gal-drag]'));return [s.borderRadius===o.borderRadius,s.fontSize===o.fontSize,s.height===o.height];})(),
   blockBg:getComputedStyle(block).backgroundColor+'|'+getComputedStyle(block).backgroundImage,footer:d.querySelector('.megulit-menu-header small')?.textContent||''};
  window.__megulitChinese.galStatus({type:'bound',bound:true,gameHwnd:'42',gameTitle:'さくらの詩'});out.boundAfter=bound.textContent;
- window.__megulitChinese.galStatus({type:'pickWindow',active:true});out.picking=[pick.textContent,pick.classList.contains('tome-picking')];
- window.__megulitChinese.bindHotkeyResult({type:'bindHotkeyResult',ok:true,message:'已绑定：さくらの詩'});out.pickAfter=pick.classList.contains('tome-picking');out.tip=document.querySelector('.megulit-bind-hint')?.textContent;
+ window.__megulitChinese.galStatus({type:'pickWindow',active:true});out.picking=[pick.textContent,pick.classList.contains('megulit-picking')];
+ window.__megulitChinese.bindHotkeyResult({type:'bindHotkeyResult',ok:true,message:'已绑定：さくらの詩'});out.pickAfter=pick.classList.contains('megulit-picking');out.tip=document.querySelector('.megulit-bind-hint')?.textContent;
  window.__megulitChinese.galStatus({type:'bound',bound:false,message:'已解除窗口绑定'});out.unbound=bound.textContent;
  return out;})()`;
 test('校准: 绑定游戏窗口 sits after 拖动文本框 and its hint, before the imports, with pick, hint, bound window and the list',{skip:!hasEdge&&'Edge not installed',timeout:120000},async()=>{
  const temp=fs.mkdtempSync(path.join(process.env.MEGULIT_WORK||os.tmpdir(),'megulit-calibrate-bind-'));let server,cdp;
  try{server=await serve();cdp=await startEdge(path.join(temp,'edge'));
   await cdp.send('Page.navigate',{url:`http://127.0.0.1:${server.address().port}/reader/index.html`});
-  let ready=false;for(let i=0;i<120&&!ready;i++){await sleep(250);ready=await cdp.evaluate('!!window.__TOME_READER_READY__').catch(()=>false);}
+  let ready=false;for(let i=0;i<120&&!ready;i++){await sleep(250);ready=await cdp.evaluate('!!window.__MEGULIT_READER_READY__').catch(()=>false);}
   assert.ok(ready,'reader page loaded');
-  await cdp.evaluate(`(()=>{window.__megulitMode.set('translation');document.body.classList.add('megulit-gal-bound');setTimeout(()=>dispatchEvent(new CustomEvent('tome-region-applied',{detail:{surfaceWidth:innerWidth*devicePixelRatio,surfaceHeight:innerHeight*devicePixelRatio}})),0);window.__megulitChinese.toggleGalMenu();return 1})()`);
+  await cdp.evaluate(`(()=>{window.__megulitMode.set('translation');document.body.classList.add('megulit-gal-bound');setTimeout(()=>dispatchEvent(new CustomEvent('megulit-region-applied',{detail:{surfaceWidth:innerWidth*devicePixelRatio,surfaceHeight:innerHeight*devicePixelRatio}})),0);window.__megulitChinese.toggleGalMenu();return 1})()`);
   await sleep(1500);const s=await cdp.evaluate(PROBE);
   if(process.env.MEGULIT_SHOT){const r=await cdp.send('Page.captureScreenshot',{format:'png'});fs.writeFileSync(process.env.MEGULIT_SHOT,Buffer.from(r.data,'base64'));}
   assert.ok(!s.summaries.some(t=>/窗口绑定/.test(t)),'old fold gone: '+s.summaries);

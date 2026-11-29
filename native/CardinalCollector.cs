@@ -195,7 +195,7 @@ internal static partial class CardinalCollector {
                             var reader=pages.SingleOrDefault(p=>Equals(p["url"],"http://tauri.localhost/reader/index.html"));
                             if(reader!=null) {
                                 var target=PageUrl(reader,port);
-                                if(Evaluate(target,"String(window.__TOME_READER_READY__ === true)")!="true")continue;
+                                if(Evaluate(target,"String(window.__MEGULIT_READER_READY__ === true)")!="true")continue;
                                 var sample=Evaluate(target,TranslationExpression);
                                 Verify(browser,job,birth,port);
                                 if(desktop!=null && !requestedWindows){

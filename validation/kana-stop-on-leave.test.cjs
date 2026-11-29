@@ -48,7 +48,7 @@ const HARNESS_SCRIPT=`<script>
   });
  } catch {}
  const wav = 'UklGRiQAAABXQVZFZm10IBAAAAABAAEARKwAAIhYAQACABAAZGF0YQAAAAA=';
- window.__TOME_TEST_TRANSPORT__ = async (command, args = {}) => {
+ window.__MEGULIT_TEST_TRANSPORT__ = async (command, args = {}) => {
   if (command !== 'service') return null;
   const req = args.request || {};
   switch (req.action) {
@@ -123,7 +123,7 @@ test('kana speech.stop cancels in-flight kana_speak and leaving kana tab stops p
  assert.ok(!nav.errorText,`kana harness navigation failed (${nav.errorText})`);
  let readyState=null;
  for(const deadline=Date.now()+30000;Date.now()<deadline;){
-  readyState=await browser.evaluate('({href:location.href,readyState:document.readyState,ready:!!window.__TOME_READY__,hasTest:!!window.__megulitTest,bootError:window.__kanaBootError,startupFailed:!!document.querySelector("#startup-retry")})').catch(()=>null);
+  readyState=await browser.evaluate('({href:location.href,readyState:document.readyState,ready:!!window.__MEGULIT_READY__,hasTest:!!window.__megulitTest,bootError:window.__kanaBootError,startupFailed:!!document.querySelector("#startup-retry")})').catch(()=>null);
   if(readyState?.href===url&&(readyState.bootError||(readyState.ready&&readyState.hasTest)))break;
   await new Promise(r=>setTimeout(r,100));
  }

@@ -34,10 +34,10 @@ test('real hook source / draw route changes read yellow to unread white within o
  f.status({hookSourceRead:true});f.source('既に読んだ日本語の台詞です。');f.draw(1,'#ffff00');f.draw(1,'#ffff00','end');
  assert.equal(f.color(),'#ffff00');
  f.source('まだ読んでいない日本語の台詞です。');
- assert.equal(f.classes.has('tome-line-color'),false,'new source releases the previous draw before a fresh sample arrives');
+ assert.equal(f.classes.has('megulit-line-color'),false,'new source releases the previous draw before a fresh sample arrives');
  f.draw(2,'#ffffff');
  assert.equal(f.color(),'#ffffff','current engine white wins even when equal to the base colour');
- assert.equal(f.classes.has('tome-line-read'),true,'a stale read marker cannot override the fresh draw');
+ assert.equal(f.classes.has('megulit-line-read'),true,'a stale read marker cannot override the fresh draw');
  assert.ok(f.events.some(m=>m.hookSource==='まだ読んでいない日本語の台詞です。'));
  f.status({hookSourceRead:false});assert.equal(f.color(),'#ffffff');
 });
@@ -56,9 +56,9 @@ test('late previous end, layout refresh and late previous begin cannot recolour 
  const f=fixture(t);
  f.source('初めに表示された既読の文章です。');f.draw(1,'#ffff00');
  f.source('次に表示された未読の文章です。');assert.equal(f.color(),undefined);
- f.draw(1,'#ffff00','end');f.window.__tomeTextPosition.refresh();assert.equal(f.color(),undefined);
+ f.draw(1,'#ffff00','end');f.window.__megulitTextPosition.refresh();assert.equal(f.color(),undefined);
  f.draw(2,'#ffffff');assert.equal(f.color(),'#ffffff');
- f.draw(1,'#ffff00','end');f.draw(1,'#ffff00');f.window.__tomeTextPosition.refresh();assert.equal(f.color(),'#ffffff');
+ f.draw(1,'#ffff00','end');f.draw(1,'#ffff00');f.window.__megulitTextPosition.refresh();assert.equal(f.color(),'#ffffff');
 });
 
 test('a sentence without a valid sample never borrows the previous sentence colour',t=>{
@@ -66,7 +66,7 @@ test('a sentence without a valid sample never borrows the previous sentence colo
  f.source('色が指定されている文章です。');f.draw(1,'#ffff00');
  f.source('色が指定されていない文章です。');f.draw(2);assert.equal(f.color(),undefined);
  f.draw(2,'invalid','end');assert.equal(f.color(),undefined);
- f.window.__tomeTextPosition.refresh();assert.equal(f.color(),undefined);
+ f.window.__megulitTextPosition.refresh();assert.equal(f.color(),undefined);
  f.tick(61000);f.status({hookCheckState:'checking'});assert.equal(f.color(),undefined);
 });
 
@@ -75,7 +75,7 @@ test('draw colours remain per sentence across many engines and repeated read/unr
  for(let i=1;i<=40;i++){
   const color=i%2?'#ffff00':'#ffffff',engine=i<=20?'krkr':'renpy';
   f.source('次の日本語の文章を表示します'+i+'。');f.draw(i,color,'begin',engine);f.draw(i,color,'end',engine);
-  assert.equal(f.color(),color);f.window.__tomeTextPosition.refresh();assert.equal(f.color(),color);
+  assert.equal(f.color(),color);f.window.__megulitTextPosition.refresh();assert.equal(f.color(),color);
  }
 });
 
@@ -155,12 +155,12 @@ test('TextRender fallback samples stay with the recorded draw across repeated or
  // The next draw can precede its source, including when the characters are identical.
  f.b.lineReadDrawn(text,false,'krkr:100002');f.b.lineColorDrawn(text,'#ffffff','krkr:100002');
  assert.equal(f.color(),'#eedefe');
- f.status({hookSourceRead:false,hookSourceReadOrigin:'tome-history'});
- assert.equal(f.classes.has('tome-line-read'),true,'current native read flag survives a history update while the next draw waits');
- f.status({hookSource:text,hookSequence:2,hookSourceRead:true,hookSourceReadOrigin:'tome-history'});assert.equal(f.color(),'#ffffff');
- assert.equal(f.classes.has('tome-line-read'),false);
+ f.status({hookSourceRead:false,hookSourceReadOrigin:'megulit-history'});
+ assert.equal(f.classes.has('megulit-line-read'),true,'current native read flag survives a history update while the next draw waits');
+ f.status({hookSource:text,hookSequence:2,hookSourceRead:true,hookSourceReadOrigin:'megulit-history'});assert.equal(f.color(),'#ffffff');
+ assert.equal(f.classes.has('megulit-line-read'),false);
  f.b.lineReadDrawn(text,true,'krkr:100001');
  f.b.lineColorDrawn(text,'#eedefe','krkr:100001');assert.equal(f.color(),'#ffffff');
- assert.equal(f.classes.has('tome-line-read'),false);
+ assert.equal(f.classes.has('megulit-line-read'),false);
  f.status({hookSource:'『お客さんってば』',hookSequence:3});assert.equal(f.color(),undefined);
 });

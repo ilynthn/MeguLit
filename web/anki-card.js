@@ -14,10 +14,10 @@
  function layout(){
   scheduled=false;const width=Math.max(120,viewport.clientWidth-24),height=Math.max(60,viewport.clientHeight-24);
   root.style.setProperty('width',width+'px','important');root.style.setProperty('transform','none','important');
-  const contentWidth=Math.max(width,root.scrollWidth),contentHeight=Math.max(1,root.offsetHeight,root.scrollHeight),scale=TomeAnkiFit.fitScale(width,height,contentWidth,contentHeight,fit);
+  const contentWidth=Math.max(width,root.scrollWidth),contentHeight=Math.max(1,root.offsetHeight,root.scrollHeight),scale=MeguLitAnkiFit.fitScale(width,height,contentWidth,contentHeight,fit);
   root.style.setProperty('transform','scale('+scale+')','important');stage.style.setProperty('width',Math.ceil(contentWidth*scale)+'px','important');stage.style.setProperty('height',Math.ceil(contentHeight*scale)+'px','important');
   /* 2026-11-13 judges round 2: tell the host how tall the card naturally is, so the frame hugs the card instead of filling the page */
-  if(!hud)try{parent.postMessage({type:'tome-anki-size',nonce,height:Math.ceil(contentHeight)+24},'*');}catch{}
+  if(!hud)try{parent.postMessage({type:'megulit-anki-size',nonce,height:Math.ceil(contentHeight)+24},'*');}catch{}
   if(hud)fitBlocks();
  }
  /* 2026-11-13 (user: Anki 界面大改) HUD mode: the MeguLit note is split into word / reading+meaning / example /
@@ -50,8 +50,8 @@
   if(!globalThis.MeguHud)return;
   MeguHud.attach(el,{stage:()=>document.documentElement,rect:()=>shown[id]||hud.layout[id],editing:()=>!!hud?.edit,
    snap:(r,kind,alt)=>alt?null:MeguHud.snapRect(r,others(id),kind,{...snapOpt,SW:innerWidth,SH:innerHeight}),guides:g=>MeguHud.drawGuides(guideLayer(),g),
-   ratio:id==='shot',onActive:on=>{try{parent.postMessage({type:'tome-anki-hud-drag',nonce,on},'*');}catch{}},
-   onCommit:(r,from)=>{r=MeguHud.carry(hud.layout[id],from,r);hud.layout[id]=r;schedule();parent.postMessage({type:'tome-anki-hud-move',nonce,id,rect:r},'*');}});
+   ratio:id==='shot',onActive:on=>{try{parent.postMessage({type:'megulit-anki-hud-drag',nonce,on},'*');}catch{}},
+   onCommit:(r,from)=>{r=MeguHud.carry(hud.layout[id],from,r);hud.layout[id]=r;schedule();parent.postMessage({type:'megulit-anki-hud-move',nonce,id,rect:r},'*');}});
  }
  function place(){
   if(!hud)return;const r=hud.layout.card;
@@ -79,14 +79,14 @@
      nothing is pushed or cropped, and an overlap is the user's own choice */
   for(const el of Object.values(blocks))delete el.querySelector?.('.hud-label')?.dataset.nudge;
   for(const [id,m] of Object.entries(meta)){const el=blocks[id],b=el?.querySelector('.hud-fit');if(!b)continue;const px=q=>[q.left,q.top,q.width,q.height].map(v=>Math.round(v*10)/10);m.frame=px(el.getBoundingClientRect());m.content=px(b.getBoundingClientRect());}
-  for(const [id,r] of Object.entries(fresh))parent.postMessage({type:'tome-anki-hud-move',nonce,id,rect:r},'*');
-  parent.postMessage({type:'tome-anki-hud-frames',nonce,frames:{...shown},meta},'*');
+  for(const [id,r] of Object.entries(fresh))parent.postMessage({type:'megulit-anki-hud-move',nonce,id,rect:r},'*');
+  parent.postMessage({type:'megulit-anki-hud-frames',nonce,frames:{...shown},meta},'*');
  }
  function frameShot(el,r){const img=el.querySelector('img');if(!img)return;const v=hud.layout.shot||{};
   img.style.objectPosition=(v.fx??50)+'% '+(v.fy??50)+'%';img.style.transformOrigin=(v.fx??50)+'% '+(v.fy??50)+'%';img.style.transform=v.z>1?'scale('+v.z+')':'';}
  /* framing: Alt-drag or a drag while "framing" (double-click) pans, the wheel zooms (Shift: pans sideways) */
  function shotFraming(el){
-  const commit=()=>{const r=hud.layout.shot;parent.postMessage({type:'tome-anki-hud-move',nonce,id:'shot',rect:r},'*');};
+  const commit=()=>{const r=hud.layout.shot;parent.postMessage({type:'megulit-anki-hud-move',nonce,id:'shot',rect:r},'*');};
   let wheelTimer=0;
   el.addEventListener('dblclick',e=>{if(!hud?.edit)return;e.preventDefault();el.classList.toggle('hud-framing');});
   el.addEventListener('pointerdown',down=>{if(!hud?.edit||down.button!==0||down.target.closest('.hud-handle'))return;if(!down.altKey&&!el.classList.contains('hud-framing'))return;
@@ -105,10 +105,10 @@
   let parts=null;try{parts=split();}catch{parts=null;}
   document.body.classList.toggle('hud-whole',!parts);
   if(parts){for(const [id,nodes] of Object.entries(parts)){if(!nodes.length)continue;const b=block(id);nodes.forEach(n=>b.querySelector('.hud-inner').append(n));stage.append(b);blocks[id]=b;if(id==='shot')shotFraming(b);attachBlock(b,id);}
-   const img=blocks.shot?.querySelector('img[src^="data:image/"]');try{parent.postMessage({type:'tome-anki-shot',nonce,src:img?img.getAttribute('src'):''},'*');}catch{}}
+   const img=blocks.shot?.querySelector('img[src^="data:image/"]');try{parent.postMessage({type:'megulit-anki-shot',nonce,src:img?img.getAttribute('src'):''},'*');}catch{}}
   else{blocks.card=viewport;viewport.dataset.hud='card';viewport.classList.add('hud-block');if(!viewport.querySelector('.hud-label')){const l=document.createElement('span');l.className='hud-label';viewport.append(l);}
    viewport.querySelector('.hud-label').textContent=hud.labels?.card||'card';attachBlock(viewport,'card');
-   const img=root.querySelector('img[src^="data:image/"]');try{parent.postMessage({type:'tome-anki-shot',nonce,src:img?img.getAttribute('src'):''},'*');}catch{}}
+   const img=root.querySelector('img[src^="data:image/"]');try{parent.postMessage({type:'megulit-anki-shot',nonce,src:img?img.getAttribute('src'):''},'*');}catch{}}
   place();schedule();
  }
  function schedule(){if(!scheduled){scheduled=true;requestAnimationFrame(layout);}}
@@ -130,7 +130,7 @@
    const text=node=>{const clone=node.cloneNode(true);clone.querySelectorAll('rt,rp,style,script,button,audio').forEach(n=>n.remove());return clone.textContent.replace(/\s+/g,'').trim();};
    const frontSentences=front.querySelector('.SentenceList'),backSentences=back?.querySelector('.SentenceList');
    const questions=[...frontSentences?.querySelectorAll('.SentKanji')||[]],answers=[...backSentences?.querySelectorAll('.SentFurigana')||[]];
-   if(frontSentences&&questions.length&&questions.length===answers.length&&questions.every((node,i)=>text(node)&&text(node)===text(answers[i]))&&!frontSentences.querySelector('img,video,audio'))frontSentences.dataset.tomeDuplicate='true';
+   if(frontSentences&&questions.length&&questions.length===answers.length&&questions.every((node,i)=>text(node)&&text(node)===text(answers[i]))&&!frontSentences.querySelector('img,video,audio'))frontSentences.dataset.megulitDuplicate='true';
   }
   root.querySelectorAll('[data-anki-play]').forEach(button=>{button.setAttribute('aria-label',copy.play);const audio=button.parentElement.querySelector('audio');if(!audio)return;audio.hidden=true;audio.controls=false;audio.onended=()=>button.setAttribute('aria-pressed','false');audio.onpause=()=>button.setAttribute('aria-pressed','false');});
   root.querySelectorAll('[data-anki-replay]').forEach(button=>button.setAttribute('aria-label',copy.play));
@@ -139,16 +139,16 @@
  }
  addEventListener('message',event=>{
   if(event.source!==parent||event.data?.nonce!==nonce||!nonce)return;
-  if(event.data.type==='tome-anki-card'){fit=event.data.fit!==false;copy=event.data.copy||copy;mix=event.data.mix||{};
+  if(event.data.type==='megulit-anki-card'){fit=event.data.fit!==false;copy=event.data.copy||copy;mix=event.data.mix||{};
    if(event.data.hud&&typeof event.data.hud==='object'){hud={layout:{...event.data.hud.layout},edit:!!event.data.hud.edit,labels:event.data.hud.labels||{}};if(event.data.hud.snap)snapOpt=event.data.hud.snap;if(event.data.hud.frames)hostFrames=event.data.hud.frames;applyVars(event.data.hud.vars);}
    content(event.data.html);autoplay(event.data.auto);}
-  else if(event.data.type==='tome-anki-hud'&&hud){if(event.data.layout)hud.layout={...hud.layout,...event.data.layout};if(event.data.snap)snapOpt=event.data.snap;if(event.data.frames)hostFrames=event.data.frames;if('edit' in event.data){hud.edit=!!event.data.edit;
+  else if(event.data.type==='megulit-anki-hud'&&hud){if(event.data.layout)hud.layout={...hud.layout,...event.data.layout};if(event.data.snap)snapOpt=event.data.snap;if(event.data.frames)hostFrames=event.data.frames;if('edit' in event.data){hud.edit=!!event.data.edit;
    document.body.classList.toggle('hud-edit',hud.edit);}applyVars(event.data.vars);place();schedule();}
-  else if(event.data.type==='tome-anki-fit'){fit=event.data.fit!==false;viewport.scrollTop=0;schedule();}
-  else if(event.data.type==='tome-anki-mix'){mix=event.data.mix||{};applyMix();}
-  else if(event.data.type==='tome-anki-play-all'){
+  else if(event.data.type==='megulit-anki-fit'){fit=event.data.fit!==false;viewport.scrollTop=0;schedule();}
+  else if(event.data.type==='megulit-anki-mix'){mix=event.data.mix||{};applyMix();}
+  else if(event.data.type==='megulit-anki-play-all'){
    stopAudio();const ticket=playback,tracks=all('audio[src]');
-   if(!tracks.length){parent.postMessage({type:'tome-anki-replay',nonce},'*');return;}
+   if(!tracks.length){parent.postMessage({type:'megulit-anki-replay',nonce},'*');return;}
    const next=i=>{
     if(ticket!==playback||!tracks[i])return;
     const audio=tracks[i];audio.currentTime=0;
@@ -167,7 +167,7 @@
   setTimeout(()=>next(0),180);}
  const playClick=async event=>{
   const button=event.target.closest('button[data-anki-play],button[data-anki-replay]');if(!button)return;event.preventDefault();
-  if(button.hasAttribute('data-anki-replay')){parent.postMessage({type:'tome-anki-replay',nonce},'*');return;}
+  if(button.hasAttribute('data-anki-replay')){parent.postMessage({type:'megulit-anki-replay',nonce},'*');return;}
   const audio=button.parentElement.querySelector('audio');if(!audio)return;
   stopAudio();audio.currentTime=0;
   try{await audio.play();button.setAttribute('aria-pressed','true');error.hidden=true;}catch{error.textContent=copy.failed;error.hidden=false;}
@@ -177,12 +177,12 @@
  /* Links never navigate the sandbox; the template's magnifier (.tm-search) asks the page to look the word up instead */
  const lookupClick=event=>{const a=event.target.closest?.('a');if(!a)return;event.preventDefault();if(hud?.edit)return;
   if(a.classList.contains('tm-search')){const w=a.closest('.tm-card,.hud-inner,#card-content')?.querySelector('.tm-word')||root.querySelector('.tm-word');
-   const word=(w?.textContent||'').trim().slice(0,60);if(word)parent.postMessage({type:'tome-anki-lookup',nonce,word},'*');}};
+   const word=(w?.textContent||'').trim().slice(0,60);if(word)parent.postMessage({type:'megulit-anki-lookup',nonce,word},'*');}};
  root.addEventListener('click',lookupClick);
  /* While the layout is being edited a press moves the block, it never plays audio or follows a link */
  document.addEventListener?.('click',event=>{if(hud?.edit){event.stopPropagation();event.preventDefault();}},true);
  /* Review shortcuts work while focus is inside the card too: the page decides what each key does */
  document.addEventListener?.('keydown',event=>{if(event.target.closest?.('input,select,textarea')||event.ctrlKey||event.metaKey||event.altKey)return;
-  if([' ','Enter','1','2','3','4','f','F','l','L','r','R','Escape'].includes(event.key)){event.preventDefault();parent.postMessage({type:'tome-anki-key',nonce,key:event.key},'*');}});
+  if([' ','Enter','1','2','3','4','f','F','l','L','r','R','Escape'].includes(event.key)){event.preventDefault();parent.postMessage({type:'megulit-anki-key',nonce,key:event.key},'*');}});
  new ResizeObserver(schedule).observe(viewport);addEventListener('resize',schedule);
 })();

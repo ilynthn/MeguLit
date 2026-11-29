@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),os=require('node:os'),path=require('node:path');
 const {Settings}=require('../services/settings.cjs');
-function fixture(t){const root=fs.mkdtempSync(path.join(os.tmpdir(),'tome-settings-'));t.after(()=>fs.rmSync(root,{recursive:true,force:true}));const settings=new Settings(root),put=(name,value)=>fs.writeFileSync(settings.file(name),JSON.stringify(value));return {root,settings,put,read:name=>JSON.parse(fs.readFileSync(settings.file(name),'utf8'))};}
+function fixture(t){const root=fs.mkdtempSync(path.join(os.tmpdir(),'megulit-settings-'));t.after(()=>fs.rmSync(root,{recursive:true,force:true}));const settings=new Settings(root),put=(name,value)=>fs.writeFileSync(settings.file(name),JSON.stringify(value));return {root,settings,put,read:name=>JSON.parse(fs.readFileSync(settings.file(name),'utf8'))};}
 test('all exposed setting groups have three languages and round-trip valid values',t=>{
  const {settings}=fixture(t),data=settings.get();assert.equal(new Set(data.fields.map(field=>field.scope+'.'+field.key)).size,data.fields.length);
  for(const group of data.groups){for(const lang of ['zh','en','ja'])assert.ok(group.label[lang]);const update={};for(const field of data.fields.filter(f=>f.scope===group.id)){for(const lang of ['zh','en','ja'])assert.ok(field.label[lang]);update[field.key]=field.readOnly?data.values[group.id][field.key]:field.type==='select'?field.options[0].value:field.type==='boolean'?true:field.type==='number'?(field.min??1):field.type==='color'?'#123456':field.key==='ankiPath'?'C:\\Test\\anki.exe':/Url|baseUrl/.test(field.key)?'http://127.0.0.1:8765':field.key==='folders'?'E:\\Games\nE:\\More':'round-trip';}
@@ -50,8 +50,8 @@ test('text renderer follows the global setting even when an active profile conta
  assert.equal(preview.gameExecutable,'Game.exe');
 });
 test('three panel settings remain independent and preserve existing positions and crops',t=>{
- const {settings,root}=fixture(t);fs.writeFileSync(path.join(root,'data','ui-state.json'),JSON.stringify({'tome-log-position':'{"x":20}','tome-menu-background':JSON.stringify({alpha:62,panels:{menu:{alpha:40},log:{alpha:70},card:{alpha:90}},custom:true,crop:{x:22,y:44,zoom:2}})}));
- settings.save({scope:'panels',values:{'panels.menu.alpha':35,'panels.log.glassBlur':9}});const panels=settings.read('panels');assert.equal(panels.panels.menu.alpha,35);assert.equal(panels.panels.log.alpha,70);assert.equal(panels.panels.card.alpha,90);assert.equal(panels.custom,true);assert.equal(panels.crop.x,22);assert.equal(settings.ui()['tome-log-position'],'{"x":20}');
+ const {settings,root}=fixture(t);fs.writeFileSync(path.join(root,'data','ui-state.json'),JSON.stringify({'megulit-log-position':'{"x":20}','megulit-menu-background':JSON.stringify({alpha:62,panels:{menu:{alpha:40},log:{alpha:70},card:{alpha:90}},custom:true,crop:{x:22,y:44,zoom:2}})}));
+ settings.save({scope:'panels',values:{'panels.menu.alpha':35,'panels.log.glassBlur':9}});const panels=settings.read('panels');assert.equal(panels.panels.menu.alpha,35);assert.equal(panels.panels.log.alpha,70);assert.equal(panels.panels.card.alpha,90);assert.equal(panels.custom,true);assert.equal(panels.crop.x,22);assert.equal(settings.ui()['megulit-log-position'],'{"x":20}');
 });
 test('invalid profiles and fields cannot partially write settings',t=>{
  const {settings,put,read}=fixture(t);put('preferences.json',{provider:'google',contextLines:6});

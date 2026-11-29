@@ -8,11 +8,11 @@ test('reader-panels loads before controls-b in both module lists',()=>{
 });
 test('panel opacity, radius and border come from the user settings, not fixed values',()=>{
  const js=read('web/reader/modules/reader-panels.js');
- assert.match(js,/border-radius:var\(--tome-p-radius,18px\)/);assert.match(js,/rgba\(243,239,232,var\(--tome-p-border,\.08\)\)/);
- assert.match(js,/\.tome-menu-bg\{background-color:#0a090a!important\}/);
- assert.match(js,/selection-card>\.tome-menu-bg\{--tome-p-layer-alpha:max\(var\(--tome-p-alpha,\.62\),\.88\)/);
- assert.match(js,/tome-backlog>\.tome-menu-bg\{--tome-p-layer-alpha:max\(var\(--tome-p-alpha,\.62\),\.9\)/);
- assert.match(js,/opacity:max\(calc\(var\(--tome-p-alpha,\.62\) \* \.6\),\.8\)/);
+ assert.match(js,/border-radius:var\(--megulit-p-radius,18px\)/);assert.match(js,/rgba\(243,239,232,var\(--megulit-p-border,\.08\)\)/);
+ assert.match(js,/\.megulit-menu-bg\{background-color:#0a090a!important\}/);
+ assert.match(js,/selection-card>\.megulit-menu-bg\{--megulit-p-layer-alpha:max\(var\(--megulit-p-alpha,\.62\),\.88\)/);
+ assert.match(js,/megulit-backlog>\.megulit-menu-bg\{--megulit-p-layer-alpha:max\(var\(--megulit-p-alpha,\.62\),\.9\)/);
+ assert.match(js,/opacity:max\(calc\(var\(--megulit-p-alpha,\.62\) \* \.6\),\.8\)/);
 });
 test('no ordinal numbering and motion that never keeps running',()=>{
  const js=read('web/reader/modules/reader-panels.js');

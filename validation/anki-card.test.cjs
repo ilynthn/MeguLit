@@ -18,20 +18,20 @@ function renderer(){
  const parent={postMessage:message=>sent.push(message)};
  const context={document,parent,location:{hash:'#frame-123'},addEventListener:(name,fn)=>handlers[name]=fn,requestAnimationFrame(){},ResizeObserver:class{observe(){}}};
  vm.runInNewContext(fs.readFileSync(path.join(__dirname,'../web/anki-card.js'),'utf8'),context);
- const load=source=>handlers.message({source,data:{type:'tome-anki-card',nonce:'frame-123',html:'fixture'}});
+ const load=source=>handlers.message({source,data:{type:'megulit-anki-card',nonce:'frame-123',html:'fixture'}});
  return {parent,load,handlers,events,sent,moved,classes,audio,button,fallback,frontList,get replacements(){return replacements;},get played(){return played;},get paused(){return paused;}};
 }
 test('isolated card only accepts its parent and restores the hidden BackSide word player to the visible front',()=>{
- const r=renderer();r.load({});assert.equal(r.replacements,0);r.load(r.parent);assert.equal(r.replacements,1);assert.equal(r.moved.length,1);assert(r.classes.has('compact-eggroll'));assert.equal(r.frontList.dataset.tomeDuplicate,'true');assert.equal(r.audio.hidden,true);assert.equal(r.audio.controls,false);
+ const r=renderer();r.load({});assert.equal(r.replacements,0);r.load(r.parent);assert.equal(r.replacements,1);assert.equal(r.moved.length,1);assert(r.classes.has('compact-eggroll'));assert.equal(r.frontList.dataset.megulitDuplicate,'true');assert.equal(r.audio.hidden,true);assert.equal(r.audio.controls,false);
 });
 test('a card play click starts its own audio; only the explicit fallback asks the parent to replay',async()=>{
  const r=renderer();r.load(r.parent);const before=r.paused,click=async button=>{for(const fn of r.events.click)await fn({target:{closest:selector=>selector==='a'?null:button},preventDefault(){}});};
  assert.equal(r.played,0);
  await click(r.button);assert.equal(r.played,1);assert.equal(r.paused,before+1);assert.equal(r.audio.currentTime,0);assert.equal(r.sent.length,0);
- await click(r.fallback);assert.equal(r.played,1);assert.equal(r.sent.length,1);assert.equal(r.sent[0].type,'tome-anki-replay');assert.equal(r.sent[0].nonce,'frame-123');
+ await click(r.fallback);assert.equal(r.played,1);assert.equal(r.sent.length,1);assert.equal(r.sent[0].type,'megulit-anki-replay');assert.equal(r.sent[0].nonce,'frame-123');
 });
 test('playing all managed audio requires the authenticated explicit play message',()=>{
- const r=renderer(),data={type:'tome-anki-play-all',nonce:'frame-123'};
+ const r=renderer(),data={type:'megulit-anki-play-all',nonce:'frame-123'};
  r.load(r.parent);r.handlers.message({source:{},data});assert.equal(r.played,0);
  r.handlers.message({source:r.parent,data});assert.equal(r.played,1);
 });
@@ -39,7 +39,7 @@ test('card volume combines master and track gains without replaying audio',()=>{
  const r=renderer();
  r.audio.dataset={ankiChannel:'game'};
  r.load(r.parent);
- const data={type:'tome-anki-mix',nonce:'frame-123',mix:{master:50,game:20,word:100}};
+ const data={type:'megulit-anki-mix',nonce:'frame-123',mix:{master:50,game:20,word:100}};
  r.handlers.message({source:{},data});assert.equal(r.audio.volume,1);
  r.handlers.message({source:r.parent,data});assert.equal(r.audio.volume,.1);
  assert.equal(r.played,0);
@@ -190,6 +190,6 @@ test('review toolbar replay plays embedded iframe audio for non-MeguLit cards in
  const replayBtn=target.querySelector('[data-replay]');
  assert.ok(replayBtn);
  replayBtn.click();
- assert.equal(posted.filter(m=>m.type==='tome-anki-play-all').length,1,'toolbar replay plays the visible iframe audio first');
+ assert.equal(posted.filter(m=>m.type==='megulit-anki-play-all').length,1,'toolbar replay plays the visible iframe audio first');
  assert.equal(apiCalls.filter(a=>a==='anki_play_audio').length,0,'does not bypass iframe audio to replay backend answer clips');
 });

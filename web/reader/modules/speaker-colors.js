@@ -62,7 +62,7 @@
     zh: { title: '分角色', help: '游戏按说话人给台词上色。改色立即生效，只保存在这部作品里', none: '还没认出说话的角色。推进几句台词后，认出的角色和游戏里的字色会列在这里', uniform: '该作品不分角色字体颜色', uniformHelp: '游戏里所有角色的台词都是同一种颜色，这里没有可以单独改的', unbound: '绑定游戏后，这里按作品列出角色', change: '改色', reset: '恢复默认', game: '游戏原色' },
     en: { title: 'By character', help: 'The game colours lines by speaker. Changes apply at once and are kept for this game only', none: 'No speakers recognised yet. Advance a few lines and the characters appear here with the game’s own text colour', uniform: 'This game does not colour text by character', uniformHelp: 'Every character’s lines share one colour in this game, so there is nothing to change per character', unbound: 'Bind a game to list its characters here', change: 'Change', reset: 'Reset', game: 'Game colour' },
     ja: { title: 'キャラ別', help: 'この作品は話者ごとにセリフの色を変えています。変更はすぐ反映され、この作品だけに保存されます', none: 'まだ話者を認識していません。数行進めると、認識したキャラとゲーム本来の文字色がここに並びます', uniform: 'この作品はキャラごとに文字色を分けていません', uniformHelp: 'どのキャラのセリフも同じ色なので、キャラ別に変えられる項目はありません', unbound: 'ゲームを固定すると、作品ごとにキャラが並びます', change: '色を変える', reset: '元に戻す', game: 'ゲームの色' } };
-  const t = k => (W[String(window.__tomeI18n?.get?.() || document.documentElement.lang || 'zh').slice(0, 2)] || W.zh)[k];
+  const t = k => (W[String(window.__megulitI18n?.get?.() || document.documentElement.lang || 'zh').slice(0, 2)] || W.zh)[k];
   const style = document.createElement('style'); style.textContent = `
  .mg-speakers{margin:0 0 12px;padding:0}
  .mg-speakers-head{display:none} /* the sub-tab already says 分角色 */
@@ -74,10 +74,10 @@
  .mg-speaker{display:grid;grid-template-columns:minmax(0,1fr) 6px 26px auto;align-items:center;gap:8px;min-height:36px;padding:3px 0;border-radius:9px}
  .mg-speaker:hover{background:color-mix(in srgb,var(--theme-text,#eee) 5%,transparent)}
  .mg-speaker-name{font-size:14px;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--mg-speaker,currentColor);text-shadow:0 0 1px #0009,0 1px 2px #0008}
- .mg-speaker .tome-color-text,.mg-speaker .tome-color-copy{display:none!important}
- .mg-speaker .tome-color-swatch{width:26px!important;height:26px!important;border-radius:8px!important}
+ .mg-speaker .megulit-color-text,.mg-speaker .megulit-color-copy{display:none!important}
+ .mg-speaker .megulit-color-swatch{width:26px!important;height:26px!important;border-radius:8px!important}
  .mg-speaker-acts{display:grid;grid-template-columns:auto auto;gap:6px}
- .mg-speaker .tome-color-field{display:inline-flex!important;width:26px!important;min-width:0!important;padding:0!important;border:0!important;background:none!important;box-shadow:none!important}
+ .mg-speaker .megulit-color-field{display:inline-flex!important;width:26px!important;min-width:0!important;padding:0!important;border:0!important;background:none!important;box-shadow:none!important}
  .mg-speaker button.mg-speaker-act{margin:0!important;font-size:12px!important;padding:5px 11px!important;border-radius:8px!important;cursor:pointer;white-space:nowrap}
  .mg-speaker button.mg-speaker-act[data-off]{visibility:hidden} /* the columns stay put whether or not a row has 恢复默认 */
  .mg-speaker-mark{width:6px;height:6px;border-radius:50%;background:var(--theme-primary,#e0495a);box-shadow:0 0 6px color-mix(in srgb,var(--theme-primary,#e0495a) 70%,transparent)}
@@ -94,7 +94,7 @@
     /* the colour rows are this block's own: gal.js's form listeners (preview, save) never see them */
     input.addEventListener('input', e => { e.stopPropagation(); pick(true); });
     input.addEventListener('change', e => { e.stopPropagation(); pick(false); });
-    r.querySelector('[data-act=change]').onclick = e => { e.preventDefault(); e.stopPropagation(); const sw = input.__tomeColorField?.querySelector('.tome-color-swatch'); if (sw) sw.click(); else input.click(); };
+    r.querySelector('[data-act=change]').onclick = e => { e.preventDefault(); e.stopPropagation(); const sw = input.__megulitColorField?.querySelector('.megulit-color-swatch'); if (sw) sw.click(); else input.click(); };
     r.querySelector('[data-act=reset]').onclick = e => { e.preventDefault(); e.stopPropagation(); table = api.setUser(table, name, ''); paint(); b.lineColorRepaint?.(); save(0); };
     return r;
   }
@@ -126,7 +126,7 @@
   b.speakerColorsLearn = (name, color) => { if (!key) return; const next = api.learn(table, name, color); if (next === table) return; table = next; paint(); save(); };
   b.speakerColorsOverride = name => api.override(table, name);
   b.speakerColorsState = () => ({ key, table: api.normalize(table) });
-  addEventListener('tome-language-change', paint);
+  addEventListener('megulit-language-change', paint);
   let queued = false; new MutationObserver(() => { if (queued) return; queued = true; requestAnimationFrame(() => { queued = false; const h = host(); if (h && !h.querySelector(':scope > .mg-speakers')) paint(); }); }).observe(document.body || document.documentElement, { childList: true, subtree: true });
   paint();
 })();

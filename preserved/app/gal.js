@@ -58,23 +58,23 @@
   };
   let surfaceTimer = 0;
   const surfaceMismatch = layout => { const dpr = Math.max(.5, Number(window.devicePixelRatio)||1); return Number.isFinite(layout?.surfaceWidth) && Number.isFinite(layout?.surfaceHeight) && (Math.abs(window.innerWidth*dpr - layout.surfaceWidth) > 80 || Math.abs(window.innerHeight*dpr - layout.surfaceHeight) > 80); };
-  const holdSurface = () => { document.body?.classList.add('tome-surface-pending'); clearTimeout(surfaceTimer); surfaceTimer = setTimeout(() => { releaseSurface(); placeLayers(); apply(); }, 600); };
-  const releaseSurface = () => { clearTimeout(surfaceTimer); surfaceTimer = 0; document.body?.classList.remove('tome-surface-pending'); };
-  addEventListener('resize', () => { if (!layoutInfo) return; if (surfaceMismatch(layoutInfo)) holdSurface(); else if (document.body?.classList.contains('tome-surface-pending')) { releaseSurface(); placeLayers(); apply(); } });
+  const holdSurface = () => { document.body?.classList.add('megulit-surface-pending'); clearTimeout(surfaceTimer); surfaceTimer = setTimeout(() => { releaseSurface(); placeLayers(); apply(); }, 600); };
+  const releaseSurface = () => { clearTimeout(surfaceTimer); surfaceTimer = 0; document.body?.classList.remove('megulit-surface-pending'); };
+  addEventListener('resize', () => { if (!layoutInfo) return; if (surfaceMismatch(layoutInfo)) holdSurface(); else if (document.body?.classList.contains('megulit-surface-pending')) { releaseSurface(); placeLayers(); apply(); } });
   const style = document.createElement('style');
   style.textContent = `
-    .tome-island-layout-hint { display:none; }
-    body.tome-island-active .tome-island-layout-hint { display:block; }
-    body.tome-island-active label:has(>select[name=galPreset]),body.tome-island-active [data-gal-drag],body.tome-island-active [data-gal-position-sync],body.tome-island-active .tome-live-position,body.tome-island-active .tome-manual-region-hint { display:none!important; }
+    .megulit-island-layout-hint { display:none; }
+    body.megulit-island-active .megulit-island-layout-hint { display:block; }
+    body.megulit-island-active label:has(>select[name=galPreset]),body.megulit-island-active [data-gal-drag],body.megulit-island-active [data-gal-position-sync],body.megulit-island-active .megulit-live-position,body.megulit-island-active .megulit-manual-region-hint { display:none!important; }
     .sentence-text.megulit-furigana { line-height:var(--megulit-gal-ruby-line-height,2.55)!important; padding-top:.55em; } /* furigana needs room between wrapped rows even with a tight line height */
     .sentence-text .char-token[data-megulit-reading] { position:relative; }
-    body.tome-line-read .sentence-window:not(.tome-island-page) { --megulit-gal-color:var(--megulit-gal-read-color); --megulit-gal-gradient:var(--megulit-gal-read-gradient); --megulit-gal-fill:var(--megulit-gal-read-fill); --megulit-gal-jp-stroke:var(--megulit-gal-read-jp-stroke); --megulit-gal-cn-stroke:var(--megulit-gal-read-cn-stroke); --megulit-gal-jp-filter:var(--megulit-gal-read-jp-filter); --megulit-gal-cn-filter:var(--megulit-gal-read-cn-filter); }
-    body.tome-surface-pending .sentence-window, body.tome-surface-pending .megulit-native-mask, body.tome-surface-pending .tome-inline-wait { visibility:hidden!important; }
-    body.tome-box-dragging .sentence-window { outline:2px dashed var(--theme-primary,#e0495a)!important; outline-offset:2px; cursor:move!important; }
-    body.tome-box-dragging .sentence-window * { cursor:move!important; pointer-events:none!important; }
-    [data-gal-drag].tome-dragging { background:var(--theme-primary,#e0495a)!important; color:#fff!important; border-color:transparent!important; }
+    body.megulit-line-read .sentence-window:not(.megulit-island-page) { --megulit-gal-color:var(--megulit-gal-read-color); --megulit-gal-gradient:var(--megulit-gal-read-gradient); --megulit-gal-fill:var(--megulit-gal-read-fill); --megulit-gal-jp-stroke:var(--megulit-gal-read-jp-stroke); --megulit-gal-cn-stroke:var(--megulit-gal-read-cn-stroke); --megulit-gal-jp-filter:var(--megulit-gal-read-jp-filter); --megulit-gal-cn-filter:var(--megulit-gal-read-cn-filter); }
+    body.megulit-surface-pending .sentence-window, body.megulit-surface-pending .megulit-native-mask, body.megulit-surface-pending .megulit-inline-wait { visibility:hidden!important; }
+    body.megulit-box-dragging .sentence-window { outline:2px dashed var(--theme-primary,#e0495a)!important; outline-offset:2px; cursor:move!important; }
+    body.megulit-box-dragging .sentence-window * { cursor:move!important; pointer-events:none!important; }
+    [data-gal-drag].megulit-dragging { background:var(--theme-primary,#e0495a)!important; color:#fff!important; border-color:transparent!important; }
     .sentence-text .char-token[data-megulit-reading]::before { content:attr(data-megulit-reading); position:absolute; left:calc(var(--megulit-ruby-width,1em)/2 + var(--megulit-ruby-offset-x,0px) + var(--megulit-ruby-shift,0px)); bottom:calc(100% + .13em - var(--megulit-ruby-offset-y,0px)); transform:translateX(-50%); font-size:var(--megulit-ruby-actual-size,max(6px,var(--megulit-ruby-scale,.52em))); line-height:1; font-weight:var(--megulit-jp-weight,400); white-space:nowrap; pointer-events:none; letter-spacing:0; text-shadow:var(--megulit-gal-shadow,0 1px 2px #000e); }
-    body.megulit-gal-bound [data-gal-reader-container] > :not([data-gal-reader-container]):not(.sentence-window):not(.megulit-cn-dialog):not(.word-image-preview-portal):not(.megulit-native-mask):not(.tome-backlog):not(.tome-box-deco):not(.tome-mode-veil):not(.mg-bubble) { display:none!important; }
+    body.megulit-gal-bound [data-gal-reader-container] > :not([data-gal-reader-container]):not(.sentence-window):not(.megulit-cn-dialog):not(.word-image-preview-portal):not(.megulit-native-mask):not(.megulit-backlog):not(.megulit-box-deco):not(.megulit-mode-veil):not(.mg-bubble) { display:none!important; }
     body.megulit-gal-bound [data-gal-reader-container] { transform:none!important; perspective:none!important; filter:none!important; opacity:1!important; isolation:auto!important; contain:none!important; will-change:auto!important; mix-blend-mode:normal!important; z-index:auto!important; }
     .megulit-native-mask { position:fixed!important; z-index:10!important; pointer-events:none!important; user-select:none!important; max-width:none!important; margin:0!important; padding:0!important; border:0!important; opacity:1!important; filter:none!important; }
     body:not(.megulit-gal-bound) .megulit-native-mask { display:none!important; }
@@ -131,7 +131,7 @@
   function sourceText(sentence) { return Array.from(sentence?.querySelectorAll('.char-token') || [], node => node.textContent).join(''); }
   function clearRuby(scope=document) { for (const span of scope.querySelectorAll('[data-megulit-reading]')) { span.removeAttribute('data-megulit-reading'); span.style.removeProperty('--megulit-ruby-width');span.style.removeProperty('--megulit-ruby-actual-size');span.style.removeProperty('--megulit-ruby-shift'); } }
   // ISLAND pages hold several sentences at once: each keeps its own furigana while later sentences arrive.
-  function rubyTargets() { const page = [...document.querySelectorAll('.tome-island-page .sentence-text')]; if (page.length) return page; const one = document.querySelector('.sentence-text'); return one ? [one] : []; }
+  function rubyTargets() { const page = [...document.querySelectorAll('.megulit-island-page .sentence-text')]; if (page.length) return page; const one = document.querySelector('.sentence-text'); return one ? [one] : []; }
   function paint(tokens, sentence = document.querySelector('.sentence-text'), all = true) {
     clearRuby(all ? document : sentence || document);
     if (!sentence) return;
@@ -156,19 +156,19 @@
     }
   }
   async function updateRuby() {
-    const targets = rubyTargets(), page = !!targets[0]?.closest('.tome-island-page');
+    const targets = rubyTargets(), page = !!targets[0]?.closest('.megulit-island-page');
     if (!page) return updateLineRuby();
     const id = ++renderSerial;
     for (const sentence of targets) {
       const text = sourceText(sentence);
       if (!preferences.furigana || !text) { paint([], sentence, false); continue; }
       const cacheKey = (bridge.options?.().readingEngine || 'sudachi') + '\0' + text;
-      if (sentence.__tomeRubyText === text && sentence.__tomeRubyKey === cacheKey && tokenCache.has(cacheKey)) { paint(tokenCache.get(cacheKey), sentence, false); continue; }
+      if (sentence.__megulitRubyText === text && sentence.__megulitRubyKey === cacheKey && tokenCache.has(cacheKey)) { paint(tokenCache.get(cacheKey), sentence, false); continue; }
       try {
         const tokens = await rubyTokens(text);
         if (id !== renderSerial) return;
         if (!sentence.isConnected || sourceText(sentence) !== text) continue;
-        sentence.__tomeRubyText = text; sentence.__tomeRubyKey = cacheKey; paint(tokens, sentence, false);
+        sentence.__megulitRubyText = text; sentence.__megulitRubyKey = cacheKey; paint(tokens, sentence, false);
       } catch(error) { clearRuby(sentence); bridge.learningStatus?.({learningMessage:error.message||'Full 注音尚未就绪'}); if (dialogFields) dialogFields.state.textContent = error.message||'本地注音暂未就绪'; return; }
     }
     bridge.islandPage?.refresh?.(); // furigana changes each pair's height and reserved band
@@ -188,7 +188,7 @@
     const text = sourceText(sentence);if (!preferences.furigana || !text) return false;
     const key = rubyKey(text), tokens = await rubyTokens(text);
     if (!sentence.isConnected || sourceText(sentence) !== text) return false;
-    sentence.__tomeRubyText = text; sentence.__tomeRubyKey = key; paint(tokens, sentence, false); bridge.islandPage?.refresh?.(); return true;
+    sentence.__megulitRubyText = text; sentence.__megulitRubyKey = key; paint(tokens, sentence, false); bridge.islandPage?.refresh?.(); return true;
   };
   // The backlog annotates past lines with the same readings as the current one: the game's own ruby first, then the
   // tokenizer with its whole-word dictionary readings (E138). null while furigana is off.
@@ -256,8 +256,8 @@
   // Transparent text fill exposes a centred WebKit stroke underneath thin glyphs. Dilate the final painted alpha
   // instead and merge the coloured glyph ON TOP, keeping the gradient visible even with a light outline.
   function gradientOutline(name,on,width,color) {
-    const ns='http://www.w3.org/2000/svg',id='tome-gradient-'+name+'-outline';let svg=document.getElementById('tome-gradient-filters');
-    if(!svg){svg=document.createElementNS(ns,'svg');svg.id='tome-gradient-filters';svg.setAttribute('width','0');svg.setAttribute('height','0');svg.style.cssText='position:absolute;pointer-events:none;';document.body.append(svg);}
+    const ns='http://www.w3.org/2000/svg',id='megulit-gradient-'+name+'-outline';let svg=document.getElementById('megulit-gradient-filters');
+    if(!svg){svg=document.createElementNS(ns,'svg');svg.id='megulit-gradient-filters';svg.setAttribute('width','0');svg.setAttribute('height','0');svg.style.cssText='position:absolute;pointer-events:none;';document.body.append(svg);}
     let filter=document.getElementById(id);if(!filter){filter=document.createElementNS(ns,'filter');filter.id=id;filter.setAttribute('x','-100%');filter.setAttribute('y','-100%');filter.setAttribute('width','300%');filter.setAttribute('height','300%');filter.setAttribute('color-interpolation-filters','sRGB');
       for(const [tag,attrs]of [['feMorphology',{in:'SourceAlpha',operator:'dilate',radius:'0',result:'expanded'}],['feFlood',{'flood-color':'#ffffff',result:'ink'}],['feComposite',{in:'ink',in2:'expanded',operator:'in',result:'outline'}]]){const n=document.createElementNS(ns,tag);for(const [k,v]of Object.entries(attrs))n.setAttribute(k,v);filter.append(n);}
       const merge=document.createElementNS(ns,'feMerge');for(const input of ['outline','SourceGraphic']){const n=document.createElementNS(ns,'feMergeNode');n.setAttribute('in',input);merge.append(n);}filter.append(merge);svg.append(filter);}
@@ -277,7 +277,7 @@
     root.setProperty('--megulit-gal-pad-y', scaled(insets.padY));
     root.setProperty('--megulit-gal-out-x', scaled(insets.outX));
     root.setProperty('--megulit-gal-out-y', scaled(insets.outY));
-    window.TomeTypewriter?.configure({enabled:preferences.typewriter,speed:preferences.typewriterSpeed});
+    window.MeguLitTypewriter?.configure({enabled:preferences.typewriter,speed:preferences.typewriterSpeed});
     root.setProperty('--megulit-gal-gap', scaled(preferences.gap));
     root.setProperty('--megulit-gal-line-height', appearance.lineHeightFor(preferences));root.setProperty('--megulit-gal-ruby-line-height',appearance.lineHeightFor(preferences,true));root.setProperty('--megulit-ruby-offset-x',scaled(preferences.rubyOffsetX));root.setProperty('--megulit-ruby-offset-y',scaled(preferences.rubyOffsetY));
     root.setProperty('--megulit-gal-jp-spacing',scaled(Math.max(-preferences.japaneseSize*.45,preferences.japaneseSpacingPx)));
@@ -340,7 +340,7 @@
     if(Number.isFinite(style.lineHeight))next.lineHeight=style.lineHeight-1.95;
     const cleaned = appearance.clean(next), changed = {};
     for (const key of Object.values(map).concat('japaneseOutline')) if (cleaned[key] !== preferences[key]) changed[key] = cleaned[key];
-    if (changed.textColor) try { localStorage.setItem('tome-previous-text-color', preferences.textColor); } catch {}
+    if (changed.textColor) try { localStorage.setItem('megulit-previous-text-color', preferences.textColor); } catch {}
     if(commitSynchronizedStyle)commitSynchronizedStyle(changed);syncOpenForm(changed);
     preferences = cleaned; localStorage.setItem('megulit-gal-settings', JSON.stringify(preferences)); send({ type:'galConfigure', settings:preferences }); apply();
     return changed;
@@ -363,7 +363,7 @@
   bridge.restoreGalSettings = saved => { for (const key of Object.keys(defaults)) if (saved?.[key] !== undefined) preferences[key] = saved[key]; localStorage.setItem('megulit-gal-settings', JSON.stringify(preferences)); apply(); };
   bridge.galStatus = message => {
     if(message?.type==='modeRequest'){if(window.__megulitMode?.requestToggle)window.__megulitMode.requestToggle();else send({type:'galToggleMode'});return;}
-    if(message?.type==='regionApplied'){window.dispatchEvent(new CustomEvent('tome-region-applied',{detail:message}));return;}
+    if(message?.type==='regionApplied'){window.dispatchEvent(new CustomEvent('megulit-region-applied',{detail:message}));return;}
     if(typeof message.hookActive==='boolean'){bridge.hookActive=message.hookActive;if(!message.hookActive)bridge.hookSourceText='';}
     if(typeof message.hookSource==='string')bridge.hookSourceText=message.hookSource;
     if(message.hookRubyDict&&typeof message.hookRubyDict==='object')bridge.gameRuby=message.hookRubyDict;
@@ -404,10 +404,10 @@
       <label>版式预设<select name="galPreset"><option value="custom">自定义位置</option><option value="bottom">底部对话框（ADV）</option><option value="full">全屏文本（NVL）</option><option value="top">画面上方字幕</option></select></label>
       <label>游戏窗口<select name="galGame"><option value="">点击刷新选择窗口</option></select></label>
       <button type="button" data-gal-refresh>刷新窗口</button><button type="button" data-gal-bind>绑定此窗口</button><button type="button" data-gal-unbind>解除绑定</button>
-      <div class="megulit-cn-grid"><label>文本框左边距<input type="number" name="galX" min="0" max="95" step="0.1"></label><label>文本框上边距<input type="number" name="galY" min="0" max="95" step="0.1"></label><label>文字换行宽度<input type="number" name="galWidth" min="20" max="100" step="0.1"></label><input type="hidden" name="galHeight"><small class="tome-manual-region-hint">显示区域随实际文字增长，高度自动调整</small><small class="tome-island-layout-hint">ISLAND 按每句原文位置排列日中组，密集页自动腾出译文空间，无需设置文本框宽高</small></div>
+      <div class="megulit-cn-grid"><label>文本框左边距<input type="number" name="galX" min="0" max="95" step="0.1"></label><label>文本框上边距<input type="number" name="galY" min="0" max="95" step="0.1"></label><label>文字换行宽度<input type="number" name="galWidth" min="20" max="100" step="0.1"></label><input type="hidden" name="galHeight"><small class="megulit-manual-region-hint">显示区域随实际文字增长，高度自动调整</small><small class="megulit-island-layout-hint">ISLAND 按每句原文位置排列日中组，密集页自动腾出译文空间，无需设置文本框宽高</small></div>
       <button type="button" data-gal-drag>拖动文本框</button>
-      <div class="tome-position-sync"><button type="button" data-gal-position-sync>同步位置</button><label class="tome-live-position"><input type="checkbox" name="galLivePosition">实时同步原文坐标</label><small data-position-state></small></div>
-      <div class="tome-game-style-sync"><label class="tome-auto-style-switch"><input type="checkbox" name="galAutoGameStyle">自动同步游戏原文样式</label><button type="button" data-game-style-sync>从游戏同步</button><small data-game-style-state></small></div>
+      <div class="megulit-position-sync"><button type="button" data-gal-position-sync>同步位置</button><label class="megulit-live-position"><input type="checkbox" name="galLivePosition">实时同步原文坐标</label><small data-position-state></small></div>
+      <div class="megulit-game-style-sync"><label class="megulit-auto-style-switch"><input type="checkbox" name="galAutoGameStyle">自动同步游戏原文样式</label><button type="button" data-game-style-sync>从游戏同步</button><small data-game-style-state></small></div>
       <label>原文替换方式<select name="galMaskMode"><option value="hook">Hook 引擎与原文替换内嵌（优先）</option><option value="local">OCR 覆盖原文（最后兜底）</option></select></label>
       <div data-gal-hook-options><label>对话文本流<select name="galHookThread"><option value="">先绑定游戏并推进一句</option></select></label><button type="button" data-gal-hook-select>使用这条对话流</button><div class="megulit-hook-state" role="status"></div><small>选择前请核对内容是完整对话。仅读取的流可以显示台词，不能清空游戏原文；可清空的流仅在覆盖模式启用替换。Alt+H 隐藏覆盖或 Alt+M 返回普通界面会关闭替换，台词读取继续。</small></div>
       <label data-gal-full-color>整块底板颜色<input type="color" name="galMaskColor"></label>
@@ -482,7 +482,7 @@
     f('galReadTextColor').value = preferences.readTextColor || preferences.textColor;
     let committed = { ...preferences };
     commitSynchronizedStyle=changed=>Object.assign(committed,changed);
-    const colorHistoryKey='tome-previous-text-color';
+    const colorHistoryKey='megulit-previous-text-color';
     let previousColor=localStorage.getItem(colorHistoryKey)||'';
     if(!/^#[0-9a-f]{6}$/i.test(previousColor))previousColor='';
     const colorUndo=document.createElement('button');colorUndo.type='button';colorUndo.setAttribute('data-gal-color-undo','');colorUndo.textContent='恢复上一个颜色';colorUndo.disabled=!previousColor;
@@ -531,17 +531,17 @@
     group.querySelector('[data-gal-unbind]').onclick = () => { preferences.bindEnabled = false; send({ type: 'galUnbind' }); save(); };
     // Drag the text box with the mouse: first click starts, dragging moves it live, second click keeps the position.
     const dragButton = group.querySelector('[data-gal-drag]'), dragWords = {zh:['拖动文本框','确定位置'],en:['Drag text box','Confirm position'],ja:['テキスト枠をドラッグ','位置を確定']};
-    const dragLabel = on => { const w = dragWords[(window.__tomeI18n?.get?.()||'zh').slice(0,2)] || dragWords.zh; dragButton.dataset.noI18n = ''; dragButton.textContent = w[on?1:0]; dragButton.classList.toggle('tome-dragging', on); };
+    const dragLabel = on => { const w = dragWords[(window.__megulitI18n?.get?.()||'zh').slice(0,2)] || dragWords.zh; dragButton.dataset.noI18n = ''; dragButton.textContent = w[on?1:0]; dragButton.classList.toggle('megulit-dragging', on); };
     let dragStart = null, dragFrame = 0;
     const dragDown = e => { if (e.button !== 0 || e.target.closest('.megulit-cn-dialog')) return; e.preventDefault(); e.stopPropagation(); dragStart = { x:e.clientX, y:e.clientY, gx:Number(f('galX').value), gy:Number(f('galY').value) }; try { e.target.setPointerCapture(e.pointerId); } catch {} };
     const dragMove = e => { if (!dragStart) return; e.preventDefault(); e.stopPropagation(); const dpr = Math.max(.5, Number(window.devicePixelRatio)||1), cw = layoutInfo?.clientWidth||window.innerWidth*dpr, ch = layoutInfo?.clientHeight||window.innerHeight*dpr;
       f('galX').value = Math.round(Math.max(0, Math.min(95, dragStart.gx + (e.clientX-dragStart.x)*dpr*100/cw))*10)/10; f('galY').value = Math.round(Math.max(0, Math.min(95, dragStart.gy + (e.clientY-dragStart.y)*dpr*100/ch))*10)/10; if (!dragFrame) dragFrame = requestAnimationFrame(() => { dragFrame = 0; preview(); }); };
     const dragUp = e => { if (!dragStart) return; e.stopPropagation(); dragStart = null; };
-    const dragMode = on => { document.body.classList.toggle('tome-box-dragging', on); dragLabel(on); for (const [type, fn] of [['pointerdown',dragDown],['pointermove',dragMove],['pointerup',dragUp]]) { if (on) window.addEventListener(type, fn, true); else window.removeEventListener(type, fn, true); } if (!on) dragStart = null; };
-    dragButton.onclick = () => { const on = !document.body.classList.contains('tome-box-dragging'); dragMode(on); if (!on) save(); };
+    const dragMode = on => { document.body.classList.toggle('megulit-box-dragging', on); dragLabel(on); for (const [type, fn] of [['pointerdown',dragDown],['pointermove',dragMove],['pointerup',dragUp]]) { if (on) window.addEventListener(type, fn, true); else window.removeEventListener(type, fn, true); } if (!on) dragStart = null; };
+    dragButton.onclick = () => { const on = !document.body.classList.contains('megulit-box-dragging'); dragMode(on); if (!on) save(); };
     dragLabel(false); dialog.addEventListener('close', () => dragMode(false), { once:true });
     form.addEventListener('submit', save, true);
-    dialog.addEventListener('close', () => { if(previewFrame){cancelAnimationFrame(previewFrame);previewFrame=0;}preferences = {...committed,interfaceMode:preferences.interfaceMode};dialogFields = null;commitSynchronizedStyle=null;if(bound)send({type:'galPreview',settings:preferences});setTimeout(()=>send({ type: 'galMenu', open: !!document.querySelector('.megulit-cn-dialog[open],.tome-backlog[data-open],.megulit-cn-dialog[data-leaving],.tome-backlog[data-leaving]') }),340);apply(); }, { once: true });
+    dialog.addEventListener('close', () => { if(previewFrame){cancelAnimationFrame(previewFrame);previewFrame=0;}preferences = {...committed,interfaceMode:preferences.interfaceMode};dialogFields = null;commitSynchronizedStyle=null;if(bound)send({type:'galPreview',settings:preferences});setTimeout(()=>send({ type: 'galMenu', open: !!document.querySelector('.megulit-cn-dialog[open],.megulit-backlog[data-open],.megulit-cn-dialog[data-leaving],.megulit-backlog[data-leaving]') }),340);apply(); }, { once: true });
     send({ type: 'galWindows' }); send({ type: 'galMenu', open: true });
   };
   let lastMenuToggle = 0;

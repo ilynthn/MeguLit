@@ -36,5 +36,5 @@ test('Alt+T: a size changed in the menu is kept when the menu closes (same value
 });
 
 test('page modes: a hand-set translation size wins over the game\'s size',()=>{
- assert.match(read('web/reader/modules/island-page.js'),/--tome-island-cn-size',\(userSize\(p,true\)\|\|Math\.min\(size/);
+ assert.match(read('web/reader/modules/island-page.js'),/--megulit-island-cn-size',\(userSize\(p,true\)\|\|Math\.min\(size/);
 });

@@ -9,7 +9,7 @@ const store=require('../services/store.cjs');
 const {deleteWord,restoreWord,cleanUiState}=require('../services/bridge.cjs');
 
 function fixture(t){
- const root=fs.mkdtempSync(path.join(os.tmpdir(),'tome-final-test-'));
+ const root=fs.mkdtempSync(path.join(os.tmpdir(),'megulit-final-test-'));
  t.after(()=>fs.rmSync(root,{recursive:true,force:true}));
  const snapshot=path.join(root,'migration','baseline-20261103');fs.mkdirSync(path.join(snapshot,'config'),{recursive:true});
  const source=new DatabaseSync(path.join(snapshot,'legacy.sqlite'));

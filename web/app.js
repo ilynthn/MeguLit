@@ -56,7 +56,7 @@ let route='home',subtab='',search='',pageToken=0,toastTimer;
 let pendingDictionaryQuery=''; /* 学习 → 句子: a word clicked there opens the dictionary on it */
 /* v1.1.6 (user: coming back to Settings started from scratch): the last section is remembered, also across restarts */
 let settingsSection=(()=>{try{return localStorage.getItem('megulit-settings-section')||'';}catch{return '';}})(),settingsProfile='';
-const LIBRARY_WALL_KEY='tome-library-wall',LIBRARY_VIEW_KEY='megulit-library-view';
+const LIBRARY_WALL_KEY='megulit-library-wall',LIBRARY_VIEW_KEY='megulit-library-view';
 /* 2026-11-13 three library views: wall (infinite wall), list (simple grid), tracks (the search's multi-track orbit, always on) */
 const libraryView=()=>{const v=localStorage.getItem(LIBRARY_VIEW_KEY);return v==='wall'||v==='list'||v==='tracks'?v:localStorage.getItem(LIBRARY_WALL_KEY)==='off'?'list':'wall';};
 let libraryBusy=false,navigationTicket=0;
@@ -90,7 +90,7 @@ async function applyBackground(image){const revision=++backgroundRequest;backgro
  homeImageDimensions=[img.naturalWidth,img.naturalHeight];if(!backgroundPreview)currentBackgroundSrc=image;placeBackground();return true;}catch{return false;}}
 
 addEventListener('resize',placeBackground);
-addEventListener('tome-background-preview',event=>{const next={...model.background,crop:{...model.background?.crop}};for(const[key,value]of Object.entries(event.detail||{
+addEventListener('megulit-background-preview',event=>{const next={...model.background,crop:{...model.background?.crop}};for(const[key,value]of Object.entries(event.detail||{
  })){if(key.startsWith('crop.'))next.crop[key.slice(5)]=value;else next[key]=value;}model.background=next;setAppearance();});
 async function editHomeBackground(path=null){
  const ticket=++backgroundEditRequest;
@@ -121,12 +121,12 @@ async function editHomeBackground(path=null){
  }catch(error){toast(errorMessage(error));}
 }
 
-addEventListener('tome-open-home-crop',()=>editHomeBackground());
-addEventListener('tome-pick-home-picture',async()=>{try{const path=await invoke('pick_image');if(path)editHomeBackground(path);}catch(error){toast(errorMessage(error));
+addEventListener('megulit-open-home-crop',()=>editHomeBackground());
+addEventListener('megulit-pick-home-picture',async()=>{try{const path=await invoke('pick_image');if(path)editHomeBackground(path);}catch(error){toast(errorMessage(error));
  }});
 const esc=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const invoke=(command,args={})=>{
-  if(window.__TOME_TEST_TRANSPORT__)return window.__TOME_TEST_TRANSPORT__(command,args);
+  if(window.__MEGULIT_TEST_TRANSPORT__)return window.__MEGULIT_TEST_TRANSPORT__(command,args);
   const native=window.__TAURI_INTERNALS__?.invoke;
   if(!native)return Promise.reject(Error('DESKTOP_REQUIRED'));
   return native(command,args);
@@ -1304,7 +1304,7 @@ function basicSettings(main=document.querySelector('#main')){
   const bindAccentChips=()=>form.querySelectorAll('[data-color]').forEach(button=>button.addEventListener('click',()=>{form.elements.accent.value=button.dataset.color;
    form.elements.accent.dispatchEvent(new Event('input'));form.elements.accent.dispatchEvent(new Event('change',{bubbles:true}));}));bindAccentChips();
   // The picker's "save to accent colours" keeps up to eight custom accents, newest first.
-  form.elements.accent.addEventListener('tome-color-action',async event=>{const value=String(event.detail).toLowerCase(),list=[value,...(model.preferences.accentPresets||[]).filter(v=>v!==value)].slice(0,
+  form.elements.accent.addEventListener('megulit-color-action',async event=>{const value=String(event.detail).toLowerCase(),list=[value,...(model.preferences.accentPresets||[]).filter(v=>v!==value)].slice(0,
    8);try{const saved=await api('save_preferences',{values:{accentPresets:list}});model.preferences.accentPresets=saved.accentPresets||list;form.querySelector('[data-accent-chips]').innerHTML=accentChipsHTML({
    ...model.preferences,accent:form.elements.accent.value});bindAccentChips();}catch(error){toast(errorMessage(error));}});
   form.elements.accent.addEventListener('input',()=>{document.documentElement.style.setProperty('--accent',form.elements.accent.value);form.querySelectorAll('.swatch').forEach(s=>s.classList.toggle('active',
@@ -1486,7 +1486,7 @@ async function start(){
      ja:'ゲームウィンドウを待機中です。Alt+T で手動選択できます'})[locale]);});if(pendingCallback)await invoke('plugin:event|listen',{event:'reader-event',target:{kind:'Any'},handler:pendingCallback});
      await invoke('window_action',{action:'ready'});const metadataCallback=window.__TAURI_INTERNALS__?.transformCallback(async()=>{try{model=await api('home');if(route==='library')renderGames();
      else if(route==='home')home();else if(route==='series')seriesUI.renderDetail(document.querySelector('#main'),selectedSeriesId);}catch{}});if(metadataCallback)await invoke('plugin:event|listen',
-     {event:'library-updated',target:{kind:'Any'},handler:metadataCallback});window.__TOME_READY__=true;requestAnimationFrame(()=>requestAnimationFrame(()=>{if(document.querySelector('#main')?.childElementCount)window.megulitYuiStage?.('content-painted');}));refreshLibrary({startup:true}).catch(()=>{});openPlayReader({api,invoke,wait:waitReader}).catch(error=>readerNotice(error.message||error));
+     {event:'library-updated',target:{kind:'Any'},handler:metadataCallback});window.__MEGULIT_READY__=true;requestAnimationFrame(()=>requestAnimationFrame(()=>{if(document.querySelector('#main')?.childElementCount)window.megulitYuiStage?.('content-painted');}));refreshLibrary({startup:true}).catch(()=>{});openPlayReader({api,invoke,wait:waitReader}).catch(error=>readerNotice(error.message||error));
   }
   catch(error){window.megulitYuiStage?.('startup-failed');app.innerHTML=`<div class="loading-screen"><div>${text.loadingFailed}<button class="primary" id="startup-retry">${text.retry}</button></div></div>`;
    document.querySelector('#startup-retry').addEventListener('click',start);await invoke('window_action',{action:'ready'}).catch(()=>{});}
@@ -1531,4 +1531,4 @@ document.addEventListener('click',e=>{const input=e.target.closest?.('label.sett
  root.style.opacity='0.999';pending=requestAnimationFrame(()=>{root.style.opacity='';pending=0;});});};
  document.addEventListener('visibilitychange',repaint);addEventListener('focus',repaint);addEventListener('pageshow',repaint);})();
 /* contrast check (validation/contrast-check.cjs): only the headless test transport gets page navigation and the start notice */
-if(window.__TOME_TEST_TRANSPORT__)window.__megulitTest={navigate:(next,tab)=>{if(next==='game')selectedGameId=model.games[0]?.id||'';return navigate(next,tab||'');},notice:()=>mountDevNotice({api,locale,esc,toast,version:VERSION,force:true}),readerNotice:(error,failures)=>{readerFailures=failures||0;readerNotice(error);}};
+if(window.__MEGULIT_TEST_TRANSPORT__)window.__megulitTest={navigate:(next,tab)=>{if(next==='game')selectedGameId=model.games[0]?.id||'';return navigate(next,tab||'');},notice:()=>mountDevNotice({api,locale,esc,toast,version:VERSION,force:true}),readerNotice:(error,failures)=>{readerFailures=failures||0;readerNotice(error);}};

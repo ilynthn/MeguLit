@@ -16,7 +16,7 @@ test('reset backs up, restores defaults, keeps non-setting data, and undo restor
  put(cfg(root,'game-style-profiles.json'),{version:3,entries:{[key]:{name:'Work',prefs:{japaneseFont:'mincho'},positionMap:{a:1}}}});
  for(const keep of ['library.json','online.json','translation-profiles.json','game-translation-prompts.json'])put(cfg(root,keep),{keep});
  fs.writeFileSync(cfg(root,'secrets.dpapi'),'secret');
- put(path.join(root,'data','ui-state.json'),{'tome-background':'{"blur":9}','tome-menu-background':'{}',other:'1'});
+ put(path.join(root,'data','ui-state.json'),{'megulit-background':'{"blur":9}','megulit-menu-background':'{}',other:'1'});
  const before=Object.fromEntries(['gal-preferences.json','text-defaults.json','preferences.json','game-style-profiles.json'].map(n=>[n,fs.readFileSync(cfg(root,n),'utf8')]));
  const {id,backup}=reset.reset(root,1700000000000);
  assert.ok(fs.existsSync(path.join(backup,'manifest.json')));
@@ -32,7 +32,7 @@ test('reset backs up, restores defaults, keeps non-setting data, and undo restor
  assert.deepEqual(get(path.join(root,'data','ui-state.json')),{other:'1'});
  reset.undo(root,id);
  for(const[n,t]of Object.entries(before))assert.equal(fs.readFileSync(cfg(root,n),'utf8'),t);
- assert.equal(get(path.join(root,'data','ui-state.json'))['tome-background'],'{"blur":9}');
+ assert.equal(get(path.join(root,'data','ui-state.json'))['megulit-background'],'{"blur":9}');
  assert.throws(()=>reset.undo(root,'../x'));
 });
 
