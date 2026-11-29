@@ -6,8 +6,7 @@
    - the light of the wall torches as a second volume (60 cm cells, rays marched through the solid cells so walls and piers cast
      shadows): only the two braziers by the stair stay real lights, which keeps the shaders short (fast to compile, cheap to run).
    The bake is tied to the source of the scene (torch-hall.js, torch-textures.js, this file): when the hash in the manifest does not
-   match, the page quietly falls back to drawing the textures and computing the volume itself (validation/torch-bake.test.cjs keeps
-   the shipped bake current). */
+   match, the page reports a resource version error (validation/torch-bake.test.cjs keeps the shipped bake current). */
 import * as THREE from './vendor/three/three.module.min.js';
 
 const BASE=new URL('./assets/torch/',import.meta.url);
@@ -22,7 +21,12 @@ const got={low:{done:0,total:0},high:{done:0,total:0}};
 export function bakeProgress(low){const g=got[low?'low':'high'];return g.total?g.done/g.total:0;}
 const hex=buf=>[...new Uint8Array(buf)].map(b=>b.toString(16).padStart(2,'0')).join('');
 /* same as tools/torch-bake.cjs and the test: sha-256 over the sources with \r\n folded, first 24 hex digits */
-export async function sourceHash(){const parts=await Promise.all(BAKE_SOURCES.map(f=>fetch(new URL('./'+f,import.meta.url),{cache:'no-store'}).then(r=>r.text())));
+async function readFile(url,options){
+ const response=await fetch(url,options);
+ if(!response.ok)throw Error(url.pathname.split('/').at(-1)+': HTTP '+response.status);
+ return response;
+}
+export async function sourceHash(){const parts=await Promise.all(BAKE_SOURCES.map(f=>readFile(new URL('./'+f,import.meta.url),{cache:'no-store'}).then(r=>r.text())));
  return hex(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(parts.map(t=>t.replace(/\r\n/g,'\n')).join('\n--\n')))).slice(0,24);}
 const bakedCanvases=new WeakSet();
 export const isBakedTorchCanvas=canvas=>bakedCanvases.has(canvas);
@@ -40,16 +44,39 @@ export function loadBaked(low){
 }
 async function readBaked(low){
  const g=got[low?'low':'high'];g.done=0;g.total=0;
- try{const [man,hash]=await Promise.all([fetch(new URL('manifest.json',BASE),{cache:'no-store'}).then(r=>r.json()),sourceHash()]);
+ try{const [man,hash]=await Promise.all([readFile(new URL('manifest.json',BASE),{cache:'no-store'}).then(r=>r.json()),sourceHash()]);
   if(!man||man.hash!==hash)return {ok:false,reason:'stale'};
   const tex={};g.total=Object.values(man.textures).reduce((n,fields)=>n+Object.keys(fields).length,0)+3;
-  const textures=Promise.all(Object.entries(man.textures).map(async([key,fields])=>{tex[key]={};await Promise.all(Object.entries(fields).map(async([f,file])=>{
-   const img=new Image();img.decoding='async';img.src=new URL(file,BASE).href;await img.decode();g.done++;tex[key][f]=low&&img.width>=512?shrink(img):img;}));}));
+  const jobs=Object.entries(man.textures).flatMap(([key,fields])=>{
+   tex[key]={};return Object.entries(fields).map(([field,file])=>({key,field,file}));
+  });
+  const decode=async file=>{
+   const img=new Image();img.decoding='async';img.src=new URL(file,BASE).href;await img.decode();return img;
+  };
+  const readTextures=async()=>{
+   for(let i=0;i<jobs.length;i+=2){
+    const batch=jobs.slice(i,i+2);
+    const results=await Promise.allSettled(batch.map(({file})=>decode(file)));
+    for(const [index,{key,field,file}] of batch.entries()){
+     const result=results[index];
+     let img=result.value;
+     if(result.status==='rejected'){
+      console.warn('torch: retrying texture decode',file,result.reason);
+      try{img=await decode(file);}catch(error){throw Error(file+': texture decode failed',{cause:error});}
+     }
+     tex[key][field]=low&&img.width>=512?shrink(img):img;g.done++;
+    }
+   }
+  };
   const volume=async(key,channels=1)=>{const {file,dims,box}=man[key];
-   const data=await inflate(await (await fetch(new URL(file,BASE))).arrayBuffer());
+   const data=await inflate(await (await readFile(new URL(file,BASE))).arrayBuffer());
    if(data.length!==dims[0]*dims[1]*dims[2]*channels)throw Error(key+'-size');g.done++;
    return {data,dims,box};};
-  const [ao,torch,stele]=await Promise.all([volume('ao'),volume('torch'),volume('stele',4),textures]);
+  const results=await Promise.allSettled([volume('ao'),volume('torch'),volume('stele',4),readTextures()]);
+  const [ao,torch,stele]=results.map(result=>{
+   if(result.status==='rejected')throw result.reason;
+   return result.value;
+  });
   return {ok:true,assets:{tex,ao,torch,stele}};}
  catch(e){return {ok:false,reason:String(e&&e.message||e)};}}
 

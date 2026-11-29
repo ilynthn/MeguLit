@@ -13,7 +13,7 @@ const source=fs.readFileSync(path.join(web,'torch-monument.js'),'utf8')
  .replace(/^import .*\r?\n/gm,'').replaceAll('export ','');
 const deferred=()=>Promise.withResolvers();
 
-function fixture({holdBuild=false,simpleAfter=0,retryMs=0,pages=null}={}){
+function fixture({holdBuild=false,retryMs=0,pages=null}={}){
  const gate=deferred();
  const calls=[],globalEvents=new EventTarget(),documentEvents=new EventTarget(),bake=deferred(),font=deferred(),page=deferred();
  const mounts=[],scenes=[],search=deferred(),jump=deferred();
@@ -52,7 +52,7 @@ function fixture({holdBuild=false,simpleAfter=0,retryMs=0,pages=null}={}){
    scenes.push(scene);return scene;
   }
  };
- let code=simpleAfter?source.replace('SIMPLE_AFTER=10000','SIMPLE_AFTER='+simpleAfter):source;
+ let code=source;
  if(retryMs)code=code.replace('RETRY_MS=30000','RETRY_MS='+retryMs);
  const hall=vm.runInNewContext(code+'\n({openTorchMonument,closeTorchMonument,suspendTorchMonument,leaveTorchMonument,hasTorchMonument,invalidateTorchMonument,CANCELLED})',context);
  const api=(name,params)=>{
@@ -246,51 +246,6 @@ test('leaving while the hall is still being built gives it up and releases it, a
  assert.equal(again.has('en'),true);
  assert.equal(again.disposals,0);
  again.close();
-});
-
-test('a bake that cannot be read shows the names as a simple list instead of working the hall out on the page',async()=>{
- for(const [reason,reads] of [['stale',1],['ashlar.map.webp: decode failed',2]]){
-  const f=fixture();
-  const opening=f.open();
-  f.bake.resolve({ok:false,reason});f.font.resolve();f.page.resolve({ok:true,items:[{torchNo:0,name:'First',game:'Some game'}],total:1});
-  assert.equal(await opening!==null,true);
-  await flush();
-  assert.equal(f.builds,0);
-  assert.equal(f.calls.filter(call=>call==='bake').length,reads);
-  assert.equal(f.host.classes.has('tm-simple'),true);
-  assert.match(f.nodes.get('.tm-list').innerHTML,/First.*Some game/);
-  assert.equal(f.nodes.get('.tm-status').hidden,true);
-  /* the rest of this session goes straight to the list */
-  f.close();
-  const before=f.calls.filter(call=>call==='bake').length;
-  await f.open();
-  assert.equal(f.calls.filter(call=>call==='bake').length,before);
-  assert.equal(f.builds,0);
-  f.close();
- }
-});
-
-test('a hall that is not ready after the wait offers the simple list; picking it releases the hall',async()=>{
- const f=fixture({simpleAfter:30});
- const opening=f.open();
- resolveAssets(f);f.page.resolve({ok:true,items:[{torchNo:0,name:'First'}],total:1});
- await opening;
- const go=f.nodes.get('.tm-simple-go');
- assert.equal(go.hidden,undefined);
- await new Promise(resolve=>setTimeout(resolve,60));
- assert.equal(go.hidden,false);
- go.dispatchEvent(new Event('click'));
- assert.equal(f.disposals,1);
- assert.equal(f.host.classes.has('tm-simple'),true);
- assert.match(f.nodes.get('.tm-list').innerHTML,/First/);
- f.ready();
- assert.equal(f.active,false);
- f.close();
- /* a hall that gets ready in time never shows the offer */
- const g=fixture({simpleAfter:30});await prepared(g);
- await new Promise(resolve=>setTimeout(resolve,60));
- assert.notEqual(g.nodes.get('.tm-simple-go').hidden,false);
- g.close();
 });
 
 /* 2026-11-29 the stele said only "cannot reach the server", no names on it. A roster served from the last copy is shown as it is
