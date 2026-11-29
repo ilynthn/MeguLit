@@ -1151,7 +1151,7 @@ function Resolve-InstallTarget([string]$raw) {
   $raw = $raw.Trim().Trim('"')
   if (-not $raw -or -not [IO.Path]::IsPathRooted($raw)) { throw '请填写完整的安装位置，例如 D:\MeguLit' }
   $target = [IO.Path]::GetFullPath($raw).TrimEnd('\')
-  if ($FromSetupLauncher -and ($target + '\').StartsWith($tempRoot, [StringComparison]::OrdinalIgnoreCase)) { throw '请选择临时目录以外的安装位置' }
+  if ($FromSetupLauncher -and ($target + '\').StartsWith($tempRoot, [StringComparison]::OrdinalIgnoreCase)) { throw '这是临时目录，换个地方安装吧 / This is a temporary folder, choose another install location / 一時フォルダーです。別のインストール先を選んでください' }
   if ($target -eq $sourceRoot) { return $target }
   if ($target.StartsWith($sourceRoot + '\', [StringComparison]::OrdinalIgnoreCase)) { throw '安装位置不能放在当前 MeguLit 文件夹里面' }
   if ((Test-Path -LiteralPath $target) -and -not (Test-Path -LiteralPath (Join-Path $target 'MeguLit.exe')) -and
