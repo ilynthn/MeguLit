@@ -68,7 +68,10 @@ test('a placed translation shrinks only when it does not fit, and Alt+T can turn
       const cn = document.querySelector(output), row = cn.closest('.megulit-cn-row'), range = document.createRange();
       range.selectNodeContents(cn);
       const rect = row.getBoundingClientRect(), ink = range.getBoundingClientRect();
-      const result = { size: parseFloat(getComputedStyle(cn).fontSize), bottom: rect.bottom, inkBottom: Math.min(ink.bottom, rect.bottom) };
+      const css = getComputedStyle(row);
+      // the text past the row's box is drawn only when the row does not clip it
+      const clips = css.overflowY !== 'visible';
+      const result = { size: parseFloat(getComputedStyle(cn).fontSize), bottom: rect.bottom, inkBottom: clips ? rect.bottom : ink.bottom };
       // the height the translation needs at the user's 24 px, nothing reserved
       const oldRow = row.style.cssText, oldCn = cn.style.cssText;
       row.style.setProperty('font-size', '24px', 'important'); row.style.setProperty('line-height', '1.25', 'important'); row.style.setProperty('max-height', 'none', 'important');
@@ -79,16 +82,27 @@ test('a placed translation shrinks only when it does not fit, and Alt+T can turn
     }, output);
   }
   const long = '今天出门散步顺路回家好'.repeat(8);
-  const inside = m => assert.ok(m.bottom <= BOTTOM + .5 && m.inkBottom <= BOTTOM + .5, JSON.stringify(m));
+  // glyph ink may hang a few px under its line box (descenders); more than that is text drawn past the client
+  const inside = m => assert.ok(m.bottom <= BOTTOM + .5 && m.inkBottom <= BOTTOM + 4, JSON.stringify(m));
 
-  const fit = await measure('今日は晴れ', long, 590);
+  /* the kernel keeps 1.3 rows free above the client's bottom for a game's own buttons (placement.bottomReserveLines): there a
+     two-row translation is made smaller, but never below 85 % */
+  const reserved = await measure('今日は晴れ', long, 590);
+  // a game whose diff says nothing sits under its text box gets the whole height
+  const reserveLines = lines => page.evaluate(lines => { const p = window.MeguLitProfile || {}, get = p.get; window.MeguLitProfile = { ...p, get: (key, fallback) => key === 'placement.bottomReserveLines' ? lines : get ? get.call(p, key, fallback) : fallback }; }, lines);
+  await reserveLines(0);
+  const fit = await measure('今日は晴れた', long, 590);
   const tight = await measure('明日は雨だ', long, 625);
   const after = await measure('天気を見た', '天晴了', 590);
   const control = await measure('窓を開けた', '天气不错', 450);
   await prefs(false);
   const off = await measure('雨が止んだ', long, 625);
-  t.diagnostic(JSON.stringify({ fit, tight, after, control, off }));
+  t.diagnostic(JSON.stringify({ reserved, fit, tight, after, control, off }));
 
+  await t.test('the button reserve shrinks a two-row translation by at most 15 %', () => {
+    assert.ok(reserved.size < 24 && reserved.size >= Math.ceil(24 * .85), JSON.stringify(reserved));
+    inside(reserved);
+  });
   await t.test('two rows that fit keep the configured size', () => {
     assert.ok(fit.fullBottom <= BOTTOM, JSON.stringify(fit));
     assert.equal(fit.size, 24);

@@ -30,7 +30,9 @@
     /* 2026-11-30 (owner: 「还有很大位置的时候译文就全部缩小了」): inject.js reserves the last three translations' height while a line is
        translated, so the text under it does not jump. On a placed or anchored line nothing sits under the translation, and the reserve
        made a short ready translation measure as a long one: the fit below shrank it with room to spare */
-    'html body .sentence-window:is(.megulit-place-window,.megulit-anchor-window) .megulit-cn-output[data-state="ready"]{min-height:0!important}',
+    'html body .sentence-window:is(.megulit-place-window,.megulit-anchor-window):not(.megulit-dialogue-band) .megulit-cn-output[data-state="ready"]{min-height:0!important}',
+    /* auto shrink off: the dialogue band fits its Japanese only, the translation keeps the user size and the band clips it */
+    'html body.megulit-no-translation-shrink .sentence-window.megulit-dialogue-band .megulit-cn-output{font-size:var(--megulit-gal-cn-size,20px)!important}',
     'body.megulit-placed .sentence-window.megulit-place-window{left:0!important;top:0!important;right:auto!important;bottom:auto!important;width:100vw!important;height:100vh!important;max-height:none!important;margin:0!important;padding:0!important;background:none!important;border:0!important;box-shadow:none!important;outline:0!important;backdrop-filter:none!important;overflow:visible!important;transform:none!important;pointer-events:none}',
     'body.megulit-placed .sentence-window.megulit-place-window::before,body.megulit-placed .sentence-window.megulit-place-window::after{display:none!important}',
     'body.megulit-placed .megulit-box-deco,body.megulit-placed .sentence-window:not(.megulit-place-window){display:none!important}',
@@ -295,7 +297,7 @@
     document.body.classList.remove('megulit-anchored');
     for (const br of document.querySelectorAll('br.megulit-row-br,br.megulit-cn-br')) br.remove();
     for (const w of document.querySelectorAll('.megulit-anchor-center,.megulit-page-fresh')) w.classList.remove('megulit-anchor-center', 'megulit-page-fresh');
-    for (const w of document.querySelectorAll('.megulit-anchor-window')) w.style.removeProperty('max-width');
+    for (const w of document.querySelectorAll('.megulit-anchor-window')) { w.style.removeProperty('max-width'); for (const o of w.querySelectorAll('.megulit-cn-row,.megulit-cn-row *')) for (const p of ['font-size', 'max-height', 'overflow-y', 'overflow']) o.style.removeProperty(p); }
     for (const w of document.querySelectorAll('.megulit-anchor-window')) { w.classList.remove('megulit-anchor-window', 'megulit-game-rows', 'megulit-rows-predicted'); w.style.removeProperty('--megulit-centre-width'); const cr = w.querySelector('.megulit-cn-row'); if (cr) for (const p of ['max-width', 'margin-left', 'margin-right', 'max-height', 'overflow-y', 'overscroll-behavior', 'translate']) cr.style.removeProperty(p); for (const p of ['left', 'top', 'right', 'bottom', 'margin', 'min-width']) w.style.removeProperty(p); const s = w.querySelector('.sentence-text'); for (const p of ['line-height', '--megulit-anchor-scale']) s?.style.removeProperty(p); }
     document.body.classList.toggle('megulit-place-fallback', fallback === true);
     for (const w of document.querySelectorAll('.megulit-place-window')) {
@@ -527,6 +529,11 @@
   function autoShrink() { return b.galPreferences?.()?.translationAutoShrink !== false; }
   /* the largest size from `base` down to `floor` at which fits() holds, measured at each step (one proportional jump overshot:
      a line one row too tall went from 24 px straight to 20 px). fits() re-measures; nodes take the size */
+  /* what still runs past `limit` after the fit scrolls inside it (one row at least; less than that stays whole) */
+  function clipAt(row, limit) {
+    const rb = row.getBoundingClientRect(), available = Math.floor(limit - rb.top), oneLine = parseFloat(getComputedStyle(row).lineHeight) || 20;
+    if (rb.bottom > limit && available >= oneLine) { set(row, 'max-height', available + 'px'); set(row, 'overflow-y', 'auto'); set(row, 'overscroll-behavior', 'contain'); }
+  }
   function shrinkTo(nodes, base, floor, fits) {
     if (!autoShrink()) return;
     const step = Math.max(1, Math.round(base * .03));
@@ -658,7 +665,8 @@
     place(); place();
     const info = b.galLayoutInfo?.(), dpr = devicePixelRatio || 1, limit = (Number.isFinite(info?.workBottom) && info.workBottom > 0 ? info.workBottom / dpr : innerHeight) - 8, rb = row.getBoundingClientRect();
     if (rb.height > 0 && rb.bottom > limit) { const fs0 = parseFloat(getComputedStyle(row).fontSize) || 16;
-      shrinkTo([row, ...row.querySelectorAll('*')], fs0, Math.ceil(fs0 * .85), () => { place(); return row.getBoundingClientRect().bottom <= limit; }); }
+      shrinkTo([row, ...row.querySelectorAll('*')], fs0, Math.ceil(fs0 * .85), () => { place(); return row.getBoundingClientRect().bottom <= limit; });
+      clipAt(row, limit); }
   }
   function pageMap() {
     const map = mapper(page.client), prefs = b.galPreferences?.() || {};
@@ -761,7 +769,7 @@
             above >= top ? above : after + height <= bottom ? after : Math.max(top, bottom - height);
           set(row, 'top', y + 'px');
         } else if (!only) { const info = b.galLayoutInfo?.(), dpr = devicePixelRatio || 1, limit = (Number.isFinite(info?.workBottom) && info.workBottom > 0 ? info.workBottom / dpr : innerHeight) - 8, rb = row.getBoundingClientRect();
-          if (rb.height > 0 && rb.bottom > limit) shrinkTo([row], base, Math.ceil(base * .85), () => row.getBoundingClientRect().bottom <= limit); }
+          if (rb.height > 0 && rb.bottom > limit) { shrinkTo([row], base, Math.ceil(base * .85), () => row.getBoundingClientRect().bottom <= limit); clipAt(row, limit); } }
       }
       const copy = sentence.cloneNode(true); copy.__megulitText = readerText; copy.__megulitAt = at; clones.set(cur.id, copy);
     }
@@ -1110,7 +1118,7 @@
       const tall = median(all.map(r => r[3])) || size, userCn = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--megulit-gal-cn-size')), base = Number.isFinite(userCn) && userCn >= 10 ? userCn : Math.max(12, Math.round((only ? 1 : .55) * tall));
       /* 2026-11-19 (user: 中文不要随便调尺寸, 只有显示不下才小): the standard size is the user's translation size, the same for every line;
          it is made smaller only when this line's translation does not fit, once, and the result is kept for the line (key: its text) */
-      const floor = Math.max(10, Math.round(base * .85));
+      const floor = Math.max(10, Math.ceil(base * .85));
       const lineHeight = Math.max(.9, 1.25 + own.lineHeight);
       set(row, 'font-size', base + 'px'); set(row, 'line-height', String(lineHeight));
       /* 2026-11-16 (1.4.16 live: the row was 10px, its text 32px and over the SAVE/LOAD bar): the translation's own elements carry the
@@ -1127,13 +1135,13 @@
       // Leave room for the game's bottom controls, then use the full remaining height.
       /* placement.bottomReserveLines (core/profiles/defaults.cjs, 1.3): the rows kept free above the client's bottom for the game's
          own buttons. A game without a button strip under its text sets 0 in its diff and gets the whole height */
-      const reserve = Math.max(0, Number(window.MeguLitProfile?.get?.('placement.bottomReserveLines', 1.3)) || 0);
+      const reserveSet = Number(window.MeguLitProfile?.get?.('placement.bottomReserveLines', 1.3)), reserve = Number.isFinite(reserveSet) && reserveSet >= 0 ? reserveSet : 1.3; /* no profile yet: the kernel's 1.3 */
       const limit = B - (median(all.map(r => r[3])) || size) * reserve;
       const below = y1 + size * .2, start = only ? y0 : below, room = limit - start;
       row.style.removeProperty('max-height'); row.style.removeProperty('overflow');
       let rh = row.offsetHeight || base * 1.25;
       /* RRFZ #1177: only a taller spacing is squeezed to 1.1; a tighter one the user chose is never opened up */
-      if (rh > room && lineHeight > 1.1 && autoShrink()) { set(row, 'line-height', '1.1'); rh = row.offsetHeight || rh; }
+      if (rh > room && lineHeight > 1.1) { set(row, 'line-height', '1.1'); rh = row.offsetHeight || rh; }
       /* wider first (fewer rows), as far as the game's right edge */
       if (rh > room && R - x0 - 8 > width) { set(row, 'width', (R - x0 - 8) + 'px'); rh = row.offsetHeight || rh; }
       shrinkTo([row], base, floor, () => (rh = row.offsetHeight || rh) <= room);
