@@ -71,8 +71,8 @@ const WATCH=(trigger,ms=1500)=>`(async()=>{window.__watch=[];const host=()=>docu
  const t0=performance.now();${trigger};
  await new Promise(res=>{const tick=()=>{const t=performance.now()-t0,s=look();window.__watch.push({t,n:s.n,cards:s.cards});if(t<${ms})requestAnimationFrame(tick);else res();};requestAnimationFrame(tick);});
  return window.__watch.length;})()`;
-// Waits until the page paints at a healthy rate (other tests may be hogging the runner), then starts counting frames.
-const CALM="(async()=>{const end=performance.now()+40000;for(;;){let n=0;const t0=performance.now();await new Promise(res=>{const f=()=>{n++;if(performance.now()-t0<400)requestAnimationFrame(f);else res();};requestAnimationFrame(f);});if(n>=16||performance.now()>end)return n;}})()";
+// Waits (up to 4 s) for the page to paint at a reasonable rate, 20 fps or more (other tests may be hogging the runner), before sampling.
+const CALM="(async()=>{const end=performance.now()+4000;for(;;){let n=0;const t0=performance.now();await new Promise(res=>{const f=()=>{n++;if(performance.now()-t0<400)requestAnimationFrame(f);else res();};requestAnimationFrame(f);});if(n>=8||performance.now()>end)return n;}})()";
 // Samples in which some card is somewhere else than in the sample before it.
 const movers=w=>w.filter((f,i)=>i&&f.cards.length&&f.cards.length===w[i-1].cards.length&&
  f.cards.some((c,k)=>Math.abs(c[0]-w[i-1].cards[k][0])+Math.abs(c[1]-w[i-1].cards[k][1])+Math.abs(c[2]-w[i-1].cards[k][2])>.5));
