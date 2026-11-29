@@ -234,11 +234,11 @@ const childProcess = require('node:child_process');
 const { EventEmitter } = require('node:events');
 const path = require('node:path');
 const { spawn, spawnSync } = childProcess;
-childProcess.spawnSync = (exe, ...args) => exe === 'powershell.exe'
+childProcess.spawnSync = (exe, args, options) => exe === 'powershell.exe'
  ? { status: 0, stdout: '' }
- : spawnSync(exe, ...args);
-childProcess.spawn = (exe, ...args) => {
- if (path.basename(exe) !== 'MeguLit.exe') return spawn(exe, ...args);
+ : spawnSync(exe, args, { ...options, windowsHide: true });
+childProcess.spawn = (exe, args, options) => {
+ if (path.basename(exe) !== 'MeguLit.exe') return spawn(exe, args, { ...options, windowsHide: true });
  console.log('fixture app started: ' + path.basename(path.dirname(exe)));
  const child = new EventEmitter();
  Object.assign(child, { exitCode: null, signalCode: null, unref() {} });
@@ -297,7 +297,7 @@ test('test launcher shows an error and preserves its exit code after pause',{ski
  const {cmd}=Auto.readyBuild(dir,{root,app:path.join(dir,'installed')});
  put(path.join(dir,'test-start.cjs'),"console.error('fixture startup failure'); process.exitCode=7;");
  const result=spawnSync('cmd.exe',['/d','/c','.\\'+path.basename(cmd)],{
-  cwd:dir,input:'\r\n',encoding:'utf8',timeout:10000
+  cwd:dir,input:'\r\n',encoding:'utf8',timeout:10000,windowsHide:true
  });
  assert.ifError(result.error);
  assert.match(result.stderr,/fixture startup failure/);
