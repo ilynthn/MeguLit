@@ -17,13 +17,30 @@ test('a detached phrase uses the recent lines as context but never becomes one o
  assert.ok(!text(calls[3]).includes('"セリフだ"')&&!/source[^}]*セリフだ"/.test(text(calls[3])),'the next line does not see the phrase as a line');
  assert.ok(text(calls[3]).includes('二行目のセリフだ。'),'the game lines stay its context');
 });
-test('the reader translates a selection quietly through the line chain',()=>{
- const reader=read('services/reader.cjs');
- assert.match(reader,/case 'lookupTranslate':\{[^]*?this\.chainTranslate\(selection,this\.requestOptions\(\),\{current:\(\)=>this\.lookupTranslation===serial,quiet:true\}\)/);
- assert.match(reader,/reply\('lookupDeliver',r\.id,\{text:String\(result\?\.text\|\|''\),kind:'translation'/);
- assert.match(reader,/onLate:r=>\{if\(quiet\|\|!this\.active\(\)/,'no late backfill of a phrase into the lines');
- assert.match(reader,/learnerLanguage:requestLanguage,\.\.\.\(detached\?\{detached:true\}:\{\}\)\}/);
- assert.match(reader,/quiet=false,detached=quiet\}=\{\}\)\{/,'a quiet request is always detached');
+test('the reader translates a selection without treating it as a historical line',async()=>{
+ const {Reader}=require('../services/reader.cjs');
+ const reader=Object.create(Reader.prototype),requests=[];
+ const translator={
+  hasKey:()=>true,
+  async translate(text,{provider,detached,historical}){
+   requests.push({text,provider,detached,historical});
+   return '选中的词';
+  },
+ };
+ Object.assign(reader,{
+  runtime:{libraryOnly:()=>false},
+  prefs:()=>({provider:'gpt',learnerLanguage:'zh'}),
+  zeroLatencyEnabled:()=>false,
+  loadKeys(){},
+  translator:()=>translator,
+ });
+ const {replies}=await reader.message({
+  type:'lookupTranslate',id:7,args:{text:'その選んだ言葉を使う。',start:2,end:7},
+ });
+ assert.deepStrictEqual(requests,[{text:'選んだ言葉',provider:'gpt',detached:true,historical:false}]);
+ assert.deepStrictEqual(replies,[{
+  method:'lookupDeliver',args:[7,{text:'选中的词',kind:'translation',source:'api',provider:'gpt'},''],
+ }]);
 });
 test('the lookup card asks for and shows 选区翻译 for a drag selection only',()=>{
  const s=read('web/reader/modules/selection.js');

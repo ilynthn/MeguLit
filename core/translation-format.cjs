@@ -24,13 +24,15 @@ function sameSentence(a, b) {
 const kana = /[\p{Script=Hiragana}\p{Script=Katakana}]/gu;
 const han = /\p{Script=Han}/u;
 const bodyOf = text => text.normalize('NFKC').replace(/[\p{P}\p{S}\p{Z}\p{C}]/gu, '');
-const quotes = /「[^」]*」|『[^』]*』|〈[^〉]*〉|《[^》]*》|“[^”]*”|"[^"]*"/g;
+const wordApostrophes = /(?<=\p{Script=Latin})['’](?=\p{Script=Latin})/gu;
+const quotes = /「[^」]*」|『[^』]*』|〈[^〉]*〉|《[^》]*》|“[^”]*”|‘[^’]*’|"[^"]*"|(?<!\p{Script=Latin})'[^']*'(?!\p{Script=Latin})/gu;
 // Kana gives a reliable signal for an echo. Identical kanji-only names and words can be valid in Chinese.
 function untranslatedJapanese(translation, source, target = 'zh') {
  const output = bodyOf(translation), input = bodyOf(source);
  if (!output.match(kana)) return target === 'en' && output === input && han.test(input);
  if (input.match(kana) && sameSentence(output, input)) return true;
- const outside = translation.replace(quotes, '');
+ // An apostrophe in a Latin word (e.g. don't) is not a quotation mark.
+ const outside = translation.replace(wordApostrophes, '').replace(quotes, '');
  const body = bodyOf(/\p{L}/u.test(outside) ? outside : translation);
  const count = (body.match(kana) || []).length;
  const length = [...body].length;

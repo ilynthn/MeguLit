@@ -49,6 +49,31 @@ test('同一句重试后仍是日文时无译文可显示，两次请求共享�
   assert.equal(requests.length, 2);
 });
 
+test('回包校验保留单引号里的日语引用', async () => {
+  const source = '「ありがとう」と彼は囁いた。';
+  for (const [result, learnerLanguage] of [
+    ['他轻声说了句‘ありがとう’。', 'zh'],
+    ["他轻声说了句'ありがとう'。", 'zh'],
+    ["He'd whispered 'ありがとう'.", 'en'],
+  ]) {
+    const { service, requests } = chatFixture(() => [response(result)]);
+    assert.equal(await service.translate(source, { ...deepseek, learnerLanguage }), result);
+    assert.equal(requests.length, 1);
+  }
+});
+
+test('日文回声加上单引号后仍应拦截', async () => {
+  const source = '「ありがとう」と彼は囁いた。';
+  for (const echo of [
+    "'ありがとう'と彼は囁いた。",
+    '‘どうもありがとう’',
+  ]) {
+    const { service, requests } = chatFixture(() => [response(echo)]);
+    assert.equal(await service.translate(source, deepseek), '');
+    assert.equal(requests.length, 2);
+  }
+});
+
 test('免费机翻原样回传时可换线路，后续读取干净的译文', async () => {
   const hosts = [];
   const service = createTranslationService(async (url) => {
