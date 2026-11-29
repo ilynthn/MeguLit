@@ -93,7 +93,12 @@
       inline.setProperty('font-size',base*scale+'px','important');
       return cn.getBoundingClientRect();
      };
-     if(measureAt(1).bottom>limit){
+     const full=measureAt(1);
+     /* Alt+T 文字 → 「译文自动缩小」 off: the user's size stays; a translation past the client is cut there and scrolls */
+     if(full.bottom>limit&&b.galPreferences?.()?.translationAutoShrink===false){
+      const available=Math.floor(limit-full.top);
+      if(available>=(parseFloat(w.getComputedStyle(cn).lineHeight)||base))cap=available;
+     }else if(full.bottom>limit){
       const smallest=measureAt(MIN);
       if(smallest.bottom>limit){
        next=MIN;

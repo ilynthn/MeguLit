@@ -20,7 +20,7 @@ const DOMAINS={
  'placement.dialogueArea':{rect:true,nullable:true},
  'placement.lineOffsetY':{number:[-400,400]},
  'placement.drawWhileBlanking':{bool:true},
- 'placement.translationGrowsDown':{bool:true},'placement.orphanDraw':{bool:true},
+ 'placement.translationGrowsDown':{bool:true},'placement.orphanDraw':{bool:true},'placement.bottomReserveLines':{number:[0,6]},
  'page.effectFrames':{enum:[null,true,false]},
  'page.textPages':{enum:[null,true,false]},
  'page.presentation':{enum:[null,'adv','nvl','mixed'],layer:'version'},
