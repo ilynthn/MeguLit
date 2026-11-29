@@ -1788,5 +1788,6 @@ body.nv-reading-body > .nr-host.nr-fullscreen {
 .nv-discover-book h3 { font-family: var(--t-serif, serif); font-weight: 600; }
 .nr-panel-head b { font-family: var(--t-serif, serif); font-size: 17px; letter-spacing: .04em; }
 .nr-row { border-radius: 10px; }
-.nr-row-idx { color: var(--g-gold, #edb56e); opacity: .8; }
+.nr-row-idx { color: var(--nr-accent-ui, var(--g-gold, #edb56e)); opacity: .85; }
 .nr-row-title { font-family: var(--t-serif, serif); }
+@media (prefers-reduced-motion: reduce) { .nv-discover-book { transition: none; } .nv-discover-book:hover { transform: none; } }
