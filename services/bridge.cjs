@@ -5,7 +5,8 @@ const path=require('node:path');
 const {spawn}=require('node:child_process');
 const crypto=require('node:crypto');
 const store=require('./store.cjs');
-const uiKeys=require('./ui-state-keys.cjs');
+/* loaded when a remembered-settings request needs it, like the other services this file calls */
+const uiKeysModule=()=>require('./ui-state-keys.cjs');
 /* 2026-11-13 every relay call goes through one gate: short GET cache, Retry-After on 429, backoff (services/relay-gate.cjs) */
 require('./relay-gate.cjs').install();
 const root=(process.env.MEGULIT_ROOT||process.env.TOME_FINAL_ROOT)?path.resolve(process.env.MEGULIT_ROOT||process.env.TOME_FINAL_ROOT):path.resolve(__dirname,'..');
@@ -35,10 +36,10 @@ function cleanUiState(values){
   const out={};let total=0;
   if(!values||typeof values!=='object')return out;
   /* the marker is read first and is never counted: a long state must not push it out */
-  if(values[uiKeys.MARK]==='1')out[uiKeys.MARK]='1';
+  if(values[uiKeysModule().MARK]==='1')out[uiKeysModule().MARK]='1';
   const old=new Set(Object.keys(values));
   for(const[key,value]of Object.entries(values)){
-    if(key===uiKeys.MARK||!uiKeys.isStateKey(key)||typeof value!=='string'||value.length>50000)continue;
+    if(key===uiKeysModule().MARK||!uiKeysModule().isStateKey(key)||typeof value!=='string'||value.length>50000)continue;
     /* a renamed key and the old key it was made from are one setting: only one of them counts toward the size limit */
     if(key.startsWith('megulit-')&&(old.has('tomoyo-'+key.slice(8))||old.has('tome-tomoyo-'+key.slice(8)))){out[key]=value;continue;} // @legacy-tomoyo
     total+=value.length;if(total>400000)continue;out[key]=value;
@@ -46,12 +47,12 @@ function cleanUiState(values){
   return out;
 }
 /* what the page gets: the renamed keys are filled from the old ones (see ui-state-keys.cjs) */
-const readUiState=file=>uiKeys.upgradeUiState(cleanUiState(store.readJSON(file,{})));
+const readUiState=file=>uiKeysModule().upgradeUiState(cleanUiState(store.readJSON(file,{})));
 /* the first write that carries renamed keys keeps the file as it was, once, so nothing is lost if the new names ever misbehave */
 function writeUiState(file,values){
   fs.mkdirSync(path.dirname(file),{recursive:true});
   const keep=file+'.pre-megulit';try{if(fs.existsSync(file)&&!fs.existsSync(keep))fs.copyFileSync(file,keep);}catch{}
-  const tmp=file+'.tmp';fs.writeFileSync(tmp,JSON.stringify(uiKeys.upgradeUiState(values),null,2));fs.renameSync(tmp,file);
+  const tmp=file+'.tmp';fs.writeFileSync(tmp,JSON.stringify(uiKeysModule().upgradeUiState(values),null,2));fs.renameSync(tmp,file);
 }
 /* the 新手引导 record: new key first, old key when the new one is not there yet; both are written so an older MeguLit keeps the red dot state */
 const ONBOARDING=['megulit-onboarding','tomoyo-onboarding']; // @legacy-tomoyo
@@ -610,9 +611,9 @@ async function dispatch(request,runtime=null) {
       case 'leaderboard_leave':return await require('./leaderboard.cjs').leave(root);
       case 'save_key':return new(require('./settings.cjs').Settings)(root).saveKey({provider:request.provider,baseUrl:request.baseUrl,apiKey:request.apiKey});
       case 'windows_feature_install':{const feature=neededFeature.get(String(request.id||''))||'DirectPlay';const r=await require('../core/windows-features.cjs').install(feature);neededFeature.delete(String(request.id||''));return r;}
-      case 'ui_state':return uiKeys.upgradeUiState(cleanUiState(store.readJSON(path.join(root,'data','ui-state.json'),store.readJSON(path.join(root,'migration','baseline-20261103','config','ui-state.json')))));
+      case 'ui_state':return uiKeysModule().upgradeUiState(cleanUiState(store.readJSON(path.join(root,'data','ui-state.json'),store.readJSON(path.join(root,'migration','baseline-20261103','config','ui-state.json')))));
       case 'preserve_ui':{
-        const values=cleanUiState(request.values);if(request.megulitKeys!==2)delete values[uiKeys.MARK];writeUiState(path.join(root,'data','ui-state.json'),values);return {keys:Object.keys(values).length};
+        const values=cleanUiState(request.values);if(request.megulitKeys!==2)delete values[uiKeysModule().MARK];writeUiState(path.join(root,'data','ui-state.json'),values);return {keys:Object.keys(values).length};
       }
       /* 2026-11-27 新手引导 again (教程 in the top bar): the reader shows it now if a game is on, else ui-state.json keeps the wish for the next launch */
       case 'onboarding_replay':{
