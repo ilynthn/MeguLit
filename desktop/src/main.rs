@@ -352,6 +352,27 @@ fn animate_home(handle:tauri::AppHandle,ticket:u64,leaving:bool){
     });
 }
 
+fn main_window_zoom(label: &str, zoom: f64) -> Option<f64> {
+    (label == "main").then(|| zoom.clamp(0.85, 1.3))
+}
+
+#[tauri::command]
+fn set_ui_zoom(window: tauri::WebviewWindow, zoom: f64) -> Result<(), String> {
+    if let Some(zoom) = main_window_zoom(window.label(), zoom) {
+        window.set_zoom(zoom).map_err(|error| error.to_string())?;
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+#[test]
+fn ui_zoom_clamps_only_the_main_window() {
+    assert_eq!(main_window_zoom("main", 0.5), Some(0.85));
+    assert_eq!(main_window_zoom("main", 1.15), Some(1.15));
+    assert_eq!(main_window_zoom("main", 2.0), Some(1.3));
+    assert_eq!(main_window_zoom("reader", 1.3), None);
+}
+
 #[tauri::command]
 async fn window_action(action: String, window: tauri::WebviewWindow, state: State<'_, DesktopState>) -> Result<(), String> {
     if (action=="enter_overlay"||window.label()=="reader"&&action=="ready")&&reader_library_only(window.app_handle()).await?{if window.label()=="reader"{window.close().map_err(|e|e.to_string())?;}return Ok(());}
@@ -537,7 +558,7 @@ fn main() {
     let window_memory=window_memory::WindowMemory::new(&root);
     let state = DesktopState { root, exiting: AtomicBool::new(false), headless, main_ready: AtomicBool::new(false), splash,window_memory,reader_background:AtomicBool::new(true),home_transition:home_transition::HomeTransition::default() };
     tauri::Builder::default().manage(state).plugin(tauri_plugin_dialog::init())
-        .invoke_handler(tauri::generate_handler![yui::yui_stage, yui::yui_detail, service, tray_menu::tray_menu_action, window_action, pick_executable, pick_patch_file, pick_image, pick_directories, pick_backup, set_tray_language, reader_open, reader_connect, reader_restart, read_clipboard, moji_login, kanji_go_open, kanji_go_embed, kanji_go_hide, app_exit_for_update, hot_reload])
+        .invoke_handler(tauri::generate_handler![yui::yui_stage, yui::yui_detail, service, tray_menu::tray_menu_action, window_action, set_ui_zoom, pick_executable, pick_patch_file, pick_image, pick_directories, pick_backup, set_tray_language, reader_open, reader_connect, reader_restart, read_clipboard, moji_login, kanji_go_open, kanji_go_embed, kanji_go_hide, app_exit_for_update, hot_reload])
         .setup(move |app| {
             broker::attach(app.handle().clone());
             if !headless{single_instance::watch(app.handle().clone(),app.state::<DesktopState>().root.clone());}

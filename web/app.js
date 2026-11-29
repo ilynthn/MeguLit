@@ -185,7 +185,7 @@ function setAppearance(preferences=model.preferences){
   {const theme=preferences.themeMode||'dark',was=document.documentElement.dataset.theme;document.documentElement.dataset.theme=theme;if(was&&was!==theme&&typeof themeBackground==='function')themeBackground();
    }
   document.documentElement.style.setProperty('--g-bar',/^#[0-9a-f]{6}$/i.test(preferences.barColor||'')?preferences.barColor:'#1a1110');
-  document.documentElement.dataset.glow=preferences.glow===false?'off':'on';document.documentElement.style.setProperty('--home-font-scale',Number(preferences.homeFontScale)||1);
+  document.documentElement.dataset.glow=preferences.glow===false?'off':'on';
    /* 设置 → 界面尺寸（11-30 店主：像 MC 的 UI 尺寸，整个界面一起缩放）：主窗口整页缩放，存储键仍是 homeFontScale */
    {const zoom=Number(preferences.homeFontScale)||1;if(zoom!==appliedUiZoom){appliedUiZoom=zoom;invoke('set_ui_zoom',{zoom}).catch(()=>{});}}
    document.documentElement.style.setProperty('--glow-speed',Number(preferences.glowSpeed)||1);

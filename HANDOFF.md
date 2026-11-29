@@ -44,6 +44,7 @@
 
 | 谁 | 做什么 | issue | 分支 | 开始 | 状态 |
 |---|---|---|---|---|---|
+| Codex | 设置「界面尺寸」：主窗口整体缩放与回归测试 | — | t3/scale-main-window-ui | 11-30 | 本地验证通过，待真机验收 |
 | 魚魚棟 · Claude | 翻译上下文拉长、每部游戏的「游戏档案」（剧本离线生成，翻译只带相关片段，可选模型补全）、按档案自动写独立提示词（不覆盖手写）、本地模型（推荐、llama-server 窗口、实际窗口、Sakura/GalTransl 官方格式、模型名下拉） | — | feat/hardware-advisor、feat/auto-prompt、feat/local-window、feat/sakura-format、feat/local-model-picker、feat/llama-args、feat/memory-complete | 11-29 | #1455 #1458 #1467 已合并；等 CI：#1469 推荐、#1472 自动提示词、#1474 实际窗口、#1475 Sakura 格式、#1478 模型名、#1479 llama-server 窗口；审查中：档案模型补全 |
 | 魚魚棟 · Claude | 剧本行颜色：KiriKiri [font color]、Artemis {"font", color} 整行同色时传到阅读层（游戏没画色时用）；顺带修 tomoyo 改名打断的两个测试 | — | feat/script-line-colors | 11-29 | 等 CI（PR #1488） |
 | 魚魚棟 · Claude（服务器/官网/账号/CI） | api.megulit.com 撞 1027（免费 Workers 每天 10 万次用完）：测试不连线上、缩略图走 R2 公共域名 img.megulit.com、The Seed 少重连、额度用完提示「北京时间 8 点恢复」并停止重试 | — | fix/tests-offline、fix/relay-quota、fix/daily-thumbs、fix/seed-live-quiet | 11-29 | #1432 CI 全绿等合并（CI 查出的偷连已修：测试起的服务订阅 The Seed、排行榜、save_game 查 Seed）；#1431、#1433、#1434 等 #1432 合并后重跑；relay 北京时间 8 点后部署（0043、0044 迁移 + #1435，先问总指挥） |
