@@ -34,12 +34,27 @@ async function cachedChapter(t, body) {
   }
 }
 
-test('一个 ruby 内交错的多个 rt 分别注到自己的基字', async t => {
-  const { paragraphs, ruby } = await cachedChapter(t, '<p>𠮷<ruby>漢<rt>かん</rt>字<rt>じ</rt></ruby>を読む。</p>');
+test('相邻的独立 ruby 分别注到自己的基字', async t => {
+  const { paragraphs, ruby } = await cachedChapter(t, '<p>𠮷<ruby>漢<rt>かん</rt></ruby><ruby>字<rt>じ</rt></ruby>を読む。</p>');
   assert.deepEqual({ paragraphs, ruby }, {
     paragraphs: ['𠮷漢（かん）字（じ）を読む。'],
     ruby: [[[1, 2, 'かん', 6], [6, 7, 'じ', 10]]]
   });
+});
+
+test('同一个 ruby 的多个 rt 保留连续基字，各自的注音只在末尾隐藏合并读音', async t => {
+  const { paragraphs, ruby } = await cachedChapter(t, '<p>𠮷<ruby>漢<rt>かん</rt>字<rt>じ</rt></ruby>を読む。</p>');
+  assert.deepEqual({ paragraphs, ruby }, {
+    paragraphs: ['𠮷漢字（かんじ）を読む。'],
+    ruby: [[[1, 2, 'かん', 2], [2, 3, 'じ', 8]]]
+  });
+});
+
+test('阅读器把逐字注音的漢字保留在同一个点读词里', async t => {
+  const { paragraphs } = await cachedChapter(t, '<p><ruby>漢<rt>かん</rt>字<rt>じ</rt></ruby>を読む。</p>');
+  const segmenter = new Intl.Segmenter('ja', { granularity: 'word' });
+  const words = [...segmenter.segment(paragraphs[0])].filter(({ isWordLike }) => isWordLike).map(({ segment }) => segment);
+  assert.deepEqual(words.filter(word => /[漢字]/u.test(word)), ['漢字']);
 });
 
 test('ruby 内的实体换行不会把内部标记写进缓存', async t => {

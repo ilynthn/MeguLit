@@ -385,7 +385,7 @@ function editionRecords(db, root, rows) {
     }
     const inferred = editions.titleFromChapters(row.title, () => headings.all(row.id));
     return { id: row.id, title: inferred?.title || row.title, author, languages: row.languages,
-      declaredTitle: inferred ? row.title : undefined, seriesVolume: inferred?.seriesVolume,
+      declaredTitle: inferred ? row.title : undefined, seriesName: inferred?.seriesName, seriesVolume: inferred?.seriesVolume,
       format: kindOf(path.extname(row.local_path || '').toLowerCase()), aliases, originalTitle, series: meta?.series,
       isbn: meta?.isbn, sourceIsbn: meta?.sourceIsbn, hash: row.content_hash };
   });

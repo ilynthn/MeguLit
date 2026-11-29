@@ -42,9 +42,9 @@ function resolveHref(base, href) {
 function htmlToBlocks(html) {
   const found = [];
   const annotations = [];
-  const rubyText = (base, reading = '') => {
-    if (!base && !reading) return '';
-    annotations.push({ base, reading });
+  const rubyText = parts => {
+    if (!parts.length) return '';
+    annotations.push(parts);
     return '\u0000RUBY' + (annotations.length - 1) + '\u0000';
   };
   let text = String(html || '')
@@ -62,12 +62,20 @@ function htmlToBlocks(html) {
       const markup = inner.replace(/<rp\b[^>]*>[\s\S]*?<\/rp>/gi, '');
       let cursor = 0;
       let result = '';
+      let parts = [];
       for (const match of markup.matchAll(/<rt\b[^>]*>([\s\S]*?)<\/rt>/gi)) {
         const base = stripTags(markup.slice(cursor, match.index));
-        if (base || cursor === 0) result += rubyText(base, stripTags(match[1]));
+        const reading = stripTags(match[1]);
+        if (base && reading) {
+          parts.push({ base, reading });
+        } else if (base || (cursor === 0 && reading)) {
+          result += rubyText(parts) + rubyText([{ base, reading }]);
+          parts = [];
+        }
         cursor = match.index + match[0].length;
       }
-      return result + rubyText(stripTags(markup.slice(cursor)));
+      const tail = stripTags(markup.slice(cursor));
+      return result + rubyText(parts) + (tail ? rubyText([{ base: tail, reading: '' }]) : '');
     })
     .replace(/<br\s*\/?>/gi, '\n')
     .replace(/<\/(p|div|h[1-6]|li|blockquote|tr|section|article|dd|dt)>/gi, '\n')
@@ -90,14 +98,20 @@ function htmlToBlocks(html) {
     let offset = 0;
     // Decoded ruby text stays outside the paragraph splitter and entity decoder.
     paragraphs.push(line.replace(/\u0000RUBY(\d+)\u0000/g, (match, id, index) => {
-      const { base, reading } = annotations[Number(id)];
+      const parts = annotations[Number(id)];
+      const reading = parts.map(part => part.reading).join('');
       const inline = reading ? '（' + reading + '）' : '';
-      const start = offset + [...line.slice(cursor, index)].length;
-      const end = start + [...base].length;
-      offset = end + [...inline].length;
+      const inlineLength = [...inline].length;
+      offset += [...line.slice(cursor, index)].length;
+      for (const [partIndex, { base, reading }] of parts.entries()) {
+        const end = offset + [...base].length;
+        // Only the last base span hides the combined parenthesized reading.
+        const through = partIndex === parts.length - 1 ? end + inlineLength : end;
+        if (base && reading) spans.push([offset, end, reading, through]);
+        offset = through;
+      }
       cursor = index + match.length;
-      if (base && reading) spans.push([start, end, reading, offset]);
-      return base + inline;
+      return parts.map(part => part.base).join('') + inline;
     }));
     ruby.push(spans);
   }

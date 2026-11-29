@@ -6,7 +6,7 @@ const path = require('node:path');
 const { isMainThread, parentPort, Worker, workerData } = require('node:worker_threads');
 const { languageOf } = require('./editions.cjs');
 
-const version = 4;
+const version = 5;
 const han = /\p{Script=Han}/u;
 const { standard } = require('./forms.cjs');
 
@@ -92,14 +92,12 @@ function paragraphRuns(chapter, preserveBreaks) {
   return runs;
 }
 
-function sentenceSpans(paragraph, segmenter, splitAfterDialogue) {
+function sentenceSpans(paragraph, segmenter) {
   const ranges = enclosedRanges(paragraph);
   const cuts = [...segmenter.segment(paragraph)].map(({ index }) => index);
-  if (splitAfterDialogue) {
-    for (const [start, end] of ranges) {
-      if (dialogueOpen.test(paragraph[start]) && !paragraph.slice(0, start).trim() &&
-          /^\s*[^\s\p{P}]/u.test(paragraph.slice(end))) cuts.push(end);
-    }
+  for (const [start, end] of ranges) {
+    if (dialogueOpen.test(paragraph[start]) && !paragraph.slice(0, start).trim() &&
+        /^\s*[^\s\p{P}]/u.test(paragraph.slice(end))) cuts.push(end);
   }
   const starts = outsideRanges([...new Set(cuts)].sort((a, b) => a - b), ranges);
   return starts.map((start, i) => {
@@ -117,7 +115,7 @@ function units(chapters, locale, counterparts) {
     // Keep matching paragraph layouts addressable. Otherwise join enclosed continuations in both editions.
     const preserveBreaks = chapter.paragraphs.length === counterparts.get(chapter.idx)?.paragraphs.length;
     return paragraphRuns(chapter, preserveBreaks).flatMap(({ text, positions }) => {
-      const spans = sentenceSpans(text, segmenter, translated || positions.length > 1);
+      const spans = sentenceSpans(text, segmenter);
       return spans.flatMap(({ text, index }, i) => {
         if (!text || (translated && editorialHeading.test(text))) return [];
         const normalized = text.normalize('NFKC');

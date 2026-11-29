@@ -41,9 +41,10 @@ function label(value) {
   const decoration = raw.replace(/\.(?:epub|pdf|txt)$/iu, '')
     .replace(/(?:\s*[([](?:電子書籍版|電子版|电子版|電子書籍|文庫版|精校版?|校对版|簡體中文版?|简体中文版?|繁體中文版?|繁体中文版?|中文版|日文版|日语版|日本語版|EPUB|PDF)\s*[)\]])+$/iu, '')
     .replace(/\s+(?:简体中文|繁體中文|繁体中文|中文版|日文版|日本語版)$/u, '').trim();
-  const series = /^.+?(?:系列|シリーズ)\s*[-:]\s*第\s*([零〇一二两兩三四五六七八九十百\d]+(?:\.\d+)?)\s*[巻卷册冊]\s+(.+)$/u.exec(decoration);
-  const seriesVolume = series ? ordinal(series[1]) : null;
-  const title = titleParts(series ? series[2] : decoration).title;
+  const series = /^(.+?)(?:系列|シリーズ)\s*[-:]\s*第\s*([零〇一二两兩三四五六七八九十百\d]+(?:\.\d+)?)\s*[巻卷册冊]\s+(.+)$/u.exec(decoration);
+  const seriesName = series?.[1].trim() || '';
+  const seriesVolume = series ? ordinal(series[2]) : null;
+  const title = titleParts(series ? series[3] : decoration).title;
   const compound = special.test(decoration) || range.test(decoration) ||
     /改訂版|改订版|修訂版|修订版|新装版|完全版|増補版|增订版|增補版|特装版|特裝版|豪華版|豪华版|典藏版/u.test(decoration);
   let part = '';
@@ -59,7 +60,7 @@ function label(value) {
   const numbered = explicit?.[1].trim() ? ordinal(explicit[2] || explicit[3]) : simple.volume != null && simple.volume <= 200 ? simple.volume : null;
   base = explicit?.[1].trim() || (numbered != null ? simple.base : base);
   return { name: base, title, key: key(base), full: key(title), raw: decoration.toLowerCase(),
-    volume: numbered ?? seriesVolume, seriesVolume, part, compound };
+    volume: numbered ?? seriesVolume, seriesName, seriesVolume, part, compound };
 }
 
 const authorKey = value => key(String(value || '').normalize('NFKC').replace(/(?:著|著者|作者|原作)\s*$/u, ''));
@@ -81,8 +82,8 @@ function identifiers(value) {
 // Some EPUBs only name their series and volume in the package metadata.
 function titleFromChapters(value, chapters) {
   const declared = label(value);
-  if (declared.compound || declared.part || declared.volume == null || declared.seriesVolume != null ||
-      !/(?:シリーズ|系列)$/u.test(declared.name)) return null;
+  const series = /^(.*?)(?:シリーズ|系列)$/u.exec(declared.name);
+  if (declared.compound || declared.part || declared.volume == null || declared.seriesVolume != null || !series) return null;
   const headings = new Map();
   let chars = 0;
   for (const chapter of chapters()) {
@@ -97,11 +98,12 @@ function titleFromChapters(value, chapters) {
   }
   const [match] = headings.values();
   return headings.size === 1 && match.count >= 2 && match.chars >= chars * .4
-    ? { title: match.title, seriesVolume: declared.volume } : null;
+    ? { title: match.title, seriesName: series[1].trim(), seriesVolume: declared.volume } : null;
 }
 
 function descriptor(book) {
   const title = label(book.title);
+  title.seriesName ||= book.seriesName || '';
   title.seriesVolume ??= book.seriesVolume ?? null;
   title.volume ??= title.seriesVolume;
   const lang = languageOf(book);
@@ -116,11 +118,13 @@ function sameEdition(a, b) {
   const exactIsbn = a.isbns.some(isbn => b.isbns.includes(isbn));
   if (a.title.volume !== b.title.volume || a.title.part !== b.title.part) return false;
   if (a.title.seriesVolume != null && b.title.seriesVolume != null && a.title.seriesVolume !== b.title.seriesVolume) return false;
+  const translated = japaneseChinese(a.lang, b.lang);
+  const seriesKey = translated ? simplifiedKey : key;
+  if (a.title.seriesName && b.title.seriesName && seriesKey(a.title.seriesName) !== seriesKey(b.title.seriesName)) return false;
   if (a.title.compound || b.title.compound) return exactIsbn && a.title.raw === b.title.raw;
   if (exactIsbn) return true;
   if (!a.lang || !b.lang) return false;
   if (a.sourceIsbn && b.isbns.includes(a.sourceIsbn) || b.sourceIsbn && a.isbns.includes(b.sourceIsbn)) return true;
-  const translated = japaneseChinese(a.lang, b.lang);
   if (!a.author || !b.author || (translated
     ? translatedAuthorKey(a.author) !== translatedAuthorKey(b.author)
     : a.author !== b.author)) return false;

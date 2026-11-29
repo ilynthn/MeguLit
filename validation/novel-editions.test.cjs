@@ -39,6 +39,36 @@ test('系列前缀的卷号区分同名书卡，中文版只配同一卷', async
   assert.deepEqual((await call('novel_detail', { id: 'ja-2' })).editions.map(book => book.id), ['ja-2']);
 });
 
+test('同作者同卷号的不同系列各有自己的书卡', async t => {
+  const { add, call } = shelfFixture(t);
+  add('moon', '月光系列-第1卷 回声');
+  add('stars', '星空系列-第1卷 回声');
+  const { books } = await call('novel_shelf');
+  assert.equal(books.length, 2);
+  assert.deepEqual(books.map(book => book.id).sort(), ['moon', 'stars']);
+});
+
+test('日中同系列的字形归一化后合并，与另一系列分开', async t => {
+  const { add, call } = shelfFixture(t);
+  add('ja', '図書館シリーズ-第1巻 回声');
+  add('zh', '图书馆系列-第1卷 回声', 'zh');
+  add('other', '天文馆系列-第1卷 回声', 'zh');
+  assert.equal((await call('novel_shelf')).books.length, 2);
+  assert.deepEqual((await call('novel_detail', { id: 'other' })).editions.map(book => book.id), ['other']);
+  assert.deepEqual((await call('novel_detail', { id: 'zh' })).editions.map(book => book.id), ['ja', 'zh']);
+});
+
+test('从章名推断卷名时保留原系列，避免合并同名书卡', async t => {
+  const { db, add, call } = shelfFixture(t);
+  add('moon', '月光シリーズ01');
+  add('stars', '星空シリーズ01');
+  const chapter = db.prepare('INSERT INTO novel_chapters (novel_id,idx,title,chars) VALUES (?,?,?,?)');
+  for (const id of ['moon', 'stars']) {
+    for (const index of [0, 1]) chapter.run(id, index, '回声（上）', 1500);
+  }
+  assert.equal((await call('novel_shelf')).books.length, 2);
+});
+
 test('正式卷名附带另一编号时仍比较外层系列卷号', async t => {
   const { add, call } = shelfFixture(t);
   add('ja-1', '月光系列-第1卷 回声 第2巻');
