@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import { mountWebSourceSettings, webMessages } from './novel-web.js';
+import { styleSourceSettings } from './novel-source-look.js';
 
 const messages = {
   zh: {
@@ -453,11 +454,11 @@ function bindWebsiteDiscovery(host, { website, api, w, toast, onImported, onRead
 }
 
 async function mountWebsiteSettings(host, { api, esc, w, toast }) {
-  host.innerHTML = `<h3 class="settings-section-title">${esc(w.websiteTitle)}</h3>
-    <form class="panel" data-website-form>
-      <label class="settings-row"><span class="settings-label">${esc(w.websiteName)}</span><input name="name" maxlength="60"></label>
-      <label class="settings-row"><span class="settings-label">${esc(w.websiteUrl)}</span><input name="url" type="url" autocomplete="off" spellcheck="false" required></label>
-      <label class="settings-row"><span class="settings-label">${esc(w.connection)}</span><select name="mode">
+  host.innerHTML = `<h3 class="ns-title">${esc(w.websiteTitle)}</h3>
+    <form class="ns-card" data-website-form>
+      <label class="ns-row"><span class="ns-label">${esc(w.websiteName)}</span><input name="name" maxlength="60"></label>
+      <label class="ns-row"><span class="ns-label">${esc(w.websiteUrl)}</span><input name="url" type="url" autocomplete="off" spellcheck="false" required></label>
+      <label class="ns-row"><span class="ns-label">${esc(w.connection)}</span><select name="mode">
         ${Object.entries(w.websiteModes).map(([value,label]) => `<option value="${value}">${esc(label)}</option>`).join('')}
       </select></label>
       <button type="submit" class="secondary">${esc(w.websiteAdd)}</button>
@@ -483,7 +484,7 @@ async function mountWebsiteSettings(host, { api, esc, w, toast }) {
   }
 
   function render() {
-    list.innerHTML = sites.map(site => `<details class="nv-website-settings-row"><summary title="${esc(site.url)}">${esc(site.name)}</summary><div class="settings-row"><span class="settings-label">${esc(w.websiteModes[site.mode] || w.websiteModes.system)}</span><div>
+    list.innerHTML = sites.map(site => `<details class="nv-website-ns-row"><summary title="${esc(site.url)}">${esc(site.name)}</summary><div class="ns-row"><span class="ns-label">${esc(w.websiteModes[site.mode] || w.websiteModes.system)}</span><div>
       ${[['authenticate',w.authWebsite],['logout',w.signOut],['open',w.websiteOpen],['edit',w.edit],['remove',w.remove]].map(([action,label]) => `<button type="button" class="secondary" data-website-action="${action}" data-id="${esc(site.id)}">${esc(label)}</button>`).join('')}
     </div></div></details>`).join('');
   }
@@ -526,28 +527,29 @@ async function mountWebsiteSettings(host, { api, esc, w, toast }) {
 export async function mountNovelSourceSettings(host, { api, locale, esc, toast }) {
   const w = discoverMessages(locale);
   const web = webMessages(locale);
-  host.innerHTML = `<h2 class="settings-section-title">${esc(w.settings)}</h2>
+  styleSourceSettings(host);
+  host.innerHTML = `<h2 class="ns-title">${esc(w.settings)}</h2>
     <div data-web-sources-host></div>
-    <form class="panel" data-source-config>
-      <label class="settings-row"><div class="nw-field"><span class="settings-label">${esc(w.site)}</span>
-        <span class="settings-help" data-site-help>${esc(web.siteHelp)}</span></div>
+    <form class="ns-card" data-source-config>
+      <label class="ns-row"><div class="nw-field"><span class="ns-label">${esc(w.site)}</span>
+        <span class="ns-help" data-site-help>${esc(web.siteHelp)}</span></div>
         <input name="origin" type="url" autocomplete="off" spellcheck="false"></label>
-      <label class="settings-row"><span class="settings-label">${esc(w.alternate)}</span>
+      <label class="ns-row"><span class="ns-label">${esc(w.alternate)}</span>
         <input name="alternate" type="url" autocomplete="off" spellcheck="false"></label>
-      <label class="settings-row"><span class="settings-label">${esc(w.connection)}</span>
+      <label class="ns-row"><span class="ns-label">${esc(w.connection)}</span>
         <select name="connection">${Object.entries(w.connections).map(([value,label]) => `<option value="${value}">${esc(label)}</option>`).join('')}</select></label>
-      <label class="settings-row"><div class="nw-field"><span class="settings-label">${esc(w.proxy)}</span>
-        <span class="settings-help" data-proxy-help>${esc(web.proxyHelp)}</span></div>
+      <label class="ns-row"><div class="nw-field"><span class="ns-label">${esc(w.proxy)}</span>
+        <span class="ns-help" data-proxy-help>${esc(web.proxyHelp)}</span></div>
         <input name="proxy" type="url" autocomplete="off" spellcheck="false" placeholder="http://127.0.0.1:7890"></label>
       <button type="submit" class="secondary">${esc(w.save)}</button>
     </form>
     <section data-website-settings></section>
-    <form class="panel" data-source-account hidden>
+    <form class="ns-card" data-source-account hidden>
       <p data-account-status role="status"></p>
-      <label class="settings-row"><span class="settings-label">${esc(w.accountSite)}</span><select name="accountOrigin"></select></label>
-      <label class="settings-row"><span class="settings-label">${esc(w.email)}</span>
+      <label class="ns-row"><span class="ns-label">${esc(w.accountSite)}</span><select name="accountOrigin"></select></label>
+      <label class="ns-row"><span class="ns-label">${esc(w.email)}</span>
         <input name="email" type="email" autocomplete="username" required></label>
-      <label class="settings-row"><span class="settings-label">${esc(w.password)}</span>
+      <label class="ns-row"><span class="ns-label">${esc(w.password)}</span>
         <input name="password" type="password" autocomplete="current-password" required></label>
       <button type="submit" class="secondary">${esc(w.signIn)}</button>
       <button type="button" class="secondary" data-account-check hidden>${esc(w.check)}</button>

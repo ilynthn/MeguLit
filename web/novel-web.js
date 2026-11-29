@@ -108,10 +108,10 @@ const messages = {
 export const webMessages = locale => messages[locale] || messages.zh;
 
 const STYLE = `
-.nw-source{align-items:flex-start}.nw-source-text{flex:1;min-width:0}.nw-source-text .settings-help{margin:4px 0 0;color:var(--muted)}
+.nw-source{align-items:flex-start}.nw-source-text{flex:1;min-width:0}.nw-source-text .ns-help{margin:4px 0 0;color:var(--muted)}
 .nw-source-actions{display:flex;align-items:center;gap:12px;flex-shrink:0}.nw-source-actions label{display:flex;align-items:center;gap:8px;color:var(--muted);font-size:12px}
 .nw-status{margin:6px 0 0;font-size:12px;line-height:1.7;color:var(--muted);white-space:pre-line}
-.nw-field{display:flex;flex-direction:column;align-items:flex-start;text-align:left;gap:4px;min-width:0;flex:1}.nw-field .settings-help{color:var(--muted)}.nw-status[data-state=ok]{color:#8fd1b4}.nw-status[data-state=fail]{color:var(--accent-light)}
+.nw-field{display:flex;flex-direction:column;align-items:flex-start;text-align:left;gap:4px;min-width:0;flex:1}.nw-field .ns-help{color:var(--muted)}.nw-status[data-state=ok]{color:#8fd1b4}.nw-status[data-state=fail]{color:var(--accent-light)}
 .nw-hint{margin:-6px 0 14px;font-size:12px;line-height:1.7;color:var(--muted)}
 .nw-page{max-width:880px;margin:0 auto;padding:4px 4px 48px}.nw-head{display:flex;align-items:center;gap:12px;margin:0 0 18px}.nw-head h1{font-size:22px;margin:0;font-weight:600;min-width:0;overflow-wrap:anywhere}
 .nw-back{display:inline-flex;align-items:center;gap:6px;color:var(--muted);padding:6px 10px;border-radius:10px;background:var(--surface);flex-shrink:0}.nw-back:hover{color:var(--text)}
@@ -175,12 +175,13 @@ export function explain(w, result) {
 export async function mountWebSourceSettings(host, { api, locale, esc, toast }) {
   ensureStyle();
   const w = webMessages(locale);
-  host.innerHTML = `<form class="panel" data-web-sources>
-      <h3 class="panel-title">${esc(w.sources)}</h3>
+  host.innerHTML = `<form class="ns-card" data-web-sources>
+      <h3 class="ns-card-title">${esc(w.sources)}</h3>
       <p class="nw-hint">${esc(w.sourcesHelp)}</p>
-      ${['syosetu', 'linovelib'].map(id => `<div class="settings-row nw-source" data-source="${id}">
-        <div class="nw-source-text"><span class="settings-label">${esc(w[id])}</span>
-          <p class="settings-help">${esc(w[id + 'Help'])}</p><p class="nw-status" data-status role="status"></p></div>
+      ${['syosetu', 'linovelib'].map(id => `<div class="ns-row nw-source" data-source="${id}">
+        <span class="nw-badge" aria-hidden="true">${esc([...w[id]][0])}</span>
+        <div class="nw-source-text"><span class="ns-label">${esc(w[id])}</span>
+          <p class="ns-help">${esc(w[id + 'Help'])}</p><div class="nw-chips" data-chips></div><p class="nw-status" data-status role="status"></p></div>
         <div class="nw-source-actions"><label>${esc(w.enabled)}<input type="checkbox" class="switch" name="${id}" checked></label>
           <button type="button" class="secondary" data-test="${id}">${esc(w.test)}</button></div>
       </div>`).join('')}
@@ -190,9 +191,14 @@ export async function mountWebSourceSettings(host, { api, locale, esc, toast }) 
   const show = state => {
     for (const source of state.sources || []) {
       form.elements[source.id].checked = source.enabled;
-      const routes = source.routes.map(route => `${w.route[route.name]}：${route.state === 'ready' ? '✓' : w.reason[route.state] || route.state}`);
-      const status = statusOf(source.id);
-      if (!status.dataset.state) status.textContent = routes.join(' · ');
+      const chips = form.querySelector(`[data-source="${source.id}"] [data-chips]`);
+      chips.replaceChildren(...source.routes.map(route => {
+        const chip = document.createElement('span');
+        chip.className = 'nw-chip';
+        chip.dataset.ok = route.state === 'ready' ? '1' : '0';
+        chip.textContent = route.state === 'ready' ? w.route[route.name] : `${w.route[route.name]} · ${w.reason[route.state] || route.state}`;
+        return chip;
+      }));
     }
   };
   form.onchange = async event => {
