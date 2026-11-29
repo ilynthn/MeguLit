@@ -136,8 +136,9 @@ case 'library_scan':{this.libraryScans??=new(require('./library-scan.cjs').Libra
    /* 2026-11-29 what the 模型名 field offers for a model on this computer (core/local-models.cjs): MeguLit's own llama-server (Sakura,
       llama.cpp) needs no name and says which file it runs; Ollama, LM Studio or a server of the user's own list theirs */
    case 'local_models':{const provider=String(request.provider||''),baseUrl=String(request.baseUrl||''),llm=this.local(),target=llm.local({provider,baseUrl});
-    if(target){const own=llm.status();if(own.running&&llm.server?.port===target.port)return {managed:true,running:true,loaded:own.model,models:[],reachable:true};
-     if(!(await llm.alive(target.origin)))return {managed:true,running:false,loaded:'',models:[],reachable:false};}
+    if(target){const who=await llm.owner(target);
+     if(who==='megulit')return {managed:true,running:true,loaded:llm.status().model,models:[],reachable:true};
+     if(who==='none')return {managed:true,running:false,loaded:'',models:[],reachable:false};}
     return {managed:false,...await require('../core/local-models.cjs').list(globalThis.fetch,{provider,baseUrl})};}
    case 'model_download':return this.models().download(String(request.id),String(request.source||'hf'));
    case 'pack_status':return this.packs().status();

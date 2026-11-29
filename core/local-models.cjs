@@ -28,7 +28,8 @@ async function list(fetcher,{provider,baseUrl}){
    try{const v=await json(fetcher,origin+'/api/v0/models');const all=(v?.data||[]).filter(m=>!m.type||m.type==='llm'||m.type==='vlm');
     return {local:true,reachable:true,origin,models:names(all),loaded:names(all.filter(m=>m.state==='loaded'))[0]||''};}catch{}
   }
-  const v=await json(fetcher,base+'/models');const models=names(v?.data||v?.models);
+  /* llama-server may give the path it was started with as the id: the file name only (a path can name the Windows user) */
+ const v=await json(fetcher,base+'/models');const models=[...new Set(names(v?.data||v?.models).map(n=>n.split(/[\\/]/).pop()))];
   /* llama-server serves one model: that is the loaded one */
   return {local:true,reachable:true,origin,models,loaded:provider==='lmstudio'?'':models[0]||''};
  }catch{return {local:true,reachable:false,origin,models:[],loaded:''};}

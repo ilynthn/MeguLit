@@ -53,14 +53,23 @@ class LocalLlm{
   let url;try{url=new URL(String(options.baseUrl||'http://127.0.0.1:8080/v1'));}catch{return null;}
   if(!['127.0.0.1','localhost','[::1]'].includes(url.hostname))return null;
   return {provider,port:Number(url.port)||(url.protocol==='https:'?443:80),origin:url.origin,model:String(options.model||'')};}
- async alive(origin){try{const res=await this.fetch(origin+'/health',{signal:AbortSignal.timeout(1500)});return res.ok;}catch{return false;}}
+ async alive(origin){try{const res=await this.fetch(origin+'/health',{redirect:'error',signal:AbortSignal.timeout(1500)});return res.ok;}catch{return false;}}
+ /* 2026-11-29 who serves a local engine's address: 'megulit' (this server runs there), 'user' (something else answers there, on
+    /health or, for servers without it, /v1/models: it is used as it is), or 'none' (MeguLit starts its own there when translating).
+    The one place this is decided: ensure() and the 模型名 field (services/runtime.cjs local_models) both ask it. */
+ async owner(target){
+  if(this.server&&!this.server.exited&&this.server.port===target.port&&await this.alive(target.origin))return 'megulit';
+  if(await this.alive(target.origin))return 'user';
+  try{const res=await this.fetch(target.origin+'/v1/models',{redirect:'error',signal:AbortSignal.timeout(1500)});if(res.ok)return 'user';}catch{}
+  return 'none';
+ }
  pick(target){const installed=this.models.status().models.filter(m=>m.installed);if(!installed.length)return null;
   const named=installed.find(m=>m.id===target.model||m.file===target.model);if(named)return named;
   for(const id of ORDER[target.provider]){const m=installed.find(x=>x.id===id);if(m)return m;}return installed[0];}
  async ensure(options){
   const target=this.local(options);if(!target)return;
   if(this.server&&this.server.port===target.port&&await this.alive(target.origin))return;
-  if(!this.server&&await this.alive(target.origin))return; // the user's own server
+  if(!this.server&&(await this.owner(target))==='user')return; // the user's own server
   if(this.starting)return this.starting;
   /* v1.1.1: the model alone cannot translate. Fetch the pinned runtime in the background and say so, instead of failing
      every line; the next line after the download finishes starts the server. */

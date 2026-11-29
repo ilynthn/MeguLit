@@ -63,7 +63,8 @@ export function configureTranslation({content,form,data,locale,api,esc,toast}){
     picker's), once, from the names it had then. Here it lists the names of the engine or of the local server, and its first and
     last entries say what they mean for a model */
  const pickerLabels={zh:['引擎默认','手动输入'],en:['Engine default','Type a name'],ja:['エンジン既定','手入力']}[locale]||['Engine default','Type a name'];
- function showModels(names,locked=false){
+ let shownNames=[],shownLocked=false;
+ function showModels(names,locked=false){shownNames=names;shownLocked=locked;
   modelList.replaceChildren(...names.map(name=>Object.assign(document.createElement('option'),{value:name})));
   const pick=model.closest('.font-control')?.querySelector('select');if(!pick)return;
   pick.replaceChildren(new Option(pickerLabels[0],''),...names.map(name=>new Option(name,name)),new Option(pickerLabels[1],'__custom__'));
@@ -73,28 +74,34 @@ export function configureTranslation({content,form,data,locale,api,esc,toast}){
  /* 2026-11-29 模型名 for a model on this computer (owner: 「这里不用改模型名吗」, services/runtime.cjs local_models): MeguLit's own
     server needs no name (it runs the model chosen below) and says which file it runs; Ollama / LM Studio list their models, the
     loaded one filled in when the field is empty; a server that does not answer is named with how to start it */
- const modelNote=document.createElement('small');modelNote.className='model-note';/* not settings-help: a second help line shows only on hover, and this is a status */row('model')?.querySelector('.setting-description')?.append(modelNote);
- const mw={zh:{managed:'由 MeguLit 管理，无需填写。',loaded:f=>`当前加载：${f}`,idle:'服务未启动，翻译时会用下面选中的模型自动启动',count:n=>`本地服务有 ${n} 个模型，点输入框可以选`,
+ const modelNote=document.createElement('small');modelNote.className='model-note';modelNote.setAttribute('aria-live','polite');/* not settings-help: a second help line shows only on hover, and this is a status */row('model')?.querySelector('.setting-description')?.append(modelNote);
+ const mw={zh:{managed:'由 MeguLit 管理，无需填写。',loaded:f=>`当前加载：${f}`,idle:'服务未启动，翻译时会用下面选中的模型自动启动',count:n=>`本地服务有 ${n} 个模型，可以在右边选`,
    none:o=>`连不上本地服务（${o}）：${provider.value==='ollama'?'请先打开 Ollama':provider.value==='lmstudio'?'请先打开 LM Studio，并在「Developer」里启动服务器':'请先启动你的本地模型服务'}`},
-  en:{managed:'Managed by MeguLit; nothing to enter. ',loaded:f=>`Loaded now: ${f}`,idle:'The server is not running; it starts with the model chosen below when translating',count:n=>`The local server has ${n} models; click the field to pick one`,
+  en:{managed:'Managed by MeguLit; nothing to enter. ',loaded:f=>`Loaded now: ${f}`,idle:'The server is not running; it starts with the model chosen below when translating',count:n=>`The local server has ${n} models; pick one on the right`,
    none:o=>`Cannot reach the local server (${o}): ${provider.value==='ollama'?'open Ollama first':provider.value==='lmstudio'?'open LM Studio and start its server under Developer':'start your local model server first'}`},
-  ja:{managed:'MeguLit が管理するため入力不要です。',loaded:f=>`読み込み中のモデル：${f}`,idle:'サーバーは停止中です。翻訳時に下で選んだモデルで自動起動します',count:n=>`ローカルサーバーに ${n} 個のモデルがあります。入力欄から選べます`,
+  ja:{managed:'MeguLit が管理するため入力不要です。',loaded:f=>`読み込み中のモデル：${f}`,idle:'サーバーは停止中です。翻訳時に下で選んだモデルで自動起動します',count:n=>`ローカルサーバーに ${n} 個のモデルがあります。右の欄から選べます`,
    none:o=>`ローカルサーバー（${o}）に接続できません：${provider.value==='ollama'?'先に Ollama を起動してください':provider.value==='lmstudio'?'先に LM Studio を開き、Developer でサーバーを起動してください':'先にローカルモデルのサーバーを起動してください'}`}}[locale]||null;
  let modelAsk=0;
  async function localModels(){const ask=++modelAsk,p=provider.value;
-  if(translationKind(p)!=='local'||!mw){model.readOnly=false;modelNote.textContent='';return;}
+  const unlock=()=>{model.readOnly=false;const pick=model.closest('.font-control')?.querySelector('select');if(pick)pick.disabled=false;};
+  if(translationKind(p)!=='local'||!mw){unlock();modelNote.textContent='';return;}
   model.readOnly=false;
   let r=null;try{r=await api('local_models',{provider:p,baseUrl:base.value});}catch{}if(ask!==modelAsk||p!==provider.value)return;
   if(r?.managed){model.readOnly=true;const pick=model.closest('.font-control')?.querySelector('select');if(pick)pick.disabled=true;modelNote.textContent=mw.managed+(r.running&&r.loaded?mw.loaded(r.loaded):mw.idle);return;}
   model.readOnly=false;
-  if(!r?.reachable){let o=base.value;try{o=new URL(base.value).origin;}catch{}modelNote.textContent=mw.none(o);return;}
-  if(!model.value.trim()&&r.loaded){model.value=r.loaded;model.dispatchEvent(new Event('input',{bubbles:true}));}
+  /* an address on another computer is not asked: nothing to say about it */
+  if(r&&r.local===false){unlock();modelNote.textContent='';return;}
+  if(!r?.reachable){unlock();let o=base.value;try{o=new URL(base.value).origin;}catch{}modelNote.textContent=mw.none(o);return;}
+  /* the loaded model into a field that is empty or still holds the engine's default the server does not have */
+  const meta=data.providers?.[p]||{};if(r.loaded&&(!model.value.trim()||(model.value===meta.model&&!r.models.includes(model.value)))){model.value=r.loaded;model.dispatchEvent(new Event('input',{bubbles:true}));}
   showModels(r.models);
   modelNote.textContent=r.loaded?mw.loaded(r.loaded):mw.count(r.models.length);
  }
  let modelTimer;base.addEventListener('input',()=>{clearTimeout(modelTimer);modelTimer=setTimeout(localModels,600);});
  function apply(reset){const meta=data.providers?.[provider.value]||{};if(reset){const draft=drafts.get(provider.value);base.value=draft?.baseUrl??meta.baseUrl??'';
   model.value=draft?.model??meta.model??'';}showModels(Array.isArray(meta.models)?meta.models:[]);
+  /* the first time, the picker is made after this runs (web/settings.js enhanceSelects): fill it once it exists */
+  if(!reset)setTimeout(()=>showModels(shownNames,shownLocked),0);
   base.readOnly=!meta.editable;const isDefault=base.value===(meta.defaultBaseUrl||meta.baseUrl);addressNote.textContent=isDefault?({zh:'默认地址，已自动填写，通常无需修改',en:'Default URL, filled automatically; usually no changes needed',
    ja:'既定の URL を自動入力しています。通常は変更不要です'})[locale]:({zh:'当前使用自定义地址',en:'Using a custom URL',ja:'カスタム URL を使用中'})[locale];const mt=['google','microsoft','bing','deepl',
    'baiduapi','youdaoapi','tencentapi','aliyunapi','caiyunapi','xiaoniu','googleapi','yandexapi'].includes(provider.value);
@@ -130,7 +137,7 @@ export function configureTranslation({content,form,data,locale,api,esc,toast}){
    busy=true;await saveCurrent();}await api(action,{id:button.dataset.id,source:panel.querySelector('[name=download-source]:checked')?.value||'hf'});await refresh();
    }catch(error){toast(w.failed);await refresh();}finally{busy=false;draw();}};
   for(const button of target.querySelectorAll('[data-use]'))button.onclick=async()=>{const id=button.dataset.use,next=id==='qwen3_8b'?'llamacpp':'sakura';provider.value=next;
-   provider.dispatchEvent(new Event('change',{bubbles:true}));model.value=id;model.dispatchEvent(new Event('change',{bubbles:true}));try{await saveCurrent();toast(w.saved);
+   provider.dispatchEvent(new Event('change',{bubbles:true}));model.value=id;showModels(shownNames,shownLocked);model.dispatchEvent(new Event('change',{bubbles:true}));try{await saveCurrent();toast(w.saved);
    }catch{toast(w.failed);}draw();};
  }
  async function saveCurrent(){const values={};for(const field of data.fields.filter(f=>f.scope==='translation')){const input=form.elements.namedItem(field.key);
