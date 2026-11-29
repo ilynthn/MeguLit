@@ -28,6 +28,7 @@ function cleanPreferences(value = {}) {
   if (Number.isFinite(value.memoryTokens)) result.memoryTokens = Math.max(0,Math.min(require('./game-memory.cjs').EXCERPT.maxTokens,Math.round(value.memoryTokens)));
   if (Number.isFinite(value.contextPrice) && value.contextPrice >= 0) result.contextPrice = Math.round(Math.min(1000,value.contextPrice)*100)/100;
   if (typeof value.contextNotice === 'boolean') result.contextNotice = value.contextNotice;
+  if (typeof value.memoryComplete === 'boolean') result.memoryComplete = value.memoryComplete;
   // One bad field must not discard every other saved setting.
   if (typeof value.baseUrl === 'string') try { result.baseUrl = normalizeBase(value.baseUrl); } catch {}
   if (typeof value.model === 'string' && value.model.length < 201 && !/[\r\n]/.test(value.model)) result.model = value.model.trim();

@@ -305,6 +305,25 @@ function createTranslationService(fetcher = fetch, environmentKey = '') {
       if(!response?.ok){if([401,403].includes(response?.status))throw Error('学习模型的 API Key 或模型权限不正确');if([402,429,456].includes(response?.status))throw Error('学习模型额度不足或请求过快');throw Error('学习 API 请求失败：HTTP '+response?.status);}if(typeof result!=='string'||!result.trim())throw Error('学习 API 返回空内容');const value={text:result.trim(),kind:llm?(mode==='summary'?'summary':mode==='gloss'?'gloss':'explanation'):'translation',provider:options.provider,model:options.model||''};lookupCache.set(cacheKey,value);if(lookupCache.size>200)lookupCache.delete(lookupCache.keys().next().value);return value;
     })();lookupPending.set(cacheKey,pending);try{return await pending;}finally{lookupPending.delete(cacheKey);}
   }
-  return { translate, lookup, setKey, hasKey, observeSource, clearContext };
+  /* 2026-11-29 one free-form request to the chosen language model (the game profile completion, core/game-memory-complete.cjs):
+     the reply text and the token counts the service reports. Not Sakura, which only translates. */
+  async function chat(messages, options = {}, { maxTokens = 2000, timeoutMs = 180000 } = {}) {
+    options = resolveOptions(options);
+    if (!isLLM(options.provider) || options.provider === 'sakura') throw Error('CHAT_ENGINE_UNSUPPORTED');
+    const base = normalizeBase(options.baseUrl || 'https://api.openai.com/v1'), engine = ENGINES[options.provider];
+    const model = (options.model || (engine ? engine.model : 'gpt-4.1-mini') || '').trim();
+    if (!model) throw Error('请填写有效的模型名');
+    const apiKey = keyFor(base) || (keyless(options.provider) || isLocalBase(base) ? 'none' : '');
+    if (!apiKey) throw Error('请在翻译设置中填写 API Key 并保存');
+    const official = base === 'https://api.openai.com/v1', deepseek = new URL(base).hostname === 'api.deepseek.com';
+    const response = await fetcher(base + '/chat/completions', { method:'POST', redirect:'error', signal:AbortSignal.timeout(timeoutMs),
+      headers:{ ...(apiKey !== 'none' ? { Authorization:'Bearer ' + apiKey } : {}), 'Content-Type':'application/json' },
+      body:JSON.stringify({ model, messages, ...(OPEN_SAMPLING.has(options.provider) ? { temperature:0.2 } : {}),
+        ...(deepseek ? { max_tokens:maxTokens, thinking:{ type:'disabled' } } : official ? { max_completion_tokens:maxTokens, store:false } : { max_tokens:maxTokens }) }) });
+    if (!response.ok) throw Error('CHAT_HTTP_' + response.status);
+    const body = await response.json();
+    return { text:parseCompletion(body), usage:body?.usage || null, model };
+  }
+  return { translate, lookup, chat, setKey, hasKey, observeSource, clearContext };
 }
 module.exports = { sakuraFamily, sakuraGlossary, normalizeBase, isLocalBase, sendsContext, sendsMemory, localEngine, parseCompletion, resolveOptions, createTranslationService, isKnownProvider };

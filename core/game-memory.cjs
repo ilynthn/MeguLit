@@ -33,17 +33,24 @@ function cleanUser(kind,u){
  }
  return out;
 }
+/* 2026-11-29 what the user's language model filled in (core/game-memory-complete.cjs): kept through rebuilds, under the user's own */
+function cleanModel(m,fields){
+ if(!m||typeof m!=='object')return {};
+ const out={};for(const k of fields)if(typeof m[k]==='string'&&m[k].trim())out[k]=k==='gender'?(['f','m'].includes(m[k])?m[k]:''):text(m[k].trim(),k==='style'?200:60);
+ for(const k of Object.keys(out))if(!out[k])delete out[k];
+ return Object.keys(out).length?{model:{...out,by:text(m.by,80),at:Number(m.at)||0}}:{};
+}
 function calls(v){const out={};if(v&&typeof v==='object'&&!Array.isArray(v))for(const [who,form] of Object.entries(v).slice(0,40))if(text(who,60)&&text(form,60))out[text(who,60)]=text(form,60);return out;}
 function cleanCharacter(c){
  if(!c||typeof c!=='object'||!text(c.id,140))return null;
  return {id:text(c.id,140),name:text(c.name,60),reading:text(c.reading,60),aliases:list(c.aliases,12),zh:text(c.zh,60),gender:['f','m','x'].includes(c.gender)?c.gender:'',
   firstPerson:list(c.firstPerson,4),calls:calls(c.calls),tics:list(c.tics,6),style:text(c.style,400),lines:Number.isSafeInteger(c.lines)?c.lines:0,firstSeen:where(c.firstSeen),
-  from:c.from&&typeof c.from==='object'?Object.fromEntries(Object.entries(c.from).slice(0,12).map(([k,v])=>[text(k,20),text(v,20)])):{},user:cleanUser('characters',c.user)};
+  from:c.from&&typeof c.from==='object'?Object.fromEntries(Object.entries(c.from).slice(0,12).map(([k,v])=>[text(k,20),text(v,20)])):{},user:cleanUser('characters',c.user),...cleanModel(c.model,['zh','gender','style'])};
 }
 function cleanTerm(t){
  if(!t||typeof t!=='object'||!text(t.id,140))return null;
  return {id:text(t.id,140),ja:text(t.ja,60),reading:text(t.reading,60),zh:text(t.zh,60),kind:['name','place','item','term','org','reading',''].includes(t.kind)?t.kind:'',count:Number.isSafeInteger(t.count)?t.count:0,
-  firstSeen:where(t.firstSeen),from:t.from&&typeof t.from==='object'?Object.fromEntries(Object.entries(t.from).slice(0,8).map(([k,v])=>[text(k,20),text(v,20)])):{},user:cleanUser('terms',t.user)};
+  firstSeen:where(t.firstSeen),from:t.from&&typeof t.from==='object'?Object.fromEntries(Object.entries(t.from).slice(0,8).map(([k,v])=>[text(k,20),text(v,20)])):{},user:cleanUser('terms',t.user),...cleanModel(t.model,['zh'])};
 }
 function cleanSynopsis(s){if(!s||typeof s!=='object')return null;return {scene:Number.isSafeInteger(s.scene)?s.scene:0,title:text(s.title,80),text:text(s.text,1200),upTo:Number.isSafeInteger(s.upTo)?s.upTo:0,at:Number(s.at)||0,from:text(s.from,20),user:typeof s.user==='string'?s.user.slice(0,1200):null};}
 /* over the limit, entries the user touched are kept first, then the automatic ones in order */
@@ -91,7 +98,7 @@ function merge(stored,auto){
   for(const e of auto[kind]||[]){
    /* an entry renamed by the build (name:寧々 became vndb:c1 once VNDB was cached) takes the user's edits of its former id */
    let old=before.get(e.id);if(!Object.keys(old?.user||{}).length)for(const id of e.formerIds||[]){const o=before.get(id);if(Object.keys(o?.user||{}).length&&!seen.has(id)){old=o;seen.add(id);break;}}
-   const {formerIds,...rest}=e;seen.add(e.id);merged.push({...rest,user:old?.user||{}});}
+   const {formerIds,...rest}=e;seen.add(e.id);merged.push({...rest,user:old?.user||{},...(old?.model?{model:old.model}:{})});}
   for(const e of stored[kind]||[])if(!seen.has(e.id)&&Object.keys(e.user||{}).length)merged.push(e);
   out[kind]=merged;
  }
@@ -102,7 +109,8 @@ function merge(stored,auto){
 
 /* What readers and translators see: the user's fields over the automatic ones, deleted entries gone. */
 function view(memory){
- const apply=(kind,e)=>{const u=e.user||{};if(u.deleted)return null;const {user,...rest}=e;return {...rest,...u,edited:Object.keys(u).length>0};};
+ /* automatic fields, then what the user's model filled in, then the user's own */
+ const apply=(kind,e)=>{const u=e.user||{};if(u.deleted)return null;const {user,model,...rest}=e;const {by,at,...filled}=model||{};return {...rest,...filled,...u,edited:Object.keys(u).length>0,...(model?{completed:by||true}:{})};};
  return {...memory,characters:(memory.characters||[]).map(e=>apply('characters',e)).filter(Boolean),terms:(memory.terms||[]).map(e=>apply('terms',e)).filter(Boolean),
   synopsis:(memory.synopsis||[]).map(s=>s.user!=null?{...s,text:s.user,edited:true}:s)};
 }

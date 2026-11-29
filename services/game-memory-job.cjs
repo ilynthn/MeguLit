@@ -51,16 +51,40 @@ function run(job,{log=()=>{}}={}){
  });
 }
 
+/* 2026-11-29 the profile completed by the user's own language model (core/game-memory-complete.cjs), when the user turned it on
+   (用翻译模型完善游戏档案, off by default) and translates with a chat model: once per script version and engine, after the build */
+async function complete(reader,{key,exe,gameId},{log=()=>{},indexOf=null}={}){
+ const prefs=reader.prefs?.()||{};if(prefs.memoryComplete!==true)return null;
+ const providers=require('../core/providers.cjs');let options;try{options=providers.resolveOptions(prefs);}catch{return null;}
+ if(!providers.sendsMemory(options.provider)||reader.workKey!==key)return null;
+ const memory=require('../core/game-memory.cjs'),done=require('../core/game-memory-complete.cjs'),ot=require('./original-text.cjs');
+ const stored=memory.load(reader.root,key),by=options.provider+':'+(options.model||''),stamp=[stored.sources?.build?.index||'',stored.sources?.build?.vndb||''].join('|');
+ if(stored.sources?.model?.by===by&&stored.sources.model.stamp===stamp)return null;
+ let index=null;try{if(indexOf)index=indexOf();else{const file=exe?ot.scriptIndexFile(reader.root,exe,gameId):null;if(file)index=ot.readIndex(file);}}catch{}
+ const prep=done.prepare(memory.view(stored),index);if(!prep)return null;
+ if(providers.localEngine(options.provider,options.baseUrl))await reader.localReady?.(options,null,()=>reader.workKey===key);
+ if(reader.workKey!==key)return null;
+ const started=Date.now();
+ const reply=await reader.translator().chat(done.messages(prep,{lang:prefs.learnerLanguage==='en'?'en':'zh'}),options,{maxTokens:done.LIMITS.maxTokens});
+ const result=done.parse(reply.text,prep);
+ if(!result){log('game memory: completion by '+by+' gave no usable answer');return null;}
+ const saved=done.apply(reader.root,key,result,{by,stamp});
+ log('game memory: completed by '+by+' in '+(Date.now()-started)+' ms'+(reply.usage?' tokens in '+(reply.usage.prompt_tokens??'?')+' out '+(reply.usage.completion_tokens??'?'):''));
+ return saved;
+}
+
 function cancel(reader){if(reader?.gameMemoryTimer){clearTimeout(reader.gameMemoryTimer);reader.gameMemoryTimer=null;}}
 /* called when a game is bound (services/reader.cjs): one build per binding, dropped when the game changes or the reader stops first */
-function schedule(reader,{key,exe,game},{delay=DELAY,build=run}={}){
+function schedule(reader,{key,exe,game},{delay=DELAY,build=run,completeWith=complete}={}){
  cancel(reader);if(!key||!reader?.root)return;
  const {vndbId,titles}=require('../core/name-reading.cjs').gameVndb(game);
  const log=line=>{try{reader.runtime?.log?.(line);}catch{}};
  reader.gameMemoryTimer=setTimeout(()=>{reader.gameMemoryTimer=null;if(reader.workKey!==key)return;
-  build({root:reader.root,key,exe,gameId:game?.id||null,vndbId,titles,title:{ja:String(game?.title||'')}},{log}).then(value=>{if(value&&reader.workKey===key)try{reader.emit?.('reader-event',{type:'gameMemory',key,characters:value.characters.length,terms:value.terms.length});}catch{}
+  build({root:reader.root,key,exe,gameId:game?.id||null,vndbId,titles,title:{ja:String(game?.title||'')}},{log}).then(async value=>{if(value&&reader.workKey===key)try{reader.emit?.('reader-event',{type:'gameMemory',key,characters:value.characters.length,terms:value.terms.length});}catch{}
    /* the per-game prompt written from it, or offered (core/game-prompt.cjs) */
-   try{reader.applyGamePrompt?.(key);}catch(error){log('game prompt: '+error.message);}});
+   try{reader.applyGamePrompt?.(key);}catch(error){log('game prompt: '+error.message);}
+   /* then the user's model, when turned on (the per-game prompt, when written from the profile, follows it) */
+   try{if(value&&reader.workKey===key&&await completeWith(reader,{key,exe,gameId:game?.id||null},{log}))reader.applyGamePrompt?.(key);}catch(error){log('game memory: completion failed: '+error.message);}});
  },delay);
  reader.gameMemoryTimer.unref?.();
 }
@@ -69,4 +93,4 @@ if(!isMainThread&&workerData&&parentPort){
  try{parentPort.postMessage({ok:true,value:computeNow(workerData)});}catch(error){parentPort.postMessage({ok:false,error:String(error?.message||error)});}
 }
 
-module.exports={schedule,cancel,run,runNow,computeNow,commitNow,BUILDER,DELAY};
+module.exports={schedule,cancel,run,runNow,computeNow,commitNow,complete,BUILDER,DELAY};

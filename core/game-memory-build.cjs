@@ -185,4 +185,4 @@ function build({lines=[],who=null,sizes=null,ruby=null,vndbCharacters=[],title={
   sources:{script:{lines:lines.length,scenes:Array.isArray(sizes)?sizes.length:0,speakers:given?'script':inferred?'text':''}}};
 }
 
-module.exports={build,inferSpeakers,firstPersons,tics,endings,PRONOUNS,MAX_CHARACTERS,MAX_TERMS};
+module.exports={build,inferSpeakers,speakerLabel,firstPersons,tics,endings,PRONOUNS,MAX_CHARACTERS,MAX_TERMS};
