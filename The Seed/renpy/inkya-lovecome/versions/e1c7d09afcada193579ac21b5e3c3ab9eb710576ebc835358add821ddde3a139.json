@@ -1,0 +1,34 @@
+{
+ "schema": "megulit.game-diff",
+ "version": 1,
+ "key": "e1c7d09afcada193579ac21b5e3c3ab9eb710576ebc835358add821ddde3a139",
+ "layer": "version",
+ "source": "official",
+ "settings": {
+  "source": {
+   "artemisQuoteSpans": false,
+   "autoSelectSkip": []
+  },
+  "draw": {
+   "advhdInput": false,
+   "cmvsInput": false,
+   "fvpInput": false,
+   "minoriInput": false,
+   "spikechunsoftInput": false,
+   "kemcoSprites": false,
+   "embed": false,
+   "embedTranslation": true,
+   "viaRoles": []
+  }
+ },
+ "exe": "inlovedx.exe",
+ "engine": "renpy",
+ "app": "diff-maker/5",
+ "issuedAt": "",
+ "prints": {
+  "exe": "e1c7d09afcada193579ac21b5e3c3ab9eb710576ebc835358add821ddde3a139",
+  "head": "6d683e23f1e2570b7b7a927c91a8354dbd54342df568d59c908ae791b7e2fccf",
+  "pe": "0.0.0.0@00000000"
+ },
+ "rev": 1
+}
