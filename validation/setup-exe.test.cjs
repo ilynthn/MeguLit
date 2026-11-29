@@ -25,7 +25,7 @@ test('the installer embeds the exact update ZIP and runs its setup in disposable
   const exe = path.join(temp, 'installer.exe');
   const ps = (args, extraEnv = {}) => execFileSync('powershell.exe', [
     '-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', ...args,
-  ], { cwd: repo, env: { ...process.env, ...extraEnv }, encoding: 'utf8' });
+  ], { cwd: repo, env: { ...process.env, ...extraEnv }, encoding: 'utf8', windowsHide: true });
   ps(['-Command', [
     'Add-Type -AssemblyName System.IO.Compression,System.IO.Compression.FileSystem',
     '$zip = [IO.Compression.ZipFile]::Open($env:FIXTURE_ZIP, "Create")',
@@ -45,7 +45,7 @@ test('the installer embeds the exact update ZIP and runs its setup in disposable
     '/reference:System.Windows.Forms.dll', '/reference:System.IO.Compression.dll',
     '/reference:System.IO.Compression.FileSystem.dll',
     path.join(repo, 'setup', 'SetupLauncher.cs'), path.join(__dirname, 'helpers', 'SetupLauncherTest.cs'),
-  ], { cwd: repo, encoding: 'utf8' });
-  execFileSync(harness, [zip, temp], { encoding: 'utf8', timeout: 15000 });
+  ], { cwd: repo, encoding: 'utf8', windowsHide: true });
+  execFileSync(harness, [zip, temp], { encoding: 'utf8', timeout: 15000, windowsHide: true });
   assert.equal(ps(['-File', path.join(__dirname, 'helpers', 'setup-exe-target.ps1'), '-Work', temp]).trim(), 'verified');
 });
