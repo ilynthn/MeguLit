@@ -111,7 +111,7 @@ const MODES=['ja','tr','bi'];
 export function trReason(e,w){const m=String(e?.message||e||'');const code=Object.keys(w.trWhy).find(k=>k!=='other'&&m.includes(k))||(/fetch failed|ENOTFOUND|ECONN|NETWORK/i.test(m)?'NETWORK':/TIMEOUT|aborted/i.test(m)?'TIMEOUT':/HTTP_429/.test(m)?'TRANSLATION_HTTP_429':'other');return w.trWhy[code];}
 function defs(v){if(Array.isArray(v))return v.map(defs).filter(Boolean).join('；');if(v&&typeof v==='object')return Object.values(v).map(defs).filter(Boolean).join('；');const t=String(v??'');if(/^[\[{]/.test(t.trim()))try{return defs(JSON.parse(t));}catch{}return t;}
 /* tokens carry a reading only when the dictionary settled it; ruby is drawn over kanji runs only */
-export function paragraphHTML(p,esc){return p.tokens?.length?p.tokens.map(t=>/^[\s\p{P}\p{S}]+$/u.test(t.s)?esc(t.s):`<span class="rd-t" data-b="${esc(t.b)}" data-r="${esc(t.r||'')}">${rubyHTML(t.s,t.r,esc)}</span>`).join(''):esc(p.text);}
+export function paragraphHTML(p,esc,showReading=true){return p.tokens?.length?p.tokens.map(t=>/^[\s\p{P}\p{S}]+$/u.test(t.s)?esc(t.s):`<span class="rd-t" data-b="${esc(t.b)}" data-r="${esc(t.r||'')}">${showReading?rubyHTML(t.s,t.r,esc):esc(t.s)}</span>`).join(''):esc(p.text);}
 export function readerShell(item,w,esc){return `<div class="rd" role="dialog" aria-modal="true" aria-label="${esc(item.title)}"><div class="rd-scrim" data-rd-close></div><section class="rd-sheet"><header class="rd-bar"><span class="rd-src">${esc(item.source)}</span><div class="rd-modes" role="tablist">${MODES.map(m=>`<button type="button" role="tab" data-rd-mode="${m}" aria-selected="${m==='ja'}">${w[{ja:'rdJa',tr:'rdTr',bi:'rdBi'}[m]]}</button>`).join('')}<span class="rd-mode-ink" aria-hidden="true"></span></div><span class="rd-bar-end"><button type="button" class="rd-link" data-rd-orig>${w.rdOrig}</button><button type="button" class="dl-icon rd-x" data-rd-close aria-label="${w.rdClose}" title="${w.rdClose}"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 3l10 10M13 3L3 13" stroke="currentColor" stroke-width="1.4"/></svg></button></span></header><article class="rd-body"><h1>${esc(item.title)}</h1><p class="rd-meta">${esc(item.source)}${item.date?' · '+esc(new Date(item.date).toLocaleString()):''}<span class="rd-via"></span></p><p class="rd-hint">${w.rdHint}</p><div class="rd-text" data-mode="ja"><p class="rd-wait">${w.rdLoading}</p></div></article><div class="rd-pop" hidden></div></section></div>`;}
 /* dismissed for this run of the app only */
 let mtHidden=false;
@@ -125,8 +125,9 @@ export function selectionText(sel){
 /* 点读与拖选查词：点 .rd-t 词或拖选一段（40 字以内）弹出 .rd-pop 词典卡，可加进 Anki、跳到完整查词。
    日报阅读器和文库的日中对照阅读（web/novel-web.js）共用这一份。sheet 是 pop 的定位容器（position:relative 或滚动容器），
    sentenceOf(node) 给出这个词所在的整句，source 是 Anki 卡片上记的出处 {link,title}。 */
-export function bindLookup({text,sheet,pop,api,locale,esc,toast,lookup,sentenceOf,source,onMore}){
+export function bindLookup({text,heading,sheet,pop,api,locale,esc,toast,lookup,sentenceOf,source,onMore}){
  const w=W[locale]||W.zh;let popTicket=0;
+ const areas=heading?[heading,text]:[text];
   const show=async(query,rect,sentence)=>{
   query=query.trim().slice(0,40);if(!query)return;const ticket=++popTicket,box=sheet.getBoundingClientRect();
   pop.hidden=false;pop.style.left=Math.max(12,Math.min(rect.left-box.left,box.width-344))+'px';pop.style.top=(rect.bottom-box.top+sheet.scrollTop+10)+'px';
@@ -143,16 +144,17 @@ export function bindLookup({text,sheet,pop,api,locale,esc,toast,lookup,sentenceO
   const add=pop.querySelector('[data-rd-anki]');if(first)add.onclick=async()=>{add.disabled=true;try{await api('daily_anki',{term:first.spelling||query,reading,meaning:defs(first.definition).slice(0,2000),sentence,link:source?.link||'',title:source?.title||''});toast?.(w.rdAnkiOk);add.textContent='✓ megulit_news';}catch(e){add.disabled=false;toast?.(w.rdAnkiFail+String(e?.message||e).replace(/^Error:\s*/,''));}};
  };
 
- text.addEventListener('mouseup',e=>{const sel=getSelection(),picked=selectionText(sel);
-  if(picked&&picked.length<=40&&text.contains(sel.anchorNode)){show(picked,sel.getRangeAt(0).getBoundingClientRect(),sentenceOf(sel.anchorNode.parentElement));return;}
-  const t=e.target.closest('.rd-t');if(t){text.querySelectorAll('.rd-t.on').forEach(x=>x.classList.remove('on'));t.classList.add('on');show(t.dataset.b||t.textContent,t.getBoundingClientRect(),sentenceOf(t));}});
- sheet.addEventListener('mousedown',e=>{if(!pop.contains(e.target)&&!text.contains(e.target))pop.hidden=true;});
+ const onLookup=e=>{const sel=getSelection(),picked=selectionText(sel),area=e.currentTarget;
+  if(picked&&picked.length<=40&&area.contains(sel.anchorNode)){show(picked,sel.getRangeAt(0).getBoundingClientRect(),sentenceOf(sel.anchorNode.parentElement));return;}
+  const t=e.target.closest('.rd-t');if(t){areas.forEach(a=>a.querySelectorAll('.rd-t.on').forEach(x=>x.classList.remove('on')));t.classList.add('on');show(t.dataset.b||t.textContent,t.getBoundingClientRect(),sentenceOf(t));}};
+ areas.forEach(area=>area.addEventListener('mouseup',onLookup));
+ sheet.addEventListener('mousedown',e=>{if(!pop.contains(e.target)&&!areas.some(area=>area.contains(e.target)))pop.hidden=true;});
  return {hide:()=>{pop.hidden=true;}};
 }
 export function openReader(item,{api,locale,esc,toast,lookup,openSettings}){
  const w=W[locale]||W.zh,host=document.createElement('div');host.innerHTML=readerShell(item,w,esc);const root=host.firstElementChild;document.body.appendChild(root);
  requestAnimationFrame(()=>root.classList.add('rd-on'));
- const sheet=root.querySelector('.rd-sheet'),text=root.querySelector('.rd-text'),pop=root.querySelector('.rd-pop');let data=null,tr=null,mode='ja',popTicket=0,machine=false;
+ const sheet=root.querySelector('.rd-sheet'),text=root.querySelector('.rd-text'),heading=root.querySelector('.rd-body h1'),pop=root.querySelector('.rd-pop');let data=null,tr=null,mode='ja',popTicket=0,machine=false;
  const key=e=>{if(e.key==='Escape'){if(!pop.hidden)pop.hidden=true;else close();}};
  const close=()=>{root.classList.remove('rd-on');document.removeEventListener('keydown',key);setTimeout(()=>root.remove(),280);};
  document.addEventListener('keydown',key);
@@ -173,9 +175,11 @@ export function openReader(item,{api,locale,esc,toast,lookup,openSettings}){
  };
  text.addEventListener('click',e=>{if(e.target.closest('[data-rd-mt-x]')){mtHidden=true;e.target.closest('.rd-mt').remove();}else if(e.target.closest('[data-rd-mt-go]')){close();openSettings?.('translation');}});
  root.querySelectorAll('[data-rd-mode]').forEach(b=>b.onclick=()=>{if(b.dataset.rdMode===mode)return;setMode(b.dataset.rdMode);needTr();text.classList.add('rd-swap');setTimeout(()=>{paint();text.classList.remove('rd-swap');},140);});
- const sentenceOf=node=>{const i=Number(node?.closest?.('.rd-p')?.dataset.i);return data?.paragraphs[i]?.text||'';};
- bindLookup({text,sheet,pop,api,locale,esc,toast,lookup,sentenceOf,source:item,onMore:close});
+ const sentenceOf=node=>{if(heading.contains(node))return item.title;const i=Number(node?.closest?.('.rd-p')?.dataset.i);return data?.paragraphs[i]?.text||'';};
+ bindLookup({text,heading,sheet,pop,api,locale,esc,toast,lookup,sentenceOf,source:item,onMore:close});
  const failed=()=>{text.innerHTML=`<p class="rd-wait">${w.rdFail}</p><button type="button" class="dl-btn" data-rd-orig2>${w.rdOrig}</button>`;text.querySelector('[data-rd-orig2]').onclick=()=>api('daily_open',{url:item.link}).catch(()=>{});};
- api('daily_article',{link:item.link}).then(r=>{if(!root.isConnected)return;if(r?.state!=='ok'||!r.paragraphs?.length)return failed();data=r;root.querySelector('.rd-via').textContent=' · '+(w.rdVia[r.via]||'');paint();needTr();}).catch(()=>{if(root.isConnected)failed();});
+ api('daily_article',{link:item.link}).then(r=>{if(!root.isConnected)return;if(r?.state!=='ok'||!r.paragraphs?.length)return failed();data=r;
+  if(r.heading?.text===item.title&&r.heading.tokens?.length)heading.innerHTML=paragraphHTML(r.heading,esc,false);
+  root.querySelector('.rd-via').textContent=' · '+(w.rdVia[r.via]||'');paint();needTr();}).catch(()=>{if(root.isConnected)failed();});
  return {close};
 }

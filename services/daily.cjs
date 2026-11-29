@@ -126,7 +126,8 @@ words=w.state==='ok'?cleanWords(w.data,db):null;
     out (the calls go on and fill the cache for the next visit). */
  if(bare.length){const glossing=translateList(root,options.runtime,bare.map(w=>w.term),'zh-CN',options).then(r=>{bare.forEach((w,i)=>{const t=String(r.texts[i]||'').trim();if(t&&t!==w.term){w.gloss=t.slice(0,30);w.glossFrom='mt';}});}).catch(()=>{});let timer;await Promise.race([glossing,new Promise(r=>{timer=setTimeout(r,options.glossBudget??GLOSS_BUDGET);})]);clearTimeout(timer);}
  for(const n of news?.items||[])if(n.fulltext)fulltext.add(n.link);
- for(const u of [...(news?.items||[]).map(x=>x.link),...(words?.words||[]).map(x=>x.url)])if(u&&u.startsWith('https:'))shown.add(u);
+ for(const n of news?.items||[])if(n.link.startsWith('https:'))shown.set(n.link,n.title);
+ for(const w of words?.words||[])if(w.url?.startsWith('https:')&&!shown.has(w.url))shown.set(w.url,'');
  return {state,error:state==='error'?n.error||w.error:undefined,news,words};
 }
 /* E415 thumbnails: cached in data/cache/daily-img for KEEP_DAYS, then fetched again from the relay.
@@ -157,7 +158,7 @@ async function thumbnails(root,base,items,fetcher){pruneImages(root);const want=
  const jobs=items.map(async(n,i)=>{if(!want[i])return;const url=n.imageUrl;delete n.imageUrl;const img=await thumbnail(root,base,want[i],fetcher,url).catch(()=>'');n.image=img;});
  let timer;await Promise.race([Promise.all(jobs),new Promise(r=>{timer=setTimeout(r,THUMB_BUDGET);timer.unref?.();})]);clearTimeout(timer);}
 /* only links the page was just given (news articles and hot-word headlines) open in the browser */
-const shown=new Set();
+const shown=new Map();
 function canOpen(url){return shown.has(String(url||''));}
 
 /* ---- E415 reader: article text, translation, Anki ------------------------------------------------------------- */
@@ -194,6 +195,7 @@ async function paragraphTokens(runtime,texts){
 }
 async function article(root,link,options={}){
  if(!canOpen(link))throw Error('URL_NOT_ALLOWED');
+ const headingText=shown.get(link);
  const dir=artDir(root),file=dir&&path.join(dir,hash(link)+'.json');
  let body=null;
  if(file)try{const st=fs.statSync(file);if(Date.now()-st.mtimeMs<KEEP_DAYS*864e5)body=JSON.parse(fs.readFileSync(file,'utf8'));}catch{}
@@ -203,8 +205,8 @@ async function article(root,link,options={}){
   if(!body)return {state:'error',link};
   if(file)try{fs.mkdirSync(dir,{recursive:true});fs.writeFileSync(file,JSON.stringify(body));for(const n of fs.readdirSync(dir)){const f=path.join(dir,n);if(Date.now()-fs.statSync(f).mtimeMs>KEEP_DAYS*864e5)fs.rmSync(f,{force:true});}}catch{}
  }
- const paragraphs=await paragraphTokens(options.runtime,body.paragraphs);
- return {state:'ok',link,title:body.title,via:body.via,paragraphs};
+ const [heading,...paragraphs]=await paragraphTokens(options.runtime,[headingText||body.title||'',...body.paragraphs]);
+ return {state:'ok',link,title:body.title,heading,via:body.via,paragraphs};
 }
 function splitParagraph(text,limit){
  const parts=[];

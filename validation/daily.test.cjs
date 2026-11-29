@@ -37,8 +37,9 @@ test('long article paragraphs keep their full dictionary tokens',async()=>{
  }};
  const opts={env:{MEGULIT_RELAY_BASE:'https://relay.test'},fetch,runtime:{learning:()=>learning}};
  await daily.view('',null,opts);
- const [p]=(await daily.article('',url,opts)).paragraphs;
- assert.deepEqual(chunks,['日'.repeat(3999),'🌸本語']);
+ const {heading,paragraphs:[p]}=await daily.article('',url,opts);
+ assert.deepEqual(chunks,['Fixture','日'.repeat(3999),'🌸本語']);
+ assert.equal(heading.tokens[0].s,'Fixture');
  assert.equal(p.tokens.map(t=>t.s).join(''),text);
  assert.ok(p.tokens.every(t=>t.r==='ご'));
 });
