@@ -179,7 +179,12 @@ function createMonument({api,locale,esc=s=>String(s??''),toast=()=>{}}){
  function updateChrome(){const L=state.layout,n=state.total;
   $('.tm-count').textContent=(state.month?t.monthCount(t.ym(state.month),n):n?t.count(n):'')+(state.stale?(n?' · ':'')+t.cachedNote:'');
   const first=L?.entries[0]?.item,last=L?.entries[L.entries.length-1]?.item;
-  $('.tm-range').textContent=first?t.range(first.torchNo,last.torchNo):'';
+  /* positions are counted from 1 by the names actually on the monument: the relay's torchNo can start at 0 and skip numbers, so it is not shown.
+     Once the first name is loaded, the position is its place in the list; otherwise (jumped into the middle) the relay number is the best guess, never past the total */
+  const place=item=>{const i=state.items.indexOf(item);return state.atStart&&i>=0?i+1:Math.max(1,Math.min(item.torchNo,state.total||item.torchNo));};
+  let from=first?place(first):0,to=first?from+L.entries.length-1:0;
+  if(first&&state.total&&to>state.total){to=state.total;from=Math.max(1,to-L.entries.length+1);}
+  $('.tm-range').textContent=first?t.range(from,to):'';
   $('.tm-pager').hidden=!first;
   $('.tm-prev').disabled=!state.off&&state.atStart;$('.tm-next').disabled=!(L&&state.off+L.entries.length<state.items.length)&&!state.next;
   const q=scene?.tier||tier;const qb=$('.tm-quality');qb.textContent=t.quality[q];qb.setAttribute('aria-pressed',String(q==='low'));}

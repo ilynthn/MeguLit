@@ -186,7 +186,7 @@ test('late search and jump replies cannot toast or change the roster after a new
  f.search.resolve({ok:false});
  f.jump.resolve({ok:true,total:1,items:[{torchNo:100,name:'Late'}]});
  await flush();
- assert.match(f.nodes.get('.tm-range').textContent,/0/);
+ assert.equal(f.nodes.get('.tm-range').textContent,'#1–1');
  assert.deepEqual(f.notes,[]);
  assert.equal(f.paints,paints);
  assert.equal(f.nodes.get('.tm-status').hidden,true);
@@ -314,5 +314,13 @@ test('a cached roster is shown at once and replaced quietly once the relay answe
  /* nothing more is asked once the relay answered */
  await new Promise(resolve=>setTimeout(resolve,400));
  assert.equal(f.calls.filter(call=>call==='torch_page').length,3);
+ f.close();
+});
+
+test('the range counts the names on the monument from 1, not the relay numbers that start at 0 and skip',async()=>{
+ const f=fixture(),opening=f.open();
+ resolveAssets(f);f.page.resolve({ok:true,items:[{torchNo:0,name:'A'},{torchNo:90,name:'B'},{torchNo:210,name:'C'}],total:3});
+ await opening;f.ready();await flush();
+ assert.equal(f.nodes.get('.tm-range').textContent,'#1–3');
  f.close();
 });
