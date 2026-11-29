@@ -81,7 +81,8 @@ const travelled=w=>{const m=movers(w);return m.length>=2&&m.at(-1).t-m[0].t>=100
 const describe=w=>{const m=movers(w);return `${w.length} samples, ${m.length} with movement, over ${m.length?Math.round(m.at(-1).t-m[0].t):0} ms`;};
 // An empty library on screen: three or more painted frames in a row without a visible cover (about 50 ms at 60 fps; counting
 // frames rather than milliseconds keeps a slow runner's long gaps between frames from reading as an empty library).
-const emptyRun=w=>{const first=w.findIndex(f=>f.n>0);let run=[],worst=[];for(const f of w.slice(Math.max(0,first))){if(f.n===0)run.push(f);else run=[];if(run.length>worst.length)worst=[...run];}
+// With `fromStart` the first sample counts too: a switch starts with covers on screen, so a blank first sample is the cut itself.
+const emptyRun=(w,fromStart=false)=>{const first=fromStart?0:w.findIndex(f=>f.n>0);let run=[],worst=[];for(const f of w.slice(Math.max(0,first))){if(f.n===0)run.push(f);else run=[];if(run.length>worst.length)worst=[...run];}
  return {frames:worst.length,ms:worst.length?Math.round(worst.at(-1).t-worst[0].t):0};};
 test('switching views never paints a frame without covers, and the list and the wall arrive in motion', {timeout:180000}, async t=>{
  // Enough games that the render takes a few frames, as on a real library: that is when an empty frame shows.
@@ -99,7 +100,7 @@ test('switching views never paints a frame without covers, and the list and the 
    const bar0=await evaluate(BAR);frames.length=0;const started=Date.now();
    await evaluate(`(async()=>{const motion=await import('/library-switch-motion.js'),end=performance.now()+5000;document.querySelector('.library-wall-toggle').click();
     while(!motion.isBusy()){if(performance.now()>end)throw Error('switch did not start');await new Promise(requestAnimationFrame);}})()`);
-   await wait(settled);const ended=Date.now();await sleep(300);await send('Page.stopScreencast');
+   await wait(settled);await sleep(300);await send('Page.stopScreencast');
    const bar1=await evaluate(BAR),mask={left:Math.min(bar0.left,bar1.left)-24,right:Math.max(bar0.right,bar1.right)+24,top:Math.min(bar0.top,bar1.top)-24,bottom:Math.max(bar0.bottom,bar1.bottom)+24};
    assert.equal(await evaluate("document.querySelector('.library-wall-toggle').dataset.view"),view);
    // The first screencast frame after a start can be an empty placeholder; the check begins at the first frame with covers.
@@ -126,7 +127,7 @@ test('switching views never paints a frame without covers, and the list and the 
   await evaluate(WATCH("document.querySelector('.library-wall-toggle').click()",1600));
   await wait(settled);await sleep(300);
   assert.equal(await evaluate("document.querySelector('.library-wall-toggle').dataset.view"),view);
-  const watched=await evaluate('window.__watch'),blank=emptyRun(watched);
+  const watched=await evaluate('window.__watch'),blank=emptyRun(watched,true);
   assert.ok(watched.some(f=>f.n>0),`covers were seen during the ${view} switch`);
   assert.ok(blank.frames<3,`a painted frame had no covers while switching to ${view} (${blank.frames} samples, ${blank.ms} ms)`);
   if(view!=='tracks')assert.ok(travelled(watched),`covers move while the ${view} arrives (${describe(watched)})`);
