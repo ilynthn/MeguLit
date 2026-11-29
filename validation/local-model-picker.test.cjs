@@ -54,16 +54,16 @@ test('Alt+T: locked with the running file for Sakura, the Ollama models to pick 
  await send('Page.navigate',{url:`http://127.0.0.1:${web.address().port}/reader/index.html`});
  for(let i=0;i<240&&!await evaluate('!!window.__TOME_READER_READY__').catch(()=>false);i++)await sleep(250);
  await evaluate(`window.__local={sakura:{managed:true,running:true,loaded:'Galtransl-v4-4B-2601-Q5_K_S.gguf',models:[],reachable:true},ollama:{managed:false,reachable:true,models:['llama3:8b','gemma2:9b'],loaded:'llama3:8b'},lmstudio:{managed:false,reachable:false,models:[],loaded:''}}`);
- await evaluate('window.__tomoyoChinese.galStatus({bound:true,interfaceMode:"translation"})');
- await evaluate('window.__tomoyoChinese.toggleGalMenu()');
- await until("!!document.querySelector('.tomoyo-cn-dialog[open] [data-menu-key=translate]')");
- await evaluate('document.querySelector(".tomoyo-cn-dialog[open] [data-menu-key=translate]").click()');
- await until("!!document.querySelector('.tomoyo-cn-dialog[open] [name=provider]')");
- const pick=async p=>{await evaluate(`(()=>{const s=document.querySelector('.tomoyo-cn-dialog[open] [name=provider]');s.value=${JSON.stringify(p)};s.dispatchEvent(new Event('change',{bubbles:true}));s.dispatchEvent(new Event('input',{bubbles:true}));})()`);await sleep(700);};
- const state=()=>evaluate("(()=>{const f=document.querySelector('.tomoyo-cn-dialog[open] [name=model]'),n=f.closest('label').querySelector('small.model-note');return {readOnly:f.readOnly,value:f.value,note:n?.textContent||'',options:[...document.querySelectorAll('#megulit-reader-model-list option')].map(o=>o.value),hidden:f.closest('label').hidden}})()");
+ await evaluate('window.__megulitChinese.galStatus({bound:true,interfaceMode:"translation"})');
+ await evaluate('window.__megulitChinese.toggleGalMenu()');
+ await until("!!document.querySelector('.megulit-cn-dialog[open] [data-menu-key=translate]')");
+ await evaluate('document.querySelector(".megulit-cn-dialog[open] [data-menu-key=translate]").click()');
+ await until("!!document.querySelector('.megulit-cn-dialog[open] [name=provider]')");
+ const pick=async p=>{await evaluate(`(()=>{const s=document.querySelector('.megulit-cn-dialog[open] [name=provider]');s.value=${JSON.stringify(p)};s.dispatchEvent(new Event('change',{bubbles:true}));s.dispatchEvent(new Event('input',{bubbles:true}));})()`);await sleep(700);};
+ const state=()=>evaluate("(()=>{const f=document.querySelector('.megulit-cn-dialog[open] [name=model]'),n=f.closest('label').querySelector('small.model-note');return {readOnly:f.readOnly,value:f.value,note:n?.textContent||'',options:[...document.querySelectorAll('#megulit-reader-model-list option')].map(o=>o.value),hidden:f.closest('label').hidden}})()");
  await pick('sakura');let s=await state();
  assert.equal(s.readOnly,true);assert.match(s.note,/由 MeguLit 管理，无需填写/);assert.match(s.note,/Galtransl-v4-4B-2601-Q5_K_S\.gguf/);
- await evaluate("document.querySelector('.tomoyo-cn-dialog[open] [name=model]').scrollIntoView({block:'center'})");await sleep(300);
+ await evaluate("document.querySelector('.megulit-cn-dialog[open] [name=model]').scrollIntoView({block:'center'})");await sleep(300);
  if(process.env.MEGULIT_SHOT_DIR){const shot=await send('Page.captureScreenshot',{format:'png'});fs.writeFileSync(path.join(process.env.MEGULIT_SHOT_DIR,'altt-sakura.png'),Buffer.from(shot.data,'base64'));}
  await pick('ollama');s=await state();
  assert.equal(s.readOnly,false);assert.deepEqual(s.options,['llama3:8b','gemma2:9b']);assert.equal(s.value,'llama3:8b','the engine default qwen2.5:7b is not on this server: the loaded model replaces it');assert.match(s.note,/当前加载：llama3:8b/);

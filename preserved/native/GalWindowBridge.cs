@@ -29,8 +29,8 @@ public class GalWindowBridge {
     [DllImport("user32.dll")] static extern IntPtr GetWindow(IntPtr h,uint cmd);
     static string LastCoverNote="";
     // True when no real application window lies over the middle of the game, even if the game does not have focus
-    // (e.g. right after Tomoyo was restarted from Explorer). Walks the z-order above the game and ignores windows that
-    // cannot be seen or clicked: hidden, cloaked (background UWP apps), click-through overlays, Tomoyo's own windows.
+    // (e.g. right after MeguLit was restarted from Explorer). Walks the z-order above the game and ignores windows that
+    // cannot be seen or clicked: hidden, cloaked (background UWP apps), click-through overlays, MeguLit's own windows.
     static bool ImeHost(string name){name=(name??"").ToLowerInvariant();return name=="textinputhost"||name=="chsime"||name=="ctfmon"||name=="inputapp";}
     static bool GameUncovered(IntPtr gameRoot,IntPtr overlayRoot){Rect c;if(!GetClientRect(Target,out c))return false;Point o=new Point();if(!ClientToScreen(Target,ref o))return false;
         int cx=o.X+c.Right/2,cy=o.Y+c.Bottom*2/3;uint self=(uint)Process.GetCurrentProcess().Id;int guard=0;
@@ -166,7 +166,7 @@ public class GalWindowBridge {
         var windows=new List<object>();int order=0;
         EnumWindows(delegate(IntPtr hwnd,IntPtr unused){
             int z=order++;uint pid;GetWindowThreadProcessId(hwnd,out pid);string name=ProcessName(pid);
-            if(name!="BGI"&&name!="ToMe"&&name!="tomoyo"&&name!="tomoyo_megumin"&&name!="GalWindowBridge")return true;
+            if(name!="BGI"&&name!="ToMe"&&name!="tomoyo"&&name!="tomoyo_megumin"&&name!="GalWindowBridge")return true; // @legacy-tomoyo: the program this one replaced
             Rect r,client;GetWindowRect(hwnd,out r);GetClientRect(hwnd,out client);Point origin=new Point();ClientToScreen(hwnd,ref origin);
             var title=new StringBuilder(200);GetWindowText(hwnd,title,title.Capacity);int cloak=0;try{DwmGetWindowAttribute(hwnd,14,out cloak,4);}catch{}
             windows.Add(new{hwnd=hwnd.ToInt64().ToString(),pid=pid,process=name,title=title.ToString(),z=z,visible=IsWindowVisible(hwnd),style=GetWindowLong(hwnd,-16),exStyle=GetWindowLong(hwnd,-20),x=r.Left,y=r.Top,width=r.Right-r.Left,height=r.Bottom-r.Top,clientX=origin.X,clientY=origin.Y,clientWidth=client.Right,clientHeight=client.Bottom,cloaked=cloak});return true;

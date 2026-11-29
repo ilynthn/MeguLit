@@ -2,8 +2,8 @@
 (function(root,factory){const api=factory();if(typeof module==='object'&&module.exports)module.exports=api;else api.install(root);})(typeof window==='object'?window:this,function(){
  'use strict';
  const normal=value=>String(value??'').normalize('NFKC').replace(/[｜|]([^《\[｜|]+)[《\[][^》\]]*[》\]]/g,'$1').replace(/《[^》]*》|\[[^\]]*\]|<[^>]*>/g,'').replace(/[\s\u3000\u200b\u001f]+/g,'').replace(/^[「『“"（(【]+|[」』”"）)】]+$/g,'');
- function install(w){const b=w.__tomoyoChinese,d=w.document;if(!b){d.addEventListener('DOMContentLoaded',()=>install(w),{once:true});return;}if(b.cardinalPair)return;const bindings=new Map(),client='dom-'+Math.random().toString(36).slice(2)+'-'+Date.now().toString(36);let current=null,policy='',revision=0,queued=false;
-  const send=message=>{try{w.__tomoyoTranslateRequest(JSON.stringify(message));}catch{}};
+ function install(w){const b=w.__megulitChinese,d=w.document;if(!b){d.addEventListener('DOMContentLoaded',()=>install(w),{once:true});return;}if(b.cardinalPair)return;const bindings=new Map(),client='dom-'+Math.random().toString(36).slice(2)+'-'+Date.now().toString(36);let current=null,policy='',revision=0,queued=false;
+  const send=message=>{try{w.__megulitTranslateRequest(JSON.stringify(message));}catch{}};
   const flags=()=>{try{const enabled=b.isEnabled?.(),visible=b.isTranslationVisible?.();return typeof enabled==='boolean'&&typeof visible==='boolean'?{enabled,visible}:null;}catch{return null;}};
   const target=()=>b.translationTarget?.()||'zh';
   function refresh(){if(!current)return;const f=flags();if(!f){policy='';return;}const next=target()+'|'+f.enabled+'|'+f.visible;if(next!==policy){policy=next;send({type:'cardinalPairPolicy',schema:1,client,revision:++revision,target:target(),...f});}schedule();}

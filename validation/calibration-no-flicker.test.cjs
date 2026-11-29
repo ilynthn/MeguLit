@@ -62,7 +62,7 @@ test('a calibration whose original does show still measures it on a later line',
 
 test('the Alt+T menu is not among what a screen read hides; the probe can capture the game window alone',()=>{
  const ui=fs.readFileSync(path.join(__dirname,'..','web','reader','modules','game-style-sync-ui.js'),'utf8');
- const rule=ui.split('\n').find(l=>l.includes('tome-style-probing .sentence-window'));assert.ok(rule);assert.ok(!rule.includes('tomoyo-cn-dialog'),'the menu stays');
+ const rule=ui.split('\n').find(l=>l.includes('tome-style-probing .sentence-window'));assert.ok(rule);assert.ok(!rule.includes('megulit-cn-dialog'),'the menu stays');
  const probe=fs.readFileSync(path.join(__dirname,'..','native','GameStyleProbe.cs'),'utf8');
  assert.ok(probe.includes('if(captureMode=="window"){if(!GameCapture.Into(target,full,3,false))throw new Exception("capture deferred");}'),'window mode never falls back to the screen');
  assert.ok(probe.includes('Console.WriteLine(Json.Serialize(new{id=d["id"],error=e.Message}))'),'an error answers its request');

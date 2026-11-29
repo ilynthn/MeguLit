@@ -103,10 +103,10 @@ test('native character rows have one reader view and place its Chinese below the
   const browser = await chromium.launch({ channel: 'msedge', headless: true });
   try {
     const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
-    await page.setContent('<body class="tomoyo-gal-bound tomoyo-ui-translation"><div class="sentence-window"></div></body>');
+    await page.setContent('<body class="megulit-gal-bound megulit-ui-translation"><div class="sentence-window"></div></body>');
     await page.evaluate(() => {
       window.MeguLitProfile = { get: key => key === 'page.engineRows' };
-      window.__tomoyoChinese = {
+      window.__megulitChinese = {
         galStatus() {},
         galLayoutInfo: () => ({ clientX: 236, clientY: 235, clientWidth: 804, clientHeight: 604, workBottom: 900 })
       };
@@ -115,24 +115,24 @@ test('native character rows have one reader view and place its Chinese below the
       await page.addScriptTag({ path: path.join(root, 'web', 'reader', 'modules', file) });
     }
     await page.evaluate(() => {
-      const b = window.__tomoyoChinese;
+      const b = window.__megulitChinese;
       const first = 'うふふ……', current = 'いやだ、わたくしったら、ついついはしゃいでしまいました。';
       b.textPlaceMode({ on: true, game: '48972' });
       b.galStatus({ hookActive: true, hookSource: current, hookSourceEngine: 'krkr', hookSourceLine: 128, hookSequence: 66 });
       const row = document.createElement('div');
-      row.className = 'tomoyo-cn-row';
+      row.className = 'megulit-cn-row';
       row.textContent = '哎呀，我太得意忘形了';
-      document.querySelector('.tomoyo-hook-reader').append(row);
+      document.querySelector('.megulit-hook-reader').append(row);
       const line = (id, text, y) => ({ id, text, rects: [...text].map((_, i) => [70 + i * 19, y, 19, 22]) });
       b.textPlacePage({ awake: true, armed: true, client: [804, 604], lines: [line('krkr:63', first, 491), line('krkr:64', current, 520)] });
     });
     await page.waitForFunction(() => {
-      const tokens = [...document.querySelectorAll('.tomoyo-hook-reader .sentence-text:not(.megulit-old-line) .char-token')];
+      const tokens = [...document.querySelectorAll('.megulit-hook-reader .sentence-text:not(.megulit-old-line) .char-token')];
       return tokens.length === 28 && tokens.every(token => !token.classList.contains('megulit-unplaced'));
     });
     const result = await page.evaluate(() => {
-      const jp = document.querySelector('.tomoyo-hook-reader .sentence-text .char-token').getBoundingClientRect();
-      const cn = document.querySelector('.tomoyo-hook-reader .tomoyo-cn-row').getBoundingClientRect();
+      const jp = document.querySelector('.megulit-hook-reader .sentence-text .char-token').getBoundingClientRect();
+      const cn = document.querySelector('.megulit-hook-reader .megulit-cn-row').getBoundingClientRect();
       return {
         spatial: document.querySelectorAll('.tome-island-page').length,
         previous: document.querySelector('.megulit-old-line').textContent,
@@ -161,16 +161,16 @@ test('replay 02:57Z: no line comes back after a click, the reader keeps drawing 
   let chromium; try { ({ chromium } = require(process.env.MEGULIT_PLAYWRIGHT || 'H:/MeguLit-Work/pw/node_modules/playwright-core')); } catch { t.skip('no playwright-core'); return; }
   const code = fs.readFileSync(path.join(root, 'web', 'reader', 'modules', 'text-place.js'), 'utf8');
   const html = `<!doctype html><html><head><meta charset="utf-8"><style>.sentence-window{position:fixed;left:100px;bottom:20px;width:700px;height:150px}
-.sentence-text{font-size:22px}.tomoyo-cn-row{display:block;font-size:20px}</style></head><body><main><div class="sentence-window tomoyo-hook-reader">
-<div class="sentence-text"></div><div class="tomoyo-cn-row"></div></div></main><script>window.__tomoyoChinese={};</script></body></html>`;
+.sentence-text{font-size:22px}.megulit-cn-row{display:block;font-size:20px}</style></head><body><main><div class="sentence-window megulit-hook-reader">
+<div class="sentence-text"></div><div class="megulit-cn-row"></div></div></main><script>window.__megulitChinese={};</script></body></html>`;
   const sleep = ms => new Promise(r => setTimeout(r, ms));
   const browser = await chromium.launch({ channel: 'msedge', headless: true });
   try {
     const run = async (withFix, clearFirst = false) => {
       const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
       await page.setContent(html); await page.addScriptTag({ content: code });
-      await page.evaluate(() => { const b = window.__tomoyoChinese; b.galLayoutInfo = () => ({ clientX: 200, clientY: 100, clientWidth: 804, clientHeight: 604, workBottom: 1000 }); b.textPlaceAnchor(true); b.textPlaceMode({ on: true, game: '1' }); });
-      const { feed } = placementRig(), forward = msgs => page.evaluate(ms => { for (const m of ms) window.__tomoyoChinese.textPlace(m); }, msgs);
+      await page.evaluate(() => { const b = window.__megulitChinese; b.galLayoutInfo = () => ({ clientX: 200, clientY: 100, clientWidth: 804, clientHeight: 604, workBottom: 1000 }); b.textPlaceAnchor(true); b.textPlaceMode({ on: true, game: '1' }); });
+      const { feed } = placementRig(), forward = msgs => page.evaluate(ms => { for (const m of ms) window.__megulitChinese.textPlace(m); }, msgs);
       const reader = text => page.evaluate(t => { const s = document.querySelector('.sentence-text'); s.dataset.sequence = String(Math.random()); s.replaceChildren(...[...t].map(c => { const e = document.createElement('span'); e.className = 'char-token'; e.textContent = c; return e; })); }, text);
       const look = () => page.evaluate(() => ({ extras: [...document.querySelectorAll('#megulit-place-extras .megulit-place-line')].map(g => g.textContent), anchored: document.body.classList.contains('megulit-anchored'), reader: document.querySelector('.sentence-text').textContent }));
       const back = [], lines = [24, 25, 26, 27, 28, 29];
@@ -186,7 +186,7 @@ test('replay 02:57Z: no line comes back after a click, the reader keeps drawing 
         if (withFix && !clearFirst) await clear();
         for (let ms = 0; ms < GAP[next]; ms += 100) { await sleep(100); const l = await look(); for (const x of l.extras) back.push(n + ':' + x); }
       }
-      const fx = await page.evaluate(() => window.__tomoyoChinese.textEffectsCount());
+      const fx = await page.evaluate(() => window.__megulitChinese.textEffectsCount());
       await page.close();
       return { back: [...new Set(back)], fx };
     };
@@ -213,14 +213,14 @@ test('18:34 native clear and wrapped line keep the translation off the fallback 
   const browser = await chromium.launch({ channel: 'msedge', headless: true });
   try {
     const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
-    await page.setContent('<style>.sentence-window{position:fixed;left:160px;top:450px}</style><main><div class="sentence-window tomoyo-hook-reader"><div class="sentence-text"></div><div class="tomoyo-cn-row"></div></div></main>');
+    await page.setContent('<style>.sentence-window{position:fixed;left:160px;top:450px}</style><main><div class="sentence-window megulit-hook-reader"><div class="sentence-text"></div><div class="megulit-cn-row"></div></div></main>');
     await page.evaluate(() => {
-      window.__tomoyoChinese = { galLayoutInfo: () => ({ clientX: 50, clientY: 20, clientWidth: 804, clientHeight: 604 }) };
+      window.__megulitChinese = { galLayoutInfo: () => ({ clientX: 50, clientY: 20, clientWidth: 804, clientHeight: 604 }) };
     });
     await page.addScriptTag({ path: path.join(root, 'web/reader/modules/text-place.js') });
     await page.clock.install({ time: new Date('2026-11-22T09:34:00Z') });
     await page.clock.pauseAt(new Date('2026-11-22T09:34:01Z'));
-    await page.evaluate(() => window.__tomoyoChinese.textPlaceMode({ on: true }));
+    await page.evaluate(() => window.__megulitChinese.textPlaceMode({ on: true }));
     const show = async (raw, cn) => {
       const messages = feed(raw);
       await page.evaluate(({ messages, cn }) => {
@@ -229,12 +229,12 @@ test('18:34 native clear and wrapped line keep the translation off the fallback 
           document.querySelector('.sentence-text').replaceChildren(...[...text].map(c => {
             const span = document.createElement('span'); span.className = 'char-token'; span.textContent = c; return span;
           }));
-          document.querySelector('.tomoyo-cn-row').textContent = cn;
+          document.querySelector('.megulit-cn-row').textContent = cn;
         }
-        for (const m of messages) window.__tomoyoChinese[m.type](m);
+        for (const m of messages) window.__megulitChinese[m.type](m);
       }, { messages, cn });
     };
-    const sample = () => page.locator('.tomoyo-cn-row').evaluate(row => {
+    const sample = () => page.locator('.megulit-cn-row').evaluate(row => {
       const rect = row.getBoundingClientRect();
       return { visible: row.checkVisibility({ visibilityProperty: true, opacityProperty: true }), x: rect.x, y: rect.y };
     });
@@ -244,7 +244,7 @@ test('18:34 native clear and wrapped line keep the translation off the fallback 
     await show(clear);
     await page.clock.runFor(16);
     const cleared = await sample();
-    await page.locator('.tomoyo-cn-row').evaluate(row => { row.textContent += '?'; });
+    await page.locator('.megulit-cn-row').evaluate(row => { row.textContent += '?'; });
     await page.clock.runFor(32);
     assert.equal((await sample()).visible, false, 'a late translation cannot repaint the retired line');
     await show(first.replace('line=44 ', 'line=45 '), '???????');

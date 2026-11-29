@@ -151,8 +151,8 @@ test('main window: Shift/Ctrl/Alt/shortcuts after a click draw no focus ring; Ta
 test('reader overlay (Alt+T panel, point-read card): no ring after Shift, ring on Tab, gone after a click',async()=>{
  const page=await shared();
  await page.c.send('Emulation.setDeviceMetricsOverride',{width:700,height:400,deviceScaleFactor:1,mobile:false});
-  await open(page,'reader/index.html',`<dialog class="tomoyo-cn-dialog" id="rd" style="left:40px;top:40px;margin:0;padding:24px"><div style="display:flex;gap:14px"><button id="r-copy">复制</button><button id="r-close">关闭</button></div></dialog>
-   <div class="tomoyo-selection-card" id="card" style="position:fixed;left:300px;top:40px;padding:18px;display:flex;gap:10px"><button id="c-say">朗读</button><button id="c-add">加入生词本</button></div>`,{htmlClass:'megulit-ready'});
+  await open(page,'reader/index.html',`<dialog class="megulit-cn-dialog" id="rd" style="left:40px;top:40px;margin:0;padding:24px"><div style="display:flex;gap:14px"><button id="r-copy">复制</button><button id="r-close">关闭</button></div></dialog>
+   <div class="megulit-selection-card" id="card" style="position:fixed;left:300px;top:40px;padding:18px;display:flex;gap:10px"><button id="c-say">朗读</button><button id="c-add">加入生词本</button></div>`,{htmlClass:'megulit-ready'});
   await page.evaluate(()=>{document.getElementById('rd').show();document.activeElement?.blur();return new Promise(r=>setTimeout(r,300));});
   const problems=[];
   problems.push(...(await scenario(page,{label:'reader-altt',clickTarget:'#r-copy',tabTarget:'#r-close'})).problems);

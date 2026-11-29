@@ -16,10 +16,10 @@ const tokens = t => [...t].map(c => '<span class="char-token">' + c + '</span>')
 /* the reader box: border-box with side padding like gal.js; o.oneLine: the one-line Japanese option (gal.js makes the row nowrap) */
 const html = o => `<!doctype html><html><head><meta charset="utf-8"><style>body{margin:0}
 .sentence-window{position:fixed;left:${o.winLeft ?? 240}px;bottom:20px;width:${o.winWidth ?? 560}px;height:150px;box-sizing:border-box;padding:10px 20px}
-.sentence-text{font-size:${o.font ?? 28}px;line-height:1.2}.tomoyo-cn-row{font-size:20px}
+.sentence-text{font-size:${o.font ?? 28}px;line-height:1.2}.megulit-cn-row{font-size:20px}
 body.megulit-jp-one-line .sentence-text{white-space:nowrap!important}</style></head><body class="${o.oneLine ? 'megulit-jp-one-line' : ''}">
-<main><div class="sentence-window tomoyo-hook-reader"><div class="sentence-text"></div><div class="tomoyo-cn-row"><span class="tomoyo-cn-output">我只是想变得普通一次而已。</span></div></div></main>
-<script>${o.growsDown ? 'window.MeguLitProfile={get:(k,d)=>k==="placement.translationGrowsDown"?true:d};' : ''}window.__tomoyoChinese={${o.prefs ? 'galPreferences:()=>(' + JSON.stringify(o.prefs) + '),' : ''}${o.layout ? 'galLayoutInfo:()=>(' + JSON.stringify(o.layout) + ')' : ''}};</script></body></html>`;
+<main><div class="sentence-window megulit-hook-reader"><div class="sentence-text"></div><div class="megulit-cn-row"><span class="megulit-cn-output">我只是想变得普通一次而已。</span></div></div></main>
+<script>${o.growsDown ? 'window.MeguLitProfile={get:(k,d)=>k==="placement.translationGrowsDown"?true:d};' : ''}window.__megulitChinese={${o.prefs ? 'galPreferences:()=>(' + JSON.stringify(o.prefs) + '),' : ''}${o.layout ? 'galLayoutInfo:()=>(' + JSON.stringify(o.layout) + ')' : ''}};</script></body></html>`;
 /* n game glyphs of size s from x0 on row y; centred on 640; the first `drawn` of them drawn */
 const rowAt = (n, x0, y, s = 32) => Array.from({ length: n }, (_, i) => [x0 + i * s, y, s, s]);
 const centred = (n, y, s = 32) => rowAt(n, 640 - n * s / 2, y, s);
@@ -34,17 +34,17 @@ test('a centred line the game keeps on one row stays on it; other layouts keep t
     const open = async (o = {}) => {
       const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
       await page.setContent(html(o)); await page.addScriptTag({ content: code });
-      await page.evaluate(() => { window.__tomoyoChinese.textPlaceAnchor(false); window.__tomoyoChinese.textPlaceMode({ on: true }); window.__tomoyoChinese.textPlaceAnchor(true); });
+      await page.evaluate(() => { window.__megulitChinese.textPlaceAnchor(false); window.__megulitChinese.textPlaceMode({ on: true }); window.__megulitChinese.textPlaceAnchor(true); });
       const frame = () => page.evaluate(() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))));
       const shape = () => page.evaluate(() => {
-        const w = document.querySelector('.sentence-window'), s = w.querySelector('.sentence-text'), t = [...s.querySelectorAll('.char-token')].map(e => e.getBoundingClientRect()), cn = w.querySelector('.tomoyo-cn-output').getBoundingClientRect();
+        const w = document.querySelector('.sentence-window'), s = w.querySelector('.sentence-text'), t = [...s.querySelectorAll('.char-token')].map(e => e.getBoundingClientRect()), cn = w.querySelector('.megulit-cn-output').getBoundingClientRect();
         const minL = Math.min(...t.map(r => r.left)), maxR = Math.max(...t.map(r => r.right));
         return { rows: new Set(t.map(r => Math.round(r.top))).size, top: Math.round(t[0].top), first: Math.round(t[0].left), minL: Math.round(minL), maxR: Math.round(maxR), mid: Math.round((minL + maxR) / 2),
           cnMid: Math.round(cn.left + cn.width / 2), win: Math.round(w.getBoundingClientRect().width), scale: s.style.getPropertyValue('--megulit-anchor-scale') };
       });
       let last = '';
       const place = async (text, rects, reader = text) => {
-        await page.evaluate(([t, h, r, fresh]) => { const s = document.querySelector('.sentence-text'); if (fresh) s.innerHTML = h; window.__tomoyoChinese.textPlace({ text: t, client: [1280, 720], rects: r }); }, [text, tokens(reader), rects, reader !== last]);
+        await page.evaluate(([t, h, r, fresh]) => { const s = document.querySelector('.sentence-text'); if (fresh) s.innerHTML = h; window.__megulitChinese.textPlace({ text: t, client: [1280, 720], rects: r }); }, [text, tokens(reader), rects, reader !== last]);
         last = reader; await frame(); return shape();
       };
       return { page, place, shape, frame };
@@ -66,7 +66,7 @@ test('a centred line the game keeps on one row stays on it; other layouts keep t
       assert.strictEqual(done.win, 644 + 40, 'the reader box takes the row (and its own padding) instead of wrapping it');
       assert.strictEqual((await p.place(SHORT, centred(11, 656))).win, 560, 'a short line after it gets the reader box back');
       await p.place(LONG, all);
-      await p.page.evaluate(() => window.__tomoyoChinese.textPlaceMode({ on: false })); await p.frame();
+      await p.page.evaluate(() => window.__megulitChinese.textPlaceMode({ on: false })); await p.frame();
       assert.strictEqual((await p.shape()).win, 560, 'placement off gives the reader box back');
       await p.page.close();
     });
@@ -207,7 +207,7 @@ test('a centred line the game keeps on one row stays on it; other layouts keep t
       const p = await open({ growsDown: true });
       await p.place(SHORT, centred(11, 656));
       assert.strictEqual((await p.place(LONG, centred(N, 656))).win, 644 + 40);
-      const next = await p.page.evaluate(([h]) => { const s = document.querySelector('.sentence-text'); s.innerHTML = h; window.__tomoyoChinese.textPlaceFirstPaint(s.closest('.sentence-window'), s); return Math.round(s.closest('.sentence-window').getBoundingClientRect().width); }, [tokens(SHORT)]);
+      const next = await p.page.evaluate(([h]) => { const s = document.querySelector('.sentence-text'); s.innerHTML = h; window.__megulitChinese.textPlaceFirstPaint(s.closest('.sentence-window'), s); return Math.round(s.closest('.sentence-window').getBoundingClientRect().width); }, [tokens(SHORT)]);
       assert.strictEqual(next, 560, 'a short next line is pinned in the reader box at once');
       await p.page.close();
     });

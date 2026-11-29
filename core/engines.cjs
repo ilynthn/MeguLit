@@ -50,6 +50,13 @@ const MODELS={
 function modelsFor(provider){const list=[...(MODELS[provider]||[])],def=ENGINES[provider]?.model;if(def&&!list.includes(def))list.unshift(def);return list;}
 const GROUPS={free:'免费',api:'翻译 API',llm:'大模型',local:'本地 / 离线'};
 const SAKURA_SYSTEM='你是一个轻小说翻译模型，可以流畅通顺地以日本轻小说的风格将日文翻译成简体中文，并联系上下文正确使用人称代词，不擅自添加原文中没有的代词。';
+/* 2026-11-29 the prompts the model makers publish, word for word (checked against them on this date):
+   - Sakura v1.0: SakuraLLM README 「prompt格式」 (v1.0pre1) and the Sakura-14B-Qwen2.5-v1.0-GGUF card
+   - Sakura-GalTransl 7B v3.7 / 14B v3.8 and GalTransl v4 4B: the Sakura-GalTransl-7B-v3.7 card 「请求方式」 (the others say "same as")
+   The glossary line is src->dst #note; GalTransl's history is 「历史翻译：」 and the previous translations, one per line. */
+const SAKURA_PROMPT={user:'将下面的日文文本翻译成中文：',glossary:'根据以下术语表（可以为空）：\n',glossaryUser:'\n将下面的日文文本根据对应关系和备注翻译成中文：'};
+const GALTRANSL_SYSTEM='你是一个视觉小说翻译模型，可以通顺地使用给定的术语表以指定的风格将日文翻译成简体中文，并联系上下文正确使用人称代词，注意不要混淆使役态和被动态的主语和宾语，不要擅自添加原文中没有的特殊符号，也不要擅自增加或减少换行。';
+const GALTRANSL_PROMPT='[History]\n参考以下术语表（可为空，格式为src->dst #备注）：\n[Glossary]\n根据以上术语表的对应关系和备注，结合历史剧情和上下文，将下面的文本从日文翻译成简体中文：\n[Input]';
 const supportsTranslationTarget=(provider,target)=>provider!=='sakura'||target!=='en';
 
 function splitPair(key){const m=/^\s*([^:：|\s]+)\s*[:：|]\s*(\S+)\s*$/.exec(key||'');if(!m)throw Error('密钥格式应为「ID:密钥」（中间用英文冒号）');return [m[1],m[2]];}
@@ -100,4 +107,4 @@ async function machineTranslate(id,text,apiKey,fetcher,signal,lang='zh'){
  }
  throw Error('未知翻译引擎');
 }
-module.exports={ENGINES,MODELS,modelsFor,GROUPS,SAKURA_SYSTEM,machineTranslate,splitPair,supportsTranslationTarget};
+module.exports={ENGINES,MODELS,modelsFor,GROUPS,SAKURA_SYSTEM,SAKURA_PROMPT,GALTRANSL_SYSTEM,GALTRANSL_PROMPT,machineTranslate,splitPair,supportsTranslationTarget};

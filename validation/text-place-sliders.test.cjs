@@ -10,9 +10,9 @@ try { ({ chromium } = require(process.env.MEGULIT_PLAYWRIGHT || 'H:/MeguLit-Work
 const code = fs.readFileSync(path.join(__dirname, '..', 'web', 'reader', 'modules', 'text-place.js'), 'utf8');
 const html = `<!doctype html><html><head><meta charset="utf-8"><style>
 .sentence-window{position:fixed;left:100px;bottom:20px;width:800px;height:150px;background:rgba(0,0,0,.6);border:2px solid #fff}
-.tomoyo-cn-row{display:block;background:rgba(0,0,0,.5)}</style></head><body>
-<main><div class="sentence-window tomoyo-hook-reader"><div class="sentence-text"><span class="megulit-ruby-base" data-tomoyo-reading="きょう"><span class="char-token">今</span><span class="char-token">日</span></span><span class="char-token">は</span><span class="char-token">晴</span><span class="char-token">れ</span></div><div class="tomoyo-cn-row">今天是晴天</div></div></main>
-<script>window.__tomoyoChinese={};</script></body></html>`;
+.megulit-cn-row{display:block;background:rgba(0,0,0,.5)}</style></head><body>
+<main><div class="sentence-window megulit-hook-reader"><div class="sentence-text"><span class="megulit-ruby-base" data-megulit-reading="きょう"><span class="char-token">今</span><span class="char-token">日</span></span><span class="char-token">は</span><span class="char-token">晴</span><span class="char-token">れ</span></div><div class="megulit-cn-row">今天是晴天</div></div></main>
+<script>window.__megulitChinese={};</script></body></html>`;
 (async () => {
   const browser = await chromium.launch({ channel: 'msedge', headless: true });
   try {
@@ -20,23 +20,23 @@ const html = `<!doctype html><html><head><meta charset="utf-8"><style>
     await page.setContent(html); await page.addScriptTag({ content: code });
     const frame = () => page.evaluate(() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))));
     const first = () => page.evaluate(() => { const r = document.querySelector('.sentence-text .char-token').getBoundingClientRect(); return [Math.round(r.left), Math.round(r.top)]; });
-    await page.evaluate(() => { const b = window.__tomoyoChinese; window.__prefs = { x: 16.6, y: 82.2 }; b.galPreferences = () => ({ ...window.__prefs }); b.galLayoutInfo = () => ({ clientX: 0, clientY: 0, clientWidth: 1280, clientHeight: 720 }); b.textPlaceMode({ on: true }); b.textPlaceAnchor(true);
+    await page.evaluate(() => { const b = window.__megulitChinese; window.__prefs = { x: 16.6, y: 82.2 }; b.galPreferences = () => ({ ...window.__prefs }); b.galLayoutInfo = () => ({ clientX: 0, clientY: 0, clientWidth: 1280, clientHeight: 720 }); b.textPlaceMode({ on: true }); b.textPlaceAnchor(true);
       b.textPlace({ text: '今日は晴れ', client: [1280, 720], rects: [0, 1, 2, 3, 4].map(i => [430 + i * 40, 560, 40, 40]) }); });
     await frame(); assert.deepStrictEqual(await first(), [430, 560], 'on the game line at first (the box position x 16.6 / y 82.2 is no offset)');
     /* the user drags 文本框左边距 +5 (%) and 上边距 -2: applied at once (gal.js writes the root style when it previews) */
-    await page.evaluate(() => { window.__prefs = { x: 16.6, y: 82.2, anchorDX: 5, anchorDY: -2 }; document.documentElement.style.setProperty('--tomoyo-reader-x', '1px'); });
+    await page.evaluate(() => { window.__prefs = { x: 16.6, y: 82.2, anchorDX: 5, anchorDY: -2 }; document.documentElement.style.setProperty('--megulit-reader-x', '1px'); });
     await frame(); assert.deepStrictEqual(await first(), [430 + 64, 560 - 14], 'moved by the saved offset (5 % of 1280, -2 % of 720)');
     /* back to the original values: back on the game line */
-    await page.evaluate(() => { window.__prefs = { x: 16.6, y: 82.2, anchorDX: 0, anchorDY: 0 }; document.documentElement.style.setProperty('--tomoyo-reader-x', '2px'); });
+    await page.evaluate(() => { window.__prefs = { x: 16.6, y: 82.2, anchorDX: 0, anchorDY: 0 }; document.documentElement.style.setProperty('--megulit-reader-x', '2px'); });
     await frame(); assert.deepStrictEqual(await first(), [430, 560]);
     /* a stray offset (y 43 % written as an offset) never takes the line out of the game: it stays inside the client */
-    await page.evaluate(() => { window.__prefs = { x: 24.63, y: 79.7, anchorDX: 24.63, anchorDY: 79.7 }; document.documentElement.style.setProperty('--tomoyo-reader-x', '3px'); });
+    await page.evaluate(() => { window.__prefs = { x: 24.63, y: 79.7, anchorDX: 24.63, anchorDY: 79.7 }; document.documentElement.style.setProperty('--megulit-reader-x', '3px'); });
     await frame(); { const p = await first(); assert.ok(p[0] < 1280 - 30 && p[1] < 720 - 30, 'kept inside the game client ' + JSON.stringify(p)); }
     /* typed back to 0: back on the game line */
-    await page.evaluate(() => { window.__prefs = { x: 24.63, y: 79.7, anchorDX: 0, anchorDY: 0 }; document.documentElement.style.setProperty('--tomoyo-reader-x', '4px'); });
+    await page.evaluate(() => { window.__prefs = { x: 24.63, y: 79.7, anchorDX: 0, anchorDY: 0 }; document.documentElement.style.setProperty('--megulit-reader-x', '4px'); });
     await frame(); assert.deepStrictEqual(await first(), [430, 560], 'offset 0: on the game line again');
     /* the wrap width dragged after calibration (the window narrower): the first character stays on the game line */
-    await page.evaluate(() => { document.querySelector('.sentence-window').style.width = '420px'; document.documentElement.style.setProperty('--tomoyo-gal-width', '33%'); });
+    await page.evaluate(() => { document.querySelector('.sentence-window').style.width = '420px'; document.documentElement.style.setProperty('--megulit-gal-width', '33%'); });
     await frame(); assert.deepStrictEqual(await first(), [430, 560], 'wrap width changes the wrap, never the place');
     console.log('ok text-place sliders');
   } finally { await browser.close(); }

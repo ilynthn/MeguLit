@@ -53,7 +53,7 @@ internal static partial class CardinalCollector {
             throw new IOException("CDP_PROCESS_BINDING");
     }
 
-    const string TranslationExpression = @"(()=>{const row=document.querySelector('.tomoyo-cn-output[data-state=ready]');
+    const string TranslationExpression = @"(()=>{const row=document.querySelector('.megulit-cn-output[data-state=ready]');
                 if(!row || !row.checkVisibility({checkOpacity:true,checkVisibilityCSS:true}))return null;
                 const box=row.getBoundingClientRect();return box.width && box.height ? row.innerText : null})()";
 
@@ -100,7 +100,7 @@ internal static partial class CardinalCollector {
                             File.Move(Path.Combine(dir,"identity.tmp"),Path.Combine(dir,"identity"));
                         }
                     };
-                    view.NavigateToString("<title>Cardinal diagnostic</title><span class='tomoyo-cn-output' data-state='ready'>"+Path.GetFileName(dir)+"</span>");
+                    view.NavigateToString("<title>Cardinal diagnostic</title><span class='megulit-cn-output' data-state='ready'>"+Path.GetFileName(dir)+"</span>");
                 } catch(Exception e) { Console.Error.WriteLine(e.Message); form.Close(); }
             };
             Application.Run(form); return 0;

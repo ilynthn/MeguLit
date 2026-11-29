@@ -2,11 +2,11 @@
 // 文字页: fonts found in the current game's folder become named choices, with a status light and a rescan button.
 (function installGameFonts(){
  'use strict';
- if(!window.__tomoyoChinese||!window.TomoyoGameStyle){document.addEventListener('DOMContentLoaded',installGameFonts,{once:true});return;}
- const b=window.__tomoyoChinese,gs=window.TomoyoGameStyle;if(b.gameFontsInstalled)return;b.gameFontsInstalled=true;
+ if(!window.__megulitChinese||!window.MeguLitGameStyle){document.addEventListener('DOMContentLoaded',installGameFonts,{once:true});return;}
+ const b=window.__megulitChinese,gs=window.MeguLitGameStyle;if(b.gameFontsInstalled)return;b.gameFontsInstalled=true;
  let info=null,busy=false;const loaded=new Set();
- const send=m=>{try{window.__tomoyoTranslateRequest(JSON.stringify(m));}catch{}};
- const prefs=()=>{try{return b.galPreferences?.()||JSON.parse(localStorage.getItem('tomoyo-gal-settings')||'{}')||{};}catch{return {};}};
+ const send=m=>{try{window.__megulitTranslateRequest(JSON.stringify(m));}catch{}};
+ const prefs=()=>{try{return b.galPreferences?.()||JSON.parse(localStorage.getItem('megulit-gal-settings')||'{}')||{};}catch{return {};}};
  const style=document.createElement('style');style.textContent=`
  .tome-gamefont{margin:4px 0 12px;padding:11px 13px;border-radius:12px;border:1px solid var(--theme-border,#3a3a40);background:color-mix(in srgb,var(--theme-text,#eee) 3%,transparent)}
  .tome-gamefont-head{display:flex;align-items:center;gap:9px;font-size:13px;font-weight:600}
@@ -42,9 +42,9 @@
   return {state:using?'on':'found',title:t(using?'loaded':'found'),detail:t('detail'),apply:!using};
  }
  function ensureBox(){
-  const select=document.querySelector('.tomoyo-cn-dialog select[name=galJapaneseFont]');if(!select)return null;
+  const select=document.querySelector('.megulit-cn-dialog select[name=galJapaneseFont]');if(!select)return null;
   // The game-font scan has its own fold (游戏字体) under the text groups, not inside 日文设置 (user, 2026-11-02).
-  const panel=select.closest('[data-menu-category=text]'),host=panel?.querySelector('[data-text-game-font]')||panel||select.closest('.tomoyo-gal-fields'),anchor=null;let box=document.querySelector('.tomoyo-cn-dialog .tome-gamefont');
+  const panel=select.closest('[data-menu-category=text]'),host=panel?.querySelector('[data-text-game-font]')||panel||select.closest('.megulit-gal-fields'),anchor=null;let box=document.querySelector('.megulit-cn-dialog .tome-gamefont');
   if(!box){box=document.createElement('div');box.className='tome-gamefont';box.dataset.noI18n='';box.innerHTML='<div class="tome-gamefont-head"><i></i><span data-gf-title></span></div><small data-gf-detail></small><div class="tome-gamefont-actions"><button type="button" data-gf-apply>使用游戏字体</button><button type="button" data-gf-rescan>重新查找游戏字体</button></div>';
    box.querySelector('[data-gf-apply]').onclick=()=>send({type:'gameFontsApply'});
    box.querySelector('[data-gf-rescan]').onclick=()=>{busy=true;paint();send({type:'gameFontsRescan'});};
@@ -72,6 +72,6 @@
  }
  b.gameFontsRefresh=paint;addEventListener('tome-language-change',paint);
  document.addEventListener('change',e=>{if(e.target?.matches?.('select[name=galJapaneseFont],select[name=galChineseFont]'))setTimeout(paint,50);},true);
- let queued=false;new MutationObserver(()=>{if(queued)return;queued=true;requestAnimationFrame(()=>{queued=false;if(document.querySelector('.tomoyo-cn-dialog select[name=galJapaneseFont]')&&(!document.querySelector('.tomoyo-cn-dialog .tome-gamefont')||document.querySelector('select[name=galJapaneseFont]:not([data-gf-done])'))){for(const s of document.querySelectorAll('select[name=galJapaneseFont]'))s.dataset.gfDone='1';paint();}});}).observe(document.documentElement,{childList:true,subtree:true});
+ let queued=false;new MutationObserver(()=>{if(queued)return;queued=true;requestAnimationFrame(()=>{queued=false;if(document.querySelector('.megulit-cn-dialog select[name=galJapaneseFont]')&&(!document.querySelector('.megulit-cn-dialog .tome-gamefont')||document.querySelector('select[name=galJapaneseFont]:not([data-gf-done])'))){for(const s of document.querySelectorAll('select[name=galJapaneseFont]'))s.dataset.gfDone='1';paint();}});}).observe(document.documentElement,{childList:true,subtree:true});
  send({type:'gameFontsLoad'});
 })();

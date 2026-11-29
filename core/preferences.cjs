@@ -15,6 +15,7 @@ function cleanPreferences(value = {}) {
   if (typeof value.scriptTranslation === 'boolean') result.scriptTranslation = value.scriptTranslation;
   if (typeof value.scriptColdRun === 'boolean') result.scriptColdRun = value.scriptColdRun;
   if (['zh','en'].includes(value.learnerLanguage)) result.learnerLanguage=value.learnerLanguage;
+  if (['auto','4096','8192','16384'].includes(String(value.localContext))) result.localContext=String(value.localContext);
   if (['machine','follow','local'].includes(value.reviewEngine)) result.reviewEngine=value.reviewEngine;
   if (['sudachi','unidic'].includes(value.readingEngine)) result.readingEngine=value.readingEngine;
   /* 2026-11-29 long context (core/context-budget.cjs): up to 80 lines within a token budget; contextPrice is what the user pays per

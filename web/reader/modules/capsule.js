@@ -9,7 +9,7 @@
    region, interaction.js) follows the state: it grows before an opening animation and shrinks after a closing one, so nothing is clipped.
    Positions avoid the reading layer and the game's dialogue (no overlap with Japanese/Chinese lines, choices, the lookup card or the
    menu) and only move back to the chosen spot after it has stayed free for a while, so the capsule does not jump line by line.
-   Preferences live in localStorage 'tomoyo-capsule' (mirrored to ui-state.json): personal, never part of a seed or a shared diff.
+   Preferences live in localStorage 'megulit-capsule' (mirrored to ui-state.json): personal, never part of a seed or a shared diff.
    Mouse-hiding games (#1144): the capsule is a normal hit region, so the pointer gate relays its clicks and does not let them
    advance the game; opening the menu from it frees the clipped cursor like Alt+T does.
    2026-11-28 (owner, beta test on ISLAND: 「胶囊要能拖出去，放在游戏窗口外面」): dropping the capsule with its handle outside the
@@ -19,7 +19,7 @@
    another app in front), and docks again when dragged back onto the game or via Alt+T → 外观 → 收回游戏窗口. */
 (function(root,factory){const api=factory();if(typeof module==='object'&&module.exports)module.exports=api.core;else try{api.install(root);}catch(error){console.error('capsule',error);}})(typeof window==='object'?window:this,function(){
  'use strict';
- const KEY='tomoyo-capsule',STYLES=['a','b','c'],CORNERS=['tl','tr','br','bl'];
+ const KEY='megulit-capsule',STYLES=['a','b','c'],CORNERS=['tl','tr','br','bl'];
  const TOP=10,EDGE=10,PAD=10,STEP=8;
  const clamp=(v,lo,hi)=>Math.min(hi,Math.max(lo,v));
  const num=(v,d,lo,hi)=>v===null||v===''||v===undefined||!Number.isFinite(Number(v))?d:clamp(Number(v),lo,hi);
@@ -93,7 +93,7 @@
   if(!document.documentElement||!document.body){document.addEventListener('DOMContentLoaded',()=>install(window),{once:true});return;}
   if(window.__megulitCapsule)return;
   let localStorage;try{localStorage=window.localStorage;}catch{const m=new Map();localStorage={getItem:k=>m.has(k)?m.get(k):null,setItem:(k,v)=>{m.set(k,String(v));}};}
-  const bridge=()=>window.__tomoyoChinese||{};
+  const bridge=()=>window.__megulitChinese||{};
   const IDLE_MS=2600,FIRST_IDLE_MS=4200,INTENT_MS=110,GRACE_MS=380,CARD_GRACE_MS=1400,DRAG_PX=5,TICK_MS=500,SETTLE_TICKS=3;
   const MOTION={open:{duration:.42,ease:'expo.out'},close:{duration:.28,ease:'power3.out'},idle:{duration:.5,ease:'power2.out'},
    show:{duration:.22,ease:'power2.out',stagger:.026},hide:{duration:.1,ease:'power1.in'},snap:{duration:.4,ease:'expo.out'},slip:{duration:.14,ease:'power1.out'}};
@@ -214,11 +214,11 @@
 :is(#mg-cap,.mg-cap-set) .mg-cap-switch:checked{background:#c8323c}
 :is(#mg-cap,.mg-cap-set) .mg-cap-switch:checked::after{transform:translateX(14px)}
 .mg-cap-set{--cap-mid:.22s;--cap-ease-out:cubic-bezier(.19,1,.22,1);padding:18px 0 14px;margin:0;border-top:1px solid color-mix(in srgb,var(--theme-text,#eee) 9%,transparent)}
-.tomoyo-cn-dialog .mg-cap-set h4,.mg-cap-set h4{margin:0 0 6px;font-size:15px;text-wrap:balance}
+.megulit-cn-dialog .mg-cap-set h4,.mg-cap-set h4{margin:0 0 6px;font-size:15px;text-wrap:balance}
 .mg-cap-set>small{display:block;margin:0 0 10px;color:var(--tome-picture-muted,#b5b9c9);line-height:1.6;text-wrap:pretty}
 .mg-cap-set .mg-cap-row{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:40px}
 .mg-cap-set .mg-cap-row>span{display:flex;flex-direction:column;gap:3px}
-.tomoyo-cn-dialog .mg-cap-set .mg-cap-row>span>b{font-size:14px;font-weight:500}
+.megulit-cn-dialog .mg-cap-set .mg-cap-row>span>b{font-size:14px;font-weight:500}
 .mg-cap-set .mg-cap-row>span>small{color:var(--tome-picture-muted,#b5b9c9);font-size:12px}
 .mg-cap-set .mg-subtabs{--mg-seg-cols:3}
 .mg-cap-set .mg-subtabs>button{display:flex!important;flex-direction:column;align-items:center;gap:6px;padding:9px 4px 8px!important}
@@ -252,8 +252,8 @@
    if(!(w>=320&&h>=240))return {x:0,y:0,w:W,h:H};
    const x=clamp((Number(i.clientX)||0)/dpr,0,W-1),y=clamp((Number(i.clientY)||0)/dpr,0,H-1);return {x,y,w:Math.min(w,W-x),h:Math.min(h,H-y)};
   }
-  const openDialog=()=>document.querySelector('.tomoyo-cn-dialog[open]:not([data-leaving])');
-  const send=m=>{try{window.__tomoyoTranslateRequest(JSON.stringify(m));}catch{}};
+  const openDialog=()=>document.querySelector('.megulit-cn-dialog[open]:not([data-leaving])');
+  const send=m=>{try{window.__megulitTranslateRequest(JSON.stringify(m));}catch{}};
 
   const button=(act,html,title)=>{const b=document.createElement('button');b.type='button';b.dataset.act=act;b.innerHTML=html;if(title)b.dataset.mgTip=title;return b;};
   const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'})[c]);
@@ -308,15 +308,15 @@
   const vp=(r)=>({x:cur.pos.x+r.x,y:cur.pos.y+r.y,w:r.w,h:r.h});
   const grow=(r,p=PAD)=>({x:r.x-p,y:r.y-p,w:r.w+2*p,h:r.h+2*p});
   const union=(a,b)=>{const x=Math.min(a.x,b.x),y=Math.min(a.y,b.y);return {x,y,w:Math.max(a.x+a.w,b.x+b.w)-x,h:Math.max(a.y+a.h,b.y+b.h)-y};};
-  function setHit(r){setBox(hitRule,r);window.__tomoyoHitRegionsRefresh?.();}
+  function setHit(r){setBox(hitRule,r);window.__megulitHitRegionsRefresh?.();}
   const hitFor=(g,state)=>grow(vp(state==='idle'?g.hitIdle:shape(g,state)));
 
-  const OBST='.sentence-window .sentence-text,.tomoyo-cn-output,.tome-page-lines>div,.megulit-dialogue-band,.tomoyo-selection-card,.tome-backlog[data-open],.megulit-choice,.megulit-choice-cn,#megulit-place-extras span,.tome-box-deco,.tomoyo-learning-notice,.tome-first-run';
+  const OBST='.sentence-window .sentence-text,.megulit-cn-output,.tome-page-lines>div,.megulit-dialogue-band,.megulit-selection-card,.tome-backlog[data-open],.megulit-choice,.megulit-choice-cn,#megulit-place-extras span,.tome-box-deco,.megulit-learning-notice,.tome-first-run';
   function obstacles(){
    const out=[],range=document.createRange();
    for(const n of document.querySelectorAll(OBST)){
     if(rootEl.contains(n))continue;const st=window.getComputedStyle(n);if(st.display==='none'||st.visibility==='hidden'||Number(st.opacity)===0||n.closest('[hidden]'))continue;
-    let r;if(n.matches('.sentence-text,.tomoyo-cn-output,.tome-page-lines>div')){if(!n.textContent.trim())continue;range.selectNodeContents(n);r=range.getBoundingClientRect();}else r=n.getBoundingClientRect();
+    let r;if(n.matches('.sentence-text,.megulit-cn-output,.tome-page-lines>div')){if(!n.textContent.trim())continue;range.selectNodeContents(n);r=range.getBoundingClientRect();}else r=n.getBoundingClientRect();
     if(r.width>2&&r.height>2)out.push({x:r.left-8,y:r.top-8,w:r.width+16,h:r.height+16});
    }
    const d=openDialog();if(d)out.push({x:d.offsetLeft-8,y:d.offsetTop-8,w:d.offsetWidth+16,h:d.offsetHeight+16});
@@ -420,8 +420,8 @@
    if(name==='fold'||name==='cover'){const r=press(prefs,name);if(r.send)send(r.send);if(name==='fold')setPrefs({on:false});return;}
    if(name==='card'){if(cur.state==='open'){go('rest');settle();}else{timer('idle',null);go('open');}return;}
    if(name.startsWith('tab:')){const key=name.slice(4),d=openDialog();
-    if(d){if(d.dataset.menuTab===key){toggleMenu();return;}const tab=d.querySelector('.tomoyo-menu-tabs [data-menu-key="'+key+'"]');if(tab){tab.click();return;}}
-    try{localStorage.setItem('tomoyo-menu-tab',key);}catch{}toggleMenu();}
+    if(d){if(d.dataset.menuTab===key){toggleMenu();return;}const tab=d.querySelector('.megulit-menu-tabs [data-menu-key="'+key+'"]');if(tab){tab.click();return;}}
+    try{localStorage.setItem('megulit-menu-tab',key);}catch{}toggleMenu();}
   }
   surface.addEventListener('click',e=>{
    if(suppressClick){suppressClick=false;e.preventDefault();e.stopPropagation();return;}
@@ -492,14 +492,14 @@
   }
 
   /* visibility: bound to a game; the capsule, or the handle it is tucked into (never nothing, so it can always be found again) */
-  function wanted(){const body=document.body;return body.classList.contains('tomoyo-ui-translation')&&body.classList.contains('tomoyo-gal-bound');}
+  function wanted(){const body=document.body;return body.classList.contains('megulit-ui-translation')&&body.classList.contains('megulit-gal-bound');}
   let tick=0;
   function refresh(){
    const want=wanted();
    if(want!==cur.visible){
     cur.visible=want;rootEl.hidden=!want;
     if(want){loadGsap();if(cur.style!==prefs.style)build();cur.g=null;cur.pos=null;cur.state='';cur.firstShow=true;layout(true);go('rest',{instant:true});settle();if(!tick)tick=setInterval(()=>{layout(false);syncActive();},TICK_MS);}
-    else{clearInterval(tick);tick=0;for(const k of Object.keys(timers))timer(k,null);if(tl){tl.kill();tl=null;}cur.state='';cur.pos=null;window.__tomoyoHitRegionsRefresh?.();}
+    else{clearInterval(tick);tick=0;for(const k of Object.keys(timers))timer(k,null);if(tl){tl.kill();tl=null;}cur.state='';cur.pos=null;window.__megulitHitRegionsRefresh?.();}
    }
    if(!cur.visible)return;
    syncActive();layout(false);settle();
@@ -508,7 +508,7 @@
   function dock(){if(prefs.out.on)setPrefs({out:{...prefs.out,on:false}});}
   function setPrefs(patch,opt={}){
    const was=prefs;prefs=clean({...prefs,...patch});save();
-   if(!was.on&&prefs.on){const r=press(was,'unfold',{coverHidden:document.body.classList.contains('tomoyo-cover-hidden')});if(r.send)send(r.send);}
+   if(!was.on&&prefs.on){const r=press(was,'unfold',{coverHidden:document.body.classList.contains('megulit-cover-hidden')});if(r.send)send(r.send);}
    if(was.out.on!==prefs.out.on||was.out.x!==prefs.out.x||was.out.y!==prefs.out.y){paintTips();if(!opt.rebuild&&prefs.style===cur.style)opt={...opt,relayout:true};}
    if(opt.from==='card'&&was.on&&!prefs.on){note=t('pinOff');const msg=surface.querySelector('.mg-cap-note');if(msg)msg.textContent=note;timer('note',2200,()=>{note='';const m=surface.querySelector('.mg-cap-note');if(m)m.textContent='';refresh();});}
    if(prefs.style!==cur.style||opt.rebuild){if(tl){tl.kill();tl=null;}build();cur.pos=null;cur.place=null;if(cur.visible){layout(true);go('rest',{instant:true});cur.firstShow=true;settle();}}

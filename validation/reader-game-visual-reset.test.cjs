@@ -21,7 +21,7 @@ test('a deferred old UiTracker removal cannot delete a matching new-game item',t
 });
 test('frontend clear removes every current art node immediately and allows a fresh empty session',()=>{
  let cleared=0;const layer={className:'',setAttribute(){},replaceChildren(){cleared++;}},doc={body:{append(){}},head:{append(){}},createElement:tag=>tag==='div'?layer:{}};
- const bridge={},ctx=vm.createContext({document:doc,window:{__tomoyoChinese:bridge},setTimeout(){},requestAnimationFrame(){},Map});
+ const bridge={},ctx=vm.createContext({document:doc,window:{__megulitChinese:bridge},setTimeout(){},requestAnimationFrame(){},Map});
  vm.runInContext(fs.readFileSync(path.join(__dirname,'../web/reader/modules/art-text.js'),'utf8'),ctx);bridge.artText({clear:true});assert.equal(cleared,1);bridge.artText({clear:true});assert.equal(cleared,2);
 });
 test('a late native embed result is not written into another game using the same bridge',async()=>{

@@ -126,16 +126,16 @@ test('reader DOM: a game-drawn line goes back to the reader window, bilingual, w
   let chromium;
   try { ({ chromium } = require(process.env.MEGULIT_PLAYWRIGHT || 'H:/MeguLit-Work/pw/node_modules/playwright-core')); } catch { t.skip('no playwright-core'); return; }
   const code = read('web/reader/modules/text-place.js');
-  const html = `<!doctype html><html><head><meta charset="utf-8"><style>.sentence-window{background:rgb(60,80,100);position:fixed;left:100px;top:280px;width:800px;height:150px}.tomoyo-cn-row{display:block}</style></head><body>
-<main><div class="sentence-window tomoyo-hook-reader"><div class="sentence-text"><span class="megulit-ruby-base" data-tomoyo-reading="にく"><span class="char-token">肉</span></span><span class="char-token">塊</span><span class="char-token">が</span></div><div class="tomoyo-cn-row">肉块</div></div></main>
-<script>window.__tomoyoChinese={};</script></body></html>`;
+  const html = `<!doctype html><html><head><meta charset="utf-8"><style>.sentence-window{background:rgb(60,80,100);position:fixed;left:100px;top:280px;width:800px;height:150px}.megulit-cn-row{display:block}</style></head><body>
+<main><div class="sentence-window megulit-hook-reader"><div class="sentence-text"><span class="megulit-ruby-base" data-megulit-reading="にく"><span class="char-token">肉</span></span><span class="char-token">塊</span><span class="char-token">が</span></div><div class="megulit-cn-row">肉块</div></div></main>
+<script>window.__megulitChinese={};</script></body></html>`;
   const browser = await chromium.launch({ channel: 'msedge', headless: true });
   try {
     const page = await browser.newPage({ viewport: { width: 1280, height: 960 } });
     await page.setContent(html); await page.addScriptTag({ content: code });
     const frame = () => page.evaluate(() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))));
-    const vis = () => page.evaluate(() => ['.char-token', '.megulit-ruby-base', '.tomoyo-cn-row'].map(s => getComputedStyle(document.querySelector(s)).visibility));
-    const b = 'window.__tomoyoChinese';
+    const vis = () => page.evaluate(() => ['.char-token', '.megulit-ruby-base', '.megulit-cn-row'].map(s => getComputedStyle(document.querySelector(s)).visibility));
+    const b = 'window.__megulitChinese';
     await page.evaluate(`${b}.textPlaceAnchor?.(false); ${b}.textPlaceMode({ on: true })`); await frame();
     assert.deepEqual(await vis(), ['visible', 'visible', 'visible'], 'nothing known yet: unchanged');
     await page.evaluate(`${b}.textPlace({ visible: true, text: '肉塊が、暗く' })`); await frame();

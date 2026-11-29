@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 (function installHookPanel(){
- 'use strict';if(document.readyState==='loading'||!window.__tomoyoChinese?.galStatus){document.addEventListener('DOMContentLoaded',installHookPanel,{once:true});
-  return;}const b=window.__tomoyoChinese;if(b.tomeHookPanel)return;b.tomeHookPanel=true;
+ 'use strict';if(document.readyState==='loading'||!window.__megulitChinese?.galStatus){document.addEventListener('DOMContentLoaded',installHookPanel,{once:true});
+  return;}const b=window.__megulitChinese;if(b.tomeHookPanel)return;b.tomeHookPanel=true;
  let state={},panels=new Set();
- const send=m=>window.__tomoyoTranslateRequest(JSON.stringify(m));
+ const send=m=>window.__megulitTranslateRequest(JSON.stringify(m));
  /* E346 (user 2026-11-10): when no stream of any engine can be embedded, say once under the caption how to get the game adapted; the 内嵌 panel keeps the same line with a button. */
  const FEEDBACK_URL='https://github.com/ilynthn/MeguLit/issues',feedbackShown=new Set();
  const feedbackCopy=()=>({zh:['这个游戏暂时不能隐藏原文：请在「关于」里提交反馈，附上游戏名和截图，一般一天内就能适配','去反馈'],ja:['このゲームはまだ原文を隠せません：「について」からゲーム名とスクリーンショットを添えて報告してください。通常 1 日以内に対応します','報告する'],

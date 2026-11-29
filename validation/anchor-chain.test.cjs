@@ -18,7 +18,7 @@ function serve(){const server=http.createServer((req,res)=>{const rel=decodeURIC
  res.writeHead(200,{'content-type':TYPES[path.extname(file)]||'application/octet-stream'});res.end(data);});
  return new Promise(r=>server.listen(0,'127.0.0.1',()=>r(server)));}
 const PROBE=`(async()=>{const w=ms=>new Promise(r=>setTimeout(r,ms)),frames=()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));
- const b=window.__tomoyoChinese,dpr=devicePixelRatio||1,W=innerWidth,H=innerHeight,out={};
+ const b=window.__megulitChinese,dpr=devicePixelRatio||1,W=innerWidth,H=innerHeight,out={};
  b.galLayoutInfo=()=>({clientX:0,clientY:0,clientWidth:W*dpr,clientHeight:H*dpr});
  const KEY_A='a'.repeat(64),KEY_B='b'.repeat(64),eff=o=>({x:20,y:76,width:60,height:24,anchorDX:0,anchorDY:0,...o});
  b.gameStyleStatus({gameStyleState:'profile',gameStyleKey:KEY_A,gameStyleIdentity:'1|1',gameStyleEffectivePrefs:eff({})});await w(100);
@@ -31,23 +31,23 @@ const PROBE=`(async()=>{const w=ms=>new Promise(r=>setTimeout(r,ms)),frames=()=>
  const T={inkLeft:r0.left*dpr+4,inkTop:r0.top*dpr+6,width:W*dpr,height:H*dpr};out.first=await b.alignToGameInk(T);await frames();const pr0=b.galPreferences();out.cal1={pos:tok(),prefs:[pr0.anchorDX,pr0.anchorDY]};
  out.aligned=await b.alignToGameInk({...T,inkLeft:T.inkLeft+30*dpr,inkTop:T.inkTop-100*dpr});await frames();
  const pr=()=>{const p=b.galPreferences();return [p.anchorDX,p.anchorDY,p.x,p.y];};out.afterCal={pos:tok(),prefs:pr()};
- b.toggleGalMenu();await w(400);const d=document.querySelector('.tomoyo-cn-dialog[open]');d.querySelector('[data-menu-key=calibrate]').click();await w(300);
+ b.toggleGalMenu();await w(400);const d=document.querySelector('.megulit-cn-dialog[open]');d.querySelector('[data-menu-key=calibrate]').click();await w(300);
  const q=s=>d.querySelector(s),y=q('[name=galY]');out.fieldY=Number(y.value);y.value=String(Number(y.value)+2);y.dispatchEvent(new Event('input',{bubbles:true}));await frames();await w(100);out.afterSlider={pos:tok(),prefs:pr()};
  const saveProfile=b.saveGameProfileFromMenu;let saved=null;b.saveGameProfileFromMenu=p=>{saved=[p.anchorDX,p.anchorDY];return true;};q('[data-gal-anchor-reset]').click();await frames();await w(100);out.afterReset={pos:tok(),prefs:pr(),saved,field:Number(y.value)};
  b.saveGameProfileFromMenu=saveProfile;d.close?.();await w(200);
  b.gameStyleStatus({gameStyleState:'profile',gameStyleKey:KEY_B,gameStyleIdentity:'2|2',gameStyleEffectivePrefs:eff({})});place();await frames();await w(200);out.gameB={pos:tok(),prefs:pr()};
  b.gameStyleStatus({gameStyleState:'profile',gameStyleKey:KEY_A,gameStyleIdentity:'3|3',gameStyleEffectivePrefs:eff({anchorDX:4,anchorDY:-10})});place();await frames();await w(200);out.backA={pos:tok(),prefs:pr()};
  b.toggleGalMenu();await w(350);
- const reopened=document.querySelector('.tomoyo-cn-dialog[open]');
+ const reopened=document.querySelector('.megulit-cn-dialog[open]');
  reopened.querySelector('[data-menu-key=calibrate]').click();await w(150);
- const requests=[],transport=window.__tomoyoTranslateRequest;
- window.__tomoyoTranslateRequest=raw=>{requests.push(JSON.parse(raw));return transport(raw);};
+ const requests=[],transport=window.__megulitTranslateRequest;
+ window.__megulitTranslateRequest=raw=>{requests.push(JSON.parse(raw));return transport(raw);};
  reopened.querySelector('[data-game-style-sync]').click();await frames();
  out.click=requests.map(r=>r.type);const start=requests.find(r=>r.type==='gameStyleSync');
  b.gameStyleStatus({gameStyleState:'measured',gameStyleKey:KEY_A,gameStyleOwner:start.owner,gameStylePurpose:start.part,gameStyle:{width:W,height:H,inkLeft:300,inkTop:420,style:{x:16,y:40,width:45,textColor:'#f2f2f2'}}});
  await w(1000);reopened.querySelector('footer button[type=submit]').click();await frames();
  out.confirm=requests.filter(r=>r.type==='gameStyleConfirm').map(r=>[r.key,r.prefs.textColor]);
- window.__tomoyoTranslateRequest=transport;
+ window.__megulitTranslateRequest=transport;
  out.W=W;out.H=H;return out;})()`;
 test('anchored chain: calibrate -> slider -> 回到游戏原字位置 -> another game -> back',{skip:!hasEdge&&'Edge not installed',timeout:120000},async()=>{
  const temp=fs.mkdtempSync(path.join(process.env.MEGULIT_WORK||os.tmpdir(),'megulit-anchor-chain-'));let server,cdp;
@@ -62,7 +62,7 @@ test('anchored chain: calibrate -> slider -> 回到游戏原字位置 -> another
    await sleep(100);
   }
   assert.equal(state?.ready,true,`reader page loaded (${JSON.stringify(state)})`);
-  await cdp.evaluate(`(()=>{window.__tomoyoMode.set('translation');document.body.classList.add('tomoyo-gal-bound');setTimeout(()=>dispatchEvent(new CustomEvent('tome-region-applied',{detail:{surfaceWidth:innerWidth*devicePixelRatio,surfaceHeight:innerHeight*devicePixelRatio}})),0);return 1})()`);
+  await cdp.evaluate(`(()=>{window.__megulitMode.set('translation');document.body.classList.add('megulit-gal-bound');setTimeout(()=>dispatchEvent(new CustomEvent('tome-region-applied',{detail:{surfaceWidth:innerWidth*devicePixelRatio,surfaceHeight:innerHeight*devicePixelRatio}})),0);return 1})()`);
   await sleep(1500);const s=await cdp.evaluate(PROBE);console.log(JSON.stringify(s));
   const near=(a,b,tol,msg)=>assert.ok(a&&Math.abs(a[0]-b[0])<=tol&&Math.abs(a[1]-b[1])<=tol,msg+' '+JSON.stringify([a,b]));
   assert.ok(s.anchored,'the line sits on engine places');near(s.p0,[300,420],2,'on the engine first glyph');

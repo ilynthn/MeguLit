@@ -1,29 +1,29 @@
 (function installSettings() {
   'use strict';
   if (!document.documentElement) { document.addEventListener('DOMContentLoaded', installSettings, { once: true }); return; }
-  const bridge = window.__tomoyoChinese;
+  const bridge = window.__megulitChinese;
   if (!bridge || bridge.openSettings) return;
   const defaults = { font: 'Microsoft YaHei', size: 18, color: '', bold: false, enabled: bridge.isEnabled(), transparent: true, provider: 'google', baseUrl: 'https://api.openai.com/v1', model: 'gpt-4.1-mini' };
   defaults.region = ''; defaults.deeplTier = 'free'; defaults.contextEnabled = true; defaults.contextLines = 4; defaults.learnerLanguage='zh';defaults.readingEngine='sudachi';
   defaults.lookupProvider='local';defaults.lookupProfiles={deepseek:{baseUrl:'https://api.deepseek.com',model:'deepseek-flash'},gemini:{baseUrl:'https://generativelanguage.googleapis.com/v1beta/openai',model:''},gpt:{baseUrl:'https://api.openai.com/v1',model:'gpt-4.1-mini'}};
   let settings = { ...defaults }, dialog, status, pendingSave = null, saveSerial = 0;
   try {
-    const saved = JSON.parse(localStorage.getItem('tomoyo-chinese-settings') || '{}');
+    const saved = JSON.parse(localStorage.getItem('megulit-chinese-settings') || '{}');
     for (const key of Object.keys(defaults)) if (saved[key] !== undefined) settings[key] = saved[key];
   } catch {}
   bridge.options = () => ({ provider: settings.provider, baseUrl: settings.baseUrl, model: settings.model, region:settings.region || '', deeplTier:settings.deeplTier || 'free', contextEnabled:settings.contextEnabled!==false,contextLines:settings.contextLines||4,learnerLanguage:settings.learnerLanguage||'zh',readingEngine:settings.readingEngine||'sudachi',lookupProvider:settings.lookupProvider,lookupProfiles:settings.lookupProfiles });
-  bridge.updateLearningSettings=value=>{settings={...settings,...value};localStorage.setItem('tomoyo-chinese-settings',JSON.stringify(settings));try{window.__tomoyoTranslateRequest(JSON.stringify({type:'learningSettings',settings}));}catch{}bridge.refresh();};
+  bridge.updateLearningSettings=value=>{settings={...settings,...value};localStorage.setItem('megulit-chinese-settings',JSON.stringify(settings));try{window.__megulitTranslateRequest(JSON.stringify({type:'learningSettings',settings}));}catch{}bridge.refresh();};
   // Translation text colour for applyGameStyle (gal.js): '#rrggbb', or '' to follow the theme. Saved like the dialog's
   // save button, without touching the API key.
   bridge.translationColor = { get: () => settings.color || '', set: color => {
     if (color !== '' && !/^#[0-9a-f]{6}$/i.test(color)) throw Error('颜色格式应为 #rrggbb');
-    settings = { ...settings, color }; localStorage.setItem('tomoyo-chinese-settings', JSON.stringify(settings)); applyAppearance();
-    try { window.__tomoyoTranslateRequest(JSON.stringify({ type: 'configure', ...bridge.options(), settings, apiKey: '' })); } catch {}
+    settings = { ...settings, color }; localStorage.setItem('megulit-chinese-settings', JSON.stringify(settings)); applyAppearance();
+    try { window.__megulitTranslateRequest(JSON.stringify({ type: 'configure', ...bridge.options(), settings, apiKey: '' })); } catch {}
   } };
   bridge.restoreSettings = saved => {
     if (!saved || !Object.keys(saved).length) return;
     for (const key of Object.keys(defaults)) if (saved[key] !== undefined) settings[key] = saved[key];
-    localStorage.setItem('tomoyo-chinese-settings', JSON.stringify(settings));
+    localStorage.setItem('megulit-chinese-settings', JSON.stringify(settings));
     applyAppearance();
     bridge.refresh();
   };
@@ -36,41 +36,41 @@
     .tome-model-row { display:grid; grid-template-columns:1fr auto; gap:2px 8px; align-items:center; }
     .tome-model-row small { grid-column:1; opacity:.7; word-break:break-all; }
     .tome-model-row button { grid-column:2; grid-row:1 / span 2; }
-    .tomoyo-cn-dialog { width:430px; max-width:calc(100vw - 30px); max-height:calc(100vh - 30px); box-sizing:border-box; overflow-y:auto; padding:22px; border:1px solid #494c5c; border-radius:14px; background:#20222c; color:#eceef5; font:14px/1.6 'Microsoft YaHei',sans-serif; pointer-events:auto!important; -webkit-app-region:no-drag; }
-    .tomoyo-cn-dialog { position:fixed;inset:0;margin:auto;height:fit-content;z-index:2147482000; }
-    .tomoyo-cn-dialog h3 { margin:0 0 14px; font-size:18px; }
-    .tomoyo-cn-dialog label { display:block; margin-top:10px; }
-    .tomoyo-cn-dialog input,.tomoyo-cn-dialog select { display:block; width:100%; box-sizing:border-box; padding:7px 9px; border:1px solid #505465; border-radius:6px; margin-top:4px; background:#2c2f3b; color:#f5f5fa; font:inherit; }
-    .tomoyo-cn-dialog input[type=color] { height:36px; padding:3px; }
-    .tomoyo-cn-dialog input[type=checkbox] { display:inline; width:auto; margin:0 6px 0 0; }
-    .tomoyo-cn-dialog small { display:block; margin-top:5px; color:#b5b9c9; line-height:1.5; }
-    .tomoyo-cn-dialog footer { display:flex; gap:9px; margin-top:18px; justify-content:flex-end; }
-    .tomoyo-cn-dialog footer button { padding:6px 14px; border:1px solid #505465; border-radius:6px; color:#eef1fa; background:#343847; cursor:pointer; font:inherit; }
-    .tomoyo-cn-dialog footer button[type=submit] { background:#4b7cbb; border-color:#4b7cbb; }
-    .tomoyo-cn-grid { display:grid; grid-template-columns:1fr 1fr; gap:12px; }
-    .tomoyo-cn-status { color:#c9dcff; min-height:22px; margin-top:10px; }
-    .tomoyo-cn-gpt[hidden], .tomoyo-cn-dialog [hidden] { display:none!important; }
+    .megulit-cn-dialog { width:430px; max-width:calc(100vw - 30px); max-height:calc(100vh - 30px); box-sizing:border-box; overflow-y:auto; padding:22px; border:1px solid #494c5c; border-radius:14px; background:#20222c; color:#eceef5; font:14px/1.6 'Microsoft YaHei',sans-serif; pointer-events:auto!important; -webkit-app-region:no-drag; }
+    .megulit-cn-dialog { position:fixed;inset:0;margin:auto;height:fit-content;z-index:2147482000; }
+    .megulit-cn-dialog h3 { margin:0 0 14px; font-size:18px; }
+    .megulit-cn-dialog label { display:block; margin-top:10px; }
+    .megulit-cn-dialog input,.megulit-cn-dialog select { display:block; width:100%; box-sizing:border-box; padding:7px 9px; border:1px solid #505465; border-radius:6px; margin-top:4px; background:#2c2f3b; color:#f5f5fa; font:inherit; }
+    .megulit-cn-dialog input[type=color] { height:36px; padding:3px; }
+    .megulit-cn-dialog input[type=checkbox] { display:inline; width:auto; margin:0 6px 0 0; }
+    .megulit-cn-dialog small { display:block; margin-top:5px; color:#b5b9c9; line-height:1.5; }
+    .megulit-cn-dialog footer { display:flex; gap:9px; margin-top:18px; justify-content:flex-end; }
+    .megulit-cn-dialog footer button { padding:6px 14px; border:1px solid #505465; border-radius:6px; color:#eef1fa; background:#343847; cursor:pointer; font:inherit; }
+    .megulit-cn-dialog footer button[type=submit] { background:#4b7cbb; border-color:#4b7cbb; }
+    .megulit-cn-grid { display:grid; grid-template-columns:1fr 1fr; gap:12px; }
+    .megulit-cn-status { color:#c9dcff; min-height:22px; margin-top:10px; }
+    .megulit-cn-gpt[hidden], .megulit-cn-dialog [hidden] { display:none!important; }
     html, body, body * { scrollbar-width:none!important; }
     ::-webkit-scrollbar { width:0!important; height:0!important; display:none!important; }
-    .tomoyo-cn-dialog details { margin-top:14px; padding-top:10px; border-top:1px solid #ffffff14; }
-    .tomoyo-cn-dialog summary { color:#d5d7e0; cursor:pointer; }
-    .tomoyo-cn-dialog .tomoyo-gal-fields { margin:0 0 16px; border-color:#555966; }
-    .tomoyo-cn-dialog .tomoyo-gal-fields legend { color:#f4e6cd; }
+    .megulit-cn-dialog details { margin-top:14px; padding-top:10px; border-top:1px solid #ffffff14; }
+    .megulit-cn-dialog summary { color:#d5d7e0; cursor:pointer; }
+    .megulit-cn-dialog .megulit-gal-fields { margin:0 0 16px; border-color:#555966; }
+    .megulit-cn-dialog .megulit-gal-fields legend { color:#f4e6cd; }
   `;
   (document.head || document.documentElement).appendChild(style);
   function applyTransparency(active = settings.transparent) {
-    active = !!window.__tomoyoMode?.isTranslation();
+    active = !!window.__megulitMode?.isTranslation();
     const marked = new Set();
     let element = active ? document.querySelector('.sentence-window') : null;
     while (element) { marked.add(element); element = element.parentElement; }
-    for (const previous of document.querySelectorAll('[data-tomoyo-transparent]')) if (!marked.has(previous)) previous.removeAttribute('data-tomoyo-transparent');
-    for (const element of marked) element.setAttribute('data-tomoyo-transparent', '');
+    for (const previous of document.querySelectorAll('[data-megulit-transparent]')) if (!marked.has(previous)) previous.removeAttribute('data-megulit-transparent');
+    for (const element of marked) element.setAttribute('data-megulit-transparent', '');
   }
   bridge.applyTransparency = applyTransparency;
   function applyAppearance(preview = settings) {
     applyTransparency(preview.transparent);
     bridge.setEnabled(preview.enabled);
-    const output = document.querySelector('.tomoyo-cn-output');
+    const output = document.querySelector('.megulit-cn-output');
     if (!output) return;
     const original = document.querySelector('.sentence-text');
     output.style.fontFamily = preview.font === 'inherit' ? (original ? getComputedStyle(original).fontFamily : 'inherit') : String(preview.font || defaults.font).replace(/[;{}]/g, '') + ', "Microsoft YaHei", sans-serif';
@@ -89,7 +89,7 @@
       saved.button.disabled = false; saved.keyField.disabled = false;
       if (success) {
         settings = saved.settings;
-        localStorage.setItem('tomoyo-chinese-settings', JSON.stringify(settings));
+        localStorage.setItem('megulit-chinese-settings', JSON.stringify(settings));
         saved.keyField.value = '';
         applyAppearance();
       }
@@ -103,7 +103,7 @@
     if (!keyField || !keyOptions) return;
     const options = keyOptions();
     if (options.provider === 'google') return;
-    try { window.__tomoyoTranslateRequest(JSON.stringify({ type:'keyStatus', targets:{ current:options } })); } catch {}
+    try { window.__megulitTranslateRequest(JSON.stringify({ type:'keyStatus', targets:{ current:options } })); } catch {}
   }
   bridge.keyStatus = result => {
     if (!keyField?.isConnected) return;
@@ -113,7 +113,7 @@
   bridge.openSettings = () => {
     if (dialog?.isConnected) { if(!dialog.open)dialog.show(); return; }
     dialog = document.createElement('dialog');
-    dialog.className = 'tomoyo-cn-dialog';
+    dialog.className = 'megulit-cn-dialog';
     dialog.innerHTML = `<form>
       <h3>阅读设置</h3>
       <small>Alt+M 切换普通界面／透明文本框，Alt+T 开关菜单<br>Alt+H 一键显示 / 隐藏全部 ToMe 覆盖</small>
@@ -122,12 +122,12 @@
       <details><summary>自定义译文字体与颜色</summary>
       <small>在「游戏风格」中选自定义后生效</small>
       <label>字体<select name="font"><option value="Microsoft YaHei">微软雅黑</option><option value="DengXian">等线</option><option value="SimSun">宋体</option><option value="KaiTi">楷体</option><option value="Noto Sans SC">思源黑体（需已安装）</option><option value="inherit">跟随主题字体</option></select></label>
-      <div class="tomoyo-cn-grid"><label>字号（px）<input name="size" type="number" min="10" max="60" required></label><label>文字颜色<input name="color" type="color"></label></div>
+      <div class="megulit-cn-grid"><label>字号（px）<input name="size" type="number" min="10" max="60" required></label><label>文字颜色<input name="color" type="color"></label></div>
       <label><input name="themeColor" type="checkbox">颜色跟随 ToMe 主题</label>
       <label style="display:none"><input name="bold" type="checkbox">加粗中文</label>
       </details>
       <label>翻译引擎<select name="provider"><option value="google">Google 免费</option><option value="bing">Bing / Microsoft Translator API</option><option value="deepseek">DeepSeek API</option><option value="deepl">DeepL API</option><option value="gpt">GPT / OpenAI 兼容接口</option></select></label>
-      <div class="tomoyo-cn-gpt">
+      <div class="megulit-cn-gpt">
         <label>API 地址<input name="baseUrl" type="url" placeholder="https://api.openai.com/v1"></label>
         <label>模型名<input name="model" type="text" placeholder="gpt-4.1-mini" maxlength="200"></label>
         <label>Azure 区域<input name="region" type="text" placeholder="例如 eastasia；全局资源留空" maxlength="60"></label>
@@ -135,7 +135,7 @@
         <label>API Key<input name="apiKey" type="password" autocomplete="off" placeholder="已配置可留空；密钥由 Windows 加密保存"></label>
         <label><input name="contextEnabled" type="checkbox">结合前文翻译</label><label>参考前几句<input name="contextLines" type="range" min="1" max="8" step="1"><output data-context-count></output></label><small>DeepSeek / GPT 参考前文和已有译文；DeepL 参考前文原文；Google / Bing 按当前句翻译</small><small data-api-hint></small><div class="tome-models" data-models hidden></div>
       </div>
-      <div class="tomoyo-cn-status" role="status"></div>
+      <div class="megulit-cn-status" role="status"></div>
       <footer><button type="button" data-cancel>取消</button><button type="submit">保存并应用</button></footer>
     </form>`;
     document.body.appendChild(dialog);
@@ -144,7 +144,7 @@
     // The backend validates the selected provider/address before acknowledging the save.
     form.noValidate = true;
     const field = name => form.elements.namedItem(name);
-    const ENG = window.__tomoyoEngines || {};
+    const ENG = window.__megulitEngines || {};
     // Three kinds, as in LunaTranslator: AI model APIs (address preset, only a key to fill in), local models running
     // on this PC, and classic machine translation (free ones first).
     { const sel = field('provider'), groups = [['AI 大模型接口（填入 API Key 即可）',['llm'],[['deepseek','DeepSeek'],['gpt','GPT / OpenAI 兼容接口（自定义地址）']]],['本地大模型（离线运行）',['local'],[]],['传统机器翻译',['free','api'],[['google','Google 免费'],['bing','Bing / Azure Translator API'],['deepl','DeepL API']]]];
@@ -164,7 +164,7 @@
     field('deeplTier').value = settings.deeplTier || 'free';
     field('contextEnabled').checked = settings.contextEnabled !== false;
     field('contextLines').value = settings.contextLines || 4;
-    status = dialog.querySelector('.tomoyo-cn-status');
+    status = dialog.querySelector('.megulit-cn-status');
     keyField = field('apiKey');
     keyOptions = () => { const f = readForm(); return { provider:f.provider, baseUrl:f.baseUrl || 'https://api.openai.com/v1', region:f.region, deeplTier:f.deeplTier }; };
     status.textContent = bridge.lastTranslationError || '';
@@ -207,10 +207,10 @@
       clearTimeout(models.timer); if (rbusy || s.models.some(m => m.job?.state === 'downloading')) models.timer = setTimeout(() => models.paint(box), 800);
     } };
     const updateForm = () => {
-      field('transparent').checked = !!window.__tomoyoMode?.isTranslation();
+      field('transparent').checked = !!window.__megulitMode?.isTranslation();
       field('transparent').disabled = true;
       const provider = field('provider').value, eng = ENG[provider], useGPT = provider === 'gpt' || !!eng?.editable, llm = ['gpt','deepseek'].includes(provider) || eng?.kind === 'llm';
-      dialog.querySelector('.tomoyo-cn-gpt').hidden = provider === 'google';
+      dialog.querySelector('.megulit-cn-gpt').hidden = provider === 'google';
       field('baseUrl').closest('label').hidden = !useGPT;
       field('model').closest('label').hidden = !llm;
       field('apiKey').closest('label').hidden = !!eng?.keyless;
@@ -250,7 +250,7 @@
       button.disabled = true; field('apiKey').disabled = true; status.textContent = '正在应用…';
       pendingSave.timer = setTimeout(() => bridge.configured(false, '保存响应超时，输入已保留，请重试', configureId), 20000);
       try {
-        window.__tomoyoTranslateRequest(JSON.stringify({ type:'configure', configureId, ...next, settings:next, apiKey:field('apiKey').value }));
+        window.__megulitTranslateRequest(JSON.stringify({ type:'configure', configureId, ...next, settings:next, apiKey:field('apiKey').value }));
       } catch { bridge.configured(false, '翻译组件未连接，请使用中文启动器重开', configureId); }
     };
     updateForm();
@@ -264,12 +264,12 @@
     if(event.code==='Escape'&&dialog?.open){event.preventDefault();event.stopImmediatePropagation();dialog.dispatchEvent(new Event('cancel',{cancelable:true}));return;}
     if (event.altKey && event.code === 'KeyM' && !event.repeat) {
       event.preventDefault();event.stopImmediatePropagation();
-      if(window.__tomoyoMode?.requestToggle)window.__tomoyoMode.requestToggle();else try{window.__tomoyoTranslateRequest(JSON.stringify({type:'galToggleMode'}));}catch{}
+      if(window.__megulitMode?.requestToggle)window.__megulitMode.requestToggle();else try{window.__megulitTranslateRequest(JSON.stringify({type:'galToggleMode'}));}catch{}
       return;
     }
     if (event.altKey && event.code === 'KeyH' && !event.repeat) {
       event.preventDefault(); event.stopImmediatePropagation();
-      try { window.__tomoyoTranslateRequest(JSON.stringify({type:'galToggleCover'})); } catch {}
+      try { window.__megulitTranslateRequest(JSON.stringify({type:'galToggleCover'})); } catch {}
       return;
     }
     if (event.altKey && event.code === 'KeyT' && !event.repeat) {
@@ -279,6 +279,6 @@
       else bridge.openSettings();
     }
   }, true);
-  try { window.__tomoyoTranslateRequest(JSON.stringify({ type: 'loadPreferences' })); } catch {}
+  try { window.__megulitTranslateRequest(JSON.stringify({ type: 'loadPreferences' })); } catch {}
   applyAppearance();
 })();

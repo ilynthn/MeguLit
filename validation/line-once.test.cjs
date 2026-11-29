@@ -75,7 +75,7 @@ test('hook source: stage notes never reach the reader',t=>{
 });
 
 test('reader: a sentence already on the page is never appended again, a frame repeating it shows it once',()=>{
- const b={galStatus(){}};const window={__tomoyoChinese:b};
+ const b={galStatus(){}};const window={__megulitChinese:b};
  const document={documentElement:{},head:{append(){}},body:{classList:{toggle(){}}},querySelector:()=>null,querySelectorAll:()=>[],createElement:()=>({}),addEventListener(){}};
  const ctx={window,document,MutationObserver:class{observe(){}},Date,setTimeout,clearTimeout};vm.createContext(ctx);
  for(const f of ['line-once','island-source','hook-reader'])vm.runInContext(read('web/reader/modules/'+f+'.js'),ctx);

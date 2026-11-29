@@ -11,10 +11,10 @@ let chromium;
 try { ({ chromium } = require(process.env.MEGULIT_PLAYWRIGHT || 'H:/MeguLit-Work/pw/node_modules/playwright-core')); } catch {}
 const code = fs.readFileSync(path.join(__dirname, '..', 'web', 'reader', 'modules', 'island-page.js'), 'utf8');
 const html = `<!doctype html><html><head><meta charset="utf-8"><style>body{margin:0;font-family:"Yu Gothic","MS Gothic",sans-serif}</style></head>
-<body class="tomoyo-ui-translation tomoyo-gal-bound"><main><div class="sentence-window"><div class="sentence-text"></div></div></main>
-<script>window.__sent=[];window.__tomoyoTranslateRequest=s=>window.__sent.push(JSON.parse(s));
-window.TomoyoGameStyle={paintFor:()=>({}),paintVariables:()=>({}),linePaint:()=>null};
-window.__tomoyoChinese={serial:0,isGalBound:()=>true,galLayoutInfo:()=>({clientX:0,clientY:0,clientWidth:1280,clientHeight:720}),galPreferences:()=>({width:78,translationWidth:75})};</script></body></html>`;
+<body class="megulit-ui-translation megulit-gal-bound"><main><div class="sentence-window"><div class="sentence-text"></div></div></main>
+<script>window.__sent=[];window.__megulitTranslateRequest=s=>window.__sent.push(JSON.parse(s));
+window.MeguLitGameStyle={paintFor:()=>({}),paintVariables:()=>({}),linePaint:()=>null};
+window.__megulitChinese={serial:0,isGalBound:()=>true,galLayoutInfo:()=>({clientX:0,clientY:0,clientWidth:1280,clientHeight:720}),galPreferences:()=>({width:78,translationWidth:75})};</script></body></html>`;
 const LONG = '「だからさっきから言ってるだろ。このＣＤは砂浜で拾ったんだ、盗んだんじゃない」';
 const SHORT = '「……だれ？」';
 /* the game's text box: glyph origins from x 230, rows 36 px apart, 27 px glyphs; the long line wraps after 26 characters */
@@ -22,7 +22,7 @@ const BOX = { x0: 230, size: 27, sw: 1280, sh: 720 };
 
 async function show(page, text, sequence, pos) {
   return page.evaluate(([text, sequence, pos]) => {
-    const b = window.__tomoyoChinese, token = new window.TomeIslandPage.Page().source(text, 1, 0).token;
+    const b = window.__megulitChinese, token = new window.TomeIslandPage.Page().source(text, 1, 0).token;
     b.islandPage.accept({ hookSourceEngine: 'cs2', hookSource: text, hookSequence: sequence });
     b.islandPage.position({ engine: 'cs2_screen_v1', token, line: sequence, ...pos });
   }, [text, sequence, pos]);
@@ -32,13 +32,13 @@ async function measure(page, text) {
   return page.evaluate(text => {
     const node = [...document.querySelectorAll('.tome-island-pair')].find(n => n.querySelector('.sentence-text').textContent === text);
     const box = node.getBoundingClientRect(), chars = [...node.querySelectorAll('.sentence-text .char-token')].map(c => c.getBoundingClientRect());
-    const cn = node.querySelector('.tomoyo-cn-output').getBoundingClientRect();
+    const cn = node.querySelector('.megulit-cn-output').getBoundingClientRect();
     return { left: box.left, right: box.right, rows: new Set(chars.map(c => Math.round(c.top))).size, charRight: Math.max(...chars.map(c => c.right)), cnRight: cn.width ? cn.right : 0, cnRows: cn.height };
   }, text);
 }
 async function translate(page, text, translation) {
   await page.waitForFunction(text => window.__sent.some(m => m.text === text), text, { timeout: 5000 });
-  await page.evaluate(([text, translation]) => { const m = window.__sent.find(m => m.text === text); window.__tomoyoChinese.deliverPageTranslation(m.id, translation, false, ''); }, [text, translation]);
+  await page.evaluate(([text, translation]) => { const m = window.__sent.find(m => m.text === text); window.__megulitChinese.deliverPageTranslation(m.id, translation, false, ''); }, [text, translation]);
   await page.waitForTimeout(300); await frames(page);
 }
 

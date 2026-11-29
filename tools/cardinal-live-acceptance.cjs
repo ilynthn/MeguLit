@@ -12,9 +12,9 @@ const Pairs = require('../core/cardinal/display-pairs.cjs');
 const { Conn } = require('../services/cardinal/cdp.cjs');
 const reader = 'http://tauri.localhost/reader/index.html';
 const snapshot = String(() => {
-  const status = window.__tomoyoChinese?.tomeHookStatus();
-  const jp = document.querySelector('.tomoyo-hook-reader .sentence-text');
-  const cn = document.querySelector('.tomoyo-hook-reader .tomoyo-cn-output');
+  const status = window.__megulitChinese?.tomeHookStatus();
+  const jp = document.querySelector('.megulit-hook-reader .sentence-text');
+  const cn = document.querySelector('.megulit-hook-reader .megulit-cn-output');
   const visible = el => el && el.getClientRects().length && el.checkVisibility();
   if (window.__TAURI_INTERNALS__ && window.__TOME_READER_READY__ && status?.processAttached &&
       visible(jp) && visible(cn)) return [jp.__tomeHookText, cn.textContent, String(status.gameProcessId), String(status.gameStarted)];

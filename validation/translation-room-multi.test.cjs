@@ -12,9 +12,9 @@ const text = '【運転手】「お客さんってば」';
 const tokens = [...text].map(c => `<span class="char-token">${c}</span>`).join('');
 const html = `<!doctype html><html><head><meta charset="utf-8"><style>:root{--gap:0px}
 .sentence-window{position:fixed;left:100px;bottom:20px;width:1100px;height:150px}
-.sentence-text{font-size:30px}.tomoyo-cn-row{display:block;font-size:26px;width:1000px;margin-top:var(--gap)!important}</style></head><body>
-<main><div class="sentence-window tomoyo-hook-reader"><div class="sentence-text">${tokens}</div><div class="tomoyo-cn-row">「先生您醒醒」</div></div></main>
-<script>window.__tomoyoChinese={};</script></body></html>`;
+.sentence-text{font-size:30px}.megulit-cn-row{display:block;font-size:26px;width:1000px;margin-top:var(--gap)!important}</style></head><body>
+<main><div class="sentence-window megulit-hook-reader"><div class="sentence-text">${tokens}</div><div class="megulit-cn-row">「先生您醒醒」</div></div></main>
+<script>window.__megulitChinese={};</script></body></html>`;
 (async () => {
   const browser = await chromium.launch({ channel: 'msedge', headless: true });
   try {
@@ -22,11 +22,11 @@ const html = `<!doctype html><html><head><meta charset="utf-8"><style>:root{--ga
     await page.setContent(html); await page.addScriptTag({ content: code });
     /* game client 1280x720 at (220,140) on a 1080 monitor: client bottom 860, button strip from 860 - 2 x 32 = 796 */
     const n = [...text].length;
-    await page.evaluate(() => { const b = window.__tomoyoChinese; b.galLayoutInfo = () => ({ clientX: 192, clientY: 102, clientWidth: 1535, clientHeight: 863, workBottom: 1032 }); b.textPlaceMode({ on: true }); b.textPlaceAnchor(true); });
+    await page.evaluate(() => { const b = window.__megulitChinese; b.galLayoutInfo = () => ({ clientX: 192, clientY: 102, clientWidth: 1535, clientHeight: 863, workBottom: 1032 }); b.textPlaceMode({ on: true }); b.textPlaceAnchor(true); });
     const at = gap => page.evaluate(([n, gap]) => { document.documentElement.style.setProperty('--gap', gap + 'px');
       const rects = []; for (let i = 0; i < n; i++) rects.push(i < 5 ? [374 + i * 31, 707, 31, 31] : [374 + (i - 5) * 31, 747, 31, 31]);
-      if (!window.__placed) { window.__placed = true; window.__tomoyoChinese.textPlace({ text: document.querySelector('.sentence-text').textContent, client: [1535, 863], rects }); } else dispatchEvent(new Event('resize')); /* a slider re-lays out the same line, it does not deliver it again */
-      return new Promise(res => requestAnimationFrame(() => requestAnimationFrame(() => { const s = document.querySelector('.sentence-text').getBoundingClientRect(), c = document.querySelector('.tomoyo-cn-row'), cr = c.getBoundingClientRect(), pad = 0;
+      if (!window.__placed) { window.__placed = true; window.__megulitChinese.textPlace({ text: document.querySelector('.sentence-text').textContent, client: [1535, 863], rects }); } else dispatchEvent(new Event('resize')); /* a slider re-lays out the same line, it does not deliver it again */
+      return new Promise(res => requestAnimationFrame(() => requestAnimationFrame(() => { const s = document.querySelector('.sentence-text').getBoundingClientRect(), c = document.querySelector('.megulit-cn-row'), cr = c.getBoundingClientRect(), pad = 0;
         res({ gap, jpBottom: Math.round(s.bottom), cnTop: Math.round(cr.top + pad), cnBottom: Math.round(cr.bottom), size: parseFloat(getComputedStyle(c).fontSize) }); }))); }, [n, gap]);
     const sweep = []; for (let g = -30; g <= 40; g++) sweep.push(await at(g)); for (let g = 40; g >= -30; g--) sweep.push(await at(g));
     const clientBottom = 967, work = 1032, inBox = m => m.cnTop < clientBottom;

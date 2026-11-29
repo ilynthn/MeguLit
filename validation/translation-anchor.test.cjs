@@ -19,7 +19,7 @@ function anchored({ center = false, grows = false, y = 560, jpHeight = 40 } = {}
   const classes = { add() {}, contains: () => false };
   let height = 20;
   const rect = (top, h, left = 100, width = 600) => ({ top, bottom: top + h, left, right: left + width, width, height: h });
-  const win = { style: style(), classList: classes, getBoundingClientRect: () => rect(Number.parseFloat(win.style.top) || 0, jpHeight + height), querySelector: q => q === '.tomoyo-cn-row' ? row : null };
+  const win = { style: style(), classList: classes, getBoundingClientRect: () => rect(Number.parseFloat(win.style.top) || 0, jpHeight + height), querySelector: q => q === '.megulit-cn-row' ? row : null };
   const top = () => Number.parseFloat(win.style.top) || 0;
   const token = { closest: () => null, getBoundingClientRect: () => rect(top(), 30, 100, 30) };
   const sentence = { style: style(), querySelector: q => q === '.char-token' ? token : null, querySelectorAll: () => [token], getBoundingClientRect: () => rect(top(), jpHeight) };

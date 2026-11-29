@@ -17,10 +17,10 @@ function fixture(t,prefs={}){
   body:{classList:{toggle(c,on){on?classes.add(c):classes.delete(c);},contains:c=>classes.has(c)}},
   querySelector:()=>null,querySelectorAll:()=>[],createElement:()=>({}),addEventListener(){}};
  const b={galStatus(){},galPreferences:()=>preferences,galLayoutInfo:()=>({clientWidth:1280,clientHeight:720}),previewGalPosition(){}};
- const window={__tomoyoChinese:b,devicePixelRatio:1,__tomoyoTranslateRequest(){}};
+ const window={__megulitChinese:b,devicePixelRatio:1,__megulitTranslateRequest(){}};
  const ctx={window,document,MutationObserver:class{observe(){}},getComputedStyle:()=>({getPropertyValue:()=>'',fontSize:'28px'}),Date,setTimeout,clearTimeout};
  vm.createContext(ctx);
- vm.runInContext(read('web/reader/modules/game-style.js'),ctx);window.TomoyoGameStyle=ctx.TomoyoGameStyle;
+ vm.runInContext(read('web/reader/modules/game-style.js'),ctx);window.MeguLitGameStyle=ctx.MeguLitGameStyle;
  vm.runInContext(read('web/reader/modules/speaker-colors.js'),ctx);window.MeguLitSpeakerColors=ctx.MeguLitSpeakerColors;
  let user={};b.speakerColorsLearn=(name,color)=>learned.push([name,color]);b.speakerColorsOverride=name=>user[name]||'';
  for(const f of ['island-source','hook-reader','text-position'])vm.runInContext(read('web/reader/modules/'+f+'.js'),ctx);
@@ -29,8 +29,8 @@ function fixture(t,prefs={}){
  const hook=new HookNative({native:__dirname,hook:__dirname,logs:'Z:/no-color-fixture-log'},route,()=>{},()=>now);
  hook.trace=()=>{};hook.send=()=>{};t.after(()=>hook.stop());
  const box={nvl:false,same:false,x0:120,y0:540,x1:1000,y1:540,size:28,sw:1280,sh:720,count:0};
- /* the colour the line is shown in: the per-line colour when one is set, else the paint from the settings (gal.js --tomoyo-gal-color) */
- const shown=()=>classes.has('tome-line-color')?vars.get('--tomoyo-gal-line-color'):ctx.TomoyoGameStyle.paintFor(ctx.TomoyoGameStyle.clean(preferences),false,'').color;
+ /* the colour the line is shown in: the per-line colour when one is set, else the paint from the settings (gal.js --megulit-gal-color) */
+ const shown=()=>classes.has('tome-line-color')?vars.get('--megulit-gal-line-color'):ctx.MeguLitGameStyle.paintFor(ctx.MeguLitGameStyle.clean(preferences),false,'').color;
  return {b,preferences,learned,shown,setUser:(n,c)=>{user={...user,[n]:c};},
   source(text){now+=1000;hook.source({text,sourceName:'KiriKiriZ',origin:'live'},'');},
   draw(line,color,phase='begin'){hook.pageLine({type:'hookEngineLine',engine:'krkr',line,phase,...box,...(color?{color}:{})});},
@@ -122,17 +122,17 @@ test('Alt+T: picking a text colour marks it as the user\'s; other edits and a ca
  await cdp.send('Page.navigate',{url:`http://127.0.0.1:${server.address().port}/reader/index.html`});
  let ready=false;for(let i=0;i<160&&!ready;i++){await sleep(250);ready=await cdp.evaluate('!!window.__TOME_READER_READY__').catch(()=>false);}
  assert.ok(ready,'reader loaded');
- const source=()=>cdp.evaluate('window.__tomoyoChinese.galPreferences().colorSource');
- const edit=(name,value)=>cdp.evaluate(`(()=>{const f=document.querySelector('.tomoyo-cn-dialog [name=${name}]');f.value=${JSON.stringify(value)};f.dispatchEvent(new Event('input',{bubbles:true}));f.dispatchEvent(new Event('change',{bubbles:true}));return 1;})()`);
+ const source=()=>cdp.evaluate('window.__megulitChinese.galPreferences().colorSource');
+ const edit=(name,value)=>cdp.evaluate(`(()=>{const f=document.querySelector('.megulit-cn-dialog [name=${name}]');f.value=${JSON.stringify(value)};f.dispatchEvent(new Event('input',{bubbles:true}));f.dispatchEvent(new Event('change',{bubbles:true}));return 1;})()`);
  /* a calibration stored the same colour for read and unread lines (core/game-style-sync.cjs), then the menu is opened */
- await cdp.evaluate(`(()=>{window.__tomoyoMode.set('translation');window.__tomoyoChinese.applyGalPreferences({textColor:'#ffffff',readTextColor:'#ffffff'},{preview:false});window.__tomoyoChinese.openSettings();return 1;})()`);
+ await cdp.evaluate(`(()=>{window.__megulitMode.set('translation');window.__megulitChinese.applyGalPreferences({textColor:'#ffffff',readTextColor:'#ffffff'},{preview:false});window.__megulitChinese.openSettings();return 1;})()`);
  await sleep(800);
  assert.equal(await source(),'','nothing picked yet');
  await edit('galJapaneseSize','30');await sleep(100);
  assert.equal(await source(),'','a size change does not mark the colours');
  await edit('galTextColor','#ff2020');await sleep(100);
  assert.equal(await source(),'user','a picked colour does');
- assert.equal(await cdp.evaluate('window.__tomoyoChinese.galPreferences().textColor'),'#ff2020');
+ assert.equal(await cdp.evaluate('window.__megulitChinese.galPreferences().textColor'),'#ff2020');
 });
 
 test('home Settings: saving the whole text form marks the colour only when a colour changed; a work\'s own measured colours are not locked',t=>{
@@ -164,6 +164,6 @@ test('隐藏原文: the 整块底板颜色 row that changed nothing is gone with
   assert.equal('maskColor' in style.clean({maskColor:'#3ae899'}),false,'an old saved colour is ignored on read');}
  for(const file of ['web/reader/modules/game-profile.js','core/game-profile.js'])assert.equal('maskColor' in require('../'+file).pick({maskColor:'#3ae899',maskStyle:'blend'}),false);
  const gal=read('web/reader/modules/gal.js');
- assert.doesNotMatch(gal,/整块底板颜色|galMaskColor|data-gal-full-color|tomoyo-gal-mask\b/);
+ assert.doesNotMatch(gal,/整块底板颜色|galMaskColor|data-gal-full-color|megulit-gal-mask\b/);
  assert.doesNotMatch(read('web/reader/modules/menu-layout.js'),/data-gal-full-color/);
 });

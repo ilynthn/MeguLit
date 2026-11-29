@@ -12,11 +12,20 @@ test('removing the obsolete managed reading field first backs up its values and 
 test('managed mined notes attach manual audio, with original game voice identified separately',async()=>{
  const {anki,state}=fake();
  await anki.sync({surface:'word',reading:'reading',sentence:'sentence'},{ankiModel:'ToMe'},{data:'word-wave'},{sentenceAudio:{data:'game-wave'},gameAudio:true});
- assert.match(state.note.fields.Audio,/^<audio controls preload="none" src="tomoyo_/);
- assert.match(state.note.fields.SentenceAudio,/^<audio controls preload="none" src="tomoyo_g_/);
+ assert.match(state.note.fields.Audio,/^<audio controls preload="none" src="megulit_[0-9a-f]{64}_[0-9a-f]{12}\.wav"/);
+ assert.match(state.note.fields.SentenceAudio,/^<audio controls preload="none" src="megulit_g_/);
  assert.doesNotMatch(state.note.fields.Audio+state.note.fields.SentenceAudio,/autoplay|\[sound:/);
 });
 
+test('new media are written under the megulit_ names: picture, synthesized sentence, game voice, and the voice-isolation copy uses the same game name',async()=>{
+ const {anki,state}=fake();
+ await anki.sync({surface:'word',reading:'reading',sentence:'sentence'},{ankiModel:'ToMe'},null,{screenshot:Buffer.from('shot').toString('base64'),sentenceAudio:{data:'tts-wave'}});
+ assert.match(state.note.fields.Screenshot,/src="megulit_p_[0-9a-f]{16}\.jpg"/);
+ assert.match(state.note.fields.SentenceAudio,/src="megulit_s_[0-9a-f]{16}\.wav"/);
+ assert.ok(!state.note.tags.some(t=>/^tomoyo/.test(t)));
+ const fs=require('node:fs'),path=require('node:path');
+ assert.match(fs.readFileSync(path.join(__dirname,'..','services','reader.cjs'),'utf8'),/name='megulit_g_'\+/,'the isolated voice clip is named like a game clip');
+});
 test('migrates legacy Reading values into empty WordReading fields before removing Reading',async t=>{
  const root=fs.mkdtempSync(path.join(os.tmpdir(),'megulit-anki-migrate-'));
  t.after(()=>fs.rmSync(root,{recursive:true,force:true}));

@@ -58,7 +58,7 @@ test('E542 fit: a block that fits stays as it is; one too tall at 60 % moves up,
 });
 
 test('the same sentence refits on a resized or moved client without carrying over the previous shift',()=>{
- const props={},classes=new Set(['tomoyo-gal-bound']);
+ const props={},classes=new Set(['megulit-gal-bound']);
  let layout={clientX:0,clientY:120,clientWidth:600,clientHeight:300},anchor=300,frame;
  const scale=()=>Number(props['--megulit-fit']??1);
  const rect=(start,height)=>{const top=anchor+start+(parseFloat(props['--megulit-fit-shift'])||0);return {top,bottom:top+height,height};};
@@ -67,7 +67,7 @@ test('the same sentence refits on a resized or moved client without carrying ove
  const win={getBoundingClientRect:()=>rect(0,100+120*scale()),classList:{contains:()=>false},
   querySelectorAll:selector=>selector==='.sentence-text'?[]:[cn],querySelector:()=>cn};
  const bridge={galLayoutInfo:()=>layout,galLayout:next=>{layout=next;}};
- const window={__tomoyoChinese:bridge,devicePixelRatio:1,getComputedStyle:()=>({lineHeight:'24px',fontSize:'18px'}),addEventListener(){},requestAnimationFrame(cb){frame=cb;return 1;},
+ const window={__megulitChinese:bridge,devicePixelRatio:1,getComputedStyle:()=>({lineHeight:'24px',fontSize:'18px'}),addEventListener(){},requestAnimationFrame(cb){frame=cb;return 1;},
   document:{head:{append(){}},createElement:()=>({}),querySelectorAll:()=>[win],
    body:{classList:{contains:key=>classes.has(key),toggle:(key,on)=>on?classes.add(key):classes.delete(key)}},
    documentElement:{style:{setProperty:(name,value)=>{props[name]=value;}}}}};
@@ -91,12 +91,12 @@ test('the same sentence refits on a resized or moved client without carrying ove
 test('E542 fit: loaded in the reader, only for the bound dialogue window, reset by a new line',()=>{
  assert.ok(JSON.parse(read('web/reader/modules.json')).includes('game-fit'));assert.match(read('web/reader/module-list.js'),/"game-fit"/);
  const src=read('web/reader/modules/game-fit.js');
- assert.match(src,/body\.tomoyo-gal-bound\.megulit-fit-on'\+own\+' \.sentence-window:not\(\.tome-island-page\)/);assert.match(src,/const own=':not\(\.megulit-anchored\):not\(\.megulit-placed\)';/,'never on a line text-place.js places');
+ assert.match(src,/body\.megulit-gal-bound\.megulit-fit-on'\+own\+' \.sentence-window:not\(\.tome-island-page\)/);assert.match(src,/const own=':not\(\.megulit-anchored\):not\(\.megulit-placed\)';/,'never on a line text-place.js places');
  assert.match(src,/m\.hookSource!==line\)\{line=m\.hookSource;reset\(\);/);
  assert.doesNotMatch(src,/background:/,'nothing is drawn over the game');
 });
 test('2026-11-16 (user: 不要自动调日文字体大小): the fit never scales the Japanese, only the translation',()=>{
  const s=require('fs').readFileSync(require('path').join(__dirname,'../web/reader/modules/game-fit.js'),'utf8');
  assert.doesNotMatch(s,/\.sentence-text\{font-size:calc\([^)]*--megulit-fit/);
- assert.match(s,/\.tomoyo-cn-output\{font-size:calc\(var\(--tomoyo-gal-cn-size,24px\) \* var\(--megulit-fit,1\)\)/);
+ assert.match(s,/\.megulit-cn-output\{font-size:calc\(var\(--megulit-gal-cn-size,24px\) \* var\(--megulit-fit,1\)\)/);
 });

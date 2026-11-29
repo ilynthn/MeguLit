@@ -9,10 +9,10 @@
  const pick=()=>{try{const q=new URLSearchParams(location.search).get('alttUi');const v=q!==null?q:localStorage.getItem('megulit-altt-layout');return v==='0'||v==='off'?'':'b';}catch{return 'b';}};
  const V=pick();if(!V)return;
  const T='.tome-ac:not(#q1):not(#q2):not(#q3) [data-menu-category=text]',C='.tome-ac:not(#q1):not(#q2):not(#q3) [data-menu-category=calibrate]';
- const SLIDER='label:has(>output.tomoyo-slider-value)';
+ const SLIDER='label:has(>output.megulit-slider-value)';
  const style=document.createElement('style');style.textContent=`
  .tome-ac:not(#q1):not(#q2):not(#q3) :is(${T},${C}) [hidden]{display:none!important}
- .tome-ac:not(#q1):not(#q2):not(#q3) .tomoyo-menu-content{container-type:inline-size;padding-top:6px}
+ .tome-ac:not(#q1):not(#q2):not(#q3) .megulit-menu-content{container-type:inline-size;padding-top:6px}
  /* label | slider | value on one line */
  .tome-ac:not(#q1):not(#q2):not(#q3) ${SLIDER}{display:grid!important;grid-template-columns:clamp(6.8em,24cqw,10em) minmax(0,1fr) 3.2em;align-items:center;column-gap:12px;margin-top:4px!important}
  .tome-ac:not(#q1):not(#q2):not(#q3) ${SLIDER}>input[type=range]{order:2;margin:0!important;width:100%;min-width:0}
@@ -22,8 +22,8 @@
  .tome-ac:not(#q1):not(#q2):not(#q3) :is(${T},${C}) label{margin-top:6px!important}
  .tome-ac:not(#q1):not(#q2):not(#q3) :is(${T},${C}) label:has(>input[type=checkbox]){margin-top:4px!important}
  /* 文字: common switches */
- .tome-ac:not(#q1):not(#q2):not(#q3) .tome-text-general .tomoyo-cn-grid{display:flex!important;flex-wrap:wrap;gap:4px 24px!important}
- .tome-ac:not(#q1):not(#q2):not(#q3) .tome-text-general .tomoyo-cn-grid>label{margin:0!important}
+ .tome-ac:not(#q1):not(#q2):not(#q3) .tome-text-general .megulit-cn-grid{display:flex!important;flex-wrap:wrap;gap:4px 24px!important}
+ .tome-ac:not(#q1):not(#q2):not(#q3) .tome-text-general .megulit-cn-grid>label{margin:0!important}
  .tome-ac:not(#q1):not(#q2):not(#q3) .tome-ac-pair{display:grid;grid-template-columns:minmax(0,1fr);column-gap:24px}
  @container (min-width:600px){.tome-ac:not(#q1):not(#q2):not(#q3) .tome-ac-pair{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.tome-ac:not(#q1):not(#q2):not(#q3) .tome-ac-pair.tome-ac-switch-slider{grid-template-columns:max-content minmax(0,1fr)}}
  .tome-ac:not(#q1):not(#q2):not(#q3):not(#q4) .tome-ac-group>label:has(>input[type=checkbox])+*,.tome-ac:not(#q1):not(#q2):not(#q3):not(#q4) .tome-ac-group>label:has(>select)+label{margin-top:12px!important;padding-top:10px!important}
@@ -32,16 +32,16 @@
  .tome-ac:not(#q1):not(#q2):not(#q3):not(#q4) .tome-ac-mode>*+*{margin-top:10px!important}
  .tome-ac:not(#q1):not(#q2):not(#q3) .tome-ac-group{padding:10px 0;border-top:1px solid color-mix(in srgb,var(--theme-text,#eee) 9%,transparent)}
  .tome-ac:not(#q1):not(#q2):not(#q3) .tome-text-general>.tome-ac-group:first-of-type{border-top:0;padding-top:6px}
- .tome-ac:not(#q1):not(#q2):not(#q3) .tome-ac-group>:is(label,.tome-ac-pair,.tomoyo-cn-grid){margin-top:0!important}
+ .tome-ac:not(#q1):not(#q2):not(#q3) .tome-ac-group>:is(label,.tome-ac-pair,.megulit-cn-grid){margin-top:0!important}
  .tome-ac:not(#q1):not(#q2):not(#q3) .tome-ac-group>*+*{margin-top:10px!important}
  .tome-ac:not(#q1):not(#q2):not(#q3) .tome-ac-group>small{margin-top:8px!important;line-height:1.6!important}
- .tome-ac:not(#q1):not(#q2):not(#q3) .tome-text-general>.tome-ac-group .tomoyo-cn-grid{gap:6px 22px!important}
+ .tome-ac:not(#q1):not(#q2):not(#q3) .tome-text-general>.tome-ac-group .megulit-cn-grid{gap:6px 22px!important}
  .tome-ac:not(#q1):not(#q2):not(#q3) details>summary{min-height:0!important;padding:7px 12px!important}
  .tome-ac:not(#q1):not(#q2):not(#q3) details{margin-top:8px!important;padding-top:0!important}
- .tome-ac:not(#q1):not(#q2):not(#q3) details[open]>:is(div.tomoyo-cn-grid,.tomoyo-ruby-position){margin-top:0}
- .tome-ac:not(#q1):not(#q2):not(#q3) details .tomoyo-cn-grid{gap:0 20px!important}
- .tome-ac:not(#q1):not(#q2):not(#q3) details .tomoyo-cn-grid>label{margin-top:6px!important}
- @container (min-width:600px){.tome-ac:not(#q1):not(#q2):not(#q3) [data-text-spacing]>.tomoyo-cn-grid{grid-template-columns:1fr 1fr 1fr!important}}
+ .tome-ac:not(#q1):not(#q2):not(#q3) details[open]>:is(div.megulit-cn-grid,.megulit-ruby-position){margin-top:0}
+ .tome-ac:not(#q1):not(#q2):not(#q3) details .megulit-cn-grid{gap:0 20px!important}
+ .tome-ac:not(#q1):not(#q2):not(#q3) details .megulit-cn-grid>label{margin-top:6px!important}
+ @container (min-width:600px){.tome-ac:not(#q1):not(#q2):not(#q3) [data-text-spacing]>.megulit-cn-grid{grid-template-columns:1fr 1fr 1fr!important}}
  /* 校准 */
  .tome-ac:not(#q1):not(#q2):not(#q3) .tome-game-style-sync{display:flex!important;flex-wrap:wrap;gap:8px;align-items:center;padding:10px 12px!important;margin:0!important}
  .tome-ac:not(#q1):not(#q2):not(#q3) .tome-game-style-sync>label{flex:1 1 100%;margin:0!important}
@@ -49,7 +49,7 @@
  .tome-ac:not(#q1):not(#q2):not(#q3) .tome-game-style-sync>small{flex:1 1 100%;margin:0!important;order:5}
  .tome-ac:not(#q1):not(#q2):not(#q3) .tome-game-style-sync>label{order:0}
  .tome-ac:not(#q1):not(#q2):not(#q3) .tome-game-style-sync>small:empty{display:none}
- .tome-ac:not(#q1):not(#q2):not(#q3) [data-calibration-position] .tomoyo-cn-grid{display:block!important}
+ .tome-ac:not(#q1):not(#q2):not(#q3) [data-calibration-position] .megulit-cn-grid{display:block!important}
  .tome-ac:not(#q1):not(#q2):not(#q3) .tome-window-bind-row,.tome-ac:not(#q1):not(#q2):not(#q3) .tome-window-bind-list{display:flex!important;flex-wrap:wrap;align-items:center;gap:8px;margin-top:8px!important}
  .tome-ac:not(#q1):not(#q2):not(#q3) .tome-window-bind-list>label{flex:1 1 15em;margin:0!important}
  @container (max-width:560px){.tome-ac:not(#q1):not(#q2):not(#q3) .tome-window-bind-list>label{flex-basis:100%}.tome-ac:not(#q1):not(#q2):not(#q3) .tome-import-row{grid-template-columns:minmax(0,1fr) auto}}
@@ -64,25 +64,25 @@
  /* a pane under the segmented control already says which tab it is: its own fold header is not shown */
  details.tome-ac-pane:not(#q1):not(#q2):not(#q3):not(#q4):not(#q5):not(#q6):not(#q7)>summary{display:none!important}
  /* colour rows take one line: name on the left, a small swatch + hex on the right (with a small copy button) */
- .tomoyo-cn-dialog:not(#q1):not(#q2):not(#q3):not(#q4):not(#q5):not(#q6):not(#q7) label:has(>.tome-color-field){display:flex!important;flex-direction:row!important;align-items:center;justify-content:space-between;gap:10px;min-height:32px}
- .tomoyo-cn-dialog:not(#q1):not(#q2):not(#q3):not(#q4):not(#q5):not(#q6):not(#q7) .tome-color-field{display:inline-flex!important;align-items:center;gap:6px;width:auto!important;flex:none;margin:0!important}
- .tomoyo-cn-dialog:not(#q1):not(#q2):not(#q3):not(#q4):not(#q5):not(#q6):not(#q7) .tome-color-field>.tome-color-swatch{width:24px!important;height:24px!important;min-width:0!important;min-height:0!important;padding:0!important;border-radius:6px!important}
- .tomoyo-cn-dialog:not(#q1):not(#q2):not(#q3):not(#q4):not(#q5):not(#q6):not(#q7) .tome-color-field>.tome-color-text{width:84px!important;height:28px!important;padding:0 8px!important;font-size:12px!important;font-family:ui-monospace,Consolas,monospace}
- .tomoyo-cn-dialog:not(#q1):not(#q2):not(#q3):not(#q4):not(#q5):not(#q6):not(#q7) .tome-color-field>.tome-color-copy{height:28px!important;min-height:0!important;padding:0 10px!important;font-size:12px!important}
+ .megulit-cn-dialog:not(#q1):not(#q2):not(#q3):not(#q4):not(#q5):not(#q6):not(#q7) label:has(>.tome-color-field){display:flex!important;flex-direction:row!important;align-items:center;justify-content:space-between;gap:10px;min-height:32px}
+ .megulit-cn-dialog:not(#q1):not(#q2):not(#q3):not(#q4):not(#q5):not(#q6):not(#q7) .tome-color-field{display:inline-flex!important;align-items:center;gap:6px;width:auto!important;flex:none;margin:0!important}
+ .megulit-cn-dialog:not(#q1):not(#q2):not(#q3):not(#q4):not(#q5):not(#q6):not(#q7) .tome-color-field>.tome-color-swatch{width:24px!important;height:24px!important;min-width:0!important;min-height:0!important;padding:0!important;border-radius:6px!important}
+ .megulit-cn-dialog:not(#q1):not(#q2):not(#q3):not(#q4):not(#q5):not(#q6):not(#q7) .tome-color-field>.tome-color-text{width:84px!important;height:28px!important;padding:0 8px!important;font-size:12px!important;font-family:ui-monospace,Consolas,monospace}
+ .megulit-cn-dialog:not(#q1):not(#q2):not(#q3):not(#q4):not(#q5):not(#q6):not(#q7) .tome-color-field>.tome-color-copy{height:28px!important;min-height:0!important;padding:0 10px!important;font-size:12px!important}
  /* furigana per-row tweaks: one line each — name, row chips, slider, value — like every other slider row */
- .tomoyo-cn-dialog:not(#q1):not(#q2):not(#q3):not(#q4):not(#q5):not(#q6):not(#q7) .megulit-ruby-rows{display:grid!important;grid-template-columns:64px minmax(0,1fr) 44px!important;align-items:center;column-gap:10px;row-gap:6px}
- .tomoyo-cn-dialog:not(#q1):not(#q2):not(#q3):not(#q4):not(#q5):not(#q6):not(#q7) .megulit-ruby-rows>.megulit-ruby-rows-title{grid-row:1!important;grid-column:1!important;white-space:nowrap}
- .tomoyo-cn-dialog:not(#q1):not(#q2):not(#q3):not(#q4):not(#q5):not(#q6):not(#q7) .megulit-ruby-rows>.megulit-ruby-rows-chips{grid-row:1!important;grid-column:2/-1!important}
- .tomoyo-cn-dialog:not(#q1):not(#q2):not(#q3):not(#q4):not(#q5):not(#q6):not(#q7) .megulit-ruby-rows>.megulit-ruby-axis{grid-column:1!important;padding-left:12px;color:var(--theme-textSecondary,#aaa);white-space:nowrap}
- .tomoyo-cn-dialog:not(#q1):not(#q2):not(#q3):not(#q4):not(#q5):not(#q6):not(#q7) .megulit-ruby-rows>.megulit-ruby-axis[data-a=y],.tomoyo-cn-dialog:not(#q1):not(#q2):not(#q3):not(#q4):not(#q5):not(#q6):not(#q7) .megulit-ruby-rows>.megulit-ruby-rows-slider:not([data-axis-x]),.tomoyo-cn-dialog:not(#q1):not(#q2):not(#q3):not(#q4):not(#q5):not(#q6):not(#q7) .megulit-ruby-rows>.megulit-ruby-rows-value:not([data-axis-x]){grid-row:2!important}
- .tomoyo-cn-dialog:not(#q1):not(#q2):not(#q3):not(#q4):not(#q5):not(#q6):not(#q7) .megulit-ruby-rows>.megulit-ruby-axis[data-a=x],.tomoyo-cn-dialog:not(#q1):not(#q2):not(#q3):not(#q4):not(#q5):not(#q6):not(#q7) .megulit-ruby-rows>.megulit-ruby-rows-slider[data-axis-x],.tomoyo-cn-dialog:not(#q1):not(#q2):not(#q3):not(#q4):not(#q5):not(#q6):not(#q7) .megulit-ruby-rows>.megulit-ruby-rows-value[data-axis-x]{grid-row:3!important}
- .tomoyo-cn-dialog:not(#q1):not(#q2):not(#q3):not(#q4):not(#q5):not(#q6):not(#q7) .megulit-ruby-rows>.megulit-ruby-rows-slider{grid-column:2!important;width:100%!important;margin:0!important}
- .tomoyo-cn-dialog:not(#q1):not(#q2):not(#q3):not(#q4):not(#q5):not(#q6):not(#q7) .megulit-ruby-rows>.megulit-ruby-rows-value{grid-column:3!important;text-align:right}
+ .megulit-cn-dialog:not(#q1):not(#q2):not(#q3):not(#q4):not(#q5):not(#q6):not(#q7) .megulit-ruby-rows{display:grid!important;grid-template-columns:64px minmax(0,1fr) 44px!important;align-items:center;column-gap:10px;row-gap:6px}
+ .megulit-cn-dialog:not(#q1):not(#q2):not(#q3):not(#q4):not(#q5):not(#q6):not(#q7) .megulit-ruby-rows>.megulit-ruby-rows-title{grid-row:1!important;grid-column:1!important;white-space:nowrap}
+ .megulit-cn-dialog:not(#q1):not(#q2):not(#q3):not(#q4):not(#q5):not(#q6):not(#q7) .megulit-ruby-rows>.megulit-ruby-rows-chips{grid-row:1!important;grid-column:2/-1!important}
+ .megulit-cn-dialog:not(#q1):not(#q2):not(#q3):not(#q4):not(#q5):not(#q6):not(#q7) .megulit-ruby-rows>.megulit-ruby-axis{grid-column:1!important;padding-left:12px;color:var(--theme-textSecondary,#aaa);white-space:nowrap}
+ .megulit-cn-dialog:not(#q1):not(#q2):not(#q3):not(#q4):not(#q5):not(#q6):not(#q7) .megulit-ruby-rows>.megulit-ruby-axis[data-a=y],.megulit-cn-dialog:not(#q1):not(#q2):not(#q3):not(#q4):not(#q5):not(#q6):not(#q7) .megulit-ruby-rows>.megulit-ruby-rows-slider:not([data-axis-x]),.megulit-cn-dialog:not(#q1):not(#q2):not(#q3):not(#q4):not(#q5):not(#q6):not(#q7) .megulit-ruby-rows>.megulit-ruby-rows-value:not([data-axis-x]){grid-row:2!important}
+ .megulit-cn-dialog:not(#q1):not(#q2):not(#q3):not(#q4):not(#q5):not(#q6):not(#q7) .megulit-ruby-rows>.megulit-ruby-axis[data-a=x],.megulit-cn-dialog:not(#q1):not(#q2):not(#q3):not(#q4):not(#q5):not(#q6):not(#q7) .megulit-ruby-rows>.megulit-ruby-rows-slider[data-axis-x],.megulit-cn-dialog:not(#q1):not(#q2):not(#q3):not(#q4):not(#q5):not(#q6):not(#q7) .megulit-ruby-rows>.megulit-ruby-rows-value[data-axis-x]{grid-row:3!important}
+ .megulit-cn-dialog:not(#q1):not(#q2):not(#q3):not(#q4):not(#q5):not(#q6):not(#q7) .megulit-ruby-rows>.megulit-ruby-rows-slider{grid-column:2!important;width:100%!important;margin:0!important}
+ .megulit-cn-dialog:not(#q1):not(#q2):not(#q3):not(#q4):not(#q5):not(#q6):not(#q7) .megulit-ruby-rows>.megulit-ruby-rows-value{grid-column:3!important;text-align:right}
  /* 2026-11-21 (user: 同类的不能左右双列吗): paired settings inside a tab page sit side by side; each cell stacks name+value over its slider */
- .tomoyo-cn-dialog:not(#q1):not(#q2):not(#q3):not(#q4):not(#q5):not(#q6):not(#q7) .tome-ac-pane .tomoyo-cn-grid:not(.tomoyo-type-sizes):not(:has(.tome-color-field)){display:grid!important;grid-template-columns:minmax(0,1fr) minmax(0,1fr)!important;column-gap:18px!important;row-gap:10px!important}
- .tomoyo-cn-dialog:not(#q1):not(#q2):not(#q3):not(#q4):not(#q5):not(#q6):not(#q7) .tome-ac-pane .tomoyo-cn-grid:not(.tomoyo-type-sizes):not(:has(.tome-color-field))>label:has(input[type=range]){display:grid!important;grid-template-columns:minmax(0,1fr) auto!important;align-items:center;row-gap:4px;column-gap:6px;min-width:0}
- .tomoyo-cn-dialog:not(#q1):not(#q2):not(#q3):not(#q4):not(#q5):not(#q6):not(#q7) .tome-ac-pane .tomoyo-cn-grid:not(.tomoyo-type-sizes):not(:has(.tome-color-field))>label:has(input[type=range])>input[type=range]{grid-row:2!important;grid-column:1/-1!important;width:100%!important;margin:0!important}
- .tomoyo-cn-dialog:not(#q1):not(#q2):not(#q3):not(#q4):not(#q5):not(#q6):not(#q7) .tome-ac-pane .tomoyo-cn-grid:not(.tomoyo-type-sizes):not(:has(.tome-color-field))>label:has(input[type=range])>:not(input[type=range]){grid-row:1!important;grid-column:2!important}
+ .megulit-cn-dialog:not(#q1):not(#q2):not(#q3):not(#q4):not(#q5):not(#q6):not(#q7) .tome-ac-pane .megulit-cn-grid:not(.megulit-type-sizes):not(:has(.tome-color-field)){display:grid!important;grid-template-columns:minmax(0,1fr) minmax(0,1fr)!important;column-gap:18px!important;row-gap:10px!important}
+ .megulit-cn-dialog:not(#q1):not(#q2):not(#q3):not(#q4):not(#q5):not(#q6):not(#q7) .tome-ac-pane .megulit-cn-grid:not(.megulit-type-sizes):not(:has(.tome-color-field))>label:has(input[type=range]){display:grid!important;grid-template-columns:minmax(0,1fr) auto!important;align-items:center;row-gap:4px;column-gap:6px;min-width:0}
+ .megulit-cn-dialog:not(#q1):not(#q2):not(#q3):not(#q4):not(#q5):not(#q6):not(#q7) .tome-ac-pane .megulit-cn-grid:not(.megulit-type-sizes):not(:has(.tome-color-field))>label:has(input[type=range])>input[type=range]{grid-row:2!important;grid-column:1/-1!important;width:100%!important;margin:0!important}
+ .megulit-cn-dialog:not(#q1):not(#q2):not(#q3):not(#q4):not(#q5):not(#q6):not(#q7) .tome-ac-pane .megulit-cn-grid:not(.megulit-type-sizes):not(:has(.tome-color-field))>label:has(input[type=range])>:not(input[type=range]){grid-row:1!important;grid-column:2!important}
  .mg-subtabs:not(#q1):not(#q2):not(#q3):not(#q4):not(#q5){display:grid;grid-template-columns:repeat(var(--mg-seg-cols,4),minmax(0,1fr));gap:2px;margin:8px 0 10px;padding:3px;border:0;border-radius:10px;background:color-mix(in srgb,var(--theme-text,#e8e9ec) 7%,transparent);overflow:visible}
  .mg-subtabs:not(#q1):not(#q2):not(#q3):not(#q4):not(#q5)>button{min-width:0;margin:0!important;padding:7px 4px!important;border:1px solid transparent!important;border-radius:7px!important;background:transparent!important;box-shadow:none!important;color:var(--theme-textSecondary,#aaa)!important;cursor:pointer;font-size:13px;line-height:1.2;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-align:center}
  .mg-subtabs:not(#q1):not(#q2):not(#q3):not(#q4):not(#q5)>button:hover{color:var(--theme-text,#e8e9ec)!important;background:color-mix(in srgb,var(--theme-text,#e8e9ec) 6%,transparent)!important}
@@ -99,9 +99,9 @@
  .tome-game-style-sync:not(#q1):not(#q2):not(#q3):not(#q4):not(#q5)>[data-calibrate-text],.tome-game-style-sync:not(#q1):not(#q2):not(#q3):not(#q4):not(#q5)>[data-gal-position-sync],.tome-game-style-sync:not(#q1):not(#q2):not(#q3):not(#q4):not(#q5)>[data-calibrate-stream]{height:28px!important;font-size:12px!important;font-weight:400!important;color:var(--theme-textSecondary,#aaa)!important;background:transparent!important;border-color:var(--menu-border,#34343a)!important}
  .tome-window-bind-row:not(#q1):not(#q2):not(#q3):not(#q4):not(#q5){display:grid!important;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px!important}
  .tome-window-bind-row:not(#q1):not(#q2):not(#q3):not(#q4):not(#q5)>:not(button){grid-column:1/-1}
- .tome-ac:not(#q1):not(#q2):not(#q3) output.tomoyo-slider-value{color:var(--theme-text,#f1f1f4)!important;background:color-mix(in srgb,var(--menu-accent,#e0495a) 30%,transparent)!important;border-radius:6px;padding:1px 6px;font-weight:600}
- .tome-ac:not(#q1):not(#q2):not(#q3) [data-menu-category=text] details.tome-ac-pane .tomoyo-cn-grid{display:block!important}
- @container (min-width:600px){.tome-ac:not(#q1):not(#q2):not(#q3) [data-menu-category=text] details[data-text-colours] .tomoyo-cn-grid{display:grid!important;grid-template-columns:minmax(0,1fr) minmax(0,1fr)!important;gap:0 24px!important}.tome-ac:not(#q1):not(#q2):not(#q3) [data-menu-category=text] details[data-text-colours] .tomoyo-cn-grid>label:has(>output){grid-column:1/-1}}
+ .tome-ac:not(#q1):not(#q2):not(#q3) output.megulit-slider-value{color:var(--theme-text,#f1f1f4)!important;background:color-mix(in srgb,var(--menu-accent,#e0495a) 30%,transparent)!important;border-radius:6px;padding:1px 6px;font-weight:600}
+ .tome-ac:not(#q1):not(#q2):not(#q3) [data-menu-category=text] details.tome-ac-pane .megulit-cn-grid{display:block!important}
+ @container (min-width:600px){.tome-ac:not(#q1):not(#q2):not(#q3) [data-menu-category=text] details[data-text-colours] .megulit-cn-grid{display:grid!important;grid-template-columns:minmax(0,1fr) minmax(0,1fr)!important;gap:0 24px!important}.tome-ac:not(#q1):not(#q2):not(#q3) [data-menu-category=text] details[data-text-colours] .megulit-cn-grid>label:has(>output){grid-column:1/-1}}
  .tome-ac:not(#q1):not(#q2):not(#q3) [data-menu-category=text] details.tome-ac-pane small{display:block;margin:6px 0 0!important}
  .tome-ac-bindbar{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:4px 0 2px;margin-bottom:-6px}
  .tome-ac-bindbar>small{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:12.5px!important;color:var(--theme-text,#e8e9ec)!important}
@@ -115,7 +115,7 @@
  .tome-ac:not(#q1):not(#q2):not(#q3) details.tome-ac-pane>summary{display:none!important}
  .tome-ac:not(#q1):not(#q2):not(#q3) details.tome-ac-static>summary{pointer-events:none;cursor:default}
  .tome-ac:not(#q1):not(#q2):not(#q3) details.tome-ac-static>summary::after,.tome-ac:not(#q1):not(#q2):not(#q3) details.tome-ac-static>summary::marker{display:none!important;content:none!important}
- .tome-ac:not(#q1):not(#q2):not(#q3) .tome-ac-cols .tomoyo-cn-grid{grid-template-columns:minmax(0,1fr)!important}
+ .tome-ac:not(#q1):not(#q2):not(#q3) .tome-ac-cols .megulit-cn-grid{grid-template-columns:minmax(0,1fr)!important}
  .tome-ac:not(#q1):not(#q2):not(#q3) .tome-ac-cols{display:grid;grid-template-columns:minmax(0,1fr);gap:0 28px}
  @container (min-width:640px){.tome-ac:not(#q1):not(#q2):not(#q3) .tome-ac-cols{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}}
  @media (pointer:coarse){.tome-ac:not(#q1):not(#q2):not(#q3) .mg-subtabs>button{padding:11px 4px!important}}
@@ -156,15 +156,15 @@
  /* top common rows: three loose groups with air and a hairline between them (nodes are moved, never rebuilt) */
   if(!general.querySelector(':scope>.tome-ac-group')){
    const grp=(first,nodes)=>{const nn=nodes.filter(Boolean);if(!first||!nn.length)return;const g=mk('div','tome-ac-group');first.before(g);g.append(...nn);};
-   const bold=general.querySelector(':scope>.tomoyo-cn-grid'),pair=tw?.parentElement?.classList.contains('tome-ac-pair')?tw.parentElement:tw,hintA=pair?.nextElementSibling?.tagName==='SMALL'?pair.nextElementSibling:null;
+   const bold=general.querySelector(':scope>.megulit-cn-grid'),pair=tw?.parentElement?.classList.contains('tome-ac-pair')?tw.parentElement:tw,hintA=pair?.nextElementSibling?.tagName==='SMALL'?pair.nextElementSibling:null;
    const disp=byName(general,'galDisplay'),au=byName(general,'galAutoScale');
    /* rarely used rows leave the top: blur goes to the top of the translation page, embed-by-game + Alt+H note to a display-mode tab */
    const blurL=byName(general,'galTranslationBlur')?.closest('label'),embL=byName(general,'galEmbedTranslation')?.closest('label');
-   const hots=[...general.querySelectorAll(':scope>small.tomoyo-hotkey-hint')];
+   const hots=[...general.querySelectorAll(':scope>small.megulit-hotkey-hint')];
    if(embL){const m=mk('div','tome-ac-mode');m.append(embL,...hots);general.after(m);}
    grp(bold,[bold]);grp(pair,[pair,hintA]);grp(disp,[disp,byName(general,'galTranslationInline')?.closest('label'),au&&au.closest('label')||au]);}
   const det=n=>text.querySelector(':scope>details[data-text-'+n+']'),jp=det('japanese'),cn=det('chinese'),en=det('megulit-english')||text.querySelector(':scope>details[data-megulit-english]'),ruby=det('ruby'),pal=det('colours'),spc=det('spacing'),gf=det('game-font');
-  const modeBox=text.querySelector('.tome-ac-mode');{const anchor=ruby||pal||gf;if(modeBox&&anchor&&modeBox.nextElementSibling!==anchor)anchor.before(modeBox);}const modeBox2=modeBox,blurLb=byName(text,'galTranslationBlur')?.closest('label');{const tr=dialog.querySelector('[data-menu-category=translate]');if(tr&&blurLb&&tr.firstElementChild!==blurLb)tr.prepend(blurLb);}/* bold switches live in their own language tab, not on top of the page */{const into=(name,box)=>{const l=byName(text,name)?.closest('label');if(!l||!box||box.contains(l))return;const sum=box.querySelector(':scope>summary');const holder=sum?.nextElementSibling&&sum.nextElementSibling.tagName!=='LABEL'?sum.nextElementSibling:box;holder===box&&sum?sum.after(l):holder.prepend(l);};into('galJapaneseBold',jp);into('galChineseBold',cn);const bg=text.querySelector('.tome-text-general .tomoyo-cn-grid');if(bg&&!bg.querySelector('input')){const g=bg.closest('.tome-ac-group');(g||bg).remove();}}
+  const modeBox=text.querySelector('.tome-ac-mode');{const anchor=ruby||pal||gf;if(modeBox&&anchor&&modeBox.nextElementSibling!==anchor)anchor.before(modeBox);}const modeBox2=modeBox,blurLb=byName(text,'galTranslationBlur')?.closest('label');{const tr=dialog.querySelector('[data-menu-category=translate]');if(tr&&blurLb&&tr.firstElementChild!==blurLb)tr.prepend(blurLb);}/* bold switches live in their own language tab, not on top of the page */{const into=(name,box)=>{const l=byName(text,name)?.closest('label');if(!l||!box||box.contains(l))return;const sum=box.querySelector(':scope>summary');const holder=sum?.nextElementSibling&&sum.nextElementSibling.tagName!=='LABEL'?sum.nextElementSibling:box;holder===box&&sum?sum.after(l):holder.prepend(l);};into('galJapaneseBold',jp);into('galChineseBold',cn);const bg=text.querySelector('.tome-text-general .megulit-cn-grid');if(bg&&!bg.querySelector('input')){const g=bg.closest('.tome-ac-group');(g||bg).remove();}}
   const groups=[jp,cn,en,modeBox2,ruby,pal,spc,gf].filter(Boolean);
   const calNodes={sync:cal.querySelector(':scope>.tome-game-style-sync'),pos:cal.querySelector(':scope>[data-calibration-position]'),bind:cal.querySelector('[data-calibration-window-bind]'),imp:cal.querySelector('.tome-calibration-imports'),hist:cal.querySelector('.tome-calibration-history')};
   if(V==='b'){
@@ -178,7 +178,7 @@
    if(!bar){bar=mk('div','tome-ac-bindbar',{'data-ac-added':''});const stat=calNodes.bind.querySelector('[data-gal-bound-window]'),btn=mk('button','',{type:'button','data-ac-added':'','aria-expanded':'false'});if(stat)bar.append(stat);bar.append(btn);
     btn.onclick=()=>{bst.open=!bst.expanded;run();};cal.prepend(bar);}
    if(bar.nextElementSibling!==calNodes.bind)bar.after(calNodes.bind);
-   const bound=!!window.__tomoyoChinese?.galBoundTitle;if(bst.last!==bound){bst.open=null;bst.last=bound;}
+   const bound=!!window.__megulitChinese?.galBoundTitle;if(bst.last!==bound){bst.open=null;bst.last=bound;}
    bst.expanded=bst.open===null?false:bst.open;bar.dataset.bound=String(bound);calNodes.bind.classList.toggle('tome-ac-off',!bst.expanded);
    const btn=bar.querySelector('button'),t=I(bst.expanded?'收起':bound?'换一个窗口':'绑定游戏窗口');btn.classList.toggle('tome-ac-bind-cta',!bound&&!bst.expanded);if(btn.textContent!==t)btn.textContent=t;btn.setAttribute('aria-expanded',String(bst.expanded));}
   for(const s of dialog.querySelectorAll('[data-menu-category=text] small,[data-menu-category=calibrate] small'))if(!s.dataset.acT){s.dataset.acT='1';s.addEventListener('mouseover',()=>{if(!s.title&&s.scrollHeight>s.clientHeight+1)s.title=s.textContent.trim();});s.addEventListener('click',()=>s.classList.toggle('tome-ac-open'));}
@@ -186,7 +186,7 @@
  const L={en:{'校准与位置':'Calibrate & position','导入与历史':'Import & history','换一个窗口':'Change window','绑定游戏窗口':'Bind game window','收起':'Hide','显示方式':'Display mode','更多文字设置':'More text settings','绑定与导入':'Binding & import'},ja:{'校准与位置':'調整と位置','导入与历史':'取り込みと履歴','换一个窗口':'ウィンドウを変更','绑定游戏窗口':'ゲーム画面をバインド','收起':'閉じる','显示方式':'表示方法','更多文字设置':'その他の文字設定','绑定与导入':'バインドと取り込み'}};
  const I=k=>(L[document.documentElement.lang.slice(0,2)]||{})[k]||k;
  let queued=0;
- const run=()=>{queued=0;const d=document.querySelector('.tomoyo-cn-dialog[data-menu-organized]:not([data-leaving])');if(!d)return;d.classList.add('tome-ac');d.dataset.alttUi=V;try{organize(d);}catch(e){console.error('altt-compact',e);}};
+ const run=()=>{queued=0;const d=document.querySelector('.megulit-cn-dialog[data-menu-organized]:not([data-leaving])');if(!d)return;d.classList.add('tome-ac');d.dataset.alttUi=V;try{organize(d);}catch(e){console.error('altt-compact',e);}};
  new MutationObserver(()=>{if(!queued)queued=requestAnimationFrame(run);}).observe(document.documentElement,{subtree:true,childList:true});
  run();
 })();
@@ -198,8 +198,8 @@
  'use strict';
  if(window.__megulitSliderWatch)return;window.__megulitSliderWatch=true;
  const recent=new WeakMap(),desc=Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value');
- const report=m=>{try{window.__tomoyoTranslateRequest(JSON.stringify(Object.assign({type:'layoutDiagnostic',kind:'sliderOverwrite'},m)));}catch{}};
- document.addEventListener('input',e=>{const t=e.target;if(!(t instanceof HTMLInputElement)||t.type!=='range'||!t.closest('.tomoyo-cn-dialog'))return;
+ const report=m=>{try{window.__megulitTranslateRequest(JSON.stringify(Object.assign({type:'layoutDiagnostic',kind:'sliderOverwrite'},m)));}catch{}};
+ document.addEventListener('input',e=>{const t=e.target;if(!(t instanceof HTMLInputElement)||t.type!=='range'||!t.closest('.megulit-cn-dialog'))return;
   recent.set(t,{v:desc.get.call(t),at:performance.now()});
   if(t.__megulitWatched)return;t.__megulitWatched=true;
   Object.defineProperty(t,'value',{configurable:true,get(){return desc.get.call(this);},set(v){const r=recent.get(this);

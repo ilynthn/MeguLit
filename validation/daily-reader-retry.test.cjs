@@ -59,7 +59,7 @@ test('daily reader in Edge reuses reader/modules/furigana.js splitReading and dr
   out.innerHTML='<p class="rd-ja">'+html+'</p>';
   const range=document.createRange();range.selectNodeContents(out.firstChild);
   const sel=getSelection();sel.removeAllRanges();sel.addRange(range);
-  return {hasSplit:typeof window.TomoyoFurigana?.splitReading,html,picked:selectionText(sel),raw:String(sel).trim()};
+  return {hasSplit:typeof window.MeguLitFurigana?.splitReading,html,picked:selectionText(sel),raw:String(sel).trim()};
  })()`);
  assert.equal(res.hasSplit,'function');
  assert.match(res.html,/<ruby>新<rt>あたら<\/rt><\/ruby>しい/);

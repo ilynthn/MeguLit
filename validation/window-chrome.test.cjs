@@ -71,7 +71,7 @@ function serve(){const server=http.createServer((req,res)=>{const rel=decodeURIC
  let data=fs.readFileSync(file);if(rel==='/reader/index.html')data=Buffer.from(String(data).replace('<head>','<head>'+STUB));
  res.writeHead(200,{'content-type':TYPES[path.extname(file)]||'application/octet-stream'});res.end(data);});
  return new Promise(r=>server.listen(0,'127.0.0.1',()=>r(server)));}
-const RINGS="(()=>{const d=document.querySelector('.tomoyo-cn-dialog[open]');const ringed=[...d.querySelectorAll('*'),d].filter(e=>{const s=getComputedStyle(e);return e.matches(':focus')&&s.outlineStyle!=='none'&&parseFloat(s.outlineWidth)>0;}).map(e=>e.tagName+'.'+String(e.className).slice(0,40));const a=document.activeElement;const s=a?getComputedStyle(a):null;return JSON.stringify({active:a?a.tagName+'.'+String(a.className).slice(0,40):'',inDialog:!!a&&d.contains(a),isDialog:a===d,visible:!!a&&a.matches(':focus-visible'),outline:s?s.outlineStyle+' '+s.outlineWidth+' '+s.outlineColor:'',ringed,page:[document.documentElement,document.body].map(e=>getComputedStyle(e).outlineStyle)});})()";
+const RINGS="(()=>{const d=document.querySelector('.megulit-cn-dialog[open]');const ringed=[...d.querySelectorAll('*'),d].filter(e=>{const s=getComputedStyle(e);return e.matches(':focus')&&s.outlineStyle!=='none'&&parseFloat(s.outlineWidth)>0;}).map(e=>e.tagName+'.'+String(e.className).slice(0,40));const a=document.activeElement;const s=a?getComputedStyle(a):null;return JSON.stringify({active:a?a.tagName+'.'+String(a.className).slice(0,40):'',inDialog:!!a&&d.contains(a),isDialog:a===d,visible:!!a&&a.matches(':focus-visible'),outline:s?s.outlineStyle+' '+s.outlineWidth+' '+s.outlineColor:'',ringed,page:[document.documentElement,document.body].map(e=>getComputedStyle(e).outlineStyle)});})()";
 test('opening the menu puts no focus ring anywhere; Tab shows MeguLit\'s own ring on a control; a mouse click shows none',{skip:!hasEdge&&'Edge not installed',timeout:120000},async()=>{
  const temp=fs.mkdtempSync(path.join(process.env.MEGULIT_WORK||os.tmpdir(),'megulit-chrome-focus-'));let server,cdp;
  try{server=await serve();cdp=await startEdge(path.join(temp,'edge'));
@@ -80,7 +80,7 @@ test('opening the menu puts no focus ring anywhere; Tab shows MeguLit\'s own rin
   assert.ok(ready,'reader page loaded');
   /* opened by the hotkey: the last input was the keyboard */
   await cdp.send('Input.dispatchKeyEvent',{type:'keyDown',key:'Alt',code:'AltLeft',windowsVirtualKeyCode:18});await cdp.send('Input.dispatchKeyEvent',{type:'keyUp',key:'Alt',code:'AltLeft',windowsVirtualKeyCode:18});
-  await cdp.evaluate(`(()=>{window.__tomoyoMode.set('translation');document.body.classList.add('tomoyo-gal-bound');setTimeout(()=>dispatchEvent(new CustomEvent('tome-region-applied',{detail:{surfaceWidth:innerWidth*devicePixelRatio,surfaceHeight:innerHeight*devicePixelRatio}})),0);window.__tomoyoChinese.toggleGalMenu();return 1})()`);
+  await cdp.evaluate(`(()=>{window.__megulitMode.set('translation');document.body.classList.add('megulit-gal-bound');setTimeout(()=>dispatchEvent(new CustomEvent('tome-region-applied',{detail:{surfaceWidth:innerWidth*devicePixelRatio,surfaceHeight:innerHeight*devicePixelRatio}})),0);window.__megulitChinese.toggleGalMenu();return 1})()`);
   await sleep(1500);
   const opened=JSON.parse(await cdp.evaluate(RINGS));
   assert.deepEqual(opened.ringed,[],'no ring after opening: '+JSON.stringify(opened));
@@ -92,7 +92,7 @@ test('opening the menu puts no focus ring anywhere; Tab shows MeguLit\'s own rin
   assert.equal(tabbed.visible,true);assert.equal(tabbed.ringed.length,1,'one ring, on the focused control: '+JSON.stringify(tabbed));
   assert.doesNotMatch(tabbed.outline,/auto|rgb\(153, 200, 255\)|rgb\(16, 16, 16\)/,'not the browser\'s default ring: '+tabbed.outline);
   /* a mouse click on a button: focused, no ring */
-  const at=JSON.parse(await cdp.evaluate(`(()=>{const b=[...document.querySelectorAll('.tomoyo-cn-dialog[open] .tomoyo-menu-tabs button')][1];const r=b.getBoundingClientRect();return JSON.stringify({x:r.left+r.width/2,y:r.top+r.height/2});})()`));
+  const at=JSON.parse(await cdp.evaluate(`(()=>{const b=[...document.querySelectorAll('.megulit-cn-dialog[open] .megulit-menu-tabs button')][1];const r=b.getBoundingClientRect();return JSON.stringify({x:r.left+r.width/2,y:r.top+r.height/2});})()`));
   for(const type of ['mousePressed','mouseReleased'])await cdp.send('Input.dispatchMouseEvent',{type,x:at.x,y:at.y,button:'left',clickCount:1});await sleep(250);
   const clicked=JSON.parse(await cdp.evaluate(RINGS));
   assert.deepEqual(clicked.ringed,[],'no ring after a mouse click: '+JSON.stringify(clicked));

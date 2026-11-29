@@ -7,8 +7,8 @@ test('installed notice fades after a few seconds, disappears, and repeated statu
 });
 test('real learning module removes only the recovered operation notice and keeps errors in settings',async()=>{
  let notice=null;const setting={textContent:''},ruby={textContent:''},parent={appendChild:n=>{notice=n;}};
- const doc={documentElement:{},head:{appendChild(){}},addEventListener(){},querySelector:s=>s==='.sentence-window'?parent:s==='.tomoyo-learning-notice'?notice:null,querySelectorAll:s=>s==='[data-learning-status]'?[setting]:s==='[data-learning-ruby-status]'?[ruby]:[],createElement:()=>({dataset:{},style:{},setAttribute(){},remove(){notice=null;}})};
- const bridge={},context=vm.createContext({document:doc,window:{__tomoyoChinese:bridge},setTimeout:()=>0,clearTimeout(){},MutationObserver:class{observe(){}}});
+ const doc={documentElement:{},head:{appendChild(){}},addEventListener(){},querySelector:s=>s==='.sentence-window'?parent:s==='.megulit-learning-notice'?notice:null,querySelectorAll:s=>s==='[data-learning-status]'?[setting]:s==='[data-learning-ruby-status]'?[ruby]:[],createElement:()=>({dataset:{},style:{},setAttribute(){},remove(){notice=null;}})};
+ const bridge={},context=vm.createContext({document:doc,window:{__megulitChinese:bridge},setTimeout:()=>0,clearTimeout(){},MutationObserver:class{observe(){}}});
  vm.runInContext(fs.readFileSync(path.join(__dirname,'../web/reader/modules/learning.js'),'utf8'),context);
  bridge.learningStatus({learningMessage:'current failure',learningOperation:'ruby'});assert.equal(notice.dataset.learningOperation,'ruby');
  bridge.learningStatus({learningRecovered:'lookup'});assert.ok(notice,'unrelated operation cannot erase this error');

@@ -46,7 +46,7 @@
    update(count,total){
     for(let i=painted;i<count;i++)nodes[i].classList.remove('tome-typewriter-pending');
     painted=count;element.dataset.tomeTyping=String(count<total);if(count===0||count===total)root.dispatchEvent?.(new root.CustomEvent('megulit-reveal-progress',{detail:{typing:count<total}}));element.dataset.tomeRevealed=String(count);
-    root.__tomoyoHitRegionsRefresh?.();
+    root.__megulitHitRegionsRefresh?.();
    },
    done(){delete element.dataset.tomeTyping;if(active.get(element)===state)active.delete(element);}
   });
@@ -75,7 +75,7 @@
    if(message.type==='gameClosed'||message.hookSource===null){stopAll();skipping=false;}
   };
   const doc=root.document;if(!doc)return;
-  const controls='input,textarea,select,button,a,[contenteditable],.tomoyo-cn-dialog,.tome-backlog,.tomoyo-selection-card,.lookup-tooltip';
+  const controls='input,textarea,select,button,a,[contenteditable],.megulit-cn-dialog,.tome-backlog,.megulit-selection-card,.lookup-tooltip';
 
   doc.addEventListener('keydown',event=>{
    if(event.target?.closest?.(controls)||event.altKey||event.metaKey)return;

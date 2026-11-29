@@ -2,7 +2,7 @@
 const fs=require('node:fs'),path=require('node:path'),crypto=require('node:crypto'),{Anki,answerReading,fields}=require('../core/anki.cjs'),{cleanV4}=require('../core/v4-config.cjs');
 const plain=v=>String(v||'').replace(/<[^<>]*>/g,'').replace(/&nbsp;/gi,' ').trim();
 async function removeManagedReading(root,config,anki=new Anki()){
- const c=cleanV4(config);if(!['MeguLit','ToMe','tomoyo_megumin'].includes(c.ankiModel))throw Error('ANKI_MODEL_NOT_MANAGED');
+ const c=cleanV4(config);if(!['MeguLit','ToMe','tomoyo_megumin'].includes(c.ankiModel))throw Error('ANKI_MODEL_NOT_MANAGED'); // @legacy-tomoyo
  const before=await anki.call(c,'modelFieldNames',{modelName:c.ankiModel});if(fields.some(f=>!before.includes(f)))throw Error('ANKI_MODEL_NOT_MANAGED');
  const templates=await anki.call(c,'modelTemplates',{modelName:c.ankiModel}),styling=await anki.call(c,'modelStyling',{modelName:c.ankiModel});
  const ids=await anki.call(c,'findNotes',{query:'note:"'+c.ankiModel.replace(/"/g,'\\"')+'"'}),readings=[],toMigrate=[];

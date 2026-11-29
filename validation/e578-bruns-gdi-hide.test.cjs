@@ -111,8 +111,8 @@ test('host: the probe switches the probed stream on without replacement, keeps i
  assert.match(b,/static bool GlyphWanted\(\)\{lock\(Gate\)\{Candidate c;return !GpuSact2Ready&&!HookTarget\.ChineseText&&!GlyphCached&&Enabled&&\(ReplacementEnabled\|\|ProbeWanted\)&&Selected!=""/,'glyph hide lines are pushed while probing unless the engine has its own painter or displays Chinese');});
 test('reader: where the hook cannot hide the game text, MeguLit does not paint a second copy of the Japanese line over it',()=>{
  const g=read('web/reader/modules/gal.js');
- assert.match(g,/body\.tomoyo-gal-bound\.megulit-readonly-hook \.sentence-window:not\(\.tome-island-page\) \.sentence-text \.char-token \{ -webkit-text-fill-color:transparent!important;/);
- assert.match(g,/megulit-ruby-base\[data-tomoyo-reading\]::before \{ -webkit-text-fill-color:var\(--tomoyo-gal-color/,'ruby keeps its own fill');});
+ assert.match(g,/body\.megulit-gal-bound\.megulit-readonly-hook \.sentence-window:not\(\.tome-island-page\) \.sentence-text \.char-token \{ -webkit-text-fill-color:transparent!important;/);
+ assert.match(g,/megulit-ruby-base\[data-megulit-reading\]::before \{ -webkit-text-fill-color:var\(--megulit-gal-color/,'ruby keeps its own fill');});
 test('release stops on a hook or font DLL older than the hide sources it ships with',()=>{
  const r=read('Release.ps1');
  assert.match(r,/'native\/megulithook\/MeguLitGdiHide\.h','native\/megulithook\/MeguLitHook32\.dll','MeguLit_GDIHIDE'/);

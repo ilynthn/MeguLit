@@ -12,7 +12,7 @@ function resolver(){
  const scroll=web.match(/function movedTranslationScroll\(node\) \{([\s\S]+?)\n \}/)[1];
  return ({nodes,at,backlog})=>{const sent=[];
   const document={querySelectorAll:sel=>nodes.filter(n=>sel.split(',').includes(n.cls)),elementFromPoint:()=>at};
-  const window={__tomoyoChinese:{backlogWheelTarget:backlog},__tomoyoTranslateRequest:s=>sent.push(JSON.parse(s))};
+  const window={__megulitChinese:{backlogWheelTarget:backlog},__megulitTranslateRequest:s=>sent.push(JSON.parse(s))};
   const getComputedStyle=n=>n.style||{visibility:'visible',display:'block'};
   new Function('document','window','getComputedStyle','MENUS','LOOKUPS','movedTranslationScroll','id','x','y',body)(document,window,getComputedStyle,menus,lookups,new Function('node',scroll),7,100,100);
   return sent[0];};
@@ -24,7 +24,7 @@ test('the word tooltip and the lookup card own the wheel over their box',()=>{
  const decide=resolver();
  const tip=el('.lookup-tooltip',inside);
  assert.deepStrictEqual(decide({nodes:[tip],at:tip,backlog:()=>''}),{type:'galWheelDecision',id:7,panel:true,panelUp:false});
- const card=el('.tomoyo-selection-card',inside);
+ const card=el('.megulit-selection-card',inside);
  assert.equal(decide({nodes:[card],at:null,backlog:()=>''}).panel,true,'resolved from the live box even when the hit element is something else');
  const hidden={...el('.lookup-tooltip',inside),style:{visibility:'hidden',display:'block'}},line=el('.char-token',inside,['.sentence-window']);
  assert.equal(decide({nodes:[hidden],at:line,backlog:()=>''}).panel,false,'a hidden tooltip owns nothing');
@@ -38,7 +38,7 @@ test('over the line the log decides: up opens it, down stays the game\'s; an ope
 test('backlog says which wheels are its own',()=>{
  const src=log.match(/b\.backlogWheelTarget=target=>\{([\s\S]+?)\};\r?\n/)[1],others=log.match(/const OTHER_PANELS='([^']+)'/)[1];
  const run=(panel,cfg,target)=>new Function('panel','cfg','OTHER_PANELS','target',src)(panel,cfg,others,target);
- const line=el('.char-token',away,['.sentence-window']),card=el('.tomoyo-selection-card',away),list=el('.tome-log-list',away,['.tome-backlog']);
+ const line=el('.char-token',away,['.sentence-window']),card=el('.megulit-selection-card',away),list=el('.tome-log-list',away,['.tome-backlog']);
  assert.equal(run(null,{wheel:true},line),'up');
  assert.equal(run(null,{wheel:false},line),'');
  assert.equal(run(null,{wheel:true},card),'');

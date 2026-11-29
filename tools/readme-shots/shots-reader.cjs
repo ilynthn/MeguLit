@@ -59,9 +59,9 @@ async function scene(d,{choices=true}={}){
  await boot(d);
  const items=!choices?[]:SCENE.choices.map((c,i)=>{const w=[...c.jp].length*28;return {text:c.jp,x0:Math.round(1090-w/2),y0:100+i*150,x1:Math.round(1090+w/2),y1:100+i*150+52};});
  await d.evaluate(FAKE_UI(SCENE.speaker,items));
- await d.evaluate('(()=>{const b=window.__tomoyoChinese;window.__tomoyoMode.set("translation");b.galStatus({bound:true,interfaceMode:"translation"});'
+ await d.evaluate('(()=>{const b=window.__megulitChinese;window.__megulitMode.set("translation");b.galStatus({bound:true,interfaceMode:"translation"});'
   +'b.galLayout({clientX:0,clientY:0,clientWidth:1600,clientHeight:900,readerX:170,readerY:640,readerWidth:1260,readerHeight:200,surfaceWidth:1600,surfaceHeight:900});})()');
- await d.evaluate(`(()=>{const b=window.__tomoyoChinese,S=${JSON.stringify(SCENE)};window.__TR={[S.line]:S.tr};
+ await d.evaluate(`(()=>{const b=window.__megulitChinese,S=${JSON.stringify(SCENE)};window.__TR={[S.line]:S.tr};
   const DICT={'約束':'ヤクソク','星空':'ホシゾラ','星':'ホシ','降る':'フル','夜':'ヨル','一度':'イチド','会い':'アイ','来':'キ','必ず':'カナラズ','行く':'イク','前':'マエ','君':'キミ','名前':'ナマエ','教え':'オシエ','黙っ':'ダマッ','見上げる':'ミアゲル'};
   const keys=Object.keys(DICT).sort((x,y)=>y.length-x.length);
   b.localTokenize=async text=>{const out=[];for(let i=0;i<text.length;){const k=keys.find(k=>text.startsWith(k,i));if(k){out.push({surface:k,reading:DICT[k],source:'SudachiDict Full',pos:'名詞'});i+=k.length;}else{out.push({surface:text[i],reading:text[i],source:'SudachiDict Full',pos:'助詞'});i++;}}return out;};
@@ -72,21 +72,21 @@ async function scene(d,{choices=true}={}){
   b.lineStyleSample({type:'lineStyleSample',text:S.line,style:{fill:S.color,alpha:1},origin:'draw-gpu'});
   if(${choices})b.galStatus({hookChoices:{sw:1600,sh:900,items:${JSON.stringify(items)}}});})()`);
  await sleep(1500);
- await d.evaluate(`(()=>{const b=window.__tomoyoChinese,S=${JSON.stringify(SCENE)},m=window.__sent.filter(x=>x.type==='choiceTranslations').at(-1);
+ await d.evaluate(`(()=>{const b=window.__megulitChinese,S=${JSON.stringify(SCENE)},m=window.__sent.filter(x=>x.type==='choiceTranslations').at(-1);
   if(m)b.deliverChoiceTranslations(m.request,{target:b.translationTarget(),rows:S.choices.map(c=>({text:c.cn}))});})()`);
  await sleep(2500);
 }
 
 async function reader(d){
  await scene(d);
- const at=await d.evaluate(`(()=>{const t=[...document.querySelectorAll('.sentence-window.tomoyo-hook-reader .char-token')].find(n=>n.textContent.trim()==='夜');const r=t.getBoundingClientRect();return {x:r.left+r.width/2,y:r.top+r.height/2};})()`);
+ const at=await d.evaluate(`(()=>{const t=[...document.querySelectorAll('.sentence-window.megulit-hook-reader .char-token')].find(n=>n.textContent.trim()==='夜');const r=t.getBoundingClientRect();return {x:r.left+r.width/2,y:r.top+r.height/2};})()`);
  await d.click(at.x,at.y);await sleep(2000);
 }
 
 async function altt(d){
  await scene(d,{choices:false});
- await d.evaluate('window.__tomoyoChinese.toggleGalMenu()');await sleep(1200);
- await d.evaluate('document.querySelector(".tomoyo-cn-dialog[open] [data-menu-key=misc]").click()');await sleep(1800);
+ await d.evaluate('window.__megulitChinese.toggleGalMenu()');await sleep(1200);
+ await d.evaluate('document.querySelector(".megulit-cn-dialog[open] [data-menu-key=misc]").click()');await sleep(1800);
  /* README: only MeguLit's own panel, on a plain dark ground (no painted game scene, no fake dialogue box) */
  await d.evaluate(`(()=>{const b=document.getElementById('demo-backdrop');if(b)b.innerHTML='';if(b)b.style.background='linear-gradient(160deg,#14101a,#241822 60%,#1a1220)';const u=document.getElementById('demo-ui');if(u)u.remove();document.querySelectorAll('.sentence-window').forEach(n=>n.style.display='none');return 1;})()`);await sleep(600);
 }

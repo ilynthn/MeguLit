@@ -12,7 +12,7 @@ const { startEdge } = require('./library-views-perf.cjs');
 const web = path.join(__dirname, '..', 'web');
 const types = {'.html':'text/html; charset=utf-8', '.css':'text/css', '.js':'text/javascript', '.svg':'image/svg+xml', '.webp':'image/webp', '.woff2':'font/woff2'};
 const backgroundKey = 'tome-menu-background';
-const menu = '.tomoyo-cn-dialog[open]';
+const menu = '.megulit-cn-dialog[open]';
 const textTab = `${menu} [data-menu-category=text]`;
 const hasEdge = [process.env.MEGULIT_EDGE, 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe',
  'C:/Program Files/Microsoft/Edge/Application/msedge.exe'].some(file => file && fs.existsSync(file));
@@ -90,8 +90,8 @@ async function withReader(run) {
     frame.style.cssText = 'position:fixed;inset:0;z-index:-2147483647;pointer-events:none';
     frame.style.background = backdrop;
     document.body.prepend(frame);
-    const b = window.__tomoyoChinese;
-    window.__tomoyoMode.set('translation');
+    const b = window.__megulitChinese;
+    window.__megulitMode.set('translation');
     b.galStatus({bound:true,interfaceMode:'translation'});
     b.galLayout({clientX:0,clientY:0,clientWidth:innerWidth,clientHeight:innerHeight,surfaceWidth:innerWidth,surfaceHeight:innerHeight});
    }})(${JSON.stringify(backdrop)})`);
@@ -126,10 +126,10 @@ async function openMenu(cdp) {
 const menuText = [`${textTab} label:has([name=galTypewriter])`, `${textTab} .tome-ac-switch-slider + small`,
  `${textTab} .mg-subtabs button[aria-selected=false]`, `${menu} [data-menu-key=misc]`];
 const logText = ['.tome-log-src','.tome-log-tr:not([hidden])'];
-const cardText = ['.tomoyo-sense > div','.tomoyo-word-reading','.tomoyo-word-pos'];
-const logState = () => ({'tomoyo-backlog-session':JSON.stringify([{src:'窓を開ける。',tr:'打开窗户。',at:Date.now()}])});
-const phraseText = ['.tomoyo-word-row:not(.tomoyo-word-minor)>summary>strong','.tomoyo-chunk-role','.tomoyo-row-meaning','.tomoyo-row-pos'];
-const speakerState = () => ({'tomoyo-backlog-session':JSON.stringify([
+const cardText = ['.megulit-sense > div','.megulit-word-reading','.megulit-word-pos'];
+const logState = () => ({'megulit-backlog-session':JSON.stringify([{src:'窓を開ける。',tr:'打开窗户。',at:Date.now()}])});
+const phraseText = ['.megulit-word-row:not(.megulit-word-minor)>summary>strong','.megulit-chunk-role','.megulit-row-meaning','.megulit-row-pos'];
+const speakerState = () => ({'megulit-backlog-session':JSON.stringify([
  {src:'窓を開ける。',tr:'打开窗户。',at:Date.now()-5000},
  {src:'司\n「明日は晴れる。」',tr:'明天会放晴。',at:Date.now()}
 ])});
@@ -188,10 +188,10 @@ async function measureContrast(cdp,selectors,directText,scan = false) {
    const target = document.querySelector(selector);
    if (!target) {
     if (scan) return [];
-    const card = document.querySelector('.tomoyo-selection-card');
+    const card = document.querySelector('.megulit-selection-card');
     throw Error(`Missing text: ${selector}\n${visibilityDetails(null,card)}`);
    }
-   const panel = target.closest('.tomoyo-selection-card');
+   const panel = target.closest('.megulit-selection-card');
    const card = panel?.getBoundingClientRect();
    const viewport = {left:Math.max(0,card?.left ?? 0),top:Math.max(0,card?.top ?? 0),
     right:Math.min(innerWidth,card?.right ?? innerWidth),bottom:Math.min(innerHeight,card?.bottom ?? innerHeight)};
@@ -313,7 +313,7 @@ async function screenshotPixels(cdp, boxes, data) {
 }
 
 async function openLog(cdp) {
- await cdp.evaluate(`window.__tomoyoChinese.openBacklog();
+ await cdp.evaluate(`window.__megulitChinese.openBacklog();
   dispatchEvent(new CustomEvent('tome-region-applied',{detail:{surfaceWidth:innerWidth,surfaceHeight:innerHeight}}));`);
  await waitFor(cdp, `(() => {
   const panel = document.querySelector('.tome-backlog[data-shown]');
@@ -323,22 +323,22 @@ async function openLog(cdp) {
 
 async function openCard(cdp) {
  await cdp.evaluate(`(async () => {
-  const b = window.__tomoyoChinese;
+  const b = window.__megulitChinese;
   b.localLookup = async () => ({entries:[{spellings:['窓'],readings:['まど'],pos:['名詞'],definitions:['窗户']}]});
   await b.openLocalSelection({text:'窓を開ける',start:0,end:1},{left:500,right:526,top:480,bottom:510,width:26,height:30});
  })()`);
- await waitFor(cdp, `!!document.querySelector('.tomoyo-selection-card .tomoyo-sense')`);
+ await waitFor(cdp, `!!document.querySelector('.megulit-selection-card .megulit-sense')`);
 }
 
 async function openPhrase(cdp) {
  await cdp.evaluate(`(${async function () {
-  const b = window.__tomoyoChinese,phrase = '明日は晴れる';
+  const b = window.__megulitChinese,phrase = '明日は晴れる';
   const part = (surface,reading,pos,definition) => ({surface,entries:[{spellings:[surface],readings:[reading],pos:[pos],definitions:[definition]}]});
   const parts = [part('明日','あした','名詞','明天'),part('は','は','助詞','主题助词'),part('晴れる','はれる','動詞','放晴')];
   b.localLookup = async () => ({selection_analysis:{surface:phrase,exact:false,parts}});
   await b.openLocalSelection({text:phrase,start:0,end:phrase.length},{left:500,right:560,top:480,bottom:510,width:60,height:30});
  }})()`);
- await waitFor(cdp, `!!document.querySelector('.tomoyo-selection-card .tomoyo-chunk-role')`);
+ await waitFor(cdp, `!!document.querySelector('.megulit-selection-card .megulit-chunk-role')`);
 }
 
 async function visiblePanelText(cdp, root) {
@@ -395,13 +395,13 @@ async function scanPanelText(cdp, root) {
 
 async function openAiResult(cdp, kind, text, selector) {
  await cdp.evaluate(`(${function (kind,text) {
-  const original = window.__tomoyoTranslateRequest, bridge = window.__tomoyoChinese;
-  window.__tomoyoTranslateRequest = raw => {
+  const original = window.__megulitTranslateRequest, bridge = window.__megulitChinese;
+  window.__megulitTranslateRequest = raw => {
    const message = JSON.parse(raw);
    if (message.type !== 'lookupExplain') return original(raw);
    queueMicrotask(() => bridge.lookupDeliver(message.id,{kind,text},''));
   };
-  document.querySelector('.tomoyo-selection-card [data-mg-ai="'+kind+'"]').click();
+  document.querySelector('.megulit-selection-card [data-mg-ai="'+kind+'"]').click();
  }})(${JSON.stringify(kind)},${JSON.stringify(text)})`);
  await waitFor(cdp, `!!document.querySelector('${selector}')`);
 }
@@ -438,7 +438,7 @@ async function sampleLookupCardText(cdp, card) {
 async function sampleMenuPage(cdp,scene,readings) {
  await frame(cdp);
  await cdp.evaluate(`(() => {
-  const content = document.querySelector('${menu} .tomoyo-menu-content');
+  const content = document.querySelector('${menu} .megulit-menu-content');
   for (const details of content.querySelectorAll('details')) if (details.offsetHeight) details.open = true;
   content.scrollTop = 0;
  })()`);
@@ -447,7 +447,7 @@ async function sampleMenuPage(cdp,scene,readings) {
   await frame(cdp);
   readings[`${scene}/${scroll}`] = await visiblePanelText(cdp,menu);
   scroll = await cdp.evaluate(`(() => {
-   const content = document.querySelector('${menu} .tomoyo-menu-content');
+   const content = document.querySelector('${menu} .megulit-menu-content');
    const previous = content.scrollTop;
    content.scrollTop = previous + Math.max(1,content.clientHeight-90);
    return content.scrollTop > previous ? content.scrollTop : 0;
@@ -462,8 +462,8 @@ async function menuPictureTextSamples(cdp,load,fixture) {
  await cdp.evaluate(`(() => {
   const style = document.createElement('style');
   // Measure fully shown labels, including text that can scroll through the decorative edge fade.
-  style.textContent = '.tomoyo-cn-dialog *, .tome-backlog *, .tomoyo-selection-card *{transition:none!important;animation:none!important;overflow-anchor:none!important}'
-   + '.tomoyo-cn-dialog .tomoyo-menu-content{mask-image:none!important}';
+  style.textContent = '.megulit-cn-dialog *, .tome-backlog *, .megulit-selection-card *{transition:none!important;animation:none!important;overflow-anchor:none!important}'
+   + '.megulit-cn-dialog .megulit-menu-content{mask-image:none!important}';
   document.head.appendChild(style);
   return document.fonts.ready.then(() => true);
  })()`);
@@ -509,7 +509,7 @@ async function menuPictureTextSamples(cdp,load,fixture) {
 async function pictureTextSamples(cdp,load,themeMode) {
  const fixture = {...white,themeMode,accent:'#ffffff',state:opaquePictures};
  const readings = await menuPictureTextSamples(cdp,load,fixture);
- const backlog = '.tome-backlog[data-shown]', card = '.tomoyo-selection-card';
+ const backlog = '.tome-backlog[data-shown]', card = '.megulit-selection-card';
  await load({...fixture,state:{...opaquePictures,...speakerState(),'tome-log-settings':'{"showTime":true}'}});
  await openLog(cdp);
  readings['对话记录/菜单'] = await visiblePanelText(cdp,backlog);
@@ -596,8 +596,8 @@ if (require.main === module) {
    const cappedDark = await menuPictureTextSamples(cdp,load,{...white,themeMode,home:[48,48,48],state:settings});
    for (const [page,readings] of Object.entries(cappedDark)) samples[`暗图/${page}`] = readings;
    for (const [panel,expected] of [
-    ['Alt+T/text/0','tomoyo-slider-value'], ['对话记录/菜单','司'],
-    ['点读卡/多词','tomoyo-chunk-role'], ['点读卡/归纳义项','整理窗边'], ['点读卡/上下文解释','mg-ai-tag'],
+    ['Alt+T/text/0','megulit-slider-value'], ['对话记录/菜单','司'],
+    ['点读卡/多词','megulit-chunk-role'], ['点读卡/归纳义项','整理窗边'], ['点读卡/上下文解释','mg-ai-tag'],
    ]) {
     assert.ok(samples[panel].some(x => x.label.includes(expected) || x.text.includes(expected)), `${themeMode}: ${panel} omitted ${expected}`);
    }
@@ -629,7 +629,7 @@ if (require.main === module) {
   const saved = JSON.stringify({panels:{menu:{alpha:30}}});
   await load({home:[255,255,255],backdrop:'#3c405e',state:{[backgroundKey]:saved}});
   await openMenu(cdp);
-  await cdp.evaluate(`window.panelFixturePictures.home = ''; window.__tomoyoChinese.hostRefreshAppearance()`);
+  await cdp.evaluate(`window.panelFixturePictures.home = ''; window.__megulitChinese.hostRefreshAppearance()`);
   await waitFor(cdp,`getComputedStyle(document.querySelector('${menu} .tome-menu-bg>i')).backgroundImage === 'none'`);
   const result = await cdp.evaluate(`(() => {
    const layer = document.querySelector('${menu} .tome-menu-bg');
@@ -668,7 +668,7 @@ if (require.main === module) {
    };
   }})()`);
   const refresh = setting => cdp.evaluate(`localStorage.setItem('${backgroundKey}',${JSON.stringify(setting)});
-   window.__tomoyoChinese.hostRefreshAppearance()`);
+   window.__megulitChinese.hostRefreshAppearance()`);
   await cdp.evaluate('window.panelFixturePictures.home = [255,255,255]');
   await refresh(settings(20,30));
   const image = panel => `document.documentElement.style.getPropertyValue('--tome-${panel}-image')`;

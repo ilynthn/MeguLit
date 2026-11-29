@@ -78,7 +78,7 @@ test("E323 wiring: per-sentence indent, marker on the current line, box probes o
  assert.match(wait,/\.tome-island-pair\.tome-island-current/);
  assert.match(imm,/source\(text,engine,origin\)\{const flow=engine==='nvl';/);assert.match(imm,/scene\(visible,why='scene'\)\{[^\n]*if\(this\.isFlow\(\)\)\{/);assert.match(imm,/autoBox\(visible\)\{[^}]*\|\|this\.isFlow\(\)\)return;/);
  assert.match(view,/\.tome-island-flow \.sentence-text\[data-megulit-native-breaks\]\{white-space:pre-wrap!important/,"a paragraph with the game's own breaks still wraps at the box width");
- assert.doesNotMatch(view,/--tomoyo-gal-gap'\)\)\|\|8/,'the slider gap is not added between lines');
+ assert.doesNotMatch(view,/--megulit-gal-gap'\)\)\|\|8/,'the slider gap is not added between lines');
 });
 
 test('E349: the TYPE-MOON hint stream (same hook code as the story) is never the WoH source; the story stream is selected',t=>{

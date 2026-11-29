@@ -61,7 +61,7 @@ async function main() {
     preservedFiles: records,
     data: inventory(snapshot), profileWarnings,
     gameVerification: 'NOT RUN; inherited results are reported in the handoff only',
-    localStorageStatus: 'Raw best-effort checkpoint only; tome-* and tomoyo-* value migration must be verified before replacement',
+    localStorageStatus: 'Raw best-effort checkpoint only; tome-* and megulit-* value migration must be verified before replacement',
   };
   fs.writeFileSync(path.join(snapshot, 'baseline.json'), JSON.stringify(baseline, null, 2));
   console.log(JSON.stringify({ root, preservedFiles: records.length, snapshot, profileWarnings, engineCopied: false }));
