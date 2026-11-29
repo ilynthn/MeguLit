@@ -229,20 +229,65 @@ else {
  assert.match(log,/装配失败：缺少输出文件/);
 });
 
-test('test start reads the new configuration when the refresh succeeds',t=>{
- const dir=tmp();
- t.after(()=>fs.rmSync(dir,{recursive:true,force:true}));
- const builder=path.join(dir,'builder.cjs');
- const config=path.join(dir,'test-start.json');
- put(config,JSON.stringify({root:path.join(dir,'old-build'),refresh:{builder}}));
- put(builder,`if(process.argv.includes('--check')) process.exitCode=10;
-else require('node:fs').writeFileSync(${JSON.stringify(config)},${JSON.stringify(JSON.stringify({root:path.join(dir,'new-build')}))});`);
- const start=path.resolve(__dirname,'../tools/megulit-adapter/test-start.cjs');
- const result=spawnSync(process.execPath,[start,dir],{encoding:'utf8',timeout:10000});
- assert.equal(result.status,1);
- assert.match(result.stderr,/找不到测试版.*new-build/);
- assert.doesNotMatch(result.stdout,/照旧打开/);
+const launchFixture=`
+const childProcess = require('node:child_process');
+const { EventEmitter } = require('node:events');
+const path = require('node:path');
+const { spawn, spawnSync } = childProcess;
+childProcess.spawnSync = (exe, ...args) => exe === 'powershell.exe'
+ ? { status: 0, stdout: '' }
+ : spawnSync(exe, ...args);
+childProcess.spawn = (exe, ...args) => {
+ if (path.basename(exe) !== 'MeguLit.exe') return spawn(exe, ...args);
+ console.log('fixture app started: ' + path.basename(path.dirname(exe)));
+ const child = new EventEmitter();
+ Object.assign(child, { exitCode: null, signalCode: null, unref() {} });
+ queueMicrotask(() => child.emit('spawn'));
+ return child;
+};
+globalThis.fetch = async () => ({
+ json: async () => [{ type: 'page', url: 'http://tauri.localhost', webSocketDebuggerUrl: 'ws://fixture' }]
 });
+globalThis.WebSocket = class {
+ constructor() { queueMicrotask(() => this.onopen()); }
+ send(message) {
+  const { id } = JSON.parse(message);
+  queueMicrotask(() => this.onmessage({
+   data: JSON.stringify({ id, result: { result: { value: { games: [] } } } })
+  }));
+ }
+ close() {}
+};
+`;
+
+for(const {name,build,app,status} of [
+ {name:'reports a failed refresh after the fallback app opens',build:"console.error('fixture build failure'); process.exitCode=7;",app:'old-build',status:1},
+ {name:'returns zero after opening the successfully refreshed app',build:`require('node:fs').writeFileSync(config,JSON.stringify({root:path.join(dir,'new-build')}));`,app:'new-build',status:0},
+]){
+ test('test start '+name,t=>{
+  const dir=tmp();
+  t.after(()=>fs.rmSync(dir,{recursive:true,force:true}));
+  const builder=path.join(dir,'builder.cjs');
+  const preload=path.join(dir,'launch-fixture.cjs');
+  put(preload,launchFixture);
+  put(path.join(dir,'old-build','MeguLit.exe'),'fixture');
+  put(path.join(dir,'new-build','MeguLit.exe'),'fixture');
+  put(path.join(dir,'test-start.json'),JSON.stringify({root:path.join(dir,'old-build'),refresh:{builder}}));
+  put(builder,`const path=require('node:path');
+const dir=__dirname,config=path.join(dir,'test-start.json');
+if(process.argv.includes('--check')) process.exitCode=10;
+else { ${build} }`);
+  const start=path.resolve(__dirname,'../tools/megulit-adapter/test-start.cjs');
+  const result=spawnSync(process.execPath,['--require',preload,start,dir,'--keep-others'],{encoding:'utf8',timeout:10000});
+  assert.ifError(result.error);
+  assert.match(result.stdout,new RegExp('fixture app started: '+app));
+  assert.match(result.stdout,/测试版已打开/);
+  assert.doesNotMatch(result.stderr,/开始测试失败/);
+  assert.equal(result.status,status,'launcher exit status after the app opens');
+  if(status===1) assert.match(result.stdout,/新版没做出来：退出码 7；fixture build failure；.*照旧打开现在这一版/);
+  else assert.doesNotMatch(result.stdout,/照旧打开/);
+ });
+}
 
 test('test launcher shows an error and preserves its exit code after pause',{skip:process.platform!=='win32'},t=>{
  const dir=tmp();
