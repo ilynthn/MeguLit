@@ -10,14 +10,16 @@ const reply=v=>({ok:true,json:async()=>v});
 test('the window each kind of server reports',async()=>{
  const at=(routes)=>async(url,init)=>{for(const [re,v] of routes)if(re.test(url))return typeof v==='function'?v(url,init):reply(v);return {ok:false,status:404};};
  assert.equal(await win.read(at([[/\/props$/,{default_generation_settings:{n_ctx:8192}}]]),{provider:'llamacpp',baseUrl:'http://127.0.0.1:8080/v1'}),8192,'llama-server');
- assert.equal(await win.read(at([[/\/props$/,{default_generation_settings:{n_ctx:16384}}]]),{provider:'sakura',baseUrl:'http://127.0.0.1:8080/v1'}),16384,'Sakura on llama-server');
+ assert.equal(await win.read(at([[/\/api\/ps$/,{models:[{name:'qwen2.5:7b',model:'qwen2.5:7b',context_length:16384}]}]]),{provider:'ollama',baseUrl:'http://127.0.0.1:11434/v1',model:'qwen2.5:7b'}),16384,'Ollama: what the loaded model runs with, however it was set');
+ assert.equal(await win.read(at([[/\/props$/,{default_generation_settings:{n_ctx:8192}}]]),{provider:'llamacpp',baseUrl:'http://127.0.0.1:1234/v1'}),8192,'a llama-server on LM Studio\'s port is still read');
  let asked;assert.equal(await win.read(at([[/\/api\/show$/,(url,init)=>{asked=JSON.parse(init.body).model;return reply({parameters:'temperature 0.7\nnum_ctx 8192',model_info:{'qwen2.context_length':32768}});}]]),{provider:'ollama',baseUrl:'http://127.0.0.1:11434/v1',model:'qwen2.5:7b'}),8192,'Ollama, num_ctx set');
  assert.equal(asked,'qwen2.5:7b');
  assert.equal(await win.read(at([[/\/api\/show$/,{parameters:'temperature 0.7',model_info:{'qwen2.context_length':32768}}]]),{provider:'ollama',baseUrl:'http://127.0.0.1:11434/v1',model:'m'}),win.OLLAMA_DEFAULT,'Ollama runs with its own default when num_ctx is not set, not the training length');
  assert.equal(await win.read(at([[/\/api\/show$/,{parameters:'num_ctx 8192',model_info:{'llama.context_length':2048}}]]),{provider:'ollama',baseUrl:'http://127.0.0.1:11434/v1',model:'m'}),2048,'never past the training length');
- assert.equal(await win.read(at([[/\/api\/v0\/models\/m$/,{loaded_context_length:12000}]]),{provider:'lmstudio',baseUrl:'http://127.0.0.1:1234/v1',model:'m'}),12000,'LM Studio');
+ assert.equal(await win.read(at([[/\/api\/v0\/models$/,{data:[{id:'qwen/qwen3-8b',state:'loaded',max_context_length:32768,loaded_context_length:12000},{id:'other',state:'not-loaded',max_context_length:32768}]}]]),{provider:'lmstudio',baseUrl:'http://127.0.0.1:1234/v1',model:'qwen/qwen3-8b'}),12000,'LM Studio: the loaded length, not the training one');
+ assert.equal(await win.read(at([[/\/api\/v0\/models$/,{data:[{id:'m',state:'not-loaded',max_context_length:32768}]}]]),{provider:'lmstudio',baseUrl:'http://127.0.0.1:1234/v1',model:'m'}),null,'not loaded: unknown');
  assert.equal(await win.read(at([[/\/props$/,{nothing:1}]]),{provider:'llamacpp',baseUrl:'http://127.0.0.1:8080/v1'}),null,'nothing usable: unknown');
- assert.equal(await win.read(async()=>{throw Error('down');},{provider:'llamacpp',baseUrl:'http://127.0.0.1:8080/v1'}).catch(()=>'threw'),'threw');
+ assert.equal(await win.read(async()=>{throw Error('down');},{provider:'llamacpp',baseUrl:'http://127.0.0.1:8080/v1'}),null,'a server that does not answer: unknown');
  assert.equal(win.contextTokens(4096),1496,'4k gives about the old LOCAL_TOKENS');assert.equal(win.contextTokens(8192,300),5292);assert.equal(win.contextTokens(2048),500);
 });
 
@@ -47,4 +49,20 @@ test('a hosted engine never asks for a window',async()=>{
  const urls=[];const s=createTranslationService(async url=>{urls.push(url);return reply({choices:[{message:{content:'译'}}]});},'k');
  for(let i=0;i<3;i++)await s.translate(line(i),{provider:'gpt',contextEnabled:true});await new Promise(r=>setTimeout(r,20));
  assert.ok(urls.every(u=>/chat\/completions$/.test(u)));
+});
+
+test('a server that restarts with a smaller window: the refused line makes it read again, and the next lines fit',async()=>{
+ let n=16384,refused=0;const bodies=[];
+ const service=createTranslationService(async(url,request)=>{if(/\/props$/.test(url))return reply({default_generation_settings:{n_ctx:n}});
+  const b=JSON.parse(request.body),size=b.messages.reduce((t,m)=>t+budget.tokens(m.content),0);
+  if(size>n){refused++;return {ok:false,status:400,json:async()=>({error:'too long'})};}bodies.push(b);return reply({choices:[{message:{content:'译文'+bodies.length}}]});},'k');
+ const o={provider:'llamacpp',baseUrl:'http://127.0.0.1:8080/v1',model:'m',contextEnabled:true,contextLines:80,contextTokens:16000};
+ const settle=()=>new Promise(r=>setTimeout(r,20));
+ const long=i=>line(i)+line(i+1000)+line(i+2000);/* about 100 kana: 80 of them are far past 4k */
+ for(let i=0;i<5;i++)await service.translate(long(i),o);await settle();
+ for(let i=5;i<80;i++)await service.translate(long(i),o);
+ n=4096;/* restarted with -c 4096 */
+ let failed=0;for(let i=80;i<90;i++){try{await service.translate(long(i),o);}catch{failed++;}await settle();}
+ assert.ok(refused>=1,'the first line after the restart is refused');assert.ok(failed<=1,'only that one: the window is read again at once ('+failed+' failed)');
+ assert.ok(budget.tokens(JSON.stringify(bodies.at(-1).messages))<=4096,'the next lines fit the smaller window');
 });

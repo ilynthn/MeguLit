@@ -224,7 +224,12 @@ function createTranslationService(fetcher = fetch, environmentKey = '') {
     });
     queue = pending.catch(() => {});
     /* after the line, not before it: the window is read again in the background when it is old or unknown */
-    if (local && sendsContext(options.provider) && (options.contextEnabled !== false || withMemory)) pending.then(() => setTimeout(() => localWindow.refresh(localTarget(options)).catch(() => {}), 0).unref?.()).catch(() => {});
+    /* only an address on this computer is asked; after a failed line what was read is dropped first, so a server that restarted with a
+       smaller window does not keep refusing every line */
+    if (local && isLocalBase(localTarget(options).baseUrl) && sendsContext(options.provider) && (options.contextEnabled !== false || withMemory)) {
+      const again = () => setTimeout(() => localWindow.refresh(localTarget(options)).catch(() => {}), 0).unref?.();
+      pending.then(again, () => { localWindow.forget(localTarget(options)); again(); });
+    }
     /* Codex #1284: a second caller of the same line shares this checked promise, not the raw answer, so the guards below
        hold for it too */
     const checked = pending.then(raw => {
