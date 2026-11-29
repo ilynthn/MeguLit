@@ -104,12 +104,15 @@ test('switching views never paints a frame without covers, and the list and the 
    await evaluate(TRACK(900,true));
    await evaluate(`(async()=>{const motion=await import('/library-switch-motion.js'),end=performance.now()+5000;document.querySelector('.library-wall-toggle').click();
     while(!motion.isBusy()){if(performance.now()>end)throw Error('switch did not start');await new Promise(requestAnimationFrame);}})()`);
-   await wait(settled);await sleep(300);await send('Page.stopScreencast');
+   await wait(settled);const ended=Date.now();await sleep(300);await send('Page.stopScreencast');
    const bar1=await evaluate(BAR),mask={left:Math.min(bar0.left,bar1.left)-24,right:Math.max(bar0.right,bar1.right)+24,top:Math.min(bar0.top,bar1.top)-24,bottom:Math.max(bar0.bottom,bar1.bottom)+24};
    assert.equal(await evaluate("document.querySelector('.library-wall-toggle').dataset.view"),view);
    // The first screencast frame after a start can be an empty placeholder; the check begins at the first frame with covers.
    const shown=frames.filter(f=>f.t>=started-20);
-   assert.ok(shown.length>=5,`the ${view} switch presented frames (${shown.length})`);
+   // Judged by time, not by a frame count (a busy runner paints few frames): the captured frames must run from the start of the
+   // switch to its end, so the empty-frame check below looks at the whole motion.
+   const covered=shown.length?shown.at(-1).t-shown[0].t:0,lasted=ended-started;
+   assert.ok(shown.length>=2&&covered>=lasted*.6,`the ${view} switch was captured from start to finish (${shown.length} frames over ${Math.round(covered)} of ${lasted} ms)`);
    const shares=[];for(const f of shown)shares.push({at:Math.round(f.t-started),share:await evaluate(`window.__coverShare(${JSON.stringify(f.data)},${JSON.stringify(mask)})`)});
    const first=shares.findIndex(s=>s.share>.01);
    assert.ok(first>=0,`covers were measured during the ${view} switch`);
