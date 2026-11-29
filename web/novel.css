@@ -1762,3 +1762,5 @@ body.nv-reading-body > .nr-host.nr-fullscreen {
   .nr-menu-trigger, .nr-menu-row, .nr-menu-tool, .nr-presets button { transition: none !important; }
   .nr-menu-list, .nr-reader-ui .nr-panel { animation: none; }
 }
+/* 双页阅读：插图单独占一页（左页或右页），文字在它前后另起一页；窄窗退回单页时同样各占一页 */
+.novel-reader[data-mode="paged"] .nr-fig { break-before: column; break-after: column; height: 100%; margin: 0 auto; }
