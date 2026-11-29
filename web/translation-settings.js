@@ -48,7 +48,6 @@ const ui={zh:{free:'免费在线机翻',api:'API 翻译',local:'本地模型',ki
  external:'Ollama / LM Studio のサーバーを使用します。URL とモデル名を指定してください',download:'ダウンロード',install:'取得・インストール',cancel:'取得を中止',use:'このモデルを使う',installed:'導入済み',idle:'未導入',downloading:'ダウンロード中',
  cancelled:'中止済み',error:'取得失敗・再試行できます',start:'ローカルサーバーを起動',starting:'モデルを読み込み中',running:'サーバー稼働中',stop:'サーバーを停止',source:'ダウンロード元',approx:'約',vram:'VRAM の目安',saved:'モデルを選択しました',
  failed:'操作を再試行してください',retry:'再試行',load:'モデルの状態を確認中'}};
-import {mountModelAdvice} from './model-advice.js';
 export function configureTranslation({content,form,data,locale,api,esc,toast}){
  const w=ui[locale],provider=form.elements.namedItem('provider'),base=form.elements.namedItem('baseUrl'),model=form.elements.namedItem('model'),original=[...provider.options].map(option=>option.cloneNode(true)),
   drafts=new Map();let kind=translationKind(provider.value);
@@ -154,10 +153,12 @@ export function configureTranslation({content,form,data,locale,api,esc,toast}){
  async function refresh(){if(!panel.isConnected)return;try{status=await api('model_status');if(panel.isConnected)draw();}catch{if(panel.isConnected)panel.querySelector('.local-model-status').textContent=w.failed;
   }clearTimeout(timer);if(panel.isConnected)timer=setTimeout(refresh,1500);}
  const adviceHost=Object.assign(document.createElement('div'),{className:'model-advice-host',hidden:true});panel.querySelector('.download-source').before(adviceHost);
- const advice=adviceHost.__advice=mountModelAdvice(adviceHost,{api,locale,esc,toast,
-  hooks:{getStatus:()=>status,refreshStatus:refresh,source:()=>panel.querySelector('[name=download-source]:checked')?.value||'hf',useModel}});
+ /* loaded when the page is built, not with the module: the tests that read this file's helpers load it from a data: URL */
+ let advice=null,gone=false;
+ import('./model-advice.js').then(({mountModelAdvice})=>{if(gone||!panel.isConnected)return;advice=adviceHost.__advice=mountModelAdvice(adviceHost,{api,locale,esc,toast,
+  hooks:{getStatus:()=>status,refreshStatus:refresh,source:()=>panel.querySelector('[name=download-source]:checked')?.value||'hf',useModel}});}).catch(()=>{});
  mountContextEstimate({form,row:row('contextLines'),locale,esc,providers:data.providers||{},localTokens:data.contextLocalTokens||1500});
- refresh();return()=>{clearTimeout(timer);advice.destroy();};
+ refresh();return()=>{clearTimeout(timer);gone=true;advice?.destroy();};
 }
 /* 2026-11-29 long context: the cost of one line under the context row, updated as the fields change, and two presets. Placed after
    the row, not inside it: a settings row is a <label>, and a button inside would become the control every click on the row acts on. */
