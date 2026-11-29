@@ -21,7 +21,7 @@ const settingNames = {
  'placement.dialogueArea':'游戏对话区参考位置',
  'placement.lineOffsetY':'原文行垂直偏移（像素）',
  'placement.drawWhileBlanking':'隐藏过程中由阅读器绘制原文',
- 'placement.translationGrowsDown':'译文只向下展开',
+ 'placement.translationGrowsDown':'译文只向下展开','placement.bottomReserveLines':'底部按钮区预留行数',
  'placement.orphanDraw':'重绘未配对的隐藏行',
  'page.effectFrames':'将重复绘制识别为文字特效帧',
  'page.textPages':'整页式文本框（开：前几句留在同一页；关：对话框一次一句；不设：看文本流是否整页重发）',

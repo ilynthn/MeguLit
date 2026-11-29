@@ -528,7 +528,6 @@
   /* 2026-11-20 (CHAOS;CHILD two-row line: closed up to 1.45 the furigana of the second row sat on the first row's glyphs): the
      tightest row pitch that still leaves the ruby its own height above the next row (ruby scale of the text, plus a small gap) */
   function closeRows(n) { const rs = parseFloat(getComputedStyle(n).getPropertyValue('--megulit-ruby-scale')) || .55; return String(Math.max(1.45, Math.round((1 + rs + .12) * 100) / 100)); }
-  function set(n, p, v) { if (n.style.getPropertyValue(p) !== v) n.style.setProperty(p, v, 'important'); }
   /* Alt+T 文字 → 「译文自动缩小」 (translationAutoShrink, on unless set false): off keeps the user's translation size everywhere here */
   function autoShrink() { return b.galPreferences?.()?.translationAutoShrink !== false; }
   /* the largest size from `base` down to `floor` at which fits() holds, measured at each step (one proportional jump overshot:
@@ -543,6 +542,7 @@
     const step = Math.max(1, Math.round(base * .03));
     for (let fs = base; !fits() && fs > floor;) { fs = Math.max(floor, fs - step); for (const o of nodes) set(o, 'font-size', fs + 'px'); }
   }
+  function set(n, p, v) { if (n.style.getPropertyValue(p) !== v) n.style.setProperty(p, v, 'important'); }
   /* the reader's current line, as the placement compares it (blanks out) */
   function readerLine() {
     const sentence = target()?.querySelector('.sentence-text:not(.megulit-old-line)');
