@@ -5,8 +5,9 @@ rem MeguLitHook32.dll from %MEGULIT_HOOK_TREE%\src (LunaHook + MeguLit changes; 
 rem here are the changed engine files). Toolchain: the VS 2022 build tools in E:\Apps\build-tools, ATL headers and the
 rem x86 atls.lib from get-atl-x64.py / get-atl-x86.py (Microsoft's VS package feed, SHA-256 checked), MinHook from
 rem preserved\source\lunahoook-adapted\third_party. The DLL lands in src\NativeImpl\LunaHook\builds\Release_win10.
-set PATH=E:\Apps\build-tools\vs2022\Common7\IDE\CommonExtensions\Microsoft\CMake\CMake\bin;E:\Apps\build-tools\vs2022\Common7\IDE\CommonExtensions\Microsoft\CMake\Ninja;%PATH%
-call "E:\Apps\build-tools\vs2022\Common7\Tools\VsDevCmd.bat" -arch=x86 -no_logo >nul 2>nul
+if not defined MEGULIT_VS set "MEGULIT_VS=E:\Apps\build-tools\vs2022\Common7\Tools\VsDevCmd.bat"
+for %%I in ("%MEGULIT_VS%") do set "PATH=%%~dpI..\IDE\CommonExtensions\Microsoft\CMake\CMake\bin;%%~dpI..\IDE\CommonExtensions\Microsoft\CMake\Ninja;%PATH%"
+call "%MEGULIT_VS%" -arch=x86 -no_logo >nul 2>nul || exit /b 1
 set "INCLUDE=%MEGULIT_HOOK_TREE%\atl\VC\Tools\MSVC\14.44.35207\atlmfc\include;%INCLUDE%"
 set "LIB=%MEGULIT_HOOK_TREE%\atl\VC\Tools\MSVC\14.44.35207\atlmfc\lib\x86;%LIB%"
 rem GDI hide (MeguLitGdiHide.h): the hook core files changed for it are copied over the upstream tree first

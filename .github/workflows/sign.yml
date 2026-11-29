@@ -1,33 +1,73 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 name: Signed build
-
-# Builds MeguLit.exe and the native helpers from source on a GitHub-hosted runner, then sends them to
-# SignPath (free open-source signing, certificate by SignPath Foundation). Each signing request still
-# needs a manual approval in SignPath. Until the repository variables below are set, the signing job
-# is skipped and the workflow only produces the unsigned artifact.
-#
-# Repository settings → Secrets and variables → Actions:
-#   secret   SIGNPATH_API_TOKEN
-#   variable SIGNPATH_ORGANIZATION_ID
-#   variable SIGNPATH_PROJECT_SLUG          (e.g. MeguLit)
-#   variable SIGNPATH_SIGNING_POLICY_SLUG   (release-signing)
 
 on:
   workflow_dispatch:
-  push:
-    tags: ['v*']
+    inputs:
+      version:
+        description: Version already committed in web/about.js (without v)
+        required: true
+        type: string
+      hotfix:
+        description: Replace the latest stable release at the same numeric tag
+        type: boolean
+        default: false
+      sign:
+        description: Submit both SignPath requests for manual approval
+        type: boolean
+        default: false
 
 permissions:
   contents: read
   actions: read
 
+concurrency:
+  group: megulit-signed-build-${{ github.ref }}
+  cancel-in-progress: false
+
 jobs:
   build:
+    if: github.repository == 'ilynthn/MeguLit' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/beta')
     runs-on: windows-latest
-    timeout-minutes: 60
-    outputs:
-      artifact-id: ${{ steps.upload.outputs.artifact-id }}
+    timeout-minutes: 360
+    env:
+      RELEASE_VERSION: ${{ inputs.version }}
+      RELEASE_HOTFIX: ${{ inputs.hotfix }}
+      MEGULIT_HOOK_TREE: ${{ github.workspace }}\.release-lunahook
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Validate release inputs
+        shell: pwsh
+        env:
+          SIGN_RELEASE: ${{ inputs.sign }}
+          SIGNPATH_API_TOKEN: ${{ secrets.SIGNPATH_API_TOKEN }}
+          SIGNPATH_ORGANIZATION_ID: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
+          SIGNPATH_PROJECT_SLUG: ${{ vars.SIGNPATH_PROJECT_SLUG }}
+          SIGNPATH_SIGNING_POLICY_SLUG: ${{ vars.SIGNPATH_SIGNING_POLICY_SLUG }}
+          SIGNPATH_INNER_ARTIFACT_SLUG: ${{ vars.SIGNPATH_INNER_ARTIFACT_SLUG }}
+          SIGNPATH_SETUP_ARTIFACT_SLUG: ${{ vars.SIGNPATH_SETUP_ARTIFACT_SLUG }}
+        run: |
+          $pattern = if ($env:GITHUB_REF_NAME -eq 'beta') { '^\d+\.\d+\.\d+-beta\.\d+$' } else { '^\d+\.\d+\.\d+[a-z]?$' }
+          if ($env:RELEASE_VERSION -cnotmatch $pattern) { throw 'Version does not match the selected branch' }
+          if ($env:GITHUB_REF_NAME -eq 'beta' -and $env:RELEASE_HOTFIX -eq 'true') { throw 'Beta must use a new beta number' }
+          if ((Get-Content web/about.js -Raw) -notmatch ("VERSION='" + [regex]::Escape($env:RELEASE_VERSION) + "'")) {
+            throw 'The selected commit must already contain this version'
+          }
+          if ($env:SIGN_RELEASE -eq 'true') {
+            foreach ($name in 'SIGNPATH_API_TOKEN','SIGNPATH_ORGANIZATION_ID','SIGNPATH_PROJECT_SLUG','SIGNPATH_SIGNING_POLICY_SLUG','SIGNPATH_INNER_ARTIFACT_SLUG','SIGNPATH_SETUP_ARTIFACT_SLUG') {
+              if (-not [Environment]::GetEnvironmentVariable($name)) { throw "Missing signing configuration: $name" }
+            }
+          }
+      - name: Check out the upstream LunaHook source used by the native build
+        uses: actions/checkout@v4
+        with:
+          repository: HIllya51/LunaTranslator
+          ref: f72381db9d8b63e9192221b01cbad1cb90c4048a
+          path: .release-lunahook/src
+          persist-credentials: false
       - uses: actions/setup-node@v4
         with:
           node-version: 22
@@ -38,34 +78,99 @@ jobs:
       - name: Build and test
         shell: pwsh
         run: ./Build.ps1 -Check
-      - name: Collect binaries to sign
+
+      - name: Collect MeguLit and first-party helpers
+        if: inputs.sign
         shell: pwsh
         run: |
-          New-Item -ItemType Directory -Force unsigned | Out-Null
-          Copy-Item MeguLit.exe unsigned/
-          Get-ChildItem native -Filter *.exe | Copy-Item -Destination unsigned/
-          Get-ChildItem unsigned | Format-Table Name, Length
-      - uses: actions/upload-artifact@v4
-        id: upload
+          . ./tools/release-signing.ps1
+          Copy-ReleaseSignableFiles $PWD.Path $PWD.Path (Join-Path $env:RUNNER_TEMP 'megulit-sign-inner')
+      - name: Upload the unsigned inner binaries
+        if: inputs.sign
+        id: inner
+        uses: actions/upload-artifact@v4
         with:
-          name: MeguLit-unsigned
-          path: unsigned/
-
-  sign:
-    needs: build
-    if: vars.SIGNPATH_ORGANIZATION_ID != ''
-    runs-on: windows-latest
-    steps:
-      - uses: signpath/github-action-submit-signing-request@v3
+          name: MeguLit-inner-unsigned
+          path: ${{ runner.temp }}/megulit-sign-inner/
+          if-no-files-found: error
+      - name: Sign the inner binaries
+        if: inputs.sign
+        uses: signpath/github-action-submit-signing-request@v3
+        env:
+          SIGNPATH_API_TOKEN: ${{ secrets.SIGNPATH_API_TOKEN }}
         with:
-          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
+          api-token: ${{ env.SIGNPATH_API_TOKEN }}
           organization-id: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
           project-slug: ${{ vars.SIGNPATH_PROJECT_SLUG }}
           signing-policy-slug: ${{ vars.SIGNPATH_SIGNING_POLICY_SLUG }}
-          github-artifact-id: ${{ needs.build.outputs.artifact-id }}
+          artifact-configuration-slug: ${{ vars.SIGNPATH_INNER_ARTIFACT_SLUG }}
+          github-artifact-id: ${{ steps.inner.outputs.artifact-id }}
           wait-for-completion: true
-          output-artifact-directory: signed
-      - uses: actions/upload-artifact@v4
+          output-artifact-directory: ${{ runner.temp }}/megulit-inner-signed
+      - name: Verify and use the signed inner binaries
+        if: inputs.sign
+        shell: pwsh
+        run: |
+          . ./tools/release-signing.ps1
+          Copy-ReleaseSignableFiles $PWD.Path (Join-Path $env:RUNNER_TEMP 'megulit-inner-signed') $PWD.Path -Signed
+
+      - name: Build the update ZIP, hot delta and installer
+        id: package
+        shell: pwsh
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          $output = Join-Path $env:RUNNER_TEMP 'megulit-package'
+          ./Release.ps1 -Version $env:RELEASE_VERSION -PackageOnly -PackageOutput $output -Hotfix:($env:RELEASE_HOTFIX -eq 'true') -Beta:($env:GITHUB_REF_NAME -eq 'beta')
+          $setup = Get-ChildItem -LiteralPath $output -Filter '*-setup.exe' -File
+          if (@($setup).Count -ne 1) { throw 'Expected one installer EXE' }
+          "setup-name=$($setup.Name)" >> $env:GITHUB_OUTPUT
+
+      - name: Upload unsigned packages for review
+        if: '!inputs.sign'
+        uses: actions/upload-artifact@v4
         with:
-          name: MeguLit-signed
-          path: signed/
+          name: MeguLit-release-unsigned
+          path: ${{ runner.temp }}/megulit-package/
+          if-no-files-found: error
+      - name: Upload the unsigned installer
+        if: inputs.sign
+        id: installer
+        uses: actions/upload-artifact@v4
+        with:
+          name: MeguLit-setup-unsigned
+          path: ${{ runner.temp }}/megulit-package/${{ steps.package.outputs.setup-name }}
+          if-no-files-found: error
+      - name: Sign the installer
+        if: inputs.sign
+        uses: signpath/github-action-submit-signing-request@v3
+        env:
+          SIGNPATH_API_TOKEN: ${{ secrets.SIGNPATH_API_TOKEN }}
+        with:
+          api-token: ${{ env.SIGNPATH_API_TOKEN }}
+          organization-id: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
+          project-slug: ${{ vars.SIGNPATH_PROJECT_SLUG }}
+          signing-policy-slug: ${{ vars.SIGNPATH_SIGNING_POLICY_SLUG }}
+          artifact-configuration-slug: ${{ vars.SIGNPATH_SETUP_ARTIFACT_SLUG }}
+          github-artifact-id: ${{ steps.installer.outputs.artifact-id }}
+          wait-for-completion: true
+          output-artifact-directory: ${{ runner.temp }}/megulit-setup-signed
+      - name: Verify the signed installer and record its checksum
+        if: inputs.sign
+        shell: pwsh
+        env:
+          SETUP_NAME: ${{ steps.package.outputs.setup-name }}
+        run: |
+          . ./tools/release-signing.ps1
+          $signed = Join-Path $env:RUNNER_TEMP "megulit-setup-signed/$env:SETUP_NAME"
+          Assert-ReleaseSignature $signed
+          $output = Join-Path $env:RUNNER_TEMP 'megulit-package'
+          Copy-Item -LiteralPath $signed -Destination $output -Force
+          Get-ReleaseFile $signed | ConvertTo-Json | Set-Content -LiteralPath (Join-Path $output 'release-setup.json') -Encoding utf8
+      - name: Retain verified files for the maintainer
+        if: inputs.sign
+        uses: actions/upload-artifact@v4
+        with:
+          name: MeguLit-release-signed
+          path: ${{ runner.temp }}/megulit-package/
+          if-no-files-found: error

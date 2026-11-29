@@ -11,7 +11,7 @@
 # %TEMP%\Rar$EXa..., installed onto a nearly full C: drive and left no shortcut. When the chosen folder is not
 # this one, the whole MeguLit folder is copied there first, then the new copy is started (exit 3 = moved).
 # Packs, URLs, SHA-256 and sizes come from setup\runtime.json. Exit 0 = runtime ready.
-param([Parameter(Mandatory=$true)][string]$Root, [switch]$InstallFromPackage)
+param([Parameter(Mandatory=$true)][string]$Root, [switch]$InstallFromPackage, [switch]$FromSetupLauncher)
 $ErrorActionPreference = 'Stop'
 # Scoped tests validate every configured path before logs, splash or WebView2 can write anything.
 $script:setupTestScope = $null
@@ -235,6 +235,7 @@ $tempRoot = [IO.Path]::GetFullPath([IO.Path]::GetTempPath()).TrimEnd('\') + '\'
 $fromArchive = ($sourceRoot + '\').StartsWith($tempRoot, [StringComparison]::OrdinalIgnoreCase) -or $sourceRoot -match '\\(Rar\$|7z[A-Z0-9]|wz[A-Z0-9])'
 function Default-Target {
   if ($script:setupTestScope) { return $env:MEGULIT_SETUP_TARGET }
+  if ($FromSetupLauncher) { return (Join-Path $env:LOCALAPPDATA 'Programs\MeguLit') }
   if (-not $fromArchive) { return $sourceRoot }
   # Opened from inside an archive: suggest the roomiest non-system fixed drive, else the per-user Programs folder.
   $sys = $env:SystemDrive.TrimEnd('\').ToUpper()
@@ -260,6 +261,7 @@ function Missing($dir) { @($full | Where-Object { $id = $_; @($markers[$id] | Wh
 # inside the suggested install folder, so the common case (keep the suggestion) needs no second copy of 600 MB;
 # tar reads the packs from there into the chosen folder, which works across drives just the same.
 $stageName = '.megulit-download'
+$pendingName = '.megulit-installing'
 $pointer = Join-Path $env:LOCALAPPDATA 'MeguLit\setup-staging.txt'
 function Writable($dir) {
   Assert-SetupPath $dir
@@ -1149,9 +1151,19 @@ function Resolve-InstallTarget([string]$raw) {
   $raw = $raw.Trim().Trim('"')
   if (-not $raw -or -not [IO.Path]::IsPathRooted($raw)) { throw '请填写完整的安装位置，例如 D:\MeguLit' }
   $target = [IO.Path]::GetFullPath($raw).TrimEnd('\')
+  if ($FromSetupLauncher -and ($target + '\').StartsWith($tempRoot, [StringComparison]::OrdinalIgnoreCase)) { throw '请选择临时目录以外的安装位置' }
   if ($target -eq $sourceRoot) { return $target }
   if ($target.StartsWith($sourceRoot + '\', [StringComparison]::OrdinalIgnoreCase)) { throw '安装位置不能放在当前 MeguLit 文件夹里面' }
-  if ((Test-Path $target) -and -not (Test-Path (Join-Path $target 'MeguLit.exe')) -and @(Get-ChildItem -Force $target -ErrorAction SilentlyContinue | Where-Object { $_.Name -ne $stageName }).Count -gt 0) { $target = Join-Path $target 'MeguLit' }
+  if ((Test-Path -LiteralPath $target) -and -not (Test-Path -LiteralPath (Join-Path $target 'MeguLit.exe')) -and
+      -not ($FromSetupLauncher -and (Test-Path -LiteralPath (Join-Path $target $pendingName))) -and
+      @(Get-ChildItem -LiteralPath $target -Force -ErrorAction SilentlyContinue | Where-Object { $_.Name -ne $stageName }).Count -gt 0) { $target = Join-Path $target 'MeguLit' }
+  if ($FromSetupLauncher) {
+    if (Test-Path -LiteralPath (Join-Path $target 'MeguLit.exe')) { throw 'MeguLit 已经装好了，请打开软件内更新 / Open MeguLit to update / アプリを開いて更新' }
+    if ((Test-Path -LiteralPath $target) -and -not (Test-Path -LiteralPath (Join-Path $target $pendingName)) -and
+        @(Get-ChildItem -LiteralPath $target -Force | Where-Object { $_.Name -ne $stageName }).Count -gt 0) {
+      throw '请选择空的安装目录 / Choose an empty install folder / 空のフォルダーを選んでください'
+    }
+  }
   $target
 }
 function Use-Target {
@@ -1162,9 +1174,15 @@ function Use-Target {
   if ($target -ieq $sourceRoot) { return $true }
   try { Assert-SetupPath $sourceRoot 'source' -Tree; Assert-SetupPath $target 'installed' -Tree } catch { Say ('隔离测试路径不安全：' + $_.Exception.Message); return $false }
   if (-not (Writable $target)) { Say ('这个位置不能写入：' + $target + "`n换一个位置吧，例如 D:\MeguLit（Program Files 需要管理员权限）"); return $false }
+  if ($FromSetupLauncher) {
+    # Keep partial installs resumable. MeguLit.exe appears only after every runtime pack is ready.
+    try { [IO.File]::WriteAllText((Join-Path $target $pendingName), 'MeguLit setup') }
+    catch { Say $_.Exception.Message; return $false }
+  }
   $script:copying = $true; Show-State; Note 'copy-start' @{ target = $target }
   $copyArgs = @("`"$sourceRoot`"", "`"$target`"", '/E', '/R:2', '/W:1', '/NP', '/NFL', '/NDL', '/NJH', '/NJS', '/XD', "`"$sourceRoot\logs`"", "`"$sourceRoot\cache`"", "`"$stageDir`"", $stageName, 'runtime-*.unpack', '/XF', 'runtime-*.part*')
   if ($script:setupTestScope) { $copyArgs += '/XJ' }
+  if ($FromSetupLauncher) { $copyArgs += 'MeguLit.exe' }
   if ([IO.Directory]::Exists((Join-Path $sourceRoot 'setup\packs'))) { $copyArgs += @('/XD', ('"' + (Join-Path $sourceRoot 'setup\packs') + '"')) }
   $copy = Start-Process -FilePath "$env:SystemRoot\System32\robocopy.exe" -ArgumentList $copyArgs -WindowStyle Hidden -PassThru
   $null = $copy.Handle
@@ -1173,7 +1191,7 @@ function Use-Target {
   if ($script:cancelRequested) { return $false }
   Show-State
   Assert-SetupPath $target 'installed' -Tree
-  if ($copy.ExitCode -ge 8 -or -not (Test-Path (Join-Path $target 'MeguLit.exe'))) {
+  if ($copy.ExitCode -ge 8 -or (-not $FromSetupLauncher -and -not (Test-Path (Join-Path $target 'MeguLit.exe')))) {
     Say ('复制到 ' + $target + ' 没成功（robocopy ' + $copy.ExitCode + '），检查磁盘空间后再试一次'); return $false
   }
   $script:Root = $target; $script:runtimeDir = Join-Path $target 'runtime'; $script:moved = $true
@@ -1308,7 +1326,18 @@ function Pump {
     }
   } finally { $script:busy = $false; $script:installLine = '' }
   if (Downloads-Done) {
-    if (@(Missing $Root).Count -eq 0) { $script:done = $true; Note 'installed' @{ root = $Root }; UI-Done; $form.Close() }
+    if (@(Missing $Root).Count -eq 0) {
+      if ($FromSetupLauncher) {
+        $app = Join-Path $Root 'MeguLit.exe'
+        $pendingApp = Join-Path $Root '.megulit-installing.exe'
+        try {
+          [IO.File]::Copy((Join-Path $sourceRoot 'MeguLit.exe'), $pendingApp, $true)
+          [IO.File]::Move($pendingApp, $app)
+          Remove-Item -LiteralPath (Join-Path $Root $pendingName) -Force -ErrorAction SilentlyContinue
+        } catch { Fail 'install' $_.Exception.Message; return }
+      }
+      $script:done = $true; Note 'installed' @{ root = $Root }; UI-Done; $form.Close()
+    }
     else { Fail 'install' ('安装后仍缺少：' + ((Missing $Root | ForEach-Object { $names[$_] }) -join '、')) }
   } else { Show-State }
 }

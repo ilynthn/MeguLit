@@ -76,7 +76,9 @@ function Invoke-TaskSelfTest([string]$Script) {
  return $LASTEXITCODE
 }
 foreach ($taskNb in (Get-Content -LiteralPath (Join-Path $taskRoot 'native/native-builds.json') -Raw | ConvertFrom-Json)) {
- if ($taskNb.requires -and -not (Test-Path -LiteralPath $taskNb.requires)) { Write-Warning "native $($taskNb.name): $($taskNb.requires) not on this machine, not rebuilt"; continue }
+ $taskRequiredSource = $taskNb.requires
+ if ($taskNb.name -eq 'megulithook' -and $env:MEGULIT_HOOK_TREE) { $taskRequiredSource = Join-Path $env:MEGULIT_HOOK_TREE 'src' }
+ if ($taskRequiredSource -and -not (Test-Path -LiteralPath $taskRequiredSource)) { Write-Warning "native $($taskNb.name): $taskRequiredSource not on this machine, not rebuilt"; continue }
  if ((Invoke-TaskCmd (Join-Path $taskRoot $taskNb.build)) -ne 0) { throw "Native build failed: $($taskNb.name) ($($taskNb.build))" }
  foreach ($taskSt in @($taskNb.selftests)) { if (-not $taskSt) { continue }
   if ($taskNb.selftestNeeds -eq 'python' -and -not (Get-Command python.exe -ErrorAction SilentlyContinue)) { Write-Warning "native $($taskNb.name): no python on PATH, $taskSt skipped"; continue }
