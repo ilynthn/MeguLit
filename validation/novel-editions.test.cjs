@@ -14,6 +14,81 @@ const { align } = require('../services/novel/bilingual.cjs');
 const japanese = ['夕凪図書館の扉を開けた。', 'ああ。', '時計塔の鐘が鳴った。', '銀色の羅針盤が回った。'];
 const chinese = ['我推开了夕凪图书馆的大门。', '追加的译者话：今天是特别页。', '钟声从时钟塔传来。', '银色的罗盘转动了。'];
 
+function shelfFixture(t) {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'megulit-edition-regression-'));
+  const db = openStore(root);
+  t.after(() => { db.close(); fs.rmSync(root, { recursive: true, force: true }); });
+  const insert = db.prepare('INSERT INTO novels (id,title,author,languages,local_path,added_at) VALUES (?,?,?,?,?,?)');
+  return {
+    db,
+    add(id, title, language = 'ja', author = '星野維') {
+      insert.run(id, title, author, language, id + '.epub', 1);
+    },
+    call: (action, args = {}) => dispatch({ action, ...args }, { db, root })
+  };
+}
+
+test('系列前缀的卷号区分同名书卡，中文版只配同一卷', async t => {
+  const { add, call } = shelfFixture(t);
+  add('ja-1', '月光系列-第1卷 回声');
+  add('ja-2', '月光系列-第2卷 回声');
+  add('zh-1', '月光系列：第一冊 回声', 'zh');
+  const shelf = await call('novel_shelf');
+  assert.equal(shelf.books.length, 2);
+  assert.deepEqual((await call('novel_detail', { id: 'zh-1' })).editions.map(book => book.id), ['ja-1', 'zh-1']);
+  assert.deepEqual((await call('novel_detail', { id: 'ja-2' })).editions.map(book => book.id), ['ja-2']);
+});
+
+test('正式卷名附带另一编号时仍比较外层系列卷号', async t => {
+  const { add, call } = shelfFixture(t);
+  add('ja-1', '月光系列-第1卷 回声 第2巻');
+  add('ja-2', '月光系列-第2卷 回声 第2巻');
+  add('zh-1', '月光系列-第1卷 回声 第2巻', 'zh');
+  assert.equal((await call('novel_shelf')).books.length, 2);
+  assert.deepEqual((await call('novel_detail', { id: 'zh-1' })).editions.map(book => book.id), ['ja-1', 'zh-1']);
+});
+
+test('章节推断出相同卷名时仍只配到相同的系列编号', async t => {
+  const { db, add, call } = shelfFixture(t);
+  add('ja-1', '月光シリーズ01');
+  add('ja-2', '月光シリーズ02');
+  add('zh-1', '月光系列-第1卷 回声（上）', 'zh');
+  const chapter = db.prepare('INSERT INTO novel_chapters (novel_id,idx,title,chars) VALUES (?,?,?,?)');
+  for (const id of ['ja-1', 'ja-2']) {
+    for (const index of [0, 1]) chapter.run(id, index, '回声（上）', 1500);
+  }
+  assert.equal((await call('novel_shelf')).books.length, 2);
+  assert.deepEqual((await call('novel_detail', { id: 'zh-1' })).editions.map(book => book.id), ['ja-1', 'zh-1']);
+  assert.deepEqual((await call('novel_detail', { id: 'ja-2' })).editions.map(book => book.id), ['ja-2']);
+});
+
+test('同语言中仅字形相近的作品维持独立书卡', async t => {
+  const { add, call } = shelfFixture(t);
+  add('ja-original', '語り口');
+  add('ja-other', '语り口');
+  assert.deepEqual((await call('novel_shelf')).books.map(book => book.id).sort(), ['ja-original', 'ja-other']);
+});
+
+test('只有日中版本配对使用共享字形归一化', async t => {
+  const { add, call } = shelfFixture(t);
+  add('ja', '図書館');
+  add('zh', '图书馆', 'zh');
+  add('en', '图书馆', 'en');
+  assert.deepEqual((await call('novel_detail', { id: 'ja' })).editions.map(book => book.id), ['ja', 'zh']);
+  assert.deepEqual((await call('novel_detail', { id: 'en' })).editions.map(book => book.id), ['en']);
+});
+
+test('含語与維的合集沿用旧版 ID，已有排序仍能找到合集', async t => {
+  const { add, call } = shelfFixture(t);
+  add('v1', '月の物語 第1巻');
+  add('v2', '月の物語 第2巻');
+  const legacyId = 'collection-93bd4db4778c9874';
+  const savedOrder = { [legacyId]: ['v2', 'v1'] };
+  const { collections } = await call('novel_shelf');
+  assert.deepEqual(collections, [{ id: legacyId, title: '月の物語', books: ['v1', 'v2'] }]);
+  assert.deepEqual(savedOrder[collections[0].id], ['v2', 'v1']);
+});
+
 function fixture(file, title, language, paragraphs, { author = '春山澪', alternate = '' } = {}) {
   fs.writeFileSync(file, zip({
     'META-INF/container.xml': '<container><rootfiles><rootfile full-path="book.opf"/></rootfiles></container>',
