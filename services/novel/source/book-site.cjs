@@ -333,9 +333,7 @@ function openSite(request, { root }) {
   configuredOrigin(readConfig(root), url.origin);
   if (url.username || url.password ||
       !/^\/(?:$|s\/|book\/)/.test(url.pathname)) throw Error('BOOK_SITE_INVALID_ORIGIN');
-  const child = spawn('explorer.exe', [url.href], { windowsHide: true, detached: true, stdio: 'ignore' });
-  child.on('error', () => {});
-  child.unref();
+  require('../../../core/explorer.cjs').browse(url, spawn);
   return { opened: true };
 }
 

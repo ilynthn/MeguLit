@@ -13,9 +13,9 @@ const gal = fs.readFileSync(path.join(__dirname, '..', 'web', 'reader', 'modules
 const rubyStyles = gal.match(/style\.textContent = `([\s\S]*?)`;/)[1];
 const html = `<!doctype html><html><head><meta charset="utf-8"><style>
 .sentence-window{position:fixed;left:100px;bottom:20px;width:800px;height:150px;background:rgba(0,0,0,.6);border:2px solid #fff}
-.tomoyo-cn-row{display:block;font-size:30px;width:700px}</style></head><body>
-<main><div class="sentence-window tomoyo-hook-reader"><div class="sentence-text"><span class="megulit-ruby-base" data-tomoyo-reading="きょう"><span class="char-token">今</span><span class="char-token">日</span></span><span class="char-token">は</span><span class="char-token">晴</span><span class="char-token">れ</span></div><div class="tomoyo-cn-row">今天是晴天</div></div></main>
-<script>window.__tomoyoChinese={};</script></body></html>`;
+.megulit-cn-row{display:block;font-size:30px;width:700px}</style></head><body>
+<main><div class="sentence-window megulit-hook-reader"><div class="sentence-text"><span class="megulit-ruby-base" data-megulit-reading="きょう"><span class="char-token">今</span><span class="char-token">日</span></span><span class="char-token">は</span><span class="char-token">晴</span><span class="char-token">れ</span></div><div class="megulit-cn-row">今天是晴天</div></div></main>
+<script>window.__megulitChinese={};</script></body></html>`;
 (async () => {
   const browser = await chromium.launch({ channel: 'msedge', headless: true });
   try {
@@ -23,9 +23,9 @@ const html = `<!doctype html><html><head><meta charset="utf-8"><style>
     const errors = []; page.on('pageerror', error => errors.push(error.message));
     await page.setContent(html); await page.addStyleTag({ content: rubyStyles }); await page.addScriptTag({ content: code });
     const frame = () => page.evaluate(() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))));
-    const cn = () => page.evaluate(() => { const r = document.querySelector('.tomoyo-cn-row'); const b = r.getBoundingClientRect(); return { top: Math.round(b.top), bottom: Math.round(b.bottom), size: parseFloat(getComputedStyle(r).fontSize), onUi: r.classList.contains('megulit-cn-on-ui') || getComputedStyle(r).textShadow.includes('0px 0px 5px') }; });
-    const at = (y, text) => page.evaluate(([y, text]) => { document.querySelector('.tomoyo-cn-row').textContent = text; window.__tomoyoChinese.textPlace({ text: '今日は晴れ', client: [1456, 819], rects: [0, 1, 2, 3, 4].map(i => [300 + i * 40, y, 40, 40]) }); }, [y, text]);
-    await page.evaluate(() => { const b = window.__tomoyoChinese; b.galLayoutInfo = () => ({ clientX: 200, clientY: 100, clientWidth: 1456, clientHeight: 819, workBottom: 1040 }); b.textPlaceMode({ on: true }); b.textPlaceAnchor(true); });
+    const cn = () => page.evaluate(() => { const r = document.querySelector('.megulit-cn-row'); const b = r.getBoundingClientRect(); return { top: Math.round(b.top), bottom: Math.round(b.bottom), size: parseFloat(getComputedStyle(r).fontSize), onUi: r.classList.contains('megulit-cn-on-ui') || getComputedStyle(r).textShadow.includes('0px 0px 5px') }; });
+    const at = (y, text) => page.evaluate(([y, text]) => { document.querySelector('.megulit-cn-row').textContent = text; window.__megulitChinese.textPlace({ text: '今日は晴れ', client: [1456, 819], rects: [0, 1, 2, 3, 4].map(i => [300 + i * 40, y, 40, 40]) }); }, [y, text]);
+    await page.evaluate(() => { const b = window.__megulitChinese; b.galLayoutInfo = () => ({ clientX: 200, clientY: 100, clientWidth: 1456, clientHeight: 819, workBottom: 1040 }); b.textPlaceMode({ on: true }); b.textPlaceAnchor(true); });
     /* the game's text near the bottom of its window (client bottom = 919 on the overlay): the translation goes below it at full size */
     await at(760, '你好，出租车师傅。'); await frame();
     const a = await cn(); assert.strictEqual(a.size, 30, 'full size while the monitor has room ' + JSON.stringify(a)); assert.ok(a.bottom > 919 - 52, 'it may sit over or below the game\'s bottom bar ' + JSON.stringify(a)); assert.ok(a.bottom <= 1040, 'inside the work area');
@@ -43,13 +43,13 @@ const html = `<!doctype html><html><head><meta charset="utf-8"><style>
         center: box.left + parseFloat(style.left), left: glyph.left, right: box.right,
         clickable: document.elementFromPoint(glyph.left + glyph.width / 2, glyph.top + glyph.height / 2) === token };
     });
-    await page.evaluate(() => window.__tomoyoChinese.textPlace({ visible: true, hiding: true, embedded: 2, text: '今日は晴れ' }));
+    await page.evaluate(() => window.__megulitChinese.textPlace({ visible: true, hiding: true, embedded: 2, text: '今日は晴れ' }));
     await frame();
-    await page.evaluate(() => window.__tomoyoChinese.textPlace({ fallback: true, text: '今日は晴れ', client: [1456, 819],
+    await page.evaluate(() => window.__megulitChinese.textPlace({ fallback: true, text: '今日は晴れ', client: [1456, 819],
       rects: [0, 1, 2, 3, 4].map(i => [300 + i * 40, 720, 40, 40]) }));
     await frame();
     for (const translation of ['已经显示译文。', '更长的译文'.repeat(28)]) {
-      await page.locator('.tomoyo-cn-row').evaluate((row, value) => { row.textContent = value; }, translation);
+      await page.locator('.megulit-cn-row').evaluate((row, value) => { row.textContent = value; }, translation);
       await frame();
       const ruby = await readerRuby();
       assert.equal(ruby.reading, '"きょう"');
@@ -68,11 +68,11 @@ const html = `<!doctype html><html><head><meta charset="utf-8"><style>
         (clear ? '0 rects= text=' : '6 rects='+boxes+fields+' text=『お客さん』')));
     };
     const flush = async () => {
-      await page.evaluate(batch => { for (const m of batch) window.__tomoyoChinese[m.type](m); }, messages.splice(0));
+      await page.evaluate(batch => { for (const m of batch) window.__megulitChinese[m.type](m); }, messages.splice(0));
       await frame();
     };
     await page.evaluate(() => {
-      const b=window.__tomoyoChinese;
+      const b=window.__megulitChinese;
       b.setTranslationVisible=()=>{};
       b.localTokenize=async text=>text.includes('お客さん')?[{surface:'お客さん',reading:'オキャクサン',source:'SudachiDict Full'}]:[];
       const s=document.querySelector('.sentence-text');
@@ -81,9 +81,9 @@ const html = `<!doctype html><html><head><meta charset="utf-8"><style>
     for (const module of ['game-style','furigana','ruby-layout','island-source','gal','text-position']) {
       await page.addScriptTag({path:path.join(__dirname,'..','web','reader','modules',module+'.js')});
     }
-    const source = sequence => page.evaluate(seq => window.__tomoyoChinese.galStatus({hookSource:'『お客さん』',hookSequence:seq}),sequence);
+    const source = sequence => page.evaluate(seq => window.__megulitChinese.galStatus({hookSource:'『お客さん』',hookSequence:seq}),sequence);
     await page.evaluate(async () => {
-      const b=window.__tomoyoChinese;
+      const b=window.__megulitChinese;
       b.galStatus({bound:true});
       b.galLayoutInfo=()=>({clientX:200,clientY:100,clientWidth:1527,clientHeight:858,workBottom:1040});
       await b.prepareRuby(document.querySelector('.sentence-text'));

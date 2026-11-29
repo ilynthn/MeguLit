@@ -12,17 +12,17 @@ const lay = t => { const r = []; let x = 60; for (const c of t) { if (x + P > 60
 const lines = ['雛見沢村は小さな村だ。', '都会から越してきた。', '朝は鳥の声で目を覚ます。', '綿流しの夜が近づく。'].map((t, i) => ({ id: i + 1, text: t, rects: lay(t) }));
 const cur = '僕はまだ何も知らなかった。'; lines.push({ id: 9, text: cur, rects: lay(cur) });
 const last = lines.at(-1).rects, under = last[0][1] + H;
-const html = `<!doctype html><html><head><meta charset="utf-8"><style>:root{--tomoyo-gal-cn-size:24px}.sentence-window{position:fixed;left:40px;bottom:30px;width:1200px}.tomoyo-cn-row{font-size:var(--tomoyo-gal-cn-size)}</style></head><body>
-<main><div class="sentence-window tomoyo-hook-reader"><div class="sentence-text">${[...cur].map(c => `<span class="char-token">${c}</span>`).join('')}</div><div class="tomoyo-cn-row">我那时还什么都不知道。</div></div></main><script>window.__tomoyoChinese={};</script></body></html>`;
+const html = `<!doctype html><html><head><meta charset="utf-8"><style>:root{--megulit-gal-cn-size:24px}.sentence-window{position:fixed;left:40px;bottom:30px;width:1200px}.megulit-cn-row{font-size:var(--megulit-gal-cn-size)}</style></head><body>
+<main><div class="sentence-window megulit-hook-reader"><div class="sentence-text">${[...cur].map(c => `<span class="char-token">${c}</span>`).join('')}</div><div class="megulit-cn-row">我那时还什么都不知道。</div></div></main><script>window.__megulitChinese={};</script></body></html>`;
 (async () => {
   const browser = await chromium.launch({ channel: 'msedge', headless: true });
   try {
     for (const armed of [false, true]) {
       const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
       await page.setContent(html); await page.addScriptTag({ content: code });
-      await page.evaluate(([lines, armed]) => { const b = window.__tomoyoChinese; b.textPlaceMode({ on: true }); b.textPlacePage({ awake: true, armed, client: [1280, 720], lines }); }, [lines, armed]);
+      await page.evaluate(([lines, armed]) => { const b = window.__megulitChinese; b.textPlaceMode({ on: true }); b.textPlacePage({ awake: true, armed, client: [1280, 720], lines }); }, [lines, armed]);
       await page.waitForTimeout(1600);
-      const r = await page.evaluate(() => { const n = document.querySelector('.tomoyo-cn-row'), b = n.getBoundingClientRect(); return { left: b.left, top: b.top, fs: parseFloat(getComputedStyle(n).fontSize) }; });
+      const r = await page.evaluate(() => { const n = document.querySelector('.megulit-cn-row'), b = n.getBoundingClientRect(); return { left: b.left, top: b.top, fs: parseFloat(getComputedStyle(n).fontSize) }; });
       assert.strictEqual(r.fs, 24, 'user translation size (' + (armed ? 'hidden page' : 'game-drawn page') + ')');
       assert.ok(r.top >= under && r.top <= under + H, 'right under the current sentence: ' + JSON.stringify(r) + ' expected ~' + under);
       assert.ok(Math.abs(r.left - last[0][0]) <= 2, 'from the sentence\'s first character: ' + r.left);

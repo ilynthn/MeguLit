@@ -15,12 +15,12 @@
  if(window.__megulitTour)return;
  const O=window.MeguLitOnboarding;if(!O||!document.body)return;
  let store;try{store=window.localStorage;}catch{const m=new Map();store={getItem:k=>m.has(k)?m.get(k):null,setItem:(k,v)=>{m.set(k,String(v));}};}
- const bridge=()=>window.__tomoyoChinese||{};
+ const bridge=()=>window.__megulitChinese||{};
  const lang=()=>{const l=window.__tomeI18n?.get?.()||'zh';return O.TEXT[l]?l:'zh';};
  const w=k=>O.words(lang())[k];
  const read=()=>O.clean(store.getItem(O.KEY));
- /* bootstrap mirrors tomoyo- keys to ui-state.json on change; ask for it now too, the mirror is only installed once loading ends */
- const write=s=>{try{store.setItem(O.KEY,JSON.stringify(s));}catch{}try{window.__tomoyoTranslateRequest?.(JSON.stringify({type:'uiState'}));}catch{}paintDot();};
+ /* bootstrap mirrors megulit- keys to ui-state.json on change; ask for it now too, the mirror is only installed once loading ends */
+ const write=s=>{try{store.setItem(O.KEY,JSON.stringify(s));}catch{}try{window.__megulitTranslateRequest?.(JSON.stringify({type:'uiState'}));}catch{}paintDot();};
  const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
  const reduce=window.matchMedia?.('(prefers-reduced-motion: reduce)');
  const IMG=name=>new URL('../assets/onboarding/'+O.image(name,lang()),document.baseURI).href;
@@ -79,8 +79,8 @@
  document.head.append(css);
  const PAD=6;
  let cur=null;
- const dialog=()=>document.querySelector('.tomoyo-cn-dialog[open]');
- const menuTab=()=>dialog()?.querySelector('.tomoyo-menu-tabs [aria-selected="true"]')?.dataset.menuKey||'';
+ const dialog=()=>document.querySelector('.megulit-cn-dialog[open]');
+ const menuTab=()=>dialog()?.querySelector('.megulit-menu-tabs [aria-selected="true"]')?.dataset.menuKey||'';
  const visible=el=>{if(!el||el.closest('[hidden]'))return null;
   /* the capsule is laid out at its open size and clipped: light the shape that is drawn */
   if(el.id==='mg-cap'){const c=window.__megulitCapsule?.rect?.();if(!c||c.w<4||c.h<4)return null;return {left:c.x,top:c.y,width:c.w,height:c.h,right:c.x+c.w,bottom:c.y+c.h,radius:c.h/2};}
@@ -92,7 +92,7 @@
   const open=!!dialog();
   if(s.menu==='open'&&!open){bridge().toggleGalMenu?.();cur.opened=true;}
   else if(s.menu==='close'&&open&&cur.opened){bridge().toggleGalMenu?.();cur.opened=false;}
-  if(s.tab)setTimeout(()=>{const b=dialog()?.querySelector('.tomoyo-menu-tabs [data-menu-key="'+s.tab+'"]');if(b&&b.getAttribute('aria-selected')!=='true')b.click();},s.menu==='open'&&!open?260:0);
+  if(s.tab)setTimeout(()=>{const b=dialog()?.querySelector('.megulit-menu-tabs [data-menu-key="'+s.tab+'"]');if(b&&b.getAttribute('aria-selected')!=='true')b.click();},s.menu==='open'&&!open?260:0);
  }
  function build(){
   const root=document.createElement('div');root.className='mg-tour';root.dataset.noI18n='';
@@ -179,12 +179,12 @@
   cur={index:0,auto,opened:false,done:false,byKey:0,doneSteps:new Set(),root:build(),tick:setInterval(()=>{check();place();if(document.body.classList.contains('tome-style-probing'))end();},120)};
   if(!reduce?.matches){cur.root.animate?.([{opacity:0},{opacity:1}],{duration:220,easing:'ease-out'});}
   if(!read().seen)write(O.seen(read()));
-  go(0);window.__tomoyoHitRegionsRefresh?.(true);return true;
+  go(0);window.__megulitHitRegionsRefresh?.(true);return true;
  }
  function end({keepMenu=false}={}){
   if(!cur)return;const c=cur;cur=null;clearInterval(c.tick);clearInterval(c.follow);c.root.remove();window.__megulitCapsule?.hold?.('');
   if(!keepMenu&&c.opened&&dialog())bridge().toggleGalMenu?.();
-  window.__tomoyoHitRegionsRefresh?.(true);
+  window.__megulitHitRegionsRefresh?.(true);
  }
  /* the per-work first-run tip (game-style-sync-ui.js) speaks first; the tour waits until it is gone */
  function whenClear(fn,tries=0){if(document.querySelector('.tome-first-run')&&tries<80){setTimeout(()=>whenClear(fn,tries+1),500);return;}fn();}
@@ -197,7 +197,7 @@
  bridge().onboardingReplay=()=>{if(live&&start())return;write(O.replay(read()));};
  /* 教程 in the Alt+T header */
  function paintDot(){const b=document.getElementById('mg-menu-tour');if(!b)return;if(read().seen)delete b.dataset.new;else b.dataset.new='';}
- function headerButton(){const head=document.querySelector('.tomoyo-cn-dialog .tomoyo-menu-header');if(!head||head.querySelector('#mg-menu-tour'))return;
+ function headerButton(){const head=document.querySelector('.megulit-cn-dialog .megulit-menu-header');if(!head||head.querySelector('#mg-menu-tour'))return;
   const b=document.createElement('button');b.type='button';b.id='mg-menu-tour';b.className='tome-menu-tour';b.dataset.noI18n='';
   b.innerHTML='<span></span>';b.querySelector('span').textContent=w('again');b.title=w('againTip');b.setAttribute('aria-label',w('againTip'));
   b.onclick=e=>{e.preventDefault();e.stopPropagation();start();};head.insertBefore(b,head.querySelector('.tome-menu-close'));paintDot();}

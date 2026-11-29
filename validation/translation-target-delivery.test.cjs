@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 'use strict';
 const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('node:vm');
-function inject(){const document={documentElement:{},head:{appendChild(){}},createElement:()=>({}),querySelector:()=>null,querySelectorAll:()=>[]},window={__tomoyoTranslateRequest(){}};vm.runInNewContext(fs.readFileSync(require.resolve('../web/reader/modules/inject.js'),'utf8'),{document,window,localStorage:{getItem:()=>null},setTimeout:()=>0,clearTimeout(){},setInterval(){},MutationObserver:class{observe(){}}});return window.__tomoyoChinese;}
+function inject(){const document={documentElement:{},head:{appendChild(){}},createElement:()=>({}),querySelector:()=>null,querySelectorAll:()=>[]},window={__megulitTranslateRequest(){}};vm.runInNewContext(fs.readFileSync(require.resolve('../web/reader/modules/inject.js'),'utf8'),{document,window,localStorage:{getItem:()=>null},setTimeout:()=>0,clearTimeout(){},setInterval(){},MutationObserver:class{observe(){}}});return window.__megulitChinese;}
 test('real inject dispatch rejects wrong-language ordinary replies before page delegation',()=>{
  const b=inject(),calls=[];let display='english',language='zh';b.galPreferences=()=>({display});b.options=()=>({learnerLanguage:language});b.deliverPageTranslation=(...args)=>{calls.push(args);return true;};
  b.deliver(1,'迟到中文',false,'',{target:'zh'});assert.equal(calls.length,0);b.deliver(1,'English answer',false,'',{target:'en'});assert.equal(calls.length,1);

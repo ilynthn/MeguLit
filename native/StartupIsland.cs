@@ -42,7 +42,7 @@ sealed class StartupIsland : Form {
  [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr h);
  [DllImport("user32.dll")] static extern bool IsWindow(IntPtr h);
  [DllImport("user32.dll",CharSet=CharSet.Unicode)] static extern int GetWindowText(IntPtr h,System.Text.StringBuilder text,int count);
- public static bool MainSurface(string title,int width,int height){return width>250&&height>150&&(title=="MeguLit"||title=="MeguLit.V3"||title=="Tomoyo");}
+ public static bool MainSurface(string title,int width,int height){return width>250&&height>150&&(title=="MeguLit"||title=="MeguLit.V3"||title=="Tomoyo");} // @legacy-tomoyo: the window title of the program this one replaced
  static bool MainSurface(IntPtr h){Rect r;var title=new System.Text.StringBuilder(128);GetWindowText(h,title,title.Capacity);return GetWindowRect(h,out r)&&MainSurface(title.ToString(),r.R-r.L,r.B-r.T);}
  [DllImport("user32.dll")] static extern bool GetWindowRect(IntPtr h,out Rect rect);
  [DllImport("user32.dll")] static extern bool ShowWindow(IntPtr h,int command);

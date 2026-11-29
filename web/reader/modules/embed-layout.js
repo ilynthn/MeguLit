@@ -9,8 +9,8 @@
         (Hook, 文本流, 基线) gets plain words. */
 (function installEmbedLayout() {
   'use strict';
-  if (document.readyState === 'loading' || !window.__tomoyoChinese?.tomeSourceIndicator) { document.addEventListener('DOMContentLoaded', installEmbedLayout, { once: true }); return; }
-  const b = window.__tomoyoChinese;
+  if (document.readyState === 'loading' || !window.__megulitChinese?.tomeSourceIndicator) { document.addEventListener('DOMContentLoaded', installEmbedLayout, { once: true }); return; }
+  const b = window.__megulitChinese;
   if (b.tomeEmbedLayout) return;
   b.tomeEmbedLayout = true;
   const lang = (document.documentElement.lang || 'zh').slice(0, 2);
@@ -77,7 +77,7 @@
     const keep = [q('[data-hook-summary]'), q('[data-hook-mode]'), hint].filter(Boolean);
     main.replaceChildren(toggles, fold, ...keep);
     /* 3. the grey notes that stacked at the top of the tab */
-    for (const s of document.querySelectorAll('.tomoyo-menu-content small, .tomoyo-menu-content .tomoyo-hotkey-hint')) {
+    for (const s of document.querySelectorAll('.megulit-menu-content small, .megulit-menu-content .megulit-hotkey-hint')) {
       if (s.textContent.startsWith('局部模糊只在本机')) { s.title = s.textContent; s.textContent = T.blur; }
     }
     return true;
@@ -90,7 +90,7 @@
     const k = s => () => [...panel.querySelectorAll(':scope>' + s)];
     sub(panel, hide, 'embed', [
       { label: () => T.tHide, nodes: k('.tome-mask-hide') },
-      { label: () => T.tWait, nodes: () => [...panel.querySelectorAll(':scope>.tome-mask-wait, :scope>.tomoyo-v4-immersion')] },
+      { label: () => T.tWait, nodes: () => [...panel.querySelectorAll(':scope>.tome-mask-wait, :scope>.megulit-v4-immersion')] },
       { label: () => T.tOcr, pane: true, nodes: () => [...panel.querySelectorAll(':scope>details:not(.tome-mask-diag)')] },
       { label: () => T.tDiag, pane: true, nodes: k('details.tome-mask-diag') }
     ], tabState);

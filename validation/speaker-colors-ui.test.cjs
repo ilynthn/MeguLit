@@ -10,7 +10,7 @@ const {startEdge}=require('./library-views-perf.cjs');
 const web=path.join(__dirname,'..','web');
 const types={'.html':'text/html; charset=utf-8','.css':'text/css','.js':'text/javascript','.svg':'image/svg+xml','.webp':'image/webp','.woff2':'font/woff2'};
 const hasEdge=[process.env.MEGULIT_EDGE,'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe','C:/Program Files/Microsoft/Edge/Application/msedge.exe'].some(f=>f&&fs.existsSync(f));
-const menu='.tomoyo-cn-dialog[open]',box=`${menu} [data-text-speaker-colors] .mg-speakers`,KEY='c'.repeat(64),AYAME='#ff5ea8',LINE='「わたしはアヤメちゃん。迷える蓮君を導く為にやってきた」';
+const menu='.megulit-cn-dialog[open]',box=`${menu} [data-text-speaker-colors] .mg-speakers`,KEY='c'.repeat(64),AYAME='#ff5ea8',LINE='「わたしはアヤメちゃん。迷える蓮君を導く為にやってきた」';
 
 function stub(){return `<script>(${function(){
  localStorage.clear();window.__sent=[];
@@ -25,8 +25,8 @@ function stub(){return `<script>(${function(){
 
 async function waitFor(cdp,condition,timeout=8000){const end=performance.now()+timeout;do{if(await cdp.evaluate(condition).catch(()=>false))return;await sleep(50);}while(performance.now()<end);assert.fail(condition+' did not become true');}
 const text=cdp=>cdp.evaluate(`(()=>{const b=document.querySelector('${box}');return b?{state:b.dataset.state,say:b.querySelector('.mg-speakers-say').hidden?'':b.querySelector('.mg-speakers-say').textContent,rows:[...b.querySelectorAll('.mg-speaker')].map(r=>({name:r.dataset.name,color:r.querySelector('input').value,reset:getComputedStyle(r.querySelector('[data-act=reset]')).visibility==='visible',change:r.querySelector('[data-act=change]').textContent}))}:null;})()`);
-const lineColor=cdp=>cdp.evaluate(`document.body.classList.contains('tome-line-color')?getComputedStyle(document.documentElement).getPropertyValue('--tomoyo-gal-line-color').trim():''`);
-const status=(cdp,speakers)=>cdp.evaluate(`window.__tomoyoChinese.gameStyleStatus({type:'gameStyleStatus',gameStyleState:'speakers',gameStyleKey:'${KEY}',gameStyleSpeakers:${JSON.stringify(speakers)}})`);
+const lineColor=cdp=>cdp.evaluate(`document.body.classList.contains('tome-line-color')?getComputedStyle(document.documentElement).getPropertyValue('--megulit-gal-line-color').trim():''`);
+const status=(cdp,speakers)=>cdp.evaluate(`window.__megulitChinese.gameStyleStatus({type:'gameStyleStatus',gameStyleState:'speakers',gameStyleKey:'${KEY}',gameStyleSpeakers:${JSON.stringify(speakers)}})`);
 async function shot(cdp,name){const dir=process.env.MEGULIT_SPEAKER_SHOTS;if(!dir)return;await cdp.evaluate(`document.querySelector('${box}')?.scrollIntoView({block:'center'})`);await waitFor(cdp,`(()=>{const p=document.querySelector("${menu}");return !!p&&getComputedStyle(p).opacity==="1"&&!p.dataset.surfacePending&&document.querySelector("${box}").getBoundingClientRect().height>0;})()`);await sleep(400);const r=await cdp.send('Page.captureScreenshot',{format:'png'});fs.mkdirSync(dir,{recursive:true});fs.writeFileSync(path.join(dir,name+'.png'),Buffer.from(r.data,'base64'));}
 
 test('分角色: listed with the game\'s colours, an honest note for a work that does not colour by speaker, a picked colour applies at once and resets',{skip:!hasEdge&&'Edge is not installed',timeout:90000},async()=>{
@@ -39,9 +39,9 @@ test('分角色: listed with the game\'s colours, an honest note for a work that
   await cdp.send('Emulation.setDeviceMetricsOverride',{width:1280,height:720,deviceScaleFactor:1,mobile:false});
   await cdp.send('Emulation.setEmulatedMedia',{features:[{name:'prefers-reduced-motion',value:'reduce'}]});
   const url=`http://127.0.0.1:${server.address().port}/reader/index.html`;await cdp.send('Page.navigate',{url});
-  await waitFor(cdp,'!!window.__TOME_READER_READY__&&!!window.__tomoyoChinese?.speakerColorsReceived',20000);
+  await waitFor(cdp,'!!window.__TOME_READER_READY__&&!!window.__megulitChinese?.speakerColorsReceived',20000);
   await cdp.evaluate(`(()=>{const f=document.createElement('div');f.style.cssText='position:fixed;inset:0;z-index:-2147483647;pointer-events:none;background:linear-gradient(160deg,#3b2a35,#14161d)';document.body.prepend(f);
-   const b=window.__tomoyoChinese;window.__tomoyoMode.set('translation');b.galStatus({bound:true,interfaceMode:'translation'});
+   const b=window.__megulitChinese;window.__megulitMode.set('translation');b.galStatus({bound:true,interfaceMode:'translation'});
    b.galLayout({clientX:0,clientY:0,clientWidth:innerWidth,clientHeight:innerHeight,surfaceWidth:innerWidth,surfaceHeight:innerHeight});})()`);
   const key={code:'KeyT',key:'t',modifiers:1,windowsVirtualKeyCode:84};
   await cdp.send('Input.dispatchKeyEvent',{type:'rawKeyDown',...key});await cdp.send('Input.dispatchKeyEvent',{type:'keyUp',...key});
@@ -63,7 +63,7 @@ test('分角色: listed with the game\'s colours, an honest note for a work that
 
   /* a work that colours by speaker: the game's pink is learned from アヤメ's painted line */
   await status(cdp,{seen:{'蓮':'#ffffff'},user:{}});
-  await cdp.evaluate(`(()=>{const b=window.__tomoyoChinese;b.galStatus({hookSource:${JSON.stringify(LINE)},hookSpeaker:'アヤメ',hookSequence:41});b.lineStyleSample({type:'lineStyleSample',text:${JSON.stringify(LINE)},style:{fill:'${AYAME}',alpha:1},origin:'draw-gpu'});})()`);
+  await cdp.evaluate(`(()=>{const b=window.__megulitChinese;b.galStatus({hookSource:${JSON.stringify(LINE)},hookSpeaker:'アヤメ',hookSequence:41});b.lineStyleSample({type:'lineStyleSample',text:${JSON.stringify(LINE)},style:{fill:'${AYAME}',alpha:1},origin:'draw-gpu'});})()`);
   await waitFor(cdp,`document.querySelectorAll('${box} .mg-speaker').length===2`);
   s=await text(cdp);assert.equal(s.state,'list');
   assert.deepEqual(s.rows.map(r=>[r.name,r.color,r.reset]),[['蓮','#ffffff',false],['アヤメ',AYAME,false]]);
@@ -83,15 +83,15 @@ test('分角色: listed with the game\'s colours, an honest note for a work that
   await shot(cdp,'speaker-colors-changed');
 
   /* the next line by アヤメ, drawn pink by the game, still shows the user's colour; another speaker's line keeps the game's */
-  await cdp.evaluate(`(()=>{const b=window.__tomoyoChinese,t='「蓮君もついに３年生」';b.galStatus({hookSource:t,hookSpeaker:'アヤメ',hookSequence:42});b.lineStyleSample({type:'lineStyleSample',text:t,style:{fill:'${AYAME}',alpha:1},origin:'draw-gpu'});})()`);
+  await cdp.evaluate(`(()=>{const b=window.__megulitChinese,t='「蓮君もついに３年生」';b.galStatus({hookSource:t,hookSpeaker:'アヤメ',hookSequence:42});b.lineStyleSample({type:'lineStyleSample',text:t,style:{fill:'${AYAME}',alpha:1},origin:'draw-gpu'});})()`);
   assert.equal(await lineColor(cdp),'#00aaff');
-  await cdp.evaluate(`(()=>{const b=window.__tomoyoChinese,t='「誰だ？」';b.galStatus({hookSource:t,hookSpeaker:'蓮',hookSequence:43});b.lineStyleSample({type:'lineStyleSample',text:t,style:{fill:'#ffffff',alpha:1},origin:'draw-gpu'});})()`);
+  await cdp.evaluate(`(()=>{const b=window.__megulitChinese,t='「誰だ？」';b.galStatus({hookSource:t,hookSpeaker:'蓮',hookSequence:43});b.lineStyleSample({type:'lineStyleSample',text:t,style:{fill:'#ffffff',alpha:1},origin:'draw-gpu'});})()`);
   assert.equal(await lineColor(cdp),'#ffffff');
 
   /* 恢复默认: the game's colour again, for the list and the next line */
   await cdp.evaluate(`document.querySelector('${box} .mg-speaker[data-name="アヤメ"] [data-act=reset]').click()`);
   s=await text(cdp);assert.deepEqual(s.rows.find(r=>r.name==='アヤメ'),{name:'アヤメ',color:AYAME,reset:false,change:'改色'});
-  await cdp.evaluate(`(()=>{const b=window.__tomoyoChinese,t='「ありましたね……？」';b.galStatus({hookSource:t,hookSpeaker:'アヤメ',hookSequence:44});b.lineStyleSample({type:'lineStyleSample',text:t,style:{fill:'${AYAME}',alpha:1},origin:'draw-gpu'});})()`);
+  await cdp.evaluate(`(()=>{const b=window.__megulitChinese,t='「ありましたね……？」';b.galStatus({hookSource:t,hookSpeaker:'アヤメ',hookSequence:44});b.lineStyleSample({type:'lineStyleSample',text:t,style:{fill:'${AYAME}',alpha:1},origin:'draw-gpu'});})()`);
   assert.equal(await lineColor(cdp),AYAME);
 
   /* the language follows the reader */

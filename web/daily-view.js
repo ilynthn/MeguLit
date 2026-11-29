@@ -3,9 +3,9 @@
    GET /api/hotwords/daily. A newspaper layout in the grimoire palette: dateline strip, lead story, a ruled three-column
    row, a compact list, and a right rail of today's hot words. Clicking a word opens 学习 › 查词 with that word.
    Links open only through daily_open (the bridge accepts only links it just handed to this page). */
-if(!globalThis.TomoyoFurigana&&/^(?:file|https?):/i.test(import.meta.url)){
+if(!globalThis.MeguLitFurigana&&/^(?:file|https?):/i.test(import.meta.url)){
  const m=await import('./reader/modules/furigana.js').catch(()=>null),api=m?.default||m;
- if(api?.splitReading&&!globalThis.TomoyoFurigana)globalThis.TomoyoFurigana=api;
+ if(api?.splitReading&&!globalThis.MeguLitFurigana)globalThis.MeguLitFurigana=api;
 }
 export const dailyLabel={zh:'日报',ja:'日報',en:'Daily'};
 const W={
@@ -49,7 +49,7 @@ export function newsHTML(items,{locale,esc,w}){
 }
 /* render splitReading() segments from web/reader/modules/furigana.js so okurigana and pure kana stay outside <ruby> */
 export function rubyHTML(surface,reading,esc){
- const s=String(surface||''),r=String(reading||''),split=globalThis.TomoyoFurigana?.splitReading;
+ const s=String(surface||''),r=String(reading||''),split=globalThis.MeguLitFurigana?.splitReading;
  if(!s||!r||r==='*')return esc(s);
  const segs=split?split(s,r):(/\p{sc=Han}/u.test(s)&&r!==s?[{start:0,end:[...s].length,reading:r}]:[]);
  if(!segs.length)return esc(s);

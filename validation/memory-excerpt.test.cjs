@@ -143,7 +143,7 @@ test('the profile actually sent, its explanation included, stays within memoryTo
  assert.ok(!JSON.stringify(profile).includes('"zh"'),'no zh field for an English learner');assert.doesNotMatch(profile.about,/[\u4e00-\u9fff]/);
 });
 
-test('only the chat models get the profile: DeepL, Bing and Sakura requests carry none of it',async()=>{
+test('only the chat models get the profile excerpt: DeepL and Bing carry none of it, Sakura only its glossary',async()=>{
  for(const provider of ['deepl','bing','sakura']){
   const bodies=[];const service=createTranslationService(async(url,request)=>{bodies.push(String(request.body));
    return {ok:true,json:async()=>/microsofttranslator/.test(url)?[{translations:[{text:'译'}]}]:{translations:[{text:'译'}],choices:[{message:{content:'译'}}]}};},'fixture-key');
@@ -151,7 +151,8 @@ test('only the chat models get the profile: DeepL, Bing and Sakura requests carr
   try{service.setKey(o.baseUrl,'k');}catch{}
   await service.translate('「雪菜、春希くんはどこ？」',o);await service.translate('「軽音楽同好会の部室だよ」',o);
   assert.ok(bodies.length>0,provider+' was asked');
-  for(const b of bodies)assert.doesNotMatch(b,/profile|firstPerson|春希くん"|轻音乐/,provider);
+  /* Sakura takes the profile only as its own glossary (validation/sakura-format.test.cjs), never the JSON excerpt */
+  for(const b of bodies)assert.doesNotMatch(b,provider==='sakura'?/profile|firstPerson/:/profile|firstPerson|春希くん"|轻音乐/,provider);
  }
  assert.equal(require('../core/providers.cjs').sendsMemory('deepl'),false);assert.equal(require('../core/providers.cjs').sendsMemory('deepseek'),true);
 });

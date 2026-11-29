@@ -46,5 +46,5 @@ test('the selection translation is never rewritten by polish.js as AI explanatio
  assert.equal(line('','注意：这是译文').dataset.mgLines,'1');
  assert.equal((block[0].match(/el\('div'/g)||[]).length,1,'no unmarked div is put in the box');
  assert.equal((block[0].match(/line\('/g)||[]).length,3,'pending, answer and error lines all marked');
- for(const m of polish.matchAll(/document\.querySelectorAll\('\.tomoyo-ai-result > div([^']*)'\)/g))assert.equal(m[1],':not([data-mg-lines])','polish skips marked boxes');
+ for(const m of polish.matchAll(/document\.querySelectorAll\('\.megulit-ai-result > div([^']*)'\)/g))assert.equal(m[1],':not([data-mg-lines])','polish skips marked boxes');
 });

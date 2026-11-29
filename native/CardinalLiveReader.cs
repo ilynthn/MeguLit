@@ -230,7 +230,7 @@ internal static partial class CardinalCollector {
                                 Evaluate(url,"window.__TAURI_INTERNALS__.invoke('service',{request:{action:'reader_message',message:"+message+"}}).then(()=> 'sent')");
                                 bindRequested=true;
                             }
-                            string dom=Evaluate(url,"JSON.stringify({sample:window.__replayProbe(),pid:String(window.__tomoyoChinese.tomeHookStatus().gameProcessId),birth:String(window.__tomoyoChinese.tomeHookStatus().gameStarted),translation:("+TranslationExpression+")})");
+                            string dom=Evaluate(url,"JSON.stringify({sample:window.__replayProbe(),pid:String(window.__megulitChinese.tomeHookStatus().gameProcessId),birth:String(window.__megulitChinese.tomeHookStatus().gameStarted),translation:("+TranslationExpression+")})");
                             Verify(browser,job,ticks,port);verifyGame();
                             emit(new {kind="dom",pageId,dom=Json.DeserializeObject(dom)});
                         }

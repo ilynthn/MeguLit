@@ -60,20 +60,30 @@ const COVER_SHARE=`window.__coverShare=async(data,mask)=>{const image=new Image(
  return hit/(px.length/4);};1`;
 const BAR="(()=>{const r=document.querySelector('.field-search').getBoundingClientRect();return {left:r.left,right:r.right,top:r.top,bottom:r.bottom};})()";
 
-// Positions of the visible cards, sampled every frame for `ms`, in the page. With after=true the clock starts when the
-// view is replaced, so the old view's own motion (the drifting tracks) is not counted for the new one.
-const TRACK=(ms,after=false,fromCards=false)=>`window.__track=[];(()=>{let t0=performance.now(),armed=${!fromCards};const tick=()=>{
- const host=document.querySelector('#library-results');const cards=host?[...host.querySelectorAll('.library-card')].slice(0,40):[];
- if(!armed&&cards.length){armed=true;t0=performance.now();}if(!armed)return requestAnimationFrame(tick);const t=performance.now()-t0;
- window.__track.push({t,cards:cards.map(c=>{const r=c.getBoundingClientRect();return [Math.round(r.left*10)/10,Math.round(r.top*10)/10,Math.round(r.width*10)/10];})});
- if(t<${ms})requestAnimationFrame(tick);};
- if(!${after})return requestAnimationFrame(tick);
- const host=document.querySelector('#library-results'),seen=new MutationObserver(()=>{seen.disconnect();t0=performance.now();requestAnimationFrame(tick);});
- seen.observe(host,{childList:true});})();1`;
-// Frames (within the first `ms`) in which some card is somewhere else than in the frame before it.
-const moving=(track,ms)=>track.filter((f,i)=>i&&f.t<=ms&&f.cards.length&&f.cards.length===track[i-1].cards.length&&
- f.cards.some((c,k)=>Math.abs(c[0]-track[i-1].cards[k][0])+Math.abs(c[1]-track[i-1].cards[k][1])+Math.abs(c[2]-track[i-1].cards[k][2])>.5)).length;
-
+// What the page shows, sampled on every frame it paints for `ms` after `trigger` runs: how many covers are visible (loaded, in the
+// window, not faded out) and where every card is. A frame is only painted after its animation-frame callback, so a frame without
+// covers cannot reach the screen without a sample seeing it, however few frames a busy runner manages per second.
+const WATCH=(trigger,ms=1500)=>`(async()=>{window.__watch=[];const host=()=>document.querySelector('#library-results');
+ const look=()=>{const h=host();if(!h)return {n:0,cards:[]};let n=0;const vw=innerWidth,vh=innerHeight;
+  for(const img of h.querySelectorAll('img.cover')){const r=img.getBoundingClientRect();if(r.width<8||r.height<8||r.right<=0||r.bottom<=0||r.left>=vw||r.top>=vh||!img.complete||!img.naturalWidth)continue;
+   let o=1;for(let e=img;e&&e!==document.body;e=e.parentElement)o*=+getComputedStyle(e).opacity;if(o>.02)n++;}
+  return {n,cards:[...h.querySelectorAll('.library-card')].slice(0,40).map(c=>{const r=c.getBoundingClientRect();return [Math.round(r.left*10)/10,Math.round(r.top*10)/10,Math.round(r.width*10)/10];})};};
+ const t0=performance.now();${trigger};
+ await new Promise(res=>{const tick=()=>{const t=performance.now()-t0,s=look();window.__watch.push({t,n:s.n,cards:s.cards});if(t<${ms})requestAnimationFrame(tick);else res();};requestAnimationFrame(tick);});
+ return window.__watch.length;})()`;
+// Waits (up to 4 s) for the page to paint at a reasonable rate, 20 fps or more (other tests may be hogging the runner), before sampling.
+const CALM="(async()=>{const end=performance.now()+4000;for(;;){let n=0;const t0=performance.now();await new Promise(res=>{const f=()=>{n++;if(performance.now()-t0<400)requestAnimationFrame(f);else res();};requestAnimationFrame(f);});if(n>=8||performance.now()>end)return n;}})()";
+// Samples in which some card is somewhere else than in the sample before it.
+const movers=w=>w.filter((f,i)=>i&&f.cards.length&&f.cards.length===w[i-1].cards.length&&
+ f.cards.some((c,k)=>Math.abs(c[0]-w[i-1].cards[k][0])+Math.abs(c[1]-w[i-1].cards[k][1])+Math.abs(c[2]-w[i-1].cards[k][2])>.5));
+// The covers travel over a stretch of time, not in one jump: at least two samples caught them moving, spread over 100 ms or more.
+const travelled=w=>{const m=movers(w);return m.length>=2&&m.at(-1).t-m[0].t>=100;};
+const describe=w=>{const m=movers(w);return `${w.length} samples, ${m.length} with movement, over ${m.length?Math.round(m.at(-1).t-m[0].t):0} ms`;};
+// An empty library on screen: three or more painted frames in a row without a visible cover (about 50 ms at 60 fps; counting
+// frames rather than milliseconds keeps a slow runner's long gaps between frames from reading as an empty library).
+// With `fromStart` the first sample counts too: a switch starts with covers on screen, so a blank first sample is the cut itself.
+const emptyRun=(w,fromStart=false)=>{const first=fromStart?0:w.findIndex(f=>f.n>0);let run=[],worst=[];for(const f of w.slice(Math.max(0,first))){if(f.n===0)run.push(f);else run=[];if(run.length>worst.length)worst=[...run];}
+ return {frames:worst.length,ms:worst.length?Math.round(worst.at(-1).t-worst[0].t):0};};
 test('switching views never paints a frame without covers, and the list and the wall arrive in motion', {timeout:180000}, async t=>{
  // Enough games that the render takes a few frames, as on a real library: that is when an empty frame shows.
  const page=await openLibrary(t,{games:30});if(!page)return;const {edge,send,evaluate,wait,settled}=page;
@@ -85,9 +95,9 @@ test('switching views never paints a frame without covers, and the list and the 
   frames.push({t:m.params.metadata.timestamp*1000,data:m.params.data});send('Page.screencastFrameAck',{sessionId:m.params.sessionId}).catch(()=>{});};
  try{
   for(const view of ['tracks','wall','list']){
+   await evaluate(CALM);
    await send('Page.startScreencast',{format:'jpeg',quality:70,maxWidth:640,maxHeight:360,everyNthFrame:1});await sleep(300);
    const bar0=await evaluate(BAR);frames.length=0;const started=Date.now();
-   await evaluate(TRACK(900,true));
    await evaluate(`(async()=>{const motion=await import('/library-switch-motion.js'),end=performance.now()+5000;document.querySelector('.library-wall-toggle').click();
     while(!motion.isBusy()){if(performance.now()>end)throw Error('switch did not start');await new Promise(requestAnimationFrame);}})()`);
    await wait(settled);await sleep(300);await send('Page.stopScreencast');
@@ -95,32 +105,32 @@ test('switching views never paints a frame without covers, and the list and the 
    assert.equal(await evaluate("document.querySelector('.library-wall-toggle').dataset.view"),view);
    // The first screencast frame after a start can be an empty placeholder; the check begins at the first frame with covers.
    const shown=frames.filter(f=>f.t>=started-20);
-   assert.ok(shown.length>=5,`the ${view} switch presented frames (${shown.length})`);
    const shares=[];for(const f of shown)shares.push({at:Math.round(f.t-started),share:await evaluate(`window.__coverShare(${JSON.stringify(f.data)},${JSON.stringify(mask)})`)});
    const first=shares.findIndex(s=>s.share>.01);
    assert.ok(first>=0,`covers were measured during the ${view} switch`);
-   // An empty library on screen: a run of presented frames without covers, three or more frames or 40 ms or longer.
+   // An empty library on screen: a run of three or more presented frames without covers (about 50 ms at 60 fps; not counted
+   // in milliseconds, which a slow runner stretches).
    // (A single dim frame at the cut, where the new covers are just starting to light, is not that.) Small coloured marks
    // stay on the page whatever the library shows, so "without covers" is: at that floor (the lowest share of the switch)
    // and under 0.4 % of the frame.
    const floor=Math.min(...shares.slice(first).map(s=>s.share)),empty=s=>s.share<.004&&s.share<floor+.0008;
    let run=[],worst=[];for(const s of shares.slice(first)){if(empty(s))run.push(s);else run=[];if(run.length>worst.length)worst=[...run];}
    const span=worst.length?worst.at(-1).at-worst[0].at:0;
-   assert.ok(worst.length<3&&span<40,`the library was empty on screen while switching to ${view} (${worst.length} frames, ${span} ms): `+
+   assert.ok(worst.length<3,`the library was empty on screen while switching to ${view} (${worst.length} frames, ${span} ms): `+
     JSON.stringify(shares.map(s=>[s.at,Math.round(s.share*10000)/10000])));
-   // The list and the wall spread out / gather in: their covers travel, frame after frame, while they arrive.
   }
  }finally{edge.onEvent=null;}
- // The list and the wall spread out / gather in: their covers travel, frame after frame, while they arrive. Counted with the
- // screencast off: capturing frames slows a small runner so far that the page paints too few frames to count.
+ // The list and the wall spread out / gather in: their covers travel while they arrive, and no painted frame is without covers.
+ // Sampled on every frame the page paints (see WATCH), with the screencast off.
  for(const view of ['tracks','wall','list']){
-  await evaluate(TRACK(900,true));
-  await evaluate(`(async()=>{const motion=await import('/library-switch-motion.js'),end=performance.now()+5000;document.querySelector('.library-wall-toggle').click();
-   while(!motion.isBusy()){if(performance.now()>end)throw Error('switch did not start');await new Promise(requestAnimationFrame);}})()`);
+  await evaluate(CALM);
+  await evaluate(WATCH("document.querySelector('.library-wall-toggle').click()",1600));
   await wait(settled);await sleep(300);
   assert.equal(await evaluate("document.querySelector('.library-wall-toggle').dataset.view"),view);
-  if(view!=='tracks'){const track=await evaluate('window.__track');
-   assert.ok(moving(track,900)>=4,`covers move while the ${view} arrives (frames with movement: ${moving(track,900)})`);}
+  const watched=await evaluate('window.__watch'),blank=emptyRun(watched,true);
+  assert.ok(watched.some(f=>f.n>0),`covers were seen during the ${view} switch`);
+  assert.ok(blank.frames<3,`a painted frame had no covers while switching to ${view} (${blank.frames} samples, ${blank.ms} ms)`);
+  if(view!=='tracks')assert.ok(travelled(watched),`covers move while the ${view} arrives (${describe(watched)})`);
  }
 });
 
@@ -159,11 +169,12 @@ test('opening the library from another page plays the entrance of its view', {ti
  for(const view of ['list','tracks','wall']){
   await evaluate(`localStorage.setItem('megulit-library-view',${JSON.stringify(view)});window.__megulitTest.navigate('home');1`);
   await wait("!document.querySelector('#library-results')");await sleep(900);
-  /* a slow machine takes longer to build the page: the clock starts when the first cards are there, not at the click */
-  await evaluate(TRACK(800,false,true)+";window.__megulitTest.navigate('library');1");
-  await wait("!!document.querySelector('#library-results .library-card')");await sleep(1000);await wait(settled);
-  const track=await evaluate('window.__track');
-  assert.ok(moving(track,800)>=4,`covers move into place when the library opens in the ${view} view (frames with movement: ${moving(track,800)})`);
+  await evaluate(CALM);
+  await evaluate(WATCH("window.__megulitTest.navigate('library')",2600));
+  await wait("!!document.querySelector('#library-results .library-card')");await wait(settled);
+  const watched=await evaluate('window.__watch'),blank=emptyRun(watched);
+  assert.ok(travelled(watched),`covers move into place when the library opens in the ${view} view (${describe(watched)})`);
+  assert.ok(blank.frames<3,`a painted frame had no covers while the library opened in the ${view} view (${blank.frames} samples, ${blank.ms} ms)`);
   // The entrance ends with nothing left hidden.
   assert.equal(await evaluate(`[...document.querySelectorAll('#library-results .library-card')].filter(c=>!c.closest('[data-parked]')).some(c=>{
    for(let n=c;n&&n.id!=='library-results';n=n.parentElement)if(+getComputedStyle(n).opacity<.99&&!n.closest('mg-cell'))return true;return false;})`),false);

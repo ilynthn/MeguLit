@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 /* Live previews in Settings (v1.1.5, user: "I change it and cannot see what it becomes").
-   - 游戏中 → 文字与注音: a mock galgame dialogue box drawn with the reader's own style helpers (TomoyoGameStyle), so
+   - 游戏中 → 文字与注音: a mock galgame dialogue box drawn with the reader's own style helpers (MeguLitGameStyle), so
      sizes, fonts, outline, gradient, furigana and spacing look as they will in game, scaled to the preview width.
    - 游戏中 → 游戏内面板: the Alt+T menu, dialogue log or lookup card (whichever tab is open) over a game scene.
    Both follow every input at once; nothing is saved by the preview itself. */
@@ -61,7 +61,7 @@ function readValues(form,values){
 function gradientOutline(v){const c=hex(v.japaneseOutlineColor)||'#1a1010',w=Math.max(.5,Number(v.japaneseOutlineWidth)||0);if(!v.japaneseOutline)return v.shadow==='soft'?'drop-shadow(0 1px 2px #000c)':'none';
  return [[w,0],[-w,0],[0,w],[0,-w]].map(([x,y])=>`drop-shadow(${x}px ${y}px 0 ${c})`).join(' ');}
 function textPreview(box,s){
- const G=window.TomoyoGameStyle,d=G?.defaults||{},v={...d,...s};
+ const G=window.MeguLitGameStyle,d=G?.defaults||{},v={...d,...s};
  const k=Math.max(.4,Math.min(1.2,(box.clientWidth||900)/1000));
  const q=f=>String(f).replace(/"/g,"'"),jaFont=q(G?.japaneseFonts?.[v.japaneseFont]||"'Yu Mincho','MS Mincho',serif"),zhFont=q(G?.chineseFonts?.[v.chineseFont]||"'Microsoft YaHei',sans-serif");
  const outline=(on,color,width)=>G?.outlineFor?G.outlineFor(!!on,hex(color)||'#1a1010',Number(width)*k,window.devicePixelRatio||1):'none';

@@ -12,9 +12,9 @@ try {
 
 const html = `<!doctype html><meta charset="utf-8">
   <style>.sentence-window { position: fixed; width: 640px }</style>
-  <main><div class="sentence-window tomoyo-hook-reader">
+  <main><div class="sentence-window megulit-hook-reader">
     <div class="sentence-text"><span class="char-token">今</span><span class="char-token">日</span></div>
-    <div class="tomoyo-cn-row">今天</div>
+    <div class="megulit-cn-row">今天</div>
   </div></main>`;
 
 test('settled Japanese and Chinese follow client moves without another text report', { skip: !chromium }, async () => {
@@ -25,12 +25,12 @@ test('settled Japanese and Chinese follow client moves without another text repo
       const page = await browser.newPage({ viewport: { width: 1600, height: 900 }, deviceScaleFactor: dpr });
       await page.route('http://reader.test/', route => route.fulfill({ contentType: 'text/html', body: html }));
       await page.goto('http://reader.test/');
-      await page.evaluate(() => { window.__tomoyoChinese = { setTranslationVisible() {} }; });
+      await page.evaluate(() => { window.__megulitChinese = { setTranslationVisible() {} }; });
       for (const name of ['game-style', 'gal', 'text-place']) {
         await page.addScriptTag({ path: path.join(__dirname, '../web/reader/modules', name + '.js') });
       }
       const move = (x, y) => page.evaluate(([x, y]) => {
-        window.__tomoyoChinese.galStatus({ layout: {
+        window.__megulitChinese.galStatus({ layout: {
           clientX: x, clientY: y, clientWidth: 804, clientHeight: 604,
           readerX: x + 100, readerY: y + 420, readerWidth: 480, readerHeight: 130,
           surfaceWidth: 2000, surfaceHeight: 1125
@@ -38,7 +38,7 @@ test('settled Japanese and Chinese follow client moves without another text repo
       }, [x, y]);
       await move(546, 233);
       await page.evaluate(mode => {
-        const bridge = window.__tomoyoChinese;
+        const bridge = window.__megulitChinese;
         const row = { id: 54, text: '今日', rects: [[70, 488, 22, 22], [92, 488, 22, 22]] };
         bridge.textPlaceMode({ on: true });
         bridge.textPlaceAnchor(mode !== 'cells');
@@ -50,7 +50,7 @@ test('settled Japanese and Chinese follow client moves without another text repo
         }
       }, model);
       const positions = () => page.evaluate(mode => {
-        const selectors = ['.sentence-text:not(.megulit-old-line) .char-token', '.tomoyo-cn-row'];
+        const selectors = ['.sentence-text:not(.megulit-old-line) .char-token', '.megulit-cn-row'];
         if (mode === 'page') selectors.push('.megulit-old-line .char-token');
         return selectors.map(selector => {
           const el = document.querySelector(selector);

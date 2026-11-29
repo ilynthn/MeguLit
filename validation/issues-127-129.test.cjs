@@ -56,7 +56,7 @@ test('127: Alt+H says the current line returns with the next one and points to A
 });
 test('134: an open look-up or selection card keeps the reader reading, so the marker rule cannot hide the subtitles under it',()=>{
  const gal=read('web/reader/modules/gal.js');
- assert.match(gal,/querySelectorAll\('\.tomoyo-selection-card,\.tooltip-entries'\)[\s\S]{0,260}type:'readerReading'/);
+ assert.match(gal,/querySelectorAll\('\.megulit-selection-card,\.tooltip-entries'\)[\s\S]{0,260}type:'readerReading'/);
  let now=0;const events=[];const im=new Immersion(e=>events.push(e.dialogVisible),()=>now);
  im.configure({immersion:true,dialogDetection:'marker'});im.bind('g');im.source('「長い台詞」','pal');
  now=500;im.marker(true);im.tick();now=2000;im.marker(false);

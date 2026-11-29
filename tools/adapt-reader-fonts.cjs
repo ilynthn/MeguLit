@@ -27,7 +27,7 @@ function adapt(name,text){
   return replace(text,'if(m){d.append(m[1]);','if(o.dataset.fontName){d.append(o.dataset.fontName);if(o.dataset.fontNote){const sub=document.createElement(\'small\');sub.textContent=o.dataset.fontNote;d.append(sub);}}else if(m){d.append(m[1]);');
  }
  if(name==='menu-layout'){
-  return replace(text,"if(n.classList.contains('tomoyo-ruby-menu'))", "if(n.hasAttribute('data-megulit-english')){text.insertBefore(n,ruby);continue;}\n   if(n.classList.contains('tomoyo-ruby-menu'))");
+  return replace(text,"if(n.classList.contains('megulit-ruby-menu'))", "if(n.hasAttribute('data-megulit-english')){text.insertBefore(n,ruby);continue;}\n   if(n.classList.contains('megulit-ruby-menu'))");
  }
  if(name==='gal'){
   text=replace(text,'    const f = name => form.elements.namedItem(name);',String.raw`    const english=document.createElement('details');english.dataset.megulitEnglish='';english.dataset.noI18n='';
@@ -56,14 +56,14 @@ function adapt(name,text){
     const f = name => form.elements.namedItem(name);`);
   text=replace(text,'    additional.livePosition=',`    for(const [key] of fields)additional['english'+key[0].toLowerCase()+key.slice(1)]='galEnglish'+key;
     additional.livePosition=`);
-  text=replace(text,"    root.setProperty('--tomoyo-jp-weight',",`    document.body.classList.toggle('megulit-english-style',preferences.englishEnabled);
+  text=replace(text,"    root.setProperty('--megulit-jp-weight',",`    document.body.classList.toggle('megulit-english-style',preferences.englishEnabled);
     root.setProperty('--megulit-en-font',appearance.englishFonts[preferences.englishFont]);
     root.setProperty('--megulit-en-size',scaled(preferences.englishSize));
     root.setProperty('--megulit-en-spacing',scaled(preferences.englishSpacingPx));
     root.setProperty('--megulit-en-weight',preferences.englishBold?'700':'400');
     root.setProperty('--megulit-en-stroke',preferences.englishOutline?scaled(preferences.englishOutlineWidth):'0px');
     root.setProperty('--megulit-en-stroke-color',preferences.englishOutlineColor);
-    root.setProperty('--tomoyo-jp-weight',`);
+    root.setProperty('--megulit-jp-weight',`);
   return replace(text,'layoutInfo ? layoutInfo.readerWidth/(Number(window.devicePixelRatio)||1)', 'layoutInfo ? (layoutInfo.clientWidth>0?layoutInfo.clientWidth*preferences.width/100:layoutInfo.readerWidth)/(Number(window.devicePixelRatio)||1)');
  }
  if(name==='hook-reader'||name==='island-page')return replace(text,"span.className='char-token';",String.raw`span.className=/^\p{Script=Latin}$/u.test(c)?'char-token megulit-latin':'char-token';`);

@@ -5,6 +5,8 @@ const path=require('node:path');
 const {spawn}=require('node:child_process');
 const crypto=require('node:crypto');
 const store=require('./store.cjs');
+/* loaded when a remembered-settings request needs it, like the other services this file calls */
+const uiKeysModule=()=>require('./ui-state-keys.cjs');
 /* 2026-11-13 every relay call goes through one gate: short GET cache, Retry-After on 429, backoff (services/relay-gate.cjs) */
 require('./relay-gate.cjs').install();
 const root=(process.env.MEGULIT_ROOT||process.env.TOME_FINAL_ROOT)?path.resolve(process.env.MEGULIT_ROOT||process.env.TOME_FINAL_ROOT):path.resolve(__dirname,'..');
@@ -32,11 +34,32 @@ async function readSiteUpdates(){
 }
 function cleanUiState(values){
   const out={};let total=0;
-  if(values&&typeof values==='object')for(const[key,value]of Object.entries(values)){
-    if(!/^(?:tome|tomoyo)-[\w.-]{1,100}$/.test(key)||/key|token|secret|password/i.test(key)||typeof value!=='string'||value.length>50000)continue;
-    total+=value.length;if(total>400000)break;out[key]=value;
+  if(!values||typeof values!=='object')return out;
+  /* the marker is read first and is never counted: a long state must not push it out */
+  if(values[uiKeysModule().MARK]==='1')out[uiKeysModule().MARK]='1';
+  const old=new Set(Object.keys(values));
+  for(const[key,value]of Object.entries(values)){
+    if(key===uiKeysModule().MARK||!uiKeysModule().isStateKey(key)||typeof value!=='string'||value.length>50000)continue;
+    /* a renamed key and the old key it was made from are one setting: only one of them counts toward the size limit */
+    if(key.startsWith('megulit-')&&(old.has('tomoyo-'+key.slice(8))||old.has('tome-tomoyo-'+key.slice(8)))){out[key]=value;continue;} // @legacy-tomoyo
+    total+=value.length;if(total>400000)continue;out[key]=value;
   }
   return out;
+}
+/* what the page gets: the renamed keys are filled from the old ones (see ui-state-keys.cjs) */
+const readUiState=file=>uiKeysModule().upgradeUiState(cleanUiState(store.readJSON(file,{})));
+/* the first write that carries renamed keys keeps the file as it was, once, so nothing is lost if the new names ever misbehave */
+function writeUiState(file,values){
+  fs.mkdirSync(path.dirname(file),{recursive:true});
+  const keep=file+'.pre-megulit';try{if(fs.existsSync(file)&&!fs.existsSync(keep))fs.copyFileSync(file,keep);}catch{}
+  const tmp=file+'.tmp';fs.writeFileSync(tmp,JSON.stringify(uiKeysModule().upgradeUiState(values),null,2));fs.renameSync(tmp,file);
+}
+/* the 新手引导 record: new key first, old key when the new one is not there yet; both are written so an older MeguLit keeps the red dot state */
+const ONBOARDING=['megulit-onboarding','tomoyo-onboarding']; // @legacy-tomoyo
+function updateOnboarding(file,patch){
+  const values=readUiState(file);let saved={};
+  for(const key of ONBOARDING){try{const v=JSON.parse(values[key]||'null');if(v&&typeof v==='object'&&!Array.isArray(v)){saved=v;break;}}catch{}}
+  const text=JSON.stringify({...saved,...patch});for(const key of ONBOARDING)values[key]=text;writeUiState(file,values);
 }
 
 function savePreferences(request) {
@@ -428,7 +451,7 @@ async function dispatch(request,runtime=null) {
     switch(request.action) {
       case 'set_word_status':{const id=Number(request.id),status=Number(request.status);if(!Number.isSafeInteger(id)||!Number.isInteger(status)||status<0||status>4)throw Error('INVALID_WORD_STATUS');if(!db.prepare('UPDATE vocabulary SET status=? WHERE id=?').run(status,id).changes)throw Error('WORD_NOT_FOUND');runtime?.emit('reader-event',{type:'word-status-changed'});return {id,status};}
       case 'library_scan':case 'library_find_steam':case 'reader_bootstrap':if(!runtime)throw Error('PERSISTENT_RUNTIME_REQUIRED');return runtime.call(request);
-      case 'reader_status':case 'reader_health':case 'reader_detach':case 'reader_attach':case 'reader_message':case 'reader_invoke':case 'model_status':case 'model_download':case 'model_cancel':case 'pack_status':case 'pack_download':case 'pack_cancel':case 'local_start':case 'local_stop':case 'runtime_download':case 'runtime_cancel':case 'speakers':case 'speakers_cached':case 'speech_status':case 'speech_preview':case 'sentence_voice':case 'sentence_voice_has':case 'kana_speak':case 'tokenize':case 'translate_preview':
+      case 'reader_status':case 'reader_health':case 'reader_detach':case 'reader_attach':case 'reader_message':case 'reader_invoke':case 'model_status':case 'game_memory_get':case 'game_memory_edit':case 'model_advice':case 'local_models':case 'model_download':case 'model_cancel':case 'pack_status':case 'pack_download':case 'pack_cancel':case 'local_start':case 'local_stop':case 'runtime_download':case 'runtime_cancel':case 'speakers':case 'speakers_cached':case 'speech_status':case 'speech_preview':case 'sentence_voice':case 'sentence_voice_has':case 'kana_speak':case 'tokenize':case 'translate_preview':
         if(!runtime)throw Error('PERSISTENT_RUNTIME_REQUIRED');return await runtime.call(request);
       case 'home': try{require('./import-source.cjs').backfill(db);}catch{}return store.home(db,root);
       case 'novel_shelf':case 'novel_scan':case 'novel_import':case 'novel_detail':case 'novel_chapter':case 'novel_find':case 'novel_online_search':case 'novel_online_save':case 'novel_online_clear':case 'novel_online_reviews':case 'novel_image':case 'novel_remove':case 'novel_progress':case 'novel_progress_save':case 'novel_bookmarks':case 'novel_bookmark_add':case 'novel_bookmark_remove':case 'novel_event':case 'novel_excerpts':case 'novel_excerpt_add':case 'novel_excerpt_remove':case 'novel_excerpt_translate':case 'novel_annotate':case 'novel_lookup':case 'novel_save_word':case 'novel_pdf':case 'novel_pdf_cover_save':case 'novel_website_sources':case 'novel_source_config':case 'novel_source_cover':case 'novel_source_open':case 'novel_source_detail':case 'novel_bilingual':case 'novel_web_config':case 'novel_web_test':case 'novel_web_search':case 'novel_web_work':case 'novel_web_pair':case 'novel_web_chapter':case 'novel_web_open':case 'novel_source_download_start':case 'novel_source_download_status':case 'novel_source_import':case 'novel_source_test':case 'novel_discover':case 'novel_search':return await require('./novel/index.cjs').dispatch(request,{db,root,runtime});
@@ -443,7 +466,7 @@ async function dispatch(request,runtime=null) {
       case 'review_full':if(!runtime)throw Error('PERSISTENT_RUNTIME_REQUIRED');return runtime.reviews().full(String(request.platform),String(request.url||''));
       case 'game_reviews':if(!runtime)throw Error('PERSISTENT_RUNTIME_REQUIRED');return runtime.reviews().page(String(request.id),String(request.platform),request.page,request.size,String(request.lang||'all'));
       case 'reviews_translate':if(!runtime)throw Error('PERSISTENT_RUNTIME_REQUIRED');return runtime.reviews().translate(request.texts,String(request.target),String(request.source||'auto'));
-      case 'open_source':{const url=new URL(String(request.url));if(url.protocol!=='https:'||!['vndb.org','store.steampowered.com','steamcommunity.com','bgm.tv','2dfan.com','erogamescape.dyndns.org','github.com','plicy.net','megulit.com','platform.deepseek.com','cloud.siliconflow.cn','bailian.console.aliyun.com','aistudio.google.com','apps.ankiweb.net','zh.moegirl.org.cn','ndlsearch.ndl.go.jp','openlibrary.org','data1.library.sh.cn','qm.qq.com','ankiweb.net'].includes(url.hostname)||url.username||url.password)throw Error('INVALID_SOURCE_URL');const child=spawn('explorer.exe',[url.href],{windowsHide:true,detached:true,stdio:'ignore'});child.on('error',()=>{});child.unref();return {opened:true};}
+      case 'open_source':{const url=new URL(String(request.url));if(url.protocol!=='https:'||!['vndb.org','store.steampowered.com','steamcommunity.com','bgm.tv','2dfan.com','erogamescape.dyndns.org','github.com','plicy.net','megulit.com','platform.deepseek.com','cloud.siliconflow.cn','bailian.console.aliyun.com','aistudio.google.com','apps.ankiweb.net','zh.moegirl.org.cn','ndlsearch.ndl.go.jp','openlibrary.org','data1.library.sh.cn','qm.qq.com','ankiweb.net'].includes(url.hostname)||url.username||url.password)throw Error('INVALID_SOURCE_URL');require('../core/explorer.cjs').browse(url,spawn);return {opened:true};}
       case 'game_locale_mode':{
         const id=String(request.id),row=db.prepare('SELECT original FROM games WHERE id=? AND removed_at IS NULL').get(id);
         if(!row)throw Error('GAME_NOT_FOUND');
@@ -498,7 +521,7 @@ async function dispatch(request,runtime=null) {
       case 'cn_guide_fix':{const id=String(request.id),cg=require('./cn-version-guide.cjs'),row=db.prepare('SELECT executable,original FROM games WHERE id=? AND removed_at IS NULL').get(id);if(!row?.executable)throw Error('GAME_NOT_FOUND');const dir=require('./patch-swap.cjs').gameDirectory(root,id,row.executable,JSON.parse(row.original||'{}').library?.dir);
         if(request.kind==='swap'){const result=require('./game-language.cjs').select(db,id,'ja',undefined,root);
           return {...result,patch:result.changed?await pairRestoredTranslation(id,runtime):false};}
-        if(request.kind==='reveal'){const file=require('node:path').resolve(String(request.path||''));if(!cg.revealable(dir,file))throw Error('CN_GUIDE_PATH');const child=spawn('explorer.exe',['/select,'+file],{windowsHide:true,detached:true,stdio:'ignore'});child.on('error',()=>{});child.unref();return {ok:true};}
+        if(request.kind==='reveal'){const file=require('node:path').resolve(String(request.path||''));if(!cg.revealable(dir,file))throw Error('CN_GUIDE_PATH');require('../core/explorer.cjs').reveal(file,spawn);return {ok:true};}
         throw Error('CN_GUIDE_FIX');}
       case 'game_original_executable':{const id=String(request.id),result=require('./game-language.cjs').originalExecutable(db,id,root,request.mode,request.executable);
         if(request.mode)require('./torch-receive.cjs').enqueue(root,[id],{force:true,priority:'user'});
@@ -511,10 +534,10 @@ async function dispatch(request,runtime=null) {
       case 'diagnostics_build':return require('./diagnostics.cjs').build(root,db,String(request.id),{version:String(request.version||'').slice(0,40)});
       /* 2026-11-12 About > Uninstall MeguLit: the uninstaller window runs on its own (it closes MeguLit itself) */
       case 'uninstall_open':{const script=path.join(root,'setup','uninstall.ps1');if(!fs.existsSync(script))throw Error('UNINSTALLER_MISSING');const ps=path.join(process.env.SystemRoot||'C:\\Windows','System32','WindowsPowerShell','v1.0','powershell.exe');const child=spawn(ps,['-NoProfile','-ExecutionPolicy','Bypass','-STA','-WindowStyle','Hidden','-File',script,'-Root',root],{windowsHide:true,detached:true,stdio:'ignore'});child.on('error',()=>{});child.unref();return {opened:true};}
-      case 'diagnostics_reveal':{const file=require('./diagnostics.cjs').ownPackage(root,request.path);const child=spawn('explorer.exe',['/select,'+file],{windowsHide:true,detached:true,stdio:'ignore'});child.on('error',()=>{});child.unref();return {ok:true};}
+      case 'diagnostics_reveal':{const file=require('./diagnostics.cjs').ownPackage(root,request.path);require('../core/explorer.cjs').reveal(file,spawn);return {ok:true};}
       case 'diagnostics_build_all':return require('./diagnostics.cjs').buildAll(root,db,{version:String(request.version||'').slice(0,40)}); /* E394 whole-app package from About */
       case 'logs_export_desktop':return require('./log-export.cjs').exportToDesktop(root,db,{problem:String(request.problem||''),version:String(request.version||'').slice(0,40)}); /* 提取日志: whole-app package on the desktop for the QQ group */
-      case 'logs_export_reveal':{const file=require('./log-export.cjs').ownExport(request.path);const child=spawn('explorer.exe',['/select,'+file],{windowsHide:true,detached:true,stdio:'ignore'});child.on('error',()=>{});child.unref();return {ok:true};}
+      case 'logs_export_reveal':{const file=require('./log-export.cjs').ownExport(request.path);require('../core/explorer.cjs').reveal(file,spawn);return {ok:true};}
       case 'library_developers':return require('./nsfw.cjs').developers(db,root);
       case 'game_developer':return await require('./nsfw.cjs').developerOf(db,root,String(request.id||''));
       case 'nsfw_state':return await require('./nsfw.cjs').state(db,root,{wait:request.wait===true});
@@ -540,12 +563,12 @@ async function dispatch(request,runtime=null) {
       /* E415 每日 page: Galgame news and hot words from the relay (services/daily.cjs) */
       /* 2026-11-28 排行榜 · 作品榜: Galgame / light novel / otome rankings from the relay (services/charts.cjs) */
       case 'charts_view':return await require('./charts.cjs').view(root,db,{board:String(request.board||''),source:String(request.source||'')});
-      case 'charts_open':{const url=String(request.url||'');if(!require('./charts.cjs').canOpen(url))throw Error('URL_NOT_ALLOWED');const child=spawn('explorer.exe',[new URL(url).href],{windowsHide:true,detached:true,stdio:'ignore'});child.on('error',()=>{});child.unref();return {opened:true};}
+      case 'charts_open':{const url=String(request.url||'');if(!require('./charts.cjs').canOpen(url))throw Error('URL_NOT_ALLOWED');require('../core/explorer.cjs').browse(url,spawn);return {opened:true};}
       case 'daily_view':return await require('./daily.cjs').view(root,db,{runtime,force:request.force===true});
       case 'daily_article':return await require('./daily.cjs').article(root,String(request.link||''),{runtime});
       case 'daily_translate':return await require('./daily.cjs').translate(root,runtime,request.texts,String(request.target||'zh'),{withEngine:true,followSoftware:request.reader==='novel',source:request.reader==='novel'?request.source:undefined,mode:request.reader==='novel'?request.mode:undefined});
       case 'daily_anki':return await require('./daily.cjs').anki(root,runtime,request);
-      case 'daily_open':{const url=String(request.url||'');if(!require('./daily.cjs').canOpen(url))throw Error('URL_NOT_ALLOWED');const child=spawn('explorer.exe',[new URL(url).href],{windowsHide:true,detached:true,stdio:'ignore'});child.on('error',()=>{});child.unref();return {opened:true};}
+      case 'daily_open':{const url=String(request.url||'');if(!require('./daily.cjs').canOpen(url))throw Error('URL_NOT_ALLOWED');require('../core/explorer.cjs').browse(url,spawn);return {opened:true};}
       /* E377 opt-in leaderboard (services/leaderboard.cjs) */
       case 'profile_name_save':return await require('./leaderboard.cjs').saveProfileName(root,db,{name:request.name,joinBoard:request.joinBoard===true});
       case 'profile_chip':return require('./leaderboard.cjs').chip(root);
@@ -588,24 +611,18 @@ async function dispatch(request,runtime=null) {
       case 'leaderboard_leave':return await require('./leaderboard.cjs').leave(root);
       case 'save_key':return new(require('./settings.cjs').Settings)(root).saveKey({provider:request.provider,baseUrl:request.baseUrl,apiKey:request.apiKey});
       case 'windows_feature_install':{const feature=neededFeature.get(String(request.id||''))||'DirectPlay';const r=await require('../core/windows-features.cjs').install(feature);neededFeature.delete(String(request.id||''));return r;}
-      case 'ui_state':return cleanUiState(store.readJSON(path.join(root,'data','ui-state.json'),store.readJSON(path.join(root,'migration','baseline-20261103','config','ui-state.json'))));
+      case 'ui_state':return uiKeysModule().upgradeUiState(cleanUiState(store.readJSON(path.join(root,'data','ui-state.json'),store.readJSON(path.join(root,'migration','baseline-20261103','config','ui-state.json')))));
       case 'preserve_ui':{
-        const values=cleanUiState(request.values),file=path.join(root,'data','ui-state.json');
-        fs.writeFileSync(file,JSON.stringify(values,null,2));return {keys:Object.keys(values).length};
+        const values=cleanUiState(request.values);if(request.megulitKeys!==2)delete values[uiKeysModule().MARK];writeUiState(path.join(root,'data','ui-state.json'),values);return {keys:Object.keys(values).length};
       }
       /* 2026-11-27 新手引导 again (教程 in the top bar): the reader shows it now if a game is on, else ui-state.json keeps the wish for the next launch */
       case 'onboarding_replay':{
         /* the key and its shape belong to web/onboarding-steps.js (KEY, replay); web/ is inside the exe, so it is not required from here */
-        const KEY='tomoyo-onboarding',file=path.join(root,'data','ui-state.json'),values=cleanUiState(store.readJSON(file,{}));
-        let saved={};try{saved=JSON.parse(values[KEY]||'{}')||{};}catch{}if(!saved||typeof saved!=='object'||Array.isArray(saved))saved={};values[KEY]=JSON.stringify({...saved,replay:true});fs.mkdirSync(path.dirname(file),{recursive:true});fs.writeFileSync(file,JSON.stringify(values,null,2));
+        updateOnboarding(path.join(root,'data','ui-state.json'),{replay:true});
         runtime?.emit('reader-event',{type:'onboarding',action:'replay'});return {replay:true};
       }
       /* 教程 opened in the main window: the red dot on the 教程 buttons is done with */
-      case 'onboarding_seen':{
-        const KEY='tomoyo-onboarding',file=path.join(root,'data','ui-state.json'),values=cleanUiState(store.readJSON(file,{}));
-        let saved={};try{saved=JSON.parse(values[KEY]||'{}')||{};}catch{}if(!saved||typeof saved!=='object'||Array.isArray(saved))saved={};
-        values[KEY]=JSON.stringify({...saved,seen:true});fs.mkdirSync(path.dirname(file),{recursive:true});fs.writeFileSync(file,JSON.stringify(values,null,2));return {seen:true};
-      }
+      case 'onboarding_seen':updateOnboarding(path.join(root,'data','ui-state.json'),{seen:true});return {seen:true};
       case 'save_preferences':{const preferences=savePreferences(request);runtime?.emit('reader-event',{type:'appearance',preferences});if(request.values?.language)runtime?.emit('reader-event',{type:'language',language:preferences.language});return preferences;}
       /* 2026-11-27 Settings → 热键 (web/hotkeys-panel.js), also called by the Alt+T 热键 page */
       case 'hotkeys_get':return require('../core/hotkeys.cjs').state(path.join(root,'data','config'));
@@ -775,7 +792,7 @@ async function dispatch(request,runtime=null) {
       case 'grammar_bluebook_import':{const B=require('./bluebook.cjs'),since=Number(request.since)||0,f=B.newDeck(since);if(!f)return {found:false};
         const prev=Number(request.size)||-1;if(f.size!==prev||Date.now()-f.mtime<1500)return {found:true,ready:false,size:f.size,file:path.basename(f.file)};
         const config=runtime?.config?.()||store.readJSON(path.join(root,'data','config','v4-preferences.json'));
-        const r=await B.importDeck(f.file,{anki:new(require('../core/anki.cjs').Anki)(),config,open:file=>{const c=spawn('explorer.exe',[file],{detached:true,stdio:'ignore'});c.on('error',()=>{});c.unref();}});
+        const r=await B.importDeck(f.file,{anki:new(require('../core/anki.cjs').Anki)(),config,open:file=>require('../core/explorer.cjs').open(file,spawn)});
         return {found:true,ready:true,file:path.basename(f.file),...r};}
       /* 学习 → 奖励: magic points, titles and the collected lines */
       case 'learning_rewards':return require('./learning-rewards.cjs').state(db);

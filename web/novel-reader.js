@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+import { applyType, bindType, cleanType, typePanel, typeStyle, typeDefaults } from './novel-reader-type.js';
 import { pageTurns, readerIcon, readerLabels, readerMenu, readerSettings, readerCustomSettings, translationModes } from './novel-reader-controls.js';
 import { stopReaderTurn, turnReaderPage } from './novel-reader-turn.js';
 import { baseRanges, baseTextHit, passageBetween, selectionBoxes } from './novel-reader-selection.js';
@@ -10,7 +11,7 @@ const PREFS_KEY = 'megulit-novel-reader';
 const GAP = 48;
 const DRAWER_KEYS = { t: 'toc', b: 'marks', n: 'notes', a: 'type' };
 const DEFAULTS = { size: 19, lineHeight: 1.95, pad: 6, font: 'serif', paper: 'cream', dir: 'h', spread: 'auto', ruby: 'auto',
-  turn: 'slide', chrome: 'auto', bilingual: false, translationSource: 'auto' };
+  turn: 'slide', chrome: 'auto', bilingual: false, translationSource: 'auto', type: typeDefaults() };
 const PAPERS = {
   cream: { paper: '#f6efdf', ink: '#2e2823', rule: 'rgba(80,60,40,.16)' },
   white: { paper: '#fbfaf7', ink: '#26231f', rule: 'rgba(60,50,40,.14)' },
@@ -19,15 +20,12 @@ const PAPERS = {
   quiet: { paper: '#e9e7e5', ink: '#514b53', rule: 'rgba(80,64,86,.15)' },
   bold: { paper: '#faf3e7', ink: '#241a18', rule: 'rgba(80,54,40,.20)' }
 };
-const FONTS = {
-  serif: 'var(--t-serif, "Noto Serif SC", "Songti SC", SimSun, serif)',
-  sans: '"Noto Sans SC", "Microsoft YaHei", "PingFang SC", sans-serif'
-};
 
 function loadPrefs() {
   try {
     const saved = JSON.parse(localStorage.getItem(PREFS_KEY) || '{}');
     const prefs = { ...DEFAULTS, ...(saved && typeof saved === 'object' ? saved : {}) };
+    prefs.type = cleanType(prefs.type);
     if (prefs.translationSource === 'local') prefs.translationSource = 'edition';
     if (prefs.translationSource === 'software') prefs.translationSource = 'api';
     if (prefs.dir === 's' || prefs.turn === 'scroll') { prefs.dir = 's'; prefs.turn = 'scroll'; }
@@ -44,6 +42,7 @@ function savePrefs(prefs) {
 export async function openReader(host, ctx) {
   const { api, esc, toast, w, id, locale = 'zh', lookup, windowAction, chapterIdx = 0, charOffset = 0, startPage, onExit } = ctx;
   const prefs = loadPrefs();
+  typeStyle();
   const labels = readerLabels[locale] || readerLabels.zh;
 
   let alive = true;
@@ -138,13 +137,11 @@ export async function openReader(host, ctx) {
     root.dataset.paper = prefs.paper;
     root.dataset.turn = prefs.turn;
     root.style.setProperty('--nr-size', prefs.size + 'px');
-    root.style.setProperty('--nr-lh', String(prefs.lineHeight));
     root.style.setProperty('--nr-pad', prefs.pad + '%');
-    root.style.setProperty('--nr-font', FONTS[prefs.font] || FONTS.serif);
     root.style.setProperty('--nr-paper', paper.paper);
     root.style.setProperty('--nr-ink', paper.ink);
     root.style.setProperty('--nr-rule', paper.rule);
-    root.style.setProperty('--nr-weight', prefs.paper === 'bold' ? '700' : '400');
+    applyType(root, prefs, bookLang);
     root.dataset.bilingual = String(prefs.bilingual);
     syncChrome();
     /* 供 CSS 给承载层上色，接缝处不会透出背景图 */
@@ -782,6 +779,7 @@ export async function openReader(host, ctx) {
     }
     if (!alive) return;
     bookLang = detail.book.languages || '';
+    applyType(root, prefs, bookLang);
     booted = true;
     await loadChapter(chapterIdx, charOffset, startPage);
     if (alive) startClock();
@@ -1196,6 +1194,9 @@ export async function openReader(host, ctx) {
           }
         }));
       }).catch(error => toast(String(error?.message || error)));
+    } else if (kind === 'typography') {
+      panelEl.innerHTML = typePanel(prefs, bookLang, locale, esc);
+      bindType({ prefs, bookLang, locale, esc, panelEl, save: () => savePrefs(prefs), apply: system => applyType(root, prefs, bookLang, system), relayout: () => relayout(), back: () => drawer('type') });
     } else if (kind === 'custom') {
       panelEl.innerHTML = readerCustomSettings(translationMode(), labels, esc);
       panelEl.querySelector('.nr-custom-back').onclick = () => drawer('type');
@@ -1600,6 +1601,7 @@ export async function openReader(host, ctx) {
       button.onclick = () => {
         const { setting, value } = button.dataset;
         if (setting === 'custom') { drawer('custom'); return; }
+        if (setting === 'typography') { drawer('typography'); return; }
         const changesMetrics = (setting === 'turn' && prefs.dir !== (value === 'scroll' ? 's' : 'h')) ||
           setting === 'spread' || (setting === 'paper' && (prefs.paper === 'bold') !== (value === 'bold'));
         const anchor = changesMetrics ? offsetOfPage() : 0;

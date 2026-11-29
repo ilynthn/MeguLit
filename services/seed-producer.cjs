@@ -70,5 +70,5 @@ async function producer(root,pid,{fetch:fetcher=globalThis.fetch,now=Date.now(),
 /* open one link of the cached answer in the system browser (never in the app) */
 function open(root,pid,kind,{spawnFn=spawn}={}){const e=PID.test(String(pid||''))&&readCache(root).p[pid];const link=e&&!e.miss&&(kind==='bangumi'&&e.info.bgm?{url:e.info.bgm.url}:e.info.links.find(l=>l.kind===kind));if(!link)throw Error('INVALID_LINK');
  const u=new URL(link.url);if(!/^https?:$/.test(u.protocol)||u.username||u.password)throw Error('INVALID_LINK');
- const child=spawnFn('explorer.exe',[u.href],{windowsHide:true,detached:true,stdio:'ignore'});child.on?.('error',()=>{});child.unref?.();return {opened:true};}
+ require('../core/explorer.cjs').browse(u,spawnFn);return {opened:true};}
 module.exports={producer,open,intro,build,moegirl,view};

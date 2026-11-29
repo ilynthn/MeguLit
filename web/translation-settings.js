@@ -29,9 +29,9 @@ export function estimateText(values,locale){
  const e=estimate(values),ratio=e.ratio.toFixed(1),money=e.price===null?'':e.price<0.01?'<0.01':e.price.toFixed(2);
  const mem=e.memory?({zh:`（含游戏档案约 ${fmt(e.memory,locale)}）`,en:` (about ${fmt(e.memory,locale)} of them for the game profile)`,ja:`（うちゲームプロファイル約 ${fmt(e.memory,locale)}）`})[locale]||'':'';
  if(!e.context)return ({zh:'当前引擎不参考前文（或已关闭上下文翻译），句数和 token 上限对它不起作用',en:'This engine is not sent previous lines (or context translation is off); the line count and token budget do not apply',ja:'このエンジンには文脈を送りません（または文脈翻訳がオフ）。文数とトークン上限は影響しません'})[locale]||'';
- if(e.local)return ({zh:`本地模型，不计费。每句约 ${fmt(e.input,locale)} 输入 token${mem}；本地模型的窗口通常只有 4k，前文最多用约 ${fmt(e.localTokens,locale)} token，句数多时会少带几句。前文越长，每句越慢`,
-  en:`Local model, no charge. About ${fmt(e.input,locale)} input tokens per line${mem}; local models usually have a 4k window, so the previous lines use at most about ${fmt(e.localTokens,locale)} tokens and fewer lines are sent when needed. Longer context makes each line slower`,
-  ja:`ローカルモデルのため料金はかかりません。1 文あたり入力約 ${fmt(e.input,locale)} トークン${mem}。ローカルモデルの窓は多くが 4k なので、文脈は最大約 ${fmt(e.localTokens,locale)} トークンまでで、文数が多いと少なめに送ります。文脈が長いほど 1 文ごとに遅くなります`})[locale]||'';
+ if(e.local)return ({zh:`本地模型，不计费。每句约 ${fmt(e.input,locale)} 输入 token${mem}；前文和游戏档案按本地服务实际的窗口带（读不到窗口时按 4k，最多约 ${fmt(e.localTokens,locale)} token），句数多时会少带几句。前文越长，每句越慢`,
+  en:`Local model, no charge. About ${fmt(e.input,locale)} input tokens per line${mem}; the previous lines and the game profile fill the window the local server reports (when it reports none, a 4k window: at most about ${fmt(e.localTokens,locale)} tokens), and fewer lines are sent when needed. Longer context makes each line slower`,
+  ja:`ローカルモデルのため料金はかかりません。1 文あたり入力約 ${fmt(e.input,locale)} トークン${mem}。文脈とゲームプロファイルはローカルサーバーが報告する実際の窓に合わせて送ります（報告がなければ 4k とみなし最大約 ${fmt(e.localTokens,locale)} トークン）。文数が多いと少なめに送ります。文脈が長いほど 1 文ごとに遅くなります`})[locale]||'';
  if(locale==='en')return `About ${fmt(e.input,locale)} input tokens per line${mem}, ${ratio}× the saver preset (8 lines, no profile); ${(e.perThousand/1e6).toFixed(1)}M tokens per 1,000 lines`+(money?`, about ${money} at your price`:'; enter your price below to see the cost')+'. With a provider that caches prompts, most previous lines are billed at the cached price.';
  if(locale==='ja')return `1 文あたり入力約 ${fmt(e.input,locale)} トークン${mem}、節約（8 文・プロファイルなし）の ${ratio} 倍。1,000 文で約 ${fmt(e.perThousand/1e4,locale)} 万トークン`+(money?`、入力した料金で約 ${money}`:'。下に料金を入れると費用も表示します')+'。プロンプトキャッシュのあるサービスでは、文脈の大半がキャッシュ料金になります。';
  return `每句约 ${fmt(e.input,locale)} 输入 token${mem}，是「省钱」（8 句、不带档案）的 ${ratio} 倍；每千句约 ${fmt(e.perThousand/1e4,locale)} 万 token`+(money?`，按你填的价格约 ${money}`:'，在下面填上价格即可显示花费')+'。服务商支持前缀缓存时，大部分前文按缓存价计费。';
@@ -59,8 +59,49 @@ export function configureTranslation({content,form,data,locale,api,esc,toast}){
   row('baseUrl').querySelector('.setting-description').append(addressNote);
  /* 2026-11-21 模型名: known names of the engine as a datalist; the field stays free text and a saved name is kept */
  const modelList=document.createElement('datalist');modelList.id='megulit-model-list';model.after(modelList);model.setAttribute('list',modelList.id);
- function apply(reset){const meta=data.providers?.[provider.value]||{};modelList.replaceChildren(...(Array.isArray(meta.models)?meta.models:[]).map(name=>Object.assign(document.createElement('option'),{value:name})));if(reset){const draft=drafts.get(provider.value);base.value=draft?.baseUrl??meta.baseUrl??'';
-  model.value=draft?.model??meta.model??'';}
+ /* the model field's own picker: web/select-control.js turns an input with a datalist into a select (its labels are a font
+    picker's), once, from the names it had then. Here it lists the names of the engine or of the local server, and its first and
+    last entries say what they mean for a model */
+ const pickerLabels={zh:['引擎默认','手动输入'],en:['Engine default','Type a name'],ja:['エンジン既定','手入力']}[locale]||['Engine default','Type a name'];
+ let shownNames=[],shownLocked=false;
+ function showModels(names,locked=false){shownNames=names;shownLocked=locked;
+  modelList.replaceChildren(...names.map(name=>Object.assign(document.createElement('option'),{value:name})));
+  const pick=model.closest('.font-control')?.querySelector('select');if(!pick)return;
+  pick.replaceChildren(new Option(pickerLabels[0],''),...names.map(name=>new Option(name,name)),new Option(pickerLabels[1],'__custom__'));
+  pick.value=!model.value||names.includes(model.value)?model.value:'__custom__';model.hidden=pick.value!=='__custom__';pick.disabled=locked;
+  /* no change event: the picker's own handler would empty a typed name; its trigger follows the options through a MutationObserver */
+ }
+ /* 2026-11-29 模型名 for a model on this computer (owner: 「这里不用改模型名吗」, services/runtime.cjs local_models): MeguLit's own
+    server needs no name (it runs the model chosen below) and says which file it runs; Ollama / LM Studio list their models, the
+    loaded one filled in when the field is empty; a server that does not answer is named with how to start it */
+ const modelNote=document.createElement('small');modelNote.className='model-note';modelNote.setAttribute('aria-live','polite');/* not settings-help: a second help line shows only on hover, and this is a status */row('model')?.querySelector('.setting-description')?.append(modelNote);
+ const mw={zh:{managed:'由 MeguLit 管理，无需填写。',loaded:f=>`当前加载：${f}`,idle:'服务未启动，翻译时会用下面选中的模型自动启动',count:n=>`本地服务有 ${n} 个模型，可以在右边选`,
+   none:o=>`连不上本地服务（${o}）：${provider.value==='ollama'?'请先打开 Ollama':provider.value==='lmstudio'?'请先打开 LM Studio，并在「Developer」里启动服务器':'请先启动你的本地模型服务'}`},
+  en:{managed:'Managed by MeguLit; nothing to enter. ',loaded:f=>`Loaded now: ${f}`,idle:'The server is not running; it starts with the model chosen below when translating',count:n=>`The local server has ${n} models; pick one on the right`,
+   none:o=>`Cannot reach the local server (${o}): ${provider.value==='ollama'?'open Ollama first':provider.value==='lmstudio'?'open LM Studio and start its server under Developer':'start your local model server first'}`},
+  ja:{managed:'MeguLit が管理するため入力不要です。',loaded:f=>`読み込み中のモデル：${f}`,idle:'サーバーは停止中です。翻訳時に下で選んだモデルで自動起動します',count:n=>`ローカルサーバーに ${n} 個のモデルがあります。右の欄から選べます`,
+   none:o=>`ローカルサーバー（${o}）に接続できません：${provider.value==='ollama'?'先に Ollama を起動してください':provider.value==='lmstudio'?'先に LM Studio を開き、Developer でサーバーを起動してください':'先にローカルモデルのサーバーを起動してください'}`}}[locale]||null;
+ let modelAsk=0;
+ async function localModels(){const ask=++modelAsk,p=provider.value;
+  const unlock=()=>{model.readOnly=false;const pick=model.closest('.font-control')?.querySelector('select');if(pick)pick.disabled=false;};
+  if(translationKind(p)!=='local'||!mw){unlock();modelNote.textContent='';return;}
+  model.readOnly=false;
+  let r=null;try{r=await api('local_models',{provider:p,baseUrl:base.value});}catch{}if(ask!==modelAsk||p!==provider.value)return;
+  if(r?.managed){model.readOnly=true;const pick=model.closest('.font-control')?.querySelector('select');if(pick)pick.disabled=true;modelNote.textContent=mw.managed+(r.running&&r.loaded?mw.loaded(r.loaded):mw.idle);return;}
+  model.readOnly=false;
+  /* an address on another computer is not asked: nothing to say about it */
+  if(r&&r.local===false){unlock();modelNote.textContent='';return;}
+  if(!r?.reachable){unlock();let o=base.value;try{o=new URL(base.value).origin;}catch{}modelNote.textContent=mw.none(o);return;}
+  /* the loaded model into a field that is empty or still holds the engine's default the server does not have */
+  const meta=data.providers?.[p]||{};if(r.loaded&&(!model.value.trim()||(model.value===meta.model&&!r.models.includes(model.value)))){model.value=r.loaded;model.dispatchEvent(new Event('input',{bubbles:true}));}
+  showModels(r.models);
+  modelNote.textContent=r.loaded?mw.loaded(r.loaded):mw.count(r.models.length);
+ }
+ let modelTimer;base.addEventListener('input',()=>{clearTimeout(modelTimer);modelTimer=setTimeout(localModels,600);});
+ function apply(reset){const meta=data.providers?.[provider.value]||{};if(reset){const draft=drafts.get(provider.value);base.value=draft?.baseUrl??meta.baseUrl??'';
+  model.value=draft?.model??meta.model??'';}showModels(Array.isArray(meta.models)?meta.models:[]);
+  /* the first time, the picker is made after this runs (web/settings.js enhanceSelects): fill it once it exists */
+  if(!reset)setTimeout(()=>showModels(shownNames,shownLocked),0);
   base.readOnly=!meta.editable;const isDefault=base.value===(meta.defaultBaseUrl||meta.baseUrl);addressNote.textContent=isDefault?({zh:'默认地址，已自动填写，通常无需修改',en:'Default URL, filled automatically; usually no changes needed',
    ja:'既定の URL を自動入力しています。通常は変更不要です'})[locale]:({zh:'当前使用自定义地址',en:'Using a custom URL',ja:'カスタム URL を使用中'})[locale];const mt=['google','microsoft','bing','deepl',
    'baiduapi','youdaoapi','tencentapi','aliyunapi','caiyunapi','xiaoniu','googleapi','yandexapi'].includes(provider.value);
@@ -69,7 +110,7 @@ export function configureTranslation({content,form,data,locale,api,esc,toast}){
   for(const name of ['baseUrl','model','region','deeplTier'])row(name).hidden=row(name).dataset.unavailable==='true';
   content.querySelector('.key-panel').hidden=meta.keyless===true;
   { const any=['baseUrl','model','region','deeplTier'].some(n=>!row(n).hidden)||meta.keyless!==true;conn.dataset.empty=String(!any);conn.querySelector('.tr-conn-empty').hidden=any;
-   }panel.hidden=kind!=='local';panel.querySelector('.local-hint').textContent=managedLocal(provider.value)?w.hint:w.external;draw();
+   }panel.hidden=kind!=='local';panel.querySelector('.local-hint').textContent=managedLocal(provider.value)?w.hint:w.external;draw();localModels();
  }
  /* v1.1.6 (user: the three tabs repeated the same rows): engine-specific rows live in one connection card under the engine
     picker and only show what the chosen engine needs; the remaining rows are the shared options below it. */
@@ -90,13 +131,19 @@ export function configureTranslation({content,form,data,locale,api,esc,toast}){
  function card(item,runtime=false){const job=item.job,downloading=job?.state==='downloading',progress=downloadProgress(job),label=runtime?w.runtime:item.label.split('（')[0].split(' (')[0];
   return `<div class="model-download"><div class="model-info"><strong>${esc(label)}</strong><span class="settings-help">${runtime?esc(item.version):`${w.approx} ${item.size} GB · ${w.vram} ${item.vram} GB`}</span><span class="model-state">${esc(downloading?w.downloading:job?.state==='error'?w.error:item.installed?w.installed:job?.state==='cancelled'?w.cancelled:w.idle)}</span>${downloading?`<progress ${progress===null?'':`value="${progress}" max="100"`}></progress><small>${bytes(job.received)} / ${job.total?bytes(job.total):'…'}</small>`:''}${job?.state==='error'?`<small class="model-error">${esc(job.error)}</small>`:''}</div><div class="model-actions">${downloading?`<button type="button" class="secondary" data-job="${runtime?'runtime_cancel':'model_cancel'}" data-id="${item.id||''}">${w.cancel}</button>`:!item.installed?`<button type="button" class="secondary" data-job="${runtime?'runtime_download':'model_download'}" data-id="${item.id||''}">${job?.state==='error'?w.retry:runtime?w.install:w.download}</button>`:runtime?'':`<button type="button" class="secondary" data-use="${item.id}">${w.use}</button>`}</div></div>`;
  }
+ /* 2026-11-29 how MeguLit's server was started (core/local-llm.cjs plan, from the free memory): where the model runs and its window,
+    and that it had to fall back when the first try did not start */
+ function placementLine(runtime){const p=runtime?.running&&runtime.placement;if(!p)return '';const k=Math.round(p.ctx/1024)+'k';
+  const where=({zh:p.ngl>=99?'全部放在显卡上':p.ngl>0?`显卡放 ${p.ngl}${p.layers?'/'+p.layers:''} 层，其余放内存`:'只用 CPU',en:p.ngl>=99?'entirely on the graphics card':p.ngl>0?`${p.ngl}${p.layers?' of '+p.layers:''} layers on the graphics card, the rest in memory`:'CPU only',ja:p.ngl>=99?'すべてグラフィックカード':p.ngl>0?`グラフィックカードに ${p.ngl}${p.layers?'/'+p.layers:''} 層、残りはメモリ`:'CPU のみ'})[locale];
+  const fell=p.fellBack?({zh:'（显存或内存不够，按较小的设置启动）',en:' (not enough memory for the first choice; started with less)',ja:'（メモリが足りないため小さい設定で起動）'})[locale]:'';
+  return `<p class="settings-help local-placement">${esc(({zh:`运行方式：${where}，窗口 ${k}`,en:`Running ${where}, ${k} window`,ja:`実行方法：${where}、コンテキスト長 ${k}`})[locale]+fell)}</p>`;}
  function draw(){if(!status)return;const target=panel.querySelector('.local-model-status'),managed=managedLocal(provider.value);target.hidden=!managed;panel.querySelector('.download-source').hidden=!managed;
-  target.innerHTML=managed?card(status.runtime,true)+`<div class="local-run-controls"><button type="button" class="secondary" data-job="local_start" ${!status.runtime.installed||!status.models.some(m=>m.installed)||busy?'disabled':''}>${status.runtime.starting?w.starting:status.runtime.running?w.running:w.start}</button>${status.runtime.running?`<button type="button" class="secondary" data-job="local_stop">${w.stop}</button>`:''}</div>`+status.models.map(item=>card(item)).join(''):'';
+  target.innerHTML=managed?card(status.runtime,true)+placementLine(status.runtime)+`<div class="local-run-controls"><button type="button" class="secondary" data-job="local_start" ${!status.runtime.installed||!status.models.some(m=>m.installed)||busy?'disabled':''}>${status.runtime.starting?w.starting:status.runtime.running?w.running:w.start}</button>${status.runtime.running?`<button type="button" class="secondary" data-job="local_stop">${w.stop}</button>`:''}</div>`+status.models.map(item=>card(item)).join(''):'';
   for(const button of target.querySelectorAll('[data-job]'))button.onclick=async()=>{button.disabled=true;const action=button.dataset.job;try{if(action==='local_start'){
    busy=true;await saveCurrent();}await api(action,{id:button.dataset.id,source:panel.querySelector('[name=download-source]:checked')?.value||'hf'});await refresh();
    }catch(error){toast(w.failed);await refresh();}finally{busy=false;draw();}};
   for(const button of target.querySelectorAll('[data-use]'))button.onclick=async()=>{const id=button.dataset.use,next=id==='qwen3_8b'?'llamacpp':'sakura';provider.value=next;
-   provider.dispatchEvent(new Event('change',{bubbles:true}));model.value=id;model.dispatchEvent(new Event('change',{bubbles:true}));try{await saveCurrent();toast(w.saved);
+   provider.dispatchEvent(new Event('change',{bubbles:true}));model.value=id;showModels(shownNames,shownLocked);model.dispatchEvent(new Event('change',{bubbles:true}));try{await saveCurrent();toast(w.saved);
    }catch{toast(w.failed);}draw();};
  }
  async function saveCurrent(){const values={};for(const field of data.fields.filter(f=>f.scope==='translation')){const input=form.elements.namedItem(field.key);

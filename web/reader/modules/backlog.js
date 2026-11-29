@@ -6,9 +6,9 @@
 // By default the log uses the game's own text font and the translation (Chinese patch) font of the dialogue box.
 (function installBacklog(){
  'use strict';
- if(!document.documentElement||!document.body||!window.__tomoyoChinese){document.addEventListener('DOMContentLoaded',installBacklog,{once:true});return;}
- const b=window.__tomoyoChinese;if(b.backlogInstalled)return;b.backlogInstalled=true;
- const KEY='tomoyo-backlog-session',SETTINGS='tome-log-settings';
+ if(!document.documentElement||!document.body||!window.__megulitChinese){document.addEventListener('DOMContentLoaded',installBacklog,{once:true});return;}
+ const b=window.__megulitChinese;if(b.backlogInstalled)return;b.backlogInstalled=true;
+ const KEY='megulit-backlog-session',SETTINGS='tome-log-settings';
  const DEFAULTS={jpFont:'game',cnFont:'game',jpSize:18,trSize:14.5,lineHeight:1.75,showTr:true,showName:true,showTime:false,compact:false,width:800,height:88,opacity:100,keep:true,max:500,wheel:true,keyL:true};
  /* 2026-11-26 (QQ #1130: plain L is many games' own shortcut) the log has a global key the game does not use; plain L only works
     while the Alt+T menu (or the log) is open. 2026-11-27 that key is chosen with the others on the 热键 page (web/hotkeys.js). */
@@ -29,7 +29,7 @@
  let cfg={...DEFAULTS};try{cfg={...DEFAULTS,...JSON.parse(localStorage.getItem(SETTINGS)||'{}')};}catch{}
  const saveCfg=()=>{try{localStorage.setItem(SETTINGS,JSON.stringify(cfg));}catch{}};
  /* a log key chosen here before 2026-11-27 moves to the hotkeys store once (core/hotkeys.cjs adoptLog keeps a key chosen there) */
- if(typeof cfg.hotkey==='string'){const old=cfg.hotkey;delete cfg.hotkey;saveCfg();if(old!=='Alt+L')try{window.__tomoyoInvoke?.('service',{request:{action:'hotkeys_adopt_log',value:old}})?.catch?.(()=>{});}catch{}}
+ if(typeof cfg.hotkey==='string'){const old=cfg.hotkey;delete cfg.hotkey;saveCfg();if(old!=='Alt+L')try{window.__megulitInvoke?.('service',{request:{action:'hotkeys_adopt_log',value:old}})?.catch?.(()=>{});}catch{}}
  const store=()=>cfg.keep?localStorage:sessionStorage;
  function normalizeTranslation(value){
  return typeof value==='string'?value.replace(/\\r\\n|\\n|<br\s*\/?>/gi,'\n'):value;
@@ -67,16 +67,16 @@
 
  // ── Fonts: the dialogue box's own font variables, unless a font is chosen here ──────────────────────────────────
  const rootVar=n=>getComputedStyle(document.documentElement).getPropertyValue(n).trim();
- // Internal aliases (TomoyoSubahibiCN, ToMeGF-…) stand for a game's font: show its real name (素晴字体) instead.
- const ALIAS=/^(Tomoyo|ToMeGF)/i;
+ // Internal aliases (MeguLitSubahibiCN, ToMeGF-…) stand for a game's font: show its real name (素晴字体) instead.
+ const ALIAS=/^(MeguLitSubahibi|Tomoyo|ToMeGF)/i; // @legacy-tomoyo
  const firstFamily=v=>{const list=String(v||'').split(',').map(f=>f.trim().replace(/^["']|["']$/g,'')).filter(f=>f&&!/^(sans-serif|serif|monospace)$/.test(f));const real=list.filter(f=>!ALIAS.test(f));return real.find(f=>/[^ -]/.test(f))||real[0]||list[0]||'—';};
  const SYSTEM=['Yu Gothic UI','Yu Mincho','Meiryo','MS Gothic','MS Mincho','Noto Sans JP','Noto Serif JP','Microsoft YaHei','SimHei','SimSun','KaiTi','Noto Sans SC'];
  const quote=f=>'"'+String(f).replace(/"/g,'')+'"';
  function fontValue(kind,depth=0){const v=depth>1?'game':kind==='jp'?cfg.jpFont:cfg.cnFont;
-  if(v==='game')return kind==='jp'?'var(--tomoyo-gal-jp-font,"Yu Gothic UI",sans-serif)':'var(--tomoyo-gal-cn-font,"Microsoft YaHei",sans-serif)';
+  if(v==='game')return kind==='jp'?'var(--megulit-gal-jp-font,"Yu Gothic UI",sans-serif)':'var(--megulit-gal-cn-font,"Microsoft YaHei",sans-serif)';
   if(v==='jp'||v==='cn')return fontValue(v,depth+1);return quote(v)+',sans-serif';}
  function fontChoices(){const set=new Set();try{for(const f of document.fonts)if(f.status!=='error'&&!/Symbols Nerd/i.test(f.family)&&!ALIAS.test(f.family.replace(/^["']/,'')))set.add(f.family.replace(/^["']|["']$/g,''));}catch{}for(const f of SYSTEM)set.add(f);
-  for(const v of [rootVar('--tomoyo-gal-jp-font'),rootVar('--tomoyo-gal-cn-font')])for(const f of v.split(','))if(f.trim()&&!/serif|sans-serif|monospace/.test(f)&&!ALIAS.test(f.trim().replace(/^["']/,'')))set.add(f.trim().replace(/^["']|["']$/g,''));return [...set];}
+  for(const v of [rootVar('--megulit-gal-jp-font'),rootVar('--megulit-gal-cn-font')])for(const f of v.split(','))if(f.trim()&&!/serif|sans-serif|monospace/.test(f)&&!ALIAS.test(f.trim().replace(/^["']/,'')))set.add(f.trim().replace(/^["']|["']$/g,''));return [...set];}
  function applyVars(node){if(!node)return;const s=node.style;
   s.setProperty('--log-jp-font',fontValue('jp'));s.setProperty('--log-cn-font',fontValue('cn'));s.setProperty('--log-jp-size',cfg.jpSize+'px');s.setProperty('--log-tr-size',cfg.trSize+'px');s.setProperty('--log-lh',String(cfg.lineHeight));
   s.setProperty('--log-w',cfg.width+'px');s.setProperty('--log-h',cfg.height+'vh');s.setProperty('--log-bg',cfg.opacity+'%');
@@ -84,18 +84,18 @@
 
  const style=document.createElement('style');style.textContent=String.raw`
  .tome-backlog{--log-accent:var(--theme-primary,#e0495a);position:fixed;z-index:2147482500;inset:0;margin:auto;width:min(var(--log-w,800px),var(--log-max-w,calc(100vw - 32px)));height:min(var(--log-h,88vh),calc(100vh - 32px));display:flex;flex-direction:column;box-sizing:border-box;border-radius:18px;border:1px solid color-mix(in srgb,var(--theme-text,#eee) 10%,transparent);background:linear-gradient(180deg,color-mix(in srgb,color-mix(in srgb,var(--theme-surface,#18181b) 92%,var(--log-accent) 8%) var(--log-bg,97%),transparent) 0,color-mix(in srgb,var(--theme-surface,#18181b) var(--log-bg,97%),transparent) 140px);color:var(--theme-text,#e8e9ec);box-shadow:0 24px 70px rgba(0,0,0,.45);font:14px/1.6 "Microsoft YaHei UI","Yu Gothic UI",sans-serif;overflow:hidden;-webkit-app-region:no-drag;pointer-events:auto}
- body.tomoyo-ui-translation .tome-backlog{box-shadow:none} .tome-backlog:focus,.tome-backlog:focus-visible{outline:none!important}
+ body.megulit-ui-translation .tome-backlog{box-shadow:none} .tome-backlog:focus,.tome-backlog:focus-visible{outline:none!important}
  .tome-backlog header{cursor:move;touch-action:none;user-select:none}
  .tome-backlog header :is(input,button){cursor:pointer} .tome-backlog header input{cursor:text}
  .tome-backlog.tome-log-dragging{will-change:transform} .tome-backlog.tome-log-dragging header{cursor:grabbing}
  /* Frosted glass: the bridge's native glass window blurs the game and desktop, but MeguLit's own text is drawn in this
     same page above that window, so it showed sharp through the panel. Blur the page content behind the panel only. */
- html:is([data-tome-log-surface=glass],[data-tome-log-surface=both]) body.tomoyo-ui-translation .tome-backlog{-webkit-backdrop-filter:blur(var(--tome-log-text-blur,16px));backdrop-filter:blur(var(--tome-log-text-blur,16px))}
+ html:is([data-tome-log-surface=glass],[data-tome-log-surface=both]) body.megulit-ui-translation .tome-backlog{-webkit-backdrop-filter:blur(var(--tome-log-text-blur,16px));backdrop-filter:blur(var(--tome-log-text-blur,16px))}
  /* Furigana on past lines, same readings as the current line; drawn by a pseudo element so copying and the lookup
     selection only see the original characters. */
  .tome-log-src[data-ruby]{padding-top:.42em;line-height:max(var(--log-lh,1.75),2.15)}
  .tome-log-rb{position:relative}
- .tome-log-rb::before{content:attr(data-reading);position:absolute;left:50%;bottom:100%;transform:translateX(-50%);margin-bottom:-.28em;white-space:nowrap;font:400 .55em/1 var(--tomoyo-ruby-font,var(--log-jp-font));letter-spacing:0;color:var(--tome-picture-muted,color-mix(in srgb,var(--theme-text,#eee) 78%,transparent));pointer-events:none;user-select:none}
+ .tome-log-rb::before{content:attr(data-reading);position:absolute;left:50%;bottom:100%;transform:translateX(-50%);margin-bottom:-.28em;white-space:nowrap;font:400 .55em/1 var(--megulit-ruby-font,var(--log-jp-font));letter-spacing:0;color:var(--tome-picture-muted,color-mix(in srgb,var(--theme-text,#eee) 78%,transparent));pointer-events:none;user-select:none}
  .tome-backlog[data-open]{will-change:scale,opacity;animation:tome-log-in .22s cubic-bezier(.16,1,.3,1) both} .tome-backlog[data-open][data-shown]{will-change:auto;animation:none}
  .tome-backlog[data-leaving]{pointer-events:none;will-change:scale,opacity;animation:tome-log-out .17s cubic-bezier(.5,0,.75,0) both}
  .tome-backlog[data-open]>*{animation:tome-log-content .3s cubic-bezier(.3,0,.2,1) both}
@@ -133,7 +133,7 @@
  .tome-log-name i{font-style:normal;font-size:11px;line-height:22px;color:var(--tome-picture-muted,color-mix(in srgb,var(--theme-text,#eee) 32%,transparent))}
  .tome-log-body{min-width:0}
  .tome-log-src{font-family:var(--log-jp-font);font-size:var(--log-jp-size,18px);line-height:var(--log-lh,1.75);white-space:pre-wrap;overflow-wrap:anywhere;user-select:text;color:var(--theme-text,#eee)}
- body:has(.tome-backlog[data-open]) .tomoyo-selection-card{z-index:2147482600!important}
+ body:has(.tome-backlog[data-open]) .megulit-selection-card{z-index:2147482600!important}
  .tome-log-tr{margin-top:5px;padding-left:12px;border-left:2px solid color-mix(in srgb,var(--log-accent) 45%,transparent);font-family:var(--log-cn-font);font-size:var(--log-tr-size,14.5px);line-height:calc(var(--log-lh,1.75) - .05);white-space:pre-wrap;overflow-wrap:anywhere;user-select:text;color:var(--tome-picture-muted,color-mix(in srgb,var(--theme-text,#eee) 72%,transparent))}
  :is(.tome-backlog,.tome-log-preview)[data-no-tr] .tome-log-tr{display:none}
  .tome-log-tr[data-missing]{border-left-color:color-mix(in srgb,var(--theme-text,#eee) 14%,transparent);font-size:12px;opacity:.6}
@@ -151,9 +151,9 @@
  .tome-log-hit{background:color-mix(in srgb,var(--log-accent) 35%,transparent);color:inherit;border-radius:3px;padding:0 1px}
  .tome-log-empty{padding:56px 20px;text-align:center;color:var(--theme-textSecondary,#999);font-size:13px}
  .tome-backlog footer{flex:none;padding:8px 24px 12px;font-size:11px;color:var(--tome-picture-muted,color-mix(in srgb,var(--theme-text,#eee) 38%,transparent));border-top:1px solid color-mix(in srgb,var(--theme-text,#eee) 6%,transparent)}
- .tomoyo-menu-header .tome-menu-close{all:unset;position:absolute;right:22px;top:18px;padding:4px 10px;border-radius:8px;border:1px solid color-mix(in srgb,var(--theme-text,#eee) 14%,transparent);font:400 20px/1 Consolas,"Cascadia Mono",monospace;letter-spacing:.08em;color:var(--theme-textSecondary,#aaa);cursor:pointer}
- .tomoyo-menu-header .tome-menu-close:hover,.tomoyo-cn-dialog[data-log-page] .tomoyo-menu-header .tome-menu-close{color:var(--tome-picture-accent,var(--theme-primary,#e0495a));border-color:var(--theme-primary,#e0495a)}
- .tomoyo-menu-header{position:relative}
+ .megulit-menu-header .tome-menu-close{all:unset;position:absolute;right:22px;top:18px;padding:4px 10px;border-radius:8px;border:1px solid color-mix(in srgb,var(--theme-text,#eee) 14%,transparent);font:400 20px/1 Consolas,"Cascadia Mono",monospace;letter-spacing:.08em;color:var(--theme-textSecondary,#aaa);cursor:pointer}
+ .megulit-menu-header .tome-menu-close:hover,.megulit-cn-dialog[data-log-page] .megulit-menu-header .tome-menu-close{color:var(--tome-picture-accent,var(--theme-primary,#e0495a));border-color:var(--theme-primary,#e0495a)}
+ .megulit-menu-header{position:relative}
  .tome-log-settings .tome-log-preview{--log-accent:var(--theme-primary,#e0495a);position:relative;margin:4px 0 14px;color:var(--theme-text,#e8e9ec);border-radius:12px;border:1px solid color-mix(in srgb,var(--theme-text,#eee) 9%,transparent);background:color-mix(in srgb,var(--theme-background,#111) 55%,transparent);overflow:hidden}
  .tome-log-settings .tome-log-preview .tome-log-item{padding-right:14px}
  .tome-log-settings .tome-log-preview .tome-log-actions{display:none}
@@ -176,7 +176,7 @@
  let panel=null,query='',pageSize=20,refresh=0;
  const earlier=()=>({zh:'加载更早的记录',ja:'以前のログを表示',en:'Load older lines'})[window.__tomeI18n?.get?.()||'zh']||'Load older lines';
  function refreshLog(){if(!panel||refresh)return;refresh=requestAnimationFrame(()=>{refresh=0;if(panel)render();});}
- const send=m=>{try{window.__tomoyoTranslateRequest(JSON.stringify(m));}catch{}};
+ const send=m=>{try{window.__megulitTranslateRequest(JSON.stringify(m));}catch{}};
  const svg=d=>'<svg viewBox="0 0 24 24" aria-hidden="true">'+d+'</svg>';
  const ICON={close:'<path d="M6 6l12 12M18 6 6 18"/>',gear:'<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/>',
   copy:'<rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V5a2 2 0 0 1 2-2h8"/>',copyTr:'<path d="M4 5h7M7.5 3v2M5.5 5c.5 3 2.5 5 5 6M10 5c-.5 3-2.5 5.5-5.5 6.5"/><path d="m13 21 4-10 4 10M14.5 17.5h5"/>'};
@@ -211,7 +211,7 @@
  // A dragged log keeps its offset from the game's middle, so it moves with the game window like the reading text.
  const POSITION='tome-log-position';
  let offset={x:0,y:0};try{const o=JSON.parse(localStorage.getItem(POSITION)||'null');if(o&&Number.isFinite(o.x)&&Number.isFinite(o.y))offset={x:o.x,y:o.y};}catch{}
- function gameArea(){const l=document.body.classList.contains('tomoyo-gal-bound')?b.galLayoutInfo?.():null,dpr=Math.max(.5,Number(window.devicePixelRatio)||1);
+ function gameArea(){const l=document.body.classList.contains('megulit-gal-bound')?b.galLayoutInfo?.():null,dpr=Math.max(.5,Number(window.devicePixelRatio)||1);
   if(l&&[l.clientX,l.clientY,l.clientWidth,l.clientHeight].every(Number.isFinite)&&l.clientWidth>0&&l.clientHeight>0)return {x:l.clientX/dpr,y:l.clientY/dpr,width:l.clientWidth/dpr,height:l.clientHeight/dpr};
   return {x:0,y:0,width:innerWidth,height:innerHeight};}
  const fit=(x,y,w,h)=>({x:Math.round(Math.max(4,Math.min(Math.max(4,innerWidth-w-4),x))),y:Math.round(Math.max(4,Math.min(Math.max(4,innerHeight-h-4),y)))});
@@ -229,7 +229,7 @@
    const move=e=>{last=e.getCoalescedEvents?.().at(-1)||e;if(!frame)frame=requestAnimationFrame(paint);};
    const up=()=>{header.removeEventListener('pointermove',move);header.removeEventListener('pointerup',up);header.removeEventListener('pointercancel',up);if(frame){cancelAnimationFrame(frame);paint();}
     node.style.removeProperty('transform');node.style.left=pos.x+'px';node.style.top=pos.y+'px';node.classList.remove('tome-menu-dragging','tome-log-dragging');
-    const a=gameArea();offset={x:Math.round(pos.x+w/2-(a.x+a.width/2)),y:Math.round(pos.y+h/2-(a.y+a.height/2))};try{localStorage.setItem(POSITION,JSON.stringify(offset));}catch{}requestAnimationFrame(()=>window.__tomoyoHitRegionsRefresh?.(true));};
+    const a=gameArea();offset={x:Math.round(pos.x+w/2-(a.x+a.width/2)),y:Math.round(pos.y+h/2-(a.y+a.height/2))};try{localStorage.setItem(POSITION,JSON.stringify(offset));}catch{}requestAnimationFrame(()=>window.__megulitHitRegionsRefresh?.(true));};
    header.addEventListener('pointermove',move);header.addEventListener('pointerup',up);header.addEventListener('pointercancel',up);});
   // Double-click on the header: back to the middle of the game window.
   header.addEventListener('dblclick',e=>{if(e.target.closest('button,input'))return;offset={x:0,y:0};try{localStorage.removeItem(POSITION);}catch{}placePanel(node);});}
@@ -243,7 +243,7 @@
   if(atEnd||!panel.dataset.rendered||query){list.scrollTop=list.scrollHeight;panel.dataset.rendered='1';}
   watchRuby(list);
  }
- function menuOpen(){return !!document.querySelector('.tomoyo-cn-dialog[open]');}
+ function menuOpen(){return !!document.querySelector('.megulit-cn-dialog[open]');}
  function open(){
   if(panel)return;for(const ghost of document.querySelectorAll('.tome-backlog[data-leaving]'))ghost.remove();query='';pageSize=20;
   panel=document.createElement('section');panel.className='tome-backlog';panel.dataset.noI18n='';panel.setAttribute('role','dialog');panel.setAttribute('aria-modal','false');panel.tabIndex=-1;
@@ -260,7 +260,7 @@
  // transform and left it there). On animationend (or 400 ms) the panel drops the animation and any inline transform.
  function settle(node){let done=false;const end=()=>{if(done||panel!==node)return;done=true;node.removeEventListener('animationend',onEnd);
    if(!node.classList.contains('tome-log-dragging'))for(const k of ['transform','scale','translate','rotate'])node.style.removeProperty(k);
-   node.setAttribute('data-shown','');window.__tomoyoHitRegionsRefresh?.(true);};
+   node.setAttribute('data-shown','');window.__megulitHitRegionsRefresh?.(true);};
   const onEnd=e=>{if(e.target===node)end();};node.addEventListener('animationend',onEnd);setTimeout(end,400);}
  function close(){if(!panel)return;const old=panel;panel=null;rubyObserver?.disconnect();rubyObserver=null;old.removeAttribute('data-open');old.setAttribute('data-leaving','');let gone=false;const finish=()=>{if(gone)return;gone=true;old.remove();if(!panel&&!menuOpen())send({type:'galMenu',open:false});};old.addEventListener('animationend',e=>{if(e.target===old)finish();});setTimeout(finish,320);}
  b.openBacklog=open;b.closeBacklog=close;b.toggleBacklog=()=>panel?close():open();
@@ -268,36 +268,36 @@
  // Wrapped again on open in case gal.js installed its handler after this script.
  function followLayout(){const layout=b.galLayout;if(typeof layout!=='function'||layout.logFollows)return;const wrapped=l=>{const r=layout(l);placePanel();return r;};wrapped.logFollows=true;b.galLayout=wrapped;}
  followLayout();addEventListener('resize',()=>placePanel());
- // Wheel up over the line opens the log (Tomoyo's own wheel history only flips the Japanese line, without translation).
+ // Wheel up over the line opens the log (MeguLit's own wheel history only flips the Japanese line, without translation).
  // While the log is open it scrolls the wheel that lands on it or on the game/text (momentum never falls through), but
  // never one over another panel: with the Alt+T menu open beside it, the menu has to scroll under the pointer.
- const OTHER_PANELS='.tomoyo-cn-dialog,.tomoyo-selection-card,.lookup-tooltip,.mg-select-pop,.tome-color-panel';
+ const OTHER_PANELS='.megulit-cn-dialog,.megulit-selection-card,.lookup-tooltip,.mg-select-pop,.tome-color-panel';
  /* 2026-11-26 (QQ #1130): in translation mode the bridge holds the real wheel and asks the page whose it is (interaction.js
     __megulitResolveWheel). 'all': the open log scrolls it; 'up': an upward wheel opens the log (a downward one stays the game's). */
- b.backlogWheelTarget=target=>{if(panel)return !target?.closest?.('.tome-backlog')&&target?.closest?.(OTHER_PANELS)?'':'all';if(!cfg.wheel)return '';const win=target?.closest?.('.sentence-window');return win&&!target.closest('.lookup-tooltip,.tomoyo-selection-card,.tomoyo-cn-dialog')?'up':'';};
- document.addEventListener('wheel',e=>{if(panel){if(!e.target?.closest?.('.tome-backlog')&&e.target?.closest?.(OTHER_PANELS))return;e.preventDefault();e.stopImmediatePropagation();const list=panel.querySelector('.tome-log-list');list.scrollTop+=e.deltaY*(e.deltaMode===1?24:e.deltaMode===2?list.clientHeight:1);return;}if(!cfg.wheel||e.deltaY>=0||e.ctrlKey)return;const win=e.target?.closest?.('.sentence-window');if(!win||e.target.closest('.lookup-tooltip,.tomoyo-selection-card,.tomoyo-cn-dialog'))return;e.preventDefault();e.stopImmediatePropagation();open();},{capture:true,passive:false});
+ b.backlogWheelTarget=target=>{if(panel)return !target?.closest?.('.tome-backlog')&&target?.closest?.(OTHER_PANELS)?'':'all';if(!cfg.wheel)return '';const win=target?.closest?.('.sentence-window');return win&&!target.closest('.lookup-tooltip,.megulit-selection-card,.megulit-cn-dialog')?'up':'';};
+ document.addEventListener('wheel',e=>{if(panel){if(!e.target?.closest?.('.tome-backlog')&&e.target?.closest?.(OTHER_PANELS))return;e.preventDefault();e.stopImmediatePropagation();const list=panel.querySelector('.tome-log-list');list.scrollTop+=e.deltaY*(e.deltaMode===1?24:e.deltaMode===2?list.clientHeight:1);return;}if(!cfg.wheel||e.deltaY>=0||e.ctrlKey)return;const win=e.target?.closest?.('.sentence-window');if(!win||e.target.closest('.lookup-tooltip,.megulit-selection-card,.megulit-cn-dialog'))return;e.preventDefault();e.stopImmediatePropagation();open();},{capture:true,passive:false});
  document.addEventListener('keydown',e=>{if(e.key==='Escape'&&panel){if(e.target?.closest?.('.tome-log-search input')&&e.target.value){e.target.value='';query='';render();e.preventDefault();e.stopImmediatePropagation();return;}e.preventDefault();e.stopImmediatePropagation();close();return;}
-  if(cfg.keyL&&(panel||menuOpen())&&!e.altKey&&!e.ctrlKey&&!e.metaKey&&!e.repeat&&(e.key==='l'||e.key==='L')&&!e.target?.closest?.('input,textarea,select,[contenteditable]')&&document.body.classList.contains('tomoyo-ui-translation')){e.preventDefault();b.toggleBacklog();}},true);
+  if(cfg.keyL&&(panel||menuOpen())&&!e.altKey&&!e.ctrlKey&&!e.metaKey&&!e.repeat&&(e.key==='l'||e.key==='L')&&!e.target?.closest?.('input,textarea,select,[contenteditable]')&&document.body.classList.contains('megulit-ui-translation')){e.preventDefault();b.toggleBacklog();}},true);
 
  // ── The 记录 page of the Alt+T menu: preview and every LOG option ───────────────────────────────────────────────
- function openSettings(){if(!menuOpen())b.openSettings?.();let n=0;const go=()=>{const tab=document.querySelector('.tomoyo-cn-dialog[open] [data-menu-key=log]');if(tab){tab.click();return;}if(++n<40)setTimeout(go,50);};go();}
+ function openSettings(){if(!menuOpen())b.openSettings?.();let n=0;const go=()=>{const tab=document.querySelector('.megulit-cn-dialog[open] [data-menu-key=log]');if(tab){tab.click();return;}if(++n<40)setTimeout(go,50);};go();}
  b.openBacklogSettings=openSettings;
  function settingsPage(host){
   const el=(tag,cls,text)=>{const x=document.createElement(tag);if(cls)x.className=cls;if(text!=null)x.textContent=text;return x;};
   const box=el('section','tome-log-settings');box.dataset.noI18n='';const h=el('h4',null,t('page'));const note=el('small',null,t('pageNote'));
-  const openBtn=el('button','tome-log-open-big');openBtn.type='button';openBtn.innerHTML=svg('<path d="M5 4h11l3 3v13H5z"/><path d="M8.5 9h7M8.5 12.5h7M8.5 16h4.5"/>');openBtn.append(t('open'));openBtn.onclick=()=>{b.closeSettingsMenu?.();const d=document.querySelector('.tomoyo-cn-dialog[open]');d?.dispatchEvent(new Event('cancel',{cancelable:true}));setTimeout(open,200);};
+  const openBtn=el('button','tome-log-open-big');openBtn.type='button';openBtn.innerHTML=svg('<path d="M5 4h11l3 3v13H5z"/><path d="M8.5 9h7M8.5 12.5h7M8.5 16h4.5"/>');openBtn.append(t('open'));openBtn.onclick=()=>{b.closeSettingsMenu?.();const d=document.querySelector('.megulit-cn-dialog[open]');d?.dispatchEvent(new Event('cancel',{cancelable:true}));setTimeout(open,200);};
   const preview=el('div','tome-log-preview');
   const pv=el('div','tome-log-list');pv.style.cssText='border-top:0;mask-image:none;overflow:visible;padding:6px';preview.append(pv);
   const drawPreview=()=>{applyVars(preview);pv.replaceChildren(item({src:t('sampleName')+'\n'+t('sampleSrc'),tr:t('sampleTr'),at:Date.now()-60000},false,true),item({src:t('sampleSrc2'),tr:t('sampleTr2'),at:Date.now()},true,true));};
   const changed=()=>{saveCfg();drawPreview();if(panel)render();};
-  const fontSelect=kind=>{const s=el('select');const cur=firstFamily(rootVar(kind==='jp'?'--tomoyo-gal-jp-font':'--tomoyo-gal-cn-font'));
+  const fontSelect=kind=>{const s=el('select');const cur=firstFamily(rootVar(kind==='jp'?'--megulit-gal-jp-font':'--megulit-gal-cn-font'));
    s.add(new Option((kind==='jp'?t('followGame'):t('followCn'))+'（'+t('current',{f:cur})+'）','game'));s.add(new Option(t('followJp'),kind==='jp'?'cn':'jp'));
    if(kind==='jp')s.options[1].text=t('followCn');for(const f of fontChoices())s.add(new Option(f,f));const v=kind==='jp'?cfg.jpFont:cfg.cnFont;if(![...s.options].some(o=>o.value===v))s.add(new Option(v,v));s.value=v;
    s.onchange=()=>{if(kind==='jp')cfg.jpFont=s.value;else cfg.cnFont=s.value;changed();};return s;};
   const row=(label,control,extra)=>{const r=el('label','tome-log-row');r.append(el('span',null,label),control);if(extra)r.append(extra);return r;};
   const range=(key,min,max,step,fmt)=>{const i=el('input');i.type='range';i.min=min;i.max=max;i.step=step;i.value=cfg[key];const o=el('output');const show=()=>{o.textContent=fmt(Number(i.value));};show();i.oninput=()=>{cfg[key]=Number(i.value);show();changed();};return [i,o];};
   const toggle=(key,label)=>{const l=el('label');const c=el('input');c.type='checkbox';c.checked=!!cfg[key];c.onchange=()=>{cfg[key]=c.checked;if(key==='keep')persist();changed();};l.append(c,label);return l;};
-  const hotkey=el('button','tome-log-hotkey');hotkey.type='button';hotkey.dataset.noI18n='';const H=window.MeguHotkeys;hotkey.textContent=(H?H.display('log'):'Alt+L')+' · '+t('hotkeyWhere');hotkey.onclick=e=>{e.preventDefault();document.querySelector('.tomoyo-cn-dialog [data-menu-key=hotkeys]')?.click();};
+  const hotkey=el('button','tome-log-hotkey');hotkey.type='button';hotkey.dataset.noI18n='';const H=window.MeguHotkeys;hotkey.textContent=(H?H.display('log'):'Alt+L')+' · '+t('hotkeyWhere');hotkey.onclick=e=>{e.preventDefault();document.querySelector('.megulit-cn-dialog [data-menu-key=hotkeys]')?.click();};
   const toggles=(...items)=>{const g=el('div','tome-log-toggles');g.append(...items);return g;};
   const [jpSize,jpOut]=range('jpSize',12,30,.5,v=>v+'px'),[trSize,trOut]=range('trSize',10,26,.5,v=>v+'px'),[lh,lhOut]=range('lineHeight',1.3,2.4,.05,v=>v.toFixed(2));
   const [width,wOut]=range('width',520,1400,10,v=>v+'px'),[height,hOut]=range('height',40,100,1,v=>v+'%'),[opacity,oOut]=range('opacity',50,100,1,v=>v+'%');
@@ -314,12 +314,12 @@
   host.replaceChildren(box);drawPreview();
  }
  // A LOG button in the Alt+T menu header opens this page; the page is (re)built whenever the menu is.
- function decorate(){const dialog=document.querySelector('.tomoyo-cn-dialog:not([data-leaving])');if(!dialog)return;const header=dialog.querySelector('.tomoyo-menu-header');
+ function decorate(){const dialog=document.querySelector('.megulit-cn-dialog:not([data-leaving])');if(!dialog)return;const header=dialog.querySelector('.megulit-menu-header');
   if(header&&!header.querySelector('.tome-menu-close')){const btn=document.createElement('button');btn.type='button';btn.className='tome-menu-close';btn.dataset.noI18n='';btn.textContent='×';btn.title=t('close');btn.setAttribute('aria-label',t('close'));btn.onclick=e=>{e.stopPropagation();dialog.dispatchEvent(new Event('cancel',{cancelable:true}));};header.append(btn);}
   const host=dialog.querySelector('[data-menu-category=log]');if(host&&!host.querySelector('.tome-log-settings'))settingsPage(host);
   const tab=dialog.querySelector('[data-menu-key=log]');dialog.toggleAttribute('data-log-page',tab?.getAttribute('aria-selected')==='true');}
  new MutationObserver(decorate).observe(document.body,{childList:true,subtree:true,attributes:true,attributeFilter:['aria-selected']});decorate();
- addEventListener('tome-language-change',()=>{render();const host=document.querySelector('.tomoyo-cn-dialog[open] [data-menu-category=log]');if(host)settingsPage(host);});
- window.MeguHotkeys?.onChange(()=>{const host=document.querySelector('.tomoyo-cn-dialog[open] [data-menu-category=log]');if(host)settingsPage(host);});
+ addEventListener('tome-language-change',()=>{render();const host=document.querySelector('.megulit-cn-dialog[open] [data-menu-category=log]');if(host)settingsPage(host);});
+ window.MeguHotkeys?.onChange(()=>{const host=document.querySelector('.megulit-cn-dialog[open] [data-menu-category=log]');if(host)settingsPage(host);});
  const status=b.galStatus;if(status)b.galStatus=m=>{status(m);if(m?.type==='backlogHotkey')b.toggleBacklog();if(m?.interfaceMode&&panel&&m.type==='interfaceMode')close();};
 })();

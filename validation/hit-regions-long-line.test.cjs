@@ -12,11 +12,11 @@ function page(tokens, costPerToken) {
   const node = i => ({ closest: () => null, matches: () => false, classList: { contains: () => false }, parentElement: null,
     getClientRects: () => { now += costPerToken; const x = (i % 40) * 20, y = Math.floor(i / 40) * 24; return [{ left: x, top: y, right: x + 20, bottom: y + 20, width: 20, height: 20 }]; } });
   const nodes = Array.from({ length: tokens }, (_, i) => node(i));
-  const document = { documentElement: {}, body: { classList: { contains: c => c === 'tomoyo-gal-bound' }, append() {}, appendChild() {} },
+  const document = { documentElement: {}, body: { classList: { contains: c => c === 'megulit-gal-bound' }, append() {}, appendChild() {} },
     querySelector: () => null,
     querySelectorAll: sel => { if (sel.includes('.char-token') && sel.includes('.sentence-placeholder')) { reports++; return nodes; } return []; },
     createElement: () => ({ setAttribute() {}, style: {}, remove() {}, isConnected: false }), addEventListener() {} };
-  const window = { __tomoyoTranslateRequest: p => sent.push(p) };
+  const window = { __megulitTranslateRequest: p => sent.push(p) };
   vm.runInNewContext(SOURCE, { window, document, devicePixelRatio: 1, innerWidth: 1920, innerHeight: 1080, Date, JSON, Math, Number, Map, WeakSet,
     performance: { now: () => now }, queueMicrotask: fn => micro.push(fn), setTimeout: (fn, ms) => { timers.push({ at: now + ms, fn }); return timers.length; },
     requestAnimationFrame: () => 0, getComputedStyle: () => ({ display: 'inline', visibility: 'visible', opacity: '1', fontSize: '24px', getPropertyValue: () => '' }),

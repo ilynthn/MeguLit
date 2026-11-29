@@ -191,9 +191,13 @@ Anki 需要自己安装 Anki 和 AnkiConnect，MeguLit 可以一键装好 AnkiCo
 
 每天一份：**Galgame** 新闻、**动画漫画**和**轻小说**三个分类，右边是从日本搜索趋势里挑出的 20 个每日热词，点一个词直接看释义和例句，也能做成 Anki 卡片
 
+<img src="docs/images/readme/daily.jpg" width="100%" alt="日报：Galgame 新闻和今日热词">
+
 ### 社区
 
 登录账号后可以参与：**作品榜**有三张，按作品排名；**每周热词**和新收录单词只算实词；**交流**里可以发帖、回帖，也能提交「适配请求」。不登录也能看
+
+<img src="docs/images/readme/community.jpg" width="100%" alt="社区：阅读榜（其他玩家的名字已模糊）">
 
 ### 传火碑
 

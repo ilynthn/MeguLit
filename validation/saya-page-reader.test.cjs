@@ -27,18 +27,18 @@ test('legacy Saya OCR keeps one translation inside the moved 800x600 game client
    }};
   });
   await page.goto('http://reader.test/reader/index.html');
-  await page.waitForFunction(() => window.__tomoyoChinese?.hookReader);
+  await page.waitForFunction(() => window.__megulitChinese?.hookReader);
   const source = 'もちろん、否定したいのは山々だが――僕はもう、とうに抵抗を諦めていた。';
   const translation = '我当然很想否认，可我早已放弃了抵抗。'.repeat(6);
   const measure = async (x,y) => {
    await page.evaluate(({x,y}) => {
-    window.__tomoyoChinese.galLayout({clientX:x,clientY:y,clientWidth:800,clientHeight:600,
+    window.__megulitChinese.galLayout({clientX:x,clientY:y,clientWidth:800,clientHeight:600,
      readerX:x+120,readerY:y+43,readerWidth:739,readerHeight:360});
    }, {x,y});
-   const reader = page.locator('.tomoyo-hook-reader');
+   const reader = page.locator('.megulit-hook-reader');
    assert.equal(await reader.locator('.sentence-text').isVisible(), false);
-   const output = reader.locator('.tomoyo-cn-output');
-   await page.waitForFunction(t => document.querySelector('.tomoyo-hook-reader .tomoyo-cn-output')?.textContent === t, translation);
+   const output = reader.locator('.megulit-cn-output');
+   await page.waitForFunction(t => document.querySelector('.megulit-hook-reader .megulit-cn-output')?.textContent === t, translation);
    const bounds = await output.evaluate(n => {
     const r = document.createRange(); r.selectNodeContents(n);
     return [...r.getClientRects()].filter(b => b.width > 0).map(b => [b.left,b.top,b.right,b.bottom]);
@@ -47,18 +47,18 @@ test('legacy Saya OCR keeps one translation inside the moved 800x600 game client
    for (const [l,t,r,b] of bounds) assert.ok(l>=x && r<=x+800 && t>=y && b<=y+600, JSON.stringify({x,y,l,t,r,b}));
   };
   await page.evaluate(source => {
-   const b = window.__tomoyoChinese;
+   const b = window.__megulitChinese;
    b.galStatus({bound:true,coverEnabled:true,interfaceMode:'translation'});
    b.galStatus({hookSource:source,hookSequence:29,hookActive:true,hookSourceOrigin:'ocr',hookSourceEngine:'saya-page-ocr'});
   }, source);
   await page.waitForFunction(t => window.requests.some(m => m.text===t && m.id), source);
   await page.evaluate(({source,translation}) => {
    const req = window.requests.findLast(m => m.text===source && m.id);
-   window.__tomoyoChinese.deliver(req.id,translation);
+   window.__megulitChinese.deliver(req.id,translation);
   }, {source,translation});
   await measure(261,328);
   await measure(490,109);
-  await page.evaluate(source => window.__tomoyoChinese.galStatus({hookSource:source,hookSequence:30,hookSourceOrigin:'live',hookSourceEngine:''}), source);
+  await page.evaluate(source => window.__megulitChinese.galStatus({hookSource:source,hookSequence:30,hookSourceOrigin:'live',hookSourceEngine:''}), source);
   assert.equal(await page.locator('body.megulit-saya-page').count(),0);
  } finally { await browser.close(); }
 });

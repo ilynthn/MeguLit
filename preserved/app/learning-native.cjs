@@ -45,7 +45,7 @@ class LocalLearning{
   if(this.closed)throw Error('本地辞书已关闭');
   if(this.installing)await this.installing.catch(()=>{});
   if(!this.installed())await this.install();if(this.worker)return;
-  const child=spawn(this.python(),[path.join(__dirname,'reading-worker.py')],{windowsHide:true,cwd:__dirname,env:{...process.env,TOMOYO_READING_RUNTIME:this.runtimeFolder()},stdio:['pipe','pipe','pipe']});this.worker=child;
+  const child=spawn(this.python(),[path.join(__dirname,'reading-worker.py')],{windowsHide:true,cwd:__dirname,env:{...process.env,MEGULIT_READING_RUNTIME:this.runtimeFolder()},stdio:['pipe','pipe','pipe']});this.worker=child;
   child.stdin.on('error',()=>{});child.stderr.on('data',()=>{});
   const fail=()=>{if(this.worker===child)this.worker=null;for(const p of this.pending.values()){clearTimeout(p.timer);p.reject(Error('Sudachi 本地组件无法运行，请在设置中重新安装'));}this.pending.clear();};
   child.on('error',fail);child.on('exit',fail);

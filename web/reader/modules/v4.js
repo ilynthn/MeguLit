@@ -1,12 +1,12 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 (function installV4(){
- 'use strict';if(!document.documentElement||!window.__tomoyoChinese){document.addEventListener('DOMContentLoaded',installV4,{once:true});return;}const b=window.__tomoyoChinese;
+ 'use strict';if(!document.documentElement||!window.__megulitChinese){document.addEventListener('DOMContentLoaded',installV4,{once:true});return;}const b=window.__megulitChinese;
   if(b.v4)return;b.v4=true;let serial=0,config={},configVersion=0,currentAudio;const pending=new Map(),panelSyncs=new Set();
  function applyConfig(next){config={...config,...next};
   if(currentAudio&&typeof config.aivisVolume==='number'&&Number.isFinite(config.aivisVolume))currentAudio.volume=Math.max(0,Math.min(1,config.aivisVolume));
   for(const sync of [...panelSyncs])sync();}
  b.restoreV4Config=next=>{if(!next||typeof next!=='object'||Array.isArray(next))return;configVersion++;applyConfig(next);};
- const send=m=>window.__tomoyoTranslateRequest(JSON.stringify(m));
+ const send=m=>window.__megulitTranslateRequest(JSON.stringify(m));
  const request=(action,args={},timeout=240000)=>new Promise((resolve,reject)=>{const id=++serial,timer=setTimeout(()=>{pending.delete(id);reject(Error('服务等待超时，请检查组件状态'));
   },timeout);pending.set(id,{resolve,reject,timer});send({type:'v4',id,action,args});});
  b.v4Request=request; // shared with library.js
@@ -22,17 +22,17 @@
   svg.append(c);}return svg;}
  /* E270 (user: one word could be sent to Anki again and again): words already sent from a sentence, this session */
  let autoSpoken={key:'',at:0};const minedKeys=new Set();
- b.decorateWordActions=(card,args,result,opts={})=>{if(!card||!args)return;card.querySelector('.tomoyo-v4-actions')?.remove();const box=el('div'),status=el('small'),
-  pitch=el('div'),audio=button('🔊',()=>act('speak')),anki=button('＋ Anki',()=>{if(!ankiBusy&&!minedKeys.has(minedKey()))act('anki');});box.className='tomoyo-v4-actions';
+ b.decorateWordActions=(card,args,result,opts={})=>{if(!card||!args)return;card.querySelector('.megulit-v4-actions')?.remove();const box=el('div'),status=el('small'),
+  pitch=el('div'),audio=button('🔊',()=>act('speak')),anki=button('＋ Anki',()=>{if(!ankiBusy&&!minedKeys.has(minedKey()))act('anki');});box.className='megulit-v4-actions';
   let ankiBusy=false;const minedKey=()=>[args.text,args.start,args.end,args.entryId||''].join('|'),markMined=()=>{anki.dataset.state='done';anki.dataset.mgIcon='1';anki.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg><span>已加入</span>';anki.title='这个词已从这句加入 Anki';
   };if(minedKeys.has(minedKey())){anki.disabled=true;markMined();}audio.setAttribute('aria-label','朗读当前词');audio.title='使用 AivisSpeech 朗读当前词';pitch.hidden=true;
-  pitch.className='tomoyo-pitch-choices';pitch.setAttribute('role','radiogroup');pitch.setAttribute('aria-label','选择音调');let pitchValue;anki.className='tomoyo-anki-button';
-  audio.className='tomoyo-speak-button';box.append(audio,pitch,anki);const keep=b.savedSentences;let keepButton=null;if(keep){/* 收藏句子 on every lookup card (user 2026-11-13: a click-lookup card had no button): the whole line the word sits in */keepButton=button('',
+  pitch.className='megulit-pitch-choices';pitch.setAttribute('role','radiogroup');pitch.setAttribute('aria-label','选择音调');let pitchValue;anki.className='megulit-anki-button';
+  audio.className='megulit-speak-button';box.append(audio,pitch,anki);const keep=b.savedSentences;let keepButton=null;if(keep){/* 收藏句子 on every lookup card (user 2026-11-13: a click-lookup card had no button): the whole line the word sits in */keepButton=button('',
   async()=>{const s=keep.t();keepButton.disabled=true;try{if(keep.isSaved(args.text)===true){await keep.remove(args.text);status.textContent=s.removed;}else{await keep.save(args.text);
-  }}catch(e){status.textContent=s.failed+e.message;}finally{if(alive())keepButton.disabled=false;paintKeep();}});keepButton.className='tomoyo-save-sentence-button';
+  }}catch(e){status.textContent=s.failed+e.message;}finally{if(alive())keepButton.disabled=false;paintKeep();}});keepButton.className='megulit-save-sentence-button';
   box.append(keepButton);keep.state(args.text).catch(()=>{}).finally(paintKeep);const off=keep.onChange(()=>{if(!alive()){off();return;}if(keep.isSaved(args.text)===undefined)keep.state(args.text).catch(()=>{
   });paintKeep();});}function paintKeep(){if(!keepButton)return;const s=keep.t(),on=keep.isSaved(args.text)===true;keepButton.textContent=on?s.saved:s.save;keepButton.title=on?s.savedTitle:s.saveTitle;
-  keepButton.setAttribute('aria-pressed',String(on));keepButton.classList.toggle('tomoyo-sentence-saved',on);}paintKeep();
+  keepButton.setAttribute('aria-pressed',String(on));keepButton.classList.toggle('megulit-sentence-saved',on);}paintKeep();
   let mark=null;
   if(args.sentenceMark){const labels=({
    ja:['この文に問題がある','端末に記録しました。診断を送ると添付されます','記録できませんでした。文をもう一度選んでください'],
@@ -40,23 +40,23 @@
   })[document.documentElement.lang?.slice(0,2)]||['这句有问题','已在本机标记，提交诊断时会附上','标记失败，请重新点读这一句'];
   mark=button(labels[0],async()=>{mark.disabled=true;try{
     await request('markSentence',args.sentenceMark);status.textContent=labels[1];
-   }catch{status.textContent=labels[2];mark.disabled=false;}});mark.className='tomoyo-mark-sentence';}
+   }catch{status.textContent=labels[2];mark.disabled=false;}});mark.className='megulit-mark-sentence';}
   box.append(status);card.querySelector('footer').before(box);
   // Put the speaker inline before the headword (or the selected phrase) so it can never overlap the text.
   // Compact card top: the action buttons, Anki and close share one slim bar; source, feedback and status go to a quiet
   // line at the bottom. The pitch chips (only when a choice is needed) stay where they were.
-  {const header=card.querySelector('header'),footer=card.querySelector('footer');if(header&&footer){let bar=header.querySelector('.tomoyo-card-bar');if(!bar){bar=el('div');
-   bar.className='tomoyo-card-bar';const label=header.firstElementChild&&header.firstElementChild.tagName!=='BUTTON'?header.firstElementChild:null;header.prepend(bar);
-   for(const n of [...footer.children])bar.append(n);footer.classList.add('tomoyo-footer-empty');const meta=el('div');meta.className='tomoyo-card-meta';if(label){
-   if(label.textContent.trim())meta.append(el('span',label.textContent));label.remove();}const origin=card.querySelector('.tomoyo-translation-origin');if(origin)meta.append(origin);card.append(meta);}
-   bar.querySelector('.tomoyo-anki-button')?.remove();bar.querySelector('.tomoyo-save-sentence-button')?.remove();/* 收藏句子 sits beside + Anki (user 2026-11-13: same level) */if(keepButton)bar.append(keepButton);bar.append(anki);const meta=card.querySelector('.tomoyo-card-meta');meta?.querySelector('.tomoyo-mark-sentence')?.remove();
-    if(mark&&meta){const origin=meta.querySelector('.tomoyo-translation-origin');origin?origin.after(mark):meta.prepend(mark);}else if(mark)box.append(mark);meta?.querySelector('.tomoyo-v4-status')?.remove();
-    status.classList.add('tomoyo-v4-status');const existingHint=meta?.querySelector('.megulit-autospeak-hint');existingHint?existingHint.before(status):meta?.append(status);}else if(mark)box.append(mark);}
-  const phraseTitle=card.querySelector('.tomoyo-selected-phrase'),headWord=card.querySelector('.tomoyo-word-heading strong');
-  if(phraseTitle){phraseTitle.classList.add('tomoyo-speak-row');phraseTitle.prepend(audio);}
-  else if(headWord){const row=el('span');row.className='tomoyo-speak-row';headWord.replaceWith(row);row.append(audio,headWord);}const entryId=result?.entries?.[0]?.id,
+  {const header=card.querySelector('header'),footer=card.querySelector('footer');if(header&&footer){let bar=header.querySelector('.megulit-card-bar');if(!bar){bar=el('div');
+   bar.className='megulit-card-bar';const label=header.firstElementChild&&header.firstElementChild.tagName!=='BUTTON'?header.firstElementChild:null;header.prepend(bar);
+   for(const n of [...footer.children])bar.append(n);footer.classList.add('megulit-footer-empty');const meta=el('div');meta.className='megulit-card-meta';if(label){
+   if(label.textContent.trim())meta.append(el('span',label.textContent));label.remove();}const origin=card.querySelector('.megulit-translation-origin');if(origin)meta.append(origin);card.append(meta);}
+   bar.querySelector('.megulit-anki-button')?.remove();bar.querySelector('.megulit-save-sentence-button')?.remove();/* 收藏句子 sits beside + Anki (user 2026-11-13: same level) */if(keepButton)bar.append(keepButton);bar.append(anki);const meta=card.querySelector('.megulit-card-meta');meta?.querySelector('.megulit-mark-sentence')?.remove();
+    if(mark&&meta){const origin=meta.querySelector('.megulit-translation-origin');origin?origin.after(mark):meta.prepend(mark);}else if(mark)box.append(mark);meta?.querySelector('.megulit-v4-status')?.remove();
+    status.classList.add('megulit-v4-status');const existingHint=meta?.querySelector('.megulit-autospeak-hint');existingHint?existingHint.before(status):meta?.append(status);}else if(mark)box.append(mark);}
+  const phraseTitle=card.querySelector('.megulit-selected-phrase'),headWord=card.querySelector('.megulit-word-heading strong');
+  if(phraseTitle){phraseTitle.classList.add('megulit-speak-row');phraseTitle.prepend(audio);}
+  else if(headWord){const row=el('span');row.className='megulit-speak-row';headWord.replaceWith(row);row.append(audio,headWord);}const entryId=result?.entries?.[0]?.id,
    scope={...args,entryId};let word;
-  const alive=()=>box.isConnected&&card.querySelector('.tomoyo-v4-actions')===box;
+  const alive=()=>box.isConnected&&card.querySelector('.megulit-v4-actions')===box;
   /* Auto read-aloud (user, 2026-11-09: people expected a looked-up or selected word to be spoken). Off by default
      since the voice engine is optional; the speaker's tooltip, and for the first few cards a quiet line in the card
      meta, say where to turn it on. The same word is not spoken twice when the card redraws. */
@@ -64,7 +64,7 @@
   if(config.aivisAutoSpeak){const key=[args.text,args.start,args.end].join('|'),now=Date.now();if(key!==autoSpoken.key||now-autoSpoken.at>1500){autoSpoken={key,
    at:now};setTimeout(()=>{if(alive()&&!audio.disabled)act('speak');},0);}}
   else{let seen=0;try{seen=Number(localStorage.getItem('megulit-autospeak-hint'))||0;}catch{}if(seen<3){try{localStorage.setItem('megulit-autospeak-hint',String(seen+1));
-   }catch{}const hint=el('small','Alt+T → 语音 可开启自动朗读');hint.className='megulit-autospeak-hint';card.querySelector('.tomoyo-card-meta')?.append(hint);}}
+   }catch{}const hint=el('small','Alt+T → 语音 可开启自动朗读');hint.className='megulit-autospeak-hint';card.querySelector('.megulit-card-meta')?.append(hint);}}
   /* #115 (user: + Anki made the lookup card flash): the picture is taken as the card opens, before it is drawn, so + Anki
      needs no capture later. The card is never hidden for it (the picture is the game window alone). */
   b.precaptureReader=()=>{if(config.ankiGameMedia===false)return null;const at=Date.now();return captureReader().then(id=>id?{id,at}:null).catch(()=>null);};
@@ -98,28 +98,28 @@
  };
  const oldStatus=b.galStatus;b.galStatus=m=>{oldStatus?.(m);if(m.hookSource!==undefined&&typeof m.hookSource==='string'){b.hookSourceText=m.hookSource;/* 2026-11-20 core/page-text.cjs: characters of the shown sentence the game drew before this line */b.hookSourceContinues=Number(m.hookSourceContinues)||0;}if(m.type==='dialogCalibration')for(const node of document.querySelectorAll('[data-v4-calibration]'))node.textContent=m.message;
   if(typeof m.hookSequence==='number')b.hookSequence=m.hookSequence;for(const k of ['processAttached','streamSelected','receivedText','replacementState','hookRecovering'])if(m[k]!==undefined)b[k]=m[k];
-  if(typeof m.dialogVisible==='boolean'){document.body.classList.toggle('tomoyo-dialog-hidden',!m.dialogVisible);if(!m.dialogVisible)b.closeLocalSelection?.();}updateDiagnostic();
+  if(typeof m.dialogVisible==='boolean'){document.body.classList.toggle('megulit-dialog-text-hidden',!m.dialogVisible);if(!m.dialogVisible)b.closeLocalSelection?.();}updateDiagnostic();
   };
  function diagnostic(){return ['进程：'+(b.processAttached?'已附加':'未附加'),'文本流：'+(b.streamSelected?'已选中':'未选中'),'文本：'+(b.receivedText?'已接收':b.hookRecovering?'恢复中，保留最后一句':'等待实际文本'),
   '替换：'+(b.replacementState==='user-verified'?'用户已确认原文隐藏':b.replacementState==='callback-acknowledged'?'已应答，画面待验证':b.replacementState==='clear-requested'?'已请求清空，画面待验证':'尚未验证')].join(' · ');
   }
  function updateDiagnostic(){for(const n of document.querySelectorAll('[data-v4-hook]'))if(n.textContent!==diagnostic())n.textContent=diagnostic();}
- function panel(host){if(host.querySelector('.tomoyo-v4-settings'))return;const section=el('section');section.className='tomoyo-v4-settings';const status=el('div'),
-  fields={};let syncing=false;const imm=el('section');imm.className='tomoyo-v4-immersion';imm.append(el('h4','沉浸模式'));const voice=el('section'),voiceStatus=el('small');
+ function panel(host){if(host.querySelector('.megulit-v4-settings'))return;const section=el('section');section.className='megulit-v4-settings';const status=el('div'),
+  fields={};let syncing=false;const imm=el('section');imm.className='megulit-v4-immersion';imm.append(el('h4','沉浸模式'));const voice=el('section'),voiceStatus=el('small');
   // 'fetch failed' is the raw error when the local speech engine is not up yet (starting, or restarting after a voice
   // was deleted): say that in words instead, and clear it once speakers load again (user, 2026-11-02).
   const voiceError=e=>{const raw=String(e?.message||e||'');if(!/fetch failed|ECONNREFUSED|ECONNRESET|socket hang up|network/i.test(raw))return raw;voiceStatus.dataset.err='1';
    const l=(window.__tomeI18n?.get?.()||'zh').slice(0,2);return l==='en'?'The speech engine is not ready yet (it may be starting or restarting). Wait a few seconds, then click "Refresh voice list"':l==='ja'?'音声エンジンがまだ準備できていません（起動中または再起動中の可能性があります）。数秒待ってから「声の一覧を更新」を押してください':'语音引擎还没准备好（可能正在启动或重启），稍等几秒后点「刷新声音列表」重试';
-   };voice.className='tomoyo-v4-voice';voice.append(el('h4','朗读语音'));
+   };voice.className='megulit-v4-voice';voice.append(el('h4','朗读语音'));
   const inputs=[['aivisUrl','AivisSpeech 地址','url'],['aivisSpeaker','话者样式 ID','number'],['aivisVolume','朗读音量','range'],['aivisSpeed','语速','range'],['aivisGpu','使用显卡加速朗读（更快；重启软件后生效）',
    'checkbox'],['aivisAutoSpeak','点读或选中单词后自动朗读','checkbox'],['ankiUrl','AnkiConnect 地址','url'],['ankiDeck','Anki 牌组','text'],['ankiModel','Anki 笔记类型','text'],['ankiPath',
    'Anki 程序路径（anki.exe，留空则自动查找）','text'],['ankiAudio','制卡包含语音','checkbox'],['ankiGameMedia','优先使用游戏原声，并在答案附游戏截图','checkbox'],['ankiVoiceIsolate','游戏录音去掉背景音乐（首次使用会在后台下载约 170 MB 的人声分离模型）',
    'checkbox'],['immersion','无对话时自动隐藏，下一句出现时再显示','checkbox']];
-  section.append(el('h4','Anki 制卡'));const ankiNote=el('small');ankiNote.className='tomoyo-anki-note';ankiNote.textContent='制卡要先让本机的 Anki 软件开着，并装好 AnkiConnect 插件（工具 → 插件 → 获取插件，代码 2055492159，装完重启 Anki）。也可以在下面填好 anki.exe 的路径并保存，之后点「启动 Anki」就行；默认安装位置一般是 C:\\Users\\你的用户名\\AppData\\Local\\Programs\\Anki\\anki.exe。';
+  section.append(el('h4','Anki 制卡'));const ankiNote=el('small');ankiNote.className='megulit-anki-note';ankiNote.textContent='制卡要先让本机的 Anki 软件开着，并装好 AnkiConnect 插件（工具 → 插件 → 获取插件，代码 2055492159，装完重启 Anki）。也可以在下面填好 anki.exe 的路径并保存，之后点「启动 Anki」就行；默认安装位置一般是 C:\\Users\\你的用户名\\AppData\\Local\\Programs\\Anki\\anki.exe。';
    section.append(ankiNote);for(const [key,label,type] of inputs){const row=el('label',label),input=el('input');input.type=type;input.dataset.v4Key=key;if(type==='checkbox')input.checked=config[key]===true;
    else input.value=config[key]??'';if(key==='aivisSpeed'){input.step='.05';input.min='.5';input.max='2';input.value=config.aivisSpeed??1;}if(key==='aivisVolume'){
    input.step='.05';input.min='0';input.max='1';input.value=config.aivisVolume??.9;}
-   if(type==='range'){const out=el('output');out.className='tomoyo-slider-value';const show=()=>{out.textContent=key==='aivisVolume'?String(Math.round(input.value*100)):Number(input.value).toFixed(2)+'×';
+   if(type==='range'){const out=el('output');out.className='megulit-slider-value';const show=()=>{out.textContent=key==='aivisVolume'?String(Math.round(input.value*100)):Number(input.value).toFixed(2)+'×';
     };input.addEventListener('input',show);show();row.append(out);}
    // Volume applies at once (also to audio already playing) and is saved without pressing the save button.
    if(key==='aivisAutoSpeak'){input.addEventListener('change',()=>{const ver=++configVersion;config.aivisAutoSpeak=input.checked;request('configure',{...config,aivisAutoSpeak:input.checked}).then(v=>{
@@ -285,7 +285,7 @@
   section.append(button('启动 Anki',async()=>{status.textContent='正在启动 Anki，等待 AnkiConnect 响应…';try{const r=await request('ankiLaunch');status.textContent=r.running?'Anki 已经在运行（AnkiConnect '+r.version+'）':'已启动 Anki（AnkiConnect '+r.version+'）';
    }catch(e){status.textContent=e.message;}}),button('自动查找 anki.exe',async()=>{try{const r=await request('ankiFind');if(r.path){fields.ankiPath.value=r.path;status.textContent='找到了：'+r.path+'，点「保存学习服务」记住它';
    }else status.textContent='常见位置都没找到 anki.exe，请手动填写路径';}catch(e){status.textContent=e.message;}}));section.append(button('检查 Anki',async()=>{try{const info=await request('ankiStatus');
-   status.textContent='AnkiConnect '+info.version+' · '+info.decks.join('、');}catch(e){status.textContent=e.message;}}),status);const hookBox=el('section');hookBox.className='tomoyo-v4-hook';
+   status.textContent='AnkiConnect '+info.version+' · '+info.decks.join('、');}catch(e){status.textContent=e.message;}}),status);const hookBox=el('section');hookBox.className='megulit-v4-hook';
    const hookStatus=el('small');hookBox.append(el('h4','Hook 诊断'));const hook=el('small');hook.dataset.v4Hook='';hookBox.append(hook,button('重新枚举／恢复文本',()=>send({
    type:'hookRescan'})));hookBox.append(button('我已确认游戏原文隐藏',()=>{if(!b.receivedText){hookStatus.textContent='请先推进一句并确认原文确已隐藏，再记录结果';return;}send({type:'hookReplacementConfirm'});
    }),hookStatus);host.append(voice,section,imm,hookBox);
@@ -302,14 +302,14 @@
  // Translation shown for this line right now (only when it really belongs to the sentence on the card).
  function publishSpeakers(list){if(!Array.isArray(list))return;if(JSON.stringify(list)===JSON.stringify(window.__tomeSpeakerCache))return;window.__tomeSpeakerCache=list;
   dispatchEvent(new CustomEvent('tome-speakers',{detail:list}));}
- function currentTranslation(text){try{const norm=v=>String(v||'').replace(/\s+/g,'');const line=document.querySelector('.sentence-text'),out=document.querySelector('.tomoyo-cn-output');
+ function currentTranslation(text){try{const norm=v=>String(v||'').replace(/\s+/g,'');const line=document.querySelector('.sentence-text'),out=document.querySelector('.megulit-cn-output');
   if(!line||!out)return '';const src=line.cloneNode(true);for(const r of src.querySelectorAll('rt'))r.remove();return norm(src.textContent)===norm(text)?out.textContent.trim():'';
   }catch{return '';}}
  addEventListener('tome-language-change',()=>{for(const select of document.querySelectorAll('.tome-speaker-select'))select.__tomeRefreshLanguage?.();});
- function mount(){window.__tomeV4Request=request;for(const host of document.querySelectorAll('.tomoyo-learning-panel'))panel(host);const title=document.querySelector('.tomoyo-menu-header h3');
+ function mount(){window.__tomeV4Request=request;for(const host of document.querySelectorAll('.megulit-learning-panel'))panel(host);const title=document.querySelector('.megulit-menu-header h3');
   if(title){const name=[...title.childNodes].find(n=>n.nodeType===3);if(!name)title.prepend('MeguLit');else if(name.textContent!=='MeguLit')name.textContent='MeguLit';
   }if(document.title!=='MeguLit')document.title='MeguLit';}
- const style=el('style');style.textContent='.megulit-autospeak-hint{margin-left:auto;opacity:.55;font-size:11px;white-space:nowrap}.tomoyo-v4-actions{display:flex;gap:10px;align-items:center;flex-wrap:wrap;padding:10px 18px}.tomoyo-speak-row{display:inline-flex!important;align-items:center;gap:10px}.tomoyo-speak-button{flex:none;display:inline-flex;align-items:center;justify-content:center;width:34px;height:34px;padding:0;font-size:17px;line-height:1;border:1px solid var(--theme-border,#3a3a40);border-radius:9px;background:transparent;cursor:pointer}.tomoyo-speak-button:hover:not(:disabled){border-color:var(--theme-primary,#e0495a)}.tomoyo-speak-button:disabled{opacity:.4;cursor:default}.tomoyo-anki-button{margin-left:auto}.tomoyo-selection-card>header{display:flex!important;align-items:center;padding:8px 10px 8px 14px!important;gap:8px}.tomoyo-card-bar{display:flex;gap:6px;align-items:center;flex:1;min-width:0}.tomoyo-card-bar button{font-size:12px!important;padding:4px 10px!important;border-radius:8px!important;white-space:nowrap}.tomoyo-card-bar .tomoyo-anki-button{margin-left:auto}.tomoyo-card-bar .tomoyo-save-sentence-button{margin-left:auto}.tomoyo-card-bar .tomoyo-save-sentence-button~.tomoyo-anki-button{margin-left:0}.tomoyo-footer-empty{display:none!important}.tomoyo-selection-card .tomoyo-ai-result{margin-top:12px!important}.tomoyo-v4-actions:not(:has(.tomoyo-pitch-choices:not([hidden]),.tomoyo-save-sentence-button)){display:none!important}.tomoyo-card-meta{display:flex;flex-wrap:wrap;align-items:center;gap:4px 10px;padding:8px 18px 10px;border-top:1px solid color-mix(in srgb,var(--theme-border,#444) 60%,transparent);font-size:10.5px;color:var(--theme-textSecondary,#999)}.tomoyo-card-meta small{flex-basis:auto!important;font-size:10.5px}.tomoyo-selection-card .tomoyo-card-meta .tomoyo-mark-sentence{padding:1px 7px;margin:0;border:1px solid var(--line,color-mix(in srgb,var(--theme-border,#444) 80%,transparent));border-radius:var(--mgc-r,2px);background:transparent;color:var(--theme-textSecondary,#aaa);font-size:11px;line-height:1.4;cursor:pointer;white-space:nowrap}.tomoyo-selection-card .tomoyo-card-meta .tomoyo-mark-sentence:hover:not(:disabled){border-color:var(--theme-primary,#e0495a);color:var(--theme-text,#eee)}.tomoyo-selection-card .tomoyo-card-meta .tomoyo-mark-sentence:disabled{opacity:.55;border-style:dashed;cursor:default}.tomoyo-v4-actions small{flex-basis:100%;color:var(--theme-textSecondary,#aaa)}.tomoyo-pitch-choices{display:flex;gap:6px;flex-wrap:wrap}.tomoyo-pitch-choices[hidden]{display:none!important}.tomoyo-pitch-choices button{display:inline-flex;align-items:center;gap:6px;padding:4px 10px 4px 8px;border:1px solid var(--theme-border,#3a3a40);border-radius:999px;background:transparent;color:var(--theme-textSecondary,#aaa);font-size:12px;line-height:1.4;font-family:inherit;cursor:pointer;transition:border-color .12s,color .12s}.tomoyo-pitch-choices button:hover{color:var(--theme-text,#eee)}.tomoyo-pitch-choices button[aria-checked=true]{border-color:var(--theme-primary,#e0495a);color:var(--theme-text,#eee);background:color-mix(in srgb,var(--theme-primary,#e0495a) 14%,transparent)}.tomoyo-pitch-choices svg{overflow:visible}.tomoyo-pitch-choices polyline{fill:none;stroke:currentColor;stroke-width:1.4;opacity:.7}.tomoyo-pitch-choices circle{fill:currentColor}.tomoyo-pitch-choices button[aria-checked=true] svg{color:var(--theme-primary,#e0495a)}.tomoyo-v4-settings input[type=range]{padding:0!important;border:0!important;background:none!important}.tomoyo-v4-settings .tomoyo-slider-value{float:right}.tomoyo-v4-settings{border-top:1px solid var(--theme-border,#444);margin-top:20px;padding-top:8px}.tomoyo-v4-settings input:not([type=checkbox]){display:block;width:100%;box-sizing:border-box;padding:8px;color:inherit;background:var(--theme-background,#151518);border:1px solid var(--theme-border,#444);border-radius:6px}.tomoyo-dialog-hidden .sentence-window,.tomoyo-dialog-hidden .tomoyo-selection-card,.tomoyo-dialog-hidden .lookup-tooltip{visibility:hidden!important;opacity:0!important;transition:opacity .12s ease-out,visibility 0s linear .12s!important}.tomoyo-selection-open .lookup-tooltip{display:none!important}';
+ const style=el('style');style.textContent='.megulit-autospeak-hint{margin-left:auto;opacity:.55;font-size:11px;white-space:nowrap}.megulit-v4-actions{display:flex;gap:10px;align-items:center;flex-wrap:wrap;padding:10px 18px}.megulit-speak-row{display:inline-flex!important;align-items:center;gap:10px}.megulit-speak-button{flex:none;display:inline-flex;align-items:center;justify-content:center;width:34px;height:34px;padding:0;font-size:17px;line-height:1;border:1px solid var(--theme-border,#3a3a40);border-radius:9px;background:transparent;cursor:pointer}.megulit-speak-button:hover:not(:disabled){border-color:var(--theme-primary,#e0495a)}.megulit-speak-button:disabled{opacity:.4;cursor:default}.megulit-anki-button{margin-left:auto}.megulit-selection-card>header{display:flex!important;align-items:center;padding:8px 10px 8px 14px!important;gap:8px}.megulit-card-bar{display:flex;gap:6px;align-items:center;flex:1;min-width:0}.megulit-card-bar button{font-size:12px!important;padding:4px 10px!important;border-radius:8px!important;white-space:nowrap}.megulit-card-bar .megulit-anki-button{margin-left:auto}.megulit-card-bar .megulit-save-sentence-button{margin-left:auto}.megulit-card-bar .megulit-save-sentence-button~.megulit-anki-button{margin-left:0}.megulit-footer-empty{display:none!important}.megulit-selection-card .megulit-ai-result{margin-top:12px!important}.megulit-v4-actions:not(:has(.megulit-pitch-choices:not([hidden]),.megulit-save-sentence-button)){display:none!important}.megulit-card-meta{display:flex;flex-wrap:wrap;align-items:center;gap:4px 10px;padding:8px 18px 10px;border-top:1px solid color-mix(in srgb,var(--theme-border,#444) 60%,transparent);font-size:10.5px;color:var(--theme-textSecondary,#999)}.megulit-card-meta small{flex-basis:auto!important;font-size:10.5px}.megulit-selection-card .megulit-card-meta .megulit-mark-sentence{padding:1px 7px;margin:0;border:1px solid var(--line,color-mix(in srgb,var(--theme-border,#444) 80%,transparent));border-radius:var(--mgc-r,2px);background:transparent;color:var(--theme-textSecondary,#aaa);font-size:11px;line-height:1.4;cursor:pointer;white-space:nowrap}.megulit-selection-card .megulit-card-meta .megulit-mark-sentence:hover:not(:disabled){border-color:var(--theme-primary,#e0495a);color:var(--theme-text,#eee)}.megulit-selection-card .megulit-card-meta .megulit-mark-sentence:disabled{opacity:.55;border-style:dashed;cursor:default}.megulit-v4-actions small{flex-basis:100%;color:var(--theme-textSecondary,#aaa)}.megulit-pitch-choices{display:flex;gap:6px;flex-wrap:wrap}.megulit-pitch-choices[hidden]{display:none!important}.megulit-pitch-choices button{display:inline-flex;align-items:center;gap:6px;padding:4px 10px 4px 8px;border:1px solid var(--theme-border,#3a3a40);border-radius:999px;background:transparent;color:var(--theme-textSecondary,#aaa);font-size:12px;line-height:1.4;font-family:inherit;cursor:pointer;transition:border-color .12s,color .12s}.megulit-pitch-choices button:hover{color:var(--theme-text,#eee)}.megulit-pitch-choices button[aria-checked=true]{border-color:var(--theme-primary,#e0495a);color:var(--theme-text,#eee);background:color-mix(in srgb,var(--theme-primary,#e0495a) 14%,transparent)}.megulit-pitch-choices svg{overflow:visible}.megulit-pitch-choices polyline{fill:none;stroke:currentColor;stroke-width:1.4;opacity:.7}.megulit-pitch-choices circle{fill:currentColor}.megulit-pitch-choices button[aria-checked=true] svg{color:var(--theme-primary,#e0495a)}.megulit-v4-settings input[type=range]{padding:0!important;border:0!important;background:none!important}.megulit-v4-settings .megulit-slider-value{float:right}.megulit-v4-settings{border-top:1px solid var(--theme-border,#444);margin-top:20px;padding-top:8px}.megulit-v4-settings input:not([type=checkbox]){display:block;width:100%;box-sizing:border-box;padding:8px;color:inherit;background:var(--theme-background,#151518);border:1px solid var(--theme-border,#444);border-radius:6px}.megulit-dialog-text-hidden .sentence-window,.megulit-dialog-text-hidden .megulit-selection-card,.megulit-dialog-text-hidden .lookup-tooltip{visibility:hidden!important;opacity:0!important;transition:opacity .12s ease-out,visibility 0s linear .12s!important}.megulit-selection-open .lookup-tooltip{display:none!important}';
   document.head.append(style);
  const initialVersion=configVersion;request('load').then(value=>{if(configVersion===initialVersion)applyConfig(value);mount();}).catch(()=>{});new MutationObserver(mount).observe(document.documentElement,{subtree:true,childList:true});
   mount();

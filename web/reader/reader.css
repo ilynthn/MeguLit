@@ -1,14 +1,14 @@
 :root{color-scheme:dark;--theme-background:#14161b;--theme-surface:#24272e;--theme-border:#393e49;--theme-primary:#ad1539;--theme-text:#f3f3f5;--theme-textSecondary:#adb1bc;font:16px/1.6 "Yu Gothic UI","Microsoft YaHei",sans-serif;background:transparent;color:var(--theme-text)}
-*{box-sizing:border-box}body{margin:0;background:transparent;overflow:hidden}button,input,select,textarea{font:inherit}button{cursor:pointer;color:inherit;background:#252831;border:1px solid #454955;border-radius:8px;padding:7px 12px}button:hover{border-color:var(--theme-primary)}button:focus-visible{outline:2px solid var(--theme-primary);outline-offset:2px}#reader-controls{position:fixed;left:18px;top:18px;display:flex;align-items:center;gap:12px;padding:12px 16px;border-radius:15px;background:#1b1e27ed;max-width:calc(100vw - 36px)}#reader-controls span{font-size:12px;color:var(--theme-textSecondary)}body.tomoyo-ui-translation #reader-controls{display:none}.sentence-window{position:relative;display:flex;flex-direction:column;margin:0;padding:0;min-width:0;background:transparent;overflow:visible}.sentence-text{white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.8;user-select:text}.char-token{position:relative;cursor:pointer}.tomoyo-ui-normal #reader-base{margin:100px 24px 24px}.tomoyo-ui-translation .sentence-window{margin:0}html,body,*{scrollbar-width:none}::-webkit-scrollbar{display:none}
+*{box-sizing:border-box}body{margin:0;background:transparent;overflow:hidden}button,input,select,textarea{font:inherit}button{cursor:pointer;color:inherit;background:#252831;border:1px solid #454955;border-radius:8px;padding:7px 12px}button:hover{border-color:var(--theme-primary)}button:focus-visible{outline:2px solid var(--theme-primary);outline-offset:2px}#reader-controls{position:fixed;left:18px;top:18px;display:flex;align-items:center;gap:12px;padding:12px 16px;border-radius:15px;background:#1b1e27ed;max-width:calc(100vw - 36px)}#reader-controls span{font-size:12px;color:var(--theme-textSecondary)}body.megulit-ui-translation #reader-controls{display:none}.sentence-window{position:relative;display:flex;flex-direction:column;margin:0;padding:0;min-width:0;background:transparent;overflow:visible}.sentence-text{white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.8;user-select:text}.char-token{position:relative;cursor:pointer}.megulit-ui-normal #reader-base{margin:100px 24px 24px}.megulit-ui-translation .sentence-window{margin:0}html,body,*{scrollbar-width:none}::-webkit-scrollbar{display:none}
 
-html.tomoyo-ui-normal,body.tomoyo-ui-normal{background:transparent!important}body.tomoyo-ui-normal #reader-base{display:none}#reader-status{display:none}
+html.megulit-ui-normal,body.megulit-ui-normal{background:transparent!important}body.megulit-ui-normal #reader-base{display:none}#reader-status{display:none}
 
-html.tomoyo-ui-normal,body.tomoyo-ui-normal{background:transparent!important}body.tomoyo-ui-normal #reader-base{display:none}#reader-host{display:contents}#reader-status{display:none}
+html.megulit-ui-normal,body.megulit-ui-normal{background:transparent!important}body.megulit-ui-normal #reader-base{display:none}#reader-host{display:contents}#reader-status{display:none}
 
-:root.tomoyo-ui-normal,html.tomoyo-ui-normal body.tomoyo-ui-normal{background:transparent!important}
+:root.megulit-ui-normal,html.megulit-ui-normal body.megulit-ui-normal{background:transparent!important}
 
 /* An Alt+T right after launch opened the menu before its styles had loaded: unstyled sliders showed as a solid blue bar at the top. The menu stays invisible until every reader module is in. */
-html:not(.megulit-ready) .tomoyo-cn-dialog{visibility:hidden!important}
+html:not(.megulit-ready) .megulit-cn-dialog{visibility:hidden!important}
 
 /* Bundled Noto Sans JP / Noto Serif JP (SIL OFL 1.1, web/fonts/OFL.txt): the default furigana font and two
    Japanese text choices that no longer need a system install. The bundled file comes first, so every PC draws the
@@ -20,14 +20,18 @@ html:not(.megulit-ready) .tomoyo-cn-dialog{visibility:hidden!important}
    at its own place without moving anything above it. */
 @keyframes tm-cn-in{from{opacity:0}to{opacity:1}}
 @keyframes tm-cn-ready{from{opacity:0}to{opacity:1}}
-.tomoyo-cn-output[data-state="pending"]:not([hidden]){min-height:1.6em;animation:tm-cn-in .2s ease .7s both}
-.tomoyo-cn-output[data-state="ready"]{animation:tm-cn-ready .16s ease-out}
-@media (prefers-reduced-motion:reduce){.tomoyo-cn-output[data-state="ready"],.tomoyo-cn-output[data-state="pending"]{animation:none}}
-.tomoyo-cn-dialog [data-prompt-help]{margin:2px 0 10px}
-.tomoyo-cn-dialog [data-prompt-help]>summary{cursor:pointer;padding:6px 0;font-weight:600}
-.tomoyo-cn-dialog [data-prompt-help] ol{margin:4px 0 8px;padding-left:1.3em;font-size:.92em;line-height:1.6;opacity:.92}
-.tomoyo-cn-dialog [data-prompt-help] li{margin:0 0 4px}
-.tomoyo-cn-dialog [data-prompt-help]>textarea{display:block;width:100%;box-sizing:border-box;margin:6px 0;font-size:.9em;line-height:1.5;opacity:.9;resize:vertical}
-.tomoyo-cn-dialog [data-prompt-actions]{display:flex;flex-wrap:wrap;gap:8px;margin:4px 0 6px}
-.tomoyo-cn-dialog [data-prompt-actions]>button{width:auto;flex:0 0 auto}
-.tomoyo-cn-dialog [data-prompt-meter]{display:block;margin-top:2px;opacity:.75;font-variant-numeric:tabular-nums}
+.megulit-cn-output[data-state="pending"]:not([hidden]){min-height:1.6em;animation:tm-cn-in .2s ease .7s both}
+.megulit-cn-output[data-state="ready"]{animation:tm-cn-ready .16s ease-out}
+@media (prefers-reduced-motion:reduce){.megulit-cn-output[data-state="ready"],.megulit-cn-output[data-state="pending"]{animation:none}}
+.megulit-cn-dialog [data-prompt-help]{margin:2px 0 10px}
+.megulit-cn-dialog [data-prompt-help]>summary{cursor:pointer;padding:6px 0;font-weight:600}
+.megulit-cn-dialog [data-prompt-help] ol{margin:4px 0 8px;padding-left:1.3em;font-size:.92em;line-height:1.6;opacity:.92}
+.megulit-cn-dialog [data-prompt-help] li{margin:0 0 4px}
+.megulit-cn-dialog [data-prompt-help]>textarea{display:block;width:100%;box-sizing:border-box;margin:6px 0;font-size:.9em;line-height:1.5;opacity:.9;resize:vertical}
+.megulit-cn-dialog [data-prompt-actions]{display:flex;flex-wrap:wrap;gap:8px;margin:4px 0 6px}
+.megulit-cn-dialog [data-prompt-actions]>button{width:auto;flex:0 0 auto}
+.megulit-cn-dialog [data-prompt-meter]{display:block;margin-top:2px;opacity:.75;font-variant-numeric:tabular-nums}
+.megulit-cn-dialog [data-prompt-suggestion]{margin:4px 0 10px;padding:8px 10px;border:1px solid currentColor;border-radius:8px;border-color:color-mix(in srgb,currentColor 35%,transparent)}
+.megulit-cn-dialog [data-prompt-suggestion][hidden]{display:none}
+.megulit-cn-dialog [data-prompt-suggestion]>p{margin:0 0 6px;font-weight:600}
+.megulit-cn-dialog [data-prompt-suggestion]>pre{margin:0 0 6px;max-height:9em;overflow:auto;white-space:pre-wrap;font:inherit;font-size:.9em;opacity:.9}

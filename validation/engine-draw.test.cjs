@@ -76,7 +76,7 @@ test('placement: a line the game drew with MeguLit\'s replacement goes to the re
  const vis=sent.filter(m=>m.type==='textPlace'&&m.visible);
  assert.deepEqual(vis.map(m=>m.embedded),[undefined,2]);
  const place=fs.readFileSync(path.join(__dirname,'..','web','reader','modules','text-place.js'),'utf8');
- assert.ok(place.includes("body.megulit-place-game-drawn.megulit-game-embedded .sentence-window.tomoyo-hook-reader .tomoyo-cn-row{visibility:hidden!important}"));
+ assert.ok(place.includes("body.megulit-place-game-drawn.megulit-game-embedded .sentence-window.megulit-hook-reader .megulit-cn-row{visibility:hidden!important}"));
 });
 
 test('engine-draw.log: every record once, timestamped, for the probe and the offline diff maker',async()=>{

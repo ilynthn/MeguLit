@@ -9,8 +9,8 @@ let chromium;
 try { ({ chromium } = require(process.env.MEGULIT_PLAYWRIGHT || 'H:/MeguLit-Work/pw/node_modules/playwright-core')); } catch {}
 const code = fs.readFileSync(process.env.MEGULIT_TEXT_PLACE || path.join(__dirname, '..', '..', '..', '..', 'web', 'reader', 'modules', 'text-place.js'), 'utf8');
 const html = `<!doctype html><html><head><meta charset="utf-8"><style>.sentence-window{position:fixed;left:100px;bottom:20px;width:1100px}
-.sentence-text{font-size:29px;line-height:44px}.tomoyo-cn-row{display:block;font-size:28px;line-height:38px}</style></head><body><main><div class="sentence-window tomoyo-hook-reader">
-<div class="sentence-text"></div><div class="tomoyo-cn-row"><span class="tomoyo-cn-output"></span></div></div></main><script>window.__tomoyoChinese={};</script></body></html>`;
+.sentence-text{font-size:29px;line-height:44px}.megulit-cn-row{display:block;font-size:28px;line-height:38px}</style></head><body><main><div class="sentence-window megulit-hook-reader">
+<div class="sentence-text"></div><div class="megulit-cn-row"><span class="megulit-cn-output"></span></div></div></main><script>window.__megulitChinese={};</script></body></html>`;
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 const line = '電車を降りて、駅前でタクシーを捕まえたものの、いつの間にかうたたねしていたらしい。';
 module.exports = async ({ profile, Profiles, assert }) => {
@@ -20,16 +20,16 @@ module.exports = async ({ profile, Profiles, assert }) => {
   try {
     const page = await browser.newPage({ viewport: { width: 1600, height: 1000 } });
     await page.setContent(html); await page.evaluate(g => { window.MeguLitProfile = { get: (k, f) => k === 'placement.translationGrowsDown' ? g : f }; }, grows); await page.addScriptTag({ content: code });
-    await page.evaluate(() => { const b = window.__tomoyoChinese; b.galLayoutInfo = () => ({ clientX: 30, clientY: 102, clientWidth: 1535, clientHeight: 863, workBottom: 1000 });
+    await page.evaluate(() => { const b = window.__megulitChinese; b.galLayoutInfo = () => ({ clientX: 30, clientY: 102, clientWidth: 1535, clientHeight: 863, workBottom: 1000 });
       b.translationReserve = 76; b.textPlaceAnchor(true); b.textPlaceMode({ on: true, game: 'senren' }); });
     /* the game's two rows: 26 characters on the first (374..), the rest on the second, 46 px lower */
     const rects = [...line].map((c, i) => i < 26 ? [374 + i * 31, 707, 31, 31] : [374 + (i - 26) * 31, 753, 31, 31]);
     const place = () => page.evaluate(([line, rects]) => { const s = document.querySelector('.sentence-text');
       if (!s.querySelector('.char-token')) { s.dataset.sequence = '1'; s.replaceChildren(...[...line].map(c => Object.assign(document.createElement('span'), { className: 'char-token', textContent: c }))); }
-      window.__tomoyoChinese.textPlace({ text: line, client: [1535, 863], rects }); }, [line, rects]);
+      window.__megulitChinese.textPlace({ text: line, client: [1535, 863], rects }); }, [line, rects]);
     const y = () => page.evaluate(() => document.querySelector('.sentence-text .char-token').getBoundingClientRect().top);
     await place(); await sleep(80); await place(); await sleep(80); const y0 = await y();
-    await page.evaluate(() => { document.querySelector('.tomoyo-cn-output').textContent = '下了电车，在站前拦了辆出租车，可不知什么时候好像打起了瞌睡。司机先生似乎在叫我。'; });
+    await page.evaluate(() => { document.querySelector('.megulit-cn-output').textContent = '下了电车，在站前拦了辆出租车，可不知什么时候好像打起了瞌睡。司机先生似乎在叫我。'; });
     await place(); await sleep(120); const y1 = await y();
     assert.ok(Math.abs(y0 - (102 + 707)) < 4, 'Japanese first row on the game\'s text place (809), got ' + y0);
     assert.ok(Math.abs(y1 - y0) < 4, 'the translation does not push the Japanese up: ' + y0 + ' -> ' + y1);

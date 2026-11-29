@@ -13,15 +13,15 @@ const P = 30, H = 34; let y = 40;
 const lay = t => { const r = []; let x = 60; for (const c of t) { if (x + P > 60 + P * 36) { x = 60; y += H * 1.6; } r.push([x, y, P, H]); x += P; } y += H * 1.6; return r; };
 const lines = ['すぐに繋がった。', '電話をかけるとオートで繋がるようになっているのだ。', '流れてきたのはまゆりによる音声ガイダンスだ。'].map((t, i) => ({ id: i + 1, text: t, rects: lay(t) }));
 const cur = '「まゆしぃの声、聞こえてきたー？」'; lines.push({ id: 9, text: cur, rects: lay(cur) });
-const html = `<!doctype html><html><head><meta charset="utf-8"><style>.sentence-window{position:fixed;left:40px;bottom:30px;width:1200px}</style></head><body class="tomoyo-gal-bound">
-<main><div class="sentence-window tomoyo-hook-reader"><div class="sentence-text">${[...cur].map(c => `<span class="char-token">${c}</span>`).join('')}</div><div class="tomoyo-cn-row">“我听到真由志的声音了？”</div></div></main>
-<script>window.__tomoyoChinese={};window.__regions=[];window.__tomoyoTranslateRequest=s=>{const m=JSON.parse(s);if(m.type==='galHitRegions')window.__regions=m.regions;};</script></body></html>`;
+const html = `<!doctype html><html><head><meta charset="utf-8"><style>.sentence-window{position:fixed;left:40px;bottom:30px;width:1200px}</style></head><body class="megulit-gal-bound">
+<main><div class="sentence-window megulit-hook-reader"><div class="sentence-text">${[...cur].map(c => `<span class="char-token">${c}</span>`).join('')}</div><div class="megulit-cn-row">“我听到真由志的声音了？”</div></div></main>
+<script>window.__megulitChinese={};window.__regions=[];window.__megulitTranslateRequest=s=>{const m=JSON.parse(s);if(m.type==='galHitRegions')window.__regions=m.regions;};</script></body></html>`;
 (async () => {
   const browser = await chromium.launch({ channel: 'msedge', headless: true });
   try {
     const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
     await page.setContent(html); await page.addScriptTag({ content: placeCode }); await page.addScriptTag({ content: hitCode });
-    await page.evaluate(lines => { const b = window.__tomoyoChinese; b.textPlaceMode({ on: true }); b.textPlacePage({ awake: true, armed: true, client: [1280, 720], lines }); }, lines);
+    await page.evaluate(lines => { const b = window.__megulitChinese; b.textPlaceMode({ on: true }); b.textPlacePage({ awake: true, armed: true, client: [1280, 720], lines }); }, lines);
     await page.waitForTimeout(1600);
     const got = await page.evaluate(lines => {
       const regions = window.__regions || [], inside = (x, y) => regions.some(r => x >= r.x && x < r.x + r.width && y >= r.y && y < r.y + r.height);

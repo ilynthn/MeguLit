@@ -184,9 +184,7 @@ const OPENABLE = /^https:\/\/(?:ncode\.syosetu\.com|syosetu\.com|www\.linovelib\
 function open(request) {
   const url = String(request.url || '');
   if (!OPENABLE.test(url)) throw Error('URL_NOT_ALLOWED');
-  const child = require('node:child_process').spawn('explorer.exe', [new URL(url).href], { windowsHide: true, detached: true, stdio: 'ignore' });
-  child.on('error', () => {});
-  child.unref();
+  require('../../../core/explorer.cjs').browse(url, require('node:child_process').spawn);
   return { opened: true };
 }
 

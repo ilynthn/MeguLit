@@ -14,16 +14,16 @@ test('the first position edit after calibration moves only the edited axis', { s
     ]) {
       const page = await browser.newPage({ viewport: { width: 1920, height: 1080 } });
       await page.route('http://reader.test/', route => route.fulfill({ contentType:'text/html', body:
-        '<main><div class="sentence-window"></div></main><dialog open class="tomoyo-cn-dialog"><form><label><input name="enabled"></label><label><input name="contextLines"></label></form></dialog>' }));
+        '<main><div class="sentence-window"></div></main><dialog open class="megulit-cn-dialog"><form><label><input name="enabled"></label><label><input name="contextLines"></label></form></dialog>' }));
       await page.goto('http://reader.test/');
       await page.evaluate(() => {
-        window.__tomoyoChinese = { openSettings(){}, setTranslationVisible(){}, textPlaceAnchorActive:()=>true };
-        window.__tomoyoTranslateRequest = () => {};
+        window.__megulitChinese = { openSettings(){}, setTranslationVisible(){}, textPlaceAnchorActive:()=>true };
+        window.__megulitTranslateRequest = () => {};
       });
       for (const file of ['game-style.js','gal.js'])
         await page.addScriptTag({ path: path.join(__dirname,'../web/reader/modules',file) });
       await page.evaluate(({cx,cy,cw,ch,x,y}) => {
-        const b=window.__tomoyoChinese;
+        const b=window.__megulitChinese;
         b.galStatus({bound:true});
         document.body.classList.add('megulit-anchor-mode');
         b.galLayout({clientX:cx,clientY:cy,clientWidth:cw,clientHeight:ch,readerX:cx+x*cw/100,readerY:cy+y*ch/100,readerWidth:768,readerHeight:150});
@@ -31,7 +31,7 @@ test('the first position edit after calibration moves only the edited axis', { s
       }, {cx,cy,cw,ch,x,y});
       for (const [axis,delta] of [['X',1],['X',-1],['Y',1],['Y',-1]]) {
         const {before,after,prefs} = await page.evaluate(({x,y,axis,delta}) => {
-          const b=window.__tomoyoChinese, field=document.querySelector('[name=gal'+axis+']');
+          const b=window.__megulitChinese, field=document.querySelector('[name=gal'+axis+']');
           const pos=()=>{const r=document.querySelector('.sentence-window').getBoundingClientRect();return [r.left,r.top];};
           b.galAnchorOffsetReset();
           b.applyGalPreferences({x,y},{preview:true});

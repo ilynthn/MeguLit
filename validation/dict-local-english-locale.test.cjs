@@ -109,7 +109,7 @@ test('dictionary page in English locale sends language=en for local lookup and J
         window.__bootErrors = [];
         window.addEventListener('error', e => window.__bootErrors.push(String(e.message || e.error || 'error')));
         window.addEventListener('unhandledrejection', e => window.__bootErrors.push(String(e.reason || 'rejection')));
-        localStorage.setItem('tomoyo-ui-language', 'en');
+        localStorage.setItem('megulit-ui-language', 'en');
         window.__dictCalls = [];
         window.__TOME_TEST_TRANSPORT__ = async (cmd, args) => {
           if (cmd !== 'service') return {};

@@ -17,8 +17,8 @@ test('the original name is searched when there is one; a local official site or 
  assert.deepEqual(i.links.map(l=>l.kind),['vndb','moegirl']);assert.match(i.links[1].url,/search=%E3%83%8B%E3%83%88%E3%83%AD/);assert.equal(i.intro,'');});
 test('a bad id, an unknown producer and a failed ask: null, and a failed ask is not repeated at once',async()=>{const root=tmp();assert.equal(await P.producer(root,'x1',{fetch:ok(answer)}),null);assert.equal(await P.producer(root,'p5',{fetch:ok({results:[]})}),null);
  let n=0;const bad=async()=>{n++;throw Error('x');};assert.equal(await P.producer(root,'p6',{fetch:bad}),null);assert.equal(await P.producer(root,'p6',{fetch:bad}),null);assert.equal(n,1);});
-test('open: only a link of the cached answer, in the system browser; anything else is refused',async()=>{const root=tmp();await P.producer(root,'p24',{fetch:ok(answer)});const seen=[];const sp=(exe,args)=>{seen.push([exe,...args]);return {};};
- assert.deepEqual(P.open(root,'p24','moegirl',{spawnFn:sp}),{opened:true});assert.deepEqual(seen[0],['explorer.exe','https://zh.moegirl.org.cn/index.php?search=Key']);
+test('open: only a link of the cached answer, in the system browser; anything else is refused',async()=>{const root=tmp();await P.producer(root,'p24',{fetch:ok(answer)});const seen=[];const sp=(exe,args)=>{seen.push([exe,...args]);return {on(){},unref(){}};};
+ assert.deepEqual(P.open(root,'p24','moegirl',{spawnFn:sp}),{opened:true});assert.deepEqual(seen[0],['explorer.exe','"https://zh.moegirl.org.cn/index.php?search=Key"']);
  assert.throws(()=>P.open(root,'p24','twitter',{spawnFn:sp}),/INVALID_LINK/);assert.throws(()=>P.open(root,'p99','vndb',{spawnFn:sp}),/INVALID_LINK/);assert.throws(()=>P.open(root,'../x','vndb',{spawnFn:sp}),/INVALID_LINK/);assert.equal(seen.length,1);});
 
 test('Chinese UI: the introduction is the Moegirlpedia page (CC BY-NC-SA, linked); other languages and developers without a page keep VNDB',async()=>{const root=tmp();const urls=[];

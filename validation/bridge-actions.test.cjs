@@ -53,12 +53,12 @@ test('the actions ask for modules only through the require dispatch passes',asyn
 });
 test('the Japanese actions open Explorer and check files through what dispatch passes',async()=>{
  const {handle}=require('../services/japanese-actions.cjs'),spawned=[],checked=[];
- const modules={'node:path':path,'../core/japanese-restore.cjs':{},'../core/japanese-import.cjs':{detect:()=>null},'../core/japanese-import-original.cjs':{readManifest:()=>null},'./embedded-japanese-jobs.cjs':{},'./embedded-japanese.cjs':{manifest:()=>null},
+ const modules={'node:path':path,'../core/explorer.cjs':require('../core/explorer.cjs'),'../core/japanese-restore.cjs':{},'../core/japanese-import.cjs':{detect:()=>null},'../core/japanese-import-original.cjs':{readManifest:()=>null},'./embedded-japanese-jobs.cjs':{},'./embedded-japanese.cjs':{manifest:()=>null},
   '../core/game-language-switch.cjs':{_internal:{steamApp:()=>({appid:'42'})}},'./japanese-restore-options.cjs':{forExecutable:()=>({})}};
  const db={prepare:()=>({get:()=>({executable:'H:/fixture/game.exe'})})};
  const run=request=>handle(db,'H:/fixture-root',{id:'g1',...request},null,{path,require:id=>{if(Object.hasOwn(modules,id))return modules[id];throw Error('UNEXPECTED_DEPENDENCY:'+id);},
   fs:{existsSync:f=>{checked.push(f);return f.endsWith('here.iso');}},spawn:(...args)=>{spawned.push(args);return {on(){},unref(){}};}});
  assert.deepEqual(await run({action:'jp_restore_steam'}),{ok:true,appid:'42'});assert.deepEqual(spawned.pop().slice(0,2),['explorer.exe',['steam://nav/games/details/42']]);
- assert.deepEqual(await run({action:'jp_import_reveal',path:'H:/fixture/here.iso'}),{ok:true});assert.equal(checked.length,1);assert.deepEqual(spawned.pop()[1],['/select,'+path.resolve('H:/fixture/here.iso')]);
+ assert.deepEqual(await run({action:'jp_import_reveal',path:'H:/fixture/here.iso'}),{ok:true});assert.equal(checked.length,1);assert.deepEqual(spawned.pop()[1],['/select,"'+path.resolve('H:/fixture/here.iso')+'"']);
  await assert.rejects(run({action:'jp_import_reveal',path:'H:/fixture/gone.iso'}),/IMPORT_SOURCE_MISSING/);assert.equal(spawned.length,0);
 });

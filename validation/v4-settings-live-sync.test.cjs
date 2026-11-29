@@ -78,29 +78,29 @@ test('v4.js live-syncs restoreV4Config to lookup audio, auto-speak, precapture, 
    pause(){this.paused=true;}
   };
   let loadReqId=null,speakCount=0;
-  window.__tomoyoChinese={galStatus(){}};
-  window.__tomoyoTranslateRequest=raw=>{
+  window.__megulitChinese={galStatus(){}};
+  window.__megulitTranslateRequest=raw=>{
    const m=JSON.parse(raw);sent.push(m);
    if(m.type!=='v4')return;
    if(m.action==='load'){loadReqId=m.id;return;}
-   if(m.action==='speakersCached'){setTimeout(()=>window.__tomoyoChinese.v4Deliver(m.id,speakers,''),0);return;}
-   if(m.action==='voicePackStatus'){setTimeout(()=>window.__tomoyoChinese.v4Deliver(m.id,{voices:[]},''),0);return;}
-   if(m.action==='configure'){configured.push(m.args);setTimeout(()=>window.__tomoyoChinese.v4Deliver(m.id,{...m.args},''),0);return;}
-   if(m.action==='word'){setTimeout(()=>window.__tomoyoChinese.v4Deliver(m.id,{surface:m.args.text,reading:'テスト',pitch:[0],pitchSource:'dict'},''),0);return;}
-   if(m.action==='speak'){speakCount++;setTimeout(()=>window.__tomoyoChinese.v4Deliver(m.id,{data:wav,cached:false},''),0);return;}
-   if(m.action==='prefetch'){setTimeout(()=>window.__tomoyoChinese.v4Deliver(m.id,{ready:true},''),0);return;}
-   if(m.action==='ankiScreenshot'){setTimeout(()=>window.__tomoyoChinese.v4Deliver(m.id,{id:'shot-1'},''),0);return;}
+   if(m.action==='speakersCached'){setTimeout(()=>window.__megulitChinese.v4Deliver(m.id,speakers,''),0);return;}
+   if(m.action==='voicePackStatus'){setTimeout(()=>window.__megulitChinese.v4Deliver(m.id,{voices:[]},''),0);return;}
+   if(m.action==='configure'){configured.push(m.args);setTimeout(()=>window.__megulitChinese.v4Deliver(m.id,{...m.args},''),0);return;}
+   if(m.action==='word'){setTimeout(()=>window.__megulitChinese.v4Deliver(m.id,{surface:m.args.text,reading:'テスト',pitch:[0],pitchSource:'dict'},''),0);return;}
+   if(m.action==='speak'){speakCount++;setTimeout(()=>window.__megulitChinese.v4Deliver(m.id,{data:wav,cached:false},''),0);return;}
+   if(m.action==='prefetch'){setTimeout(()=>window.__megulitChinese.v4Deliver(m.id,{ready:true},''),0);return;}
+   if(m.action==='ankiScreenshot'){setTimeout(()=>window.__megulitChinese.v4Deliver(m.id,{id:'shot-1'},''),0);return;}
   };
   const loadScript=src=>new Promise((resolve,reject)=>{const s=document.createElement('script');s.src=src;s.onload=resolve;s.onerror=reject;document.head.append(s);});
   // Mount learning panel BEFORE load resolves to exercise the initial mount/load race
-  const host=document.createElement('div');host.className='tomoyo-learning-panel';document.body.append(host);
+  const host=document.createElement('div');host.className='megulit-learning-panel';document.body.append(host);
   await loadScript('/reader/modules/v4.js');
   await loadScript('/reader/modules/voice-layout.js');
   const tick=(ms=30)=>new Promise(r=>setTimeout(r,ms));
   await tick();
 
   // Resolve initial load AFTER panel was already mounted
-  window.__tomoyoChinese.v4Deliver(loadReqId,{
+  window.__megulitChinese.v4Deliver(loadReqId,{
    aivisUrl:'http://127.0.0.1:10101',aivisSpeaker:888753761,aivisVolume:0.4,aivisSpeed:1.1,
    aivisGpu:true,aivisAutoSpeak:false,ankiUrl:'http://127.0.0.1:8765',ankiDeck:'DeckA',ankiModel:'MeguLit',
    ankiPath:'',ankiAudio:true,ankiGameMedia:true,ankiVoiceIsolate:true,immersion:true,dialogDetection:'marker'
@@ -122,10 +122,10 @@ test('v4.js live-syncs restoreV4Config to lookup audio, auto-speak, precapture, 
 
   // Helper to open a lookup card
   const openCard=text=>{
-   const card=document.createElement('div');card.className='tomoyo-selection-card';
-   card.innerHTML='<header><span>词典</span></header><div class="tomoyo-word-heading"><strong>'+text+'</strong></div><footer></footer>';
+   const card=document.createElement('div');card.className='megulit-selection-card';
+   card.innerHTML='<header><span>词典</span></header><div class="megulit-word-heading"><strong>'+text+'</strong></div><footer></footer>';
    document.body.append(card);
-   window.__tomoyoChinese.decorateWordActions(card,{text,start:0,end:text.length},{entries:[{id:1}]});
+   window.__megulitChinese.decorateWordActions(card,{text,start:0,end:text.length},{entries:[{id:1}]});
    return card;
   };
 
@@ -133,15 +133,15 @@ test('v4.js live-syncs restoreV4Config to lookup audio, auto-speak, precapture, 
   const card1=openCard('朝');
   await tick();
   const autoSpokeWhenOff=speakCount;
-  card1.querySelector('.tomoyo-speak-button').click();
+  card1.querySelector('.megulit-speak-button').click();
   await tick();
   const firstAudio=played.at(-1);
   const volBeforePush=firstAudio.volumeAtPlay;
 
   // Simulate Home Settings save pushed via restoreV4Config
-  const hasMethod=typeof window.__tomoyoChinese.restoreV4Config==='function';
+  const hasMethod=typeof window.__megulitChinese.restoreV4Config==='function';
   if(hasMethod){
-   window.__tomoyoChinese.restoreV4Config({
+   window.__megulitChinese.restoreV4Config({
     aivisUrl:'http://127.0.0.1:10101',aivisSpeaker:1878365377,aivisVolume:0.15,aivisSpeed:1.3,
     aivisGpu:false,aivisAutoSpeak:true,ankiUrl:'http://127.0.0.1:8765',ankiDeck:'DeckB',ankiModel:'MeguLit',
     ankiPath:'',ankiAudio:true,ankiGameMedia:false,ankiVoiceIsolate:true,immersion:true,dialogDetection:'visual'
@@ -161,7 +161,7 @@ test('v4.js live-syncs restoreV4Config to lookup audio, auto-speak, precapture, 
    autoSpeak:field('aivisAutoSpeak').checked,
    deck:field('ankiDeck').value,
    edgeHidden:host.querySelector('.tome-imm-edge').hidden,
-   precaptureNull:window.__tomoyoChinese.precaptureReader()===null,
+   precaptureNull:window.__megulitChinese.precaptureReader()===null,
   };
 
   // Open card 2: autoSpeak is now true so it should speak automatically at volume 0.15
@@ -193,15 +193,15 @@ test('v4.js live-syncs restoreV4Config to lookup audio, auto-speak, precapture, 
   const unsavedAfterVolume={speaker:spkSelects()[0].value,style:spkSelects()[1].value,speed:field('aivisSpeed').value,deck:field('ankiDeck').value,slider:Number(field('aivisVolume').value),liveVol:played.at(-1).volume};
 
   // Unknown speaker ID followed by known speaker ID: synthetic "ID ..." entry must not linger
-  window.__tomoyoChinese.restoreV4Config({aivisSpeaker:777777});
+  window.__megulitChinese.restoreV4Config({aivisSpeaker:777777});
   await tick();
   const withUnknown=spkSelects()[0].options.length;
-  window.__tomoyoChinese.restoreV4Config({aivisSpeaker:888753760});
+  window.__megulitChinese.restoreV4Config({aivisSpeaker:888753760});
   await tick();
   const afterBackToKnown={options:spkSelects()[0].options.length,speaker:spkSelects()[0].value,style:spkSelects()[1].value};
 
   // Non-step volume (0.33) synced from config must not be rounded back into config by the 0.05-step slider
-  window.__tomoyoChinese.restoreV4Config({aivisVolume:0.33});
+  window.__megulitChinese.restoreV4Config({aivisVolume:0.33});
   await tick();
   const preciseVol=played.at(-1).volume;
 
@@ -263,12 +263,12 @@ test('v4.js handles empty speaker cache sync/reset, ignores invalid restoreV4Con
  const out=await browser.evaluate(`(async()=>{
   document.body.innerHTML='';
   let loadReqId=null;
-  window.__tomoyoChinese={galStatus(){}};
-  window.__tomoyoTranslateRequest=raw=>{
+  window.__megulitChinese={galStatus(){}};
+  window.__megulitTranslateRequest=raw=>{
    const m=JSON.parse(raw);if(m.type!=='v4')return;
    if(m.action==='load'){loadReqId=m.id;return;}
-   if(m.action==='speakersCached'){setTimeout(()=>window.__tomoyoChinese.v4Deliver(m.id,[],''),0);return;}
-   if(m.action==='voicePackStatus'){setTimeout(()=>window.__tomoyoChinese.v4Deliver(m.id,{voices:[]},''),0);return;}
+   if(m.action==='speakersCached'){setTimeout(()=>window.__megulitChinese.v4Deliver(m.id,[],''),0);return;}
+   if(m.action==='voicePackStatus'){setTimeout(()=>window.__megulitChinese.v4Deliver(m.id,{voices:[]},''),0);return;}
   };
   const loadScript=src=>new Promise((resolve,reject)=>{const s=document.createElement('script');s.src=src;s.onload=resolve;s.onerror=reject;document.head.append(s);});
   await loadScript('/reader/modules/v4.js');
@@ -276,16 +276,16 @@ test('v4.js handles empty speaker cache sync/reset, ignores invalid restoreV4Con
   await tick();
 
   // Invalid restoreV4Config(null)/([]) must NOT increment version or block initial load
-  window.__tomoyoChinese.restoreV4Config(null);
-  window.__tomoyoChinese.restoreV4Config([]);
-  window.__tomoyoChinese.v4Deliver(loadReqId,{aivisSpeaker:888753761,aivisVolume:0.35,ankiDeck:'LoadedDeck'},'');
+  window.__megulitChinese.restoreV4Config(null);
+  window.__megulitChinese.restoreV4Config([]);
+  window.__megulitChinese.v4Deliver(loadReqId,{aivisSpeaker:888753761,aivisVolume:0.35,ankiDeck:'LoadedDeck'},'');
   await tick();
   // Open Alt+T panel with empty speaker cache: non-zero saved speaker renders synthetic "ID 888753761" dropdown
-  const host=document.createElement('div');host.className='tomoyo-learning-panel';document.body.append(host);
+  const host=document.createElement('div');host.className='megulit-learning-panel';document.body.append(host);
   await tick();
   const field=k=>host.querySelector('[data-v4-key="'+k+'"]');
   const spkSelects=()=>host.querySelectorAll('.tome-speaker-select');
-  const detection=host.querySelector('.tomoyo-v4-immersion select');
+  const detection=host.querySelector('.megulit-v4-immersion select');
   const afterLoad={
    speakerVal:field('aivisSpeaker').value,
    spkHidden:field('aivisSpeaker').hidden,
@@ -296,7 +296,7 @@ test('v4.js handles empty speaker cache sync/reset, ignores invalid restoreV4Con
   };
 
   // With empty cached speaker list, Home Settings changes speaker ID -> synthetic select updates
-  window.__tomoyoChinese.restoreV4Config({aivisSpeaker:1878365377,ankiDeck:'NewDeck'});
+  window.__megulitChinese.restoreV4Config({aivisSpeaker:1878365377,ankiDeck:'NewDeck'});
   await tick();
   const afterChange={
    speakerVal:field('aivisSpeaker').value,
@@ -306,7 +306,7 @@ test('v4.js handles empty speaker cache sync/reset, ignores invalid restoreV4Con
   };
 
   // Reset to aivisSpeaker: 0 with empty speaker list -> falls back to bare ID input keeping '0' (not '')
-  window.__tomoyoChinese.restoreV4Config({aivisSpeaker:0,aivisVolume:undefined,aivisSpeed:undefined,dialogDetection:undefined});
+  window.__megulitChinese.restoreV4Config({aivisSpeaker:0,aivisVolume:undefined,aivisSpeed:undefined,dialogDetection:undefined});
   await tick();
   const afterResetToZero={
    speakerVal:field('aivisSpeaker').value,
@@ -340,22 +340,22 @@ test('v4.js ignores stale initial load arriving after valid restoreV4Config',{sk
  const out=await browser.evaluate(`(async()=>{
   document.body.innerHTML='';
   let loadReqId=null;
-  window.__tomoyoChinese={galStatus(){}};
-  window.__tomoyoTranslateRequest=raw=>{
+  window.__megulitChinese={galStatus(){}};
+  window.__megulitTranslateRequest=raw=>{
    const m=JSON.parse(raw);if(m.type!=='v4')return;
    if(m.action==='load'){loadReqId=m.id;return;}
-   if(m.action==='speakersCached'){setTimeout(()=>window.__tomoyoChinese.v4Deliver(m.id,[],''),0);return;}
-   if(m.action==='voicePackStatus'){setTimeout(()=>window.__tomoyoChinese.v4Deliver(m.id,{voices:[]},''),0);return;}
+   if(m.action==='speakersCached'){setTimeout(()=>window.__megulitChinese.v4Deliver(m.id,[],''),0);return;}
+   if(m.action==='voicePackStatus'){setTimeout(()=>window.__megulitChinese.v4Deliver(m.id,{voices:[]},''),0);return;}
   };
   const loadScript=src=>new Promise((resolve,reject)=>{const s=document.createElement('script');s.src=src;s.onload=resolve;s.onerror=reject;document.head.append(s);});
-  const host=document.createElement('div');host.className='tomoyo-learning-panel';document.body.append(host);
+  const host=document.createElement('div');host.className='megulit-learning-panel';document.body.append(host);
   await loadScript('/reader/modules/v4.js');
   const tick=(ms=30)=>new Promise(r=>setTimeout(r,ms));
   await tick();
 
-  window.__tomoyoChinese.restoreV4Config({aivisSpeaker:123456,aivisVolume:0.2,ankiDeck:'NewDeck'});
+  window.__megulitChinese.restoreV4Config({aivisSpeaker:123456,aivisVolume:0.2,ankiDeck:'NewDeck'});
   await tick();
-  window.__tomoyoChinese.v4Deliver(loadReqId,{aivisSpeaker:0,aivisVolume:0.9,ankiDeck:'OldDeck'},'');
+  window.__megulitChinese.v4Deliver(loadReqId,{aivisSpeaker:0,aivisVolume:0.9,ankiDeck:'OldDeck'},'');
   await tick();
   const field=k=>host.querySelector('[data-v4-key="'+k+'"]');
   return {speaker:field('aivisSpeaker').value,volume:Number(field('aivisVolume').value),deck:field('ankiDeck').value};

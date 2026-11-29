@@ -111,7 +111,7 @@ test('a developer: Bangumi\'s introduction of the company with the same name, it
  const root=tmp();
  let info=await P.producer(root,'p98',{fetch:producerFetch(),order:src.order('bangumi','zh')});
  assert.equal(info.source,'bangumi');assert.match(info.intro,/^ゆずソフト（Yuzu-Soft）は/);assert.ok(info.links.some(l=>l.kind==='bangumi'&&l.url==='https://bgm.tv/person/7175'));
- const opened=[];assert.deepEqual(P.open(root,'p98','bangumi',{spawnFn:(e,a)=>{opened.push(a[0]);return {};}}),{opened:true});assert.deepEqual(opened,['https://bgm.tv/person/7175']);
+ const opened=[];assert.deepEqual(P.open(root,'p98','bangumi',{spawnFn:(e,a)=>{opened.push(a[0]);return {on(){},unref(){}};}}),{opened:true});assert.deepEqual(opened,['"https://bgm.tv/person/7175"']);
  info=await P.producer(root,'p98',{fetch:producerFetch(),order:src.order('vndb','zh')});assert.equal(info.source,'VNDB');assert.match(info.intro,/^Yuzusoft is/);
  // auto in the Chinese UI: Bangumi's introduction is Japanese, Moegirlpedia has no page, so VNDB
  info=await P.producer(root,'p98',{fetch:producerFetch(),order:src.order('auto','zh')});assert.equal(info.source,'VNDB');

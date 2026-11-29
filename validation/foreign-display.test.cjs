@@ -30,5 +30,5 @@ test('the previous translation goes as soon as the source line changes (a line t
 test('Chinese never falls back to the partial borrowed-code SubahibiFont, and YaHei comes before SimHei',()=>{
  for(const f of ['web/reader/modules/game-style.js','core/game-style.js']){const s=read(f);
   assert.doesNotMatch(s,/zh:'[^']*SubahibiFont/);assert.doesNotMatch(s,/zh:'[^']*素晴字体/);
-  assert.match(s,/zh:'"TomoyoSubahibiCN","Microsoft YaHei","SimHei",sans-serif'/);}
+  assert.match(s,/zh:'"MeguLitSubahibiCN","Microsoft YaHei","SimHei",sans-serif'/);}
 });

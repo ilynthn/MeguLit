@@ -19,10 +19,10 @@
   return {x:left+item.x0*k,y:top+item.y0*k,width:(item.x1-item.x0)*k,height:(item.y1-item.y0)*k};
  }
  function install(w){
-  const d=w.document,b=w.__tomoyoChinese;if(!b||!d.body){if(d&&!install.waiting){install.waiting=true;d.addEventListener('DOMContentLoaded',()=>{install.waiting=false;install(w);},{once:true});}return;}
+  const d=w.document,b=w.__megulitChinese;if(!b||!d.body){if(d&&!install.waiting){install.waiting=true;d.addEventListener('DOMContentLoaded',()=>{install.waiting=false;install(w);},{once:true});}return;}
   if(b.choiceOverlay)return;
   let layer=null,current=null,request=0,translations=[],key='';
-  const send=m=>{try{w.__tomoyoTranslateRequest(JSON.stringify(m));}catch{}};
+  const send=m=>{try{w.__megulitTranslateRequest(JSON.stringify(m));}catch{}};
   const translationOn=()=>b.isEnabled?.()!==false&&b.isTranslationVisible?.()!==false;
   {const st=d.getElementById('megulit-choice-style')||d.createElement('style');st.id='megulit-choice-style';st.textContent=
    /* 2026-11-13 (user: never cover the game's text) the layer only adds: no backing, no mask, the game's own option stays as
@@ -30,10 +30,10 @@
    '.megulit-choice-layer{position:fixed;inset:0;pointer-events:none;z-index:30;background:none}'+
    '.megulit-choice{position:fixed;pointer-events:none;box-sizing:border-box;display:flex;flex-direction:column;align-items:flex-start;justify-content:center;background:none}'+
    '.megulit-choice-jp{position:relative;white-space:nowrap;line-height:1;color:transparent;text-shadow:none;background:none}'+
-   '.megulit-choice-jp rt{font-size:calc(.5em * var(--mg-choice-ruby-scale,1));font-family:var(--mg-choice-ruby-font,inherit);line-height:1;color:var(--tomoyo-gal-color,#fffaf2);text-shadow:var(--tomoyo-gal-shadow,0 0 2px #000,0 0 1px #000)}'+
+   '.megulit-choice-jp rt{font-size:calc(.5em * var(--mg-choice-ruby-scale,1));font-family:var(--mg-choice-ruby-font,inherit);line-height:1;color:var(--megulit-gal-color,#fffaf2);text-shadow:var(--megulit-gal-shadow,0 0 2px #000,0 0 1px #000)}'+
    /* 2026-11-28 the option's furigana and translation take the offsets from Alt+T 外观 → 选项; the Japanese copy is invisible, so moving it moves only its furigana */
    '.megulit-choice-jp{translate:var(--mg-choice-ruby-x,0px) var(--mg-choice-ruby-y,0px)}'+
-   '.megulit-choice-cn{position:absolute;top:calc(100% + .1em);left:50%;transform:translateX(-50%);white-space:nowrap;color:var(--mg-choice-cn-color,var(--tomoyo-translation-color,#ffe9a8));font-family:var(--mg-choice-cn-font,inherit);translate:var(--mg-choice-cn-x,0px) var(--mg-choice-cn-y,0px);text-shadow:0 0 3px #000,0 0 2px #000,0 0 1px #000;font-size:.8em;line-height:1.2;background:none}'+
+   '.megulit-choice-cn{position:absolute;top:calc(100% + .1em);left:50%;transform:translateX(-50%);white-space:nowrap;color:var(--mg-choice-cn-color,var(--megulit-translation-color,#ffe9a8));font-family:var(--mg-choice-cn-font,inherit);translate:var(--mg-choice-cn-x,0px) var(--mg-choice-cn-y,0px);text-shadow:0 0 3px #000,0 0 2px #000,0 0 1px #000;font-size:.8em;line-height:1.2;background:none}'+
    /* options stacked line on line (CLANNAD's text box) leave no room below: the translation follows the option's last glyph on its row */
    '.megulit-choice-side .megulit-choice-cn{top:50%;left:calc(100% + .4em);transform:translateY(-50%)}'+
    '.megulit-choice-summary{position:fixed;display:grid;gap:.2em;pointer-events:none;color:white;text-shadow:0 0 3px black,1px 1px 2px black;font:clamp(14px,2.2vh,26px)/1.3 sans-serif}'+
@@ -45,13 +45,13 @@
    'body.megulit-choices-up .megulit-art{visibility:hidden!important}';
    if(!st.isConnected)d.head.append(st);}
   /* the option settings of the current preferences, as variables on the layer; the font lists are the line's own (game-style.js) */
-  const gameStyle=w.TomoyoGameStyle,num=(v,f)=>Number.isFinite(Number(v))?Number(v):f,cnScale=p=>num(p.choiceCnScale,100)/100;
+  const gameStyle=w.MeguLitGameStyle,num=(v,f)=>Number.isFinite(Number(v))?Number(v):f,cnScale=p=>num(p.choiceCnScale,100)/100;
   function paintStyle(p){if(!layer)return;const s=layer.style,set=(k,v)=>{if(v)s.setProperty(k,v);else s.removeProperty(k);};
    set('--mg-choice-cn-color',/^#[0-9a-f]{6}$/i.test(p.choiceCnColor||'')?p.choiceCnColor:'');set('--mg-choice-cn-font',p.choiceCnFont&&gameStyle?.chineseFonts?.[p.choiceCnFont]||'');
    set('--mg-choice-cn-x',num(p.choiceCnX,0)+'px');set('--mg-choice-cn-y',num(p.choiceCnY,0)+'px');
    set('--mg-choice-ruby-scale',String(num(p.choiceRubyScale,100)/100));set('--mg-choice-ruby-font',p.choiceRubyFont&&(gameStyle?.japaneseFonts?.[p.choiceRubyFont]||(p.choiceRubyFont==='round'?'Meiryo,sans-serif':p.choiceRubyFont==='gothic'?'"MS Gothic",sans-serif':p.choiceRubyFont==='mincho'?'"MS Mincho",serif':''))||'');
    set('--mg-choice-ruby-x',num(p.choiceRubyX,0)+'px');set('--mg-choice-ruby-y',num(p.choiceRubyY,0)+'px');}
-  function clear(){d.body.classList.remove('megulit-choice-covers-line','megulit-choices-up');current=null;key='';translations=[];++request;layer?.remove();layer=null;w.__tomoyoHitRegionsRefresh?.();}
+  function clear(){d.body.classList.remove('megulit-choice-covers-line','megulit-choices-up');current=null;key='';translations=[];++request;layer?.remove();layer=null;w.__megulitHitRegionsRefresh?.();}
   function translate(texts){if(translationOn())send({type:'choiceTranslations',request:++request,items:texts,options:b.options?.()||{}});}
   function place(){
    if(!current){clear();return;}
@@ -73,7 +73,7 @@
      b.markTranslationSource?.(cn,row);
     });
     while(summary.children.length>current.items.length)summary.lastElementChild.remove();
-    w.__tomoyoHitRegionsRefresh?.();return;
+    w.__megulitHitRegionsRefresh?.();return;
    }
    if(nodes[0]?.matches('.megulit-choice-summary')){layer.replaceChildren();nodes.length=0;}
    /* one text size for every option, from the lowest row (OCR boxes differ by a few pixels; CLANNAD drew one option larger) */const low=Math.min(...current.items.map(it=>mapBox(it,current.sw,current.sh,info,dpr).height));
@@ -90,7 +90,7 @@
     /* a translation on the row must stay inside the game picture: smaller text first, then under the option */if(!cn.hidden&&node.classList.contains('megulit-choice-side')){const game=mapBox({x0:0,y0:0,x1:current.sw,y1:current.sh},current.sw,current.sh,info,dpr),right=game.x+game.width-4;let fs=parseFloat(cn.style.fontSize)||12;while(cn.getBoundingClientRect().right>right&&fs>11){fs-=1;cn.style.fontSize=fs+'px';}if(cn.getBoundingClientRect().right>right)node.classList.remove('megulit-choice-side');}
    });
    for(const extra of nodes.slice(current.items.length))extra.remove();
-   w.__tomoyoHitRegionsRefresh?.();
+   w.__megulitHitRegionsRefresh?.();
   }
   function accept(value){
    const geometryPending=value?.geometryPending===true;
@@ -116,16 +116,16 @@
    const win=[...d.querySelectorAll('.sentence-window')].find(n=>!n.classList.contains('tome-island-page')),jp=win?.querySelector('.sentence-text');if(!jp)return;
    const cs=getComputedStyle(jp),first=jp.querySelector('.char-token')?.getBoundingClientRect(),box=jp.getBoundingClientRect(),root=getComputedStyle(d.documentElement),info=b.galLayoutInfo?.()||{},dpr=w.devicePixelRatio||1,p=b.galPreferences?.()||{};
    const gameRuby=b.gameRuby&&typeof b.gameRuby==='object'?Object.keys(b.gameRuby).filter(k=>text.includes(k)):[];
-   const cn=win.querySelector('.tomoyo-cn-output'),cr=cn?.getBoundingClientRect();
-   send({type:'layoutDiagnostic',chars:[...text].length,furigana:jp.classList.contains('tomoyo-furigana'),rubyNodes:jp.querySelectorAll('[data-tomoyo-reading]').length,gameRuby:gameRuby.join(',').slice(0,200),
-    ...(cr?.width?{translationSizeSetting:p.translationSize,translationBasePx:parseFloat(root.getPropertyValue('--tomoyo-gal-cn-size')),
+   const cn=win.querySelector('.megulit-cn-output'),cr=cn?.getBoundingClientRect();
+   send({type:'layoutDiagnostic',chars:[...text].length,furigana:jp.classList.contains('megulit-furigana'),rubyNodes:jp.querySelectorAll('[data-megulit-reading]').length,gameRuby:gameRuby.join(',').slice(0,200),
+    ...(cr?.width?{translationSizeSetting:p.translationSize,translationBasePx:parseFloat(root.getPropertyValue('--megulit-gal-cn-size')),
      translationFontPx:parseFloat(getComputedStyle(cn).fontSize),translationWidthPx:Math.round(cr.width),translationBottomPx:Math.round(cr.bottom),translationState:cn.dataset.state}:{}),
     lineHeight:parseFloat(cs.lineHeight)||0,paddingTop:parseFloat(cs.paddingTop)||0,marginBottom:parseFloat(cs.marginBottom)||0,fontSize:parseFloat(cs.fontSize)||0,
     textTop:Math.round(box.top*10)/10,firstGlyphTop:first?Math.round(first.top*10)/10:-1,firstGlyphHeight:first?Math.round(first.height*10)/10:-1,
     textWidth:Math.round(box.width),settingWidth:p.width,firstGlyphLeft:first?Math.round(first.left):-1,
     engineRowBreaks:jp.querySelectorAll('br.megulit-row-br').length,estimatedPlacement:b.textPlaceStatus?.().line?.approx===true,
-    readerY:parseFloat(root.getPropertyValue('--tomoyo-reader-y'))||0,readerYGame:Number.isFinite(info.readerY)?info.readerY/dpr:-1,clientY:Number.isFinite(info.clientY)?info.clientY/dpr:-1,
-    rubyLift:parseFloat(jp.querySelector('[data-tomoyo-reading]')?.style.getPropertyValue('--megulit-ruby-lift'))||0,settingY:Number(p.y)||0,settingLineHeight:Number(p.lineHeight)||0,
+    readerY:parseFloat(root.getPropertyValue('--megulit-reader-y'))||0,readerYGame:Number.isFinite(info.readerY)?info.readerY/dpr:-1,clientY:Number.isFinite(info.clientY)?info.clientY/dpr:-1,
+    rubyLift:parseFloat(jp.querySelector('[data-megulit-reading]')?.style.getPropertyValue('--megulit-ruby-lift'))||0,settingY:Number(p.y)||0,settingLineHeight:Number(p.lineHeight)||0,
     hideCheck:checkState,readMarked:d.body.classList.contains('tome-line-read'),text:text.slice(0,60)});
   }
   const statusBefore=b.galStatus;

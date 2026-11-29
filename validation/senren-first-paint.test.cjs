@@ -38,8 +38,8 @@ test('Senren ADV keeps the first clickable glyph on its game row across a turn a
     await page.goto('http://reader.test/reader/index.html');
     await page.waitForFunction(()=>window.__TOME_READER_READY__);
     const frames = await page.evaluate(async ({profile,key}) => {
-      const b=window.__tomoyoChinese, send=window.readerEvent;
-      window.__tomoyoMode.set('translation');
+      const b=window.__megulitChinese, send=window.readerEvent;
+      window.__megulitMode.set('translation');
       send({bound:true,gameProfile:profile});
       b.galLayout({clientX:34,clientY:134,clientWidth:1505,clientHeight:846,readerX:335,readerY:777,readerWidth:903,readerHeight:203,workBottom:1040});
       b.gameStyleStatus({gameStyleState:'profile',gameStyleKey:key,gameStyleIdentity:'6104|1',
@@ -56,9 +56,9 @@ test('Senren ADV keeps the first clickable glyph on its game row across a turn a
       await frame();
       const samples=[];
       function sample(stage) {
-        const sentence=document.querySelector('.tomoyo-hook-reader .sentence-text');
+        const sentence=document.querySelector('.megulit-hook-reader .sentence-text');
         const token=sentence.querySelector('.char-token'), rect=token.getBoundingClientRect();
-        const out=document.querySelector('.tomoyo-hook-reader .tomoyo-cn-output');
+        const out=document.querySelector('.megulit-hook-reader .megulit-cn-output');
         samples.push({stage,seq:sentence.dataset.sequence,x:rect.x,y:rect.y,visible:getComputedStyle(token).visibility,cn:out?.textContent.length||0});
       }
       // Source events can land inside an animation frame. Inspect at the following paint.
@@ -91,10 +91,10 @@ test('Senren ADV keeps the first clickable glyph on its game row across a turn a
     assert.ok(frames.some(f=>f.stage==='waiting'&&f.cn>80),'long translation displayed before the native rectangles');
     // Leave the real settings panel open after saving, as in the recording.
     const savedTurn=await page.evaluate(async () => {
-      const b=window.__tomoyoChinese;
+      const b=window.__megulitChinese;
       await b.openSettings();
       await new Promise(resolve=>setTimeout(resolve,350));
-      const dialog=document.querySelector('.tomoyo-cn-dialog[open]');
+      const dialog=document.querySelector('.megulit-cn-dialog[open]');
       dialog.querySelector('[data-menu-key=calibrate]').click();
       const changes={japaneseSize:23.16,translationSize:22.039,sizeSource:'user'};
       b.applyGalPreferences(changes,{preview:true});
@@ -104,7 +104,7 @@ test('Senren ADV keeps the first clickable glyph on its game row across a turn a
       window.readerEvent({hookActive:true,hookSource:text,hookSequence:24,hookSourceEngine:''});
       window.readerEvent({type:'textPlace',text,client:[1505,846],rects:[...text].map((_,i)=>[367+i*30.57,693,31,31])});
       await new Promise(resolve=>setTimeout(resolve,400));
-      const sentence=document.querySelector('.tomoyo-hook-reader .sentence-text');
+      const sentence=document.querySelector('.megulit-hook-reader .sentence-text');
       return {seq:sentence.dataset.sequence,text:[...sentence.querySelectorAll('.char-token')].map(t=>t.textContent).join(''),expected:text,
         japaneseSize:b.galPreferences().japaneseSize,top:sentence.querySelector('.char-token').getBoundingClientRect().top,open:dialog.open};
     });

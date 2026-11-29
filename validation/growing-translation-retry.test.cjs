@@ -10,9 +10,9 @@ const assert = require('node:assert'), fs = require('node:fs'), path = require('
 let chromium;
 try { ({ chromium } = require(process.env.MEGULIT_PLAYWRIGHT || 'H:/MeguLit-Work/pw/node_modules/playwright-core')); } catch { console.log('SKIP growing-translation-retry (no playwright-core)'); process.exit(0); }
 const modules = ['typewriter.js', 'line-once.js', 'inject.js', 'hook-reader.js', 'interaction.js', 'text-place.js'].map(n => fs.readFileSync(path.join(__dirname, '..', 'web', 'reader', 'modules', n), 'utf8'));
-const html = `<!doctype html><html><head><meta charset="utf-8"><style>body{margin:0}.sentence-window{position:fixed;left:100px;bottom:20px;width:1200px;height:150px}.sentence-text{font-size:32px}</style></head><body class="tomoyo-gal-bound">
+const html = `<!doctype html><html><head><meta charset="utf-8"><style>body{margin:0}.sentence-window{position:fixed;left:100px;bottom:20px;width:1200px;height:150px}.sentence-text{font-size:32px}</style></head><body class="megulit-gal-bound">
 <div class="sentence-window"><div class="sentence-text"></div></div>
-<script>window.__requests=[];window.__tomoyoTranslateRequest=s=>{const m=JSON.parse(s);if(m.text&&m.id)window.__requests.push(m);};</script></body></html>`;
+<script>window.__requests=[];window.__megulitTranslateRequest=s=>{const m=JSON.parse(s);if(m.text&&m.id)window.__requests.push(m);};</script></body></html>`;
 const STAGES = ['「やっぱり……いい女には、', '「やっぱり……いい女には、たばこと', '「やっぱり……いい女には、たばこと屋上と', '「やっぱり……いい女には、たばこと屋上と……そして', '「やっぱり……いい女には、たばこと屋上と……そしてヒラヒラ服だわね……」'];
 const CN = ['「果然……好女人要有的是，', '「果然……好女人要有的是，烟、', '「果然……好女人要有的是，烟、楼顶', '「果然……好女人要有的是，烟、楼顶……还有', '「果然……好女人要有的是，烟、楼顶……还有轻飘飘的衣服呀……」'];
 (async () => {
@@ -21,9 +21,9 @@ const CN = ['「果然……好女人要有的是，', '「果然……好女人
     const page = await browser.newPage({ viewport: { width: 1600, height: 900 } });
     await page.route('http://megulit.test/', route => route.fulfill({ contentType: 'text/html', body: html }));
     await page.goto('http://megulit.test/');
-    for (const [i, content] of modules.entries()) { await page.addScriptTag({ content }); if (i === 2) await page.evaluate(() => { const b = window.__tomoyoChinese; b.galStatus = () => {}; b.options = () => ({}); }); }
+    for (const [i, content] of modules.entries()) { await page.addScriptTag({ content }); if (i === 2) await page.evaluate(() => { const b = window.__megulitChinese; b.galStatus = () => {}; b.options = () => ({}); }); }
     const r = await page.evaluate(async ({ STAGES, CN }) => {
-      const b = window.__tomoyoChinese, sleep = ms => new Promise(f => setTimeout(f, ms)), cn = () => document.querySelector('.tomoyo-hook-reader .tomoyo-cn-output')?.textContent || '';
+      const b = window.__megulitChinese, sleep = ms => new Promise(f => setTimeout(f, ms)), cn = () => document.querySelector('.megulit-hook-reader .megulit-cn-output')?.textContent || '';
       window.TomeTypewriter.configure({ enabled: false });
       const last = () => window.__requests.at(-1), out = { stages: [], blanks: 0 };
       let watching = true; (async () => { let seen = false; while (watching) { const t = cn(); if (t) seen = true; if (seen && (!t.trim() || /暂不可用|无法翻译/.test(t))) out.blanks++; await sleep(16); } })();

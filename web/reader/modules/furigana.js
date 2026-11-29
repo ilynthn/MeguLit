@@ -86,5 +86,5 @@
   }
   const api = { kana, splitReading, annotations, contextual, withGameRuby, chineseLine };
   if (typeof module === 'object' && module.exports) module.exports = api;
-  if (root) root.TomoyoFurigana = api;
+  if (root) root.MeguLitFurigana = api;
 })(typeof window === 'object' ? window : null);

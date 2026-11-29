@@ -21,7 +21,7 @@ const NEXT=['昼休みになったら、花子の教室まで行ってお礼を�
 /* the reader's page model (hook-reader.js) in a bare DOM: what it keeps above the current line */
 function reader(clock){const timers=[];const bridge={galStatus(){}};
  const document={documentElement:{},body:{classList:{toggle(){}}},head:{append(){}},createElement:()=>({}),querySelectorAll:()=>[],querySelector:()=>null};
- vm.runInNewContext(READER,{window:{__tomoyoChinese:bridge},document,Date:{now:()=>clock.now},MutationObserver:class{observe(){}},requestAnimationFrame(){},
+ vm.runInNewContext(READER,{window:{__megulitChinese:bridge},document,Date:{now:()=>clock.now},MutationObserver:class{observe(){}},requestAnimationFrame(){},
   setTimeout:(fn,ms)=>{const t={at:clock.now+(ms||0),fn};timers.push(t);return t;},clearTimeout:t=>{const i=timers.indexOf(t);if(i>=0)timers.splice(i,1);}});
  bridge.galStatus({hookActive:true});
  const run=()=>{for(;;){timers.sort((a,b)=>a.at-b.at);const t=timers[0];if(!t||t.at>clock.now)break;timers.shift();t.fn();}};

@@ -37,11 +37,11 @@ test('the capsule button is labelled as tucking, in three languages, and only th
 let chromium;try{({chromium}=require(process.env.MEGULIT_PLAYWRIGHT||'H:/MeguLit-Work/pw/node_modules/playwright-core'));}catch{}
 const BASE='http://megulit.test/web/reader/index.html';
 function harness(){return `<!doctype html><html><head><meta charset="utf-8"><style>body{margin:0;background:#3a5a8a}.sentence-window{position:fixed;left:80px;right:80px;bottom:36px;height:150px}
-.sentence-text{font:28px sans-serif;color:#fff;padding:24px}.tomoyo-cn-dialog{position:fixed;inset:0;margin:auto;width:600px;height:500px;background:#222}</style></head>
-<body class="tomoyo-ui-translation tomoyo-gal-bound"><div class="sentence-window"><div class="sentence-text"><span class="char-token">今日は、いい天気ですね。</span></div></div>
-<script>window.__regions=[];window.__sent=[];window.__tomoyoTranslateRequest=s=>{const m=JSON.parse(s);window.__sent.push(m);if(m.type==='galHitRegions')window.__regions=m.regions;
- if(m.type==='galToggleCover')document.body.classList.toggle('tomoyo-cover-hidden');};
-window.__tomoyoChinese={toggleBacklog(){},toggleGalMenu(){let d=document.querySelector('.tomoyo-cn-dialog');if(d){d.remove();return;}d=document.createElement('dialog');d.className='tomoyo-cn-dialog';d.dataset.menuTab='misc';
+.sentence-text{font:28px sans-serif;color:#fff;padding:24px}.megulit-cn-dialog{position:fixed;inset:0;margin:auto;width:600px;height:500px;background:#222}</style></head>
+<body class="megulit-ui-translation megulit-gal-bound"><div class="sentence-window"><div class="sentence-text"><span class="char-token">今日は、いい天気ですね。</span></div></div>
+<script>window.__regions=[];window.__sent=[];window.__megulitTranslateRequest=s=>{const m=JSON.parse(s);window.__sent.push(m);if(m.type==='galHitRegions')window.__regions=m.regions;
+ if(m.type==='galToggleCover')document.body.classList.toggle('megulit-cover-hidden');};
+window.__megulitChinese={toggleBacklog(){},toggleGalMenu(){let d=document.querySelector('.megulit-cn-dialog');if(d){d.remove();return;}d=document.createElement('dialog');d.className='megulit-cn-dialog';d.dataset.menuTab='misc';
  d.innerHTML='<section data-menu-category="misc"></section>';document.body.append(d);d.show();}};</script></body></html>`;}
 const page=(name,fn,saved)=>test(name,{skip:!chromium&&'no playwright-core'},async()=>{
  const browser=await chromium.launch({channel:'msedge',headless:true});
@@ -49,7 +49,7 @@ const page=(name,fn,saved)=>test(name,{skip:!chromium&&'no playwright-core'},asy
   await p.route('http://megulit.test/**',route=>{const u=new URL(route.request().url());if(u.pathname==='/web/reader/index.html')return route.fulfill({contentType:'text/html',body:harness()});
    const f=path.join(root,decodeURIComponent(u.pathname));return fs.existsSync(f)?route.fulfill({path:f}):route.fulfill({status:404,body:''});});
   await p.goto(BASE,{waitUntil:'load'});
-  if(saved)await p.evaluate(v=>localStorage.setItem('tomoyo-capsule',JSON.stringify(v)),saved);
+  if(saved)await p.evaluate(v=>localStorage.setItem('megulit-capsule',JSON.stringify(v)),saved);
   for(const m of ['interaction','tip','capsule'].filter(m=>fs.existsSync(path.join(root,'web/reader/modules',m+'.js'))))await p.addScriptTag({content:read('web/reader/modules/'+m+'.js')});
   await p.waitForFunction(()=>window.__megulitCapsule?.state().visible);await p.waitForTimeout(150);await fn(p);}
  finally{await browser.close();}
@@ -62,7 +62,7 @@ page('the capsule’s 收起 keeps the reading layer working and leaves a handle
  await openIsland(p);
  await p.evaluate(()=>document.querySelector('#mg-cap :is([data-act=fold],[data-act=hide])').click());await p.waitForTimeout(300);await p.mouse.move(640,400);await p.waitForTimeout(300);
  assert.equal(await p.evaluate(()=>window.__sent.some(m=>m.type==='galToggleCover')),false,'the overlay cover is untouched');
- assert.equal(await p.evaluate(()=>document.body.classList.contains('tomoyo-cover-hidden')),false);
+ assert.equal(await p.evaluate(()=>document.body.classList.contains('megulit-cover-hidden')),false);
  assert.equal(await textInRegion(p),true,'the line is still a live region, so lookup keeps working');
  let s=await state(p);assert.equal(s.visible,true,'the capsule area is still there');assert.equal(s.folded,true);assert.equal(s.state,'idle');
  assert.equal(await p.evaluate(()=>getComputedStyle(document.getElementById('mg-cap')).display),'block');
@@ -72,31 +72,31 @@ page('the capsule’s 收起 keeps the reading layer working and leaves a handle
  assert.equal(Number(await p.evaluate(()=>getComputedStyle(document.querySelector('#mg-cap .mg-cap-b')).opacity)),1,'clear while pointed at');
  await p.mouse.click(hit.x,hit.y);await p.waitForTimeout(400);
  s=await state(p);assert.equal(s.folded,false,'one click opens it again');assert.notEqual(s.state,'idle');
- assert.equal(JSON.parse(await p.evaluate(()=>localStorage.getItem('tomoyo-capsule'))).on,true);
+ assert.equal(JSON.parse(await p.evaluate(()=>localStorage.getItem('megulit-capsule'))).on,true);
 });
 
 page('常驻 in Alt+T → 外观 always matches the capsule: tuck → off, switch on → shown, tuck again → off',async p=>{
  await openIsland(p);await p.evaluate(()=>document.querySelector('#mg-cap :is([data-act=fold],[data-act=hide])').click());await p.waitForTimeout(200);
- await p.evaluate(()=>window.__tomoyoChinese.toggleGalMenu());await p.waitForTimeout(250);
+ await p.evaluate(()=>window.__megulitChinese.toggleGalMenu());await p.waitForTimeout(250);
  assert.equal(await p.evaluate(()=>document.querySelector('[data-cap-on]').checked),false,'tucked shows as off');
- await p.evaluate(()=>window.__tomoyoChinese.toggleGalMenu());await p.waitForTimeout(250);
+ await p.evaluate(()=>window.__megulitChinese.toggleGalMenu());await p.waitForTimeout(250);
  assert.equal((await state(p)).folded,true,'back to the handle once the menu closes');
- await p.evaluate(()=>window.__tomoyoChinese.toggleGalMenu());await p.waitForTimeout(250);
+ await p.evaluate(()=>window.__megulitChinese.toggleGalMenu());await p.waitForTimeout(250);
  await p.evaluate(()=>document.querySelector('[data-cap-on]').click());await p.waitForTimeout(150);
- await p.evaluate(()=>window.__tomoyoChinese.toggleGalMenu());await p.waitForTimeout(400);
+ await p.evaluate(()=>window.__megulitChinese.toggleGalMenu());await p.waitForTimeout(400);
  let s=await state(p);assert.equal(s.folded,false,'switching it on shows the capsule');assert.notEqual(s.state,'idle');
- await p.evaluate(()=>window.__tomoyoChinese.toggleGalMenu());await p.waitForTimeout(250);
+ await p.evaluate(()=>window.__megulitChinese.toggleGalMenu());await p.waitForTimeout(250);
  await p.evaluate(()=>document.querySelector('#mg-cap :is([data-act=fold],[data-act=hide])').click());await p.waitForTimeout(250);
  assert.equal(await p.evaluate(()=>document.querySelector('[data-cap-on]').checked),false,'tucking again turns the switch off at once');
 });
 
 page('switching 常驻 on while Alt+H hid everything brings the layer back',async p=>{
- await p.evaluate(()=>window.__tomoyoTranslateRequest(JSON.stringify({type:'galToggleCover'})));
- assert.equal(await p.evaluate(()=>document.body.classList.contains('tomoyo-cover-hidden')),true);
- await p.evaluate(()=>window.__tomoyoChinese.toggleGalMenu());await p.waitForTimeout(250);
+ await p.evaluate(()=>window.__megulitTranslateRequest(JSON.stringify({type:'galToggleCover'})));
+ assert.equal(await p.evaluate(()=>document.body.classList.contains('megulit-cover-hidden')),true);
+ await p.evaluate(()=>window.__megulitChinese.toggleGalMenu());await p.waitForTimeout(250);
  await p.evaluate(()=>document.querySelector('[data-cap-on]').click());await p.waitForTimeout(150);
  await p.evaluate(()=>document.querySelector('[data-cap-on]').click());await p.waitForTimeout(150);
- assert.equal(await p.evaluate(()=>document.body.classList.contains('tomoyo-cover-hidden')),false,'the cover is shown again');
+ assert.equal(await p.evaluate(()=>document.body.classList.contains('megulit-cover-hidden')),false,'the cover is shown again');
  assert.equal(await p.evaluate(()=>document.querySelector('[data-cap-on]').checked),true);
 },{on:true});
 

@@ -4,10 +4,10 @@
 (function installSettingsTabs(){
  'use strict';
  if(window.__tomeSettingsTabs)return;
- if(!document.documentElement||!document.body||!window.__tomoyoChinese){document.addEventListener('DOMContentLoaded',installSettingsTabs,{once:true});return;}
+ if(!document.documentElement||!document.body||!window.__megulitChinese){document.addEventListener('DOMContentLoaded',installSettingsTabs,{once:true});return;}
  window.__tomeSettingsTabs=true;
- const b=window.__tomoyoChinese,HIDE=new Set(['Sentence window','Review','Mini mode']);
- const send=m=>{try{window.__tomoyoTranslateRequest(JSON.stringify(m));}catch{}};
+ const b=window.__megulitChinese,HIDE=new Set(['Sentence window','Review','Mini mode']);
+ const send=m=>{try{window.__megulitTranslateRequest(JSON.stringify(m));}catch{}};
  const src=el=>window.__tomeI18n?.src?.(el)??el.textContent.trim();
  const L={
   zh:{title:'本地词典数据库',sub:'查词、点读、注音和朗读都离线使用这两个数据库',installed:'已安装',missing:'未安装',broken:n=>n+' 个文件缺失或损坏',version:'版本',files:'个文件',check:'检查文件',checking:'正在检查文件…',repair:'修复 / 重新下载',install:'下载安装',ok:'文件检查通过，两个数据库完整',bad:'发现问题，点「修复 / 重新下载」即可',idle:'',stage:{idle:'尚未安装',resolve:'准备下载',download:'正在下载',cached:'使用已下载文件',install:'正在安装',verify:'检查词典',ready:'已就绪',error:'安装未完成'},current:'当前文件',lastCheck:'上次检查'},
@@ -30,20 +30,20 @@
  .settings-page .settings-tabs>button.active,.settings-page .settings-tabs>button[aria-selected=true]{color:var(--theme-primary,#e0495a)!important;font-weight:700}
  .settings-page .settings-tabs>button:not(.active):not([aria-selected=true]):hover{color:var(--theme-text,#eee)!important;background:color-mix(in srgb,var(--theme-text,#eee) 6%,transparent)!important}
  /* MeguLit's own tabs (学习与辞书, 游戏库, 主页背景, 关于) leave the host app's last tab marked active: only one is red. */
- .settings-page .settings-tabs:has(>button.active:is([data-tomoyo-learning-tab],[data-library-tab],[data-tome-bg-tab],[data-tome-about-tab]))>button.active:not([data-tomoyo-learning-tab],[data-library-tab],[data-tome-bg-tab],[data-tome-about-tab]){color:var(--theme-textSecondary,#7a7c82)!important;font-weight:inherit}
- .settings-page .tomoyo-native-learning .tomoyo-dictionary-card{display:none!important}
- .settings-page .tomoyo-v4-immersion,.settings-page .tomoyo-v4-hook{display:none!important}
+ .settings-page .settings-tabs:has(>button.active:is([data-megulit-learning-tab],[data-library-tab],[data-tome-bg-tab],[data-tome-about-tab]))>button.active:not([data-megulit-learning-tab],[data-library-tab],[data-tome-bg-tab],[data-tome-about-tab]){color:var(--theme-textSecondary,#7a7c82)!important;font-weight:inherit}
+ .settings-page .megulit-native-learning .megulit-dictionary-card{display:none!important}
+ .settings-page .megulit-v4-immersion,.settings-page .megulit-v4-hook{display:none!important}
  /* Leave room under the last buttons so nothing sits cut off at the bottom edge of the window. */
  .settings-page .settings-content{padding-bottom:72px!important;box-sizing:border-box}
- .settings-page .tomoyo-native-learning{padding-bottom:72px}
- /* Checkboxes on the settings page look like Tomoyo's own toggle switches. */
- .settings-page .tomoyo-learning-panel input[type=checkbox]{-webkit-appearance:none;appearance:none;position:relative;display:inline-block;flex:none;width:42px;height:24px;margin:0 0 0 12px;padding:0;vertical-align:middle;border:0;border-radius:999px;background:color-mix(in srgb,var(--theme-text,#eee) 18%,transparent);cursor:pointer;transition:background .18s ease}
- .settings-page .tomoyo-learning-panel input[type=checkbox]::after{content:"";position:absolute;top:3px;left:3px;width:18px;height:18px;border-radius:50%;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.35);transition:transform .18s ease}
- .settings-page .tomoyo-learning-panel input[type=checkbox]:checked{background:var(--theme-primary,#e0495a)}
- .settings-page .tomoyo-learning-panel input[type=checkbox]:checked::after{transform:translateX(18px)}
- .settings-page .tomoyo-learning-panel input[type=checkbox]:focus-visible{outline:2px solid var(--theme-primary,#e0495a);outline-offset:2px}
- .settings-page .tomoyo-learning-panel label:has(>input[type=checkbox]){display:flex!important;align-items:center;justify-content:space-between;gap:12px}
- .settings-page .tomoyo-learning-panel input[type=range]{accent-color:var(--theme-primary,#e0495a)}
+ .settings-page .megulit-native-learning{padding-bottom:72px}
+ /* Checkboxes on the settings page look like MeguLit's own toggle switches. */
+ .settings-page .megulit-learning-panel input[type=checkbox]{-webkit-appearance:none;appearance:none;position:relative;display:inline-block;flex:none;width:42px;height:24px;margin:0 0 0 12px;padding:0;vertical-align:middle;border:0;border-radius:999px;background:color-mix(in srgb,var(--theme-text,#eee) 18%,transparent);cursor:pointer;transition:background .18s ease}
+ .settings-page .megulit-learning-panel input[type=checkbox]::after{content:"";position:absolute;top:3px;left:3px;width:18px;height:18px;border-radius:50%;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.35);transition:transform .18s ease}
+ .settings-page .megulit-learning-panel input[type=checkbox]:checked{background:var(--theme-primary,#e0495a)}
+ .settings-page .megulit-learning-panel input[type=checkbox]:checked::after{transform:translateX(18px)}
+ .settings-page .megulit-learning-panel input[type=checkbox]:focus-visible{outline:2px solid var(--theme-primary,#e0495a);outline-offset:2px}
+ .settings-page .megulit-learning-panel label:has(>input[type=checkbox]){display:flex!important;align-items:center;justify-content:space-between;gap:12px}
+ .settings-page .megulit-learning-panel input[type=range]{accent-color:var(--theme-primary,#e0495a)}
  .tome-dictdb{margin-bottom:48px;margin-top:26px;padding:18px 20px;border:1px solid var(--theme-border,#333);border-radius:14px;background:var(--theme-surface,#18181c)}
  .tome-dictdb h3{margin:0;font-size:15px;font-weight:700;color:var(--theme-text,#eee)}
  .tome-dictdb>small{display:block;margin:4px 0 14px;font-size:12px;color:var(--theme-textSecondary,#999)}
@@ -89,17 +89,17 @@
    let panel=c?.querySelector(':scope>.tome-about-panel');if(on&&c){if(!panel){panel=document.createElement('section');panel.className='tome-about-panel';c.append(panel);}panel.replaceChildren(window.__tomeAboutPanel?.()||document.createTextNode(''));}}
   if(content.classList.contains('tome-about-selected')&&!content.querySelector(':scope>.tome-about-panel'))select(true);
  }
- function activeTab(nav){return [...nav.querySelectorAll(':scope>button')].find(x=>x.classList.contains('active')&&!x.hasAttribute('data-tomoyo-learning-tab'));}
+ function activeTab(nav){return [...nav.querySelectorAll(':scope>button')].find(x=>x.classList.contains('active')&&!x.hasAttribute('data-megulit-learning-tab'));}
  function swatches(){for(const sw of document.querySelectorAll('.settings-page button.swatch')){const [x,y]=sw.querySelectorAll(':scope>.half');if(!x||!y)continue;const a=x.style.background,b=y.style.background;if(sw.style.getPropertyValue('--tome-sw-a')!==a)sw.style.setProperty('--tome-sw-a',a);if(sw.style.getPropertyValue('--tome-sw-b')!==b)sw.style.setProperty('--tome-sw-b',b);sw.dataset.tomeSwatch='';}}
  function mount(){
   swatches();
   const nav=document.querySelector('.settings-page .settings-tabs'),content=document.querySelector('.settings-page .settings-content');
   if(!nav||!content){document.querySelector('.tome-dictdb')?.remove();return;}
-  for(const btn of nav.querySelectorAll(':scope>button'))if(!btn.hasAttribute('data-tomoyo-learning-tab'))btn.classList.toggle('tome-hidden-tab',HIDE.has(src(btn)));
+  for(const btn of nav.querySelectorAll(':scope>button'))if(!btn.hasAttribute('data-megulit-learning-tab'))btn.classList.toggle('tome-hidden-tab',HIDE.has(src(btn)));
   // If a hidden tab is the current one (e.g. remembered), move to General.
   const act=activeTab(nav);if(act&&HIDE.has(src(act))){const g=[...nav.querySelectorAll(':scope>button')].find(x=>src(x)==='General');g?.click();}
   aboutTab(nav,content);
-  const show=act&&src(act)==='Dictionary'&&!content.classList.contains('tomoyo-learning-selected')&&!content.classList.contains('tome-about-selected');let box=content.querySelector(':scope>.tome-dictdb');
+  const show=act&&src(act)==='Dictionary'&&!content.classList.contains('megulit-learning-selected')&&!content.classList.contains('tome-about-selected');let box=content.querySelector(':scope>.tome-dictdb');
   if(!show){box?.remove();return;}
   if(!box){box=document.createElement('section');box.className='tome-dictdb';box.dataset.noI18n='';content.append(box);build(box);send({type:'dictStatus'});}
   else if(box!==content.lastElementChild)content.append(box);
