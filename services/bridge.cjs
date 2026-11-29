@@ -74,7 +74,7 @@ function savePreferences(request) {
   if(typeof patch.closeToTray==='boolean')next.closeToTray=patch.closeToTray;
   if(typeof patch.closeAsk==='boolean')next.closeAsk=patch.closeAsk;
   if(typeof patch.glow==='boolean')next.glow=patch.glow;
-  if(Number.isFinite(patch.homeFontScale))next.homeFontScale=Math.max(.85,Math.min(1.3,patch.homeFontScale));
+  if(Number.isFinite(patch.homeFontScale))next.homeFontScale=store.normalizeHomeFontScale(patch.homeFontScale);
   if(Number.isFinite(patch.glowSpeed))next.glowSpeed=Math.max(.25,Math.min(3,patch.glowSpeed));
   if(/^#[0-9a-f]{6}$/i.test(patch.barColor))next.barColor=patch.barColor.toLowerCase();
   if(patch.glassColor===''||/^#[0-9a-f]{6}$/i.test(patch.glassColor))next.glassColor=String(patch.glassColor).toLowerCase();
