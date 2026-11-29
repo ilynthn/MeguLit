@@ -4,7 +4,8 @@
 const { createHash } = require('node:crypto');
 const { isbnOf, titleParts } = require('./identity.cjs');
 
-const key = value => String(value || '').normalize('NFKC').toLowerCase().replace(/[^\p{L}\p{N}]/gu, '');
+const key = value => String(value || '').normalize('NFKC').toLowerCase()
+  .replace(/語/g, '语').replace(/維/g, '维').replace(/[^\p{L}\p{N}]/gu, '');
 
 function languageOf(value) {
   const name = String(value?.language || value?.languages || '').trim().toLowerCase();
@@ -35,7 +36,7 @@ function label(value) {
   const decoration = raw.replace(/\.(?:epub|pdf|txt)$/iu, '')
     .replace(/(?:\s*[([](?:電子書籍版|電子版|电子版|電子書籍|文庫版|精校版?|校对版|簡體中文版?|简体中文版?|繁體中文版?|繁体中文版?|中文版|日文版|日语版|日本語版|EPUB|PDF)\s*[)\]])+$/iu, '')
     .replace(/\s+(?:简体中文|繁體中文|繁体中文|中文版|日文版|日本語版)$/u, '').trim();
-  const cleaned = titleParts(decoration);
+  const cleaned = titleParts(decoration.replace(/^(.+?(?:系列|シリーズ))\s*[-:：]\s*第\s*[零〇一二三四五六七八九十百\d]+\s*[巻卷册冊]\s+(.+)$/u, '$2'));
   const title = cleaned.title;
   const compound = special.test(decoration) || range.test(decoration) ||
     /改訂版|改订版|修訂版|修订版|新装版|完全版|増補版|增订版|增補版|特装版|特裝版|豪華版|豪华版|典藏版/u.test(decoration);
@@ -69,6 +70,26 @@ function identifiers(value) {
   const text = String(value || '');
   const parsed = [isbnOf(text), ...text.split(/[,;，；、/]+/u).map(isbnOf)];
   return [...new Set(parsed.filter(Boolean))];
+}
+
+// Some EPUBs only name their series and volume in the package metadata.
+function titleFromChapters(value, chapters) {
+  const declared = label(value);
+  if (declared.compound || declared.part || declared.volume == null || !/(?:シリーズ|系列)$/u.test(declared.name)) return '';
+  const headings = new Map();
+  let chars = 0;
+  for (const chapter of chapters()) {
+    chars += chapter.chars;
+    if (chapter.chars < 1000 || chapter.title.length > 80) continue;
+    const heading = label(chapter.title);
+    if (!heading.part || heading.compound || heading.volume != null) continue;
+    const current = headings.get(heading.full) || { title: heading.title, count: 0, chars: 0 };
+    current.count++;
+    current.chars += chapter.chars;
+    headings.set(heading.full, current);
+  }
+  const [match] = headings.values();
+  return headings.size === 1 && match.count >= 2 && match.chars >= chars * .4 ? match.title : '';
 }
 
 function descriptor(book) {
@@ -158,4 +179,4 @@ function attachEditionAliases(books) {
   return books.map(book => mapped.get(book.id) || book);
 }
 
-module.exports = { groups, languageOf, label, canonicalTitle, collections, identifiers, attachEditionAliases, withSharedAliases };
+module.exports = { groups, languageOf, label, canonicalTitle, collections, identifiers, attachEditionAliases, withSharedAliases, titleFromChapters };

@@ -361,7 +361,8 @@ function progressOf(db, id) {
   return { chapterIdx: row.chapter_idx, charOffset: row.char_offset, page: row.page, percent: row.percent, updatedAt: row.updated_at };
 }
 
-function editionRecords(root, rows) {
+function editionRecords(db, root, rows) {
+  const headings = db.prepare('SELECT title,chars FROM novel_chapters WHERE novel_id=?');
   return rows.map(row => {
     let meta;
     try { meta = JSON.parse(row.original || '{}'); } catch { meta = {}; }
@@ -380,7 +381,8 @@ function editionRecords(root, rows) {
         if (!originalTitle && online.title && (editions.languageOf(row) === 'ja' || online.alternate)) originalTitle = online.title;
       }
     }
-    return { id: row.id, title: row.title, author, languages: row.languages,
+    const title = editions.titleFromChapters(row.title, () => headings.all(row.id)) || row.title;
+    return { id: row.id, title, author, languages: row.languages,
       format: kindOf(path.extname(row.local_path || '').toLowerCase()), aliases, originalTitle, series: meta?.series,
       isbn: meta?.isbn, sourceIsbn: meta?.sourceIsbn, hash: row.content_hash };
   });
@@ -388,7 +390,7 @@ function editionRecords(root, rows) {
 
 function searchEditionRecords(db, root) {
   const rows = db.prepare("SELECT id,title,author,languages,local_path,original,content_hash FROM novels WHERE status='active'").all();
-  return editionRecords(root, rows).map(record => ({
+  return editionRecords(db, root, rows).map(record => ({
     ...record, alternate: record.originalTitle
   }));
 }
@@ -435,7 +437,7 @@ function shelf(db, root) {
     };
   });
   const byId = new Map(items.map(book => [book.id, book]));
-  const records = editionRecords(root, rows);
+  const records = editionRecords(db, root, rows);
   const books = editions.groups(records).map(([first, ...others]) => {
     const book = byId.get(first.id);
     const displayTitle = editions.canonicalTitle(first);

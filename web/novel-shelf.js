@@ -4,6 +4,68 @@ import { pourIntoSlot } from './novel-flow-liquid.js';
 export const shelfMotionPreference = matchMedia('(prefers-reduced-motion: reduce)');
 export const reducedMotion = () => shelfMotionPreference.matches;
 
+const coverSources = new WeakMap();
+const coverParts = new Map();
+
+export function novelCoverSource(image) {
+  return image ? coverSources.get(image) || image.getAttribute('src') || '' : '';
+}
+
+function cropCover(image, x, width) {
+  const canvas = document.createElement('canvas');
+  const scale = Math.min(1, 720 / image.naturalHeight);
+  canvas.width = Math.max(1, Math.round(width * scale));
+  canvas.height = Math.max(1, Math.round(image.naturalHeight * scale));
+  const context = canvas.getContext('2d', { willReadFrequently: true });
+  context.drawImage(image, x, 0, width, image.naturalHeight, 0, 0, canvas.width, canvas.height);
+  return { canvas, context };
+}
+
+function splitCover(image) {
+  const { naturalWidth: width, naturalHeight: height } = image;
+  const spineWidth = Math.round(Math.max(width * .05, Math.min(width * .15, width - 1.4 * height)));
+  const panelWidth = Math.floor((width - spineWidth) / 2);
+  const back = cropCover(image, 0, panelWidth);
+  const spine = cropCover(image, panelWidth, spineWidth);
+  const front = cropCover(image, panelWidth + spineWidth, width - panelWidth - spineWidth);
+  const { canvas, context } = spine;
+  const pixels = context.getImageData(Math.floor(canvas.width * .25), Math.floor(canvas.height * .84),
+    Math.max(1, Math.floor(canvas.width * .5)), Math.max(1, Math.floor(canvas.height * .10))).data;
+  const linear = value => value <= .04045 ? value / 12.92 : ((value + .055) / 1.055) ** 2.4;
+  let luminance = 0;
+  for (let i = 0; i < pixels.length; i += 4) {
+    luminance += .2126 * linear(pixels[i] / 255) + .7152 * linear(pixels[i + 1] / 255) + .0722 * linear(pixels[i + 2] / 255);
+  }
+  const data = part => part.canvas.toDataURL('image/webp', .93);
+  return { front: data(front), spine: data(spine), back: data(back), ink: luminance / (pixels.length / 4) > .179 ? '#000' : '#fff' };
+}
+
+export function bindNovelCover(image, volume, source = novelCoverSource(image)) {
+  if (!image || !source) return;
+  coverSources.set(image, source);
+  const apply = parts => {
+    if (parts.front && image.getAttribute('src') !== parts.front) image.src = parts.front;
+    if (!volume || !parts.spine) return;
+    volume.dataset.nvWrapCover = '';
+    volume.style.setProperty('--nv-wrap-spine', `url("${parts.spine}")`);
+    volume.style.setProperty('--nv-wrap-back', `url("${parts.back}")`);
+    volume.style.setProperty('--nv-wrap-ink', parts.ink);
+  };
+  if (coverParts.has(source)) { apply(coverParts.get(source)); return; }
+  const prepare = () => {
+    if (coverSources.get(image) !== source || image.getAttribute('src') !== source || !image.naturalWidth) return;
+    if (image.naturalWidth <= image.naturalHeight) return;
+    let parts;
+    try { parts = coverParts.get(source) || splitCover(image); }
+    catch { return; /* The original image stays visible if canvas access is denied. */ }
+    coverParts.set(source, parts);
+    if (coverParts.size > 48) coverParts.delete(coverParts.keys().next().value);
+    apply(parts);
+  };
+  if (image.complete && image.naturalWidth) prepare();
+  else image.addEventListener('load', prepare, { once: true });
+}
+
 function readingDuration(seconds, locale, w) {
   if (!seconds) return w.unreadTime;
   const parts = [['hour', Math.floor(seconds / 3600)], ['minute', Math.floor(seconds / 60) % 60]];
@@ -64,6 +126,7 @@ export function createCoverPreview(page, { api, esc, w, locale, isCurrent }) {
         <p>${esc(w.progress(book.progress?.percent ?? 0))}</p><p>${esc(w.readingTime)} <span data-nv-time>…</span></p>
       </div>`;
     page.append(panel);
+    panel.querySelectorAll('img').forEach(image => bindNovelCover(image));
     panel.showPopover();
     position(anchor);
     const { signal } = state.events;
@@ -99,6 +162,7 @@ export function createCoverPreview(page, { api, esc, w, locale, isCurrent }) {
           img.src = `data:${result.mime};base64,${result.data}`;
         }
         await img.decode();
+        if (!file) bindNovelCover(img);
         if (!valid() || reducedMotion()) return;
         const old = art.firstElementChild;
         art.append(img);
@@ -218,6 +282,7 @@ function createFlowFeature(flow, rail, { getBook, api, esc, w, locale, openBook 
     if (art) {
       art.className = 'nv-flow-art';
       art.removeAttribute('loading');
+      bindNovelCover(art, volume, book.cover);
       node.dataset.hasArt = '';
     }
 

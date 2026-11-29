@@ -534,6 +534,14 @@
   pointer-events: auto;
   cursor: pointer;
 }
+.nv-flow-volume[data-nv-wrap-cover] .nv-flow-spine {
+  background: var(--nv-wrap-spine) center / 100% 100% no-repeat;
+  color: var(--nv-wrap-ink);
+}
+.nv-flow-volume[data-nv-wrap-cover] .nv-flow-back {
+  background: var(--nv-wrap-back) center / 100% 100% no-repeat;
+}
+.nv-flow-volume[data-nv-wrap-cover] .nv-flow-cover > img { object-fit: fill; filter: none; }
 .nv-flow-spine > span {
   display: block;
   max-width: 100%;

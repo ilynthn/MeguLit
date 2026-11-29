@@ -67,6 +67,26 @@ test('同一卷内的原文和译本共用详情，阅读进度各自保存，�
   assert.equal((await call('novel_bilingual', { id: other.id, index: 0 })).available, false);
 });
 
+test('用章节中反复出现的正式卷名识别只有系列编号的 EPUB', t => {
+  const { editionGroups } = require('../services/novel/library.cjs');
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'megulit-edition-headings-'));
+  const db = openStore(root);
+  t.after(() => { db.close(); fs.rmSync(root, { recursive: true, force: true }); });
+  const insert = db.prepare('INSERT INTO novels (id,title,author,languages,local_path,added_at) VALUES (?,?,?,?,?,?)');
+  insert.run('ja', '[西尾維新] 物語シリーズ01', '西尾維新', 'ja', 'ja.epub', 1);
+  insert.run('zh-upper', '物语系列-第1卷 化物语（上）', '西尾维新', 'zh', 'cn.epub', 1);
+  insert.run('zh-lower', '物语系列-第2卷 化物语（下）', '西尾维新', 'zh', 'lower.epub', 1);
+  const chapter = db.prepare('INSERT INTO novel_chapters (novel_id,idx,title,chars) VALUES (?,?,?,?)');
+  chapter.run('ja', 0, '化物語（上）', 2400);
+  chapter.run('ja', 1, '第一話', 1900);
+  chapter.run('ja', 2, '化物語（上）', 3100);
+  const lookup = () => editionGroups(db, root).find(group => group.some(book => book.id === 'ja'));
+  assert.deepEqual(lookup().map(book => book.id), ['ja', 'zh-upper']);
+  assert.equal(lookup()[0].title, '化物語(上)');
+  chapter.run('ja', 3, '化物語（下）', 2500);
+  assert.deepEqual(lookup().map(book => book.id), ['ja'], 'conflicting volume headings cannot merge two separate editions');
+});
+
 test('本地双语保留缺少共同汉字的对话并跳过汉化组附加内容', () => {
   const original = [{ idx: 0, paragraphs: ['夕凪図書館の扉を開けた。', '「おはよう。」', '「よく眠れた？」', '時計塔の鐘が鳴った。'] }];
   const translated = [{ idx: 0, paragraphs: ['我推开了夕凪图书馆的大门。', '「早啊。」', '译者的话：这一段是后来补的。', '「睡得好吗？」', '钟声从时钟塔传来。'] },

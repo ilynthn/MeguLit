@@ -36,6 +36,7 @@ const js = [
  "window.versionFixture=()=>{window.reader?.exit();const editions=[{id:'1',hash:'aaa111',title:'Clock 2',language:'Japanese',extension:'epub',downloadable:true},{id:'2',hash:'bbb222',title:'时钟 第二卷',language:'Chinese',extension:'epub',downloadable:true}];let controller;window.chosenDownload=null;const run=book=>{controller?.abort();controller=new AbortController();const service=async(action,args)=>{if(action==='novel_source_editions')return {books:editions};if(action==='novel_source_download_start'){window.chosenDownload=args;return {phase:'done',bookId:'fixture'};}if(action==='novel_source_download_status')return {phase:'idle'};return {};};paintDiscoveryDetail(h,{selection:{origin:'https://books.example.org',provider:'book-site',book,editions},signal:controller.signal,api:service,esc,w:discoverMessages('zh'),locale:'zh',backButton:()=>'<button data-nv-back>Back</button>',onImported:()=>{},onEdition:run});};run(editions[0]);};",
  "window.mountShelfFixture=async view=>{window.disposeShelf?.();localStorage.setItem('megulit-novel-view',view);const rows=[{id:'v1',title:'夢のシリーズ 1'},{id:'v2',title:'夢のシリーズ 2'}].map(book=>({...book,author:'作家',format:'epub',chapterCount:1,chars:30}));const api=async action=>action==='novel_shelf'?{books:rows,collections:[{id:'collection-test',title:'夢のシリーズ',books:['v1','v2']}]}:{};window.disposeShelf=await mountNovel(document.querySelector('#main'),{api,invoke:async()=>{},esc,locale:'zh',toast:()=>{}});};",
  "window.dragFixture=async (view,newVolume=false)=>{window.disposeShelf?.();h.replaceChildren();h.hidden=true;const main=document.querySelector('#main');main.style.cssText='height:100vh;overflow:auto';localStorage.setItem('megulit-novel-view',view);const titles=['Alpha','Bravo','Charlie','Delta','Series 1','Series 2'];if(newVolume)titles.push('Series 3','Echo');const rows=titles.map((title,index)=>({id:'drag-'+index,title,author:'Writer',format:'epub',chapterCount:2,chars:500}));const series=['drag-4','drag-5'];if(newVolume)series.push('drag-6');const api=async action=>action==='novel_shelf'?{books:rows,collections:[{id:'drag-series',title:'Series',books:series}]}:{};window.disposeShelf=await mountNovel(main,{api,invoke:async()=>{},esc,locale:'zh',toast:()=>{}});};",
+ "window.wrapFixture=async (view,light=false)=>{window.disposeShelf?.();const main=document.querySelector('#main');localStorage.setItem('megulit-novel-view',view);const canvas=document.createElement('canvas');canvas.width=300;canvas.height=200;const ctx=canvas.getContext('2d');ctx.fillStyle='#9d2125';ctx.fillRect(0,0,140,200);ctx.fillStyle=light?'#eee':'#151515';ctx.fillRect(140,0,20,200);ctx.fillStyle='#23853c';ctx.fillRect(160,0,140,200);const book={id:'wrap',title:'Wrap',cover:canvas.toDataURL(),format:'epub',chapterCount:1,chars:90};const api=async action=>action==='novel_shelf'?{books:[book]}:{book,seconds:0,images:[],chapters:[]};window.wrapSource=book.cover;window.disposeShelf=await mountNovel(main,{api,invoke:async()=>{},esc,locale:'zh',toast:()=>{}});};",
  "window.ready=true;",
 ].join('\n');
 const files=new Set(['novel.css','novel-reader.js','novel-reader-controls.js','novel-reader-turn.js','novel-reader-image-worker.js','novel-reader-selection.js','novel-discover.js','novel-i18n.js','novel-page.js','novel-online.js','novel-shelf.js','novel-shelf-drag.js','novel-flow-liquid.js','novel-pdf-reader.js','capsule-spring.js','game-reception.js','synopsis-view.js','novel-web.js','daily-view.js','novel-source-look.js','novel-reader-type.js']);
@@ -400,6 +401,34 @@ test('文库点读、选句、Escape 和三种翻页模式', { skip: !edgeInstal
   assert.equal(await browser.evaluate('document.querySelector("[data-nv-book=custom-existing]").ariaLabel'),'手选合集 · 4 册');
   await browser.evaluate('document.querySelector("[data-nv-book=custom-existing]").click()');
   assert.deepEqual((await browser.evaluate(ordered)).sort(),['drag-1','drag-2','drag-3','drag-7']);
+
+  const front = 'document.querySelector("[data-nv-book=wrap] img")?.getAttribute("src")';
+  const coverFor = async (view, light = false) => {
+    await browser.evaluate(`(async()=>{await wrapFixture("${view}",${light});return true})()`);
+    for (let i=0;i<50&&!await browser.evaluate(`Boolean(${front} && ${front} !== wrapSource)`);i++) await sleep(20);
+    return browser.evaluate(front);
+  };
+  const listed = await coverFor('list');
+  assert.notEqual(listed, await browser.evaluate('wrapSource'), 'the list shows the right panel of a wrap cover');
+  const sample = await browser.evaluate(`(async()=>{
+    const cover=document.querySelector('[data-nv-book=wrap] img');
+    await cover.decode();
+    const canvas=document.createElement('canvas');
+    canvas.width=1; canvas.height=1;
+    const ctx=canvas.getContext('2d');
+    ctx.drawImage(cover,0,0,1,1);
+    return [...ctx.getImageData(0,0,1,1).data].slice(0,3);
+  })()`);
+  assert(sample[1] > sample[0] * 2,'the extracted front comes from the right-hand green panel');
+  assert.equal(await coverFor('cover'),listed,'the cover grid uses the same crop');
+  assert.equal(await coverFor('flow'),listed,'the 3D front uses the same crop');
+  const wrap = '.nv-flow-volume[data-nv-wrap-cover]';
+  assert.equal(await browser.evaluate(`getComputedStyle(document.querySelector("${wrap} .nv-flow-spine")).color`),'rgb(255, 255, 255)');
+  assert(await browser.evaluate(`getComputedStyle(document.querySelector("${wrap} .nv-flow-back")).backgroundImage.startsWith('url')`));
+  for (let i=0;i<55&&!await browser.evaluate('Boolean(document.querySelector(".nv-flow-art"))');i++) await sleep(20);
+  assert.equal(await browser.evaluate('document.querySelector(".nv-flow-art").getAttribute("src")'),listed);
+  await coverFor('flow',true);
+  assert.equal(await browser.evaluate(`getComputedStyle(document.querySelector("${wrap} .nv-flow-spine")).color`),'rgb(0, 0, 0)');
  }finally{
   await browser?.stop();
   await new Promise(resolve=>server.close(resolve));
