@@ -44,11 +44,11 @@ let chromium;try{({chromium}=require(process.env.MEGULIT_PLAYWRIGHT||'H:/MeguLit
 const BASE='http://megulit.test/web/reader/index.html';
 function harness(){return `<!doctype html><html><head><meta charset="utf-8"><style>body{margin:0;background:#22252e}#game{position:fixed;left:${game.x}px;top:${game.y}px;width:${game.w}px;height:${game.h}px;background:#3a5a8a}
 .sentence-window{position:fixed;left:${game.x+60}px;width:${game.w-120}px;top:${game.y+game.h-170}px;height:140px}.sentence-text{font:26px sans-serif;color:#fff;padding:20px}
-.tomoyo-cn-dialog{position:fixed;inset:0;margin:auto;width:600px;height:460px;background:#222}</style></head>
-<body class="tomoyo-ui-translation tomoyo-gal-bound"><div id="game"></div><div class="sentence-window"><div class="sentence-text"><span class="char-token">今日は、いい天気ですね。</span></div></div>
-<script>window.__regions=[];window.__tomoyoTranslateRequest=s=>{const m=JSON.parse(s);if(m.type==='galHitRegions')window.__regions=m.regions;};
-window.__tomoyoChinese={galLayoutInfo:()=>({clientX:${game.x},clientY:${game.y},clientWidth:${game.w},clientHeight:${game.h}}),toggleBacklog(){},toggleGalMenu(){let d=document.querySelector('.tomoyo-cn-dialog');
- if(d){d.remove();return;}d=document.createElement('dialog');d.className='tomoyo-cn-dialog';d.dataset.menuTab='misc';d.innerHTML='<section data-menu-category="misc"></section>';document.body.append(d);d.show();}};</script></body></html>`;}
+.megulit-cn-dialog{position:fixed;inset:0;margin:auto;width:600px;height:460px;background:#222}</style></head>
+<body class="megulit-ui-translation megulit-gal-bound"><div id="game"></div><div class="sentence-window"><div class="sentence-text"><span class="char-token">今日は、いい天気ですね。</span></div></div>
+<script>window.__regions=[];window.__megulitTranslateRequest=s=>{const m=JSON.parse(s);if(m.type==='galHitRegions')window.__regions=m.regions;};
+window.__megulitChinese={galLayoutInfo:()=>({clientX:${game.x},clientY:${game.y},clientWidth:${game.w},clientHeight:${game.h}}),toggleBacklog(){},toggleGalMenu(){let d=document.querySelector('.megulit-cn-dialog');
+ if(d){d.remove();return;}d=document.createElement('dialog');d.className='megulit-cn-dialog';d.dataset.menuTab='misc';d.innerHTML='<section data-menu-category="misc"></section>';document.body.append(d);d.show();}};</script></body></html>`;}
 const page=(name,fn,saved)=>test(name,{skip:!chromium&&'no playwright-core'},async()=>{
  const browser=await chromium.launch({channel:'msedge',headless:true});
  try{const ctx=await browser.newContext({viewport:{width:1280,height:720}});const p=await ctx.newPage();
@@ -57,7 +57,7 @@ const page=(name,fn,saved)=>test(name,{skip:!chromium&&'no playwright-core'},asy
   await p.goto(BASE,{waitUntil:'load'});
   const boot=async()=>{for(const m of ['interaction','tip','capsule'])await p.addScriptTag({content:read('web/reader/modules/'+m+'.js')});
    await p.waitForFunction(()=>window.__megulitCapsule?.state().visible);await p.waitForTimeout(150);};
-  if(saved)await p.evaluate(v=>localStorage.setItem('tomoyo-capsule',JSON.stringify(v)),saved);
+  if(saved)await p.evaluate(v=>localStorage.setItem('megulit-capsule',JSON.stringify(v)),saved);
   await boot();await fn(p,{reload:async()=>{await p.reload({waitUntil:'load'});await boot();}});}
  finally{await browser.close();}
 });
@@ -73,7 +73,7 @@ page('dragging A off the game floats it there, remembers the spot after a reload
  const isl=await p.evaluate(()=>document.querySelector('#mg-cap .mg-cap-s').getBoundingClientRect().toJSON());
  assert.ok(isl.left>=10&&isl.right<=1270,'pulled in just enough for the island to open on screen: '+JSON.stringify(isl));
  assert.ok(await p.evaluate(r=>window.__regions.some(g=>g.x<=r.x&&g.y<=r.y&&g.x+g.width>=r.x+r.w&&g.y+g.height>=r.y+r.h),r),'the floating capsule is a clickable overlay region');
- const saved=JSON.parse(await p.evaluate(()=>localStorage.getItem('tomoyo-capsule')));assert.equal(saved.out.on,true);
+ const saved=JSON.parse(await p.evaluate(()=>localStorage.getItem('megulit-capsule')));assert.equal(saved.out.on,true);
  await reload();
  const again=await rect(p);assert.ok(Math.abs(again.x-r.x)<2&&Math.abs(again.y-r.y)<2,'same spot next time: '+JSON.stringify({again,r}));
  await drag(p,{x:again.x+again.w/2,y:again.y+again.h/2},{x:500,y:400});
@@ -84,7 +84,7 @@ page('dragging A off the game floats it there, remembers the spot after a reload
 page('the game moving does not move a floating capsule; a floating one never tucks for the dialogue',async p=>{
  await drag(p,await rect(p).then(r=>({x:r.x+r.w/2,y:r.y+r.h/2})),{x:1180,y:300});
  const before=await rect(p);
- await p.evaluate(()=>{const i={clientX:300,clientY:180,clientWidth:880,clientHeight:500};window.__tomoyoChinese.galLayoutInfo=()=>i;});await p.waitForTimeout(1700);
+ await p.evaluate(()=>{const i={clientX:300,clientY:180,clientWidth:880,clientHeight:500};window.__megulitChinese.galLayoutInfo=()=>i;});await p.waitForTimeout(1700);
  const after=await rect(p);assert.deepEqual([Math.round(after.x),Math.round(after.y)],[Math.round(before.x),Math.round(before.y)]);
  assert.equal(await p.evaluate(()=>window.__megulitCapsule.state().tucked),false);
 });
@@ -92,14 +92,14 @@ page('the game moving does not move a floating capsule; a floating one never tuc
 page('Alt+T → 外观 shows the floating row and its button docks the capsule',async p=>{
  await p.evaluate(()=>window.__megulitCapsule.set({out:{on:true,x:1150,y:600}}));await p.waitForTimeout(200);
  assert.equal(await p.evaluate(()=>window.__megulitCapsule.state().out),true);
- await p.evaluate(()=>window.__tomoyoChinese.toggleGalMenu());await p.waitForTimeout(250);
+ await p.evaluate(()=>window.__megulitChinese.toggleGalMenu());await p.waitForTimeout(250);
  assert.equal(await p.evaluate(()=>document.querySelector('[data-cap-outrow]').hidden),false,'the row says it is floating');
  assert.match(await p.evaluate(()=>document.querySelector('[data-cap-dock]').textContent),/收回游戏窗口/);
  await p.evaluate(()=>document.querySelector('[data-cap-dock]').click());await p.waitForTimeout(250);
  assert.equal(await p.evaluate(()=>window.__megulitCapsule.state().out),false);
  assert.equal(await p.evaluate(()=>document.querySelector('[data-cap-outrow]').hidden),true);
  const r=await rect(p);assert.ok(!outsideGame(r),'docked: '+JSON.stringify(r));
- assert.deepEqual(JSON.parse(await p.evaluate(()=>localStorage.getItem('tomoyo-capsule'))).out,{on:false,x:1150,y:600},'the floating spot stays remembered');
+ assert.deepEqual(JSON.parse(await p.evaluate(()=>localStorage.getItem('megulit-capsule'))).out,{on:false,x:1150,y:600},'the floating spot stays remembered');
 });
 
 page('a spot saved on a bigger desktop comes back on screen',async p=>{

@@ -1,4 +1,5 @@
 import {openPlayReader} from './library-mode.js';
+import {MARK,stateKey,withOldNames} from './reader/storage-names.js';
 import './idle-gate.js';
 import {mountOriginalScan} from './original-scan.js';
 import {mountOriginalExecutable,originalLabel} from './game-language.js';
@@ -1450,9 +1451,9 @@ async function start(){
   try{
     const saved=await api('ui_state');
     for(const[key,value]of Object.entries(saved))if(localStorage.getItem(key)===null)localStorage.setItem(key,value);
-    const recovered={};for(let i=0;i<localStorage.length;i++){const key=localStorage.key(i);if(/^(tome|tomoyo)-/.test(key)&&!/key|token|secret|password/i.test(key))recovered[key]=localStorage.getItem(key);
-     }
-    await api('preserve_ui',{values:recovered});
+    const recovered={};for(let i=0;i<localStorage.length;i++){const key=localStorage.key(i);if(stateKey(key))recovered[key]=localStorage.getItem(key);}
+    /* the home page only passes the keys on: it writes the old names too (and says so) only when the reader has already switched to the new ones */
+    if(saved[MARK]==='1')await api('preserve_ui',{values:withOldNames(recovered),megulitKeys:2});else await api('preserve_ui',{values:recovered});
     model=await api('home');setAppearance();document.documentElement.classList.add('app-boot-pre');shell();loadLibraryMotion();
     /* 2026-11-27 a side-by-side test build says what it is (「测试版 · main＠abc1234 + PR #1312」, MEGULIT_TEST_BUILD; its updater is off) */
     api('test_build').then(r=>{if(!r?.label||document.querySelector('.test-build-label'))return;const el=document.createElement('div');el.className='test-build-label';el.setAttribute('role','status');el.textContent=r.label;

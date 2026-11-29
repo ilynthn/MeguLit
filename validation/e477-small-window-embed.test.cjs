@@ -43,7 +43,7 @@ for(const file of ['web/reader/modules/game-style.js','core/game-style.js']){
 test('gal.js scales with gameScaleFor, not a dialog-frozen viewport width',()=>{
  const gal=read('web/reader/modules/gal.js');
  assert.match(gal,/gameScale = appearance\.gameScaleFor\(/);
- assert.doesNotMatch(gal,/if \(!document\.querySelector\('\.tomoyo-cn-dialog\[open\]'\)\) gameScale/);
+ assert.doesNotMatch(gal,/if \(!document\.querySelector\('\.megulit-cn-dialog\[open\]'\)\) gameScale/);
 });
 
 function host(){const sent=[],conf=[];return {sent,conf,preferences:{hookHide:true,hookProfile:'embed',autoGameStyle:false,hookFast:false},state:{gameProcessId:7,gameStarted:'t',bound:true},

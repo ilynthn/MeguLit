@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 (function installSelection(){
- 'use strict';if(!document.documentElement||!window.__tomoyoChinese?.localLookup){document.addEventListener('DOMContentLoaded',installSelection,{once:true});return;
+ 'use strict';if(!document.documentElement||!window.__megulitChinese?.localLookup){document.addEventListener('DOMContentLoaded',installSelection,{once:true});return;
   }
- const b=window.__tomoyoChinese;if(b.selectionInstalled)return;b.selectionInstalled=true;
- const send=m=>window.__tomoyoTranslateRequest(JSON.stringify(m));let pointSerial=0;let card,current,anchor,serial=0,hold,down,suppressUntil=0;const pending=new Map(),
+ const b=window.__megulitChinese;if(b.selectionInstalled)return;b.selectionInstalled=true;
+ const send=m=>window.__megulitTranslateRequest(JSON.stringify(m));let pointSerial=0;let card,current,anchor,serial=0,hold,down,suppressUntil=0;const pending=new Map(),
   modelPanels=new Set();b.lookupConfigured=error=>{for(const item of modelPanels){if(!item.details.isConnected){modelPanels.delete(item);continue;}item.state.textContent=error||'已保存；仅手动点击解释或归纳时调用 API';
   if(!error)for(const f of Object.values(item.fields)){if(f.key.value)f.key.placeholder='本次运行已配置';f.key.value='';}}};
  const el=(tag,cls,text)=>{const n=document.createElement(tag);if(cls)n.className=cls;if(text!==undefined)n.textContent=text;return n;};const button=(text,fn)=>{
@@ -16,7 +16,7 @@
  const translateSelection=args=>new Promise((resolve,reject)=>{const id=++serial,timer=setTimeout(()=>{pending.delete(id);reject(Error('选区翻译超时，请稍后重试'));},30000);
   pending.set(id,{resolve,reject,timer});send({type:'lookupTranslate',id,args:{text:args.text,start:args.start,end:args.end}});});
  function close(keepSurface=false){stopDrag?.();if(!keepSurface)try{getSelection()?.removeAllRanges();}catch{}b.refreshTranslationOrigin=null;pointSerial++;serial++;card?.remove();card=null;current=null;b.selectionActive=false;
-  for(const p of pending.values()){clearTimeout(p.timer);p.reject(Error('选区已关闭'));}pending.clear();document.body.classList.remove('tomoyo-selection-open');try{send({
+  for(const p of pending.values()){clearTimeout(p.timer);p.reject(Error('选区已关闭'));}pending.clear();document.body.classList.remove('megulit-selection-open');try{send({
   type:'lookupCancel'});if(!keepSurface)send({type:'galLookup',open:false});}catch{}}
  function textBlock(word){const root=anchor?.closest?.('.sentence-text,.tome-log-src');if(!root)return word;const own=root.getBoundingClientRect(),parent=root.parentElement?.getBoundingClientRect?.();
   return parent&&parent.height<innerHeight*.6&&parent.width<=innerWidth?parent:own;}
@@ -29,7 +29,7 @@
     so it never covers the line being read. Inside it scrolls without a scrollbar; a fade at the bottom shows there is more. */
  const cardWidth=()=>Math.round(Math.min(innerWidth-24,Math.max(360,Math.min(440,.21*Math.max(screen.width||0,innerWidth)))));
  const cardCap=()=>{const area=b.gameArea?.();return Math.max(160,Math.round((area?area.height:innerHeight)/2));};
- const sentenceRect=()=>{const node=anchor&&typeof anchor.closest==='function'?anchor:anchor?.startContainer?.parentElement||null;const block=node?.closest?.('.sentence-text,.tome-page-lines>div,.tomoyo-cn-output,.sentence-window');
+ const sentenceRect=()=>{const node=anchor&&typeof anchor.closest==='function'?anchor:anchor?.startContainer?.parentElement||null;const block=node?.closest?.('.sentence-text,.tome-page-lines>div,.megulit-cn-output,.sentence-window');
   if(!block)return null;
   /* 2026-11-16 (user: 我点读窗口呢？, The Song of Saya): in overlay placement the sentence block is a full-window box (0,0,1920,1079) with the
      glyphs placed inside it, so the "whole sentence" swallowed the window and the card went above the top edge. The sentence is the
@@ -48,10 +48,10 @@
   const s=card.getBoundingClientRect();if(s.top<V.top+margin||s.bottom>V.bottom-margin){card.style.bottom='';card.style.top=Math.round(Math.max(V.top+margin,Math.min(V.bottom-margin-s.height,s.top)))+'px';}
   if(s.left<V.left+margin||s.right>V.right-margin)card.style.left=Math.round(Math.max(V.left+margin,Math.min(V.right-margin-s.width,s.left)))+'px';}
  function more(){if(!card)return;const left=card.scrollHeight-card.clientHeight-card.scrollTop;card.toggleAttribute('data-more',left>4);}
- function place(){if(!card||stopDrag)return;const width=cardWidth();card.style.width=width+'px';card.classList.toggle('tome-card-compact',width<400);for(const x of card.querySelectorAll('.mg-ai-btn,.tomoyo-save-sentence-button'))if(!x.title)x.title=x.textContent.replace(/^\s*☆\s*/,'').trim();
+ function place(){if(!card||stopDrag)return;const width=cardWidth();card.style.width=width+'px';card.classList.toggle('tome-card-compact',width<400);for(const x of card.querySelectorAll('.mg-ai-btn,.megulit-save-sentence-button'))if(!x.title)x.title=x.textContent.replace(/^\s*☆\s*/,'').trim();
   if(!card.__tomeMore){card.__tomeMore=true;card.addEventListener('scroll',more,{passive:true});new ResizeObserver(more).observe(card);let queued=0;new MutationObserver(()=>{if(!queued)queued=requestAnimationFrame(()=>{queued=0;more();});}).observe(card,{childList:true,subtree:true,characterData:true,attributes:true,attributeFilter:['open','hidden']});}
   const V=view();
-  if(card.__tomeMoved){keepInside(V,12);window.__tomoyoHitRegionsRefresh?.();return;}
+  if(card.__tomeMoved){keepInside(V,12);window.__megulitHitRegionsRefresh?.();return;}
   const rects=hitRects(),u=rects.length?{left:Math.min(...rects.map(r=>r.left)),right:Math.max(...rects.map(r=>r.right)),top:Math.min(...rects.map(r=>r.top)),bottom:Math.max(...rects.map(r=>r.bottom))}:{
    left:innerWidth/2,right:innerWidth/2,top:innerHeight/2,bottom:innerHeight/2};
   {const line=sentenceRect();if(line&&line.top<=u.bottom&&line.bottom>=u.top){u.top=Math.min(u.top,line.top);u.bottom=Math.max(u.bottom,line.bottom);}}
@@ -67,7 +67,7 @@
   if(up){card.style.top='';card.style.bottom=Math.round(innerHeight-u.top+gap)+'px';card.style.setProperty('max-height',Math.max(120,Math.round(Math.min(cap,above)))+'px','important');
    }
   else{card.style.bottom='';card.style.top=Math.round(u.bottom+gap)+'px';card.style.setProperty('max-height',Math.max(120,Math.round(Math.min(cap,below)))+'px','important');}
-  keepInside(V,margin);more();window.__tomoyoHitRegionsRefresh?.();}
+  keepInside(V,margin);more();window.__megulitHitRegionsRefresh?.();}
  const GRIP_CONTROLS='button,a,input,select,textarea,summary,[role=button]';
  b.lookupGrip=()=>{const head=card?.querySelector('[data-lookup-grip]');return head&&{head,controls:head.querySelectorAll(GRIP_CONTROLS)};};
  function beginDrag(head,x,y,pointerId){
@@ -95,7 +95,7 @@
     panel.style.removeProperty('translate');
     controller.abort();stopDrag=null;lookupDrag=null;surface.remove();delete panel.dataset.lookupDrag;
     if(pointerId!==undefined&&panel.hasPointerCapture(pointerId))panel.releasePointerCapture(pointerId);
-    window.__tomoyoHitRegionsRefresh?.();
+    window.__megulitHitRegionsRefresh?.();
    };
    stopDrag=finish;
    const move=(px,py)=>{
@@ -138,10 +138,10 @@
  }
  function groups(entry){if(entry.definition_groups)return entry.definition_groups;return (entry.definitions||[]).map(s=>({title:String(s).split(/[；;]/)[0],text:String(s)}));
   }
- function senses(entry,parent){const list=groups(entry),box=el('div','tomoyo-senses');const add=(g,i,host)=>{const row=el('div','tomoyo-sense');/* no 01/02/03 prefixes (owner rule, 2026-11-14) */row.append(
+ function senses(entry,parent){const list=groups(entry),box=el('div','megulit-senses');const add=(g,i,host)=>{const row=el('div','megulit-sense');/* no 01/02/03 prefixes (owner rule, 2026-11-14) */row.append(
   el('div','',g.text));host.append(row);};list.slice(0,3).forEach((g,i)=>add(g,i,box));if(list.length>3){const details=el('details'),
   summary=el('summary','',`展开其余 ${list.length-3} 个义项`);details.append(summary);list.slice(3).forEach((g,i)=>add(g,i+3,details));box.append(details);}if(!list.length)box.append(el('p',
-  'tomoyo-muted','本地辞书没有收录这个写法'));parent.append(box);}
+  'megulit-muted','本地辞书没有收录这个写法'));parent.append(box);}
  /* Word card class, JLPT level and MOJi lookup count come from MOJi 辞書 (user 2026-11-13); local classes stay when MOJi has no entry. */
  const factsCache=new Map();
  function mojiFacts(word,reading){const key=word+'|'+reading,request=b.v4Request;if(!word||!request)return Promise.resolve(null);if(factsCache.has(key))return factsCache.get(key);
@@ -149,29 +149,29 @@
   while(factsCache.size>80)factsCache.delete(factsCache.keys().next().value);return p;}
  const views=n=>n>=10000?(n/10000).toFixed(n>=100000?0:1).replace(/\.0$/,'')+'万':String(n);
  function paintFacts(cell,f){const pos=[(f.partOfSpeech||[]).join('·'),f.verbType].filter(Boolean).join('·');if(pos){cell.textContent=pos;cell.title='MOJi 辞書词性'+(f.verbGroup?'（'+f.verbGroup+'动词）':'');}
-  const tags=el('span','tomoyo-word-facts');if(f.jlpt){const n=el('span','tomoyo-word-jlpt',f.jlpt);n.title='JLPT '+f.jlpt+'（MOJi 标签：'+(f.jlptAll||[f.jlpt]).join(' · ')+'）';tags.append(n);}
-  if(Number.isFinite(f.views)){const n=el('span','tomoyo-word-freq','被查 '+views(f.views)+' 次');n.title='在 MOJi 辞書被查过 '+f.views.toLocaleString('zh-CN')+' 次，越多说明越常碰到';tags.append(n);}
-  if(tags.childElementCount){cell.querySelector('.tomoyo-word-facts')?.remove();cell.classList.add('has-facts');cell.append(tags);}}
+  const tags=el('span','megulit-word-facts');if(f.jlpt){const n=el('span','megulit-word-jlpt',f.jlpt);n.title='JLPT '+f.jlpt+'（MOJi 标签：'+(f.jlptAll||[f.jlpt]).join(' · ')+'）';tags.append(n);}
+  if(Number.isFinite(f.views)){const n=el('span','megulit-word-freq','被查 '+views(f.views)+' 次');n.title='在 MOJi 辞書被查过 '+f.views.toLocaleString('zh-CN')+' 次，越多说明越常碰到';tags.append(n);}
+  if(tags.childElementCount){cell.querySelector('.megulit-word-facts')?.remove();cell.classList.add('has-facts');cell.append(tags);}}
  /* #1111 (user 2026-11-24: よみがえる had no 异表记 list, ひきちぎる had one): the other spellings of this one dictionary entry
     (蘇る・甦る・蘇える・甦える), never other words that only read alike; picking one shows it as the headword */
  function spellings(result,entry,parent){const list=[...new Set(entry?.spellings||[])];if(list.length<2)return;const m=result.morphology||{},written=[m.base,result.surface].find(s=>list.includes(s))||list[0];
-  /* RRFZ #1192: its own class, so '.tomoyo-alternative select' (the 其他同形词条 list, #1154) never picks this one */const label=el('label','tomoyo-spellings','异表记 '),select=el('select');for(const s of list){const o=el('option','',s);o.value=s;o.selected=s===written;select.append(o);}
-  select.onchange=()=>{const head=parent.querySelector('.tomoyo-word-heading strong');if(head&&select.value)head.textContent=select.value;};label.append(select);parent.append(label);}
- function wordHeader(result,entry,parent){const m=result.morphology||{},line=el('div','tomoyo-word-heading'),word=el('strong','',m.base||entry?.spellings?.[0]||result.surface);
-  line.append(word);if(m.forms?.length){const shape=el('span','tomoyo-word-form');shape.append(el('b','',m.surface+' · '+m.forms.join(' · ')),el('small','',m.rules.join('；')));
-  shape.title=m.source||'本地活用规则';line.append(shape);}else line.append(el('span'));const posCell=el('span','tomoyo-word-pos',m.wordClass||entry?.pos?.join('、')||'');line.append(posCell);
-  parent.append(line);mojiFacts(word.textContent,entry?.readings?.[0]||m.reading||'').then(f=>{if(f&&line.isConnected)paintFacts(posCell,f);});const reading=el('div','tomoyo-word-reading',entry?.readings?.[0]||m.reading||'');if(m.reading&&entry?.readings?.[0]&&m.reading!==entry.readings[0])reading.append(el('small',
-  '',`句中：${m.reading}`));parent.append(reading);if(m.ambiguity)parent.append(el('small','tomoyo-muted',m.ambiguity));if(result.colloquial)parent.append(colloquialLine(result.colloquial));if(result.match_note)parent.append(el('small',
-  'tomoyo-muted tomoyo-match-note',result.match_note));}
+  /* RRFZ #1192: its own class, so '.megulit-alternative select' (the 其他同形词条 list, #1154) never picks this one */const label=el('label','megulit-spellings','异表记 '),select=el('select');for(const s of list){const o=el('option','',s);o.value=s;o.selected=s===written;select.append(o);}
+  select.onchange=()=>{const head=parent.querySelector('.megulit-word-heading strong');if(head&&select.value)head.textContent=select.value;};label.append(select);parent.append(label);}
+ function wordHeader(result,entry,parent){const m=result.morphology||{},line=el('div','megulit-word-heading'),word=el('strong','',m.base||entry?.spellings?.[0]||result.surface);
+  line.append(word);if(m.forms?.length){const shape=el('span','megulit-word-form');shape.append(el('b','',m.surface+' · '+m.forms.join(' · ')),el('small','',m.rules.join('；')));
+  shape.title=m.source||'本地活用规则';line.append(shape);}else line.append(el('span'));const posCell=el('span','megulit-word-pos',m.wordClass||entry?.pos?.join('、')||'');line.append(posCell);
+  parent.append(line);mojiFacts(word.textContent,entry?.readings?.[0]||m.reading||'').then(f=>{if(f&&line.isConnected)paintFacts(posCell,f);});const reading=el('div','megulit-word-reading',entry?.readings?.[0]||m.reading||'');if(m.reading&&entry?.readings?.[0]&&m.reading!==entry.readings[0])reading.append(el('small',
+  '',`句中：${m.reading}`));parent.append(reading);if(m.ambiguity)parent.append(el('small','megulit-muted',m.ambiguity));if(result.colloquial)parent.append(colloquialLine(result.colloquial));if(result.match_note)parent.append(el('small',
+  'megulit-muted megulit-match-note',result.match_note));}
  /* QQ group (舐めんなし, ええやん): a word read colloquially (core/colloquial.cjs). A cut dialect ending is tagged 「方言语尾」; when only a
     prefix was found, the found part is bold and the rest is shown as not looked up. */
  const say=(zh,en,ja)=>({zh,en,ja})[window.__tomeI18n?.get?.()]||zh;
- function colloquialLine(c){const line=el('div','tomoyo-colloquial');
-  if(c.prefix){line.append(el('b','tomoyo-colloquial-found',c.matched),el('span','tomoyo-muted tomoyo-colloquial-rest',c.rest),el('small','tomoyo-muted',' '+say('只查到前面部分','first part only','先頭部分のみ')));}
-  if(c.dialect){const tag=el('span','tomoyo-dialect-tag',say('方言语尾','Dialect ending','方言の語尾')+'「'+c.dialect.ending+'」');tag.style.cssText='display:inline-block;margin:4px 6px 0 0;padding:0 6px;border:1px solid currentColor;border-radius:8px;font-size:11px;opacity:.85';tag.title=c.dialect.note?.[window.__tomeI18n?.get?.()]||c.dialect.note?.zh||'';line.append(tag);}
+ function colloquialLine(c){const line=el('div','megulit-colloquial');
+  if(c.prefix){line.append(el('b','megulit-colloquial-found',c.matched),el('span','megulit-muted megulit-colloquial-rest',c.rest),el('small','megulit-muted',' '+say('只查到前面部分','first part only','先頭部分のみ')));}
+  if(c.dialect){const tag=el('span','megulit-dialect-tag',say('方言语尾','Dialect ending','方言の語尾')+'「'+c.dialect.ending+'」');tag.style.cssText='display:inline-block;margin:4px 6px 0 0;padding:0 6px;border:1px solid currentColor;border-radius:8px;font-size:11px;opacity:.85';tag.title=c.dialect.note?.[window.__tomeI18n?.get?.()]||c.dialect.note?.zh||'';line.append(tag);}
   return line;}
  function renderLocal(result,host){host.replaceChildren();const analysis=result.selection_analysis;if(analysis&&!analysis.exact&&analysis.parts?.length>1){host.append(el('h3',
-  'tomoyo-selected-phrase',analysis.surface),el('div','tomoyo-muted','按句子结构分段 · 点一个词展开完整释义'));
+  'megulit-selected-phrase',analysis.surface),el('div','megulit-muted','按句子结构分段 · 点一个词展开完整释义'));
    // Group the words into phrases (文節: content words plus the particles/auxiliaries attached to them) and label
    // each phrase with its role in the sentence, so the structure is visible at a glance.
    const posOf=part=>part.morphology?.wordClass||part.entries?.[0]?.pos?.join('、')||'',isFunc=pos=>/助詞|助動詞|接尾辞|補助記号|記号/.test(pos),isNounish=pos=>/名詞|代名詞|接頭辞|形状詞|数詞/.test(pos)&&!/动词|動詞/.test(pos);
@@ -186,61 +186,61 @@
     if(/动词|動詞|形容|助動詞/.test(pos)||chunk.parts.some(p=>/助動詞/.test(posOf(p)))){const forms=content?.morphology?.forms||[];if(index<chunks.length-1&&forms.some(f=>/连用|連用|て形/.test(f)))return /形容/.test(pos)?'修饰':'接续';
      return index===chunks.length-1||chunks.slice(index+1).every(c=>c.parts.every(p=>/記号/.test(posOf(p))))?'谓语':'修饰';}
     if(/副詞/.test(pos))return '修饰';if(/接続詞/.test(pos))return '接续';if(/感動詞/.test(pos))return '感叹';return '';};
-   const row=part=>{const entry=part.entries?.[0],m=part.morphology||{},pos=posOf(part),minor=isFunc(pos),node=el('details','tomoyo-word-row'+(minor?' tomoyo-word-minor':'')),
+   const row=part=>{const entry=part.entries?.[0],m=part.morphology||{},pos=posOf(part),minor=isFunc(pos),node=el('details','megulit-word-row'+(minor?' megulit-word-minor':'')),
     summary=el('summary');
     const first=String(entry?.definition_groups?.[0]?.text||entry?.definitions?.[0]||(entry?'':'未收录的表记')).split('\n')[0];
-    const head=m.base||entry?.spellings?.[0]||part.surface,read=entry?.readings?.[0]||m.reading||'';summary.append(el('strong','',head),el('span','tomoyo-row-reading',
-     read===head?'':read),el('span','tomoyo-row-pos',pos.replace(/詞$/,'')),el('span','tomoyo-row-meaning',first));
-    if(m.forms?.length)summary.append(el('span','tomoyo-row-form',m.surface+' · '+m.forms.join(' · ')));
-    node.append(summary);const detail=el('div','tomoyo-row-detail');node.append(detail);
+    const head=m.base||entry?.spellings?.[0]||part.surface,read=entry?.readings?.[0]||m.reading||'';summary.append(el('strong','',head),el('span','megulit-row-reading',
+     read===head?'':read),el('span','megulit-row-pos',pos.replace(/詞$/,'')),el('span','megulit-row-meaning',first));
+    if(m.forms?.length)summary.append(el('span','megulit-row-form',m.surface+' · '+m.forms.join(' · ')));
+    node.append(summary);const detail=el('div','megulit-row-detail');node.append(detail);
     node.addEventListener('toggle',()=>{if(node.open&&!detail.childElementCount){wordHeader(part,entry,detail);if(entry)senses(entry,detail);}place();});return node;
      };
-   const list=el('div','tomoyo-chunks');chunks.forEach((chunk,index)=>{if(chunk.parts.every(p=>/記号/.test(posOf(p))))return;const block=el('section','tomoyo-chunk'),
-    title=el('div','tomoyo-chunk-title'),role=roleOf(chunk,index);
-    title.append(el('span','tomoyo-chunk-text',chunk.parts.map(p=>p.surface).join('')));if(role)title.append(el('span','tomoyo-chunk-role',role));block.append(title);
+   const list=el('div','megulit-chunks');chunks.forEach((chunk,index)=>{if(chunk.parts.every(p=>/記号/.test(posOf(p))))return;const block=el('section','megulit-chunk'),
+    title=el('div','megulit-chunk-title'),role=roleOf(chunk,index);
+    title.append(el('span','megulit-chunk-text',chunk.parts.map(p=>p.surface).join('')));if(role)title.append(el('span','megulit-chunk-role',role));block.append(title);
     // Particles and auxiliaries are summarised by the role label; their rows appear when the phrase title is clicked.
-    if(chunk.parts.some(p=>isFunc(posOf(p))&&!/記号/.test(posOf(p)))){title.classList.add('tomoyo-chunk-toggle');title.title='显示 / 隐藏助词与助动词';title.onclick=()=>{block.classList.toggle('tomoyo-chunk-open');
+    if(chunk.parts.some(p=>isFunc(posOf(p))&&!/記号/.test(posOf(p)))){title.classList.add('megulit-chunk-toggle');title.title='显示 / 隐藏助词与助动词';title.onclick=()=>{block.classList.toggle('megulit-chunk-open');
      place();};}
-    const words=el('div','tomoyo-word-rows');for(const part of chunk.parts)if(!/記号/.test(posOf(part)))words.append(row(part));block.append(words);list.append(block);
+    const words=el('div','megulit-word-rows');for(const part of chunk.parts)if(!/記号/.test(posOf(part)))words.append(row(part));block.append(words);list.append(block);
      });
    host.append(list);}
-  else{const entry=result.entries?.[0],sub=el('div','tomoyo-local-entry');wordHeader(result,entry,sub);if(entry){senses(entry,sub);spellings(result,entry,sub);}else sub.append(el('div','tomoyo-muted',
-   '未找到完整词条；可调整选区或查看上下文解释'));host.append(sub);if((result.entries?.length||0)>1){const label=el('label','tomoyo-alternative',result.entries.some(e=>e.match==='reading')?'其他词条 ':'其他同形词条 '),select=el('select');
+  else{const entry=result.entries?.[0],sub=el('div','megulit-local-entry');wordHeader(result,entry,sub);if(entry){senses(entry,sub);spellings(result,entry,sub);}else sub.append(el('div','megulit-muted',
+   '未找到完整词条；可调整选区或查看上下文解释'));host.append(sub);if((result.entries?.length||0)>1){const label=el('label','megulit-alternative',result.entries.some(e=>e.match==='reading')?'其他词条 ':'其他同形词条 '),select=el('select');
    /* #1111: other entries of the same spelling, and apart from them the words that only read the same (match 'reading', core/learning-native.cjs entries) */
    const groups=[['同形词条',result.entries.map((e,i)=>[e,i]).filter(([e])=>e.match!=='reading')],['同音词（只是读音相同）',result.entries.map((e,i)=>[e,i]).filter(([e])=>e.match==='reading')]];
    for(const [name,list] of groups){if(!list.length)continue;const group=groups[1][1].length?el('optgroup'):select;if(group!==select){group.label=name;select.append(group);}
     for(const [e,i] of list){const option=el('option','',`${e.spellings?.[0]||e.readings?.[0]} · ${e.readings?.[0]||''}`);option.value=String(i);group.append(option);}}select.onchange=()=>{
    const replacement={...result,entries:[result.entries[Number(select.value)]]};sub.replaceChildren();wordHeader(replacement,replacement.entries[0],sub);senses(replacement.entries[0],
-   sub);spellings(replacement,replacement.entries[0],sub);b.decorateWordActions?.(host.closest('.tomoyo-selection-card'),current,replacement);place();};label.append(select);host.append(label);}}
+   sub);spellings(replacement,replacement.entries[0],sub);b.decorateWordActions?.(host.closest('.megulit-selection-card'),current,replacement);place();};label.append(select);host.append(label);}}
  }
  /* #1099 the player's own dictionaries (Settings › 辞典与解释): their entries for this word under the local entry, each labelled with its dictionary */
  function userDict(result,args,host,mine){const request=b.v4Request;if(!request)return;const selection=[...String(args.text||'')].slice(args.start,args.end).join('').trim(),m=result?.morphology||{},
   words=[...new Set([m.base,result?.entries?.[0]?.spellings?.[0],selection].filter(Boolean))].slice(0,4);if(!words.length)return;
-  request('userDict',{words},6000).then(hits=>{if(current!==mine||!card||!host.isConnected||!Array.isArray(hits)||!hits.length)return;const box=el('div','tomoyo-user-dict');
-   for(const h of hits){const item=el('div','tomoyo-user-dict-entry'),head=el('div','tomoyo-user-dict-head');head.append(el('strong','',h.term),el('span','tomoyo-user-dict-reading',h.reading||''),
-    el('span','tomoyo-user-dict-source',h.dictionary?.name||'我的辞典'));item.append(head);for(const d of (h.definitions||[]).slice(0,4))item.append(el('div','tomoyo-user-dict-def',d));box.append(item);}
+  request('userDict',{words},6000).then(hits=>{if(current!==mine||!card||!host.isConnected||!Array.isArray(hits)||!hits.length)return;const box=el('div','megulit-user-dict');
+   for(const h of hits){const item=el('div','megulit-user-dict-entry'),head=el('div','megulit-user-dict-head');head.append(el('strong','',h.term),el('span','megulit-user-dict-reading',h.reading||''),
+    el('span','megulit-user-dict-source',h.dictionary?.name||'我的辞典'));item.append(head);for(const d of (h.definitions||[]).slice(0,4))item.append(el('div','megulit-user-dict-def',d));box.append(item);}
    host.append(box);place();}).catch(()=>{});}
  async function show(args,at,result){const container=at?.startContainer;
   const mark=args.sentenceMark??b.cardinalPair?.selection?.(container?.nodeType===1?container:container?.parentElement,args.text);
   args={...args,sentenceMark:mark};if(current?.sentenceMark?.episode===mark?.episode&&current&&card&&current.text===args.text&&current.start===args.start&&current.end===args.end){anchor=at;place();return;}close(true);
-  current=args;anchor=at;anchorPoint=at?.__megulitPoint||null;b.selectionActive=true;const mine=current;card=el('section','tomoyo-selection-card word-image-preview-portal');{const shot=b.precaptureReader?.();
+  current=args;anchor=at;anchorPoint=at?.__megulitPoint||null;b.selectionActive=true;const mine=current;card=el('section','megulit-selection-card word-image-preview-portal');{const shot=b.precaptureReader?.();
   if(shot)card.__megulitShot=shot;/* game-only picture: the card is never hidden for it */}card.setAttribute('role','dialog');card.setAttribute('aria-label',
   '本地查词与选区解释');const top=el('header');dragCard(top);if(typeof ResizeObserver==='function'){const watched=card;new ResizeObserver(()=>{if(card===watched&&watched.isConnected)place();
-  }).observe(watched);}top.append(el('span',''),button('×',()=>close()));const body=el('div','tomoyo-selection-body'),status=el('div','tomoyo-muted','本地查询中…'),actions=el('footer'),
-  ai=el('div','tomoyo-ai-result');ai.hidden=true;const translated=el('div','tomoyo-ai-result tomoyo-selection-translation');translated.hidden=true;const weblioBox=el('div','tomoyo-ai-result tomoyo-weblio');weblioBox.hidden=true;let looked=null;actions.append(button('上下文解释',()=>askAI('explain')),button('AI 归纳义项',()=>askAI('summary')),button('Weblio',()=>askWeblio()));body.append(status);
+  }).observe(watched);}top.append(el('span',''),button('×',()=>close()));const body=el('div','megulit-selection-body'),status=el('div','megulit-muted','本地查询中…'),actions=el('footer'),
+  ai=el('div','megulit-ai-result');ai.hidden=true;const translated=el('div','megulit-ai-result megulit-selection-translation');translated.hidden=true;const weblioBox=el('div','megulit-ai-result megulit-weblio');weblioBox.hidden=true;let looked=null;actions.append(button('上下文解释',()=>askAI('explain')),button('AI 归纳义项',()=>askAI('summary')),button('Weblio',()=>askWeblio()));body.append(status);
   const anchorNode=at?.startContainer;const pair=(anchorNode?.parentElement||anchorNode)?.closest?.(".tome-island-pair");
-  const origin=el('small','tomoyo-muted tomoyo-translation-origin');
-  b.refreshTranslationOrigin=()=>{const data=pair?.querySelector('.tomoyo-cn-output')?.dataset,r=b.returnedTranslation,hit=pair?{source:data?.translationOrigin,cached:data?.translationSource==='cache',provider:data?.translationProvider}:r&&r.id===b.serial&&r.target===b.translationTarget?.()&&r.line===args.text?r:null;
+  const origin=el('small','megulit-muted megulit-translation-origin');
+  b.refreshTranslationOrigin=()=>{const data=pair?.querySelector('.megulit-cn-output')?.dataset,r=b.returnedTranslation,hit=pair?{source:data?.translationOrigin,cached:data?.translationSource==='cache',provider:data?.translationProvider}:r&&r.id===b.serial&&r.target===b.translationTarget?.()&&r.line===args.text?r:null;
    const names={script:'剧本',official:'官方译文',api:'API',unknown:'未知',patch:'补丁',machine:'机器翻译',mt:'机器翻译',local:'本地模型'};
    origin.textContent='本句译文来源 · '+(hit?.cached?'缓存 · ':'')+(names[hit?.source]||'未知')+(hit?.provider?' · '+hit.provider:'');};
-  b.refreshTranslationOrigin();card.append(top,actions,ai,translated,body,origin);translated.after(weblioBox);document.body.append(card);document.body.classList.add('tomoyo-selection-open');send({type:'galLookup',open:true});place();
+  b.refreshTranslationOrigin();card.append(top,actions,ai,translated,body,origin);translated.after(weblioBox);document.body.append(card);document.body.classList.add('megulit-selection-open');send({type:'galLookup',open:true});place();
   // The native grip and the visible header share the same box throughout the entrance.
   if(!['glass','both'].includes(document.documentElement.dataset.tomeCardSurface)&&!matchMedia('(prefers-reduced-motion: reduce)').matches){
    try{for(const part of card.children)part.animate([{opacity:0},{opacity:1}],{duration:110,easing:'ease-out'});}catch{}}
   /* Context explanations have their own source (user, 2026-11-09): always the user's own AI API, never the word-lookup
      source; without a key the card says so and how to add one (DeepSeek recommended). */
   const keyHint=()=>{ai.hidden=false;ai.replaceChildren(el('strong','','上下文解释需要你自己的 AI API Key'),keyGuide(),button('打开设置',()=>{b.openSettings();document.querySelector('[data-menu-key=learn]')?.click();
-   setTimeout(()=>{const d=document.querySelector('.tomoyo-learning-models');if(d){d.open=true;d.scrollIntoView({block:'start'});}},120);}));place();};
+   setTimeout(()=>{const d=document.querySelector('.megulit-learning-models');if(d){d.open=true;d.scrollIntoView({block:'start'});}},120);}));place();};
   async function askAI(mode){if(!card||current!==mine)return;ai.hidden=false;ai.textContent=mode==='summary'?'AI 正在归纳词典义项…':mode==='gloss'?say('AI 正在给出释义…','Asking the AI…','AI に問い合わせ中…'):'AI 正在结合台词解释…';place();try{const value=await explain(mine,
    mode);if(current!==mine||!card)return;card.__megulitAi=(value.kind==='summary'||value.kind==='explain'||value.kind==='context')&&value.text?{kind:value.kind,
    text:String(value.text).slice(0,2000)}:card.__megulitAi;ai.replaceChildren(el('strong','',value.kind==='moji'?'MOJi 辞書':value.kind==='translation'?'选区翻译':value.kind==='summary'?'AI 归纳（可对照上方词典原义项）':value.kind==='gloss'?say('AI 释义','AI gloss','AI による語釈'):'AI 上下文解释'),
@@ -249,17 +249,17 @@
   /* #1110 Weblio 国語辞典 / 日中中日辞典 for the word (its dictionary form when the local lookup found one), fetched on demand by the
      Weblio button, or right away when Weblio is the chosen lookup source (Settings › 辞典与解释 › 点读解释来源) */
   async function askWeblio(){if(!card||current!==mine||!b.v4Request)return;const selection=[...String(mine.text||'')].slice(mine.start,mine.end).join('').trim(),
-   word=looked?.morphology?.base||looked?.entries?.[0]?.spellings?.[0]||selection;if(!word)return;weblioBox.hidden=false;weblioBox.replaceChildren(el('strong','','Weblio 辞書'),el('div','tomoyo-muted','正在查询 Weblio…'));place();
+   word=looked?.morphology?.base||looked?.entries?.[0]?.spellings?.[0]||selection;if(!word)return;weblioBox.hidden=false;weblioBox.replaceChildren(el('strong','','Weblio 辞書'),el('div','megulit-muted','正在查询 Weblio…'));place();
    let value;try{value=await b.v4Request('weblio',{word},20000);}catch(e){value={rows:[],error:e.message||'Weblio 查询失败'};}if(current!==mine||!card)return;
    const rows=Array.isArray(value?.rows)?value.rows.slice(0,5):[];weblioBox.replaceChildren(el('strong','','Weblio 辞書 · '+word));
-   if(!rows.length)weblioBox.append(el('div','tomoyo-muted',value?.error||'Weblio 里没有找到「'+word+'」'));
-   for(const r of rows){const item=el('div','tomoyo-user-dict-entry'),head=el('div','tomoyo-user-dict-head');head.append(el('strong','',r.spelling),el('span','tomoyo-user-dict-reading',r.reading||''),
-    el('span','tomoyo-user-dict-source',r.dictionary||'Weblio'));item.append(head,el('div','tomoyo-user-dict-def',String(r.definition||'').slice(0,700)));weblioBox.append(item);}place();}
+   if(!rows.length)weblioBox.append(el('div','megulit-muted',value?.error||'Weblio 里没有找到「'+word+'」'));
+   for(const r of rows){const item=el('div','megulit-user-dict-entry'),head=el('div','megulit-user-dict-head');head.append(el('strong','',r.spelling),el('span','megulit-user-dict-reading',r.reading||''),
+    el('span','megulit-user-dict-source',r.dictionary||'Weblio'));item.append(head,el('div','megulit-user-dict-def',String(r.definition||'').slice(0,700)));weblioBox.append(item);}place();}
   /* drag: a drag selection (no point-lookup result handed in) */const drag=!result;
-  if(drag&&[...String(args.text||'')].slice(args.start,args.end).join('').trim()){const label='选区翻译';/* RRFZ #1175: marked as laid out, so polish.js never splits a phrase like 「注意：…」 into AI explanation rows */const line=(cls,text)=>{const n=el('div',cls,text);n.dataset.mgLines='1';return n;};translated.hidden=false;translated.replaceChildren(el('strong','',label),line('tomoyo-muted','翻译中…'));
+  if(drag&&[...String(args.text||'')].slice(args.start,args.end).join('').trim()){const label='选区翻译';/* RRFZ #1175: marked as laid out, so polish.js never splits a phrase like 「注意：…」 into AI explanation rows */const line=(cls,text)=>{const n=el('div',cls,text);n.dataset.mgLines='1';return n;};translated.hidden=false;translated.replaceChildren(el('strong','',label),line('megulit-muted','翻译中…'));
    translateSelection(mine).then(value=>{if(current!==mine||!card)return;const text=String(value?.text||'').trim();
     if(text)translated.replaceChildren(el('strong','',value.provider?label+' · '+value.provider:label),line('',text));else translated.hidden=true;place();},
-    e=>{if(current!==mine||!card)return;translated.replaceChildren(el('strong','',label),line('tomoyo-muted',e.message||'选区翻译失败'));place();});}
+    e=>{if(current!==mine||!card)return;translated.replaceChildren(el('strong','',label),line('megulit-muted',e.message||'选区翻译失败'));place();});}
   try{result=result||await b.localLookup('lookup_exact',args);if(current!==mine||!card)return;
    looked=result;renderLocal(result,body);/* nothing found even colloquially: an AI gloss on request (the player's own AI key, the context-explanation source) */
    if(!result?.entries?.length&&!drag)body.append(button(say('AI 释义','AI gloss','AI による語釈'),()=>askAI('gloss')));b.decorateWordActions?.(card,args,result,{drag});userDict(result,args,body,mine);if(b.options?.()?.lookupProvider==='weblio')askWeblio();place();}catch(e){if(current===mine&&card){status.textContent=e.message;
@@ -279,7 +279,7 @@
   range,result);}}catch(e){if(ticket===pointSerial)b.learningStatus?.({learningMessage:e.message||'本地点词失败'});}}
  for(const type of ['mouseover','mousemove'])document.addEventListener(type,e=>{if(card&&e.target.closest?.('.sentence-text'))e.stopImmediatePropagation();},true);
  /* E427 The styled dropdown list (.mg-select-pop) sits on <body>, outside the card: picking another homograph there must not count as a click outside, which closed the card before the switch ran. */
- const inOwn=node=>node?.closest?.('.tomoyo-selection-card,.tomoyo-cn-dialog,.tomoyo-learning-panel,.mg-select-pop');
+ const inOwn=node=>node?.closest?.('.megulit-selection-card,.megulit-cn-dialog,.megulit-learning-panel,.mg-select-pop');
  // E213: resolve the clicked character from geometry, not the event target. Ruby, padding or a drawing layer above the
  // line made the target the first token ("(" at the line start). Line breaks are covered by per-line client rects.
  function tokenAt(e){const x=e.clientX,y=e.clientY;/* an earlier line of the page is its own block of characters */{const line=e.target?.closest?.('.tome-page-lines>div');if(line){let best=null,dist=Infinity;for(const t of line.querySelectorAll('.tome-page-char'))for(const r of t.getClientRects()){if(!r.width||!r.height)continue;const dx=x<r.left?r.left-x:x>r.right?x-r.right:0,dy=y<r.top?r.top-y:y>r.bottom?y-r.bottom:0,d=dx*dx+dy*dy*4;if(d<dist){dist=d;best=t;}}if(best&&dist<=576)return best;}}let root=e.target?.closest?.('.sentence-text');if(!root)for(const n of document.elementsFromPoint(x,y)){root=n.closest?.('.sentence-text');
@@ -288,7 +288,7 @@
   let best=null,dist=Infinity;for(const t of root.querySelectorAll('.char-token:not(.tome-typewriter-pending)')){for(const r of t.getClientRects()){if(!r.width||!r.height)continue;
    const dx=x<r.left?r.left-x:x>r.right?x-r.right:0,dy=y<r.top?r.top-y:y>r.bottom?y-r.bottom:0,d=dx*dx+dy*dy*4;if(d<dist){dist=d;best=t;}}if(dist===0)break;}
   return dist<=576?best:null;}
- function pointerTrace(kind,e,token){try{const chars=token?paragraphText(token).chars:[],t=e.target;window.__tomoyoTranslateRequest?.(JSON.stringify({type:'pointerDiagnostic',
+ function pointerTrace(kind,e,token){try{const chars=token?paragraphText(token).chars:[],t=e.target;window.__megulitTranslateRequest?.(JSON.stringify({type:'pointerDiagnostic',
   kind,clientX:Math.round(e.clientX),clientY:Math.round(e.clientY),screenX:e.screenX,screenY:e.screenY,dpr:devicePixelRatio,detail:e.detail,target:String(t?.className?.baseVal??t?.className??t?.tagName??''),
   targetText:String(t?.textContent||'').slice(0,6),direct:String(t?.closest?.('.char-token')?.textContent||''),token:token?.textContent||'',index:token?chars.indexOf(token):-1,
   focused:document.hasFocus(),win:[window.screenX,window.screenY,innerWidth,innerHeight],sentences:[...document.querySelectorAll('.sentence-text')].slice(0,3).map(n=>{
@@ -350,7 +350,7 @@
   const ol=el('ol');for(const step of ['打开 platform.deepseek.com，用手机号注册并登录','在「充值」里充一点钱（几块钱就够用很久）','左侧「API Keys」→「创建 API Key」，复制生成的 sk- 开头的那串字','Alt+T → 学习 →「上下文解释与义项归纳」，来源选 DeepSeek，把 Key 粘贴进去，点「保存学习模型」'])ol.append(el('li',
    '',step));
   box.append(ol);return box;}
- function modelPanel(panel){if(panel.querySelector('.tomoyo-learning-models'))return;const details=el('details','tomoyo-learning-models'),summary=el('summary','',
+ function modelPanel(panel){if(panel.querySelector('.megulit-learning-models'))return;const details=el('details','megulit-learning-models'),summary=el('summary','',
   '上下文解释与义项归纳（自备 AI 的 API Key）'),choose=el('select'),label=el('label','','上下文解释来源');for(const [value,text]of [["deepseek","DeepSeek（推荐，性价比很高）"],["follow","跟随台词翻译引擎"],
   ["gemini","Gemini"],["gpt","OpenAI / 兼容接口"],["qwen","Qwen / 通义千问"],["kimi","Kimi / 月之暗面"],["glm","GLM / 智谱"]]){const o=el('option','',text);o.value=value;choose.append(o);
   }label.append(choose);details.append(summary,label);const options=b.options(),profiles=JSON.parse(JSON.stringify(options.lookupProfiles||{})),fields={};choose.value=options.contextProvider||'deepseek';
@@ -363,23 +363,23 @@
    baseInput],['模型',modelInput],['API Key',key]]){const l=el('label','',caption);l.append(input);group.append(l);}fields[name]={baseInput,modelInput,key};details.append(group);
    }
   const switchProvider=()=>{for(const group of details.querySelectorAll('.megulit-lookup-profile')){group.hidden=group.dataset.provider!==choose.value;group.style.display=group.hidden?'none':'';
-   }window.__tomoyoHitRegionsRefresh?.(true);};choose.addEventListener('change',switchProvider);switchProvider();
-  const state=el('div','tomoyo-muted');modelPanels.add({details,state,fields});details.append(button('保存学习模型',()=>{const lookupProfiles={},keys={};for(const [name,
+   }window.__megulitHitRegionsRefresh?.(true);};choose.addEventListener('change',switchProvider);switchProvider();
+  const state=el('div','megulit-muted');modelPanels.add({details,state,fields});details.append(button('保存学习模型',()=>{const lookupProfiles={},keys={};for(const [name,
    f]of Object.entries(fields)){lookupProfiles[name]={baseUrl:f.baseInput.value,model:f.modelInput.value};if(f.key.value.trim())keys[name]=f.key.value.trim();}const lookupProvider=b.options().lookupProvider;
    b.updateLearningSettings({contextProvider:choose.value,lookupProfiles});state.textContent='正在保存…';send({type:'lookupConfigure',settings:{lookupProvider,contextProvider:choose.value,contextProviderPicked:true,
-   lookupProfiles},keys});}),state,keyGuide(),el('small','tomoyo-muted','点词释义（点读解释来源）是另一个设置，不受这里影响；本地查词、读音和变形分析始终离线可用，API 只在你点击「上下文解释」「归纳义项」时调用。'));details.addEventListener('change',
+   lookupProfiles},keys});}),state,keyGuide(),el('small','megulit-muted','点词释义（点读解释来源）是另一个设置，不受这里影响；本地查词、读音和变形分析始终离线可用，API 只在你点击「上下文解释」「归纳义项」时调用。'));details.addEventListener('change',
    e=>e.stopPropagation());panel.append(details);
  }
  const style=el('style');style.textContent=`
- .tomoyo-selection-card{opacity:1!important;transform:none!important;animation:none!important;position:fixed!important;z-index:26000!important;pointer-events:auto!important;box-sizing:border-box!important;max-width:calc(100vw - 24px)!important;max-height:calc(100vh - 24px)!important;overflow:auto!important;padding:0!important;border:1px solid var(--theme-border,#444)!important;border-radius:14px!important;background:var(--theme-surface,#202024)!important;color:var(--theme-text,#eee)!important;box-shadow:0 12px 40px #0005!important;font:14px/1.7 'Microsoft YaHei',Meiryo,sans-serif!important;letter-spacing:normal!important;text-shadow:none!important;-webkit-text-stroke:0!important;scrollbar-width:thin;scrollbar-color:var(--theme-border,#444) transparent;-webkit-app-region:no-drag}
+ .megulit-selection-card{opacity:1!important;transform:none!important;animation:none!important;position:fixed!important;z-index:26000!important;pointer-events:auto!important;box-sizing:border-box!important;max-width:calc(100vw - 24px)!important;max-height:calc(100vh - 24px)!important;overflow:auto!important;padding:0!important;border:1px solid var(--theme-border,#444)!important;border-radius:14px!important;background:var(--theme-surface,#202024)!important;color:var(--theme-text,#eee)!important;box-shadow:0 12px 40px #0005!important;font:14px/1.7 'Microsoft YaHei',Meiryo,sans-serif!important;letter-spacing:normal!important;text-shadow:none!important;-webkit-text-stroke:0!important;scrollbar-width:thin;scrollbar-color:var(--theme-border,#444) transparent;-webkit-app-region:no-drag}
  .tome-lookup-drag-surface{position:fixed;inset:0;z-index:25999;background:rgba(0,0,0,.004);pointer-events:auto;cursor:grabbing}
- @layer tome-lookup-drag{.tomoyo-selection-card[data-lookup-drag],.tomoyo-selection-card[data-lookup-drag] *{cursor:grabbing!important}}
- .tomoyo-selection-card *{box-sizing:border-box;font-family:'Microsoft YaHei',Meiryo,sans-serif;letter-spacing:normal;text-shadow:none;-webkit-text-stroke:0}.tomoyo-selection-card header{display:flex;justify-content:space-between;align-items:center;padding:10px 18px;border-bottom:1px solid var(--theme-border,#444);font-size:11px;color:var(--theme-textSecondary,#aaa)}.tomoyo-selection-card button{font:inherit;font-size:12px;color:var(--theme-text,#eee);background:transparent;border:1px solid var(--theme-border,#444);border-radius:7px;padding:5px 10px;cursor:pointer}.tomoyo-selection-card header button{border:0;font-size:20px;padding:0 3px;line-height:1.2}
- .tomoyo-selection-body{padding:16px 18px}.tomoyo-word-heading{display:grid;grid-template-columns:minmax(50px,auto) minmax(0,1fr) auto;align-items:start;gap:12px}.tomoyo-word-heading strong{font-size:22px;line-height:1.4;color:var(--tome-picture-accent,var(--theme-primary,#e0495a))}.tomoyo-word-form{font-size:11px;color:var(--tome-picture-muted,var(--theme-textSecondary,#aaa))}.tomoyo-word-form b{font-weight:500;display:block}.tomoyo-word-form small{display:block;line-height:1.6;font-size:11px}.tomoyo-word-pos{max-width:130px;font-size:11px;line-height:1.6;color:var(--theme-textSecondary,#aaa)}.tomoyo-word-pos.has-facts{display:grid;justify-items:end;gap:5px;text-align:right}.tomoyo-word-facts{display:flex;gap:4px;justify-content:flex-end}.tomoyo-word-facts>span{font-size:10.5px;line-height:1;padding:3px 6px;border:1px solid color-mix(in srgb,currentColor 35%,transparent);border-radius:4px;white-space:nowrap;font-variant-numeric:tabular-nums}.tomoyo-word-jlpt{color:var(--tome-picture-accent,var(--theme-primary,#e0495a));font-weight:700}.tomoyo-word-reading{font-size:15px;color:var(--theme-textSecondary,#aaa);margin:5px 0 12px}.tomoyo-word-reading small{display:inline-block;font-size:11px;margin-left:12px}
- .tomoyo-sense{display:grid;grid-template-columns:20px minmax(0,1fr);gap:8px;padding:6px 0;line-height:1.8}.tomoyo-sense-number{font-size:10px;color:var(--tome-picture-accent,var(--theme-primary,#e0495a));padding-top:3px}.tomoyo-senses details{margin-top:6px}.tomoyo-senses summary{font-size:12px;color:var(--theme-textSecondary,#aaa);cursor:pointer;padding:5px 0}.tomoyo-muted{font-size:12px;color:var(--theme-textSecondary,#aaa);line-height:1.7}.tomoyo-word-part{border-top:1px solid var(--theme-border,#444);padding-top:14px;margin-top:14px}.tomoyo-word-part .tomoyo-word-heading strong{font-size:18px}.tomoyo-selected-phrase{font-size:19px;line-height:1.7;margin:0 0 4px;font-weight:500}.tomoyo-selection-card footer{display:flex;gap:8px;flex-wrap:wrap;padding:12px 18px;border-top:1px solid var(--theme-border,#444)}.tomoyo-chunks{display:flex;flex-direction:column;gap:7px;margin-top:10px}.tomoyo-chunk:not(.tomoyo-chunk-open) .tomoyo-word-minor{display:none}.tomoyo-chunk-toggle{cursor:pointer}.tomoyo-chunk-toggle .tomoyo-chunk-text::after{content:' ＋';font-size:11px;font-weight:400;color:var(--theme-textSecondary,#aaa)}.tomoyo-chunk-open .tomoyo-chunk-toggle .tomoyo-chunk-text::after{content:' −'}.tomoyo-chunk{border:1px solid color-mix(in srgb,var(--theme-border,#444) 70%,transparent);border-radius:12px;padding:6px 10px 0;background:color-mix(in srgb,var(--theme-text,#eee) 2.5%,transparent)}.tomoyo-chunk-title{display:flex;align-items:center;gap:8px;padding:0 2px 4px;border-bottom:1px dashed color-mix(in srgb,var(--theme-border,#444) 70%,transparent)}.tomoyo-chunk-text{font-size:15px;font-weight:700}.tomoyo-chunk-role{margin-left:auto;font-size:11px;font-weight:700;padding:1px 8px;border-radius:99px;color:var(--tome-picture-accent,var(--theme-primary,#e0495a));background:color-mix(in srgb,var(--theme-primary,#e0495a) 14%,transparent)}.tomoyo-word-rows{display:flex;flex-direction:column}.tomoyo-chunk .tomoyo-word-row:last-child{border-bottom:0}.tomoyo-selection-card>footer{border-top:0!important;border-bottom:1px solid var(--theme-border,#444)}.tomoyo-selection-card>footer+.tomoyo-ai-result{margin-top:12px}.tomoyo-word-row{border-bottom:1px solid color-mix(in srgb,var(--theme-border,#444) 60%,transparent)}.tomoyo-word-row>summary{list-style:none;display:grid;grid-template-columns:auto auto auto minmax(0,1fr);align-items:baseline;column-gap:8px;padding:8px 2px;cursor:pointer}.tomoyo-word-row>summary::-webkit-details-marker{display:none}.tomoyo-word-row>summary:hover{background:color-mix(in srgb,var(--theme-text,#eee) 4%,transparent)}.tomoyo-word-row>summary strong{font-size:16px;color:var(--tome-picture-accent,var(--theme-primary,#e0495a))}.tomoyo-row-reading{font-size:12px;color:var(--theme-textSecondary,#aaa)}.tomoyo-row-pos{font-size:10.5px;padding:0 6px;border-radius:5px;background:color-mix(in srgb,var(--theme-text,#eee) 8%,transparent);color:var(--tome-picture-muted,var(--theme-textSecondary,#aaa));white-space:nowrap}.tomoyo-row-meaning{font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.tomoyo-row-form{grid-column:2/-1;font-size:11px;color:var(--theme-textSecondary,#aaa)}.tomoyo-word-minor>summary strong{font-size:14px;color:var(--theme-textSecondary,#aaa)}.tomoyo-word-minor .tomoyo-row-meaning{color:var(--theme-textSecondary,#aaa);font-size:12px}.tomoyo-word-row[open]>summary .tomoyo-row-meaning{white-space:normal}.tomoyo-row-detail{padding:2px 2px 12px}.tomoyo-row-detail .tomoyo-word-heading strong{font-size:16px}.tomoyo-ai-result{margin:0 18px 16px;border-left:2px solid var(--theme-primary,#e0495a);padding-left:12px;font-size:13px;white-space:pre-wrap}.tomoyo-ai-result strong{display:block;font-size:11px;color:var(--tome-picture-accent,var(--theme-primary,#e0495a));margin-bottom:6px}.tomoyo-selection-open .lookup-tooltip{display:none!important}.tomoyo-alternative,.tomoyo-spellings{display:block;font-size:11px;color:var(--theme-textSecondary,#aaa);margin-top:12px}.tomoyo-alternative select,.tomoyo-spellings select{font:inherit;max-width:100%;background:var(--theme-background,#111);color:var(--theme-text,#eee);border:1px solid var(--theme-border,#444);border-radius:6px;padding:4px}
- .tomoyo-user-dict{border-top:1px solid var(--theme-border,#444);margin-top:12px;padding-top:10px;display:grid;gap:10px}.tomoyo-user-dict-head{display:flex;align-items:baseline;gap:8px;flex-wrap:wrap}.tomoyo-user-dict-head strong{font-size:16px;color:var(--tome-picture-accent,var(--theme-primary,#e0495a))}.tomoyo-user-dict-reading{font-size:12px;color:var(--theme-textSecondary,#aaa)}.tomoyo-user-dict-source{margin-left:auto;font-size:10.5px;line-height:1.5;padding:1px 7px;border:1px solid var(--theme-border,#444);border-radius:999px;color:var(--theme-textSecondary,#aaa)}.tomoyo-user-dict-def{font-size:13px;line-height:1.75;white-space:pre-line}.tomoyo-weblio .tomoyo-user-dict-entry{margin-top:8px}
+ @layer tome-lookup-drag{.megulit-selection-card[data-lookup-drag],.megulit-selection-card[data-lookup-drag] *{cursor:grabbing!important}}
+ .megulit-selection-card *{box-sizing:border-box;font-family:'Microsoft YaHei',Meiryo,sans-serif;letter-spacing:normal;text-shadow:none;-webkit-text-stroke:0}.megulit-selection-card header{display:flex;justify-content:space-between;align-items:center;padding:10px 18px;border-bottom:1px solid var(--theme-border,#444);font-size:11px;color:var(--theme-textSecondary,#aaa)}.megulit-selection-card button{font:inherit;font-size:12px;color:var(--theme-text,#eee);background:transparent;border:1px solid var(--theme-border,#444);border-radius:7px;padding:5px 10px;cursor:pointer}.megulit-selection-card header button{border:0;font-size:20px;padding:0 3px;line-height:1.2}
+ .megulit-selection-body{padding:16px 18px}.megulit-word-heading{display:grid;grid-template-columns:minmax(50px,auto) minmax(0,1fr) auto;align-items:start;gap:12px}.megulit-word-heading strong{font-size:22px;line-height:1.4;color:var(--tome-picture-accent,var(--theme-primary,#e0495a))}.megulit-word-form{font-size:11px;color:var(--tome-picture-muted,var(--theme-textSecondary,#aaa))}.megulit-word-form b{font-weight:500;display:block}.megulit-word-form small{display:block;line-height:1.6;font-size:11px}.megulit-word-pos{max-width:130px;font-size:11px;line-height:1.6;color:var(--theme-textSecondary,#aaa)}.megulit-word-pos.has-facts{display:grid;justify-items:end;gap:5px;text-align:right}.megulit-word-facts{display:flex;gap:4px;justify-content:flex-end}.megulit-word-facts>span{font-size:10.5px;line-height:1;padding:3px 6px;border:1px solid color-mix(in srgb,currentColor 35%,transparent);border-radius:4px;white-space:nowrap;font-variant-numeric:tabular-nums}.megulit-word-jlpt{color:var(--tome-picture-accent,var(--theme-primary,#e0495a));font-weight:700}.megulit-word-reading{font-size:15px;color:var(--theme-textSecondary,#aaa);margin:5px 0 12px}.megulit-word-reading small{display:inline-block;font-size:11px;margin-left:12px}
+ .megulit-sense{display:grid;grid-template-columns:20px minmax(0,1fr);gap:8px;padding:6px 0;line-height:1.8}.megulit-sense-number{font-size:10px;color:var(--tome-picture-accent,var(--theme-primary,#e0495a));padding-top:3px}.megulit-senses details{margin-top:6px}.megulit-senses summary{font-size:12px;color:var(--theme-textSecondary,#aaa);cursor:pointer;padding:5px 0}.megulit-muted{font-size:12px;color:var(--theme-textSecondary,#aaa);line-height:1.7}.megulit-word-part{border-top:1px solid var(--theme-border,#444);padding-top:14px;margin-top:14px}.megulit-word-part .megulit-word-heading strong{font-size:18px}.megulit-selected-phrase{font-size:19px;line-height:1.7;margin:0 0 4px;font-weight:500}.megulit-selection-card footer{display:flex;gap:8px;flex-wrap:wrap;padding:12px 18px;border-top:1px solid var(--theme-border,#444)}.megulit-chunks{display:flex;flex-direction:column;gap:7px;margin-top:10px}.megulit-chunk:not(.megulit-chunk-open) .megulit-word-minor{display:none}.megulit-chunk-toggle{cursor:pointer}.megulit-chunk-toggle .megulit-chunk-text::after{content:' ＋';font-size:11px;font-weight:400;color:var(--theme-textSecondary,#aaa)}.megulit-chunk-open .megulit-chunk-toggle .megulit-chunk-text::after{content:' −'}.megulit-chunk{border:1px solid color-mix(in srgb,var(--theme-border,#444) 70%,transparent);border-radius:12px;padding:6px 10px 0;background:color-mix(in srgb,var(--theme-text,#eee) 2.5%,transparent)}.megulit-chunk-title{display:flex;align-items:center;gap:8px;padding:0 2px 4px;border-bottom:1px dashed color-mix(in srgb,var(--theme-border,#444) 70%,transparent)}.megulit-chunk-text{font-size:15px;font-weight:700}.megulit-chunk-role{margin-left:auto;font-size:11px;font-weight:700;padding:1px 8px;border-radius:99px;color:var(--tome-picture-accent,var(--theme-primary,#e0495a));background:color-mix(in srgb,var(--theme-primary,#e0495a) 14%,transparent)}.megulit-word-rows{display:flex;flex-direction:column}.megulit-chunk .megulit-word-row:last-child{border-bottom:0}.megulit-selection-card>footer{border-top:0!important;border-bottom:1px solid var(--theme-border,#444)}.megulit-selection-card>footer+.megulit-ai-result{margin-top:12px}.megulit-word-row{border-bottom:1px solid color-mix(in srgb,var(--theme-border,#444) 60%,transparent)}.megulit-word-row>summary{list-style:none;display:grid;grid-template-columns:auto auto auto minmax(0,1fr);align-items:baseline;column-gap:8px;padding:8px 2px;cursor:pointer}.megulit-word-row>summary::-webkit-details-marker{display:none}.megulit-word-row>summary:hover{background:color-mix(in srgb,var(--theme-text,#eee) 4%,transparent)}.megulit-word-row>summary strong{font-size:16px;color:var(--tome-picture-accent,var(--theme-primary,#e0495a))}.megulit-row-reading{font-size:12px;color:var(--theme-textSecondary,#aaa)}.megulit-row-pos{font-size:10.5px;padding:0 6px;border-radius:5px;background:color-mix(in srgb,var(--theme-text,#eee) 8%,transparent);color:var(--tome-picture-muted,var(--theme-textSecondary,#aaa));white-space:nowrap}.megulit-row-meaning{font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.megulit-row-form{grid-column:2/-1;font-size:11px;color:var(--theme-textSecondary,#aaa)}.megulit-word-minor>summary strong{font-size:14px;color:var(--theme-textSecondary,#aaa)}.megulit-word-minor .megulit-row-meaning{color:var(--theme-textSecondary,#aaa);font-size:12px}.megulit-word-row[open]>summary .megulit-row-meaning{white-space:normal}.megulit-row-detail{padding:2px 2px 12px}.megulit-row-detail .megulit-word-heading strong{font-size:16px}.megulit-ai-result{margin:0 18px 16px;border-left:2px solid var(--theme-primary,#e0495a);padding-left:12px;font-size:13px;white-space:pre-wrap}.megulit-ai-result strong{display:block;font-size:11px;color:var(--tome-picture-accent,var(--theme-primary,#e0495a));margin-bottom:6px}.megulit-selection-open .lookup-tooltip{display:none!important}.megulit-alternative,.megulit-spellings{display:block;font-size:11px;color:var(--theme-textSecondary,#aaa);margin-top:12px}.megulit-alternative select,.megulit-spellings select{font:inherit;max-width:100%;background:var(--theme-background,#111);color:var(--theme-text,#eee);border:1px solid var(--theme-border,#444);border-radius:6px;padding:4px}
+ .megulit-user-dict{border-top:1px solid var(--theme-border,#444);margin-top:12px;padding-top:10px;display:grid;gap:10px}.megulit-user-dict-head{display:flex;align-items:baseline;gap:8px;flex-wrap:wrap}.megulit-user-dict-head strong{font-size:16px;color:var(--tome-picture-accent,var(--theme-primary,#e0495a))}.megulit-user-dict-reading{font-size:12px;color:var(--theme-textSecondary,#aaa)}.megulit-user-dict-source{margin-left:auto;font-size:10.5px;line-height:1.5;padding:1px 7px;border:1px solid var(--theme-border,#444);border-radius:999px;color:var(--theme-textSecondary,#aaa)}.megulit-user-dict-def{font-size:13px;line-height:1.75;white-space:pre-line}.megulit-weblio .megulit-user-dict-entry{margin-top:8px}
  .megulit-key-guide{margin:8px 0 10px;font-size:12px;line-height:1.7;color:var(--theme-textSecondary,#bbb)}.megulit-key-guide p{margin:0 0 6px}.megulit-key-guide .megulit-key-free{color:var(--theme-text,#eee);font-weight:600}.megulit-key-guide ol{margin:4px 0 0;padding-left:20px}.megulit-key-guide li{margin:2px 0}
- .tomoyo-learning-models{border-top:1px solid var(--theme-border,#444);padding-top:16px;margin-top:18px}.tomoyo-learning-models summary{cursor:pointer}.tomoyo-learning-models>details{padding:10px 0;border-bottom:1px solid var(--theme-border,#444)}.tomoyo-learning-models input,.tomoyo-learning-models select{display:block;width:100%;box-sizing:border-box;background:var(--theme-background,#111);color:var(--theme-text,#eee);border:1px solid var(--theme-border,#444);border-radius:7px;padding:8px;margin-top:5px;font:inherit}.tomoyo-learning-models input[readonly]{opacity:.7}
- `;(document.head||document.documentElement).append(style);const mount=()=>{for(const panel of document.querySelectorAll('.tomoyo-learning-panel'))modelPanel(panel);
+ .megulit-learning-models{border-top:1px solid var(--theme-border,#444);padding-top:16px;margin-top:18px}.megulit-learning-models summary{cursor:pointer}.megulit-learning-models>details{padding:10px 0;border-bottom:1px solid var(--theme-border,#444)}.megulit-learning-models input,.megulit-learning-models select{display:block;width:100%;box-sizing:border-box;background:var(--theme-background,#111);color:var(--theme-text,#eee);border:1px solid var(--theme-border,#444);border-radius:7px;padding:8px;margin-top:5px;font:inherit}.megulit-learning-models input[readonly]{opacity:.7}
+ `;(document.head||document.documentElement).append(style);const mount=()=>{for(const panel of document.querySelectorAll('.megulit-learning-panel'))modelPanel(panel);
   };new MutationObserver(mount).observe(document.documentElement,{childList:true,subtree:true});mount();
 })();

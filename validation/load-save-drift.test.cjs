@@ -11,7 +11,7 @@ function load(layout,prefs={width:60}){
   documentElement:{style:{setProperty(){},removeProperty(){}}}};
  const p={textColor:'#ffffff',autoGameStyle:true,...prefs};
  const b={previewed:[],galPreferences:()=>p,galLayoutInfo:()=>layout,previewGalPosition:v=>b.previewed.push(v)};
- const ctx={window:{__tomoyoChinese:b,TomoyoGameStyle:gs,devicePixelRatio:1,__tomoyoTranslateRequest(){}},document:doc,getComputedStyle:()=>({getPropertyValue:()=>'',fontSize:'26px'}),Date,Math,Number,String,Map,JSON,Object};
+ const ctx={window:{__megulitChinese:b,MeguLitGameStyle:gs,devicePixelRatio:1,__megulitTranslateRequest(){}},document:doc,getComputedStyle:()=>({getPropertyValue:()=>'',fontSize:'26px'}),Date,Math,Number,String,Map,JSON,Object};
  vm.runInNewContext(fs.readFileSync(path.join(__dirname,'../web/reader/modules/text-position.js'),'utf8'),ctx);return {api:ctx.window.__tomeTextPosition,b};}
 /* ADV canvas lines (no calibration needed): 1280x720 canvas on a 1280x720 client */
 let n=0;const line=(x0,y0)=>({type:'hookTextPos',engine:'krkr_adv_v1',line:++n,x0,y0,x1:x0+400,y1:y0,size:24,sw:1280,sh:720});

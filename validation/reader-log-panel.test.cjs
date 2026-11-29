@@ -14,7 +14,7 @@ const entries=[...Array.from({length:6},(_,i)=>({src:'千春\n「ン……ん、
  {src:'[千春]……とりあえず、研究室に戻らないと……っしょ、と……っ、……え、え？[千春]な……なにこれ……なんの冗談よ……。[千春]──両手、と……両脚まで……っ。',
   tr:'……总之，得回研究室才行……好，走吧……呃，诶？\n什……什么啊这是……开什么玩笑啊……。\n──双手，还有……连双脚也……。',at:now-5000},
  {src:'なんでこんな……ガッチリ、留めてあるのっ……、外れないじゃない……！',tr:'为什么弄得这么……牢牢固定的……根本解不开嘛……！',at:now}];
-const seed={'tomoyo-backlog-session':JSON.stringify(entries)};
+const seed={'megulit-backlog-session':JSON.stringify(entries)};
 const STUB=`<script>window.__seedState=${JSON.stringify(seed)};window.__TAURI_INTERNALS__={transformCallback:()=>1,invoke:async(cmd,args)=>{const r=args&&args.request||{};
  if(cmd==='service'){if(r.action==='home')return {preferences:{language:'zh',themeMode:'dark'},games:[]};if(r.action==='ui_state')return window.__seedState;
   if(r.action==='reader_bootstrap')return {engines:[],native:{}};if(r.action==='reader_message')return {replies:[]};return {};}return null;}};</script>`;
@@ -54,7 +54,7 @@ test('Reader reaches ready after the optional font fallback but stops for a requ
  }finally{await cdp.stop();await sleep(400);try{fs.rmSync(temp,{recursive:true,force:true});}catch{}}
 });
 
-const TRANSLATION=`(async()=>{window.__tomoyoMode.set('translation');document.body.classList.add('tomoyo-gal-bound');
+const TRANSLATION=`(async()=>{window.__megulitMode.set('translation');document.body.classList.add('megulit-gal-bound');
  /* wait for GSAP (loaded on idle by reader-panels.js): the bug needs it */
  for(let i=0;i<80&&!window.gsap;i++)await new Promise(r=>setTimeout(r,50));return !!window.gsap;})()`;
 /* effective opacity: the product over the element and its ancestors */
@@ -62,7 +62,7 @@ const EFF=`const eff=n=>{let o=1;for(let x=n;x&&x.nodeType===1;x=x.parentElement
 const LOG=`(async()=>{${EFF}const w=ms=>new Promise(r=>setTimeout(r,ms));
  /* a low saved panel opacity (面板不透明度) only changes the backdrop, above a readability floor; text stays opaque */
  document.documentElement.style.setProperty('--tome-log-alpha','.35');
- const b=window.__tomoyoChinese;
+ const b=window.__megulitChinese;
  /* the surface acknowledgement arrives at once (the fast path where GSAP met the running keyframes) */
  setTimeout(()=>dispatchEvent(new CustomEvent('tome-region-applied',{detail:{surfaceWidth:innerWidth*devicePixelRatio,surfaceHeight:innerHeight*devicePixelRatio}})),0);
  b.openBacklog();const p=document.querySelector('.tome-backlog');const early=[];
@@ -74,20 +74,20 @@ const LOG=`(async()=>{${EFF}const w=ms=>new Promise(r=>setTimeout(r,ms));
  const out={h:p.getBoundingClientRect().height,want:Math.min(Math.round(innerHeight*.88),innerHeight-32),transform:cs.transform,scale:cs.scale,inline:['transform','scale','translate','rotate'].map(k=>p.style.getPropertyValue(k)).join(''),
   shown:p.hasAttribute('data-shown'),anims:p.getAnimations().filter(a=>a.playState==='running').length,early,rows,minText:Math.min(...text),panel:eff(p),bg:bg?Number(getComputedStyle(bg).opacity):null};
  b.closeBacklog();await w(400);return out;})()`;
-const MENU=`(async()=>{${EFF}const w=ms=>new Promise(r=>setTimeout(r,ms));const b=window.__tomoyoChinese;
+const MENU=`(async()=>{${EFF}const w=ms=>new Promise(r=>setTimeout(r,ms));const b=window.__megulitChinese;
  setTimeout(()=>dispatchEvent(new CustomEvent('tome-region-applied',{detail:{surfaceWidth:innerWidth*devicePixelRatio,surfaceHeight:innerHeight*devicePixelRatio}})),0);
- b.toggleGalMenu();await w(1200);const d=document.querySelector('.tomoyo-cn-dialog[open]');const cs=getComputedStyle(d),r=d.getBoundingClientRect();
+ b.toggleGalMenu();await w(1200);const d=document.querySelector('.megulit-cn-dialog[open]');const cs=getComputedStyle(d),r=d.getBoundingClientRect();
  d.querySelector('[data-menu-key=misc]').click();await w(500);const z=d.querySelector('.tome-reset-zone');z.scrollIntoView({block:'center'});await w(100);
  const h4=getComputedStyle(z.querySelector('h4')),btn=z.querySelector('[data-reset-open]'),row=z.querySelector('.tome-reset-row').getBoundingClientRect(),br=btn.getBoundingClientRect();
  return {transform:cs.transform,scale:cs.scale,inline:['transform','scale','translate','rotate'].map(k=>d.style.getPropertyValue(k)).join(''),h:r.height,
-  label:eff(d.querySelector('.tomoyo-menu-header h3')),h4Top:h4.marginTop,btnMargin:getComputedStyle(btn).margin,btnCentre:Math.abs((br.top+br.bottom)/2-(row.top+row.bottom)/2),btnRight:row.right-br.right};})()`;
-const CARD=`(async()=>{${EFF}const w=ms=>new Promise(r=>setTimeout(r,ms));const b=window.__tomoyoChinese;
+  label:eff(d.querySelector('.megulit-menu-header h3')),h4Top:h4.marginTop,btnMargin:getComputedStyle(btn).margin,btnCentre:Math.abs((br.top+br.bottom)/2-(row.top+row.bottom)/2),btnRight:row.right-br.right};})()`;
+const CARD=`(async()=>{${EFF}const w=ms=>new Promise(r=>setTimeout(r,ms));const b=window.__megulitChinese;
  document.documentElement.style.setProperty('--tome-card-alpha','.3');
  b.localLookup=async()=>({entries:[{spellings:['ガッチリ'],readings:['がっちり'],pos:['副詞'],definitions:['牢固；结实；壮实','紧紧；绷紧；牢牢','精明；精于算计；老练']}]});
  b.openLocalSelection({text:'ガッチリ',start:0,end:4,selection:'ガッチリ'},{left:700,top:300,bottom:330});await w(900);
- const c=document.querySelector('.tomoyo-selection-card'),cs=getComputedStyle(c);
+ const c=document.querySelector('.megulit-selection-card'),cs=getComputedStyle(c);
  return {transform:cs.transform,scale:cs.scale,inline:['transform','scale','translate','rotate'].map(k=>c.style.getPropertyValue(k)).join(''),h:c.getBoundingClientRect().height,
-  minText:Math.min(...[...c.querySelectorAll('button,.tomoyo-sense>div')].map(eff)),senses:c.querySelectorAll('.tomoyo-sense').length,numbers:c.querySelectorAll('.tomoyo-sense-number').length,
+  minText:Math.min(...[...c.querySelectorAll('button,.megulit-sense>div')].map(eff)),senses:c.querySelectorAll('.megulit-sense').length,numbers:c.querySelectorAll('.megulit-sense-number').length,
   tint:Number(getComputedStyle(c.querySelector(':scope>.tome-menu-bg')).opacity)};})()`;
 
 test('reader 对话记录 / Alt+T / 点读卡 open at full size, readable, rows apart',{skip:!hasEdge&&'Edge not installed',timeout:120000},async()=>{
@@ -122,7 +122,7 @@ test('reader 对话记录 / Alt+T / 点读卡 open at full size, readable, rows 
 
   /* 2026-11-26 (死に逝く君、館に芽吹く憎悪): the name box drawn 15 ms after its line arrives as a late hookSpeaker; the log row of that
      line takes it, and an older row or a row with its own name does not */
-  const late=await cdp.evaluate(`(()=>{const b=window.__tomoyoChinese;b.hookActive=true;
+  const late=await cdp.evaluate(`(()=>{const b=window.__megulitChinese;b.hookActive=true;
    const say=(src,who)=>{b.hookSourceText=src;b.hookSpeaker=who||'';b.onSourceText(src);};
    say('消し炭になってしまった人間の腕を見て、その男は溜息混じりにつぶやいた。');b.onLateSpeaker('血塗れの男');const narration=b.backlogEntries().at(-1).name||'';
    say('「……焼き過ぎたか」');b.onLateSpeaker('血塗れの男');const quoted=b.backlogEntries().at(-1).name||'';
@@ -133,11 +133,11 @@ test('reader 对话记录 / Alt+T / 点读卡 open at full size, readable, rows 
 
   /* #1136: the open 对话记录 goes to the bridge as a relayed panel (presses kept from a polling game), its scrollbar and the
      log settings' sliders / drop-downs as native spots inside it */
-  const hit=await cdp.evaluate(`(async()=>{const w=ms=>new Promise(r=>setTimeout(r,ms));const b=window.__tomoyoChinese;const sent=[];const real=window.__tomoyoTranslateRequest;
-   window.__tomoyoTranslateRequest=s=>{try{const m=JSON.parse(s);if(m.type==='galHitRegions')sent.push(m);}catch{}return real?.(s);};
+  const hit=await cdp.evaluate(`(async()=>{const w=ms=>new Promise(r=>setTimeout(r,ms));const b=window.__megulitChinese;const sent=[];const real=window.__megulitTranslateRequest;
+   window.__megulitTranslateRequest=s=>{try{const m=JSON.parse(s);if(m.type==='galHitRegions')sent.push(m);}catch{}return real?.(s);};
    for(let i=0;i<60;i++)b.onSourceText('これは記録を伸ばすための地の文その'+i+'です。');
    setTimeout(()=>dispatchEvent(new CustomEvent('tome-region-applied',{detail:{surfaceWidth:innerWidth*devicePixelRatio,surfaceHeight:innerHeight*devicePixelRatio}})),0);
-   b.openBacklog();await w(1200);const last=sent.at(-1)?.regions||[];b.closeBacklog();await w(400);window.__tomoyoTranslateRequest=real;
+   b.openBacklog();await w(1200);const last=sent.at(-1)?.regions||[];b.closeBacklog();await w(400);window.__megulitTranslateRequest=real;
    return {relay:last.filter(r=>r.relay).length,spots:last.filter(r=>r.nativeSpot).length,spotsMenu:last.filter(r=>r.nativeSpot).every(r=>r.menu)};})()`);
   assert.ok(hit.relay>=1,'log panel region marked relay: '+JSON.stringify(hit));assert.ok(hit.spots>=1,'the log scrollbar is a native spot: '+JSON.stringify(hit));assert.ok(hit.spotsMenu);
  }finally{await cdp?.stop();server?.close();await sleep(400);try{fs.rmSync(temp,{recursive:true,force:true});}catch{}}

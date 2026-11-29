@@ -43,18 +43,18 @@ function replayPlacement(transcript) {
 async function replayReader(messages) {
   const dir = fs.mkdtempSync(path.join(process.env.MEGULIT_WORK || os.tmpdir(), 'megulit-softpal-replay-'));
   const source = fs.readFileSync(path.join(__dirname, '..', 'web', 'reader', 'modules', 'text-place.js'), 'utf8');
-  const html = '<main><div class="sentence-window tomoyo-hook-reader"><div class="sentence-text">' +
+  const html = '<main><div class="sentence-window megulit-hook-reader"><div class="sentence-text">' +
     '<span class="char-token">仮</span><span class="char-token">想</span></div>' +
-    '<div class="tomoyo-cn-row">合成译文</div></div></main>';
+    '<div class="megulit-cn-row">合成译文</div></div></main>';
   let browser;
   try {
     browser = await startEdge(path.join(dir, 'edge'));
     await browser.send('Emulation.setDeviceMetricsOverride', { width: 1280, height: 720, deviceScaleFactor: 1, mobile: false });
     return await browser.evaluate(`(async () => {
       document.body.innerHTML = ${JSON.stringify(html)};
-      window.__tomoyoChinese = {};
+      window.__megulitChinese = {};
       (0, eval)(${JSON.stringify(source)});
-      const reader = window.__tomoyoChinese;
+      const reader = window.__megulitChinese;
       reader.textPlaceAnchor(true);
       reader.textPlaceMode({ on: true });
       const results = [];
@@ -62,7 +62,7 @@ async function replayReader(messages) {
         reader.textPlacePage(message);
         await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
         const visibility = selector => getComputedStyle(document.querySelector(selector)).visibility;
-        results.push({ original: visibility('.sentence-text'), translation: visibility('.tomoyo-cn-row') });
+        results.push({ original: visibility('.sentence-text'), translation: visibility('.megulit-cn-row') });
       }
       return results;
     })()`);

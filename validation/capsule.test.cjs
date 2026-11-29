@@ -10,7 +10,7 @@ test('preferences default to style A, always shown, and clean bad values',()=>{
  assert.deepEqual(core.clean({}),{on:true,style:'a',a:{x:.5},b:{side:'right',y:.42},c:{corner:'tl'},out:{on:false,x:0,y:0}});
  assert.deepEqual(core.clean({on:false,style:'c',a:{x:9},b:{side:'left',y:-1},c:{corner:'br'}}),{on:false,style:'c',a:{x:1},b:{side:'left',y:0},c:{corner:'br'},out:{on:false,x:0,y:0}});
  assert.deepEqual(core.clean({style:'z',a:{x:null},b:{side:'top',y:'x'},c:{corner:'mid'}}),core.clean({}));
- assert.equal(core.KEY,'tomoyo-capsule','mirrored to ui-state.json like the other personal reader settings');
+ assert.equal(core.KEY,'megulit-capsule','mirrored to ui-state.json like the other personal reader settings');
 });
 
 test('the capsule is a personal setting: no seed or shared-diff key carries it',()=>{
@@ -73,12 +73,12 @@ const page=(name,fn)=>test(name,{skip:!chromium&&'no playwright-core'},async()=>
 });
 const BASE='http://megulit.test/web/reader/index.html';
 function harness(){return `<!doctype html><html><head><meta charset="utf-8"><style>body{margin:0;background:#3a5a8a}.sentence-window{position:fixed;left:80px;right:80px;bottom:36px;height:150px}
-.sentence-text{font:28px sans-serif;color:#fff;padding:24px}.tomoyo-cn-dialog{position:fixed;inset:0;margin:auto;width:600px;height:500px;background:#222}</style></head>
-<body class="tomoyo-ui-translation tomoyo-gal-bound"><div class="sentence-window"><div class="sentence-text"><span class="char-token">今日は、いい天気ですね。</span></div></div>
-<script>window.__regions=[];window.__sent=[];window.__tomoyoTranslateRequest=s=>{const m=JSON.parse(s);window.__sent.push(m);if(m.type==='galHitRegions')window.__regions=m.regions;};
-window.__menuToggles=0;window.__tomoyoChinese={toggleBacklog(){window.__log=(window.__log||0)+1;},toggleGalMenu(){window.__menuToggles++;let d=document.querySelector('.tomoyo-cn-dialog');
- if(d){d.remove();return;}d=document.createElement('dialog');d.className='tomoyo-cn-dialog';d.dataset.menuTab=localStorage.getItem('tomoyo-menu-tab')||'calibrate';
- d.innerHTML='<nav class="tomoyo-menu-tabs"><button data-menu-key="text">文字</button><button data-menu-key="misc">外观</button></nav><section data-menu-category="misc"></section>';
+.sentence-text{font:28px sans-serif;color:#fff;padding:24px}.megulit-cn-dialog{position:fixed;inset:0;margin:auto;width:600px;height:500px;background:#222}</style></head>
+<body class="megulit-ui-translation megulit-gal-bound"><div class="sentence-window"><div class="sentence-text"><span class="char-token">今日は、いい天気ですね。</span></div></div>
+<script>window.__regions=[];window.__sent=[];window.__megulitTranslateRequest=s=>{const m=JSON.parse(s);window.__sent.push(m);if(m.type==='galHitRegions')window.__regions=m.regions;};
+window.__menuToggles=0;window.__megulitChinese={toggleBacklog(){window.__log=(window.__log||0)+1;},toggleGalMenu(){window.__menuToggles++;let d=document.querySelector('.megulit-cn-dialog');
+ if(d){d.remove();return;}d=document.createElement('dialog');d.className='megulit-cn-dialog';d.dataset.menuTab=localStorage.getItem('megulit-menu-tab')||'calibrate';
+ d.innerHTML='<nav class="megulit-menu-tabs"><button data-menu-key="text">文字</button><button data-menu-key="misc">外观</button></nav><section data-menu-category="misc"></section>';
  for(const b of d.querySelectorAll('nav button'))b.onclick=()=>{d.dataset.menuTab=b.dataset.menuKey;};document.body.append(d);d.show();}};</script></body></html>`;}
 const inside=(regions,r)=>regions.some(g=>r.x>=g.x&&r.y>=g.y&&r.x+r.w<=g.x+g.width&&r.y+r.h<=g.y+g.height);
 
@@ -93,13 +93,13 @@ page('default A sits top centre, clear of the dialogue, and is a clickable regio
 page('clicking the capsule opens and closes the Alt+T menu, and a tab button opens that tab',async p=>{
  const r=await p.evaluate(()=>window.__megulitCapsule.rect());
  await p.mouse.click(r.x+r.w/2,r.y+r.h/2);await p.waitForTimeout(250);
- assert.equal(await p.evaluate(()=>window.__menuToggles),1);assert.ok(await p.evaluate(()=>!!document.querySelector('.tomoyo-cn-dialog[open]')));
+ assert.equal(await p.evaluate(()=>window.__menuToggles),1);assert.ok(await p.evaluate(()=>!!document.querySelector('.megulit-cn-dialog[open]')));
  await p.waitForFunction(()=>document.querySelector('.mg-cap-set'));
  assert.equal(await p.evaluate(()=>document.querySelector('.mg-cap-set [data-cap-style=a]').getAttribute('aria-selected')),'true','settings live in 外观 with A selected');
  await p.evaluate(()=>document.querySelector('#mg-cap [data-act="tab:text"]').click());
- assert.equal(await p.evaluate(()=>document.querySelector('.tomoyo-cn-dialog').dataset.menuTab),'text');
+ assert.equal(await p.evaluate(()=>document.querySelector('.megulit-cn-dialog').dataset.menuTab),'text');
  await p.evaluate(()=>document.querySelector('#mg-cap [data-act="menu"]').click());await p.waitForTimeout(250);
- assert.equal(await p.evaluate(()=>!!document.querySelector('.tomoyo-cn-dialog')),false);
+ assert.equal(await p.evaluate(()=>!!document.querySelector('.megulit-cn-dialog')),false);
 });
 
 page('hover opens the island under the pointer and it shrinks back to a thin line when left alone',async p=>{
@@ -115,7 +115,7 @@ page('dragging A moves it along the top and the spot is remembered',async p=>{
  const r=await p.evaluate(()=>window.__megulitCapsule.rect());
  await p.mouse.move(r.x+20,r.y+r.h/2);await p.mouse.down();await p.mouse.move(r.x+20-150,r.y+r.h/2+200,{steps:8});await p.mouse.up();await p.waitForTimeout(600);
  const after=await p.evaluate(()=>window.__megulitCapsule.rect());assert.ok(Math.abs(after.x-(r.x-150))<4,'moved left by the drag: '+JSON.stringify(after));assert.ok(after.y<40,'still at the top');
- const saved=JSON.parse(await p.evaluate(()=>localStorage.getItem('tomoyo-capsule')));assert.ok(Math.abs(saved.a.x-(after.x+after.w/2)/1280)<.01);
+ const saved=JSON.parse(await p.evaluate(()=>localStorage.getItem('megulit-capsule')));assert.ok(Math.abs(saved.a.x-(after.x+after.w/2)/1280)<.01);
  assert.equal(await p.evaluate(()=>window.__menuToggles),0,'a drag is not a click');
 });
 
@@ -126,7 +126,7 @@ page('style B docks to an edge and switches side when dropped across the middle'
  await p.mouse.move(r.x+r.w/2,r.y+20);await p.mouse.down();await p.mouse.move(200,300,{steps:10});await p.mouse.up();await p.waitForTimeout(600);
  s=await p.evaluate(()=>window.__megulitCapsule.state());assert.equal(s.side,'left');
  const l=await p.evaluate(()=>window.__megulitCapsule.rect());assert.equal(Math.round(l.x),10);
- assert.equal(JSON.parse(await p.evaluate(()=>localStorage.getItem('tomoyo-capsule'))).b.side,'left');
+ assert.equal(JSON.parse(await p.evaluate(()=>localStorage.getItem('megulit-capsule'))).b.side,'left');
 });
 
 page('style C sits in a corner, unfolds into the shortcut card and snaps to the corner it is dropped near',async p=>{
@@ -139,13 +139,13 @@ page('style C sits in a corner, unfolds into the shortcut card and snaps to the 
  await p.mouse.move(dot.x+16,dot.y+16);await p.mouse.down();await p.mouse.move(1100,640,{steps:10});await p.mouse.up();await p.waitForTimeout(600);
  assert.equal(await p.evaluate(()=>window.__megulitCapsule.state().corner),'br');
  const br=await p.evaluate(()=>window.__megulitCapsule.rect());assert.ok(br.x>1200&&br.y>600,'bottom-right: '+JSON.stringify(br));
- assert.equal(JSON.parse(await p.evaluate(()=>localStorage.getItem('tomoyo-capsule'))).c.corner,'br');
+ assert.equal(JSON.parse(await p.evaluate(()=>localStorage.getItem('megulit-capsule'))).c.corner,'br');
 });
 
 page('a line drawn where the capsule sits pushes it aside; turning 常驻 off tucks it into a handle',async p=>{
- await p.evaluate(()=>{const w=document.createElement('div');w.className='tomoyo-cn-output';w.textContent='今天天气真好呢。今天天气真好呢。';w.style.cssText='position:fixed;left:440px;top:4px;width:400px;font:24px sans-serif;color:#fff';document.body.append(w);});
+ await p.evaluate(()=>{const w=document.createElement('div');w.className='megulit-cn-output';w.textContent='今天天气真好呢。今天天气真好呢。';w.style.cssText='position:fixed;left:440px;top:4px;width:400px;font:24px sans-serif;color:#fff';document.body.append(w);});
  await p.waitForTimeout(800);const r=await p.evaluate(()=>window.__megulitCapsule.rect());
- const t=await p.evaluate(()=>{const g=document.createRange();g.selectNodeContents(document.querySelector('.tomoyo-cn-output'));const b=g.getBoundingClientRect();return {x:b.left,y:b.top,w:b.width,h:b.height};});
+ const t=await p.evaluate(()=>{const g=document.createRange();g.selectNodeContents(document.querySelector('.megulit-cn-output'));const b=g.getBoundingClientRect();return {x:b.left,y:b.top,w:b.width,h:b.height};});
  assert.ok(!core.overlaps(r,[t]),'moved off the line: '+JSON.stringify({r,t}));
  await p.evaluate(()=>window.__megulitCapsule.set({on:false}));await p.waitForTimeout(100);
  assert.equal(await p.evaluate(()=>document.getElementById('mg-cap').hidden),false,'never gone: a handle stays');

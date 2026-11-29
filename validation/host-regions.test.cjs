@@ -5,7 +5,7 @@ function environment(panels){return {document:{body:{classList:{contains:()=>fal
 test('original normal-mode menu reporting gains only its actual panel region in the independent host',async()=>{
  const {hostRegionMessage}=await import('../web/reader/host-regions.js'),p=panel(),env=environment([p]),sent=[];let scheduled;
  const document={documentElement:{},body:env.document.body,querySelector:selector=>selector.includes('[open]')?p:null,querySelectorAll:()=>[],createElement:()=>({setAttribute(){},style:{},remove(){}}),addEventListener(){}};document.body.appendChild=()=>{};
- document.body.append=()=>{};const window={__tomoyoTranslateRequest:payload=>sent.push(hostRegionMessage(JSON.parse(payload),env))};
+ document.body.append=()=>{};const window={__megulitTranslateRequest:payload=>sent.push(hostRegionMessage(JSON.parse(payload),env))};
  vm.runInNewContext(fs.readFileSync(path.join(__dirname,'../web/reader/modules/interaction.js'),'utf8'),{window,document,devicePixelRatio:1.5,innerWidth:1000,innerHeight:700,queueMicrotask:fn=>{scheduled=fn;},ResizeObserver:class{observe(){}},MutationObserver:class{observe(){}},addEventListener(){},requestAnimationFrame:()=>1});
  scheduled();assert.equal(sent.length,1);assert.equal(sent[0].menuOpen,true);assert.deepEqual(sent[0].regions,[{x:150,y:120,width:600,height:450,menu:true}]);
 });

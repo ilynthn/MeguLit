@@ -5,7 +5,7 @@ const test=require('node:test'),assert=require('node:assert/strict'),fs=require(
 const src=require('./flat-source.cjs')(path.join(__dirname,'..','web','reader','modules','selection.js'));
 test('the dropdown list counts as part of the lookup card',()=>{
  const m=src.match(/const inOwn=node=>node\?\.closest\?\.\('([^']+)'\)/);assert.ok(m,'inOwn found');
- const own=m[1].split(',');assert.ok(own.includes('.mg-select-pop'),'mg-select-pop is own');assert.ok(own.includes('.tomoyo-selection-card'));
+ const own=m[1].split(',');assert.ok(own.includes('.mg-select-pop'),'mg-select-pop is own');assert.ok(own.includes('.megulit-selection-card'));
  assert.match(src,/document\.addEventListener\('pointerdown',e=>\{if\(inOwn\(e\.target\)\)return;/,'outside-click close is guarded by inOwn');
  const poll=fs.readFileSync(path.join(__dirname,'..','web','reader','modules','polish.js'),'utf8');assert.match(poll,/pop\.className='mg-select-pop'/);
 });

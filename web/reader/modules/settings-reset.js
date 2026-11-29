@@ -5,7 +5,7 @@
 // confirm button, a backup before the reset and a 10-second undo. Engine independent: only menu DOM and the service.
 (function installSettingsReset(){
  'use strict';
- const b=window.__tomoyoChinese;if(!b){setTimeout(installSettingsReset,200);return;}if(b.settingsResetInstalled)return;b.settingsResetInstalled=true;
+ const b=window.__megulitChinese;if(!b){setTimeout(installSettingsReset,200);return;}if(b.settingsResetInstalled)return;b.settingsResetInstalled=true;
  const T={
   zh:{zone:'危险区',title:'重置所有设置',hint:'把所有设置恢复为推荐默认值。重置前会自动备份当前设置',button:'重置所有设置…',
    dialog:'重置所有设置？',resets:'会重置：常规、外观、翻译、查词、朗读、Anki、阅读层文字与位置，以及每个作品单独保存的 Alt+T 设置（字体恢复为 Noto Sans 等默认值）',
@@ -17,7 +17,7 @@
    dialog:'すべての設定をリセットしますか？',resets:'リセットされるもの：一般・外観・翻訳・辞書・読み上げ・Anki・字幕の文字と位置、作品ごとに保存した Alt+T の設定（フォントは Noto Sans などの既定値に戻ります）',
    keeps:'変わらないもの：ライブラリ・読書履歴・単語・例文・アカウントのログイン・API キーと翻訳 API のアドレス・表示言語',cancel:'キャンセル',confirm:'リセットする',done:'すべての設定をリセットしました',undo:'元に戻す',undone:'元に戻しました',failed:'操作に失敗しました。しばらくしてからもう一度お試しください'}};
  const t=()=>T[window.__tomeI18n?.get?.()]||T.zh;
- const send=m=>{try{window.__tomoyoTranslateRequest(JSON.stringify(m));}catch{}};
+ const send=m=>{try{window.__megulitTranslateRequest(JSON.stringify(m));}catch{}};
  const style=document.createElement('style');style.textContent=`
  .tome-reset-zone{margin:22px 0 6px;padding:10px 12px;border:1px dashed color-mix(in srgb,#d64545 45%,transparent);border-radius:10px}
  .tome-reset-zone h4{margin:0 0 6px;font-size:12px;font-weight:600;color:var(--tome-picture-accent,color-mix(in srgb,#d64545 80%,currentColor));letter-spacing:.04em}
@@ -38,7 +38,7 @@
  const el=(tag,cls,html)=>{const n=document.createElement(tag);if(cls)n.className=cls;if(html!=null)n.innerHTML=html;n.dataset.noI18n='';return n;};
  const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'})[c]);
  function zone(){const w=t(),z=el('section','tome-reset-zone',`<h4>${esc(w.zone)}</h4><div class="tome-reset-row"><span>${esc(w.title)}<small>${esc(w.hint)}</small></span><button type="button" data-reset-open>${esc(w.button)}</button></div>`);z.querySelector('[data-reset-open]').onclick=open;return z;}
- function mount(){const panel=document.querySelector('.tomoyo-cn-dialog [data-menu-category=misc]');if(!panel)return;const old=panel.querySelector(':scope>.tome-reset-zone');if(old&&old.dataset.lang===String(window.__tomeI18n?.get?.()||'zh')&&old===panel.lastElementChild)return;old?.remove();const z=zone();z.dataset.lang=String(window.__tomeI18n?.get?.()||'zh');panel.append(z);}
+ function mount(){const panel=document.querySelector('.megulit-cn-dialog [data-menu-category=misc]');if(!panel)return;const old=panel.querySelector(':scope>.tome-reset-zone');if(old&&old.dataset.lang===String(window.__tomeI18n?.get?.()||'zh')&&old===panel.lastElementChild)return;old?.remove();const z=zone();z.dataset.lang=String(window.__tomeI18n?.get?.()||'zh');panel.append(z);}
  let dialog=null,pending=null;
  function open(){
   const w=t();dialog?.remove();

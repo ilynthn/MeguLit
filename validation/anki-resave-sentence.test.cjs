@@ -127,7 +127,7 @@ test('untagged legacy or manual note with the same word and reading is treated a
 test('Anki search wildcards, substring words, HTML entities, and cross-deck homographs are handled accurately',async()=>{
  const f=fake();
  // Model name containing "_" (built-in tomoyo_megumin) must not wildcard-match another model.
- f.notes.set(60,{deckName:'MeguLit',modelName:'tomoyoXmegumin',fields:{Word:'約束',WordReading:'やくそく',Meaning:'other model'},tags:[]});
+ f.notes.set(60,{deckName:'MeguLit',modelName:'megulitXmegumin',fields:{Word:'約束',WordReading:'やくそく',Meaning:'other model'},tags:[]});
  const tm={ankiDeck:'MeguLit',ankiModel:'tomoyo_megumin'};
  const rTm=await f.anki.sync({surface:'約束',base:'約束',reading:'やくそく',meaning:'promise',pos:'名詞',pitch:[0],sentence:'約束する。'},tm,null);
  assert.notEqual(rTm.id,60);assert.equal(f.count(),2);

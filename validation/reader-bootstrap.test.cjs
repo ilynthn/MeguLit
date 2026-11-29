@@ -7,7 +7,7 @@ test('the real bootstrap attaches and becomes ready with non-writable Tauri invo
  Object.defineProperty(internal,'invoke',{value:original});
  const window={__TAURI_INTERNALS__:internal,fetch:async()=>new Response('{}')};
  const source=fs.readFileSync(path.join(__dirname,'../web/reader/bootstrap.js'),'utf8').replace(/^import .+;\r?\n/gm,'').replace("await import('./word-status.js')","await Promise.resolve()");
- const context={window,document:{addEventListener(){},querySelector:selector=>selector==='.tomoyo-selection-card'?null:status,documentElement:{style:{setProperty(){}},},body:{}},localStorage,Storage,modules:[],legacyStorageKeys:[],installGameUiScan,installHostTransport,installLookupDismiss:options=>installLookupDismiss(options,window),installLearningNotice:bridge=>installLearningNotice(bridge,{doc:context.document}),hostRegionMessage:m=>m,installHostRegions(){},MutationObserver:class{observe(){}},setTimeout,clearTimeout,addEventListener(){},dispatchEvent(){},Response,TextDecoder,URL};
+ const context={window,document:{addEventListener(){},querySelector:selector=>selector==='.megulit-selection-card'?null:status,documentElement:{style:{setProperty(){}},},body:{}},localStorage,Storage,modules:[],legacyStorageKeys:[],installGameUiScan,installHostTransport,installLookupDismiss:options=>installLookupDismiss(options,window),installLearningNotice:bridge=>installLearningNotice(bridge,{doc:context.document}),hostRegionMessage:m=>m,installHostRegions(){},MutationObserver:class{observe(){}},setTimeout,clearTimeout,addEventListener(){},dispatchEvent(){},Response,TextDecoder,URL};
  Object.assign(window,{document:context.document,MutationObserver:context.MutationObserver,addEventListener(){}});
  await vm.runInNewContext('(async()=>{"use strict";'+source+'})()',context);
  assert.equal(internal.invoke,original);assert.equal(window.__TOME_READER_READY__,true,status.textContent);assert(calls.some(c=>c.command==='reader_connect'));assert(calls.some(c=>c.args?.request?.phase==='ready'));
@@ -70,7 +70,7 @@ test('game-overlay lookup leaves outside input to native hit testing',async()=>{
  const {installLookupDismiss}=await import('../web/reader/lookup-dismiss.js');
  const listeners=new Map();
  const document={querySelector:()=>({contains:()=>false}),createElement:()=>assert.fail('outside-input shield created'),
-  body:{classList:{contains:name=>name==='tomoyo-ui-translation'}},addEventListener:(type,callback)=>listeners.set(type,callback)};
+  body:{classList:{contains:name=>name==='megulit-ui-translation'}},addEventListener:(type,callback)=>listeners.set(type,callback)};
  const state=installLookupDismiss({bridge:()=>assert.fail('unexpected WebView dismissal'),send:()=>assert.fail('unexpected gesture relay')},
   {document,MutationObserver:class{observe(){}}});
  listeners.get('pointerdown')({preventDefault:()=>assert.fail('outside press swallowed')});

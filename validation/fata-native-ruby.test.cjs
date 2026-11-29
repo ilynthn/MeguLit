@@ -20,14 +20,14 @@ test('native rows keep each reading over its word and each clickable glyph insid
     const page = await browser.newPage({ viewport: { width: 1920, height: 1080 } });
     await page.route('http://reader.test/', route => route.fulfill({ contentType: 'text/html',
       body: `<!doctype html><meta charset="utf-8"><style>.sentence-window{position:fixed}.char-token{display:inline-block}</style>
-        <main><div class="sentence-window tomoyo-hook-reader"><div class="sentence-text"></div><div class="tomoyo-cn-row"></div></div></main>` }));
+        <main><div class="sentence-window megulit-hook-reader"><div class="sentence-text"></div><div class="megulit-cn-row"></div></div></main>` }));
     await page.goto('http://reader.test/');
     await page.evaluate(rows => {
-      localStorage.setItem('tomoyo-gal-settings', JSON.stringify({
+      localStorage.setItem('megulit-gal-settings', JSON.stringify({
         furigana: true, rubyScale: .55, rubyOffsetY: 3, rubyFont: 'notoSansJP',
         japaneseFont: 'originalGothic', japaneseSize: 24, japaneseSpacingPx: 0
       }));
-      window.__tomoyoChinese = {
+      window.__megulitChinese = {
         setTranslationVisible() {},
         localLookup: (method, args) => { window.lastLookup = { method, ...args }; },
         localTokenize: async text => rows.find(r => r.text === text).tokens.map(([surface, reading, pos]) =>
@@ -38,14 +38,14 @@ test('native rows keep each reading over its word and each clickable glyph insid
       await page.addScriptTag({ path: path.join(__dirname, '../web/reader/modules', mod + '.js') });
     }
     await page.evaluate(() => {
-      const b = window.__tomoyoChinese;
+      const b = window.__megulitChinese;
       b.galStatus({ layout: { clientX: 240, clientY: 0, clientWidth: 1440, clientHeight: 1080,
         readerX: 300, readerY: 820, readerWidth: 1300, readerHeight: 230, surfaceWidth: 1920, surfaceHeight: 1080 } });
       b.textPlaceMode({ on: true });
     });
     for (const [index, row] of rows.entries()) {
       const frames = await page.evaluate(async row => {
-        const b = window.__tomoyoChinese, sentence = document.querySelector('.sentence-text');
+        const b = window.__megulitChinese, sentence = document.querySelector('.sentence-text');
         const report = lines => b.textPlacePage({ awake: true, armed: true, engineRows: true, client: [800, 600], lines });
         report([]);
         const tokens = [...row.text].map((c, i) => {
@@ -71,7 +71,7 @@ test('native rows keep each reading over its word and each clickable glyph insid
             const center = r.x + parseFloat(css.left) + parseFloat(css.width) / 2 + matrix.e;
             const cells = [...base.querySelectorAll('.char-token')].map(t => row.rects[glyphs.indexOf(t)]);
             const first = cells[0], last = cells.filter(c => c[1] === first[1]).at(-1);
-            return [{ word: base.textContent, reading: base.dataset.tomoyoReading,
+            return [{ word: base.textContent, reading: base.dataset.megulitReading,
               left: center - width / 2, right: center + width / 2, center, row: r.y,
               expectedCenter: 240 + (first[0] + last[0] + last[2]) * .9,
               visible: width > 1 && css.visibility === 'visible' && css.content !== 'none' }];

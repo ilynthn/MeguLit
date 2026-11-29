@@ -11,9 +11,9 @@ function adaptLookup(text){
  text=text.slice(0,a)+'for(const [name,title,base,model]of '+JSON.stringify(Object.entries(presets).map(([k,p])=>[k,titles[k],p.baseUrl,p.model]))+text.slice(z);
  text=text.replace("const group=el('details'),header=el('summary','',title);group.append(header);","const group=el('section','megulit-lookup-profile'),header=el('strong','',title);group.dataset.provider=name;group.append(header);");
  text=text.replace("baseInput.readOnly=name!=='gpt';","baseInput.readOnly=['deepseek','gemini'].includes(name);");
- const marker="  const state=el('div','tomoyo-muted');modelPanels.add";
+ const marker="  const state=el('div','megulit-muted');modelPanels.add";
  if(!text.includes(marker))throw Error('LOOKUP_SWITCH_ANCHOR_MISSING');
- text=text.replace(marker,"  const switchProvider=()=>{for(const group of details.querySelectorAll('.megulit-lookup-profile')){group.hidden=group.dataset.provider!==choose.value;group.style.display=group.hidden?'none':'';}window.__tomoyoHitRegionsRefresh?.(true);};choose.addEventListener('change',switchProvider);switchProvider();\n"+marker);
+ text=text.replace(marker,"  const switchProvider=()=>{for(const group of details.querySelectorAll('.megulit-lookup-profile')){group.hidden=group.dataset.provider!==choose.value;group.style.display=group.hidden?'none':'';}window.__megulitHitRegionsRefresh?.(true);};choose.addEventListener('change',switchProvider);switchProvider();\n"+marker);
  return text;
 }
 module.exports={adaptLookup};

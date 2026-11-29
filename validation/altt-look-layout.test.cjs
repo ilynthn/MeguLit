@@ -30,19 +30,19 @@ test('Alt+T 外观: grouped by panel, every slider typed or dragged, preview fol
   await cdp.send('Page.navigate',{url:`http://127.0.0.1:${server.address().port}/reader/index.html`});
   let ready=false;for(let i=0;i<160&&!ready;i++){await sleep(250);ready=await cdp.evaluate('!!window.__TOME_READER_READY__').catch(()=>false);}
   assert.ok(ready,'Reader bootstrap did not finish');
-  await cdp.evaluate(`(()=>{const b=window.__tomoyoChinese;window.__tomoyoMode.set('translation');b.galStatus({bound:true,interfaceMode:'translation'});
+  await cdp.evaluate(`(()=>{const b=window.__megulitChinese;window.__megulitMode.set('translation');b.galStatus({bound:true,interfaceMode:'translation'});
    b.galLayout({clientX:0,clientY:0,clientWidth:1366,clientHeight:768,readerX:110,readerY:540,readerWidth:1140,readerHeight:170,surfaceWidth:1366,surfaceHeight:768});b.toggleGalMenu();})()`);
-  let open=false;for(let i=0;i<40&&!open;i++){await sleep(100);open=await cdp.evaluate(`!!document.querySelector('.tomoyo-cn-dialog[open] [data-menu-key=misc]')`);}
+  let open=false;for(let i=0;i<40&&!open;i++){await sleep(100);open=await cdp.evaluate(`!!document.querySelector('.megulit-cn-dialog[open] [data-menu-key=misc]')`);}
   assert.ok(open,'Alt+T menu opened');await sleep(700);
-  await cdp.evaluate(`document.querySelector('.tomoyo-cn-dialog[open] [data-menu-key=misc]').click()`);
-  let built=false;for(let i=0;i<40&&!built;i++){await sleep(100);built=await cdp.evaluate(`!!document.querySelector('.tomoyo-cn-dialog[open] [data-menu-category=misc]>.tome-look')&&!!document.querySelector('.tomoyo-cn-dialog[open] .mg-cap-set')&&!!document.querySelector('.tomoyo-cn-dialog[open] .tome-reset-zone')`);}
+  await cdp.evaluate(`document.querySelector('.megulit-cn-dialog[open] [data-menu-key=misc]').click()`);
+  let built=false;for(let i=0;i<40&&!built;i++){await sleep(100);built=await cdp.evaluate(`!!document.querySelector('.megulit-cn-dialog[open] [data-menu-category=misc]>.tome-look')&&!!document.querySelector('.megulit-cn-dialog[open] .mg-cap-set')&&!!document.querySelector('.megulit-cn-dialog[open] .tome-reset-zone')`);}
   assert.ok(built,'外观 page built');
   // The menu opens with a short scale-in; measure once it has settled.
-  let settled=false;for(let i=0;i<60&&!settled;i++){await sleep(100);settled=await cdp.evaluate(`(()=>{const d=document.querySelector('.tomoyo-cn-dialog[open]');return d.getBoundingClientRect().width>=d.offsetWidth-1&&d.getAnimations({subtree:true}).every(a=>a.playState!=='running');})()`);}
+  let settled=false;for(let i=0;i<60&&!settled;i++){await sleep(100);settled=await cdp.evaluate(`(()=>{const d=document.querySelector('.megulit-cn-dialog[open]');return d.getBoundingClientRect().width>=d.offsetWidth-1&&d.getAnimations({subtree:true}).every(a=>a.playState!=='running');})()`);}
   assert.ok(settled,'menu finished opening');
 
   // Structure: one group per panel, with a title; the everyday sliders on the group, the others under 更多; capsule and reset still there.
-  const shape=await cdp.evaluate(`(()=>{const misc=document.querySelector('.tomoyo-cn-dialog[open] [data-menu-category=misc]');
+  const shape=await cdp.evaluate(`(()=>{const misc=document.querySelector('.megulit-cn-dialog[open] [data-menu-category=misc]');
    const groups=[...misc.querySelectorAll('.tome-look-group')].map(g=>({panel:g.dataset.lookGroup,title:g.querySelector('.tome-look-title')?.textContent,
     main:[...g.querySelectorAll(':scope>.tome-look-row [data-game-key]')].map(i=>i.dataset.gameKey),
     more:[...g.querySelectorAll(':scope>details.tome-look-more [data-game-key]')].map(i=>i.dataset.gameKey),moreLabel:g.querySelector(':scope>details.tome-look-more>summary')?.textContent,
@@ -64,7 +64,7 @@ test('Alt+T 外观: grouped by panel, every slider typed or dragged, preview fol
   assert.equal(shape.reset,true,'reset all settings still on the page');
 
   // Readability at 1366: labels 14px left of their control, hints at least 12px, value field beside every slider, rows not squeezed.
-  const read=await cdp.evaluate(`(()=>{const misc=document.querySelector('.tomoyo-cn-dialog[open] [data-menu-category=misc]');
+  const read=await cdp.evaluate(`(()=>{const misc=document.querySelector('.megulit-cn-dialog[open] [data-menu-category=misc]');
    for(const d of misc.querySelectorAll('details.tome-look-more'))d.open=true;
    const rows=[...misc.querySelectorAll('.tome-look-row')].map(r=>{const l=r.querySelector('.tome-look-label'),c=r.querySelector('.tome-bg-range,.tome-look-chips,.tome-look-colour,select'),n=r.querySelector('[data-num-key],[data-choice-num]');
     const lr=l.getBoundingClientRect(),cr=c.getBoundingClientRect(),nr=n?.getBoundingClientRect(),range=r.querySelector('input[type=range]')?.getBoundingClientRect();
@@ -85,56 +85,56 @@ test('Alt+T 外观: grouped by panel, every slider typed or dragged, preview fol
   // dragging the slider shows the value in the field.
   for(const p of PANELS)for(const [k,[min,max]] of Object.entries(SLIDERS)){
    const want=Math.round(min+(max-min)*(PANELS.indexOf(p)+1)/5);
-   const typed=await cdp.evaluate(`(()=>{const n=document.querySelector('.tomoyo-cn-dialog[open] [data-num-panel=${p}][data-num-key=${k}]');n.focus();n.value='${want}';
+   const typed=await cdp.evaluate(`(()=>{const n=document.querySelector('.megulit-cn-dialog[open] [data-num-panel=${p}][data-num-key=${k}]');n.focus();n.value='${want}';
     n.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',bubbles:true,cancelable:true}));const saved=JSON.parse(localStorage.getItem('tome-menu-background'));
-    const range=document.querySelector('.tomoyo-cn-dialog[open] [data-game-panel=${p}][data-game-key=${k}]');
-    return {saved:saved?.panels.${p}.${k},range:Number(range.value),open:!!document.querySelector('.tomoyo-cn-dialog[open]')};})()`);
+    const range=document.querySelector('.megulit-cn-dialog[open] [data-game-panel=${p}][data-game-key=${k}]');
+    return {saved:saved?.panels.${p}.${k},range:Number(range.value),open:!!document.querySelector('.megulit-cn-dialog[open]')};})()`);
    assert.deepEqual(typed,{saved:want,range:want,open:true},`${p}.${k}: typed ${want}`);
-   const clamped=await cdp.evaluate(`(()=>{const n=document.querySelector('.tomoyo-cn-dialog[open] [data-num-panel=${p}][data-num-key=${k}]');n.value='${max+500}';n.dispatchEvent(new Event('change',{bubbles:true}));
+   const clamped=await cdp.evaluate(`(()=>{const n=document.querySelector('.megulit-cn-dialog[open] [data-num-panel=${p}][data-num-key=${k}]');n.value='${max+500}';n.dispatchEvent(new Event('change',{bubbles:true}));
     const a=JSON.parse(localStorage.getItem('tome-menu-background')).panels.${p}.${k};n.value='${min-500}';n.dispatchEvent(new Event('change',{bubbles:true}));
     const b=JSON.parse(localStorage.getItem('tome-menu-background')).panels.${p}.${k};n.blur();return [a,b];})()`);
    assert.deepEqual(clamped,[max,min],`${p}.${k}: typed values stay in range`);
-   const dragged=await cdp.evaluate(`(()=>{const r=document.querySelector('.tomoyo-cn-dialog[open] [data-game-panel=${p}][data-game-key=${k}]');r.value='${(min+max)/2+0.4}';r.dispatchEvent(new Event('input',{bubbles:true}));
-    return [JSON.parse(localStorage.getItem('tome-menu-background')).panels.${p}.${k},document.querySelector('.tomoyo-cn-dialog[open] [data-num-panel=${p}][data-num-key=${k}]').value];})()`);
+   const dragged=await cdp.evaluate(`(()=>{const r=document.querySelector('.megulit-cn-dialog[open] [data-game-panel=${p}][data-game-key=${k}]');r.value='${(min+max)/2+0.4}';r.dispatchEvent(new Event('input',{bubbles:true}));
+    return [JSON.parse(localStorage.getItem('tome-menu-background')).panels.${p}.${k},document.querySelector('.megulit-cn-dialog[open] [data-num-panel=${p}][data-num-key=${k}]').value];})()`);
    assert.deepEqual(dragged,[(min+max)/2+0.4,String(Math.round((min+max)/2+0.4))],`${p}.${k}: dragging shows the value`);
   }
 
   // A real Enter in a value field applies it at once and leaves the menu open.
-  await cdp.evaluate(`(()=>{const n=document.querySelector('.tomoyo-cn-dialog[open] [data-num-panel=card][data-num-key=border]');n.focus();n.select();})()`);
+  await cdp.evaluate(`(()=>{const n=document.querySelector('.megulit-cn-dialog[open] [data-num-panel=card][data-num-key=border]');n.focus();n.select();})()`);
   await cdp.send('Input.insertText',{text:'12'});
   for(const type of ['rawKeyDown','char','keyUp'])await cdp.send('Input.dispatchKeyEvent',{type,key:'Enter',code:'Enter',windowsVirtualKeyCode:13,nativeVirtualKeyCode:13,...(type==='char'?{text:'\r'}:{})});
   await sleep(300);
-  assert.deepEqual(await cdp.evaluate(`[!!document.querySelector('.tomoyo-cn-dialog[open]'),JSON.parse(localStorage.getItem('tome-menu-background')).panels.card.border]`),[true,12],'Enter applies the value and keeps the menu open');
+  assert.deepEqual(await cdp.evaluate(`[!!document.querySelector('.megulit-cn-dialog[open]'),JSON.parse(localStorage.getItem('tome-menu-background')).panels.card.border]`),[true,12],'Enter applies the value and keeps the menu open');
 
   // The capsule's section can mount after the panel groups and put itself first; the groups go back to the top.
-  await cdp.evaluate(`(()=>{const misc=document.querySelector('.tomoyo-cn-dialog[open] [data-menu-category=misc]');misc.prepend(misc.querySelector(':scope>.mg-cap-set'));})()`);
+  await cdp.evaluate(`(()=>{const misc=document.querySelector('.megulit-cn-dialog[open] [data-menu-category=misc]');misc.prepend(misc.querySelector(':scope>.mg-cap-set'));})()`);
   await sleep(800);
-  assert.equal(await cdp.evaluate(`document.querySelector('.tomoyo-cn-dialog[open] [data-menu-category=misc]').firstElementChild.classList.contains('tome-look')`),true,'panel groups first again');
+  assert.equal(await cdp.evaluate(`document.querySelector('.megulit-cn-dialog[open] [data-menu-category=misc]').firstElementChild.classList.contains('tome-look')`),true,'panel groups first again');
 
   // Preview: the tile of the panel follows its corner radius and opacity as they change.
   for(const p of PANELS){
-   const tile=await cdp.evaluate(`(async()=>{const set=(k,v)=>{const n=document.querySelector('.tomoyo-cn-dialog[open] [data-num-panel=${p}][data-num-key='+k+']');n.value=String(v);n.dispatchEvent(new Event('change',{bubbles:true}));};
-    const t=document.querySelector('.tomoyo-cn-dialog[open] [data-look-tile=${p}]'),read=()=>[getComputedStyle(t).borderTopLeftRadius,getComputedStyle(t.querySelector('u')).opacity];
+   const tile=await cdp.evaluate(`(async()=>{const set=(k,v)=>{const n=document.querySelector('.megulit-cn-dialog[open] [data-num-panel=${p}][data-num-key='+k+']');n.value=String(v);n.dispatchEvent(new Event('change',{bubbles:true}));};
+    const t=document.querySelector('.megulit-cn-dialog[open] [data-look-tile=${p}]'),read=()=>[getComputedStyle(t).borderTopLeftRadius,getComputedStyle(t.querySelector('u')).opacity];
     const wait=()=>new Promise(r=>setTimeout(r,350));set('radius',3);set('alpha',30);await wait();const a=read();set('radius',25);set('alpha',90);await wait();const b=read();return [a,b];})()`);
    assert.deepEqual(tile,[['3px','0.3'],['25px','0.9']],`${p}: preview tile repaints`);
   }
 
   // Background chips: one click picks the panel's background, saved and applied, and only that chip is selected.
   for(const p of PANELS)for(const v of ['glass','both','plain','image']){
-   const picked=await cdp.evaluate(`(()=>{document.querySelector('.tomoyo-cn-dialog[open] [data-look-group=${p}] [data-surface-pick=${v}]').click();
-    const g=document.querySelector('.tomoyo-cn-dialog[open] [data-look-group=${p}]');
+   const picked=await cdp.evaluate(`(()=>{document.querySelector('.megulit-cn-dialog[open] [data-look-group=${p}] [data-surface-pick=${v}]').click();
+    const g=document.querySelector('.megulit-cn-dialog[open] [data-look-group=${p}]');
     return {saved:JSON.parse(localStorage.getItem('tome-menu-background')).surfaces.${p},applied:document.documentElement.dataset.tome${p[0].toUpperCase()+p.slice(1)}Surface,
      selected:[...g.querySelectorAll('[data-surface-pick][aria-selected=true]')].map(c=>c.dataset.surfacePick)};})()`);
    assert.deepEqual(picked,{saved:v,applied:v,selected:[v]},`${p}: background ${v}`);
   }
 
   // Values typed here are the same values the rest of the app reads: a fresh page shows them.
-  await cdp.evaluate(`(()=>{const n=document.querySelector('.tomoyo-cn-dialog[open] [data-num-panel=log][data-num-key=radius]');n.value='7';n.dispatchEvent(new Event('change',{bubbles:true}));})()`);
+  await cdp.evaluate(`(()=>{const n=document.querySelector('.megulit-cn-dialog[open] [data-num-panel=log][data-num-key=radius]');n.value='7';n.dispatchEvent(new Event('change',{bubbles:true}));})()`);
   assert.equal(await cdp.evaluate(`getComputedStyle(document.documentElement).getPropertyValue('--tome-log-radius').trim()`),'7px','backlog radius applied');
 
   // Language: the group titles and 更多 follow the interface language.
   await cdp.evaluate(`window.__tomeI18n?.set?.('en')`);await sleep(900);
-  const en=await cdp.evaluate(`[...document.querySelectorAll('.tomoyo-cn-dialog[open] [data-menu-category=misc] .tome-look-title,.tomoyo-cn-dialog[open] [data-menu-category=misc] .tome-look-more>summary')].map(n=>n.textContent).slice(0,3)`);
+  const en=await cdp.evaluate(`[...document.querySelectorAll('.megulit-cn-dialog[open] [data-menu-category=misc] .tome-look-title,.megulit-cn-dialog[open] [data-menu-category=misc] .tome-look-more>summary')].map(n=>n.textContent).slice(0,3)`);
   if(await cdp.evaluate(`typeof window.__tomeI18n?.set==='function'`))assert.deepEqual(en,['Alt+T menu','More','Backlog']);
  }finally{await cdp?.stop();server?.close();await sleep(400);try{fs.rmSync(temp,{recursive:true,force:true});}catch{}}
 });

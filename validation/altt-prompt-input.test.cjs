@@ -61,12 +61,12 @@ test('the prompt box can be clicked, typed into and pasted into, shows its lengt
   await send('Page.addScriptToEvaluateOnNewDocument', { source: STUB });
   await send('Page.navigate', { url: `http://127.0.0.1:${web.address().port}/reader/index.html` });
   for (let i = 0; i < 240 && !await evaluate('!!window.__TOME_READER_READY__').catch(() => false); i++) await sleep(250);
-  await evaluate('window.__tomoyoChinese.galStatus({bound:true,interfaceMode:"translation"});window.__tomoyoChinese.workTranslationPrompt("work-1","")');
-  await evaluate('window.__tomoyoChinese.toggleGalMenu()');
-  await until("!!document.querySelector('.tomoyo-cn-dialog[open] [data-menu-key=translate]')");
-  await evaluate('document.querySelector(".tomoyo-cn-dialog[open] [data-menu-key=translate]").click()');
-  await until("!!document.querySelector('.tomoyo-cn-dialog[open] [name=provider]')");
-  await evaluate("(()=>{const s=document.querySelector('.tomoyo-cn-dialog[open] [name=provider]');s.value='deepseek';s.dispatchEvent(new Event('change',{bubbles:true}));s.dispatchEvent(new Event('input',{bubbles:true}));})()"); await sleep(800);
+  await evaluate('window.__megulitChinese.galStatus({bound:true,interfaceMode:"translation"});window.__megulitChinese.workTranslationPrompt("work-1","")');
+  await evaluate('window.__megulitChinese.toggleGalMenu()');
+  await until("!!document.querySelector('.megulit-cn-dialog[open] [data-menu-key=translate]')");
+  await evaluate('document.querySelector(".megulit-cn-dialog[open] [data-menu-key=translate]").click()');
+  await until("!!document.querySelector('.megulit-cn-dialog[open] [name=provider]')");
+  await evaluate("(()=>{const s=document.querySelector('.megulit-cn-dialog[open] [name=provider]');s.value='deepseek';s.dispatchEvent(new Event('change',{bubbles:true}));s.dispatchEvent(new Event('input',{bubbles:true}));})()"); await sleep(800);
   await evaluate("document.querySelector('[name=galTranslationPrompt]')?.scrollIntoView({block:'center'})"); await sleep(1200);
   await until("!!document.querySelector('[name=galTranslationPrompt]')&&document.querySelector('[name=galTranslationPrompt]').getBoundingClientRect().width>0");
   const box = () => evaluate("(()=>{const t=document.querySelector('[name=galTranslationPrompt]');if(!t)return null;const r=t.getBoundingClientRect(),hit=document.elementFromPoint(r.x+r.width/2,r.y+r.height/2);return {x:r.x+r.width/2,y:r.y+r.height/2,w:r.width,h:r.height,hit:hit===t,hitInfo:hit&&(hit.tagName+'.'+hit.className+'|'+(hit.textContent||'').slice(0,20)),maxlength:t.getAttribute('maxlength')}})()");
@@ -86,7 +86,7 @@ test('the prompt box can be clicked, typed into and pasted into, shows its lengt
   const meter = await evaluate("document.querySelector('[data-prompt-meter]').textContent");
   assert(/20002/.test(meter) && /token/.test(meter), 'the box shows its length and a token estimate: ' + meter);
   /* the header: 教程 and × are two controls on one line with a clear gap, × is big enough to hit */
-  const g = await evaluate("(()=>{const r=e=>e.getBoundingClientRect(),t=r(document.getElementById('mg-menu-tour')),c=r(document.querySelector('.tomoyo-cn-dialog[open] .tome-menu-close'));return {gap:c.left-t.right,dy:Math.abs((t.top+t.height/2)-(c.top+c.height/2)),cw:c.width,ch:c.height}})()");
+  const g = await evaluate("(()=>{const r=e=>e.getBoundingClientRect(),t=r(document.getElementById('mg-menu-tour')),c=r(document.querySelector('.megulit-cn-dialog[open] .tome-menu-close'));return {gap:c.left-t.right,dy:Math.abs((t.top+t.height/2)-(c.top+c.height/2)),cw:c.width,ch:c.height}})()");
   assert(g.gap >= 12, 'at least 12px between 教程 and ×: ' + JSON.stringify(g));
   assert(g.dy <= 2, '教程 and × share a centre line: ' + JSON.stringify(g));
   assert(g.cw >= 28 && g.ch >= 28, '× is at least 28x28: ' + JSON.stringify(g));

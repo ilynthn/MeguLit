@@ -20,8 +20,8 @@
   await run('CREATE TABLE IF NOT EXISTS tome_anki_links (word_id INTEGER PRIMARY KEY, note_id INTEGER NOT NULL UNIQUE, linked_at INTEGER NOT NULL DEFAULT (unixepoch()))');
   await run('CREATE TABLE IF NOT EXISTS tome_anki_reviews (review_id INTEGER PRIMARY KEY, word_id INTEGER NOT NULL)');
  })().catch(e=>{ready=null;throw e;}));}
- const mediaId=()=>{try{const m=/^\/media\/(\d+)/.exec(localStorage.getItem('tomoyo-reader-path')||location.pathname);return m?Number(m[1]):null;}catch{return null;}};
- // Same writes Tomoyo itself does when a word is mined from the sentence window.
+ const mediaId=()=>{try{const m=/^\/media\/(\d+)/.exec(localStorage.getItem('megulit-reader-path')||location.pathname);return m?Number(m[1]):null;}catch{return null;}};
+ // Same writes MeguLit itself does when a word is mined from the sentence window.
  async function mine({entry,sentence='',start=0,end=0,noteId,createdAt=null,media=mediaId()}){
   if(!entry?.id)return null;await tables();
   const id=Number(entry.id),spelling=entry.spellings?.[0]||'',reading=entry.readings?.[0]||'';
@@ -67,7 +67,7 @@
  .tome-anki-badge b{font-weight:700;white-space:nowrap}.tome-anki-badge span{color:var(--theme-textSecondary,#aaa);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
  .tome-anki-badge button{flex:none;padding:5px 11px;border-radius:8px;border:1px solid var(--theme-primary,#e0495a);background:var(--theme-primary,#e0495a);color:#fff;font:inherit;font-size:12px;font-weight:700;cursor:pointer}
  .tome-anki-badge button:disabled{opacity:.6;cursor:progress}
- body.mini-mode .tome-anki-badge,body.tomoyo-ui-translation .tome-anki-badge{display:none}`;
+ body.mini-mode .tome-anki-badge,body.megulit-ui-translation .tome-anki-badge{display:none}`;
  document.head.append(style);
  let badge=null;
  function paint(){

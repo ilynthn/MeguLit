@@ -166,14 +166,14 @@ function fakeWindow(layout){
   before(x){x.remove();const p=this.parent;x.parent=p;p.children.splice(p.children.indexOf(this),0,x);}
   querySelectorAll(sel){const out=[];const walk=e=>{for(const c of e.children){if(c.matches(sel))out.push(c);walk(c);}};walk(this);return out;}
   querySelector(sel){return this.querySelectorAll(sel)[0]||null;}
-  getBoundingClientRect(){if(!this.classList.contains('tome-island-pair'))return {height:0,top:0,bottom:0};const cn=this.querySelector('.tomoyo-cn-output'),h=40+(cn&&!cn.hidden&&cn.textContent?30:0),top=parseFloat(this.style.props.top)||0;return {height:h,top,bottom:top+h};}}
+  getBoundingClientRect(){if(!this.classList.contains('tome-island-pair'))return {height:0,top:0,bottom:0};const cn=this.querySelector('.megulit-cn-output'),h=40+(cn&&!cn.hidden&&cn.textContent?30:0),top=parseFloat(this.style.props.top)||0;return {height:h,top,bottom:top+h};}}
  const doc={createElement:t=>new El(t),addEventListener(){},querySelectorAll:sel=>doc.documentElement.querySelectorAll(sel)};
  doc.documentElement=new El('html');doc.head=new El('head');doc.body=new El('body');doc.documentElement.append(doc.head,doc.body);
- doc.body.classList.add('tomoyo-ui-translation','tomoyo-gal-bound');const native=new El('div');native.className='sentence-window';doc.body.append(native);
+ doc.body.classList.add('megulit-ui-translation','megulit-gal-bound');const native=new El('div');native.className='sentence-window';doc.body.append(native);
  const sent=[];
  const b={serial:0,isEnabled:()=>true,isTranslationVisible:()=>true,isGalBound:()=>true,galLayoutInfo:()=>layout,galPreferences:()=>({}),options:()=>({})};
- const w={document:doc,__tomoyoChinese:b,devicePixelRatio:1,requestAnimationFrame:f=>f(),addEventListener(){},__tomoyoTranslateRequest:m=>sent.push(JSON.parse(m)),
-  getComputedStyle:()=>({getPropertyValue:()=>'10'}),TomoyoGameStyle:{paintFor:()=>({color:'#fff',gradient:'none',fill:'currentColor'}),paintVariables:()=>({})}};
+ const w={document:doc,__megulitChinese:b,devicePixelRatio:1,requestAnimationFrame:f=>f(),addEventListener(){},__megulitTranslateRequest:m=>sent.push(JSON.parse(m)),
+  getComputedStyle:()=>({getPropertyValue:()=>'10'}),MeguLitGameStyle:{paintFor:()=>({color:'#fff',gradient:'none',fill:'currentColor'}),paintVariables:()=>({})}};
  return {w,b,doc,sent};}
 
 test('NVL without engine positions (魔法使いの夜): lines go down the page one by one, earlier ones dim, a full page turns',t=>{

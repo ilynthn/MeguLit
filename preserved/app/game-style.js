@@ -1,7 +1,7 @@
 (function (root, factory) {
   const api = factory();
   if (typeof module === 'object' && module.exports) module.exports = api;
-  else root.TomoyoGameStyle = api;
+  else root.MeguLitGameStyle = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this, function () {
   'use strict';
   const defaults = Object.freeze({
@@ -80,11 +80,11 @@
   }
   function paintVariables(paint) {
     const gradient=paint.gradient!=='none';
-    return {'--tomoyo-gal-color':paint.color,'--tomoyo-gal-gradient':paint.gradient,'--tomoyo-gal-fill':paint.fill,
-      '--tomoyo-gal-jp-stroke':gradient?'0px':'var(--tomoyo-jp-stroke)',
-      '--tomoyo-gal-cn-stroke':gradient?'0px':'var(--tomoyo-cn-stroke)',
-      '--tomoyo-gal-jp-filter':gradient?'var(--tomoyo-gradient-jp-outline)':'none',
-      '--tomoyo-gal-cn-filter':gradient?'var(--tomoyo-gradient-cn-outline)':'none'};
+    return {'--megulit-gal-color':paint.color,'--megulit-gal-gradient':paint.gradient,'--megulit-gal-fill':paint.fill,
+      '--megulit-gal-jp-stroke':gradient?'0px':'var(--megulit-jp-stroke)',
+      '--megulit-gal-cn-stroke':gradient?'0px':'var(--megulit-cn-stroke)',
+      '--megulit-gal-jp-filter':gradient?'var(--megulit-gradient-jp-outline)':'none',
+      '--megulit-gal-cn-filter':gradient?'var(--megulit-gradient-cn-outline)':'none'};
   }
   function lineHeightFor(settings, ruby=false) {
     return Math.max(.05, 1.95 + settings.lineHeight + (ruby ? .6 : 0));
@@ -101,8 +101,8 @@
     return settings.autoGameStyle!==false?Math.max(.05,Math.min(16,scale)):Math.max(.6,Math.min(2,scale));
   }
   const fonts = {
-    classic: { ja:'"MS Mincho","ＭＳ 明朝","Yu Mincho","Noto Serif JP",serif', zh:'"TomoyoSubahibiCN","SubahibiFont","素晴字体","SimHei","Microsoft YaHei",sans-serif' },
-    clean: { ja:'"MS Gothic","ＭＳ ゴシック","Yu Gothic","Meiryo",sans-serif', zh:'"TomoyoSubahibiCN","SubahibiFont","素晴字体","SimHei","Microsoft YaHei",sans-serif' }
+    classic: { ja:'"MS Mincho","ＭＳ 明朝","Yu Mincho","Noto Serif JP",serif', zh:'"MeguLitSubahibiCN","SubahibiFont","素晴字体","SimHei","Microsoft YaHei",sans-serif' },
+    clean: { ja:'"MS Gothic","ＭＳ ゴシック","Yu Gothic","Meiryo",sans-serif', zh:'"MeguLitSubahibiCN","SubahibiFont","素晴字体","SimHei","Microsoft YaHei",sans-serif' }
   };
   const shadows = {
     outline:'-1px 0 0 #171721b3,1px 0 0 #171721b3,0 -1px 0 #171721b3,0 1px 0 #171721b3,0 2px 3px #0009',

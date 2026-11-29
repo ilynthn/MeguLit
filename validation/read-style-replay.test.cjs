@@ -25,13 +25,13 @@ function reader(t,prefs={}){
  const document={documentElement:{style:{setProperty:(k,v)=>vars.set(k,v),removeProperty:k=>vars.delete(k)}},head:{append(){}},
   body:{classList:{toggle(c,on){on?classes.add(c):classes.delete(c);},contains:c=>classes.has(c)}},querySelector:()=>null,querySelectorAll:()=>[],createElement:()=>({}),addEventListener(){}};
  const b={galStatus(){},galPreferences:()=>preferences,galLayoutInfo:()=>({clientWidth:1280,clientHeight:720}),previewGalPosition(){}};
- const window={__tomoyoChinese:b,devicePixelRatio:1,__tomoyoTranslateRequest(){}};
+ const window={__megulitChinese:b,devicePixelRatio:1,__megulitTranslateRequest(){}};
  const ctx={window,document,MutationObserver:class{observe(){}},getComputedStyle:()=>({getPropertyValue:()=>'',fontSize:'28px'}),Date,setTimeout,clearTimeout};
- vm.createContext(ctx);vm.runInContext(read('web/reader/modules/game-style.js'),ctx);window.TomoyoGameStyle=ctx.TomoyoGameStyle;
+ vm.createContext(ctx);vm.runInContext(read('web/reader/modules/game-style.js'),ctx);window.MeguLitGameStyle=ctx.MeguLitGameStyle;
  for(const f of ['island-source','hook-reader','text-position'])vm.runInContext(read('web/reader/modules/'+f+'.js'),ctx);
  let now=100000,lastPos=null;const route=m=>{if(m.type==='hookTextPos'){if(m.color||m.style)lastPos=m;b.textPosition(m);}else if(m.type==='lineStyleSample')b.lineStyleSample(m);else b.galStatus(m);};
  const hook=new HookNative({native:__dirname,hook:__dirname,logs:'Z:/no-read-style-log'},route,()=>{},()=>now);hook.trace=()=>{};hook.send=()=>{};t.after(()=>hook.stop());
- const paint=()=>({color:classes.has('tome-line-color')?vars.get('--tomoyo-gal-line-color'):null,edge:classes.has('tome-line-edge')?vars.get('--tomoyo-gal-line-edge'):null});
+ const paint=()=>({color:classes.has('tome-line-color')?vars.get('--megulit-gal-line-color'):null,edge:classes.has('tome-line-edge')?vars.get('--megulit-gal-line-edge'):null});
  return {b,window,classes,paint,
   play(row){
    if(row.t==='line'){const m=pageInfo(row.raw);assert.ok(m,'unparsed engine record: '+row.raw);hook.pageLine(m);}
@@ -54,8 +54,8 @@ const rowsOf=f=>read(path.join('validation','helpers','read-style-replay',f)).sp
 for(const f of fixtures)test('read-style replay: '+f,t=>{const rows=rowsOf(f),meta=rows[0],r=reader(t,meta.prefs||{});let checked=0;for(const row of rows.slice(1))checked+=r.play(row);assert.ok(checked>=(meta.min||20),'at least '+(meta.min||20)+' sentences are checked ('+checked+')');});
 test('the four cases are present: colour switch, no distinction, dimming, flag + pixels',()=>{for(const n of ['colour-read-to-unread','no-distinction','no-evidence','dim-read-to-unread','flag-and-pixels'])assert.ok(fixtures.includes(n+'.jsonl'),n);});
 test('furigana and the base text read the same per-line variables',()=>{const css=read('web/reader/modules/gal.js');
- assert.ok(css.includes('.megulit-ruby-base[data-tomoyo-reading]::before { -webkit-text-fill-color:var(--tomoyo-gal-color'));
- assert.ok(css.includes('body.tome-line-edge .sentence-window:not(.tome-island-page) { --tomoyo-jp-stroke-color:var(--tomoyo-gal-line-edge); --tomoyo-ruby-stroke-color:var(--tomoyo-gal-line-edge); --tomoyo-cn-stroke-color:var(--tomoyo-gal-line-edge); }'));});
+ assert.ok(css.includes('.megulit-ruby-base[data-megulit-reading]::before { -webkit-text-fill-color:var(--megulit-gal-color'));
+ assert.ok(css.includes('body.tome-line-edge .sentence-window:not(.tome-island-page) { --megulit-jp-stroke-color:var(--megulit-gal-line-edge); --megulit-ruby-stroke-color:var(--megulit-gal-line-edge); --megulit-cn-stroke-color:var(--megulit-gal-line-edge); }'));});
 test('a read sample never paints an unread sentence and the memory ends with the game session',t=>{const r=reader(t);
  r.play({t:'status',hookSourceRead:true,hookSourceReadOrigin:'engine',text:'既読の一行目の文章です。'});r.play({t:'sample',text:'既読の一行目の文章です。',style:{fill:'#b0e2ff',alpha:.5,edge:'#102030',edgeAlpha:1}});
  assert.deepEqual(r.paint(),{color:'#b0e2ff80',edge:'#102030'});
@@ -110,7 +110,7 @@ test('hidden dialogue still has colour evidence: draw arguments, the text layer 
  const g=web.slice(web.indexOf('function gameColor'));assert.ok(g.indexOf("removeAttribute('data-megulit-hide')")<g.indexOf('getComputedStyle')&&g.indexOf('getComputedStyle')<g.indexOf("setAttribute('data-megulit-hide','')"));});
 test('opacity rule: animated opacity is never painted, settled opacity is, the paint field says which',()=>{
  assert.equal(HookNative.paint('f:ffffff32,a:1').animated,true);assert.equal(HookNative.paint('f:ffffff80').animated,undefined);
- const ctx={};vm.createContext(ctx);vm.runInContext(read('web/reader/modules/game-style.js'),ctx);const gs=ctx.TomoyoGameStyle,p={autoGameStyle:true,textColor:'#fffaf2'};
+ const ctx={};vm.createContext(ctx);vm.runInContext(read('web/reader/modules/game-style.js'),ctx);const gs=ctx.MeguLitGameStyle,p={autoGameStyle:true,textColor:'#fffaf2'};
  assert.equal(gs.linePaint(p,'',"",{fill:'#ffffff',alpha:.2,animated:true}).color,'#ffffff');assert.equal(gs.linePaint(p,'','',{fill:'#ffffff',alpha:.5}).color,'#ffffff80');
  const s=read('native/krkrtext/script.inc');assert.ok(s.includes("return op<255?s+',a:1':s;")&&s.includes('this.drawLo==this.drawOp')&&s.includes('r.lo==r.op'),'the engine side settles a sub-opaque opacity only when every draw had it and nothing moved for three ticks');});
 test('draw-colour evidence of blank-glyph lines is wired end to end: font DLL, bridge, node',()=>{

@@ -9,9 +9,9 @@ try { ({ chromium } = require(process.env.MEGULIT_PLAYWRIGHT || 'H:/MeguLit-Work
 const code = fs.readFileSync(path.join(__dirname, '..', 'web', 'reader', 'modules', 'text-place.js'), 'utf8');
 const html = `<!doctype html><html><head><meta charset="utf-8"><style>
 .sentence-window{position:fixed;left:100px;bottom:20px;width:800px;height:150px}
-.tomoyo-cn-row{display:block}</style></head><body>
-<main><div class="sentence-window tomoyo-hook-reader"><div class="sentence-text"><span class="char-token">今</span><span class="char-token">日</span><span class="char-token">は</span><span class="char-token">晴</span><span class="char-token">れ</span></div><div class="tomoyo-cn-row">今天是晴天</div></div></main>
-<script>window.__tomoyoChinese={};</script></body></html>`;
+.megulit-cn-row{display:block}</style></head><body>
+<main><div class="sentence-window megulit-hook-reader"><div class="sentence-text"><span class="char-token">今</span><span class="char-token">日</span><span class="char-token">は</span><span class="char-token">晴</span><span class="char-token">れ</span></div><div class="megulit-cn-row">今天是晴天</div></div></main>
+<script>window.__megulitChinese={};</script></body></html>`;
 (async () => {
   const browser = await chromium.launch({ channel: 'msedge', headless: true });
   try {
@@ -19,8 +19,8 @@ const html = `<!doctype html><html><head><meta charset="utf-8"><style>
     await page.setContent(html); await page.addScriptTag({ content: code });
     const frame = () => page.evaluate(() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))));
     const first = () => page.evaluate(() => { const r = document.querySelector('.sentence-text .char-token').getBoundingClientRect(); return [Math.round(r.left), Math.round(r.top)]; });
-    const send = (text, x, y = 560) => page.evaluate(([text, x, y]) => { const b = window.__tomoyoChinese; b.textPlace({ text, client: [1280, 720], rects: [...text].map((c, i) => [x + i * 40, y, 40, 40]) }); }, [text, x, y]);
-    await page.evaluate(() => { const b = window.__tomoyoChinese; b.galPreferences = () => ({}); b.galLayoutInfo = () => ({ clientX: 0, clientY: 0, clientWidth: 1280, clientHeight: 720 }); b.textPlaceMode({ on: true }); b.textPlaceAnchor(true); });
+    const send = (text, x, y = 560) => page.evaluate(([text, x, y]) => { const b = window.__megulitChinese; b.textPlace({ text, client: [1280, 720], rects: [...text].map((c, i) => [x + i * 40, y, 40, 40]) }); }, [text, x, y]);
+    await page.evaluate(() => { const b = window.__megulitChinese; b.galPreferences = () => ({}); b.galLayoutInfo = () => ({ clientX: 0, clientY: 0, clientWidth: 1280, clientHeight: 720 }); b.textPlaceMode({ on: true }); b.textPlaceAnchor(true); });
     /* narration: one full-width space, its characters from 470 */
     await send('　今日は晴れ', 430); await frame(); assert.deepStrictEqual(await first(), [470, 560], 'narration on its own place');
     /* dialogue at the margin (430): one move to the leftmost, then still */

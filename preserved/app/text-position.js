@@ -4,8 +4,8 @@
 // on screen, once per game, which gives a scale and an offset (saved per game executable). With "follow original text
 // coordinates" on, every new line then moves the text box to the mapped place; moves are previews, not saved settings.
 (function install(){
- 'use strict';const b=window.__tomoyoChinese;if(!b){document.addEventListener('DOMContentLoaded',install,{once:true});return;}if(b.textPosition)return;
- const send=m=>{try{window.__tomoyoTranslateRequest(JSON.stringify(m));}catch{}};
+ 'use strict';const b=window.__megulitChinese;if(!b){document.addEventListener('DOMContentLoaded',install,{once:true});return;}if(b.textPosition)return;
+ const send=m=>{try{window.__megulitTranslateRequest(JSON.stringify(m));}catch{}};
  const repaint=()=>window.__tomeStyleSyncPaint?.();
  let identity='',map=null,last=null,lastAt=0,cal=null,following=false,applied='';
  // Engine units are pixels of the game's own canvas: a value far outside any canvas means the hook read something that

@@ -12,6 +12,6 @@
  try{new PerformanceObserver(list=>{if(!typing)return;for(const e of list.getEntries()){stats.long++;stats.longMs+=e.duration;}}).observe({type:'longtask'});}catch{}
  const flush=()=>{if(stats.frames<3)return;const top=[...observers].map(([file,s])=>[file,Math.round(s.ms*10)/10,s.calls,Math.round(s.max*10)/10]).sort((a,b)=>b[1]-a[1]).slice(0,12);
   const message={type:'perfDiagnostic',seconds:Math.round((performance.now()-stats.started)/100)/10,frames:stats.frames,jank:stats.jank,worstFrame:Math.round(stats.worst),longTasks:stats.long,longTaskMs:Math.round(stats.longMs),mutations:stats.mutations,dom:document.getElementsByTagName('*').length,observers:top};
-  try{window.__tomoyoTranslateRequest?.(JSON.stringify(message));}catch{}};
+  try{window.__megulitTranslateRequest?.(JSON.stringify(message));}catch{}};
  addEventListener('megulit-reveal-progress',event=>{const now=!!event.detail?.typing;if(now&&!typing){observers.clear();Object.assign(stats,{frames:0,jank:0,worst:0,long:0,longMs:0,mutations:0,started:performance.now()});last=performance.now();}if(!now&&typing)flush();typing=now;if(typing&&!raf)raf=requestAnimationFrame(frame);else if(!typing){cancelAnimationFrame(raf);raf=0;}},true);
 })();

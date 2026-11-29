@@ -67,7 +67,7 @@ const page=(name,fn)=>test(name,{skip:!chromium&&'no playwright-core'},async()=>
    <button id="top" style="left:580px;top:4px" title="打开 / 收起 Alt+T 菜单&#10;按住拖动换位置">MeguLit</button>
    <button id="right" style="right:2px;top:340px;width:40px" title="对话记录（L）">记</button>
    <button id="mid" style="left:580px;top:340px">mid</button>
-   <script>window.__tomoyoTranslateRequest=()=>{};</script></body></html>`);
+   <script>window.__megulitTranslateRequest=()=>{};</script></body></html>`);
   for(const m of ['interaction','tip'])await p.addScriptTag({content:read('web/reader/modules/'+m+'.js')});
   await p.waitForFunction(()=>!!window.__megulitTip);await fn(p);}
  finally{await browser.close();}

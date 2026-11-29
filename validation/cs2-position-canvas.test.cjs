@@ -12,7 +12,7 @@ function loadTextPosition(layout,source=read('web/reader/modules/text-position.j
   documentElement:{style:{setProperty:(k,v)=>{vars[k]=v;},removeProperty:k=>{delete vars[k];}}},vars};
  const prefs={textColor:'#ffffff',autoGameStyle:true};
  const b={previewed:[],galPreferences:()=>prefs,galLayoutInfo:()=>layout,previewGalPosition:v=>b.previewed.push(v)};
- const ctx={window:{__tomoyoChinese:b,TomoyoGameStyle:gs,devicePixelRatio:1,__tomoyoTranslateRequest(){}},document:doc,getComputedStyle:()=>({getPropertyValue:()=>'',fontSize:'26px'}),Date,Math,Number,String,Map,JSON,Object};
+ const ctx={window:{__megulitChinese:b,MeguLitGameStyle:gs,devicePixelRatio:1,__megulitTranslateRequest(){}},document:doc,getComputedStyle:()=>({getPropertyValue:()=>'',fontSize:'26px'}),Date,Math,Number,String,Map,JSON,Object};
  vm.runInNewContext(source,ctx);return {api:ctx.window.__tomeTextPosition,b};}
 
 test('an ISLAND line follows its canvas position without a calibration map',()=>{

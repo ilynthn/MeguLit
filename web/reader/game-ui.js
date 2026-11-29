@@ -7,11 +7,11 @@ export function installGameUiScan(bridge){
   ja:['ゲーム画面の文字を読み取る','設定や選択肢を開いてから読み取ります。認識結果と元の位置を確認できます。','読み取る','読み取り中…','ゲーム上で位置を確認','{n} 個のテキストを認識','先にゲームウィンドウを連携してください','このゲーム画面を取得できませんでした','Windows の日本語 OCR 言語パックをインストールしてください','この画面で文字を認識できませんでした']
  };
  const words=()=>copy[document.documentElement.lang.slice(0,2)]||copy.en;
- const send=(type)=>window.__tomoyoTranslateRequest(JSON.stringify({type}));
+ const send=(type)=>window.__megulitTranslateRequest(JSON.stringify({type}));
  const element=(tag,text)=>{const node=document.createElement(tag);if(text)node.textContent=text;return node;};
  let current=null;
  function mount(){
-  const host=document.querySelector('.tomoyo-cn-dialog[open] [data-menu-category=mask]');
+  const host=document.querySelector('.megulit-cn-dialog[open] [data-menu-category=mask]');
   if(!host||host.querySelector('[data-megulit-ui-scan]'))return;
   const w=words(),details=element('details'),summary=element('summary',w[0]),hint=element('small',w[1]),scan=element('button',w[2]),preview=element('button',w[4]),status=element('small'),results=element('ol');
   details.dataset.megulitUiScan='';details.dataset.noI18n='';

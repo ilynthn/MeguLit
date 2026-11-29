@@ -12,10 +12,10 @@ function fixture(t,prefs={}){
   body:{classList:{toggle(c,on){on?classes.add(c):classes.delete(c);},contains:c=>classes.has(c)}},
   querySelector:()=>null,querySelectorAll:()=>[],createElement:()=>({}),addEventListener(){}};
  const b={galStatus(){},galPreferences:()=>preferences,galLayoutInfo:()=>({clientWidth:1280,clientHeight:720}),previewGalPosition(){}};
- const window={__tomoyoChinese:b,devicePixelRatio:1,__tomoyoTranslateRequest(){}};
+ const window={__megulitChinese:b,devicePixelRatio:1,__megulitTranslateRequest(){}};
  const ctx={window,document,MutationObserver:class{observe(){}},getComputedStyle:()=>({getPropertyValue:()=>'',fontSize:'28px'}),Date,setTimeout,clearTimeout};
  vm.createContext(ctx);
- vm.runInContext(read('web/reader/modules/game-style.js'),ctx);window.TomoyoGameStyle=ctx.TomoyoGameStyle;
+ vm.runInContext(read('web/reader/modules/game-style.js'),ctx);window.MeguLitGameStyle=ctx.MeguLitGameStyle;
  for(const f of ['island-source','hook-reader','text-position'])vm.runInContext(read('web/reader/modules/'+f+'.js'),ctx);
  let now=100000;const events=[];
  const route=m=>{events.push(m);if(m.type==='hookTextPos')b.textPosition(m);else b.galStatus(m);};
@@ -25,7 +25,7 @@ function fixture(t,prefs={}){
  return {b,hook,window,preferences,events,classes,
   source(text){now+=1000;hook.source({text,sourceName:'KiriKiriZ',origin:'live'},'');},
   draw(line,color,phase='begin',engine='krkr',text=''){hook.pageLine({type:'hookEngineLine',engine,line,phase,...box,...(color?{color}:{}),text});},
-  status:m=>b.galStatus(m),color:()=>vars.get('--tomoyo-gal-line-color'),
+  status:m=>b.galStatus(m),color:()=>vars.get('--megulit-gal-line-color'),
   tick(ms){now+=ms;t.mock.timers.tick(ms);}};
 }
 
@@ -129,7 +129,7 @@ test('draw identity uses source markup, speaker and original-language normalizat
 
 test('core and web automatic palettes prefer current draws over learned read tints and gradients',()=>{
  const ctx={window:{}};vm.createContext(ctx);vm.runInContext(read('web/reader/modules/game-style.js'),ctx);
- for(const g of [require('../core/game-style.js'),ctx.TomoyoGameStyle||ctx.window.TomoyoGameStyle]){
+ for(const g of [require('../core/game-style.js'),ctx.MeguLitGameStyle||ctx.window.MeguLitGameStyle]){
   const p={textColor:'#ffffff',readTextColor:'#ffff00',readTextGradient:true,textGradient:true,textGradientTop:'#ffff00',textGradientBottom:'#aaaa00',autoGameStyle:true};
   assert.equal(g.lineColor(p,'文章です。','#ffffff'),'#ffffff');
   assert.equal(g.paintFor(p,true,'#ffffff').color,'#ffffff');

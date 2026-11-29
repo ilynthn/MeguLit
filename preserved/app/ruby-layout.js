@@ -30,5 +30,5 @@
   }
   return items.map(it=>result.get(it)||{...it,visible:false});
  }
- const api={layout};if(typeof module==='object')module.exports=api;else root.TomoyoRubyLayout=api;
+ const api={layout};if(typeof module==='object')module.exports=api;else root.MeguLitRubyLayout=api;
 })(globalThis);

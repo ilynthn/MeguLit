@@ -69,12 +69,12 @@ test('reader maps ADV canvas coordinates to the client and paints the line colou
  assert.equal(api.state().calibrated,true,'canvas-size engines count as calibrated');
  assert.equal(b.previewed.length,1,'box follows the line without a calibration map');const s=1000/600;
  assert.ok(Math.abs(b.previewed[0].x-Math.round(((s*312+(1600-s*800)/2)*100/1600)*10)/10)<0.11);
- assert.equal(doc.body.classes.has('tome-line-color'),true);assert.equal(doc.vars['--tomoyo-gal-line-color'],'#9d9d9d');
+ assert.equal(doc.body.classes.has('tome-line-color'),true);assert.equal(doc.vars['--megulit-gal-line-color'],'#9d9d9d');
  b.galStatus({hookSource:'「会話です。」',hookSequence:2});
  b.textPosition({type:'hookTextPos',engine:'krkr_adv_v1',line:2,token:2,x0:60,y0:487,x1:740,y1:487,size:22,sw:800,sh:600,color:'#ffffff'});
  assert.equal(doc.body.classes.has('tome-line-color'),true,'an engine colour also overrides a stale read tint when equal to the base');
- assert.equal(doc.vars['--tomoyo-gal-line-color'],'#ffffff');
- assert.match(read('web/reader/modules/gal.js'),/body\.tome-line-color \.sentence-window:not\(\.tome-island-page\) \{ --tomoyo-gal-color:var\(--tomoyo-gal-line-color\)/);});
+ assert.equal(doc.vars['--megulit-gal-line-color'],'#ffffff');
+ assert.match(read('web/reader/modules/gal.js'),/body\.tome-line-color \.sentence-window:not\(\.tome-island-page\) \{ --megulit-gal-color:var\(--megulit-gal-line-color\)/);});
 
 test('Krkr script reports the colour at begin, and built DLLs carry the E475 font reader',()=>{
  const inc=read('native/krkrtext/script.inc');
@@ -82,12 +82,12 @@ test('Krkr script reports the colour at begin, and built DLLs carry the E475 fon
  for(const dll of ['native/MeguLitKrkr32.dll','native/MeguLitKrkr64.dll']){const p=path.join(root,dll);if(!fs.existsSync(p))continue;const d=fs.readFileSync(p);
   for(const k of ['drawFont','fontReport','mappfont'])assert.ok(d.includes(Buffer.from(k,'utf16le')),dll+' is stale: rebuild native/krkrtext (missing '+k+')');}});
 
-function loadWebGameStyle(){const ctx={window:{},globalThis:{}};ctx.globalThis=ctx;vm.runInNewContext(read('web/reader/modules/game-style.js'),ctx);return ctx.TomoyoGameStyle||ctx.window.TomoyoGameStyle;}
+function loadWebGameStyle(){const ctx={window:{},globalThis:{}};ctx.globalThis=ctx;vm.runInNewContext(read('web/reader/modules/game-style.js'),ctx);return ctx.MeguLitGameStyle||ctx.window.MeguLitGameStyle;}
 function loadTextPosition(layout){
  const classes=new Set(),vars={};
  const doc={readyState:'complete',addEventListener(){},querySelector:()=>null,body:{classes,classList:{toggle:(c,on)=>{if(on)classes.add(c);else classes.delete(c);return on;},contains:c=>classes.has(c)}},
   documentElement:{style:{setProperty:(k,v)=>{vars[k]=v;},removeProperty:k=>{delete vars[k];}}},vars};
  const prefs={textColor:'#ffffff',autoGameStyle:true};
  const b={previewed:[],galPreferences:()=>prefs,galLayoutInfo:()=>layout,previewGalPosition:v=>b.previewed.push(v)};
- const g=gs;const ctx={window:{__tomoyoChinese:b,TomoyoGameStyle:g,devicePixelRatio:1,__tomoyoTranslateRequest(){}},document:doc,getComputedStyle:()=>({getPropertyValue:()=>'',fontSize:'22px'}),Date,Math,Number,String,Map,JSON,Object};
+ const g=gs;const ctx={window:{__megulitChinese:b,MeguLitGameStyle:g,devicePixelRatio:1,__megulitTranslateRequest(){}},document:doc,getComputedStyle:()=>({getPropertyValue:()=>'',fontSize:'22px'}),Date,Math,Number,String,Map,JSON,Object};
  vm.runInNewContext(read('web/reader/modules/text-position.js'),ctx);return {api:ctx.window.__tomeTextPosition,doc,b};}

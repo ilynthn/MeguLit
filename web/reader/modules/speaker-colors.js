@@ -53,9 +53,9 @@
 (function installSpeakerColors() {
   'use strict';
   if (typeof window === 'undefined' || typeof document === 'undefined') return;
-  if (!document.head || !window.__tomoyoChinese) { document.addEventListener('DOMContentLoaded', installSpeakerColors, { once: true }); return; }
-  const b = window.__tomoyoChinese, api = window.MeguLitSpeakerColors; if (!api || b.speakerColorsInstalled) return; b.speakerColorsInstalled = true;
-  const send = m => { try { window.__tomoyoTranslateRequest(JSON.stringify(m)); } catch {} };
+  if (!document.head || !window.__megulitChinese) { document.addEventListener('DOMContentLoaded', installSpeakerColors, { once: true }); return; }
+  const b = window.__megulitChinese, api = window.MeguLitSpeakerColors; if (!api || b.speakerColorsInstalled) return; b.speakerColorsInstalled = true;
+  const send = m => { try { window.__megulitTranslateRequest(JSON.stringify(m)); } catch {} };
   let key = '', table = api.normalize(null), timer = 0;
   const save = (wait = 600) => { clearTimeout(timer); if (!key) return; const k = key, t = table; timer = setTimeout(() => send({ type: 'speakerColorsSave', key: k, table: t }), wait); };
   const W = {
@@ -84,7 +84,7 @@
  .mg-speaker-mark[data-off]{visibility:hidden}
  .mg-speaker-swatch{display:inline-flex;width:26px;height:26px;align-items:center;justify-content:center}`;
   document.head.append(style);
-  const host = () => document.querySelector('.tomoyo-cn-dialog [data-text-speaker-colors]') || document.querySelector('.tomoyo-cn-dialog [data-text-colours]');
+  const host = () => document.querySelector('.megulit-cn-dialog [data-text-speaker-colors]') || document.querySelector('.megulit-cn-dialog [data-text-colours]');
   function row(name) {
     const r = document.createElement('div'); r.className = 'mg-speaker'; r.dataset.name = name;
     r.innerHTML = '<span class="mg-speaker-name"></span><i class="mg-speaker-mark" data-off></i><span class="mg-speaker-swatch"><input type="color" class="mg-speaker-color"></span><span class="mg-speaker-acts"><button type="button" class="mg-speaker-act" data-act="change"></button><button type="button" class="mg-speaker-act" data-act="reset"></button></span>';

@@ -10,17 +10,17 @@ let chromium;
 try { ({ chromium } = require(process.env.MEGULIT_PLAYWRIGHT || 'H:/MeguLit-Work/pw/node_modules/playwright-core')); } catch { console.log('SKIP krkr orphan stack (no playwright-core)'); process.exit(0); }
 const code = fs.readFileSync(process.env.MEGULIT_TEXT_PLACE || path.join(__dirname, '..', 'web', 'reader', 'modules', 'text-place.js'), 'utf8');
 const html = `<!doctype html><html><head><meta charset="utf-8"><style>.sentence-window{position:fixed;left:100px;bottom:20px;width:700px;height:150px}
-.sentence-text{font-size:22px}.tomoyo-cn-row{display:block;font-size:20px}</style></head><body><main><div class="sentence-window tomoyo-hook-reader">
-<div class="sentence-text"></div><div class="tomoyo-cn-row"></div></div></main><script>window.__tomoyoChinese={};</script></body></html>`;
+.sentence-text{font-size:22px}.megulit-cn-row{display:block;font-size:20px}</style></head><body><main><div class="sentence-window megulit-hook-reader">
+<div class="sentence-text"></div><div class="megulit-cn-row"></div></div></main><script>window.__megulitChinese={};</script></body></html>`;
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 (async () => {
   const browser = await chromium.launch({ channel: 'msedge', headless: true });
   try {
     const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
     await page.setContent(html); await page.addScriptTag({ content: code });
-    await page.evaluate(() => { const b = window.__tomoyoChinese; b.galLayoutInfo = () => ({ clientX: 200, clientY: 100, clientWidth: 804, clientHeight: 604, workBottom: 1000 }); b.textPlaceAnchor(true); b.textPlaceMode({ on: true, game: '1' }); });
+    await page.evaluate(() => { const b = window.__megulitChinese; b.galLayoutInfo = () => ({ clientX: 200, clientY: 100, clientWidth: 804, clientHeight: 604, workBottom: 1000 }); b.textPlaceAnchor(true); b.textPlaceMode({ on: true, game: '1' }); });
     const step = (placed, top, rects) => page.evaluate(([placed, top, rects]) => { const s = document.querySelector('.sentence-text'); s.dataset.sequence = String(Math.random()); s.replaceChildren();
-      window.__tomoyoChinese.textPlace({ text: placed, client: [804, 604], rects: rects || [...placed].map((c, i) => [220 + i * 22, top, 20, 22]) }); }, [placed, top, rects]);
+      window.__megulitChinese.textPlace({ text: placed, client: [804, 604], rects: rects || [...placed].map((c, i) => [220 + i * 22, top, 20, 22]) }); }, [placed, top, rects]);
     const extra = () => page.evaluate(() => [...document.querySelectorAll('#megulit-place-extras .megulit-place-line')].map(g => g.textContent));
     /* frames of one line on one place, each stable long enough to be drawn */
     for (const f of ['その瞬間、', 'その瞬間、私は死体を', 'その瞬間、私は死体を見下ろしていた。']) { await step(f, 488); await sleep(520); await step(f, 488); await sleep(120); }

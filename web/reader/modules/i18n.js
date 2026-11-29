@@ -5,7 +5,7 @@
  'use strict';
  if(window.__tomeI18n)return;
  if(!document.documentElement||!document.body){document.addEventListener('DOMContentLoaded',installI18n,{once:true});return;}
- // English (Tomoyo) source -> [中文, 日本語]
+ // English (MeguLit) source -> [中文, 日本語]
  const EN={
   'Learning':['学习中','学習中'],
   'Settings':['设置','設定'],'General':['常规','一般'],'Lookup':['查词','辞書引き'],'Sentence window':['句子窗口','文ウィンドウ'],'Dictionary':['词典','辞書'],'Review':['复习','復習'],'Mini mode':['迷你模式',
@@ -278,8 +278,8 @@ Object.assign(ZH,{"隐藏点击等待图标（绘制 Hook，仅支持已适配�
  function pattern(s){if(lang==='en')return null;for(const [re,zh,ja] of PATTERNS){const m=re.exec(s);if(m)return (lang==='zh'?zh:ja).replace(/\$(\d)/g,(_,i)=>{const v=m[Number(i)]??'';
   return Object.hasOwn(EN,v)?EN[v][lang==='zh'?0:1]:v;});}return null;}
  const LANGS=[['zh','中文'],['en','English'],['ja','日本語']];
- const KEY='tomoyo-ui-language';let lang='zh';try{const v=localStorage.getItem(KEY);if(LANGS.some(([k])=>k===v))lang=v;}catch{}
- const SKIP='.sentence-text,.tomoyo-cn-output,.tomoyo-selection-body,.tomoyo-ai-result,.tomoyo-local-entry,.lookup-tooltip,textarea,[contenteditable],script,style,code,[data-no-i18n]';
+ const KEY='megulit-ui-language';let lang='zh';try{const v=localStorage.getItem(KEY);if(LANGS.some(([k])=>k===v))lang=v;}catch{}
+ const SKIP='.sentence-text,.megulit-cn-output,.megulit-selection-body,.megulit-ai-result,.megulit-local-entry,.lookup-tooltip,textarea,[contenteditable],script,style,code,[data-no-i18n]';
  const source=new WeakMap(),shown=new WeakMap();
  const normalized=s=>s.replace(/\s+/g,' ').replace(/\.\.\./g,'…').trim().toLowerCase();
  const canonical=new Map([...Object.keys(EN),...Object.keys(ZH)].map(k=>[normalized(k),k]));
@@ -318,7 +318,7 @@ Object.assign(ZH,{"隐藏点击等待图标（绘制 Hook，仅支持已适配�
   try{walk(document.body);}finally{busy=false;}for(const b of document.querySelectorAll('.tome-pick'))syncPick(b);for(const l of document.querySelectorAll('[data-tome-lang-label]'))l.textContent=LABEL[v];
   dispatchEvent(new Event('tome-language-change'));}
  const LABEL={zh:'界面语言',en:'Language',ja:'表示言語'};
- // Custom dropdown that matches Tomoyo's own select (the native one renders a grey system list).
+ // Custom dropdown that matches MeguLit's own select (the native one renders a grey system list).
  function picker(){
   const box=document.createElement('div');box.className='tome-pick';box.dataset.tomeLang='1';box.dataset.noI18n='';
   const btn=document.createElement('button');btn.type='button';btn.className='tome-pick-btn';btn.setAttribute('aria-haspopup','listbox');btn.setAttribute('aria-expanded',
@@ -340,7 +340,7 @@ Object.assign(ZH,{"隐藏点击等待图标（绘制 Hook，仅支持已适配�
  }
  function syncPick(box){const t=(LANGS.find(([k])=>k===lang)||LANGS[0])[1];box.querySelector('.tome-pick-btn span').textContent=t;for(const li of box.querySelectorAll('li'))li.setAttribute('aria-selected',
   String(li.dataset.value===lang));}
- // Tomoyo Settings > General: add a row above "Theme"; MeguLit menu > 外观: add a row at the top.
+ // MeguLit Settings > General: add a row above "Theme"; MeguLit menu > 外观: add a row at the top.
  function findText(src){const w=document.createTreeWalker(document.body,NodeFilter.SHOW_TEXT);let n;while((n=w.nextNode()))if((source.get(n)??n.nodeValue).trim()===src)return n;
   return null;}
  function placePicker(){
@@ -350,8 +350,8 @@ Object.assign(ZH,{"隐藏点击等待图标（绘制 Hook，仅支持已适配�
      label.dataset.tomeLangLabel='';label.textContent=LABEL[lang];const first=row.firstElementChild;if(first)label.className=first.className;mine.append(label,picker());
      a.insertBefore(mine,row);}}}
   // Alt+T: the language picker lives on the About page (user, 2026-11-02), not among the appearance settings.
-  const misc=document.querySelector('.tomoyo-cn-dialog [data-menu-category=about]')||document.querySelector('.tomoyo-cn-dialog [data-menu-category=misc]');
-  for(const old of document.querySelectorAll('.tomoyo-cn-dialog .tome-lang-misc'))if(misc&&!misc.contains(old))old.remove();
+  const misc=document.querySelector('.megulit-cn-dialog [data-menu-category=about]')||document.querySelector('.megulit-cn-dialog [data-menu-category=misc]');
+  for(const old of document.querySelectorAll('.megulit-cn-dialog .tome-lang-misc'))if(misc&&!misc.contains(old))old.remove();
   if(misc&&!misc.querySelector('.tome-lang-misc')){const box=document.createElement('label');box.className='tome-lang-misc';box.dataset.noI18n='';const t=document.createElement('span');
    t.dataset.tomeLangLabel='';t.textContent=LABEL[lang];box.append(t,picker());misc.prepend(box);}
  }

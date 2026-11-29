@@ -13,6 +13,6 @@ test('box line: Japanese-only fitting is separate from translation overflow, wit
 test('centred line keeps only its top while typing', () => { assert.match(src, /anchor\.center && Number\.isFinite\(center\) && anchorLine === lineKey[^\n]*a = \[projected && Math\.abs\(center - anchor\[0\]\) <= Math\.max\(6, size \* \.6\) \? anchor\[0\] : center, anchor\[1\]\]/); });
 test('page redrawn as plain text on clear hides the placed line', () => {
   assert.match(src, /vis\.length > cur\.length && vis\.endsWith\(cur\)\) \{ document\.body\.classList\.add\('megulit-place-gone'\)/);
-  assert.match(src, /body\.megulit-place-gone \.sentence-window\.tomoyo-hook-reader \*\{opacity:0!important;visibility:hidden!important\}/);
+  assert.match(src, /body\.megulit-place-gone \.sentence-window\.megulit-hook-reader \*\{opacity:0!important;visibility:hidden!important\}/);
 });
 test('the whole page arriving unplaced (earlier lines + the placed one) also hides it', () => { assert.match(src, /nt\.length > cur\.length && nt\.endsWith\(cur\)/); });

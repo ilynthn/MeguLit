@@ -36,17 +36,17 @@ async function withReader(fn){
   const launch=async(identity,{before=''}={})=>{await cdp.send('Page.navigate',{url});
    let ready=false;for(let i=0;i<160&&!ready;i++){await sleep(250);ready=await cdp.evaluate('!!window.__TOME_READER_READY__').catch(()=>false);}
    assert.ok(ready,'reader page loaded');
-   await cdp.evaluate(`(()=>{window.__tomoyoMode.set('translation');document.body.classList.add('tomoyo-gal-bound');/* no real game here: keep the page bound */setInterval(()=>document.body.classList.add('tomoyo-gal-bound'),50);
+   await cdp.evaluate(`(()=>{window.__megulitMode.set('translation');document.body.classList.add('megulit-gal-bound');/* no real game here: keep the page bound */setInterval(()=>document.body.classList.add('megulit-gal-bound'),50);
     const line=document.querySelector('.sentence-window .sentence-text');line.innerHTML='<span class="char-token">今日は</span><span class="char-token">、いい</span><span class="char-token">天気ですね。</span>';
     setTimeout(()=>dispatchEvent(new CustomEvent('tome-region-applied',{detail:{surfaceWidth:innerWidth*devicePixelRatio,surfaceHeight:innerHeight*devicePixelRatio}})),0);${before}
     const s={gameStyleState:'profile',gameStyleKey:'a'.repeat(64),gameStyleIdentity:${JSON.stringify(identity)},gameStyleGameName:'Test'};
-    window.__tomoyoChinese.gameStyleStatus(s);setTimeout(()=>window.__tomoyoChinese.gameStyleStatus(s),300);return 1;})()`);
+    window.__megulitChinese.gameStyleStatus(s);setTimeout(()=>window.__megulitChinese.gameStyleStatus(s),300);return 1;})()`);
    await sleep(2200);};
   const tour=()=>cdp.evaluate(`(()=>{const c=document.querySelector('.mg-tour-card');if(!c||!c.getClientRects().length)return null;
    return {step:c.dataset.step,title:c.querySelector('.mg-tour-title')?.textContent||'',body:c.querySelector('.mg-tour-body')?.textContent||'',
     img:c.querySelector('.mg-tour-shot img')?.getAttribute('src')||'',dots:c.querySelectorAll('.mg-tour-dots i').length,
     skip:document.querySelector('.mg-tour-skip')?.textContent||''};})()`);
-  const saved=()=>{try{return JSON.parse(JSON.parse(fs.readFileSync(uiFile,'utf8'))['tomoyo-onboarding']||'null');}catch{return null;}};
+  const saved=()=>{try{return JSON.parse(JSON.parse(fs.readFileSync(uiFile,'utf8'))['megulit-onboarding']||'null');}catch{return null;}};
   await fn({cdp,launch,tour,saved,uiFile});
  }finally{await cdp?.stop();server?.close();await sleep(300);try{fs.rmSync(temp,{recursive:true,force:true});}catch{}}
 }
@@ -69,7 +69,7 @@ test('skip stops the tour at once and for good',{skip:!hasEdge&&'Edge not instal
   await launch('pid1|a');const t=await tour();assert.ok(t,'first launch shows the tour');assert.match(t.skip,/跳过教程/);
   await cdp.evaluate(`document.querySelector('.mg-tour-skip').click()`);await sleep(80);
   assert.equal(await tour(),null,'gone right after the click');
-  assert.equal(await cdp.evaluate(`!!document.querySelector('.tomoyo-cn-dialog[open]')`),false,'the menu the tour did not open stays closed');
+  assert.equal(await cdp.evaluate(`!!document.querySelector('.megulit-cn-dialog[open]')`),false,'the menu the tour did not open stays closed');
   await sleep(600);assert.equal(saved()?.stopped,true,'the choice is in ui-state.json');
   await launch('pid2|b');assert.equal(await tour(),null,'second launch: no tour after skipping');
  });
@@ -91,9 +91,9 @@ test('the spotlight: the hole sits on each step’s element, click steps go on o
    assert.fail(name+': the hole is not on its element '+JSON.stringify(h));};
   const click=async(x,y)=>{for(const type of ['mouseMoved','mousePressed','mouseReleased'])await cdp.send('Input.dispatchMouseEvent',{type,x,y,button:type==='mouseMoved'?'none':'left',clickCount:1});await sleep(250);};
   const centre=h=>[h.r.x+h.r.w/2,h.r.y+h.r.h/2];
-  const menuOpen=()=>cdp.evaluate(`!!document.querySelector('.tomoyo-cn-dialog[open]')`);
+  const menuOpen=()=>cdp.evaluate(`!!document.querySelector('.megulit-cn-dialog[open]')`);
   const altT=async()=>{for(const type of ['keyDown','keyUp'])await cdp.send('Input.dispatchKeyEvent',{type,modifiers:1,key:'t',code:'KeyT',windowsVirtualKeyCode:84});await sleep(500);};
-  const lookupOpen=()=>cdp.evaluate(`!!document.querySelector('.tomoyo-selection-card')`);
+  const lookupOpen=()=>cdp.evaluate(`!!document.querySelector('.megulit-selection-card')`);
 
   /* 1 capsule: a click step */
   assert.equal(await step(),'capsule');let h=await settled('capsule');
@@ -122,10 +122,10 @@ test('the spotlight: the hole sits on each step’s element, click steps go on o
 
   /* 4 text: click the lit 文字 tab; the hole then moves to the text settings */
   assert.equal(await step(),'text');h=await settled('text tab');assert.match(h.sel,/data-menu-key="text"/);assert.equal(h.next,false);
-  const other=await cdp.evaluate(`(()=>{const r=document.querySelector('.tomoyo-cn-dialog[open] [data-menu-key="voice"]').getBoundingClientRect();return [r.left+r.width/2,r.top+r.height/2];})()`);
-  await click(...other);assert.notEqual(await cdp.evaluate(`document.querySelector('.tomoyo-cn-dialog[open]').dataset.menuTab`),'voice','a dimmed tab does not take the click');
+  const other=await cdp.evaluate(`(()=>{const r=document.querySelector('.megulit-cn-dialog[open] [data-menu-key="voice"]').getBoundingClientRect();return [r.left+r.width/2,r.top+r.height/2];})()`);
+  await click(...other);assert.notEqual(await cdp.evaluate(`document.querySelector('.megulit-cn-dialog[open]').dataset.menuTab`),'voice','a dimmed tab does not take the click');
   await click(...centre(h));
-  assert.equal(await cdp.evaluate(`document.querySelector('.tomoyo-cn-dialog[open]').dataset.menuTab`),'text','the lit tab took the click');
+  assert.equal(await cdp.evaluate(`document.querySelector('.megulit-cn-dialog[open]').dataset.menuTab`),'text','the lit tab took the click');
   h=await settled('text settings');assert.match(h.sel,/mg-subtabs|menu-content/,'the hole moved to the text settings');assert.equal(h.next,true);
   await cdp.evaluate(`document.querySelector('.mg-tour-next').click()`);await sleep(600);
 
@@ -135,16 +135,16 @@ test('the spotlight: the hole sits on each step’s element, click steps go on o
   assert.equal(await step(),'help');h=await settled('help');assert.match(h.sel,/data-menu-key="calibrate"/);
   const t=await tour();assert.equal(t.dots,6);assert.match(t.img,/assets\/onboarding\/help\.webp$/);
   assert.ok(await cdp.evaluate(`(async()=>{const i=document.querySelector('.mg-tour-shot img');if(!i.complete)await new Promise(r=>{i.onload=i.onerror=r;});return i.naturalWidth>300;})()`),'the picture loads');
-  assert.ok(await cdp.evaluate(`(()=>{const c=document.querySelector('.mg-tour-card').getBoundingClientRect(),d=document.querySelector('.tomoyo-cn-dialog[open]').getBoundingClientRect();return c.left>=0&&c.top>=0&&c.right<=innerWidth&&c.bottom<=innerHeight&&(c.right<=d.left||c.left>=d.right);})()`),'the card is on screen and beside the menu');
+  assert.ok(await cdp.evaluate(`(()=>{const c=document.querySelector('.mg-tour-card').getBoundingClientRect(),d=document.querySelector('.megulit-cn-dialog[open]').getBoundingClientRect();return c.left>=0&&c.top>=0&&c.right<=innerWidth&&c.bottom<=innerHeight&&(c.right<=d.left||c.left>=d.right);})()`),'the card is on screen and beside the menu');
   await cdp.evaluate(`document.querySelector('.mg-tour-next').click()`);await sleep(700);
   assert.equal(await tour(),null,'开始玩 closes the tour');assert.equal(await menuOpen(),false,'and the menu opened during the tour');
   await sleep(600);assert.equal(saved()?.stopped,true,'a finished tour is stopped like a skipped one');
   await launch('pid2|b');assert.equal(await tour(),null,'second launch after finishing: no tour');
 
   /* Alt+T menu → 教程 opens it again, also after the five launches are used up */
-  await cdp.evaluate(`(()=>{localStorage.setItem('tomoyo-onboarding',JSON.stringify({shown:5,stopped:true,seen:true}));window.__tomoyoChinese.toggleGalMenu();return 1;})()`);await sleep(1200);
-  assert.ok(await cdp.evaluate(`!!document.querySelector('.tomoyo-cn-dialog[open] #mg-menu-tour')`),'the menu has a 教程 button');
-  await cdp.evaluate(`document.querySelector('.tomoyo-cn-dialog[open] #mg-menu-tour').click()`);await sleep(900);
+  await cdp.evaluate(`(()=>{localStorage.setItem('megulit-onboarding',JSON.stringify({shown:5,stopped:true,seen:true}));window.__megulitChinese.toggleGalMenu();return 1;})()`);await sleep(1200);
+  assert.ok(await cdp.evaluate(`!!document.querySelector('.megulit-cn-dialog[open] #mg-menu-tour')`),'the menu has a 教程 button');
+  await cdp.evaluate(`document.querySelector('.megulit-cn-dialog[open] #mg-menu-tour').click()`);await sleep(900);
   assert.equal(await step(),'capsule','教程 in the Alt+T menu starts the tour again');
   assert.equal((await hole()).next,true,'with the menu already open the capsule step is done');
  });
@@ -152,9 +152,9 @@ test('the spotlight: the hole sits on each step’s element, click steps go on o
 
 test('the 教程 button in the Alt+T menu carries a red dot until the tour has been seen once',{skip:!hasEdge&&'Edge not installed',timeout:120000},async()=>{
  await withReader(async({cdp,launch,saved})=>{
-  await launch('pid1|a',{before:"localStorage.setItem('tomoyo-onboarding',JSON.stringify({shown:5}));"});
-  await cdp.evaluate(`(()=>{window.__tomoyoChinese.toggleGalMenu();return 1;})()`);await sleep(1200);
-  const dot=()=>cdp.evaluate(`(()=>{const b=document.querySelector('.tomoyo-cn-dialog[open] #mg-menu-tour');if(!b)return null;const a=getComputedStyle(b.querySelector('span'),'::after');return {data:b.hasAttribute('data-new'),painted:a.content!=='none'&&parseFloat(a.width)>0,label:b.textContent.trim(),h:b.getBoundingClientRect().height};})()`);
+  await launch('pid1|a',{before:"localStorage.setItem('megulit-onboarding',JSON.stringify({shown:5}));"});
+  await cdp.evaluate(`(()=>{window.__megulitChinese.toggleGalMenu();return 1;})()`);await sleep(1200);
+  const dot=()=>cdp.evaluate(`(()=>{const b=document.querySelector('.megulit-cn-dialog[open] #mg-menu-tour');if(!b)return null;const a=getComputedStyle(b.querySelector('span'),'::after');return {data:b.hasAttribute('data-new'),painted:a.content!=='none'&&parseFloat(a.width)>0,label:b.textContent.trim(),h:b.getBoundingClientRect().height};})()`);
   let d=await dot();assert.ok(d,'教程 button');assert.equal(d.label,'教程');assert.ok(d.data&&d.painted,'red dot before the tour was ever seen');assert.ok(d.h<=26,'a slim button, about the height of ×');
   await cdp.evaluate(`document.querySelector('#mg-menu-tour').click()`);await sleep(700);
   d=await dot();assert.equal(d.data,false,'the dot goes once the tour is on screen');await sleep(600);assert.equal(saved()?.seen,true,'remembered in ui-state.json');
@@ -163,7 +163,7 @@ test('the 教程 button in the Alt+T menu carries a red dot until the tour has b
 
 test('the top bar 教程 opens the illustrated tour, and asking for it in the game brings it back after skipping',{skip:!hasEdge&&'Edge not installed',timeout:240000},async()=>{
  const root=fs.mkdtempSync(path.join(process.env.MEGULIT_WORK||os.tmpdir(),'megulit-tour-main-'));fs.mkdirSync(path.join(root,'data'),{recursive:true});
- const uiFile=path.join(root,'data','ui-state.json');fs.writeFileSync(uiFile,JSON.stringify({'tomoyo-onboarding':JSON.stringify({shown:2,stopped:true,last:'pid0|x'})}));
+ const uiFile=path.join(root,'data','ui-state.json');fs.writeFileSync(uiFile,JSON.stringify({'megulit-onboarding':JSON.stringify({shown:2,stopped:true,last:'pid0|x'})}));
  let service,web,cdp;
  try{service=startService(root);web=await startWeb(service);cdp=await startEdge(path.join(root,'edge'));
   await cdp.send('Page.navigate',{url:`http://127.0.0.1:${web.address().port}/#%7B%7D`});
@@ -182,13 +182,13 @@ test('the top bar 教程 opens the illustrated tour, and asking for it in the ga
   await cdp.evaluate(`document.querySelector('dialog[open] .tour-gallery-dots button:nth-child(5)').click()`);await sleep(200);
   assert.equal((await gallery()).step,'lookup','a dot jumps to its step');
   await cdp.evaluate(`document.querySelector('dialog[open] [data-tour-replay]').click()`);
-  let state=null;for(let i=0;i<40&&!state?.replay;i++){await sleep(150);try{state=JSON.parse(JSON.parse(fs.readFileSync(uiFile,'utf8'))['tomoyo-onboarding']);}catch{}}
+  let state=null;for(let i=0;i<40&&!state?.replay;i++){await sleep(150);try{state=JSON.parse(JSON.parse(fs.readFileSync(uiFile,'utf8'))['megulit-onboarding']);}catch{}}
   assert.equal(state?.replay,true,'再带我走一遍 is saved in ui-state.json for the next game');
   assert.equal(state?.shown,2,'the launch count is kept');
  }finally{await cdp?.stop();web?.close();await service?.stop();await sleep(400);try{fs.rmSync(root,{recursive:true,force:true});}catch{}}
  /* that ui-state.json at the next launch: the tour shows although it was skipped before, and only that once */
  await withReader(async({cdp,launch,tour,saved,uiFile:file})=>{
-  fs.writeFileSync(file,JSON.stringify({'tomoyo-onboarding':JSON.stringify({shown:2,stopped:true,last:'pid0|x',replay:true})}));
+  fs.writeFileSync(file,JSON.stringify({'megulit-onboarding':JSON.stringify({shown:2,stopped:true,last:'pid0|x',replay:true})}));
   await launch('pid1|a');assert.equal((await tour())?.step,'capsule','the asked-for replay shows');
   await sleep(700);
   assert.deepEqual({replay:saved()?.replay,stopped:saved()?.stopped,shown:saved()?.shown},{replay:false,stopped:true,shown:2},'a replay is used once and does not count');
@@ -205,4 +205,21 @@ test('the launch count and the pictures: five launches, a repeated status counts
  assert.deepEqual(O.clean('{"shown":99,"stopped":"yes"}'),{shown:5,stopped:false,last:'',replay:false,seen:false},'bad stored values are cleaned');
  for(const s of O.STEPS)for(const l of ['zh','en','ja']){const f=path.join(WEB,'assets','onboarding',O.image(s.image,l));assert.ok(fs.existsSync(f)&&fs.statSync(f).size>1500,s.id+' '+l+' picture');
   assert.ok(O.TEXT[l].steps[s.id][0]&&O.TEXT[l].steps[s.id][1],s.id+' '+l+' words');}
+});
+
+/* The reader's remembered settings are stored under megulit-… names. A key the file only has under an older name is still picked up, and every save
+   also writes the older names, so an older MeguLit that is installed again finds the same settings. */
+test('remembered keys: the new names are written, older names are mirrored, an old-only key is picked up',{skip:!hasEdge&&'Edge not installed',timeout:240000},async()=>{
+ await withReader(async({cdp,launch,uiFile})=>{
+  fs.writeFileSync(uiFile,JSON.stringify({'megulit-run':'"nine"','tome-menu-tab':'tab2','tomoyo-run':'"nine"'}));
+  await launch('pid1|a');
+  assert.equal(await cdp.evaluate(`localStorage.getItem('megulit-run')`),'"nine"');
+  assert.equal(await cdp.evaluate(`localStorage.getItem('megulit-menu-tab')`),'tab2','a key that only exists under the oldest name is picked up');
+  await cdp.evaluate(`localStorage.setItem('megulit-run','"ten"')`);
+  let file={};for(let i=0;i<30&&file['megulit-run']!=='"ten"';i++){await sleep(200);file=JSON.parse(fs.readFileSync(uiFile,'utf8'));}
+  assert.equal(file['megulit-run'],'"ten"');
+  assert.equal(file['tomoyo-run'],'"ten"','the name an older MeguLit reads follows');
+  assert.equal(file['tome-run'],'"ten"');
+  assert.equal(file['megulit-storage-v2'],'1','the file says the new names were written last');
+ });
 });

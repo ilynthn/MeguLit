@@ -38,12 +38,12 @@ module.exports=async ({assert,root,fixture})=>{
  // Acknowledge the CDP step before opening Alt+T; the driver still reports uncaught errors from the page task.
  const calib=t=>({t:Date.parse(t),mark:'calibrate',settle:0,pageTimeoutMs:30000,page:String(()=>{
   setTimeout(()=>{
-   if(!document.querySelector('[data-game-style-sync]'))window.__tomoyoChinese?.toggleGalMenu?.();
+   if(!document.querySelector('[data-game-style-sync]'))window.__megulitChinese?.toggleGalMenu?.();
    setTimeout(()=>{
     const button=document.querySelector('[data-game-style-sync]');
     if(!button||button.disabled)throw Error('calibration button unavailable');
     button.click();
-    setTimeout(()=>{if(document.querySelector('[data-game-style-sync]'))window.__tomoyoChinese?.toggleGalMenu?.();},400);
+    setTimeout(()=>{if(document.querySelector('[data-game-style-sync]'))window.__megulitChinese?.toggleGalMenu?.();},400);
    },200);
   },0);
  })});

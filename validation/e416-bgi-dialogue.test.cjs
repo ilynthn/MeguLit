@@ -35,13 +35,13 @@ test('alignment: per-line measure only where the hook cannot hide the game text;
  const g=read('web/reader/modules/gal.js'),panel=read('web/reader/modules/hook-panel.js');
  assert.match(panel,/document\.body\.classList\.toggle\('megulit-readonly-hook',state\.hookEmbedUnsupported===true&&state\.hookProfile!=='off'\)/);
  assert.match(g,/const perLine=document\.body\.classList\.contains\('megulit-readonly-hook'\)/);
- assert.match(g,/if\(!perLine\)\{sentence\.style\.removeProperty\('--tomoyo-jp-indent'\);sentence\.style\.removeProperty\('--megulit-jp-hang'\);\}/);
- assert.match(g,/if\(perLine\)sentence\.style\.setProperty\('--tomoyo-jp-indent',indent\)/);
+ assert.match(g,/if\(!perLine\)\{sentence\.style\.removeProperty\('--megulit-jp-indent'\);sentence\.style\.removeProperty\('--megulit-jp-hang'\);\}/);
+ assert.match(g,/if\(perLine\)sentence\.style\.setProperty\('--megulit-jp-indent',indent\)/);
  assert.match(g,/if\(perLine\)sentence\.style\.setProperty\('--megulit-jp-hang',hang\)/);
  assert.ok(g.includes("(perLine?/^[「『（“‘〈《【〔［(]$/:/^[「『（“‘〈《【(]$/)"),'the default path keeps the original bracket set');});
 test('blur: only with the opt-in setting; every MeguLit translation layer, revealed by pointer position',()=>{
  const g=read('web/reader/modules/gal.js');
- assert.match(g,/const T=\['\.tomoyo-cn-output','\.megulit-choice-cn'\]/);assert.match(g,/\{filter:blur\(7px\)!important/);
+ assert.match(g,/const T=\['\.megulit-cn-output','\.megulit-choice-cn'\]/);assert.match(g,/\{filter:blur\(7px\)!important/);
  assert.match(g,/document\.addEventListener\('mousemove',e=>\{.*?if\(!document\.documentElement\.classList\.contains\('megulit-translation-blur'\)\)return;/);
  assert.ok(g.includes(",on=T.map(t=>'html.megulit-translation-blur body "),'every rule is scoped to the blur class');});
 test('colour sampling is unchanged (window/screen order as before E416)',()=>{

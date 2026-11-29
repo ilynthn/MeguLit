@@ -4,7 +4,7 @@
 // The picture is copied to config\background.* by the launcher; the effect settings live in localStorage.
 (function installBackground(){
  'use strict';
- const b=window.__tomoyoChinese;if(!b?.v4Request){setTimeout(installBackground,200);return;}if(b.backgroundInstalled)return;b.backgroundInstalled=true;
+ const b=window.__megulitChinese;if(!b?.v4Request){setTimeout(installBackground,200);return;}if(b.backgroundInstalled)return;b.backgroundInstalled=true;
  const KEY='tome-background';
  const defaults={blur:0,dim:35,saturate:100,glass:true,glassBlur:14,glassAlpha:55};
  let cfg={...defaults};try{cfg={...defaults,...JSON.parse(localStorage.getItem(KEY)||'{}')};}catch{}
@@ -60,11 +60,11 @@
   .tome-crop small{color:var(--theme-textSecondary,#999);line-height:1.5;max-width:520px}
   .tome-crop footer{display:flex;justify-content:flex-end;gap:8px}.tome-crop footer button{padding:8px 18px;border-radius:9px;border:1px solid var(--theme-border,#34343b);background:transparent;color:var(--theme-text,#eee);font:inherit;font-weight:600;cursor:pointer}
   .tome-crop footer button[data-ok]{background:var(--theme-primary,#e0495a);border-color:transparent;color:#fff}
-  body.tomoyo-ui-translation #tome-bg{display:none!important}
-  html.tome-has-bg body:not(.tomoyo-ui-translation),html.tome-has-bg body:not(.tomoyo-ui-translation) main.page{background:transparent!important}
-  html.tome-has-bg:has(body:not(.tomoyo-ui-translation)){background:var(--theme-background,#0d0d0f)}
-  html.tome-glass body:not(.tomoyo-ui-translation) .side-nav,html.tome-glass body:not(.tomoyo-ui-translation) .page .card,html.tome-glass body:not(.tomoyo-ui-translation) .tomoyo-cn-dialog{background:color-mix(in srgb,var(--theme-surface,#121218) calc(var(--tome-glass-alpha,.55)*100%),transparent)!important;-webkit-backdrop-filter:blur(var(--tome-glass-blur,14px)) saturate(1.2);backdrop-filter:blur(var(--tome-glass-blur,14px)) saturate(1.2);border-radius:14px}
-  html.tome-glass body:not(.tomoyo-ui-translation) .page .card{padding:8px}
+  body.megulit-ui-translation #tome-bg{display:none!important}
+  html.tome-has-bg body:not(.megulit-ui-translation),html.tome-has-bg body:not(.megulit-ui-translation) main.page{background:transparent!important}
+  html.tome-has-bg:has(body:not(.megulit-ui-translation)){background:var(--theme-background,#0d0d0f)}
+  html.tome-glass body:not(.megulit-ui-translation) .side-nav,html.tome-glass body:not(.megulit-ui-translation) .page .card,html.tome-glass body:not(.megulit-ui-translation) .megulit-cn-dialog{background:color-mix(in srgb,var(--theme-surface,#121218) calc(var(--tome-glass-alpha,.55)*100%),transparent)!important;-webkit-backdrop-filter:blur(var(--tome-glass-blur,14px)) saturate(1.2);backdrop-filter:blur(var(--tome-glass-blur,14px)) saturate(1.2);border-radius:14px}
+  html.tome-glass body:not(.megulit-ui-translation) .page .card{padding:8px}
   .settings-content>.tome-bg-panel{display:none}.settings-content.tome-bg-selected>:not(.tome-bg-panel){display:none!important}.settings-content.tome-bg-selected>.tome-bg-panel{display:block!important}
   /* Same rows as the app's own settings pages: label on the left, control on the right, thin divider between. */
   .tome-bg-menu{display:flex;flex-direction:column;gap:1.1rem}
@@ -80,49 +80,49 @@
   @media(max-width:650px){.tome-bg-menu .setting-row{flex-wrap:wrap}.tome-bg-menu .tome-bg-range{flex-basis:100%}}
   /* In-game menu: the picture is blurred once in its own layer (no backdrop-filter, which re-blurs every frame over
      the whole transparent overlay and made other video stutter); a tint on top sets the panel opacity. */
-  html body.tomoyo-ui-translation .tomoyo-cn-dialog{background:transparent!important;isolation:isolate}
-  .tomoyo-cn-dialog{--tome-p-glass-blur:var(--tome-menu-glass-blur,18px);--tome-p-glass-bright:var(--tome-menu-glass-bright,1);--tome-p-glass-sat:var(--tome-menu-glass-sat,1);--tome-p-alpha:var(--tome-menu-alpha,.62);--tome-p-image:var(--tome-menu-image,none);--tome-p-radius:var(--tome-menu-radius,18px);--tome-p-border:var(--tome-menu-border,.08)}
+  html body.megulit-ui-translation .megulit-cn-dialog{background:transparent!important;isolation:isolate}
+  .megulit-cn-dialog{--tome-p-glass-blur:var(--tome-menu-glass-blur,18px);--tome-p-glass-bright:var(--tome-menu-glass-bright,1);--tome-p-glass-sat:var(--tome-menu-glass-sat,1);--tome-p-alpha:var(--tome-menu-alpha,.62);--tome-p-image:var(--tome-menu-image,none);--tome-p-radius:var(--tome-menu-radius,18px);--tome-p-border:var(--tome-menu-border,.08)}
   .tome-backlog{--tome-p-glass-blur:var(--tome-log-glass-blur,18px);--tome-p-glass-bright:var(--tome-log-glass-bright,1);--tome-p-glass-sat:var(--tome-log-glass-sat,1);--tome-p-alpha:var(--tome-log-alpha,.62);--tome-p-image:var(--tome-log-image,none);--tome-p-radius:var(--tome-log-radius,18px);--tome-p-border:var(--tome-log-border,.08)}
-  .tomoyo-selection-card{--tome-p-glass-blur:var(--tome-card-glass-blur,18px);--tome-p-glass-bright:var(--tome-card-glass-bright,1);--tome-p-glass-sat:var(--tome-card-glass-sat,1);--tome-p-alpha:var(--tome-card-alpha,.62);--tome-p-image:var(--tome-card-image,none);--tome-p-radius:var(--tome-card-radius,18px);--tome-p-border:var(--tome-card-border,.08)}
+  .megulit-selection-card{--tome-p-glass-blur:var(--tome-card-glass-blur,18px);--tome-p-glass-bright:var(--tome-card-glass-bright,1);--tome-p-glass-sat:var(--tome-card-glass-sat,1);--tome-p-alpha:var(--tome-card-alpha,.62);--tome-p-image:var(--tome-card-image,none);--tome-p-radius:var(--tome-card-radius,18px);--tome-p-border:var(--tome-card-border,.08)}
   .tome-menu-bg{--tome-p-picture-limit:${pictureLimit};--tome-p-picture-ink-tint:${pictureInkTint};position:absolute;inset:0;z-index:-1;border-radius:inherit;overflow:hidden;pointer-events:none;background:var(--theme-surface,#121218);opacity:var(--tome-p-alpha,.62)}
   .tome-menu-bg>i{position:absolute;inset:0;background-position:center;background-size:cover;background-image:var(--tome-p-image,none);will-change:transform}
-  ${[['menu','.tomoyo-cn-dialog'],['log','.tome-backlog'],['card','.tomoyo-selection-card']].map(([p,selector])=>
+  ${[['menu','.megulit-cn-dialog'],['log','.tome-backlog'],['card','.megulit-selection-card']].map(([p,selector])=>
    `${selector}{--tome-p-readable-image:var(--tome-${p}-readable-image);--tome-p-picture-peak:var(--tome-${p}-picture-peak);--tome-p-picture-tint:var(--tome-${p}-picture-tint)}`).join('\n')}
-  body:not(.tomoyo-ui-translation) .tome-menu-bg{display:none}
+  body:not(.megulit-ui-translation) .tome-menu-bg{display:none}
   /* The backlog and the lookup card use the same layer as the Alt+T menu, each with its own values. */
-  body.tomoyo-ui-translation .tome-backlog,body.tomoyo-ui-translation .tomoyo-selection-card{background:transparent!important;isolation:isolate}
+  body.megulit-ui-translation .tome-backlog,body.megulit-ui-translation .megulit-selection-card{background:transparent!important;isolation:isolate}
   /* Keep the lookup background in the scroll viewport on the compositor. A scroll listener
      that moves it after scrolling leaves frames where the background travels with the content. */
-  .tomoyo-selection-card>.tome-menu-bg{position:sticky;inset:0 auto auto 0;height:var(--tome-card-viewport-height,0px);margin-bottom:calc(-1 * var(--tome-card-viewport-height,0px))}
+  .megulit-selection-card>.tome-menu-bg{position:sticky;inset:0 auto auto 0;height:var(--tome-card-viewport-height,0px);margin-bottom:calc(-1 * var(--tome-card-viewport-height,0px))}
   /* The backlog fades its children in with an animation that fills forwards, which pinned this layer at opacity 1: the
      log's own panel opacity (26%) showed fully opaque (user, 2026-11-03). The layer keeps its opacity setting instead. */
   .tome-backlog>.tome-menu-bg{animation:none!important}
   /* While the backlog is dragged its page blur (backdrop-filter over MeguLit's own text) is re-run over the whole
      transparent overlay every frame, which made the drag stutter (user, 2026-11-03); it returns on release. */
-  body.tomoyo-ui-translation .tome-backlog.tome-log-dragging{-webkit-backdrop-filter:none!important;backdrop-filter:none!important}
+  body.megulit-ui-translation .tome-backlog.tome-log-dragging{-webkit-backdrop-filter:none!important;backdrop-filter:none!important}
   /* Glass panels show an opaque live picture (below), which covers MeguLit's own text under them: no page blur needed,
      which also removes the backlog's backdrop-filter cost (E148). */
-  html:is([data-tome-log-surface=glass],[data-tome-log-surface=both]) body.tomoyo-ui-translation .tome-backlog{-webkit-backdrop-filter:none!important;backdrop-filter:none!important}
-  body.tomoyo-ui-translation :is(.tomoyo-cn-dialog,.tome-backlog,.tomoyo-selection-card){border-radius:var(--tome-p-radius,18px)!important;border-color:rgba(255,255,255,var(--tome-p-border,.08))!important}
+  html:is([data-tome-log-surface=glass],[data-tome-log-surface=both]) body.megulit-ui-translation .tome-backlog{-webkit-backdrop-filter:none!important;backdrop-filter:none!important}
+  body.megulit-ui-translation :is(.megulit-cn-dialog,.tome-backlog,.megulit-selection-card){border-radius:var(--tome-p-radius,18px)!important;border-color:rgba(255,255,255,var(--tome-p-border,.08))!important}
   /* Per-surface background: picture (default), frosted glass (blurred game frame), both, or plain tint. */
   /* Frosted glass (E148): the bridge reads what is really behind the panels (game, desktop, other windows) and sends a
      small picture; this layer scales, blurs, darkens and positions it on the GPU, like the home page's glass. The tint
      (::after) sets how dark the panel looks. */
   .tome-menu-bg>b{position:absolute;inset:-40px;display:none;background-repeat:no-repeat;filter:blur(var(--tome-p-glass-blur,18px)) brightness(var(--tome-p-glass-bright,1)) saturate(var(--tome-p-glass-sat,1))}
-  html:is([data-tome-menu-surface=glass],[data-tome-menu-surface=both]) .tomoyo-cn-dialog>.tome-menu-bg>b,html:is([data-tome-log-surface=glass],[data-tome-log-surface=both]) .tome-backlog>.tome-menu-bg>b,html:is([data-tome-card-surface=glass],[data-tome-card-surface=both]) .tomoyo-selection-card>.tome-menu-bg>b{display:block}
-  html[data-tome-menu-surface=glass] .tomoyo-cn-dialog>.tome-menu-bg,html[data-tome-menu-surface=both] .tomoyo-cn-dialog>.tome-menu-bg,html[data-tome-log-surface=glass] .tome-backlog>.tome-menu-bg,html[data-tome-log-surface=both] .tome-backlog>.tome-menu-bg,html[data-tome-card-surface=glass] .tomoyo-selection-card>.tome-menu-bg,html[data-tome-card-surface=both] .tomoyo-selection-card>.tome-menu-bg{opacity:1;background:transparent}
-  html[data-tome-menu-surface=glass] .tomoyo-cn-dialog>.tome-menu-bg::after,html[data-tome-menu-surface=both] .tomoyo-cn-dialog>.tome-menu-bg::after,html[data-tome-log-surface=glass] .tome-backlog>.tome-menu-bg::after,html[data-tome-log-surface=both] .tome-backlog>.tome-menu-bg::after,html[data-tome-card-surface=glass] .tomoyo-selection-card>.tome-menu-bg::after,html[data-tome-card-surface=both] .tomoyo-selection-card>.tome-menu-bg::after{content:"";position:absolute;inset:0;background:var(--theme-surface,#121218);opacity:calc(var(--tome-p-alpha,.62) * .6)}
-  html[data-tome-menu-surface=glass] .tomoyo-cn-dialog>.tome-menu-bg>i,html[data-tome-menu-surface=plain] .tomoyo-cn-dialog>.tome-menu-bg>i,html[data-tome-log-surface=glass] .tome-backlog>.tome-menu-bg>i,html[data-tome-log-surface=plain] .tome-backlog>.tome-menu-bg>i,html[data-tome-card-surface=glass] .tomoyo-selection-card>.tome-menu-bg>i,html[data-tome-card-surface=plain] .tomoyo-selection-card>.tome-menu-bg>i{display:none}
-  html[data-tome-menu-surface=both] .tomoyo-cn-dialog>.tome-menu-bg>i,html[data-tome-log-surface=both] .tome-backlog>.tome-menu-bg>i,html[data-tome-card-surface=both] .tomoyo-selection-card>.tome-menu-bg>i{opacity:.55}
+  html:is([data-tome-menu-surface=glass],[data-tome-menu-surface=both]) .megulit-cn-dialog>.tome-menu-bg>b,html:is([data-tome-log-surface=glass],[data-tome-log-surface=both]) .tome-backlog>.tome-menu-bg>b,html:is([data-tome-card-surface=glass],[data-tome-card-surface=both]) .megulit-selection-card>.tome-menu-bg>b{display:block}
+  html[data-tome-menu-surface=glass] .megulit-cn-dialog>.tome-menu-bg,html[data-tome-menu-surface=both] .megulit-cn-dialog>.tome-menu-bg,html[data-tome-log-surface=glass] .tome-backlog>.tome-menu-bg,html[data-tome-log-surface=both] .tome-backlog>.tome-menu-bg,html[data-tome-card-surface=glass] .megulit-selection-card>.tome-menu-bg,html[data-tome-card-surface=both] .megulit-selection-card>.tome-menu-bg{opacity:1;background:transparent}
+  html[data-tome-menu-surface=glass] .megulit-cn-dialog>.tome-menu-bg::after,html[data-tome-menu-surface=both] .megulit-cn-dialog>.tome-menu-bg::after,html[data-tome-log-surface=glass] .tome-backlog>.tome-menu-bg::after,html[data-tome-log-surface=both] .tome-backlog>.tome-menu-bg::after,html[data-tome-card-surface=glass] .megulit-selection-card>.tome-menu-bg::after,html[data-tome-card-surface=both] .megulit-selection-card>.tome-menu-bg::after{content:"";position:absolute;inset:0;background:var(--theme-surface,#121218);opacity:calc(var(--tome-p-alpha,.62) * .6)}
+  html[data-tome-menu-surface=glass] .megulit-cn-dialog>.tome-menu-bg>i,html[data-tome-menu-surface=plain] .megulit-cn-dialog>.tome-menu-bg>i,html[data-tome-log-surface=glass] .tome-backlog>.tome-menu-bg>i,html[data-tome-log-surface=plain] .tome-backlog>.tome-menu-bg>i,html[data-tome-card-surface=glass] .megulit-selection-card>.tome-menu-bg>i,html[data-tome-card-surface=plain] .megulit-selection-card>.tome-menu-bg>i{display:none}
+  html[data-tome-menu-surface=both] .megulit-cn-dialog>.tome-menu-bg>i,html[data-tome-log-surface=both] .tome-backlog>.tome-menu-bg>i,html[data-tome-card-surface=both] .megulit-selection-card>.tome-menu-bg>i{opacity:.55}
   .tome-bg-surfaces{display:flex;flex-direction:column;gap:10px;margin-top:16px}.tome-bg-surfaces>h5{margin:0;font-size:11.5px;font-weight:700;color:var(--theme-textSecondary,#7a7c82)}
   .tome-bg-surfaces .setting-row{display:flex;align-items:center;justify-content:space-between;gap:12px}.tome-bg-surfaces select{min-width:190px}
   /* Home settings page: the same dark rounded select with a chevron as in the Alt+T menu, not the native white box (user, 2026-11-03). */
-  body:not(.tomoyo-ui-translation) .tome-bg-surfaces select{-webkit-appearance:none;appearance:none;min-height:36px;padding:7px 34px 7px 12px;border-radius:10px;border:1px solid color-mix(in srgb,var(--theme-text,#eee) 14%,transparent);background:color-mix(in srgb,var(--theme-surface,#18181b) 78%,transparent) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%23999' stroke-width='2.5' stroke-linecap='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E") no-repeat right 12px center;color:var(--theme-text,#e8e9ec);font:inherit;font-size:13px;cursor:pointer;transition:border-color .15s,box-shadow .15s;outline:none}
-  body:not(.tomoyo-ui-translation) .tome-bg-surfaces select:hover{border-color:color-mix(in srgb,var(--theme-text,#eee) 26%,transparent)}
-  body:not(.tomoyo-ui-translation) .tome-bg-surfaces select:focus-visible{border-color:var(--theme-primary,#e0495a);box-shadow:0 0 0 3px color-mix(in srgb,var(--theme-primary,#e0495a) 22%,transparent)}
-  body:not(.tomoyo-ui-translation) .tome-bg-surfaces select option{background:var(--theme-surface,#18181b);color:var(--theme-text,#e8e9ec)}
+  body:not(.megulit-ui-translation) .tome-bg-surfaces select{-webkit-appearance:none;appearance:none;min-height:36px;padding:7px 34px 7px 12px;border-radius:10px;border:1px solid color-mix(in srgb,var(--theme-text,#eee) 14%,transparent);background:color-mix(in srgb,var(--theme-surface,#18181b) 78%,transparent) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%23999' stroke-width='2.5' stroke-linecap='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E") no-repeat right 12px center;color:var(--theme-text,#e8e9ec);font:inherit;font-size:13px;cursor:pointer;transition:border-color .15s,box-shadow .15s;outline:none}
+  body:not(.megulit-ui-translation) .tome-bg-surfaces select:hover{border-color:color-mix(in srgb,var(--theme-text,#eee) 26%,transparent)}
+  body:not(.megulit-ui-translation) .tome-bg-surfaces select:focus-visible{border-color:var(--theme-primary,#e0495a);box-shadow:0 0 0 3px color-mix(in srgb,var(--theme-primary,#e0495a) 22%,transparent)}
+  body:not(.megulit-ui-translation) .tome-bg-surfaces select option{background:var(--theme-surface,#18181b);color:var(--theme-text,#e8e9ec)}
   .tome-bg-grid .setting-label,.tome-bg-surfaces .setting-label{white-space:nowrap}
-  .tomoyo-cn-dialog .tome-bg-grid{align-items:start}.tomoyo-cn-dialog .tome-bg-grid>.setting-row{display:flex!important;flex-direction:column;align-items:stretch;justify-content:flex-start!important;gap:6px;height:auto!important;min-height:0!important;padding:6px 0!important}.tomoyo-cn-dialog .tome-bg-grid>.setting-row>*{flex:none!important;min-height:0!important}
+  .megulit-cn-dialog .tome-bg-grid{align-items:start}.megulit-cn-dialog .tome-bg-grid>.setting-row{display:flex!important;flex-direction:column;align-items:stretch;justify-content:flex-start!important;gap:6px;height:auto!important;min-height:0!important;padding:6px 0!important}.megulit-cn-dialog .tome-bg-grid>.setting-row>*{flex:none!important;min-height:0!important}
   .tome-game-bg{margin:0 0 22px}.tome-bg-grid{display:grid;grid-template-columns:1fr 1fr;gap:4px 18px}.tome-bg-grid>.setting-row{display:block}.tome-bg-grid .tome-bg-range{display:flex;align-items:center;gap:8px}.tome-bg-grid .tome-bg-range input{flex:1;min-width:0}.tome-game-bg>h4{margin:4px 0;font-size:11.5px;font-weight:700;color:var(--theme-textSecondary,#7a7c82)}
   .tome-bg-panels{display:flex;flex-direction:column;gap:6px;margin-top:12px}.tome-bg-panels>details{border:1px solid rgba(127,127,127,.18);border-radius:10px;padding:0 12px}
   .tome-bg-panels>details>summary{cursor:pointer;padding:8px 0;font-size:12.5px;font-weight:700;list-style:none;display:flex;align-items:center;gap:8px;outline:none}.tome-bg-panels>details>summary::-webkit-details-marker{display:none}
@@ -130,73 +130,73 @@
   .tome-bg-panels>details>.tome-bg-grid{padding-bottom:10px}
   /* Alt+T 外观 page (buildGameLook). Labels 14px in the text colour, hints 12.5px in the picture-aware muted colour, groups
      apart by space and a hairline, value fields beside every slider. */
-  .tomoyo-cn-dialog:not(#q1):not(#q2):not(#q3) .tome-look{container-type:inline-size;display:flex;flex-direction:column;gap:0;margin:0;font-size:14px;line-height:1.5}
-  .tomoyo-cn-dialog:not(#q1):not(#q2):not(#q3) .tome-look [hidden]{display:none!important}
-  .tomoyo-cn-dialog:not(#q1):not(#q2):not(#q3) .tome-look-head{display:flex;flex-direction:column;gap:4px;margin:2px 0 14px}
-  .tomoyo-cn-dialog:not(#q1):not(#q2):not(#q3) .tome-look-head>h4{margin:0!important;font-size:16px!important;font-weight:650!important;color:var(--theme-text,#ece6e0)!important;letter-spacing:.01em}
-  .tomoyo-cn-dialog:not(#q1):not(#q2):not(#q3) .tome-look-head>small,.tomoyo-cn-dialog:not(#q1):not(#q2):not(#q3) .tome-look .tome-bg-hint{display:block;margin:0!important;font-size:12.5px!important;line-height:1.6!important;color:var(--tome-picture-muted,#b9b4c4)!important;text-wrap:pretty}
-  .tomoyo-cn-dialog:not(#q1):not(#q2):not(#q3) .tome-look-preview{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin:2px 0 6px}
-  .tomoyo-cn-dialog:not(#q1):not(#q2):not(#q3) .tome-look-tile{position:relative;height:78px;overflow:hidden;isolation:isolate;border-radius:var(--r,18px);border:1px solid rgba(255,255,255,var(--bd,.08));transition:border-radius .15s ease-out}
-  .tomoyo-cn-dialog:not(#q1):not(#q2):not(#q3) .tome-look-tile>b{position:absolute;inset:-14px;background:radial-gradient(circle at 22% 30%,#f6d39a 0 9%,transparent 30%),linear-gradient(135deg,#5d6fae 0%,#b98aa8 48%,#efb38e 100%)}
-  .tomoyo-cn-dialog:not(#q1):not(#q2):not(#q3) .tome-look-tile>i{position:absolute;inset:0;display:none;background:var(--img,none) center/cover}
-  .tomoyo-cn-dialog:not(#q1):not(#q2):not(#q3) .tome-look-tile>u{position:absolute;inset:0;background:var(--theme-surface,#121218);opacity:var(--a,.62)}
-  .tomoyo-cn-dialog:not(#q1):not(#q2):not(#q3) .tome-look-tile>span{position:absolute;left:10px;top:7px;font-size:12px;font-weight:600;color:var(--theme-text,#ece6e0);opacity:.92}
-  .tomoyo-cn-dialog:not(#q1):not(#q2):not(#q3) .tome-look-tile>em{position:absolute;left:10px;right:8px;bottom:8px;font-style:normal;font-size:12.5px;color:var(--theme-text,#ece6e0);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-  .tomoyo-cn-dialog:not(#q1):not(#q2):not(#q3) .tome-look-tile[data-look-tile=menu]{--r:var(--tome-menu-radius,18px);--bd:var(--tome-menu-border,.08);--a:var(--tome-menu-alpha,.62);--img:var(--tome-menu-image,none);--gb:var(--tome-menu-glass-blur,18px);--gl:var(--tome-menu-glass-bright,1);--gs:var(--tome-menu-glass-sat,1)}
-  html:is(:not([data-tome-menu-surface]),[data-tome-menu-surface=image],[data-tome-menu-surface=both]) .tomoyo-cn-dialog:not(#q1):not(#q2):not(#q3) .tome-look-tile[data-look-tile=menu]>i{display:block}
-  html[data-tome-menu-surface=both] .tomoyo-cn-dialog:not(#q1):not(#q2):not(#q3) .tome-look-tile[data-look-tile=menu]>i{opacity:.55}
-  html:is([data-tome-menu-surface=glass],[data-tome-menu-surface=both]) .tomoyo-cn-dialog:not(#q1):not(#q2):not(#q3) .tome-look-tile[data-look-tile=menu]>b{filter:blur(calc(var(--gb) / 2)) brightness(var(--gl)) saturate(var(--gs))}
-  html:is([data-tome-menu-surface=glass],[data-tome-menu-surface=both]) .tomoyo-cn-dialog:not(#q1):not(#q2):not(#q3) .tome-look-tile[data-look-tile=menu]>u{opacity:calc(var(--a) * .6)}
-.tomoyo-cn-dialog:not(#q1):not(#q2):not(#q3) .tome-look-tile[data-look-tile=log]{--r:var(--tome-log-radius,18px);--bd:var(--tome-log-border,.08);--a:var(--tome-log-alpha,.62);--img:var(--tome-log-image,none);--gb:var(--tome-log-glass-blur,18px);--gl:var(--tome-log-glass-bright,1);--gs:var(--tome-log-glass-sat,1)}
-  html:is(:not([data-tome-log-surface]),[data-tome-log-surface=image],[data-tome-log-surface=both]) .tomoyo-cn-dialog:not(#q1):not(#q2):not(#q3) .tome-look-tile[data-look-tile=log]>i{display:block}
-  html[data-tome-log-surface=both] .tomoyo-cn-dialog:not(#q1):not(#q2):not(#q3) .tome-look-tile[data-look-tile=log]>i{opacity:.55}
-  html:is([data-tome-log-surface=glass],[data-tome-log-surface=both]) .tomoyo-cn-dialog:not(#q1):not(#q2):not(#q3) .tome-look-tile[data-look-tile=log]>b{filter:blur(calc(var(--gb) / 2)) brightness(var(--gl)) saturate(var(--gs))}
-  html:is([data-tome-log-surface=glass],[data-tome-log-surface=both]) .tomoyo-cn-dialog:not(#q1):not(#q2):not(#q3) .tome-look-tile[data-look-tile=log]>u{opacity:calc(var(--a) * .6)}
-.tomoyo-cn-dialog:not(#q1):not(#q2):not(#q3) .tome-look-tile[data-look-tile=card]{--r:var(--tome-card-radius,18px);--bd:var(--tome-card-border,.08);--a:var(--tome-card-alpha,.62);--img:var(--tome-card-image,none);--gb:var(--tome-card-glass-blur,18px);--gl:var(--tome-card-glass-bright,1);--gs:var(--tome-card-glass-sat,1)}
-  html:is(:not([data-tome-card-surface]),[data-tome-card-surface=image],[data-tome-card-surface=both]) .tomoyo-cn-dialog:not(#q1):not(#q2):not(#q3) .tome-look-tile[data-look-tile=card]>i{display:block}
-  html[data-tome-card-surface=both] .tomoyo-cn-dialog:not(#q1):not(#q2):not(#q3) .tome-look-tile[data-look-tile=card]>i{opacity:.55}
-  html:is([data-tome-card-surface=glass],[data-tome-card-surface=both]) .tomoyo-cn-dialog:not(#q1):not(#q2):not(#q3) .tome-look-tile[data-look-tile=card]>b{filter:blur(calc(var(--gb) / 2)) brightness(var(--gl)) saturate(var(--gs))}
-  html:is([data-tome-card-surface=glass],[data-tome-card-surface=both]) .tomoyo-cn-dialog:not(#q1):not(#q2):not(#q3) .tome-look-tile[data-look-tile=card]>u{opacity:calc(var(--a) * .6)}
-  .tomoyo-cn-dialog:not(#q1):not(#q2):not(#q3) .tome-look-group{display:flex;flex-direction:column;gap:2px;padding:18px 0 14px;border-top:1px solid color-mix(in srgb,var(--theme-text,#eee) 9%,transparent)}
-  .tomoyo-cn-dialog:not(#q1):not(#q2):not(#q3) .tome-look-preview+.tomoyo-cn-dialog:not(#q1):not(#q2):not(#q3) .tome-look-group{margin-top:12px}
-  .tomoyo-cn-dialog:not(#q1):not(#q2):not(#q3) .tome-look-title{display:flex;align-items:center;gap:8px;margin:0 0 6px!important;font-size:15px!important;font-weight:650!important;color:var(--theme-text,#ece6e0)!important}
-  .tomoyo-cn-dialog:not(#q1):not(#q2):not(#q3) .tome-look .tome-look-row{display:grid!important;grid-template-columns:minmax(6.5em,9.5em) minmax(0,1fr)!important;align-items:center!important;column-gap:16px!important;min-height:42px!important;height:auto!important;margin:0!important;padding:3px 0!important;border:0!important;background:none!important}
-  .tomoyo-cn-dialog:not(#q1):not(#q2):not(#q3) .tome-look .tome-look-label{font-size:14px;color:var(--theme-text,#ece6e0);white-space:normal;line-height:1.35}
-  .tomoyo-cn-dialog:not(#q1):not(#q2):not(#q3) .tome-look .tome-look-row>.tome-bg-range{display:flex!important;align-items:center;gap:12px;min-width:0;flex:none!important}
-  .tomoyo-cn-dialog:not(#q1):not(#q2):not(#q3) .tome-look .tome-look-row input[type=range]{flex:1 1 auto;min-width:60px;margin:0!important}
-  .tomoyo-cn-dialog:not(#q1):not(#q2):not(#q3) .tome-look .tome-look-num{position:relative;display:inline-flex!important;align-items:center;flex:none;width:76px;height:32px;margin:0!important;padding:0!important;border:0!important;background:none!important;cursor:text}
-  .tomoyo-cn-dialog:not(#q1):not(#q2):not(#q3) .tome-look .tome-look-num>input[type=number]{width:100%!important;min-width:0!important;height:32px!important;min-height:0!important;margin:0!important;padding:0 26px 0 8px!important;border-radius:8px!important;
+  .megulit-cn-dialog:not(#q1):not(#q2):not(#q3) .tome-look{container-type:inline-size;display:flex;flex-direction:column;gap:0;margin:0;font-size:14px;line-height:1.5}
+  .megulit-cn-dialog:not(#q1):not(#q2):not(#q3) .tome-look [hidden]{display:none!important}
+  .megulit-cn-dialog:not(#q1):not(#q2):not(#q3) .tome-look-head{display:flex;flex-direction:column;gap:4px;margin:2px 0 14px}
+  .megulit-cn-dialog:not(#q1):not(#q2):not(#q3) .tome-look-head>h4{margin:0!important;font-size:16px!important;font-weight:650!important;color:var(--theme-text,#ece6e0)!important;letter-spacing:.01em}
+  .megulit-cn-dialog:not(#q1):not(#q2):not(#q3) .tome-look-head>small,.megulit-cn-dialog:not(#q1):not(#q2):not(#q3) .tome-look .tome-bg-hint{display:block;margin:0!important;font-size:12.5px!important;line-height:1.6!important;color:var(--tome-picture-muted,#b9b4c4)!important;text-wrap:pretty}
+  .megulit-cn-dialog:not(#q1):not(#q2):not(#q3) .tome-look-preview{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin:2px 0 6px}
+  .megulit-cn-dialog:not(#q1):not(#q2):not(#q3) .tome-look-tile{position:relative;height:78px;overflow:hidden;isolation:isolate;border-radius:var(--r,18px);border:1px solid rgba(255,255,255,var(--bd,.08));transition:border-radius .15s ease-out}
+  .megulit-cn-dialog:not(#q1):not(#q2):not(#q3) .tome-look-tile>b{position:absolute;inset:-14px;background:radial-gradient(circle at 22% 30%,#f6d39a 0 9%,transparent 30%),linear-gradient(135deg,#5d6fae 0%,#b98aa8 48%,#efb38e 100%)}
+  .megulit-cn-dialog:not(#q1):not(#q2):not(#q3) .tome-look-tile>i{position:absolute;inset:0;display:none;background:var(--img,none) center/cover}
+  .megulit-cn-dialog:not(#q1):not(#q2):not(#q3) .tome-look-tile>u{position:absolute;inset:0;background:var(--theme-surface,#121218);opacity:var(--a,.62)}
+  .megulit-cn-dialog:not(#q1):not(#q2):not(#q3) .tome-look-tile>span{position:absolute;left:10px;top:7px;font-size:12px;font-weight:600;color:var(--theme-text,#ece6e0);opacity:.92}
+  .megulit-cn-dialog:not(#q1):not(#q2):not(#q3) .tome-look-tile>em{position:absolute;left:10px;right:8px;bottom:8px;font-style:normal;font-size:12.5px;color:var(--theme-text,#ece6e0);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .megulit-cn-dialog:not(#q1):not(#q2):not(#q3) .tome-look-tile[data-look-tile=menu]{--r:var(--tome-menu-radius,18px);--bd:var(--tome-menu-border,.08);--a:var(--tome-menu-alpha,.62);--img:var(--tome-menu-image,none);--gb:var(--tome-menu-glass-blur,18px);--gl:var(--tome-menu-glass-bright,1);--gs:var(--tome-menu-glass-sat,1)}
+  html:is(:not([data-tome-menu-surface]),[data-tome-menu-surface=image],[data-tome-menu-surface=both]) .megulit-cn-dialog:not(#q1):not(#q2):not(#q3) .tome-look-tile[data-look-tile=menu]>i{display:block}
+  html[data-tome-menu-surface=both] .megulit-cn-dialog:not(#q1):not(#q2):not(#q3) .tome-look-tile[data-look-tile=menu]>i{opacity:.55}
+  html:is([data-tome-menu-surface=glass],[data-tome-menu-surface=both]) .megulit-cn-dialog:not(#q1):not(#q2):not(#q3) .tome-look-tile[data-look-tile=menu]>b{filter:blur(calc(var(--gb) / 2)) brightness(var(--gl)) saturate(var(--gs))}
+  html:is([data-tome-menu-surface=glass],[data-tome-menu-surface=both]) .megulit-cn-dialog:not(#q1):not(#q2):not(#q3) .tome-look-tile[data-look-tile=menu]>u{opacity:calc(var(--a) * .6)}
+.megulit-cn-dialog:not(#q1):not(#q2):not(#q3) .tome-look-tile[data-look-tile=log]{--r:var(--tome-log-radius,18px);--bd:var(--tome-log-border,.08);--a:var(--tome-log-alpha,.62);--img:var(--tome-log-image,none);--gb:var(--tome-log-glass-blur,18px);--gl:var(--tome-log-glass-bright,1);--gs:var(--tome-log-glass-sat,1)}
+  html:is(:not([data-tome-log-surface]),[data-tome-log-surface=image],[data-tome-log-surface=both]) .megulit-cn-dialog:not(#q1):not(#q2):not(#q3) .tome-look-tile[data-look-tile=log]>i{display:block}
+  html[data-tome-log-surface=both] .megulit-cn-dialog:not(#q1):not(#q2):not(#q3) .tome-look-tile[data-look-tile=log]>i{opacity:.55}
+  html:is([data-tome-log-surface=glass],[data-tome-log-surface=both]) .megulit-cn-dialog:not(#q1):not(#q2):not(#q3) .tome-look-tile[data-look-tile=log]>b{filter:blur(calc(var(--gb) / 2)) brightness(var(--gl)) saturate(var(--gs))}
+  html:is([data-tome-log-surface=glass],[data-tome-log-surface=both]) .megulit-cn-dialog:not(#q1):not(#q2):not(#q3) .tome-look-tile[data-look-tile=log]>u{opacity:calc(var(--a) * .6)}
+.megulit-cn-dialog:not(#q1):not(#q2):not(#q3) .tome-look-tile[data-look-tile=card]{--r:var(--tome-card-radius,18px);--bd:var(--tome-card-border,.08);--a:var(--tome-card-alpha,.62);--img:var(--tome-card-image,none);--gb:var(--tome-card-glass-blur,18px);--gl:var(--tome-card-glass-bright,1);--gs:var(--tome-card-glass-sat,1)}
+  html:is(:not([data-tome-card-surface]),[data-tome-card-surface=image],[data-tome-card-surface=both]) .megulit-cn-dialog:not(#q1):not(#q2):not(#q3) .tome-look-tile[data-look-tile=card]>i{display:block}
+  html[data-tome-card-surface=both] .megulit-cn-dialog:not(#q1):not(#q2):not(#q3) .tome-look-tile[data-look-tile=card]>i{opacity:.55}
+  html:is([data-tome-card-surface=glass],[data-tome-card-surface=both]) .megulit-cn-dialog:not(#q1):not(#q2):not(#q3) .tome-look-tile[data-look-tile=card]>b{filter:blur(calc(var(--gb) / 2)) brightness(var(--gl)) saturate(var(--gs))}
+  html:is([data-tome-card-surface=glass],[data-tome-card-surface=both]) .megulit-cn-dialog:not(#q1):not(#q2):not(#q3) .tome-look-tile[data-look-tile=card]>u{opacity:calc(var(--a) * .6)}
+  .megulit-cn-dialog:not(#q1):not(#q2):not(#q3) .tome-look-group{display:flex;flex-direction:column;gap:2px;padding:18px 0 14px;border-top:1px solid color-mix(in srgb,var(--theme-text,#eee) 9%,transparent)}
+  .megulit-cn-dialog:not(#q1):not(#q2):not(#q3) .tome-look-preview+.megulit-cn-dialog:not(#q1):not(#q2):not(#q3) .tome-look-group{margin-top:12px}
+  .megulit-cn-dialog:not(#q1):not(#q2):not(#q3) .tome-look-title{display:flex;align-items:center;gap:8px;margin:0 0 6px!important;font-size:15px!important;font-weight:650!important;color:var(--theme-text,#ece6e0)!important}
+  .megulit-cn-dialog:not(#q1):not(#q2):not(#q3) .tome-look .tome-look-row{display:grid!important;grid-template-columns:minmax(6.5em,9.5em) minmax(0,1fr)!important;align-items:center!important;column-gap:16px!important;min-height:42px!important;height:auto!important;margin:0!important;padding:3px 0!important;border:0!important;background:none!important}
+  .megulit-cn-dialog:not(#q1):not(#q2):not(#q3) .tome-look .tome-look-label{font-size:14px;color:var(--theme-text,#ece6e0);white-space:normal;line-height:1.35}
+  .megulit-cn-dialog:not(#q1):not(#q2):not(#q3) .tome-look .tome-look-row>.tome-bg-range{display:flex!important;align-items:center;gap:12px;min-width:0;flex:none!important}
+  .megulit-cn-dialog:not(#q1):not(#q2):not(#q3) .tome-look .tome-look-row input[type=range]{flex:1 1 auto;min-width:60px;margin:0!important}
+  .megulit-cn-dialog:not(#q1):not(#q2):not(#q3) .tome-look .tome-look-num{position:relative;display:inline-flex!important;align-items:center;flex:none;width:76px;height:32px;margin:0!important;padding:0!important;border:0!important;background:none!important;cursor:text}
+  .megulit-cn-dialog:not(#q1):not(#q2):not(#q3) .tome-look .tome-look-num>input[type=number]{width:100%!important;min-width:0!important;height:32px!important;min-height:0!important;margin:0!important;padding:0 26px 0 8px!important;border-radius:8px!important;
    border:1px solid color-mix(in srgb,var(--theme-text,#eee) 14%,transparent)!important;background:color-mix(in srgb,var(--theme-text,#eee) 6%,transparent)!important;color:var(--theme-text,#ece6e0)!important;
    font:inherit!important;font-size:13.5px!important;font-variant-numeric:tabular-nums;text-align:right!important;box-shadow:none!important;transition:border-color .15s,background-color .15s}
-  .tomoyo-cn-dialog:not(#q1):not(#q2):not(#q3) .tome-look .tome-look-num>input[type=number]:hover{border-color:color-mix(in srgb,var(--theme-text,#eee) 26%,transparent)!important}
-  .tomoyo-cn-dialog:not(#q1):not(#q2):not(#q3) .tome-look .tome-look-num>input[type=number]:focus{outline:none;border-color:var(--menu-accent,#e0495a)!important;background:color-mix(in srgb,var(--menu-accent,#e0495a) 10%,transparent)!important}
-  .tomoyo-cn-dialog:not(#q1):not(#q2):not(#q3) .tome-look .tome-look-num>span{position:absolute;right:8px;font-size:12px;color:var(--tome-picture-muted,#b9b4c4);pointer-events:none}
-  .tomoyo-cn-dialog:not(#q1):not(#q2):not(#q3) .tome-look .tome-look-chips{--mg-seg-cols:2;margin:0!important}
-  @container (min-width:560px){.tomoyo-cn-dialog:not(#q1):not(#q2):not(#q3) .tome-look .tome-look-chips{--mg-seg-cols:4}}
-  .tomoyo-cn-dialog:not(#q1):not(#q2):not(#q3) .tome-look .tome-look-chips>button{font-size:13px!important}
-  .tomoyo-cn-dialog:not(#q1):not(#q2):not(#q3) .tome-look .tome-look-more{margin:6px 0 0!important;padding:0!important;border:0!important;background:none!important}
-  .tomoyo-cn-dialog:not(#q1):not(#q2):not(#q3) .tome-look .tome-look-more>summary{display:inline-flex!important;margin:0!important;align-items:center;gap:8px;min-height:32px!important;padding:4px 0!important;font-size:13px!important;font-weight:600;color:var(--tome-picture-muted,#b9b4c4)!important;list-style:none;cursor:pointer;background:none!important;border:0!important}
-  .tomoyo-cn-dialog:not(#q1):not(#q2):not(#q3) .tome-look .tome-look-more>summary::-webkit-details-marker{display:none}
-  .tomoyo-cn-dialog:not(#q1):not(#q2):not(#q3) .tome-look .tome-look-more>summary::after{content:"";width:6px;height:6px;border-right:1.5px solid currentColor;border-bottom:1.5px solid currentColor;transform:translateY(-2px) rotate(45deg);transition:transform .15s}
-  .tomoyo-cn-dialog:not(#q1):not(#q2):not(#q3) .tome-look .tome-look-more[open]>summary::after{transform:translateY(1px) rotate(-135deg)}
-  .tomoyo-cn-dialog:not(#q1):not(#q2):not(#q3) .tome-look .tome-look-more>summary:hover{color:var(--theme-text,#ece6e0)!important}
-  .tomoyo-cn-dialog:not(#q1):not(#q2):not(#q3) .tome-look .tome-look-more[open]{padding-bottom:4px!important}
-  .tomoyo-cn-dialog:not(#q1):not(#q2):not(#q3) .tome-look .tome-look-cap{margin:10px 0 2px;font-size:12.5px;font-weight:600;color:var(--tome-picture-muted,#b9b4c4)}
-  .tomoyo-cn-dialog:not(#q1):not(#q2):not(#q3) .tome-look-choice>small{margin:0 0 10px!important}
-  .tomoyo-cn-dialog:not(#q1):not(#q2):not(#q3) .tome-look-choice{margin-top:14px}
-  .tomoyo-cn-dialog:not(#q1):not(#q2):not(#q3) .tome-look-choice-sample{position:relative;height:96px;margin:0 0 6px;border-radius:2px;overflow:hidden;background:radial-gradient(circle at 80% 20%,#f6d39a55 0 8%,transparent 30%),linear-gradient(135deg,#46557f 0%,#7d6487 55%,#b98a7c 100%)}
-  .tomoyo-cn-dialog:not(#q1):not(#q2):not(#q3) .tome-look-choice-line{position:absolute;left:50%;top:38%;transform:translateX(-50%);font:22px/1 "Yu Gothic","Meiryo",sans-serif;white-space:nowrap}
-  .tomoyo-cn-dialog:not(#q1):not(#q2):not(#q3) .tome-look-choice-game{color:#fff;text-shadow:0 1px 2px #000a}
-  .tomoyo-cn-dialog:not(#q1):not(#q2):not(#q3) .tome-look-choice-over{position:absolute;left:0;top:0;color:transparent;translate:var(--mg-choice-ruby-x,0px) var(--mg-choice-ruby-y,0px)}
-  .tomoyo-cn-dialog:not(#q1):not(#q2):not(#q3) .tome-look-choice-over rt{font-size:calc(.5em * var(--mg-choice-ruby-scale,1));font-family:var(--mg-choice-ruby-font,inherit);line-height:1;color:var(--tomoyo-gal-color,#fffaf2);text-shadow:0 0 2px #000,0 0 1px #000}
-  .tomoyo-cn-dialog:not(#q1):not(#q2):not(#q3) .tome-look-choice-cn{position:absolute;top:calc(100% + .1em);left:50%;transform:translateX(-50%);translate:var(--mg-choice-cn-x,0px) var(--mg-choice-cn-y,0px);white-space:nowrap;font-size:calc(17.6px * var(--mg-choice-cn-scale,1));line-height:1.2;
-   font-family:var(--mg-choice-cn-font,inherit);color:var(--mg-choice-cn-color,var(--tomoyo-translation-color,#ffe9a8));text-shadow:0 0 3px #000,0 0 2px #000,0 0 1px #000}
-  .tomoyo-cn-dialog:not(#q1):not(#q2):not(#q3) .tome-look .tome-look-colour{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
-  .tomoyo-cn-dialog:not(#q1):not(#q2):not(#q3) .tome-look .tome-look-follow{font-size:12.5px!important}
-  .tomoyo-cn-dialog:not(#q1):not(#q2):not(#q3) .tome-look .tome-look-follow[aria-pressed=true]{color:var(--theme-text,#ece6e0)!important;border-color:color-mix(in srgb,var(--menu-accent,#e0495a) 55%,transparent)!important}
-  .tomoyo-cn-dialog:not(#q1):not(#q2):not(#q3) .tome-look .tome-look-row>select{width:100%;min-width:0}
-  @container (max-width:320px){.tomoyo-cn-dialog:not(#q1):not(#q2):not(#q3) .tome-look .tome-look-row{grid-template-columns:minmax(0,1fr)!important;row-gap:4px!important;padding:6px 0!important}.tomoyo-cn-dialog:not(#q1):not(#q2):not(#q3) .tome-look-preview{grid-template-columns:minmax(0,1fr)}.tomoyo-cn-dialog:not(#q1):not(#q2):not(#q3) .tome-look-tile{height:56px}}
-  @media (prefers-reduced-motion:reduce){.tomoyo-cn-dialog:not(#q1):not(#q2):not(#q3) .tome-look *{transition:none!important}}`;
+  .megulit-cn-dialog:not(#q1):not(#q2):not(#q3) .tome-look .tome-look-num>input[type=number]:hover{border-color:color-mix(in srgb,var(--theme-text,#eee) 26%,transparent)!important}
+  .megulit-cn-dialog:not(#q1):not(#q2):not(#q3) .tome-look .tome-look-num>input[type=number]:focus{outline:none;border-color:var(--menu-accent,#e0495a)!important;background:color-mix(in srgb,var(--menu-accent,#e0495a) 10%,transparent)!important}
+  .megulit-cn-dialog:not(#q1):not(#q2):not(#q3) .tome-look .tome-look-num>span{position:absolute;right:8px;font-size:12px;color:var(--tome-picture-muted,#b9b4c4);pointer-events:none}
+  .megulit-cn-dialog:not(#q1):not(#q2):not(#q3) .tome-look .tome-look-chips{--mg-seg-cols:2;margin:0!important}
+  @container (min-width:560px){.megulit-cn-dialog:not(#q1):not(#q2):not(#q3) .tome-look .tome-look-chips{--mg-seg-cols:4}}
+  .megulit-cn-dialog:not(#q1):not(#q2):not(#q3) .tome-look .tome-look-chips>button{font-size:13px!important}
+  .megulit-cn-dialog:not(#q1):not(#q2):not(#q3) .tome-look .tome-look-more{margin:6px 0 0!important;padding:0!important;border:0!important;background:none!important}
+  .megulit-cn-dialog:not(#q1):not(#q2):not(#q3) .tome-look .tome-look-more>summary{display:inline-flex!important;margin:0!important;align-items:center;gap:8px;min-height:32px!important;padding:4px 0!important;font-size:13px!important;font-weight:600;color:var(--tome-picture-muted,#b9b4c4)!important;list-style:none;cursor:pointer;background:none!important;border:0!important}
+  .megulit-cn-dialog:not(#q1):not(#q2):not(#q3) .tome-look .tome-look-more>summary::-webkit-details-marker{display:none}
+  .megulit-cn-dialog:not(#q1):not(#q2):not(#q3) .tome-look .tome-look-more>summary::after{content:"";width:6px;height:6px;border-right:1.5px solid currentColor;border-bottom:1.5px solid currentColor;transform:translateY(-2px) rotate(45deg);transition:transform .15s}
+  .megulit-cn-dialog:not(#q1):not(#q2):not(#q3) .tome-look .tome-look-more[open]>summary::after{transform:translateY(1px) rotate(-135deg)}
+  .megulit-cn-dialog:not(#q1):not(#q2):not(#q3) .tome-look .tome-look-more>summary:hover{color:var(--theme-text,#ece6e0)!important}
+  .megulit-cn-dialog:not(#q1):not(#q2):not(#q3) .tome-look .tome-look-more[open]{padding-bottom:4px!important}
+  .megulit-cn-dialog:not(#q1):not(#q2):not(#q3) .tome-look .tome-look-cap{margin:10px 0 2px;font-size:12.5px;font-weight:600;color:var(--tome-picture-muted,#b9b4c4)}
+  .megulit-cn-dialog:not(#q1):not(#q2):not(#q3) .tome-look-choice>small{margin:0 0 10px!important}
+  .megulit-cn-dialog:not(#q1):not(#q2):not(#q3) .tome-look-choice{margin-top:14px}
+  .megulit-cn-dialog:not(#q1):not(#q2):not(#q3) .tome-look-choice-sample{position:relative;height:96px;margin:0 0 6px;border-radius:2px;overflow:hidden;background:radial-gradient(circle at 80% 20%,#f6d39a55 0 8%,transparent 30%),linear-gradient(135deg,#46557f 0%,#7d6487 55%,#b98a7c 100%)}
+  .megulit-cn-dialog:not(#q1):not(#q2):not(#q3) .tome-look-choice-line{position:absolute;left:50%;top:38%;transform:translateX(-50%);font:22px/1 "Yu Gothic","Meiryo",sans-serif;white-space:nowrap}
+  .megulit-cn-dialog:not(#q1):not(#q2):not(#q3) .tome-look-choice-game{color:#fff;text-shadow:0 1px 2px #000a}
+  .megulit-cn-dialog:not(#q1):not(#q2):not(#q3) .tome-look-choice-over{position:absolute;left:0;top:0;color:transparent;translate:var(--mg-choice-ruby-x,0px) var(--mg-choice-ruby-y,0px)}
+  .megulit-cn-dialog:not(#q1):not(#q2):not(#q3) .tome-look-choice-over rt{font-size:calc(.5em * var(--mg-choice-ruby-scale,1));font-family:var(--mg-choice-ruby-font,inherit);line-height:1;color:var(--megulit-gal-color,#fffaf2);text-shadow:0 0 2px #000,0 0 1px #000}
+  .megulit-cn-dialog:not(#q1):not(#q2):not(#q3) .tome-look-choice-cn{position:absolute;top:calc(100% + .1em);left:50%;transform:translateX(-50%);translate:var(--mg-choice-cn-x,0px) var(--mg-choice-cn-y,0px);white-space:nowrap;font-size:calc(17.6px * var(--mg-choice-cn-scale,1));line-height:1.2;
+   font-family:var(--mg-choice-cn-font,inherit);color:var(--mg-choice-cn-color,var(--megulit-translation-color,#ffe9a8));text-shadow:0 0 3px #000,0 0 2px #000,0 0 1px #000}
+  .megulit-cn-dialog:not(#q1):not(#q2):not(#q3) .tome-look .tome-look-colour{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+  .megulit-cn-dialog:not(#q1):not(#q2):not(#q3) .tome-look .tome-look-follow{font-size:12.5px!important}
+  .megulit-cn-dialog:not(#q1):not(#q2):not(#q3) .tome-look .tome-look-follow[aria-pressed=true]{color:var(--theme-text,#ece6e0)!important;border-color:color-mix(in srgb,var(--menu-accent,#e0495a) 55%,transparent)!important}
+  .megulit-cn-dialog:not(#q1):not(#q2):not(#q3) .tome-look .tome-look-row>select{width:100%;min-width:0}
+  @container (max-width:320px){.megulit-cn-dialog:not(#q1):not(#q2):not(#q3) .tome-look .tome-look-row{grid-template-columns:minmax(0,1fr)!important;row-gap:4px!important;padding:6px 0!important}.megulit-cn-dialog:not(#q1):not(#q2):not(#q3) .tome-look-preview{grid-template-columns:minmax(0,1fr)}.megulit-cn-dialog:not(#q1):not(#q2):not(#q3) .tome-look-tile{height:56px}}
+  @media (prefers-reduced-motion:reduce){.megulit-cn-dialog:not(#q1):not(#q2):not(#q3) .tome-look *{transition:none!important}}`;
  document.head.append(style);document.body.prepend(layer);
 
  // Visible area of the home picture (user, 2026-11-02): crop = {x,y,zoom}. x/y are background-position percentages and
@@ -499,7 +499,7 @@
   const font=(k,options,follow)=>{const row=label(el('div','setting-row tome-look-row'),'cFont'),select=el('select','tome-look-select');select.dataset.choiceKey=k;
    select.add(new Option('',''));select.options[0].dataset.bgCopy=follow;for(const [id,family] of options)select.add(new Option(family,id));
    select.onchange=()=>setChoice({[k]:select.value});row.append(select);return row;};
-  const fonts=window.TomoyoGameStyle?.fontOptions||{},more=el('details','tome-look-more');more.append(copy('summary','','more'));
+  const fonts=window.MeguLitGameStyle?.fontOptions||{},more=el('details','tome-look-more');more.append(copy('summary','','more'));
   if(kind==='cn'){
    const colour=el('div','setting-row tome-look-row');label(colour,'cColor');const cbox=el('div','tome-look-colour'),picker=el('input'),follow=copy('button','tome-look-follow','cFollowColor');
    picker.type='color';picker.dataset.choiceKey='choiceCnColor';picker.oninput=()=>setChoice({choiceCnColor:picker.value});follow.type='button';follow.dataset.choiceFollow='';follow.onclick=()=>setChoice({choiceCnColor:''});
@@ -518,7 +518,7 @@
   const ruby=dialog.querySelector('[data-menu-category=text] [name=galRubyFont]')?.closest('details');if(ruby&&!ruby.querySelector('[data-look-group=choice-ruby]'))ruby.append(buildChoiceGroup('ruby'));
   if(dialog.querySelector('.tome-look-choice'))refreshChoice();
  }
- function refreshChoice(){const p=choicePrefs(),G=window.TomoyoGameStyle,num=(v,d)=>Number.isFinite(Number(v))?Number(v):d;
+ function refreshChoice(){const p=choicePrefs(),G=window.MeguLitGameStyle,num=(v,d)=>Number.isFinite(Number(v))?Number(v):d;
   for(const group of document.querySelectorAll('.tome-look-choice')){
    for(const node of group.querySelectorAll('[data-bg-copy]')){const text=t(node.dataset.bgCopy);if(node.textContent!==text)node.textContent=text;}
    for(const input of group.querySelectorAll('input[data-choice-key],select[data-choice-key]')){if(document.activeElement===input)continue;const k=input.dataset.choiceKey;
@@ -549,8 +549,8 @@
  function saveGame(){try{localStorage.setItem(GAME_KEY,JSON.stringify(gcfg));}catch{}paint();refreshGameMenu();}
  b.backgroundPanel=()=>{const host=document.createElement('div');buildMenu(host);return host.firstElementChild;};
  // Runs as soon as the settings page or menu appears (the 600 ms timer alone made the 主页背景 tab pop in late).
- const tick=()=>{for(const old of document.querySelectorAll('.tomoyo-cn-dialog .tome-bg-menu:not(.tome-game-bg)'))old.remove();
-  const dialog=document.querySelector('.tomoyo-cn-dialog[open]');
+ const tick=()=>{for(const old of document.querySelectorAll('.megulit-cn-dialog .tome-bg-menu:not(.tome-game-bg)'))old.remove();
+  const dialog=document.querySelector('.megulit-cn-dialog[open]');
   if(dialog){if(!dialog.querySelector(':scope>.tome-menu-bg')){const layer=document.createElement('div');layer.className='tome-menu-bg';layer.setAttribute('aria-hidden',
    'true');layer.append(document.createElement('b'),document.createElement('i'));dialog.prepend(layer);}
    const misc=dialog.querySelector('[data-menu-category=misc]');if(misc&&!misc.querySelector('.tome-game-bg'))buildGameMenu(misc,true);
@@ -560,7 +560,7 @@
    mountChoiceGroups(dialog);}
   const page=document.querySelector('.settings-page'),content=page?.querySelector('.settings-content'),nav=page?.querySelector('.settings-tabs');if(!content||!nav)return;
   let tab=nav.querySelector('[data-tome-bg-tab]');if(!tab){tab=document.createElement('button');tab.type='button';tab.dataset.tomeBgTab='';tab.dataset.noI18n='';
-   tab.className=nav.querySelector('button')?.className||'';tab.classList.remove('active');tab.onclick=()=>{content.classList.remove('tome-about-selected','tomoyo-learning-selected');
+   tab.className=nav.querySelector('button')?.className||'';tab.classList.remove('active');tab.onclick=()=>{content.classList.remove('tome-about-selected','megulit-learning-selected');
    nav.classList.remove('tome-about-selected');content.classList.add('tome-bg-selected');tab.classList.add('active');if(!content.querySelector(':scope>.tome-bg-panel')){
    const panel=document.createElement('section');panel.className='tome-bg-panel';panel.append(b.backgroundPanel());content.append(panel);}};nav.append(tab);nav.addEventListener('click',
    e=>{if(e.target.closest('button')&&!e.target.closest('[data-tome-bg-tab]')){content.classList.remove('tome-bg-selected');tab.classList.remove('active');}});}
@@ -568,22 +568,22 @@
  };(window.__megulitReaderIntervals?.set||setInterval)(tick,600);let tickQueued=false;new MutationObserver(()=>{if(tickQueued)return;tickQueued=true;setTimeout(()=>{tickQueued=false;tick();},0);}).observe(document.body,
   {childList:true,subtree:true});
 
- function menuLayer(dialog){if(dialog?.classList?.contains('tomoyo-cn-dialog')&&!dialog.querySelector(':scope>.tome-menu-bg')){const layer=document.createElement('div');
+ function menuLayer(dialog){if(dialog?.classList?.contains('megulit-cn-dialog')&&!dialog.querySelector(':scope>.tome-menu-bg')){const layer=document.createElement('div');
   layer.className='tome-menu-bg';layer.setAttribute('aria-hidden','true');layer.append(document.createElement('b'),document.createElement('i'));dialog.prepend(layer);
   }}
  // Added when the menu is shown, before its first frame (a timer used to add it up to 0.6 s later).
  for(const name of ['show','showModal']){const original=HTMLDialogElement.prototype[name];HTMLDialogElement.prototype[name]=function(){menuLayer(this);const result=original.apply(this,
-  arguments);/* 2026-11-19 (user: a focus ring sat on the menu's close button as soon as Alt+T opened it): opening is not keyboard navigation. The first focus goes to the panel itself, which draws no ring; Tab then walks the controls with MeguLit's own :focus-visible ring, a mouse click never shows one */if(this.classList.contains('tomoyo-cn-dialog')){const panel=this;let frames=0;/* the panel cannot take focus before its first frame: tried again for a moment, until it has it or the player has moved on */const grab=()=>{try{if(!panel.isConnected||!panel.open||document.activeElement===panel)return;const a=document.activeElement;if(a&&a!==document.body&&!panel.contains(a))return;if(!panel.hasAttribute('tabindex'))panel.tabIndex=-1;panel.focus({preventScroll:true});if(document.activeElement!==panel&&++frames<40)requestAnimationFrame(grab);}catch{}};grab();}requestAnimationFrame(()=>glassReport());return result;};}
- function warmLookupGlass(panel){if(!panel.matches('.tomoyo-selection-card')||!['glass','both'].includes(document.documentElement.dataset.tomeCardSurface))return;
+  arguments);/* 2026-11-19 (user: a focus ring sat on the menu's close button as soon as Alt+T opened it): opening is not keyboard navigation. The first focus goes to the panel itself, which draws no ring; Tab then walks the controls with MeguLit's own :focus-visible ring, a mouse click never shows one */if(this.classList.contains('megulit-cn-dialog')){const panel=this;let frames=0;/* the panel cannot take focus before its first frame: tried again for a moment, until it has it or the player has moved on */const grab=()=>{try{if(!panel.isConnected||!panel.open||document.activeElement===panel)return;const a=document.activeElement;if(a&&a!==document.body&&!panel.contains(a))return;if(!panel.hasAttribute('tabindex'))panel.tabIndex=-1;panel.focus({preventScroll:true});if(document.activeElement!==panel&&++frames<40)requestAnimationFrame(grab);}catch{}};grab();}requestAnimationFrame(()=>glassReport());return result;};}
+ function warmLookupGlass(panel){if(!panel.matches('.megulit-selection-card')||!['glass','both'].includes(document.documentElement.dataset.tomeCardSurface))return;
   panel.dataset.glassPending='';panel.style.visibility='hidden';setTimeout(()=>revealLookupGlass(panel),350);}
  function revealLookupGlass(panel){if(!panel.hasAttribute('data-glass-pending'))return;panel.removeAttribute('data-glass-pending');panel.style.visibility='';cardEntrance(panel);
-  window.__tomoyoHitRegionsRefresh?.(true);}
+  window.__megulitHitRegionsRefresh?.(true);}
  function cardEntrance(panel){if(panel.__tomeMoved||matchMedia('(prefers-reduced-motion: reduce)').matches||!panel.animate)return;try{panel.__tomeEntrance=panel.animate([
   {filter:'opacity(0)'},{filter:'opacity(1)'}],{duration:180,easing:'cubic-bezier(.2,.8,.2,1)'});}catch{}}
  // Backlog panel and lookup card are appended to body: give each the same background layer as soon as it appears.
- const panels=()=>{for(const n of document.querySelectorAll('body>.tome-backlog,body>.tomoyo-selection-card'))if(!n.querySelector(':scope>.tome-menu-bg')){const l=document.createElement('div');
+ const panels=()=>{for(const n of document.querySelectorAll('body>.tome-backlog,body>.megulit-selection-card'))if(!n.querySelector(':scope>.tome-menu-bg')){const l=document.createElement('div');
   l.className='tome-menu-bg';l.setAttribute('aria-hidden','true');l.append(document.createElement('b'),document.createElement('i'));n.prepend(l);
-  if(n.matches('.tomoyo-selection-card')){
+  if(n.matches('.megulit-selection-card')){
    const fit=()=>{const height=n.clientHeight+'px';if(l.style.getPropertyValue('--tome-card-viewport-height')!==height)l.style.setProperty('--tome-card-viewport-height',height);};
    const size=new ResizeObserver(fit);size.observe(n);fit();
    warmLookupGlass(n);
@@ -597,11 +597,11 @@
  // Reported every animation frame while one is open (dragging and the open/close animations move it by transform).
  let glassKey='',glassFrame=0;const glassHeld=new WeakMap();
  /* during a drag or resize the panel list cannot change: kept instead of a selector query every frame and every picture */
- let glassLive=null;const glassPanels=()=>glassLive&&glassLive.every(l=>l.isConnected&&l.parentElement?.matches('.tomoyo-menu-resizing,.tome-menu-dragging,[data-lookup-drag]'))?glassLive:(glassLive=null,glassQuery());
- const glassQuery=()=>[...document.querySelectorAll('.tomoyo-cn-dialog[open]>.tome-menu-bg,.tomoyo-cn-dialog[data-leaving]>.tome-menu-bg,.tome-backlog[data-open]>.tome-menu-bg,.tome-backlog[data-leaving]>.tome-menu-bg,body>.tomoyo-selection-card>.tome-menu-bg')].filter(l=>{
-  const k=l.parentElement.matches('.tomoyo-cn-dialog')?'menu':l.parentElement.matches('.tome-backlog')?'log':'card';return ['glass','both'].includes(document.documentElement.dataset['tome'+k[0].toUpperCase()+k.slice(1)+'Surface']);
+ let glassLive=null;const glassPanels=()=>glassLive&&glassLive.every(l=>l.isConnected&&l.parentElement?.matches('.megulit-menu-resizing,.tome-menu-dragging,[data-lookup-drag]'))?glassLive:(glassLive=null,glassQuery());
+ const glassQuery=()=>[...document.querySelectorAll('.megulit-cn-dialog[open]>.tome-menu-bg,.megulit-cn-dialog[data-leaving]>.tome-menu-bg,.tome-backlog[data-open]>.tome-menu-bg,.tome-backlog[data-leaving]>.tome-menu-bg,body>.megulit-selection-card>.tome-menu-bg')].filter(l=>{
+  const k=l.parentElement.matches('.megulit-cn-dialog')?'menu':l.parentElement.matches('.tome-backlog')?'log':'card';return ['glass','both'].includes(document.documentElement.dataset['tome'+k[0].toUpperCase()+k.slice(1)+'Surface']);
   });
- const glassReport=()=>{const scale=Number(devicePixelRatio)||1,list=document.body.classList.contains('tomoyo-ui-translation')?glassPanels().map(l=>l.parentElement).filter(p=>(p.hasAttribute('data-glass-pending')||p.checkVisibility?.({
+ const glassReport=()=>{const scale=Number(devicePixelRatio)||1,list=document.body.classList.contains('megulit-ui-translation')?glassPanels().map(l=>l.parentElement).filter(p=>(p.hasAttribute('data-glass-pending')||p.checkVisibility?.({
   visibilityProperty:true})!==false)&&getComputedStyle(p).display!=='none'):[];
   // Each panel has its own corner radius (separate settings since 2026-11-03), so every rectangle carries it.
   // ...and its own glass blur (scaled like CSS px), darkening and saturation (user, 2026-11-03).
@@ -616,8 +616,8 @@
       its magnifier read each time (and read the whole screen while live): the drag fell to 20-40 ms frames. The drag
       keeps the read where it was and the picture rides along with the panel's transform; a resize reads, once, as far as
       the screen edge on the sides being dragged, so a growing panel never shows an empty band. One full update on release. */
-   const live=p.matches('.tomoyo-menu-resizing,.tome-menu-dragging,[data-lookup-drag]');if(live&&glassHeld.has(p))return glassHeld.get(p);if(!live)glassHeld.delete(p);
-   const r=p.getBoundingClientRect(),v=gcfg.panels[p.matches('.tomoyo-cn-dialog')?'menu':p.matches('.tome-backlog')?'log':'card'],fw=Math.max(r.width,
+   const live=p.matches('.megulit-menu-resizing,.tome-menu-dragging,[data-lookup-drag]');if(live&&glassHeld.has(p))return glassHeld.get(p);if(!live)glassHeld.delete(p);
+   const r=p.getBoundingClientRect(),v=gcfg.panels[p.matches('.megulit-cn-dialog')?'menu':p.matches('.tome-backlog')?'log':'card'],fw=Math.max(r.width,
    p.offsetWidth||0)+96,fh=Math.max(r.height,p.offsetHeight||0)+96,cx=(r.left+r.right)/2,cy=(r.top+r.bottom)/2,op=Math.max(0,Math.min(1,parseFloat(getComputedStyle(p).opacity)));
    const edge=live?String(p.dataset.tomeResizeEdge||''):'';let fl=cx-fw/2,ft=cy-fh/2,fr=cx+fw/2,fb=cy+fh/2;
    if(edge.includes('w'))fl=0;if(edge.includes('e'))fr=innerWidth;if(edge.includes('n'))ft=0;if(edge.includes('s'))fb=innerHeight;
@@ -626,8 +626,8 @@
    blur:Math.round((Number(v.glassBlur)||0)*scale),dim:Number(v.glassDim)||0,saturate:Number.isFinite(Number(v.glassSaturate))?Number(v.glassSaturate):100};if(live)glassHeld.set(p,rect);return rect;}).filter(r=>r.width>2&&r.height>2).slice(0,
    16);
   const radius=rects[0]?.radius||0,key=JSON.stringify(rects);
-  if(!glassLive&&list.some(p=>p.matches('.tomoyo-menu-resizing,.tome-menu-dragging,[data-lookup-drag]')))glassLive=list.map(p=>p.querySelector(':scope>.tome-menu-bg')).filter(Boolean);
-  if(key!==glassKey){glassKey=key;try{window.__tomoyoTranslateRequest(JSON.stringify({type:'galGlass',rects,radius}));}catch{}}
+  if(!glassLive&&list.some(p=>p.matches('.megulit-menu-resizing,.tome-menu-dragging,[data-lookup-drag]')))glassLive=list.map(p=>p.querySelector(':scope>.tome-menu-bg')).filter(Boolean);
+  if(key!==glassKey){glassKey=key;try{window.__megulitTranslateRequest(JSON.stringify({type:'galGlass',rects,radius}));}catch{}}
   placeGlass(list);
   if(rects.length&&!glassFrame)glassFrame=requestAnimationFrame(()=>{glassFrame=0;glassReport();});};
  // The latest picture from the bridge: x/y/w/h in device px relative to the overlay's client area (= this page).
