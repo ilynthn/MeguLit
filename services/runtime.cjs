@@ -151,6 +151,9 @@ case 'library_scan':{this.libraryScans??=new(require('./library-scan.cjs').Libra
     /* the adapter ids stay here: the page needs names and sizes only */
     const strip=g=>g&&(({luid,...rest})=>rest)(g);
     return {...advice,gpu:strip(advice.gpu),profile:{...profile,gpus:profile.gpus.map(strip)},ownServerMB:own};}
+   /* 2026-11-29 the game profile for the page that shows and edits it (services/game-memory-api.cjs) */
+   case 'game_memory_get':return require('./game-memory-api.cjs').get(this.root,request);
+   case 'game_memory_edit':return require('./game-memory-api.cjs').edit(this.root,request);
    case 'model_download':return this.models().download(String(request.id),String(request.source||'hf'));
    case 'pack_status':return this.packs().status();
    case 'pack_download':return this.packs().download(request.ids);
