@@ -28,6 +28,8 @@ choice('translation','deeplTier','DeepL 账户','DeepL account','DeepL アカウ
 choice('translation','reviewEngine','社区评价翻译','Community review translation','コミュニティレビューの翻訳',[option('machine','免费机翻（Google，支持多种语言）','Free machine translation (Google, many languages)',
  '無料機械翻訳（Google・多言語）'),option('follow','跟随翻译引擎（API / 云端大模型）','Follow translation engine (API / cloud model)','翻訳エンジンに合わせる（API・クラウドモデル）'),option('local','本地大模型',
  'Local model','ローカルモデル')]);
+/* 2026-11-29 the window MeguLit's own llama-server starts with (core/local-llm.cjs): automatic from the free memory (core/hardware-advisor.cjs) */
+choice('translation','localContext','本地模型窗口','Local model window','ローカルモデルの窓',[option('auto','自动（按剩余显存和内存）','Automatic (from free video memory and memory)','自動（空きビデオメモリとメモリから）'),option('4096','4096'),option('8192','8192'),option('16384','16384')]);
 choice('translation','learnerLanguage','学习者语言','Learner language','学習者の言語',[option('zh','中文','Chinese','中国語'),option('en','英语','English','英語')]);
 bool('translation','contextEnabled','上下文翻译','Context translation','文脈を使って翻訳');bool('translation','scriptColdRun','后台准备加密剧本','Prepare encrypted scripts in the background',
  '暗号化シナリオをバックグラウンドで準備');bool('translation','scriptTranslation','零延迟翻译（汉化脚本）','Zero-latency translation (translation script)','ゼロ遅延翻訳（翻訳スクリプト）');num('translation',

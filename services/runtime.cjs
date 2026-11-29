@@ -30,7 +30,7 @@ class Runtime {
  speech(){return this.speechEngine??=new(require('../core/speech.cjs').Speech)(path.join(this.root,'cache'),undefined,{onSpeakers:list=>this.services().rememberSpeakers(list)});}
  models(){return this.modelStore??=new(require('../core/model-store.cjs').ModelStore)(this.root);}
  packs(){return this.packStore??=require('../core/runtime-packs.cjs').RuntimePacks.shared(this.root);}
- local(){return this.localEngine??=new(require('../core/local-llm.cjs').LocalLlm)({root:this.root,models:this.models(),logs:path.join(this.root,'logs')});}
+ local(){return this.localEngine??=new(require('../core/local-llm.cjs').LocalLlm)({root:this.root,models:this.models(),logs:path.join(this.root,'logs'),prefs:()=>require('../core/preferences.cjs').cleanPreferences(readJSON(path.join(this.folder,'preferences.json')))});}
  /* 2026-11-28 (owner: 1.4.26 游戏库刷新要等特别久) a library scan answers after its quick pass (nothing asked on the network,
     core/library.cjs scan network:false); this is the second pass: VNDB checks, VNDB names and covers for what the quick pass
     left, after the answer, one pass at a time (a pass already waiting covers later refreshes). When it changed the library the
