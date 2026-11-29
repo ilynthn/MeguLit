@@ -72,14 +72,14 @@ test('the cap still expires when the system clock goes back during a burst',t=>{
 test('skip previews update the source without asking for translation until the final line settles',t=>{
  const fs=require('node:fs'),path=require('node:path'),vm=require('node:vm'),requests=[];
  const f=fixture(t,m=>{
-  if(typeof m.hookSourcePreview==='boolean')window.__tomoyoChinese.setHookSourcePreview?.(m.hookSourcePreview);
+  if(typeof m.hookSourcePreview==='boolean')window.__megulitChinese.setHookSourcePreview?.(m.hookSourcePreview);
   if(typeof m.hookSource==='string'&&m.hookSource){sentence.textContent=m.hookSource;watch([{target:sentence}]);}
  });
  const parent={classList:{add(){},remove(){}}};
  const sentence={nodeType:1,textContent:'',closest:()=>parent,querySelectorAll:()=>[],insertAdjacentElement(){}};
  const el=()=>({dataset:{},style:{},textContent:'',isConnected:true,setAttribute(){},append(){},replaceChildren(){},getBoundingClientRect:()=>({height:24})});
  const document={documentElement:{},head:{appendChild(){}},createElement:el,querySelector:()=>sentence,querySelectorAll:()=>[]};
- const window={__tomoyoTranslateRequest:value=>requests.push(JSON.parse(value))};
+ const window={__megulitTranslateRequest:value=>requests.push(JSON.parse(value))};
  let watch;
  const inject=fs.readFileSync(path.join(__dirname,'../web/reader/modules/inject.js'),'utf8');
  vm.runInNewContext(inject,{document,window,localStorage:{getItem:()=>null},setTimeout,clearTimeout,setInterval(){},

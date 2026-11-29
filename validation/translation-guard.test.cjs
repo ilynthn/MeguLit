@@ -20,10 +20,10 @@ test('reader: every line has a translation within 3 s (request lost, answer late
   try {
     const page = await browser.newPage();
     await page.route('http://megulit.test/**', r => r.fulfill({ contentType: 'text/html', body: '' })); await page.goto('http://megulit.test/');
-    await page.setContent('<!doctype html><meta charset="utf-8"><body><main><div class="sentence-window"><div class="sentence-text"></div></div></main><script>window.__sent=[];window.__answer={};window.__tomoyoTranslateRequest=s=>{const m=JSON.parse(s);window.__sent.push(m);if(m.type==="translateGuard"&&window.__answer[m.text])setTimeout(()=>window.__tomoyoChinese.deliverBackfill(m.text,window.__answer[m.text],"guard"),100);};</script></body>');
+    await page.setContent('<!doctype html><meta charset="utf-8"><body><main><div class="sentence-window"><div class="sentence-text"></div></div></main><script>window.__sent=[];window.__answer={};window.__megulitTranslateRequest=s=>{const m=JSON.parse(s);window.__sent.push(m);if(m.type==="translateGuard"&&window.__answer[m.text])setTimeout(()=>window.__megulitChinese.deliverBackfill(m.text,window.__answer[m.text],"guard"),100);};</script></body>');
     await page.addScriptTag({ content: fs.readFileSync(path.join(__dirname, '..', 'web', 'reader', 'modules', 'inject.js'), 'utf8') });
-    const show = t => page.evaluate(t => { document.querySelector('.sentence-text').textContent = t; window.__tomoyoChinese.refresh(); }, t);
-    const out = () => page.evaluate(() => [document.querySelector('.tomoyo-cn-output')?.textContent || '', document.querySelector('.tomoyo-cn-output')?.style.opacity]);
+    const show = t => page.evaluate(t => { document.querySelector('.sentence-text').textContent = t; window.__megulitChinese.refresh(); }, t);
+    const out = () => page.evaluate(() => [document.querySelector('.megulit-cn-output')?.textContent || '', document.querySelector('.megulit-cn-output')?.style.opacity]);
     /* r26: the request goes nowhere; the guard asks by text and fills it */
     await page.evaluate(() => { window.__answer['「ここに来たのは多分……４年ぶりじゃないかな？」'] = '“我来这里大概……是四年来第一次吧？”'; });
     await show('「ここに来たのは多分……４年ぶりじゃないかな？」'); await page.waitForTimeout(1000);
@@ -31,7 +31,7 @@ test('reader: every line has a translation within 3 s (request lost, answer late
     /* r34: no answer at all for 3 s: a faint placeholder, then the late answer fills it */
     await show('「？？？　例のイベントって？」'); await page.waitForTimeout(3300);
     assert.deepEqual(await out(), ['翻译中…', '0.45']);
-    await page.evaluate(() => window.__tomoyoChinese.deliverBackfill('「？？？　例のイベントって？」', '“你说的活动是？”', 'late')); await page.waitForTimeout(100);
+    await page.evaluate(() => window.__megulitChinese.deliverBackfill('「？？？　例のイベントって？」', '“你说的活动是？”', 'late')); await page.waitForTimeout(100);
     assert.equal((await out())[0], '“你说的活动是？”');
     const sent = await page.evaluate(() => window.__sent);
     assert.ok(sent.filter(m => m.kind === 'translationGuard').length >= 3, 'guard steps noted');

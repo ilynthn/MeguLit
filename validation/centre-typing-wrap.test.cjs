@@ -13,8 +13,8 @@ const tokens = t => [...t].map(c => '<span class="char-token">' + c + '</span>')
 const html = `<!doctype html><html><head><meta charset="utf-8"><style>
 .sentence-window{position:fixed;left:100px;bottom:20px;width:1000px;height:150px}
 .sentence-text{font-size:30px;line-height:1.2}</style></head><body>
-<main><div class="sentence-window tomoyo-hook-reader"><div class="sentence-text"></div><div class="tomoyo-cn-row"></div></div></main>
-<script>window.__tomoyoChinese={};</script></body></html>`;
+<main><div class="sentence-window megulit-hook-reader"><div class="sentence-text"></div><div class="megulit-cn-row"></div></div></main>
+<script>window.__megulitChinese={};</script></body></html>`;
 /* a centred page: rows of n glyphs of 30 px, centred on x=640 */
 const row = (n, y, from = 0) => Array.from({ length: n }, (_, i) => [640 - n * 15 + (from + i) * 30 - from * 30, y, 30, 32]);
 (async () => {
@@ -23,8 +23,8 @@ const row = (n, y, from = 0) => Array.from({ length: n }, (_, i) => [640 - n * 1
     const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
     await page.setContent(html); await page.addScriptTag({ content: code });
     const frame = () => page.evaluate(() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))));
-    const place = async (text, rects) => { await page.evaluate(([t, h, r]) => { document.querySelector('.sentence-text').innerHTML = h; window.__tomoyoChinese.textPlace({ text: t, client: [1280, 720], rects: r }); }, [text, tokens(text), rects]); await frame(); };
-    await page.evaluate(() => { window.__tomoyoChinese.textPlaceAnchor(false); window.__tomoyoChinese.textPlaceMode({ on: true }); window.__tomoyoChinese.textPlaceAnchor(true); });
+    const place = async (text, rects) => { await page.evaluate(([t, h, r]) => { document.querySelector('.sentence-text').innerHTML = h; window.__megulitChinese.textPlace({ text: t, client: [1280, 720], rects: r }); }, [text, tokens(text), rects]); await frame(); };
+    await page.evaluate(() => { window.__megulitChinese.textPlaceAnchor(false); window.__megulitChinese.textPlaceMode({ on: true }); window.__megulitChinese.textPlaceAnchor(true); });
     /* line 1, complete: 20 + 12 glyphs on two centred rows */
     const first = '流行を創り出していた高層建造物はその役目を諦めたように倒壊し';
     await place(first, [...row(20, 300), ...row([...first].length - 20, 340)]);

@@ -1,16 +1,16 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Visual layer for MeguLit: the Alt+T menu, word cards and every slider in
-// Tomoyo itself. Colours come from Tomoyo's own theme variables, so all themes
+// MeguLit itself. Colours come from MeguLit's own theme variables, so all themes
 // (dark and light) keep working; this file only restyles, it changes no behaviour.
 (function installPolish(){
  'use strict';
  if(!document.documentElement){document.addEventListener('DOMContentLoaded',installPolish,{once:true});return;}
- if(window.__tomoyoPolish)return;window.__tomoyoPolish=true;
+ if(window.__megulitPolish)return;window.__megulitPolish=true;
  const css=String.raw`
  :root{--mg-accent:var(--theme-primary,#5b8dd6);--mg-accent-2:var(--theme-accent,var(--mg-accent));--mg-text:var(--theme-text,#eef2fa);--mg-sub:var(--theme-textSecondary,#9aa8c0);--mg-line:color-mix(in srgb,var(--theme-border,#2c4468) 80%,transparent);--mg-surface:var(--theme-surface,#1c2f4f);--mg-base:var(--theme-background,#12213a);--mg-tint:color-mix(in srgb,var(--mg-accent) 14%,transparent);--mg-ease:cubic-bezier(.2,.7,.2,1)}
  ::selection{background:color-mix(in srgb,var(--mg-accent) 38%,transparent)}
 
- /* ── Sliders, everywhere (Tomoyo settings included) ───────────────────── */
+ /* ── Sliders, everywhere (MeguLit settings included) ───────────────────── */
  /* Sliders: a slim 4px bar without decorative tick marks, and a small upright 6x16 block as the handle.
     The fill ends exactly under the handle's centre (--fill-r is the 0..1 ratio, the handle travels 100% - 6px). */
  input[type=range]{-webkit-appearance:none!important;appearance:none!important;height:18px!important;background:transparent!important;border:0!important;padding:0!important;margin:6px 0 0!important;cursor:pointer;accent-color:var(--mg-accent);--fill:50%;--fill-r:.5;touch-action:none}
@@ -32,90 +32,90 @@
  .mg-bubble.mg-on{opacity:1;transform:translate(-50%,-100%) translateY(-6px) scale(1)}
 
  /* ── Alt+T menu ───────────────────────────────────────────────────────── */
- .tomoyo-cn-dialog{--menu-accent:var(--mg-accent)!important;width:580px!important;border-radius:18px!important;border:1px solid color-mix(in srgb,var(--mg-text) 9%,transparent)!important;background:linear-gradient(180deg,color-mix(in srgb,var(--mg-surface) 100%,#fff 3%),var(--mg-surface) 120px)!important;box-shadow:0 24px 70px rgba(0,0,0,.45),0 2px 0 color-mix(in srgb,#fff 5%,transparent) inset!important;font-family:"Microsoft YaHei UI","Yu Gothic UI","Microsoft YaHei",sans-serif!important;}
+ .megulit-cn-dialog{--menu-accent:var(--mg-accent)!important;width:580px!important;border-radius:18px!important;border:1px solid color-mix(in srgb,var(--mg-text) 9%,transparent)!important;background:linear-gradient(180deg,color-mix(in srgb,var(--mg-surface) 100%,#fff 3%),var(--mg-surface) 120px)!important;box-shadow:0 24px 70px rgba(0,0,0,.45),0 2px 0 color-mix(in srgb,#fff 5%,transparent) inset!important;font-family:"Microsoft YaHei UI","Yu Gothic UI","Microsoft YaHei",sans-serif!important;}
  @keyframes mg-in{from{opacity:0;transform:translateY(6px) scale(.985)}to{opacity:1;transform:none}}
- .tomoyo-cn-dialog form{grid-template-columns:112px minmax(0,1fr)!important}
- .tomoyo-menu-header{display:flex;flex-direction:column;gap:6px;padding:20px 24px 14px!important;border-bottom:1px solid var(--mg-line)}
- .tomoyo-menu-header h3{display:flex;align-items:center;gap:10px;font-size:17px!important;font-weight:700;letter-spacing:.02em}
- .tomoyo-menu-header h3::before{content:"";width:9px;height:9px;border-radius:50%;background:var(--mg-accent);box-shadow:0 0 0 4px var(--mg-tint)}
- .tomoyo-menu-header small{display:flex;flex-wrap:wrap;gap:4px 12px;align-items:center}
- .tomoyo-menu-header kbd{font:600 10.5px/1 Consolas,"Cascadia Mono",monospace;padding:3px 6px;border-radius:5px;border:1px solid var(--mg-line);border-bottom-width:2px;color:var(--mg-text);background:color-mix(in srgb,var(--mg-base) 60%,transparent);margin-right:5px}
- .tomoyo-menu-tabs{width:auto!important;gap:4px!important;padding:14px 10px!important;border-right:1px solid var(--mg-line)!important}
- .tomoyo-menu-tabs button{position:relative;flex:0 0 auto!important;display:flex!important;flex-direction:column;align-items:center;gap:4px;padding:9px 4px!important;border-radius:12px!important;font-size:12.5px!important;color:var(--mg-sub)!important;transition:background .15s,color .15s}
- .tomoyo-menu-tabs button svg{width:20px;height:20px;stroke:currentColor;fill:none;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round;opacity:.85}
- .tomoyo-menu-tabs button{background:transparent!important;border:0!important}
- .tomoyo-menu-tabs button:hover{background:color-mix(in srgb,var(--mg-text) 5%,transparent)!important;color:var(--mg-text)!important}
- .tomoyo-menu-tabs button[aria-selected=true]{background:var(--mg-tint)!important;color:var(--tome-picture-accent,var(--mg-accent))!important;font-weight:700}
- .tomoyo-menu-tabs button[aria-selected=true]::before{content:"";position:absolute;left:-10px;top:22%;bottom:22%;width:3px;border-radius:0 3px 3px 0;background:var(--mg-accent)}
- .tomoyo-menu-content{padding:8px 24px 22px!important;scroll-behavior:smooth}
- .tomoyo-cn-dialog label{font-size:12.5px!important;color:var(--mg-text)!important;letter-spacing:.01em}
- .tomoyo-cn-dialog .tomoyo-slider-value{float:right;min-width:30px;text-align:center;padding:0 6px;border-radius:3px;background:var(--mg-tint);color:var(--tome-picture-accent,var(--mg-accent))!important;font:600 11.5px/1.6 Consolas,"Cascadia Mono",monospace!important}
- .tomoyo-cn-dialog input:not([type=range]):not([type=checkbox]):not([type=color]),.tomoyo-cn-dialog select{min-height:36px;border-radius:10px!important;border:1px solid var(--mg-line)!important;background-color:color-mix(in srgb,var(--mg-base) 75%,transparent)!important;transition:border-color .15s,box-shadow .15s}
- .tomoyo-cn-dialog input:not([type=range]):not([type=checkbox]):focus,.tomoyo-cn-dialog select:focus{outline:none;border-color:var(--mg-accent)!important;box-shadow:0 0 0 3px var(--mg-tint)}
- .tomoyo-cn-dialog select{-webkit-appearance:none;appearance:none;padding-right:32px!important;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%23999' stroke-width='2.5' stroke-linecap='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E")!important;background-repeat:no-repeat!important;background-position:right 11px center!important}
- .tomoyo-cn-dialog input[type=color]{-webkit-appearance:none;appearance:none;height:36px!important;padding:4px!important;border-radius:10px!important;border:1px solid var(--mg-line)!important;background:transparent!important;cursor:pointer}
- .tomoyo-cn-dialog input[type=color]::-webkit-color-swatch-wrapper{padding:0}.tomoyo-cn-dialog input[type=color]::-webkit-color-swatch{border:0;border-radius:7px}
+ .megulit-cn-dialog form{grid-template-columns:112px minmax(0,1fr)!important}
+ .megulit-menu-header{display:flex;flex-direction:column;gap:6px;padding:20px 24px 14px!important;border-bottom:1px solid var(--mg-line)}
+ .megulit-menu-header h3{display:flex;align-items:center;gap:10px;font-size:17px!important;font-weight:700;letter-spacing:.02em}
+ .megulit-menu-header h3::before{content:"";width:9px;height:9px;border-radius:50%;background:var(--mg-accent);box-shadow:0 0 0 4px var(--mg-tint)}
+ .megulit-menu-header small{display:flex;flex-wrap:wrap;gap:4px 12px;align-items:center}
+ .megulit-menu-header kbd{font:600 10.5px/1 Consolas,"Cascadia Mono",monospace;padding:3px 6px;border-radius:5px;border:1px solid var(--mg-line);border-bottom-width:2px;color:var(--mg-text);background:color-mix(in srgb,var(--mg-base) 60%,transparent);margin-right:5px}
+ .megulit-menu-tabs{width:auto!important;gap:4px!important;padding:14px 10px!important;border-right:1px solid var(--mg-line)!important}
+ .megulit-menu-tabs button{position:relative;flex:0 0 auto!important;display:flex!important;flex-direction:column;align-items:center;gap:4px;padding:9px 4px!important;border-radius:12px!important;font-size:12.5px!important;color:var(--mg-sub)!important;transition:background .15s,color .15s}
+ .megulit-menu-tabs button svg{width:20px;height:20px;stroke:currentColor;fill:none;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round;opacity:.85}
+ .megulit-menu-tabs button{background:transparent!important;border:0!important}
+ .megulit-menu-tabs button:hover{background:color-mix(in srgb,var(--mg-text) 5%,transparent)!important;color:var(--mg-text)!important}
+ .megulit-menu-tabs button[aria-selected=true]{background:var(--mg-tint)!important;color:var(--tome-picture-accent,var(--mg-accent))!important;font-weight:700}
+ .megulit-menu-tabs button[aria-selected=true]::before{content:"";position:absolute;left:-10px;top:22%;bottom:22%;width:3px;border-radius:0 3px 3px 0;background:var(--mg-accent)}
+ .megulit-menu-content{padding:8px 24px 22px!important;scroll-behavior:smooth}
+ .megulit-cn-dialog label{font-size:12.5px!important;color:var(--mg-text)!important;letter-spacing:.01em}
+ .megulit-cn-dialog .megulit-slider-value{float:right;min-width:30px;text-align:center;padding:0 6px;border-radius:3px;background:var(--mg-tint);color:var(--tome-picture-accent,var(--mg-accent))!important;font:600 11.5px/1.6 Consolas,"Cascadia Mono",monospace!important}
+ .megulit-cn-dialog input:not([type=range]):not([type=checkbox]):not([type=color]),.megulit-cn-dialog select{min-height:36px;border-radius:10px!important;border:1px solid var(--mg-line)!important;background-color:color-mix(in srgb,var(--mg-base) 75%,transparent)!important;transition:border-color .15s,box-shadow .15s}
+ .megulit-cn-dialog input:not([type=range]):not([type=checkbox]):focus,.megulit-cn-dialog select:focus{outline:none;border-color:var(--mg-accent)!important;box-shadow:0 0 0 3px var(--mg-tint)}
+ .megulit-cn-dialog select{-webkit-appearance:none;appearance:none;padding-right:32px!important;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%23999' stroke-width='2.5' stroke-linecap='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E")!important;background-repeat:no-repeat!important;background-position:right 11px center!important}
+ .megulit-cn-dialog input[type=color]{-webkit-appearance:none;appearance:none;height:36px!important;padding:4px!important;border-radius:10px!important;border:1px solid var(--mg-line)!important;background:transparent!important;cursor:pointer}
+ .megulit-cn-dialog input[type=color]::-webkit-color-swatch-wrapper{padding:0}.megulit-cn-dialog input[type=color]::-webkit-color-swatch{border:0;border-radius:7px}
  /* Checkboxes become switches */
- .tomoyo-cn-dialog input[type=checkbox]{-webkit-appearance:none;appearance:none;position:relative;flex:none;display:inline-block!important;width:32px!important;height:18px!important;margin:0 9px 0 0!important;padding:0!important;vertical-align:-4px;border-radius:99px!important;border:0!important;background:color-mix(in srgb,var(--mg-text) 18%,transparent)!important;cursor:pointer;transition:background .18s var(--mg-ease)}
- .tomoyo-cn-dialog input[type=checkbox]::after{content:"";position:absolute;top:2px;left:2px;width:14px;height:14px;border-radius:50%;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.3);transition:transform .18s var(--mg-ease)}
- .tomoyo-cn-dialog input[type=checkbox]:checked{background:var(--mg-accent)!important}
- .tomoyo-cn-dialog input[type=checkbox]:checked::after{transform:translateX(14px)}
- .tomoyo-cn-dialog input[type=checkbox]:focus-visible{outline:none;box-shadow:0 0 0 3px var(--mg-tint)}
- .tomoyo-cn-dialog input[type=checkbox]:disabled{opacity:.45;cursor:default}
+ .megulit-cn-dialog input[type=checkbox]{-webkit-appearance:none;appearance:none;position:relative;flex:none;display:inline-block!important;width:32px!important;height:18px!important;margin:0 9px 0 0!important;padding:0!important;vertical-align:-4px;border-radius:99px!important;border:0!important;background:color-mix(in srgb,var(--mg-text) 18%,transparent)!important;cursor:pointer;transition:background .18s var(--mg-ease)}
+ .megulit-cn-dialog input[type=checkbox]::after{content:"";position:absolute;top:2px;left:2px;width:14px;height:14px;border-radius:50%;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.3);transition:transform .18s var(--mg-ease)}
+ .megulit-cn-dialog input[type=checkbox]:checked{background:var(--mg-accent)!important}
+ .megulit-cn-dialog input[type=checkbox]:checked::after{transform:translateX(14px)}
+ .megulit-cn-dialog input[type=checkbox]:focus-visible{outline:none;box-shadow:0 0 0 3px var(--mg-tint)}
+ .megulit-cn-dialog input[type=checkbox]:disabled{opacity:.45;cursor:default}
  /* Collapsible groups read as cards */
- .tomoyo-cn-dialog details{margin-top:14px!important;padding:0 14px 14px!important;border:1px solid var(--mg-line)!important;border-radius:14px;background:color-mix(in srgb,var(--mg-text) 2.5%,transparent);overflow:hidden}
- .tomoyo-cn-dialog details:not([open]){padding-bottom:0!important}
- .tomoyo-cn-dialog details>summary{margin:0 -14px;list-style:none;display:flex;align-items:center;gap:8px;padding:12px 14px;cursor:pointer;font-size:13px!important;font-weight:650;user-select:none;transition:background .15s}
- .tomoyo-cn-dialog details>summary::-webkit-details-marker{display:none}
- .tomoyo-cn-dialog details>summary::after{content:"";margin-left:auto;width:7px;height:7px;border-right:1.6px solid var(--mg-sub);border-bottom:1.6px solid var(--mg-sub);transform:rotate(45deg) translateY(-2px);transition:transform .2s var(--mg-ease)}
- .tomoyo-cn-dialog details[open]>summary::after{transform:rotate(225deg) translateY(-1px)}
- .tomoyo-cn-dialog details>summary:hover{background:color-mix(in srgb,var(--mg-text) 4%,transparent)}
- .tomoyo-cn-dialog details[open]>summary{border-bottom:1px solid var(--mg-line)}
- .tomoyo-cn-dialog details details{background:transparent}
- .tomoyo-ruby-position{padding-top:2px}
- .tomoyo-ruby-hint{margin-top:10px!important}
- .tomoyo-cn-dialog .tomoyo-cn-grid{gap:4px 16px!important}
- .tomoyo-cn-dialog button:not(.tomoyo-menu-tabs button){border-radius:10px;transition:background .15s,border-color .15s,color .15s}
- .tomoyo-cn-dialog section button,.tomoyo-cn-dialog fieldset button,.tomoyo-v4-settings button{padding:7px 14px;margin:10px 8px 0 0;border:1px solid var(--mg-line);background:transparent;color:var(--mg-text);cursor:pointer}
- .tomoyo-cn-dialog section button:hover,.tomoyo-cn-dialog fieldset button:hover,.tomoyo-v4-settings button:hover{border-color:var(--mg-accent);color:var(--tome-picture-accent,var(--mg-accent))}
+ .megulit-cn-dialog details{margin-top:14px!important;padding:0 14px 14px!important;border:1px solid var(--mg-line)!important;border-radius:14px;background:color-mix(in srgb,var(--mg-text) 2.5%,transparent);overflow:hidden}
+ .megulit-cn-dialog details:not([open]){padding-bottom:0!important}
+ .megulit-cn-dialog details>summary{margin:0 -14px;list-style:none;display:flex;align-items:center;gap:8px;padding:12px 14px;cursor:pointer;font-size:13px!important;font-weight:650;user-select:none;transition:background .15s}
+ .megulit-cn-dialog details>summary::-webkit-details-marker{display:none}
+ .megulit-cn-dialog details>summary::after{content:"";margin-left:auto;width:7px;height:7px;border-right:1.6px solid var(--mg-sub);border-bottom:1.6px solid var(--mg-sub);transform:rotate(45deg) translateY(-2px);transition:transform .2s var(--mg-ease)}
+ .megulit-cn-dialog details[open]>summary::after{transform:rotate(225deg) translateY(-1px)}
+ .megulit-cn-dialog details>summary:hover{background:color-mix(in srgb,var(--mg-text) 4%,transparent)}
+ .megulit-cn-dialog details[open]>summary{border-bottom:1px solid var(--mg-line)}
+ .megulit-cn-dialog details details{background:transparent}
+ .megulit-ruby-position{padding-top:2px}
+ .megulit-ruby-hint{margin-top:10px!important}
+ .megulit-cn-dialog .megulit-cn-grid{gap:4px 16px!important}
+ .megulit-cn-dialog button:not(.megulit-menu-tabs button){border-radius:10px;transition:background .15s,border-color .15s,color .15s}
+ .megulit-cn-dialog section button,.megulit-cn-dialog fieldset button,.megulit-v4-settings button{padding:7px 14px;margin:10px 8px 0 0;border:1px solid var(--mg-line);background:transparent;color:var(--mg-text);cursor:pointer}
+ .megulit-cn-dialog section button:hover,.megulit-cn-dialog fieldset button:hover,.megulit-v4-settings button:hover{border-color:var(--mg-accent);color:var(--tome-picture-accent,var(--mg-accent))}
   /* Filled accent buttons (save) keep white text on hover/press: red text on the red fill made the label vanish. */
-  .tomoyo-v4-settings button.tome-voice-save:is(:hover,:active,:focus-visible),.tomoyo-cn-dialog button.tome-voice-save:is(:hover,:active,:focus-visible){color:var(--tome-picture-on-accent,#fff)!important;border-color:transparent!important;filter:brightness(1.08)}
- .tomoyo-cn-dialog footer{padding:14px 22px!important;gap:10px!important;background:color-mix(in srgb,var(--mg-surface) 92%,#000 8%)!important}
- .tomoyo-cn-dialog footer button{min-width:84px;border-radius:10px!important;font-weight:600}
- .tomoyo-cn-dialog footer button:hover{border-color:color-mix(in srgb,var(--mg-text) 30%,transparent)!important}
- .tomoyo-cn-dialog footer button[type=submit]{background:linear-gradient(180deg,color-mix(in srgb,var(--mg-accent) 88%,#fff 12%),var(--mg-accent))!important;box-shadow:0 4px 14px color-mix(in srgb,var(--mg-accent) 35%,transparent)}
- .tomoyo-cn-dialog footer button[type=submit]:hover{filter:brightness(1.07)}
- .tomoyo-cn-dialog h4{margin:22px 0 4px;font-size:11.5px;font-weight:700;letter-spacing:.12em;color:var(--mg-sub)}
- .tomoyo-v4-settings{border-top:1px solid var(--mg-line)!important}
- .tomoyo-cn-dialog label:has(>input[type=checkbox]){display:flex!important;align-items:center;gap:10px}
- .tomoyo-cn-dialog label:has(>input[type=checkbox])>input{margin:0!important}
- .tomoyo-cn-dialog [data-gal-hook-select]{font-size:12.5px!important}
- .tomoyo-cn-dialog .tomoyo-hook-state,.tomoyo-cn-dialog [data-gal-wait-state]{margin-top:10px;padding:9px 12px;border-radius:10px;font-size:12px!important;line-height:1.6;color:var(--mg-text)!important;background:color-mix(in srgb,var(--mg-text) 4%,transparent);border-left:3px solid var(--mg-accent)}
+  .megulit-v4-settings button.tome-voice-save:is(:hover,:active,:focus-visible),.megulit-cn-dialog button.tome-voice-save:is(:hover,:active,:focus-visible){color:var(--tome-picture-on-accent,#fff)!important;border-color:transparent!important;filter:brightness(1.08)}
+ .megulit-cn-dialog footer{padding:14px 22px!important;gap:10px!important;background:color-mix(in srgb,var(--mg-surface) 92%,#000 8%)!important}
+ .megulit-cn-dialog footer button{min-width:84px;border-radius:10px!important;font-weight:600}
+ .megulit-cn-dialog footer button:hover{border-color:color-mix(in srgb,var(--mg-text) 30%,transparent)!important}
+ .megulit-cn-dialog footer button[type=submit]{background:linear-gradient(180deg,color-mix(in srgb,var(--mg-accent) 88%,#fff 12%),var(--mg-accent))!important;box-shadow:0 4px 14px color-mix(in srgb,var(--mg-accent) 35%,transparent)}
+ .megulit-cn-dialog footer button[type=submit]:hover{filter:brightness(1.07)}
+ .megulit-cn-dialog h4{margin:22px 0 4px;font-size:11.5px;font-weight:700;letter-spacing:.12em;color:var(--mg-sub)}
+ .megulit-v4-settings{border-top:1px solid var(--mg-line)!important}
+ .megulit-cn-dialog label:has(>input[type=checkbox]){display:flex!important;align-items:center;gap:10px}
+ .megulit-cn-dialog label:has(>input[type=checkbox])>input{margin:0!important}
+ .megulit-cn-dialog [data-gal-hook-select]{font-size:12.5px!important}
+ .megulit-cn-dialog .megulit-hook-state,.megulit-cn-dialog [data-gal-wait-state]{margin-top:10px;padding:9px 12px;border-radius:10px;font-size:12px!important;line-height:1.6;color:var(--mg-text)!important;background:color-mix(in srgb,var(--mg-text) 4%,transparent);border-left:3px solid var(--mg-accent)}
 
  /* ── Word cards ───────────────────────────────────────────────────────── */
  .mg-ai-lines{display:flex;flex-direction:column;gap:7px;white-space:normal}
  .mg-ai-row{display:grid;grid-template-columns:auto 1fr;gap:9px;align-items:baseline;line-height:1.65;font-size:13.5px}
  .mg-ai-tag{font-size:11px;font-weight:700;padding:1px 7px;border-radius:6px;color:var(--tome-picture-accent,var(--mg-accent));background:var(--mg-tint);white-space:nowrap}
- .tomoyo-selection-card{border-radius:16px!important;border:1px solid color-mix(in srgb,var(--mg-text) 9%,transparent)!important;box-shadow:0 18px 50px rgba(0,0,0,.42)!important;animation:mg-in .16s var(--mg-ease)}
- .tomoyo-selection-card footer button,.tomoyo-v4-actions button{border-radius:10px!important;transition:border-color .15s,color .15s,background .15s}
- .tomoyo-selection-card footer button:hover,.tomoyo-anki-button:hover{border-color:var(--mg-accent)!important;color:var(--tome-picture-accent,var(--mg-accent))!important}
- .tomoyo-speak-button{border-radius:50%!important;background:var(--mg-tint)!important;border-color:transparent!important;color:var(--tome-picture-accent,var(--mg-accent))}
- .tomoyo-speak-button:hover:not(:disabled){background:color-mix(in srgb,var(--mg-accent) 24%,transparent)!important}
- .tomoyo-card-bar{gap:7px!important}
- .tomoyo-card-bar .mg-ai-btn{display:inline-flex!important;align-items:center;gap:6px;padding:6px 12px 6px 10px!important;border-radius:999px!important;border:1px solid color-mix(in srgb,var(--mg-text) 16%,transparent)!important;background:color-mix(in srgb,var(--mg-text) 6%,transparent)!important;color:var(--mg-text)!important;font-weight:600!important;font-size:12.5px!important;line-height:1.2;cursor:pointer;box-shadow:0 1px 0 color-mix(in srgb,#fff 6%,transparent) inset,0 1px 2px rgba(0,0,0,.25);transition:background .15s,border-color .15s,color .15s,transform .08s}
- .tomoyo-card-bar .mg-ai-btn:hover{border-color:color-mix(in srgb,var(--mg-accent) 70%,transparent)!important;background:var(--mg-tint)!important;color:var(--tome-picture-accent,var(--mg-accent))!important}
- .tomoyo-card-bar .mg-ai-btn:active{transform:translateY(1px)}
- .tomoyo-card-bar .mg-ai-btn[aria-pressed=true]{border-color:var(--mg-accent)!important;background:var(--mg-tint)!important;color:var(--tome-picture-accent,var(--mg-accent))!important}
- .tomoyo-card-bar .mg-ai-btn svg,.tomoyo-anki-button svg{width:14px;height:14px;flex:none;stroke:currentColor;fill:none;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}
- .tomoyo-card-bar .mg-ai-btn[data-loading] svg,.tomoyo-anki-button:disabled svg{animation:mg-spin .9s linear infinite}
+ .megulit-selection-card{border-radius:16px!important;border:1px solid color-mix(in srgb,var(--mg-text) 9%,transparent)!important;box-shadow:0 18px 50px rgba(0,0,0,.42)!important;animation:mg-in .16s var(--mg-ease)}
+ .megulit-selection-card footer button,.megulit-v4-actions button{border-radius:10px!important;transition:border-color .15s,color .15s,background .15s}
+ .megulit-selection-card footer button:hover,.megulit-anki-button:hover{border-color:var(--mg-accent)!important;color:var(--tome-picture-accent,var(--mg-accent))!important}
+ .megulit-speak-button{border-radius:50%!important;background:var(--mg-tint)!important;border-color:transparent!important;color:var(--tome-picture-accent,var(--mg-accent))}
+ .megulit-speak-button:hover:not(:disabled){background:color-mix(in srgb,var(--mg-accent) 24%,transparent)!important}
+ .megulit-card-bar{gap:7px!important}
+ .megulit-card-bar .mg-ai-btn{display:inline-flex!important;align-items:center;gap:6px;padding:6px 12px 6px 10px!important;border-radius:999px!important;border:1px solid color-mix(in srgb,var(--mg-text) 16%,transparent)!important;background:color-mix(in srgb,var(--mg-text) 6%,transparent)!important;color:var(--mg-text)!important;font-weight:600!important;font-size:12.5px!important;line-height:1.2;cursor:pointer;box-shadow:0 1px 0 color-mix(in srgb,#fff 6%,transparent) inset,0 1px 2px rgba(0,0,0,.25);transition:background .15s,border-color .15s,color .15s,transform .08s}
+ .megulit-card-bar .mg-ai-btn:hover{border-color:color-mix(in srgb,var(--mg-accent) 70%,transparent)!important;background:var(--mg-tint)!important;color:var(--tome-picture-accent,var(--mg-accent))!important}
+ .megulit-card-bar .mg-ai-btn:active{transform:translateY(1px)}
+ .megulit-card-bar .mg-ai-btn[aria-pressed=true]{border-color:var(--mg-accent)!important;background:var(--mg-tint)!important;color:var(--tome-picture-accent,var(--mg-accent))!important}
+ .megulit-card-bar .mg-ai-btn svg,.megulit-anki-button svg{width:14px;height:14px;flex:none;stroke:currentColor;fill:none;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}
+ .megulit-card-bar .mg-ai-btn[data-loading] svg,.megulit-anki-button:disabled svg{animation:mg-spin .9s linear infinite}
  @keyframes mg-spin{to{transform:rotate(360deg)}}
- .tomoyo-selection-card .tomoyo-anki-button{display:inline-flex!important;align-items:center;gap:5px;padding:6px 14px 6px 11px!important;border-radius:999px!important;border:1px solid var(--mg-accent)!important;background:var(--mg-accent)!important;color:var(--tome-picture-on-accent,#fff)!important;font-weight:700!important;font-size:12.5px!important;cursor:pointer;box-shadow:0 2px 8px color-mix(in srgb,var(--mg-accent) 35%,transparent);transition:filter .15s,transform .08s}
- .tomoyo-selection-card .tomoyo-anki-button:hover{filter:brightness(1.1);color:var(--tome-picture-on-accent,#fff)!important}
- .tomoyo-selection-card .tomoyo-anki-button:active{transform:translateY(1px)}
- .tomoyo-selection-card .tomoyo-anki-button:disabled{opacity:.7;cursor:progress}
- .tomoyo-selection-card .tomoyo-ai-result{margin:12px 16px 14px!important;padding:12px 14px!important;border:1px solid color-mix(in srgb,var(--mg-accent) 26%,transparent)!important;border-left:1px solid color-mix(in srgb,var(--mg-accent) 26%,transparent)!important;border-radius:12px!important;background:color-mix(in srgb,var(--mg-accent) 6%,transparent)!important;white-space:normal!important}
- .tomoyo-selection-card .tomoyo-ai-result>strong{display:flex!important;align-items:center;gap:6px;font-size:11.5px!important;letter-spacing:.04em;margin:0 0 10px!important;color:var(--tome-picture-accent,var(--mg-accent))!important}
- .tomoyo-selection-card .tomoyo-ai-result>strong::before{content:"";width:6px;height:6px;border-radius:50%;background:currentColor;box-shadow:0 0 6px currentColor}
+ .megulit-selection-card .megulit-anki-button{display:inline-flex!important;align-items:center;gap:5px;padding:6px 14px 6px 11px!important;border-radius:999px!important;border:1px solid var(--mg-accent)!important;background:var(--mg-accent)!important;color:var(--tome-picture-on-accent,#fff)!important;font-weight:700!important;font-size:12.5px!important;cursor:pointer;box-shadow:0 2px 8px color-mix(in srgb,var(--mg-accent) 35%,transparent);transition:filter .15s,transform .08s}
+ .megulit-selection-card .megulit-anki-button:hover{filter:brightness(1.1);color:var(--tome-picture-on-accent,#fff)!important}
+ .megulit-selection-card .megulit-anki-button:active{transform:translateY(1px)}
+ .megulit-selection-card .megulit-anki-button:disabled{opacity:.7;cursor:progress}
+ .megulit-selection-card .megulit-ai-result{margin:12px 16px 14px!important;padding:12px 14px!important;border:1px solid color-mix(in srgb,var(--mg-accent) 26%,transparent)!important;border-left:1px solid color-mix(in srgb,var(--mg-accent) 26%,transparent)!important;border-radius:12px!important;background:color-mix(in srgb,var(--mg-accent) 6%,transparent)!important;white-space:normal!important}
+ .megulit-selection-card .megulit-ai-result>strong{display:flex!important;align-items:center;gap:6px;font-size:11.5px!important;letter-spacing:.04em;margin:0 0 10px!important;color:var(--tome-picture-accent,var(--mg-accent))!important}
+ .megulit-selection-card .megulit-ai-result>strong::before{content:"";width:6px;height:6px;border-radius:50%;background:currentColor;box-shadow:0 0 6px currentColor}
  .mg-ai-row{grid-template-columns:44px 1fr!important}.mg-ai-tag{text-align:center}
  .mg-sum{display:flex;flex-direction:column;gap:6px}
  .mg-sum-row{display:grid;grid-template-columns:22px 1fr;gap:10px;align-items:start;padding:8px 10px;border-radius:10px;background:color-mix(in srgb,var(--mg-text) 4%,transparent);border:1px solid transparent}
@@ -127,9 +127,9 @@
  .mg-sum-note{margin-top:4px;padding:8px 10px;border-radius:10px;font-size:12.5px;line-height:1.65;color:var(--mg-text);background:color-mix(in srgb,var(--mg-accent) 10%,transparent)}
  .mg-sum-note em{font-style:normal;font-weight:700;color:var(--tome-picture-accent,var(--mg-accent));margin-right:6px}
  .mg-sum-extra{font-size:12.5px;line-height:1.65;color:var(--mg-sub)}
- .tomoyo-speak-button svg{width:17px;height:17px;stroke:currentColor;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+ .megulit-speak-button svg{width:17px;height:17px;stroke:currentColor;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
  `;
- const style=document.createElement('style');style.id='tomoyo-megumin-polish';style.textContent=css;
+ const style=document.createElement('style');style.id='megulit-megumin-polish';style.textContent=css;
  // Last in <head> so it wins over earlier injected styles.
  const attach=()=>{(document.head||document.documentElement).appendChild(style);};attach();
  new MutationObserver(records=>{if(records.some(r=>r.target===document.head)&&style.nextElementSibling)attach();}).observe(document.documentElement,{childList:true,subtree:true});
@@ -145,7 +145,7 @@
  (window.__megulitReaderIntervals?.set||setInterval)(()=>{for(const r of document.querySelectorAll('input[type=range]'))fill(r);},400);
  // While dragging, a small bubble follows the thumb with the live value.
  const bubble=document.createElement('div');bubble.className='mg-bubble';let dragging=null;
- function format(input){const out=input.parentElement?.querySelector?.('.tomoyo-slider-value');const text=out?.textContent?.trim();if(text)return text;const v=Number(input.value),step=Number(input.step)||1;return step<1?v.toFixed(Math.min(2,String(step).split('.')[1]?.length||2)):String(v);}
+ function format(input){const out=input.parentElement?.querySelector?.('.megulit-slider-value');const text=out?.textContent?.trim();if(text)return text;const v=Number(input.value),step=Number(input.step)||1;return step<1?v.toFixed(Math.min(2,String(step).split('.')[1]?.length||2)):String(v);}
  function place(input){const host=input.closest('dialog[open]')||document.body;if(host&&bubble.parentNode!==host)host.appendChild(bubble);const r=input.getBoundingClientRect(),min=Number(input.min||0),max=Number(input.max||100),pct=max>min?(Number(input.value)-min)/(max-min):0,thumb=6;bubble.style.left=(r.left+thumb/2+pct*(r.width-thumb))+'px';bubble.style.top=(r.top+r.height/2-12)+'px';bubble.textContent=format(input);}
  document.addEventListener('pointerdown',e=>{if(e.target?.type!=='range'||e.target.disabled)return;dragging=e.target;requestAnimationFrame(()=>{place(dragging);bubble.classList.add('mg-on');});},true);
  document.addEventListener('input',e=>{if(e.target===dragging)requestAnimationFrame(()=>dragging&&place(dragging));},true);
@@ -158,25 +158,25 @@
  function svg(paths){return '<svg viewBox="0 0 24 24" aria-hidden="true">'+paths+'</svg>';}
  /* the key row under the menu title: the keys chosen in 热键 (web/hotkeys.js), written in the page language; repainted when either changes */
  function paintKeys(h){const H=window.MeguHotkeys;h.innerHTML=(H?H.hintRow(window.__tomeI18n?.get?.()||'zh'):'')+'<span>拖动滑块即时预览</span><span>在台词上拖选文字：查词、加 Anki 或收藏句子</span>';}
- const repaintKeys=()=>{for(const h of document.querySelectorAll('.tomoyo-menu-header small[data-mg-keys]'))paintKeys(h);};
+ const repaintKeys=()=>{for(const h of document.querySelectorAll('.megulit-menu-header small[data-mg-keys]'))paintKeys(h);};
  window.MeguHotkeys?.onChange(repaintKeys);addEventListener('tome-language-change',repaintKeys);
  function decorate(){
-  for(const b of document.querySelectorAll('.tomoyo-menu-tabs button[data-menu-key]:not([data-mg-icon])')){const icon=icons[b.dataset.menuKey];if(!icon)continue;b.dataset.mgIcon='1';b.insertAdjacentHTML('afterbegin',svg(icon));}
-  for(const h of document.querySelectorAll('.tomoyo-menu-header small:not([data-mg-keys])')){h.dataset.mgKeys='1';paintKeys(h);}
-  for(const s of document.querySelectorAll('.tomoyo-speak-button:not([data-mg-icon])')){s.dataset.mgIcon='1';s.innerHTML=svg(speaker);}
+  for(const b of document.querySelectorAll('.megulit-menu-tabs button[data-menu-key]:not([data-mg-icon])')){const icon=icons[b.dataset.menuKey];if(!icon)continue;b.dataset.mgIcon='1';b.insertAdjacentHTML('afterbegin',svg(icon));}
+  for(const h of document.querySelectorAll('.megulit-menu-header small:not([data-mg-keys])')){h.dataset.mgKeys='1';paintKeys(h);}
+  for(const s of document.querySelectorAll('.megulit-speak-button:not([data-mg-icon])')){s.dataset.mgIcon='1';s.innerHTML=svg(speaker);}
   // Selection card: AI buttons become pills with icons and show which result is open / loading.
-  for(const card of document.querySelectorAll('.tomoyo-selection-card')){
-   const ai=card.querySelector('.tomoyo-ai-result');
+  for(const card of document.querySelectorAll('.megulit-selection-card')){
+   const ai=card.querySelector('.megulit-ai-result');
    for(const btn of card.querySelectorAll('button')){
     const kind=btn.textContent.trim()==='上下文解释'?'explain':/归纳/.test(btn.textContent)?'summary':'';
     if(kind&&!btn.dataset.mgAi){btn.dataset.mgAi=kind;btn.classList.add('mg-ai-btn');btn.innerHTML=svg(aiIcons[kind])+'<span>'+(kind==='explain'?'上下文解释':'归纳义项')+'</span>';btn.setAttribute('aria-pressed','false');btn.addEventListener('click',()=>{card.dataset.mgAiKind=kind;},true);}
    }
-   const anki=card.querySelector('.tomoyo-anki-button:not([data-mg-icon])');if(anki){anki.dataset.mgIcon='1';anki.innerHTML=svg(aiIcons.anki)+'<span>Anki</span>';anki.title=anki.title||'加入 Anki 牌组';}
+   const anki=card.querySelector('.megulit-anki-button:not([data-mg-icon])');if(anki){anki.dataset.mgIcon='1';anki.innerHTML=svg(aiIcons.anki)+'<span>Anki</span>';anki.title=anki.title||'加入 Anki 牌组';}
    const open=ai&&!ai.hidden,loading=open&&!ai.querySelector('strong');
    for(const btn of card.querySelectorAll('[data-mg-ai]')){const on=open&&card.dataset.mgAiKind===btn.dataset.mgAi;if(btn.getAttribute('aria-pressed')!==String(on))btn.setAttribute('aria-pressed',String(on));if(on&&loading)btn.dataset.loading='';else delete btn.dataset.loading;}
   }
   // AI 归纳: "① 概括｜解释" lines become numbered rows; the "本句" line highlights the group this sentence uses.
-  for(const box of document.querySelectorAll('.tomoyo-ai-result > div:not([data-mg-lines])')){const title=box.previousElementSibling?.textContent||'';if(!/归纳|summary/i.test(title))continue;
+  for(const box of document.querySelectorAll('.megulit-ai-result > div:not([data-mg-lines])')){const title=box.previousElementSibling?.textContent||'';if(!/归纳|summary/i.test(title))continue;
    const rows=(box.textContent||'').split(/\n+/).map(t=>t.trim()).filter(Boolean),item=/^([①-⑨]|[1-9][.、．)）])\s*(.+?)\s*[｜|]\s*(.+)$/,note=/^(本句|In this line)\s*[：:]\s*(.+)$/i;
    if(!rows.some(r=>item.test(r)))continue;box.dataset.mgLines='1';box.textContent='';box.classList.add('mg-sum');const nums='①②③④⑤⑥⑦⑧⑨';let match=0;const built=[];
    for(const r of rows){let m=item.exec(r);if(m){const n=nums.includes(m[1])?nums.indexOf(m[1])+1:parseInt(m[1]);const row=document.createElement('div');row.className='mg-sum-row';row.dataset.n=n;const num=document.createElement('i');num.className='mg-sum-num';num.textContent=n;const t=document.createElement('div'),b=document.createElement('b'),d=document.createElement('span');b.textContent=m[2];d.textContent=m[3];t.append(b,d);row.append(num,t);built.push(row);box.append(row);continue;}
@@ -184,7 +184,7 @@
     const extra=document.createElement('div');extra.className='mg-sum-extra';extra.textContent=r;box.append(extra);}
    for(const row of built)if(Number(row.dataset.n)===match)row.dataset.match='';}
   // AI explanations come back as labelled lines (意思 / 语气 / 要点 / 注意); show each as its own tidy row.
-  for(const box of document.querySelectorAll('.tomoyo-ai-result > div:not([data-mg-lines])')){box.dataset.mgLines='1';let text=box.textContent||'';if(!/\n/.test(text)&&/ \/ /.test(text))text=text.split(/ \/ /).join('\n');
+  for(const box of document.querySelectorAll('.megulit-ai-result > div:not([data-mg-lines])')){box.dataset.mgLines='1';let text=box.textContent||'';if(!/\n/.test(text)&&/ \/ /.test(text))text=text.split(/ \/ /).join('\n');
    const rows=text.split(/\n+/).map(t=>t.trim()).filter(Boolean),label=/^(意思|语气|要点|注意|Meaning|Tone|Key point|Watch out)\s*[：:]\s*/;
    if(!rows.some(r=>label.test(r)))continue;box.textContent='';box.classList.add('mg-ai-lines');
    for(const r of rows){const m=label.exec(r),row=document.createElement('div');row.className='mg-ai-row';if(m){const tag=document.createElement('span');tag.className='mg-ai-tag';tag.textContent=m[1];row.append(tag,document.createTextNode(r.slice(m[0].length)));}else row.textContent=r;box.append(row);}}
@@ -197,11 +197,11 @@
  {const sheet=document.createElement('style');sheet.textContent=String.raw`
   .mg-select-pop{position:fixed;z-index:2147483600;box-sizing:border-box;max-height:min(320px,calc(100vh - 16px));overflow:auto;overscroll-behavior:contain;padding:5px;border-radius:10px;border:1px solid color-mix(in srgb,var(--mg-text) 12%,transparent);background:color-mix(in srgb,var(--mg-surface) 55%,var(--mg-base) 45%);color:var(--mg-text);font:13px/1.45 "Microsoft YaHei UI","Yu Gothic UI",sans-serif;box-shadow:0 10px 28px rgba(0,0,0,.38);transform-origin:50% 0;animation:mg-pop-in .14s var(--mg-ease) both;scrollbar-width:thin;scrollbar-color:color-mix(in srgb,var(--mg-text) 22%,transparent) transparent;-webkit-app-region:no-drag;pointer-events:auto}
   .mg-select-pop[data-up]{transform-origin:50% 100%;animation-name:mg-pop-up}
-  body.tomoyo-ui-translation .mg-select-pop{box-shadow:none}
+  body.megulit-ui-translation .mg-select-pop{box-shadow:none}
   @keyframes mg-pop-in{from{opacity:0;transform:translateY(-4px) scaleY(.97)}}
   @keyframes mg-pop-up{from{opacity:0;transform:translateY(4px) scaleY(.97)}}
   /* Long names (a work's file description) stay inside the menu: one line, ellipsis. */
-  .tomoyo-cn-dialog~.mg-select-pop .mg-opt,.mg-select-pop .mg-opt{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .megulit-cn-dialog~.mg-select-pop .mg-opt,.mg-select-pop .mg-opt{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
   .mg-select-pop .mg-opt{position:relative;display:flex;align-items:baseline;gap:6px;padding:7px 30px 7px 12px;border-radius:6px;white-space:nowrap;cursor:pointer;transition:background .1s}
   .mg-select-pop .mg-opt small{color:var(--mg-sub);font-size:11.5px}
   .mg-select-pop .mg-opt[data-active]{background:color-mix(in srgb,var(--mg-text) 8%,transparent)}

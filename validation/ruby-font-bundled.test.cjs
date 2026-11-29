@@ -135,7 +135,7 @@ test('the reader loads the bundled Noto Sans JP for furigana and lists it as bun
 
   /* The furigana font the reader paints with, and whether that face is the bundled file (served by this test's server). */
   const font = await cdp.evaluate(`(async () => {
-   const family = getComputedStyle(document.documentElement).getPropertyValue('--tomoyo-ruby-font').trim();
+   const family = getComputedStyle(document.documentElement).getPropertyValue('--megulit-ruby-font').trim();
    const faces = await document.fonts.load('24px ' + family, 'ふりがなカタカナー、。');
    return {family, loaded: faces.map(f => f.family + ':' + f.status), check: document.fonts.check('24px ' + family, 'ふりがなカタカナー、。')};
   })()`);
@@ -148,9 +148,9 @@ test('the reader loads the bundled Noto Sans JP for furigana and lists it as bun
   const key = {code:'KeyT', key:'t', modifiers:1, windowsVirtualKeyCode:84};
   await cdp.send('Input.dispatchKeyEvent', {type:'rawKeyDown', ...key});
   await cdp.send('Input.dispatchKeyEvent', {type:'keyUp', ...key});
-  await waitFor(`!!document.querySelector('.tomoyo-cn-dialog select[name=galRubyFont] option[value=notoSansJP]')`);
+  await waitFor(`!!document.querySelector('.megulit-cn-dialog select[name=galRubyFont] option[value=notoSansJP]')`);
   const list = await cdp.evaluate(`(() => {
-   const select = document.querySelector('.tomoyo-cn-dialog select[name=galRubyFont]');
+   const select = document.querySelector('.megulit-cn-dialog select[name=galRubyFont]');
    const option = select.querySelector('option[value=notoSansJP]');
    return {value: select.value, first: select.options[0].value, name: option.dataset.fontName, note: option.dataset.fontNote,
     meiryo: select.querySelector('option[value=round]')?.dataset.fontNote || ''};

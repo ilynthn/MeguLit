@@ -8,11 +8,11 @@
   ja:{move:'ToMe の日本語文末に待機マークを表示します。元の位置の非表示とは独立しています',hide:'ゲーム内の元の待機マークを隠します。文末への移動とは独立しています',hook:'原文の非表示切替は次の台詞から反映します。エンジン内の非表示を優先します',auto:'ゲームを固定すると Hook に自動接続してテキストを選択します。詳細設定から停止できます',scan:'OCR モード：原文のカバーとスキャン範囲',scanTip:'OCR カバーの位置と見た目を調整します。Hook 埋め込みの効果は変わりません。Hook の画面確認にもこの範囲を使用します'}};
  const text=k=>(T[window.__tomeI18n?.get?.()]||T.zh)[k];
  const style=document.createElement('style');style.textContent=`
- .tomoyo-cn-dialog label:has(input[type=checkbox]),.tomoyo-cn-dialog .tome-hook-switch,.tomoyo-cn-dialog .tome-hook-switch b,.tomoyo-cn-dialog .tome-hook-switch span{font-weight:400!important;cursor:default!important}
- .tomoyo-cn-dialog .tome-hook-hint,.tomoyo-cn-dialog .tome-hook-mode,.tomoyo-cn-dialog [data-gal-wait-state]{display:none!important}
- .tomoyo-cn-dialog [hidden]{display:none!important}
- .tomoyo-cn-dialog [data-menu-category=about] .tome-about-page h2,.tomoyo-cn-dialog [data-menu-category=about] .tome-about-version{display:none}
- .tomoyo-cn-dialog [data-menu-category=about] .tome-credit{border-color:var(--theme-border,#3a3a40)!important;background:transparent!important}
+ .megulit-cn-dialog label:has(input[type=checkbox]),.megulit-cn-dialog .tome-hook-switch,.megulit-cn-dialog .tome-hook-switch b,.megulit-cn-dialog .tome-hook-switch span{font-weight:400!important;cursor:default!important}
+ .megulit-cn-dialog .tome-hook-hint,.megulit-cn-dialog .tome-hook-mode,.megulit-cn-dialog [data-gal-wait-state]{display:none!important}
+ .megulit-cn-dialog [hidden]{display:none!important}
+ .megulit-cn-dialog [data-menu-category=about] .tome-about-page h2,.megulit-cn-dialog [data-menu-category=about] .tome-about-version{display:none}
+ .megulit-cn-dialog [data-menu-category=about] .tome-credit{border-color:var(--theme-border,#3a3a40)!important;background:transparent!important}
  `;document.head.append(style);
  // Shift/Ctrl/middle-click on an in-app link made WebView open a new browser window on tauri.localhost (unreachable):
  // treat it as a plain click so the app's own router handles it (user, 2026-11-02).
@@ -29,8 +29,8 @@
   for(const [selector,key]of [['[name=galRelocateWaitMarker]','move'],['[name=galHideWaitMarker]','hide'],['[data-hook-pref=hookHide]','hook'],['[data-hook-pref=hookAutoStart]','auto']]){
    for(const input of document.querySelectorAll(selector)){const label=input.closest('label');if(label){const tip=text(key);if(label.title!==tip)label.title=tip;input.setAttribute('aria-description',tip);if(!input.hasAttribute('aria-label'))input.setAttribute('aria-label',label.textContent.trim());}}
   }
-  for(const input of document.querySelectorAll('.tomoyo-cn-dialog input[type=checkbox]')){const label=input.closest('label');if(label&&!input.hasAttribute('aria-label'))input.setAttribute('aria-label',label.textContent.trim());}
-  for(const scan of document.querySelectorAll('.tomoyo-cn-dialog details:has([name=galScanX])')){const summary=scan.querySelector(':scope>summary');if(summary){summary.dataset.noI18n='';if(summary.textContent!==text('scan'))summary.textContent=text('scan');summary.title=text('scanTip');}}
+  for(const input of document.querySelectorAll('.megulit-cn-dialog input[type=checkbox]')){const label=input.closest('label');if(label&&!input.hasAttribute('aria-label'))input.setAttribute('aria-label',label.textContent.trim());}
+  for(const scan of document.querySelectorAll('.megulit-cn-dialog details:has([name=galScanX])')){const summary=scan.querySelector(':scope>summary');if(summary){summary.dataset.noI18n='';if(summary.textContent!==text('scan'))summary.textContent=text('scan');summary.title=text('scanTip');}}
   for(const mode of document.querySelectorAll('[data-hook-mode]')){const summary=mode.closest('.tome-hook-main')?.querySelector('[data-hook-summary]');if(summary&&summary.title!==mode.textContent)summary.title=mode.textContent;}
   // The colour field's own copy button is wanted (user, 2026-11-02); other copy buttons stay removed.
   for(const button of document.querySelectorAll('button[data-copy],button')){if(button.closest('.tome-color-field'))continue;if(button.hasAttribute('data-copy')||/^(?:复制|已复制|Copy\b|Copied\b|コピー)/i.test(button.textContent.trim()))button.remove();}

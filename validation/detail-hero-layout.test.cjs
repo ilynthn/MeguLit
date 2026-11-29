@@ -71,7 +71,7 @@ async function assertLaunchMotion(page){
 async function assertMemoriesScrollbars(page){
  const results=await page.evaluate(()=>{
   const host=document.querySelector('main');
-  host.innerHTML='<div class="story-ending-list"></div><div class="story-page"></div><div class="tomoyo-selection-card"></div>';
+  host.innerHTML='<div class="story-ending-list"></div><div class="story-page"></div><div class="megulit-selection-card"></div>';
   return ['dark','light'].map(theme=>{
    document.documentElement.dataset.theme=theme;
    return [...host.children].map(el=>{

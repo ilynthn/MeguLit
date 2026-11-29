@@ -37,6 +37,13 @@ test('managed manual audio renders a click-to-play button without a native play 
  assert.match(html,/data:audio\/wav;base64,/);
  assert.deepEqual(calls.map(r=>r.action),['retrieveMediaFile']);
 });
+test('clips named megulit_ are recognised like the older tomoyo_ names',async t=>{
+ const {reviewer}=fixture(t),cache=require('../core/anki-media-cache.cjs');
+ const html=await reviewer.withMedia('<audio controls preload="none" src="megulit_g_12ab.wav"></audio> [sound:megulit_abcd_1234.wav] [sound:megulit_s_5678.wav]');
+ assert.match(html,/data-anki-channel="game"/);
+ assert.deepEqual([...html.matchAll(/data-anki-channel="([^"]*)"/g)].map(m=>m[1]),['game','word','sentence']);
+ assert.equal(cache.write(require('node:os').tmpdir(),'megulit_g_x.wav','AAAA')&&true,true);require('node:fs').rmSync(require('node:path').join(require('node:os').tmpdir(),'megulit_g_x.wav'),{force:true});
+});
 test('Anki card tracks retain the recorded source across direct and legacy markup',async t=>{
  const {reviewer}=fixture(t);
  const html=await reviewer.withMedia('[sound:tomoyo_abcd_1234.wav] [sound:tomoyo_s_5678.wav] [sound:other.wav]');

@@ -13,8 +13,8 @@ const tokens = t => [...t].map(c => '<span class="char-token">' + c + '</span>')
 const html = `<!doctype html><html><head><meta charset="utf-8"><style>
 .sentence-window{position:fixed;left:100px;bottom:20px;width:1000px;height:150px}
 .sentence-text{font-size:30px;line-height:1.2}</style></head><body>
-<main><div class="sentence-window tomoyo-hook-reader"><div class="sentence-text"></div><div class="tomoyo-cn-row"></div></div></main>
-<script>window.__tomoyoChinese={};</script></body></html>`;
+<main><div class="sentence-window megulit-hook-reader"><div class="sentence-text"></div><div class="megulit-cn-row"></div></div></main>
+<script>window.__megulitChinese={};</script></body></html>`;
 const CLIENT = [1535, 863], G = 31, X = 374, Y = 707;
 const row = (n, y) => Array.from({ length: n }, (_, i) => [X + i * G, y, G, G]);
 (async () => {
@@ -23,9 +23,9 @@ const row = (n, y) => Array.from({ length: n }, (_, i) => [X + i * G, y, G, G]);
     const page = await browser.newPage({ viewport: { width: 1535, height: 863 } });
     await page.setContent(html); await page.addScriptTag({ content: code });
     const frame = () => page.evaluate(() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))));
-    const place = async (text, rects) => { await page.evaluate(([t, h, r, c]) => { document.querySelector('.sentence-text').innerHTML = h; window.__tomoyoChinese.textPlace({ text: t, client: c, rects: r }); }, [text, tokens(text), rects, CLIENT]); await frame(); };
+    const place = async (text, rects) => { await page.evaluate(([t, h, r, c]) => { document.querySelector('.sentence-text').innerHTML = h; window.__megulitChinese.textPlace({ text: t, client: c, rects: r }); }, [text, tokens(text), rects, CLIENT]); await frame(); };
     const state = () => page.evaluate(() => { const w = document.querySelector('.sentence-window'); return { centred: w.classList.contains('megulit-anchor-center'), predicted: w.classList.contains('megulit-rows-predicted') }; });
-    await page.evaluate(() => { const b = window.__tomoyoChinese; b.textPlaceAnchor(false); b.textPlaceMode({ on: true }); b.textPlaceAnchor(true); });
+    await page.evaluate(() => { const b = window.__megulitChinese; b.textPlaceAnchor(false); b.textPlaceMode({ on: true }); b.textPlaceAnchor(true); });
     const a = '「ほら、早く行かないと遅れちゃうよ。先生に怒られたら私のせいにしないでね」';
     await place(a, [...row(25, Y), ...row([...a].length - 25, Y + 38)]);
     assert.deepStrictEqual(await state(), { centred: false, predicted: false }, 'a two-row box line is left-aligned');

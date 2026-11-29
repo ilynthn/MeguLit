@@ -20,7 +20,7 @@ function hookFixture(t){
 
 /* the preview text is judged by state (the game's dialogue box hidden on a settings page), never by its words: the very same
    text arriving in the dialogue state is a line like any other */
-function readerFixture(){let now=1e6;const b={galStatus(){}};const window={__tomoyoChinese:b};
+function readerFixture(){let now=1e6;const b={galStatus(){}};const window={__megulitChinese:b};
  const document={documentElement:{},head:{append(){}},body:{classList:{toggle(){}}},querySelector:()=>null,querySelectorAll:()=>[],createElement:()=>({}),addEventListener(){}};
  const ctx={window,document,MutationObserver:class{observe(){}},Date:{now:()=>now},setTimeout,clearTimeout};vm.createContext(ctx);
  for(const f of ['line-once','island-source','hook-reader'])vm.runInContext(fs.readFileSync(path.join(__dirname,'..','web','reader','modules',f+'.js'),'utf8'),ctx);

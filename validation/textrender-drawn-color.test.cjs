@@ -30,11 +30,11 @@ function reader(prefs={}){
   body:{classList:{toggle(c,on){on?classes.add(c):classes.delete(c);},contains:c=>classes.has(c)}},
   querySelector:()=>null,querySelectorAll:()=>[],createElement:()=>({}),addEventListener(){}};
  const b={galStatus(){},galPreferences:()=>preferences,galLayoutInfo:()=>({clientWidth:1280,clientHeight:720}),previewGalPosition(){}};
- const window={__tomoyoChinese:b,devicePixelRatio:1,__tomoyoTranslateRequest(){}};
+ const window={__megulitChinese:b,devicePixelRatio:1,__megulitTranslateRequest(){}};
  const ctx={window,document,MutationObserver:class{observe(){}},getComputedStyle:()=>({getPropertyValue:()=>'',fontSize:'28px'}),Date,setTimeout,clearTimeout};
- vm.createContext(ctx);vm.runInContext(read('web/reader/modules/game-style.js'),ctx);window.TomoyoGameStyle=ctx.TomoyoGameStyle;
+ vm.createContext(ctx);vm.runInContext(read('web/reader/modules/game-style.js'),ctx);window.MeguLitGameStyle=ctx.MeguLitGameStyle;
  for(const f of ['island-source','text-position'])vm.runInContext(read('web/reader/modules/'+f+'.js'),ctx);
- return {b,color:()=>classes.has('tome-line-color')?vars.get('--tomoyo-gal-line-color'):''};
+ return {b,color:()=>classes.has('tome-line-color')?vars.get('--megulit-gal-line-color'):''};
 }
 
 test('replay: read yellow lines, then the first unread line is painted white, whichever of source / placed comes first',()=>{

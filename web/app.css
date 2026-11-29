@@ -158,3 +158,6 @@ input,textarea,select,[contenteditable]:not([contenteditable=false]){-webkit-use
 html[data-ui="idle"] *,html[data-ui="idle"] *::before,html[data-ui="idle"] *::after,
 html[data-ui="hidden"] *,html[data-ui="hidden"] *::before,html[data-ui="hidden"] *::after{animation-play-state:paused!important}
 html[data-ui="hidden"] :is(.home-tv,.home-glass,.stage-cover,.library-card,.field-cell){backdrop-filter:none!important;-webkit-backdrop-filter:none!important}
+
+/* 2026-11-29 the 模型名 status under a local engine (web/translation-settings.js): always shown, unlike the second help line */
+.setting-description .model-note{display:block;margin-top:4px;font-size:12px;line-height:1.5;color:var(--muted)}

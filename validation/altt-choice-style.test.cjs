@@ -44,20 +44,20 @@ test('Alt+T 翻译 → 选项译文, 文字 → 注音设置 → 选项注音: e
   let ready=false;for(let i=0;i<160&&!ready;i++){await sleep(250);ready=await cdp.evaluate('!!window.__TOME_READER_READY__').catch(()=>false);}
   assert.ok(ready,'Reader bootstrap did not finish');
   // Two options are up (the host's hookChoices), with furigana on 一緒 and their translations delivered.
-  await cdp.evaluate(`(()=>{const b=window.__tomoyoChinese;window.__tomoyoMode.set('translation');b.galStatus({bound:true,interfaceMode:'translation'});
+  await cdp.evaluate(`(()=>{const b=window.__megulitChinese;window.__megulitMode.set('translation');b.galStatus({bound:true,interfaceMode:'translation'});
    b.galLayout({clientX:0,clientY:0,clientWidth:1366,clientHeight:768,readerX:110,readerY:540,readerWidth:1140,readerHeight:170,surfaceWidth:1366,surfaceHeight:768});
    b.rubyAnnotations=t=>{const i=t.indexOf('一緒');return i<0?[]:[{start:i,end:i+2,reading:'いっしょ'}];};
    b.galStatus({hookChoices:{sw:1366,sh:768,items:[{text:'はい、一緒に行きます',x0:120,y0:200,x1:420,y1:236},{text:'いいえ、一緒に残ります',x0:120,y0:300,x1:440,y1:336}]}});})()`);
   await sleep(100);
-  await cdp.evaluate(`(()=>{const b=window.__tomoyoChinese,m=window.__sent.filter(x=>x.type==='choiceTranslations').at(-1);b.deliverChoiceTranslations(m.request,{target:b.translationTarget(),rows:[{text:'好，一起去吧'},{text:'不，一起留下'}]});})()`);
+  await cdp.evaluate(`(()=>{const b=window.__megulitChinese,m=window.__sent.filter(x=>x.type==='choiceTranslations').at(-1);b.deliverChoiceTranslations(m.request,{target:b.translationTarget(),rows:[{text:'好，一起去吧'},{text:'不，一起留下'}]});})()`);
   let up=false;for(let i=0;i<40&&!up;i++){await sleep(100);up=await cdp.evaluate(`!!document.querySelector('.megulit-choice rt')&&document.querySelector('.megulit-choice-cn')?.textContent==='好，一起去吧'`);}
   assert.ok(up,'options drawn with furigana and translation');
-  await cdp.evaluate(`window.__tomoyoChinese.toggleGalMenu()`);await sleep(800);
-  await cdp.evaluate(`document.querySelector('.tomoyo-cn-dialog[open] [data-menu-key=translate]').click()`);
-  let built=false;for(let i=0;i<40&&!built;i++){await sleep(100);built=await cdp.evaluate(`document.querySelectorAll('.tomoyo-cn-dialog[open] .tome-look-choice').length===2`);}
+  await cdp.evaluate(`window.__megulitChinese.toggleGalMenu()`);await sleep(800);
+  await cdp.evaluate(`document.querySelector('.megulit-cn-dialog[open] [data-menu-key=translate]').click()`);
+  let built=false;for(let i=0;i<40&&!built;i++){await sleep(100);built=await cdp.evaluate(`document.querySelectorAll('.megulit-cn-dialog[open] .tome-look-choice').length===2`);}
   assert.ok(built,'both option groups built');
   // 选项译文 on the 翻译 page, 选项注音 next to the line's furigana settings in 文字 → 注音设置, nothing on 外观.
-  const where=await cdp.evaluate(`(()=>{const d=document.querySelector('.tomoyo-cn-dialog[open]'),cn=d.querySelector('[data-look-group=choice-cn]'),ruby=d.querySelector('[data-look-group=choice-ruby]');
+  const where=await cdp.evaluate(`(()=>{const d=document.querySelector('.megulit-cn-dialog[open]'),cn=d.querySelector('[data-look-group=choice-cn]'),ruby=d.querySelector('[data-look-group=choice-ruby]');
    return {cn:cn.closest('[data-menu-category]').dataset.menuCategory,cnTitle:cn.querySelector('.tome-look-title').textContent,ruby:ruby.closest('[data-menu-category]').dataset.menuCategory,
     rubyPane:!!ruby.closest('details')?.querySelector('[name=galRubyFont]'),rubyTitle:ruby.querySelector('.tome-look-title').textContent,onLook:!!d.querySelector('[data-menu-category=misc] .tome-look-choice'),
     cnKeys:[...cn.querySelectorAll('[data-choice-key]')].map(n=>n.dataset.choiceKey).sort(),rubyKeys:[...ruby.querySelectorAll('[data-choice-key]')].map(n=>n.dataset.choiceKey).sort()};})()`);
@@ -68,10 +68,10 @@ test('Alt+T 翻译 → 选项译文, 文字 → 注音设置 → 选项注音: e
    const c=cn.getBoundingClientRect(),r=rt.getBoundingClientRect(),cs=getComputedStyle(cn),rs=getComputedStyle(rt);
    return {cnColor:cs.color,cnSize:parseFloat(cs.fontSize),cnFont:cs.fontFamily,cnX:c.left,cnY:c.top,rubySize:parseFloat(rs.fontSize),rubyFont:rs.fontFamily,rubyX:r.left,rubyY:r.top,
     jpSize:parseFloat(getComputedStyle(jp).fontSize),jpColor:getComputedStyle(jp).color,
-    translationColor:getComputedStyle(document.documentElement).getPropertyValue('--tomoyo-translation-color').trim()||'#ffe9a8'};})()`;
-  const SAVED=`(()=>{const s=JSON.parse(localStorage.getItem('tomoyo-gal-settings')||'{}'),c=window.__sent.filter(m=>m.type==='galConfigure').at(-1)?.settings||{};return {s,c};})()`;
+    translationColor:getComputedStyle(document.documentElement).getPropertyValue('--megulit-translation-color').trim()||'#ffe9a8'};})()`;
+  const SAVED=`(()=>{const s=JSON.parse(localStorage.getItem('megulit-gal-settings')||'{}'),c=window.__sent.filter(m=>m.type==='galConfigure').at(-1)?.settings||{};return {s,c};})()`;
   const at=async()=>{await sleep(120);return cdp.evaluate(READ);};
-  const ui=(selector,value,event='change')=>cdp.evaluate(`(()=>{const n=document.querySelector('.tomoyo-cn-dialog[open] .tome-look-choice ${selector}');if(!n)throw Error('missing ${selector}');n.value=${JSON.stringify(String(value))};n.dispatchEvent(new Event('${event}',{bubbles:true}));})()`);
+  const ui=(selector,value,event='change')=>cdp.evaluate(`(()=>{const n=document.querySelector('.megulit-cn-dialog[open] .tome-look-choice ${selector}');if(!n)throw Error('missing ${selector}');n.value=${JSON.stringify(String(value))};n.dispatchEvent(new Event('${event}',{bubbles:true}));})()`);
   const saved=async(key,value)=>{const {s,c}=await cdp.evaluate(SAVED);assert.equal(s[key],value,key+' kept as the default');assert.equal(c[key],value,key+' sent to the app');};
 
   // Untouched: the overlay looks as before (furigana half the option's size, translation in the line translation's colour).
@@ -80,14 +80,14 @@ test('Alt+T 翻译 → 选项译文, 文字 → 注音设置 → 选项注音: e
   assert.equal(base.jpColor,'rgba(0, 0, 0, 0)','the option copy stays invisible (the game draws the option)');
 
   // Every control on the page exists.
-  const controls=await cdp.evaluate(`[...document.querySelectorAll('.tomoyo-cn-dialog[open] .tome-look-choice [data-choice-key]')].map(n=>n.dataset.choiceKey).sort()`);
+  const controls=await cdp.evaluate(`[...document.querySelectorAll('.megulit-cn-dialog[open] .tome-look-choice [data-choice-key]')].map(n=>n.dataset.choiceKey).sort()`);
   assert.deepEqual(controls,[...KEYS].sort(),'one control per setting');
 
   // Translation colour, then back to the line translation's colour.
   await ui('input[type=color][data-choice-key=choiceCnColor]','#ff3366','input');
   assert.equal((await at()).cnColor,'rgb(255, 51, 102)','translation colour');await saved('choiceCnColor','#ff3366');
-  assert.equal(await cdp.evaluate(`getComputedStyle(document.querySelector('.tomoyo-cn-dialog[open] .tome-look-choice-cn')).color`),'rgb(255, 51, 102)','sample follows');
-  await cdp.evaluate(`document.querySelector('.tomoyo-cn-dialog[open] [data-choice-follow]').click()`);
+  assert.equal(await cdp.evaluate(`getComputedStyle(document.querySelector('.megulit-cn-dialog[open] .tome-look-choice-cn')).color`),'rgb(255, 51, 102)','sample follows');
+  await cdp.evaluate(`document.querySelector('.megulit-cn-dialog[open] [data-choice-follow]').click()`);
   assert.equal((await at()).cnColor,base.cnColor,'back to the line translation colour');await saved('choiceCnColor','');
 
   // Sizes (typed into the value fields).
@@ -118,9 +118,9 @@ test('Alt+T 翻译 → 选项译文, 文字 → 注音设置 → 选项注音: e
   assert.equal(second,'-7px -60px','every option follows');
 
   // A work's saved settings restored by the app reach the options that are up.
-  await cdp.evaluate(`window.__tomoyoChinese.restoreGalSettings({choiceCnX:0,choiceCnY:0,choiceRubyX:0,choiceRubyY:0})`);v=await at();
+  await cdp.evaluate(`window.__megulitChinese.restoreGalSettings({choiceCnX:0,choiceCnY:0,choiceRubyX:0,choiceRubyY:0})`);v=await at();
   assert.deepEqual([Math.round(v.cnX-still.cnX),Math.round(v.cnY-still.cnY),Math.round(v.rubyX-still.rubyX),Math.round(v.rubyY-still.rubyY)],[0,0,0,0],'restored work settings applied');
   await sleep(700);
-  assert.equal(await cdp.evaluate(`document.querySelector('.tomoyo-cn-dialog[open] [data-choice-num=choiceRubyY]').value`),'0','the page shows the restored value');
+  assert.equal(await cdp.evaluate(`document.querySelector('.megulit-cn-dialog[open] [data-choice-num=choiceRubyY]').value`),'0','the page shows the restored value');
  }finally{await cdp?.stop();server?.close();await sleep(400);try{fs.rmSync(temp,{recursive:true,force:true});}catch{}}
 });

@@ -1,6 +1,6 @@
 'use strict';
 const fs=require('node:fs'),path=require('node:path'),crypto=require('node:crypto'),L=require('./layout.cjs');
-const appRoot=process.env.TOMOYO_APP_ROOT||L.engine;
+const appRoot=process.env.MEGULIT_APP_ROOT||L.engine;
 // ToMe.exe = the engine (tomoyo.exe upstream) as ToMe: normally the hidden-startup build installed by
 // source/hidden-startup/Deploy-HiddenEngine.ps1 (product name ToMe); otherwise built from tomoyo.exe + ToMe.patch:
 // [new PE header 1024][32x32 RGBA window icon][appended icon section].

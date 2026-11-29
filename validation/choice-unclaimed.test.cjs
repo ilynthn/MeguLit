@@ -21,9 +21,9 @@ test('options drawn hidden one after the other are all drawn from their placemen
   const browser = await chromium.launch({ channel: 'msedge', headless: true });
   try {
     const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
-    await page.setContent('<!doctype html><meta charset="utf-8"><style>.sentence-window{position:fixed;left:100px;bottom:20px;width:700px}.sentence-text{font-size:22px}</style><main><div class="sentence-window tomoyo-hook-reader"><div class="sentence-text"></div><div class="tomoyo-cn-row"></div></div></main><script>window.__tomoyoChinese={};</script>');
+    await page.setContent('<!doctype html><meta charset="utf-8"><style>.sentence-window{position:fixed;left:100px;bottom:20px;width:700px}.sentence-text{font-size:22px}</style><main><div class="sentence-window megulit-hook-reader"><div class="sentence-text"></div><div class="megulit-cn-row"></div></div></main><script>window.__megulitChinese={};</script>');
     await page.addScriptTag({ content: code });
-    await page.evaluate(() => { const b = window.__tomoyoChinese; b.galLayoutInfo = () => ({ clientX: 200, clientY: 100, clientWidth: 804, clientHeight: 604, workBottom: 1000 }); b.textPlaceAnchor(true); b.textPlaceMode({ on: true, game: '1' });
+    await page.evaluate(() => { const b = window.__megulitChinese; b.galLayoutInfo = () => ({ clientX: 200, clientY: 100, clientWidth: 804, clientHeight: 604, workBottom: 1000 }); b.textPlaceAnchor(true); b.textPlaceMode({ on: true, game: '1' });
       for (const [t, y] of [['扉を開ける', 250], ['引き返す', 300], ['声をかける', 350]]) b.textPlace({ text: t, client: [804, 604], rects: [...t].map((c, i) => [300 + i * 22, y, 20, 22]) }); });
     await page.waitForTimeout(800);
     const drawn = await page.evaluate(() => [...document.querySelectorAll('#megulit-place-extras .megulit-place-line')].map(g => g.textContent).sort());

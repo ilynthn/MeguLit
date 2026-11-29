@@ -21,12 +21,12 @@ function serve(){const server=http.createServer((req,res)=>{const rel=decodeURIC
  res.writeHead(200,{'content-type':TYPES[path.extname(file)]||'application/octet-stream'});res.end(data);});
  return new Promise(r=>server.listen(0,'127.0.0.1',()=>r(server)));}
 const OPEN_ABOUT=`(async()=>{const w=ms=>new Promise(r=>setTimeout(r,ms));
- const send=window.__tomoyoTranslateRequest;if(send&&!send.__spy){window.__tomoyoTranslateRequest=m=>{try{const x=JSON.parse(m);if(x.type==='galHitRegions')window.__hits=x;}catch{}return send(m);};window.__tomoyoTranslateRequest.__spy=1;}
- window.__tomoyoMode.set('translation');document.body.classList.add('tomoyo-gal-bound');
+ const send=window.__megulitTranslateRequest;if(send&&!send.__spy){window.__megulitTranslateRequest=m=>{try{const x=JSON.parse(m);if(x.type==='galHitRegions')window.__hits=x;}catch{}return send(m);};window.__megulitTranslateRequest.__spy=1;}
+ window.__megulitMode.set('translation');document.body.classList.add('megulit-gal-bound');
  setTimeout(()=>dispatchEvent(new CustomEvent('tome-region-applied',{detail:{surfaceWidth:innerWidth*devicePixelRatio,surfaceHeight:innerHeight*devicePixelRatio}})),0);
- if(!document.querySelector('.tomoyo-cn-dialog[open]'))window.__tomoyoChinese.toggleGalMenu();await w(1200);const d=document.querySelector('.tomoyo-cn-dialog[open]');const tab=d&&d.querySelector('.tomoyo-menu-tabs button[data-menu-key=about]');if(!tab)return 'no about tab';tab.click();
- for(let i=0;i<40&&!document.querySelector('.tomoyo-cn-dialog[open] [data-tome-qq-qr]');i++)await w(100);return document.querySelector('.tomoyo-cn-dialog[open] [data-tome-qq-qr]')?'ok':'no qq row';})()`;
-const STATE=`(async()=>{const d=document.querySelector('.tomoyo-cn-dialog[open]'),row=document.querySelector('.tome-qq'),pop=document.querySelector('.tome-qq-pop'),card=pop&&pop.querySelector('.qq-card');
+ if(!document.querySelector('.megulit-cn-dialog[open]'))window.__megulitChinese.toggleGalMenu();await w(1200);const d=document.querySelector('.megulit-cn-dialog[open]');const tab=d&&d.querySelector('.megulit-menu-tabs button[data-menu-key=about]');if(!tab)return 'no about tab';tab.click();
+ for(let i=0;i<40&&!document.querySelector('.megulit-cn-dialog[open] [data-tome-qq-qr]');i++)await w(100);return document.querySelector('.megulit-cn-dialog[open] [data-tome-qq-qr]')?'ok':'no qq row';})()`;
+const STATE=`(async()=>{const d=document.querySelector('.megulit-cn-dialog[open]'),row=document.querySelector('.tome-qq'),pop=document.querySelector('.tome-qq-pop'),card=pop&&pop.querySelector('.qq-card');
  const m=await import('/qq-group.js'),home=document.createElement('div');home.innerHTML=m.qqCardHTML('zh',s=>String(s));
  const shape=el=>[...el.querySelectorAll('*')].map(n=>n.tagName+'.'+n.className+(n.dataset.qqCopy!==undefined?'[copy]':'')+(n.dataset.qqOpen!==undefined?'[open]':'')).join(' ');
  const c=card&&!card.hidden?card.getBoundingClientRect():null,dpr=devicePixelRatio||1;
@@ -34,7 +34,7 @@ const STATE=`(async()=>{const d=document.querySelector('.tomoyo-cn-dialog[open]'
  /* the card has its own region, the size it is painted at (not the dialog's region, not the unscaled box) */
  const near=r=>!!c&&Math.abs(r.x-c.left*dpr)<=2&&Math.abs(r.y-c.top*dpr)<=2&&Math.abs(r.x+r.width-c.right*dpr)<=2&&Math.abs(r.y+r.height-c.bottom*dpr)<=2;
  const btn=sel=>{const b=document.querySelector(sel);if(!b)return null;const r=b.getBoundingClientRect();return [Math.round(r.left+r.width/2),Math.round(r.top+r.height/2)];};
- return {menuOpen:!!document.querySelector('.tomoyo-cn-dialog[open]:not([data-leaving])'),inMeguLit:!!row&&row.closest('.tome-credit')?.querySelector('b')?.textContent==='MeguLit',afterLinks:!!row&&row.previousElementSibling?.classList.contains('tome-credit-links'),
+ return {menuOpen:!!document.querySelector('.megulit-cn-dialog[open]:not([data-leaving])'),inMeguLit:!!row&&row.closest('.tome-credit')?.querySelector('b')?.textContent==='MeguLit',afterLinks:!!row&&row.previousElementSibling?.classList.contains('tome-credit-links'),
   text:row?[...row.children].map(n=>n.textContent):[],state:row?.querySelector('.tome-qq-state')?.textContent||'',
   open:!!c,outsidePanel:!!pop&&!(d&&d.contains(pop))&&pop.parentElement===document.body,sameCard:!!card&&shape(card)===shape(home.firstElementChild),
   qrLoaded:!!card&&card.querySelector('.qq-qr').complete&&card.querySelector('.qq-qr').naturalWidth>0,
@@ -43,8 +43,8 @@ const STATE=`(async()=>{const d=document.querySelector('.tomoyo-cn-dialog[open]'
   uncut:!!c&&[[c.left+6,c.top+6],[c.right-6,c.top+6],[c.left+6,c.bottom-6],[c.right-6,c.bottom-6],[c.left+c.width/2,c.top+c.height/2]].every(([x,y])=>at(x,y)),
   scale:c?+(c.width/card.offsetWidth).toFixed(3):0,
   region:!!c&&!!(window.__hits?.regions||[]).find(near),
-  hostRegion:!!c&&await (async()=>{const {hostRegionMessage}=await import('/reader/host-regions.js');const b=document.body,had=b.classList.contains('tomoyo-ui-translation');b.classList.remove('tomoyo-ui-translation');
-   try{return !!hostRegionMessage({type:'galHitRegions',menuOpen:true,regions:[]}).regions.find(near);}finally{if(had)b.classList.add('tomoyo-ui-translation');}})(),
+  hostRegion:!!c&&await (async()=>{const {hostRegionMessage}=await import('/reader/host-regions.js');const b=document.body,had=b.classList.contains('megulit-ui-translation');b.classList.remove('megulit-ui-translation');
+   try{return !!hostRegionMessage({type:'galHitRegions',menuOpen:true,regions:[]}).regions.find(near);}finally{if(had)b.classList.add('megulit-ui-translation');}})(),
   pops:document.querySelectorAll('.tome-qq-pop').length,focusInCard:!!card&&card.contains(document.activeElement),
   expanded:document.querySelector('[data-tome-qq-qr]')?.getAttribute('aria-expanded'),
   copied:window.__copied.slice(),calls:window.__calls.slice(),qr:btn('[data-tome-qq-qr]'),copy:btn('[data-tome-qq-copy]'),
@@ -82,21 +82,21 @@ test('Alt+T 关于: QQ group number with 复制, and 二维码 opens the home ca
   await cdp.send('Input.dispatchKeyEvent',{type:'keyDown',key:'Escape',code:'Escape',windowsVirtualKeyCode:27});await cdp.send('Input.dispatchKeyEvent',{type:'keyUp',key:'Escape',code:'Escape',windowsVirtualKeyCode:27});await sleep(300);
   s=await cdp.evaluate(STATE);assert.ok(!s.open,'Escape closes the card');assert.ok(s.menuOpen,'and only the card: the Alt+T menu stays open');
   /* the panel is rebuilt (menu layout, language): old rows leave no cards or listeners behind */
-  await cdp.evaluate(`(async()=>{const host=document.querySelector('.tomoyo-cn-dialog[open] .tomoyo-about');for(let i=0;i<5;i++){host.replaceChildren(window.__tomeAboutPanel());await new Promise(r=>setTimeout(r,50));}return 1})()`);
+  await cdp.evaluate(`(async()=>{const host=document.querySelector('.megulit-cn-dialog[open] .megulit-about');for(let i=0;i<5;i++){host.replaceChildren(window.__tomeAboutPanel());await new Promise(r=>setTimeout(r,50));}return 1})()`);
   await sleep(1800);s=await cdp.evaluate(STATE);assert.equal(s.pops,1,'one card layer, for the row on the page');
   await click(s.qr);await sleep(300);s=await cdp.evaluate(STATE);assert.ok(s.open&&s.inWindow&&s.uncut,'the card of the rebuilt row works');
   await cdp.send('Input.dispatchKeyEvent',{type:'keyDown',key:'Escape',code:'Escape',windowsVirtualKeyCode:27});await cdp.send('Input.dispatchKeyEvent',{type:'keyUp',key:'Escape',code:'Escape',windowsVirtualKeyCode:27});await sleep(300);
   assert.ok(!(await cdp.evaluate(STATE)).open);
   /* a small game window: the card shrinks to fit and is still whole */
   await size(640,360);await sleep(500);s=await cdp.evaluate(STATE);
-  if(!s.qr||!(await cdp.evaluate(`!!document.querySelector('.tomoyo-cn-dialog[open] [data-tome-qq-qr]')`)))assert.equal(await cdp.evaluate(OPEN_ABOUT),'ok');
+  if(!s.qr||!(await cdp.evaluate(`!!document.querySelector('.megulit-cn-dialog[open] [data-tome-qq-qr]')`)))assert.equal(await cdp.evaluate(OPEN_ABOUT),'ok');
   await cdp.evaluate(`document.querySelector('[data-tome-qq-qr]').scrollIntoView({block:'center'})`);await sleep(200);s=await cdp.evaluate(STATE);
   await click(s.qr);await sleep(400);s=await cdp.evaluate(STATE);
   assert.ok(s.open&&s.inWindow&&s.uncut,'640×360 window: the card is whole and inside: '+JSON.stringify(s));assert.ok(s.scale<1,'it shrinks to fit: '+s.scale);assert.ok(!s.coversButton,'640×360: the card does not cover the button');
   await sleep(300);s=await cdp.evaluate(STATE);assert.ok(s.region&&s.hostRegion,'640×360: the region is the shrunk card, not the unscaled box');
   await shoot('altt-qq-card-small');
   /* closing the menu closes the card */
-  await cdp.evaluate('window.__tomoyoChinese.toggleGalMenu()');await sleep(300);
+  await cdp.evaluate('window.__megulitChinese.toggleGalMenu()');await sleep(300);
   assert.ok(!(await cdp.evaluate(STATE)).open,'the card goes with the menu, at once');
   /* the other languages use the card's own words */
   for(const [lang,label,copy,qr] of [['en','QQ group','Copy','QR code'],['ja','QQ グループ','コピー','QR コード']]){

@@ -90,11 +90,11 @@ test('reader places transparent lookup tokens on native ink and paints missing c
   const browser = await chromium.launch({channel:'msedge',headless:true});
   try {
     const page = await browser.newPage({viewport:{width:1280,height:720}});
-    await page.setContent('<main><div class="sentence-window tomoyo-hook-reader"><div class="sentence-text"><span class="char-token">空</span><span class="char-token">海</span></div><div class="tomoyo-cn-row">译文</div></div></main>');
-    await page.evaluate(()=>{window.__tomoyoChinese={};});
+    await page.setContent('<main><div class="sentence-window megulit-hook-reader"><div class="sentence-text"><span class="char-token">空</span><span class="char-token">海</span></div><div class="megulit-cn-row">译文</div></div></main>');
+    await page.evaluate(()=>{window.__megulitChinese={};});
     await page.addScriptTag({path:path.resolve(__dirname,'../web/reader/modules/text-place.js')});
     await page.evaluate(()=>{
-      const b=window.__tomoyoChinese;
+      const b=window.__megulitChinese;
       b.textPlaceMode({on:true});
       b.textPlace({text:'空海',client:[1280,720],rects:[[224,244,26,26],[250,244,26,26]],nativeCells:[true,false],previousCells:[['風',[224,190,26,26]]]});
     });
@@ -105,7 +105,7 @@ test('reader places transparent lookup tokens on native ink and paints missing c
     }));
     assert.deepEqual(cells,[[224,244,'0'],[250,244,'1']]);
     assert.equal(await page.locator('.megulit-script-history').textContent(),'風');
-    await page.evaluate(()=>window.__tomoyoChinese.textPlaceMode({on:false}));
+    await page.evaluate(()=>window.__megulitChinese.textPlaceMode({on:false}));
     await page.waitForSelector('body:not(.megulit-native-cells)',{state:'attached'});
     assert.equal(await page.locator('.megulit-script-history').count(),0);
     assert.equal(await page.locator('.char-token').first().evaluate(t=>getComputedStyle(t).opacity),'1');

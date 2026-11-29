@@ -1,6 +1,6 @@
 import sys, json, os
 from pathlib import Path
-sys.path.insert(0, os.environ.get('TOMOYO_READING_RUNTIME',str(Path(__file__).resolve().parent.parent / 'runtime' / 'reading')))
+sys.path.insert(0, os.environ.get('MEGULIT_READING_RUNTIME',str(Path(__file__).resolve().parent.parent / 'runtime' / 'reading')))
 sys.stdin.reconfigure(encoding='utf-8')
 sys.stdout.reconfigure(encoding='utf-8')
 from sudachipy import dictionary, tokenizer

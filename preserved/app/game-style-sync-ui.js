@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 (function install(){
- 'use strict';if(!document.head||!window.__tomoyoChinese?.galPreferences||!window.TomeGameProfile){document.addEventListener('DOMContentLoaded',install,{once:true});return;}
- const b=window.__tomoyoChinese;if(b.gameStyleStatus)return;
+ 'use strict';if(!document.head||!window.__megulitChinese?.galPreferences||!window.TomeGameProfile){document.addEventListener('DOMContentLoaded',install,{once:true});return;}
+ const b=window.__megulitChinese;if(b.gameStyleStatus)return;
  const tools=window.TomeGameProfile,session=new tools.Session(),owner=Date.now().toString(36)+'-'+Math.random().toString(36).slice(2),pick=tools.pick;
- const send=m=>{try{window.__tomoyoTranslateRequest(JSON.stringify(m));}catch{}};
+ const send=m=>{try{window.__megulitTranslateRequest(JSON.stringify(m));}catch{}};
  const lex={
   zh:{saved:'当前正在使用「{game}」保存的设置 · {time}',preview:'目前正在预览「{game}」的新设置，尚未保存',unsaved:'「{game}」尚未保存设置',unbound:'绑定游戏后可按作品保存校准设置',firstRunTitle:'第一次启动「{game}」',firstRun:'请先从标题画面开一个新存档（Start / New Game），随意推进几句对话，让 ToMe 自动捕捉文本并同步内嵌。捕捉结果会自动保存到这部作品的设置里，以后启动就不用再这样做了，直接读档也能自动内嵌',gotIt:'知道了',unknown:'当前作品',cancel:'取消修改目前的新设置',save:'保存本作品设置',saving:'正在保存…',failed:'保存失败，新设置仍在预览，可重试',history:'历史设置记录（最近 7 次保存）',empty:'还没有保存记录',current:'当前已保存',restore:'预览此记录',historyPreview:'已载入历史设置供预览，确认后保存；取消可恢复载入前的设置',automatic:'新作品自动校准，已有作品自动载入保存设置',sync:'校准当前句',textSync:'仅校准文字',positionSync:'仅校准位置',waiting:'等待游戏正文',waitingSource:'尚未收到正文，下一句到达后自动校准',revealing:'正在准备原文，若本句已被隐藏，请推进一句',measuring:'正在测量当前句…',sampling:'正在整理测量结果…',waitingOriginal:'本次未匹配，正在重试当前句',unmatched:'未能匹配当前原文，已恢复阅读；可推进一句再校准，或直接手动调整',timeout:'测量超时，已恢复阅读，可重试',unavailable:'校准组件不可用，仍可手动调整并保存',retrying:'本次校准未完成，已恢复阅读，可手动调整或重试',measured:'测量结果已预览，尚未保存',applied:'校准结果已应用',cancelled:'已恢复修改前的设置',aligning:'正在对齐文字位置…',positionReady:'已按当前句调整固定位置',noSource:'本作品尚无引擎坐标，仍可校准固定位置或拖动文本框',needMap:'本作品坐标已收到，校准后可开启实时跟随',following:'正在跟随本作品的引擎坐标',ready:'本作品的坐标映射已校准',hint:'当前句可测时直接校准字号、字距、行距、颜色和位置；纵向两色渐变为估测，字体可选游戏文件或系统字体',notSaved:'预览不会覆盖已保存设置，确认后请保存',importText:'文字外观导入',importPosition:'位置与换行导入',importPick:'选择本机已保存的作品…',importSave:'保存',importNone:'本机还没有其他已保存的作品',importPreview:'已导入「{source}」的{part}供预览，保存只写入当前作品，取消可恢复',partText:'文字外观',partPosition:'位置与换行',importMissing:'没有找到该作品的设置'},
   en:{saved:'Using settings saved for {game} · {time}',preview:'Previewing new settings for {game}; not saved',unsaved:'No settings saved for {game}',unbound:'Bind a game to save its calibration',firstRunTitle:'First launch of {game}',firstRun:'Start a new save from the title screen (Start / New Game) and advance a few lines so ToMe can capture the text and sync the embedding. The result is saved to this game\u2019s settings automatically: next time you can simply load a save and embedding works right away',gotIt:'Got it',unknown:'this game',cancel:'Discard the current changes',save:'Save settings for this game',saving:'Saving…',failed:'Save failed; the new settings remain a preview. Retry',history:'Saved history (last 7 saves)',empty:'No saved history yet',current:'Current saved settings',restore:'Preview this version',historyPreview:'Previewing a saved version. Save to keep it or discard to restore the previous settings',automatic:'Calibrate new games automatically; restore saved settings for known games',sync:'Calibrate current line',textSync:'Text only',positionSync:'Position only',waiting:'Waiting for game dialogue',waitingSource:'No dialogue received yet; calibration starts with the next line',revealing:'Preparing original text; advance once if this line was already hidden',measuring:'Measuring the current line…',sampling:'Preparing measurement…',waitingOriginal:'No match yet; retrying the current line',unmatched:'Original text did not match; reader restored. Try the next line or adjust manually',timeout:'Measurement timed out; reader restored. Retry',unavailable:'Calibration helper unavailable; manual adjustment and saving still work',retrying:'Calibration incomplete; reader restored. Retry or adjust manually',measured:'Measurement previewed; not saved',applied:'Calibration applied',cancelled:'Restored settings from before these changes',aligning:'Aligning text position…',positionReady:'Fixed position adjusted from the current line',noSource:'No engine coordinates for this game; calibrate a fixed position or drag the text box',needMap:'Coordinates received for this game; calibrate to enable live tracking',following:'Following this game’s engine coordinates',ready:'Coordinate mapping calibrated for this game',hint:'Measures size, character/line spacing, colour and position from a visible line. Vertical two-colour gradients are estimated; choose a game or system font',notSaved:'Preview does not replace saved settings. Save when ready',importText:'Import text appearance',importPosition:'Import position and wrapping',importPick:'Choose a saved work on this PC…',importSave:'Save',importNone:'No other saved works on this PC yet',importPreview:'Previewing {part} imported from “{source}”. Saving writes only the current work; Cancel restores',partText:'text appearance',partPosition:'position and wrapping',importMissing:'Settings for that work were not found'},
@@ -41,7 +41,7 @@
  function correct(target){
   if(document.body.classList.contains('tome-style-probing'))return false;
   const text=document.querySelector('.sentence-text'),tok=text?.querySelector('.char-token');if(!tok)return false;const rect=tok.getBoundingClientRect();if(!rect.width||!rect.height)return false;
-  const root=getComputedStyle(document.documentElement),rx=parseFloat(root.getPropertyValue('--tomoyo-reader-x')),ry=parseFloat(root.getPropertyValue('--tomoyo-reader-y'));if(!Number.isFinite(rx)||!Number.isFinite(ry))return false;
+  const root=getComputedStyle(document.documentElement),rx=parseFloat(root.getPropertyValue('--megulit-reader-x')),ry=parseFloat(root.getPropertyValue('--megulit-reader-y'));if(!Number.isFinite(rx)||!Number.isFinite(ry))return false;
   const cs=getComputedStyle(tok),c=document.createElement('canvas').getContext('2d');c.font=cs.fontWeight+' '+cs.fontSize+' '+cs.fontFamily;
   const line=(text.textContent||'').split('\n')[0].slice(0,40)||tok.textContent,ml=c.measureText(line),m1=c.measureText(tok.textContent||line[0]||'あ');
   // An inline token's box is the font's content area; an inline-block one is centred in its line box.
@@ -69,7 +69,7 @@
   try{localStorage.setItem('tome-first-run-tips',JSON.stringify([...seen,key].slice(-200)));}catch{}
   const box=document.createElement('div');box.className='tome-first-run';box.dataset.noI18n='';box.setAttribute('role','status');box.innerHTML='<b></b><p></p><button type="button"></button>';
   const game=m.gameStyleGameName||t('unknown');box.querySelector('b').textContent=t('firstRunTitle').replace('{game}',game);box.querySelector('p').textContent=t('firstRun');const ok=box.querySelector('button');ok.textContent=t('gotIt');
-  const close=()=>{box.remove();window.__tomoyoHitRegionsRefresh?.(true);};ok.onclick=close;setTimeout(close,30000);document.body.append(box);window.__tomoyoHitRegionsRefresh?.(true);}
+  const close=()=>{box.remove();window.__megulitHitRegionsRefresh?.(true);};ok.onclick=close;setTimeout(close,30000);document.body.append(box);window.__megulitHitRegionsRefresh?.(true);}
  b.cancelGameSettings=()=>{if(saving)return false;stopMeasurement();importing=null;for(const select of document.querySelectorAll('[data-import-select]')){if(select.value){select.value='';select.dispatchEvent(new Event('change',{bubbles:true}));}}for(const button of document.querySelectorAll('[data-import-save]'))button.disabled=true;const before=session.cancel();apply(before.prefs,before.map);message=t('cancelled');last={...last,gameStyleState:'cancelled'};paint();return true;};
  function restore(id){if(saving)return;const version=session.select(id);if(!version)return;stopMeasurement();apply(version.prefs,version.map);message=t('historyPreview');last={...last,gameStyleState:'measured'};paint();}
  function resync(part='all'){
@@ -78,7 +78,7 @@
  }
  function receivedMeasurement(m){
   if(m.gameStyleOwner&&m.gameStyleOwner!==owner)return;
-  if(!m.gameStyleOwner&&!document.body.classList.contains('tomoyo-ui-translation'))return;
+  if(!m.gameStyleOwner&&!document.body.classList.contains('megulit-ui-translation'))return;
   const r=m.gameStyle,out=convert(r);if(!out)return;const part=m.gameStylePurpose||'all',generation=++measurementSerial,key=session.key;
   document.body.classList.remove('tome-style-probing');
   apply(pick(out,part));message=t('measured');aligning=part!=='text';
@@ -95,7 +95,7 @@
   if(m.gameStyleKey&&session.key&&m.gameStyleKey!==session.key&&m.gameStyleState!=='profile')return;
   if(typeof m.gameStylePreview==='boolean'){
    document.body.classList.toggle('tome-style-probing',m.gameStylePreview);window.__tomeGlassReport?.(); // drop or restore glass windows now, not on the next 120 ms tick
-   if(m.gameStylePreview&&Number.isSafeInteger(m.gameStyleCaptureId)&&document.body.classList.contains('tomoyo-ui-translation'))requestAnimationFrame(()=>requestAnimationFrame(()=>send({type:'gameStyleCaptureReady',id:m.gameStyleCaptureId})));
+   if(m.gameStylePreview&&Number.isSafeInteger(m.gameStyleCaptureId)&&document.body.classList.contains('megulit-ui-translation'))requestAnimationFrame(()=>requestAnimationFrame(()=>send({type:'gameStyleCaptureReady',id:m.gameStyleCaptureId})));
   }
   if(m.gameStyleState==='profile')setTimeout(()=>firstRunTip(m),0);
   if(m.gameStyleState==='profile'){
@@ -132,8 +132,8 @@
  }
  function paint(){
   if(repainting)return;repainting=true;
-  try{for(const dialog of document.querySelectorAll('.tomoyo-cn-dialog:not([data-leaving])')){
-   wire(dialog);const h=dialog.querySelector('.tomoyo-menu-header h3');let status=h?.querySelector('[data-calibration-current]');if(h&&!status){status=document.createElement('span');status.dataset.calibrationCurrent='';status.dataset.noI18n='';h.append(status);}
+  try{for(const dialog of document.querySelectorAll('.megulit-cn-dialog:not([data-leaving])')){
+   wire(dialog);const h=dialog.querySelector('.megulit-menu-header h3');let status=h?.querySelector('[data-calibration-current]');if(h&&!status){status=document.createElement('span');status.dataset.calibrationCurrent='';status.dataset.noI18n='';h.append(status);}
    if(status){const label=dirty()?t('preview'):session.key?session.savedAt?t('saved',{time:date(session.savedAt)}):t('unsaved'):t('unbound');if(status.textContent!==label)status.textContent=label;status.dataset.preview=String(dirty());}
    const cancel=dialog.querySelector('[data-cancel]');if(cancel){cancel.dataset.noI18n='';if(cancel.textContent!==t('cancel'))cancel.textContent=t('cancel');cancel.disabled=!!saving;}
    const submit=dialog.querySelector('footer button[type=submit]');if(submit){submit.disabled=!!saving||aligning;submit.dataset.noI18n='';const label=saving?t('saving'):t('save');if(submit.textContent!==label)submit.textContent=label;}
@@ -151,7 +151,7 @@
   }}finally{repainting=false;}
  }
  const style=document.createElement('style');style.textContent=`
- .tomoyo-menu-header h3{flex-wrap:wrap!important;align-items:center!important;gap:4px 10px!important}
+ .megulit-menu-header h3{flex-wrap:wrap!important;align-items:center!important;gap:4px 10px!important}
  [data-calibration-current]{flex:1;min-width:160px;font-size:11px!important;font-weight:400!important;letter-spacing:0;line-height:1.55;color:var(--theme-textSecondary,#aaa);overflow-wrap:anywhere}
  [data-calibration-current][data-preview=true]{color:var(--theme-primary,#e0495a)}
  .tome-first-run{position:fixed;z-index:2147482600;left:50%;top:24px;transform:translateX(-50%);box-sizing:border-box;width:min(520px,calc(100vw - 32px));padding:14px 16px 12px;border-radius:14px;background:color-mix(in srgb,var(--theme-surface,#18181b) 94%,transparent);color:var(--theme-text,#eee);border:1px solid color-mix(in srgb,var(--theme-primary,#e0495a) 45%,transparent);box-shadow:0 14px 36px rgba(0,0,0,.45);font-size:13px;line-height:1.6}
@@ -170,16 +170,16 @@
  .tome-calibration-version{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px;padding:10px 0;border-top:1px solid var(--menu-border,#444)}
  .tome-calibration-version span{font-size:11.5px;font-variant-numeric:tabular-nums}
  .tome-calibration-version button{font-size:11.5px!important;margin:0!important}
- .tomoyo-cn-dialog footer{flex-wrap:wrap!important;gap:8px!important}
- body.tomoyo-ui-translation.tome-style-probing .sentence-window,body.tomoyo-ui-translation.tome-style-probing .tomoyo-cn-dialog,body.tomoyo-ui-translation.tome-style-probing .tomoyo-native-mask{visibility:hidden!important}
+ .megulit-cn-dialog footer{flex-wrap:wrap!important;gap:8px!important}
+ body.megulit-ui-translation.tome-style-probing .sentence-window,body.megulit-ui-translation.tome-style-probing .megulit-cn-dialog,body.megulit-ui-translation.tome-style-probing .megulit-native-mask{visibility:hidden!important}
  /* The probe reads the screen (visible-client), overlays included. The backlog lists the current line too, so with it
     open the probe matched the source text inside the log and moved ToMe's text onto it, again on every retry. Hide
     every panel that can show Japanese text over the game while measuring (its glass window goes with it). */
- body.tomoyo-ui-translation.tome-style-probing :is(.tome-backlog,.tomoyo-selection-card,.lookup-tooltip){visibility:hidden!important}
+ body.megulit-ui-translation.tome-style-probing :is(.tome-backlog,.megulit-selection-card,.lookup-tooltip){visibility:hidden!important}
  `;document.head.append(style);
  let queued=false;const schedule=()=>{if(queued)return;queued=true;requestAnimationFrame(()=>{queued=false;paint();});};
- for(const event of ['input','change','pointerup'])document.addEventListener(event,e=>{if(e.target?.closest?.('.tomoyo-cn-dialog'))schedule();},true);
- new MutationObserver(()=>{if(document.querySelector('.tomoyo-cn-dialog:not([data-calibration-wired])'))schedule();}).observe(document.documentElement,{subtree:true,childList:true});
+ for(const event of ['input','change','pointerup'])document.addEventListener(event,e=>{if(e.target?.closest?.('.megulit-cn-dialog'))schedule();},true);
+ new MutationObserver(()=>{if(document.querySelector('.megulit-cn-dialog:not([data-calibration-wired])'))schedule();}).observe(document.documentElement,{subtree:true,childList:true});
  addEventListener('tome-language-change',paint);window.__tomeStyleSyncPaint=paint;
  b.calibrationState=()=>({key:session.key,savedAt:session.savedAt,preview:dirty(),saving:!!saving,aligning,history:session.history.length,state:last.gameStyleState});
  paint();send({type:'gameStyleProfileRequest'});

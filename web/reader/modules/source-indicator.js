@@ -7,8 +7,8 @@
    Without textSource the kind is derived: a selected hook stream = hook, otherwise none. Nothing here touches how text is read. */
 (function installSourceIndicator() {
   'use strict';
-  if (document.readyState === 'loading' || !window.__tomoyoChinese?.galStatus) { document.addEventListener('DOMContentLoaded', installSourceIndicator, { once: true }); return; }
-  const b = window.__tomoyoChinese;
+  if (document.readyState === 'loading' || !window.__megulitChinese?.galStatus) { document.addEventListener('DOMContentLoaded', installSourceIndicator, { once: true }); return; }
+  const b = window.__megulitChinese;
   if (b.tomeSourceIndicator) return;
   b.tomeSourceIndicator = true;
   const lang = (document.documentElement.lang || 'zh').slice(0, 2);
@@ -37,7 +37,7 @@
   });
   const T = ALL[lang] || ALL.zh;
   let state = { ocrReadLines: true }, panels = new Set(), retryUntil = 0;
-  const send = m => window.__tomoyoTranslateRequest(JSON.stringify(m));
+  const send = m => window.__megulitTranslateRequest(JSON.stringify(m));
   const info = () => {
     const ts = state.textSource, threads = state.hookThreads || [], sel = threads.find(t => t.selected);
     if (ts && ts.kind) return { kind: ts.kind, stream: ts.stream || sel?.name || '', reason: ts.reason || '' };

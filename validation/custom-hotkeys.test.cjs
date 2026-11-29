@@ -177,7 +177,7 @@ test('the reader page fallback keys follow the settings too (the bridge does not
  const start=s.indexOf("document.addEventListener('keydown', event => {");assert.ok(start>0);
  const handler=s.slice(start+"document.addEventListener('keydown', ".length,s.indexOf('}, true);',start)+1);
  const win=page();let toggles=0,covers=0;
- win.__tomoyoTranslateRequest=()=>covers++;
+ win.__megulitTranslateRequest=()=>covers++;
  const bridge={nativeHotkeys:{menu:false,cover:false},toggleGalMenu:()=>toggles++};
  const fn=new Function('bridge','dialog','window',`return ${handler};`)(bridge,null,win);
  const ev=(code,mods={})=>({code,altKey:!!mods.alt,ctrlKey:!!mods.ctrl,shiftKey:!!mods.shift,metaKey:false,repeat:false,preventDefault(){},stopImmediatePropagation(){}});

@@ -30,7 +30,7 @@
  const remember=value=>{try{localStorage.setItem(RECENT,JSON.stringify([value,...recent().filter(v=>v!==value)].slice(0,8)));}catch{}};
  const DROP='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m14.5 5.5 4 4M4 20l1-4 9.5-9.5a2.1 2.1 0 0 1 3 3L8 19l-4 1z"/></svg>';
  let panel=null,owner=null,opened='';
- const regions=()=>window.__tomoyoHitRegionsRefresh?.(true);
+ const regions=()=>window.__megulitHitRegionsRefresh?.(true);
  function close(){if(!panel)return;const input=owner,start=opened;panel.remove();panel=null;owner=null;regions();if(!input)return;const value=parse(input.value);if(value&&value!==start)remember(value);input.dispatchEvent(new Event('change',{bubbles:true}));}
  function open(input,anchor,field){
   close();owner=input;opened=parse(input.value)||'#ffffff';let [h,s,v]=hsv(opened);
@@ -60,7 +60,7 @@
   // off: the menu keeps will-change:scale, which makes it the containing block of position:fixed children. The window
   // opens beside the menu (or under the anchor on the home page), stays in the viewport and is dragged by its title.
   document.body.append(panel);paint(false);
-  const w=panel.offsetWidth,ph=panel.offsetHeight,r=(b=>b.width||b.height||!anchor.parentElement?b:anchor.parentElement.getBoundingClientRect())(anchor.getBoundingClientRect()),menu=anchor.closest('.tomoyo-cn-dialog')?.getBoundingClientRect();
+  const w=panel.offsetWidth,ph=panel.offsetHeight,r=(b=>b.width||b.height||!anchor.parentElement?b:anchor.parentElement.getBoundingClientRect())(anchor.getBoundingClientRect()),menu=anchor.closest('.megulit-cn-dialog')?.getBoundingClientRect();
   const fit=(x,y)=>[Math.max(8,Math.min(x,innerWidth-w-8)),Math.max(8,Math.min(y,innerHeight-ph-8))];
   let [left,top]=menu?fit(menu.right+12+w<=innerWidth-8?menu.right+12:menu.left-12-w>=8?menu.left-12-w:r.left,r.top-40):fit(r.left,r.bottom+8+ph<=innerHeight-8?r.bottom+8:r.top-ph-8);
   const place=()=>{panel.style.left=left+'px';panel.style.top=top+'px';regions();};place();
@@ -84,7 +84,7 @@
   field.append(swatch,text,copyButton);input.classList.add('tome-color-native');input.after(field);refresh(field);
  }
  // MeguLit's own panels get the full field; the host app's rows (vocabulary level colours) keep their compact swatches.
- const SCOPE='.tomoyo-cn-dialog input[type=color],.tomoyo-learning-panel input[type=color],.tome-bg-menu input[type=color],.tome-backlog input[type=color]';
+ const SCOPE='.megulit-cn-dialog input[type=color],.megulit-learning-panel input[type=color],.tome-bg-menu input[type=color],.tome-backlog input[type=color]';
  function scan(){for(const input of document.querySelectorAll(SCOPE))enhance(input);for(const field of document.querySelectorAll('.tome-color-field')){if(!field.__tomeInput?.isConnected){field.remove();continue;}refresh(field);}}
  // Programmatic value changes (style sync, profile restore, history preview) fire no events: keep the field in step.
  (window.__megulitReaderIntervals?.set||setInterval)(scan,400);new MutationObserver(()=>scan()).observe(document.body,{childList:true,subtree:true});scan();
@@ -95,7 +95,7 @@
  document.addEventListener('keydown',e=>{const input=e.target.closest?.('input[type=color]');if(input&&!input.classList.contains('tome-color-native')&&(e.key==='Enter'||e.key===' ')){e.preventDefault();open(input,input,null);}},true);
  // Working in the Alt+T menu keeps the window open (it is a window, not a popup); anywhere else closes it, and it also
  // closes when its colour input goes away (menu closed or rebuilt).
- document.addEventListener('pointerdown',e=>{if(panel&&!panel.contains(e.target)&&!e.target.closest?.('.tome-color-swatch,.tomoyo-cn-dialog')&&e.target!==owner)close();},true);
+ document.addEventListener('pointerdown',e=>{if(panel&&!panel.contains(e.target)&&!e.target.closest?.('.tome-color-swatch,.megulit-cn-dialog')&&e.target!==owner)close();},true);
  (window.__megulitReaderIntervals?.set||setInterval)(()=>{if(panel&&(!owner?.isConnected||owner.closest('dialog:not([open])')))close();},300);
  document.addEventListener('keydown',e=>{if(e.key==='Escape'&&panel){e.stopPropagation();close();}},true);
  addEventListener('tome-language-change',()=>{for(const field of document.querySelectorAll('.tome-color-field'))field.__tomeLabel?.();});

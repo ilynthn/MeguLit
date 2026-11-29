@@ -8,7 +8,7 @@ export function installLearningNotice(bridge,{doc=document,timeout=setTimeout,ca
   /* Suppress creation, not just removal: adding a notice would wake the reader's MutationObserver and retry the failed request again. */
   original(message.learningMessage===last&&(message.learningOperation||'')===lastOperation&&expired?{...message,learningNotice:false}:message);
   if(!message.learningMessage)return;
-  const text=message.learningMessage,node=doc.querySelector('.tomoyo-learning-notice');
+  const text=message.learningMessage,node=doc.querySelector('.megulit-learning-notice');
   if(!node)return;
   if(!message.learningOperation&&!/失败|超时|未就绪|无法|不可用|\bfailed\b|\berror\b|已安装|安装完成|安装成功|已就绪|\binstalled\b|\bready\b|インストール済/i.test(text))return;
   if(text===last&&(message.learningOperation||'')===lastOperation){if(expired)node.remove();return;}

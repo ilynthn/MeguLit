@@ -12,17 +12,17 @@ const dir = path.join(__dirname, '..', 'web', 'reader', 'modules');
 const placeCode = fs.readFileSync(path.join(dir, 'text-place.js'), 'utf8'), hitCode = fs.readFileSync(path.join(dir, 'interaction.js'), 'utf8');
 const tok = t => [...t].map(c => '<span class="char-token">' + c + '</span>').join('');
 const pageLine = t => '<div>' + [...t].map(c => '<span class="tome-page-char">' + c + '</span>').join('') + '</div>';
-const html = `<!doctype html><html><head><meta charset="utf-8"><style>.sentence-window{position:fixed;left:40px;bottom:30px;width:1100px}.sentence-text{font-size:30px}</style></head><body class="tomoyo-gal-bound">
-<main><div class="sentence-window tomoyo-hook-reader"><div class="sentence-text"></div><div class="tomoyo-cn-row"></div></div></main>
-<script>window.__tomoyoChinese={};window.__regions=[];window.__tomoyoTranslateRequest=s=>{const m=JSON.parse(s);if(m.type==='galHitRegions')window.__regions=m.regions;};</script></body></html>`;
+const html = `<!doctype html><html><head><meta charset="utf-8"><style>.sentence-window{position:fixed;left:40px;bottom:30px;width:1100px}.sentence-text{font-size:30px}</style></head><body class="megulit-gal-bound">
+<main><div class="sentence-window megulit-hook-reader"><div class="sentence-text"></div><div class="megulit-cn-row"></div></div></main>
+<script>window.__megulitChinese={};window.__regions=[];window.__megulitTranslateRequest=s=>{const m=JSON.parse(s);if(m.type==='galHitRegions')window.__regions=m.regions;};</script></body></html>`;
 const row = (n, x, y) => Array.from({ length: n }, (_, i) => [x + i * 30, y, 30, 34]);
 (async () => {
   const browser = await chromium.launch({ channel: 'msedge', headless: true });
   try {
     const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
     await page.setContent(html); await page.addScriptTag({ content: placeCode }); await page.addScriptTag({ content: hitCode });
-    await page.evaluate(() => { const b = window.__tomoyoChinese; b.textPlaceAnchor(false); b.textPlaceMode({ on: true }); b.textPlaceAnchor(true); });
-    const place = async (earlier, text, rects) => { await page.evaluate(([e, t, r]) => { window.__seq = (window.__seq || 0) + 1; document.querySelector('.sentence-text').dataset.sequence = String(window.__seq); document.querySelector('.sentence-text').innerHTML = (e ? '<div class="tome-page-lines">' + e + '</div>' : '') + r.html; window.__tomoyoChinese.textPlace({ text: t, client: [1280, 720], rects: r.rects }); }, [earlier, text, { html: tok(text), rects }]); await page.waitForTimeout(400); };
+    await page.evaluate(() => { const b = window.__megulitChinese; b.textPlaceAnchor(false); b.textPlaceMode({ on: true }); b.textPlaceAnchor(true); });
+    const place = async (earlier, text, rects) => { await page.evaluate(([e, t, r]) => { window.__seq = (window.__seq || 0) + 1; document.querySelector('.sentence-text').dataset.sequence = String(window.__seq); document.querySelector('.sentence-text').innerHTML = (e ? '<div class="tome-page-lines">' + e + '</div>' : '') + r.html; window.__megulitChinese.textPlace({ text: t, client: [1280, 720], rects: r.rects }); }, [earlier, text, { html: tok(text), rects }]); await page.waitForTimeout(400); };
     const first = 'すぐに繋がった。', next = '電話をかけるとオートで繋がるようになっているのだ。';
     await place('', first, row([...first].length, 60, 100));
     await place(pageLine(first), next, row([...next].length, 60, 160));

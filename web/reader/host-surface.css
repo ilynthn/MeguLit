@@ -2,32 +2,32 @@
    over the retained module themes, including their injected background styles. */
 html:root:root:root:root,html:root:root:root:root body{background:transparent!important;background-image:none!important;box-shadow:none!important;border:0!important;outline:0!important}
 html:root:root:root:root #tome-bg{display:none!important}
-html:root:root:root:root .tomoyo-cn-dialog::backdrop{background:transparent!important;backdrop-filter:none!important;-webkit-backdrop-filter:none!important}
-html:root:root:root:root body.tomoyo-ui-normal #reader-base{display:none!important}
+html:root:root:root:root .megulit-cn-dialog::backdrop{background:transparent!important;backdrop-filter:none!important;-webkit-backdrop-filter:none!important}
+html:root:root:root:root body.megulit-ui-normal #reader-base{display:none!important}
 /* Host artwork uses the same restrained surface and accent as the new home. */
-html:root:root:root:root .tomoyo-cn-dialog{font-family:"Microsoft YaHei UI","Yu Gothic UI","Segoe UI",sans-serif!important;border-color:color-mix(in srgb,var(--theme-text) 11%,transparent)!important;box-shadow:0 18px 54px #0005!important}
-html:root:root:root:root body.tomoyo-ui-normal .tomoyo-cn-dialog{background:var(--theme-surface,#24272e)!important}
-html:root:root:root:root .tomoyo-menu-header{padding:16px 22px 12px!important;gap:7px}
-html:root:root:root:root .tomoyo-cn-dialog button:focus:not(:focus-visible){outline:none!important}
-html:root:root:root:root .tomoyo-cn-dialog input[type=number]{text-align:center!important;max-width:80px}
-html:root:root:root:root .tomoyo-cn-dialog input[type=range]{height:4px!important;border-radius:99px;accent-color:var(--theme-primary,#ad1539)}
+html:root:root:root:root .megulit-cn-dialog{font-family:"Microsoft YaHei UI","Yu Gothic UI","Segoe UI",sans-serif!important;border-color:color-mix(in srgb,var(--theme-text) 11%,transparent)!important;box-shadow:0 18px 54px #0005!important}
+html:root:root:root:root body.megulit-ui-normal .megulit-cn-dialog{background:var(--theme-surface,#24272e)!important}
+html:root:root:root:root .megulit-menu-header{padding:16px 22px 12px!important;gap:7px}
+html:root:root:root:root .megulit-cn-dialog button:focus:not(:focus-visible){outline:none!important}
+html:root:root:root:root .megulit-cn-dialog input[type=number]{text-align:center!important;max-width:80px}
+html:root:root:root:root .megulit-cn-dialog input[type=range]{height:4px!important;border-radius:99px;accent-color:var(--theme-primary,#ad1539)}
 /* 2026-11-21 (owner: sliders hard to grab): the press area is 20 px tall with the diamond inside it; the drawn rail stays a thin line in the middle */
-html:root:root:root:root .tomoyo-cn-dialog input[type=range]{height:20px!important;background-size:100% 4px!important;background-position:0 50%!important;background-repeat:no-repeat!important;background-clip:content-box!important}
+html:root:root:root:root .megulit-cn-dialog input[type=range]{height:20px!important;background-size:100% 4px!important;background-position:0 50%!important;background-repeat:no-repeat!important;background-clip:content-box!important}
 
-body.tomoyo-gal-bound #reader-host{display:block;position:fixed;inset:0;pointer-events:none}
-body.tomoyo-gal-bound #reader-base{pointer-events:auto;transition:opacity .14s ease-out}
+body.megulit-gal-bound #reader-host{display:block;position:fixed;inset:0;pointer-events:none}
+body.megulit-gal-bound #reader-base{pointer-events:auto;transition:opacity .14s ease-out}
 /* E213.2: #reader-host is click-through, so its dialogue text must opt back in or lookups and selection never start. */
-body.tomoyo-gal-bound:not(.megulit-dialog-hidden):not(.tome-box-dragging) #reader-host .sentence-text{pointer-events:auto}
+body.megulit-gal-bound:not(.megulit-dialog-hidden):not(.tome-box-dragging) #reader-host .sentence-text{pointer-events:auto}
 body.megulit-dialog-hidden #reader-base{opacity:0!important;pointer-events:none}
 /* The game's own LOG is open (E215.2): no MeguLit text over it. */
-body.megulit-line-unreadable #reader-host,body.megulit-line-unreadable .tome-island-page,body.megulit-line-unreadable .tome-island-pair,body.megulit-line-unreadable .megulit-wait-marker,body.megulit-native-log #reader-host,body.megulit-native-log .tome-island-page,body.megulit-native-log .tome-island-pair,body.megulit-native-log .tomoyo-selection-card,body.megulit-native-log .megulit-wait-marker{visibility:hidden!important;pointer-events:none!important}
-@media(prefers-reduced-motion:reduce){body.tomoyo-gal-bound #reader-base{transition:none}}
+body.megulit-line-unreadable #reader-host,body.megulit-line-unreadable .tome-island-page,body.megulit-line-unreadable .tome-island-pair,body.megulit-line-unreadable .megulit-wait-marker,body.megulit-native-log #reader-host,body.megulit-native-log .tome-island-page,body.megulit-native-log .tome-island-pair,body.megulit-native-log .megulit-selection-card,body.megulit-native-log .megulit-wait-marker{visibility:hidden!important;pointer-events:none!important}
+@media(prefers-reduced-motion:reduce){body.megulit-gal-bound #reader-base{transition:none}}
 [data-megulit-ui-scan] small{display:block;margin:6px 0}
 [data-megulit-ui-scan] ol{max-height:14em;overflow:auto}
 [data-megulit-ui-scan] button{margin:6px 8px 6px 0}
 [name=galTranslationPrompt]{display:block;box-sizing:border-box;width:100%;resize:vertical;min-height:5em;color:inherit;background:var(--theme-background);border:1px solid var(--theme-border);border-radius:8px;padding:8px}
 body.megulit-english-style .sentence-text .char-token.megulit-latin,
-body.megulit-english-style .tomoyo-cn-output:not([data-state=error]) .megulit-latin {
+body.megulit-english-style .megulit-cn-output:not([data-state=error]) .megulit-latin {
   font-family: var(--megulit-en-font, inherit) !important;
   font-size: var(--megulit-en-size) !important;
   letter-spacing: var(--megulit-en-spacing) !important;
@@ -40,8 +40,8 @@ html:root:root:root:root button:disabled{cursor:default!important}
 
 /* v1.1.6 (user: the first Alt+T showed a blue frame at the top until the menu was dragged): the browser's default focus
    ring on the menu when it receives focus on open; keyboard focus inside the menu keeps its own styles */
-.tomoyo-cn-dialog:focus,.tomoyo-cn-dialog:focus-visible,.tomoyo-menu-header:focus,.tomoyo-menu-header:focus-visible,dialog:focus{outline:none!important}
-.tomoyo-cn-dialog :focus:not(:focus-visible){outline:none!important}
+.megulit-cn-dialog:focus,.megulit-cn-dialog:focus-visible,.megulit-menu-header:focus,.megulit-menu-header:focus-visible,dialog:focus{outline:none!important}
+.megulit-cn-dialog :focus:not(:focus-visible){outline:none!important}
 /* E270: no text selection or native drag inside the settings menu (a slider drag turned into a text drag) */
-.tomoyo-cn-dialog label,.tomoyo-cn-dialog output,.tomoyo-cn-dialog summary,.tomoyo-cn-dialog small,.tomoyo-cn-dialog span,.tomoyo-cn-dialog h3,.tomoyo-cn-dialog strong{-webkit-user-select:none!important;user-select:none!important}
-.tomoyo-cn-dialog input[type=range],.tomoyo-cn-dialog img{-webkit-user-drag:none!important}
+.megulit-cn-dialog label,.megulit-cn-dialog output,.megulit-cn-dialog summary,.megulit-cn-dialog small,.megulit-cn-dialog span,.megulit-cn-dialog h3,.megulit-cn-dialog strong{-webkit-user-select:none!important;user-select:none!important}
+.megulit-cn-dialog input[type=range],.megulit-cn-dialog img{-webkit-user-drag:none!important}

@@ -15,7 +15,7 @@ function serve(){const server=http.createServer((req,res)=>{const rel=decodeURIC
  let data=fs.readFileSync(file);if(rel==='/reader/index.html')data=Buffer.from(String(data).replace('<head>','<head>'+STUB));
  res.writeHead(200,{'content-type':TYPES[path.extname(file)]||'application/octet-stream'});res.end(data);});
  return new Promise(r=>server.listen(0,'127.0.0.1',()=>r(server)));}
-const PROBE=`(async()=>{const w=ms=>new Promise(r=>setTimeout(r,ms));const b=window.__tomoyoChinese,d=document.querySelector('.tomoyo-cn-dialog[open]');d.querySelector('[data-menu-key=calibrate]').click();await w(300);
+const PROBE=`(async()=>{const w=ms=>new Promise(r=>setTimeout(r,ms));const b=window.__megulitChinese,d=document.querySelector('.megulit-cn-dialog[open]');d.querySelector('[data-menu-key=calibrate]').click();await w(300);
  const p=d.querySelector('[data-menu-category=calibrate]'),q=s=>p.querySelector(s),reset=q('[data-gal-anchor-reset]'),drag=q('[data-gal-drag]');
  const out={text:reset?.textContent,before:[reset?.disabled,reset?.title],sameRow:reset?.parentElement===drag?.parentElement,
   look:(()=>{const s=getComputedStyle(reset),o=getComputedStyle(drag);return [s.borderRadius===o.borderRadius,s.fontSize===o.fontSize,s.height===o.height];})()};
@@ -23,7 +23,7 @@ const PROBE=`(async()=>{const w=ms=>new Promise(r=>setTimeout(r,ms));const b=win
  b.textPlaceMode?.({on:true});b.textPlaceAnchor?.(true);await w(100);document.body.classList.add('megulit-anchored');await w(100);out.enabled=[reset.disabled,reset.title];
  const y=q('[name=galY]');y.value='43';y.dispatchEvent(new Event('input',{bubbles:true}));await w(50);out.offsetBefore=b.galPreferences().anchorDY;
  let saved=null;b.saveGameProfileFromMenu=pr=>{saved=pr;return true;};reset.click();await w(50);
- out.after={anchorDX:b.galPreferences().anchorDX,anchorDY:b.galPreferences().anchorDY,fields:[q('[name=galX]').value,y.value],saved:saved&&[saved.anchorDX,saved.anchorDY],global:(()=>{try{return JSON.parse(localStorage.getItem('tomoyo-gal-settings')||'{}').anchorDY;}catch{return 'err';}})()};
+ out.after={anchorDX:b.galPreferences().anchorDX,anchorDY:b.galPreferences().anchorDY,fields:[q('[name=galX]').value,y.value],saved:saved&&[saved.anchorDX,saved.anchorDY],global:(()=>{try{return JSON.parse(localStorage.getItem('megulit-gal-settings')||'{}').anchorDY;}catch{return 'err';}})()};
  return out;})()`;
 test('校准: 回到游戏原字位置 is greyed without engine places; with them it clears the offset, applies and saves it to the profile',{skip:!hasEdge&&'Edge not installed',timeout:120000},async()=>{
  const temp=fs.mkdtempSync(path.join(process.env.MEGULIT_WORK||os.tmpdir(),'megulit-anchor-reset-'));let server,cdp;
@@ -31,7 +31,7 @@ test('校准: 回到游戏原字位置 is greyed without engine places; with the
   await cdp.send('Page.navigate',{url:`http://127.0.0.1:${server.address().port}/reader/index.html`});
   let ready=false;for(let i=0;i<120&&!ready;i++){await sleep(250);ready=await cdp.evaluate('!!window.__TOME_READER_READY__').catch(()=>false);}
   assert.ok(ready,'reader page loaded');
-  await cdp.evaluate(`(()=>{window.__tomoyoMode.set('translation');document.body.classList.add('tomoyo-gal-bound');setTimeout(()=>dispatchEvent(new CustomEvent('tome-region-applied',{detail:{surfaceWidth:innerWidth*devicePixelRatio,surfaceHeight:innerHeight*devicePixelRatio}})),0);window.__tomoyoChinese.toggleGalMenu();return 1})()`);
+  await cdp.evaluate(`(()=>{window.__megulitMode.set('translation');document.body.classList.add('megulit-gal-bound');setTimeout(()=>dispatchEvent(new CustomEvent('tome-region-applied',{detail:{surfaceWidth:innerWidth*devicePixelRatio,surfaceHeight:innerHeight*devicePixelRatio}})),0);window.__megulitChinese.toggleGalMenu();return 1})()`);
   await sleep(1500);const s=await cdp.evaluate(PROBE);
   assert.equal(s.text,'回到游戏原字位置');assert.deepEqual(s.before,[true,'本作品尚无引擎坐标'],'disabled, the reason as tooltip (the look is the menu-wide :disabled style)');
   assert.ok(s.sameRow,'in the row of 拖动文本框');assert.deepEqual(s.look,[true,true,true],'looks like 拖动文本框');

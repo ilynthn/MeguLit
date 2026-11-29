@@ -11,31 +11,31 @@ test('a GPU-placed translation stays inside the game client without moving the J
     await page.setContent(`<!doctype html><meta charset="utf-8"><style>
       .sentence-window{position:fixed;left:140px;top:400px;width:485px}
       .sentence-text{font-size:23px;line-height:58px;padding-top:12px}
-      .tomoyo-cn-row{margin-top:12px;font-size:20px;line-height:32px}
-      .tomoyo-cn-output{display:block}
-    </style><body class="tomoyo-gal-bound"><div class="sentence-window tomoyo-hook-reader">
-      <div class="sentence-text"></div><div class="tomoyo-cn-row"><span class="tomoyo-cn-output"></span></div>
+      .megulit-cn-row{margin-top:12px;font-size:20px;line-height:32px}
+      .megulit-cn-output{display:block}
+    </style><body class="megulit-gal-bound"><div class="sentence-window megulit-hook-reader">
+      <div class="sentence-text"></div><div class="megulit-cn-row"><span class="megulit-cn-output"></span></div>
     </div><script>
-      window.__tomoyoChinese={galLayoutInfo:()=>({clientX:300,clientY:377,clientWidth:1280,clientHeight:720,workBottom:1350})};
+      window.__megulitChinese={galLayoutInfo:()=>({clientX:300,clientY:377,clientWidth:1280,clientHeight:720,workBottom:1350})};
       window.MeguLitProfile={get:k=>k==='placement.translationGrowsDown'};
-      window.packets=[];window.__tomoyoTranslateRequest=s=>packets.push(JSON.parse(s));
+      window.packets=[];window.__megulitTranslateRequest=s=>packets.push(JSON.parse(s));
     </script></body>`);
     await page.addScriptTag({ path: path.join(__dirname, '..', 'web', 'reader', 'modules', 'text-place.js') });
     await page.addScriptTag({ path: path.join(__dirname, '..', 'web', 'reader', 'modules', 'interaction.js') });
-    await page.evaluate(() => window.__tomoyoChinese.textPlaceMode({ on: true }));
+    await page.evaluate(() => window.__megulitChinese.textPlaceMode({ on: true }));
     const setLine = (text, y) => page.evaluate(([text, y]) => {
       document.querySelector('.sentence-text').replaceChildren(...[...text].map(c =>
         Object.assign(document.createElement('span'), { className: 'char-token', textContent: c })));
-      document.querySelector('.tomoyo-cn-output').textContent = '';
-      window.__tomoyoChinese.textPlace({ engine: 'gpu', text, client: [1280, 720], rects: [...text].map((_, i) => [470 + i * 28, y, 32, 32]) });
+      document.querySelector('.megulit-cn-output').textContent = '';
+      window.__megulitChinese.textPlace({ engine: 'gpu', text, client: [1280, 720], rects: [...text].map((_, i) => [470 + i * 28, y, 32, 32]) });
     }, [text, y]);
-    const translate = text => page.evaluate(text => { document.querySelector('.tomoyo-cn-output').textContent = text; }, text);
+    const translate = text => page.evaluate(text => { document.querySelector('.megulit-cn-output').textContent = text; }, text);
     const layout = () => page.evaluate(async () => {
       await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
       const rect = selector => document.querySelector(selector).getBoundingClientRect().toJSON();
-      const row = document.querySelector('.tomoyo-cn-row');
-      return { jp: rect('.sentence-text'), glyph: rect('.char-token'), cn: rect('.tomoyo-cn-output'),
-        row: rect('.tomoyo-cn-row'), overflow: getComputedStyle(row).overflowY, offset: row.style.translate };
+      const row = document.querySelector('.megulit-cn-row');
+      return { jp: rect('.sentence-text'), glyph: rect('.char-token'), cn: rect('.megulit-cn-output'),
+        row: rect('.megulit-cn-row'), overflow: getComputedStyle(row).overflowY, offset: row.style.translate };
     });
     const clientTop = 377 / 1.5, clientBottom = (377 + 720) / 1.5;
 

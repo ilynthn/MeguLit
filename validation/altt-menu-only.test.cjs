@@ -59,7 +59,7 @@ test('Alt+T / Alt+H: one path; the page ignores keys the bridge holds',()=>{
  const handler=s.slice(s.indexOf("document.addEventListener('keydown', event => {")+"document.addEventListener('keydown', ".length,s.indexOf('}, true);',s.indexOf("document.addEventListener('keydown', event => {"))+1);
  let toggles=0,covers=0;
  const bridge={nativeHotkeys:{menu:true,cover:true},toggleGalMenu:()=>toggles++};
- const fn=new Function('bridge','dialog','window',`return ${handler};`)(bridge,null,{__tomoyoTranslateRequest:()=>covers++});
+ const fn=new Function('bridge','dialog','window',`return ${handler};`)(bridge,null,{__megulitTranslateRequest:()=>covers++});
  const ev=code=>({altKey:true,code,repeat:false,preventDefault(){},stopImmediatePropagation(){}});
  fn(ev('KeyT'));fn(ev('KeyH'));
  assert.equal(toggles,0,'menu toggled only by the bridge hotkey');assert.equal(covers,0,'cover toggled only by the bridge hotkey');

@@ -17,7 +17,7 @@ async function prepareSpeechModel(log=()=>{}){
  const base=path.join(process.env.APPDATA||path.join(process.env.USERPROFILE,'AppData/Roaming'),'AivisSpeech-Engine/BertModelCaches/models--'+manifest.repository.replace('/','--')),snapshot=path.join(base,'snapshots',manifest.revision);
  fs.mkdirSync(snapshot,{recursive:true});
  for(const item of manifest.files){const target=path.join(snapshot,item.name);let ready=false;try{const stat=fs.lstatSync(target);ready=stat.isFile()&&!stat.isSymbolicLink()&&await matches(target,item);}catch{}if(ready)continue;
-  const tmp=target+'.tomoyo-download';let copied=false;try{const resolved=fs.realpathSync(target);if(resolved.startsWith(base+path.sep)&&await matches(resolved,item)){fs.copyFileSync(resolved,tmp);copied=true;}}catch{}
+  const tmp=target+'.megulit-download';let copied=false;try{const resolved=fs.realpathSync(target);if(resolved.startsWith(base+path.sep)&&await matches(resolved,item)){fs.copyFileSync(resolved,tmp);copied=true;}}catch{}
   if(!copied)await download(item,tmp,log);
   else if(createHash('sha256').update(fs.readFileSync(tmp)).digest('hex')!==item.sha256)throw Error('语音模型缓存校验失败：'+item.name);
   try{if(fs.lstatSync(target).isSymbolicLink())fs.renameSync(target,target+'.link-backup-'+Date.now());}catch{}fs.renameSync(tmp,target);

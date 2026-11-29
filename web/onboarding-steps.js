@@ -6,8 +6,8 @@
    Hotkey names come from window.MeguLitHotkeys.label (web/hotkey-label.js), never written into the text. */
 (function(root,factory){const api=factory();if(typeof module==='object'&&module.exports)module.exports=api;else if(root)root.MeguLitOnboarding=api;})(typeof window==='object'?window:typeof globalThis==='object'?globalThis:this,function(){
  'use strict';
- /* localStorage key in the reader; tomoyo- keys are mirrored to data/ui-state.json, the user's reader settings */
- const KEY='tomoyo-onboarding',LIMIT=5;
+ /* localStorage key in the reader; megulit- keys are mirrored to data/ui-state.json, the user's reader settings */
+ const KEY='megulit-onboarding',LIMIT=5;
  /* target: selectors tried in order, the first one on screen is lit (the hole in the dimmed screen).
     act: what the user has to do before the tour moves on: 'open' (open the Alt+T menu by clicking the lit capsule),
     'hotkey' (close and open the menu with the menu hotkey), 'tab' (click the lit tab); without act, 下一步 moves on.
@@ -16,11 +16,11 @@
  const STEPS=[
   {id:'capsule',image:'capsule',target:[['#mg-cap']],menu:'close',capsule:'open',act:'open'},
   {id:'hotkey',image:'hotkey',target:[['#mg-cap .mg-cap-brand','#mg-cap .mg-cap-dot','#mg-cap']],capsule:'open',act:'hotkey'},
-  {id:'pages',image:'pages',target:[['.tomoyo-cn-dialog[open] .tomoyo-menu-tabs']],menu:'open'},
-  {id:'text',image:'text',target:[['.tomoyo-cn-dialog[open] .tomoyo-menu-tabs [data-menu-key="text"]']],menu:'open',act:'tab',actTab:'text',
-   after:[['.tomoyo-cn-dialog[open] .tomoyo-menu-content .mg-subtabs','.tomoyo-cn-dialog[open] .tomoyo-menu-content']]},
+  {id:'pages',image:'pages',target:[['.megulit-cn-dialog[open] .megulit-menu-tabs']],menu:'open'},
+  {id:'text',image:'text',target:[['.megulit-cn-dialog[open] .megulit-menu-tabs [data-menu-key="text"]']],menu:'open',act:'tab',actTab:'text',
+   after:[['.megulit-cn-dialog[open] .megulit-menu-content .mg-subtabs','.megulit-cn-dialog[open] .megulit-menu-content']]},
   {id:'lookup',image:'lookup',target:[['.sentence-window .sentence-text']],menu:'close'},
-  {id:'help',image:'help',target:[['.tomoyo-cn-dialog[open] .tomoyo-menu-tabs [data-menu-key="calibrate"]']],menu:'open',tab:'calibrate'}];
+  {id:'help',image:'help',target:[['.megulit-cn-dialog[open] .megulit-menu-tabs [data-menu-key="calibrate"]']],menu:'open',tab:'calibrate'}];
  const TEXT={
   zh:{kicker:'新手引导',finish:'完成',skip:'跳过教程',prev:'上一步',next:'下一步',done:'开始玩',never:'不再显示',close:'关闭',replay:'进游戏后再带我走一遍',replayDone:'好的，下次进游戏会再带你走一遍',
    replayNow:'已在游戏里打开引导',count:'前 {limit} 次进游戏会自动出现，点「跳过教程」就不再出现',again:'教程',act:{open:'点亮着的胶囊继续',hotkey:'按 {menu} 两次继续',tab:'点亮着的页签继续'},againTip:'重看新手引导',more:'详细说明',

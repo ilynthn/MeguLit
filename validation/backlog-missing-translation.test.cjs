@@ -7,7 +7,7 @@ const WEB=path.join(__dirname,'..','web'),sleep=ms=>new Promise(r=>setTimeout(r,
 const hasEdge=[process.env.MEGULIT_EDGE,'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe','C:/Program Files/Microsoft/Edge/Application/msedge.exe'].some(p=>p&&fs.existsSync(p));
 const now=Date.now();
 const entries=[{src:'千春\n「おはよう」',tr:'早上好',at:now-9000},{src:'雨が降り始めた。',tr:'',at:now-6000},{src:'誰もいない教室に、足音だけが響いた。',tr:'',at:now-3000},{src:'「行こう」',tr:'',at:now}];
-const stubFor=list=>`<script>window.__seedState=${JSON.stringify({'tomoyo-backlog-session':JSON.stringify(list)})};window.__TAURI_INTERNALS__={transformCallback:()=>1,invoke:async(cmd,args)=>{const r=args&&args.request||{};
+const stubFor=list=>`<script>window.__seedState=${JSON.stringify({'megulit-backlog-session':JSON.stringify(list)})};window.__TAURI_INTERNALS__={transformCallback:()=>1,invoke:async(cmd,args)=>{const r=args&&args.request||{};
  if(cmd==='service'){if(r.action==='home')return {preferences:{language:'zh',themeMode:'dark'},games:[]};if(r.action==='ui_state')return window.__seedState;
   if(r.action==='reader_bootstrap')return {engines:[],native:{}};if(r.action==='reader_message')return {replies:[]};return {};}return null;}};</script>`;
 const TYPES={'.js':'text/javascript','.css':'text/css','.html':'text/html; charset=utf-8','.svg':'image/svg+xml','.woff2':'font/woff2','.json':'application/json'};
@@ -20,8 +20,8 @@ test('the log asks for lines without a translation and keeps late answers',{skip
  try{
   await cdp.send('Page.navigate',{url:`http://127.0.0.1:${server.address().port}/reader/index.html`});
   for(let i=0;i<100&&!(await cdp.evaluate('!!window.__TOME_READER_READY__').catch(()=>false));i++)await sleep(100);
-  const out=await cdp.evaluate(`(async()=>{const w=ms=>new Promise(r=>setTimeout(r,ms)),b=window.__tomoyoChinese,sent=[];window.__tomoyoMode.set('translation');
-   window.__tomoyoTranslateRequest=m=>{try{sent.push(JSON.parse(m));}catch{}};
+  const out=await cdp.evaluate(`(async()=>{const w=ms=>new Promise(r=>setTimeout(r,ms)),b=window.__megulitChinese,sent=[];window.__megulitMode.set('translation');
+   window.__megulitTranslateRequest=m=>{try{sent.push(JSON.parse(m));}catch{}};
    b.openBacklog();await w(300);
    const asked=sent.filter(m=>m.type==='translateGuard').map(m=>m.text);
    b.deliverBackfill('雨が降り始めた。','雨开始下了。','guard',null);await w(300);
@@ -40,8 +40,8 @@ test('a log with more than six untranslated lines asks for all of them in batche
  try{
   await cdp.send('Page.navigate',{url:`http://127.0.0.1:${server.address().port}/reader/index.html`});
   for(let i=0;i<100&&!(await cdp.evaluate('!!window.__TOME_READER_READY__').catch(()=>false));i++)await sleep(100);
-  const out=await cdp.evaluate(`(async()=>{const w=ms=>new Promise(r=>setTimeout(r,ms)),b=window.__tomoyoChinese,sent=[];window.__tomoyoMode.set('translation');
-   window.__tomoyoTranslateRequest=m=>{try{sent.push(JSON.parse(m));}catch{}};
+  const out=await cdp.evaluate(`(async()=>{const w=ms=>new Promise(r=>setTimeout(r,ms)),b=window.__megulitChinese,sent=[];window.__megulitMode.set('translation');
+   window.__megulitTranslateRequest=m=>{try{sent.push(JSON.parse(m));}catch{}};
    b.openBacklog();await w(300);const first=sent.filter(m=>m.type==='translateGuard').length;await w(4600);
    return {first,all:[...new Set(sent.filter(m=>m.type==='translateGuard').map(m=>m.text))].length};})()`);
   assert.equal(out.first,6,'one bounded batch first');

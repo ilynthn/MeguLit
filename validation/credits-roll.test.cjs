@@ -65,11 +65,11 @@ function serve(){const server=http.createServer((req,res)=>{const rel=decodeURIC
  res.writeHead(200,{'content-type':TYPES[path.extname(file)]||'application/octet-stream'});res.end(data);});
  return new Promise(r=>server.listen(0,'127.0.0.1',()=>r(server)));}
 
-const OPEN_ABOUT=`(async()=>{const w=ms=>new Promise(r=>setTimeout(r,ms));window.__tomoyoMode.set('translation');document.body.classList.add('tomoyo-gal-bound');
+const OPEN_ABOUT=`(async()=>{const w=ms=>new Promise(r=>setTimeout(r,ms));window.__megulitMode.set('translation');document.body.classList.add('megulit-gal-bound');
  setTimeout(()=>dispatchEvent(new CustomEvent('tome-region-applied',{detail:{surfaceWidth:innerWidth*devicePixelRatio,surfaceHeight:innerHeight*devicePixelRatio}})),0);
- window.__tomoyoChinese.toggleGalMenu();await w(1200);const d=document.querySelector('.tomoyo-cn-dialog[open]');const tab=d&&d.querySelector('.tomoyo-menu-tabs button[data-menu-key=about]');if(!tab)return 'no about tab';tab.click();
- for(let i=0;i<40&&!document.querySelector('.tomoyo-cn-dialog[open] .tome-roll-item');i++)await w(100);return 'ok';})()`;
-const STATE=`(()=>{const d=document.querySelector('.tomoyo-cn-dialog[open]'),roll=d&&d.querySelector('.tome-roll');const r=roll?roll.getBoundingClientRect():null;
+ window.__megulitChinese.toggleGalMenu();await w(1200);const d=document.querySelector('.megulit-cn-dialog[open]');const tab=d&&d.querySelector('.megulit-menu-tabs button[data-menu-key=about]');if(!tab)return 'no about tab';tab.click();
+ for(let i=0;i<40&&!document.querySelector('.megulit-cn-dialog[open] .tome-roll-item');i++)await w(100);return 'ok';})()`;
+const STATE=`(()=>{const d=document.querySelector('.megulit-cn-dialog[open]'),roll=d&&d.querySelector('.tome-roll');const r=roll?roll.getBoundingClientRect():null;
  return {cards:[...d.querySelectorAll('.tome-credit')].map(c=>({name:c.querySelector('b')?.textContent,links:[...c.querySelectorAll('.tome-credit-links button')].map(b=>b.textContent)})),
   names:[...d.querySelectorAll('.tome-roll-item b')].map(b=>b.textContent),heads:[...d.querySelectorAll('.tome-roll-head')].map(h=>h.textContent),
   rollButtons:roll?roll.querySelectorAll('button,a').length:-1,note:d.querySelector('.tome-credit-note')?.textContent||'',
@@ -81,7 +81,7 @@ test('Alt+T 关于: MeguLit card keeps its links, everyone else rolls like film 
  const shots=process.env.CREDITS_SHOTS;if(shots)fs.mkdirSync(shots,{recursive:true});
  const temp=fs.mkdtempSync(path.join(process.env.MEGULIT_WORK||os.tmpdir(),'megulit-credits-roll-'));let server,cdp;
  try{server=await serve();cdp=await startEdge(path.join(temp,'edge'));
-  const shoot=async name=>{if(!shots)return;const box=await cdp.evaluate(`(()=>{const r=document.querySelector('.tomoyo-cn-dialog[open]').getBoundingClientRect();return [r.left,r.top,r.width,r.height]})()`);
+  const shoot=async name=>{if(!shots)return;const box=await cdp.evaluate(`(()=>{const r=document.querySelector('.megulit-cn-dialog[open]').getBoundingClientRect();return [r.left,r.top,r.width,r.height]})()`);
    const r=await cdp.send('Page.captureScreenshot',{format:'png',clip:{x:box[0],y:box[1],width:box[2],height:box[3],scale:1}});fs.writeFileSync(path.join(shots,name+'.png'),Buffer.from(r.data,'base64'));};
   const load=async()=>{await cdp.send('Page.navigate',{url:`http://127.0.0.1:${server.address().port}/reader/index.html`});
    let ready=false;for(let i=0;i<120&&!ready;i++){await sleep(250);ready=await cdp.evaluate('!!window.__TOME_READER_READY__').catch(()=>false);}

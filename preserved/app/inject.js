@@ -4,8 +4,8 @@
     document.addEventListener('DOMContentLoaded', install, { once: true });
     return;
   }
-  if (window.__tomoyoChinese) return;
-  const bridge = window.__tomoyoChinese = { current: '', serial: 0, timer: null };
+  if (window.__megulitChinese) return;
+  const bridge = window.__megulitChinese = { current: '', serial: 0, timer: null };
   bridge.refresh = () => { if(bridge.refreshPageTranslations?.())return;bridge.current = ''; bridge.serial++; clearTimeout(bridge.timer); schedule(); };
   bridge.sourceText = '';
   let row, output, parent;
@@ -16,35 +16,35 @@
     translationVisible = !!value;
     bridge.refresh();
     if (output) output.hidden = !enabled || !translationVisible;
-    try { window.__tomoyoTranslateRequest(JSON.stringify({ id: bridge.serial, disabled: !translationVisible })); } catch {}
+    try { window.__megulitTranslateRequest(JSON.stringify({ id: bridge.serial, disabled: !translationVisible })); } catch {}
   };
-  let enabled = localStorage.getItem('tomoyo-chinese-enabled') !== 'false';
+  let enabled = localStorage.getItem('megulit-chinese-enabled') !== 'false';
   bridge.isEnabled = () => enabled;
   bridge.setEnabled = value => {
     const next = !!value;
     if (next === enabled) return;
     enabled = next;
-    localStorage.setItem('tomoyo-chinese-enabled', String(enabled));
+    localStorage.setItem('megulit-chinese-enabled', String(enabled));
     bridge.current = '';
     bridge.serial++;
     clearTimeout(bridge.timer);
-    try { window.__tomoyoTranslateRequest(JSON.stringify({ id: bridge.serial, disabled: !enabled })); } catch {}
+    try { window.__megulitTranslateRequest(JSON.stringify({ id: bridge.serial, disabled: !enabled })); } catch {}
     if(bridge.refreshPageTranslations?.())return;
     if (output) { output.hidden = !enabled || !translationVisible; setText(enabled && !bridge.quietTranslation ? '等待翻译…' : ''); }
     schedule();
   };
   const style = document.createElement('style');
   style.textContent = `
-    .sentence-window.tomoyo-cn-active { flex-direction:column!important; justify-content:flex-start!important; overflow-y:auto; }
-    .tomoyo-cn-row { width:100%; box-sizing:border-box; margin-top:6px; padding:0; background:transparent; border:0; color:var(--theme-textSecondary,#c6c6d2); font-family:'Microsoft YaHei','Noto Sans SC',sans-serif; font-size:18px; line-height:1.6; flex-shrink:0; }
-    .tomoyo-cn-row { text-align:left!important; align-self:stretch; }
-    .tomoyo-cn-output { white-space:pre-wrap; overflow-wrap:anywhere; user-select:text; text-align:left!important; text-align-last:left!important; }
-    body.mini-mode .tomoyo-cn-row { font-size:16px; }
-    [data-tomoyo-transparent], [data-tomoyo-transparent]::before, [data-tomoyo-transparent]::after {
+    .sentence-window.megulit-cn-active { flex-direction:column!important; justify-content:flex-start!important; overflow-y:auto; }
+    .megulit-cn-row { width:100%; box-sizing:border-box; margin-top:6px; padding:0; background:transparent; border:0; color:var(--theme-textSecondary,#c6c6d2); font-family:'Microsoft YaHei','Noto Sans SC',sans-serif; font-size:18px; line-height:1.6; flex-shrink:0; }
+    .megulit-cn-row { text-align:left!important; align-self:stretch; }
+    .megulit-cn-output { white-space:pre-wrap; overflow-wrap:anywhere; user-select:text; text-align:left!important; text-align-last:left!important; }
+    body.mini-mode .megulit-cn-row { font-size:16px; }
+    [data-megulit-transparent], [data-megulit-transparent]::before, [data-megulit-transparent]::after {
       background:transparent!important; background-image:none!important; border-color:transparent!important;
       box-shadow:none!important; backdrop-filter:none!important; -webkit-backdrop-filter:none!important;
     }
-    [data-tomoyo-transparent] .sentence-text, [data-tomoyo-transparent] .tomoyo-cn-output { text-shadow:0 1px 3px #000c; }
+    [data-megulit-transparent] .sentence-text, [data-megulit-transparent] .megulit-cn-output { text-shadow:0 1px 3px #000c; }
   `;
   (document.head || document.documentElement).appendChild(style);
   function setText(text, error = false, animate = false) {
@@ -62,11 +62,11 @@
       if (output) window.TomeTypewriter?.stop(output);
       row?.remove();
       parent = nextParent;
-      parent.classList.add('tomoyo-cn-active');
+      parent.classList.add('megulit-cn-active');
       row = document.createElement('div');
-      row.className = 'tomoyo-cn-row';
+      row.className = 'megulit-cn-row';
       output = document.createElement('div');
-      output.className = 'tomoyo-cn-output';
+      output.className = 'megulit-cn-output';
       output.hidden = !enabled || !translationVisible;
       output.setAttribute('aria-live', 'polite');
       row.append(output);
@@ -83,7 +83,7 @@
       if (bridge.sourceText) { bridge.sourceText = ''; bridge.onSourceText?.(''); }
       if (output) window.TomeTypewriter?.stop(output);
       row?.remove();
-      parent?.classList.remove('tomoyo-cn-active');
+      parent?.classList.remove('megulit-cn-active');
       row = output = parent = null;
       bridge.applyTransparency?.();
       bridge.current = '';
@@ -101,7 +101,7 @@
     setText(bridge.quietTranslation ? '' : '翻译中…');
     output.dataset.state = 'pending';
     try {
-      window.__tomoyoTranslateRequest(JSON.stringify({ id, text, options: bridge.options?.() || {} }));
+      window.__megulitTranslateRequest(JSON.stringify({ id, text, options: bridge.options?.() || {} }));
     } catch {
       setText('翻译组件未连接，请通过中文启动器重新打开 ToMe', true);
     }

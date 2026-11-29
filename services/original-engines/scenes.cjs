@@ -37,8 +37,23 @@ const walk=(dir,depth,test,out=[])=>kit.walk(dir,depth,test,out);
 // Text lines are what is left of a line after its tags; command lines (@...), labels (*...) and tag-only lines are
 // anchors when they hold no text a translation would change. A speaker label line (【名前】) is no line: it names the speaker
 // (who) of the text line after it, and of the lines that go on the same message ([r] at the end, or a 「 not closed yet).
+/* KAG colour (after engine/src/kirikiri/ks.rs): [font color=0xRRGGBB] (or @font) holds until [resetfont] or the window is cleared
+   ([cm] [er] [ct]). A line has a colour only when all of its text is in that one colour; a word coloured inside a line ([font color=…]重要
+   [resetfont]な話) gives the line none, and so does a colour this reader cannot read (color=default, a TJS expression: OFF). Tags between
+   [macro] and [endmacro] define a macro, they colour nothing (ks.rs in_macro); what a macro sets when it is called is not read here.
+   `pen` ({ink, macro}) goes on from line to line. */
+const OFF='?';
+const kagColor=v=>{let h=String(v||'').trim().replace(/^["']|["']$/g,'').replace(/^(?:0x|#)/i,'');if(h.length===8)h=h.slice(2);return /^[0-9a-f]{6}$/i.test(h)?'#'+h.toLowerCase():null;};
+function ksInk(t,pen){let line,mixed=false,last=0;const seen=s=>{if(pen.macro||!s.replace(/[\s　]/g,''))return;if(line===undefined)line=pen.ink;else if(line!==pen.ink)mixed=true;};
+ for(const m of t.matchAll(/\[\[|\[([^\]]*)\]/g)){seen(t.slice(last,m.index));last=m.index+m[0].length;if(m[0]==='[['){seen('[');continue;}
+  const body=m[1],name=(/^\s*([^\s\]=]+)/.exec(body)||[])[1]||'',n=name.toLowerCase();
+  if(n==='macro'){pen.macro=true;continue;}if(n==='endmacro'){pen.macro=false;continue;}if(pen.macro)continue;
+  if(/^[぀-ヿ一-鿿々ー]/.test(name)){seen(name);continue;}/* a macro named in Japanese prints its name */
+  if(n==='font'){const c=/\bcolor\s*=\s*("[^"]*"|'[^']*'|[^\s\]]+)/i.exec(body);if(c)pen.ink=kagColor(c[1])||OFF;}
+  else if(n==='resetfont'||n==='cm'||n==='er'||n==='ct')pen.ink=null;}
+ seen(t.slice(last));return mixed||!line||line===OFF?null:line;}
 function parseKs(buf){
- const lines=[],anchors=[],ruby=[],voices=[],who=[],vt=voiceRef.tracker(),choices=[],cs=choiceScan();let script=false,cont=false,speaker='',open=0;
+ const lines=[],anchors=[],ruby=[],voices=[],who=[],colors=[],vt=voiceRef.tracker(),choices=[],cs=choiceScan();let script=false,cont=false,speaker='',open=0;const pen={ink:null,macro:false};
  // a choice set ends at [s] or a page clear; it sits after the lines read so far (the option lines themselves stay in lines)
  const flush=()=>{const o=cs.take();if(o)choices.push({after:lines.length-1,options:o});};
  for(const raw of decode(buf).split(/\r?\n/)){if(cs.stop)flush();const t=raw.trim();if(!t||t[0]===';')continue;
@@ -47,19 +62,20 @@ function parseKs(buf){
   // TJS between [iscript] and [endscript] is code, not text (女王蜂の王房 staff roll)
   if(/^[@[]iscript\b/i.test(t)){script=true;continue;}if(script){if(/^[@[]endscript\b/i.test(t))script=false;continue;}
   if(t[0]!=='*')cs.feed(t[0]==='@'?'['+t.slice(1)+']':t);
-  if(t[0]==='@'||t[0]==='*'){vt.see(t);if(ascii(t))anchors.push(t);continue;}
+  if(t[0]==='@'||t[0]==='*'){vt.see(t);if(t[0]==='@')ksInk('['+t.slice(1)+']',pen);if(ascii(t))anchors.push(t);continue;}
   // A tag whose name is Japanese is a macro that prints that word (女王蜂の王房: [輝夜] [めのう] for character names,
   // [輝夜ruby] with its reading, [漢字'よみ] for ruby); keep the word, drop the reading.
   const text=t.replace(/\[\[|\[([぀-ヿ一-鿿々ー]+)(?:ruby|'[^\]]*)?\]/g,(m,jp)=>m==='[['?'\x01':jp).replace(/\[[^\]]*\]/g,'').replace(/\x01/g,'[').trim();
+  const inked=ksInk(t,pen);
   if(!text){vt.see(t);if(ascii(t))anchors.push(t);continue;}vt.see(t);
   /* E450 a speaker label line (【名前】) passes its voice on to the speech after it; it is the speaker, not a line */
   const label=/^【([^】]*)】$/.exec(text);if(label){speaker=kit.cleanSpeaker(label[1]);open=0;continue;}voices[lines.length]=vt.take();
   who[lines.length]=speaker;if(speaker){open+=(text.match(/「/g)||[]).length-(text.match(/」/g)||[]).length;if(/\[p\]/i.test(t)||!(/\[r\]\s*$/i.test(t)||open>0))speaker='',open=0;}/* [p] always ends the message, a 「 never closed too */
   const pairs=[];for(const m of t.matchAll(/\[\[|\[([぀-ヿ一-鿿々ー]+)'([^\]]+)\]/g))if(m[1])pairs.push([m[1],m[2]]);if(pairs.length)ruby[lines.length]=pairs;
-  lines.push(text);}
+  colors[lines.length]=inked;lines.push(text);}
  // the game's own readings ([漢字'よみ]), only when the script has any
  flush();const out=ruby.length?{lines,anchors,ruby:lines.map((_,i)=>ruby[i]||null)}:{lines,anchors};const v=voiceRef.keep(lines.map((_,i)=>voices[i]||null));if(v)out.voices=v;
- if(who.some(Boolean))out.who=lines.map((_,i)=>who[i]||'');if(choices.length)out.choices=choices;return out;
+ if(who.some(Boolean))out.who=lines.map((_,i)=>who[i]||'');if(colors.some(Boolean))out.colors=lines.map((_,i)=>colors[i]||null);if(choices.length)out.choices=choices;return out;
 }
 function xp3Scenes(file,test){let t;try{t=xp3.list(file);}catch{return [];}if(!t)return [];
  // An entry flagged "protected" can still be stored as plain text (女王蜂の王房): try the first one and keep the
@@ -175,16 +191,19 @@ function parseArtemis(buf){if(buf.length>=9&&buf.toString('latin1',0,5)==='ASB\0
    {"ruby", text="よみ"} before a base string is the game's own reading. Pages of one message are joined by a newline. */
 function luaBlock(text,open){let depth=0,q=false;for(let i=open;i<text.length;i++){const c=text[i];if(q){if(c==='\\'){i++;continue;}if(c==='"')q=false;continue;}if(c==='"'){q=true;continue;}if(c==='{')depth++;else if(c==='}'&&--depth===0)return i;}return -1;}
 function luaLang(block){/* {{ "text", {"ruby", text="よみ"}, "base", {"/ruby"}, ... }, {...next page} } */
- const pages=[],ruby=[];let depth=0,page='',pending=null,i=0,name='';
+ /* {"font", color="…"} … {"/font"}: the message has a colour only when all of its text is in that one colour (as KAG's ksInk) */
+ const pages=[],ruby=[];let depth=0,page='',pending=null,i=0,name='',ink=null,line,mixed=false;
+ const seen=s=>{if(!s.replace(/[\s　]/g,''))return;if(line===undefined)line=ink;else if(line!==ink)mixed=true;};
  while(i<block.length){const c=block[i];
   if(c==='"'){let j=i+1,s='';while(j<block.length&&block[j]!=='"'){if(block[j]==='\\'){s+=block[j+1];j+=2;continue;}s+=block[j++];}
-   if(depth===2){page+=s;if(pending){ruby.push([s,pending]);pending=null;}}i=j+1;continue;}
+   if(depth===2){page+=s;seen(s);if(pending){ruby.push([s,pending]);pending=null;}}i=j+1;continue;}
   /* name = {"name", name="…"} (or {"…"}): the speaker of the message in this language, not a page */
   if(c==='{'&&depth===1&&/\bname\s*=\s*$/.test(block.slice(Math.max(0,i-16),i))){const end=luaBlock(block,i);if(end<0)break;name=artemisName(block.slice(i,end+1));i=end+1;continue;}
-  if(c==='{'){if(depth===2){const end=luaBlock(block,i);if(end<0)break;const tag=block.slice(i,end+1),r=/^\{\s*"ruby"\s*,\s*text\s*=\s*"((?:[^"\\]|\\.)*)"/.exec(tag);if(r)pending=r[1];i=end+1;continue;}depth++;if(depth===2)page='';}
+  if(c==='{'){if(depth===2){const end=luaBlock(block,i);if(end<0)break;const tag=block.slice(i,end+1),r=/^\{\s*"ruby"\s*,\s*text\s*=\s*"((?:[^"\\]|\\.)*)"/.exec(tag);if(r)pending=r[1];
+    if(/^\{\s*"font"/.test(tag)){const k=/\bcolor\s*=\s*"([^"]*)"/.exec(tag);if(k)ink=kagColor(k[1])||OFF;}else if(/^\{\s*"\/font"/.test(tag))ink=null;i=end+1;continue;}depth++;if(depth===2)page='';}
   else if(c==='}'){if(depth===2&&page)pages.push(page);depth--;}
   i++;}
- return {text:pages.join('\n'),ruby,name};}
+ return {text:pages.join('\n'),ruby,name,color:mixed||!line||line===OFF?null:line};}
 const luaStr=s=>s.replace(/\\(.)/g,'$1');
 function artemisName(tag){const a=/\bname\s*=\s*"((?:[^"\\]|\\.)*)"/.exec(tag);if(a)return kit.cleanSpeaker(luaStr(a[1]));
  /* else the first positional string ({"葵"}), never a named one ({"name", color="#f00"}) */
@@ -192,8 +211,8 @@ function artemisName(tag){const a=/\bname\s*=\s*"((?:[^"\\]|\\.)*)"/.exec(tag);i
 /* vo = {{"vo", file="…", ch="…"}, …}: the voice of the message, beside its language tables (the first one when there are several) */
 function artemisVoice(block){const k=/\bvo\s*=\s*\{/.exec(block);if(!k)return null;const o=k.index+k[0].length-1,e=luaBlock(block,o);if(e<0)return null;
  const t=block.slice(o,e+1),file=/\bfile\s*=\s*"([^"]*)"/.exec(t),ch=/\bch\s*=\s*"([^"]*)"/.exec(t);return file?voiceRef.clean(ch&&ch[1]?ch[1]+'/'+file[1]:file[1]):null;}
-/* who and voices of the messages, kept only when some message has one */
-function speakers(rows,nameOf){const out={},who=rows.map(r=>nameOf(r)||''),v=voiceRef.keep(rows.map(r=>r.vo||null));if(who.some(Boolean))out.who=who;if(v)out.voices=v;return out;}
+/* who, voices and colours of the messages, each kept only when some message has one */
+function speakers(rows,nameOf,colorOf=()=>null){const out={},who=rows.map(r=>nameOf(r)||''),v=voiceRef.keep(rows.map(r=>r.vo||null)),colors=rows.map(r=>colorOf(r)||null);if(who.some(Boolean))out.who=who;if(v)out.voices=v;if(colors.some(Boolean))out.colors=colors;return out;}
 const AST_PLACEHOLDER=/^\s*(?:\*[^*\r\n]+\*\s*)+$/;
 function parseAstMulti(text){const rows=[],anchors=[],re=/\btext\s*=\s*\{/g;let m,last=0,matched=false;
  while((m=re.exec(text))){const open=text.indexOf('{',m.index),end=luaBlock(text,open);if(end<0)break;
@@ -213,8 +232,8 @@ function parseAstMulti(text){const rows=[],anchors=[],re=/\btext\s*=\s*\{/g;let 
  if(jaNonEmpty.length&&jaNonEmpty.every(t=>AST_PLACEHOLDER.test(t))){
   const pick=rows.some(r=>r.en?.text)?'en':rows.some(r=>r.cn?.text)?'cn':rows.some(r=>r.tw?.text)?'tw':'';
   const lang=r=>pick==='cn'?(r.cn||r.tw):r[pick];
-  return {lines:pick?rows.map(r=>lang(r)?.text||''):[],anchors,zh:[],ruby:[],...(pick?speakers(rows,r=>lang(r)?.name||r.ja.name):{})};}
- return {lines:rows.map(r=>r.ja.text),anchors,zh:rows.map(r=>(r.cn||r.tw)?.text||''),ruby:rows.map(r=>r.ja.ruby.length?r.ja.ruby:null),...speakers(rows,r=>r.ja.name)};}
+  return {lines:pick?rows.map(r=>lang(r)?.text||''):[],anchors,zh:[],ruby:[],...(pick?speakers(rows,r=>lang(r)?.name||r.ja.name,r=>lang(r)?.color):{})};}
+ return {lines:rows.map(r=>r.ja.text),anchors,zh:rows.map(r=>(r.cn||r.tw)?.text||''),ruby:rows.map(r=>r.ja.ruby.length?r.ja.ruby:null),...speakers(rows,r=>r.ja.name,r=>r.ja.color)};}
 function parseAst(buf){const lines=[],anchors=[],text=decode(buf),re=/"((?:[^"\\]|\\.)*)"/g;let m;
  if(/\bja\s*=\s*\{/.test(text)&&/\btext\s*=\s*\{/.test(text)){const multi=parseAstMulti(text);if(multi)return multi;}
  while((m=re.exec(text))){const s=m[1].replace(/\\(.)/g,'$1');if(ascii(s))anchors.push(s);else lines.push(s);}

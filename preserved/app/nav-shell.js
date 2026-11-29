@@ -47,8 +47,8 @@
     keyboard focus shows the tooltip instead. */
  .tome-rail a:focus,.tome-rail a:focus-visible{outline:none!important}.tome-rail a:focus-visible::after{opacity:1;transform:none}
  html.tome-has-rail body{padding-left:72px!important;box-sizing:border-box}
- body.mini-mode .tome-rail,body.tomoyo-ui-translation .tome-rail{display:none!important}
- html.tome-has-rail body.mini-mode,html.tome-has-rail body.tomoyo-ui-translation{padding-left:0!important}
+ body.mini-mode .tome-rail,body.megulit-ui-translation .tome-rail{display:none!important}
+ html.tome-has-rail body.mini-mode,html.tome-has-rail body.megulit-ui-translation{padding-left:0!important}
  @media (max-width:325px),(max-height:372px){.tome-rail{display:none}}`;
  (document.head||document.documentElement).appendChild(style);
  // Reading session state from the original media sidebar (its timer shows while a session runs).
@@ -85,7 +85,7 @@
    }
    const newWidth=page.clientWidth,newRows=signatures.join(':'),resized=width!==0&&Math.abs(width-newWidth)>.5;
    const wrapped=resized&&rows!==newRows;
-   const enabled=!reduced.matches&&!document.body.classList.contains('tomoyo-ui-translation');
+   const enabled=!reduced.matches&&!document.body.classList.contains('megulit-ui-translation');
    for(const [node,animation]of jobs)if(!next.has(node)||!enabled){animation.cancel();jobs.delete(node);}
    if(enabled)for(const [node,pos]of next){
     const old=previous.get(node),active=jobs.get(node);if(!old||(!wrapped&&!(resized&&active)))continue;

@@ -41,8 +41,8 @@ test('switching hiding on or off while bound changes the mark for the next line'
 });
 test('reader: the Japanese line steps aside only while the mark is on, the translation stays, and a placed line ends it', () => {
   const js = read('web/reader/modules/text-place.js');
-  assert.ok(js.includes("'body.megulit-place-game-drawn.megulit-game-line-brief .sentence-window.tomoyo-hook-reader .sentence-text:not(.megulit-old-line){visibility:hidden!important}',"), 'tied to the game-drawn state, so every path that ends that state ends this too');
-  assert.ok(js.includes("'body.megulit-place-game-drawn .sentence-window.tomoyo-hook-reader .tomoyo-cn-row{visibility:visible!important}',"), 'the translation is still drawn');
+  assert.ok(js.includes("'body.megulit-place-game-drawn.megulit-game-line-brief .sentence-window.megulit-hook-reader .sentence-text:not(.megulit-old-line){visibility:hidden!important}',"), 'tied to the game-drawn state, so every path that ends that state ends this too');
+  assert.ok(js.includes("'body.megulit-place-game-drawn .sentence-window.megulit-hook-reader .megulit-cn-row{visibility:visible!important}',"), 'the translation is still drawn');
   /* a86e4913 computes the game-drawn text once as vis (same filter) before its page-clear check */assert.ok(js.includes("const vis = [...String(m.text || '')].filter(c => !blank(c)).join('')"));assert.ok(js.includes("drawnByGame = vis; drawnHiding = m.hiding === true; schedule(); return; }"));
   assert.ok(js.includes('briefSync(drawn && drawnHiding);'));
   assert.ok(js.includes("if (m?.text && (m.fallback || Array.isArray(m.rects))) { drawnByGame = '';"), 'both fallback and placed lines clear the game-drawn mark');

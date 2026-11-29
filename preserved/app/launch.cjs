@@ -35,10 +35,10 @@ const statePath = path.join(L.cache, 'running.json');
 const injectScripts = ['ui-state.js','native-transport.js','taskbar-sync.js','interface-mode.js','game-style.js','game-profile.js','typewriter.js','ruby-layout.js','furigana.js','inject.js','settings.js','learning.js','learning-layout.js','gal.js','game-fonts-ui.js','menu-layout.js','lookup-layout.js','selection.js','island-source.js','island-page.js','hook-reader.js','wait-marker.js','hook-panel.js','v4.js','voice-layout.js','interaction.js','backlog.js','box-preview.js','polish.js','i18n.js','about.js','nav-shell.js','library.js','background.js','settings-tabs.js','anki-sync.js','stats-layout.js','difficulty.js','color-picker.js','ui-behavior.js','game-style-sync-ui.js','text-position.js'].map(name => 'try{\n'+fs.readFileSync(path.join(__dirname,name),'utf8')+'\n}catch(e){console.error('+JSON.stringify('[ToMe] '+name)+',e);try{window.__tomeScriptErrors=(window.__tomeScriptErrors||[]).concat('+JSON.stringify(name)+'+": "+e.message);}catch{}}').join('\n')+'\n'+localFontScript();
 let nativeSnapshot={};try{nativeSnapshot=JSON.parse(fs.readFileSync(path.join(folder,'native-preferences.json'),'utf8'));}catch{}
 const uiStatePath=path.join(folder,'ui-state.json');
-function cleanUiState(values){const out={};let total=0;if(values&&typeof values==='object'&&!Array.isArray(values))for(const [key,value]of Object.entries(values)){if(!/^tomoyo-[\w.-]{1,80}$/.test(key)||/key|token|secret|password/i.test(key)||typeof value!=='string'||value.length>50000)continue;total+=value.length;if(total>500000)break;out[key]=value;}return out;}
+function cleanUiState(values){const out={};let total=0;if(values&&typeof values==='object'&&!Array.isArray(values))for(const [key,value]of Object.entries(values)){if(!/^megulit-[\w.-]{1,80}$/.test(key)||/key|token|secret|password/i.test(key)||typeof value!=='string'||value.length>50000)continue;total+=value.length;if(total>500000)break;out[key]=value;}return out;}
 let uiState={};try{uiState=cleanUiState(JSON.parse(fs.readFileSync(uiStatePath,'utf8')));}catch{}
 const engineMeta=Object.fromEntries(Object.entries(require('./engines.cjs').ENGINES).map(([k,e])=>[k,{label:e.label,group:e.group,kind:e.kind,keyless:!!e.keyless,editable:!!e.editable,pair:!!e.pair,baseUrl:e.baseUrl,model:e.model||'',hint:e.hint||''}]));
-const injectSource=()=>'(()=>{window.__tomoyoEngines='+JSON.stringify(engineMeta)+';window.__tomoyoNativePreferences='+JSON.stringify(nativeSnapshot)+';window.__tomoyoUiState='+JSON.stringify(uiState)+';if(location.hostname!==\"tauri.localhost\")return;\n'+injectScripts+'\n})();';
+const injectSource=()=>'(()=>{window.__megulitEngines='+JSON.stringify(engineMeta)+';window.__megulitNativePreferences='+JSON.stringify(nativeSnapshot)+';window.__megulitUiState='+JSON.stringify(uiState)+';if(location.hostname!==\"tauri.localhost\")return;\n'+injectScripts+'\n})();';
 const localLearning = new LocalLearning(L.root,message=>galEvent({type:'learning',...message}));
 const service = createTranslationService(fetch, process.env.OPENAI_API_KEY || '');
 const {translationCurrent}=require('./translation-scope.cjs');
@@ -80,10 +80,10 @@ let lastMaskLog = '', lastMaskGeometry = '', lastMarkerLog = '', lastWaitLog = '
 // Game fonts: detect when a game window is bound, push to every UI, auto-apply once per game.
 let lastFontPid=0;
 function broadcast(expression){for(const client of activeClients)if(!client.closed)client.call('Runtime.evaluate',{expression,returnByValue:true}).catch(()=>{});}
-function fontExpression(){return `window.__tomoyoChinese?.gameFonts?.(${JSON.stringify(gameFonts.payload(true))})`;}
+function fontExpression(){return `window.__megulitChinese?.gameFonts?.(${JSON.stringify(gameFonts.payload(true))})`;}
 function applyGameFonts(){const info=gameFonts.current;if(!galNative||info?.status!=='ready')return false;const zh=info.fonts.find(f=>f.lang==='zh'),ja=info.fonts.find(f=>f.lang==='ja');if(!zh&&!ja)return false;
   const next={...galNative.preferences};if(zh)next.chineseFont='game:'+zh.id;if(ja)next.japaneseFont='game:'+ja.id;else if(!['originalGothic','originalMincho'].includes(next.japaneseFont))next.japaneseFont='originalGothic';
-  galNative.save(next);gameFonts.markApplied();broadcast(`window.__tomoyoChinese?.restoreGalSettings?.(${JSON.stringify(galNative.preferences)});window.__tomoyoChinese?.gameFontsRefresh?.()`);log('Game fonts applied: zh='+(zh?.family||'-')+' ja='+(ja?.family||'default'));return true;}
+  galNative.save(next);gameFonts.markApplied();broadcast(`window.__megulitChinese?.restoreGalSettings?.(${JSON.stringify(galNative.preferences)});window.__megulitChinese?.gameFontsRefresh?.()`);log('Game fonts applied: zh='+(zh?.family||'-')+' ja='+(ja?.family||'default'));return true;}
 const gameFonts=new GameFonts(L,info=>{log('Game fonts: '+(info.status==='ready'?`${info.label} engine=${info.engine||'?'} fonts=${info.fonts.map(f=>f.lang+':'+f.family+(f.legacy?'(repaired)':'')).join(', ')||'none'}`:info.message));broadcast(fontExpression());if(info.status==='ready'&&!info.autoApplied&&info.fonts.length)applyGameFonts();});
 // Window binding is runtime state owned by the launcher (library launch, galBind, galUnbind). Page settings pushed by the
 // menu, profile restore or a calibration preview carry the page's stale copy: keep the launcher's, or every game was
@@ -91,13 +91,13 @@ const gameFonts=new GameFonts(L,info=>{log('Game fonts: '+(info.status==='ready'
 function boundFields(settings){return {gameProcess:galNative?.preferences?.gameProcess||settings?.gameProcess,bindEnabled:galNative?.preferences?galNative.preferences.bindEnabled===true:settings?.bindEnabled===true};}
 function galEvent(message) {
   // Frosted glass: the small live picture behind the glass panels; the page scales and blurs it (E148).
-  if(message.type==='glassFrame'){broadcast(`window.__tomoyoChinese?.glassFrame?.(${JSON.stringify(message)})`);return;}
+  if(message.type==='glassFrame'){broadcast(`window.__megulitChinese?.glassFrame?.(${JSON.stringify(message)})`);return;}
   services.gameEvent(message,v4).catch(e=>log('Game speech lifecycle: '+e.message));
-  if(message.type==='gameStyleStatus'){log('Game style: '+message.gameStyleState+' '+(message.gameStyleElapsedMs||0)+'ms '+(message.gameStyleReason||''));broadcast(`window.__tomoyoChinese?.gameStyleStatus?.(${JSON.stringify(message)})`);return;}
+  if(message.type==='gameStyleStatus'){log('Game style: '+message.gameStyleState+' '+(message.gameStyleElapsedMs||0)+'ms '+(message.gameStyleReason||''));broadcast(`window.__megulitChinese?.gameStyleStatus?.(${JSON.stringify(message)})`);return;}
   // Where the game draws the current line (engine draw hooks): followed by text-position.js when enabled.
-  if(message.type==='hookTextPos'){broadcast(`window.__tomoyoChinese?.textPosition?.(${JSON.stringify(message)})`);return;}
+  if(message.type==='hookTextPos'){broadcast(`window.__megulitChinese?.textPosition?.(${JSON.stringify(message)})`);return;}
   // Several lines on one game page (ISLAND and similar): hook-reader.js keeps the page's earlier lines above the current one.
-  if(message.type==='hookPage'){broadcast(`window.__tomoyoChinese?.hookPage?.(${JSON.stringify(message)})`);return;}
+  if(message.type==='hookPage'){broadcast(`window.__megulitChinese?.hookPage?.(${JSON.stringify(message)})`);return;}
   if(message.type==='gameCleanup')log('Game cleanup pid='+message.pid+' success='+message.success+' '+message.message);
   if(message.gameProcessId&&Number(message.gameProcessId)!==lastFontPid){lastFontPid=Number(message.gameProcessId);gameFonts.detect(lastFontPid).catch(e=>log('Game fonts failed: '+e.message));}
   if(message.type==='dialogEvidence'&&v4.dialogDetection==='visual')immersion.evidence(message.visible,'visual');
@@ -113,9 +113,9 @@ function galEvent(message) {
   // Wait-marker (▼) diagnostics go to startup.log so a failed hide can be traced without screenshots.
   if (message.type==='markerDebug') { if (message.markerDebug!==lastMarkerLog) { lastMarkerLog=message.markerDebug; log('Wait marker detection: '+message.markerDebug); } return; }
   if (typeof message.waitMarkerMessage==='string' && message.waitMarkerMessage!==lastWaitLog) { lastWaitLog=message.waitMarkerMessage; log('Wait marker hook: '+message.waitMarkerMessage); }
-  const expression = message.type === 'waitMarkerFrame' ? `window.__tomoyoChinese?.waitMarkerFrame?.(${JSON.stringify(message)})` : message.type === 'hotkey' ? 'window.__tomoyoChinese?.toggleGalMenu?.()' : message.type === 'maskFrame' ? `window.__tomoyoChinese?.galMaskFrame?.(${JSON.stringify(message)})` :`window.__tomoyoChinese?.galStatus?.(${JSON.stringify(message)})`;
+  const expression = message.type === 'waitMarkerFrame' ? `window.__megulitChinese?.waitMarkerFrame?.(${JSON.stringify(message)})` : message.type === 'hotkey' ? 'window.__megulitChinese?.toggleGalMenu?.()' : message.type === 'maskFrame' ? `window.__megulitChinese?.galMaskFrame?.(${JSON.stringify(message)})` :`window.__megulitChinese?.galStatus?.(${JSON.stringify(message)})`;
   const learning=Object.fromEntries(['learningMessage','learningProgress','learningInstalled'].filter(k=>message[k]!==undefined).map(k=>[k,message[k]]));
-  for (const client of activeClients) if (!client.closed) client.call('Runtime.evaluate', { expression:expression+`;window.__tomoyoChinese?.learningStatus?.(${JSON.stringify(learning)});window.__tomoyoChinese?.hookReaderStatus?.()` ,returnByValue:true}).then(result=>{if(typeof message.hookSource==='string')log('Hook UI '+JSON.stringify(result.exceptionDetails?{error:result.exceptionDetails.text}:result.result?.value||{ready:false}));}).catch(error=>{if(typeof message.hookSource==='string')log('Hook UI error: '+error.message);});
+  for (const client of activeClients) if (!client.closed) client.call('Runtime.evaluate', { expression:expression+`;window.__megulitChinese?.learningStatus?.(${JSON.stringify(learning)});window.__megulitChinese?.hookReaderStatus?.()` ,returnByValue:true}).then(result=>{if(typeof message.hookSource==='string')log('Hook UI '+JSON.stringify(result.exceptionDetails?{error:result.exceptionDetails.text}:result.result?.value||{ready:false}));}).catch(error=>{if(typeof message.hookSource==='string')log('Hook UI error: '+error.message);});
 }
 
 function log(message) {
@@ -180,21 +180,21 @@ async function injectPage(target) {
   const latest = new Map();
   const latestLookup=new Map();
   client.on('Runtime.bindingCalled', async event => {
-    if (event.name !== '__tomoyoTranslateRequest') return;
+    if (event.name !== '__megulitTranslateRequest') return;
     let request;
     try { request = JSON.parse(event.payload); } catch { return; }
     if(request.type==='uiState'){const next=cleanUiState(request.values);uiState=next;fs.writeFileSync(uiStatePath+'.tmp',JSON.stringify(next,null,1));fs.renameSync(uiStatePath+'.tmp',uiStatePath);return;}
     if(request.type==='keyStatus'){
       // Only booleans leave the launcher; key values are never sent back to the page.
       const status={};for(const [name,options]of Object.entries(request.targets||{}).slice(0,20)){try{const o=resolveOptions(options);status[name]=service.hasKey(o.baseUrl,o.provider);}catch{status[name]=false;}}
-      await evaluate(client,{contextId:event.executionContextId,expression:`window.__tomoyoChinese?.keyStatus?.(${JSON.stringify(status)})`});return;
+      await evaluate(client,{contextId:event.executionContextId,expression:`window.__megulitChinese?.keyStatus?.(${JSON.stringify(status)})`});return;
     }
     if(request.type==='nativeSettings'){const s=request.settings;if(s&&typeof s==='object'&&JSON.stringify(s).length<100000){const safe={};for(const [key,value]of Object.entries(s))if(!/key|token|secret|password/i.test(key))safe[key]=value;const target=path.join(folder,'native-preferences.json');fs.writeFileSync(target+'.tmp',JSON.stringify(safe,null,2));fs.renameSync(target+'.tmp',target);}return;}
     if(request.type==='hookReplacementConfirm'){galNative?.hooks.confirmReplacement();return;}
     if(request.type==='hookStart'){galNative?.userStart(request.profile,request.force===true,request.id);return;}
     if(request.type==='hookPrefs'){galNative?.setHookPrefs(request.settings);return;}
     if(request.type==='gameFontsLoad'){if(gameFonts.current)await evaluate(client,{contextId:event.executionContextId,expression:fontExpression()});return;}
-    if(request.type==='gameFontsRescan'){const pid=Number(galNative?.state.gameProcessId);if(pid>0){lastFontPid=pid;gameFonts.detect(pid,true).catch(e=>log('Game fonts failed: '+e.message));}else{await evaluate(client,{contextId:event.executionContextId,expression:`window.__tomoyoChinese?.gameFonts?.(${JSON.stringify({status:'error',message:'还没有绑定游戏窗口：先打开游戏并按 Alt+T 绑定'})})`});}return;}
+    if(request.type==='gameFontsRescan'){const pid=Number(galNative?.state.gameProcessId);if(pid>0){lastFontPid=pid;gameFonts.detect(pid,true).catch(e=>log('Game fonts failed: '+e.message));}else{await evaluate(client,{contextId:event.executionContextId,expression:`window.__megulitChinese?.gameFonts?.(${JSON.stringify({status:'error',message:'还没有绑定游戏窗口：先打开游戏并按 Alt+T 绑定'})})`});}return;}
     if(request.type==='gameFontsApply'){applyGameFonts();return;}
     if(request.type==='gameStyleCaptureReady'){galNative?.styleSync.captureReady(request.id);return;}
     if(request.type==='gameStyleCancel'){if(request.key&&request.key!==galNative?.styleSync.profileKey)return;galNative?.controller.finishStyleSync(false,true);return;}
@@ -278,25 +278,25 @@ async function injectPage(target) {
         }
         default:throw Error('未知学习操作');
       }}catch(e){error=e.message;}
-      await evaluate(client,{contextId:event.executionContextId,expression:`window.__tomoyoChinese?.v4Deliver?.(${request.id},${JSON.stringify(result)},${JSON.stringify(error)})`});return;
+      await evaluate(client,{contextId:event.executionContextId,expression:`window.__megulitChinese?.v4Deliver?.(${request.id},${JSON.stringify(result)},${JSON.stringify(error)})`});return;
     }
     if(request.type==='learningSettings'){writePreferences(folder,request.settings);return;}
     if(request.type==='lookupConfigure'){
       let error='';try{const lookup=cleanLookup(request.settings);for(const name of Object.keys(lookupPresets)){const key=request.keys?.[name];if(key){secrets.set(lookup.lookupProfiles[name].baseUrl,key);service.setKey(lookup.lookupProfiles[name].baseUrl,key);}}writePreferences(folder,{...readPreferences(folder),...lookup});}catch(e){error=e.message;}
-      await evaluate(client,{contextId:event.executionContextId,expression:`window.__tomoyoChinese?.lookupConfigured?.(${JSON.stringify(error)})`});return;
+      await evaluate(client,{contextId:event.executionContextId,expression:`window.__megulitChinese?.lookupConfigured?.(${JSON.stringify(error)})`});return;
     }
     if(request.type==='lookupCancel'){latestLookup.delete(event.executionContextId);return;}
     if(request.type==='lookupExplain'){
       const args=request.args;if(!Number.isSafeInteger(request.id)||typeof args?.text!=='string'||args.text.length>4000||!Number.isSafeInteger(args.start)||!Number.isSafeInteger(args.end)||args.start<0||args.end<=args.start||args.end>[...args.text].length)return;
       latestLookup.set(event.executionContextId,request.id);let result=null,error='';try{const main=request.options||readPreferences(folder),options=lookupOptions(main,main);if(!options)throw Error('本地查词不需要 API；要使用 AI 解释或归纳，请先在「学习与辞书」选择模型');const local=await localLearning.request('lookup_exact',args,main.learnerLanguage||'zh');result=await service.lookup({selection:[...args.text].slice(args.start,args.end).join(''),sentence:args.text,entries:local.entries,morphology:local.morphology,mode:request.mode},options,()=>latestLookup.get(event.executionContextId)===request.id);}catch(e){error=e.message;}
-      if(latestLookup.get(event.executionContextId)===request.id)await evaluate(client,{contextId:event.executionContextId,expression:`window.__tomoyoChinese?.lookupDeliver?.(${request.id},${JSON.stringify(result)},${JSON.stringify(error)})`});return;
+      if(latestLookup.get(event.executionContextId)===request.id)await evaluate(client,{contextId:event.executionContextId,expression:`window.__megulitChinese?.lookupDeliver?.(${request.id},${JSON.stringify(result)},${JSON.stringify(error)})`});return;
     }
     if(request.type==='learningInstall'){localLearning.install(true).catch(()=>{});return;}
     if(request.type==='dictStatus'||request.type==='dictCheck'||request.type==='dictRepair'){
       const dict=require('./dict-check.cjs'),ctx=event.executionContextId,send=expr=>evaluate(client,{contextId:ctx,expression:expr}).catch(()=>{});
-      const status=()=>send(`window.__tomoyoChinese?.dictStatus?.(${JSON.stringify({databases:dict.quickStatus(L.reading),installing:!!localLearning.installing})})`);
+      const status=()=>send(`window.__megulitChinese?.dictStatus?.(${JSON.stringify({databases:dict.quickStatus(L.reading),installing:!!localLearning.installing})})`);
       if(request.type==='dictStatus'){await status();return;}
-      if(request.type==='dictCheck'){if(dictChecking)return;dictChecking=true;try{const results=await dict.fullCheck(L.reading,p=>send(`window.__tomoyoChinese?.dictCheckProgress?.(${JSON.stringify(p)})`));log('Dictionary check: '+results.map(r=>`${r.name} ok=${r.ok} missing=${r.missing.length} bad=${r.bad.length}`).join('; '));await send(`window.__tomoyoChinese?.dictCheckResult?.(${JSON.stringify(results.map(r=>({...r,missing:r.missing.slice(0,20),bad:r.bad.slice(0,20),missingCount:r.missing.length,badCount:r.bad.length})))})`);}finally{dictChecking=false;}return;}
+      if(request.type==='dictCheck'){if(dictChecking)return;dictChecking=true;try{const results=await dict.fullCheck(L.reading,p=>send(`window.__megulitChinese?.dictCheckProgress?.(${JSON.stringify(p)})`));log('Dictionary check: '+results.map(r=>`${r.name} ok=${r.ok} missing=${r.missing.length} bad=${r.bad.length}`).join('; '));await send(`window.__megulitChinese?.dictCheckResult?.(${JSON.stringify(results.map(r=>({...r,missing:r.missing.slice(0,20),bad:r.bad.slice(0,20),missingCount:r.missing.length,badCount:r.bad.length})))})`);}finally{dictChecking=false;}return;}
       localLearning.install(true,true,Array.isArray(request.only)?request.only.filter(x=>['sudachi','unidic'].includes(x)):null).then(()=>status(),()=>status());return;
     }
     if(request.type==='hookSelect'){log('Hook select request id='+String(request.id));galNative?.hooks.select(request.id);return;}
@@ -305,10 +305,10 @@ async function injectPage(target) {
       let result=null,error='';
       try{result=request.engine==='unidic'?(request.command==='tokenize_text'?readings.resolve(request.result):localLearning.adaptResult(request.result,request.language)):await localLearning.request(request.command,request.args,request.language);}
       catch(e){error=e.message;galEvent({type:'learning',learningMessage:error});}
-      await evaluate(client,{contextId:event.executionContextId,expression:`window.__tomoyoChinese?.learningDeliver?.(${request.id},${JSON.stringify(result)},${JSON.stringify(error)})`});return;
+      await evaluate(client,{contextId:event.executionContextId,expression:`window.__megulitChinese?.learningDeliver?.(${request.id},${JSON.stringify(result)},${JSON.stringify(error)})`});return;
     }
     if (request.type === 'loadGalPreferences') {
-      await evaluate(client, { contextId:event.executionContextId, expression:`window.__tomoyoChinese?.restoreGalSettings?.(${JSON.stringify(galNative?.preferences || cleanGal())});window.__tomoyoChinese?.galStatus?.(${JSON.stringify({...galNative?.state,type:"restore"})})` });
+      await evaluate(client, { contextId:event.executionContextId, expression:`window.__megulitChinese?.restoreGalSettings?.(${JSON.stringify(galNative?.preferences || cleanGal())});window.__megulitChinese?.galStatus?.(${JSON.stringify({...galNative?.state,type:"restore"})})` });
       return;
     }
     // Which game to bind follows the game actually bound (or started from a work's page), never the page's own copy
@@ -318,7 +318,7 @@ async function injectPage(target) {
     if (request.type === 'galReadings') {
       if(!Number.isSafeInteger(request.id)||!Array.isArray(request.tokens)||request.tokens.length>2000)return;
       const tokens=readings.resolve(request.tokens.filter(t=>typeof t?.surface==='string'&&t.surface.length<=4000));
-      await evaluate(client,{contextId:event.executionContextId,expression:`window.__tomoyoChinese?.deliverReadings?.(${request.id},${JSON.stringify(tokens)})`});return;
+      await evaluate(client,{contextId:event.executionContextId,expression:`window.__megulitChinese?.deliverReadings?.(${request.id},${JSON.stringify(tokens)})`});return;
     }
     if (request.type === 'galSource') {
       if (typeof request.text === 'string' && request.text.length <= 4000) { service.observeSource(request.text); galNative?.send({ type:'source',text:request.text }); }
@@ -352,7 +352,7 @@ async function injectPage(target) {
     if (request.type === 'loadPreferences') {
       await evaluate(client, {
         contextId: event.executionContextId,
-        expression: `window.__tomoyoChinese?.restoreSettings(${JSON.stringify(readPreferences(folder))});window.__tomoyoChinese?.learningStatus?.(${JSON.stringify({learningInstalled:localLearning.installed(),learningProgress:localLearning.progress,learningMessage:localLearning.installed()?'SudachiDict Full 本地组件已安装':'首次使用 Full 会自动安装本地组件；安装完成后全流程离线'})})`,
+        expression: `window.__megulitChinese?.restoreSettings(${JSON.stringify(readPreferences(folder))});window.__megulitChinese?.learningStatus?.(${JSON.stringify({learningInstalled:localLearning.installed(),learningProgress:localLearning.progress,learningMessage:localLearning.installed()?'SudachiDict Full 本地组件已安装':'首次使用 Full 会自动安装本地组件；安装完成后全流程离线'})})`,
       });
       return;
     }
@@ -363,7 +363,7 @@ async function injectPage(target) {
       } catch (problem) { success = false; message = problem.message; }
       await evaluate(client, {
         contextId: event.executionContextId,
-        expression: `window.__tomoyoChinese?.configured(${success},${JSON.stringify(message)},${Number.isSafeInteger(request.configureId)?request.configureId:'null'})`,
+        expression: `window.__megulitChinese?.configured(${success},${JSON.stringify(message)},${Number.isSafeInteger(request.configureId)?request.configureId:'null'})`,
       });
       return;
     }
@@ -379,14 +379,14 @@ async function injectPage(target) {
     if (client.closed) return;
     await evaluate(client, {
       contextId: event.executionContextId,
-      expression: `window.__tomoyoChinese?.deliver(${JSON.stringify(request.id)},${JSON.stringify(result)},${error},${JSON.stringify(errorMessage)})`,
+      expression: `window.__megulitChinese?.deliver(${JSON.stringify(request.id)},${JSON.stringify(result)},${error},${JSON.stringify(errorMessage)})`,
     });
   });
   client.on('Runtime.exceptionThrown',event=>{const detail=String(event.exceptionDetails?.exception?.description||event.exceptionDetails?.text||'Page error').replace(/\bsk-[A-Za-z0-9_-]+/g,'[redacted]').slice(0,1000);log('Page error: '+detail);});
   await client.call('Runtime.enable');
   await client.call('Page.enable');
   try { await client.call('Emulation.setDefaultBackgroundColorOverride', { color:{r:0,g:0,b:0,a:0} }); } catch {}
-  await client.call('Runtime.addBinding', { name: '__tomoyoTranslateRequest' });
+  await client.call('Runtime.addBinding', { name: '__megulitTranslateRequest' });
   // The launch-time UI snapshot only fills keys missing from localStorage, so it never overrides live values later in the session.
   await client.call('Page.addScriptToEvaluateOnNewDocument', { source: injectSource() });
   startupProgress(75);
@@ -395,7 +395,7 @@ async function injectPage(target) {
   await client.call('Page.navigate',{url:entry.href});
   let visible=false;
   for(let attempt=0;attempt<60&&!client.closed;attempt++){
-    const checked=await evaluate(client,{expression:'({url:location.href,visible:!!document.querySelector("main,.page")&&document.body.innerText.trim().length>10,bridge:!!window.__tomoyoChinese?.learningInstalled,transport:!!window.__tomoyoTransport?.installed})',returnByValue:true});
+    const checked=await evaluate(client,{expression:'({url:location.href,visible:!!document.querySelector("main,.page")&&document.body.innerText.trim().length>10,bridge:!!window.__megulitChinese?.learningInstalled,transport:!!window.__megulitTransport?.installed})',returnByValue:true});
     if(checked.result?.value?.visible&&checked.result.value.bridge&&checked.result.value.transport){visible=true;break;}
     await sleep(250);
   }
@@ -417,10 +417,10 @@ async function unusedPort() {
   return port;
 }
 
-// Native antialiased startup island while Tomoyo loads; the Tomoyo window stays hidden until ToMe is ready.
+// Native antialiased startup island while MeguLit loads; the MeguLit window stays hidden until ToMe is ready.
 let splash=null;
 function startSplash(env){
-  try{const island=path.join(L.native,'StartupIsland.exe');if(!fs.existsSync(island))return null;const lang=['zh','en','ja'].includes(uiState['tomoyo-ui-language'])?uiState['tomoyo-ui-language']:'zh';
+  try{const island=path.join(L.native,'StartupIsland.exe');if(!fs.existsSync(island))return null;const lang=['zh','en','ja'].includes(uiState['megulit-ui-language'])?uiState['megulit-ui-language']:'zh';
     const flag=path.join(L.cache,'splash-'+process.pid+'.flag');for(const f of [flag,flag+'.pid',flag+'.shown',flag+'.progress',flag+'.engine-error',flag+'.failed'])try{fs.unlinkSync(f);}catch{}
     let err='ignore';try{err=fs.openSync(path.join(L.logs,'splash.log'),'a');}catch{}
     const proc=spawn(island,[flag,lang,readPreferences(folder).themeColor||'#e0495a','--engine',appPath],{env,windowsHide:true,stdio:['ignore','ignore',err]});if(typeof err==='number')try{fs.closeSync(err);}catch{}
@@ -438,7 +438,7 @@ async function startedByIsland(s){
 async function splashShown(s,ms){const until=Date.now()+ms;while(s&&!s.exited&&Date.now()<until){if(fs.existsSync(s.flag+'.shown'))return true;await sleep(50);}return false;}
 function splashTarget(s,pid){if(!s)return;s.pid=pid;try{fs.writeFileSync(s.flag+'.pid',String(pid));}catch{}}
 function finishSplash(delay=450){const s=splash;if(!s||s.exited){if(hiddenStartup)broadcast('window.__TAURI_INTERNALS__.invoke("tome_startup_reveal")');return;}if(s.done)return;s.done=true;setTimeout(()=>{try{fs.writeFileSync(s.flag,'1');}catch{}},delay);}
-// Fallback if the splash process died while the Tomoyo window was hidden.
+// Fallback if the splash process died while the MeguLit window was hidden.
 function showWindowsOf(pid){try{spawn(path.join(L.native,'StartupIsland.exe'),['--restore',String(Number(pid))],{windowsHide:true,stdio:'ignore'});}catch{}}
 async function main() {
   if (!fs.existsSync(appPath)) throw new Error(`找不到 ToMe 引擎：${appPath}`);

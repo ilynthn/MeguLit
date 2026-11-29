@@ -33,32 +33,32 @@ const explicitFillHtml = `<!doctype html><html><head><meta charset="utf-8"><styl
 body .sentence-window .sentence-text .char-token{-webkit-text-fill-color:var(--test-fill,rgb(10,200,30))!important;text-shadow:0 0 2px #000}
 body.alt-fill .sentence-window .sentence-text .char-token{-webkit-text-fill-color:rgb(255,255,255)!important}
 body.same-fill .sentence-window .sentence-text .char-token{-webkit-text-fill-color:currentColor!important}</style></head><body>
-<main><div class="sentence-window tomoyo-hook-reader"><div class="sentence-text">${tokens}</div><div class="tomoyo-cn-row">x</div></div></main>
-<script>window.__tomoyoChinese={};</script><script>${code}</script></body></html>`;
+<main><div class="sentence-window megulit-hook-reader"><div class="sentence-text">${tokens}</div><div class="megulit-cn-row">x</div></div></main>
+<script>window.__megulitChinese={};</script><script>${code}</script></body></html>`;
 
 const readStateHtml = `<!doctype html><html><head><meta charset="utf-8"><style>
 :root{
-  --tomoyo-gal-color:#ffffff;
-  --tomoyo-gal-fill:currentColor;
-  --tomoyo-gal-read-color:#ffff00;
-  --tomoyo-gal-read-fill:currentColor;
-  --tomoyo-gal-line-color:#ffffff;
+  --megulit-gal-color:#ffffff;
+  --megulit-gal-fill:currentColor;
+  --megulit-gal-read-color:#ffff00;
+  --megulit-gal-read-fill:currentColor;
+  --megulit-gal-line-color:#ffffff;
 }
 body.tome-line-read .sentence-window:not(.tome-island-page){
-  --tomoyo-gal-color:var(--tomoyo-gal-read-color);
-  --tomoyo-gal-fill:var(--tomoyo-gal-read-fill);
+  --megulit-gal-color:var(--megulit-gal-read-color);
+  --megulit-gal-fill:var(--megulit-gal-read-fill);
 }
 body.tome-line-color .sentence-window:not(.tome-island-page){
-  --tomoyo-gal-color:var(--tomoyo-gal-line-color);
-  --tomoyo-gal-fill:currentColor;
+  --megulit-gal-color:var(--megulit-gal-line-color);
+  --megulit-gal-fill:currentColor;
 }
 .sentence-window{position:fixed;left:100px;bottom:20px;width:900px;height:150px}
-.sentence-text{font:32px/1.5 "MS Gothic",monospace;color:var(--tomoyo-gal-color);white-space:pre-wrap}
-.sentence-text .char-token{color:inherit;-webkit-text-fill-color:var(--tomoyo-gal-fill,currentColor)!important}
-body.tomoyo-gal-bound:is(.tome-line-read,.tome-line-color) .sentence-window:not(.tome-island-page) .sentence-text .char-token{color:var(--tomoyo-gal-color)!important}
-</style></head><body class="tomoyo-gal-bound tomoyo-game-style tome-line-read">
-<main><div class="sentence-window tomoyo-hook-reader"><div class="sentence-text"></div><div class="tomoyo-cn-row">x</div></div></main>
-<script>window.__tomoyoChinese={};</script><script>${code}</script></body></html>`;
+.sentence-text{font:32px/1.5 "MS Gothic",monospace;color:var(--megulit-gal-color);white-space:pre-wrap}
+.sentence-text .char-token{color:inherit;-webkit-text-fill-color:var(--megulit-gal-fill,currentColor)!important}
+body.megulit-gal-bound:is(.tome-line-read,.tome-line-color) .sentence-window:not(.tome-island-page) .sentence-text .char-token{color:var(--megulit-gal-color)!important}
+</style></head><body class="megulit-gal-bound megulit-game-style tome-line-read">
+<main><div class="sentence-window megulit-hook-reader"><div class="sentence-text"></div><div class="megulit-cn-row">x</div></div></main>
+<script>window.__megulitChinese={};</script><script>${code}</script></body></html>`;
 
 function servePages(pages) {
   const server = http.createServer((req, res) => {
@@ -153,7 +153,7 @@ test('dash stroke geometry and explicit -webkit-text-fill-color', { skip: !hasEd
     await cdp.evaluate(`(() => { document.body.classList.remove('same-fill'); document.querySelector('.sentence-text').style.removeProperty('color'); return 1; })()`);
     await cdp.evaluate(FRAME);
 
-    await cdp.evaluate(`(() => { const b = window.__tomoyoChinese; b.textPlaceAnchor?.(false); b.textPlaceMode({ on: true });
+    await cdp.evaluate(`(() => { const b = window.__megulitChinese; b.textPlaceAnchor?.(false); b.textPlaceMode({ on: true });
       b.textPlace({ text: 'が――僕はコーヒー', client: [1280, 720], rects: [[100, 500, 32, 41], [132, 500, 16, 41], [148, 500, 16, 41], [164, 500, 32, 41], [196, 500, 32, 41], [228, 500, 32, 41], [260, 500, 32, 41], [292, 500, 32, 41], [324, 500, 32, 41]] }); return 1; })()`);
     await cdp.evaluate(FRAME);
     const placed = await cdp.evaluate(STROKES);
@@ -202,7 +202,7 @@ test('unread dashes follow read/unread line colour changes instead of freezing i
     // 2. Per-pair container colour change (tome-island-page style, without mutating body or documentElement) flows via currentColor.
     await cdp.evaluate(`(() => {
       document.querySelector('.sentence-window').classList.add('tome-island-page');
-      document.querySelector('.sentence-window').style.setProperty('--tomoyo-gal-color', 'rgb(120, 210, 255)');
+      document.querySelector('.sentence-window').style.setProperty('--megulit-gal-color', 'rgb(120, 210, 255)');
       return 1;
     })()`);
     await cdp.evaluate(FRAME);
@@ -213,7 +213,7 @@ test('unread dashes follow read/unread line colour changes instead of freezing i
     }
     await cdp.evaluate(`(() => {
       document.querySelector('.sentence-window').classList.remove('tome-island-page');
-      document.querySelector('.sentence-window').style.removeProperty('--tomoyo-gal-color');
+      document.querySelector('.sentence-window').style.removeProperty('--megulit-gal-color');
       return 1;
     })()`);
 
@@ -226,7 +226,7 @@ test('unread dashes follow read/unread line colour changes instead of freezing i
     })()`);
     await cdp.evaluate(FRAME);
     await cdp.evaluate(`(() => {
-      document.documentElement.style.setProperty('--tomoyo-gal-line-color', '#ffffff');
+      document.documentElement.style.setProperty('--megulit-gal-line-color', '#ffffff');
       document.body.classList.add('tome-line-color');
       return 1;
     })()`);
@@ -240,8 +240,8 @@ test('unread dashes follow read/unread line colour changes instead of freezing i
     await cdp.evaluate(`(() => {
       document.body.classList.remove('tome-line-color');
       document.body.classList.add('tome-line-read');
-      document.documentElement.style.setProperty('--tomoyo-gal-fill', 'transparent');
-      document.documentElement.style.setProperty('--tomoyo-gal-read-fill', 'transparent');
+      document.documentElement.style.setProperty('--megulit-gal-fill', 'transparent');
+      document.documentElement.style.setProperty('--megulit-gal-read-fill', 'transparent');
       document.querySelector('.sentence-text').innerHTML = ${JSON.stringify(lineHtml)};
       return 1;
     })()`);

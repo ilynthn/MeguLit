@@ -1,7 +1,7 @@
 (function (root, factory) {
   const api = factory();
   if (typeof module === 'object' && module.exports) module.exports = api;
-  else root.TomoyoGameStyle = api;
+  else root.MeguLitGameStyle = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this, function () {
   'use strict';
   const defaults = Object.freeze({
@@ -148,11 +148,11 @@ if(typeof value.rubyRowOffsetsX==='string')result.rubyRowOffsetsX=value.rubyRowO
   }
   function paintVariables(paint) {
     const gradient=paint.gradient!=='none';
-    return {'--tomoyo-gal-color':paint.color,'--tomoyo-gal-gradient':paint.gradient,'--tomoyo-gal-fill':paint.fill,
-      '--tomoyo-gal-jp-stroke':gradient?'0px':'var(--tomoyo-jp-stroke)',
-      '--tomoyo-gal-cn-stroke':gradient?'0px':'var(--tomoyo-cn-stroke)',
-      '--tomoyo-gal-jp-filter':gradient?'var(--tomoyo-gradient-jp-outline)':'none',
-      '--tomoyo-gal-cn-filter':gradient?'var(--tomoyo-gradient-cn-outline)':'none'};
+    return {'--megulit-gal-color':paint.color,'--megulit-gal-gradient':paint.gradient,'--megulit-gal-fill':paint.fill,
+      '--megulit-gal-jp-stroke':gradient?'0px':'var(--megulit-jp-stroke)',
+      '--megulit-gal-cn-stroke':gradient?'0px':'var(--megulit-cn-stroke)',
+      '--megulit-gal-jp-filter':gradient?'var(--megulit-gradient-jp-outline)':'none',
+      '--megulit-gal-cn-filter':gradient?'var(--megulit-gradient-cn-outline)':'none'};
   }
   function lineHeightFor(settings, ruby=false) {
     return Math.max(.05, 1.95 + settings.lineHeight + (ruby ? .6 : 0));
@@ -188,8 +188,8 @@ if(typeof value.rubyRowOffsetsX==='string')result.rubyRowOffsetsX=value.rubyRowO
     /* 2026-11-13 (9-nine zh-TW line drew 問 as 履, 千恋 lines had single smaller glyphs): a system font named "SubahibiFont" is a
        borrowed-code patch font (PostScript SimHei) that covers only some characters with other glyphs; Chinese never falls back
        to it, and Microsoft YaHei (full GBK, simplified and traditional) comes before SimHei (GB2312 only), so a line keeps one font. */
-    classic: { ja:'"MS Mincho","ＭＳ 明朝","Yu Mincho","Noto Serif JP",serif', zh:'"TomoyoSubahibiCN","Microsoft YaHei","SimHei",sans-serif' },
-    clean: { ja:'"MS Gothic","ＭＳ ゴシック","Yu Gothic","Meiryo",sans-serif', zh:'"TomoyoSubahibiCN","Microsoft YaHei","SimHei",sans-serif' }
+    classic: { ja:'"MS Mincho","ＭＳ 明朝","Yu Mincho","Noto Serif JP",serif', zh:'"MeguLitSubahibiCN","Microsoft YaHei","SimHei",sans-serif' },
+    clean: { ja:'"MS Gothic","ＭＳ ゴシック","Yu Gothic","Meiryo",sans-serif', zh:'"MeguLitSubahibiCN","Microsoft YaHei","SimHei",sans-serif' }
   };
   const shadows = {
     outline:'-1px 0 0 #171721b3,1px 0 0 #171721b3,0 -1px 0 #171721b3,0 1px 0 #171721b3,0 2px 3px #0009',

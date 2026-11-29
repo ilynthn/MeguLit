@@ -20,10 +20,10 @@ function serve(){const server=http.createServer((req,res)=>{const rel=decodeURIC
  res.writeHead(200,{'content-type':TYPES[path.extname(file)]||'application/octet-stream'});res.end(data);});
  return new Promise(r=>server.listen(0,'127.0.0.1',()=>r(server)));}
 
-const ROWS=`(()=>{const w=document.querySelector('.sentence-window.tomoyo-hook-reader'),s=w.querySelector('.sentence-text');
+const ROWS=`(()=>{const w=document.querySelector('.sentence-window.megulit-hook-reader'),s=w.querySelector('.sentence-text');
  const toks=[...s.querySelectorAll('.char-token')].filter(t=>t.textContent.trim()),rect=t=>t.getBoundingClientRect();
  const rows=[];for(const t of toks){const r=rect(t);const row=rows.find(x=>Math.abs(x.top-r.top)<r.height/2);if(row)row.n++;else rows.push({top:r.top,n:1});}
- const last=rect(toks.at(-1)),cn=w.querySelector('.tomoyo-cn-output').getClientRects()[0];
+ const last=rect(toks.at(-1)),cn=w.querySelector('.megulit-cn-output').getClientRects()[0];
  return {inline:document.body.classList.contains('megulit-inline-translation'),rows:rows.map(r=>r.n),cnOnLastRow:!!cn&&cn.top<last.bottom&&cn.bottom>last.top,cnAfter:!!cn&&cn.left>=last.right-1};})()`;
 
 async function reader(t,temp){
@@ -36,21 +36,21 @@ async function reader(t,temp){
  const ready=await waitFor(cdp,`location.href === ${JSON.stringify(url)} &&
   (window.__TOME_READER_READY__ === true || document.querySelector('#reader-status')?.textContent)`,30000);
  assert.equal(ready,true,ready ? `Reader bootstrap failed (${ready})` : 'Reader bootstrap did not finish');
- await cdp.evaluate(`(()=>{const b=__tomoyoChinese;__tomoyoMode.set('translation');
+ await cdp.evaluate(`(()=>{const b=__megulitChinese;__megulitMode.set('translation');
   b.galStatus({bound:true,interfaceMode:'translation'});
   b.galLayout({clientX:80,clientY:80,clientWidth:800,clientHeight:600,readerX:120,readerY:500,readerWidth:700,readerHeight:140,surfaceWidth:1280,surfaceHeight:800});})()`);
  return cdp;
 }
-const line=(text,translation)=>`(()=>{const text=${JSON.stringify(text)},win=document.createElement('div');win.className='sentence-window tomoyo-hook-reader';
- win.innerHTML='<div class="sentence-text">'+[...text].map((c,i)=>'<span class="char-token" data-index="'+i+'">'+c+'</span>').join('')+'</div><div class="tomoyo-cn-row"><span class="tomoyo-cn-output" data-state="ready">'+${JSON.stringify(translation)}+'</span></div>';
+const line=(text,translation)=>`(()=>{const text=${JSON.stringify(text)},win=document.createElement('div');win.className='sentence-window megulit-hook-reader';
+ win.innerHTML='<div class="sentence-text">'+[...text].map((c,i)=>'<span class="char-token" data-index="'+i+'">'+c+'</span>').join('')+'</div><div class="megulit-cn-row"><span class="megulit-cn-output" data-state="ready">'+${JSON.stringify(translation)}+'</span></div>';
  document.body.append(win);})()`;
 
 test('#1104: with 中文紧随日文 a line keeps its own newline; the Chinese follows its last row',{skip:!hasEdge&&'Edge not installed',timeout:60000},async t=>{
  const cdp=await reader(t,fs.mkdtempSync(path.join(process.env.MEGULIT_WORK||os.tmpdir(),'megulit-1104a-')));
- await cdp.evaluate(`__tomoyoChinese.restoreGalSettings({display:'bilingual',translationInline:false,translationBlur:false,furigana:false})`);
+ await cdp.evaluate(`__megulitChinese.restoreGalSettings({display:'bilingual',translationInline:false,translationBlur:false,furigana:false})`);
  await cdp.evaluate(line('目の前にある事実を\n受け入れている','接受了眼前的事实'));await nextFrame(cdp);
  const off=await cdp.evaluate(ROWS);assert.deepEqual(off.rows,[9,7],JSON.stringify(off));assert.equal(off.cnOnLastRow,false,JSON.stringify(off));
- await cdp.evaluate(`__tomoyoChinese.restoreGalSettings({display:'bilingual',translationInline:true,translationBlur:false,furigana:false})`);await nextFrame(cdp);
+ await cdp.evaluate(`__megulitChinese.restoreGalSettings({display:'bilingual',translationInline:true,translationBlur:false,furigana:false})`);await nextFrame(cdp);
  const on=await cdp.evaluate(ROWS);
  assert.equal(on.inline,true);
  assert.deepEqual(on.rows,[9,7],'the Japanese keeps its two rows: '+JSON.stringify(on));
@@ -59,10 +59,10 @@ test('#1104: with 中文紧随日文 a line keeps its own newline; the Chinese f
 
 test('#1104: the live case, the dialogue band of an anchored line, keeps the newline with 中文紧随日文',{skip:!hasEdge&&'Edge not installed',timeout:60000},async t=>{
  const cdp=await reader(t,fs.mkdtempSync(path.join(process.env.MEGULIT_WORK||os.tmpdir(),'megulit-1104b-')));
- await cdp.evaluate(`__tomoyoChinese.restoreGalSettings({display:'bilingual',translationInline:true,translationBlur:false,furigana:false})`);
+ await cdp.evaluate(`__megulitChinese.restoreGalSettings({display:'bilingual',translationInline:true,translationBlur:false,furigana:false})`);
  await cdp.evaluate(line('館は数多の運命を飲み込み\n存在し続けている','这座宅邸吞噬着无数命运，继续存在'));
  /* the classes the live window had (fata_jp.exe, 2026-11-26): the fallback band of an anchored line */
- await cdp.evaluate(`document.querySelector('.sentence-window.tomoyo-hook-reader').classList.add('megulit-dialogue-band','megulit-anchor-window','tomoyo-cn-active')`);await nextFrame(cdp);
+ await cdp.evaluate(`document.querySelector('.sentence-window.megulit-hook-reader').classList.add('megulit-dialogue-band','megulit-anchor-window','megulit-cn-active')`);await nextFrame(cdp);
  const on=await cdp.evaluate(ROWS);
  assert.equal(on.inline,true);
  assert.deepEqual(on.rows,[12,8],'the Japanese keeps its two rows: '+JSON.stringify(on));

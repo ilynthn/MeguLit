@@ -19,12 +19,12 @@ test('a long centered bottom row fits the native glyph span at the configured fo
         .sentence-window { position: fixed; left: 200px; bottom: 0; width: 768px; }
         .sentence-text { font-family: Meiryo, sans-serif; line-height: 1.6; }
         .char-token { display: inline-block; width: 1em; }
-      </style><div class="sentence-window tomoyo-hook-reader"><div class="sentence-text"></div></div>`;
-      window.__tomoyoChinese = { galLayoutInfo: () => ({ clientX: 0, clientY: 0, clientWidth: 1280, clientHeight: 720 }) };
+      </style><div class="sentence-window megulit-hook-reader"><div class="sentence-text"></div></div>`;
+      window.__megulitChinese = { galLayoutInfo: () => ({ clientX: 0, clientY: 0, clientWidth: 1280, clientHeight: 720 }) };
     });
     await page.addScriptTag({ path: placement });
     const results = await page.evaluate(async () => {
-      const bridge = window.__tomoyoChinese;
+      const bridge = window.__megulitChinese;
       const sentence = document.querySelector('.sentence-text');
       let text = 'あいうえおかきくけこさしすせそたちつてとな';
       for (const ch of text) {

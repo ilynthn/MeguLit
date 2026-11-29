@@ -4,8 +4,8 @@
 // (lit: LunaHook can read and replace the game text; dark: only OCR and the text panel cover).
 (function installLibrary(){
  'use strict';
- if(!document.documentElement||!document.body||!window.__tomoyoChinese){document.addEventListener('DOMContentLoaded',installLibrary,{once:true});return;}
- const b=window.__tomoyoChinese;if(b.libraryInstalled)return;b.libraryInstalled=true;
+ if(!document.documentElement||!document.body||!window.__megulitChinese){document.addEventListener('DOMContentLoaded',installLibrary,{once:true});return;}
+ const b=window.__megulitChinese;if(b.libraryInstalled)return;b.libraryInstalled=true;
  const T={
   zh:{title:'设置游戏路径',sub:'告诉 ToMe 你的游戏放在哪里：找到的 gal 会自动加入主页（能找到封面的一起加上），并检查每部作品能不能用 Hook。',
    steam:'Steam 路径',steamHint:'例如 C:\\Program Files (x86)\\Steam',auto:'自动查找',browse:'浏览…',other:'第三方游戏文件夹',otherHint:'放 gal 的文件夹，如 E:\\GAL（多个用 ; 分隔）',
@@ -178,7 +178,7 @@
   ja:{title:'ゲームライブラリ',scan:'ゲームフォルダをスキャン',manual:'ゲームを手動追加',name:'作品名',exe:'ゲーム実行ファイル（exe）',browse:'参照…',add:'ホームに追加',scanTitle:'自動スキャン',scanDesc:'設定した Steam とその他のゲームフォルダからノベルゲームを探し、見つけたものをホームに追加します',manualDesc:'ゲーム本来の exe を選んでください（翻訳パッチやランチャーは不可）。作品名が空ならフォルダ名を使います',namePh:'例：CLANNAD',exePh:'ゲームの exe を選ぶか、フルパスを貼り付け',adding:'追加中…',added:'ホームに追加しました',hint:'Steam・その他のフォルダをスキャンするか、ゲーム実行ファイルを手動指定します',error:'追加できませんでした。作品名と実行ファイルのパスを確認してください'}};
  const libraryText=()=>settingsWords[window.__tomeI18n?.get?.()]||settingsWords.zh;
  function homeLibrarySettings(){
-  const nav=document.querySelector('.settings-page .settings-tabs'),content=document.querySelector('.settings-page .settings-content');if(!nav||!content||document.body.classList.contains('tomoyo-ui-translation'))return;
+  const nav=document.querySelector('.settings-page .settings-tabs'),content=document.querySelector('.settings-page .settings-content');if(!nav||!content||document.body.classList.contains('megulit-ui-translation'))return;
   let tab=nav.querySelector('[data-library-tab]');if(!tab){tab=document.createElement('button');tab.type='button';tab.className=nav.querySelector('button')?.className||'';tab.classList.remove('active');tab.dataset.libraryTab='';tab.dataset.noI18n='';nav.append(tab);
    nav.addEventListener('click',e=>{const own=e.target.closest('[data-library-tab]')===tab;content.classList.toggle('tome-library-selected',own);nav.classList.toggle('tome-library-selected',own);tab.classList.toggle('active',own);if(own)homeLibrarySettings();},true);}
   const w=libraryText();if(tab.textContent!==w.title)tab.textContent=w.title;
@@ -219,12 +219,12 @@
  b.openLibrarySetup=setup;
 
  // ── First start: once the home page is up in normal mode ────────────────────────────────────────────────────────
- (async()=>{const until=Date.now()+60000;while(Date.now()<until){if(b.v4Request&&document.querySelector('main.page.home')&&!document.body.classList.contains('tomoyo-ui-translation')&&!document.documentElement.classList.contains('tome-mode-cover'))break;await new Promise(r=>setTimeout(r,400));}
-  try{const s=await request('libraryLoad');if(!s.setupDone){await new Promise(r=>setTimeout(r,700));if(!document.body.classList.contains('tomoyo-ui-translation'))setup();return;}
+ (async()=>{const until=Date.now()+60000;while(Date.now()<until){if(b.v4Request&&document.querySelector('main.page.home')&&!document.body.classList.contains('megulit-ui-translation')&&!document.documentElement.classList.contains('tome-mode-cover'))break;await new Promise(r=>setTimeout(r,400));}
+  try{const s=await request('libraryLoad');if(!s.setupDone){await new Promise(r=>setTimeout(r,700));if(!document.body.classList.contains('megulit-ui-translation'))setup();return;}
    // Every later start: look for newly installed games in the same folders, quietly. New ones go to the home page;
    // the page reloads only when nothing is open on it, otherwise the new entries appear on the next visit.
    if(!s.steamPath&&!(s.folders||[]).length)return;const games=await request('libraryScan');const added=await addToHome(games);if(!added)return;
-   sessionStorage.setItem('tome-lib-toast',String(added));const busy=()=>open||document.querySelector('.tomoyo-cn-dialog[open],.tome-backlog')||document.body.classList.contains('tomoyo-ui-translation');
+   sessionStorage.setItem('tome-lib-toast',String(added));const busy=()=>open||document.querySelector('.megulit-cn-dialog[open],.tome-backlog')||document.body.classList.contains('megulit-ui-translation');
    if(/^\/?$/.test(location.pathname)&&!busy())location.reload();else toast();}catch{}})();
  function toast(){const n=Number(sessionStorage.getItem('tome-lib-toast'));sessionStorage.removeItem('tome-lib-toast');if(!n)return;const el=document.createElement('div');el.className='tome-lib-toast';el.textContent=t('newFound',{n});document.body.append(el);setTimeout(()=>el.remove(),4800);}
  setTimeout(toast,1200);
@@ -247,7 +247,7 @@
  // After a start the game binds as soon as its window appears; then the work's page switches to translation mode.
  let pendingBind=null;
  const status=b.galStatus;if(typeof status==='function')b.galStatus=message=>{const r=status(message);
-  if(pendingBind&&message?.gameHwnd&&String(message.processName||'').toLowerCase()===pendingBind.name&&Date.now()<pendingBind.until){pendingBind=null;if(window.__tomoyoMode?.get?.()!=='translation')setTimeout(()=>window.__tomoyoMode?.requestToggle?.(),400);}
+  if(pendingBind&&message?.gameHwnd&&String(message.processName||'').toLowerCase()===pendingBind.name&&Date.now()<pendingBind.until){pendingBind=null;if(window.__megulitMode?.get?.()!=='translation')setTimeout(()=>window.__megulitMode?.requestToggle?.(),400);}
   return r;};
  // First Unity game: Unity's own fonts have no Chinese, so embedded translation needs a font pack (about 140 MB,
  // downloaded once for every Unity game). Resolves 'go' after the download, 'skip' to start without it, null to stop.
@@ -302,7 +302,7 @@
    if(r?.needLocaleEmulator){const choice=await localeDialog(r);if(!choice){note?.(lt('start'));return null;}if(choice==='normal')localeJapanese=false;continue;}
    if(r?.needUnityFont){const choice=await unityFontDialog();if(!choice){note?.(lt('start'));return null;}skipUnityFont=choice==='skip';continue;}break;}
   pendingBind={name:r.name.toLowerCase(),until:Date.now()+180000};
-  if(Number.isSafeInteger(r.mediaId)&&location.pathname!=='/media/'+r.mediaId)window.__tomoyoMode?.go?.('/media/'+r.mediaId);
+  if(Number.isSafeInteger(r.mediaId)&&location.pathname!=='/media/'+r.mediaId)window.__megulitMode?.go?.('/media/'+r.mediaId);
   note?.(lt('launched'));return r;
  }
 

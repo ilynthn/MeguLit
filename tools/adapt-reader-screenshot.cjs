@@ -11,11 +11,11 @@ module.exports=function adaptReaderScreenshot(text){
   .replace(action,String.raw`  async function captureReader(card){
    if(config.ankiGameMedia===false)return;
    const scale=devicePixelRatio||1,boxes=[];
-   for(const node of document.querySelectorAll('.sentence-text,.tomoyo-cn-output')){
+   for(const node of document.querySelectorAll('.sentence-text,.megulit-cn-output')){
     if(!node.textContent.trim()||node.checkVisibility?.({opacityProperty:true,visibilityProperty:true})===false)continue;
     const range=document.createRange();range.selectNodeContents(node);
     const margin=4;for(const rect of range.getClientRects())if(rect.width&&rect.height)boxes.push([rect.left-margin,rect.top-margin,rect.right+margin,rect.bottom+margin]);
-    for(const base of node.querySelectorAll('.megulit-ruby-base[data-tomoyo-reading]')){
+    for(const base of node.querySelectorAll('.megulit-ruby-base[data-megulit-reading]')){
      if(base.firstElementChild?.classList.contains('tome-typewriter-pending'))continue;
      const rect=base.getBoundingClientRect(),ruby=getComputedStyle(base,'::before');
      const w=parseFloat(ruby.width)||0,h=parseFloat(ruby.height)||0;

@@ -9,6 +9,10 @@ const KANJI=/[\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff々〆ヶ]/;
 const hiragana=s=>String(s||'').replace(/[\u30a1-\u30f4]/g,c=>String.fromCharCode(c.charCodeAt(0)-0x60));
 const katakana=s=>String(s||'').replace(/[\u3041-\u3094]/g,c=>String.fromCharCode(c.charCodeAt(0)+0x60));
 const answerReading=(word,reading)=>KANJI.test(String(word||''))?hiragana(reading):'';
+/* the cards' tags began with the project's first code name; new cards use megulit:: and both are looked for (cards already in the user's Anki are never rewritten) */
+const tagQuery=tag=>{ // @legacy-tomoyo
+ const rest=String(tag).replace(/^(?:tomoyo|megulit)::/,'');return '(tag:tomoyo::'+rest+' or tag:megulit::'+rest+')';}; // @legacy-tomoyo
+const cardKeyTag=tagQuery('megulit::cardkey');
 const circled=list=>(list||[]).filter(n=>Number.isInteger(n)&&n>=0&&n<=20).map(n=>CIRCLED[n]).join('');
 // Card design: word + pitch on the front with the context sentence dimmed; back adds reading, meaning,
 // the sentence with furigana and the word highlighted, its translation and audio.
@@ -73,7 +77,7 @@ class Anki{
  }
  async status(c){return {version:await this.call(c,'version'),decks:await this.call(c,'deckNames'),models:await this.call(c,'modelNames')};}
  async sync(word,config,audio,extra={}){const c=cleanV4(config);if(!word?.surface||!word?.reading)throw Error('当前词没有确定读音，无法制卡');const id=createHash('sha256').update(JSON.stringify(word.cardKey?[word.cardKey]:[word.base||word.surface,word.reading])).digest('hex'),lock=JSON.stringify([c.ankiUrl,c.ankiDeck,c.ankiModel,id]);if(this.pending.has(lock))return this.pending.get(lock);const job=this.save(word,c,audio,id,extra).finally(()=>this.pending.delete(lock));this.pending.set(lock,job);return job;}
- async prepareModel(config,{fixReadings=true}={}){const c=cleanV4(config),models=await this.call(c,'modelNames'),own=['MeguLit','ToMe','tomoyo_megumin'].includes(c.ankiModel);
+ async prepareModel(config,{fixReadings=true}={}){const c=cleanV4(config),models=await this.call(c,'modelNames'),own=['MeguLit','ToMe','tomoyo_megumin'].includes(c.ankiModel); // @legacy-tomoyo
   if(!models.includes(c.ankiModel)){if(!own)throw Error('所选笔记类型不存在，请先在 Anki 中创建');await this.call(c,'createModel',{modelName:c.ankiModel,inOrderFields:[...fields,...extraFields],css:CSS,cardTemplates:[{Name:'日本語',Front:FRONT,Back:BACK}]});this.upgraded=true;}
   let available=await this.call(c,'modelFieldNames',{modelName:c.ankiModel});
   if(fields.some(f=>!available.includes(f)))throw Error('笔记类型缺少需要字段：'+fields.join(', '));
@@ -94,15 +98,15 @@ class Anki{
   return changed;
  }
  async save(word,c,audio,id,extra={}){const {available,owned}=await this.prepareModel(c);await this.call(c,'createDeck',{deck:c.ankiDeck});
-  const quote=s=>'"'+String(s||'').replace(/([\\"*_])/g,'\\$1')+'"',tag='tomoyo::'+id;
-  let found=await this.call(c,'findNotes',{query:'tag:'+tag+' deck:'+quote(c.ankiDeck)+' note:'+quote(c.ankiModel)});
+  const quote=s=>'"'+String(s||'').replace(/([\\"*_])/g,'\\$1')+'"',tag='megulit::'+id;
+  let found=await this.call(c,'findNotes',{query:tagQuery(tag)+' deck:'+quote(c.ankiDeck)+' note:'+quote(c.ankiModel)});
   const rawWord=String(word.base||word.surface||'').trim();
   if(!found.length&&!word.cardKey){
    const rawReading=String(word.reading||''),trimmed=rawReading.trim();
    for(const altReading of new Set([trimmed,hiragana(trimmed),katakana(trimmed)])){
     if(!altReading||altReading===rawReading)continue;
-    const altTag='tomoyo::'+createHash('sha256').update(JSON.stringify([rawWord,altReading])).digest('hex');
-    const altFound=await this.call(c,'findNotes',{query:'tag:'+altTag+' deck:'+quote(c.ankiDeck)+' note:'+quote(c.ankiModel)});
+    const altTag='megulit::'+createHash('sha256').update(JSON.stringify([rawWord,altReading])).digest('hex');
+    const altFound=await this.call(c,'findNotes',{query:tagQuery(altTag)+' deck:'+quote(c.ankiDeck)+' note:'+quote(c.ankiModel)});
     if(altFound.length){found=altFound;break;}
    }
   }
@@ -116,7 +120,7 @@ class Anki{
     if(sameWordIds.length){
      const [inDeckList,cardKeyList]=await Promise.all([
       this.call(c,'findNotes',{query:'deck:'+quote(c.ankiDeck)+' note:'+quote(c.ankiModel)+' '+wordQuery}),
-      this.call(c,'findNotes',{query:'tag:tomoyo::cardkey note:'+quote(c.ankiModel)+' '+wordQuery}),
+      this.call(c,'findNotes',{query:cardKeyTag+' note:'+quote(c.ankiModel)+' '+wordQuery}),
      ]);
      const inDeckIds=new Set(inDeckList),cardKeyIds=new Set(cardKeyList),exact=[];
      for(let i=0;i<sameWordIds.length;i+=500){
@@ -141,17 +145,17 @@ class Anki{
   // E215.6 (user): the answer shows the word's reading under the word, as common decks do.
   if(available.includes('WordReading'))values.WordReading=word.noReading?'':html(answerReading(word.base||word.surface,word.reading));
   // Game window picture taken for this card (answer side).
-  if(extra.screenshot&&available.includes('Screenshot')){const name='tomoyo_p_'+createHash('sha256').update(extra.screenshot).digest('hex').slice(0,16)+'.jpg';await this.call(c,'storeMediaFile',{filename:name,data:extra.screenshot});values.Screenshot='<img src="'+name+'">';}
+  if(extra.screenshot&&available.includes('Screenshot')){const name='megulit_p_'+createHash('sha256').update(extra.screenshot).digest('hex').slice(0,16)+'.jpg';await this.call(c,'storeMediaFile',{filename:name,data:extra.screenshot});values.Screenshot='<img src="'+name+'">';}
   // The game's own voice for the line when it was recorded, otherwise the synthesized sentence.
-  if(extra.sentenceAudio&&available.includes('SentenceAudio')){const name=(extra.gameAudio?'tomoyo_g_':'tomoyo_s_')+createHash('sha256').update(extra.sentenceAudio.data).digest('hex').slice(0,16)+(extra.sentenceAudio.ext||'.wav');await this.call(c,'storeMediaFile',{filename:name,data:extra.sentenceAudio.data});values.SentenceAudio=audioField(name,owned);}
-  if(audio){const filename='tomoyo_'+id+'_'+createHash('sha256').update(audio.data).digest('hex').slice(0,12)+'.wav';await this.call(c,'storeMediaFile',{filename,data:audio.data});values.Audio=audioField(filename,owned);}
+  if(extra.sentenceAudio&&available.includes('SentenceAudio')){const name=(extra.gameAudio?'megulit_g_':'megulit_s_')+createHash('sha256').update(extra.sentenceAudio.data).digest('hex').slice(0,16)+(extra.sentenceAudio.ext||'.wav');await this.call(c,'storeMediaFile',{filename:name,data:extra.sentenceAudio.data});values.SentenceAudio=audioField(name,owned);}
+  if(audio){const filename='megulit_'+id+'_'+createHash('sha256').update(audio.data).digest('hex').slice(0,12)+'.wav';await this.call(c,'storeMediaFile',{filename,data:audio.data});values.Audio=audioField(filename,owned);}
   if(found.length){if(!audio)delete values.Audio;
    /* The sentence's voice, picture, translation and game belong to that sentence: they are kept only while the card keeps it.
       Mining the same word from another line used to show the new sentence with the old line's voice and screenshot. */
    let same=true;try{const [info]=await this.call(c,'notesInfo',{notes:[found[0]]});const old=info?.fields?.Sentence?.value;if(typeof old==='string')same=old.trim()===values.Sentence.trim();}catch{}
    if(same){if(!extra.sentenceAudio)delete values.SentenceAudio;if(!extra.screenshot)delete values.Screenshot;if(!extra.translation){delete values.SentenceTranslation;delete values.TranslationSource;}if(!extra.gameTitle)delete values.Game;}
    else for(const k of ['SentenceAudio','Screenshot','SentenceTranslation','TranslationSource','Game'])if(available.includes(k)&&!(k in values))values[k]='';await this.call(c,'updateNoteFields',{note:{id:found[0],fields:values}});return {id:found[0],updated:true,screenshotAttached:!!extra.screenshot&&available.includes('Screenshot')};}
-  const tags=word.cardKey?['tomoyo_megumin',tag,'tomoyo::cardkey']:['tomoyo_megumin',tag];
+  const tags=word.cardKey?['megulit_megumin',tag,'megulit::cardkey']:['megulit_megumin',tag];
   const note=await this.call(c,'addNote',{note:{deckName:c.ankiDeck,modelName:c.ankiModel,fields:values,options:{allowDuplicate},tags}});if(!note)throw Error('Anki 未创建笔记');return {id:note,updated:false,screenshotAttached:!!extra.screenshot&&available.includes('Screenshot')};
  }
 }

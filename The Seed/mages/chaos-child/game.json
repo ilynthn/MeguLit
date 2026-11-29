@@ -13,7 +13,8 @@
   },
   "page": {
    "pairByDrawn": false,
-   "keepHeld": false
+   "keepHeld": false,
+   "textPages": true
   },
   "choice": {
    "filters": [],
@@ -63,5 +64,5 @@
  "sourceLangs": [
   "ja"
  ],
- "rev": 1
+ "rev": 2
 }

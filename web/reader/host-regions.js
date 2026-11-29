@@ -1,10 +1,10 @@
 // The original normal mode shared the homepage HWND; this host uses a separate transparent HWND.
 // Keep original module behavior and add only the missing normal-mode panel hit regions here.
 export function hostRegionMessage(message,env=window){
- if(message.type!=='galHitRegions'||env.document.body?.classList.contains('tomoyo-ui-translation')||!message.menuOpen||message.regions?.length)return message;
+ if(message.type!=='galHitRegions'||env.document.body?.classList.contains('megulit-ui-translation')||!message.menuOpen||message.regions?.length)return message;
  const scale=Number(env.devicePixelRatio)||1,regions=[];
- if(env.document.querySelector?.('.tome-menu-dragging,.tomoyo-menu-resizing'))return {...message,regions:[{x:0,y:0,width:Math.ceil(env.innerWidth*scale),height:Math.ceil(env.innerHeight*scale),menu:true}]};
- const panels=env.document.querySelectorAll('.tomoyo-cn-dialog[open],.tomoyo-cn-dialog[data-leaving],.tome-backlog[data-open],.tome-backlog[data-leaving],.mg-select-pop,.tome-qq-pop,.tome-color-panel,.tomoyo-selection-card,.tome-crop');
+ if(env.document.querySelector?.('.tome-menu-dragging,.megulit-menu-resizing'))return {...message,regions:[{x:0,y:0,width:Math.ceil(env.innerWidth*scale),height:Math.ceil(env.innerHeight*scale),menu:true}]};
+ const panels=env.document.querySelectorAll('.megulit-cn-dialog[open],.megulit-cn-dialog[data-leaving],.tome-backlog[data-open],.tome-backlog[data-leaving],.mg-select-pop,.tome-qq-pop,.tome-color-panel,.megulit-selection-card,.tome-crop');
  for(const panel of panels){
   const style=env.getComputedStyle(panel);if(style.display==='none'||style.visibility==='hidden'||panel.closest('[hidden]')||!panel.getClientRects().length)continue;
   // As in the original interaction module, preserve untransformed fixed-panel bounds during animation.
@@ -21,8 +21,8 @@ export function hostRegionMessage(message,env=window){
 export function installHostRegions(send,env=window){
  let queued=false,last='',watched=new Set();const resize=new env.ResizeObserver(schedule);
  function schedule(){if(!queued){queued=true;env.requestAnimationFrame(report);}}
- function report(){queued=false;if(env.document.body?.classList.contains('tomoyo-ui-translation')){last='';return;}
-  const panels=[...env.document.querySelectorAll('.tomoyo-cn-dialog[open],.tomoyo-cn-dialog[data-leaving],.tome-backlog[data-open],.tome-backlog[data-leaving]')],next=new Set(panels);
+ function report(){queued=false;if(env.document.body?.classList.contains('megulit-ui-translation')){last='';return;}
+  const panels=[...env.document.querySelectorAll('.megulit-cn-dialog[open],.megulit-cn-dialog[data-leaving],.tome-backlog[data-open],.tome-backlog[data-leaving]')],next=new Set(panels);
   for(const panel of watched)if(!next.has(panel))resize.unobserve(panel);for(const panel of next)if(!watched.has(panel))resize.observe(panel);watched=next;
   const message=hostRegionMessage({type:'galHitRegions',menuOpen:panels.length>0,regions:[]},env),key=JSON.stringify(message);
   if(last!==key){last=key;send(message);}
