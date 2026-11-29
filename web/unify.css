@@ -1894,15 +1894,3 @@ html:not(#u):not(#v):not(#w):not(#x) body .dev-notice-page[data-page="1"]>.guide
 .profile-identity-form label,.profile-identity-form [role=status]{flex-basis:100%}
 .profile-identity-form img{border-radius:50%}
 .profile-identity-form [role=status]:empty{display:none}
-
-/* 11-30 设置页（店主：左侧菜单字太小太丑、搜索栏丑、点上去金色焦点框巨丑）
-   左侧：分组标题加大加重、不再拉开字距；子项 15px。搜索栏：一条安静的深色输入框，聚焦只把边框提亮一点，不要金框和外发光 */
-html:not(#u):not(#v):not(#w) body .main .settings-nav .settings-category>summary{font:600 16px/1.35 var(--g-sans,system-ui,sans-serif)!important;letter-spacing:.02em!important;padding:14px 12px!important}
-html:not(#u):not(#v):not(#w) body .main .settings-nav .settings-category-items button{font-size:14.5px!important;line-height:1.45!important;padding:9px 12px!important}
-html:not(#u):not(#v):not(#w) body :lang(ja) .main .settings-nav .settings-category-items button,html:not(#u):not(#v):not(#w) body :lang(en) .main .settings-nav .settings-category-items button{font-size:14px!important}
-html:not(#u):not(#v):not(#w) body .main .settings-content .settings-search{height:44px!important;min-height:44px!important;border:1px solid rgba(241,224,210,.1)!important;border-radius:12px!important;background-color:rgba(255,255,255,.035)!important;font-size:14.5px!important;box-shadow:none!important;outline:none!important}
-html:not(#u):not(#v):not(#w) body .main .settings-content .settings-search::placeholder{color:rgba(241,224,210,.38)}
-html:not(#u):not(#v):not(#w) body .main .settings-content .settings-search:hover{border-color:rgba(241,224,210,.16)!important}
-html:not(#u):not(#v):not(#w) body .main .settings-content .settings-search:is(:focus,:focus-visible){border-color:rgba(241,224,210,.28)!important;background-color:rgba(255,255,255,.055)!important;box-shadow:none!important;outline:none!important}
-:root[data-theme=light] html:not(#u):not(#v):not(#w) body .main .settings-content .settings-search,html[data-theme=light]:not(#u):not(#v):not(#w) body .main .settings-content .settings-search{border-color:rgba(58,31,28,.14)!important;background-color:rgba(255,255,255,.6)!important}
-html[data-theme=light]:not(#u):not(#v):not(#w) body .main .settings-content .settings-search:is(:focus,:focus-visible){border-color:rgba(58,31,28,.3)!important}
