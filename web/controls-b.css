@@ -99,11 +99,11 @@ html:not(#mgc1):not(#mgc2):not(#mgc3):not(#mgc4):not(#mgc5):not(#mgc6):not(#mgc7
  &.active{background:var(--mgc-red)!important;border-color:var(--mgc-red)!important;color:#fff!important}}
 
 /* ---------- settings search (11-30 user: 搜索栏丑 金色焦点框巨丑): a quiet field, focus only lifts the border ---------- */
-& body .main .settings-content .settings-search{height:44px!important;min-height:44px!important;padding:0 14px!important;border:1px solid var(--mgc-line-soft)!important;border-radius:10px!important;
- background:color-mix(in srgb,var(--mgc-ink) 4%,transparent)!important;color:var(--mgc-ink)!important;font:400 14.5px/1.3 var(--mgc-ui)!important;box-shadow:none!important;outline:none!important;transition:border-color var(--mgc-t),background-color var(--mgc-t)!important}
+& body .main .settings-content .settings-search{height:44px!important;min-height:44px!important;border:1px solid var(--mgc-line-soft)!important;border-radius:10px!important;
+ background-color:color-mix(in srgb,var(--mgc-ink) 4%,transparent)!important;color:var(--mgc-ink)!important;font:400 14.5px/1.3 var(--mgc-ui)!important;box-shadow:none!important;outline:none!important;transition:border-color var(--mgc-t),background-color var(--mgc-t)!important}
 & body .main .settings-content .settings-search::placeholder{color:var(--mgc-ink-3)}
 & body .main .settings-content .settings-search:hover{border-color:var(--mgc-line)!important}
-& body .main .settings-content .settings-search:is(:focus,:focus-visible){border-color:color-mix(in srgb,var(--mgc-ink) 34%,transparent)!important;background:color-mix(in srgb,var(--mgc-ink) 7%,transparent)!important;box-shadow:none!important;outline:none!important}
+& body .main .settings-content .settings-search:is(:focus,:focus-visible){border-color:color-mix(in srgb,var(--mgc-ink) 34%,transparent)!important;background-color:color-mix(in srgb,var(--mgc-ink) 7%,transparent)!important;box-shadow:none!important;outline:none!important}
 
 /* ---------- settings side nav: a hairline spine, the current item gets the red rule and the diamond ---------- */
 & body .main .settings-nav{
