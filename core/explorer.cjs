@@ -7,6 +7,7 @@ function run(prefix,file,options,start){
  if(String(file).includes('"'))throw Error('INVALID_PATH');/* not possible in a Windows path, and it would end the quotes */
  const child=start('explorer.exe',[prefix+'"'+file+'"'],{...options,windowsVerbatimArguments:true,detached:true,stdio:'ignore'});
  child.on('error',()=>{});child.unref();
+ return child;
 }
 /* show the file selected in its folder */
 const reveal=(file,start=spawn)=>run('/select,',file,{windowsHide:true},start);

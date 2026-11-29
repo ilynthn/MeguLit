@@ -540,7 +540,14 @@ async function dispatch(request,runtime=null) {
       case 'diagnostics_reveal':{const file=require('./diagnostics.cjs').ownPackage(root,request.path);require('../core/explorer.cjs').reveal(file,spawn);return {ok:true};}
       case 'diagnostics_build_all':return require('./diagnostics.cjs').buildAll(root,db,{version:String(request.version||'').slice(0,40)}); /* E394 whole-app package from About */
       case 'logs_export_desktop':return require('./log-export.cjs').exportToDesktop(root,db,{problem:String(request.problem||''),version:String(request.version||'').slice(0,40)}); /* 提取日志: whole-app package on the desktop for the QQ group */
-      case 'logs_export_reveal':{const file=require('./log-export.cjs').ownExport(request.path);require('../core/explorer.cjs').reveal(file,spawn);return {ok:true};}
+      case 'logs_export_reveal':{
+        const file=require('./log-export.cjs').ownExport(request.path);
+        try {
+          const child=require('../core/explorer.cjs').reveal(file,spawn);
+          await require('node:events').once(child,'spawn');
+        } catch {throw Error('LOG_EXPORT_REVEAL_FAILED');}
+        return {ok:true};
+      }
       case 'library_developers':return require('./nsfw.cjs').developers(db,root);
       case 'game_developer':return await require('./nsfw.cjs').developerOf(db,root,String(request.id||''));
       case 'nsfw_state':return await require('./nsfw.cjs').state(db,root,{wait:request.wait===true});

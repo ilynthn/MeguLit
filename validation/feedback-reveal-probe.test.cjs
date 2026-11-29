@@ -1,0 +1,144 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+'use strict';
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const { EventEmitter } = require('node:events');
+const { launch } = require('../services/cardinal/cdp.cjs');
+
+const web = path.join(__dirname, '..', 'web');
+const origin = 'https://feedback.test';
+const name = 'MeguLit日志_示例_v1.0_20261130-0900.zip';
+const harness = `<!doctype html><meta charset="utf-8"><link rel="stylesheet" href="app.css"><link rel="stylesheet" href="grimoire.css"><link rel="stylesheet" href="settings-grimoire.css"><script type="module">
+import { openFeedback, openGuide } from './feedback-ui.js';
+import { openAdaptationOverview } from './adaptation-overview.js';
+window.calls = []; window.messages = [];
+const api = async (action, params) => {
+  calls.push([action, params]);
+  switch (action) {
+    case 'logs_export_desktop': case 'logs_export_reveal': return window.logService(action, params);
+    case 'diagnostics_build_all': return {path: 'diagnostics.zip'};
+    case 'diagnostics_upload': return {state: window.textOnly ? 'failed' : 'uploaded'};
+    case 'feedback_send': return {ok: true};
+    case 'site_updates': return [];
+    case 'adaptation_overview': return {games: [{id: '7', title: 'Example', reading: 'no-text', zeroLatency: 'none'}]};
+    case 'adapter_probe_status': return {state: 'done', total: 1, done: 1};
+    default: return {};
+  }
+};
+const options = {api, locale: 'zh', toast: text => messages.push(text), esc: text => String(text)
+  .replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;').replaceAll("'", '&#39;')};
+window.openFixture = (entry, locale) => {
+  const open = {feedback: openFeedback, guide: openGuide, library: openAdaptationOverview}[entry];
+  return open({...options, locale, tab: 'report'});
+};
+</script>`;
+
+test('feedback actions and manual adaptation in Edge', async t => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'megulit-feedback-'));
+  t.after(() => fs.rmSync(root, {recursive: true, force: true}));
+  const env = {MEGULIT_ROOT: root, MEGULIT_WORK: root};
+  const previous = Object.fromEntries(Object.keys(env).map(key => [key, process.env[key]]));
+  Object.assign(process.env, env);
+  t.after(() => {
+    for (const [key, value] of Object.entries(previous)) {
+      if (value === undefined) delete process.env[key];
+      else process.env[key] = value;
+    }
+  });
+  const desktop = path.join(root, 'Desktop');
+  fs.mkdirSync(desktop);
+  const file = path.join(desktop, name);
+  const launches = [];
+  let spawnError;
+  const childProcess = require('node:child_process');
+  t.mock.method(childProcess, 'execFileSync', () => `    Desktop    REG_SZ    ${desktop}`);
+  t.mock.method(childProcess, 'spawn', (exe, args) => {
+    launches.push([exe, args]);
+    const child = new EventEmitter();
+    child.unref = () => {};
+    queueMicrotask(() => spawnError ? child.emit('error', Error('ENOENT')) : child.emit('spawn'));
+    return child;
+  });
+  const { dispatch } = require('../services/bridge.cjs');
+  const browser = await launch();
+  const { page } = browser;
+  try {
+    await page.exposeFunction('logService', (action, params) =>
+      action === 'logs_export_desktop' ? { path: file, name } : dispatch({action, ...params}));
+    page.route(url => {
+      if (new URL(url).origin !== origin) return 'abort';
+      const pathname = new URL(url).pathname;
+      if (pathname === '/') return {body: harness, headers: {'content-type': 'text/html; charset=utf-8'}};
+      if (/^\/[\w-]+\.css$/.test(pathname) && fs.existsSync(path.join(web, pathname))) {
+        return {body: fs.readFileSync(path.join(web, pathname)), headers: {'content-type': 'text/css'}};
+      }
+      if (!/^\/[\w-]+\.js$/.test(pathname)) return 'abort';
+      return {body: fs.readFileSync(path.join(web, pathname)), headers: {'content-type': 'text/javascript'}};
+    });
+    const open = async (entry, locale = 'zh') => {
+      await page.goto(origin);
+      await page.evaluate(async ([entry, locale]) => { await window.openFixture(entry, locale); }, [entry, locale]);
+    };
+    const click = selector => page.evaluate(selector => document.querySelector(selector).click(), selector);
+    const exportLog = async locale => {
+      await open('feedback', locale);
+      fs.writeFileSync(file, 'fixture');
+      await page.evaluate(() => { document.querySelector('.feedback-text').value = 'example'; });
+      await click('[data-export]');
+      await click('[data-ask-go]');
+      await page.waitForFunction(() => !document.querySelector('[data-export-reveal]').hidden);
+    };
+    const readResult = () => page.evaluate(() => document.querySelector('.feedback-export-result span').innerText);
+    const reveal = () => page.evaluate(async () => { await document.querySelector('[data-export-reveal]').onclick(); });
+    await t.test('a deleted log package is explained beside the reveal button', async () => {
+      await exportLog('zh');
+      fs.unlinkSync(file);
+      await reveal();
+      assert.equal(launches.length, 0);
+      assert.equal(await readResult(), '日志包已经不在桌面了，可能被移动或删掉了');
+    });
+    await t.test('Explorer launch failure shows the filename beside the reveal button', async () => {
+      await exportLog('en');
+      spawnError = true;
+      await reveal();
+      assert.equal(await readResult(), `Couldn't open the folder. The log package is on your desktop: ${name}`);
+    });
+    await t.test('an existing package is still selected through Explorer', async () => {
+      await exportLog('ja');
+      spawnError = false;
+      const saved = await readResult();
+      await reveal();
+      assert.deepEqual(launches.at(-1), ['explorer.exe', [`/select,"${file}"`]]);
+      assert.equal(await readResult(), saved);
+    });
+    for (const [entry, button] of [['feedback', '[data-send]'], ['guide', '[data-report]']]) {
+      for (const textOnly of [false, true]) {
+        await t.test(`${entry}: ${textOnly ? 'text-only fallback' : 'full upload'} succeeds without starting a probe`, async () => {
+          await open(entry);
+          const result = await page.evaluate(async ({button, textOnly}) => {
+            window.textOnly = textOnly;
+            document.querySelector('.feedback-text').value = 'example';
+            await document.querySelector(button).onclick();
+            await import('./adapter-probe-ui.js');
+            await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+            return {message: messages[0], probes: calls.filter(([action]) => action === 'adapter_probe_start')};
+          }, {button, textOnly});
+          assert.equal(result.message, textOnly ? '日志没传上去，但你写的原因已经收到了，谢谢！' : '已收到，谢谢！作者会尽快看');
+          assert.deepEqual(result.probes, []);
+        });
+      }
+    }
+    await t.test('the library overview still starts a manual check', async () => {
+      await open('library');
+      await click('[data-probe="7"]');
+      await page.waitForFunction(() => document.querySelector('.probe-now')?.innerText.includes('检查完成'));
+      assert.deepEqual(await page.evaluate(() => calls.filter(([action]) => action === 'adapter_probe_start')),
+        [['adapter_probe_start', {ids: ['7'], reason: 'overview', force: true}]]);
+    });
+  } finally {
+    await browser.close();
+  }
+});

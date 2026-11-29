@@ -80,10 +80,13 @@ async function report({ api, reason, contact, locale, version }) {
    saved on the desktop (services/log-export.cjs) for the reader to send to the QQ group by hand; nothing is uploaded */
 const EXPORT = {
   zh: { button: '提取日志', note: '针对修复 · QQ群内专用', working: '正在提取日志…', ask: '遇到了什么问题？', askHint: '会写进压缩包里的「问题说明.txt」，也会加进文件名', askPlaceholder: '例：点读层不显示 / 读音错了', askEmpty: '请先写一下遇到的问题，一句话也可以', go: '提取', cancel: '取消', saved: name => `日志已保存到桌面：${name}，发到 QQ 群里给作者，发完可以删掉`, reveal: '打开所在文件夹',
+    revealMissing: '日志包已经不在桌面了，可能被移动或删掉了', revealFailed: name => `没能打开文件夹，日志包在桌面上：${name}`,
     failed: why => `提取日志失败：${why}`, reasons: { desktop: '找不到桌面文件夹', denied: '没有权限写入桌面（可能被安全软件拦住了）', full: '磁盘空间不足', busy: '桌面上的文件正被占用，请稍后再试', build: '打包日志时出错', other: '未知错误' } },
   ja: { button: 'ログを書き出す', note: '修正用・QQグループ専用', working: 'ログを書き出しています…', ask: 'どんな問題がありましたか？', askHint: 'ZIP の中の「问题说明.txt」とファイル名に入ります', askPlaceholder: '例：タップ読みレイヤーが出ない／読みが間違っている', askEmpty: '問題をひとこと書いてください', go: '書き出す', cancel: 'キャンセル', saved: name => `ログをデスクトップに保存しました：${name}。QQ グループで作者に送ってください。送ったら削除して大丈夫です`, reveal: 'フォルダーを開く',
+    revealMissing: 'ログファイルがデスクトップに見つかりません。移動または削除された可能性があります', revealFailed: name => `フォルダーを開けませんでした。ログファイルはデスクトップにあります：${name}`,
     failed: why => `ログを書き出せませんでした：${why}`, reasons: { desktop: 'デスクトップのフォルダーが見つかりません', denied: 'デスクトップに書き込む権限がありません（セキュリティソフトにブロックされた可能性があります）', full: 'ディスクの空き容量が足りません', busy: 'デスクトップのファイルが使用中です。少し待ってからお試しください', build: 'ログをまとめる途中でエラーが起きました', other: '不明なエラー' } },
   en: { button: 'Export logs', note: 'For fixes · QQ group only', working: 'Exporting logs…', ask: 'What went wrong?', askHint: 'It goes into the note file inside the zip and into the file name', askPlaceholder: 'e.g. the lookup layer does not show / wrong reading', askEmpty: 'Please say what went wrong; one sentence is fine', go: 'Export', cancel: 'Cancel', saved: name => `Logs saved to the desktop: ${name}. Send it to the author in the QQ group; you can delete it afterwards`, reveal: 'Open folder',
+    revealMissing: 'The log package is no longer on the desktop; it may have been moved or deleted', revealFailed: name => `Couldn't open the folder. The log package is on your desktop: ${name}`,
     failed: why => `Could not export the logs: ${why}`, reasons: { desktop: 'the Desktop folder was not found', denied: 'no permission to write to the Desktop (security software may have blocked it)', full: 'the disk is full', busy: 'a file on the Desktop is in use; try again shortly', build: 'packing the logs failed', other: 'unknown error' } },
 };
 export const exportWords = locale => EXPORT[locale] || EXPORT.zh;
@@ -120,9 +123,6 @@ export async function exportLogs({ api, locale = 'zh', version = '', problem = '
   try { const result = await api('logs_export_desktop', { problem, version }); return { ok: true, name: result.name, path: result.path, text: w.saved(result.name) }; }
   catch (error) { return { ok: false, text: w.failed(exportReason(error, locale)) }; }
 }
-
-/* E563 after a problem report: check the library on this PC; anything found is uploaded only after the user confirms it */
-const probeAfterReport = ({ api, locale, esc, toast }) => import('./adapter-probe-ui.js').then(m => m.openProbeUpload({ api, locale, esc, toast, reason: 'feedback' })).catch(() => {});
 
 export function openFeedback({ api, locale = 'zh', esc, toast, version = '' }) {
   const t = words(locale), dialog = document.createElement('dialog');
@@ -163,7 +163,21 @@ export function openFeedback({ api, locale = 'zh', esc, toast, version = '' }) {
     exportButton.disabled = false; exportButton.textContent = w.button;
     exportResult.hidden = false; exportResult.dataset.state = result.ok ? 'ok' : 'bad'; exportResult.firstElementChild.textContent = result.text;
     reveal.hidden = !result.ok;
-    reveal.onclick = () => api('logs_export_reveal', { path: result.path }).catch(() => {});
+    reveal.disabled = false;
+    reveal.onclick = result.ok ? async function revealFile() {
+      reveal.disabled = true;
+      let state = 'ok', message = result.text;
+      try { await api('logs_export_reveal', { path: result.path }); }
+      catch (error) {
+        state = 'bad';
+        message = /LOG_EXPORT_NOT_FOUND|DESKTOP_NOT_FOUND/.test(error?.message || error)
+          ? w.revealMissing : w.revealFailed(result.name);
+      }
+      if (!dialog.isConnected || reveal.hidden || reveal.onclick !== revealFile) return;
+      exportResult.dataset.state = state;
+      exportResult.firstElementChild.textContent = message;
+      reveal.disabled = false;
+    } : null;
   };
   send.onclick = async () => {
     const selected = issues.filter(issue => issue.getAttribute('aria-pressed') === 'true').map(issue => issue.textContent);
@@ -174,7 +188,7 @@ export function openFeedback({ api, locale = 'zh', esc, toast, version = '' }) {
     const outcome = await report({ api, reason, contact: contact.value.trim(), locale, version });
     if (!dialog.isConnected) return;
     send.textContent = t.send;
-    if (outcome) { toast && toast(outcome === 'full' ? t.sent : t.sentTextOnly); dialog.close(); probeAfterReport({ api, locale, esc, toast }); return; }
+    if (outcome) { toast && toast(outcome === 'full' ? t.sent : t.sentTextOnly); dialog.close(); return; }
     send.disabled = false; for (const issue of issues) issue.disabled = false;
     status.textContent = t.failed; status.dataset.state = 'bad';
   };
@@ -351,7 +365,7 @@ export function openGuide({ api, locale = 'zh', esc, toast, version = '', tab = 
     const outcome = await report({ api, reason: value, contact: reach.value.trim(), locale, version });
     if (!dialog.isConnected) return;
     send.disabled = false; send.textContent = t.send;
-    if (outcome) { said.dataset.state = 'ok'; said.textContent = outcome === 'full' ? t.sent : t.sentTextOnly; reason.value = ''; toast && toast(said.textContent); probeAfterReport({ api, locale, esc, toast }); return; }
+    if (outcome) { said.dataset.state = 'ok'; said.textContent = outcome === 'full' ? t.sent : t.sentTextOnly; reason.value = ''; toast && toast(said.textContent); return; }
     said.textContent = t.failed; said.dataset.state = 'bad';
   };
   dialog.showModal();
