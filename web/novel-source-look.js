@@ -1,12 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-/* 书源设置页的外观：只加类、不改里面表单的字段名和 data 钩子。
-   data-look="cards"（默认）：每个书源一张玻璃卡片，状态用小药丸；"rows"：一张面板里的紧凑行。 */
-const LOOKS = ['cards', 'rows'];
-export const sourceLook = () => {
-  try { const value = localStorage.getItem('megulit-source-look'); if (LOOKS.includes(value)) return value; } catch { /* 读不到就用默认 */ }
-  return 'cards';
-};
+/* 书源设置页的外观：只加类、不改里面表单的字段名和 data 钩子。每个书源一张玻璃卡片，状态用小药丸。 */
 
 const STYLE = `
 .settings-content:has(.ns){max-width:1000px}
@@ -47,17 +41,13 @@ const STYLE = `
 .settings-content .ns [data-website-form]>button{margin:0!important;white-space:nowrap}
 .settings-content .ns [data-website-form] [data-website-list]{grid-column:1/-1}.ns [data-website-form]>.secondary{align-self:end}
 .settings-content .ns .nv-website-settings-row{margin:6px 0 0;border:1px solid rgba(237,181,110,.13);border-radius:14px;background:rgba(10,7,8,.34);padding:0 16px}
+.settings-content .ns .nv-website-settings-row .ns-row{margin-top:6px;padding:0 0 12px}
+.settings-content .ns .nv-website-settings-row .ns-row>div{display:flex;flex-wrap:wrap;gap:6px}
 .settings-content .ns .nv-website-settings-row summary{cursor:pointer;padding:14px 0;font:600 15px var(--t-serif,serif);list-style:none}.ns .nv-website-settings-row summary::-webkit-details-marker{display:none}
-.settings-content .ns[data-look=rows] [data-web-sources]{grid-template-columns:1fr;gap:0}
-.settings-content .ns[data-look=rows] .nw-source{grid-template-columns:36px minmax(0,1fr) auto;grid-template-areas:"badge text actions";align-items:center;border:0;border-top:1px solid rgba(237,181,110,.1);border-radius:0;background:none;padding:16px 4px;transform:none}
-.settings-content .ns[data-look=rows] .nw-source:hover{background:rgba(255,232,206,.03);transform:none}
-.settings-content .ns[data-look=rows] .nw-badge{width:36px;height:36px;border-radius:50%;font-size:16px}
-.settings-content .ns[data-look=rows] .nw-source-actions{margin:0;padding:0;border:0;flex-direction:row-reverse}
 @media(max-width:860px){.ns [data-web-sources],.settings-content .ns [data-source-config],.settings-content .ns [data-source-account]{grid-template-columns:1fr}.ns [data-website-form]{grid-template-columns:1fr 1fr}}
 `;
 export function styleSourceSettings(host) {
   host.classList.add('ns');
-  host.dataset.look = sourceLook();
   if (document.querySelector('style[data-novel-source-look]')) return;
   const style = document.createElement('style');
   style.dataset.novelSourceLook = '';

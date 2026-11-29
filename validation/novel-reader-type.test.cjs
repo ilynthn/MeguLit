@@ -71,3 +71,12 @@ test('every language name in the font list is drawn in its own typeface', async 
   assert.match(stackOf('sys:Meiryo'), /^"Meiryo"/);
   assert.equal(stackOf('nonsense'), '');
 });
+
+test('the saved-website rows keep the class their styles target, and auto leaves translation letter-spacing inherited', () => {
+  const fs = require('node:fs');
+  const web = name => fs.readFileSync(path.join(__dirname, '..', 'web', name), 'utf8');
+  assert.match(web('novel-discover.js'), /class="nv-website-settings-row"/);
+  assert.match(web('novel.css'), /\.nv-website-settings-row summary/);
+  assert.match(web('novel-source-look.js'), /\.nv-website-settings-row summary/);
+  assert.match(web('novel-reader-type.js'), /letter-spacing:var\(--nr-tr-track,inherit\)/);
+});

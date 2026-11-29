@@ -71,7 +71,7 @@ export function stackOf(id, system = []) {
   return id.startsWith('sys:') ? `"${id.slice(4).replace(/"/g, '')}", ${STACKS.serif}` : '';
 }
 
-const FACE = BUNDLED.map(font => `@font-face{font-family:"MeguLit ${font.id === 'meg-serif' ? 'Serif' : 'Sans'}";src:url("${font.file}") format("woff2");font-display:swap}`).join('');
+const FACE = BUNDLED.map(font => `@font-face{font-family:"MeguLit ${font.id === 'meg-serif' ? 'Serif' : 'Sans'}";src:url("${font.file}") format("woff2");font-weight:200 900;font-display:swap}`).join('');
 
 /* 哪个语言是正文、哪个是译文：中文书的正文用中文那套，其余按日文书算 */
 export const roles = bookLang => {
@@ -114,7 +114,7 @@ const text = {
 export const typeText = locale => text[locale] || text.zh;
 
 const FIELDS = [
-  { key: 'size', min: 12, max: 40, step: 1, unit: 'px' },
+  { key: 'size', min: 15, max: 30, step: 1, unit: 'px' },
   { key: 'weight', min: 100, max: 900, step: 100, unit: '' },
   { key: 'lh', min: 1.2, max: 3, step: 0.05, unit: '' },
   { key: 'track', min: -0.05, max: 0.4, step: 0.01, unit: 'em' }
@@ -144,7 +144,7 @@ export function typeStyle() {
 .nr-type-field button{font-size:11px;opacity:.7}
 .nr-type-reset{align-self:flex-start;padding:7px 14px;border-radius:10px;font-size:12px;background:var(--nr-chip)}
 .novel-reader .nr-body{letter-spacing:var(--nr-track,.02em)}
-.novel-reader[data-bilingual="true"] .nr-paragraph-translation:not([hidden]){font-family:var(--nr-tr-font,inherit);font-size:var(--nr-tr-size,max(13px,calc(var(--nr-size) * .86)));font-weight:var(--nr-tr-weight,400);line-height:var(--nr-tr-lh,1.65);letter-spacing:var(--nr-tr-track,normal)}
+.novel-reader[data-bilingual="true"] .nr-paragraph-translation:not([hidden]){font-family:var(--nr-tr-font,inherit);font-size:var(--nr-tr-size,max(13px,calc(var(--nr-size) * .86)));font-weight:var(--nr-tr-weight,400);line-height:var(--nr-tr-lh,1.65);letter-spacing:var(--nr-tr-track,inherit)}
 `;
   document.head.append(style);
 }
@@ -189,7 +189,7 @@ export function bindType(ctx) {
       p.style.fontSize = (set.size === AUTO ? (isMain ? prefs.size : Math.max(13, Math.round(prefs.size * 0.86))) : isMain ? prefs.size : set.size) + 'px';
       p.style.fontWeight = set.weight === AUTO ? '400' : String(set.weight);
       p.style.lineHeight = String(set.lh === AUTO ? (isMain ? prefs.lineHeight : 1.65) : set.lh);
-      p.style.letterSpacing = set.track === AUTO ? (isMain ? '.02em' : 'normal') : set.track + 'em';
+      p.style.letterSpacing = set.track === AUTO ? '.02em' : set.track + 'em';
       p.style.opacity = key === translation ? '.8' : '1';
     }
   };
@@ -238,7 +238,7 @@ export function bindType(ctx) {
       if (mainSize) prefs.size = value;
       else if (field.key === 'lh' && tab === main) { prefs.type[tab].lh = value; }
       else prefs.type[tab][field.key] = value;
-      paintFields(); commit(field.key !== 'weight' && tab === main || field.key === 'size');
+      paintFields(); commit(true);
     };
   }
   panelEl.querySelector('[data-type-reset]').onclick = () => {

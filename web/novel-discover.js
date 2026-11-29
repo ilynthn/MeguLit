@@ -484,7 +484,7 @@ async function mountWebsiteSettings(host, { api, esc, w, toast }) {
   }
 
   function render() {
-    list.innerHTML = sites.map(site => `<details class="nv-website-ns-row"><summary title="${esc(site.url)}">${esc(site.name)}</summary><div class="ns-row"><span class="ns-label">${esc(w.websiteModes[site.mode] || w.websiteModes.system)}</span><div>
+    list.innerHTML = sites.map(site => `<details class="nv-website-settings-row"><summary title="${esc(site.url)}">${esc(site.name)}</summary><div class="ns-row"><span class="ns-label">${esc(w.websiteModes[site.mode] || w.websiteModes.system)}</span><div>
       ${[['authenticate',w.authWebsite],['logout',w.signOut],['open',w.websiteOpen],['edit',w.edit],['remove',w.remove]].map(([action,label]) => `<button type="button" class="secondary" data-website-action="${action}" data-id="${esc(site.id)}">${esc(label)}</button>`).join('')}
     </div></div></details>`).join('');
   }
