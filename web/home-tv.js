@@ -270,7 +270,9 @@ function titleIn(root,lv){const g=window.gsap;if(!g||calm())return;lv.tl?.kill()
 function randomLine(d,background){const all=[...new Set([...(d?.sentences||[]).map(s=>String(s.text||'').trim()),...(d?.recentLines||[]).map(s=>String(s.text||'').trim()),...(Array.isArray(d?.homeAuto)?d.homeAuto:[]).map(t=>String(t||'').trim())].filter(Boolean).map(t=>t.replace(/\[[^\]]*\]/g,'').trim()).filter(t=>t.length>=6&&t.length<=56&&storyLine(t)))];
  const free=all.filter(t=>!background.slice(0,1).includes(t)),pool=free.length?free:all;return pool.length?pool[Math.floor(Math.random()*pool.length)]:'';}
 /* prefer two lines (down to 44px), fall back to three lines (down to 28px); never clipped */
-function fitTitle(h){const max=Math.min(76,Math.max(36,innerWidth*.04));for(const [lines,floor] of [[2,Math.max(34,innerWidth*.023)],[3,28]]){let size=max;h.style.fontSize=size+'px';const limit=()=>h.scrollHeight>size*1.18*lines+size*.3||h.scrollWidth>h.clientWidth+2;
+/* 设置 → 主页字体大小（--home-font-scale）也放大缩小标题的上下限 */
+function homeScale(){const s=parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--home-font-scale'));return s>0?s:1;}
+function fitTitle(h){const k=homeScale(),max=Math.min(76,Math.max(36,innerWidth*.04))*k;for(const [lines,floor] of [[2,Math.max(34,innerWidth*.023)*k],[3,28*k]]){let size=max;h.style.fontSize=size+'px';const limit=()=>h.scrollHeight>size*1.18*lines+size*.3||h.scrollWidth>h.clientWidth+2;
  while(limit()&&size>floor){size-=2;h.style.fontSize=size+'px';}if(!limit())return;}}
 
 function tweenFig(el,to,fmt){if(!el)return;const from=+el.dataset.v||0;el.dataset.v=to;cancelAnimationFrame(+el.dataset.raf||0);if(matchMedia('(prefers-reduced-motion:reduce)').matches||from===to){
