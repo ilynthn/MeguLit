@@ -432,16 +432,3 @@ html:not(#u):not(#v):not(#w):not(#x):not(#y) body .tv-home .tv-heat-card .tv-hot
 .tv-chip.on{transform:translateY(-10px);opacity:1}
 .tv-chip:hover{transform:translateY(-6px)}
 .tv-chip.on:hover{transform:translateY(-10px)}
-
-/* 设置 → 主页字体大小（--home-font-scale，0.85–1.3）：首页的文字都跟着缩放（原来只有旧首页容器读它） */
-.tv-clock b{font-size:calc(clamp(30px,3.4vw,52px) * var(--home-font-scale,1))}
-.tv-fig b{font-size:calc(clamp(34px,4.6vw,72px) * var(--home-font-scale,1))}
-.tv-who{font-size:calc(14px * var(--home-font-scale,1))}
-.tv-line{font-size:calc(17px * var(--home-font-scale,1))}
-.tv-dialog .tv-who{font-size:calc(12px * var(--home-font-scale,1))!important}
-.tv-dialog .tv-line{font-size:calc(13px * var(--home-font-scale,1))}
-.tv-meta .tv-sub{font-size:calc(16px * var(--home-font-scale,1))}
-.tv-daily{font-size:calc(13px * var(--home-font-scale,1))!important}
-.tv-btn{font-size:calc(13px * var(--home-font-scale,1))!important}
-.tv-script p{font-size:calc(clamp(15px,1.25vw,20px) * var(--home-font-scale,1))}
-.tv-heatsum b{font-size:calc(20px * var(--home-font-scale,1))}
