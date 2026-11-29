@@ -380,10 +380,14 @@
     for (const [key,value] of Object.entries({left:l+'px',top:t+'px',width:width+'px','max-width':width+'px',height:height+'px','max-height':height+'px',right:'auto',bottom:'auto',margin:'0'})) set(win,key,value);
     appliedOffset = {x:(l-left)/client.width*100,y:(t-top)/client.height*100};
     set(win,'--megulit-band-fit','1');
+    /* auto shrink off: the translation keeps its size and is clipped by the band, so it must not drive the Japanese fit */
+    const parked = autoShrink() ? [] : [...win.querySelectorAll('.megulit-cn-row')];
+    for (const r of parked) r.style.setProperty('display', 'none', 'important');
     for (let fit = 1; fit > .5 && win.scrollHeight > win.clientHeight + 1;) {
       fit = Math.max(.5, fit * .92);
       set(win,'--megulit-band-fit',fit.toFixed(3));
     }
+    for (const r of parked) r.style.removeProperty('display');
     document.getElementById('megulit-page-ahead')?.replaceChildren();
     return true;
   }
@@ -658,6 +662,7 @@
     const right = Math.max(...all.map(r => r[0] + r[2]), ...rs.map(r => r[0] + r[2]));
     document.body.classList.add('megulit-anchored'); win.classList.add('megulit-anchor-window');
     for (const p of ['margin-left', 'margin-right']) row.style.removeProperty(p);
+    for (const p of ['max-height', 'overflow-y', 'overscroll-behavior']) row.style.removeProperty(p); /* the last pass's clipAt() */ 
     set(row, 'max-width', Math.ceil(Math.max(right - x0, h * 12)) + 'px'); set(row, 'text-align', 'left');
     for (const o of [row, ...row.querySelectorAll('*')]) o.style.removeProperty('font-size');
     set(win, 'right', 'auto'); set(win, 'bottom', 'auto'); set(win, 'margin', '0');
@@ -768,7 +773,7 @@
           const y = only ? y0 : after + height <= limit ? after :
             above >= top ? above : after + height <= bottom ? after : Math.max(top, bottom - height);
           set(row, 'top', y + 'px');
-        } else if (!only) { const info = b.galLayoutInfo?.(), dpr = devicePixelRatio || 1, limit = (Number.isFinite(info?.workBottom) && info.workBottom > 0 ? info.workBottom / dpr : innerHeight) - 8, rb = row.getBoundingClientRect();
+        } else if (!only) { for (const p of ['max-height', 'overflow-y', 'overscroll-behavior']) row.style.removeProperty(p); /* the last pass's clipAt() */ const info = b.galLayoutInfo?.(), dpr = devicePixelRatio || 1, limit = (Number.isFinite(info?.workBottom) && info.workBottom > 0 ? info.workBottom / dpr : innerHeight) - 8, rb = row.getBoundingClientRect();
           if (rb.height > 0 && rb.bottom > limit) { shrinkTo([row], base, Math.ceil(base * .85), () => row.getBoundingClientRect().bottom <= limit); clipAt(row, limit); } }
       }
       const copy = sentence.cloneNode(true); copy.__megulitText = readerText; copy.__megulitAt = at; clones.set(cur.id, copy);
