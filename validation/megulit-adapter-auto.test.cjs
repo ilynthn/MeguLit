@@ -206,6 +206,60 @@ test('test start: the installed MeguLit is asked to exit through its own command
  const c=JSON.parse(fs.readFileSync(path.join(d,'cache','desktop-command.json'),'utf8'));assert.equal(c.command,'exit');assert.ok(c.nonce);
  assert.deepEqual(fs.readdirSync(path.join(d,'cache')),['desktop-command.json'],'written whole (no temp file left)');});
 
+test('test start names the failed build step and saves its output before trying the current build',t=>{
+ const dir=tmp();
+ t.after(()=>fs.rmSync(dir,{recursive:true,force:true}));
+ const builder=path.join(dir,'builder.cjs');
+ const config=path.join(dir,'test-start.json');
+ put(config,JSON.stringify({root:path.join(dir,'old-build'),refresh:{builder}}));
+ put(builder,`if(process.argv.includes('--check')) process.exitCode=10;
+else {
+ console.log('本地编译：cargo');
+ console.error('装配失败：缺少输出文件');
+ process.exitCode=7;
+}`);
+ const start=path.resolve(__dirname,'../tools/megulit-adapter/test-start.cjs');
+ const result=spawnSync(process.execPath,[start,dir],{encoding:'utf8',timeout:10000});
+ assert.equal(result.status,1);
+ assert.match(result.stdout,/新版没做出来：退出码 7；装配失败：缺少输出文件/);
+ assert.match(result.stdout,/照旧打开现在这一版/);
+ assert.match(result.stderr,/找不到测试版.*old-build/);
+ const log=fs.readFileSync(path.join(dir,'test-build.log'),'utf8');
+ assert.match(log,/本地编译：cargo/);
+ assert.match(log,/装配失败：缺少输出文件/);
+});
+
+test('test start reads the new configuration when the refresh succeeds',t=>{
+ const dir=tmp();
+ t.after(()=>fs.rmSync(dir,{recursive:true,force:true}));
+ const builder=path.join(dir,'builder.cjs');
+ const config=path.join(dir,'test-start.json');
+ put(config,JSON.stringify({root:path.join(dir,'old-build'),refresh:{builder}}));
+ put(builder,`if(process.argv.includes('--check')) process.exitCode=10;
+else require('node:fs').writeFileSync(${JSON.stringify(config)},${JSON.stringify(JSON.stringify({root:path.join(dir,'new-build')}))});`);
+ const start=path.resolve(__dirname,'../tools/megulit-adapter/test-start.cjs');
+ const result=spawnSync(process.execPath,[start,dir],{encoding:'utf8',timeout:10000});
+ assert.equal(result.status,1);
+ assert.match(result.stderr,/找不到测试版.*new-build/);
+ assert.doesNotMatch(result.stdout,/照旧打开/);
+});
+
+test('test launcher shows an error and preserves its exit code after pause',{skip:process.platform!=='win32'},t=>{
+ const dir=tmp();
+ t.after(()=>fs.rmSync(dir,{recursive:true,force:true}));
+ const root=path.join(dir,'app');
+ put(path.join(root,'MeguLit.exe'),'fixture');
+ const {cmd}=Auto.readyBuild(dir,{root,app:path.join(dir,'installed')});
+ put(path.join(dir,'test-start.cjs'),"console.error('fixture startup failure'); process.exitCode=7;");
+ const result=spawnSync('cmd.exe',['/d','/c','.\\'+path.basename(cmd)],{
+  cwd:dir,input:'\r\n',encoding:'utf8',timeout:10000
+ });
+ assert.ifError(result.error);
+ assert.match(result.stderr,/fixture startup failure/);
+ assert.match(result.stdout,/MeguLit test launcher failed \(exit 7\)/);
+ assert.equal(result.status,7);
+});
+
 test('watch: finished game orders with an issue run once; baseline marks without running; one watch at a time',async t=>{const d=tmp();t.after(()=>fs.rmSync(d,{recursive:true,force:true}));
  const q=path.join(d,'done'),state=path.join(d,'auto','watch-state.json');
  put(path.join(q,'a.json'),'\uFEFF'+JSON.stringify({name:'a',root:path.join(d,'dl'),issue:1,result:'ok'}));fs.mkdirSync(path.join(d,'dl','a'),{recursive:true});

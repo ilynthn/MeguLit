@@ -141,6 +141,7 @@ function assemble(t,b,art,target,oldRoots,log,o={}){const notes=[...t.notes];
  try{ps('Build-GalWindowBridge.ps1');const f=['GalWindowBridge.updated.exe','GalWindowBridge.exe'].map(n=>path.join(t.dir,'native',n)).find(x=>fs.existsSync(x));if(f)fs.copyFileSync(f,path.join(target,'native','GalWindowBridge.exe'));}catch(e){notes.push('GalWindowBridge 没编出来，用 '+b.tag+' 的');log('# '+e.message);}
  try{ps('Build-StartupIsland.ps1',['-OutputPath',path.join(target,'native','StartupIsland.exe')]);}catch(e){notes.push('启动画面 StartupIsland 没编出来，用 '+b.tag+' 的');log('# '+e.message);}
  const cpp=cppParts(t.dir),local=(o.local||localBuild)(t.dir,cpp.map(c=>c.name),log),built=new Set(),notLocal=[];
+ if(!local.shell?.ok)log('# cargo 外壳没编出来：'+String(local.shell?.why||'没有编译结果'));
  for(const c of cpp){if(local.parts[c.name]?.ok){try{copyOutputs(c,path.join(t.dir,'native'),target);built.add(c.name);continue;}catch(e){log('# '+c.name+' 复制失败：'+e.message);}}
   notLocal.push(c.name);log('# '+c.name+' 本地没编出来：'+String(local.parts[c.name]?.why||'').slice(0,200));}
  notes.push(...prParts(t,target,oldRoots,{prArt:pr=>prArtifact(pr,t.heads[pr],log),tag:b.tag,built}));
@@ -185,6 +186,6 @@ function build(o={},{log=console.log}={}){const dir=path.resolve(o.dir||path.joi
 
 function parse(argv){const o={add:[]};for(let i=0;i<argv.length;i++){const k=argv[i],v=()=>argv[++i];if(k==='--dir')o.dir=v();else if(k==='--cards')o.cards=v();else if(k==='--add')o.add.push(Number(v()));else if(k==='--check')o.check=true;
   else if(k==='--old-root'){const [n,...p]=v().split('=');o.oldRoots={...(o.oldRoots||{}),[n]:p.join('=')};}else throw Error('unknown argument: '+k);}return o;}
-if(require.main===module){try{const o=parse(process.argv.slice(2));if(o.check){const m=moved(path.resolve(o.dir||path.join(COPIES(),'testbuild-all')));console.log(JSON.stringify(m));process.exitCode=m.due?10:0;}else build(o);}
+if(require.main===module){try{const o=parse(process.argv.slice(2));if(o.check){const m=moved(path.resolve(o.dir||path.join(COPIES(),'testbuild-all')));if(m.error)throw Error(m.error);console.log(JSON.stringify(m));process.exitCode=m.due?10:0;}else build(o);}
  catch(e){console.error('测试版没做出来：'+(e.message||e));process.exitCode=1;}}
 module.exports={build,moved,cards,green,workName,tree,parse,prArtifact,prParts,localBuild,cppParts,labelOf,assemble};
