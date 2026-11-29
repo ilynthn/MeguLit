@@ -56,15 +56,15 @@ function reader(t,prefs={}){
   body:{classList:{toggle(c,on){on?classes.add(c):classes.delete(c);},contains:c=>classes.has(c)}},
   querySelector:()=>null,querySelectorAll:()=>[],createElement:()=>({}),addEventListener(){}};
  const b={galStatus(){},galPreferences:()=>preferences,galLayoutInfo:()=>({clientWidth:1280,clientHeight:720}),previewGalPosition(){}};
- const window={__tomoyoChinese:b,devicePixelRatio:1,__tomoyoTranslateRequest(){}};
+ const window={__megulitChinese:b,devicePixelRatio:1,__megulitTranslateRequest(){}};
  const ctx={window,document,MutationObserver:class{observe(){}},getComputedStyle:()=>({getPropertyValue:()=>'',fontSize:'28px'}),Date,setTimeout,clearTimeout};
  vm.createContext(ctx);
- vm.runInContext(read('web/reader/modules/game-style.js'),ctx);window.TomoyoGameStyle=ctx.TomoyoGameStyle;
+ vm.runInContext(read('web/reader/modules/game-style.js'),ctx);window.MeguLitGameStyle=ctx.MeguLitGameStyle;
  for(const f of ['island-source','hook-reader','text-position'])vm.runInContext(read('web/reader/modules/'+f+'.js'),ctx);
  let now=100000,seq=0;const hook=new HookNative({native:__dirname,hook:__dirname,logs:'Z:/no-color-fixture-log'},m=>{if(m.type==='hookTextPos')b.textPosition(m);else b.galStatus(m);},()=>{},()=>now);
  hook.trace=()=>{};hook.send=()=>{};t.after(()=>hook.stop());
  const box={nvl:false,same:false,x0:120,y0:540,x1:1000,y1:540,size:28,sw:1280,sh:720,count:0};
- return {preferences,color:()=>vars.get('--tomoyo-gal-line-color'),
+ return {preferences,color:()=>vars.get('--megulit-gal-line-color'),
   status:m=>b.galStatus(m),drawn:(text,color)=>b.lineColorDrawn(text,color,null),line(text,scriptColor){now+=1000;hook.scriptColor=()=>scriptColor||'';hook.source({text,sourceName:'KiriKiriZ',origin:'live'},'');},
   draw(line,color,phase='begin'){hook.pageLine({type:'hookEngineLine',engine:'krkr',line,phase,...box,...(color?{color}:{}),text:''});}};
 }
