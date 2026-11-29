@@ -1,7 +1,6 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
 /* Which localStorage keys are kept in ui-state.json between launches, and the names an older MeguLit knew them by.
-   The keys are megulit-…; the two code names before it (tomoyo- and tome-) are only written as copies, so going back to an older MeguLit
-   loses nothing, and megulit-storage-v2 tells the service the new names are the ones written last (services/ui-state-keys.cjs). */
+   A current snapshot keeps the legacy copies in sync for older MeguLit releases and sets the marker for clients that write both names. */
 import {legacyStorageKeys} from './module-list.js';
 export const MARK='megulit-storage-v2';
 const secret=/key|token|secret|password/i;
@@ -19,8 +18,10 @@ const hadTomoyoName=key=>legacyStorageKeys.some(base=>key===base||base.endsWith(
 export function withOldNames(values){
   for(const key of Object.keys(values)){
     if(!persisted(key))continue;
-    const rest=key.slice(8);values['tome-'+rest]=values[key]; // @legacy-tomoyo
-    if(hadTomoyoName(key))values['tomoyo-'+rest]=values[key]; // @legacy-tomoyo
+    const rest=key.slice(8),tomoyo='tomoyo-'+rest,tomeTomoyo='tome-tomoyo-'+rest; // @legacy-tomoyo
+    values['tome-'+rest]=values[key]; // @legacy-tomoyo
+    if(hadTomoyoName(key)||Object.hasOwn(values,tomoyo))values[tomoyo]=values[key];
+    if(key==='megulit-version'||Object.hasOwn(values,tomeTomoyo))values[tomeTomoyo]=values[key];
   }
   values[MARK]='1';return values;
 }

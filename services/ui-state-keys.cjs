@@ -3,11 +3,10 @@
 /* ui-state.json keeps the reader's localStorage between launches. The keys were once named after the project's earlier code names
    ("tome-…", then "tomoyo-…", and "tome-tomoyo-…" for the version stamp); they are now "megulit-…".
 
-   Every writer that knows the new names writes the old names too, with the same value (web/reader/storage-names.js, services/settings.cjs),
-   so the old keys are only ever read, to fill a new key that is missing, and never deleted. One rule keeps a setting from going back to an
-   old value: when an old key differs from the new one, an older MeguLit (which only knows the old names) wrote last, so the old value wins
-   and the new key follows it. Of several old names the newest generation wins (tomoyo-, then tome-tomoyo-, then tome-).
-   MARK is stored by the clients that write both names; it is only kept for them, the rule above does not depend on it. */
+   Current writers keep compatibility copies in sync (web/reader/storage-names.js, services/settings.cjs, services/bridge.cjs).
+   The highest-priority legacy copy (tomoyo-, then tome-tomoyo-, then tome-) fills a missing current key or supplies an older client's edit.
+   Edits by a lower-priority legacy client are unsupported while a higher-priority copy exists.
+   MARK is kept for clients that write both names; migration does not depend on it. */
 const MARK='megulit-storage-v2';
 const LEGACY=[[/^tome-tomoyo-(.+)$/,2],[/^tomoyo-(.+)$/,1],[/^tome-(.+)$/,3]];
 const KEY=/^(?:megulit|tome|tomoyo)-[\w.-]{1,100}$/;
@@ -26,8 +25,8 @@ function upgradeUiState(values){
   }
   for(const[to,list]of Object.entries(copies)){
     list.sort((x,y)=>x.rank-y.rank);
-    if(typeof out[to]!=='string'){out[to]=list[0].value;continue;}
-    const later=list.find(c=>c.value!==out[to]);if(later)out[to]=later.value;
+    const {value}=list[0];
+    if(out[to]!==value)out[to]=value;
   }
   return out;
 }

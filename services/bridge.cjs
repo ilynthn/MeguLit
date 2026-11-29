@@ -59,7 +59,10 @@ const ONBOARDING=['megulit-onboarding','tomoyo-onboarding']; // @legacy-tomoyo
 function updateOnboarding(file,patch){
   const values=readUiState(file);let saved={};
   for(const key of ONBOARDING){try{const v=JSON.parse(values[key]||'null');if(v&&typeof v==='object'&&!Array.isArray(v)){saved=v;break;}}catch{}}
-  const text=JSON.stringify({...saved,...patch});for(const key of ONBOARDING)values[key]=text;writeUiState(file,values);
+  const text=JSON.stringify({...saved,...patch});for(const key of ONBOARDING)values[key]=text;
+  values['tome-onboarding']=text; // @legacy-tomoyo
+  if(Object.hasOwn(values,'tome-tomoyo-onboarding'))values['tome-tomoyo-onboarding']=text; // @legacy-tomoyo
+  writeUiState(file,values);
 }
 
 function savePreferences(request) {

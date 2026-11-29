@@ -6,6 +6,7 @@
 const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),os=require('node:os'),path=require('node:path');
 const root=fs.mkdtempSync(path.join(os.tmpdir(),'megulit-ui-state-'));
 process.env.MEGULIT_ROOT=root;
+process.env.MEGULIT_WORK=root;
 const {dispatch,cleanUiState}=require('../services/bridge.cjs');
 const keys=require('../services/ui-state-keys.cjs');
 const file=path.join(root,'data','ui-state.json');
@@ -118,4 +119,75 @@ test('the marker only comes from a client that says it writes the new names, and
 test('the language of an imported older install is read from either key',()=>{
   const src=fs.readFileSync(path.join(__dirname,'..','services','store.cjs'),'utf8');
   assert.match(src,/megulit-ui-language/);assert.match(src,/tomoyo-ui-language/);
+});
+test('a stale lower-priority copy cannot overwrite the Japanese font size',async()=>{
+  const size36=JSON.stringify({japaneseSize:36});
+  write({'megulit-gal-settings':size36,'tomoyo-gal-settings':size36,'tome-gal-settings':JSON.stringify({japaneseSize:30})});
+  const seen=await dispatch({action:'ui_state'});
+  await dispatch({action:'preserve_ui',values:seen});
+  const saved=read();
+  assert.deepEqual([seen,saved].map(v=>JSON.parse(v['megulit-gal-settings']).japaneseSize),[36,36],'the first read and the migration on save agree');
+});
+test('an edit by an older client survives repeated migrations',async()=>{
+  const size36=JSON.stringify({japaneseSize:36});
+  write({'megulit-gal-settings':size36,'tome-tomoyo-gal-settings':JSON.stringify({japaneseSize:42}),'tome-gal-settings':size36});
+  const seen=await dispatch({action:'ui_state'});
+  await dispatch({action:'preserve_ui',values:seen});
+  const reopened=await dispatch({action:'ui_state'});
+  assert.deepEqual([seen,read(),reopened].map(v=>JSON.parse(v['megulit-gal-settings']).japaneseSize),[42,42,42],'reading, saving and reopening all keep the old client’s edit');
+});
+test('saving the reader snapshot keeps the new version stamp across releases',async()=>{
+  const {withOldNames}=await import('../web/reader/storage-names.js');
+  const previous=JSON.stringify(['1.4.0','old']),current=JSON.stringify(['1.4.1','new']);
+  const values=withOldNames({'megulit-version':current,'tomoyo-version':previous,'tome-tomoyo-version':previous,'tome-version':previous,
+    'megulit-background':'{"blur":11}','tome-tomoyo-background':'{"blur":9}'});
+  await dispatch({action:'preserve_ui',values,megulitKeys:2});
+  const reopened=await dispatch({action:'ui_state'});
+  for(const key of ['megulit-version','tomoyo-version','tome-tomoyo-version','tome-version'])assert.equal(reopened[key],current,key);
+  assert.equal(JSON.parse(reopened['megulit-background']).blur,11,'snapshots keep other existing aliases aligned too');
+  const fresh=withOldNames({'megulit-version':current,'megulit-background':'{"blur":11}'});
+  assert.equal(fresh['tome-tomoyo-version'],current,'a new snapshot supplies the historical version stamp');
+  assert.equal(fresh['tome-tomoyo-background'],undefined,'other intermediate aliases are only kept when they already exist');
+});
+test('dismissing onboarding clears the tutorial dot in a release that reads tome-onboarding',async()=>{
+  const waiting=JSON.stringify({launches:3,seen:false});
+  write({'tome-onboarding':waiting,'tome-tomoyo-onboarding':waiting});
+  await dispatch({action:'onboarding_seen'});
+  const seen=await dispatch({action:'ui_state'});
+  for(const key of ['megulit-onboarding','tomoyo-onboarding','tome-onboarding','tome-tomoyo-onboarding'])assert.deepEqual(JSON.parse(seen[key]),{launches:3,seen:true},key);
+});
+test('a saved background blur is read back when a higher-priority alias already exists',()=>{
+  const {Settings}=require('../services/settings.cjs');
+  write({'tome-tomoyo-background':JSON.stringify({blur:9})});
+  const settings=new Settings(root);
+  assert.equal(settings.read('background').blur,9);
+  settings.save({scope:'background',values:{blur:11}});
+  assert.equal(settings.read('background').blur,11,'reopening settings shows the saved blur');
+  assert.equal(JSON.parse(read()['tome-tomoyo-background']).blur,11,'the old release shows the same blur');
+});
+test('a saved panel background is read back when both higher-priority aliases already exist',()=>{
+  const {Settings}=require('../services/settings.cjs');
+  const image=JSON.stringify({surfaces:{menu:'image'}});
+  write({'tomoyo-menu-background':image,'tome-tomoyo-menu-background':image});
+  const settings=new Settings(root);
+  assert.equal(settings.read('panels').surfaces.menu,'image');
+  settings.save({scope:'panels',values:{'surfaces.menu':'glass'}});
+  assert.equal(settings.read('panels').surfaces.menu,'glass','reopening settings shows the saved panel background');
+  const saved=read();
+  for(const key of ['tomoyo-menu-background','tome-tomoyo-menu-background'])assert.equal(JSON.parse(saved[key]).surfaces.menu,'glass',key);
+});
+test('resetting settings restores default backgrounds even with legacy aliases',async()=>{
+  const {Settings}=require('../services/settings.cjs');
+  const values={'megulit-background':'{"blur":9}','tomoyo-background':'{"blur":9}','tome-tomoyo-background':'{"blur":9}','tome-background':'{"blur":9}',
+    'megulit-menu-background':'{"surfaces":{"menu":"glass"}}','tomoyo-menu-background':'{"surfaces":{"menu":"glass"}}',
+    'tome-tomoyo-menu-background':'{"surfaces":{"menu":"glass"}}','tome-menu-background':'{"surfaces":{"menu":"glass"}}','megulit-ui-language':'ja'};
+  write(values);
+  const settings=new Settings(root);
+  assert.equal(settings.read('background').blur,9);
+  assert.equal(settings.read('panels').surfaces.menu,'glass');
+  const {id}=await dispatch({action:'settings_reset'});
+  assert.deepEqual([settings.read('background').blur,settings.read('panels').surfaces.menu],[0,'image'],'both settings return to their defaults');
+  assert.deepEqual(read(),{'megulit-ui-language':'ja'});
+  await dispatch({action:'settings_reset_undo',id});
+  assert.deepEqual(read(),values);
 });
