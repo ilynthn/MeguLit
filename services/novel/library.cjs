@@ -383,8 +383,9 @@ function editionRecords(db, root, rows) {
         if (!originalTitle && online.title && (editions.languageOf(row) === 'ja' || online.alternate)) originalTitle = online.title;
       }
     }
-    const title = editions.titleFromChapters(row.title, () => headings.all(row.id)) || row.title;
-    return { id: row.id, title, author, languages: row.languages,
+    const inferred = editions.titleFromChapters(row.title, () => headings.all(row.id));
+    return { id: row.id, title: inferred?.title || row.title, author, languages: row.languages,
+      declaredTitle: inferred ? row.title : undefined, seriesVolume: inferred?.seriesVolume,
       format: kindOf(path.extname(row.local_path || '').toLowerCase()), aliases, originalTitle, series: meta?.series,
       isbn: meta?.isbn, sourceIsbn: meta?.sourceIsbn, hash: row.content_hash };
   });

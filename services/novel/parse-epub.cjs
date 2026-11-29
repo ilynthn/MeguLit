@@ -41,6 +41,12 @@ function resolveHref(base, href) {
 /* ---- 正文：<ruby> 先摘出来（EPUB 的注音比重新分词准），其余标签按块级换行 ---- */
 function htmlToBlocks(html) {
   const found = [];
+  const annotations = [];
+  const rubyText = (base, reading = '') => {
+    if (!base && !reading) return '';
+    annotations.push({ base, reading });
+    return '\u0000RUBY' + (annotations.length - 1) + '\u0000';
+  };
   let text = String(html || '')
     .replace(/<\?xml[^>]*\?>/gi, '')
     .replace(/<!--[\s\S]*?-->/g, '')
@@ -52,14 +58,16 @@ function htmlToBlocks(html) {
       found.push({ src });
       return `\n\u0000IMG${found.length - 1}\u0000\n`;
     })
-    .replace(/<ruby\b[^>]*>([\s\S]*?)<\/ruby>/gi, (match, inner) => {
-      const rt = /<rt\b[^>]*>([\s\S]*?)<\/rt>/i.exec(inner);
-      const base = inner.replace(/<rt\b[^>]*>[\s\S]*?<\/rt>/gi, '').replace(/<rp\b[^>]*>[\s\S]*?<\/rp>/gi, '');
-      const surface = stripTags(base);
-      const reading = rt ? stripTags(rt[1]) : '';
-      if (!reading) return surface;
-      const inline = `（${reading}）`;
-      return surface ? `\u0000RUBY\u0000${surface}\u0000RT\u0000${inline}\u0000ENDRUBY\u0000` : inline;
+    .replace(/<ruby\b[^>]*>([\s\S]*?)<\/ruby>/gi, (_, inner) => {
+      const markup = inner.replace(/<rp\b[^>]*>[\s\S]*?<\/rp>/gi, '');
+      let cursor = 0;
+      let result = '';
+      for (const match of markup.matchAll(/<rt\b[^>]*>([\s\S]*?)<\/rt>/gi)) {
+        const base = stripTags(markup.slice(cursor, match.index));
+        if (base || cursor === 0) result += rubyText(base, stripTags(match[1]));
+        cursor = match.index + match[0].length;
+      }
+      return result + rubyText(stripTags(markup.slice(cursor)));
     })
     .replace(/<br\s*\/?>/gi, '\n')
     .replace(/<\/(p|div|h[1-6]|li|blockquote|tr|section|article|dd|dt)>/gi, '\n')
@@ -80,14 +88,16 @@ function htmlToBlocks(html) {
     const spans = [];
     let cursor = 0;
     let offset = 0;
-    // Keep the cached text identical so existing progress, bookmarks and excerpts keep their offsets.
-    paragraphs.push(line.replace(/\u0000RUBY\u0000(.+?)\u0000RT\u0000（(.+?)）\u0000ENDRUBY\u0000/g, (match, base, reading, index) => {
+    // Decoded ruby text stays outside the paragraph splitter and entity decoder.
+    paragraphs.push(line.replace(/\u0000RUBY(\d+)\u0000/g, (match, id, index) => {
+      const { base, reading } = annotations[Number(id)];
+      const inline = reading ? '（' + reading + '）' : '';
       const start = offset + [...line.slice(cursor, index)].length;
       const end = start + [...base].length;
-      offset = end + [...reading].length + 2;
+      offset = end + [...inline].length;
       cursor = index + match.length;
-      spans.push([start, end, reading, offset]);
-      return base + '（' + reading + '）';
+      if (base && reading) spans.push([start, end, reading, offset]);
+      return base + inline;
     }));
     ruby.push(spans);
   }
@@ -280,7 +290,7 @@ async function readEpub(file, { textOnly = false } = {}) {
     chapters.push({
       title: chapterTitle,
       paragraphs,
-      ruby: blocks.ruby,
+      ...(textOnly || blocks.ruby.some(spans => spans.length) ? { ruby: blocks.ruby } : {}),
       images: blocks.images.map(img => ({ after: img.after, href: resolveHref(path.posix.dirname(href), img.src) }))
     });
   }

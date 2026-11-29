@@ -6,7 +6,7 @@ const path = require('node:path');
 const { isMainThread, parentPort, Worker, workerData } = require('node:worker_threads');
 const { languageOf } = require('./editions.cjs');
 
-const version = 3;
+const version = 4;
 const han = /\p{Script=Han}/u;
 const { standard } = require('./forms.cjs');
 
@@ -58,22 +58,44 @@ function outsideRanges(cuts, ranges) {
   });
 }
 
-function translatedParagraphs(paragraphs) {
-  const joined = paragraphs.filter(text => !editorialHeading.test(text)).map(text => text.replace(enclosedNote, '')).join('\n');
-  const breaks = outsideRanges(Array.from(joined.matchAll(/\n/g), match => match.index), enclosedRanges(joined));
-  const lines = [];
-  let start = 0;
-  for (const end of [...breaks, joined.length]) {
-    lines.push(joined.slice(start, end).replaceAll('\n', ''));
-    start = end + 1;
-  }
-  return lines;
+function paragraphLayout(chapter, translated) {
+  const paragraphs = chapter.paragraphs.flatMap((text, index) =>
+    translated && editorialHeading.test(text) ? [] : [{ index, text: translated ? text.replace(enclosedNote, '') : text }]);
+  const joined = paragraphs.map(({ text }) => text).join('\n');
+  let offset = 0;
+  const breaks = paragraphs.slice(0, -1).map(({ text }) => {
+    offset += text.length + 1;
+    return offset - 1;
+  });
+  const separate = new Set(outsideRanges(breaks, enclosedRanges(joined)));
+  return { ...chapter, paragraphs, separate };
 }
 
-function sentenceSpans(paragraph, segmenter, translated) {
+function wordSpace(left, right) {
+  return /\p{Script=Latin}\p{M}*[,.!?;:]?$/u.test(left) && /^\p{Script=Latin}/u.test(right) ? ' ' : '';
+}
+
+function paragraphRuns(chapter, preserveBreaks) {
+  const runs = [];
+  let offset = 0;
+  for (const { index, text } of chapter.paragraphs) {
+    if (offset === 0 || preserveBreaks || chapter.separate.has(offset - 1)) {
+      runs.push({ text, positions: [{ index, start: 0 }] });
+    } else {
+      const run = runs.at(-1);
+      const separator = wordSpace(run.text, text);
+      run.positions.push({ index, start: run.text.length + separator.length });
+      run.text += separator + text;
+    }
+    offset += text.length + 1;
+  }
+  return runs;
+}
+
+function sentenceSpans(paragraph, segmenter, splitAfterDialogue) {
   const ranges = enclosedRanges(paragraph);
   const cuts = [...segmenter.segment(paragraph)].map(({ index }) => index);
-  if (translated) {
+  if (splitAfterDialogue) {
     for (const [start, end] of ranges) {
       if (dialogueOpen.test(paragraph[start]) && !paragraph.slice(0, start).trim() &&
           /^\s*[^\s\p{P}]/u.test(paragraph.slice(end))) cuts.push(end);
@@ -88,19 +110,20 @@ function sentenceSpans(paragraph, segmenter, translated) {
   });
 }
 
-function units(chapters, locale) {
+function units(chapters, locale, counterparts) {
   const segmenter = new Intl.Segmenter(locale, { granularity: 'sentence' });
   const translated = locale === 'zh';
   return chapters.flatMap(chapter => {
-    if (translated && editorialHeading.test(chapter.title || '')) return [];
-    const paragraphs = translated ? translatedParagraphs(chapter.paragraphs) : chapter.paragraphs;
-    return paragraphs.flatMap((paragraph, paragraphIndex) => {
-      const spans = sentenceSpans(paragraph, segmenter, translated);
+    // Keep matching paragraph layouts addressable. Otherwise join enclosed continuations in both editions.
+    const preserveBreaks = chapter.paragraphs.length === counterparts.get(chapter.idx)?.paragraphs.length;
+    return paragraphRuns(chapter, preserveBreaks).flatMap(({ text, positions }) => {
+      const spans = sentenceSpans(text, segmenter, translated || positions.length > 1);
       return spans.flatMap(({ text, index }, i) => {
         if (!text || (translated && editorialHeading.test(text))) return [];
         const normalized = text.normalize('NFKC');
+        const position = positions.findLast(position => position.start <= index);
         return [{
-          chapter: chapter.idx, paragraph: paragraphIndex, start: index, text, tokens: features(text),
+          chapter: chapter.idx, paragraph: position.index, start: index - position.start, text, tokens: features(text),
           length: Math.max(1, [...text].length),
           dialogue: /^[「『“‘«"]/u.test(text),
           emphatic: /[!?][」』”’»"\s]*$/u.test(normalized),
@@ -185,7 +208,8 @@ function alignGap(ja, zh, ratio, bounded) {
     else if (step === 2) i--;
     else if (step === 3) j--;
     else if (step === 4) {
-      pairs.push([ja[--i], zh[j - 2].text + zh[j - 1].text]);
+      const before = zh[j - 2].text, after = zh[j - 1].text;
+      pairs.push([ja[--i], before + wordSpace(before, after) + after]);
       j -= 2;
     } else break;
   }
@@ -193,8 +217,12 @@ function alignGap(ja, zh, ratio, bounded) {
 }
 
 function align(japanese, chinese) {
-  const ja = units(japanese, 'ja');
-  const zh = units(chinese, 'zh');
+  const originals = japanese.map(chapter => paragraphLayout(chapter, false));
+  const translations = chinese.filter(chapter => !editorialHeading.test(chapter.title || ''))
+    .map(chapter => paragraphLayout(chapter, true));
+  const byChapter = chapters => new Map(chapters.map(chapter => [chapter.idx, chapter]));
+  const ja = units(originals, 'ja', byChapter(translations));
+  const zh = units(translations, 'zh', byChapter(originals));
   if (!ja.length || !zh.length) return {};
   const byToken = new Map();
   for (const [index, entry] of zh.entries()) {
