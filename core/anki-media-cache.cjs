@@ -13,12 +13,12 @@ function boundedBase64(data){
  return compact&&compact.length<=MAX_ENCODED?compact:null;
 }
 /* only MeguLit's own clip names: no folders, no other add-ons' files */
-const ours=name=>typeof name==='string'&&/^(?:tomoyo|megulit)_[A-Za-z0-9_]{1,120}\.(?:wav|mp3|ogg|m4a)$/.test(name);
+const ours=name=>typeof name==='string'&&/^(?:tomoyo|megulit)_[A-Za-z0-9_]{1,120}\.(?:wav|mp3|ogg|m4a)$/.test(name); // @legacy-tomoyo
 function read(dir,name){if(!dir||!ours(name))return null;try{const file=path.join(dir,name),size=fs.statSync(file).size;if(!size||size>LIMIT)return null;return fs.readFileSync(file).toString('base64');}catch{return null;}}
 function write(dir,name,base64){if(!dir||!ours(name))return false;base64=boundedBase64(base64);if(!base64)return false;try{
  fs.mkdirSync(dir,{recursive:true});const file=path.join(dir,name),tmp=file+'.'+process.pid+'.tmp';fs.writeFileSync(tmp,Buffer.from(base64,'base64'));fs.renameSync(tmp,file);return true;}catch{return false;}}
 const dirFor=root=>path.join(root,'data','cache','anki-media');
-/* 2026-11-15 (user: AI 合成的例句要拉「游戏原声」才能调音量) a synthesized sentence kept under a tomoyo_g_ name (it replaced a
+/* 2026-11-15 (user: AI 合成的例句要拉「游戏原声」才能调音量) a synthesized sentence kept under a megulit_g_ name (it replaced a
    wrong game clip) is marked, so it plays on the synthesized-sentence channel and is not synthesized again */
 const mark=(dir,name)=>path.join(dir,name+'.synth');
 function markSynth(dir,name,on=true){if(!dir||!ours(name))return;try{if(on){fs.mkdirSync(dir,{recursive:true});fs.writeFileSync(mark(dir,name),'');}else fs.unlinkSync(mark(dir,name));}catch{}}
