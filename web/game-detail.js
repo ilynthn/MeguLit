@@ -123,10 +123,10 @@ export async function renderGamePage({main,id,tab:startTab='',api,locale,text,es
   result.info||{});loadingMetadata=false;const coverArea=main.querySelector('.detail-cover');if(coverArea&&result.game?.cover){const face=coverArea.querySelector('.dtv-front')||coverArea.querySelector('.tv-face');
   if(face){face.querySelectorAll(':scope>:not(.tv-foil):not(.tv-glare)').forEach(n=>n.remove());face.insertAdjacentHTML('afterbegin',cover(result.game));}else coverArea.innerHTML=cover(result.game);
   }const restoreSynopsisFocus=document.activeElement?.matches('[data-synopsis-source]')&&target.contains(document.activeElement);
-  show(activeTab);
+  if(activeTab!=='archive')show(activeTab);
   if(restoreSynopsisFocus)target.querySelector('[data-synopsis-source]')?.focus({preventScroll:true});
  }
  main.querySelectorAll('[data-detail-tab]').forEach(button=>button.onclick=()=>show(button.dataset.detailTab));show(['sessions','words','sentences','archive','memories','flowchart'].includes(startTab)?startTab:'overview');enrich().catch(()=>{if(isCurrent()){
-  loadingMetadata=false;data.reception??={at:Date.now(),reviews:[]};show(activeTab);}});
+  loadingMetadata=false;data.reception??={at:Date.now(),reviews:[]};if(activeTab!=='archive')show(activeTab);}});
  return ()=>{disposed=true;window.removeEventListener('focus',refreshZero);firstPlayer?.dispose?.();devCard?.dispose?.();unmount();};
 }

@@ -9,7 +9,7 @@ const copy = {
     title: '游戏档案', characters: '角色', terms: '术语', add: '添加', addCharacter: '添加角色', addTerm: '添加术语', edit: '编辑', remove: '删除', restore: '恢复',
     save: '保存', cancel: '取消', deleted: n => `已删除 ${n}`, hideDeleted: '收起已删除', empty: '还没有条目', generating: '正在从剧本生成…',
     generatingSub: '读完剧本里的人物和专有名词后，这里会自动出现。生成期间可以先去玩。', unreadable: '档案读不了：文件损坏，或是更新版本写的。暂时不能编辑，原文件不会被改动。',
-    edited: '已改', auto: '恢复自动', autoValue: v => '自动值：' + v, updated: t => '更新于 ' + t, loading: '读取中…',
+    edited: '已改', auto: '恢复自动', autoValue: v => '自动值：' + v, updated: t => '更新于 ' + t, loading: '读取中…', loadFailed: '暂时读不到档案，稍后自动重试…',
     name: '名字', reading: '读音', zh: '译名', aliases: '别名', gender: '性别', firstPerson: '自称', calls: '称呼', tics: '口癖', style: '说话风格', note: '备注',
     ja: '原词', kind: '类别', callWho: '对谁', callAs: '称为', addCall: '加一条称呼', genders: { '': '未标', f: '女', m: '男', x: '其他' },
     kinds: { '': '未分类', name: '人名', place: '地名', item: '物品', term: '术语', org: '组织', reading: '读法' }, listHint: '用逗号分隔，最多 12 项',
@@ -20,7 +20,7 @@ const copy = {
     title: 'Game profile', characters: 'Characters', terms: 'Terms', add: 'Add', addCharacter: 'Add character', addTerm: 'Add term', edit: 'Edit', remove: 'Delete', restore: 'Restore',
     save: 'Save', cancel: 'Cancel', deleted: n => `Deleted ${n}`, hideDeleted: 'Hide deleted', empty: 'Nothing here yet', generating: 'Building it from the script…',
     generatingSub: 'It appears here once the characters and terms in the script have been read. You can keep playing meanwhile.', unreadable: 'The profile cannot be read: the file is damaged or was written by a newer version. Editing is off and the file is left untouched.',
-    edited: 'edited', auto: 'Reset to auto', autoValue: v => 'Auto value: ' + v, updated: t => 'Updated ' + t, loading: 'Loading…',
+    edited: 'edited', auto: 'Reset to auto', autoValue: v => 'Auto value: ' + v, updated: t => 'Updated ' + t, loading: 'Loading…', loadFailed: 'Cannot read the profile right now; retrying…',
     name: 'Name', reading: 'Reading', zh: 'Chinese name', aliases: 'Aliases', gender: 'Gender', firstPerson: 'Calls self', calls: 'Forms of address', tics: 'Verbal tics', style: 'Speech style', note: 'Note',
     ja: 'Original', kind: 'Kind', callWho: 'To', callAs: 'Calls them', addCall: 'Add a form of address', genders: { '': 'Unset', f: 'Female', m: 'Male', x: 'Other' },
     kinds: { '': 'Uncategorised', name: 'Name', place: 'Place', item: 'Item', term: 'Term', org: 'Organisation', reading: 'Reading' }, listHint: 'Separate with commas, up to 12',
@@ -31,7 +31,7 @@ const copy = {
     title: 'ゲームのプロフィール', characters: '登場人物', terms: '用語', add: '追加', addCharacter: '人物を追加', addTerm: '用語を追加', edit: '編集', remove: '削除', restore: '元に戻す',
     save: '保存', cancel: 'キャンセル', deleted: n => `削除済み ${n}`, hideDeleted: '削除済みを隠す', empty: 'まだ項目がありません', generating: 'シナリオから作成しています…',
     generatingSub: 'シナリオの人物と用語を読み終えると、ここに自動で表示されます。作成中も遊べます。', unreadable: 'プロフィールを読めません。ファイルが壊れているか、新しい版で書かれています。編集はできず、ファイルも変更しません。',
-    edited: '編集済み', auto: '自動に戻す', autoValue: v => '自動値：' + v, updated: t => '更新 ' + t, loading: '読み込み中…',
+    edited: '編集済み', auto: '自動に戻す', autoValue: v => '自動値：' + v, updated: t => '更新 ' + t, loading: '読み込み中…', loadFailed: 'プロフィールを読めません。自動で再試行します…',
     name: '名前', reading: '読み', zh: '中国語名', aliases: '別名', gender: '性別', firstPerson: '一人称', calls: '呼び方', tics: '口癖', style: '話し方', note: 'メモ',
     ja: '原語', kind: '種類', callWho: '相手', callAs: '呼び名', addCall: '呼び方を追加', genders: { '': '未設定', f: '女性', m: '男性', x: 'その他' },
     kinds: { '': '未分類', name: '人名', place: '地名', item: 'アイテム', term: '用語', org: '組織', reading: '読み方' }, listHint: 'カンマ区切り、最大 12 項目',
@@ -73,7 +73,7 @@ const STYLE = `
 .ga-field small{font-size:11px;opacity:.7}.ga-calls{display:grid;gap:6px}.ga-call{display:grid;grid-template-columns:1fr 1fr auto;gap:6px}
 .ga-rows{display:grid;gap:8px}.ga-row{display:grid;grid-template-columns:minmax(120px,1.1fr) minmax(90px,.8fr) minmax(120px,1fr) minmax(70px,.5fr) minmax(0,1.6fr) auto;gap:10px;align-items:center;padding:12px 16px;font-size:13px}
 .ga-row b{font:600 16px var(--t-serif,serif)}.ga-row[data-deleted]{opacity:.62}.ga-row.ga-form{grid-template-columns:repeat(2,minmax(0,1fr))}
-.ga-empty{padding:42px 0;text-align:center;color:var(--muted,rgba(243,243,245,.6));line-height:1.9}
+.ga-banner{padding:14px 0 6px}.ga-empty{padding:42px 0;text-align:center;color:var(--muted,rgba(243,243,245,.6));line-height:1.9}
 .ga-spin{display:inline-block;width:14px;height:14px;margin-right:8px;vertical-align:-2px;border:2px solid rgba(237,181,110,.3);border-top-color:#edb56e;border-radius:50%;animation:ga-spin 1s linear infinite}
 @keyframes ga-spin{to{transform:rotate(360deg)}}@media(prefers-reduced-motion:reduce){.ga-spin{animation:none}}
 @media(max-width:900px){.ga-grid{grid-template-columns:1fr}.ga-row{grid-template-columns:1fr 1fr}}
@@ -92,7 +92,7 @@ const POLL_MS = 5000;
 export function mountArchive(target, { api, gameId, locale = 'zh', esc, toast, pollMs = POLL_MS }) {
   ensureStyle();
   const t = copy[locale] || copy.zh;
-  let alive = true, state = null, kind = 'characters', showDeleted = false, editing = null, timer = 0, busy = false;
+  let alive = true, state = null, kind = 'characters', showDeleted = false, editing = null, timer = 0, busy = false, polls = 0;
   const fields = () => kind === 'characters' ? CHARACTER_FIELDS : TERM_FIELDS;
   const list = () => kind === 'characters' ? state.characters : state.terms;
   const idOf = entry => entry.id;
@@ -103,13 +103,16 @@ export function mountArchive(target, { api, gameId, locale = 'zh', esc, toast, p
   const place = place => place ? [place.scene, place.line].filter(v => v !== undefined && v !== null && v !== '').join(' · ') : '';
 
   async function load() {
+    let failed = false;
     try {
       state = await api('game_memory_get', { id: gameId });
-    } catch { state = { state: 'unreadable', characters: [], terms: [], deleted: { characters: [], terms: [] } }; }
+    } catch { failed = true; if (!state) state = { state: 'error', characters: [], terms: [], deleted: { characters: [], terms: [] } }; }
     if (!alive) return;
-    paint();
+    /* an open form is never rebuilt under the user's hands; the list catches up when it closes */
+    if (editing === null) paint();
     clearTimeout(timer);
-    if (state.state === 'missing') timer = setTimeout(load, pollMs);
+    polls++;
+    if (failed || state.state === 'missing') timer = setTimeout(load, polls > 12 ? pollMs * 6 : pollMs);
   }
 
   async function edit(entryId, changes, extra = {}) {
@@ -184,6 +187,7 @@ export function mountArchive(target, { api, gameId, locale = 'zh', esc, toast, p
   function collect(root, entry) {
     const changes = {};
     for (const key of fields()) {
+      if (root._resets?.has(key)) { changes[key] = null; continue; }
       let next;
       if (key === 'calls') {
         next = {};
@@ -193,6 +197,8 @@ export function mountArchive(target, { api, gameId, locale = 'zh', esc, toast, p
         }
       } else {
         const element = root.querySelector(`[name="${key}"]`);
+        /* a list the user did not touch is not re-split: an item with a comma in it stays whole */
+        if (LISTS.has(key) && entry && element.value === (entry[key] || []).join('、')) continue;
         next = LISTS.has(key) ? readList(element.value) : element.value.trim();
       }
       const before = entry ? entry[key] : key === 'calls' ? {} : LISTS.has(key) ? [] : '';
@@ -206,8 +212,8 @@ export function mountArchive(target, { api, gameId, locale = 'zh', esc, toast, p
     if (!alive) return;
     if (!state) { target.innerHTML = `<section class="ga"><p class="ga-empty">${esc(t.loading)}</p></section>`; return; }
     const header = `<div class="ga-head"><h2>${esc(t.title)}</h2>${state.updatedAt ? `<small>${esc(t.updated(when(state.updatedAt)))}</small>` : ''}</div>`;
-    if (state.state === 'missing') {
-      target.innerHTML = `<section class="ga">${header}<p class="ga-empty" role="status"><span class="ga-spin" aria-hidden="true"></span>${esc(t.generating)}<br><small>${esc(t.generatingSub)}</small></p></section>`;
+    if (state.state === 'error') {
+      target.innerHTML = `<section class="ga">${header}<p class="ga-empty" role="status">${esc(t.loadFailed)}</p></section>`;
       return;
     }
     if (state.state === 'unreadable') {
@@ -221,8 +227,9 @@ export function mountArchive(target, { api, gameId, locale = 'zh', esc, toast, p
     const holder = kind === 'characters' ? 'ga-grid' : 'ga-rows';
     target.innerHTML = `<section class="ga">${header.replace('</div>', `<div class="ga-tabs" role="group">${['characters', 'terms'].map(k => `<button type="button" data-kind="${k}" aria-pressed="${k === kind}">${esc(t[k])}</button>`).join('')}</div>
       <div class="ga-tools"><button type="button" data-add>＋ ${esc(kind === 'characters' ? t.addCharacter : t.addTerm)}</button>${gone.length ? `<button type="button" data-toggle-deleted>${esc(showDeleted ? t.hideDeleted : t.deleted(gone.length))}</button>` : ''}</div></div>`)}
+      ${state.state === 'missing' ? `<p class="ga-empty ga-banner" role="status"><span class="ga-spin" aria-hidden="true"></span>${esc(t.generating)}<br><small>${esc(t.generatingSub)}</small></p>` : ''}
       <div data-new></div>
-      ${entries.length || editing === '' ? `<div class="${holder}">${entries.map(entry => editing === idOf(entry) ? form(entry) : render(entry, false)).join('')}</div>` : `<p class="ga-empty">${esc(t.empty)}</p>`}
+      ${entries.length || editing === '' ? `<div class="${holder}">${entries.map(entry => editing === idOf(entry) ? form(entry) : render(entry, false)).join('')}</div>` : state.state === 'missing' ? '' : `<p class="ga-empty">${esc(t.empty)}</p>`}
       ${showDeleted && gone.length ? `<div class="${holder}">${goneEntries.map(entry => render(entry, true)).join('')}</div>` : ''}</section>`;
     if (editing === '') target.querySelector('[data-new]').innerHTML = form(null);
   }
@@ -241,8 +248,16 @@ export function mountArchive(target, { api, gameId, locale = 'zh', esc, toast, p
     if (button.dataset.remove) { if (await edit(button.dataset.remove, { deleted: true })) paint(); return; }
     if (button.dataset.restore) { if (await edit(button.dataset.restore, { deleted: null })) paint(); return; }
     if (button.dataset.reset) {
-      const entry = entryOf(editing);
-      if (entry && await edit(entry.id, { [button.dataset.reset]: null })) paint();
+      /* put the automatic value back in the form; it is saved with the rest, nothing else typed is lost */
+      const key = button.dataset.reset, root = button.closest('[data-form]'), entry = entryOf(root.dataset.form), auto = entry?.auto?.[key];
+      root._resets ??= new Set();
+      root._resets.add(key);
+      if (key === 'calls') root.querySelector('[data-calls]').innerHTML = Object.entries(auto || {}).map(([who, as]) => callRow(who, as)).join('');
+      else {
+        const element = root.querySelector(`[name="${key}"]`);
+        element.value = LISTS.has(key) ? (auto || []).join('、') : String(auto ?? '');
+      }
+      button.remove();
       return;
     }
     if (button.hasAttribute('data-save')) {
