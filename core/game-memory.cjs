@@ -110,7 +110,10 @@ function merge(stored,auto){
 /* What readers and translators see: the user's fields over the automatic ones, deleted entries gone. */
 function view(memory){
  /* automatic fields, then what the user's model filled in, then the user's own */
- const apply=(kind,e)=>{const u=e.user||{};if(u.deleted)return null;const {user,model,...rest}=e;const {by,at,...filled}=model||{};return {...rest,...filled,...u,edited:Object.keys(u).length>0,...(model?{completed:by||true}:{})};};
+ const apply=(kind,e)=>{const u=e.user||{};if(u.deleted)return null;const {user,model,...rest}=e;const {by,at,...filled}=model||{};
+  /* the model's gender only where the script and VNDB give none (a VNDB cache that arrives later wins) */
+  if(rest.gender)delete filled.gender;
+  return {...rest,...filled,...u,edited:Object.keys(u).length>0,...(model?{completed:by||true}:{})};};
  return {...memory,characters:(memory.characters||[]).map(e=>apply('characters',e)).filter(Boolean),terms:(memory.terms||[]).map(e=>apply('terms',e)).filter(Boolean),
   synopsis:(memory.synopsis||[]).map(s=>s.user!=null?{...s,text:s.user,edited:true}:s)};
 }

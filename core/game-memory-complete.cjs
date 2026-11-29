@@ -48,9 +48,15 @@ function messages(prep,{lang='zh'}={}){
 
 /* the reply: JSON, possibly inside a code fence or with words around it; only the ids asked about, bounded */
 function parse(text,prep){
- let s=String(text||'').trim();const fence=/```(?:json)?\s*([\s\S]*?)```/i.exec(s);if(fence)s=fence[1];
- const a=s.indexOf('{'),b=s.lastIndexOf('}');if(a<0||b<a)return null;
- let v;try{v=JSON.parse(s.slice(a,b+1));}catch{return null;}
+ /* a reasoning model's thinking first (Qwen3: <think>…</think>, or never closed), then the JSON: in a fence, or the last balanced
+    {…} that parses (words around it may hold braces of their own) */
+ let s=String(text||'').replace(/<think>[\s\S]*?(<\/think>|$)/gi,'').trim();const fence=/```(?:json)?\s*([\s\S]*?)```/i.exec(s);if(fence)s=fence[1];
+ let v=null;const starts=[];for(let i=0;i<s.length;i++)if(s[i]==='{')starts.push(i);
+ for(const a of starts){let depth=0,inStr=false,esc=false,end=-1;
+  for(let i=a;i<s.length;i++){const c=s[i];if(inStr){if(esc)esc=false;else if(c==='\\')esc=true;else if(c==='"')inStr=false;continue;}
+   if(c==='"')inStr=true;else if(c==='{')depth++;else if(c==='}'&&--depth===0){end=i;break;}}
+  if(end<0)continue;try{const x=JSON.parse(s.slice(a,end+1));if(x&&typeof x==='object'&&(Array.isArray(x.characters)||Array.isArray(x.terms))){v=x;break;}}catch{}}
+ if(!v)return null;
  const ids={characters:new Set(prep.characters.map(c=>c.id)),terms:new Set(prep.terms.map(t=>t.id))};
  const str=(x,n)=>typeof x==='string'?x.replace(/[\r\n]+/g,' ').trim().slice(0,n):'';
  const characters=(Array.isArray(v.characters)?v.characters:[]).filter(c=>ids.characters.has(c?.id)).map(c=>({id:c.id,zh:str(c.zh,30),gender:['f','m'].includes(c.gender)?c.gender:'',style:str(c.style,120)}));
