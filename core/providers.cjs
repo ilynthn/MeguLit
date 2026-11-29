@@ -63,6 +63,9 @@ function sameSentence(a, b) {
 
 function createTranslationService(fetcher = fetch, environmentKey = '') {
   const google = createTranslator(fetcher);
+  /* the window of each model on this computer, read from its server once in a while (core/local-window.cjs) */
+  const localWindow = require('./local-window.cjs').windows(fetcher);
+  const localTarget = o => ({ provider:o.provider, baseUrl:normalizeBase(o.baseUrl || 'https://api.openai.com/v1'), model:o.model||'' });
   const keys = new Map();
   const cache = new Map();
   const inFlight = new Map();
@@ -117,9 +120,16 @@ function createTranslationService(fetcher = fetch, environmentKey = '') {
     const candidates = options.contextEnabled === false || !sendsContext(options.provider) ? [] : (options.detached ? history : history.slice(0,-1)).filter(h=>!sameSentence(h.source,text)).map(h=>({position:h.id,source:h.source,translation:h.translation}));
     /* 2026-11-29 a line count and a token budget, the window opening on a block boundary (core/context-budget.cjs); the entries are
        copied here, so a later sentence does not change this request */
-    /* a model on this computer often has a 4k window (MeguLit starts llama-server with 4096): its context stays within LOCAL_TOKENS
-       until the window is read from the server */
+    /* a model on this computer: its previous lines and profile fill the window its server reports (core/local-window.cjs: llama-server
+       /props, Ollama /api/show, LM Studio /api/v0/models), less the instructions, the per-game prompt, the line and the answer;
+       LOCAL_TOKENS (a 4k window) when the server says nothing */
     const budget = require('./context-budget.cjs'), local = localEngine(options.provider, options.baseUrl);
+    let localTokens = budget.LOCAL_TOKENS;
+    if (local && sendsContext(options.provider)) {
+      const n = localWindow.peek(localTarget(options));
+      const prompt = typeof options.translationPrompt === 'string' ? budget.tokens(options.translationPrompt.trim()) : 0;
+      if (n) localTokens = require('./local-window.cjs').contextTokens(n, prompt);
+    }
     /* the window ends at the line being translated, even when its drawn copy just before it was left out above */
     const next = options.detached ? serial + 1 : entry.id;
     /* 2026-11-29 the game profile (core/game-memory.cjs): the characters and terms of this line and its previous lines, for the LLM
@@ -133,8 +143,8 @@ function createTranslationService(fetcher = fetch, environmentKey = '') {
     const withMemory = sendsMemory(options.provider) && !!options.gameMemory && memoryTokens > 0;
     /* on a model on this computer the profile's share is set aside first, a fixed amount, so the previous lines keep their block
        boundaries from line to line and the two together stay within LOCAL_TOKENS */
-    const reserve = withMemory && local ? Math.min(memoryTokens, budget.LOCAL_TOKENS/2) : 0;
-    const contextTokens = local ? Math.max(budget.TOKENS.min, Math.min(Number(options.contextTokens)||budget.TOKENS.default, budget.LOCAL_TOKENS - reserve)) : options.contextTokens;
+    const reserve = withMemory && local ? Math.min(memoryTokens, localTokens/2) : 0;
+    const contextTokens = local ? Math.max(budget.TOKENS.min, Math.min(Number(options.contextTokens)||budget.TOKENS.default, localTokens - reserve)) : options.contextTokens;
     let context = budget.pick(candidates,{...options,contextTokens},next);
     const notes = withMemory ? memory.excerpt(options.gameMemory, text, context.map(h=>h.source), (local ? reserve : memoryTokens) - budget.tokens(about) - 8, {lang}) : null;
     context = context.map(h=>({source:h.source,...(h.translation?{translation:h.translation}:{})}));
@@ -213,6 +223,8 @@ function createTranslationService(fetcher = fetch, environmentKey = '') {
       return parseCompletion(await response.json());
     });
     queue = pending.catch(() => {});
+    /* after the line, not before it: the window is read again in the background when it is old or unknown */
+    if (local && sendsContext(options.provider) && (options.contextEnabled !== false || withMemory)) pending.then(() => setTimeout(() => localWindow.refresh(localTarget(options)).catch(() => {}), 0).unref?.()).catch(() => {});
     /* Codex #1284: a second caller of the same line shares this checked promise, not the raw answer, so the guards below
        hold for it too */
     const checked = pending.then(raw => {
