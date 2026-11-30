@@ -138,7 +138,6 @@ class HookNative{
     control file (%TEMP%\MeguLit\draw\<pid>.txt) was never written */
  gamePid(){return Number(this.target?.pid||this.windowState?.gameProcessId||this.state?.gameProcessId)||0;}
  resetSourceSession(){
-  if(this.scriptSync)this.scriptSync.selectedText=null;
   // Page and OCR history belong to the bound process, even if no HookBridge could start for it.
   clearTimeout(this.ocr?.timer);clearTimeout(this.ocr?.emptyTimer);
   this.ocr=null;this.artScan=null;
@@ -1419,7 +1418,7 @@ class HookNative{
  setScriptModel(scripts){
   this.scriptSync=scripts?new (require('./script-line-sync.cjs').ScriptLineSync)(scripts.scripts||scripts):null;
  }
- semanticTranslation(text,choice=false,selectedBody=this.scriptSync?.selectedText===text){
+ semanticTranslation(text,choice=false,selectedBody=false){
   if(!this.scriptSync)return !this.semanticPending;
   const row=this.scriptSync.find(text)?.row;
   return require('./script-line-sync.cjs').accepts(row,choice,selectedBody);
@@ -1485,7 +1484,6 @@ class HookNative{
     spans=[...(this.state.hookSourceColors||[]),...added.map(s=>({...s,start:s.start+offset,end:s.end+offset}))];
    }
   }
-  if(this.scriptSync)this.scriptSync.selectedText=row?null:text;
   this.lastSource=text;this.lastSourceAt=this.now();/* #468 the lines the game's own text gave (never an OCR line): an OCR reading of the same page is refused (ocrLineRefused) */if(origin!=='ocr'){const R=this.hookRecent||(this.hookRecent=[]);R.push({key:HookNative.flat(text),at:this.now()});if(R.length>24)R.shift();}if(!sideBody)this.notePastLine(text,origin);this.palFlush?.();this.lastSourceStream=this.sourceStream||'';this.trace('source chars='+text.length+' sequence='+((this.state.hookSequence||0)+1));this.textEffectsLine(text,this.fxNext===true||origin==='placement');if(paged){/* the reader keeps the page's earlier lines above this one while the page stays (web hook-reader.js); never for an engine that declares its text box holds one sentence (page.textPages false; 2026-11-29 Ciel: the scene buffer sent again made the page rules stack six lines) */if(!continues&&this.pageText.pages&&Profiles.get(this.profile,'page.textPages',true)!==false){const same=this.pageText.samePage(this.now());this.pageSaidSame=same;this.emit({type:'hookPage',engine:'text',line:(this.state.hookSequence||0)+1,same,at:this.now()});}this.pageText.shown(part,text,this.now());}this.notify({...(this.lineUnreadable?(this.lineUnreadable=false,{hookLineUnreadable:false}):{}),hookActive:true,...(origin==='ocr'||engine==='saya-page-ocr'?{}:{processAttached:true,streamSelected:true,hookRecovering:false}),hookSource:text,...(spans.length||this.state.hookSourceColors?.length?{hookSourceColors:spans}:{}),...(preview||this.state.hookSourcePreview?{hookSourcePreview:preview}:{}),hookSpeaker:speaker,hookSpeakerPlate:this.speakerPlate(speaker),hookScriptColor:row?(row.color||''):this.scriptColor(text),...(this.scriptSync&&{hookSourceKind:row?.kind||'unknown',hookObservationKind:row?.kind||'unknown',hookScriptId:row?.id||''}),hookSourceEngine:engine,hookFlowGrid:engine==='nvl'?(this.flowGridName||''):'',...(()=>{const f=engine==='nvl'?this.flowLayout(text):null;/* E410 */return {hookFlowPageStart:f?.pageStart===true,hookFlowRow:f?.row||'',hookSourceIndex:Number.isSafeInteger(f?.index)?f.index:-1};})(),hookSourceContinues:continues,hookSourceLine:nativeLine,hookSourceOrigin:origin||'live',hookSourceRuby:row?(row.ruby||[]):this.sourceRuby?.get(text)||[],hookSequence:(this.state.hookSequence||0)+1,receivedText:!!text.trim(),hookMessage:engine==='saya-page-ocr'?'画面文字已匹配原版剧本':origin==='ocr'?'已读取画面文字':text.trim()?'已收到真实游戏台词':'收到空文本信号'});
   this.il2cppShown=require('./unity-il2cpp-source.cjs').tagged(authority)?{authority,sequence:this.state.hookSequence}:null;
  }
