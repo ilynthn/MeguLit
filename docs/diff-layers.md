@@ -107,6 +107,7 @@ MeguLitHook 是所有游戏共用的内核。会因游戏而异的行为全部�
 `core/profiles/domains.cjs` 给每个键标了 `layer`（`layerOf` / `split`）：
 
 - **版本层**（`layer:'version'`）：只对某个 exe 有效：原生钩子相关、exe 专属开关。现在是 `draw.embed`、`draw.embedTranslation`、`hide.engineTrial.*`；以后的钩子地址、特征码偏移类键都标成版本层
+- Naninovel 复用版本层的 `draw.engineTable`；`engine: "naninovel"` 时，`assembly`、`namespace`、`uiBody` 声明只读正文入口。每项 `uiBody` 指定接收一个字符串的实例方法，格式为 `Class.Method`。这些正文使用阅读器的翻译和注音。
 - **游戏层**（`layer:'game'`）：对这部游戏所有版本有效：文本框位置、特效帧、选项过滤、隐藏方式、自检阈值、排版
 
 下发文档带 `layer`：`version`（key = exe SHA-256，可以含任何键：这个 exe 自己量出来的；只含版本层键时 `mode` 可以不写，交给游戏层）、`game`（key = 游戏身份 64 hex，只能含游戏层键，`prints` 说明这部游戏的指纹）。客户端：**版本层只在 ①② 命中时用（① 命中时必须是这个 exe 的 key）；游戏层在任何一级命中都用**；④ 只有仓库引擎差分

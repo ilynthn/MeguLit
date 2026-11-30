@@ -121,7 +121,7 @@ function okValue(d,v){
  if(d.langMap)return langMap(v)!==null;
  /* library.partLabels (core/library.cjs steamParts): {'.': root label, '<folder>': part label}, a folder name, never a path */
  if(d.partLabels)return plain(v)&&Object.keys(v).length>=1&&Object.keys(v).length<=16&&Object.entries(v).every(([k,x])=>(k==='.'||/^[^\/:*?"<>|]{1,64}$/.test(k)&&k!=='..')&&typeof x==='string'&&x.trim()&&x.length<=40);
- /* draw.engineTable: one exe's addresses for an engine DLL (data only: module offsets, small numbers, names) */
+ /* draw.engineTable: one exe's engine data, such as module offsets and managed method names. */
  if(d.engineTable)return plain(v)&&/^[a-z0-9]{1,16}$/.test(String(v.engine||''))&&Object.keys(v).length<=32&&Object.entries(v).every(([k,x])=>/^[A-Za-z][A-Za-z0-9]{0,31}$/.test(k)&&(tableValue(x)||Array.isArray(x)&&x.length<=8&&x.every(tableValue)));
  if(d.regexList)return Array.isArray(v)&&v.length<=d.regexList.max&&v.every(s=>safeRegex(s,d.regexList.chars));
  return false;}

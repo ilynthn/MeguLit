@@ -19,6 +19,7 @@ test('HookBridge records dropped Naninovel streams within both limits without fo
  fs.writeFileSync(fixture, String.raw`
 // SPDX-License-Identifier: GPL-3.0-or-later
 using System;
+using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
 using System.Reflection;
@@ -41,6 +42,17 @@ public static partial class HookBridge {
   OnCreate(printerCode, "Printer", printer, false);
   Selected = printer.Key();
   OnOutput(printerCode, "Printer", printer, "「これは本編の台詞だよ。」");
+
+  var body = new ThreadParam { processId = Pid, addr = 3 };
+  const string bodyCode = "HMF2@Game:UI:Printer:SetBody:1:JIT:UNITY";
+  _Luna_InsertHookCode = (pid, code) => {};
+  ApplyProfile(new Dictionary<string,object>{{"naninovelUi",new object[]{bodyCode}}});
+  OnCreate(bodyCode, "Body", body, false);
+  OnOutput(bodyCode, "Body", body, "正文を表示します。");
+  ApplyProfile(new Dictionary<string,object>());
+  OnCreate(bodyCode, "Body", body, false);
+  OnOutput(bodyCode, "Body", body, "切り替え後の旧ストリーム");
+  Emit(new{type="fixtureNaninovelState",selected=Selected,printer=printer.Key(),bodyCandidate=Candidates.ContainsKey(body.Key())});
 
   var trial = new ThreadParam { processId = Pid, addr = 2, ctx = 0x37 };
   var other = new ThreadParam { processId = Pid, addr = 2, ctx = 0x38 };
@@ -98,6 +110,13 @@ public static partial class HookBridge {
  assert.equal(result.status, 0, result.stdout + result.stderr);
  const reader = result.stdout.trim().split(/\r?\n/).filter(Boolean).map(line => JSON.parse(line));
  assert.ok(reader.some(message => message.type === 'hookSource' && message.text.includes('本編の台詞')));
+ assert.deepEqual(reader.filter(message => message.type === 'hookNaninovelUi'), [{
+  type:'hookNaninovelUi',code:'HMF2@Game:UI:Printer:SetBody:1:JIT:UNITY',text:'正文を表示します。'
+ }], 'the bridge forwards only the declared body as a separate read-only source');
+ const state = reader.find(message => message.type === 'fixtureNaninovelState');
+ assert.equal(state.selected, state.printer);
+ assert.equal(state.bodyCandidate, false);
+ assert.doesNotMatch(result.stdout, /切り替え後の旧ストリーム/);
  assert.doesNotMatch(result.stdout, /12345678901|supplemental|二行目の秘密|追加行|encyclopedia sample|one minute later/);
 
  const log = fs.readFileSync(path.join(root, 'logs', 'hook-diagnostics.log'), 'utf8');
@@ -118,5 +137,5 @@ public static partial class HookBridge {
  assert.equal(setterRows[2].component, null, 'missing metadata does not invent an object identifier');
  assert.equal(setterRows[5].preview, 'one minute l');
  assert.equal(rows.at(-1).stream, 'Catalog293', 'the session quota counts across setters');
- assert.doesNotMatch(log, /二行目の秘密|supplemental5|premature retry|after session cap|MeguLit_NANINOVEL_DROP/);
+ assert.doesNotMatch(log, /正文を表示|切り替え後|二行目の秘密|supplemental5|premature retry|after session cap|MeguLit_NANINOVEL_DROP/);
 });
