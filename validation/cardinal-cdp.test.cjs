@@ -44,7 +44,7 @@ function environment(stage,{exitDelay=0,neverExit=false,cleanupFails=false}={}){
  const state={spawned:0,killed:0,removed:[],made:0,sockets:[],closed:false};const profile=path.resolve('virtual-cardinal-profile');
  const terminate=()=>{state.killed++;if(!neverExit)setTimeout(()=>{child.exitCode=0;state.closed=true;child.emit('close',0);},exitDelay);};child.kill=()=>{terminate();return true;};
  class BrowserSocket extends EventTarget{
-  constructor(url){super();this.url=url;state.sockets.push(this);queueMicrotask(()=>{if(stage==='connect-fail'&&!url.includes('/browser/'))this.dispatchEvent(new Event('error'));else if(stage!=='connect-hang')this.dispatchEvent(new Event('open'));});}
+  constructor(url){super();this.url=url;state.sockets.push(this);queueMicrotask(()=>{if(stage==='connect-fail'&&!url.includes('/browser/'))this.dispatchEvent(new Event('error'));else if(stage!=='connect-hang'&&!(stage==='close-connect-hang'&&url.includes('/browser/')))this.dispatchEvent(new Event('open'));});}
   send(data){const m=JSON.parse(data);if(stage==='init-hang'&&!this.url.includes('/browser/'))return;
    if(m.method==='Browser.close'){if(stage==='close-hang')return;queueMicrotask(()=>{child.exitCode=0;state.closed=true;child.emit('close',0);});}
    queueMicrotask(()=>this.dispatchEvent(new MessageEvent('message',{data:JSON.stringify(stage==='init-reject'&&!this.url.includes('/browser/')?{id:m.id,error:{message:'injected init failure'}}:{id:m.id,result:{}})})));}
@@ -72,6 +72,24 @@ test('a caller-owned profile is preserved when page initialization rejects',asyn
 test('close is idempotent, bounded after a hung Browser.close, and waits for the child close event',async()=>{
  const env=environment('close-hang',{exitDelay:20});const browser=await launch(env.options,env.io);
  await Promise.all([browser.close(),browser.close()]);assert.equal(env.state.killed,1);assert.equal(env.state.closed,true);assert.equal(env.state.removed.length,1);
+});
+test('close uses the connected page when Edge no longer accepts a new DevTools connection',async()=>{
+ const env=environment('close-connect-hang',{neverExit:true});
+ const browser=await launch(env.options,env.io);
+ await browser.close();
+ assert.equal(env.state.sockets.length,1);
+ assert.equal(env.state.killed,0);
+ assert.equal(env.state.closed,true);
+ assert.equal(env.state.removed.length,1);
+});
+test('close can still reach the browser after the page disconnects',async()=>{
+ const env=environment('ok');
+ const browser=await launch(env.options,env.io);
+ env.state.sockets[0].close();
+ await browser.close();
+ assert.match(env.state.sockets[1].url,/\/browser\//);
+ assert.equal(env.state.killed,0);
+ assert.equal(env.state.removed.length,1);
 });
 test('an unclosed process or locked owned profile produces an explicit cleanup failure',async()=>{
  const stuck=environment('init-reject',{neverExit:true});await assert.rejects(launch(stuck.options,stuck.io),/init failure; cleanup: CARDINAL_BROWSER_EXIT_TIMEOUT/);assert.equal(stuck.state.killed,1);assert.deepEqual(stuck.state.removed,[],'an unconfirmed process still owns its profile');
