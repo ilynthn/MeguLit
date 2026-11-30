@@ -6,6 +6,7 @@ const { isbnOf } = require('../identity.cjs');
 const { imageExt } = require('../library.cjs');
 const { normalizeSubject, fetchCover } = require('../online.cjs');
 const bookSite = require('./book-site.cjs');
+const { routedFetch, searchOptions } = require('../bangumi-network.cjs');
 
 const urls = { bangumi: 'https://bgm.tv/book', openlibrary: 'https://openlibrary.org' };
 const limit = 24;
@@ -28,14 +29,10 @@ async function readJson(url, proxy, options) {
   return data;
 }
 
-async function bangumi(query, page, order, proxy) {
-  const params = new URLSearchParams({ limit, offset: (page - 1) * limit });
-  const body = JSON.stringify({ keyword: query || 'ライトノベル',
-    sort: order === 'popular' ? 'heat' : 'match',
-    filter: { type: [1], nsfw: false } });
-  const data = await readJson('https://api.bgm.tv/v0/search/subjects?' + params, proxy, {
-    body, headers: { 'Content-Type': 'application/json', Accept: 'application/json' }
-  });
+async function bangumi(query, page, order, root) {
+  const [url, init] = searchOptions(query || 'ライトノベル', order === 'popular' ? 'heat' : 'match', limit, (page - 1) * limit);
+  const response = await routedFetch(root, fetch, url, init, { relaySearch: true });
+  const data = await response.json();
   if (!Array.isArray(data.data)) throw Error('BOOK_SITE_RESPONSE');
   const books = data.data.map(normalizeSubject).filter(Boolean).map(book => ({
     id: String(book.subjectId), title: book.title || book.alternate, alternate: book.alternate, aliases: book.aliases, author: book.author, year: year(book.date),
@@ -76,9 +73,11 @@ async function discover(provider, request, ctx) {
   const query = clean(request.query);
   const page = Math.min(500, Math.max(1, Math.trunc(Number(request.page) || 1)));
   try {
-    const data = await connect(ctx.root, urls[provider], async proxy => {
+    const source = ctx.runtime?.reviews?.();
+    const data = provider === 'bangumi' ? await (source?.cached(`novel:discover:${request.order}:${page}:${query}`, 300000,
+      () => bangumi(query, page, request.order, ctx.root)) ?? bangumi(query, page, request.order, ctx.root)) : await connect(ctx.root, urls[provider], async proxy => {
       const primary = await providers[provider](query, page, request.order, proxy);
-      if (!query || provider === 'bangumi') return primary;
+      if (!query) return primary;
       const aliases = await bookSite.titleVariants(query, ctx, proxy, primary.books);
       const results = await Promise.allSettled(aliases.map(alias => providers[provider](alias, page, request.order, proxy)));
       const pool = new Map(primary.books.map(book => [book.id, book]));
@@ -98,16 +97,18 @@ async function discover(provider, request, ctx) {
 async function cover(request, { root, runtime }) {
   const { source, url } = request;
   if (!Object.hasOwn(providers, source)) throw Error('BOOK_SITE_INVALID_ORIGIN');
-  const load = () => connect(root, urls[source], async proxy => {
-    const image = await fetchCover({ fetcher: async href => {
+  async function loadImage(fetcher) {
+    const image = await fetchCover({ fetcher }, url, source);
+    if (!image) throw Error('BOOK_SITE_RESPONSE');
+    return { data: 'data:image/' + ({ '.png': 'png', '.webp': 'webp', '.gif': 'gif' }[imageExt(image)] || 'jpeg') + ';base64,' + image.toString('base64') };
+  }
+  const load = () => source === 'bangumi' ? loadImage((href, init) => routedFetch(root, fetch, href, init)) :
+    connect(root, urls[source], proxy => loadImage(async href => {
       const result = await bookSite.requestStream(href, proxy, { timeout: 6500 });
       const empty = result.statusCode === 204 || result.statusCode === 304;
       if (empty) result.resume();
       return new Response(empty ? null : Readable.toWeb(result), { status: result.statusCode, headers: result.headers });
-    } }, url, source);
-    if (!image) throw Error('BOOK_SITE_RESPONSE');
-    return { data: 'data:image/' + ({ '.png': 'png', '.webp': 'webp', '.gif': 'gif' }[imageExt(image)] || 'jpeg') + ';base64,' + image.toString('base64') };
-  });
+    }));
   return runtime?.reviews?.().cached('novel:catalog-cover:' + source + ':' + url, 300000, load) ?? load();
 }
 

@@ -139,7 +139,7 @@ class GalNative {
     this.state={...this.state,...message};if(this.controller?.styleCalibration&&this.controller.styleIdentity!==String(this.state.gameProcessId||'')+'|'+String(this.state.gameStarted||''))this.controller.finishStyleSync(false,true);this.onEvent(message);
     // A script-confirmed pixel reading cannot establish that the native stream hid a line
     // or that the calibration preview can be dismissed.
-    if(message.hookSourceEngine==='saya-page-ocr'&&message.hookSourceOrigin==='ocr')return;
+    if((message.hookSourceEngine==='saya-page-ocr'&&message.hookSourceOrigin==='ocr')||message.hookSourceOrigin==='naninovel-ui')return;
     if(!this.hooks.streamProbe&&((Array.isArray(message.hookThreads)&&message.hookThreads.length)||Object.prototype.hasOwnProperty.call(message,'hookFramework')||message.hookReselectState==='recovered'))this.controller.apply();if(message.hookActive===true&&typeof message.hookSource==='string'&&!message.hookRecovering){if(message.hookSourceOrigin!=='history')this.rememberLine(message.hookSource);this.controller.source(message.hookSource);this.styleSync.observe(message.hookSource,message.hookSourceRead,message.hookSourceEngine);this.styleSync.lineStyle(message.hookSource,message.hookSourceOrigin!=='history',this.hooks.enabled===true&&this.hooks.preflight!==true);if(this.controller.styleAwaitLive&&message.hookSourceOrigin!=='history'&&this.hooks.enabled){this.controller.styleAwaitLive=false;this.onEvent({gameStylePreview:false});}}}
   /* Launcher-style games (a settings window first, then the game window in the same process): when the bound window goes
      away while its process lives on, bind that process again every 1.5 s for 20 s so its next main window is taken. Also

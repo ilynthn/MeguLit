@@ -20,7 +20,8 @@
 # draws the text again. Nothing in the game's store, saves or files changes.
 # engine-draw (docs/engine-draw-protocol.md, 2026-11-21): MeguLit's control file %TEMP%\MeguLit\draw\<pid>.txt (UTF-16LE,
 # `#cfg roles= embed= zh=` then `<sentence without blanks> TAB <start:len:reading|...> TAB <Chinese>`; no file = as before):
-#   roles: the speaker's name Text (role=name) and the menu's caption Texts (role=choice) are reported with their boxes;
+#   roles: the speaker's name Text (role=name) is reported with its box when enabled. Standard menu captions
+#   (role=choice) are read by the existing menu wrapper, without asking for optional draw roles.
 #   embed: once the sentence's replacement is there its say Text gets new text through Text.set_text (ruby as {rb}{rt}
 #   tags, the Chinese as a smaller second paragraph) and Ren'Py lays it out and draws it itself; the record carries emb=1|2
 #   and the Japanese only. Nothing is hidden while embedding. Lines go to \\.\pipe\MeguLitRenpy-<pid> from a writer thread;
@@ -182,12 +183,9 @@ def _megulit_renpy_main():
                 cfg['embed'] = 0
             if self.cfg.get('roles') and not cfg.get('roles'):
                 self.ui_empty('name', 'N:')
-                self.ui_empty('choice', 'C:')
                 self.name_visible = False
             if self.cur is not None:
                 self.cur['who_sent'] = False
-            if self.menu is not None:
-                self.menu['sent'] = None
             self.cfg, self.emb = cfg, emb
 
         def restore_embed(self):
@@ -432,6 +430,7 @@ def _megulit_renpy_main():
                         c['hid'] = hid
                         core.send(core.chars_text(c))
                 try:
+                    core.draw_choices(rv)
                     core.draw_roles(rv)
                     core.draw_embed(c)
                 except Exception as e:
@@ -768,6 +767,7 @@ def _megulit_renpy_main():
                             self.ui += 1
                             self.ui_send('name', 'N:0', b[0], b[1], self.ui)
                         break
+        def draw_choices(self, rv):
             m = self.menu
             if m is not None and not m.get('sent'):
                 m['frames'] += 1

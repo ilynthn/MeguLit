@@ -9,11 +9,11 @@ const { EventEmitter } = require('node:events'), { PassThrough } = require('node
 function rig() {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'grace-')); fs.writeFileSync(path.join(dir, 'HookBridge.exe'), '');
   const hook = path.join(dir, 'hook'); fs.mkdirSync(hook); for (const n of ['LunaHost64.dll', 'LunaHook32.dll', 'LunaHook64.dll']) fs.writeFileSync(path.join(hook, n), '');
-  let now = 1e6; const kills = []; let child = null;
+  let now = 1e6; const kills = [], traces = []; let child = null;
   const spawn = () => { const c = new EventEmitter(); c.stdout = new PassThrough(); c.stderr = new PassThrough(); c.stdin = new PassThrough(); c.pid = 7; c.kill = () => kills.push(now); child = c; return c; };
-  const h = new HookNative({ native: dir, hook, logs: dir }, () => {}, spawn, () => now); clearInterval(h.timer); h.trace = () => {};
+  const h = new HookNative({ native: dir, hook, logs: dir }, () => {}, spawn, () => now); clearInterval(h.timer); h.trace = m => traces.push(m);
   h.configure({ hookAutoStart: true, bindEnabled: true, hookProfile: 'embed', maskMode: 'hook' }, { gameProcessId: process.pid, gameHwnd: '123', processName: 'Game', gameStarted: '6393074252169613', bound: true });
-  return { h, kills, dir, say: m => child.stdout.write(JSON.stringify(m) + '\n'), at: ms => { now = 1e6 + ms; h.tick(); } };
+  return { h, kills, dir, traces, say: m => child.stdout.write(JSON.stringify(m) + '\n'), exit: code => child.emit('exit', code), close: code => child.emit('close', code), at: ms => { now = 1e6 + ms; h.tick(); } };
 }
 
 test('a bridge still injecting is not ended at 12 s; it is at 45 s', async () => {
@@ -27,6 +27,34 @@ test('once the process is attached the 12 s heartbeat holds', async () => {
   try {
     r.say({ type: 'hookStatus', processAttached: true, hookActive: false }); await new Promise(res => setImmediate(res));
     r.at(13000); assert.equal(r.kills.length, 1, 'attached and silent for 13 s: ended as before');
+  } finally { r.h.stop?.(); fs.rmSync(r.dir, { recursive: true, force: true }); }
+});
+
+test('a failed bridge ends dialogue probing and records the last startup error even if it arrives after exit', () => {
+  const r = rig();
+  try {
+    // Combined test pack 06:39–06:40 UTC: no thread or dialogue packet, then six bridge exits.
+    // The pack omitted the hookError payload. A synthetic message exercises retention of that field.
+    assert.equal(r.h.reprobeText(), 'waiting');
+    for (const ms of [0, 1000, 3000, 7000, 15000, 31000]) {
+      r.at(ms);
+      r.exit(1);
+      r.say({ type: 'hookError', hookActive: false, hookMessage: 'LunaHook 未连接当前游戏' });
+      r.close(1);
+    }
+    assert.equal(r.h.state.hookReselectState, 'connectionFailed', 'the reader can show the connection failure instead of asking for a line');
+    assert.equal(r.h.state.streamSelected, false);
+    assert.equal(r.h.state.receivedText, false);
+    assert.ok(r.traces.some(line => line.includes('LunaHook 未连接当前游戏')), 'startup error is retained for diagnostic export');
+    assert.equal(r.h.reprobeText(), 'waiting', 'the same bound game can retry immediately');
+    r.say({ type: 'hookStatus', processAttached: true, hookActive: false });
+    assert.equal(r.h.state.processAttached, true);
+    assert.equal(r.h.state.hookReselectState, 'waiting', 'a connected game is still waiting for real dialogue');
+    // This is the script index's opening narration. The failed run did not capture a native packet.
+    const text = '繰り返される日常に絶望し、\n漆黒の闇がエマを包む。';
+    r.say({ type: 'hookSource', text, origin: 'live', streamProbe: r.h.streamProbe.id });
+    assert.equal(r.h.state.hookSource?.replace(/\n/g, ''), text.replace('\n', ''));
+    assert.equal(r.h.state.hookReselectState, 'recovered');
   } finally { r.h.stop?.(); fs.rmSync(r.dir, { recursive: true, force: true }); }
 });
 

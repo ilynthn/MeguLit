@@ -624,10 +624,21 @@ class Reader{
    case 'hookReplacementConfirm':g?.hooks.confirmReplacement();break;
    case 'gameStyleProfileRequest':g?.styleSync.replay();break;
    case 'gameStyleCaptureReady':g?.styleSync.captureReady(r.id);break;
-   case 'gameStyleSync':if(!r.key||r.key===g?.styleSync.profileKey)g?.controller.beginStyleSync(true,r.part,r.owner);break;
+   case 'gameStyleSync':{
+    const sync=g?.styleSync;
+    if(!g?.state?.bound)reply('gameStyleStatus',{gameStyleState:'notBound'});
+    else if(r.key&&r.key!==sync.profileKey){
+     sync.replay();
+     reply('gameStyleStatus',{gameStyleState:'targetChanged'});
+    }else g.controller.beginStyleSync(true,r.part,r.owner);
+    break;
+   }
    case 'gameStyleCancel':if(!r.key||r.key===g?.styleSync.profileKey)g?.controller.finishStyleSync(false,true);break;
    case 'gameStyleConfirm':
-    if(r.key===g?.styleSync.profileKey&&g?.styleSync.saveProfile(r.prefs,['text','position'].includes(r.part)?r.part:'all',r.key,r.map,r.saveId)){
+    if(!r.key||r.key!==g?.styleSync?.profileKey||!r.prefs||typeof r.prefs!=='object'){
+     reply('gameStyleStatus',{gameStyleState:'saveFailed',gameStyleKey:r.key,gameStyleSaveId:r.saveId});break;
+    }
+    if(g.styleSync.saveProfile(r.prefs,['text','position'].includes(r.part)?r.part:'all',r.key,r.map,r.saveId)){
      try{this.saveWorkPrompt(r.workKey,r.translationPrompt);}catch{reply('workPromptSaveFailed');}
     }break;
    case 'gameStyleUpdate':g?.styleSync.updateProfile(r.prefs||{});break;
