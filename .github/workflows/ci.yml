@@ -106,7 +106,7 @@ jobs:
           path: |
             native/**/*.dll
             native/**/*.exe
-          key: native-${{ steps.image.outputs.id }}-${{ hashFiles('native/**', '.github/workflows/ci.yml') }}
+          key: native-${{ steps.image.outputs.id }}-${{ hashFiles('native/**', 'engine/src/**', 'engine/Cargo.*', 'services/original-engines/cx*schemes.json', '.github/workflows/ci.yml') }}
 
       - name: C# helpers (.NET Framework csc)
         if: steps.cache.outputs.cache-hit != 'true'
@@ -151,6 +151,14 @@ jobs:
         if: steps.cache.outputs.cache-hit != 'true'
         shell: pwsh
         run: ./native/Build-HookBridge.ps1 -OutputPath native/HookBridge.exe
+
+      - name: Build the script reader used by the original-text and semantic replay tests
+        if: steps.cache.outputs.cache-hit != 'true'
+        shell: pwsh
+        run: |
+          cargo build --locked --manifest-path engine/Cargo.toml
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          Copy-Item engine/target/debug/megulit-engine.exe native/megulit-engine.exe
 
       - uses: actions/cache/save@v4
         if: steps.cache.outputs.cache-hit != 'true'

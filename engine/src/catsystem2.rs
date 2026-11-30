@@ -11,11 +11,23 @@ const COMMAND: u16 = 0x3001;
 
 type Record<'a> = (u16, &'a [u8]);
 
-fn records(bytes: &[u8]) -> Option<Vec<Record<'_>>> {
+fn records(bytes: &[u8], physical: bool) -> Option<Vec<Record<'_>>> {
     let offset = |p| Some(u32::from_le_bytes(bytes.get(p..p+4)?.try_into().ok()?) as usize);
     let table = 16 + offset(8)?;
     let data = 16 + offset(12)?;
     let mut out = Vec::new();
+    if physical || table == data {
+        // An appended translation can live outside the offset directory. The original
+        // index and bilingual pairing both use storage order, including those records.
+        let mut tail = bytes.get(data..)?;
+        while !tail.is_empty() {
+            let tag = u16::from_le_bytes(tail.get(..2)?.try_into().ok()?);
+            let end = tail[2..].iter().position(|&b| b==0)? + 2;
+            out.push((tag,&tail[2..end]));
+            tail = &tail[end+1..];
+        }
+        return Some(out);
+    }
     for at in bytes.get(table..data)?.chunks_exact(4) {
         let i = data + u32::from_le_bytes(at.try_into().ok()?) as usize;
         let tag = u16::from_le_bytes(bytes.get(i..i+2)?.try_into().ok()?);
@@ -47,11 +59,16 @@ fn displayed(mut text: &str) -> Line {
         if text.is_empty() { break }
         if let Some(rest) = text.strip_prefix('[') {
             if let Some((content, tail)) = rest.split_once(']') {
-                let (base, reading) = content.split_once('/').unwrap_or((content,""));
+                let Some((base, reading)) = content.split_once('/').filter(|(base,r)|!base.is_empty() && !r.is_empty() && !base.contains('[')) else {
+                    row.text.push('[');
+                    offset += 1;
+                    text = rest;
+                    continue;
+                };
                 let start = offset;
                 row.text.push_str(base);
                 offset += base.encode_utf16().count();
-                if start < offset && !reading.is_empty() {
+                if !reading.chars().all(|c|c=='・') {
                     row.readings.push(RubySpan {start,end:offset,reading:reading.into()});
                     row.ruby.push([base.into(),reading.into()]);
                 }
@@ -101,7 +118,7 @@ fn menus<'a>(records: &[Record<'a>]) -> Vec<(usize, Vec<&'a [u8]>)> {
     groups
 }
 
-fn scene(name: String, ja: &[Record<'_>], patch: &[Record<'_>]) -> Script {
+fn scene(name: String, ja: &[Record<'_>], patch: &[Record<'_>], physical: bool) -> Script {
     let mut script = Script {name,active:true,..Default::default()};
     let bodies = |records: &[Record<'_>]| records.iter().filter(|(t,_)|*t==BODY).count();
     let ja_text: Vec<_> = ja.iter().filter(|(t,_)|*t==BODY).map(|&(_,s)|s).collect();
@@ -119,15 +136,15 @@ fn scene(name: String, ja: &[Record<'_>], patch: &[Record<'_>]) -> Script {
                     voice = std::str::from_utf8(path).ok().and_then(|s|s.split_whitespace().next()).map(str::to_owned);
                 }
             }
-            NAME => speaker = decode(data,SHIFT_JIS).filter(|s|!s.is_empty()),
+            NAME => speaker = decode(data,SHIFT_JIS).map(|s|displayed(&s).text).filter(|s|!s.trim().is_empty()),
             BODY => {
-                let tr = translated.as_ref().and_then(|v|v.get(n)).filter(|b|**b!=data)
+                let tr = translated.as_ref().and_then(|v|v.get(n)).filter(|b|**b!=data || (physical && data.is_ascii()))
                     .and_then(|b|decode(b,GBK)).map(|s|displayed(&s).text);
                 n += 1;
                 let Some(message) = decode(data,SHIFT_JIS) else { continue };
                 let mut row = displayed(&message);
                 if let Some(text) = tr { row.langs.insert("zh-Hans".into(),text); }
-                if previous_body && message.starts_with("\\n") {
+                if !physical && previous_body && message.starts_with("\\n") {
                     if let Some(last) = script.lines.last_mut() {
                         let offset = last.text.encode_utf16().count();
                         for r in &mut row.readings { r.start += offset; r.end += offset; }
@@ -148,10 +165,12 @@ fn scene(name: String, ja: &[Record<'_>], patch: &[Record<'_>]) -> Script {
                 positions.push(i);
                 script.lines.push(row);
             }
-            _ => {speaker=None;voice=None;}
+            _ => {}
         }
         previous_body = tag == BODY;
     }
+    // Seed and patch pairing use the physical BODY ordinal, including blank or continued rows.
+    if physical { return script; }
     // A blank formatting record is not a sentence; retain final positions for menus.
     let mut count=0;
     positions.retain(|_|{let keep=!script.lines[count].text.trim().is_empty(); count+=1;keep});
@@ -167,7 +186,7 @@ fn scene(name: String, ja: &[Record<'_>], patch: &[Record<'_>]) -> Script {
             let Some(text) = decode(label,SHIFT_JIS) else {continue};
             let mut item=ChoiceOption {text,target:Some(target.into()),..Default::default()};
             if let Some((idx,dest,buf))=tr.as_ref().and_then(|v|option(v[i])) {
-                if idx==ordinal && dest==target {
+                if idx==ordinal && dest==target && buf!=label {
                     if let Some(text)=decode(buf,GBK) {item.langs.insert("zh-Hans".into(),text);}
                 }
             }
@@ -181,15 +200,31 @@ fn scene(name: String, ja: &[Record<'_>], patch: &[Record<'_>]) -> Script {
     script
 }
 
-pub fn parse(mut input: impl BufRead) -> Result<Vec<Script>,Box<dyn std::error::Error>> {
+pub fn parse(mut input: impl BufRead, physical: bool) -> Result<Vec<Script>,Box<dyn std::error::Error>> {
     let mut scripts=Vec::new();
     while !input.fill_buf()?.is_empty() {
         let name=String::from_utf8(frame(&mut input)?)?;
         let ja=frame(&mut input)?;
         let zh=frame(&mut input)?;
-        let Some(original)=records(&ja) else {return Ok(Vec::new())};
-        let script=scene(name,&original,&records(&zh).unwrap_or_default());
-        if !script.lines.is_empty() || !script.choices.is_empty() {scripts.push(script);}
+        let original = records(&ja,physical);
+        if original.is_none() && !physical {return Ok(Vec::new());}
+        let script=scene(name,&original.unwrap_or_default(),&records(&zh,true).unwrap_or_default(),physical);
+        if physical || !script.lines.is_empty() || !script.choices.is_empty() {scripts.push(script);}
     }
     Ok(scripts)
+}
+
+// Original-text overlays stored before native parsing contain decoded physical operands.
+pub fn decoded(input: impl BufRead) -> Result<Vec<Script>,serde_json::Error> {
+    #[derive(serde::Deserialize)]
+    struct Document { ja: Vec<String>, #[serde(default)] zh: Vec<String> }
+    let doc: Document = serde_json::from_reader(input)?;
+    let lines = doc.ja.iter().enumerate().map(|(i,s)| {
+        let mut line = displayed(s);
+        if let Some(t) = doc.zh.get(i).filter(|t|!t.is_empty()) {
+            line.langs.insert("zh-Hans".into(),displayed(t).text);
+        }
+        line
+    }).collect();
+    Ok(vec![Script {active:true,lines,..Default::default()}])
 }

@@ -37,6 +37,41 @@ async function replay() {
     assert.deepEqual(group.options.map(o=>[o.text,o.langs['zh-Hans'],o.target]),[
       ['左だ！','左边！','com01_selA_1'],['右だ！','右边！','BAD_01']]);
     assert.equal(hooks.scriptSync.observe('右边！').kind,'choice');
+    // Derive two review cases from the same packed records, keeping operand sizes.
+    // The replacement reading and partially untranslated menu are constructed variants.
+    const cs2=require('../../services/original-engines/catsystem2.cjs');
+    const sj=require('../../services/original-engines/kit.cjs').encodeSjis;
+    const {deflateSync}=require('node:zlib');
+    for (const file of ['scene.int','cnscene.int']) {
+      const where=path.join(dir,file), archive=fs.readFileSync(where);
+      const entries=cs2._internal.kif(where), header=Buffer.from(archive.subarray(0,8+entries.length*72));
+      const parts=[header];
+      let offset=header.length;
+      for (const [i,e] of entries.entries()) {
+        const raw=cs2._internal.catScene(e.read());
+        const read=sj('誰彼/たそがれ');
+        for (let at=raw.indexOf(read);at>=0;at=raw.indexOf(read,at+read.length)) sj('誰彼/・・・・').copy(raw,at);
+        if (file==='cnscene.int') {
+          const at=raw.indexOf(Buffer.from('d3d2b1dfa3a1','hex')); // GBK 右边！
+          if (at>=0) sj('右だ！').copy(raw,at);
+        }
+        const data=deflateSync(raw), h=Buffer.alloc(16);
+        h.write('CatScene'); h.writeUInt32LE(data.length,8); h.writeUInt32LE(raw.length,12);
+        header.writeUInt32LE(offset,8+i*72+64);
+        header.writeUInt32LE(16+data.length,8+i*72+68);
+        parts.push(h,data);
+        offset+=16+data.length;
+      }
+      fs.writeFileSync(where,Buffer.concat(parts));
+    }
+    await bind(hooks,root,exe,profileFor({engine:'catsystem2',exe}),true);
+    hooks.emitSource('再这么玩下去，就会被黄昏的幽暗吞没，变得迷失方向。','live','CatSystem2',3);
+    const legacy=cs2.parse(cs2.scenes(dir,root)[1].read());
+    const marked=legacy.lines.findIndex(text=>text.includes('誰彼'));
+    assert.ok(marked>=0);
+    const observed=['左边！','右だ！'], mixed=hooks.scriptSync.choiceGroup(observed);
+    assert.deepEqual({semantic:hooks.state.hookSourceReadings,original:legacy.ruby[marked],menu:mixed && hooks.scriptSync.displayOptions(mixed,observed)},
+      {semantic:[],original:null,menu:observed});
   } finally {fs.rmSync(root,{recursive:true,force:true});}
 }
 replay().catch(e=>{console.error(e);process.exitCode=1;});
