@@ -45,6 +45,7 @@
 
 | 谁 | 做什么 | issue | 分支 | 开始 | 状态 |
 |---|---|---|---|---|---|
+| Codex | 制服カノジョ３（制服女友3）姓名页离开后恢复正文 | — | adapt/seifuku3-1367639-reader | 12-01 | 等评审 #1564 |
 | Codex | Naninovel 选项按钮的注音、翻译与清除 | — | t3/naninovel-choice-hooks | 11-30 | 等 CI |
 | Codex | 修复 Anki 复习与积压译文浏览器测试启动时序 | — | fix/anki-backlog-browser-readiness | 11-30 | 完成（PR #1563） |
 | Codex | 修复首页重载时日报缓存挤满界面状态请求 | — | t3/startup-reload-failure | 11-30 | 等 CI（PR #1553） |

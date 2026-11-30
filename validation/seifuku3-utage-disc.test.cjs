@@ -61,6 +61,50 @@ test('name form replays only displayed controls, blocks menu setters and withdra
  await unity.stop();
 });
 
+test('confirming the name releases replacement and consecutive TMP dialogue while Window still exists',
+ {skip:process.platform !== 'win32'}, async t=>{
+ const fs = require('node:fs'), path = require('node:path');
+ const {execFileSync} = require('node:child_process');
+ const {HookNative} = require('../core/hook-native.cjs');
+ const {attach} = require('../core/text-paths-launch.cjs');
+ const dir = fs.mkdtempSync(path.join(require('node:os').tmpdir(), 'utage-form-replay-'));
+ t.after(()=>fs.rmSync(dir,{recursive:true,force:true}));
+ const compiler = path.join(process.env.SystemRoot, 'Microsoft.NET/Framework64/v4.0.30319/csc.exe');
+ const replay = path.join(dir,'form.exe');
+ execFileSync(compiler, ['/nologo','/out:'+replay,path.join(__dirname,'helpers/UtageFormReplay.cs'),
+  path.join(__dirname,'../native/unitytext/MeguLitUnityText.Form.cs')], {windowsHide:true});
+ const packets = execFileSync(replay,[screen.root,...screen.nodes],{encoding:'utf8',windowsHide:true}).trim().split(/\r?\n/);
+ let now = 17000;
+ const lines = [], labels = new Map();
+ const hook = new HookNative({native:dir,logs:dir}, m=>{
+  if(m.hookSource)lines.push(m.hookSource);
+  if(m.type==='artText'){if(m.visible)labels.set(m.id,m.text);else labels.delete(m.id);}
+ },()=>{},()=>now);
+ t.after(()=>clearInterval(hook.timer));
+ hook.enabled = true;
+ const unity = new UnityTextPath({form:screen});
+ attach({path:'unity',session:unity},hook);
+ const setter = text=>hook.sourcePage({text,sourceCode:'EXHMXF2@Unity.TextMeshPro:TMPro:TMP_Text:set_text:1:JIT:UNITY'},'TMP_Text');
+ const body = ['「ここで待っているよ」','「それなら、一緒に行こう」'];
+ let scans = 0;
+ for(const packet of packets){
+  if(!packet.startsWith('scan ')){unity.line(packet);continue;}
+  if(++scans===1){
+   assert.deepEqual([...labels.values()],['姓','名','星座']);
+   assert.equal(unity.on,false);
+   setter('てんびん座');
+  }else{
+   for(const text of body){now+=2000;setter(text);}
+   assert.deepEqual(lines,body);
+   assert.equal(labels.size,0);
+   assert.equal(unity.on,true);
+   assert.equal(packet,'scan False','Unity resumes scanning the dialogue component');
+  }
+ }
+ assert.equal(scans,2);
+ await unity.stop();
+});
+
 let chromium;
 try{({chromium}=require(process.env.MEGULIT_PLAYWRIGHT||'playwright-core'));}catch{}
 test('all six labels paint horizontal ruby above and centered 70% Chinese below their own ink',{skip:!chromium},async t=>{
