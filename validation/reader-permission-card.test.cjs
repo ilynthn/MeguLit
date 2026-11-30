@@ -1,0 +1,65 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+'use strict';
+const test=require('node:test'),assert=require('node:assert/strict');
+const fs=require('node:fs'),path=require('node:path');
+const {launch,findBrowser}=require('../services/cardinal/cdp.cjs');
+const {startWeb}=require('./library-views-perf.cjs');
+const {HookNative}=require('../core/hook-native.cjs');
+
+test('Win32 5 before the first line leaves a clickable capsule and a dismissible permission card over the game',{skip:!findBrowser()},async t=>{
+ const web=await startWeb({call(){}});t.after(()=>new Promise(resolve=>web.close(resolve)));
+ const browser=await launch({viewport:{width:1280,height:800}});t.after(()=>browser.close());
+ const page=browser.page,events=[];
+ const hook=new HookNative({native:__dirname},m=>events.push(m));
+ clearInterval(hook.timer);hook.trace=()=>{};t.after(()=>hook.stop());
+ hook.target={pid:42,started:'639000000000000001'};hook.pid=42;hook.started=hook.target.started;
+ await page.addInitScript(()=>{
+  window.actions=[];window.regions=[];
+  window.__TAURI_INTERNALS__={transformCallback(fn){window.receive=payload=>fn({payload});return 1;},invoke:async(cmd,args)=>{
+   const r=args?.request||{};
+   if(r.action==='home')return {preferences:{language:'zh',themeMode:'dark'},games:[]};
+   if(r.action==='reader_bootstrap')return {engines:[],native:{}};
+   if(r.action==='elevation_status')return {available:true,silent:false,elevated:false};
+   if(r.action==='elevation_silent'){window.actions.push(r.action);return {silent:true};}
+   if(r.action==='elevation_relaunch'){window.actions.push(r.action);return {started:false};}
+   if(r.message?.type==='galHitRegions')window.regions=r.message.regions;
+   return {};
+  }};
+ });
+ await page.goto('http://127.0.0.1:'+web.address().port+'/reader/index.html');
+ await page.waitForFunction(()=>window.__MEGULIT_READER_READY__);
+ await page.evaluate(()=>{
+  window.receive({type:'bound',bound:true,interfaceMode:'translation',gameHwnd:'12',gameProcessId:42,gameStarted:'639000000000000001'});
+  window.receive({layout:{clientX:120,clientY:80,clientWidth:800,clientHeight:520,readerX:200,readerY:400,readerWidth:600,readerHeight:120}});
+  window.receive({type:'dialogVisibility',visible:false});
+  document.querySelector('.megulit-first-run button')?.click();document.querySelector('.mg-tour-skip')?.click();
+ });
+ hook.retry('Unable to open bound game',5);
+ const replay=events.find(m=>m.hookPermissionNotice);
+ await page.evaluate(m=>window.receive(m),replay);
+ await page.waitForFunction(()=>window.__megulitCapsule?.state().visible);
+ const screenshot=process.env.MEGULIT_PERMISSION_CARD_SHOT;
+ if(screenshot)fs.writeFileSync(path.resolve(screenshot),Buffer.from((await page.c.send('Page.captureScreenshot',{format:'png'})).data,'base64'));
+ assert.ok(await page.evaluate(()=>!!document.querySelector('.megulit-hook-permission-notice [data-elevation-go]')),'in-game permission card offers administrator restart');
+ await page.waitForFunction(()=>{
+  const card=document.querySelector('.megulit-hook-permission-notice');
+  const inside=(x,y,pass)=>window.regions.some(r=>!!r.pass===pass&&x>=r.x&&x<r.x+r.width&&y>=r.y&&y<r.y+r.height);
+  const covered=(node,pass)=>{const r=node.getBoundingClientRect();return inside((r.left+r.width/2)*devicePixelRatio,(r.top+r.height/2)*devicePixelRatio,pass);};
+  const r=card.getBoundingClientRect(),area=window.__megulitChinese.gameArea();
+  return Math.abs(r.left+r.width/2-area.left-area.width/2)<2&&r.top>=area.top&&r.bottom<area.top+area.height/2&&
+    covered(card.querySelector('p'),true)&&!covered(card.querySelector('p'),false)&&covered(card.querySelector('button[data-elevation-go]'),false)&&covered(document.querySelector('.mg-cap-hit'),false);
+ });
+ assert.deepEqual(await page.evaluate(()=>[document.querySelector('[data-elevation-always]').checked,window.actions.length]),[true,0]);
+ await page.evaluate(()=>document.querySelector('[data-elevation-go]').click());
+ await page.waitForFunction(()=>window.actions.length===2&&!document.querySelector('[data-elevation-go]').disabled);
+ assert.deepEqual(await page.evaluate(()=>window.actions),['elevation_silent','elevation_relaunch']);
+ await page.evaluate(()=>{document.querySelector('[data-elevation-always]').click();document.querySelector('[data-elevation-go]').click();});
+ await page.waitForFunction(()=>window.actions.length===3);
+ assert.equal(await page.evaluate(()=>window.actions.at(-1)),'elevation_relaunch');
+ await page.evaluate(m=>{document.querySelector('[data-elevation-close]').click();window.receive(m);},replay);
+ assert.equal(await page.evaluate(()=>!!document.querySelector('.megulit-hook-permission-notice')),false);
+ await page.evaluate(()=>document.querySelector('#mg-cap [data-act=menu]').click());
+ await page.waitForFunction(()=>document.querySelector('.megulit-cn-dialog[open] [data-calibrate-stream-status]')?.textContent.includes('Steam'));
+ await page.evaluate(()=>window.receive({type:'gameClosed',bound:false,hookPermissionNotice:null}));
+ await page.waitForFunction(()=>!window.__megulitCapsule.state().visible);
+});
