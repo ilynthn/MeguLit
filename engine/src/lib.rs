@@ -12,6 +12,7 @@ pub mod kirikiri;
 pub mod model;
 pub mod sync;
 pub mod text;
+pub mod yuris;
 
 pub use model::{Choice, ChoiceOption, Extraction, Line, Script, Stats};
 pub use sync::{LineSync, TextMatchSync};

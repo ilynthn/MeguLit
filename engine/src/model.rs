@@ -38,6 +38,9 @@ pub struct Line {
     pub readings: Vec<RubySpan>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub speaker: Option<String>,
+    /// Additional verbatim forms drawn by the script, e.g. a name joined to the body.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub aliases: Vec<String>,
     /// Original text as the game shows it, markup removed, "\n" where the game breaks the line.
     pub text: String,
     /// The game's own readings: [base, reading] pairs in reading order.

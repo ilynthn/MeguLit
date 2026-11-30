@@ -6,7 +6,7 @@ const {stat} = require('./original-engines/file-key.cjs');
 const {once} = require('node:events');
 
 function backend(exe, engine) {
-  if (engine === 'kirikiri' || engine === 'artemis') return engine;
+  if (['kirikiri','artemis','yuris'].includes(engine)) return engine;
   return ['utage','naninovel'].find(id=>require('../core/profiles/engines/'+id+'.cjs').matches(exe)) || null;
 }
 
