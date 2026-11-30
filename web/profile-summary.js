@@ -8,6 +8,7 @@ const layerNames = {
 };
 
 const settingNames = {
+ 'source.scriptSemantics':'剧本语义判断',
  'source.inlineColors':'同步正文中的局部字色',
  'source.artemisQuoteSpans':'Artemis 跨片段引号台词合并',
  'source.autoSelectSkip':'不自动选为台词的文本流',
