@@ -45,6 +45,7 @@
 
 | 谁 | 做什么 | issue | 分支 | 开始 | 状态 |
 |---|---|---|---|---|---|
+| Codex | 07th 剧本行分类与同步 | — | t3/07th-script-semantics | 11-30 | 在做 |
 | Codex | Rust 宴剧本语义与阅读层行同步 | — | t3/utage-script-semantics | 11-30 | 在做 |
 | Codex | Naninovel 选项按钮的注音、翻译与清除 | — | t3/naninovel-choice-hooks | 11-30 | 等 CI |
 | Codex | 修复 Anki 复习与积压译文浏览器测试启动时序 | — | fix/anki-backlog-browser-readiness | 11-30 | 完成（PR #1563） |
