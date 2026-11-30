@@ -191,9 +191,15 @@ function combine(docs){const byName=new Map();for(const d of docs){if(!d.script)
  return out;}
 /* E452 a spoken line names its text id in the source comment ("> Ema: |#0101Adv31_Ema001|"); voices by text id play the
    AudioClip of that name (naninovel-voice.cjs namedClips) */
-function parse(buf){const text=Buffer.isBuffer(buf)?buf.toString('utf8'):String(buf),lines=[],zh=[],anchors=[],voices=[];
- for(const [id,b] of blocks(text)){anchors.push(id);if(!b.src.length)continue;lines.push(tidy(b.src.join('\n')));zh.push(tidy(b.dst.join('\n')));voices.push(b.voice||null);}
- return voices.some(Boolean)?{lines,anchors,zh,voices}:{lines,anchors,zh};}
+function parse(buf){const text=Buffer.isBuffer(buf)?buf.toString('utf8'):String(buf),lines=[],zh=[],anchors=[],voices=[],colorSpans={};
+ for(const [id,b] of blocks(text)){anchors.push(id);if(!b.src.length)continue;const raw=b.src.join('\n'),line=tidy(raw);
+  if(/<(?:colou?r\b|#)/i.test(raw)){
+   const rich=require('../../core/rich-text.cjs').richTextColors(raw);
+   const spans=require('../../core/source-color-spans.cjs').spansForLine(rich,line);
+   if(spans.length)colorSpans[lines.length]=spans;
+  }
+  lines.push(line);zh.push(tidy(b.dst.join('\n')));voices.push(b.voice||null);}
+ return {lines,anchors,zh,...(voices.some(Boolean)?{voices}:{}),...(Object.keys(colorSpans).length?{colorSpans}:{})};}
 function documents(file){return docsIn(file).filter(d=>d.script);}
 const sourcesOf=dir=>{const b=localizationBundles(dir);return b.length?b:assetFiles(dir);};
 const naninovel={
