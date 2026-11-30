@@ -28,7 +28,7 @@ test('the game detail guide clears after Japanese restoration and stays clear wh
   // Simulate only the native process query. File exchange, library writes and guide reads run normally.
   t.mock.method(childProcess, 'execFileSync', (file, args, options) => {
     if (path.basename(file) === 'GameProcess.exe' && args[0] === '--patch-check') return 'absent';
-    return execFileSync(file, args, options);
+    return execFileSync(file, args, { ...options, windowsHide: true });
   });
   const swap = require('../services/patch-swap.cjs');
   t.mock.method(require('../services/text-source-worker.cjs'), 'run', async () => ({ hasPairs: false }));
