@@ -49,6 +49,10 @@
   /* the line on screen: its first character (the live line of a page), else the translation when only Chinese is shown */
   const s=host.querySelector('.sentence-text:not(.megulit-old-line)'),tok=shown(s)?s.querySelector('.char-token')||s:null,cn=host.querySelector('.megulit-cn-output');
   const first=tok&&shown(tok)?tok:shown(cn)?cn:null,r=first?.getBoundingClientRect();if(!r||(!r.width&&!r.height)){el.style.visibility='hidden';return;}
+  // Utage paints the speaker's RGB on the dialogue glyphs after applying contrast and user settings.
+  const speakerInk=useSpeakerColors&&first===tok&&tok.hasAttribute('data-inline-color')&&
+   !document.body.matches('.megulit-inline-off,.megulit-readonly-hook')?getComputedStyle(tok).webkitTextFillColor:'';
+  el.style.setProperty('--megulit-gal-line-color',speakerInk);
   let top=r.top;if(first===tok)for(const n of s.querySelectorAll('rt,.char-token')){const q=n.getBoundingClientRect();if(q.height&&q.bottom<=r.bottom+1&&q.top<top&&q.top>=r.top-r.height*1.2)top=q.top;}
   const h=el.offsetHeight||0,y=Math.max(2,top-h-6),x=Math.max(2,r.left);el.style.left=Math.round(x)+'px';el.style.top=Math.round(y)+'px';el.style.visibility='';};
  const frame=f=>typeof requestAnimationFrame==='function'?requestAnimationFrame(f):setTimeout(f,16);
