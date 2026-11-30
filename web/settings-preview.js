@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+import {settingNumber} from './settings-autosave.js';
 /* Live previews in Settings (v1.1.5, user: "I change it and cannot see what it becomes").
    - 游戏中 → 文字与注音: a mock galgame dialogue box drawn with the reader's own style helpers (MeguLitGameStyle), so
      sizes, fonts, outline, gradient, furigana and spacing look as they will in game, scaled to the preview width.
@@ -51,7 +52,7 @@ const T={zh:{title:'实时预览',hint:'改动会立刻显示在这里，确认�
 function readValues(form,values){
  const v={...values};
  for(const el of form.elements){const k=el.name;if(!k||!(k in values))continue;
-  if(el.type==='checkbox')v[k]=el.checked;else if(el.type==='range'||el.type==='number')v[k]=Number(el.value);else if(el.type==='color')v[k]=el.dataset.empty==='true'&&!el.dataset.touched?values[k]:el.value;
+  if(el.type==='checkbox')v[k]=el.checked;else if(el.type==='range'||el.type==='number')v[k]=settingNumber(el);else if(el.type==='color')v[k]=el.dataset.empty==='true'&&!el.dataset.touched?values[k]:el.value;
    else v[k]=el.value;}
  return v;
 }
@@ -60,7 +61,7 @@ function readValues(form,values){
    a dark mass; draw the outline with drop-shadow filters instead, like the reader's gradient path */
 function gradientOutline(v){const c=hex(v.japaneseOutlineColor)||'#1a1010',w=Math.max(.5,Number(v.japaneseOutlineWidth)||0);if(!v.japaneseOutline)return v.shadow==='soft'?'drop-shadow(0 1px 2px #000c)':'none';
  return [[w,0],[-w,0],[0,w],[0,-w]].map(([x,y])=>`drop-shadow(${x}px ${y}px 0 ${c})`).join(' ');}
-function textPreview(box,s){
+function textPreview(box,s,readerLayout){
  const G=window.MeguLitGameStyle,d=G?.defaults||{},v={...d,...s};
  const k=Math.max(.4,Math.min(1.2,(box.clientWidth||900)/1000));
  const q=f=>String(f).replace(/"/g,"'"),jaFont=q(G?.japaneseFonts?.[v.japaneseFont]||"'Yu Mincho','MS Mincho',serif"),zhFont=q(G?.chineseFonts?.[v.chineseFont]||"'Microsoft YaHei',sans-serif");
@@ -70,7 +71,7 @@ function textPreview(box,s){
  const rd=box.dataset.read==='1',pre=rd?'readText':'text',grad=rd?v.readTextGradient:v.textGradient,color=rd?(hex(v.readTextColor)||hex(v.textColor)||'#fffaf2'):(hex(v.textColor)||'#fffaf2');
  const jaPaint=grad?`background:linear-gradient(180deg,${hex(v[pre+'GradientTop'])||'#fffaf2'} ${Number(v[pre+'GradientStart'])||0}%,${hex(v[pre+'GradientBottom'])||'#a8c8ff'});-webkit-background-clip:text;background-clip:text;color:transparent;`:`color:${color};`;
 
- const lh=G?.lineHeightFor?G.lineHeightFor(v,!!v.furigana):1.95+(Number(v.lineHeight)||0);
+ const lh=G?.lineHeightFor?G.lineHeightFor(v,!!v.furigana,readerLayout):1.95+(Number(v.lineHeight)||0);
  const chars=t=>[...t].map(c=>`<span class="sp-c">${esc(c)}</span>`).join('');
  const ja=SAMPLE.ja.map(([b,r])=>r&&v.furigana?`<ruby class="sp-c">${esc(b)}<rt style="font-size:${v.rubyScale}em;position:relative;left:${(Number(v.rubyOffsetX)||0)*k}px;top:${(Number(v.rubyOffsetY)||0)*k}px;text-shadow:${outline(v.rubyOutline,v.rubyOutlineColor,v.rubyOutlineWidth)}">${esc(r)}</rt></ruby>`:chars(b)).join('');
  const show=v.display||'bilingual',inline=show==='bilingual'&&v.translationInline;
@@ -103,7 +104,7 @@ function panelPreview(box,s,kind,locale){
  box.querySelector('.sp-stage').innerHTML=`<div class="sp-scene sp-scene-panel" style="background-image:${homeImage()}"><div class="sp-panel sp-${kind}" style="border-radius:${p('radius')}px;border:1px solid rgba(255,236,214,${(.05+border*.6).toFixed(3)});${glassStyle}">${pic}<div class="sp-tint" style="background:rgba(22,14,16,${alpha.toFixed(3)})"></div><div class="sp-body">${body}</div></div></div>`;
 }
 
-export function mountSettingsPreview({content,section,values,locale}){
+export function mountSettingsPreview({content,section,values,locale,readerLayout}){
  if(!['text','panels'].includes(section)||!values)return;
  const form=content.querySelector('#advanced-settings-form');if(!form)return;
  const t=T[locale]||T.zh,box=document.createElement('section');box.className='sp-preview';box.setAttribute('aria-label',t.title);
@@ -124,7 +125,7 @@ export function mountSettingsPreview({content,section,values,locale}){
   const natural=scene.offsetHeight,chrome=box.offsetHeight-stage.offsetHeight,z=Math.max(.45,Math.min(1,(Math.round(innerHeight*.32)-chrome)/natural));
   if(z<.995){scene.style.transformOrigin='50% 0';scene.style.transform='scale('+z.toFixed(3)+')';stage.style.height=Math.round(natural*z)+'px';}};
  let frame=0;const draw=()=>{cancelAnimationFrame(frame);frame=requestAnimationFrame(()=>{if(!box.isConnected)return;const v=readValues(form,values);if(section==='text')textPreview(box,
-  v);else panelPreview(box,v,activeKind(),locale);fit();});};
+  v,readerLayout);else panelPreview(box,v,activeKind(),locale);fit();});};
  const onResize=()=>{if(!box.isConnected){removeEventListener('resize',onResize);return;}pin();draw();};addEventListener('resize',onResize,{passive:true});requestAnimationFrame(pin);
  form.addEventListener('input',e=>{if(e.target.type==='color')e.target.dataset.touched='1';draw();});form.addEventListener('change',draw);
  form.querySelector('.settings-page-tabs')?.addEventListener('click',()=>setTimeout(draw,0));

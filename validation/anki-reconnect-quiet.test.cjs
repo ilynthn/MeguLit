@@ -3,7 +3,7 @@
 /* 2026-11-28 owner: 「加个手动重新连接的按钮啊 大哥 而且现在anki软件老是显示出来」.
    1. 复习 → 尚未连接 has 重新连接 Anki: it starts Anki in the background when it is not running, waits about 10 s for
       AnkiConnect, loads the review in that block, and otherwise says why (no Anki, no AnkiConnect, port taken, timeout).
-   2. Anki never jumps to the front: MeguLit spawns it hidden, keeps it hidden or puts it in the taskbar minimized without
+   2. Anki never jumps to the front: MeguLit spawns it hidden, keeps it hidden without
       activation, never shows or hides an Anki the user opened, and never spawns a second one while one is starting.
    Anki itself is never started here: every process, window and AnkiConnect call is a mock. */
 const test=require('node:test'),assert=require('node:assert/strict');
@@ -53,20 +53,20 @@ test('an Anki the user opened is never shown, raised, hidden or restarted',async
  assert.equal(await s.p.rehide(),0,'rehide only touches an Anki MeguLit started');assert.deepEqual(s.modes,[]);
 });
 
-test('an Anki MeguLit starts with 隐藏 off ends minimized without activation, never shown in front',async()=>{
+test('an Anki MeguLit starts with 隐藏 off stays hidden after the connection succeeds',async()=>{
  const r=rig({hidden:false,online:(t,run)=>run&&t>=2000});
  assert.deepEqual(await r.p.start({hide:false}),{running:true,started:true});
  assert.equal(r.spawns[0].windowsHide,true,'spawned hidden so it never flashes in front while loading');
- assert.equal(r.modes.at(-1),'mini');assert.ok(!r.modes.includes('show'));
+ assert.equal(r.modes.at(-1),'hideall');assert.ok(!r.modes.includes('show'));
  const h=rig({online:(t,run)=>run&&t>=2000});
  await h.p.start({hide:true});
  assert.ok(h.modes.includes('hideall')&&!h.modes.includes('mini')&&!h.modes.includes('show'),'hidden mode stays hidden');
  h.modes.length=0;await h.p.rehide();assert.deepEqual(h.modes,['hideall'],'MeguLit hides its own Anki again after a review action');
 });
 
-test('the window helper minimizes with SW_SHOWMINNOACTIVE; the in-game 启动 Anki and the installer go through AnkiProcess',()=>{
+test('the in-game 启动 Anki and the installer go through AnkiProcess',()=>{
  const src=fs.readFileSync(path.join(__dirname,'..','core','anki-process.cjs'),'utf8');
- assert.match(src,/else if\(mini\)\{ShowWindow\(h,7\)/,'mini = SW_SHOWMINNOACTIVE (7)');
+ assert.doesNotMatch(src,/this\.minimize\(/);
  const reader=fs.readFileSync(path.join(__dirname,'..','services','reader.cjs'),'utf8'),launch=reader.slice(reader.indexOf("action==='ankiLaunch'"),reader.indexOf("action==='ankiLaunch'")+600);
  assert.doesNotMatch(launch,/\.show\(\)|windowsHide:false|spawn\(/,'ankiLaunch neither shows Anki nor spawns it visibly');
  assert.match(launch,/ankiProcess\(\)/);
@@ -87,7 +87,7 @@ test('复习 tab: 重新连接 loads the review in place, or shows the reason',{
  await browser.send('Page.addScriptToEvaluateOnNewDocument',{source:`window.__ctrl={connected:false,reconnect:null,calls:[]};
   window.__MEGULIT_TEST_TRANSPORT__=async(c,a)=>{if(c!=='service')return {};const q=a?.request||{};__ctrl.calls.push(q.action);switch(q.action){
    case 'home':return {games:[],stats:{readingSeconds:0,words:0,lookups:0},preferences:{language:'zh',accent:'#ad1539'}};
-   case 'anki_status':return __ctrl.connected?{connected:true,decks:['Default'],defaultDeck:'Default'}:{connected:false,reason:'ANKI_OFFLINE'};
+   case 'anki_status':return __ctrl.connected?{connected:true,decks:['Default'],defaultDeck:'Default'}:{connected:false,reason:'ANKI_OFFLINE',canReveal:__ctrl.reconnect==='ANKI_RECONNECT_TIMEOUT'};
    case 'anki_reconnect':{const r=__ctrl.reconnect;if(r==='ok'){__ctrl.connected=true;return {connected:true};}throw Error(r);}
    case 'anki_current':return {done:true};case 'update_required_status':return null;
    case 'vocabulary':case 'unknown_words':case 'learning_activity':return [];default:return {};}};`});
@@ -108,6 +108,8 @@ test('复习 tab: 重新连接 loads the review in place, or shows the reason',{
   assert.equal(s.fix,code==='ANKI_PORT_TAKEN','the port fix is offered only when the port is taken');
   assert.ok(s.tabs>0&&s.sources,'only the Anki block changes; the page and its tabs stay');
  }
+ await browser.evaluate("document.querySelector('[data-reveal-anki]').click()");
+ await until("__ctrl.calls.includes('anki_open')",'explicitly reveal the offline window');
  await press('ok');
  await until("!!document.querySelector('#review-content .anki-hud,#review-content [data-start]')",'review loads after reconnecting');
  const ok=await seen();assert.ok(ok.decks&&ok.tabs>0&&ok.sources);

@@ -16,6 +16,26 @@ struct Journal {
 
 static JOURNAL: OnceLock<Mutex<Journal>> = OnceLock::new();
 
+// Tauri's Wry runtime logs native creation errors even when build() returns a window dispatcher.
+// Keep only the HRESULT. Runtime error text can contain paths and URLs.
+struct WebviewErrors;
+impl log::Log for WebviewErrors {
+    fn enabled(&self, meta: &log::Metadata<'_>) -> bool {
+        meta.level() == log::Level::Error && meta.target().starts_with("tauri_runtime_wry")
+    }
+    fn log(&self, record: &log::Record<'_>) {
+        if !self.enabled(record.metadata()) { return; }
+        let message = record.args().to_string();
+        if !message.starts_with("failed to create webview") { return; }
+        let code = message.split("0x").skip(1).find_map(|tail| {
+            let hex = tail.get(..8)?;
+            u32::from_str_radix(hex, 16).ok()
+        });
+        write_detail("~webview-create-failed", &code.map(|n| format!("0x{n:08X}")).unwrap_or_else(|| "unknown".into()));
+    }
+    fn flush(&self) {}
+}
+
 fn session_file(path: &Path) -> bool {
     if path.extension().and_then(|ext| ext.to_str()) != Some("log") {
         return false;
@@ -36,6 +56,7 @@ pub fn begin(root: &Path) {
     let Ok(file) = fs::OpenOptions::new().create_new(true).append(true)
         .open(dir.join(format!("{session}.log"))) else { return };
     let _ = JOURNAL.set(Mutex::new(Journal { file, counts: HashMap::new(), start: Instant::now() }));
+    if log::set_logger(&WebviewErrors).is_ok() { log::set_max_level(log::LevelFilter::Error); }
     std::env::set_var("MEGULIT_YUI_SESSION", session);
     /* the service and its game bridges append their own stages to the same file (core/yui-journal.cjs); append mode keeps both */
     std::env::set_var("MEGULIT_YUI_DIR", &dir);
@@ -120,6 +141,10 @@ pub fn yui_detail(window: tauri::WebviewWindow, stage: String, detail: String) {
         .filter(|c| !c.is_control())
         .take(240)
         .collect();
+    write_detail(stage, &clean);
+}
+
+pub fn write_detail(stage: &'static str, clean: &str) {
     let Some(lock) = JOURNAL.get() else { return };
     let Ok(mut journal) = lock.lock() else { return };
     let count = journal.counts.entry(stage).or_default();
@@ -129,4 +154,33 @@ pub fn yui_detail(window: tauri::WebviewWindow, stage: String, detail: String) {
     *count += 1;
     let ms = journal.start.elapsed().as_millis();
     let _ = writeln!(journal.file, "{ms} {stage} {clean}");
+}
+
+#[cfg(windows)]
+pub fn watch_webview(home: &tauri::WebviewWindow) {
+    use webview2_com::{NavigationCompletedEventHandler, ProcessFailedEventHandler};
+    let _ = home.with_webview(|webview| unsafe {
+        let Ok(view) = webview.controller().CoreWebView2() else { return };
+        let mut token = 0;
+        let _ = view.add_NavigationCompleted(&NavigationCompletedEventHandler::create(Box::new(|_, args| {
+            if let Some(args) = args {
+                let mut success = Default::default();
+                args.IsSuccess(&mut success)?;
+                if !success.as_bool() {
+                    let mut status = Default::default();
+                    args.WebErrorStatus(&mut status)?;
+                    write_detail("~navigation-failed", &status.0.to_string());
+                }
+            }
+            Ok(())
+        })), &mut token);
+        let _ = view.add_ProcessFailed(&ProcessFailedEventHandler::create(Box::new(|_, args| {
+            if let Some(args) = args {
+                let mut kind = Default::default();
+                args.ProcessFailedKind(&mut kind)?;
+                write_detail("~webview-process-failed", &kind.0.to_string());
+            }
+            Ok(())
+        })), &mut token);
+    });
 }

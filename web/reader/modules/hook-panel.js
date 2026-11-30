@@ -42,7 +42,14 @@
   document.body.appendChild(n);
   const close=()=>{n.style.opacity='0';setTimeout(()=>n.remove(),650);};n.addEventListener('click',e=>{e.stopPropagation();close();},{capture:true});setTimeout(close,
    8000);}
- const previous=b.galStatus;b.galStatus=m=>{previous(m);state={...state,...m};/* E416: the reader knows when the hook can only read (the game's text stays visible); fallbacks key off this class only */if('hookEmbedUnsupported' in m||'hookProfile' in m)document.body.classList.toggle('megulit-readonly-hook',
+ function permissionText(){
+  const notice=state.hookPermissionNotice;
+  return notice?.[document.documentElement.lang?.slice(0,2)]||notice?.zh||'';
+ }
+ const previous=b.galStatus;b.galStatus=m=>{previous(m);state={...state,...m};
+  if(m.type==='gameClosed')state.hookPermissionNotice=null;
+  b.permissionCardStatus?.(m,state);
+  /* E416: the reader knows when the hook can only read (the game's text stays visible); fallbacks key off this class only */if('hookEmbedUnsupported' in m||'hookProfile' in m)document.body.classList.toggle('megulit-readonly-hook',
   state.hookEmbedUnsupported===true&&state.hookProfile!=='off');if(m.sourceChinese===true)chineseNotice();else if(m.sourceChinese===false)document.querySelector('.megulit-chinese-notice')?.remove();if(m.sourceForeign===true)chineseNotice('foreign');else if(m.sourceForeign===false)document.querySelector('.megulit-chinese-notice.is-foreign')?.remove();
   if(Number.isFinite(m.sharedAdaptation)&&m.sharedAdaptation>0)sharedNotice(m.sharedAdaptation);if(m.hookEmbedUnsupported===true)captionFeedback();else if(m.hookEmbedUnsupported===false)document.querySelector('.megulit-embed-feedback')?.remove();
   if(m.hookProfile)b.restoreGalSettings?.({hookProfile:m.hookProfile,maskMode:m.hookAutoOcr?'local':'hook',bindEnabled:true});for(const p of panels)if(p.isConnected)paint(p);
@@ -63,6 +70,7 @@
   disabled:['Hook 已停止，请先开启读取','Text capture is stopped. Start it first.','テキスト取得が停止しています。先に開始してください'],
  };
  b.hookReselectText=()=>{
+  if(state.hookPermissionNotice)return permissionText();
   const phase=state.hookReselectState==='waiting'&&state.processAttached===false?'connecting':state.hookReselectState;
   return streamProbeMessages[phase]?.[({en:1,ja:2})[document.documentElement.lang?.slice(0,2)]||0]||'';
  };
