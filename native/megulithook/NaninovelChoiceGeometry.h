@@ -46,29 +46,59 @@ static void *Property(void *self,const char *name,int argc=0,void **args=nullptr
 }
 template<class T> static T Value(void *boxed){return boxed?*static_cast<T*>(api.unbox(boxed)):T{};}
 
-struct Button {std::wstring text,signature;bool located=false;};
-struct Panel {uintptr_t handle=0;bool visible=true;std::map<std::wstring,Button> buttons;};
+struct Vec4 {float x,y,z,w;};
+struct Layout {
+  float buttonMatrix[16],textMatrix[16];
+  Rect bounds,textBounds;
+  bool active;
+  bool operator==(const Layout &o) const {
+    return active==o.active && !memcmp(buttonMatrix,o.buttonMatrix,sizeof buttonMatrix)
+      && !memcmp(textMatrix,o.textMatrix,sizeof textMatrix) && !memcmp(&bounds,&o.bounds,sizeof bounds)
+      && !memcmp(&textBounds,&o.textBounds,sizeof textBounds);
+  }
+};
+struct Button {
+  std::wstring text,signature;
+  uintptr_t button=0,label=0;
+  Layout layout{};
+  void forget(){
+    if(button)meta.release(button);
+    if(label)meta.release(label);
+    button=label=0;
+  }
+};
+struct Panel {
+  uintptr_t handle=0;
+  bool visible=true,dirty=true;
+  int width=0,height=0,childCount=-1;
+  std::map<std::wstring,Button> buttons;
+};
 static std::map<void*,Panel> panels; // All panel events and canvas callbacks run on the Unity UI thread.
 static bool enabled;
-static ULONGLONG nextSample;
 static void Added(void *self,const std::wstring &id,const std::wstring &text){
   if(!enabled)return;
   auto &p=panels[self];
   if(!p.handle)p.handle=meta.weak(self,false);
-  p.buttons[id]={text,{}};nextSample=0;
+  auto &entry=p.buttons[id];
+  if(entry.text==text)return;
+  entry.forget();entry={text,{}};p.dirty=true;
 }
 static void Removed(void *self,const std::wstring &id){
   auto it=panels.find(self);
   if(it==panels.end())return;
-  it->second.buttons.erase(id);
-  if(id.empty()||it->second.buttons.empty()){meta.release(it->second.handle);panels.erase(it);}
+  auto &p=it->second;
+  auto b=p.buttons.find(id);
+  if(b!=p.buttons.end()){b->second.forget();p.buttons.erase(b);p.dirty=true;}
+  if(id.empty()||p.buttons.empty()){
+    for(auto &entry:p.buttons)entry.second.forget();
+    meta.release(p.handle);panels.erase(it);
+  }
 }
 static void Visible(void *self,bool visible){
   auto it=panels.find(self);
-  if(it==panels.end())return;
-  it->second.visible=visible;
+  if(it==panels.end()||it->second.visible==visible)return;
+  it->second.visible=visible;it->second.dirty=true;
   for(auto &entry:it->second.buttons)entry.second.signature.clear();
-  nextSample=0;
 }
 static std::vector<void*> Children(void *object,void *type){
   std::vector<void*> result;
@@ -80,7 +110,6 @@ static std::vector<void*> Children(void *object,void *type){
   }
   return result;
 }
-struct Vec4 {float x,y,z,w;};
 struct Matrix {
   float m[16]; // Unity Matrix4x4 is column-major.
   Vec4 apply(Vec4 p) const {
@@ -154,29 +183,62 @@ static bool Report(void *panel,const std::wstring &id,Button &entry,void *button
   entry.signature=signature;
   return true;
 }
+static Layout Placement(void *button,void *label){
+  void *rt=Property(button,"get_transform"),*text=Property(label,"get_rectTransform");
+  Layout layout{};
+  auto bm=Value<Matrix>(Property(rt,"get_localToWorldMatrix"));
+  auto tm=Value<Matrix>(Property(text,"get_localToWorldMatrix"));
+  memcpy(layout.buttonMatrix,bm.m,sizeof bm.m);memcpy(layout.textMatrix,tm.m,sizeof tm.m);
+  layout.bounds=Value<Rect>(Property(rt,"get_rect"));
+  layout.textBounds=Value<Rect>(Property(text,"get_rect"));
+  layout.active=Value<bool>(Property(label,"get_isActiveAndEnabled"));
+  return layout;
+}
 static void Render(hook_context *,HookParam *,TextBuffer *,uintptr_t *){
-  if(panels.empty()||GetTickCount64()<nextSample)return;
-  nextSample=GetTickCount64()+80;
+  if(panels.empty())return;
+  // Unity invokes this for every canvas render. Sample only transform values
+  // on the existing cadence. A stationary panel never walks children or glyphs.
+  static ULONGLONG nextCheck;
+  auto now=GetTickCount64();if(now<nextCheck)return;
+  nextCheck=now+80;
   int sw=Value<int>(Call(screenWidth,nullptr)),sh=Value<int>(Call(screenHeight,nullptr));
   if(sw<=0||sh<=0)return;
   for(auto it=panels.begin();it!=panels.end();){
-    auto &p=it->second;void *self=meta.target(p.handle);
-    if(!self){meta.release(p.handle);it=panels.erase(it);continue;}
-    ++it;
+    auto &p=it->second;void *self=meta.target(p.handle);auto key=(it++)->first;
+    if(!self){Removed(key,{});continue;}
     if(!p.visible)continue;
-    for(auto &entry:p.buttons)entry.second.located=false;
-    for(void *button:Children(self,buttonType)){
-      void *state=Call(stateGetter,button);
-      if(!state)continue;
-      auto id=Field(Call(idGetter,api.unbox(state)),80);
-      auto entry=p.buttons.find(id);
-      if(entry==p.buttons.end())continue;
-      for(void *label:Children(button,textType))
-        if(Report(self,id,entry->second,button,label,sw,sh)){entry->second.located=true;break;}
+    int n=Value<int>(Property(Property(self,"get_transform"),"get_childCount"));
+    bool discover=p.dirty||p.childCount!=n;
+    bool resized=p.width!=sw||p.height!=sh;
+    p.width=sw;p.height=sh;p.childCount=n;p.dirty=false;
+    if(discover){
+      for(auto &item:p.buttons)item.second.forget();
+      for(void *button:Children(self,buttonType)){
+        void *state=Call(stateGetter,button);
+        if(!state)continue;
+        auto id=Field(Call(idGetter,api.unbox(state)),80);
+        auto item=p.buttons.find(id);
+        if(item==p.buttons.end())continue;
+        for(void *label:Children(button,textType)){
+          if(Field(Property(label,"get_text"),320)!=item->second.text)continue;
+          item->second.button=meta.weak(button,false);item->second.label=meta.weak(label,false);break;
+        }
+      }
     }
-    for(auto &entry:p.buttons)if(!entry.second.located&&!entry.second.signature.empty()){
-      entry.second.signature.clear();
-      Msg::Log(L"ToMe_NANICHOICE lost\t%p\t%ls",self,entry.first.c_str());
+    for(auto &item:p.buttons){
+      auto &entry=item.second;
+      void *button=entry.button?meta.target(entry.button):nullptr;
+      void *label=entry.label?meta.target(entry.label):nullptr;
+      if(button&&label){
+        auto layout=Placement(button,label);
+        if(!discover&&!resized&&layout==entry.layout)continue;
+        entry.layout=layout;
+        if(layout.active&&Report(self,item.first,entry,button,label,sw,sh))continue;
+      }
+      if(!entry.signature.empty()){
+        entry.signature.clear();
+        Msg::Log(L"ToMe_NANICHOICE lost\t%p\t%ls",self,item.first.c_str());
+      }
     }
   }
 }
