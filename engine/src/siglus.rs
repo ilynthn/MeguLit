@@ -110,6 +110,9 @@ impl Page {
             self.line.kind=Some(if self.line.speaker.is_some() || self.line.text.starts_with(['「','『']) {
                 Kind::Dialogue
             } else {Kind::Narration});
+            if let Some(name)=&self.line.speaker {
+                self.line.aliases.push(format!("【{name}】{}",self.line.text));
+            }
             script.lines.push(std::mem::take(&mut self.line));
         }
         *self=Self::default();
@@ -180,11 +183,11 @@ fn parse_scene(name:String,scene:&Scene,settings:&Settings,colors:&HashMap<i32,S
                     }
                     18|90|91 => if let Some((INT,v))=value {page.line.voice=Some(v.to_string());},
                     19|76|77|100..=102 => {
+                        page.finish(&mut script);
                         let flag=word(code,call.end)?;
-                        if let Some((n,_))=scene.source_line(flag) {
-                            page.finish(&mut script);
+                        if let Some(options)=scene.source_line(flag).and_then(|(n,_)| options(&call,scene,n)) {
                             script.choices.push(Choice{id:format!("{}#{flag}@{p}/choices",script.name),
-                                after:script.lines.len() as i64-1,options:options(&call,scene,n)?});
+                                after:script.lines.len() as i64-1,options});
                         }
                     }
                     _=>{}
@@ -195,7 +198,10 @@ fn parse_scene(name:String,scene:&Scene,settings:&Settings,colors:&HashMap<i32,S
         if code[p]==2 && word(code,p+1)==Some(STR) {
             match (code.get(p+9),natural(code,p+5)) {
                 (Some(50),Some(id)) if scene.names.contains(&id) && id<scene.strings.len() => {
+                    // KOE may precede the name on a page whose text has not started.
+                    let pending_voice=if page.len==0 {page.line.voice.take()} else {None};
                     page.finish(&mut script);
+                    page.line.voice=pending_voice;
                     let tag=scene.strings.get(id)?;
                     let shown=settings.names.get(tag).unwrap_or(tag);
                     if !shown.is_empty() && !shown.contains(['％','%']) {page.line.speaker=Some(shown.clone());}
