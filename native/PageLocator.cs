@@ -118,7 +118,7 @@ public sealed class PageLocator : IDisposable {
    if(Engine==null)return false;
    RECT r;if(!GetClientRect(target,out r)||r.Right<64||r.Bottom<64)return false;
    using(var image=new Bitmap(r.Right,r.Bottom,PixelFormat.Format24bppRgb)){
-    if(!GameCapture.BltOnly(target,image))return false;
+    if(!EvidenceCapture.Read(target,image))return false;
     List<Row> rows;
     if(MenuColumn=="left"||MenuColumn=="right"){
      int x=MenuColumn=="left"?0:r.Right/2;
@@ -141,7 +141,7 @@ public sealed class PageLocator : IDisposable {
     else Report(found,rows,text,r.Right,r.Bottom);
     return true;
    }
-  },group:MenuSlot==null?null:new CaptureSchedule.FrameGroup(MenuEpoch,1));
+  },current:()=>!Stale(serial),group:MenuSlot==null?null:new CaptureSchedule.FrameGroup(MenuEpoch,1),retryCurrent:true);
  }
  readonly HashSet<int> ParagraphIds = new HashSet<int>();
  void HideParagraph(int index) {
@@ -280,7 +280,7 @@ public sealed class PageLocator : IDisposable {
     int dates,others;bool dialogSeen;string active;lock(Gate)active=ArtActive;
     using(var image=new Bitmap(w,h,PixelFormat.Format24bppRgb)){
      if(Disposed||serial!=ScanSerial)return true;
-     if(!GameCapture.BltOnly(target, image))throw new OperationCanceledException("BitBlt unavailable");
+     if(!EvidenceCapture.Read(target,image))return false;
      OwnCover.Paint(image, OwnCover.Parts(target, w, h, OwnPids));
      List<Row> rows; lock (OcrLock) rows = Read(image, w, h);
      /* 2026-11-26 save / load screens: two or more rows that carry a date (the slots' save times) */
@@ -309,7 +309,7 @@ public sealed class PageLocator : IDisposable {
      ScanReconcile(groups,foreignGroups,w,h);
     }
     return true;
-   });}catch(Exception e){Emit(new{type="pageLocateStatus",status="art scan error "+e.Message});}
+   },current:()=>!Disposed&&serial==ScanSerial,retryCurrent:true);}catch(Exception e){Emit(new{type="pageLocateStatus",status="art scan error "+e.Message});}
   }){IsBackground=true,Priority=ThreadPriority.BelowNormal,Name="MeguLit page art"}.Start();
  }
  /* Groups the Japanese OCR read with almost no kana (Chinese drawn by a localized build, read by the Japanese OCR as kanji
@@ -555,7 +555,7 @@ public sealed class PageLocator : IDisposable {
   int serial = Interlocked.Increment(ref ChoiceSerial);
   new Thread(delegate(){
    Thread.Sleep(350);if(serial!=ChoiceSerial||Disposed)return;
-   try{CaptureSchedule.For(target).Run(CaptureSchedule.Use.Choices,()=>LocateChoices(target,options,serial,loose));}
+   try{CaptureSchedule.For(target).Run(CaptureSchedule.Use.Choices,()=>LocateChoices(target,options,serial,loose),current:()=>!Disposed&&serial==ChoiceSerial,retryCurrent:true);}
    catch(Exception e){Emit(new{type="pageLocateStatus",status="choice error "+e.Message});}
   }){IsBackground=true,Priority=ThreadPriority.BelowNormal,Name="MeguLit choices"}.Start();
  }
@@ -676,7 +676,7 @@ public sealed class PageLocator : IDisposable {
    int w = rect.Right, h = rect.Bottom;
    List<Row> rows;
    using (var image = new Bitmap(w, h, PixelFormat.Format24bppRgb)) {
-    if (!GameCapture.BltOnly(target, image)) return false;
+    if (!GameCapture.ScheduledBlt(target, image)) return false;
     lock (OcrLock) rows = Read(image, w, h);
     /* 2026-11-13 (ファタモルガーナの館: the whole picture read as no text at all, its ornate frame and portrait spoil the page
        layout; a band across the options reads them): when an option is not on the rows, the picture is read again in
