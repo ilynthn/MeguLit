@@ -96,7 +96,7 @@ test('detail card localizes both Chinese settings lists while preserving English
   return ['first-player.js','seed-receipt.js','profile-summary.js'].includes(name)?route.fulfill({contentType:'text/javascript',body:fs.readFileSync(path.join(root,'web',name),'utf8')}):route.fulfill({contentType:'text/html',body:'<main class="main"><div class="detail-tabs"></div><div class="detail-main"><div id="host"></div></div></main>'});
  });
  const applied={'source.ocrDialogue':false,'source.uiTextRoute':'naninovel','draw.embed':true,'draw.embedTranslation':false,'placement.lineOffsetY':0,'lang.ja.annotation':'ruby','choice.filters':['^<br>$','^0$'],'choice.pageFrames':[]};
- const retained={'page.presentation':'adv','calibrate.hideMethod':'read','page.flowPage':null,'page.probeDialogRecovery':true};
+ const retained={'page.presentation':'adv','calibrate.hideMethod':'read','page.flowPage':null,'page.probeDialogRecovery':true,'hide.currentLineRenderer':true};
  const payload={state:'applied',application:{layers:[{layer:'seed-skeleton',revision:4,keys:Object.keys(applied)}],personal:Object.keys(retained),values:{...applied,...retained}}};
  for(const locale of ['zh','en','ja']){
   await page.goto('http://megulit.test/');
@@ -112,7 +112,7 @@ test('detail card localizes both Chinese settings lists while preserving English
   if(locale==='zh'){
    assert.deepEqual(rows,[
     '本次应用 · 内置 Seed 基础适配 · 修订版 4 · 将 OCR 识别的文字用作台词：关闭；只读界面文本来源：Naninovel 引擎；游戏内嵌原文与注音：开启；游戏内嵌译文：关闭；原文行垂直偏移（像素）：0；日语注音方式：假名注音；选项过滤规则：2 项（「^<br>$」、「^0$」）；选项页面边框图匹配规则：0 项',
-    '保留的本机设置 · 正文排版：对话框式（ADV）；校准隐藏方式：保留原文的阅读模式；流式页面排版：默认；输入后检查游戏对话框是否重新出现：开启',
+    '保留的本机设置 · 正文排版：对话框式（ADV）；校准隐藏方式：保留原文的阅读模式；流式页面排版：默认；输入后检查游戏对话框是否重新出现：开启；用 Alt+H 切换当前台词的显示方式（游戏或 MeguLit 字幕）：开启',
    ]);
    assert.equal(await card.locator('br').count(),0);
    if(process.env.MEGULIT_PROFILE_SUMMARY_SCREENSHOT)await card.screenshot({path:process.env.MEGULIT_PROFILE_SUMMARY_SCREENSHOT});
@@ -120,7 +120,7 @@ test('detail card localizes both Chinese settings lists while preserving English
    const [current,local]=locale==='en'?['Applied this session','Retained local settings']:['今回適用','保持したローカル設定'];
    assert.deepEqual(rows,[
     current+' · seed-skeleton rev 4 · '+(locale==='ja'?'OCRで認識した文字を台詞として使用':'Use OCR text as dialogue')+' = false, '+(locale==='ja'?'読み取り専用の画面テキストの取得元':'Read-only UI text source')+' = Naninovel, draw.embed = true, draw.embedTranslation = false, placement.lineOffsetY = 0, lang.ja.annotation = ruby, choice.filters, choice.pageFrames',
-    local+' · page.presentation = adv, calibrate.hideMethod = read, page.flowPage, '+(locale==='ja'?'入力後に会話ウィンドウの再表示を確認':'Check whether the dialogue box reappears after input')+' = true',
+    local+' · page.presentation = adv, calibrate.hideMethod = read, page.flowPage, '+(locale==='ja'?'入力後に会話ウィンドウの再表示を確認':'Check whether the dialogue box reappears after input')+' = true, '+(locale==='ja'?'Alt+H で現在の台詞の表示先を切り替える（ゲーム／MeguLit 字幕）':'Switch the current line between the game and MeguLit subtitles with Alt+H')+' = true',
    ]);
   }
  }

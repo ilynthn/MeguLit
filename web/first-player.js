@@ -46,6 +46,7 @@ export function mountFirstPlayer({host,id,api,locale,esc,isCurrent=()=>true,plac
    }
    if(key==='page.probeDialogRecovery')key=locale==='ja'?'入力後に会話ウィンドウの再表示を確認':'Check whether the dialogue box reappears after input';
    if(key==='source.inlineColors')key=locale==='ja'?'台詞内の文字色を同期':'Sync colours within dialogue';
+   if(key==='hide.currentLineRenderer')key=locale==='ja'?'Alt+H で現在の台詞の表示先を切り替える（ゲーム／MeguLit 字幕）':'Switch the current line between the game and MeguLit subtitles with Alt+H';
    return typeof value==='boolean'||typeof value==='number'||typeof value==='string'?key+' = '+value:key;
   }).join(chinese?'；':', ')||labels[2];
   const applied=application?application.layers.map(x=>'<p>'+esc(labels[0])+' · '+
