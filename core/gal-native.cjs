@@ -33,6 +33,12 @@ class GalNative {
     };
     this.preferences = this.read();this.state.hookProfile=this.preferences.hookProfile;
     this.hooks=new HookNative(layout,message=>this.hookEvent(message));/* Text architecture ②: setting textRenderer=compositor draws the game's text in a captured frame (core/compositor-host.cjs) */this.compositor=new(require('./compositor-host.cjs').CompositorHost)({root:require('node:path').dirname(layout.native||''),onEvent:m=>{if(m?.type==='compositorState'&&m.state==='gameClosed'){this.rebindProcess(true);return;}if(m?.type==='compositorConv'){this.hooks.send?.({type:'glyphConv',ok:m.ok===true});this.hooks.trace?.('conv source '+(m.ok?'confirmed':'rejected')+' by the compositor');return;}this.onEvent(m);}});/* overlay placement (2026-11-14): the reader draws the text at the sources' character boxes */this.placement=new(require('./overlay-placement.cjs').OverlayPlacement)({hidden:l=>{if(this.hooks){this.hooks.onHiddenChoices??=items=>this.placement?.hiddenChoices?.(items);this.hooks.placedHidden?.(l.text,l);}},replaced:()=>this.hooks?.originalReplaced?.()===true,blanking:()=>this.hooks?.glyphBlanking?.()===true,skipping:()=>this.hooks?.drawSkipping?.()===true,root:require('node:path').dirname(layout.native||''),trace:t=>this.hooks?.trace?.(t),send:m=>{/* names and choices are drawn by the overlay too: glyph-dots extra lines (blank + boxes) while placement is on */if(m.type==='textPlaceMode'&&!m.on)this.locateHost?.stop();if(m.type==='textPlaceMode')try{this.hooks.setGlyphExtras?.(m.on?{names:true}:{names:false,choices:[]});}catch{}if(m.type==='placeChoiceBoxes'){if(m.items.length)this.hooks.choiceBoxes?.(m);else if(!this.hooks.state.hookChoices?.scriptGroup)this.hooks.notify?.({hookChoices:null});return;}this.onEvent(m);}});/* GetGlyphOutline engines: their text position learned from glyph-dots' locating marks (core/glyph-locate-host.cjs) */{const {GlyphLocateHost}=require('./glyph-locate-host.cjs');let exePid=0,exe='';this.locateHost=new GlyphLocateHost({root:require('node:path').dirname(layout.native||''),hooks:this.hooks,frame:()=>this.rawFrame(),trace:t=>this.hooks.trace?.(t),exe:()=>{const pid=Number(this.state.gameProcessId)||0;if(pid!==exePid){exePid=pid;exe='';if(pid)require('./game-fonts.cjs').exePath(pid).then(p=>{if(exePid===pid)exe=String(p||'');}).catch(()=>{});}return exe;}});this.placement.locator=(t,n)=>this.locateHost.layout(t,n);}this.hooks.captureBurst=active=>this.visualEvent({hookSourcePreview:active});this.hooks.ownTextFn=()=>!!this.placement?.wanted(this.preferences);this.hooks.compositedFn=()=>!!this.compositor?.wanted(this.preferences);this.hooks.choiceReaderAllowed=()=>this.state.bound&&this.preferences?.choiceOverlay!==false&&!this.compositor?.cc;
+    this.hooks.menuVisibility=open=>{
+      this.visualEvent({naninovelMenuOpen:open});
+      this.send({type:'menuVisibility',open});
+      this.onEvent({type:'artText',menuOpen:open});
+    };
+    this.hooks.locateMenu=(slot,text,column)=>this.send({type:'menuLocate',slot,text,column});
     this.hooks.locateChoices=(options,scriptGroup)=>{
       const identity=JSON.stringify(options);
       if(identity!==this.captureChoices){
@@ -87,6 +93,7 @@ class GalNative {
       if(message.type==='artScreen'){this.hooks.artScreen?.(message);return;}
       /* 2026-11-19 (素晴らしき日々: the opening quotes are pictures) what the art scan reads becomes a read-only line of the reader (hook-native ocrLine); drawing it over the picture stays with 文字图片翻译 (artText) */
       if(message.type==='artText'&&!this.state.gameProcessId)return;
+      if(message.type==='artText'&&message.source==='engine'&&message.role==='menu'){this.onEvent(message);return;}
       if(message.type==='artText'&&this.hooks.sayaOcrGroup(message))return;
       if(message.type==='artText'){if(this.preferences?.artText===true&&message.once!==true)this.onEvent(message);this.hooks.ocrLine(message);return;}
       if(message.type==='markerTarget'){this.hooks.markerTarget(message);this.onEvent({type:'markerDebug',markerDebug:message.active?`found at ${message.x},${message.y} ${message.width}x${message.height} in ${message.clientWidth}x${message.clientHeight}`:'not active'});return;}
@@ -162,7 +169,10 @@ class GalNative {
      away while its process lives on, bind that process again every 1.5 s for 20 s so its next main window is taken. Also
      called when the compositor sees its window close (the reader may still report the old window as bound). */
   rebindProcess(force=false){if(this.rebinding||this.stopped)return;const pid=Number(this.state.gameProcessId),hwnd=String(this.state.gameHwnd||'');let alive=false;try{process.kill(pid,0);alive=pid>0;}catch{}if(!alive)return;this.rebinding=true;let n=0;const again=()=>{if(this.stopped||++n>13||(this.state.bound===true&&(!force||String(this.state.gameHwnd||'')!==hwnd))){this.rebinding=false;return;}try{process.kill(pid,0);}catch{this.rebinding=false;return;}this.send({type:'bindProcess',pid:String(pid)});setTimeout(again,1500).unref?.();};setTimeout(again,800).unref?.();}
-  notify(message) { if(this.stopped)return;const oldBound=this.state.bound,oldCover=this.state.coverEnabled,oldIdentity=this.state.gameStarted;this.state = { ...this.state, ...message };/* Launcher-style games (a settings window first, then the game window in the same process): when the bound window goes away while its process lives on, bind that process again for up to 20 s so its next main window is taken */if(oldBound===true&&message.bound===false)this.rebindProcess();if(message.gameStarted&&oldIdentity&&message.gameStarted!==oldIdentity){this.controller.baseline=false;this.controller.seq++;this.controller.stage='waiting';this.hooks.preflight=!['read','off'].includes(this.preferences.hookProfile)&&(this.preferences.hookFast===false||this.preferences.autoGameStyle!==false);this.send({type:'hookVerifyCancel'});if(this.preferences.hookAutoStart&&!this.preferences.hookHide){this.preferences={...this.preferences,hookHide:true};this.state={...this.state,hookHide:true};}}
+  notify(message) { if(this.stopped)return;
+    const resized=message.type==='layout'&&message.clientWidth>0&&message.clientHeight>0&&
+      (message.clientWidth!==this.state.clientWidth||message.clientHeight!==this.state.clientHeight);
+    const oldBound=this.state.bound,oldCover=this.state.coverEnabled,oldIdentity=this.state.gameStarted;this.state = { ...this.state, ...message };/* Launcher-style games (a settings window first, then the game window in the same process): when the bound window goes away while its process lives on, bind that process again for up to 20 s so its next main window is taken */if(oldBound===true&&message.bound===false)this.rebindProcess();if(message.gameStarted&&oldIdentity&&message.gameStarted!==oldIdentity){this.controller.baseline=false;this.controller.seq++;this.controller.stage='waiting';this.hooks.preflight=!['read','off'].includes(this.preferences.hookProfile)&&(this.preferences.hookFast===false||this.preferences.autoGameStyle!==false);this.send({type:'hookVerifyCancel'});if(this.preferences.hookAutoStart&&!this.preferences.hookHide){this.preferences={...this.preferences,hookHide:true};this.state={...this.state,hookHide:true};}}
     // The bound event carries the executable hash. Restore a confirmed style before the bridge selects its initial route.
     const savedKey = message.bound === true && typeof message.gameStyleKey === 'string' && message.gameStyleKey.toLowerCase();
     if (savedKey && !this.controller.styleCalibration && this.preferences.hookFast !== false &&
@@ -173,6 +183,10 @@ class GalNative {
     this.hooks.configure(prefs,this.state);
     this.compositor?.configure(prefs,this.state);
     this.placement?.configure(prefs,this.state);
+    if(resized&&this.state.bound&&this.hooks.choiceOptions?.length&&!this.state.hookChoices?.buttonGeometry){
+      this.captureChoices=null;
+      this.hooks.locateChoices(this.hooks.choiceOptions,!!this.state.hookChoices?.scriptGroup);
+    }
     if(message.type==='layout'&&message.clientWidth&&message.clientHeight)this.styleSync.resize(message.clientWidth,message.clientHeight); this.onEvent(message);if((typeof message.bound==='boolean'&&oldBound!==message.bound)||(typeof message.coverEnabled==='boolean'&&oldCover!==message.coverEnabled)){this.controller.modeChanged();this.controller.apply();} }
   // Anki: the game's own sound and picture. Lines are remembered with the time they arrived; a card's sentence is cut
   // from its line's start to the next line's start (or now) out of the bridge's in-memory recording of the game.
@@ -224,6 +238,15 @@ class GalNative {
       if(this.controller)this.controller.lastVisualLine=null;
       this.lastCaptureLine=null;boundary=m.bound===true;
     }
+    if(m.bound===false||m.type==='bound')this.choicePanelVisible=false;
+    if(Object.hasOwn(m,'hookChoices')){
+      const visible=!!m.hookChoices?.items?.length;
+      if(visible!==!!this.choicePanelVisible){
+        this.choicePanelVisible=visible;
+        this.send({type:'choicePanel',visible});
+        if(!visible)this.captureChoices=null;
+      }
+    }
     const flags=this.visualFlags||(this.visualFlags={});
     if(m.type==='readerInput'){
       if(typeof m.skipHeld==='boolean')flags.skip=m.skipHeld;
@@ -248,9 +271,10 @@ class GalNative {
       boundary=key!==this.visualPage;
       this.visualPage=key;
     }
+    if(typeof m.naninovelMenuOpen==='boolean')flags.fullscreenMenu=m.naninovelMenuOpen;
     const paused=Object.values(flags).some(Boolean);
-    const skip=!!(flags.skip||flags.burst||flags.dialogScene);
-    const hiddenBox=!skip&&!!(flags.hookDialog||flags.dialogBox);
+    const skip=!!(flags.skip||flags.burst||(flags.dialogScene&&!flags.fullscreenMenu));
+    const hiddenBox=!skip&&!!(flags.hookDialog||flags.dialogBox||flags.fullscreenMenu);
     if(paused!==!!this.visualPaused||skip!==!!this.visualSkip||hiddenBox!==!!this.visualHiddenBox){
       this.visualHiddenBox=hiddenBox;
       this.visualSkip=skip;
