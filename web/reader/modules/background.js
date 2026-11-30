@@ -629,7 +629,7 @@
   if(!glassLive&&list.some(p=>p.matches('.megulit-menu-resizing,.megulit-menu-dragging,[data-lookup-drag]')))glassLive=list.map(p=>p.querySelector(':scope>.megulit-menu-bg')).filter(Boolean);
   if(key!==glassKey){glassKey=key;try{window.__megulitTranslateRequest(JSON.stringify({type:'galGlass',rects,radius}));}catch{}}
   placeGlass(list);
-  if(rects.length&&!glassFrame&&window.MeguLitProfile?.get('diagnostics.readerMotion',true)!==false)glassFrame=requestAnimationFrame(()=>{glassFrame=0;glassReport();});};
+  if(rects.length&&!glassFrame)glassFrame=requestAnimationFrame(()=>{glassFrame=0;glassReport();});};
  // The latest picture from the bridge: x/y/w/h in device px relative to the overlay's client area (= this page).
  let glassArea=null,glassUrl='';
  b.glassFrame=m=>{if(!m||m.clear||!m.image){glassArea=null;glassUrl='';}else{glassArea=m;glassUrl='url("data:image/jpeg;base64,'+m.image+'")';}const list=glassPanels().map(l=>l.parentElement);

@@ -46,6 +46,7 @@
 | 谁 | 做什么 | issue | 分支 | 开始 | 状态 |
 |---|---|---|---|---|---|
 | Codex | 游戏过场、指针与输入法同时卡顿的性能对照诊断 | — | t3/gpu-dwm-perf-diagnostics | 12-01 | #1589 已完成标题菜单六组实测与 OP 对照，修复 GPU 探针读取写合并缓冲区的阻塞，待审 |
+| Codex | 选项静止期间停止重复 OCR 定位 | — | fix/choices-on-change | 11-30 | 回放 |
 | Codex | Naninovel 选项按按钮字形定位注音和翻译 | — | t3/naninovel-choice-positioning | 11-30 | 等评审 |
 | Codex | 无边框全屏切回游戏恢复阅读层 | — | fix/borderless-reader-return | 11-30 | 前台事件回放 |
 | Codex | Unity SerializedFile 托管引用的类型树与对象数据 | — | t3/unity-managed-reference-types | 11-30 | PR #1582 |
@@ -81,4 +82,5 @@
 | 魚魚棟 · Claude | 模拟器实验：Switch 模拟器（Eden/Ryubing）里读对话文本 + 换成等长空白隐藏原文、选项照常；样本 一部 Switch 乙游 + 海猫 Switch 版（DS 下… | — | exp/emulator-hook | 11-27 | 暂停：磁盘（E 盘剩余空间不足；adapt 下的 swit… |
 | 魚魚棟 · Claude | Alt+T 关于：MeguLit 介绍里加 QQ 交流群复制和二维码卡片 | — | feat/altt-qq-group | 11-29 | CI 只剩 main 已有的 kana-yoon-special 失败，等合并（PR #1438） |
 | sugar787878 · Codex | 文库 Bangumi 连接与公开书目缓存 | — | fix/novel-bangumi-connectivity | 11-30 | 等 CI |
+| Codex | 阅读统计分词测试解除真实时间预算 | — | fix/learning-insights-batch-clock | 12-01 | 等 CI（PR #1597） |
 

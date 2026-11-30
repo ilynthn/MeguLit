@@ -40,19 +40,21 @@ internal sealed class CaptureSchedule : IDisposable {
  public void Bind(){
   // The owner resets cooldowns for a new binding. Epoch zero means unbound.
   for(int i=0;i<32;i++){state.Write(Header+i*Slot,0);state.Write(Header+i*Slot+4,0);state.Write(Header+i*Slot+8,0L);}
-  AutoCapture=Environment.GetEnvironmentVariable("MEGULIT_DIAG_AUTO_CAPTURE")!="0";
-  state.Write(4,0);state.Write(8,false);state.Write(12,false);state.Write(16,0L);state.Write(0,Math.Abs(Epoch)+1);
+  state.Write(4,0);state.Write(8,false);state.Write(12,false);state.Write(16,0L);state.Write(24,false);state.Write(0,Math.Abs(Epoch)+1);
  }
  public void Next(){int epoch=Epoch;if(epoch>0)state.Write(0,epoch+1);}
  public void Activity(bool paused,bool skip=false,bool hiddenBox=false){state.Write(4,skip?2:paused?(hiddenBox?3:1):0);Next();}
+ public bool ChoicesVisible{get{return state.ReadBoolean(24);}}
+ public void ChoicePanel(bool visible){state.Write(24,visible);}
  public void Recovery(bool allowed){state.Write(8,allowed);}
  public void CloseBinding(){state.Write(0,-Math.Abs(Epoch));}
  public int Epoch{get{return state.ReadInt32(0);}}
- public bool AutoCapture{get{return !state.ReadBoolean(24);}set{state.Write(24,!value);}}
  public bool Paused{get{return state.ReadInt32(4)!=0;}}
  public void Search(bool active){state.Write(12,active);}
  bool Blocked(Use use,bool recovery){
-  if(!AutoCapture)return true;
+  // Dialogue evidence belongs to the preceding line. The choices locator
+  // still takes one frame for the group and user-initiated reads stay available.
+  if(ChoicesVisible&&(use==Use.Verify||use==Use.Scene||use==Use.Art||use==Use.Dialog||use==Use.Marker))return true;
   int mode=state.ReadInt32(4);
   if(mode==2)return true;
   if(mode==3&&(use==Use.Card||use==Use.Sentence))return false;

@@ -8,10 +8,7 @@
    Arrays replace, they never merge: a game that sets choice.filters owns the whole list. */
 module.exports={
  diagnostics:{
-  autoCapture:true,
   gpuDrawProbe:true,
-  pageArtScan:true,
-  readerMotion:true,
  },
  // Automatic Japanese line-height offsets from the reader's 1.95 em baseline.
  layout:{

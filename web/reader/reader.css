@@ -35,5 +35,3 @@ html:not(.megulit-ready) .megulit-cn-dialog{visibility:hidden!important}
 .megulit-cn-dialog [data-prompt-suggestion][hidden]{display:none}
 .megulit-cn-dialog [data-prompt-suggestion]>p{margin:0 0 6px;font-weight:600}
 .megulit-cn-dialog [data-prompt-suggestion]>pre{margin:0 0 6px;max-height:9em;overflow:auto;white-space:pre-wrap;font:inherit;font-size:.9em;opacity:.9}
-
-body[data-static-reader],body[data-static-reader] *,body[data-static-reader] *::before,body[data-static-reader] *::after{animation:none!important;transition:none!important;scroll-behavior:auto!important}

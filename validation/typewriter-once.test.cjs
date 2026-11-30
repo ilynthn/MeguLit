@@ -83,15 +83,6 @@ const A = '全く意味のわからない話だったが、', B = 'それが今�
     });
     assert.strictEqual(repeat.first, '「で？　１人？」', 'a frame holding the line twice and a piece is the line once');
     assert.strictEqual(repeat.redrawn, '「で？　１人？」', 'the same line redrawn from its start keeps the whole line');
-    const staticLine=await page.evaluate(()=>{
-      window.MeguLitProfile={get:(key,fallback)=>key==='diagnostics.readerMotion'?false:fallback};
-      const line=document.createElement('div');
-      document.body.append(line);
-      window.MeguLitTypewriter.configure({enabled:true,speed:35});
-      window.MeguLitTypewriter.text(line,'テスト');
-      return {text:line.textContent,pending:line.querySelectorAll('.megulit-typewriter-pending').length};
-    });
-    assert.deepStrictEqual(staticLine,{text:'テスト',pending:0},'motion disabled reveals the complete line on the first paint');
     assert.ok(result.allShown, 'every character of the line was shown');
     assert.deepStrictEqual(result.typedTwice, [], 'each character is typed once');
     assert.deepStrictEqual(result.lost, [], 'a shown character never hides again');

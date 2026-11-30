@@ -179,13 +179,6 @@ class VisualCheckReplay {
    return System.IO.File.Exists(raw)&&new System.IO.FileInfo(raw).Length==800*480*4;
   };
   bool first=sample(false),second=sample(true);
-  Send("captureProfile","autoCapture",false);
-  Send("visualPage","settled",true);
-  int disabledShots=Phase("automatic-disabled",delegate{if(sample(false))throw new Exception("disabled raw frame was saved");});
-  bool manual=!String.IsNullOrEmpty(GameAudio.Screenshot(form.Handle,800,480));
-  Console.WriteLine("OBSERVED automaticDisabledShots="+disabledShots+" manualWhileDisabled="+manual);
-  first=first&&disabledShots==0&&manual;
-  Send("captureProfile","autoCapture",true);
   Console.WriteLine("OBSERVED scriptRowFrames="+first+","+second);
 
   int glassRight=0;
@@ -249,6 +242,50 @@ class VisualCheckReplay {
    return shown&&top&&TopmostGuard.IsAbove(layer.Handle,game.Handle)?0:1;
   }
  }
+ static void ReplayCommands(string file){
+  var json=new System.Web.Script.Serialization.JavaScriptSerializer();
+  foreach(var message in json.Deserialize<Dictionary<string,object>[]>(System.IO.File.ReadAllText(file)))
+   command.Invoke(null,new object[]{message});
+ }
+ static int IdleChoices(Form form,string tape,bool pixels){
+  choices=true;form.Refresh();
+  var observe=typeof(GalWindowBridge).GetMethod("ObserveWindow",flags);
+  var scene=(GameSceneProbe)typeof(GalWindowBridge).GetField("Scene",flags).GetValue(null);
+  ReplayCommands(tape+".open");
+  // Hosted runners may have no Japanese recognizer. Exercise the capture
+  // gate with the white choice panel drawn in the same client window.
+  bool ocr=Windows.Media.Ocr.OcrEngine.IsLanguageSupported(new Windows.Globalization.Language("ja"));
+  if(!ocr&&!pixels){Console.WriteLine("IDLE Japanese OCR unavailable");return 77;}
+  if(pixels){
+   var schedule=CaptureSchedule.For(form.Handle);
+   Func<bool> read=delegate{
+    using(var image=new Bitmap(800,480)){
+     return GameCapture.BltOnly(form.Handle,image)&&image.GetPixel(50,90).ToArgb()==Color.White.ToArgb();
+    }
+   };
+   bool initial=schedule.Run(CaptureSchedule.Use.Choices,read);
+   int before=shots;
+   schedule.Run(CaptureSchedule.Use.Verify,read);
+   ObserveFor(form,scene,observe,2000);
+   int extra=shots-before;
+   ReplayCommands(tape+".close");Send("visualPage","settled",true);
+   bool resumed=schedule.Run(CaptureSchedule.Use.Verify,read);
+   Console.WriteLine("IDLE pixel replay initial="+initial+" initialShots="+before+" stationaryShots="+extra+" resumed="+resumed);
+   return initial&&before==1&&extra==0&&resumed?0:1;
+  }
+  Until(()=>gotChoices,10000);
+  int located=shots;
+  // A dialogue check already queued when the panel opened must not inspect its buttons.
+  Send("hookVerify","source","前の台詞","stage","hidden","sequence",1);
+  ObserveFor(form,scene,observe,2000);
+  int idle=shots-located;
+  ReplayCommands(tape+".close");
+  Send("visualPage","settled",true);
+  Send("hookVerify","source","次の台詞","stage","hidden","sequence",2);
+  Until(()=>confirmed[2]>0,6000);
+  Console.WriteLine("IDLE located="+gotChoices+" initialShots="+located+" stationaryShots="+idle+" resumed="+(confirmed[2]>0));
+  return gotChoices&&located==1&&idle==0&&confirmed[2]>0?0:1;
+ }
  [STAThread] public static int Main(string[] args) {
   if(args.Length==1&&args[0]=="--foreground-return")return ForegroundReturn();
   Console.OutputEncoding=new System.Text.UTF8Encoding(false);
@@ -272,6 +309,7 @@ class VisualCheckReplay {
      typeof(GalWindowBridge).GetField(entry.Key, flags).SetValue(null, entry.Value);
     var bind=typeof(GalWindowBridge).GetMethod("BindCapture",flags);
     if(bind!=null)bind.Invoke(null,new object[]{form.Handle});
+    if(args.Length==2&&(args[1]=="--choice-idle"||args[1]=="--choice-pixels"))return IdleChoices(form,args[0],args[1]=="--choice-pixels");
     // Warm up JIT, WinRT OCR and window capture before recording CPU time.
     Send("hookVerify", "source","これは準備です","stage","hidden","sequence",0);
     Until(()=>confirmed[0]>0,15000);

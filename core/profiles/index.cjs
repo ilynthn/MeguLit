@@ -134,11 +134,7 @@ function profileFor(input={}){input=input||{};const hit=findGame(input);const ga
  for(const [field,name0] of OUTSIDE){let v=input[field],name=name0;if(slots[field]){[name,v]=slots[field];}if(!plain(v))continue;const c=clean(v);if(c.rejected.length){rejected.push(name+': '+c.rejected.slice(0,3).join(','));continue;}s=merge(s,c.value);layers.push(name);remember(c.value,name);
  if(name==='seed'||name==='seed-game'||name.startsWith('official'))revisions.set(name,name==='seed'?seedVersion.rev:name==='seed-game'?game.seedRev:input[field+'Rev']);}
  if(['adv','nvl','mixed'].includes(input.confirmedPresentation)){s.page.presentation=input.confirmedPresentation;owners.set('page.presentation','personal');}
- // Session-only A/B controls, applied after game and personal settings.
- for(const [key,variable] of Object.entries({
-  autoCapture:'MEGULIT_DIAG_AUTO_CAPTURE',gpuDrawProbe:'MEGULIT_DIAG_GPU_DRAW',
-  pageArtScan:'MEGULIT_DIAG_PAGE_ART',readerMotion:'MEGULIT_DIAG_READER_MOTION',
- }))if(process.env[variable]==='0')s.diagnostics[key]=false;
+ if(process.env.MEGULIT_DIAG_GPU_DRAW==='0')s.diagnostics.gpuDrawProbe=false;
  const keysFor=layer=>[...owners].filter(([,owner])=>owner===layer).map(([key])=>key);
  const application={values:Object.fromEntries([...owners.keys()].map(key=>[key,get(s,key,null)])),layers:[...revisions].map(([layer,revision])=>({layer,revision:revision||null,keys:keysFor(layer)})),personal:[...keysFor('personal'),...keysFor('auto'),...keysFor('verified-local'),...keysFor('stepdown')]};
  const exe=/^[0-9a-f]{64}$/.test(String(input.exeSha256||''))?String(input.exeSha256):'';
