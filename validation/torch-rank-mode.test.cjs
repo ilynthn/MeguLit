@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 'use strict';
+const {openAppPage} = require('./helpers/edge-page-ready.cjs');
 /* 2026-11-29 user: 现在这个整体不错就是不好去看排行 最好加个自由模式切换啥的 进来的时候运镜不用改. The real web/ in headless Edge
    (startEdge, --headless=new): 传火碑 opens in free mode as before (the controls line shown, no panel). 看榜 lays the ranking over
    the scene; picking a bearer flies the camera to their name and opens a card whose previous / next walk the list; closing
@@ -27,7 +28,7 @@ test('ranking mode lists the bearers, flies to one with a card, and closing it r
   await cdp.send('Emulation.setFocusEmulationEnabled',{enabled:true});
   await cdp.send('Emulation.setEmulatedMedia',{features:[{name:'prefers-reduced-motion',value:'reduce'}]});
   await cdp.send('Page.addScriptToEvaluateOnNewDocument',{source:"window.__TORCH_HOUR=22;localStorage.setItem('megulit-torch-quality','low');"});
-  await cdp.send('Page.navigate',{url:'http://127.0.0.1:'+web.address().port+'/'});
+  await openAppPage(cdp, 'home', 'http://127.0.0.1:'+web.address().port+'/');
   const evaluate=expression=>cdp.evaluate(expression);
   async function wait(expression,ms=CI?180000:30000){
    const deadline=Date.now()+ms;

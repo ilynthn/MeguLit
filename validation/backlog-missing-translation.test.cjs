@@ -1,4 +1,5 @@
 'use strict';
+const {openAppPage} = require('./helpers/edge-page-ready.cjs');
 /* #1129 (external log: some lines, narration among them, never got a translation): the log asks for every line it holds without a translation
    (the reader's translateGuard) and keeps every late answer. The real reader page runs in headless Edge, stub transport; skipped without Edge. */
 const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),os=require('node:os'),path=require('node:path'),http=require('node:http');
@@ -7,8 +8,8 @@ const WEB=path.join(__dirname,'..','web');
 const hasEdge=[process.env.MEGULIT_EDGE,'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe','C:/Program Files/Microsoft/Edge/Application/msedge.exe'].some(p=>p&&fs.existsSync(p));
 const now=Date.now();
 const entries=[{src:'千春\n「おはよう」',tr:'早上好',at:now-9000},{src:'雨が降り始めた。',tr:'',at:now-6000},{src:'誰もいない教室に、足音だけが響いた。',tr:'',at:now-3000},{src:'「行こう」',tr:'',at:now}];
-const stubFor=list=>`window.__readerBoot=Promise.withResolvers();window.__seedState=${JSON.stringify({'megulit-backlog-session':JSON.stringify(list)})};window.__TAURI_INTERNALS__={transformCallback:()=>1,invoke:async(cmd,args)=>{const r=args&&args.request||{};
- if(cmd==='service'){if(r.action==='reader_health'&&(r.error||r.phase==='ready'))window.__readerBoot.resolve(r.error||r.phase);
+const stubFor=list=>`window.__seedState=${JSON.stringify({'megulit-backlog-session':JSON.stringify(list)})};window.__TAURI_INTERNALS__={transformCallback:()=>1,invoke:async(cmd,args)=>{const r=args&&args.request||{};
+ if(cmd==='service'){
   if(r.action==='home')return {preferences:{language:'zh',themeMode:'dark'},games:[]};if(r.action==='ui_state')return window.__seedState;
   if(r.action==='reader_bootstrap')return {engines:[],native:{}};if(r.action==='reader_message')return {replies:[]};return {};}return null;}};`;
 const TYPES={'.js':'text/javascript','.css':'text/css','.html':'text/html; charset=utf-8','.svg':'image/svg+xml','.woff2':'font/woff2','.json':'application/json'};
@@ -17,8 +18,7 @@ const serve=()=>new Promise(res=>{const server=http.createServer((req,r)=>{const
  r.writeHead(200,{'content-type':TYPES[path.extname(file)]||'application/octet-stream'});r.end(fs.readFileSync(file));});server.listen(0,'127.0.0.1',()=>res(server));});
 async function openReader(cdp,server,list){
  await cdp.send('Page.addScriptToEvaluateOnNewDocument',{source:stubFor(list)});
- await cdp.send('Page.navigate',{url:`http://127.0.0.1:${server.address().port}/reader/index.html`});
- assert.equal(await cdp.evaluate('window.__readerBoot.promise'),'ready','reader bootstrap');
+ await openAppPage(cdp, 'reader', `http://127.0.0.1:${server.address().port}/reader/index.html`);
 }
 test('the log asks for lines without a translation and keeps late answers',{skip:!hasEdge&&'Edge not installed',timeout:60000},async()=>{
  const temp=fs.mkdtempSync(path.join(os.tmpdir(),'megulit-log-missing-')),cdp=await startEdge(temp),server=await serve();
