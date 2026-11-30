@@ -45,6 +45,7 @@
 
 | 谁 | 做什么 | issue | 分支 | 开始 | 状态 |
 |---|---|---|---|---|---|
+| sugar787878 · Codex | PDF 漫画点读、四角校订与识别组件下载 | — | feat/novel-comic-reader-pr | 11-30 | 提交评审 |
 | Codex | WHITE ALBUM2（白色相簿2）零延迟翻译自动查找 | — | t3/local-translation-auto-pair | 11-30 | 在做 |
 | Codex | WHITE ALBUM2（白色相簿2）切回日文版后仍显示汉化版向导 | — | t3/wa2-japanese-detection | 11-30 | 在做 |
 | Codex | 翻译回包校验、上下文串句和游戏档案译名传递 | — | fix/translation-validate | 11-30 | 已开 PR #1516 |

@@ -19,19 +19,24 @@ export function packRowHtml(p,w,esc){
  const st=packState(p),busy=st.kind==='busy'||st.kind==='queued',[num,unit]=sizeParts(p.size);
  const state=st.kind==='ok'?w.installed:st.kind==='busy'?`${st.unpack?w.unpack:w.downloading} ${Math.round(st.pct)}%`:st.kind==='queued'?w.queued:st.kind==='err'?w.error+(st.message?'：'+st.message:''):w.missing;
  const action=busy?`<button type="button" class="rpk-act" data-pack-act="cancel">${esc(w.cancel)}</button>`
-  :st.kind==='ok'?`<span class="rpk-required" title="${esc(w.requiredTip)}">${esc(w.required)}</span>`
+  :st.kind==='ok'?(p.id==='comic-ocr'?'':`<span class="rpk-required" title="${esc(w.requiredTip)}">${esc(w.required)}</span>`)
   :`<button type="button" class="rpk-act go" data-pack-act="download" data-pack="${esc(p.id)}">${esc(st.kind==='err'?w.retry:w.download)}</button>`;
  return `<li class="rpk-row" data-k="${st.kind}" style="--p:${busy?st.pct.toFixed(1):0}">${icon(p.id)}<span class="rpk-name">${esc(w[p.id]||p.id)}</span><span class="rpk-desc"${p.license?` title="${esc(p.license)}"`:''}>${esc(w[p.id+'Note']||'')}</span><span class="rpk-size"><b>${num}</b>${unit}</span><span class="rpk-state">${esc(state)}</span><span class="rpk-actcell">${action}</span></li>`;
 }
 export function mountRuntimePacks({content,api,locale,esc,toast}){
  const w=ui[locale]||ui.zh,panel=document.createElement('section');panel.className='panel runtime-packs rpk';
+ const [comic,comicNote]=({zh:['漫画文字识别','日文漫画点读与 PDF 竖排识别，初装另需 Python 依赖'],
+   ja:['漫画の文字認識','漫画の辞書引きと縦書き PDF の認識。初回は Python の依存関係も取得'],
+   en:['Manga text recognition','Look up manga text and read vertical PDFs. First install also downloads Python dependencies']})[locale||'zh']||
+   ['Manga text recognition','Look up manga text and read vertical PDFs'];
+ const labels={...w,'comic-ocr':comic,'comic-ocrNote':comicNote};
  const anchor=content.querySelector('.settings-page')||content.firstElementChild;if(!anchor)return()=>{};anchor.before(panel);
  let timer=0,status=null;
  function draw(){
   if(!status)return;const packs=status.packs||[],installed=packs.filter(p=>p.installed),missing=packs.filter(p=>!p.installed&&!p.onDemand);
   const busy=packs.some(p=>['queued','downloading'].includes(p.job?.state)),[usedNum,usedUnit]=sizeParts(installed.reduce((n,p)=>n+p.size,0));
   const meta=`<b>${installed.length}</b>/${packs.length} ${esc(w.of)} · ${esc(w.used)} <b>${usedNum}</b><small>${usedUnit}</small> · ${esc(missing.length?w.slim:w.offline)}`;
-  panel.innerHTML=`<header class="rpk-head"><div class="rpk-headtext"><h3 class="rpk-title">${esc(w.title)}</h3><p class="rpk-meta">${meta}</p></div>${missing.length&&!busy?`<button type="button" class="rpk-act go rpk-cta" data-pack-act="full">${esc(w.full)} · ${sizeText(missing.reduce((n,p)=>n+p.size,0))}</button>`:''}</header><ul class="rpk-list">${packs.map(p=>packRowHtml(p,w,esc)).join('')}</ul>`;
+  panel.innerHTML=`<header class="rpk-head"><div class="rpk-headtext"><h3 class="rpk-title">${esc(w.title)}</h3><p class="rpk-meta">${meta}</p></div>${missing.length&&!busy?`<button type="button" class="rpk-act go rpk-cta" data-pack-act="full">${esc(w.full)} · ${sizeText(missing.reduce((n,p)=>n+p.size,0))}</button>`:''}</header><ul class="rpk-list">${packs.map(p=>packRowHtml(p,labels,esc)).join('')}</ul>`;
   panel.querySelectorAll('[data-pack-act]').forEach(b=>b.addEventListener('click',async()=>{b.disabled=true;const act=b.dataset.packAct;
    try{status=await api(act==='cancel'?'pack_cancel':'pack_download',{ids:act==='download'?[b.dataset.pack]:[]});draw();refresh();}catch{b.disabled=false;toast(w.failed);}}));
  }

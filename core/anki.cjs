@@ -13,6 +13,8 @@ const answerReading=(word,reading)=>KANJI.test(String(word||''))?hiragana(readin
 const tagQuery=tag=>{ // @legacy-tomoyo
  const rest=String(tag).replace(/^(?:tomoyo|megulit)::/,'');return '(tag:tomoyo::'+rest+' or tag:megulit::'+rest+')';}; // @legacy-tomoyo
 const cardKeyTag=tagQuery('megulit::cardkey');
+const noteKey=word=>createHash('sha256').update(JSON.stringify(word.cardKey?[word.cardKey]:[word.base||word.surface,word.reading])).digest('hex');
+const noteQuote=s=>'"'+String(s||'').replace(/([\\"*_])/g,'\\$1')+'"';
 const circled=list=>(list||[]).filter(n=>Number.isInteger(n)&&n>=0&&n<=20).map(n=>CIRCLED[n]).join('');
 // Card design: word + pitch on the front with the context sentence dimmed; back adds reading, meaning,
 // the sentence with furigana and the word highlighted, its translation and audio.
@@ -76,7 +78,11 @@ class Anki{
   return notes.map(n=>{const cs=(n.cards||[]).map(id=>byId.get(id)).filter(Boolean);return {noteId:n.noteId,word:plainText(n.fields?.Word),reading:plainText(n.fields?.WordReading)||plainText(n.fields?.Reading),sentence:plainText(n.fields?.Sentence),status:cs.length?Math.max(...cs.map(level)):0,reviews:(n.cards||[]).flatMap(id=>(reviews[String(id)]||[]).map(r=>Number(r.id)).filter(Number.isFinite))};});
  }
  async status(c){return {version:await this.call(c,'version'),decks:await this.call(c,'deckNames'),models:await this.call(c,'modelNames')};}
- async sync(word,config,audio,extra={}){const c=cleanV4(config);if(!word?.surface||!word?.reading)throw Error('当前词没有确定读音，无法制卡');const id=createHash('sha256').update(JSON.stringify(word.cardKey?[word.cardKey]:[word.base||word.surface,word.reading])).digest('hex'),lock=JSON.stringify([c.ankiUrl,c.ankiDeck,c.ankiModel,id]);if(this.pending.has(lock))return this.pending.get(lock);const job=this.save(word,c,audio,id,extra).finally(()=>this.pending.delete(lock));this.pending.set(lock,job);return job;}
+ async sync(word,config,audio,extra={}){const c=cleanV4(config);if(!word?.surface||!word?.reading)throw Error('当前词没有确定读音，无法制卡');const id=noteKey(word),lock=JSON.stringify([c.ankiUrl,c.ankiDeck,c.ankiModel,id]);if(this.pending.has(lock))return this.pending.get(lock);const job=this.save(word,c,audio,id,extra).finally(()=>this.pending.delete(lock));this.pending.set(lock,job);return job;}
+ findScopedNotes(word,config,id=noteKey(word)){
+  const c=cleanV4(config);
+  return this.call(c,'findNotes',{query:tagQuery('megulit::'+id)+' deck:'+noteQuote(c.ankiDeck)+' note:'+noteQuote(c.ankiModel)});
+ }
  async prepareModel(config,{fixReadings=true}={}){const c=cleanV4(config),models=await this.call(c,'modelNames'),own=['MeguLit','ToMe','tomoyo_megumin'].includes(c.ankiModel); // @legacy-tomoyo
   if(!models.includes(c.ankiModel)){if(!own)throw Error('所选笔记类型不存在，请先在 Anki 中创建');await this.call(c,'createModel',{modelName:c.ankiModel,inOrderFields:[...fields,...extraFields],css:CSS,cardTemplates:[{Name:'日本語',Front:FRONT,Back:BACK}]});this.upgraded=true;}
   let available=await this.call(c,'modelFieldNames',{modelName:c.ankiModel});
@@ -98,8 +104,8 @@ class Anki{
   return changed;
  }
  async save(word,c,audio,id,extra={}){const {available,owned}=await this.prepareModel(c);await this.call(c,'createDeck',{deck:c.ankiDeck});
-  const quote=s=>'"'+String(s||'').replace(/([\\"*_])/g,'\\$1')+'"',tag='megulit::'+id;
-  let found=await this.call(c,'findNotes',{query:tagQuery(tag)+' deck:'+quote(c.ankiDeck)+' note:'+quote(c.ankiModel)});
+  const quote=noteQuote,tag='megulit::'+id;
+  let found=await this.findScopedNotes(word,c,id);
   const rawWord=String(word.base||word.surface||'').trim();
   if(!found.length&&!word.cardKey){
    const rawReading=String(word.reading||''),trimmed=rawReading.trim();
