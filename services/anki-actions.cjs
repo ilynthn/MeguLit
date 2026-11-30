@@ -14,9 +14,9 @@ async function handle(db,root,request,runtime,{require,path,store,findAnki}) {
       case 'anki_install_status':return require('../core/anki-installer.cjs').status();
       case 'anki_install_connect':return await require('../core/anki-process.cjs').installAnkiConnect(process.env,{locate:()=>findAnki(runtime)});
       case 'anki_connect_status':return {installed:require('../core/anki-process.cjs').ankiConnectInstalled()};
-      case 'anki_launch':{const runner=runtime.ankiProcess(),hide=!!runtime.config().ankiHidden;if(String(request.reason||'')==='ANKI_PORT_TAKEN')return await runner.repair({hide});return await runner.start({hide});}
-      case 'anki_repair':return await runtime.ankiProcess().repair({hide:!!runtime.config().ankiHidden});
-      case 'anki_reconnect':return await runtime.ankiProcess().reconnect({hide:!!runtime.config().ankiHidden});
+      case 'anki_launch':{const runner=runtime.ankiProcess();if(String(request.reason||'')==='ANKI_PORT_TAKEN')return await runner.repair();return await runner.start({source:'learning'});}
+      case 'anki_repair':return await runtime.ankiProcess().repair();
+      case 'anki_reconnect':return await runtime.ankiProcess().reconnect();
       case 'anki_hide':return {hidden:(await runtime.ankiProcess().hide())>0};
       case 'anki_open':return await runtime.ankiProcess().open(String(request.target||''),String(request.deck||''));
       case 'anki_status':case 'anki_current':case 'anki_start':case 'anki_show_answer':case 'anki_grade':case 'anki_play_audio':case 'anki_stop':case 'anki_practice':case 'anki_deck_config':case 'anki_deck_limits':{

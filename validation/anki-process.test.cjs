@@ -19,7 +19,7 @@ assert.equal(cleanV4({ankiPath:'C:\\x\\evil.exe'}).ankiPath,'');
  assert.deepEqual(await p.stop(),{closed:false});assert.deepEqual(win,[]);
  assert.deepEqual(await p.start(),{running:true,started:false});assert.equal(p.started,false);
  p.started=true;assert.deepEqual(await p.stop(),{closed:true});assert.deepEqual(win,['close']);
- online=true;procAlive=true;win.length=0;const h=new AnkiProcess({config:()=>cleanV4({ankiHidden:true}),anki,windowControl,running:()=>procAlive,wait:async()=>{}});assert.deepEqual(await h.stop(),{closed:false});assert.deepEqual(win,['show']);
+ online=true;procAlive=true;win.length=0;const h=new AnkiProcess({config:()=>cleanV4({ankiHidden:true}),anki,windowControl,running:()=>procAlive,wait:async()=>{}});assert.deepEqual(await h.stop(),{closed:false});assert.deepEqual(win,[]);
  win.length=0;const q=new AnkiProcess({config:()=>cleanV4({ankiAutoClose:false,ankiHidden:true}),anki,windowControl,running:()=>procAlive,wait:async()=>{}});q.started=true;assert.deepEqual(await q.stop(),{closed:false});assert.deepEqual(win,['show']);
  assert.deepEqual(await new AnkiProcess({config:()=>cleanV4({ankiAutoStart:false}),anki,windowControl,running:()=>procAlive,wait:async()=>{}}).auto(),{skipped:true});
 
@@ -33,7 +33,7 @@ assert.equal(cleanV4({ankiPath:'C:\\x\\evil.exe'}).ankiPath,'');
    windowControl:async m=>{modes.push(m);return 1;},
    watcher:()=>({kill:()=>{killed++;}})
   });
-  r.watch(30000);
+  r.watchOwned(12345);
   await r.open('addons');
   assert.equal(killed,1,'open() must stop the hide watcher');
   assert.equal(r.watcher,null);
@@ -75,7 +75,7 @@ assert.equal(cleanV4({ankiPath:'C:\\x\\evil.exe'}).ankiPath,'');
   assert.equal(badSpawn.started,false);
   assert.equal(wKilled,1,'watcher is stopped on spawn error');
 
-  // #10 + #887: concurrent start() shares one spawn; a hide:false caller stops the watcher and reveals Anki
+  // #10 + #887: concurrent start() shares one spawn; a second caller cannot reveal Anki
   let cSpawn=0,cWatchKill=0,cOnline=false;const cModes=[];
   const conc=new AnkiProcess({
    config:()=>cleanV4({ankiPath:'C:\\Anki\\anki.exe'}),
@@ -97,8 +97,8 @@ assert.equal(cleanV4({ankiPath:'C:\\x\\evil.exe'}).ankiPath,'');
   assert.equal(cSpawn,1,'concurrent starts spawn Anki only once');
   assert.equal(conc.started,true,'MeguLit-spawned Anki is marked started');
   assert.equal(r1.running,true);assert.equal(r2.running,true);
-  assert.equal(conc.hidden,false);
-  assert.ok(cModes.includes('mini')&&!cModes.includes('show'),'with hide:false it ends minimized without activation, never shown in front');
+  assert.equal(conc.hidden,true);
+  assert.ok(!cModes.includes('mini')&&!cModes.includes('show'),'concurrent starts stay hidden');
 
   // Same-tick concurrent start({hide:true}) + start({hide:false}) while online() is still in flight
   let stSpawn=0,stWatch=0,stOnline=false,stHideOpt=null;const stModes=[];
@@ -111,7 +111,7 @@ assert.equal(cleanV4({ankiPath:'C:\\x\\evil.exe'}).ankiPath,'');
    watcher:()=>({kill:()=>{}}),
    spawner:(_exe,_args,opts)=>{stSpawn++;stHideOpt=opts.windowsHide;const e=new EventEmitter();queueMicrotask(()=>e.emit('spawn'));return e;}
   });
-  sameTick.watch=()=>{stWatch++;};
+  sameTick.watchOwned=()=>{stWatch++;};
   sameTick.find=()=>'C:\\Anki\\anki.exe';
   const sp1=sameTick.start({hide:true});
   const sp2=sameTick.start({hide:false});
@@ -120,17 +120,16 @@ assert.equal(cleanV4({ankiPath:'C:\\x\\evil.exe'}).ankiPath,'');
   assert.equal(stSpawn,1);
   assert.equal(stHideOpt,true,'MeguLit always spawns Anki hidden, so it never flashes in front while loading');
   assert.equal(stWatch,1,'its windows are kept hidden while it loads');
-  assert.ok(stModes.includes('mini')&&!stModes.includes('show'),'hide:false ends minimized without activation');
-  assert.equal(sameTick.hidden,false);
-  assert.equal(sameTick.hideRequested,false);
+  assert.ok(!stModes.includes('mini')&&!stModes.includes('show'),'a legacy option cannot put the window on the taskbar');
+  assert.equal(sameTick.hidden,true);
   assert.equal(sr1.running,true);assert.equal(sr2.running,true);
 
-  // hide:false joining a windowsHide start before Qt window exists still reveals Anki once online
+  // hide:false joining a windowsHide start before Qt window exists still hides the profile window once online
   let lateOnline=false,windowReady=false;const lateShowStates=[];
   const lateReveal=new AnkiProcess({
    config:()=>cleanV4({ankiPath:'C:\\Anki\\anki.exe'}),
    anki:{call:async()=>{if(!lateOnline)throw Error('ANKI_OFFLINE');return 6;}},
-   windowControl:async m=>{if(m==='mini')lateShowStates.push(windowReady);return windowReady?1:0;},
+   windowControl:async m=>{if(m==='hideall')lateShowStates.push(windowReady);return windowReady?1:0;},
    running:()=>true,
    wait:async()=>{await new Promise(z=>setTimeout(z,5));},
    watcher:()=>({kill:()=>{}}),
@@ -145,7 +144,7 @@ assert.equal(cleanV4({ankiPath:'C:\\x\\evil.exe'}).ankiPath,'');
   const lp2=lateReveal.start({hide:false});
   windowReady=true;lateOnline=true;
   await Promise.all([lp1,lp2]);
-  assert.ok(lateShowStates.includes(true),'puts Anki in the taskbar (minimized) once its window exists and AnkiConnect is up');
+  assert.ok(lateShowStates.includes(true),'hides the newly created profile window');
 
   // An Anki already online that the user opened is never touched; MeguLit's own hidden Anki is hidden again
   const onModes=[];
@@ -184,9 +183,7 @@ assert.equal(cleanV4({ankiPath:'C:\\x\\evil.exe'}).ankiPath,'');
   cancelled.find=()=>'C:\\Anki\\anki.exe';
   const pendingStart=cancelled.start({hide:true}).then(v=>({v}),e=>({e}));
   await Promise.resolve();
-  assert.equal(cancelled.hideRequested,true);
   await cancelled.stop();
-  assert.equal(cancelled.hideRequested,false);
   releaseOnline();
   const cancelledRes=await pendingStart;
   assert.match(cancelledRes.e?.message||'',/ANKI_OFFLINE/);
@@ -201,12 +198,12 @@ assert.equal(cleanV4({ankiPath:'C:\\x\\evil.exe'}).ankiPath,'');
    running:()=>true,
    wait:async()=>{}
   });
-  userHiddenWait.watch=()=>{uWatch++;};
+  userHiddenWait.watchOwned=()=>{uWatch++;};
   await userHiddenWait.start({hide:true});
   assert.equal(uWatch,0,'do not watch-hide user-owned Anki');
   assert.deepEqual(uModes,[],'a user-opened Anki is never hidden or shown');
 
-  // Timeout on self-started hidden Anki keeps hiding while waiting, then stops watcher, clears hideRequested, and shows window
+  // Timeout on self-started hidden Anki keeps hiding while waiting, and leaves its late profile window hidden
   let toWatchKill=0;const toModes=[];
   const timedOut=new AnkiProcess({
    config:()=>cleanV4({ankiPath:'C:\\Anki\\anki.exe',ankiHidden:true}),
@@ -220,10 +217,9 @@ assert.equal(cleanV4({ankiPath:'C:\\x\\evil.exe'}).ankiPath,'');
   timedOut.find=()=>'C:\\Anki\\anki.exe';
   await assert.rejects(timedOut.start({hide:true}),/ANKI_OFFLINE/);
   assert.ok(toModes.includes('hideall'),'self-started hidden Anki hides while waiting');
-  assert.equal(toWatchKill,1,'timeout stops hide watcher');
-  assert.equal(timedOut.hideRequested,false);
-  assert.equal(timedOut.hidden,false);
-  assert.ok(toModes.includes('mini')&&!toModes.includes('show'),'timeout puts Anki in the taskbar minimized (blocking dialogs reachable) without taking the foreground');
+  assert.equal(toWatchKill,0,'timeout retains the owned watcher');
+  assert.equal(timedOut.hidden,true);
+  assert.ok(!toModes.includes('mini')&&!toModes.includes('show'),'timeout must not put a service window on the taskbar');
  }
 
  // #12: stop() checks process exit independently of AnkiConnect, stops watcher, and restores surviving windows
@@ -237,7 +233,7 @@ assert.equal(cleanV4({ankiPath:'C:\\x\\evil.exe'}).ankiPath,'');
    wait:async()=>{},
    watcher:()=>({kill:()=>{wKilled++;}})
   });
-  stillAlive.started=true;
+  stillAlive.watchOwned(12345);stillAlive.started=true;
   const sr=await stillAlive.stop();
   assert.deepEqual(sr,{closed:false},'must not report closed while Anki process is still running');
   assert.ok(wKilled>=1,'stop() cancels its watcher');
@@ -267,7 +263,7 @@ assert.equal(cleanV4({ankiPath:'C:\\x\\evil.exe'}).ankiPath,'');
    windowControl:async()=>1,
    watcher:()=>({kill:()=>{strayKill++;}})
   });
-  stray.watch(30000);
+  stray.watchOwned(12345);
   assert.deepEqual(await stray.stop(),{closed:false});
   assert.equal(strayKill,1);
   assert.equal(stray.watcher,null);
@@ -282,7 +278,7 @@ assert.equal(cleanV4({ankiPath:'C:\\x\\evil.exe'}).ankiPath,'');
    wait:async()=>{},
    watcher:()=>({kill:()=>{errKill++;}})
   });
-  errStop.started=true;
+  errStop.watchOwned(12345);errStop.started=true;
   assert.deepEqual(await errStop.stop(),{closed:false});
   assert.equal(errShow,1);
   assert.equal(errKill,1);
@@ -298,7 +294,7 @@ assert.equal(cleanV4({ankiPath:'C:\\x\\evil.exe'}).ankiPath,'');
    wait:async()=>{},
    watcher:()=>({kill:()=>{wKilledOk++;}})
   });
-  cleanExit.started=true;
+  cleanExit.watchOwned(12345);cleanExit.started=true;
   assert.deepEqual(await cleanExit.stop(),{closed:true});
   assert.ok(wKilledOk>=1,'watcher is cancelled on normal stop too');
   assert.equal(cleanExit.watcher,null);

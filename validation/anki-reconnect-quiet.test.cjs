@@ -3,7 +3,7 @@
 /* 2026-11-28 owner: 「加个手动重新连接的按钮啊 大哥 而且现在anki软件老是显示出来」.
    1. 复习 → 尚未连接 has 重新连接 Anki: it starts Anki in the background when it is not running, waits about 10 s for
       AnkiConnect, loads the review in that block, and otherwise says why (no Anki, no AnkiConnect, port taken, timeout).
-   2. Anki never jumps to the front: MeguLit spawns it hidden, keeps it hidden or puts it in the taskbar minimized without
+   2. Anki never jumps to the front: MeguLit spawns it hidden, keeps it hidden without
       activation, never shows or hides an Anki the user opened, and never spawns a second one while one is starting.
    Anki itself is never started here: every process, window and AnkiConnect call is a mock. */
 const test=require('node:test'),assert=require('node:assert/strict');
@@ -53,20 +53,20 @@ test('an Anki the user opened is never shown, raised, hidden or restarted',async
  assert.equal(await s.p.rehide(),0,'rehide only touches an Anki MeguLit started');assert.deepEqual(s.modes,[]);
 });
 
-test('an Anki MeguLit starts with 隐藏 off ends minimized without activation, never shown in front',async()=>{
+test('an Anki MeguLit starts with 隐藏 off stays hidden after the connection succeeds',async()=>{
  const r=rig({hidden:false,online:(t,run)=>run&&t>=2000});
  assert.deepEqual(await r.p.start({hide:false}),{running:true,started:true});
  assert.equal(r.spawns[0].windowsHide,true,'spawned hidden so it never flashes in front while loading');
- assert.equal(r.modes.at(-1),'mini');assert.ok(!r.modes.includes('show'));
+ assert.equal(r.modes.at(-1),'hideall');assert.ok(!r.modes.includes('show'));
  const h=rig({online:(t,run)=>run&&t>=2000});
  await h.p.start({hide:true});
  assert.ok(h.modes.includes('hideall')&&!h.modes.includes('mini')&&!h.modes.includes('show'),'hidden mode stays hidden');
  h.modes.length=0;await h.p.rehide();assert.deepEqual(h.modes,['hideall'],'MeguLit hides its own Anki again after a review action');
 });
 
-test('the window helper minimizes with SW_SHOWMINNOACTIVE; the in-game 启动 Anki and the installer go through AnkiProcess',()=>{
+test('the in-game 启动 Anki and the installer go through AnkiProcess',()=>{
  const src=fs.readFileSync(path.join(__dirname,'..','core','anki-process.cjs'),'utf8');
- assert.match(src,/else if\(mini\)\{ShowWindow\(h,7\)/,'mini = SW_SHOWMINNOACTIVE (7)');
+ assert.doesNotMatch(src,/this\.minimize\(/);
  const reader=fs.readFileSync(path.join(__dirname,'..','services','reader.cjs'),'utf8'),launch=reader.slice(reader.indexOf("action==='ankiLaunch'"),reader.indexOf("action==='ankiLaunch'")+600);
  assert.doesNotMatch(launch,/\.show\(\)|windowsHide:false|spawn\(/,'ankiLaunch neither shows Anki nor spawns it visibly');
  assert.match(launch,/ankiProcess\(\)/);

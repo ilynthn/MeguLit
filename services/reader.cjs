@@ -759,7 +759,7 @@ class Reader{
      never brings a running Anki forward, and an Anki it starts stays hidden or minimized without taking the foreground */
   if(action==='ankiLaunch'){
    const anki=new(require('../core/anki.cjs').Anki)(),runner=this.runtime.ankiProcess();
-   const r=await runner.start({hide:!!this.runtime.config?.()?.ankiHidden});return {...(r.started?{launched:true}:{running:true}),...await anki.status(config)};
+   const r=await runner.start({source:'reader'});return {...(r.started?{launched:true}:{running:true}),...await anki.status(config)};
   }
   if(['word','speak','prefetch','anki'].includes(action)){
    const captured=action==='anki'&&typeof args.screenshotId==='string'&&this.cardScreenshots?.get(args.screenshotId);
