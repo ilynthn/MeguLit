@@ -68,7 +68,7 @@ function event(message){if(message.type==='hotkeys'){window.MeguHotkeys?.set(mes
 }
 try{
  if((await api('reader_status')).libraryOnly){await native('window_action',{action:'reader_disabled'});throw Error('READER_DISABLED');}
- const home=await api('home'),saved=await api('ui_state'),bootstrap=await api('reader_bootstrap');uiState=saved;window.__megulitEngines=bootstrap.engines;window.__megulitModelLists=bootstrap.models||{};window.__megulitNativePreferences=bootstrap.native;
+ const home=await api('home'),saved=await api('ui_state'),bootstrap=await api('reader_bootstrap');uiState=saved;window.__megulitEngines=bootstrap.engines;window.__megulitModelLists=bootstrap.models||{};window.__megulitNativePreferences=bootstrap.native;window.__megulitReaderLayout=bootstrap.readerLayout;
  for(const[key,value]of Object.entries(saved))localStorage.setItem(key,value);
  for(const[key,value]of Object.entries(saved))if(key.startsWith('tome-')&&persisted('megulit-'+key.slice(5))&&localStorage.getItem('megulit-'+key.slice(5))===null)localStorage.setItem('megulit-'+key.slice(5),value); // @legacy-tomoyo: only fills a key the service did not provide
  window.__megulitUiState=snapshot();localStorage.setItem('megulit-ui-language',home.preferences.language);appearance(home.preferences);
