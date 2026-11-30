@@ -29,3 +29,13 @@ test('automatic page capture keeps the first usable backend frame',{skip:process
  t.diagnostic(r.stdout.trim());
  assert.equal(r.status,0,r.stdout+r.stderr);
 });
+
+test('a failed choice surface waits for a changed group before requesting another picture',{skip:process.platform!=='win32'},t=>{
+ const work=fs.mkdtempSync(path.join(os.tmpdir(),'choice-schedule-'));
+ t.after(()=>fs.rmSync(work,{recursive:true,force:true}));
+ const exe=path.join(work,'choice.exe');
+ execFileSync(path.join(process.env.SystemRoot,'Microsoft.NET','Framework64','v4.0.30319','csc.exe'),
+  ['/nologo','/out:'+exe,path.join(__dirname,'../native/CaptureSchedule.cs'),path.join(__dirname,'helpers/ChoiceFailureReplay.cs')]);
+ const result=spawnSync(exe,[],{encoding:'utf8',timeout:10000,windowsHide:true});
+ assert.equal(result.status,0,result.stdout+result.stderr);
+});

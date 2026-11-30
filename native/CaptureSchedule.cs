@@ -92,7 +92,9 @@ internal sealed class CaptureSchedule : IDisposable {
       int failures=ok?0:Math.Min(3,state.ReadInt32(slot+4)+1);state.Write(slot+4,failures);
       if(failures>0){
        int delay=failures==1?2000:failures==2?5000:30000;
-       retryAfter=delay;state.Write(slot+8,now()+delay);
+       // A stable choice group owns a single localization attempt. A new group
+       // may wait for the cooldown. Cancelled turns still resume above.
+       retryAfter=use==Use.Choices?0:delay;state.Write(slot+8,now()+delay);
        if(log!=null)log(use+" backoff "+delay+" ms");
       }else{
        state.Write(slot,epoch);state.Write(slot+8,0L);
