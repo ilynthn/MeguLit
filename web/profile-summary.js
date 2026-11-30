@@ -8,6 +8,7 @@ const layerNames = {
 };
 
 const settingNames = {
+ 'source.ocrDialogue':'将 OCR 识别的文字用作台词',
  'source.inlineColors':'同步正文中的局部字色',
  'source.artemisQuoteSpans':'Artemis 跨片段引号台词合并',
  'source.autoSelectSkip':'不自动选为台词的文本流',
