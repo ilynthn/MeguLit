@@ -115,7 +115,7 @@ class HookNative{
     kernel reads this.profile (never the program name); the reader gets the same object as hookState gameProfile. */
  setProfile(profile,input){if(!profile||typeof profile!=='object')return;const before=JSON.stringify(this.bridgeProfile());if(input!==undefined)this.profileInput=input&&typeof input==='object'?input:null;this.profile=require('./owner-tests.cjs').apply(profile,this.ownerTestGrant,{exe:this.profileInput?.exe,engine:profile.engine});this.sadisticPage=require('./sadistic-blood-layout.cjs').load(this.profileInput?.exe,this.profile.exeSha256);this.drawSync();this.trace(Profiles.traceLine(this.profile));this.notify({gameProfile:this.profile});
   /* HookBridge reads its profile at spawn from MEGULIT_PROFILE, then as a message (native/HookBridge.cs ApplyProfile). */
-  const now=this.bridgeProfile();if(this.process&&JSON.stringify(now)!==before)this.send({type:'profile',...now});}
+  const now=this.bridgeProfile();if(this.process&&JSON.stringify(now)!==before)this.send({type:'profile',...now});this.syncLineDisplay();}
  setOwnerTestGrant(token){const O=require('./owner-tests.cjs');if(token&&!O.identity(token,this.profileInput?.exe))return false;if(this.ownerTestGrant===token)return;require('./danganronpa-pc-source.cjs').clear(this);this.ownerTestCleanup?.();if(this.ownerTestGrant)O.revoke(this.ownerTestGrant);this.ownerTestGrant=token||null;if(!token)return;const target=this.target;if(!target||!O.bind(token,{pid:target.pid,birth:target.started})){O.revoke(token);this.ownerTestGrant=null;return;}this.ownerTestCleanup=O.onRevoke(token,()=>{this.ownerTestGrant=null;require('./danganronpa-pc-source.cjs').clear(this);this.profile=O.apply(this.profile,null,{});this.enabled=false;this.send({type:'disable',reason:'owner-test-revoked'});this.drawSync();});this.drawSync();}
  /* the part of the profile the bridge reads; keys left at null (kernel rule) are not sent */
  bridgeProfile(){const t=this.profile?.hide?.engineTrial||{},out={};for(const k of ['enabled','unconfirmedLines','clickMs','skipAside'])if(t[k]!==null&&t[k]!==undefined)out[k]=t[k];const profile={engineTrial:out};
@@ -186,14 +186,36 @@ class HookNative{
   // A renderer can take over the original only while its cover can draw the replacement.
   const rendererOwnsText=coverOn&&!showOriginal&&preferences.hookProfile!=='read'&&preferences.hookHide!==false&&
    (this.compositedFn?.()===true||this.ownTextFn?.()===true&&!this.gdilessSelected());
+  const lineRenderer=this.lineDisplay?.serial===this.serial&&this.profile?.hide?.currentLineRenderer===true;
   const allowEmbed=preferences.hookProfile!=='read'&&!this.preflight&&
-   (coverOn||wantsEmbeddedTranslation(preferences));
+   (coverOn||lineRenderer&&preferences.hookHide!==false||wantsEmbeddedTranslation(preferences));
   let enabled=state.bound===true&&(rendererOwnsText||allowEmbed);/* 2026-11-16 (QQ group, Fate/stay night with a Traditional Chinese patch: neither the game's text nor MeguLit's): the selected stream carries no Japanese the reader can draw, so hiding the game's own line leaves nothing on screen. Every engine: the game keeps its text until a Japanese line comes again (japaneseGuard). */if(this.noJapaneseSource===true&&this.noJapanesePid===pid)enabled=false;const route=HookNative.renderRoute(preferences);if(this.process&&(enabled!==this.enabled||route!==this.route)){
    // Every engine toggles hiding in place (E215): the bridge only flips its replacement switch. Detaching and
    // re-injecting the same game process on each mode change (calibration, preflight) made the overlay flicker and
    // crashed CLANNAD HD (Siglus) without an error; it also dropped the first line after calibration.
    if(route!==this.route)this.trace('render mode switched in place '+this.route+' -> '+route);else this.trace('replacement '+(enabled?'resumed':'paused')+(this.preflight?' for baseline':''));this.enabled=enabled;this.route=route;this.verified=false;this.notify({hookSpeakerPlate:this.speakerPlate(this.state.hookSpeaker)});if(enabled)this.send({type:'enable'});else this.send({type:'disable',reason:preferences.hookProfile==='read'?'reader-profile':this.preflight?'reader-preflight':state.bound!==true?'reader-unbound':'cover-disabled'});
-   }if(!this.process&&this.now()>=this.retryAt)this.start(this.target);this.syncMarker();this.syncEmbedMode();this.syncGlyphMode();}
+   }if(!this.process&&this.now()>=this.retryAt)this.start(this.target);this.syncLineDisplay();this.syncMarker();this.syncEmbedMode();this.syncGlyphMode();}
+ syncLineDisplay(){
+  const display=this.lineDisplay;
+  if(!this.process||!display||display.serial!==this.serial)return;
+  const prefs=this.preferences,state=this.windowState;
+  if(!prefs||!state)return;
+  const managed=display.renderer==='07th'&&this.textPath?.legacyDialogue===true;
+  const active=this.profile?.hide?.currentLineRenderer===true&&state.bound===true&&prefs.hookHide!==false&&
+   prefs.hookProfile!=='read'&&prefs.hookProfile!=='off'&&!this.preflight&&!this.calibrating&&
+   !(this.noJapaneseSource===true&&this.noJapanesePid===this.pid);
+  const owner=active?(managed?'shadow':'native'):null;
+  const channel=state.coverEnabled===false?'A':'B';
+  if(display.releasing||display.owner===owner&&display.channel===channel&&(!managed||display.path===this.textPath))return;
+  if(display.owner&&(display.owner!==owner||managed&&display.path!==this.textPath)){
+   if(display.owner==='shadow')display.path.hide(false);
+   else {display.releasing=true;this.send({type:'releaseLineDisplay'});return;}
+  }
+  display.owner=owner;display.channel=channel;display.path=managed?this.textPath:null;
+  if(owner==='shadow')display.path.hide(channel==='B');
+  if(owner==='native')this.send({type:'repaintCurrentLine',channel});
+  this.notify({lineDisplayChannel:owner?channel:null});
+ }
  static renderRoute(p){return p?.hookProfile==='read'||p?.hookProfile==='off'?'read':p?.hookProfile==='embed'?'embed':'custom';}
  setSourceLanguage(value){/* 'zh!': the library knows this build shows Chinese (contentLanguage); 'zh': only inferred, a Japanese line may overturn it */const language=value==='zh'||value==='zh!'||value==='ja'?value:'';if(language===this.sourceLanguage)return;this.sourceLanguage=language;if(this.process&&language)this.send({type:'sourceLanguage',value:language});}
  syncTextMarks(){if(!this.process||this.marksOn)return;const sel=(this.state.hookThreads||[]).find(t=>t.selected)||(this.state.hookThreads||[]).find(t=>this.selectedId&&t.id===this.selectedId);if(this.compositedFn?.()===true&&!this.textPathActive&&sel&&(this.noDotLines||0)>=2){this.marksOn=true;this.send({type:'textMarks',on:true});this.trace?.('text marks on: stream '+sel.id+(sel.embeddable===true?' (write-back)':' (per-character argument hook in the DLL)')+' gets no glyph dots');}}
@@ -219,7 +241,7 @@ class HookNative{
   if(this.gaveUp&&this.target&&this.gaveUp!==this.target.pid+'|'+this.target.started){this.gaveUp=null;this.attempt=0;this.retryAt=0;}/* #468 (寒蝉 rig, 2026-11-20: the bridge waits up to 12 s for the hook loader while it injects and sends nothing; a Unity game busy starting took that long, the 12 s heartbeat ended the bridge mid-handshake, the DLL stayed injected but never connected again and the game hung): until the bridge reports the process attached it gets HOOK_ATTACH_GRACE_MS */if(this.process&&this.now()-this.lastHeartbeat>(this.state.processAttached===true?12000:HOOK_ATTACH_GRACE_MS)){const old=this.process;this.process=null;++this.serial;old.kill();this.retry('Hook 通信无响应');}if(!this.process&&this.wanted&&this.target&&this.now()>=this.retryAt)this.start(this.target);}
  /* the engine's text window state (ToMe_DIALOG); lines held during a moment's hide are dialogue when it comes back */
  dialogState(visible){this.engineDialog=visible;this.engineDialogAt=this.now();if(visible&&this.boxBlink){const b=this.boxBlink;this.boxBlink=null;clearTimeout(b.timer);this.trace('line kept as dialogue: the text window was hidden only for a moment');for(const x of b.lines)this.source(x.m,x.name);}}
- retry(message,code){this.pageReset();this.islandSources.clear();this.islandDraw=null;this.islandDraws=[];this.islandDelivered=0;clearTimeout(this.islandTimer);clearTimeout(this.sourceTimer);clearTimeout(this.sourceDeadline);this.sourceDeadline=null;this.pendingSource=null;this.verified=false;this.enabled=false;
+ retry(message,code){if(this.lineDisplay?.owner==='shadow')this.lineDisplay.path.hide(false);this.lineDisplay=null;if(this.state.lineDisplayChannel)this.notify({lineDisplayChannel:null});this.pageReset();this.islandSources.clear();this.islandDraw=null;this.islandDraws=[];this.islandDelivered=0;clearTimeout(this.islandTimer);clearTimeout(this.sourceTimer);clearTimeout(this.sourceDeadline);this.sourceDeadline=null;this.pendingSource=null;this.verified=false;this.enabled=false;
   const disconnected={hookActive:false,processAttached:false,streamSelected:false,receivedText:false,replacementState:'unverified',hookThreads:[]};
   if(code===5&&this.target?.pid===this.pid&&this.target.started===this.started){
    const hookPermissionNotice={
@@ -257,6 +279,15 @@ class HookNative{
   const naninovelPanels=new Map();
   createInterface({input:child.stdout}).on('line',line=>{if(serial!==this.serial||line.length>30000)return;let m;try{m=JSON.parse(line);}catch{return;}this.lastHeartbeat=this.now();/* Cardinal's tape (core/cardinal/tape.cjs) */cardinalTape.record('hb',m);/* 2026-11-13 replay recording: MEGULIT_HOOK_RECORD=<file.jsonl> keeps every bridge message with its time (validation/hook-replay) */if(process.env.MEGULIT_HOOK_RECORD&&m.type!=='hookHeartbeat')try{fs.appendFileSync(process.env.MEGULIT_HOOK_RECORD,JSON.stringify({t:this.now(),m})+'\n');}catch{}
    /* 2026-11-14 Chinese builds draw GBK through ANSI calls: read them with the code page of the game's own script (core/hook-codepage.cjs) */
+   if(m.type==='hookLineDisplayReleased'){
+    if(this.lineDisplay?.releasing){this.lineDisplay.releasing=false;this.lineDisplay.owner=null;this.lineDisplay.channel=null;this.syncLineDisplay();}
+    return;
+   }
+   if(m.type==='hookLineDisplayLost'){this.lineDisplay=null;this.notify({lineDisplayChannel:null});return;}
+   if(m.type==='hookLineDisplayReady'&&(m.renderer==='07th'||m.renderer==='naninovel')){
+    if(this.lineDisplay?.serial!==serial||this.lineDisplay.renderer!==m.renderer||this.lineDisplay.releasing)this.lineDisplay={serial,renderer:m.renderer};
+    this.reapplyConfig();return;
+   }
    if(m.type==='hookProcess'){const cp=require('./hook-codepage.cjs').hookCodepage(m.path);if(cp!==932){this.trace('hook code page '+cp+' for '+m.path);this.send({type:'codepage',value:cp});}return;}
    if(m.type==='hookEngineFeature'&&['naninovel','cs2','siglus'].includes(m.framework)){
     if(m.framework==='siglus'&&this.enabled){this.enabled=false;this.route='read';this.verified=false;this.preferredThread=null;this.send({type:'disable',reason:'script-vm-capture-only'});}
@@ -1636,12 +1667,15 @@ class HookNative{
  probeHide(on){on=on===true;if(!this.process||this.probing===on)return;this.probing=on;this.trace('hide probe '+(on?'on':'off'));this.send({type:'probe',on});}
  suspendReplacement(on){if(!this.process||!this.enabled)return;if(on&&!this.suspended){this.suspended=true;this.trace('replacement paused for style sampling');this.send({type:'disable',reason:'style-sampling'});}else if(!on&&this.suspended){this.suspended=false;this.trace('replacement resumed after style sampling');this.send({type:'enable'});}}
  /* Text architecture ③ (core/text-paths-launch.cjs): a web / Unity engine path follows the same replacement switch and gets each source line to find the dialogue */
- attachTextPath(p){this.textPath=p;try{p.hide(this.enabled===true);}catch{}this.drawSync();}
+ attachTextPath(p){this.textPath=p;const hasRenderer=this.lineDisplay?.serial===this.serial;
+  if(hasRenderer)this.syncLineDisplay();
+  if(!(hasRenderer&&p.legacyDialogue))try{p.hide(this.enabled===true);}catch{}
+  this.drawSync();}
  /* engine-draw: the profile's draw.* switches go to the engine paths that read them (web / RPG Maker now, KiriKiri with its next line) */
  drawSync(){if(this.disposed||this.stopPending||this.stopError)return;this.profile=require('./owner-tests.cjs').apply(this.profile,this.ownerTestGrant,{exe:this.profileInput?.exe,engine:this.profile?.engine});const ED=require('./engine-draw.cjs'),drawProfile=this.engineDrawProfile(),cfg=ED.settings(drawProfile);try{this.textPath?.drawConfig?.({...cfg,embed:!this.textPath.legacyDialogue&&cfg.embed,kemcoSprites:Profiles.get(this.profile,'draw.kemcoSprites',false)===true});}catch{}
   /* a game whose diff turns draw.* on gets its control file at once (YU-RIS arms its glyph loop hook from it before any line) */
   try{const pid=this.gamePid();if(pid&&(cfg.roles||cfg.embed||cfg.clear||cfg.spikechunsoftInput===true||cfg.advhdInput===true||cfg.cmvsInput===true||cfg.fvpInput===true||cfg.minoriInput===true||(cfg.choiceFrames||[]).length))this.ensureEngineDraw(pid);else this.engineDraw?.setProfile(drawProfile);}catch{}}
- send(v){if(v&&(v.type==='enable'||v.type==='disable'))try{this.textPath?.hide(v.type==='enable');}catch{}if(this.process?.stdin.writable)this.process.stdin.write(JSON.stringify(v)+'\n');}
+ send(v){if(v&&(v.type==='enable'||v.type==='disable')&&!(this.lineDisplay?.serial===this.serial&&this.profile?.hide?.currentLineRenderer&&this.textPath?.legacyDialogue))try{this.textPath?.hide(v.type==='enable');}catch{}if(this.process?.stdin.writable)this.process.stdin.write(JSON.stringify(v)+'\n');}
  /* engine-draw: one replacement table per game process, handed to the engine's transport (KiriKiri: control file) */
  /* the control file of this game process (every engine DLL that reads draw.* reads it: KiriKiri, Ren'Py, YU-RIS) */
  engineDrawProfile(){return this.profile?.draw?.spikechunsoftInput===true&&!require('./danganronpa-pc-source.cjs').allowed(this)?Profiles.apply(this.profile,{draw:{spikechunsoftInput:false}},'private-input-off'):this.profile;}
@@ -1672,6 +1706,8 @@ class HookNative{
   return true;
  }
  stop(dispose=true){
+  if(this.lineDisplay?.owner==='shadow')this.lineDisplay.path.hide(false);
+  this.lineDisplay=null;if(this.state.lineDisplayChannel)this.notify({lineDisplayChannel:null});
   if(this.state?.hookChoices?.scriptGroup)this.clearChoices('hook stopped');
   this.sayaOcr?.stop();this.sayaOcr=null;
   require('./danganronpa-pc-source.cjs').clear(this);

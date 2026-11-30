@@ -108,6 +108,7 @@ MeguLitHook 是所有游戏共用的内核。会因游戏而异的行为全部�
 `core/profiles/domains.cjs` 给每个键标了 `layer`（`layerOf` / `split`）：
 
 - **版本层**（`layer:'version'`）：只对某个 exe 有效：原生钩子相关、exe 专属开关。现在是 `draw.embed`、`draw.embedTranslation`、`hide.engineTrial.*`；以后的钩子地址、特征码偏移类键都标成版本层
+- Unity 引擎层的 `hide.currentLineRenderer` 启用当前句渲染切换。原生桥确认 07th 正文渲染器或 Naninovel 正文 printer 后，Alt+H 切换游戏绘制与阅读层绘制；阅读模式、校准、解除绑定恢复游戏绘制。内嵌译文沿用作品设置。
 - Naninovel 复用版本层的 `draw.engineTable`；`engine: "naninovel"` 时，`assembly`、`namespace`、`uiBody` 声明只读正文入口。每项 `uiBody` 指定接收一个字符串的实例方法，格式为 `Class.Method`。这些正文使用阅读器的翻译和注音。
 - **游戏层**（`layer:'game'`）：对这部游戏所有版本有效：文本框位置、特效帧、选项过滤、隐藏方式、自检阈值、排版
 

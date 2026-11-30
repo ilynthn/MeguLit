@@ -13,6 +13,8 @@
 #include "Il2cppDraw.h"
 #include "HigurashiTmp.h"
 #include "NaninovelChoices.h"
+#include "UnityLineDisplay.h"
+#include "NaninovelLineDisplay.h"
 namespace
 {
 
@@ -61,6 +63,11 @@ namespace
   }
 
 #ifdef _WIN64
+  void naninovelPrinter(hook_context *context, HookParam *hp, TextBuffer *buffer, uintptr_t *)
+  {
+    NaninovelLineDisplay::bindPrinter((void *)context->argof(1, hp));
+    if (auto text = commonsolvemonostring(context->argof(hp->offset, hp))) buffer->from(*text);
+  }
   void Naninovel_UI_RevealableText_SetTextValue_Filter(TextBuffer *buffer, HookParam *hp)
   {
     auto s = buffer->strW();
@@ -103,7 +110,11 @@ namespace
       if (isstring)
       {
         hp.type = USING_STRING | CODEC_UTF16 | FULL_STRING;
-        if (!hp.text_fun || draw)
+        if (!hp.text_fun || draw
+#ifdef _WIN64
+            || hp.text_fun == naninovelPrinter
+#endif
+        )
           hp.type |= CSHARP_STRING;
         if (Embed)
           hp.type |= EMBED_ABLE;
@@ -157,7 +168,7 @@ namespace
       // 神託の使徒×終焉の女神
       {"Assembly-CSharp", "", "TextManager", "SetText", 1, 2, nullptr, true, true, LR"(\n)"},
       // 魔法少女ノ魔女裁判
-      {"Elringus.Naninovel.Runtime", "Naninovel.UI", "RevealableText", "SetTextValue", 1, 2, nullptr, true, true, nullptr, Naninovel_UI_RevealableText_SetTextValue_Filter},
+      {"Elringus.Naninovel.Runtime", "Naninovel.UI", "RevealableText", "SetTextValue", 1, 2, naninovelPrinter, true, true, nullptr, Naninovel_UI_RevealableText_SetTextValue_Filter},
 #endif
   };
 
@@ -321,6 +332,14 @@ namespace
   {
     Msg::Log("MeguLit07th scene []");
   }
+  void higurashiDisplay(hook_context *context, HookParam *hp, TextBuffer *, uintptr_t *)
+  {
+    MeguLit07th::BindController((void *)context->argof(1, hp));
+    static bool available = false;
+    static UnityLineDisplay::Receiver receiver;
+    if (!available) available = MeguLit07th::Apply(false);
+    if (available) receiver.tick("07th", MeguLit07th::Apply);
+  }
   bool hook_higurashi(HMODULE module)
   {
     const char *assembly = "Assembly-CSharp", *ns = "Assets.Scripts.Core.TextWindow", *type = "TextController";
@@ -347,6 +366,7 @@ namespace
       event.text_fun = callback;
       if (event.address) NewHook(event, method);
     };
+    observe(ns, type, "Update", 0, higurashiDisplay);
     const char *scene = "Assets.Scripts.Core.Scene", *script = "Assets.Scripts.Core.Buriko";
     observe(scene, "SceneController", "DrawScene", 2, higurashi_scene);
     observe(scene, "SceneController", "DrawSceneWithMask", 3, higurashi_scene);
@@ -383,7 +403,12 @@ namespace
       }
       if (succ)
       {
-        if (il2cpp) NaninovelChoices::Install(module);
+        if (il2cpp) {
+          NaninovelChoices::Install(module);
+#ifdef _WIN64
+          if (Il2cppDraw::DropPrinter.load()) NaninovelLineDisplay::install(module);
+#endif
+        }
         patch_fun = []()
         { g_monoil2cpp->ensure_tmp_font_loaded(); };
         runtime.release();

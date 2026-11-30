@@ -60,6 +60,33 @@ test('#1132: Alt+H off and on again brings the current line back at once',{skip:
  assert.ok(Math.abs(back.left-placed.left)<=2&&Math.abs(back.top-placed.top)<=2,'at its last place: '+JSON.stringify({placed,back}));
 });
 
+test('an embedded translation and its ruby return to the reader on channel B',{skip:!hasEdge&&'Edge not installed',timeout:60000},async t=>{
+ const cdp=await reader(t,fs.mkdtempSync(path.join(os.tmpdir(),'megulit-line-channel-')));
+ await cdp.evaluate(`(()=>{
+  const body=document.body,win=document.createElement('div');win.className='sentence-window megulit-hook-reader';
+  win.innerHTML='<div class="sentence-text"><ruby>駅<rt>えき</rt></ruby>に着いた。</div><span class="megulit-cn-output">到站了</span>';
+  body.append(win);
+  const b=__megulitChinese,text=win.querySelector('.sentence-text').textContent;
+  b.restoreGalSettings({display:'bilingual',translationBlur:false,furigana:true});
+  b.textPlaceMode({on:true,game:'test'});
+  b.textPlace({text,engine:'unity',rects:[...text].map((_,i)=>[70+i*24,440,24,24]),client:[800,600]});
+  b.galStatus({embedTranslating:true,embedLine:{source:text,drawn:true}});
+ })()`);
+ assert.ok(await waitFor(cdp,"!document.documentElement.classList.contains('megulit-mode-cover')"));
+ const frames=await cdp.evaluate(`(async()=>{
+  const win=document.querySelector('.sentence-window.megulit-hook-reader'),b=__megulitChinese;
+  const frames=[];
+  for (const channel of ['A','B','A']){
+   b.galStatus({coverEnabled:channel==='B',lineDisplayChannel:channel});
+   await new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(done)));
+   frames.push([getComputedStyle(win).visibility,getComputedStyle(win.querySelector('.megulit-cn-output')).display==='none',
+    win.querySelector('rt').textContent]);
+  }
+  return frames;
+ })()`);
+ assert.deepEqual(frames,[['hidden',true,'えき'],['visible',false,'えき'],['hidden',true,'えき']]);
+});
+
 test('#1132: a game read without hiding keeps its own line when the cover comes back',{skip:!hasEdge&&'Edge not installed',timeout:60000},async t=>{
  const cdp=await reader(t,fs.mkdtempSync(path.join(process.env.MEGULIT_WORK||os.tmpdir(),'megulit-1132b-')));
  await cdp.evaluate(`__megulitChinese.restoreGalSettings({display:'bilingual',translationBlur:false,furigana:false})`);

@@ -45,6 +45,7 @@ const DOMAINS={
  'choice.pageFrames':{regexList:{max:20,chars:200}},
  'hide.textEffectsRead':{bool:true},
  'hide.legacyUnityDialogue':{bool:true},
+ 'hide.currentLineRenderer':{bool:true},
  'hide.textTarget':{enum:[null,'unityTmp']},
  'hide.preflight':{enum:[null,true,false]},
  'hide.drawsHidden':{enum:[null,true,false]},

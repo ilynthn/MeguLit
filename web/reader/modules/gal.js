@@ -212,7 +212,7 @@
     body.megulit-gal-bound.megulit-saya-page .megulit-hook-reader .megulit-cn-output { white-space:pre-wrap!important; overflow-wrap:anywhere; }
     html:has(body.megulit-gal-bound), body.megulit-gal-bound, body.megulit-gal-bound [data-gal-reader-container], body.megulit-gal-bound .sentence-window { background-color:transparent!important; background-image:none!important; box-shadow:none!important; backdrop-filter:none!important; -webkit-backdrop-filter:none!important; }
     body.megulit-gal-bound .lookup-limit-badge { display:none!important; }
-    body.megulit-ui-translation.megulit-cover-hidden .sentence-window, body.megulit-ui-translation.megulit-cover-hidden .megulit-native-mask { visibility:hidden!important; pointer-events:none!important; }
+    body.megulit-ui-translation.megulit-game-line .sentence-window, body.megulit-ui-translation.megulit-cover-hidden .sentence-window, body.megulit-ui-translation.megulit-cover-hidden .megulit-native-mask { visibility:hidden!important; pointer-events:none!important; }
     body.megulit-gal-bound, body.megulit-gal-bound [data-gal-reader-container] { overflow:hidden!important; }
     body.megulit-game-style .sentence-text, body.megulit-gal-bound .sentence-text { letter-spacing:var(--megulit-gal-jp-spacing,.035em)!important; line-height:var(--megulit-gal-line-height,1.95)!important; }
     body.megulit-gal-bound .sentence-text { flex:none!important; max-height:none!important; overflow:visible!important; font-size:var(--megulit-gal-jp-size,26px)!important; }
@@ -798,8 +798,9 @@
   const embedFor=text=>{const k=embedKey(text);if(!k)return undefined;if(embedLines.has(k))return embedLines.get(k);
     /* the window's line may lack the name the game wrote back with it (or carry one it did not): a long enough end match is the same line */
     if(k.length>=4)for(const [s,v] of embedLines)if(s.length>=4&&(s.endsWith(k)||k.endsWith(s)))return v;return undefined;};
+  let lineDisplayChannel=null;
   const embedSync=()=>{embedFrame=0;for(const w of document.querySelectorAll('.sentence-window')){const s=w.querySelector('.sentence-text:not(.megulit-old-line)'),v=s?embedFor(s.textContent):undefined;
-    w.classList.toggle('megulit-game-translated',v===true||v===undefined&&embedOn);}};
+    w.classList.toggle('megulit-game-translated',lineDisplayChannel!=='B'&&(v===true||v===undefined&&embedOn));}};
   function embedTranslated(message){
     if(!document.getElementById('megulit-embed-translation-style')){const st=document.createElement('style');st.id='megulit-embed-translation-style';
      st.textContent='.sentence-window.megulit-game-translated .megulit-cn-output{display:none!important}';document.head.append(st);}
@@ -849,6 +850,11 @@
     if(typeof message.scriptSource==='boolean'){document.body.classList.toggle('megulit-script-source',message.scriptSource);if(!document.getElementById('megulit-script-source-style')){
      const st=document.createElement('style');st.id='megulit-script-source-style';st.textContent='.megulit-script-toggle{display:none!important}body.megulit-script-source .megulit-script-toggle{display:flex!important}.megulit-script-hint{display:none;margin:0 0 8px;padding:8px 10px;border-radius:8px;background:rgba(92,184,120,.1);color:#bfe8c8;font-size:12px;line-height:1.5}body.megulit-script-source .megulit-script-hint{display:block}';
      document.head.append(st);}}
+    if(Object.prototype.hasOwnProperty.call(message,'lineDisplayChannel')){
+      lineDisplayChannel=message.lineDisplayChannel;
+      document.body.classList.toggle('megulit-game-line',lineDisplayChannel==='A');
+      embedSync();
+    }
     if(message.embedLine||typeof message.embedTranslating==='boolean'||typeof message.hookSource==='string')embedTranslated(message);
     if(message.hookMessage)bridge.hookMessage=message.hookMessage;if(message.waitMarkerMessage){bridge.waitMarkerMessage=message.waitMarkerMessage;if(dialogFields?.waitMarkerState)dialogFields.waitMarkerState.textContent=message.waitMarkerMessage;
      }
@@ -862,13 +868,13 @@
       localStorage.setItem('megulit-gal-settings',JSON.stringify(preferences));
       window.__megulitMode?.set(message.interfaceMode,message.type==='interfaceMode');
     }
-    if(message.type==='gameClosed')window.__megulitMode?.gameClosed?.();
+    if(message.type==='gameClosed'){lineDisplayChannel=null;document.body.classList.remove('megulit-game-line');window.__megulitMode?.gameClosed?.();}
     /* Text architecture ②: while the capture compositor draws the current line in the game picture, the window's own line hides (never doubled) */
     if(typeof message.compositorDrawing==='boolean')document.body.classList.toggle('megulit-composited',message.compositorDrawing);
     if (typeof message.coverEnabled === 'boolean') document.body.classList.toggle('megulit-cover-hidden',!message.coverEnabled);
     /* Issue 127 (user): Alt+H hides MeguLit's layer, but the game drew the current line blank, so its original only comes back with the next line. Say so, and where to show only the original or only the translation instead. */
     if (typeof message.coverEnabled === 'boolean') { const was=document.body.dataset.megulitCover; document.body.dataset.megulitCover=String(message.coverEnabled);
-     document.querySelector('.megulit-cover-hint')?.remove(); if (!message.coverEnabled && was!=='false') { const lang=(window.__megulitI18n?.get?.()||document.documentElement.lang||'zh').slice(0,
+     document.querySelector('.megulit-cover-hint')?.remove(); if (!lineDisplayChannel && !message.coverEnabled && was!=='false') { const lang=(window.__megulitI18n?.get?.()||document.documentElement.lang||'zh').slice(0,
      2), words={zh:['已隐藏 MeguLit 字幕','这一句游戏已经画成空白，原文要从下一句起才由游戏显示。只想看原文或只看译文：按 Alt+T，在「显示内容」里切换。'],en:['MeguLit subtitles hidden','The game already drew this line blank: its original shows again from the next line. To see only the original or only the translation, press Alt+T and change “Show”.'],
      ja:['MeguLit の字幕を隠しました','この行はゲーム側で空白として描画済みのため、原文は次の行から表示されます。原文だけ・訳文だけにしたいときは Alt+T の「表示内容」で切り替えてください。']}[lang]||null; const w=words||['已隐藏 MeguLit 字幕','这一句游戏已经画成空白，原文要从下一句起才由游戏显示。只想看原文或只看译文：按 Alt+T，在「显示内容」里切换。'];
      const tip=document.createElement('div'); tip.className='megulit-cover-hint'; tip.dataset.noI18n=''; tip.setAttribute('role','status'); tip.style.cssText='position:fixed;left:50%;bottom:9%;transform:translateX(-50%);z-index:2147483000;max-width:min(560px,86vw);padding:12px 18px;border-radius:12px;background:rgba(18,12,14,.92);color:#f3e6da;font:400 13.5px/1.65 "Microsoft YaHei",sans-serif;box-shadow:0 12px 32px rgba(0,0,0,.45);pointer-events:none;transition:opacity .3s';
