@@ -15,11 +15,12 @@ function shell(handlers={}){
  return {calls,exec};
 }
 
-test('一次性管理员脚本：先存原 ACL，再把整个安装目录交给 Administrators、Users 只读执行，最后注册最高权限计划任务',()=>{
+test('一次性管理员脚本：跳过整树备份，把整个安装目录交给 Administrators、Users 只读执行，最后注册最高权限计划任务',()=>{
  const script=E.enableScript({root:'C:\\Users\\P\\AppData\\Local\\MeguLit',exe:'C:\\Users\\P\\AppData\\Local\\MeguLit\\MeguLit.exe',user:'PC\\P'});
- const order=['/save',"/setowner '*S-1-5-32-544'",'/reset /T',"'*S-1-5-32-545:(OI)(CI)RX'",'RunLevel Highest','elevated-task.json'].map(k=>script.indexOf(k));
+ assert.doesNotMatch(script,/\/save\b/i,'新安装不遍历整树备份 ACL');
+ const order=["/setowner '*S-1-5-32-544'",'/reset /T',"'*S-1-5-32-545:(OI)(CI)RX'",'RunLevel Highest','elevated-task.json'].map(k=>script.indexOf(k));
  assert.ok(order.every(i=>i>=0),order.join());
- assert.deepEqual([...order].sort((a,b)=>a-b),order,'backup → owner → reset → lock → task → marker');
+ assert.deepEqual([...order].sort((a,b)=>a-b),order,'owner → reset → lock → task → marker');
  assert.match(script,/\/inheritance:r \/grant:r '\*S-1-5-32-544:\(OI\)\(CI\)F' '\*S-1-5-18:\(OI\)\(CI\)F' '\*S-1-5-32-545:\(OI\)\(CI\)RX'/);
  assert.doesNotMatch(script,/S-1-5-32-545:\(OI\)\(CI\)(F|M)/,'users never get write on the install folder');
  assert.match(script,/-Argument '--from-task'/);
@@ -28,12 +29,13 @@ test('一次性管理员脚本：先存原 ACL，再把整个安装目录交给 
  assert.match(script,/\$\{user\}:\(OI\)\(CI\)M/);
  for(const code of ['services','core','native','runtime','cache','web'])assert.doesNotMatch(script,new RegExp(`'${code}'[^\\n]*\\$\\{user\\}`),code+' stays read-only');
  assert.ok(script.indexOf("'*S-1-5-32-545:(OI)(CI)RX'")<script.indexOf("@('data'"),'data folders are opened after the lock');
+ assert.doesNotMatch(script,/\/grant [^\n]+?\/T\b/,'继承已恢复，开放数据目录无需再逐文件授予权限');
  /* 11-30 实测：管理员进程里的 WebView2 会降回普通权限，浏览器数据目录锁成只读就白屏报 data directory 错 */
  for(const profile of ['webview-profile','webview-profile-admin','moji-web-profile-admin','kanji-go-profile-admin'])assert.match(script,new RegExp(`'${profile}'[^\\n]*\\$\\{user\\}:\\(OI\\)\\(CI\\)M`),profile+' stays writable for the de-elevated WebView2');
  assert.ok(script.indexOf("'*S-1-5-32-545:(OI)(CI)RX'")<script.indexOf("'webview-profile'"),'profiles are opened after the lock');
  assert.match(script,/\$root='C:\\Users\\P\\AppData\\Local\\MeguLit'/,'paths are passed as quoted literals');
  const off=E.disableScript({root:'C:\\M',user:'PC\\P'});
- assert.match(off,/Unregister-ScheduledTask/);assert.match(off,/\/restore \$backup/);assert.match(off,/\/setowner \$user/);
+ assert.match(off,/else\{icacls \$root \/reset \/T/);assert.match(off,/Unregister-ScheduledTask/);assert.match(off,/\/restore \$backup/);assert.match(off,/\/setowner \$user/);
 });
 
 test('计划任务只在记录的 exe 就是本 exe 且任务存在时使用；否则重开走 Windows 确认',async t=>{
@@ -87,4 +89,56 @@ test('主窗口：拒绝访问时弹一次，已是管理员不弹；勾不再�
  const host=fs.readFileSync(path.join(__dirname,'../desktop/src/single_instance.rs'),'utf8');
  assert.match(host,/fn relaunch_through_task\(root:&Path\)->bool\{\s*if elevated\(\)\{return false;\}/,'an elevated host never loops through the task');
  assert.match(host,/if own\.is_none\(\)\|\|own!=saved\{/,'the task is used only for the exe it was made for');
+});
+
+test('重启记录只在管理员接手时消费一次，拒绝过期、未来时间和无法识别的记录',async t=>{
+ const {root}=install(t),data=path.join(root,'data');fs.mkdirSync(data);
+ const file=path.join(data,'pending-attach.json'),now=1000000;
+ const takeover=async()=>true,ordinary=async()=>false;
+ E.rememberAttach(root,'fixture',now);
+ assert.deepEqual(JSON.parse(fs.readFileSync(file)),{gameId:'fixture',at:now});
+ assert.equal(await E.takePendingAttach(root,ordinary,()=>now),null);
+ assert.deepEqual(await E.takePendingAttach(root,takeover,()=>now+119999),{gameId:'fixture',at:now});
+ assert.equal(await E.takePendingAttach(root,takeover,()=>now),null);
+ for(const at of [now-120000,now+1]){
+  E.rememberAttach(root,'fixture',at);
+  assert.equal(await E.takePendingAttach(root,takeover,()=>now),null);
+  assert.equal(fs.existsSync(file),false);
+ }
+ fs.writeFileSync(file,'{');
+ assert.equal(await E.takePendingAttach(root,takeover,()=>now),null);
+ assert.equal(fs.existsSync(file),false);
+});
+test('等待接手时卡片保持三语进行中，只有同一游戏实连才显示重连成功',async t=>{
+ t.mock.timers.enable({apis:['setTimeout']});
+ const {bindElevationAction,elevationWords,followElevationResume}=await import('../web/elevation-prompt.js');
+ for(const words of Object.values(elevationWords)){
+  const note={dataset:{}},go={},el={isConnected:true,querySelector:q=>q==='.elevation-note'?note:q==='[data-elevation-go]'?go:{checked:false}};
+  bindElevationAction(el,async()=>({started:true}),{},words);
+  await go.onclick();assert.equal(note.textContent,words.starting);
+  t.mock.timers.tick(8000);assert.equal(note.textContent,words.retry);assert.equal(go.disabled,false);
+ }
+ const check=async states=>{const messages=[];await followElevationResume({gameId:'a',title:'ゲーム',at:Date.now()},async()=>states.shift(),msg=>messages.push(msg),'zh',async()=>{});return messages;};
+ assert.deepEqual(await check([{attachedGameId:'other'},{attachedGameId:'a'}]),['已以管理员身份重新连接「ゲーム」']);
+ assert.deepEqual(await check([{libraryOnly:true}]),[]);
+});
+
+test('接手启动才读提示，取消重启会撤回当前记录',async t=>{
+ const {root}=install(t);fs.mkdirSync(path.join(root,'data'));
+ const file=path.join(root,'data','pending-attach.json');
+ const seen=[];
+ const result=await E.relaunchForGame(root,'fixture',async()=>{
+  seen.push(JSON.parse(fs.readFileSync(file)).gameId);return {started:false};
+ });
+ assert.deepEqual(seen,['fixture']);assert.deepEqual(result,{started:false});
+ assert.equal(fs.existsSync(file),false);
+});
+test('同一进程已连接后状态才带游戏编号',()=>{
+ const {Runtime}=require('../services/runtime.cjs');
+ const hooks={pid:process.pid,state:{processAttached:false}};
+ const state={reader:{gamePid:process.pid,gameId:'fixture',gal:{hooks}}};
+ const connected=()=>Runtime.prototype.readerStatusRaw.call(state).attachedGameId;
+ assert.equal(connected(),undefined);
+ hooks.state.processAttached=true;assert.equal(connected(),'fixture');
+ hooks.pid++;assert.equal(connected(),undefined);
 });

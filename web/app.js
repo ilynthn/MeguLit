@@ -1,4 +1,4 @@
-import {elevationWords,bindElevationAction,bindSteamSteps} from './elevation-prompt.js';
+import {followElevationResume,elevationWords,bindElevationAction,bindSteamSteps} from './elevation-prompt.js';
 import {openPlayReader} from './library-mode.js';
 import {MARK,stateKey,withOldNames} from './reader/storage-names.js';
 import './idle-gate.js';
@@ -1516,7 +1516,16 @@ async function start(){
      ja:'ゲームウィンドウを待機中です。Alt+T で手動選択できます'})[locale]);});if(pendingCallback)await invoke('plugin:event|listen',{event:'reader-event',target:{kind:'Any'},handler:pendingCallback});
      await invoke('window_action',{action:'ready'});const metadataCallback=window.__TAURI_INTERNALS__?.transformCallback(async()=>{try{model=await api('home');if(route==='library')renderGames();
      else if(route==='home')home();else if(route==='series')seriesUI.renderDetail(document.querySelector('#main'),selectedSeriesId);}catch{}});if(metadataCallback)await invoke('plugin:event|listen',
-     {event:'library-updated',target:{kind:'Any'},handler:metadataCallback});window.__MEGULIT_READY__=true;requestAnimationFrame(()=>requestAnimationFrame(()=>{if(document.querySelector('#main')?.childElementCount)window.megulitYuiStage?.('content-painted');}));refreshLibrary({startup:true}).catch(()=>{});openPlayReader({api,invoke,wait:waitReader}).catch(error=>readerNotice(error.message||error));
+     {event:'library-updated',target:{kind:'Any'},handler:metadataCallback});window.__MEGULIT_READY__=true;requestAnimationFrame(()=>requestAnimationFrame(()=>{if(document.querySelector('#main')?.childElementCount)window.megulitYuiStage?.('content-painted');}));refreshLibrary({startup:true}).catch(()=>{});
+     const openReader=()=>openPlayReader({api,invoke,wait:waitReader});
+     const opening=openReader();
+     opening.catch(error=>readerNotice(error.message||error));
+     api('elevation_resume').then(async pending=>{
+      if(!pending?.gameId)return;
+      // Retry the normal reader startup once if takeover interrupted its first attempt.
+      if(!await opening.catch(()=>Date.now()-pending.at<120000&&openReader()))return;
+      await followElevationResume(pending,()=>api('reader_status'),toast,locale);
+     }).catch(()=>{});
   }
   catch(error){window.megulitYuiStage?.('startup-failed');app.innerHTML=`<div class="loading-screen"><div>${text.loadingFailed}<button class="primary" id="startup-retry">${text.retry}</button></div></div>`;
    document.querySelector('#startup-retry').addEventListener('click',start);await invoke('window_action',{action:'ready'}).catch(()=>{});}

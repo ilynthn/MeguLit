@@ -579,7 +579,13 @@ async function dispatch(request,runtime=null) {
       /* 维护者 11-30：游戏以管理员权限运行时的两条路，都由 Windows 每次确认（services/elevation.cjs） */
       case 'elevation_status':{const E=require('./elevation.cjs');return {elevated:await E.elevated(),silent:await E.silent(),available:!!E.exePath()};}
       case 'elevation_silent':{const E=require('./elevation.cjs');return request.on===true?E.enableSilent():E.disableSilent();}
-      case 'elevation_relaunch':return require('./elevation.cjs').relaunch();
+      case 'elevation_relaunch':return require('./elevation.cjs').relaunchForGame(root,runtime?.readerStatusRaw().hookPermission?.gameId);
+      case 'elevation_resume':{
+        const pending=await require('./elevation.cjs').takePendingAttach(root);
+        if(!pending)return null;
+        const game=db.prepare('SELECT title FROM games WHERE id=? AND removed_at IS NULL').get(pending.gameId);
+        return game?{...pending,title:game.title}:null;
+      }
       case 'settings_get':return new(require('./settings.cjs').Settings)(root).get(String(request.profile||''));
       case 'settings_save':{const libraryOnlyBefore=request.scope==='library'?runtime?.libraryOnly?.():undefined;const leaving=request.scope==='online'&&request.values?.leaderboardEnabled===false&&require('./leaderboard.cjs').config(root).enabled;const settings=new(require('./settings.cjs').Settings)(root),/* issue 800: the page sends every field; the running work drops its sizes only when the global ones changed */sizesBefore=request.scope==='text'&&!request.profile?settings.read('text'):undefined;const result=settings.save({scope:request.scope,values:request.values,appendFolders:request.appendFolders===true,profile:String(request.profile||'')});await runtime?.settingsSaved({...request,sizesBefore,libraryOnlyBefore});if(leaving)await require('./leaderboard.cjs').leave(root).catch(()=>{});return leaving?new(require('./settings.cjs').Settings)(root).get(String(request.profile||'')):result;}
       /* E415 每日 page: Galgame news and hot words from the relay (services/daily.cjs) */

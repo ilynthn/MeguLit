@@ -31,11 +31,13 @@ test('the home permission dialog recovers from a cancelled request and from a la
   if(r.action==='elevation_relaunch')return {started:++attempts===2};
   return {};
  }});t.after(()=>new Promise(resolve=>web.close(resolve)));
- const browser=await launch({viewport:{width:1280,height:800}});t.after(()=>browser.close());
+ const browser=await launch({timeouts:{exit:10000},viewport:{width:1280,height:800}});t.after(()=>browser.close());
  const {page}=browser;
  await page.goto('http://127.0.0.1:'+web.address().port+'/');
  await page.waitForFunction(()=>{if(!document.querySelector('dialog.elevation-dialog'))window.dispatchEvent(new Event('megulit:hook-permission'));return !!document.querySelector('dialog.elevation-dialog[open]');});
- await page.evaluate(()=>Promise.all(document.querySelector('.elevation-dialog').getAnimations().map(a=>a.finished)));
+ if(process.env.MEGULIT_PERMISSION_SHOTS)await page.evaluate(()=>{
+  for(const animation of document.querySelector('.elevation-dialog').getAnimations())if(Number.isFinite(animation.effect.getComputedTiming().endTime))animation.finish();
+ });
  await capture(page,'home','.elevation-dialog');
  await page.evaluate(()=>{const el=document.querySelector('.elevation-dialog');el.querySelector('[data-elevation-always]').checked=false;el.querySelector('[data-elevation-go]').click();});
  await page.waitForFunction(()=>!document.querySelector('[data-elevation-go]').disabled&&!!document.querySelector('.elevation-note').textContent);
@@ -52,7 +54,7 @@ test('the home permission dialog recovers from a cancelled request and from a la
 
 test('Win32 5 before the first line leaves a clickable capsule and a dismissible permission card over the game',{skip:!findBrowser()},async t=>{
  const web=await startWeb({call(){}});t.after(()=>new Promise(resolve=>web.close(resolve)));
- const browser=await launch({viewport:{width:1280,height:800}});t.after(()=>browser.close());
+ const browser=await launch({timeouts:{exit:10000},viewport:{width:1280,height:800}});t.after(()=>browser.close());
  const page=browser.page,events=[];
  const hook=new HookNative({native:__dirname},m=>events.push(m));
  clearInterval(hook.timer);hook.trace=()=>{};t.after(()=>hook.stop());
