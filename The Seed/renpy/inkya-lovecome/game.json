@@ -41,7 +41,7 @@
    "gpuBodyRecheck": false
   },
   "draw": {
-   "roles": false
+   "roles": true
   },
   "safeMode": {
    "effectJudge": false
