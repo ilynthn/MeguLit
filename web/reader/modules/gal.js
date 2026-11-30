@@ -538,6 +538,13 @@
      String(radius));if(f.getAttribute('flood-color')!==color)f.setAttribute('flood-color',color);
     document.documentElement.style.setProperty('--megulit-gradient-'+name+'-outline',radius>0?'url(#'+id+')':'none');
   }
+  function applyLineHeight() {
+    const layout = window.MeguLitProfile?.data?.layout ?? window.__megulitReaderLayout;
+    const root = document.documentElement.style;
+    root.setProperty('--megulit-gal-line-height',appearance.lineHeightFor(preferences,false,layout));
+    root.setProperty('--megulit-gal-ruby-line-height',appearance.lineHeightFor(preferences,true,layout));
+  }
+  addEventListener('megulit-profile', applyLineHeight);
   function apply() {
     preferences = appearance.clean(preferences);
     gameScale = appearance.gameScaleFor({settings:preferences,layout:layoutInfo,bound,dpr:window.devicePixelRatio,innerWidth:window.innerWidth,dialogOpen:!!document.querySelector('.megulit-cn-dialog[open]'),
@@ -574,8 +581,8 @@
     root.setProperty('--megulit-gal-out-y', scaled(insets.outY));
     window.MeguLitTypewriter?.configure({enabled:preferences.typewriter,speed:preferences.typewriterSpeed});
     root.setProperty('--megulit-gal-gap', scaled(preferences.gap));
-    root.setProperty('--megulit-translation-line-offset',preferences.translationLineHeight);root.setProperty('--megulit-gal-line-height', appearance.lineHeightFor(preferences));
-     root.setProperty('--megulit-gal-ruby-line-height',appearance.lineHeightFor(preferences,true));root.setProperty('--megulit-ruby-offset-x',scaled(preferences.rubyOffsetX));
+    root.setProperty('--megulit-translation-line-offset',preferences.translationLineHeight);applyLineHeight();
+     root.setProperty('--megulit-ruby-offset-x',scaled(preferences.rubyOffsetX));
      root.setProperty('--megulit-ruby-offset-y',scaled(preferences.rubyOffsetY));root.setProperty('--megulit-ruby-unit',scaled(1));
     root.setProperty('--megulit-gal-jp-spacing',scaled(Math.max(-preferences.japaneseSize*.45,preferences.japaneseSpacingPx)));
     root.setProperty('--megulit-gal-cn-spacing',scaled(Math.max(-preferences.translationSize*.45,preferences.chineseSpacingPx)));

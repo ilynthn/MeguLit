@@ -10,7 +10,7 @@
        before (the translation colour, the option's own font); scales are % of the size picked from the option's row; offsets px. */
     choiceCnColor:'',choiceCnScale:100,choiceCnFont:'',choiceCnX:0,choiceCnY:0,choiceRubyScale:100,choiceRubyFont:'',choiceRubyX:0,choiceRubyY:0,
     typewriter:true,typewriterSpeed:35, layoutVersion: 22, style: 'classic', display: 'bilingual', translationInline: false, japaneseOneLine: false, translationAutoShrink: true, furigana: true, japaneseSize: 34,
-    translationSize: 30, rubyScale: .55, rubyOffsetX:0, rubyOffsetY:3, rubyRowOffsets:'',rubyRowOffsetsX:'', lineHeight: 0, lineHeightMode:'offset', translationLineHeight:0, japaneseSpacing:0, japaneseSpacingPx:0,chineseSpacingPx:0, gap: -2, translationWidth: 75,
+    translationSize: 30, rubyScale: .55, rubyOffsetX:0, rubyOffsetY:3, rubyRowOffsets:'',rubyRowOffsetsX:'', lineHeight: null, lineHeightMode:'offset', translationLineHeight:0, japaneseSpacing:0, japaneseSpacingPx:0,chineseSpacingPx:0, gap: -2, translationWidth: 75,
     paddingX: 20, paddingY: 10, textColor: '#fffaf2', colorSource: '', readTextColor: '', speechTextColor: '', narrationTextColor: '', textGradient:false, textGradientTop:'#fffaf2', textGradientBottom:'#a8c8ff', readTextGradient:false, readTextGradientTop:'#b0e2ff', readTextGradientBottom:'#639bd1', textGradientStart:0, readTextGradientStart:0, shadow: 'outline', autoScale: true,
     bindEnabled: false, interfaceMode:'normal', gameProcess: '', x: 4, y: 70, width: 92, height: 27, anchorDX: 0, anchorDY: 0,
     autoGameStyle:true, livePosition:false, hookProfile:'read', embedTranslation:false, hookAutoStart:true, hookHide:true, hookFast:true, mask: false, maskMode: 'hook',
@@ -155,8 +155,11 @@ if(typeof value.rubyRowOffsetsX==='string')result.rubyRowOffsetsX=value.rubyRowO
       '--megulit-gal-jp-filter':gradient?'var(--megulit-gradient-jp-outline)':'none',
       '--megulit-gal-cn-filter':gradient?'var(--megulit-gradient-cn-outline)':'none'};
   }
-  function lineHeightFor(settings, ruby=false) {
-    return Math.max(.05, 1.95 + settings.lineHeight + (ruby ? .6 : 0));
+  function lineHeightFor(settings, ruby=false, layout) {
+    const automatic = ruby ? layout?.defaultRubyLineOffset : layout?.defaultLineOffset;
+    const room = ruby ? .6 : 0;
+    const offset = Number.isFinite(settings.lineHeight) ? settings.lineHeight + room : automatic ?? room;
+    return Math.max(.05, 1.95 + offset);
   }
   function insets(settings, scale=1) {
     const x=settings.paddingX*scale,y=settings.paddingY*scale;

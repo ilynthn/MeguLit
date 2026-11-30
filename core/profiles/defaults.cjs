@@ -7,6 +7,11 @@
    the kernel first adds its key here with the old behaviour as default, then the one engine or game that needs it sets it.
    Arrays replace, they never merge: a game that sets choice.filters owns the whole list. */
 module.exports={
+ // Automatic Japanese line-height offsets from the reader's 1.95 em baseline.
+ layout:{
+  defaultLineOffset:-.55,
+  defaultRubyLineOffset:-.45,
+ },
  source:{
   /* Artemis64x: retain a quoted message split across one callback batch; only a measured version opts in. */
   artemisQuoteSpans:false,
