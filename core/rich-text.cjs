@@ -13,7 +13,10 @@ const TAGS = [
 ];
 const TAG = new RegExp('</?(?:' + TAGS.map(t => t.replace(/-/g, '\\-')).join('|') + ')(?:\\s*=\\s*[^<>\\r\\n]*|\\s+[^<>\\r\\n]*)?\\s*/?>|</?#[0-9A-Fa-f]{3,8}>', 'gi');
 const BR = /<br\s*\/?>/gi, NOPARSE = /<noparse>([\s\S]*?)(?:<\/noparse>|$)/gi;
-function strip(s) { return s.replace(BR, '\n').replace(TAG, ''); }
+function strip(s, sprite) {
+  const lines = s.replace(BR, '\n');
+  return sprite ? lines.replace(TAG, tag => /^<sprite\b/i.test(tag) ? sprite : '') : lines.replace(TAG, '');
+}
 // Style offsets are half-open UTF-16 ranges in the plain source, as used by String.slice.
 function richTextColors(source) {
   const stack = [], spans = [];
@@ -51,13 +54,13 @@ function richTextColors(source) {
   markup(source.slice(at));
   return { text, spans };
 }
-function stripRichText(text) {
+function stripRichText(text, sprite = '') {
   const s = String(text ?? '');
   if (!s.includes('<')) return s;
   let out = '', at = 0, m;
   NOPARSE.lastIndex = 0;
-  while ((m = NOPARSE.exec(s))) { out += strip(s.slice(at, m.index)) + m[1]; at = m.index + m[0].length; if (!m[0].length) NOPARSE.lastIndex++; }
-  return out + strip(s.slice(at));
+  while ((m = NOPARSE.exec(s))) { out += strip(s.slice(at, m.index), sprite) + m[1]; at = m.index + m[0].length; if (!m[0].length) NOPARSE.lastIndex++; }
+  return out + strip(s.slice(at), sprite);
 }
 /* #148 (WHITE ALBUM2): ASCII text on a non-Unity stream (「a<b>c」, 「x<br>y」) is the game's own text and stays. Markup a game's
    renderer reads sits in its Japanese lines, so outside a Unity text setter only a line with Japanese in it is stripped */

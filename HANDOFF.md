@@ -46,7 +46,9 @@
 | 谁 | 做什么 | issue | 分支 | 开始 | 状态 |
 |---|---|---|---|---|---|
 | Codex | 选项静止期间停止重复 OCR 定位 | — | fix/choices-on-change | 11-30 | 回放 |
+| Codex | Naninovel 选项按按钮字形定位注音和翻译 | — | t3/naninovel-choice-positioning | 11-30 | 等评审 |
 | Codex | 无边框全屏切回游戏恢复阅读层 | — | fix/borderless-reader-return | 11-30 | 前台事件回放 |
+| Codex | Unity SerializedFile 托管引用的类型树与对象数据 | — | t3/unity-managed-reference-types | 11-30 | PR #1582 |
 | Codex | Naninovel 选项按钮的注音、翻译与清除 | — | t3/naninovel-choice-hooks | 11-30 | 等 CI |
 | Codex | 修复 Anki 复习与积压译文浏览器测试启动时序 | — | fix/anki-backlog-browser-readiness | 11-30 | 完成（PR #1563） |
 | Codex | Naninovel 图鉴字段与可滚动段落接入阅读层，跟随全屏菜单显隐 | — | t3/naninovel-catalog-ui | 11-30 | 等评审 |
