@@ -27,6 +27,8 @@ Mono 插件把组件 alpha 置 0；IL2CPP 不隐藏。Naninovel：`native/HookBr
 - 依次查四参数 `TextController.SetText` 的日文槽、旧版 `TMPro.TextMeshPro.set_text` 的屏显中文，再验证 hide 开关和历史、菜单。Mono 插件当前枚举 TMP_Text 和 uGUI Text。以目标版本证明旧组件和正文角色确实需要额外支持后，再在 Unity Mono 绘制层复用现有隐藏开关。作品和版本指纹放各自的 Seed 层。ycx 的 MG 优先级及中文隐藏路线均待目标组合实测
 - 鬼隐篇已有 `The Seed/unity/higurashi-hou-ch1-onikakushi/` 和 `validation/issue-468-higurashi.test.cjs`，可复用其身份层结构，以及正文分段和 NVL 跨页回放
 
+绵流篇 Steam 410890 的 ycx 1.2 Windows 安装包实际提供 91 份 `CompiledChineseScripts/*.mg`。安装 Windows 数据后，读到 16203 条含日文的台词，适配器零延迟配对为 ready，共 16348 条。反射检查了实际游戏程序集的 `TextController.TextArea` 和旧 TMP 字符串 setter，Mono 插件已用 Unity 5.2.2f1 的引用编译。运行时取证停在 Steam 未运行，挂接、实际隐藏、恢复及历史仍待 UU 验收
+
 ## 已知坑
 
 - Naninovel 的 TextRevealer 每帧改顶点色，可能覆盖 alpha 0（待实机）
