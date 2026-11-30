@@ -50,12 +50,13 @@ test("Ren'Py opening menu shows each translation beside its own button and remov
   try {
     hooks.windowState = {gameProcessId: process.pid};
     hooks.setProfile(profileFor({engine: 'renpy', exe: 'inlovedx.exe'}));
-    await new Promise(resolve => setTimeout(resolve, 70));
     const fixture = path.join(dir, 'menu.json');
+    const control = krkrControlPath(process.pid);
+    assert.equal(hooks.engineDraw, undefined, 'standard menus need no opt-in draw control');
     fs.writeFileSync(fixture, JSON.stringify(menu));
     const [command, ...args] = python;
     const result = spawnSync(command, [...args, path.join(root, 'native/renpytext/selftest/host.py'), '--replay-menu',
-      path.join(root, 'native/MeguLitRenpy.py'), krkrControlPath(process.pid), fixture], {
+      path.join(root, 'native/MeguLitRenpy.py'), control, fixture], {
       encoding: 'utf8', windowsHide: true, timeout: 10000,
     });
     assert.equal(result.status, 0, result.stderr);
