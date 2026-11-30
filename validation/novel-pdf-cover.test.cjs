@@ -168,7 +168,8 @@ test('漫画多列校订一次保存，失败时保留原来的识别结果', as
   const cfg=path.join(root,'runtime','comic-ocr');
   const assets=path.join(root,'data','novel-assets','test');
   const cache=path.join(root,'data','novel-cache','test');
-  const db={prepare:()=>({get:()=>({id:'test'})})};
+  const document=path.join(assets,'document.pdf');
+  const db={prepare:()=>({get:()=>({id:'test',local_path:document})})};
   const request={id:'test',page:1};
   try {
     fs.mkdirSync(path.join(cfg,'manga-ocr-base'),{recursive:true});
@@ -176,7 +177,6 @@ test('漫画多列校订一次保存，失败时保留原来的识别结果', as
     fs.mkdirSync(cache,{recursive:true});
     fs.writeFileSync(path.join(cfg,'manga-ocr-base','model.safetensors'),'');
     fs.writeFileSync(path.join(cfg,'ctd.onnx'),'');
-    const document=path.join(assets,'document.pdf');
     fs.writeFileSync(document,'%PDF-1.4');
     const {size,mtimeMs}=fs.statSync(document);
     const regions=[
@@ -246,6 +246,8 @@ test('PDF 封面、漫画整句点读、跨列分词及连续翻页', {skip:!edg
             "const api=async (action,args)=>{const response=await fetch('/api',{method:'POST',body:JSON.stringify({action,...args})});" +
             "if(!response.ok)throw Error(await response.text());return response.json()};" +
             "const id=" + JSON.stringify(id) + ";window.cover=()=>createPdfCover(api,id);" +
+            "let focused=false;document.hasFocus=()=>focused;" +
+            "window.focusReader=value=>{focused=value;dispatchEvent(new Event(value?'focus':'blur'));};" +
             "window.windowActions=[];window.reader=(startPage=0)=>openPdfReader(document.querySelector('#host'),{api,id,esc:String,startPage,hasCover:true,windowAction:async action=>windowActions.push(action),onExit:()=>{}});" +
             "window.pageColor=()=>{const c=document.querySelector('.nv-pdf-stage canvas:not([hidden])');" +
             "return c ? [...c.getContext('2d').getImageData(20,20,1,1).data].slice(0,3).join(',') : '';};" +
@@ -301,7 +303,7 @@ test('PDF 封面、漫画整句点读、跨列分词及连续翻页', {skip:!edg
             return res.end(JSON.stringify({added:true}));
           }
           if (action==='novel_pdf_battery') return res.end(JSON.stringify({percent:72}));
-          assert(['novel_pdf','novel_pdf_cover_save','novel_progress_save','novel_excerpt_add'].includes(action));
+          assert(['novel_pdf','novel_pdf_cover_save','novel_progress_save','novel_excerpt_add','novel_event'].includes(action));
           return res.end(JSON.stringify(await call(action,args)));
         }
         const local = path.join(web,req.url);
@@ -491,10 +493,23 @@ test('PDF 封面、漫画整句点读、跨列分词及连续翻页', {skip:!edg
     await browser.evaluate('document.querySelector("[data-action=image-reset]").click()');
     assert(await browser.evaluate('document.querySelector("[data-pdf-setting=brightness]").value==="100"'));
 
+    const assertSeam = async mode => {
+      await waitUntil(()=>browser.evaluate(`[1,2].every(page=>document.querySelector('[data-pdf-sheet="'+page+'"] canvas'))`));
+      const [gap, ...shadows] = await browser.evaluate(`(() => {
+        const pages = [1,2].map(page=>document.querySelector('[data-pdf-sheet="'+page+'"] canvas'));
+        const [a,b] = pages.map(canvas=>canvas.getBoundingClientRect());
+        const mode = ${JSON.stringify(mode)};
+        const gap = mode==='flow-down' ? b.top-a.bottom : mode==='flow-rtl' ? a.left-b.right : b.left-a.right;
+        return [gap,...pages.map(canvas=>getComputedStyle(canvas).boxShadow)];
+      })()`);
+      assert.equal(gap,0,mode+' page edges meet at the same coordinate');
+      assert.deepEqual(shadows,['none','none'],mode+' page edges have no shadow');
+    };
     await setting('mode','flow-ltr');
     await browser.evaluate('turn("Home")');
     await waitUntil(()=>browser.evaluate('document.querySelectorAll("[data-pdf-sheet] canvas").length>=2'));
     assert(await browser.evaluate('document.querySelector(".nv-pdf-stage").scrollLeft===0'));
+    await assertSeam('flow-ltr');
     await pickMode('tap');
     await browser.evaluate('document.querySelector("[data-action=smaller]").click();document.querySelector("[data-action=smaller]").click()');
     await waitUntil(()=>browser.evaluate(`
@@ -511,6 +526,7 @@ test('PDF 封面、漫画整句点读、跨列分词及连续翻页', {skip:!edg
     await setting('mode','flow-rtl');
     await browser.evaluate('turn("Home")');
     await waitUntil(()=>browser.evaluate(`(()=>{const s=document.querySelector('.nv-pdf-stage');return s.scrollLeft>0&&Math.abs(s.scrollWidth-s.clientWidth-s.scrollLeft)<=2})()`));
+    await assertSeam('flow-rtl');
     await browser.evaluate('turn("End")');
     await waitUntil(()=>pageIs(3));
     assert(await browser.evaluate('document.querySelector(".nv-pdf-stage").scrollLeft<=2'));
@@ -518,6 +534,13 @@ test('PDF 封面、漫画整句点读、跨列分词及连续翻页', {skip:!edg
     await browser.evaluate('turn("Home")');
     await waitUntil(()=>pageIs(1));
     await setting('widthLimit',false);
+    await browser.evaluate(`(() => {
+      const stage = document.querySelector('.nv-pdf-stage');
+      const page = document.querySelector('[data-pdf-sheet="1"]');
+      stage.scrollTop = page.offsetTop + page.offsetHeight - stage.clientHeight / 2;
+    })()`);
+    await assertSeam('flow-down');
+    await browser.evaluate('turn("Home")');
     await setting('preload',0);
     await setting('animation',false);
     await setting('speed',2);
@@ -547,7 +570,18 @@ test('PDF 封面、漫画整句点读、跨列分词及连续翻页', {skip:!edg
     await setting('doubleZoom',true);
     await browser.evaluate('document.querySelector(".nv-pdf-stage").dispatchEvent(new MouseEvent("dblclick",{bubbles:true,clientX:490,clientY:330}))');
     assert(await browser.evaluate('document.querySelector("[data-action=fit]").textContent==="180%"'));
+    await browser.evaluate('window.focusReader(true)');
+    await new Promise(resolve => setTimeout(resolve, 1200));
+    await browser.evaluate(`(() => {
+      const host = document.querySelector('#host');
+      host.inert = true;
+      host.dispatchEvent(new Event('reader-visibilitychange'));
+    })()`);
+    await waitUntil(async () => (await call('novel_detail',{id})).seconds >= 1);
+    const {seconds} = await call('novel_detail',{id});
+    await new Promise(resolve => setTimeout(resolve, 1100));
     await browser.evaluate('window.pdfReader.exit()');
+    assert.equal((await call('novel_detail',{id})).seconds,seconds);
   } finally {
     releaseOcr?.();
     releaseLookup?.();

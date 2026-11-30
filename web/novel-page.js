@@ -1,14 +1,15 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 /* 文库页（route = novel）：书架 / 本地导入 / 发现。
    与主界面共用 invoke('service') 与主题令牌，不引框架、不建构建链。 */
-import { editionOptions, novelMessages } from './novel-i18n.js';
+import { bookStorageError, bookStorageMessages, editionOptions, novelMessages } from './novel-i18n.js';
 import { bindNovelOnline, novelOnlineLabels } from './novel-online.js';
 import { openReader } from './novel-reader.js';
 import { createPdfCover, openPdfReader } from './novel-pdf-reader.js';
+import { bindPdfSavedPages, pdfSavedMessages } from './novel-pdf-favorites.js';
 import { discoverMessages, novelImportError, paintDiscovery, paintDiscoveryDetail } from './novel-discover.js';
 import { mountWebNovel, webMessages } from './novel-web.js';
 import { capsuleSpringFrames } from './capsule-spring.js';
-import { applyShelfFlowSettings, bindNovelCover, novelCoverSource, bindShelfFlow, createCoverPreview, liftCoverForDetail, reducedMotion, shelfMotionPreference } from './novel-shelf.js';
+import { applyShelfFlowSettings, bindNovelCover, novelCoverSource, bindShelfFlow, createCoverPreview, liftCoverForDetail, reducedMotion, shelfMotionPreference, readingDuration } from './novel-shelf.js';
 import { bindShelfDrag } from './novel-shelf-drag.js';
 
 const SORT_KEY = 'megulit-novel-sort';
@@ -96,6 +97,7 @@ export async function mountNovel(main, ctx) {
   const { api, invoke, locale = 'zh', esc, toast, isCurrent = () => true, openSettings } = ctx;
   const w = novelMessages[locale] || novelMessages.zh;
   const sourceText = discoverMessages(locale);
+  const storageText = bookStorageMessages(locale);
   const onlineLabels = novelOnlineLabels(locale);
   const webText = webMessages(locale);
   let webView;
@@ -121,6 +123,7 @@ export async function mountNovel(main, ctx) {
   let shelfFlow;
   let stopDetailEntry;
   let detailRequest = 0;
+  let disposeSavedPages;
   let flowBook;
   let query = '';
   let shelfRequest;
@@ -146,8 +149,10 @@ export async function mountNovel(main, ctx) {
   let reading = null;
   let readerOpen = false;
   let readerHost;
+  let closeReader;
+  let readerSuspended = false;
 
-  const aliveNow = () => alive && isCurrent();
+  const aliveNow = () => alive && !readerSuspended && isCurrent();
   const preview = createCoverPreview(page, { api, esc, w, locale, isCurrent: aliveNow });
   const options = (kind, keys, labels, selected) => keys.map(key =>
     `<label><input type="radio" name="nv-${kind}" value="${key}" ${key === selected ? 'checked' : ''}><span class="nv-sort-check">${icon('check')}</span>${icon(key)}<span>${esc(labels[key])}</span></label>`).join('');
@@ -911,6 +916,7 @@ export async function mountNovel(main, ctx) {
     }
     const book = detail.book;
     const startAt = detail.progress || null;
+    const savedText = pdfSavedMessages[locale] || pdfSavedMessages.zh;
     const coverHtml = source => source
       ? `<img src="${esc(source)}" alt="" draggable="false">`
       : `<span class="nv-spine nv-spine-lg"><span>${esc(book.title)}</span></span>`;
@@ -925,15 +931,19 @@ export async function mountNovel(main, ctx) {
               <div class="nv-detail-meta">
                 <h2>${esc(book.title)}</h2>
                 <p class="nv-detail-author">${esc(book.author || w.noAuthor)}</p>
-                <p class="nv-detail-facts">${book.format === 'pdf' ? 'PDF' : `${esc(w.chapters(book.chapterCount))} · ${esc(w.chars(book.chars))} · ${esc((book.languages || '').toUpperCase() || '—')}`}</p>
-                ${book.intro ? `<p class="nv-detail-intro">${esc(book.intro)}</p>` : ''}
+                <p class="nv-detail-facts">${book.format === 'pdf' ? `PDF · ${esc(w.readingTime)} <span data-nv-time>${esc(readingDuration(detail.seconds, locale, w))}</span>` : `${esc(w.chapters(book.chapterCount))} · ${esc(w.chars(book.chars))} · ${esc((book.languages || '').toUpperCase() || '—')}`}</p>
                 ${detail.editions?.length > 1 ? editionOptions(detail.editions, id, locale, esc) : ''}
                 <div class="nv-detail-actions">
                   <button type="button" class="nv-primary" data-nv-read>${esc(startAt ? w.continueReading : w.start)}</button>
                   <button type="button" class="nv-ghost" data-nv-remove>${esc(w.remove)}</button>
                 </div>
+                ${book.localPath ? `<p class="nv-file-path" aria-label="${esc(storageText.location)}">${esc(book.localPath)}</p>` : ''}
               </div>
             </div>
+            ${book.format === 'pdf' ? `<section class="nv-detail-contents nv-saved-pages" data-nv-saved-pages aria-busy="true" aria-labelledby="nv-saved-heading">
+              <h3 id="nv-saved-heading">${esc(savedText.title)}</h3>
+              <ul data-nv-saved-list></ul><p class="settings-help" data-nv-saved-note role="status"></p>
+            </section>` : ''}
           </div>
           <aside class="nv-detail-side detail-main" aria-label="${esc(onlineLabels.info)}"></aside>
         </div>
@@ -954,6 +964,8 @@ export async function mountNovel(main, ctx) {
       }
     }
     const keepFocus = previous?.picker === document.activeElement;
+    disposeSavedPages?.();
+    disposeSavedPages = undefined;
     bodyEl.replaceChildren(detailView);
     const editionPicker = detailView.querySelector('[data-nv-edition]');
     if (keepFocus) editionPicker?.focus({ preventScroll: true });
@@ -1002,6 +1014,8 @@ export async function mountNovel(main, ctx) {
       paint();
     };
     bodyEl.querySelector('[data-nv-read]').onclick = () => open(startAt?.chapterIdx || 0, startAt?.charOffset || 0, startAt?.page || 0);
+    const savedPages = detailView.querySelector('[data-nv-saved-pages]');
+    if (savedPages) disposeSavedPages = bindPdfSavedPages(savedPages, { id: book.id, locale, openPage: page => open(0, 0, page - 1) });
     const removeButton = bodyEl.querySelector('[data-nv-remove]');
     removeButton.onclick = async () => {
       if (removeButton.dataset.armed !== '1') {
@@ -1245,6 +1259,8 @@ export async function mountNovel(main, ctx) {
   /* ---------------- 调度 ---------------- */
 
   function paint(entry) {
+    disposeSavedPages?.();
+    disposeSavedPages = undefined;
     if (!alive) return;
     stopDetailEntry?.();
     cancelCollectionMotion();
@@ -1269,15 +1285,27 @@ export async function mountNovel(main, ctx) {
 
   /* ---------------- 阅读器 ---------------- */
 
+  function setReadingLayout(active) {
+    main.classList.toggle('nv-reading', active);
+    main.closest('.workspace')?.classList.toggle('nv-reading-ws', active);
+    document.documentElement.classList.toggle('nv-reading-root', active);
+    document.body.classList.toggle('nv-reading-body', active);
+  }
+
+  function setReaderSuspended(next) {
+    readerSuspended = next;
+    readerHost.inert = next;
+    setReadingLayout(!next);
+    readerHost.dispatchEvent(new Event('reader-visibilitychange'));
+    if (next && readerHost.contains(document.fullscreenElement)) void document.exitFullscreen().catch(() => {});
+  }
+
   async function openReading() {
     if (readerOpen) return;
     readerOpen = true;
     const target = reading;
     page.style.display = 'none';
-    main.classList.add('nv-reading');
-    main.closest('.workspace')?.classList.add('nv-reading-ws');
-    document.documentElement.classList.add('nv-reading-root');
-    document.body.classList.add('nv-reading-body');
+    setReadingLayout(true);
     const hostEl = document.createElement('div');
     readerHost = hostEl;
     hostEl.className = 'nr-host';
@@ -1288,13 +1316,10 @@ export async function mountNovel(main, ctx) {
       reading = null;
       hostEl.remove();
       readerHost = null;
-      window.__megulitCloseNovelReader = null;
+      closeReader = undefined;
       page.style.display = '';
-      main.classList.remove('nv-reading');
-      main.closest('.workspace')?.classList.remove('nv-reading-ws');
-      document.documentElement.classList.remove('nv-reading-root');
-      document.body.classList.remove('nv-reading-body');
-      if (alive) { shelf = null; paint(); }
+      if (!readerSuspended) setReadingLayout(false);
+      if (alive && !readerSuspended) { shelf = null; paint(); }
     };
     try {
       const reader = target.format === 'pdf' ? openPdfReader : openReader;
@@ -1308,7 +1333,7 @@ export async function mountNovel(main, ctx) {
       });
       if (!alive) handle?.exit?.();
       else if (!handle) done();
-      else window.__megulitCloseNovelReader = () => { try { handle.exit?.(); } catch { done(); } };
+      else closeReader = () => { try { handle.exit?.(); } catch { done(); } };
     } catch (error) {
       toast(String(error?.message || error));
       done();
@@ -1322,21 +1347,25 @@ export async function mountNovel(main, ctx) {
   page.addEventListener('drop', guard);
 
   const routeObserver = new MutationObserver(() => {
-    if (!page.isConnected) dispose();
+    if (!readerSuspended && !page.isConnected) dispose();
   });
-  routeObserver.observe(main, { childList: true });
-  if (main.parentElement) routeObserver.observe(main.parentElement, { childList: true });
-  const shell = main.closest('.app-frame')?.parentElement || document.body;
-  routeObserver.observe(shell, { childList: true });
+  function observeRoute() {
+    routeObserver.disconnect();
+    routeObserver.observe(main, { childList: true });
+    if (main.parentElement) routeObserver.observe(main.parentElement, { childList: true });
+    const shell = main.closest('.app-frame')?.parentElement || document.body;
+    routeObserver.observe(shell, { childList: true });
+  }
+  observeRoute();
 
   function dispose() {
     if (!alive) return;
     alive = false;
+    disposeSavedPages?.();
     webView?.destroy();
     if (readerOpen) {
-      window.__megulitCloseNovelReader?.();
+      closeReader?.();
       readerHost?.remove();
-      document.body.classList.remove('nv-reading-body');
     }
     routeObserver.disconnect();
     shelfDrag.destroy();
@@ -1353,10 +1382,23 @@ export async function mountNovel(main, ctx) {
     releaseShelfFlow();
     reading = null;
     readerOpen = false;
-    main.classList.remove('nv-reading');
-    main.closest('.workspace')?.classList.remove('nv-reading-ws');
-    document.documentElement.classList.remove('nv-reading-root');
+    if (!readerSuspended) setReadingLayout(false);
   }
+
+  dispose.suspendReader = () => {
+    if (!alive || !readerOpen || readerSuspended) return false;
+    setReaderSuspended(true);
+    page.remove();
+    return true;
+  };
+  dispose.resumeReader = nextMain => {
+    if (!alive || !readerOpen || !readerSuspended || !nextMain?.isConnected) return false;
+    main = nextMain;
+    main.replaceChildren(page);
+    observeRoute();
+    setReaderSuspended(false);
+    return true;
+  };
 
   paint();
   return dispose;

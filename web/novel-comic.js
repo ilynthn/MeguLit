@@ -200,7 +200,7 @@ export function bindComic({ api, host, layer, sheet, pop, locale, id, title, esc
   dictionary.hidden=true;
   pop.after(dictionary);
   const study = bindLookup({text:layer,sheet,pop:dictionary,api,locale,esc,toast,lookup,signal,manual:true,
-    keepInView:true,translateMissing:false,source:{title},onMore:()=>closeAll(),onBack:card=>{
+    keepInView:true,translateMissing:false,source:{title},onBack:card=>{
       const button=document.createElement('button');
       button.type='button';
       button.className='rd-link';

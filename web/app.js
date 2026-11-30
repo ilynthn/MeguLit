@@ -1397,15 +1397,16 @@ function syncStage(){const main=document.querySelector('#main'),layer=document.q
  }layer.dataset.glyphStage=stage;}
 let stageWatch=null;function watchStage(){const main=document.querySelector('#main');if(!main||stageWatch?.main===main)return;stageWatch?.observer.disconnect();
  const observer=new MutationObserver(syncStage);observer.observe(main,{childList:true});stageWatch={main,observer};}
-let stopDetailPage=()=>{},torchMonument=null;
+let stopDetailPage=()=>{},torchMonument=null,parkedNovel=null;
 /* 2026-11-26 (#1090) renderRoute is called without await from clicks, events and timers (24 places); work before its own try (stage, veil,
    the leaving page's stop, the fade) that threw became an unhandled rejection. Every failure is now a route failure, logged as one */
-function renderRoute(options){return renderRouteNow(options).catch(error=>{window.megulitYuiStage?.('route-failed');console.error('renderRoute',route,error);});}
-async function renderRouteNow({navigation=false}={}){
-  // Background refreshes must leave an open book mounted. Explicit navigation still closes it.
-  if(!navigation&&route==='novel'&&document.querySelector('#main.nv-reading'))return;
+function renderRoute(){return renderRouteNow().catch(error=>{window.megulitYuiStage?.('route-failed');console.error('renderRoute',route,error);});}
+async function renderRouteNow(){
+  if(route==='novel'&&document.querySelector('#main.nv-reading'))return;
   watchStage();
-  stopDetailPage();stopDetailPage=()=>{};
+  if(route!=='novel'&&stopDetailPage.suspendReader?.()) parkedNovel=stopDetailPage;
+  else stopDetailPage();
+  stopDetailPage=()=>{};
   stopHistoryTranslations();stopHistoryTranslations=()=>{};
   const token=++pageToken,main=document.querySelector('#main');document.documentElement.dataset.stage=stageFor(route);applyVeil(model.preferences);syncStage();{
    const group=route==='statistics'?'learning':route,leaving=!!main.dataset.lastRoute&&main.dataset.lastRoute!==group,out=!leaving?null:main.querySelector(':scope>.tv-home')||(main.querySelector(':scope>.dtv-bg')?main:null);
@@ -1436,7 +1437,17 @@ async function renderRouteNow({navigation=false}={}){
      stopDetailPage=torchMonument.leaveTorchMonument;
      const hall=await torchMonument.openTorchMonument({api,locale,esc,toast,mount:main,onContextLost:()=>showFailure(Error('Torch WebGL context lost'))});
      if(!hall||token!==pageToken)return;
-    }else if(route==='home')home();else if(route==='library')library();else if(route==='novel'){const novelCleanup=await mountNovel(main,{api,invoke,locale,text,esc,toast,isCurrent:()=>token===pageToken,navigate,openSettings:section=>{settingsSection=section;settingsProfile='';navigate('settings');}});if(token===pageToken)stopDetailPage=novelCleanup;else novelCleanup();}else if(route==='series')seriesUI.renderDetail(main,selectedSeriesId);else if(route==='game'){main.innerHTML=loading();
+    }else if(route==='home')home();else if(route==='library')library();else if(route==='novel'){
+     const retained=parkedNovel;
+     parkedNovel=null;
+     if(retained?.resumeReader(main)) stopDetailPage=retained;
+     else {
+      retained?.();
+      const novelCleanup=await mountNovel(main,{api,invoke,locale,text,esc,toast,isCurrent:()=>route==='novel',navigate,openSettings:section=>{settingsSection=section;settingsProfile='';navigate('settings');}});
+      if(token===pageToken)stopDetailPage=novelCleanup;
+      else novelCleanup?.();
+     }
+    }else if(route==='series')seriesUI.renderDetail(main,selectedSeriesId);else if(route==='game'){main.innerHTML=loading();
      const detailCleanup=await renderGamePage({main,id:selectedGameId,tab:(t=>(gameTab='',t))(gameTab),api,invoke,locale,text,esc,icon,cover,duration,datetime,relativeTime,number,definitions,isCurrent:()=>token===pageToken,
      onBack:()=>navigate(gameOrigin),onLaunch:startGame,onEdit:editGame,onJapaneseRestore:only=>japaneseRestore(only),onRemove:removeGame,onForum:game=>{setForumFilter({game:String(game?.title||''),engine:'',
      tag:'',mine:false});setLeaderboardView({tab:'forum'});navigate('leaderboard');},onLookup:word=>{pendingLookup=word;navigate('learning','dictionary');},onOriginalChanged:async()=>{model=await api('home');if(token===pageToken)renderRoute();
@@ -1474,7 +1485,7 @@ async function navigate(next,tab='',replay=false){if(next!=='learning'||tab!=='k
  ja:'設定を保存できませんでした'}[locale]);return;}}await retractTabs(next==='statistics'?'learning':next);if(ticket!==navigationTicket)return;route=next;subtab=tab;if(!replay){pageState=null;pageNav.reset();
  const entry=navEntry();if(!sameEntry(navStack[navIndex],entry)){navStack.splice(navIndex+1);navStack.push(entry);if(navStack.length>60)navStack.shift();navIndex=navStack.length-1;
  }else navStack[navIndex]=entry;}updateNavButtons();document.querySelectorAll('[data-route]').forEach(button=>{if(button.dataset.route===route||(route==='game'||route==='series')&&button.dataset.route==='library'||route==='statistics'&&button.dataset.route==='learning')button.setAttribute('aria-current',
- 'page');else button.removeAttribute('aria-current');});renderRoute({navigation:true});}
+ 'page');else button.removeAttribute('aria-current');});renderRoute();}
 async function start(){
   app.innerHTML=loading();
   if(!window.__megulitDiscDropBound){window.__megulitDiscDropBound=true;bindDiscDrop({invoke,internals:window.__TAURI_INTERNALS__,onImages:paths=>{installDisc(paths).catch(error=>toast(errorMessage(error)));}}).catch(()=>{window.__megulitDiscDropBound=false;});}

@@ -293,8 +293,9 @@ test('中文半截书名联查原版，PDF 和 EPUB 下载后仍然分别显示'
   const zhFile = path.join(root, 'translation.pdf');
   fixture(jaFile, original.title, 'ja', japanese);
   fs.writeFileSync(zhFile, '%PDF-1.7\n1 0 obj\n<< /Type /Catalog >>\nendobj\n%%EOF\n');
-  const jaResult = await importFiles(root, db, [jaFile], { owned:true, catalogue:[catalogue[0]], boundCatalogue:true });
-  const zhResult = await importFiles(root, db, [zhFile], { owned:true, catalogue:[catalogue[1]], boundCatalogue:true });
+  const downloadDirectory = require('../services/novel/source/storage.cjs').directoryForDownload(root);
+  const jaResult = await importFiles(root, db, [jaFile], { downloadDirectory, catalogue:[catalogue[0]], boundCatalogue:true });
+  const zhResult = await importFiles(root, db, [zhFile], { downloadDirectory, catalogue:[catalogue[1]], boundCatalogue:true });
   const shelf = await call('novel_shelf');
   assert.equal(shelf.books.length,2);
   assert(shelf.books.every(book=>!book.editions));

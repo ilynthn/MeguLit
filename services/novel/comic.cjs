@@ -7,6 +7,7 @@ const { execFile, spawn } = require('node:child_process');
 const { createInterface } = require('node:readline');
 const { promisify } = require('node:util');
 const { createHash, randomUUID } = require('node:crypto');
+const { sourceFile } = require('./library.cjs');
 
 const run = promisify(execFile);
 const maxBytes = 360 * 1024;
@@ -416,8 +417,7 @@ async function pageText(db, root, request) {
   const page = Number(request.page);
   if (!/^[\w-]{1,96}$/.test(id) || !Number.isSafeInteger(page) || page < 1 || page > 100000 ||
       !db.prepare("SELECT id FROM novels WHERE id=? AND status='active'").get(id)) throw Error('INVALID_COMIC_PAGE');
-  const assets = path.join(root, 'data', 'novel-assets', id);
-  const pdf = await fs.promises.stat(path.join(assets, 'document.pdf'));
+  const pdf = await fs.promises.stat(sourceFile(db, root, id, true));
   const directory = path.join(root, 'data', 'novel-cache', id);
   const cache = path.join(directory, `comic-${page}.json`);
   const correctionFile = path.join(directory, `comic-corrections-${page}.json`);

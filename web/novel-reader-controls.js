@@ -5,6 +5,7 @@ const glyphs = {
   toc: '<path d="M9 5h11M9 12h11M9 19h11M4 5h.1M4 12h.1M4 19h.1"/>',
   search: '<circle cx="10.5" cy="10.5" r="5.5"/><path d="m15 15 5 5"/>',
   type: '<path d="M3 18 7.5 6 12 18m-7.2-4h5.3m9 4v-4a2.5 2.5 0 0 0-5 0v2a2 2 0 0 0 4.5 0"/>',
+  book: '<path d="M12 6a7 7 0 0 0-8-1v13a7 7 0 0 1 8 1 7 7 0 0 1 8-1V5a7 7 0 0 0-8 1Zm0 0v13"/>',
   notes: '<path d="M5 4h11l3 3v13H5zm3 6h8m-8 4h8m-8 3h4"/>',
   marks: '<path d="M6 20V5a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v15l-6-4z"/>',
   full: '<path d="M9 4H4v5m11-5h5v5M4 15v5h5m11-5v5h-5"/>',
@@ -26,6 +27,93 @@ export const readerLabels = {
   en: { typography:'Fonts and typesetting', menu:'Reading menu', search:'Search this book', themes:'Theme and settings', notes:'Excerpts', full:'Full-screen reading', unfull:'Exit full screen', singleLang:'Original only', dualLang:'Bilingual', style:'Page transitions', color:'Panel appearance', auto:'Follow app', dark:'Dark', light:'Light', custom:'Customize', less:'A−', more:'A+', slide:'Slide', curl:'Page curl', fade:'Quick fade', scroll:'Scroll', spread:'Page layout', presets:['Original','Quiet','Paper','Bold','Calm','Focus'], noMatches:'No matches in this book', results:n=>`${n} results`, configure:'Custom reading settings', translation:'Bilingual translation mode', trEdition:'Zero-latency translation', trGoogle:'Google Translate', trModel:'Local model', trApi:'API translation', noLocalTranslation:'There is no matching Chinese edition on your shelf.', apiNotConfigured:'Set up an API in the app’s translation settings.', translationUnavailable:'This translation mode is currently unavailable.', end:'Exit reader' }
 };
 
+const progressText = {
+  zh: { title: '阅读进度', chapter: n => `第 ${n} 章`, page: (n, total) => `第 ${n} / ${total} 页` },
+  ja: { title: '読書の進捗', chapter: n => `第${n}章`, page: (n, total) => `${n} / ${total} ページ` },
+  en: { title: 'Reading progress', chapter: n => `Chapter ${n}`, page: (n, total) => `Page ${n} of ${total}` }
+};
+
+export function showReadingProgress(root, locale, { page, pages, chapter, percent }) {
+  const text = Object.hasOwn(progressText, locale) ? progressText[locale] : progressText.zh;
+  const value = Math.min(1, Math.max(0, percent));
+  const card = document.createElement('div');
+  card.className = 'nr-entry-progress';
+  card.setAttribute('role', 'status');
+  card.innerHTML = `<span class="nr-entry-icon">${readerIcon('book')}</span>
+    <div class="nr-entry-text"><span>${text.title}</span><strong></strong></div>
+    <span class="nr-entry-percent"></span><span class="nr-entry-track" aria-hidden="true"></span>`;
+  card.querySelector('strong').textContent = [chapter && text.chapter(chapter), text.page(page, pages)].filter(Boolean).join(' · ');
+  card.querySelector('.nr-entry-percent').textContent = new Intl.NumberFormat(locale || 'zh', { style: 'percent' }).format(value);
+  card.style.setProperty('--nr-entry-fill', value * 100 + '%');
+  root.append(card);
+  let timer = setTimeout(() => {
+    card.classList.add('is-leaving');
+    timer = setTimeout(remove, 240);
+  }, 3600);
+  function remove() {
+    clearTimeout(timer);
+    card.remove();
+  }
+  return remove;
+}
+
+let readerWindowChange = Promise.resolve();
+
+export function requestReaderFullscreen(windowAction, fullscreen) {
+  const request = readerWindowChange.then(() => windowAction(fullscreen ? 'fullscreen_on' : 'fullscreen_off'));
+  readerWindowChange = request.catch(() => {});
+  return request;
+}
+
+export function trackPdfReadingTime(api, id, signal, host) {
+  let lastActive;
+  let elapsed = 0;
+  let pending;
+  let saveAt = performance.now() + 30000;
+  function sample() {
+    const now = performance.now();
+    if (lastActive !== undefined) elapsed += Math.min(5000, now - lastActive);
+    lastActive = !host.inert && !document.hidden && document.hasFocus() ? now : undefined;
+    return now;
+  }
+  function flush() {
+    const seconds = Math.floor(elapsed / 1000);
+    if (!pending && seconds > 0) {
+      elapsed -= seconds * 1000;
+      pending = api('novel_event', { id, seconds }).catch(() => {
+        elapsed += seconds * 1000;
+      }).finally(() => { pending = undefined; });
+    }
+    return pending;
+  }
+  sample();
+  const timer = setInterval(() => {
+    const now = sample();
+    if (now < saveAt) return;
+    saveAt = now + 30000;
+    flush();
+  }, 1000);
+  window.addEventListener('focus', sample, { signal });
+  window.addEventListener('blur', sample, { signal });
+  host.addEventListener('reader-visibilitychange', () => {
+    sample();
+    if (host.inert) flush();
+  }, { signal });
+  document.addEventListener('visibilitychange', () => {
+    sample();
+    if (document.hidden) flush();
+  }, { signal });
+  window.addEventListener('pagehide', () => {
+    sample();
+    flush();
+  }, { signal });
+  return () => {
+    clearInterval(timer);
+    sample();
+    return pending ? pending.then(flush) : flush();
+  };
+}
+
 export const themes = ['white', 'quiet', 'cream', 'bold', 'green', 'night'];
 export const pageTurns = ['slide', 'curl', 'fade', 'scroll'];
 
@@ -39,18 +127,26 @@ export function readerMenu(labels, w, esc, content) {
       ${content ?? `${row('toc', w.toc)}${row('search', labels.search)}${row('type', labels.themes)}${row('notes', labels.notes)}
       <div class="nr-menu-trio">${tool('full', labels.full)}${tool('language', labels.dualLang)}${tool('marks', w.marks)}</div>`}
     </nav>
-    <button type="button" class="nr-menu-trigger" data-reader-action="menu" aria-expanded="false" aria-label="${esc(labels.menu)}" title="${esc(labels.menu)}">${readerIcon('menu')}</button>
+    <div class="nr-menu-actions">
+      ${readerExitButton(labels.end, esc)}
+      <button type="button" class="nr-menu-trigger" data-reader-action="menu" aria-expanded="false" aria-label="${esc(labels.menu)}" title="${esc(labels.menu)}">${readerIcon('menu')}</button>
+    </div>
   </div>`;
+}
+
+export function readerExitButton(label, esc) {
+  const text = esc(label);
+  return `<button type="button" class="nr-exit-trigger" data-reader-action="exit" aria-label="${text}" title="${text}">${readerIcon('close')}</button>`;
 }
 
 export const translationModes = { edition: 'trEdition', google: 'trGoogle', model: 'trModel', api: 'trApi' };
 
-export function readerCustomSettings(mode, labels, w, esc, showRuby, allowTranslation) {
+export function readerCustomSettings(mode, labels, w, esc, showRuby, allowTranslation, allowRuby) {
   const buttons = Object.entries(translationModes).map(([value, label]) =>
     `<button type="button" data-setting="translationSource" data-value="${value}" aria-pressed="${value === mode}">${esc(labels[label])}</button>`);
   return `<div class="nr-panel-head"><b>${esc(labels.configure)}</b></div>
     <div class="nr-settings nr-panel-body">
-      <button type="button" class="nr-ruby-switch" role="switch" aria-checked="${showRuby}" data-reader-ruby>
+      <button type="button" class="nr-ruby-switch" role="switch" aria-checked="${showRuby}" data-reader-ruby ${allowRuby ? '' : 'disabled'}>
         <span>${esc(w.ruby)}</span><span class="nr-ruby-track" aria-hidden="true"></span>
       </button>
       ${allowTranslation ? `<div class="nr-translation-settings">
@@ -59,6 +155,14 @@ export function readerCustomSettings(mode, labels, w, esc, showRuby, allowTransl
       </div>` : ''}
       <button class="nr-custom nr-custom-back" type="button">${esc(labels.themes)}</button>
     </div>`;
+}
+
+export function syncReaderRange(input, value) {
+  input.value = String(value);
+  const fraction = (input.valueAsNumber - Number(input.min)) / (Number(input.max) - Number(input.min));
+  const fill = fraction * 100 + '%';
+  input.style.setProperty('--v', fill);
+  input.style.setProperty('--range-fill', fill);
 }
 
 export function readerSettings(prefs, papers, labels, w, esc) {

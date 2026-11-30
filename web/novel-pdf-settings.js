@@ -142,11 +142,13 @@ export function pdfStrip(store,w,h,zoom,widthLimit,vertical,count,typical) {
     const aspect=store.get(page)?.aspect||typical;
     const measuredWidth=vertical?Math.min(width,widthLimit?900:Infinity)*zoom:height*zoom*aspect;
     const measuredHeight=vertical?measuredWidth/aspect:height*zoom;
-    sizes[page]={width:measuredWidth,height:measuredHeight};
-    offsets[page+1]=offsets[page]+(vertical?measuredHeight:measuredWidth)+8;
-    cross=Math.max(cross,vertical?measuredWidth:measuredHeight);
+    // Use the same whole-pixel edges for the painted page and its scroll position.
+    const size={width:Math.max(1,Math.round(measuredWidth)),height:Math.max(1,Math.round(measuredHeight))};
+    sizes[page]=size;
+    offsets[page+1]=offsets[page]+(vertical?size.height:size.width);
+    cross=Math.max(cross,vertical?size.width:size.height);
   }
-  return {sizes,offsets,cross:cross+32,extent:offsets[count+1]+8};
+  return {sizes,offsets,cross:cross+32,extent:offsets[count+1]+16};
 }
 
 export function pdfStripPage(strip,point) {
@@ -159,23 +161,4 @@ export function pdfStripPage(strip,point) {
   return lo;
 }
 
-function savedImages(action) {
-  return new Promise((resolve,reject)=>{
-    const open=indexedDB.open('megulit-pdf-favorites',1);
-    open.onupgradeneeded=()=>open.result.createObjectStore('images',{keyPath:['book','page']});
-    open.onerror=()=>reject(open.error);
-    open.onsuccess=()=>{
-      const db=open.result;
-      const tx=db.transaction('images',action.mode);
-      const query=action.run(tx.objectStore('images'));
-      tx.oncomplete=()=>{ db.close();resolve(query.result); };
-      tx.onabort=()=>{ db.close();reject(tx.error); };
-    };
-  });
-}
-
-export const pdfFavorites={
-  list:book=>savedImages({mode:'readonly',run:store=>store.getAll(IDBKeyRange.bound([book,1],[book,Number.MAX_SAFE_INTEGER]))}),
-  put:(book,page,blob)=>savedImages({mode:'readwrite',run:store=>store.put({book,page,blob})}),
-  remove:(book,page)=>savedImages({mode:'readwrite',run:store=>store.delete([book,page])})
-};
+export { pdfFavorites } from './novel-pdf-favorites.js';

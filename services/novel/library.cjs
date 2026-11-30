@@ -8,6 +8,7 @@ const txt = require('./parse-txt.cjs');
 const epub = require('./parse-epub.cjs');
 const { isbnOf } = require('./identity.cjs');
 const editions = require('./editions.cjs');
+const storage = require('./source/storage.cjs');
 
 const MAX_FILE = 64 * 1024 * 1024;
 const MAX_PDF = 256 * 1024 * 1024;
@@ -79,7 +80,8 @@ function coverDataUrl(root, id, name) {
 
 const onlineFiles = new Map([
   ['bangumi', 'online-info.json'], ['ndl', 'online-ndl.json'], ['openlibrary', 'online-openlibrary.json'],
-  ['moegirl', 'online-moegirl.json'], ['shlibrary', 'online-shlibrary.json']
+  ['moegirl', 'online-moegirl.json'], ['shlibrary', 'online-shlibrary.json'],
+  ['douban', 'online-douban.json'], ['bilibili-manga', 'online-bilibili-manga.json'], ['weread', 'online-weread.json']
 ]);
 const onlineFile = (root, id, provider) => path.join(cacheRoot(root, id), onlineFiles.get(provider));
 const linkedCover = (root, id, name) => /^online-cover-[a-f\d]{12}\.(?:jpe?g|png|webp|gif)$/.test(String(name))
@@ -195,7 +197,7 @@ async function parseFile(file, bytes) {
   };
 }
 
-function insertBook(db, root, file, book, hash, bytes, owned) {
+function insertBook(db, root, file, book, hash, bytes, downloadDirectory) {
   const id = 'novel-' + hash.slice(0, 16);
   const ext = path.extname(file).toLowerCase();
   const createdAt = now();
@@ -250,22 +252,32 @@ function insertBook(db, root, file, book, hash, bytes, owned) {
     return a;
   })();
   let sourcePath = file;
-  if (ext === '.pdf' || owned) {
+  if (downloadDirectory) {
+    sourcePath = storage.saveBook(downloadDirectory, file, bytes);
+  } else if (ext === '.pdf') {
     const directory = assetRoot(root, id);
     fs.mkdirSync(directory, { recursive: true });
-    sourcePath = path.join(directory, ext === '.pdf' ? 'document.pdf' : 'source' + ext);
+    sourcePath = path.join(directory, 'document.pdf');
     fs.writeFileSync(sourcePath, bytes);
   }
-  db.prepare(`INSERT INTO novels
-    (id,source,remote_id,title,author,cover,intro,category,languages,word_count,chapter_count,status,local_path,content_hash,added_at,last_opened_at,original)
-    VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`).run(
-    id, 'local', '', book.title, authorValue, coverName, book.intro || '', '',
-    language, chars, book.chapters.length, 'active', sourcePath, hash, createdAt, null,
-    JSON.stringify({ ext, encoding: book.encoding || '', isbn: book.isbn || '', sourceIsbn: book.sourceIsbn || '', aliases: book.aliases || [], series: book.series || null, originalTitle: book.originalTitle || '' })
-  );
-  const insertChapter = db.prepare('INSERT OR REPLACE INTO novel_chapters (novel_id,idx,title,chars,cached_at) VALUES (?,?,?,?,?)');
-  book.chapters.forEach((chapter, index) => insertChapter.run(id, index, chapter.title, chapter.chars, createdAt));
-  return { id, title: book.title, chapters: book.chapters.length, chars, cover: coverName, language };
+  try {
+    db.exec('SAVEPOINT novel_insert');
+    db.prepare(`INSERT INTO novels
+      (id,source,remote_id,title,author,cover,intro,category,languages,word_count,chapter_count,status,local_path,content_hash,added_at,last_opened_at,original)
+      VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`).run(
+      id, 'local', '', book.title, authorValue, coverName, book.intro || '', '',
+      language, chars, book.chapters.length, 'active', sourcePath, hash, createdAt, null,
+      JSON.stringify({ ext, encoding: book.encoding || '', isbn: book.isbn || '', sourceIsbn: book.sourceIsbn || '', aliases: book.aliases || [], series: book.series || null, originalTitle: book.originalTitle || '' })
+    );
+    const insertChapter = db.prepare('INSERT OR REPLACE INTO novel_chapters (novel_id,idx,title,chars,cached_at) VALUES (?,?,?,?,?)');
+    book.chapters.forEach((chapter, index) => insertChapter.run(id, index, chapter.title, chapter.chars, createdAt));
+    db.exec('RELEASE novel_insert');
+  } catch (error) {
+    try { db.exec('ROLLBACK TO novel_insert; RELEASE novel_insert'); } catch { /* Preserve the insertion error. */ }
+    if (downloadDirectory) storage.discard(sourcePath);
+    throw error;
+  }
+  return { id, title: book.title, chapters: book.chapters.length, chars, cover: coverName, language, localPath: sourcePath };
 }
 
 function applyDownloadMetadata(book, candidates, ext, bound) {
@@ -294,7 +306,12 @@ function applyDownloadMetadata(book, candidates, ext, bound) {
   if (knownOriginal) book.originalTitle = knownOriginal;
 }
 
-async function importFiles(root, db, paths, { owned = false, onProgress, catalogue, boundCatalogue = false } = {}) {
+function existingFile(file) {
+  try { return path.isAbsolute(file) && fs.statSync(file).isFile(); }
+  catch { return false; }
+}
+
+async function importFiles(root, db, paths, { downloadDirectory, onProgress, catalogue, boundCatalogue = false } = {}) {
   const seen = new Set();
   const result = { imported: [], skipped: [], failed: [] };
   for (const file of (Array.isArray(paths) ? paths : []).slice(0, 200)) {
@@ -312,17 +329,24 @@ async function importFiles(root, db, paths, { owned = false, onProgress, catalog
       const bytes = await fs.promises.readFile(target);
       if (bytes.length > limitOf(ext)) throw Error('NOVEL_FILE_TOO_LARGE');
       const hash = sha1(bytes);
-      const existing = () => db.prepare('SELECT id,title FROM novels WHERE content_hash=?').get(hash);
+      const existing = () => {
+        const row = db.prepare('SELECT id,title,local_path AS localPath FROM novels WHERE content_hash=?').get(hash);
+        if (!row || !downloadDirectory || existingFile(row.localPath)) return row;
+        const sourcePath = storage.saveBook(downloadDirectory, target, bytes);
+        try { db.prepare('UPDATE novels SET local_path=? WHERE id=?').run(sourcePath, row.id); }
+        catch (error) { storage.discard(sourcePath); throw error; }
+        return { ...row, localPath: sourcePath };
+      };
       const duplicate = existing();
       if (duplicate) { result.skipped.push({ path: target, ...duplicate, reason: 'DUPLICATE' }); continue; }
       onProgress?.('parse');
       const book = await parseFile(target, bytes);
-      if (owned) applyDownloadMetadata(book, catalogue, ext, boundCatalogue);
+      if (downloadDirectory) applyDownloadMetadata(book, catalogue, ext, boundCatalogue);
       if (ext !== '.pdf' && !book.chapters.length) throw Error('NOVEL_EMPTY');
       const concurrent = existing();
       if (concurrent) { result.skipped.push({ path: target, ...concurrent, reason: 'DUPLICATE' }); continue; }
       onProgress?.('save');
-      const summary = insertBook(db, root, target, book, hash, bytes, owned);
+      const summary = insertBook(db, root, target, book, hash, bytes, downloadDirectory);
       result.imported.push({ ...summary, path: target });
     } catch (error) {
       result.failed.push({ path: target, error: /^[A-Z_]+$/.test(error?.message || '') ? error.message : 'NOVEL_PARSE_FAILED' });
@@ -472,12 +496,16 @@ function detail(db, root, id) {
   const localCover = coverDataUrl(root, row.id, row.cover);
   const versions = editionsFor(db, root, row.id);
   const displayTitle = versions.length ? editions.canonicalTitle(versions[0]) : editions.label(row.title).title;
+  const edition = versions.find(item => item.id === row.id);
+  const localInfo = { title: edition?.title || row.title, isbn: edition?.isbn, alternate: edition?.originalTitle,
+    author: row.author, summary: row.intro, volume: editions.label(edition?.title || row.title).volume };
   return {
     book: {
       id: row.id,
       title: displayTitle,
       author: row.author,
       intro: row.intro,
+      localInfo,
       languages: row.languages,
       format: kindOf(path.extname(row.local_path || '').toLowerCase()),
       chars: row.word_count,
@@ -490,14 +518,19 @@ function detail(db, root, id) {
     },
     chapters: chapters.map(chapter => ({ idx: chapter.idx, title: chapter.title, chars: chapter.chars })),
     editions: versions.map(editionSummary),
-    progress: progressOf(db, row.id)
+    progress: progressOf(db, row.id),
+    seconds: readingSeconds(db, row.id)
   };
+}
+
+function readingSeconds(db, id) {
+  return db.prepare('SELECT COALESCE(SUM(seconds), 0) seconds FROM novel_events WHERE novel_id=?').get(id).seconds;
 }
 
 function preview(db, root, id) {
   const row = db.prepare(`SELECT id, cover FROM novels WHERE id=? AND status='active'`).get(id);
   if (!row || !/^novel-[a-f0-9]{16}$/.test(row.id)) throw Error('NOVEL_NOT_FOUND');
-  const { seconds } = db.prepare('SELECT COALESCE(SUM(seconds), 0) seconds FROM novel_events WHERE novel_id=?').get(id);
+  const seconds = readingSeconds(db, id);
   const folder = assetRoot(root, row.id);
   const cover = row.cover && row.cover === path.basename(row.cover) ? row.cover : '';
   let duplicate = '';
@@ -581,12 +614,21 @@ function savePdfCover(db, root, id, data) {
   return { cover: coverDataUrl(root, id, cover) };
 }
 
-async function pdfRange(db, root, id, { begin, end }) {
-  if (!/^novel-[a-f0-9]{16}$/.test(id) || !db.prepare("SELECT id FROM novels WHERE id=? AND status='active'").get(id)) {
-    throw Error('NOVEL_NOT_FOUND');
+function sourceFile(db, root, id, pdfOnly = false) {
+  const row = db.prepare("SELECT local_path FROM novels WHERE id=? AND status='active'").get(id);
+  const file = row?.local_path || '';
+  const kind = kindOf(path.extname(file).toLowerCase());
+  if (!kind || (pdfOnly && kind !== 'pdf')) throw Error('NOVEL_NOT_FOUND');
+  if (existingFile(file)) return file;
+  if (kind === 'pdf' && /^novel-[a-f0-9]{16}$/.test(id)) {
+    const legacy = path.join(assetRoot(root, id), 'document.pdf');
+    if (existingFile(legacy)) return legacy;
   }
-  const file = path.join(assetRoot(root, id), 'document.pdf');
-  if (!fs.lstatSync(file, { throwIfNoEntry: false })?.isFile()) throw Error('NOVEL_NOT_FOUND');
+  throw Error('NOVEL_LOCAL_FILE_MISSING');
+}
+
+async function pdfRange(db, root, id, { begin, end }) {
+  const file = sourceFile(db, root, id, true);
   const handle = await fs.promises.open(file, 'r');
   try {
     const { size } = await handle.stat();
@@ -771,5 +813,5 @@ module.exports = {
   editionsFor, editionGroups, searchEditionRecords,
   importFiles, scanFolder, shelf, detail, preview, chapter, findInBook, remove, getProgress, saveProgress, readOnlineInfo, setOnlineInfo, onlineDetails, lookupState,
   bookmarks, addBookmark, removeBookmark, recordEvent, excerpts, addExcerpt, translateExcerpt, removeExcerpt,
-  coverDataUrl, bookCover, cacheOnlineCover, canFetchCover, imageExt, image, pdfRange, savePdfCover, kindOf, limitOf, MAX_FILE
+  coverDataUrl, bookCover, cacheOnlineCover, canFetchCover, imageExt, image, sourceFile, pdfRange, savePdfCover, kindOf, limitOf, MAX_FILE
 };

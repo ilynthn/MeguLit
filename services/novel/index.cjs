@@ -10,6 +10,9 @@ const bookSite = require('./source/book-site.cjs');
 const publicCatalog = require('./source/catalogs.cjs');
 const websites = require('./source/websites.cjs');
 const downloads = require('./source/downloads.cjs');
+const storage = require('./source/storage.cjs');
+const explorer = require('../../core/explorer.cjs');
+const { once } = require('node:events');
 const annotate = require('./annotate.cjs');
 const bilingual = require('./bilingual.cjs');
 const webnovel = require('./webnovel/index.cjs');
@@ -74,6 +77,22 @@ async function dispatch(request, ctx) {
     }
     case 'novel_image':
       return library.image(root, String(request.id || ''), request.name);
+    case 'novel_reveal_file': {
+      const file = library.sourceFile(db, root, String(request.id || ''));
+      try { await once(explorer.reveal(file), 'spawn'); }
+      catch { throw Error('NOVEL_OPEN_LOCATION_FAILED'); }
+      return { opened: true };
+    }
+    case 'novel_download_settings': {
+      if (request.operation === 'save') return storage.saveSettings(root, request.directory);
+      if (request.operation === 'open') {
+        const directory = storage.directoryForDownload(root);
+        try { await once(explorer.open(directory), 'spawn'); }
+        catch { throw Error('NOVEL_OPEN_LOCATION_FAILED'); }
+        return { opened: true };
+      }
+      return storage.settings(root);
+    }
     case 'novel_pdf_cover_save':
       return library.savePdfCover(db, root, String(request.id || ''), request.data);
     case 'novel_pdf':

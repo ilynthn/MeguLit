@@ -24,9 +24,9 @@ const js = [
  "const calls=[];window.calls=calls; let illustrated=false; let acceptChapter; let acceptImage; const waitingImages=new Map();",
  "window.releaseChapter=()=>acceptChapter(); window.releaseImage=(name='fixture.png',color='#173458')=>{const canvas=document.createElement('canvas');canvas.width=2400;canvas.height=3200;const ctx=canvas.getContext('2d');ctx.fillStyle=color;ctx.fillRect(0,0,2400,3200);waitingImages.get(name)({mime:'image/png',data:canvas.toDataURL().split(',')[1]});};",
  "const api=async (action,args)=>{calls.push([action,args]);switch(action){case 'novel_detail':return illustrated==='bilingual'?{book:{languages:'ja',chapterCount:1},editions:[{languages:'zh',format:'epub'}]}:{book:{languages:'en',chapterCount:3}};case 'novel_bookmarks':return [];case 'novel_chapter':if(illustrated===true&&args.index===1)await new Promise(resolve=>acceptChapter=resolve);return {idx:args.index,paragraphs:illustrated==='bilingual'?"+JSON.stringify(jpParagraphs)+":(illustrated==='adjacent'?[]:illustrated&&args.index===0?paragraphs.slice(0,1):paragraphs).map(text=>'CH'+args.index+' '+text),images:illustrated==='adjacent'&&args.index===0?[{after:0,file:'first.png'},{after:0,file:'second.png'}]:illustrated===true&&args.index===1?[{after:0,file:'fixture.png'}]:[]};case 'novel_bilingual':return {available:true,sentences:{'0:10':'向时钟塔走去。','0:0':'到了夕凪图书馆。','1:0':'过了桥。'}};case 'daily_translate':if(args.mode==='google') await new Promise(resolve=>{window.releaseTranslation=resolve;});return {texts:args.texts.map(text=>args.mode ? args.mode+' '+text : '默认译文：'+text)};case 'novel_image':return new Promise(resolve=>{acceptImage=resolve;waitingImages.set(args.name,resolve);});default:return {};}};",
- "window.mount=async (turn,hasIllustration=false)=>{window.reader?.exit();illustrated=hasIllustration;acceptChapter=acceptImage=null;waitingImages.clear();localStorage.setItem('megulit-novel-reader',JSON.stringify({turn,spread:'single'}));window.reader=await openReader(h,{api,esc,w,id:'fixture',toast:message=>{window.err=message},onExit:()=>h.replaceChildren()});};",
+ "window.mount=async (turn,hasIllustration=false,position={})=>{window.reader?.exit();illustrated=hasIllustration;acceptChapter=acceptImage=null;waitingImages.clear();if(!position.keepPrefs)localStorage.setItem('megulit-novel-reader',JSON.stringify({turn,spread:'single'}));window.reader=await openReader(h,{api,esc,w,id:'fixture',...position,toast:message=>{window.err=message},onExit:()=>h.replaceChildren()});};",
  "window.turnState=()=>{const r=h.querySelector('.novel-reader'),b=r.querySelector('[data-nr-body]');return {x:Number(/-?[0-9.]+/.exec(b.style.transform)?.[0]||0),active:r.getAnimations({subtree:true}).length,first:b.querySelector('p')?.textContent.slice(0,3),paper:getComputedStyle(r).backgroundColor,ink:getComputedStyle(r).color}};",
- "window.mountRuby=async (reset,embedded=true,language=embedded?'jpn':'ja')=>{window.reader?.exit();if(reset)localStorage.removeItem('megulit-novel-reader');const api=async (action,args)=>{if(action==='speech_preview'){window.voicePhrase=args.text;return {};}if(action==='novel_detail')return {book:{languages:language,chapterCount:1}};if(action==='novel_bookmarks')return [];if(action==='novel_chapter')return {idx:0,paragraphs:['図書館（としょかん）（ここ）へ行く。'],ruby:embedded?[[[0,3,'としょかん',10]]]:undefined};if(action==='novel_annotate')return {available:true,paragraphs:embedded?[[[0,3,'としょかん',10],[15,16,'い']]]:[[[15,16,'い']]],words:[[[0,2],[2,3],[4,9],[15,17]]]};return {};};window.reader=await openReader(h,{api,esc,w,id:'ruby',toast:message=>{window.err=message},onExit:()=>h.replaceChildren()});};",
+ "window.mountRuby=async (reset,embedded=true,language=embedded?'jpn':'ja')=>{window.reader?.exit();if(reset)localStorage.removeItem('megulit-novel-reader');window.rubyCalls=0;const api=async (action,args)=>{if(action==='novel_annotate')window.rubyCalls++;if(action==='speech_preview'){window.voicePhrase=args.text;return {};}if(action==='novel_detail')return {book:{languages:language,chapterCount:1}};if(action==='novel_bookmarks')return [];if(action==='novel_chapter')return {idx:0,paragraphs:['図書館（としょかん）（ここ）へ行く。'],ruby:embedded?[[[0,3,'としょかん',10]]]:undefined};if(action==='novel_annotate')return {available:true,paragraphs:embedded?[[[0,3,'としょかん',10],[15,16,'い']]]:[[[15,16,'い']]],words:[[[0,2],[2,3],[4,9],[15,17]]]};return {};};window.reader=await openReader(h,{api,esc,w,id:'ruby',toast:message=>{window.err=message},onExit:()=>h.replaceChildren()});};",
  `window.mountLongSpeech=async()=>{
    window.reader?.exit();
    localStorage.removeItem('megulit-novel-reader');
@@ -67,7 +67,7 @@ const js = [
  "window.wrapFixture=async (view,light=false,width=300,height=200)=>{window.disposeShelf?.();const main=document.querySelector('#main');localStorage.setItem('megulit-novel-view',view);const canvas=document.createElement('canvas');canvas.width=width;canvas.height=height;const ctx=canvas.getContext('2d');ctx.fillStyle='#9d2125';ctx.fillRect(0,0,140,200);ctx.fillStyle=light?'#eee':'#151515';ctx.fillRect(140,0,20,200);ctx.fillStyle='#23853c';ctx.fillRect(160,0,140,200);const book={id:'wrap',title:'Wrap',cover:canvas.toDataURL(),format:'epub',chapterCount:1,chars:90};const api=async action=>action==='novel_shelf'?{books:[book]}:{book,seconds:0,images:[],chapters:[]};window.wrapSource=book.cover;window.disposeShelf=await mountNovel(main,{api,invoke:async()=>{},esc,locale:'zh',toast:()=>{}});};",
  "window.ready=true;",
 ].join('\n');
-const files=new Set(['novel.css','novel-reader.js','novel-reader-controls.js','novel-reader-turn.js','novel-reader-image-worker.js','novel-reader-selection.js','novel-discover.js','novel-i18n.js','novel-page.js','novel-online.js','novel-shelf.js','novel-shelf-drag.js','novel-flow-liquid.js','novel-pdf-reader.js','novel-pdf-settings.js','novel-comic.js','novel-comic-layout.js','capsule-spring.js','game-reception.js','synopsis-view.js','novel-web.js','daily-view.js','novel-source-look.js','novel-reader-type.js']);
+const files=new Set(['novel.css','novel-reader.js','novel-reader-controls.js','novel-reader-turn.js','novel-reader-image-worker.js','novel-reader-selection.js','novel-discover.js','novel-i18n.js','novel-page.js','novel-online.js','novel-shelf.js','novel-shelf-drag.js','novel-flow-liquid.js','novel-pdf-reader.js','novel-pdf-settings.js','novel-pdf-favorites.js','novel-comic.js','novel-comic-layout.js','capsule-spring.js','game-reception.js','synopsis-view.js','novel-web.js','daily-view.js','novel-source-look.js','novel-reader-type.js']);
 const server = http.createServer((req,res) => {
  if(req.url==='/'){res.writeHead(200,{'Content-Type':'text/html; charset=utf-8'}).end(html);return;}
  if(req.url==='/test.mjs'){res.writeHead(200,{'Content-Type':'text/javascript; charset=utf-8'}).end(js);return;}
@@ -90,6 +90,13 @@ test('文库点读、选句、Escape 和三种翻页模式', { skip: !edgeInstal
   while (Date.now() < deadline && !await browser.evaluate('window.ready===true')) await sleep(100);
   assert.equal(await browser.evaluate('window.ready===true'), true);
   await browser.evaluate('(async()=>{await mount("curl");return true})()');
+  const entry = 'document.querySelector(".nr-entry-progress")';
+  assert.match(await browser.evaluate(`${entry}.querySelector('strong').textContent`), /^第 1 章 · 第 1 \/ \d+ 页$/);
+  assert.deepEqual(await browser.evaluate(`[${entry}.getAttribute('role'),
+    ${entry}.querySelector('.nr-entry-percent').textContent, getComputedStyle(${entry}).pointerEvents]`),
+    ['status','0%','none']);
+  assert.deepEqual(await browser.evaluate(`[getComputedStyle(${entry}).left,getComputedStyle(${entry}).borderRadius]`),
+    ['0px','0px'], '新阅读位置提示紧贴左边并使用直角');
   const first=await browser.evaluate('glyph(1)');
   const last=await browser.evaluate('glyph(4)');
   const mouse=(type,point,button='none',buttons=0)=>browser.send('Input.dispatchMouseEvent',{type,...point,button,buttons,clickCount:1});
@@ -138,6 +145,69 @@ test('文库点读、选句、Escape 和三种翻页模式', { skip: !edgeInstal
     assert.equal((await browser.evaluate('turnState()')).first,'CH0');
     assert((await browser.evaluate('turnState()')).x<0);
   }
+  await browser.evaluate('(async()=>{await mount("slide",false,{chapterIdx:1,startPage:2});key("a");return true})()');
+  const initial = await browser.evaluate(`[${entry}.querySelector('strong').textContent,${entry}.querySelector('.nr-entry-percent').textContent]`);
+  const resume = /^第 2 章 · 第 3 \/ (\d+) 页$/.exec(initial[0]);
+  assert(resume, '进入阅读器显示恢复的章节和页码');
+  assert.equal(initial[1], Math.round((1 + 2 / Number(resume[1])) / 3 * 100)+'%');
+  const sizeState = `(() => {
+    const slider = document.querySelector('[data-reader-size]');
+    const root = document.querySelector('.novel-reader');
+    return [slider.value, slider.nextElementSibling.value, slider.style.getPropertyValue('--v'),
+      slider.style.getPropertyValue('--range-fill'), root.style.getPropertyValue('--nr-size')];
+  })()`;
+  const settledSize = await browser.evaluate(`(() => {
+    const more = document.querySelector('[data-font-step="1"]');
+    const slider = document.querySelector('[data-reader-size]');
+    more.click();
+    const firstStep = ${sizeState};
+    slider.value = '27';
+    slider.dispatchEvent(new Event('input', { bubbles: true }));
+    return [firstStep, ${sizeState}];
+  })()`);
+  assert.deepEqual(settledSize, [
+    ['20','20px',String(5/15*100)+'%',String(5/15*100)+'%','19px'],
+    ['27','27px','80%','80%','19px']
+  ], '按钮与滑块及时同步，拖动期间合并正文重排');
+  for(let i=0;i<20&&(await browser.evaluate(sizeState))[4]!=='27px';i++) await sleep(20);
+  assert.equal((await browser.evaluate(sizeState))[4], '27px');
+  await browser.evaluate(`document.querySelector('[data-setting="typography"]').click();`);
+  await browser.evaluate(`(() => {
+    const size = document.querySelector('[data-type-field="size"] input');
+    size.value = '30';
+    size.dispatchEvent(new Event('input', { bubbles: true }));
+    document.querySelector('.nr-custom-back').click();
+  })()`);
+  assert.deepEqual(await browser.evaluate(sizeState), ['30','30px','100%','100%','30px'], '详细排版与主题设置使用同一字号');
+  assert.equal(await browser.evaluate('document.querySelector(\'[data-font-step="1"]\').disabled'), true);
+  await browser.evaluate('key("Escape");key("ArrowRight")');
+  assert.equal(await browser.evaluate(`${entry}.querySelector('strong').textContent`), initial[0], '翻页期间仅显示原进场提示');
+  const dismissDeadline = Date.now() + 4500;
+  while (Date.now() < dismissDeadline && await browser.evaluate(`Boolean(${entry})`)) await sleep(80);
+  assert.equal(await browser.evaluate(`Boolean(${entry})`), false, '进场提示自动收起');
+  assert.deepEqual(await browser.evaluate(`(() => {
+    const exit = document.querySelector('.nr-exit-trigger');
+    const menu = document.querySelector('.nr-menu-trigger');
+    menu.click();
+    const a = exit.getBoundingClientRect();
+    const b = menu.getBoundingClientRect();
+    const result = [a.top === b.top, a.width === a.height && a.width === b.width, a.right < b.left];
+    exit.click();
+    return result.concat(hasReader());
+  })()`), [true,true,true,false], '圆形退出按钮与菜单对齐，打开菜单时也能直接退出');
+  await browser.evaluate(`(async()=>{
+    const actions = window.fullscreenActions = [];
+    const windowAction = async action => actions.push(action);
+    await mount('slide',false,{windowAction});
+    document.querySelector('[data-reader-action=full]').click();
+    document.querySelector('.nr-exit-trigger').click();
+    await mount('slide',false,{windowAction,keepPrefs:true});
+    return true;
+  })()`);
+  assert.equal(await browser.evaluate('document.querySelector("#host").classList.contains("nr-fullscreen")'),true);
+  assert.deepEqual(await browser.evaluate('fullscreenActions'),['fullscreen_on','fullscreen_off','fullscreen_on'],
+    '退出阅读器释放全屏窗口，再进入保留上次选择');
+  await browser.evaluate('document.querySelector(".nr-exit-trigger").click()');
   await browser.evaluate('(async()=>{await mount("curl",true);return !!window.reader})()');
   await browser.evaluate('wheel(100);wheel(100);wheel(100);releaseChapter()');
   for(let i=0;i<25&&(await browser.evaluate('turnState()')).first!=='CH1';i++)await sleep(20);
@@ -314,6 +384,19 @@ test('文库点读、选句、Escape 和三种翻页模式', { skip: !edgeInstal
     return [button.disabled,button.getAttribute('aria-pressed'),document.querySelector('.novel-reader').dataset.bilingual,
       JSON.parse(localStorage.getItem('megulit-novel-reader')).bilingual];
   })()`),[true,'false','false',true], '阅读中文版时按钮不可用，日文书的双语偏好仍保留');
+
+  await browser.evaluate('key("a")');
+  await browser.evaluate(openCustom);
+  assert.deepEqual(await browser.evaluate(`[${rubySwitch}.disabled,${rubySwitch}.getAttribute('aria-checked'),
+    document.querySelector('.novel-reader').dataset.ruby,document.querySelectorAll('.nr-body rt').length,rubyCalls]`),
+    [true,'false','off',0,0], '中文书关闭假名并跳过后台注音');
+  await browser.evaluate(`${rubySwitch}.click()`);
+  assert.equal(await browser.evaluate('JSON.parse(localStorage.getItem("megulit-novel-reader")).ruby'), 'on');
+  assert.equal(await browser.evaluate('document.querySelector(".nr-body p").innerText'), '図書館（ここ）へ行く。',
+    '有原书注音的中文版本保留正文，滤掉已标记的假名读音');
+  await browser.evaluate('(async()=>{await mountRuby(false);key("a");return true})()');
+  await browser.evaluate(openCustom);
+  assert.equal(await browser.evaluate(`${rubySwitch}.getAttribute('aria-checked')`), 'true', '返回日文书时恢复偏好');
 
   await browser.evaluate('(async()=>{await mountLongSpeech();return true})()');
   const textEnds = await browser.evaluate(`(()=>{

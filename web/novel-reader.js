@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import { applyType, bindType, cleanType, typePanel, typeStyle, typeDefaults } from './novel-reader-type.js';
-import { pageTurns, readerIcon, readerLabels, readerMenu, readerSettings, readerCustomSettings, translationModes } from './novel-reader-controls.js';
+import { pageTurns, readerIcon, readerLabels, readerMenu, readerSettings, readerCustomSettings, translationModes, showReadingProgress, syncReaderRange, requestReaderFullscreen } from './novel-reader-controls.js';
 import { stopReaderTurn, turnReaderPage } from './novel-reader-turn.js';
 import { baseRanges, baseTextHit, passageBetween, selectionBoxes } from './novel-reader-selection.js';
 
@@ -11,7 +11,7 @@ const PREFS_KEY = 'megulit-novel-reader';
 const GAP = 48;
 const DRAWER_KEYS = { t: 'toc', b: 'marks', n: 'notes', a: 'type' };
 const DEFAULTS = { size: 19, lineHeight: 1.95, pad: 6, font: 'serif', paper: 'cream', dir: 'h', spread: 'auto', ruby: 'auto',
-  turn: 'slide', chrome: 'auto', bilingual: false, translationSource: 'auto', type: typeDefaults() };
+  turn: 'slide', chrome: 'auto', fullscreen: false, bilingual: false, translationSource: 'auto', type: typeDefaults() };
 const PAPERS = {
   cream: { paper: '#f6efdf', ink: '#2e2823', rule: 'rgba(80,60,40,.16)' },
   white: { paper: '#fbfaf7', ink: '#26231f', rule: 'rgba(60,50,40,.14)' },
@@ -21,10 +21,15 @@ const PAPERS = {
   bold: { paper: '#faf3e7', ink: '#241a18', rule: 'rgba(80,54,40,.20)' }
 };
 
+function fontSize(value) {
+  return Math.max(15, Math.min(30, Math.round(Number(value) || DEFAULTS.size)));
+}
+
 function loadPrefs() {
   try {
     const saved = JSON.parse(localStorage.getItem(PREFS_KEY) || '{}');
     const prefs = { ...DEFAULTS, ...(saved && typeof saved === 'object' ? saved : {}) };
+    prefs.size = fontSize(prefs.size);
     prefs.type = cleanType(prefs.type);
     if (prefs.translationSource === 'local') prefs.translationSource = 'edition';
     if (prefs.translationSource === 'software') prefs.translationSource = 'api';
@@ -80,6 +85,8 @@ export async function openReader(host, ctx) {
   const pendingTurns = [];
   let lastTurnAt = -Infinity;
   let rubyTimer;
+  let sizeTimer;
+  let removeEntryProgress;
   let figureFrame;
   let figureObserver;
   let pictureWorker;
@@ -379,7 +386,7 @@ export async function openReader(host, ctx) {
   /* ---------------- 章节 ---------------- */
 
   /* 段落文字 + 注音 span → HTML；span 是码点下标，用 [...text] 切 */
-  function paragraphHtml(text, spans, words) {
+  function paragraphHtml(text, spans, words, allowRuby) {
     const characters = [...text];
     const annotations = Array.isArray(spans) ? spans : [];
     if (!words?.length) {
@@ -413,8 +420,9 @@ export async function openReader(host, ctx) {
       while (annotation < annotations.length && annotations[annotation][0] < end) {
         const [a, b, reading, through = b] = annotations[annotation++];
         if (a < point || through > end || a >= b || !reading) continue;
+        const base = esc(characters.slice(a, b).join(''));
         parts.push(esc(characters.slice(point, a).join('')),
-          `<ruby>${esc(characters.slice(a, b).join(''))}<rt>${esc(reading)}</rt></ruby>`);
+          allowRuby ? `<ruby>${base}<rt>${esc(reading)}</rt></ruby>` : base);
         // Hidden inline readings keep legacy offsets for the text hit and selection code.
         if (through > b) parts.push(`<span hidden>${esc(characters.slice(b, through).join(''))}</span>`);
         point = through;
@@ -630,6 +638,7 @@ export async function openReader(host, ctx) {
 
   async function chapterMarkup(data, annotations) {
     const spans = annotations?.paragraphs || data.ruby;
+    const allowRuby = !isChineseBook();
     const figures = new Map();
     for (const img of data.images || []) {
       const key = Number(img.after) || 0;
@@ -643,7 +652,7 @@ export async function openReader(host, ctx) {
     for (const [index, text] of data.paragraphs.entries()) {
       if (!alive) break;
       if (text.trim()) {
-        const original = paragraphHtml(text, spans?.[index], annotations?.words?.[index]);
+        const original = paragraphHtml(text, spans?.[index], annotations?.words?.[index], allowRuby);
         pieces.push(`<p data-off="${offset}" data-i="${index}">${original}</p>`,
           `<div class="nr-paragraph-translation" data-nr-translation="${index}" hidden></div>`);
         offset += text.length;
@@ -684,8 +693,16 @@ export async function openReader(host, ctx) {
     queueProgress();
   }
 
+  function isJapaneseBook() {
+    return /^(?:ja|jpn|japanese|日本語|日文)(?:[-_\s,;]|$)/i.test(bookLang.trim());
+  }
+
+  function isChineseBook() {
+    return /^(?:zh|chi|zho|cmn|chinese|中文|汉语|漢語|简体中文|繁体中文|簡體中文|繁體中文)(?:[-_\s,;]|$)/i.test(bookLang.trim());
+  }
+
   function showRuby() {
-    return prefs.ruby === 'on' || (prefs.ruby !== 'off' && /^(?:ja|jpn)/i.test(bookLang));
+    return !isChineseBook() && (prefs.ruby === 'on' || (prefs.ruby !== 'off' && isJapaneseBook()));
   }
 
   async function loadRuby(index) {
@@ -715,7 +732,7 @@ export async function openReader(host, ctx) {
   }
 
   function applyRubyWhenIdle(prepared) {
-    if ((!showRuby() && !/^(?:ja|jpn)/i.test(bookLang)) || !prepared.data.paragraphs.some(Boolean)) return;
+    if (isChineseBook() || (!showRuby() && !isJapaneseBook()) || !prepared.data.paragraphs.some(Boolean)) return;
     if (!prepared.rich) {
       prepared.rich = loadRuby(prepared.data.idx).then(annotations => {
         if (annotations && alive) {
@@ -730,7 +747,7 @@ export async function openReader(host, ctx) {
       if (!markup || !alive || currentChapter !== prepared || prepared.markup === markup) return;
       function apply() {
         if (!alive || currentChapter !== prepared || prepared.markup === markup) return;
-        if (turningChapter || (panel && panel !== 'type' && panel !== 'custom') || lookupCard || drag || performance.now() - lastTurnAt < 450) {
+        if (sizeTimer || turningChapter || (panel && panel !== 'type' && panel !== 'custom') || lookupCard || drag || performance.now() - lastTurnAt < 450) {
           rubyTimer = setTimeout(apply, 450);
           return;
         }
@@ -808,24 +825,35 @@ export async function openReader(host, ctx) {
     }
     if (!alive) return;
     bookLang = detail.book.languages || '';
+    if (panel === 'custom') bindRubySwitch();
     root.dataset.ruby = showRuby() ? 'on' : 'off';
     root.dataset.bilingual = String(bilingualEnabled());
     syncChrome();
     applyType(root, prefs, bookLang);
     booted = true;
-    await loadChapter(chapterIdx, charOffset, startPage);
-    if (alive) startClock();
+    const loaded = await loadChapter(chapterIdx, charOffset, startPage);
+    if (!alive) return;
+    if (loaded) removeEntryProgress = showReadingProgress(root, locale, {
+      chapter: detail.book.chapterCount > 1 ? chapter.idx + 1 : undefined,
+      page: page + 1,
+      pages,
+      percent: readingProgress()
+    });
+    startClock();
   }
 
   /* ---------------- 进度 / 阅读事件 ---------------- */
+
+  function readingProgress() {
+    const total = Math.max(1, detail?.book.chapterCount || 1);
+    return chapter ? Math.min(1, (chapter.idx + page / Math.max(1, pages)) / total) : 0;
+  }
 
   function queueProgress() {
     clearTimeout(saveTimer);
     saveTimer = setTimeout(() => {
       if (!alive || !booted || !chapter) return;
-      const total = Math.max(1, detail?.book?.chapterCount || 1);
-      const percent = Math.min(1, (chapter.idx + (pages > 1 ? page / pages : 0)) / total);
-      api('novel_progress_save', { id, chapterIdx: chapter.idx, charOffset: offsetOfPage(), page, percent }).catch(() => {});
+      api('novel_progress_save', { id, chapterIdx: chapter.idx, charOffset: offsetOfPage(), page, percent: readingProgress() }).catch(() => {});
       flushEvent();
     }, 900);
   }
@@ -844,7 +872,7 @@ export async function openReader(host, ctx) {
       const now = Date.now();
       const delta = Math.min(5, Math.round((now - lastTick) / 1000));
       lastTick = now;
-      if (!document.hasFocus() || document.hidden) return;
+      if (host.inert || !document.hasFocus() || document.hidden) return;
       pendingSeconds += Math.max(0, delta);
       /* 每一页的字数只算一次：栏号区间内的段落累加 */
       if (prefs.dir !== 's' && columns.length && page !== lastCountedPage) {
@@ -857,7 +885,7 @@ export async function openReader(host, ctx) {
   }
 
   function allowsBilingual() {
-    return !/^(?:zh|chi|zho|cmn|chinese|中文|汉语|漢語|简体中文|繁體中文)(?:[-_\s]|$)/i.test(bookLang.trim());
+    return !isChineseBook();
   }
 
   function bilingualEnabled() {
@@ -1112,6 +1140,7 @@ export async function openReader(host, ctx) {
 
   function drawer(kind) {
     if (panel === kind) { closePanel(); return; }
+    applySize();
     closeMenu();
     closeLookup();
     clearTimeout(queryTimer);
@@ -1236,9 +1265,9 @@ export async function openReader(host, ctx) {
       }).catch(error => toast(String(error?.message || error)));
     } else if (kind === 'typography') {
       panelEl.innerHTML = typePanel(prefs, bookLang, locale, esc);
-      bindType({ prefs, bookLang, locale, esc, panelEl, save: () => savePrefs(prefs), apply: system => applyType(root, prefs, bookLang, system), relayout: () => relayout(), back: () => drawer('type') });
+      bindType({ prefs, bookLang, locale, esc, panelEl, save: () => savePrefs(prefs), setSize: scheduleSize, apply: system => applyType(root, prefs, bookLang, system), relayout: () => relayout(), back: () => drawer('type') });
     } else if (kind === 'custom') {
-      panelEl.innerHTML = readerCustomSettings(translationMode(), labels, w, esc, showRuby(), allowsBilingual());
+      panelEl.innerHTML = readerCustomSettings(translationMode(), labels, w, esc, showRuby(), allowsBilingual(), !isChineseBook());
       bindRubySwitch();
       panelEl.querySelector('.nr-custom-back').onclick = () => drawer('type');
       const options = panelEl.querySelectorAll('[data-setting="translationSource"]');
@@ -1538,7 +1567,7 @@ export async function openReader(host, ctx) {
     highlight(para, Number(baseStart), Number(baseEnd));
     const request = lookupRequest;
     card.querySelector('[data-nr-speak]').onclick = event => speak(word, event.currentTarget);
-    card.querySelector('[data-nr-dict]').onclick = () => { closeLookup(); lookup?.(word); };
+    card.querySelector('[data-nr-dict]').onclick = () => lookup?.(word);
     try {
       const data = await api('novel_lookup', { id, index, paragraph, offset, end }).catch(() => ({}));
       if (!alive || request !== lookupRequest || !card.isConnected) return;
@@ -1678,6 +1707,7 @@ export async function openReader(host, ctx) {
   }
 
   function closePanel() {
+    applySize();
     clearTimeout(queryTimer);
     ++panelVersion;
     panel = '';
@@ -1694,50 +1724,48 @@ export async function openReader(host, ctx) {
   function openMenu() {
     closePanel();
     closeLookup();
-    const total = Math.max(1, detail?.book.chapterCount || 1);
-    const progress = chapter ? (chapter.idx + page / Math.max(1, pages)) / total : 0;
+    const progress = readingProgress();
     menu.querySelector('[data-reader-progress]').textContent = w.toc + ' · ' + Math.round(progress * 100) + '%';
     menu.hidden = false;
     menuTrigger.setAttribute('aria-expanded', 'true');
   }
 
-  async function setFullscreen(next) {
+  async function setFullscreen(next, { remember = true } = {}) {
     if (fullscreen === next) return;
     fullscreen = next;
+    if (remember) {
+      prefs.fullscreen = next;
+      savePrefs(prefs);
+    }
     host.classList.toggle('nr-fullscreen', next);
     const button = menu.querySelector('[data-reader-action="full"]');
     button.setAttribute('aria-pressed', String(next));
     button.title = next ? labels.unfull : labels.full;
     button.setAttribute('aria-label', button.title);
     button.innerHTML = readerIcon(next ? 'unfull' : 'full');
-    if (!next) {
-      if (nativeFullscreen) {
-        nativeFullscreen = false;
-        try { await windowAction('fullscreen_off'); } catch { /* The CSS reading layer already exited. */ }
-      } else if (document.fullscreenElement === host) {
-        await document.exitFullscreen().catch(() => {});
-      }
-      return;
-    }
     if (windowAction) {
       try {
-        await windowAction('fullscreen_on');
-        if (fullscreen && alive) nativeFullscreen = true;
-        else await windowAction('fullscreen_off');
-        return;
-      } catch { /* Use browser full-screen when the native action is unavailable. */ }
+        await requestReaderFullscreen(windowAction, next);
+        if (fullscreen === next) nativeFullscreen = next;
+        if (next || document.fullscreenElement !== host) return;
+      } catch { /* Use browser fullscreen when the native action is unavailable. */ }
     }
-    if (fullscreen && host.requestFullscreen) await host.requestFullscreen().catch(() => {});
+    if (fullscreen !== next) return;
+    if (!next && document.fullscreenElement === host) await document.exitFullscreen().catch(() => {});
+    if (next && !host.inert && host.requestFullscreen) await host.requestFullscreen().catch(() => {});
   }
 
   const onFullscreenChange = () => {
-    if (fullscreen && !nativeFullscreen && !document.fullscreenElement) setFullscreen(false);
+    if (fullscreen && !host.inert && !nativeFullscreen && !document.fullscreenElement) setFullscreen(false);
   };
   document.addEventListener('fullscreenchange', onFullscreenChange);
 
   function bindRubySwitch() {
     const ruby = panelEl.querySelector('[data-reader-ruby]');
+    ruby.disabled = isChineseBook();
+    ruby.setAttribute('aria-checked', String(showRuby()));
     ruby.onclick = () => {
+      if (isChineseBook()) return;
       const enabled = !showRuby();
       prefs.ruby = enabled ? 'on' : 'off';
       ruby.setAttribute('aria-checked', String(enabled));
@@ -1752,21 +1780,48 @@ export async function openReader(host, ctx) {
     };
   }
 
+  function applySize() {
+    if (!sizeTimer) return;
+    clearTimeout(sizeTimer);
+    sizeTimer = undefined;
+    const size = prefs.size + 'px';
+    if (root.style.getPropertyValue('--nr-size') !== size) {
+      const anchor = offsetOfPage();
+      root.style.setProperty('--nr-size', size);
+      relayout(anchor);
+    }
+    savePrefs(prefs);
+  }
+
+  function scheduleSize(value) {
+    const size = fontSize(value);
+    if (size === prefs.size) return;
+    prefs.size = size;
+    clearTimeout(sizeTimer);
+    sizeTimer = setTimeout(applySize, 120);
+  }
+
   function bindTypeset() {
     const slider = panelEl.querySelector('[data-reader-size]');
     const output = panelEl.querySelector('output');
-    function setSize(value) {
-      const anchor = offsetOfPage();
-      prefs.size = Math.max(15, Math.min(30, value));
-      slider.value = prefs.size;
+    const steps = [...panelEl.querySelectorAll('[data-font-step]')];
+    function syncSizeControls() {
+      syncReaderRange(slider, prefs.size);
       output.value = prefs.size + 'px';
-      applyPrefs();
-      relayout(anchor);
+      for (const button of steps) {
+        const next = prefs.size + Number(button.dataset.fontStep);
+        button.disabled = next < Number(slider.min) || next > Number(slider.max);
+      }
     }
-    slider.oninput = () => setSize(slider.valueAsNumber);
-    panelEl.querySelectorAll('[data-font-step]').forEach(button => {
-      button.onclick = () => setSize(prefs.size + Number(button.dataset.fontStep));
-    });
+    slider.oninput = () => {
+      scheduleSize(slider.valueAsNumber);
+      syncSizeControls();
+    };
+    for (const button of steps) button.onclick = () => {
+      scheduleSize(prefs.size + Number(button.dataset.fontStep));
+      syncSizeControls();
+    };
+    syncSizeControls();
     const pops = [...panelEl.querySelectorAll('.nr-setting-pop')];
     for (const pop of pops) {
       pop.addEventListener('toggle', () => {
@@ -1778,6 +1833,7 @@ export async function openReader(host, ctx) {
         const { setting, value } = button.dataset;
         if (setting === 'custom') { drawer('custom'); return; }
         if (setting === 'typography') { drawer('typography'); return; }
+        applySize();
         const changesMetrics = (setting === 'turn' && prefs.dir !== (value === 'scroll' ? 's' : 'h')) ||
           setting === 'spread' || (setting === 'paper' && (prefs.paper === 'bold') !== (value === 'bold'));
         const anchor = changesMetrics ? offsetOfPage() : 0;
@@ -1822,7 +1878,9 @@ export async function openReader(host, ctx) {
   readerUI.addEventListener('click', event => {
     const action = event.target.closest('[data-reader-action]')?.dataset.readerAction;
     if (!action) return;
-    if (action === 'menu') {
+    if (action === 'exit') {
+      exit();
+    } else if (action === 'menu') {
       if (menu.hidden) openMenu();
       else closeMenu();
     } else if (action === 'full') {
@@ -1934,7 +1992,7 @@ export async function openReader(host, ctx) {
     clearHit();
   }, { signal: textEvents.signal });
   document.addEventListener('copy', event => {
-    if (!selection?.text || !getSelection()?.isCollapsed || !event.clipboardData) return;
+    if (host.inert || !selection?.text || !getSelection()?.isCollapsed || !event.clipboardData) return;
     event.clipboardData.setData('text/plain', selection.text);
     event.preventDefault();
   }, { signal: textEvents.signal });
@@ -1969,7 +2027,7 @@ export async function openReader(host, ctx) {
   }, { passive: true });
 
   function onKey(event) {
-    if (!alive || event.defaultPrevented || event.isComposing) return;
+    if (!alive || host.inert || event.defaultPrevented || event.isComposing) return;
     if (event.key === 'Escape') {
       event.preventDefault();
       if (event.repeat) return;
@@ -1997,6 +2055,13 @@ export async function openReader(host, ctx) {
     else if (event.key === 'End') { event.preventDefault(); goTo(pages - 1); }
   }
   addEventListener('keydown', onKey);
+  host.addEventListener('reader-visibilitychange', () => {
+    lastTick = Date.now();
+    if (!host.inert) return;
+    drag = null;
+    stopAudio();
+    flushEvent();
+  }, { signal: textEvents.signal });
 
   let resizeTimer = null;
   const onResize = () => {
@@ -2007,7 +2072,9 @@ export async function openReader(host, ctx) {
 
   function exit() {
     if (!alive) return;
+    applySize();
     alive = false;
+    removeEntryProgress?.();
     stopAudio();
     clearTimeout(saveTimer);
     clearTimeout(queryTimer);
@@ -2035,18 +2102,19 @@ export async function openReader(host, ctx) {
     cancelAnimationFrame(hoverRaf);
     stopReaderTurn(root);
     clearHit();
-    if (fullscreen) setFullscreen(false);
+    if (fullscreen) setFullscreen(false, { remember: false });
     flushEvent();
     if (chapter && detail) {
-      const total = Math.max(1, detail.book.chapterCount || 1);
       api('novel_progress_save', {
         id, chapterIdx: chapter.idx, charOffset: offsetOfPage(), page,
-        percent: Math.min(1, (chapter.idx + (pages > 1 ? page / pages : 0)) / total)
+        percent: readingProgress()
       }).catch(() => {});
     }
     onExit?.();
   }
 
+  if (prefs.fullscreen === true) await setFullscreen(true, { remember: false });
+  if (!alive) return;
   await boot();
   if (!alive) return;
   if (!booted) { exit(); return; }
