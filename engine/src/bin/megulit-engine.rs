@@ -29,6 +29,7 @@ fn parse(engine: &str, input: &str, output: &str) -> Result<(), Box<dyn std::err
     use std::io::{BufReader, BufWriter};
     let scripts = match engine {
         "artemis" => parse_artemis(input)?,
+        "cmvs" => megulit_engine::cmvs::parse(BufReader::new(std::fs::File::open(input)?))?,
         "yuris" => megulit_engine::yuris::parse(BufReader::new(std::fs::File::open(input)?))?,
         _ => return Err("unknown script parser".into()),
     };
@@ -42,6 +43,13 @@ fn parse(engine: &str, input: &str, output: &str) -> Result<(), Box<dyn std::err
 
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
+    if args == ["classify", "cmvs"] {
+        let mut bytes = Vec::new();
+        if std::io::Read::read_to_end(&mut std::io::stdin().lock(), &mut bytes).is_err() { return ExitCode::FAILURE; }
+        return match serde_json::to_writer(std::io::stdout().lock(), &megulit_engine::cmvs::classify(&bytes)) {
+            Ok(()) => ExitCode::SUCCESS, Err(_) => ExitCode::FAILURE,
+        };
+    }
     if let [cmd, engine, input, output] = args.as_slice() {
         if cmd == "parse" {
             return match parse(engine, input, output) {
