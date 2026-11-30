@@ -67,6 +67,8 @@ module.exports={
   orphanDraw:true,
  },
  page:{
+  // Observe recovery after input only on engines with no dialogue visibility event.
+  probeDialogRecovery:false,
   /* 2026-11-29 (Ciel, 群友: 上一句不刷走) the text stream's own page rules (core/page-text.cjs: a page drawn again, a sentence continued after a
      comma) may keep earlier lines on the reader's page; false = this engine's text box holds one sentence and clears it at each click,
      whatever its stream resends (an engine declaration; a player's ADV pick, page.presentation, does not touch it). true = the engine

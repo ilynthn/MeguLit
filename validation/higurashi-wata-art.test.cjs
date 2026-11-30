@@ -13,10 +13,12 @@ test('the existing art scan sends its named samples to the native reader; a blan
  const host = Object.create(GalNative.prototype);
  host.preferences = {artText:true};
  host.state = {bound:true};
- host.hooks = {profile:Profiles.profileFor({exe:'HigurashiEp02.exe'}),artScanState:() => ({on:true})};
+ host.hooks = {profile:Profiles.profileFor({exe:'HigurashiEp02.exe'}),artScanState:() => ({on:false,dialog:''})};
  let request;
  host.send = m => {request=m;};
- host.artScan();
+ host.artScan(true);
+ assert.equal(request.on,true);
+ assert.equal(request.artPages.length,4);
  const dir = fs.mkdtempSync(path.join(os.tmpdir(),'megulit-page-art-'));
  t.after(()=>fs.rmSync(dir,{recursive:true,force:true}));
  const data=path.join(dir,'pages.json'), runner=path.join(dir,'samples.exe');

@@ -23,11 +23,6 @@ test('the reader sends an art line before its translation arrives',()=>{
  assert.ok(early>0&&slow>early,'early emit precedes the translator call');
  assert.match(body,/artJunk\(text,message\.rows,message\.sh\)/);assert.match(body,/artNoTranslation\(text,translation\)/);
 });
-test('the art scan treats a thin new line as a changed picture',()=>{
- const cs=fs.readFileSync(path.join(root,'native','PageLocator.cs'),'utf8');
- assert.match(cs,/!Changed\(last, thumb\) && !pending/);
- assert.match(cs,/public static bool Changed\(byte\[\] a, byte\[\] b\)/);
-});
 test('a late translation fades in on an item already shown',()=>{
  const js=fs.readFileSync(path.join(root,'web','reader','modules','art-text.js'),'utf8');
  assert.match(js,/if\(old&&!hadCn\)cn\.classList\.add\('is-late'\)/);

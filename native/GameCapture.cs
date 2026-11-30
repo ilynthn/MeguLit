@@ -145,7 +145,15 @@ public static class GameCapture{
  // picture was seen non-blank within PartProofMs (a plain spot of the text box); otherwise the whole client area is read
  // as before, so a black fade or a window BitBlt cannot see behaves exactly like Into (skipped, PrintWindow rules).
  const int PartProofMs=400;
+ // When the bridge publishes a scheduled observation, all partial detectors
+ // inspect that same frame. User-initiated calibration calls Part directly.
+ [ThreadStatic] public static Bitmap Observation;
  public static bool Part(IntPtr hwnd,Bitmap image,Rectangle part,int clientW,int clientH,uint printFlags){
+  if(Observation!=null){
+   bool full=image.Width==clientW&&image.Height==clientH;
+   using(var g=Graphics.FromImage(image))g.DrawImage(Observation,new Rectangle(full?part.X:0,full?part.Y:0,part.Width,part.Height),part,GraphicsUnit.Pixel);
+   return true;
+  }
   bool whole=image.Width==clientW&&image.Height==clientH;int dx=whole?part.X:0,dy=whole?part.Y:0;
   Skipped=false;FromScreen=false;if(Busy(hwnd)){Skipped=true;return false;}
   if(part.Width<1||part.Height<1||part.X<0||part.Y<0||part.Right>clientW||part.Bottom>clientH||(!whole&&(image.Width<part.Width||image.Height<part.Height)))return false;
