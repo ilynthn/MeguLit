@@ -78,13 +78,32 @@ async function launch({executable=findBrowser(),viewport={width:1920,height:1080
  let child=null,conn=null,port=0,browserPath='',ended=false,spawnError=null,disposal=null;let finishExit;const exited=new Promise(resolve=>finishExit=resolve);
  const connect=url=>new Conn(url,{WebSocketCtor:io.WebSocket||globalThis.WebSocket,connectMs:limits.connect,commandMs:limits.command});
  const hasExited=()=>child&&(child.exitCode!=null||child.signalCode!=null);
- const kill=()=>{if(!child||ended||hasExited()||!child.pid)return;try{if(process.platform==='win32')io.spawnSync('taskkill',['/T','/F','/PID',String(child.pid)],{windowsHide:true,stdio:'ignore',timeout:limits.exit});else child.kill('SIGKILL');}catch{}};
+ const kill=()=>{
+  if(!child||ended||hasExited()||!child.pid)return 'already exited';
+  try{
+   if(process.platform!=='win32')return child.kill('SIGKILL')?'SIGKILL sent':'SIGKILL failed';
+   const result=io.spawnSync('taskkill',['/T','/F','/PID',String(child.pid)],{windowsHide:true,stdio:'ignore',timeout:limits.exit});
+   return 'taskkill '+(result.error?.code||result.signal||'status '+result.status);
+  }catch(error){return error.code||error.message;}
+ };
  const waitExit=async()=>{if(ended||!child)return true;try{await bounded(exited,limits.exit,'CARDINAL_BROWSER_EXIT_TIMEOUT');}catch{}return ended;};
  const cleanup=async()=>{if(!owned)return;for(let i=0;i<limits.cleanupAttempts;i++){try{if(path.resolve(dir)!==ownedPath)throw Error('CARDINAL_PROFILE_PATH_CHANGED');io.fs.rmSync(dir,{recursive:true,force:true});return;}catch(error){if(i+1===limits.cleanupAttempts)throw Error('CARDINAL_PROFILE_CLEANUP: '+error.message);await io.sleep(250);}}};
- const dispose=graceful=>{if(disposal)return disposal;disposal=(async()=>{conn?.close();
-  if(graceful&&port&&browserPath&&!ended&&!hasExited()){let browserConn;try{browserConn=connect('ws://127.0.0.1:'+port+browserPath);await bounded(browserConn.ready,limits.close,'cdp browser close connection timeout');await bounded(browserConn.send('Browser.close'),limits.close,'cdp browser close command timeout');}catch{}finally{browserConn?.close();}}
-  if(child&&!ended){if(!graceful||!await waitExit())kill();await waitExit();}
-  if(child&&!ended){const error=Error('CARDINAL_BROWSER_EXIT_TIMEOUT pid='+child.pid+' profile='+dir);error.cleanupFailure={browserPid:child.pid,profile:dir,processClosed:false,reason:'exit-timeout'};throw error;}
+ const dispose=graceful=>{if(disposal)return disposal;disposal=(async()=>{
+  let closeResult='not requested',killResult='not needed';
+  if(graceful&&!ended&&!hasExited()){
+   let control=conn;
+   try{
+    // The page session can send browser-wide commands. Reconnect only if the page is gone.
+    if(control.closed&&browserPath){
+     control=connect('ws://127.0.0.1:'+port+browserPath);
+     await bounded(control.ready,limits.close,'cdp browser close connection timeout');
+    }
+    await control.send('Browser.close',{},limits.close);
+    closeResult='acknowledged';
+   }catch(error){closeResult=error.message;}finally{control.close();}
+  }else conn?.close();
+  if(child&&!ended){if(!graceful||!await waitExit())killResult=kill();await waitExit();}
+  if(child&&!ended){const error=Error('CARDINAL_BROWSER_EXIT_TIMEOUT pid='+child.pid+' profile='+dir+'; Browser.close: '+closeResult+'; termination: '+killResult);error.cleanupFailure={browserPid:child.pid,profile:dir,processClosed:false,reason:'exit-timeout'};throw error;}
   try{await cleanup();}catch(error){error.cleanupFailure={browserPid:child?.pid||null,profile:dir,processClosed:true,reason:'profile-cleanup'};throw error;}})();return disposal;};
  try{
   child=io.spawn(executable,args,{stdio:'ignore',windowsHide:true});
