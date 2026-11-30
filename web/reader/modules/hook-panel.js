@@ -54,13 +54,18 @@
  `;document.head.append(style);
  function text(node,value){if(node.textContent!==value)node.textContent=value;}
  const streamProbeMessages={
+  connecting:['正在连接游戏钩子','Connecting to the game hook.','ゲームのフックに接続しています'],
   waiting:['正在探测正文文本流，请在游戏里推进一句','Probing dialogue streams. Advance one line in the game.','本文のテキストストリームを探索中です。ゲームを一文進めてください'],
+  connectionFailed:['钩子连接失败，点击「重新选取文本流」重试，或重启游戏','Could not connect to the game hook. Select “Re-pick text stream” to retry, or restart the game.','ゲームのフックに接続できませんでした。「テキストストリームを選び直す」で再試行するか、ゲームを再起動してください'],
   recovered:['文本流已恢复，已收到本局新对白','Text stream recovered. New dialogue received.','テキストストリームが復旧し、今回のプレイの新しい台詞を受信しました'],
   timedOut:['还没有收到新对白，请继续推进或再次重选','No new dialogue yet. Advance again or retry.','新しい台詞をまだ受信していません。ゲームを進めるか、再試行してください'],
   unbound:['请先绑定当前游戏窗口','Bind the current game window first.','現在のゲームウィンドウを先に紐付けてください'],
   disabled:['Hook 已停止，请先开启读取','Text capture is stopped. Start it first.','テキスト取得が停止しています。先に開始してください'],
  };
- b.hookReselectText=()=>streamProbeMessages[state.hookReselectState]?.[({en:1,ja:2})[document.documentElement.lang?.slice(0,2)]||0]||'';
+ b.hookReselectText=()=>{
+  const phase=state.hookReselectState==='waiting'&&state.processAttached===false?'connecting':state.hookReselectState;
+  return streamProbeMessages[phase]?.[({en:1,ja:2})[document.documentElement.lang?.slice(0,2)]||0]||'';
+ };
  function paint(p){
 {const fx=p.querySelector('[data-hook-fx]');if(fx){fx.hidden=!(state.readModeHint===true&&state.hookHide===true);/* 2026-11-21 (owner) read mode is only ever switched by the user: a self-check or text-effects verdict shows this hint and a button, nothing switches by itself */const why=typeof state.readReason==='string'?state.readReason:'',t=fx.querySelector('[data-hook-fx-why]'),bt=fx.querySelector('[data-hook-fx-back]');if(t)t.textContent='这部游戏可能有显示问题，可以手动切读模式'+(why?'（'+why+'）':'');if(bt)bt.textContent='切读模式';}}for(const cb of p.querySelectorAll('[data-hook-pref]')){const v=cb.dataset.hookPref==='hookHide'?state.hookHide===true:state[cb.dataset.hookPref]!==false;if(cb.checked!==v&&document.activeElement!==cb)cb.checked=v;
  }

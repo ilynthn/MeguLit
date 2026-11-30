@@ -8,9 +8,26 @@
    A person's name the tokenizer only guessed is never read: SudachiDict reads an unknown name kanji by kanji (昂晴 のぼるはれ) or
    gives a lone name kanji one of its many readings (希 まれ). Such a name keeps no reading (no furigana; speech lets the engine
    say it) until the game or VNDB gives one. A name SudachiDict knows as one word (佐藤) keeps its reading. */
-const kanaOf = s => [...String(s || '')].map(c => { const n = c.codePointAt(0); return n >= 0x30a1 && n <= 0x30f6 ? String.fromCodePoint(n - 0x60) : c; }).join('');
+const { defaultReadingResolver, SINGLE_KANJI } = require('./reading.cjs');
+const { kana: kanaOf, splitReading } = require('./furigana.js');
 const KANJI = /[\p{Script=Han}々〆ヶ]/u, KANA = /^[\p{Script=Hiragana}\p{Script=Katakana}ー・]+$/u;
 const FIXED = new Set(['game', 'name', 'number']);
+
+/* A gloss on a single known kanji (人 as にほんじん, あの人 as はるき) belongs to that line.
+   Reuse an attested spelling, or preserve the surrounding kana and give the kanji an attested reading. */
+function reusableGameReading(base, reading) {
+  const kanji = SINGLE_KANJI.exec(base)?.[1];
+  if (!kanji) return true;
+  const dictionary = defaultReadingResolver();
+  const written = kanaOf(reading);
+  const exact = dictionary.attestedReadings(base);
+  if (exact) return exact.has(written);
+  const known = dictionary.attestedReadings(kanji);
+  if (!known) return true;
+  const offset = [...base].indexOf(kanji);
+  const [part] = splitReading(base, written);
+  return part?.start === offset && part.end === offset + 1 && known.has(part.reading);
+}
 
 /* base → reading for the words the whole script reads one way. rubyLines: one entry per script line, each null or [[base, reading], …]. */
 function scriptReadings(rubyLines) {
@@ -21,7 +38,11 @@ function scriptReadings(rubyLines) {
     const list = seen.get(base) || new Map(); if (!list.has(kanaOf(reading))) list.set(kanaOf(reading), reading); seen.set(base, list);
   }
   const out = new Map();
-  for (const [base, list] of seen) if (list.size === 1) out.set(base, [...list.values()][0]);
+  for (const [base, list] of seen) {
+    if (list.size !== 1) continue;
+    const reading = list.values().next().value;
+    if (reusableGameReading(base, reading)) out.set(base, reading);
+  }
   return out;
 }
 
@@ -86,4 +107,4 @@ function unknownNames(tokens) {
   return tokens.map((t, i) => blank.has(i) ? { ...t, reading: '', guess: t.reading, pitch: [], lexeme: null, reading_ambiguous: true, readingSource: 'unknown-name' } : t);
 }
 
-module.exports = { scriptReadings, readingsIn, gameTokens, unknownNames };
+module.exports = { reusableGameReading, scriptReadings, readingsIn, gameTokens, unknownNames };

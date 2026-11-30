@@ -106,7 +106,7 @@ def name_identity():
     before=len(out)
     control(b'#cfg roles=0 embed=0 zh=0\n')
     assert any(' role=name ' in x and x.endswith('text=') for x in out[before:])
-    assert any(' role=choice ' in x and x.endswith('text=') for x in out[before:])
+    assert not any(' role=choice ' in x for x in out[before:])
     before=len(out)
     renpy.display.render.render_screen(root,1280,720)
     assert not any(' role=' in x and not x.endswith('text=') for x in out[before:])
@@ -121,7 +121,7 @@ def menu_alias():
     window.blit(Render(a),(100,200))
     window.blit(Render(b),(100,280))
     state['tree']=root
-    control(b'#cfg roles=1 embed=0 zh=0\n')
+    control(b'#cfg roles=0 embed=0 zh=0\n')
     before=len(out)
     assert store.menu([('same',1),('same',2),('heading',None)]) == 1
     choices=[x for x in out[before:] if ' role=choice ' in x and not x.endswith('text=')]

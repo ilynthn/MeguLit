@@ -90,10 +90,12 @@ const HARNESS_SCRIPT=`<script>
 
 function startAppServer(webDir){
  // Exercise the real app and kana routing without waiting on the desktop page's unrelated styles and scripts.
- const testHtml=`<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"></head><body>
+ const testHtml=`<!doctype html><html lang="zh-CN"><head><meta charset="utf-8">
+  <link rel="modulepreload" href="/app.js"></head><body>
   <div id="app" aria-busy="true"></div><div id="toast" role="status" aria-live="polite"></div>
   ${HARNESS_SCRIPT}
-  <script>import('./app.js').catch(error => { window.__kanaBootError = String(error); });</script>
+  <script>import('./app.js').then(() => { window.__kanaModuleLoaded = true; },
+    error => { window.__kanaBootError = String(error); });</script>
  </body></html>`;
  const server=http.createServer((req,res)=>{
   const urlPath=(req.url||'/').split('?')[0];
@@ -106,7 +108,7 @@ function startAppServer(webDir){
  return new Promise(resolve=>server.listen(0,'127.0.0.1',()=>resolve(server)));
 }
 
-test('kana speech.stop cancels in-flight kana_speak and leaving kana tab stops playback and flushes progress',{skip:!hasEdge,timeout:90000},async t=>{
+test('kana speech.stop cancels in-flight kana_speak and leaving kana tab stops playback and flushes progress',{skip:!hasEdge,timeout:180000},async t=>{
  const root=fs.mkdtempSync(path.join(os.tmpdir(),'megulit-kana-stop-'));
  let server,browser;
  t.after(async()=>{
@@ -122,9 +124,10 @@ test('kana speech.stop cancels in-flight kana_speak and leaving kana tab stops p
  const nav=await browser.send('Page.navigate',{url});
  assert.ok(!nav.errorText,`kana harness navigation failed (${nav.errorText})`);
  let readyState=null;
- for(const deadline=Date.now()+30000;Date.now()<deadline;){
-  readyState=await browser.evaluate('({href:location.href,readyState:document.readyState,ready:!!window.__MEGULIT_READY__,hasTest:!!window.__megulitTest,bootError:window.__kanaBootError,startupFailed:!!document.querySelector("#startup-retry")})').catch(()=>null);
-  if(readyState?.href===url&&(readyState.bootError||(readyState.ready&&readyState.hasTest)))break;
+ // The HTML can be complete while Edge is still fetching the app's module graph.
+ for(const deadline=Date.now()+90000;Date.now()<deadline;){
+  readyState=await browser.evaluate('({href:location.href,readyState:document.readyState,moduleLoaded:!!window.__kanaModuleLoaded,ready:!!window.__MEGULIT_READY__,hasTest:!!window.__megulitTest,bootError:window.__kanaBootError,startupFailed:!!document.querySelector("#startup-retry")})').catch(()=>null);
+  if(readyState?.href===url&&(readyState.bootError||readyState.startupFailed||(readyState.ready&&readyState.hasTest)))break;
   await new Promise(r=>setTimeout(r,100));
  }
  assert.ok(readyState?.href===url&&readyState.ready&&readyState.hasTest,`kana harness ready: ${JSON.stringify(readyState)}`);
@@ -148,9 +151,9 @@ test('kana speech.stop cancels in-flight kana_speak and leaving kana tab stops p
 
   const navLink = shadow().querySelector('a[href="gojuon.html"], [data-go="gojuon.html"], a[href*="gojuon"]');
   navLink.click();
-  await wait(40);
+  await waitFor(() => shadow()?.querySelector('.v-gojuon'), 'gojuon subview after cancelling speech');
   inflight.resolve();
-  await wait(40);
+  await wait(40); // Allow playback continuations to run before checking for late audio.
   const playedAfterSubviewSwitch = window.__kanaTest.audios.length - beforeCount;
 
   // 2. Start actual playback and modify volume (debounced 400ms save), then leave kana tab via navigate('home')

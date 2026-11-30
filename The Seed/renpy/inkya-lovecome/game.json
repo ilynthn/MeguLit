@@ -1,0 +1,143 @@
+{
+ "schema": "megulit.game-diff",
+ "version": 1,
+ "key": "fb54c939e4349abcb61e027b76593790e61968ee4c5c6efacadcc0e4a15f4946",
+ "layer": "game",
+ "source": "official",
+ "mode": "hide",
+ "settings": {
+  "source": {
+   "keepStream": [],
+   "stripCodes": [],
+   "embedGlyphPieces": [],
+   "firstGlyphSiblings": false,
+   "versionMatch": "exe"
+  },
+  "placement": {
+   "lineOffsetY": 0,
+   "drawWhileBlanking": false,
+   "translationGrowsDown": false,
+   "orphanDraw": true
+  },
+  "page": {
+   "reportClear": false,
+   "engineRows": false,
+   "filterHookRedraws": false,
+   "hookAnnotationPatterns": [],
+   "pairByDrawn": false,
+   "keepHeld": false
+  },
+  "choice": {
+   "pageFrames": [],
+   "filters": [],
+   "contentInterleave": false,
+   "dropEffectFrames": false,
+   "selectRecords": false,
+   "ocrLoose": false
+  },
+  "hide": {
+   "textEffectsRead": false,
+   "glyphAfterLine": false,
+   "gpuBodyRecheck": false
+  },
+  "draw": {
+   "roles": false
+  },
+  "safeMode": {
+   "effectJudge": false
+  },
+  "cardinal": {
+   "rev": 8,
+   "lines": 60,
+   "maxGapMs": 1500,
+   "sampleMs": 90,
+   "minIntervalMin": 30,
+   "maxLagMs": 80,
+   "weights": {
+    "row": 3,
+    "stable": 1,
+    "clean": 2,
+    "clear": 1,
+    "choice": 1,
+    "pair": 1,
+    "leak": 2
+   },
+   "thresholds": {
+    "settleMs": 300,
+    "shownRate": 0.9,
+    "stablePx": 0,
+    "cnOverlapPx": 2,
+    "lineMs": 700,
+    "burstMs": 300,
+    "calibGapMs": 1000,
+    "calibWatchMs": 2500,
+    "choiceMs": 3000,
+    "staleChars": 4,
+    "preflightMs": 1500
+   }
+  },
+  "lang": {
+   "ja": {
+    "annotation": "ruby"
+   }
+  }
+ },
+ "exe": "",
+ "engine": "renpy",
+ "app": "diff-maker/5",
+ "issuedAt": "",
+ "prints": {
+  "title": "aaf74acb5300951deee97b21d39110669c7b7f714568decddc3d3e4436342232",
+  "steam": "2795280",
+  "vndb": "v42595"
+ },
+ "seedFormat": 1,
+ "status": "skeleton",
+ "slug": "inkya-lovecome",
+ "builds": [
+  "e1c7d09afcada193579ac21b5e3c3ab9eb710576ebc835358add821ddde3a139"
+ ],
+ "match": {
+  "exe": [
+   "inlovedx.exe"
+  ],
+  "titles": [
+   "陰キャラブコメ",
+   "陰キャラブコメ インシツマシマシ",
+   "INtLOVErt Game Club",
+   "孤僻爱情喜剧"
+  ]
+ },
+ "sourceLangs": [
+  "ja"
+ ],
+ "rev": 1,
+ "ext": {
+  "adapter": {
+   "tool": "megulit-adapter skeleton",
+   "vndb": "v42595",
+   "release": "Windows 全语音日文版 v1.4",
+   "confidence": "medium",
+   "why": [
+    "引擎没有默认设置文件",
+    "没跑 craft",
+    "引擎 Ren'Py，有引擎级隐藏",
+    "读出日文剧本 3433 句"
+   ],
+   "layers": [
+    "locate",
+    "probe",
+    "identify",
+    "vndb",
+    "seed"
+   ]
+  },
+  "versionPrints": {
+   "e1c7d09afcada193579ac21b5e3c3ab9eb710576ebc835358add821ddde3a139": {
+    "head": "6d683e23f1e2570b7b7a927c91a8354dbd54342df568d59c908ae791b7e2fccf",
+    "pe": "0.0.0.0@00000000",
+    "data": "2aedacdca94ac665aa1415d9438f17830997665b56538f03ff3623081b538444"
+   }
+  }
+ }
+}

@@ -10,6 +10,17 @@ const {openHome,MEAN,dist,sleep}=require('./helpers/home-card-page.cjs');
 const SHOTS=process.env.MEGULIT_SHOTS||'';
 const RED=[[200,40,50],[190,36,46]],GREEN=[[40,160,70],[36,150,64]],BLUE=[[50,80,200],[46,74,190]],GREY=[[126,126,130],[132,132,136]];
 
+async function waitForCard(page, predicate, label) {
+ const deadline = Date.now() + 15_000;
+ let state;
+ do {
+  state = await page.state();
+  if (predicate(state)) return state;
+  await sleep(100);
+ } while (Date.now() < deadline);
+ assert.fail(label + ': ' + JSON.stringify(state));
+}
+
 /* the biggest brightness step between neighbouring samples along lines across the card (3x3 averages every 2 px, edges and corners left out) */
 const SEAM=`(d,w,h)=>{const L=(x,y)=>{let s=0;for(let j=-1;j<=1;j++)for(let i=-1;i<=1;i++){const k=((y+j)*w+(x+i))*4;s+=.299*d[k]+.587*d[k+1]+.114*d[k+2];}return s/9;};
  const card=(x,y)=>L(x,y)>60;let worst={step:0};
@@ -51,19 +62,34 @@ test('a change that interrupts a running one picks up from the screen, and quick
  /* the red of the first game only keeps fading: dropping the running change (as the old wipe did) jumps the card back to red */
  assert.ok(dist(after,red)>=dist(before,red)-12,'no jump back when a change is interrupted: '+JSON.stringify({before,after,red}));
  assert.ok(layers.dissolve>=2,'the interrupted change keeps going under the new one: '+JSON.stringify(layers));
- /* quick changes, one every 90 ms, then let it settle. CI 2026-11-29: a loaded runner drew 11 frames in 4 s (gaps ~400 ms) with the page idle
-    most of that time, so a frame gap alone also measures the machine; the page's own work is what a long animation frame records */
+ /* Long animation frame duration includes rendering and runner stalls. Keep the 400 ms budget for
+    script time attributed to the home card, and keep the full frame timing for diagnostics. */
  await evaluate(`(()=>{window.__gaps=[];window.__loaf=null;let last=0;const f=t=>{if(last)__gaps.push(t-last);last=t;if(!window.__stopGaps)requestAnimationFrame(f);};requestAnimationFrame(f);
-  if((PerformanceObserver.supportedEntryTypes||[]).includes('long-animation-frame')){window.__loaf=[];new PerformanceObserver(l=>{for(const e of l.getEntries())__loaf.push(e.duration);}).observe({type:'long-animation-frame'});}return 1;})()`);
+  if((PerformanceObserver.supportedEntryTypes||[]).includes('long-animation-frame')&&
+     'scripts' in (window.PerformanceLongAnimationFrameTiming?.prototype||{})){
+    window.__loaf=[];window.__cardFrameObserver=new PerformanceObserver(l=>{for(const e of l.getEntries()){
+      const scripts=e.scripts.filter(s=>['/home-dissolve.js','/home-tv.js','/home-hand.js'].some(file=>s.sourceURL?.endsWith(file)));
+      __loaf.push({duration:e.duration,cardScriptMs:scripts.reduce((sum,s)=>sum+s.duration,0)});
+    }});__cardFrameObserver.observe({type:'long-animation-frame'});
+  }return 1;})()`);
  const order=[0,1,2,0,2,1,0,1];for(const i of order){await page.chip(i);await sleep(90);}
- await sleep(2500);const {gaps,loaf}=await evaluate('(window.__stopGaps=1,{gaps:__gaps,loaf:__loaf})');
- const s=await page.state(),final=await mean();await page.shot(SHOTS,'switch-3-settled',clip);
+ const s=await waitForCard(page,state=>state.onChip===order.at(-1)&&
+  state.dissolve===0&&state.old===0&&state.ghosts===0&&state.busy===false,'the final cover settles');
+ const {gaps,loaf}=await evaluate(`(async()=>{
+  await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
+  window.__stopGaps=1;window.__cardFrameObserver?.disconnect();
+  return {gaps:__gaps,loaf:__loaf};
+ })()`);
+ const final=await mean();await page.shot(SHOTS,'switch-3-settled',clip);
  assert.equal(s.onChip,order[order.length-1],'the last pick is the one shown');
  assert.ok(dist(final,[40,160,70])<45,'the card shows the last pick, with no leftover of the others: '+JSON.stringify(final));
  assert.deepEqual({dissolve:s.dissolve,old:s.old,ghosts:s.ghosts,busy:s.busy},{dissolve:0,old:0,ghosts:0,busy:false},'nothing is left behind');
- const worst=Math.max(...gaps),busy=loaf?Math.max(0,...loaf):null;t.diagnostic(`frame gaps during quick changes: max ${worst.toFixed(1)} ms, ${gaps.length} frames; longest animation frame ${busy==null?'n/a':busy.toFixed(1)+' ms'}`);
- /* a gap counts against the page only when the page itself held a frame that long (no long-animation-frame support: the gap decides) */
- assert.ok(worst<400||busy!=null&&busy<400,'the page keeps painting during quick changes (worst frame gap '+worst.toFixed(1)+' ms, longest animation frame '+(busy==null?'n/a':busy.toFixed(1)+' ms')+')');
+ const worst = Math.max(0, ...gaps);
+ const longest = loaf && Math.max(0, ...loaf.map(frame=>frame.duration));
+ const cardScript = loaf && Math.max(0, ...loaf.map(frame=>frame.cardScriptMs));
+ t.diagnostic(`quick changes: ${gaps.length} frames; worst gap ${worst.toFixed(1)} ms; longest animation frame ${longest ?? 'n/a'} ms; home-card script time ${cardScript ?? 'n/a'} ms`);
+ assert.ok(gaps.length>0,'the page continues to paint after the quick changes');
+ assert.ok((cardScript ?? worst)<400,'a frame must not spend 400 ms on home-card scripts');
 });
 
 test('a drag turns the card freely and springs back; a drag is never a click or a double-click',async t=>{
@@ -87,10 +113,13 @@ test('a drag turns the card freely and springs back; a drag is never a click or 
  await mouse('mouseReleased',c.cx+Math.cos(.63)*(c.w/2+24),c.cy+Math.sin(.63)*(c.w/2+24));await mouse('mouseMoved',20,20);await sleep(2600);
  s=await page.state();assert.equal(s.inline,'','back at rest after the ring');
  /* a plain double-click still draws, a plain click still opens the detail */
- await glide(20,20,c.cx,c.cy,{steps:4});await sleep(200);await page.dblclick(c.cx,c.cy);await sleep(3500);s=await page.state();
+ await glide(20,20,c.cx,c.cy,{steps:4});await sleep(200);await page.dblclick(c.cx,c.cy);
+ s=await waitForCard(page,state=>state.home&&state.title!==start.title&&state.running===0&&!state.busy,'the draw has finished');
  assert.notEqual(s.title,start.title,'a double-click draws another card');
  assert.equal(s.running,0,'the draw has finished');
- await page.click(c.cx,c.cy);await sleep(1500);s=await page.state();assert.equal(s.home,false,'a click opens the detail page');
+ await page.click(c.cx,c.cy);
+ s=await waitForCard(page,state=>state.home===false,'a click opens the detail page');
+ assert.equal(s.home,false,'a click opens the detail page');
 });
 
 test('clicks, drags and quick draws in the middle of a draw never leave the card halfway',async t=>{

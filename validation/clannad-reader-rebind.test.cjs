@@ -194,6 +194,8 @@ test('the recorded failed bridge shutdown blocks replacement only until the old 
  // The same button also resumes an attach that was previously given up, without restarting the reader.
  child.exitCode=1;
  child.emit('exit',1,null);
+ child.stdout.end();
+ child.emit('close',1,null);
  hook.gaveUp='75288|639309411832173120';
  hook.retryAt=Infinity;
  await reselect();

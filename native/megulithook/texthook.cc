@@ -7,6 +7,7 @@
 #include "MeguLitDrawSkip.h"
 #include "MeguLitMarks.h"
 int MeguLitEmbedArm(HookParam &hp, TextBuffer &buff, const ThreadParam &tp);
+void ObserveNaninovelDrop(hook_context *context, const HookParam &hp, const ThreadParam &tp, const TextBuffer &buffer);
 extern WinMutex viewMutex;
 
 // - Unnamed helpers -
@@ -399,6 +400,8 @@ void TextHook::Send(hook_context *context)
 			}
 		}
 
+		if (hp.jittype == JITTYPE::UNITY)
+			ObserveNaninovelDrop(context, hp, tp, buff);
 		TextOutput(tp, hp, buffer, buff.size);
 		/* MeguLit (MeguLitDrawSkip.h): an engine draw call that registered how to draw nothing does so for a stream the host switched on, and for
 		   the other lines of the same drawing object while that lock is fresh; every other hook returns at once */
