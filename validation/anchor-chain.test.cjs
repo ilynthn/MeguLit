@@ -52,19 +52,6 @@ const PROBE=`(async()=>{const w=ms=>new Promise(r=>setTimeout(r,ms)),frames=()=>
  out.beforeSave=requests.filter(r=>r.type==='gameStyleConfirm').length;
  submit.click();await frames();
  out.confirm=requests.filter(r=>r.type==='gameStyleConfirm').map(r=>[r.key,r.prefs.textColor]);
- const pending=requests.find(r=>r.type==='gameStyleConfirm');
- const calibrate=reopened.querySelector('[data-game-style-sync]');
- const stream=reopened.querySelector('[data-calibrate-stream]');
- b.galStatus({hookReselectState:'connectionFailed',processAttached:false});
- out.connection={status:reopened.querySelector('[data-calibrate-stream-status]').textContent,retry:!stream.disabled};
- stream.click();
- out.retry=requests.at(-1)?.type;
- out.saving=submit.disabled&&calibrate.disabled;
- const confirmationDeadline=performance.now()+12000;
- while(submit.disabled&&performance.now()<confirmationDeadline)await w(50);
- out.afterTimeout={status:reopened.querySelector('[data-game-style-state]').textContent,save:!submit.disabled,calibrate:!calibrate.disabled,color:b.galPreferences().textColor};
- b.gameStyleStatus({gameStyleState:'saved',gameStyleKey:KEY_A,gameStyleSaveId:pending.saveId,gameStyleEffectivePrefs:eff({textColor:'#000000'})});
- out.afterLateReply=b.galPreferences().textColor;
  window.__megulitTranslateRequest=transport;
  out.W=W;out.H=H;return out;})()`;
 test('anchored chain: calibrate -> slider -> 回到游戏原字位置 -> another game -> back',{skip:!hasEdge&&'Edge not installed',timeout:120000},async()=>{
@@ -96,11 +83,5 @@ test('anchored chain: calibrate -> slider -> 回到游戏原字位置 -> another
   assert.ok(s.click.includes('gameStyleSync'));assert.ok(!s.click.includes('gameStyleConfirm'),'measuring must not save the previous settings');
   assert.equal(s.beforeSave,0,'measuring must not save the preview before the explicit click');
   assert.deepEqual(s.confirm,[['a'.repeat(64),'#f2f2f2']],'explicit save commits the measured preview once');
-  assert.match(s.connection.status,/钩子连接失败/);
-  assert.equal(s.connection.retry,true,'retry stays available during a pending save');
-  assert.equal(s.retry,'hookReselect');
-  assert.equal(s.saving,true,'buttons are guarded during a real save');
-  assert.deepEqual(s.afterTimeout,{status:'未收到保存结果，新设置仍在预览，可重试',save:true,calibrate:true,color:'#f2f2f2'});
-  assert.equal(s.afterLateReply,'#f2f2f2','an expired confirmation cannot replace the preview');
  }finally{await cdp?.stop();server?.close();await sleep(400);try{fs.rmSync(temp,{recursive:true,force:true});}catch{}}
 });

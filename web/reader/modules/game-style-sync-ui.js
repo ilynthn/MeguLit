@@ -4,7 +4,7 @@
   return;}
  const b=window.__megulitChinese;if(b.gameStyleStatus)return;
  const tools=window.MeguLitGameProfile,session=new tools.Session(),owner=Date.now().toString(36)+'-'+Math.random().toString(36).slice(2),pick=tools.pick;
- const send=m=>{try{window.__megulitTranslateRequest(JSON.stringify(m));}catch{}};
+ const send=m=>{if(m.type==='gameStyleConfirm')awaitSaveReply();try{window.__megulitTranslateRequest(JSON.stringify(m));}catch{}};
  const lex={
   zh:{saved:'使用已保存设置 · {time}',preview:'正在预览设置 · 尚未保存',unsaved:'尚未保存作品设置',unbound:'绑定游戏后可按作品保存校准设置',firstRunTitle:'「{game}」新游戏提示',firstRunCount:'本作第 {n}/5 次启动时显示 · 可在设置「阅读记录」里关闭',
    firstRun:'请先从标题画面开一个新存档（Start / New Game），随意推进几句对话，让 MeguLit 自动捕捉文本并同步内嵌。捕捉结果会自动保存到这部作品的设置里，以后启动就不用再这样做了，直接读档也能自动内嵌',gotIt:'知道了',unknown:'当前作品',cancel:'取消修改目前的新设置',
@@ -131,17 +131,17 @@
  b.gameProfileKey=()=>session.key;
  b.gameStyleCommitReady=()=>!saving&&!aligning;
  function clearSave(){clearTimeout(saving?.timer);saving=null;}
- function confirmSave(part,prefs,map,extra={}){
-  const id=owner+':'+(++saveSerial),key=session.key;
-  const timer=setTimeout(()=>{
+ function awaitSaveReply(){
+  const {id,key}=saving;
+  saving.timer=setTimeout(()=>{
    if(saving?.id===id)b.gameStyleStatus({gameStyleState:'saveFailed',gameStyleKey:key,gameStyleSaveId:id,gameStyleSaveUnconfirmed:true});
   },10000);
-  saving={id,prefs,map,timer};
-  send({type:'gameStyleConfirm',key,part,prefs,map,saveId:id,...extra});paint();
  }
  function save(prefs=b.galPreferences(),savePrompt=false){
   if(!session.key||saving||aligning){message=!session.key?t('unbound'):t('aligning');paint();return false;}
-  confirmSave('all',pick(prefs),getMap(),savePrompt?{workKey:b.workPromptKey,translationPrompt:prefs.translationPrompt}:{});return true;
+  const id=owner+':'+(++saveSerial),snapshot=pick(prefs),map=getMap();saving={id,prefs:snapshot,map,key:session.key};
+  send({type:'gameStyleConfirm',key:session.key,part:'all',prefs:snapshot,map,saveId:id,...(savePrompt?{workKey:b.workPromptKey,translationPrompt:prefs.translationPrompt}:{
+   })});paint();return true;
  }
  b.saveGameProfileFromMenu=prefs=>save(prefs,true);
  // First launch of a work (no saved settings yet): tell the user to start a new save and advance a few lines once.
@@ -209,7 +209,7 @@
   if(m.gameStyleState==='profile'&&m.gameStyleIdentity)window.dispatchEvent(new CustomEvent('megulit-game-launch',{detail:{identity:String(m.gameStyleIdentity),key:m.gameStyleKey||''}}));
   if(m.gameStyleState==='profile'){
    const changed=(m.gameStyleKey||'')!==session.key||!!m.gameStyleIdentity&&m.gameStyleIdentity!==gameIdentity;
-   if(changed||!dirty()&&!saving){if(changed){itemUndo=storedUndo(m.gameStyleKey,m.gameStyleSavedAt);measurementSerial++;clearInterval(correctionTimer);clearSave();aligning=false;gameIdentity=m.gameStyleIdentity||'';
+   if(changed||!dirty()&&!saving){if(changed){itemUndo=storedUndo(m.gameStyleKey,m.gameStyleSavedAt);measurementSerial++;clearInterval(correctionTimer);saving=null;aligning=false;gameIdentity=m.gameStyleIdentity||'';
     window.__megulitTextPosition?.resetSession?.(gameIdentity);}
     const p={...pick(b.galPreferences()),...(tools.followFont?tools.followFont(m.gameStyleEffectivePrefs):m.gameStyleEffectivePrefs)};session.load(m.gameStyleKey,m.gameStyleGameName,p,m.gameStylePositionMap,m.gameStyleSavedAt||Math.max(m.gameStyleTextSavedAt||0,
      m.gameStylePositionSavedAt||0),m.gameStyleHistory||[]);apply(p,m.gameStylePositionMap||null,false);message='';}
@@ -225,8 +225,8 @@
   last={...last,...m};paint();
  };
  const oldStatus=b.galStatus;b.galStatus=m=>{oldStatus?.(m);if(typeof m.gameStylePreview==='boolean')document.body.classList.toggle('megulit-style-probing',m.gameStylePreview);if(typeof m.gameStyleReveal==='boolean')document.body.classList.toggle('megulit-original-shown',m.gameStyleReveal);
-  if('hookReselectState' in m||'processAttached' in m)paintStreamProbe();
-  if(m.type==='gameClosed'){measurementSerial++;clearInterval(correctionTimer);clearSave();aligning=false;document.body.classList.remove('megulit-style-probing');paint();}};
+  if('hookReselectState' in m)paintStreamProbe();
+  if(m.type==='gameClosed'){measurementSerial++;clearInterval(correctionTimer);aligning=false;document.body.classList.remove('megulit-style-probing');}};
  function paintStreamProbe(){
   const value=b.hookReselectText?.()||'';
   for(const state of document.querySelectorAll('[data-calibrate-stream-status]')){
@@ -234,6 +234,12 @@
    state.hidden=!value;
   }
  }
+ const beforeSaveStatus=b.galStatus;
+ b.galStatus=m=>{
+  beforeSaveStatus?.(m);
+  if('processAttached' in m)paintStreamProbe();
+  if(m.type==='gameClosed'&&saving){clearSave();paint();}
+ };
  b.calibrationMenuOpened=dialog=>{if(!session.key)session.load('',session.name,values(),getMap(),0,[]);wire(dialog);buildImports(dialog);send({type:'gameStyleImportList'});
   paint();};
  // Two import groups (user, 2026-11-02): text appearance, and position/wrapping with its coordinate map. Each previews a
@@ -246,9 +252,9 @@
    button.dataset.importSave='';button.disabled=true;
    select.onchange=()=>{if(!select.value||!session.key)return;importing={part,source:select.value};button.disabled=false;send({type:'gameStyleImportPreview',key:session.key,
     part,source:select.value});};
-   button.onclick=()=>{if(!importing||importing.part!==part||!session.key||saving||aligning)return;
-    confirmSave(part,pick(b.galPreferences(),part),part==='position'?getMap():undefined);
-    importing=null;select.value='';button.disabled=true;};
+   button.onclick=()=>{if(!importing||importing.part!==part||!session.key||saving||aligning)return;const id=owner+':'+(++saveSerial),snapshot=pick(b.galPreferences(),
+    part),map=part==='position'?getMap():undefined;saving={id,prefs:snapshot,map,key:session.key};send({type:'gameStyleConfirm',key:session.key,part,prefs:snapshot,
+    map,saveId:id});importing=null;select.value='';button.disabled=true;paint();};
    row.append(label,select,button);box.append(row);}
   history?history.before(box):host.append(box);}
  function paintImports(dialog){const box=dialog.querySelector('.megulit-calibration-imports');if(!box)return;for(const row of box.querySelectorAll('[data-import-part]')){
