@@ -22,6 +22,11 @@ struct Api {
 static void *panelClass, *stateClass, *idGetter, *summaryGetter, *asString, *panelGetter;
 static int stateSize;
 enum Event { Add, Remove, Clear, Visibility, Pick };
+namespace Geometry {
+  static void Added(void *,const std::wstring &,const std::wstring &);
+  static void Removed(void *,const std::wstring &);
+  static void Visible(void *,bool);
+}
 
 static void *Call(void *method, void *self, void **args = nullptr) {
   void *exception = nullptr;
@@ -59,20 +64,27 @@ static void Observe(hook_context *ctx, HookParam *hp, TextBuffer *, uintptr_t *)
         caption = Call(asString, nullptr, &argument);
       }
       std::wstring text = Field(caption, 320);
-      if (!text.empty())
+      if (!text.empty()) {
         Msg::Log(L"ToMe_NANICHOICE add\t%p\t%ls\t%ls", self, id.c_str(), text.c_str());
+        Geometry::Added(self,id,text);
+      }
       break;
     }
     case Remove: {
       std::wstring id = Field((void *)ctx->argof(2), 80);
-      if (!id.empty()) Msg::Log(L"ToMe_NANICHOICE remove\t%p\t%ls", self, id.c_str());
+      if (!id.empty()) {
+        Geometry::Removed(self,id);
+        Msg::Log(L"ToMe_NANICHOICE remove\t%p\t%ls", self, id.c_str());
+      }
       break;
     }
     case Visibility: {
       void *klass = api.objectClass(self);
-      if (api.assignable(panelClass, klass))
-        Msg::Log(L"ToMe_NANICHOICE %ls\t%p", (ctx->argof(2) & 0xff) ? L"show" : L"hide", self);
-      else Msg::Log("ToMe_NANIUI %p\t%s.%s\t%d", self, api.space(klass), api.name(klass), (ctx->argof(2) & 0xff) != 0);
+      bool visible = (ctx->argof(2) & 0xff) != 0;
+      if (api.assignable(panelClass, klass)) {
+        Geometry::Visible(self,visible);
+        Msg::Log(L"ToMe_NANICHOICE %ls\t%p", visible ? L"show" : L"hide", self);
+      } else Msg::Log("ToMe_NANIUI %p\t%s.%s\t%d", self, api.space(klass), api.name(klass), visible);
       break;
     }
     case Pick:
@@ -80,6 +92,7 @@ static void Observe(hook_context *ctx, HookParam *hp, TextBuffer *, uintptr_t *)
       if (!self) return;
       [[fallthrough]];
     case Clear:
+      Geometry::Removed(self,{});
       Msg::Log(L"ToMe_NANICHOICE clear\t%p", self);
       break;
   }
@@ -104,6 +117,9 @@ static bool Attach(void *method, Event event, const char *name) {
   hp.type = USING_STRING | CODEC_UTF16 | NO_CONTEXT;
   return hp.address && NewHook(hp, name);
 }
+}
+#include "NaninovelChoiceGeometry.h"
+namespace NaninovelChoices {
 static bool Install(HMODULE module) {
   const char *assembly = nullptr;
   for (auto candidate : {"Elringus.Naninovel.Runtime", "Naninovel.Runtime", "Assembly-CSharp"}) {
@@ -127,6 +143,7 @@ static bool Install(HMODULE module) {
       !Get(module, "il2cpp_class_get_name", api.name) || !Get(module, "il2cpp_class_get_namespace", api.space)) return false;
   void *ui = type("Naninovel.UI", "CustomUI");
   void *actor = type("Naninovel", "UIChoiceHandler");
+  Geometry::Classes geometry(assembly);
   struct Attachment {
     void *thread;
     void (*detach)(void *);
@@ -162,6 +179,8 @@ static bool Install(HMODULE module) {
     Attach(Find(actor, "HandleChoice", stringClass, voidClass), Pick, "Naninovel:HandleChoiceId");
     Attach(Find(actor, "HandleChoice", stateClass, voidClass), Pick, "Naninovel:HandleChoiceState");
   }
-  return Attach(add, Add, "Naninovel:AddChoiceButton");
+  if (!Attach(add, Add, "Naninovel:AddChoiceButton")) return false;
+  Geometry::Install(module,geometry);
+  return true;
 }
 }

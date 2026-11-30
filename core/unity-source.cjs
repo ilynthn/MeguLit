@@ -10,12 +10,12 @@ const KANA=/^[\u3041-\u309f\u30a0-\u30ffー・]+$/u,KANJI_END=/[\u3400-\u9fff々
    is already relative to the text around it, ruby when at most 60 %) */
 function sizeOf(v){const m=/^(\d+(?:\.\d+)?)(%|em|px)?$/i.exec(String(v).trim());if(!m)return null;const n=+m[1],u=(m[2]||'').toLowerCase();return u==='%'?{rel:n/100}:u==='em'?{rel:n}:{abs:n};}
 function small(v,outer){const z=sizeOf(v);if(!z)return false;if(z.rel!==undefined)return z.rel<=0.6;return outer?z.abs<=outer*0.6:z.abs<=20;}
-function rubySize(text){
+function rubySize(text,replaceReading=()=>''){
  const s=String(text||'');let outer=0,out='',at=0;const re=/<size=([\d.]+(?:%|em|px)?)>([^<]*)<\/size>|<size=([\d.]+(?:%|em|px)?)>/gi;let m;
  while((m=re.exec(s))){
   if(m[3]){const z=sizeOf(m[3]);if(z&&z.abs!==undefined&&(!outer||z.abs>outer*0.6))outer=z.abs;continue;}
   const inner=m[2];
-  if(KANA.test(inner)&&KANJI_END.test(s.slice(0,m.index).replace(/<[^>]*>/g,''))&&small(m[1],outer)){out+=s.slice(at,m.index);at=m.index+m[0].length;}
+  if(KANA.test(inner)&&KANJI_END.test(s.slice(0,m.index).replace(/<[^>]*>/g,''))&&small(m[1],outer)){out+=s.slice(at,m.index)+replaceReading(inner);at=m.index+m[0].length;}
  }
  out+=s.slice(at);
  /* a typewriter stops mid-tag: an unclosed small kana run (or a cut-off tag) at the very end is the ruby being typed */
