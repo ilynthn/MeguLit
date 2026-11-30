@@ -46,18 +46,16 @@ using System.Reflection;
 static class Time { public const float unscaledTime = 0; }
 static class Screen { public const int width = 1280, height = 720; }
 static class Logger { public static void LogWarning(string message) { throw new Exception(message); } }
-class MeshRenderer { bool visible = true; public int Writes; public bool enabled { get { return visible; } set { Writes++; visible = value; } } }
+class MeshRenderer { public bool enabled = true; }
 class TextArea {
  public MeshRenderer Renderer = new MeshRenderer();
- public int Reads, Lookups;
- public string text { get { Reads++; return "Chinese dialogue"; } }
- public T GetComponent<T>() where T : class { Lookups++; return Renderer as T; }
+ public string text { get { return "Chinese dialogue"; } }
+ public T GetComponent<T>() where T : class { return Renderer as T; }
 }
 class KemcoPages { public void Reset(int width, int height, Action<string> send) {} }
 class H {
  TextArea legacyDialogue = new TextArea(), current = null;
  PropertyInfo legacyDialogueText = typeof(TextArea).GetProperty("text");
- MeshRenderer legacyDialogueRenderer;
  MeshRenderer legacyHiddenRenderer;
  bool legacyRendererWasEnabled, hideAsked, connected = true, drawEmbed, hidingCurrent;
  float nextScan = 1;
@@ -71,7 +69,6 @@ class H {
  ${methodSource('void OnDestroy()')}
  void Run() {
   var dialogue = legacyDialogue.Renderer;
-  legacyDialogueRenderer = dialogue;
   var menu = new TextArea().Renderer;
   hideAsked = true; LateUpdate();
   if (dialogue.enabled || !menu.enabled || legacyDialogue.text != "Chinese dialogue") throw new Exception("dialogue should hide without changing its text or menu rendering");
@@ -83,15 +80,6 @@ class H {
   if (!dialogue.enabled) throw new Exception("teardown did not restore dialogue");
   dialogue.enabled = false; LateUpdate(); hideAsked = false; LateUpdate();
   if (dialogue.enabled) throw new Exception("a disabled renderer should stay disabled");
-  dialogue.enabled = true; hideAsked = true; LateUpdate();
-  int writes = dialogue.Writes, reads = legacyDialogue.Reads, lookups = legacyDialogue.Lookups;
-  var clock = System.Diagnostics.Stopwatch.StartNew();
-  for (int frame = 0; frame < 200000; frame++) LateUpdate();
-  clock.Stop();
-  Console.WriteLine("steady frames=200000 ms=" + clock.Elapsed.TotalMilliseconds.ToString("F3") +
-    " writes=" + (dialogue.Writes-writes) + " textReads=" + (legacyDialogue.Reads-reads) + " lookups=" + (legacyDialogue.Lookups-lookups));
-  if (dialogue.enabled || dialogue.Writes != writes || legacyDialogue.Reads != reads || legacyDialogue.Lookups != lookups)
-   throw new Exception("an already hidden body must stay hidden without rewriting the renderer or rereading the text each frame");
  }
  static void Main() { new H().Run(); }
 }`;
@@ -99,7 +87,6 @@ class H {
   fs.writeFileSync(entry,harness);
   compileRoslyn(['/nologo','/out:'+exe,entry]);
   const result=spawnSync(exe,[],{encoding:'utf8',windowsHide:true,timeout:5000});
-  if(process.env.MEGULIT_UNITY_FRAME_TIMING)console.log(result.stdout.trim());
   assert.ifError(result.error);
   assert.equal(result.status,0,result.stdout+result.stderr);
  }finally{fs.rmSync(dir,{recursive:true,force:true});}

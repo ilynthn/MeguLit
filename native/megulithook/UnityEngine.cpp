@@ -228,10 +228,8 @@ namespace
         for (auto i = 0; i < size; i++)
         {
           auto &hook = hooks[i];
-          // String helpers run for assets, animation and UI throughout the game.
-          // The dedicated dialogue hook already covers the Japanese script text.
-          if (higurashi && (strcmp(hook.assemblyName, "mscorlib") == 0 ||
-                           (strcmp(hook.klassName, "TextController") == 0 && hook.argsCount == 4)))
+          // The dedicated hook owns this overload; don't install it twice.
+          if (higurashi && strcmp(hook.klassName, "TextController") == 0 && hook.argsCount == 4)
             continue;
           succ |= hook.createhook(strict);
         }

@@ -219,8 +219,8 @@ public class MeguLitUnityText : BaseUnityPlugin {
  Type tmpType, uguiText, graphic;
  PropertyInfo uRich, tmpText, tmpAlpha, tmpInfo, uText, uColor, uGen, uPpu;
  Type legacyDialogueType;
+ PropertyInfo legacyDialogueText;
  Component legacyDialogue;
- MeshRenderer legacyDialogueRenderer;
  MeshRenderer legacyHiddenRenderer;
  bool legacyRendererWasEnabled;
  FieldInfo ciPoint, ciIndex, infoCount, infoChars, ciChar, ciVisible, ciBL, ciTR;
@@ -238,6 +238,7 @@ public class MeguLitUnityText : BaseUnityPlugin {
     var type = a.GetType("TMPro.TextMeshPro", false);
     if (type != null && textArea != null && textArea.FieldType == type) {
      legacyDialogueType = type;
+     legacyDialogueText = type.GetProperty("text");
     }
    }
   }
@@ -276,13 +277,10 @@ public class MeguLitUnityText : BaseUnityPlugin {
  void Scan() {
   FindTypes();
   if (legacyDialogueType != null) {
-   if (!Shown(legacyDialogue) || legacyDialogueRenderer == null) {
-    try {
-     var area = GameObject.FindGameObjectWithTag("TextArea");
-     legacyDialogue = area != null ? area.GetComponent(legacyDialogueType) : null;
-     legacyDialogueRenderer = legacyDialogue != null ? legacyDialogue.GetComponent<MeshRenderer>() : null;
-    } catch (UnityException) { legacyDialogue = null; legacyDialogueRenderer = null; }
-   }
+   try {
+    var area = GameObject.FindGameObjectWithTag("TextArea");
+    legacyDialogue = area != null ? area.GetComponent(legacyDialogueType) : null;
+   } catch (UnityException) { legacyDialogue = null; }
    // TextController owns the body and supplies the Japanese separately. Do
    // not select a menu or history label as a second dialogue renderer.
    if (current != null) { ClearPublished(); Restore(); current = null; }
@@ -339,14 +337,20 @@ public class MeguLitUnityText : BaseUnityPlugin {
  // body, while its rendered string can be from another language slot than the hook's WANT.
  // Keep this path hide-only so the rendered slot cannot replace the Japanese hook source.
  void HideLegacyDialogue(bool hide) {
-  MeshRenderer renderer = hide && !string.IsNullOrEmpty(wanted) && Shown(legacyDialogue) ? legacyDialogueRenderer : null;
+  MeshRenderer renderer = null;
+  if (hide && !string.IsNullOrEmpty(wanted) && Shown(legacyDialogue) && legacyDialogueText != null) {
+   try {
+    var text = legacyDialogueText.GetValue(legacyDialogue, null) as string;
+    if (!string.IsNullOrEmpty(text)) renderer = legacyDialogue.GetComponent<MeshRenderer>();
+   } catch (TargetInvocationException) { }
+  }
   if (renderer != legacyHiddenRenderer) {
    if (legacyHiddenRenderer != null) legacyHiddenRenderer.enabled = legacyRendererWasEnabled;
    legacyHiddenRenderer = renderer;
    if (renderer != null) legacyRendererWasEnabled = renderer.enabled;
    if (connected) Send("ToMe_UNITY status legacy TextArea hide=" + (renderer != null ? "1" : "0"));
   }
-  if (renderer != null && renderer.enabled) renderer.enabled = false;
+  if (renderer != null) renderer.enabled = false;
  }
 
  // An empty record retires the exact published line; clearing local state alone leaves its reader overlay on screen
