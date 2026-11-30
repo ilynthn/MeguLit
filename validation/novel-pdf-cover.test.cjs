@@ -482,6 +482,7 @@ test('PDF 封面、漫画整句点读、跨列分词及连续翻页', {skip:!edg
     assert(await browser.evaluate('document.querySelector("[data-action=fullscreen]").textContent==="退出全屏"'));
     await browser.evaluate('document.querySelector("[data-action=fullscreen]").click()');
     await setting('translation','model');
+    await waitForColor('0,0,255');
 
     await setting('personal',true);
     await setting('brightness',135);
@@ -505,6 +506,54 @@ test('PDF 封面、漫画整句点读、跨列分词及连续翻页', {skip:!edg
       assert.equal(gap,0,mode+' page edges meet at the same coordinate');
       assert.deepEqual(shadows,['none','none'],mode+' page edges have no shadow');
     };
+    // A fitted horizontal strip reaches both screen edges when the reader enters fullscreen.
+    await browser.evaluate('document.querySelector("#host").classList.add("nr-host")');
+    await setting('mode','flow-ltr');
+    await browser.evaluate('turn("Home")');
+    await waitForColor('255,0,0');
+    const viewportGaps = page => browser.evaluate(`(() => {
+      const canvas = document.querySelector('[data-pdf-sheet="${page}"] canvas');
+      if (!canvas) return null;
+      const stage = document.querySelector('.nv-pdf-stage').getBoundingClientRect();
+      const image = canvas.getBoundingClientRect();
+      return [stage.top, innerHeight-stage.bottom, image.top-stage.top, stage.bottom-image.bottom];
+    })()`);
+    const toggleFullscreen = () => browser.evaluate('document.querySelector("[data-action=fullscreen]").click()');
+    assert.deepEqual((await viewportGaps(1)).slice(2),[16,16],'the windowed page keeps its reading margins');
+    await toggleFullscreen();
+    await waitForColor('255,0,0');
+    if (process.env.MEGULIT_PDF_FULLSCREEN_SCREENSHOT) {
+      await browser.evaluate(`new Promise(resolve => {
+        dispatchEvent(new Event('resize'));
+        requestAnimationFrame(() => requestAnimationFrame(() => resolve(true)));
+      })`);
+      await waitForColor('255,0,0');
+      const shot = await browser.send('Page.captureScreenshot',{format:'png'});
+      fs.writeFileSync(process.env.MEGULIT_PDF_FULLSCREEN_SCREENSHOT,Buffer.from(shot.data,'base64'));
+    }
+    assert.deepEqual(await viewportGaps(1),[0,0,0,0],'fullscreen horizontal pages reach the top and bottom');
+    assert.equal(await browser.evaluate('document.querySelector(".nv-pdf-stage").scrollLeft'),0,
+      'entering fullscreen keeps the start of the strip visible');
+    await setting('mode','flow-rtl');
+    await browser.evaluate('turn("Home")');
+    await waitUntil(async () => (await viewportGaps(1))?.every(gap => gap === 0));
+    await setting('mode','flow-down');
+    await browser.evaluate('turn("Home")');
+    await waitUntil(async () => (await viewportGaps(1))?.[2] === 0);
+    await browser.evaluate(`(() => {
+      const stage = document.querySelector('.nv-pdf-stage');
+      stage.scrollTop = stage.scrollHeight;
+    })()`);
+    await waitUntil(async () => (await viewportGaps(3))?.[3] === 0);
+    await setting('mode','page-ltr');
+    await browser.evaluate('turn("Home")');
+    await waitForColor('255,0,0');
+    assert.deepEqual(await viewportGaps(1),[0,0,0,0],'fullscreen paged mode fits the entire portrait page');
+    await toggleFullscreen();
+    await waitForColor('255,0,0');
+    assert.deepEqual((await viewportGaps(1)).slice(2),[16,16],'leaving fullscreen restores the margins');
+    await browser.evaluate('document.querySelector("#host").classList.remove("nr-host")');
+
     await setting('mode','flow-ltr');
     await browser.evaluate('turn("Home")');
     await waitUntil(()=>browser.evaluate('document.querySelectorAll("[data-pdf-sheet] canvas").length>=2'));

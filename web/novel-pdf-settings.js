@@ -132,11 +132,11 @@ export function pdfImageFilter(prefs) {
   return `brightness(${prefs.brightness}%) contrast(${prefs.contrast}%) saturate(${prefs.saturation}%) invert(${prefs.invert?100:0}%)`;
 }
 
-export function pdfStrip(store,w,h,zoom,widthLimit,vertical,count,typical) {
+export function pdfStrip(store,w,h,zoom,widthLimit,vertical,count,typical,inset=16) {
   const offsets=new Float64Array(count+2);
   const sizes=new Array(count+1);
-  const width=Math.max(1,w-32), height=Math.max(1,h-32);
-  offsets[1]=16;
+  const width=Math.max(1,w-2*inset), height=Math.max(1,h-2*inset);
+  offsets[1]=inset;
   let cross=0;
   for (let page=1;page<=count;page++) {
     const aspect=store.get(page)?.aspect||typical;
@@ -148,7 +148,7 @@ export function pdfStrip(store,w,h,zoom,widthLimit,vertical,count,typical) {
     offsets[page+1]=offsets[page]+(vertical?size.height:size.width);
     cross=Math.max(cross,vertical?size.width:size.height);
   }
-  return {sizes,offsets,cross:cross+32,extent:offsets[count+1]+16};
+  return {sizes,offsets,cross:cross+2*inset,extent:offsets[count+1]+inset};
 }
 
 export function pdfStripPage(strip,point) {

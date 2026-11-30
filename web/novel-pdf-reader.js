@@ -248,10 +248,13 @@ export function openPdfReader(host, { api, esc, locale, id, title, toast, lookup
     previous.task?.cancel();
   }
 
+  const pageInset = () => fullscreen ? 0 : 16;
+
   function pageSize(number) {
     const aspect=sizes.get(number)?.aspect||typical;
     if (strip) return strip.sizes[number];
-    const height=Math.max(1,Math.min(stage.clientHeight-32,(stage.clientWidth-32)/aspect))*zoom;
+    const padding=2*pageInset();
+    const height=Math.max(1,Math.min(stage.clientHeight-padding,(stage.clientWidth-padding)/aspect))*zoom;
     return {width:height*aspect,height};
   }
 
@@ -265,6 +268,13 @@ export function openPdfReader(host, { api, esc, locale, id, title, toast, lookup
   function position() {
     const {key,max}=scrollAxis();
     return mode().reverse?max-stage[key]:stage[key];
+  }
+
+  function stripEdge() {
+    if (!strip) return;
+    const point=position();
+    if (point<2) return 'start';
+    if (scrollAxis().max-point<2) return 'end';
   }
 
   function setPosition(value) {
@@ -281,7 +291,8 @@ export function openPdfReader(host, { api, esc, locale, id, title, toast, lookup
   function jumpToPage(number) {
     const {viewport}=scrollAxis();
     const length=strip.offsets[number+1]-strip.offsets[number];
-    if (length>=viewport-32) setPosition(strip.offsets[number]-16);
+    const inset=pageInset();
+    if (length>=viewport-2*inset) setPosition(strip.offsets[number]-inset);
     else centerPage(number);
   }
 
@@ -317,10 +328,11 @@ export function openPdfReader(host, { api, esc, locale, id, title, toast, lookup
     const start=previous?.offsets[activePage]||0;
     const length=previous?(previous.offsets[activePage+1]-start):0;
     const anchor=length?Math.max(0,Math.min(1,(old+scrollAxis().viewport/2-start)/length)):.5;
-    strip=axis.continuous?pdfStrip(sizes,stage.clientWidth,stage.clientHeight,zoom,prefs().widthLimit,axis.vertical,doc.numPages,typical):null;
+    const inset=pageInset();
+    strip=axis.continuous?pdfStrip(sizes,stage.clientWidth,stage.clientHeight,zoom,prefs().widthLimit,axis.vertical,doc.numPages,typical,inset):null;
     const size=pageSize(activePage);
-    const totalWidth=strip?(axis.vertical?strip.cross:strip.extent):size.width+32;
-    const totalHeight=strip?(axis.vertical?strip.extent:strip.cross):size.height+32;
+    const totalWidth=strip?(axis.vertical?strip.cross:strip.extent):size.width+2*inset;
+    const totalHeight=strip?(axis.vertical?strip.extent:strip.cross):size.height+2*inset;
     rail.style.width=`${Math.ceil(Math.max(stage.clientWidth,totalWidth))}px`;
     rail.style.height=`${Math.ceil(Math.max(stage.clientHeight,totalHeight))}px`;
     for (const page of slots.keys()) placeSlot(page);
@@ -510,7 +522,7 @@ export function openPdfReader(host, { api, esc, locale, id, title, toast, lookup
       x:px-stageRect.left,y:py-stageRect.top};
   }
 
-  function resize(nextZoom,anchor=viewportAnchor()) {
+  function resize(nextZoom,anchor=viewportAnchor(),edge) {
     if (!doc) return;
     zoom=Math.max(.5,Math.min(3,nextZoom));
     stopWheel();
@@ -518,7 +530,8 @@ export function openPdfReader(host, { api, esc, locale, id, title, toast, lookup
     clearCache();
     releaseJob();
     updateRail(true);
-    if (anchor&&(strip||anchor.page===activePage)) {
+    if (edge&&strip) setPosition(edge==='start'?0:scrollAxis().max);
+    else if (anchor&&(strip||anchor.page===activePage)) {
       const size=pageSize(anchor.page);
       const anchorSlot=makeSlot(anchor.page);
       const left=parseFloat(anchorSlot.style.left), top=parseFloat(anchorSlot.style.top);
@@ -619,9 +632,12 @@ export function openPdfReader(host, { api, esc, locale, id, title, toast, lookup
 
   async function setFullscreen(next) {
     if (fullscreen===next) return;
+    const anchor=alive&&doc?viewportAnchor():null;
+    const edge=stripEdge();
     fullscreen=next;
     button('fullscreen').textContent=next?reader.unfull:reader.full;
     host.classList.toggle('nr-fullscreen',next);
+    if (alive&&doc) resize(zoom,anchor&&{...anchor,x:stage.clientWidth/2,y:stage.clientHeight/2},edge);
     try {
       if (windowAction) await requestReaderFullscreen(windowAction,next);
       else if (next&&!host.inert) {
@@ -843,7 +859,7 @@ export function openPdfReader(host, { api, esc, locale, id, title, toast, lookup
   },{signal});
   window.addEventListener('resize',()=>{
     cancelAnimationFrame(resizeFrame);
-    resizeFrame=requestAnimationFrame(()=>{if (doc) resize(zoom);});
+    resizeFrame=requestAnimationFrame(()=>{if (doc) resize(zoom,undefined,stripEdge());});
   },{signal});
   window.addEventListener('keydown',event=>{
     if (host.inert||event.defaultPrevented) return;
