@@ -8,6 +8,7 @@ template<class Canvas> class Projection {
   bool hidden = false, saved = false;
   float original = 0;
 public:
+  void *get() { return canvas.get(); }
   void apply(bool hide) {
     hidden = hide;
     if (hide && !saved && canvas.read(original)) {
@@ -23,7 +24,7 @@ public:
     if (hidden && saved && canvas.read(alpha) && alpha != 0) canvas.write(0);
   }
   void bind(void *next) {
-    if (canvas.get() == next) return;
+    if (next && canvas.get() == next) return;
     bool hide = hidden;
     apply(false);
     canvas.bind(next);

@@ -15,6 +15,8 @@ for %%A in (x86 x64) do (
  "%TEMP%\megulit-higurashi-%%A.exe" || exit /b 1
  cmd /c "call "%MEGULIT_VS%" -arch=%%A -host_arch=x64 -no_logo >nul && cl /nologo /EHsc /std:c++17 /utf-8 unity-line-display.cpp /Fe:"%TEMP%\megulit-line-display-%%A.exe" /Fo:"%TEMP%\megulit-line-display-%%A.obj" >nul" || exit /b 1
  "%TEMP%\megulit-line-display-%%A.exe" || exit /b 1
+ cmd /c "call "%MEGULIT_VS%" -arch=%%A -host_arch=x64 -no_logo >nul && cl /nologo /EHsc /std:c++17 /utf-8 naninovel-submeshes.cpp /Fe:"%TEMP%\megulit-submesh-%%A.exe" /Fo:"%TEMP%\megulit-submesh-%%A.obj" >nul" || exit /b 1
+ "%TEMP%\megulit-submesh-%%A.exe" || exit /b 1
 )
 rem A6 embed wait replay (MeguLitEmbedWait.h): must pass, and the old waiting (--old) must fail, so the test can see a regression
 set "MEGULIT_TEST_OUT=%TEMP%\megulit-pal-text-bounds"
