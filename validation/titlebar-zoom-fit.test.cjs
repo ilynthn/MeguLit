@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 'use strict';
+const {openAppPage} = require('./helpers/edge-page-ready.cjs');
 /* Owner 11-30 (#1509): at 界面尺寸 1.3 the window buttons at the top right were pushed out of the window. The main window
    zooms the whole page, so a 1280 px window at 1.3 lays out at about 985 CSS px. Loads the real index.html in headless
    Edge at the widths each size gives a 1280 px and a 1100 px window, and checks that the minimise / maximise / close
@@ -31,8 +32,7 @@ test('the window buttons and every top tab stay inside the window at every inter
   for(const [win,zoom] of [[1280,1],[1280,1.15],[1280,1.3],[1100,1.3]]){
    const width=Math.floor(win/zoom);
    await cdp.send('Emulation.setDeviceMetricsOverride',{width,height:Math.floor(800/zoom),deviceScaleFactor:1,mobile:false});
-   await cdp.send('Page.navigate',{url:`http://127.0.0.1:${server.address().port}/`});
-   const end=Date.now()+30000;while(Date.now()<end&&!await cdp.evaluate("window.__MEGULIT_READY__===true&&!!document.querySelector('.titlebar [data-window=\"close\"]')").catch(()=>false))await new Promise(r=>setTimeout(r,50));
+   await openAppPage(cdp, 'home', `http://127.0.0.1:${server.address().port}/`);
    await new Promise(r=>setTimeout(r,300));
    seen.push(await cdp.evaluate(`(()=>{const W=innerWidth,box=e=>e.getBoundingClientRect();
     const buttons=[...document.querySelectorAll('.titlebar [data-window]')].map(b=>({w:b.dataset.window,right:Math.round(box(b).right),left:Math.round(box(b).left)}));

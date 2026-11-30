@@ -7,12 +7,12 @@ const {once} = require('node:events');
 
 function backend(exe, engine) {
   if (engine === 'kirikiri' || engine === 'artemis') return engine;
-  return ['utage','naninovel'].find(id=>require('../core/profiles/engines/'+id+'.cjs').matches(exe)) || null;
+  return ['utage','higurashi','naninovel'].find(id=>require('../core/profiles/engines/'+id+'.cjs').matches(exe)) || null;
 }
 
 function load({root, exe, id, previous, force}) {
   const dir = path.dirname(exe), reader = require('./original-engines/'+id+'.cjs');
-  const hash = crypto.createHash('sha256').update('semantic-v2/'+id+'/'+dir);
+  const hash = crypto.createHash('sha256').update((reader.semanticVersion || 'semantic-v2')+'/'+id+'/'+dir);
   for (const file of reader.semanticSources(dir, root)) hash.update(JSON.stringify([path.relative(dir,file),stat(file)]));
   const cache = path.join(root,'cache','script-model');
   const fingerprint = hash.digest('hex');

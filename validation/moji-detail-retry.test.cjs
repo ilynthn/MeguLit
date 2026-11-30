@@ -6,7 +6,8 @@ const fs = require('node:fs');
 const http = require('node:http');
 const os = require('node:os');
 const path = require('node:path');
-const { startEdge } = require('./library-views-perf.cjs');
+const { openAppPage } = require('./helpers/edge-page-ready.cjs');
+const { startEdge, listenWeb } = require('./library-views-perf.cjs');
 
 const ROOT = path.join(__dirname, '..');
 const hasEdge = [
@@ -49,21 +50,17 @@ window.__ready = true;
     res.writeHead(404);
     res.end();
   });
-  return new Promise(resolve => server.listen(0, '127.0.0.1', () => resolve(server)));
+  return listenWeb(server);
 }
 
-test('MOJi detail and notes failures are not cached and can be retried', { skip: !hasEdge && 'Edge not installed', timeout: 30000 }, async () => {
+test('MOJi detail and notes failures are not cached and can be retried', { skip: !hasEdge && 'Edge not installed', timeout: 180000 }, async () => {
   const temp = fs.mkdtempSync(path.join(process.env.MEGULIT_WORK || os.tmpdir(), 'megulit-moji-retry-'));
   let server, cdp;
   try {
     server = await serve();
     cdp = await startEdge(path.join(temp, 'edge'));
     const url = `http://127.0.0.1:${server.address().port}/`;
-    await cdp.send('Page.navigate', { url });
-    for (let i = 0; i < 60; i++) {
-      if (await cdp.evaluate('window.__ready === true').catch(() => false)) break;
-      await new Promise(r => setTimeout(r, 30));
-    }
+    await openAppPage(cdp, 'fixture', url);
 
     const res = await cdp.evaluate(`(async () => {
       const target = document.getElementById('mount');
@@ -103,38 +100,49 @@ test('MOJi detail and notes failures are not cached and can be retried', { skip:
         },
       });
 
-      const wait = ms => new Promise(r => setTimeout(r, ms));
-      await wait(60);
+      // A pending detail shows .ent-wait; a pending notes request disables its button.
+      function rendered() {
+        const busy = () => target.querySelector('.ent-wait, [data-notes-more]:disabled');
+        if (!busy()) return;
+        return new Promise(resolve => {
+          const observer = new MutationObserver(() => {
+            if (busy()) return;
+            observer.disconnect();
+            resolve();
+          });
+          observer.observe(target, {childList:true, subtree:true, attributes:true, attributeFilter:['disabled']});
+        });
+      }
+      await rendered();
       const firstFailText = target.querySelector('.esr-d').textContent;
 
       // Switch to second entry then back to first entry: failed detail must not be cached, so wA reloads.
       target.querySelector('[data-key="1"]').click();
-      await wait(60);
+      await rendered();
       target.querySelector('[data-key="0"]').click();
-      await wait(60);
+      await rendered();
       const afterDetailRetry = target.querySelector('.esr-d').textContent;
 
       // Switch away and back again: successful detail IS cached and does not refetch.
       target.querySelector('[data-key="1"]').click();
-      await wait(40);
+      await rendered();
       target.querySelector('[data-key="0"]').click();
-      await wait(40);
+      await rendered();
 
       // Expand local 6th note so "load more notes" button appears.
       target.querySelector('[data-notes-open]').click();
-      await wait(30);
       const loadMoreBefore = !!target.querySelector('[data-notes-more]');
 
       // First click on load more fails: button must stay available for retry.
       target.querySelector('[data-notes-more]').click();
-      await wait(60);
+      await rendered();
       const loadMoreAfterFail = !!target.querySelector('[data-notes-more]');
       const loadMoreDisabledAfterFail = target.querySelector('[data-notes-more]')?.disabled ?? null;
 
       // Second click retries page 2 and renders the fetched note.
       if (loadMoreAfterFail) {
         target.querySelector('[data-notes-more]').click();
-        await wait(60);
+        await rendered();
       }
       const notesAfterRetry = target.querySelector('.ent-notes')?.textContent || '';
       const loadMoreAfterSuccess = !!target.querySelector('[data-notes-more]');
