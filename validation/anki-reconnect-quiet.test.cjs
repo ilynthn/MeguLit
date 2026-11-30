@@ -84,8 +84,10 @@ test('复习 tab: 重新连接 loads the review in place, or shows the reason',{
  let server,browser;
  t.after(async()=>{await browser?.stop();server?.close();await fs.promises.rm(root,{recursive:true,force:true,maxRetries:10,retryDelay:150});});
  server=await startWeb();browser=await startEdge(path.join(root,'edge'));
- await browser.send('Page.addScriptToEvaluateOnNewDocument',{source:`window.__ctrl={connected:false,reconnect:null,calls:[]};
-  window.__MEGULIT_TEST_TRANSPORT__=async(c,a)=>{if(c!=='service')return {};const q=a?.request||{};__ctrl.calls.push(q.action);switch(q.action){
+ await browser.send('Page.addScriptToEvaluateOnNewDocument',{source:`window.__ctrl={connected:false,reconnect:null,calls:[],boot:Promise.withResolvers()};
+  window.__MEGULIT_TEST_TRANSPORT__=async(c,a)=>{
+   if(c==='window_action'&&a.action==='ready')__ctrl.boot.resolve();
+   if(c!=='service')return {};const q=a?.request||{};__ctrl.calls.push(q.action);switch(q.action){
    case 'home':return {games:[],stats:{readingSeconds:0,words:0,lookups:0},preferences:{language:'zh',accent:'#ad1539'}};
    case 'anki_status':return __ctrl.connected?{connected:true,decks:['Default'],defaultDeck:'Default'}:{connected:false,reason:'ANKI_OFFLINE',canReveal:__ctrl.reconnect==='ANKI_RECONNECT_TIMEOUT'};
    case 'anki_reconnect':{const r=__ctrl.reconnect;if(r==='ok'){__ctrl.connected=true;return {connected:true};}throw Error(r);}
@@ -93,7 +95,8 @@ test('复习 tab: 重新连接 loads the review in place, or shows the reason',{
    case 'vocabulary':case 'unknown_words':case 'learning_activity':return [];default:return {};}};`});
  await browser.send('Page.navigate',{url:'http://127.0.0.1:'+server.address().port+'/'});
  const until=async(expr,label)=>{for(let i=0;i<300;i++){if(await browser.evaluate(expr).catch(()=>false))return;await new Promise(r=>setTimeout(r,50));}throw Error('timed out: '+label);};
- await until("window.__MEGULIT_READY__===true&&!!document.querySelector('[data-route=\"learning\"]')",'boot');
+ await browser.evaluate('__ctrl.boot.promise');
+ assert.ok(await browser.evaluate("!!document.querySelector('[data-route=\"learning\"]')"),'the learning tab is available after startup');
  await browser.evaluate("document.querySelector('[data-route=\"learning\"]').click()");
  await until("!!document.querySelector('#review-content [data-reconnect]')",'尚未连接 with 重新连接');
  const press=async(code)=>{await browser.evaluate(`__ctrl.reconnect=${JSON.stringify(code)};document.querySelector('#review-content [data-reconnect]').click()`);};

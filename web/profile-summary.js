@@ -8,6 +8,7 @@ const layerNames = {
 };
 
 const settingNames = {
+ 'source.inlineColors':'同步正文中的局部字色',
  'source.artemisQuoteSpans':'Artemis 跨片段引号台词合并',
  'source.autoSelectSkip':'不自动选为台词的文本流',
  'source.keepStream':'选中后不再换走的台词文本流',
@@ -25,6 +26,7 @@ const settingNames = {
  'placement.orphanDraw':'重绘未配对的隐藏行',
  'layout.defaultLineOffset':'无注音时的默认日文行距偏移（em）',
  'layout.defaultRubyLineOffset':'有注音时的默认日文行距偏移（em）',
+ 'page.probeDialogRecovery':'输入后检查游戏对话框是否重新出现',
  'page.effectFrames':'将重复绘制识别为文字特效帧',
  'page.textPages':'整页式文本框（开：前几句留在同一页；关：对话框一次一句；不设：看文本流是否整页重发）',
  'page.presentation':'正文排版',

@@ -46,9 +46,9 @@ test('dialogue is verified once per line, a cutscene takes no shots, and a stabl
  const refs = ['System.dll','System.Core.dll','System.Drawing.dll','System.Windows.Forms.dll','System.Web.Extensions.dll',
   ...['System.Runtime.dll','System.Runtime.WindowsRuntime.dll','System.Runtime.InteropServices.WindowsRuntime.dll'].map(f=>path.join(fw,f)).filter(fs.existsSync),
   ...fs.readdirSync(meta).filter(f=>f.endsWith('.winmd')).map(f=>path.join(meta,f))];
- const opts = {encoding:'utf8',windowsHide:true, timeout:240000, maxBuffer:4*1024*1024,env:{...process.env,MEGULIT_WORK:work,MEGULIT_ROOT:work}};
+ const opts = {encoding:'utf8', timeout:240000, maxBuffer:4*1024*1024,env:{...process.env,MEGULIT_WORK:work,MEGULIT_ROOT:work}};
  const instrumented = {'native/GameCapture.cs':gameCapture,'native/GameTextMask.cs':gameTextMask};
- const compiled = spawnSync(path.join(fw,'csc.exe'),['/nologo',...(files.includes('native/CaptureSchedule.cs')?['/define:CAPTURE_SCHEDULE']:[]),'/optimize+','/langversion:5','/codepage:65001','/platform:x64','/main:VisualCheckReplay','/out:'+exe,...refs.map(f=>'/reference:'+f), ...files.map(f=>instrumented[f]||path.join(rev?work:root,f)),path.join(__dirname,'helpers','VisualCheckReplay.cs')],opts);
+ const compiled = spawnSync(path.join(fw,'csc.exe'),['/nologo',...(files.includes('native/CaptureSchedule.cs')?['/define:CAPTURE_SCHEDULE']:[]),'/optimize+','/langversion:5','/codepage:65001','/platform:x64','/main:VisualCheckReplay','/out:'+exe,...refs.map(f=>'/reference:'+f), ...files.map(f=>instrumented[f]||path.join(rev?work:root,f)),path.join(__dirname,'helpers','VisualCheckReplay.cs')],{...opts,windowsHide:true});
  assert.equal(compiled.status,0,compiled.stdout+compiled.stderr);
  const {replay}=require('./helpers/hook-replay.cjs');
  const lines=replay(path.join(__dirname,'helpers/prologue-replay/clannad-prologue-adv.jsonl')).events.map(m=>m.hookSource).filter(v=>typeof v==='string'&&v.length>=6).slice(0,3);
@@ -64,7 +64,7 @@ test('dialogue is verified once per line, a cutscene takes no shots, and a stabl
  deliver({hookActive:true,hookSource:lines[0],hookSequence:1});
  fs.writeFileSync(tape+'.commands',JSON.stringify(commands));
  opts.env.MEGULIT_NO_HOTKEYS='1';
- const result = spawnSync(process.execPath,[path.join(root,'tools','run-isolated.cjs'),exe,tape],opts);
+ const result = spawnSync(process.execPath,[path.join(root,'tools','run-isolated.cjs'),exe,tape],{...opts,windowsHide:true});
  for(const line of result.stdout.split(/\r?\n/).filter(l=>/^(METRIC|OBSERVED|BACKOFF|SERIAL|CHOICES)/.test(l))) t.diagnostic(line);
  if (result.stdout.includes('系统日语 OCR 不可用')) { t.skip('Japanese Windows OCR language pack is unavailable'); return; }
  const evidence=result.stdout.split(/\r?\n/).filter(l=>/^(METRIC|OBSERVED|CHOICES|BACKOFF|SERIAL)/.test(l)).join('\n');

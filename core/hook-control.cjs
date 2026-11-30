@@ -184,7 +184,7 @@ class HookControl{
   if(hiding)this.start('read');
   if(!t){if(this.plan==='off')this.start('read');
    // Streams carry text but none can be embedded: this game is covered by OCR instead.
-   if(threads.some(x=>x.selected&&x.sample)){if(p.hookHide)h.hooks.probeHide?.(true);if(this.readOnlySince==null)this.readOnlySince=this.now();{const s=threads.find(x=>x.selected)?.sample||'';if(!this.pendingSamples||this.pendingIdentity!==identity){this.pendingSamples=new Set();this.pendingIdentity=identity;}if(s)this.pendingSamples.add(s);}if(this.now()-this.readOnlySince<8000){this.status({hookCheckState:'waiting',hookCheckMessage:'优先查找可内嵌的引擎文本流，暂不启用 OCR'});return;}
+   if(threads.some(x=>x.selected&&x.sample)){if(p.hookHide&&h.state.coverEnabled!==false)h.hooks.probeHide?.(true);if(this.readOnlySince==null)this.readOnlySince=this.now();{const s=threads.find(x=>x.selected)?.sample||'';if(!this.pendingSamples||this.pendingIdentity!==identity){this.pendingSamples=new Set();this.pendingIdentity=identity;}if(s)this.pendingSamples.add(s);}if(this.now()-this.readOnlySince<8000){this.status({hookCheckState:'waiting',hookCheckMessage:'优先查找可内嵌的引擎文本流，暂不启用 OCR'});return;}
     /* E531 (CLANNAD / Siglus: title menu strings came first, the EmbedSiglus dialogue stream only appears with the first story line):
        while an embed-capable hook is inserted, wait until several different lines passed without it before calling the game unsupported. */
     /* E578: the selected stream cannot write back; the hook may still hide the game's own drawing of it (GDI / glyph hide). It is switched on
@@ -215,7 +215,7 @@ class HookControl{
   this.styleCalibrationIdentity=String(h.state.gameProcessId||'')+'|'+String(h.state.gameStarted||'');if(this.styleCalibration)this.finishStyleSync(false,true);
   if(!h.hooks.preflight&&this.baseline)return true;this.baseline=true;h.hooks.preflight=false;this.stage='switching';h.hooks.configure(h.preferences,h.state);
   this.status({hookBaselineVerified:true,hookCheckState:'switching',hookCheckMessage:'上次内嵌成功的设置已恢复，从第一句开始替换'});return true;}
- modeChanged(){const h=this.host,active=h.state.bound&&h.state.coverEnabled!==false;if(!active&&this.styleCalibration)this.finishStyleSync(false,true);if(this.running&&this.plan!=='read'&&!active){this.baseline=false;this.status({hookBaselineVerified:false,hookVisualVerified:false,hookCheckState:'reading',hookCheckMessage:'隐藏已关闭，约 3 秒后换下一句恢复原文'});}else if(this.running&&this.plan!=='read'&&active&&!this.baseline){
+ modeChanged(){const h=this.host,active=h.state.bound&&h.state.coverEnabled!==false;if(!active)h.hooks.probeHide?.(false);if(!active&&this.styleCalibration)this.finishStyleSync(false,true);if(this.running&&this.plan!=='read'&&!active){this.baseline=false;this.status({hookBaselineVerified:false,hookVisualVerified:false,hookCheckState:'reading',hookCheckMessage:'隐藏已关闭，约 3 秒后换下一句恢复原文'});}else if(this.running&&this.plan!=='read'&&active&&!this.baseline){
    // Style sampling already ran (or timed out) for this game process: do not gate hiding on the visual baseline
    // again, or games whose text OCR never matches would stay unhidden after every mode switch.
    const sampled=this.styleCalibrationIdentity===String(h.state.gameProcessId||'')+'|'+String(h.state.gameStarted||'');

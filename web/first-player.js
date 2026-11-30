@@ -39,6 +39,8 @@ export function mountFirstPlayer({host,id,api,locale,esc,isCurrent=()=>true,plac
   const labels=({en:['Applied this session','Retained local settings','None'],ja:['今回適用','保持したローカル設定','なし']})[locale]||['本次应用','保留的本机设置','无'];
   const settings=keys=>keys.map(key=>{const value=application.values?.[key];
    if(chinese)return chineseProfileSetting(key,value);
+   if(key==='page.probeDialogRecovery')key=locale==='ja'?'入力後に会話ウィンドウの再表示を確認':'Check whether the dialogue box reappears after input';
+   if(key==='source.inlineColors')key=locale==='ja'?'台詞内の文字色を同期':'Sync colours within dialogue';
    return typeof value==='boolean'||typeof value==='number'||typeof value==='string'?key+' = '+value:key;
   }).join(chinese?'；':', ')||labels[2];
   const applied=application?application.layers.map(x=>'<p>'+esc(labels[0])+' · '+

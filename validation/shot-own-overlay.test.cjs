@@ -9,14 +9,19 @@ const root=path.join(__dirname,'..'),read=f=>fs.readFileSync(path.join(root,f),'
 const csc=['C:/Windows/Microsoft.NET/Framework64/v4.0.30319/csc.exe'].find(f=>fs.existsSync(f));
 const work=fs.existsSync('H:/')?'H:/MeguLit-Work/shot-own-overlay-test':path.join(os.tmpdir(),'megulit-shot-own-overlay-test');
 
-test('saved pictures go through GameCapture.Picture, which never reads the screen',()=>{
+test('saved pictures and automatic captures use the game window as their pixel source',()=>{
  const cap=read('native/GameCapture.cs'),audio=read('native/GameAudio.cs'),bridge=read('native/GalWindowBridge.cs');
  assert.match(cap,/public static bool Picture\(IntPtr hwnd,Bitmap image\)\{\s+if\(Into\(hwnd,image,2,false\)\)\{if\(FromScreen\)\{FromScreen=false;return false;\}return true;\}/);
  /* a frozen window's fallback is its own last PrintWindow print (Kept), never the screen */
  assert.match(cap,/if\(Busy\(hwnd\)\|\|!Kept\(c,image,DateTime\.UtcNow\)\)return false;/);
  assert.match(cap,/FromScreen=true;return ScreenInto\(hwnd,image\);/,'a screen copy inside Into is marked so Picture drops it');
- for(const name of ['Screenshot','SceneShot','SceneFrame','SceneProbe']){
-  const body=audio.slice(audio.indexOf('public static string '+name+'('));assert.match(body.slice(0,700),/GameCapture\.Picture\(target,image\)/,name);
+ const bltOnly=cap.split('public static bool BltOnly(')[1].split('static bool KeepBlank(')[0];
+ assert.match(bltOnly,/Blt\(hwnd,image\)/);
+ assert.doesNotMatch(bltOnly,/Into\(|ScreenBlt\(/);
+ assert.match(cap,/static bool Blt\(IntPtr hwnd,Bitmap image\)\{\s*using[^\n]+src=GetDC\(hwnd\)/);
+ for(const [name,entry] of Object.entries({Screenshot:'Picture',ClientShot:'BltOnly',SceneShot:'BltOnly',SceneFrame:'BltOnly',SceneProbe:'BltOnly'})){
+  const body=audio.split(new RegExp('public static (?:string|bool) '+name+'\\('))[1].split(/\n (?:public )?static /)[0];
+  assert.ok(body.includes('GameCapture.'+entry+'(target,image)'),name);
  }
  assert.doesNotMatch(audio,/GameCapture\.(Into|ScreenInto)\(/,'GameAudio pictures never use a path that may read the screen');
  assert.ok(!fs.existsSync(path.join(root,'native/ReaderScreenshot.cs')),'the screen-copy Anki picture is gone');

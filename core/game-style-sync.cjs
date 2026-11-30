@@ -59,7 +59,7 @@ class GameStyleSync{
     save writes all entries from this.profiles, so a copy from the reader's start put the reset or edited styles back. */
  reloadProfiles(){if(!this.profileFile)return;try{const v=JSON.parse(fs.readFileSync(this.profileFile,'utf8'));if(v&&[1,2,3].includes(v.version)&&v.entries&&typeof v.entries==='object')this.profiles=Object.fromEntries(Object.entries(v.entries).map(([k,e])=>[k.toLowerCase(),profileTools.normalize(e)]).filter(([k,e])=>/^[a-f0-9]{64}$/.test(k)&&e));}catch{}}
  get profile(){return this.profileKey?this.profiles[this.profileKey]||null:null;}
- configure(p,s){const identity=String(s.gameProcessId||'')+'|'+String(s.gameStarted||'');if(identity!==this.identity){this.identity=identity;this.generation++;this.source='';this.latest=null;this.profileKey=null;this.samples=[];this.lastAt=0;this.calibrating=false;clearTimeout(this.timer);}this.p=p;this.s=s;
+ configure(p,s){const identity=String(s.gameProcessId||'')+'|'+String(s.gameStarted||'');if(identity!==this.identity){this.identity=identity;this.textBackground=null;this.lineBackground=null;this.generation++;this.source='';this.latest=null;this.profileKey=null;this.samples=[];this.lastAt=0;this.calibrating=false;clearTimeout(this.timer);}this.p=p;this.s=s;
   const key=/^[a-f0-9]{64}$/i.test(String(s.gameStyleKey||''))?String(s.gameStyleKey).toLowerCase():null;
   this.gameName=String(s.gameTitle||s.processName||p.gameProcess||'').trim().slice(0,180);
   if(key&&key!==this.profileKey){this.profileKey=key;const entry=this.profile;if(entry?.textSavedAt||entry?.positionSavedAt)this.latest={profile:true};this.status('profile',{gameStyleProfile:entry?.prefs||{},gameStyleEffectivePrefs:this.effective(entry),gameStylePositionMap:this.maps[key]||null});}
@@ -88,7 +88,7 @@ class GameStyleSync{
   clearTimeout(this.timer);clearTimeout(this.captureTimer);clearTimeout(this.timeout);this.pending=null;
   this.purpose=['position','text'].includes(purpose)?purpose:'all';this.calibrationSerial=(this.calibrationSerial||0)+1;this.attemptGeneration=null;this.sampleAttempts=0;this.sessionMisses=0;this.screenUsed=false;this.screenNext=false;this.samples=[];this.calibrating=true;this.status('sampling',{gameStyleSamples:0,gameStyleNeeded:NEEDED});}
  // Ends a calibration with what was measured so far; false when nothing was.
- publish(){const result=combine(this.samples);this.samples=[];if(!result)return false;{const lost=combine.lostInBackground(result.style);if(lost){this.rejected={at:Date.now(),textColor:result.style.textColor,background:lost};for(const k of ['textColor','speechTextColor','narrationTextColor','readTextColor','textEdgeColor'])delete result.style[k];result.style.textGradient=false;result.colourRejected=true;}else{const outline=combine.outlineFor(result.style);if(outline)result.style.outlineColor=outline;}}if(!result.style.textColor&&result.style.readTextColor)result.style.textColor=this.p?.textColor||gameStyle.defaults.textColor;if(!result.style.readTextGradient&&combine.inverted(result.style.textColor,result.style.readTextColor))result.style.readTextColor='';this.latest=result;this.status('measured',{gameStyle:result,gameStyleConfirm:true,gameStyleSamples:result.samples,gameStyleNeeded:Math.max(NEEDED,result.samples)});return true;}
+ publish(){const result=combine(this.samples);this.samples=[];if(!result)return false;{this.textBackground=result.style.textBackColor||null;this.onInlineBackground?.();const lost=combine.lostInBackground(result.style);if(lost){this.rejected={at:Date.now(),textColor:result.style.textColor,background:lost};for(const k of ['textColor','speechTextColor','narrationTextColor','readTextColor','textEdgeColor'])delete result.style[k];result.style.textGradient=false;result.colourRejected=true;}else{const outline=combine.outlineFor(result.style);if(outline)result.style.outlineColor=outline;}}if(!result.style.textColor&&result.style.readTextColor)result.style.textColor=this.p?.textColor||gameStyle.defaults.textColor;if(!result.style.readTextGradient&&combine.inverted(result.style.textColor,result.style.readTextColor))result.style.readTextColor='';this.latest=result;this.status('measured',{gameStyle:result,gameStyleConfirm:true,gameStyleSamples:result.samples,gameStyleNeeded:Math.max(NEEDED,result.samples)});return true;}
  saveProfile(prefs,kind='all',key=this.profileKey,map,saveId){
   if(!this.profileKey||key!==this.profileKey||!prefs||typeof prefs!=='object')return false;
   const previous=this.profile||{prefs:{},textSavedAt:0,positionSavedAt:0},clean=profileTools.ownSizes(profileTools.pick(prefs,kind),this.base(),previous.prefs),now=Math.max(Date.now(),(previous.savedAt||0)+1);
@@ -142,8 +142,17 @@ class GameStyleSync{
     sentence the game does not draw itself (hidden, replaced) is simply not found and gives no sample. Each sentence is
     measured for itself: a result for an earlier sentence is dropped, nothing is carried over. Skipped while the engine reports
     its own draw colours (evidence) and during a calibration, which owns the helper. */
+ inlineColors(spans,text){
+  const background=this.lineBackground&&this.lineBackground.text===text?this.lineBackground.color:this.textBackground;
+  return spans.flatMap(span=>{
+   const style={textColor:span.color,textBackColor:background};
+   if(combine.lostInBackground(style))return [];
+   const edge=combine.outlineFor(style);
+   return [edge?{...span,edge}:span];
+  });
+ }
  evidence(){this.lineEvidenceAt=Date.now();}
- lineStyle(source,live=true,hidden=false){clearTimeout(this.lineTimer);this.lineGeneration=(this.lineGeneration||0)+1;/* hidden: MeguLit is hiding the game's text. What is still found on screen then is a leftover of the hide (2026-11-19 素晴らしき日々: the black outline pass of cached glyphs came out as the line's colour), never the game's style */if(hidden)return false;if(!live||!this.enabled||this.calibrating||!this.s?.bound||!source?.trim()||source.length>4000||Date.now()-(this.lineEvidenceAt||0)<120000)return false;
+ lineStyle(source,live=true,hidden=false){this.lineBackground=null;clearTimeout(this.lineTimer);this.lineGeneration=(this.lineGeneration||0)+1;/* hidden: MeguLit is hiding the game's text. What is still found on screen then is a leftover of the hide (2026-11-19 素晴らしき日々: the black outline pass of cached glyphs came out as the line's colour), never the game's style */if(hidden)return false;if(!live||!this.enabled||this.calibrating||!this.s?.bound||!source?.trim()||source.length>4000||Date.now()-(this.lineEvidenceAt||0)<120000)return false;
   const generation=this.lineGeneration,text=source;this.lineAttempt=0;const run=()=>{if(generation!==this.lineGeneration||this.calibrating||this.pending||this.linePending||!this.start())return;const id=++this.seq;this.lineAttempt++;this.linePending={id,generation,text,retry:run};
    this.child?.stdin.write(JSON.stringify({id,automatic:true,hwnd:String(this.s.gameHwnd),pid:Number(this.s.gameProcessId),source:text,overlayPid:this.overlayPid||0,scanX:0,scanY:0,scanWidth:100,scanHeight:100})+'\n');
    this.lineTimeout=setTimeout(()=>{if(this.linePending?.id===id)this.linePending=null;},6000);this.lineTimeout.unref?.();};
@@ -154,6 +163,10 @@ class GameStyleSync{
   if(!st||!hex(st.textColor)||st.textGradient===true){if(this.lineAttempt<2&&!st){this.lineTimer=setTimeout(p.retry,900);this.lineTimer.unref?.();}return;}
   /* The fill only. The measured outline (textEdgeColor) is not passed on: pixels cannot tell an outline from a drop shadow, and on
      live ISLAND the shadow came out as an outline on some sentences and not on others. The outline stays the saved one. */
+  if(hex(st.textBackColor)){
+   this.lineBackground={text:p.text,color:st.textBackColor};
+   this.onInlineBackground?.(p.text);
+  }
   const style={fill:st.textColor.toLowerCase(),alpha:1};
   /* a dark sentence is the exception: under the saved dark outline it would be a blot, so it gets its own (measured, else white) */
   if(combine.lostInBackground(st))return;if(combine.darkFill(st)){const edge=combine.outlineFor(st);if(edge)style.edge=edge;}

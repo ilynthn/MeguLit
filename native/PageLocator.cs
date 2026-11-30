@@ -158,7 +158,10 @@ public sealed class PageLocator : IDisposable {
     lock(Gate){
      if(Disposed||serial!=ScanSerial)return true;
      ScanDialogSeen=dialogSeen;ScanOthers=others;
-     if(dates!=ScanDates){ScanDates=dates;Emit(new{type="artScreen",dates=dates});}
+     if (dates != ScanDates) {
+      ScanDates = dates;
+      Emit(new { type = "artScreen", dates = dates });
+     }
      string seen=groups.Count+"/"+foreignGroups.Count+(groups.Count>0?" "+GroupText(groups[0]):foreignGroups.Count>0?" "+GroupText(foreignGroups[0]):"");
      Emit(new{type="pageLocateStatus",status="art scan "+(seen.Length>60?seen.Substring(0,60):seen)});
      ScanReconcile(groups,foreignGroups,w,h);

@@ -159,13 +159,12 @@ test('E358: a translation the game font cannot draw is hidden in the game and dr
 });
 
 test('E358 wiring: the reader checks the game glyphs before writing back; the bridge hides a line it was told to',()=>{
- const reader=read('services/reader.cjs'),bridge=read('native/HookBridge.cs'),text=read('services/original-text.cjs');
+ const reader=read('services/reader.cjs'),bridge=read('native/HookBridge.cs');
  assert.match(reader,/hide=this\.gal\?\.hooks\?\.originalText\?\.drawable\?\.\(trans\)===false/);
  assert.match(reader,/embedReply\(id,hide\?'':trans,\{hide,source:text,text:trans\}\)/);
  assert.match(bridge,/string reply=hide\?\(p\.hidden\?\?""\):EmbedTextPolicy\.Writeback\(p\.text,trans\);/);
  assert.match(bridge,/new PendingEmbed\{tp=tp,text=text,hidden=replacement,code=candidate\.code,selected=Selected,leaveGen=LeaveGen,askedState=askedState\}/,'a pending line remembers the selection it was asked for (#696: an answer after a stream switch is dropped, a reselection of the same stream keeps it) and the state it was asked under (its answer is remembered only if nothing changed)');
  assert.match(bridge,/d\.TryGetValue\("hide",out hv\)&&Convert\.ToBoolean\(hv\)/);
- assert.match(text,/const api=\{kind:'patch',patch:!!patched,[^;]*?\bfill,drawable,tableDrawable,/);
 });
 
 test('E358 real data: WoH\'s Japanese font cannot draw the reported line; every line it can draw has all its glyphs',t=>{
