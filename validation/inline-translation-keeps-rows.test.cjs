@@ -68,3 +68,28 @@ test('#1104: the live case, the dialogue band of an anchored line, keeps the new
  assert.deepEqual(on.rows,[12,8],'the Japanese keeps its two rows: '+JSON.stringify(on));
  assert.equal(on.cnOnLastRow,true,JSON.stringify(on));
 });
+
+test('Watanagashi places the Japanese and translation inside the window with a desktop-sized reader', {skip:!hasEdge&&'Edge not installed',timeout:60000},async t=>{
+ const cdp=await reader(t,fs.mkdtempSync(path.join(process.env.MEGULIT_WORK||os.tmpdir(),'megulit-wata-dialogue-')));
+ const seed=path.join(ROOT,'The Seed/unity/higurashi-hou-ch2-watanagashi/game.json');
+ const settings=fs.existsSync(seed)?JSON.parse(fs.readFileSync(seed)).settings:{};
+ await cdp.send('Emulation.setDeviceMetricsOverride',{width:1920,height:1080,deviceScaleFactor:1,mobile:false});
+ await cdp.evaluate(`window.MeguLitProfile={get:(key,def)=>key.split('.').reduce((o,k)=>o?.[k],${JSON.stringify(settings)})??def};
+  __megulitChinese.galLayout({clientX:320,clientY:180,clientWidth:1280,clientHeight:720,readerX:420,readerY:727,readerWidth:1080,readerHeight:164,surfaceWidth:1920,surfaceHeight:1080});
+  __megulitChinese.restoreGalSettings({display:'bilingual',translationInline:false,furigana:true});
+  __megulitChinese.textPlaceMode({on:true,game:'watanagashi'})`);
+ await cdp.evaluate(line('先生といっしょに歩いた。'.repeat(5),'我和老师走过了这段路。'.repeat(6)));
+ await cdp.evaluate(`(()=>{const win=document.querySelector('.megulit-hook-reader');
+  __megulitChinese.textPlaceFirstPaint?.(win,win.querySelector('.sentence-text'));})()`);
+ assert.ok(await waitFor(cdp,`document.documentElement.matches('.megulit-ui-translation:not(.megulit-mode-cover,.megulit-mode-in-translation)')`));
+ await nextFrame(cdp);
+ const boxes=await cdp.evaluate(`['.char-token','.megulit-cn-output'].map(sel=>{
+  const {x,y,right,bottom,width,height}=document.querySelector('.megulit-hook-reader '+sel).getBoundingClientRect();
+  return {x,y,right,bottom,width,height};})`);
+ t.diagnostic(JSON.stringify(boxes));
+ for(const r of boxes){
+  assert.ok(r.width>0&&r.height>0&&r.x>=320&&r.right<=1600&&r.y>=180&&r.bottom<=900,JSON.stringify(boxes));
+ }
+ // The first word should sit on the game's NVL text column (232,68 in the 1280 x 720 client).
+ assert.ok(Math.abs(boxes[0].x-552)<8&&Math.abs(boxes[0].y-248)<10,JSON.stringify(boxes));
+});
