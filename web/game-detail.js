@@ -41,7 +41,7 @@ export async function renderGamePage({main,id,tab:startTab='',api,locale,text,es
  /* 2026-11-21 首位玩家 card (first player of an exe the engine reads, nobody has calibrated); asks the service once, never blocks */const firstPlayer=mountFirstPlayer({host:main.querySelector('.game-detail-hero'),id,api,locale,esc,isCurrent});
  /* 2026-11-21 the developer line under the title: logo, name, a small panel with VNDB's introduction and links */const devCard=mountDetailDeveloper({main,id,api,locale,esc,toast,isCurrent});
  const led=main.querySelector('[data-zero-indicator]');
- let activity,activityRequest=0,disposed=false;
+ let activity,activityRequest=0,discovery,disposed=false;
  function paintActivity(value){
   if(disposed||!isCurrent())return;
   activity=value;
@@ -53,9 +53,13 @@ export async function renderGamePage({main,id,tab:startTab='',api,locale,text,es
   const row=main.querySelector('[data-detail-zero-status] span:last-child');
   if(row)row.textContent=label;
  }
- async function refreshZero(){
+ async function refreshZero(discover=false){
   const serial=++activityRequest;
-  try{const value=await api('text_source_activity',{id});if(serial===activityRequest)paintActivity(value);}
+  try{
+   if(discover===true)discovery=api('text_source_activity',{id,discover:true}).finally(()=>{discovery=null;});
+   const value=await (discovery||api('text_source_activity',{id}));
+   if(serial===activityRequest)paintActivity(value);
+  }
   catch{if(serial===activityRequest)paintActivity(null);}
  }
  const openOriginal=()=>onJapaneseRestore?.({id,title:game.title,onActivity:refreshZero,onChanged:onOriginalChanged});
@@ -70,7 +74,7 @@ export async function renderGamePage({main,id,tab:startTab='',api,locale,text,es
  if(warning)warning.onclick=event=>{event.preventDefault();openOriginal();};
  main.querySelector('[data-play]').onclick=event=>onLaunch(id,event.currentTarget);
  window.addEventListener('focus',refreshZero);
- void refreshZero();
+ void refreshZero(true);
  const target=main.querySelector('.game-detail-content'),row=(title,value)=>`<div class="detail-info-row"><span>${title}</span><span>${esc(Array.isArray(value)?value.join(' / '):value||'—')}</span></div>`;
  const sourceKey='megulit-synopsis-source:'+locale+':'+id;
  let sourceOverride='';
