@@ -161,4 +161,35 @@ const engine={
  REASONS:{SIGLUS_EXE_KEY:'这个 SiglusEngine 游戏的 Scene.pck 用了按作品的 exe 密钥加密，从 exe 和剧本本身都没能取到密钥（或 Scene.pck 不完整），暂时读不了'},
  gameexe(dir){const pck=siglusSource.scenePck(dir),f=siglusKey.gameexeFile(pck?path.dirname(pck):dir);if(!f)return '';try{const b=fs.readFileSync(f);if(b.readInt32LE(4)===0)return siglusKey.gameexeText(b,null);return siglusKey.gameexeText(b,loadPck(dir)?.key?.key||null);}catch{return '';}},
 };
-module.exports={engine,parseHeader,isSiglusDat,compiledScenes,sceneKey,parseCompiledDat,parseSs,_internal:{EASY_ANGOU_CODE}};
+const rustReader=require('./rust-reader.cjs');
+function semanticSources(dir,root){
+ const pck=siglusSource.scenePck(dir);
+ if(!pck)return [rustReader.executable(root)];
+ const base=path.dirname(pck);
+ return [rustReader.executable(root),pck,siglusKey.gameexeFile(base),...angouFiles(base),
+  ...siglusKey.exeCandidates(base),...kit.files(base,{name:/^text.*\.dbs$/i,subs:['','dat','patch','patch/dat']})].filter(Boolean);
+}
+function semanticScenes(dir,root){
+ const file=siglusSource.scenePck(dir);
+ if(!file)return [];
+ // A release with localized message databases draws its active track from the DBS reader.
+ const base=path.dirname(file);
+ if(kit.files(base,{name:/^text.*\.dbs$/i,subs:['','dat','patch','patch/dat']}).length)return [];
+ const sources=new Map(siglusSource.sources(file).filter(s=>/\.ss$/i.test(s.name)).map(s=>[s.name.toLowerCase(),s.raw]));
+ if(!sources.size)return [];
+ const scenes=engine.scenes(dir);
+ if(!scenes.length||scenes.some(s=>!sources.has(s.name.replace(/\.dat$/i,'.ss').toLowerCase())||!isSiglusDat(s.read())))return [];
+ return rustReader.extract(root,(work,output)=>{
+  const input=path.join(work,'siglus.bin'),fd=fs.openSync(input,'w');
+  function frame(data){const size=Buffer.alloc(4);size.writeUInt32LE(data.length);fs.writeFileSync(fd,size);fs.writeFileSync(fd,data);}
+  try{
+   frame(Buffer.from(JSON.stringify({names:Object.fromEntries(scenes[0].read().namae||[]),gameexe:engine.gameexe(dir)})));
+   for(const scene of scenes){
+    frame(Buffer.from(scene.name));frame(scene.read());
+    frame(Buffer.from(siglusSource.decode(sources.get(scene.name.replace(/\.dat$/i,'.ss').toLowerCase()))));
+   }
+  }finally{fs.closeSync(fd);}
+  return ['parse','siglus',input,output];
+ });
+}
+module.exports={engine,parseHeader,isSiglusDat,compiledScenes,sceneKey,parseCompiledDat,parseSs,semanticSources,semanticScenes,_internal:{EASY_ANGOU_CODE}};

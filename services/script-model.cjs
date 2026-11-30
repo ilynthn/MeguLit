@@ -7,6 +7,7 @@ const {once} = require('node:events');
 
 function backend(exe, engine) {
   if (['kirikiri','artemis','yuris','cmvs'].includes(engine)) return engine;
+  if (engine==='siglus') return 'siglus-pck';
   return ['utage','naninovel'].find(id=>require('../core/profiles/engines/'+id+'.cjs').matches(exe)) || null;
 }
 
