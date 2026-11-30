@@ -38,7 +38,7 @@ function presetArt(message, draw) {
   if (!page) return null;
   const rows = page.rows.flatMap(r => r.boxes.map(([x,y,w,h]) => ({text:r.ja,ruby:r.ruby,zh:r.zh,x,y,w,h})))
    .sort((a,b) => a.y-b.y || a.x-b.x);
-  return {...message, source:'preset', sw:page.size[0], sh:page.size[1], rows,
+  return {...message, source:'preset', sw:page.size[0], sh:page.size[1], rows, ...(page.translationLayout && {translationLayout:page.translationLayout}),
    text:rows.map(r => r.text).join('\n'), presetZh:rows.map(r => r.zh).join('\n')};
  }
  if (message.source !== 'ocr' || !message.rows?.length) return null;

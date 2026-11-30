@@ -29,6 +29,38 @@
     choice-overlay mapBox does, never onto the whole overlay. Everything drawn here stays inside that rect. */
  const geo=m=>{const sw=+m.sw||1,sh=+m.sh||1,info=b.galLayoutInfo?.()||{},dpr=window.devicePixelRatio||1,cw=(+info.clientWidth||0)/dpr||innerWidth,ch=(+info.clientHeight||0)/dpr||innerHeight,ox=(+info.clientX||0)/dpr,oy=(+info.clientY||0)/dpr,k=Math.min(cw/sw,ch/sh);return {k,left:ox+(cw-sw*k)/2,top:oy+(ch-sh*k)/2,w:sw*k,h:sh*k};};
  function remove(id){const it=items.get(id);if(!it)return;items.delete(id);it.classList.remove('is-shown');setTimeout(()=>it.remove(),500);}
+ function placePageTranslation(item, rows, layout, g, ink, shadow) {
+  const font = layout.fontSize*g.k;
+  function block(text, x, y, width) {
+   const n=document.createElement('div');
+   n.className='megulit-art-cn';
+   n.textContent=text;
+   Object.assign(n.style,{left:x+'px',top:y+'px',width:width+'px',fontSize:font+'px',lineHeight:'1.35',
+    textAlign:'left',color:ink,textShadow:shadow});
+   item.append(n);
+   return n;
+  }
+  for(const r of rows.slice(0,layout.headingRows)){
+   const x=g.left+(r.x+r.w)*g.k+font*.6;
+   block(r.zh,x,g.top+(r.y+r.h/2)*g.k-font*1.35/2,g.left+g.w-x);
+  }
+  const bodyRows=rows.slice(layout.headingRows);
+  const x=Math.min(...bodyRows.map(r=>r.x)),right=Math.max(...bodyRows.map(r=>r.x+r.w));
+  const y=g.top+Math.max(...bodyRows.map(r=>r.y+r.h))*g.k+font*.2;
+  const body=block(bodyRows.map(r=>r.zh).join('\n'),g.left+x*g.k,y,(right-x)*g.k);
+  const limit=g.top+layout.buttonTop*g.k-12;
+  requestAnimationFrame(()=>{
+   if(b.galPreferences?.().translationAutoShrink!==false){
+    const floor=Math.ceil(font*.85),step=Math.max(1,Math.round(font*.03));
+    for(let size=font;size>floor&&body.getBoundingClientRect().bottom>limit;){
+     size=Math.max(floor,size-step);body.style.fontSize=size+'px';
+    }
+   }
+   if(body.getBoundingClientRect().bottom>limit){
+    body.style.maxHeight=Math.max(0,limit-y)+'px';body.style.overflowY='auto';
+   }
+  });
+ }
  /* an item read again (OCR art scan: a poem growing line by line, a better read) is replaced in place, without a new fade */
  function show(m){
   const old=items.get(m.id),hadCn=!!old?.querySelector('.megulit-art-cn');if(old){items.delete(m.id);old.remove();}
@@ -50,13 +82,29 @@
     const want=r.w*g.k,have=row.getBoundingClientRect().width;
     if(want>0&&have>0)row.style.letterSpacing=((want-have)/Math.max(1,[...r.text].length))+'px';
     if(!r.ruby||!b.galPreferences?.().furigana)return;
+    // The source boxes surround painted pixels. Snap their edges to the physical
+    // raster before sizing ruby in the free rows between them.
+    const dpr=window.devicePixelRatio||1;
+    const topInk=Math.ceil((g.top+r.y*g.k)*dpr)/dpr;
+    const above=rows.filter(p=>p.y<r.y&&p.x<r.x+r.w&&p.x+p.w>r.x)
+     .map(p=>({left:g.left+p.x*g.k,right:g.left+(p.x+p.w)*g.k,top:g.top+p.y*g.k,
+      bottom:Math.floor((g.top+(p.y+p.h)*g.k)*dpr)/dpr})).sort((a,b)=>b.bottom-a.bottom);
+    const preferred=Math.max(8,size*.48);
+    const rubySize=above.length?Math.max(size*.30,Math.min(preferred,topInk-above[0].bottom)):preferred;
     for(const [word,kana] of Object.entries(r.ruby)){
      const start=[...r.text.slice(0,r.text.indexOf(word))].length;
      const first=row.children[start].getBoundingClientRect(),last=row.children[start+[...word].length-1].getBoundingClientRect();
      const reading=document.createElement('span');reading.textContent=kana;
+     let rubyBottom=first.top;
+     if(above.length&&rubyBottom-rubySize<above[0].bottom){
+      rubyBottom=topInk;
+      // At the 30% floor, overflow upwards only into a gap in this word's column.
+      for(const p of above)if(first.left<p.right&&last.right>p.left&&rubyBottom>p.top&&rubyBottom-rubySize<p.bottom)rubyBottom=p.top;
+     }
      Object.assign(reading.style,{position:'absolute',pointerEvents:'none',textAlign:'center',whiteSpace:'nowrap',
-      color:r.color||'#fff',textShadow:'0 0 2px #222',fontSize:Math.max(8,size*.48)+'px',lineHeight:'1',
-      left:first.left+'px',width:last.right-first.left+'px',bottom:(innerHeight-first.top)+'px'});
+      color:r.color||'#fff',textShadow:'0 0 2px #222',fontSize:rubySize+'px',lineHeight:'1',
+      left:first.left+'px',width:last.right-first.left+'px',bottom:(innerHeight-rubyBottom)+'px'});
+     if(rubySize<preferred)reading.style.clipPath='inset(0 -100%)';
      item.append(reading);
     }
    });
@@ -93,7 +141,9 @@
    /* beside the row on the side with more room in the picture: rows at the right edge (menus) get it on their left */
    const roomR=gameRight-x1-6,roomL=x0-g.left-6,right=roomR>=roomL;set(cn,'text-align',right?'left':'right');if(right){set(cn,'left',(x1+6)+'px');set(cn,'max-width',Math.max(20,roomR)+'px');}else{set(cn,'left',g.left+'px');set(cn,'width',Math.max(20,roomL)+'px');}
    item.append(cn);requestAnimationFrame(()=>{const room=Math.max(20,right?roomR:roomL);while(cn.scrollWidth>room&&size>9){size-=1;set(cn,'font-size',size+'px');}});});
-  else if(translation&&translation!==shown&&document.body.classList.contains('megulit-ui-translation')!==false){
+  else if(m.translationLayout&&translation&&translation===m.presetZh&&document.body.classList.contains('megulit-ui-translation')){
+   placePageTranslation(item,rows,m.translationLayout,g,ink,shadow);
+  }else if(translation&&translation!==shown&&document.body.classList.contains('megulit-ui-translation')!==false){
    const cn=document.createElement('div');cn.className='megulit-art-cn';cn.textContent=translation;
    const size=Math.max(12,rowH*(shown?.7:.8));place(cn,size,Math.max(1,Math.ceil([...translation].length*size/(g.w*.9))));
    if(m.image)requestAnimationFrame(()=>{

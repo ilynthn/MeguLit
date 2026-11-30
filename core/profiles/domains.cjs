@@ -118,6 +118,10 @@ function okValue(d,v){
   if(!plain(p)||typeof p.name!=='string'||!/^([a-zA-Z0-9_-]+\/)*[a-zA-Z0-9_-]+\.png$/.test(p.name))return false;
   if(!Array.isArray(p.size)||p.size.length!==2||!p.size.every(n=>Number.isInteger(n)&&n>0&&n<=8192))return false;
   const [w,h]=p.size,quad=q=>Array.isArray(q)&&q.length===4&&q.every(n=>Number.isInteger(n)&&n>=0);
+  const layout=p.translationLayout;
+  if(layout!==undefined&&!(plain(layout)&&Array.isArray(p.rows)&&Number.isInteger(layout.headingRows)&&
+   layout.headingRows>=0&&layout.headingRows<p.rows.length&&Number.isFinite(layout.fontSize)&&layout.fontSize>0&&layout.fontSize<=h&&
+   Number.isFinite(layout.buttonTop)&&layout.buttonTop>0&&layout.buttonTop<=h))return false;
   return Array.isArray(p.samples)&&p.samples.length>=8&&p.samples.length<=64&&
    p.samples.every(q=>quad(q)&&q[0]<w&&q[2]<w&&q[1]<h&&q[3]<h)&&okValue({artRows:true},p.rows)&&p.rows.length>0&&
    p.rows.every(r=>Array.isArray(r.boxes)&&r.boxes.length>0&&r.boxes.length<=8&&r.boxes.every(q=>quad(q)&&q[2]>0&&q[3]>0&&q[0]+q[2]<=w&&q[1]+q[3]<=h));
