@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 'use strict';
 const {add,addGroup}=require('./semantic-rows.cjs');
+const {stripRichText}=require('../../core/rich-text.cjs');
+const authorPrefix=/^([^\s:：「『（\[、。！？]{1,24}): /;
+const inlineText=s=>s.replace(/\\([\\\[\]{}":])|\[[^\]\n]*\]/g,(_,literal)=>literal||'');
 
 function rows(name,events){
  const scene={name,records:[],choices:[]},groups=new Map(),parents=[];
@@ -22,6 +25,7 @@ function rows(name,events){
   previousDepth=depth;
   const fields={};
   if(e.op)fields.command=e.op;
+  if(e.langs)fields.langs=e.langs;
   if(e.speaker){
    add(scene,id+':name','speaker-name',e.speaker);
    fields.speaker=e.speaker;
@@ -49,24 +53,32 @@ function destination(value){
  const name=param(value?.name)||'',label=param(value?.value)||'';
  return name&&label?name+'.'+label:name||label;
 }
-function playlist(asset){
+function playlist(asset,localizations=[]){
  const {keys,values}=asset.textMap.idToText;
  const texts=new Map(keys.map((k,i)=>[k,values[i]]));
  const refs=new Map(asset.references.RefIds.map(r=>[r.rid,r]));
  function text(p){
   return (param(p)?.parts||[]).map(v=>v.id?texts.get(v.id)||'':v.text).join('');
  }
+ function localized(p){
+  const parts=param(p)?.parts||[],langs={};if(!parts.length)return;
+  for(const {lang,blocks} of localizations){
+   const pieces=parts.map(v=>v.id?blocks.get(v.id)?.dst.join('\n'):v.text);
+   if(pieces.every(Boolean))langs[lang]=stripRichText(pieces.join(''));
+  }
+  if(Object.keys(langs).length)return langs;
+ }
  const events=[];
  for(const {rid} of asset.playlist.commands){
   const ref=refs.get(rid),op=ref.type.class,d=ref.data,spot=d.playbackSpot;
   const e={id:spot.lineIndex+'.'+spot.inlineIndex,line:spot.lineIndex,depth:d.indent,op,kind:'system'};
   if(op==='AddChoice'){
-   Object.assign(e,{kind:'choice',text:text(d.ChoiceSummary),handler:param(d.HandlerId),target:destination(param(d.GotoPath)||param(d.GosubPath))});
+   Object.assign(e,{kind:'choice',text:text(d.ChoiceSummary),langs:localized(d.ChoiceSummary),handler:param(d.HandlerId),target:destination(param(d.GotoPath)||param(d.GosubPath))});
   }else if(['PrintText','PrintTextModified','PrintDebateText'].includes(op)){
    const speaker=text(d.AuthorLabel)||param(d.AuthorId);
-   Object.assign(e,{speaker,text:text(d.Text),kind:speaker||op==='PrintDebateText'?'dialogue':'narration',block:param(d.WaitForInput)??op!=='PrintDebateText'});
+   Object.assign(e,{speaker,text:text(d.Text),langs:localized(d.Text),kind:speaker||op==='PrintDebateText'?'dialogue':'narration',block:param(d.WaitForInput)??op!=='PrintDebateText'});
   }else if(op==='ShowToastUI'){
-   e.kind='ui';e.text=text(d.Text);
+   e.kind='ui';e.text=text(d.Text);e.langs=localized(d.Text);
   }else if(op==='ShowUI'||op==='HideUI'){
    e.kind='ui';e.text=(param(d.UINames)||[]).map(param).join(', ');
   }else if(op==='Goto'||op==='GotoModified'){
@@ -112,11 +124,12 @@ function source(name,script){
     default: e.block=['stop','stopforchoice','wait','waitinput'].includes(op.toLowerCase())||args.wait==='true';
    }
   }else{
-   const m=/^([^\s:]+):\s*(.*)$/.exec(s);
-   Object.assign(e,{speaker:m?.[1],kind:m?'dialogue':'narration',text:m?m[2]:s,block:true});
+   const m=authorPrefix.exec(s);
+   Object.assign(e,{speaker:m?.[1].split('.')[0],kind:m?'dialogue':'narration',text:s.slice(m?.[0].length||0),block:true});
   }
+  if(['dialogue','narration','choice'].includes(e.kind))e.text=inlineText(e.text);
   events.push(e);
  }
  return rows(name,events);
 }
-module.exports={source,playlist};
+module.exports={source,playlist,inlineText,authorPrefix};

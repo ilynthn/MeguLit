@@ -32,7 +32,7 @@ function addGroup(scene, after, rows) {
   if (!rows.length) return;
   const id = scene.name + '@' + rows[0].lineId;
   for (const row of rows) row.choiceGroup = id;
-  scene.choices.push({id, after, options:rows.map(({text,target}) => ({text,target}))});
+  scene.choices.push({id, after, options:rows.map(({text,target,langs}) => ({text,target,...(langs&&{langs})}))});
 }
 
 module.exports = {add, addGroup};

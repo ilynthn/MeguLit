@@ -712,7 +712,7 @@ class HookNative{
    if(this.choiceReaderAllowed?.()===false)this.clearChoices('reader disabled');
    return;
   }
-  this.choiceOptions=group||options;this.choiceRound=round;
+  this.choiceOptions=group||options;this.choiceDisplayOptions=scriptGroup?this.scriptSync.displayOptions(scriptGroup,options):this.choiceOptions;this.choiceRound=round;
   const shown=this.state.hookChoices;
   const panelChanged=(scriptGroup||this.naninovelOptions)&&shown?.scriptGroup&&
    (shown.items.length!==group.length||group.some((text,i)=>shown.items[i].text!==text));
@@ -722,7 +722,7 @@ class HookNative{
    this.notify({hookChoices:{items:group.map(text=>({text})),geometryPending:true,scriptGroup:true,at:this.now()}});
   }
   this.trace('choice locate round='+round+' options='+JSON.stringify(this.choiceOptions));
-  this.locateChoices(this.choiceOptions,!!group);
+  this.locateChoices(this.choiceDisplayOptions,!!group);
   if(confirmed&&this.state.hookChoices?.geometryPending&&round<2){
    const screen=this.state.hookChoices;
    clearTimeout(this.choiceTimer);
@@ -735,9 +735,13 @@ class HookNative{
   const scriptGroup=this.state.hookChoices?.scriptGroup===true;
   if(scriptGroup){
    // Only replace the detached labels with measured rectangles for this entire group.
-   const ordered=this.choiceOptions.map(text=>items.find(i=>i.text===text&&i.x1>i.x0&&i.y1>i.y0));
+   const ordered=this.choiceOptions.map((text,index)=>{
+    const displayed=this.choiceDisplayOptions?.[index]||text;
+    const box=items.find(i=>(i.text===displayed||i.text===text)&&i.x1>i.x0&&i.y1>i.y0);
+    return box&&{...box,text};
+   });
    if(!ordered.every(Boolean)||!(m.sw>0&&m.sh>0)){
-    if(!this.state.hookChoices.geometryPending&&!items.length&&m.status==='miss'&&this.choiceOptions.every(text=>m.missed?.includes(text)))this.clearChoices('choices no longer on screen');
+    if(!this.state.hookChoices.geometryPending&&!items.length&&m.status==='miss'&&(this.choiceDisplayOptions||this.choiceOptions).every(text=>m.missed?.includes(text)))this.clearChoices('choices no longer on screen');
     return;
    }
    items.splice(0,items.length,...ordered);
@@ -747,7 +751,7 @@ class HookNative{
   }
   else if(this.choice?.active)this.clearChoices('choices no longer on screen');}
  /* 2026-11-13 the choice detector also knows the names learned from bare name lines (CLANNAD 「朋也」) */newChoiceCapture(){const C=new ChoiceCapture(()=>this.now());C.extraNames=()=>this.knownSpeakers||[];return C;}
- clearChoices(why,keep=0,line=''){this.naninovelOptions=null;clearTimeout(this.choiceTimer);const shown=!!this.choice?.active||!!this.state.hookChoices;this.choice?.reset(keep,line);this.choiceOptions=null;/* 2026-11-13 candidates that came with the line itself are asked for again */if(keep&&this.choice?.items.length){this.choiceTimer=setTimeout(()=>this.requestChoices(0),450);this.choiceTimer.unref?.();}if(!shown)return;this.trace('choice cleared: '+why);this.notify({hookChoices:null});}
+ clearChoices(why,keep=0,line=''){this.naninovelOptions=null;clearTimeout(this.choiceTimer);const shown=!!this.choice?.active||!!this.state.hookChoices;this.choice?.reset(keep,line);this.choiceOptions=null;this.choiceDisplayOptions=null;/* 2026-11-13 candidates that came with the line itself are asked for again */if(keep&&this.choice?.items.length){this.choiceTimer=setTimeout(()=>this.requestChoices(0),450);this.choiceTimer.unref?.();}if(!shown)return;this.trace('choice cleared: '+why);this.notify({hookChoices:null});}
  /* E542 (user, CLANNAD HD prologue: one sentence per click, but eight sentences arrived as one line): HookBridge marks an
     output that is exactly several separate engine callbacks with parts (oldest first) and partsAgeMs. Only the first part
     is shown; each advance input of the player (click / Space / Enter in the game, readerInput) shows the next. Inputs made
