@@ -7,7 +7,7 @@ const {openAppPage} = require('./helpers/edge-page-ready.cjs');
    translation came up as a second one. Now it is decided per line (core embedLine.drawn). The real reader page runs in headless
    Edge with a stub Tauri transport (skipped without Edge); core's side is a plain unit test. */
 const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),os=require('node:os'),path=require('node:path'),http=require('node:http');
-const {startEdge}=require('./library-views-perf.cjs');
+const {startEdge,listenWeb}=require('./library-views-perf.cjs');
 const ROOT=path.join(__dirname,'..'),WEB=path.join(ROOT,'web'),sleep=ms=>new Promise(r=>setTimeout(r,ms));
 const nextFrame=cdp=>cdp.evaluate('new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)))');
 const hasEdge=[process.env.MEGULIT_EDGE,'C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe','C:\\Program Files\\Microsoft\\Edge\\Application\\msedge.exe'].some(p=>p&&fs.existsSync(p));
@@ -19,7 +19,7 @@ function serve(){const server=http.createServer((req,res)=>{const rel=decodeURIC
  if(!file.startsWith(WEB)||!fs.existsSync(file)||!fs.statSync(file).isFile()){if(/^\/reader\/modules\/[a-z0-9-]+\.js$/.test(rel)){res.writeHead(200,{'content-type':'text/javascript'});return res.end('');}res.writeHead(404);return res.end();}
  let data=fs.readFileSync(file);if(rel==='/reader/index.html')data=Buffer.from(String(data).replace('<head>','<head>'+STUB));
  res.writeHead(200,{'content-type':TYPES[path.extname(file)]||'application/octet-stream'});res.end(data);});
- return new Promise(r=>server.listen(0,'127.0.0.1',()=>r(server)));}
+ return listenWeb(server);}
 
 async function reader(t,temp){
  const server=await serve(),cdp=await startEdge(path.join(temp,'edge'));

@@ -39,6 +39,23 @@ const TRANSPORT=`<script>(()=>{const S=JSON.parse(decodeURIComponent((location.h
   if(r.action==='home'&&d&&d.preferences){if(S.color){d.preferences.glassColor=S.color;d.preferences.homeBackground='custom.png';d.preferences.backgroundDim=0;d.background={...(d.background||{}),dim:0};}if(S.theme)d.preferences.themeMode=S.theme;}
   return d;};})();</script>`;
 const TYPES={'.html':'text/html; charset=utf-8','.js':'text/javascript; charset=utf-8','.css':'text/css; charset=utf-8','.png':'image/png','.webp':'image/webp','.jpg':'image/jpeg','.svg':'image/svg+xml','.woff2':'font/woff2','.ttf':'font/ttf','.json':'application/json','.mp3':'audio/mpeg','.gif':'image/gif'};
+// Chromium's HTTP restricted ports (net/base/port_util.cc). The OS can assign
+// one of these to listen(0), depending on its dynamic port range.
+const restrictedWebPorts=new Set([
+ 0,1,7,9,11,13,15,17,19,20,21,22,23,25,37,42,43,53,69,77,79,87,95,101,102,103,104,
+ 109,110,111,113,115,117,119,123,135,137,139,143,161,179,389,427,465,512,513,514,515,
+ 526,530,531,532,540,548,554,556,563,587,601,636,989,990,993,995,1719,1720,1723,2049,
+ 3659,4045,5060,5061,6000,6566,6665,6666,6667,6668,6669,6697,10080
+]);
+async function listenWeb(server){
+ for(;;){
+  const listening=require('node:events').once(server,'listening');
+  server.listen(0,'127.0.0.1');
+  await listening;
+  if(!restrictedWebPorts.has(server.address().port))return server;
+  await new Promise(resolve=>server.close(resolve));
+ }
+}
 async function startWeb(service){await service?.warm?.();const server=http.createServer(async(req,res)=>{try{
   if(req.method==='POST'&&req.url==='/svc'){let body='';for await(const c of req)body+=c;let reply;try{reply={ok:true,data:await service.call(JSON.parse(body))};}catch(e){reply={ok:false,error:e.message};}
    res.writeHead(200,{'content-type':'application/json'});return res.end(JSON.stringify(reply===undefined?null:reply));}
@@ -46,7 +63,7 @@ async function startWeb(service){await service?.warm?.();const server=http.creat
   if(!file.startsWith(WEB)||!fs.existsSync(file)||!fs.statSync(file).isFile()){res.writeHead(404);return res.end();}
   let data=fs.readFileSync(file);if(rel==='/index.html')data=Buffer.from(String(data).replace(/<script type="module"/,TRANSPORT+'<script type="module"'));
   res.writeHead(200,{'content-type':TYPES[path.extname(file).toLowerCase()]||'application/octet-stream'});res.end(data);}catch{res.writeHead(500);res.end();}});
- return new Promise(r=>server.listen(0,'127.0.0.1',()=>r(server)));}
+ return listenWeb(server);}
 
 /* ---------- headless Edge over CDP ---------- */
 const CDP_MS=Number(process.env.MEGULIT_CDP_TIMEOUT)||(SLOW_RUNNER?150000:60000);
@@ -145,4 +162,4 @@ async function main(){fs.mkdirSync(OUT,{recursive:true});const temp=fs.mkdtempSy
   fs.writeFileSync(path.join(OUT,'perf.json'),JSON.stringify({summary:report.summary,summaryWarm:report.summaryWarm,perSwitch:report.perSwitch,strips:report.strips,rounds:report.rounds},null,1));await cdp.stop();web.close();await service.stop();await sleep(500);try{fs.rmSync(temp,{recursive:true,force:true});}catch{}}
  console.log('screenshots and report.json in '+OUT);}
 if(require.main===module)main().catch(e=>{console.error(e);process.exitCode=2;});
-module.exports={startService,startWeb,startEdge,png};
+module.exports={startService,startWeb,startEdge,listenWeb,png};
