@@ -46,7 +46,20 @@
    for(const [p,v] of HIDE)row.style.setProperty(p,v,'important');
    item.append(row);
    /* the invisible copy spans the width the game drew the row at */
-   requestAnimationFrame(()=>{const want=r.w*g.k,have=row.getBoundingClientRect().width;if(want>0&&have>0)row.style.letterSpacing=((want-have)/Math.max(1,[...r.text].length))+'px';});
+   requestAnimationFrame(()=>{
+    const want=r.w*g.k,have=row.getBoundingClientRect().width;
+    if(want>0&&have>0)row.style.letterSpacing=((want-have)/Math.max(1,[...r.text].length))+'px';
+    if(!r.ruby||!b.galPreferences?.().furigana)return;
+    for(const [word,kana] of Object.entries(r.ruby)){
+     const start=[...r.text.slice(0,r.text.indexOf(word))].length;
+     const first=row.children[start].getBoundingClientRect(),last=row.children[start+[...word].length-1].getBoundingClientRect();
+     const reading=document.createElement('span');reading.textContent=kana;
+     Object.assign(reading.style,{position:'absolute',pointerEvents:'none',textAlign:'center',whiteSpace:'nowrap',
+      color:r.color||'#fff',textShadow:'0 0 2px #222',fontSize:Math.max(8,size*.48)+'px',lineHeight:'1',
+      left:first.left+'px',width:last.right-first.left+'px',bottom:(innerHeight-first.top)+'px'});
+     item.append(reading);
+    }
+   });
    top=Math.min(top,g.top+r.y*g.k);bottom=Math.max(bottom,g.top+(r.y+r.h)*g.k);left=Math.min(left,g.left+r.x*g.k);right=Math.max(right,g.left+(r.x+r.w)*g.k);
   }
   /* 2026-11-13 (user: openings bilingual for every game, "译文设计和特效要尽量和原文一样"): the second line takes the drawn

@@ -163,6 +163,8 @@ module.exports={
  },
  /* engine-draw (docs/engine-draw-protocol.md): the engine layer reads what it draws from inside the engine */
  draw:{
+  /* Known rows of picture text, matched by the art reader. */
+  artRows:[],
   /* report each drawn run with its role (name / choice / button / menu / system); false = the kernel: names are not
      reported, link and choice text goes with the dialogue */
   roles:false,

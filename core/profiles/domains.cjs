@@ -64,6 +64,7 @@ const DOMAINS={
  'calibrate.textBox':{rect:true,nullable:true},
  'calibrate.hideMethod':{enum:[null,'hide','engine','glyph','gpu','read']},
  'draw.roles':{bool:true},
+ 'draw.artRows':{artRows:true},
  'draw.advhdInput':{bool:true,layer:'version'},
  'draw.cmvsInput':{bool:true,layer:'version'},
  'draw.fvpInput':{bool:true,layer:'version'},
@@ -112,6 +113,12 @@ const tableValue=x=>typeof x==='string'&&/^[A-Za-z0-9_.-]{1,40}$/.test(x)||typeo
 /* a RegExp source that cannot blow up: compiles, no backreference, no quantified group that itself repeats */
 function safeRegex(src,chars=200){if(typeof src!=='string'||!src||src.length>chars)return false;if(/\\[1-9]|\\k</.test(src))return false;if(/\((?:[^()\\]|\\.)*[+*}](?:[^()\\]|\\.)*\)[+*{]/.test(src))return false;try{new RegExp(src,'u');return true;}catch{return false;}}
 function okValue(d,v){
+ if(d.artRows){
+  const label=s=>typeof s==='string'&&s.length>0&&s.length<=240;
+  return Array.isArray(v)&&v.length<=128&&v.every(r=>plain(r)&&label(r.ja)&&label(r.zh)&&
+   plain(r.ruby)&&Object.entries(r.ruby).every(([word,kana])=>r.ja.includes(word)&&label(word)&&label(kana))&&
+   (r.aliases===undefined||Array.isArray(r.aliases)&&r.aliases.length<=8&&r.aliases.every(label)));
+ }
  if(v===null)return !!d.nullable||(d.enum||[]).includes(null);
  if(d.enum)return d.enum.includes(v);
  if(d.bool)return typeof v==='boolean';

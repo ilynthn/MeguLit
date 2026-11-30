@@ -31,4 +31,17 @@ function artList(rows){
  for(let i=0;i<r.length;i++){const t=plain(r[i].text),n=[...t].length;if(n<2||n>16||/[。！？!?]$/.test(r[i].text.trim()))return null;if(i&&r[i].y<r[i-1].y+r[i-1].h*.6)return null;}
  return rows.map(x=>x.text.trim());
 }
-module.exports={artJunk,artNoTranslation,artList};
+function presetArt(message, presets) {
+ if (!presets?.length || message.source !== 'ocr' || !message.visible || !message.rows?.length) return null;
+ const normalize = s => plain(s).replace(/[～~]/g, '');
+ const rows = [], translations = [];
+ for (const row of message.rows) {
+  const recognized = normalize(row.text);
+  const preset = presets.find(p => [p.ja,...(p.aliases || [])].some(s => normalize(s) === recognized));
+  if (!preset) return null;
+  rows.push({...row, text:preset.ja, ruby:preset.ruby});
+  translations.push(preset.zh);
+ }
+ return {...message, source:'preset', foreign:false, text:rows.map(r => r.text).join('\n'), rows, presetZh:translations.join('\n')};
+}
+module.exports={artJunk,artNoTranslation,artList,presetArt};
