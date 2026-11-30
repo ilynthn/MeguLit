@@ -53,20 +53,9 @@ test('DLL: dot mode keeps metrics, draws one square per character, reports every
  const nb=JSON.parse(read('native/native-builds.json')).find(e=>e.name==='fontprobe');
  assert.ok(nb.selftests.includes('native/fontprobe/selftest/run-dots.cmd'),'run-dots wired into Build.ps1 and CI');assert.equal(nb.marker,'MeguLitFont version=3');assert.ok(nb.outputs.includes('native/MeguLitLaunch32.exe')&&nb.outputs.includes('native/MeguLitLaunch64.exe'));assert.equal(nb.ci,true);});
 
-test('HookBridge: MODE on connect and on change, LunaHook GDI hide off for dot streams, dots forwarded',()=>{
- const b=read('native/HookBridge.cs');
- assert.ok(b.includes('w.WriteLine(GlyphModeLine());')&&b.includes('static string GlyphModeLine(){return GlyphBlind?"MODE "+GlyphMode+"-blind":"MODE "+GlyphMode;}'),'mode sent on every control connection');
- assert.ok(b.includes('static string GlyphMode=GlyphModeName(Environment.GetEnvironmentVariable("MEGULIT_GLYPH_MODE"));'),'blank by default, dot on request');
- assert.ok(b.includes('if(f.Length==12&&f[11]!="-")list.Add(new{')&&b.includes('at=new{x=px,y=py,space=f[11]}'),'cell origin forwarded when known');
- assert.ok(b.includes('static string GlyphModeName(string m){return m=="dot"?"dot":"blank";}'),'blank reports too (place = blank)');
- assert.ok(b.includes('else if(type=="glyphMode"){object mv,av,bv;GlyphAll=d.TryGetValue("all",out av)&&Convert.ToBoolean(av);GlyphBlind=d.TryGetValue("blind",out bv)&&Convert.ToBoolean(bv);GlyphModeSet('));
- assert.ok(b.includes('static bool DotsOwn(Candidate c){return c!=null&&c.gdiProbe&&!GlyphCannotBlank();}')&&b.includes('static bool GlyphCannotBlank(){return GlyphPassLeaked||GlyphCached||GlyphAllFailed||')&&b.includes('public static bool GlyphAllOk(string text){')&&b.includes('&&!SameHookNewContext(cur,rv)&&!EngineDialogueSibling(cur,rv)&&')&&b.includes('static bool EngineDialogueSibling(Candidate cur,Candidate sib){return cur!=null&&sib!=null&&cur.role==1&&sib.role==0&&cur.code!=null&&cur.code==sib.code&&cur.tp.addr==sib.tp.addr;}')&&b.includes('if(!GdiFontSeen){GlyphAllNote("no GDI glyphs seen from this game yet");return false;}')&&b.includes('if(!GlyphAllSelfTest()){Console.Error.WriteLine("FAIL glyph pass-through')/* 1.4.9 regression (SoftPal: nothing hid the original): pass-through only with a proven hide layer */&&b.includes('if(!LineDisplayOwns&&GlyphAll&&Selected!=""&&tp.Key()==Selected&&GlyphAllOk(text)){GlyphLine(text);GlyphDrain(8);try{Luna_EmbedCallback(tp,text,text);}')&&b.includes('lock(Gate){ReceivedText=true;ReplacementCallback=true;}RememberStream();'));
- assert.ok(b.includes('on=(ReplacementEnabled||ProbeWanted)&&(!DotsOwn(c)||YurisGdiOwn(Selected));')&&b.includes('if(key==Selected)return Armed(c)&&(ReplacementEnabled||ProbeWanted&&c.gdiProbe)&&(!DotsOwn(c)||YurisGdiOwn(key));'),'probe never arms the GDI hide in dot mode, except the folded YU-RIS2 TextOutA stream the DLL hides itself (yuris-repeat-fold.test.cjs)');
- assert.ok(b.includes('static bool YurisGdiOwn(string key){Candidate c;return key!=null&&YurisFolded(key)&&Candidates.TryGetValue(key,out c)&&c.name=="YU-RIS2";}'),'that exception is one named stream, only once its repeats were folded');
- const onConnect=b.slice(b.indexOf('static void OnConnect('),b.indexOf('static void OnDisconnect('));
- assert.match(onConnect,/if\(Selected!=""\)MarkEmbedDirty\(Selected\);\s*\}\s*FlushEmbedSync\(\);/,'nor does a reconnect');
- assert.ok(b.includes('else if(line.StartsWith("ToMe_GLYPHDOT ",StringComparison.Ordinal))GlyphDots(line.Substring(14));'));
- assert.ok(b.includes('Emit(new{type="hookGlyphDots",state="dots",seq='));});
+test('HookBridge sends MODE on connect and change, keeps GDI off for dots, and forwards dot data',t=>{
+ require('./helpers/hook-bridge-replay.cjs').replay(t,'glyph-dots');
+});
 
 test('front end: hookGlyphDots builds the current line table per seq and is re-emitted',()=>{
  const {HookNative}=require('../core/hook-native.cjs');const h=Object.create(HookNative.prototype);const out=[],sent=[];

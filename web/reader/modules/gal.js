@@ -851,6 +851,7 @@
     if(typeof message.scriptSource==='boolean'){document.body.classList.toggle('megulit-script-source',message.scriptSource);if(!document.getElementById('megulit-script-source-style')){
      const st=document.createElement('style');st.id='megulit-script-source-style';st.textContent='.megulit-script-toggle{display:none!important}body.megulit-script-source .megulit-script-toggle{display:flex!important}.megulit-script-hint{display:none;margin:0 0 8px;padding:8px 10px;border-radius:8px;background:rgba(92,184,120,.1);color:#bfe8c8;font-size:12px;line-height:1.5}body.megulit-script-source .megulit-script-hint{display:block}';
      document.head.append(st);}}
+    const previousChannel=lineDisplayChannel;
     if(Object.prototype.hasOwnProperty.call(message,'lineDisplayChannel')){
       lineDisplayChannel=message.lineDisplayChannel;
       document.body.classList.toggle('megulit-game-line',lineDisplayChannel==='A');
@@ -873,14 +874,28 @@
     /* Text architecture ②: while the capture compositor draws the current line in the game picture, the window's own line hides (never doubled) */
     if(typeof message.compositorDrawing==='boolean')document.body.classList.toggle('megulit-composited',message.compositorDrawing);
     if (typeof message.coverEnabled === 'boolean') document.body.classList.toggle('megulit-cover-hidden',!message.coverEnabled);
-    /* Issue 127 (user): Alt+H hides MeguLit's layer, but the game drew the current line blank, so its original only comes back with the next line. Say so, and where to show only the original or only the translation instead. */
-    if (typeof message.coverEnabled === 'boolean') { const was=document.body.dataset.megulitCover; document.body.dataset.megulitCover=String(message.coverEnabled);
-     document.querySelector('.megulit-cover-hint')?.remove(); if (!lineDisplayChannel && !message.coverEnabled && was!=='false') { const lang=(window.__megulitI18n?.get?.()||document.documentElement.lang||'zh').slice(0,
-     2), words={zh:['已隐藏 MeguLit 字幕','这一句游戏已经画成空白，原文要从下一句起才由游戏显示。只想看原文或只看译文：按 Alt+T，在「显示内容」里切换。'],en:['MeguLit subtitles hidden','The game already drew this line blank: its original shows again from the next line. To see only the original or only the translation, press Alt+T and change “Show”.'],
-     ja:['MeguLit の字幕を隠しました','この行はゲーム側で空白として描画済みのため、原文は次の行から表示されます。原文だけ・訳文だけにしたいときは Alt+T の「表示内容」で切り替えてください。']}[lang]||null; const w=words||['已隐藏 MeguLit 字幕','这一句游戏已经画成空白，原文要从下一句起才由游戏显示。只想看原文或只看译文：按 Alt+T，在「显示内容」里切换。'];
+    const was=document.body.dataset.megulitCover;
+    const coverChanged=typeof message.coverEnabled==='boolean'&&String(message.coverEnabled)!==was;
+    if(coverChanged)document.body.dataset.megulitCover=String(message.coverEnabled);
+    if(coverChanged||previousChannel!==lineDisplayChannel){
+     const hint=document.querySelector('.megulit-cover-hint');
+     let mode=null;
+     if(lineDisplayChannel&&previousChannel!==lineDisplayChannel&&(previousChannel||hint))mode=lineDisplayChannel;
+     else if(!lineDisplayChannel&&coverChanged&&!message.coverEnabled)mode='legacy';
+     if(mode||!lineDisplayChannel)hint?.remove();
+     if(mode){
+      const lang=(window.__megulitI18n?.get?.()||document.documentElement.lang||'zh').slice(0,2);
+      const copy={
+       zh:{A:'当前这句已切回游戏显示',B:'当前这句已切到 MeguLit 字幕',legacy:'已隐藏 MeguLit 字幕，游戏原文从下一句恢复',guide:'只想看原文或只看译文，可以按 Alt+T，在「显示内容」里切换'},
+       en:{A:'The game is displaying the current line again',B:'MeguLit subtitles are displaying the current line',legacy:'MeguLit subtitles are hidden. The game will show its text again from the next line',guide:'To see only the original or only the translation, press Alt+T and change “Show”'},
+       ja:{A:'現在の台詞をゲームの表示に戻しました',B:'現在の台詞を MeguLit の字幕に切り替えました',legacy:'MeguLit の字幕を隠しました。ゲームの原文は次の台詞から表示されます',guide:'原文だけ、または訳文だけを表示するには、Alt+T の「表示内容」で切り替えてください'}
+      };
+      const words=copy[lang]||copy.zh;
      const tip=document.createElement('div'); tip.className='megulit-cover-hint'; tip.dataset.noI18n=''; tip.setAttribute('role','status'); tip.style.cssText='position:fixed;left:50%;bottom:9%;transform:translateX(-50%);z-index:2147483000;max-width:min(560px,86vw);padding:12px 18px;border-radius:12px;background:rgba(18,12,14,.92);color:#f3e6da;font:400 13.5px/1.65 "Microsoft YaHei",sans-serif;box-shadow:0 12px 32px rgba(0,0,0,.45);pointer-events:none;transition:opacity .3s';
-     const b=document.createElement('b'); b.textContent=w[0]; b.style.cssText='display:block;margin-bottom:4px;font-weight:600'; const t=document.createElement('span');
-     t.textContent=w[1]; tip.append(b,t); document.body.append(tip); setTimeout(()=>{tip.style.opacity='0';setTimeout(()=>tip.remove(),350);},7000); } }
+     const b=document.createElement('b'); b.textContent=words[mode]; b.style.cssText='display:block;margin-bottom:4px;font-weight:600'; const t=document.createElement('span');
+     t.textContent=words.guide; tip.append(b,t); document.body.append(tip); setTimeout(()=>{tip.style.opacity='0';setTimeout(()=>tip.remove(),350);},7000);
+     }
+    }
     if (typeof message.bound === 'boolean') { bound = message.bound; if(!bound){maskImage?.remove();maskImage=null;maskGeometry=null;} apply(); }
     // Binding keeps the menu open; the window was just resized to the game, so report the click regions again.
     if(message.activateGame===true&&message.bound===true)window.__megulitHitRegionsRefresh?.(true);

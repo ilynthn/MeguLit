@@ -44,18 +44,9 @@ test('DLL: every covered path asks the matcher only while a line is pushed, and 
  for(const s of ['GetGlyphOutlineW, dialogue font, the line again: every glyph blank','blank glyph keeps its metrics','the same character in the menu size: drawn','GdipDrawString of the line: not drawn','ID2D1RenderTarget::DrawTextLayout of the line: not drawn','after OFF: the line\'s glyph is drawn again'])assert.ok(h.includes(s),s);
  assert.doesNotMatch(h,/CreateWindow/,'self-test never opens a window');});
 
-test('HookBridge: pushes only for a selected stream that cannot write back, with replacement on or while the reader probes (E578)',()=>{
- const b=read('native/HookBridge.cs');
- assert.ok(b.includes('Diagnostic("source id="+tp.Key()+" chars="+text.Length);GlyphLine(text);'),'pushed before the reader gets the line');
- assert.ok(b.includes('static bool GdiProbeable(Candidate c){return c!=null&&!c.embed&&'),'never when an engine-specific embed hook exists');
- assert.ok(b.includes('replacement disabled; reason="+reason+"; selected="+Selected);GlyphOff();'),'switching hiding off stops it at once');
- assert.ok(b.includes('GlyphOff();'),'');
- assert.match(b,/embed-guard disabled writeback "\+c\.name\+" role "\+c\.role\+": "\+reason\);GlyphOff\(\);/,'unsafe report stops it');
- assert.ok(b.includes('else if(line.StartsWith("ToMe_GLYPHHIDE ",StringComparison.Ordinal))GlyphReport(line.Substring(15));'));
- assert.ok(b.includes('c.glyphHide=true;fresh=true;}}GdiHideHit("glyph "+s.Substring(4));'),'hide-only only after a reported hidden draw');
- assert.ok(b.includes('c.glyphHide=false;c.embed=false;c.hideOnly=false;List();'),'glyph cache: back to read-only');
- assert.ok(b.includes('GlyphSave(new Dictionary<string,object>{{"cached",true}'),'glyph cache remembered for the game');
- assert.ok(b.includes('"glyph-hide",Path.GetFileName(GlyphFile)'),'per game, next to the stream memory');});
+test('HookBridge pushes the selected Bruns glyph line only during replacement or probing',t=>{
+ require('./helpers/hook-bridge-replay.cjs').replay(t,'glyph-hide');
+});
 
 test('front end: glyph hide status reaches the reader state; a hide-only stream makes MeguLit draw the line',()=>{
  const {HookNative}=require('../core/hook-native.cjs');const h=Object.create(HookNative.prototype);const traces=[],sent=[];

@@ -47,13 +47,37 @@ test('128: the Anki card panel fills the review column even though the landing c
  assert.match(read('web/unify.css'),/html:not\(#u\):not\(#v\) body \.review-page #review-content>\.anki-review-panel\{align-self:stretch;width:100%;box-sizing:border-box\}/);
 });
 
-test('127: Alt+H says the current line returns with the next one and points to Alt+T for original-only or translation-only',()=>{
- const g=read('web/reader/modules/gal.js');
- assert.match(g,/tip\.className='megulit-cover-hint'/);
- assert.match(g,/if \(!message\.coverEnabled && was!=='false'\)/);
- for(const s of ['原文要从下一句起才由游戏显示','按 Alt+T，在「显示内容」里切换','press Alt+T and change “Show”','Alt+T の「表示内容」'])assert.ok(g.includes(s),s);
- assert.match(g,/pointer-events:none/);
+const {reader,hasEdge}=require('./helpers/cover-reader.cjs');
+test('127: Alt+H explains the active renderer and points to Alt+T in each language',{skip:!hasEdge&&'Edge not installed'},async t=>{
+ const temp=fs.mkdtempSync(path.join(require('node:os').tmpdir(),'cover-hint-'));
+ const page=await reader(t,temp);
+ for(const [lang,expected] of Object.entries({
+  zh:['原文从下一句恢复','当前这句已切回游戏显示','当前这句已切到 MeguLit 字幕','只想看原文或只看译文'],
+  en:['from the next line','game is displaying the current line','MeguLit subtitles are displaying the current line','only the original or only the translation'],
+  ja:['次の台詞から','現在の台詞をゲームの表示','現在の台詞を MeguLit の字幕','原文だけ、または訳文だけ']
+ })){
+  const frames=await page.evaluate(`(()=>{
+   window.__megulitI18n={get:()=>${JSON.stringify(lang)}};
+   const status=message=>__megulitChinese.galStatus(message);
+   const tip=()=>document.querySelector('.megulit-cover-hint');
+   const snapshot=()=>[tip()?.textContent,tip()&&getComputedStyle(tip()).pointerEvents];
+   status({lineDisplayChannel:null,coverEnabled:true});status({coverEnabled:false});
+   const legacy=snapshot();
+   status({coverEnabled:true});status({lineDisplayChannel:'B'});status({coverEnabled:false});status({lineDisplayChannel:'A'});
+   const a=snapshot(),first=tip();status({coverEnabled:false,lineDisplayChannel:'A'});
+   const stable=first===tip();status({lineDisplayChannel:'B'});status({coverEnabled:true});
+   return [legacy,a,snapshot(),stable];
+  })()`);
+  assert.equal(frames[3],true,'a repeated status keeps the same hint');
+  for(let i=0;i<3;i++){
+   const [words,pointer]=frames[i];
+   assert.ok(words?.includes(expected[i]),lang+' '+words);
+   assert.ok(words.includes(expected[3])&&words.includes('Alt+T'),words);
+   assert.equal(pointer,'none');
+  }
+ }
 });
+
 test('134: an open look-up or selection card keeps the reader reading, so the marker rule cannot hide the subtitles under it',()=>{
  const gal=read('web/reader/modules/gal.js');
  assert.match(gal,/querySelectorAll\('\.megulit-selection-card,\.tooltip-entries'\)[\s\S]{0,260}type:'readerReading'/);

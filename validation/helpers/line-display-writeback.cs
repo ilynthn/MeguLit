@@ -2,13 +2,24 @@
 using System;
 using System.IO;
 using System.Text;
+using System.Diagnostics;
+using System.IO.Pipes;
+using System.Collections.Generic;
 
 static class LineDisplayReplay {
- public static void Main() { HookBridge.ReplayLineDisplayWriteback(); }
+ public static int Main(string[] args) {
+  try {
+   if(args[0]!="exit") HookBridge.ReplayLineDisplayWriteback(args[0]);
+   return 0;
+  } catch(Exception error) {
+   Console.Error.WriteLine(error);
+   return 1;
+  }
+ }
 }
 
 public static partial class HookBridge {
- public static void ReplayLineDisplayWriteback() {
+ public static void ReplayLineDisplayWriteback(string scenario) {
   OutTarget = new StringWriter();
   Connected = Enabled = true;
   var tp = new ThreadParam {addr=1};
@@ -16,7 +27,11 @@ public static partial class HookBridge {
   var stream = new Candidate {tp=tp,name="Bruns",code="HQ",gdiProbe=true};
   Candidates.Add(Selected,stream);
   DialogueHideReady.Add(Selected);
+  Pid=(uint)Process.GetCurrentProcess().Id;
+  if(scenario=="quick-vanish"){ReplayQuickVanish();return;}
+  if(scenario=="glyph-dots"){ReplayGlyphDots(stream);return;}
   const string line = "これはテストの台詞です。";
+  if(scenario=="glyph-hide"){
   using (var bytes = new MemoryStream())
   using (var writer = new StreamWriter(bytes,new UTF8Encoding(false)) {AutoFlush=true}) {
    GlyphCtl=writer;
@@ -37,7 +52,15 @@ public static partial class HookBridge {
    GlyphCached=true; checkLine(false,"cached glyphs"); GlyphCached=false;
    Enabled=false; checkLine(false,"reader disabled"); Enabled=true;
    Selected=""; checkLine(false,"no selected stream"); Selected=tp.Key();
+   stream.embed=true;
+   if(GdiProbeable(stream))throw new Exception("an embeddable stream must not be probed for GDI hiding");
+   GlyphOff();
+   if(!Encoding.UTF8.GetString(bytes.ToArray()).Contains("OFF"+Environment.NewLine))throw new Exception("missing OFF");
   }
+  return;
+  }
+  if(scenario!="writeback")throw new ArgumentException(scenario);
+  ReplacementEnabled=true;
   GlyphCtl=null;
   stream.name="typemoon"; stream.code="EHQ"; stream.embed=true; stream.gdiProbe=false;
   TranslateMode=MemorySaved=true;
@@ -94,5 +117,68 @@ public static partial class HookBridge {
   _Luna_EmbedCallback=(target,source,value)=>{if(source!=french)throw new Exception("wrong line");reply=value;};
   OnEmbedAnswer(french,tp);
   if(reply!="")throw new Exception("immediate hide wrote an unencodable blank");
+ }
+
+ static Dictionary<string,object> ReplayEvent(string type){
+  DrainOutput();
+  foreach(string raw in OutTarget.ToString().Split('\n')){
+   if(raw.Trim().Length==0)continue;
+   var evt=Json.Deserialize<Dictionary<string,object>>(raw);
+   if((string)evt["type"]==type)return evt;
+  }
+  throw new Exception("missing "+type+" event: "+OutTarget);
+ }
+
+ static void ExpectMode(StreamReader reader,string mode){
+  var read=reader.ReadLineAsync();
+  if(!read.Wait(3000))throw new Exception("timed out waiting for MODE "+mode);
+  if(read.Result!="MODE "+mode)throw new Exception("expected MODE "+mode+"; received "+read.Result);
+ }
+
+ static void ReplayGlyphDots(Candidate stream){
+  Enabled=false;
+  GlyphMode="blank";
+  GlyphControl();
+  using(var pipe=new NamedPipeClientStream(".","MeguLitFontCtl-"+Pid,PipeDirection.In,PipeOptions.Asynchronous))
+  {
+   pipe.Connect(3000);
+   using(var reader=new StreamReader(pipe)){
+   ExpectMode(reader,"blank");
+   GlyphModeSet("dot");
+   ExpectMode(reader,"dot");
+   ThreadParam unused;
+   Enabled=ReplacementEnabled=true;
+   if(WantEmbed(Selected,out unused))throw new Exception("GDI hide active while dots own the stream");
+   GlyphCached=true;
+   if(!WantEmbed(Selected,out unused))throw new Exception("GDI hide did not resume when dots lost the stream");
+   GlyphDots("dots seq=4 path=gdi list=0:99c5:16:0:12:4:5:2:g:26:34:c");
+   var evt=ReplayEvent("hookGlyphDots");
+   var dots=(System.Collections.IList)evt["dots"];
+   var dot=(Dictionary<string,object>)dots[0];
+   var at=(Dictionary<string,object>)dot["at"];
+   if((int)evt["seq"]!=4||(string)evt["path"]!="gdi"||(string)dot["ch"]!="駅"||
+      (int)at["x"]!=26||(int)at["y"]!=34||(string)at["space"]!="c")
+    throw new Exception("dot positions were not forwarded");
+   }
+  }
+ }
+
+ static void ReplayQuickVanish(){
+  var start=new ProcessStartInfo(typeof(LineDisplayReplay).Assembly.Location,"exit"){UseShellExecute=false,CreateNoWindow=true};
+  using(GameProcess=Process.Start(start)){
+   GameProcess.WaitForExit();
+   SessionStart=DateTime.UtcNow;
+   QuickVanishNote(); QuickVanishCheck();
+   if(SafeMode)throw new Exception("one short exit enabled safe mode");
+   ReplacementEnabled=true;
+   QuickVanishNote(); QuickVanishCheck();
+   if(!SafeMode||ReplacementEnabled||GpuCanaryArmFile(GpuCanaryFile(),Pid))throw new Exception("second short exit did not disable writes and GPU hiding");
+   if((string)ReplayEvent("hookStatus")["hookMessage"]!=SafeModeMessage)throw new Exception("missing safe-mode notice");
+   if(QuickVanishNext(1,60000,true,false)!=0||QuickVanishNext(1,1000,false,false)!=1)
+    throw new Exception("a long session must reset the count; a running session must preserve it");
+   ReceivedText=true;
+   QuickVanishNote();
+   if(Convert.ToInt32(GpuCanaryRead(GpuCanaryFile())["vanish"])!=0)throw new Exception("reading a line did not clear the counter");
+  }
  }
 }
