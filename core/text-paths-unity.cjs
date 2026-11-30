@@ -27,6 +27,13 @@ function legacyDialogue(exe){
   return ['Assets.Scripts.Core.TextWindow','TextController','TextArea','BurikoTextModes','TextMeshPro'].every(name=>image.includes(name+'\0'));
  }catch{return false;}
 }
+function monoLoaderCompatible(exe){
+ // BepInEx 5.4.23.6 can crash in ThreadingHelper.Initialize on Unity 5.2 before any plugin runs.
+ const data=path.join(path.dirname(exe),path.basename(exe,path.extname(exe))+'_Data');
+ const header=require('../services/original-engines/kit.cjs').head(path.join(data,'mainData'),96);
+ const engine=require('../services/original-engines/unity-serialized.cjs').parseHeader(header)?.unity;
+ return !/^5\.2\.\d+[abfp]\d+$/.test(engine||'');
+}
 function modded(exe){const dir=path.dirname(exe);return ['winhttp.dll','doorstop_config.ini','BepInEx','version.dll'].some(n=>fs.existsSync(path.join(dir,n)));}
 /* PE machine: 0x14c x86, 0x8664 x64 */
 function bits(exe){try{const fd=fs.openSync(exe,'r');try{const b=Buffer.alloc(4096);fs.readSync(fd,b,0,4096,0);const pe=b.readUInt32LE(0x3c);const m=b.readUInt16LE(pe+4);return m===0x8664?64:m===0x14c?32:0;}finally{fs.closeSync(fd);}}catch{return 0;}}
@@ -59,7 +66,7 @@ function shadowKey(exe,kind,legacy=false){
  return path.basename(exe).replace(/[^A-Za-z0-9._-]/g,'_')+'-'+fs.statSync(exe).size+pathKey;
 }
 function existingLegacyShadow(exe,shadowRoot){
- if(unityGame(exe)!=='mono'||!legacyDialogue(exe))return null;
+ if(unityGame(exe)!=='mono'||!legacyDialogue(exe)||!monoLoaderCompatible(exe))return null;
  try{const file=path.join(shadowRoot,shadowKey(exe,'mono',true),path.basename(exe));return fs.existsSync(file)?file:null;}catch{return null;}
 }
 function makeShadow({exe,shadowRoot,pack,port,sourceScope=null,steamAppId=null,legacy=false}){
@@ -132,4 +139,4 @@ class UnityTextPath{
  }
 }
 
-module.exports={unityGame,legacyDialogue,existingLegacyShadow,modded,bits,mirror,shadowKey,makeShadow,UnityTextPath,formatChars};
+module.exports={unityGame,legacyDialogue,monoLoaderCompatible,existingLegacyShadow,modded,bits,mirror,shadowKey,makeShadow,UnityTextPath,formatChars};

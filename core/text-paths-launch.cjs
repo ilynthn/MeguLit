@@ -46,6 +46,7 @@ async function prepare({root,exe,profile={},title='',enabled=false,ownerTestGran
    connect:()=>session.attach().then(ok=>{trace('text-paths-web',{attached:ok,port,...session.discovery});return ok;})};
  }
  const kind=pack&&unity,il2cppReady=kind==='il2cpp'&&require('node:fs').existsSync(path.join(pack,'MeguLitUnityText.IL2CPP.dll'));
+ if(kind==='mono'&&!U.monoLoaderCompatible(exe)){trace('text-paths-unity-skipped',{error:'UNITY_MONO_LOADER_INCOMPATIBLE'});return null;}
  if(kind==='il2cpp'&&!privateSource){trace('text-paths-unity-skipped',{error:'UNITY_IL2CPP_PRIVATE_GRANT_REQUIRED'});return null;}
  if(pack&&(kind==='mono'||il2cppReady)&&!U.modded(exe)&&canary.allowed('unity')){
   const session=new U.UnityTextPath({canary,sourceOnly:kind==='il2cpp'});session.legacyDialogue=legacyDialogue;const port=await session.listen();
