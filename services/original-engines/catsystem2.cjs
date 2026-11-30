@@ -94,5 +94,35 @@ const catsystem2={
  _internal:{gameKey,peResource,decipherName,kif,catScene,messages,clean,twister},
 };
 module.exports=catsystem2;
+const rustReader = require('./rust-reader.cjs');
+catsystem2.semanticSources = (dir,root) => [rustReader.executable(root),...catsystem2.sources(dir)];
+catsystem2.semanticScenes = (dir,root) => {
+ const base=sceneFile(dir);
+ if (!base) return [];
+ const patch=patchFile(dir);
+ let translated=[];
+ if (patch) {try {translated=kif(patch);} catch {}}
+ return rustReader.extract(root,(work,output)=>{
+  const input=path.join(work,'records.bin'), fd=fs.openSync(input,'w');
+  function frame(data) {
+   const length=Buffer.alloc(4);
+   length.writeUInt32LE(data.length);
+   fs.writeFileSync(fd,length);
+   fs.writeFileSync(fd,data);
+  }
+  try {
+   for (const [i,entry] of kif(base).entries()) {
+    const ja=catScene(entry.read());
+    if (!ja) continue;
+    let zh=null;
+    if (translated[i]) {try {zh=catScene(translated[i].read());} catch {}}
+    frame(Buffer.from('scene'+String(entry.index).padStart(4,'0')+'.cst'));
+    frame(ja);
+    frame(zh||Buffer.alloc(0));
+   }
+  } finally {fs.closeSync(fd);}
+  return ['parse','catsystem2',input,output];
+ });
+};
 // E450 the voice clips of an encrypted KIF (pcm_*.int), named once the game's passphrase is known, for game-voice.cjs.
 catsystem2.audio=file=>{if(!/\.int$/i.test(file))return null;const key=gameKey(path.dirname(file));if(key===null)return null;try{return kif(file,key).filter(e=>/\.ogg$/i.test(e.name));}catch{return null;}};
