@@ -591,7 +591,7 @@ class HookNative{
      rows 0.3 s later, took them as a dialogue line and the new line cleared the choice; on the next choice a 3-character misreading of
      the background, 「)第に」, did the same 10 s later). Rows that are the options on screen are the choice itself, and while located
      options are on screen the art scan's text is no new line either (the hook still brings the next line), on every engine */
-  {const opts=(this.state?.hookChoices?.items||[]).map(i=>HookNative.flat(i?.text)).filter(Boolean);if(opts.length){const rows=(it.rows?.length?it.rows.map(r=>String(r?.text||'')):t.split(String.fromCharCode(10))).map(r=>HookNative.flat(r)).filter(Boolean);if(rows.length&&rows.every(r=>opts.some(o=>o===r||[...r].length>=2&&(o.includes(r)||r.includes(o)))))return 'the choice on screen';if((this.state?.hookChoices?.items||[]).some(i=>Number.isFinite(i?.y1)&&i.y1>i.y0))return 'a choice is on screen';}}
+  {const opts=(this.state?.hookChoices?.items||[]).map(i=>HookNative.flat(i?.text)).filter(Boolean);if(opts.length){const rows=(it.rows?.length?it.rows.map(r=>String(r?.text||'')):t.split(String.fromCharCode(10))).map(r=>HookNative.flat(r)).filter(Boolean);if(rows.length&&rows.every(r=>opts.some(o=>o===r||[...r].length>=2&&(o.includes(r)||r.includes(o)))))return 'the choice on screen';if(this.state.hookChoices.buttonGeometry||this.state.hookChoices.items.some(i=>Number.isFinite(i?.y1)&&i.y1>i.y0))return 'a choice is on screen';}}
   const line=String(this.lastSource||'').trim();if(line&&line!==O.lastText&&this.engineDialog!==false&&now-(this.lastSourceAt||0)<OCR_LINE_QUIET_MS)return 'a hook line is current';
   /* a title or menu screen: three or more rows on the picture that are no Japanese group (START, LOAD, CONFIG, a copyright line) */
   /* 2026-11-21 (owner, STEINS;GATE: 「【フォーントリガー】ボタンで携帯電話を呼び出して、…」 a tutorial over the game's button legend was refused as a menu and never
@@ -705,7 +705,8 @@ class HookNative{
     only content characters count, punctuation and symbols repeat in any line */
  static interleaved(t,content=true){const a=[...(content?HookNative.content(t):HookNative.flat(t))];if(a.length<8)return false;if(new Set(a).size/a.length<.55)return true;const m=new Map();for(let i=0;i+1<a.length;i++){const g=a[i]+a[i+1];m.set(g,(m.get(g)||0)+1);if(m.get(g)>=3)return true;}return false;}
  choiceFilter(options){if(!Array.isArray(options))return options;const said=[this.lastSource,...(this.recentSources||[])].map(x=>HookNative.flat(x)).filter(Boolean);const drop=Profiles.choiceFilters(this.profile);const fx=Profiles.get(this.profile,'choice.dropEffectFrames',false)===true;const kept=options.filter(o=>{const f=HookNative.flat(o);if(!f)return false;if(drop.some(r=>r.test(String(o))))return false;/* 9b3ff9b1's effect-frame and dialogue-piece checks only where the game diff asks for them (choice.dropEffectFrames): in the kernel they kept ATRI's glued options from OCR */if(!fx)return true;if(HookNative.interleaved(f,Profiles.get(this.profile,'choice.contentInterleave',false)===true))return false;return !said.some(x=>x!==f&&x.includes(f));});if(kept.length!==options.length)this.trace('choice options filtered '+options.length+' -> '+kept.length);/* 2026-11-21 (ATRI choice replay red since 9b3ff9b1): options() hands over one candidate on purpose when the frame came twice in one string (「AB AB」, OCR cuts it at the rows); the filter keeps that single candidate */return kept.length>=2||options.length===1&&kept.length===1?kept:null;}
- requestChoices(round){const options=this.naninovelOptions||this.choiceFilter(round>0&&this.choiceOptions?this.choiceOptions:this.choice?.options());
+ requestChoices(round,resetButtons=false){if(this.state.hookChoices?.buttonGeometry&&!resetButtons)return;
+  const options=this.naninovelOptions||this.choiceFilter(round>0&&this.choiceOptions?this.choiceOptions:this.choice?.options());
   if(!options){this.trace('choice candidates too few n='+(this.choice?.items.length||0));return;}
   if(typeof this.locateChoices!=='function'){this.trace('choice locate unavailable');return;}
   const group=this.naninovelOptions||this.originalText?.choiceGroupAfter?.(this.lastSource,options);
@@ -717,7 +718,7 @@ class HookNative{
   this.choiceOptions=group||options;this.choiceRound=round;
   const shown=this.state.hookChoices;
   const panelChanged=this.naninovelOptions&&shown?.scriptGroup&&
-   (shown.items.length!==group.length||group.some((text,i)=>shown.items[i].text!==text));
+   (resetButtons||shown.items.length!==group.length||group.some((text,i)=>shown.items[i].text!==text));
   if(confirmed&&(!shown?.scriptGroup||panelChanged)){
    (this.choice||(this.choice=this.newChoiceCapture())).active=true;
    this.trace('choice group confirmed, awaiting native rectangles');
@@ -733,16 +734,16 @@ class HookNative{
   }}
  choiceBoxes(m){if(process.env.MEGULIT_HOOK_RECORD)try{fs.appendFileSync(process.env.MEGULIT_HOOK_RECORD,JSON.stringify({t:this.now(),m:{...m,type:'hookChoiceBoxes'}})+'\n');}catch{}const n=v=>Number.isFinite(Number(v))?Math.round(Number(v)):0,items=(Array.isArray(m.items)?m.items:[]).filter(i=>i&&typeof i.text==='string').slice(0,12).map(i=>({text:i.text.slice(0,320),x0:n(i.x0),y0:n(i.y0),x1:n(i.x1),y1:n(i.y1)}));
   this.trace('choice ocr '+String(m.status||'')+' found='+items.length+' boxes='+JSON.stringify(items.map(i=>[i.text,i.x0,i.y0,i.x1,i.y1]))+' missed='+JSON.stringify(m.missed||[])+' screen='+m.sw+'x'+m.sh+' rows='+JSON.stringify(m.rows||[]));
-  if(!this.choiceOptions)return;
+  if(!this.choiceOptions||this.state.hookChoices?.buttonGeometry)return;
   const scriptGroup=this.state.hookChoices?.scriptGroup===true;
   if(scriptGroup){
    // Only replace the detached labels with measured rectangles for this entire group.
    const ordered=this.choiceOptions.map(text=>items.find(i=>i.text===text&&i.x1>i.x0&&i.y1>i.y0));
-   if(!ordered.every(Boolean)||!(m.sw>0&&m.sh>0)){
+   if(!(this.naninovelOptions?ordered.some(Boolean):ordered.every(Boolean))||!(m.sw>0&&m.sh>0)){
     if(!this.state.hookChoices.geometryPending&&!items.length&&m.status==='miss'&&this.choiceOptions.every(text=>m.missed?.includes(text)))this.clearChoices('choices no longer on screen');
     return;
    }
-   items.splice(0,items.length,...ordered);
+   items.splice(0,items.length,...ordered.filter(Boolean));
   }else{const fixed=placeChoices(items,this.choiceOptions,Array.isArray(m.missed)?m.missed.map(String):[],this.choice?.order);if(fixed.length!==items.length)this.trace('choice placed '+JSON.stringify(fixed.map(i=>[i.text,i.x0,i.y0,i.x1,i.y1])));items.splice(0,items.length,...fixed);}
   /* 2026-11-13 one box is enough when every other option is only ellipses (nothing to read or translate there) */
   if(items.length>=2||items.length===1&&this.naninovelOptions||items.length===1&&this.choiceOptions.length>=2&&(m.missed||[]).length>0&&(m.missed||[]).every(s=>SYMBOL_OPTION.test(String(s)))){this.choice.active=true;this.notify({hookChoices:{items,...(scriptGroup&&{scriptGroup:true}),sw:n(m.sw),sh:n(m.sh),at:this.now(),/* options on screen OCR could not box (ellipsis rows): the reader keeps clear of them */unboxed:Math.max(0,this.choiceOptions.length-items.length)}});
