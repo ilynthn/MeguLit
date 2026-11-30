@@ -308,7 +308,7 @@
   const vp=(r)=>({x:cur.pos.x+r.x,y:cur.pos.y+r.y,w:r.w,h:r.h});
   const grow=(r,p=PAD)=>({x:r.x-p,y:r.y-p,w:r.w+2*p,h:r.h+2*p});
   const union=(a,b)=>{const x=Math.min(a.x,b.x),y=Math.min(a.y,b.y);return {x,y,w:Math.max(a.x+a.w,b.x+b.w)-x,h:Math.max(a.y+a.h,b.y+b.h)-y};};
-  function setHit(r){setBox(hitRule,r);window.__megulitHitRegionsRefresh?.();}
+  function setHit(r){setBox(hitRule,r);window.dispatchEvent(new Event('megulit-capsule-geometry'));window.__megulitHitRegionsRefresh?.();}
   const hitFor=(g,state)=>grow(vp(state==='idle'?g.hitIdle:shape(g,state)));
 
   const OBST='.sentence-window .sentence-text,.megulit-cn-output,.megulit-page-lines>div,.megulit-dialogue-band,.megulit-selection-card,.megulit-backlog[data-open],.megulit-choice,.megulit-choice-cn,#megulit-place-extras span,.megulit-box-deco,.megulit-learning-notice,.megulit-first-run';

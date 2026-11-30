@@ -260,6 +260,10 @@
     body.megulit-game-style .megulit-cn-output,body.megulit-gal-bound .megulit-cn-output { -webkit-text-stroke:var(--megulit-gal-cn-stroke,var(--megulit-cn-stroke,0px)) var(--megulit-cn-stroke-color,#fff)!important; paint-order:stroke fill!important; text-shadow:none!important; -webkit-font-smoothing:antialiased; text-rendering:geometricPrecision; }
     .sentence-text .megulit-ruby-base[data-megulit-reading]::before { -webkit-text-stroke:var(--megulit-ruby-stroke,0px) var(--megulit-ruby-stroke-color,#fff)!important; paint-order:stroke fill!important; text-shadow:none!important; }
     .megulit-slider-value { color:var(--megulit-picture-reading,#dfc9a7); font-variant-numeric:tabular-nums; float:right; }
+    .megulit-cn-dialog [data-gal-line-spacing-value] { display:inline-flex; float:right; align-items:center; justify-content:flex-end; gap:5px; white-space:nowrap; }
+    .megulit-cn-dialog [data-gal-line-spacing-default] { color:var(--theme-textSecondary,#aaa); font-size:10px; }
+    .megulit-cn-dialog [data-gal-line-spacing-reset] { min-width:22px!important; min-height:22px!important; padding:0 4px!important; margin:0!important; font-size:13px; line-height:1; }
+    .megulit-cn-dialog [data-gal-line-spacing-reset][hidden] { display:none!important; }
     body.megulit-game-style .sentence-text,body.megulit-gal-bound .sentence-text { font-family:var(--megulit-gal-jp-font)!important; }
     body.megulit-game-style .megulit-cn-output,body.megulit-gal-bound .megulit-cn-output { font-family:var(--megulit-gal-cn-font)!important; }
     .sentence-text .megulit-ruby-base[data-megulit-reading]::before { font-family:var(--megulit-ruby-font,"Meiryo",sans-serif)!important; font-synthesis:none; text-rendering:optimizeLegibility; -webkit-font-smoothing:antialiased; font-weight:400!important; }
@@ -316,19 +320,34 @@
      sentence.style.setProperty('--megulit-ruby-floor',Math.ceil(em*1.08+minRuby+2*minGap+travel)+'px');}
     // The glyph's em box excludes the leading in its line box.
     const rows=[];
+    const compact = !placed && preferences.lineHeight === null && preferences.rubyScale === defaults.rubyScale &&
+      (window.MeguLitProfile?.data?.layout ?? window.__megulitReaderLayout)?.defaultRubyLineOffset < 0;
     /* E276 (user: every row chip moved every row): a page draws each line as its own .sentence-text, so rows counted per
        element always started at row 1. Rows are counted over the whole page, so row 2 is the page's second line. */
     const page=sentence.closest('.megulit-island-page'),rowChars=page?[...page.querySelectorAll('.sentence-text .char-token')]:chars;
     for(const char of rowChars){
       if(!char.textContent.trim())continue;
       const r=char.getBoundingClientRect();if(!r.width||!r.height)continue;
-      const size=parseFloat(getComputedStyle(char).fontSize)||16;
+      const style = getComputedStyle(char), size=parseFloat(style.fontSize)||16;
       const em=size*(r.height/(char.offsetHeight||r.height)),bottom=(r.top+r.bottom+em)/2;
+      let inkTop = r.top, inkBottom = r.bottom;
+      if (compact) {
+        canvas.font = style.fontWeight+' '+style.fontSize+' '+style.fontFamily;
+        const m = canvas.measureText(char.textContent);
+        const height = m.fontBoundingBoxAscent + m.fontBoundingBoxDescent;
+        if (height > 0) {
+          const scale = r.height / height, baseline = r.top + m.fontBoundingBoxAscent * scale;
+          inkTop = baseline - m.actualBoundingBoxAscent * scale;
+          inkBottom = baseline + m.actualBoundingBoxDescent * scale;
+        }
+      }
       /* E270 (user, ATRI: two rows showed 16 row chips and the per-row Y did nothing): rows were keyed by each glyph's
          exact top, so glyphs mid typewriter rise, small kana and punctuation each opened a row of their own and the row
          numbers no longer matched the visual rows. Group glyphs whose centres sit within half a glyph of each other. */
       const center=(r.top+r.bottom)/2,row=rows.find(r0=>Math.abs(r0.center-center)<Math.max(4,Math.max(r0.height,r.height)*.5));
-      if(row){row.top=Math.min(row.top,r.top);row.bottom=Math.max(row.bottom,bottom);}else rows.push({top:r.top,bottom,center,height:r.height});
+      if(row){row.top=Math.min(row.top,r.top);row.bottom=Math.max(row.bottom,bottom);
+       row.inkTop=Math.min(row.inkTop,inkTop);row.inkBottom=Math.max(row.inkBottom,inkBottom);
+      }else rows.push({top:r.top,bottom,center,height:r.height,inkTop,inkBottom});
     }
     rows.sort((a,b)=>a.center-b.center);
     const rowOf=g=>{const c=(g.top+g.bottom)/2;let best=0;for(let i=1;i<rows.length;i++)if(Math.abs(rows[i].center-c)<Math.abs(rows[best].center-c))best=i;return best;
@@ -349,11 +368,19 @@
       const rowIndex=rows.length?rowOf(glyph):0,previous=rows[rowIndex-1];
       // Keep the Y offset independent of line height and constrain it to the space between the outlined glyphs.
       const space=previous?(boxTop-previous.bottom)/scaleY:Infinity;
-      const font=Math.max(6,baseFont*preferences.rubyScale); /* E256: the user sets the size; no auto shrink */
+      let font=Math.max(6,baseFont*preferences.rubyScale);
       const maxLift=Math.max(minGap,space-minGap-font);
       const rest=Math.min(Math.max(minGap+travel,baseFont*.22),maxLift);
       const rowOffset=(Number(String(preferences.rubyRowOffsets||'').split(',')[rowIndex])||0)*(parseFloat(root.getPropertyValue('--megulit-ruby-unit'))||1);
-      const lift=rest-yOffset-rowOffset; /* E255 free ±100; E264 plus this row's own offset */
+      let lift=rest-yOffset-rowOffset; /* E255 free ±100; E264 plus this row's own offset */
+      if (compact && previous) {
+        // At the compact default fit the default-size ruby between the two rows' painted text.
+        const gap = Math.max(1, strokeGap) * scaleY;
+        const low = previous.inkBottom + gap, high = rows[rowIndex].inkTop - gap;
+        font = Math.max(6, Math.min(font, (high - low) / scaleY));
+        const bottom = Math.min(high, Math.max(low + font * scaleY, boxTop - lift * scaleY));
+        lift = (boxTop - bottom) / scaleY;
+      }
       /* E396 (群友: 按行微调 X) this row's own horizontal offset, added to the global X */
       const rowX=(Number(String(preferences.rubyRowOffsetsX||'').split(',')[rowIndex])||0)*(parseFloat(root.getPropertyValue('--megulit-ruby-unit'))||1);
       node.style.setProperty('--megulit-ruby-row-x',rowX+'px');
@@ -545,6 +572,16 @@
      String(radius));if(f.getAttribute('flood-color')!==color)f.setAttribute('flood-color',color);
     document.documentElement.style.setProperty('--megulit-gradient-'+name+'-outline',radius>0?'url(#'+id+')':'none');
   }
+  const readerLayout = () => window.MeguLitProfile?.data?.layout ?? window.__megulitReaderLayout;
+  bridge.galLineHeight = ruby => appearance.lineHeightFor(preferences,ruby,readerLayout());
+  function applyLineHeight() {
+    const root = document.documentElement.style;
+    root.setProperty('--megulit-gal-line-height',bridge.galLineHeight(false));
+    root.setProperty('--megulit-gal-ruby-line-height',bridge.galLineHeight(true));
+    dialogFields?.lineSpacing?.();
+  }
+  addEventListener('megulit-profile', applyLineHeight);
+  addEventListener('megulit-language-change', () => dialogFields?.lineSpacing?.());
   function apply() {
     preferences = appearance.clean(preferences);
     bridge.refreshArtRuby?.(!!preferences.furigana);
@@ -569,6 +606,12 @@
     if (oneLineChanged) document.body.classList.toggle('megulit-jp-one-line', oneLine);
     if (oneLineChanged || oneLine) bridge.japaneseOneLineFit?.();
     if (oneLineChanged) bridge.textPlaceLayoutChanged?.();
+    /* Alt+T 「译文放不下时自动缩小」 (translationAutoShrink): the current line is fitted again at once */
+    const autoShrink = preferences.translationAutoShrink !== false;
+    if (document.body.classList.contains('megulit-no-translation-shrink') === autoShrink) {
+      document.body.classList.toggle('megulit-no-translation-shrink', !autoShrink);
+      bridge.textPlaceLayoutChanged?.(); bridge.gameFit?.schedule();
+    }
     const insets=appearance.insets(preferences);
     root.setProperty('--megulit-gal-pad-x', scaled(insets.padX));
     root.setProperty('--megulit-gal-pad-y', scaled(insets.padY));
@@ -576,8 +619,8 @@
     root.setProperty('--megulit-gal-out-y', scaled(insets.outY));
     window.MeguLitTypewriter?.configure({enabled:preferences.typewriter,speed:preferences.typewriterSpeed});
     root.setProperty('--megulit-gal-gap', scaled(preferences.gap));
-    root.setProperty('--megulit-translation-line-offset',preferences.translationLineHeight);root.setProperty('--megulit-gal-line-height', appearance.lineHeightFor(preferences));
-     root.setProperty('--megulit-gal-ruby-line-height',appearance.lineHeightFor(preferences,true));root.setProperty('--megulit-ruby-offset-x',scaled(preferences.rubyOffsetX));
+    root.setProperty('--megulit-translation-line-offset',preferences.translationLineHeight);applyLineHeight();
+     root.setProperty('--megulit-ruby-offset-x',scaled(preferences.rubyOffsetX));
      root.setProperty('--megulit-ruby-offset-y',scaled(preferences.rubyOffsetY));root.setProperty('--megulit-ruby-unit',scaled(1));
     root.setProperty('--megulit-gal-jp-spacing',scaled(Math.max(-preferences.japaneseSize*.45,preferences.japaneseSpacingPx)));
     root.setProperty('--megulit-gal-cn-spacing',scaled(Math.max(-preferences.translationSize*.45,preferences.chineseSpacingPx)));
@@ -688,6 +731,7 @@
     if('colorSource' in values)colourTouched=false;syncingForm=true;try{for (const [key, value] of Object.entries(values)) {
      // The same two controls edit either the box position or the offset from the game glyph.
      // A calibration can update both pairs while the menu is open. Only display the pair the form will read.
+     if (key === 'lineHeight') continue; // The line spacing slider follows the applied preferences.
      const name = key === 'translationSize' ? 'ChineseSize' : key[0].toUpperCase()+key.slice(1);
      const field = ['x','y','anchorDX','anchorDY'].includes(key) ? dialog.querySelector('[data-position-pref="'+key+'"]') : dialog.querySelector('[name="gal'+name+'"]');
      if (!field) continue; if (field.type === 'checkbox') field.checked = !!value; else field.value = key==='readTextColor'&&!value?preferences.textColor:key==='japaneseFont'&&preferences.japaneseFontSource!=='user'&&field.querySelector?.('option[value="@game"]')?'@game':value;
@@ -905,8 +949,9 @@
       <div class="megulit-cn-grid"><label>未读渐变<input name="galTextGradient" type="checkbox"></label><label>已读渐变<input name="galReadTextGradient" type="checkbox"></label><label>未读渐变上色<input name="galTextGradientTop" type="color"></label><label>未读渐变下色<input name="galTextGradientBottom" type="color"></label><label>已读渐变上色<input name="galReadTextGradientTop" type="color"></label><label>已读渐变下色<input name="galReadTextGradientBottom" type="color"></label><label>未读渐变起点（%）<input name="galTextGradientStart" type="number" min="0" max="95" step="1"></label><label>已读渐变起点（%）<input name="galReadTextGradientStart" type="number" min="0" max="95" step="1"></label></div>
       <div class="megulit-cn-grid"><label>文字颜色<input name="galTextColor" type="color"></label><label>已读文字颜色<input name="galReadTextColor" type="color"></label><label>文字阴影<select name="galShadow"><option value="outline">细描边 · 适合复杂背景</option><option value="soft">柔和阴影</option><option value="none">无阴影</option></select></label></div>
       <label><input name="galAutoScale" type="checkbox">字号跟随游戏窗口缩放</label>
+      <label><input name="galTranslationAutoShrink" type="checkbox">译文放不下时自动缩小</label>
       <details class="megulit-gal-spacing"><summary>行距与留白</summary><div class="megulit-cn-grid">
-        <label>日文行距调整<input name="galLineHeight" type="number" min="-1.9" max="4" step="0.05"></label>
+        <label for="megulit-gal-line-height">日文行距调整<input id="megulit-gal-line-height" name="galLineHeight" type="range" min="-1.9" max="4" step="0.05"></label>
         <label>译文行距<input name="galTranslationLineHeight" type="number" min="-0.8" max="3" step="0.05"></label><label>原文与译文间距<input name="galGap" type="number" min="-28" max="40"></label><label>译文换行宽度（0 = 跟随日文）<input name="galTranslationWidth" type="number" min="0" max="100"></label><label>左右留白<input name="galPaddingX" type="number" min="-200" max="200"></label><label>上下留白<input name="galPaddingY" type="number" min="-40" max="60"></label>
       </div></details>
       <small>绑定游戏后，MeguLit 会自动到游戏根目录查找原版日文字体和汉化中文字体并导入；导入的字体会以「字体名（游戏名原版／汉化）」出现在下面的日文、中文字体选项里，上方的指示灯变绿表示已经在用游戏原版字体。找不到时可点「重新查找游戏字体」<br>仅中文模式仍需在翻译页开启中文翻译</small>`);
@@ -1025,7 +1070,7 @@
      typewriterSpeed:'galTypewriterSpeed', japaneseFont:'galJapaneseFont', chineseFont:'galChineseFont', rubyFont:'galRubyFont', japaneseOutline:'galJapaneseOutline',
      chineseOutline:'galChineseOutline', japaneseOutlineColor:'galJapaneseOutlineColor', chineseOutlineColor:'galChineseOutlineColor', japaneseOutlineWidth:'galJapaneseOutlineWidth',
      rubyOutline:'galRubyOutline', rubyOutlineColor:'galRubyOutlineColor', rubyOutlineWidth:'galRubyOutlineWidth', chineseOutlineWidth:'galChineseOutlineWidth',
-     style:'galStyle', display:'galDisplay', translationInline:'galTranslationInline', japaneseOneLine:'galJapaneseOneLine', translationSize:'galChineseSize', textColor:'galTextColor', shadow:'galShadow', autoScale:'galAutoScale', lineHeight:'galLineHeight',
+     style:'galStyle', display:'galDisplay', translationInline:'galTranslationInline', japaneseOneLine:'galJapaneseOneLine', translationAutoShrink:'galTranslationAutoShrink', translationSize:'galChineseSize', textColor:'galTextColor', shadow:'galShadow', autoScale:'galAutoScale',
      translationLineHeight:'galTranslationLineHeight', japaneseSpacingPx:'galJapaneseSpacingPx', chineseSpacingPx:'galChineseSpacingPx', rubyScale:'galRubyScale',
      rubyOffsetX:'galRubyOffsetX',rubyOffsetY:'galRubyOffsetY',rubyRowOffsets:'galRubyRowOffsets',rubyRowOffsetsX:'galRubyRowOffsetsX',embedTranslation:'galEmbedTranslation',
      gap:'galGap', translationWidth:'galTranslationWidth', paddingX:'galPaddingX', paddingY:'galPaddingY', autoGameStyle:'galAutoGameStyle',
@@ -1131,7 +1176,38 @@
       if(preset)for(const [name,value] of Object.entries(preset))f(name).value=value;
       for(const update of sliderOutputs)update();
     };
-    dialogFields = { game: f('galGame'), state: group.querySelector('.megulit-gal-state'), maskState: group.querySelector('.megulit-mask-state:not([data-gal-wait-state])'),
+    const lineSpacing = f('galLineHeight');
+    const spacingValue = document.createElement('span');
+    spacingValue.dataset.galLineSpacingValue = '';
+    spacingValue.innerHTML = [
+      '<output class="megulit-slider-value" for="megulit-gal-line-height"></output>',
+      '<span data-gal-line-spacing-default data-no-i18n></span>',
+      '<button type="button" data-gal-line-spacing-reset data-no-i18n>↺</button>'
+    ].join('');
+    lineSpacing.before(spacingValue);
+    const [spacingOutput, spacingDefault, spacingReset] = spacingValue.children;
+    const spacingWords = {zh:['默认','恢复默认'],en:['Default','Reset to default'],ja:['既定','既定に戻す']};
+    const paintLineSpacing = () => {
+      const automatic = preferences.lineHeight === null;
+      // Keep the stored offset at its original precision. The slider thumb snaps to its step.
+      const offset = preferences.lineHeight ?? appearance.defaultLineOffsetFor(preferences.furigana,readerLayout());
+      const lang = (window.__megulitI18n?.get?.() || document.documentElement.lang).slice(0,2);
+      const [label,title] = spacingWords[lang] || spacingWords.zh;
+      const value = offset.toFixed(2);
+      if (Number(lineSpacing.value) !== offset) lineSpacing.value = String(offset);
+      if (spacingOutput.value !== value) spacingOutput.value = value;
+      if (spacingDefault.textContent !== label) spacingDefault.textContent = label;
+      spacingDefault.hidden = !automatic;
+      spacingReset.hidden = automatic;
+      spacingReset.title = title;
+      spacingReset.setAttribute('aria-label', title);
+      lineSpacing.setAttribute('aria-valuetext', automatic ? value+' '+label : value);
+    };
+    lineSpacing.addEventListener('pointerdown',() => getSelection()?.removeAllRanges());
+    lineSpacing.addEventListener('input',() => { preferences.lineHeight = lineSpacing.valueAsNumber; });
+    spacingReset.onclick = () => { preferences.lineHeight = null; preview(); lineSpacing.focus({preventScroll:true}); };
+    paintLineSpacing();
+    dialogFields = { lineSpacing: paintLineSpacing, game: f('galGame'), state: group.querySelector('.megulit-gal-state'), maskState: group.querySelector('.megulit-mask-state:not([data-gal-wait-state])'),
      hookState:group.querySelector('.megulit-hook-state'),waitMarkerState:group.querySelector('[data-gal-wait-state]'),hookThreads:f('galHookThread') };
     bridge.galStatus({hookMessage:bridge.hookMessage||'选择 Hook 后会检查本地组件；尚未选择对话流时不会清空文字',hookThreads:bridge.hookThreads||[]});
     group.querySelector('[data-gal-hook-select]').onclick=()=>send({type:'hookSelect',id:f('galHookThread').value});
