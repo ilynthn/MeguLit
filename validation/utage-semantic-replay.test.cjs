@@ -75,22 +75,16 @@ function replay(rows) {
 }
 for (const [label,text,kind='unknown'] of variants) test(label+'的正文送达并进入翻译', async () => {
   const hooks=replay([{kind:'dialogue',text:literal},{kind:'narration',text:nextLine}]);
-  const {Reader}=require('../services/reader.cjs');
-  const reader=Object.create(Reader.prototype), translated=[];
-  reader.gal={hooks};
-  reader.targetLanguage=()=>'zh';
-  reader.localTranslation=source=>{translated.push(source);return '译文';};
-  hooks.embedReply=()=>{};
   // The native selected-stream translation request can arrive before the source event.
-  await reader.embedTranslate(1,text);
+  const reply=await require('./helpers/embedded-reply.cjs').embeddedReply(hooks,text,'译文');
   const packet={type:'hookSource',text,sourceName:label.startsWith('YU-RIS')?'YU-RIS':'Utage'};
   if(label.startsWith('YU-RIS'))hooks.sourcePage(packet,packet.sourceName);
   else hooks.deliverSource(text,'live','',0,packet);
   assert.equal(hooks.state.hookSource,text);
   assert.equal(hooks.state.hookObservationKind,kind);
   assert.equal(hooks.state.hookSourceKind,kind);
-  assert.equal(hooks.semanticTranslation(text),true);
-  assert.deepEqual(translated,[text]);
+  assert.equal(hooks.semanticTranslation(text,false,true),true);
+  assert.deepEqual(reply,{id:1,translated:'译文'});
 });
 
 test('同文 UI 不能借用当前正文流的翻译权限',async()=>{
@@ -98,6 +92,7 @@ test('同文 UI 不能借用当前正文流的翻译权限',async()=>{
   const text='静かに扉を閉めた。';
   hooks.sourcePage({type:'hookSource',text,sourceName:'Utage'},'Utage');
   assert.equal(hooks.state.hookSource,text);
+  assert.equal(hooks.semanticTranslation(text),false,'a caller without source information cannot inherit the line');
   const reader=Object.create(require('../services/reader.cjs').Reader.prototype);
   const events=[];
   reader.gal={hooks};
@@ -105,6 +100,16 @@ test('同文 UI 不能借用当前正文流的翻译权限',async()=>{
   reader.emit=(_,message)=>events.push(message);
   await reader.artText({id:5,source:'engine',role:'ui',text,visible:true});
   assert.equal(events.at(-1).visible,false);
+});
+
+test('内嵌译文可回写到剧本选项，选项仍然不作为正文发送',async()=>{
+  const text='駅へ戻る';
+  const hooks=replay([{kind:'choice',text}]);
+  const reply=await require('./helpers/embedded-reply.cjs').embeddedReply(hooks,text,'返回车站');
+  assert.deepEqual(reply,{id:1,translated:'返回车站'});
+  hooks.deliverSource(text,'live','',0,{type:'hookSource'});
+  assert.equal(hooks.state.hookSource,undefined);
+  assert.equal(hooks.state.hookObservationKind,'choice');
 });
 
 test('未知 UI 与已选正文流分开，剧本姓名、选项、UI、系统和注释均不能作为正文',()=>{
