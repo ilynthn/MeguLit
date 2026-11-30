@@ -51,6 +51,10 @@ function enableScript({root,exe,user}){
      secrets、根目录的 *.json 数据文件。会被执行的（exe、node、services、core、native、web、runtime、cache 里的更新包）保持只读 */
   "foreach($name in @('data','logs','The Seed','secrets')){$dir=Join-Path $root $name;if(Test-Path $dir){icacls $dir /grant \"${user}:(OI)(CI)M\" /T /C /Q | Out-Null}}",
   "Get-ChildItem -LiteralPath $root -File -Filter '*.json' | ForEach-Object {icacls $_.FullName /grant \"${user}:M\" /C /Q | Out-Null}",
+  /* 11-30 实测：WebView2 在管理员进程里会自动降回普通权限运行，浏览器数据目录必须该用户可写，否则「We couldn't create the data directory」。
+     这些目录只放浏览器缓存和网页存储，不放会执行的东西 */
+  "$profiles=Join-Path $root 'cache'",
+  "foreach($name in @('webview-profile','webview-profile-admin','smoke-profile','smoke-profile-admin','moji-web-profile','moji-web-profile-admin','kanji-go-profile','kanji-go-profile-admin')){$dir=Join-Path $profiles $name;New-Item -ItemType Directory -Force -Path $dir | Out-Null;icacls $dir /grant \"${user}:(OI)(CI)M\" /T /C /Q | Out-Null}",
   "$action=New-ScheduledTaskAction -Execute $exe -Argument '--from-task' -WorkingDirectory $root",
   "$principal=New-ScheduledTaskPrincipal -UserId $user -LogonType Interactive -RunLevel Highest",
   "$settings=New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -ExecutionTimeLimit ([TimeSpan]::Zero) -MultipleInstances IgnoreNew",

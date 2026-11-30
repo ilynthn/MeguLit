@@ -28,6 +28,9 @@ test('一次性管理员脚本：先存原 ACL，再把整个安装目录交给 
  assert.match(script,/\$\{user\}:\(OI\)\(CI\)M/);
  for(const code of ['services','core','native','runtime','cache','web'])assert.doesNotMatch(script,new RegExp(`'${code}'[^\\n]*\\$\\{user\\}`),code+' stays read-only');
  assert.ok(script.indexOf("'*S-1-5-32-545:(OI)(CI)RX'")<script.indexOf("@('data'"),'data folders are opened after the lock');
+ /* 11-30 实测：管理员进程里的 WebView2 会降回普通权限，浏览器数据目录锁成只读就白屏报 data directory 错 */
+ for(const profile of ['webview-profile','webview-profile-admin','moji-web-profile-admin','kanji-go-profile-admin'])assert.match(script,new RegExp(`'${profile}'[^\\n]*\\$\\{user\\}:\\(OI\\)\\(CI\\)M`),profile+' stays writable for the de-elevated WebView2');
+ assert.ok(script.indexOf("'*S-1-5-32-545:(OI)(CI)RX'")<script.indexOf("'webview-profile'"),'profiles are opened after the lock');
  assert.match(script,/\$root='C:\\Users\\P\\AppData\\Local\\MeguLit'/,'paths are passed as quoted literals');
  const off=E.disableScript({root:'C:\\M',user:'PC\\P'});
  assert.match(off,/Unregister-ScheduledTask/);assert.match(off,/\/restore \$backup/);assert.match(off,/\/setowner \$user/);
