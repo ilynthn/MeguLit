@@ -62,9 +62,9 @@ class HookControl{
   const noNativeStream=h.state.processAttached===false||h.state.streamSelected===false;
   // Try the current tracked ADV line first. A native write-back stream without boxes may need the next line.
   h.styleSync.calibrating=true;h.styleSync.waitNext=!trackedSource&&(h.hooks.drawsHidden===true||this.styleRestore&&!noNativeStream);h.hooks.calibrating=true;
-   // A button press can wait for the player to advance. Keep its bounded deadline independent of the startup baseline.
+   // Each manual request gets its own deadline, including a restart with the same wait limit.
    h.hooks.manualStyleWindow=manual?(h.styleSync.waitNext?MANUAL_ADVANCE_MS:MANUAL_SAMPLE_MS):0;
-   h.hooks.preflight=true;h.hooks.configure?.(h.preferences,h.state);h.onEvent?.({gameStylePreview:false});h.styleSync.automatic=!manual;h.styleSync.owner=owner;
+   h.hooks.preflight=true;h.hooks.configure?.(h.preferences,h.state,{restartGiveWay:manual});h.onEvent?.({gameStylePreview:false});h.styleSync.automatic=!manual;h.styleSync.owner=owner;
    const source=trackedSource||h.styleSync.source||h.state.hookSource||h.hooks.lastSource;
    if(source?.trim()&&source!==h.styleSync.source){h.styleSync.source=source;h.styleSync.sourceRead=h.state.hookSourceRead===true;}
    h.styleSync.status('revealing');

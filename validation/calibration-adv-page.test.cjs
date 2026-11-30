@@ -150,6 +150,26 @@ test('restarting manual calibration retires the previous pixel capture',t=>{
  assert.equal(r.events.some(m=>m.gameStyleState==='measured'),false);
  assert.equal(r.style.pending?.request.source,D);
 });
+test('restarting at 89 seconds gives manual calibration a full new wait for the next original line',async t=>{
+ const r=calibration(t),gal=r.control.host,reader={active:()=>true,gal:{...gal,controller:r.control}};
+ const start=owner=>Reader.prototype.message.call(reader,{type:'gameStyleSync',part:'all',owner});
+ const statuses=()=>r.events.filter(m=>m.gameStyleOwner==='restart'&&m.gameStyleState).map(m=>m.gameStyleState);
+
+ await start('first');
+ assert.equal(r.style.waitNext,true);
+ t.mock.timers.tick(89000);
+ await start('restart');
+ t.mock.timers.tick(1000);
+ assert.equal(statuses().at(-1),'advance','the first request’s deadline leaves the restart waiting for dialogue');
+ assert.equal(r.h.enabled,false,'hiding remains paused during the new request');
+
+ t.mock.timers.tick(88999);
+ assert.equal(statuses().at(-1),'advance');
+ r.h.configure(gal.preferences,gal.state);
+ t.mock.timers.tick(1);
+ assert.equal(statuses().at(-1),'timeout','the new request times out after its own 90 seconds');
+ assert.equal(r.h.enabled,true,'hiding resumes once the new window expires');
+});
 test('current engine boxes discovered during a probe retire its pending capture before following',t=>{
  const r=calibration(t);r.control.beginStyleSync(true,'all');r.style.observe(C);r.control.source(C);t.mock.timers.tick(500);
  const old=r.style.pending;assert.ok(old);
