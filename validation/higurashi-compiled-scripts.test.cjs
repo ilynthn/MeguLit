@@ -90,6 +90,19 @@ test('the adapter limits legacy Unity hiding to the Higurashi reader', () => {
   assert.equal(plan({caps, probe: {...probe, detected: 'naninovel'}}).hide.kind, 'generic');
 });
 
+test('an in-place Higurashi translation triggers the adapter pairing check', t => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'higurashi-update-patch-'));
+  t.after(() => fs.rmSync(dir, {recursive: true, force: true}));
+  const update = path.join(dir, 'Game_Data', 'StreamingAssets', 'Update');
+  fs.mkdirSync(update, {recursive: true});
+  const script = path.join(update, 'chapter.txt');
+  const lines = other => `OutputLine(NULL, "日本語の台詞", NULL, "${other}", Line_Normal);\n`.repeat(20);
+  fs.writeFileSync(script, lines('English dialogue'));
+  assert.deepEqual(pairing.chineseHints(dir, 'Game.exe'), []);
+  fs.writeFileSync(script, lines('这里是简体中文台词'));
+  assert.deepEqual(pairing.chineseHints(dir, 'Game.exe'), ['Higurashi bilingual update']);
+});
+
 test('craft preserves its FreeType warning before a Unity script reader has been identified', () => {
   const study = {
     ok: true,

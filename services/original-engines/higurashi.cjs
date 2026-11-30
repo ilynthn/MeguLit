@@ -133,12 +133,26 @@ function sourceFiles(dir) {
   return files.sort((a, b) => a.name.localeCompare(b.name));
 }
 
+function chineseScriptHint(dir) {
+  const scripts = sourceFiles(dir);
+  if (scripts.some(({folder}) => folder === 'CompiledChineseScripts')) return 'Higurashi CompiledChineseScripts';
+  // Some translations replace the 07th-Mod update scripts in place.
+  for (const {file, folder} of scripts) {
+    if (folder !== 'Update' && folder !== 'CompiledUpdateScripts') continue;
+    try {
+      const {lines, zh} = parse(fs.readFileSync(file));
+      if (lines.length >= 12 && zh.filter(Boolean).length > lines.length / 2) return 'Higurashi bilingual update';
+    } catch {}
+  }
+  return '';
+}
+
 const higurashi={
  id:'higurashi',hint:'StreamingAssets/Scripts, Update and compiled Higurashi scripts',
  scenes:dir=>sourceFiles(dir).map(({file,name})=>({name,read:()=>fs.readFileSync(file)})),
  archives:()=>[],
  sources:dir=>sourceFiles(dir).map(({file})=>file),
- hasChineseScripts:dir=>sourceFiles(dir).some(({folder})=>folder==='CompiledChineseScripts'),
+ chineseScriptHint,
  parse,test:()=>false,
  // A Chinese patch's text in the second slot is the translation; English is not.
  patchLines(base){let any=false;const list=base.map(scene=>{const zh=scene.zh||[];if(!zh.some(Boolean))return scene;any=true;return {...scene,patched:true,lines:scene.lines.map((t,k)=>zh[k]||t)};});return any?list:null;},
