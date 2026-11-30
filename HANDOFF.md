@@ -45,7 +45,10 @@
 
 | 谁 | 做什么 | issue | 分支 | 开始 | 状态 |
 |---|---|---|---|---|---|
-| sugar787878 · Codex | PDF 漫画点读、四角校订与识别组件下载 | — | feat/novel-comic-reader-pr | 11-30 | 等 CI（PR #1538） |
+| Codex | Alt+T 手动校准：跟踪正文时仍可测量当前句的宽度、行距和字号 | — | fix/manual-calibration-following | 11-30 | 在做 |
+| Codex | 游戏动画卡顿：排查 Unity 游戏进程 CPU 与 D3D11 绘制探针 | — | t3/investigate-game-cpu-stutter | 11-30 | 在做 |
+| Codex | Ren'Py 选项旁缺少译文；排查陰キャラブコメ インシツマシマシ（孤僻爱情喜剧）开场注意图 | #715 | fix/renpy-screen-choices | 11-30 | 在做 |
+| Codex | 魔法少女ノ魔女裁判（魔法少女的魔女审判）测试包：钩子连接失败时结束探测、恢复校准操作并记录失败原因 | — | t3/naninovel-calibration-stream | 11-30 | PR #1540，本地回放通过，待 CI 和实机日志 |
 | Codex | WHITE ALBUM2（白色相簿2）零延迟翻译自动查找 | — | t3/local-translation-auto-pair | 11-30 | 等 CI（PR #1535） |
 | Codex | WHITE ALBUM2（白色相簿2）切回日文版后仍显示汉化版向导 | — | t3/wa2-japanese-detection | 11-30 | 等 CI #1534 |
 | Codex | 翻译回包校验、上下文串句和游戏档案译名传递 | — | fix/translation-validate | 11-30 | 已开 PR #1516 |
@@ -62,4 +65,5 @@
 | 魚魚棟 · Claude | YU-RIS 引擎层：正文 N 倍逐字重复去重、正文线程选择 | — | engine-yuris | 11-26 | 暂停（已提交） |
 | 魚魚棟 · Claude | 模拟器实验：Switch 模拟器（Eden/Ryubing）里读对话文本 + 换成等长空白隐藏原文、选项照常；样本 一部 Switch 乙游 + 海猫 Switch 版（DS 下… | — | exp/emulator-hook | 11-27 | 暂停：磁盘（E 盘剩余空间不足；adapt 下的 swit… |
 | 魚魚棟 · Claude | Alt+T 关于：MeguLit 介绍里加 QQ 交流群复制和二维码卡片 | — | feat/altt-qq-group | 11-29 | CI 只剩 main 已有的 kana-yoon-special 失败，等合并（PR #1438） |
+| sugar787878 · Codex | PDF 漫画点读、四角校订与识别组件下载 | — | feat/novel-comic-reader-pr | 11-30 | 等 CI（PR #1538） |
 
