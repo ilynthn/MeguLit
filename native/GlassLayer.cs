@@ -78,6 +78,7 @@ public sealed class GlassLayer:IDisposable{
  const double ReadMs=33,BusyShare=.5;
  IntPtr Host,Mag;int MagW,MagH,SrcX,SrcY,SrcW,SrcH,ReqX,ReqY,ReqW,ReqH,Discard,LastL=int.MinValue,LastT;bool Requested,HasFrame,Sent;long ReqAt,ReadAt,MoveAt,Sum;double Cost=12;
  Bitmap Shot,Small;IntPtr FilterOverlay;long FilterAt;
+ CaptureSchedule.FrameGroup sourceFrames;
 
  void Run(){
   if(!MagInitialize()){Kind=-1;return;}Kind=1;
@@ -113,9 +114,12 @@ public sealed class GlassLayer:IDisposable{
   // (a window only drops out once it has been composed).
   if(FilterOverlay!=s.Overlay||Ms(now-FilterAt)>1000){if(MagSetWindowFilterList(Mag,0,2,new[]{s.Overlay,Host})){FilterOverlay=s.Overlay;FilterAt=now;Filter="True:2";}else Filter="False";}
   if(Requested){
+   // A held read for the old area must not prevent a drag from requesting its new source.
+   if(!Covers(l,t,r,b)){Request(l,t,r,b,moving);return 14;}
    if(Ms(now-ReqAt)<14)return 14-Ms(now-ReqAt);
-   var t0=Clock.ElapsedTicks;var scheduler=Scheduler;if(scheduler==null||!scheduler.Run(CaptureSchedule.Use.Glass,Capture))return 250;Requested=false;ReadAt=Clock.ElapsedTicks;bool valid=Discard==0;if(Discard>0)Discard--;
-   if(valid)Process(s,blur);else T.Dropped++;
+   if(sourceFrames!=null&&sourceFrames.Epoch!=schedule.Epoch)sourceFrames=new CaptureSchedule.FrameGroup(schedule.Epoch,Discard+1);
+   var t0=Clock.ElapsedTicks;if(!schedule.Run(CaptureSchedule.Use.Glass,Capture,group:sourceFrames))return 250;Requested=false;ReadAt=Clock.ElapsedTicks;bool valid=Discard==0;if(Discard>0)Discard--;
+   if(valid){sourceFrames=null;Process(s,blur);}else T.Dropped++;
    double cost=Ms(Clock.ElapsedTicks-t0);Cost=Cost*.8+cost*.2;T.Busy+=Clock.ElapsedTicks-t0;
    if(!valid)Request(l,t,r,b,moving);
    return valid?Math.Max(1,Gap()-Ms(Clock.ElapsedTicks-ReqAt)):14;}
@@ -138,7 +142,8 @@ public sealed class GlassLayer:IDisposable{
    // nearly invisible (alpha 1/255) topmost window over the area.
    if(cw!=MagW||ch!=MagH){SetWindowPos(Mag,IntPtr.Zero,0,0,cw,ch,0x0004|0x0010);MagW=cw;MagH=ch;}
    SetWindowPos(Host,new IntPtr(-1),nl,nt,cw,ch,0x0010|0x0040);MagSetWindowSource(Mag,new RECT{L=nl,T=nt,R=nr,B=nb});
-   SrcX=nl;SrcY=nt;SrcW=cw;SrcH=ch;Discard=HasFrame?1:0;}
+   SrcX=nl;SrcY=nt;SrcW=cw;SrcH=ch;Discard=HasFrame?1:0;
+   sourceFrames=new CaptureSchedule.FrameGroup(Scheduler.Epoch,Discard+1);}
   else if(!moving&&(SrcW>r-l+40||SrcH>b-t+40)){SrcW=0;Request(l,t,r,b,false);return;}
   InvalidateRect(Mag,IntPtr.Zero,true);ReqX=SrcX;ReqY=SrcY;ReqW=SrcW;ReqH=SrcH;Requested=true;ReqAt=Clock.ElapsedTicks;}
 

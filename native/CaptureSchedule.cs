@@ -7,7 +7,12 @@ using System.Threading;
 // The bridge publishes the current page and activity. All helpers share the
 // same capture mutex and per-purpose cooldowns. No pixels leave the caller.
 internal sealed class CaptureSchedule : IDisposable {
- internal enum Use { Verify, Art, Scene, Dialog, Choices, Page, Marker, Mask, Style, Card, Sentence, Hash, Sample, Glyph, Cg, Debug, Glass }
+ internal enum Use { Verify, Art, Scene, Dialog, Choices, Page, Marker, Mask, Style, Card, Sentence, Hash, Sample, Glyph, Cg, Debug, Glass, ScriptRow }
+ internal sealed class FrameGroup {
+  internal readonly int Epoch;
+  internal int Remaining;
+  internal FrameGroup(int epoch,int frames){Epoch=epoch;Remaining=frames;}
+ }
  [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr window,out uint pid);
  [DllImport("kernel32.dll")] static extern ulong GetTickCount64();
  const int Header=32, Slot=16;
@@ -38,31 +43,38 @@ internal sealed class CaptureSchedule : IDisposable {
   state.Write(4,0);state.Write(8,false);state.Write(12,false);state.Write(16,0L);state.Write(0,Math.Abs(Epoch)+1);
  }
  public void Next(){int epoch=Epoch;if(epoch>0)state.Write(0,epoch+1);}
- public void Activity(bool paused,bool skip=false){state.Write(4,skip?2:paused?1:0);Next();}
+ public void Activity(bool paused,bool skip=false,bool hiddenBox=false){state.Write(4,skip?2:paused?(hiddenBox?3:1):0);Next();}
  public void Recovery(bool allowed){state.Write(8,allowed);}
  public void CloseBinding(){state.Write(0,-Math.Abs(Epoch));}
  public int Epoch{get{return state.ReadInt32(0);}}
  public bool Paused{get{return state.ReadInt32(4)!=0;}}
  public void Search(bool active){state.Write(12,active);}
- bool Blocked(bool recovery){int mode=state.ReadInt32(4);return mode==2||(mode==1||state.ReadBoolean(12))&&!(recovery&&MayRecover);}
- public bool RecoveryDue{get{return !Blocked(true)&&now()>=state.ReadInt64(16);}}
+ bool Blocked(Use use,bool recovery){
+  int mode=state.ReadInt32(4);
+  if(mode==2)return true;
+  if(mode==3&&(use==Use.Card||use==Use.Sentence))return false;
+  return (mode!=0||state.ReadBoolean(12))&&!(recovery&&MayRecover);
+ }
+ public bool RecoveryDue{get{return !Blocked(Use.Scene,true)&&now()>=state.ReadInt64(16);}}
  public bool MayRecover{get{return state.ReadBoolean(8);}}
  // A previous page may still be capturing when the new page's worker arrives.
  readonly System.Collections.Generic.HashSet<Tuple<Use,int>> pending=new System.Collections.Generic.HashSet<Tuple<Use,int>>();
- public bool Run(Use use,Func<bool> capture,bool recovery=false,Func<bool> current=null) {
+ public bool Run(Use use,Func<bool> capture,bool recovery=false,Func<bool> current=null,FrameGroup group=null) {
   int epoch=Epoch;
-  if(epoch<=0||Blocked(recovery))return false;
+  if(epoch<=0||Blocked(use,recovery))return false;
   var key=Tuple.Create(use,epoch);
   lock(pending)if(!pending.Add(key))return false;
   try {
    try{turn.WaitOne();}catch(AbandonedMutexException){} // Ownership transfers when the old helper exits.
    try{
     long at=now();int slot=Header+(int)use*Slot;
-    if(Epoch!=epoch||Blocked(recovery)||(current!=null&&!current()))return false;
+    if(Epoch!=epoch||Blocked(use,recovery)||(current!=null&&!current()))return false;
     if(recovery){if(!MayRecover||at<state.ReadInt64(16))return false;}
+    else if(group!=null){if(group.Epoch!=epoch||group.Remaining==0)return false;}
     else if(state.ReadInt32(slot)==epoch)return false;
     if(state.ReadInt32(slot+4)>3||at<state.ReadInt64(slot+8))return false;
     state.Write(slot,epoch);if(recovery)state.Write(16,at+2000);
+    if(group!=null)group.Remaining--;
     bool ok=false;
     try{ok=capture();return ok;}
     finally{

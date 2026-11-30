@@ -115,6 +115,7 @@ public sealed class PageLocator : IDisposable {
  string ArtActive;
  OcrEngine ForeignEngine; bool ForeignTried;
  readonly List<ScanItem> ScanItems = new List<ScanItem>(); int ScanId = 1000000;
+ public void ClearScannedText(){Interlocked.Increment(ref ScanSerial);lock(Gate)ScanClear();}
  public void Scan(IntPtr target, bool on, string dialog, string speaker, bool band) { Scan(target, on, dialog, speaker, band, false); }
  /* foreign (2026-11-13): MeguLit knows the game's script in other languages (a localized build drawing its opening as pictures
     of the translated text, Summer Pockets Steam Chinese); rows in Chinese are then read again with the Chinese OCR and sent as

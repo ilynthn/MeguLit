@@ -54,6 +54,15 @@ test('dialogue is verified once per line, a cutscene takes no shots, and a stabl
  const lines=replay(path.join(__dirname,'helpers/prologue-replay/clannad-prologue-adv.jsonl')).events.map(m=>m.hookSource).filter(v=>typeof v==='string'&&v.length>=6).slice(0,3);
  assert.equal(lines.length,3);
  const tape=path.join(work,'lines.json');fs.writeFileSync(tape,JSON.stringify(lines));
+ const {GalNative}=require('../core/gal-native.cjs');
+ const commands=[];
+ const bridge={hooks:{},preferences:{artText:true},send:m=>commands.push(m)};
+ const deliver=m=>GalNative.prototype.visualEvent.call(bridge,m);
+ deliver({type:'hookDialog',visible:false});
+ deliver({type:'readerInput',skipHeld:true});
+ bridge.visualFlags={};bridge.visualPaused=false;bridge.visualSkip=false;
+ deliver({hookActive:true,hookSource:lines[0],hookSequence:1});
+ fs.writeFileSync(tape+'.commands',JSON.stringify(commands));
  opts.env.MEGULIT_NO_HOTKEYS='1';
  const result = spawnSync(process.execPath,[path.join(root,'tools','run-isolated.cjs'),exe,tape],opts);
  for(const line of result.stdout.split(/\r?\n/).filter(l=>/^(METRIC|OBSERVED|BACKOFF|SERIAL|CHOICES)/.test(l))) t.diagnostic(line);

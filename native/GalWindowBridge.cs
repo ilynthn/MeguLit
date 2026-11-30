@@ -91,6 +91,8 @@ public class GalWindowBridge {
     [DllImport("user32.dll")]static extern int GetWindowRgn(IntPtr window,IntPtr region);
     static CaptureSchedule Schedule;
     static volatile bool Recovering;static int ObservedEpoch;
+    static CaptureSchedule.FrameGroup SceneFrames,ScriptRowFrames;
+    static DateTime ConfirmObservationAt;
     static void BindCapture(IntPtr target){
         CaptureSchedule.Diagnostic=s=>Emit(new{type="pageLocateStatus",status=s});
         Schedule=CaptureSchedule.For(target);Schedule.Bind();Glass.Scheduler=Schedule;ObservedEpoch=0;Recovering=false;
@@ -551,10 +553,10 @@ static Rect SurfaceBounds(Rect reader,Rect game,System.Drawing.Rectangle scan){r
         else if(type=="dialogSceneLine"){lock(Scene){Scene.Line();Recovering=false;if(Schedule!=null)Schedule.Search(false);}GameUi.Clear();}
         else if(type=="dialogVisibility"){DialogVisible=Bool(d,"visible");}
         else if(type=="visualActivity"){
-            bool paused=Bool(d,"paused");if(Schedule!=null)Schedule.Activity(paused,Bool(d,"skip"));
+            bool paused=Bool(d,"paused");if(Schedule!=null)Schedule.Activity(paused,Bool(d,"skip"),Bool(d,"hiddenBox"));
             if(paused){if(HookVerifier!=null)HookVerifier.Cancel();if(PageLocate!=null)PageLocate.Scan(Target,false,null,null,false);}
         }
-        else if(type=="visualPage"){if(Schedule!=null){if(Bool(d,"settled")){Recovering=false;Schedule.Search(false);}Schedule.Next();}}
+        else if(type=="visualPage"){if(Schedule!=null){if(Bool(d,"settled")){Recovering=false;Schedule.Search(false);if(PageLocate!=null)PageLocate.ClearScannedText();}Schedule.Next();}}
         else if(type=="captureProfile"){if(Schedule!=null)Schedule.Recovery(Bool(d,"recovery"));}
         else if(type=="hookVerify"){if(HookVerifier!=null)HookVerifier.Request(Target,d);}
         else if(type=="choiceLocate"){object list;var options=new List<string>();if(d.TryGetValue("options",out list)&&list is System.Collections.ArrayList)foreach(object o in (System.Collections.ArrayList)list){string t=Convert.ToString(o);if(!String.IsNullOrWhiteSpace(t)&&t.Length<=120&&options.Count<12)options.Add(t);}if(PageLocate!=null&&Target!=IntPtr.Zero)PageLocate.RequestChoices(Target,options,Bool(d,"loose"));}
@@ -576,8 +578,11 @@ static Rect SurfaceBounds(Rect reader,Rect game,System.Drawing.Rectangle scan){r
            window DC first, rate-limited PrintWindow, never the screen) written raw to a .megulit-frame file under the cache;
            asked twice per line and only while a game's text position is being learned */
         else if(type=="rawFrame"){string id=Str(d,"id"),file=Str(d,"file");IntPtr target=Target,overlay=Overlay;
+            bool row=d.ContainsKey("scriptRowConfirm");
+            if(row&&!Bool(d,"scriptRowConfirm")&&Schedule!=null)ScriptRowFrames=new CaptureSchedule.FrameGroup(Schedule.Epoch,4);
+            var group=row?ScriptRowFrames:null;
             MediaWork(delegate{bool ok=false;int w=0,h=0;try{Rect rect;if(target!=IntPtr.Zero&&file.EndsWith(".megulit-frame",StringComparison.OrdinalIgnoreCase)&&GetClientRect(target,out rect)&&rect.Right>0&&rect.Bottom>0&&rect.Right<=8192&&rect.Bottom<=8192){w=rect.Right;h=rect.Bottom;
-                using(var bmp=new System.Drawing.Bitmap(w,h,System.Drawing.Imaging.PixelFormat.Format32bppArgb)){if(CaptureSchedule.For(target).Run(CaptureSchedule.Use.Glyph,()=>GameCapture.BltOnly(target,bmp))){var data=bmp.LockBits(new System.Drawing.Rectangle(0,0,w,h),System.Drawing.Imaging.ImageLockMode.ReadOnly,System.Drawing.Imaging.PixelFormat.Format32bppArgb);
+                using(var bmp=new System.Drawing.Bitmap(w,h,System.Drawing.Imaging.PixelFormat.Format32bppArgb)){if(CaptureSchedule.For(target).Run(row?CaptureSchedule.Use.ScriptRow:CaptureSchedule.Use.Glyph,()=>GameCapture.BltOnly(target,bmp),group:group)){var data=bmp.LockBits(new System.Drawing.Rectangle(0,0,w,h),System.Drawing.Imaging.ImageLockMode.ReadOnly,System.Drawing.Imaging.PixelFormat.Format32bppArgb);
                 var bytes=new byte[w*h*4];try{for(int y=0;y<h;y++)Marshal.Copy(new IntPtr(data.Scan0.ToInt64()+(long)y*data.Stride),bytes,y*w*4,w*4);}finally{bmp.UnlockBits(data);}File.WriteAllBytes(file,bytes);ok=true;}}}}catch{}
                 Point gameOrigin=new Point(),overlayOrigin=new Point();int[] clientOrigin=null;
                 if(ok&&overlay!=IntPtr.Zero&&ClientToScreen(target,ref gameOrigin)&&ClientToScreen(overlay,ref overlayOrigin))
@@ -797,32 +802,43 @@ static Rect SurfaceBounds(Rect reader,Rect game,System.Drawing.Rectangle scan){r
     static void ObserveWindow(IntPtr window,int width,int height){
         var schedule=Schedule;if(schedule==null)return;
         int epoch=schedule.Epoch;bool recovery=Recovering&&schedule.MayRecover;
-        if(!recovery&&epoch==ObservedEpoch||schedule.Paused&&!recovery)return;
+        if(schedule.Paused&&!recovery)return;
         if(recovery&&!schedule.RecoveryDue)return;
         if(Interlocked.CompareExchange(ref ObservationBusy,1,0)!=0)return;
+        if(!recovery&&epoch==ObservedEpoch&&(SceneFrames.Remaining==0||DateTime.UtcNow<ConfirmObservationAt)){
+            Interlocked.Exchange(ref ObservationBusy,0);return;
+        }
+        bool first=epoch!=ObservedEpoch;
+        if(first)SceneFrames=new CaptureSchedule.FrameGroup(epoch,4);
         ObservedEpoch=epoch;
+        ConfirmObservationAt=DateTime.MaxValue;
+        var group=recovery?null:SceneFrames;
         new Thread(delegate(){
             try{schedule.Run(CaptureSchedule.Use.Scene,delegate{
                 using(var frame=new System.Drawing.Bitmap(width,height,System.Drawing.Imaging.PixelFormat.Format32bppArgb)){
                     if(!GameCapture.BltOnly(window,frame))return false;
                     if(Schedule!=schedule||schedule.Epoch!=epoch)return true;
+                    bool confirm;
                     lock(Scene){
                         string old=Scene.Reason;
                         bool? visible=Scene.Step(frame,DateTime.UtcNow);
                         if(visible.HasValue)Emit(new{type="dialogScene",visible=visible.Value,reason=Scene.Reason,box=Scene.Box});
                         else if(Scene.Reason!=old&&Scene.Reason.StartsWith("kept"))Emit(new{type="dialogSceneKept",reason=Scene.Reason});
                         if(!Scene.AwaitingChange){Recovering=false;schedule.Search(false);}
+                        confirm=Scene.AwaitingChange&&!visible.HasValue;
                     }
                     if(VisualDetection){GameCapture.Observation=frame;
-                        try{lock(Dialog){bool? present=Dialog.Tick(window,width,height);if(present.HasValue)Emit(new{type="dialogEvidence",visible=present.Value});}}
+                        try{lock(Dialog){bool? present=Dialog.Tick(window,width,height);if(present.HasValue)Emit(new{type="dialogEvidence",visible=present.Value});confirm|=Dialog.NeedsConfirmation(first);}}
                         finally{GameCapture.Observation=null;}
                     }
+                    // One input may need a changed frame, 800 ms of stability, and a final scene decision.
+                    if(confirm)ConfirmObservationAt=DateTime.UtcNow.AddMilliseconds(825);
                     if(WaitMarker!=null&&WaitMarker.WantsPicture){
                         var previous=Interlocked.Exchange(ref MarkerObservation,(System.Drawing.Bitmap)frame.Clone());if(previous!=null)previous.Dispose();
                     }
                 }
                 return true;
-            },recovery);}finally{Interlocked.Exchange(ref ObservationBusy,0);}
+            },recovery,current:()=>schedule.Epoch==epoch,group:group);}finally{Interlocked.Exchange(ref ObservationBusy,0);}
         }){IsBackground=true,Priority=ThreadPriority.BelowNormal,Name="MeguLit dialog observation"}.Start();
     }
     static void MarkerTick(int width,int height,bool visible,int dx,int dy){

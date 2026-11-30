@@ -136,7 +136,7 @@ class GalNative {
   hookEvent(message){if(this.stopped)return;this.visualEvent?.(message);if(message.gameProfile&&typeof message.gameProfile==='object'&&message.gameProfile!==this.profile){this.profile=message.gameProfile;if(this.placement)this.placement.profile=message.gameProfile;}if(message.type==='hookTextPos'){if(message.color||message.style)this.styleSync?.evidence();this.placement?.hook(message);}if(message.type==='hookCharRects'&&message.color)this.styleSync?.evidence(); /* the engine side read its own glyph pixels: the window sampler stays off */if(message.type==='hookGpuPage'){this.placement?.page(message,{replaced:this.hooks?.originalReplaced?.()===true});return;}if(message.type==='hookGlyphExtra')this.placement?.extras(this.hooks.state?.hookGlyphExtras);if(message.type==='hookGlyphDots'||message.type==='hookCharRects'||message.type==='hookTextMarks'){this.compositor?.hook(message,this.hooks.state?.hookGlyphDots);this.placement?.hook(message);if(message.type==='hookGlyphDots'){if(this.placement?.on)this.locateHost?.onTable(this.hooks.state?.hookGlyphDots);this.placement?.glyph(this.hooks.state?.hookGlyphDots,this.hooks.sadisticPage && this.scriptReplacement() ? this.hooks.sadisticPage : null);}};if (this.hooks.sadisticPage && typeof message.hookSource === 'string') {
       if (message.hookSource && this.scriptReplacement()) {
         this.placement?.scriptRow(message.hookSource, this.hooks.sadisticPage,
-          message.hookSequence, () => this.scriptReplacement() ? this.rawFrame() : null);
+          message.hookSequence, confirm => this.scriptReplacement() ? this.rawFrame(confirm) : null);
       } else this.placement?.endScriptRow();
     }
     if(typeof message.hookSource==='string'&&message.hookSource&&!message.hookSource.trim()){message={...message};delete message.hookSource;}if(message.type==='lineStyleSample'){this.styleSync?.evidence();this.onEvent(message);return;}if(message.type==='hookTextEffects'){/* core's count of lines the text effect broke (hook-native textEffectsJudge): read mode as galTextEffects */this.onEvent(message);return;}if(message.type==='hookTextPos'||message.type==='hookPage'||message.type==='hookDialog'||message.type==='hookFont'||message.type==='hookGameUi'||message.type==='hookEmbedRequest'||message.type==='hookDrawEmbed'||message.type==='hookDrawUi'||message.type==='hookPatchTranslation'){this.onEvent(message);return;}if(message.hookActive===false){message={...message,hookVisualVerified:false,hookCheckState:this.controller?.running?'waiting':'stopped'};this.send({type:'hookVerifyCancel'});}
@@ -194,7 +194,7 @@ class GalNative {
   /* 2026-11-13 collected sentence pictures (services/sentence-scenes.cjs): sceneFrame = the whole clean frame as JPEG with the hash of
      its top 62% (asked only while the dialogue box is hidden); sceneProbe = that top hash of the frame on screen now, no picture */
   /* one lossless BGRA frame of the game window: {width,height,data} or null (placement locating, core/glyph-locate-host.cjs) */
-  rawFrame(){const dir=require('node:path').join(this.layout.cache||require('node:os').tmpdir(),'glyph-locate');try{fs.mkdirSync(dir,{recursive:true});}catch{}const file=require('node:path').join(dir,process.pid+'-'+((this.rawSerial=(this.rawSerial||0)+1)%4)+'.megulit-frame');const id=String(++this.mediaSerial||(this.mediaSerial=1));return new Promise(resolve=>{const map=this.mediaPending||(this.mediaPending=new Map());const timer=setTimeout(()=>{map.delete('r'+id);resolve(null);},5000);timer.unref?.();map.set('r'+id,m=>{clearTimeout(timer);if(!m.ok||!(m.width>0)||!(m.height>0)){resolve(null);return;}try{const data=fs.readFileSync(file);try{fs.unlinkSync(file);}catch{}resolve(data.length===m.width*m.height*4?{width:m.width,height:m.height,clientOrigin:m.clientOrigin,data}:null);}catch{resolve(null);}});this.send({type:'rawFrame',id,file});});}
+  rawFrame(scriptRowConfirm){const dir=require('node:path').join(this.layout.cache||require('node:os').tmpdir(),'glyph-locate');try{fs.mkdirSync(dir,{recursive:true});}catch{}const file=require('node:path').join(dir,process.pid+'-'+((this.rawSerial=(this.rawSerial||0)+1)%4)+'.megulit-frame');const id=String(++this.mediaSerial||(this.mediaSerial=1));return new Promise(resolve=>{const map=this.mediaPending||(this.mediaPending=new Map());const timer=setTimeout(()=>{map.delete('r'+id);resolve(null);},5000);timer.unref?.();map.set('r'+id,m=>{clearTimeout(timer);if(!m.ok||!(m.width>0)||!(m.height>0)){resolve(null);return;}try{const data=fs.readFileSync(file);try{fs.unlinkSync(file);}catch{}resolve(data.length===m.width*m.height*4?{width:m.width,height:m.height,clientOrigin:m.clientOrigin,data}:null);}catch{resolve(null);}});this.send({type:'rawFrame',id,file,scriptRowConfirm});});}
   sceneFrame(){return this.sceneAsk('sceneFrame','f',m=>m.jpeg&&/^[0-9a-f]{16}$/.test(String(m.topHash||''))?{jpeg:m.jpeg,topHash:String(m.topHash),score:Number(m.score)||0}:null);}
   sceneProbe(){return this.sceneAsk('sceneProbe','p',m=>/^[0-9a-f]{16}$/.test(String(m.topHash||''))?{topHash:String(m.topHash)}:null);}
   sceneAsk(type,prefix,shape){const id=String(++this.mediaSerial||(this.mediaSerial=1));return new Promise(resolve=>{const map=this.mediaPending||(this.mediaPending=new Map());const timer=setTimeout(()=>{map.delete(prefix+id);resolve(null);},5000);timer.unref?.();map.set(prefix+id,m=>{clearTimeout(timer);resolve(shape(m));});this.send({type,id});});}
@@ -224,26 +224,29 @@ class GalNative {
     }
     if(m.type==='hookDialog'||m.type==='dialogScene'){
       if(typeof m.visible==='boolean'){
-        boundary=m.visible&&flags[m.type]===true;
+        boundary=m.visible&&(flags[m.type]===true||m.type==='dialogScene'&&flags.dialogBox);
         flags[m.type]=!m.visible;
+        if(m.type==='dialogScene'){flags.dialogBox=!m.visible&&m.box===true;flags.dialogScene=!m.visible&&!flags.dialogBox;}
       }
     }
-    if(m.choiceGroup){flags.dialogScene=false;flags.hookDialog=false;}
+    if(m.choiceGroup){flags.dialogScene=false;flags.dialogBox=false;flags.hookDialog=false;}
     if(typeof m.hookSourcePreview==='boolean')flags.burst=m.hookSourcePreview;
     // A fresh dialogue line also ends a scene hide on engines that never send
     // a separate 'visible' transition (Scene.Line resets the native probe).
-    if(m.hookActive===true&&m.hookSource?.trim()&&m.hookSourceOrigin!=='history'&&m.hookSourceOrigin!=='ocr')flags.dialogScene=false;
+    if(m.hookActive===true&&m.hookSource?.trim()&&m.hookSourceOrigin!=='history'&&m.hookSourceOrigin!=='ocr'){flags.dialogScene=false;flags.dialogBox=false;}
     if(m.type==='hookPage'&&(m.reset===true||m.same===false)){
       const key=[m.engine,m.line,m.token,m.at].join('|');
       boundary=key!==this.visualPage;
       this.visualPage=key;
     }
     const paused=Object.values(flags).some(Boolean);
-    const skip=!!(flags.skip||flags.burst);
-    if(paused!==!!this.visualPaused||skip!==!!this.visualSkip){
+    const skip=!!(flags.skip||flags.burst||flags.dialogScene);
+    const hiddenBox=!skip&&!!(flags.hookDialog||flags.dialogBox);
+    if(paused!==!!this.visualPaused||skip!==!!this.visualSkip||hiddenBox!==!!this.visualHiddenBox){
+      this.visualHiddenBox=hiddenBox;
       this.visualSkip=skip;
       this.visualPaused=paused;
-      this.send({type:'visualActivity',paused,skip});
+      this.send({type:'visualActivity',paused,skip,...(hiddenBox&&{hiddenBox:true})});
       clearTimeout(this.artScanTimer);
       if(!paused)boundary=true;
     }
@@ -252,6 +255,7 @@ class GalNative {
       !this.hooks?.skipKey&&!this.hooks?.skipBurst?.held?m.hookSource:null;
     if(line&&(line!==this.lastCaptureLine||m.hookSequence!==this.lastCaptureSequence)){
       this.captureChoices=null;this.lastCaptureLine=line;this.lastCaptureSequence=m.hookSequence;
+      clearTimeout(this.artScanTimer);
       this.send({type:'visualPage',settled:true});
     }
     if(!boundary)return;

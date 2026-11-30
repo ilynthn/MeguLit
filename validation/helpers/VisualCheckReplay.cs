@@ -27,6 +27,10 @@ class VisualCheckReplay {
  }
  static void Output(object message){
   var t=message.GetType();var kind=(string)t.GetProperty("type").GetValue(message,null);
+#if CAPTURE_SCHEDULE
+  if(kind=="artText"&&(string)t.GetProperty("text").GetValue(message,null)=="タイトル")
+   titleHidden=!(bool)t.GetProperty("visible").GetValue(message,null);
+#endif
   if(kind=="hookChoiceBoxes"){
    var items=(object[])t.GetProperty("items").GetValue(message,null);
    Console.WriteLine("CHOICES "+new System.Web.Script.Serialization.JavaScriptSerializer().Serialize(message));
@@ -110,6 +114,67 @@ class VisualCheckReplay {
    return backoff&&overlap==0&&completed==2;
   }
  }
+ static bool ConfirmationFrames(Form form,PageLocator locator,string tape){
+  var schedule=CaptureSchedule.For(form.Handle);
+  var scene=(GameSceneProbe)typeof(GalWindowBridge).GetField("Scene",flags).GetValue(null);
+  var observe=typeof(GalWindowBridge).GetMethod("ObserveWindow",flags);
+  Send("captureProfile","recovery",false);
+  Send("dialogSceneLine");Send("visualPage","settled",true);
+  choices=false;box=true;form.Refresh();ObserveFor(form,scene,observe,350);
+  lock(scene)scene.Input();
+  schedule.Next();box=false;form.Refresh();ObserveFor(form,scene,observe,3000);
+  bool sceneHidden=scene.Reason.StartsWith("text window hidden");
+  Console.WriteLine("OBSERVED nonBrunsHidden="+sceneHidden);
+
+  string raw=tape+".megulit-frame";
+  Send("visualPage","settled",true);
+  Func<bool,bool> sample=confirm=>{
+   System.IO.File.Delete(raw);Send("rawFrame","file",raw,"id","row","scriptRowConfirm",confirm);
+   Until(()=>System.IO.File.Exists(raw),1200);
+   return System.IO.File.Exists(raw)&&new System.IO.FileInfo(raw).Length==800*480*4;
+  };
+  bool first=sample(false),second=sample(true);
+  Console.WriteLine("OBSERVED scriptRowFrames="+first+","+second);
+
+  int glassRight=0;
+  using(var glass=new GlassLayer()){
+   glass.Scheduler=schedule;
+   glass.Emit=msg=>{
+    var type=msg.GetType();
+    if(type.GetProperty("image")!=null)
+     Interlocked.Exchange(ref glassRight,(int)type.GetProperty("x").GetValue(msg,null)+(int)type.GetProperty("w").GetValue(msg,null));
+   };
+   var origin=form.PointToClient(Screen.PrimaryScreen.Bounds.Location);
+   Action<int> move=x=>{glass.Set(new List<GlassLayer.Box>{new GlassLayer.Box(origin.X+x,origin.Y+40,60,60)},0);glass.Follow(form.Handle,true);};
+   move(40);Until(()=>glassRight!=0,4000);Pump(350);
+   move(380);Until(()=>glassRight>=origin.X+440,3500);
+   bool moved=glassRight>=origin.X+440;
+   Console.WriteLine("OBSERVED movedGlass="+moved);
+   first=first&&moved;
+  }
+
+  var commands=new System.Web.Script.Serialization.JavaScriptSerializer().Deserialize<Dictionary<string,object>[]>(System.IO.File.ReadAllText(tape+".commands"));
+  command.Invoke(null,new object[]{commands[0]});
+  string hash;double score;
+  // A colourful, detailed bare scene passes both image scorers.
+  using(var picture=new Bitmap(800,480))using(var g=Graphics.FromImage(picture)){
+   for(int y=0;y<480;y+=30)for(int x=0;x<800;x+=30)
+    g.FillRectangle((x+y)%60==0?Brushes.Gold:Brushes.DarkBlue,x,y,30,30);
+   using(var screen=form.CreateGraphics())screen.DrawImageUnscaled(picture,0,0);
+  }
+  bool card=GameAudio.SceneShot(form.Handle,800,480,out score,out hash)!="";
+  bool sentence=GameAudio.SceneFrame(form.Handle,800,480,out score,out hash)!="";
+  command.Invoke(null,new object[]{commands[1]});
+  int cut=Phase("clean-skip",delegate{GameAudio.SceneShot(form.Handle,800,480,out score,out hash);GameAudio.SceneFrame(form.Handle,800,480,out score,out hash);});
+  Console.WriteLine("OBSERVED hiddenCard="+card+" hiddenSentence="+sentence+" skipShots="+cut);
+  Send("visualActivity","paused",false);
+  var groups=new List<List<PageLocator.Row>>{new List<PageLocator.Row>{new PageLocator.Row("タイトル",new Rectangle(20,20,120,32))}};
+  typeof(PageLocator).GetMethod("ScanReconcile",BindingFlags.NonPublic|BindingFlags.Instance,null,new[]{groups.GetType(),typeof(int),typeof(int)},null).Invoke(locator,new object[]{groups,800,480});
+  int clearShots=Phase("clear-title",delegate{command.Invoke(null,new object[]{commands[2]});});
+  Console.WriteLine("OBSERVED titleHidden="+titleHidden+" clearShots="+clearShots);
+  return sceneHidden&&first&&second&&card&&sentence&&cut==0&&titleHidden&&clearShots==0;
+ }
+ static bool titleHidden;
 #endif
  [STAThread] public static int Main(string[] args) {
   Console.OutputEncoding=new System.Text.UTF8Encoding(false);
@@ -209,6 +274,8 @@ class VisualCheckReplay {
     Console.WriteLine("OBSERVED manual="+manual);
     bool rules=manual;
 #if CAPTURE_SCHEDULE
+    Send("visualActivity","paused",false);
+    rules=ConfirmationFrames(form,locator,args[0])&&rules;
     rules=rules&&ScheduleRules((uint)Process.GetCurrentProcess().Id);
 #endif
     return rules&&dialogue==3&&Array.TrueForAll(perLine,x=>x==1)&&confirmed[1]==1&&confirmed[2]==1&&confirmed[3]==1&&cut==0&&page==1&&hidden&&restored&&gotChoices ? 0 : 1;
