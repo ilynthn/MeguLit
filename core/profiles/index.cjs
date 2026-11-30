@@ -106,10 +106,11 @@ const OUTSIDE=[['sharedGame','shared-game'],['shared','shared'],['auto','auto'],
 function profileFor(input={}){input=input||{};const hit=findGame(input);const game=hit?.game||null;const {clean}=require('./domains.cjs');
  const engine=engineId(input.engine)||engineId(game?.engine)||(input.folder?lunaEngine(input.folder):'');const eng=loadEngine(engine);
   let s=clone(DEFAULTS);const layers=['core'],rejected=[];if(eng){s=merge(s,clone(eng.settings||{}));layers.push('engine');}
- // Existing Unity seeds can select script semantics from the installed engine assets.
+ // A Unity library entry can have a more specific scenario engine.
  if((!engine||engine==='unity')&&input.exe){
-  for(const id of ['utage','naninovel'])if(loadEngine(id).matches(input.exe)){
-   s=merge(s,loadEngine(id).settings);layers.push(id);break;
+  for(const id of ['utage','higurashi','naninovel']){
+   const framework=loadEngine(id);
+   if(framework.matches(input.exe)){s=merge(s,framework.settings);layers.push(id);break;}
   }
  }
  /* a repository game file, or a skeleton seed (identity + pinned values: under this PC's calibration, the gate decides) */
