@@ -26,7 +26,8 @@ public partial class MeguLitUnityText {
    string value; float[] box;
    if (field != null) {
     if (!Shown(field) || !Seen(field)) continue;
-    var glyphs = GlyphBoxes(field);
+    float unusedEm;
+    var glyphs = GlyphBoxes(field, out unusedEm);
     if (glyphs.Count == 0) continue;
     var ink = new StringBuilder();
     float left = float.MaxValue, top = float.MaxValue, right = float.MinValue, bottom = float.MinValue;

@@ -286,3 +286,16 @@ test('engine-draw fields: role / id / box / sel / emb round trip, UI items may c
  const old='ToMe_CHARS engine=krkr line=7 hidden=1 sw=1280 sh=720 vx=0 vy=0 vw=0 vh=0 n=1 rects=1,2,3,4 color=ffffff read=0 text=あ';
  assert.deepEqual(Object.keys(TP.parseChars(old)).sort(),['color','engine','hidden','line','read','rects','sh','sw','text','type','viewport'],'old records parse as before');
 });
+
+test('Mono TMP dialogue box reaches the reader in client pixels and retires with its line', () => {
+ const events=[];
+ const u=new U.UnityTextPath();
+ const hook={emit:m=>events.push(m),charRects(){},attachTextPath(s){this.textPath=s;}};
+ require('../core/text-paths-launch.cjs').attach({path:'unity',session:u},hook);
+ u.line('ToMe_UNITY tmpBox 7 1920 1080 370 882 1550 999 45');
+ u.line('ToMe_UNITY tmpBox 7 1920 1080 410 802 1510 979 39');
+ u.line('ToMe_UNITY tmpBox clear');
+ assert.deepEqual(events.filter(m=>m.type==='hookTextPos').map(m=>[m.engine,m.clear||false,m.x0,m.y0,m.x1,m.y1,m.size]),[
+  ['unity_tmp_adv_v1',false,370,882,1550,999,45],['unity_tmp_adv_v1',false,410,802,1510,979,39],
+  ['unity_tmp_adv_v1',true,undefined,undefined,undefined,undefined,undefined]]);
+});
