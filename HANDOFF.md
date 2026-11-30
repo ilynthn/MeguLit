@@ -45,7 +45,7 @@
 
 | 谁 | 做什么 | issue | 分支 | 开始 | 状态 |
 |---|---|---|---|---|---|
-| Codex | 游戏过场、指针与输入法同时卡顿的性能对照诊断 | — | t3/gpu-dwm-perf-diagnostics | 12-01 | 暂停：隔离实测未进入正文，诊断开关草稿 #1589 |
+| Codex | 游戏过场、指针与输入法同时卡顿的性能对照诊断 | — | t3/gpu-dwm-perf-diagnostics | 12-01 | #1589 已完成标题菜单六组实测与 OP 对照，修复 GPU 探针读取写合并缓冲区的阻塞，待审 |
 | Codex | 无边框全屏切回游戏恢复阅读层 | — | fix/borderless-reader-return | 11-30 | 前台事件回放 |
 | Codex | Naninovel 选项按钮的注音、翻译与清除 | — | t3/naninovel-choice-hooks | 11-30 | 等 CI |
 | Codex | 修复 Anki 复习与积压译文浏览器测试启动时序 | — | fix/anki-backlog-browser-readiness | 11-30 | 完成（PR #1563） |
