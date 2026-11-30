@@ -84,7 +84,14 @@ async function openAppPage(browser, kind, url) {
   } finally {
     clearTimeout(timer);
     pending.delete(binding);
-    if (script) await session.send('Page.removeScriptToEvaluateOnNewDocument', script);
+    if (script) {
+      try {
+        await session.send('Page.removeScriptToEvaluateOnNewDocument', script);
+      } catch (error) {
+        // A missing registration is already removed. Keep the navigation's result.
+        if (!/(?:^|Protocol error \(Page\.removeScriptToEvaluateOnNewDocument\): )Script not found$/.test(error.message)) throw error;
+      }
+    }
     await session.send('Runtime.removeBinding', {name:binding});
     if (browser.context) await session.detach();
   }
