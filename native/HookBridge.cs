@@ -1883,6 +1883,20 @@ static void AfterLineText(string s){if(!s.StartsWith("afterline text ",StringCom
   if(file.Success){Diagnostic("font probe "+file.Groups[1].Value+" font "+file.Groups[2].Value);return new{type="hookFontFile",kind=file.Groups[1].Value,path=file.Groups[2].Value};}
   return null;}
  static object EngineInfo(string s){
+    const string choicePrefix="ToMe_NANICHOICE ";
+    if(s!=null&&s.StartsWith(choicePrefix,StringComparison.Ordinal)){
+     if(s.Length>500)return null;
+     string[] fields=s.Substring(choicePrefix.Length).Split('\t');
+     if(fields.Length<2||!System.Text.RegularExpressions.Regex.IsMatch(fields[1],@"\A[0-9A-Fa-f]{1,16}\z"))return null;
+     string action=fields[0];
+     switch(action){
+      case "add": if(fields.Length!=4||fields[2].Length==0||fields[3].Length==0)return null;break;
+      case "remove": if(fields.Length!=3||fields[2].Length==0)return null;break;
+      case "clear": case "hide": case "show": if(fields.Length!=2)return null;break;
+      default: return null;
+     }
+     return new{type="hookNaninovelChoice",panel=fields[1],@event=action,id=fields.Length>2?fields[2]:"",text=fields.Length>3?fields[3]:""};
+    }
     // engine-draw MAGES (native/megulithook/MagesDraw.h): the engine's dialogue page records go to the kernel as they are;
     // core/mages-draw.cjs turns them into ToMe_CHARS (one line per page between clears)
     if((s??"").StartsWith("ToMe_DRAWRUN engine=mages ",StringComparison.Ordinal)||(s??"").StartsWith("ToMe_DRAWBOX engine=mages ",StringComparison.Ordinal))return s.Length<=1000?new{type="hookEngineDraw",engine="mages",line=s}:null;
@@ -1897,6 +1911,11 @@ static void AfterLineText(string s){if(!s.StartsWith("afterline text ",StringCom
     if(dialog.Success)return new{type="hookDialog",engine=dialog.Groups[1].Value,visible=dialog.Groups[2].Value=="1"};return null;
  }
  static bool EngineInfoSelfTest(){
+  var choice=Json.Deserialize<Dictionary<string,object>>(Json.Serialize(EngineInfo("ToMe_NANICHOICE add\t01AF\ta\tレイアを庇った")));
+  if(Convert.ToString(choice["type"])!="hookNaninovelChoice"||Convert.ToString(choice["text"])!="レイアを庇った"||
+     EngineInfo("ToMe_NANICHOICE remove\t01AF\ta")==null||EngineInfo("ToMe_NANICHOICE clear\t01AF")==null||
+     EngineInfo("ToMe_NANICHOICE hide\t01AF")==null||EngineInfo("ToMe_NANICHOICE show\t01AF")==null||
+     EngineInfo("ToMe_NANICHOICE add\t01AF\ta")!=null||EngineInfo("ToMe_NANICHOICE clear\tbad panel")!=null)return false;
   var mages=Json.Deserialize<Dictionary<string,object>>(Json.Serialize(EngineInfo("ToMe_DRAWRUN engine=mages ev=clear page=0 seq=1")));
   if(Convert.ToString(mages["type"])!="hookEngineDraw"||Convert.ToString(mages["line"])!="ToMe_DRAWRUN engine=mages ev=clear page=0 seq=1"||EngineInfo("ToMe_DRAWRUN engine=yuris run=1")!=null)return false;
   var layout=Json.Deserialize<Dictionary<string,object>>(Json.Serialize(EngineInfo("ToMe_CS2_LAYOUT line=3 token=11 x0=230 y0=160 x1=800 y1=190 size=28 n=30 hidden=1 color=ffffe2b0")));
