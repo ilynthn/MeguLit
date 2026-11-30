@@ -1,0 +1,71 @@
+{
+ "schema": "megulit.game-diff",
+ "version": 1,
+ "key": "648a5cd8ee0d90dd28888f44eab1b491ffabd5b2859587b2d2ce1c20fb59a429",
+ "layer": "game",
+ "source": "official",
+ "mode": "hide",
+ "settings": {
+  "source": {
+   "versionMatch": "exe"
+  },
+  "lang": {
+   "ja": {
+    "annotation": "ruby"
+   }
+  }
+ },
+ "exe": "",
+ "engine": "unity",
+ "app": "diff-maker/5",
+ "issuedAt": "",
+ "prints": {
+  "steam": "526490",
+  "title": "e41542c778e880a05598f23270e9433b1beafc2530a2393783058de4f860faff"
+ },
+ "seedFormat": 1,
+ "status": "skeleton",
+ "slug": "higurashi-hou-ch4-himatsubushi",
+ "builds": [
+  "5eb067e1d166e86f2937bf104683fd12dba2adde186d8e997fd902ca04bb8d9a"
+ ],
+ "match": {
+  "exe": [
+   "HigurashiEp04.exe"
+  ],
+  "titles": [
+   "Higurashi When They Cry Hou - Ch.4 Himatsubushi",
+   "?????????? ????",
+   "?????? ??? ???"
+  ]
+ },
+ "sourceLangs": [
+  "ja"
+ ],
+ "rev": 1,
+ "ext": {
+  "adapter": {
+   "tool": "megulit-adapter skeleton",
+   "confidence": "medium",
+   "why": [
+    "Higurashi ?????????",
+    "Unity Mono ?????????"
+   ],
+   "layers": [
+    "locate",
+    "probe",
+    "identify",
+    "seed"
+   ],
+   "vndb": "v67",
+   "release": "Steam Windows 526490"
+  },
+  "versionPrints": {
+   "5eb067e1d166e86f2937bf104683fd12dba2adde186d8e997fd902ca04bb8d9a": {
+    "head": "188b86f9d4685d68fb224b524078fcf354dfaa6035de1b76f8f80cd047851311",
+    "pe": "5.4.1.40776@57c803ba",
+    "data": "b24a59009456b45651c7df6fbdc4b6a43086419829283f987ca1a2bf669ee145"
+   }
+  }
+ }
+}
