@@ -223,6 +223,8 @@ pub struct Block {
 }
 
 struct State<'m> {
+    colors: Vec<crate::model::ColorSpan>,
+    readings: Vec<crate::model::RubySpan>,
     macros: &'m HashMap<String, MacroInfo>,
     name: String,
     lines: Vec<Line>,
@@ -239,6 +241,8 @@ struct State<'m> {
 
 impl<'m> State<'m> {
     fn push_line(&mut self, text: &str, ruby: Vec<[String; 2]>, color: Option<String>) {
+        let mut colors = std::mem::take(&mut self.colors);
+        let mut readings = std::mem::take(&mut self.readings);
         let t = text.trim_matches(|c: char| c.is_whitespace() || c == '\u{3000}');
         if t.is_empty() {
             return;
@@ -249,7 +253,23 @@ impl<'m> State<'m> {
             return;
         }
         let index = self.lines.len() as u32;
+        let left = text[..text.find(t).unwrap()].encode_utf16().count();
+        let length = t.encode_utf16().count();
+        for span in &mut colors {
+            span.start = span.start.saturating_sub(left).min(length);
+            span.end = span.end.saturating_sub(left).min(length);
+        }
+        colors.retain(|s| s.start < s.end);
+        for r in &mut readings {
+            r.start = r.start.saturating_sub(left).min(length);
+            r.end = r.end.saturating_sub(left).min(length);
+        }
+        readings.retain(|s| s.start < s.end);
+        let color = color.filter(|_| colors.len() == 1 && colors[0].start == 0 && colors[0].end == length);
         let line = Line {
+            kind: Some(if self.speaker.is_some() { crate::model::Kind::Dialogue } else { crate::model::Kind::Narration }),
+            colors,
+            readings,
             id: format!("{}#{}", self.name, index),
             index,
             speaker: self.speaker.clone(),
@@ -305,9 +325,19 @@ impl<'m> State<'m> {
             if cstart.is_none() {
                 *cstart = Some(st.color.clone());
             }
+            let start = text.encode_utf16().count();
+            let end = start + s.encode_utf16().count();
+            if let Some(color) = &st.color {
+                if let Some(last) = st.colors.last_mut().filter(|c| c.end == start && &c.color == color) {
+                    last.end = end;
+                } else if start != end {
+                    st.colors.push(crate::model::ColorSpan {start, end, color:color.clone()});
+                }
+            }
             let mut chars = s.chars();
             if let Some(r) = pending.take() {
                 if let Some(c) = chars.next() {
+                    st.readings.push(crate::model::RubySpan {start, end:start+c.len_utf16(), reading:r.clone()});
                     ruby.push([c.to_string(), r]);
                     text.push(c);
                 }
@@ -343,7 +373,7 @@ impl<'m> State<'m> {
                 "resetfont" => self.color = None,
                 "nm" | "name" => {
                     if let Some(v) = tag.attrs.get("t").or_else(|| tag.attrs.get("text")).or_else(|| tag.attrs.get("name")) {
-                        self.speaker = Some(v.clone());
+                        self.speaker = (!v.is_empty()).then(|| v.clone());
                     }
                 }
                 "ns" => self.ns = Some(String::new()),
@@ -393,6 +423,10 @@ impl<'m> State<'m> {
                         };
                         if tag.name.chars().all(|c| is_japanese(c) || c == '\'' || c.is_ascii_alphabetic()) {
                             if let Some(r) = reading {
+                                if self.ns.is_none() && self.link.is_none() {
+                                    let start = text.encode_utf16().count();
+                                    self.readings.push(crate::model::RubySpan {start, end:start+word.encode_utf16().count(), reading:r.clone()});
+                                }
                                 ruby.push([word.clone(), r]);
                             }
                             emit_text(&word, self, &mut text, &mut ruby, &mut pending_reading, &mut color_at_start);
@@ -411,6 +445,7 @@ impl<'a> KsParser<'a> {
     /// Lines, choices and blocks (for pairing a translation of the same script).
     pub fn parse_text(&self, name: &str, text: &str) -> (Script, Vec<Block>) {
         let mut st = State {
+            colors: Vec::new(), readings: Vec::new(),
             macros: self.macros,
             name: name.to_string(),
             lines: Vec::new(),
