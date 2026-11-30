@@ -169,7 +169,10 @@ class GalNative {
      away while its process lives on, bind that process again every 1.5 s for 20 s so its next main window is taken. Also
      called when the compositor sees its window close (the reader may still report the old window as bound). */
   rebindProcess(force=false){if(this.rebinding||this.stopped)return;const pid=Number(this.state.gameProcessId),hwnd=String(this.state.gameHwnd||'');let alive=false;try{process.kill(pid,0);alive=pid>0;}catch{}if(!alive)return;this.rebinding=true;let n=0;const again=()=>{if(this.stopped||++n>13||(this.state.bound===true&&(!force||String(this.state.gameHwnd||'')!==hwnd))){this.rebinding=false;return;}try{process.kill(pid,0);}catch{this.rebinding=false;return;}this.send({type:'bindProcess',pid:String(pid)});setTimeout(again,1500).unref?.();};setTimeout(again,800).unref?.();}
-  notify(message) { if(this.stopped)return;const oldBound=this.state.bound,oldCover=this.state.coverEnabled,oldIdentity=this.state.gameStarted;this.state = { ...this.state, ...message };/* Launcher-style games (a settings window first, then the game window in the same process): when the bound window goes away while its process lives on, bind that process again for up to 20 s so its next main window is taken */if(oldBound===true&&message.bound===false)this.rebindProcess();if(message.gameStarted&&oldIdentity&&message.gameStarted!==oldIdentity){this.controller.baseline=false;this.controller.seq++;this.controller.stage='waiting';this.hooks.preflight=!['read','off'].includes(this.preferences.hookProfile)&&(this.preferences.hookFast===false||this.preferences.autoGameStyle!==false);this.send({type:'hookVerifyCancel'});if(this.preferences.hookAutoStart&&!this.preferences.hookHide){this.preferences={...this.preferences,hookHide:true};this.state={...this.state,hookHide:true};}}
+  notify(message) { if(this.stopped)return;
+    const resized=message.type==='layout'&&message.clientWidth>0&&message.clientHeight>0&&
+      (message.clientWidth!==this.state.clientWidth||message.clientHeight!==this.state.clientHeight);
+    const oldBound=this.state.bound,oldCover=this.state.coverEnabled,oldIdentity=this.state.gameStarted;this.state = { ...this.state, ...message };/* Launcher-style games (a settings window first, then the game window in the same process): when the bound window goes away while its process lives on, bind that process again for up to 20 s so its next main window is taken */if(oldBound===true&&message.bound===false)this.rebindProcess();if(message.gameStarted&&oldIdentity&&message.gameStarted!==oldIdentity){this.controller.baseline=false;this.controller.seq++;this.controller.stage='waiting';this.hooks.preflight=!['read','off'].includes(this.preferences.hookProfile)&&(this.preferences.hookFast===false||this.preferences.autoGameStyle!==false);this.send({type:'hookVerifyCancel'});if(this.preferences.hookAutoStart&&!this.preferences.hookHide){this.preferences={...this.preferences,hookHide:true};this.state={...this.state,hookHide:true};}}
     // The bound event carries the executable hash. Restore a confirmed style before the bridge selects its initial route.
     const savedKey = message.bound === true && typeof message.gameStyleKey === 'string' && message.gameStyleKey.toLowerCase();
     if (savedKey && !this.controller.styleCalibration && this.preferences.hookFast !== false &&
@@ -180,6 +183,10 @@ class GalNative {
     this.hooks.configure(prefs,this.state);
     this.compositor?.configure(prefs,this.state);
     this.placement?.configure(prefs,this.state);
+    if(resized&&this.state.bound&&this.hooks.choiceOptions?.length&&!this.state.hookChoices?.buttonGeometry){
+      this.captureChoices=null;
+      this.hooks.locateChoices(this.hooks.choiceOptions,!!this.state.hookChoices?.scriptGroup);
+    }
     if(message.type==='layout'&&message.clientWidth&&message.clientHeight)this.styleSync.resize(message.clientWidth,message.clientHeight); this.onEvent(message);if((typeof message.bound==='boolean'&&oldBound!==message.bound)||(typeof message.coverEnabled==='boolean'&&oldCover!==message.coverEnabled)){this.controller.modeChanged();this.controller.apply();} }
   // Anki: the game's own sound and picture. Lines are remembered with the time they arrived; a card's sentence is cut
   // from its line's start to the next line's start (or now) out of the bridge's in-memory recording of the game.
@@ -230,6 +237,15 @@ class GalNative {
       this.visualFlags={};this.visualPaused=false;this.visualPage=null;
       if(this.controller)this.controller.lastVisualLine=null;
       this.lastCaptureLine=null;boundary=m.bound===true;
+    }
+    if(m.bound===false||m.type==='bound')this.choicePanelVisible=false;
+    if(Object.hasOwn(m,'hookChoices')){
+      const visible=!!m.hookChoices?.items?.length;
+      if(visible!==!!this.choicePanelVisible){
+        this.choicePanelVisible=visible;
+        this.send({type:'choicePanel',visible});
+        if(!visible)this.captureChoices=null;
+      }
     }
     const flags=this.visualFlags||(this.visualFlags={});
     if(m.type==='readerInput'){

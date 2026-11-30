@@ -21,7 +21,7 @@
  function install(w){
   const d=w.document,b=w.__megulitChinese;if(!b||!d.body){if(d&&!install.waiting){install.waiting=true;d.addEventListener('DOMContentLoaded',()=>{install.waiting=false;install(w);},{once:true});}return;}
   if(b.choiceOverlay)return;
-  let layer=null,current=null,request=0,translations=[],key='';
+  let layer=null,current=null,request=0,translations=[],key='',layoutKey='';
   const send=m=>{try{w.__megulitTranslateRequest(JSON.stringify(m));}catch{}};
   const translationOn=()=>b.isEnabled?.()!==false&&b.isTranslationVisible?.()!==false;
   {const st=d.getElementById('megulit-choice-style')||d.createElement('style');st.id='megulit-choice-style';st.textContent=
@@ -51,7 +51,7 @@
    set('--mg-choice-cn-x',num(p.choiceCnX,0)+'px');set('--mg-choice-cn-y',num(p.choiceCnY,0)+'px');
    set('--mg-choice-ruby-scale',String(num(p.choiceRubyScale,100)/100));set('--mg-choice-ruby-font',p.choiceRubyFont&&(gameStyle?.japaneseFonts?.[p.choiceRubyFont]||(p.choiceRubyFont==='round'?'Meiryo,sans-serif':p.choiceRubyFont==='gothic'?'"MS Gothic",sans-serif':p.choiceRubyFont==='mincho'?'"MS Mincho",serif':''))||'');
    set('--mg-choice-ruby-x',num(p.choiceRubyX,0)+'px');set('--mg-choice-ruby-y',num(p.choiceRubyY,0)+'px');}
-  function clear(){d.body.classList.remove('megulit-choice-covers-line','megulit-choices-up');current=null;key='';translations=[];++request;layer?.remove();layer=null;w.__megulitHitRegionsRefresh?.();}
+  function clear(){d.body.classList.remove('megulit-choice-covers-line','megulit-choices-up');current=null;key='';layoutKey='';translations=[];++request;layer?.remove();layer=null;w.__megulitHitRegionsRefresh?.();}
   function translate(texts){if(translationOn())send({type:'choiceTranslations',request:++request,items:texts,options:b.options?.()||{}});}
   function coverLine(boxes){
    const win=d.querySelector('.sentence-window:not(.megulit-island-page)'),r=win?.getBoundingClientRect();
@@ -165,12 +165,16 @@
    for(const extra of nodes.slice(current.items.length))extra.remove();
    w.__megulitHitRegionsRefresh?.();
   }
-  function accept(value){
+  function accept(value,refresh=false){
    const geometryPending=value?.geometryPending===true;
    const buttonGeometry=value?.buttonGeometry===true;
    if(!Array.isArray(value?.items)||(!geometryPending&&!buttonGeometry&&!(value.sw>0&&value.sh>0))){clear();return;}
    const items=value.items.filter(i=>typeof i?.text==='string'&&i.text&&(buttonGeometry||geometryPending||i.x1>i.x0&&i.y1>i.y0)).slice(0,12);if(!items.length){clear();return;}
-   const nextKey=JSON.stringify([translationOn(),b.translationTarget?.(),...items.map(i=>i.text)]);current={items,geometryPending,buttonGeometry,sw:value.sw,sh:value.sh,unboxed:Number(value.unboxed)||0};
+   const nextKey=JSON.stringify([translationOn(),b.translationTarget?.(),...items.map(i=>i.text)]);
+   const next={items,geometryPending,buttonGeometry,sw:value.sw,sh:value.sh,unboxed:Number(value.unboxed)||0};
+   const geometry=JSON.stringify(next);
+   if(!refresh&&nextKey===key&&geometry===layoutKey)return;
+   layoutKey=geometry;current=next;
    if(nextKey!==key){key=nextKey;translations=[];translate(items.map(i=>i.text));}
    place();
   }
@@ -208,7 +212,7 @@
   w.addEventListener('resize',()=>{if(current)place();});
   /* a changed option setting (Alt+T 外观 → 选项, a work's saved settings) repaints the options that are up */
   for(const name of ['applyGalPreferences','restoreGalSettings','previewGalPosition']){const before=b[name];if(typeof before!=='function')continue;b[name]=function(...args){const out=before.apply(this,args);if(current)place();return out;};}
-  b.choiceOverlay={accept,clear,rubyHtml,refresh:()=>{if(current)accept(current);},active:()=>!!current};
+  b.choiceOverlay={accept,clear,rubyHtml,refresh:()=>{if(current)accept(current,true);},active:()=>!!current};
  }
  if(typeof module!=='undefined'&&module.exports)module.exports={rubyHtml,mapBox,install};
  if(root&&root.document)install(root);
