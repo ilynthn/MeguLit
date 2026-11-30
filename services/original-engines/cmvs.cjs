@@ -397,7 +397,8 @@ function cmvsScenes(dir){
  for(const file of kit.files(dir,{name:PS,subs:PS_SUBS,max:20000})){
   const name=path.basename(file);
   const key=name.toLowerCase(),archived=packedScenes.get(key);
-  existing.set(key,{name,read:()=>fs.readFileSync(file),archived});
+  const fileHook=path.basename(path.dirname(file)).toLowerCase()==='filehook';
+  existing.set(key,{name,read:()=>fs.readFileSync(file),archived,fileHook});
  }
  for(const name of existing.keys())cpz3.delete(name);
  return [...[...existing.values()].sort(bySceneName),...[...cpz3.values()].sort(bySceneName)];
@@ -433,7 +434,12 @@ function pairedOriginal(dir,withDisplay){
 const originalLines=dir=>pairedOriginal(dir,false).lines;
 const rustReader=require('./rust-reader.cjs');
 const semanticSources=(dir,root)=>[rustReader.executable(root),...engine.sources(dir)];
-function unpackScript(raw){return raw.toString('latin1',0,4)==='PSS0'?unpackPss0(raw):unpackPs2(raw);}
+function readSemanticScript(scene){
+ try {
+  const raw=scene.read();
+  return raw.toString('latin1',0,4)==='PSS0'?unpackPss0(raw):unpackPs2(raw);
+ } catch {return null;}
+}
 function semanticScenes(dir,root){
  return rustReader.extract(root,(work,output)=>{
   const input=path.join(work,'scripts.bin'),fd=fs.openSync(input,'w');
@@ -444,9 +450,11 @@ function semanticScenes(dir,root){
   }
   try {
    for(const scene of cmvsScenes(dir)){
-    const active=unpackScript(scene.read());
-    const chinese=active && kit.decoder(pushed(active)).encoding==='gbk';
-    const original=chinese?(scene.archived && unpackScript(scene.archived.read())):active;
+    const active=readSemanticScript(scene);
+    const strings=active && pushed(active);
+    const chinese=strings && kit.decoder(strings).encoding==='gbk';
+    const useArchive=chinese || (scene.fileHook && !strings?.length);
+    const original=useArchive?(scene.archived && readSemanticScript(scene.archived)):active;
     frame(Buffer.from(scene.name.toLowerCase()));
     frame(original || empty);
     frame(chinese?active:empty);

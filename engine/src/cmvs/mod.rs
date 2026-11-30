@@ -78,13 +78,15 @@ fn scene(name:&str, data:&[u8], codec:&'static Encoding) -> Option<Script> {
 // A FileHook replacement is paired only when it preserves the compiled positions and scenario IDs.
 fn pair(ja:&mut Script, zh:&Script) -> bool {
     if ja.lines.len()!=zh.lines.len() || ja.choices.len()!=zh.choices.len() {return false;}
+    if !ja.lines.iter().zip(&zh.lines).all(|(a,b)| a.id==b.id && a.kind==b.kind)
+        || !ja.choices.iter().zip(&zh.choices).all(|(a,b)| a.id==b.id && a.options.len()==b.options.len()) {
+        return false;
+    }
     for (a,b) in ja.lines.iter_mut().zip(&zh.lines) {
-        if a.id!=b.id || a.kind!=b.kind {return false;}
         if a.text!=b.text {a.langs.insert("zh-Hans".into(),b.text.clone());}
         if let Some(name)=&b.speaker {a.aliases.push(format!("{name}{}",b.text));}
     }
     for (a,b) in ja.choices.iter_mut().zip(&zh.choices) {
-        if a.id!=b.id || a.options.len()!=b.options.len() {return false;}
         for (left,right) in a.options.iter_mut().zip(&b.options) {
             if left.text!=right.text {left.langs.insert("zh-Hans".into(),right.text.clone());}
         }
@@ -98,10 +100,11 @@ pub fn parse(mut input:impl BufRead) -> Result<Vec<Script>,Box<dyn std::error::E
         let name=String::from_utf8(read(&mut input)?)?;
         let japanese=read(&mut input)?;
         let chinese=read(&mut input)?;
-        let Some(mut parsed)=scene(&name,&japanese,SHIFT_JIS) else {return Ok(Vec::new());};
+        let Some(mut parsed)=scene(&name,&japanese,SHIFT_JIS) else {continue;};
         if !chinese.is_empty() {
-            let Some(translation)=scene(&name,&chinese,GBK) else {return Ok(Vec::new());};
-            if !pair(&mut parsed,&translation) {return Ok(Vec::new());}
+            if let Some(translation)=scene(&name,&chinese,GBK) {
+                pair(&mut parsed,&translation);
+            }
         }
         if !parsed.lines.is_empty() || !parsed.choices.is_empty() {scripts.push(parsed);}
     }
@@ -137,7 +140,12 @@ mod tests {
         assert_eq!(japanese.lines[0].langs["zh-Hans"], "继续");
         assert_eq!(japanese.choices[0].options[0].langs["zh-Hans"], "继续");
         chinese.choices[0].id = "scene@216/choices".into();
-        assert!(!pair(&mut script("先へ"), &chinese));
+        let mut unpaired = script("先へ");
+        chinese.lines[0].speaker = Some("人物".into());
+        assert!(!pair(&mut unpaired, &chinese));
+        assert!(unpaired.lines[0].langs.is_empty());
+        assert!(unpaired.lines[0].aliases.is_empty());
+        assert!(unpaired.choices[0].options[0].langs.is_empty());
         chinese.lines[0].id = "scene#43@88".into();
         assert!(!pair(&mut script("先へ"), &chinese));
     }

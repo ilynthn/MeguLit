@@ -408,6 +408,22 @@ function legacyPrint(lines) {
 }
 const read = file => JSON.parse(fs.readFileSync(file, 'utf8'));
 
+test('CMVS keeps the Japanese scene when its FileHook translation is unaligned or unreadable', t => {
+  const shifted = zh.slice();
+  shifted[2] = '';
+  const {game} = makeGame(t, shifted);
+  const helperRoot = path.resolve(__dirname, '..');
+  function checkJapanese() {
+    const [scene] = cmvs.semanticScenes(game, helperRoot);
+    const rows = scene.records.filter(row => ['dialogue','narration'].includes(row.kind));
+    assert.deepEqual(rows.map(row => row.text), [ja[1] + '\t' + ja[1], ...ja.slice(2)]);
+    assert.ok(rows.every(row => !row.langs?.['zh-Hans']));
+  }
+  checkJapanese();
+  fs.writeFileSync(path.join(game,'FileHook','s1.ps3'), Buffer.alloc(0));
+  checkJapanese();
+});
+
 test('CMVS voice references in a CPZ and unknown calls leave existing runtime recordings playable', t => {
   const {root, game} = makeGame(t);
   const clip = Buffer.from('OggS test audio');
