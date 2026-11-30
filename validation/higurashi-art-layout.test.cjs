@@ -2,7 +2,6 @@
 'use strict';
 const test = require('node:test'), assert = require('node:assert/strict');
 const fs = require('node:fs'), os = require('node:os'), path = require('node:path');
-const {pathToFileURL} = require('node:url');
 const {startEdge} = require('./library-views-perf.cjs');
 const {presetArt} = require('../core/art-filter.cjs');
 const draw = require('../The Seed/unity/higurashi-hou-ch2-watanagashi/game.json').settings.draw;
@@ -14,13 +13,11 @@ test('the chapter-page reading layer fits the 1280 x 720 artwork', {skip:!edge},
  t.after(async()=>{await cdp.stop();fs.rmSync(dir,{recursive:true,force:true});});
  await cdp.send('Emulation.setDeviceMetricsOverride',{width:1280,height:720,deviceScaleFactor:1,mobile:false});
  const page = presetArt({type:'artText',source:'image',visible:true,id:1,image:'scenario_c_j.png'},draw);
- const file = path.join(dir,'reader.html');
- const module = fs.readFileSync(path.join(__dirname,'../web/reader/modules/art-text.js'),'utf8');
- fs.writeFileSync(file,`<meta charset="utf-8"><body class="megulit-ui-translation">
- <script>const prefs={furigana:true};window.__megulitChinese={galPreferences:()=>prefs};
- const page=${JSON.stringify(page)};page.translation=page.presetZh;</script>
- <script>${module}</script><script>__megulitChinese.artText(page)</script>`);
- await cdp.send('Page.navigate',{url:pathToFileURL(file).href});
+ await cdp.evaluate(`document.body.classList.add('megulit-ui-translation');
+  const prefs={furigana:true};window.__megulitChinese={galPreferences:()=>prefs};
+  const page=${JSON.stringify(page)};page.translation=page.presetZh;`);
+ await cdp.evaluate(fs.readFileSync(path.join(__dirname,'../web/reader/modules/art-text.js'),'utf8'));
+ await cdp.evaluate('__megulitChinese.artText(page)');
  const frame=()=>cdp.evaluate('new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)))');
  await frame();
  await t.test('tight readings stay between the printed bodies and headings keep their reading size',async()=>{
