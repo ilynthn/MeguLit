@@ -79,7 +79,7 @@ test('cover off keeps explicitly enabled in-game translation',()=>{
  r.hook.configure({...preferences,embedTranslation:true,translationBlur:false},{...state,coverEnabled:false});
  assert.deepEqual(r.switches(),[]);
  assert.equal(r.hook.route,'embed');
- assert.equal(r.hook.embedModeSent,true);
+ assert.deepEqual(r.sent.filter(m=>m.type==='embedMode'),[{type:'embedMode',mode:'translate'}]);
 });
 
 test('cover off stops and blocks the GDI hide probe',()=>{
