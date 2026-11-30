@@ -24,13 +24,15 @@ function interpret(name, sheet, cols, speakerOf, colors, clean) {
   for (let i=cols.hi+1; i<sheet.rows.length; i++) {
     const cells = sheet.rows[i], get = key => cells[header.indexOf(key)] || '';
     const pos = sheet.positions?.[i] ?? i, cmd = get('command').trim();
-    const raw = cells[cols.srcCol] || '', actor = get('arg1');
+    const raw = (cells[cols.srcCol] || '').replace(/<dash=(\d{1,3})>/gi, (_, n) => '―'.repeat(Number(n))), actor = get('arg1');
     if (!cells.some(Boolean)) continue;
     if (sheet.comments?.[i] || cmd.startsWith('//') || (cmd && raw.startsWith('//'))) {
       add(scene,pos,'comment',raw || cmd || cells.find(Boolean)); continue;
     }
+    const localized = clean(cells[cols.zhCol]).text;
+    const langs = localized ? {langs:{'zh-Hans':localized}} : {};
     if (cmd === 'Selection') {
-      pending.push(add(scene,pos,'choice',raw,{target:actor})); continue;
+      pending.push(add(scene,pos,'choice',raw,{target:actor,...langs})); continue;
     }
     addGroup(scene,after,pending); pending = [];
     if (cmd === 'LimeSelect') {
@@ -43,11 +45,10 @@ function interpret(name, sheet, cols, speakerOf, colors, clean) {
       const speaker = speakerOf(actor);
       if (speaker) add(scene,pos+'.name','speaker-name',speaker);
       const color = colors.get(actor) || colors.get(actor?'charDefault':'default');
-      const localized = clean(cells[cols.zhCol]).text;
       const line = add(scene,pos,speaker?'dialogue':'narration',raw,{
         ...(speaker && {speaker}), ...(color && {color}), ...(get('voice') && {voice:get('voice')}),
         ...(get('pagectrl') && {pageControl:get('pagectrl')}),
-        ...(localized && {langs:{'zh-Hans':localized}})
+        ...langs
       });
       after = line.index;
     } else {

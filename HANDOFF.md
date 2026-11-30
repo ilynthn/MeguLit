@@ -45,6 +45,7 @@
 
 | 谁 | 做什么 | issue | 分支 | 开始 | 状态 |
 |---|---|---|---|---|---|
+| Codex | 星空鉄道とシロの旅（星空列车与白的旅行）简体中文版静态适配 | #1200 | adapt/hoshizora-shiro | 12-01 | 宴 IL2CPP，待实机 |
 | Codex | Rust 宴剧本语义与阅读层行同步 | — | t3/utage-script-semantics | 11-30 | 在做 |
 | Codex | 无边框全屏切回游戏恢复阅读层 | — | fix/borderless-reader-return | 11-30 | 前台事件回放 |
 | Codex | Naninovel 选项按钮的注音、翻译与清除 | — | t3/naninovel-choice-hooks | 11-30 | 等 CI |

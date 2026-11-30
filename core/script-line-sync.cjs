@@ -34,7 +34,7 @@ class ScriptLineSync {
   }
   choiceGroup(options) {
     const keys = options.map(key);
-    const matches = this.groups.filter(g=>keys.some(Boolean) && keys.every(k=>g.options.some(o=>key(o.text)===k)));
+    const matches = this.groups.filter(g=>keys.some(Boolean) && keys.every(k=>g.options.some(o=>key(o.text)===k || Object.values(o.langs || {}).some(s=>key(s)===k))));
     return matches.find(g=>g.after===this.position) || (matches.length===1 ? matches[0] : null);
   }
 }
