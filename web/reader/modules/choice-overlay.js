@@ -208,7 +208,7 @@
   w.addEventListener('resize',()=>{if(current)place();});
   /* a changed option setting (Alt+T 外观 → 选项, a work's saved settings) repaints the options that are up */
   for(const name of ['applyGalPreferences','restoreGalSettings','previewGalPosition']){const before=b[name];if(typeof before!=='function')continue;b[name]=function(...args){const out=before.apply(this,args);if(current)place();return out;};}
-  b.choiceOverlay={accept,clear,refresh:()=>{if(current)accept(current);},active:()=>!!current};
+  b.choiceOverlay={accept,clear,rubyHtml,refresh:()=>{if(current)accept(current);},active:()=>!!current};
  }
  if(typeof module!=='undefined'&&module.exports)module.exports={rubyHtml,mapBox,install};
  if(root&&root.document)install(root);

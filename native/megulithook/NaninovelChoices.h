@@ -78,12 +78,15 @@ static void Observe(hook_context *ctx, HookParam *hp, TextBuffer *, uintptr_t *)
       }
       break;
     }
-    case Visibility:
-      if (api.assignable(panelClass, api.objectClass(self))) {
-        Geometry::Visible(self,(ctx->argof(2)&0xff)!=0);
-        Msg::Log(L"ToMe_NANICHOICE %ls\t%p", (ctx->argof(2) & 0xff) ? L"show" : L"hide", self);
-      }
+    case Visibility: {
+      void *klass = api.objectClass(self);
+      bool visible = (ctx->argof(2) & 0xff) != 0;
+      if (api.assignable(panelClass, klass)) {
+        Geometry::Visible(self,visible);
+        Msg::Log(L"ToMe_NANICHOICE %ls\t%p", visible ? L"show" : L"hide", self);
+      } else Msg::Log("ToMe_NANIUI %p\t%s.%s\t%d", self, api.space(klass), api.name(klass), visible);
       break;
+    }
     case Pick:
       self = Call(panelGetter, self);
       if (!self) return;

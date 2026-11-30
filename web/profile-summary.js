@@ -8,6 +8,7 @@ const layerNames = {
 };
 
 const settingNames = {
+ 'source.uiTextRoute':'只读界面文本来源',
  'source.inlineColors':'同步正文中的局部字色',
  'source.artemisQuoteSpans':'Artemis 跨片段引号台词合并',
  'source.autoSelectSkip':'不自动选为台词的文本流',
@@ -108,6 +109,7 @@ const settingNames = {
 };
 
 const enums = {
+ 'source.uiTextRoute':{naninovel:'Naninovel 引擎'},
  'placement.firstLineAnchor':{glyph:'字形位置',box:'文本框',page:'页面'},
  'hide.nameChannel':{stream:'单独的文本流',script:'剧本指令',font:'名牌用自己的字体单独绘制',inline:'写在台词行首'},
  'hide.nameBrackets':{'【】':'【名字】','［］':'［名字］'},
