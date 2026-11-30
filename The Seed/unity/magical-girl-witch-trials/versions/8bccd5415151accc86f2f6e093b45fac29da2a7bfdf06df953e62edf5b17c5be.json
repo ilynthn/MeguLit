@@ -14,9 +14,13 @@
     "namespace": "WitchTrials.Views",
     "uiBody": [
      "DebateTextPrinterPanel.SetText",
-     "DebateTextPrinterPanel.AddText",
-     "WitchBookItemDescription.SetText"
-    ]
+     "DebateTextPrinterPanel.AddText"
+    ],
+    "title": "WitchBookItemSubjectLabel.SetText",
+    "description": "WitchBookItemDescription.SetText",
+    "titleSites": ["376732","3787d0","379ea0"],
+    "descriptionSites": ["3707b7","378851"],
+    "detailSites": ["379f1f"]
    }
   }
  },
@@ -29,5 +33,5 @@
   "head": "0d3559a0b67fb8674d9dc7a7ddc1c741b9238d5121480b3a0750bad8af3fa865",
   "pe": "6000.0.48.3365@68092769"
  },
- "rev": 2
+ "rev": 3
 }

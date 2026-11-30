@@ -38,7 +38,17 @@ public sealed class PageLocator : IDisposable {
  string PreviousText; bool PreviousNvl; long Line; int AdvRun, Skipped;
  OcrEngine Engine; bool EngineTried;
 
- public PageLocator(Action<object> emit) { Emit = emit; }
+ readonly string MenuSlot;
+ readonly Dictionary<string,PageLocator> MenuFields = new Dictionary<string,PageLocator>();
+ public PageLocator(Action<object> emit, string menuSlot = null) { Emit = emit; MenuSlot = menuSlot; }
+
+ // Each visible field follows its own rows, independent of dialogue and the other fields.
+ public void RequestMenu(IntPtr target, string slot, string text) {
+  if (slot != "title" && slot != "description" && slot != "detail") return;
+  PageLocator field;
+  if (!MenuFields.TryGetValue(slot, out field)) MenuFields[slot] = field = new PageLocator(Emit, slot);
+  field.Request(target, text, true);
+ }
 
  /* 2026-11-12 (user: art text, opening titles and credits, must be readable too, with MeguLit drawing over it): art=true
     locates a line that is not in the text window. The game keeps drawing it; MeguLit lays an invisible, selectable copy
@@ -123,7 +133,7 @@ public sealed class PageLocator : IDisposable {
   lock (Gate) ArtActive = text;
   ArtEmit(serial, text, found, rows, w, h, true);
   int misses = 0;
-  for (int i = 0; i < 43 && !Stale(serial); i++) {
+  for (int i = 0; (MenuSlot != null || i < 43) && !Stale(serial); i++) {
    Thread.Sleep(700);
    if (Stale(serial)) break;
    List<Row> again; int w2, h2;
@@ -138,7 +148,8 @@ public sealed class PageLocator : IDisposable {
  void ArtEmit(int id, string text, Found f, List<Row> rows, int w, int h, bool visible) {
   var parts = new List<object>();
   if (f != null) for (int i = f.First; i <= f.Last; i++) { var b = rows[i].Box; string t = i - f.First < f.Parts.Count ? f.Parts[i - f.First] : rows[i].Text; parts.Add(new { text = t, x = b.Left, y = b.Top, w = b.Width, h = b.Height }); }
-  Emit(new { type = "artText", id = id, text = text, visible = visible, rows = parts, sw = w, sh = h, at = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() });
+  if (MenuSlot != null) Emit(new { type = "artText", id = "menu:" + MenuSlot + ":" + id, source = "engine", role = "menu", text, visible, rows = parts, sw = w, sh = h });
+  else Emit(new { type = "artText", id = id, text = text, visible = visible, rows = parts, sw = w, sh = h, at = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() });
  }
 
  // ---- art scan: the OCR read path (2026-11-12) ----------------------------------------------------------------------
@@ -856,5 +867,5 @@ public sealed class PageLocator : IDisposable {
   return "0";
  }
 
- public void Dispose() { Disposed = true; ScanOn = false; Wake.Set(); }
+ public void Dispose() { Disposed = true; ScanOn = false; Wake.Set(); foreach (var field in MenuFields.Values) field.Dispose(); }
 }

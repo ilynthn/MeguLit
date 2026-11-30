@@ -5,23 +5,43 @@ const {garbledSource}=require('./text-sanity.cjs');
 const segment=/^[A-Za-z_][A-Za-z0-9_.-]{0,39}$/;
 const method=/^([A-Za-z_][A-Za-z0-9_]*)\.([A-Za-z_][A-Za-z0-9_]*)$/;
 
-function codes(profile){
- const table=profile?.draw?.engineTable;
- if(profile?.engine!=='unity'||table?.engine!=='naninovel'||!Array.isArray(table.uiBody)||
-    !segment.test(table.assembly||'')||!segment.test(table.namespace||''))return [];
- return [...new Set(table.uiBody.slice(0,8).flatMap(entry=>{
-  const match=typeof entry==='string'&&entry.length<=40&&method.exec(entry);
-  return match?['HMF2@'+table.assembly+':'+table.namespace+':'+match[1]+':'+match[2]+':1:JIT:UNITY']:[];
- }))];
+const tmp='HMF2@Unity.TextMeshPro:TMPro:TMP_Text:SetText:1:JIT:UNITY';
+function sources(profile){
+ const table=profile?.draw?.engineTable, methods=new Map(), callers=new Map();
+ if(profile?.engine==='unity'&&table?.engine==='naninovel'&&segment.test(table.assembly||'')&&segment.test(table.namespace||'')){
+  function add(entry,slot){
+   const match=typeof entry==='string'&&entry.length<=40&&method.exec(entry);
+   if(match)methods.set('HMF2@'+table.assembly+':'+table.namespace+':'+match[1]+':'+match[2]+':1:JIT:UNITY',slot);
+  }
+  if(Array.isArray(table.uiBody))for(const entry of table.uiBody)add(entry,'dialogue');
+  for(const slot of ['title','description','detail']){
+   add(table[slot],slot);
+   const sites=table[slot+'Sites'];
+   if(Array.isArray(sites))for(const rva of sites)if(typeof rva==='string'&&/^[a-f0-9]{1,8}$/.test(rva))callers.set(rva,slot);
+  }
+ }
+ return {methods,callers};
+}
+function bridgeSettings(profile){
+ const {methods,callers}=sources(profile),codes=[...methods.keys()];
+ if(callers.size)codes.push(tmp);
+ const settings={};
+ if(codes.length)settings.naninovelUi=codes;
+ if(callers.size)settings.naninovelMenuSites=[...callers.keys()];
+ return settings;
 }
 
 function receive(hooks,m){
  if(hooks.windowState?.bound!==true||hooks.wanted===false||hooks.streamProbe||
-    hooks.skipKey||!codes(hooks.profile).includes(m.code)||typeof m.text!=='string'||m.text.length>4000)return;
+    hooks.skipKey||typeof m.text!=='string'||m.text.length>4000)return;
+ const {methods,callers}=sources(hooks.profile);
+ const slot=m.code===tmp?callers.get(m.ctx):methods.get(m.code);
+ if(!slot)return;
  const {cleanSource}=require('./hook-native.cjs');
  const text=cleanSource(hooks.stripHookAnnotations(m.text),'',m.code).trim();
  if(!/[ぁ-ヺ㐀-鿿]/u.test(text)||garbledSource(text,{controls:false}))return;
+ if(slot!=='dialogue'){hooks.locateMenu(slot,text);return;}
  hooks.trace('naninovel ui body chars='+text.length);
  hooks.emitSource(text,'naninovel-ui','naninovel-ui');
 }
-module.exports={codes,receive};
+module.exports={bridgeSettings,receive};

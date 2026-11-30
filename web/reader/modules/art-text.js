@@ -16,6 +16,7 @@
 .megulit-art-item.is-shown{opacity:1}
 .megulit-art .megulit-art-row{position:absolute;white-space:pre;line-height:1;pointer-events:none;margin:0;padding:0;font-family:var(--megulit-gal-jp-font,"MS Mincho",serif)}
 .megulit-art .megulit-art-row,.megulit-art .megulit-art-row *{color:transparent!important;text-shadow:none!important;-webkit-text-stroke:0!important;filter:none!important;background:none!important}
+.megulit-art .megulit-art-row ruby rt{color:var(--megulit-gal-color,#fffaf2)!important;-webkit-text-fill-color:currentColor!important;text-shadow:var(--megulit-gal-shadow,0 0 2px #000)!important;font-size:.5em}
 .megulit-art .megulit-art-row ::selection,.megulit-art .megulit-art-row::selection{color:transparent;background:rgba(255,214,120,.35)}
 .megulit-art-cn{position:absolute;white-space:pre-wrap;text-align:center;pointer-events:none;font-family:var(--megulit-gal-cn-font,"Microsoft YaHei",sans-serif);color:#fff;text-shadow:0 0 3px rgba(0,0,0,.9),0 0 8px rgba(0,0,0,.6);line-height:1.35}
 .megulit-art-cn.is-late{animation:megulit-art-late .45s ease}@keyframes megulit-art-late{from{opacity:0}}
@@ -44,6 +45,11 @@
       Inline !important on each glyph keeps the copy invisible whatever the synced style says. */
    for(const ch of [...r.text]){const s=document.createElement('span');s.className='char-token';s.textContent=ch;for(const [p,v] of HIDE)s.style.setProperty(p,v,'important');row.append(s);}
    for(const [p,v] of HIDE)row.style.setProperty(p,v,'important');
+   if(m.source==='engine'&&m.role==='menu'&&b.rubyAnnotations){
+    Promise.resolve(b.rubyAnnotations(r.text)).then(notes=>{
+     if(notes?.length&&row.isConnected)row.innerHTML=b.choiceOverlay.rubyHtml(r.text,notes);
+    });
+   }
    item.append(row);
    /* the invisible copy spans the width the game drew the row at */
    requestAnimationFrame(()=>{const want=r.w*g.k,have=row.getBoundingClientRect().width;if(want>0&&have>0)row.style.letterSpacing=((want-have)/Math.max(1,[...r.text].length))+'px';});
