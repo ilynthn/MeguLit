@@ -7,7 +7,7 @@
  "mode": "hide",
  "settings": {
   "source": {
-   "keepStream": [],
+   "keepStream": ["^MeguLitHigurashi$"],
    "stripCodes": [],
    "embedGlyphPieces": [],
    "firstGlyphSiblings": false,

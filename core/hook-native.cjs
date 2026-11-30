@@ -1491,7 +1491,17 @@ class HookNative{
  confirmReplacement(){if(this.enabled&&this.state.receivedText){this.verified=true;this.notify({replacementState:'user-verified'});}}
  /* E610 a selected stream of a Unity hook (Mono JIT or IL2CPP): its text is drawn from Unity's own atlases, never with GDI glyphs, so no glyph positions or glyph blanking exist for it */
  gdilessSelected(sel){const t=sel||(this.state?.hookThreads||[]).find(x=>x.selected)||(this.state?.hookThreads||[]).find(x=>this.selectedId&&x.id===this.selectedId);return t?.name==='MeguLitHigurashi'||/:JIT:UNITY$|IL2CPP/i.test(String(t?.code||''));}
- select(id,manual){this.verified=false;if(manual)this.manualThread=id;if(this.process&&typeof id==='string'&&this.state.hookThreads.some(t=>t.id===id)){this.trace('select id='+id+' replace='+this.enabled);this.selectedId=id;this.send({type:'select',id,replace:this.enabled,...(manual?{manual:true}:{})});}else{this.trace('select rejected id='+String(id));this.notify({hookMessage:'文本流尚未就绪，请重新扫描后选择'});}}
+ select(id,manual){
+  const threads=this.state.hookThreads,selected=threads.find(t=>t.selected);
+  if(!manual&&selected&&selected.id!==id&&this.profile?.source?.keepStream?.some(pattern=>new RegExp(pattern,'u').test(selected.name))){
+   this.preferredThread=null;
+   return;
+  }
+  this.verified=false;if(manual)this.manualThread=id;
+  if(this.process&&typeof id==='string'&&threads.some(t=>t.id===id)){
+   this.trace('select id='+id+' replace='+this.enabled);this.selectedId=id;this.send({type:'select',id,replace:this.enabled,...(manual?{manual:true}:{})});
+  }else{this.trace('select rejected id='+String(id));this.notify({hookMessage:'文本流尚未就绪，请重新扫描后选择'});}
+ }
  rescan(){this.send({type:'rescan'});}
  reprobeText(){
   if(this.disposed||!this.target||this.windowState?.bound!==true)return this.finishStreamProbe('unbound');
