@@ -18,21 +18,31 @@ const edge = [process.env.MEGULIT_EDGE, 'C:/Program Files (x86)/Microsoft/Edge/A
 const python = [['python', '-I'], ['py', '-3', '-I']].find(([command, ...args]) =>
   spawnSync(command, [...args, '-c', 'import sys; sys.exit(sys.version_info[0] != 3)'], {windowsHide: true}).status === 0);
 
-// The combined build captured these captions as one source line, with no draw records
-// for the menu. Replay the two game buttons at their separate rows in the render tree.
-const captions = '大丈夫そうです。やります。\nちょっと怖いのでやめときます！！！'.split('\n');
-const translations = ['我觉得没问题，我要玩。', '有点害怕，我还是算了！！！'];
-const menu = captions.map((text, i) => [text, i === 0 ? 460 : 400, 223 + i * 70]);
+// The combined build captured each menu as one newline-joined source. The name
+// screen also wraps the second caption across two glyph rows inside its button.
+const menus = [
+  {name: 'opening menu', items: [
+    {caption: '大丈夫そうです。やります。', x: 460, y: 223, translation: '我觉得没问题，我要玩。'},
+    {caption: 'ちょっと怖いのでやめときます！！！', x: 400, y: 293, translation: '有点害怕，我还是算了！！！'},
+  ]},
+  {name: 'protagonist name menu with parentheses and a wrapped label', items: [
+    {caption: 'とおる(ボイスでの呼名あり)', x: 464, y: 205, translation: '彻（配音会叫出名字）'},
+    {
+      caption: '入力する(ボイスでの呼名の際、車が通過します)',
+      rows: ['入力する(ボイスでの呼名', 'の際、車が通過します)'],
+      x: 480, y: 275, translation: '输入名字（配音叫名字时会有车辆经过）',
+    },
+  ]},
+];
 
-test("Ren'Py opening menu shows each translation beside its own button and removes both after selection", {
-  skip: (!python || !edge) && 'requires Python 3 and headless Edge',
-  timeout: 90000,
-}, async () => {
+async function replayMenu(menu) {
   const dir = fs.mkdtempSync(path.join(process.env.MEGULIT_TEST_TMP || os.tmpdir(), 'megulit-renpy-choice-'));
   const env = {TEMP: dir, TMP: dir, TMPDIR: dir, MEGULIT_WORK: dir, MEGULIT_ROOT: dir};
   const saved = Object.fromEntries(Object.keys(env).map(key => [key, process.env[key]]));
   Object.assign(process.env, env);
   const events = [];
+  const requests = [];
+  const translations = new Map(menu.map(({caption, translation}) => [caption, translation]));
   const reader = Object.assign(Object.create(Reader.prototype), {
     active: () => true,
     emit: (_, message) => events.push(message),
@@ -41,7 +51,10 @@ test("Ren'Py opening menu shows each translation beside its own button and remov
     zeroLatencyEnabled: () => false,
     baseOptions: () => ({}),
     embedCached: () => {},
-    chainTranslate: async text => ({text: translations[captions.indexOf(text)] || ''}),
+    chainTranslate: async text => {
+      requests.push(text);
+      return {text: translations.get(text) || ''};
+    },
   });
   const hooks = new HookNative({native: dir, hook: dir, logs: dir}, message => {
     if (message.type === 'hookDrawUi') reader.event(message);
@@ -53,7 +66,7 @@ test("Ren'Py opening menu shows each translation beside its own button and remov
     const fixture = path.join(dir, 'menu.json');
     const control = krkrControlPath(process.pid);
     assert.equal(hooks.engineDraw, undefined, 'standard menus need no opt-in draw control');
-    fs.writeFileSync(fixture, JSON.stringify(menu));
+    fs.writeFileSync(fixture, JSON.stringify(menu.map(({caption, rows, x, y}) => ({caption, rows, x, y}))));
     const [command, ...args] = python;
     const result = spawnSync(command, [...args, path.join(root, 'native/renpytext/selftest/host.py'), '--replay-menu',
       path.join(root, 'native/MeguLitRenpy.py'), control, fixture], {
@@ -73,8 +86,13 @@ test("Ren'Py opening menu shows each translation beside its own button and remov
     const visible = await browser.evaluate(`new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(() =>
       resolve([...document.querySelectorAll('.megulit-art-item.is-shown .megulit-art-cn')].map(node =>
         [node.textContent, node.getBoundingClientRect().top, getComputedStyle(node).pointerEvents])))))`);
-    assert.deepEqual(visible.map(item => item[0]), translations, 'each option has its own visible translation');
-    assert.ok(visible[0][1] < menu[1][2] && visible[1][1] > menu[1][2], 'each translation stays beside its own row');
+    assert.deepEqual(visible.map(item => item[0]), menu.map(item => item.translation), 'each option has its own visible translation');
+    assert.deepEqual(requests, menu.map(item => item.caption), 'the translator gets the full caption of each button');
+    assert.ok(visible[0][1] < menu[1].y, 'the first translation stays above the second button');
+    for (const [i, [, top]] of visible.entries()) {
+      const {y, rows} = menu[i];
+      assert.ok(top > y + 35 * (rows?.length || 1), 'the translation goes below all of its caption rows');
+    }
     assert.ok(visible.every(item => item[2] === 'none'), 'translations leave game buttons clickable');
 
     for (const record of records.filter(line => line.endsWith('text='))) hooks.charRects(record);
@@ -94,4 +112,11 @@ test("Ren'Py opening menu shows each translation beside its own button and remov
       }
     }
   }
-});
+}
+
+for (const {name, items} of menus) {
+  test(`Ren'Py ${name} shows separate button translations and removes them after selection`, {
+    skip: (!python || !edge) && 'requires Python 3 and headless Edge',
+    timeout: 90000,
+  }, () => replayMenu(items));
+}

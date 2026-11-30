@@ -288,10 +288,11 @@ def replay_menu(script, ctl, fixture):
         menu = json.load(f)
     root = Render()
     window = root.blit(Render(), (0, 0))
-    for label, x, y in menu:
-        window.blit(Render(Text(label, 26, [label])), (x, y))
+    for item in menu:
+        caption = item['caption']
+        window.blit(Render(Text(caption, 26, item.get('rows', [caption]))), (item['x'], item['y']))
     state['tree'] = root
-    assert store.menu([(label, i) for i, (label, _, _) in enumerate(menu)]) == 0
+    assert store.menu([(item['caption'], i) for i, item in enumerate(menu)]) == 0
     sys.stdout.buffer.write(json.dumps(out).encode('utf-8'))
     return 0
 
