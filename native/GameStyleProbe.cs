@@ -201,16 +201,77 @@ public static class GameStyleProbe{
    }
    if(scanUi){if(!GameCapture.Into(target,full,3,false))throw new Exception("capture deferred");return Measure(full,region,"",width,height,false,true);}
    /* 2026-11-19 captureMode "window": the game window alone, no screen fallback, so MeguLit hides nothing for it (calibration: the Alt+T menu and the subtitle blinked on every sample) */string captureMode=Convert.ToString(d.ContainsKey("captureMode")?d["captureMode"]:null);if(captureMode=="window"){if(!GameCapture.Into(target,full,3,false))throw new Exception("capture deferred");}else if(!(captureMode=="visible-client"&&GameCapture.ScreenInto(target,full))&&!GameCapture.Into(target,full,3,true))throw new Exception("capture deferred");
-   return Measure(full,region,source,width,height,true);
+   return Measure(full,region,source,width,height,true,false,d.ContainsKey("manual")&&true.Equals(d["manual"]),Convert.ToString(d.ContainsKey("inkColor")?d["inkColor"]:null));
   }
  }
- static object Measure(Bitmap full,Rectangle region,string source,int width,int height,bool diagnostics,bool scanUi=false){
-   double scale=Math.Min(1,1600.0/region.Width);
-   using(var image=RegionImage(full,region,scale)){
+ static OcrResult Recognize(Bitmap image){
     using(var memory=new MemoryStream())using(var random=new InMemoryRandomAccessStream()){
      image.Save(memory,ImageFormat.Png);using(var writer=new DataWriter(random.GetOutputStreamAt(0))){writer.WriteBytes(memory.ToArray());Await<uint>(writer.StoreAsync());Await<bool>(writer.FlushAsync());writer.DetachStream();}random.Seek(0);
      var decoder=Await<BitmapDecoder>(BitmapDecoder.CreateAsync(random));using(var bitmap=Await<SoftwareBitmap>(decoder.GetSoftwareBitmapAsync(BitmapPixelFormat.Bgra8,BitmapAlphaMode.Premultiplied))){
-      if(Engine==null)Engine=OcrEngine.TryCreateFromLanguage(new Language("ja"));if(Engine==null)throw new Exception("Japanese OCR unavailable");var result=Await<OcrResult>(Engine.RecognizeAsync(bitmap));
+      if(Engine==null)Engine=OcrEngine.TryCreateFromLanguage(new Language("ja"));if(Engine==null)throw new Exception("Japanese OCR unavailable");return Await<OcrResult>(Engine.RecognizeAsync(bitmap));
+     }
+    }
+ }
+ // Extract the drawn colour on the original pixels, before OCR downscaling mixes the outline into the fill.
+ static Bitmap ColorMask(Bitmap input,Rectangle region,string hint){
+  using(var crop=input.Clone(region,PixelFormat.Format32bppRgb)){
+   int w=crop.Width,h=crop.Height;
+   var bounds=new Rectangle(0,0,w,h);
+   var data=crop.LockBits(bounds,ImageLockMode.ReadOnly,PixelFormat.Format32bppRgb);
+   var pixels=new byte[w*h*4];
+   try{Marshal.Copy(data.Scan0,pixels,0,pixels.Length);}finally{crop.UnlockBits(data);}
+   int rgb;
+   if(hint==null||hint.Length!=7||hint[0]!='#'||!Int32.TryParse(hint.Substring(1),System.Globalization.NumberStyles.HexNumber,null,out rgb)){
+    // A crisp, coloured fill repeatedly touches a pale outline. Select the most frequent solid fill along those edges.
+    var counts=new Dictionary<int,int>();int bestCount=0;rgb=0;
+    for(int y=2;y<h-2;y++)for(int x=2;x<w-2;x++){
+     int i=(y*w+x)*4,blue=pixels[i],green=pixels[i+1],red=pixels[i+2];
+     if(Math.Max(red,Math.Max(green,blue))-Math.Min(red,Math.Min(green,blue))<70)continue;
+     if(!White(pixels,i-8)&&!White(pixels,i+8)&&!White(pixels,i-8*w)&&!White(pixels,i+8*w))continue;
+     int key=(red<<16)|(green<<8)|blue,count;counts.TryGetValue(key,out count);counts[key]=++count;
+     if(count>bestCount){bestCount=count;rgb=key;}
+    }
+    if(bestCount<32)return null;
+   }
+   int R=(rgb>>16)&255,G=(rgb>>8)&255,B=rgb&255;
+   for(int i=0;i<pixels.Length;i+=4){
+    byte level=(byte)(Math.Max(Math.Abs(R-pixels[i+2]),Math.Max(Math.Abs(G-pixels[i+1]),Math.Abs(B-pixels[i])))<=55?0:255);
+    pixels[i]=pixels[i+1]=pixels[i+2]=level;
+   }
+   var mask=OpaqueBitmap(w,h);var bits=mask.LockBits(bounds,ImageLockMode.WriteOnly,PixelFormat.Format32bppRgb);
+   try{Marshal.Copy(pixels,0,bits.Scan0,pixels.Length);}finally{mask.UnlockBits(bits);}
+   return mask;
+  }
+ }
+ static bool White(byte[] px,int i){return px[i]>233&&px[i+1]>233&&px[i+2]>233;}
+ static List<List<Word>> OcrRows(OcrResult result,bool join){
+  var rows=new List<List<Word>>();
+  foreach(var line in result.Lines){
+   var words=new List<Word>();
+   foreach(var w in line.Words){var r=w.BoundingRect;words.Add(new Word{Text=w.Text,Box=Rectangle.FromLTRB((int)Math.Floor(r.X),(int)Math.Floor(r.Y),(int)Math.Ceiling(r.X+r.Width),(int)Math.Ceiling(r.Y+r.Height))});}
+   if(words.Count==0)continue;
+   double tall=Median(words.Select(w=>(double)w.Box.Height));
+   words=words.Where(w=>w.Box.Height>=tall*.6).ToList();
+   // Windows OCR splits a single coloured sentence at wide spaces and ellipses.
+   // Join neighbours on the same baseline before matching the complete hook text.
+   if(join&&rows.Count>0){
+    var previous=rows[rows.Count-1];var left=previous[previous.Count-1].Box;var right=words[0].Box;
+    int gap=right.Left-left.Right;
+    if(gap>=0&&gap<=3*tall&&Math.Abs(left.Bottom-right.Bottom)<=tall*.5){previous.AddRange(words);continue;}
+   }
+   rows.Add(words);
+  }
+  return rows;
+ }
+ static object Measure(Bitmap full,Rectangle region,string source,int width,int height,bool diagnostics,bool scanUi=false,bool manual=false,string hint=null){
+   double scale=Math.Min(1,1600.0/region.Width);
+   using(var image=RegionImage(full,region,scale)){
+    OcrResult result=null;
+    if(manual)using(var mask=ColorMask(full,region,hint)){
+     if(mask!=null)using(var scaled=RegionImage(mask,new Rectangle(0,0,mask.Width,mask.Height),scale)){result=Recognize(scaled);}
+    }
+    bool segmented=result!=null;
+    if(result==null)result=Recognize(image);
       if(scanUi){
        var items=new List<object>();
        foreach(var line in result.Lines.Take(50)){
@@ -225,13 +286,20 @@ public static class GameStyleProbe{
       // Furigana that OCR folds into a line (half-height words) is dropped before matching: the extra kana pushed
       // lines of games with ruby (manosaba) below the threshold although the text was plainly visible, and the row box
       // now starts at the glyphs instead of the ruby. Long lines get a slightly lower bar for stylised fonts.
-      foreach(var line in result.Lines){var all=new List<Word>();foreach(var w in line.Words){var r=w.BoundingRect;all.Add(new Word{Text=w.Text,Box=Rectangle.FromLTRB((int)Math.Floor(r.X),(int)Math.Floor(r.Y),(int)Math.Ceiling(r.X+r.Width),(int)Math.Ceiling(r.Y+r.Height))});}
-       if(all.Count==0)continue;double tall=Median(all.Select(w=>(double)w.Box.Height));var main=all.Where(w=>w.Box.Height>=tall*.6).ToList();string text=String.Concat(main.Select(w=>w.Text));
-       double score=Match(text,source);bestMatch=Math.Max(bestMatch,score);if(score<.78&&!(score>=.62&&Normalize(text).Length>=8))continue;
-       Rectangle row=Rectangle.Empty;foreach(var w in main){words.Add(w);row=row.IsEmpty?w.Box:Rectangle.Union(row,w.Box);}if(!row.IsEmpty){rows.Add(row);confidence=Math.Max(confidence,score);}}
+      var ocrRows=new List<string>();
+      for(;;){
+       if(manual)ocrRows.AddRange(result.Lines.Take(32).Select(l=>(segmented?"color ":"raw ")+String.Concat(l.Text.Take(140))));
+       foreach(var main in OcrRows(result,segmented)){
+        string text=String.Concat(main.Select(w=>w.Text));
+        double score=Match(text,source);bestMatch=Math.Max(bestMatch,score);if(score<.78&&!(score>=.62&&Normalize(text).Length>=8))continue;
+        Rectangle row=Rectangle.Empty;foreach(var w in main){words.Add(w);row=row.IsEmpty?w.Box:Rectangle.Union(row,w.Box);}rows.Add(row);confidence=Math.Max(confidence,score);
+       }
+       if(words.Count>0||!segmented)break;
+       segmented=false;result=Recognize(image);
+      }
       // Diagnostics, off by default: with logs\style-probe.on a failed match keeps the picture OCR saw (no text is logged).
       if(words.Count==0&&diagnostics){try{string logs=Path.GetFullPath(Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"..","logs"));if(File.Exists(Path.Combine(logs,"style-probe.on")))image.Save(Path.Combine(logs,"style-probe.png"),ImageFormat.Png);}catch{}}
-      if(words.Count==0)return new{valid=false,reason="original-not-visible-or-unmatched; ocrLines="+result.Lines.Count+" chars="+result.Lines.Sum(l=>Normalize(l.Text).Length)+" bestMatch="+bestMatch.ToString("F3",System.Globalization.CultureInfo.InvariantCulture),width=width,height=height};
+      if(words.Count==0)return new{valid=false,ocrRows=ocrRows,reason="original-not-visible-or-unmatched; ocrLines="+result.Lines.Count+" chars="+result.Lines.Sum(l=>Normalize(l.Text).Length)+" bestMatch="+bestMatch.ToString("F3",System.Globalization.CultureInfo.InvariantCulture),width=width,height=height};
       double inkHeight=Median(words.Where(w=>Normalize(w.Text).Length>0).Select(w=>(double)w.Box.Height))/scale;
       // Ink bounds are measured, not a claimed font-family or em-size identification.
       var advances=words.Where(w=>w.Text.Count(ch=>ch>=0x3040&&ch<=0x9fff)>=2).Select(w=>w.Box.Width/(double)w.Text.Length/scale).ToArray();
@@ -248,14 +316,12 @@ public static class GameStyleProbe{
       style["height"]=bounds.Height/scale*100/height;
       style["japaneseSize"]=em*1280/width;style["paddingX"]=0;style["paddingY"]=0;style["autoScale"]=true;
       if(color!=null){style["textColor"]=color;if(edgeColor!=null)style["textEdgeColor"]=edgeColor;if(backColor!=null)style["textBackColor"]=backColor;style["textGradient"]=gradientTop!=null;if(gradientTop!=null){style["textGradientTop"]=gradientTop;style["textGradientBottom"]=gradientBottom;}}if(advance>0)style["japaneseSpacingPx"]=(advance-em)*1280/width;if(steps.Count>0)style["lineHeight"]=Median(steps)/em;
-      return new{valid=true,method="visual-measurement",estimated=true,confidence=confidence,width=width,height=height,rows=rows.Count,inkHeight=inkHeight,advance=advance,lineStep=steps.Count>0?Median(steps):0,wrapWidth=wrap,inkLeft=region.Left+bounds.Left/scale,inkTop=region.Top+bounds.Top/scale,inkBottom=region.Top+bounds.Bottom/scale,style=style,unsupported=new[]{"fontFamily","exactEmSize","nonVerticalOrMultiStopGradient","perCharacterColor","outline","weight"}};
-     }
-    }
+      return new{valid=true,ocrRows=ocrRows,method="visual-measurement",estimated=true,confidence=confidence,width=width,height=height,rows=rows.Count,inkHeight=inkHeight,advance=advance,lineStep=steps.Count>0?Median(steps):0,wrapWidth=wrap,inkLeft=region.Left+bounds.Left/scale,inkTop=region.Top+bounds.Top/scale,inkBottom=region.Top+bounds.Bottom/scale,style=style,unsupported=new[]{"fontFamily","exactEmSize","nonVerticalOrMultiStopGradient","perCharacterColor","outline","weight"}};
    }
  }
  static object MeasureFile(string file,string source,bool scanUi=false){using(var loaded=new Bitmap(file))using(var image=OpaqueBitmap(loaded.Width,loaded.Height)){
   using(var g=Graphics.FromImage(image))g.DrawImageUnscaled(loaded,0,0);
-  return Measure(image,new Rectangle(0,0,image.Width,image.Height),source,image.Width,image.Height,false,scanUi);
+  return Measure(image,new Rectangle(0,0,image.Width,image.Height),source,image.Width,image.Height,false,scanUi,!scanUi);
  }}
 
  static double styleNumber(Dictionary<string,object>d,string key){return Convert.ToDouble(d[key]);}
