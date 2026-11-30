@@ -87,4 +87,24 @@ test('Naninovel choice panel sends both captions to the reader for ruby and tran
  await render();
  assert.equal(await browser.evaluate('document.querySelectorAll(".megulit-choice-layer").length'), 0);
  assert.equal(hooks.state.hookChoices, null);
+ panel('add','a',texts[0]);
+ panel('add','b',texts[1]);
+ await tick();
+ await t.test('a buffered dialogue line leaves the panel and its locator active', () => {
+  const pending = hooks.state.hookChoices;
+  const timer = hooks.choiceTimer;
+  hooks.emitSource('まだ選んでいないよ。', 'live');
+  assert.equal(hooks.state.hookSource, 'まだ選んでいないよ。');
+  assert.equal(hooks.state.hookChoices, pending);
+  assert.equal(hooks.choiceTimer, timer);
+ });
+ await t.test('an entire group can be positioned with captions through 320 characters', async () => {
+  for (const length of [121,320]) {
+   const caption = '次の行動を選ぶ'.repeat(46).slice(0,length);
+   panel('add','a',caption);
+   await tick();
+   hooks.choiceBoxes({status:'ok',sw:1280,sh:720,items:[caption,texts[1]].map((text,i)=>({text,x0:300,x1:900,y0:200+i*90,y1:245+i*90}))});
+   assert.deepEqual(hooks.state.hookChoices.items.map(i=>[i.text,i.y0]), [[caption,200],[texts[1],290]]);
+  }
+ });
 });

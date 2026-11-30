@@ -36,7 +36,7 @@ function choice(hooks,panels,m){
   panel={visible:true,buttons:new Map()};panels.set(m.panel,panel);
  }
  if(m.event==='add'){
-  if(typeof m.id!=='string'||!m.id||typeof m.text!=='string'||m.text.length>400)return;
+  if(typeof m.id!=='string'||!m.id||typeof m.text!=='string'||m.text.length>320)return;
   const text=require('./hook-native.cjs').cleanSource(m.text,'',':JIT:UNITY').trim();
   if(!text||(!panel.buttons.has(m.id)&&panel.buttons.size>=64))return;
   panel.buttons.set(m.id,text);
