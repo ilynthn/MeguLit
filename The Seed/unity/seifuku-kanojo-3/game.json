@@ -99,30 +99,30 @@
   ],
   "titles": [
    "制服カノジョ3",
+   "制服カノジョ３",
    "seifuku-kanojo3"
   ]
  },
  "sourceLangs": [
   "ja"
  ],
- "rev": 1,
+ "rev": 2,
  "ext": {
   "adapter": {
-   "tool": "megulit-adapter skeleton",
+   "tool": "megulit-adapter",
    "vndb": "v59519",
    "confidence": "medium",
    "why": [
-    "引擎没有默认设置文件",
-    "引擎 Unity",
-    "读出日文剧本 12701 句",
-    "craft 也认出 unity"
+    "PC パッケージ版 めいか初恋BOX，Unity 6000.0.59f2 Mono，包含 Utage 和 TextMeshPro",
+    "147 张 Utage 剧本表共 12868 行，8810 行含人物名，1065 行含剧本注音",
+    "原盘剧本没有中文列；原文服务配对结果 native-japanese，0 条对译"
    ],
    "layers": [
     "locate",
     "craft",
     "probe",
     "identify",
-    "vndb",
+    "pairing",
     "seed"
    ]
   },
