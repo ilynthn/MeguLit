@@ -86,7 +86,7 @@ public sealed class PageLocator : IDisposable {
    if(Engine==null)return false;
    RECT r;if(!GetClientRect(target,out r)||r.Right<64||r.Bottom<64)return false;
    using(var image=new Bitmap(r.Right,r.Bottom,PixelFormat.Format24bppRgb)){
-    if(!GameCapture.ScheduledBlt(target,image))return false;
+    if(!EvidenceCapture.Read(target,image))return false;
     List<Row> rows;lock(OcrLock)rows=Read(image,r.Right,r.Bottom);
     if(Stale(serial))return true;
     var found=Find(rows,text);
@@ -138,7 +138,7 @@ public sealed class PageLocator : IDisposable {
     int dates,others;bool dialogSeen;string active;lock(Gate)active=ArtActive;
     using(var image=new Bitmap(w,h,PixelFormat.Format24bppRgb)){
      if(Disposed||serial!=ScanSerial)return true;
-     if(!GameCapture.ScheduledBlt(target,image))return false;
+     if(!EvidenceCapture.Read(target,image))return false;
      OwnCover.Paint(image, OwnCover.Parts(target, w, h, OwnPids));
      List<Row> rows; lock (OcrLock) rows = Read(image, w, h);
      /* 2026-11-26 save / load screens: two or more rows that carry a date (the slots' save times) */

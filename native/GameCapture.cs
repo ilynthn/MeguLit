@@ -7,10 +7,10 @@
 // C# 5 only (the .NET Framework csc that ships with Windows).
 using System;using System.Collections.Generic;using System.Drawing;using System.Drawing.Imaging;using System.Runtime.InteropServices;
 public static class GameCapture{
- [DllImport("user32.dll")]static extern bool PrintWindow(IntPtr hwnd,IntPtr dc,uint flags);
- [DllImport("user32.dll")]static extern IntPtr GetDC(IntPtr hwnd);
+ [DllImport("user32.dll",SetLastError=true)]static extern bool PrintWindow(IntPtr hwnd,IntPtr dc,uint flags);
+ [DllImport("user32.dll",SetLastError=true)]static extern IntPtr GetDC(IntPtr hwnd);
  [DllImport("user32.dll")]static extern int ReleaseDC(IntPtr hwnd,IntPtr dc);
- [DllImport("gdi32.dll")]static extern bool BitBlt(IntPtr dest,int x,int y,int w,int h,IntPtr src,int sx,int sy,int rop);
+ [DllImport("gdi32.dll",SetLastError=true)]static extern bool BitBlt(IntPtr dest,int x,int y,int w,int h,IntPtr src,int sx,int sy,int rop);
  [DllImport("user32.dll")]static extern uint GetWindowThreadProcessId(IntPtr hwnd,out uint pid);
  [DllImport("user32.dll")]static extern bool GetGUIThreadInfo(uint thread,ref GuiInfo info);
  [DllImport("user32.dll")]static extern bool IsIconic(IntPtr hwnd);
@@ -92,11 +92,11 @@ public static class GameCapture{
  // use BitBlt only, never PrintWindow. A blank read is kept only for a window BitBlt has already shown (a dark scene is
  // dark); otherwise the round is skipped (Skipped). PrintWindow stays for one-off reads the user asks for.
  public static bool BltOnly(IntPtr hwnd,Bitmap image){
-  Skipped=false;FromScreen=false;if(Busy(hwnd)){Skipped=true;return false;}
+  PlainBlt=false;Skipped=false;FromScreen=false;if(Busy(hwnd)){Skipped=true;return false;}
   Choice c;long ticket=TakeTicket(hwnd,out c);
   if(!Blt(hwnd,image))return false;
   if(!Blank(image)){bool f;if(AcceptBlt(c,ticket,Signature(image),DateTime.UtcNow,(r,v)=>FreezeVote(hwnd,image,c,r,v),out f))return true;return false;}
-  if(KeepBlank(hwnd,c,ticket))return true;Skipped=!Current(hwnd,c,ticket);return false;
+  if(KeepBlank(hwnd,c,ticket))return true;Skipped=!Current(hwnd,c,ticket);PlainBlt=!Skipped&&!c.Frozen;return false;
  }
  // Only a busy window or an overtaken read is a cancellation. A failed BitBlt,
  // blank unproven surface, or confirmed frozen frame counts toward the cooldown.
@@ -263,9 +263,31 @@ public static class GameCapture{
   try{using(var g=Graphics.FromImage(image)){IntPtr dc=g.GetHdc();try{if(!BitBlt(dc,0,0,image.Width,image.Height,screen,origin.X,origin.Y,0x00CC0020))return false;}finally{g.ReleaseHdc(dc);}}}finally{ReleaseDC(IntPtr.Zero,screen);}
   return !Blank(image);
  }
+ [ThreadStatic] internal static bool BltReturned,PlainBlt;
+ [ThreadStatic] internal static int BltError;
  static bool Blt(IntPtr hwnd,Bitmap image){
-  using(var g=Graphics.FromImage(image)){IntPtr dest=g.GetHdc(),src=GetDC(hwnd);if(src==IntPtr.Zero){g.ReleaseHdc(dest);return false;}
-   try{return BitBlt(dest,0,0,image.Width,image.Height,src,0,0,0x00CC0020);}finally{ReleaseDC(hwnd,src);g.ReleaseHdc(dest);}}
+  BltReturned=false;BltError=0;
+  using(var g=Graphics.FromImage(image)){IntPtr dest=g.GetHdc(),src=GetDC(hwnd);
+   if(src==IntPtr.Zero){BltError=Marshal.GetLastWin32Error();g.ReleaseHdc(dest);return false;}
+   try{
+    BltReturned=BitBlt(dest,0,0,image.Width,image.Height,src,0,0,0x00CC0020);
+    if(!BltReturned)BltError=Marshal.GetLastWin32Error();
+    return BltReturned;
+   }finally{ReleaseDC(hwnd,src);g.ReleaseHdc(dest);}}
+ }
+ internal static bool? PrintEvidence(IntPtr window,Bitmap image,out int error){
+  error=0;
+  lock(Gate){
+   Choice c;if(!Choices.TryGetValue(window,out c))throw new OperationCanceledException();
+   var now=DateTime.UtcNow;
+   if((now-c.Printed).TotalMilliseconds<PrintGapMs)return null;
+   c.Printed=now;
+  }
+  using(var g=Graphics.FromImage(image)){
+   var dc=g.GetHdc();
+   try{bool printed=PrintWindow(window,dc,3);if(!printed)error=Marshal.GetLastWin32Error();return printed;}
+   finally{g.ReleaseHdc(dc);}
+  }
  }
  // A frozen window is printed once every PrintGapMs for all readers together, so most readers are skipped most of the time.
  // Its last printed picture is kept for Recent (the scene probe needs every one of them, not one in several).
