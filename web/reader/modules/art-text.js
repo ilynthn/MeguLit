@@ -1,22 +1,17 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// 2026-11-12 (user: "游戏过程中的各种艺术字" — opening titles, credits, title cards must be readable too). The game keeps
-// drawing its art text untouched; PageLocator finds where (art mode, artText). Over each line MeguLit lays the same text,
-// invisible but readable (click a character to look it up, drag to select and add), placed row by row where the game
-// drew it, plus the translation, shown like the game's own text. Both leave when the picture no longer shows the line.
-// E533 (live test 2026-11-13, ファタ title: clicking 館の扉を開く opened a word card for 扉 and the game never started): art
-// text is often a game button or a card the player clicks through, so the invisible copy is left out of the reader's hit
-// region (interaction.js NODES) and takes no pointer: a click on it always reaches the game.
+// PageLocator supplies the game's row rectangles. Readings and translations over a
+// visible original leave the pointer with the game, including on clickable title cards.
 (function installArtText(){
  'use strict';
  if(!document.body||!window.__megulitChinese){if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',installArtText,{once:true});else setTimeout(installArtText,50);return;}
  const b=window.__megulitChinese;if(b.artText)return;
  const style=document.createElement('style');
  style.textContent=`.megulit-art{position:fixed;inset:0;pointer-events:none;z-index:40}
+html body.megulit-fullscreen-menu .sentence-window{display:none!important}
 .megulit-art-item{position:absolute;inset:0;transition:opacity .45s ease;opacity:0}
 .megulit-art-item.is-shown{opacity:1}
 .megulit-art .megulit-art-row{position:absolute;white-space:pre;line-height:1;pointer-events:none;margin:0;padding:0;font-family:var(--megulit-gal-jp-font,"MS Mincho",serif)}
-.megulit-art .megulit-art-row,.megulit-art .megulit-art-row *{color:transparent!important;text-shadow:none!important;-webkit-text-stroke:0!important;filter:none!important;background:none!important}
-.megulit-art .megulit-art-row ::selection,.megulit-art .megulit-art-row::selection{color:transparent;background:rgba(255,214,120,.35)}
+.megulit-art-reading{position:absolute;bottom:calc(100% + var(--art-reading-rise));transform:translateX(-50%);font-size:var(--art-reading-size);line-height:1;letter-spacing:normal;color:var(--megulit-gal-color,#fffaf2);text-shadow:var(--megulit-gal-shadow,0 0 2px #000)}
 .megulit-art-cn{position:absolute;white-space:pre-wrap;text-align:center;pointer-events:none;font-family:var(--megulit-gal-cn-font,"Microsoft YaHei",sans-serif);color:#fff;text-shadow:0 0 3px rgba(0,0,0,.9),0 0 8px rgba(0,0,0,.6);line-height:1.35}
 .megulit-art-cn.is-late{animation:megulit-art-late .45s ease}@keyframes megulit-art-late{from{opacity:0}}
 .megulit-art-ja{position:absolute;white-space:pre-wrap;pointer-events:auto;line-height:1.3;font-family:var(--megulit-gal-jp-font,"Yu Mincho","MS Mincho",serif)}`;
@@ -29,7 +24,6 @@ body:not(.megulit-ui-translation) .megulit-form-translation{display:none}`;
  document.head.append(style);
  const layer=document.createElement('div');layer.className='megulit-art';layer.setAttribute('aria-live','off');document.body.append(layer);
  const items=new Map();
- const HIDE=[['color','transparent'],['-webkit-text-fill-color','transparent'],['-webkit-text-stroke-width','0'],['text-shadow','none'],['filter','none'],['background','none']];
  /* E578 (live beta38, ダストマニア: the menu translations sat at the monitor's right edge, 2.4x too large): the overlay can span the whole
     monitor, so the picture PageLocator read (sw x sh, the game's client pixels) maps into the game's client rect inside it, as
     choice-overlay mapBox does, never onto the whole overlay. Everything drawn here stays inside that rect. */
@@ -57,7 +51,51 @@ body:not(.megulit-ui-translation) .megulit-form-translation{display:none}`;
  }
  let formRuby=true;
  b.refreshFormRuby=enabled=>{if(formRuby===enabled)return;formRuby=enabled;for(const item of items.values())item.refreshReading?.(enabled);};
- function remove(id){const it=items.get(id);if(!it)return;items.delete(id);if(it.dataset.controlLabel!==undefined){it.remove();return;}it.classList.remove('is-shown');setTimeout(()=>it.remove(),500);}
+ let rubyEnabled=b.galPreferences?.().furigana!==false,rubyRevision=0;
+ function fitReadings(){
+  const rows=[...layer.querySelectorAll('[data-menu-text]')].map(row=>({row,box:row.getBoundingClientRect()}));
+  rows.sort((a,b)=>a.box.top-b.box.top);
+  const placed=[];
+  for(const line of rows){
+   const {row,box}=line;
+   const above=placed.filter(p=>p.box.top<box.top&&p.box.left<box.right&&box.left<p.box.right);
+   const gap=box.top-Math.max(...above.map(p=>p.box.bottom));
+   const size=Math.max(box.height*.3,Math.min(box.height*.5,gap));
+   let bottom=box.top;
+   // At the floor, move above occupied lines, including their reading band.
+   for(const prev of above.reverse()){
+    if(bottom-size<prev.box.bottom&&bottom>prev.readingTop)bottom=prev.readingTop;
+   }
+   row.style.setProperty('--art-reading-size',size+'px');
+   row.style.setProperty('--art-reading-rise',(box.top-bottom)+'px');
+   line.readingTop=bottom-size;
+   placed.push(line);
+  }
+ }
+ function annotateMenuRow(row){
+  const text=row.dataset.menuText,revision=rubyRevision;
+  row.replaceChildren();
+  if(!rubyEnabled)return;
+  Promise.resolve(b.rubyAnnotations?.(text)).then(notes=>{
+   if(revision!==rubyRevision||!row.isConnected||!notes?.length)return;
+   const chars=[...text],ctx=document.createElement('canvas').getContext('2d');
+   const font=getComputedStyle(row);
+   ctx.font=font.fontSize+' '+font.fontFamily;
+   const width=ctx.measureText(text).width;
+   for(const {start,end,reading} of notes){
+    const from=ctx.measureText(chars.slice(0,start).join('')).width;
+    const to=ctx.measureText(chars.slice(0,end).join('')).width;
+    const note=document.createElement('span');note.className='megulit-art-reading';note.textContent=reading;
+    note.style.left=((from+to)*50/width)+'%';row.append(note);
+   }
+  }).catch(()=>{});
+ }
+ b.refreshArtRuby=enabled=>{
+  if(rubyEnabled===enabled)return;
+  rubyEnabled=enabled;rubyRevision++;
+  for(const row of layer.querySelectorAll('[data-menu-text]'))annotateMenuRow(row);
+ };
+ function remove(id){const it=items.get(id);if(!it)return;items.delete(id);if(it.dataset.controlLabel!==undefined){it.remove();return;}if(it.dataset.artId.startsWith('menu:')){it.remove();fitReadings();return;}it.classList.remove('is-shown');setTimeout(()=>{it.remove();if(it.querySelector('[data-menu-text]'))fitReadings();},500);}
  /* an item read again (OCR art scan: a poem growing line by line, a better read) is replaced in place, without a new fade */
  function show(m){
   const old=items.get(m.id),hadCn=!!old?.querySelector('.megulit-art-cn');if(old){items.delete(m.id);old.remove();}
@@ -65,18 +103,15 @@ body:not(.megulit-ui-translation) .megulit-form-translation{display:none}`;
   if(!rows.length)return;
   const g=geo(m),item=document.createElement('div');item.className='megulit-art-item';item.dataset.artId=String(m.id);
   if(m.controlLabel){showControlLabel(m,rows[0],g,item);return;}
+  const menu=m.source==='engine'&&m.role==='menu';
   let top=Infinity,bottom=0,left=Infinity,right=0;
   for(const r of rows){
-   const row=document.createElement('div');row.className='sentence-text megulit-art-row';row.dataset.noI18n='';
-   const size=Math.max(8,r.h*g.k);row.style.left=(g.left+r.x*g.k)+'px';row.style.top=(g.top+r.y*g.k)+'px';row.style.fontSize=size+'px';
-   /* E311 (live test 2026-11-13, STEINS;GATE: sign art showed as white outlined 来原駅 / 買戸 over the picture): the game-style
-      sync paints .sentence-text .char-token with its own !important colour, fill and stroke, which beat the stylesheet above.
-      Inline !important on each glyph keeps the copy invisible whatever the synced style says. */
-   for(const ch of [...r.text]){const s=document.createElement('span');s.className='char-token';s.textContent=ch;for(const [p,v] of HIDE)s.style.setProperty(p,v,'important');row.append(s);}
-   for(const [p,v] of HIDE)row.style.setProperty(p,v,'important');
-   item.append(row);
-   /* the invisible copy spans the width the game drew the row at */
-   requestAnimationFrame(()=>{const want=r.w*g.k,have=row.getBoundingClientRect().width;if(want>0&&have>0)row.style.letterSpacing=((want-have)/Math.max(1,[...r.text].length))+'px';});
+   if(menu){
+    const row=document.createElement('div');row.className='megulit-art-row';row.dataset.noI18n='';row.dataset.menuText=r.text;
+    row.style.left=(g.left+r.x*g.k)+'px';row.style.top=(g.top+r.y*g.k)+'px';
+    row.style.width=r.w*g.k+'px';row.style.height=row.style.fontSize=r.h*g.k+'px';
+    item.append(row);annotateMenuRow(row);
+   }
    top=Math.min(top,g.top+r.y*g.k);bottom=Math.max(bottom,g.top+(r.y+r.h)*g.k);left=Math.min(left,g.left+r.x*g.k);right=Math.max(right,g.left+(r.x+r.w)*g.k);
   }
   /* 2026-11-13 (user: openings bilingual for every game, "译文设计和特效要尽量和原文一样"): the second line takes the drawn
@@ -94,11 +129,21 @@ body:not(.megulit-ui-translation) .megulit-form-translation{display:none}`;
    set(el,'top',clampY(low?top-size*1.4*lines-size*.25:bottom+size*.3,size*1.4*lines)+'px');};
   const clampY=(y,height)=>Math.max(g.top,Math.min(y,g.top+g.h-height));
   const shown=String(m.shown||'').trim();
-  if(shown){
-   for(const row of [...item.querySelectorAll('.megulit-art-row')])row.remove();
+  function japanese(text){
    const ja=document.createElement('div');ja.className='sentence-text megulit-art-ja';ja.dataset.noI18n='';
-   for(const ch of [...String(m.text||'')]){const s=document.createElement('span');s.className='char-token';s.textContent=ch;s.style.setProperty('color',ink,'important');s.style.setProperty('-webkit-text-fill-color',ink,'important');s.style.setProperty('text-shadow',shadow,'important');s.style.setProperty('-webkit-text-stroke-width','0','important');s.style.setProperty('filter','none','important');s.style.setProperty('background','none','important');ja.append(s);}
+   for(const ch of [...text]){const s=document.createElement('span');s.className='char-token';s.textContent=ch;s.style.setProperty('color',ink,'important');s.style.setProperty('-webkit-text-fill-color',ink,'important');s.style.setProperty('text-shadow',shadow,'important');s.style.setProperty('-webkit-text-stroke-width','0','important');s.style.setProperty('filter','none','important');s.style.setProperty('background','none','important');ja.append(s);}
+   return ja;
+  }
+  if(shown){
+   const ja=japanese(String(m.text||''));
    place(ja,Math.max(12,rowH*.92),1);item.append(ja);
+  }else if(m.originalHidden===true){
+   for(const r of rows){
+    const ja=japanese(r.text);
+    set(ja,'left',(g.left+r.x*g.k)+'px');set(ja,'top',(g.top+r.y*g.k)+'px');set(ja,'width',(r.w*g.k)+'px');
+    set(ja,'font-size',(r.h*g.k)+'px');set(ja,'line-height','1');set(ja,'white-space','pre');
+    set(ja,'display','flex');set(ja,'justify-content','space-between');item.append(ja);
+   }
   }
   const translation=String(m.translation||'').trim();
   /* E578 (ダストマニア right-click menu: 11 items read as one group got one translation, items merged and overlapping): a list of short rows comes
@@ -110,13 +155,19 @@ body:not(.megulit-ui-translation) .megulit-form-translation{display:none}`;
    /* beside the row on the side with more room in the picture: rows at the right edge (menus) get it on their left */
    const roomR=gameRight-x1-6,roomL=x0-g.left-6,right=roomR>=roomL;set(cn,'text-align',right?'left':'right');if(right){set(cn,'left',(x1+6)+'px');set(cn,'max-width',Math.max(20,roomR)+'px');}else{set(cn,'left',g.left+'px');set(cn,'width',Math.max(20,roomL)+'px');}
    item.append(cn);requestAnimationFrame(()=>{const room=Math.max(20,right?roomR:roomL);while(cn.scrollWidth>room&&size>9){size-=1;set(cn,'font-size',size+'px');}});});
-  else if(translation&&translation!==shown&&document.body.classList.contains('megulit-ui-translation')!==false){
+  else if(m.paragraphEnd!==false&&translation&&translation!==shown&&document.body.classList.contains('megulit-ui-translation')!==false){
    const cn=document.createElement('div');cn.className='megulit-art-cn';cn.textContent=translation;
-   const size=Math.max(12,rowH*(shown?.7:.8));place(cn,size,Math.max(1,Math.ceil([...translation].length*size/(g.w*.9))));
+   const size=menu?Math.max(14,...rows.map(r=>r.h*g.k*.72)):Math.max(12,rowH*(shown?.7:.8));
+   place(cn,size,Math.max(1,Math.ceil([...translation].length*size/(g.w*.9))));
+   if(menu){
+    set(cn,'left',left+'px');set(cn,'width',(right-left)+'px');set(cn,'text-align','left');
+    set(cn,'top',(bottom+4)+'px');set(cn,'line-height','1.3');set(cn,'overflow-wrap','anywhere');
+   }
    if(shown){const jaEl=item.querySelector('.megulit-art-ja');if(jaEl)cn.style.top=(parseFloat(jaEl.style.top)+(low?-size*1.45:rowH*1.2))+'px';}
    /* E540: the translation that arrives after its line fades in on its own */if(old&&!hadCn)cn.classList.add('is-late');item.append(cn);
   }
   if(old)item.classList.add('is-shown');layer.append(item);items.set(m.id,item);if(!old)requestAnimationFrame(()=>item.classList.add('is-shown'));
+  if(menu)fitReadings();
  }
- b.artText=m=>{try{if(m?.clear===true){items.clear();layer.replaceChildren();return;}if(!m||m.id==null)return;if(m.visible===true)show(m);else remove(m.id);}catch{}};
+ b.artText=m=>{try{if(typeof m?.menuOpen==='boolean'){document.body.classList.toggle('megulit-fullscreen-menu',m.menuOpen);return;}if(m?.clear===true){document.body.classList.remove('megulit-fullscreen-menu');items.clear();layer.replaceChildren();return;}if(!m||m.id==null)return;if(m.visible===true)show(m);else remove(m.id);}catch{}};
 })();
