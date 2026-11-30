@@ -43,17 +43,12 @@ function arcList(b){
 /* operand encodings by opcode (MajiroTools Opcode.cs): t type list, s string, f flags, h hash, o var offset, 0 address
    placeholder, i int, r float, a arg count, j jump, l line, c switch table */
 const ENC=new Map();
-(()=>{const bin=[0x100,0x108,0x110,0x118,0x120,0x128,0x130,0x138,0x140,0x148,0x150,0x158,0x160,0x168,0x170,0x178,0x180,0x188];
- for(const b of bin)for(let k=0;k<6;k++)ENC.set(b+k,'');
- for(const v of [0x190,0x198,0x1a0,0x1a1,0x191,0x1a8,0x1a9])ENC.set(v,'');
- for(let b=0x1b0;b<=0x200;b+=8)for(let k=0;k<6;k++)ENC.set(b+k,'fho');
- for(let b=0x210;b<=0x260;b+=8)for(let k=0;k<6;k++)ENC.set(b+k,'fho');
- for(let b=0x270;b<=0x2c0;b+=8)for(let k=0;k<3;k++)ENC.set(b+k,'fho');
- for(let b=0x2d0;b<=0x320;b+=8)for(let k=0;k<3;k++)ENC.set(b+k,'fho');
- const one={0x800:'i',0x801:'s',0x802:'fho',0x803:'r',0x80f:'h0a',0x810:'h0a',0x829:'t',0x82b:'',0x82c:'j',0x82d:'j',0x82e:'j',0x82f:'',
-  0x830:'j',0x831:'j',0x832:'j',0x833:'j',0x838:'j',0x839:'j',0x834:'ha',0x835:'ha',0x836:'t',0x837:'fho',0x83a:'l',0x83b:'j',0x83c:'j',0x83d:'j',
-  0x83e:'',0x83f:'',0x840:'s',0x841:'',0x842:'s',0x843:'j',0x844:'',0x845:'j',0x846:'',0x847:'j',0x850:'c'};
- for(const [k,v] of Object.entries(one))ENC.set(+k,v);})();
+for(const [operands,ranges] of Object.entries(require('./majiro-operands.json'))){
+ for(const range of ranges){
+  const [first,last=first]=range.split('-').map(v=>parseInt(v,16));
+  for(let op=first;op<=last;op++)ENC.set(op,operands);
+ }
+}
 const OP={LDSTR:0x801,TEXT:0x840,PROC:0x841,CTRL:0x842};
 
 function objHeader(b){
@@ -105,4 +100,15 @@ const engine={
  sources:dir=>[...archives(dir),...loose(dir)],
  parse,test:MJO,
 };
-module.exports={engine,parse,arcList,objHeader,strings,crypt,hash32,KEY,ENC,OP};
+const bridge=require('./rust-reader.cjs');
+function semanticSources(dir,root){return [bridge.executable(root),...engine.sources(dir)];}
+function semanticScenes(dir,root){
+ function* programs(){
+  for(const scene of engine.scenes(dir)){
+   const obj=objHeader(scene.read());
+   if(obj)yield {name:scene.name,read:()=>obj.code};
+  }
+ }
+ return bridge.framed(root,'majiro',programs());
+}
+module.exports={semanticSources,semanticScenes,engine,parse,arcList,objHeader,strings,crypt,hash32,KEY,ENC,OP};

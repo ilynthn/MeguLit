@@ -30,6 +30,7 @@ fn parse(engine: &str, input: &str, output: &str) -> Result<(), Box<dyn std::err
     let scripts = match engine {
         "artemis" => parse_artemis(input)?,
         "qlie" => megulit_engine::framed_scenes(input,megulit_engine::qlie::scene)?,
+        "majiro" => megulit_engine::framed_scenes(input,megulit_engine::majiro::scene)?,
         "bgi" => megulit_engine::framed_scenes(input,megulit_engine::bgi::scene)?,
         "cmvs" => megulit_engine::cmvs::parse(BufReader::new(std::fs::File::open(input)?))?,
         "siglus" => megulit_engine::siglus::parse(BufReader::new(std::fs::File::open(input)?))?,
