@@ -668,6 +668,17 @@ static Rect SurfaceBounds(Rect reader,Rect game,System.Drawing.Rectangle scan){r
     /* Foreground / minimise event (TopmostGuard hook, runs in this thread's PeekMessage): the same decision as the tick,
        at once. Another program in front, the game minimised or gone: the layer leaves the topmost band directly above the
        game (under the program now in front), the glass host hides; minimised or gone also hides the layer and its masks. */
+    static void RestoreFullscreenLayer(bool returning){
+        // Win32 can hide or minimise the overlay independently of our last placement.
+        if(!ReadingVisible(true,false,false,CoverEnabled,DialogVisible,MenuOpen))return;
+        bool iconic=IsIconic(Overlay);
+        if(!returning&&IsShown&&!iconic&&IsWindowVisible(Overlay))return;
+        if(!FullscreenTarget())return;
+        if(iconic)ShowWindow(Overlay,4); // SW_SHOWNOACTIVATE
+        const uint showWithoutActivation=0x0001|0x0002|0x0010|0x0040|0x0200;
+        SetWindowPos(Overlay,new IntPtr(-1),0,0,0,0,showWithoutActivation);
+        IsShown=IsWindowVisible(Overlay)&&!IsIconic(Overlay);
+    }
     static void GuardLayers(uint ev){
         if(Overlay==IntPtr.Zero||!TranslationMode||Target==IntPtr.Zero)return;
         IntPtr fgWindow=GetForegroundWindow(),fg=GetAncestor(fgWindow,3),gameRoot=GetAncestor(Target,3);
@@ -680,8 +691,10 @@ static Rect SurfaceBounds(Rect reader,Rect game,System.Drawing.Rectangle scan){r
         /* #468: a screenshot tool in front of the game decides nothing; the layer stays where it is, in the picture */
         if(alive&&!iconic&&!gameFront&&!ownFront&&fgPid!=(uint)OverlayPid&&CaptureSurfaceFront(fg))return;
         bool ok=TopmostGuard.MayFloat(alive,iconic,gameFront,ownFront);
+        bool returning=gameFront&&!LayersMayFloat;
         LayersMayFloat=ok;
         if(ok){
+            if(gameFront)RestoreFullscreenLayer(returning);
             // Activation can reorder the game ahead of the reader before the next capture/placement tick.
             LastZCheck=DateTime.MinValue;
             if(IsShown&&IsWindowVisible(Overlay)&&!IsIconic(Overlay))KeepAboveGame(gameRoot,true);
@@ -918,6 +931,7 @@ static Rect SurfaceBounds(Rect reader,Rect game,System.Drawing.Rectangle scan){r
         // list of a Chinese input method used to hide the whole reading layer as "fg=other" in Subahibi.
         uint fgPid=0,gamePid=0;GetWindowThreadProcessId(GetForegroundWindow(),out fgPid);GetWindowThreadProcessId(Target,out gamePid);bool gameOwned=Layer.Front==ReaderLayerPolicy.Game;
         bool contextActive=gameOwned||Layer.Front==ReaderLayerPolicy.OwnLayer;
+        if(gameOwned&&Layer.Float)RestoreFullscreenLayer(false);
         bool visible=ReadingVisible(Layer.Context,IsIconic(Target),IsIconic(Overlay),CoverEnabled,DialogVisible,MenuOpen);
         if(!contextActive)MenuFocusPending=false;
         if(!visible){if(IsShown){HideReason("menu="+MenuOpen+"/"+MenuRegionReady+" cover="+CoverEnabled+" dialog="+DialogVisible+" iconic="+IsIconic(Target)+" fg="+(fg==gameRoot?"game":fg==overlayRoot?"overlay":"other"));ShowWindow(Overlay,0);}IsShown=false;if(TextMask!=null)TextMask.Hide();
