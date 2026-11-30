@@ -101,14 +101,15 @@ test('hook-native sends the probe once per state and forgets it with the process
  assert.equal(n.nativeRuby,null);
  assert.deepEqual([...n.sourceRuby],[['replaced',latest]],'only ruby owned by the stopped session is dropped');
  n.process={};n.probeHide(true);assert.deepEqual(sent.at(-1),{type:'probe',on:true},'the new process receives its own probe');});
-test('host: the probe switches the probed stream on without replacement, keeps it through a read-mode disable, and feeds the glyph hide',()=>{
+test('host: the probe switches the probed stream on without replacement and keeps it through a read-mode disable',()=>{
  const b=read('native/HookBridge.cs');
  assert.ok(b.includes('else if(type=="probe"){object pv;ProbeWanted=d.TryGetValue("on",out pv)&&Convert.ToBoolean(pv);Probe();}'));
  assert.ok(b.includes('!c.gdiProbe)return;on=(ReplacementEnabled||ProbeWanted)&&(!DotsOwn(c)||YurisGdiOwn(Selected));name=c.name;MarkEmbedDirty(Selected);}FlushEmbedSync();'),'only the stream the GDI hide probes');
  assert.ok(b.includes('if(key==Selected)return Armed(c)&&(ReplacementEnabled||ProbeWanted&&c.gdiProbe)&&(!DotsOwn(c)||YurisGdiOwn(key));'));
  const onConnect=b.slice(b.indexOf('static void OnConnect('),b.indexOf('static void OnDisconnect('));
  assert.match(onConnect,/if\(pid!=Pid\)return;Connected=true;ReattachHooks\(\);ApplySettings\(\);StartGuard\(\);\s*lock\(Gate\)\{[\s\S]*?if\(Selected!=""\)MarkEmbedDirty\(Selected\);\s*\}\s*FlushEmbedSync\(\);/,'on connect too');
- assert.match(b,/static bool GlyphWanted\(\)\{lock\(Gate\)\{Candidate c;return !GpuSact2Ready&&!HookTarget\.ChineseText&&!GlyphCached&&Enabled&&\(ReplacementEnabled\|\|ProbeWanted\)&&Selected!=""/,'glyph hide lines are pushed while probing unless the engine has its own painter or displays Chinese');});
+ // The compiled bridge replay in unity-current-line.test.cjs checks which glyph lines reach the pipe.
+});
 test('reader: where the hook cannot hide the game text, MeguLit does not paint a second copy of the Japanese line over it',()=>{
  const g=read('web/reader/modules/gal.js');
  assert.match(g,/body\.megulit-gal-bound\.megulit-readonly-hook \.sentence-window:not\(\.megulit-island-page\) \.sentence-text \.char-token \{ -webkit-text-fill-color:transparent!important;/);

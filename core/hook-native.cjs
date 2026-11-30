@@ -195,6 +195,13 @@ class HookNative{
    // crashed CLANNAD HD (Siglus) without an error; it also dropped the first line after calibration.
    if(route!==this.route)this.trace('render mode switched in place '+this.route+' -> '+route);else this.trace('replacement '+(enabled?'resumed':'paused')+(this.preflight?' for baseline':''));this.enabled=enabled;this.route=route;this.verified=false;this.notify({hookSpeakerPlate:this.speakerPlate(this.state.hookSpeaker)});if(enabled)this.send({type:'enable'});else this.send({type:'disable',reason:preferences.hookProfile==='read'?'reader-profile':this.preflight?'reader-preflight':state.bound!==true?'reader-unbound':'cover-disabled'});
    }if(!this.process&&this.now()>=this.retryAt)this.start(this.target);this.syncLineDisplay();this.syncMarker();this.syncEmbedMode();this.syncGlyphMode();}
+ clearLineDisplay(){
+  const display=this.lineDisplay;
+  if(!display)return;
+  if(display.owner==='shadow')display.path.hide(false);
+  this.lineDisplay=null;
+  this.notify({lineDisplayChannel:null});
+ }
  syncLineDisplay(){
   const display=this.lineDisplay;
   if(!this.process||!display||display.serial!==this.serial)return;
@@ -243,7 +250,7 @@ class HookNative{
   if(this.gaveUp&&this.target&&this.gaveUp!==this.target.pid+'|'+this.target.started){this.gaveUp=null;this.attempt=0;this.retryAt=0;}/* #468 (寒蝉 rig, 2026-11-20: the bridge waits up to 12 s for the hook loader while it injects and sends nothing; a Unity game busy starting took that long, the 12 s heartbeat ended the bridge mid-handshake, the DLL stayed injected but never connected again and the game hung): until the bridge reports the process attached it gets HOOK_ATTACH_GRACE_MS */if(this.process&&this.now()-this.lastHeartbeat>(this.state.processAttached===true?12000:HOOK_ATTACH_GRACE_MS)){const old=this.process;this.process=null;++this.serial;old.kill();this.retry('Hook 通信无响应');}if(!this.process&&this.wanted&&this.target&&this.now()>=this.retryAt)this.start(this.target);}
  /* the engine's text window state (ToMe_DIALOG); lines held during a moment's hide are dialogue when it comes back */
  dialogState(visible){this.engineDialog=visible;this.engineDialogAt=this.now();if(visible&&this.boxBlink){const b=this.boxBlink;this.boxBlink=null;clearTimeout(b.timer);this.trace('line kept as dialogue: the text window was hidden only for a moment');for(const x of b.lines)this.source(x.m,x.name);}}
- retry(message,code){if(this.lineDisplay?.owner==='shadow')this.lineDisplay.path.hide(false);this.lineDisplay=null;if(this.state.lineDisplayChannel)this.notify({lineDisplayChannel:null});this.pageReset();this.islandSources.clear();this.islandDraw=null;this.islandDraws=[];this.islandDelivered=0;clearTimeout(this.islandTimer);clearTimeout(this.sourceTimer);clearTimeout(this.sourceDeadline);this.sourceDeadline=null;this.pendingSource=null;this.verified=false;this.enabled=false;
+ retry(message,code){this.clearLineDisplay();this.pageReset();this.islandSources.clear();this.islandDraw=null;this.islandDraws=[];this.islandDelivered=0;clearTimeout(this.islandTimer);clearTimeout(this.sourceTimer);clearTimeout(this.sourceDeadline);this.sourceDeadline=null;this.pendingSource=null;this.verified=false;this.enabled=false;
   const disconnected={hookActive:false,processAttached:false,streamSelected:false,receivedText:false,replacementState:'unverified',hookThreads:[]};
   if(code===5&&this.target?.pid===this.pid&&this.target.started===this.started){
    const hookPermissionNotice={
@@ -285,7 +292,7 @@ class HookNative{
     if(this.lineDisplay?.releasing){this.lineDisplay.releasing=false;this.lineDisplay.owner=null;this.lineDisplay.channel=null;this.syncLineDisplay();}
     return;
    }
-   if(m.type==='hookLineDisplayLost'){this.lineDisplay=null;this.notify({lineDisplayChannel:null});return;}
+   if(m.type==='hookLineDisplayLost'){this.clearLineDisplay();return;}
    if(m.type==='hookLineDisplayReady'&&(m.renderer==='07th'||m.renderer==='naninovel')){
     if(this.lineDisplay?.serial!==serial||this.lineDisplay.renderer!==m.renderer||this.lineDisplay.releasing)this.lineDisplay={serial,renderer:m.renderer};
     this.reapplyConfig();return;
@@ -1713,8 +1720,7 @@ class HookNative{
   return true;
  }
  stop(dispose=true){
-  if(this.lineDisplay?.owner==='shadow')this.lineDisplay.path.hide(false);
-  this.lineDisplay=null;if(this.state.lineDisplayChannel)this.notify({lineDisplayChannel:null});
+  this.clearLineDisplay();
   if(this.naninovelMenuOpen){this.naninovelMenuOpen=false;this.menuVisibility(false);}
   if(this.state?.hookChoices?.scriptGroup)this.clearChoices('hook stopped');
   this.sayaOcr?.stop();this.sayaOcr=null;

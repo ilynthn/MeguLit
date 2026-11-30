@@ -117,8 +117,13 @@ static bool Printer(string code){return (code??"").Contains(":Naninovel.UI:Revea
 /* #696 review: embedded translation of a line that is neither a Naninovel printer nor a veiled Unity setter is answered later (FinishEmbed). While that is so, the selected stream is the only one that waits: LunaHost wakes every wait for a line with any answer for that line, so a Japanese twin's passthrough answer would end the selected stream's wait without its translation, and the translation would be written into the twin. Its twins are never written back in that state anyway (LastEmbedCovered stays false), so WantEmbed keeps them off. */
 static bool AnswersLater(string code){return TranslateMode&&!Printer(code)&&!UnitySetter(code);}static readonly Dictionary<long,PendingEmbed> PendingEmbeds=new Dictionary<long,PendingEmbed>();
 static void FinishEmbed(long id,string trans,bool hide=false){PendingEmbed p;lock(Gate){if(!PendingEmbeds.TryGetValue(id,out p))return;PendingEmbeds.Remove(id);}
- if(p.timer!=null)p.timer.Dispose();/* E352: indent and trailing engine codes kept, command-like characters removed */string reply=hide?(p.hidden??""):EmbedTextPolicy.Writeback(p.text,trans);reply=SafeReply(p.code,p.text,reply,"embed-translate");/* E358: hide = the game's font cannot draw the translation: the line is hidden and MeguLit draws it */
- /* #696 review: an answer goes back only for the selection that asked. LunaHost names the answer event by the line, not by the stream, and keeps one answer buffer, so a late answer for A (switched off since) would wake B waiting for the same line and B would write back and cache A's answer. A's own wait ends within 20 ms of the reconciler switching A off (MeguLitEmbedWait.h Wait checks every step); reselecting the same stream leaves nothing (LeaveGen). Under Gate, so no switch lands between the check and the answer. */bool current;lock(Gate){current=Selected==p.selected&&LeaveGen==p.leaveGen;if(current){try{Luna_EmbedCallback(p.tp,p.text,reply);}catch(Exception e){Diagnostic("embed-translate callback failed "+e.Message);return;}RememberAnswer(p.tp,p.text,reply,p.askedState,true,false);if(reply.Length>0){LastReplaceAt=DateTime.UtcNow;ReplacementCallback=true;ReceivedText=true;RememberStream();}}}
+ if(p.timer!=null)p.timer.Dispose();
+ string reply=hide?(p.hidden??""):EmbedTextPolicy.Writeback(p.text,trans);
+ /* #696 review: an answer goes back only for the selection that asked. LunaHost names the answer event by the line, not by the stream, and keeps one answer buffer, so a late answer for A (switched off since) would wake B waiting for the same line and B would write back and cache A's answer. A's own wait ends within 20 ms of the reconciler switching A off (MeguLitEmbedWait.h Wait checks every step); reselecting the same stream leaves nothing (LeaveGen). Under Gate, so no switch lands between the check and the answer. */bool current;lock(Gate){current=Selected==p.selected&&LeaveGen==p.leaveGen;if(current){
+  // A renderer can take or release the current line while its translation is pending.
+  if(hide&&LineDisplayOwns)reply="";
+  reply=SafeReply(p.code,p.text,reply,"embed-translate");
+  try{Luna_EmbedCallback(p.tp,p.text,reply);}catch(Exception e){Diagnostic("embed-translate callback failed "+e.Message);return;}RememberAnswer(p.tp,p.text,reply,p.askedState,true,false);if(reply.Length>0){LastReplaceAt=DateTime.UtcNow;ReplacementCallback=true;ReceivedText=true;RememberStream();}}}
  if(!current){Diagnostic("embed-translate stale answer dropped (selection changed) id="+id+" chars="+p.text.Length);return;}
  Diagnostic("embed-translate "+(hide?"hide (no glyphs)":reply.Length>0?"replace":"timeout passthrough")+" id="+id+" chars="+p.text.Length);
  if(reply.Length>0){Status(hide?"游戏字库缺这句译文的字，改由 MeguLit 显示":"已把译文写回游戏，由游戏自己显示");}}
@@ -685,7 +690,7 @@ static volatile bool SkipHeld;static int BurstRun;const int BurstSkipLines=8;sta
    if(!printer&&replacement.Length>0&&IsSharedResourceStream(candidate.name)&&!IsCurrentDialogue(text))replacement="";
    if(replacement.Length>0&&EmbedTextPolicy.Unreadable(text)&&SelectedReadableRun<2){replacement="";Diagnostic(candidate.name+" unreadable line goes back unchanged chars="+text.Length);}
    if(AnswersLater(candidate.code)&&replacement.Length>0&&replacement!=text){
-    long id=++EmbedSerial;var pending=new PendingEmbed{tp=tp,text=text,hidden=LineDisplayOwns?"":replacement,code=candidate.code,selected=Selected,leaveGen=LeaveGen,askedState=askedState};PendingEmbeds[id]=pending;
+    long id=++EmbedSerial;var pending=new PendingEmbed{tp=tp,text=text,hidden=replacement,code=candidate.code,selected=Selected,leaveGen=LeaveGen,askedState=askedState};PendingEmbeds[id]=pending;
     pending.timer=new Timer(_=>FinishEmbed(id,null,true),null,(int)TranslateGiveUpMs,Timeout.Infinite);
     Emit(new{type="embedRequest",id=id,text=text});return;
    }
@@ -1127,7 +1132,7 @@ static bool GdiProbeable(Candidate c){return c!=null&&!c.embed&&!ConversionHook(
     }
     LineDisplayPipe.Dispose();LineDisplayPipe=null;
    }
-   LineDisplayOwns=false;lock(Gate)MarkAllEmbedDirty();
+   lock(Gate){LineDisplayOwns=false;MarkAllEmbedDirty();}
   }
   ScheduleEmbedSync();return restored;
  }
@@ -1140,7 +1145,7 @@ static bool GdiProbeable(Candidate c){return c!=null&&!c.embed&&!ConversionHook(
      LineDisplayPipe.Connect(50);
     }
     LineDisplayPipe.WriteByte((byte)channel[0]);
-    if(!LineDisplayOwns){LineDisplayOwns=true;lock(Gate)MarkAllEmbedDirty();}
+    lock(Gate){if(!LineDisplayOwns){LineDisplayOwns=true;MarkAllEmbedDirty();}}
    }
    ScheduleEmbedSync();
   }catch(System.IO.IOException){ReleaseLineDisplay();Emit(new{type="hookLineDisplayLost"});}
