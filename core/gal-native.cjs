@@ -38,6 +38,7 @@ class GalNative {
       this.send({type:'menuVisibility',open});
       this.onEvent({type:'artText',menuOpen:open});
     };
+    this.hooks.showMenuGeometry=(slot,text,geometry)=>this.send({type:'menuGeometry',slot,text,...geometry});
     this.hooks.locateMenu=(slot,text,column)=>this.send({type:'menuLocate',slot,text,column});
     this.hooks.locateChoices=(options,scriptGroup)=>{
       const identity=JSON.stringify(options);

@@ -39,6 +39,20 @@ function bridgeSettings(profile){
   settings.naninovelParagraphLoads=[...loads.keys()];
   settings.naninovelAssemblySha256=profile.draw.engineTable.assemblySha256;
  }
+ const table=profile?.draw?.engineTable;
+ if(methods.size&&segment.test(table.catalogRoot||'')){
+  const slots=Object.fromEntries([...methods,...loads].filter(([,slot])=>slot!=='dialogue'));
+  for(const [ctx,slot] of callers)slots[tmp+'#'+ctx]=slot;
+  const labels={};
+  for(const [key,name] of Object.entries(table.catalogLabels||{})){
+   if(name.length>80||!method.test(name))continue;
+   const m=method.exec(key);
+   const code=m?'HMF2@'+table.assembly+':'+table.namespace+':'+m[1]+':'+m[2]+':1:JIT:UNITY':
+    callers.has(key)?tmp+'#'+key:'HMF2@'+key.toUpperCase()+':GameAssembly.dll';
+   if(slots[code])labels[code]=name;
+  }
+  settings.naninovelCatalog={assembly:table.assembly,namespace:table.namespace,root:table.catalogRoot,slots,labels};
+ }
  return settings;
 }
 
@@ -52,6 +66,14 @@ function receive(hooks,m){
  const text=cleanSource(hooks.stripHookAnnotations(m.text),'',':JIT:UNITY').trim();
  if(!/[ぁ-ヺ㐀-鿿]/u.test(text)||garbledSource(text,{controls:false}))return;
  if(slot!=='dialogue'){
+  if(m.geometry){
+   const g=m.geometry;
+   // TMP indices refer to UTF-16 offsets in the original string, before cleanup.
+   const rows=g.rows.map(([start,end,l,t,r,b])=>({
+    text:cleanSource(hooks.stripHookAnnotations(m.text.slice(start,end)),'',':JIT:UNITY').trim(),start,x:l,y:t,w:r-l,h:b-t
+   })).filter(row=>row.text&&row.w>0&&row.h>0);
+   hooks.showMenuGeometry(slot,text,{...g,raw:m.text,rows});return;
+  }
   const table=hooks.profile.draw.engineTable;
   if(m.code===tmp&&table.leftColumnSites?.includes(m.ctx))hooks.locateMenu(slot,text,'left');
   else if(loads.has(m.code)&&table.rightColumnLoads?.some(rva=>m.code==='HMF2@'+rva.toUpperCase()+':GameAssembly.dll'))hooks.locateMenu(slot,text,'right');
