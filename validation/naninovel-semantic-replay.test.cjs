@@ -47,6 +47,19 @@ test('原文的冒号、行内指令与转义括号按画面显示的正文同�
  assert.equal(sync.observe('「待って……[注意]」').speaker,'Ema');
  for(const text of [clock,url])assert.equal(sync.observe(text).kind,'narration');
 });
+test('换行指令保留换行及之后的字色区间，转义的指令保留字面文本',()=>{
+ const {source}=require('../services/original-engines/naninovel-rows.cjs');
+ const row=source('S06',String.raw`Ema.Happy: 待って[i][br]<color=#112233>\[br\]</color>`).records.at(-1);
+ assert.equal(row.text,'待って\n[br]');
+ assert.deepEqual(row.colors,[{start:4,end:8,color:'#112233'}]);
+});
+test('冒号前的标点和路径不构成角色 ID',()=>{
+ const {source}=require('../services/original-engines/naninovel-rows.cjs');
+ for(const line of ['12:30に駅前で待ち合わせ。','https://example.jp を開いた。','注意!: 戻る','docs/file: 開く']){
+  const row=source('S06',line).records.at(-1);
+  assert.deepEqual([row.kind,row.text],['narration',line]);
+ }
+});
 test('本地化按钮按屏幕上的译名定位，并在剧本顺序中返回两项原文',()=>{
  const {playlist}=require('../services/original-engines/naninovel-rows.cjs');
  const blocks=new Map([['0101Trial04_Choice002',{dst:['箭没刺中']}],['Common_Return',{dst:['返回']}]]);
