@@ -119,4 +119,26 @@ mod tests {
         assert_eq!((line.readings[0].start,line.readings[0].end),(2,3));
         assert_eq!(line.ruby[1],["中","なか"]);
     }
+
+    #[test]
+    fn cmvs_language_pair_requires_the_same_message_and_menu_sites() {
+        fn script(text: &str) -> Script {
+            Script {
+                lines: vec![Line { id: "scene#42@88".into(), text: text.into(),
+                    kind: Some(Kind::Narration), ..Default::default() }],
+                choices: vec![Choice { id: "scene@112/choices".into(), after: 0,
+                    options: vec![ChoiceOption { text: text.into(), ..Default::default() }] }],
+                ..Default::default()
+            }
+        }
+        let mut japanese = script("先へ");
+        let mut chinese = script("继续");
+        assert!(pair(&mut japanese, &chinese));
+        assert_eq!(japanese.lines[0].langs["zh-Hans"], "继续");
+        assert_eq!(japanese.choices[0].options[0].langs["zh-Hans"], "继续");
+        chinese.choices[0].id = "scene@216/choices".into();
+        assert!(!pair(&mut script("先へ"), &chinese));
+        chinese.lines[0].id = "scene#43@88".into();
+        assert!(!pair(&mut script("先へ"), &chinese));
+    }
 }
