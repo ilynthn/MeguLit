@@ -2,4 +2,4 @@
 'use strict';
 
 // Only the legacy TextController / TextArea capability can use this renderer.
-module.exports={settings:{hide:{legacyUnityDialogue:true}}};
+module.exports={engine:'unity',settings:{hide:{legacyUnityDialogue:true}}};
