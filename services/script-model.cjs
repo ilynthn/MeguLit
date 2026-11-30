@@ -7,12 +7,12 @@ const {once} = require('node:events');
 
 function backend(exe, engine) {
   if (['kirikiri','artemis','yuris','nscripter'].includes(engine)) return engine;
-  return ['utage','naninovel'].find(id=>require('../core/profiles/engines/'+id+'.cjs').matches(exe)) || null;
+  return ['utage','higurashi','naninovel'].find(id=>require('../core/profiles/engines/'+id+'.cjs').matches(exe)) || null;
 }
 
 function load({root, exe, id, previous, force, speakerNote = ''}) {
   const dir = path.dirname(exe), reader = require('./original-engines/'+id+'.cjs');
-  const hash = crypto.createHash('sha256').update('semantic-v2/'+id+'/'+dir);
+  const hash = crypto.createHash('sha256').update((reader.semanticVersion || 'semantic-v2')+'/'+id+'/'+dir);
   if (speakerNote) hash.update(JSON.stringify(speakerNote));
   for (const file of reader.semanticSources(dir, root)) hash.update(JSON.stringify([path.relative(dir,file),stat(file)]));
   const cache = path.join(root,'cache','script-model');

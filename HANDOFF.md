@@ -45,14 +45,15 @@
 
 | 谁 | 做什么 | issue | 分支 | 开始 | 状态 |
 |---|---|---|---|---|---|
+| Codex | fontdot read/scan lock contention replay | - | fix/fontdot-read-lock-replay | 12-01 | CI diagnosis |
 | Codex | fontprobe Direct2D DrawText self-test | - | fix/fontprobe-drawtext-replay | 12-01 | CI diagnosis |
 | Codex | SiglusEngine 剧本指令、角色与选项同步 | — | feat/siglus-script-semantics | 12-01 | 等审 #1605 |
 | Codex | TyranoScript 日文剧本与翻译轨的指令语义 | — | feat/tyrano-script-semantics | 12-01 | 等审 #1612 |
-| Codex | advhd 剧本指令语义与已有读取路径回放 | — | feat/advhd-script-semantics | 12-01 | 在做 |
-| Codex | fvp 剧本指令语义与已有读取路径回放 | — | feat/fvp-script-semantics | 12-01 | 在做 |
-| Codex | nexas 剧本指令语义与已有读取路径回放 | — | feat/nexas-script-semantics | 12-01 | 在做 |
-| Codex | malie 剧本指令语义与已有读取路径回放 | — | feat/malie-script-semantics | 12-01 | 在做 |
-| Codex | shiinario 剧本指令语义与已有读取路径回放 | — | feat/shiinario-script-semantics | 12-01 | 在做 |
+| Codex | advhd 剧本指令语义与已有读取路径回放 | — | feat/advhd-script-semantics | 12-01 | 等审 #1616 |
+| Codex | fvp 剧本指令语义与已有读取路径回放 | — | feat/fvp-script-semantics | 12-01 | 等审 #1617 |
+| Codex | nexas 剧本指令语义与已有读取路径回放 | — | feat/nexas-script-semantics | 12-01 | 等审 #1615 |
+| Codex | malie 剧本指令语义与已有读取路径回放 | #1620 | feat/malie-script-semantics | 12-01 | 等审，日文体验版 EXEC 回放通过 |
+| Codex | shiinario 剧本指令语义与已有读取路径回放 | — | feat/shiinario-script-semantics | 12-01 | 等审 #1619 |
 | Codex | RenPy 日文剧本与翻译轨的指令语义 | — | feat/renpy-script-semantics | 12-01 | 等审 #1613 |
 | Codex | BGI 剧本指令语义与原有读取路径回放 | — | feat/bgi-script-semantics | 12-01 | 等审 #1606 |
 | Codex | QLIE 剧本指令语义与原有读取路径回放 | — | feat/qlie-script-semantics | 12-01 | 等审 #1607 |
@@ -114,4 +115,5 @@
 | sugar787878 · Codex | 文库 Bangumi 连接与公开书目缓存 | — | fix/novel-bangumi-connectivity | 11-30 | 等 CI |
 | Codex | 阅读统计分词测试解除真实时间预算 | — | fix/learning-insights-batch-clock | 12-01 | 等 CI（PR #1597） |
 | Codex | 游戏库刷新关闭时等待后台扫描、清理测试目录 | — | fix/library-refresh-shutdown | 12-01 | 等 CI（PR #1609） |
+| Codex | 无头 Edge 已退出却报告退出超时 | — | fix/cardinal-observe-process-exit | 12-01 | 等 CI（PR #1621） |
 

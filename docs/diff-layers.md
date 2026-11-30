@@ -111,6 +111,7 @@ MeguLitHook 是所有游戏共用的内核。会因游戏而异的行为全部�
 - **版本层**（`layer:'version'`）：只对某个 exe 有效：原生钩子相关、exe 专属开关。现在是 `draw.embed`、`draw.embedTranslation`、`hide.engineTrial.*`；以后的钩子地址、特征码偏移类键都标成版本层
 - Naninovel 复用版本层的 `draw.engineTable`；`engine: "naninovel"` 时，`assembly`、`namespace`、`uiBody` 声明只读正文入口。每项 `uiBody` 指定接收一个字符串的实例方法，格式为 `Class.Method`。这些正文使用阅读器的翻译和注音。
 - 同一张表的 `paragraphSites` 声明多段菜单正文的 TMP 调用返回位置。`paragraphLoads` 用于没有独立返回地址的尾调用，声明第二个参数已装入正文字符串的位置，仅在 `assemblySha256` 匹配 GameAssembly.dll 时启用。`fullScreenMenus` 列出该作品命名空间内遮住正文的全屏 UI 类
+- `catalogRoot` 是该命名空间内的图鉴 UI 类。`catalogLabels` 将已登记的字段方法或版本调用点映射到 `组件类.TMP字段`。阅读层优先按字段所在画布和滚动视口定位，缺少匹配的标签时使用已有的 OCR 定位
 - **游戏层**（`layer:'game'`）：对这部游戏所有版本有效：文本框位置、特效帧、选项过滤、隐藏方式、自检阈值、排版
 
 下发文档带 `layer`：`version`（key = exe SHA-256，可以含任何键：这个 exe 自己量出来的；只含版本层键时 `mode` 可以不写，交给游戏层）、`game`（key = 游戏身份 64 hex，只能含游戏层键，`prints` 说明这部游戏的指纹）。客户端：**版本层只在 ①② 命中时用（① 命中时必须是这个 exe 的 key）；游戏层在任何一级命中都用**；④ 只有仓库引擎差分
