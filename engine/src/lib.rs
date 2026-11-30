@@ -7,6 +7,7 @@
 //! line the running game shows. The game is never started and its files are never written.
 //! Design: docs/megulit-engine.md.
 
+pub mod artemis;
 pub mod kirikiri;
 pub mod model;
 pub mod sync;
