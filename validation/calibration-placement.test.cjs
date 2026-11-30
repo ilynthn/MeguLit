@@ -54,6 +54,33 @@ test('capture compositor and plain embed pause the same way; placement between c
  assert.deepEqual(r.switches(),[],'placement keeps the line hidden outside a calibration');
 });
 
+for(const [label,opt] of [
+ ['overlay placement',{placement:true,compositor:false}],
+ ['capture compositor',{placement:false,compositor:true}],
+])test(label+' gives the next line back to the game when the cover is off',()=>{
+ const r=rig(opt),{preferences,state}=r.control.host;
+ assert.equal(r.hook.enabled,true);
+ const off={...state,coverEnabled:false};
+ r.hook.configure(preferences,off);
+ assert.deepEqual(r.switches(),[{type:'disable',reason:'cover-disabled'}],
+  'the game must keep drawing text while the reading layer is hidden');
+ assert.equal(r.hook.route,'read');
+
+ // The same cover state may be sent again during a menu or geometry update.
+ r.hook.configure(preferences,{...off,menu:true});
+ assert.equal(r.switches().length,1);
+ r.hook.configure(preferences,state);
+ assert.deepEqual(r.switches(),[{type:'disable',reason:'cover-disabled'},{type:'enable'}]);
+});
+
+test('cover off keeps explicitly enabled in-game translation',()=>{
+ const r=rig(),{preferences,state}=r.control.host;
+ r.hook.configure({...preferences,embedTranslation:true,translationBlur:false},{...state,coverEnabled:false});
+ assert.deepEqual(r.switches(),[]);
+ assert.equal(r.hook.route,'embed');
+ assert.equal(r.hook.embedModeSent,true);
+});
+
 test('Alt+T calibration page: the bound window is tracked even while the menu is closed',()=>{
  const gal=read('web/reader/modules/gal.js');
  const status=gal.slice(gal.indexOf('bridge.galStatus = message =>'),gal.indexOf('const paintBoundWindow'));
