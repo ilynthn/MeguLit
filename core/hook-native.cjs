@@ -718,7 +718,11 @@ class HookNative{
    if(this.choiceReaderAllowed?.()===false)this.clearChoices('reader disabled');
    return;
   }
-  this.choiceOptions=group||options;this.choiceDisplayOptions=scriptGroup?this.scriptSync.displayOptions(scriptGroup,options):this.choiceOptions;this.choiceRound=round;
+  const next=group||options;
+  const displayed=scriptGroup?this.scriptSync.displayOptions(scriptGroup,options):next;
+  if(!buttons&&!resetButtons&&confirmed===!!this.state.hookChoices?.scriptGroup&&
+     this.choiceOptions?.length===next.length&&next.every((text,i)=>text===this.choiceOptions[i]&&displayed[i]===this.choiceDisplayOptions[i]))return;
+  this.choiceOptions=next;this.choiceDisplayOptions=displayed;this.choiceRound=round;
   if(buttons&&confirmed){
    const remaining=buttons.slice();
    const items=group.map((text,i)=>{
@@ -742,12 +746,7 @@ class HookNative{
   }
   this.trace('choice locate round='+round+' options='+JSON.stringify(this.choiceOptions));
   this.locateChoices(this.choiceDisplayOptions,!!group);
-  if(confirmed&&this.state.hookChoices?.geometryPending&&round<2){
-   const screen=this.state.hookChoices;
-   clearTimeout(this.choiceTimer);
-   this.choiceTimer=setTimeout(()=>{if(this.state.hookChoices===screen)this.requestChoices(round+1);},6000);
-   this.choiceTimer.unref?.();
-  }}
+ }
  choiceBoxes(m){if(process.env.MEGULIT_HOOK_RECORD)try{fs.appendFileSync(process.env.MEGULIT_HOOK_RECORD,JSON.stringify({t:this.now(),m:{...m,type:'hookChoiceBoxes'}})+'\n');}catch{}const n=v=>Number.isFinite(Number(v))?Math.round(Number(v)):0,items=(Array.isArray(m.items)?m.items:[]).filter(i=>i&&typeof i.text==='string').slice(0,12).map(i=>({text:i.text.slice(0,320),x0:n(i.x0),y0:n(i.y0),x1:n(i.x1),y1:n(i.y1)}));
   this.trace('choice ocr '+String(m.status||'')+' found='+items.length+' boxes='+JSON.stringify(items.map(i=>[i.text,i.x0,i.y0,i.x1,i.y1]))+' missed='+JSON.stringify(m.missed||[])+' screen='+m.sw+'x'+m.sh+' rows='+JSON.stringify(m.rows||[]));
   if(!this.choiceOptions||this.state.hookChoices?.buttonGeometry)return;
