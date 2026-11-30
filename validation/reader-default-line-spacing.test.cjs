@@ -69,6 +69,10 @@ test('the reader compacts both default line heights and keeps ruby clear of the 
    window.__megulitReaderLayout=layout;
    window.__megulitChinese={setTranslationVisible(){},localTokenize:async()=>[],gameRuby:reading,options:()=>({readingEngine:'sudachi'})};
    window.__megulitTranslateRequest=()=>{};
+   window.__megulitChinese.openSettings=()=>{
+    document.body.insertAdjacentHTML('beforeend','<dialog open class="megulit-cn-dialog"><form>'+
+     '<label><input name="enabled" type="checkbox"></label><label><input name="apiKey"></label></form></dialog>');
+   };
    localStorage.setItem('megulit-gal-settings',JSON.stringify({interfaceMode:'translation',autoScale:false,japaneseSize:34,
     japaneseFont:'yuGothic',japaneseOutline:false,rubyOutline:false,typewriter:false}));
    const sentence=document.querySelector('.sentence-text');
@@ -105,6 +109,34 @@ test('the reader compacts both default line heights and keeps ruby clear of the 
    return document.documentElement.style.getPropertyValue('--megulit-gal-ruby-line-height');
   });
   near(Number(overridden),1.85);
+  const menu=await page.evaluate(()=>{
+   const bridge=window.__megulitChinese,messages=[];
+   window.__megulitTranslateRequest=message=>messages.push(JSON.parse(message));
+   bridge.openSettings();
+   const form=document.querySelector('.megulit-cn-dialog form'),line=form.elements.namedItem('galLineHeight');
+   const preview=field=>field.dispatchEvent(new Event('input',{bubbles:true}));
+   const save=()=>{form.dispatchEvent(new Event('submit',{bubbles:true,cancelable:true}));return messages.findLast(m=>m.type==='galConfigure').settings.lineHeight;};
+   const initial=line.value;
+   const checkbox=form.elements.namedItem('galFurigana');
+   checkbox.checked=!checkbox.checked;
+   preview(checkbox);
+   const untouched={preview:bridge.galPreferences().lineHeight,saved:save()};
+   bridge.galStatus({windows:[{hwnd:'123',title:'Fixture',processName:'Fixture.exe'}]});
+   form.elements.namedItem('galGame').value='123';
+   form.querySelector('[data-gal-bind]').click();
+   const bound=messages.findLast(m=>m.type==='galBind').settings.lineHeight;
+   const edits=[];
+   for(const value of ['0','.125','']){
+    line.value=value;
+    preview(line);
+    edits.push({valid:line.checkValidity(),preview:bridge.galPreferences().lineHeight,saved:save()});
+   }
+   return {initial,untouched,bound,edits};
+  });
+  assert.deepEqual(menu.untouched,{preview:null,saved:null},'saving another Alt+T setting keeps automatic spacing');
+  assert.equal(menu.initial,'');
+  assert.equal(menu.bound,null,'binding from Alt+T keeps automatic spacing');
+  assert.deepEqual(menu.edits,[0,.125,null].map(value=>({valid:true,preview:value,saved:value})));
   const layers=Profiles.profileFor({official:{layout:{defaultLineOffset:-.2,defaultRubyLineOffset:-.1}}});
   assert.equal(layers.layout.defaultLineOffset,-.2);
   assert.equal(layers.layout.defaultRubyLineOffset,-.1);

@@ -935,7 +935,7 @@
       <label><input name="galAutoScale" type="checkbox">字号跟随游戏窗口缩放</label>
       <label><input name="galTranslationAutoShrink" type="checkbox">译文放不下时自动缩小</label>
       <details class="megulit-gal-spacing"><summary>行距与留白</summary><div class="megulit-cn-grid">
-        <label>日文行距调整<input name="galLineHeight" type="number" min="-1.9" max="4" step="0.05"></label>
+        <label>日文行距调整<input name="galLineHeight" type="number" min="-1.9" max="4" step="any"></label>
         <label>译文行距<input name="galTranslationLineHeight" type="number" min="-0.8" max="3" step="0.05"></label><label>原文与译文间距<input name="galGap" type="number" min="-28" max="40"></label><label>译文换行宽度（0 = 跟随日文）<input name="galTranslationWidth" type="number" min="0" max="100"></label><label>左右留白<input name="galPaddingX" type="number" min="-200" max="200"></label><label>上下留白<input name="galPaddingY" type="number" min="-40" max="60"></label>
       </div></details>
       <small>绑定游戏后，MeguLit 会自动到游戏根目录查找原版日文字体和汉化中文字体并导入；导入的字体会以「字体名（游戏名原版／汉化）」出现在下面的日文、中文字体选项里，上方的指示灯变绿表示已经在用游戏原版字体。找不到时可点「重新查找游戏字体」<br>仅中文模式仍需在翻译页开启中文翻译</small>`);
@@ -1140,7 +1140,8 @@
       note.hidden = !off; };
     queueMicrotask(syncPadding); const padWatch = new MutationObserver(syncPadding); padWatch.observe(document.body, { attributes: true, attributeFilter: ['class'] }); dialog.addEventListener('close', () => padWatch.disconnect(), { once: true });
     const sliderOutputs = [];
-    for(const input of group.querySelectorAll('input[type=number]')){
+    // An empty line spacing field follows the profile default; range inputs cannot stay empty.
+    for(const input of group.querySelectorAll('input[type=number]:not([name=galLineHeight])')){
       const output=document.createElement('output');output.className='megulit-slider-value';output.htmlFor=input.name;
       input.type='range';
       input.step='any';
