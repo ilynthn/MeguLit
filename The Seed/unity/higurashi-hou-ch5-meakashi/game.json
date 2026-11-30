@@ -1,0 +1,71 @@
+{
+ "schema": "megulit.game-diff",
+ "version": 1,
+ "key": "f44d49a75f6cf6bc53fe51a78ab42caae4af7e061efbf786e9abe945e8806306",
+ "layer": "game",
+ "source": "official",
+ "mode": "hide",
+ "settings": {
+  "source": {
+   "versionMatch": "exe"
+  },
+  "lang": {
+   "ja": {
+    "annotation": "ruby"
+   }
+  }
+ },
+ "exe": "",
+ "engine": "unity",
+ "app": "diff-maker/5",
+ "issuedAt": "",
+ "prints": {
+  "steam": "577480",
+  "title": "a53c0dff4e005649bae0fe872d49871e85ca0d8357039bdb7d28ef450c64fd09"
+ },
+ "seedFormat": 1,
+ "status": "skeleton",
+ "slug": "higurashi-hou-ch5-meakashi",
+ "builds": [
+  "38a8d159a3e33afc47a84662db2e1b6ecc1f5920d56197e1bc83b40584869775"
+ ],
+ "match": {
+  "exe": [
+   "HigurashiEp05.exe"
+  ],
+  "titles": [
+   "Higurashi When They Cry Hou - Ch.5 Meakashi",
+   "?????????? ????",
+   "?????? ??? ???"
+  ]
+ },
+ "sourceLangs": [
+  "ja"
+ ],
+ "rev": 1,
+ "ext": {
+  "adapter": {
+   "tool": "megulit-adapter skeleton",
+   "confidence": "medium",
+   "why": [
+    "Higurashi ?????????",
+    "Unity Mono ?????????"
+   ],
+   "layers": [
+    "locate",
+    "probe",
+    "identify",
+    "seed"
+   ],
+   "vndb": "v68",
+   "release": "Steam Windows 577480"
+  },
+  "versionPrints": {
+   "38a8d159a3e33afc47a84662db2e1b6ecc1f5920d56197e1bc83b40584869775": {
+    "head": "59be1f2d56eef0a9e2e7f4bd3bea45c5664f50d6bc0f8410d39fb6ab407dcaa8",
+    "pe": "5.5.3.63932@5908b04e",
+    "data": "137794ed7e3ec883a860d79301854e8c8e847403425333c27a76702db0bb28a1"
+   }
+  }
+ }
+}
