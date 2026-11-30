@@ -5,6 +5,14 @@ const {randomUUID} = require('node:crypto');
 // Runs before the app scripts, alongside the test's fake desktop transport.
 function observeBoot(kind, binding) {
   if (window !== window.top) return;
+  // Standalone component fixtures set __ready at the end of their setup script.
+  // DOMContentLoaded follows deferred module evaluation, even on a slow load.
+  if (kind === 'fixture') {
+    window.addEventListener('DOMContentLoaded', () => {
+      window[binding](window.__ready === true ? '' : 'Fixture setup did not complete');
+    }, {once:true});
+    return;
+  }
   let settled = false;
   function track(invoke) {
     return function (command, args) {
