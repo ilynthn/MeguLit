@@ -68,6 +68,12 @@ engine/                       独立 crate，自己的 Cargo.lock，CI 跑 cargo
 - `active`：同名脚本有多份时（patch.xp3 覆盖 scn.xp3），引擎实际载入的那份为 true。
 - `problems` 非空且没有行：调用方回退旧流程。命令行退出码：0 有行；2 不认识这个目录；3 认识但没读出行（回退）；1 用法或 I/O 错误。
 
+## Unity 剧本语义与运行时同步
+
+宴由应用现有的 JS 读取器解包，沿用 CMVS 的显示记录字段 `text`、`speaker`、`voice`、`lineId`。每个场景的 `model.records` 保存指令顺序、稳定 `id`、`kind`、说话人的正文色、半开 UTF-16 字色和注音区间；`model.choices` 保存选项与跳转。旧 `lines` 继续服务补丁配对和贡献指纹。Rust 的 `Line` 可以反序列化这些记录，cargo 测试从同一套 JS 读取器读取样本
+
+阅读层绑定游戏时，在 Node 工作线程生成或载入本地 `cache/script-model/<hash>.json`。键来自目录、读取版本及输入文件名、大小和修改时间。模型可用时按正文精确同步，忽略排版空白，按上一次位置选择重复句。未命中记作 `unknown`，跳过翻译。选项按剧本顺序与同文本的按钮框对应
+
 ## 与现有代码怎么对接
 
 ### 调用方式
