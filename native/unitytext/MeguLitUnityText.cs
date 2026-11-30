@@ -25,7 +25,7 @@ using BepInEx;
 using UnityEngine;
 
 [BepInPlugin("com.megulit.unitytext", "MeguLit Unity Text", "1.0.0")]
-public class MeguLitUnityText : BaseUnityPlugin {
+public partial class MeguLitUnityText : BaseUnityPlugin {
  // ---- control socket (127.0.0.1, port from MeguLitUnityText.port next to this DLL) ----------------------------------
  readonly object gate = new object();
  readonly Queue<string> outbox = new Queue<string>();
@@ -84,6 +84,7 @@ public class MeguLitUnityText : BaseUnityPlugin {
  void Command(string line) {
   if (line.StartsWith("HIDE ")) hideAsked = line.EndsWith("1");
   else if (line.StartsWith("WANT ")) wanted = line.Substring(5).Replace("\u001f", "\n");
+  else if (line.StartsWith("FORM ")) formRequest = line.Substring(5).Split('\t');
   else if (line.StartsWith("KEMCO ")) KemcoScope(line.Substring(6));
   else if (line.StartsWith("DRAW ") || line.StartsWith("EMB ")) DrawCommand(line);
  }
@@ -252,7 +253,7 @@ public class MeguLitUnityText : BaseUnityPlugin {
  // A candidate must really be seen: not faded out by its own colour or a CanvasGroup, and on screen (a backlog or a
  // template kept active but transparent or parked outside the view is not the dialogue).
  bool Seen(Component c) {
-  if (GetAlpha(c) < 0.02f) return false;
+  if (!(c is Transform) && GetAlpha(c) < 0.02f) return false;
   foreach (var g in c.GetComponentsInParent<CanvasGroup>(true)) { if (g.alpha < 0.02f) return false; if (g.ignoreParentGroups) break; }
   var rt = c.transform as RectTransform; if (rt == null) return true;
   var corners = new Vector3[4]; rt.GetWorldCorners(corners); var cam = CameraOf(c);
@@ -262,6 +263,7 @@ public class MeguLitUnityText : BaseUnityPlugin {
 
  void Scan() {
   FindTypes();
+  if (ScanForm() || FormOnly) { ClearPublished(); Restore(); current = null; return; }
   var list = new List<Component>();
   foreach (var t in new[] { tmpType, uguiText }) if (t != null) foreach (var o in UnityEngine.Object.FindObjectsOfType(t)) { var c = o as Component; if (Shown(c) && Seen(c)) list.Add(c); }
   string want = Norm(wanted);
@@ -343,17 +345,17 @@ public class MeguLitUnityText : BaseUnityPlugin {
  }
  static Vector2 Screen2(Camera cam, Vector3 world) { return cam == null ? new Vector2(world.x, world.y) : (Vector2)cam.WorldToScreenPoint(world); }
 
- void Report() {
+ List<KeyValuePair<char, float[]>> GlyphBoxes(Component component) {
   var all = new List<KeyValuePair<char, float[]>>();
-  var cam = CameraOf(current); var tr = current.transform; float sh = Screen.height;
+  var cam = CameraOf(component); var tr = component.transform; float sh = Screen.height;
   Action<char, Vector3, Vector3> add = (ch, bl, trc) => {
    Vector2 a = Screen2(cam, tr.TransformPoint(bl)), b = Screen2(cam, tr.TransformPoint(trc));
    float x = Math.Min(a.x, b.x), top = sh - Math.Max(a.y, b.y), w = Math.Abs(b.x - a.x), h = Math.Abs(b.y - a.y);
    if (w <= 0 || h <= 0 || char.IsWhiteSpace(ch) || ch == '　') return;
    all.Add(new KeyValuePair<char, float[]>(ch, new[] { x, top, w, h }));
   };
-  if (tmpType != null && tmpType.IsInstanceOfType(current)) {
-   object info = tmpInfo.GetValue(current, null); int n = (int)infoCount.GetValue(info); var arr = (Array)infoChars.GetValue(info);
+  if (tmpType != null && tmpType.IsInstanceOfType(component)) {
+   object info = tmpInfo.GetValue(component, null); int n = (int)infoCount.GetValue(info); var arr = (Array)infoChars.GetValue(info);
    // ruby: characters set in a clearly smaller point size than the line's body are left out
    var sizes = new List<float>(); if (ciPoint != null) for (int i = 0; i < n && i < arr.Length; i++) { object e = arr.GetValue(i); if ((bool)ciVisible.GetValue(e)) sizes.Add(Convert.ToSingle(ciPoint.GetValue(e))); }
    sizes.Sort(); float body = sizes.Count > 0 ? sizes[sizes.Count / 2] : 0f;
@@ -364,11 +366,11 @@ public class MeguLitUnityText : BaseUnityPlugin {
     add((char)ciChar.GetValue(ci), (Vector3)ciBL.GetValue(ci), (Vector3)ciTR.GetValue(ci));
    }
   } else if (uGen != null) {
-   var gen = (TextGenerator)uGen.GetValue(current, null); float ppu = uPpu != null ? (float)uPpu.GetValue(current, null) : 1f; if (ppu <= 0) ppu = 1f;
+   var gen = (TextGenerator)uGen.GetValue(component, null); float ppu = uPpu != null ? (float)uPpu.GetValue(component, null) : 1f; if (ppu <= 0) ppu = 1f;
    // Which characters got a quad differs by Unity version: rich-text tags (empty quads before 2019, none after),
    // spaces and line breaks (none since 2019.1). The sequence whose length matches the quad count is the one drawn.
-   string raw = TextOf(current) ?? ""; int quads = gen.verts.Count / 4; var verts = gen.verts;
-   bool rich = uRich == null || (bool)uRich.GetValue(current, null);
+   string raw = TextOf(component) ?? ""; int quads = gen.verts.Count / 4; var verts = gen.verts;
+   bool rich = uRich == null || (bool)uRich.GetValue(component, null);
    string plain = rich ? System.Text.RegularExpressions.Regex.Replace(raw, "</?(b|i|size|color|material|quad)(=[^>]*)?>", "") : raw;
    string s = null;
    foreach (var cand in new[] { Keep(plain, false), Keep(plain, true), plain, Keep(raw, false), Keep(raw, true), raw }) if (cand.Length == quads) { s = cand; break; }
@@ -378,6 +380,11 @@ public class MeguLitUnityText : BaseUnityPlugin {
     add(s[ci], new Vector3(Math.Min(p0.x, p2.x), Math.Min(p0.y, p2.y), 0), new Vector3(Math.Max(p0.x, p2.x), Math.Max(p0.y, p2.y), 0));
    }
   }
+  return all;
+ }
+
+ void Report() {
+  var all = GlyphBoxes(current);
   if (all.Count == 0) { ClearPublished(); return; }
   /* engine-draw: the component carries the replacement: the record keeps the Japanese (the first characters, ruby left out above) */
   bool embedded = embComp == current && (TextOf(current) ?? "") == embSet;

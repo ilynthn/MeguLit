@@ -1,0 +1,59 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+using System;
+using System.Text;
+using UnityEngine;
+
+public partial class MeguLitUnityText {
+ volatile string[] formRequest;
+ string[] lastFormRequest;
+ string lastFormPacket;
+ bool FormOnly { get { var request = formRequest; return request != null && request[0] == "only"; } }
+
+ bool ScanForm() {
+  var request = formRequest;
+  if (request == null || !connected) return false;
+  if (request != lastFormRequest) { lastFormRequest = request; lastFormPacket = null; }
+  var root = GameObject.Find(request[1]);
+  bool visible = root != null && Seen(root.transform);
+  var packet = new StringBuilder(visible ? Screen.width + "," + Screen.height : "off");
+  var diagnostic = new StringBuilder();
+  if (visible) for (int i = 2; i < request.Length; i++) {
+   var path = request[i];
+   var tr = path == "." ? root.transform : root.transform.Find(path);
+   if (tr == null || !tr.gameObject.activeInHierarchy) continue;
+   Component field = tmpType == null ? null : tr.GetComponent(tmpType);
+   if (field == null && uguiText != null) field = tr.GetComponent(uguiText);
+   string value; float[] box;
+   if (field != null) {
+    if (!Shown(field) || !Seen(field)) continue;
+    var glyphs = GlyphBoxes(field);
+    if (glyphs.Count == 0) continue;
+    var ink = new StringBuilder();
+    float left = float.MaxValue, top = float.MaxValue, right = float.MinValue, bottom = float.MinValue;
+    foreach (var glyph in glyphs) {
+     ink.Append(glyph.Key); var b = glyph.Value;
+     left = Math.Min(left, b[0]); top = Math.Min(top, b[1]);
+     right = Math.Max(right, b[0]+b[2]); bottom = Math.Max(bottom, b[1]+b[3]);
+    }
+    value = ink.ToString(); box = new[] { left, top, right-left, bottom-top };
+   } else {
+    field = tr.GetComponent("Image");
+    if (!Shown(field) || !Seen(field)) continue;
+    var sprite = field.GetType().GetProperty("overrideSprite").GetValue(field,null) as Sprite;
+    if (sprite == null) continue;
+    value = sprite.name; box = ScreenBox(field);
+    if (box == null) continue;
+   }
+   string coords = F(box[0])+","+F(box[1])+","+F(box[2])+","+F(box[3]);
+   packet.Append('\t').Append(i-2).Append('|').Append(coords).Append('|').Append(value);
+   diagnostic.Append(" ").Append(path).Append(" ").Append(field.GetType().Name).Append(" ").Append(coords).Append(" ").Append(value);
+  }
+  var snapshot = packet.ToString();
+  if (snapshot != lastFormPacket) {
+   Send("ToMe_UNITY form\t"+snapshot);
+   Send("ToMe_UNITY status form "+request[1]+(visible ? diagnostic.ToString() : " closed"));
+   lastFormPacket = snapshot;
+  }
+  return visible;
+ }
+}

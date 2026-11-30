@@ -39,7 +39,7 @@
  "sourceLangs": [
   "ja"
  ],
- "rev": 2,
+ "rev": 3,
  "ext": {
   "framework": "utage",
   "adapter": {
@@ -66,6 +66,160 @@
     "pe": "6000.0.59.10268@68dd18f4",
     "data": "8e8b13f95872decf72d8fa3be4bd170128ca6894f14ce10e1b7df9ff65dfb44b"
    }
+  },
+  "utageForm": {
+   "root": "/AdvEngine/UI/NameChange/Window",
+   "nodes": [
+    ".",
+    "BtnStart",
+    "HelpKeyconfigPCSW_E",
+    "Zodiac/Name"
+   ],
+   "fields": [
+    {
+     "node": 0,
+     "sprite": "NameChangeBase",
+     "size": [
+      1920,
+      1080
+     ],
+     "box": [
+      157,
+      320,
+      34,
+      34
+     ],
+     "text": "姓",
+     "zh": "姓氏",
+     "ruby": [
+      {
+       "start": 0,
+       "end": 1,
+       "reading": "せい"
+      }
+     ]
+    },
+    {
+     "node": 0,
+     "sprite": "NameChangeBase",
+     "size": [
+      1920,
+      1080
+     ],
+     "box": [
+      650,
+      319,
+      32,
+      34
+     ],
+     "text": "名",
+     "zh": "名字",
+     "ruby": [
+      {
+       "start": 0,
+       "end": 1,
+       "reading": "な"
+      }
+     ]
+    },
+    {
+     "node": 0,
+     "sprite": "NameChangeBase",
+     "size": [
+      1920,
+      1080
+     ],
+     "box": [
+      1171,
+      319,
+      71,
+      34
+     ],
+     "text": "星座",
+     "zh": "星座",
+     "ruby": [
+      {
+       "start": 0,
+       "end": 2,
+       "reading": "せいざ"
+      }
+     ]
+    },
+    {
+     "node": 1,
+     "sprite": "NameChangeStart",
+     "size": [
+      495,
+      494
+     ],
+     "box": [
+      139,
+      162,
+      220,
+      33
+     ],
+     "text": "この名前で決定",
+     "zh": "确认使用此名",
+     "ruby": [
+      {
+       "start": 2,
+       "end": 4,
+       "reading": "なまえ"
+      },
+      {
+       "start": 5,
+       "end": 7,
+       "reading": "けってい"
+      }
+     ]
+    },
+    {
+     "node": 2,
+     "sprite": "HelpKeyconfigPC_E",
+     "size": [
+      840,
+      40
+     ],
+     "box": [
+      16,
+      6,
+      132,
+      20
+     ],
+     "text": "左クリック 決定",
+     "zh": "左键确认",
+     "ruby": [
+      {
+       "start": 0,
+       "end": 1,
+       "reading": "ひだり"
+      },
+      {
+       "start": 6,
+       "end": 8,
+       "reading": "けってい"
+      }
+     ]
+    },
+    {
+     "node": 3,
+     "suffix": {"text": "座", "reading": "ざ"},
+     "values": {
+      "おひつじ座": "白羊座",
+      "おうし座": "金牛座",
+      "ふたご座": "双子座",
+      "かに座": "巨蟹座",
+      "しし座": "狮子座",
+      "おとめ座": "处女座",
+      "てんびん座": "天秤座",
+      "さそり座": "天蝎座",
+      "いて座": "射手座",
+      "やぎ座": "摩羯座",
+      "みずがめ座": "水瓶座",
+      "うお座": "双鱼座"
+     }
+    }
+   ]
   }
  }
 }

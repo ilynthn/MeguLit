@@ -18,3 +18,68 @@ test('the Japanese disc asks Unity for choice and menu labels alongside the dial
  assert.equal(Profiles.forLang(profile, 'ja').annotation, 'ruby');
  assert.equal(Profiles.forLang(profile, 'ja').pairing, 'machine');
 });
+
+// Offline replay of the retail prefab at 960x540. Its Zodiac/Name renders the selected value.
+const screen=Profiles.findGame({exe:'SEIFUKU3.exe'}).game.ext.utageForm;
+const frame='ToMe_UNITY form\t960,540\t0|0,0,960,540|NameChangeBase\t1|591,231,247.5,247|NameChangeStart\t2|0,520,420,20|HelpKeyconfigPC_E\t3|665,158,57,19|しし座';
+const expected=['姓','名','星座','この名前で決定','左クリック 決定','しし座'];
+const chinese=['姓氏','名字','星座','确认使用此名','左键确认','狮子座'];
+
+test('name form replays only displayed controls, blocks menu setters and withdraws on exit',async t=>{
+ const fs=require('node:fs'),path=require('node:path');
+ const tmp=fs.mkdtempSync(path.join(require('node:os').tmpdir(),'utage-form-'));
+ t.after(()=>fs.rmSync(tmp,{recursive:true,force:true}));
+ const {GalNative}=require('../core/gal-native.cjs'),{Reader}=require('../services/reader.cjs');
+ const {HookNative}=require('../core/hook-native.cjs'),{attach}=require('../core/text-paths-launch.cjs');
+ const items=new Map(),dialogue=[],pending=[];
+ const reader=Object.create(Reader.prototype);
+ reader.targetLanguage=()=>'zh';
+ reader.emit=(_,m)=>{if(m.visible)items.set(m.id,m);else items.delete(m.id);};
+ const gal=Object.create(GalNative.prototype);
+ gal.onEvent=m=>{if(m.type==='artText')pending.push(reader.artText(m));};
+ const hook=gal.hooks=new HookNative({native:tmp,logs:tmp},m=>{if(m.type==='artText')gal.hookEvent(m);if(m.hookSource)dialogue.push(m.hookSource);},()=>{});
+ const unity=new UnityTextPath({form:screen,formOnly:true});
+ unity.line(frame);
+ attach({path:'unity',session:unity},hook);
+ for(const text of ['てんびん座','入力中'])hook.sourcePage({text,sourceCode:'EXHMXF2@Unity.TextMeshPro:TMPro:TMP_Text:set_text:1:JIT:UNITY'},'');
+ await Promise.all(pending);
+ const shown=[...items.values()];
+ assert.deepEqual(shown.map(m=>m.text),expected);
+ assert.deepEqual(shown.map(m=>m.translation),chinese);
+ assert.deepEqual(shown.map(m=>m.ruby.map(n=>n.reading)),[['せい'],['な'],['せいざ'],['なまえ','けってい'],['ひだり','けってい'],['ざ']]);
+ assert.deepEqual(shown.map(m=>[m.rows[0].x,m.rows[0].y]),[[78.5,160],[325,159.5],[585.5,159.5],[660.5,312],[8,523],[665,158]]);
+ assert.ok(unity.formActive);
+ unity.line(frame.replace('しし座','かに座'));
+ await Promise.all(pending);
+ assert.equal(items.get(shown.at(-1).id).translation,'巨蟹座');
+ assert.deepEqual(dialogue,[]);
+ unity.line('ToMe_UNITY form\toff');
+ await Promise.all(pending);
+ assert.equal(items.size,0);
+ assert.equal(unity.formActive,false);
+ await unity.stop();
+});
+
+let chromium;
+try{({chromium}=require(process.env.MEGULIT_PLAYWRIGHT||'playwright-core'));}catch{}
+test('all six labels paint horizontal ruby above and centered 70% Chinese below their own ink',{skip:!chromium},async t=>{
+ const browser=await chromium.launch({channel:'msedge',headless:true});
+ t.after(()=>browser.close());
+ const page=await browser.newPage({viewport:{width:960,height:540}});
+ await page.setContent('<body class="megulit-ui-translation"><button style="position:fixed;inset:0">PLAYER NAME / INFO</button></body>');
+ await page.evaluate(()=>{window.__megulitChinese={galPreferences:()=>({furigana:true})};});
+ await page.addScriptTag({path:require.resolve('../web/reader/modules/art-text.js')});
+ const items=[];
+ new UnityTextPath({form:screen,onForm:m=>items.push({...m,translation:m.zh})}).line(frame);
+ await page.evaluate(rows=>rows.forEach(row=>window.__megulitChinese.artText(row)),items);
+ const labels=await page.locator('.megulit-form-label').evaluateAll(els=>els.map(el=>{
+  const box=el.getBoundingClientRect(),translation=el.querySelector('.megulit-form-translation'),cn=translation.getBoundingClientRect();
+  const ruby=[...el.querySelectorAll('.megulit-form-reading')];
+  return {cn:translation.textContent,scale:parseFloat(getComputedStyle(translation).fontSize)/box.height,
+   centered:Math.abs((cn.left+cn.right-box.left-box.right)/2)<1,
+   below:Math.abs(cn.top-box.bottom)<1,above:ruby.length>0&&ruby.every(n=>Math.abs(n.getBoundingClientRect().bottom-box.top)<1&&getComputedStyle(n).writingMode==='horizontal-tb'),
+   pass:document.elementFromPoint(box.left+box.width/2,box.top+box.height/2)?.tagName==='BUTTON'};
+ }));
+ assert.deepEqual(labels.map(label=>label.cn),chinese);
+ for(const label of labels){assert.ok(label.centered&&label.above&&label.below&&label.pass,label.cn);assert.ok(Math.abs(label.scale-.7)<.01,label.cn);}
+});
