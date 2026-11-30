@@ -139,4 +139,28 @@ const engine={
  sources:dir=>{const f=seenFile(dir);return f?[f]:[];},
  parse,test:n=>/^seen\d{4}$/i.test(n),
 };
-module.exports={engine,parse,decompress,index,header,bytecode,keyFor,KEYS,MASK};
+const rustReader = require('./rust-reader.cjs');
+function semanticSources(dir, root) {
+ return [rustReader.executable(root),...engine.sources(dir),path.join(dir,'Gameexe.ini')];
+}
+function semanticScenes(dir, root) {
+ return rustReader.extract(root,(work,output)=>{
+  const input = path.join(work,'scenes.bin'), fd = fs.openSync(input,'w');
+  function frame(data) {
+   const size = Buffer.alloc(4);
+   size.writeUInt32LE(data.length);
+   fs.writeFileSync(fd,size);
+   fs.writeFileSync(fd,data);
+  }
+  try {
+   const ini = path.join(dir,'Gameexe.ini');
+   frame(fs.existsSync(ini) ? fs.readFileSync(ini) : Buffer.alloc(0));
+   for (const scene of engine.scenes(dir)) {
+    frame(Buffer.from(scene.name));
+    frame(scene.read());
+   }
+  } finally {fs.closeSync(fd);}
+  return ['parse','reallive',input,output];
+ });
+}
+module.exports={engine,parse,decompress,index,header,bytecode,keyFor,KEYS,MASK,semanticSources,semanticScenes};

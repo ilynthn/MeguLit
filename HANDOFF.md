@@ -45,7 +45,7 @@
 
 | 谁 | 做什么 | issue | 分支 | 开始 | 状态 |
 |---|---|---|---|---|---|
-| Codex | RealLive 按剧本指令同步正文、样式与选择组 | — | feat/reallive-script-semantics | 12-01 | 在做 |
+| Codex | RealLive 按剧本指令同步正文、样式与选择组 | — | feat/reallive-script-semantics | 12-01 | 等审 |
 | Codex | YU-RIS 按 YSCM 指令识别正文与选项组 | — | feat/yuris-script-semantics | 12-01 | 等 CI #1591 |
 | Codex | Artemis AST 剧本语义与选项组 | — | feat/artemis-script-semantics | 12-01 | 在做 |
 | Codex | KiriKiri 剧本行语义与运行时同步 | — | feat/kirikiri-script-semantics | 12-01 | 在做 |

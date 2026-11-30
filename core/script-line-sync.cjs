@@ -95,7 +95,9 @@ class ScriptLineSync {
   choiceGroup(options) {
     const keys = options.map(key);
     const matches = this.groups.filter(g=>keys.some(Boolean) && keys.every(k=>g.options.some(o=>labels(o).some(text=>key(text)===k))));
-    return matches.find(g=>g.after===this.position) || (matches.length===1 ? matches[0] : null);
+    const group = matches.find(g=>g.after===this.position) || (matches.length===1 ? matches[0] : null);
+    if (!group?.options.some(o=>o.conditional)) return group;
+    return {...group,options:group.options.filter(o=>!o.conditional || labels(o).some(text=>keys.includes(key(text))))};
   }
 }
 module.exports = {ScriptLineSync,isBody};

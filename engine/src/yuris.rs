@@ -3,7 +3,8 @@
 use crate::model::{Choice, ChoiceOption, Kind, Line, RubySpan, Script};
 use encoding_rs::SHIFT_JIS;
 use std::borrow::Cow;
-use std::io::{BufRead, Read};
+use std::io::BufRead;
+use crate::frame::read as frame;
 
 struct Arg<'a> {
     id: u16,
@@ -163,16 +164,6 @@ fn scene(name: String, commands: &[String], code: &[u8], args: &[u8], resource: 
         }
     }
     (!script.lines.is_empty() || !script.choices.is_empty()).then_some(script)
-}
-
-// Each field is prefixed with its little-endian byte length. Only one scene's
-// decoded YSTB segments are resident at a time.
-fn frame(input: &mut impl Read) -> std::io::Result<Vec<u8>> {
-    let mut size = [0;4];
-    input.read_exact(&mut size)?;
-    let mut data = vec![0;u32::from_le_bytes(size) as usize];
-    input.read_exact(&mut data)?;
-    Ok(data)
 }
 
 pub fn parse(mut input: impl BufRead) -> Result<Vec<Script>, Box<dyn std::error::Error>> {
