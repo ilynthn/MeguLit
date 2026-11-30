@@ -53,11 +53,84 @@
    set('--mg-choice-ruby-x',num(p.choiceRubyX,0)+'px');set('--mg-choice-ruby-y',num(p.choiceRubyY,0)+'px');}
   function clear(){d.body.classList.remove('megulit-choice-covers-line','megulit-choices-up');current=null;key='';translations=[];++request;layer?.remove();layer=null;w.__megulitHitRegionsRefresh?.();}
   function translate(texts){if(translationOn())send({type:'choiceTranslations',request:++request,items:texts,options:b.options?.()||{}});}
+  function coverLine(boxes){
+   const win=d.querySelector('.sentence-window:not(.megulit-island-page)'),r=win?.getBoundingClientRect();
+   const overlap=r&&r.width>0&&boxes.some(q=>q.x<r.right&&q.x+q.width>r.left&&q.y<r.bottom&&q.y+q.height>r.top);
+   d.body.classList.toggle('megulit-choice-covers-line',!!overlap);
+  }
+  function placeButtons(info,dpr,p){
+   const boxes=current.items.map(({box})=>{
+    if(!box)return null;
+    const map=([x0,y0,x1,y1])=>mapBox({x0,y0,x1,y1},box.sw,box.sh,info,dpr);
+    const button=map(box.button),glyphs=box.glyphs.map(map);
+    const ink=glyphs.filter(g=>g.width>0&&g.height>0);
+    if(!ink.length)return null;
+    return {button,glyphs,size:map([0,0,0,box.size]).height,
+     left:Math.min(...ink.map(g=>g.x)),right:Math.max(...ink.map(g=>g.x+g.width)),
+     top:Math.min(...ink.map(g=>g.y)),bottom:Math.max(...ink.map(g=>g.y+g.height))};
+   });
+   const rubyScale=.45*num(p.choiceRubyScale,100)/100;
+   coverLine(boxes.filter(Boolean).map(box=>box.button));
+   current.items.forEach((item,i)=>{
+    let node=layer.children[i];
+    if(!node){
+     node=d.createElement('div');node.className='megulit-choice';
+     node.innerHTML='<div class="megulit-choice-jp"></div><div class="megulit-choice-cn"></div>';layer.append(node);
+    }
+    const box=boxes[i];
+    node.style.display=box?'block':'none';
+    if(!box)return;
+    const {size,left,right,top,bottom,button}=box;
+    Object.assign(node.style,{left:left+'px',top:top+'px',width:(right-left)+'px',height:(bottom-top)+'px'});
+    const jp=node.firstElementChild;
+    if(jp.dataset.text!==item.text){
+     jp.dataset.text=item.text;jp.textContent=item.text;
+     Promise.resolve(b.rubyAnnotations?.(item.text)).then(notes=>{
+      if(jp.dataset.text!==item.text||!jp.isConnected)return;
+      for(const note of notes||[]){
+       const ruby=d.createElement('ruby'),rt=d.createElement('rt');
+       ruby.dataset.start=note.start;ruby.dataset.end=note.end;rt.textContent=note.reading;
+       ruby.append(rt);jp.append(ruby);
+      }
+      if(current)place();
+     }).catch(()=>{});
+    }
+    for(const ruby of jp.children){
+     const span=box.glyphs.slice(+ruby.dataset.start,+ruby.dataset.end).filter(g=>g.width>0);
+     if(!span.length)continue;
+     const first=span[0],row=span.filter(g=>g.y<first.y+first.height&&g.y+g.height>first.y);
+     const x=(Math.min(...row.map(g=>g.x))+Math.max(...row.map(g=>g.x+g.width)))/2;
+     Object.assign(ruby.style,{position:'absolute',display:'block',left:(x-left)+'px',top:(Math.min(...row.map(g=>g.y))-top)+'px',transform:'translate(-50%,-100%)'});
+     Object.assign(ruby.firstChild.style,{display:'block',fontSize:(size*rubyScale)+'px'});
+    }
+    const cn=node.lastElementChild,translation=translations[i];
+    cn.hidden=!translationOn()||!translation?.text;cn.textContent=translation?.text||'';
+    b.markTranslationSource?.(cn,translation);cn.title=translation?.provider||translation?.source||'';
+    const below=boxes.filter(o=>o&&o.top>top&&o.button.x<button.x+button.width&&o.button.x+o.button.width>button.x);
+    const limit=Math.min(...below.map(o=>Math.min(o.button.y,o.top-o.size*rubyScale)));
+    const desired=size*.7*cnScale(p),offset=num(p.choiceCnY,0);
+    const firstY=bottom+2;
+    let y=Math.max(firstY,firstY+offset),font=desired;
+    if(y+font>limit){
+     font=Math.min(desired,Math.max(size*.55,limit-y));
+     if(y+font>limit)y=Math.max(firstY,Math.min(button.y+button.height,limit)-font);
+    }
+    Object.assign(cn.style,{fontSize:font+'px',lineHeight:'1',top:(y-top)+'px',translate:'var(--mg-choice-cn-x,0px) 0px'});
+   });
+   while(layer.children.length>current.items.length)layer.lastElementChild.remove();
+   w.__megulitHitRegionsRefresh?.();
+  }
   function place(){
    if(!current){clear();return;}
    d.body.classList.add('megulit-choices-up');
    if(!layer||!layer.isConnected){layer=d.createElement('div');layer.className='megulit-choice-layer';d.body.append(layer);}
    const info=b.galLayoutInfo?.(),dpr=w.devicePixelRatio||1,p=b.galPreferences?.()||{},nodes=[...layer.children];paintStyle(p);
+   if(!!current.buttonGeometry!==layer.classList.contains('megulit-choice-buttons')){
+    layer.replaceChildren();nodes.length=0;layer.classList.toggle('megulit-choice-buttons',!!current.buttonGeometry);
+   }
+   if(current.buttonGeometry){
+    placeButtons(info,dpr,p);return;
+   }
    if(current.geometryPending){
     d.body.classList.add('megulit-choice-covers-line');
     const summary=nodes[0]?.matches('.megulit-choice-summary')?nodes[0]:d.createElement('div');
@@ -77,7 +150,7 @@
    }
    if(nodes[0]?.matches('.megulit-choice-summary')){layer.replaceChildren();nodes.length=0;}
    /* one text size for every option, from the lowest row (OCR boxes differ by a few pixels; CLANNAD drew one option larger) */const low=Math.min(...current.items.map(it=>mapBox(it,current.sw,current.sh,info,dpr).height));
-   {const win=[...d.querySelectorAll('.sentence-window')].find(n=>!n.classList.contains('megulit-island-page')),r=win?.getBoundingClientRect(),hit=!!r&&r.width>0&&current.items.some(it=>{const q=mapBox(it,current.sw,current.sh,info,dpr);return q.x<r.right&&q.x+q.width>r.left&&q.y<r.bottom&&q.y+q.height>r.top;});d.body.classList.toggle('megulit-choice-covers-line',hit);}
+   coverLine(current.items.map(it=>mapBox(it,current.sw,current.sh,info,dpr)));
    current.items.forEach((item,i)=>{
     let node=nodes[i];if(!node){node=d.createElement('div');node.className='megulit-choice';node.innerHTML='<div class="megulit-choice-jp"></div><div class="megulit-choice-cn"></div>';layer.append(node);}
     const box=mapBox(item,current.sw,current.sh,info,dpr),size=Math.max(10,low*.86);
@@ -94,9 +167,10 @@
   }
   function accept(value){
    const geometryPending=value?.geometryPending===true;
-   if(!Array.isArray(value?.items)||(!geometryPending&&!(value.sw>0&&value.sh>0))){clear();return;}
-   const items=value.items.filter(i=>typeof i?.text==='string'&&i.text&&(geometryPending||i.x1>i.x0&&i.y1>i.y0)).slice(0,12);if(!items.length){clear();return;}
-   const nextKey=JSON.stringify([translationOn(),b.translationTarget?.(),...items.map(i=>i.text)]);current={items,geometryPending,sw:value.sw,sh:value.sh,unboxed:Number(value.unboxed)||0};
+   const buttonGeometry=value?.buttonGeometry===true;
+   if(!Array.isArray(value?.items)||(!geometryPending&&!buttonGeometry&&!(value.sw>0&&value.sh>0))){clear();return;}
+   const items=value.items.filter(i=>typeof i?.text==='string'&&i.text&&(buttonGeometry||geometryPending||i.x1>i.x0&&i.y1>i.y0)).slice(0,12);if(!items.length){clear();return;}
+   const nextKey=JSON.stringify([translationOn(),b.translationTarget?.(),...items.map(i=>i.text)]);current={items,geometryPending,buttonGeometry,sw:value.sw,sh:value.sh,unboxed:Number(value.unboxed)||0};
    if(nextKey!==key){key=nextKey;translations=[];translate(items.map(i=>i.text));}
    place();
   }
@@ -134,7 +208,7 @@
   w.addEventListener('resize',()=>{if(current)place();});
   /* a changed option setting (Alt+T 外观 → 选项, a work's saved settings) repaints the options that are up */
   for(const name of ['applyGalPreferences','restoreGalSettings','previewGalPosition']){const before=b[name];if(typeof before!=='function')continue;b[name]=function(...args){const out=before.apply(this,args);if(current)place();return out;};}
-  b.choiceOverlay={accept,clear,refresh:()=>{if(current)accept(current);},active:()=>!!current};
+  b.choiceOverlay={accept,clear,rubyHtml,refresh:()=>{if(current)accept(current);},active:()=>!!current};
  }
  if(typeof module!=='undefined'&&module.exports)module.exports={rubyHtml,mapBox,install};
  if(root&&root.document)install(root);
