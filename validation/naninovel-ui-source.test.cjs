@@ -44,7 +44,8 @@ test('trial and gallery enter the reader while the dialogue window is hidden',as
  t.mock.method(HookNative,'fetchRuntimeDump',()=>{});
  h.start({pid:123,hwnd:'123',name:exe,started:'1795280000000'});
  h.engineDialog=false;
- const hides=[];
+ const hides=[],cleared=[];
+ h.clearChoices=(...args)=>cleared.push(args);
  h.textPath={want:text=>hides.push(text)};
  t.after(async()=>{
   child.stdout.end();
@@ -66,5 +67,6 @@ test('trial and gallery enter the reader while the dialogue window is hidden',as
   '図鑑の説明です。\nもう一段あります。',
  ],'only the declared trial and gallery bodies should reach the reader');
  assert.deepEqual(hides,[],'UI body text must stay out of the replacement path');
+ assert.deepEqual(cleared,[],'trial text must preserve the current points of interaction');
  assert.equal(h.state.replacementState,'unverified');
 });
