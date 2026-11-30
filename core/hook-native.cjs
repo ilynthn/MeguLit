@@ -799,7 +799,8 @@ class HookNative{
      setting cannot help: each stream is judged by its text and locked once it is clearly one or the other. */
   if(m.sourceName&&m.origin!=='history')this.dialogueHook=String(m.sourceName);
   if(m.sourceName==='PyUnicode_Format'){m=RenpyAdvSource.source(this,m,name);if(!m)return;}
-  if(typeof m.text==='string'){const stream=name||m.sourceCode||m.sourceName||'';const fixed=(this.codepage||(this.codepage=new (require('./text-sanity.cjs').StreamCodepage)())).fix(stream,m.text);if(fixed.locked)this.trace('stream locked as '+fixed.pair+' '+JSON.stringify(String(stream).slice(0,60)));if(fixed.unreadable){this.trace('source dropped unreadable ('+this.codepage.mode(stream)+') '+JSON.stringify(m.text.slice(0,20)));return;}if(fixed.repaired){this.trace('source repaired '+fixed.pair+' '+JSON.stringify(fixed.text.slice(0,20)));m={...m,text:fixed.text};}}
+  const semanticBody=this.scriptSync && require('./script-line-sync.cjs').isBody(this.scriptSync.find(m.text)?.row);
+  if(!semanticBody&&typeof m.text==='string'){const stream=name||m.sourceCode||m.sourceName||'';const fixed=(this.codepage||(this.codepage=new (require('./text-sanity.cjs').StreamCodepage)())).fix(stream,m.text);if(fixed.locked)this.trace('stream locked as '+fixed.pair+' '+JSON.stringify(String(stream).slice(0,60)));if(fixed.unreadable){this.trace('source dropped unreadable ('+this.codepage.mode(stream)+') '+JSON.stringify(m.text.slice(0,20)));return;}if(fixed.repaired){this.trace('source repaired '+fixed.pair+' '+JSON.stringify(fixed.text.slice(0,20)));m={...m,text:fixed.text};}}
   /* 2026-11-27 (ISLAND live: the three options of a choice came as 「0 com01_selC_1 俺は俺だ」… on the source stream and waited as dialogue
      for a draw that never came) select command records are the choice: offered to the choice detector, never a line (choice.selectRecords) */
   if(typeof m.text==='string'&&m.origin!=='history'&&Profiles.get(this.profile,'choice.selectRecords',false)===true&&this.selectRecord(m.text))return;
@@ -823,7 +824,7 @@ class HookNative{
      unless the script holds it exactly. Dialogue never doubles the label (the profile names it). */
   if(this.choiceFrameLine(m.text)){this.trace('choice frame line left to the choice layer '+JSON.stringify(String(m.text).slice(0,30)));return;}
   /* 2026-11-14 a Japanese line that reached us decoded as GBK (no kana, decodes back to kana-rich Shift-JIS) is read as Japanese */
-  if(typeof m.text==='string'&&!/[ぁ-ゖァ-ヺ]/.test(m.text)){const ja=HookNative.sjisAsGbk(m.text);if(ja){this.trace('Shift-JIS read as GBK, decoded again');m={...m,text:ja};}}
+  if(!semanticBody&&typeof m.text==='string'&&!/[ぁ-ゖァ-ヺ]/.test(m.text)){const ja=HookNative.sjisAsGbk(m.text);if(ja){this.trace('Shift-JIS read as GBK, decoded again');m={...m,text:ja};}}
   /* a printf template (wvsprintfA: "%s%s%snone%s%s") is no line: it never reaches the reader and never counts as a line without
      Japanese (japaneseGuard switched hiding off after three of them and on again at the next real line, so the original came back
      and went on every few lines, and the translation took the game's colour while it was back) */
@@ -840,7 +841,7 @@ class HookNative{
   /* user: 「按照剧本来上遮罩防止误杀」 - a line the game's own script holds exactly is its text, whatever it looks like */
   let scripted=false;if(typeof m.text==='string'&&this.originalText){try{const r=this.resolveSource(String(m.text).trim());scripted=!!r&&r.status==='exact';}catch{}}
   const pageParts=this.filterHookRedraws()?this.pageScriptParts(m.text):[];
-  const authored=pageParts.length===1||pageParts.length>1&&this.pageNvl();
+  const authored=semanticBody||pageParts.length===1||pageParts.length>1&&this.pageNvl();
   /* A wide hook proves decoding, not that a redraw frame is a sentence. Only this opt-in effect-page
      policy applies, and a line verified exactly in the script remains the game's authored dialogue. */
   if(this.originalText&&!scripted&&!authored&&Profiles.get(this.profile,'choice.dropEffectFrames',false)===true&&Profiles.get(this.profile,'page.pairByDrawn',false)===true&&HookNative.interleaved(m.text,Profiles.get(this.profile,'choice.contentInterleave',false)===true)){this.trace('source effect redraw left to the engine');return;}
@@ -869,7 +870,7 @@ class HookNative{
       sentence again in one frame (redraw, base/reading variant, whole run repeated) is one sentence; readings go to the ruby */
    if(typeof drawn==='string'){const once=LineOnce.collapse(drawn,{min:this.doubles?.drawsTwice?.(stream)?0:3});if(once.doubled)this.doubles?.noteDoubled?.(stream);if(once.collapsed){this.trace('source repeat collapsed chars='+drawn.length+'->'+once.text.length);drawn=once.text;for(const pair of once.ruby)if(!ruby.some(q=>q[0]===pair[0]))ruby.push(pair);}}
   }
-  /* 2026-11-19 (素晴らしき日々: 「やっぱり……いい女には、」「たばこと」「屋上と」… one sentence the game adds to its box piece by piece) a piece of an open quotation grows the line (core/sentence-pieces.cjs) */if(!this.filterHookRedraws()&&typeof drawn==='string'&&drawn.trim()){const grown=(this.sentencePieces||(this.sentencePieces=new SentencePieces(()=>this.now()))).take(this.sourceStream||'',drawn,this.speaker&&this.now()-this.speaker.at<2500?this.speaker.text:'',this.speaker?.at??Infinity);if(grown!==drawn){this.trace('sentence piece joined chars='+drawn.length+'->'+grown.length);drawn=grown;}}
+  /* 2026-11-19 (素晴らしき日々: 「やっぱり……いい女には、」「たばこと」「屋上と」… one sentence the game adds to its box piece by piece) a piece of an open quotation grows the line (core/sentence-pieces.cjs) */if(!semanticBody&&!this.filterHookRedraws()&&typeof drawn==='string'&&drawn.trim()){const grown=(this.sentencePieces||(this.sentencePieces=new SentencePieces(()=>this.now()))).take(this.sourceStream||'',drawn,this.speaker&&this.now()-this.speaker.at<2500?this.speaker.text:'',this.speaker?.at??Infinity);if(grown!==drawn){this.trace('sentence piece joined chars='+drawn.length+'->'+grown.length);drawn=grown;}}
   let text=String(this.originalTextFor(String(drawn??'').replace(/\n+$/,''))??'').replace(/\n+$/,'');
   if(!text.trim())return;
   /* 2026-11-13 multi-language container (サノバウィッチ 日简繁): the game's own Chinese track is this line's official translation */{const zh=require('./language-tracks.cjs').chineseTrack(scriptSource(cleanSource(m.text,name,String(m.sourceCode||''))),text);if(zh){const k=text.replace(/\s+/g,'');(this.trackPairs||(this.trackPairs=new Map())).set(k,zh);if(this.trackPairs.size>4000)this.trackPairs.delete(this.trackPairs.keys().next().value);}}
@@ -1460,7 +1461,9 @@ class HookNative{
    else{if(L.looping)this.trace('menu loop ended');L.looping=false;L.repeats=[];}
    L.seen.push({text,at:now});if(L.seen.length>12)L.seen.shift();}
   /* 2026-11-20 core/page-text.cjs: the rest of a sentence that the last line left open with a comma is shown with it, as one sentence */
-  const part=text;let continues=0;/* not when the engine named a new speaker after the last line, nor for an engine whose box holds one sentence (page.textPages false: the box was cleared, the earlier half is gone from the game too) */if(paged&&Profiles.get(this.profile,'page.textPages',true)!==false&&!this.filterHookRedraws()&&!(this.speaker&&this.speaker.at>(this.lastSourceAt||0))){const c=this.pageText.continuation(text,this.now());if(c){this.trace('sentence continues the shown line ('+c.continues+' chars before)');text=c.text;continues=c.continues;}}
+  const part=text;
+  let continues=row?.continuesFrom && row.continuesFrom===this.state.hookScriptId ? this.lastSource.length : 0;
+  /* not when the engine named a new speaker after the last line, nor for an engine whose box holds one sentence (page.textPages false: the box was cleared, the earlier half is gone from the game too) */if(paged&&Profiles.get(this.profile,'page.textPages',true)!==false&&!this.filterHookRedraws()&&!(this.speaker&&this.speaker.at>(this.lastSourceAt||0))){const c=this.pageText.continuation(text,this.now());if(c){this.trace('sentence continues the shown line ('+c.continues+' chars before)');text=c.text;continues=c.continues;}}
   let speaker='';
   if(!sideBody){
    this.beforeDialogue?.({hookSequence:(this.state.hookSequence||0)+1,hookSource:text,hookSourceOrigin:origin,hookSourceContinues:continues});

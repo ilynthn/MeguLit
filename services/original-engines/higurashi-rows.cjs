@@ -1,11 +1,15 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 'use strict';
-const {add,addGroup}=require('./semantic-rows.cjs');
+const {add,addGroup,rendered}=require('./semantic-rows.cjs');
+const {continues,unfinished}=require('../../core/sentence-pieces.cjs');
+const chinese=text=>/[一-鿿]/.test(text)&&!/[ぁ-ゖァ-ヺ]/.test(text);
 
 function builder(name) {
   const scene={name,records:[],choices:[]};
   let speaker='', after=-1, page=true;
+  let previous=null;
   function instruction(pos,command,raw=command) {
+    previous=null;
     if(command==='ClearMessage'){speaker='';page=true;}
     const kind=['DisableWindow','EnableWindow'].includes(command)?'ui':'system';
     return add(scene,pos,kind,raw,{command});
@@ -13,20 +17,36 @@ function builder(name) {
   function output(pos,who,text,other,mode) {
     if(who){
       const row=add(scene,pos+'.name','speaker-name',who);
+      if(row.text!==speaker)previous=null;
       speaker=row.text;
     }
-    if(!text?.trim())return;
-    const row=add(scene,pos,speaker?'dialogue':'narration',text,{
-      ...(speaker&&{speaker}),...(page&&{page}),mode,...(other&&{translation:other})
+    if(!text?.trim()){previous=null;return;}
+    const part=rendered(text).text, localized=rendered(other).text;
+    let raw=text, otherRaw=other;
+    const fields={};
+    if(previous && !/^[\s　]/.test(text) && continues(part) &&
+       (previous.row.mode==='Line_ContinueAfterTyping' || /[、，,]$/.test(previous.row.text) || unfinished(previous.row.text))){
+      raw=previous.raw.trimEnd()+text;
+      fields.continuesFrom=previous.row.id;
+      fields.aliases=[part,localized].filter(Boolean);
+      otherRaw=previous.otherRaw && localized ? previous.otherRaw+other : '';
+    }
+    const translation=otherRaw===other ? localized : rendered(otherRaw).text;
+    const row=add(scene,pos,speaker?'dialogue':'narration',raw,{
+      ...(speaker&&{speaker}),...(page&&{page}),mode,...fields,
+      ...(translation&&{langs:{[chinese(translation)?'zh-Hans':'en']:translation}})
     });
+    previous=/(?:\n|\\n)\s*$/.test(text)?null:{row,raw,otherRaw};
     page=false;after=row.index;
   }
   function options(pos,labels) {
+    previous=null;
     const rows=labels.map((s,i)=>add(scene,pos+'.'+i,'choice',s));
     addGroup(scene,after,rows);
   }
   function clearSpeaker(){speaker='';}
-  return {scene,instruction,output,options,clearSpeaker};
+  function endLine(){previous=null;}
+  return {scene,instruction,output,options,clearSpeaker,endLine};
 }
 
 const token=/\/\/[^\n]*|\/\*[\s\S]*?\*\/|"(?:\\.|[^"\\])*"|[A-Za-z_]\w*|\d+|==|!=|[^\s]/g;
@@ -42,8 +62,8 @@ function parseText(source,name) {
   for(let i=0;i<tokens.length;i++){
     const [cmd]=tokens[i],pos=tokens[i].index,at=j=>tokens[j]?.[0];
     if(cmd.startsWith('//')||cmd.startsWith('/*')){add(b.scene,pos,'comment',cmd);continue;}
-    if(cmd==='{'){languages.push(nextLanguage??languages.at(-1));nextLanguage=null;continue;}
-    if(cmd==='}'){previousLanguage=languages.pop();continue;}
+    if(cmd==='{'){b.endLine();languages.push(nextLanguage??languages.at(-1));nextLanguage=null;continue;}
+    if(cmd==='}'){b.endLine();previousLanguage=languages.pop();continue;}
     if(cmd==='else'){nextLanguage=previousLanguage===null?null:!previousLanguage;continue;}
     if(at(i+1)==='['&&at(i+3)===']'&&at(i+4)==='='){
       const value=literal(at(i+5)||'');
@@ -82,4 +102,4 @@ function parseText(source,name) {
   }
   return b.scene;
 }
-module.exports={builder,parseText};
+module.exports={builder,parseText,chinese};

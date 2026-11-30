@@ -7,13 +7,12 @@
    the stock release English, which is left alone (zero-latency translation then machine-translates the Japanese).
    <size=..> style tags are dropped; \" and \n are unescaped. */
 const fs=require('node:fs'),path=require('node:path');
-const KANA=/[ぁ-ゖァ-ヺ]/;
+const {chinese}=require('./higurashi-rows.cjs');
 const STR='"((?:[^"\\\\]|\\\\.)*)"',ARG='(?:NULL|'+STR+')';
 const CALL=new RegExp('OutputLine\\(\\s*'+ARG+'\\s*,\\s*'+STR+'\\s*,\\s*'+ARG+'\\s*,\\s*'+STR+'\\s*,\\s*(Line_\\w+)\\s*\\)','g');
 const unq=s=>s.replace(/\\n/g,'\n').replace(/\\(.)/g,'$1');
 const stripStyle=s=>s.replace(/<[^>]*>/g,'');
 const clean=s=>stripStyle(unq(s));
-const chinese=t=>/[一-鿿]/.test(t)&&!KANA.test(t);
 function parseText(buf){const text=buf.toString('utf8'),lines=[],zh=[],anchors=[];let m;CALL.lastIndex=0;
  while((m=CALL.exec(text))){const ja=clean(m[2]);if(!ja.trim())continue;lines.push(ja);const other=clean(m[4]);zh.push(chinese(other)?other:'');}
  for(const a of text.matchAll(/^\s*(?:void\s+\w+|(?:Jump|Call)\w*\([^)]*\))/gm))anchors.push(a[0].trim());
@@ -80,6 +79,7 @@ function parseCompiled(buf, name) {
     // Ch.1–3 use 16 and the later engine uses 17. The overlapping commands
     // in the other layout do not have the four leading bilingual arguments.
     if (offset + 4 > limit) continue;
+    if (b && (buf.readUInt16LE(offset)!==2 || buf.readUInt16LE(offset+2)!==outputOpcode)) b.endLine();
     if(b && buf.readUInt16LE(offset)===3){
       // if (GetGlobalFlag(GLanguage)==1): its false branch assigns the Japanese item labels.
       const head=Buffer.from('03000800000006000500050009474c616e67756167650200ffffffff00020001000000','hex');
@@ -126,6 +126,7 @@ function parseCompiled(buf, name) {
       result.zh.push(chinese(other) ? other : '');
     } catch {
       // Dynamic arguments and malformed statements have no literal pair.
+      b?.endLine();
     }
   }
   return result;
@@ -173,6 +174,7 @@ function sourceFiles(dir) {
 }
 
 const higurashi={
+ semanticVersion:'semantic-v3',
  id:'higurashi',hint:'StreamingAssets/Scripts, Update and compiled Higurashi scripts',
  scenes:dir=>sourceFiles(dir).map(({file,name})=>({name,read:()=>fs.readFileSync(file),parse:()=>parse(fs.readFileSync(file),name)})),
  archives:()=>[],

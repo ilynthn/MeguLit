@@ -13,7 +13,8 @@ class ScriptLineSync {
       const rows = scene.records || scene.lines;
       for (const row of rows) {
         if (row.kind === 'comment') continue;
-        for (const text of new Set([row.text,...Object.values(row.langs || {})].map(key).filter(Boolean))) {
+        const forms = [row.text, ...Object.values(row.langs || {}), ...(row.aliases || [])];
+        for (const text of new Set(forms.map(key).filter(Boolean))) {
           if (!this.byText.has(text)) this.byText.set(text, []);
           this.byText.get(text).push({row, position:start+row.index});
         }
