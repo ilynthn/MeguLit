@@ -20,6 +20,7 @@ use std::collections::{BTreeMap, HashMap};
 pub struct MacroInfo {
     pub speaker: Option<String>,
     pub color: Option<String>,
+    pub sets_color: bool,
     /// The macro only marks narration (sets a speaker slot but shows no name).
     pub narration: bool,
 }
@@ -169,8 +170,9 @@ pub fn collect_macros(text: &str, into: &mut HashMap<String, MacroInfo>) {
                 }
             }
             "font" => {
-                if let Some(c) = t.attrs.get("color").and_then(|v| color_of(v)) {
-                    info.color = Some(c);
+                if let Some(value) = t.attrs.get("color") {
+                    info.sets_color = true;
+                    info.color = color_of(value);
                 }
             }
             "ctrlspeakingperson" => info.narration = true,
@@ -179,36 +181,29 @@ pub fn collect_macros(text: &str, into: &mut HashMap<String, MacroInfo>) {
     }
 }
 
-/// Inline alternatives: `[if exp=…]A[endif][if exp=…]B[endif]` (a name the player sees one of) keeps A.
-fn first_inline_branch(line: &str) -> String {
-    let tags = tags_in(line);
-    let mut out = String::new();
-    let mut at = 0;
-    let mut k = 0;
-    while k < tags.len() {
-        let (s, e, body) = tags[k];
-        let is_if = |b: &str| parse_tag(b).name.eq_ignore_ascii_case("if");
-        let is_endif = |b: &str| parse_tag(b).name.eq_ignore_ascii_case("endif");
-        if is_if(body) && k + 1 < tags.len() && is_endif(tags[k + 1].2) && !line[e..tags[k + 1].0].contains('[') {
-            // a run of two or more adjacent if-groups
-            let mut groups = vec![(s, tags[k + 1].1, &line[e..tags[k + 1].0])];
-            let mut j = k + 2;
-            while j + 1 < tags.len() && tags[j].0 == groups.last().unwrap().1 && is_if(tags[j].2) && is_endif(tags[j + 1].2) {
-                groups.push((tags[j].0, tags[j + 1].1, &line[tags[j].1..tags[j + 1].0]));
-                j += 2;
-            }
-            if groups.len() >= 2 {
-                out.push_str(&line[at..s]);
-                out.push_str(groups[0].2);
-                at = groups.last().unwrap().1;
-                k = j;
-                continue;
-            }
+/// Text alternatives in one physical row, without evaluating game expressions.
+fn branch(tags: &[(usize, usize, &str)], line: &str, at: usize) -> Option<(usize, Vec<String>)> {
+    let tag = |i: usize| tags.get(i).map(|t| t.2.split_ascii_whitespace().next().unwrap_or("").to_ascii_lowercase());
+    if tag(at).as_deref() != Some("if") { return None }
+    let mut options = Vec::new();
+    let mut k = at;
+    loop {
+        let mut has_else = false;
+        loop {
+            let next = tag(k+1)?;
+            if !matches!(next.as_str(), "else" | "elsif" | "endif") { return None }
+            options.push(line[tags[k].1..tags[k+1].0].replace("[[", "["));
+            k += 1;
+            if next == "endif" { break }
+            has_else |= next == "else";
         }
-        k += 1;
+        if tag(k+1).as_deref() == Some("if") && tags[k].1 == tags[k+1].0 {
+            k += 1;
+        } else {
+            if options.len() == 1 && !has_else { options.push(String::new()); }
+            return Some((k,options));
+        }
     }
-    out.push_str(&line[at..]);
-    out
 }
 
 pub struct KsParser<'a> {
@@ -223,6 +218,7 @@ pub struct Block {
 }
 
 struct State<'m> {
+    branches: Vec<crate::model::Branch>,
     colors: Vec<crate::model::ColorSpan>,
     readings: Vec<crate::model::RubySpan>,
     macros: &'m HashMap<String, MacroInfo>,
@@ -241,6 +237,7 @@ struct State<'m> {
 
 impl<'m> State<'m> {
     fn push_line(&mut self, text: &str, ruby: Vec<[String; 2]>, color: Option<String>) {
+        let mut branches = std::mem::take(&mut self.branches);
         let mut colors = std::mem::take(&mut self.colors);
         let mut readings = std::mem::take(&mut self.readings);
         let t = text.trim_matches(|c: char| c.is_whitespace() || c == '\u{3000}');
@@ -255,6 +252,10 @@ impl<'m> State<'m> {
         let index = self.lines.len() as u32;
         let left = text[..text.find(t).unwrap()].encode_utf16().count();
         let length = t.encode_utf16().count();
+        for b in &mut branches {
+            b.start = b.start.saturating_sub(left).min(length);
+            b.end = b.end.saturating_sub(left).min(length);
+        }
         for span in &mut colors {
             span.start = span.start.saturating_sub(left).min(length);
             span.end = span.end.saturating_sub(left).min(length);
@@ -268,6 +269,7 @@ impl<'m> State<'m> {
         let color = color.filter(|_| colors.len() == 1 && colors[0].start == 0 && colors[0].end == length);
         let line = Line {
             kind: Some(if self.speaker.is_some() { crate::model::Kind::Dialogue } else { crate::model::Kind::Narration }),
+            branches,
             colors,
             readings,
             id: format!("{}#{}", self.name, index),
@@ -302,7 +304,7 @@ impl<'m> State<'m> {
 
     /// One physical line of text with inline tags.
     fn row(&mut self, raw: &str) {
-        let line = first_inline_branch(raw);
+        let line = raw;
         let mut text = String::new();
         let mut ruby: Vec<[String; 2]> = Vec::new();
         let mut pending_reading: Option<String> = None;
@@ -344,8 +346,20 @@ impl<'m> State<'m> {
             }
             text.extend(chars);
         };
-        for (s, e, body) in tags {
+        let mut skip = 0;
+        for (i, &(s, e, body)) in tags.iter().enumerate() {
+            if i < skip { continue }
             emit_text(&line[at..s], self, &mut text, &mut ruby, &mut pending_reading, &mut color_at_start);
+            if let Some((last, options)) = branch(&tags, line, i) {
+                let start = text.encode_utf16().count();
+                emit_text(&options[0], self, &mut text, &mut ruby, &mut pending_reading, &mut color_at_start);
+                if self.link.is_none() && self.ns.is_none() {
+                    self.branches.push(crate::model::Branch {start, end:text.encode_utf16().count(), options});
+                }
+                at = tags[last].1;
+                skip = last + 1;
+                continue;
+            }
             at = e;
             let tag = parse_tag(body);
             let n = tag.name.to_ascii_lowercase();
@@ -366,8 +380,8 @@ impl<'m> State<'m> {
                 }
                 "ruby" => pending_reading = tag.attrs.get("text").cloned(),
                 "font" => {
-                    if let Some(c) = tag.attrs.get("color").and_then(|v| color_of(v)) {
-                        self.color = Some(c);
+                    if let Some(value) = tag.attrs.get("color") {
+                        self.color = color_of(value);
                     }
                 }
                 "resetfont" => self.color = None,
@@ -411,7 +425,7 @@ impl<'m> State<'m> {
                         if info.speaker.is_some() || info.narration {
                             self.speaker = info.speaker.clone();
                         }
-                        if info.color.is_some() {
+                        if info.sets_color {
                             self.color = info.color.clone();
                         }
                     } else if tag.attrs.is_empty() && tag.name.chars().next().map_or(false, is_japanese) {
@@ -445,7 +459,7 @@ impl<'a> KsParser<'a> {
     /// Lines, choices and blocks (for pairing a translation of the same script).
     pub fn parse_text(&self, name: &str, text: &str) -> (Script, Vec<Block>) {
         let mut st = State {
-            colors: Vec::new(), readings: Vec::new(),
+            branches: Vec::new(), colors: Vec::new(), readings: Vec::new(),
             macros: self.macros,
             name: name.to_string(),
             lines: Vec::new(),
