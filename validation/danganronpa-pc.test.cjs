@@ -69,10 +69,22 @@ test('withdrawal clears only a source actually delivered by this engine',()=>{
  const out=[],h={state:{hookSourceOrigin:D.ORIGIN,hookSequence:4},lastSource:'本文',notify:m=>out.push(m)};assert.equal(D.clear(h),true);assert.equal(h.lastSource,'');assert.equal(out[0].hookSource,'');assert.equal(out[0].hookSequence,5);
  h.state.hookSourceOrigin='live';assert.equal(D.clear(h),false);assert.equal(out.length,1);
 });
-test('shared glue is an exact incremental transform and includes source/deferred/final gates',()=>{
+test('unowned Danganronpa text is rejected at source, queued delivery and final output',()=>{
+ const {HookNative}=require('../core/hook-native.cjs');
+ const packet={...message('届いてはいけない本文です。'),origin:D.ORIGIN};
+ const h=new HookNative(__dirname,()=>{},undefined,()=>2000);
+ clearInterval(h.timer);h.trace=()=>{};
+ h.source(packet);
+ h.deliverSource(packet.text,packet.origin,'',0,packet);
+ h.emitSource(packet.text,packet.origin,'',0,packet);
+ assert.equal(h.state.receivedText,false);
+ h.source({...packet,origin:'live',sourceName:'KiriKiri1'});
+ assert.equal(h.state.hookSource,packet.text);
+});
+
+test('shared glue is an exact incremental transform and wires receive and withdrawal',()=>{
  const {HookNative}=require('../core/hook-native.cjs'),source=read('core/hook-native.cjs');
  assert.match(HookNative.prototype.start.toString(),/danganronpa-pc-source\.cjs'\)\.receive\(this,m,name\)/);
- for(const method of ['source','deliverSource','emitSource'])assert.match(HookNative.prototype[method].toString(),/source-gates\.cjs'\)\.blocks\(this,/);assert.match(read('core/source-gates.cjs'),/'\.\/danganronpa-pc-source\.cjs',\(e,h,m,origin\)=>e\.shouldBlock\(h,m,origin\)/);
  assert.match(HookNative.prototype.setOwnerTestGrant.toString(),/danganronpa-pc-source\.cjs'\)\.clear\(this\)/);
  assert.match(source,/cfg\.spikechunsoftInput===true/);
  assert.throws(()=>hookSource(source),/DR1_GLUE_ANCHOR/);assert.equal(ownerSource('const DRAW=new Set([\'roles\']);'),"const DRAW=new Set(['spikechunsoftInput','roles']);");
