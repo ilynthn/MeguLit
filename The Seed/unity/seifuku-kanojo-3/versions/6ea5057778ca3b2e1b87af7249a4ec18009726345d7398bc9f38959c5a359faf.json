@@ -5,21 +5,9 @@
  "layer": "version",
  "source": "official",
  "settings": {
-  "source": {
-   "artemisQuoteSpans": false,
-   "autoSelectSkip": []
-  },
   "draw": {
-   "roles": true,
-   "advhdInput": false,
-   "cmvsInput": false,
-   "fvpInput": false,
-   "minoriInput": false,
-   "spikechunsoftInput": false,
-   "kemcoSprites": false,
    "embed": false,
-   "embedTranslation": true,
-   "viaRoles": []
+   "embedTranslation": true
   },
   "lang": {
    "ja": {

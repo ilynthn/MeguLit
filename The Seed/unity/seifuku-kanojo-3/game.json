@@ -6,73 +6,6 @@
  "source": "official",
  "mode": "hide",
  "settings": {
-  "source": {
-   "keepStream": [],
-   "stripCodes": [],
-   "embedGlyphPieces": [],
-   "versionMatch": "exe"
-  },
-  "placement": {
-   "lineOffsetY": 0,
-   "drawWhileBlanking": false,
-   "translationGrowsDown": false,
-   "orphanDraw": true
-  },
-  "page": {
-   "reportClear": false,
-   "engineRows": false,
-   "filterHookRedraws": false,
-   "hookAnnotationPatterns": [],
-   "pairByDrawn": false,
-   "keepHeld": false
-  },
-  "choice": {
-   "pageFrames": [],
-   "filters": [],
-   "contentInterleave": false,
-   "dropEffectFrames": false,
-   "ocrLoose": false
-  },
-  "hide": {
-   "textEffectsRead": false,
-   "glyphAfterLine": false
-  },
-  "draw": {
-   "roles": false
-  },
-  "safeMode": {
-   "effectJudge": false
-  },
-  "cardinal": {
-   "rev": 8,
-   "lines": 60,
-   "maxGapMs": 1500,
-   "sampleMs": 90,
-   "minIntervalMin": 30,
-   "maxLagMs": 80,
-   "weights": {
-    "row": 3,
-    "stable": 1,
-    "clean": 2,
-    "clear": 1,
-    "choice": 1,
-    "pair": 1,
-    "leak": 2
-   },
-   "thresholds": {
-    "settleMs": 300,
-    "shownRate": 0.9,
-    "stablePx": 0,
-    "cnOverlapPx": 2,
-    "lineMs": 700,
-    "burstMs": 300,
-    "calibGapMs": 1000,
-    "calibWatchMs": 2500,
-    "choiceMs": 3000,
-    "staleChars": 4,
-    "preflightMs": 1500
-   }
-  },
   "lang": {
    "ja": {
     "annotation": "ruby"
@@ -108,6 +41,7 @@
  ],
  "rev": 2,
  "ext": {
+  "framework": "utage",
   "adapter": {
    "tool": "megulit-adapter",
    "vndb": "v59519",
