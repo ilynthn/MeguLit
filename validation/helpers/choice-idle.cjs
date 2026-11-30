@@ -17,7 +17,7 @@ exports.choiceReplay=async function(t,engine,settle){
   const panels=new Map();
   for(const [id,text] of options.entries())naninovel.choice(hooks,panels,{panel:'1',event:'add',id:String(id),text});
  }else{
-  hooks.originalText={choiceGroupAfter:()=>options};
+  hooks.originalText={choiceGroupAfter:(_line,candidates)=>candidates.slice()};
   for(const text of [...options,options.join('／')])hooks.auxText({type:'hookAuxText',sourceName:engine,role:0,text});
   await settle();
  }

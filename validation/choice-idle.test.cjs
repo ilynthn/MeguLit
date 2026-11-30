@@ -14,6 +14,24 @@ for(const engine of ['Naninovel','SiglusEngine4'])test(engine+' keeps stationary
  }
 });
 
+test('reporting the same choice group again only locates when a caption changes',async t=>{
+ t.mock.timers.enable({apis:['Date','setTimeout'],now:10000});
+ const {hooks,commands}=await choiceReplay(t,'SiglusEngine4',()=>t.mock.timers.tick(450));
+ const located=()=>commands.filter(m=>m.type==='choiceLocate').map(m=>m.options);
+ const first=['明日へ進む','ここで休む'],changed=['明日へ進む','家に帰る'];
+ assert.deepEqual(located(),[first]);
+ function report(options){
+  // A later draw starts a fresh input burst while the same menu stays on screen.
+  t.mock.timers.tick(2000);
+  hooks.auxText({type:'hookAuxText',sourceName:'SiglusEngine4',role:0,text:options.join('／')});
+  t.mock.timers.tick(450);
+ }
+ report(first);
+ assert.deepEqual(located(),[first],'an identical report must not request a second location');
+ report(changed);
+ assert.deepEqual(located(),[first,changed],'a changed caption must locate the new group once');
+});
+
 test('repeated reader status keeps choice layout and translations until geometry changes',{skip:process.platform!=='win32'},async t=>{
  const fs=require('node:fs'),os=require('node:os'),path=require('node:path');
  const {startEdge}=require('./library-views-perf.cjs');
