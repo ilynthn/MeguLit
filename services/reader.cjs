@@ -654,7 +654,20 @@ class Reader{
    case 'gameFontsLoad':reply('gameFonts',this.fonts?.payload(true));break;
    case 'gameFontsRescan':if(this.gamePid)await this.confirmGameFont('rescan',{force:true});break;
    case 'gameFontsApply':if(this.fonts?.current?.status==='ready'){const fonts=this.fonts.current.fonts,prefs={...g.preferences};for(const[lang,key]of [['ja','japaneseFont'],['zh','chineseFont']]){const f=fonts.find(f=>f.lang===lang);if(f)prefs[key]='game:'+f.id;}g.save(prefs);this.fonts.markApplied();reply('restoreGalSettings',prefs);}break;
-   case 'configure':{let success=true,error='';try{const {resolveOptions}=require('../core/providers.cjs'),options=resolveOptions(r);if(options.provider!=='google'&&!require('../core/engines.cjs').ENGINES[options.provider]?.keyless)this.loadKeys();require('../core/translation-settings.cjs').saveTranslationSettings(r,{resolveOptions,service:this.translator(),secrets:{set:(baseUrl,apiKey)=>new Settings(this.root).saveKey({provider:options.provider,baseUrl,apiKey})},persist:settings=>atomic(path.join(this.folder,'preferences.json'),{...readJSON(path.join(this.folder,'preferences.json')),...cleanPreferences(settings)})});}catch(e){success=false;error=e.message;}reply('configured',success,error,r.configureId??null);/* E545 */if(success)this.refreshTextSource({force:false});break;}
+   case 'configure':{
+    const reenabled=r.settings?.scriptTranslation===true&&this.prefs().scriptTranslation===false;
+    let success=true,error='';try{const {resolveOptions}=require('../core/providers.cjs'),options=resolveOptions(r);if(options.provider!=='google'&&!require('../core/engines.cjs').ENGINES[options.provider]?.keyless)this.loadKeys();require('../core/translation-settings.cjs').saveTranslationSettings(r,{resolveOptions,service:this.translator(),secrets:{set:(baseUrl,apiKey)=>new Settings(this.root).saveKey({provider:options.provider,baseUrl,apiKey})},persist:settings=>atomic(path.join(this.folder,'preferences.json'),{...readJSON(path.join(this.folder,'preferences.json')),...cleanPreferences(settings)})});}catch(e){success=false;error=e.message;}
+    reply('configured',success,error,r.configureId??null);
+    if(success){
+     this.refreshTextSource({force:false});
+     const id=this.gameId;
+     if(reenabled&&id&&this.prefs().learnerLanguage!=='en'){
+      void require('./text-source-worker.cjs').findLocalPairs(this.root,id,{force:true}).then(pairing=>{
+       if(pairing.hasPairs&&this.gameId===id)this.refreshTextSource({force:false});
+      },()=>{});
+     }
+    }
+    break;}
    case 'learningSettings':atomic(path.join(this.folder,'preferences.json'),{...readJSON(path.join(this.folder,'preferences.json')),...cleanPreferences(r.settings)});break;
    case 'nativeSettings':await this.invoke('save_settings',{settings:r.settings});break;
    case 'v4':try{reply('v4Deliver',r.id,await this.v4(r.action,r.args||{}),'');}catch(e){reply('v4Deliver',r.id,null,e.message);}break;
