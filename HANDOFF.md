@@ -45,7 +45,7 @@
 
 | 谁 | 做什么 | issue | 分支 | 开始 | 状态 |
 |---|---|---|---|---|---|
-| Codex | 游戏钩子拒绝访问时记录 Win32 错误码、停止重连并提示权限处理 | — | t3/hook-permission-error | 11-30 | 在做 |
+| Codex | 游戏钩子拒绝访问时记录 Win32 错误码、停止重连并提示权限处理 | — | t3/hook-permission-error | 11-30 | 等 CI 和实机复测（PR #1549） |
 | Codex | 阅读层把剧本中的「人（にほんじん）」借给普通的「人」 | — | t3/fix-reading-person-pronunciation | 11-30 | 等 CI #1548 |
 | Codex | ひぐらしのなく頃に奉 綿流し編（寒蝉鸣泣之时 第二章 棉流篇）群主实测反馈，Unity/07th-Mod 共用层 | #1512 | adapt/higurashi-wata | 11-30 | 待群主重测（PR #1525，和全章节 #1531 衔接） |
 | Codex | 陰キャラブコメ インシツマシマシ（孤僻爱情喜剧）：Ren'Py 正文先显示未展开的剧本再刷新 | — | t3/reader-stream-flicker | 11-30 | #1545，离线回放通过，待 CI 和实机复测 |
@@ -69,4 +69,5 @@
 | 魚魚棟 · Claude | YU-RIS 引擎层：正文 N 倍逐字重复去重、正文线程选择 | — | engine-yuris | 11-26 | 暂停（已提交） |
 | 魚魚棟 · Claude | 模拟器实验：Switch 模拟器（Eden/Ryubing）里读对话文本 + 换成等长空白隐藏原文、选项照常；样本 一部 Switch 乙游 + 海猫 Switch 版（DS 下… | — | exp/emulator-hook | 11-27 | 暂停：磁盘（E 盘剩余空间不足；adapt 下的 swit… |
 | 魚魚棟 · Claude | Alt+T 关于：MeguLit 介绍里加 QQ 交流群复制和二维码卡片 | — | feat/altt-qq-group | 11-29 | CI 只剩 main 已有的 kana-yoon-special 失败，等合并（PR #1438） |
+| sugar787878 · Codex | 文库 Bangumi 连接与公开书目缓存 | — | fix/novel-bangumi-connectivity | 11-30 | 等 CI |
 

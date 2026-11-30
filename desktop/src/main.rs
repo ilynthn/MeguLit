@@ -18,13 +18,13 @@ mod hot_assets;
 mod reader_pointer;
 mod window_chrome;
 use serde_json::{json, Value};
-use std::{path::PathBuf, process::Command, sync::atomic::{AtomicBool, Ordering}};
+use std::{path::PathBuf, process::Command, sync::atomic::{AtomicBool, AtomicU64, Ordering}};
 use tauri::{Emitter, Manager, State, WindowEvent, tray::{TrayIconBuilder, TrayIconEvent, MouseButtonState, MouseButton}};
 use tauri_plugin_dialog::DialogExt;
 #[cfg(windows)]
 use std::os::windows::process::CommandExt;
 
-struct DesktopState { root: PathBuf, exiting: AtomicBool, headless: bool, main_ready: AtomicBool, splash: Option<PathBuf>, window_memory:window_memory::WindowMemory,reader_background:AtomicBool,home_transition:home_transition::HomeTransition }
+struct DesktopState { root: PathBuf, exiting: AtomicBool, headless: bool, main_ready: AtomicBool, splash: Option<PathBuf>, window_memory:window_memory::WindowMemory,reader_background:AtomicBool,home_transition:home_transition::HomeTransition, main_ui_zoom_bits: AtomicU64 }
 struct TrayItems { language:std::sync::Mutex<String> }
 
 // Open the provider's own dialog, including its verification and QR flow.
@@ -91,15 +91,54 @@ async fn kanji_go_open(window:tauri::WebviewWindow)->Result<(),String>{
 /// 不往主窗口里加第二个网页（那样主窗口就不再是普通窗口，标题栏按钮和页面命令会失效），
 /// 而是开一个无边框、归 MeguLit 所有的小窗口，精确贴在页面里的边框上；主窗口移动、缩放时由页面通知跟随。
 fn kanji_log(root:&std::path::Path,line:&str){use std::io::Write;if let Ok(mut f)=std::fs::OpenOptions::new().create(true).append(true).open(root.join("logs/kanji-embed.log")){let _=writeln!(f,"{:?} {}",std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d|d.as_millis()).unwrap_or(0),line);}}
+
+fn kanji_embed_bounds(
+    origin: tauri::PhysicalPosition<i32>,
+    rect: [f64; 4],
+    dpi_scale: f64,
+    ui_zoom: f64,
+) -> (tauri::PhysicalPosition<i32>, tauri::PhysicalSize<u32>) {
+    let [x, y, width, height] = rect;
+    let scale = dpi_scale * ui_zoom;
+    let position = tauri::PhysicalPosition::new(
+        origin.x + (x * scale).round() as i32,
+        origin.y + (y * scale).round() as i32,
+    );
+    let size = tauri::PhysicalSize::new(
+        (width.max(160.0) * scale).round() as u32,
+        (height.max(120.0) * scale).round() as u32,
+    );
+    (position, size)
+}
+
+#[cfg(test)]
+#[test]
+fn kanji_embed_bounds_include_main_window_zoom() {
+    let origin = tauri::PhysicalPosition::new(-500, 100);
+    for (zoom, x, y, width, height) in [
+        (1.0, -450, 175, 600, 300),
+        (1.3, -435, 198, 780, 390),
+        (0.85, -457, 164, 510, 255),
+    ] {
+        assert_eq!(
+            kanji_embed_bounds(origin, [40.0, 60.0, 480.0, 240.0], 1.25, zoom),
+            (tauri::PhysicalPosition::new(x, y), tauri::PhysicalSize::new(width, height)),
+            "main window zoom {zoom}",
+        );
+    }
+}
+
 #[tauri::command]
 async fn kanji_go_embed(window:tauri::WebviewWindow,x:f64,y:f64,width:f64,height:f64,zoom:Option<f64>)->Result<(),String>{
     if window.label()!="main"{return Err("INVALID_HOME_WINDOW".into());}
-    let app=window.app_handle().clone();let root=app.state::<DesktopState>().root.clone();
-    let scale=window.scale_factor().map_err(|e|e.to_string())?;
-    let origin=window.inner_position().map_err(|e|e.to_string())?;
-    let position=tauri::PhysicalPosition::new(origin.x+(x*scale).round() as i32,origin.y+(y*scale).round() as i32);
-    let size=tauri::PhysicalSize::new((width.max(160.0)*scale).round() as u32,(height.max(120.0)*scale).round() as u32);
-    let zoom=zoom.unwrap_or(1.0).clamp(0.75,2.0);
+    let app = window.app_handle().clone();
+    let state = app.state::<DesktopState>();
+    let root = state.root.clone();
+    let ui_zoom = f64::from_bits(state.main_ui_zoom_bits.load(Ordering::Relaxed));
+    let dpi_scale = window.scale_factor().map_err(|e| e.to_string())?;
+    let origin = window.inner_position().map_err(|e| e.to_string())?;
+    let (position, size) = kanji_embed_bounds(origin, [x, y, width, height], dpi_scale, ui_zoom);
+    let zoom = zoom.unwrap_or(1.0).clamp(0.75, 2.0) * ui_zoom;
     let embed=match app.get_webview_window("kanji-go-embed"){
         Some(existing)=>existing,
         None=>{
@@ -352,6 +391,28 @@ fn animate_home(handle:tauri::AppHandle,ticket:u64,leaving:bool){
     });
 }
 
+fn main_window_zoom(label: &str, zoom: f64) -> Option<f64> {
+    (label == "main").then(|| zoom.clamp(0.85, 1.3))
+}
+
+#[tauri::command]
+fn set_ui_zoom(window: tauri::WebviewWindow, zoom: f64) -> Result<(), String> {
+    if let Some(zoom) = main_window_zoom(window.label(), zoom) {
+        window.set_zoom(zoom).map_err(|error| error.to_string())?;
+        window.state::<DesktopState>().main_ui_zoom_bits.store(zoom.to_bits(), Ordering::Relaxed);
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+#[test]
+fn ui_zoom_clamps_only_the_main_window() {
+    assert_eq!(main_window_zoom("main", 0.5), Some(0.85));
+    assert_eq!(main_window_zoom("main", 1.15), Some(1.15));
+    assert_eq!(main_window_zoom("main", 2.0), Some(1.3));
+    assert_eq!(main_window_zoom("reader", 1.3), None);
+}
+
 #[tauri::command]
 async fn window_action(action: String, window: tauri::WebviewWindow, state: State<'_, DesktopState>) -> Result<(), String> {
     if (action=="enter_overlay"||window.label()=="reader"&&action=="ready")&&reader_library_only(window.app_handle()).await?{if window.label()=="reader"{window.close().map_err(|e|e.to_string())?;}return Ok(());}
@@ -538,9 +599,9 @@ fn main() {
         startup_mark(&root,"splash-start");if command.spawn().is_ok() {let _=std::fs::write(format!("{}.pid",flag.display()),std::process::id().to_string());let _=std::fs::write(format!("{}.progress",flag.display()),"20");Some(flag)}else{None}
     }else{None};
     let window_memory=window_memory::WindowMemory::new(&root);
-    let state = DesktopState { root, exiting: AtomicBool::new(false), headless, main_ready: AtomicBool::new(false), splash,window_memory,reader_background:AtomicBool::new(true),home_transition:home_transition::HomeTransition::default() };
+    let state = DesktopState { root, exiting: AtomicBool::new(false), headless, main_ready: AtomicBool::new(false), splash,window_memory,reader_background:AtomicBool::new(true),home_transition:home_transition::HomeTransition::default(), main_ui_zoom_bits: AtomicU64::new(1.0_f64.to_bits()) };
     tauri::Builder::default().manage(state).plugin(tauri_plugin_dialog::init())
-        .invoke_handler(tauri::generate_handler![yui::yui_stage, yui::yui_detail, service, tray_menu::tray_menu_action, window_action, pick_executable, pick_patch_file, pick_image, pick_directories, pick_backup, set_tray_language, reader_open, reader_connect, reader_restart, read_clipboard, moji_login, kanji_go_open, kanji_go_embed, kanji_go_hide, app_exit_for_update, hot_reload])
+        .invoke_handler(tauri::generate_handler![yui::yui_stage, yui::yui_detail, service, tray_menu::tray_menu_action, window_action, set_ui_zoom, pick_executable, pick_patch_file, pick_image, pick_directories, pick_backup, set_tray_language, reader_open, reader_connect, reader_restart, read_clipboard, moji_login, kanji_go_open, kanji_go_embed, kanji_go_hide, app_exit_for_update, hot_reload])
         .setup(move |app| {
             broker::attach(app.handle().clone());
             if !headless{single_instance::watch(app.handle().clone(),app.state::<DesktopState>().root.clone());}
