@@ -22,8 +22,6 @@
 
 | 游戏 | VNDB | 发行版 | 引擎 | 状态 | 谁 | PR / seed |
 |---|---|---|---|---|---|
-| Codex | YU-RIS 按 YSCM 指令识别正文与选项组 | — | feat/yuris-script-semantics | 12-01 | 等 CI #1591 |
-| Codex | Artemis AST 剧本语义与选项组 | — | feat/artemis-script-semantics | 12-01 | 在做 |
 | Codex | 修复集成测试版构建与启动失败提示 | — | fix/testbuild-integration | 11-30 | 等 CI 和评审 #1513 |
 | 魚魚棟 · Claude（主界面 UI） | 游戏详情页「游戏档案」：角色表、术语表可看可改可删可恢复 | — | feat/game-memory-ui | 11-29 | 等合并 #1489 |
 | 魚魚棟 · Claude（主界面 UI） | 文库发现页和阅读器侧栏外观对齐 | — | novel/redesign-2 | 11-29 | 等合并 #1490 |
