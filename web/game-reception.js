@@ -172,11 +172,15 @@ export function bindReception(target,{api,id,locale,esc,value,openFirst=''}){
   root.querySelector('.review-translate-error')?.remove();const error=wrap.querySelector('.review-translate-error');if(error)root.querySelector('.review-toolbar')?.after(error);
    wireItems(root);};
  const root=section();if(value?.platforms)render();else if(root)wire(root);
- if(openFirst&&!state.autoOpened&&state.summary?.some(p=>p.key===openFirst&&p.available)){state.autoOpened=true;if(!state.open){state.open=openFirst;load(1,false);}}
+ /* openFirst: one platform or a preference order (game page: 批評空間 → VNDB → Steam → 2DFan → Bangumi). The first one with
+    reviews opens; an earlier one still loading is waited for so a later one does not jump ahead. */
+ const autoOpen=()=>{if(!openFirst||state.autoOpened||!state.summary)return;for(const key of [].concat(openFirst)){const p=state.summary.find(p=>p.key===key);if(p?.pending)break;
+  if(p?.available){state.autoOpened=true;if(!state.open){state.open=key;load(1,false);}break;}}};
+ autoOpen();
  if(reviewEngine===null){reviewEngine='';api('settings_get').then(settings=>{reviewEngine=settings?.values?.translation?.reviewEngine||'machine';const select=section()?.querySelector('[data-review-engine]');
   if(select&&select.value!==reviewEngine){select.value=reviewEngine;select.dispatchEvent(new Event('change-sync'));render();}}).catch(()=>{reviewEngine='machine';
   });}
  if(!state.summary&&!state.summaryLoading){state.summaryLoading=true;api('game_reviews_summary',{id}).then(result=>{state.summary=result.platforms;}).catch(()=>{
-  state.summary=PLATFORMS.map(([key,name,region])=>({key,name,region,available:false,error:'REVIEW_NETWORK'}));}).finally(()=>{state.summaryLoading=false;render();
+  state.summary=PLATFORMS.map(([key,name,region])=>({key,name,region,available:false,error:'REVIEW_NETWORK'}));}).finally(()=>{state.summaryLoading=false;render();autoOpen();
   });}
 }
