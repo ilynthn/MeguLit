@@ -18,14 +18,20 @@ test('the registry blocks exactly what the old inline chains blocked',()=>{
  }
  assert.ok(n>100&&blocked>0&&blocked<n,'the matrix covers both outcomes');
 });
-test('every source boundary asks the registry instead of naming engines',()=>{
+test('each source boundary consults the registry before passing the line on',t=>{
+ const packet={type:'hookSource',origin:'live',text:'選んだ本文を読みます。'};
+ const gate=t.mock.method(G,'blocks',()=>true);
  for(const method of ['source','deliverSource','emitSource']){
-  const body=HookNative.prototype[method].toString();
-  const args=method==='source'?'this,m,undefined,require':'this,authority,origin,require';
-  assert.equal(body.split(`if(require('./source-gates.cjs').blocks(${args}))return;`).length,2,method);
-  assert.doesNotMatch(body,/shouldBlock/,method);
+  const hook=Object.create(HookNative.prototype);
+  if(method!=='emitSource')hook.emitSource=()=>assert.fail('blocked text reached output');
+  if(method==='source')hook.source(packet);
+  else hook[method](packet.text,packet.origin,'',0,packet);
+  assert.equal(gate.mock.callCount(),1,method);
+  const [owner,received,origin]=gate.mock.calls[0].arguments;
+  assert.equal(owner,hook);assert.equal(received,packet);
+  assert.equal(origin,method==='source'?undefined:packet.origin);
+  gate.mock.resetCalls();
  }
- assert.equal(G.GATES.length,4);
 });
 test('gates load engine modules through the caller, so a module swapped inside hook-native reaches its gate',()=>{
  const seen=[],load=name=>{seen.push(name);return name==='./artemis-session.cjs'?{shouldBlock:()=>true}:{shouldBlock:()=>false};};
