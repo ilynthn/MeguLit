@@ -65,6 +65,8 @@ MeguLitHook 是所有游戏共用的内核。会因游戏而异的行为全部�
 | 官方·版本层 | 内置 `The Seed/…/versions/<exe>.json`（`seed`），或 relay 下发、rev 更高的（`official`） | `seed` / `official` |
 | 本机退档 | 自检闸门在这台电脑上看到这个 exe 坏了（只记诊断 + 提示，不切读模式） | `stepdown` |
 
+引擎识别结果（如 `Unity (Utage)`）或作品 Seed 的 `ext.framework` 可指定同目录下声明 `parent` 的框架差分。它位于父引擎和作品之间，记录为 `engine-<框架>`。
+
 - 本机退档永远在最上面：哪一层出问题，这台电脑都会记下来并在 Alt+T 提示可以手动切读模式
 - 数组整组替换，不合并；`null` 表示交给内核原有判断
 - `profileFor({engine,exe,title,folder,steamAppId,vndb,exeSha256,match,sharedGame,shared,auto,officialGame,official,stepDown})` → 冻结对象 `{gameKey,engine,exeSha256,match,layers,matched,rejected,...键}`；后六个是设置对象，由 `services/self-check-live.cjs inputOf` 从本机记录和 relay 下发里取

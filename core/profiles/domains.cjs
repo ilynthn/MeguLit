@@ -11,6 +11,7 @@ const DOMAINS={
  'source.inlineColors':{bool:true},
  'source.artemisQuoteSpans':{bool:true,layer:'version'},
  'source.autoSelectSkip':{regexList:{max:16,chars:100},layer:'version'},
+ 'source.uiTextRoute':{enum:[null,'naninovel'],layer:'game'},
  'source.keepStream':{regexList:{max:8,chars:100},layer:'game'},
  'source.stripCodes':{regexList:{max:16,chars:100}},
  'source.embedGlyphPieces':{regexList:{max:8,chars:100},layer:'game'},
