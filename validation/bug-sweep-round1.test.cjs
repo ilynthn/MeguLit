@@ -36,5 +36,5 @@ test('runtime pack download closes the file stream when the response errors',()=
 test('desktop close records the window size synchronously before flushing',()=>{
  const s=read('desktop/src/main.rs');
  assert.match(s,/state\.window_memory\.capture\(window\);state\.window_memory\.flush\(\);/);
- assert.match(read('desktop/src/single_instance.rs'),/fn take_command\(file:&Path\)/);
+ assert.match(read('desktop/src/single_instance.rs'),/fn take_command\(file:\s*&Path\)/);
 });

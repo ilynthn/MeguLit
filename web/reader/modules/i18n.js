@@ -150,7 +150,7 @@
   '中文紧随日文':['Continue Chinese after Japanese','中国語訳を日本語の後に続ける'],
   '显示内容':['Show','表示内容'],'日文＋假名／中文':['Japanese + furigana / Chinese','日本語＋ふりがな／中国語'],'仅日文＋假名':['Japanese + furigana only','日本語＋ふりがなのみ'],'仅中文 · 接近汉化版':['Chinese only · like a translation patch',
    '中国語のみ・翻訳パッチ風'],'文字阴影':['Text shadow','文字の影'],'细描边 · 适合复杂背景':['Thin outline · busy backgrounds','細い縁取り・複雑な背景向け'],'柔和阴影':['Soft shadow','柔らかい影'],'无阴影':['No shadow',
-   '影なし'],'字号跟随游戏窗口缩放':['Scale text with the game window','ゲームウィンドウに合わせて拡大縮小'],'行距与留白':['Spacing & padding','行間と余白'],'译文行距':['Translation line spacing','訳文の行間'],
+   '影なし'],'字号跟随游戏窗口缩放':['Scale text with the game window','ゲームウィンドウに合わせて拡大縮小'],'译文放不下时自动缩小':['Shrink the translation when it does not fit','収まらない訳文を自動で縮小'],'行距与留白':['Spacing & padding','行間と余白'],'译文行距':['Translation line spacing','訳文の行間'],
    '原文与译文间距':['Gap between original and translation','原文と訳文の間隔'],'译文间距':['Translation gap','訳文との間隔'],'译文换行宽度（0 = 跟随日文）':['Translation wrap width (0 = follow the Japanese)',
    '訳文の折り返し幅（0 = 日本語に合わせる）'],'左右留白':['Horizontal padding','左右の余白'],'上下留白':['Vertical padding','上下の余白'],'系统黑体':['SimHei (system)','SimHei（システム）'],'微软雅黑':['Microsoft YaHei',
    'Microsoft YaHei'],'宋体':['SimSun','SimSun'],'楷体':['KaiTi','KaiTi'],'游明朝':['Yu Mincho','游明朝'],'游黑体':['Yu Gothic','游ゴシック'],'跟随日文字体':['Same as Japanese font','日本語フォントと同じ'],

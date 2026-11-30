@@ -8,6 +8,7 @@
    Kinds: enum (the listed values), bool, number [min,max] (nullable when listed), rect {x,y,w,h[,client]}, regexList (RegExp
    sources with flags 'u': no backreferences, no nested quantifiers, bounded size). */
 const DOMAINS={
+ 'source.inlineColors':{bool:true},
  'source.artemisQuoteSpans':{bool:true,layer:'version'},
  'source.autoSelectSkip':{regexList:{max:16,chars:100},layer:'version'},
  'source.keepStream':{regexList:{max:8,chars:100},layer:'game'},
@@ -16,11 +17,13 @@ const DOMAINS={
  'source.firstGlyphSiblings':{bool:true},
  'source.siglusDbsNameColumn':{number:[0,2147483647],nullable:true,int:true,layer:'version'},
  'source.versionMatch':{enum:['exe','prints']},
+ 'layout.defaultLineOffset':{number:[-1.9,4]},
+ 'layout.defaultRubyLineOffset':{number:[-1.9,4]},
  'placement.firstLineAnchor':{enum:[null,'glyph','box','page']},
  'placement.dialogueArea':{rect:true,nullable:true},
  'placement.lineOffsetY':{number:[-400,400]},
  'placement.drawWhileBlanking':{bool:true},
- 'placement.translationGrowsDown':{bool:true},'placement.orphanDraw':{bool:true},
+ 'placement.translationGrowsDown':{bool:true},'placement.orphanDraw':{bool:true},'placement.bottomReserveLines':{number:[0,6]},
  'page.effectFrames':{enum:[null,true,false]},
  'page.textPages':{enum:[null,true,false]},
  'page.presentation':{enum:[null,'adv','nvl','mixed'],layer:'version'},

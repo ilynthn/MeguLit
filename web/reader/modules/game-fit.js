@@ -93,7 +93,12 @@
       inline.setProperty('font-size',base*scale+'px','important');
       return cn.getBoundingClientRect();
      };
-     if(measureAt(1).bottom>limit){
+     const full=measureAt(1);
+     /* Alt+T 文字 → 「译文自动缩小」 off: the user's size stays; a translation past the client is cut there and scrolls */
+     if(full.bottom>limit&&b.galPreferences?.()?.translationAutoShrink===false){
+      const available=Math.floor(limit-full.top);
+      if(available>=(parseFloat(w.getComputedStyle(cn).lineHeight)||base))cap=available;
+     }else if(full.bottom>limit){
       const smallest=measureAt(MIN);
       if(smallest.bottom>limit){
        next=MIN;
@@ -132,6 +137,8 @@
    const p=plan(box,client,fit,m.jp?{top:m.jp.top-shift,bottom:m.jp.bottom-shift}:null);
    let nextRoom=0;if(p.room>0){const cn=win.querySelector('.megulit-cn-output');if(cn){const full=cn.scrollHeight||cn.getBoundingClientRect().height;nextRoom=Math.max(0,Math.floor(full-p.room));/* less than one row of the translation left: cutting it shows a strip nobody can read, it stays whole */const cnStyle=w.getComputedStyle(cn),rowH=parseFloat(cnStyle.lineHeight)||parseFloat(cnStyle.fontSize)*1.4||0;if(nextRoom<rowH)nextRoom=0;}}
    /* within one sentence the result only tightens (a translation arriving in parts, a resize pass): it never flips back and forth */
+   /* Alt+T 「译文放不下时自动缩小」 off: the block is moved and cut, never scaled */
+   if(b.galPreferences?.()?.translationAutoShrink===false)p.fit=1;
    const nf=Math.min(fit,p.fit),ns=Math.min(shift,p.shift),nr=Math.max(room,nextRoom);
    if(nf!==fit||ns!==shift||nr!==room){fit=nf;shift=ns;room=nr;set();schedule();}
   }

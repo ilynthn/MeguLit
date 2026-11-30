@@ -10,6 +10,7 @@
 #include <atomic>
 #include <memory>
 #include "Il2cppDraw.h"
+#include "NaninovelChoices.h"
 namespace
 {
 
@@ -236,6 +237,7 @@ namespace
       }
       if (succ)
       {
+        if (il2cpp) NaninovelChoices::Install(module);
         patch_fun = []()
         { g_monoil2cpp->ensure_tmp_font_loaded(); };
         runtime.release();
