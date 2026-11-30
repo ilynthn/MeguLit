@@ -28,7 +28,7 @@
     monitor, so the picture PageLocator read (sw x sh, the game's client pixels) maps into the game's client rect inside it, as
     choice-overlay mapBox does, never onto the whole overlay. Everything drawn here stays inside that rect. */
  const geo=m=>{const sw=+m.sw||1,sh=+m.sh||1,info=b.galLayoutInfo?.()||{},dpr=window.devicePixelRatio||1,cw=(+info.clientWidth||0)/dpr||innerWidth,ch=(+info.clientHeight||0)/dpr||innerHeight,ox=(+info.clientX||0)/dpr,oy=(+info.clientY||0)/dpr,k=Math.min(cw/sw,ch/sh);return {k,left:ox+(cw-sw*k)/2,top:oy+(ch-sh*k)/2,w:sw*k,h:sh*k};};
- function remove(id){const it=items.get(id);if(!it)return;items.delete(id);it.classList.remove('is-shown');setTimeout(()=>it.remove(),500);}
+ function remove(id,immediate){const it=items.get(id);if(!it)return;items.delete(id);if(immediate){it.remove();return;}it.classList.remove('is-shown');setTimeout(()=>it.remove(),500);}
  function placePageTranslation(item, rows, layout, g, ink, shadow) {
   const font = layout.fontSize*g.k;
   function block(text, x, y, width) {
@@ -158,5 +158,5 @@
   }
   if(old)item.classList.add('is-shown');layer.append(item);items.set(m.id,item);if(!old)requestAnimationFrame(()=>item.classList.add('is-shown'));
  }
- b.artText=m=>{try{if(m?.clear===true){items.clear();layer.replaceChildren();return;}if(!m||m.id==null)return;if(m.visible===true)show(m);else remove(m.id);}catch{}};
+ b.artText=m=>{try{if(m?.clear===true){items.clear();layer.replaceChildren();return;}if(!m||m.id==null)return;if(m.visible===true)show(m);else remove(m.id,m.source==='image');}catch{}};
 })();

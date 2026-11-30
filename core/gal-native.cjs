@@ -88,8 +88,7 @@ class GalNative {
       /* 2026-11-19 (素晴らしき日々: the opening quotes are pictures) what the art scan reads becomes a read-only line of the reader (hook-native ocrLine); drawing it over the picture stays with 文字图片翻译 (artText) */
       if(message.type==='artText'&&!this.state.gameProcessId)return;
       if(message.type==='artText'&&message.source==='image'){
-        this.hooks.trace?.('named art '+(message.visible?message.image:'cleared'));
-        this.onEvent(message);
+        this.namedArt(message);
         return;
       }
       if(message.type==='artText'&&this.hooks.sayaOcrGroup(message))return;
@@ -150,7 +149,22 @@ class GalNative {
   }
   // A whitespace-only source is the embed's own replacement read back on a redraw (BGI writes spaces), never a line:
   // passing it on blanks the Japanese while the previous translation stays. '' keeps its meaning (text cleared).
-  hookEvent(message){if(this.stopped)return;this.visualEvent?.(message);if(message.gameProfile&&typeof message.gameProfile==='object'&&message.gameProfile!==this.profile){this.profile=message.gameProfile;if(this.placement)this.placement.profile=message.gameProfile;}if(message.type==='hookTextPos'){if(message.color||message.style)this.styleSync?.evidence();this.placement?.hook(message);}if(message.type==='hookCharRects'&&message.color)this.styleSync?.evidence(); /* the engine side read its own glyph pixels: the window sampler stays off */if(message.type==='hookGpuPage'){this.placement?.page(message,{replaced:this.hooks?.originalReplaced?.()===true});return;}if(message.type==='hookGlyphExtra')this.placement?.extras(this.hooks.state?.hookGlyphExtras);if(message.type==='hookGlyphDots'||message.type==='hookCharRects'||message.type==='hookTextMarks'){this.compositor?.hook(message,this.hooks.state?.hookGlyphDots);this.placement?.hook(message);if(message.type==='hookGlyphDots'){if(this.placement?.on)this.locateHost?.onTable(this.hooks.state?.hookGlyphDots);this.placement?.glyph(this.hooks.state?.hookGlyphDots,this.hooks.sadisticPage && this.scriptReplacement() ? this.hooks.sadisticPage : null);}};if (this.hooks.sadisticPage && typeof message.hookSource === 'string') {
+  namedArt(message){
+    if(this.scriptArtPid&&this.scriptArtPid===this.state.gameProcessId)return;
+    this.hooks.trace?.('named art '+(message.visible?message.image:'cleared'));
+    this.onEvent(message);
+  }
+  hookEvent(message){if(this.stopped)return;
+    if(message.type==='hookArtScene'){
+      const pages=this.hooks.profile?.draw?.artPages;
+      if(!pages?.length||!this.state.gameProcessId)return;
+      this.scriptArtPid=this.state.gameProcessId;
+      const asset=message.image.toLowerCase().replace(/(?:_j)?(?:\.png)?$/,'');
+      const page=pages.find(p=>p.name.replace(/_j\.png$/,'')===asset);
+      this.onEvent({type:'artText',source:'image',id:'seed-picture',visible:!!page,image:page?.name||null});
+      return;
+    }
+    this.visualEvent?.(message);if(message.gameProfile&&typeof message.gameProfile==='object'&&message.gameProfile!==this.profile){this.profile=message.gameProfile;if(this.placement)this.placement.profile=message.gameProfile;}if(message.type==='hookTextPos'){if(message.color||message.style)this.styleSync?.evidence();this.placement?.hook(message);}if(message.type==='hookCharRects'&&message.color)this.styleSync?.evidence(); /* the engine side read its own glyph pixels: the window sampler stays off */if(message.type==='hookGpuPage'){this.placement?.page(message,{replaced:this.hooks?.originalReplaced?.()===true});return;}if(message.type==='hookGlyphExtra')this.placement?.extras(this.hooks.state?.hookGlyphExtras);if(message.type==='hookGlyphDots'||message.type==='hookCharRects'||message.type==='hookTextMarks'){this.compositor?.hook(message,this.hooks.state?.hookGlyphDots);this.placement?.hook(message);if(message.type==='hookGlyphDots'){if(this.placement?.on)this.locateHost?.onTable(this.hooks.state?.hookGlyphDots);this.placement?.glyph(this.hooks.state?.hookGlyphDots,this.hooks.sadisticPage && this.scriptReplacement() ? this.hooks.sadisticPage : null);}};if (this.hooks.sadisticPage && typeof message.hookSource === 'string') {
       if (message.hookSource && this.scriptReplacement()) {
         this.placement?.scriptRow(message.hookSource, this.hooks.sadisticPage,
           message.hookSequence, confirm => this.scriptReplacement() ? this.rawFrame(confirm) : null);
@@ -290,8 +304,10 @@ class GalNative {
   }
   artScan(boundary=false){if(this.stopped)return;/* 2026-11-19 OCR read lines: the scan also runs with artText off (ocrReadLines, default on), then only after 5 s without a hook line */const art=this.preferences?.artText===true,read=this.preferences?.ocrReadLines!==false;const s=this.state.bound===true&&(art||read)?this.hooks.artScanState(undefined,art?2000:5000):{on:false,dialog:'',speaker:'',band:false};if(boundary&&this.state.bound&&(art||read)&&!s.dialog)s.on=true;
    const pages=this.hooks.profile?.draw?.artPages;
-   if(boundary&&this.visualPaused&&this.state.bound&&(art||read)&&pages?.length)s.on=true;
-   if((art||read)&&s.on&&pages?.length){
+   const scripted=this.scriptArtPid&&this.scriptArtPid===this.state.gameProcessId;
+   if(scripted&&!art&&this.hooks.profile.source?.ocrDialogue===false)s.on=false;
+   if(!scripted&&boundary&&this.visualPaused&&this.state.bound&&(art||read)&&pages?.length)s.on=true;
+   if(!scripted&&(art||read)&&s.on&&pages?.length){
     s.artPages=pages.map(({name,size,samples})=>({name,size,samples}));
     s.namedOnly=!!this.visualPaused||(!art&&this.hooks.profile.source?.ocrDialogue===false);
    }

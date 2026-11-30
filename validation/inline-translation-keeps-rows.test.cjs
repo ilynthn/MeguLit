@@ -76,7 +76,8 @@ test('Watanagashi places the Japanese and translation inside the window with a d
  await cdp.evaluate(`window.MeguLitProfile={get:(key,def)=>key.split('.').reduce((o,k)=>o?.[k],${JSON.stringify(settings)})??def};
   __megulitChinese.galLayout({clientX:320,clientY:180,clientWidth:1280,clientHeight:720,readerX:420,readerY:727,readerWidth:1080,readerHeight:164,surfaceWidth:1920,surfaceHeight:1080});
   __megulitChinese.restoreGalSettings({display:'bilingual',translationInline:false,furigana:true});
-  __megulitChinese.textPlaceMode({on:true,game:'watanagashi'})`);
+  __megulitChinese.textPlaceMode({on:true,game:'watanagashi'});
+  __megulitChinese.textPosition({type:'hookTextPos',engine:'unity_tmp_adv_v1',line:1,x0:232,y0:39,x1:1048,y1:520,size:26,sw:1280,sh:720})`);
  await cdp.evaluate(line('先生といっしょに歩いた。'.repeat(5),'我和老师走过了这段路。'.repeat(6)));
  await cdp.evaluate(`(()=>{const win=document.querySelector('.megulit-hook-reader');
   __megulitChinese.textPlaceFirstPaint?.(win,win.querySelector('.sentence-text'));})()`);

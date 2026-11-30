@@ -38,6 +38,24 @@ test('the script supplies one reader line while the TMP text box hides its redra
   assert.deepEqual(published, ['……あれ。','　目覚まし代りは小鳥のさえずりだった。']);
   const boxes=frames.filter(m=>m.type==='hookTextPos');
   assert.deepEqual(boxes.map(m=>[m.x0,m.y0,m.x1,m.y1,m.sw,m.sh]),[[232,39,1048,520,1280,720],[110,494,1170,648,1280,720]]);
+  const replies=frames.filter(m=>m.type==='tmpReply');
+  assert.deepEqual(replies.map(m=>m.reply), ['\u2063','\u2063','\u2063'], 'every typewriter frame requests an empty TMP string');
+  assert.equal(frames.find(m=>m.type==='readMode').text,replies.at(-1).raw);
+  const {GalNative}=require('../core/gal-native.cjs');
+  const {Reader}=require('../services/reader.cjs');
+  const gal=Object.create(GalNative.prototype), reader=Object.create(Reader.prototype);
+  gal.state={gameProcessId:42}; gal.hooks=host; gal.profile=host.profile; gal.preferences={ocrReadLines:true};
+  reader.gal=gal; reader.targetLanguage=()=>'zh';
+  let visible='';
+  reader.runtime={emit:(_,m)=>{visible=m.visible?m.rows[0].text:'';}};
+  gal.onEvent=m=>reader.artText(m);
+  const pages=[];
+  for(const m of frames.filter(m=>m.type==='hookArtScene')){
+    gal.hookEvent(m);
+    gal.namedArt({type:'artText',source:'image',id:'seed-picture',visible:true,image:'text/si_watanagasi_j.png'});
+    pages.push(visible);
+  }
+  assert.deepEqual(pages,['あなたの乾きを癒せない。','この物語はフィクションです。','昭和58年　初夏','綿流し編','','あなたの乾きを癒せない。','','綿流し編','']);
   const pixels = frames.find(frame => frame.type === 'gameText');
   assert.deepEqual(pixels.visible, ['', ''], 'the text handed back to TMP has no visible dialogue in either draw');
   assert.equal(pixels.adv,'','ADV text with the next-page marker is hidden');

@@ -11,6 +11,7 @@
 #include <cmath>
 #include <memory>
 #include "Il2cppDraw.h"
+#include "HigurashiTmp.h"
 #include "NaninovelChoices.h"
 namespace
 {
@@ -31,10 +32,14 @@ namespace
   }
 
   /* engine-draw: read the string as the CSHARP_STRING path does, and hand the call to Il2cppDraw */
+  // Tag the actual 07th dialogue component, including partial typewriter redraws.
+  static std::atomic<uintptr_t> higurashiBody{0};
   template <int ugui>
   void observed_text(hook_context *context, HookParam *hp, TextBuffer *buffer, uintptr_t *split)
   {
     auto value = context->argof(hp->offset, hp);
+    auto body = higurashiBody.load();
+    if (!ugui && body) *split = HigurashiTmp::Split(body, context->argof(1, hp));
 #ifdef _WIN64
     Il2cppDraw::Regs regs{context->rbx, context->rbp, context->rsi, context->rdi, context->r12, context->r13, context->r14, context->r15};
 #else
@@ -55,6 +60,8 @@ namespace
   }
   void tmpembed(hook_context *context, TextBuffer buffer, HookParam *hp)
   {
+    if (auto body = higurashiBody.load())
+      buffer.size = HigurashiTmp::DisplayReply(HigurashiTmp::Split(body, context->argof(1, hp)), buffer.viewW()).size() * sizeof(wchar_t);
     unity_ui_string_embed_fun(context->argof(hp->offset, hp), buffer);
     g_monoil2cpp->apply_font((void *)context->argof_thiscall());
   }
@@ -220,10 +227,11 @@ namespace
     }
     static std::wstring frame(MonoObject *self)
     {
-      if (!ready || !self) return {};
+      if (!textArea || !readField || !self) return {};
       MonoObject *body = nullptr;
       readField(self, textArea, &body);
-      if (!body) return {};
+      higurashiBody.store(reinterpret_cast<uintptr_t>(body));
+      if (!ready || !body) return {};
       auto box = call(container, body), tr = call(transform, body), go = call(gameObject, body);
       Rect r; Margins m; Vec2 p; float em; int gameLayer, sw, sh;
       if (!box || !tr || !go || !value(rect, box, r) || !value(pivot, box, p) || !value(margins, box, m) ||
@@ -272,6 +280,16 @@ namespace
     if (length && message->find_first_not_of(L" \r\n\t　") != std::wstring_view::npos) frame += HigurashiLayout::frame(reinterpret_cast<MonoObject *>(context->argof(1, hp)));
     buffer->from(frame);
   }
+  void higurashi_scene(hook_context *context, HookParam *hp, TextBuffer *, uintptr_t *)
+  {
+    auto asset = commonsolvemonostring(context->argof(2, hp));
+    const auto name = asset.value_or(std::wstring_view{});
+    Msg::Log(L"MeguLit07th scene [%.*ls]", int(name.size()), name.empty() ? L"" : name.data());
+  }
+  void higurashi_end_art(hook_context *, HookParam *, TextBuffer *, uintptr_t *)
+  {
+    Msg::Log("MeguLit07th scene []");
+  }
   bool hook_higurashi(HMODULE module)
   {
     const char *assembly = "Assembly-CSharp", *ns = "Assets.Scripts.Core.TextWindow", *type = "TextController";
@@ -290,7 +308,20 @@ namespace
     line.address = (uintptr_t)set;
     line.type = USING_STRING | CODEC_UTF16 | FULL_STRING | NO_CONTEXT;
     line.text_fun = higurashi_text;
-    return NewHook(line, "MeguLitHigurashi");
+    if (!NewHook(line, "MeguLitHigurashi")) return false;
+    auto observe = [&](const char *space, const char *klass, const char *method, int argc, decltype(line.text_fun) callback) {
+      HookParam event;
+      event.address = (uintptr_t)g_monoil2cpp->get_method_pointer(assembly, space, klass, method, argc, true);
+      event.type = USING_STRING | CODEC_UTF16 | NO_CONTEXT;
+      event.text_fun = callback;
+      if (event.address) NewHook(event, method);
+    };
+    const char *scene = "Assets.Scripts.Core.Scene", *script = "Assets.Scripts.Core.Buriko";
+    observe(scene, "SceneController", "DrawScene", 2, higurashi_scene);
+    observe(scene, "SceneController", "DrawSceneWithMask", 3, higurashi_scene);
+    observe(script, "BurikoScriptFile", "OperationMODPlayMovie", 0, higurashi_end_art);
+    observe(script, "BurikoScriptFile", "OperationClearMessage", 0, higurashi_end_art);
+    return true;
   }
 
   bool hook_mono_il2cpp()

@@ -43,6 +43,17 @@ public static partial class HookBridge {
   HigurashiOutput(script,"\u001e2\t2\t0\t\t\n\u001f",0);
   string adv=draw("<alpha=#AA>"+morning+"▼"),advMarkup=written;
   Emit(new {type="gameText",visible=visible,adv=adv,advMarkup=advMarkup,menu=draw("設定")});
+  box.ctx2=0x748;
+  Candidates[box.Key()]=new Candidate {tp=box,name=name,code=code,created=true,embed=true};
+  string[] redraws={"…","…何だって","<alpha=#80>…何だってこんな健全な時間に起きちゃったんだ。▼"};
+  foreach(string text in redraws){
+   draw(text);
+   Emit(new {type="tmpReply",raw=text,reply=written});
+  }
+  ReplacementEnabled=false;
+  draw(redraws[2]);Emit(new {type="readMode",text=written});
+  foreach(string scene in new[]{"text/si_watanagasi","text/tyuui","text/tyuui2","scenario_c","black","text/si_watanagasi","","scenario_c",""})
+   HigurashiSceneInfo("MeguLit07th scene ["+scene+"]");
   DrainOutput();
   Console.Write(messages.ToString());
  }

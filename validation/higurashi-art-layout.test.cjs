@@ -56,4 +56,9 @@ test('the chapter-page reading layer fits the 1280 x 720 artwork', {skip:!edge},
    assert.equal(box.size,enabled?16:18);assert.ok(box.bottom<=560,JSON.stringify(box));
   }
  });
+ await t.test('the first movie frame has no remaining picture text',async()=>{
+  const count=await cdp.evaluate(`(()=>{__megulitChinese.artText({source:'image',id:page.id,visible:false});
+   return document.querySelectorAll('.megulit-art-item').length;})()`);
+  assert.equal(count,0);
+ });
 });
