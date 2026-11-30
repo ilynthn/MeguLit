@@ -538,11 +538,12 @@
      String(radius));if(f.getAttribute('flood-color')!==color)f.setAttribute('flood-color',color);
     document.documentElement.style.setProperty('--megulit-gradient-'+name+'-outline',radius>0?'url(#'+id+')':'none');
   }
+  bridge.galLineHeight = ruby => appearance.lineHeightFor(preferences,ruby,
+    window.MeguLitProfile?.data?.layout ?? window.__megulitReaderLayout);
   function applyLineHeight() {
-    const layout = window.MeguLitProfile?.data?.layout ?? window.__megulitReaderLayout;
     const root = document.documentElement.style;
-    root.setProperty('--megulit-gal-line-height',appearance.lineHeightFor(preferences,false,layout));
-    root.setProperty('--megulit-gal-ruby-line-height',appearance.lineHeightFor(preferences,true,layout));
+    root.setProperty('--megulit-gal-line-height',bridge.galLineHeight(false));
+    root.setProperty('--megulit-gal-ruby-line-height',bridge.galLineHeight(true));
   }
   addEventListener('megulit-profile', applyLineHeight);
   function apply() {

@@ -62,7 +62,7 @@ test('the reader compacts both default line heights and keeps ruby clear of the 
   await page.goto(origin);
   await page.evaluate(({layout,reading,rows})=>{
    window.__megulitReaderLayout=layout;
-   window.__megulitChinese={localTokenize:async()=>[],gameRuby:reading,options:()=>({readingEngine:'sudachi'})};
+   window.__megulitChinese={setTranslationVisible(){},localTokenize:async()=>[],gameRuby:reading,options:()=>({readingEngine:'sudachi'})};
    window.__megulitTranslateRequest=()=>{};
    localStorage.setItem('megulit-gal-settings',JSON.stringify({interfaceMode:'translation',autoScale:false,japaneseSize:34,
     japaneseFont:'yuGothic',japaneseOutline:false,rubyOutline:false,typewriter:false}));
@@ -112,6 +112,11 @@ test('missing and explicitly saved offsets survive text settings and profile rou
  const root=fs.mkdtempSync(path.join(os.tmpdir(),'megulit-line-spacing-'));
  t.after(()=>fs.rmSync(root,{recursive:true,force:true}));
  const settings=new Settings(root);
+ const key='a'.repeat(64);
+ fs.writeFileSync(settings.file('game-style-profiles.json'),JSON.stringify({entries:{[key]:{prefs:{furigana:true}}}}));
+ fs.writeFileSync(settings.file('gal-preferences.json'),JSON.stringify({lineHeight:.3,lineHeightMode:'offset'}));
+ assert.equal(settings.read('text',key).lineHeight,.3);
+ fs.unlinkSync(settings.file('gal-preferences.json'));
  assert.equal(settings.read('text').lineHeight,null);
  settings.save({scope:'text',values:{lineHeight:null,furigana:false}});
  assert.equal(settings.read('text').lineHeight,null);

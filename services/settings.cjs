@@ -45,7 +45,7 @@ class Settings{
     /* a work starts from the built-in sizes and the preset (GameStyleSync.base), never the last session: its page shows those, so a
        save of the whole form for another field does not turn a session size into this work's own */
     const work=require('../core/text-defaults.cjs').workBase(this.folder);
-    return gameStyle.clean({...global,...Object.fromEntries(profileTools.sizeKeys.map(k=>[k,work[k]])),sizeSource:work.sizeSource||'',...(scope==='text'?{lineHeight:work.lineHeight}:{}),...profileTools.normalize(entry).prefs,textRenderer:global.textRenderer});
+    return gameStyle.clean({...global,...Object.fromEntries(profileTools.sizeKeys.map(k=>[k,work[k]])),sizeSource:work.sizeSource||'',...profileTools.normalize(entry).prefs,textRenderer:global.textRenderer});
   }
   if(v4Scopes.has(scope))return cleanV4(readJSON(this.file('v4-preferences.json')));
   if(nativeScopes.has(scope))return {...nativeDefaults,...readJSON(this.file('native-preferences.json'))};
@@ -94,7 +94,7 @@ class Settings{
     setPath(next,key,value);
   }
   if(scope==='dictionary'&&Object.hasOwn(values,'contextProvider')&&values.contextProvider!==current.contextProvider)next.contextProviderPicked=true; /* a context source changed on purpose (#1117, Codex #1176) */
-  const written=Object.keys(values||{});if(scope==='text'&&written.some(k=>['japaneseSize','translationSize','englishSize'].includes(k))){next.sizeSource='user';written.push('sizeSource');}
+  const written=Object.keys(values||{});if(scope==='text'&&written.includes('lineHeight')){next.lineHeightMode='offset';written.push('lineHeightMode');}if(scope==='text'&&written.some(k=>['japaneseSize','translationSize','englishSize'].includes(k))){next.sizeSource='user';written.push('sizeSource');}
   /* a text colour changed here is the user's (game-style.js colorSource): every line keeps it over the game's colour. The page saves the
      whole text form, so only a value that differs from the stored one counts (a read colour shown as the unread one is the same as '') */
   if(scope==='text'){const colour=(v,k)=>{const x=String(v??'').toLowerCase();return k==='readTextColor'&&x===String(current.textColor??'').toLowerCase()?'':x;};
