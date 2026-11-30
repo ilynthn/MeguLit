@@ -15,6 +15,7 @@ pub mod kirikiri;
 pub mod model;
 pub mod qlie;
 pub mod majiro;
+pub mod softpal;
 pub mod siglus;
 pub mod sync;
 pub mod text;
