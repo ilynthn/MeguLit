@@ -45,6 +45,11 @@
 
 | 谁 | 做什么 | issue | 分支 | 开始 | 状态 |
 |---|---|---|---|---|---|
+| Codex | SiglusEngine 剧本指令、角色与选项同步 | — | feat/siglus-script-semantics | 12-01 | 等审 #1605 |
+| Codex | BGI 剧本指令语义与原有读取路径回放 | — | feat/bgi-script-semantics | 12-01 | 在做 |
+| Codex | QLIE 剧本指令语义与原有读取路径回放 | — | feat/qlie-script-semantics | 12-01 | 在做 |
+| Codex | Majiro 剧本指令语义与原有读取路径回放 | — | feat/majiro-script-semantics | 12-01 | 在做 |
+| Codex | Softpal 剧本指令语义与原有读取路径回放 | — | feat/softpal-script-semantics | 12-01 | 在做 |
 | Codex | 星空鉄道とシロの旅（星空列车与白的旅行）简体中文版静态适配 | #1200 | adapt/hoshizora-shiro | 12-01 | 宴 IL2CPP，待实机 |
 | Codex | Artemis AST 剧本语义与选项组 | — | feat/artemis-script-semantics | 12-01 | 待评审 #1587 |
 | Codex | YU-RIS 按 YSCM 指令识别正文与选项组 | — | feat/yuris-script-semantics | 12-01 | 待评审 #1591 |
