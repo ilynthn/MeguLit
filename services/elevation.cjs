@@ -1,13 +1,19 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 'use strict';
 /* 维护者 11-30 决定：游戏以管理员权限运行时（常见原因是 Steam 设成了以管理员身份运行），MeguLit 也要以管理员身份运行
-   才能读取它的文字。两条路都由用户每次在 Windows 确认（UAC），没有免确认的提权路径：
-   - 以管理员身份重新打开：runas 启动同一个 MeguLit.exe（--take-over），新实例请当前实例退出后接手
-   - 总是以管理员身份打开：等同「属性 → 兼容性 → 以管理员身份运行此程序」，即本用户 AppCompatFlags\Layers 里本 exe 的
-     RUNASADMIN 标志；之后每次启动仍由 Windows 弹确认
-   不建计划任务、不装服务。 */
-const {execFile}=require('node:child_process'),path=require('node:path'),fs=require('node:fs');
-const LAYERS='HKCU\\Software\\Microsoft\\Windows NT\\CurrentVersion\\AppCompatFlags\\Layers';
+   才能读取它的文字。平时不提权；碰到这种游戏才弹窗：
+   - 以管理员身份重新打开：runas 启动同一个 MeguLit.exe（--take-over），Windows 确认一次，新实例请旧实例退出后接手
+   - 勾「以后不再询问」：再确认一次，由一个只运行一次的管理员脚本
+       1) 把整个安装目录的所有者改为 Administrators，权限改为 Administrators/SYSTEM 完全控制、Users 只读和执行
+          （MeguLit.exe、Node、services、core、native、runtime 里的 Python/AivisSpeech/钩子、cache 里的更新包都在里面，
+          普通权限的程序改不了；原 ACL 先存进 .acl-backup，关掉时还原）
+       2) 注册计划任务 \MeguLit\MeguLit-Elevated（该用户、交互式、最高权限、只按需运行，动作是这个 MeguLit.exe --from-task）
+       3) 写 elevated-task.json 记下 exe 路径，桌面宿主启动时路径一致才走计划任务，不一致（搬家、升级换路径）就照常普通启动
+     之后每次打开不再弹确认。
+   仍然存在的风险（维护者已知并接受）：以管理员身份运行的 MeguLit 启动的游戏、补丁工具、光盘安装程序在安装目录以外，
+   它们也会以管理员身份运行。 */
+const {execFile}=require('node:child_process'),path=require('node:path'),fs=require('node:fs'),os=require('node:os');
+const TASK='\\MeguLit\\MeguLit-Elevated';
 
 function exePath(root=process.env.MEGULIT_ROOT){
  if(!root)return null;
@@ -16,6 +22,7 @@ function exePath(root=process.env.MEGULIT_ROOT){
 }
 const run=(file,args,options={})=>new Promise(resolve=>execFile(file,args,{windowsHide:true,timeout:options.timeout||15000},(error,stdout,stderr)=>
  resolve({code:error?(typeof error.code==='number'?error.code:1):0,stdout:String(stdout||''),stderr:String(stderr||'')})));
+const ps=value=>"'"+String(value).replace(/'/g,"''")+"'";
 
 /* High (S-1-16-12288) or System (S-1-16-16384) mandatory label in this process's token */
 async function elevated(exec=run){
@@ -23,36 +30,72 @@ async function elevated(exec=run){
  const result=await exec('whoami',['/groups']);
  return /S-1-16-12288|S-1-16-16384/.test(result.stdout);
 }
-/* Keep every other compatibility flag the user or Windows set on this exe; only RUNASADMIN is added or removed */
-function withFlag(value,on){
- const parts=String(value||'').trim().split(/\s+/).filter(part=>part&&part!=='~'&&part.toUpperCase()!=='RUNASADMIN');
- if(on)parts.push('RUNASADMIN');
- return parts.length?'~ '+parts.join(' '):'';
+function marker(root){return path.join(root,'elevated-task.json');}
+async function silent(root=process.env.MEGULIT_ROOT,exe=exePath(root),exec=run){
+ if(!root||!exe)return false;
+ let saved=null;try{saved=JSON.parse(fs.readFileSync(marker(root),'utf8').replace(/^﻿/,''));}catch{}
+ if(!saved||path.resolve(String(saved.exe||'')).toLowerCase()!==path.resolve(exe).toLowerCase())return false;
+ return (await exec('schtasks',['/query','/tn',TASK])).code===0;
 }
-async function readLayer(exe,exec=run){
- const result=await exec('reg',['query',LAYERS,'/v',exe]);
- if(result.code)return '';
- const line=result.stdout.split(/\r?\n/).find(row=>row.includes('REG_SZ'));
- return line?line.split('REG_SZ')[1].trim():'';
+/* The one-time administrator script. Kept as data so the tests can read exactly what runs with administrator rights. */
+function enableScript({root,exe,user}){
+ return [
+  "$ErrorActionPreference='Stop'",
+  `$root=${ps(root)};$exe=${ps(exe)};$user=${ps(user)}`,
+  "$parent=Split-Path $root -Parent;$leaf=Split-Path $root -Leaf",
+  "if(-not (Test-Path (Join-Path $root '.acl-backup'))){Push-Location $parent;icacls $leaf /save (Join-Path $root '.acl-backup') /T /C /Q | Out-Null;Pop-Location}",
+  "icacls $root /setowner '*S-1-5-32-544' /T /C /Q | Out-Null",
+  "icacls (Join-Path $root '*') /reset /T /C /Q | Out-Null",
+  "icacls $root /inheritance:r /grant:r '*S-1-5-32-544:(OI)(CI)F' '*S-1-5-18:(OI)(CI)F' '*S-1-5-32-545:(OI)(CI)RX' /C /Q | Out-Null",
+  "$action=New-ScheduledTaskAction -Execute $exe -Argument '--from-task' -WorkingDirectory $root",
+  "$principal=New-ScheduledTaskPrincipal -UserId $user -LogonType Interactive -RunLevel Highest",
+  "$settings=New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -ExecutionTimeLimit ([TimeSpan]::Zero) -MultipleInstances IgnoreNew",
+  "Register-ScheduledTask -TaskPath '\\MeguLit\\' -TaskName 'MeguLit-Elevated' -Action $action -Principal $principal -Settings $settings -Force | Out-Null",
+  "[IO.File]::WriteAllText((Join-Path $root 'elevated-task.json'),(ConvertTo-Json @{exe=$exe;user=$user}))",
+ ].join('\n');
 }
-async function always(exe=exePath(),exec=run){
- if(!exe)return false;
- return /(^|\s)RUNASADMIN(\s|$)/i.test(await readLayer(exe,exec));
+function disableScript({root,user}){
+ return [
+  "$ErrorActionPreference='Continue'",
+  `$root=${ps(root)};$user=${ps(user)}`,
+  "$parent=Split-Path $root -Parent",
+  "Unregister-ScheduledTask -TaskPath '\\MeguLit\\' -TaskName 'MeguLit-Elevated' -Confirm:$false -ErrorAction SilentlyContinue",
+  "Remove-Item (Join-Path $root 'elevated-task.json') -Force -ErrorAction SilentlyContinue",
+  "$backup=Join-Path $root '.acl-backup'",
+  "if(Test-Path $backup){icacls $parent /restore $backup /C /Q | Out-Null}else{icacls $root /reset /T /C /Q | Out-Null}",
+  "icacls $root /setowner $user /T /C /Q | Out-Null",
+  "Remove-Item $backup -Force -ErrorAction SilentlyContinue",
+ ].join('\n');
 }
-async function setAlways(on,exe=exePath(),exec=run){
+/* Runs a script once with administrator rights: Windows shows its confirmation; declined → {ok:false} and nothing changes */
+async function runElevated(script,exec=run){
+ const file=path.join(os.tmpdir(),`megulit-elevation-${process.pid}-${Date.now()}.ps1`);
+ fs.writeFileSync(file,'﻿'+script,'utf8');
+ try{
+  const result=await exec('powershell.exe',['-NoProfile','-NonInteractive','-Command',
+   `$p=Start-Process powershell.exe -Verb RunAs -WindowStyle Hidden -Wait -PassThru -ArgumentList '-NoProfile','-NonInteractive','-ExecutionPolicy','Bypass','-File',${ps(file)};exit $p.ExitCode`],{timeout:300000});
+  return {ok:result.code===0};
+ }finally{try{fs.unlinkSync(file);}catch{}}
+}
+async function currentUser(exec=run){const result=await exec('whoami',[]);return result.stdout.trim();}
+async function enableSilent(root=process.env.MEGULIT_ROOT,exe=exePath(root),exec=run){
+ if(!root||!exe)throw Error('EXE_NOT_FOUND');
+ const user=await currentUser(exec);if(!user)throw Error('USER_UNKNOWN');
+ const done=await runElevated(enableScript({root,exe,user}),exec);
+ return {silent:done.ok&&await silent(root,exe,exec)};
+}
+async function disableSilent(root=process.env.MEGULIT_ROOT,exec=run){
+ if(!root)throw Error('EXE_NOT_FOUND');
+ const user=await currentUser(exec);
+ await runElevated(disableScript({root,user}),exec);
+ return {silent:await silent(root,exePath(root),exec)};
+}
+/* Reopen with administrator rights: through the task when it is set up (no confirmation), otherwise runas (Windows confirms) */
+async function relaunch(root=process.env.MEGULIT_ROOT,exe=exePath(root),exec=run){
  if(!exe)throw Error('EXE_NOT_FOUND');
- const next=withFlag(await readLayer(exe,exec),on===true);
- const result=next?await exec('reg',['add',LAYERS,'/v',exe,'/t','REG_SZ','/d',next,'/f'])
-  :await exec('reg',['delete',LAYERS,'/v',exe,'/f']);
- if(result.code&&next)throw Error('ELEVATION_SETTING_FAILED');
- return always(exe,exec);
-}
-/* Windows shows its own confirmation. Declined or failed: started=false and this instance keeps running unchanged. */
-async function relaunch(exe=exePath(),exec=run){
- if(!exe)throw Error('EXE_NOT_FOUND');
- const quoted=exe.replace(/'/g,"''");
+ if(await silent(root,exe,exec)){const result=await exec('schtasks',['/run','/tn',TASK]);if(result.code===0)return {started:true};}
  const result=await exec('powershell.exe',['-NoProfile','-NonInteractive','-Command',
-  `Start-Process -FilePath '${quoted}' -Verb RunAs -ArgumentList '--take-over'`],{timeout:180000});
+  `Start-Process -FilePath ${ps(exe)} -Verb RunAs -ArgumentList '--take-over'`],{timeout:180000});
  return {started:result.code===0};
 }
-module.exports={LAYERS,exePath,elevated,withFlag,always,setAlways,relaunch};
+module.exports={TASK,exePath,elevated,silent,enableScript,disableScript,enableSilent,disableSilent,relaunch};

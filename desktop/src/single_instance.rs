@@ -102,6 +102,27 @@ fn acquire_with(root:&Path,command:Option<&str>,grace:Duration)->Result<Acquisit
  }
  Ok(Acquisition::Forwarded)
 }
+/* 维护者 11-30「以后不再询问」：elevated-task.json 记下的 exe 就是本 exe、本进程还不是管理员时，运行计划任务并让本进程退出。
+   任务不存在、路径不一致或运行失败都照常普通启动 */
+#[cfg(windows)]
+#[link(name="shell32")]
+extern "system"{fn IsUserAnAdmin()->i32;}
+#[cfg(windows)]
+pub fn relaunch_through_task(root:&Path)->bool{
+ if unsafe{IsUserAnAdmin()}!=0{return false;}
+ let Ok(bytes)=std::fs::read(root.join("elevated-task.json"))else{return false};
+ let text=String::from_utf8_lossy(&bytes);let text=text.trim_start_matches('\u{feff}');
+ let Ok(value)=serde_json::from_str::<serde_json::Value>(text)else{return false};
+ let Some(saved)=value["exe"].as_str()else{return false};
+ let own=std::env::current_exe().ok().and_then(|p|p.canonicalize().ok());
+ let saved=PathBuf::from(saved).canonicalize().ok();
+ if own.is_none()||own!=saved{log(root,"task-path-mismatch",json!({}));return false;}
+ use std::os::windows::process::CommandExt;
+ let ok=std::process::Command::new("schtasks").args(["/run","/tn","\\MeguLit\\MeguLit-Elevated"]).creation_flags(0x08000000).status().map(|s|s.success()).unwrap_or(false);
+ log(root,"task-relaunch",json!({"ok":ok}));ok
+}
+#[cfg(not(windows))]
+pub fn relaunch_through_task(_root:&Path)->bool{false}
 /* 维护者 11-30「以管理员身份重新打开」：runas 起来的新实例（--take-over）先请当前实例退出，等它放开互斥量再接手 */
 pub fn take_over(root:&Path){
  if !mutex_held(root){return;}

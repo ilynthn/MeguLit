@@ -1,53 +1,82 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 'use strict';
-/* 维护者 11-30：游戏以管理员权限运行时，MeguLit 让用户以管理员身份重新打开，或勾「总是以管理员身份打开」。
-   两条都只走 Windows 确认：runas 启动同一个 exe（--take-over）、本用户兼容性标志 RUNASADMIN。不建计划任务或服务。 */
-const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path');
+/* 维护者 11-30：游戏以管理员权限运行时，MeguLit 弹窗请用户以管理员身份重新打开；勾「以后不再询问」则 Windows 确认一次，
+   锁好安装目录（所有者 Administrators，Users 只读执行）并注册计划任务，之后打开不再询问。没勾就每次由 Windows 确认。 */
+const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),os=require('node:os'),path=require('node:path');
 const E=require('../services/elevation.cjs');
-const EXE='C:\Users\Player\AppData\Local\MeguLit\MeguLit.exe';
-function registry(initial){
- const store=new Map(initial?[[EXE,initial]]:[]),calls=[];
- const exec=async(file,args)=>{calls.push([file,...args]);
-  if(file==='reg'&&args[0]==='query'){const v=store.get(args[3]);return v==null?{code:1,stdout:'',stderr:''}:{code:0,stdout:`\r\n${E.LAYERS}\r\n    ${args[3]}    REG_SZ    ${v}\r\n`,stderr:''};}
-  if(file==='reg'&&args[0]==='add'){store.set(args[3],args[7]);return {code:0,stdout:'',stderr:''};}
-  if(file==='reg'&&args[0]==='delete'){store.delete(args[3]);return {code:0,stdout:'',stderr:''};}
-  return {code:0,stdout:'',stderr:''};};
- return {store,calls,exec};
+
+function install(t){
+ const root=fs.mkdtempSync(path.join(os.tmpdir(),'megulit-elev-'));t.after(()=>fs.rmSync(root,{recursive:true,force:true}));
+ const exe=path.join(root,'MeguLit.exe');fs.writeFileSync(exe,'MZ');return {root,exe};
 }
-test('「总是以管理员身份打开」只增删本 exe 的 RUNASADMIN，保留其他兼容性标志',async()=>{
- const r=registry('~ HIGHDPIAWARE');
- assert.equal(await E.setAlways(true,EXE,r.exec),true);
- assert.equal(r.store.get(EXE),'~ HIGHDPIAWARE RUNASADMIN');
- assert.equal(await E.setAlways(false,EXE,r.exec),false);
- assert.equal(r.store.get(EXE),'~ HIGHDPIAWARE');
- const empty=registry(null);
- assert.equal(await E.setAlways(true,EXE,empty.exec),true);
- assert.equal(empty.store.get(EXE),'~ RUNASADMIN');
- assert.equal(await E.setAlways(false,EXE,empty.exec),false);
- assert.equal(empty.store.has(EXE),false,'only flag removed: the value is deleted');
- assert.ok(empty.calls.every(c=>c[0]==='reg'),'no scheduled task, no service');
-});
-test('以管理员身份重新打开：runas 同一个 exe 并带 --take-over；Windows 确认被拒时照常运行',async()=>{
+function shell(handlers={}){
  const calls=[];
- const ok=await E.relaunch(EXE,async(file,args)=>{calls.push([file,...args]);return {code:0,stdout:'',stderr:''};});
- assert.deepEqual(ok,{started:true});
- assert.equal(calls[0][0],'powershell.exe');
- assert.match(calls[0].at(-1),/Start-Process -FilePath 'C:\Users\Player\AppData\Local\MeguLit\MeguLit\.exe' -Verb RunAs -ArgumentList '--take-over'/);
- const declined=await E.relaunch(EXE,async()=>({code:1,stdout:'',stderr:'The operation was canceled by the user.'}));
- assert.deepEqual(declined,{started:false});
+ const exec=async(file,args)=>{calls.push([file,...args]);const h=handlers[file];return h?h(args):{code:0,stdout:'',stderr:''};};
+ return {calls,exec};
+}
+
+test('一次性管理员脚本：先存原 ACL，再把整个安装目录交给 Administrators、Users 只读执行，最后注册最高权限计划任务',()=>{
+ const script=E.enableScript({root:'C:\\Users\\P\\AppData\\Local\\MeguLit',exe:'C:\\Users\\P\\AppData\\Local\\MeguLit\\MeguLit.exe',user:'PC\\P'});
+ const order=['/save',"/setowner '*S-1-5-32-544'",'/reset /T',"'*S-1-5-32-545:(OI)(CI)RX'",'RunLevel Highest','elevated-task.json'].map(k=>script.indexOf(k));
+ assert.ok(order.every(i=>i>=0),order.join());
+ assert.deepEqual([...order].sort((a,b)=>a-b),order,'backup → owner → reset → lock → task → marker');
+ assert.match(script,/\/inheritance:r \/grant:r '\*S-1-5-32-544:\(OI\)\(CI\)F' '\*S-1-5-18:\(OI\)\(CI\)F' '\*S-1-5-32-545:\(OI\)\(CI\)RX'/);
+ assert.doesNotMatch(script,/S-1-5-32-545:\(OI\)\(CI\)(F|M)/,'users never get write on the install folder');
+ assert.match(script,/-Argument '--from-task'/);
+ assert.match(script,/\$root='C:\\Users\\P\\AppData\\Local\\MeguLit'/,'paths are passed as quoted literals');
+ const off=E.disableScript({root:'C:\\M',user:'PC\\P'});
+ assert.match(off,/Unregister-ScheduledTask/);assert.match(off,/\/restore \$backup/);assert.match(off,/\/setowner \$user/);
 });
+
+test('计划任务只在记录的 exe 就是本 exe 且任务存在时使用；否则重开走 Windows 确认',async t=>{
+ const {root,exe}=install(t);
+ const none=shell();
+ assert.equal(await E.silent(root,exe,none.exec),false,'no marker');
+ fs.writeFileSync(path.join(root,'elevated-task.json'),JSON.stringify({exe:path.join(root,'Other.exe')}));
+ assert.equal(await E.silent(root,exe,none.exec),false,'marker for another exe');
+ fs.writeFileSync(path.join(root,'elevated-task.json'),'\ufeff'+JSON.stringify({exe}));
+ const missing=shell({schtasks:()=>({code:1,stdout:'',stderr:''})});
+ assert.equal(await E.silent(root,exe,missing.exec),false,'task deleted');
+ const present=shell();
+ assert.equal(await E.silent(root,exe,present.exec),true);
+ const viaTask=shell();
+ assert.deepEqual(await E.relaunch(root,exe,viaTask.exec),{started:true});
+ assert.deepEqual(viaTask.calls.at(-1),['schtasks','/run','/tn',E.TASK],'silent: reopened through the task, no confirmation');
+ fs.rmSync(path.join(root,'elevated-task.json'));
+ const runas=shell();
+ assert.deepEqual(await E.relaunch(root,exe,runas.exec),{started:true});
+ assert.equal(runas.calls.at(-1)[0],'powershell.exe');
+ assert.match(runas.calls.at(-1).at(-1),/-Verb RunAs -ArgumentList '--take-over'/);
+ const declined=shell({'powershell.exe':()=>({code:1,stdout:'',stderr:'The operation was canceled by the user.'})});
+ assert.deepEqual(await E.relaunch(root,exe,declined.exec),{started:false});
+});
+
+test('开启「不再询问」：Windows 确认被拒时什么都不改',async t=>{
+ const {root,exe}=install(t);
+ const declined=shell({whoami:()=>({code:0,stdout:'PC\\P\r\n',stderr:''}),'powershell.exe':()=>({code:1,stdout:'',stderr:''})});
+ assert.deepEqual(await E.enableSilent(root,exe,declined.exec),{silent:false});
+ assert.equal(fs.existsSync(path.join(root,'elevated-task.json')),false);
+ assert.ok(declined.calls.some(c=>c[0]==='powershell.exe'&&/-Verb RunAs -WindowStyle Hidden -Wait/.test(c.at(-1))));
+});
+
 test('提权判断看令牌里的高完整性标签',async()=>{
  if(process.platform!=='win32')return;
- assert.equal(await E.elevated(async()=>({code:0,stdout:'Mandatory Label\High Mandatory Level Label S-1-16-12288',stderr:''})),true);
- assert.equal(await E.elevated(async()=>({code:0,stdout:'Mandatory Label\Medium Mandatory Level Label S-1-16-8192',stderr:''})),false);
+ assert.equal(await E.elevated(async()=>({code:0,stdout:'Mandatory Label\\High Mandatory Level Label S-1-16-12288',stderr:''})),true);
+ assert.equal(await E.elevated(async()=>({code:0,stdout:'Mandatory Label\\Medium Mandatory Level Label S-1-16-8192',stderr:''})),false);
 });
-test('主窗口：拒绝访问时弹一次提示窗，设置里有同名开关；新实例 --take-over 先请旧实例退出',()=>{
+
+test('主窗口：拒绝访问时弹一次，已是管理员不弹；勾不再询问先开任务再重开；桌面宿主按任务重开并接手旧实例',()=>{
  const app=fs.readFileSync(path.join(__dirname,'../web/app.js'),'utf8');
  assert.match(app,/addEventListener\('megulit:hook-permission',\(\)=>\{elevationPrompt\(\)/);
- assert.match(app,/elevationAsked\.has\(String\(permission\.gameId\)\)/,'one prompt per game');
- assert.match(app,/if\(!state\?\.available\|\|state\.elevated\)return;/,'never prompts when already elevated');
+ assert.match(app,/elevationAsked\.has\(String\(permission\.gameId\)\)/);
+ assert.match(app,/if\(!state\?\.available\|\|state\.elevated\)return;/);
+ assert.match(app,/checked&&!state\.silent\)\{const set=await api\('elevation_silent',\{on:true\}\)/);
  assert.match(app,/data-elevation-setting/);
- for(const lang of ['以管理员身份重新打开','Reopen as administrator','管理者として開き直す'])assert.ok(app.includes(lang));
+ for(const word of ['以后都以管理员身份打开，不再询问','以管理员身份运行，不再询问','Run as administrator without asking','管理者として実行し、確認しない'])assert.ok(app.includes(word),word);
  const main=fs.readFileSync(path.join(__dirname,'../desktop/src/main.rs'),'utf8');
- assert.match(main,/arg==\"--take-over\"\)\{single_instance::take_over\(&root\);\}/);
+ assert.match(main,/single_instance::relaunch_through_task\(&root\)\{return;\}/);
+ assert.match(main,/arg=="--take-over"\|\|arg=="--from-task"\)\{single_instance::take_over/);
+ const host=fs.readFileSync(path.join(__dirname,'../desktop/src/single_instance.rs'),'utf8');
+ assert.match(host,/if unsafe\{IsUserAnAdmin\(\)\}!=0\{return false;\}/,'an elevated host never loops through the task');
+ assert.match(host,/if own\.is_none\(\)\|\|own!=saved\{/,'the task is used only for the exe it was made for');
 });
