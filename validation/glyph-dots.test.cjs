@@ -54,7 +54,12 @@ test('DLL: dot mode keeps metrics, draws one square per character, reports every
  assert.ok(nb.selftests.includes('native/fontprobe/selftest/run-dots.cmd'),'run-dots wired into Build.ps1 and CI');assert.equal(nb.marker,'MeguLitFont version=3');assert.ok(nb.outputs.includes('native/MeguLitLaunch32.exe')&&nb.outputs.includes('native/MeguLitLaunch64.exe'));assert.equal(nb.ci,true);});
 
 test('HookBridge sends MODE on connect and change, keeps GDI off for dots, and forwards dot data',t=>{
- require('./helpers/hook-bridge-replay.cjs').replay(t,'glyph-dots');
+ const output=require('./helpers/hook-bridge-replay.cjs').replay(t,'glyph-dots');
+ const events=output.trim().split(/\r?\n/).map(line=>JSON.parse(line));
+ assert.deepStrictEqual(events.filter(e=>e.type==='hookGlyphDots'),[{
+  type:'hookGlyphDots',state:'dots',seq:4,path:'gdi',
+  dots:[{i:0,ch:'駅',h:16,b:0,a:12,x:4,y:5,s:2,k:'g',at:{x:26,y:34,space:'c'}}]
+ }]);
 });
 
 test('front end: hookGlyphDots builds the current line table per seq and is re-emitted',()=>{

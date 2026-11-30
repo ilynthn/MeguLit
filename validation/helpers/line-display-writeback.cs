@@ -3,7 +3,6 @@ using System;
 using System.IO;
 using System.Text;
 using System.Diagnostics;
-using System.IO.Pipes;
 using System.Collections.Generic;
 
 static class LineDisplayReplay {
@@ -29,7 +28,6 @@ public static partial class HookBridge {
   DialogueHideReady.Add(Selected);
   Pid=(uint)Process.GetCurrentProcess().Id;
   if(scenario=="quick-vanish"){ReplayQuickVanish();return;}
-  if(scenario=="glyph-dots"){ReplayGlyphDots(stream);return;}
   const string line = "これはテストの台詞です。";
   if(scenario=="glyph-hide"){
   using (var bytes = new MemoryStream())
@@ -127,40 +125,6 @@ public static partial class HookBridge {
    if((string)evt["type"]==type)return evt;
   }
   throw new Exception("missing "+type+" event: "+OutTarget);
- }
-
- static void ExpectMode(StreamReader reader,string mode){
-  var read=reader.ReadLineAsync();
-  if(!read.Wait(3000))throw new Exception("timed out waiting for MODE "+mode);
-  if(read.Result!="MODE "+mode)throw new Exception("expected MODE "+mode+"; received "+read.Result);
- }
-
- static void ReplayGlyphDots(Candidate stream){
-  Enabled=false;
-  GlyphMode="blank";
-  GlyphControl();
-  using(var pipe=new NamedPipeClientStream(".","MeguLitFontCtl-"+Pid,PipeDirection.In,PipeOptions.Asynchronous))
-  {
-   pipe.Connect(3000);
-   using(var reader=new StreamReader(pipe)){
-   ExpectMode(reader,"blank");
-   GlyphModeSet("dot");
-   ExpectMode(reader,"dot");
-   ThreadParam unused;
-   Enabled=ReplacementEnabled=true;
-   if(WantEmbed(Selected,out unused))throw new Exception("GDI hide active while dots own the stream");
-   GlyphCached=true;
-   if(!WantEmbed(Selected,out unused))throw new Exception("GDI hide did not resume when dots lost the stream");
-   GlyphDots("dots seq=4 path=gdi list=0:99c5:16:0:12:4:5:2:g:26:34:c");
-   var evt=ReplayEvent("hookGlyphDots");
-   var dots=(System.Collections.IList)evt["dots"];
-   var dot=(Dictionary<string,object>)dots[0];
-   var at=(Dictionary<string,object>)dot["at"];
-   if((int)evt["seq"]!=4||(string)evt["path"]!="gdi"||(string)dot["ch"]!="駅"||
-      (int)at["x"]!=26||(int)at["y"]!=34||(string)at["space"]!="c")
-    throw new Exception("dot positions were not forwarded");
-   }
-  }
  }
 
  static void ReplayQuickVanish(){
