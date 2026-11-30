@@ -934,10 +934,6 @@ export async function mountNovel(main, ctx) {
                 </div>
               </div>
             </div>
-            ${book.format === 'pdf' ? '' : `<section class="nv-detail-contents" aria-labelledby="nv-chapters-heading">
-              <h3 id="nv-chapters-heading">${esc(onlineLabels.chapters)}</h3>
-              <ol class="nv-chapters">${detail.chapters.slice(0, 500).map(chapter => `<li><button type="button" data-nv-chapter="${chapter.idx}"><span class="nv-ch-idx">${chapter.idx + 1}</span><span class="nv-ch-title">${esc(chapter.title)}</span><span class="nv-ch-chars">${esc(w.chars(chapter.chars))}</span></button></li>`).join('')}${detail.chapters.length > 500 ? `<li class="nv-ch-more">${esc(`${detail.chapters.length - 500} …`)}</li>` : ''}</ol>
-            </section>`}
           </div>
           <aside class="nv-detail-side detail-main" aria-label="${esc(onlineLabels.info)}"></aside>
         </div>
@@ -1006,7 +1002,6 @@ export async function mountNovel(main, ctx) {
       paint();
     };
     bodyEl.querySelector('[data-nv-read]').onclick = () => open(startAt?.chapterIdx || 0, startAt?.charOffset || 0, startAt?.page || 0);
-    bodyEl.querySelectorAll('[data-nv-chapter]').forEach(row => row.addEventListener('click', () => open(Number(row.dataset.nvChapter), 0)));
     const removeButton = bodyEl.querySelector('[data-nv-remove]');
     removeButton.onclick = async () => {
       if (removeButton.dataset.armed !== '1') {
