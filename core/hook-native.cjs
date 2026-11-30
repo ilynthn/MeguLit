@@ -100,6 +100,7 @@ class HookNative{
  /* the part of the profile the bridge reads; keys left at null (kernel rule) are not sent */
  bridgeProfile(){const t=this.profile?.hide?.engineTrial||{},out={};for(const k of ['enabled','unconfirmedLines','clickMs','skipAside'])if(t[k]!==null&&t[k]!==undefined)out[k]=t[k];const profile={engineTrial:out};
   const ui=require('./naninovel-ui-source.cjs').codes(this.profile);if(ui.length)profile.naninovelUi=ui;
+  if(this.profile?.hide?.textTarget==='unityTmp')profile.textTarget='unityTmp';
   if(this.profile?.engine==='cmvs'&&this.profile.hide?.gpuBodyRecheck===true)profile.gpuBodyRecheck=true;
   /* 2026-11-27 (アイキス3 sexy) the font DLL leaves glyphs after the whole line alone (options in the dialogue font) */if(this.profile?.hide?.glyphAfterLine===true)profile.glyphAfterLine=true;/* 2026-11-29 the engine's hook text starts with the speaker in these brackets: the GDI hide leaves the name to the game's plate (MeguLitGdiHide.h Brackets) */{const nb=this.profile?.hide?.nameBrackets;if(this.profile?.hide?.nameChannel==='inline'&&typeof nb==='string'&&nb.length===2)profile.nameBrackets=nb;}/* 2026-11-28 (アオイトリ, CMVS) the whole-line sibling of a first-glyph context */if(this.profile?.source?.firstGlyphSiblings===true)profile.firstGlyphSiblings=true;{const sc=this.profile?.source?.stripCodes;if(Array.isArray(sc)&&sc.length)profile.stripCodes=sc.filter(s=>typeof s==='string'&&s&&s.length<=100).slice(0,16);}if(this.sadisticPage)profile.sadisticTrialLayout=true;if(this.profile?.engine==='artemis'&&this.profile?.source?.artemisQuoteSpans===true)profile.artemisQuoteSpans=true;{const skip=this.profile?.source?.autoSelectSkip;if(Array.isArray(skip)&&skip.length)profile.autoSelectSkip=skip.filter(s=>typeof s==='string'&&s&&s.length<=100).slice(0,16);}{const keep=this.profile?.source?.keepStream;if(Array.isArray(keep)&&keep.length)profile.keepStream=keep.filter(s=>typeof s==='string'&&s&&s.length<=100).slice(0,8);}{const pieces=this.profile?.source?.embedGlyphPieces;if(Array.isArray(pieces)&&pieces.length)profile.embedGlyphPieces=pieces.filter(s=>typeof s==='string'&&s&&s.length<=100).slice(0,8);}return profile;}
  /* a game the library knows no engine for: the first page record of an engine text path (krkr -> kirikiri) adds that engine's diff */
@@ -267,7 +268,7 @@ class HookNative{
    if(m.type==='hookName'&&typeof m.text==='string'){const n=speakerName(m.text);if(n){this.speaker={text:n,at:this.now()};this.noteSpeaker(n);/* a name flushed just after its line belongs to that line (core/sentence-pieces.cjs) */this.sentencePieces?.nameAfter(n,this.speaker.at);}return;}
    if(m.type==='hookThreads'&&Array.isArray(m.hookThreads)){// Unity games create a stream per String-method call site (often 100+); keep the selected and embeddable ones
    // ahead of the cut so a late dialogue stream such as Naninovel's printer is never dropped.
-   const rank=t=>(t&&t.selected===true?2:0)+(t&&t.embeddable===true?1:0);this.notify({hookAvailable:true,hookThreads:m.hookThreads.slice().sort((a,b)=>rank(b)-rank(a)).slice(0,100).filter(t=>typeof t.id==='string'&&t.id.length<100).map(t=>({id:t.id,name:String(t.name||'').slice(0,100),code:String(t.code||'').slice(0,1000),sample:String(t.sample||'').slice(0,110),selected:t.selected===true,embeddable:t.embeddable===true,...(t.hideTrying===true?{hideTrying:true}:{}),...(t.hideOnly===true?{hideOnly:true}:{}),...(Number(t.drawSkipped)>0?{drawSkipped:Math.floor(Number(t.drawSkipped))}:{})}))});this.syncEmbedMode();this.syncGlyphMode?.();/* the selected stream is a LunaHook engine hook (Ciel): that engine's profile, when the library knew none */{const sel=this.state.hookThreads.find(t=>t.selected),id=sel&&Profiles.engineId(sel.name);if(id&&Profiles.loadEngine(id)?.settings?.hide?.nameChannel)this.learnEngine(sel.name);}if(this.streamProbe)return;this.leaveCheck();if(this.preferredThread&&this.state.hookThreads.some(t=>t.id===this.preferredThread)){const id=this.preferredThread;this.preferredThread=null;this.select(id);}else if(!this.foreignPick()){this.unselectedChinese();this.flowStreamCheck();}return;}
+   const rank=t=>(t&&t.selected===true?2:0)+(t&&t.embeddable===true?1:0);this.notify({hookAvailable:true,hookThreads:m.hookThreads.slice().sort((a,b)=>rank(b)-rank(a)).slice(0,100).filter(t=>typeof t.id==='string'&&t.id.length<100).map(t=>({id:t.id,name:String(t.name||'').slice(0,100),code:String(t.code||'').slice(0,1000),sample:String(t.sample||'').slice(0,110),selected:t.selected===true,embeddable:t.embeddable===true,...(t.textTarget===true?{textTarget:true}:{}),...(t.hideTrying===true?{hideTrying:true}:{}),...(t.hideOnly===true?{hideOnly:true}:{}),...(Number(t.drawSkipped)>0?{drawSkipped:Math.floor(Number(t.drawSkipped))}:{})}))});this.syncEmbedMode();this.syncGlyphMode?.();/* the selected stream is a LunaHook engine hook (Ciel): that engine's profile, when the library knew none */{const sel=this.state.hookThreads.find(t=>t.selected),id=sel&&Profiles.engineId(sel.name);if(id&&Profiles.loadEngine(id)?.settings?.hide?.nameChannel)this.learnEngine(sel.name);}if(this.streamProbe)return;this.leaveCheck();if(this.preferredThread&&this.state.hookThreads.some(t=>t.id===this.preferredThread)){const id=this.preferredThread;this.preferredThread=null;this.select(id);}else if(!this.foreignPick()){this.unselectedChinese();this.flowStreamCheck();}return;}
    if(m.type==='hookError'){
     require('./yui-journal.cjs').mark('game-hook-failed');
     bridgeError=require('../services/diagnostics.cjs').scrub(String(m.hookMessage||'').replace(/\s+/g,' ').trim()).slice(0,400);
@@ -704,6 +705,7 @@ class HookNative{
     after the first callback but before LunaHost flushed the batch already advanced the game, so they are replayed. A
     held skip shows the last part at once. Any new line from the game drops what is left. */
  sourcePage(m,name){
+  if(this.profile?.hide?.textTarget==='unityTmp'&&!this.keepsSource(m.sourceName))return;
   const H=require('./higurashi-source.cjs');
   if(m.sourceName===H.SOURCE){
    if(!H.typed(m))return;
@@ -1491,9 +1493,10 @@ class HookNative{
  confirmReplacement(){if(this.enabled&&this.state.receivedText){this.verified=true;this.notify({replacementState:'user-verified'});}}
  /* E610 a selected stream of a Unity hook (Mono JIT or IL2CPP): its text is drawn from Unity's own atlases, never with GDI glyphs, so no glyph positions or glyph blanking exist for it */
  gdilessSelected(sel){const t=sel||(this.state?.hookThreads||[]).find(x=>x.selected)||(this.state?.hookThreads||[]).find(x=>this.selectedId&&x.id===this.selectedId);return t?.name==='MeguLitHigurashi'||/:JIT:UNITY$|IL2CPP/i.test(String(t?.code||''));}
+ keepsSource(name){return this.profile?.source?.keepStream?.some(pattern=>new RegExp(pattern,'u').test(name));}
  select(id,manual){
   const threads=this.state.hookThreads,selected=threads.find(t=>t.selected);
-  if(!manual&&selected&&selected.id!==id&&this.profile?.source?.keepStream?.some(pattern=>new RegExp(pattern,'u').test(selected.name))){
+  if(!manual&&selected&&selected.id!==id&&this.keepsSource(selected.name)&&!threads.some(t=>t.id===id&&t.textTarget)){
    this.preferredThread=null;
    return;
   }

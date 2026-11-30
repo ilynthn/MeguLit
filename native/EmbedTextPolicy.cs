@@ -101,9 +101,9 @@ internal static class EmbedTextPolicy {
     static readonly Regex InnerColor = new Regex(@"<color=#([0-9A-Fa-f]{6})(?:[0-9A-Fa-f]{2})?>");
     public static bool HasInnerColor(string value) { return InnerColor.IsMatch(Unveil(value)); }
     public const string UnityVeilOpen = "<color=#01010100>", UnityVeilClose = "</color>";
-    public static string UnityVeil(string value) {
+    public static string UnityVeil(string value, bool escapedLineBreaks = false) {
         string v = Unveil(value);
-        if (Hide(v).Length == 0) return "";
+        if (Hide(escapedLineBreaks ? v.Replace("\\n", "\n") : v).Length == 0) return "";
         /* inner colours win over the outer one: a game that fades each character in with its own <color=#FFFFFF89> cannot be
            veiled, and rewriting its alphas froze it (its fade waits for the alpha it reads back), so such text is left alone */
         if (HasInnerColor(v)) return "";

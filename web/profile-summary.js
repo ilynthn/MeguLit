@@ -42,6 +42,7 @@ const settingNames = {
  'choice.selectRecords':'识别引擎选项记录',
  'hide.textEffectsRead':'文字特效默认使用阅读模式',
  'hide.legacyUnityDialogue':'隐藏旧版 Unity 对话框正文',
+ 'hide.textTarget':'隐藏原文所用的文本通道',
  'hide.preflight':'隐藏前先显示并检查原文',
  'hide.drawsHidden':'游戏自行隐藏当前行',
  'hide.engineTrial.enabled':'试用引擎原文隐藏',

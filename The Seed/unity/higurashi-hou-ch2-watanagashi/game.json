@@ -36,6 +36,7 @@
    "ocrLoose": false
   },
   "hide": {
+   "textTarget": "unityTmp",
    "textEffectsRead": false,
    "glyphAfterLine": false,
    "gpuBodyRecheck": false
