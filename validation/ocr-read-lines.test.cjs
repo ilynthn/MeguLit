@@ -103,13 +103,13 @@ test('wiring: the scan runs without artText (5 s quiet), artText only decides th
  assert.match(p,/dialogSeen = dialog != null && Find\(rows, dialog\) != null;/);
  assert.match(p,/dialogSeen = ScanDialogSeen, others = ScanOthers/);
 });
-test('the page event scan never uses PrintWindow; ocrReadLines can be turned off (game-style keeps it, default on)',()=>{
+test('the page event scan uses scheduled window capture and respects the ocrReadLines setting',()=>{
  const p=fs.readFileSync(path.join(__dirname,'..','native','PageLocator.cs'),'utf8'),c=fs.readFileSync(path.join(__dirname,'..','native','GameCapture.cs'),'utf8');
  const run=p.slice(p.indexOf(' public void Scan(IntPtr target, bool on, string dialog, string speaker, bool band, bool foreign, bool slow)'),p.indexOf(' static List<List<Row>> SplitForeign('));
  assert.ok(run.length>500,'ScanRun found');
- assert.match(run,/GameCapture\.BltOnly\(target, image\)/,'the scan reads with BitBlt only');
- const code=run.replace(/"[^"]*"/g,'""').replace(/\/\*[\s\S]*?\*\//g,'');
- assert.doesNotMatch(code,/GameCapture\.(Into|Picture|Part)\(|PrintWindow/,'no capture that can fall back to PrintWindow');
+ const scheduled=run.slice(run.indexOf('CaptureSchedule.For(target).Run(CaptureSchedule.Use.Art,delegate{'),run.indexOf('},current:'));
+ assert.match(scheduled,/if\(!EvidenceCapture\.Read\(target,image\)\)return false;/,'a failed scheduled window capture stops the scan before OCR');
+ assert.doesNotMatch(run,/GameCapture\.(?:Into|Picture|Part|BltOnly|ScreenInto)\(|PrintWindow\(/,'the scan does not call a capture backend outside the scheduler');
  const blt=c.slice(c.indexOf(' public static bool BltOnly('),c.indexOf(' public static bool Into(IntPtr hwnd,Bitmap image,uint printFlags,bool screenFallback)'));
  assert.ok(blt.length>100,'BltOnly found');assert.doesNotMatch(blt.replace(/\/\/[^\n]*/g,''),/PrintWindow|ScreenInto/,'BltOnly never prints');
  const gs=require('../core/game-style.js');
