@@ -40,6 +40,7 @@ export function mountFirstPlayer({host,id,api,locale,esc,isCurrent=()=>true,plac
   const settings=keys=>keys.map(key=>{let value=application.values?.[key];
    if(chinese)return chineseProfileSetting(key,value);
    if(key==='diagnostics.gpuDrawProbe')key=locale==='ja'?'GPU 描画プローブ':'GPU draw probe';
+   if(key==='source.scriptSemantics')return locale==='ja'?'スクリプト意味解析 = '+(value?'オン':'オフ'):'Script semantics = '+(value?'On':'Off');
    if(key==='source.uiTextRoute'){
     key=locale==='ja'?'読み取り専用の画面テキストの取得元':'Read-only UI text source';
     if(value==='naninovel')value='Naninovel';

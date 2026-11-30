@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 'use strict';
+const {openAppPage} = require('./helpers/edge-page-ready.cjs');
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -132,11 +133,11 @@ test('local review prevents double-click skip, recovers on record_review error, 
       })();`,
     });
 
-    await cdp.send('Page.navigate', { url });
+    await openAppPage(cdp, 'home', url);
     await waitFor(
       cdp,
-      "document.readyState === 'complete' && window.__MEGULIT_READY__ === true && !!document.querySelector('[data-route=\"learning\"]')",
-      'app boot and learning route button',
+      "!!document.querySelector('[data-route=\"learning\"]')",
+      'learning route button',
     );
     await cdp.evaluate("document.querySelector('[data-route=\"learning\"]').click()");
     await waitFor(cdp, "!!document.querySelector('[data-tab=\"review\"]')", 'review tab button');

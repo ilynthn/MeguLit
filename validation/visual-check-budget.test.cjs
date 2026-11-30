@@ -28,7 +28,8 @@ function buildReplay(t) {
  ]) {
   const signature = 'public static bool '+name+'('+args+')';
   assert.ok(code.includes(signature));
-  code = code.replace(signature, signature+'{ long t=System.Diagnostics.Stopwatch.GetTimestamp(); try{return Timed'+name+'('+values+');}finally{VisualCheckReplay.Count(t);} } static bool Timed'+name+'('+args+')');
+  const before=name==='BltOnly'?'VisualCheckReplay.BeforeBlt();':'';
+  code = code.replace(signature, signature+'{ long t=System.Diagnostics.Stopwatch.GetTimestamp(); try{'+before+'return Timed'+name+'('+values+');}finally{VisualCheckReplay.Count(t);} } static bool Timed'+name+'('+args+')');
  }
  fs.writeFileSync(gameCapture,code);
  const gameTextMask = path.join(work,'GameTextMask.cs');
@@ -44,11 +45,18 @@ function buildReplay(t) {
   ...fs.readdirSync(meta).filter(f=>f.endsWith('.winmd')).map(f=>path.join(meta,f))];
  const opts = {encoding:'utf8', timeout:240000, maxBuffer:4*1024*1024,env:{...process.env,MEGULIT_WORK:work,MEGULIT_ROOT:work}};
  const instrumented = {'native/GameCapture.cs':gameCapture,'native/GameTextMask.cs':gameTextMask};
+ // Use the production choice worker and scheduler on hosts without Japanese OCR.
+ const locatorSource=source('PageLocator.cs');
+ const locate='bool LocateChoices(IntPtr target, List<string> options, int serial, bool loose = false) {';
+ assert.ok(locatorSource.includes(locate));
+ const replayLocator=path.join(work,'ReplayPageLocator.cs');
+ fs.writeFileSync(replayLocator,locatorSource.replace(locate,locate+'if(VisualCheckReplay.PixelChoice!=null)return VisualCheckReplay.PixelChoice(target);'));
+ instrumented['native/PageLocator.cs']=replayLocator;
  const bridgeSource=source('GalWindowBridge.cs');
- const foregroundRead='IntPtr fgWindow=GetForegroundWindow(),';
+ const foregroundRead='[DllImport("user32.dll")] static extern IntPtr GetForegroundWindow();';
  assert.ok(bridgeSource.includes(foregroundRead));
  const replayBridge=path.join(work,'ReplayWindowBridge.cs');
- fs.writeFileSync(replayBridge,bridgeSource.replace(foregroundRead,'IntPtr fgWindow=VisualCheckReplay.Foreground!=IntPtr.Zero?VisualCheckReplay.Foreground:GetForegroundWindow(),'));
+ fs.writeFileSync(replayBridge,bridgeSource.replace(foregroundRead,'[DllImport("user32.dll", EntryPoint="GetForegroundWindow")] static extern IntPtr SystemForegroundWindow(); static IntPtr GetForegroundWindow(){return VisualCheckReplay.Foreground!=IntPtr.Zero?VisualCheckReplay.Foreground:SystemForegroundWindow();}'));
  instrumented['native/GalWindowBridge.cs']=replayBridge;
  const compiled = spawnSync(path.join(fw,'csc.exe'),['/nologo',...(files.includes('native/CaptureSchedule.cs')?['/define:CAPTURE_SCHEDULE']:[]),'/optimize+','/langversion:5','/codepage:65001','/platform:x64','/main:VisualCheckReplay','/out:'+exe,...refs.map(f=>'/reference:'+f), ...files.map(f=>instrumented[f]||path.join(rev?work:root,f)),path.join(__dirname,'helpers','VisualCheckReplay.cs')],{...opts,windowsHide:true});
  assert.equal(compiled.status,0,compiled.stdout+compiled.stderr);
@@ -87,7 +95,7 @@ test('dialogue is verified once per line, a cutscene takes no shots, and a stabl
  const {exe,work,opts}=buildReplay(t);
  const foreground=spawnSync(process.execPath,[path.join(root,'tools/run-isolated.cjs'),exe,'--foreground-return'],opts);
  assert.equal(foreground.status,0,foreground.stdout+foreground.stderr);
- t.diagnostic(foreground.stdout.trim().split('\n').at(-1));
+ for(const line of foreground.stdout.split(/\r?\n/).filter(line=>line.startsWith('foreground '))) t.diagnostic(line);
  const {replay}=require('./helpers/hook-replay.cjs');
  const lines=replay(path.join(__dirname,'helpers/prologue-replay/clannad-prologue-adv.jsonl')).events.map(m=>m.hookSource).filter(v=>typeof v==='string'&&v.length>=6).slice(0,3);
  assert.equal(lines.length,3);

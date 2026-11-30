@@ -9,6 +9,7 @@ const layerNames = {
 
 const settingNames = {
  'diagnostics.gpuDrawProbe':'GPU 绘制探针',
+ 'source.scriptSemantics':'剧本语义判断',
  'source.uiTextRoute':'只读界面文本来源',
  'source.inlineColors':'同步正文中的局部字色',
  'source.artemisQuoteSpans':'Artemis 跨片段引号台词合并',

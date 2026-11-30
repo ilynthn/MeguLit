@@ -1,4 +1,5 @@
 'use strict';
+const {openAppPage} = require('./helpers/edge-page-ready.cjs');
 /* 2026-11-15 (user: 优化点读卡尺寸啊 然后把滚动条隐藏了 这字尼玛太大了): the lookup card had a 40 px headword, a 520 px width
    and a visible scrollbar. Now: headword 24 px, body type one step down, width scaled with the screen (360-440 px), height at
    most half the game window, no scrollbar but a bottom fade while more is below, and placed above or below the whole
@@ -33,9 +34,7 @@ const OPEN=data=>`(async()=>{const w=ms=>new Promise(r=>setTimeout(r,ms));const 
 test('lookup card: smaller type, width 360-440, at most half the game window, no scrollbar, never over the sentence',{skip:!hasEdge&&'Edge not installed',timeout:120000},async()=>{
  const temp=fs.mkdtempSync(path.join(process.env.MEGULIT_WORK||os.tmpdir(),'megulit-lookup-card-'));let server,cdp;
  try{server=await serve();cdp=await startEdge(path.join(temp,'edge'));
-  await cdp.send('Page.navigate',{url:`http://127.0.0.1:${server.address().port}/reader/index.html`});
-  let ready=false;for(let i=0;i<120&&!ready;i++){await sleep(250);ready=await cdp.evaluate('!!window.__MEGULIT_READER_READY__').catch(()=>false);}
-  assert.ok(ready,'reader page loaded');
+  await openAppPage(cdp, 'reader', `http://127.0.0.1:${server.address().port}/reader/index.html`);
   await cdp.evaluate(`(()=>{window.__megulitMode.set('translation');document.body.classList.add('megulit-gal-bound');
    const s=document.createElement('div');s.id='line';s.className='sentence-text';s.innerHTML='「そんなこと、<span id=w>注意すれば</span>わかるはずでしょ？<br>だから言ったのに」';
    s.style.cssText='position:fixed;left:360px;top:640px;width:900px;font:36px/1.5 Meiryo;color:#fff';document.body.append(s);
@@ -63,9 +62,7 @@ const PLACE=`(async()=>{const w=ms=>new Promise(r=>setTimeout(r,ms));const b=win
 test('lookup card: a page-sized sentence block (overlay placement) and a window bigger than the work area keep the card on screen',{skip:!hasEdge&&'Edge not installed',timeout:120000},async()=>{
  const temp=fs.mkdtempSync(path.join(process.env.MEGULIT_WORK||os.tmpdir(),'megulit-lookup-place-'));let server,cdp;
  try{server=await serve();cdp=await startEdge(path.join(temp,'edge'));
-  await cdp.send('Page.navigate',{url:`http://127.0.0.1:${server.address().port}/reader/index.html`});
-  let ready=false;for(let i=0;i<120&&!ready;i++){await sleep(250);ready=await cdp.evaluate('!!window.__MEGULIT_READER_READY__').catch(()=>false);}
-  assert.ok(ready,'reader page loaded');
+  await openAppPage(cdp, 'reader', `http://127.0.0.1:${server.address().port}/reader/index.html`);
   await cdp.evaluate(`(()=>{window.__megulitMode.set('translation');document.body.classList.add('megulit-gal-bound');
    const s=document.createElement('div');s.className='sentence-text';s.style.cssText='position:fixed;inset:0;font:28px/1.4 Meiryo;color:#fff';
    const line=document.createElement('div');line.style.cssText='position:absolute;left:40px;top:60px';
@@ -86,9 +83,7 @@ test('lookup card: a page-sized sentence block (overlay placement) and a window 
 test('lookup card: sentence feedback button sits in footer meta without inflating or colliding with pitch choices (#1140)',{skip:!hasEdge&&'Edge not installed',timeout:120000},async()=>{
  const temp=fs.mkdtempSync(path.join(process.env.MEGULIT_WORK||os.tmpdir(),'megulit-lookup-feedback-'));let server,cdp;
  try{server=await serve();cdp=await startEdge(path.join(temp,'edge'));
-  await cdp.send('Page.navigate',{url:`http://127.0.0.1:${server.address().port}/reader/index.html`});
-  let ready=false;for(let i=0;i<120&&!ready;i++){await sleep(250);ready=await cdp.evaluate('!!window.__MEGULIT_READER_READY__').catch(()=>false);}
-  assert.ok(ready,'reader page loaded');
+  await openAppPage(cdp, 'reader', `http://127.0.0.1:${server.address().port}/reader/index.html`);
   await cdp.send('Emulation.setDeviceMetricsOverride',{width:1280,height:720,deviceScaleFactor:1,mobile:false});
   await cdp.evaluate(`(()=>{window.__megulitMode.set('translation');document.body.classList.add('megulit-gal-bound');
    const s=document.createElement('div');s.className='sentence-text';s.innerHTML='<span id=w class=char-token>聞く</span>';

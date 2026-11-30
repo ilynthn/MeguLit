@@ -15,7 +15,7 @@ class VisualCheckReplay {
  static string line;
  static bool choices;
  static bool gotChoices,hidden,restored;
- static readonly int[] confirmed=new int[4];
+ static readonly int[] confirmed=new int[6];
  static readonly ManualResetEvent firstFrame=new ManualResetEvent(false),releaseFirst=new ManualResetEvent(false);
  static string slowSource;
  public static void BeforeRecognition(string source){
@@ -98,6 +98,15 @@ class VisualCheckReplay {
   while(t.ElapsedMilliseconds<ms){Observation(form,scene,observe);Pump(40);}
  }
 
+ static int cancelNextBlt;
+ static long cancelledAt,resumedAt;
+ public static void BeforeBlt(){
+  if(Interlocked.Exchange(ref cancelNextBlt,0)==1){
+   Interlocked.Exchange(ref cancelledAt,Stopwatch.GetTimestamp());
+   throw new OperationCanceledException();
+  }
+  if(Interlocked.Read(ref cancelledAt)!=0)Interlocked.CompareExchange(ref resumedAt,Stopwatch.GetTimestamp(),0);
+ }
  public static void Count(long start) {
   Interlocked.Increment(ref shots);
   Interlocked.Add(ref ticks, Stopwatch.GetTimestamp() - start);
@@ -137,11 +146,16 @@ class VisualCheckReplay {
   using(var gate=new CaptureSchedule(pid,logs.Add,()=>now))
   using(var other=new CaptureSchedule(pid,logs.Add,()=>now)){
    gate.Bind();
-   foreach(long at in new long[]{0,1999,2000,6999,7000,36999,37000,99999}){
-    now=at;gate.Next();gate.Run(CaptureSchedule.Use.Art,delegate{calls.Add(now);return false;});
+   foreach(long at in new long[]{0,1999,2000,6999,7000,36999,37000,66999,67000,96999,97000}){
+    now=at;gate.Run(CaptureSchedule.Use.Art,delegate{calls.Add(now);return false;});
    }
-   bool backoff=String.Join(",",calls)=="0,2000,7000,37000"&&logs.FindAll(x=>x.Contains("stopped")).Count==1;
+   bool backoff=String.Join(",",calls)=="0,2000,7000,37000,67000,97000";
    Console.WriteLine("BACKOFF "+String.Join(",",calls));
+   var group=new CaptureSchedule.FrameGroup(gate.Epoch,1);
+   try{gate.Run(CaptureSchedule.Use.Verify,delegate{throw new OperationCanceledException();},group:group);}catch(OperationCanceledException){}
+   bool retried=gate.Run(CaptureSchedule.Use.Verify,()=>true,group:group);
+   Console.WriteLine("OBSERVED cancelledFrameReplaced="+retried);
+   backoff=backoff&&retried&&group.Remaining==0;
    gate.Recovery(true);gate.Search(true);
    gate.Activity(true,true);
    if(gate.Run(CaptureSchedule.Use.Scene,()=>true,true))return false;
@@ -224,55 +238,104 @@ class VisualCheckReplay {
  [System.Runtime.InteropServices.DllImport("user32.dll")] static extern IntPtr GetDesktopWindow();
  [System.Runtime.InteropServices.DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr hwnd);
  public static IntPtr Foreground;
- static int ForegroundReturn(){
-  using(var game=new Form())using(var layer=new Form()){
-   game.FormBorderStyle=FormBorderStyle.None;game.StartPosition=FormStartPosition.Manual;
-   game.Bounds=Screen.PrimaryScreen.Bounds;game.Show();layer.Show();layer.TopMost=true;
-   var bridge=typeof(GalWindowBridge);
-   foreach(var pair in new Dictionary<string,object>{{"Target",game.Handle},{"Overlay",layer.Handle},{"TranslationMode",true},{"IsShown",true},{"CoverEnabled",true},{"DialogVisible",true}})
-    bridge.GetField(pair.Key,flags).SetValue(null,pair.Value);
-   var guard=bridge.GetMethod("GuardLayers",flags);
-   Foreground=GetDesktopWindow();guard.Invoke(null,new object[]{3u});
-   if(TopmostGuard.IsTopmost(layer.Handle))return 2;
-   // The window manager hides the layer while the bridge still remembers it as shown.
-   layer.Hide();Foreground=game.Handle;guard.Invoke(null,new object[]{3u});
-   bool shown=IsWindowVisible(layer.Handle)&&(bool)bridge.GetField("IsShown",flags).GetValue(null);
-   bool top=TopmostGuard.IsTopmost(layer.Handle);
-   Console.WriteLine("foreground return shown="+shown+" topmost="+top);
-   return shown&&top&&TopmostGuard.IsAbove(layer.Handle,game.Handle)?0:1;
+ // Tick may hide the window again in the same call. Observe the real HWND during
+ // WM_WINDOWPOSCHANGED as well as after the return, so a one-message flash fails.
+ sealed class ReplayReader : Form {
+  public readonly Panel Dialogue=new Panel();
+  public bool Observing,LayerShown,DialogueShown;
+  public ReplayReader(){FormBorderStyle=FormBorderStyle.None;Controls.Add(Dialogue);}
+  protected override void WndProc(ref Message message){
+   base.WndProc(ref message);
+   if(Observing&&message.Msg==0x47){
+    LayerShown|=IsWindowVisible(message.HWnd);
+    DialogueShown|=IsWindowVisible(Dialogue.Handle);
+   }
   }
+ }
+ static bool ReplayReturn(bool tick,bool cover,bool dialogue,bool fullscreen){
+  using(var game=new Form())using(var layer=new ReplayReader()){
+   game.FormBorderStyle=FormBorderStyle.None;game.StartPosition=FormStartPosition.Manual;
+   game.Bounds=Screen.PrimaryScreen.Bounds;
+   if(!fullscreen)game.Size=new Size(game.Width/2,game.Height/2);
+   game.Show();layer.Show();
+   var bridge=typeof(GalWindowBridge);
+   foreach(var pair in new Dictionary<string,object>{
+    {"Target",game.Handle},{"Overlay",layer.Handle},{"OverlayPid",Process.GetCurrentProcess().Id},
+    {"PreferredOverlay",layer.Handle},{"TranslationMode",true},{"IsShown",true},{"HasLastRect",false},
+    {"CoverEnabled",true},{"DialogVisible",true},{"MaskLayer",new NativeMaskLayer()}
+   })bridge.GetField(pair.Key,flags).SetValue(null,pair.Value);
+   var guard=bridge.GetMethod("GuardLayers",flags);
+   var timer=bridge.GetMethod("Tick",flags);
+   Foreground=game.Handle;
+   timer.Invoke(null,null); // Prime ordinary placement before the window manager hides the layer.
+   if(!IsWindowVisible(layer.Dialogue.Handle)||!TopmostGuard.IsTopmost(layer.Handle))return false;
+   Foreground=GetDesktopWindow();guard.Invoke(null,new object[]{3u});
+   if(TopmostGuard.IsTopmost(layer.Handle))return false;
+   bridge.GetField("CoverEnabled",flags).SetValue(null,cover);
+   bridge.GetField("DialogVisible",flags).SetValue(null,dialogue);
+   layer.Hide();
+   if(IsWindowVisible(layer.Handle)||IsWindowVisible(layer.Dialogue.Handle))return false;
+   layer.Observing=true;
+   Foreground=game.Handle;
+   if(tick)timer.Invoke(null,null);
+   else guard.Invoke(null,new object[]{3u});
+   bool actualLayer=IsWindowVisible(layer.Handle),actualDialogue=IsWindowVisible(layer.Dialogue.Handle);
+   bool top=TopmostGuard.IsTopmost(layer.Handle)&&TopmostGuard.IsAbove(layer.Handle,game.Handle);
+   bool expect=cover&&dialogue&&fullscreen;
+   Console.WriteLine("foreground {0} cover={1} dialog={2} fullscreen={3} layerVisible={4} dialogVisible={5} observedLayer={6} observedDialog={7} aboveGame={8}",
+    tick?"tick":"event",cover,dialogue,fullscreen,actualLayer,actualDialogue,layer.LayerShown,layer.DialogueShown,top);
+   return actualLayer==expect&&actualDialogue==expect&&layer.LayerShown==expect&&layer.DialogueShown==expect&&(!expect||top);
+  }
+ }
+ static int ForegroundReturn(){
+  bool passed=true;
+  foreach(bool tick in new[]{false,true}){
+   passed&=ReplayReturn(tick,true,true,true);
+   passed&=ReplayReturn(tick,false,true,true);
+   passed&=ReplayReturn(tick,true,false,true);
+   passed&=ReplayReturn(tick,true,true,false);
+  }
+  return passed?0:1;
  }
  static void ReplayCommands(string file){
   var json=new System.Web.Script.Serialization.JavaScriptSerializer();
   foreach(var message in json.Deserialize<Dictionary<string,object>[]>(System.IO.File.ReadAllText(file)))
    command.Invoke(null,new object[]{message});
  }
+ public static Func<IntPtr,bool> PixelChoice;
  static int IdleChoices(Form form,string tape,bool pixels){
   choices=true;form.Refresh();
   var observe=typeof(GalWindowBridge).GetMethod("ObserveWindow",flags);
   var scene=(GameSceneProbe)typeof(GalWindowBridge).GetField("Scene",flags).GetValue(null);
-  ReplayCommands(tape+".open");
-  // Hosted runners may have no Japanese recognizer. Exercise the capture
-  // gate with the white choice panel drawn in the same client window.
-  bool ocr=Windows.Media.Ocr.OcrEngine.IsLanguageSupported(new Windows.Globalization.Language("ja"));
-  if(!ocr&&!pixels){Console.WriteLine("IDLE Japanese OCR unavailable");return 77;}
   if(pixels){
-   var schedule=CaptureSchedule.For(form.Handle);
-   Func<bool> read=delegate{
+   IntPtr window=form.Handle;
+   var schedule=CaptureSchedule.For(window);
+   Func<IntPtr,bool> read=delegate(IntPtr target){
     using(var image=new Bitmap(800,480)){
-     return GameCapture.BltOnly(form.Handle,image)&&image.GetPixel(50,90).ToArgb()==Color.White.ToArgb();
+     return GameCapture.BltOnly(target,image)&&image.GetPixel(50,90).ToArgb()==Color.White.ToArgb();
     }
    };
-   bool initial=schedule.Run(CaptureSchedule.Use.Choices,read);
+   int pixelResult=0;
+   PixelChoice=delegate(IntPtr target){
+    bool ok=read(target);
+    Interlocked.Exchange(ref pixelResult,ok?1:-1);
+    return ok;
+   };
+   ReplayCommands(tape+".open");
+   Until(()=>Volatile.Read(ref pixelResult)!=0,10000);
+   bool initial=pixelResult==1;
    int before=shots;
-   schedule.Run(CaptureSchedule.Use.Verify,read);
+   schedule.Run(CaptureSchedule.Use.Verify,()=>read(window));
    ObserveFor(form,scene,observe,2000);
    int extra=shots-before;
    ReplayCommands(tape+".close");Send("visualPage","settled",true);
-   bool resumed=schedule.Run(CaptureSchedule.Use.Verify,read);
+   bool resumed=schedule.Run(CaptureSchedule.Use.Verify,()=>read(window));
    Console.WriteLine("IDLE pixel replay initial="+initial+" initialShots="+before+" stationaryShots="+extra+" resumed="+resumed);
    return initial&&before==1&&extra==0&&resumed?0:1;
   }
+  bool ocr=Windows.Media.Ocr.OcrEngine.IsLanguageSupported(new Windows.Globalization.Language("ja"));
+  if(!ocr){Console.WriteLine("IDLE Japanese OCR unavailable");return 77;}
+  ReplayCommands(tape+".open");
   Until(()=>gotChoices,10000);
   int located=shots;
   // A dialogue check already queued when the panel opened must not inspect its buttons.
@@ -311,8 +374,27 @@ class VisualCheckReplay {
     if(bind!=null)bind.Invoke(null,new object[]{form.Handle});
     if(args.Length==2&&(args[1]=="--choice-idle"||args[1]=="--choice-pixels"))return IdleChoices(form,args[0],args[1]=="--choice-pixels");
     // Warm up JIT, WinRT OCR and window capture before recording CPU time.
+    int beforeCancellation=shots;
+    cancelNextBlt=1;
     Send("hookVerify", "source","これは準備です","stage","hidden","sequence",0);
     Until(()=>confirmed[0]>0,15000);
+    Console.WriteLine("OBSERVED singleVerifyRequest attempts="+(shots-beforeCancellation)+" validResults="+confirmed[0]);
+    long waitMs=(Interlocked.Read(ref resumedAt)-Interlocked.Read(ref cancelledAt))*1000/Stopwatch.Frequency;
+    Console.WriteLine("OBSERVED cancel retry delay ms="+(confirmed[0]>0?waitMs:-1));
+    // Three Windows sleeps implement the 250 ms delay; allow for timer granularity.
+    bool autoResumed=shots-beforeCancellation==2&&confirmed[0]==1&&waitMs>=200;
+
+    Send("visualPage","settled",true);
+    int beforeReplacement=shots;
+    cancelNextBlt=1;
+    Send("hookVerify","source",lines[0],"stage","hidden","sequence",4);
+    Until(()=>shots>beforeReplacement,4000);
+    // Replace the pending sentence in this epoch, before its cancelled capture can retry.
+    Send("hookVerify","source",lines[1],"stage","hidden","sequence",5);
+    Until(()=>confirmed[5]>0,4500);
+    int attempts=shots-beforeReplacement;
+    Console.WriteLine("OBSERVED superseded attempts="+attempts+" oldValid="+confirmed[4]+" currentValid="+confirmed[5]);
+    if(!autoResumed||attempts!=2||confirmed[4]!=0||confirmed[5]!=1)return 1;
     int[] perLine=new int[3];
     var dialogue = Phase("dialogue", delegate {
      slowSource=lines[0];

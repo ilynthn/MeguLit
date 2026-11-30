@@ -106,6 +106,10 @@ const OUTSIDE=[['sharedGame','shared-game'],['shared','shared'],['auto','auto'],
 function profileFor(input={}){input=input||{};const hit=findGame(input);const game=hit?.game||null;const {clean}=require('./domains.cjs');
  const engine=engineId(input.engine)||engineId(game?.engine)||(input.folder?lunaEngine(input.folder):'');const eng=loadEngine(engine);
   let s=clone(DEFAULTS);const layers=['core'],rejected=[];if(eng){s=merge(s,clone(eng.settings||{}));layers.push('engine');}
+ // The library and existing seeds identify Utage players as Unity.
+ if((!engine||engine==='unity')&&input.exe&&loadEngine('utage').matches(input.exe)){
+  s=merge(s,loadEngine('utage').settings);layers.push('utage');
+ }
  /* a repository game file, or a skeleton seed (identity + pinned values: under this PC's calibration, the gate decides) */
  const framework=frameworkFor(input.engine,engine,game?.ext?.framework);
  if(framework){s=merge(s,clone(framework.settings));layers.push('engine-'+framework.engine);}

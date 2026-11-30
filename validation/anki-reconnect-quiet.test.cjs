@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 'use strict';
+const {openAppPage} = require('./helpers/edge-page-ready.cjs');
 /* 2026-11-28 owner: 「加个手动重新连接的按钮啊 大哥 而且现在anki软件老是显示出来」.
    1. 复习 → 尚未连接 has 重新连接 Anki: it starts Anki in the background when it is not running, waits about 10 s for
       AnkiConnect, loads the review in that block, and otherwise says why (no Anki, no AnkiConnect, port taken, timeout).
@@ -84,18 +85,16 @@ test('复习 tab: 重新连接 loads the review in place, or shows the reason',{
  let server,browser;
  t.after(async()=>{await browser?.stop();server?.close();await fs.promises.rm(root,{recursive:true,force:true,maxRetries:10,retryDelay:150});});
  server=await startWeb();browser=await startEdge(path.join(root,'edge'));
- await browser.send('Page.addScriptToEvaluateOnNewDocument',{source:`window.__ctrl={connected:false,reconnect:null,calls:[],boot:Promise.withResolvers()};
+ await browser.send('Page.addScriptToEvaluateOnNewDocument',{source:`window.__ctrl={connected:false,reconnect:null,calls:[]};
   window.__MEGULIT_TEST_TRANSPORT__=async(c,a)=>{
-   if(c==='window_action'&&a.action==='ready')__ctrl.boot.resolve();
    if(c!=='service')return {};const q=a?.request||{};__ctrl.calls.push(q.action);switch(q.action){
    case 'home':return {games:[],stats:{readingSeconds:0,words:0,lookups:0},preferences:{language:'zh',accent:'#ad1539'}};
    case 'anki_status':return __ctrl.connected?{connected:true,decks:['Default'],defaultDeck:'Default'}:{connected:false,reason:'ANKI_OFFLINE',canReveal:__ctrl.reconnect==='ANKI_RECONNECT_TIMEOUT'};
    case 'anki_reconnect':{const r=__ctrl.reconnect;if(r==='ok'){__ctrl.connected=true;return {connected:true};}throw Error(r);}
    case 'anki_current':return {done:true};case 'update_required_status':return null;
    case 'vocabulary':case 'unknown_words':case 'learning_activity':return [];default:return {};}};`});
- await browser.send('Page.navigate',{url:'http://127.0.0.1:'+server.address().port+'/'});
+ await openAppPage(browser, 'home', 'http://127.0.0.1:'+server.address().port+'/');
  const until=async(expr,label)=>{for(let i=0;i<300;i++){if(await browser.evaluate(expr).catch(()=>false))return;await new Promise(r=>setTimeout(r,50));}throw Error('timed out: '+label);};
- await browser.evaluate('__ctrl.boot.promise');
  assert.ok(await browser.evaluate("!!document.querySelector('[data-route=\"learning\"]')"),'the learning tab is available after startup');
  await browser.evaluate("document.querySelector('[data-route=\"learning\"]').click()");
  await until("!!document.querySelector('#review-content [data-reconnect]')",'尚未连接 with 重新连接');
