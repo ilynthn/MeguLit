@@ -888,6 +888,40 @@ function japaneseRestore(only){
 function modal(html){const dialog=document.createElement('dialog');dialog.innerHTML=html;document.body.append(dialog);dialog.addEventListener('close',()=>dialog.remove(),
  {once:true});dialog.addEventListener('click',event=>{if(event.target===dialog){const r=dialog.getBoundingClientRect();if(event.clientX<r.left||event.clientX>r.right||event.clientY<r.top||event.clientY>r.bottom)dialog.close();
  }});dialog.showModal();return dialog;}
+/* 维护者 11-30：游戏以管理员权限运行、MeguLit 读不到时，弹一次窗口：以管理员身份重新打开（Windows 确认），
+   可勾「以后总是以管理员身份打开」（等同属性 → 兼容性 → 以管理员身份运行此程序）。每个游戏每次运行只问一次。 */
+const elevationAsked=new Set();
+const elevationWords={
+ zh:{title:'需要以管理员身份运行',body:'这个游戏是以管理员权限运行的，MeguLit 需要同样的权限才能读取它的文字。',cause:'常见原因是 Steam 设置了「以管理员身份运行」。',
+  steam:'改 Steam 设置',steps:['右下角托盘的 Steam 图标右键，选「退出」','Steam 快捷方式右键 → 属性 → 兼容性，取消「以管理员身份运行此程序」','重新打开 Steam 和游戏'],
+  always:'以后总是以管理员身份打开',go:'以管理员身份重新打开',later:'暂不',starting:'正在以管理员身份重新打开…',declined:'没有拿到管理员权限，MeguLit 照常运行'},
+ en:{title:'Run as administrator',body:'This game is running with administrator rights. MeguLit needs the same rights to read its text.',cause:'This usually happens when Steam is set to run as administrator.',
+  steam:'Change the Steam setting',steps:['Right-click the Steam icon in the tray and choose Exit','Right-click the Steam shortcut → Properties → Compatibility, untick “Run this program as an administrator”','Open Steam and the game again'],
+  always:'Always open as administrator',go:'Reopen as administrator',later:'Not now',starting:'Reopening as administrator…',declined:'Administrator rights were not granted. MeguLit keeps running as before'},
+ ja:{title:'管理者として実行してください',body:'このゲームは管理者権限で動いています。テキストを読み取るには MeguLit も同じ権限が必要です。',cause:'よくある原因は Steam が「管理者として実行」に設定されていることです。',
+  steam:'Steam の設定を変える',steps:['タスクトレイの Steam アイコンを右クリックして「終了」','Steam のショートカットを右クリック → プロパティ → 互換性で「管理者としてこのプログラムを実行する」を外す','Steam とゲームを開き直す'],
+  always:'今後は常に管理者として開く',go:'管理者として開き直す',later:'あとで',starting:'管理者として開き直しています…',declined:'管理者権限を得られませんでした。MeguLit はこのまま動きます'}};
+async function elevationPrompt(){
+ const status=await api('reader_status').catch(()=>null),permission=status?.hookPermission;
+ if(!permission?.gameId||elevationAsked.has(String(permission.gameId))||document.querySelector('dialog.elevation-dialog'))return;
+ const state=await api('elevation_status').catch(()=>null);if(!state?.available||state.elevated)return;
+ elevationAsked.add(String(permission.gameId));
+ const w=elevationWords[locale]||elevationWords.zh;
+ const dialog=modal(`<header class="game-dialog-head"><span class="game-dialog-kicker">MeguLit</span><h2>${w.title}</h2><p>${w.body}</p></header><div class="elevation-body">
+  <p class="settings-help elevation-cause">${w.cause}</p>
+  <details class="elevation-steam"><summary>${w.steam}</summary><ol>${w.steps.map(step=>`<li>${step}</li>`).join('')}</ol></details>
+  <label class="elevation-always"><input type="checkbox" class="switch" data-elevation-always ${state.always!==false?'checked':''}><span>${w.always}</span></label>
+  <p class="elevation-note settings-help" role="status" hidden></p>
+  <div class="dialog-actions"><button class="secondary" data-elevation-later>${w.later}</button><button class="primary" data-elevation-go>${w.go}</button></div></div>`);
+ dialog.classList.add('game-dialog','elevation-dialog');
+ const note=dialog.querySelector('.elevation-note'),go=dialog.querySelector('[data-elevation-go]');
+ dialog.querySelector('[data-elevation-later]').onclick=()=>dialog.close();
+ go.onclick=async()=>{go.disabled=true;note.hidden=false;note.textContent=w.starting;
+  try{await api('elevation_always',{on:dialog.querySelector('[data-elevation-always]').checked});}catch{}
+  const result=await api('elevation_relaunch').catch(()=>({started:false}));
+  if(!result?.started){note.textContent=w.declined;go.disabled=false;}};
+}
+window.addEventListener('megulit:hook-permission',()=>{elevationPrompt().catch(()=>{});});
 function gameDetail(id){if(!model.games.some(game=>game.id===id))return;gameOrigin=route==='home'?'home':route==='series'?'series':'library';selectedGameId=id;navigate('game');
  }
 
@@ -1263,7 +1297,7 @@ function basicSettings(main=document.querySelector('#main')){
   <label class="settings-row"><div><div class="settings-label">${({zh:'主页字体大小',en:'Home text size',ja:'ホームの文字サイズ'})[locale]}</div><div class="settings-help">${({zh:'只影响首页，1 为默认（100%）',en:'Home page only; 1 is the default (100%)',ja:'ホームのみ。1 が既定（100%）'})[locale]}</div></div><span class="setting-slider"><input type="range" name="homeFontScale" min="0.85" max="1.3" step="any" value="${Number(prefs.homeFontScale)||1}"><input type="number" data-basic-slider="homeFontScale" min="0.85" max="1.3" step="any" value="${Number(prefs.homeFontScale)||1}" aria-label="${({zh:'主页字体大小',en:'Home text size',ja:'ホームの文字サイズ'})[locale]}"></span></label>
   ${veilSettingsHTML(prefs,locale)}
   <label class="settings-row"><div><div class="settings-label">${({zh:'自动切换为日文',en:'Switch to Japanese automatically',ja:'日本語へ自動で切り替え'})[locale]}</div><div class="settings-help">${({zh:'中文或英文版的游戏文件夹里有日文数据时，自动换成日文；可在通知或 日文原版恢复 里撤销',en:'When a Chinese or English build still has the Japanese data in its folder, switch it to Japanese; undo from the notice or Japanese original restore',ja:'中国語版・英語版のフォルダーに日本語データがあれば日本語に切り替えます。通知か「日本語原版に戻す」で元に戻せます'})[locale]}</div></div><input type="checkbox" class="switch" data-jp-auto-global checked></label>
-  <label class="settings-row"><div><div class="settings-label">${text.closeToTray}</div><div class="settings-help">${text.closeHint}</div></div><input type="checkbox" class="switch" name="closeToTray" ${prefs.closeToTray?'checked':''}></label><label class="settings-row"><div><div class="settings-label">${({zh:'关闭窗口时询问',en:'Ask when closing the window',ja:'閉じるときに確認する'})[locale]}</div><div class="settings-help">${({zh:'点右上角关闭时，先问是收进托盘还是退出',en:'Ask whether to go to the tray or quit when you click close',ja:'閉じるボタンでトレイ格納か終了かを確認します'})[locale]}</div></div><input type="checkbox" class="switch" name="closeAsk" ${prefs.closeAsk!==false?'checked':''}></label></section>
+  <label class="settings-row"><div><div class="settings-label">${text.closeToTray}</div><div class="settings-help">${text.closeHint}</div></div><input type="checkbox" class="switch" name="closeToTray" ${prefs.closeToTray?'checked':''}></label><label class="settings-row"><div><div class="settings-label">${({zh:'关闭窗口时询问',en:'Ask when closing the window',ja:'閉じるときに確認する'})[locale]}</div><div class="settings-help">${({zh:'点右上角关闭时，先问是收进托盘还是退出',en:'Ask whether to go to the tray or quit when you click close',ja:'閉じるボタンでトレイ格納か終了かを確認します'})[locale]}</div></div><input type="checkbox" class="switch" name="closeAsk" ${prefs.closeAsk!==false?'checked':''}></label><label class="settings-row" data-elevation-row hidden><div><div class="settings-label">${({zh:'总是以管理员身份打开',en:'Always open as administrator',ja:'常に管理者として開く'})[locale]}</div><div class="settings-help">${({zh:'让以管理员权限运行的游戏（比如 Steam 设成了以管理员身份运行）也能被读取。每次打开 MeguLit 时 Windows 会先请你确认',en:'Lets MeguLit read games that run with administrator rights (for example when Steam runs as administrator). Windows asks you to confirm each time MeguLit opens',ja:'管理者権限で動くゲーム（Steam を管理者として実行している場合など）も読み取れるようにします。MeguLit を開くたびに Windows の確認が出ます'})[locale]}</div></div><input type="checkbox" class="switch" data-elevation-setting></label></section>
   <section class="panel"><h2 class="panel-title">${text.appearance}</h2><div class="settings-row"><div class="settings-label">${text.accent}</div><div class="color-swatches"><span class="accent-chips" data-accent-chips>${accentChipsHTML(prefs)}</span><label class="accent-custom">${({zh:'自定义…',ja:'カスタム…',en:'Custom…'})[locale]}<input type="color" name="accent" data-color-action="saveAccent" aria-label="${text.accent}" value="${esc(prefs.accent)}"></label></div></div>
   <div class="settings-row"><div><div class="settings-label">${({zh:'玻璃面板颜色',en:'Glass panel colour',ja:'すりガラスの色'})[locale]}</div><div class="settings-help">${({zh:'毛玻璃面板的底色，与强调色分开；透明度在“主页背景”里调',en:'Tint of the frosted panels, separate from the accent; opacity is under Home background',ja:'すりガラスパネルの地色（強調色とは別）。不透明度は「ホーム背景」で調整'})[locale]}</div></div><span class="glass-color-control"><button type="button" class="setting-link" data-glass-reset ${prefs.glassColor?'':'hidden'}>${({zh:'恢复默认',en:'Reset',ja:'既定に戻す'})[locale]}</button><input type="color" name="glassColor" data-empty="${prefs.glassColor?'false':'true'}" value="${esc(prefs.glassColor||(prefs.themeMode==='light'?'#fff7f2':'#2a1c1b'))}"></span></div>
   <div class="settings-row"><div><div class="settings-label">${({zh:'点缀色',en:'Detail colour',ja:'装飾色'})[locale]}</div><div class="settings-help">${({zh:'细线、菱形、展开的分类标题等点缀，默认金色，与强调色分开',en:'Thin rules, diamonds and open headings (gold by default); separate from the accent',ja:'細線・菱形・開いた見出しなどの装飾（既定は金色）。強調色とは別'})[locale]}</div></div><span class="glass-color-control"><button type="button" class="setting-link" data-gold-reset ${prefs.goldColor?'':'hidden'}>${({zh:'恢复默认',en:'Reset',ja:'既定に戻す'})[locale]}</button><input type="color" name="goldColor" data-empty="${prefs.goldColor?'false':'true'}" value="${esc(prefs.goldColor||'#edb56e')}"></span></div>
@@ -1273,6 +1307,9 @@ function basicSettings(main=document.querySelector('#main')){
   const form=main.querySelector('#settings-form');
   {const box=form.querySelector('[data-jp-auto-global]');api('jp_auto_get').then(r=>{box.checked=r.enabled!==false;}).catch(()=>{});
    box.addEventListener('change',e=>{e.stopPropagation();api('jp_auto_set',{enabled:box.checked}).catch(e=>toast(errorMessage(e)));});}
+  {const box=form.querySelector('[data-elevation-setting]'),row=box?.closest('[data-elevation-row]');
+   if(box)api('elevation_status').then(r=>{if(!r?.available)return;box.checked=r.always===true;row.hidden=false;}).catch(()=>{});
+   box?.addEventListener('change',e=>{e.stopPropagation();api('elevation_always',{on:box.checked}).then(r=>{box.checked=r.always===true;}).catch(e=>{box.checked=!box.checked;toast(errorMessage(e));});});}
   form.querySelectorAll('[name=username],[name=fontFamily],[name=themeMode]').forEach(input=>input.closest('.settings-row')?.classList.add('compact-setting'));
   const glassInput=form.elements.glassColor,glassReset=form.querySelector('[data-glass-reset]');
   glassInput.addEventListener('input',()=>{glassInput.dataset.empty='false';glassReset.hidden=false;});

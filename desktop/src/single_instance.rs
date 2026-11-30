@@ -102,6 +102,13 @@ fn acquire_with(root:&Path,command:Option<&str>,grace:Duration)->Result<Acquisit
  }
  Ok(Acquisition::Forwarded)
 }
+/* 维护者 11-30「以管理员身份重新打开」：runas 起来的新实例（--take-over）先请当前实例退出，等它放开互斥量再接手 */
+pub fn take_over(root:&Path){
+ if !mutex_held(root){return;}
+ let _=send(root,"exit");log(root,"take-over",json!({}));
+ let deadline=Instant::now()+Duration::from_secs(10);
+ while Instant::now()<deadline&&mutex_held(root){std::thread::sleep(Duration::from_millis(100));}
+}
 fn log(root:&Path,phase:&str,detail:serde_json::Value){use std::io::Write;let _=std::fs::create_dir_all(root.join("logs"));if let Ok(mut file)=std::fs::OpenOptions::new().create(true).append(true).open(root.join("logs/instance.log")){let _=writeln!(file,"{}",json!({"at":SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().as_millis() as u64,"pid":std::process::id(),"phase":phase,"detail":detail}));}}
 fn wait_consumed(root:&Path,grace:Duration)->bool{let deadline=Instant::now()+grace;loop{if !command_file(root).exists(){return true;}if Instant::now()>=deadline{return false;}std::thread::sleep(Duration::from_millis(50));}}
 fn owner_pid(root:&Path)->Option<u32>{let bytes=std::fs::read(root.join("cache/desktop-instance.json")).ok()?;let value:serde_json::Value=serde_json::from_slice(&bytes).ok()?;value["pid"].as_u64().map(|v|v as u32).filter(|pid|*pid!=std::process::id())}
