@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 'use strict';
+const {openAppPage} = require('./helpers/edge-page-ready.cjs');
 /* Library view switch smoothness (2026-11-13): the real web/ UI in headless Edge on fake data (60 games with generated
    covers), cycles the three views (tracks -> wall -> list -> tracks) with the LED switch, records every frame interval
    and long animation frame for 1.6 s after each click, and screenshots each settled view.
@@ -38,6 +39,23 @@ const TRANSPORT=`<script>(()=>{const S=JSON.parse(decodeURIComponent((location.h
   if(r.action==='home'&&d&&d.preferences){if(S.color){d.preferences.glassColor=S.color;d.preferences.homeBackground='custom.png';d.preferences.backgroundDim=0;d.background={...(d.background||{}),dim:0};}if(S.theme)d.preferences.themeMode=S.theme;}
   return d;};})();</script>`;
 const TYPES={'.html':'text/html; charset=utf-8','.js':'text/javascript; charset=utf-8','.css':'text/css; charset=utf-8','.png':'image/png','.webp':'image/webp','.jpg':'image/jpeg','.svg':'image/svg+xml','.woff2':'font/woff2','.ttf':'font/ttf','.json':'application/json','.mp3':'audio/mpeg','.gif':'image/gif'};
+// Chromium's HTTP restricted ports (net/base/port_util.cc). The OS can assign
+// one of these to listen(0), depending on its dynamic port range.
+const restrictedWebPorts=new Set([
+ 0,1,7,9,11,13,15,17,19,20,21,22,23,25,37,42,43,53,69,77,79,87,95,101,102,103,104,
+ 109,110,111,113,115,117,119,123,135,137,139,143,161,179,389,427,465,512,513,514,515,
+ 526,530,531,532,540,548,554,556,563,587,601,636,989,990,993,995,1719,1720,1723,2049,
+ 3659,4045,5060,5061,6000,6566,6665,6666,6667,6668,6669,6697,10080
+]);
+async function listenWeb(server){
+ for(;;){
+  const listening=require('node:events').once(server,'listening');
+  server.listen(0,'127.0.0.1');
+  await listening;
+  if(!restrictedWebPorts.has(server.address().port))return server;
+  await new Promise(resolve=>server.close(resolve));
+ }
+}
 async function startWeb(service){await service?.warm?.();const server=http.createServer(async(req,res)=>{try{
   if(req.method==='POST'&&req.url==='/svc'){let body='';for await(const c of req)body+=c;let reply;try{reply={ok:true,data:await service.call(JSON.parse(body))};}catch(e){reply={ok:false,error:e.message};}
    res.writeHead(200,{'content-type':'application/json'});return res.end(JSON.stringify(reply===undefined?null:reply));}
@@ -45,7 +63,7 @@ async function startWeb(service){await service?.warm?.();const server=http.creat
   if(!file.startsWith(WEB)||!fs.existsSync(file)||!fs.statSync(file).isFile()){res.writeHead(404);return res.end();}
   let data=fs.readFileSync(file);if(rel==='/index.html')data=Buffer.from(String(data).replace(/<script type="module"/,TRANSPORT+'<script type="module"'));
   res.writeHead(200,{'content-type':TYPES[path.extname(file).toLowerCase()]||'application/octet-stream'});res.end(data);}catch{res.writeHead(500);res.end();}});
- return new Promise(r=>server.listen(0,'127.0.0.1',()=>r(server)));}
+ return listenWeb(server);}
 
 /* ---------- headless Edge over CDP ---------- */
 const CDP_MS=Number(process.env.MEGULIT_CDP_TIMEOUT)||(SLOW_RUNNER?150000:60000);
@@ -63,9 +81,10 @@ async function connect(child,profile){
  if(!port)throw Error('EDGE_NO_PORT');
  let target;for(let i=0;i<50&&!target;i++){target=(await fetch(`http://127.0.0.1:${port}/json/list`,{signal:AbortSignal.timeout(5000)}).then(r=>r.json()).catch(()=>[])).find(t=>t.type==='page');if(!target)await sleep(100);}
  if(!target){child.kill();throw Error('EDGE_NO_PAGE');}
+ const events=new (require('node:events').EventEmitter)();
  const ws=new WebSocket(target.webSocketDebuggerUrl);let next=1;const waits=new Map();
  await new Promise((r,j)=>{const t=setTimeout(()=>j(Error('CDP_CONNECT_TIMEOUT')),10000);ws.onopen=()=>{clearTimeout(t);r();};ws.onerror=e=>{clearTimeout(t);j(e);};}).catch(e=>{child.kill();throw e;});
- ws.onmessage=e=>{const m=JSON.parse(e.data);if(m.method&&globalThis.__cdpEvent)globalThis.__cdpEvent(m);const w=m.id&&waits.get(m.id);if(w){waits.delete(m.id);m.error?w[1](Error(m.error.message)):w[0](m.result);}};
+ ws.onmessage=e=>{const m=JSON.parse(e.data);if(m.method)events.emit(m.method,m.params);if(m.method&&globalThis.__cdpEvent)globalThis.__cdpEvent(m);const w=m.id&&waits.get(m.id);if(w){waits.delete(m.id);m.error?w[1](Error(m.error.message)):w[0](m.result);}};
  /* CI 2026-11-16: a reply that never came (an evaluate whose promise never settles, a stalled renderer) kept the test awaiting
     past its own timeout, so its finally never stopped Edge or the page server and the file's process never exited; the
     whole node --test run sat until the job's 30-minute limit. Every call now fails after CDP_MS, and a closed socket or
@@ -76,7 +95,7 @@ async function connect(child,profile){
  const evaluate=async(expression)=>{const r=await send('Runtime.evaluate',{expression,awaitPromise:true,returnByValue:true});if(r.exceptionDetails)throw Error('EVAL: '+(r.exceptionDetails.exception?.description||r.exceptionDetails.text));return r.result.value;};
  const stop=stopLayoutBrowser(ws,child);
  try{await send('Page.enable');await send('Runtime.enable');await send('Emulation.setDeviceMetricsOverride',{width:Number(String(arg('size','1920x1080')).split('x')[0]),height:Number(String(arg('size','1920x1080')).split('x')[1]),deviceScaleFactor:1,mobile:false});}catch(error){await stop();throw error;}
- const api={send,evaluate,set onEvent(f){globalThis.__cdpEvent=f;},get onEvent(){return globalThis.__cdpEvent;},stop:()=>{fail(Error('CDP_STOPPED'));return stop();}};return api;}
+ const api={send,evaluate,on:events.on.bind(events),set onEvent(f){globalThis.__cdpEvent=f;},get onEvent(){return globalThis.__cdpEvent;},stop:()=>{fail(Error('CDP_STOPPED'));return stop();}};return api;}
 
 
 /* tiny PNG writer: a vertical two-colour gradient cover */
@@ -99,8 +118,8 @@ async function main(){fs.mkdirSync(OUT,{recursive:true});const temp=fs.mkdtempSy
  const home=await service.call({action:'home'});
  for(const [i,g] of (home.games||[]).entries()){const file=path.join(temp,'c'+i+'.png');fs.writeFileSync(file,png(240,340,palette[i%8],palette[(i*3+1)%8]));await service.call({action:'game_cover',id:g.id,path:file}).catch(e=>console.error('cover',e.message));}
  const web=await startWeb(service),port=web.address().port,cdp=await startEdge(path.join(temp,'edge'));const report={rounds:[]};
- try{await cdp.send('Page.navigate',{url:`http://127.0.0.1:${port}/#%7B%7D`});
-  for(let i=0;i<80;i++){await sleep(250);if(await cdp.evaluate('!!(window.__megulitTest&&document.querySelector("#main"))').catch(()=>false))break;}await sleep(2000);
+ try{await openAppPage(cdp, 'home', `http://127.0.0.1:${port}/#%7B%7D`);
+  await sleep(2000);
   await cdp.evaluate(`(()=>{document.querySelectorAll('dialog').forEach(d=>{try{d.close();}catch{}d.remove();});localStorage.setItem('megulit-library-view','tracks');const st=document.createElement('style');st.textContent='.toast,.toast-stack,[class*=toast],#reader-notice{display:none!important}';document.head.append(st);return 1;})()`);
   await cdp.evaluate(`(async()=>{await window.__megulitTest.navigate('library');return 1;})()`);await sleep(3000);
   const shoot=async name=>{const r=await cdp.send('Page.captureScreenshot',{format:'png'});fs.writeFileSync(path.join(OUT,name+'.png'),Buffer.from(r.data,'base64'));};
@@ -143,4 +162,4 @@ async function main(){fs.mkdirSync(OUT,{recursive:true});const temp=fs.mkdtempSy
   fs.writeFileSync(path.join(OUT,'perf.json'),JSON.stringify({summary:report.summary,summaryWarm:report.summaryWarm,perSwitch:report.perSwitch,strips:report.strips,rounds:report.rounds},null,1));await cdp.stop();web.close();await service.stop();await sleep(500);try{fs.rmSync(temp,{recursive:true,force:true});}catch{}}
  console.log('screenshots and report.json in '+OUT);}
 if(require.main===module)main().catch(e=>{console.error(e);process.exitCode=2;});
-module.exports={startService,startWeb,startEdge,png};
+module.exports={startService,startWeb,startEdge,listenWeb,png};

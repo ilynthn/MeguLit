@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+const {openAppPage} = require('./helpers/edge-page-ready.cjs');
 const test=require('node:test');
 const assert=require('node:assert/strict');
 const fs=require('node:fs');
@@ -48,7 +49,7 @@ test('legacy homeFontScale keeps the settings number input valid',{skip:!hasEdge
  const results=[];
  for(const [legacy] of cases){
   fs.writeFileSync(path.join(root,'data','preferences.json'),JSON.stringify({homeFontScale:legacy}));
-  await browser.send('Page.navigate',{url:`http://127.0.0.1:${server.address().port}/?scale=${legacy}`});
+  await openAppPage(browser, 'home', `http://127.0.0.1:${server.address().port}/?scale=${legacy}`);
   const result=await browser.evaluate(`(async()=>{
    const deadline=Date.now()+30000;
    const wait=async(read,description)=>{
@@ -59,7 +60,6 @@ test('legacy homeFontScale keeps the settings number input valid',{skip:!hasEdge
     }
     return value;
    };
-   await wait(()=>window.__MEGULIT_READY__&&location.search==='?scale=${legacy}','the main window');
    await window.__megulitTest.navigate('settings');
    const input=await wait(()=>document.querySelector('[data-basic-slider="homeFontScale"]'),'the scale input');
    return {value:input.valueAsNumber,stepMismatch:input.validity.stepMismatch};

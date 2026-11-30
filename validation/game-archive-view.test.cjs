@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 'use strict';
+const {openAppPage} = require('./helpers/edge-page-ready.cjs');
 /* 游戏详情页「游戏档案」：角色表和术语表可看、可改、可删、删了能恢复；用户改过的字段有标记，档案没生成时提示「正在从剧本生成…」。 */
 const test = require('node:test');
 const assert = require('node:assert/strict');
@@ -41,8 +42,7 @@ test('the game profile shows, edits, deletes and restores characters and terms, 
   const { send, evaluate } = edge;
   const until = async (js, ms = 20000) => { const end = Date.now() + ms; while (Date.now() < end) { if (await evaluate(js).catch(() => false)) return; await sleep(100); } throw new Error('timed out waiting for ' + js); };
   await send('Emulation.setFocusEmulationEnabled', { enabled: true }).catch(() => {});
-  await send('Page.navigate', { url: `http://127.0.0.1:${web.address().port}/#%7B%7D` });
-  await sleep(2500);
+  await openAppPage(edge, 'home', `http://127.0.0.1:${web.address().port}/#%7B%7D`);
   await evaluate(PAGE);
 
   /* an older service that does not know the action is not reported as a damaged file; the page keeps retrying */

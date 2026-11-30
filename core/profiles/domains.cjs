@@ -112,6 +112,11 @@ function langMap(v){if(!v||typeof v!=='object'||Array.isArray(v)||Object.keys(v)
   for(const [k,x] of Object.entries(block)){if(!(k in LANG_FIELDS))continue;if(x===null)continue;if(!LANG_FIELDS[k](x))return null;b[k]=Array.isArray(x)?x.slice():x;}out[tag]=b;}
  return out;}
 const plain=v=>v&&typeof v==='object'&&!Array.isArray(v);
+function catalogLabels(value){
+ const member=/^[A-Za-z_][A-Za-z0-9_]{0,38}\.[A-Za-z_][A-Za-z0-9_]{0,38}$/;
+ return plain(value)&&Object.keys(value).length<=32&&Object.entries(value).every(([site,label])=>
+  (member.test(site)||/^[0-9a-f]{1,8}$/.test(site))&&typeof label==='string'&&member.test(label));
+}
 const tableValue=x=>typeof x==='string'&&/^[A-Za-z0-9_.-]{1,40}$/.test(x)||typeof x==='number'&&Number.isFinite(x)&&Math.abs(x)<=0x7fffffff;
 /* a RegExp source that cannot blow up: compiles, no backreference, no quantified group that itself repeats */
 function safeRegex(src,chars=200){if(typeof src!=='string'||!src||src.length>chars)return false;if(/\\[1-9]|\\k</.test(src))return false;if(/\((?:[^()\\]|\\.)*[+*}](?:[^()\\]|\\.)*\)[+*{]/.test(src))return false;try{new RegExp(src,'u');return true;}catch{return false;}}
@@ -127,7 +132,7 @@ function okValue(d,v){
  /* library.partLabels (core/library.cjs steamParts): {'.': root label, '<folder>': part label}, a folder name, never a path */
  if(d.partLabels)return plain(v)&&Object.keys(v).length>=1&&Object.keys(v).length<=16&&Object.entries(v).every(([k,x])=>(k==='.'||/^[^\/:*?"<>|]{1,64}$/.test(k)&&k!=='..')&&typeof x==='string'&&x.trim()&&x.length<=40);
  /* draw.engineTable: one exe's engine data, such as module offsets and managed method names. */
- if(d.engineTable)return plain(v)&&/^[a-z0-9]{1,16}$/.test(String(v.engine||''))&&Object.keys(v).length<=32&&Object.entries(v).every(([k,x])=>/^[A-Za-z][A-Za-z0-9]{0,31}$/.test(k)&&((k==='assemblySha256'&&typeof x==='string'&&/^[0-9a-f]{64}$/.test(x))||tableValue(x)||Array.isArray(x)&&x.length<=8&&x.every(tableValue)));
+ if(d.engineTable)return plain(v)&&/^[a-z0-9]{1,16}$/.test(String(v.engine||''))&&Object.keys(v).length<=32&&Object.entries(v).every(([k,x])=>/^[A-Za-z][A-Za-z0-9]{0,31}$/.test(k)&&((k==='catalogLabels'&&v.engine==='naninovel'&&catalogLabels(x))||(k==='assemblySha256'&&typeof x==='string'&&/^[0-9a-f]{64}$/.test(x))||tableValue(x)||Array.isArray(x)&&x.length<=8&&x.every(tableValue)));
  if(d.regexList)return Array.isArray(v)&&v.length<=d.regexList.max&&v.every(s=>safeRegex(s,d.regexList.chars));
  return false;}
 /* settings (a nested layer) -> {value, rejected}: only domain keys with in-domain values survive (any depth: hide.engineTrial.*) */
