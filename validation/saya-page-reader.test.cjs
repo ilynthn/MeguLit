@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 'use strict';
+const {openAppPage} = require('./helpers/edge-page-ready.cjs');
 const test = require('node:test'), assert = require('node:assert/strict');
 const fs = require('node:fs'), path = require('node:path');
 const web = path.resolve(__dirname, '../web');
@@ -26,7 +27,7 @@ test('legacy Saya OCR keeps one translation inside the moved 800x600 game client
     return {};
    }};
   });
-  await page.goto('http://reader.test/reader/index.html');
+  await openAppPage(page, 'reader', 'http://reader.test/reader/index.html');
   await page.waitForFunction(() => window.__megulitChinese?.hookReader);
   const source = 'もちろん、否定したいのは山々だが――僕はもう、とうに抵抗を諦めていた。';
   const translation = '我当然很想否认，可我早已放弃了抵抗。'.repeat(6);

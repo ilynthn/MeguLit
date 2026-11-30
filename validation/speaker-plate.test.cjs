@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 'use strict';
+const {openAppPage} = require('./helpers/edge-page-ready.cjs');
 /* 2026-11-29 (群友, MeguLit 1.4.26: 「人名也会被隐藏 …很多游戏都这样」): with the game's text hidden, the game's name plate was empty
    and the reader showed no name either. Engines whose hide path is known to keep the game's name box declare it in their profile
    (hide.nameChannel, owner: 分引擎; Ciel 'inline' with nameBrackets 【】); for every other engine the reader shows the speaker it knows just above its own line while the hide is on
@@ -113,8 +114,8 @@ test('reader: the plate shows the speaker just above the line in the line\'s col
   await new Promise(r=>server.listen(0,'127.0.0.1',r));cdp=await startEdge(path.join(temp,'edge'));
   await cdp.send('Emulation.setDeviceMetricsOverride',{width:1280,height:720,deviceScaleFactor:1,mobile:false});
   await cdp.send('Emulation.setEmulatedMedia',{features:[{name:'prefers-reduced-motion',value:'reduce'}]});
-  await cdp.send('Page.navigate',{url:`http://127.0.0.1:${server.address().port}/reader/index.html`});
-  await waitFor(cdp,'!!window.__MEGULIT_READER_READY__&&!!window.__megulitTextPosition',20000);
+  await openAppPage(cdp, 'reader', `http://127.0.0.1:${server.address().port}/reader/index.html`);
+  await waitFor(cdp,'!!window.__megulitTextPosition',20000);
   await cdp.evaluate(`(()=>{const f=document.createElement('div');f.style.cssText='position:fixed;inset:0;z-index:-2147483647;pointer-events:none;background:linear-gradient(160deg,#3b2a35,#14161d)';document.body.prepend(f);
    const b=window.__megulitChinese;window.__megulitMode.set('translation');
    b.galLayout({readerX:400,readerY:560,readerWidth:787,readerHeight:140,clientX:100,clientY:40,clientWidth:1080,clientHeight:660});
