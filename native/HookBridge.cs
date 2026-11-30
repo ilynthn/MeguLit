@@ -493,11 +493,123 @@ static bool DialogueLike(string text){return text!=null&&text.Length<=600&&Syste
    if(code!=null&&System.Text.RegularExpressions.Regex.IsMatch(code,@"\AHMF2@[A-F0-9]{1,8}:GameAssembly\.dll\z"))codes.Add(code);
   }
  }
+ // Four current menu fields, shared only with the bound game's existing canvas observer.
+ // The generation is odd during publication and echoed with every geometry reply.
+ static readonly string[] CatalogNames={"title","description","detail","paragraphs"};
+ const int CatalogHeader=192,CatalogSlot=8108;
+ static Dictionary<string,object> CatalogSlots,CatalogLabels;
+ static string[] CatalogRoot;
+ static System.IO.MemoryMappedFiles.MemoryMappedFile CatalogMap;
+ static System.IO.MemoryMappedFiles.MemoryMappedViewAccessor CatalogView;
+ static readonly object CatalogGate=new object();
+ sealed class CatalogField{
+  public string Code,Ctx,Text;public int Generation;public Timer Fallback;public bool UsedOcr;
+  public List<int[]> Rows=new List<int[]>();
+ }
+ static readonly CatalogField[] CatalogFields=new CatalogField[4];
+ static int CatalogGeneration=Environment.TickCount&0x3ffffffe;
+ static void CatalogConfig(Dictionary<string,object> profile){
+  object obj;var cfg=profile!=null&&profile.TryGetValue("naninovelCatalog",out obj)?obj as Dictionary<string,object>:null;
+  lock(CatalogGate){
+   CatalogSlots=cfg==null?null:(Dictionary<string,object>)cfg["slots"];
+   CatalogLabels=cfg==null?null:(Dictionary<string,object>)cfg["labels"];
+   CatalogRoot=cfg==null?null:new[]{(string)cfg["assembly"],(string)cfg["namespace"],(string)cfg["root"]};
+  }
+ }
+ static void CatalogClear(){
+  lock(CatalogGate)for(int i=0;i<CatalogFields.Length;i++){
+   var f=CatalogFields[i];if(f!=null&&f.Fallback!=null)f.Fallback.Dispose();
+   CatalogFields[i]=null;if(CatalogView!=null)CatalogView.Write(CatalogHeader+i*CatalogSlot,0);
+  }
+ }
+ static bool CatalogRequest(string code,string ctx,string text){
+  lock(CatalogGate){
+   object name,label;string key=code==NaninovelTmpText?code+"#"+ctx:code;
+   if(CatalogSlots==null||!CatalogSlots.TryGetValue(key,out name)||!CatalogLabels.TryGetValue(key,out label))return false;
+   int i=Array.IndexOf(CatalogNames,name as string);if(i<0)return false;
+   if(CatalogView==null){
+    CatalogMap=System.IO.MemoryMappedFiles.MemoryMappedFile.CreateOrOpen("Local\\MeguLitCatalog-"+Pid,CatalogHeader+4*CatalogSlot);
+    CatalogView=CatalogMap.CreateViewAccessor();
+    for(int j=0;j<4;j++)CatalogView.Write(CatalogHeader+j*CatalogSlot,0);
+    for(int j=0;j<3;j++){
+     var bytes=System.Text.Encoding.ASCII.GetBytes(CatalogRoot[j]+"\0");
+     CatalogView.WriteArray(j*64,bytes,0,bytes.Length);
+    }
+   }
+   var previous=CatalogFields[i];
+   if(previous!=null&&previous.Text==text&&previous.Code==code&&(code!=NaninovelTmpText||previous.Ctx==ctx))return true;
+   if(previous!=null&&previous.Fallback!=null)previous.Fallback.Dispose();
+   var f=new CatalogField{Code=code,Ctx=ctx,Text=text,Generation=CatalogGeneration+=2};CatalogFields[i]=f;
+   int offset=CatalogHeader+i*CatalogSlot;
+   CatalogView.Write(offset,f.Generation-1);
+   var raw=System.Text.Encoding.Unicode.GetBytes(text);
+   CatalogView.Write(offset+4,text.Length);CatalogView.WriteArray(offset+8,raw,0,raw.Length);
+   var selector=System.Text.Encoding.ASCII.GetBytes((string)label+"\0");
+   CatalogView.WriteArray(offset+8012,selector,0,selector.Length);
+   Thread.MemoryBarrier();CatalogView.Write(offset,f.Generation);
+   // Older hook DLLs have no canvas observer. Keep their existing OCR route.
+   f.Fallback=new Timer(_=>{lock(CatalogGate){if(CatalogFields[i]==f&&f.Fallback!=null)CatalogMiss(f);}},null,1600,Timeout.Infinite);
+   return true;
+  }
+ }
+ static void CatalogMiss(CatalogField f){
+  if(f.Fallback!=null){f.Fallback.Dispose();f.Fallback=null;}
+  if(!f.UsedOcr){f.UsedOcr=true;Emit(new{type="hookNaninovelUi",code=f.Code,ctx=f.Ctx,text=f.Text});}
+ }
+ static object CatalogReply(string record){
+  string[] parts=record.Split(' ');int i,gen;
+  if(parts.Length<3||!int.TryParse(parts[1],out i)||i<0||i>=4||!int.TryParse(parts[2],out gen))return null;
+  lock(CatalogGate){
+   var f=CatalogFields[i];if(f==null||f.Generation!=gen)return null;
+   if(parts[0]=="accepted"){if(f.Fallback!=null){f.Fallback.Dispose();f.Fallback=null;}return null;}
+   if(parts[0]=="miss"){CatalogMiss(f);return null;}
+   if(parts[0]=="begin"){f.Rows.Clear();return null;}
+   if(parts[0]=="row"&&parts.Length==9){
+    var row=new int[6];for(int k=0;k<6;k++)if(!int.TryParse(parts[3+k],out row[k]))return null;
+    if(row[0]>=0&&row[1]>row[0]&&row[1]<=f.Text.Length)f.Rows.Add(row);
+    return null;
+   }
+   int sw,sh;
+   bool lost=parts[0]=="lost";
+   if((!lost&&parts[0]!="end")||parts.Length!=10||!int.TryParse(parts[3],out sw)||!int.TryParse(parts[4],out sh)||sw<=0||sh<=0)return null;
+   int count;if(!int.TryParse(parts[9],out count)||count!=f.Rows.Count){CatalogMiss(f);return null;}
+   var viewport=new int[4];for(int k=0;k<4;k++)if(!int.TryParse(parts[5+k],out viewport[k]))return null;
+   if(f.Fallback!=null){f.Fallback.Dispose();f.Fallback=null;}
+   f.UsedOcr=false;
+   if(lost){CatalogFields[i]=null;CatalogView.Write(CatalogHeader+i*CatalogSlot,0);}
+   return new{type="hookNaninovelUi",code=f.Code,ctx=f.Ctx,text=f.Text,geometry=new{sw,sh,viewport,rows=f.Rows.ToArray()}};
+  }
+ }
  static bool NaninovelUiCode(string code){return code!=null&&(NaninovelUiCodes.Contains(code)||NaninovelUiRequested.Contains(code));}
+ static bool CatalogTransportSelfTest(){
+  uint savedPid=Pid;Pid=(uint)Process.GetCurrentProcess().Id;
+  const string key="HMF2@Game:UI:Catalog:SetText:1:JIT:UNITY",caption="表示";
+  try{
+   var config=new Dictionary<string,object>{
+    {"assembly","Game"},{"namespace","UI"},{"root","Catalog"},{"slots",new Dictionary<string,object>{{key,"title"}}},
+    {"labels",new Dictionary<string,object>{{key,"Title._label"}}}};
+   CatalogConfig(new Dictionary<string,object>{{"naninovelCatalog",config}});
+   if(!CatalogRequest(key,"0",caption))return false;
+   int gen=CatalogView.ReadInt32(CatalogHeader);
+   var root=new byte[8];CatalogView.ReadArray(128,root,0,root.Length);
+   if(System.Text.Encoding.ASCII.GetString(root)!="Catalog\0"||CatalogView.ReadInt32(CatalogHeader+4)!=2)return false;
+   var selector=new byte[12];CatalogView.ReadArray(CatalogHeader+8012,selector,0,selector.Length);
+   if(System.Text.Encoding.ASCII.GetString(selector)!="Title._label")return false;
+   string tag=" 0 "+gen;
+   CatalogReply("accepted"+tag);CatalogReply("begin"+tag);CatalogReply("row"+tag+" 0 2 10 20 60 45");
+   var reply=Json.Serialize(CatalogReply("end"+tag+" 800 600 0 0 800 600 1"));
+   return reply.Contains("\"hookNaninovelUi\"")&&reply.Contains("[0,2,10,20,60,45]")&&CatalogFields[0].Fallback==null;
+  }finally{
+   CatalogClear();CatalogConfig(null);
+   if(CatalogView!=null){CatalogView.Dispose();CatalogView=null;}
+   if(CatalogMap!=null){CatalogMap.Dispose();CatalogMap=null;}
+   Pid=savedPid;
+  }
+ }
  static bool NaninovelUiSelfTest(){
   const string hook="HMF2@Game:UI:Printer:SetBody:1:JIT:UNITY";
   var allowed=ReadNaninovelUiCodes(new object[]{hook,hook,"E"+hook,hook.Replace(":1:",":2:"),hook+"\n"});
-  return allowed.SetEquals(new[]{hook})&&ReadNaninovelUiCodes(hook).Count==0;
+  return allowed.SetEquals(new[]{hook})&&ReadNaninovelUiCodes(hook).Count==0&&CatalogTransportSelfTest();
  }
  static void InsertNaninovelUiHooks(){
   if(!KnownNaninovel||_Luna_InsertHookCode==null)return;
@@ -729,6 +841,7 @@ static bool GdiProbeable(Candidate c){return c!=null&&!c.embed&&!ConversionHook(
   FlushEmbedSync();Status("进程已附加，等待对话流与实际文本");
  }
  static void OnDisconnect(uint pid){if(pid!=Pid)return;
+  CatalogClear();
   // Restore the game text before waiting for the process or collecting crash evidence.
   lock(Gate){GpuRendererDisconnected=true;SyncGpuRenderers();}
   CheckCrash();try{if(GameProcess!=null&&GameProcess.WaitForExit(1500)){TextPathCanary.Exited(GameProcess.ExitCode);CrashWitnessCollect(Pid,unchecked((uint)GameProcess.ExitCode));}}catch{}
@@ -991,7 +1104,7 @@ static bool GdiProbeable(Candidate c){return c!=null&&!c.embed&&!ConversionHook(
    string ctx=tp.ctx.ToString("x");
    if(KnownNaninovel&&tp.processId==Pid&&!probing&&!SkipHeld&&NaninovelUiCodes.Contains(code)&&!String.IsNullOrWhiteSpace(text)&&text.Length<=4000&&
       (code!=NaninovelTmpText||NaninovelMenuSites.Contains(ctx)))
-    Emit(new{type="hookNaninovelUi",code,ctx,text});
+    if(!CatalogRequest(code,ctx,text))Emit(new{type="hookNaninovelUi",code,ctx,text});
    return;
   }
   if (KnownNaninovel && !Printer(code)) {
@@ -1690,7 +1803,7 @@ static void SyncNameSpan(){if(Pid==0)return;try{if(NameSpanMap==null){/* also wi
   var sites=new HashSet<string>();
   if(d!=null&&d.TryGetValue("naninovelMenuSites",out av)&&av is System.Collections.IEnumerable)
    foreach(object item in (System.Collections.IEnumerable)av)if(item is string)sites.Add((string)item);
-  NaninovelMenuSites=sites;
+  NaninovelMenuSites=sites;CatalogConfig(d);
   var uiCodes=ReadNaninovelUiCodes(d!=null&&d.TryGetValue("naninovelUi",out av)?av:null);
   AddNaninovelParagraphLoads(uiCodes,d);
   NaninovelUiCodes=uiCodes;
@@ -1906,10 +2019,15 @@ static void AfterLineText(string s){if(!s.StartsWith("afterline text ",StringCom
   if(file.Success){Diagnostic("font probe "+file.Groups[1].Value+" font "+file.Groups[2].Value);return new{type="hookFontFile",kind=file.Groups[1].Value,path=file.Groups[2].Value};}
   return null;}
  static object EngineInfo(string s){
+    const string catalogPrefix="ToMe_NANICATALOG ";
+    if(s!=null&&s.StartsWith(catalogPrefix,StringComparison.Ordinal))return CatalogReply(s.Substring(catalogPrefix.Length));
     const string menuPrefix="ToMe_NANIUI ";
     if(s!=null&&s.StartsWith(menuPrefix,StringComparison.Ordinal)){
      string[] data=s.Substring(menuPrefix.Length).Split('\t');
-     if(data.Length==3)return new{type="hookNaninovelMenu",panel=data[0],component=data[1],visible=data[2]=="1"};
+     if(data.Length==3){
+      if(data[2]=="0"&&CatalogRoot!=null&&data[1]==CatalogRoot[1]+"."+CatalogRoot[2])CatalogClear();
+      return new{type="hookNaninovelMenu",panel=data[0],component=data[1],visible=data[2]=="1"};
+     }
      return null;
     }
     const string choicePrefix="ToMe_NANICHOICE ";

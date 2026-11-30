@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 'use strict';
+const {openAppPage} = require('./helpers/edge-page-ready.cjs');
 const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),os=require('node:os'),path=require('node:path');
 const {startService,startWeb,startEdge,png}=require('./library-views-perf.cjs');
 const sleep=ms=>new Promise(resolve=>setTimeout(resolve,ms));
@@ -33,8 +34,7 @@ async function openLibrary(t,{games=5,view='list',slowCovers=false}={}){
  const wait=async(expression,ms=20000)=>{const end=Date.now()+ms;while(Date.now()<end){if(await evaluate(expression))return;await sleep(25);}throw Error('Timed out: '+expression);};
  await send('Emulation.setFocusEmulationEnabled',{enabled:true});
  await send('Emulation.setEmulatedMedia',{features:[{name:'prefers-reduced-motion',value:'no-preference'}]});
- await send('Page.navigate',{url:`http://127.0.0.1:${server.address().port}/#%7B%7D`});
- await wait('!!window.__megulitTest');
+ await openAppPage(edge, 'home', `http://127.0.0.1:${server.address().port}/#%7B%7D`);
  await evaluate(`document.documentElement.classList.remove('app-boot-pre');document.querySelectorAll('dialog').forEach(d=>{d.close();d.remove()});
   localStorage.setItem('megulit-library-view',${JSON.stringify(view)});window.__megulitTest.navigate('home');`);
  // The motion module loads on idle; the entrance under test is the one a running app plays.

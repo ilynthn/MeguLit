@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 'use strict';
+const {openAppPage} = require('./helpers/edge-page-ready.cjs');
 /* 设置 → 翻译 → 本地模型「帮我选」：读电脑配置后推荐，一键装服务程序和模型、选上、启动、试译一句；磁盘不够、放不下、
    不适合翻译的模型不能点；取消能停；第一次用（没装过模型）时标出来。 */
 const test = require('node:test');
@@ -42,8 +43,7 @@ test('help me choose: advice, one-click install, blocked choices, cancel and fir
   const { send, evaluate } = edge;
   const until = async (js, ms = 20000) => { const end = Date.now() + ms; while (Date.now() < end) { if (await evaluate(js).catch(() => false)) return; await sleep(80); } throw new Error('timed out waiting for ' + js); };
   await send('Emulation.setFocusEmulationEnabled', { enabled: true }).catch(() => {});
-  await send('Page.navigate', { url: `http://127.0.0.1:${web.address().port}/#%7B%7D` });
-  await sleep(2500);
+  await openAppPage(edge, 'home', `http://127.0.0.1:${web.address().port}/#%7B%7D`);
   await evaluate(PAGE);
 
   /* nothing installed yet: the box says so and recommends one model */

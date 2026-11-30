@@ -1,4 +1,5 @@
 'use strict';
+const {openAppPage} = require('./helpers/edge-page-ready.cjs');
 /* 2026-11-19 (user, 死に逝く君 / 素晴らしき日々: 校准 moved only the box while the line sat on the engine's glyph places, and a stray
    offset came along to the next game): one chain on the real reader page in headless Edge. A line anchored on engine places ->
    校准 (the game's first ink is 30 px right / 100 px up) lands in the offset and the line moves there -> the 上边距 slider moves it
@@ -90,15 +91,7 @@ test('anchored chain: calibrate -> slider -> 回到游戏原字位置 -> another
  const temp=fs.mkdtempSync(path.join(process.env.MEGULIT_WORK||os.tmpdir(),'megulit-anchor-chain-'));let server,cdp;
  try{server=await serve();cdp=await startEdge(path.join(temp,'edge'));
   const url=`http://127.0.0.1:${server.address().port}/reader/index.html`;
-  const navigation=await cdp.send('Page.navigate',{url});
-  assert.ok(!navigation.errorText,`Reader navigation failed (${navigation.errorText})`);
-  let state;
-  for(const deadline=Date.now()+45000;Date.now()<deadline;){
-   state=await cdp.evaluate(`({href:location.href,readyState:document.readyState,ready:!!window.__MEGULIT_READER_READY__,error:document.querySelector('#reader-status')?.textContent||''})`).catch(()=>null);
-   if(state?.href===url&&(state.ready||state.error))break;
-   await sleep(100);
-  }
-  assert.equal(state?.ready,true,`reader page loaded (${JSON.stringify(state)})`);
+  await openAppPage(cdp, 'reader', url);
   await cdp.evaluate(`(()=>{window.__megulitMode.set('translation');document.body.classList.add('megulit-gal-bound');setTimeout(()=>dispatchEvent(new CustomEvent('megulit-region-applied',{detail:{surfaceWidth:innerWidth*devicePixelRatio,surfaceHeight:innerHeight*devicePixelRatio}})),0);return 1})()`);
   await sleep(1500);const s=await cdp.evaluate(PROBE);console.log(JSON.stringify(s));
   const near=(a,b,tol,msg)=>assert.ok(a&&Math.abs(a[0]-b[0])<=tol&&Math.abs(a[1]-b[1])<=tol,msg+' '+JSON.stringify([a,b]));

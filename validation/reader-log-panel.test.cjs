@@ -1,4 +1,5 @@
 'use strict';
+const {openAppPage} = require('./helpers/edge-page-ready.cjs');
 /* 2026-11-14 (user, ダストマニア on beta38): the reader's 对话记录 stayed a 70 px translucent strip with squashed rows.
    Cause: the 推镜 GSAP push tweened the panel while its CSS open animation ran; GSAP read the running keyframe scale
    (1 0.03…1), baked it into an inline transform and the panel kept that squash. The real reader page (every module of
@@ -38,16 +39,12 @@ test('Reader reaches ready after the optional font fallback but stops for a requ
    const missing='/reader/modules/'+name+'.js',requests=[],server=await serve({missing,requests});
    try{
     const url=`http://127.0.0.1:${server.address().port}/reader/index.html`;
-    const navigation=await cdp.send('Page.navigate',{url});
-    assert.ok(!navigation.errorText,`Reader navigation failed (${navigation.errorText})`);
-    let state;
-    for(const deadline=Date.now()+30000;Date.now()<deadline;){
-     state=await cdp.evaluate(`({href:location.href,readyState:document.readyState,ready:!!window.__MEGULIT_READER_READY__,error:document.querySelector("#reader-status")?.textContent||""})`).catch(()=>null);
-     if(state?.href===url&&(state.ready||state.error.startsWith('Error:')))break;
-     await sleep(100);
+    const boot = openAppPage(cdp, 'reader', url);
+    if(name==='local-font')await boot;
+    else {
+     await assert.rejects(boot,/save-sentence.*Unexpected token '<'/);
+     assert.match(await cdp.evaluate("document.querySelector('#reader-status').textContent"),/save-sentence.*Unexpected token '<'/);
     }
-    assert.equal(state?.ready,name==='local-font',`${name}: ${JSON.stringify({state,requested:requests.length})}`);
-    if(name!=='local-font')assert.match(state.error,/save-sentence.*Unexpected token '<'/);
     assert.deepEqual([...new Set(requests)],name==='local-font'?urls:urls.slice(0,urls.indexOf(missing)+1));
    }finally{server.close();}
   }
@@ -93,9 +90,7 @@ const CARD=`(async()=>{${EFF}const w=ms=>new Promise(r=>setTimeout(r,ms));const 
 test('reader 对话记录 / Alt+T / 点读卡 open at full size, readable, rows apart',{skip:!hasEdge&&'Edge not installed',timeout:120000},async()=>{
  const temp=fs.mkdtempSync(path.join(process.env.MEGULIT_WORK||os.tmpdir(),'megulit-reader-log-'));let server,cdp;
  try{server=await serve();cdp=await startEdge(path.join(temp,'edge'));
-  await cdp.send('Page.navigate',{url:`http://127.0.0.1:${server.address().port}/reader/index.html`});
-  let ready=false;for(let i=0;i<120&&!ready;i++){await sleep(250);ready=await cdp.evaluate('!!window.__MEGULIT_READER_READY__').catch(()=>false);}
-  assert.ok(ready,'reader page loaded every module: '+await cdp.evaluate('document.querySelector("#reader-status")?.textContent||""').catch(()=>''));
+  await openAppPage(cdp, 'reader', `http://127.0.0.1:${server.address().port}/reader/index.html`);
   assert.ok(await cdp.evaluate(TRANSLATION),'GSAP loaded (the push that caused the strip)');
 
   const log=await cdp.evaluate(LOG);

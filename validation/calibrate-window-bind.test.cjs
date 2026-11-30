@@ -1,4 +1,5 @@
 'use strict';
+const {openAppPage} = require('./helpers/edge-page-ready.cjs');
 /* 2026-11-15 (user: 把之前的窗口绑定功能放到校准这边): the 校准 page has 「绑定游戏窗口」 after 拖动文本框 and its hint, before the
    imports: a pick button, the reconnect hint, which window is bound, and the window list. The old 「窗口绑定（高级）」 fold
    is gone. The real reader page runs in headless Edge. Skipped without Edge. */
@@ -32,9 +33,7 @@ const PROBE=`(async()=>{const w=ms=>new Promise(r=>setTimeout(r,ms));const d=doc
 test('校准: 绑定游戏窗口 sits after 拖动文本框 and its hint, before the imports, with pick, hint, bound window and the list',{skip:!hasEdge&&'Edge not installed',timeout:120000},async()=>{
  const temp=fs.mkdtempSync(path.join(process.env.MEGULIT_WORK||os.tmpdir(),'megulit-calibrate-bind-'));let server,cdp;
  try{server=await serve();cdp=await startEdge(path.join(temp,'edge'));
-  await cdp.send('Page.navigate',{url:`http://127.0.0.1:${server.address().port}/reader/index.html`});
-  let ready=false;for(let i=0;i<120&&!ready;i++){await sleep(250);ready=await cdp.evaluate('!!window.__MEGULIT_READER_READY__').catch(()=>false);}
-  assert.ok(ready,'reader page loaded');
+  await openAppPage(cdp, 'reader', `http://127.0.0.1:${server.address().port}/reader/index.html`);
   await cdp.evaluate(`(()=>{window.__megulitMode.set('translation');document.body.classList.add('megulit-gal-bound');setTimeout(()=>dispatchEvent(new CustomEvent('megulit-region-applied',{detail:{surfaceWidth:innerWidth*devicePixelRatio,surfaceHeight:innerHeight*devicePixelRatio}})),0);window.__megulitChinese.toggleGalMenu();return 1})()`);
   await sleep(1500);const s=await cdp.evaluate(PROBE);
   if(process.env.MEGULIT_SHOT){const r=await cdp.send('Page.captureScreenshot',{format:'png'});fs.writeFileSync(process.env.MEGULIT_SHOT,Buffer.from(r.data,'base64'));}
