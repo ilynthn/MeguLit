@@ -7,7 +7,7 @@ using System.Threading;
 // The bridge publishes the current page and activity. All helpers share the
 // same capture mutex and per-purpose cooldowns. No pixels leave the caller.
 internal sealed class CaptureSchedule : IDisposable {
- internal enum Use { Verify, Art, Scene, Dialog, Choices, Page, Marker, Mask, Style, Card, Sentence, Hash, Sample, Glyph, Cg, Debug, Glass, ScriptRow, MenuTitle, MenuDescription, MenuDetail }
+ internal enum Use { Verify, Art, Scene, Dialog, Choices, Page, Marker, Mask, Style, Card, Sentence, Hash, Sample, Glyph, Cg, Debug, Glass, ScriptRow, MenuTitle, MenuDescription, MenuDetail, MenuParagraphs }
  internal sealed class FrameGroup {
   internal readonly int Epoch;
   internal int Remaining;
@@ -54,7 +54,7 @@ internal sealed class CaptureSchedule : IDisposable {
   if(mode==2)return true;
   if(mode==3&&(use==Use.Card||use==Use.Sentence))return false;
   // A catalog field is visible while the dialogue box is closed.
-  if(mode==3&&(use==Use.MenuTitle||use==Use.MenuDescription||use==Use.MenuDetail))return state.ReadBoolean(12);
+  if(mode==3&&(use==Use.MenuTitle||use==Use.MenuDescription||use==Use.MenuDetail||use==Use.MenuParagraphs))return state.ReadBoolean(12);
   return (mode!=0||state.ReadBoolean(12))&&!(recovery&&MayRecover);
  }
  public bool RecoveryDue{get{return !Blocked(Use.Scene,true)&&now()>=state.ReadInt64(16);}}

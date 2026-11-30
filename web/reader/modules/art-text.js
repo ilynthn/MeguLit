@@ -12,10 +12,13 @@
  const b=window.__megulitChinese;if(b.artText)return;
  const style=document.createElement('style');
  style.textContent=`.megulit-art{position:fixed;inset:0;pointer-events:none;z-index:40}
+html body.megulit-fullscreen-menu .sentence-window{display:none!important}
 .megulit-art-item{position:absolute;inset:0;transition:opacity .45s ease;opacity:0}
 .megulit-art-item.is-shown{opacity:1}
 .megulit-art .megulit-art-row{position:absolute;white-space:pre;line-height:1;pointer-events:none;margin:0;padding:0;font-family:var(--megulit-gal-jp-font,"MS Mincho",serif)}
 .megulit-art .megulit-art-row,.megulit-art .megulit-art-row *{color:transparent!important;text-shadow:none!important;-webkit-text-stroke:0!important;filter:none!important;background:none!important}
+.megulit-art .megulit-art-row[data-menu-text] ruby{display:inline-block;position:relative;line-height:1;vertical-align:top}
+.megulit-art .megulit-art-row[data-menu-text] rt{position:absolute;bottom:100%;left:50%;transform:translateX(-50%);line-height:1;letter-spacing:normal}
 .megulit-art .megulit-art-row ruby rt{color:var(--megulit-gal-color,#fffaf2)!important;-webkit-text-fill-color:currentColor!important;text-shadow:var(--megulit-gal-shadow,0 0 2px #000)!important;font-size:.5em}
 .megulit-art .megulit-art-row ::selection,.megulit-art .megulit-art-row::selection{color:transparent;background:rgba(255,214,120,.35)}
 .megulit-art-cn{position:absolute;white-space:pre-wrap;text-align:center;pointer-events:none;font-family:var(--megulit-gal-cn-font,"Microsoft YaHei",sans-serif);color:#fff;text-shadow:0 0 3px rgba(0,0,0,.9),0 0 8px rgba(0,0,0,.6);line-height:1.35}
@@ -42,7 +45,7 @@
   rubyEnabled=enabled;rubyRevision++;
   for(const row of layer.querySelectorAll('[data-menu-text]'))annotateMenuRow(row);
  };
- function remove(id){const it=items.get(id);if(!it)return;items.delete(id);it.classList.remove('is-shown');setTimeout(()=>it.remove(),500);}
+ function remove(id){const it=items.get(id);if(!it)return;items.delete(id);if(it.dataset.artId.startsWith('menu:')){it.remove();return;}it.classList.remove('is-shown');setTimeout(()=>it.remove(),500);}
  /* an item read again (OCR art scan: a poem growing line by line, a better read) is replaced in place, without a new fade */
  function show(m){
   const old=items.get(m.id),hadCn=!!old?.querySelector('.megulit-art-cn');if(old){items.delete(m.id);old.remove();}
@@ -98,13 +101,18 @@
    /* beside the row on the side with more room in the picture: rows at the right edge (menus) get it on their left */
    const roomR=gameRight-x1-6,roomL=x0-g.left-6,right=roomR>=roomL;set(cn,'text-align',right?'left':'right');if(right){set(cn,'left',(x1+6)+'px');set(cn,'max-width',Math.max(20,roomR)+'px');}else{set(cn,'left',g.left+'px');set(cn,'width',Math.max(20,roomL)+'px');}
    item.append(cn);requestAnimationFrame(()=>{const room=Math.max(20,right?roomR:roomL);while(cn.scrollWidth>room&&size>9){size-=1;set(cn,'font-size',size+'px');}});});
-  else if(translation&&translation!==shown&&document.body.classList.contains('megulit-ui-translation')!==false){
+  else if(m.paragraphEnd!==false&&translation&&translation!==shown&&document.body.classList.contains('megulit-ui-translation')!==false){
    const cn=document.createElement('div');cn.className='megulit-art-cn';cn.textContent=translation;
-   const size=Math.max(12,rowH*(shown?.7:.8));place(cn,size,Math.max(1,Math.ceil([...translation].length*size/(g.w*.9))));
+   const size=m.paragraph?rowH*.7:Math.max(12,rowH*(shown?.7:.8));
+   place(cn,size,Math.max(1,Math.ceil([...translation].length*size/(g.w*.9))));
+   if(m.paragraph){
+    set(cn,'left',left+'px');set(cn,'width',(right-left)+'px');set(cn,'text-align','left');
+    set(cn,'top',bottom+'px');set(cn,'overflow-wrap','anywhere');
+   }
    if(shown){const jaEl=item.querySelector('.megulit-art-ja');if(jaEl)cn.style.top=(parseFloat(jaEl.style.top)+(low?-size*1.45:rowH*1.2))+'px';}
    /* E540: the translation that arrives after its line fades in on its own */if(old&&!hadCn)cn.classList.add('is-late');item.append(cn);
   }
   if(old)item.classList.add('is-shown');layer.append(item);items.set(m.id,item);if(!old)requestAnimationFrame(()=>item.classList.add('is-shown'));
  }
- b.artText=m=>{try{if(m?.clear===true){items.clear();layer.replaceChildren();return;}if(!m||m.id==null)return;if(m.visible===true)show(m);else remove(m.id);}catch{}};
+ b.artText=m=>{try{if(typeof m?.menuOpen==='boolean'){document.body.classList.toggle('megulit-fullscreen-menu',m.menuOpen);return;}if(m?.clear===true){document.body.classList.remove('megulit-fullscreen-menu');items.clear();layer.replaceChildren();return;}if(!m||m.id==null)return;if(m.visible===true)show(m);else remove(m.id);}catch{}};
 })();

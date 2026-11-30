@@ -33,7 +33,12 @@ class GalNative {
     };
     this.preferences = this.read();this.state.hookProfile=this.preferences.hookProfile;
     this.hooks=new HookNative(layout,message=>this.hookEvent(message));/* Text architecture ②: setting textRenderer=compositor draws the game's text in a captured frame (core/compositor-host.cjs) */this.compositor=new(require('./compositor-host.cjs').CompositorHost)({root:require('node:path').dirname(layout.native||''),onEvent:m=>{if(m?.type==='compositorState'&&m.state==='gameClosed'){this.rebindProcess(true);return;}if(m?.type==='compositorConv'){this.hooks.send?.({type:'glyphConv',ok:m.ok===true});this.hooks.trace?.('conv source '+(m.ok?'confirmed':'rejected')+' by the compositor');return;}this.onEvent(m);}});/* overlay placement (2026-11-14): the reader draws the text at the sources' character boxes */this.placement=new(require('./overlay-placement.cjs').OverlayPlacement)({hidden:l=>{if(this.hooks){this.hooks.onHiddenChoices??=items=>this.placement?.hiddenChoices?.(items);this.hooks.placedHidden?.(l.text,l);}},replaced:()=>this.hooks?.originalReplaced?.()===true,blanking:()=>this.hooks?.glyphBlanking?.()===true,skipping:()=>this.hooks?.drawSkipping?.()===true,root:require('node:path').dirname(layout.native||''),trace:t=>this.hooks?.trace?.(t),send:m=>{/* names and choices are drawn by the overlay too: glyph-dots extra lines (blank + boxes) while placement is on */if(m.type==='textPlaceMode'&&!m.on)this.locateHost?.stop();if(m.type==='textPlaceMode')try{this.hooks.setGlyphExtras?.(m.on?{names:true}:{names:false,choices:[]});}catch{}if(m.type==='placeChoiceBoxes'){if(m.items.length)this.hooks.choiceBoxes?.(m);else if(!this.hooks.state.hookChoices?.scriptGroup)this.hooks.notify?.({hookChoices:null});return;}this.onEvent(m);}});/* GetGlyphOutline engines: their text position learned from glyph-dots' locating marks (core/glyph-locate-host.cjs) */{const {GlyphLocateHost}=require('./glyph-locate-host.cjs');let exePid=0,exe='';this.locateHost=new GlyphLocateHost({root:require('node:path').dirname(layout.native||''),hooks:this.hooks,frame:()=>this.rawFrame(),trace:t=>this.hooks.trace?.(t),exe:()=>{const pid=Number(this.state.gameProcessId)||0;if(pid!==exePid){exePid=pid;exe='';if(pid)require('./game-fonts.cjs').exePath(pid).then(p=>{if(exePid===pid)exe=String(p||'');}).catch(()=>{});}return exe;}});this.placement.locator=(t,n)=>this.locateHost.layout(t,n);}this.hooks.captureBurst=active=>this.visualEvent({hookSourcePreview:active});this.hooks.ownTextFn=()=>!!this.placement?.wanted(this.preferences);this.hooks.compositedFn=()=>!!this.compositor?.wanted(this.preferences);this.hooks.choiceReaderAllowed=()=>this.state.bound&&this.preferences?.choiceOverlay!==false&&!this.compositor?.cc;
-    this.hooks.locateMenu=(slot,text)=>this.send({type:'menuLocate',slot,text});
+    this.hooks.menuVisibility=open=>{
+      this.visualEvent({naninovelMenuOpen:open});
+      this.send({type:'menuVisibility',open});
+      this.onEvent({type:'artText',menuOpen:open});
+    };
+    this.hooks.locateMenu=(slot,text,column)=>this.send({type:'menuLocate',slot,text,column});
     this.hooks.locateChoices=(options,scriptGroup)=>{
       const identity=JSON.stringify(options);
       if(identity!==this.captureChoices){
@@ -250,9 +255,10 @@ class GalNative {
       boundary=key!==this.visualPage;
       this.visualPage=key;
     }
+    if(typeof m.naninovelMenuOpen==='boolean')flags.fullscreenMenu=m.naninovelMenuOpen;
     const paused=Object.values(flags).some(Boolean);
-    const skip=!!(flags.skip||flags.burst||flags.dialogScene);
-    const hiddenBox=!skip&&!!(flags.hookDialog||flags.dialogBox);
+    const skip=!!(flags.skip||flags.burst||(flags.dialogScene&&!flags.fullscreenMenu));
+    const hiddenBox=!skip&&!!(flags.hookDialog||flags.dialogBox||flags.fullscreenMenu);
     if(paused!==!!this.visualPaused||skip!==!!this.visualSkip||hiddenBox!==!!this.visualHiddenBox){
       this.visualHiddenBox=hiddenBox;
       this.visualSkip=skip;

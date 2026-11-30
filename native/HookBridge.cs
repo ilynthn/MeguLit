@@ -474,6 +474,25 @@ static bool DialogueLike(string text){return text!=null&&text.Length<=600&&Syste
   }
   return codes;
  }
+ // A tail call to TMP.SetText has no return address in the page method.
+ // Only install its managed-string read site for the matching GameAssembly build.
+ static string NaninovelAssemblyHash;
+ static void AddNaninovelParagraphLoads(HashSet<string> codes,Dictionary<string,object> profile){
+  object entries,hash;
+  if(profile==null||!profile.TryGetValue("naninovelParagraphLoads",out entries)||!(entries is System.Collections.IEnumerable)||
+     !profile.TryGetValue("naninovelAssemblySha256",out hash)||Pid==0)return;
+  if(NaninovelAssemblyHash==null){
+   using(var process=Process.GetProcessById((int)Pid))
+   using(var sha=System.Security.Cryptography.SHA256.Create())
+   using(var file=File.OpenRead(Path.Combine(Path.GetDirectoryName(process.MainModule.FileName),"GameAssembly.dll")))
+    NaninovelAssemblyHash=BitConverter.ToString(sha.ComputeHash(file)).Replace("-","").ToLowerInvariant();
+  }
+  if(!NaninovelAssemblyHash.Equals(hash))return;
+  foreach(object entry in (System.Collections.IEnumerable)entries){
+   string code=entry as string;
+   if(code!=null&&System.Text.RegularExpressions.Regex.IsMatch(code,@"\AHMF2@[A-F0-9]{1,8}:GameAssembly\.dll\z"))codes.Add(code);
+  }
+ }
  static bool NaninovelUiCode(string code){return code!=null&&(NaninovelUiCodes.Contains(code)||NaninovelUiRequested.Contains(code));}
  static bool NaninovelUiSelfTest(){
   const string hook="HMF2@Game:UI:Printer:SetBody:1:JIT:UNITY";
@@ -1672,7 +1691,9 @@ static void SyncNameSpan(){if(Pid==0)return;try{if(NameSpanMap==null){/* also wi
   if(d!=null&&d.TryGetValue("naninovelMenuSites",out av)&&av is System.Collections.IEnumerable)
    foreach(object item in (System.Collections.IEnumerable)av)if(item is string)sites.Add((string)item);
   NaninovelMenuSites=sites;
-  NaninovelUiCodes=ReadNaninovelUiCodes(d!=null&&d.TryGetValue("naninovelUi",out av)?av:null);
+  var uiCodes=ReadNaninovelUiCodes(d!=null&&d.TryGetValue("naninovelUi",out av)?av:null);
+  AddNaninovelParagraphLoads(uiCodes,d);
+  NaninovelUiCodes=uiCodes;
   InsertNaninovelUiHooks();
   SetGpuBodyRecheck(d!=null&&d.TryGetValue("gpuBodyRecheck",out av)&&av is bool&&(bool)av);
   SetNameBrackets(d!=null&&d.TryGetValue("nameBrackets",out av)?av as string:null);
@@ -1885,6 +1906,12 @@ static void AfterLineText(string s){if(!s.StartsWith("afterline text ",StringCom
   if(file.Success){Diagnostic("font probe "+file.Groups[1].Value+" font "+file.Groups[2].Value);return new{type="hookFontFile",kind=file.Groups[1].Value,path=file.Groups[2].Value};}
   return null;}
  static object EngineInfo(string s){
+    const string menuPrefix="ToMe_NANIUI ";
+    if(s!=null&&s.StartsWith(menuPrefix,StringComparison.Ordinal)){
+     string[] data=s.Substring(menuPrefix.Length).Split('\t');
+     if(data.Length==3)return new{type="hookNaninovelMenu",panel=data[0],component=data[1],visible=data[2]=="1"};
+     return null;
+    }
     const string choicePrefix="ToMe_NANICHOICE ";
     if(s!=null&&s.StartsWith(choicePrefix,StringComparison.Ordinal)){
      if(s.Length>500)return null;

@@ -22,34 +22,59 @@ function sources(profile){
    if(Array.isArray(sites))for(const rva of sites)if(typeof rva==='string'&&/^[a-f0-9]{1,8}$/.test(rva))callers.set(rva,slot);
   }
  }
- return {methods,callers};
+ const loads=new Map();
+ if(callers.size&&Array.isArray(table.paragraphSites))
+  for(const site of table.paragraphSites)callers.set(site,'paragraphs');
+ if(callers.size&&Array.isArray(table.paragraphLoads)&&/^[0-9a-f]{64}$/.test(table.assemblySha256))
+  for(const rva of table.paragraphLoads)if(/^[a-f0-9]{1,8}$/.test(rva))loads.set('HMF2@'+rva.toUpperCase()+':GameAssembly.dll','paragraphs');
+ return {methods,callers,loads};
 }
 function bridgeSettings(profile){
- const {methods,callers}=sources(profile),codes=[...methods.keys()];
+ const {methods,callers,loads}=sources(profile),codes=[...methods.keys()];
  if(callers.size)codes.push(tmp);
  const settings={};
  if(codes.length)settings.naninovelUi=codes;
  if(callers.size)settings.naninovelMenuSites=[...callers.keys()];
+ if(loads.size){
+  settings.naninovelParagraphLoads=[...loads.keys()];
+  settings.naninovelAssemblySha256=profile.draw.engineTable.assemblySha256;
+ }
  return settings;
 }
 
 function receive(hooks,m){
  if(hooks.windowState?.bound!==true||hooks.wanted===false||hooks.streamProbe||
     hooks.skipKey||typeof m.text!=='string'||m.text.length>4000)return;
- const {methods,callers}=sources(hooks.profile);
- const slot=m.code===tmp?callers.get(m.ctx):methods.get(m.code);
+ const {methods,callers,loads}=sources(hooks.profile);
+ const slot=m.code===tmp?callers.get(m.ctx):methods.get(m.code)||loads.get(m.code);
  if(!slot)return;
  const {cleanSource}=require('../../hook-native.cjs');
- const text=cleanSource(hooks.stripHookAnnotations(m.text),'',m.code).trim();
+ const text=cleanSource(hooks.stripHookAnnotations(m.text),'',':JIT:UNITY').trim();
  if(!/[ぁ-ヺ㐀-鿿]/u.test(text)||garbledSource(text,{controls:false}))return;
- if(slot!=='dialogue'){hooks.locateMenu(slot,text);return;}
+ if(slot!=='dialogue'){
+  const table=hooks.profile.draw.engineTable;
+  if(m.code===tmp&&table.leftColumnSites?.includes(m.ctx))hooks.locateMenu(slot,text,'left');
+  else if(loads.has(m.code)&&table.rightColumnLoads?.some(rva=>m.code==='HMF2@'+rva.toUpperCase()+':GameAssembly.dll'))hooks.locateMenu(slot,text,'right');
+  else hooks.locateMenu(slot,text);
+  return;
+ }
  hooks.trace('naninovel ui body chars='+text.length);
  hooks.emitSource(text,'naninovel-ui','naninovel-ui');
+}
+
+const frameworkMenus=new Set(['BacklogPanel','GameSettingsMenu','SaveLoadMenu','CGGalleryPanel','PauseUI','TitleMenu'].map(name=>'Naninovel.UI.'+name));
+function menuVisibility(hooks,open,m){
+ if(hooks.windowState?.bound!==true||hooks.profile?.source?.uiTextRoute!=='naninovel')return;
+ const table=hooks.profile.draw?.engineTable;
+ if(!frameworkMenus.has(m.component)&&!table?.fullScreenMenus?.some(name=>table.namespace+'.'+name===m.component))return;
+ const before=open.size>0;
+ if(m.visible)open.add(m.panel);else open.delete(m.panel);
+ if(before!==(open.size>0)){hooks.naninovelMenuOpen=open.size>0;hooks.menuVisibility(hooks.naninovelMenuOpen);}
 }
 
 module.exports={
  engine:'naninovel',
  parent:'unity',
  settings:{source:{uiTextRoute:'naninovel'}},
- bridgeSettings,receive,
+ bridgeSettings,receive,menuVisibility,
 };
