@@ -34,6 +34,7 @@ class HookControl{
  }
  beginStyleSync(manual=false,purpose='all',owner=''){
   const h=this.host;if(!h.styleSync||!h.state.bound){this.styleCalibration=false;h.styleSync?.status('waiting');return;}
+  let trackedSource='';
   /* 2026-11-21 (owner, test pack v5 ファタモルガーナの館): a game whose engine reports every character's box (KiriKiri page DLL,
      ファタ / 千恋＊万花) is placed from those boxes: calibration never gives way to measure the original, it follows the engine */
   {const cur=h.placement?.current,engineBoxes=!!(cur&&(!cur.fallback||cur.engine==='krkr')&&Array.isArray(cur.rects)&&cur.rects.length);
@@ -43,7 +44,11 @@ class HookControl{
    const profile=h.hooks?.profile;
    const blankDialogue=profile?.placement?.drawWhileBlanking===true && profile.page?.engineRows===false
     && !h.placement?.paged && !h.hooks.flowPage && !h.hooks.pageNvl?.();
-   if((engineBoxes||h.hooks?.drawsHidden===true)&&!(manual&&(readerPlaced||blankDialogue))){
+   const nativeRows=h.placement?.paged||h.hooks.flowPage||h.hooks.pageNvl?.()||profile?.page?.engineRows===true||
+    cur?.engine==='krkr'||h.hooks.pageMode?.engine==='krkr';
+   // ADV boxes tell us where to draw. They do not measure the reader's wrapping or typography.
+   if(manual&&engineBoxes&&!readerPlaced&&!nativeRows)trackedSource=String(cur.text||'').trim();
+   if((engineBoxes||h.hooks?.drawsHidden===true)&&!(manual&&(readerPlaced||blankDialogue||trackedSource))){
     if(this.styleCalibration && h.styleSync.calibrating)this.finishStyleSync(false,true);
     this.styleCalibration=false;
     this.styleCalibrationIdentity=String(h.state.gameProcessId||'')+'|'+String(h.state.gameStarted||'');
@@ -54,10 +59,15 @@ class HookControl{
   if (manual) h.placement?.endScriptRow?.();
   h.hooks.onGiveWayCapped=()=>this.giveWayCapped();
   this.styleCalibrationIdentity=String(h.state.gameProcessId||'')+'|'+String(h.state.gameStarted||'');clearTimeout(this.styleTimer);this.styleManual=manual;this.styleRetryLine=null;this.styleAwaitLive=false;this.styleCalibration=true;this.styleIdentity=String(h.state.gameProcessId||'')+'|'+String(h.state.gameStarted||'');this.styleRestore=['embed','euphoria474'].includes(this.plan)&&h.preferences.hookHide!==false;
-  h.styleSync.calibrating=true;h.styleSync.waitNext=this.styleRestore||h.hooks.drawsHidden===true;h.hooks.calibrating=true; // E246.1: embedding cleared the current line, so measure the next original line
+  const noNativeStream=h.state.processAttached===false||h.state.streamSelected===false;
+  // Try the current tracked ADV line first. A native write-back stream without boxes may need the next line.
+  h.styleSync.calibrating=true;h.styleSync.waitNext=!trackedSource&&(h.hooks.drawsHidden===true||this.styleRestore&&!noNativeStream);h.hooks.calibrating=true;
    // A button press can wait for the player to advance. Keep its bounded deadline independent of the startup baseline.
    h.hooks.manualStyleWindow=manual?(h.styleSync.waitNext?MANUAL_ADVANCE_MS:MANUAL_SAMPLE_MS):0;
-   h.hooks.preflight=true;h.hooks.configure?.(h.preferences,h.state);h.onEvent?.({gameStylePreview:false});h.styleSync.automatic=!manual;h.styleSync.owner=owner;if(!h.styleSync.source){const source=h.state.hookSource||h.hooks.lastSource;if(source?.trim()){h.styleSync.source=source;h.styleSync.sourceRead=h.state.hookSourceRead===true;}}h.styleSync.status('revealing');
+   h.hooks.preflight=true;h.hooks.configure?.(h.preferences,h.state);h.onEvent?.({gameStylePreview:false});h.styleSync.automatic=!manual;h.styleSync.owner=owner;
+   const source=trackedSource||h.styleSync.source||h.state.hookSource||h.hooks.lastSource;
+   if(source?.trim()&&source!==h.styleSync.source){h.styleSync.source=source;h.styleSync.sourceRead=h.state.hookSourceRead===true;}
+   h.styleSync.status('revealing');
   h.styleSync.begin?.(purpose);h.styleSync.request(true);
   // A visible current sentence completes calibration; a bounded deadline restores normal reading on failure.
   /* 2026-11-19 (user, 素晴らしき日々 a new work, 自动校准 on: no position came): the automatic calibration began on the first line,

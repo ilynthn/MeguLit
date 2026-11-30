@@ -12,7 +12,8 @@ const gal = read('web/reader/modules/gal.js'), sync = read('web/reader/modules/g
 assert.match(gal, /const anchoredNow = \(\) => typeof bridge\.textPlaceAnchorActive === 'function'/, 'the settings page asks text-place for the mode');
 assert.match(gal, /bridge\.galAnchorOffsetReset = [^\n]*applyGalPreferences\(\{ anchorDX: 0, anchorDY: 0 \}, \{ preview: true \}/, 'a calibration can reset the offset');
 assert.match(sync, /galAnchorOffsetReset\?\.\(\);send\(\{type:'hookReselect'/, '校准当前句 resets the offset');
-assert.match(sync, /positionButton\.onclick=\(\)=>\{rememberItem\('position'\);window\.__megulitChinese\?\.galAnchorOffsetReset\?\.\(\);resync\('position'\)/, '仅校准位置 keeps its undo state and resets the offset');
+assert.match(sync, /positionButton\.onclick=\(\)=>resync\('position'\)/, '仅校准位置 starts a position-only calibration');
+assert.match(sync, /rememberItem\(part\);if\(part==='position'\)b\.galAnchorOffsetReset\?\.\(\)/, 'position calibration keeps its undo state and resets the offset');
 let chromium;
 try { ({ chromium } = require(process.env.MEGULIT_PLAYWRIGHT || 'H:/MeguLit-Work/pw/node_modules/playwright-core')); } catch { console.log('ok anchor offset slider (source only, no playwright-core)'); process.exit(0); }
 const code = fs.readFileSync(process.env.MEGULIT_TEXT_PLACE || path.join(__dirname, '..', 'web', 'reader', 'modules', 'text-place.js'), 'utf8');

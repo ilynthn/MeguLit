@@ -9,7 +9,8 @@
   zh:{saved:'使用已保存设置 · {time}',preview:'正在预览设置 · 尚未保存',unsaved:'尚未保存作品设置',unbound:'绑定游戏后可按作品保存校准设置',firstRunTitle:'「{game}」新游戏提示',firstRunCount:'本作第 {n}/5 次启动时显示 · 可在设置「阅读记录」里关闭',
    firstRun:'请先从标题画面开一个新存档（Start / New Game），随意推进几句对话，让 MeguLit 自动捕捉文本并同步内嵌。捕捉结果会自动保存到这部作品的设置里，以后启动就不用再这样做了，直接读档也能自动内嵌',gotIt:'知道了',unknown:'当前作品',cancel:'取消修改目前的新设置',
    save:'保存本作品设置',saving:'正在保存…',failed:'保存失败，新设置仍在预览，可重试',history:'历史设置记录（最近 7 次保存）',empty:'还没有保存记录',current:'当前已保存',restore:'预览此记录',historyPreview:'已载入历史设置供预览，确认后保存；取消可恢复载入前的设置',
-   automatic:'新作品自动校准，已有作品自动载入保存设置',sync:'校准当前句',textSync:'仅校准文字',positionSync:'仅校准位置',waiting:'等待游戏正文',waitingSource:'尚未收到正文，下一句到达后自动校准',revealing:'正在准备原文，若本句已被隐藏，请推进一句',
+   automatic:'新作品自动校准，已有作品自动载入保存设置',sync:'校准当前句',textSync:'仅校准文字',positionSync:'仅校准位置',waiting:'等待游戏正文',waitingSource:'尚未读到正文，先推进一句；仍无正文时可重新选取文本流，或手动调整',revealing:'正在准备原文，若本句已被隐藏，请推进一句',
+   notBound:'请先在本页绑定游戏窗口，再点校准',targetChanged:'游戏窗口已变化，请确认当前窗口后再点校准',saveThenCalibrate:'正在保存设置，请在保存结束后校准',alignAgain:'正在对齐文字位置… 可再次点击「校准当前句」重测',saveNoProfile:'仍可预览校准。请重新绑定游戏窗口后再保存作品设置',nativeLayout:'此处由引擎逐字排版，继续跟随原文位置；可手动调整文字样式',
    measuring:'正在测量当前句…',sampling:'正在整理测量结果…',advance:'请在游戏里推进一句：内嵌时当前这句原文已被清空，会用下一句原文来测量',waitingOriginal:'本次未匹配，正在重试当前句',unmatched:'游戏画面上没找到这句日文原文（原文还被隐藏着，或不在扫描范围内），已恢复阅读；可推进一句再校准，或直接手动调整',
    timeout:'测量超时，已恢复阅读，可重试',unavailable:'校准组件不可用，仍可手动调整并保存',autoGaveUp:'自动校准未完成，可手动校准或直接调整',retrying:'本次校准未完成，已恢复阅读，可手动调整或重试',measured:'测量结果已预览，尚未保存',applied:'校准结果已应用',cancelled:'已恢复修改前的设置',aligning:'正在对齐文字位置…',
    positionReady:'已按当前句调整固定位置',noSource:'本作品尚无引擎坐标，仍可校准固定位置或拖动文本框',needMap:'本作品坐标已收到，校准后会自动跟随',following:'正在跟随本作品的引擎坐标',ready:'本作品的坐标映射已校准',hint:'当前句可测时直接校准字号、字距、行距、颜色和位置；纵向两色渐变为估测，字体可选游戏文件或系统字体',
@@ -20,7 +21,8 @@
    gotIt:'Got it',unknown:'this game',cancel:'Discard the current changes',save:'Save settings for this game',saving:'Saving…',failed:'Save failed; the new settings remain a preview. Retry',
    history:'Saved history (last 7 saves)',empty:'No saved history yet',current:'Current saved settings',restore:'Preview this version',historyPreview:'Previewing a saved version. Save to keep it or discard to restore the previous settings',
    automatic:'Calibrate new games automatically; restore saved settings for known games',sync:'Calibrate current line',textSync:'Text only',positionSync:'Position only',
-   waiting:'Waiting for game dialogue',waitingSource:'No dialogue received yet; calibration starts with the next line',revealing:'Preparing original text; advance once if this line was already hidden',
+   waiting:'Waiting for game dialogue',waitingSource:'No dialogue captured yet. Advance one line. If it is still missing, re-pick the text stream or adjust manually',revealing:'Preparing original text; advance once if this line was already hidden',
+   notBound:'Bind the game window on this page first, then calibrate',targetChanged:'The game window changed. Check the current window and retry',saveThenCalibrate:'Settings are being saved. Calibrate once saving finishes',alignAgain:'Aligning text position… Select “Calibrate current line” again to restart',saveNoProfile:'Calibration can still be previewed. Rebind the game window before saving settings',nativeLayout:'This scene uses per-character engine placement. You can still adjust the text style manually',
    measuring:'Measuring the current line…',sampling:'Preparing measurement…',advance:'Advance one line in the game: embedding has cleared the current line, so the next original line is measured',
    waitingOriginal:'No match yet; retrying the current line',unmatched:'The Japanese original of this line was not found on the game screen (still hidden, or outside the scan area); reader restored. Try the next line or adjust by hand',timeout:'Measurement timed out; reader restored. Retry',
    unavailable:'Calibration helper unavailable; manual adjustment and saving still work',autoGaveUp:'Automatic calibration did not finish; calibrate by hand or adjust directly',retrying:'Calibration incomplete; reader restored. Retry or adjust manually',
@@ -35,7 +37,8 @@
    firstRun:'まずタイトル画面から新しいセーブ（Start / New Game）を始めて、会話を何行か進めてください。MeguLit がテキストを自動で取得して埋め込みを合わせます。結果はこの作品の設定に自動で保存されるので、次回からはセーブをロードするだけで自動的に埋め込まれます',gotIt:'わかった',
    unknown:'この作品',cancel:'現在の変更を取り消す',save:'この作品の設定を保存',saving:'保存中…',failed:'保存に失敗しました。プレビューは保持しています。再試行できます',history:'設定履歴（最近7回の保存）',empty:'保存履歴はありません',current:'現在の保存設定',
    restore:'この設定をプレビュー',historyPreview:'履歴をプレビュー中です。保存で適用し、取り消すと元に戻ります',automatic:'新しい作品は自動調整し、登録済み作品は保存設定を復元',sync:'現在の文を調整',textSync:'文字のみ',positionSync:'位置のみ',
-   waiting:'ゲーム本文を待機中',waitingSource:'本文は未受信です。次の文から自動調整します',revealing:'原文を準備中です。既に非表示の文なら一度進めてください',measuring:'現在の文を測定中…',sampling:'測定結果を整理中…',advance:'ゲームを 1 文進めてください。埋め込み中は今の文の原文が消えているため、次の文で測定します',
+   waiting:'ゲーム本文を待機中',waitingSource:'本文を取得できていません。ゲームを一文進めてください。それでも表示されない場合は、テキストストリームを選び直すか、手動で調整してください',revealing:'原文を準備中です。既に非表示の文なら一度進めてください',measuring:'現在の文を測定中…',sampling:'測定結果を整理中…',advance:'ゲームを 1 文進めてください。埋め込み中は今の文の原文が消えているため、次の文で測定します',
+   notBound:'このページでゲームウィンドウを紐付けてから調整してください',targetChanged:'ゲームウィンドウが変わりました。現在のウィンドウを確認して再試行してください',saveThenCalibrate:'設定を保存しています。保存後に調整してください',alignAgain:'文字位置を調整中…「現在の文を調整」をもう一度押すとやり直せます',saveNoProfile:'調整結果はプレビューできます。保存するにはゲームウィンドウを紐付け直してください',nativeLayout:'この場面はエンジンが文字ごとに配置します。文字の外観は手動で調整できます',
    waitingOriginal:'まだ一致しません。同じ文を再試行中',unmatched:'ゲーム画面にこの文の原文が見つかりませんでした（原文が非表示のまま、または走査範囲外）。表示を復元しました。次の文で再試行するか手動で調整できます',timeout:'測定がタイムアウトしました。表示は復元済みです',unavailable:'調整コンポーネントが利用できません。手動調整と保存は可能です',
    autoGaveUp:'自動調整は完了しませんでした。手動で調整するか、直接動かしてください',retrying:'調整は未完了です。表示を復元しました。再試行か手動調整を行えます',measured:'測定結果をプレビュー中・未保存',applied:'調整結果を適用しました',cancelled:'変更前の設定に戻しました',aligning:'文字位置を調整中…',positionReady:'現在の文から固定位置を調整しました',
    noSource:'この作品のエンジン座標は未対応です。固定位置の調整やドラッグは可能です',needMap:'この作品の座標を受信しました。調整すると自動で追従します',following:'この作品のエンジン座標に追従中',ready:'この作品の座標を調整済みです',hint:'表示中の文からサイズ・字間・行間・色・位置を調整します。縦2色のグラデーションは推定です。ゲームまたはシステムフォントを選択できます',
@@ -49,6 +52,7 @@
   minute:'2-digit',second:'2-digit',hour12:false}).format(at):'';
  const clamp=(v,a,z)=>Math.max(a,Math.min(z,v));
  let gameIdentity='',last={gameStyleState:'waiting'},message='',saving=null,saveSerial=0,aligning=false,correctionTimer=0,measurementSerial=0,repainting=false;
+ let measurementOwner='',manualRequests=0;
  let itemUndo=null;
  function storedUndo(key,at){
   try{const record=JSON.parse(localStorage.getItem('megulit-calibration-undo:'+key));
@@ -71,6 +75,7 @@
  function values(){const p=pick(b.galPreferences());const tp=window.__megulitTextPosition;if(tp?.state?.().following){p.x=session.base.prefs.x;p.y=session.base.prefs.y;/* a width the follow fitted to the window is not a setting either */const fw=tp.followState?.().setWidth;if(fw!=null&&p.width===fw&&Number.isFinite(Number(session.base.prefs.width)))p.width=session.base.prefs.width;}return p;
   }
  const dirty=()=>session.dirty(values(),getMap());
+ const bound=()=>document.body.classList.contains('megulit-gal-bound');
  const apply=(prefs,map,preview=true)=>{if(map!==undefined)window.__megulitTextPosition?.setMap?.(map);return b.applyGalPreferences(tools.followFont?tools.followFont(pick(prefs)):pick(prefs),{preview,persist:!preview});
   };
  const isBusy=()=>['revealing','measuring','sampling','waitingOriginal','waitingSource'].includes(last.gameStyleState);
@@ -123,12 +128,13 @@
  /* the one way a measured first ink (client device px: inkLeft/inkTop, client width/height) lands on the reader: box x/y, or the
     game's anchored offset while the line sits on engine places; resolves true once our first ink is within 2 px */
  b.alignToGameInk=target=>new Promise(done=>runCorrection(target,done));
- function stopMeasurement(){measurementSerial++;clearTimeout(correctionTimer);clearInterval(correctionTimer);aligning=false;document.body.classList.remove('megulit-style-probing');
-  send({type:'gameStyleCancel',key:session.key,owner});}
+ function stopMeasurement(notify=true){measurementSerial++;measurementOwner='';clearTimeout(correctionTimer);clearInterval(correctionTimer);aligning=false;document.body.classList.remove('megulit-style-probing');
+  window.__megulitTextPosition?.cancelCalibration?.();
+  if(notify)send({type:'gameStyleCancel',key:session.key,owner});}
  b.gameProfileKey=()=>session.key;
  b.gameStyleCommitReady=()=>!saving&&!aligning;
  function save(prefs=b.galPreferences(),savePrompt=false){
-  if(!session.key||saving||aligning){message=!session.key?t('unbound'):t('aligning');paint();return false;}
+  if(!session.key||saving||aligning){message=!session.key?t(bound()?'saveNoProfile':'unbound'):t('aligning');paint();return false;}
   const id=owner+':'+(++saveSerial),snapshot=pick(prefs),map=getMap();saving={id,prefs:snapshot,map,key:session.key};
   send({type:'gameStyleConfirm',key:session.key,part:'all',prefs:snapshot,map,saveId:id,...(savePrompt?{workKey:b.workPromptKey,translationPrompt:prefs.translationPrompt}:{
    })});paint();return true;
@@ -156,13 +162,17 @@
  function restore(id){if(saving)return;const version=session.select(id);if(!version)return;itemUndo=null;stopMeasurement();apply(version.prefs,version.map);message=t('historyPreview');
   last={...last,gameStyleState:'measured'};paint();}
  function resync(part='all'){
-  if(!session.key){message=t('unbound');paint();return;}
+  if(!bound()||saving){paint();return;}
+  if(part==='all'){itemUndo=null;b.galAnchorOffsetReset?.();send({type:'hookReselect',onlyIfBad:true});}
+  else{rememberItem(part);if(part==='position')b.galAnchorOffsetReset?.();}
   /* The visible-client capture reads the screen: an overlay hint over the game was measured as its text and moved the box to the top (user, 2026-11-08). Close it before measuring. */document.querySelector('.megulit-first-run')?.remove();
-  stopMeasurement();window.__megulitTextPosition?.startCalibration?.();message='';last={...last,gameStyleState:'revealing'};send({type:'gameStyleSync',key:session.key,
-   part,owner});paint();
+  stopMeasurement(false);measurementOwner=owner+':'+(++manualRequests);
+  if(part!=='text')window.__megulitTextPosition?.startCalibration?.();
+  message='';last={...last,gameStyleState:'revealing'};send({type:'gameStyleSync',key:session.key,
+   part,owner:measurementOwner});paint();
  }
  function receivedMeasurement(m){
-  if(m.gameStyleOwner&&m.gameStyleOwner!==owner)return;
+  if((m.gameStyleOwner||'')!==measurementOwner)return;
   if(!m.gameStyleOwner&&!document.body.classList.contains('megulit-ui-translation'))return;
   const r=m.gameStyle,out=convert(r);if(!out)return;/* Issue 119: automatic calibration keeps a size the user set by hand; a sync the user starts measures it again */if(m.gameStyleAutomatic===true&&b.galPreferences().sizeSource==='user'){
    for(const k of ['japaneseSize','translationSize','japaneseSpacingPx'])delete out[k];}else if(m.gameStyleAutomatic!==true)out.sizeSource='';
@@ -199,7 +209,7 @@
   if(m.gameStyleState==='profile'&&m.gameStyleIdentity)window.dispatchEvent(new CustomEvent('megulit-game-launch',{detail:{identity:String(m.gameStyleIdentity),key:m.gameStyleKey||''}}));
   if(m.gameStyleState==='profile'){
    const changed=(m.gameStyleKey||'')!==session.key||!!m.gameStyleIdentity&&m.gameStyleIdentity!==gameIdentity;
-   if(changed||!dirty()&&!saving){if(changed){itemUndo=storedUndo(m.gameStyleKey,m.gameStyleSavedAt);measurementSerial++;clearInterval(correctionTimer);saving=null;aligning=false;gameIdentity=m.gameStyleIdentity||'';
+   if(changed||!dirty()&&!saving){if(changed){itemUndo=storedUndo(m.gameStyleKey,m.gameStyleSavedAt);measurementSerial++;measurementOwner='';clearInterval(correctionTimer);saving=null;aligning=false;gameIdentity=m.gameStyleIdentity||'';
     window.__megulitTextPosition?.resetSession?.(gameIdentity);}
     const p={...pick(b.galPreferences()),...(tools.followFont?tools.followFont(m.gameStyleEffectivePrefs):m.gameStyleEffectivePrefs)};session.load(m.gameStyleKey,m.gameStyleGameName,p,m.gameStylePositionMap,m.gameStyleSavedAt||Math.max(m.gameStyleTextSavedAt||0,
      m.gameStylePositionSavedAt||0),m.gameStyleHistory||[]);apply(p,m.gameStylePositionMap||null,false);message='';}
@@ -210,13 +220,14 @@
    session.saved(m.gameStyleKey||session.key,prefs,map,m.gameStyleSavedAt,m.gameStyleHistory||[]);saving=null;apply(prefs,map,false);message='';
   }else if(m.gameStyleState==='saveFailed'){if(saving&&m.gameStyleSaveId&&m.gameStyleSaveId!==saving.id)return;saving=null;message=t('failed');}
   else if(m.gameStyleState==='measured'&&m.gameStyle)receivedMeasurement(m);
-  else if(['following','timeout','unmatched','unavailable','cancelled','autoGaveUp'].includes(m.gameStyleState))window.__megulitTextPosition?.cancelCalibration?.();
+  else if(['following','timeout','unmatched','unavailable','cancelled','autoGaveUp','notBound','targetChanged'].includes(m.gameStyleState))window.__megulitTextPosition?.cancelCalibration?.();
   else if(m.gameStyleState==='positionMap'&&!dirty())window.__megulitTextPosition?.setMap?.(m.gameStylePositionMap);
   last={...last,...m};paint();
  };
- const oldStatus=b.galStatus;b.galStatus=m=>{oldStatus?.(m);if(typeof m.gameStylePreview==='boolean')document.body.classList.toggle('megulit-style-probing',m.gameStylePreview);if(typeof m.gameStyleReveal==='boolean')document.body.classList.toggle('megulit-original-shown',m.gameStyleReveal);
+ const oldStatus=b.galStatus;b.galStatus=m=>{const wasBound=bound();oldStatus?.(m);if(typeof m.gameStylePreview==='boolean')document.body.classList.toggle('megulit-style-probing',m.gameStylePreview);if(typeof m.gameStyleReveal==='boolean')document.body.classList.toggle('megulit-original-shown',m.gameStyleReveal);
+  if(wasBound!==bound())paint();
   if('hookReselectState' in m)paintStreamProbe();
-  if(m.type==='gameClosed'){measurementSerial++;clearInterval(correctionTimer);aligning=false;document.body.classList.remove('megulit-style-probing');}};
+  if(m.type==='gameClosed'){stopMeasurement(false);paint();}};
  function paintStreamProbe(){
   const value=b.hookReselectText?.()||'';
   for(const state of document.querySelectorAll('[data-calibrate-stream-status]')){
@@ -267,13 +278,11 @@
    const submit=dialog.querySelector('footer button[type=submit]');if(submit){submit.disabled=!!saving||aligning;submit.dataset.noI18n='';const label=saving?t('saving'):t('save');
     if(submit.textContent!==label)submit.textContent=label;}
    const box=dialog.querySelector('.megulit-game-style-sync');if(box){
-    const sync=box.querySelector('[data-game-style-sync]');if(sync){sync.dataset.noI18n='';sync.textContent=t('sync');sync.disabled=!!saving||aligning;sync.onclick=()=>{
-     /* 2026-11-21 (owner: after 文本框上边距 moved the text, 校准当前句 did not bring it back): calibrating puts the line back on the game's own place (offset 0) */
-     itemUndo=null;window.__megulitChinese?.galAnchorOffsetReset?.();send({type:'hookReselect',onlyIfBad:true});resync('all');};}
+    const sync=box.querySelector('[data-game-style-sync]');if(sync){sync.dataset.noI18n='';sync.textContent=t('sync');sync.disabled=!!saving;sync.onclick=()=>resync();}
     let textButton=box.querySelector('[data-calibrate-text]');if(!textButton){textButton=document.createElement('button');textButton.type='button';textButton.dataset.calibrateText='';
-     textButton.dataset.noI18n='';textButton.onclick=()=>{rememberItem('text');resync('text');};box.append(textButton);}textButton.textContent=t('textSync');textButton.disabled=!!saving||aligning;
+     textButton.dataset.noI18n='';textButton.onclick=()=>resync('text');box.append(textButton);}textButton.textContent=t('textSync');textButton.disabled=!!saving;
     const positionButton=dialog.querySelector('[data-gal-position-sync]');if(positionButton){positionButton.dataset.noI18n='';positionButton.textContent=t('positionSync');
-     positionButton.disabled=!!saving||aligning;positionButton.onclick=()=>{rememberItem('position');window.__megulitChinese?.galAnchorOffsetReset?.();resync('position');};if(positionButton.parentElement!==box)box.append(positionButton);}
+     positionButton.disabled=!!saving;positionButton.onclick=()=>resync('position');if(positionButton.parentElement!==box)box.append(positionButton);}
     let translation=box.querySelector('[data-calibrate-translation]');
     if(!translation){translation=document.createElement('button');translation.type='button';translation.dataset.calibrateTranslation='';
      translation.onclick=()=>{const gap=b.calibratedTranslationGap?.();if(!Number.isFinite(gap)){message=t('waitingSource');paint();return;}
@@ -297,7 +306,9 @@
      ja:'全画面ページ：ゲーム自身のレイアウトに合わせます。位置の校正は不要です。'})[lang]||'整页游戏：按游戏自己的版面逐行对齐，不用校准位置'):(({en:'Full-screen page: calibrate on the first line of a page.',ja:'全画面ページ：ページの最初の行で校正してください。'})[lang]||'整页游戏：请在一页的第一句时校准');
      }
     let state=box.querySelector('[data-game-style-state]');if(!state){state=document.createElement('small');state.dataset.gameStyleState='';box.append(state);}state.dataset.noI18n='';
-     state.setAttribute('role','status');const info=aligning?t('aligning'):message||t(last.gameStyleState==='profile'||last.gameStyleState==='saved'?'hint':last.gameStyleState);
+     const styleState=last.gameStyleState;
+     const notice=styleState==='following'?'nativeLayout':styleState==='profile'||styleState==='saved'?'hint':styleState;
+     state.setAttribute('role','status');const info=saving?t('saveThenCalibrate'):!bound()?t('notBound'):aligning?t('alignAgain'):message||t(notice);
      if(state.textContent!==info)state.textContent=info;
     state.dataset.error=String(['saveFailed','unmatched','timeout','unavailable','retrying','autoGaveUp'].includes(last.gameStyleState));state.title=last.gameStyleReason||'';
    }

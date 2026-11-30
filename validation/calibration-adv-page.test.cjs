@@ -95,6 +95,61 @@ test('manosaba sequence 8: a baseline OCR result after the two-second cap cannot
  assert.equal(r.events.length,events);assert.notEqual(r.control.stage,'switching');
  assert.notEqual(r.control.baseline,true);assert.equal(r.control.baselineMisses||0,0);
 });
+test('the visible opening narration calibrates the current frame before stream selection and without engine coordinates',async t=>{
+ const r=calibration(t),gal=r.control.host,reader={active:()=>true,gal:{...gal,controller:r.control}};
+ const opening='繰り返される日常に絶望し、\n漆黒の闇がエマを包む。';
+ Object.assign(gal.state,{processAttached:false,streamSelected:false});
+ r.style.observe(opening);
+ await Reader.prototype.message.call(reader,{type:'gameStyleSync',key:'',part:'all',owner:'reader'});
+ t.mock.timers.tick(500);
+ const capture=r.style.pending;
+ assert.equal(capture?.request.source,opening,'do not wait for another line because an embed route was configured');
+ r.child.stdout.write(JSON.stringify({id:capture.id,result:{valid:true,width:1280,height:720,inkLeft:120,inkTop:480,style:{x:9.375,y:66.67,width:48,japaneseSize:30,textColor:'#ffffff'}}})+'\n');
+ const measured=r.events.find(m=>m.gameStyleState==='measured');
+ assert.equal(measured?.gameStyle.inkLeft,120);
+ assert.equal(measured?.gameStyleKey,null,'an identified work key is only needed for persistence');
+});
+test('manual calibration explains missing dialogue and waits for text instead of a supposedly hidden line',async t=>{
+ const r=calibration(t),gal=r.control.host,reader={active:()=>true,gal:{...gal,controller:r.control}};
+ Object.assign(gal.state,{processAttached:true,streamSelected:true,hookSource:null});
+ r.style.source='';r.h.lastSource='';
+ await Reader.prototype.message.call(reader,{type:'gameStyleSync',key:'',part:'all',owner:'reader'});
+ assert.equal(r.events.filter(m=>m.gameStyleState).at(-1).gameStyleState,'waitingSource');
+});
+const trackedLines=[
+ ['renpy','オス筋肉、どうしてこんな体に馴染む名前なんだ…'],
+ ['unity','繰り返される日常に絶望し、漆黒の闇がエマを包む。'],
+];
+for(const [engine,text] of trackedLines)test(engine+' tracked ADV keeps automatic following but manual calibration measures the displayed line',async t=>{
+ const r=calibration(t),gal=r.control.host,reader={active:()=>true,gal:{...gal,controller:r.control}};
+ Object.assign(gal.state,{processAttached:true,streamSelected:true,hookSource:null});
+ r.style.source=engine==='renpy'?B:'';r.h.lastSource='';
+ gal.placement.current={id:engine+':7',engine,text,rects:[...text].map((_,i)=>[155+i*42,712,42,52]),client:[1739,978]};
+ r.control.beginStyleSync(false,'all');
+ assert.equal(r.events.filter(m=>m.gameStyleState).at(-1).gameStyleState,'following');
+ await Reader.prototype.message.call(reader,{type:'gameStyleSync',key:'',part:'all',owner:'reader'});
+ t.mock.timers.tick(500);
+ const capture=r.style.pending;
+ assert.equal(capture?.request.source,text,'manual calibration sends the already tracked line to the probe');
+ r.child.stdout.write(JSON.stringify({id:capture.id,result:{valid:true,width:1739,height:978,inkLeft:155,inkTop:712,wrapWidth:48,lineStep:68,style:{x:8.9,y:72.8,width:48,japaneseSize:39,textColor:'#ffffff'}}})+'\n');
+ const measured=r.events.find(m=>m.gameStyleState==='measured');
+ assert.deepEqual([measured?.gameStyle.wrapWidth,measured?.gameStyle.lineStep,measured?.gameStyle.style.japaneseSize],[48,68,39]);
+ assert.equal(measured.gameStyleAutomatic,false);
+ assert.equal(r.h.enabled,true,'hiding is restored after the manual preview');
+});
+test('restarting manual calibration retires the previous pixel capture',t=>{
+ const r=calibration(t);
+ r.control.beginStyleSync(true,'all','old');
+ r.style.observe(C);t.mock.timers.tick(500);
+ const old=r.style.pending;
+ assert.ok(old?.sent);
+ r.control.beginStyleSync(true,'all','new');
+ r.style.observe(D);t.mock.timers.tick(1200);
+ assert.equal(r.style.pending?.request.source,D,'the current line starts measuring even while the old request has not replied');
+ r.child.stdout.write(JSON.stringify({id:old.id,result:{valid:true,width:1280,height:720,style:{x:20,y:80,width:40,textColor:'#ffffff'}}})+'\n');
+ assert.equal(r.events.some(m=>m.gameStyleState==='measured'),false);
+ assert.equal(r.style.pending?.request.source,D);
+});
 test('current engine boxes discovered during a probe retire its pending capture before following',t=>{
  const r=calibration(t);r.control.beginStyleSync(true,'all');r.style.observe(C);r.control.source(C);t.mock.timers.tick(500);
  const old=r.style.pending;assert.ok(old);
