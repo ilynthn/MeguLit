@@ -24,12 +24,12 @@ test('the game page opens the first platform with reviews in the order 批評空
   const {bindReception,receptionHTML}=await import('data:text/javascript;base64,${reception}');
   const all=['bangumi','twodfan','egs','vndb','steam'];
   let n=0;
-  async function opened(available){
+  async function opened(available,empty=[]){
    const id='g'+(++n);
    const loaded=[];
    const api=async(action,request)=>{
     if(action==='game_reviews_summary')return {platforms:all.map(key=>({key,name:key,available:available.includes(key)}))};
-    if(action==='game_reviews'){loaded.push(request.platform);return {available:true,items:[{id:'r',text:'Review from '+request.platform}],page:1,pages:1,total:1};}
+    if(action==='game_reviews'){loaded.push(request.platform);if(empty.includes(request.platform))return {available:true,items:[],page:1,pages:0,total:0};return {available:true,items:[{id:'r',text:'Review from '+request.platform}],page:1,pages:1,total:1};}
     return {};
    };
    document.body.innerHTML=receptionHTML({},'zh',String,id);
@@ -41,6 +41,7 @@ test('the game page opens the first platform with reviews in the order 批評空
   return {
    all:await opened(['bangumi','twodfan','egs','vndb','steam']),
    noEgs:await opened(['bangumi','twodfan','vndb','steam']),
+   egsNoText:await opened(['bangumi','twodfan','egs','vndb','steam'],['egs']),
    onlyChinese:await opened(['bangumi','twodfan']),
    onlyBangumi:await opened(['bangumi']),
    none:await opened([]),
@@ -51,6 +52,9 @@ test('the game page opens the first platform with reviews in the order 批評空
  assert.equal(result.all.open,'egs');
  assert.match(result.all.shown,/Review from egs/);
  assert.deepEqual(result.noEgs.loaded,['vndb'],'without 批評空間, VNDB opens');
+ assert.deepEqual(result.egsNoText.loaded,['egs','vndb'],'批評空間 listed with a score but no written reviews falls back to VNDB');
+ assert.equal(result.egsNoText.open,'vndb');
+ assert.match(result.egsNoText.shown,/Review from vndb/);
  assert.deepEqual(result.onlyChinese.loaded,['twodfan'],'2DFan before Bangumi');
  assert.deepEqual(result.onlyBangumi.loaded,['bangumi']);
  assert.deepEqual(result.none.loaded,[],'nothing opens when no platform has reviews');

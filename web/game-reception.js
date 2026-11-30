@@ -115,7 +115,10 @@ export function bindReception(target,{api,id,locale,esc,value,openFirst=''}){
   }}catch(error){if(!current())return;state.translateError=String(error?.message||error);}
   state.busy=false;if(section())refreshList();};
  const load=async(page,scroll=true)=>{const ticket=state.ticket=(state.ticket||0)+1;state.translate=state.auto;state.loading=true;state.error='';render();try{const data=await api('game_reviews',
-  {id,platform:state.open,page,size:state.size,lang:state.open==='steam'?state.steamLang||'all':'all'});if(ticket!==state.ticket)return;state.data=data;state.page=data.page;
+  {id,platform:state.open,page,size:state.size,lang:state.open==='steam'?state.steamLang||'all':'all'});if(ticket!==state.ticket)return;
+  /* an automatic pick whose list comes back empty (批評空間 can list a game with a score but no written reviews) moves on to the next platform */
+  if(state.autoKey&&state.autoKey===state.open&&page===1&&!data?.items?.length){(state.autoEmpty||=new Set()).add(state.autoKey);state.autoKey='';state.autoOpened=false;state.open='';state.data=null;state.loading=false;if(!autoOpen())render();return;}
+  state.autoKey='';state.data=data;state.page=data.page;
   }catch(error){if(ticket!==state.ticket)return;state.page=page;state.error=String(error?.message||error);}state.loading=false;if(!section())return;render();if(scroll)section()?.querySelector('.review-toolbar')?.scrollIntoView({
   block:'nearest',behavior:'smooth'});translatePage();};
  const wire=root=>{
@@ -174,8 +177,8 @@ export function bindReception(target,{api,id,locale,esc,value,openFirst=''}){
  const root=section();if(value?.platforms)render();else if(root)wire(root);
  /* openFirst: one platform or a preference order (game page: 批評空間 → VNDB → Steam → 2DFan → Bangumi). The first one with
     reviews opens; an earlier one still loading is waited for so a later one does not jump ahead. */
- const autoOpen=()=>{if(!openFirst||state.autoOpened||!state.summary)return;for(const key of [].concat(openFirst)){const p=state.summary.find(p=>p.key===key);if(p?.pending)break;
-  if(p?.available){state.autoOpened=true;if(!state.open){state.open=key;load(1,false);}break;}}};
+ const autoOpen=()=>{if(!openFirst||state.autoOpened||!state.summary)return false;for(const key of [].concat(openFirst)){const p=state.summary.find(p=>p.key===key);if(p?.pending)break;
+  if(p?.available&&!state.autoEmpty?.has(key)){state.autoOpened=true;if(!state.open){state.open=key;state.autoKey=key;load(1,false);return true;}break;}}return false;};
  autoOpen();
  if(reviewEngine===null){reviewEngine='';api('settings_get').then(settings=>{reviewEngine=settings?.values?.translation?.reviewEngine||'machine';const select=section()?.querySelector('[data-review-engine]');
   if(select&&select.value!==reviewEngine){select.value=reviewEngine;select.dispatchEvent(new Event('change-sync'));render();}}).catch(()=>{reviewEngine='machine';
