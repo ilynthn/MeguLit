@@ -34,7 +34,8 @@ public static class GameCapture{
  // way but do not move Accepted: readers in parallel (the wait marker's part every frame, a slower whole read for a saved
  // picture) do not void each other, and ProvenAt never moves back. Round and VoteId only say which freeze vote is current: a
  // vote counts for its round when no newer vote started. Dropped: Drop() removed this window; reads under way change nothing.
- sealed class Choice{public bool Proven,Blind,Dropped;public int Votes;public DateTime Printed,ProvenAt;public bool HasSig,Frozen;public int Sig,Round,VoteId,FrozenVotes;public long NextTicket,Accepted;public DateTime SigAt,VoteAfter;public int[] Screen;public Bitmap Last;public DateTime LastAt;}
+ internal enum EvidenceBackend { BitBlt, PrintWindow, WGC }
+ sealed class Choice{public EvidenceBackend Evidence;public bool Proven,Blind,Dropped;public int Votes;public DateTime Printed,ProvenAt;public bool HasSig,Frozen;public int Sig,Round,VoteId,FrozenVotes;public long NextTicket,Accepted;public DateTime SigAt,VoteAfter;public int[] Screen;public Bitmap Last;public DateTime LastAt;}
  // 2026-11-21 (user, Aokana: 「画面都切换了译文还存在上一句」): a Unity window gave BitBlt one old picture for the whole session
  // (not blank, so it counted as proven) while the screen showed the game moving on; every scene and box check compared that
  // picture with itself. A BitBlt picture that has not changed for FreezeMs is checked against the screen while the game is in
@@ -48,6 +49,12 @@ public static class GameCapture{
  // sets it (OwnCover.cs); GameStyleProbe and the test harnesses build this file alone and leave it unset.
  public static Func<IntPtr,int,int,List<Rectangle>> OwnParts;
  static void Drop(){foreach(var o in Choices.Values){o.Dropped=true;Release(o);}Choices.Clear();}
+ internal static EvidenceBackend PreferredEvidence(IntPtr window){
+  lock(Gate){Choice c;return Choices.TryGetValue(window,out c)?c.Evidence:EvidenceBackend.BitBlt;}
+ }
+ internal static void RememberEvidence(IntPtr window,EvidenceBackend backend){
+  lock(Gate){Choice c;if(Choices.TryGetValue(window,out c))c.Evidence=backend;}
+ }
  static long TakeTicket(IntPtr hwnd,out Choice c){
   lock(Gate){if(!Choices.TryGetValue(hwnd,out c)){if(Choices.Count>16)Drop();c=new Choice();Choices[hwnd]=c;}return ++c.NextTicket;}
  }

@@ -4,6 +4,7 @@ using System.Diagnostics;
 using System.Drawing;
 using System.Drawing.Imaging;
 using System.IO;
+using Backend=GameCapture.EvidenceBackend;
 using System.Runtime.InteropServices;
 
 // Called inside a scheduled page or verification request. The WGC helper
@@ -29,32 +30,63 @@ internal static class EvidenceCapture {
    return true;
   }finally{frame.UnlockBits(bits);}
  }
- static void Miss(string backend,string detail,IntPtr window,Bitmap frame){
+ static void Report(Backend backend,Stopwatch timer,bool ok,string detail,IntPtr window,Bitmap frame){
   var log=CaptureSchedule.Diagnostic;if(log==null)return;
-  var center=new PointPx{X=frame.Width/2,Y=frame.Height/2};
-  string covered="unknown";
-  if(ClientToScreen(window,ref center)){
-   IntPtr hit=WindowFromPoint(center);
-   if(hit!=IntPtr.Zero)covered=(GetAncestor(hit,2)!=GetAncestor(window,2)).ToString();
+  string elapsed=timer.Elapsed.TotalMilliseconds.ToString("0.###",System.Globalization.CultureInfo.InvariantCulture);
+  string status="capture "+backend+" hwnd="+window.ToInt64()+" elapsedMs="+elapsed+" ok="+ok+" "+detail;
+  if(!ok){
+   var center=new PointPx{X=frame.Width/2,Y=frame.Height/2};
+   string covered="unknown";
+   if(ClientToScreen(window,ref center)){
+    IntPtr hit=WindowFromPoint(center);
+    if(hit!=IntPtr.Zero)covered=(GetAncestor(hit,2)!=GetAncestor(window,2)).ToString();
+   }
+   status+=" minimized="+IsIconic(window)+" centerCovered="+covered;
   }
-  log("capture "+backend+" "+detail+" minimized="+IsIconic(window)+" centerCovered="+covered);
+  log(status);
+ }
+ static bool ReadAlternate(Backend backend,IntPtr window,Bitmap frame){
+  var timer=Stopwatch.StartNew();
+  bool returned;string detail;
+  if(backend==Backend.PrintWindow){
+   int win32;bool? printed=GameCapture.PrintEvidence(window,frame,out win32);
+   if(!printed.HasValue){
+    Report(backend,timer,false,"cooldown",window,frame);
+    throw new OperationCanceledException();
+   }
+   returned=printed.Value;detail="returned="+returned+" win32="+win32;
+  }else{
+   string error=ReadWgc(window,frame);returned=error==null;detail=error??"returned=True";
+  }
+  bool black=returned&&Black(frame),ok=returned&&!black;
+  Report(backend,timer,ok,detail+" black="+black,window,frame);
+  return ok;
  }
  internal static bool Read(IntPtr window,Bitmap frame){
+  Backend preferred=GameCapture.PreferredEvidence(window);
+  if(preferred!=Backend.BitBlt){
+   if(GameCapture.Busy(window))throw new OperationCanceledException();
+   if(ReadAlternate(preferred,window,frame))return true;
+   // Re-test BitBlt on the next scheduled turn if the remembered backend stops working.
+   GameCapture.RememberEvidence(window,Backend.BitBlt);
+   return false;
+  }
+  var timer=Stopwatch.StartNew();
   bool accepted=GameCapture.BltOnly(window,frame);
   if(GameCapture.Skipped){
-   Miss("BitBlt","cancelled",window,frame);throw new OperationCanceledException();
+   Report(Backend.BitBlt,timer,false,"cancelled",window,frame);throw new OperationCanceledException();
   }
   bool black=GameCapture.BltReturned&&Black(frame);
-  if((accepted||GameCapture.PlainBlt)&&!black)return true;
-  Miss("BitBlt","returned="+GameCapture.BltReturned+" win32="+GameCapture.BltError+" black="+black,window,frame);
-  int win32;bool? printed=GameCapture.PrintEvidence(window,frame,out win32);
-  black=printed==true&&Black(frame);
-  if(printed==true&&!black)return true;
-  Miss("PrintWindow",printed.HasValue?"returned="+printed+" win32="+win32+" black="+black:"cooldown",window,frame);
-  string error=ReadWgc(window,frame);
-  if(error==null&&!Black(frame))return true;
-  Miss("WGC",error??"black=True",window,frame);
-  return false;
+  bool ok=(accepted||GameCapture.PlainBlt)&&!black;
+  Report(Backend.BitBlt,timer,ok,"returned="+GameCapture.BltReturned+" win32="+GameCapture.BltError+" black="+black,window,frame);
+  if(!black)return ok;
+  Backend selected=Backend.PrintWindow;
+  if(!ReadAlternate(selected,window,frame)){
+   selected=Backend.WGC;
+   if(!ReadAlternate(selected,window,frame))return false;
+  }
+  GameCapture.RememberEvidence(window,selected);
+  return true;
  }
  static string ReadWgc(IntPtr window,Bitmap frame){
   string exe=Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"MeguLitWgcShot.exe");
