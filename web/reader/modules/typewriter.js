@@ -50,7 +50,7 @@
    },
    done(){delete element.dataset.megulitTyping;if(active.get(element)===state)active.delete(element);}
   });
-  active.set(element,state);state.controller.start(nodes.length,{speed,from,instant:instant||!enabled||skipping});
+  active.set(element,state);state.controller.start(nodes.length,{speed,from,instant:instant||!enabled||skipping||root.MeguLitProfile?.get('diagnostics.readerMotion',true)===false});
  }
  function text(element,value,{instant=false,from=0}={}){
   stop(element);const nodes=[...String(value)].map(character=>{const span=root.document.createElement('span');span.className=/^\p{Script=Latin}$/u.test(character)?'megulit-translation-char megulit-latin':'megulit-translation-char';span.textContent=character;return span;});

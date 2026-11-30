@@ -134,6 +134,13 @@ class VisualCheckReplay {
    return System.IO.File.Exists(raw)&&new System.IO.FileInfo(raw).Length==800*480*4;
   };
   bool first=sample(false),second=sample(true);
+  Send("captureProfile","autoCapture",false);
+  Send("visualPage","settled",true);
+  int disabledShots=Phase("automatic-disabled",delegate{if(sample(false))throw new Exception("disabled raw frame was saved");});
+  bool manual=!String.IsNullOrEmpty(GameAudio.Screenshot(form.Handle,800,480));
+  Console.WriteLine("OBSERVED automaticDisabledShots="+disabledShots+" manualWhileDisabled="+manual);
+  first=first&&disabledShots==0&&manual;
+  Send("captureProfile","autoCapture",true);
   Console.WriteLine("OBSERVED scriptRowFrames="+first+","+second);
 
   int glassRight=0;

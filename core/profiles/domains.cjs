@@ -8,6 +8,10 @@
    Kinds: enum (the listed values), bool, number [min,max] (nullable when listed), rect {x,y,w,h[,client]}, regexList (RegExp
    sources with flags 'u': no backreferences, no nested quantifiers, bounded size). */
 const DOMAINS={
+ 'diagnostics.autoCapture':{enum:[true]},
+ 'diagnostics.gpuDrawProbe':{enum:[true]},
+ 'diagnostics.pageArtScan':{enum:[true]},
+ 'diagnostics.readerMotion':{enum:[true]}, // Remote profiles cannot disable local diagnostic workloads.
  'page.probeDialogRecovery':{bool:true},
  'source.inlineColors':{bool:true},
  'source.artemisQuoteSpans':{bool:true,layer:'version'},

@@ -566,7 +566,7 @@ static Rect SurfaceBounds(Rect reader,Rect game,System.Drawing.Rectangle scan){r
             if(paused){if(HookVerifier!=null)HookVerifier.Cancel();if(PageLocate!=null)PageLocate.Scan(Target,false,null,null,false);}
         }
         else if(type=="visualPage"){if(Schedule!=null){if(Bool(d,"settled")){Recovering=false;Schedule.Search(false);if(PageLocate!=null)PageLocate.ClearScannedText();}Schedule.Next();}}
-        else if(type=="captureProfile"){if(Schedule!=null)Schedule.Recovery(Bool(d,"recovery"));}
+        else if(type=="captureProfile"){if(Schedule!=null){Schedule.AutoCapture=!d.ContainsKey("autoCapture")||Bool(d,"autoCapture");Schedule.Recovery(Bool(d,"recovery"));}}
         else if(type=="hookVerify"){if(HookVerifier!=null)HookVerifier.Request(Target,d);}
         else if(type=="choiceLocate"){object list;var options=ChoiceCaptions(d.TryGetValue("options",out list)?list as System.Collections.ArrayList:null);if(PageLocate!=null&&Target!=IntPtr.Zero)PageLocate.RequestChoices(Target,options,Bool(d,"loose"));}
         else if(type=="pageLocate"){if(PageLocate!=null&&Target!=IntPtr.Zero)PageLocate.Request(Target,Str(d,"text"),Bool(d,"art"));}
@@ -822,7 +822,7 @@ static Rect SurfaceBounds(Rect reader,Rect game,System.Drawing.Rectangle scan){r
     static int ObservationBusy;
     static System.Drawing.Bitmap MarkerObservation;
     static void ObserveWindow(IntPtr window,int width,int height){
-        var schedule=Schedule;if(schedule==null)return;
+        var schedule=Schedule;if(schedule==null||!schedule.AutoCapture)return;
         int epoch=schedule.Epoch;bool recovery=Recovering&&schedule.MayRecover;
         if(schedule.Paused&&!recovery)return;
         if(recovery&&!schedule.RecoveryDue)return;

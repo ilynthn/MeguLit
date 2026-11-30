@@ -53,3 +53,34 @@ test('auto layer (this PC measured) stacks over the game diff, a bad key leaves 
  const q=Profiles.apply(Profiles.profileFor({exe:'D:/g/Unknown.exe',engine:'kirikiri'}),{page:{holdMs:900},nope:1},'auto');
  assert.equal(q.layers,'core+engine+auto');assert.equal(q.page.holdMs,900);assert.match(q.gameKey,/^auto-/);assert.ok(Object.isFrozen(q.page));
 });
+
+test('session overrides disable one workload at a time and expose its translated diagnostic',async t=>{
+ const {performanceDiagnostic}=await import('../web/reader/performance-diagnostic.js');
+ const {GalNative}=require('../core/gal-native.cjs');
+ const switches={autoCapture:'AUTO_CAPTURE',gpuDrawProbe:'GPU_DRAW',pageArtScan:'PAGE_ART',readerMotion:'READER_MOTION'};
+ for(const suffix of Object.values(switches)){
+  const key='MEGULIT_DIAG_'+suffix,prior=process.env[key];
+  t.after(()=>{if(prior===undefined)delete process.env[key];else process.env[key]=prior;});
+  delete process.env[key];
+ }
+ const {h}=hook();
+ try{
+  for(const [key,suffix] of Object.entries(switches)){
+   const variable='MEGULIT_DIAG_'+suffix;
+   process.env[variable]='0';
+   const profile=Profiles.profileFor({});
+   h.setProfile(profile);
+   assert.deepEqual(Object.keys(profile.diagnostics).filter(k=>!profile.diagnostics[k]),[key]);
+   const messages=[];
+   const bridge={state:{bound:true},preferences:{artText:true},hooks:{profile,artScanState:()=>({on:true,dialog:''})},send:m=>messages.push(m)};
+   GalNative.prototype.visualEvent.call(bridge,{gameProfile:profile});
+   GalNative.prototype.artScan.call(bridge,true);
+   assert.equal(messages[0].autoCapture===false,key==='autoCapture');
+   assert.equal(h.bridgeProfile().gpuDrawProbe===false,key==='gpuDrawProbe');
+   assert.equal(messages.at(-1).on,key!=='pageArtScan');
+   for(const locale of ['zh','en','ja'])assert.ok(performanceDiagnostic(profile.diagnostics,locale));
+   delete process.env[variable];
+  }
+  assert.equal(performanceDiagnostic(Profiles.profileFor({}).diagnostics,'zh'),'');
+ }finally{clearInterval(h.timer);fs.rmSync(h.folder,{recursive:true,force:true});}
+});

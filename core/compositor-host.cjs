@@ -39,7 +39,7 @@ class CompositorHost {
   wanted(preferences) {
     /* 2026-11-14 owner stopped the capture compositor (stole clicks/focus, marks showed): the reader overlay places the text
        instead (core/overlay-placement.cjs). Kept for tests only: MEGULIT_CAPTURE_COMPOSITOR=1. */
-    if (process.env.MEGULIT_CAPTURE_COMPOSITOR !== '1') return false;
+    if (process.env.MEGULIT_CAPTURE_COMPOSITOR !== '1' || process.env.MEGULIT_DIAG_AUTO_CAPTURE === '0') return false;
     if (this.root) try {
       const fs = require('node:fs'), file = path.join(this.root, 'data', 'config', 'gal-preferences.json'), t = fs.statSync(file).mtimeMs;
       if (t !== this.settingTime) { this.settingTime = t; this.setting = JSON.parse(fs.readFileSync(file, 'utf8').replace(/^\uFEFF/, '')).textRenderer; }

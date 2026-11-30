@@ -216,7 +216,7 @@ class GalNative {
     if(m.gameProfile||m.type==='bound'&&m.bound){
       const profile=m.gameProfile||this.hooks?.profile;
       const profiles=require('./profiles/index.cjs');
-      this.send({type:'captureProfile',recovery:!!profile?.engine&&profiles.loadEngine(profiles.engineId(profile.engine))?.settings?.page?.probeDialogRecovery===true});
+      this.send({type:'captureProfile',...(profile?.diagnostics?.autoCapture===false&&{autoCapture:false}),recovery:!!profile?.engine&&profiles.loadEngine(profiles.engineId(profile.engine))?.settings?.page?.probeDialogRecovery===true});
     }
     if(m.type==='bound'||m.bound===false){
       clearTimeout(this.artScanTimer);
@@ -275,7 +275,17 @@ class GalNative {
     },700);
     this.artScanTimer.unref?.();
   }
-  artScan(boundary=false){if(this.stopped)return;/* 2026-11-19 OCR read lines: the scan also runs with artText off (ocrReadLines, default on), then only after 5 s without a hook line */const art=this.preferences?.artText===true,read=this.preferences?.ocrReadLines!==false;const s=this.state.bound===true&&(art||read)?this.hooks.artScanState(undefined,art?2000:5000):{on:false,dialog:'',speaker:'',band:false};if(boundary&&this.state.bound&&(art||read)&&!s.dialog)s.on=true;const key=JSON.stringify(s);if(!boundary&&key===this.artScanKey)return;this.artScanKey=key;this.send({type:'artScan',...s});}
+  artScan(boundary=false){
+    if(this.stopped)return;
+    const art=this.preferences?.artText===true,read=this.preferences?.ocrReadLines!==false;
+    const enabled=this.hooks?.profile?.diagnostics?.pageArtScan!==false&&this.state.bound===true&&(art||read);
+    const scan=enabled?this.hooks.artScanState(undefined,art?2000:5000):{on:false,dialog:'',speaker:'',band:false};
+    if(enabled&&boundary&&!scan.dialog)scan.on=true;
+    const key=JSON.stringify(scan);
+    if(!boundary&&key===this.artScanKey)return;
+    this.artScanKey=key;
+    this.send({type:'artScan',...scan});
+  }
   stop() {
     if(this.stopping)return this.stopping;
     this.stopped=true;clearTimeout(this.artScanTimer);clearTimeout(this.choiceWait);clearTimeout(this.controller?.styleTimer);

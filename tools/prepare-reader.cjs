@@ -35,6 +35,8 @@ const manifest=[];for(const name of originals){const source=fs.readFileSync(path
  if(name==='interaction'){const hit="(!isMenu&&Number(style.opacity)===0)";if(!text.includes(hit))throw Error('HIT_OPACITY_ANCHOR');text=text.replace(hit,"(!isMenu&&Number(style.opacity)===0&&!node.classList.contains('megulit-typewriter-pending'))");}
  if(name==='color-picker')text=require('./adapt-color-picker.cjs').adaptColorPicker(text);
  if(name==='selection')text=require('./adapt-reader-lookups.cjs').selection(require('./adapt-lookup-panel.cjs').adaptLookup(text));
+ if(name==='typewriter')text=text.replace("instant:instant||!enabled||skipping","instant:instant||!enabled||skipping||root.MeguLitProfile?.get('diagnostics.readerMotion',true)===false");
+ if(name==='background')text=text.replace("if(rects.length&&!glassFrame)","if(rects.length&&!glassFrame&&window.MeguLitProfile?.get('diagnostics.readerMotion',true)!==false)");
  if(name==='typewriter'){const anchor='painted=count;element.dataset.megulitTyping=String(count<total);';if(!text.includes(anchor))throw Error('REVEAL_PROGRESS_ANCHOR');text=text.replace(anchor,anchor+"if(count===0||count===total)root.dispatchEvent?.(new root.CustomEvent('megulit-reveal-progress',{detail:{typing:count<total}}));");
   // E213.4: reveal on display frames, not setTimeout (Windows timer granularity ~15.6 ms made characters arrive 1-2 frames
   // apart and sometimes in pairs), and fade each character in briefly instead of popping it. Ruby lives in the same node.
@@ -60,6 +62,7 @@ const manifest=[];for(const name of originals){const source=fs.readFileSync(path
   const end=text.lastIndexOf('})();');if(end<0)throw Error('BACKGROUND_HOST_HOOK_MISSING');text=text.slice(0,end)+hook+text.slice(end);
  }
  if(name==='v4'){
+  text=text.replace("尚未验证')].join(' · ');","尚未验证'),window.MeguLitProfile?.performanceDiagnostic?.()].filter(Boolean).join(' · ');");
   text=require('./adapt-reader-screenshot.cjs')(text);
   const rowAnchor='fields[key]=input;row.append(input);';
   if(!text.includes(rowAnchor))throw Error('ANKI_PATH_PICKER_ANCHOR_MISSING');
