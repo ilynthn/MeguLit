@@ -100,7 +100,7 @@ class HookNative{
  /* the part of the profile the bridge reads; keys left at null (kernel rule) are not sent */
  bridgeProfile(){const t=this.profile?.hide?.engineTrial||{},out={};for(const k of ['enabled','unconfirmedLines','clickMs','skipAside'])if(t[k]!==null&&t[k]!==undefined)out[k]=t[k];const profile={engineTrial:out};
   const ui=require('./naninovel-ui-source.cjs').codes(this.profile);if(ui.length)profile.naninovelUi=ui;
-  if(this.profile?.hide?.textTarget==='unityTmp')profile.textTarget='unityTmp';
+  if(this.separateTextTarget)profile.textTarget='unityTmp';
   if(this.profile?.engine==='cmvs'&&this.profile.hide?.gpuBodyRecheck===true)profile.gpuBodyRecheck=true;
   /* 2026-11-27 (アイキス3 sexy) the font DLL leaves glyphs after the whole line alone (options in the dialogue font) */if(this.profile?.hide?.glyphAfterLine===true)profile.glyphAfterLine=true;/* 2026-11-29 the engine's hook text starts with the speaker in these brackets: the GDI hide leaves the name to the game's plate (MeguLitGdiHide.h Brackets) */{const nb=this.profile?.hide?.nameBrackets;if(this.profile?.hide?.nameChannel==='inline'&&typeof nb==='string'&&nb.length===2)profile.nameBrackets=nb;}/* 2026-11-28 (アオイトリ, CMVS) the whole-line sibling of a first-glyph context */if(this.profile?.source?.firstGlyphSiblings===true)profile.firstGlyphSiblings=true;{const sc=this.profile?.source?.stripCodes;if(Array.isArray(sc)&&sc.length)profile.stripCodes=sc.filter(s=>typeof s==='string'&&s&&s.length<=100).slice(0,16);}if(this.sadisticPage)profile.sadisticTrialLayout=true;if(this.profile?.engine==='artemis'&&this.profile?.source?.artemisQuoteSpans===true)profile.artemisQuoteSpans=true;{const skip=this.profile?.source?.autoSelectSkip;if(Array.isArray(skip)&&skip.length)profile.autoSelectSkip=skip.filter(s=>typeof s==='string'&&s&&s.length<=100).slice(0,16);}{const keep=this.profile?.source?.keepStream;if(Array.isArray(keep)&&keep.length)profile.keepStream=keep.filter(s=>typeof s==='string'&&s&&s.length<=100).slice(0,8);}{const pieces=this.profile?.source?.embedGlyphPieces;if(Array.isArray(pieces)&&pieces.length)profile.embedGlyphPieces=pieces.filter(s=>typeof s==='string'&&s&&s.length<=100).slice(0,8);}return profile;}
  /* a game the library knows no engine for: the first page record of an engine text path (krkr -> kirikiri) adds that engine's diff */
@@ -267,6 +267,7 @@ class HookNative{
    if(m.type==='hookPageText'&&typeof m.text==='string'){this.auxPage(m);return;}if(m.type==='hookAuxText'&&typeof m.text==='string'&&m.text.length<=400){this.auxText(m);return;}
    if(m.type==='hookName'&&typeof m.text==='string'){const n=speakerName(m.text);if(n){this.speaker={text:n,at:this.now()};this.noteSpeaker(n);/* a name flushed just after its line belongs to that line (core/sentence-pieces.cjs) */this.sentencePieces?.nameAfter(n,this.speaker.at);}return;}
    if(m.type==='hookThreads'&&Array.isArray(m.hookThreads)){
+   this.updateTextTarget(m.hookThreads);
    const pending=this.pendingTextTarget;
    if(pending&&!m.hookThreads.some(t=>t.id===pending.id&&!t.selected))this.pendingTextTarget=null;// Unity games create a stream per String-method call site (often 100+); keep the selected and embeddable ones
    // ahead of the cut so a late dialogue stream such as Naninovel's printer is never dropped.
@@ -707,8 +708,8 @@ class HookNative{
     after the first callback but before LunaHost flushed the batch already advanced the game, so they are replayed. A
     held skip shows the last part at once. Any new line from the game drops what is left. */
  sourcePage(m,name){
-  if(this.profile?.hide?.textTarget==='unityTmp'&&!this.keepsSource(m.sourceName))return;
   const H=require('./higurashi-source.cjs');
+  if(this.separateTextTarget&&!this.keepsSource(m.sourceName)&&(this.higurashiSourceActive()||!H.legacyScript(m.sourceCode)))return;
   if(m.sourceName===H.SOURCE){
    if(!H.typed(m))return;
    if(m.bridgeSerial!==undefined&&m.bridgeSerial!==this.serial)return;
@@ -1495,6 +1496,14 @@ class HookNative{
  confirmReplacement(){if(this.enabled&&this.state.receivedText){this.verified=true;this.notify({replacementState:'user-verified'});}}
  /* E610 a selected stream of a Unity hook (Mono JIT or IL2CPP): its text is drawn from Unity's own atlases, never with GDI glyphs, so no glyph positions or glyph blanking exist for it */
  gdilessSelected(sel){const t=sel||(this.state?.hookThreads||[]).find(x=>x.selected)||(this.state?.hookThreads||[]).find(x=>this.selectedId&&x.id===this.selectedId);return t?.name==='MeguLitHigurashi'||/:JIT:UNITY$|IL2CPP/i.test(String(t?.code||''));}
+ updateTextTarget(threads){
+  if(this.profile?.hide?.textTarget!=='unityTmp')return;
+  const H=require('./higurashi-source.cjs'),before=this.separateTextTarget;
+  if(threads.some(t=>t.name===H.SOURCE))this.legacyScriptBridge=null;
+  else if(threads.some(t=>H.legacyScript(t.code)))this.legacyScriptBridge=this.process;
+  if(this.separateTextTarget!==before)this.send({type:'profile',...this.bridgeProfile()});
+ }
+ get separateTextTarget(){return this.profile?.hide?.textTarget==='unityTmp'&&!(this.process&&this.legacyScriptBridge===this.process);}
  keepsSource(name){return this.profile?.source?.keepStream?.some(pattern=>new RegExp(pattern,'u').test(name));}
  select(id,manual){
   const threads=this.state.hookThreads,selected=threads.find(t=>t.selected);
@@ -1504,7 +1513,7 @@ class HookNative{
   }
   this.verified=false;if(manual)this.manualThread=id;
   if(this.process&&typeof id==='string'&&threads.some(t=>t.id===id)){
-   if(!manual&&this.profile?.hide?.textTarget==='unityTmp'&&threads.some(t=>t.id===id&&t.textTarget&&!t.selected)){
+   if(!manual&&this.separateTextTarget&&threads.some(t=>t.id===id&&t.textTarget&&!t.selected)){
     const pending=this.pendingTextTarget;
     if(pending?.bridge===this.process&&pending.id===id&&pending.replace===this.enabled)return;
     this.pendingTextTarget={bridge:this.process,id,replace:this.enabled};

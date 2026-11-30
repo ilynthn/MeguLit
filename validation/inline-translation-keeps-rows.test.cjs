@@ -71,8 +71,7 @@ test('#1104: the live case, the dialogue band of an anchored line, keeps the new
 
 test('Watanagashi places the Japanese and translation inside the window with a desktop-sized reader', {skip:!hasEdge&&'Edge not installed',timeout:60000},async t=>{
  const cdp=await reader(t,fs.mkdtempSync(path.join(process.env.MEGULIT_WORK||os.tmpdir(),'megulit-wata-dialogue-')));
- const seed=path.join(ROOT,'The Seed/unity/higurashi-hou-ch2-watanagashi/game.json');
- const settings=fs.existsSync(seed)?JSON.parse(fs.readFileSync(seed)).settings:{};
+ const settings=require('../core/profiles/index.cjs').profileFor({engine:'unity',exe:'HigurashiEp02.exe'});
  await cdp.send('Emulation.setDeviceMetricsOverride',{width:1920,height:1080,deviceScaleFactor:1,mobile:false});
  await cdp.evaluate(`window.MeguLitProfile={get:(key,def)=>key.split('.').reduce((o,k)=>o?.[k],${JSON.stringify(settings)})??def};
   __megulitChinese.galLayout({clientX:320,clientY:180,clientWidth:1280,clientHeight:720,readerX:420,readerY:727,readerWidth:1080,readerHeight:164,surfaceWidth:1920,surfaceHeight:1080});

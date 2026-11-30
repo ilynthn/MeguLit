@@ -96,6 +96,8 @@ const OUTSIDE=[['sharedGame','shared-game'],['shared','shared'],['auto','auto'],
 function profileFor(input={}){input=input||{};const hit=findGame(input);const game=hit?.game||null;const {clean}=require('./domains.cjs');
  const engine=engineId(input.engine)||engineId(game?.engine)||(input.folder?lunaEngine(input.folder):'');const eng=loadEngine(engine);
   let s=clone(DEFAULTS);const layers=['core'],rejected=[];if(eng){s=merge(s,clone(eng.settings||{}));layers.push('engine');}
+ const family=eng?.families?.find(f=>f.matches(game?.key,exeName(input.exe)));
+ if(family){s=merge(s,clone(family.settings));layers.push('engine-'+family.id);}
  /* a repository game file, or a skeleton seed (identity + pinned values: under this PC's calibration, the gate decides) */
  if(game&&(!game.seed||game.status==='skeleton')){s=merge(s,clone(game.settings||{}));layers.push(game.seed?'seed-skeleton':'game');}
  /* built-in seeds (The Seed/) stand where the downloaded official diff of their layer stands; a downloaded one with a higher rev

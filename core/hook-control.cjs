@@ -171,7 +171,7 @@ class HookControl{
   if(h.state.hookExact474===true){if(!explicit&&!(h.state.bound&&h.state.coverEnabled!==false))return;if(this.plan!=='euphoria474')this.start('euphoria474',p.hookFast!==false);return;}
   const identity=String(h.state.gameProcessId||'')+'|'+String(h.state.gameStarted||'');if(this.discoveryIdentity!==identity){this.discoveryIdentity=identity;this.readOnlySince=null;}
   const threads=h.hooks.state.hookThreads||[],naninovel=h.state.hookFramework==='naninovel'||/^manosaba$/i.test(h.state.processName||'');
-  /* 2026-11-13 (DDLC Plus in English): many TMP streams rank the same; the one the foreign-language picker mapped to dialogue wins */const separate=h.hooks.profile?.hide?.textTarget==='unityTmp';
+  /* 2026-11-13 (DDLC Plus in English): many TMP streams rank the same; the one the foreign-language picker mapped to dialogue wins */const separate=h.hooks.separateTextTarget;
   const targets=separate?threads.filter(x=>x.textTarget):threads;
   const left=h.hooks.leftCodes||new Set(),foreignPicked=h.hooks.foreignPicked&&targets.find(x=>x.id===h.hooks.foreignPicked&&x.embeddable&&!left.has(x.code));/* E610: a hook the bridge left for carrying no dialogue is never ranked back */const t=foreignPicked||targets.filter(x=>x.embeddable&&!left.has(x.code)&&(!/DrawHide/.test(x.name)||h.state.hookExact474===true)&&(!naninovel||naninovelStream(x))).sort((a,b)=>streamRank(b)-streamRank(a))[0];
   // Naninovel's shared TMP setters also carry menus, names and backlog entries. Its printer is the dialogue source.

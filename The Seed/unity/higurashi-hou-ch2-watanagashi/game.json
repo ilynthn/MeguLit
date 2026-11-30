@@ -6,42 +6,6 @@
  "source": "official",
  "mode": "hide",
  "settings": {
-  "source": {
-   "keepStream": ["^MeguLitHigurashi$"],
-   "stripCodes": [],
-   "embedGlyphPieces": [],
-   "firstGlyphSiblings": false,
-   "versionMatch": "exe"
-  },
-  "placement": {
-   "dialogueArea": { "x": 232, "y": 39, "w": 816, "h": 481, "client": [1280, 720] },
-   "lineOffsetY": 0,
-   "drawWhileBlanking": false,
-   "translationGrowsDown": false,
-   "orphanDraw": true
-  },
-  "page": {
-   "reportClear": false,
-   "engineRows": false,
-   "filterHookRedraws": false,
-   "hookAnnotationPatterns": [],
-   "pairByDrawn": false,
-   "keepHeld": false
-  },
-  "choice": {
-   "pageFrames": [],
-   "filters": [],
-   "contentInterleave": false,
-   "dropEffectFrames": false,
-   "selectRecords": false,
-   "ocrLoose": false
-  },
-  "hide": {
-   "textTarget": "unityTmp",
-   "textEffectsRead": false,
-   "glyphAfterLine": false,
-   "gpuBodyRecheck": false
-  },
   "draw": {
    "artPages": [
     {
@@ -108,47 +72,7 @@
       {"ja":"難易度は鬼隠し編に劣りますが、非常に悪質です。","zh":"难度虽低于鬼隐篇，却相当刁钻。","ruby":{"難易度":"なんいど","鬼隠し":"おにかくし","編":"へん","劣り":"おとり","非常":"ひじょう","悪質":"あくしつ"},"boxes":[[362,597,862,43]]}
      ]
     }
-   ],
-   "roles": false
-  },
-  "safeMode": {
-   "effectJudge": false
-  },
-  "cardinal": {
-   "rev": 8,
-   "lines": 60,
-   "maxGapMs": 1500,
-   "sampleMs": 90,
-   "minIntervalMin": 30,
-   "maxLagMs": 80,
-   "weights": {
-    "row": 3,
-    "stable": 1,
-    "clean": 2,
-    "clear": 1,
-    "choice": 1,
-    "pair": 1,
-    "leak": 2
-   },
-   "thresholds": {
-    "settleMs": 300,
-    "shownRate": 0.9,
-    "stablePx": 0,
-    "cnOverlapPx": 2,
-    "lineMs": 700,
-    "burstMs": 300,
-    "calibGapMs": 1000,
-    "calibWatchMs": 2500,
-    "choiceMs": 3000,
-    "staleChars": 4,
-    "preflightMs": 1500
-   }
-  },
-  "lang": {
-   "ja": {
-    "annotation": "ruby",
-    "pairing": "patch"
-   }
+   ]
   }
  },
  "exe": "",
