@@ -309,19 +309,34 @@
      sentence.style.setProperty('--megulit-ruby-floor',Math.ceil(em*1.08+minRuby+2*minGap+travel)+'px');}
     // The glyph's em box excludes the leading in its line box.
     const rows=[];
+    const compact = !placed && preferences.lineHeight === null && preferences.rubyScale === defaults.rubyScale &&
+      (window.MeguLitProfile?.data?.layout ?? window.__megulitReaderLayout)?.defaultRubyLineOffset < 0;
     /* E276 (user: every row chip moved every row): a page draws each line as its own .sentence-text, so rows counted per
        element always started at row 1. Rows are counted over the whole page, so row 2 is the page's second line. */
     const page=sentence.closest('.megulit-island-page'),rowChars=page?[...page.querySelectorAll('.sentence-text .char-token')]:chars;
     for(const char of rowChars){
       if(!char.textContent.trim())continue;
       const r=char.getBoundingClientRect();if(!r.width||!r.height)continue;
-      const size=parseFloat(getComputedStyle(char).fontSize)||16;
+      const style = getComputedStyle(char), size=parseFloat(style.fontSize)||16;
       const em=size*(r.height/(char.offsetHeight||r.height)),bottom=(r.top+r.bottom+em)/2;
+      let inkTop = r.top, inkBottom = r.bottom;
+      if (compact) {
+        canvas.font = style.fontWeight+' '+style.fontSize+' '+style.fontFamily;
+        const m = canvas.measureText(char.textContent);
+        const height = m.fontBoundingBoxAscent + m.fontBoundingBoxDescent;
+        if (height > 0) {
+          const scale = r.height / height, baseline = r.top + m.fontBoundingBoxAscent * scale;
+          inkTop = baseline - m.actualBoundingBoxAscent * scale;
+          inkBottom = baseline + m.actualBoundingBoxDescent * scale;
+        }
+      }
       /* E270 (user, ATRI: two rows showed 16 row chips and the per-row Y did nothing): rows were keyed by each glyph's
          exact top, so glyphs mid typewriter rise, small kana and punctuation each opened a row of their own and the row
          numbers no longer matched the visual rows. Group glyphs whose centres sit within half a glyph of each other. */
       const center=(r.top+r.bottom)/2,row=rows.find(r0=>Math.abs(r0.center-center)<Math.max(4,Math.max(r0.height,r.height)*.5));
-      if(row){row.top=Math.min(row.top,r.top);row.bottom=Math.max(row.bottom,bottom);}else rows.push({top:r.top,bottom,center,height:r.height});
+      if(row){row.top=Math.min(row.top,r.top);row.bottom=Math.max(row.bottom,bottom);
+       row.inkTop=Math.min(row.inkTop,inkTop);row.inkBottom=Math.max(row.inkBottom,inkBottom);
+      }else rows.push({top:r.top,bottom,center,height:r.height,inkTop,inkBottom});
     }
     rows.sort((a,b)=>a.center-b.center);
     const rowOf=g=>{const c=(g.top+g.bottom)/2;let best=0;for(let i=1;i<rows.length;i++)if(Math.abs(rows[i].center-c)<Math.abs(rows[best].center-c))best=i;return best;
@@ -342,11 +357,19 @@
       const rowIndex=rows.length?rowOf(glyph):0,previous=rows[rowIndex-1];
       // Keep the Y offset independent of line height and constrain it to the space between the outlined glyphs.
       const space=previous?(boxTop-previous.bottom)/scaleY:Infinity;
-      const font=Math.max(6,baseFont*preferences.rubyScale); /* E256: the user sets the size; no auto shrink */
+      let font=Math.max(6,baseFont*preferences.rubyScale);
       const maxLift=Math.max(minGap,space-minGap-font);
       const rest=Math.min(Math.max(minGap+travel,baseFont*.22),maxLift);
       const rowOffset=(Number(String(preferences.rubyRowOffsets||'').split(',')[rowIndex])||0)*(parseFloat(root.getPropertyValue('--megulit-ruby-unit'))||1);
-      const lift=rest-yOffset-rowOffset; /* E255 free ±100; E264 plus this row's own offset */
+      let lift=rest-yOffset-rowOffset; /* E255 free ±100; E264 plus this row's own offset */
+      if (compact && previous) {
+        // At the compact default fit the default-size ruby between the two rows' painted text.
+        const gap = Math.max(1, strokeGap) * scaleY;
+        const low = previous.inkBottom + gap, high = rows[rowIndex].inkTop - gap;
+        font = Math.max(6, Math.min(font, (high - low) / scaleY));
+        const bottom = Math.min(high, Math.max(low + font * scaleY, boxTop - lift * scaleY));
+        lift = (boxTop - bottom) / scaleY;
+      }
       /* E396 (群友: 按行微调 X) this row's own horizontal offset, added to the global X */
       const rowX=(Number(String(preferences.rubyRowOffsetsX||'').split(',')[rowIndex])||0)*(parseFloat(root.getPropertyValue('--megulit-ruby-unit'))||1);
       node.style.setProperty('--megulit-ruby-row-x',rowX+'px');

@@ -25,10 +25,15 @@ async function snapshot(page,settings,file){
   if(settings.furigana)await bridge.prepareRuby(sentence);
   await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));
   const rowBoxes=[...sentence.querySelectorAll('[data-first-glyph]')].map(n=>n.getBoundingClientRect());
+  const canvas=document.createElement('canvas').getContext('2d');
   const glyphs=[...sentence.querySelectorAll('[data-row]')].map(n=>{
    const range=document.createRange();
    range.selectNodeContents(n);
-   return {row:Number(n.dataset.row),rect:range.getBoundingClientRect()};
+   const {left,right,top,height}=range.getBoundingClientRect(),style=getComputedStyle(n);
+   canvas.font=style.fontWeight+' '+style.fontSize+' '+style.fontFamily;
+   const m=canvas.measureText(n.textContent),scale=height/(m.fontBoundingBoxAscent+m.fontBoundingBoxDescent);
+   const baseline=top+m.fontBoundingBoxAscent*scale;
+   return {row:Number(n.dataset.row),rect:{left,right,top:baseline-m.actualBoundingBoxAscent*scale,bottom:baseline+m.actualBoundingBoxDescent*scale}};
   });
   const overlaps=(a,b)=>a.left<b.right&&b.left<a.right&&a.top<b.bottom&&b.top<a.bottom;
   const readings=[...sentence.querySelectorAll('[data-megulit-reading]')].map(node=>{
