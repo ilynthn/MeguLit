@@ -250,7 +250,10 @@ class GalNative {
     if(paused)return;
     const line=m.hookActive===true&&m.hookSource?.trim()&&m.hookSourceOrigin!=='history'&&m.hookSourceOrigin!=='ocr'&&
       !this.hooks?.skipKey&&!this.hooks?.skipBurst?.held?m.hookSource:null;
-    if(line&&line!==this.lastCaptureLine){this.captureChoices=null;this.lastCaptureLine=line;this.send({type:'visualPage',settled:true});}
+    if(line&&(line!==this.lastCaptureLine||m.hookSequence!==this.lastCaptureSequence)){
+      this.captureChoices=null;this.lastCaptureLine=line;this.lastCaptureSequence=m.hookSequence;
+      this.send({type:'visualPage',settled:true});
+    }
     if(!boundary)return;
     this.send({type:'visualPage'});
     clearTimeout(this.artScanTimer);

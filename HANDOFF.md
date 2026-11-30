@@ -45,7 +45,7 @@
 
 | 谁 | 做什么 | issue | 分支 | 开始 | 状态 |
 |---|---|---|---|---|---|
-| Codex | 限制自动截图频率并保留原文隐藏确认 | — | t3/disable-runtime-screenshots | 11-30 | 草稿待审（台词确认和 CG 回归未过） |
+| Codex | 限制自动截图频率并保留原文隐藏确认 | — | t3/disable-runtime-screenshots | 11-30 | #1562 待审，3 句逐句确认、32 位离屏 CG 记录 2 张的回归均通过 |
 | Codex | 修复首页重载时日报缓存挤满界面状态请求 | — | t3/startup-reload-failure | 11-30 | 等 CI（PR #1553） |
 | Codex | 游戏钩子拒绝访问时记录 Win32 错误码、停止重连并提示权限处理 | — | t3/hook-permission-error | 11-30 | 等 CI 和实机复测（PR #1549） |
 | Codex | 阅读层把剧本中的「人（にほんじん）」借给普通的「人」 | — | t3/fix-reading-person-pronunciation | 11-30 | 等 CI #1548 |

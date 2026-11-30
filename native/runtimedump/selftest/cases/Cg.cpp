@@ -63,7 +63,13 @@ std::string Encode(Pattern f, int w, int h, const GUID &fmt) {
 }
 // The synthetic host publishes page transitions in place of GalWindowBridge.
 LONG *captureState;
-void Pump(DWORD ms) { DWORD pulse=GetTickCount(); DWORD end = GetTickCount() + ms; MSG m; while ((LONG)(GetTickCount() - end) < 0) { if(captureState&&(LONG)(GetTickCount()-pulse)>=0){InterlockedIncrement(captureState);pulse=GetTickCount()+550;} while (PeekMessageW(&m, NULL, 0, 0, PM_REMOVE)) { TranslateMessage(&m); DispatchMessageW(&m); } Sleep(10); } }
+void Pump(DWORD ms) { DWORD end = GetTickCount() + ms; MSG m; while ((LONG)(GetTickCount() - end) < 0) { while (PeekMessageW(&m, NULL, 0, 0, PM_REMOVE)) { TranslateMessage(&m); DispatchMessageW(&m); } Sleep(10); } }
+void Present() {
+ InvalidateRect(Win, NULL, FALSE);
+ UpdateWindow(Win);
+ InterlockedIncrement(captureState);
+ Pump(2500);
+}
 // Decodes a file image and draws it scaled to the window, with a dark text box over the bottom quarter.
 void Show(const char *data, size_t n) {
  IWICStream *st; IWICBitmapDecoder *dec; IWICBitmapFrameDecode *fr; IWICFormatConverter *cv;
@@ -71,13 +77,13 @@ void Show(const char *data, size_t n) {
  dec->GetFrame(0, &fr); Wic->CreateFormatConverter(&cv); cv->Initialize(fr, GUID_WICPixelFormat32bppBGRA, WICBitmapDitherTypeNone, NULL, 0, WICBitmapPaletteTypeCustom);
  UINT w, h; cv->GetSize(&w, &h); Shown.resize((size_t)w * h * 4); cv->CopyPixels(NULL, w * 4, (UINT)Shown.size(), Shown.data()); ShownW = w; ShownH = h;
  cv->Release(); fr->Release(); dec->Release(); st->Release();
- InvalidateRect(Win, NULL, FALSE); Pump(2500);
+ Present();
 }
 // The game's own TLG decoder already produced these pixels (no WIC for TLG): draw them.
 void ShowPattern(Pattern f) {
  Shown.resize((size_t)W * H * 4); ShownW = W; ShownH = H;
  for (int y = 0; y < H; y++) for (int x = 0; x < W; x++) { unsigned p = f(x, y); memcpy(&Shown[((size_t)y * W + x) * 4], &p, 4); }
- InvalidateRect(Win, NULL, FALSE); Pump(2500);
+ Present();
 }
 void Paint(HDC dc) {
  RECT r; GetClientRect(Win, &r);
@@ -146,6 +152,8 @@ int CaseCg(FakeGame &g) {
  if (waiting != 2) { printf("FAIL cg: %d TLG files waiting, want 2 (F G)\n", waiting); fail++; }
  if (ReadFileAll(g.dir + "cg-screens.bin").size() < 8 + 32 * 18) { printf("FAIL cg: no screen logged while TLG waited\n"); fail++; }
  printf("cg: %d recorded, %d TLG waiting, %d failures\n", lines, waiting, fail);
+ printf("cg: page %ld, last capture page %ld, capture failures %ld, paused %ld\n",
+        captureState[0], captureState[(32+14*16)/4], captureState[(32+14*16)/4+1], captureState[1]);
  DestroyWindow(Win);
  UnmapViewOfFile(captureState);captureState=NULL;CloseHandle(map);CloseHandle(mutex);
  return fail;

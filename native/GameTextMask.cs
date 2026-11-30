@@ -141,9 +141,9 @@ public sealed class GameTextMask : IDisposable {
         return result;
     }
     public sealed class ProbeResult {public bool Matched;public int JapaneseCharacters,Characters;}
-    public static ProbeResult ProbeOriginal(IntPtr target,int width,int height,Rectangle region,string source){
+    internal static ProbeResult ProbeOriginal(Bitmap image,string source){
       var engine=OcrEngine.TryCreateFromLanguage(new Language("ja"));if(engine==null)throw new Exception("系统日语 OCR 不可用，无法自动确认画面");
-      using(var image=Capture(target,width,height,region,true))using(var memory=new MemoryStream()){
+      using(var memory=new MemoryStream()){
        image.Save(memory,ImageFormat.Png);using(var random=new InMemoryRandomAccessStream()){
         using(var writer=new DataWriter(random.GetOutputStreamAt(0))){writer.WriteBytes(memory.ToArray());Await<uint>(writer.StoreAsync());Await<bool>(writer.FlushAsync());writer.DetachStream();}
         random.Seek(0);var decoder=Await<BitmapDecoder>(BitmapDecoder.CreateAsync(random));
@@ -155,7 +155,7 @@ public sealed class GameTextMask : IDisposable {
        }
       }
     }
-    static Bitmap Capture(IntPtr hwnd,int width,int height,Rectangle region,bool verify=false){
+    internal static Bitmap Capture(IntPtr hwnd,int width,int height,Rectangle region,bool verify=false){
         if(width<1||height<1||width>7680||height>4320)throw new InvalidOperationException("游戏画面尺寸暂不支持局部遮字");
         using(var client=new Bitmap(width,height,PixelFormat.Format24bppRgb)){
             {

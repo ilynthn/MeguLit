@@ -35,6 +35,11 @@ test('dialogue is verified once per line, a cutscene takes no shots, and a stabl
   code = code.replace(signature, signature+'{ long t=System.Diagnostics.Stopwatch.GetTimestamp(); try{return Timed'+name+'('+values+');}finally{VisualCheckReplay.Count(t);} } static bool Timed'+name+'('+args+')');
  }
  fs.writeFileSync(gameCapture,code);
+ const gameTextMask = path.join(work,'GameTextMask.cs');
+ const mask = source('GameTextMask.cs');
+ const recognize = 'var ocr=Await<OcrResult>(engine.RecognizeAsync(software));var result=new ProbeResult();';
+ assert.ok(mask.includes(recognize));
+ fs.writeFileSync(gameTextMask,mask.replace(recognize,'VisualCheckReplay.BeforeRecognition(source);'+recognize));
  const fw = path.join(process.env.SystemRoot,'Microsoft.NET','Framework64','v4.0.30319');
  const meta = path.join(process.env.SystemRoot,'System32','WinMetadata');
  const exe = path.join(work,'VisualCheckReplay.exe');
@@ -42,7 +47,8 @@ test('dialogue is verified once per line, a cutscene takes no shots, and a stabl
   ...['System.Runtime.dll','System.Runtime.WindowsRuntime.dll','System.Runtime.InteropServices.WindowsRuntime.dll'].map(f=>path.join(fw,f)).filter(fs.existsSync),
   ...fs.readdirSync(meta).filter(f=>f.endsWith('.winmd')).map(f=>path.join(meta,f))];
  const opts = {encoding:'utf8',windowsHide:true, timeout:240000, maxBuffer:4*1024*1024,env:{...process.env,MEGULIT_WORK:work,MEGULIT_ROOT:work}};
- const compiled = spawnSync(path.join(fw,'csc.exe'),['/nologo',...(rev?[]:['/define:CAPTURE_SCHEDULE']),'/optimize+','/langversion:5','/codepage:65001','/platform:x64','/main:VisualCheckReplay','/out:'+exe,...refs.map(f=>'/reference:'+f), ...files.map(f=>f.endsWith('/GameCapture.cs')?gameCapture:path.join(rev?work:root,f)),path.join(__dirname,'helpers','VisualCheckReplay.cs')],opts);
+ const instrumented = {'native/GameCapture.cs':gameCapture,'native/GameTextMask.cs':gameTextMask};
+ const compiled = spawnSync(path.join(fw,'csc.exe'),['/nologo',...(files.includes('native/CaptureSchedule.cs')?['/define:CAPTURE_SCHEDULE']:[]),'/optimize+','/langversion:5','/codepage:65001','/platform:x64','/main:VisualCheckReplay','/out:'+exe,...refs.map(f=>'/reference:'+f), ...files.map(f=>instrumented[f]||path.join(rev?work:root,f)),path.join(__dirname,'helpers','VisualCheckReplay.cs')],opts);
  assert.equal(compiled.status,0,compiled.stdout+compiled.stderr);
  const {replay}=require('./helpers/hook-replay.cjs');
  const lines=replay(path.join(__dirname,'helpers/prologue-replay/clannad-prologue-adv.jsonl')).events.map(m=>m.hookSource).filter(v=>typeof v==='string'&&v.length>=6).slice(0,3);
@@ -56,6 +62,16 @@ test('dialogue is verified once per line, a cutscene takes no shots, and a stabl
  assert.equal(result.status,0,evidence+'\n'+(result.error?.message||'')+'\n'+result.stderr);
 });
 
+
+test('identical dialogue on successive lines starts a fresh capture page, but a redraw does not',()=>{
+ const {GalNative}=require('../core/gal-native.cjs');
+ const pages=[];
+ const bridge={hooks:{},send:event=>pages.push(event)};
+ for(const hookSequence of [1,1,2,2]){
+  GalNative.prototype.visualEvent.call(bridge,{hookActive:true,hookSource:'そうだね',hookSequence});
+ }
+ assert.deepEqual(pages,[{type:'visualPage',settled:true},{type:'visualPage',settled:true}]);
+});
 
 test('only opted-in engine profiles may probe a hidden dialog, and skip overrides that permission',()=>{
  const {GalNative}=require('../core/gal-native.cjs');

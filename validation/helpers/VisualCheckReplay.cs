@@ -15,6 +15,16 @@ class VisualCheckReplay {
  static string line;
  static bool choices;
  static bool gotChoices,hidden,restored;
+ static readonly int[] confirmed=new int[4];
+ static readonly ManualResetEvent firstFrame=new ManualResetEvent(false),releaseFirst=new ManualResetEvent(false);
+ static string slowSource;
+ public static void BeforeRecognition(string source){
+  if(source==slowSource){firstFrame.Set();releaseFirst.WaitOne(25000);}
+ }
+ static void Until(Func<bool> done,int timeout){
+  var clock=Stopwatch.StartNew();
+  while(!done()&&clock.ElapsedMilliseconds<timeout)Pump(20);
+ }
  static void Output(object message){
   var t=message.GetType();var kind=(string)t.GetProperty("type").GetValue(message,null);
   if(kind=="hookChoiceBoxes"){
@@ -22,7 +32,13 @@ class VisualCheckReplay {
    Console.WriteLine("CHOICES "+new System.Web.Script.Serialization.JavaScriptSerializer().Serialize(message));
    gotChoices=items.Length==2 && (int)items[0].GetType().GetProperty("y0").GetValue(items[0],null)<(int)items[1].GetType().GetProperty("y0").GetValue(items[1],null);
   }
-  if(kind=="hookVisual")Console.WriteLine(message);
+  if(kind=="hookVisual"){
+   int seq=Convert.ToInt32(t.GetProperty("sequence").GetValue(message,null));
+   bool valid=(bool)t.GetProperty("valid").GetValue(message,null);
+   if(valid && seq>=0 && seq<confirmed.Length && (seq==0 || !(bool)t.GetProperty("matched").GetValue(message,null)))
+    Interlocked.Increment(ref confirmed[seq]);
+   Console.WriteLine("OBSERVED "+message);
+  }
  }
  static void Observation(Form form,GameSceneProbe scene,MethodInfo observe){
   if(observe==null){var changed=scene.Tick(form.Handle,800,480);if(changed==false)hidden=true;if(changed==true)restored=true;}
@@ -119,14 +135,24 @@ class VisualCheckReplay {
     if(bind!=null)bind.Invoke(null,new object[]{form.Handle});
     // Warm up JIT, WinRT OCR and window capture before recording CPU time.
     Send("hookVerify", "source","これは準備です","stage","hidden","sequence",0);
-    Pump(2600);
+    Until(()=>confirmed[0]>0,15000);
+    int[] perLine=new int[3];
     var dialogue = Phase("dialogue", delegate {
+     slowSource=lines[0];
      for (int i=1;i<=3;i++) {
-      line=lines[i-1];form.Refresh();Send("visualPage","settled",true);
-      Send("hookVerify","source",line,"stage","hidden","sequence",i);
-      Pump(2300);
+      int before=shots;
+      // The original is hidden. The frame still shows the dialogue box.
+      line="";form.Refresh();Send("visualPage","settled",true);
+      Send("hookVerify","source",lines[i-1],"stage","hidden","sequence",i);
+      if(i==1)Until(()=>firstFrame.WaitOne(0),10000);
+      else Until(()=>confirmed[i]>0,4500);
+      perLine[i-1]=shots-before;
+      if(i==2)releaseFirst.Set();
      }
+     Until(()=>confirmed[1]>0 && confirmed[2]>0 && confirmed[3]>0,3000);
+     Console.WriteLine("OBSERVED shots="+String.Join(",",perLine)+" confirmations="+String.Join(",",new[]{confirmed[1],confirmed[2],confirmed[3]}));
     });
+    line=lines[2];form.Refresh();
     var cut = Phase("cutscene", delegate {
      Send("visualActivity","paused",true);
      Send("artScan","on",true);
@@ -185,7 +211,7 @@ class VisualCheckReplay {
 #if CAPTURE_SCHEDULE
     rules=rules&&ScheduleRules((uint)Process.GetCurrentProcess().Id);
 #endif
-    return rules&&dialogue==3&&cut==0&&page==1&&hidden&&restored&&gotChoices ? 0 : 1;
+    return rules&&dialogue==3&&Array.TrueForAll(perLine,x=>x==1)&&confirmed[1]==1&&confirmed[2]==1&&confirmed[3]==1&&cut==0&&page==1&&hidden&&restored&&gotChoices ? 0 : 1;
    }
   }
  }

@@ -47,18 +47,18 @@ internal sealed class CaptureSchedule : IDisposable {
  bool Blocked(bool recovery){int mode=state.ReadInt32(4);return mode==2||(mode==1||state.ReadBoolean(12))&&!(recovery&&MayRecover);}
  public bool RecoveryDue{get{return !Blocked(true)&&now()>=state.ReadInt64(16);}}
  public bool MayRecover{get{return state.ReadBoolean(8);}}
- // One worker per pending purpose in each process. The mutex queues different
- // purposes and serializes them with the runtime CG worker in the game.
- readonly System.Collections.Generic.HashSet<Use> pending=new System.Collections.Generic.HashSet<Use>();
- public bool Run(Use use,Func<bool> capture,bool recovery=false) {
+ // A previous page may still be capturing when the new page's worker arrives.
+ readonly System.Collections.Generic.HashSet<Tuple<Use,int>> pending=new System.Collections.Generic.HashSet<Tuple<Use,int>>();
+ public bool Run(Use use,Func<bool> capture,bool recovery=false,Func<bool> current=null) {
   int epoch=Epoch;
   if(epoch<=0||Blocked(recovery))return false;
-  lock(pending)if(!pending.Add(use))return false;
+  var key=Tuple.Create(use,epoch);
+  lock(pending)if(!pending.Add(key))return false;
   try {
    try{turn.WaitOne();}catch(AbandonedMutexException){} // Ownership transfers when the old helper exits.
    try{
     long at=now();int slot=Header+(int)use*Slot;
-    if(Epoch!=epoch||Blocked(recovery))return false;
+    if(Epoch!=epoch||Blocked(recovery)||(current!=null&&!current()))return false;
     if(recovery){if(!MayRecover||at<state.ReadInt64(16))return false;}
     else if(state.ReadInt32(slot)==epoch)return false;
     if(state.ReadInt32(slot+4)>3||at<state.ReadInt64(slot+8))return false;
@@ -76,7 +76,7 @@ internal sealed class CaptureSchedule : IDisposable {
      }
     }
    }finally{turn.ReleaseMutex();}
-  }finally{lock(pending)pending.Remove(use);}
+  }finally{lock(pending)pending.Remove(key);}
  }
  public void Dispose(){state.Dispose();map.Dispose();turn.Dispose();}
 }
