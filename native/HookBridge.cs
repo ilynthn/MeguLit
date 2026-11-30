@@ -1919,8 +1919,19 @@ static void AfterLineText(string s){if(!s.StartsWith("afterline text ",StringCom
      if(fields.Length<2||!System.Text.RegularExpressions.Regex.IsMatch(fields[1],@"\A[0-9A-Fa-f]{1,16}\z"))return null;
      string action=fields[0];
      switch(action){
+      case "box": {
+       int sw,sh,size,offset,count;
+       if(fields.Length!=10||fields[2].Length==0||!Int32.TryParse(fields[3],out sw)||!Int32.TryParse(fields[4],out sh)||
+          !Int32.TryParse(fields[6],out size)||!Int32.TryParse(fields[7],out offset)||!Int32.TryParse(fields[8],out count)||
+          sw<=0||sh<=0||size<=0||offset<0||count<=0||count>320)return null;
+       var button=ChoiceRect(fields[5]);if(button==null)return null;
+       var glyphs=new List<int[]>();
+       foreach(string box in fields[9].Split(';')){var glyph=ChoiceRect(box);if(glyph==null)return null;glyphs.Add(glyph);}
+       if(offset>count-glyphs.Count)return null;
+       return new{type="hookNaninovelChoice",panel=fields[1],@event=action,id=fields[2],sw,sh,size,offset,count,button,glyphs};
+      }
       case "add": if(fields.Length!=4||fields[2].Length==0||fields[3].Length==0)return null;break;
-      case "remove": if(fields.Length!=3||fields[2].Length==0)return null;break;
+      case "lost": case "remove": if(fields.Length!=3||fields[2].Length==0)return null;break;
       case "clear": case "hide": case "show": if(fields.Length!=2)return null;break;
       default: return null;
      }
@@ -1939,7 +1950,14 @@ static void AfterLineText(string s){if(!s.StartsWith("afterline text ",StringCom
     var dialog=System.Text.RegularExpressions.Regex.Match(s??"",@"^ToMe_DIALOG engine=(\w+) visible=([01])$");
     if(dialog.Success)return new{type="hookDialog",engine=dialog.Groups[1].Value,visible=dialog.Groups[2].Value=="1"};return null;
  }
+ static int[] ChoiceRect(string field){
+  var values=field.Split(',');if(values.Length!=4)return null;
+  var rect=new int[4];for(int i=0;i<4;i++)if(!Int32.TryParse(values[i],out rect[i]))return null;
+  return rect;
+ }
  static bool EngineInfoSelfTest(){
+  var box=Json.Deserialize<Dictionary<string,object>>(Json.Serialize(EngineInfo("ToMe_NANICHOICE box\t01AF\ta\t800\t600\t100,90,300,150\t24\t0\t2\t140,100,164,124;164,100,188,124")));
+  if(box==null||Convert.ToString(box["event"])!="box"||Convert.ToInt32(box["count"])!=2||Convert.ToInt32(box["size"])!=24)return false;
   var choice=Json.Deserialize<Dictionary<string,object>>(Json.Serialize(EngineInfo("ToMe_NANICHOICE add\t01AF\ta\tレイアを庇った")));
   if(Convert.ToString(choice["type"])!="hookNaninovelChoice"||Convert.ToString(choice["text"])!="レイアを庇った"||
      EngineInfo("ToMe_NANICHOICE remove\t01AF\ta")==null||EngineInfo("ToMe_NANICHOICE clear\t01AF")==null||
