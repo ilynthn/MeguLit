@@ -112,9 +112,11 @@ const archives=dir=>kit.files(dir,{name:/\.(dat|lib)$/i,subs:['','data']}).filte
 /* is this folder a Malie game (library detection, kept cheap): a data*.dat / *.lib that opens, plain or with a known key */
 const probe=dir=>kit.files(dir,{name:/^data\d*\.dat$|\.lib$/i,subs:['','data'],max:4}).some(f=>!!list(f));
 function scenes(dir){const out=new Map();
- for(const a of archives(dir))for(const e of list(a)||[])if(EXEC.test(e.name))out.set('exec',{name:path.basename(a)+'/'+e.name,read:()=>read(a,e)});
- for(const f of kit.files(dir,{name:/^exec(\.dat|\.bin)?$/i,subs:['','data','data/system']}))out.set('exec',{name:path.basename(f),read:()=>fs.readFileSync(f)});
- if(!out.size)for(const exe of kit.files(dir,{name:/\.exe$/i,max:8})){const r=kit.peResource(exe,'EXEC');if(r&&messages(r)){out.set('exec',{name:path.basename(exe)+'/EXEC',read:()=>kit.peResource(exe,'EXEC')});break;}}
+ for(const a of archives(dir))for(const e of list(a)||[])if(EXEC.test(e.name))out.set('exec',{name:path.basename(a)+'/'+e.name,source:a,read:()=>read(a,e)});
+ for(const f of kit.files(dir,{name:/^exec(\.dat|\.bin)?$/i,subs:['','data','data/system']}))out.set('exec',{name:path.basename(f),source:f,read:()=>fs.readFileSync(f)});
+ if(!out.size)for(const exe of kit.files(dir,{name:/\.exe$/i,max:8})){const r=kit.peResource(exe,'EXEC');if(r&&messages(r)){out.set('exec',{name:path.basename(exe)+'/EXEC',source:exe,read:()=>kit.peResource(exe,'EXEC')});break;}}
  return [...out.values()];}
 const engine={id:'malie',hint:'data*.dat / *.lib（exec）',scenes,archives:scenes,sources:dir=>[...archives(dir),...kit.files(dir,{name:/^exec(\.dat|\.bin)?$/i,subs:['','data','data/system']})],parse:b=>{try{return parse(b);}catch{return {lines:[],anchors:[]};}},test:n=>/^exec(\.dat|\.bin)?$/i.test(n)};
-module.exports={engine,parse,messages,clean,list,read,index,probe,schemes,camellia,cfi,readDec};
+const semanticSources=dir=>scenes(dir).map(scene=>scene.source);
+const semanticScenes=(dir,root)=>require('./rust-reader.cjs').framed(root,'malie',scenes(dir));
+module.exports={semanticSources,semanticScenes,engine,parse,messages,clean,list,read,index,probe,schemes,camellia,cfi,readDec};

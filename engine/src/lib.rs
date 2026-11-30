@@ -22,6 +22,7 @@ pub mod nexas;
 pub mod advhd;
 pub mod fvp;
 pub mod shiinario;
+pub mod malie;
 pub mod siglus;
 pub mod sync;
 pub mod text;
