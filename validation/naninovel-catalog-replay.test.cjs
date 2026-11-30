@@ -32,11 +32,12 @@ test('阅读层在图鉴原文旁显示两项注音和译文，关闭图鉴后�
   emit:(_,m)=>messages.push(m),chainTranslate:async text=>{requests.push(text);return {text:translation.get(text)};}});
  const dir=fs.mkdtempSync(path.join(os.tmpdir(),'naninovel-catalog-'));
  const browser=await startEdge(path.join(dir,'edge'));
- t.after(async()=>{await browser.stop();fs.rmSync(dir,{recursive:true,force:true});});
+ t.after(async()=>{await browser.stop();fs.rmSync(dir,{recursive:true,force:true,maxRetries:10,retryDelay:150});});
  await browser.send('Emulation.setDeviceMetricsOverride',{width:800,height:600,deviceScaleFactor:1,mobile:false});
  await browser.evaluate(`document.body.style.cssText='background:#282334;color:#fff;font:24px/1 "Yu Mincho",serif';
   document.body.innerHTML='<div style="position:absolute;left:140px;top:100px">'+${JSON.stringify(title)}+'</div><div style="position:absolute;left:140px;top:250px">'+${JSON.stringify(description)}+'</div>';
   document.body.classList.add('megulit-ui-translation');
+  window.__megulitTranslateRequest=raw=>{const m=JSON.parse(raw);if(m.type==='galHitRegions')window.regionReport=m;};
   window.__megulitChinese={rubyAnnotations:text=>[{start:[...text].indexOf('万'),end:[...text].indexOf('万')+3,reading:'まんねんひつ'}]};`);
  const screenshot=async name=>{
   if(!process.env.MEGULIT_CATALOG_SHOTS)return;
@@ -44,7 +45,7 @@ test('阅读层在图鉴原文旁显示两项注音和译文，关闭图鉴后�
   fs.writeFileSync(path.join(process.env.MEGULIT_CATALOG_SHOTS,name+'.png'),Buffer.from(shot.data,'base64'));
  };
  await screenshot('before');
- for(const name of ['choice-overlay','art-text'])await browser.evaluate(fs.readFileSync(path.join(__dirname,'../web/reader/modules',name+'.js'),'utf8'));
+ for(const name of ['choice-overlay','art-text','interaction'])await browser.evaluate(fs.readFileSync(path.join(__dirname,'../web/reader/modules',name+'.js'),'utf8'));
  for(const [i,text] of [title,description].entries())await reader.artText({type:'artText',source:'engine',role:'menu',id:'menu:'+i,
   visible:true,text,sw:800,sh:600,rows:[{text,x:140,y:100+150*i,w:24*[...text].length,h:24}]});
  const render=()=>browser.evaluate('for(const m of '+JSON.stringify(messages.splice(0))+') window.__megulitChinese.artText(m);');
@@ -52,6 +53,23 @@ test('阅读层在图鉴原文旁显示两项注音和译文，关闭图鉴后�
  assert.deepEqual(requests,[title,description]);
  assert.deepEqual(await browser.evaluate("[...document.querySelectorAll('.megulit-art-cn')].map(n=>n.textContent)"),[...translation.values()]);
  assert.deepEqual(await browser.evaluate("[...document.querySelectorAll('.megulit-art-row rt')].filter(n=>getComputedStyle(n).color!=='rgba(0, 0, 0, 0)').map(n=>n.textContent)"),['まんねんひつ','まんねんひつ']);
+ await t.test('catalog readings have pass-through native paint regions',async()=>{
+  const covered=await browser.evaluate(`window.__megulitHitRegionsRefresh(true);
+   new Promise(resolve=>requestAnimationFrame(()=>resolve([...document.querySelectorAll('.megulit-art-row rt')].every(rt=>{
+    const box=rt.getBoundingClientRect(),x=box.left+box.width/2,y=box.top+box.height/2;
+    const covers=r=>r.x<=x&&x<r.x+r.width&&r.y<=y&&y<r.y+r.height;
+    return window.regionReport?.regions.some(r=>r.pass&&covers(r))&&!window.regionReport.regions.some(r=>!r.pass&&covers(r));
+   }))))`);
+  assert.equal(covered,true);
+ });
+ await t.test('toggling furigana updates the same open entry',async()=>{
+  const counts=await browser.evaluate(`(async()=>{
+   const count=()=>document.querySelectorAll('.megulit-art-row rt').length;
+   const b=window.__megulitChinese;b.refreshArtRuby?.(false);const off=count();
+   b.refreshArtRuby?.(true);await new Promise(requestAnimationFrame);return [off,count()];
+  })()`);
+  assert.deepEqual(counts,[0,2]);
+ });
  if(process.env.MEGULIT_CATALOG_SHOTS){
   await browser.evaluate("Promise.all(document.getAnimations().map(a=>a.finished))");
   await screenshot('after');

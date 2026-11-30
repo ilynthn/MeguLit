@@ -29,6 +29,19 @@
     monitor, so the picture PageLocator read (sw x sh, the game's client pixels) maps into the game's client rect inside it, as
     choice-overlay mapBox does, never onto the whole overlay. Everything drawn here stays inside that rect. */
  const geo=m=>{const sw=+m.sw||1,sh=+m.sh||1,info=b.galLayoutInfo?.()||{},dpr=window.devicePixelRatio||1,cw=(+info.clientWidth||0)/dpr||innerWidth,ch=(+info.clientHeight||0)/dpr||innerHeight,ox=(+info.clientX||0)/dpr,oy=(+info.clientY||0)/dpr,k=Math.min(cw/sw,ch/sh);return {k,left:ox+(cw-sw*k)/2,top:oy+(ch-sh*k)/2,w:sw*k,h:sh*k};};
+ let rubyEnabled=b.galPreferences?.().furigana!==false,rubyRevision=0;
+ function annotateMenuRow(row){
+  const text=row.dataset.menuText,revision=rubyRevision;
+  if(!rubyEnabled){row.textContent=text;return;}
+  Promise.resolve(b.rubyAnnotations?.(text)).then(notes=>{
+   if(revision===rubyRevision&&row.isConnected&&notes?.length)row.innerHTML=b.choiceOverlay.rubyHtml(text,notes);
+  }).catch(()=>{});
+ }
+ b.refreshArtRuby=enabled=>{
+  if(rubyEnabled===enabled)return;
+  rubyEnabled=enabled;rubyRevision++;
+  for(const row of layer.querySelectorAll('[data-menu-text]'))annotateMenuRow(row);
+ };
  function remove(id){const it=items.get(id);if(!it)return;items.delete(id);it.classList.remove('is-shown');setTimeout(()=>it.remove(),500);}
  /* an item read again (OCR art scan: a poem growing line by line, a better read) is replaced in place, without a new fade */
  function show(m){
@@ -45,10 +58,9 @@
       Inline !important on each glyph keeps the copy invisible whatever the synced style says. */
    for(const ch of [...r.text]){const s=document.createElement('span');s.className='char-token';s.textContent=ch;for(const [p,v] of HIDE)s.style.setProperty(p,v,'important');row.append(s);}
    for(const [p,v] of HIDE)row.style.setProperty(p,v,'important');
-   if(m.source==='engine'&&m.role==='menu'&&b.rubyAnnotations){
-    Promise.resolve(b.rubyAnnotations(r.text)).then(notes=>{
-     if(notes?.length&&row.isConnected)row.innerHTML=b.choiceOverlay.rubyHtml(r.text,notes);
-    });
+   if(m.source==='engine'&&m.role==='menu'){
+    row.dataset.menuText=r.text;
+    annotateMenuRow(row);
    }
    item.append(row);
    /* the invisible copy spans the width the game drew the row at */
