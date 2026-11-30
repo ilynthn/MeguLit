@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! YSTB compiled instructions, identified by this release's YSCM command table.
-use crate::model::{Choice, ChoiceOption, Kind, Line, Script};
+use crate::model::{Choice, ChoiceOption, Kind, Line, RubySpan, Script};
 use encoding_rs::SHIFT_JIS;
 use std::borrow::Cow;
 use std::io::{BufRead, Read};
@@ -33,6 +33,40 @@ struct Message {
     voice: Option<String>,
 }
 
+// Both bracket styles are stripped by Yuris6Clean before it sends the source
+// event. Keep readings in the reader's UTF-16 offsets, including repeated bases.
+fn displayed(mut source: &str) -> Line {
+    let mut line = Line::default();
+    let mut offset = 0;
+    while let Some(open) = source.find(['≪','＜']) {
+        let (prefix, markup) = source.split_at(open);
+        line.text.push_str(prefix);
+        offset += prefix.encode_utf16().count();
+        let bracket = markup.chars().next().unwrap();
+        source = &markup[bracket.len_utf8()..];
+        let close = if bracket == '≪' { '≫' } else { '＞' };
+        if let Some((pair, rest)) = source.split_once(close) {
+            if let Some((base, reading)) = pair.split_once('／') {
+                if !pair.contains(['\r','\n','≪','＜']) {
+                    let end = offset + base.encode_utf16().count();
+                    line.text.push_str(base);
+                    if end > offset && !reading.is_empty() {
+                        line.readings.push(RubySpan { start:offset, end, reading:reading.into() });
+                        line.ruby.push([base.into(),reading.into()]);
+                    }
+                    offset = end;
+                    source = rest;
+                    continue;
+                }
+            }
+        }
+        line.text.push(bracket);
+        offset += bracket.len_utf16();
+    }
+    line.text.push_str(source);
+    line
+}
+
 impl Message {
     fn finish(self, script: &mut Script) {
         let Some(at) = self.at else { return };
@@ -41,20 +75,22 @@ impl Message {
         // Some ERIS releases print the name and quoted body in the same message.
         let quote = shown.find('「').filter(|_| shown.ends_with('」'));
         let speaker = quote.and_then(|i| {
-            let name = &shown[..i];
+            let name = displayed(&shown[..i]).text;
             (!name.is_empty() && name.chars().count() <= 12 &&
                 !name.chars().any(|c| c.is_whitespace() || "、。！？「」『』…".contains(c))).then_some(name)
         });
         let dialogue = speaker.is_some() || quote == Some(0);
+        let body = if speaker.is_some() { &shown[quote.unwrap()..] } else { shown };
+        let displayed = displayed(body);
+        let aliases = speaker.iter().map(|name| format!("{name}{}", displayed.text)).collect();
         script.lines.push(Line {
             id: format!("{}#{at}", script.name),
             index: script.lines.len() as u32,
             kind: Some(if dialogue { Kind::Dialogue } else { Kind::Narration }),
-            text: speaker.map_or(shown, |name| &shown[name.len()..]).into(),
-            aliases: speaker.map(|_| vec![shown.to_owned()]).unwrap_or_default(),
-            speaker: speaker.map(str::to_owned),
+            aliases,
+            speaker,
             voice: self.voice,
-            ..Line::default()
+            ..displayed
         });
     }
 }

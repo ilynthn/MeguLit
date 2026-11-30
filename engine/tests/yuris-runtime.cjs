@@ -34,6 +34,27 @@ async function replay() {
     assert.equal(sync.observe('会いたかった').choiceGroup,group.id);
     const voiced = sync.observe('「――僕らに必要なのは、お互いを知ることだと思う」');
     assert.deepEqual([voiced.speaker,voiced.voice,voiced.id],['アクセル','ax_ax1_001y_0010','yst00108.ybn#11']);
+
+    // euphoria (Japanese), yst00126.ybn instructions 17–20, original operands.
+    // SHA-256 5432629ea15d3297dc165cd18383fffadbcfd35023fd01d6f24e754c270a451b
+    // Only the second archive is deliberately damaged (misaligned YSTB arguments).
+    const rubyDir = path.join(root,'ruby-game'), pac = path.join(rubyDir,'pac');
+    fs.mkdirSync(pac,{recursive:true});
+    fs.copyFileSync(path.join(__dirname,'yuris-ruby.ypf'),path.join(pac,'ysbin.ypf'));
+    const live = new HookNative({native:rubyDir,hook:rubyDir,logs:root},()=>{},()=>{});
+    clearInterval(live.timer);
+    live.trace = ()=>{};
+    const rubyExe = path.join(rubyDir,'demo.exe'), profile = profileFor({engine:'yuris',exe:rubyExe});
+    await bind(live,root,rubyExe,profile);
+    live.emitSource('叶…叶じゃないか！','live','YU-RIS6',1);
+    const firstReadings = live.state.hookSourceReadings;
+    fs.copyFileSync(path.join(__dirname,'yuris-bad-update.ypf'),path.join(pac,'update1.ypf'));
+    await bind(live,root,rubyExe,profile,true);
+    live.emitSource('制服姿の少女に俺は瞠目する。','live','YU-RIS6',2);
+    assert.deepEqual({firstReadings,id:live.state.hookScriptId,readings:live.state.hookSourceReadings},{
+      firstReadings:[{start:0,end:1,reading:'かなえ'}],id:'yst00126.ybn#0',
+      readings:[{start:9,end:11,reading:'どうもく'}]
+    });
   } finally {fs.rmSync(root,{recursive:true,force:true});}
 }
 replay().catch(error=>{console.error(error);process.exitCode=1;});

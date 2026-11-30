@@ -304,22 +304,28 @@ const ysbinOf=dir=>{const named=[path.join(dir,'pac','ysbin.ypf'),path.join(dir,
 // Conservative trade-off: a parsed script with textOp < 0 that still carries a single non-empty type-0 arg
 // (e.g. pure-ASCII dialogue or op=79 'H') is treated as 'unreadable' so an update never drops a readable base scene.
 const textMemo=new Map();
-function sceneState(file,s){return memo(textMemo,file+'|'+stat(file)+'|'+s.name,()=>{
+function sceneState(file,s,word){return memo(textMemo,file+'|'+stat(file)+'|'+s.name+'|'+word,()=>{
  try{
   const insts=ystb(s.read());if(!insts)return 'unreadable';
-  if(textOp(insts)>=0)return 'text';
+  if(word===undefined?textOp(insts)>=0:insts.some(x=>x.op===word))return 'text';
   if(insts.some(x=>x.args.length===1&&x.args[0].type===0&&x.args[0].data.length))return 'unreadable';
   return 'empty';
  }catch{return 'unreadable';}
 });}
+// Both readers keep the prior scene on an unreadable update. The semantic reader
+// also needs valid scenes without WORD (a menu can consist entirely of calls).
+function selectScenes(files,word){
+ const out=new Map();
+ for(const file of files)for(const s of ypfScenes(file)){
+  const key=s.name.toLowerCase(),st=sceneState(file,s,word);
+  if(st==='unreadable')continue;
+  if(st==='text'||word!==undefined)out.set(key,s);else out.delete(key);
+ }
+ return [...out.values()].sort((a,b)=>a.name.localeCompare(b.name));
+}
 const yuris={
  id:'yuris',hint:'update1.ypf（或 pac\\ysbin.ypf）',
- scenes(dir){const base=ysbinOf(dir);if(!base)return [];const out=new Map();
-  for(const file of [base,...updates(dir)])for(const s of ypfScenes(file)){
-   const key=s.name.toLowerCase(),st=sceneState(file,s);
-   if(st==='text')out.set(key,s);else if(st==='empty')out.delete(key);
-  }
-  return [...out.values()].sort((a,b)=>a.name.localeCompare(b.name));},
+ scenes:dir=>selectScenes(yuris.sources(dir)),
  archives:dir=>updates(dir).reverse().flatMap(ypfScenes),
  sources:dir=>{const base=ysbinOf(dir);return base?[base,...updates(dir)]:[];},
  parse,test:()=>false,
@@ -357,12 +363,11 @@ yuris.audio=file=>{if(!/\.ypf$/i.test(file))return null;const l=ypfList(file);re
 const rustReader = require('./rust-reader.cjs');
 yuris.semanticSources = (dir,root) => [rustReader.executable(root),...yuris.sources(dir)];
 yuris.semanticScenes = (dir,root) => {
- const scenes = new Map();
+ const files = yuris.sources(dir);
  let commands = [];
- for (const file of yuris.sources(dir)) {
+ for (const file of files) {
   const table = ypfList(file)?.find(e=>/(?:^|\\)ysc\.ybn$/i.test(e.name));
   if (table) commands = require('../story-content.cjs').yurisCommands(ypfRead(file,table));
-  for (const scene of ypfScenes(file)) scenes.set(scene.name.toLowerCase(),scene);
  }
  if (!commands.includes('WORD') || !commands.includes('RETURNCODE')) return [];
  return rustReader.extract(root,(work,output)=>{
@@ -375,10 +380,10 @@ yuris.semanticScenes = (dir,root) => {
   }
   try {
    frame(Buffer.from(JSON.stringify(commands)));
-   for (const [name,scene] of scenes) {
+   for (const scene of selectScenes(files,commands.indexOf('WORD'))) {
     const parts = ystbParts(scene.read());
     if (!parts || !parts[0].length) continue;
-    frame(Buffer.from(name));
+    frame(Buffer.from(scene.name.toLowerCase()));
     for (const part of parts) frame(part);
    }
   } finally {fs.closeSync(fd);}
