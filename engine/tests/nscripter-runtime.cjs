@@ -40,6 +40,17 @@ async function replay() {
     assert.deepEqual(hooks.state.hookSourceColors,[
       {start:3,end:4,color:'#ff0000'},{start:4,end:6,color:'#00ff00'}]);
     assert.equal(hooks.scriptSync.observe('「🌟赤緑」').voice,'voice/a.ogg');
+    // Review regressions exercise each script independently through native binding.
+    function program(lines) {
+      fs.writeFileSync(path.join(dir,'0.utf'),['*define','game','*start',...lines].join('\n'));
+      return bind(hooks,root,exe,profile,true);
+    }
+    await program(['静かな朝。@','「前半/','wait 100','後半」\\','「`」だよ。@','`English!`\\']);
+    const staticRows = ['「前半後半」','wait 100','「`」だよ。','English!'].map(text=>hooks.scriptSync.observe(text)?.text);
+    await program(['静かな朝。@','「こんにちは、$0さん。」@']);
+    assert.deepEqual({staticRows,expanded:hooks.semanticTranslation('「こんにちは、圭一さん。」')},{
+      staticRows:['「前半後半」',undefined,'「`」だよ。','English!'],expanded:true,
+    });
   } finally {fs.rmSync(root,{recursive:true,force:true});}
 }
 replay().catch(e=>{console.error(e);process.exitCode=1;});

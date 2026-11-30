@@ -20,7 +20,6 @@ struct State {
     ruby: bool,
     quoted: usize,
     turn_start: Option<usize>,
-    dynamic: bool,
     voice: Option<String>,
 }
 
@@ -41,23 +40,25 @@ impl State {
     fn finish(&mut self) {
         let mut row = std::mem::take(&mut self.row);
         self.offset = 0;
-        if std::mem::take(&mut self.dynamic) || row.text.trim().is_empty() { return }
+        if row.text.trim().is_empty() { return }
         row.voice = self.voice.take();
         row.index = self.script.lines.len() as u32;
         self.script.lines.push(row);
     }
 
-    fn text(&mut self, raw: &str, pos: &str) {
+    fn text(&mut self, raw: &str, pos: &str) -> bool {
         let mut s = raw;
         let mut part = 0;
+        let mut backtick_text = false;
         while !s.is_empty() {
             let ch = s.chars().next().unwrap();
             let rest = &s[ch.len_utf8()..];
             if matches!(ch,'@'|'\\') {
                 self.finish();
                 part += 1;
+                backtick_text = false;
             } else if ch == '/' && rest.is_empty() {
-                return;
+                return true;
             } else if let Some(end) = control(s) {
                 s = &s[end..];
                 continue;
@@ -65,7 +66,9 @@ impl State {
                 self.color = Some(s[..7].to_ascii_lowercase());
                 s = &s[7..];
                 continue;
-            } else if ch != '\x60' {
+            } else if ch == '\x60' && (self.row.text.is_empty() || backtick_text) {
+                backtick_text = true;
+            } else {
                 if self.row.id.is_empty() {
                     self.row.id = format!("{pos}/{part}");
                     let dialogue = self.quoted > 0 || matches!(ch,'「'|'『');
@@ -88,7 +91,7 @@ impl State {
                     }
                 }
                 if matches!(ch,'$'|'%') && rest.starts_with(|c:char| c.is_ascii_alphanumeric() || c=='_') {
-                    self.dynamic = true;
+                    return false;
                 }
                 if matches!(ch,'「'|'『') { self.quoted += 1 }
                 if matches!(ch,'」'|'』') { self.quoted = self.quoted.saturating_sub(1) }
@@ -97,6 +100,7 @@ impl State {
             s = rest;
         }
         self.finish();
+        true
     }
 }
 
@@ -177,8 +181,8 @@ pub fn parse(input: impl Read) -> Result<Vec<Script>, Box<dyn std::error::Error>
                 _ => {
                     let first = s.chars().next().unwrap();
                     if !first.is_ascii() || matches!(first,'\x60'|'#') || control(s).is_some() ||
-                        (first=='(' && st.ruby && s.contains('/')) || !st.row.text.is_empty() {
-                        st.text(s,&pos);
+                        matches!(first,'$'|'%') || (first=='(' && st.ruby && s.contains('/')) {
+                        if !st.text(s,&pos) { return Ok(Vec::new()); }
                     }
                 }
             }
