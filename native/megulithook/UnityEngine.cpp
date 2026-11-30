@@ -7,6 +7,7 @@
 
 #include "mono.def.hpp"
 #include "monoil2cpp.h"
+#include <atomic>
 #include <memory>
 #include "Il2cppDraw.h"
 namespace
@@ -151,6 +152,57 @@ namespace
       {"Elringus.Naninovel.Runtime", "Naninovel.UI", "RevealableText", "SetTextValue", 1, 2, nullptr, true, true, nullptr, Naninovel_UI_RevealableText_SetTextValue_Filter},
 #endif
   };
+
+  // The four-argument TextController sends the Japanese slot first, the other
+  // language second, and shared text with language 0. Carry the script mode and
+  // clear generation through LunaHost's batching on one read-only stream.
+  std::atomic<unsigned> higurashiGeneration{0};
+  void higurashi_clear(hook_context *, HookParam *, TextBuffer *, uintptr_t *)
+  {
+    ++higurashiGeneration;
+  }
+  void higurashi_text(hook_context *context, HookParam *hp, TextBuffer *buffer, uintptr_t *)
+  {
+    const auto language = context->argof(5, hp);
+    const auto mode = context->argof(4, hp);
+    if (language > 1 || mode > 4)
+      return;
+    const auto message = commonsolvemonostring(context->argof(3, hp));
+    const auto speaker = commonsolvemonostring(context->argof(2, hp));
+    if ((!message || message->empty()) && (!speaker || speaker->empty()))
+      return;
+    const size_t length = message ? message->size() : 0;
+    if (length > 4000 || (speaker && speaker->size() > 200))
+      return;
+    std::wstring frame = L"\x1e" + std::to_wstring(higurashiGeneration.load()) + L"\t" + std::to_wstring(mode) + L"\t" + std::to_wstring(language) + L"\t";
+    if (speaker)
+      frame += *speaker;
+    frame += L'\t';
+    if (message)
+      frame += *message;
+    frame += L'\x1f';
+    buffer->from(frame);
+  }
+  bool hook_higurashi()
+  {
+    const char *assembly = "Assembly-CSharp", *ns = "Assets.Scripts.Core.TextWindow", *type = "TextController";
+    auto set = g_monoil2cpp->get_method_pointer(assembly, ns, type, "SetText", 4, true);
+    auto clear = set ? g_monoil2cpp->get_method_pointer(assembly, ns, type, "ClearText", 0, true) : nullptr;
+    if (!clear)
+      return false;
+    HookParam reset;
+    reset.address = (uintptr_t)clear;
+    reset.type = USING_STRING | CODEC_UTF16 | NO_CONTEXT;
+    reset.text_fun = higurashi_clear;
+    if (!NewHook(reset, "MeguLitHigurashiClear"))
+      return false;
+    HookParam line;
+    line.address = (uintptr_t)set;
+    line.type = USING_STRING | CODEC_UTF16 | FULL_STRING | NO_CONTEXT;
+    line.text_fun = higurashi_text;
+    return NewHook(line, "MeguLitHigurashi");
+  }
+
   bool hook_mono_il2cpp()
   {
     for (const wchar_t *monoName : {L"mono.dll", L"mono-2.0-bdwgc.dll", L"GameAssembly.dll"})
@@ -163,13 +215,19 @@ namespace
       g_monoil2cpp = runtime.get();
       if (il2cpp)
         Il2cppDraw::Arm(module); /* engine-draw: only a watcher until the game's diff turns draw.roles on */
-      bool succ = false;
+      const bool higurashi = !il2cpp && hook_higurashi();
+      bool succ = higurashi;
       using infos = std::tuple<functioninfo *, size_t, bool>;
       for (auto &&[hooks, size, strict] : {infos{commonhooks, ARRAYSIZE(commonhooks), false}, infos{extrahooks, ARRAYSIZE(extrahooks), true}})
       {
         for (auto i = 0; i < size; i++)
         {
           auto &hook = hooks[i];
+          // String helpers run for assets, animation and UI throughout the game.
+          // The dedicated dialogue hook already covers the Japanese script text.
+          if (higurashi && (strcmp(hook.assemblyName, "mscorlib") == 0 ||
+                           (strcmp(hook.klassName, "TextController") == 0 && hook.argsCount == 4)))
+            continue;
           succ |= hook.createhook(strict);
         }
       }

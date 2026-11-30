@@ -76,6 +76,18 @@ test('other engines keep the generic page rules: an undeclared stream that resen
  assert.ok(seen.at(-1).above.length>0,'the page game keeps its earlier lines');
 });
 
+test('a reported continuation keeps the earlier page row while extending unquoted dialogue',()=>{
+ const clock={now:1e6},{bridge,run}=reader(clock);
+ const first='最初の行。',part='　目覚まし代りは',whole=part+'小鳥のさえずりだった。';
+ bridge.hookPage({line:1,same:false});bridge.galStatus({hookSource:first,hookSequence:1});
+ clock.now+=4000;bridge.hookPage({line:2,same:true});bridge.galStatus({hookSource:part,hookSequence:2});
+ assert.deepEqual(Array.from(bridge.hookPageLines()),[first]);
+ clock.now+=4000;bridge.galStatus({hookSource:whole,hookSequence:3,hookSourceContinues:part.trim().length});
+ assert.equal(bridge.pagePositionReady(),true,'the current row has no new page boundary to wait for');
+ clock.now+=300;run();
+ assert.deepEqual(Array.from(bridge.hookPageLines()),[first]);
+});
+
 test('a player\'s ADV pick (page.presentation adv) on an engine without the declaration keeps the page rules: a page game still stacks',()=>{
  const confirmed=Profiles.profileFor({confirmedPresentation:'adv'});assert.equal(confirmed.page.presentation,'adv');
  assert.ok(replay(confirmed).at(-1).above.length>0,'a confirmed-ADV game whose box keeps several lines (CHAOS;CHILD) keeps them');

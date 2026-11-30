@@ -919,7 +919,22 @@ static bool GdiProbeable(Candidate c){return c!=null&&!c.embed&&!ConversionHook(
   }
  }
  static readonly HookSourceFrames SourceFrames=new HookSourceFrames();
- static void OnOutput(string code,string name,ThreadParam tp,string text){long probe=Interlocked.Read(ref StreamProbe);if(SadisticPageRedraw(name,tp))return;if(KnownNaninovel&&!Printer(code))return;if(KnownNaninovel)Diagnostic("out "+tp.Key()+" "+Json.Serialize(text!=null&&text.Length>300?text.Substring(0,300):text));if(KnownNaninovel){lock(Gate){Candidate current;if(Selected!=""&&Candidates.TryGetValue(Selected,out current)&&!(current.code??"").Contains(":Naninovel.UI:RevealableText:SetTextValue:"))Select(tp.Key());}}if(name=="EmbedToMeCS2_DrawPreserve"||name=="EmbedEuphoria474_DrawHide_TEST2"){lock(Gate){foreach(string frame in SourceFrames.Feed(tp.Key(),text))OutputFrame(code,name,tp,frame,probe);}return;}OutputInOrder(code,name,tp,text,probe);}
+ static void HigurashiOutput(ThreadParam tp,string text,long probe){
+  if(tp.processId!=Pid)return;
+  string key=tp.Key();
+  lock(Gate){if(ManualPick&&Selected!=key)return;}
+  if(Selected!=key)Select(key,false);
+  lock(Gate){
+   if(Selected!=key)return;
+   foreach(string frame in SourceFrames.Feed(key,text)){
+    string[] fields=frame.Split(new[]{'\t'},5);uint generation,mode,language;
+    if(fields.Length!=5||!UInt32.TryParse(fields[0],out generation)||!UInt32.TryParse(fields[1],out mode)||mode>4||!UInt32.TryParse(fields[2],out language)||language>1||fields[3].Length>200||fields[4].Length>4000)continue;
+    if(!String.IsNullOrWhiteSpace(fields[4])){ReceivedText=true;LastSourceAt=DateTime.UtcNow;}
+    Emit(new{type="hookSource",sourceName="MeguLitHigurashi",text=fields[4],higurashiGeneration=generation,higurashiMode=mode,higurashiLanguage=language,higurashiSpeaker=fields[3],streamProbe=probe});
+   }
+  }
+ }
+ static void OnOutput(string code,string name,ThreadParam tp,string text){long probe=Interlocked.Read(ref StreamProbe);if(name=="MeguLitHigurashi"){HigurashiOutput(tp,text,probe);return;}if(SadisticPageRedraw(name,tp))return;if(KnownNaninovel&&!Printer(code))return;if(KnownNaninovel)Diagnostic("out "+tp.Key()+" "+Json.Serialize(text!=null&&text.Length>300?text.Substring(0,300):text));if(KnownNaninovel){lock(Gate){Candidate current;if(Selected!=""&&Candidates.TryGetValue(Selected,out current)&&!(current.code??"").Contains(":Naninovel.UI:RevealableText:SetTextValue:"))Select(tp.Key());}}if(name=="EmbedToMeCS2_DrawPreserve"||name=="EmbedEuphoria474_DrawHide_TEST2"){lock(Gate){foreach(string frame in SourceFrames.Feed(tp.Key(),text))OutputFrame(code,name,tp,frame,probe);}return;}OutputInOrder(code,name,tp,text,probe);}
  /* E500 the game window's own title, read at most every 2 s: a stream that carries it is not choice text */ static string CaptionText="";static DateTime CaptionAt=DateTime.MinValue;static string GameCaption(){if((DateTime.UtcNow-CaptionAt).TotalSeconds<2)return CaptionText;CaptionAt=DateTime.UtcNow;try{using(var p=System.Diagnostics.Process.GetProcessById((int)Pid))CaptionText=p.MainWindowTitle??"";}catch{CaptionText="";}return CaptionText;}
  static void OutputFrame(string code,string name,ThreadParam tp,string text,long probe,bool held=false,bool replay=false){if(tp.processId!=Pid||String.IsNullOrWhiteSpace(text))return;/* 2026-11-12 a file path the game opens is never text to read (EmbedTextPolicy.StripPaths) */{string kept=EmbedTextPolicy.StripPaths(text);if(kept.Length!=text.Length){Diagnostic("paths dropped "+name+" chars="+(text.Length-kept.Length));text=kept;if(String.IsNullOrWhiteSpace(text))return;}}if(!AcceptProbeFrame(probe,tp,text))return;
   if(!held){HeldLine h=HoldForSibling(code,name,tp,text,probe);if(h!=null){string key=tp.Key();HoldLater(()=>ReleaseHeld(key,h));return;}}
@@ -1554,7 +1569,7 @@ static bool GdiProbeable(Candidate c){return c!=null&&!c.embed&&!ConversionHook(
     Krkr2wcs only because its session file remembered it) source.keepStream names streams (RegExp on the stream name) that, once
     selected, are never left for a stream with more dialogue lines. Empty (the kernel default) = the selected stream may be left */
  static volatile System.Text.RegularExpressions.Regex[] ProfileKeepStream=new System.Text.RegularExpressions.Regex[0];
- static bool KeepStream(string name){foreach(var r in ProfileKeepStream)if(r.IsMatch(name??""))return true;return false;}
+ static bool KeepStream(string name){if(name=="MeguLitHigurashi")return true;foreach(var r in ProfileKeepStream)if(r.IsMatch(name??""))return true;return false;}
  /* the NeXAS codes of core/profiles/engines/nexas.cjs on the アイキス3 sexy line; no list = the line unchanged */
 static bool StripCodesSelfTest(){var saved=ProfileStripCodes;try{ProfileStripCodes=AutoSelectSkipFrom(Json.Deserialize<object>("[\"@[rR]([^@]*)@[^@]*@\",\"@・@\",\"@[vh][\\\\w-]+\",\"@t\\\\d+\",\"@[nkdgb]\"]"));
  string raw="「蓮君もついに３年生。色々なことがありました。@t0650ありましたね……？」@k@r漢字@かんじ@@vAYA_0001";
