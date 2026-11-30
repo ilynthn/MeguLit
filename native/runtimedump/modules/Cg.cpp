@@ -173,12 +173,11 @@ bool ScheduledScreen(int *sig,bool &shown,LONG confirmPage,LONG &firstPage) {
    BYTE *slot=state+32+14*16; // CaptureSchedule.Use.Cg
    LONG &last=*(LONG*)slot,&failures=*(LONG*)(slot+4);
    ULONGLONG &retry=*(ULONGLONG*)(slot+8);
-   if(epoch>0&&epoch==*(volatile LONG*)state&&!*(LONG*)(state+4)&&!state[12]&&(epoch!=last||epoch==confirmPage)&&failures<=3&&GetTickCount64()>=retry){
+   if(epoch>0&&epoch==*(volatile LONG*)state&&!*(LONG*)(state+4)&&!state[12]&&(epoch!=last||epoch==confirmPage)&&GetTickCount64()>=retry){
     firstPage=epoch!=last?epoch:0;
-    last=epoch;taken=true;bool captured=Screen(sig);shown=captured&&!Flat(sig);
-    if(captured){failures=0;retry=0;}else{
-     ++failures;retry=GetTickCount64()+(failures==1?2000:failures==2?5000:30000);
-     if(failures==4)OutputDebugStringW(L"MeguLit CG capture stopped after repeated failures");
+    bool captured=Screen(sig);taken=captured;shown=captured&&!Flat(sig);
+    if(captured){last=epoch;failures=0;retry=0;}else{
+     if(failures<3)++failures;retry=GetTickCount64()+(failures==1?2000:failures==2?5000:30000);
     }
    }
    ReleaseMutex(mutex);
