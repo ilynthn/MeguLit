@@ -35,6 +35,7 @@ fn parse(engine: &str, input: &str, output: &str) -> Result<(), Box<dyn std::err
         "renpy" => megulit_engine::renpy::parse(BufReader::new(std::fs::File::open(input)?))?,
         "tyrano" => megulit_engine::tyrano::parse(BufReader::new(std::fs::File::open(input)?))?,
         "nexas" => megulit_engine::framed_scenes(input,megulit_engine::nexas::scene)?,
+        "advhd" => megulit_engine::framed_scenes(input,megulit_engine::advhd::scene)?,
         "bgi" => megulit_engine::framed_scenes(input,megulit_engine::bgi::scene)?,
         "cmvs" => megulit_engine::cmvs::parse(BufReader::new(std::fs::File::open(input)?))?,
         "siglus" => megulit_engine::siglus::parse(BufReader::new(std::fs::File::open(input)?))?,
