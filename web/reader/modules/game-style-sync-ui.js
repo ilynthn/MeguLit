@@ -176,7 +176,11 @@
   if(part==='all'){itemUndo=null;b.galAnchorOffsetReset?.();send({type:'hookReselect',onlyIfBad:true});}
   else{rememberItem(part);if(part==='position')b.galAnchorOffsetReset?.();}
   /* The visible-client capture reads the screen: an overlay hint over the game was measured as its text and moved the box to the top (user, 2026-11-08). Close it before measuring. */document.querySelector('.megulit-first-run')?.remove();
-  stopMeasurement(false);measurementOwner=owner+':'+(++manualRequests);
+  stopMeasurement(false);
+  if(part==='position'&&window.__megulitTextPosition?.dialogueArea?.()){
+   b.textPlaceLayoutChanged?.();message=t('following');last={...last,gameStyleState:'following'};paint();return;
+  }
+  measurementOwner=owner+':'+(++manualRequests);
   if(part!=='text')window.__megulitTextPosition?.startCalibration?.();
   message='';last={...last,gameStyleState:'revealing'};send({type:'gameStyleSync',key:session.key,
    part,owner:measurementOwner});paint();

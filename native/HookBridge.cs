@@ -629,7 +629,7 @@ static volatile bool SkipHeld;static int BurstRun;const int BurstSkipLines=8;sta
   if(SeparateTmpTarget){
    Candidate box;
    lock(Gate){
-    if(!Candidates.TryGetValue(tp.Key(),out box)||!TmpTextTarget(box)||!SameLine(text.Replace("\\n","\n"),ScriptDialogue)){
+    if(!Candidates.TryGetValue(tp.Key(),out box)||!TmpTextTarget(box)||!SameLine(BareMarker(text),ScriptDialogue)){
      Luna_EmbedCallback(tp,text,"");return;
     }
    }
@@ -968,9 +968,22 @@ static bool GdiProbeable(Candidate c){return c!=null&&!c.embed&&!ConversionHook(
   }
  }
  static readonly HookSourceFrames SourceFrames=new HookSourceFrames();
+ static string BareMarker(string text){return System.Text.RegularExpressions.Regex.Replace(text.Replace("\\n","\n"),@"▼(?=(?:<[^>]+>|\s)*$)","");}
  static bool TmpTextTarget(Candidate c){return c.embed&&UnitySetter(c.code)&&c.code.Contains(":TMPro:");}
  static bool SeparateTmpTarget;
  static string ScriptDialogue="";
+ static uint ScriptGeneration;
+ static bool ScriptBox(string frame,uint generation){
+  if(!frame.StartsWith("box ",StringComparison.Ordinal))return false;
+  var fields=frame.Substring(4).Split(' ');
+  int[] v=new int[7];
+  if(fields.Length==7){
+   for(int i=0;i<v.Length;i++)if(!Int32.TryParse(fields[i],out v[i]))return true;
+   if(v[2]>v[0]&&v[3]>v[1]&&v[4]>0&&v[5]>0&&v[6]>0)
+    Emit(new{type="hookTextPos",engine="unity_tmp_adv_v1",line=generation,x0=v[0],y0=v[1],x1=v[2],y1=v[3],size=v[4],sw=v[5],sh=v[6],at=DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()});
+  }
+  return true;
+ }
  static void HigurashiOutput(ThreadParam tp,string text,long probe){
   if(tp.processId!=Pid)return;
   string key=tp.Key();
@@ -981,10 +994,15 @@ static bool GdiProbeable(Candidate c){return c!=null&&!c.embed&&!ConversionHook(
   lock(Gate){
    if(!SeparateTmpTarget&&Selected!=key)return;
    foreach(string frame in SourceFrames.Feed(key,text)){
+    if(ScriptBox(frame,ScriptGeneration))continue;
     string[] fields=frame.Split(new[]{'\t'},5);uint generation,mode,language;
     if(fields.Length!=5||!UInt32.TryParse(fields[0],out generation)||!UInt32.TryParse(fields[1],out mode)||mode>4||!UInt32.TryParse(fields[2],out language)||language>1||fields[3].Length>200||fields[4].Length>4000)continue;
     if(!String.IsNullOrWhiteSpace(fields[4])){ReceivedText=true;LastSourceAt=DateTime.UtcNow;}
-    if(SeparateTmpTarget)ScriptDialogue=fields[4];
+    if(SeparateTmpTarget){
+     if(ScriptGeneration!=generation)ScriptDialogue="";
+     ScriptGeneration=generation;
+     if(!String.IsNullOrWhiteSpace(fields[4]))ScriptDialogue=fields[4];
+    }
     Emit(new{type="hookSource",sourceName="MeguLitHigurashi",text=fields[4],higurashiGeneration=generation,higurashiMode=mode,higurashiLanguage=language,higurashiSpeaker=fields[3],streamProbe=probe});
    }
   }

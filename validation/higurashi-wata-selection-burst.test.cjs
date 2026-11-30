@@ -24,3 +24,12 @@ test('Watanagashi makes one bridge request while waiting for the text target', (
  host.select(id,true);
  assert.deepEqual(sent.map(m => m.manual === true), [false,false,true]);
 });
+
+test('discovering the ADV text target leaves a manually selected read mode in place',()=>{
+ const {HookControl}=require('../core/hook-control.cjs');
+ const host={preferences:{hookProfile:'read',hookHide:true},state:{bound:true},hooks:{
+  separateTextTarget:true,state:{hookThreads:[{id:'box',embeddable:true,textTarget:true}]}}};
+ const controller=new HookControl(host);controller.plan='read';
+ controller.start=()=>assert.fail('automatic target discovery switched modes');
+ controller.apply();assert.equal(controller.plan,'read');
+});

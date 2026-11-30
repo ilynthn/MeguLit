@@ -7,7 +7,7 @@ using System.Threading;
 // The bridge publishes the current page and activity. All helpers share the
 // same capture mutex and per-purpose cooldowns. No pixels leave the caller.
 internal sealed class CaptureSchedule : IDisposable {
- internal enum Use { Verify, Art, Scene, Dialog, Choices, Page, Marker, Mask, Style, Card, Sentence, Hash, Sample, Glyph, Cg, Debug, Glass, ScriptRow }
+ internal enum Use { Verify, Art, Scene, Dialog, Choices, Page, Marker, Mask, Style, Card, Sentence, Hash, Sample, Glyph, Cg, Debug, Glass, ScriptRow, NamedArt }
  internal sealed class FrameGroup {
   internal readonly int Epoch;
   internal int Remaining;
@@ -43,7 +43,7 @@ internal sealed class CaptureSchedule : IDisposable {
   state.Write(4,0);state.Write(8,false);state.Write(12,false);state.Write(16,0L);state.Write(0,Math.Abs(Epoch)+1);
  }
  public void Next(){int epoch=Epoch;if(epoch>0)state.Write(0,epoch+1);}
- public void Activity(bool paused,bool skip=false,bool hiddenBox=false){state.Write(4,skip?2:paused?(hiddenBox?3:1):0);Next();}
+ public void Activity(bool paused,bool skip=false,bool hiddenBox=false,bool pictureScene=false){state.Write(4,skip?2:pictureScene?4:paused?(hiddenBox?3:1):0);Next();}
  public void Recovery(bool allowed){state.Write(8,allowed);}
  public void CloseBinding(){state.Write(0,-Math.Abs(Epoch));}
  public int Epoch{get{return state.ReadInt32(0);}}
@@ -52,6 +52,7 @@ internal sealed class CaptureSchedule : IDisposable {
  bool Blocked(Use use,bool recovery){
   int mode=state.ReadInt32(4);
   if(mode==2)return true;
+  if(use==Use.NamedArt&&(mode==4||mode==3||mode==0))return false;
   if(mode==3&&(use==Use.Card||use==Use.Sentence))return false;
   return (mode!=0||state.ReadBoolean(12))&&!(recovery&&MayRecover);
  }

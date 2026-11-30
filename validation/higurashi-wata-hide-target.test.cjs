@@ -29,9 +29,18 @@ test('the script supplies one reader line while the TMP text box hides its redra
   assert.ifError(result.error);
   assert.equal(result.status, 0, result.stderr);
   const frames = result.stdout.trim().split(/\r?\n/).map(line => JSON.parse(line));
-  for (const frame of frames.filter(frame => frame.type === 'hookSource')) host.sourcePage(frame, frame.sourceName);
-  assert.deepEqual(published, ['……あれ。']);
+  let timestamp=10000;
+  host.now=()=>timestamp;
+  for (const frame of frames.filter(frame => frame.type === 'hookSource')) {
+    timestamp+=2000;
+    host.sourcePage(frame,frame.sourceName);
+  }
+  assert.deepEqual(published, ['……あれ。','　目覚まし代りは小鳥のさえずりだった。']);
+  const boxes=frames.filter(m=>m.type==='hookTextPos');
+  assert.deepEqual(boxes.map(m=>[m.x0,m.y0,m.x1,m.y1,m.sw,m.sh]),[[232,39,1048,520,1280,720],[110,494,1170,648,1280,720]]);
   const pixels = frames.find(frame => frame.type === 'gameText');
   assert.deepEqual(pixels.visible, ['', ''], 'the text handed back to TMP has no visible dialogue in either draw');
+  assert.equal(pixels.adv,'','ADV text with the next-page marker is hidden');
+  assert.doesNotMatch(pixels.advMarkup,/<alpha=/i,'a per-character alpha cannot override the transparent outer span');
   assert.equal(pixels.menu, '設定', 'the game still draws its menu');
 });

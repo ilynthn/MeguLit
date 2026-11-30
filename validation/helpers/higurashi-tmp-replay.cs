@@ -26,16 +26,23 @@ public static partial class HookBridge {
   Candidates[box.Key()] = new Candidate {tp=box,name=name,code=code,created=true,embed=true};
   Selected = box.Key(); // First TMP setter is discovered before the script frame in the live trace.
   HigurashiOutput(script, "\u001e1\t0\t1\t\t"+line+"\u001f", 0);
+  string written=null;
   Func<string,string> draw = text => {
    string rendered = text;
    _Luna_EmbedCallback = (thread, raw, answer) => { if (!String.IsNullOrEmpty(answer)) rendered=answer; };
    ThreadParam target;
    if (WantEmbed(box.Key(),out target)) OnEmbedAnswer(text,box);
+   written=rendered;
    OnOutput(code,name,box,text);
    return Regex.Replace(rendered,@"<color=#01010100>[\s\S]*?</color>|\\n|\s",""); // TMP transparent span, line break and spacing
   };
   var visible = new[]{draw(line), draw(String.Concat("\\n　",line,"\\n　",line,"\\n　",line))};
-  Emit(new {type="gameText",visible=visible,menu=draw("設定")});
+  const string morning="　目覚まし代りは小鳥のさえずりだった。";
+  HigurashiOutput(script,"\u001ebox 232 39 1048 520 26 1280 720\u001f",0);
+  HigurashiOutput(script,"\u001ebox 110 494 1170 648 26 1280 720\u001f\u001e2\t0\t1\t\t"+morning+"\u001f",0);
+  HigurashiOutput(script,"\u001e2\t2\t0\t\t\n\u001f",0);
+  string adv=draw("<alpha=#AA>"+morning+"▼"),advMarkup=written;
+  Emit(new {type="gameText",visible=visible,adv=adv,advMarkup=advMarkup,menu=draw("設定")});
   DrainOutput();
   Console.Write(messages.ToString());
  }

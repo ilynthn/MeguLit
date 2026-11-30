@@ -88,7 +88,8 @@ class GalNative {
       /* 2026-11-19 (素晴らしき日々: the opening quotes are pictures) what the art scan reads becomes a read-only line of the reader (hook-native ocrLine); drawing it over the picture stays with 文字图片翻译 (artText) */
       if(message.type==='artText'&&!this.state.gameProcessId)return;
       if(message.type==='artText'&&message.source==='image'){
-        if(!message.visible||this.preferences?.artText===true)this.onEvent(message);
+        this.hooks.trace?.('named art '+(message.visible?message.image:'cleared'));
+        this.onEvent(message);
         return;
       }
       if(message.type==='artText'&&this.hooks.sayaOcrGroup(message))return;
@@ -257,17 +258,21 @@ class GalNative {
       this.visualPage=key;
     }
     const paused=Object.values(flags).some(Boolean);
-    const skip=!!(flags.skip||flags.burst||flags.dialogScene);
+    const pictureScene=!!flags.dialogScene&&!!this.hooks.profile?.draw?.artPages?.length&&!flags.skip&&!flags.burst;
+    const skip=!!(flags.skip||flags.burst||flags.dialogScene&&!pictureScene);
     const hiddenBox=!skip&&!!(flags.hookDialog||flags.dialogBox);
     if(paused!==!!this.visualPaused||skip!==!!this.visualSkip||hiddenBox!==!!this.visualHiddenBox){
       this.visualHiddenBox=hiddenBox;
       this.visualSkip=skip;
       this.visualPaused=paused;
-      this.send({type:'visualActivity',paused,skip,...(hiddenBox&&{hiddenBox:true})});
+      this.send({type:'visualActivity',paused,skip,...(pictureScene&&{pictureScene:true}),...(hiddenBox&&{hiddenBox:true})});
       clearTimeout(this.artScanTimer);
       if(!paused)boundary=true;
     }
-    if(paused)return;
+    const pictureBoundary=paused&&!skip&&(pictureScene||hiddenBox)&&this.hooks.profile?.draw?.artPages?.length&&
+      (m.type==='dialogScene'&&m.visible===false||m.type==='hookDialog'&&m.visible===false||m.type==='readerInput'&&m.complete);
+    if(paused&&!pictureBoundary)return;
+    if(pictureBoundary)boundary=true;
     const line=m.hookActive===true&&m.hookSource?.trim()&&m.hookSourceOrigin!=='history'&&m.hookSourceOrigin!=='ocr'&&
       !this.hooks?.skipKey&&!this.hooks?.skipBurst?.held?m.hookSource:null;
     if(line&&(line!==this.lastCaptureLine||m.hookSequence!==this.lastCaptureSequence)){
@@ -279,13 +284,17 @@ class GalNative {
     this.send({type:'visualPage'});
     clearTimeout(this.artScanTimer);
     this.artScanTimer=setTimeout(()=>{
-      if(!this.visualPaused&&!this.hooks.skipKey&&!this.hooks.skipBurst?.held)this.artScan(true);
+      if((!this.visualPaused||pictureBoundary)&&!this.hooks.skipKey&&!this.hooks.skipBurst?.held)this.artScan(true);
     },700);
     this.artScanTimer.unref?.();
   }
   artScan(boundary=false){if(this.stopped)return;/* 2026-11-19 OCR read lines: the scan also runs with artText off (ocrReadLines, default on), then only after 5 s without a hook line */const art=this.preferences?.artText===true,read=this.preferences?.ocrReadLines!==false;const s=this.state.bound===true&&(art||read)?this.hooks.artScanState(undefined,art?2000:5000):{on:false,dialog:'',speaker:'',band:false};if(boundary&&this.state.bound&&(art||read)&&!s.dialog)s.on=true;
    const pages=this.hooks.profile?.draw?.artPages;
-   if(art&&s.on&&pages?.length)s.artPages=pages.map(({name,size,samples})=>({name,size,samples}));
+   if(boundary&&this.visualPaused&&this.state.bound&&(art||read)&&pages?.length)s.on=true;
+   if((art||read)&&s.on&&pages?.length){
+    s.artPages=pages.map(({name,size,samples})=>({name,size,samples}));
+    s.namedOnly=!!this.visualPaused||(!art&&this.hooks.profile.source?.ocrDialogue===false);
+   }
    const key=JSON.stringify(s);if(!boundary&&key===this.artScanKey)return;this.artScanKey=key;this.send({type:'artScan',...s});}
   stop() {
     if(this.stopping)return this.stopping;

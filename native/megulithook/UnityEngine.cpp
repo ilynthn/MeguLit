@@ -8,6 +8,7 @@
 #include "mono.def.hpp"
 #include "monoil2cpp.h"
 #include <atomic>
+#include <cmath>
 #include <memory>
 #include "Il2cppDraw.h"
 #include "NaninovelChoices.h"
@@ -162,6 +163,87 @@ namespace
   // The four-argument TextController sends the Japanese slot first, the other
   // language second, and shared text with language 0. Carry the script mode and
   // clear generation through LunaHost's batching on one read-only stream.
+  // The 07th renderer moves the same TMP component between ADV and NVL.
+  // Read its public TextContainer on the game thread where SetText runs.
+  namespace HigurashiLayout
+  {
+    struct Vec2 { float x, y; };
+    struct Vec3 { float x, y, z; };
+    struct Rect { float x, y, w, h; };
+    struct Margins { float left, top, right, bottom; };
+    static MonoClassField *textArea;
+    static decltype(mono_field_get_value) readField;
+    static MonoMethod *container, *rect, *pivot, *margins, *font, *transform, *gameObject, *layer,
+                      *uiCamera, *camera, *world, *screen, *width, *height;
+    static bool ready;
+
+    static MonoMethod *method(const char *assembly, const char *ns, const char *type, const char *name, int args = 0)
+    {
+      auto klass = static_cast<MonoClass *>(g_monoil2cpp->get_class_pointer(assembly, ns, type, true));
+      return klass ? mono_class_get_method_from_name(klass, name, args) : nullptr;
+    }
+    static void bind(HMODULE module)
+    {
+      const char *game = "Assembly-CSharp", *unity = "UnityEngine";
+      auto controller = static_cast<MonoClass *>(g_monoil2cpp->get_class_pointer(game, "Assets.Scripts.Core.TextWindow", "TextController", true));
+      textArea = mono_class_get_field_from_name(controller, "TextArea");
+      readField = reinterpret_cast<decltype(readField)>(GetProcAddress(module, "mono_field_get_value"));
+      container = method(game, "TMPro", "TextMeshPro", "get_textContainer");
+      font = method(game, "TMPro", "TextMeshPro", "get_fontSize");
+      rect = method(game, "TMPro", "TextContainer", "get_rect");
+      pivot = method(game, "TMPro", "TextContainer", "get_pivot");
+      margins = method(game, "TMPro", "TextContainer", "get_margins");
+      transform = method(unity, "UnityEngine", "Component", "get_transform");
+      gameObject = method(unity, "UnityEngine", "Component", "get_gameObject");
+      layer = method(unity, "UnityEngine", "GameObject", "get_layer");
+      uiCamera = method(game, "", "UICamera", "FindCameraForLayer", 1);
+      camera = method(game, "", "UICamera", "get_cachedCamera");
+      world = method(unity, "UnityEngine", "Transform", "TransformPoint", 1);
+      screen = method(unity, "UnityEngine", "Camera", "WorldToScreenPoint", 1);
+      width = method(unity, "UnityEngine", "Screen", "get_width");
+      height = method(unity, "UnityEngine", "Screen", "get_height");
+      ready = textArea && readField && container && font && rect && pivot && margins && transform && gameObject &&
+              layer && uiCamera && camera && world && screen && width && height;
+    }
+    static MonoObject *call(MonoMethod *m, MonoObject *self, void *arg = nullptr)
+    {
+      MonoObject *error = nullptr;
+      auto result = mono_runtime_invoke(m, self, arg ? &arg : nullptr, &error);
+      return error ? nullptr : result;
+    }
+    template<class T> static bool value(MonoMethod *m, MonoObject *self, T &out, void *arg = nullptr)
+    {
+      auto result = call(m, self, arg);
+      if (!result) return false;
+      out = *static_cast<T *>(mono_object_unbox(result));
+      return true;
+    }
+    static std::wstring frame(MonoObject *self)
+    {
+      if (!ready || !self) return {};
+      MonoObject *body = nullptr;
+      readField(self, textArea, &body);
+      if (!body) return {};
+      auto box = call(container, body), tr = call(transform, body), go = call(gameObject, body);
+      Rect r; Margins m; Vec2 p; float em; int gameLayer, sw, sh;
+      if (!box || !tr || !go || !value(rect, box, r) || !value(pivot, box, p) || !value(margins, box, m) ||
+          !value(font, body, em) || !value(layer, go, gameLayer) || !value(width, nullptr, sw) || !value(height, nullptr, sh)) return {};
+      auto ui = call(uiCamera, nullptr, &gameLayer);
+      auto cam = ui ? call(camera, ui) : nullptr;
+      if (!cam) return {};
+      Vec3 top{-p.x*r.w+m.left,(1-p.y)*r.h-m.top,0}, bottom{(1-p.x)*r.w-m.right,-p.y*r.h+m.bottom,0};
+      auto project = [&](Vec3 &point) {
+        Vec3 scene;
+        return value(world, tr, scene, &point) && value(screen, cam, point, &scene);
+      };
+      Vec3 next{top.x,top.y-em,0};
+      if (!project(top) || !project(bottom) || !project(next) || !(bottom.x>top.x && top.y>bottom.y && top.y>next.y)) return {};
+      std::wstring data = L"\x1e" L"box";
+      for (int n : {int(std::round(top.x)), sh-int(std::round(top.y)), int(std::round(bottom.x)), sh-int(std::round(bottom.y)),
+                    int(std::round(top.y-next.y)), sw, sh}) data += L" " + std::to_wstring(n);
+      return data + L"\x1f";
+    }
+  }
   std::atomic<unsigned> higurashiGeneration{0};
   void higurashi_clear(hook_context *, HookParam *, TextBuffer *, uintptr_t *)
   {
@@ -187,15 +269,17 @@ namespace
     if (message)
       frame += *message;
     frame += L'\x1f';
+    if (length && message->find_first_not_of(L" \r\n\t　") != std::wstring_view::npos) frame += HigurashiLayout::frame(reinterpret_cast<MonoObject *>(context->argof(1, hp)));
     buffer->from(frame);
   }
-  bool hook_higurashi()
+  bool hook_higurashi(HMODULE module)
   {
     const char *assembly = "Assembly-CSharp", *ns = "Assets.Scripts.Core.TextWindow", *type = "TextController";
     auto set = g_monoil2cpp->get_method_pointer(assembly, ns, type, "SetText", 4, true);
     auto clear = set ? g_monoil2cpp->get_method_pointer(assembly, ns, type, "ClearText", 0, true) : nullptr;
     if (!clear)
       return false;
+    HigurashiLayout::bind(module);
     HookParam reset;
     reset.address = (uintptr_t)clear;
     reset.type = USING_STRING | CODEC_UTF16 | NO_CONTEXT;
@@ -221,7 +305,7 @@ namespace
       g_monoil2cpp = runtime.get();
       if (il2cpp)
         Il2cppDraw::Arm(module); /* engine-draw: only a watcher until the game's diff turns draw.roles on */
-      const bool higurashi = !il2cpp && hook_higurashi();
+      const bool higurashi = !il2cpp && hook_higurashi(module);
       bool succ = higurashi;
       using infos = std::tuple<functioninfo *, size_t, bool>;
       for (auto &&[hooks, size, strict] : {infos{commonhooks, ARRAYSIZE(commonhooks), false}, infos{extrahooks, ARRAYSIZE(extrahooks), true}})

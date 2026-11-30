@@ -114,7 +114,8 @@ public sealed class PageLocator : IDisposable {
  int ScanSerial;
  string ArtActive;
  OcrEngine ForeignEngine; bool ForeignTried;
- string VisiblePicture;
+ volatile string VisiblePicture;
+ public bool PictureVisible { get { return VisiblePicture!=null; } }
  void ShowPicture(string name) {
   if (VisiblePicture == name) return;
   VisiblePicture = name;
@@ -128,12 +129,12 @@ public sealed class PageLocator : IDisposable {
     foreign groups, which MeguLit maps back to the Japanese line or drops. */
  public void Scan(IntPtr target, bool on, string dialog, string speaker, bool band, bool foreign) { Scan(target, on, dialog, speaker, band, foreign, false); }
  public void Scan(IntPtr target, bool on, string dialog, string speaker, bool band, bool foreign, bool slow) { Scan(target,on,dialog,speaker,band,foreign,slow,null); }
- public void Scan(IntPtr target, bool on, string dialog, string speaker, bool band, bool foreign, bool slow, System.Collections.IList pictures) {
+ public void Scan(IntPtr target, bool on, string dialog, string speaker, bool band, bool foreign, bool slow, System.Collections.IList pictures, bool namedOnly=false) {
   int serial=Interlocked.Increment(ref ScanSerial);
   lock(Gate){ClearArt();ScanClear(!on);}
   if(!on||Disposed||target==IntPtr.Zero)return;
   new Thread(delegate(){
-   try {CaptureSchedule.For(target).Run(CaptureSchedule.Use.Art,delegate{
+   try {CaptureSchedule.For(target).Run(namedOnly?CaptureSchedule.Use.NamedArt:CaptureSchedule.Use.Art,delegate{
     if(Disposed||serial!=ScanSerial)return true;
     RECT rect;
     if(!GetClientRect(target,out rect)||rect.Right<64||rect.Bottom<64||rect.Right>7680||rect.Bottom>4320)
@@ -154,6 +155,7 @@ public sealed class PageLocator : IDisposable {
       }
       return true;
      }
+     if(namedOnly){Emit(new{type="pageLocateStatus",status="named art miss "+w+"x"+h});return true;}
      if(!EngineTried){EngineTried=true;Engine=OcrEngine.TryCreateFromLanguage(new Language("ja"));}
      if(Engine==null)throw new InvalidOperationException("no Japanese OCR");
      List<Row> rows; lock (OcrLock) rows = Read(image, w, h);

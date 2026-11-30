@@ -5,7 +5,7 @@ const assert = require('node:assert/strict');
 const {profileFor} = require('../core/profiles/index.cjs');
 const {HookNative} = require('../core/hook-native.cjs');
 
-test('Tatarigoroshi inherits the 07th NVL band and shows its script once through TMP redraws', () => {
+test('Tatarigoroshi inherits the active 07th text box and shows its script once through TMP redraws', () => {
   const events = [], requests = [];
   const host = new HookNative({}, m => { if (m.hookSource) events.push(m.hookSource); });
   host.trace = () => {};
@@ -15,7 +15,7 @@ test('Tatarigoroshi inherits the 07th NVL band and shows its script once through
   const bridge = host.bridgeProfile();
   assert.equal(bridge.textTarget, 'unityTmp');
   assert.deepEqual(bridge.keepStream, ['^MeguLitHigurashi$']);
-  assert.deepEqual(host.profile.placement.dialogueArea, {x:232,y:39,w:816,h:481,client:[1280,720]});
+  assert.equal(host.profile.placement.dialogueArea,null,'the game supplies its active ADV or NVL box');
   assert.equal(host.profile.draw.artPages?.length || 0, 0);
   // tata_001.txt opens with this OutputLine, Line_Normal, then redraws the box.
   const line = '　…蒸し暑い。';
@@ -32,12 +32,12 @@ test('Tatarigoroshi inherits the 07th NVL band and shows its script once through
   assert.equal(unrelated.placement.dialogueArea,null);
 });
 
-test('a chapter identified by Steam inherits the band and keeps its legacy script stream', () => {
+test('a chapter identified by Steam inherits the text box policy and keeps its legacy script stream', () => {
   const path = require('node:path');
   const {replay} = require('./helpers/hook-replay.cjs');
   const profile = profileFor({engine:'unity', steamAppId:'310360'});
   assert.equal(profile.gameKey,'higurashi-hou-ch1-onikakushi');
-  assert.equal(profile.placement.dialogueArea.y,39);
+  assert.equal(profile.placement.dialogueArea,null);
   const {events} = replay(path.join(__dirname,'helpers/unity-replay/higurashi.jsonl'), {profile,name:'HigurashiEp01.exe'});
   assert.equal(events.filter(e => e.hookSource==='ひぐらしの声だけが…いやに騒がしい。').length,1);
 

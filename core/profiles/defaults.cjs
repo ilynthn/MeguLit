@@ -13,6 +13,7 @@ module.exports={
   defaultRubyLineOffset:-.45,
  },
  source:{
+  ocrDialogue:true,
   // Carry authored keyword colours from a dialogue printer that supplies Unity rich text.
   inlineColors:false,
   /* Artemis64x: retain a quoted message split across one callback batch; only a measured version opts in. */

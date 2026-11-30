@@ -32,3 +32,11 @@ test('hide mode with own text output is unchanged: hidden, and a GDI-less select
  const r=rig({hookHide:true,hookProfile:'embed'});
  assert.equal(r.hook.enabled,true);assert.equal(r.hook.route,'embed');
 });
+
+test('calibration can show original pixels without switching the chosen reader mode',()=>{
+ const r=rig({hookHide:true,hookProfile:'embed'});
+ r.hook.calibrating=true;r.hook.preflight=true;r.flip(true);
+ assert.equal(r.hook.enabled,false);assert.equal(r.hook.route,'embed');
+ r.hook.preflight=false;r.flip(true);
+ assert.equal(r.hook.enabled,true);assert.equal(r.hook.route,'embed');
+});

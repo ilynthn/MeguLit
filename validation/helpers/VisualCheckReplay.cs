@@ -97,9 +97,12 @@ class VisualCheckReplay {
    }
    bool backoff=String.Join(",",calls)=="0,2000,7000,37000"&&logs.FindAll(x=>x.Contains("stopped")).Count==1;
    Console.WriteLine("BACKOFF "+String.Join(",",calls));
+   gate.Activity(true,false,false,true);
+   if(!gate.Run(CaptureSchedule.Use.NamedArt,()=>true)||gate.Run(CaptureSchedule.Use.NamedArt,()=>true)
+      ||gate.Run(CaptureSchedule.Use.Verify,()=>true))return false;
    gate.Recovery(true);gate.Search(true);
    gate.Activity(true,true);
-   if(gate.Run(CaptureSchedule.Use.Scene,()=>true,true))return false;
+   if(gate.Run(CaptureSchedule.Use.Scene,()=>true,true)||gate.Run(CaptureSchedule.Use.NamedArt,()=>true))return false;
    gate.Search(false);gate.Activity(false);
    int busy=0,overlap=0,completed=0;
    using(var started=new ManualResetEvent(false)){

@@ -11,7 +11,7 @@ const {compileRoslyn,findRoslynCompiler} = require('./helpers/roslyn-compile.cjs
 test('the existing art scan sends its named samples to the native reader; a blank frame matches none', {skip:!findRoslynCompiler()}, t => {
  const {GalNative} = require('../core/gal-native.cjs');
  const host = Object.create(GalNative.prototype);
- host.preferences = {artText:true};
+ host.preferences = {ocrReadLines:true};
  host.state = {bound:true};
  host.hooks = {profile:Profiles.profileFor({exe:'HigurashiEp02.exe'}),artScanState:() => ({on:false,dialog:''})};
  let request;
@@ -82,4 +82,23 @@ test('the four opening pictures show their preset Japanese readings and Chinese 
   await r.artText({...m,visible:false,rows:[]});
   assert.equal(events.at(-1).visible, false);
  }
+});
+
+test('a chapter page gets one template scan when the dialogue disappears, and none while skipping', async t => {
+ const {GalNative}=require('../core/gal-native.cjs');
+ const host=Object.create(GalNative.prototype), sent=[];
+ host.hooks={profile:Profiles.profileFor({exe:'HigurashiEp02.exe'}),artScanState:()=>({on:true,dialog:''})};
+ host.state={bound:true};host.preferences={ocrReadLines:true};host.send=m=>sent.push(m);
+ t.mock.timers.enable({apis:['setTimeout']});
+ host.visualEvent({type:'dialogScene',visible:false});
+ t.mock.timers.tick(800);
+ assert.equal(sent.filter(m=>m.type==='artScan'&&m.artPages?.length===4&&m.namedOnly).length,1);
+ host.visualEvent({type:'readerInput',skipHeld:true,complete:true});
+ t.mock.timers.tick(800);
+ assert.equal(sent.filter(m=>m.type==='artScan').length,1);
+ const {HookNative}=require('../core/hook-native.cjs');
+ const hook=new HookNative({},()=>{});hook.profile=host.hooks.profile;
+ hook.ocrSchedule=()=>assert.fail('unmatched screen text entered the dialogue queue');
+ hook.ocrLine({source:'ocr',id:1,visible:true,text:'0ア〒物匿)、ぐっ: 0 :りこれ'});
+ assert.ok(!hook.ocr?.shown?.size);
 });
