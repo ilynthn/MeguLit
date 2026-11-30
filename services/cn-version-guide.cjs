@@ -222,9 +222,11 @@ function guide(db,root,id,options={}){
  const safe=(f,d=null)=>{try{return f();}catch{return d;}};
  const brief=options.brief??safe(()=>require('./original-text.cjs').brief(root,String(id)),'unknown');
  if(handled(dir,brief))return {chinese:false,reason:'HANDLED'};
- const blocked=options.blocked??safe(()=>require('./game-language.cjs').originalExecutable(db,String(id),root).blocked,false);
  const languages=options.languages??safe(()=>require('./game-language.cjs').inspect(db,String(id),root));
- const swap=languages?.swap||safe(()=>swapMod.status(root,String(id),dir,exe,lib.engine));
+ if(languages?.confirmedJapanese)return {chinese:false,reason:'HANDLED'};
+ /* A standalone launcher pair intentionally has no file swap. Only fall back when inspection itself failed. */
+ const swap=languages?languages.swap:safe(()=>swapMod.status(root,String(id),dir,exe,lib.engine));
+ const blocked=options.blocked??safe(()=>require('./game-language.cjs').originalExecutable(db,String(id),root).blocked,false);
  const translatedOnly=safe(()=>require('../core/japanese-import.cjs').translatedOnly(dir,exe),false);
  const signals=chineseSignals({exe,title:row.title,lib,brief,blocked,translatedOnly,swap});
  /* a name alone is weak: a Japanese script read from the game wins */
