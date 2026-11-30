@@ -96,9 +96,11 @@ const OUTSIDE=[['sharedGame','shared-game'],['shared','shared'],['auto','auto'],
 function profileFor(input={}){input=input||{};const hit=findGame(input);const game=hit?.game||null;const {clean}=require('./domains.cjs');
  const engine=engineId(input.engine)||engineId(game?.engine)||(input.folder?lunaEngine(input.folder):'');const eng=loadEngine(engine);
   let s=clone(DEFAULTS);const layers=['core'],rejected=[];if(eng){s=merge(s,clone(eng.settings||{}));layers.push('engine');}
- // The library and existing seeds identify Utage players as Unity.
- if((!engine||engine==='unity')&&input.exe&&loadEngine('utage').matches(input.exe)){
-  s=merge(s,loadEngine('utage').settings);layers.push('utage');
+ // Existing Unity seeds can select script semantics from the installed engine assets.
+ if((!engine||engine==='unity')&&input.exe){
+  for(const id of ['utage','naninovel'])if(loadEngine(id).matches(input.exe)){
+   s=merge(s,loadEngine(id).settings);layers.push(id);break;
+  }
  }
  /* a repository game file, or a skeleton seed (identity + pinned values: under this PC's calibration, the gate decides) */
  if(game&&(!game.seed||game.status==='skeleton')){s=merge(s,clone(game.settings||{}));layers.push(game.seed?'seed-skeleton':'game');}

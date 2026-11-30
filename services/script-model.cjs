@@ -6,7 +6,7 @@ const {stat} = require('./original-engines/file-key.cjs');
 const {once} = require('node:events');
 
 function backend(exe) {
-  return require('../core/profiles/engines/utage.cjs').matches(exe) ? 'utage' : null;
+  return ['utage','naninovel'].find(id=>require('../core/profiles/engines/'+id+'.cjs').matches(exe)) || null;
 }
 
 function load({root, exe, id, previous, force}) {

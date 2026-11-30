@@ -202,12 +202,48 @@ function parse(buf){const text=Buffer.isBuffer(buf)?buf.toString('utf8'):String(
  return {lines,anchors,zh,...(voices.some(Boolean)?{voices}:{}),...(Object.keys(colorSpans).length?{colorSpans}:{})};}
 function documents(file){return docsIn(file).filter(d=>d.script);}
 const sourcesOf=dir=>{const b=localizationBundles(dir);return b.length?b:assetFiles(dir);};
+function semanticSources(dir){
+ const out=[];
+ const bundles=bundleDir(dir);
+ if(bundles)for(const f of fs.readdirSync(bundles).sort()){
+  if(/^naninovel-scripts_assets_.*\.bundle$/i.test(f))out.push(path.join(bundles,f));
+ }
+ for(const data of dataDirs(dir)){
+  const scripts=path.join(data,'StreamingAssets','Naninovel','Scripts');
+  if(!fs.existsSync(scripts))continue;
+  for(const f of fs.readdirSync(scripts,{recursive:true}).sort()){
+   if(/\.nani$/i.test(f))out.push(path.join(scripts,f));
+  }
+ }
+ return out;
+}
+function semanticScenes(dir){
+ const rows=require('./naninovel-rows.cjs'),ser=require('./unity-serialized.cjs'),scenes=new Map();
+ for(const f of semanticSources(dir)){
+  if(/\.nani$/i.test(f)){
+   const script=f.split(/[\\/]StreamingAssets[\\/]Naninovel[\\/]Scripts[\\/]/i).pop().replace(/\\/g,'/').replace(/\.nani$/i,'');
+   scenes.set(script,rows.source(script,fs.readFileSync(f,'utf8')));
+   continue;
+  }
+  for(const node of unityfs.read(f)){
+   if(/\.(?:resS|resource)$/i.test(node.name))continue;
+   const file=ser.parse(node.data,{references:true});
+   if(!file?.references?.size)continue;
+   for(const o of file.objects){
+    if(o.type!==114||!o.tree?.some(n=>n.level===1&&n.name==='playlist'))continue;
+    const asset=ser.readValue(node.data,o,o.offset,file.little,file.references);
+    scenes.set(asset.path,rows.playlist(asset));
+   }
+  }
+ }
+ return [...scenes.values()];
+}
 const naninovel={
  id:'naninovel',hint:'<游戏>_Data\\StreamingAssets\\aa 或 resources.assets（本地化剧本）',
  scenes(dir){const out=new Map();for(const d of combine(sourcesOf(dir).flatMap(docsIn)))if(!out.has(d.name.toLowerCase()))out.set(d.name.toLowerCase(),{name:d.name,read:()=>Buffer.from(d.text,'utf8')});
   return [...out.values()].sort((a,b)=>a.name.localeCompare(b.name));},
  archives:()=>[],
- sources:sourcesOf,
+ sources:sourcesOf,semanticSources,semanticScenes,
  parse,test:()=>false,
  // E450 voices: auto-voice clips aligned to the printed lines (naninovel-voice.cjs)
  voiceLines:dir=>require('./naninovel-voice.cjs').voiceLines(dir),
