@@ -47,12 +47,16 @@ test('the text tables are found in any archive and line up line for line, markup
  assert.deepStrictEqual(scene.ruby[1],[['触','ふ'],['厳','しず']]);
 });
 
-test('Japanese game: each line gets the release\'s own Chinese at once',()=>{
+test('Japanese game: each line gets the release\'s own Chinese at once',t=>{
  const root=path.join(tmp,'root'),dir=game('live'),exe=path.join(dir,'WoH.exe'),id='woh';
  fs.mkdirSync(path.join(root,'data','config'),{recursive:true});
  const state=ot.scanRunning(root,id,exe);assert.strictEqual(state.engine,'hunex');assert.strictEqual(state.status,'native-japanese');
  assert.strictEqual(ot.importPatch(root,null,id,dir,{auto:true,executable:exe}).patchStatus,'ready');
+ t.mock.method(scenes.ENGINES.hunex,'glyphs',()=>new Set('山'));
  const p=ot.provider(root,exe);
+ assert.equal(p.drawable('山'),true);
+ assert.equal(p.drawable('山腰'),false);
+ assert.equal(p.tableDrawable(),false,'the game font cannot render the whole translation table');
  // What the hook delivers: the line without the leading space, with the game's own ruby markup.
  const hooked=extractSourceRuby('彼女の家は山の<rちゅうふく>中腹</r>にあった。');
  assert.deepStrictEqual(hooked.ruby,[['中腹','ちゅうふく']]);
