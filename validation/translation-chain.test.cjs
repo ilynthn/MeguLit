@@ -82,8 +82,30 @@ test('a LOG line far back does not cost the story lines after it their translati
  assert.equal(m.match(scene[6]).indices[0],709);
 });
 
-test('a merged skip text: the line kept is looked up itself',()=>{
- assert.match(fs.readFileSync(path.join(__dirname,'../core/hook-native.cjs'),'utf8'),/text=last;\/\*[^*]*\*\/try\{this\.originalTextFor\(text\);\}catch\{\}\}\}/);
+for(const patched of [true,false])test('merged skip text keeps the selected line for '+(patched?'the patch':'fallback translation'),async t=>{
+ const {HookNative}=require('../core/hook-native.cjs'),{Reader}=require('../services/reader.cjs');
+ const events=[],hook=new HookNative(__dirname,event=>events.push(event),undefined,()=>2000);
+ clearInterval(hook.timer);
+ hook.trace=()=>{};
+ t.after(()=>hook.stop());
+ const last='ようやく電車が来た。',translation='电车终于来了。';
+ const merged=['改札を抜けてから切符をしまい、いつもとは反対側のホームに立った。',
+  '階段の下から駆け上がってきた人は、時計を見上げてからベンチに腰を下ろした。',
+  '私はポケットから時刻表を取り出して、次の電車がどこに停まるのか確かめた。',
+  '向かいのホームから聞こえていたアナウンスが途切れ、遠くで踏切が鳴り始めた。',last].join('');
+ hook.profile={...hook.profile,page:{...hook.profile.page,skipMergedTail:20}};
+ hook.setScriptModel([{records:[{index:0,kind:'narration',text:'次は終点です。'}]}]);
+ hook.originalText={kind:'patch',resolve:text=>patched&&text===last?{status:'exact',indices:[0],translation}:null};
+ hook.source({type:'hookSource',sourceName:'EmbedTest',origin:'live',text:merged},'EmbedTest');
+ assert.deepEqual(events.filter(e=>e.hookSource).map(e=>e.hookSource),[last]);
+ assert.equal(hook.state.hookObservationKind,'unknown');
+ const pairs=events.filter(e=>e.type==='hookPatchTranslation').map(e=>[e.japanese,e.chinese]);
+ assert.deepEqual(pairs,patched?[[last,translation]]:[]);
+ const reader=Object.create(Reader.prototype),requests=[];
+ reader.gal={hooks:hook};reader.runtime={};reader.requestOptions=()=>({});reader.targetLanguage=()=>'zh';
+ reader.chainTranslate=async text=>{requests.push(text);return {text:translation,source:'mt',provider:'fixture'};};
+ assert.equal(await reader.translate({id:1,text:hook.state.hookSource}),translation);
+ assert.deepEqual(requests,patched?[]:[last]);
 });
 
 test('old single-engine paths are gone: art text, art rows and the line written into the game use the chain; no in-place switch to Microsoft',()=>{
