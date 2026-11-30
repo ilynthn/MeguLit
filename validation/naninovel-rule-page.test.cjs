@@ -130,7 +130,7 @@ test('TMP row replay places visible catalog paragraphs inside the scroll viewpor
  for(const offset of [0,100]){
   engine.receive(hooks,{code:'HMF2@379F89:GameAssembly.dll',text,geometry:{sw:800,sh:600,viewport:[100,110,500,290],rows:positions(offset)}});
  }
- const messages=JSON.parse(execFileSync(exe,['--native-menu'],{input:JSON.stringify(commands),encoding:'utf8'}));
+ const messages=JSON.parse(execFileSync(exe,['--native-menu'],{input:JSON.stringify(commands),encoding:'utf8',windowsHide:true}));
  const shown=messages.filter(m=>m.visible).map(m=>[m.text,m.rows[0].text,m.rows[0].x,m.rows[0].y,m.rows[0].h]);
  assert.deepEqual(shown,[[parts[0],parts[0],110,110,20],[parts[1],parts[1],110,200,30],[parts[1],parts[1],110,110,20],[parts[2],parts[2],110,200,30]]);
  assert.ok(messages.some(m=>m.id==='menu:paragraph:0'&&!m.visible),'scrolled-out first paragraph is retired');
