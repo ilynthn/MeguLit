@@ -7,9 +7,10 @@ const {cleanPreferences}=require('../core/preferences.cjs');
 const {Settings}=require('./settings.cjs');
 /* A line with no kana that uses Chinese-only words or simplified forms is another language slot, not the Japanese. */
 const notJapanese=t=>!/[぀-ヿ]/.test(t)&&/[吗吧呢嘛们这哪说还给让从对时过为个么吃]/.test(t);
-const {normalizeTranslation}=require('../core/translation-format.cjs');
+const {normalizeTranslation,untranslatedJapanese}=require('../core/translation-format.cjs');
 const {artJunk,artNoTranslation,artList}=require('../core/art-filter.cjs');
 const atomic=(file,value)=>{const tmp=file+'.'+process.pid+'.tmp';fs.writeFileSync(tmp,JSON.stringify(value,null,2));fs.renameSync(tmp,file);};
+const machineTranslation=source=>['machine','api','local','mt'].includes(source);
 class Reader{
  constructor(runtime){this.runtime=runtime;this.root=runtime.root;this.folder=runtime.folder;this.latest=0;this.pageScope='';this.lookup=0;this.gameId=null;this.stats=new(require('./reading-statistics.cjs').ReadingStatistics)(this.root);}
  active(){return !this.closed&&!(this.runtime.libraryOnly?this.runtime.libraryOnly():this.root?require('../core/library-mode.cjs').libraryOnly(this.root):false);}
@@ -367,7 +368,7 @@ class Reader{
  embedNear(key){
   if(require('../core/saya-page-ocr.cjs').legacyExe(this.gal?.hooks?.target?.name))return null;
   const p=key.startsWith('en|')?'en|':'',q=key.slice(p.length),ql=[...q].length;if(ql<4)return null;let best=null;
-  for(const [k,v] of this.embedCache){if(!v||!k.startsWith(p)||(p===''&&k.startsWith('en|')))continue;const c=k.slice(p.length),cl=[...c].length;if(c===q)continue;
+  for(const [k,v] of this.embedCache){if(!v||machineTranslation(this.embedOrigins?.get(k)?.source)||!k.startsWith(p)||(p===''&&k.startsWith('en|')))continue;const c=k.slice(p.length),cl=[...c].length;if(c===q)continue;
    const inside=c.includes(q),around=q.includes(c);if(!inside&&!around)continue;
    if(Math.min(cl,ql)/Math.max(cl,ql)<.6&&!(inside&&c.endsWith(q)))continue;
    if(!best||cl>best.len)best={value:v,cacheKey:k,len:cl,why:(inside?'asked line inside cached ':'cached line inside asked ')+Reader.keyPrint(k)};}
@@ -375,7 +376,7 @@ class Reader{
   /* 2026-11-21 (ファタモルガーナの館: the game draws 「あなた死者」 (ruby あなた on 死者), the hook gave 「あなた」に…, the patch was paired on one, the reader asked with the other):
      the same line with a word more or less: character-pair (bigram) overlap of at least 0.8 and lengths within 30 %, the closest wins */
   const grams=t=>{const a=[...t],m=new Map();for(let i=0;i+1<a.length;i++){const g=a[i]+a[i+1];m.set(g,(m.get(g)||0)+1);}return m;},qg=grams(q),qn=Math.max(1,ql-1);let close=null;
-  for(const [k,v] of this.embedCache){if(!v||!k.startsWith(p)||(p===''&&k.startsWith('en|')))continue;const c=k.slice(p.length),cl=[...c].length;if(cl<4||Math.min(cl,ql)/Math.max(cl,ql)<.7)continue;
+  for(const [k,v] of this.embedCache){if(!v||machineTranslation(this.embedOrigins?.get(k)?.source)||!k.startsWith(p)||(p===''&&k.startsWith('en|')))continue;const c=k.slice(p.length),cl=[...c].length;if(cl<4||Math.min(cl,ql)/Math.max(cl,ql)<.7)continue;
    const cg=grams(c);let both=0;for(const [g,n] of qg)both+=Math.min(n,cg.get(g)||0);const dice=2*both/(qn+Math.max(1,cl-1));if(dice>=.8&&(!close||dice>close.dice))close={value:v,cacheKey:k,dice,why:'similar '+dice.toFixed(2)+' '+Reader.keyPrint(k)};}
   return close;}
  embedKey(text,language=this.targetLanguage()){return (language==='en'?'en|':'')+Reader.normKey(text);}
@@ -431,9 +432,10 @@ class Reader{
  localTranslation(text,language,returned={}){
   const strict=this.zeroLatencyEnabled?.(language);
   /* QQ #1116: a stored translation (script track, patch, an earlier machine answer) in another script (Hangul) is no translation of this line */
-  const sane=value=>value&&!require('../core/text-sanity.cjs').foreignScript(value,text)?value:'';
+  const sane=(value,source)=>value&&!require('../core/text-sanity.cjs').foreignScript(value,text)&&
+   !(machineTranslation(source)&&untranslatedJapanese(value,text,language))?value:'';
   let script=language==='en'?'':this.gal?.hooks?.scriptTranslation?.(text,returned);
-  if(script&&!sane(script)){script='';delete returned.source;}
+  if(script&&!sane(script,returned.source)){script='';delete returned.source;}
   if(script&&(!strict||script.trim()!==text.trim()&&[undefined,'script','patch','official','group'].includes(returned.source))){returned.source??="script";this.embedCached(text,script,{language,source:returned.source});return script;}
   if(strict){
    const parts=this.gal?.hooks?.piecedTranslation?.(text);
@@ -441,7 +443,9 @@ class Reader{
    if(!script&&this.gal?.hooks?.scriptAllowed?.()!==false)return sane(this.embedCached(text,undefined,{language,returned,verified:true}))||'';
    return '';
   }
-  return sane(this.embedCached(text,undefined,{language,returned}))||'';
+  const cached=this.embedCached(text,undefined,{language,returned});
+  if(sane(cached,returned.source))return cached;
+  delete returned.source;delete returned.provider;delete returned.cached;return '';
  }
  recordTranslation(role,result,index){
   if(!this.gameId||!index||result.target!=='zh')return;
@@ -512,7 +516,7 @@ class Reader{
   const generation=this.visualGeneration,game=this.gameId;
   return chain.translate(text,list,async o=>{
    if(o.provider==='filled')return reviewed;
-   const opts={...o,translationPrompt:this.workPrompt||'',gameMemory:this.gameMemoryView(),learnerLanguage:requestLanguage,...(detached?{detached:true}:{})};
+   const opts={...o,translationPrompt:this.workPrompt||'',gameMemory:this.gameMemoryView(),learnerLanguage:requestLanguage,...(detached?{detached:true,historical:!quiet}:{})};
    // Reuse an exact MT answer only after all higher-ranked providers have been tried.
    const key=!quiet&&strict&&chain.isMt(o.provider)?JSON.stringify([game,requestLanguage,o.provider,text]):null;
    if(key&&this.strictMtCache?.has(key)){cachedProvider=o.provider;return this.strictMtCache.get(key);}
@@ -530,7 +534,7 @@ class Reader{
   const options=c.options||this.requestOptions(),target=this.targetLanguage(options);
   if(c.gameId!==this.gameId)return null;
   if(this.zeroLatencyEnabled(target)){const origin={},hit=this.localTranslation(text,target,origin);if(hit)return {text:hit,...origin};}
-  return this.chainTranslate(text,options,{current:()=>c.gameId===this.gameId});
+  return this.chainTranslate(text,options,{current:()=>c.gameId===this.gameId,detached:true});
  },(text,r,c)=>this.fillTranslation(text,r,c));}
  /* A translation that came late: the cache, the dialogue log (reading_events, never as a group pairing) and the line on screen */
  fillTranslation(text,r,{gameId,options}={}){if(!this.active())return;this.embedCached(text,r.text,{language:this.targetLanguage(options),source:r.source,provider:r.provider});this.compositorText(text,r.text,this.targetLanguage(options));if(gameId)try{const source=r.source==='official'?'official':['patch','script','group'].includes(r.source)?'group':'machine';this.stats.translation(gameId,text,r.text,source);}catch{}this.emit('reader-event',{type:'call',method:'deliverBackfill',args:[text,r.text,r.source,{target:this.targetLanguage(options),source:r.source,provider:r.provider}]});}

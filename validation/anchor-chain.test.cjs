@@ -45,7 +45,12 @@ const PROBE=`(async()=>{const w=ms=>new Promise(r=>setTimeout(r,ms)),frames=()=>
  reopened.querySelector('[data-game-style-sync]').click();await frames();
  out.click=requests.map(r=>r.type);const start=requests.find(r=>r.type==='gameStyleSync');
  b.gameStyleStatus({gameStyleState:'measured',gameStyleKey:KEY_A,gameStyleOwner:start.owner,gameStylePurpose:start.part,gameStyle:{width:W,height:H,inkLeft:300,inkTop:420,style:{x:16,y:40,width:45,textColor:'#f2f2f2'}}});
- await w(1000);reopened.querySelector('footer button[type=submit]').click();await frames();
+ const submit=reopened.querySelector('footer button[type=submit]');
+ const saveReadyBy=performance.now()+30000;
+ while(submit.disabled&&performance.now()<saveReadyBy)await w(50);
+ if(submit.disabled)throw Error('Save stayed disabled after measuring the game style');
+ out.beforeSave=requests.filter(r=>r.type==='gameStyleConfirm').length;
+ submit.click();await frames();
  out.confirm=requests.filter(r=>r.type==='gameStyleConfirm').map(r=>[r.key,r.prefs.textColor]);
  window.__megulitTranslateRequest=transport;
  out.W=W;out.H=H;return out;})()`;
@@ -76,6 +81,7 @@ test('anchored chain: calibrate -> slider -> 回到游戏原字位置 -> another
   near(s.gameB.pos,s.p0,2,'another game starts on its engine place');assert.deepEqual(s.gameB.prefs.slice(0,2),[0,0]);
   near(s.backA.pos,[s.p0[0]+4*s.W/100,s.p0[1]-10*s.H/100],3,'back to the first game: its saved offset');
   assert.ok(s.click.includes('gameStyleSync'));assert.ok(!s.click.includes('gameStyleConfirm'),'measuring must not save the previous settings');
+  assert.equal(s.beforeSave,0,'measuring must not save the preview before the explicit click');
   assert.deepEqual(s.confirm,[['a'.repeat(64),'#f2f2f2']],'explicit save commits the measured preview once');
  }finally{await cdp?.stop();server?.close();await sleep(400);try{fs.rmSync(temp,{recursive:true,force:true});}catch{}}
 });

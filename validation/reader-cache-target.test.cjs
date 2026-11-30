@@ -11,9 +11,9 @@ test('Chinese and English replies retain their request-start cache partitions in
   assert.equal(r.embedCache.get(Reader.normKey(text)),'中文回答');assert.equal(r.embedCache.get('en|'+Reader.normKey(text)),'English answer');assert.equal(r.embedCached(text),r.displayLanguage()==='en'?'English answer':'中文回答');
  }
 });
-test('a late old-language reply does not create a hit or near hit for the new language',async()=>{
+test('a late machine translation is cached only for its original language and exact source',async()=>{
  const {r}=reader();let finish;r.chainTranslate=()=>new Promise(resolve=>finish=resolve);const pending=r.translate({id:1,text:'これは長い本文です'});r.gal.preferences.display='english';r.latest=2;finish({text:'中文回答',source:'mt'});await pending;
- assert.equal(r.embedCached('これは長い本文です'),undefined);assert.equal(r.embedCached('長い本文です'),undefined);r.gal.preferences.display='bilingual';assert.equal(r.embedCached('これは長い本文です'),'中文回答');assert.equal(r.embedCached('長い本文です'),'中文回答');
+ assert.equal(r.embedCached('これは長い本文です'),undefined);assert.equal(r.embedCached('長い本文です'),undefined);r.gal.preferences.display='bilingual';assert.equal(r.embedCached('これは長い本文です'),'中文回答');assert.equal(r.embedCached('長い本文です'),undefined);
 });
 test('actual fallback attempts keep the request target when display changes between providers',async()=>{
  for(const initial of ['zh','en']){

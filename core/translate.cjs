@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 'use strict';
+const { normalizeTranslation, singleResult, untranslatedJapanese } = require('./translation-format.cjs');
 
 function parseGoogle(body){
  if(!Array.isArray(body?.[0]))throw Error('TRANSLATION_INVALID_RESPONSE');
@@ -85,9 +86,10 @@ function translateFree(text,{fetcher=fetch,source='auto',target='zh',preferred='
      return;
     }
     const body=await response.json();
-    const translated=provider==='microsoft'?body?.[0]?.translations?.[0]?.text:parseGoogle(body);
+    const translated=provider==='microsoft'?singleResult(singleResult(body)?.translations)?.text:parseGoogle(body);
     const result=typeof translated==='string'?translated.trim():'';
     if(!result)throw Error('TRANSLATION_EMPTY');
+    if(source==='ja'&&['zh-CN','en'].includes(target)&&untranslatedJapanese(normalizeTranslation(result),text,target))return;
     state.cache.set(key,result);
     if(state.cache.size>400)state.cache.delete(state.cache.keys().next().value);
     return result;

@@ -13,6 +13,7 @@ const google = 'translate.googleapis.com';
 const microsoft = 'edge.microsoft.com';
 const web = 'translate.google.com';
 const gpt = 'api.openai.com';
+const replyFor = text => '译文 ' + (/[ぁ-ヿ]/.test(text) ? Buffer.from(text).toString('hex') : text);
 
 function transport(t, status = () => 200, latency = () => 0) {
   t.mock.timers.enable({ apis: ['Date', 'setTimeout'], now: 1_700_000_000_000 });
@@ -25,7 +26,7 @@ function transport(t, status = () => 200, latency = () => 0) {
     const code = status(host, text);
     const delay = latency(host);
     if (delay) await new Promise(resolve => setTimeout(resolve, delay));
-    const translated = '译文 ' + text;
+    const translated = replyFor(text);
     return {
       ok: code === 200,
       status: code,
@@ -71,14 +72,14 @@ test('Google gives visible dialogue the next free slot ahead of prefetch and old
   assert.deepEqual(calls, [{ host: google, text: first, at: 0 }]);
   await tick(1);
   assert.deepEqual(calls.at(-1), { host: google, text: visible, at: 350 });
-  assert.equal((await dialogue).replies[0].args[1], '译文 ' + visible);
+  assert.equal((await dialogue).replies[0].args[1], replyFor(visible));
   await tick(350);
   await tick(350);
   assert.deepEqual(calls.map(call => call.text), [first, visible, future, old]);
   assert.equal(await prefetch, 1);
-  assert.equal(originalText.fill.get(future), '译文 ' + future);
-  assert.ok(events.some(event => event.method === 'deliverBackfill' && event.args[0] === old && event.args[1] === '译文 ' + old));
-  assert.equal((await reader.message({ id: 3, text: future })).replies[0].args[1], '译文 ' + future);
+  assert.equal(originalText.fill.get(future), replyFor(future));
+  assert.ok(events.some(event => event.method === 'deliverBackfill' && event.args[0] === old && event.args[1] === replyFor(old)));
+  assert.equal((await reader.message({ id: 3, text: future })).replies[0].args[1], replyFor(future));
   assert.equal(calls.length, 4);
 });
 
@@ -111,10 +112,10 @@ test('the visible page row goes first even when another row requests later', asy
   await flush();
   await tick(350);
   assert.equal(calls.at(-1).text, visible);
-  assert.equal((await current).replies[0].args[1], '译文 ' + visible);
+  assert.equal((await current).replies[0].args[1], replyFor(visible));
   await tick(350);
   await tick(350);
-  assert.equal((await earlier).replies[0].args[1], '译文 ' + earlierRow);
+  assert.equal((await earlier).replies[0].args[1], replyFor(earlierRow));
   assert.deepEqual(calls.map(call => call.text), [warm, visible, older, earlierRow]);
 });
 
@@ -138,9 +139,9 @@ test('late page priorities cannot revive an old page or replace a newer visible 
   await prioritize('page-a', 2, 1);
   await tick(350);
   assert.deepEqual(calls.map(call => call.text), [warm, visible]);
-  assert.equal((await current).replies[0].args[1], '译文 ' + visible);
+  assert.equal((await current).replies[0].args[1], replyFor(visible));
   await tick(350);
-  assert.equal((await earlier).replies[0].args[1], '译文 ' + past);
+  assert.equal((await earlier).replies[0].args[1], replyFor(past));
   assert.equal((await oldPage).replies[0].args[1], '');
   assert.deepEqual(calls.map(call => call.text), [warm, visible, past]);
 });
@@ -158,7 +159,7 @@ test('a delayed guard for an old visit cannot remove the current visit’s prior
   await flush();
   await tick(350);
   assert.equal(calls.at(-1).text, repeated);
-  assert.equal((await revisit).replies[0].args[1], '译文 ' + repeated);
+  assert.equal((await revisit).replies[0].args[1], replyFor(repeated));
   await tick(350);
   await first;
   assert.equal(calls.filter(call => call.text === repeated).length, 1);
@@ -176,7 +177,7 @@ test('Microsoft queued behind a running API call stays canceled after the reader
   assert.equal((await reader.message({ id: 2, text: next })).replies[0].args[1], '缓存译文');
   await tick(450);
   await tick(350);
-  assert.equal((await first).replies[0].args[1], '译文 ' + text);
+  assert.equal((await first).replies[0].args[1], replyFor(text));
   assert.deepEqual(calls, [{ host: gpt, text, at: 0 }]);
 });
 

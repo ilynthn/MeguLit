@@ -3,6 +3,7 @@
 // Extra translation engines (list follows LunaTranslator's online / API / LLM engines).
 // kind: llm = OpenAI-compatible chat API, mt = machine translation API, free = no key needed.
 const {createHash,createHmac,randomUUID}=require('node:crypto');
+const {singleResult}=require('./translation-format.cjs');
 
 const ENGINES={
  // free
@@ -94,13 +95,13 @@ async function machineTranslate(id,text,apiKey,fetcher,signal,lang='zh'){
    if(b.Code&&String(b.Code)!=='200')throw Error('阿里云翻译：'+(b.Message||b.Code));return b?.Data?.Translated;}
   case 'caiyunapi':{
    const b=await json(await fetcher('https://api.interpreter.caiyunai.com/v1/translator',{...opt,method:'POST',headers:{'Content-Type':'application/json','x-authorization':'token '+apiKey},body:JSON.stringify({source:[text],trans_type:en?'ja2en':'ja2zh',request_id:'tome',detect:true})}),'彩云小译');
-   return b?.target?.[0];}
+   return singleResult(b?.target);}
   case 'xiaoniu':{
    const b=await json(await fetcher('https://api.niutrans.com/NiuTransServer/translation',{...opt,method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:form({from:'ja',to:en?'en':'zh',apikey:apiKey,src_text:text})}),'小牛翻译');
    if(b.error_code)throw Error('小牛翻译：'+(b.error_msg||b.error_code));return b.tgt_text;}
   case 'googleapi':{
    const b=await json(await fetcher('https://translation.googleapis.com/language/translate/v2?key='+encodeURIComponent(apiKey),{...opt,method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({q:text,source:'ja',target:en?'en':'zh-CN',format:'text'})}),'Google Cloud 翻译');
-   return b?.data?.translations?.[0]?.translatedText;}
+   return singleResult(b?.data?.translations)?.translatedText;}
   case 'yandexapi':{
    const b=await json(await fetcher('https://translate.api.cloud.yandex.net/translate/v2/translate',{...opt,method:'POST',headers:{'Content-Type':'application/json',Authorization:'Api-Key '+apiKey},body:JSON.stringify({sourceLanguageCode:'ja',targetLanguageCode:en?'en':'zh',texts:[text]})}),'Yandex 翻译');
    return b?.translations?.[0]?.text;}
