@@ -53,6 +53,18 @@ async function replay() {
     assert.deepEqual([row.text,row.speaker,row.voice],['山🌟山へ','葵','a/v01']);
     assert.deepEqual(row.colors,[{start:3,end:4,color:'#ff0044'}]);
     assert.deepEqual(row.readings,[{start:3,end:4,reading:'やま'}]);
+
+    // The Steam placeholder layout from the multilingual reader regression.
+    // Replay an observed localized line all the way to the reader's source event.
+    const localized = '这是一句完整的对白。';
+    const placeholder = 'ast={{ {"text"}, text={ja={{"*テキスト*"}},cn={{"'+localized+'"}}} }}';
+    fs.writeFileSync(path.join(dir,'other.ast'),placeholder);
+    const live = new HookNative({native:dir,hook:dir,logs:root},()=>{},()=>{});
+    clearInterval(live.timer);
+    live.trace=()=>{};
+    await bind(live,root,exe,profileFor({engine:'artemis',exe}),true);
+    live.emitSource(localized,'live','artemis',1);
+    assert.equal(live.state.hookSource,localized,'reader must retain observed dialogue when Japanese is a placeholder');
   } finally {fs.rmSync(root,{recursive:true,force:true});}
 }
 replay().catch(error=>{console.error(error);process.exitCode=1;});
