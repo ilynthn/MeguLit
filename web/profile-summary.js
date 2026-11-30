@@ -111,6 +111,7 @@ const settingNames = {
 };
 
 const enums = {
+ 'hide.textTarget':{unityTmp:'Unity TextMeshPro 正文通道'},
  'placement.firstLineAnchor':{glyph:'字形位置',box:'文本框',page:'页面'},
  'hide.nameChannel':{stream:'单独的文本流',script:'剧本指令',font:'名牌用自己的字体单独绘制',inline:'写在台词行首'},
  'hide.nameBrackets':{'【】':'【名字】','［］':'［名字］'},
