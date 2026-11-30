@@ -52,10 +52,10 @@ test('阅读层在图鉴原文旁显示两项注音和译文，关闭图鉴后�
  await render();
  assert.deepEqual(requests,[title,description]);
  assert.deepEqual(await browser.evaluate("[...document.querySelectorAll('.megulit-art-cn')].map(n=>n.textContent)"),[...translation.values()]);
- assert.deepEqual(await browser.evaluate("[...document.querySelectorAll('.megulit-art-row rt')].filter(n=>getComputedStyle(n).color!=='rgba(0, 0, 0, 0)').map(n=>n.textContent)"),['まんねんひつ','まんねんひつ']);
+ assert.deepEqual(await browser.evaluate("[...document.querySelectorAll('.megulit-art-reading')].filter(n=>getComputedStyle(n).color!=='rgba(0, 0, 0, 0)').map(n=>n.textContent)"),['まんねんひつ','まんねんひつ']);
  await t.test('catalog readings have pass-through native paint regions',async()=>{
   const covered=await browser.evaluate(`window.__megulitHitRegionsRefresh(true);
-   new Promise(resolve=>requestAnimationFrame(()=>resolve([...document.querySelectorAll('.megulit-art-row rt')].every(rt=>{
+   new Promise(resolve=>requestAnimationFrame(()=>resolve([...document.querySelectorAll('.megulit-art-reading')].every(rt=>{
     const box=rt.getBoundingClientRect(),x=box.left+box.width/2,y=box.top+box.height/2;
     const covers=r=>r.x<=x&&x<r.x+r.width&&r.y<=y&&y<r.y+r.height;
     return window.regionReport?.regions.some(r=>r.pass&&covers(r))&&!window.regionReport.regions.some(r=>!r.pass&&covers(r));
@@ -64,7 +64,7 @@ test('阅读层在图鉴原文旁显示两项注音和译文，关闭图鉴后�
  });
  await t.test('toggling furigana updates the same open entry',async()=>{
   const counts=await browser.evaluate(`(async()=>{
-   const count=()=>document.querySelectorAll('.megulit-art-row rt').length;
+   const count=()=>document.querySelectorAll('.megulit-art-reading').length;
    const b=window.__megulitChinese;b.refreshArtRuby?.(false);const off=count();
    b.refreshArtRuby?.(true);await new Promise(requestAnimationFrame);return [off,count()];
   })()`);

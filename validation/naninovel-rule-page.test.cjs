@@ -57,26 +57,59 @@ test('図鑑打开时收起正文，滚动后各段仍在原栏逐行注音、�
    fs.writeFileSync(path.join(process.env.MEGULIT_RULE_SHOTS,name+'.png'),Buffer.from(data,'base64'));
   }
  };
- const allRows=offset=>sections.flatMap((lines,i)=>lines.map((text,j)=>({text,x:550,y:100+i*140+j*26+offset,w:[...text].length*20,h:20})));
- const background=async rows=>browser.evaluate(`document.body.style.cssText='background:#2c2733;color:white;font:20px/1 serif';document.querySelector('.sentence-window').style.cssText='position:absolute;bottom:30px;left:200px';document.querySelectorAll('.original').forEach(n=>n.remove());for(const row of `+JSON.stringify(rows)+`){const n=document.createElement('div');n.className='original';n.style.cssText='position:absolute;left:'+row.x+'px;top:'+row.y+'px';n.textContent=row.text;document.body.append(n)}`);
+ const allRows=offset=>sections.flatMap((lines,i)=>lines.map((text,j)=>{
+  const h=i===2?16:20;
+  return {text,x:550,y:100+i*140+j*26+offset,w:[...text].length*h,h};
+ }));
+ const background=async rows=>browser.evaluate(`document.body.style.cssText='background:#2c2733;color:white;font:20px/1 serif';document.querySelector('.sentence-window').style.cssText='position:absolute;bottom:30px;left:200px';document.querySelectorAll('.original').forEach(n=>n.remove());for(const row of `+JSON.stringify(rows)+`){const n=document.createElement('div');n.className='original';n.style.cssText='position:absolute;left:'+row.x+'px;top:'+row.y+'px;width:'+row.w+'px;font-size:'+row.h+'px';n.textContent=row.text;document.body.append(n)}`);
  await background(allRows(0));await shot('before');
  await visibility('WitchBookUi',true);assert.equal(await visible(),0);
  const replay=compileLocatorReplay(dir);
+ const frames=[];
  for(const offset of [0,-35]){
   const rows=allRows(offset);
   await background(rows);
   const frame=JSON.parse(execFileSync(replay,{input:JSON.stringify({text:sections.map(lines=>lines.join('\n')).join('\n'),rows}),encoding:'utf8',windowsHide:true}));
   for(const message of frame)await reader.artText(message);
   for(const m of messages.splice(0))await draw(m);
-  const items=await browser.evaluate(`[...document.querySelectorAll('.megulit-art-item')].map(el=>{const cn=el.querySelector('.megulit-art-cn'),r=cn.getBoundingClientRect();return [cn.textContent,r.left,r.right,r.top,parseFloat(getComputedStyle(cn).fontSize),el.querySelectorAll('rt').length]})`);
-  for(const [i,[text,left,right,top,size,notes]] of items.entries()){
-   assert.deepEqual([text,left,right,size,notes],[translations[i],550,550+Math.max(...sections[i].map(t=>[...t].length*20)),14,sections[i].length]);assert.ok(top>=100+i*140+(sections[i].length-1)*26+offset+20);
-  }
-  assert.equal(items.length,3);
-  assert.equal(await browser.evaluate("Array.from(document.querySelectorAll('.megulit-art-row')).every(row=>row.querySelector('rt').getBoundingClientRect().bottom<=row.getBoundingClientRect().top+1)"),true);
-
+  frames.push(await browser.evaluate(`[...document.querySelectorAll('.megulit-art-item')].map(el=>{
+   const cn=el.querySelector('.megulit-art-cn'),cs=getComputedStyle(cn);
+   return {text:cn.textContent,box:cn.getBoundingClientRect().toJSON(),size:parseFloat(cs.fontSize),
+    leading:parseFloat(cs.lineHeight),align:cs.textAlign,rows:[...el.querySelectorAll('.megulit-art-row')].map(row=>{
+     const note=row.querySelector('rt,.megulit-art-reading');
+     const original=[...document.querySelectorAll('.original')].find(n=>n.textContent===row.dataset.menuText);
+     const copy=row.cloneNode(true);copy.querySelectorAll('rt,.megulit-art-reading').forEach(n=>n.remove());
+     return {source:original.getBoundingClientRect().toJSON(),note:note.getBoundingClientRect().toJSON(),
+      size:parseFloat(getComputedStyle(note).fontSize),reading:note.textContent,baseText:copy.textContent};
+    })};
+  })`));
  }
  await browser.evaluate('Promise.all(document.getAnimations().map(a=>a.finished))');await shot('after');
+ await t.test('每行注音按实际空隙缩放并位于两行字身之间',()=>{
+  for(const frame of frames)for(const [i,item] of frame.entries()){
+   assert.equal(item.rows.length,sections[i].length);
+   for(const [j,{source,note,size,reading}] of item.rows.entries()){
+    assert.ok(note.height>0&&note.bottom<=source.top,reading+' 超出本行字顶');
+    const gap=j?source.top-item.rows[j-1].source.bottom:Infinity;
+    assert.ok(note.top>=source.top-gap,reading+' 压住上一行');
+    assert.equal(size,Math.min(source.height*.5,gap));
+   }
+  }
+ });
+ await t.test('段末译文至少 0.72 倍且不小于 14px，左对齐并留出 4px',()=>{
+  for(const frame of frames){
+   assert.equal(frame.length,sections.length);
+   for(const [i,{text,box,size,leading,align,rows}] of frame.entries()){
+    const jp=rows.at(-1).source;
+    assert.ok(size>=Math.max(14,jp.height*.72),text+' 字号 '+size);
+    assert.deepEqual([text,align,box.left,box.right,box.top],[translations[i],'left',550,Math.max(...rows.map(r=>r.source.right)),jp.bottom+4]);
+    assert.ok(Math.abs(leading-size*1.3)<.01);
+   }
+  }
+ });
+ await t.test('可见原文的阅读层没有日文字形',()=>{
+  for(const frame of frames)for(const item of frame)for(const row of item.rows)assert.equal(row.baseText,'');
+ });
  await visibility('OptionsUi',true);await visibility('WitchBookUi',false);assert.equal(await visible(),0);
  await visibility('OptionsUi',false);assert.equal(await visible(),1);
 });
