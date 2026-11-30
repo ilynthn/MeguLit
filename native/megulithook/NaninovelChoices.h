@@ -68,10 +68,13 @@ static void Observe(hook_context *ctx, HookParam *hp, TextBuffer *, uintptr_t *)
       if (!id.empty()) Msg::Log(L"ToMe_NANICHOICE remove\t%p\t%ls", self, id.c_str());
       break;
     }
-    case Visibility:
-      if (api.assignable(panelClass, api.objectClass(self)))
+    case Visibility: {
+      void *klass = api.objectClass(self);
+      if (api.assignable(panelClass, klass))
         Msg::Log(L"ToMe_NANICHOICE %ls\t%p", (ctx->argof(2) & 0xff) ? L"show" : L"hide", self);
+      else Msg::Log("ToMe_NANIUI %p\t%s.%s\t%d", self, api.space(klass), api.name(klass), (ctx->argof(2) & 0xff) != 0);
       break;
+    }
     case Pick:
       self = Call(panelGetter, self);
       if (!self) return;

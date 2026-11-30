@@ -11,7 +11,14 @@
 
 static std::vector<std::wstring> records;
 namespace Msg {
-void Log(const char *, ...) {}
+void Log(const char *format, ...) {
+  char line[500];
+  va_list args;
+  va_start(args, format);
+  vsprintf_s(line, format, args);
+  va_end(args);
+  records.emplace_back(line, line + strlen(line));
+}
 void Log(const wchar_t *format, ...) {
   wchar_t line[500];
   va_list args;
@@ -59,6 +66,8 @@ int main() {
   api.unbox=[](void *box) { return box; };
   api.objectClass=[](void *obj) { return obj; };
   api.assignable=[](void *klass, void *other) { return klass == other; };
+  api.name=[](void *) { return "Overlay"; };
+  api.space=[](void *) { return "UI"; };
   panelClass=&panel; panelGetter=&getPanel; idGetter=&getId; summaryGetter=&getSummary; asString=&toString;
   stateSize=sizeof(Choice);
   auto observe=[](Event event, void *self, uintptr_t value, const Choice *choice=nullptr) {
@@ -80,9 +89,11 @@ int main() {
   observe(Visibility,&unrelated,0); observe(Remove,&panel,(uintptr_t)b.id);
   observe(Visibility,&panel,0); observe(Visibility,&panel,1); observe(Pick,&actor,0);
   wchar_t address[32]; swprintf_s(address,L"%p",&panel);
+  wchar_t otherAddress[32]; swprintf_s(otherAddress,L"%p",&unrelated);
   const std::wstring id=address;
   const std::vector<std::wstring> expected={
     L"ToMe_NANICHOICE add\t"+id+L"\ta\tレイアを庇った", L"ToMe_NANICHOICE add\t"+id+L"\tb\tただ見守った",
+    L"ToMe_NANIUI "+std::wstring(otherAddress)+L"\tUI.Overlay\t0",
     L"ToMe_NANICHOICE remove\t"+id+L"\tb", L"ToMe_NANICHOICE hide\t"+id, L"ToMe_NANICHOICE show\t"+id,
     L"ToMe_NANICHOICE clear\t"+id};
   if(records!=expected) { puts("FAIL Naninovel choice callback replay"); return 1; }
