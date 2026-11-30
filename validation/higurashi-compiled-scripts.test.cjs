@@ -113,3 +113,19 @@ test('the shared VNDB work does not mix up the two Higurashi chapters', () => {
   assert.equal(second.gameKey, 'higurashi-hou-ch2-watanagashi');
   assert.equal(second.seedStatus, 'skeleton');
 });
+
+test('each Higurashi chapter resolves its own Seed from its Steam app ID', () => {
+  const chapters = [
+    ['472870', 'higurashi-hou-ch3-tatarigoroshi'],
+    ['526490', 'higurashi-hou-ch4-himatsubushi'],
+    ['577480', 'higurashi-hou-ch5-meakashi'],
+    ['668350', 'higurashi-hou-ch6-tsumihoroboshi'],
+    ['1034940', 'higurashi-hou-ch7-minagoroshi'],
+    ['1243670', 'higurashi-hou-ch8-matsuribayashi'],
+  ];
+  for (const [steamAppId, slug] of chapters) {
+    const profile = profileFor({engine: 'unity', steamAppId});
+    assert.equal(profile.gameKey, slug, steamAppId);
+    assert.equal(profile.seedStatus, 'skeleton', steamAppId);
+  }
+});
