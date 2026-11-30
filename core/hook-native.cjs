@@ -858,7 +858,7 @@ class HookNative{
     KiriKiri games read exactly as before.
     E301: the same protocol carries Ren'Py (MeguLitRenpy32/64.dll + native/MeguLitRenpy.py, NVL pages); every name
     here takes the engine from the report (PAGE_ENGINES), positions go out as <engine>_screen_v1. */
- pageReset(){this.sentencePieces?.reset();if(this.pageState)clearTimeout(this.pageState.timer);this.pageState=null;this.pageMode=null;this.flowMarkerAt=null;this.renpyAdv=null;}
+ pageReset(){this.sentencePieces?.reset();if(this.pageState)clearTimeout(this.pageState.timer);this.pageState=null;this.pageMode=null;this.flowMarkerAt=null;RenpyAdvSource.reset(this);}
  pageNvl(){return this.pageMode?.mode==='nvl'&&this.now()-this.pageMode.at<120000;}
  drawSourceToken(raw){
   let text=require('./language-tracks.cjs').japaneseTrack(scriptSource(cleanSource(String(raw||''))));if(!text.trim())return null;

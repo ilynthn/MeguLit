@@ -158,3 +158,34 @@ test('a Ren\'Py layout with both literal spaces and a soft wrap keeps its native
   assert.deepEqual(r.shown, [[1200, '次は 春の風が吹く。']]);
   assert.deepEqual(r.readings, [[['風', 'かぜ', 4]]]);
 });
+
+test('restoring an earlier Ren\'Py line shows it after the native-log check', t => {
+  const r = replay(t);
+  const earlier = '森の奥に灯りが見えた。';
+  const later = '足元には細い道が続いていた。';
+  r.at(1000); r.begin(1); r.draw(1, earlier, { hidden: false }); r.source(earlier);
+  r.at(3000); r.begin(2); r.draw(2, later, { hidden: false }); r.source(later);
+
+  r.at(184000); r.begin(3); r.draw(3, earlier, { hidden: false }); r.source(earlier);
+  r.at(184200); r.source(earlier);
+  r.at(184399);
+  assert.deepEqual(r.shown, [[1000, earlier], [3000, later]]);
+  r.at(184400);
+  assert.deepEqual(r.shown, [[1000, earlier], [3000, later], [184400, earlier]]);
+});
+
+test('a Ren\'Py line with no matching draw shows its hook text after 750 ms', t => {
+  const r = replay(t);
+  const text = '別の窓から風が入ってきた。';
+  r.at(1000); r.begin(1);
+  r.at(1020); r.source(text);
+  r.at(1600); r.source(text);
+  r.at(1769);
+  assert.deepEqual(r.shown, []);
+  r.at(1770);
+  assert.deepEqual(r.shown, [[1770, text]]);
+
+  r.at(1800); r.source(text); r.draw(1, text);
+  r.at(2450); r.at(2650);
+  assert.deepEqual(r.shown, [[1770, text]]);
+});
