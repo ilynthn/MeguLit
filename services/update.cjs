@@ -156,6 +156,7 @@ async function download(urls,rel,fetcher,zip,root){
 }
 function start(root,current,fetcher=fetch,{forceLatest=false}={}){current=String(current||'').trim().replace(/^v/,'');
  if(testBuild())return Promise.resolve(status());
+ if(launching&&state.hot)return forceLatest?launching.catch(()=>{}).then(()=>start(root,current,fetcher,{forceLatest:true})):launching;
  if(forceLatest&&pendingForced)return pendingForced;
  /* A manual/silent download already in flight must finish before the forced full-package job starts. Never
     expose that earlier package as ready to the forced dialog, and never write two downloads to the same cache */
@@ -187,7 +188,7 @@ function start(root,current,fetcher=fetch,{forceLatest=false}={}){current=String
    if(!data)throw Error('UPDATE_DOWNLOAD_FAILED');
    rel=pick;const hash=crypto.createHash('sha256').update(data).digest('hex');
    if(!fs.existsSync(zip))fs.writeFileSync(zip,data);
-   if(rel.isHot){state={phase:'ready',version:rel.version,total:data.length,received:data.length,sha256:full,zip,hot:true};return status();}
+   if(rel.isHot){state={phase:'ready',version:rel.version,total:data.length,received:data.length,sha256:full,hotDigest:rel.digest,zip,hot:true};return status();}
    fs.writeFileSync(ps1,'﻿'+script(),'utf8');
    state={phase:'ready',version:rel.version,total:data.length,received:data.length,sha256:hash,zip,ps1};
    return status();
@@ -241,23 +242,23 @@ function hotFail(root,reason){const version=state.version||found?.version||'';if
  return {recorded:true,version};}
 async function install(root,options={}){
  if(testBuild())throw Error('TEST_BUILD_NO_UPDATE');
- if(state.phase!=='ready'||!state.zip||!fs.existsSync(state.zip))throw Error('UPDATE_NOT_READY');
- if(state.hot){
-  /* written in place while MeguLit runs; the page then calls hot_reload. A failure leaves the old files and offers the full package. */
-  try{require('./hot-update.cjs').apply(root,state.zip,options);}catch(error){markHotFailed(root,state.version,'apply '+error.message);if(found)found.useHot=false;job=null;state={...state,phase:'error',hot:false,error:/^[A-Z_]+$/.test(error.message)?error.message:'HOT_APPLY_FAILED'};throw Error(state.error);}
-  writeInstalled(root,{version:state.version,digest:state.sha256||''});updateLog(root,'hot update applied '+state.version);try{fs.rmSync(hotFailedFile(root),{force:true});}catch{}
-  try{fs.rmSync(state.zip,{force:true});}catch{}
-  state={...state,phase:'installed'};job=null;return {...status(),hot:true};
- }
- fs.mkdirSync(path.join(root,'logs'),{recursive:true});
- if(!/^[^"]+$/.test(root+state.ps1+state.zip))throw Error('UPDATE_PATH_REJECTED');
- /* a second click while the first launch is still waiting gets the same answer instead of a second script */
  if(launching)return launching;
- launching=(async()=>{try{
+ if(state.phase!=='ready'||!state.zip||!fs.existsSync(state.zip))throw Error('UPDATE_NOT_READY');
+ /* a second click while the first launch is still waiting gets the same answer instead of a second script */
+ launching=(async()=>{
+  if(state.hot){
+   /* A failed hot install leaves the old files and offers the full package. */
+   try{await require('./hot-update.cjs').apply(root,state.zip,{...options,digest:state.hotDigest});}catch(error){markHotFailed(root,state.version,'apply '+error.message);if(found)found.useHot=false;job=null;state={...state,phase:'error',hot:false,error:/^[A-Z_]+$/.test(error.message)?error.message:'HOT_APPLY_FAILED'};throw Error(state.error);}
+   writeInstalled(root,{version:state.version,digest:state.sha256||''});updateLog(root,'hot update applied '+state.version);try{fs.rmSync(hotFailedFile(root),{force:true});}catch{}
+   try{fs.rmSync(state.zip,{force:true});}catch{}
+   state={...state,phase:'installed'};job=null;return {...status(),hot:true};
+  }
+  fs.mkdirSync(path.join(root,'logs'),{recursive:true});
+  if(!/^[^"]+$/.test(root+state.ps1+state.zip))throw Error('UPDATE_PATH_REJECTED');
   if(!await launchScript(root,options))throw Error('UPDATE_LAUNCH_FAILED');
   writeInstalled(root,{version:state.version,digest:state.sha256});
   state={...state,phase:'installing'};return status();
- }finally{launching=null;}})();
+ })().finally(()=>{launching=null;});
  return launching;
 }
 async function apply(root,current,fetcher=fetch){await start(root,current,fetcher);return {...await install(root),staged:true};}
