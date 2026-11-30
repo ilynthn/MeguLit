@@ -22,6 +22,10 @@ require('./semantic-replay.cjs')('qlie',async({game,hook,refresh})=>{
     assert.equal(hook.scriptSync.observe(prompt).kind,'ui');
     assert.equal(hook.semanticTranslation(prompt,true,true),false);
   }
+  const rubyLine=hook.scriptSync.observe('瑛が氷上を必死に宥める。');
+  assert.deepEqual(rubyLine.readings,[{start:8,end:9,reading:'なだ'}]);
+  assert.equal(rubyLine.kind,'narration');
+  assert.equal(rubyLine.id,fixture.at(-1).name+'#335');
   assert.equal(hook.scriptSync.groups.length,0);
   // An unreadable higher-priority pack can replace these scenes.
   fs.writeFileSync(path.join(game,'data9.pack'),Buffer.alloc(32));
