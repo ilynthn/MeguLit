@@ -25,12 +25,57 @@ class VisualCheckReplay {
   var clock=Stopwatch.StartNew();
   while(!done()&&clock.ElapsedMilliseconds<timeout)Pump(20);
  }
+ static readonly HashSet<string> menuText=new HashSet<string>();
+ static bool MenuShows(params string[] text){lock(menuText)return menuText.SetEquals(text);}
+ static bool CatalogFields(){
+  const string title="明日へ進む",description="ここで休む";
+  Send("visualPage","settled",true);
+  Send("visualActivity","paused",true,"hiddenBox",true);
+  int first=Phase("catalog-fields",delegate{
+   Send("menuLocate","slot","title","text",title);
+   Send("menuLocate","slot","description","text",description);
+   Until(()=>MenuShows(title,description),6000);
+  });
+  bool located=MenuShows(title,description);
+  int redraw=Phase("catalog-redraw",delegate{
+   Send("menuLocate","slot","title","text",title);
+   Send("menuLocate","slot","description","text",description);
+   Pump(1250);
+  });
+  bool stayed=MenuShows(title,description);
+  Send("visualPage","settled",true);
+  bool cleared=MenuShows();
+  int reopen=Phase("catalog-reopen",delegate{
+   Send("menuLocate","slot","title","text",title);
+   Until(()=>MenuShows(title),3000);
+  });
+  Console.WriteLine("OBSERVED catalog located={0} stable={1} cleared={2} reopened={3}",located,stayed,cleared,MenuShows(title));
+  bool reopened=MenuShows(title);
+  Send("visualActivity","paused",true,"skip",true);
+  int skip=Phase("catalog-skip",delegate{
+   Send("menuLocate","slot","detail","text",description);
+   Pump(1100);
+  });
+  Send("visualActivity","paused",false);
+  int resumed=Phase("catalog-resume",delegate{
+   Send("menuLocate","slot","detail","text",description);
+   Until(()=>MenuShows(title,description),3000);
+  });
+  return first==2&&located&&redraw==0&&stayed&&cleared&&reopen==1&&reopened&&skip==0&&resumed==1&&MenuShows(title,description);
+ }
  static void Output(object message){
   var t=message.GetType();var kind=(string)t.GetProperty("type").GetValue(message,null);
 #if CAPTURE_SCHEDULE
   if(kind=="artText"&&(string)t.GetProperty("text").GetValue(message,null)=="タイトル")
    titleHidden=!(bool)t.GetProperty("visible").GetValue(message,null);
 #endif
+  if(kind=="artText" && t.GetProperty("role")!=null && (string)t.GetProperty("role").GetValue(message,null)=="menu"){
+   string text=(string)t.GetProperty("text").GetValue(message,null);
+   lock(menuText){
+    if(!(bool)t.GetProperty("visible").GetValue(message,null))menuText.Remove(text);
+    else if(((System.Collections.ICollection)t.GetProperty("rows").GetValue(message,null)).Count>0)menuText.Add(text);
+   }
+  }
   if(kind=="hookChoiceBoxes"){
    var items=(object[])t.GetProperty("items").GetValue(message,null);
    Console.WriteLine("CHOICES "+new System.Web.Script.Serialization.JavaScriptSerializer().Serialize(message));
@@ -308,6 +353,7 @@ class VisualCheckReplay {
      Send("choiceLocate","options",options);Pump(1900);
      var wait=Stopwatch.StartNew();while(!gotChoices&&wait.ElapsedMilliseconds<3500)Pump(50);
     });
+    bool catalog=CatalogFields();
     Phase("style",delegate{
      Send("visualPage","settled",true);
      for(int i=0;i<2;i++){
@@ -333,7 +379,7 @@ class VisualCheckReplay {
     rules=ConfirmationFrames(form,locator,args[0])&&rules;
     rules=rules&&ScheduleRules((uint)Process.GetCurrentProcess().Id);
 #endif
-    return rules&&dialogue==3&&Array.TrueForAll(perLine,x=>x==1)&&confirmed[1]==1&&confirmed[2]==1&&confirmed[3]==1&&cut==0&&page==1&&hidden&&restored&&gotChoices ? 0 : 1;
+    return rules&&catalog&&dialogue==3&&Array.TrueForAll(perLine,x=>x==1)&&confirmed[1]==1&&confirmed[2]==1&&confirmed[3]==1&&cut==0&&page==1&&hidden&&restored&&gotChoices ? 0 : 1;
    }
   }
  }
