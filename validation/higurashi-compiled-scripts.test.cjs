@@ -10,24 +10,33 @@ const scenes = require('../services/original-engines/scenes.cjs');
 const pairing = require('../tools/megulit-adapter/pairing.cjs');
 const {capabilities} = require('../tools/megulit-adapter/engines.cjs');
 const {plan} = require('../tools/megulit-adapter/plan.cjs');
+const {suggest} = require('../tools/megulit-adapter/craft.cjs');
 const {profileFor} = require('../core/profiles/index.cjs');
 
 function outputLine(ja, zh) {
-  function str(text) {
+  function stringBytes(text) {
     const bytes = Buffer.from(text);
-    assert.ok(bytes.length < 128);
-    return Buffer.concat([Buffer.from([3, 0, bytes.length]), bytes]);
+    const length = [];
+    let rest = bytes.length;
+    while (rest >= 128) {
+      length.push((rest & 127) | 128);
+      rest >>>= 7;
+    }
+    length.push(rest);
+    return Buffer.concat([Buffer.from(length), bytes]);
   }
+  const str = text => Buffer.concat([Buffer.from([3, 0]), stringBytes(text)]);
   const operation = Buffer.concat([
     Buffer.from([2, 0, 16, 0, 1, 0]), str(ja),
     Buffer.from([1, 0]), str(zh), Buffer.from([2, 0, 0, 0, 0, 0]),
   ]);
-  const header = Buffer.alloc(24);
+  const header = Buffer.alloc(20);
   header.write('MGSC');
   header.writeInt32LE(1, 4);
+  header.writeInt32LE(1, 8);
   header.writeInt32LE(1, 12);
   header.writeInt32LE(operation.length, 16);
-  return Buffer.concat([header, operation]);
+  return Buffer.concat([header, stringBytes('main'), Buffer.alloc(8), operation]);
 }
 
 test('Higurashi reads installed bilingual MGSC before mod and stock text, without duplicate scenes', t => {
@@ -42,16 +51,22 @@ test('Higurashi reads installed bilingual MGSC before mod and stock text, withou
   put('Scripts/chapter.txt', line('旧版です'));
   put('Update/chapter.txt', line('更新版です'));
   put('CompiledUpdateScripts/chapter.mg', outputLine('更新版です', 'English'));
-  put('CompiledChineseScripts/Chapter.mg', outputLine('日文です', '这是简体中文'));
+  const japanese = '日文です'.repeat(12);
+  const chinese = '这是简体中文'.repeat(12);
+  put('CompiledChineseScripts/Chapter.mg', outputLine(japanese, chinese));
   put('Scripts/stock.txt', line('元の台詞です'));
   put('CompiledUpdateScripts/extra.mg', outputLine('前の更新です', 'English'));
   put('Update/extra.txt', line('追加の台詞です'));
   fs.utimesSync(path.join(dir, 'Game_Data/StreamingAssets/CompiledUpdateScripts/extra.mg'), 1, 1);
+  put('Update/kept.txt', line('以前の更新です'));
+  fs.utimesSync(path.join(dir, 'Game_Data/StreamingAssets/Update/kept.txt'), 1, 1);
+  put('CompiledUpdateScripts/kept.mg', outputLine('最新の更新です', 'English'));
 
   const read = scenes.read('higurashi', dir);
-  assert.deepEqual(read.map(scene => scene.lines), [['日文です'], ['追加の台詞です'], ['元の台詞です']]);
+  assert.deepEqual(read.map(scene => scene.lines), [[japanese], ['追加の台詞です'], ['最新の更新です'], ['元の台詞です']]);
+  assert.deepEqual(read[0].anchors, ['void main']);
   const patched = scenes.ENGINES.higurashi.patchLines(read);
-  assert.deepEqual(patched[0].lines, ['这是简体中文']);
+  assert.deepEqual(patched[0].lines, [chinese]);
   assert.deepEqual(patched[1].lines, ['追加の台詞です']);
   assert.deepEqual(pairing.chineseHints(dir, 'Game.exe'), ['Higurashi CompiledChineseScripts']);
 });
@@ -61,6 +76,21 @@ test('the adapter limits legacy Unity hiding to the Higurashi reader', () => {
   const probe = {step: 'ok', japaneseLines: 40, lines: 40};
   assert.equal(plan({caps, probe: {...probe, detected: 'higurashi'}}).hide.kind, 'engine');
   assert.equal(plan({caps, probe: {...probe, detected: 'naninovel'}}).hide.kind, 'generic');
+});
+
+test('craft preserves its FreeType warning before a Unity script reader has been identified', () => {
+  const study = {
+    ok: true,
+    engines: [],
+    folder: {game: {engine: 'unity', clue: 'Naninovel runtime'}},
+    unity: {backend: 'il2cpp', kits: ['Naninovel']},
+    textApis: [{id: 'gdi-text'}],
+    freetype: true,
+    credits: [],
+  };
+  const result = suggest(study, capabilities('unity'));
+  assert.equal(result.hide, 'engine-needed');
+  assert.ok(result.notes.some(note => note.includes('FreeType')));
 });
 
 test('the shared VNDB work does not mix up the two Higurashi chapters', () => {

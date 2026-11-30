@@ -131,5 +131,5 @@ const hideFor=(caps,reader)=>(caps.hide||[]).find(h=>!h.reader||h.reader===reade
 const cell=a=>a.length?a.join('<br>'):'—';
 function markdown(rows=inventory()){const head='| 引擎 | 剧本读取（RRFZ） | 画字钩子 | 引擎级隐藏 | 汉化配对 | seed / 默认设置 |\n|---|---|---|---|---|---|';
  const seeds=s=>{const t=Object.entries(s).map(([k,v])=>k+' '+v).join('，');return t||'—';};
- return head+'\n'+rows.map(r=>'| '+r.label+' | '+cell(r.readers)+' | '+cell(r.draw.map(d=>d.kind+' '+path.basename(d.file)+(d.mark?'#'+d.mark:'')))+' | '+cell(r.hide.map(h=>path.basename(h.file)+(h.mark?'#'+h.mark:'')))+' | '+cell(r.pairing)+' | '+seeds(r.seeds)+(r.defaults?'；引擎默认 core/profiles/engines/'+r.id+'.cjs':'')+' |').join('\n');}
+ return head+'\n'+rows.map(r=>'| '+r.label+' | '+cell(r.readers)+' | '+cell(r.draw.map(d=>d.kind+' '+path.basename(d.file)+(d.mark?'#'+d.mark:'')))+' | '+cell(r.hide.map(h=>path.basename(h.file)+(h.mark?'#'+h.mark:'')+(h.reader?'（'+h.reader+'）':'')))+' | '+cell(r.pairing)+' | '+seeds(r.seeds)+(r.defaults?'；引擎默认 core/profiles/engines/'+r.id+'.cjs':'')+' |').join('\n');}
 module.exports={RULES,GENERIC_HIDE,LUNA,lunaRule,ruleId,capabilities,hideFor,inventory,markdown};
