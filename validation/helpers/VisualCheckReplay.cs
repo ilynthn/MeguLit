@@ -15,7 +15,7 @@ class VisualCheckReplay {
  static string line;
  static bool choices;
  static bool gotChoices,hidden,restored;
- static readonly int[] confirmed=new int[4];
+ static readonly int[] confirmed=new int[6];
  static readonly ManualResetEvent firstFrame=new ManualResetEvent(false),releaseFirst=new ManualResetEvent(false);
  static string slowSource;
  public static void BeforeRecognition(string source){
@@ -98,6 +98,15 @@ class VisualCheckReplay {
   while(t.ElapsedMilliseconds<ms){Observation(form,scene,observe);Pump(40);}
  }
 
+ static int cancelNextBlt;
+ static long cancelledAt,resumedAt;
+ public static void BeforeBlt(){
+  if(Interlocked.Exchange(ref cancelNextBlt,0)==1){
+   Interlocked.Exchange(ref cancelledAt,Stopwatch.GetTimestamp());
+   throw new OperationCanceledException();
+  }
+  if(Interlocked.Read(ref cancelledAt)!=0)Interlocked.CompareExchange(ref resumedAt,Stopwatch.GetTimestamp(),0);
+ }
  public static void Count(long start) {
   Interlocked.Increment(ref shots);
   Interlocked.Add(ref ticks, Stopwatch.GetTimestamp() - start);
@@ -137,11 +146,16 @@ class VisualCheckReplay {
   using(var gate=new CaptureSchedule(pid,logs.Add,()=>now))
   using(var other=new CaptureSchedule(pid,logs.Add,()=>now)){
    gate.Bind();
-   foreach(long at in new long[]{0,1999,2000,6999,7000,36999,37000,99999}){
-    now=at;gate.Next();gate.Run(CaptureSchedule.Use.Art,delegate{calls.Add(now);return false;});
+   foreach(long at in new long[]{0,1999,2000,6999,7000,36999,37000,66999,67000,96999,97000}){
+    now=at;gate.Run(CaptureSchedule.Use.Art,delegate{calls.Add(now);return false;});
    }
-   bool backoff=String.Join(",",calls)=="0,2000,7000,37000"&&logs.FindAll(x=>x.Contains("stopped")).Count==1;
+   bool backoff=String.Join(",",calls)=="0,2000,7000,37000,67000,97000";
    Console.WriteLine("BACKOFF "+String.Join(",",calls));
+   var group=new CaptureSchedule.FrameGroup(gate.Epoch,1);
+   try{gate.Run(CaptureSchedule.Use.Verify,delegate{throw new OperationCanceledException();},group:group);}catch(OperationCanceledException){}
+   bool retried=gate.Run(CaptureSchedule.Use.Verify,()=>true,group:group);
+   Console.WriteLine("OBSERVED cancelledFrameReplaced="+retried);
+   backoff=backoff&&retried&&group.Remaining==0;
    gate.Recovery(true);gate.Search(true);
    gate.Activity(true,true);
    if(gate.Run(CaptureSchedule.Use.Scene,()=>true,true))return false;
@@ -247,32 +261,40 @@ class VisualCheckReplay {
   foreach(var message in json.Deserialize<Dictionary<string,object>[]>(System.IO.File.ReadAllText(file)))
    command.Invoke(null,new object[]{message});
  }
+ public static Func<IntPtr,bool> PixelChoice;
  static int IdleChoices(Form form,string tape,bool pixels){
   choices=true;form.Refresh();
   var observe=typeof(GalWindowBridge).GetMethod("ObserveWindow",flags);
   var scene=(GameSceneProbe)typeof(GalWindowBridge).GetField("Scene",flags).GetValue(null);
-  ReplayCommands(tape+".open");
-  // Hosted runners may have no Japanese recognizer. Exercise the capture
-  // gate with the white choice panel drawn in the same client window.
-  bool ocr=Windows.Media.Ocr.OcrEngine.IsLanguageSupported(new Windows.Globalization.Language("ja"));
-  if(!ocr&&!pixels){Console.WriteLine("IDLE Japanese OCR unavailable");return 77;}
   if(pixels){
-   var schedule=CaptureSchedule.For(form.Handle);
-   Func<bool> read=delegate{
+   IntPtr window=form.Handle;
+   var schedule=CaptureSchedule.For(window);
+   Func<IntPtr,bool> read=delegate(IntPtr target){
     using(var image=new Bitmap(800,480)){
-     return GameCapture.BltOnly(form.Handle,image)&&image.GetPixel(50,90).ToArgb()==Color.White.ToArgb();
+     return GameCapture.BltOnly(target,image)&&image.GetPixel(50,90).ToArgb()==Color.White.ToArgb();
     }
    };
-   bool initial=schedule.Run(CaptureSchedule.Use.Choices,read);
+   int pixelResult=0;
+   PixelChoice=delegate(IntPtr target){
+    bool ok=read(target);
+    Interlocked.Exchange(ref pixelResult,ok?1:-1);
+    return ok;
+   };
+   ReplayCommands(tape+".open");
+   Until(()=>Volatile.Read(ref pixelResult)!=0,10000);
+   bool initial=pixelResult==1;
    int before=shots;
-   schedule.Run(CaptureSchedule.Use.Verify,read);
+   schedule.Run(CaptureSchedule.Use.Verify,()=>read(window));
    ObserveFor(form,scene,observe,2000);
    int extra=shots-before;
    ReplayCommands(tape+".close");Send("visualPage","settled",true);
-   bool resumed=schedule.Run(CaptureSchedule.Use.Verify,read);
+   bool resumed=schedule.Run(CaptureSchedule.Use.Verify,()=>read(window));
    Console.WriteLine("IDLE pixel replay initial="+initial+" initialShots="+before+" stationaryShots="+extra+" resumed="+resumed);
    return initial&&before==1&&extra==0&&resumed?0:1;
   }
+  bool ocr=Windows.Media.Ocr.OcrEngine.IsLanguageSupported(new Windows.Globalization.Language("ja"));
+  if(!ocr){Console.WriteLine("IDLE Japanese OCR unavailable");return 77;}
+  ReplayCommands(tape+".open");
   Until(()=>gotChoices,10000);
   int located=shots;
   // A dialogue check already queued when the panel opened must not inspect its buttons.
@@ -311,8 +333,27 @@ class VisualCheckReplay {
     if(bind!=null)bind.Invoke(null,new object[]{form.Handle});
     if(args.Length==2&&(args[1]=="--choice-idle"||args[1]=="--choice-pixels"))return IdleChoices(form,args[0],args[1]=="--choice-pixels");
     // Warm up JIT, WinRT OCR and window capture before recording CPU time.
+    int beforeCancellation=shots;
+    cancelNextBlt=1;
     Send("hookVerify", "source","これは準備です","stage","hidden","sequence",0);
     Until(()=>confirmed[0]>0,15000);
+    Console.WriteLine("OBSERVED singleVerifyRequest attempts="+(shots-beforeCancellation)+" validResults="+confirmed[0]);
+    long waitMs=(Interlocked.Read(ref resumedAt)-Interlocked.Read(ref cancelledAt))*1000/Stopwatch.Frequency;
+    Console.WriteLine("OBSERVED cancel retry delay ms="+(confirmed[0]>0?waitMs:-1));
+    // Three Windows sleeps implement the 250 ms delay; allow for timer granularity.
+    bool autoResumed=shots-beforeCancellation==2&&confirmed[0]==1&&waitMs>=200;
+
+    Send("visualPage","settled",true);
+    int beforeReplacement=shots;
+    cancelNextBlt=1;
+    Send("hookVerify","source",lines[0],"stage","hidden","sequence",4);
+    Until(()=>shots>beforeReplacement,4000);
+    // Replace the pending sentence in this epoch, before its cancelled capture can retry.
+    Send("hookVerify","source",lines[1],"stage","hidden","sequence",5);
+    Until(()=>confirmed[5]>0,4500);
+    int attempts=shots-beforeReplacement;
+    Console.WriteLine("OBSERVED superseded attempts="+attempts+" oldValid="+confirmed[4]+" currentValid="+confirmed[5]);
+    if(!autoResumed||attempts!=2||confirmed[4]!=0||confirmed[5]!=1)return 1;
     int[] perLine=new int[3];
     var dialogue = Phase("dialogue", delegate {
      slowSource=lines[0];
