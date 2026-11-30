@@ -13,6 +13,7 @@ const DOMAINS={
  'source.scriptSemantics':{bool:true,layer:'game'},
  'source.artemisQuoteSpans':{bool:true,layer:'version'},
  'source.autoSelectSkip':{regexList:{max:16,chars:100},layer:'version'},
+ 'source.uiTextRoute':{enum:[null,'naninovel'],layer:'game'},
  'source.keepStream':{regexList:{max:8,chars:100},layer:'game'},
  'source.stripCodes':{regexList:{max:16,chars:100}},
  'source.embedGlyphPieces':{regexList:{max:8,chars:100},layer:'game'},
@@ -126,7 +127,7 @@ function okValue(d,v){
  /* library.partLabels (core/library.cjs steamParts): {'.': root label, '<folder>': part label}, a folder name, never a path */
  if(d.partLabels)return plain(v)&&Object.keys(v).length>=1&&Object.keys(v).length<=16&&Object.entries(v).every(([k,x])=>(k==='.'||/^[^\/:*?"<>|]{1,64}$/.test(k)&&k!=='..')&&typeof x==='string'&&x.trim()&&x.length<=40);
  /* draw.engineTable: one exe's engine data, such as module offsets and managed method names. */
- if(d.engineTable)return plain(v)&&/^[a-z0-9]{1,16}$/.test(String(v.engine||''))&&Object.keys(v).length<=32&&Object.entries(v).every(([k,x])=>/^[A-Za-z][A-Za-z0-9]{0,31}$/.test(k)&&(tableValue(x)||Array.isArray(x)&&x.length<=8&&x.every(tableValue)));
+ if(d.engineTable)return plain(v)&&/^[a-z0-9]{1,16}$/.test(String(v.engine||''))&&Object.keys(v).length<=32&&Object.entries(v).every(([k,x])=>/^[A-Za-z][A-Za-z0-9]{0,31}$/.test(k)&&((k==='assemblySha256'&&typeof x==='string'&&/^[0-9a-f]{64}$/.test(x))||tableValue(x)||Array.isArray(x)&&x.length<=8&&x.every(tableValue)));
  if(d.regexList)return Array.isArray(v)&&v.length<=d.regexList.max&&v.every(s=>safeRegex(s,d.regexList.chars));
  return false;}
 /* settings (a nested layer) -> {value, rejected}: only domain keys with in-domain values survive (any depth: hide.engineTrial.*) */
