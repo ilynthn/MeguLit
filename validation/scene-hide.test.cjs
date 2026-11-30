@@ -12,7 +12,7 @@ test('the scene probe reads the game window through GameCapture, never the scree
  assert.match(probe,/GameCapture\.Into\(target,frame,2\)/);
  assert.match(probe,/public static bool SelfTest\(\)/);
  const bridge=read('native/GalWindowBridge.cs');
- assert.match(bridge,/Scene\.Tick\(Target,/);assert.match(bridge,/GameSceneProbe\.SelfTest\(\)/);
+ assert.match(bridge,/GameCapture\.BltOnly\(window,frame\)/);assert.match(bridge,/Scene\.Step\(frame,/);assert.match(bridge,/GameSceneProbe\.SelfTest\(\)/);
 });
 
 test('every whole-layer hide carries its cause, and the reader host logs it',()=>{

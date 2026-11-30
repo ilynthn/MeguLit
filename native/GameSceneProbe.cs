@@ -41,6 +41,7 @@ public sealed class GameSceneProbe : IDisposable {
  // E578 live beta39 (user setting immersion off): the text window going away is followed always; the whole-picture scene
  // path only with immersion (Full). Box is true when the last hide/show decision came from the box band alone.
  public bool Full=true, Box;
+ public bool AwaitingChange { get { return baseline!=null; } }
 
  public void Reset(){last=null;baseline=null;lastBox=null;baseBox=null;changed=returned=0;hidden=boxHidden=false;inputAt=DateTime.MinValue;candidateAt=DateTime.MinValue;boxAt=DateTime.MinValue;}
  public void Line(){baseline=null;baseBox=null;changed=returned=seen=0;hidden=boxHidden=false;inputAt=DateTime.MinValue;candidateAt=DateTime.MinValue;boxAt=DateTime.MinValue;}

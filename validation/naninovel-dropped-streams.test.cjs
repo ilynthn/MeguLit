@@ -99,7 +99,7 @@ public static partial class HookBridge {
  }
 }
 `);
- const sources = ['HookBridge', 'EmbedTextPolicy', 'HookSourceFrames', 'WaitRenderHook', 'HookTarget',
+ const sources = ['HookBridge', 'CaptureSchedule', 'EmbedTextPolicy', 'HookSourceFrames', 'WaitRenderHook', 'HookTarget',
   'HookSignature', 'TextPathCanary', 'GpuHideLayer'].map(name => path.join(__dirname, '../native', name + '.cs'));
  compileRoslyn(['/nologo', '/codepage:65001', '/langversion:5', '/main:NaninovelDropFixture', '/out:' + exe,
   ...['System', 'System.Core', 'System.Drawing', 'System.Web.Extensions', 'System.Windows.Forms'].map(name => '/reference:' + name + '.dll'),

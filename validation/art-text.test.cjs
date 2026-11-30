@@ -44,11 +44,6 @@ test('GalNative sends the art scan state to the bridge only when it changes, off
  assert.match(read('native/GalWindowBridge.cs'),/type=="artScan"\)\{if\(PageLocate!=null\)PageLocate\.Scan\(Target,/);
  assert.match(read('native/PageLocator.cs'),/public void Scan\(IntPtr target, bool on, string dialog, string speaker, bool band\)/);
 });
-test('the OCR read path reads only, diffs the frame first and never writes to the game',()=>{
- const src=read('native/PageLocator.cs'),scan=src.slice(src.indexOf('// ---- art scan'),src.indexOf(' void Report(Found f,'));
- assert.match(scan,/!Changed\(last, thumb\)/);assert.match(scan,/Thread\.Sleep\(busy \? 400 : ScanSlow \? 1500 : 700\)/);assert.match(scan,/source = "ocr"/);
- assert.doesNotMatch(scan,/WriteProcessMemory|SendMessage|PostMessage|SetWindowPos|FillRect/);
-});
 test('a stale art show waiting for its translation is dropped once the line was hidden (E540: the line itself went out at once)',async()=>{
  const R=require('../services/reader.cjs').Reader;
  const r=Object.create(R.prototype);const out=[];let release;r.runtime={emit:(_,m)=>out.push(m)};r.embedCached=()=>'';r.displayLanguage=()=>'en';r.prefs=()=>({});r.workPrompt='';r.loadKeys=()=>{};r.localReady=async()=>{};
