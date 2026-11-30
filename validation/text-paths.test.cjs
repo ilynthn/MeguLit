@@ -222,19 +222,59 @@ test('Unity control socket: plugin records in, HIDE / WANT out; canary blocks hi
  assert.doesNotMatch(cs,/PlayerPrefs\.|File\.Write|\.Save\(/,'never writes game data');
 });
 
-test('launch: off unless switched on; web gets switches, Unity a shadow program; the reader feeds hide and want',async()=>{
+test('launch: off unless switched on; web gets switches, Unity a shadow program',async()=>{
  const L=require('../core/text-paths-launch.cjs'),base=tmp();
  const web=path.join(base,'web');fs.mkdirSync(web);for(const f of ['Game.exe','icudtl.dat','nw.dll'])fs.writeFileSync(path.join(web,f),'');
  assert.equal(await L.prepare({root:base,exe:path.join(web,'Game.exe'),enabled:false}),null);
  const p=await L.prepare({root:base,exe:path.join(web,'Game.exe'),enabled:true,profile:{source:'steam',appid:'42'}});
  assert.equal(p.path,'web');assert.match(p.args[0],/^--remote-debugging-port=\d+$/);assert.equal(p.env.SteamAppId,'42');
  const hook={charRects(){},trace(){},attachTextPath(s){this.textPath=s;}};L.attach(p,hook);assert.equal(hook.textPath,p.session);
- assert.ok(require('../core/hook-native.cjs').HookNative.prototype.attachTextPath,'hook reader takes a text path');
- const src=read('core/hook-native.cjs');assert.ok(src.includes("send(v){if(v&&(v.type==='enable'||v.type==='disable'))try{this.textPath?.hide(v.type==='enable');}catch{}"));assert.match(src,/this\.textPath\?\.want\([^\n]*\btext\)/);
  const b=read('services/bridge.cjs');assert.ok(b.includes('enabled:prefs.ownTextOutput===true'));assert.ok(b.includes('const steam=steamApp&&!companion&&!textPath&&!steamDirect;'),'never a restart through Steam on this path');
  assert.ok(b.includes('textPath.session.exited(child.exit.code??-1)'),'exit code to the canary');
  assert.equal(require('../core/runtime-packs.cjs').MARKERS['unity-text'],'runtime/unity-text/MeguLitUnityText.dll');
  fs.rmSync(base,{recursive:true,force:true});
+});
+
+for(const kind of ['web','unity','07th'])test(kind+' text path restores the game text in read mode and hides it again on enable',()=>{
+ const {HookNative}=require('../core/hook-native.cjs');
+ const {UnityTextPath}=require('../core/text-paths-unity.cjs');
+ const hooks=new HookNative('.',()=>{});
+ clearInterval(hooks.timer);
+ hooks.trace=()=>{};
+ const commands=[],observed={};
+ const session=kind==='web'?new W.WebTextPath({port:1}):new UnityTextPath();
+ if(kind==='web'){
+  const page={__megulitText:{want:text=>{observed.text=text;},hide:on=>{observed.hidden=on;}}};
+  session.pages.set('dialogue',{send:(_method,{expression})=>require('node:vm').runInNewContext(expression,{window:page})});
+ }else{
+  session.sock={write(packet){
+   for(const line of packet.split('\n')){
+    if(line.startsWith('WANT '))observed.text=line.slice(5);
+    if(line.startsWith('HIDE '))observed.hidden=line==='HIDE 1';
+   }
+  }};
+  hooks.setProfile(require('../core/profiles/index.cjs').profileFor({engine:'unity'}));
+  if(kind==='07th'){
+   session.legacyDialogue=true;
+   hooks.lineDisplay={serial:hooks.serial,renderer:'07th'};
+  }
+ }
+ const target={pid:41,hwnd:'50',started:'1'};
+ Object.assign(hooks,{target,pid:target.pid,started:target.started,
+  process:{stdin:{writable:true,write:line=>commands.push(JSON.parse(line).type)}}});
+ hooks.attachTextPath(session);
+ const state={bound:true,coverEnabled:true,gameProcessId:target.pid,gameHwnd:target.hwnd,gameStarted:target.started};
+ const configure=hookProfile=>hooks.configure({bindEnabled:true,hookAutoStart:true,hookHide:true,hookProfile},state);
+ const text='今日は晴れだ。';
+ configure('custom');
+ hooks.emitSource(text,'live');
+ assert.deepEqual(observed,{text,hidden:true});
+ commands.length=0;
+ configure('read');
+ assert.deepEqual(observed,{text,hidden:false});
+ configure('custom');
+ assert.deepEqual(observed,{text,hidden:true});
+ assert.deepEqual(commands.filter(type=>['enable','disable','repaintCurrentLine'].includes(type)),['disable','enable']);
 });
 
 test('Unity IL2CPP: private source-only plugin uses real BepInEx 6 setters and retains original rendering',()=>{
