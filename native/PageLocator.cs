@@ -38,15 +38,45 @@ public sealed class PageLocator : IDisposable {
  string PreviousText; bool PreviousNvl; long Line; int AdvRun, Skipped;
  OcrEngine Engine; bool EngineTried;
 
- public PageLocator(Action<object> emit) { Emit = emit; }
+ readonly string MenuSlot;
+ int MenuEpoch;
+ string MenuColumn;
+ PageLocator MenuOwner;
+ readonly Dictionary<string,List<Row>> MenuRows = new Dictionary<string,List<Row>>();
+ readonly Dictionary<string,PageLocator> MenuFields = new Dictionary<string,PageLocator>();
+ public PageLocator(Action<object> emit, string menuSlot = null) { Emit = emit; MenuSlot = menuSlot; }
+
+ // Each visible field follows its own rows, independent of dialogue and the other fields.
+ public void RequestMenu(IntPtr target, string slot, string text,string column=null) {
+  if (slot != "title" && slot != "description" && slot != "detail" && slot != "paragraphs") return;
+  PageLocator field;
+  if (!MenuFields.TryGetValue(slot, out field)) MenuFields[slot] = field = new PageLocator(Emit, slot) { MenuOwner = this };
+  lock(field.Gate){
+   if(field.MenuColumn!=column){field.Text=null;field.MenuColumn=column;}
+   field.Request(target,text,true);
+  }
+ }
 
  /* 2026-11-12 (user: art text, opening titles and credits, must be readable too, with MeguLit drawing over it): art=true
     locates a line that is not in the text window. The game keeps drawing it; MeguLit lays an invisible, selectable copy
     and the translation over it (artText), and hides them when the picture no longer shows the line. */
  public void Request(IntPtr target, string text) { Request(target, text, false); }
+ public void RelocateMenu(IntPtr target) {
+  // Inertia and repeated wheel notches settle before the worker takes one frame.
+  foreach(var field in MenuFields.Values)lock(field.Gate){
+   if(field.Target!=target||field.Text==null)continue;
+   field.MenuEpoch=CaptureSchedule.For(target).Epoch;
+   field.At=DateTime.UtcNow;field.Serial++;field.Wake.Set();
+  }
+ }
  public void Request(IntPtr target, string text, bool art) {
-  if (target == IntPtr.Zero || String.IsNullOrWhiteSpace(text) || text.Length > 600) return;
+  if (target == IntPtr.Zero || String.IsNullOrWhiteSpace(text) || text.Length > (MenuSlot=="paragraphs"?4000:600)) return;
   lock (Gate) {
+   if (MenuSlot != null) {
+    int epoch = CaptureSchedule.For(target).Epoch;
+    if (MenuEpoch == epoch && Target == target && Text == text) return;
+    MenuEpoch = epoch;
+   }
    ClearArt();
    if (art) { Target = target; Text = text; At = DateTime.UtcNow; Serial++; Art = true; if (Worker == null) { Worker = new Thread(Run) { IsBackground = true, Name = "MeguLit page locator", Priority = ThreadPriority.BelowNormal }; Worker.Start(); } Wake.Set(); return; }
    Art = false;
@@ -80,28 +110,129 @@ public sealed class PageLocator : IDisposable {
   int delay=(int)(at.AddMilliseconds(550)-DateTime.UtcNow).TotalMilliseconds;
   if(delay>0)Thread.Sleep(delay);
   if(Stale(serial))return;
-  CaptureSchedule.For(target).Run(CaptureSchedule.Use.Page,delegate{
+  var schedule=CaptureSchedule.For(target);
+  var purpose=MenuSlot=="title"?CaptureSchedule.Use.MenuTitle:MenuSlot=="description"?CaptureSchedule.Use.MenuDescription:MenuSlot=="paragraphs"?CaptureSchedule.Use.MenuParagraphs:MenuSlot=="detail"?CaptureSchedule.Use.MenuDetail:CaptureSchedule.Use.Page;
+  schedule.Run(purpose,delegate{
    if(Stale(serial))return true;
    if(!EngineTried){EngineTried=true;Engine=OcrEngine.TryCreateFromLanguage(new Language("ja"));}
    if(Engine==null)return false;
    RECT r;if(!GetClientRect(target,out r)||r.Right<64||r.Bottom<64)return false;
    using(var image=new Bitmap(r.Right,r.Bottom,PixelFormat.Format24bppRgb)){
     if(!GameCapture.BltOnly(target,image))return false;
-    List<Row> rows;lock(OcrLock)rows=Read(image,r.Right,r.Bottom);
+    List<Row> rows;
+    if(MenuColumn=="left"||MenuColumn=="right"){
+     int x=MenuColumn=="left"?0:r.Right/2;
+     var bounds=new Rectangle(x,0,x==0?r.Right/2:r.Right-x,r.Bottom);
+     using(var column=image.Clone(bounds,image.PixelFormat))
+      lock(OcrLock)rows=Read(column,column.Width,column.Height);
+     foreach(var row in rows)row.Box.Offset(x,0);
+    }else lock(OcrLock)rows=Read(image,r.Right,r.Bottom);
     if(Stale(serial))return true;
+    if(MenuSlot=="paragraphs"){
+     lock(Gate){if(!Stale(serial))ShowParagraphs(text,rows,r.Right,r.Bottom);}
+     return true;
+    }
     var found=Find(rows,text);
-    if(found==null){Emit(new{type="pageLocateStatus",status="miss chars="+text.Length});lock(Gate){if(AdvRun<12)AdvRun++;}return true;}
-    if(art){lock(Gate){ArtActive=text;artId=serial;}ArtEmit(serial,text,found,rows,r.Right,r.Bottom,true);}
+    if(found==null){if(MenuSlot!=null)lock(Gate){if(!Stale(serial))ClearArt();}Emit(new{type="pageLocateStatus",status="miss chars="+text.Length});lock(Gate){if(AdvRun<12)AdvRun++;}return true;}
+    if(art){lock(Gate){
+     if(Stale(serial))return true;
+     if(MenuSlot==null||ArtActive==null)artId=serial;ArtActive=text;ArtEmit(artId,text,found,rows,r.Right,r.Bottom,true);
+    }}
     else Report(found,rows,text,r.Right,r.Bottom);
     return true;
    }
-  });
+  },group:MenuSlot==null?null:new CaptureSchedule.FrameGroup(MenuEpoch,1));
  }
- void ClearArt(){if(ArtActive!=null){ArtEmit(artId,ArtActive,null,null,0,0,false);ArtActive=null;}}
+ readonly HashSet<int> ParagraphIds = new HashSet<int>();
+ void HideParagraph(int index) {
+  Emit(new {type="artText",source="engine",role="menu",id="menu:paragraph:"+index,visible=false});
+ }
+ void ShowParagraphs(string text,List<Row> rows,int w,int h) {
+  var visible=new HashSet<int>();
+  var owned=new List<Row>();
+  int index=0;
+  string separator=System.Text.RegularExpressions.Regex.IsMatch(text,@"【[^】\r\n]+】")?@"(?=【[^】\r\n]+】)":@"\r?\n[ \t　]*\r?\n";
+  foreach(string block in System.Text.RegularExpressions.Regex.Split(text,separator)){
+   string source=block.Trim();
+   if(source.Length==0)continue;
+   // Only rows from this column belong to this paragraph. Preserve the hook's
+   // characters even when the first or last line is outside the scroll viewport.
+   var map=new List<int>();
+   string plain=Plain(source,map);
+   var matches=new List<Row>();
+   var parts=new List<object>();
+   var candidates=new List<Row>();
+   int cursor=0;
+   foreach(var row in rows){
+    string line=Plain(row.Text,null);
+    if(line.Length<2)continue;
+    if(Lcs(line,plain)>=line.Length*.7)candidates.Add(row);
+    int start=plain.IndexOf(line,cursor,StringComparison.Ordinal);
+    if(start<0)continue;
+    int from=map[start],to=map[start+line.Length-1]+1;
+    while(from>0&&Opening.IndexOf(source[from-1])>=0)from--;
+    while(to<source.Length&&Closing.IndexOf(source[to])>=0)to++;
+    matches.Add(new Row(source.Substring(from,to-from),row.Box));
+    cursor=start+line.Length;
+   }
+   var found=Find(candidates,source);
+   if(found!=null&&found.Coverage>=.90&&found.Parts.Count==found.Last-found.First+1){
+    matches.Clear();
+    for(int i=found.First;i<=found.Last;i++)matches.Add(new Row(found.Parts[i-found.First],candidates[i].Box));
+   }
+   if(matches.Count>0){
+    foreach(var row in matches){
+     var b=row.Box;parts.Add(new{text=row.Text,x=b.Left,y=b.Top,w=b.Width,h=b.Height});
+    }
+    bool ends=plain.EndsWith(Plain(matches[matches.Count-1].Text,null),StringComparison.Ordinal);
+    Emit(new {type="artText",source="engine",role="menu",paragraph=true,paragraphEnd=ends,
+     id="menu:paragraph:"+index,visible=true,text=source,rows=parts,sw=w,sh=h});
+    owned.AddRange(matches);visible.Add(index);
+   }
+   index++;
+  }
+  foreach(int previous in ParagraphIds)if(!visible.Contains(previous))HideParagraph(previous);
+  ParagraphIds.Clear();ParagraphIds.UnionWith(visible);
+  MenuOwner.SetMenuRows(MenuSlot,owned,w,h);
+ }
+ void ClearArt(){
+  if(ParagraphIds.Count>0){
+   foreach(int index in ParagraphIds)HideParagraph(index);
+   ParagraphIds.Clear();MenuOwner.SetMenuRows(MenuSlot,null,0,0);
+  }
+  if(ArtActive!=null){ArtEmit(artId,ArtActive,null,null,0,0,false);ArtActive=null;}}
  void ArtEmit(int id, string text, Found f, List<Row> rows, int w, int h, bool visible) {
   var parts = new List<object>();
   if (f != null) for (int i = f.First; i <= f.Last; i++) { var b = rows[i].Box; string t = i - f.First < f.Parts.Count ? f.Parts[i - f.First] : rows[i].Text; parts.Add(new { text = t, x = b.Left, y = b.Top, w = b.Width, h = b.Height }); }
-  Emit(new { type = "artText", id = id, text = text, visible = visible, rows = parts, sw = w, sh = h, at = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() });
+  if (MenuOwner != null) MenuOwner.SetMenuRows(MenuSlot, visible ? rows.GetRange(f.First, f.Last - f.First + 1) : null, w, h);
+  if (MenuSlot != null) Emit(new { type = "artText", id = "menu:" + MenuSlot + ":" + id, source = "engine", role = "menu", text, visible, rows = parts, sw = w, sh = h });
+  else Emit(new { type = "artText", id = id, text = text, visible = visible, rows = parts, sw = w, sh = h, at = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() });
+ }
+
+ // A row can be recognized by both OCR engines. Its screen position identifies the
+ // field even when the two readings differ. Keep neighboring catalog entries eligible.
+ bool IsMenuRow(Row row) {
+  foreach (var field in MenuRows.Values) foreach (var part in field) {
+   var overlap = Rectangle.Intersect(row.Box, part.Box);
+   if (overlap.Width > 0 && overlap.Height > 0 && overlap.Width * overlap.Height * 2 >=
+       Math.Min(row.Box.Width * row.Box.Height, part.Box.Width * part.Box.Height)) return true;
+  }
+  return false;
+ }
+ void SetMenuRows(string slot, List<Row> rows, int w, int h) {
+  lock (Gate) {
+   if (rows == null) MenuRows.Remove(slot); else MenuRows[slot] = rows;
+   if (rows == null) return;
+   for (int i = ScanItems.Count - 1; i >= 0; i--) {
+    var item = ScanItems[i];
+    if (!item.Rows.Exists(IsMenuRow)) continue;
+    ScanEmit(item, w, h, false);
+    ScanItems.RemoveAt(i);
+   }
+  }
+ }
+ List<Row> UnownedRows(List<Row> rows) {
+  lock (Gate) return MenuRows.Count == 0 ? rows : rows.FindAll(r => !IsMenuRow(r));
  }
 
  // ---- art scan: the OCR read path (2026-11-12) ----------------------------------------------------------------------
@@ -122,7 +253,18 @@ public sealed class PageLocator : IDisposable {
   Emit(new { type="artText", source="image", id="seed-picture", image=name, visible=name!=null });
  }
  readonly List<ScanItem> ScanItems = new List<ScanItem>(); int ScanId = 1000000;
- public void ClearScannedText(){Interlocked.Increment(ref ScanSerial);lock(Gate)ScanClear();}
+ public void ClearScannedText(){
+  Interlocked.Increment(ref ScanSerial);
+  lock(Gate)ScanClear();
+  ClearMenu();
+ }
+ public void ClearMenu(){
+  foreach(var field in MenuFields.Values)lock(field.Gate){
+   field.Serial++;
+   field.Text=null;
+   field.ClearArt();
+  }
+ }
  public void Scan(IntPtr target, bool on, string dialog, string speaker, bool band) { Scan(target, on, dialog, speaker, band, false); }
  /* foreign (2026-11-13): MeguLit knows the game's script in other languages (a localized build drawing its opening as pictures
     of the translated text, Summer Pockets Steam Chinese); rows in Chinese are then read again with the Chinese OCR and sent as
@@ -163,7 +305,7 @@ public sealed class PageLocator : IDisposable {
      dates=DateRows(rows);
      /* 2026-11-19 OCR read lines: MeguLit shows a read group as a line only while the dialogue line is not on the picture */
      dialogSeen = dialog != null && Find(rows, dialog) != null;
-     groups = ScanGroups(rows, w, h, dialog, speaker, band, active);
+     groups = ScanGroups(UnownedRows(rows), w, h, dialog, speaker, band, active);
      /* rows that are no Japanese group: a title or menu screen has many (START, LOAD, CONFIG, a copyright line) */
      { int used = 0; foreach (var g in groups) used += g.Count; others = Math.Max(0, rows.Count - used); }
      if (foreign) {
@@ -195,7 +337,7 @@ public sealed class PageLocator : IDisposable {
   var outList = new List<List<Row>>();
   bool any = groups.Exists(g => KanaShare(GroupText(g)) < 0.4) || (groups.Count == 0 && rows.Exists(r => ForeignLike(r.Text)));
   if (!any) return outList;
-  var zh = ScanGroups(self.Read(image, w, h, zhEngine), w, h, dialog, speaker, band, active, ForeignLike);
+  var zh = ScanGroups(self.UnownedRows(self.Read(image, w, h, zhEngine)), w, h, dialog, speaker, band, active, ForeignLike);
   foreach (var z in zh) {
    Rectangle u = z[0].Box; foreach (var r in z) u = Rectangle.Union(u, r.Box);
    string alt = null; bool real = false;
@@ -326,6 +468,7 @@ public sealed class PageLocator : IDisposable {
   foreach(var group in foreignGroups) ShowGroup(group,true,w,h);
  }
  void ShowGroup(List<Row> rows,bool foreign,int w,int h) {
+  if(MenuRows.Count!=0 && rows.Exists(IsMenuRow))return;
   var item=new ScanItem{Id=++ScanId,Text=GroupText(rows),Rows=rows,Foreign=foreign};
   ScanItems.Add(item);
   ScanEmit(item,w,h,true);
@@ -381,6 +524,21 @@ public sealed class PageLocator : IDisposable {
   var card = new List<List<Row>> { new List<Row> { row("館がある", 560, 300, 40) } };
   loc.ScanReconcile(card, 1280, 720);loc.ScanClear();
   if(sent.Count!=2||sent[0]!="True:館がある"||sent[1]!="False:館がある")return "page lifetime";
+  sent.Clear();
+  // An already visible OCR copy is withdrawn when the catalog field appears.
+  loc.ScanReconcile(card, 1280, 720);
+  string caption = card[0][0].Text;
+  loc.RequestMenu(IntPtr.Zero, "title", caption);
+  var field = loc.MenuFields["title"];
+  var found = new Found { First = 0, Last = 0 };
+  sent.Clear();
+  field.ArtEmit(1, caption, found, card[0], 1280, 720, true);
+  loc.ScanReconcile(card, 1280, 720);
+  if (String.Join(",", sent.ToArray()) != "False:" + caption + ",True:" + caption) return "duplicate catalog OCR: " + String.Join(",", sent.ToArray());
+  field.ArtEmit(1, caption, null, null, 1280, 720, false);
+  sent.Clear();
+  loc.ScanReconcile(card, 1280, 720);
+  if (String.Join(",", sent.ToArray()) != "True:" + caption) return "OCR did not resume after catalog closed";
   if (Differ(new byte[] { 1, 2 }, new byte[] { 1, 2 }) != 0) return "differ";
   return "0";
  }
@@ -806,5 +964,5 @@ public sealed class PageLocator : IDisposable {
   return "0";
  }
 
- public void Dispose() { Disposed = true; Interlocked.Increment(ref ScanSerial); Wake.Set(); }
+ public void Dispose() { Disposed = true; Interlocked.Increment(ref ScanSerial); Wake.Set(); foreach (var field in MenuFields.Values) field.Dispose(); }
 }

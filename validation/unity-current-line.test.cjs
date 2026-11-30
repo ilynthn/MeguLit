@@ -31,7 +31,7 @@ for (const [renderer, text] of [
       const hooks = new HookNative('.', message => events.push(message));
       clearInterval(hooks.timer);
       hooks.trace = () => {};
-      hooks.setProfile(profileFor({engine:'unity'}));
+      hooks.setProfile(profileFor({engine:renderer==='naninovel'?'unity/naninovel':'unity'}));
       const target = {pid:501, hwnd:'500', started:'1'};
       Object.assign(hooks, {process:{stdin:{writable:true,write:s=>sent.push(JSON.parse(s))}}, pid:501, started:'1', target, route:'embed',
         lineDisplay:{serial:hooks.serial, renderer}});

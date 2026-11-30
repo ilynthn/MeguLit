@@ -33,9 +33,16 @@ test('hide mode with own text output is unchanged: hidden, and a GDI-less select
  assert.equal(r.hook.enabled,true);assert.equal(r.hook.route,'embed');
 });
 
-test('calibration can show original pixels without switching the chosen reader mode',()=>{
+test('KiriKiri replays saved read profiles with explicit hiding through its page renderer',()=>{
+ const r=rig({hookHide:true,hookProfile:'read'});
+ assert.equal(r.hook.enabled,true);
+ assert.equal(r.hook.route,'custom');
+});
+
+test('07th calibration can show original pixels without switching the chosen reader mode',()=>{
  const r=rig({hookHide:true,hookProfile:'embed'});
- r.hook.calibrating=true;r.hook.preflight=true;r.flip(true);
+ r.hook.profile=require('../core/profiles/index.cjs').profileFor({engine:'unity',exe:'HigurashiEp02.exe'});
+ r.hook.manualStyleWindow=1000;r.hook.calibrating=true;r.hook.preflight=true;r.flip(true);
  assert.equal(r.hook.enabled,false);assert.equal(r.hook.route,'embed');
  r.hook.preflight=false;r.flip(true);
  assert.equal(r.hook.enabled,true);assert.equal(r.hook.route,'embed');

@@ -457,6 +457,8 @@ static bool DialogueLike(string text){return text!=null&&text.Length<=600&&Syste
  static bool UnityPluginHooks;
  static volatile HashSet<string> NaninovelUiCodes = new HashSet<string>(StringComparer.Ordinal);
  static volatile HashSet<string> NaninovelUiRequested = new HashSet<string>(StringComparer.Ordinal);
+ const string NaninovelTmpText="HMF2@Unity.TextMeshPro:TMPro:TMP_Text:SetText:1:JIT:UNITY";
+ static volatile HashSet<string> NaninovelMenuSites=new HashSet<string>();
  static readonly object NaninovelUiGate = new object();
  static HashSet<string> ReadNaninovelUiCodes(object value) {
   var codes=new HashSet<string>(StringComparer.Ordinal);
@@ -471,6 +473,25 @@ static bool DialogueLike(string text){return text!=null&&text.Length<=600&&Syste
     codes.Add(code);
   }
   return codes;
+ }
+ // A tail call to TMP.SetText has no return address in the page method.
+ // Only install its managed-string read site for the matching GameAssembly build.
+ static string NaninovelAssemblyHash;
+ static void AddNaninovelParagraphLoads(HashSet<string> codes,Dictionary<string,object> profile){
+  object entries,hash;
+  if(profile==null||!profile.TryGetValue("naninovelParagraphLoads",out entries)||!(entries is System.Collections.IEnumerable)||
+     !profile.TryGetValue("naninovelAssemblySha256",out hash)||Pid==0)return;
+  if(NaninovelAssemblyHash==null){
+   using(var process=Process.GetProcessById((int)Pid))
+   using(var sha=System.Security.Cryptography.SHA256.Create())
+   using(var file=File.OpenRead(Path.Combine(Path.GetDirectoryName(process.MainModule.FileName),"GameAssembly.dll")))
+    NaninovelAssemblyHash=BitConverter.ToString(sha.ComputeHash(file)).Replace("-","").ToLowerInvariant();
+  }
+  if(!NaninovelAssemblyHash.Equals(hash))return;
+  foreach(object entry in (System.Collections.IEnumerable)entries){
+   string code=entry as string;
+   if(code!=null&&System.Text.RegularExpressions.Regex.IsMatch(code,@"\AHMF2@[A-F0-9]{1,8}:GameAssembly\.dll\z"))codes.Add(code);
+  }
  }
  static bool NaninovelUiCode(string code){return code!=null&&(NaninovelUiCodes.Contains(code)||NaninovelUiRequested.Contains(code));}
  static bool NaninovelUiSelfTest(){
@@ -1013,8 +1034,10 @@ static bool GdiProbeable(Candidate c){return c!=null&&!c.embed&&!ConversionHook(
   if (NaninovelUiCode(code)) {
    bool probing;
    lock(Gate)probing=StreamProbePending;
-   if(KnownNaninovel&&tp.processId==Pid&&!probing&&!SkipHeld&&NaninovelUiCodes.Contains(code)&&!String.IsNullOrWhiteSpace(text)&&text.Length<=4000)
-    Emit(new{type="hookNaninovelUi",code,text});
+   string ctx=tp.ctx.ToString("x");
+   if(KnownNaninovel&&tp.processId==Pid&&!probing&&!SkipHeld&&NaninovelUiCodes.Contains(code)&&!String.IsNullOrWhiteSpace(text)&&text.Length<=4000&&
+      (code!=NaninovelTmpText||NaninovelMenuSites.Contains(ctx)))
+    Emit(new{type="hookNaninovelUi",code,ctx,text});
    return;
   }
   if (KnownNaninovel && !Printer(code)) {
@@ -1760,7 +1783,13 @@ static void SyncNameSpan(){if(Pid==0)return;try{if(NameSpanMap==null){/* also wi
   ProfileStripCodes=d!=null&&d.TryGetValue("stripCodes",out av)?AutoSelectSkipFrom(av):new System.Text.RegularExpressions.Regex[0];{bool was=ProfileGlyphAfterLine;ProfileGlyphAfterLine=d!=null&&d.TryGetValue("glyphAfterLine",out av)&&av is bool&&(bool)av;if(was!=ProfileGlyphAfterLine){GlyphSend(ProfileGlyphAfterLine?"AFTERLINE on":"AFTERLINE off");Diagnostic("profile glyphAfterLine "+ProfileGlyphAfterLine);}}{bool was=ProfileFirstGlyphSiblings;ProfileFirstGlyphSiblings=d!=null&&d.TryGetValue("firstGlyphSiblings",out av)&&av is bool&&(bool)av;if(was!=ProfileFirstGlyphSiblings)Diagnostic("profile firstGlyphSiblings "+ProfileFirstGlyphSiblings);}SadisticTrialLayout=d!=null&&d.TryGetValue("sadisticTrialLayout",out av)&&av is bool&&(bool)av;ProfileArtemisQuoteSpans=d!=null&&d.TryGetValue("artemisQuoteSpans",out av)&&av is bool&&(bool)av;ProfileAutoSelectSkip=d!=null&&d.TryGetValue("autoSelectSkip",out av)?AutoSelectSkipFrom(av):new System.Text.RegularExpressions.Regex[0];ProfileKeepStream=d!=null&&d.TryGetValue("keepStream",out av)?AutoSelectSkipFrom(av):new System.Text.RegularExpressions.Regex[0];ProfileGlyphPieces=d!=null&&d.TryGetValue("embedGlyphPieces",out av)?AutoSelectSkipFrom(av):new System.Text.RegularExpressions.Regex[0];if(ProfileGlyphPieces.Length>0)Diagnostic("profile embedGlyphPieces "+ProfileGlyphPieces.Length);if(ProfileAutoSelectSkip.Length>0)Diagnostic("profile autoSelectSkip "+ProfileAutoSelectSkip.Length);object t;var e=d!=null&&d.TryGetValue("engineTrial",out t)?t as Dictionary<string,object>:null;int trial=-1,un=2,ms=EngineBatchMs;bool aside=true;
   if(e!=null){object v;if(e.TryGetValue("enabled",out v)&&v is bool)trial=(bool)v?1:0;if(e.TryGetValue("unconfirmedLines",out v)&&v is int&&(int)v>=1&&(int)v<=10)un=(int)v;
    if(e.TryGetValue("clickMs",out v)&&v is int&&(int)v>=100&&(int)v<=10000)ms=(int)v;if(e.TryGetValue("skipAside",out v)&&v is bool)aside=(bool)v;}
-  NaninovelUiCodes=ReadNaninovelUiCodes(d!=null&&d.TryGetValue("naninovelUi",out av)?av:null);
+  var sites=new HashSet<string>();
+  if(d!=null&&d.TryGetValue("naninovelMenuSites",out av)&&av is System.Collections.IEnumerable)
+   foreach(object item in (System.Collections.IEnumerable)av)if(item is string)sites.Add((string)item);
+  NaninovelMenuSites=sites;
+  var uiCodes=ReadNaninovelUiCodes(d!=null&&d.TryGetValue("naninovelUi",out av)?av:null);
+  AddNaninovelParagraphLoads(uiCodes,d);
+  NaninovelUiCodes=uiCodes;
   InsertNaninovelUiHooks();
   SetGpuBodyRecheck(d!=null&&d.TryGetValue("gpuBodyRecheck",out av)&&av is bool&&(bool)av);
   SetNameBrackets(d!=null&&d.TryGetValue("nameBrackets",out av)?av as string:null);
@@ -1973,6 +2002,12 @@ static void AfterLineText(string s){if(!s.StartsWith("afterline text ",StringCom
   if(file.Success){Diagnostic("font probe "+file.Groups[1].Value+" font "+file.Groups[2].Value);return new{type="hookFontFile",kind=file.Groups[1].Value,path=file.Groups[2].Value};}
   return null;}
  static object EngineInfo(string s){
+    const string menuPrefix="ToMe_NANIUI ";
+    if(s!=null&&s.StartsWith(menuPrefix,StringComparison.Ordinal)){
+     string[] data=s.Substring(menuPrefix.Length).Split('\t');
+     if(data.Length==3)return new{type="hookNaninovelMenu",panel=data[0],component=data[1],visible=data[2]=="1"};
+     return null;
+    }
     const string choicePrefix="ToMe_NANICHOICE ";
     if(s!=null&&s.StartsWith(choicePrefix,StringComparison.Ordinal)){
      if(s.Length>500)return null;

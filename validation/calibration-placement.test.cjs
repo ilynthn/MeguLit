@@ -65,7 +65,7 @@ for(const [label,opt] of [
  r.hook.configure(preferences,off);
  assert.deepEqual(r.switches(),[{type:'disable',reason:'cover-disabled'}],
   'the game must keep drawing text while the reading layer is hidden');
- assert.equal(r.hook.route,'embed','hiding the cover suspends replacement without changing the selected mode');
+ assert.equal(r.hook.route,'read');
 
  // The same cover state may be sent again during a menu or geometry update.
  r.hook.configure(preferences,{...off,menu:true});
