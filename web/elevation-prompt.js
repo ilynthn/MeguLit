@@ -10,8 +10,17 @@ export const elevationWords={
   steam:'Steam の設定を変える',steps:['タスクトレイの Steam アイコンを右クリックして「終了」','Steam のショートカットを右クリック → プロパティ → 互換性で「管理者としてこのプログラムを実行する」を外す','Steam とゲームを開き直す'],
   always:'今後は管理者として開き、確認しない',go:'管理者として開き直す',later:'あとで',starting:'管理者として開き直しています…',declined:'管理者権限を得られませんでした。MeguLit はこのまま動きます'}};
 
-export function bindElevationAction(dialog,api,state,w){
+export function bindSteamSteps(container){
+ const button=container.querySelector('[data-elevation-steam]'),list=container.querySelector('ol');
+ button.onclick=()=>{list.hidden=!list.hidden;button.setAttribute('aria-expanded',String(!list.hidden));};
+}
+
+export function bindElevationAction(dialog,api,state,words){
  const note=dialog.querySelector('.elevation-note'),go=dialog.querySelector('[data-elevation-go]');
+ const say=key=>{
+  note.dataset.elevationMessage=key;
+  note.textContent=(typeof words==='function'?words():words)[key];
+ };
  // Give the service's Windows confirmation its full timeout even if the transport loses its reply.
  async function request(action,params,timeout){
   let timer;
@@ -21,7 +30,7 @@ export function bindElevationAction(dialog,api,state,w){
  }
  go.onclick=async()=>{
   if(go.disabled)return;
-  go.disabled=true;note.hidden=false;note.textContent=w.starting;
+  go.disabled=true;note.hidden=false;say('starting');
   try{
    if(dialog.querySelector('[data-elevation-always]').checked&&!state.silent){
     const set=await request('elevation_silent',{on:true},330000);
@@ -32,8 +41,8 @@ export function bindElevationAction(dialog,api,state,w){
    const result=await request('elevation_relaunch',{},210000);
    if(!result?.started)throw Error('RELAUNCH_DECLINED');
    // Windows accepted the launch. If this window is still here after takeover, allow a retry.
-   note.textContent=w.sent;
-   setTimeout(()=>{if(dialog.isConnected){note.textContent=w.retry;go.disabled=false;}},8000);
-  }catch{note.textContent=w.declined;go.disabled=false;}
+   say('sent');
+   setTimeout(()=>{if(dialog.isConnected){say('retry');go.disabled=false;}},8000);
+  }catch{say('declined');go.disabled=false;}
  };
 }

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-import {elevationWords,bindElevationAction} from '../elevation-prompt.js';
+import {elevationWords,bindElevationAction,bindSteamSteps} from '../elevation-prompt.js';
 
 export function installPermissionCard(bridge,api){
  let card=null,dismissed=false,identity='';
@@ -21,6 +21,8 @@ export function installPermissionCard(bridge,api){
   const w=words();
   card.querySelector('h2').textContent=w.brief;
   card.querySelector('p').textContent=w.subtitle;
+  const note=card.querySelector('[data-elevation-message]');
+  if(note)note.textContent=w[note.dataset.elevationMessage];
   card.querySelector('[data-elevation-steam]').textContent=w.steam;
   card.querySelectorAll('li').forEach((li,i)=>{li.textContent=w.steps[i];});
   card.querySelector('[data-elevation-go]').textContent=w.go;
@@ -39,15 +41,14 @@ export function installPermissionCard(bridge,api){
    '<button type="button" class="notice-go" data-elevation-steam aria-expanded="false" aria-controls="permission-steam-steps"></button></div>'+
    '<ol id="permission-steam-steps" hidden><li></li><li></li><li></li></ol>'+
    '<small class="elevation-note" role="status" hidden></small>';
-  const steam=el.querySelector('[data-elevation-steam]'),steps=el.querySelector('ol');
-  steam.onclick=()=>{steps.hidden=!steps.hidden;steam.setAttribute('aria-expanded',String(!steps.hidden));};
+  bindSteamSteps(el);
   el.querySelector('[data-elevation-close]').onclick=()=>{dismissed=true;remove();};
   card=el;localize();position();document.body.append(el);
   api('elevation_status').then(state=>{
    if(card!==el||!state?.available||state.elevated)return;
    el.querySelector('label').hidden=false;
    el.querySelector('[data-elevation-go]').hidden=false;
-   bindElevationAction(el,api,state,words());
+   bindElevationAction(el,api,state,words);
   }).catch(()=>{});
  }
  bridge.permissionCardStatus=(message,state)=>{

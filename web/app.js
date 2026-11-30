@@ -1,4 +1,4 @@
-import {elevationWords,bindElevationAction} from './elevation-prompt.js';
+import {elevationWords,bindElevationAction,bindSteamSteps} from './elevation-prompt.js';
 import {openPlayReader} from './library-mode.js';
 import {MARK,stateKey,withOldNames} from './reader/storage-names.js';
 import './idle-gate.js';
@@ -904,13 +904,14 @@ async function elevationPrompt(){
  const w=elevationWords[locale]||elevationWords.zh;
  const dialog=modal(`<header class="game-dialog-head"><span class="game-dialog-kicker">MeguLit</span><h2>${w.title}</h2><p>${w.body}</p></header><div class="elevation-body">
   <p class="settings-help elevation-cause">${w.cause}</p>
-  <details class="elevation-steam"><summary>${w.steam}</summary><ol>${w.steps.map(step=>`<li>${step}</li>`).join('')}</ol></details>
+  <div class="elevation-steam"><div class="dev-notice-actions"><button type="button" class="notice-go" data-elevation-steam aria-controls="home-steam-steps" aria-expanded="false">${w.steam}</button></div><ol id="home-steam-steps" hidden>${w.steps.map(step=>`<li>${step}</li>`).join('')}</ol></div>
   <label class="elevation-always"><input type="checkbox" class="switch" data-elevation-always checked><span>${w.always}</span></label>
   <p class="elevation-note settings-help" role="status" hidden></p>
   <div class="dialog-actions dev-notice-actions"><button class="notice-go" data-elevation-later>${w.later}</button><button class="notice-go" data-elevation-go>${w.go}</button></div></div>`);
  dialog.classList.add('game-dialog','elevation-dialog');
  if(!document.hasFocus())invoke('window_action',{action:'show_home'}).catch(()=>{});
  dialog.querySelector('[data-elevation-later]').onclick=()=>dialog.close();
+ bindSteamSteps(dialog);
  bindElevationAction(dialog,api,state,w);
 }
 window.addEventListener('megulit:hook-permission',()=>{elevationPrompt().catch(()=>{});});
