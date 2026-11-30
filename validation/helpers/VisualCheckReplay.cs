@@ -15,7 +15,7 @@ class VisualCheckReplay {
  static string line;
  static bool choices;
  static bool gotChoices,hidden,restored;
- static readonly int[] confirmed=new int[4];
+ static readonly int[] confirmed=new int[6];
  static readonly ManualResetEvent firstFrame=new ManualResetEvent(false),releaseFirst=new ManualResetEvent(false);
  static string slowSource;
  public static void BeforeRecognition(string source){
@@ -54,8 +54,13 @@ class VisualCheckReplay {
  }
 
  static int cancelNextBlt;
+ static long cancelledAt,resumedAt;
  public static void BeforeBlt(){
-  if(Interlocked.Exchange(ref cancelNextBlt,0)==1)throw new OperationCanceledException();
+  if(Interlocked.Exchange(ref cancelNextBlt,0)==1){
+   Interlocked.Exchange(ref cancelledAt,Stopwatch.GetTimestamp());
+   throw new OperationCanceledException();
+  }
+  if(Interlocked.Read(ref cancelledAt)!=0)Interlocked.CompareExchange(ref resumedAt,Stopwatch.GetTimestamp(),0);
  }
  public static void Count(long start) {
   Interlocked.Increment(ref shots);
@@ -213,7 +218,22 @@ class VisualCheckReplay {
     Send("hookVerify", "source","これは準備です","stage","hidden","sequence",0);
     Until(()=>confirmed[0]>0,15000);
     Console.WriteLine("OBSERVED singleVerifyRequest attempts="+(shots-beforeCancellation)+" validResults="+confirmed[0]);
-    if(shots-beforeCancellation!=2||confirmed[0]!=1)return 1;
+    long waitMs=(Interlocked.Read(ref resumedAt)-Interlocked.Read(ref cancelledAt))*1000/Stopwatch.Frequency;
+    Console.WriteLine("OBSERVED cancel retry delay ms="+(confirmed[0]>0?waitMs:-1));
+    // Three Windows sleeps implement the 250 ms delay; allow for timer granularity.
+    bool autoResumed=shots-beforeCancellation==2&&confirmed[0]==1&&waitMs>=200;
+
+    Send("visualPage","settled",true);
+    int beforeReplacement=shots;
+    cancelNextBlt=1;
+    Send("hookVerify","source",lines[0],"stage","hidden","sequence",4);
+    Until(()=>shots>beforeReplacement,4000);
+    // Replace the pending sentence in this epoch, before its cancelled capture can retry.
+    Send("hookVerify","source",lines[1],"stage","hidden","sequence",5);
+    Until(()=>confirmed[5]>0,4500);
+    int attempts=shots-beforeReplacement;
+    Console.WriteLine("OBSERVED superseded attempts="+attempts+" oldValid="+confirmed[4]+" currentValid="+confirmed[5]);
+    if(!autoResumed||attempts!=2||confirmed[4]!=0||confirmed[5]!=1)return 1;
     int[] perLine=new int[3];
     var dialogue = Phase("dialogue", delegate {
      slowSource=lines[0];
