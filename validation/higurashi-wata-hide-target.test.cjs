@@ -15,7 +15,7 @@ test('the script supplies one reader line while the TMP text box hides its redra
   const root = fs.mkdtempSync(path.join(process.env.MEGULIT_TEST_TMP || os.tmpdir(), 'megulit-tmp-dialogue-'));
   t.after(() => fs.rmSync(root, {recursive:true, force:true}));
   const fixture = path.join(root, 'Replay.exe');
-  const sources = ['HookBridge','EmbedTextPolicy','HookSourceFrames','WaitRenderHook','HookTarget','HookSignature','TextPathCanary','GpuHideLayer'];
+  const sources = ['HookBridge','CaptureSchedule','EmbedTextPolicy','HookSourceFrames','WaitRenderHook','HookTarget','HookSignature','TextPathCanary','GpuHideLayer'];
   compileRoslyn(['/nologo','/codepage:65001','/langversion:5','/main:DialogueReplay','/out:' + fixture,
     ...['System','System.Core','System.Drawing','System.Web.Extensions','System.Windows.Forms'].map(name => '/reference:' + name + '.dll'),
     path.join(__dirname,'helpers','higurashi-tmp-replay.cs'), ...sources.map(name => path.join(__dirname,'../native',name + '.cs'))]);
