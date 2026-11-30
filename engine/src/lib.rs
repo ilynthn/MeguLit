@@ -16,6 +16,7 @@ pub mod model;
 pub mod qlie;
 pub mod majiro;
 pub mod softpal;
+pub mod renpy;
 pub mod tyrano;
 pub mod siglus;
 pub mod sync;

@@ -1,0 +1,233 @@
+{
+  "_scripts/chapter_main.rpy": {
+    "sha256": "c1ce98f0fe90afa9048700a7f53f6705842a8739b4d75dc2d22b3db813504388",
+    "rows": [
+      [
+        27,
+        "define tg = Character('つがい', color=\"#ffdab9\", voice_tag=\"tg\")"
+      ],
+      [
+        34,
+        "define narration = Character(None, voice_tag=\"narration\")"
+      ],
+      [
+        36,
+        "define wh = Character('???', color=\"#ffffff\")"
+      ],
+      [
+        77,
+        "label chapter_main:"
+      ],
+      [
+        128,
+        "    voice \"v/c_7.mp3\""
+      ],
+      [
+        129,
+        "    narration \"ここは…どこ……あなたがゲームに没入するために必要な情報は…どこ…ここ…？\""
+      ],
+      [
+        133,
+        "label vsetting:"
+      ],
+      [
+        134,
+        "    narration \"登場人物のボイス再生の有無を選択できます！\""
+      ],
+      [
+        135,
+        "    menu:"
+      ],
+      [
+        136,
+        "        \"全部あり\":"
+      ],
+      [
+        137,
+        "            jump namae"
+      ],
+      [
+        138,
+        "        \"主人公以外あり\":"
+      ],
+      [
+        139,
+        "            #ToggleVoiceMute(\"me\")"
+      ],
+      [
+        140,
+        "            jump namae"
+      ],
+      [
+        141,
+        "        \"全部なし\":"
+      ],
+      [
+        142,
+        "            jump namae"
+      ],
+      [
+        143,
+        "        \"細かく設定する！\":"
+      ],
+      [
+        144,
+        "            jump namae"
+      ],
+      [
+        198,
+        "label namae2:"
+      ],
+      [
+        200,
+        "menu:"
+      ],
+      [
+        201,
+        "    \"好きな一人称は…\""
+      ],
+      [
+        203,
+        "    \"私\":"
+      ],
+      [
+        206,
+        "    \"ワイ\":"
+      ],
+      [
+        209,
+        "    \"俺\":"
+      ],
+      [
+        212,
+        "    \"僕\":"
+      ],
+      [
+        215,
+        "    \"入力する\":"
+      ],
+      [
+        275,
+        "label ch1:"
+      ],
+      [
+        339,
+        "    wh \"ていうか、スリーブ{rb}恋チョ魔{/rb}{rt}こいちょま{/rt}のまな板ワカメとかｗｗｗ不良在庫でしょｗｗそれカードコロシアムの{rb}不幸袋{/rb}{rt}ふこうぶくろ{/rt}にでも入ってたんですか（笑）\""
+      ],
+      [
+        482,
+        "    narration \"はあ……ここは、[fp]が行くしかない。恐る恐る焼却炉の方へ向かうと、\""
+      ],
+      [
+        809,
+        "    tg \"……僕は番井(つがい)と言います。哲学科の3年です\""
+      ]
+    ]
+  },
+  "script.rpy": {
+    "sha256": "733633c0d33804e2cc728632c308370e993dc1e13d754f4383b42effa8576d19",
+    "rows": [
+      [
+        2,
+        "define s = Character(_(\"Sylvie\"), color=\"#c8ffc8\")"
+      ],
+      [
+        10,
+        "label start:"
+      ],
+      [
+        12,
+        "    # Start by playing some music."
+      ],
+      [
+        18,
+        "    \"It's only when I hear the sounds of shuffling feet and supplies being put away that I realize that the lecture's over.\""
+      ],
+      [
+        40,
+        "    menu:"
+      ],
+      [
+        44,
+        "        \"To ask her right away.\":"
+      ],
+      [
+        46,
+        "            jump rightaway"
+      ],
+      [
+        48,
+        "        \"To ask her later.\":"
+      ],
+      [
+        50,
+        "            jump later"
+      ],
+      [
+        53,
+        "label rightaway:"
+      ],
+      [
+        57,
+        "    s \"Hi there! How was class?\""
+      ]
+    ]
+  },
+  "tl/japanese/script.rpy": {
+    "sha256": "d5f78325a1d108571b10cd725a023e62c34ec3ad94e4beb3a96a00829c430893",
+    "rows": [
+      [
+        3,
+        "translate japanese start_915cb944:"
+      ],
+      [
+        5,
+        "    # \"It's only when I hear the sounds of shuffling feet and supplies being put away that I realize that the lecture's over.\""
+      ],
+      [
+        6,
+        "    \"脚を引き摺る音と資料を片付ける音で、始めて講義が終ったことに気付いた。\""
+      ],
+      [
+        51,
+        "translate japanese rightaway_cf214f74:"
+      ],
+      [
+        53,
+        "    # s \"Hi there! How was class?\""
+      ],
+      [
+        54,
+        "    s \"こんにちは、授業は？\""
+      ],
+      [
+        422,
+        "translate japanese strings:"
+      ],
+      [
+        425,
+        "    old \"Sylvie\""
+      ],
+      [
+        426,
+        "    new \"シルビー\""
+      ],
+      [
+        437,
+        "    old \"To ask her right away.\""
+      ],
+      [
+        438,
+        "    new \"今すぐ彼女に聞いてみよう\""
+      ],
+      [
+        441,
+        "    old \"To ask her later.\""
+      ],
+      [
+        442,
+        "    new \"あとで彼女に聞いてみよう\""
+      ]
+    ]
+  }
+}

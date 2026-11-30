@@ -1,0 +1,59 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+'use strict';
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const {embeddedReply} = require('../../validation/helpers/embedded-reply.cjs');
+const {writeTree} = require('../../validation/helpers/engine-fixtures.cjs');
+const inkya = require('../../The Seed/renpy/inkya-lovecome/game.json');
+const flowers = require('../../The Seed/renpy/flowers-blooming-at-the-end-of-summer/game.json');
+
+function verifyJapaneseTrack(hook) {
+  assert.equal(hook.scriptSync.observe('脚を引き摺る音と資料を片付ける音で、始めて講義が終ったことに気付いた。').kind,'narration');
+  const greeting = 'こんにちは、授業は？';
+  hook.emitSource(greeting,'live','RenPy',1);
+  assert.deepEqual([hook.state.hookSource,hook.state.hookSpeaker,hook.state.hookSourceKind],[greeting,'シルビー','dialogue']);
+  assert.equal(hook.scriptSync.observe('シルビー').kind,'speaker-name');
+  const group = hook.scriptSync.choiceGroup(['今すぐ彼女に聞いてみよう']);
+  assert.deepEqual(group.options.map(o=>[o.text,o.target]),[['今すぐ彼女に聞いてみよう','rightaway'],['あとで彼女に聞いてみよう','later']]);
+}
+
+require('./semantic-replay.cjs')('renpy',async({game,hook,refresh})=>{
+  const scripts = path.join(game,'game');
+  for(const [file,{rows}] of Object.entries(require('./renpy-excerpts.json'))) {
+    const lines=[];
+    for(const [n,text] of rows) lines[n-1]=text;
+    writeTree(scripts,{[file]:lines.join('\n')});
+  }
+  await refresh(inkya);
+  verifyJapaneseTrack(hook);
+  const model = hook.scriptSync;
+  const spoken = model.observe('ここは…どこ……あなたがゲームに没入するために必要な情報は…どこ…ここ…？');
+  assert.deepEqual([spoken.kind,spoken.voice],['narration','v/c_7.mp3']);
+  assert.match(spoken.id,/chapter_main\.rpy#129:/);
+  assert.equal(model.observe('……僕は番井(つがい)と言います。哲学科の3年です').speaker,'つがい');
+  const marked = model.observe('ていうか、スリーブ恋チョ魔のまな板ワカメとかｗｗｗ不良在庫でしょｗｗそれカードコロシアムの不幸袋にでも入ってたんですか（笑）');
+  assert.deepEqual(marked.readings.map(r=>[marked.text.slice(r.start,r.end),r.reading]),[['恋チョ魔','こいちょま'],['不幸袋','ふこうぶくろ']]);
+  assert.equal(model.observe('Start by playing some music.').kind,'comment');
+  assert.deepEqual(model.choiceGroup(['全部あり']).options.map(o=>o.text),['全部あり','主人公以外あり','全部なし','細かく設定する！']);
+  assert.equal(model.choiceGroup(['私','ワイ']).options.length,5);
+  const custom='はあ……ここは、私が行くしかない。恐る恐る焼却炉の方へ向かうと、';
+  assert.deepEqual(await embeddedReply(hook,custom,'动态译文'),{id:1,translated:'动态译文'});
+  hook.deliverSource(custom,'live','RenPy',2,{type:'hookSource',sourceName:'RenPy'});
+  assert.deepEqual([hook.state.hookSource,hook.state.hookSourceKind],[custom,'unknown']);
+
+  fs.renameSync(scripts,path.join(game,'source-backup'));
+  // Selected SDK 8.3.7 AST nodes, reserialized in RPC2 slot 1 for a small CI fixture.
+  for(const [file,{excerpt}] of Object.entries(require('./renpy-compiled-excerpts.json'))) {
+    writeTree(scripts,{[file]:Buffer.from(excerpt,'base64')});
+  }
+  await refresh(flowers);
+  verifyJapaneseTrack(hook);
+  fs.renameSync(scripts,path.join(game,'compiled-backup'));
+  for(const seed of [flowers,inkya]) {
+    await refresh(seed);
+    assert.equal(hook.scriptSync,null);
+    hook.emitSource(custom,'live','RenPy',3);
+    assert.equal(hook.state.hookSource,custom);
+  }
+}).catch(e=>{console.error(e);process.exitCode=1;});

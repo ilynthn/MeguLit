@@ -21,7 +21,11 @@ function unpickle(b){const st=[],memo=new Map();let p=0;
  const pop=()=>st.pop(),popMark=()=>{let i=st.length-1;while(i>=0&&st[i]!==MARK)i--;const items=st.splice(i+1);st.pop();return items;};
  const u32=()=>{const v=b.readUInt32LE(p);p+=4;return v;},bytes=n=>{const v=b.subarray(p,p+n);p+=n;return v;};
  const line=()=>{const e=b.indexOf(10,p);const s=b.toString('latin1',p,e);p=e+1;return s;};
- const setState=(o,state)=>{if(!o||typeof o!=='object')return;let dict=state,slots=null;if(Array.isArray(state)&&state.length===2&&state.tuple){dict=state[0];slots=state[1];}
+ const setState=(o,state)=>{if(!o||typeof o!=='object')return;
+  if(o.__class==='renpy.ast.PyCode'&&Array.isArray(state)&&state[0]===1){
+   const expr=state[1];o.source=typeof expr==='string'?expr:expr?.__args?.[0];return;
+  }
+  let dict=state,slots=null;if(Array.isArray(state)&&state.length===2&&state.tuple){dict=state[0];slots=state[1];}
   for(const d of [dict,slots])if(d instanceof Map)for(const [k,v] of d)o[String(k)]=v;};
  const tuple=a=>Object.assign(a,{tuple:true});
  while(p<b.length){const op=b[p++];switch(op){
