@@ -155,10 +155,11 @@ if(typeof value.rubyRowOffsetsX==='string')result.rubyRowOffsetsX=value.rubyRowO
       '--megulit-gal-jp-filter':gradient?'var(--megulit-gradient-jp-outline)':'none',
       '--megulit-gal-cn-filter':gradient?'var(--megulit-gradient-cn-outline)':'none'};
   }
+  function defaultLineOffsetFor(ruby, layout) {
+    return (ruby ? layout?.defaultRubyLineOffset : layout?.defaultLineOffset) ?? (ruby ? .6 : 0);
+  }
   function lineHeightFor(settings, ruby=false, layout) {
-    const automatic = ruby ? layout?.defaultRubyLineOffset : layout?.defaultLineOffset;
-    const room = ruby ? .6 : 0;
-    const offset = Number.isFinite(settings.lineHeight) ? settings.lineHeight + room : automatic ?? room;
+    const offset = Number.isFinite(settings.lineHeight) ? settings.lineHeight + (ruby ? .6 : 0) : defaultLineOffsetFor(ruby, layout);
     return Math.max(.05, 1.95 + offset);
   }
   function insets(settings, scale=1) {
@@ -263,5 +264,5 @@ if(typeof value.rubyRowOffsetsX==='string')result.rubyRowOffsetsX=value.rubyRowO
     if (!dark) return shadows[kind] || shadows.outline;
     return kind === 'soft' ? '0 1px 3px #fff9' : '-1px 0 0 #fff9,1px 0 0 #fff9,0 -1px 0 #fff9,0 1px 0 #fff9';
   }
-  return { defaults, clean, lineKind, lineColor, linePaint, paintFor, paintVariables, lineHeightFor, insets, scaleForViewport, gameScaleFor, fonts, shadows, shadowFor, japaneseFonts,chineseFonts,englishFonts,fontOptions,outlineFor };
+  return { defaults, clean, lineKind, lineColor, linePaint, paintFor, paintVariables, lineHeightFor, defaultLineOffsetFor, insets, scaleForViewport, gameScaleFor, fonts, shadows, shadowFor, japaneseFonts,chineseFonts,englishFonts,fontOptions,outlineFor };
 });

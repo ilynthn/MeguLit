@@ -8,6 +8,7 @@ const path=require('node:path');
 const test=require('node:test');
 const Profiles=require('../core/profiles/index.cjs');
 const {findBrowser,launch}=require('../services/cardinal/cdp.cjs');
+const {startWeb}=require('./library-views-perf.cjs');
 
 const executable=findBrowser();
 const modules=path.join(__dirname,'../web/reader/modules');
@@ -69,10 +70,6 @@ test('the reader compacts both default line heights and keeps ruby clear of the 
    window.__megulitReaderLayout=layout;
    window.__megulitChinese={setTranslationVisible(){},localTokenize:async()=>[],gameRuby:reading,options:()=>({readingEngine:'sudachi'})};
    window.__megulitTranslateRequest=()=>{};
-   window.__megulitChinese.openSettings=()=>{
-    document.body.insertAdjacentHTML('beforeend','<dialog open class="megulit-cn-dialog"><form>'+
-     '<label><input name="enabled" type="checkbox"></label><label><input name="apiKey"></label></form></dialog>');
-   };
    localStorage.setItem('megulit-gal-settings',JSON.stringify({interfaceMode:'translation',autoScale:false,japaneseSize:34,
     japaneseFont:'yuGothic',japaneseOutline:false,rubyOutline:false,typewriter:false}));
    const sentence=document.querySelector('.sentence-text');
@@ -109,38 +106,140 @@ test('the reader compacts both default line heights and keeps ruby clear of the 
    return document.documentElement.style.getPropertyValue('--megulit-gal-ruby-line-height');
   });
   near(Number(overridden),1.85);
-  const menu=await page.evaluate(()=>{
-   const bridge=window.__megulitChinese,messages=[];
-   window.__megulitTranslateRequest=message=>messages.push(JSON.parse(message));
-   bridge.openSettings();
-   const form=document.querySelector('.megulit-cn-dialog form'),line=form.elements.namedItem('galLineHeight');
-   const preview=field=>field.dispatchEvent(new Event('input',{bubbles:true}));
-   const save=()=>{form.dispatchEvent(new Event('submit',{bubbles:true,cancelable:true}));return messages.findLast(m=>m.type==='galConfigure').settings.lineHeight;};
-   const initial=line.value;
-   const checkbox=form.elements.namedItem('galFurigana');
-   checkbox.checked=!checkbox.checked;
-   preview(checkbox);
-   const untouched={preview:bridge.galPreferences().lineHeight,saved:save()};
-   bridge.galStatus({windows:[{hwnd:'123',title:'Fixture',processName:'Fixture.exe'}]});
-   form.elements.namedItem('galGame').value='123';
-   form.querySelector('[data-gal-bind]').click();
-   const bound=messages.findLast(m=>m.type==='galBind').settings.lineHeight;
-   const edits=[];
-   for(const value of ['0','.125','']){
-    line.value=value;
-    preview(line);
-    edits.push({valid:line.checkValidity(),preview:bridge.galPreferences().lineHeight,saved:save()});
-   }
-   return {initial,untouched,bound,edits};
-  });
-  assert.deepEqual(menu.untouched,{preview:null,saved:null},'saving another Alt+T setting keeps automatic spacing');
-  assert.equal(menu.initial,'');
-  assert.equal(menu.bound,null,'binding from Alt+T keeps automatic spacing');
-  assert.deepEqual(menu.edits,[0,.125,null].map(value=>({valid:true,preview:value,saved:value})));
   const layers=Profiles.profileFor({official:{layout:{defaultLineOffset:-.2,defaultRubyLineOffset:-.1}}});
   assert.equal(layers.layout.defaultLineOffset,-.2);
   assert.equal(layers.layout.defaultRubyLineOffset,-.1);
  }finally{await browser.close();}
+});
+
+async function spacingMenuShot(page,file){
+ if(!shots)return;
+ const clip=await page.evaluate(()=>{
+  const {left,top,right,bottom}=document.querySelector('[data-text-spacing]').getBoundingClientRect();
+  const x=Math.max(0,Math.floor(left)-10),y=Math.max(0,Math.floor(top)-8);
+  return {x,y,width:Math.min(innerWidth,Math.ceil(right)+10)-x,height:Math.min(innerHeight,Math.ceil(bottom)+8)-y,scale:1};
+ });
+ fs.mkdirSync(shots,{recursive:true});
+ const {data}=await page.c.send('Page.captureScreenshot',{format:'png',clip});
+ fs.writeFileSync(path.join(shots,file+'.png'),Buffer.from(data,'base64'));
+}
+
+test('Alt+T Japanese line spacing uses a slider and resets to the current default',{skip:!executable,timeout:90000},async()=>{
+ const web=await startWeb(),url='http://127.0.0.1:'+web.address().port;
+ let browser;
+ try{
+  browser=await launch({executable,viewport:{width:1100,height:850}});
+  const {page}=browser;
+  page.route(request=>request.startsWith(url+'/')?null:'abort');
+  await page.addInitScript(()=>{
+   window.__TAURI_INTERNALS__={transformCallback:()=>1,invoke:async(cmd,args)=>{
+    if(cmd!=='service')return null;
+    const req=args?.request||{};
+    if(req.action==='home')return {preferences:{language:'zh',themeMode:'dark'},games:[]};
+    if(req.action==='reader_bootstrap')return {engines:[],native:{},readerLayout:window.__spacingLayout};
+    if(req.action==='reader_message')return {replies:[]};
+    return {};
+   }};
+  });
+  await page.addInitScript('window.__spacingLayout='+JSON.stringify(Profiles.DEFAULTS.layout));
+  await page.goto(url+'/reader/index.html');
+  await page.waitForFunction(()=>window.__MEGULIT_READER_READY__&&window.__megulitChinese?.toggleGalMenu,undefined,{timeout:45000});
+  const legacy=.8800000000000001;
+  await page.evaluate(value=>{
+   const b=window.__megulitChinese;
+   window.__megulitMode.set('translation');
+   b.galStatus({bound:true,interfaceMode:'translation'});
+   b.galLayout({clientX:0,clientY:0,clientWidth:1100,clientHeight:850,readerX:110,readerY:590,readerWidth:880,readerHeight:160,surfaceWidth:1100,surfaceHeight:850});
+   b.restoreGalSettings({lineHeight:value,furigana:true});
+   b.toggleGalMenu();
+  },legacy);
+  await page.waitForFunction(()=>document.querySelector('.megulit-cn-dialog.megulit-ac [data-menu-key=text]'));
+  await page.evaluate(()=>{
+   const dialog=document.querySelector('.megulit-cn-dialog[open]');
+   dialog.querySelector('[data-menu-key=text]').click();
+   [...dialog.querySelectorAll('[data-menu-category=text] .mg-subtabs button')].find(b=>b.textContent==='间距').click();
+   dialog.querySelector('[name=galLineHeight]').scrollIntoView({block:'center'});
+  });
+  await page.waitForFunction(()=>{
+   const dialog=document.querySelector('.megulit-cn-dialog[open]');
+   return dialog.querySelector('[name=galLineHeight]').getBoundingClientRect().height>0 &&
+    dialog.getAnimations().every(a=>a.playState!=='running');
+  });
+  await spacingMenuShot(page,'menu-manual');
+  const manual=await page.evaluate(()=>{
+   const dialog=document.querySelector('.megulit-cn-dialog[open]'),line=dialog.querySelector('[name=galLineHeight]');
+   const value=line.closest('label').querySelector('.megulit-slider-value');
+   const reset=line.closest('label').querySelector('[data-gal-line-spacing-reset]');
+   return {type:line.type,step:line.step,value:value?.textContent,reset:reset?.title,neighbour:dialog.querySelector('[name=galTranslationLineHeight]').type};
+  });
+  assert.equal(manual.type,'range','Japanese line spacing is a slider');
+  assert.deepEqual(manual,{type:'range',step:'0.05',value:'0.88',reset:'恢复默认',neighbour:'range'});
+  const automatic=await page.evaluate(()=>{
+   const b=window.__megulitChinese,form=document.querySelector('.megulit-cn-dialog[open] form');
+   const line=form.elements.namedItem('galLineHeight'),label=line.closest('label'),messages=[];
+   const reset=label.querySelector('[data-gal-line-spacing-reset]');
+   const value=label.querySelector('.megulit-slider-value'),marker=label.querySelector('[data-gal-line-spacing-default]');
+   const dispatch=field=>field.dispatchEvent(new Event('input',{bubbles:true}));
+   const stored=()=>JSON.parse(localStorage.getItem('megulit-gal-settings')||'{}').lineHeight;
+   // Keep the real game-settings save handler, without invoking the unrelated provider-save handshake.
+   form.onsubmit=null;
+   window.__megulitTranslateRequest=message=>messages.push(JSON.parse(message));
+   const save=()=>{
+    form.dispatchEvent(new Event('submit',{bubbles:true,cancelable:true}));
+    return messages.findLast(m=>m.type==='galConfigure').settings.lineHeight;
+   };
+   const state=()=>({thumb:line.value,text:value.textContent,marker:marker.hidden?'':marker.textContent,reset:!reset.hidden,stored:stored()});
+   const furigana=form.elements.namedItem('galFurigana');
+   furigana.checked=false;
+   dispatch(furigana);
+   const keptLegacy=save();
+   reset.click();
+   const restored=state();
+   const savedDefault=save();
+   furigana.checked=true;
+   dispatch(furigana);
+   const ruby=state();
+   const configsBeforeDrag=messages.filter(m=>m.type==='galConfigure').length;
+   return {keptLegacy,restored,savedDefault,ruby,configsBeforeDrag};
+  });
+  assert.equal(automatic.keptLegacy,legacy,'saving another setting preserves an off-step offset');
+  assert.deepEqual(automatic.restored,{thumb:'-0.55',text:'-0.55',marker:'默认',reset:false,stored:legacy});
+  assert.equal(automatic.savedDefault,null);
+  assert.deepEqual(automatic.ruby,{thumb:'-0.45',text:'-0.45',marker:'默认',reset:false,stored:null});
+  assert.equal(automatic.configsBeforeDrag,2,'preview and reset do not save by themselves');
+  await spacingMenuShot(page,'menu-default');
+
+  const drag=await page.evaluate(()=>{
+   const line=document.querySelector('.megulit-cn-dialog[open] [name=galLineHeight]'),r=line.getBoundingClientRect();
+   return {from:r.left+r.width*.25,to:r.left+r.width*.53,y:r.top+r.height/2};
+  });
+  await page.c.send('Input.dispatchMouseEvent',{type:'mousePressed',x:drag.from,y:drag.y,button:'left',buttons:1,clickCount:1});
+  await page.c.send('Input.dispatchMouseEvent',{type:'mouseMoved',x:drag.to,y:drag.y,button:'left',buttons:1});
+  await page.c.send('Input.dispatchMouseEvent',{type:'mouseReleased',x:drag.to,y:drag.y,button:'left',clickCount:1});
+  const saved=await page.evaluate(()=>{
+   const form=document.querySelector('.megulit-cn-dialog[open] form'),line=form.elements.namedItem('galLineHeight'),label=line.closest('label');
+   const preview=window.__megulitChinese.galPreferences().lineHeight;
+   const before=JSON.parse(localStorage.getItem('megulit-gal-settings')).lineHeight;
+   form.dispatchEvent(new Event('submit',{bubbles:true,cancelable:true}));
+   return {thumb:line.valueAsNumber,preview,before,after:JSON.parse(localStorage.getItem('megulit-gal-settings')).lineHeight,
+    value:label.querySelector('.megulit-slider-value').textContent,marker:!label.querySelector('[data-gal-line-spacing-default]').hidden,
+    reset:!label.querySelector('[data-gal-line-spacing-reset]').hidden};
+  });
+  assert.ok(saved.thumb>0,'a real drag moves the thumb off the negative default');
+  assert.deepEqual(saved,{thumb:saved.thumb,preview:saved.thumb,before:null,after:saved.thumb,value:saved.thumb.toFixed(2),marker:false,reset:true});
+  const reset=await page.evaluate(()=>{
+   const b=window.__megulitChinese,form=document.querySelector('.megulit-cn-dialog[open] form');
+   const line=form.elements.namedItem('galLineHeight');
+   line.closest('label').querySelector('[data-gal-line-spacing-reset]').click();
+   form.dispatchEvent(new Event('submit',{bubbles:true,cancelable:true}));
+   b.galStatus({windows:[{hwnd:'123',title:'Fixture',processName:'Fixture.exe'}]});
+   form.elements.namedItem('galGame').value='123';
+   form.querySelector('[data-gal-bind]').click();
+   return {preference:b.galPreferences().lineHeight,stored:JSON.parse(localStorage.getItem('megulit-gal-settings')).lineHeight,
+    thumb:line.value,mark:!line.closest('label').querySelector('[data-gal-line-spacing-default]').hidden};
+  });
+  assert.deepEqual(reset,{preference:null,stored:null,thumb:'-0.45',mark:true});
+ }finally{try{await browser?.close();}finally{await new Promise(resolve=>web.close(resolve));}}
 });
 
 test('missing and explicitly saved offsets survive text settings and profile round trips',t=>{

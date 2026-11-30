@@ -253,6 +253,10 @@
     body.megulit-game-style .megulit-cn-output,body.megulit-gal-bound .megulit-cn-output { -webkit-text-stroke:var(--megulit-gal-cn-stroke,var(--megulit-cn-stroke,0px)) var(--megulit-cn-stroke-color,#fff)!important; paint-order:stroke fill!important; text-shadow:none!important; -webkit-font-smoothing:antialiased; text-rendering:geometricPrecision; }
     .sentence-text .megulit-ruby-base[data-megulit-reading]::before { -webkit-text-stroke:var(--megulit-ruby-stroke,0px) var(--megulit-ruby-stroke-color,#fff)!important; paint-order:stroke fill!important; text-shadow:none!important; }
     .megulit-slider-value { color:var(--megulit-picture-reading,#dfc9a7); font-variant-numeric:tabular-nums; float:right; }
+    .megulit-cn-dialog [data-gal-line-spacing-value] { display:inline-flex; float:right; align-items:center; justify-content:flex-end; gap:5px; white-space:nowrap; }
+    .megulit-cn-dialog [data-gal-line-spacing-default] { color:var(--theme-textSecondary,#aaa); font-size:10px; }
+    .megulit-cn-dialog [data-gal-line-spacing-reset] { min-width:22px!important; min-height:22px!important; padding:0 4px!important; margin:0!important; font-size:13px; line-height:1; }
+    .megulit-cn-dialog [data-gal-line-spacing-reset][hidden] { display:none!important; }
     body.megulit-game-style .sentence-text,body.megulit-gal-bound .sentence-text { font-family:var(--megulit-gal-jp-font)!important; }
     body.megulit-game-style .megulit-cn-output,body.megulit-gal-bound .megulit-cn-output { font-family:var(--megulit-gal-cn-font)!important; }
     .sentence-text .megulit-ruby-base[data-megulit-reading]::before { font-family:var(--megulit-ruby-font,"Meiryo",sans-serif)!important; font-synthesis:none; text-rendering:optimizeLegibility; -webkit-font-smoothing:antialiased; font-weight:400!important; }
@@ -561,14 +565,16 @@
      String(radius));if(f.getAttribute('flood-color')!==color)f.setAttribute('flood-color',color);
     document.documentElement.style.setProperty('--megulit-gradient-'+name+'-outline',radius>0?'url(#'+id+')':'none');
   }
-  bridge.galLineHeight = ruby => appearance.lineHeightFor(preferences,ruby,
-    window.MeguLitProfile?.data?.layout ?? window.__megulitReaderLayout);
+  const readerLayout = () => window.MeguLitProfile?.data?.layout ?? window.__megulitReaderLayout;
+  bridge.galLineHeight = ruby => appearance.lineHeightFor(preferences,ruby,readerLayout());
   function applyLineHeight() {
     const root = document.documentElement.style;
     root.setProperty('--megulit-gal-line-height',bridge.galLineHeight(false));
     root.setProperty('--megulit-gal-ruby-line-height',bridge.galLineHeight(true));
+    dialogFields?.lineSpacing?.();
   }
   addEventListener('megulit-profile', applyLineHeight);
+  addEventListener('megulit-language-change', () => dialogFields?.lineSpacing?.());
   function apply() {
     preferences = appearance.clean(preferences);
     gameScale = appearance.gameScaleFor({settings:preferences,layout:layoutInfo,bound,dpr:window.devicePixelRatio,innerWidth:window.innerWidth,dialogOpen:!!document.querySelector('.megulit-cn-dialog[open]'),
@@ -717,6 +723,7 @@
     if('colorSource' in values)colourTouched=false;syncingForm=true;try{for (const [key, value] of Object.entries(values)) {
      // The same two controls edit either the box position or the offset from the game glyph.
      // A calibration can update both pairs while the menu is open. Only display the pair the form will read.
+     if (key === 'lineHeight') continue; // The line spacing slider follows the applied preferences.
      const name = key === 'translationSize' ? 'ChineseSize' : key[0].toUpperCase()+key.slice(1);
      const field = ['x','y','anchorDX','anchorDY'].includes(key) ? dialog.querySelector('[data-position-pref="'+key+'"]') : dialog.querySelector('[name="gal'+name+'"]');
      if (!field) continue; if (field.type === 'checkbox') field.checked = !!value; else field.value = key==='readTextColor'&&!value?preferences.textColor:key==='japaneseFont'&&preferences.japaneseFontSource!=='user'&&field.querySelector?.('option[value="@game"]')?'@game':value;
@@ -935,7 +942,7 @@
       <label><input name="galAutoScale" type="checkbox">字号跟随游戏窗口缩放</label>
       <label><input name="galTranslationAutoShrink" type="checkbox">译文放不下时自动缩小</label>
       <details class="megulit-gal-spacing"><summary>行距与留白</summary><div class="megulit-cn-grid">
-        <label>日文行距调整<input name="galLineHeight" type="number" min="-1.9" max="4" step="any"></label>
+        <label for="megulit-gal-line-height">日文行距调整<input id="megulit-gal-line-height" name="galLineHeight" type="range" min="-1.9" max="4" step="0.05"></label>
         <label>译文行距<input name="galTranslationLineHeight" type="number" min="-0.8" max="3" step="0.05"></label><label>原文与译文间距<input name="galGap" type="number" min="-28" max="40"></label><label>译文换行宽度（0 = 跟随日文）<input name="galTranslationWidth" type="number" min="0" max="100"></label><label>左右留白<input name="galPaddingX" type="number" min="-200" max="200"></label><label>上下留白<input name="galPaddingY" type="number" min="-40" max="60"></label>
       </div></details>
       <small>绑定游戏后，MeguLit 会自动到游戏根目录查找原版日文字体和汉化中文字体并导入；导入的字体会以「字体名（游戏名原版／汉化）」出现在下面的日文、中文字体选项里，上方的指示灯变绿表示已经在用游戏原版字体。找不到时可点「重新查找游戏字体」<br>仅中文模式仍需在翻译页开启中文翻译</small>`);
@@ -1054,7 +1061,7 @@
      typewriterSpeed:'galTypewriterSpeed', japaneseFont:'galJapaneseFont', chineseFont:'galChineseFont', rubyFont:'galRubyFont', japaneseOutline:'galJapaneseOutline',
      chineseOutline:'galChineseOutline', japaneseOutlineColor:'galJapaneseOutlineColor', chineseOutlineColor:'galChineseOutlineColor', japaneseOutlineWidth:'galJapaneseOutlineWidth',
      rubyOutline:'galRubyOutline', rubyOutlineColor:'galRubyOutlineColor', rubyOutlineWidth:'galRubyOutlineWidth', chineseOutlineWidth:'galChineseOutlineWidth',
-     style:'galStyle', display:'galDisplay', translationInline:'galTranslationInline', japaneseOneLine:'galJapaneseOneLine', translationAutoShrink:'galTranslationAutoShrink', translationSize:'galChineseSize', textColor:'galTextColor', shadow:'galShadow', autoScale:'galAutoScale', lineHeight:'galLineHeight',
+     style:'galStyle', display:'galDisplay', translationInline:'galTranslationInline', japaneseOneLine:'galJapaneseOneLine', translationAutoShrink:'galTranslationAutoShrink', translationSize:'galChineseSize', textColor:'galTextColor', shadow:'galShadow', autoScale:'galAutoScale',
      translationLineHeight:'galTranslationLineHeight', japaneseSpacingPx:'galJapaneseSpacingPx', chineseSpacingPx:'galChineseSpacingPx', rubyScale:'galRubyScale',
      rubyOffsetX:'galRubyOffsetX',rubyOffsetY:'galRubyOffsetY',rubyRowOffsets:'galRubyRowOffsets',rubyRowOffsetsX:'galRubyRowOffsetsX',embedTranslation:'galEmbedTranslation',
      gap:'galGap', translationWidth:'galTranslationWidth', paddingX:'galPaddingX', paddingY:'galPaddingY', autoGameStyle:'galAutoGameStyle',
@@ -1140,8 +1147,7 @@
       note.hidden = !off; };
     queueMicrotask(syncPadding); const padWatch = new MutationObserver(syncPadding); padWatch.observe(document.body, { attributes: true, attributeFilter: ['class'] }); dialog.addEventListener('close', () => padWatch.disconnect(), { once: true });
     const sliderOutputs = [];
-    // An empty line spacing field follows the profile default; range inputs cannot stay empty.
-    for(const input of group.querySelectorAll('input[type=number]:not([name=galLineHeight])')){
+    for(const input of group.querySelectorAll('input[type=number]')){
       const output=document.createElement('output');output.className='megulit-slider-value';output.htmlFor=input.name;
       input.type='range';
       input.step='any';
@@ -1161,7 +1167,38 @@
       if(preset)for(const [name,value] of Object.entries(preset))f(name).value=value;
       for(const update of sliderOutputs)update();
     };
-    dialogFields = { game: f('galGame'), state: group.querySelector('.megulit-gal-state'), maskState: group.querySelector('.megulit-mask-state:not([data-gal-wait-state])'),
+    const lineSpacing = f('galLineHeight');
+    const spacingValue = document.createElement('span');
+    spacingValue.dataset.galLineSpacingValue = '';
+    spacingValue.innerHTML = [
+      '<output class="megulit-slider-value" for="megulit-gal-line-height"></output>',
+      '<span data-gal-line-spacing-default data-no-i18n></span>',
+      '<button type="button" data-gal-line-spacing-reset data-no-i18n>↺</button>'
+    ].join('');
+    lineSpacing.before(spacingValue);
+    const [spacingOutput, spacingDefault, spacingReset] = spacingValue.children;
+    const spacingWords = {zh:['默认','恢复默认'],en:['Default','Reset to default'],ja:['既定','既定に戻す']};
+    const paintLineSpacing = () => {
+      const automatic = preferences.lineHeight === null;
+      // Keep the stored offset at its original precision. The slider thumb snaps to its step.
+      const offset = preferences.lineHeight ?? appearance.defaultLineOffsetFor(preferences.furigana,readerLayout());
+      const lang = (window.__megulitI18n?.get?.() || document.documentElement.lang).slice(0,2);
+      const [label,title] = spacingWords[lang] || spacingWords.zh;
+      const value = offset.toFixed(2);
+      if (Number(lineSpacing.value) !== offset) lineSpacing.value = String(offset);
+      if (spacingOutput.value !== value) spacingOutput.value = value;
+      if (spacingDefault.textContent !== label) spacingDefault.textContent = label;
+      spacingDefault.hidden = !automatic;
+      spacingReset.hidden = automatic;
+      spacingReset.title = title;
+      spacingReset.setAttribute('aria-label', title);
+      lineSpacing.setAttribute('aria-valuetext', automatic ? value+' '+label : value);
+    };
+    lineSpacing.addEventListener('pointerdown',() => getSelection()?.removeAllRanges());
+    lineSpacing.addEventListener('input',() => { preferences.lineHeight = lineSpacing.valueAsNumber; });
+    spacingReset.onclick = () => { preferences.lineHeight = null; preview(); lineSpacing.focus({preventScroll:true}); };
+    paintLineSpacing();
+    dialogFields = { lineSpacing: paintLineSpacing, game: f('galGame'), state: group.querySelector('.megulit-gal-state'), maskState: group.querySelector('.megulit-mask-state:not([data-gal-wait-state])'),
      hookState:group.querySelector('.megulit-hook-state'),waitMarkerState:group.querySelector('[data-gal-wait-state]'),hookThreads:f('galHookThread') };
     bridge.galStatus({hookMessage:bridge.hookMessage||'选择 Hook 后会检查本地组件；尚未选择对话流时不会清空文字',hookThreads:bridge.hookThreads||[]});
     group.querySelector('[data-gal-hook-select]').onclick=()=>send({type:'hookSelect',id:f('galHookThread').value});
