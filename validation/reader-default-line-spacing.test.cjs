@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 'use strict';
+const {openAppPage} = require('./helpers/edge-page-ready.cjs');
 
 const assert=require('node:assert/strict');
 const fs=require('node:fs');
@@ -146,8 +147,8 @@ test('Alt+T Japanese line spacing uses a slider and resets to the current defaul
    }};
   });
   await page.addInitScript('window.__spacingLayout='+JSON.stringify(Profiles.DEFAULTS.layout));
-  await page.goto(url+'/reader/index.html');
-  await page.waitForFunction(()=>window.__MEGULIT_READER_READY__&&window.__megulitChinese?.toggleGalMenu,undefined,{timeout:45000});
+  await openAppPage(page, 'reader', url+'/reader/index.html');
+  await page.waitForFunction(()=>window.__megulitChinese?.toggleGalMenu,undefined,{timeout:45000});
   const legacy=.8800000000000001;
   await page.evaluate(value=>{
    const b=window.__megulitChinese;

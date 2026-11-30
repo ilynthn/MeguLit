@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 'use strict';
+const {openAppPage} = require('./helpers/edge-page-ready.cjs');
 /* 2026-11-28 分角色, in Alt+T → 文字 → 颜色 (web/reader/modules/speaker-colors.js), in the real reader page in headless Edge:
    a work that colours by speaker lists them (name, swatch, 改色, 恢复默认); a work that does not says 「该作品不分角色字体颜色」;
    the game's colour of a speaker is learned from the painted line; a colour the user picks repaints the line on screen at once
@@ -38,8 +39,8 @@ test('分角色: listed with the game\'s colours, an honest note for a work that
   await new Promise(r=>server.listen(0,'127.0.0.1',r));cdp=await startEdge(path.join(temp,'edge'));
   await cdp.send('Emulation.setDeviceMetricsOverride',{width:1280,height:720,deviceScaleFactor:1,mobile:false});
   await cdp.send('Emulation.setEmulatedMedia',{features:[{name:'prefers-reduced-motion',value:'reduce'}]});
-  const url=`http://127.0.0.1:${server.address().port}/reader/index.html`;await cdp.send('Page.navigate',{url});
-  await waitFor(cdp,'!!window.__MEGULIT_READER_READY__&&!!window.__megulitChinese?.speakerColorsReceived',20000);
+  const url=`http://127.0.0.1:${server.address().port}/reader/index.html`;await openAppPage(cdp, 'reader', url);
+  await waitFor(cdp,'!!window.__megulitChinese?.speakerColorsReceived',20000);
   await cdp.evaluate(`(()=>{const f=document.createElement('div');f.style.cssText='position:fixed;inset:0;z-index:-2147483647;pointer-events:none;background:linear-gradient(160deg,#3b2a35,#14161d)';document.body.prepend(f);
    const b=window.__megulitChinese;window.__megulitMode.set('translation');b.galStatus({bound:true,interfaceMode:'translation'});
    b.galLayout({clientX:0,clientY:0,clientWidth:innerWidth,clientHeight:innerHeight,surfaceWidth:innerWidth,surfaceHeight:innerHeight});})()`);
