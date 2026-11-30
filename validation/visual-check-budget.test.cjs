@@ -8,11 +8,7 @@ const os = require('node:os');
 const { spawnSync } = require('node:child_process');
 const root = path.join(__dirname, '..');
 
-// Instrument a temporary build at the two actual window-capture entry points.
-// Measure elapsed capture time separately from CPU time (which includes OCR).
-test('dialogue is verified once per line, a cutscene takes no shots, and a stable page is scanned once', {
- skip: process.platform !== 'win32',
-}, t => {
+function buildReplay(t) {
  const work = fs.mkdtempSync(path.join(os.tmpdir(), 'visual-check-'));
  t.after(() => fs.rmSync(work, {recursive:true, force:true}));
  const rev=process.env.MEGULIT_CAPTURE_TEST_REV;
@@ -56,6 +52,39 @@ test('dialogue is verified once per line, a cutscene takes no shots, and a stabl
  instrumented['native/GalWindowBridge.cs']=replayBridge;
  const compiled = spawnSync(path.join(fw,'csc.exe'),['/nologo',...(files.includes('native/CaptureSchedule.cs')?['/define:CAPTURE_SCHEDULE']:[]),'/optimize+','/langversion:5','/codepage:65001','/platform:x64','/main:VisualCheckReplay','/out:'+exe,...refs.map(f=>'/reference:'+f), ...files.map(f=>instrumented[f]||path.join(rev?work:root,f)),path.join(__dirname,'helpers','VisualCheckReplay.cs')],{...opts,windowsHide:true});
  assert.equal(compiled.status,0,compiled.stdout+compiled.stderr);
+ return {exe,work,opts};
+}
+test('stationary choices keep their measured rectangles without additional window captures', {skip:process.platform!=='win32'}, async t=>{
+ const {exe,work,opts}=buildReplay(t);
+ const {choiceReplay}=require('./helpers/choice-idle.cjs');
+ for(const engine of ['Naninovel','SiglusEngine4'])await t.test(engine,async t=>{
+  const {commands,hooks}=await choiceReplay(t,engine,()=>new Promise(r=>setTimeout(r,500)));
+  const close=[];
+  const start=commands.length;
+  hooks.clearChoices('selected');
+  close.push(...commands.splice(start));
+  const tape=path.join(work,engine+'.json');
+  fs.writeFileSync(tape,JSON.stringify(['明日へ進む','ここで休む']));
+  fs.writeFileSync(tape+'.open',JSON.stringify(commands));
+  fs.writeFileSync(tape+'.close',JSON.stringify(close));
+  for(const mode of ['--choice-pixels','--choice-idle'])await t.test(mode,ct=>{
+   const result=spawnSync(process.execPath,[path.join(root,'tools/run-isolated.cjs'),exe,tape,mode],opts);
+   const metric=result.stdout.split(/\r?\n/).find(line=>line.startsWith('IDLE '));
+   if(mode==='--choice-idle'&&result.status===77&&metric==='IDLE Japanese OCR unavailable'){
+    ct.skip('Japanese Windows OCR language pack is unavailable');return;
+   }
+   ct.diagnostic(metric||result.stderr);
+   assert.equal(result.status,0,metric||result.stdout+result.stderr);
+  });
+ });
+});
+
+// Instrument a temporary build at the two actual window-capture entry points.
+// Measure elapsed capture time separately from CPU time (which includes OCR).
+test('dialogue is verified once per line, a cutscene takes no shots, and a stable page is scanned once', {
+ skip: process.platform !== 'win32',
+}, t => {
+ const {exe,work,opts}=buildReplay(t);
  const foreground=spawnSync(process.execPath,[path.join(root,'tools/run-isolated.cjs'),exe,'--foreground-return'],opts);
  assert.equal(foreground.status,0,foreground.stdout+foreground.stderr);
  for(const line of foreground.stdout.split(/\r?\n/).filter(line=>line.startsWith('foreground '))) t.diagnostic(line);
