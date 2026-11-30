@@ -1,4 +1,5 @@
 'use strict';
+const {openAppPage} = require('./helpers/edge-page-ready.cjs');
 /* 2026-11-19 (user: "这蓝框咋又跑出来了 能不能根治一下 也是搞了三十多次的问题了"). The blue strip on top of the Alt+T menu was the
    classic caption Windows painted into the reader window: tao keeps WS_CAPTION on "undecorated" windows and hands
    WM_NCACTIVATE to DefWindowProc; the bridge removed the bits afterwards from another process and tao wrote them back.
@@ -75,9 +76,7 @@ const RINGS="(()=>{const d=document.querySelector('.megulit-cn-dialog[open]');co
 test('opening the menu puts no focus ring anywhere; Tab shows MeguLit\'s own ring on a control; a mouse click shows none',{skip:!hasEdge&&'Edge not installed',timeout:120000},async()=>{
  const temp=fs.mkdtempSync(path.join(process.env.MEGULIT_WORK||os.tmpdir(),'megulit-chrome-focus-'));let server,cdp;
  try{server=await serve();cdp=await startEdge(path.join(temp,'edge'));
-  await cdp.send('Page.navigate',{url:`http://127.0.0.1:${server.address().port}/reader/index.html`});
-  let ready=false;for(let i=0;i<120&&!ready;i++){await sleep(250);ready=await cdp.evaluate('!!window.__MEGULIT_READER_READY__').catch(()=>false);}
-  assert.ok(ready,'reader page loaded');
+  await openAppPage(cdp, 'reader', `http://127.0.0.1:${server.address().port}/reader/index.html`);
   /* opened by the hotkey: the last input was the keyboard */
   await cdp.send('Input.dispatchKeyEvent',{type:'keyDown',key:'Alt',code:'AltLeft',windowsVirtualKeyCode:18});await cdp.send('Input.dispatchKeyEvent',{type:'keyUp',key:'Alt',code:'AltLeft',windowsVirtualKeyCode:18});
   await cdp.evaluate(`(()=>{window.__megulitMode.set('translation');document.body.classList.add('megulit-gal-bound');setTimeout(()=>dispatchEvent(new CustomEvent('megulit-region-applied',{detail:{surfaceWidth:innerWidth*devicePixelRatio,surfaceHeight:innerHeight*devicePixelRatio}})),0);window.__megulitChinese.toggleGalMenu();return 1})()`);

@@ -1,4 +1,5 @@
 'use strict';
+const {openAppPage} = require('./helpers/edge-page-ready.cjs');
 /* 2026-11-15 (user: 优化一下这里的排版): the 「游戏内功能未就绪」 notice squeezed its title to three characters a line, showed a bare
    SERVICE_FAILED and pressed the two buttons into vertical text. Now the title and button labels stay on one line, a code other
    than READER_* reads as a sentence (raw text only in the tooltip and diagnostics), and on a narrow window the buttons move
@@ -18,20 +19,18 @@ test('reader notice: one-line title and buttons, readable message, buttons wrap 
  // Let the app finish its initial reader health check before injecting the errors under test.
  const startupError='READER_NATIVE_MISSING';
  try{web=await startWeb({warm:service.warm,call:request=>request.action==='reader_status'?{error:startupError}:service.call(request)});cdp=await startEdge(path.join(temp,'edge'));
-  /* a cold first service read on a loaded runner outlasts the page's 12 s limit (app.js api) and start() stops on the loading screen,
-     so the notice never mounts: warm the service first, and if start() still failed press its retry like a user would */
+  /* Warm the fixture service before starting the home page. */
   await service.call({action:'home'});
   const url=`http://127.0.0.1:${web.address().port}/#%7B%7D`;
-  const navigation=await cdp.send('Page.navigate',{url});
-  assert.ok(!navigation.errorText,`Home navigation failed (${navigation.errorText})`);
-  let state;
-  for(const deadline=Date.now()+(CI?120000:45000);Date.now()<deadline;){
-   state=await cdp.evaluate(`({href:location.href,readyState:document.readyState,hasTest:!!window.__megulitTest,retry:!!document.querySelector('#startup-retry'),title:document.querySelector('#reader-notice')?.title||''})`).catch(()=>null);
-   if(state?.href===url&&state.hasTest&&state.title===startupError)break;
-   if(state?.retry)await cdp.evaluate(`document.querySelector('#startup-retry').click()`).catch(()=>{});
-   await sleep(100);
-  }
-  assert.equal(state?.hasTest&&state?.title===startupError,true,`initial reader status displayed (${JSON.stringify(state)})`);
+  await openAppPage(cdp, 'home', url);
+  // The reader status arrives asynchronously after the home window is ready.
+  const title = await cdp.evaluate(`new Promise(resolve => {
+   const panel = document.querySelector('#reader-notice');
+   if (panel.title) return resolve(panel.title);
+   const changed = new MutationObserver(() => { changed.disconnect(); resolve(panel.title); });
+   changed.observe(panel, {attributes:true, attributeFilter:['title']});
+  })`);
+  assert.equal(title,startupError);
   for(const [w,narrow] of [[330,true],[760,false],[1920,false]]){
    await cdp.send('Emulation.setDeviceMetricsOverride',{width:w,height:720,deviceScaleFactor:1,mobile:false});await sleep(400);
    for(const err of ['SERVICE_FAILED','READER_START_TIMEOUT']){
