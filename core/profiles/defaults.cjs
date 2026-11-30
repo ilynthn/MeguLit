@@ -7,7 +7,14 @@
    the kernel first adds its key here with the old behaviour as default, then the one engine or game that needs it sets it.
    Arrays replace, they never merge: a game that sets choice.filters owns the whole list. */
 module.exports={
+ // Automatic Japanese line-height offsets from the reader's 1.95 em baseline.
+ layout:{
+  defaultLineOffset:-.55,
+  defaultRubyLineOffset:-.45,
+ },
  source:{
+  // Carry authored keyword colours from a dialogue printer that supplies Unity rich text.
+  inlineColors:false,
   /* Artemis64x: retain a quoted message split across one callback batch; only a measured version opts in. */
   artemisQuoteSpans:false,
   /* #1143 HookBridge streams (RegExp sources on the stream name, e.g. '^YU-RIS2?$') never auto-selected as the dialogue stream; their
@@ -52,11 +59,16 @@ module.exports={
   /* the Japanese stays on the game's text place and its translation only grows down (smaller by at most 15 %); false = the
      kernel: a translation that does not fit above the game's button strip moves the block up */
   translationGrowsDown:false,
+  /* rows (of the line's glyph height) kept free above the client's bottom for the game's own buttons when a placed line's
+     translation is fitted (text-place.js); 0 = a game with nothing under its text box uses the whole height */
+  bottomReserveLines:1.3,
   /* a hidden line the reader cannot pair is drawn from its placement (text-place.js orphan path; drawn in the reader's colour, never a
      line the engine-placed path drew); false = never drawn there (ファタモルガーナの館: its options are drawn by the game, #choiceframe) */
   orphanDraw:true,
  },
  page:{
+  // Observe recovery after input only on engines with no dialogue visibility event.
+  probeDialogRecovery:false,
   /* 2026-11-29 (Ciel, 群友: 上一句不刷走) the text stream's own page rules (core/page-text.cjs: a page drawn again, a sentence continued after a
      comma) may keep earlier lines on the reader's page; false = this engine's text box holds one sentence and clears it at each click,
      whatever its stream resends (an engine declaration; a player's ADV pick, page.presentation, does not touch it). true = the engine

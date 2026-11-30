@@ -78,6 +78,8 @@ for %%A in (x86 x64) do (
  "%TEMP%\megulit-il2cpp-%%A-roles.exe" || exit /b 1
  cmd /c "call "%MEGULIT_VS%" -arch=%%A -host_arch=x64 -no_logo >nul && cl /nologo /O2 /EHsc /std:c++17 /utf-8 il2cppgate.cpp /Fe:"%TEMP%\megulit-il2cpp-%%A-gate.exe" /Fo"%TEMP%\\" >nul" || exit /b 1
  "%TEMP%\megulit-il2cpp-%%A-gate.exe" || exit /b 1
+ cmd /c "call "%MEGULIT_VS%" -arch=%%A -host_arch=x64 -no_logo >nul && cl /nologo /O2 /EHsc /std:c++17 /utf-8 naninovelchoices.cpp /Fe:"%TEMP%\megulit-il2cpp-%%A-choices.exe" /Fo"%TEMP%\\" >nul" || exit /b 1
+ "%TEMP%\megulit-il2cpp-%%A-choices.exe" || exit /b 1
 )
 rem one hook runtime (2026-11-19): the ISLAND, STEINS;GATE, euphoria HD adapters are part of MeguLitHook32
 for %%M in (ToMeCS2_DRAW ToMeSG_EMBED EmbedEuphoria474_DrawHide_TEST2) do (

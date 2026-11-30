@@ -45,10 +45,15 @@
 
 | 谁 | 做什么 | issue | 分支 | 开始 | 状态 |
 |---|---|---|---|---|---|
+| Codex | Naninovel 选项按钮的注音、翻译与清除 | — | t3/naninovel-choice-hooks | 11-30 | 等 CI |
+| Codex | 修复 Anki 复习与积压译文浏览器测试启动时序 | — | fix/anki-backlog-browser-readiness | 11-30 | 完成（PR #1563） |
 | Codex | 修复首页重载时日报缓存挤满界面状态请求 | — | t3/startup-reload-failure | 11-30 | 等 CI（PR #1553） |
+| Codex | Naninovel 正文局部字色同步到阅读层 | — | t3/naninovel-inline-text-colors | 11-30 | 等 CI |
 | Codex | 游戏钩子拒绝访问时记录 Win32 错误码、停止重连并提示权限处理 | — | t3/hook-permission-error | 11-30 | 等 CI 和实机复测（PR #1549） |
+| Codex | 游戏钩子拒绝访问时记录 Win32 错误码、停止重连并提示权限处理 | — | t3/hook-permission-error | 11-30 | PR #1549 已回放普通实例退出、管理员 profile 分离与原生托盘退出，实际高权限启动待复测 |
 | Codex | 阅读层把剧本中的「人（にほんじん）」借给普通的「人」 | — | t3/fix-reading-person-pronunciation | 11-30 | 等 CI #1548 |
 | Codex | ひぐらしのなく頃に奉 綿流し編（寒蝉鸣泣之时 第二章 棉流篇）群主实测反馈，Unity/07th-Mod 共用层 | #1512 | adapt/higurashi-wata | 11-30 | 待群主重测（PR #1525，和全章节 #1531 衔接） |
+| Codex | 限制自动截图频率并保留原文隐藏确认 | — | t3/disable-runtime-screenshots | 11-30 | 等 CI 和评审 #1562 |
 | Codex | 陰キャラブコメ インシツマシマシ（孤僻爱情喜剧）：Ren'Py 正文先显示未展开的剧本再刷新 | — | t3/reader-stream-flicker | 11-30 | #1545，离线回放通过，待 CI 和实机复测 |
 | Codex | Alt+T 手动校准：跟踪正文时仍可测量当前句的宽度、行距和字号 | — | fix/manual-calibration-following | 11-30 | PR #1544，本地回放通过，待 CI 和实测 |
 | Codex | 游戏动画卡顿：排查 Unity 游戏进程 CPU 与 D3D11 绘制探针 | — | t3/investigate-game-cpu-stutter | 11-30 | 草稿 PR #1542，待实机确认及 CI |

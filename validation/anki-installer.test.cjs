@@ -189,7 +189,7 @@ test('the bridge connects an existing Anki using the runtime path',async t=>{
  });
  const runner={find:()=>exe,start:async options=>{
   assert.equal(connectPath,exe);
-  assert.deepEqual(options,{hide:false});
+  assert.deepEqual(options,{source:'installer'});
   launched=true;
  }};
  await dispatch({action:'anki_install'},{ankiProcess:()=>runner});

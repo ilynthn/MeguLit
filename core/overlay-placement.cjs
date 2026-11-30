@@ -209,7 +209,7 @@ class OverlayPlacement {
     const sample = async () => {
       if (this.scriptLine !== row) return;
       let image;
-      try { image = await frame?.(); } catch {}
+      try { image = await frame?.(attempts > 0); } catch {}
       if (this.scriptLine !== row || !this.on) return;
       const size = image && [image.width, image.height];
       if (image?.clientOrigin?.length === 2) row.frameLayout = {clientX:image.clientOrigin[0], clientY:image.clientOrigin[1], clientWidth:image.width, clientHeight:image.height};
