@@ -159,9 +159,9 @@ public sealed class GameTextMask : IDisposable {
         if(width<1||height<1||width>7680||height>4320)throw new InvalidOperationException("游戏画面尺寸暂不支持局部遮字");
         using(var client=new Bitmap(width,height,PixelFormat.Format24bppRgb)){
             {
-                bool ok=verify?GameCapture.BltOnly(hwnd,client):CaptureSchedule.For(hwnd).Run(CaptureSchedule.Use.Mask,()=>GameCapture.BltOnly(hwnd,client));
-                if(!ok&&(!verify||GameCapture.Skipped))throw new OperationCanceledException();
-                if(!ok)throw new InvalidOperationException("此游戏不支持窗口画面读取；局部遮字没有启用");
+                bool ok=verify?EvidenceCapture.Read(hwnd,client):CaptureSchedule.For(hwnd).Run(CaptureSchedule.Use.Mask,()=>GameCapture.ScheduledBlt(hwnd,client));
+                if(!ok&&verify)return null;
+                if(!ok)throw new OperationCanceledException();
             }
             return client.Clone(region,PixelFormat.Format32bppArgb);
         }
