@@ -105,4 +105,12 @@ const engine={
  parse,test:n=>/\.hcb$/i.test(n),
  patchLines(base){let any=false;const list=base.map(scene=>{const zh=scene.zh||[];if(!zh.some(Boolean))return scene;any=true;return {...scene,patched:true,lines:scene.lines.map((t,k)=>zh[k]||t)};});return any?list:null;},
 };
-module.exports={parse,engine,pushes,files,audio};
+const bridge=require('./rust-reader.cjs');
+function semanticSources(dir,root){return [bridge.executable(root),...engine.sources(dir)];}
+function semanticScenes(dir,root){
+ const f=files(dir);
+ // The existing reader owns address-paired GBK and cnpack translations.
+ if(!f || f.zh || f.pack)return [];
+ return bridge.framed(root,'fvp',[{name:path.basename(f.main),read:()=>fs.readFileSync(f.main)}]);
+}
+module.exports={semanticSources,semanticScenes,parse,engine,pushes,files,audio};

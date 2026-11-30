@@ -20,6 +20,7 @@ pub mod renpy;
 pub mod tyrano;
 pub mod nexas;
 pub mod advhd;
+pub mod fvp;
 pub mod siglus;
 pub mod sync;
 pub mod text;
