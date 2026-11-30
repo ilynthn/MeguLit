@@ -156,6 +156,7 @@ test('Alt+T Japanese line spacing uses a slider and resets to the current defaul
    b.galLayout({clientX:0,clientY:0,clientWidth:1100,clientHeight:850,readerX:110,readerY:590,readerWidth:880,readerHeight:160,surfaceWidth:1100,surfaceHeight:850});
    b.restoreGalSettings({lineHeight:value,furigana:true});
    b.toggleGalMenu();
+   dispatchEvent(new CustomEvent('megulit-region-applied',{detail:{surfaceWidth:innerWidth*devicePixelRatio,surfaceHeight:innerHeight*devicePixelRatio}}));
   },legacy);
   await page.waitForFunction(()=>document.querySelector('.megulit-cn-dialog.megulit-ac [data-menu-key=text]'));
   await page.evaluate(()=>{
@@ -166,8 +167,8 @@ test('Alt+T Japanese line spacing uses a slider and resets to the current defaul
   });
   await page.waitForFunction(()=>{
    const dialog=document.querySelector('.megulit-cn-dialog[open]');
-   return dialog.querySelector('[name=galLineHeight]').getBoundingClientRect().height>0 &&
-    dialog.getAnimations().every(a=>a.playState!=='running');
+   return dialog && !dialog.dataset.surfacePending && !dialog.classList.contains('megulit-menu-enter') &&
+    dialog.querySelector('[name=galLineHeight]').getBoundingClientRect().height>0;
   });
   await spacingMenuShot(page,'menu-manual');
   const manual=await page.evaluate(()=>{
