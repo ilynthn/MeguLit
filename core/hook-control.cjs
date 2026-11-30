@@ -34,7 +34,7 @@ class HookControl{
  }
  beginStyleSync(manual=false,purpose='all',owner=''){
   const h=this.host;if(!h.styleSync||!h.state.bound){this.styleCalibration=false;h.styleSync?.status('waiting');return;}
-  if(!manual&&h.hooks?.profile?.hide?.preflight===false)return;
+  if(!manual&&h.hooks?.profile?.hide?.textTarget==='unityTmp'&&h.hooks.profile.hide.preflight===false)return;
   let trackedSource='';
   /* 2026-11-21 (owner, test pack v5 ファタモルガーナの館): a game whose engine reports every character's box (KiriKiri page DLL,
      ファタ / 千恋＊万花) is placed from those boxes: calibration never gives way to measure the original, it follows the engine */
