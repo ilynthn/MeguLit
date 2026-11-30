@@ -31,8 +31,8 @@ public sealed class GameHookVerifier : IDisposable {
      int rw=Math.Max(1,(int)(width*Num(request,"scanWidth",92)/100)),rh=Math.Max(1,(int)(height*Num(request,"scanHeight",28)/100));
      region=Rectangle.Intersect(new Rectangle(0,0,width,height),new Rectangle(x,y,rw,rh));
      image=GameTextMask.Capture(hwnd,width,height,region,true);
-     return true;
-    },current:()=>serial==Generation);
+     return image!=null;
+    },current:()=>serial==Generation,retryCurrent:true);
     if(!checkedLine){
      if(serial==Generation)Emit(new{type="hookVisual",sequence=sequence,stage=stage,valid=false,skipped=true,error="本句画面检查已暂缓"});
      return;
