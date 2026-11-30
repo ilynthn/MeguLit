@@ -15,11 +15,15 @@ test('saved pictures and automatic captures use the game window as their pixel s
  /* a frozen window's fallback is its own last PrintWindow print (Kept), never the screen */
  assert.match(cap,/if\(Busy\(hwnd\)\|\|!Kept\(c,image,DateTime\.UtcNow\)\)return false;/);
  assert.match(cap,/FromScreen=true;return ScreenInto\(hwnd,image\);/,'a screen copy inside Into is marked so Picture drops it');
- const bltOnly=cap.split('public static bool BltOnly(')[1].split('static bool KeepBlank(')[0];
+ const bltOnly=cap.split('public static bool BltOnly(')[1].split('public static bool ScheduledBlt(')[0];
+ const scheduled=cap.split('public static bool ScheduledBlt(')[1].split('static bool KeepBlank(')[0];
  assert.match(bltOnly,/Blt\(hwnd,image\)/);
- assert.doesNotMatch(bltOnly,/Into\(|ScreenBlt\(/);
- assert.match(cap,/static bool Blt\(IntPtr hwnd,Bitmap image\)\{\s*using[^\n]+src=GetDC\(hwnd\)/);
- for(const [name,entry] of Object.entries({Screenshot:'Picture',ClientShot:'BltOnly',SceneShot:'BltOnly',SceneFrame:'BltOnly',SceneProbe:'BltOnly'})){
+ assert.match(scheduled,/if\(BltOnly\(hwnd,image\)\)return true;/);
+ assert.doesNotMatch(bltOnly+scheduled,/Into\(|ScreenBlt\(/);
+ const blt=cap.split('static bool Blt(IntPtr hwnd,Bitmap image)')[1].split(/\n (?:internal |public )?static /)[0];
+ assert.match(blt,/src=GetDC\(hwnd\)/);
+ assert.doesNotMatch(blt,/GetDC\(IntPtr\.Zero\)/);
+ for(const [name,entry] of Object.entries({Screenshot:'Picture',ClientShot:'ScheduledBlt',SceneShot:'ScheduledBlt',SceneFrame:'ScheduledBlt',SceneProbe:'ScheduledBlt'})){
   const body=audio.split(new RegExp('public static (?:string|bool) '+name+'\\('))[1].split(/\n (?:public )?static /)[0];
   assert.ok(body.includes('GameCapture.'+entry+'(target,image)'),name);
  }
