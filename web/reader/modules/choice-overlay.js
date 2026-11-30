@@ -109,11 +109,11 @@
     const below=boxes.filter(o=>o&&o.top>top&&o.button.x<button.x+button.width&&o.button.x+o.button.width>button.x);
     const limit=Math.min(...below.map(o=>Math.min(o.button.y,o.top-o.size*rubyScale)));
     const desired=size*.7*cnScale(p),offset=num(p.choiceCnY,0);
-    let y=bottom+1+offset,font=desired;
+    const firstY=bottom+2;
+    let y=Math.max(firstY,firstY+offset),font=desired;
     if(y+font>limit){
-     const edge=Math.min(button.y+button.height,limit);
-     font=Math.max(Math.min(desired,size*.55),Math.min(desired,edge-y));
-     y=Math.min(y,edge-font);
+     font=Math.min(desired,Math.max(size*.55,limit-y));
+     if(y+font>limit)y=Math.max(firstY,Math.min(button.y+button.height,limit)-font);
     }
     Object.assign(cn.style,{fontSize:font+'px',lineHeight:'1',top:(y-top)+'px',translate:'var(--mg-choice-cn-x,0px) 0px'});
    });

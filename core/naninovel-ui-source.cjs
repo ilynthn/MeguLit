@@ -25,6 +25,18 @@ function receive(hooks,m){
  hooks.emitSource(text,'naninovel-ui','naninovel-ui');
 }
 
+// TMP includes whitespace, inline readings and sprites in characterInfo. Mark
+// the latter two as skipped slots even when the next base kana is identical.
+function captionGlyphs(raw,text){
+ const {rubySize}=require('./unity-source.cjs'),{stripRichText}=require('./rich-text.cjs');
+ const slots=stripRichText(rubySize(raw,kana=>'\0'.repeat([...kana].length)),'\0');
+ const chars=[...text],indices=new Set();
+ for(const [i,char] of [...slots].entries()){
+  if(char===chars[indices.size])indices.add(i);
+ }
+ return indices;
+}
+
 // Each bridge owns its panel map. A hidden panel can be shown again with the
 // same buttons; removing a button (or clearing its panel) retires its ID.
 function choice(hooks,panels,m){
@@ -39,7 +51,7 @@ function choice(hooks,panels,m){
   if(typeof m.id!=='string'||!m.id||typeof m.text!=='string'||m.text.length>320)return;
   const text=require('./hook-native.cjs').cleanSource(m.text,'',':JIT:UNITY').trim();
   if(!text||(!panel.buttons.has(m.id)&&panel.buttons.size>=64))return;
-  if(panel.buttons.get(m.id)?.text!==text)panel.buttons.set(m.id,{text});
+  if(panel.buttons.get(m.id)?.raw!==m.text)panel.buttons.set(m.id,{raw:m.text,text,glyphIndices:captionGlyphs(m.text,text)});
  }else if(m.event==='box'){
   const button=panel.buttons.get(m.id);
   if(!panel.visible||!button)return;
@@ -47,7 +59,7 @@ function choice(hooks,panels,m){
   if(button.parts?.length!==m.offset)return;
   button.parts.push(...m.glyphs);
   if(button.parts.length!==m.count)return;
-  button.box={sw:m.sw,sh:m.sh,button:m.button,size:m.size,glyphs:button.parts};
+  button.box={sw:m.sw,sh:m.sh,button:m.button,size:m.size,glyphs:button.parts.filter((_,i)=>button.glyphIndices.has(i))};
   delete button.parts;
  }else if(m.event==='lost'){
   const button=panel.buttons.get(m.id);
