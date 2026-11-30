@@ -154,6 +154,7 @@ test('reopened CLANNAD replaces the old OCR page and Alt+T re-pick leads to clic
  // Only HookBridge transport is substituted. The actual Alt+T button calls Reader.message and HookNative.
  hook.process={};
  hook.wanted=true;
+ await flush([{type:'hook',processAttached:false}]);
  await page.evaluate(()=>window.__megulitChinese.openSettings());
  await page.waitForFunction(()=>document.querySelector('[data-calibrate-stream]')!==null);
  const calibration=await page.evaluate(()=>window.__megulitChinese.galPreferences());
@@ -166,9 +167,32 @@ test('reopened CLANNAD replaces the old OCR page and Alt+T re-pick leads to clic
  assert.equal(hook.state.hookReselectState,'waiting');
  await flush();
  assert.equal(commands.filter(m=>m.type==='probeStreams').length,1);
+ const connecting=await page.evaluate(()=>document.querySelector('[data-calibrate-stream-status]').textContent);
+ assert.match(connecting,/正在连接游戏钩子/);
+ hook.notify({processAttached:true});
+ await flush();
  const waiting=await page.evaluate(()=>document.querySelector('[data-calibrate-stream-status]').textContent);
  assert.match(waiting,/推进一句/);
  assert.deepEqual(await page.evaluate(()=>window.__megulitChinese.galPreferences()),calibration);
+ const pendingSave=await page.evaluate(()=>{
+  const b=window.__megulitChinese,key='a'.repeat(64),send=window.__megulitTranslateRequest;
+  b.gameStyleStatus({gameStyleState:'profile',gameStyleKey:key,gameStyleIdentity:'75288|fixture',gameStyleEffectivePrefs:b.galPreferences()});
+  b.applyGalPreferences({textColor:'#f2f2f2'},{preview:true});
+  let save;
+  window.__megulitTranslateRequest=raw=>{const m=JSON.parse(raw);if(m.type==='gameStyleConfirm')save=m;return send(raw);};
+  try{b.saveGameProfileFromMenu(b.galPreferences());}finally{window.__megulitTranslateRequest=send;}
+  return {save,disabled:document.querySelector('[data-game-style-sync]').disabled};
+ });
+ assert.equal(pendingSave.disabled,true);
+ await page.waitForFunction(()=>!document.querySelector('[data-game-style-sync]').disabled,undefined,{timeout:15000});
+ const savedPreview=await page.evaluate(({key,saveId})=>{
+  const b=window.__megulitChinese;
+  const status=document.querySelector('[data-game-style-state]').textContent;
+  b.gameStyleStatus({gameStyleState:'saved',gameStyleKey:key,gameStyleSaveId:saveId,gameStyleEffectivePrefs:{...b.galPreferences(),textColor:'#000000'}});
+  const color=b.galPreferences().textColor;b.cancelGameSettings();
+  return {status,color};
+ },pendingSave.save);
+ assert.deepEqual(savedPreview,{status:'未收到保存结果，新设置仍在预览，可重试',color:'#f2f2f2'});
  await page.evaluate(()=>window.__megulitChinese.toggleGalMenu());
  await page.waitForFunction(()=>!document.querySelector('.megulit-cn-dialog[open]'));
 

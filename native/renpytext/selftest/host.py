@@ -277,6 +277,26 @@ def run_sink_draw(script, ctl):
     return 0
 
 
+def replay_menu(script, ctl, fixture):
+    renpy, store, Render, Text, _, _, _, state = install_fakes()
+    sys._megulit_renpy_ctl = ctl
+    out = []
+    sys._megulit_renpy_sink = out.append
+    with open(script, 'rb') as f:
+        exec(compile(f.read(), script, 'exec'), {'__name__': '__main__'})
+    with open(fixture, encoding='utf-8') as f:
+        menu = json.load(f)
+    root = Render()
+    window = root.blit(Render(), (0, 0))
+    for item in menu:
+        caption = item['caption']
+        window.blit(Render(Text(caption, 26, item.get('rows', [caption]))), (item['x'], item['y']))
+    state['tree'] = root
+    assert store.menu([(item['caption'], i) for i, item in enumerate(menu)]) == 0
+    sys.stdout.buffer.write(json.dumps(out).encode('utf-8'))
+    return 0
+
+
 def run_sink(script):
     fakes = install_fakes()
     out = []
@@ -348,6 +368,8 @@ if __name__ == '__main__':
         sys.exit(run_sink(sys.argv[2]))
     if len(sys.argv) == 4 and sys.argv[1] == '--sink-draw':
         sys.exit(run_sink_draw(sys.argv[2], sys.argv[3]))
+    if len(sys.argv) == 5 and sys.argv[1] == '--replay-menu':
+        sys.exit(replay_menu(*sys.argv[2:]))
     if len(sys.argv) == 3 and sys.argv[1] == '--dll':
         sys.exit(run_dll(sys.argv[2]))
     print('usage: host.py --sink MeguLitRenpy.py | --dll MeguLitRenpy64.dll')

@@ -45,7 +45,9 @@
 
 | 谁 | 做什么 | issue | 分支 | 开始 | 状态 |
 |---|---|---|---|---|---|
-| Codex | ひぐらしのなく頃に奉 綿流し編（寒蝉鸣泣之时 第二章 棉流篇）群主实测反馈，Unity/07th-Mod 共用层 | #1512 | adapt/higurashi-wata | 11-30 | 在做（PR #1525，和全章节 #1531 衔接） |
+| Codex | 游戏钩子拒绝访问时记录 Win32 错误码、停止重连并提示权限处理 | — | t3/hook-permission-error | 11-30 | 等 CI 和实机复测（PR #1549） |
+| Codex | 阅读层把剧本中的「人（にほんじん）」借给普通的「人」 | — | t3/fix-reading-person-pronunciation | 11-30 | 等 CI #1548 |
+| Codex | ひぐらしのなく頃に奉 綿流し編（寒蝉鸣泣之时 第二章 棉流篇）群主实测反馈，Unity/07th-Mod 共用层 | #1512 | adapt/higurashi-wata | 11-30 | 待群主重测（PR #1525，和全章节 #1531 衔接） |
 | Codex | 陰キャラブコメ インシツマシマシ（孤僻爱情喜剧）：Ren'Py 正文先显示未展开的剧本再刷新 | — | t3/reader-stream-flicker | 11-30 | #1545，离线回放通过，待 CI 和实机复测 |
 | Codex | Alt+T 手动校准：跟踪正文时仍可测量当前句的宽度、行距和字号 | — | fix/manual-calibration-following | 11-30 | PR #1544，本地回放通过，待 CI 和实测 |
 | Codex | 游戏动画卡顿：排查 Unity 游戏进程 CPU 与 D3D11 绘制探针 | — | t3/investigate-game-cpu-stutter | 11-30 | 草稿 PR #1542，待实机确认及 CI |
