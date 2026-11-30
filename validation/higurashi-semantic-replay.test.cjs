@@ -9,6 +9,18 @@ const {replay}=require('./helpers/hook-replay.cjs');
 const path=require('node:path');
 const fs=require('node:fs');
 
+test('07th 的 Select 选项按原文回写内嵌译文',async()=>{
+ const hooks=new HookNative('.',()=>{});
+ clearInterval(hooks.timer);
+ const {model}=engine.parse(sample,'wata_001.txt');
+ hooks.setScriptModel([model]);
+ const text=model.choices[0].options[0].text;
+ assert.equal(text,'動画再生を有効化');
+ assert.equal(hooks.scriptSync.find(text).row.kind,'choice');
+ const reply=await require('./helpers/embedded-reply.cjs').embeddedReply(hooks,text,'启用视频播放');
+ assert.deepEqual(reply,{id:1,translated:'启用视频播放'});
+});
+
 test('汉化补丁绘制的中文和日文原文定位到同一条有姓名的对白',()=>{
  const model=engine.parse(Buffer.from('OutputLine("魅音", "おはよう。", NULL, "<color=#ff0000>早上</color>好。", Line_Normal);'),'scene').model;
  const sync=new ScriptLineSync([model]);
