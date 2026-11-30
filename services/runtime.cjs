@@ -37,9 +37,11 @@ class Runtime {
     page reloads its list (library-updated), so the refresh button only turns during the quick pass. */
  libraryNetworkPass(options,needed){
   if(!needed||this.stopped||this.libraryNetworkWaiting)return this.libraryNetwork;this.libraryNetworkWaiting=true;
+  const {signal}=this.libraryNetworkAbort??=new AbortController();
   const run=async()=>{this.libraryNetworkWaiting=false;if(this.stopped)return;
    const library=new(require('../core/library.cjs').Library)(require('../core/layout.cjs'));
-   await library.scan(()=>{},{incremental:options?.incremental===true,network:true});
+   await library.scan(()=>{},{incremental:options?.incremental===true,network:true,signal});
+   if(this.stopped)return;
    const result=require('./library.cjs').reconcile(this.root,library.load().games,{confirmedFolderMatches:library.confirmedFolderMatches});
    if(this.libraryManager)this.libraryManager.state=this.libraryManager.read();
    if(!result.added&&!result.updated)return;
@@ -206,10 +208,11 @@ case 'library_scan':{this.libraryScans??=new(require('./library-scan.cjs').Libra
  async stop(){
   if(this.stopping)return this.stopping;
   this.stopped=true;
+  this.libraryNetworkAbort?.abort();
   this.stopping=(async()=>{
    let first,failed=false;
    const settle=async tasks=>{const results=await Promise.allSettled(tasks.map(run=>Promise.resolve().then(run)));for(const r of results)if(r.status==='rejected'&&!failed){failed=true;first=r.reason;}};
-   await settle([()=>this.stopSeedLive?.(),()=>require('./torch-receive.cjs').stop(this.root),()=>require('./story-analysis.cjs').stop(),()=>this.stopReading(),()=>this.ankiRunner?.stop(),()=>this.gameEnrichment?.stop(),()=>this.gameReviews?.stop()]);
+   await settle([()=>this.libraryNetwork,()=>this.stopSeedLive?.(),()=>require('./torch-receive.cjs').stop(this.root),()=>require('./story-analysis.cjs').stop(),()=>this.stopReading(),()=>this.ankiRunner?.stop(),()=>this.gameEnrichment?.stop(),()=>this.gameReviews?.stop()]);
    await settle([()=>this.localLearning?.stop(),...Object.keys(this.modelStore?.jobs||{}).map(id=>()=>this.modelStore.cancel(id)),()=>this.localEngine?.cancel()]);
    await settle([()=>this.serviceManager?.stop(),()=>this.localEngine?.stop()]);
    if(failed)throw first;
