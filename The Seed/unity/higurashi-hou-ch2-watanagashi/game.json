@@ -131,6 +131,7 @@
  ],
  "rev": 1,
  "ext": {
+  "roamingSave": "Mangagamer/higurashi02",
   "adapter": {
    "tool": "megulit-adapter skeleton",
    "vndb": "v67",
