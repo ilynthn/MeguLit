@@ -67,10 +67,15 @@ test('stationary choices keep their measured rectangles without additional windo
   fs.writeFileSync(tape,JSON.stringify(['明日へ進む','ここで休む']));
   fs.writeFileSync(tape+'.open',JSON.stringify(commands));
   fs.writeFileSync(tape+'.close',JSON.stringify(close));
-  const result=spawnSync(process.execPath,[path.join(root,'tools/run-isolated.cjs'),exe,tape,'--choice-idle'],opts);
-  const metric=result.stdout.split(/\r?\n/).find(line=>line.startsWith('IDLE '));
-  t.diagnostic(metric||result.stderr);
-  assert.equal(result.status,0,metric||result.stdout+result.stderr);
+  for(const mode of ['--choice-pixels','--choice-idle'])await t.test(mode,ct=>{
+   const result=spawnSync(process.execPath,[path.join(root,'tools/run-isolated.cjs'),exe,tape,mode],opts);
+   const metric=result.stdout.split(/\r?\n/).find(line=>line.startsWith('IDLE '));
+   if(mode==='--choice-idle'&&result.status===77&&metric==='IDLE Japanese OCR unavailable'){
+    ct.skip('Japanese Windows OCR language pack is unavailable');return;
+   }
+   ct.diagnostic(metric||result.stderr);
+   assert.equal(result.status,0,metric||result.stdout+result.stderr);
+  });
  });
 });
 
