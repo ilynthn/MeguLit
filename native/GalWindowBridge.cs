@@ -569,6 +569,11 @@ static Rect SurfaceBounds(Rect reader,Rect game,System.Drawing.Rectangle scan){r
         else if(type=="captureProfile"){if(Schedule!=null){Schedule.AutoCapture=!d.ContainsKey("autoCapture")||Bool(d,"autoCapture");Schedule.Recovery(Bool(d,"recovery"));}}
         else if(type=="hookVerify"){if(HookVerifier!=null)HookVerifier.Request(Target,d);}
         else if(type=="choiceLocate"){object list;var options=ChoiceCaptions(d.TryGetValue("options",out list)?list as System.Collections.ArrayList:null);if(PageLocate!=null&&Target!=IntPtr.Zero)PageLocate.RequestChoices(Target,options,Bool(d,"loose"));}
+        else if(type=="menuVisibility"){
+            if(Bool(d,"open")){if(Schedule!=null)Schedule.Search(false);if(PageLocate!=null)PageLocate.RelocateMenu(Target);}
+            else if(PageLocate!=null)PageLocate.ClearMenu();
+        }
+        else if(type=="menuLocate"){if(PageLocate!=null)PageLocate.RequestMenu(Target,Str(d,"slot"),Str(d,"text"),Str(d,"column"));}
         else if(type=="pageLocate"){if(PageLocate!=null&&Target!=IntPtr.Zero)PageLocate.Request(Target,Str(d,"text"),Bool(d,"art"));}
         /* 2026-11-12 art scan (OCR read path): MeguLit asks for it while no hook line is current; PageLocator reads the picture and emits artText */
         else if(type=="artScan"){if(PageLocate!=null)PageLocate.Scan(Target,Bool(d,"on")&&Target!=IntPtr.Zero,Str(d,"dialog"),Str(d,"speaker"),Bool(d,"band"),Bool(d,"foreign"),Bool(d,"slow"));}
@@ -653,6 +658,7 @@ static Rect SurfaceBounds(Rect reader,Rect game,System.Drawing.Rectangle scan){r
         else if(type=="wheelDecision"){int id;if(PointerGate!=null&&Int32.TryParse(Str(d,"id"),out id))PointerGate.ResolveWheel(id,Bool(d,"panel"),Bool(d,"panelUp"));}
         else if(type=="quit")Running=false;
     }
+    internal static int MenuScrollPending;
     static bool ReaderMouseDown,ReaderSpaceDown,ReaderEnterDown,ReaderSkipHeld;
     static bool ReaderOwnsPointer(){Point screen,origin=new Point();if(Overlay==IntPtr.Zero||!IsShown||!GetCursorPos(out screen)||!ClientToScreen(Overlay,ref origin))return false;
         int x=screen.X-origin.X,y=screen.Y-origin.Y;return HitRegions.Exists(h=>!h.Pass&&x>=h.Bounds.Left&&x<h.Bounds.Right&&y>=h.Bounds.Top&&y<h.Bounds.Bottom);}
@@ -776,7 +782,9 @@ static Rect SurfaceBounds(Rect reader,Rect game,System.Drawing.Rectangle scan){r
         string key=s.Front+"|"+s.Float+"|"+s.Context+"|"+s.Pinned+"|"+MenuOpen+"|"+IsShown+"|"+DialogVisible+"|"+CoverEnabled;
         if(bound&&key!=LastLayerKey){LastLayerKey=key;/* the place is checked in this pass, not up to 250 ms later */LastZCheck=DateTime.MinValue;Emit(new{type="layerState",front=s.Front,floating=s.Float,context=s.Context,pinned=s.Pinned,menu=MenuOpen,shown=IsShown,dialog=DialogVisible,cover=CoverEnabled,topmost=Overlay!=IntPtr.Zero&&(GetWindowLong(Overlay,-20)&8)!=0});}
         return s;}
-    static void ReaderInputTick(bool foregroundGame){ReaderActivationPolicy();RefreshReaderPointer();
+    static void ReaderInputTick(bool foregroundGame){
+        if(Interlocked.Exchange(ref MenuScrollPending,0)!=0&&foregroundGame&&PageLocate!=null)PageLocate.RelocateMenu(Target);
+        ReaderActivationPolicy();RefreshReaderPointer();
         bool mouse=(GetAsyncKeyState(0x01)&0x8000)!=0,space=(GetAsyncKeyState(0x20)&0x8000)!=0,enter=(GetAsyncKeyState(0x0d)&0x8000)!=0;
         bool allowed=foregroundGame&&!MenuOpen&&!LookupOpen&&CoverEnabled&&!IsIconic(Target);
         /* the probes are believed only after the game has been back in front, menu and word card closed, for the settle time; a click or key below is a fact and is reported at once */

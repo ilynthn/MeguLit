@@ -30,6 +30,8 @@ module.exports={
      left for another stream with more dialogue lines (a fresh session left Krkr2wcs in the prologue and the page hide never ran).
      [] = the kernel: the selected stream may be left */
   keepStream:[],
+  // A framework can route declared UI text separately from dialogue.
+  uiTextRoute:null,
   /* 2026-11-27 (アイキス3 sexy, NeXAS: the hook text carries the engine's display codes, 「…ありました。@t0650ありましたね……？」@k; the
      glyph hide walked the raw string, lost its place at @t0650 and the rest of the line showed) RegExp sources removed from the
      selected stream's line before anything uses it (native/HookBridge.cs StripCodes: glyph hide, reader, translation); a pattern
