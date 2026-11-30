@@ -113,7 +113,7 @@ function suggest(rep,caps={}){const s={engine:'',engineWhy:'',strong:false,agree
  if(s.agrees===false)s.notes.push('craft-anything 认为是 '+s.engine+'（'+s.engineWhy+'），规则表认的是 '+caps.id+'：先核对');
  if(rep.engines.length>1&&rep.engines[1].count*2>=top.count)s.notes.push('craft-anything 在程序里还看到 '+rep.engines.slice(1,3).map(e=>e.id).join(' / ')+' 的字样：同一个程序里有两套引擎的话，先确认是哪一套在画台词');
  /* the hide: an engine-level hide of the rule table first; otherwise what the import table says the generic layers can catch */
- // The static study runs before the script probe, so reader-specific rules aren't established yet.
+ /* The static study runs before the script probe, so reader-specific rules aren't established yet. */
  const ids=new Set(rep.textApis.map(t=>t.id)),engineHide=!!hideFor(caps);
  s.blindHide=rep.freetype?'engine-needed':ids.has('gdi-glyph')?'gdi-glyph':ids.has('gdi-text')?'gdi-text':(ids.has('directwrite')||ids.has('d3d11')||ids.has('d3d9'))?'gpu':'';
  /* FreeType wins over GetGlyphOutline: ハミダシクリエイティブ imports GetGlyphOutlineA/W and still drew every line with FreeType (0 hits);

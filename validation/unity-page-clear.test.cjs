@@ -39,5 +39,8 @@ test('all actual retirement paths use the publication lifecycle',()=>{
  assert.match(source,/if \(all.Count == 0\) \{ ClearPublished\(\); return; \}/);
  assert.match(source,/if \(rects.Count == 0\) \{ ClearPublished\(\); return; \}/);
  assert.match(source,/lastKey = key; lastText = flat; published = true;/);
- assert.match(source,/void OnDestroy\(\) \{ (?:kemcoPages.Reset\(Screen.width,Screen.height,Send\); )?ClearPublished\(\); Restore\(\); \}/);
+ const teardown=source.match(/void OnDestroy\(\)\s*\{([^{}]*)\}/)?.[1];
+ assert.ok(teardown,'Unity plugin teardown');
+ assert.match(teardown,/ClearPublished\(\);\s*Restore\(\);/);
+ assert.match(teardown,/HideLegacyDialogue\(false\);/);
 });
