@@ -3,6 +3,9 @@
 const key = text => String(text || '').normalize('NFC').replace(/\s+/gu,'');
 const labels = option => [option.text,...Object.values(option.langs || {})];
 const isBody = row => row?.kind === 'dialogue' || row?.kind === 'narration';
+const accepts = (row, choice, selectedBody) => row
+  ? isBody(row) || (choice && row.kind === 'choice')
+  : selectedBody;
 
 // Keep a sequence of literal alternatives. Independent conditions need space
 // proportional to the script, even when they allow many combinations at runtime.
@@ -51,15 +54,19 @@ class ScriptLineSync {
   constructor(scripts) {
     this.byText = new Map();
     this.conditionals = [];
+    this.comments = new Map();
     this.groups = [];
     this.position = -1;
     let start = 0;
     for (const scene of scripts) {
       const rows = scene.records || scene.lines;
       for (const row of rows) {
-        if (row.kind === 'comment') continue;
-        if (row.branches?.length) this.conditionals.push({match:conditional(row),position:start+row.index});
+        if (row.kind !== 'comment' && row.branches?.length) this.conditionals.push({match:conditional(row),position:start+row.index});
         for (const text of new Set([row.text,...(row.aliases || []),...Object.values(row.langs || {})].map(key).filter(Boolean))) {
+          if (row.kind === 'comment') {
+            this.comments.set(text,{row,position:start+row.index});
+            continue;
+          }
           if (!this.byText.has(text)) this.byText.set(text, []);
           this.byText.get(text).push({row, position:start+row.index});
         }
@@ -79,7 +86,7 @@ class ScriptLineSync {
       if (hit.position >= this.position) return hit;
       first ||= hit;
     }
-    return first;
+    return first || this.comments.get(observed) || null;
   }
   observe(text) {
     const hit = this.find(text);
@@ -100,4 +107,4 @@ class ScriptLineSync {
     return {...group,options:group.options.filter(o=>!o.conditional || labels(o).some(text=>keys.includes(key(text))))};
   }
 }
-module.exports = {ScriptLineSync,isBody};
+module.exports = {ScriptLineSync,isBody,accepts};
