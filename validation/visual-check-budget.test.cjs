@@ -45,6 +45,13 @@ function buildReplay(t) {
   ...fs.readdirSync(meta).filter(f=>f.endsWith('.winmd')).map(f=>path.join(meta,f))];
  const opts = {encoding:'utf8', timeout:240000, maxBuffer:4*1024*1024,env:{...process.env,MEGULIT_WORK:work,MEGULIT_ROOT:work}};
  const instrumented = {'native/GameCapture.cs':gameCapture,'native/GameTextMask.cs':gameTextMask};
+ // Use the production choice worker and scheduler on hosts without Japanese OCR.
+ const locatorSource=source('PageLocator.cs');
+ const locate='bool LocateChoices(IntPtr target, List<string> options, int serial, bool loose = false) {';
+ assert.ok(locatorSource.includes(locate));
+ const replayLocator=path.join(work,'ReplayPageLocator.cs');
+ fs.writeFileSync(replayLocator,locatorSource.replace(locate,locate+'if(VisualCheckReplay.PixelChoice!=null)return VisualCheckReplay.PixelChoice(target);'));
+ instrumented['native/PageLocator.cs']=replayLocator;
  const bridgeSource=source('GalWindowBridge.cs');
  const foregroundRead='IntPtr fgWindow=GetForegroundWindow(),';
  assert.ok(bridgeSource.includes(foregroundRead));

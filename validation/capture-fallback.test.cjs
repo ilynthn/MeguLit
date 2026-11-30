@@ -24,7 +24,7 @@ test('automatic page capture keeps the first usable backend frame',{skip:process
  }
  const entry=path.join(work,'Entry.cs');
  fs.writeFileSync(entry,'partial class CaptureRouteReplay {static bool Read(System.IntPtr h,System.Drawing.Bitmap image){return '+backend+'(h,image);}}');
- execFileSync(path.join(process.env.SystemRoot,'Microsoft.NET','Framework64','v4.0.30319','csc.exe'),['/nologo','/reference:System.Drawing.dll','/reference:System.Windows.Forms.dll','/out:'+exe,...files,entry],{cwd:work});
+ execFileSync(path.join(process.env.SystemRoot,'Microsoft.NET','Framework64','v4.0.30319','csc.exe'),['/nologo','/reference:System.Drawing.dll','/reference:System.Windows.Forms.dll','/out:'+exe,...files,entry],{cwd:work,windowsHide:true});
  const r=spawnSync(process.execPath,[path.join(root,'tools/run-isolated.cjs'),exe],{cwd:work,encoding:'utf8',timeout:25000});
  t.diagnostic(r.stdout.trim());
  assert.equal(r.status,0,r.stdout+r.stderr);
@@ -35,7 +35,7 @@ test('a failed choice surface waits for a changed group before requesting anothe
  t.after(()=>fs.rmSync(work,{recursive:true,force:true}));
  const exe=path.join(work,'choice.exe');
  execFileSync(path.join(process.env.SystemRoot,'Microsoft.NET','Framework64','v4.0.30319','csc.exe'),
-  ['/nologo','/out:'+exe,path.join(__dirname,'../native/CaptureSchedule.cs'),path.join(__dirname,'helpers/ChoiceFailureReplay.cs')]);
+  ['/nologo','/out:'+exe,path.join(__dirname,'../native/CaptureSchedule.cs'),path.join(__dirname,'helpers/ChoiceFailureReplay.cs')],{windowsHide:true});
  const result=spawnSync(exe,[],{encoding:'utf8',timeout:10000,windowsHide:true});
  assert.equal(result.status,0,result.stdout+result.stderr);
 });

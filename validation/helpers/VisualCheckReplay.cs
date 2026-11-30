@@ -261,32 +261,40 @@ class VisualCheckReplay {
   foreach(var message in json.Deserialize<Dictionary<string,object>[]>(System.IO.File.ReadAllText(file)))
    command.Invoke(null,new object[]{message});
  }
+ public static Func<IntPtr,bool> PixelChoice;
  static int IdleChoices(Form form,string tape,bool pixels){
   choices=true;form.Refresh();
   var observe=typeof(GalWindowBridge).GetMethod("ObserveWindow",flags);
   var scene=(GameSceneProbe)typeof(GalWindowBridge).GetField("Scene",flags).GetValue(null);
-  ReplayCommands(tape+".open");
-  // Hosted runners may have no Japanese recognizer. Exercise the capture
-  // gate with the white choice panel drawn in the same client window.
-  bool ocr=Windows.Media.Ocr.OcrEngine.IsLanguageSupported(new Windows.Globalization.Language("ja"));
-  if(!ocr&&!pixels){Console.WriteLine("IDLE Japanese OCR unavailable");return 77;}
   if(pixels){
-   var schedule=CaptureSchedule.For(form.Handle);
-   Func<bool> read=delegate{
+   IntPtr window=form.Handle;
+   var schedule=CaptureSchedule.For(window);
+   Func<IntPtr,bool> read=delegate(IntPtr target){
     using(var image=new Bitmap(800,480)){
-     return GameCapture.BltOnly(form.Handle,image)&&image.GetPixel(50,90).ToArgb()==Color.White.ToArgb();
+     return GameCapture.BltOnly(target,image)&&image.GetPixel(50,90).ToArgb()==Color.White.ToArgb();
     }
    };
-   bool initial=schedule.Run(CaptureSchedule.Use.Choices,read);
+   int pixelResult=0;
+   PixelChoice=delegate(IntPtr target){
+    bool ok=read(target);
+    Interlocked.Exchange(ref pixelResult,ok?1:-1);
+    return ok;
+   };
+   ReplayCommands(tape+".open");
+   Until(()=>Volatile.Read(ref pixelResult)!=0,10000);
+   bool initial=pixelResult==1;
    int before=shots;
-   schedule.Run(CaptureSchedule.Use.Verify,read);
+   schedule.Run(CaptureSchedule.Use.Verify,()=>read(window));
    ObserveFor(form,scene,observe,2000);
    int extra=shots-before;
    ReplayCommands(tape+".close");Send("visualPage","settled",true);
-   bool resumed=schedule.Run(CaptureSchedule.Use.Verify,read);
+   bool resumed=schedule.Run(CaptureSchedule.Use.Verify,()=>read(window));
    Console.WriteLine("IDLE pixel replay initial="+initial+" initialShots="+before+" stationaryShots="+extra+" resumed="+resumed);
    return initial&&before==1&&extra==0&&resumed?0:1;
   }
+  bool ocr=Windows.Media.Ocr.OcrEngine.IsLanguageSupported(new Windows.Globalization.Language("ja"));
+  if(!ocr){Console.WriteLine("IDLE Japanese OCR unavailable");return 77;}
+  ReplayCommands(tape+".open");
   Until(()=>gotChoices,10000);
   int located=shots;
   // A dialogue check already queued when the panel opened must not inspect its buttons.
