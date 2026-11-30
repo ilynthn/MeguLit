@@ -1,0 +1,13 @@
+//■１日目（日曜日）
+ClearMessage();
+if (GetGlobalFlag(GADVMode)) { OutputLine("<color=#f5e6d3>圭一の母</color>", NULL, "Keiichi's mom", NULL, Line_ContinueAfterTyping); }
+OutputLine(NULL, "「圭一〜、起きてる〜？！", NULL, "\"Keiichi~, are you awake~!?", GetGlobalFlag(GLinemodeSp));
+ClearMessage();
+OutputLine(NULL, "　……あれ。", NULL, "...Huh?", Line_Normal);
+DisableWindow();
+if (GetGlobalFlag(GLanguage) == 1) {
+ Item[0] = "Enable opening"; Item[1] = "Disable opening";
+} else {
+ Item[0] = "動画再生を有効化"; Item[1] = "動画再生を無効化";
+}
+Select(2, Item);

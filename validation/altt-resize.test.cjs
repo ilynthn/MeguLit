@@ -1,4 +1,5 @@
 'use strict';
+const {openAppPage} = require('./helpers/edge-page-ready.cjs');
 /* 2026-11-15 (user video, "alt+t面板尺寸调整问题非常大"): resizing the Alt+T panel by an edge left blank areas, cut the
    footer off, flashed and made the panel jump. The window region was rebuilt from the panel on every frame of the
    resize (the bridge cannot keep up, so the visible part lagged the panel), and the frosted-glass picture only covered
@@ -35,9 +36,7 @@ const STATE=`(()=>{const d=document.querySelector('.megulit-cn-dialog[open]'),q=
 test('Alt+T edge resize: whole-layer region and glass during the drag, footer pinned, min size, size and position kept',{skip:!hasEdge&&'Edge not installed',timeout:180000},async()=>{
  const temp=fs.mkdtempSync(path.join(process.env.MEGULIT_WORK||os.tmpdir(),'megulit-altt-resize-'));let server,cdp;
  try{server=await serve();cdp=await startEdge(path.join(temp,'edge'));
-  await cdp.send('Page.navigate',{url:`http://127.0.0.1:${server.address().port}/reader/index.html`});
-  let ready=false;for(let i=0;i<120&&!ready;i++){await sleep(250);ready=await cdp.evaluate('!!window.__MEGULIT_READER_READY__').catch(()=>false);}
-  assert.ok(ready,'reader page loaded');
+  await openAppPage(cdp, 'reader', `http://127.0.0.1:${server.address().port}/reader/index.html`);
   /* translation layer with a glass menu surface: the bridge's glass read follows the reported boxes */
   await cdp.evaluate(`(()=>{window.__megulitMode.set('translation');document.body.classList.add('megulit-gal-bound');document.documentElement.dataset.megulitMenuSurface='glass';return 1})()`);
   const mouse=(type,x,y)=>cdp.send('Input.dispatchMouseEvent',{type,x,y,button:'left',buttons:type==='mouseReleased'?0:1,clickCount:1,pointerType:'mouse'});
