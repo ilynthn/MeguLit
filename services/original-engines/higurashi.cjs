@@ -74,8 +74,11 @@ function parseCompiled(buf) {
   for (let i = 0; i < ordered.length; i++) {
     const offset = start + ordered[i];
     const limit = start + (ordered[i + 1] ?? dataSize);
-    // BurikoCommands.Operation (2), BurikoOperations.OutputLine (16).
-    if (offset + 4 > limit || buf.readUInt32LE(offset) !== 0x00100002) continue;
+    // Ch.1–3 use 16 and the later engine uses 17. The overlapping commands
+    // in the other layout do not have the four leading bilingual arguments.
+    if (offset + 4 > limit || buf.readUInt16LE(offset) !== 2) continue;
+    const opcode = buf.readUInt16LE(offset + 2);
+    if (opcode !== 16 && opcode !== 17) continue;
     cursor.offset = offset + 4;
     try {
       readLiteral(buf, cursor, limit, true);

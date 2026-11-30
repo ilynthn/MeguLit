@@ -13,23 +13,21 @@ const {plan} = require('../tools/megulit-adapter/plan.cjs');
 const {suggest} = require('../tools/megulit-adapter/craft.cjs');
 const {profileFor} = require('../core/profiles/index.cjs');
 
-function outputLine(ja, zh) {
-  function stringBytes(text) {
-    const bytes = Buffer.from(text);
-    const length = [];
-    let rest = bytes.length;
-    while (rest >= 128) {
-      length.push((rest & 127) | 128);
-      rest >>>= 7;
-    }
-    length.push(rest);
-    return Buffer.concat([Buffer.from(length), bytes]);
+function stringBytes(text) {
+  const bytes = Buffer.from(text);
+  const length = [];
+  let rest = bytes.length;
+  while (rest >= 128) {
+    length.push((rest & 127) | 128);
+    rest >>>= 7;
   }
-  const str = text => Buffer.concat([Buffer.from([3, 0]), stringBytes(text)]);
-  const operation = Buffer.concat([
-    Buffer.from([2, 0, 16, 0, 1, 0]), str(ja),
-    Buffer.from([1, 0]), str(zh), Buffer.from([2, 0, 0, 0, 0, 0]),
-  ]);
+  length.push(rest);
+  return Buffer.concat([Buffer.from(length), bytes]);
+}
+const literal = text => Buffer.concat([Buffer.from([3, 0]), stringBytes(text)]);
+const mode = Buffer.from([2, 0, 0, 0, 0, 0]);
+
+function mgsc(operation) {
   const header = Buffer.alloc(20);
   header.write('MGSC');
   header.writeInt32LE(1, 4);
@@ -38,6 +36,20 @@ function outputLine(ja, zh) {
   header.writeInt32LE(operation.length, 16);
   return Buffer.concat([header, stringBytes('main'), Buffer.alloc(8), operation]);
 }
+function outputLine(ja, zh, opcode = 16) {
+  const command = Buffer.from([2, 0, opcode, 0, 1, 0]);
+  return mgsc(Buffer.concat([command, literal(ja), Buffer.from([1, 0]), literal(zh), mode]));
+}
+
+test('newer Higurashi MGSC uses the same bilingual arguments with opcode 17', () => {
+  const engine = scenes.ENGINES.higurashi;
+  const late = engine.parse(outputLine('新しい章の台詞です', '新章节的台词', 17));
+  assert.deepEqual(late.lines, ['新しい章の台詞です']);
+  assert.deepEqual(late.zh, ['新章节的台词']);
+  // The older opcode 17 is OutputLineAll, whose third argument is the integer mode.
+  const oneLanguage = mgsc(Buffer.concat([Buffer.from([2, 0, 17, 0, 1, 0]), literal('片方の台詞です'), mode]));
+  assert.deepEqual(engine.parse(oneLanguage).lines, []);
+});
 
 test('Higurashi reads installed bilingual MGSC before mod and stock text, without duplicate scenes', t => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'higurashi-compiled-'));
