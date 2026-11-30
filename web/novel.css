@@ -1610,6 +1610,9 @@ body.nv-reading-body {
   --nr-pressed: #e6d5c4;
   --nr-accent-ui: #844831;
   --nr-focus: #996747;
+  --nr-control-right: clamp(14px, 2.7vw, 40px);
+  --nr-control-vertical: clamp(14px, 3vh, 32px);
+  --nr-control-size: 46px;
   position: absolute;
   inset: 0;
   color: var(--nr-ink-ui);
@@ -1632,16 +1635,21 @@ body.nv-reading-body {
   justify-items: end;
   gap: 10px;
   position: absolute;
-  right: clamp(14px, 2.7vw, 40px);
-  bottom: clamp(14px, 3vh, 32px);
+  right: var(--nr-control-right);
+  bottom: var(--nr-control-vertical);
   max-width: calc(100% - 32px);
-  max-height: calc(100% - 28px);
+  max-height: calc(100% - 2 * var(--nr-control-vertical) - var(--nr-control-size) - 10px);
 }
-.nr-menu-actions { display: flex; gap: 8px; }
+.nr-exit-trigger {
+  position: absolute;
+  top: var(--nr-control-vertical);
+  right: var(--nr-control-right);
+  z-index: 1;
+}
 .nr-menu-trigger, .nr-exit-trigger, .nr-menu-list, .nr-reader-ui .nr-panel { pointer-events: auto; }
 .nr-reader-ui :is(.nr-menu-trigger, .nr-exit-trigger) {
   display: grid; place-items: center;
-  width: 46px; height: 46px; padding: 0; border: 0; border-radius: 50%;
+  width: var(--nr-control-size); height: var(--nr-control-size); padding: 0; border: 0; border-radius: 50%;
   background: var(--nr-surface);
   color: var(--nr-accent-ui);
   box-shadow: 0 4px 16px #170d142b;

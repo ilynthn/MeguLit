@@ -532,6 +532,12 @@ test('PDF 封面、漫画整句点读、跨列分词及连续翻页', {skip:!edg
       fs.writeFileSync(process.env.MEGULIT_PDF_FULLSCREEN_SCREENSHOT,Buffer.from(shot.data,'base64'));
     }
     assert.deepEqual(await viewportGaps(1),[0,0,0,0],'fullscreen horizontal pages reach the top and bottom');
+    assert(await browser.evaluate(`(() => {
+      const exit = document.querySelector('.nr-exit-trigger').getBoundingClientRect();
+      const menu = document.querySelector('.nr-menu-trigger').getBoundingClientRect();
+      return exit.right === menu.right && exit.bottom < menu.top &&
+        Math.abs(exit.top - (innerHeight - menu.bottom)) < 1;
+    })()`),'fullscreen exit and menu share a vertical axis on opposite corners');
     assert.equal(await browser.evaluate('document.querySelector(".nv-pdf-stage").scrollLeft'),0,
       'entering fullscreen keeps the start of the strip visible');
     await setting('mode','flow-rtl');

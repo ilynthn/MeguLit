@@ -191,10 +191,12 @@ test('文库点读、选句、Escape 和三种翻页模式', { skip: !edgeInstal
     menu.click();
     const a = exit.getBoundingClientRect();
     const b = menu.getBoundingClientRect();
-    const result = [a.top === b.top, a.width === a.height && a.width === b.width, a.right < b.left];
+    const frame = exit.closest('.nr-reader-ui').getBoundingClientRect();
+    const result = [a.right === b.right, a.width === a.height && a.width === b.width,
+      a.bottom < b.top && Math.abs((a.top - frame.top) - (frame.bottom - b.bottom)) < 1];
     exit.click();
     return result.concat(hasReader());
-  })()`), [true,true,true,false], '圆形退出按钮与菜单对齐，打开菜单时也能直接退出');
+  })()`), [true,true,true,false], '退出按钮放在右上角，与右下角菜单纵向对齐，打开菜单时也能直接退出');
   await browser.evaluate(`(async()=>{
     const actions = window.fullscreenActions = [];
     const windowAction = async action => actions.push(action);

@@ -122,15 +122,13 @@ export function readerMenu(labels, w, esc, content) {
     `<button type="button" class="nr-menu-row" data-reader-action="${action}"><span${action === 'toc' ? ' data-reader-progress' : ''}>${esc(name)}</span>${readerIcon(icon)}</button>`;
   const tool = (action, name) =>
     `<button type="button" class="nr-menu-tool" data-reader-action="${action}" title="${esc(name)}" aria-label="${esc(name)}">${readerIcon(action)}</button>`;
-  return `<div class="nr-menu">
+  return `${readerExitButton(labels.end, esc)}
+  <div class="nr-menu">
     <nav class="nr-menu-list" data-reader-menu hidden aria-label="${esc(labels.menu)}">
       ${content ?? `${row('toc', w.toc)}${row('search', labels.search)}${row('type', labels.themes)}${row('notes', labels.notes)}
       <div class="nr-menu-trio">${tool('full', labels.full)}${tool('language', labels.dualLang)}${tool('marks', w.marks)}</div>`}
     </nav>
-    <div class="nr-menu-actions">
-      ${readerExitButton(labels.end, esc)}
-      <button type="button" class="nr-menu-trigger" data-reader-action="menu" aria-expanded="false" aria-label="${esc(labels.menu)}" title="${esc(labels.menu)}">${readerIcon('menu')}</button>
-    </div>
+    <button type="button" class="nr-menu-trigger" data-reader-action="menu" aria-expanded="false" aria-label="${esc(labels.menu)}" title="${esc(labels.menu)}">${readerIcon('menu')}</button>
   </div>`;
 }
 
