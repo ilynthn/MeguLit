@@ -128,4 +128,32 @@ const engine={
  sources:dir=>containers(dir).map(c=>c.file||path.join(c.root,'data','scenario')),
  parse,test:n=>/\.ks$/i.test(n),
 };
-module.exports={engine,parse,asarList,zipList,zipRead,containers,isTyrano,isTyranoAsar,scenes,legacyExeBundles};
+const bridge=require('./rust-reader.cjs');
+const LANG=/(?:^|\/)data\/others\/lang\/([^/]+\.json)$/i;
+function semanticSources(dir,root){
+ const files=[bridge.executable(root)];
+ for(const c of containers(dir)){
+  if(c.file)files.push(c.file);
+  else files.push(...walk(path.join(c.root,'data','scenario'),4),...kit.files(path.join(c.root,'data','others','lang'),{name:/\.json$/i}));
+ }
+ return files;
+}
+function semanticScenes(dir,root){
+ if(!isTyrano(dir))return [];
+ const inputs=scenes(dir),maps=new Map();
+ for(const c of containers(dir)){
+  if(c.kind==='loose'){
+   for(const f of kit.files(path.join(c.root,'data','others','lang'),{name:/\.json$/i})){
+    const name='@lang/'+path.basename(f);maps.set(name,{name,read:()=>fs.readFileSync(f)});
+   }
+  }else{
+   for(const e of archiveList(c)||[]){
+    const m=LANG.exec(e.name.replaceAll('\\','/'));if(!m||e.encrypted)continue;
+    const name='@lang/'+m[1];
+    if(!maps.has(name))maps.set(name,{name,read:c.kind==='asar'?()=>readAt(c.file,e.offset,e.size):()=>zipRead(c.file,e)});
+   }
+  }
+ }
+ return bridge.framed(root,'tyrano',[...maps.values(),...inputs]);
+}
+module.exports={semanticSources,semanticScenes,engine,parse,asarList,zipList,zipRead,containers,isTyrano,isTyranoAsar,scenes,legacyExeBundles};

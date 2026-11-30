@@ -1,0 +1,285 @@
+{
+  "macro.ks": {
+    "sha256": "92f7f7b6f3dbeb6c9bd8c6e51cb936cab75cd0249e40eae797028c5c760a960f",
+    "rows": [
+      [
+        2,
+        ";改ページ"
+      ],
+      [
+        3,
+        "[macro name=\"pcm\"]"
+      ],
+      [
+        4,
+        "[p][cm]"
+      ],
+      [
+        5,
+        "#"
+      ],
+      [
+        17,
+        "[endmacro]"
+      ],
+      [
+        54,
+        "[macro name=\"sel\"]"
+      ],
+      [
+        55,
+        "[glink text=%text size=\"25\" graphic=\"選択肢.png\" enterimg=\"選択肢2.png\" face=\"ロゴたいぷゴシックCondense\" target=%tar font_color=\"0xebebeb\" name=\"sen\"  height=\"32\" width=\"414\"]"
+      ],
+      [
+        56,
+        "[glink text=%text2 size=\"25\" graphic=\"選択肢.png\" enterimg=\"選択肢2.png\" face=\"ロゴたいぷゴシックCondense\" target=%tar2 font_color=\"0xebebeb\" name=\"sen\"  height=\"32\" width=\"414\"]"
+      ],
+      [
+        57,
+        "[endmacro]"
+      ],
+      [
+        60,
+        "[chara_new name=\"syuzinkou\" jname=\"泉\" storage=\"empty.png\" color=\"0xf567e9\"]"
+      ],
+      [
+        61,
+        "[chara_new name=\"tentyou\" jname=\"店長\" storage=\"empty.png\" color=\"0xe4eced\"]"
+      ],
+      [
+        118,
+        "[macro name=\"syuzinkou\"]"
+      ],
+      [
+        119,
+        "[ptext name=\"chara_name_area\" layer=\"message0\" size=32 bold=\"bold\" x=240 y=470 edge=\"0x1f1f1f\" overwrite=\"true\" face=\"ロゴたいぷゴシックCondense\"]"
+      ],
+      [
+        120,
+        "[chara_config ptext=\"chara_name_area\"]"
+      ],
+      [
+        121,
+        "#syuzinkou"
+      ],
+      [
+        122,
+        "[endmacro]"
+      ],
+      [
+        125,
+        "[macro name=\"tentyou\"]"
+      ],
+      [
+        126,
+        "[ptext name=\"chara_name_area\" layer=\"message0\" size=32 bold=\"bold\" x=230 y=470 edge=\"0x1f1f1f\" overwrite=\"true\" face=\"ロゴたいぷゴシックCondense\"]"
+      ],
+      [
+        127,
+        "[chara_config ptext=\"chara_name_area\"]"
+      ],
+      [
+        128,
+        "#tentyou"
+      ],
+      [
+        129,
+        "[endmacro]"
+      ]
+    ]
+  },
+  "naka_main.ks": {
+    "sha256": "9e889f0a94aad391cc9b5a0507cfdea1a180e27257ddad4ca115a08e8a844f66",
+    "rows": [
+      [
+        14,
+        "[voconfig sebuf=2 name=\"tentyou\" vostorage=\"ten/ten_n_{number}.ogg\" number=1]"
+      ],
+      [
+        17,
+        "[voconfig sebuf=2 name=\"kurata\" vostorage=\"other/kura_n_{number}.ogg\" number=1]"
+      ],
+      [
+        22,
+        "[vostart]"
+      ],
+      [
+        26,
+        "[chara_new name=\"kurata\" jname=\"倉田\" storage=\"empty.png\" color=\"0xe4eced\"]"
+      ],
+      [
+        27,
+        "[macro name=\"kurata\"]"
+      ],
+      [
+        28,
+        "[ptext name=\"chara_name_area\" layer=\"message0\" size=32 bold=\"bold\" x=230 y=470 edge=\"0x1f1f1f\" overwrite=\"true\" face=\"ロゴたいぷゴシックCondense\"]"
+      ],
+      [
+        29,
+        "[chara_config ptext=\"chara_name_area\"]"
+      ],
+      [
+        30,
+        "#kurata"
+      ],
+      [
+        31,
+        "[endmacro]"
+      ],
+      [
+        35,
+        ";本編開始"
+      ],
+      [
+        50,
+        "*1"
+      ],
+      [
+        51,
+        "[cm]"
+      ],
+      [
+        52,
+        "@syuzinkou"
+      ],
+      [
+        53,
+        "「……中原さんが気になるけれど」[pcm]"
+      ],
+      [
+        54,
+        ""
+      ],
+      [
+        55,
+        "*1_2"
+      ],
+      [
+        56,
+        "[cm]ぱっと頭に思い浮かんだ人物はまさかの中原さん……。[pcm]"
+      ],
+      [
+        162,
+        "@tentyou"
+      ],
+      [
+        163,
+        "「泉君、候補者探しに進展はあったかな？」[pcm]"
+      ],
+      [
+        1104,
+        "#"
+      ],
+      [
+        1105,
+        "*naka_sel1"
+      ],
+      [
+        1106,
+        "[sel text=\"断る\" text2=\"悩む\" tar=\"kotowaru\" tar2=\"nayamu\"]"
+      ],
+      [
+        1107,
+        "[glink_show margin=\"30\" wait=\"true\" time=\"500\" dy=\"-100\"]"
+      ],
+      [
+        1108,
+        "[s]"
+      ],
+      [
+        2044,
+        "*339"
+      ],
+      [
+        2045,
+        "[cm]"
+      ],
+      [
+        2046,
+        "@kurata"
+      ],
+      [
+        2047,
+        "「いやぁ、待たせてすまないね」[pcm]"
+      ],
+      [
+        2585,
+        "*432"
+      ],
+      [
+        2586,
+        "[cm]"
+      ],
+      [
+        2587,
+        "@nakahara"
+      ],
+      [
+        2588,
+        "「見事に餌に食いついた。[r]"
+      ],
+      [
+        2589,
+        "中に入れば[ruby str=\"容易\" text=\"たやす\"]いものだ」[pcm]"
+      ]
+    ]
+  },
+  "after_macro.ks": {
+    "sha256": "91354a5ad69837df40b4f59f711e940c8f3a18eb149111f5617d39a37ae9360e",
+    "rows": [
+      [
+        83,
+        "[macro name=\"ryu\"]"
+      ],
+      [
+        84,
+        "[font color=\"0x6a82e6\" size=\"32\" edge=\"0x1f1f1f\" face=\"ロゴたいぷゴシックCondense\" bold=\"bold\"]"
+      ],
+      [
+        85,
+        "[nowait]"
+      ],
+      [
+        86,
+        "芥川[r]"
+      ],
+      [
+        87,
+        "[pushlog text=\"& tf.space\" join=\"true\"]"
+      ],
+      [
+        88,
+        "@pushlog text=\" 》\" join=\"true\""
+      ],
+      [
+        89,
+        "[pushlog text=\"& tf.space\" join=\"true\"]"
+      ],
+      [
+        90,
+        "[resetfont][endnowait]"
+      ],
+      [
+        91,
+        "[font color=\"0x6a82e6\"]"
+      ],
+      [
+        92,
+        "[endmacro]"
+      ]
+    ]
+  },
+  "aku_after.ks": {
+    "rows": [
+      [
+        14,
+        "@ryu"
+      ],
+      [
+        15,
+        "「ふぅ……」[lrr]"
+      ]
+    ]
+  }
+}
