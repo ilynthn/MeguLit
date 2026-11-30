@@ -107,7 +107,7 @@ test('CMVS keeps an asset-shaped message body and falls back on an unknown call 
   assert.deepEqual(mismatched.lines, [ja[0]]);
 });
 
-test('CMVS keeps all options when their function jumps over dialogue commands', t => {
+test('CMVS keeps all options when their function jumps over dialogue commands', async t => {
   const options = ['ひとつめの選択肢。', 'ふたつめの選択肢。', 'みっつめの選択肢。'];
   for (const op of [0x0400, 0x0405, 0x0407]) {
     const {root, game, exe, id} = makeGame(t);
@@ -134,6 +134,24 @@ test('CMVS keeps all options when their function jumps over dialogue commands', 
     assert.equal(original.scanRunning(root, id, exe).status, 'native-japanese');
     assert.deepEqual(original.scriptPairs(root, exe).ja, [...options, ja[1]]);
     assert.equal(cmvs.parse(bytes).records.at(-1).speaker, ja[0]);
+
+    // Replay the legacy text-option layout through the same binding used on attach.
+    const {bind} = require('../services/script-model.cjs');
+    const {profileFor} = require('../core/profiles/index.cjs');
+    const {HookNative} = require('../core/hook-native.cjs');
+    const {executable} = require('../services/original-engines/rust-reader.cjs');
+    const native = path.join(root, 'native');
+    fs.mkdirSync(native, {recursive:true});
+    fs.copyFileSync(executable(path.resolve(__dirname, '..')), executable(root));
+    const hook = new HookNative({native, hook:game, logs:root}, () => {}, () => {});
+    clearInterval(hook.timer);
+    hook.trace = () => {};
+    await bind(hook, root, exe, profileFor({engine:'cmvs', exe}));
+    hook.choice = {options:() => options};
+    let located;
+    hook.locateChoices = texts => { located = texts; };
+    hook.requestChoices(0);
+    assert.deepEqual(located, options);
   }
 });
 

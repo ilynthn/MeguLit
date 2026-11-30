@@ -70,6 +70,7 @@ const LOG:u8=2;
 const WAIT:u8=4;
 const BUTTON:u8=8;
 const SELECT:u8=16;
+const TEXT_OPTION:u8=32;
 
 fn walk(code:&[u8], labels:&[usize], entry:usize, cvns:bool) -> Option<Flow> {
     let mut flow=Flow::default();
@@ -100,6 +101,10 @@ fn walk(code:&[u8], labels:&[usize], entry:usize, cvns:bool) -> Option<Flow> {
                 (true,0x2112|0x2117)|(false,0x2152)=>DRAW,
                 (true,0x212c)|(false,0x2136)=>LOG,
                 (_,0x2153|0x2158)=>WAIT,
+                // Message helpers can also send scratch strings to 0x2154. A legacy
+                // option forwards the caller's frame string and its button index.
+                (false,0x2154) if matches!(args.as_slice(), [label,index] if
+                    label.kind==0x201 && flow.frames.contains_key(&label.at) && index.kind==0x200)=>TEXT_OPTION,
                 (false,0x2212)=>BUTTON, (false,0x2217)=>SELECT, _=>0,
             };
             if effect!=0 {flow.effects.insert(at,effect);}
@@ -133,7 +138,7 @@ fn walk(code:&[u8], labels:&[usize], entry:usize, cvns:bool) -> Option<Flow> {
 }
 
 #[derive(Default,Clone)]
-struct Routine { argc:usize, message:bool, buttons:bool, cases:BTreeMap<u32,usize> }
+struct Routine { argc:usize, message:bool, buttons:bool, text_options:bool, cases:BTreeMap<u32,usize> }
 
 impl Flow {
     fn routine(&self, code:&[u8], entry:usize, cvns:bool, fuel:&mut usize) -> Option<Routine> {
@@ -154,6 +159,7 @@ impl Flow {
                         (result.argc==5 && flags&LOG!=0) || (flags&DRAW!=0 && flags&(LOG|WAIT)!=0)
                     };
                     result.buttons |= flags&(BUTTON|SELECT)==BUTTON|SELECT;
+                    result.text_options |= flags&TEXT_OPTION!=0;
                 }
                 0x413|0x414=>return Some(Routine::default()),
                 op=>{
@@ -210,6 +216,9 @@ pub fn classify(script:&[u8]) -> Option<Analysis> {
         }
         let info=&routines[&target];
         if info.argc!=a.len() {continue;}
+        // Text-option helpers use the same signature as messages. The old reader
+        // preserves their observed labels when no authored group can be recovered.
+        if strings_first && info.text_options {result.incomplete=true;}
         if strings_first && info.message {
             if a[..3].iter().any(|v|v.value.is_none()) {result.incomplete=true;continue;}
             result.messages.insert(base+a[0].at,Message{voice:base+a[1].at,speaker:base+a[2].at,
@@ -228,4 +237,23 @@ pub fn classify(script:&[u8]) -> Option<Analysis> {
         }
     }
     Some(result)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn cmvs_text_option_evidence_belongs_to_the_called_helper() {
+        // Entry 0 jumps past the text-option routine at 6 to the dialogue at 36.
+        let words: [u16; 22] = [0x400, 36, 0, 0x201, 0x122, 32, 0, 0x20f, 0x430,
+            0x200, 0x100, 0, 0, 0x20f, 0x430, 0x2154, 0x411, 28, 0x2152, 0x2153, 0x411, 28];
+        let code: Vec<u8> = words.iter().flat_map(|word| word.to_le_bytes()).collect();
+        let flow = walk(&code, &[0, 6], 0, false).unwrap();
+        let mut fuel = 100;
+        let dialogue = flow.routine(&code, 0, false, &mut fuel).unwrap();
+        assert!(dialogue.message && !dialogue.text_options);
+        let menu = flow.routine(&code, 6, false, &mut fuel).unwrap();
+        assert!(menu.text_options && !menu.message);
+    }
 }
