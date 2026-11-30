@@ -135,6 +135,7 @@ test('each Higurashi chapter resolves its own Seed from its Steam app ID', () =>
     ['668350', 'higurashi-hou-ch6-tsumihoroboshi'],
     ['1034940', 'higurashi-hou-ch7-minagoroshi'],
     ['1243670', 'higurashi-hou-ch8-matsuribayashi'],
+    ['2491040', 'higurashi-hou-plus'],
   ];
   for (const [steamAppId, slug] of chapters) {
     const profile = profileFor({engine: 'unity', steamAppId});
