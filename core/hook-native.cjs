@@ -145,7 +145,7 @@ class HookNative{
   this.target=Number.isSafeInteger(pid)&&pid>0&&/^\d{1,19}$/.test(hwnd)?{pid,hwnd,name:String(state.processName||''),started:String(state.gameStarted||'')}:null;
   if(previous?.pid!==this.target?.pid||previous?.started!==this.target?.started){
    this.resetSourceSession();this.finishStreamProbe('');
-   if(this.state.hookPermissionNotice){
+   if(this.state.hookGaveUp||this.state.hookPermissionNotice){
     this.gaveUp=null;this.retryAt=0;this.attempt=0;
     this.notify({hookPermissionNotice:null,hookGaveUp:false,hookReselectState:''});
    }

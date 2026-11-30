@@ -112,7 +112,7 @@ class Runtime {
  readerStatusRaw(){const native=this.reader?.gal,alive=native?.process?.exitCode===null,hotkey=native?.state?.hotkey;/* game: a game is attached right now (silent hot updates wait until it closes, update-notice.js) */const pid=this.reader?.gamePid;let game=false;if(pid){try{process.kill(pid,0);game=true;}catch(e){game=e?.code==='EPERM';}}
   const hookPermissionNotice=native?.hooks?.state?.hookPermissionNotice,gameId=this.reader?.gameId;
   const hookPermission=game&&gameId&&hookPermissionNotice?{gameId,notice:hookPermissionNotice}:null;
-  return {ready:!!this.readerReady&&alive&&hotkey===true,hotkey,game,hookPermission,error:this.readerError||(this.readerReady&&alive&&hotkey===false?'READER_HOTKEY_IN_USE':''),phase:this.readerPhase||'not-started'};}
+  return {ready:!!this.readerReady&&alive&&hotkey===true,hotkey,game,hookPermission,permissionInReader:!!hookPermission&&this.readerReady===true&&alive&&native?.state?.bound===true&&native.state.coverEnabled!==false,error:this.readerError||(this.readerReady&&alive&&hotkey===false?'READER_HOTKEY_IN_USE':''),phase:this.readerPhase||'not-started'};}
  async call(request){
   if(this.stopped)throw Error('RUNTIME_STOPPED');const config=this.config();
   if(this.libraryOnly()&&['reader_attach','reader_message','reader_invoke'].includes(request.action))return {libraryOnly:true,attached:false,replies:[]};

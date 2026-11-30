@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+import {installPermissionCard} from './permission-card.js';
 import {modules} from './module-list.js';
 import {persisted,stateKey,withOldNames} from './storage-names.js';
 import {hostRegionMessage,installHostRegions} from './host-regions.js';
@@ -90,7 +91,7 @@ try{
  }
  // Record actual opened cards separately from the original lookup implementation.
  const viewed=new WeakSet();new MutationObserver(()=>{for(const card of document.querySelectorAll('.megulit-selection-card')){if(viewed.has(card))continue;const surface=card.querySelector('.megulit-word-heading strong')?.textContent?.trim();if(surface){viewed.add(card);api('reader_message',{message:{type:'lookupViewed',surface,...window.__megulitChinese?.cardinalPair?.takeLookup(surface),operationId:crypto.randomUUID()}}).catch(()=>{});}}}).observe(document.body,{childList:true,subtree:true});
- await import('./word-status.js');installLearningNotice(window.__megulitChinese);loaded=true;for(const message of queued.splice(0))event(message);
+ await import('./word-status.js');installLearningNotice(window.__megulitChinese);installPermissionCard(window.__megulitChinese,api);loaded=true;for(const message of queued.splice(0))event(message);
  installHostRegions(message=>api('reader_message',{message}).catch(error=>{status.textContent=String(error);}));
  installGameUiScan(window.__megulitChinese);
  deliver(await api('reader_message',{message:{type:'loadGalPreferences'}}));window.__MEGULIT_READER_READY__=true;document.documentElement?.classList?.add?.('megulit-ready');await health('ready');

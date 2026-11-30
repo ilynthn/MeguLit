@@ -19,6 +19,15 @@ body.megulit-gal-bound #reader-base{pointer-events:auto;transition:opacity .14s 
 /* E213.2: #reader-host is click-through, so its dialogue text must opt back in or lookups and selection never start. */
 body.megulit-gal-bound:not(.megulit-dialog-hidden):not(.megulit-box-dragging) #reader-host .sentence-text{pointer-events:auto}
 body.megulit-dialog-hidden #reader-base{opacity:0!important;pointer-events:none}
+.megulit-hook-permission-notice{position:fixed;z-index:2147481500;transform:translateX(-50%);width:max-content;box-sizing:border-box;padding:12px 38px 12px 16px;border:1px solid #ffffff38;border-radius:16px;background:#211c23f5;color:#fff5f2;font:13px/1.5 "Segoe UI","Microsoft YaHei UI","Yu Gothic UI",sans-serif;text-shadow:none;pointer-events:none}
+.megulit-hook-permission-notice p{margin:0;font-weight:600}
+.megulit-hook-permission-notice .permission-actions:not([hidden]){display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;margin-top:8px}
+.megulit-hook-permission-notice :is(button,label){pointer-events:auto;cursor:pointer}
+.megulit-hook-permission-notice button{border:0;border-radius:16px;padding:5px 12px;color:#fff;background:var(--theme-primary,#ad1539);font:inherit}
+.megulit-hook-permission-notice [data-elevation-close]{position:absolute;top:5px;right:5px;width:28px;height:28px;padding:0;background:transparent;color:inherit;font-size:18px}
+.megulit-hook-permission-notice label{display:inline-flex;align-items:center;gap:5px;font-size:12px}
+.megulit-hook-permission-notice input{accent-color:var(--theme-primary,#ad1539)}
+.megulit-hook-permission-notice .elevation-note:not([hidden]){display:block;margin-top:6px}
 /* The game's own LOG is open (E215.2): no MeguLit text over it. */
 body.megulit-line-unreadable #reader-host,body.megulit-line-unreadable .megulit-island-page,body.megulit-line-unreadable .megulit-island-pair,body.megulit-line-unreadable .megulit-wait-marker,body.megulit-native-log #reader-host,body.megulit-native-log .megulit-island-page,body.megulit-native-log .megulit-island-pair,body.megulit-native-log .megulit-selection-card,body.megulit-native-log .megulit-wait-marker{visibility:hidden!important;pointer-events:none!important}
 @media(prefers-reduced-motion:reduce){body.megulit-gal-bound #reader-base{transition:none}}

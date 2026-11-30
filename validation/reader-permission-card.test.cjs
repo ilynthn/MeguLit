@@ -5,6 +5,7 @@ const fs=require('node:fs'),path=require('node:path');
 const {launch,findBrowser}=require('../services/cardinal/cdp.cjs');
 const {startWeb}=require('./library-views-perf.cjs');
 const {HookNative}=require('../core/hook-native.cjs');
+const {Reader}=require('../services/reader.cjs');
 
 test('Win32 5 before the first line leaves a clickable capsule and a dismissible permission card over the game',{skip:!findBrowser()},async t=>{
  const web=await startWeb({call(){}});t.after(()=>new Promise(resolve=>web.close(resolve)));
@@ -38,8 +39,6 @@ test('Win32 5 before the first line leaves a clickable capsule and a dismissible
  const replay=events.find(m=>m.hookPermissionNotice);
  await page.evaluate(m=>window.receive(m),replay);
  await page.waitForFunction(()=>window.__megulitCapsule?.state().visible);
- const screenshot=process.env.MEGULIT_PERMISSION_CARD_SHOT;
- if(screenshot)fs.writeFileSync(path.resolve(screenshot),Buffer.from((await page.c.send('Page.captureScreenshot',{format:'png'})).data,'base64'));
  assert.ok(await page.evaluate(()=>!!document.querySelector('.megulit-hook-permission-notice [data-elevation-go]')),'in-game permission card offers administrator restart');
  await page.waitForFunction(()=>{
   const card=document.querySelector('.megulit-hook-permission-notice');
@@ -49,6 +48,8 @@ test('Win32 5 before the first line leaves a clickable capsule and a dismissible
   return Math.abs(r.left+r.width/2-area.left-area.width/2)<2&&r.top>=area.top&&r.bottom<area.top+area.height/2&&
     covered(card.querySelector('p'),true)&&!covered(card.querySelector('p'),false)&&covered(card.querySelector('button[data-elevation-go]'),false)&&covered(document.querySelector('.mg-cap-hit'),false);
  });
+ const screenshot=process.env.MEGULIT_PERMISSION_CARD_SHOT;
+ if(screenshot)fs.writeFileSync(path.resolve(screenshot),Buffer.from((await page.c.send('Page.captureScreenshot',{format:'png'})).data,'base64'));
  assert.deepEqual(await page.evaluate(()=>[document.querySelector('[data-elevation-always]').checked,window.actions.length]),[true,0]);
  await page.evaluate(()=>document.querySelector('[data-elevation-go]').click());
  await page.waitForFunction(()=>window.actions.length===2&&!document.querySelector('[data-elevation-go]').disabled);
@@ -62,4 +63,19 @@ test('Win32 5 before the first line leaves a clickable capsule and a dismissible
  await page.waitForFunction(()=>document.querySelector('.megulit-cn-dialog[open] [data-calibrate-stream-status]')?.textContent.includes('Steam'));
  await page.evaluate(()=>window.receive({type:'gameClosed',bound:false,hookPermissionNotice:null}));
  await page.waitForFunction(()=>!window.__megulitCapsule.state().visible);
+});
+
+test('the native reading surface remains visible after access denial even while the game has no dialogue',()=>{
+ const commands=[];
+ const reader=Object.assign(Object.create(Reader.prototype),{
+  active:()=>true,emit(){},immersion:{visible:false},
+  runtime:{config:()=>({}),services:()=>({gameEvent:async()=>{}})},
+  gal:{hooks:{state:{}},send:m=>commands.push(m)},
+ });
+ for(const failed of [true,false]){
+  reader.gal.hooks.state.hookGaveUp=failed;
+  reader.event({type:'hook',hookGaveUp:failed});
+  assert.deepEqual(commands.at(-1),{type:'dialogVisibility',visible:failed});
+  assert.equal(reader.immersion.visible,false);
+ }
 });

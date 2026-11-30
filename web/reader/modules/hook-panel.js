@@ -46,20 +46,9 @@
   const notice=state.hookPermissionNotice;
   return notice?.[document.documentElement.lang?.slice(0,2)]||notice?.zh||'';
  }
- function paintPermissionNotice(){
-  const old=document.querySelector('.megulit-hook-permission-notice'),copy=permissionText();
-  if(!copy){old?.remove();return;}
-  if(old){old.textContent=copy;return;}
-  const banner=document.createElement('div');
-  banner.className='megulit-hook-permission-notice';
-  banner.setAttribute('role','alert');
-  banner.textContent=copy;
-  banner.style.cssText='position:fixed;z-index:2147481500;left:50%;bottom:24px;transform:translateX(-50%);width:max-content;max-width:min(620px,calc(100vw - 32px));box-sizing:border-box;font:13px/1.6 Meiryo,"Microsoft YaHei",sans-serif;color:#ffe2c2;background:rgba(70,16,16,.9);border:1px solid rgba(255,140,120,.45);border-radius:8px;padding:8px 12px;text-shadow:none;-webkit-text-stroke:0;pointer-events:none';
-  document.body.appendChild(banner);
- }
  const previous=b.galStatus;b.galStatus=m=>{previous(m);state={...state,...m};
   if(m.type==='gameClosed')state.hookPermissionNotice=null;
-  if('hookPermissionNotice' in m||m.type==='gameClosed')paintPermissionNotice();
+  b.permissionCardStatus?.(m,state);
   /* E416: the reader knows when the hook can only read (the game's text stays visible); fallbacks key off this class only */if('hookEmbedUnsupported' in m||'hookProfile' in m)document.body.classList.toggle('megulit-readonly-hook',
   state.hookEmbedUnsupported===true&&state.hookProfile!=='off');if(m.sourceChinese===true)chineseNotice();else if(m.sourceChinese===false)document.querySelector('.megulit-chinese-notice')?.remove();if(m.sourceForeign===true)chineseNotice('foreign');else if(m.sourceForeign===false)document.querySelector('.megulit-chinese-notice.is-foreign')?.remove();
   if(Number.isFinite(m.sharedAdaptation)&&m.sharedAdaptation>0)sharedNotice(m.sharedAdaptation);if(m.hookEmbedUnsupported===true)captionFeedback();else if(m.hookEmbedUnsupported===false)document.querySelector('.megulit-embed-feedback')?.remove();
