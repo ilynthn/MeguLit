@@ -7,7 +7,7 @@
 //
 // NO SPOILERS: loading is not seeing (games preload the next CG, galleries load tables). A candidate is recorded only when
 // the game's own window shows it: about once a second, while a decoded candidate waits, a 32x18 grey signature of the
-// window (PrintWindow, so the window may be covered or off screen; skipped while the window hangs) is compared with each
+// window (BitBlt from the window DC; skipped while the window hangs) is compared with each
 // candidate's signature (decoded with WIC, scaled down first). The upper two thirds must match (the text box covers the
 // bottom) on average AND in every cell (a variant CG with another face or outfit differs strongly in a few cells), only
 // the closest candidate of a frame counts, it must win two polls in a row, and flat pictures (fades) never count. A CG
@@ -139,10 +139,43 @@ bool Screen(int *sig) {
   if (!ShotBmp) return false;
  }
  HGDIOBJ old = SelectObject(ShotDc, ShotBmp);
- bool ok = PrintWindow(f.best, ShotDc, PW_CLIENTONLY | 2 /* PW_RENDERFULLCONTENT */) != 0;
+ HDC source = GetDC(f.best);
+ bool ok = source && BitBlt(ShotDc, 0, 0, w, h, source, 0, 0, SRCCOPY);
+ if (source) ReleaseDC(f.best, source);
  GdiFlush(); SelectObject(ShotDc, old);
- if (ok) { Grid((const unsigned char *)ShotBits, w, h, w * 4, sig); ok = !Flat(sig); }
+ if (ok) Grid((const unsigned char *)ShotBits, w, h, w * 4, sig);
  return ok;
+}
+
+// Share the bridge's automatic screenshot slot; the mapped data is scheduling
+// metadata only (CaptureSchedule.cs). This runs on the dump worker.
+bool ScheduledScreen(int *sig,bool &shown) {
+ const std::wstring prefix=L"Local\\MeguLit.Capture."+std::to_wstring(GetCurrentProcessId());
+ HANDLE map=OpenFileMappingW(FILE_MAP_WRITE,FALSE,(prefix+L".state").c_str());
+ if(!map)return false;
+ auto state=(BYTE*)MapViewOfFile(map,FILE_MAP_WRITE,0,0,0);
+ HANDLE mutex=OpenMutexW(SYNCHRONIZE|MUTEX_MODIFY_STATE,FALSE,(prefix+L".turn").c_str());
+ bool taken=false;
+ if(state&&mutex){
+  const LONG epoch=*(volatile LONG*)state;
+  DWORD wait=WaitForSingleObject(mutex,0);
+  if(wait==WAIT_OBJECT_0||wait==WAIT_ABANDONED){
+   BYTE *slot=state+32+14*16; // CaptureSchedule.Use.Cg
+   LONG &last=*(LONG*)slot,&failures=*(LONG*)(slot+4);
+   ULONGLONG &retry=*(ULONGLONG*)(slot+8);
+   if(epoch>0&&epoch==*(volatile LONG*)state&&!*(LONG*)(state+4)&&!state[12]&&epoch!=last&&failures<=3&&GetTickCount64()>=retry){
+    last=epoch;taken=true;bool captured=Screen(sig);shown=captured&&!Flat(sig);
+    if(captured){failures=0;retry=0;}else{
+     ++failures;retry=GetTickCount64()+(failures==1?2000:failures==2?5000:30000);
+     if(failures==4)OutputDebugStringW(L"MeguLit CG capture stopped after repeated failures");
+    }
+   }
+   ReleaseMutex(mutex);
+  }
+ }
+ if(mutex)CloseHandle(mutex);
+ if(state)UnmapViewOfFile(state);
+ CloseHandle(map);return taken;
 }
 
 void Append(const std::wstring &file, const std::string &line) {
@@ -244,7 +277,7 @@ void Tick() {
  bool waiting = false, decoded = false;
  for (auto &c : now) { if (!c->sigTried) Decode(c.get()); if (c->sigOk) decoded = true; if (c->ext == "tlg") waiting = true; } // only this thread touches signatures
  if (!decoded && !waiting) return; // nothing to compare: no screenshot
- int screen[SW * SH]; bool shown = Screen(screen);
+ int screen[SW * SH]; bool shown=false;if(!ScheduledScreen(screen,shown))return;
  // TLG candidates: log steady screens that differ from the last logged one, for MeguLit to match after decoding.
  static int prev[SW * SH], logged[SW * SH]; static bool hasPrev, hasLogged;
  if (waiting && shown && hasPrev && Dist(screen, prev) >= 0 && (!hasLogged || Dist(screen, logged) < 0)) {

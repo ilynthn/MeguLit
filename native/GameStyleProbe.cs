@@ -173,7 +173,9 @@ public static class GameStyleProbe{
    }
   }
  }
+ static string CaptureReport;
  public static object Probe(Dictionary<string,object>d){
+  CaptureReport=null;CaptureSchedule.Diagnostic=message=>CaptureReport=message;
   long hwnd=(long)N(d,"hwnd",0),pid=(long)N(d,"pid",0);IntPtr target=new IntPtr(hwnd);uint actual;Rect client;
   if(!IsWindow(target)||GetWindowThreadProcessId(target,out actual)==0||actual!=pid||!GetClientRect(target,out client))throw new Exception("target changed");
   uint foregroundPid;GetWindowThreadProcessId(GetForegroundWindow(),out foregroundPid);uint overlayPid=(uint)N(d,"overlayPid",0);
@@ -188,6 +190,15 @@ public static class GameStyleProbe{
   // Capture only the game window DC, never the desktop or MeguLit overlay. Limit raster memory to 4K-class clients.
   if((long)width*height>36000000)throw new Exception("capture budget exceeded");
   using(var full=OpaqueBitmap(width,height)){
+   if(d.ContainsKey("automatic")&&true.Equals(d["automatic"])){
+    object result=null;
+    bool ok=CaptureSchedule.For(target).Run(CaptureSchedule.Use.Style,delegate{
+     if(!GameCapture.BltOnly(target,full))return false;
+     result=Measure(full,region,source,width,height,!scanUi,scanUi);return true;
+    });
+    if(!ok)throw new OperationCanceledException(CaptureReport??"automatic style capture deferred");
+    return result;
+   }
    if(scanUi){if(!GameCapture.Into(target,full,3,false))throw new Exception("capture deferred");return Measure(full,region,"",width,height,false,true);}
    /* 2026-11-19 captureMode "window": the game window alone, no screen fallback, so MeguLit hides nothing for it (calibration: the Alt+T menu and the subtitle blinked on every sample) */string captureMode=Convert.ToString(d.ContainsKey("captureMode")?d["captureMode"]:null);if(captureMode=="window"){if(!GameCapture.Into(target,full,3,false))throw new Exception("capture deferred");}else if(!(captureMode=="visible-client"&&GameCapture.ScreenInto(target,full))&&!GameCapture.Into(target,full,3,true))throw new Exception("capture deferred");
    return Measure(full,region,source,width,height,true);
@@ -248,5 +259,5 @@ public static class GameStyleProbe{
  }}
 
  static double styleNumber(Dictionary<string,object>d,string key){return Convert.ToDouble(d[key]);}
- public static int Main(string[] args){if(args.Length==2&&args[0]=="--ui-image"){Console.OutputEncoding=new UTF8Encoding(false);try{Console.WriteLine(Json.Serialize(MeasureFile(args[1],"",true)));return 0;}catch(Exception e){Console.WriteLine(Json.Serialize(new{valid=false,error=e.Message}));return 3;}}if(args.Length==3&&args[0]=="--image"){Console.OutputEncoding=new UTF8Encoding(false);try{Console.WriteLine(Json.Serialize(MeasureFile(args[1],args[2])));return 0;}catch(Exception e){Console.WriteLine(Json.Serialize(new{valid=false,error=e.Message}));return 3;}}if(args.Length==1&&args[0]=="--self-test"){try{if(Match("街の喧噪の中に立っている時とは打って変わって、ここはとても静かだ","ここはとても静かだ")<.78||Match("全く違う内容の文章です","魔女の裁判が始まる")>=.78)return 3;CaptureImageSelfTest();InkSelfTest();GradientSelfTest();Console.WriteLine("PASS style matching, opaque capture preparation and eighteen regular/bold fill/outline/background colour cases (light text with a dark outline and dark text with a white one on a sky, dark text on a light box), two vertical gradients and solid rejection");return 0;}catch(Exception e){Console.Error.WriteLine(e.Message);return 3;}}Console.InputEncoding=new UTF8Encoding(false);Console.OutputEncoding=new UTF8Encoding(false);string line;while((line=Console.ReadLine())!=null){Dictionary<string,object> d=null;try{if(line.Length>20000)throw new Exception("request too large");d=Json.Deserialize<Dictionary<string,object>>(line);var start=DateTime.UtcNow;Console.WriteLine(Json.Serialize(new{id=d["id"],result=Probe(d),elapsedMs=(DateTime.UtcNow-start).TotalMilliseconds}));}catch(Exception e){/* the request id goes back with the error, so the caller can act on it now instead of at its timeout */if(d!=null&&d.ContainsKey("id"))Console.WriteLine(Json.Serialize(new{id=d["id"],error=e.Message}));else Console.WriteLine(Json.Serialize(new{error=e.Message}));}}return 0;}
+ public static int Main(string[] args){System.Threading.Thread.CurrentThread.Priority=System.Threading.ThreadPriority.BelowNormal;if(args.Length==2&&args[0]=="--ui-image"){Console.OutputEncoding=new UTF8Encoding(false);try{Console.WriteLine(Json.Serialize(MeasureFile(args[1],"",true)));return 0;}catch(Exception e){Console.WriteLine(Json.Serialize(new{valid=false,error=e.Message}));return 3;}}if(args.Length==3&&args[0]=="--image"){Console.OutputEncoding=new UTF8Encoding(false);try{Console.WriteLine(Json.Serialize(MeasureFile(args[1],args[2])));return 0;}catch(Exception e){Console.WriteLine(Json.Serialize(new{valid=false,error=e.Message}));return 3;}}if(args.Length==1&&args[0]=="--self-test"){try{if(Match("街の喧噪の中に立っている時とは打って変わって、ここはとても静かだ","ここはとても静かだ")<.78||Match("全く違う内容の文章です","魔女の裁判が始まる")>=.78)return 3;CaptureImageSelfTest();InkSelfTest();GradientSelfTest();Console.WriteLine("PASS style matching, opaque capture preparation and eighteen regular/bold fill/outline/background colour cases (light text with a dark outline and dark text with a white one on a sky, dark text on a light box), two vertical gradients and solid rejection");return 0;}catch(Exception e){Console.Error.WriteLine(e.Message);return 3;}}Console.InputEncoding=new UTF8Encoding(false);Console.OutputEncoding=new UTF8Encoding(false);string line;while((line=Console.ReadLine())!=null){Dictionary<string,object> d=null;try{if(line.Length>20000)throw new Exception("request too large");d=Json.Deserialize<Dictionary<string,object>>(line);var start=DateTime.UtcNow;Console.WriteLine(Json.Serialize(new{id=d["id"],result=Probe(d),elapsedMs=(DateTime.UtcNow-start).TotalMilliseconds}));}catch(Exception e){/* the request id goes back with the error, so the caller can act on it now instead of at its timeout */if(d!=null&&d.ContainsKey("id"))Console.WriteLine(Json.Serialize(new{id=d["id"],error=e.Message}));else Console.WriteLine(Json.Serialize(new{error=e.Message}));}}return 0;}
 }

@@ -61,7 +61,9 @@ std::string Encode(Pattern f, int w, int h, const GUID &fmt) {
  fr->Release(); enc->Release(); ms->Release();
  return r;
 }
-void Pump(DWORD ms) { DWORD end = GetTickCount() + ms; MSG m; while ((LONG)(GetTickCount() - end) < 0) { while (PeekMessageW(&m, NULL, 0, 0, PM_REMOVE)) { TranslateMessage(&m); DispatchMessageW(&m); } Sleep(10); } }
+// The synthetic host publishes page transitions in place of GalWindowBridge.
+LONG *captureState;
+void Pump(DWORD ms) { DWORD pulse=GetTickCount(); DWORD end = GetTickCount() + ms; MSG m; while ((LONG)(GetTickCount() - end) < 0) { if(captureState&&(LONG)(GetTickCount()-pulse)>=0){InterlockedIncrement(captureState);pulse=GetTickCount()+550;} while (PeekMessageW(&m, NULL, 0, 0, PM_REMOVE)) { TranslateMessage(&m); DispatchMessageW(&m); } Sleep(10); } }
 // Decodes a file image and draws it scaled to the window, with a dark text box over the bottom quarter.
 void Show(const char *data, size_t n) {
  IWICStream *st; IWICBitmapDecoder *dec; IWICBitmapFrameDecode *fr; IWICFormatConverter *cv;
@@ -103,6 +105,10 @@ bool Recorded(const std::string &cgDir, const std::string &want) {
 }
 
 int CaseCg(FakeGame &g) {
+ const std::wstring prefix=L"Local\\MeguLit.Capture."+std::to_wstring(GetCurrentProcessId());
+ HANDLE mutex=CreateMutexW(NULL,FALSE,(prefix+L".turn").c_str());
+ HANDLE map=CreateFileMappingW(INVALID_HANDLE_VALUE,NULL,PAGE_READWRITE,0,544,(prefix+L".state").c_str());
+ captureState=(LONG*)MapViewOfFile(map,FILE_MAP_WRITE,0,0,0);
  CoInitializeEx(NULL, COINIT_APARTMENTTHREADED); CoCreateInstance(CLSID_WICImagingFactory, NULL, CLSCTX_INPROC_SERVER, IID_PPV_ARGS(&Wic));
  if (!Wic) { printf("FAIL cg: no WIC\n"); return 1; }
  WNDCLASSW wc = {}; wc.lpfnWndProc = Proc; wc.hInstance = GetModuleHandleW(NULL); wc.lpszClassName = L"MeguLitCgCase"; RegisterClassW(&wc);
@@ -141,5 +147,6 @@ int CaseCg(FakeGame &g) {
  if (ReadFileAll(g.dir + "cg-screens.bin").size() < 8 + 32 * 18) { printf("FAIL cg: no screen logged while TLG waited\n"); fail++; }
  printf("cg: %d recorded, %d TLG waiting, %d failures\n", lines, waiting, fail);
  DestroyWindow(Win);
+ UnmapViewOfFile(captureState);captureState=NULL;CloseHandle(map);CloseHandle(mutex);
  return fail;
 }

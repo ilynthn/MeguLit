@@ -45,6 +45,7 @@ public sealed class GlassLayer:IDisposable{
   public Box(int x,int y,int w,int h,int r,int blur,int dim,int saturate):this(x,y,w,h,r,blur,dim,saturate,100,x,y,w,h){}
   public Box(int x,int y,int w,int h,int r,int blur,int dim,int saturate,int alpha,int fx,int fy,int fw,int fh){X=x;Y=y;W=w;H=h;R=r;Blur=blur;Dim=dim;Saturate=saturate;Alpha=alpha;
    if(fw>=w&&fh>=h&&fw>0&&fh>0){FX=fx;FY=fy;FW=fw;FH=fh;}else{FX=x;FY=y;FW=w;FH=h;}}}
+ internal volatile CaptureSchedule Scheduler;
  struct Wanted{public IntPtr Overlay;public bool Visible;public int X,Y;public List<Box> Rects;public long At;}
 
  readonly object Gate=new object();Wanted State;bool Stop;Thread Worker;readonly AutoResetEvent Wake=new AutoResetEvent(false);
@@ -96,6 +97,8 @@ public sealed class GlassLayer:IDisposable{
 
  // One pass: read the frame requested last time if it is ready, otherwise request one when due. Returns the wait.
  double Step(Wanted s){
+  var schedule=Scheduler;
+  if(schedule==null||schedule.Paused||schedule.Epoch<=0)return 250;
   // The area every glass panel needs (page-provided boxes already include the blur's room), on screen.
   int l=int.MaxValue,t=int.MaxValue,r=int.MinValue,b=int.MinValue,blur=60;
   foreach(var x in s.Rects){l=Math.Min(l,s.X+x.FX);t=Math.Min(t,s.Y+x.FY);r=Math.Max(r,s.X+x.FX+x.FW);b=Math.Max(b,s.Y+x.FY+x.FH);blur=Math.Min(blur,Math.Max(0,x.Blur));}
@@ -111,7 +114,7 @@ public sealed class GlassLayer:IDisposable{
   if(FilterOverlay!=s.Overlay||Ms(now-FilterAt)>1000){if(MagSetWindowFilterList(Mag,0,2,new[]{s.Overlay,Host})){FilterOverlay=s.Overlay;FilterAt=now;Filter="True:2";}else Filter="False";}
   if(Requested){
    if(Ms(now-ReqAt)<14)return 14-Ms(now-ReqAt);
-   var t0=Clock.ElapsedTicks;Capture();Requested=false;ReadAt=Clock.ElapsedTicks;bool valid=Discard==0;if(Discard>0)Discard--;
+   var t0=Clock.ElapsedTicks;var scheduler=Scheduler;if(scheduler==null||!scheduler.Run(CaptureSchedule.Use.Glass,Capture))return 250;Requested=false;ReadAt=Clock.ElapsedTicks;bool valid=Discard==0;if(Discard>0)Discard--;
    if(valid)Process(s,blur);else T.Dropped++;
    double cost=Ms(Clock.ElapsedTicks-t0);Cost=Cost*.8+cost*.2;T.Busy+=Clock.ElapsedTicks-t0;
    if(!valid)Request(l,t,r,b,moving);
@@ -139,9 +142,9 @@ public sealed class GlassLayer:IDisposable{
   else if(!moving&&(SrcW>r-l+40||SrcH>b-t+40)){SrcW=0;Request(l,t,r,b,false);return;}
   InvalidateRect(Mag,IntPtr.Zero,true);ReqX=SrcX;ReqY=SrcY;ReqW=SrcW;ReqH=SrcH;Requested=true;ReqAt=Clock.ElapsedTicks;}
 
- void Capture(){if(ReqW<1||ReqH<1)return;
+ bool Capture(){if(ReqW<1||ReqH<1)return false;
   if(Shot==null||Shot.Width!=ReqW||Shot.Height!=ReqH){if(Shot!=null)Shot.Dispose();Shot=new Bitmap(ReqW,ReqH,PixelFormat.Format32bppRgb);}
-  var tc=Clock.ElapsedTicks;using(var g=Graphics.FromImage(Shot)){IntPtr dc=g.GetHdc();try{PrintWindow(Mag,dc,2);}finally{g.ReleaseHdc(dc);}}T.Capture+=Clock.ElapsedTicks-tc;T.Reads++;}
+  var tc=Clock.ElapsedTicks;using(var g=Graphics.FromImage(Shot)){IntPtr dc=g.GetHdc();try{if(!PrintWindow(Mag,dc,2))return false;}finally{g.ReleaseHdc(dc);}}T.Capture+=Clock.ElapsedTicks-tc;T.Reads++;return true;}
 
  // Shrinks the read (the page's blur hides the lost detail; a small blur keeps more of it) and sends it as JPEG.
  static readonly ImageCodecInfo Jpeg=Array.Find(ImageCodecInfo.GetImageEncoders(),c=>c.FormatID==ImageFormat.Jpeg.Guid);
