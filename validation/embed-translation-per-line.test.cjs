@@ -1,4 +1,5 @@
 'use strict';
+const {openAppPage} = require('./helpers/edge-page-ready.cjs');
 /* #1128 (QQ essence 2026-11-24: 「偶发性双重译文」, the screenshot shows one 死に逝く君 sentence with two different Chinese lines). With the
    translation written back into the game (embedTranslation, or the E352 auto embed from an imported patch table) the game draws its
    own translation and the overlay hides its own. That was one page-wide switch: each line the game's font could not draw, and the
@@ -8,7 +9,6 @@
 const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),os=require('node:os'),path=require('node:path'),http=require('node:http');
 const {startEdge}=require('./library-views-perf.cjs');
 const ROOT=path.join(__dirname,'..'),WEB=path.join(ROOT,'web'),sleep=ms=>new Promise(r=>setTimeout(r,ms));
-const waitFor=async(cdp,expr,ms=5000)=>{const end=Date.now()+ms;while(Date.now()<end){const v=await cdp.evaluate(expr).catch(()=>false);if(v)return v;await sleep(25);}return false;};
 const nextFrame=cdp=>cdp.evaluate('new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)))');
 const hasEdge=[process.env.MEGULIT_EDGE,'C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe','C:\\Program Files\\Microsoft\\Edge\\Application\\msedge.exe'].some(p=>p&&fs.existsSync(p));
 const STUB=`<script>window.__sent=[];window.__TAURI_INTERNALS__={transformCallback:()=>1,invoke:async(cmd,args)=>{const r=args&&args.request||{};
@@ -26,11 +26,7 @@ async function reader(t,temp){
  t.after(async()=>{await cdp?.stop();server?.close();await sleep(400);try{fs.rmSync(temp,{recursive:true,force:true});}catch{}});
  await cdp.send('Emulation.setDeviceMetricsOverride',{width:1280,height:800,deviceScaleFactor:1,mobile:false});
  const url=`http://127.0.0.1:${server.address().port}/reader/index.html`;
- const navigation=await cdp.send('Page.navigate',{url});
- assert.ok(!navigation.errorText,`Reader navigation failed (${navigation.errorText})`);
- const ready=await waitFor(cdp,`location.href === ${JSON.stringify(url)} &&
-  (window.__MEGULIT_READER_READY__ === true || document.querySelector('#reader-status')?.textContent)`,30000);
- assert.equal(ready,true,ready ? `Reader bootstrap failed (${ready})` : 'Reader bootstrap did not finish');
+ await openAppPage(cdp, 'reader', url);
  await cdp.evaluate(`(()=>{const b=__megulitChinese;__megulitMode.set('translation');
   b.galStatus({bound:true,interfaceMode:'translation'});
   b.galLayout({clientX:80,clientY:80,clientWidth:800,clientHeight:600,readerX:120,readerY:500,readerWidth:700,readerHeight:140,surfaceWidth:1280,surfaceHeight:800});})()`);

@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 'use strict';
+const {openAppPage} = require('./helpers/edge-page-ready.cjs');
 const test=require('node:test'),assert=require('node:assert/strict');
 const fs=require('node:fs'),http=require('node:http'),os=require('node:os'),path=require('node:path');
 const {startEdge}=require('./library-views-perf.cjs');
@@ -121,16 +122,7 @@ test('kana speech.stop cancels in-flight kana_speak and leaving kana tab stops p
  const origin='http://127.0.0.1:'+server.address().port;
 
  const url=origin+'/__test-kana.html';
- const nav=await browser.send('Page.navigate',{url});
- assert.ok(!nav.errorText,`kana harness navigation failed (${nav.errorText})`);
- let readyState=null;
- // The HTML can be complete while Edge is still fetching the app's module graph.
- for(const deadline=Date.now()+90000;Date.now()<deadline;){
-  readyState=await browser.evaluate('({href:location.href,readyState:document.readyState,moduleLoaded:!!window.__kanaModuleLoaded,ready:!!window.__MEGULIT_READY__,hasTest:!!window.__megulitTest,bootError:window.__kanaBootError,startupFailed:!!document.querySelector("#startup-retry")})').catch(()=>null);
-  if(readyState?.href===url&&(readyState.bootError||readyState.startupFailed||(readyState.ready&&readyState.hasTest)))break;
-  await new Promise(r=>setTimeout(r,100));
- }
- assert.ok(readyState?.href===url&&readyState.ready&&readyState.hasTest,`kana harness ready: ${JSON.stringify(readyState)}`);
+ await openAppPage(browser, 'home', url);
 
  const report=await browser.evaluate(`(async()=>{
   const wait = ms => new Promise(r => setTimeout(r, ms));

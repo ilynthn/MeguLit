@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 'use strict';
+const {openAppPage} = require('./helpers/edge-page-ready.cjs');
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -35,8 +36,7 @@ test('Senren ADV keeps the first clickable glyph on its game row across a turn a
         }
       };
     });
-    await page.goto('http://reader.test/reader/index.html');
-    await page.waitForFunction(()=>window.__MEGULIT_READER_READY__);
+    await openAppPage(page, 'reader', 'http://reader.test/reader/index.html');
     const frames = await page.evaluate(async ({profile,key}) => {
       const b=window.__megulitChinese, send=window.readerEvent;
       window.__megulitMode.set('translation');

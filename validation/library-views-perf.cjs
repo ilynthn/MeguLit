@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 'use strict';
+const {openAppPage} = require('./helpers/edge-page-ready.cjs');
 /* Library view switch smoothness (2026-11-13): the real web/ UI in headless Edge on fake data (60 games with generated
    covers), cycles the three views (tracks -> wall -> list -> tracks) with the LED switch, records every frame interval
    and long animation frame for 1.6 s after each click, and screenshots each settled view.
@@ -63,9 +64,10 @@ async function connect(child,profile){
  if(!port)throw Error('EDGE_NO_PORT');
  let target;for(let i=0;i<50&&!target;i++){target=(await fetch(`http://127.0.0.1:${port}/json/list`,{signal:AbortSignal.timeout(5000)}).then(r=>r.json()).catch(()=>[])).find(t=>t.type==='page');if(!target)await sleep(100);}
  if(!target){child.kill();throw Error('EDGE_NO_PAGE');}
+ const events=new (require('node:events').EventEmitter)();
  const ws=new WebSocket(target.webSocketDebuggerUrl);let next=1;const waits=new Map();
  await new Promise((r,j)=>{const t=setTimeout(()=>j(Error('CDP_CONNECT_TIMEOUT')),10000);ws.onopen=()=>{clearTimeout(t);r();};ws.onerror=e=>{clearTimeout(t);j(e);};}).catch(e=>{child.kill();throw e;});
- ws.onmessage=e=>{const m=JSON.parse(e.data);if(m.method&&globalThis.__cdpEvent)globalThis.__cdpEvent(m);const w=m.id&&waits.get(m.id);if(w){waits.delete(m.id);m.error?w[1](Error(m.error.message)):w[0](m.result);}};
+ ws.onmessage=e=>{const m=JSON.parse(e.data);if(m.method)events.emit(m.method,m.params);if(m.method&&globalThis.__cdpEvent)globalThis.__cdpEvent(m);const w=m.id&&waits.get(m.id);if(w){waits.delete(m.id);m.error?w[1](Error(m.error.message)):w[0](m.result);}};
  /* CI 2026-11-16: a reply that never came (an evaluate whose promise never settles, a stalled renderer) kept the test awaiting
     past its own timeout, so its finally never stopped Edge or the page server and the file's process never exited; the
     whole node --test run sat until the job's 30-minute limit. Every call now fails after CDP_MS, and a closed socket or
@@ -76,7 +78,7 @@ async function connect(child,profile){
  const evaluate=async(expression)=>{const r=await send('Runtime.evaluate',{expression,awaitPromise:true,returnByValue:true});if(r.exceptionDetails)throw Error('EVAL: '+(r.exceptionDetails.exception?.description||r.exceptionDetails.text));return r.result.value;};
  const stop=stopLayoutBrowser(ws,child);
  try{await send('Page.enable');await send('Runtime.enable');await send('Emulation.setDeviceMetricsOverride',{width:Number(String(arg('size','1920x1080')).split('x')[0]),height:Number(String(arg('size','1920x1080')).split('x')[1]),deviceScaleFactor:1,mobile:false});}catch(error){await stop();throw error;}
- const api={send,evaluate,set onEvent(f){globalThis.__cdpEvent=f;},get onEvent(){return globalThis.__cdpEvent;},stop:()=>{fail(Error('CDP_STOPPED'));return stop();}};return api;}
+ const api={send,evaluate,on:events.on.bind(events),set onEvent(f){globalThis.__cdpEvent=f;},get onEvent(){return globalThis.__cdpEvent;},stop:()=>{fail(Error('CDP_STOPPED'));return stop();}};return api;}
 
 
 /* tiny PNG writer: a vertical two-colour gradient cover */
@@ -99,8 +101,8 @@ async function main(){fs.mkdirSync(OUT,{recursive:true});const temp=fs.mkdtempSy
  const home=await service.call({action:'home'});
  for(const [i,g] of (home.games||[]).entries()){const file=path.join(temp,'c'+i+'.png');fs.writeFileSync(file,png(240,340,palette[i%8],palette[(i*3+1)%8]));await service.call({action:'game_cover',id:g.id,path:file}).catch(e=>console.error('cover',e.message));}
  const web=await startWeb(service),port=web.address().port,cdp=await startEdge(path.join(temp,'edge'));const report={rounds:[]};
- try{await cdp.send('Page.navigate',{url:`http://127.0.0.1:${port}/#%7B%7D`});
-  for(let i=0;i<80;i++){await sleep(250);if(await cdp.evaluate('!!(window.__megulitTest&&document.querySelector("#main"))').catch(()=>false))break;}await sleep(2000);
+ try{await openAppPage(cdp, 'home', `http://127.0.0.1:${port}/#%7B%7D`);
+  await sleep(2000);
   await cdp.evaluate(`(()=>{document.querySelectorAll('dialog').forEach(d=>{try{d.close();}catch{}d.remove();});localStorage.setItem('megulit-library-view','tracks');const st=document.createElement('style');st.textContent='.toast,.toast-stack,[class*=toast],#reader-notice{display:none!important}';document.head.append(st);return 1;})()`);
   await cdp.evaluate(`(async()=>{await window.__megulitTest.navigate('library');return 1;})()`);await sleep(3000);
   const shoot=async name=>{const r=await cdp.send('Page.captureScreenshot',{format:'png'});fs.writeFileSync(path.join(OUT,name+'.png'),Buffer.from(r.data,'base64'));};
