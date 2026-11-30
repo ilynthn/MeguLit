@@ -2,19 +2,26 @@
 'use strict';
 const key = text => String(text || '').normalize('NFC').replace(/\s+/gu,'');
 const isBody = row => row?.kind === 'dialogue' || row?.kind === 'narration';
+const accepts = (row, choice, selectedBody) => row
+  ? isBody(row) || (choice && row.kind === 'choice')
+  : selectedBody;
 
 class ScriptLineSync {
   constructor(scripts) {
     this.byText = new Map();
+    this.comments = new Map();
     this.groups = [];
     this.position = -1;
     let start = 0;
     for (const scene of scripts) {
       const rows = scene.records || scene.lines;
       for (const row of rows) {
-        if (row.kind === 'comment') continue;
         const forms = [row.text, ...Object.values(row.langs || {}), ...(row.aliases || [])];
         for (const text of new Set(forms.map(key).filter(Boolean))) {
+          if (row.kind === 'comment') {
+            this.comments.set(text,{row,position:start+row.index});
+            continue;
+          }
           if (!this.byText.has(text)) this.byText.set(text, []);
           this.byText.get(text).push({row, position:start+row.index});
         }
@@ -24,8 +31,9 @@ class ScriptLineSync {
     }
   }
   find(text) {
-    const candidates = this.byText.get(key(text));
-    if (!candidates) return null;
+    const normalized = key(text);
+    const candidates = this.byText.get(normalized);
+    if (!candidates) return this.comments.get(normalized) || null;
     return candidates.find(c => c.position >= this.position) || candidates[0];
   }
   observe(text) {
@@ -39,4 +47,4 @@ class ScriptLineSync {
     return matches.find(g=>g.after===this.position) || (matches.length===1 ? matches[0] : null);
   }
 }
-module.exports = {ScriptLineSync,isBody};
+module.exports = {ScriptLineSync,isBody,accepts};

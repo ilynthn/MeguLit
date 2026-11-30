@@ -28,7 +28,7 @@ function fixture(t) {
   return {root, dir, exe, asset, hooks, book, bind};
 }
 
-test('宴配置启用剧本筛选，游戏层关闭后继续接收剧本外正文', async t => {
+test('宴配置启用后拦下未知来源的文本，游戏层可关闭筛选', async t => {
   const {exe, hooks, bind} = fixture(t);
   const input = {engine:'unity', exe};
   await bind(profiles.profileFor(input));
@@ -50,7 +50,77 @@ test('同文注释不遮住可执行台词的姓名和颜色', () => {
   ]}]);
   const row = sync.observe(text);
   assert.deepEqual([row.kind, row.speaker, row.color, sync.position], ['dialogue','夢羽','#e44989',1]);
-  assert.equal(sync.find('注释独有'), null);
+  assert.equal(sync.find('注释独有').row.kind, 'comment');
+});
+
+const literal = '春樹、今日は駅で待っているよ。';
+const nextLine = '電車に乗ろう。';
+const variants = [
+  ['完全一致', literal, 'dialogue'],
+  ['玩家改名', literal.replace('春樹','優斗')],
+  ['姓名前缀', '【美咲】'+literal],
+  ['截断', literal.slice(2,-3)],
+  ['合并两句', literal+nextLine],
+  ['半角标点', literal.replace('、','､')],
+  ['补丁新增', '昨日、図書室の鍵を見つけたよ。'],
+  // YU-RIS omits a WORD with a variable operand from its static model.
+  ['YU-RIS dynamic WORD', '今日の得点は七十二点だよ。'],
+];
+function replay(rows) {
+  const hooks = new HookNative('.',()=>{},undefined,()=>1000);
+  clearInterval(hooks.timer);
+  hooks.trace=()=>{};
+  hooks.setScriptModel([{records:rows.map((row,index)=>({id:'scene:'+index,index,...row}))}]);
+  return hooks;
+}
+for (const [label,text,kind='unknown'] of variants) test(label+'的正文送达并进入翻译', async () => {
+  const hooks=replay([{kind:'dialogue',text:literal},{kind:'narration',text:nextLine}]);
+  const {Reader}=require('../services/reader.cjs');
+  const reader=Object.create(Reader.prototype), translated=[];
+  reader.gal={hooks};
+  reader.targetLanguage=()=>'zh';
+  reader.localTranslation=source=>{translated.push(source);return '译文';};
+  hooks.embedReply=()=>{};
+  // The native selected-stream translation request can arrive before the source event.
+  await reader.embedTranslate(1,text);
+  const packet={type:'hookSource',text,sourceName:label.startsWith('YU-RIS')?'YU-RIS':'Utage'};
+  if(label.startsWith('YU-RIS'))hooks.sourcePage(packet,packet.sourceName);
+  else hooks.deliverSource(text,'live','',0,packet);
+  assert.equal(hooks.state.hookSource,text);
+  assert.equal(hooks.state.hookObservationKind,kind);
+  assert.equal(hooks.state.hookSourceKind,kind);
+  assert.equal(hooks.semanticTranslation(text),true);
+  assert.deepEqual(translated,[text]);
+});
+
+test('同文 UI 不能借用当前正文流的翻译权限',async()=>{
+  const hooks=replay([{kind:'narration',text:literal}]);
+  const text='静かに扉を閉めた。';
+  hooks.sourcePage({type:'hookSource',text,sourceName:'Utage'},'Utage');
+  assert.equal(hooks.state.hookSource,text);
+  const reader=Object.create(require('../services/reader.cjs').Reader.prototype);
+  const events=[];
+  reader.gal={hooks};
+  reader.targetLanguage=()=>'zh';
+  reader.emit=(_,message)=>events.push(message);
+  await reader.artText({id:5,source:'engine',role:'ui',text,visible:true});
+  assert.equal(events.at(-1).visible,false);
+});
+
+test('未知 UI 与已选正文流分开，剧本姓名、选项、UI、系统和注释均不能作为正文',()=>{
+  const kinds=['speaker-name','choice','ui','system','comment'];
+  const rows=kinds.map((kind,i)=>({kind,text:'メニューの項目'+i}));
+  const hooks=replay(rows);
+  const missing='設定を開きます';
+  hooks.deliverSource(missing,'naninovel-ui');
+  assert.equal(hooks.state.hookSource,undefined);
+  assert.equal(hooks.semanticTranslation(missing,true),false);
+  for(const row of rows){
+    hooks.deliverSource(row.text,'history','',0,{type:'hookSource',origin:'history'});
+    assert.equal(hooks.state.hookSource,undefined);
+    assert.equal(hooks.state.hookObservationKind,row.kind);
+    assert.equal(hooks.semanticTranslation(row.text,false,true),false);
+  }
 });
 
 test('同一 art ID 换成未知标签时隐藏旧选项，迟到的译文不能覆盖下一项', async () => {
