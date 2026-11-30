@@ -6,13 +6,14 @@
    request for many seconds: the game page stayed blank, the dialog did not open, and clicks piled up. That work now runs in
    a worker thread with its own database handle; the service only waits for the answer. */
 const {Worker,isMainThread,workerData,parentPort}=require('node:worker_threads');
-const TASKS=new Set(['status','importPatch','importOriginal','autoPatch','localPairs','clear']);
+const TASKS=new Set(['status','importPatch','importOriginal','autoPatch','localPairs','findLocalPairs','clear']);
 const updates=new Map();
 
 function call(root,task,args,cachedOnly){
  const ot=require('./original-text.cjs'),db=require('./store.cjs').openStore(root);
  const perform=()=>{
   if(task==='importPatch')return ot.importPatchSource(root,db,...args);
+  if(task==='findLocalPairs')return find();
   if(task==='clear'){
    const [id,kind]=args;
    if(kind==='patch')ot.clearPatch(root,id);
@@ -22,6 +23,13 @@ function call(root,task,args,cachedOnly){
   }
   return ot[task](root,db,...args);
  };
+ async function find(){
+  const [id,force]=args;
+  const pairing=ot.localPairs(root,db,id);
+  if(pairing.hasPairs||pairing.embedded||pairing.perGame)return pairing;
+  try{await ot.autoPatch(root,db,id,{force,drives:false});}catch{return pairing;}
+  return ot.localPairs(root,db,id);
+ }
  return Promise.resolve().then(()=>cachedOnly?require('./original-engines/garbro.cjs').withCached(perform):perform()).finally(()=>{try{db.close();}catch{}});
 }
 const plain=value=>value===undefined?null:JSON.parse(JSON.stringify(value));
@@ -52,4 +60,8 @@ function execute(root,task,args,{inline=false,cachedOnly=false}){
 if(!isMainThread&&workerData?.task&&TASKS.has(workerData.task)){
  call(workerData.root,workerData.task,workerData.args||[],workerData.cachedOnly).then(value=>parentPort.postMessage({ok:true,value:plain(value)}),error=>parentPort.postMessage({ok:false,error:codeOf(error)}));
 }
-module.exports={run,TASKS};
+// Detail pages and settings can look for nearby files without fetching tools or starting the game.
+function findLocalPairs(root,id,{force=false}={}){
+ return run(root,'findLocalPairs',[String(id),force],{cachedOnly:true});
+}
+module.exports={run,findLocalPairs,TASKS};

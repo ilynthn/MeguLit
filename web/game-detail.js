@@ -41,7 +41,7 @@ export async function renderGamePage({main,id,tab:startTab='',api,locale,text,es
  /* 2026-11-21 首位玩家 card (first player of an exe the engine reads, nobody has calibrated); asks the service once, never blocks */const firstPlayer=mountFirstPlayer({host:main.querySelector('.game-detail-hero'),id,api,locale,esc,isCurrent});
  /* 2026-11-21 the developer line under the title: logo, name, a small panel with VNDB's introduction and links */const devCard=mountDetailDeveloper({main,id,api,locale,esc,toast,isCurrent});
  const led=main.querySelector('[data-zero-indicator]');
- let activity,activityRequest=0,disposed=false;
+ let activity,activityRequest=0,discovery,disposed=false;
  function paintActivity(value){
   if(disposed||!isCurrent())return;
   activity=value;
@@ -53,9 +53,13 @@ export async function renderGamePage({main,id,tab:startTab='',api,locale,text,es
   const row=main.querySelector('[data-detail-zero-status] span:last-child');
   if(row)row.textContent=label;
  }
- async function refreshZero(){
+ async function refreshZero(discover=false){
   const serial=++activityRequest;
-  try{const value=await api('text_source_activity',{id});if(serial===activityRequest)paintActivity(value);}
+  try{
+   if(discover===true)discovery=api('text_source_activity',{id,discover:true}).finally(()=>{discovery=null;});
+   const value=await (discovery||api('text_source_activity',{id}));
+   if(serial===activityRequest)paintActivity(value);
+  }
   catch{if(serial===activityRequest)paintActivity(null);}
  }
  const openOriginal=()=>onJapaneseRestore?.({id,title:game.title,onActivity:refreshZero,onChanged:onOriginalChanged});
@@ -70,7 +74,7 @@ export async function renderGamePage({main,id,tab:startTab='',api,locale,text,es
  if(warning)warning.onclick=event=>{event.preventDefault();openOriginal();};
  main.querySelector('[data-play]').onclick=event=>onLaunch(id,event.currentTarget);
  window.addEventListener('focus',refreshZero);
- void refreshZero();
+ void refreshZero(true);
  const target=main.querySelector('.game-detail-content'),row=(title,value)=>`<div class="detail-info-row"><span>${title}</span><span>${esc(Array.isArray(value)?value.join(' / '):value||'—')}</span></div>`;
  const sourceKey='megulit-synopsis-source:'+locale+':'+id;
  let sourceOverride='';
@@ -106,7 +110,7 @@ export async function renderGamePage({main,id,tab:startTab='',api,locale,text,es
   {opacity:1,transform:'none'}],{duration:260,easing:'cubic-bezier(.2,.8,.2,1)'});});main.querySelectorAll('[data-detail-tab]').forEach(button=>button.setAttribute('aria-selected',
   String(button.dataset.detailTab===tab)));
   if(tab==='overview'){target.innerHTML=`<div class="detail-overview"><div class="detail-main">${synopsisHTML({locale,esc,icon,title:w.synopsis,refresh:w.refresh,source:preferredSource()})}${receptionHTML(data.reception,locale,esc,id)}</div><aside class="detail-aside"><details class="panel detail-technical" open><summary>${rw.technical}</summary>${row(w.aliases,info.names)}${row(w.engine,game.engine)}${row(w.hook,hook)}<div class="detail-info-row" data-detail-zero-status><span>${zeroLatencyLabel(locale)}</span><span>${esc(zeroActivityLabel(locale,activity))}</span></div>${row(w.source,info.source)}${info.appid?row('Steam App ID',info.appid):''}${info.vndbId?row('VNDB',info.vndbId):''}${info.developer?row(w.developer,info.developer):''}${info.released?row(w.released,info.released):''}${row(w.executable,info.executable)}</details><button class="text-button detail-forum" data-forum>${icon('lookup')}${esc(({zh:'这部作品的讨论',ja:'この作品の話題',en:'Discussions of this game'})[locale]||'这部作品的讨论')}</button><button class="text-button" data-story-entry>${esc(w.flowchart)}</button><button class="text-button detail-diag" data-diag>${icon('copy')}${esc(diagnosticsLabel(locale))}</button><button class="text-button detail-remove" data-remove>${icon('trash')}${w.remove}</button></aside></div>`;
-   target.querySelector('[data-story-entry]').onclick=()=>show('flowchart');unmount=mountSynopsis();bindReception(target,{api,id,locale,esc,value:data.reception});target.querySelector('[data-remove]').onclick=()=>onRemove(id);
+   target.querySelector('[data-story-entry]').onclick=()=>show('flowchart');unmount=mountSynopsis();bindReception(target,{api,id,locale,esc,value:data.reception,openFirst:['egs','vndb','steam','twodfan','bangumi']});target.querySelector('[data-remove]').onclick=()=>onRemove(id);
    target.querySelector('[data-forum]').onclick=()=>onForum?.(game);target.querySelector('[data-diag]').onclick=()=>openDiagnostics({api,id,locale,esc,toast}).catch(()=>{
    });target.querySelector('[data-refresh]').onclick=()=>enrich(true).catch(()=>toast(w.failed));target.querySelectorAll('[data-source-url]').forEach(button=>button.onclick=()=>api('open_source',
    {url:button.dataset.sourceUrl}).catch(()=>toast(w.failed)));return;}

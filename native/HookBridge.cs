@@ -934,7 +934,30 @@ static bool GdiProbeable(Candidate c){return c!=null&&!c.embed&&!ConversionHook(
    }
   }
  }
- static void OnOutput(string code,string name,ThreadParam tp,string text){long probe=Interlocked.Read(ref StreamProbe);if(name=="MeguLitHigurashi"){HigurashiOutput(tp,text,probe);return;}if(SadisticPageRedraw(name,tp))return;if(KnownNaninovel&&!Printer(code))return;if(KnownNaninovel)Diagnostic("out "+tp.Key()+" "+Json.Serialize(text!=null&&text.Length>300?text.Substring(0,300):text));if(KnownNaninovel){lock(Gate){Candidate current;if(Selected!=""&&Candidates.TryGetValue(Selected,out current)&&!(current.code??"").Contains(":Naninovel.UI:RevealableText:SetTextValue:"))Select(tp.Key());}}if(name=="EmbedToMeCS2_DrawPreserve"||name=="EmbedEuphoria474_DrawHide_TEST2"){lock(Gate){foreach(string frame in SourceFrames.Feed(tp.Key(),text))OutputFrame(code,name,tp,frame,probe);}return;}OutputInOrder(code,name,tp,text,probe);}
+ static readonly NaninovelDropLog NaninovelDrops = new NaninovelDropLog();
+ static void OnOutput(string code, string name, ThreadParam tp, string text) {
+  long probe = Interlocked.Read(ref StreamProbe);
+  if (name == "MeguLitHigurashi") { HigurashiOutput(tp, text, probe); return; }
+  if (SadisticPageRedraw(name, tp)) return;
+  if (KnownNaninovel && !Printer(code)) {
+   if (tp.processId == Pid) NaninovelDrops.Record(code, name, tp, text, Diagnostic);
+   return;
+  }
+  if (KnownNaninovel) {
+   Diagnostic("out " + tp.Key() + " " + Json.Serialize(text != null && text.Length > 300 ? text.Substring(0, 300) : text));
+   lock (Gate) {
+    Candidate current;
+    if (Selected != "" && Candidates.TryGetValue(Selected, out current) && !Printer(current.code)) Select(tp.Key());
+   }
+  }
+  if (name == "EmbedToMeCS2_DrawPreserve" || name == "EmbedEuphoria474_DrawHide_TEST2") {
+   lock (Gate) {
+    foreach (string frame in SourceFrames.Feed(tp.Key(), text)) OutputFrame(code, name, tp, frame, probe);
+   }
+   return;
+  }
+  OutputInOrder(code, name, tp, text, probe);
+ }
  /* E500 the game window's own title, read at most every 2 s: a stream that carries it is not choice text */ static string CaptionText="";static DateTime CaptionAt=DateTime.MinValue;static string GameCaption(){if((DateTime.UtcNow-CaptionAt).TotalSeconds<2)return CaptionText;CaptionAt=DateTime.UtcNow;try{using(var p=System.Diagnostics.Process.GetProcessById((int)Pid))CaptionText=p.MainWindowTitle??"";}catch{CaptionText="";}return CaptionText;}
  static void OutputFrame(string code,string name,ThreadParam tp,string text,long probe,bool held=false,bool replay=false){if(tp.processId!=Pid||String.IsNullOrWhiteSpace(text))return;/* 2026-11-12 a file path the game opens is never text to read (EmbedTextPolicy.StripPaths) */{string kept=EmbedTextPolicy.StripPaths(text);if(kept.Length!=text.Length){Diagnostic("paths dropped "+name+" chars="+(text.Length-kept.Length));text=kept;if(String.IsNullOrWhiteSpace(text))return;}}if(!AcceptProbeFrame(probe,tp,text))return;
   if(!held){HeldLine h=HoldForSibling(code,name,tp,text,probe);if(h!=null){string key=tp.Key();HoldLater(()=>ReleaseHeld(key,h));return;}}
@@ -1868,7 +1891,7 @@ static void AfterLineText(string s){if(!s.StartsWith("afterline text ",StringCom
    IntPtr process=OpenProcess(0x1000,false,Pid);if(process==IntPtr.Zero)throw new Exception("无法读取绑定游戏的位数");bool wow;try{if(!IsWow64Process(process,out wow))throw new Exception("无法识别游戏位数");}finally{CloseHandle(process);}string bit=Environment.Is64BitOperatingSystem&&!wow?"64":"32";
    string hook=File.Exists(Path.Combine(root,"MeguLitHook"+bit+".dll"))?Path.Combine(root,"MeguLitHook"+bit+".dll"):Path.Combine(root,"LunaHook"+bit+".dll"),loader=Path.Combine(folder,"HookInjector"+bit+".exe");if(!File.Exists(hook)||!File.Exists(loader))throw new Exception("缺少当前游戏所需的 LunaHook"+bit+".dll 或注入组件");
    FlushDiagnostics();try{string diagnostic=Under("logs","hook-diagnostics.log");if(File.Exists(diagnostic)){string archived=Under("logs","hook-diagnostics-"+DateTime.UtcNow.ToString("yyyyMMdd-HHmmss-fff")+".log");File.Move(diagnostic,archived);}}catch{}Diagnostic("runtime "+root);
-   ProcessEvent connected=OnConnect,disconnected=OnDisconnect;CreateEvent create=OnCreate;DestroyEvent destroy=OnDestroy;OutputEvent output=OnOutput;InfoEvent info=(t,s)=>{Diagnostic("info "+t+" "+s);if(t==4&&(s??"").IndexOf("unity",StringComparison.OrdinalIgnoreCase)>=0)UseUnityFont();var match=System.Text.RegularExpressions.Regex.Match(s??"",@"(?:Euphoria474_DRAW skip|ToMeSG_EMBED cleared) #(\d+)");if(match.Success)Emit(new{type="hookRender",count=Int64.Parse(match.Groups[1].Value),at=DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()});
+   ProcessEvent connected=OnConnect,disconnected=OnDisconnect;CreateEvent create=OnCreate;DestroyEvent destroy=OnDestroy;OutputEvent output=OnOutput;InfoEvent info=(t,s)=>{if(NaninovelDrops.AcceptNative(s))return;Diagnostic("info "+t+" "+s);if(t==4&&(s??"").IndexOf("unity",StringComparison.OrdinalIgnoreCase)>=0)UseUnityFont();var match=System.Text.RegularExpressions.Regex.Match(s??"",@"(?:Euphoria474_DRAW skip|ToMeSG_EMBED cleared) #(\d+)");if(match.Success)Emit(new{type="hookRender",count=Int64.Parse(match.Groups[1].Value),at=DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()});
     // Where the game draws the current line, in the engine's own units (ToMeTextPos.h); MeguLit maps it to the screen.
     var engineInfo=EngineInfo(s);if(engineInfo!=null)Emit(engineInfo);if((s??"").StartsWith("MeguLit_GDIHIDE hit",StringComparison.Ordinal))GdiHideHit(s.Substring(20));if((s??"").StartsWith("MeguLit_MARKS hit",StringComparison.Ordinal))MarksHit(s.Substring(18));if((s??"").StartsWith("MeguLit_DRAWSKIP ready",StringComparison.Ordinal))DrawSkipReady(s);if((s??"").StartsWith("MeguLit_DRAWSKIP hit",StringComparison.Ordinal))DrawSkipHit(s);};InsertEvent insert=OnInsert;EmbedEvent embed=OnEmbed;QueryEvent query=s=>IntPtr.Zero;GameEvent game=(i,t,v)=>{};Keep.AddRange(new Delegate[]{connected,disconnected,create,destroy,output,info,insert,embed,query,game});
    if(GenericHookStart())WaitStartupSettled(Pid);
@@ -1885,6 +1908,119 @@ static void AfterLineText(string s){if(!s.StartsWith("afterline text ",StringCom
    new Thread(Input){IsBackground=true}.Start();DateTime until=DateTime.UtcNow.AddSeconds(15);while(!Quit){if(!Connected&&DateTime.UtcNow>until)throw new Exception("LunaHook 未连接当前游戏");if(WaitHook!=null)WaitHook.Tick();Heartbeat();SyncEmbedGeneration();Thread.Sleep(40);}return 0;
   }catch(Exception e){Emit(new{type="hookError",hookActive=false,hookMessage=e.Message});return 1;}
   finally{if(WaitHook!=null)WaitHook.Dispose();if(Started){try{QuickVanishNote();}catch{}try{Deactivate("bridge-shutdown");Luna_DetachProcess(Pid);}catch{}}GC.KeepAlive(Keep);/* Keep loaded native code alive until process exit: native worker callbacks may still be returning. */}
+ }
+}
+
+// A HookBridge process attaches to one game and exits on disconnect.
+sealed class NaninovelDropLog {
+ const int SessionLimit = 300, MinuteLimit = 5;
+ const string NativePrefix = "MeguLit_NANINOVEL_DROP ";
+ const string UnitySuffix = ":JIT:UNITY";
+ static readonly Regex Rvas = new Regex(@"\A[0-9a-f]{1,16}(?:,[0-9a-f]{1,16}){0,3}\z");
+ readonly object gate = new object();
+ readonly Dictionary<string, Queue<long>> recent = new Dictionary<string, Queue<long>>(StringComparer.Ordinal);
+ readonly Dictionary<string, List<SetterSample>> samples = new Dictionary<string, List<SetterSample>>(StringComparer.Ordinal);
+ readonly Func<long> clock;
+ int count, sampleCount;
+
+ sealed class SetterSample {
+  public long at;
+  public int length, component;
+  public ulong signature;
+  public string gameAssemblyRvas;
+ }
+
+ public NaninovelDropLog(Func<long> clock = null) {
+  this.clock = clock ?? Stopwatch.GetTimestamp;
+ }
+
+ public bool AcceptNative(string line) {
+  if (line == null || !line.StartsWith(NativePrefix, StringComparison.Ordinal)) return false;
+  if (Volatile.Read(ref count) >= SessionLimit || line.Length > 256) return true;
+  string[] parts = line.Substring(NativePrefix.Length).Split(' ');
+  int length, component;
+  ulong signature;
+  if (parts.Length != 5 || !Int32.TryParse(parts[1], out length) || length <= 0 ||
+      !UInt64.TryParse(parts[2], System.Globalization.NumberStyles.HexNumber, null, out signature) ||
+      !Int32.TryParse(parts[3], out component) || component < 0 || component > SessionLimit ||
+      (parts[4] != "-" && !Rvas.IsMatch(parts[4]))) return true;
+  lock (gate) {
+   if (sampleCount >= SessionLimit) return true;
+   List<SetterSample> entries;
+   if (!samples.TryGetValue(parts[0], out entries)) samples.Add(parts[0], entries = new List<SetterSample>());
+   entries.Add(new SetterSample {
+    at = clock(), length = length, signature = signature, component = component,
+    gameAssemblyRvas = parts[4] == "-" ? null : parts[4]
+   });
+   sampleCount++;
+  }
+  return true;
+ }
+
+ public void Record(string code, string stream, HookBridge.ThreadParam tp, string text, Action<string> write) {
+  if (Volatile.Read(ref count) >= SessionLimit) return;
+  string setter = Setter(code, stream);
+  SetterSample sample;
+  text = text ?? "";
+  lock (gate) {
+   if (count >= SessionLimit) return;
+   long now = clock();
+   Queue<long> times;
+   if (!recent.TryGetValue(setter, out times)) recent.Add(setter, times = new Queue<long>(MinuteLimit));
+   while (times.Count > 0 && now - times.Peek() >= 60 * Stopwatch.Frequency) times.Dequeue();
+   if (times.Count >= MinuteLimit) return;
+   times.Enqueue(now);
+   count++;
+   sample = TakeSample(tp.Key(), text, now);
+  }
+  var json = new JavaScriptSerializer();
+  write("naninovel-drop " + json.Serialize(new {
+   setter, stream, reason = "not-naninovel-printer",
+   component = sample != null && sample.component > 0 ? (int?)sample.component : null,
+   gameAssemblyRvas = sample == null ? null : sample.gameAssemblyRvas,
+   length = text.Length, lines = Lines(text)
+  }) + "\tpreview=" + json.Serialize(Preview(text)));
+ }
+
+ static string Setter(string code, string stream) {
+  if (code != null && code.EndsWith(UnitySuffix, StringComparison.Ordinal)) {
+   int start = code.IndexOf('@') + 1;
+   if (start > 0) return code.Substring(start, code.Length - start - UnitySuffix.Length);
+  }
+  return stream ?? "";
+ }
+
+ SetterSample TakeSample(string key, string text, long now) {
+  List<SetterSample> entries;
+  if (!samples.TryGetValue(key, out entries)) return null;
+  // Any other hints may belong to later strings in this same output. Don't reuse them for the next output.
+  samples.Remove(key);
+  return entries.Find(entry => now - entry.at < 10 * Stopwatch.Frequency && Matches(entry, text));
+ }
+
+ static bool Matches(SetterSample entry, string text) {
+  // LunaHost adds a newline after full strings before joining them.
+  if (text.Length < entry.length || (text.Length > entry.length && text[entry.length] != '\n')) return false;
+  ulong hash = 14695981039346656037UL;
+  for (int i = 0; i < entry.length; i++) hash = unchecked((hash ^ text[i]) * 1099511628211UL);
+  return hash == entry.signature;
+ }
+
+ static int Lines(string text) {
+  int lines = 0;
+  for (int i = 0; i < text.Length; i++) {
+   if (text[i] == '\r' || (text[i] == '\n' && (i == 0 || text[i - 1] != '\r'))) lines++;
+  }
+  if (text.Length > 0 && text[text.Length - 1] != '\r' && text[text.Length - 1] != '\n') lines++;
+  return lines;
+ }
+
+ static string Preview(string text) {
+  int end = 0;
+  for (int chars = 0; chars < 12 && end < text.Length; chars++) {
+   end += Char.IsSurrogatePair(text, end) ? 2 : 1;
+  }
+  return text.Substring(0, end);
  }
 }
 

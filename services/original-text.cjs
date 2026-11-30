@@ -617,8 +617,10 @@ function autoPatch(root,db,id,options={}){
      and every try rewrote the stored patch, so a failed search left a stranger's pairing and no patch. */
   state=readState(root)[id]||state;if(state.patch&&!state.patch.auto&&!options.force)return {manual:true};
   if(state.patchSearch?.declined&&!options.force)return {declined:true};
+  const engine=state.runtime.engine||'system4',scanDrives=options.drives!==false&&!!ADAPTERS[engine].marker;
   const recent=state.patchSearch?.at&&Date.now()-state.patchSearch.at<(options.maxAge??864e5)&&state.patchSearch.runtimeSha===state.runtime.sha256&&(state.patchSearch.reader||'')===(state.runtime.reader||'');
-  if(recent&&!options.force)return {cached:true};
+  // A nearby miss in the dialog does not exhaust the broader search at game start.
+  if(recent&&!options.force&&(!scanDrives||!state.patchSearch.nearbyOnly))return {cached:true};
   writeState(root,id,{patchSearch:{...state.patchSearch,running:true,declined:false,at:Date.now()}});
   const before=readState(root)[id]||{},tried=new Set();let found=null,diagnostic=null;
   const attempt=source=>{
@@ -632,22 +634,22 @@ function autoPatch(root,db,id,options={}){
   };
   try{
    for(const source of nearbyPatchSources(row.executable,state.runtime.engine))attempt(source);
-   if(!found&&options.drives!==false&&ADAPTERS[state.runtime.engine||'system4'].marker){
-    const engine=state.runtime.engine||'system4',marker=engine==='system4'?path.basename(state.runtime.file):'sysprg.arc';
+   if(!found&&scanDrives){
+    const marker=engine==='system4'?path.basename(state.runtime.file):'sysprg.arc';
     const search=await findCandidates(path.parse(marker).name,path.dirname(row.executable).toLowerCase(),{ext:path.extname(marker),roots:options.roots||localRoots(),deadline:Date.now()+(options.timeout||30000)});
     for(const file of search.found)attempt(path.dirname(file));
    }
   }finally{
    const now=readState(root)[id]||{};
    const fallback=before.patch&&!before.patch.auto?before:diagnostic||before;
-   writeState(root,id,{patchSearch:{at:Date.now(),running:false,declined:false,found:!!found,source:found||'',tried:tried.size,runtimeSha:now.runtime?.sha256||'',reader:now.runtime?.reader||''},...(found||now.patchStatus==='ready'?{}:{patchStatus:fallback.patch?fallback.patchStatus||'none':'none',patch:fallback.patch||null,patchAlignment:fallback.patch?fallback.patchAlignment||null:null})});
+   writeState(root,id,{patchSearch:{at:Date.now(),running:false,declined:false,nearbyOnly:options.drives===false,found:!!found,source:found||'',tried:tried.size,runtimeSha:now.runtime?.sha256||'',reader:now.runtime?.reader||''},...(found||now.patchStatus==='ready'?{}:{patchStatus:fallback.patch?fallback.patchStatus||'none':'none',patch:fallback.patch||null,patchAlignment:fallback.patch?fallback.patchAlignment||null:null})});
   }
   return found?{found}:{notFound:true,tried:tried.size};
  })().finally(()=>autoRuns.delete(id));
  autoRuns.set(id,run);return run;
 }
-// Removing a patch the search found also stops the search from bringing it back.
-function clearPatch(root,id){const s=readState(root)[id];return writeState(root,id,{patch:null,patchAlignment:null,patchStatus:'none',patchSearch:{...s?.patchSearch,running:false,declined:!!s?.patch?.auto}});}
+// Only an explicit removal suppresses discovery. Keep legacy declines and repeated removals.
+function clearPatch(root,id){const s=readState(root)[id];return writeState(root,id,{patch:null,patchAlignment:null,patchStatus:'none',patchSearch:{...s?.patchSearch,running:false,declined:!!(s?.patch||s?.patchSearch?.declined)}});}
 /* E360 one word for the game page and the library, from the saved state only (no scan): patch = the translation
    group's / release's own Chinese is ready, machine = Japanese script read, the next lines are machine-translated ahead,
    needs-japanese = a Chinese build (restore or import the Japanese release), preparing, none, unknown (not checked yet). */

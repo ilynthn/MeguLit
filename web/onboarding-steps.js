@@ -30,7 +30,7 @@
     pages:['菜单里的各页','左边一列是各页：翻译选译法，文字改样式，校准对位置，内嵌管原文替换；学习、语音、记录、外观各管一摊。'],
     text:['把字调成喜欢的样子','点亮着的「文字」页签。这页拖「字号」滑块改大小，切到「颜色」换颜色，改了马上看得到；挪位置去「校准」点「拖动文本框」。'],
     lookup:['点一下就查词','在台词上点一个词，弹出读音和释义；拖选一整句，可以收藏或加进 Anki。'],
-    help:['出问题看这里','字没对上原文：进亮着的「校准」点「校准当前句」。想再看这套引导，点菜单右上角「教程」，或主界面顶栏「教程」。']}},
+    help:['出问题看这里','字没对上原文：进亮着的「校准」点「校准当前句」。还有别的问题，点主界面顶栏「反馈」，里面有怎么反馈的教程。想再看这套引导，点菜单右上角「教程」，或主界面顶栏「教程」。']}},
   en:{kicker:'Quick tour',finish:'Done',skip:'Skip tutorial',prev:'Back',next:'Next',done:'Start playing',never:'Don’t show again',close:'Close',replay:'Walk me through it in the game again',replayDone:'Got it — the tour runs again next time you start a game',
    replayNow:'The tour is open in the game',count:'Shows up for your first {limit} games. Skip tutorial turns it off for good',again:'Tutorial',act:{open:'Click the lit capsule to go on',hotkey:'Press {menu} twice to go on',tab:'Click the lit tab to go on'},againTip:'Replay the quick tour',more:'More details',
    steps:{
@@ -39,7 +39,7 @@
     pages:['What each page does','The pages run down the left: Translate picks the translator, Text styles the lines, Calibration lines them up, Embedding replaces the original text; Study, Voice, Log and Appearance do what they say.'],
     text:['Make the text yours','Click the lit Text tab. There the size slider changes the size and Colour the colour, live; to move the text, use Drag text box on Calibration.'],
     lookup:['Click a word to look it up','Click a word in the line for its reading and meaning. Drag across a whole sentence to save it or send it to Anki.'],
-    help:['When something is off','Text not lined up with the original: open Calibration and click Calibrate current line. To see this tour again, click Tutorial at the top right of the menu, or Tutorial in the main window’s top bar.']}},
+    help:['When something is off','Text not lined up with the original: open Calibration and click Calibrate current line. For anything else, click Report in the main window’s top bar; it shows how to report a problem. To see this tour again, click Tutorial at the top right of the menu, or Tutorial in the main window’s top bar.']}},
   ja:{kicker:'はじめてガイド',finish:'完了',skip:'チュートリアルをスキップ',prev:'戻る',next:'次へ',done:'プレイを始める',never:'今後表示しない',close:'閉じる',replay:'次のゲームでもう一度案内する',replayDone:'次にゲームを起動したとき、もう一度案内します',
    replayNow:'ゲーム内でガイドを開きました',count:'最初の {limit} 回の起動で表示されます。スキップすると以後は出ません',again:'チュートリアル',act:{open:'光っているカプセルをクリック',hotkey:'{menu} を 2 回押して次へ',tab:'光っているタブをクリック'},againTip:'はじめてガイドをもう一度',more:'詳しい説明',
    steps:{
@@ -48,7 +48,7 @@
     pages:['メニューの各ページ','左の列が各ページです。翻訳は訳し方、文字は見た目、調整は位置合わせ、埋め込みは原文の置き換え。学習・音声・ログ・外観はその名のとおり。'],
     text:['文字を好みの見た目に','光っている「文字」タブをクリック。サイズのスライダーで大きさ、「色」で色がすぐ変わります。位置は「調整」の「テキスト枠をドラッグ」で。'],
     lookup:['クリックで辞書','台詞の単語をクリックすると読みと意味が出ます。一文をドラッグで選ぶと、保存や Anki 追加ができます。'],
-    help:['困ったときは','原文と位置がずれたら「調整」で「現在の文を調整」。このガイドをもう一度見るには、メニュー右上の「チュートリアル」か、メイン画面上部の「チュートリアル」を。']}}};
+    help:['困ったときは','原文と位置がずれたら「調整」で「現在の文を調整」。ほかに困ったことがあれば、メイン画面上部の「不具合報告」へ。報告のしかたもそこで案内しています。このガイドをもう一度見るには、メニュー右上の「チュートリアル」か、メイン画面上部の「チュートリアル」を。']}}};
  const words=locale=>TEXT[locale]||TEXT.zh;
  /* pictures are taken in each interface language (tools/onboarding-shots.cjs): capsule.webp, capsule-en.webp, capsule-ja.webp */
  const image=(name,locale)=>name+(locale==='en'||locale==='ja'?'-'+locale:'')+'.webp';

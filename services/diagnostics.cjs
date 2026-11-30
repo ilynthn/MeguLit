@@ -23,6 +23,8 @@ function identity(extra={}){
    the bare user name → <user>, e-mails → <email>. */
 function scrub(text,who=identity()){
  let out=String(text??'');
+ /* HookBridge appends a JSON-escaped local preview after the metadata object. Remove the whole field before export. */
+ out=out.replace(/^(\d{4}-[^\s]+ naninovel-drop \{[^\r\n]*\})\tpreview=[^\r\n]*/gm,'$1');
  out=out.replace(/[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.(?!(?:exe|dll|dat|bin|ypf|xp3|int|arc|pak|pck|ain|asm|sys)\b)[A-Za-z]{2,}\b/g,'<email>');
  const profile=String(who.profile||'').replace(/[\\/]+$/,'');
  if(profile.length>3){const parts=profile.split(/[\\/]+/).map(escapeRe);out=out.replace(new RegExp(parts.join('(?:\\\\{1,2}|/)'),'gi'),'%USERPROFILE%');}

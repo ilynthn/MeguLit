@@ -1,8 +1,8 @@
 /* MeguLit 2026-11-21 (engine-draw, docs/engine-draw-native.md): LunaHook's engines/unity/unity.cpp with one addition. The text
    setters (TMP_Text / TextMeshPro set_text, TextMeshProUGUI.SetText, UI.Text set_text) still read and embed their C# string
    exactly as before (CSHARP_STRING stays set, the string is read with the same commonsolvemonostring), and also tell Il2cppDraw
-   who set what (role from the caller frames, the component, clears). Il2cppDraw does nothing until the game's diff turns
-   draw.roles on, and only for IL2CPP (GameAssembly.dll); build-x86/x64.cmd copy this file over engines/unity/unity.cpp. */
+   who set what (role from the caller frames, the component, clears). Draw roles wait for the game's diff to enable them.
+   Both draw roles and Naninovel metadata use IL2CPP (GameAssembly.dll); build-x86/x64.cmd copy this file over engines/unity/unity.cpp. */
 #include "unity.h"
 
 #include "mono.def.hpp"
@@ -113,7 +113,12 @@ namespace
       sprintf(hp.function, "%s:%s:%s:%s:%d", assemblyName, namespaze, klassName, name, argsCount);
       char name[1024];
       sprintf(name, "%s:%s", klassName, name);
-      return NewHook(hp, name);
+      bool created = NewHook(hp, name);
+#ifdef _WIN64
+      if (created && Il2cppDraw::ModLo && filter_fun == Naninovel_UI_RevealableText_SetTextValue_Filter)
+        Il2cppDraw::DropPrinter.store(addr, std::memory_order_release);
+#endif
+      return created;
     }
   };
   functioninfo commonhooks[] = {
@@ -242,6 +247,24 @@ namespace
     }
     return false;
   }
+}
+
+void ObserveNaninovelDrop(hook_context *context, const HookParam &hp, const ThreadParam &tp, const TextBuffer &buffer)
+{
+  if (!Il2cppDraw::DropPrinter.load(std::memory_order_relaxed) ||
+      Il2cppDraw::DropSamples.load(std::memory_order_relaxed) >= Il2cppDraw::DropSessionLimit ||
+      !(hp.type & CODEC_UTF16))
+    return;
+#ifdef _WIN64
+  Il2cppDraw::Regs regs{context->rbx, context->rbp, context->rsi, context->rdi, context->r12, context->r13, context->r14, context->r15};
+#else
+  Il2cppDraw::Regs regs{};
+#endif
+  // System.String helpers have no text component. UI setters use their existing this argument.
+  const void *component = strncmp(hp.function, "mscorlib:System:String:", 23) == 0
+      ? nullptr : (const void *)context->argof_thiscall();
+  Il2cppDraw::ObserveDropped(tp.addr, tp.ctx, tp.ctx2, context->retaddr, (uintptr_t)&context->retaddr,
+                             regs, component, (const wchar_t *)buffer.data, buffer.size / sizeof(wchar_t));
 }
 
 bool Unity::attach_function_()
