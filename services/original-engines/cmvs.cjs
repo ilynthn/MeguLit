@@ -301,7 +301,7 @@ function scriptSlots(buf,withDisplay){
  const pushes=pushSlots(d),dec=kit.decoder(pushes.map(s=>s.bytes).filter(s=>s.length));
  const identity=identitySlots(pushes,cvns,dec);
  if(!withDisplay)return {identity};
- const bytecode=pushes.length?classify(d,cvns):null;
+ const bytecode=pushes.length?classify(d):null;
  const byPc=new Map(pushes.map((slot,i)=>[slot.pc,i])),messages=new Map(),parameters=new Set();
  for(const [pc,message] of bytecode?.messages||[]){
   const text=byPc.get(pc),voice=byPc.get(message.voice),speaker=byPc.get(message.speaker);
@@ -393,9 +393,11 @@ const bySceneName=(a,b)=>a.name.localeCompare(b.name);
 /* Keep existing CMVS scenes ahead of newly supported CPZ3 scenes. The original reader samples the first 64. */
 function cmvsScenes(dir){
  const {existing,cpz3}=archiveScenes(dir);
+ const packedScenes=new Map([...cpz3,...existing]);
  for(const file of kit.files(dir,{name:PS,subs:PS_SUBS,max:20000})){
   const name=path.basename(file);
-  existing.set(name.toLowerCase(),{name,read:()=>fs.readFileSync(file)});
+  const key=name.toLowerCase(),archived=packedScenes.get(key);
+  existing.set(key,{name,read:()=>fs.readFileSync(file),archived});
  }
  for(const name of existing.keys())cpz3.delete(name);
  return [...[...existing.values()].sort(bySceneName),...[...cpz3.values()].sort(bySceneName)];
@@ -429,4 +431,28 @@ function pairedOriginal(dir,withDisplay){
  return {lines,displayLines};
 }
 const originalLines=dir=>pairedOriginal(dir,false).lines;
-module.exports={engine,packed,parse,texts,originalLines,header,open,list,read,unpackPs2,unpackPss0,pushed,md5Words,table,stage1,dirCipher,entryCipher,scheme,DEFAULT,DEFAULT7,DEFAULTS,indexKey,startValues,rotl,rotr};
+const rustReader=require('./rust-reader.cjs');
+const semanticSources=(dir,root)=>[rustReader.executable(root),...engine.sources(dir)];
+function unpackScript(raw){return raw.toString('latin1',0,4)==='PSS0'?unpackPss0(raw):unpackPs2(raw);}
+function semanticScenes(dir,root){
+ return rustReader.extract(root,(work,output)=>{
+  const input=path.join(work,'scripts.bin'),fd=fs.openSync(input,'w');
+  const empty=Buffer.alloc(0);
+  function frame(bytes){
+   const length=Buffer.alloc(4);length.writeUInt32LE(bytes.length);
+   fs.writeFileSync(fd,length);fs.writeFileSync(fd,bytes);
+  }
+  try {
+   for(const scene of cmvsScenes(dir)){
+    const active=unpackScript(scene.read());
+    const chinese=active && kit.decoder(pushed(active)).encoding==='gbk';
+    const original=chinese?(scene.archived && unpackScript(scene.archived.read())):active;
+    frame(Buffer.from(scene.name.toLowerCase()));
+    frame(original || empty);
+    frame(chinese?active:empty);
+   }
+  } finally {fs.closeSync(fd);}
+  return ['parse','cmvs',input,output];
+ });
+}
+module.exports={engine,packed,parse,texts,originalLines,header,open,list,read,unpackPs2,unpackPss0,pushed,md5Words,table,stage1,dirCipher,entryCipher,scheme,DEFAULT,DEFAULT7,DEFAULTS,indexKey,startValues,rotl,rotr,semanticSources,semanticScenes};
