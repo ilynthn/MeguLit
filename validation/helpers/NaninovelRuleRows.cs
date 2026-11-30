@@ -35,7 +35,7 @@ class NaninovelRuleRows {
    var children=(Dictionary<string,PageLocator>)typeof(PageLocator).GetField("MenuFields",fields).GetValue(owner);
    if(children.ContainsKey("paragraphs")){
     var rows=input.rows.ConvertAll(r=>new PageLocator.Row(r.text,new Rectangle(r.x,r.y,r.w,r.h)));
-    typeof(PageLocator).GetMethod("ShowParagraphs",fields).Invoke(children["paragraphs"],new object[]{input.text,rows,1000,700,null});
+    typeof(PageLocator).GetMethod("ShowParagraphs",fields).Invoke(children["paragraphs"],new object[]{input.text,rows,1000,700,false});
    }
    Console.Write(json.Serialize(messages));
   }

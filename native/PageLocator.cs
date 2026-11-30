@@ -54,11 +54,11 @@ public sealed class PageLocator : IDisposable {
   if (!MenuFields.TryGetValue(slot, out field)) MenuFields[slot] = field = new PageLocator(Emit, slot) { MenuOwner = this };
   return field;
  }
- public void PlaceMenu(IntPtr target,string slot,string text,string raw,List<Row> rows,int sw,int sh){
+ public void PlaceMenu(IntPtr target,string slot,string text,List<Row> rows,int sw,int sh){
   var field=Field(slot);if(field==null)return;
   lock(field.Gate){
    field.Serial++;field.NativeMenu=true;field.Target=target;field.Text=text;
-   if(slot=="paragraphs")field.ShowParagraphs(text,rows,sw,sh,raw);
+   if(slot=="paragraphs")field.ShowParagraphs(text,rows,sw,sh,true);
    else if(rows.Count==0)field.ClearArt();
    else{
     if(field.ArtActive==null)field.artId=field.Serial;
@@ -167,14 +167,12 @@ public sealed class PageLocator : IDisposable {
  void HideParagraph(int index) {
   Emit(new {type="artText",source="engine",role="menu",id="menu:paragraph:"+index,visible=false});
  }
- void ShowParagraphs(string text,List<Row> rows,int w,int h,string raw=null) {
+ void ShowParagraphs(string text,List<Row> rows,int w,int h,bool nativeRows=false) {
   var visible=new HashSet<int>();
   var owned=new List<Row>();
   int index=0;
   string separator=System.Text.RegularExpressions.Regex.IsMatch(text,@"【[^】\r\n]+】")?@"(?=【[^】\r\n]+】)":@"\r?\n[ \t　]*\r?\n";
-  int rawEnd=0;
-  var rawBlocks=raw==null?null:new List<string>(System.Text.RegularExpressions.Regex.Split(raw,separator));
-  if(rawBlocks!=null)rawBlocks.RemoveAll(String.IsNullOrWhiteSpace);
+  int previousEnd=0;
   foreach(string block in System.Text.RegularExpressions.Regex.Split(text,separator)){
    string source=block.Trim();
    if(source.Length==0)continue;
@@ -182,12 +180,11 @@ public sealed class PageLocator : IDisposable {
    // characters even when the first or last line is outside the scroll viewport.
    string plain;
    List<Row> matches;
-   if(raw==null)matches=MatchOcrParagraph(source,rows,out plain);
+   if(!nativeRows)matches=MatchOcrParagraph(source,rows,out plain);
    else{
-    if(index>=rawBlocks.Count)break;
-    var section=rawBlocks[index];int start=raw.IndexOf(section,rawEnd,StringComparison.Ordinal);
-    rawEnd=start+section.Length;
-    matches=rows.FindAll(row=>row.SourceIndex>=start&&row.SourceIndex<rawEnd);
+    int start=text.IndexOf(block,previousEnd,StringComparison.Ordinal);
+    previousEnd=start+block.Length;
+    matches=rows.FindAll(row=>row.SourceIndex>=start&&row.SourceIndex<previousEnd);
     plain=Plain(source,null);
    }
    var parts=new List<object>();

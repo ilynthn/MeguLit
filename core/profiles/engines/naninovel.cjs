@@ -63,16 +63,20 @@ function receive(hooks,m){
  const slot=m.code===tmp?callers.get(m.ctx):methods.get(m.code)||loads.get(m.code);
  if(!slot)return;
  const {cleanSource}=require('../../hook-native.cjs');
- const text=cleanSource(hooks.stripHookAnnotations(m.text),'',':JIT:UNITY').trim();
+ const clean=value=>cleanSource(hooks.stripHookAnnotations(value),'',':JIT:UNITY').trim();
+ const text=clean(m.text);
  if(!/[ぁ-ヺ㐀-鿿]/u.test(text)||garbledSource(text,{controls:false}))return;
  if(slot!=='dialogue'){
   if(m.geometry){
    const g=m.geometry;
-   // TMP indices refer to UTF-16 offsets in the original string, before cleanup.
-   const rows=g.rows.map(([start,end,l,t,r,b])=>({
-    text:cleanSource(hooks.stripHookAnnotations(m.text.slice(start,end)),'',':JIT:UNITY').trim(),start,x:l,y:t,w:r-l,h:b-t
-   })).filter(row=>row.text&&row.w>0&&row.h>0);
-   hooks.showMenuGeometry(slot,text,{...g,raw:m.text,rows});return;
+   const rows=g.rows.map(([from,end,l,t,r,b])=>{
+    const rowText=clean(m.text.slice(from,end));
+    // Measure through the row's last glyph so cleanup includes its markup
+    // and preserves its paragraph boundary in the displayed UTF-16 string.
+    const start=slot==='paragraphs'&&m.text!==text?clean(m.text.slice(0,end)).length-rowText.length:from;
+    return {text:rowText,start,x:l,y:t,w:r-l,h:b-t};
+   }).filter(row=>row.text&&row.w>0&&row.h>0);
+   hooks.showMenuGeometry(slot,text,{...g,rows});return;
   }
   const table=hooks.profile.draw.engineTable;
   if(m.code===tmp&&table.leftColumnSites?.includes(m.ctx))hooks.locateMenu(slot,text,'left');

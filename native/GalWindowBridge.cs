@@ -586,7 +586,7 @@ static Rect SurfaceBounds(Rect reader,Rect game,System.Drawing.Rectangle scan){r
                 var box=System.Drawing.Rectangle.Intersect(clip,new System.Drawing.Rectangle((int)Num(row,"x",0),(int)Num(row,"y",0),(int)Num(row,"w",0),(int)Num(row,"h",0)));
                 if(box.Width>0&&box.Height>0)rows.Add(new PageLocator.Row(Str(row,"text"),box){SourceIndex=(int)Num(row,"start",0)});
             }
-            PageLocate.PlaceMenu(Target,Str(d,"slot"),Str(d,"text"),Str(d,"raw"),rows,sw,sh);
+            PageLocate.PlaceMenu(Target,Str(d,"slot"),Str(d,"text"),rows,sw,sh);
         }
         else if(type=="menuLocate"){if(PageLocate!=null)PageLocate.RequestMenu(Target,Str(d,"slot"),Str(d,"text"),Str(d,"column"));}
         else if(type=="pageLocate"){if(PageLocate!=null&&Target!=IntPtr.Zero)PageLocate.Request(Target,Str(d,"text"),Bool(d,"art"));}
