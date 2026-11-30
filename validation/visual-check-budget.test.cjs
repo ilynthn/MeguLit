@@ -32,7 +32,8 @@ test('dialogue is verified once per line, a cutscene takes no shots, and a stabl
  ]) {
   const signature = 'public static bool '+name+'('+args+')';
   assert.ok(code.includes(signature));
-  code = code.replace(signature, signature+'{ long t=System.Diagnostics.Stopwatch.GetTimestamp(); try{return Timed'+name+'('+values+');}finally{VisualCheckReplay.Count(t);} } static bool Timed'+name+'('+args+')');
+  const before=name==='BltOnly'?'VisualCheckReplay.BeforeBlt();':'';
+  code = code.replace(signature, signature+'{ long t=System.Diagnostics.Stopwatch.GetTimestamp(); try{'+before+'return Timed'+name+'('+values+');}finally{VisualCheckReplay.Count(t);} } static bool Timed'+name+'('+args+')');
  }
  fs.writeFileSync(gameCapture,code);
  const gameTextMask = path.join(work,'GameTextMask.cs');

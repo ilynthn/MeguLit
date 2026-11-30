@@ -53,6 +53,10 @@ class VisualCheckReplay {
   while(t.ElapsedMilliseconds<ms){Observation(form,scene,observe);Pump(40);}
  }
 
+ static int cancelNextBlt;
+ public static void BeforeBlt(){
+  if(Interlocked.Exchange(ref cancelNextBlt,0)==1)throw new OperationCanceledException();
+ }
  public static void Count(long start) {
   Interlocked.Increment(ref shots);
   Interlocked.Add(ref ticks, Stopwatch.GetTimestamp() - start);
@@ -204,8 +208,12 @@ class VisualCheckReplay {
     var bind=typeof(GalWindowBridge).GetMethod("BindCapture",flags);
     if(bind!=null)bind.Invoke(null,new object[]{form.Handle});
     // Warm up JIT, WinRT OCR and window capture before recording CPU time.
+    int beforeCancellation=shots;
+    cancelNextBlt=1;
     Send("hookVerify", "source","これは準備です","stage","hidden","sequence",0);
     Until(()=>confirmed[0]>0,15000);
+    Console.WriteLine("OBSERVED singleVerifyRequest attempts="+(shots-beforeCancellation)+" validResults="+confirmed[0]);
+    if(shots-beforeCancellation!=2||confirmed[0]!=1)return 1;
     int[] perLine=new int[3];
     var dialogue = Phase("dialogue", delegate {
      slowSource=lines[0];
