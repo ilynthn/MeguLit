@@ -9,14 +9,15 @@
  const pick=()=>{try{const q=new URLSearchParams(location.search).get('alttUi');const v=q!==null?q:localStorage.getItem('megulit-altt-layout');return v==='0'||v==='off'?'':'b';}catch{return 'b';}};
  const V=pick();if(!V)return;
  const T='.megulit-ac:not(#q1):not(#q2):not(#q3) [data-menu-category=text]',C='.megulit-ac:not(#q1):not(#q2):not(#q3) [data-menu-category=calibrate]';
- const SLIDER='label:has(>output.megulit-slider-value)';
+ const SLIDER='label:has(>output.megulit-slider-value,>[data-gal-line-spacing-value])';
  const style=document.createElement('style');style.textContent=`
  .megulit-ac:not(#q1):not(#q2):not(#q3) :is(${T},${C}) [hidden]{display:none!important}
  .megulit-ac:not(#q1):not(#q2):not(#q3) .megulit-menu-content{container-type:inline-size;padding-top:6px}
  /* label | slider | value on one line */
  .megulit-ac:not(#q1):not(#q2):not(#q3) ${SLIDER}{display:grid!important;grid-template-columns:clamp(6.8em,24cqw,10em) minmax(0,1fr) 3.2em;align-items:center;column-gap:12px;margin-top:4px!important}
  .megulit-ac:not(#q1):not(#q2):not(#q3) ${SLIDER}>input[type=range]{order:2;margin:0!important;width:100%;min-width:0}
- .megulit-ac:not(#q1):not(#q2):not(#q3) ${SLIDER}>output{order:3;position:static!important;float:none!important;margin:0!important;text-align:right}
+ .megulit-ac:not(#q1):not(#q2):not(#q3) ${SLIDER}>:is(output,[data-gal-line-spacing-value]){order:3;position:static!important;float:none!important;margin:0!important;text-align:right}
+ .megulit-ac:not(#q1):not(#q2):not(#q3) label:has(>[data-gal-line-spacing-value]){grid-template-columns:clamp(6.8em,24cqw,10em) minmax(0,1fr) max-content}
  .megulit-ac:not(#q1):not(#q2):not(#q3) :is(${T},${C}) label:has(>select){display:grid!important;grid-template-columns:clamp(6.8em,24cqw,10em) minmax(0,1fr);align-items:center;column-gap:12px;margin-top:6px!important}
  .megulit-ac:not(#q1):not(#q2):not(#q3) :is(${T},${C}) label>select{margin:0!important;min-width:0;padding:6px 10px!important}
  .megulit-ac:not(#q1):not(#q2):not(#q3) :is(${T},${C}) label{margin-top:6px!important}

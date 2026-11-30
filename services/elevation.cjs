@@ -1,0 +1,145 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+'use strict';
+/* 维护者 11-30 决定：游戏以管理员权限运行时（常见原因是 Steam 设成了以管理员身份运行），MeguLit 也要以管理员身份运行
+   才能读取它的文字。平时不提权；碰到这种游戏才弹窗：
+   - 以管理员身份重新打开：runas 启动同一个 MeguLit.exe（--take-over），Windows 确认一次，新实例请旧实例退出后接手
+   - 勾「以后不再询问」：再确认一次，由一个只运行一次的管理员脚本
+       1) 把整个安装目录的所有者改为 Administrators，权限改为 Administrators/SYSTEM 完全控制、Users 只读和执行
+          （MeguLit.exe、Node、services、core、native、runtime 里的 Python/AivisSpeech/钩子、cache 里的更新包都在里面，
+          普通权限的程序改不了；关掉时恢复继承，旧安装已有的备份仍可还原）
+       2) 注册计划任务 \MeguLit\MeguLit-Elevated（该用户、交互式、最高权限、只按需运行，动作是这个 MeguLit.exe --from-task）
+       3) 写 elevated-task.json 记下 exe 路径，桌面宿主启动时路径一致才走计划任务，不一致（搬家、升级换路径）就照常普通启动
+     之后每次打开不再弹确认。
+   仍然存在的风险（维护者已知并接受）：以管理员身份运行的 MeguLit 启动的游戏、补丁工具、光盘安装程序在安装目录以外，
+   它们也会以管理员身份运行。 */
+const {execFile}=require('node:child_process'),path=require('node:path'),fs=require('node:fs'),os=require('node:os');
+const TASK='\\MeguLit\\MeguLit-Elevated';
+
+function exePath(root=process.env.MEGULIT_ROOT){
+ if(!root)return null;
+ const exe=path.join(root,'MeguLit.exe');
+ return fs.existsSync(exe)?exe:null;
+}
+const run=(file,args,options={})=>new Promise(resolve=>execFile(file,args,{windowsHide:true,timeout:options.timeout||15000},(error,stdout,stderr)=>
+ resolve({code:error?(typeof error.code==='number'?error.code:1):0,stdout:String(stdout||''),stderr:String(stderr||'')})));
+const ps=value=>"'"+String(value).replace(/'/g,"''")+"'";
+
+/* High (S-1-16-12288) or System (S-1-16-16384) mandatory label in this process's token */
+async function elevated(exec=run){
+ if(process.platform!=='win32')return false;
+ const result=await exec('whoami',['/groups']);
+ return /S-1-16-12288|S-1-16-16384/.test(result.stdout);
+}
+function marker(root){return path.join(root,'elevated-task.json');}
+async function silent(root=process.env.MEGULIT_ROOT,exe=exePath(root),exec=run){
+ if(!root||!exe)return false;
+ let saved=null;try{saved=JSON.parse(fs.readFileSync(marker(root),'utf8').replace(/^﻿/,''));}catch{}
+ if(!saved||path.resolve(String(saved.exe||'')).toLowerCase()!==path.resolve(exe).toLowerCase())return false;
+ return (await exec('schtasks',['/query','/tn',TASK])).code===0;
+}
+/* The one-time administrator script. Kept as data so the tests can read exactly what runs with administrator rights. */
+function enableScript({root,exe,user}){
+ return [
+  "$ErrorActionPreference='Stop'",
+  `$root=${ps(root)};$exe=${ps(exe)};$user=${ps(user)}`,
+  "icacls $root /setowner '*S-1-5-32-544' /T /C /Q | Out-Null;if($LASTEXITCODE -ne 0){throw 'Installation ACL update failed'}",
+  "icacls (Join-Path $root '*') /reset /T /C /Q | Out-Null;if($LASTEXITCODE -ne 0){throw 'Installation ACL update failed'}",
+  "icacls $root /inheritance:r /grant:r '*S-1-5-32-544:(OI)(CI)F' '*S-1-5-18:(OI)(CI)F' '*S-1-5-32-545:(OI)(CI)RX' /C /Q | Out-Null;if($LASTEXITCODE -ne 0){throw 'Installation ACL update failed'}",
+  /* 维护者：锁了也不要影响用户自己调整东西。只放开纯数据（不会被执行）：设置和存档 data、日志 logs、适配配置 The Seed（只按 JSON 读）、
+     secrets、根目录的 *.json 数据文件。会被执行的（exe、node、services、core、native、web、runtime、cache 里的更新包）保持只读 */
+  // The reset above restored child inheritance; grant at each data directory once.
+  "foreach($name in @('data','logs','The Seed','secrets')){$dir=Join-Path $root $name;if(Test-Path $dir){icacls $dir /grant \"${user}:(OI)(CI)M\" /C /Q | Out-Null}}",
+  "Get-ChildItem -LiteralPath $root -File -Filter '*.json' | ForEach-Object {icacls $_.FullName /grant \"${user}:M\" /C /Q | Out-Null}",
+  /* 11-30 实测：WebView2 在管理员进程里会自动降回普通权限运行，浏览器数据目录必须该用户可写，否则「We couldn't create the data directory」。
+     这些目录只放浏览器缓存和网页存储，不放会执行的东西 */
+  "$profiles=Join-Path $root 'cache'",
+  "foreach($name in @('webview-profile','webview-profile-admin','smoke-profile','smoke-profile-admin','moji-web-profile','moji-web-profile-admin','kanji-go-profile','kanji-go-profile-admin')){$dir=Join-Path $profiles $name;New-Item -ItemType Directory -Force -Path $dir | Out-Null;icacls $dir /grant \"${user}:(OI)(CI)M\" /C /Q | Out-Null}",
+  "$action=New-ScheduledTaskAction -Execute $exe -Argument '--from-task' -WorkingDirectory $root",
+  "$principal=New-ScheduledTaskPrincipal -UserId $user -LogonType Interactive -RunLevel Highest",
+  "$settings=New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -ExecutionTimeLimit ([TimeSpan]::Zero) -MultipleInstances IgnoreNew",
+  "Register-ScheduledTask -TaskPath '\\MeguLit\\' -TaskName 'MeguLit-Elevated' -Action $action -Principal $principal -Settings $settings -Force | Out-Null",
+  "[IO.File]::WriteAllText((Join-Path $root 'elevated-task.json'),(ConvertTo-Json @{exe=$exe;user=$user}))",
+ ].join('\n');
+}
+function disableScript({root,user}){
+ return [
+  "$ErrorActionPreference='Continue'",
+  `$root=${ps(root)};$user=${ps(user)}`,
+  "$parent=Split-Path $root -Parent",
+  "Unregister-ScheduledTask -TaskPath '\\MeguLit\\' -TaskName 'MeguLit-Elevated' -Confirm:$false -ErrorAction SilentlyContinue",
+  "Remove-Item (Join-Path $root 'elevated-task.json') -Force -ErrorAction SilentlyContinue",
+  "$backup=Join-Path $root '.acl-backup'",
+  "if(Test-Path $backup){icacls $parent /restore $backup /C /Q | Out-Null}else{icacls $root /reset /T /C /Q | Out-Null}",
+  "icacls $root /setowner $user /T /C /Q | Out-Null;if($LASTEXITCODE -ne 0){throw 'Installation ACL update failed'}",
+  "Remove-Item $backup -Force -ErrorAction SilentlyContinue",
+ ].join('\n');
+}
+/* Runs a script once with administrator rights: Windows shows its confirmation; declined → {ok:false} and nothing changes */
+async function runElevated(script,exec=run){
+ const file=path.join(os.tmpdir(),`megulit-elevation-${process.pid}-${Date.now()}.ps1`);
+ fs.writeFileSync(file,'﻿'+script,'utf8');
+ try{
+  const result=await exec('powershell.exe',['-NoProfile','-NonInteractive','-Command',
+   `$p=Start-Process powershell.exe -Verb RunAs -WindowStyle Hidden -Wait -PassThru -ArgumentList '-NoProfile','-NonInteractive','-ExecutionPolicy','Bypass','-File',${ps(file)};exit $p.ExitCode`],{timeout:300000});
+  return {ok:result.code===0};
+ }finally{try{fs.unlinkSync(file);}catch{}}
+}
+async function currentUser(exec=run){const result=await exec('whoami',[]);return result.stdout.trim();}
+async function enableSilent(root=process.env.MEGULIT_ROOT,exe=exePath(root),exec=run){
+ if(!root||!exe)throw Error('EXE_NOT_FOUND');
+ const user=await currentUser(exec);if(!user)throw Error('USER_UNKNOWN');
+ const done=await runElevated(enableScript({root,exe,user}),exec);
+ return {silent:done.ok&&await silent(root,exe,exec)};
+}
+async function disableSilent(root=process.env.MEGULIT_ROOT,exec=run){
+ if(!root)throw Error('EXE_NOT_FOUND');
+ const user=await currentUser(exec);
+ await runElevated(disableScript({root,user}),exec);
+ return {silent:await silent(root,exePath(root),exec)};
+}
+/* Reopen with administrator rights: through the task when it is set up (no confirmation), otherwise runas (Windows confirms) */
+async function relaunch(root=process.env.MEGULIT_ROOT,exe=exePath(root),exec=run){
+ if(!exe)throw Error('EXE_NOT_FOUND');
+ if(await silent(root,exe,exec)){const result=await exec('schtasks',['/run','/tn',TASK]);if(result.code===0)return {started:true};}
+ const result=await exec('powershell.exe',['-NoProfile','-NonInteractive','-Command',
+  `Start-Process -FilePath ${ps(exe)} -Verb RunAs -ArgumentList '--take-over'`],{timeout:180000});
+ return {started:result.code===0};
+}
+/* The handoff is a display hint. A writable data file never selects a process to start or bind. */
+const handoffFile=root=>path.join(root,'data','pending-attach.json');
+function rememberAttach(root,gameId,at=Date.now()){
+ if(typeof gameId!=='string'||!gameId||gameId.length>200)return;
+ const file=handoffFile(root),tmp=file+'.'+require('node:crypto').randomUUID();
+ try{fs.writeFileSync(tmp,JSON.stringify({gameId,at}),{flag:'wx'});fs.renameSync(tmp,file);}
+ finally{fs.rmSync(tmp,{force:true});}
+}
+async function relaunchForGame(root,gameId,launch=relaunch){
+ const at=Date.now();
+ try{rememberAttach(root,gameId,at);}catch{} // A missing data directory must not prevent the normal restart.
+ let started=false;
+ try{const result=await launch(root);started=result.started;return result;}
+ finally{if(!started&&gameId)try{
+  const file=handoffFile(root),saved=JSON.parse(fs.readFileSync(file,'utf8'));
+  if(saved.at===at&&saved.gameId===gameId)fs.unlinkSync(file);
+ }catch{}}
+}
+async function takeoverHost(){
+ if(!await elevated())return false;
+ // The desktop host starts this service directly. Query only when a handoff exists.
+ const query=`$cmd=(Get-CimInstance Win32_Process -Filter 'ProcessId = ${process.ppid}').CommandLine;if($cmd -match '\\s"?(--from-task|--take-over)"?\\s*\\z'){Write-Output 'takeover'}`;
+ const result=await run('powershell.exe',['-NoProfile','-NonInteractive','-Command',query]);
+ return result.code===0&&result.stdout.trim()==='takeover';
+}
+async function takePendingAttach(root,isTakeover=takeoverHost,now=Date.now){
+ const file=handoffFile(root);
+ if(!fs.existsSync(file)||!await isTakeover())return null;
+ const claim=file+'.'+require('node:crypto').randomUUID();
+ try{fs.renameSync(file,claim);}catch{return null;}
+ try{
+  const stat=fs.lstatSync(claim);
+  if(!stat.isFile()||stat.size>2048)return null;
+  const {gameId,at}=JSON.parse(fs.readFileSync(claim,'utf8')),age=now()-at;
+  return typeof gameId==='string'&&gameId.length>0&&gameId.length<=200&&Number.isSafeInteger(at)&&age>=0&&age<120000?{gameId,at}:null;
+ }catch{return null;}finally{fs.rmSync(claim,{force:true});}
+}
+module.exports={relaunchForGame,rememberAttach,takePendingAttach,TASK,exePath,elevated,silent,enableScript,disableScript,enableSilent,disableSilent,relaunch};

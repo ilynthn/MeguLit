@@ -24,3 +24,10 @@ test('no old code name is left outside what is kept on purpose',()=>{
   const run=spawnSync(process.execPath,[path.join(__dirname,'..','tools','drop-tomoyo.cjs'),'--check'],{encoding:'utf8',cwd:path.join(__dirname,'..')});
   assert.equal(run.status,0,['left over (rename it, or mark the line @legacy-tomoyo when the old name is only read):',...run.stdout.split(String.fromCharCode(10)).slice(0,40)].join(String.fromCharCode(10)));
 });
+
+/* CI 把全部测试输出写到仓库根目录的 test-output.txt（ci.yml）；它不是源码，不能被上面的检查当成残留 */
+test('the CI test log is ignored, so the check never reads game names in it',()=>{
+  const {spawnSync}=require('node:child_process'),path=require('node:path');
+  const run=spawnSync('git',['check-ignore','-q','--no-index','test-output.txt'],{cwd:path.join(__dirname,'..')});
+  assert.equal(run.status,0,'test-output.txt must be listed in .gitignore');
+});

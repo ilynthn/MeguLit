@@ -236,7 +236,7 @@
  };
  const oldStatus=b.galStatus;b.galStatus=m=>{const wasBound=bound();oldStatus?.(m);if(typeof m.gameStylePreview==='boolean')document.body.classList.toggle('megulit-style-probing',m.gameStylePreview);if(typeof m.gameStyleReveal==='boolean')document.body.classList.toggle('megulit-original-shown',m.gameStyleReveal);
   if(wasBound!==bound())paint();
-  if('hookReselectState' in m)paintStreamProbe();
+  if('hookReselectState' in m||m.type==='gameClosed')paintStreamProbe();
   if(m.type==='gameClosed'){stopMeasurement(false);paint();}};
  function paintStreamProbe(){
   const value=b.hookReselectText?.()||'';

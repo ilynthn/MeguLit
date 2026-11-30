@@ -104,6 +104,7 @@
 .main[data-kids~="dtv-bg"] .detail-statistics .stat-card span{font-family:var(--dtv-mono);font-size:11px!important;letter-spacing:.3em;color:var(--g-t2)!important;order:2}
 
 .main[data-kids~="dtv-bg"] .detail-tabs{border-bottom:1px solid color-mix(in srgb,var(--g-t1) 12%,transparent)!important;gap:28px!important}
+.main[data-kids~="dtv-bg"] [data-hook-permission]{margin:8px 0 16px;padding:10px 14px;border-inline-start:2px solid var(--g-gold,#edb56e);color:var(--g-t1,#f1e0d2);background:color-mix(in srgb,var(--g-gold,#edb56e) 9%,transparent);line-height:1.55}
 .main[data-kids~="dtv-bg"] .detail-tabs>button{counter-increment:dtv;font-size:14px!important;letter-spacing:.18em;color:var(--g-t3)!important;background:none!important}
 .main[data-kids~="dtv-bg"] .detail-tabs{counter-reset:dtv}
 .main[data-kids~="dtv-bg"] .detail-tabs>button[aria-selected="true"]{color:var(--g-t1)!important}
