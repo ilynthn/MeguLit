@@ -3,6 +3,7 @@
 // LocalizableText. No Unity player, game files or game process are required.
 #include <windows.h>
 #include <cstdarg>
+#include <cstddef>
 #include <cstdio>
 #include <optional>
 #include <string>
@@ -53,6 +54,39 @@ static void *Invoke(void *method, void *self, void **args, void **) {
   if (method == &getPanel && self == &actor) return &panel;
   return nullptr;
 }
+static bool LayoutReplay(){
+  using namespace NaninovelChoices;
+  using namespace Geometry;
+  struct Character {Vec3 lo,hi;float size;};
+  struct Array {int length;Character data[2];};
+  static Array array{2,{{{0,0,0},{21,24,0},24},{{23,0,0},{45,24,0},24}}};
+  struct Info {int count;Array *array;};
+  static Info info{2,&array};
+  static Matrix matrix{{1,0,0,0,0,1,0,0,0,0,1,0,400,436,0,1}};
+  static Rect rect{-20,-20,100,60};
+  static int label,transform,canvas,overlayMode;
+  static bool active=true;
+  api.method=[](void *,const char *name,int)->void*{return (void*)name;};
+  api.invoke=[](void *method,void *,void **,void **)->void*{
+    const std::string name=(const char*)method;
+    if(name=="get_text")return (void*)L"看守";
+    if(name=="get_isActiveAndEnabled")return &active;
+    if(name=="get_textInfo")return &info;
+    if(name=="get_canvas"||name=="get_rootCanvas")return &canvas;
+    if(name=="get_renderMode")return &overlayMode;
+    if(name=="get_rect")return &rect;
+    if(name=="get_transform"||name=="get_rectTransform")return &transform;
+    if(name=="get_localToWorldMatrix")return &matrix;
+    return nullptr;
+  };
+  meta.length=[](void *a){return (uint32_t)((Array*)a)->length;};
+  arrayStart=offsetof(Array,data);stride=sizeof(Character);
+  countAt=offsetof(Info,count);charsAt=offsetof(Info,array);blAt=offsetof(Character,lo);trAt=offsetof(Character,hi);sizeAt=offsetof(Character,size);
+  Button entry{L"看守",{}};
+  records.clear();
+  if(!Report(&panel,L"a",entry,&actor,&label,1280,720)||records.size()!=1)return false;
+  return records.front().find(L"\ta\t1280\t720\t380,244,480,304\t24\t0\t2\t400,260,421,284;423,260,445,284")!=std::wstring::npos;
+}
 int main() {
   using namespace NaninovelChoices;
   api.invoke=Invoke;
@@ -86,5 +120,6 @@ int main() {
     L"ToMe_NANICHOICE remove\t"+id+L"\tb", L"ToMe_NANICHOICE hide\t"+id, L"ToMe_NANICHOICE show\t"+id,
     L"ToMe_NANICHOICE clear\t"+id};
   if(records!=expected) { puts("FAIL Naninovel choice callback replay"); return 1; }
+  if(!LayoutReplay()){puts("FAIL Naninovel button and TMP glyph projection");return 1;}
   puts("PASS Naninovel localized choice captions, remove, visibility and selection"); return 0;
 }

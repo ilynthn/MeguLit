@@ -107,4 +107,50 @@ test('Naninovel choice panel sends both captions to the reader for ruby and tran
    assert.deepEqual(hooks.state.hookChoices.items.map(i=>[i.text,i.y0]), [[caption,200],[texts[1],290]]);
   }
  });
+ await t.test('button geometry places readings above the corresponding glyphs and translations below', async () => {
+  panel('clear');
+  const captions=['看守とアリサの後を追った','その場から動かない'];
+  panel('add','a',captions[0]); panel('add','b',captions[1]);
+  const frame=(i,dy=0,part=0)=>{
+   const y=260+i*74+dy, x=i?480:400;
+   const glyphs=Array.from(captions[i],(_,j)=>[x+j*24,y,x+(j+1)*24,y+24]);
+   send({type:'hookNaninovelChoice',event:'box',panel:'1',id:i?'b':'a',sw:1280,sh:720,
+    button:[300,y-14,900,y+44],size:24,offset:part===2?4:0,count:glyphs.length,
+    glyphs:part===1?glyphs.slice(0,4):part===2?glyphs.slice(4):glyphs});
+  };
+  const read=()=>browser.evaluate(`Array.from(document.querySelectorAll('.megulit-choice'), n=>{
+   const rect=s=>n.querySelector(s).getBoundingClientRect().toJSON();
+   return {ruby:rect('rt'),cn:rect('.megulit-choice-cn'),pass:getComputedStyle(n).pointerEvents==='none'};
+  })`);
+  await browser.evaluate(`window.__megulitChinese.rubyAnnotations = text => text.startsWith('看')
+    ? [{start:0,end:2,reading:'かんしゅ'}] : [{start:2,end:3,reading:'ば'}]`);
+  frame(0,0,1);
+  await tick(); await render();
+  assert.equal(await browser.evaluate("document.querySelectorAll('.megulit-choice-summary').length"),1,'incomplete geometry keeps the fallback');
+  frame(0,0,2);
+  await tick(); await render();
+  assert.equal(await browser.evaluate("document.querySelectorAll('.megulit-choice-summary').length"),0,'one located button retires the detached list');
+  frame(1);
+  await tick();
+  hooks.choiceBoxes({status:'miss',sw:1280,sh:720,items:[],missed:captions});
+  await render();
+  await browser.evaluate(`window.__megulitChinese.deliverChoiceTranslations(requests.at(-1).request,
+    {rows:[{text:'追上看守和亚里沙'},{text:'留在原地'}]})`);
+  const [first,second]=await read();
+  for(const [row,top,center,rubyCenter] of [[first,260,400+captions[0].length*12,424],[second,334,480+captions[1].length*12,540]]){
+   assert.ok(row.pass && row.ruby.height>0 && row.ruby.bottom<=top);
+   assert.ok(Math.abs(row.ruby.left+row.ruby.width/2-rubyCenter)<1);
+   assert.ok(row.cn.height>0 && row.cn.top>=top+24);
+   assert.ok(Math.abs(row.cn.left+row.cn.width/2-center)<1);
+  }
+  assert.ok(first.cn.bottom<=320);
+  frame(1,-22);
+  await tick(); await render();
+  const [tight,moved]=await read();
+  assert.ok(tight.cn.bottom<=298 && tight.cn.height>=24*.55-1 && tight.cn.height<first.cn.height);
+  assert.equal(Math.round(second.ruby.top-moved.ruby.top),22);
+  panel('lost','a');panel('lost','b');
+  await tick();await render();
+  assert.equal(await browser.evaluate("document.querySelectorAll('.megulit-choice-summary').length"),1);
+ });
 });
