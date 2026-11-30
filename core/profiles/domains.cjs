@@ -11,6 +11,7 @@ const DOMAINS={
  'page.probeDialogRecovery':{bool:true},
  'source.inlineColors':{bool:true},
  'source.scriptSemantics':{bool:true,layer:'game'},
+ 'source.scriptSpeakerCommentPrefix':{enum:['',';＜'],layer:'game'},
  'source.artemisQuoteSpans':{bool:true,layer:'version'},
  'source.autoSelectSkip':{regexList:{max:16,chars:100},layer:'version'},
  'source.keepStream':{regexList:{max:8,chars:100},layer:'game'},
