@@ -193,7 +193,7 @@ public static class GameStyleProbe{
    if(d.ContainsKey("automatic")&&true.Equals(d["automatic"])){
     object result=null;
     bool ok=CaptureSchedule.For(target).Run(CaptureSchedule.Use.Style,delegate{
-     if(!GameCapture.BltOnly(target,full))return false;
+     if(!GameCapture.ScheduledBlt(target,full))return false;
      result=Measure(full,region,source,width,height,!scanUi,scanUi);return true;
     });
     if(!ok)throw new OperationCanceledException(CaptureReport??"automatic style capture deferred");

@@ -92,11 +92,16 @@ class VisualCheckReplay {
   using(var gate=new CaptureSchedule(pid,logs.Add,()=>now))
   using(var other=new CaptureSchedule(pid,logs.Add,()=>now)){
    gate.Bind();
-   foreach(long at in new long[]{0,1999,2000,6999,7000,36999,37000,99999}){
-    now=at;gate.Next();gate.Run(CaptureSchedule.Use.Art,delegate{calls.Add(now);return false;});
+   foreach(long at in new long[]{0,1999,2000,6999,7000,36999,37000,66999,67000,96999,97000}){
+    now=at;gate.Run(CaptureSchedule.Use.Art,delegate{calls.Add(now);return false;});
    }
-   bool backoff=String.Join(",",calls)=="0,2000,7000,37000"&&logs.FindAll(x=>x.Contains("stopped")).Count==1;
+   bool backoff=String.Join(",",calls)=="0,2000,7000,37000,67000,97000";
    Console.WriteLine("BACKOFF "+String.Join(",",calls));
+   var group=new CaptureSchedule.FrameGroup(gate.Epoch,1);
+   try{gate.Run(CaptureSchedule.Use.Verify,delegate{throw new OperationCanceledException();},group:group);}catch(OperationCanceledException){}
+   bool retried=gate.Run(CaptureSchedule.Use.Verify,()=>true,group:group);
+   Console.WriteLine("OBSERVED cancelledFrameReplaced="+retried);
+   backoff=backoff&&retried&&group.Remaining==0;
    gate.Recovery(true);gate.Search(true);
    gate.Activity(true,true);
    if(gate.Run(CaptureSchedule.Use.Scene,()=>true,true))return false;

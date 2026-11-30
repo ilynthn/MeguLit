@@ -94,9 +94,16 @@ public static class GameCapture{
  public static bool BltOnly(IntPtr hwnd,Bitmap image){
   Skipped=false;FromScreen=false;if(Busy(hwnd)){Skipped=true;return false;}
   Choice c;long ticket=TakeTicket(hwnd,out c);
-  if(!Blt(hwnd,image)){Skipped=true;return false;}
-  if(!Blank(image)){bool f;if(AcceptBlt(c,ticket,Signature(image),DateTime.UtcNow,(r,v)=>FreezeVote(hwnd,image,c,r,v),out f))return true;Skipped=true;return false;}
-  if(KeepBlank(hwnd,c,ticket))return true;Skipped=true;return false;
+  if(!Blt(hwnd,image))return false;
+  if(!Blank(image)){bool f;if(AcceptBlt(c,ticket,Signature(image),DateTime.UtcNow,(r,v)=>FreezeVote(hwnd,image,c,r,v),out f))return true;return false;}
+  if(KeepBlank(hwnd,c,ticket))return true;Skipped=!Current(hwnd,c,ticket);return false;
+ }
+ // Only a busy window or an overtaken read is a cancellation. A failed BitBlt,
+ // blank unproven surface, or confirmed frozen frame counts toward the cooldown.
+ public static bool ScheduledBlt(IntPtr hwnd,Bitmap image){
+  if(BltOnly(hwnd,image))return true;
+  if(Skipped)throw new OperationCanceledException();
+  return false;
  }
  // A blank BitBlt picture is delivered only for a window BitBlt has shown and that is not frozen, with a ticket not overtaken.
  static bool KeepBlank(IntPtr hwnd,Choice c,long ticket){
