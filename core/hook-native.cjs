@@ -461,6 +461,7 @@ class HookNative{
      is already gone and never gets a hide, so it is dropped once looked at, taken or not; any group not heard of for a minute is gone too */
   for(const [id,it] of O.shown)if(O.done.has(id)||now-(it.seenAt||0)>OCR_LINE_STALE_MS)O.shown.delete(id);
   const items=[...O.shown.values()];
+  if(this.ocrConfirmedNotice(items,now))return;
   if(items.length>=OCR_LINE_MAX_BLOCKS){this.trace('ocr lines skipped: '+items.length+' text groups at once (menu or settings page)');for(const it of items)if(it.once){O.done.add(it.id);O.shown.delete(it.id);}return;}
   let wait=0;const take=[];
   for(const it of items){const age=now-it.changedAt;if(age<OCR_LINE_SETTLE_MS){wait=Math.max(wait,OCR_LINE_SETTLE_MS-age);continue;}
@@ -483,10 +484,35 @@ class HookNative{
   if(take.length>=2&&take.every(it=>(it.rows||[]).length<=1)&&require('./art-filter.cjs').artList(take.flatMap(it=>it.rows||[]))){this.trace('ocr lines refused (a list across '+take.length+' groups) '+JSON.stringify(take.map(it=>it.text.trim()).join('|').slice(0,60)));take.length=0;}
   if(take.length){const box=take.flatMap(it=>it.rows).reduce((b,r)=>{const x=+r?.x,y=+r?.y,w=+r?.w,h=+r?.h;if(![x,y,w,h].every(Number.isFinite))return b;return b?{x0:Math.min(b.x0,x),y0:Math.min(b.y0,y),x1:Math.max(b.x1,x+w),y1:Math.max(b.y1,y+h)}:{x0:x,y0:y,x1:x+w,y1:y+h};},null);
    const top=it=>Math.min(...it.rows.map(r=>+r?.y).filter(Number.isFinite),Infinity),text=take.slice().sort((a,b)=>top(a)-top(b)).map(it=>it.text.trim()).join(String.fromCharCode(10)),sw=take[0].sw,sh=take[0].sh;
-   this.trace('ocr line '+JSON.stringify(text.slice(0,40)));O.lastText=text;
-   const before=this.state?.hookSequence;this.source({type:'hookSource',text,origin:'ocr',hookActive:true,...(box&&sw&&sh?{ocrRect:{...box,sw,sh}}:{})},'ocr');
-   const groups=new Set(take.filter(it=>!it.once).map(it=>it.id));O.current=this.state?.hookSequence!==before&&this.state?.hookSourceOrigin==='ocr'?{groups,sequence:this.state.hookSequence,shownAt:now}:null;if(O.current)this.ocrEmptyCheck();}
+   this.publishOcrLine(text,take,box&&sw&&sh?{...box,sw,sh}:null);}
   if(wait>0)this.ocrSchedule(wait+20);}
+ // A known warning image can contain more groups than a menu. Confirm it from
+ // separate groups before letting its checked transcript into the reader.
+ ocrConfirmedNotice(items,now){
+  const notice=this.profile?.page?.ocrNotice;
+  if(!notice)return false;
+  const candidates=items.filter(it=>!it.once&&!it.dialogSeen).map(it=>({it,text:HookNative.flat(it.text)}));
+  const matches=notice.anchors.map(anchor=>candidates.find(group=>group.text.includes(anchor)));
+  if(matches.some(group=>!group)||new Set(matches).size<2)return false;
+  const O=this.ocr,text=notice.text,groups=[...new Set(matches.map(group=>group.it))];
+  if(this.state.hookSource===text||now-(O.said.get(text)??-Infinity)<OCR_LINE_REPEAT_MS)return true;
+  const recent=this.lastSource&&this.lastSource!==O.lastText&&this.engineDialog!==false?now-this.lastSourceAt:Infinity;
+  const wait=Math.max(OCR_LINE_QUIET_MS-recent,...groups.map(group=>OCR_LINE_SETTLE_MS-(now-group.changedAt)));
+  if(wait>0)this.ocrSchedule(wait+20);
+  else{
+   O.said.set(text,now);
+   this.publishOcrLine(text,groups,null,true);
+  }
+  return true;
+ }
+ publishOcrLine(text,items,ocrRect,notice=false){
+  const O=this.ocr,before=this.state?.hookSequence;
+  this.trace('ocr line '+JSON.stringify(text.slice(0,40)));O.lastText=text;
+  this.source({type:'hookSource',text,origin:'ocr',hookActive:true,...(ocrRect?{ocrRect}:{})},'ocr');
+  const groups=new Set(items.filter(it=>!it.once).map(it=>it.id));
+  O.current=this.state?.hookSequence!==before&&this.state?.hookSourceOrigin==='ocr'?{groups,sequence:this.state.hookSequence,shownAt:this.now(),notice}:null;
+  if(O.current)this.ocrEmptyCheck();
+ }
  /* 2026-11-26 (死に逝く君、館に芽吹く憎悪, integration run: the warning screen's notice, read by the art scan, stayed on the title screen
     for the 26 s until the first story line; no hook line, no input, so nothing else could clear it). A line the art scan read
     is on the picture: when every group it was made of has left the picture (the scan's hide after two reads without it), the
@@ -500,10 +526,12 @@ class HookNative{
     still current) leaves the reader, but only after it was shown OCR_LINE_HOLD_MS, so a card that faded within a second can
     still be read. Hook lines are never touched (their origin is not ocr). */
  artScanCount(groups,foreign=0){if(groups==null){this.artScan=null;clearTimeout(this.ocr?.emptyTimer);return;}const n=(Number(groups)||0)+(Number(foreign)||0),now=this.now(),was=this.artScan;
-  this.artScan={empty:n===0||n>=OCR_LINE_MAX_BLOCKS,at:was&&was.empty===(n===0||n>=OCR_LINE_MAX_BLOCKS)?was.at:now};this.ocrEmptyCheck();}
- ocrEmptyCheck(){const O=this.ocr,C=O?.current,S=this.artScan;clearTimeout(O?.emptyTimer);if(O)O.emptyTimer=null;if(!C||!S?.empty)return;
+  const empty=n===0||n>=OCR_LINE_MAX_BLOCKS;
+  this.artScan={empty,at:was?.empty===empty?was.at:now,zeroAt:n===0?(was?.zeroAt??now):null};this.ocrEmptyCheck();}
+ ocrEmptyCheck(){const O=this.ocr,C=O?.current,S=this.artScan;clearTimeout(O?.emptyTimer);if(O)O.emptyTimer=null;
+  const emptyAt=C?.notice?S?.zeroAt:S?.empty?S.at:null;if(!C||emptyAt==null)return;
   if(this.state?.hookSequence!==C.sequence||this.state?.hookSourceOrigin!=='ocr'){O.current=null;return;}
-  const due=Math.max((C.shownAt||0)+OCR_LINE_HOLD_MS,S.at+OCR_LINE_EMPTY_MS),now=this.now();
+  const due=Math.max((C.shownAt||0)+OCR_LINE_HOLD_MS,emptyAt+OCR_LINE_EMPTY_MS),now=this.now();
   if(now>=due){this.ocrClear('ocr line gone: the art scan reads no line on the picture');return;}
   O.emptyTimer=setTimeout(()=>this.ocrEmptyCheck(),due-now);O.emptyTimer.unref?.();}
  ocrClear(why){const O=this.ocr,C=O?.current;if(!C)return;O.current=null;clearTimeout(O.emptyTimer);O.emptyTimer=null;

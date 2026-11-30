@@ -31,6 +31,7 @@ const DOMAINS={
  'page.keepHeld':{bool:true},
  'page.filterHookRedraws':{bool:true},
  'page.hookAnnotationPatterns':{regexList:{max:16,chars:100}},
+ 'page.ocrNotice':{ocrNotice:true,nullable:true,layer:'version'},
  'page.skipMergedTail':{number:[20,400],nullable:true,int:true},
  'choice.contentInterleave':{bool:true},
  'choice.dropEffectFrames':{bool:true},
@@ -118,6 +119,9 @@ function okValue(d,v){
   if(!['x','y','w','h'].every(k=>typeof v[k]==='number'&&Number.isFinite(v[k])&&Math.abs(v[k])<=100000))return false;
   return v.client===undefined||Array.isArray(v.client)&&v.client.length===2&&v.client.every(n=>typeof n==='number'&&n>0&&n<=100000);}
  if(d.langMap)return langMap(v)!==null;
+ if(d.ocrNotice)return plain(v)&&Object.keys(v).length===2&&Array.isArray(v.anchors)&&v.anchors.length>=2&&v.anchors.length<=8&&
+  new Set(v.anchors).size===v.anchors.length&&v.anchors.every(s=>typeof s==='string'&&s.length>=5&&s.length<=40&&/^[ぁ-ヿ㐀-鿿]+$/u.test(s))&&
+  typeof v.text==='string'&&v.text.trim().length>0&&v.text.length<=600&&!/[\u0000-\u0009\u000b-\u001f\u007f]/u.test(v.text);
  /* library.partLabels (core/library.cjs steamParts): {'.': root label, '<folder>': part label}, a folder name, never a path */
  if(d.partLabels)return plain(v)&&Object.keys(v).length>=1&&Object.keys(v).length<=16&&Object.entries(v).every(([k,x])=>(k==='.'||/^[^\/:*?"<>|]{1,64}$/.test(k)&&k!=='..')&&typeof x==='string'&&x.trim()&&x.length<=40);
  /* draw.engineTable: one exe's addresses for an engine DLL (data only: module offsets, small numbers, names) */
