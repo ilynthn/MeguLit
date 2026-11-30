@@ -246,11 +246,12 @@ function speakerResolver(chapters){
    }
   }
  }
- return raw=>{
+ return (raw,useDefaults=true)=>{
   const k=String(raw||'').trim();if(!k)return '';
   const nt=charToName.get(k)||k;
   const name=locJa.get(nt)||nt,param=/^<param=([^<>]+)>$/i.exec(name);
-  return param?defaults.get(param[1])||k:name;
+  if(param)return useDefaults?(defaults.get(param[1])||k):'';
+  return name;
  };
 }
 
@@ -305,15 +306,16 @@ function loadDir(dir){
  for(const {sheets} of selectBooks(books)){
   for(const s of sheets){
    const cols=pickColumns(s.rows);if(!cols)continue;
-   const lines=[],zh=[],ruby=[],speakers=[],colorSpans={};
+   const lines=[],zh=[],ruby=[],speakers=[],who=[],colorSpans={};
    for(const r of s.rows.slice(cols.hi+1)){
     const cmd=cols.cCmd>=0?String(r[cols.cCmd]||'').trim():'';
     if(cmd.startsWith('//'))continue;
     const src=clean(r[cols.srcCol]);
     if(!src.text||(cmd&&src.text.startsWith('//')))continue;
     const z=cols.zhCol>=0?clean(r[cols.zhCol]).text:'';
-    const sp=!cmd&&cols.cArg1>=0?resolveSpeaker(r[cols.cArg1]):'';
-    const color=!cmd&&cols.cArg1>=0&&palette.get(r[cols.cArg1]);
+    const actor=!cmd&&cols.cArg1>=0?r[cols.cArg1]:'';
+    const sp=resolveSpeaker(actor),color=palette.get(actor);
+    who.push(resolveSpeaker(actor,false));
     if(color)colorSpans[lines.length]=[{start:0,end:src.text.length,color}];
     lines.push(src.text);zh.push(z);ruby.push(src.ruby);speakers.push(sp);
     for(const oc of cols.otherCols){
@@ -325,7 +327,7 @@ function loadDir(dir){
    const rawName=String(s.name||'sheet').split(':').pop().trim()||'sheet';
    let key=rawName.toLowerCase(),n=1,base=key;
    while(sceneMap.has(key))key=base+'~'+(++n);
-   const payload=Buffer.from(JSON.stringify({lines,zh:cols.zhCol>=0?zh:[],ruby,speakers,colorSpans}),'utf8');
+   const payload=Buffer.from(JSON.stringify({lines,zh:cols.zhCol>=0?zh:[],ruby,speakers,who,colorSpans}),'utf8');
    sceneMap.set(key,{name:rawName,read:()=>payload});
   }
  }
@@ -340,7 +342,8 @@ function parse(buf){
  const out={lines:doc.lines||[],anchors:[]};
  if(Array.isArray(doc.zh)&&doc.zh.length)out.zh=doc.zh;
  if(Array.isArray(doc.ruby)&&doc.ruby.some(Boolean))out.ruby=doc.ruby;
- if(Array.isArray(doc.speakers)&&doc.speakers.some(Boolean))out.who=out.speakers=doc.speakers;
+ if(Array.isArray(doc.speakers)&&doc.speakers.some(Boolean))out.speakers=doc.speakers;
+ if(doc.who?.some(Boolean))out.who=doc.who;
  if(doc.colorSpans&&Object.keys(doc.colorSpans).length)out.colorSpans=doc.colorSpans;
  return out;
 }

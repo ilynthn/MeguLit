@@ -263,7 +263,7 @@ public partial class MeguLitUnityText : BaseUnityPlugin {
 
  void Scan() {
   FindTypes();
-  if (ScanForm() || FormOnly) { ClearPublished(); Restore(); current = null; return; }
+  if (ScanForm()) { ClearPublished(); Restore(); current = null; return; }
   var list = new List<Component>();
   foreach (var t in new[] { tmpType, uguiText }) if (t != null) foreach (var o in UnityEngine.Object.FindObjectsOfType(t)) { var c = o as Component; if (Shown(c) && Seen(c)) list.Add(c); }
   string want = Norm(wanted);

@@ -45,7 +45,7 @@ body:not(.megulit-ui-translation) .megulit-form-translation{display:none}`;
   el.append(cn);item.append(el);layer.append(item);items.set(m.id,item);item.classList.add('is-shown');
   const annotate=async()=>{
    const notes=m.ruby||await b.rubyAnnotations?.(row.text);
-   if(!el.isConnected||b.galPreferences?.().furigana===false)return;
+   if(!el.isConnected||!b.galPreferences?.().furigana)return;
    el.querySelectorAll('.megulit-form-reading').forEach(node=>node.remove());
    for(const n of notes||[]){
     const reading=document.createElement('span');reading.className='megulit-form-reading';
@@ -53,7 +53,7 @@ body:not(.megulit-ui-translation) .megulit-form-translation{display:none}`;
    }
   };
   item.refreshReading=enabled=>{if(enabled)annotate().catch(()=>{});else el.querySelectorAll('.megulit-form-reading').forEach(node=>node.remove());};
-  item.refreshReading(b.galPreferences?.().furigana!==false);
+  item.refreshReading(!!b.galPreferences?.().furigana);
  }
  let formRuby=true;
  b.refreshFormRuby=enabled=>{if(formRuby===enabled)return;formRuby=enabled;for(const item of items.values())item.refreshReading?.(enabled);};

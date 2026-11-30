@@ -23,10 +23,7 @@ async function prepare({root,exe,profile={},title='',enabled=false,ownerTestGran
   const a=await require('./artemis-session.cjs').prepare({root,exe,ownerTestGrant,shadowRoot,steamAppId:require('./steam-owned.cjs').launchAppid(exe,profile)||null,canary,trace});if(a)return a;
  }}
  const O=require('./owner-tests.cjs'),privateSource=U.unityGame(exe)==='il2cpp'&&O.allowed(ownerTestGrant,{exe,engine:'unity',capability:'diagnostic-input'}),privateRgss=require('./profiles/index.cjs').engineId(profile.engine)==='rgss'&&O.allowed(ownerTestGrant,{exe,engine:'rgss',capability:'roles'});
- const mono=U.unityGame(exe)==='mono';
- const seed=mono&&require('./profiles/index.cjs').findGame({exe,title})?.game;
- const form=seed?.ext?.framework==='utage'&&seed.ext.utageForm&&seed.match.exeSha256.includes(require('./game-print.cjs').exeHash(exe))?seed.ext.utageForm:null;
- if(!enabled&&!privateSource&&!privateRgss&&!form)return null;
+ if(!enabled&&!privateSource&&!privateRgss)return null;
  const canary=new Canary(root,exe);const off=canary.settle();if(Object.keys(off||{}).length)trace('text-paths-canary',{off:Object.keys(off)});
  const steam=require('./steam-owned.cjs').launchAppid(exe,profile)||null; /* E-SteamOwned */
  const steamEnv=steam?{SteamAppId:steam,SteamGameId:steam,SteamOverlayGameId:steam}:{};
@@ -40,7 +37,7 @@ async function prepare({root,exe,profile={},title='',enabled=false,ownerTestGran
    trace('text-paths-rgss',{shadow:sh.shadow,reused:sh.reused,files:sh.files,bytes:sh.bytes,generation:source.generation||2});return {path:'rgss',exe:sh.exe,args:[],env:steamEnv,cwd:sh.shadow,session,ownerTestGrant:privateGrant,observeProcess:privateGrant?p=>O.allowed(privateGrant,{exe:sh.exe,engine:'rgss',capability:'roles'})&&O.bind(privateGrant,{pid:p.pid,birth:p.started}):null,connect:async()=>true};
   }catch(error){session?.stop();trace('text-paths-rgss-skipped',{error:error.message});return null;}
  }
- if((!form||enabled)&&W.chromiumShell(exe)&&canary.allowed('web')){
+ if(W.chromiumShell(exe)&&canary.allowed('web')){
   const port=await W.freePort();if(require('./library-mode.cjs').libraryOnly(root))return null;const session=new W.WebTextPath({port,canary});
   const args=W.launchArgs(port);trace('text-paths-web-prepared',{exe:path.basename(exe),args});
   return {path:'web',exe,args,env:steamEnv,cwd:path.dirname(exe),session,
@@ -50,7 +47,14 @@ async function prepare({root,exe,profile={},title='',enabled=false,ownerTestGran
  const kind=pack&&U.unityGame(exe),il2cppReady=kind==='il2cpp'&&require('node:fs').existsSync(path.join(pack,'MeguLitUnityText.IL2CPP.dll'));
  if(kind==='il2cpp'&&!privateSource){trace('text-paths-unity-skipped',{error:'UNITY_IL2CPP_PRIVATE_GRANT_REQUIRED'});return null;}
  if(pack&&(kind==='mono'||il2cppReady)&&!U.modded(exe)&&canary.allowed('unity')){
-  const session=new U.UnityTextPath({canary,form,formOnly:!!form&&!enabled,sourceOnly:kind==='il2cpp'});const port=await session.listen();
+  const P=require('./profiles/index.cjs'),seed=kind==='mono'&&P.findGame({exe,title})?.game;
+  let form=null;
+  if(enabled&&seed?.ext?.utageForm){
+   const exeSha256=require('./game-print.cjs').exeHash(exe);
+   const effective=profile.layers&&profile.source?profile:P.profileFor({exe:path.basename(exe),title,exeSha256,engine:profile.engine});
+   if(effective.source.formLabels&&seed.match.exeSha256.includes(exeSha256))form=seed.ext.utageForm;
+  }
+  const session=new U.UnityTextPath({canary,form,sourceOnly:kind==='il2cpp'});const port=await session.listen();
   if(require('./library-mode.cjs').libraryOnly(root)){await session.stop();return null;}
   let sh;try{sh=U.makeShadow({exe,shadowRoot:shadowRoot||path.join(root,'data','unity-shadow'),pack,port,form:!!form,sourceScope:session.il2cpp?.scope,steamAppId:steam});}catch(e){session.stop();trace('text-paths-unity-skipped',{error:e.message});return null;}
   if(ownerTestGrant&&!await require('./owner-tests.cjs').registerLaunch(ownerTestGrant,{exe:sh.exe,engine:'unity'})){await session.stop();trace('owner-test-shadow-refused');return null;}
@@ -120,7 +124,7 @@ function attach(prepared,hook){if(!prepared?.session||!hook)return;const s=prepa
  };
  }
  if(s.form){
-  s.onForm=item=>{if(hook.textPath===s&&hook.wanted!==false)hook.emit(item);};
+  s.onForm=item=>{if(hook.textPath===s&&(!item.visible||hook.wanted!==false))hook.emit(item);};
   s.onFormState=visible=>{
    if(hook.textPath!==s)return;
    if(hook.enabled&&!hook.suspended&&!hook.disposed&&!hook.stopPending&&!s.stopping)hook.send(visible?{type:'disable',reason:'interface-form'}:{type:'enable'});

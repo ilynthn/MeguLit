@@ -187,6 +187,7 @@ test('Utage chapter reference arrays preserve display names and string parameter
  assert.deepEqual(list.map(scene=>scene.name),['Start']);
  assert.deepEqual(list[0].lines,rows.slice(1).map(row=>row[2]));
  assert.deepEqual(list[0].speakers.slice(0,5),['旅人','遥','UNKNOWN','NUMBER','客']);
+ assert.deepEqual(list[0].who.slice(0,5),['旅人','','','','客']);
 });
 
 test('Utage chapter settings reject truncated reference arrays and custom grids',()=>{
@@ -295,7 +296,7 @@ test('Utage keeps untranslated slots empty after tag removal instead of pairing 
 test('Utage dialogue replay paints each Japanese line with its speaker RGB and clears it for a choice',t=>{
  const dir=tmp('utage-colors-');t.after(()=>fs.rmSync(dir,{recursive:true,force:true}));
  const lines=['「今日は晴れですね」','「もうすぐ夜になるよ」','先に進む'];
- const rows=[['Command','Arg1','Text'],['','YUI',lines[0]],['','MIO',lines[1]],['Selection','*next',lines[2]]];
+ const rows=[['Command','Arg1','Text'],['','YUI',lines[0]],['','MIO',lines[1]],['Selection','*next',lines[2]],['','YUI','「おはよう」'],['','MIO','「おはよう」']];
  const palette=[['Name','R','G','B'],['Type','Int','Int','Int'],['YUI','222','73','89'],['MIO','0','60','60']];
  put(dir,{'Game.exe':'fixture','UnityPlayer.dll':'fixture','Game_Data/sharedassets0.assets':serializedFile([
   monoBook('scene.book',[['scene:Start',rows]]),
@@ -309,6 +310,8 @@ test('Utage dialogue replay paints each Japanese line with its speaker RGB and c
  t.after(()=>hook.stop());
  hook.setProfile(require('../core/profiles/index.cjs').profileFor({engine:'Unity (Utage)'}));
  hook.originalText=original.provider(dir,exe,{id:'1'});
+ assert.deepEqual(hook.originalText.colorSpansFor('「おはよう」'),[]);
+ assert.deepEqual(['ゆい','実桜'].map(name=>hook.originalText.colorSpansFor('「おはよう」',name)[0]?.color),['#de4959','#003c3c']);
  const sync=new (require('../core/game-style-sync.cjs').GameStyleSync)({},()=>{});
  sync.textBackground='#ffffff';
  for(const text of lines){hook.sourcePage({text,sourceCode:'EXHMXF2@Unity.TextMeshPro:TMPro:TMP_Text:set_text:1:JIT:UNITY'},'');t.mock.timers.tick(5000);}

@@ -7,17 +7,16 @@ public partial class MeguLitUnityText {
  volatile string[] formRequest;
  string[] lastFormRequest;
  string lastFormPacket;
- bool FormOnly { get { var request = formRequest; return request != null && request[0] == "only"; } }
 
  bool ScanForm() {
   var request = formRequest;
   if (request == null || !connected) return false;
   if (request != lastFormRequest) { lastFormRequest = request; lastFormPacket = null; }
-  var root = GameObject.Find(request[1]);
+  var root = GameObject.Find(request[0]);
   bool visible = root != null && Seen(root.transform);
   var packet = new StringBuilder(visible ? Screen.width + "," + Screen.height : "off");
   var diagnostic = new StringBuilder();
-  if (visible) for (int i = 2; i < request.Length; i++) {
+  if (visible) for (int i = 1; i < request.Length; i++) {
    var path = request[i];
    var tr = path == "." ? root.transform : root.transform.Find(path);
    if (tr == null || !tr.gameObject.activeInHierarchy) continue;
@@ -39,19 +38,20 @@ public partial class MeguLitUnityText {
    } else {
     field = tr.GetComponent("Image");
     if (!Shown(field) || !Seen(field)) continue;
-    var sprite = field.GetType().GetProperty("overrideSprite").GetValue(field,null) as Sprite;
+    var property = field.GetType().GetProperty("overrideSprite");
+    var sprite = property == null ? null : property.GetValue(field,null) as Sprite;
     if (sprite == null) continue;
     value = sprite.name; box = ScreenBox(field);
     if (box == null) continue;
    }
    string coords = F(box[0])+","+F(box[1])+","+F(box[2])+","+F(box[3]);
-   packet.Append('\t').Append(i-2).Append('|').Append(coords).Append('|').Append(value);
+   packet.Append('\t').Append(i-1).Append('|').Append(coords).Append('|').Append(value);
    diagnostic.Append(" ").Append(path).Append(" ").Append(field.GetType().Name).Append(" ").Append(coords).Append(" ").Append(value);
   }
   var snapshot = packet.ToString();
   if (snapshot != lastFormPacket) {
    Send("ToMe_UNITY form\t"+snapshot);
-   Send("ToMe_UNITY status form "+request[1]+(visible ? diagnostic.ToString() : " closed"));
+   Send("ToMe_UNITY status form "+request[0]+(visible ? diagnostic.ToString() : " closed"));
    lastFormPacket = snapshot;
   }
   return visible;

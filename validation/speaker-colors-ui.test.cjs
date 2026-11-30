@@ -94,6 +94,11 @@ test('分角色: listed with the game\'s colours, an honest note for a work that
   await cdp.evaluate(`(()=>{const b=window.__megulitChinese,t='「ありましたね……？」';b.galStatus({hookSource:t,hookSpeaker:'アヤメ',hookSequence:44});b.lineStyleSample({type:'lineStyleSample',text:t,style:{fill:'${AYAME}',alpha:1},origin:'draw-gpu'});})()`);
   assert.equal(await lineColor(cdp),AYAME);
 
+  // An Utage speaker whose script has no colour keeps their last measured fill.
+  for(const [name,expected,seq] of [['蓮','#ffffff',45],['アヤメ',AYAME,46]]){
+   await cdp.evaluate(`window.__megulitChinese.galStatus({hookSource:'「次の台詞です」'+${seq},hookSpeaker:${JSON.stringify(name)},hookSequence:${seq},hookUseSpeakerColors:true})`);
+   assert.equal(await lineColor(cdp),expected);
+  }
   /* the language follows the reader */
   await cdp.evaluate(`window.__megulitI18n?.set?.('ja');dispatchEvent(new Event('megulit-language-change'))`);
   assert.equal(await cdp.evaluate(`document.querySelector('${box} .mg-speakers-head').textContent`),'キャラ別');

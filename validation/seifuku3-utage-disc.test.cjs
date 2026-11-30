@@ -38,7 +38,7 @@ test('name form replays only displayed controls, blocks menu setters and withdra
  const gal=Object.create(GalNative.prototype);
  gal.onEvent=m=>{if(m.type==='artText')pending.push(reader.artText(m));};
  const hook=gal.hooks=new HookNative({native:tmp,logs:tmp},m=>{if(m.type==='artText')gal.hookEvent(m);if(m.hookSource)dialogue.push(m.hookSource);},()=>{});
- const unity=new UnityTextPath({form:screen,formOnly:true});
+ const unity=new UnityTextPath({form:screen});
  unity.line(frame);
  attach({path:'unity',session:unity},hook);
  for(const text of ['てんびん座','入力中'])hook.sourcePage({text,sourceCode:'EXHMXF2@Unity.TextMeshPro:TMPro:TMP_Text:set_text:1:JIT:UNITY'},'');
@@ -53,6 +53,7 @@ test('name form replays only displayed controls, blocks menu setters and withdra
  await Promise.all(pending);
  assert.equal(items.get(shown.at(-1).id).translation,'巨蟹座');
  assert.deepEqual(dialogue,[]);
+ hook.wanted=false;
  unity.line('ToMe_UNITY form\toff');
  await Promise.all(pending);
  assert.equal(items.size,0);
@@ -82,4 +83,22 @@ test('all six labels paint horizontal ruby above and centered 70% Chinese below 
  }));
  assert.deepEqual(labels.map(label=>label.cn),chinese);
  for(const label of labels){assert.ok(label.centered&&label.above&&label.below&&label.pass,label.cn);assert.ok(Math.abs(label.scale-.7)<.01,label.cn);}
+});
+
+test('a retail form preset only joins an explicitly enabled Mono text path',async t=>{
+ const fs=require('node:fs'),path=require('node:path'),root=fs.mkdtempSync(path.join(require('node:os').tmpdir(),'utage-launch-'));
+ t.after(()=>fs.rmSync(root,{recursive:true,force:true}));
+ const exe=path.join(root,'SEIFUKU3.exe'),plugin=path.join(root,'runtime','unity-text','MeguLitUnityText.dll');
+ fs.writeFileSync(exe,'fake executable');fs.mkdirSync(path.dirname(plugin),{recursive:true});fs.writeFileSync(plugin,'fixture');
+ const U=require('../core/text-paths-unity.cjs'),launch=require('../core/text-paths-launch.cjs');
+ const hash=require('node:crypto').createHash('sha256').update('fake executable').digest('hex');
+ t.mock.method(U,'unityGame',()=>'mono');t.mock.method(U,'makeShadow',()=>({exe,shadow:root}));
+ t.mock.method(Profiles,'findGame',()=>({game:{ext:{framework:'utage',utageForm:screen},match:{exeSha256:[hash]}}}));
+ const run=async enabled=>{
+  const prepared=await launch.prepare({root,exe,enabled,profile:{source:{formLabels:true}}});
+  if(prepared)t.after(()=>prepared.session.stop());
+  return prepared;
+ };
+ assert.equal(await run(false),null);
+ assert.equal((await run(true)).session.form,screen);
 });
