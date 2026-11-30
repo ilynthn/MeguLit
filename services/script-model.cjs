@@ -3,50 +3,71 @@
 const fs = require('node:fs'), path = require('node:path'), crypto = require('node:crypto');
 const {Worker, isMainThread, parentPort, workerData} = require('node:worker_threads');
 const {stat} = require('./original-engines/file-key.cjs');
+const {once} = require('node:events');
 
 function backend(exe) {
-  const data = path.join(path.dirname(exe),path.parse(exe).name+'_Data');
-  if (fs.existsSync(path.join(data,'Managed','Utage.dll'))) return 'utage';
-  return null;
+  return require('../core/profiles/engines/utage.cjs').matches(exe) ? 'utage' : null;
 }
 
-function read(root, exe, id) {
+function load({root, exe, id, previous, force}) {
   const dir = path.dirname(exe), reader = require('./original-engines/'+id+'.cjs');
-  const hash = crypto.createHash('sha256').update('semantic-v1/'+id+'/'+dir);
+  const hash = crypto.createHash('sha256').update('semantic-v2/'+id+'/'+dir);
   for (const file of reader.semanticSources(dir)) hash.update(JSON.stringify([path.relative(dir,file),stat(file)]));
   const cache = path.join(root,'cache','script-model');
-  const name = path.join(cache,hash.digest('hex')+'.json');
-  if (fs.existsSync(name)) return JSON.parse(fs.readFileSync(name,'utf8'));
+  const fingerprint = hash.digest('hex');
+  if (!force && fingerprint === previous) return {fingerprint};
+  const name = path.join(cache,fingerprint+'.json');
+  if (!force && fs.existsSync(name)) return {fingerprint,model:JSON.parse(fs.readFileSync(name,'utf8'))};
   const model = reader.semanticScenes(dir);
-  if (!model.some(scene=>scene.records.some(row=>row.kind==='dialogue'||row.kind==='narration'))) return null;
+  if (!model.some(scene=>scene.records.some(row=>row.kind==='dialogue'||row.kind==='narration'))) {
+    if (force) fs.rmSync(name,{force:true});
+    return {fingerprint,model:null};
+  }
   fs.mkdirSync(cache,{recursive:true});
   const temp = name+'.'+crypto.randomUUID()+'.tmp';
   try { fs.writeFileSync(temp,JSON.stringify(model)); fs.renameSync(temp,name); }
   finally { fs.rmSync(temp,{force:true}); }
-  return model;
+  return {fingerprint,model};
 }
 
-function bind(hooks,root,exe) {
-  if (exe===hooks.semanticExe) return;
-  const generation = (hooks.semanticGeneration || 0) + 1;
-  hooks.semanticGeneration = generation;
-  hooks.semanticExe = exe;
-  hooks.setScriptModel(null);
-  const id = exe && backend(exe);
-  hooks.semanticPending = !!id;
-  hooks.semanticHeld = null;
+function bind(hooks,root,exe,profile,force=false) {
+  const id = exe && profile?.source?.scriptSemantics ? backend(exe) : null;
+  let binding = hooks.semanticBinding;
+  if (!binding || binding.exe !== exe || binding.id !== id) {
+    if (binding?.exe !== exe) hooks.semanticHeld = null;
+    binding = hooks.semanticBinding = {exe,id,fingerprint:null,work:Promise.resolve()};
+    hooks.setScriptModel(null);
+    hooks.semanticPending = !!id;
+    if (!id && hooks.semanticHeld) {
+      const held = hooks.semanticHeld;
+      hooks.semanticHeld = null;
+      hooks.emitSource(...held);
+    }
+  }
   if (!id) return;
-  const worker = new Worker(__filename,{workerData:{root,exe,id}});
-  function finish(model) {
-    if (hooks.semanticGeneration!==generation) return;
+  binding.work = binding.work.then(refresh);
+  return binding.work;
+
+  async function refresh() {
+    if (hooks.semanticBinding !== binding) return;
+    hooks.semanticPending = force || !binding.fingerprint;
+    let result;
+    try {
+      const worker = new Worker(__filename,{workerData:{root,exe,id,previous:binding.fingerprint,force}});
+      [result] = await once(worker,'message');
+    } catch (error) {
+      hooks.trace?.('script model: '+error.message);
+      result = {fingerprint:null,model:null};
+    }
+    if (hooks.semanticBinding !== binding) return;
     hooks.semanticPending = false;
-    hooks.setScriptModel(model);
+    binding.fingerprint = result.fingerprint;
+    if ('model' in result) hooks.setScriptModel(result.model);
     const held = hooks.semanticHeld;
     hooks.semanticHeld = null;
     if (held) hooks.emitSource(...held);
   }
-  worker.once('message',finish);
-  worker.once('error',error=>{hooks.trace?.('script model: '+error.message);finish(null);});
 }
-if (!isMainThread && workerData?.id && workerData.exe) parentPort.postMessage(read(workerData.root,workerData.exe,workerData.id));
+function read(root, exe, id) { return load({root,exe,id}).model; }
+if (!isMainThread && workerData?.id && workerData.exe) parentPort.postMessage(load(workerData));
 module.exports = {bind,read,backend};

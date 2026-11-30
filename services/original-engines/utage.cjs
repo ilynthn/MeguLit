@@ -307,7 +307,7 @@ function loadDir(dir){
    const rawName=String(s.name||'sheet').split(':').pop().trim()||'sheet';
    let key=rawName.toLowerCase(),n=1,base=key;
    while(sceneMap.has(key))key=base+'~'+(++n);
-   const model=semantic.interpret(key,s,cols,resolveSpeaker,colors);
+   const model=semantic.interpret(key,s,cols,resolveSpeaker,colors,clean);
    const payload=Buffer.from(JSON.stringify({lines,zh:cols.zhCol>=0?zh:[],ruby,speakers,model}),'utf8');
    sceneMap.set(key,{name:rawName,body:lines.length>0,read:()=>payload});
   }

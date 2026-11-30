@@ -17,7 +17,7 @@ function characterColors(chapters) {
   return colors;
 }
 
-function interpret(name, sheet, cols, speakerOf, colors) {
+function interpret(name, sheet, cols, speakerOf, colors, clean) {
   const scene = {name, records:[], choices:[]};
   const header = sheet.rows[cols.hi].map(s=>s.toLowerCase());
   let pending = [], after = -1;
@@ -43,10 +43,11 @@ function interpret(name, sheet, cols, speakerOf, colors) {
       const speaker = speakerOf(actor);
       if (speaker) add(scene,pos+'.name','speaker-name',speaker);
       const color = colors.get(actor) || colors.get(actor?'charDefault':'default');
+      const localized = clean(cells[cols.zhCol]).text;
       const line = add(scene,pos,speaker?'dialogue':'narration',raw,{
         ...(speaker && {speaker}), ...(color && {color}), ...(get('voice') && {voice:get('voice')}),
         ...(get('pagectrl') && {pageControl:get('pagectrl')}),
-        ...(cols.zhCol>=0 && cells[cols.zhCol] && {langs:{'zh-Hans':cells[cols.zhCol]}})
+        ...(localized && {langs:{'zh-Hans':localized}})
       });
       after = line.index;
     } else {
