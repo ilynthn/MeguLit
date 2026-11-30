@@ -3,6 +3,20 @@ process.env.MEGULIT_RELAY_BASE??='off';/* tests never reach the real relay */
 /* E415 日报 page: relay RSS parsing + D1 cache + routes, the bridge's cleaning and link gate, and the page markup. */
 const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path'),{pathToFileURL}=require('node:url'),{DatabaseSync}=require('node:sqlite');
 const relayDir=path.join(__dirname,'..','relay');
+test('the lookup card reads Anki state and an already-added term performs no write',async t=>{
+ const {Anki}=require('../core/anki.cjs');
+ const {anki}=require('../services/daily.cjs');
+ const searches=t.mock.method(Anki.prototype,'call',async(_config,action,params)=>{
+  assert.equal(action,'findNotes');
+  assert.match(params.query,/megulit::[a-f0-9]{64}/);
+  assert.match(params.query,/deck:"megulit\\_news"/);
+  return [91];
+ });
+ const params={term:'古見',reading:'こみ',link:''};
+ assert.deepEqual(await anki('',{config:()=>({})},{...params,check:true}),{added:true});
+ assert.deepEqual(await anki('',{config:()=>({})},params),{id:91,existing:true});
+ assert.equal(searches.mock.callCount(),2);
+});
 test('long relay paragraphs keep Unicode characters intact across translation and retry',async()=>{
  const daily=require('../services/daily.cjs'),url='https://www.4gamer.net/games/91/';
  const start='文'.repeat(1999),tail='🌸最後',text=start+tail;
