@@ -1,0 +1,139 @@
+{
+ "schema": "megulit.game-diff",
+ "version": 1,
+ "key": "bfb365e9a2ad8c8dcee6b6f66dce76b206c892c174035f0c7644477a44680493",
+ "layer": "game",
+ "source": "official",
+ "mode": "hide",
+ "settings": {
+  "source": {
+   "keepStream": [],
+   "stripCodes": [],
+   "embedGlyphPieces": [],
+   "firstGlyphSiblings": false,
+   "versionMatch": "exe"
+  },
+  "placement": {
+   "lineOffsetY": 0,
+   "drawWhileBlanking": false,
+   "translationGrowsDown": false,
+   "orphanDraw": true
+  },
+  "page": {
+   "reportClear": false,
+   "engineRows": false,
+   "filterHookRedraws": false,
+   "hookAnnotationPatterns": [],
+   "pairByDrawn": false,
+   "keepHeld": false
+  },
+  "choice": {
+   "pageFrames": [],
+   "filters": [],
+   "contentInterleave": false,
+   "dropEffectFrames": false,
+   "selectRecords": false,
+   "ocrLoose": false
+  },
+  "hide": {
+   "textEffectsRead": false,
+   "glyphAfterLine": false,
+   "gpuBodyRecheck": false
+  },
+  "draw": {
+   "roles": false
+  },
+  "safeMode": {
+   "effectJudge": false
+  },
+  "cardinal": {
+   "rev": 8,
+   "lines": 60,
+   "maxGapMs": 1500,
+   "sampleMs": 90,
+   "minIntervalMin": 30,
+   "maxLagMs": 80,
+   "weights": {
+    "row": 3,
+    "stable": 1,
+    "clean": 2,
+    "clear": 1,
+    "choice": 1,
+    "pair": 1,
+    "leak": 2
+   },
+   "thresholds": {
+    "settleMs": 300,
+    "shownRate": 0.9,
+    "stablePx": 0,
+    "cnOverlapPx": 2,
+    "lineMs": 700,
+    "burstMs": 300,
+    "calibGapMs": 1000,
+    "calibWatchMs": 2500,
+    "choiceMs": 3000,
+    "staleChars": 4,
+    "preflightMs": 1500
+   }
+  },
+  "lang": {
+   "ja": {
+    "annotation": "ruby",
+    "pairing": "patch"
+   }
+  }
+ },
+ "exe": "",
+ "engine": "unity",
+ "app": "diff-maker/5",
+ "issuedAt": "",
+ "prints": {
+  "steam": "410890",
+  "title": "eb70de0394b6926959920b26ca1d7fe66da1a95d504a9e8117bae07f6e18e880"
+ },
+ "seedFormat": 1,
+ "status": "skeleton",
+ "slug": "higurashi-hou-ch2-watanagashi",
+ "builds": [
+  "ddccddb5679519199196854fe5020c73c79bcceceb3125c674dc1bfbbcbbb75c"
+ ],
+ "match": {
+  "exe": [
+   "HigurashiEp02.exe"
+  ],
+  "titles": [
+   "Higurashi When They Cry Hou - Ch.2 Watanagashi",
+   "ひぐらしのなく頃に奉 綿流し編",
+   "寒蝉鸣泣之时 第二章 棉流篇"
+  ]
+ },
+ "sourceLangs": [
+  "ja"
+ ],
+ "rev": 1,
+ "ext": {
+  "adapter": {
+   "tool": "megulit-adapter skeleton",
+   "vndb": "v67",
+   "release": "Steam Windows 410890 + 07th-Mod 5.2.3 + ycx 1.2",
+   "confidence": "medium",
+   "why": [
+    "Higurashi MGSC 日文源与 ycx 简体中文配对",
+    "Unity Mono 旧版 TextArea，待远程验收"
+   ],
+   "layers": [
+    "locate",
+    "probe",
+    "identify",
+    "seed"
+   ]
+  },
+  "versionPrints": {
+   "ddccddb5679519199196854fe5020c73c79bcceceb3125c674dc1bfbbcbbb75c": {
+    "head": "1d7e8e58aff34291786085fcb31ccdaf209dbf749a1d98940998b40914a039f7",
+    "pe": "5.2.2.22320@56261962",
+    "data": "b270675d883a8d5fb9013528b755446a87d1ee93f1e61c01a93e99a083b946ed"
+   }
+  }
+ }
+}

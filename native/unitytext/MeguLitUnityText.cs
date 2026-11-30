@@ -218,6 +218,11 @@ public class MeguLitUnityText : BaseUnityPlugin {
  // ---- components by type name ----------------------------------------------------------------------------------
  Type tmpType, uguiText, graphic;
  PropertyInfo uRich, tmpText, tmpAlpha, tmpInfo, uText, uColor, uGen, uPpu;
+ Type legacyDialogueType;
+ PropertyInfo legacyDialogueText;
+ Component legacyDialogue;
+ MeshRenderer legacyHiddenRenderer;
+ bool legacyRendererWasEnabled;
  FieldInfo ciPoint, ciIndex, infoCount, infoChars, ciChar, ciVisible, ciBL, ciTR;
  bool typesTried;
 
@@ -227,6 +232,15 @@ public class MeguLitUnityText : BaseUnityPlugin {
    if (tmpType == null) tmpType = a.GetType("TMPro.TMP_Text", false);
    if (uguiText == null) uguiText = a.GetType("UnityEngine.UI.Text", false);
    if (graphic == null) graphic = a.GetType("UnityEngine.UI.Graphic", false);
+   if (a.GetName().Name == "Assembly-CSharp") {
+    var controller = a.GetType("Assets.Scripts.Core.TextWindow.TextController", false);
+    var textArea = controller == null ? null : controller.GetField("TextArea");
+    var type = a.GetType("TMPro.TextMeshPro", false);
+    if (type != null && textArea != null && textArea.FieldType == type) {
+     legacyDialogueType = type;
+     legacyDialogueText = type.GetProperty("text");
+    }
+   }
   }
   if (tmpType != null) {
    tmpText = tmpType.GetProperty("text"); tmpAlpha = tmpType.GetProperty("alpha"); tmpInfo = tmpType.GetProperty("textInfo");
@@ -262,6 +276,12 @@ public class MeguLitUnityText : BaseUnityPlugin {
 
  void Scan() {
   FindTypes();
+  if (legacyDialogueType != null) {
+   try {
+    var area = GameObject.FindGameObjectWithTag("TextArea");
+    legacyDialogue = area != null ? area.GetComponent(legacyDialogueType) : null;
+   } catch (UnityException) { legacyDialogue = null; }
+  }
   var list = new List<Component>();
   foreach (var t in new[] { tmpType, uguiText }) if (t != null) foreach (var o in UnityEngine.Object.FindObjectsOfType(t)) { var c = o as Component; if (Shown(c) && Seen(c)) list.Add(c); }
   string want = Norm(wanted);
@@ -308,6 +328,26 @@ public class MeguLitUnityText : BaseUnityPlugin {
  }
  void Restore() { if (hidingCurrent && current != null) HideSet(current, false); hidingCurrent = false; saved.Clear(); }
 
+ // Older Unity TextMeshPro is a standalone MeshRenderer. The framework's TextArea is the
+ // body, while its rendered string can be from another language slot than the hook's WANT.
+ // Keep this path hide-only so the rendered slot cannot replace the Japanese hook source.
+ void HideLegacyDialogue(bool hide) {
+  MeshRenderer renderer = null;
+  if (hide && !string.IsNullOrEmpty(wanted) && Shown(legacyDialogue) && legacyDialogueText != null) {
+   try {
+    var text = legacyDialogueText.GetValue(legacyDialogue, null) as string;
+    if (!string.IsNullOrEmpty(text)) renderer = legacyDialogue.GetComponent<MeshRenderer>();
+   } catch (TargetInvocationException) { }
+  }
+  if (renderer != legacyHiddenRenderer) {
+   if (legacyHiddenRenderer != null) legacyHiddenRenderer.enabled = legacyRendererWasEnabled;
+   legacyHiddenRenderer = renderer;
+   if (renderer != null) legacyRendererWasEnabled = renderer.enabled;
+   if (connected) Send("ToMe_UNITY status legacy TextArea hide=" + (renderer != null ? "1" : "0"));
+  }
+  if (renderer != null) renderer.enabled = false;
+ }
+
  // An empty record retires the exact published line; clearing local state alone leaves its reader overlay on screen
  void ClearPublished() {
   if (!published) return;
@@ -317,9 +357,10 @@ public class MeguLitUnityText : BaseUnityPlugin {
 
  void LateUpdate() {
   if (Time.unscaledTime >= nextScan) { nextScan = Time.unscaledTime + 0.5f; try { Scan(); } catch (Exception e) { Logger.LogWarning("scan " + e.Message); } }
+  bool want = hideAsked && connected && !drawEmbed; /* the game draws the replacement: never hidden */
+  HideLegacyDialogue(want);
   if (current == null || !Shown(current)) { ClearPublished(); Restore(); current = null; return; }
   try { EmbedTick(); } catch (Exception e) { Logger.LogWarning("embed " + e.Message); }
-  bool want = hideAsked && connected && !drawEmbed; /* the game draws the replacement: never hidden */
   if (want && !hidingCurrent) hidingCurrent = true;
   if (!want) Restore();
   if (hidingCurrent) HideSet(current, true);
@@ -406,7 +447,7 @@ public class MeguLitUnityText : BaseUnityPlugin {
  static string Keep(string s, bool blanks) { var b = new StringBuilder(); foreach (char c in s) if (c != (char)10 && c != (char)13 && (blanks || !char.IsWhiteSpace(c))) b.Append(c); return b.ToString(); }
  static string F(float v) { return Math.Round(v, 1).ToString(System.Globalization.CultureInfo.InvariantCulture); }
 
- void OnDestroy() { kemcoPages.Reset(Screen.width,Screen.height,Send); ClearPublished(); Restore(); }
+ void OnDestroy() { kemcoPages.Reset(Screen.width,Screen.height,Send); ClearPublished(); Restore(); HideLegacyDialogue(false); }
 
  // Exact original Raging Loop assembly only; this observer never writes renderers, text, roles or input
  volatile bool kemcoAsked, kemcoRoles;
