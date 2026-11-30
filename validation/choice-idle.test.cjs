@@ -13,3 +13,25 @@ for(const engine of ['Naninovel','SiglusEngine4'])test(engine+' keeps stationary
   assert.equal(requests(),initial,'unchanged buttons must not request another screenshot');
  }
 });
+
+test('repeated reader status keeps choice layout and translations until geometry changes',{skip:process.platform!=='win32'},async t=>{
+ const fs=require('node:fs'),os=require('node:os'),path=require('node:path');
+ const {startEdge}=require('./library-views-perf.cjs');
+ const dir=fs.mkdtempSync(path.join(os.tmpdir(),'choice-status-'));
+ const browser=await startEdge(dir);
+ t.after(async()=>{await browser.stop();fs.rmSync(dir,{recursive:true,force:true,maxRetries:5,retryDelay:100});});
+ await browser.evaluate(`window.reflows=0;window.requests=[];
+  window.__megulitChinese={};window.__megulitHitRegionsRefresh=()=>reflows++;
+  window.__megulitTranslateRequest=raw=>requests.push(JSON.parse(raw));`);
+ await browser.evaluate(fs.readFileSync(path.join(__dirname,'../web/reader/modules/choice-overlay.js'),'utf8'));
+ const metrics=await browser.evaluate(`(()=>{
+  const input={items:[{text:'明日へ進む',x0:100,x1:200,y0:100,y1:125}],sw:800,sh:480};
+  const update=()=>window.__megulitChinese.galStatus({hookChoices:{...input,at:performance.now()}});
+  update();const first=reflows;
+  for(let i=0;i<25;i++)update();
+  const stationary=reflows-first;
+  input.items[0].y0+=10;input.items[0].y1+=10;update();
+  return [first,stationary,reflows-first-stationary,requests.filter(r=>r.type==='choiceTranslations').length];
+ })()`);
+ assert.deepEqual(metrics,[1,0,1,1],'initial layout, redundant layout, changed layout, translation requests');
+});
