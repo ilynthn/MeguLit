@@ -80,7 +80,17 @@ impl Drop for Lease{fn drop(&mut self){unsafe{CloseHandle(self.0);}}}
 pub struct Lease;
 pub enum Acquisition{Owner(Lease),Forwarded,NotRunning}
 fn command_file(root:&Path)->PathBuf{root.join("cache/desktop-command.json")}
-fn send(root:&Path,command:&str)->Result<(),String>{std::fs::create_dir_all(root.join("cache")).map_err(|e|e.to_string())?;let value=json!({"command":command,"nonce":SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().as_nanos().to_string()});let tmp=root.join(format!("cache/desktop-command-{}.tmp",std::process::id()));std::fs::write(&tmp,serde_json::to_vec(&value).unwrap()).map_err(|e|e.to_string())?;if command_file(root).exists(){let _=std::fs::remove_file(command_file(root));}std::fs::rename(tmp,command_file(root)).map_err(|e|e.to_string())}
+fn send(root: &Path, command: &str) -> Result<(), String> {
+    let cache = root.join("cache");
+    std::fs::create_dir_all(&cache).map_err(|e| e.to_string())?;
+    let nonce = SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().as_nanos();
+    let mut value = json!({"command": command, "nonce": nonce.to_string()});
+    if command == "exit" { value["target"] = json!(owner_pid(root)); }
+    let tmp = cache.join(format!("desktop-command-{}.tmp", std::process::id()));
+    let file = command_file(root);
+    std::fs::write(&tmp, value.to_string()).map_err(|e| e.to_string())?;
+    std::fs::rename(tmp, file).map_err(|e| e.to_string())
+}
 // E426 A player closed MeguLit, clicked the exe again and nothing opened until a reboot: the old host still held the
 // installation mutex but no longer read commands (no window, hung, or stuck while exiting), so every launch forwarded
 // "show" into the void and quit. The owner now deletes each command it handles. A launch whose command is not taken
@@ -107,9 +117,13 @@ fn acquire_with(root:&Path,command:Option<&str>,grace:Duration)->Result<Acquisit
 #[cfg(windows)]
 #[link(name="shell32")]
 extern "system"{fn IsUserAnAdmin()->i32;}
+pub fn elevated()->bool {
+ #[cfg(windows)] { unsafe { IsUserAnAdmin() != 0 } }
+ #[cfg(not(windows))] { false }
+}
 #[cfg(windows)]
 pub fn relaunch_through_task(root:&Path)->bool{
- if unsafe{IsUserAnAdmin()}!=0{return false;}
+ if elevated(){return false;}
  let Ok(bytes)=std::fs::read(root.join("elevated-task.json"))else{return false};
  let text=String::from_utf8_lossy(&bytes);let text=text.trim_start_matches('\u{feff}');
  let Ok(value)=serde_json::from_str::<serde_json::Value>(text)else{return false};
@@ -126,7 +140,7 @@ pub fn relaunch_through_task(_root:&Path)->bool{false}
 /* 维护者 11-30「以管理员身份重新打开」：runas 起来的新实例（--take-over）先请当前实例退出，等它放开互斥量再接手 */
 pub fn take_over(root:&Path){
  if !mutex_held(root){return;}
- let _=send(root,"exit");log(root,"take-over",json!({}));
+ let sent=send(root,"exit");log(root,"take-over",json!({"sent":sent.is_ok(),"error":sent.err()}));
  let deadline=Instant::now()+Duration::from_secs(10);
  while Instant::now()<deadline&&mutex_held(root){std::thread::sleep(Duration::from_millis(100));}
 }
@@ -160,10 +174,48 @@ fn try_acquire(root:&Path,command:Option<&str>)->Result<Option<Acquisition>,Stri
  #[cfg(not(windows))]{let _=(root,command);Ok(Some(Acquisition::Owner(Lease)))}
 }
 /* Claim the command file by renaming it first, so a newer command written between read and delete is never lost */
-fn take_command(file:&Path)->Option<serde_json::Value>{let taken=file.with_extension(format!("{}.taken",std::process::id()));if std::fs::rename(file,&taken).is_err(){return None;}let bytes=std::fs::read(&taken).ok();let _=std::fs::remove_file(&taken);serde_json::from_slice::<serde_json::Value>(&bytes?).ok()}
+fn take_command(file: &Path) -> Option<serde_json::Value> {
+    let taken = file.with_extension(format!("{}.taken", std::process::id()));
+    match std::fs::rename(file, &taken) {
+        Ok(()) => {
+            let bytes = std::fs::read(&taken).ok();
+            let _ = std::fs::remove_file(taken);
+            serde_json::from_slice(&bytes?).ok()
+        }
+        Err(error) if error.kind() == std::io::ErrorKind::PermissionDenied
+            || error.raw_os_error() == Some(32) => {
+            // Enabling administrator mode just made cache read-only for this owner.
+            // Exit is terminal. The sender waits for our mutex to close as its acknowledgement.
+            let value: serde_json::Value = serde_json::from_slice(&std::fs::read(file).ok()?).ok()?;
+            (value["command"] == "exit" && value["target"].as_u64() == Some(std::process::id() as u64))
+                .then_some(value)
+        }
+        Err(_) => None,
+    }
+}
 pub fn watch(app:tauri::AppHandle,root:PathBuf){
  let _=std::fs::create_dir_all(root.join("cache"));let _=std::fs::write(root.join("cache/desktop-instance.json"),serde_json::to_vec(&json!({"pid":std::process::id(),"root":root})).unwrap());
  std::thread::spawn(move||{let mut last=String::new();loop{std::thread::sleep(Duration::from_millis(200));if app.state::<crate::DesktopState>().exiting.load(Ordering::SeqCst){break;}let Some(value)=take_command(&command_file(&root))else{continue};let nonce=value["nonce"].as_str().unwrap_or("");if nonce.is_empty()||nonce==last{continue;}last=nonce.to_string();match value["command"].as_str(){Some("show")=>crate::reveal(&app),Some("exit")=>{app.state::<crate::DesktopState>().exiting.store(true,Ordering::SeqCst);app.exit(0);break;},_=>{}}}});
+}
+#[cfg(windows)]
+#[test]
+fn read_only_owner_can_take_its_exit_request() {
+    use std::os::windows::fs::OpenOptionsExt;
+    let root = std::env::temp_dir().join(format!("megulit-readonly-exit-{}", std::process::id()));
+    std::fs::create_dir_all(&root).unwrap();
+    let file = root.join("desktop-command.json");
+    let receive = |target| {
+        let request = json!({"command":"exit", "nonce":"test", "target":target});
+        std::fs::write(&file, request.to_string()).unwrap();
+        // Allow reads but deny delete/rename while the owner polls, without modifying an ACL.
+        let _held = std::fs::OpenOptions::new().read(true).share_mode(1).open(&file).unwrap();
+        take_command(&file)
+    };
+    let stale = receive(0);
+    let own = receive(std::process::id());
+    std::fs::remove_dir_all(root).unwrap();
+    assert!(stale.is_none());
+    assert_eq!(own.as_ref().and_then(|v| v["command"].as_str()), Some("exit"));
 }
 #[cfg(test)]mod tests{use super::*;#[test]fn take_command_claims_and_removes_file(){let dir=std::env::temp_dir().join(format!("megulit-take-{}",std::process::id()));std::fs::create_dir_all(&dir).unwrap();let f=dir.join("desktop-command.json");assert!(take_command(&f).is_none());std::fs::write(&f,br#"{"command":"show","nonce":"a"}"#).unwrap();assert_eq!(take_command(&f).unwrap()["command"],"show");assert!(!f.exists());assert_eq!(std::fs::read_dir(&dir).unwrap().count(),0);std::fs::remove_dir_all(dir).unwrap();}#[test]fn installation_fingerprint_is_stable_and_case_insensitive(){assert_eq!(fingerprint(Path::new("E:/Apps/ToMe_Final")),fingerprint(Path::new("e:/apps/tome_final")));assert_ne!(fingerprint(Path::new("E:/Apps/ToMe_Final")),fingerprint(Path::new("E:/Apps/MeguLit")));}
 fn consumer(file:PathBuf)->(std::sync::Arc<std::sync::atomic::AtomicBool>,std::thread::JoinHandle<Vec<String>>){let stop=std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));let flag=stop.clone();(stop,std::thread::spawn(move||{let mut seen=Vec::new();while !flag.load(Ordering::SeqCst){if let Ok(bytes)=std::fs::read(&file){if let Ok(v)=serde_json::from_slice::<serde_json::Value>(&bytes){seen.push(v["command"].as_str().unwrap_or("").to_string());let _=std::fs::remove_file(&file);}}std::thread::sleep(Duration::from_millis(20));}seen}))}

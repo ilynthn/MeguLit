@@ -82,6 +82,6 @@ test('主窗口：拒绝访问时弹一次，已是管理员不弹；勾不再�
  assert.match(main,/single_instance::relaunch_through_task\(&root\)\{return;\}/);
  assert.match(main,/arg=="--take-over"\|\|arg=="--from-task"\)\{single_instance::take_over/);
  const host=fs.readFileSync(path.join(__dirname,'../desktop/src/single_instance.rs'),'utf8');
- assert.match(host,/if unsafe\{IsUserAnAdmin\(\)\}!=0\{return false;\}/,'an elevated host never loops through the task');
+ assert.match(host,/fn relaunch_through_task\(root:&Path\)->bool\{\s*if elevated\(\)\{return false;\}/,'an elevated host never loops through the task');
  assert.match(host,/if own\.is_none\(\)\|\|own!=saved\{/,'the task is used only for the exe it was made for');
 });
