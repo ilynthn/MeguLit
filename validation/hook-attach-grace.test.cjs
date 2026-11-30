@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
 'use strict';
 /* #468 (寒蝉 rig, 2026-11-20, fate2/base1420 logs): a bridge injecting into a Unity game that is still starting is silent for
    up to 12 s (it waits for the hook loader). The 12 s heartbeat ended it mid-handshake; the DLL stayed injected, never connected
@@ -9,11 +10,11 @@ const { EventEmitter } = require('node:events'), { PassThrough } = require('node
 function rig() {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'grace-')); fs.writeFileSync(path.join(dir, 'HookBridge.exe'), '');
   const hook = path.join(dir, 'hook'); fs.mkdirSync(hook); for (const n of ['LunaHost64.dll', 'LunaHook32.dll', 'LunaHook64.dll']) fs.writeFileSync(path.join(hook, n), '');
-  let now = 1e6; const kills = [], traces = []; let child = null;
-  const spawn = () => { const c = new EventEmitter(); c.stdout = new PassThrough(); c.stderr = new PassThrough(); c.stdin = new PassThrough(); c.pid = 7; c.kill = () => kills.push(now); child = c; return c; };
+  let now = 1e6; const kills = [], traces = [], launches = []; let child = null;
+  const spawn = () => { launches.push(now); const c = new EventEmitter(); c.stdout = new PassThrough(); c.stderr = new PassThrough(); c.stdin = new PassThrough(); c.pid = 7; c.kill = () => kills.push(now); child = c; return c; };
   const h = new HookNative({ native: dir, hook, logs: dir }, () => {}, spawn, () => now); clearInterval(h.timer); h.trace = m => traces.push(m);
   h.configure({ hookAutoStart: true, bindEnabled: true, hookProfile: 'embed', maskMode: 'hook' }, { gameProcessId: process.pid, gameHwnd: '123', processName: 'Game', gameStarted: '6393074252169613', bound: true });
-  return { h, kills, dir, traces, say: m => child.stdout.write(JSON.stringify(m) + '\n'), exit: code => child.emit('exit', code), close: code => child.emit('close', code), at: ms => { now = 1e6 + ms; h.tick(); } };
+  return { h, kills, dir, traces, launches, say: m => child.stdout.write(JSON.stringify(m) + '\n'), exit: code => child.emit('exit', code), close: code => child.emit('close', code), at: ms => { now = 1e6 + ms; h.tick(); } };
 }
 
 test('a bridge still injecting is not ended at 12 s; it is at 45 s', async () => {
@@ -63,4 +64,45 @@ test('the bridge says it is alive every second while the hook loader works, give
   assert.match(hb, /while\(!child\.WaitForExit\(1000\)\)\{Emit\(new\{type="hookHeartbeat",phase="injecting"\}\);if\(\(DateTime\.UtcNow-injectAt\)\.TotalSeconds>45\)throw/);
   assert.match(hb, /Diagnostic\("inject took "/);
   assert.ok(!hb.includes('WaitForExit(12000))throw new Exception("LunaHook 加载超时")'), 'no silent 12 s wait');
+});
+
+test('access denied stops retrying this game process and publishes a localized permission notice', () => {
+  const r = rig();
+  try {
+    r.h.reprobeText();
+    r.exit(1);
+    r.say({ type: 'hookError', code: 5, hookActive: false, hookMessage: 'LunaHook 加载失败：Unable to open bound game' });
+    r.close(1);
+    r.at(2000);
+    assert.equal(r.launches.length, 1, 'access denied must not launch another bridge');
+    assert.equal(r.h.state.hookReselectState, 'permissionDenied');
+    assert.match(r.h.state.hookPermissionNotice.zh, /完全退出 Steam/);
+    assert.match(r.h.state.hookPermissionNotice.en, /fully exit and restart Steam/);
+    assert.match(r.h.state.hookPermissionNotice.ja, /Steam を完全に終了/);
+    assert.match(r.traces.join('\n'), /hook bridge error \(Win32 code=5\).*Unable to open bound game/);
+    const {Runtime}=require('../services/runtime.cjs');
+    const runtime={reader:{gameId:'bound-game',gamePid:process.pid,gal:{hooks:r.h}}};
+    assert.deepEqual(Runtime.prototype.readerStatusRaw.call(runtime).hookPermission,{gameId:'bound-game',notice:r.h.state.hookPermissionNotice});
+    assert.equal(r.h.reprobeText(), 'permissionDenied');
+    r.at(60000);
+    assert.equal(r.launches.length, 1);
+    assert.equal(r.h.state.hookReselectState, 'permissionDenied', 'a probe timeout cannot overwrite the notice');
+
+    r.h.configure(r.h.preferences, { ...r.h.windowState, gameStarted: '6393074252169614' });
+    r.at(61000);
+    assert.equal(r.launches.length, 2);
+    assert.equal(r.h.state.hookPermissionNotice, null);
+    assert.equal(Runtime.prototype.readerStatusRaw.call(runtime).hookPermission,null);
+  } finally { r.h.stop?.(); fs.rmSync(r.dir, { recursive: true, force: true }); }
+});
+
+test('other Win32 errors keep the normal reconnect behavior', () => {
+  const r = rig();
+  try {
+    r.say({ type: 'hookError', code: 87, hookActive: false, hookMessage: 'Unable to open bound game' });
+    r.close(1);
+    r.at(1000);
+    assert.equal(r.launches.length, 2);
+    assert.ok(!r.h.state.hookPermissionNotice);
+  } finally { r.h.stop?.(); fs.rmSync(r.dir, { recursive: true, force: true }); }
 });
