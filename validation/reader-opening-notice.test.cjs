@@ -244,9 +244,9 @@ test('reopened CLANNAD replaces the old OCR page and Alt+T re-pick leads to clic
    window.readerEvent(message);
   },{locale,message:{type:'hook',hookReselectState:'permissionDenied',hookPermissionNotice:hook.state.hookPermissionNotice}});
   assert.deepEqual(await page.evaluate(()=>[
-   document.querySelector('.megulit-hook-permission-notice p')?.textContent,
+   document.querySelector('.megulit-hook-permission-notice h2')?.textContent,
    document.querySelector('[data-calibrate-stream-status]')?.textContent,
-  ]),[{zh:'这个游戏以管理员权限运行，MeguLit 读不到文字',en:'This game is running as administrator. MeguLit cannot read its text.',ja:'ゲームが管理者権限で起動しているため、MeguLit はテキストを読み取れません'}[locale],localized]);
+  ]),[{zh:'这个游戏以管理员权限运行',en:'This game is running as administrator',ja:'このゲームは管理者権限で起動しています'}[locale],localized]);
   assert.ok(await page.evaluate(()=>document.querySelector('[data-calibrate-stream-status]').getBoundingClientRect().height>0));
   if(screenshots&&locale==='zh'){
    await page.evaluate(()=>{

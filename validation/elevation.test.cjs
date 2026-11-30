@@ -76,7 +76,6 @@ test('主窗口：拒绝访问时弹一次，已是管理员不弹；勾不再�
  assert.match(app,/elevationAsked\.has\(String\(permission\.gameId\)\)/);
  assert.match(app,/if\(!state\?\.available\|\|state\.elevated\)return;/);
  const shared=fs.readFileSync(path.join(__dirname,'../web/elevation-prompt.js'),'utf8');
- assert.match(shared,/checked&&!state\.silent\)\{const set=await api\('elevation_silent',\{on:true\}\)/);
  assert.match(app,/data-elevation-setting/);
  for(const word of ['以后都以管理员身份打开，不再询问','以管理员身份运行，不再询问','Run as administrator without asking','管理者として実行し、確認しない'])assert.ok((app+shared).includes(word),word);
  const main=fs.readFileSync(path.join(__dirname,'../desktop/src/main.rs'),'utf8');

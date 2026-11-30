@@ -12,6 +12,10 @@ async function capture(page,name,selector){
  if(!dir)return;
  fs.mkdirSync(dir,{recursive:true});
  const clip=await page.evaluate(s=>{
+  if(s==='.megulit-hook-permission-notice'){
+   const {left:x,top:y,width,height}=window.__megulitChinese.gameArea();
+   return {x,y,width,height:Math.min(height,320),scale:1};
+  }
   const r=document.querySelector(s).getBoundingClientRect(),x=Math.max(0,r.x-22),y=Math.max(0,r.y-22);
   return {x,y,width:Math.min(innerWidth-x,r.width+44),height:Math.min(innerHeight-y,r.height+44),scale:1};
  },selector);
@@ -83,6 +87,7 @@ test('Win32 5 before the first line leaves a clickable capsule and a dismissible
  });
  const screenshot=process.env.MEGULIT_PERMISSION_CARD_SHOT;
  if(screenshot)fs.writeFileSync(path.resolve(screenshot),Buffer.from((await page.c.send('Page.captureScreenshot',{format:'png'})).data,'base64'));
+ await page.evaluate(()=>Promise.all(document.querySelector('.megulit-hook-permission-notice').getAnimations().map(a=>a.finished)));
  for(const lang of ['zh','en','ja']){
   await page.evaluate(lang=>{document.documentElement.lang=lang;dispatchEvent(new Event('megulit-language-change'));},lang);
   const shape=await page.evaluate(()=>{const card=document.querySelector('.megulit-hook-permission-notice'),r=card.getBoundingClientRect(),cap=window.__megulitCapsule.rect();return {width:r.width,gap:r.top-cap.y-cap.h,title:card.querySelector('h2')?.textContent};});

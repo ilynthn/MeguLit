@@ -907,7 +907,7 @@ async function elevationPrompt(){
   <details class="elevation-steam"><summary>${w.steam}</summary><ol>${w.steps.map(step=>`<li>${step}</li>`).join('')}</ol></details>
   <label class="elevation-always"><input type="checkbox" class="switch" data-elevation-always checked><span>${w.always}</span></label>
   <p class="elevation-note settings-help" role="status" hidden></p>
-  <div class="dialog-actions"><button class="secondary" data-elevation-later>${w.later}</button><button class="primary" data-elevation-go>${w.go}</button></div></div>`);
+  <div class="dialog-actions dev-notice-actions"><button class="notice-go" data-elevation-later>${w.later}</button><button class="notice-go" data-elevation-go>${w.go}</button></div></div>`);
  dialog.classList.add('game-dialog','elevation-dialog');
  if(!document.hasFocus())invoke('window_action',{action:'show_home'}).catch(()=>{});
  dialog.querySelector('[data-elevation-later]').onclick=()=>dialog.close();
