@@ -2,8 +2,9 @@
 'use strict';
 const {add,addGroup}=require('./semantic-rows.cjs');
 const {stripRichText}=require('../../core/rich-text.cjs');
-const authorPrefix=/^([^\s:：「『（\[、。！？]{1,24}): /;
-const inlineText=s=>s.replace(/\\([\\\[\]{}":])|\[[^\]\n]*\]/g,(_,literal)=>literal||'');
+const authorPrefix=/^([\p{L}_][\p{L}\p{M}\p{N}_-]*(?:\.[\p{L}\p{N}_-]+)?): /u;
+const inlineText=s=>s.replace(/\\([\\\[\]{}":])|\[([^\]\n]*)\]/g,(_,literal,command)=>
+ literal??(/^br$/i.test(command.trim())?'\n':''));
 
 function rows(name,events){
  const scene={name,records:[],choices:[]},groups=new Map(),parents=[];
