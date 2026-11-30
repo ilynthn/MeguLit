@@ -254,6 +254,22 @@ function speakerResolver(chapters){
  };
 }
 
+// Utage struct parameters. Match the speaker key in Arg1 before localizing its display name.
+function speakerPalette(chapters){
+ const colors=new Map();
+ for(const sheet of chapters.flat()){
+  if(sheet.name.split(':').pop()!=='CharaSetting{}')continue;
+  const [header,...rows]=sheet.rows;
+  const name=header.indexOf('Name'),rgb=['R','G','B'].map(key=>header.indexOf(key));
+  for(const row of rows){
+   const channels=rgb.map(i=>row[i]);
+   if(row[name]&&channels.every(c=>/^\d{1,3}$/.test(c)&&Number(c)<=255))
+    colors.set(row[name],'#'+channels.map(c=>Number(c).toString(16).padStart(2,'0')).join(''));
+  }
+ }
+ return colors;
+}
+
 const memo=new Map();
 function loadDir(dir){
  const src=ua._internal.sources(dir);
@@ -284,12 +300,12 @@ function loadDir(dir){
   }
  }
 
- const resolveSpeaker=speakerResolver(chapters);
+ const resolveSpeaker=speakerResolver(chapters),palette=speakerPalette(chapters);
  const sceneMap=new Map(),foreignRows=[];
  for(const {sheets} of selectBooks(books)){
   for(const s of sheets){
    const cols=pickColumns(s.rows);if(!cols)continue;
-   const lines=[],zh=[],ruby=[],speakers=[];
+   const lines=[],zh=[],ruby=[],speakers=[],colorSpans={};
    for(const r of s.rows.slice(cols.hi+1)){
     const cmd=cols.cCmd>=0?String(r[cols.cCmd]||'').trim():'';
     if(cmd.startsWith('//'))continue;
@@ -297,6 +313,8 @@ function loadDir(dir){
     if(!src.text||(cmd&&src.text.startsWith('//')))continue;
     const z=cols.zhCol>=0?clean(r[cols.zhCol]).text:'';
     const sp=!cmd&&cols.cArg1>=0?resolveSpeaker(r[cols.cArg1]):'';
+    const color=!cmd&&cols.cArg1>=0&&palette.get(r[cols.cArg1]);
+    if(color)colorSpans[lines.length]=[{start:0,end:src.text.length,color}];
     lines.push(src.text);zh.push(z);ruby.push(src.ruby);speakers.push(sp);
     for(const oc of cols.otherCols){
      const ov=clean(r[oc]).text;
@@ -307,7 +325,7 @@ function loadDir(dir){
    const rawName=String(s.name||'sheet').split(':').pop().trim()||'sheet';
    let key=rawName.toLowerCase(),n=1,base=key;
    while(sceneMap.has(key))key=base+'~'+(++n);
-   const payload=Buffer.from(JSON.stringify({lines,zh:cols.zhCol>=0?zh:[],ruby,speakers}),'utf8');
+   const payload=Buffer.from(JSON.stringify({lines,zh:cols.zhCol>=0?zh:[],ruby,speakers,colorSpans}),'utf8');
    sceneMap.set(key,{name:rawName,read:()=>payload});
   }
  }
@@ -322,7 +340,8 @@ function parse(buf){
  const out={lines:doc.lines||[],anchors:[]};
  if(Array.isArray(doc.zh)&&doc.zh.length)out.zh=doc.zh;
  if(Array.isArray(doc.ruby)&&doc.ruby.some(Boolean))out.ruby=doc.ruby;
- if(Array.isArray(doc.speakers)&&doc.speakers.some(Boolean))out.speakers=doc.speakers;
+ if(Array.isArray(doc.speakers)&&doc.speakers.some(Boolean))out.who=out.speakers=doc.speakers;
+ if(doc.colorSpans&&Object.keys(doc.colorSpans).length)out.colorSpans=doc.colorSpans;
  return out;
 }
 

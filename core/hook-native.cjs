@@ -782,7 +782,7 @@ class HookNative{
    const capture=m.inlineColorSource&&/<(?:colou?r\b|#)/i.test(m.text)?m:null;
    const clean=!this.skipKey||capture?cleanSource(m.text,name,code,capture):m.text;
    if(capture)m.text=clean;
-   else if(m.inlineColorSource){
+   else if(m.inlineColorSource||this.profile?.source?.inlineColors&&code.includes(':TMPro:TMP_Text:set_text:')){
     const spans=this.originalText?.colorSpansFor?.(clean);
     if(spans?.length)m.colorSource={text:clean,spans};
    }
