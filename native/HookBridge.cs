@@ -453,7 +453,8 @@ static bool DialogueLike(string text){return text!=null&&text.Length<=600&&Syste
  static void ScriptCapture(){if(ScriptCaptureOnly)return;ScriptCaptureOnly=true;Emit(new{type="hookEngineFeature",framework="siglus"});Diagnostic("script VM hooks are capture only");}
  static bool UnityPluginHooks;
  static volatile HashSet<string> NaninovelUiCodes = new HashSet<string>(StringComparer.Ordinal);
- static readonly HashSet<string> NaninovelUiRequested = new HashSet<string>(StringComparer.Ordinal);
+ static volatile HashSet<string> NaninovelUiRequested = new HashSet<string>(StringComparer.Ordinal);
+ static readonly object NaninovelUiGate = new object();
  static HashSet<string> ReadNaninovelUiCodes(object value) {
   var codes=new HashSet<string>(StringComparer.Ordinal);
   var entries=value as System.Collections.IEnumerable;
@@ -468,7 +469,7 @@ static bool DialogueLike(string text){return text!=null&&text.Length<=600&&Syste
   }
   return codes;
  }
- static bool NaninovelUiCode(string code){return code!=null&&NaninovelUiCodes.Contains(code);}
+ static bool NaninovelUiCode(string code){return code!=null&&(NaninovelUiCodes.Contains(code)||NaninovelUiRequested.Contains(code));}
  static bool NaninovelUiSelfTest(){
   const string hook="HMF2@Game:UI:Printer:SetBody:1:JIT:UNITY";
   var allowed=ReadNaninovelUiCodes(new object[]{hook,hook,"E"+hook,hook.Replace(":1:",":2:"),hook+"\n"});
@@ -477,9 +478,12 @@ static bool DialogueLike(string text){return text!=null&&text.Length<=600&&Syste
  static void InsertNaninovelUiHooks(){
   if(!KnownNaninovel||_Luna_InsertHookCode==null)return;
   foreach(string code in NaninovelUiCodes){
-   lock(NaninovelUiRequested)if(!NaninovelUiRequested.Add(code))continue;
+   lock(NaninovelUiGate){
+    if(NaninovelUiRequested.Contains(code))continue;
+    NaninovelUiRequested=new HashSet<string>(NaninovelUiRequested,StringComparer.Ordinal){code};
+   }
    ThreadPool.QueueUserWorkItem(_=>{
-    if(Quit||!NaninovelUiCode(code))return;
+    if(Quit||!NaninovelUiCodes.Contains(code))return;
     try{_Luna_InsertHookCode(Pid,code);Diagnostic("naninovel ui body requested "+code);}
     catch(Exception e){Diagnostic("naninovel ui body insert error "+e.Message);}
    });
@@ -757,7 +761,7 @@ static bool GdiProbeable(Candidate c){return c!=null&&!c.embed&&!ConversionHook(
  static void OnCreate(string code,string name,ThreadParam tp,bool embed){if(tp.processId!=Pid||NaninovelUiCode(code)||SadisticPageRedraw(name,tp))return;int role=EmbedTextPolicy.Role(embed,tp.ctx2);if(embed&&!EmbedTextPolicy.Writable(role)){embed=false;Diagnostic("role "+role+" "+name+" read-only: the engine marks it as name/other text, not the displayed dialogue");}if(embed&&Unsafe(name,role)){embed=false;Diagnostic("embed unsafe (learned) "+name+" role "+role+": read-only");}if(IsSharedResourceStream(name)){bool first=!SharedResourceStream;SharedResourceStream=true;Diagnostic("shared stream "+name+": dialogue-only embed");if(first&&Connected)ApplySettings();}if(tp.processId!=Pid)return;if((code??"").Contains(":Naninovel.UI:RevealableText:SetTextValue:"))name="Naninovel:RevealableText.SetTextValue";if(embed||!(code??"").Contains("@mscorlib:System:String:"))Diagnostic("thread "+name+" "+code+" embed="+embed);lock(Gate){Candidates[tp.Key()]=new Candidate{tp=tp,name=name,code=code,embed=embed,created=true,role=role};
   if(GpuLittlecheeseStarting()&&String.Equals(code,GpuLittlecheeseSourceCode,StringComparison.OrdinalIgnoreCase))SyncGpuRenderers();
   if(KnownIsland&&embed&&name=="EmbedToMeCS2_DrawPreserve"&&tp.addr==0x503af0&&tp.ctx==0&&tp.ctx2==1&&Selected=="")Select(tp.Key());if((embed&&String.Equals(name,"EmbedEuphoria474_DrawHide_TEST2",StringComparison.Ordinal))||(BoundProcess=="euphoriaHD"&&name=="YU-RIS6"&&tp.addr==0x41e3a4)){ThreadPool.QueueUserWorkItem(_=>{try{Select(tp.Key());}catch(Exception e){Diagnostic("test-select-error "+e.Message);}});}if(Selected==tp.Key()&&Enabled&&ReplacementEnabled&&embed)MarkEmbedDirty(tp.Key());List();if(Resume!=null&&!AutoSelectSkipped(name)&&Convert.ToString(Resume["code"])==code&&Convert.ToString(Resume["addr"])==tp.addr.ToString("x")&&Convert.ToString(Resume["ctx"])==tp.ctx.ToString("x")&&Convert.ToString(Resume["ctx2"])==tp.ctx2.ToString("x")){BeginResumeSelection();ThreadPool.QueueUserWorkItem(_=>{try{Select(tp.Key());}catch(Exception e){Diagnostic("restore-error "+e.Message);}});}}ScheduleEmbedSync();ThreadPool.QueueUserWorkItem(_=>{try{Rescan();}catch{}});}
- static void OnDestroy(string code,string name,ThreadParam tp){if(tp.processId!=Pid)return;lock(Gate){Candidates.Remove(tp.Key());if(Selected==tp.Key()){LeaveSelected();Selected="";Enabled=false;FlushFit();SyncGpuRenderers();Status("所选文本流已移除，请重新选择");}List();}ScheduleEmbedSync();}
+ static void OnDestroy(string code,string name,ThreadParam tp){if(tp.processId!=Pid||NaninovelUiCode(code))return;lock(Gate){Candidates.Remove(tp.Key());if(Selected==tp.Key()){LeaveSelected();Selected="";Enabled=false;FlushFit();SyncGpuRenderers();Status("所选文本流已移除，请重新选择");}List();}ScheduleEmbedSync();}
  const string AutoSkip="^String:|name|speaker|mail|choice|select|ruby|GDI|TextOut|GlyphOutline|DrawText|Console|Clipboard|Stuff|Window|Menu";
  /* 2026-11-26 (オルフレール, KiriKiri without KAG3: its own cメッセージ system calls Layer.drawText per character, so global.kag never
     exists and native/krkrtext reports "wait kag" for good; the dialogue reached only tTVPNativeBaseBitmap::DrawText, every character
@@ -960,7 +964,7 @@ static bool GdiProbeable(Candidate c){return c!=null&&!c.embed&&!ConversionHook(
   if (NaninovelUiCode(code)) {
    bool probing;
    lock(Gate)probing=StreamProbePending;
-   if(KnownNaninovel&&tp.processId==Pid&&!probing&&!SkipHeld&&!String.IsNullOrWhiteSpace(text)&&text.Length<=4000)
+   if(KnownNaninovel&&tp.processId==Pid&&!probing&&!SkipHeld&&NaninovelUiCodes.Contains(code)&&!String.IsNullOrWhiteSpace(text)&&text.Length<=4000)
     Emit(new{type="hookNaninovelUi",code,text});
    return;
   }

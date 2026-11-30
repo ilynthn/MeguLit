@@ -55,7 +55,7 @@ test('trial and gallery enter the reader while the dialogue window is hidden',as
   fs.rmSync(root,{recursive:true,force:true});
  });
  const send=(code,text)=>child.stdout.write(JSON.stringify({type:'hookNaninovelUi',code,text})+'\n');
- send(hooks[0],'<link="a">議論を始めましょう。</link>');
+ send(hooks[0],'<link="a"><ruby="ぎろん">議論</ruby>を始めましょう。</link>');
  send(hooks[1],'ここが指摘の根拠です。');
  send(hooks[2],'図鑑の説明です。<br>もう一段あります。');
  send('HMF2@Unity.TextMeshPro:TMPro:TMP_Text:set_text:1:JIT:UNITY','設定');

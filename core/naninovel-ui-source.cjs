@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 'use strict';
 
-const {stripRichText}=require('./rich-text.cjs');
 const {garbledSource}=require('./text-sanity.cjs');
 const segment=/^[A-Za-z_][A-Za-z0-9_.-]{0,39}$/;
 const method=/^([A-Za-z_][A-Za-z0-9_]*)\.([A-Za-z_][A-Za-z0-9_]*)$/;
@@ -19,7 +18,8 @@ function codes(profile){
 function receive(hooks,m){
  if(hooks.windowState?.bound!==true||hooks.wanted===false||hooks.streamProbe||
     hooks.skipKey||!codes(hooks.profile).includes(m.code)||typeof m.text!=='string'||m.text.length>4000)return;
- const text=stripRichText(hooks.stripHookAnnotations(m.text)).trim();
+ const {cleanSource}=require('./hook-native.cjs');
+ const text=cleanSource(hooks.stripHookAnnotations(m.text),'',m.code).trim();
  if(!/[ぁ-ヺ㐀-鿿]/u.test(text)||garbledSource(text,{controls:false}))return;
  hooks.trace('naninovel ui body chars='+text.length);
  hooks.emitSource(text,'naninovel-ui','naninovel-ui');
