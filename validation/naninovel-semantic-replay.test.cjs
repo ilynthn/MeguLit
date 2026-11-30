@@ -78,3 +78,52 @@ test('同层 @wait、阻塞 @print 和 @stop 分隔选项，各处理器分别�
   '@choice "四"','@print "続ける" waitInput:false','@choice "五"','@print "待つ"','@choice "六"'].join('\n');
  assert.deepEqual(source('menus',script).choices.map(g=>g.options.map(o=>o.text)),[['一'],['二'],['三'],['四','五'],['六']]);
 });
+
+test('有剧本索引时，证物图鉴仍按界面来源翻译，普通未知字串保持隐藏',async()=>{
+ const {Reader}=require('../services/reader.cjs');
+ const {receive}=require('../core/naninovel-ui-source.cjs');
+ const h=new HookNative({native:__dirname,hook:__dirname},()=>{},()=>{},()=>1000);
+ clearInterval(h.timer);h.trace=()=>{};h.windowState={bound:true};
+ h.profile=profile.profileFor({engine:'Unity (Naninovel)',official:{draw:{engineTable:{
+  engine:'naninovel',assembly:'Example',namespace:'Novel.Views',title:'Entry.Show',uiBody:['Debate.Print']
+ }}}});
+ h.setScriptModel([{records:[{index:0,id:'Trial12:1',kind:'dialogue',speaker:'AnAn',text:'【エマを疑え】！'}]}]);
+ const translated=[],events=[],reader=Object.assign(Object.create(Reader.prototype),{
+  gal:{hooks:h},emit:(_,m)=>events.push(m),targetLanguage:()=> 'zh',localTranslation:()=> '',
+  zeroLatencyEnabled:()=>false,baseOptions:()=>({}),embedCached(){},
+  chainTranslate:async text=>{translated.push(text);return {text:'希罗的钢笔'};}
+ });
+ const title='ヒロの万年筆',item={type:'artText',source:'engine',id:'menu:title',visible:true};
+ let drawn;h.locateMenu=(slot,text)=>{assert.equal(slot,'title');drawn=reader.artText({...item,role:'menu',text});};
+ receive(h,{code:'HMF2@Example:Novel.Views:Entry:Show:1:JIT:UNITY',text:title});
+ await drawn;
+ await reader.artText({...item,id:'other',text:'劇本外のボタン'});
+ await reader.artText({type:'artText',menuOpen:false});
+ assert.deepEqual(translated,[title]);
+ assert.deepEqual(events.map(m=>[m.visible,m.translation,m.menuOpen]),[
+  [true,'',undefined],[true,'希罗的钢笔',undefined],[false,'',undefined],[undefined,undefined,false]
+ ]);
+ receive(h,{code:'HMF2@Example:Novel.Views:Debate:Print:1:JIT:UNITY',text:'【エマを疑え】！'});
+ assert.deepEqual([h.state.hookSourceKind,h.state.hookSpeaker],['dialogue','AnAn']);
+});
+
+test('本地化按钮分批上报字形时，阅读层保留完整剧本选项组并按原文匹配按钮',()=>{
+ const {playlist}=require('../services/original-engines/naninovel-rows.cjs');
+ const {choice}=require('../core/naninovel-ui-source.cjs');
+ const h=new HookNative({native:__dirname,hook:__dirname},()=>{},()=>{},()=>1000);
+ clearInterval(h.timer);h.trace=()=>{};h.windowState={bound:true};h.locateChoices=()=>{};
+ const blocks=new Map([['0101Trial04_Choice002',{dst:['箭没刺中']}],['Common_Return',{dst:['返回']}]]);
+ h.setScriptModel([playlist(trial(),[{lang:'zh-hans',blocks}])]);
+ const panels=new Map(),send=(event,id,data={})=>choice(h,panels,{panel:'a',event,id,...data});
+ const box=(id,y)=>send('box',id,{sw:800,sh:600,button:[5,y,100,y+20],size:12,
+  offset:0,count:2,glyphs:[[8,y,20,y+12],[20,y,32,y+12]]});
+ send('add','r',{text:'返回'});box('r',80);
+ const items=()=>h.state.hookChoices.items.map(i=>[i.text,i.box?.button[1],i.displayText]);
+ assert.equal(h.state.hookChoices.buttonGeometry,true);
+ assert.deepEqual(items(),[['矢は刺さらなかった',undefined,undefined],['戻る',80,'返回']]);
+ send('add','a',{text:'箭没刺中'});box('a',40);
+ assert.deepEqual(items(),[['矢は刺さらなかった',40,'箭没刺中'],['戻る',80,'返回']]);
+ send('clear');send('add','u',{text:'劇本外のボタン'});box('u',10);
+ assert.equal(h.state.hookChoices,null);
+ clearTimeout(h.choiceTimer);
+});
