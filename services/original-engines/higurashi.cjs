@@ -9,7 +9,8 @@
 const fs=require('node:fs'),path=require('node:path');
 const KANA=/[ぁ-ゖァ-ヺ]/;
 const STR='"((?:[^"\\\\]|\\\\.)*)"',ARG='(?:NULL|'+STR+')';
-const CALL=new RegExp('OutputLine\\(\\s*'+ARG+'\\s*,\\s*'+STR+'\\s*,\\s*'+ARG+'\\s*,\\s*'+STR+'\\s*,\\s*(Line_\\w+)\\s*\\)','g');
+const MODE='(?:Line_\\w+|GetGlobalFlag\\s*\\(\\s*\\w+\\s*\\))';
+const CALL=new RegExp('OutputLine\\(\\s*'+ARG+'\\s*,\\s*'+STR+'\\s*,\\s*'+ARG+'\\s*,\\s*'+STR+'\\s*,\\s*'+MODE+'\\s*\\)','g');
 const unq=s=>s.replace(/\\n/g,'\n').replace(/\\(.)/g,'$1');
 const stripStyle=s=>s.replace(/<[^>]*>/g,'');
 const clean=s=>stripStyle(unq(s));

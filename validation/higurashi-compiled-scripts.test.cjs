@@ -51,6 +51,14 @@ test('newer Higurashi MGSC uses the same bilingual arguments with opcode 17', ()
   assert.deepEqual(engine.parse(oneLanguage).lines, []);
 });
 
+test('Higurashi update text pairs dialogue whose line mode comes from a flag', () => {
+  const engine = scenes.ENGINES.higurashi;
+  const script = 'OutputLine(NULL, "日本語の台詞", NULL, "这里是简体中文台词", GetGlobalFlag(GLinemodeSp));';
+  const result = engine.parse(Buffer.from(script));
+  assert.deepEqual(result.lines, ['日本語の台詞']);
+  assert.deepEqual(result.zh, ['这里是简体中文台词']);
+});
+
 test('Higurashi reads installed bilingual MGSC before mod and stock text, without duplicate scenes', t => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'higurashi-compiled-'));
   t.after(() => fs.rmSync(dir, {recursive: true, force: true}));
