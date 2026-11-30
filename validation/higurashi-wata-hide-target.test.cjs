@@ -11,7 +11,7 @@ const {compileRoslyn} = require('./helpers/roslyn-compile.cjs');
 const {HookNative} = require('../core/hook-native.cjs');
 const {profileFor} = require('../core/profiles/index.cjs');
 
-test('the script supplies one reader line while the TMP text box hides its redraws', t => {
+test('the script supplies the reader while TMP keeps the original text through typewriter redraws', t => {
   const root = fs.mkdtempSync(path.join(process.env.MEGULIT_TEST_TMP || os.tmpdir(), 'megulit-tmp-dialogue-'));
   t.after(() => fs.rmSync(root, {recursive:true, force:true}));
   const fixture = path.join(root, 'Replay.exe');
@@ -38,9 +38,9 @@ test('the script supplies one reader line while the TMP text box hides its redra
   assert.deepEqual(published, ['……あれ。','　目覚まし代りは小鳥のさえずりだった。']);
   const boxes=frames.filter(m=>m.type==='hookTextPos');
   assert.deepEqual(boxes.map(m=>[m.x0,m.y0,m.x1,m.y1,m.sw,m.sh]),[[232,39,1048,520,1280,720],[110,494,1170,648,1280,720]]);
-  const replies=frames.filter(m=>m.type==='tmpReply');
-  assert.deepEqual(replies.map(m=>m.reply), ['\u2063','\u2063','\u2063'], 'every typewriter frame requests an empty TMP string');
-  assert.equal(frames.find(m=>m.type==='readMode').text,replies.at(-1).raw);
+  const redraws=frames.filter(m=>m.type==='tmpRedraw');
+  assert.equal(redraws.length,4);
+  assert.deepEqual(redraws.map(m=>m.text),redraws.map(m=>m.raw),'TMP receives the game text and markup unchanged');
   const {GalNative}=require('../core/gal-native.cjs');
   const {Reader}=require('../services/reader.cjs');
   const gal=Object.create(GalNative.prototype), reader=Object.create(Reader.prototype);
@@ -56,9 +56,4 @@ test('the script supplies one reader line while the TMP text box hides its redra
     pages.push(visible);
   }
   assert.deepEqual(pages,['あなたの乾きを癒せない。','この物語はフィクションです。','昭和58年　初夏','綿流し編','','あなたの乾きを癒せない。','','綿流し編','']);
-  const pixels = frames.find(frame => frame.type === 'gameText');
-  assert.deepEqual(pixels.visible, ['', ''], 'the text handed back to TMP has no visible dialogue in either draw');
-  assert.equal(pixels.adv,'','ADV text with the next-page marker is hidden');
-  assert.doesNotMatch(pixels.advMarkup,/<alpha=/i,'a per-character alpha cannot override the transparent outer span');
-  assert.equal(pixels.menu, '設定', 'the game still draws its menu');
 });

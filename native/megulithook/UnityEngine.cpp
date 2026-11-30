@@ -32,14 +32,10 @@ namespace
   }
 
   /* engine-draw: read the string as the CSHARP_STRING path does, and hand the call to Il2cppDraw */
-  // Tag the actual 07th dialogue component, including partial typewriter redraws.
-  static std::atomic<uintptr_t> higurashiBody{0};
   template <int ugui>
   void observed_text(hook_context *context, HookParam *hp, TextBuffer *buffer, uintptr_t *split)
   {
     auto value = context->argof(hp->offset, hp);
-    auto body = higurashiBody.load();
-    if (!ugui && body) *split = HigurashiTmp::Split(body, context->argof(1, hp));
 #ifdef _WIN64
     Il2cppDraw::Regs regs{context->rbx, context->rbp, context->rsi, context->rdi, context->r12, context->r13, context->r14, context->r15};
 #else
@@ -60,8 +56,6 @@ namespace
   }
   void tmpembed(hook_context *context, TextBuffer buffer, HookParam *hp)
   {
-    if (auto body = higurashiBody.load())
-      buffer.size = HigurashiTmp::DisplayReply(HigurashiTmp::Split(body, context->argof(1, hp)), buffer.viewW()).size() * sizeof(wchar_t);
     unity_ui_string_embed_fun(context->argof(hp->offset, hp), buffer);
     g_monoil2cpp->apply_font((void *)context->argof_thiscall());
   }
@@ -178,7 +172,8 @@ namespace
     struct Vec3 { float x, y, z; };
     struct Rect { float x, y, w, h; };
     struct Margins { float left, top, right, bottom; };
-    static MonoClassField *textArea;
+    static MonoClassField *textArea, *meshRenderer;
+    static MonoMethod *getEnabled, *setEnabled;
     static decltype(mono_field_get_value) readField;
     static MonoMethod *container, *rect, *pivot, *margins, *font, *transform, *gameObject, *layer,
                       *uiCamera, *camera, *world, *screen, *width, *height;
@@ -194,6 +189,10 @@ namespace
       const char *game = "Assembly-CSharp", *unity = "UnityEngine";
       auto controller = static_cast<MonoClass *>(g_monoil2cpp->get_class_pointer(game, "Assets.Scripts.Core.TextWindow", "TextController", true));
       textArea = mono_class_get_field_from_name(controller, "TextArea");
+      auto tmp = static_cast<MonoClass *>(g_monoil2cpp->get_class_pointer(game, "TMPro", "TextMeshPro", true));
+      meshRenderer = tmp ? mono_class_get_field_from_name(tmp, "m_renderer") : nullptr;
+      getEnabled = method(unity, "UnityEngine", "Renderer", "get_enabled");
+      setEnabled = method(unity, "UnityEngine", "Renderer", "set_enabled", 1);
       readField = reinterpret_cast<decltype(readField)>(GetProcAddress(module, "mono_field_get_value"));
       container = method(game, "TMPro", "TextMeshPro", "get_textContainer");
       font = method(game, "TMPro", "TextMeshPro", "get_fontSize");
@@ -225,12 +224,43 @@ namespace
       out = *static_cast<T *>(mono_object_unbox(result));
       return true;
     }
+    struct MeshRenderer
+    {
+      using Target = MonoObject *;
+      guint32 handle = 0;
+      Target get() const { return handle ? mono_gchandle_get_target(handle) : nullptr; }
+      void bind(Target renderer)
+      {
+        if (handle) mono_gchandle_free(handle);
+        handle = renderer ? mono_gchandle_new(renderer, false) : 0;
+      }
+      bool read(bool &enabled)
+      {
+        uint8_t flag;
+        if (!value(getEnabled, get(), flag)) return false;
+        enabled = flag != 0;
+        return true;
+      }
+      void write(bool enabled)
+      {
+        uint8_t flag = enabled;
+        call(setEnabled, get(), &flag);
+      }
+    };
+    static MeguLit07th::Projection<MeshRenderer> projection;
+    static void bindController(MonoObject *self)
+    {
+      if (!textArea || !meshRenderer || !readField || !getEnabled || !setEnabled) return;
+      MonoObject *area = nullptr, *renderer = nullptr;
+      if (self) readField(self, textArea, &area);
+      if (area) readField(area, meshRenderer, &renderer);
+      projection.bind(renderer);
+    }
     static std::wstring frame(MonoObject *self)
     {
       if (!textArea || !readField || !self) return {};
       MonoObject *body = nullptr;
       readField(self, textArea, &body);
-      higurashiBody.store(reinterpret_cast<uintptr_t>(body));
       if (!ready || !body) return {};
       auto box = call(container, body), tr = call(transform, body), go = call(gameObject, body);
       Rect r; Margins m; Vec2 p; float em; int gameLayer, sw, sh;
@@ -259,6 +289,7 @@ namespace
   }
   void higurashi_text(hook_context *context, HookParam *hp, TextBuffer *buffer, uintptr_t *)
   {
+    HigurashiLayout::bindController(reinterpret_cast<MonoObject *>(context->argof(1, hp)));
     const auto language = context->argof(5, hp);
     const auto mode = context->argof(4, hp);
     if (language > 1 || mode > 4)
@@ -385,4 +416,14 @@ void ObserveNaninovelDrop(hook_context *context, const HookParam &hp, const Thre
 bool Unity::attach_function_()
 {
   return hook_mono_il2cpp();
+}
+
+void MeguLit07th::BindController(void *controller)
+{
+  HigurashiLayout::bindController(static_cast<MonoObject *>(controller));
+}
+
+bool MeguLit07th::Apply(bool hidden)
+{
+  return HigurashiLayout::projection.apply(hidden);
 }

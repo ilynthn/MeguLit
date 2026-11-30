@@ -1,17 +1,40 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
-#include <cstdint>
-#include <string_view>
 
-namespace HigurashiTmp
+namespace MeguLit07th
 {
-  // HookBridge enables the dialogue component independently of its caller or current text.
-  constexpr uintptr_t Body = 0x748, Other = 0x749;
-  inline uintptr_t Split(uintptr_t area, uintptr_t self) { return area ? (self == area ? Body : Other) : 0; }
+  // Called on the Unity game thread. A request before the first binding applies to the next renderer.
+  void BindController(void *controller);
+  bool Apply(bool hidden);
 
-  // LunaHost uses an empty answer for pass-through. Only this component interprets the blank command.
-  inline std::wstring_view DisplayReply(uintptr_t split, std::wstring_view reply)
+  template<class Renderer> class Projection
   {
-    return split == Body && reply == L"\u2063" ? reply.substr(0, 0) : reply;
-  }
+    Renderer renderer;
+    bool hidden = false, saved = false, originallyEnabled = false;
+    void restore()
+    {
+      if (saved) renderer.write(originallyEnabled);
+      saved = false;
+    }
+  public:
+    bool apply(bool requested)
+    {
+      hidden = requested;
+      if (!renderer.get()) return false;
+      if (!hidden) restore();
+      else if (!saved) {
+        if (!renderer.read(originallyEnabled)) return false;
+        saved = true;
+        renderer.write(false);
+      }
+      return true;
+    }
+    void bind(typename Renderer::Target next)
+    {
+      if (renderer.get() == next) return;
+      restore();
+      renderer.bind(next);
+      apply(hidden);
+    }
+  };
 }

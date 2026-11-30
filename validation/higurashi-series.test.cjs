@@ -49,5 +49,7 @@ test('a chapter identified by Steam inherits the text box policy and keeps its l
   const ordinary = {code:'EHMF3@Assembly-CSharp:Assets.Scripts.Core.TextWindow:TextController:SetText:5:JIT:UNITY'};
   host.updateTextTarget([ordinary]);
   host.updateTextTarget([ordinary]);
-  assert.deepEqual(profiles.map(m=>m.textTarget),[undefined]);
+  assert.equal(host.separateTextTarget,false,'legacy script still supplies the reader');
+  assert.equal(host.bridgeProfile().textTarget,'unityTmp','the legacy script path also preserves TMP text');
+  assert.deepEqual(profiles,[]);
 });
