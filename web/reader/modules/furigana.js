@@ -84,7 +84,21 @@
     if (!extra.length) return list;
     return list.filter(a => !taken.slice(a.start, a.end).some(Boolean)).concat(extra).sort((a, b) => a.start - b.start);
   }
-  const api = { kana, splitReading, annotations, contextual, withGameRuby, chineseLine };
+  // Script offsets count UTF-16 units; the painted glyphs and annotations count code points.
+  function withLineReadings(text, list, source, ranges) {
+    const offset = source.indexOf(text);
+    if (offset < 0 || !text || chineseLine(text)) return list;
+    const chars = new Map([[0,0]]);
+    let end = 0, index = 0;
+    for (const c of text) { end += c.length; chars.set(end, ++index); }
+    const authored = [];
+    for (const span of ranges) {
+      const start = chars.get(span.start-offset), end = chars.get(span.end-offset);
+      if (start !== undefined && end > start) authored.push({start,end,reading:span.reading,game:true});
+    }
+    return list.filter(a=>!authored.some(r=>r.start<a.end && a.start<r.end)).concat(authored).sort((a,b)=>a.start-b.start);
+  }
+  const api = { withLineReadings, kana, splitReading, annotations, contextual, withGameRuby, chineseLine };
   if (typeof module === 'object' && module.exports) module.exports = api;
   if (root) root.MeguLitFurigana = api;
 })(typeof window === 'object' ? window : null);

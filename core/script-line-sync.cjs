@@ -4,9 +4,53 @@ const key = text => String(text || '').normalize('NFC').replace(/\s+/gu,'');
 const labels = option => [option.text,...Object.values(option.langs || {})];
 const isBody = row => row?.kind === 'dialogue' || row?.kind === 'narration';
 
+// Keep a sequence of literal alternatives. Independent conditions need space
+// proportional to the script, even when they allow many combinations at runtime.
+function conditional(row) {
+  const parts = [];
+  let last = 0;
+  for (const branch of row.branches) {
+    const literal = row.text.slice(last,branch.start);
+    parts.push({literal, prefix:key(literal), options:branch.options.map(text=>({text,key:key(text)}))});
+    last = branch.end;
+  }
+  const tail = row.text.slice(last);
+  return observed => {
+    const misses = new Set();
+    function match(i, at) {
+      if (i === parts.length) return observed.slice(at) === key(tail) ? [] : null;
+      const memo = i+'/'+at, part = parts[i];
+      if (misses.has(memo) || !observed.startsWith(part.prefix,at)) return null;
+      at += part.prefix.length;
+      for (const option of part.options) {
+        if (!observed.startsWith(option.key,at)) continue;
+        const rest = match(i+1,at+option.key.length);
+        if (rest) return [option.text,...rest];
+      }
+      misses.add(memo);
+      return null;
+    }
+    const selected = match(0,0);
+    if (!selected) return null;
+    const text = selected.map((s,i)=>parts[i].literal+s).join('')+tail;
+    function project(offset) {
+      let delta = 0;
+      for (const [i,b] of row.branches.entries()) {
+        if (offset <= b.start) break;
+        if (offset < b.end) return b.start+delta+Math.min(offset-b.start,selected[i].length);
+        delta += selected[i].length-(b.end-b.start);
+      }
+      return offset+delta;
+    }
+    const ranges = spans => spans.map(s=>({...s,start:project(s.start),end:project(s.end)})).filter(s=>s.end>s.start);
+    return {...row,text,...(row.colors && {colors:ranges(row.colors)}),...(row.readings && {readings:ranges(row.readings)})};
+  };
+}
+
 class ScriptLineSync {
   constructor(scripts) {
     this.byText = new Map();
+    this.conditionals = [];
     this.groups = [];
     this.position = -1;
     let start = 0;
@@ -14,6 +58,7 @@ class ScriptLineSync {
       const rows = scene.records || scene.lines;
       for (const row of rows) {
         if (row.kind === 'comment') continue;
+        if (row.branches?.length) this.conditionals.push({match:conditional(row),position:start+row.index});
         for (const text of new Set([row.text,...Object.values(row.langs || {})].map(key).filter(Boolean))) {
           if (!this.byText.has(text)) this.byText.set(text, []);
           this.byText.get(text).push({row, position:start+row.index});
@@ -24,9 +69,17 @@ class ScriptLineSync {
     }
   }
   find(text) {
-    const candidates = this.byText.get(key(text));
-    if (!candidates) return null;
-    return candidates.find(c => c.position >= this.position) || candidates[0];
+    const observed = key(text), exact = this.byText.get(observed);
+    if (exact) return exact.find(c => c.position >= this.position) || exact[0];
+    let first = null;
+    for (const candidate of this.conditionals) {
+      const row = candidate.match(observed);
+      if (!row) continue;
+      const hit = {row,position:candidate.position};
+      if (hit.position >= this.position) return hit;
+      first ||= hit;
+    }
+    return first;
   }
   observe(text) {
     const hit = this.find(text);
