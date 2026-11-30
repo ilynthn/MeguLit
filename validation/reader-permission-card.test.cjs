@@ -25,7 +25,7 @@ async function capture(page,name,selector){
 test('the home permission dialog recovers from a cancelled request and from a launch that did not take over',{skip:!findBrowser()},async t=>{
  let attempts=0;
  const web=await startWeb({async call(r){
-  if(r.action==='home')return {preferences:{language:'zh',themeMode:'dark'},games:[],stats:{},recent:[],series:[]};
+  if(r.action==='home')return {preferences:{language:'zh',themeMode:'dark',accent:'#ad1539'},games:[],stats:{},recent:[],series:[]};
   if(r.action==='reader_status')return {hookPermission:{gameId:'fixture'}};
   if(r.action==='elevation_status')return {available:true,elevated:false,silent:false};
   if(r.action==='elevation_relaunch')return {started:++attempts===2};
@@ -42,6 +42,12 @@ test('the home permission dialog recovers from a cancelled request and from a la
  await page.evaluate(()=>document.querySelector('[data-elevation-go]').click());
  await page.waitForFunction(()=>!document.querySelector('[data-elevation-go]').disabled&&!document.querySelector('.elevation-note').textContent.includes('正在'),undefined,{timeout:16000});
  assert.equal(attempts,2);
+ const buttons=await page.evaluate(()=>{
+  const style=key=>getComputedStyle(document.querySelector('.elevation-dialog [data-elevation-'+key+']'));
+  return {fill:style('go').backgroundColor,radii:['go','later','steam'].map(key=>parseFloat(style(key).borderRadius))};
+ });
+ assert.equal(buttons.fill,'rgb(173, 21, 57)');
+ assert.ok(buttons.radii.every(r=>r>=100),JSON.stringify(buttons));
 });
 
 test('Win32 5 before the first line leaves a clickable capsule and a dismissible permission card over the game',{skip:!findBrowser()},async t=>{
