@@ -148,17 +148,16 @@ struct Message {
     offset: Option<usize>,
     line: Line,
     ruby: Option<usize>,
-    color: Option<String>,
     length: usize,
 }
 
 impl Message {
-    fn append(&mut self, at: usize, text: &str) {
+    fn append(&mut self, at: usize, text: &str, color: Option<&String>) {
         self.offset.get_or_insert(at);
         let start = self.length;
         self.line.text.push_str(text);
         self.length += text.encode_utf16().count();
-        if let Some(color) = &self.color {
+        if let Some(color) = color {
             self.line.colors.push(ColorSpan { start, end: self.length, color: color.clone() });
         }
     }
@@ -224,6 +223,7 @@ fn scene(name: String, bytes: &[u8], colors: &HashMap<i32, String>) -> Option<Sc
     let mut cursor = Cursor { bytes, at: 0 };
     let mut script = Script { name, active: true, archive: "Seen.txt".into(), ..Default::default() };
     let mut message = Message::default();
+    let mut page_color = None;
     while let Some(byte) = cursor.peek() {
         let at = cursor.at;
         match byte {
@@ -253,7 +253,12 @@ fn scene(name: String, bytes: &[u8], colors: &HashMap<i32, String>) -> Option<Sc
                     (0, 3, 105) => {
                         let args = cursor.args()?;
                         let index = if args.is_empty() { Some(0) } else { number(args) };
-                        message.color = index.and_then(|n| colors.get(&n)).cloned();
+                        page_color = index.and_then(|n| colors.get(&n));
+                    }
+                    (0, 3, 17 | 102 | 152 | 162 | 210) => {
+                        message.finish(&mut script);
+                        cursor.args()?;
+                        page_color = None;
                     }
                     (0, 3, 120) if header[7] == 1 => { message.ruby = Some(message.length); }
                     (0, 3, 120) => {
@@ -272,7 +277,7 @@ fn scene(name: String, bytes: &[u8], colors: &HashMap<i32, String>) -> Option<Sc
             }
             _ => {
                 let text = cursor.text()?;
-                message.append(at, &text);
+                message.append(at, &text, page_color);
             }
         }
     }
@@ -297,6 +302,16 @@ pub fn parse(mut input: impl BufRead) -> Result<Vec<Script>, Box<dyn std::error:
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn color_survives_source_locations_and_voice() {
+        let sample = include_bytes!("../../tests/reallive-ruby.bin");
+        let set_color = [b'#',0,3,105,0,1,0,0,b'(',b'$',0xff,1,0,0,0,b')'];
+        let code = [set_color.as_slice(), sample].concat();
+        let script = scene("SEEN0101".into(), &code, &palette(b"#COLOR_TABLE.001=255,100,100")).unwrap();
+        let line = &script.lines[0];
+        assert_eq!(line.colors.first().map(|c|(&*c.color,c.start)),Some(("#ff6464",0)));
+        assert_eq!(line.colors.last().unwrap().end,line.text.encode_utf16().count());
+    }
     #[test]
     fn ruby_crosses_kidoku_markers_and_excludes_the_nameplate() {
         // 鬼畜眼鏡（鬼畜眼镜）, SEEN0101 [402,544), uncompressed scene SHA-256

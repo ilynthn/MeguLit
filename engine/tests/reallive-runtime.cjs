@@ -50,6 +50,21 @@ async function replay() {
     fs.writeFileSync(file,archive);
     await bind(hook,root,exe,profileFor({engine:'reallive',exe}),true);
     assert.equal(hook.semanticTranslation('未索引の台詞'),true);
+    // Same six GBK bytes as the original reader's Chinese patch regression.
+    // Rebuild its lone literal-only scenario with a valid textout instruction.
+    const raw = Buffer.from('c4e3bac3a3a1','hex');
+    const entry = Buffer.alloc(0x1d0 + 8 + 1 + raw.length);
+    entry.writeUInt32LE(0x1d0); entry.writeUInt32LE(10002,4);
+    entry.writeUInt32LE(0x1d0,32); entry.writeUInt32LE(raw.length,36);
+    entry.writeUInt32LE(entry.length-0x1d0,40);
+    const mask = require('../../services/original-engines/reallive.cjs').MASK;
+    entry[0x1d8] = 255 ^ mask[8];
+    raw.forEach((b,i)=>{entry[0x1d9+i] = b ^ mask[9+i];});
+    const index = Buffer.alloc(80000);
+    index.writeUInt32LE(index.length); index.writeUInt32LE(entry.length,4);
+    fs.writeFileSync(file,Buffer.concat([index,entry]));
+    await bind(hook,root,exe,profileFor({engine:'reallive',exe}),true);
+    assert.equal(hook.semanticTranslation('你好！'),true,'a GBK edition must accept its live line');
   } finally { fs.rmSync(root,{recursive:true,force:true}); }
 }
 replay().catch(error=>{console.error(error);process.exitCode=1;});
