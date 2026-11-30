@@ -34,6 +34,9 @@ public static partial class HookBridge {
    HookTarget.ChineseText=true; checkLine(false,"Chinese display keeps its glyphs");
    HookTarget.ChineseText=false; GpuSact2Ready=true; checkLine(false,"engine painter owns its glyphs");
    GpuSact2Ready=false;
+   GlyphCached=true; checkLine(false,"cached glyphs"); GlyphCached=false;
+   Enabled=false; checkLine(false,"reader disabled"); Enabled=true;
+   Selected=""; checkLine(false,"no selected stream"); Selected=tp.Key();
   }
   GlyphCtl=null;
   stream.name="typemoon"; stream.code="EHQ"; stream.embed=true; stream.gdiProbe=false;
@@ -60,5 +63,36 @@ public static partial class HookBridge {
   ask(); answer(false,translated);
   ask(); LineDisplayOwns=false; answer(true,blank);
   ask(); LeaveGen++; answer(true,null);
+  const string chinese="这次暑假";
+  Codepage=932;
+  foreach (string hook in new[]{"HS-4@1:game.exe","EHS-4@1:game.exe","EXHSXF@1:game.exe","ENBSN932#0@1:game.exe"}) {
+   stream.code=hook;
+   foreach (bool owns in new[]{false,true}) {
+    ask(); LineDisplayOwns=owns;
+    FinishEmbed(EmbedSerial,chinese);
+    if (reply!="") throw new Exception(hook+" wrote unrepresentable text ["+reply+"], owns="+owns);
+   }
+  }
+  stream.code="EHS-4@1:game.exe"; Codepage=936;
+  ask(); FinishEmbed(EmbedSerial,chinese);
+  string encoded=EmbedTextPolicy.Writeback(hiddenLine,chinese);
+  if (reply!=encoded) throw new Exception("CP936 must deliver the representable translation");
+  reply=null;
+  if (!AnswerFromMemo(tp,hiddenLine)||reply!=encoded) throw new Exception("expected the guarded CP936 memo reply");
+  Codepage=932; reply=null;
+  if (AnswerFromMemo(tp,hiddenLine)||reply!=null) throw new Exception("CP936 answer reused after switching to CP932");
+  stream.code="EXHSX936#0@1:game.exe";
+  ask(); FinishEmbed(EmbedSerial,chinese);
+  if (reply!=encoded) throw new Exception("explicit CP936 takes precedence over the fallback code page");
+  // The immediate hide also goes through the encoder: a full-width blank cannot be written in CP1252.
+  LineDisplayOwns=TranslateMode=false;
+  LastEmbedAt=LastDecidedAt=DateTime.MinValue;
+  stream.code="EHS1252#0@1:game.exe";
+  const string french="Le café est déjà fermé.";
+  if (!EmbedTextPolicy.Hide(french).Contains("　")) throw new Exception("expected a full-width hide character");
+  reply=null;
+  _Luna_EmbedCallback=(target,source,value)=>{if(source!=french)throw new Exception("wrong line");reply=value;};
+  OnEmbedAnswer(french,tp);
+  if(reply!="")throw new Exception("immediate hide wrote an unencodable blank");
  }
 }

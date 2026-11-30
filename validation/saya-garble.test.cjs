@@ -93,10 +93,25 @@ test('a line the game still draws itself: the placement host says so, a placed l
   p.hook(rec); assert.deepEqual(sent, [{ type: 'textPlace', clear: true }, { type: 'textPlace', visible: true, text: 'ぶよ' }], 'drawn by the game again');
 });
 
+test('HookBridge writeback: CP932 rejects an unencodable translation at the callback, including after an E358 ownership change', t => {
+  const fs=require('node:fs'), path=require('node:path'), os=require('node:os');
+  const {spawnSync}=require('node:child_process');
+  const {compileRoslyn}=require('./helpers/roslyn-compile.cjs');
+  const dir=fs.mkdtempSync(path.join(os.tmpdir(),'line-display-writeback-'));
+  t.after(()=>fs.rmSync(dir,{recursive:true,force:true}));
+  const exe=path.join(dir,'Replay.exe');
+  const sources=['HookBridge','CaptureSchedule','EmbedTextPolicy','HookSourceFrames','WaitRenderHook','HookTarget','HookSignature','TextPathCanary','GpuHideLayer'];
+  compileRoslyn(['/nologo','/codepage:65001','/langversion:5','/main:LineDisplayReplay','/out:'+exe,
+    ...['System','System.Core','System.Drawing','System.Web.Extensions','System.Windows.Forms'].map(name=>'/reference:'+name+'.dll'),
+    path.join(__dirname,'helpers/line-display-writeback.cs'),...sources.map(name=>path.join(__dirname,'../native',name+'.cs'))]);
+  const run=spawnSync(exe,[],{cwd:dir,env:{...process.env,MEGULIT_WORK:dir,MEGULIT_ROOT:dir},windowsHide:true,encoding:'utf8'});
+  assert.ifError(run.error);
+  assert.equal(run.status,0,run.stdout+run.stderr);
+});
+
 test('HookBridge: nothing unreadable is hidden, every write goes through the code-page guard', () => {
   const b = read('native/HookBridge.cs'), p = read('native/EmbedTextPolicy.cs');
   assert.match(b, /static void GlyphLine\(string text\)\{FlushFit\(\);[^\n]*?if\(SkipHeld\)\{GlyphOff\(\);return;\}\/\*[^*]*\*\/[^\n]*?if\(EmbedTextPolicy\.Unreadable\(text\)&&SelectedReadableRun<2&&!EmbedTextPolicy\.EngineText\(selCode\)\)\{[^}]*GlyphOff\(\);return;\}GpuLine\(text\);/);
-  assert.match(b, /string reply=hide\?\(p\.hidden\?\?""\):EmbedTextPolicy\.Writeback\(p\.text,trans\);reply=SafeReply\(p\.code,p\.text,reply,"embed-translate"\);/);
   assert.match(b, /replacement=SafeReply\(candidate\.code,text,replacement,candidate\.name\);\r?\n   Luna_EmbedCallback\(tp,text,replacement==text\?"":replacement\);/);
   assert.match(b, /if\(replacement\.Length>0&&EmbedTextPolicy\.Unreadable\(text\)&&SelectedReadableRun<2\)\{replacement="";/);
   assert.match(b, /if\(!EmbedTextPolicy\.GuardSelfTest\(\)\)\{Console\.Error\.WriteLine\("FAIL write guard"\);return 3;\}/, 'the guard is part of the bridge self-test (Build-HookBridge.ps1 runs it)');

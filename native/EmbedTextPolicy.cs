@@ -180,7 +180,8 @@ internal static class EmbedTextPolicy {
        engine would draw '?' or the wrong characters; replacement characters, new control codes and runaway replies never go
        in. A refused reply is not written (the game keeps its own line, MeguLit stays read-only for it). Generic: hook code
        and text only, never a game name. */
-    static readonly Regex HookType = new Regex(@"^H([A-Z])[A-Z]*?(?:(\d{3,5})#)?");
+    // LunaHook's H / breakpoint B codes may have an embed prefix. ED uses its own dynamic SJIS encoder.
+    static readonly Regex HookType = new Regex(@"^(?:E(?:X|N|O)?)?[HB]([A-Z])[XFN]*(?:(\d{3,5})#)?");
     public static int WriteCodepage(string code, int fallback) {
         Match m = HookType.Match(code ?? "");
         if (!m.Success) return 0;

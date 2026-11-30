@@ -21,22 +21,6 @@ test('cover toggles keep the legacy hide route for a Bruns stream', () => {
   assert.deepEqual(sent.map(m=>m.type).filter(t=>['enable','disable','repaintCurrentLine'].includes(t)),['enable','disable']);
 });
 
-test('the bridge sends Bruns glyph lines and answers pending E358 requests for the active renderer', t => {
-  const fs=require('node:fs'), path=require('node:path'), os=require('node:os');
-  const {spawnSync}=require('node:child_process');
-  const {compileRoslyn}=require('./helpers/roslyn-compile.cjs');
-  const dir=fs.mkdtempSync(path.join(os.tmpdir(),'line-display-writeback-'));
-  t.after(()=>fs.rmSync(dir,{recursive:true,force:true}));
-  const exe=path.join(dir,'Replay.exe');
-  const sources=['HookBridge','CaptureSchedule','EmbedTextPolicy','HookSourceFrames','WaitRenderHook','HookTarget','HookSignature','TextPathCanary','GpuHideLayer'];
-  compileRoslyn(['/nologo','/codepage:65001','/langversion:5','/main:LineDisplayReplay','/out:'+exe,
-    ...['System','System.Core','System.Drawing','System.Web.Extensions','System.Windows.Forms'].map(name=>'/reference:'+name+'.dll'),
-    path.join(__dirname,'helpers/line-display-writeback.cs'),...sources.map(name=>path.join(__dirname,'../native',name+'.cs'))]);
-  const run=spawnSync(exe,[],{cwd:dir,env:{...process.env,MEGULIT_WORK:dir,MEGULIT_ROOT:dir},windowsHide:true,encoding:'utf8'});
-  assert.ifError(run.error);
-  assert.equal(run.status,0,run.stdout+run.stderr);
-});
-
 test('the 07th shadow renderer receives the switch once and owns both edges', () => {
   const commands=[],hidden=[];
   const hooks=new HookNative('.',()=>{});

@@ -134,10 +134,10 @@ test('QQ #1141: a full-screen page with the game\'s own translation table stays 
 });
 
 test('E352 wiring: writeback keeps indent and engine codes; embed lookups drop ruby markup; MeguLit draws nothing over a page the game translates',()=>{
- const policy=read('native/EmbedTextPolicy.cs'),bridge=read('native/HookBridge.cs'),reader=read('services/reader.cjs'),view=read('web/reader/modules/island-page.js');
+ const policy=read('native/EmbedTextPolicy.cs'),reader=read('services/reader.cjs'),view=read('web/reader/modules/island-page.js');
  assert.match(policy,/public static string Writeback\(string original, string translation\)/);
  assert.match(policy,/Writeback\("　彼女がはじめて命に<rふ>触<\/r>れた。", "她第一次触碰到生命。"\) == "　她第一次触碰到生命。"/);
- assert.match(bridge,/string reply=hide\?\(p\.hidden\?\?\"\"\):EmbedTextPolicy\.Writeback\(p\.text,trans\);/);
+
  assert.match(reader,/extractSourceRuby\(text\)\.text;if\(plain\.trim\(\)\)text=plain;/);
  assert.equal(require('../core/source-ruby.cjs').extractSourceRuby('　彼女がはじめて命に<rふ>触</r>れた。').text,'　彼女がはじめて命に触れた。');
  assert.match(view,/\.megulit-island-pair\.megulit-island-game-drawn\{visibility:hidden!important\}/);
@@ -162,7 +162,7 @@ test('E358 wiring: the reader checks the game glyphs before writing back; the br
  const reader=read('services/reader.cjs'),bridge=read('native/HookBridge.cs');
  assert.match(reader,/hide=this\.gal\?\.hooks\?\.originalText\?\.drawable\?\.\(trans\)===false/);
  assert.match(reader,/embedReply\(id,hide\?'':trans,\{hide,source:text,text:trans\}\)/);
- assert.match(bridge,/string reply=hide\?\(p\.hidden\?\?""\):EmbedTextPolicy\.Writeback\(p\.text,trans\);/);
+
  assert.match(bridge,/new PendingEmbed\{tp=tp,text=text,hidden=replacement,code=candidate\.code,selected=Selected,leaveGen=LeaveGen,askedState=askedState\}/,'a pending line remembers the selection it was asked for (#696: an answer after a stream switch is dropped, a reselection of the same stream keeps it) and the state it was asked under (its answer is remembered only if nothing changed)');
  assert.match(bridge,/d\.TryGetValue\("hide",out hv\)&&Convert\.ToBoolean\(hv\)/);
 });
