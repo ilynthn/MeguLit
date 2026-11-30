@@ -7,6 +7,39 @@ const {startWeb}=require('./library-views-perf.cjs');
 const {HookNative}=require('../core/hook-native.cjs');
 const {Reader}=require('../services/reader.cjs');
 
+async function capture(page,name,selector){
+ const dir=process.env.MEGULIT_PERMISSION_SHOTS;
+ if(!dir)return;
+ fs.mkdirSync(dir,{recursive:true});
+ const clip=await page.evaluate(s=>{
+  const r=document.querySelector(s).getBoundingClientRect(),x=Math.max(0,r.x-22),y=Math.max(0,r.y-22);
+  return {x,y,width:Math.min(innerWidth-x,r.width+44),height:Math.min(innerHeight-y,r.height+44),scale:1};
+ },selector);
+ fs.writeFileSync(path.join(dir,name+'.png'),Buffer.from((await page.c.send('Page.captureScreenshot',{format:'png',clip})).data,'base64'));
+}
+
+test('the home permission dialog recovers from a cancelled request and from a launch that did not take over',{skip:!findBrowser()},async t=>{
+ let attempts=0;
+ const web=await startWeb({async call(r){
+  if(r.action==='home')return {preferences:{language:'zh',themeMode:'dark'},games:[],stats:{},recent:[],series:[]};
+  if(r.action==='reader_status')return {hookPermission:{gameId:'fixture'}};
+  if(r.action==='elevation_status')return {available:true,elevated:false,silent:false};
+  if(r.action==='elevation_relaunch')return {started:++attempts===2};
+  return {};
+ }});t.after(()=>new Promise(resolve=>web.close(resolve)));
+ const browser=await launch({viewport:{width:1280,height:800}});t.after(()=>browser.close());
+ const {page}=browser;
+ await page.goto('http://127.0.0.1:'+web.address().port+'/');
+ await page.waitForFunction(()=>{if(!document.querySelector('dialog.elevation-dialog'))window.dispatchEvent(new Event('megulit:hook-permission'));return !!document.querySelector('dialog.elevation-dialog[open]');});
+ await page.evaluate(()=>Promise.all(document.querySelector('.elevation-dialog').getAnimations().map(a=>a.finished)));
+ await capture(page,'home','.elevation-dialog');
+ await page.evaluate(()=>{const el=document.querySelector('.elevation-dialog');el.querySelector('[data-elevation-always]').checked=false;el.querySelector('[data-elevation-go]').click();});
+ await page.waitForFunction(()=>!document.querySelector('[data-elevation-go]').disabled&&!!document.querySelector('.elevation-note').textContent);
+ await page.evaluate(()=>document.querySelector('[data-elevation-go]').click());
+ await page.waitForFunction(()=>!document.querySelector('[data-elevation-go]').disabled&&!document.querySelector('.elevation-note').textContent.includes('正在'),undefined,{timeout:16000});
+ assert.equal(attempts,2);
+});
+
 test('Win32 5 before the first line leaves a clickable capsule and a dismissible permission card over the game',{skip:!findBrowser()},async t=>{
  const web=await startWeb({call(){}});t.after(()=>new Promise(resolve=>web.close(resolve)));
  const browser=await launch({viewport:{width:1280,height:800}});t.after(()=>browser.close());
@@ -50,6 +83,17 @@ test('Win32 5 before the first line leaves a clickable capsule and a dismissible
  });
  const screenshot=process.env.MEGULIT_PERMISSION_CARD_SHOT;
  if(screenshot)fs.writeFileSync(path.resolve(screenshot),Buffer.from((await page.c.send('Page.captureScreenshot',{format:'png'})).data,'base64'));
+ for(const lang of ['zh','en','ja']){
+  await page.evaluate(lang=>{document.documentElement.lang=lang;dispatchEvent(new Event('megulit-language-change'));},lang);
+  const shape=await page.evaluate(()=>{const card=document.querySelector('.megulit-hook-permission-notice'),r=card.getBoundingClientRect(),cap=window.__megulitCapsule.rect();return {width:r.width,gap:r.top-cap.y-cap.h,title:card.querySelector('h2')?.textContent};});
+  assert.equal(shape.width,560);
+  assert.ok(Math.abs(shape.gap-12)<1,JSON.stringify(shape));
+  assert.equal(shape.title,{zh:'这个游戏以管理员权限运行',en:'This game is running as administrator',ja:'このゲームは管理者権限で起動しています'}[lang]);
+  await capture(page,'game-'+lang,'.megulit-hook-permission-notice');
+  await page.evaluate(()=>document.querySelector('[data-elevation-steam]').click());
+  assert.equal(await page.evaluate(()=>document.querySelectorAll('.megulit-hook-permission-notice ol:not([hidden]) li').length),3);
+  await page.evaluate(()=>document.querySelector('[data-elevation-steam]').click());
+ }
  assert.deepEqual(await page.evaluate(()=>[document.querySelector('[data-elevation-always]').checked,window.actions.length]),[true,0]);
  await page.evaluate(()=>document.querySelector('[data-elevation-go]').click());
  await page.waitForFunction(()=>window.actions.length===2&&!document.querySelector('[data-elevation-go]').disabled);
