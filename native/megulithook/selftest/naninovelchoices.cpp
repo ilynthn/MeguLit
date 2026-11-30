@@ -3,6 +3,7 @@
 // LocalizableText. No Unity player, game files or game process are required.
 #include <windows.h>
 #include <cstdarg>
+#include <cstddef>
 #include <cstdio>
 #include <optional>
 #include <string>
@@ -11,7 +12,14 @@
 
 static std::vector<std::wstring> records;
 namespace Msg {
-void Log(const char *, ...) {}
+void Log(const char *format, ...) {
+  char line[500];
+  va_list args;
+  va_start(args, format);
+  vsprintf_s(line, format, args);
+  va_end(args);
+  records.emplace_back(line, line + strlen(line));
+}
 void Log(const wchar_t *format, ...) {
   wchar_t line[500];
   va_list args;
@@ -41,7 +49,10 @@ struct Strings {
     return (const wchar_t *)s;
   }
 } static runtime, *g_monoil2cpp=&runtime;
+static ULONGLONG replayTime;
+#define GetTickCount64() replayTime
 #include "../NaninovelChoices.h"
+#undef GetTickCount64
 
 struct Localized { const wchar_t *value; };
 struct Choice { const wchar_t *id; int other; Localized caption; };
@@ -53,12 +64,74 @@ static void *Invoke(void *method, void *self, void **args, void **) {
   if (method == &getPanel && self == &actor) return &panel;
   return nullptr;
 }
+static bool LayoutReplay(){
+  using namespace NaninovelChoices;
+  using namespace Geometry;
+  struct Character {Vec3 lo,hi;float size;};
+  struct Array {int length;alignas(void*) Character data[2];};
+  static Array array{2,{{{0,0,0},{21,24,0},24},{{23,0,0},{45,24,0},24}}};
+  struct Info {int count;Array *array;};
+  static Info info{2,&array};
+  static Matrix matrix{{1,0,0,0,0,1,0,0,0,0,1,0,400,436,0,1}};
+  static Rect rect{-20,-20,100,60};
+  static int label,transform,canvas,overlayMode;
+  static bool active=true;
+  static int walks=0, reads=0, width=1280,height=720,btnType,lblType;
+  struct Objects {int length;alignas(void*) void *item;};
+  static Objects buttons{1,&actor}, labels{1,&label};
+  static_assert(offsetof(Objects,item)==offsetof(Array,data));
+  meta.weak=[](void *p,bool){return reinterpret_cast<uintptr_t>(p);};
+  meta.target=[](uintptr_t h){return reinterpret_cast<void*>(h);};
+  meta.release=[](uintptr_t){};
+  children=(void*)"children";stateGetter=(void*)"state";idGetter=(void*)"id";
+  screenWidth=(void*)"width";screenHeight=(void*)"height";buttonType=&btnType;textType=&lblType;
+  api.method=[](void *,const char *name,int)->void*{return (void*)name;};
+  api.invoke=[](void *method,void *self,void **args,void **)->void*{
+    const std::string name=(const char*)method;
+    if(name=="get_text")return (void*)L"看守";
+    if(name=="get_isActiveAndEnabled")return &active;
+    if(name=="width")return &width;
+    if(name=="height")return &height;
+    if(name=="get_gameObject"||name=="state")return self;
+    if(name=="id")return (void*)L"a";
+    if(name=="children"){
+      if(*args==&btnType){++walks;return &buttons;}
+      return &labels;
+    }
+    if(name=="get_textInfo"){++reads;return &info;}
+    if(name=="get_canvas"||name=="get_rootCanvas")return &canvas;
+    if(name=="get_renderMode")return &overlayMode;
+    if(name=="get_rect")return &rect;
+    if(name=="get_transform"||name=="get_rectTransform")return &transform;
+    if(name=="get_localToWorldMatrix")return &matrix;
+    return nullptr;
+  };
+  meta.length=[](void *a){return (uint32_t)((Array*)a)->length;};
+  arrayStart=offsetof(Array,data);stride=sizeof(Character);
+  countAt=offsetof(Info,count);charsAt=offsetof(Info,array);blAt=offsetof(Character,lo);trAt=offsetof(Character,hi);sizeAt=offsetof(Character,size);
+  Button entry{L"看守",{}};
+  records.clear();
+  if(!Report(&panel,L"a",entry,&actor,&label,1280,720)||records.size()!=1)return false;
+  if(records.front().find(L"\ta\t1280\t720\t380,244,480,304\t24\t0\t2\t400,260,421,284;423,260,445,284")==std::wstring::npos)return false;
+  records.clear();reads=0;enabled=true;
+  Added(&panel,L"a",L"看守");
+  for(replayTime=0;replayTime<=2000;replayTime+=16)Render(nullptr,nullptr,nullptr,nullptr);
+  printf("stationary 2000ms: enumerations=%d glyph reads=%d layout reports=%zu\n",walks,reads,records.size());
+  if(walks!=1||reads!=1||records.size()!=1)return false;
+  matrix.m[12]+=30;
+  replayTime+=100;
+  Render(nullptr,nullptr,nullptr,nullptr);
+  Removed(&panel,L"");
+  return records.size()==2&&reads==2&&records.back().find(L"410,244,510,304")!=std::wstring::npos;
+}
 int main() {
   using namespace NaninovelChoices;
   api.invoke=Invoke;
   api.unbox=[](void *box) { return box; };
   api.objectClass=[](void *obj) { return obj; };
   api.assignable=[](void *klass, void *other) { return klass == other; };
+  api.name=[](void *) { return "Overlay"; };
+  api.space=[](void *) { return "UI"; };
   panelClass=&panel; panelGetter=&getPanel; idGetter=&getId; summaryGetter=&getSummary; asString=&toString;
   stateSize=sizeof(Choice);
   auto observe=[](Event event, void *self, uintptr_t value, const Choice *choice=nullptr) {
@@ -80,11 +153,14 @@ int main() {
   observe(Visibility,&unrelated,0); observe(Remove,&panel,(uintptr_t)b.id);
   observe(Visibility,&panel,0); observe(Visibility,&panel,1); observe(Pick,&actor,0);
   wchar_t address[32]; swprintf_s(address,L"%p",&panel);
+  wchar_t otherAddress[32]; swprintf_s(otherAddress,L"%p",&unrelated);
   const std::wstring id=address;
   const std::vector<std::wstring> expected={
     L"ToMe_NANICHOICE add\t"+id+L"\ta\tレイアを庇った", L"ToMe_NANICHOICE add\t"+id+L"\tb\tただ見守った",
+    L"ToMe_NANIUI "+std::wstring(otherAddress)+L"\tUI.Overlay\t0",
     L"ToMe_NANICHOICE remove\t"+id+L"\tb", L"ToMe_NANICHOICE hide\t"+id, L"ToMe_NANICHOICE show\t"+id,
     L"ToMe_NANICHOICE clear\t"+id};
   if(records!=expected) { puts("FAIL Naninovel choice callback replay"); return 1; }
+  if(!LayoutReplay()){puts("FAIL Naninovel button and TMP glyph projection");return 1;}
   puts("PASS Naninovel localized choice captions, remove, visibility and selection"); return 0;
 }
