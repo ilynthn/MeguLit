@@ -114,11 +114,15 @@ test('the reader compacts both default line heights and keeps ruby clear of the 
 
 async function spacingMenuShot(page,file){
  if(!shots)return;
- const clip=await page.evaluate(()=>{
-  const {left,top,right,bottom}=document.querySelector('[data-text-spacing]').getBoundingClientRect();
+ const clip=await page.evaluate(async()=>{
+  const spacing=document.querySelector('[data-text-spacing]');
+  spacing.scrollIntoView({block:'center',behavior:'instant'});
+  await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
+  const {left,top,right,bottom}=spacing.getBoundingClientRect();
   const x=Math.max(0,Math.floor(left)-10),y=Math.max(0,Math.floor(top)-8);
   return {x,y,width:Math.min(innerWidth,Math.ceil(right)+10)-x,height:Math.min(innerHeight,Math.ceil(bottom)+8)-y,scale:1};
  });
+ assert.ok(clip.height>=100,'the spacing panel must be visible before capturing it');
  fs.mkdirSync(shots,{recursive:true});
  const {data}=await page.c.send('Page.captureScreenshot',{format:'png',clip});
  fs.writeFileSync(path.join(shots,file+'.png'),Buffer.from(data,'base64'));
