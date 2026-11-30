@@ -231,6 +231,15 @@ class GalNative {
       if(this.controller)this.controller.lastVisualLine=null;
       this.lastCaptureLine=null;boundary=m.bound===true;
     }
+    if(m.bound===false||m.type==='bound')this.choicePanelVisible=false;
+    if(Object.hasOwn(m,'hookChoices')){
+      const visible=!!m.hookChoices?.items?.length;
+      if(visible!==!!this.choicePanelVisible){
+        this.choicePanelVisible=visible;
+        this.send({type:'choicePanel',visible});
+        if(!visible)this.captureChoices=null;
+      }
+    }
     const flags=this.visualFlags||(this.visualFlags={});
     if(m.type==='readerInput'){
       if(typeof m.skipHeld==='boolean')flags.skip=m.skipHeld;

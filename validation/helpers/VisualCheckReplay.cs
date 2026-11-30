@@ -197,6 +197,29 @@ class VisualCheckReplay {
    return shown&&top&&TopmostGuard.IsAbove(layer.Handle,game.Handle)?0:1;
   }
  }
+ static void ReplayCommands(string file){
+  var json=new System.Web.Script.Serialization.JavaScriptSerializer();
+  foreach(var message in json.Deserialize<Dictionary<string,object>[]>(System.IO.File.ReadAllText(file)))
+   command.Invoke(null,new object[]{message});
+ }
+ static int IdleChoices(Form form,string tape){
+  choices=true;form.Refresh();
+  var observe=typeof(GalWindowBridge).GetMethod("ObserveWindow",flags);
+  var scene=(GameSceneProbe)typeof(GalWindowBridge).GetField("Scene",flags).GetValue(null);
+  ReplayCommands(tape+".open");
+  Until(()=>gotChoices,10000);
+  int located=shots;
+  // A dialogue check already queued when the panel opened must not inspect its buttons.
+  Send("hookVerify","source","前の台詞","stage","hidden","sequence",1);
+  ObserveFor(form,scene,observe,2000);
+  int idle=shots-located;
+  ReplayCommands(tape+".close");
+  Send("visualPage","settled",true);
+  Send("hookVerify","source","次の台詞","stage","hidden","sequence",2);
+  Until(()=>confirmed[2]>0,6000);
+  Console.WriteLine("IDLE located="+gotChoices+" initialShots="+located+" stationaryShots="+idle+" resumed="+(confirmed[2]>0));
+  return gotChoices&&located==1&&idle==0&&confirmed[2]>0?0:1;
+ }
  [STAThread] public static int Main(string[] args) {
   if(args.Length==1&&args[0]=="--foreground-return")return ForegroundReturn();
   Console.OutputEncoding=new System.Text.UTF8Encoding(false);
@@ -220,6 +243,7 @@ class VisualCheckReplay {
      typeof(GalWindowBridge).GetField(entry.Key, flags).SetValue(null, entry.Value);
     var bind=typeof(GalWindowBridge).GetMethod("BindCapture",flags);
     if(bind!=null)bind.Invoke(null,new object[]{form.Handle});
+    if(args.Length==2&&args[1]=="--choice-idle")return IdleChoices(form,args[0]);
     // Warm up JIT, WinRT OCR and window capture before recording CPU time.
     Send("hookVerify", "source","これは準備です","stage","hidden","sequence",0);
     Until(()=>confirmed[0]>0,15000);
