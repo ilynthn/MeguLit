@@ -152,6 +152,13 @@ public sealed class PageLocator : IDisposable {
  public sealed class ScanItem { public int Id; public string Text; public List<Row> Rows; public int Seen, Misses; public bool Shown, Foreign; public DateTime Since; }
  public uint[] OwnPids; volatile bool ScanOn, ScanDialogSeen, ScanSlow; bool ScanBlindNoted; volatile int ScanOthers; string ScanSeen; IntPtr ScanTarget; string ScanDialog, ScanSpeaker; bool ScanBand, ScanForeign; Thread Scanner; string ArtActive;
  OcrEngine ForeignEngine; bool ForeignTried;
+ PageArtTemplate[] ScanPictures = new PageArtTemplate[0];
+ string VisiblePicture;
+ void ShowPicture(string name) {
+  if (VisiblePicture == name) return;
+  VisiblePicture = name;
+  Emit(new { type="artText", source="image", id="seed-picture", image=name, visible=name!=null });
+ }
  readonly List<ScanItem> ScanItems = new List<ScanItem>(); int ScanId = 1000000;
  public void Scan(IntPtr target, bool on, string dialog, string speaker, bool band) { Scan(target, on, dialog, speaker, band, false); }
  /* foreign (2026-11-13): MeguLit knows the game's script in other languages (a localized build drawing its opening as pictures
@@ -159,9 +166,9 @@ public sealed class PageLocator : IDisposable {
     foreign groups, which MeguLit maps back to the Japanese line or drops. */
  public void Scan(IntPtr target, bool on, string dialog, string speaker, bool band, bool foreign) { Scan(target, on, dialog, speaker, band, foreign, false); }
  /* slow (2026-11-19): only read lines are wanted (artText off), the picture is looked at every 1.5 s instead of 0.7 s */
- public void Scan(IntPtr target, bool on, string dialog, string speaker, bool band, bool foreign, bool slow) {
+ public void Scan(IntPtr target, bool on, string dialog, string speaker, bool band, bool foreign, bool slow, System.Collections.IList pictures = null) {
   ScanSlow = slow;
-  lock (Gate) { ScanTarget = target; ScanDialog = String.IsNullOrWhiteSpace(dialog) ? null : dialog; ScanSpeaker = String.IsNullOrWhiteSpace(speaker) ? null : speaker; ScanBand = band; ScanForeign = foreign; }
+  lock (Gate) { ScanTarget = target; ScanDialog = String.IsNullOrWhiteSpace(dialog) ? null : dialog; ScanSpeaker = String.IsNullOrWhiteSpace(speaker) ? null : speaker; ScanBand = band; ScanForeign = foreign; ScanPictures=PageArtTemplate.FromMessage(pictures); }
   bool was = ScanOn; ScanOn = on && target != IntPtr.Zero; if (was != ScanOn) { ScanSeen = null; Emit(new { type = "pageLocateStatus", status = "art scan " + (ScanOn ? "on" : "off") }); }
   if (ScanOn && Scanner == null) { Scanner = new Thread(ScanRun) { IsBackground = true, Name = "MeguLit art scan", Priority = ThreadPriority.BelowNormal }; Scanner.Start(); }
  }
@@ -171,12 +178,13 @@ public sealed class PageLocator : IDisposable {
    /* 2026-11-13 openings fade a line in and out within 3 s: read faster while something is shown or being settled */
    bool busy = false; foreach (var it in ScanItems) if (it.Shown || it.Seen > 0) busy = true;
    Thread.Sleep(busy ? 400 : ScanSlow ? 1500 : 700);
-   if (!ScanOn) { ScanClear(); last = null; continue; }
+   if (!ScanOn) { ShowPicture(null); ScanClear(); last = null; continue; }
    try {
     IntPtr target; string dialog, speaker; bool band, foreign;
-    lock (Gate) { target = ScanTarget; dialog = ScanDialog; speaker = ScanSpeaker; band = ScanBand; foreign = ScanForeign; }
+    PageArtTemplate[] pictures;
+    lock (Gate) { target = ScanTarget; dialog = ScanDialog; speaker = ScanSpeaker; band = ScanBand; foreign = ScanForeign; pictures=ScanPictures; }
     if (!EngineTried) { EngineTried = true; try { Engine = OcrEngine.TryCreateFromLanguage(new Language("ja")); } catch { Engine = null; } }
-    if (Engine == null || GameCapture.Busy(target)) continue;
+    if ((Engine == null && pictures.Length == 0) || GameCapture.Busy(target)) continue;
     RECT rect; if (!GetClientRect(target, out rect) || rect.Right < 64 || rect.Bottom < 64 || rect.Right > 7680 || rect.Bottom > 4320) continue;
     int w = rect.Right, h = rect.Bottom; List<List<Row>> groups, foreignGroups = new List<List<Row>>(); byte[] thumb; bool forced;
     string active; lock (Gate) active = ArtActive;
@@ -184,6 +192,13 @@ public sealed class PageLocator : IDisposable {
      /* 2026-11-19 the periodic scan never uses PrintWindow (it makes the game thread redraw a frame): BitBlt or skip this round */
      if (!GameCapture.BltOnly(target, image)) { if (!ScanBlindNoted) { ScanBlindNoted = true; Emit(new { type = "pageLocateStatus", status = "art scan skipped: the window gives no picture to BitBlt (PrintWindow is not used for the scan)" }); } continue; }
      ScanBlindNoted = false;
+     var picture = Array.Find(pictures, p => p.Matches(image));
+     if (picture != null) {
+      if (VisiblePicture != picture.Name) { ScanClear(); ShowPicture(picture.Name); }
+      last=null; idle=0; continue;
+     }
+     ShowPicture(null);
+     if (Engine == null) continue;
      /* 2026-11-19 MeguLit's own windows over the game (menu, word card, the reader's lines, glass) are painted out first (OwnCover.cs) */
      OwnCover.Paint(image, OwnCover.Parts(target, w, h, OwnPids));
      thumb = Thumb(image);

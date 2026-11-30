@@ -4,6 +4,56 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const { Reader } = require('../services/reader.cjs');
 const Profiles = require('../core/profiles/index.cjs');
+const fs = require('node:fs'), os = require('node:os'), path = require('node:path');
+const {spawnSync} = require('node:child_process');
+const {compileRoslyn,findRoslynCompiler} = require('./helpers/roslyn-compile.cjs');
+
+test('the existing art scan sends its named samples to the native reader; a blank frame matches none', {skip:!findRoslynCompiler()}, t => {
+ const {GalNative} = require('../core/gal-native.cjs');
+ const host = Object.create(GalNative.prototype);
+ host.preferences = {artText:true};
+ host.state = {bound:true};
+ host.hooks = {profile:Profiles.profileFor({exe:'HigurashiEp02.exe'}),artScanState:() => ({on:true})};
+ let request;
+ host.send = m => {request=m;};
+ host.artScan();
+ const dir = fs.mkdtempSync(path.join(os.tmpdir(),'megulit-page-art-'));
+ t.after(()=>fs.rmSync(dir,{recursive:true,force:true}));
+ const data=path.join(dir,'pages.json'), runner=path.join(dir,'samples.exe');
+ fs.writeFileSync(data,JSON.stringify(request.artPages));
+ compileRoslyn(['/nologo','/langversion:5','/reference:System.Drawing.dll','/reference:System.Web.Extensions.dll',
+  '/out:'+runner,path.join(__dirname,'../native/PageArtTemplate.cs'),path.join(__dirname,'helpers/page-art-samples.cs')]);
+ const r=spawnSync(runner,[data],{encoding:'utf8',windowsHide:true});
+ assert.ifError(r.error);
+ assert.equal(r.status,0,r.stderr);
+ assert.equal(r.stdout,'text/si_watanagasi_j.png');
+});
+
+test('the named picture supplies every row without OCR text, including the repeated verse and the chapter subtitle', async () => {
+ const reader = Object.create(Reader.prototype), events = [];
+ reader.runtime = {emit:(_, message) => events.push(message)};
+ reader.gal = {profile:Profiles.profileFor({exe:'HigurashiEp02.exe'})};
+ reader.targetLanguage = () => 'zh';
+ const pictures = [
+  ['text/si_watanagasi_j.png',6,'私なのだから。'],
+  ['text/tyuui_j.png',3,'関係ありません。'],
+  ['text/tyuui2_j.png',1,'初夏'],
+  ['scenario_c_j.png',6,'非常に悪質です。']
+ ];
+ for (const [image,count,ending] of pictures) {
+  const msg = {type:'artText',id:'seed-picture',source:'image',image,visible:true};
+  await reader.artText(msg);
+  const page = events.at(-1);
+  assert.equal(page.rows?.length,count,image);
+  assert.ok(page.text.endsWith(ending),image);
+  assert.ok(page.rows.every(r => r.w>0 && r.h>0 && Object.keys(r.ruby).length), image);
+  assert.equal(page.translation.split('\n').length,count,image);
+  if (count===6 && image.startsWith('text/')) assert.equal(page.rows[0].text,page.rows[2].text);
+  if (image==='scenario_c_j.png') assert.match(page.rows[1].text,/最多の可能性/);
+  await reader.artText({...msg,visible:false});
+  assert.equal(events.at(-1).visible,false);
+ }
+});
 
 test('the four opening pictures show their preset Japanese readings and Chinese and clear on exit', async () => {
  const r = Object.create(Reader.prototype), events = [];

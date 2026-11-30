@@ -1,4 +1,4 @@
-﻿# Rebuilds native\GalWindowBridge.exe from the .cs files next to this script.
+# Rebuilds native\GalWindowBridge.exe from the .cs files next to this script.
 # Usage (PowerShell):  powershell -ExecutionPolicy Bypass -File E:\Apps\ToMe.V3\native\Build-GalWindowBridge.ps1
 # - Uses the VS 2022 Build Tools C# compiler from the local build-tools folder (MEGULIT_BUILD_TOOLS) when present, otherwise the .NET Framework
 #   compiler that ships with Windows.
@@ -7,7 +7,7 @@
 #   otherwise the old exe is backed up and replaced right away.
 $ErrorActionPreference = 'Stop'
 $native = $PSScriptRoot
-$sources = @('GalWindowBridge.cs','GameTextMask.cs','PageLocator.cs','OwnCover.cs','GameWaitMarker.cs','NativeMaskLayer.cs','DialogDetector.cs','DialogBoxProbe.cs','GameHookVerifier.cs','GameCapture.cs','GameAudio.cs','GlassLayer.cs','GameSceneProbe.cs','GameUiLayer.cs','WaitPageMarker.cs','ReaderPointerGate.cs','TopmostGuard.cs','ReaderLayerPolicy.cs','BridgeHotkeys.cs') | ForEach-Object { Join-Path $native $_ }
+$sources = @('GalWindowBridge.cs','GameTextMask.cs','PageLocator.cs','PageArtTemplate.cs','OwnCover.cs','GameWaitMarker.cs','NativeMaskLayer.cs','DialogDetector.cs','DialogBoxProbe.cs','GameHookVerifier.cs','GameCapture.cs','GameAudio.cs','GlassLayer.cs','GameSceneProbe.cs','GameUiLayer.cs','WaitPageMarker.cs','ReaderPointerGate.cs','TopmostGuard.cs','ReaderLayerPolicy.cs','BridgeHotkeys.cs') | ForEach-Object { Join-Path $native $_ }
 foreach ($s in $sources) { if (-not (Test-Path -LiteralPath $s)) { throw "Missing source: $s" } }
 
 $fw = Join-Path $env:WINDIR 'Microsoft.NET\Framework64\v4.0.30319'

@@ -96,6 +96,13 @@
   else if(translation&&translation!==shown&&document.body.classList.contains('megulit-ui-translation')!==false){
    const cn=document.createElement('div');cn.className='megulit-art-cn';cn.textContent=translation;
    const size=Math.max(12,rowH*(shown?.7:.8));place(cn,size,Math.max(1,Math.ceil([...translation].length*size/(g.w*.9))));
+   if(m.image)requestAnimationFrame(()=>{
+    const below=g.top+g.h-bottom,above=top-g.top,room=Math.max(above,below)-4;
+    const h=cn.getBoundingClientRect().height;
+    if(h>room&&room>0)set(cn,'font-size',size*room/h+'px');
+    const height=cn.getBoundingClientRect().height;
+    set(cn,'top',clampY(below>=above?bottom+2:top-height-2,height)+'px');
+   });
    if(shown){const jaEl=item.querySelector('.megulit-art-ja');if(jaEl)cn.style.top=(parseFloat(jaEl.style.top)+(low?-size*1.45:rowH*1.2))+'px';}
    /* E540: the translation that arrives after its line fades in on its own */if(old&&!hadCn)cn.classList.add('is-late');item.append(cn);
   }
