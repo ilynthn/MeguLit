@@ -30,9 +30,8 @@ function sceneRecords(script) {
   return {name:script.name,records,choices};
 }
 
-function extract(root, argumentsFor) {
+function readScripts(root, argumentsFor, cache = path.join(root,'cache','script-model')) {
   // File output avoids a pipe limit for full-length games with several language tracks.
-  const cache = path.join(root,'cache','script-model');
   fs.mkdirSync(cache,{recursive:true});
   const work = fs.mkdtempSync(path.join(cache,'extract-'));
   try {
@@ -42,10 +41,13 @@ function extract(root, argumentsFor) {
     if ([2,3].includes(result.status)) return [];
     if (result.status !== 0) throw new Error('Script reader exited with '+result.status);
     const {scripts} = JSON.parse(fs.readFileSync(output,'utf8'));
-    return scripts.filter(s=>s.active).map(sceneRecords);
+    return scripts;
   } finally {
     fs.rmSync(work,{recursive:true,force:true});
   }
 }
 
-module.exports = {executable,extract};
+function extract(root, argumentsFor) {
+  return readScripts(root,argumentsFor).filter(s=>s.active).map(sceneRecords);
+}
+module.exports = {executable,extract,readScripts,sceneRecords};
