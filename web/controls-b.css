@@ -6,7 +6,7 @@
 html:not(#mgc1):not(#mgc2):not(#mgc3):not(#mgc4):not(#mgc5):not(#mgc6):not(#mgc7):not(#mgc8){
 
 /* ---------- keyboard focus: gilt ring + ground halo, the only use of gold ---------- */
-& body :is(button,summary,a,[role=button],[role=tab],[role=switch],input,select,textarea,.select-trigger):focus-visible:not(.titlebar *):not(:is(.cm-search,.esr-q,.gl-q,.sp-q,.lp-search,.sc-search) input){
+& body :is(button,summary,a,[role=button],[role=tab],[role=switch],input,select,textarea,.select-trigger):focus-visible:not(.titlebar *):not(.settings-search):not(:is(.cm-search,.esr-q,.gl-q,.sp-q,.lp-search,.sc-search) input){
  outline:var(--mgc-focus)!important;outline-offset:2px!important;box-shadow:var(--mgc-focus-halo)!important}
 
 /* search fields that draw their own focus on the wrapper (capsule or underline): the input never gets a second ring */
@@ -98,16 +98,24 @@ html:not(#mgc1):not(#mgc2):not(#mgc3):not(#mgc4):not(#mgc5):not(#mgc6):not(#mgc7
  &:hover{background:var(--mgc-tint)!important;color:var(--mgc-ink)!important}
  &.active{background:var(--mgc-red)!important;border-color:var(--mgc-red)!important;color:#fff!important}}
 
+/* ---------- settings search (11-30 user: 搜索栏丑 金色焦点框巨丑): a quiet field, focus only lifts the border ---------- */
+& body .main .settings-content .settings-search{height:44px!important;min-height:44px!important;border:1px solid var(--mgc-line-soft)!important;border-radius:10px!important;
+ background-color:color-mix(in srgb,var(--mgc-ink) 4%,transparent)!important;color:var(--mgc-ink)!important;font:400 14.5px/1.3 var(--mgc-ui)!important;box-shadow:none!important;outline:none!important;transition:border-color var(--mgc-t),background-color var(--mgc-t)!important}
+& body .main .settings-content .settings-search::placeholder{color:var(--mgc-ink-3)}
+& body .main .settings-content .settings-search:hover{border-color:var(--mgc-line)!important}
+& body .main .settings-content .settings-search:is(:focus,:focus-visible){border-color:color-mix(in srgb,var(--mgc-ink) 34%,transparent)!important;background-color:color-mix(in srgb,var(--mgc-ink) 7%,transparent)!important;box-shadow:none!important;outline:none!important}
+
 /* ---------- settings side nav: a hairline spine, the current item gets the red rule and the diamond ---------- */
 & body .main .settings-nav{
- & .settings-category>summary{font:500 10.5px/1 var(--mgc-mono)!important;letter-spacing:.18em!important;text-transform:uppercase;color:var(--mgc-ink-3)!important;border-radius:var(--mgc-r)!important;background:transparent!important}
+ /* 11-30 (user: 左侧菜单字太小太丑) group titles: readable UI type, no mono caps */
+ & .settings-category>summary{font:600 15px/1.35 var(--mgc-ui)!important;letter-spacing:.02em!important;text-transform:none;color:var(--mgc-ink-2)!important;padding:12px 12px!important;border-radius:var(--mgc-r)!important;background:transparent!important}
  & .settings-category>summary:hover{color:var(--mgc-ink)!important}
  /* 2026-11-14 (user): one selected item only, no diamond. The highlight lives on the group's spine itself: the spine
     segment beside the active item turns red (2px, centred on the 1px spine so they read as one line), plus a soft red wash.
     Hover only lifts the text colour so it never reads as a second selection. */
  & .settings-category-items{border-left:1px solid var(--mgc-line)!important;margin-left:8px;padding-left:0!important}
- & .settings-category-items>button{position:relative;overflow:visible!important;min-height:34px;padding:0 14px!important;margin:0!important;border:0!important;border-radius:0!important;background:transparent!important;
-  color:var(--mgc-ink-2)!important;font:500 13.5px/1 var(--mgc-ui)!important;box-shadow:none!important;text-align:left;transition:color var(--mgc-t),background-color var(--mgc-t)!important}
+ & .settings-category-items>button{position:relative;overflow:visible!important;min-height:40px;padding:0 14px!important;margin:0!important;border:0!important;border-radius:0!important;background:transparent!important;
+  color:var(--mgc-ink-2)!important;font:500 14.5px/1.3 var(--mgc-ui)!important;box-shadow:none!important;text-align:left;transition:color var(--mgc-t),background-color var(--mgc-t)!important}
  & .settings-category-items>button::after{content:none!important;display:none!important}
  & .settings-category-items>button::before{content:""!important;position:absolute!important;left:-1.5px!important;top:0!important;bottom:0!important;width:2px!important;height:auto!important;margin:0!important;
   transform:none!important;border:0!important;border-radius:0!important;background:var(--mgc-red)!important;box-shadow:none!important;display:block!important;opacity:0;transition:opacity var(--mgc-t)!important;pointer-events:none}

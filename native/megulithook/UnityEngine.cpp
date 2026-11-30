@@ -1,12 +1,13 @@
 /* MeguLit 2026-11-21 (engine-draw, docs/engine-draw-native.md): LunaHook's engines/unity/unity.cpp with one addition. The text
    setters (TMP_Text / TextMeshPro set_text, TextMeshProUGUI.SetText, UI.Text set_text) still read and embed their C# string
    exactly as before (CSHARP_STRING stays set, the string is read with the same commonsolvemonostring), and also tell Il2cppDraw
-   who set what (role from the caller frames, the component, clears). Il2cppDraw does nothing until the game's diff turns
-   draw.roles on, and only for IL2CPP (GameAssembly.dll); build-x86/x64.cmd copy this file over engines/unity/unity.cpp. */
+   who set what (role from the caller frames, the component, clears). Draw roles wait for the game's diff to enable them.
+   Both draw roles and Naninovel metadata use IL2CPP (GameAssembly.dll); build-x86/x64.cmd copy this file over engines/unity/unity.cpp. */
 #include "unity.h"
 
 #include "mono.def.hpp"
 #include "monoil2cpp.h"
+#include <atomic>
 #include <memory>
 #include "Il2cppDraw.h"
 namespace
@@ -112,7 +113,12 @@ namespace
       sprintf(hp.function, "%s:%s:%s:%s:%d", assemblyName, namespaze, klassName, name, argsCount);
       char name[1024];
       sprintf(name, "%s:%s", klassName, name);
-      return NewHook(hp, name);
+      bool created = NewHook(hp, name);
+#ifdef _WIN64
+      if (created && Il2cppDraw::ModLo && filter_fun == Naninovel_UI_RevealableText_SetTextValue_Filter)
+        Il2cppDraw::DropPrinter.store(addr, std::memory_order_release);
+#endif
+      return created;
     }
   };
   functioninfo commonhooks[] = {
@@ -151,6 +157,57 @@ namespace
       {"Elringus.Naninovel.Runtime", "Naninovel.UI", "RevealableText", "SetTextValue", 1, 2, nullptr, true, true, nullptr, Naninovel_UI_RevealableText_SetTextValue_Filter},
 #endif
   };
+
+  // The four-argument TextController sends the Japanese slot first, the other
+  // language second, and shared text with language 0. Carry the script mode and
+  // clear generation through LunaHost's batching on one read-only stream.
+  std::atomic<unsigned> higurashiGeneration{0};
+  void higurashi_clear(hook_context *, HookParam *, TextBuffer *, uintptr_t *)
+  {
+    ++higurashiGeneration;
+  }
+  void higurashi_text(hook_context *context, HookParam *hp, TextBuffer *buffer, uintptr_t *)
+  {
+    const auto language = context->argof(5, hp);
+    const auto mode = context->argof(4, hp);
+    if (language > 1 || mode > 4)
+      return;
+    const auto message = commonsolvemonostring(context->argof(3, hp));
+    const auto speaker = commonsolvemonostring(context->argof(2, hp));
+    if ((!message || message->empty()) && (!speaker || speaker->empty()))
+      return;
+    const size_t length = message ? message->size() : 0;
+    if (length > 4000 || (speaker && speaker->size() > 200))
+      return;
+    std::wstring frame = L"\x1e" + std::to_wstring(higurashiGeneration.load()) + L"\t" + std::to_wstring(mode) + L"\t" + std::to_wstring(language) + L"\t";
+    if (speaker)
+      frame += *speaker;
+    frame += L'\t';
+    if (message)
+      frame += *message;
+    frame += L'\x1f';
+    buffer->from(frame);
+  }
+  bool hook_higurashi()
+  {
+    const char *assembly = "Assembly-CSharp", *ns = "Assets.Scripts.Core.TextWindow", *type = "TextController";
+    auto set = g_monoil2cpp->get_method_pointer(assembly, ns, type, "SetText", 4, true);
+    auto clear = set ? g_monoil2cpp->get_method_pointer(assembly, ns, type, "ClearText", 0, true) : nullptr;
+    if (!clear)
+      return false;
+    HookParam reset;
+    reset.address = (uintptr_t)clear;
+    reset.type = USING_STRING | CODEC_UTF16 | NO_CONTEXT;
+    reset.text_fun = higurashi_clear;
+    if (!NewHook(reset, "MeguLitHigurashiClear"))
+      return false;
+    HookParam line;
+    line.address = (uintptr_t)set;
+    line.type = USING_STRING | CODEC_UTF16 | FULL_STRING | NO_CONTEXT;
+    line.text_fun = higurashi_text;
+    return NewHook(line, "MeguLitHigurashi");
+  }
+
   bool hook_mono_il2cpp()
   {
     for (const wchar_t *monoName : {L"mono.dll", L"mono-2.0-bdwgc.dll", L"GameAssembly.dll"})
@@ -163,13 +220,17 @@ namespace
       g_monoil2cpp = runtime.get();
       if (il2cpp)
         Il2cppDraw::Arm(module); /* engine-draw: only a watcher until the game's diff turns draw.roles on */
-      bool succ = false;
+      const bool higurashi = !il2cpp && hook_higurashi();
+      bool succ = higurashi;
       using infos = std::tuple<functioninfo *, size_t, bool>;
       for (auto &&[hooks, size, strict] : {infos{commonhooks, ARRAYSIZE(commonhooks), false}, infos{extrahooks, ARRAYSIZE(extrahooks), true}})
       {
         for (auto i = 0; i < size; i++)
         {
           auto &hook = hooks[i];
+          // The dedicated hook owns this overload; don't install it twice.
+          if (higurashi && strcmp(hook.klassName, "TextController") == 0 && hook.argsCount == 4)
+            continue;
           succ |= hook.createhook(strict);
         }
       }
@@ -184,6 +245,24 @@ namespace
     }
     return false;
   }
+}
+
+void ObserveNaninovelDrop(hook_context *context, const HookParam &hp, const ThreadParam &tp, const TextBuffer &buffer)
+{
+  if (!Il2cppDraw::DropPrinter.load(std::memory_order_relaxed) ||
+      Il2cppDraw::DropSamples.load(std::memory_order_relaxed) >= Il2cppDraw::DropSessionLimit ||
+      !(hp.type & CODEC_UTF16))
+    return;
+#ifdef _WIN64
+  Il2cppDraw::Regs regs{context->rbx, context->rbp, context->rsi, context->rdi, context->r12, context->r13, context->r14, context->r15};
+#else
+  Il2cppDraw::Regs regs{};
+#endif
+  // System.String helpers have no text component. UI setters use their existing this argument.
+  const void *component = strncmp(hp.function, "mscorlib:System:String:", 23) == 0
+      ? nullptr : (const void *)context->argof_thiscall();
+  Il2cppDraw::ObserveDropped(tp.addr, tp.ctx, tp.ctx2, context->retaddr, (uintptr_t)&context->retaddr,
+                             regs, component, (const wchar_t *)buffer.data, buffer.size / sizeof(wchar_t));
 }
 
 bool Unity::attach_function_()

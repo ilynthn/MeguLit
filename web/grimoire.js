@@ -89,7 +89,7 @@ export function paintGlow(cover){
   const slots=cols.map(c=>Math.max(1,Math.round(c.w*6)));while(slots.reduce((a,b)=>a+b,0)>6)slots[slots.indexOf(Math.max(...slots))]--;while(slots.reduce((a,b)=>a+b,0)<6)slots[0]++;
   const order=[];slots.forEach((n,j)=>{for(let k=0;k<n;k++)order.push(j);});
   if(Math.random()<.5)order.reverse();
-  glow.blobs.forEach((b,i)=>{const col=cols[order[i]];b.style.setProperty('--c',col.c);b.style.setProperty('--w',`${(30+col.w*40+rnd(-4,4)).toFixed(1)}vw`);b.style.left=`${8+i*16.8+rnd(-3,3)}%`;if(!b.style.left){b.style.left=`${8+i*17+rnd(-5,5)}%`;b.style.setProperty('--w',`${rnd(34,56)}vw`);b.style.setProperty('--h',`${rnd(46,72)}vh`);}});
+  glow.blobs.forEach((b,i)=>{const col=cols[order[i]];b.style.setProperty('--c',col.c);b.style.setProperty('--w',`${(30+col.w*40+rnd(-4,4)).toFixed(1)}vw`);b.style.left=`${8+i*16.8+rnd(-3,3)}%`;if(!b.style.left){b.style.left=`${8+i*17+rnd(-5,5)}%`;b.style.setProperty('--w',`${rnd(34,56)}vw`);b.style.setProperty('--ember-h',`${rnd(46,72)}vh`);}});
   glow.paintedCover=cover;
   syncGlow();
  });

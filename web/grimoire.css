@@ -66,7 +66,7 @@ img{-webkit-user-drag:none}
   -webkit-mask-image:linear-gradient(#000 0%,rgba(0,0,0,.7) 45%,transparent 100%);mask-image:linear-gradient(#000 0%,rgba(0,0,0,.7) 45%,transparent 100%)}
 .grimoire-glow.ready{opacity:.4}
 :root[data-theme=light] .grimoire-glow.ready{opacity:.3}
-.grimoire-glow .ember{position:absolute;width:var(--w,44vw);height:var(--h,60vh);transform:translate(-50%,0);border-radius:50%;opacity:.6;will-change:transform,opacity}
+.grimoire-glow .ember{position:absolute;width:var(--w,44vw);height:var(--ember-h,60vh);transform:translate(-50%,0);border-radius:50%;opacity:.6;will-change:transform,opacity}
 .workspace{position:relative;z-index:1}
 
 /* ---------- shared ---------- */

@@ -9,18 +9,25 @@
 const COMMON=['AABB','AnimationClip','AnimationCurve','AnimationState','Array','Base','BitField','bitset','bool','char','ColorRGBA','Component','data','deque','double','dynamic_array','FastPropertyName','first','float','Font','GameObject','Generic Mono','GradientNEW','GUID','GUIStyle','int','list','long long','map','Matrix4x4f','MdFour','MonoBehaviour','MonoScript','m_ByteSize','m_Curve','m_EditorClassIdentifier','m_EditorHideFlags','m_Enabled','m_ExtensionPtr','m_GameObject','m_Index','m_IsArray','m_IsStatic','m_MetaFlag','m_Name','m_ObjectHideFlags','m_PrefabInternal','m_PrefabParentObject','m_Script','m_StaticEditorFlags','m_Type','m_Version','Object','pair','PPtr<Component>','PPtr<GameObject>','PPtr<Material>','PPtr<MonoBehaviour>','PPtr<MonoScript>','PPtr<Object>','PPtr<Prefab>','PPtr<Sprite>','PPtr<TextAsset>','PPtr<Texture>','PPtr<Texture2D>','PPtr<Transform>','Prefab','Quaternionf','Rectf','RectInt','RectOffset','second','set','short','size','SInt16','SInt32','SInt64','SInt8','staticvector','string','TextAsset','TextMesh','Texture','Texture2D','Transform','TypelessData','UInt16','UInt32','UInt64','UInt8','unsigned int','unsigned long long','unsigned short','vector','Vector2f','Vector3f','Vector4f','m_ScriptingClassIdentifier','Gradient','Type*','int2_storage','int3_storage','BoundsInt','m_CorrespondingSourceObject','m_PrefabInstance','m_PrefabAsset','FileSize','Hash128'];
 const COMMON_AT=(()=>{const m=new Map();let o=0;for(const s of COMMON){m.set(o,s);o+=s.length+1;}return m;})();
 
+function parseHeader(buf){
+ if(buf.length<20)return null;
+ const version=buf.readUInt32BE(8);
+ if(version<9||version>40||version>=22&&buf.length<48)return null;
+ const fileSize=version>=22?Number(buf.readBigUInt64BE(24)):buf.readUInt32BE(4);
+ const dataOffset=version>=22?Number(buf.readBigUInt64BE(32)):buf.readUInt32BE(12);
+ const at=version>=22?48:20,end=buf.indexOf(0,at);
+ if(end<0)return null;
+ return {version,unity:buf.toString('latin1',at,end),little:buf[16]===0,fileSize,dataOffset,next:end+1};
+}
 function parse(buf,{externals=false,layout=false}={}){
- let p=0;const be=()=>{const v=buf.readUInt32BE(p);p+=4;return v;};
- let metaSize=be(),fileSize=be();const version=be();let dataOffset=be();let little=true;
- if(version<9||version>40)return null;
- if(version>=9){little=buf[p]===0;p+=4;}
- if(version>=22){metaSize=be();fileSize=Number(buf.readBigUInt64BE(p));p+=8;dataOffset=Number(buf.readBigUInt64BE(p));p+=8;p+=8;}
+ const header=parseHeader(buf);if(!header)return null;
+ const {version,unity,little,fileSize,dataOffset}=header;
+ let p=header.next;
  const i32=()=>{const v=little?buf.readInt32LE(p):buf.readInt32BE(p);p+=4;return v;};
  const u32=()=>{const v=little?buf.readUInt32LE(p):buf.readUInt32BE(p);p+=4;return v;};
  const i16=()=>{const v=little?buf.readInt16LE(p):buf.readInt16BE(p);p+=2;return v;};
  const u16=()=>{const v=little?buf.readUInt16LE(p):buf.readUInt16BE(p);p+=2;return v;};
  const i64=()=>{const v=little?buf.readBigInt64LE(p):buf.readBigInt64BE(p);p+=8;return Number(v);};
- let unity='';if(version>=7){const e=buf.indexOf(0,p);unity=buf.toString('latin1',p,e);p=e+1;}
  if(version>=8)p+=4;
  let typeTree=true;if(version>=13)typeTree=buf[p++]!==0;
  const nTypes=i32();if(nTypes<0||nTypes>10000)return null;const types=[];
@@ -104,4 +111,4 @@ function collect(v,out){if(typeof v==='string'){out.push(v);}else if(Array.isArr
 function strings(buf,obj){
  if(obj.tree){try{const v=readValue(buf,obj);const out=[];collect(v,out);return out.filter(s=>CJK.test(s));}catch{}}
  return scanStrings(buf,obj);}
-module.exports={parse,textAsset,strings,readValue,scanStrings};
+module.exports={parseHeader,parse,textAsset,strings,readValue,scanStrings};

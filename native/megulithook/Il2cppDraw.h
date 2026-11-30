@@ -7,12 +7,13 @@
 //   ToMe_DRAWRUN engine=unity on: methods=N ranges=M      | off: <why>
 //   ToMe_DRAWRUN engine=unity ev=text role=line|name|choice|system kind=tmp|ugui obj=<hex> site=<rva> n=<chars> text=<UTF-8>
 //   ToMe_DRAWRUN engine=unity ev=clear role=.. kind=.. obj=<hex>
-// Opt-in: nothing is enumerated or logged until MeguLit's control file %TEMP%\MeguLit\draw\<pid>.txt says roles=1 (draw.roles of
-// this game's diff). Then a watcher thread attaches to the IL2CPP domain once, lists every method pointer of every class (the
+// Draw roles: nothing is enumerated or logged until MeguLit's control file %TEMP%\MeguLit\draw\<pid>.txt says roles=1
+// (draw.roles of this game's diff). Then a watcher thread attaches to the IL2CPP domain once, lists every method pointer of every class (the
 // il2cpp API, so no addresses per version) and keeps the rule ranges. Frames come from the x64 unwind data of the module
 // (RtlVirtualUnwind from the setter's entry); 32-bit builds use the return address alone. Never changes what the game sees.
 #pragma once
 #include <windows.h>
+#include <atomic>
 #include <cstdio>
 #include <cstring>
 #include <string>
@@ -98,6 +99,73 @@ static int Frames(uintptr_t ret, uintptr_t retSlot, const Regs &r, std::uint64_t
   } __except (EXCEPTION_EXECUTE_HANDLER) {}
   return n;
 }
+
+// Sample metadata for the bridge's Naninovel drop log, independently of draw.roles.
+// LunaHost can join several full strings into one output. The signature identifies its first string.
+static constexpr int DropSessionLimit = 300, DropMinuteLimit = 5;
+static std::atomic<uintptr_t> DropPrinter{0};
+static std::atomic<int> DropSamples{0};
+static SRWLOCK DropLock = SRWLOCK_INIT;
+static struct DropRate {
+  uintptr_t setter;
+  ULONGLONG times[DropMinuteLimit];
+  int count, next;
+} DropRates[DropSessionLimit]{};
+static const void *DropObjects[DropSessionLimit]{};
+static int DropRateCount = 0, DropObjectCount = 0;
+
+static bool ReserveDrop(uintptr_t setter, const void *self, int &component, ULONGLONG now = 0) {
+  // A concurrent setter can skip this sample without blocking the game thread.
+  if (!TryAcquireSRWLockExclusive(&DropLock)) return false;
+  bool taken = false;
+  if (DropSamples.load(std::memory_order_relaxed) < DropSessionLimit) {
+    if (!now) now = GetTickCount64();
+    int i = 0;
+    while (i < DropRateCount && DropRates[i].setter != setter) i++;
+    if (i == DropRateCount) DropRates[DropRateCount++].setter = setter;
+    auto &rate = DropRates[i];
+    if (rate.count < DropMinuteLimit || now - rate.times[rate.next] >= 60000) {
+      rate.times[rate.next] = now;
+      if (rate.count < DropMinuteLimit) rate.count++;
+      rate.next = (rate.next + 1) % DropMinuteLimit;
+      if (self) {
+        int obj = 0;
+        while (obj < DropObjectCount && DropObjects[obj] != self) obj++;
+        if (obj == DropObjectCount) DropObjects[DropObjectCount++] = self;
+        component = obj + 1;
+      }
+      DropSamples.fetch_add(1, std::memory_order_relaxed);
+      taken = true;
+    }
+  }
+  ReleaseSRWLockExclusive(&DropLock);
+  return taken;
+}
+
+static void ObserveDropped(uintptr_t setter, uintptr_t ctx, uintptr_t split, uintptr_t ret, uintptr_t retSlot,
+                           const Regs &regs, const void *self, const wchar_t *text, size_t length) {
+  uintptr_t printer = DropPrinter.load(std::memory_order_acquire);
+  if (!printer || setter == printer || DropSamples.load(std::memory_order_relaxed) >= DropSessionLimit) return;
+  int component = 0;
+  if (!ReserveDrop(setter, self, component)) return;
+  std::uint64_t hash = 14695981039346656037ull;
+  size_t chars = 0;
+  for (size_t i = 0; i < length; i++) {
+    if (!text[i]) continue; // LunaHost removes NULs before the output callback.
+    hash = (hash ^ text[i]) * 1099511628211ull;
+    chars++;
+  }
+  std::uint64_t frames[4];
+  int n = Frames(ret, retSlot, regs, frames, 4);
+  char rvas[80] = "-";
+  size_t used = 0;
+  for (int i = 0; i < n; i++)
+    used += snprintf(rvas + used, sizeof(rvas) - used, "%s%llx", i ? "," : "", (unsigned long long)frames[i]);
+  Msg::Log("MeguLit_NANINOVEL_DROP %llx:%llx:%llx %zu %llx %d %s",
+           (unsigned long long)setter, (unsigned long long)ctx, (unsigned long long)split,
+           chars, (unsigned long long)hash, component, rvas);
+}
+
 static bool ReadString(const void *s, std::wstring &out, int &len) {
   len = 0; if (!s) return true;
   __try { len = *(const int *)((const char *)s + 2 * sizeof(void *)); if (len < 0 || len > 100000) return false; } __except (EXCEPTION_EXECUTE_HANDLER) { return false; }

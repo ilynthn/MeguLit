@@ -101,6 +101,20 @@ test('local search finds same-named scripts outside the running folder only',asy
  assert.deepEqual(r.found.map(f=>path.relative(dir,f).split(path.sep).join('/')),['backup/jp/game.AIN']);assert.equal(r.complete,true);
  fs.rmSync(dir,{recursive:true,force:true});
 });
+test('a nearby search miss is cached without suppressing the broader game-start search',async t=>{
+ const top=fs.mkdtempSync(path.join(os.tmpdir(),'megulit-patch-scope-'));
+ t.after(()=>fs.rmSync(top,{recursive:true,force:true}));
+ const root=path.join(top,'store'),game=path.join(top,'library','japanese'),patch=path.join(top,'other-drive','chinese');
+ for(const folder of [game,patch])fs.mkdirSync(folder,{recursive:true});
+ const executable=path.join(game,'Game.exe');fs.writeFileSync(executable,'MZ');
+ fs.writeFileSync(path.join(game,'Game.ain'),ain(original,'sjis'));
+ fs.writeFileSync(path.join(patch,'Game.ain'),ain(patched,'gbk'));
+ const db={prepare:()=>({get:()=>({executable})})};
+ assert.equal((await ot.autoPatch(root,db,'g',{drives:false})).notFound,true);
+ assert.equal((await ot.autoPatch(root,db,'g',{drives:false})).cached,true);
+ await ot.autoPatch(root,db,'g',{roots:[path.dirname(patch)]});
+ assert.equal(ot.provider(root,executable).resolve(original[0]).translation,patched[0]);
+});
 test('AIN v12+ MSG1 tables are de-obfuscated',()=>{const dir=fs.mkdtempSync(path.join(os.tmpdir(),'megulit-msg1-'));fs.writeFileSync(path.join(dir,'x.ain'),ain(original,'sjis',['main'],true));assert.deepEqual(ot.readAin(path.join(dir,'x.ain')).lines,original);fs.rmSync(dir,{recursive:true,force:true});});
 test('BGI scenario archives decompress to Japanese script lines (local install, skipped when absent)',{skip:!fs.existsSync('E:/GAL/素晴日/素晴らしき日々HD版/data01101.arc')},()=>{const bgi=require('../services/original-engines/bgi.cjs');const entry=bgi.readArc('E:/GAL/素晴日/素晴らしき日々HD版/data01101.arc')[0];const lines=bgi.scriptLines(bgi.dsc(entry.data));assert(lines.includes('ボクたちは'));assert.equal(ot.locate('E:/GAL/素晴日/素晴らしき日々HD版','BGI').engine,'bgi');});
 

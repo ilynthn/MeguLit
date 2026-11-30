@@ -176,7 +176,10 @@ async function launch(db,id,runtime=null,windowsLaunch=false,{retried=false,redi
   // Paths are passed as literal process arguments, never interpolated into a shell.
   /* If MeguLit cannot query processes here, launch anyway: a single-instance game handles a second start itself (v1.1.0). */
   let focused='absent';if(privateSteamPolicy){const running=await gameProcesses(root,game.executable);if(running.length)throw Error('RESTART_FROM_OWNER_TEST_ENTRY');}else try{focused=await require('./game-process.cjs').gameProcess(root,focusExe,{focus:true});}catch(error){if(error.message!=='PROCESS_QUERY_FAILED')throw error;trace('process-check-unavailable');}
-  if(focused==='absent'&&existingRgss){focused=await require('./game-process.cjs').gameProcess(root,existingRgss,{focus:true});if(focused==='focused'||focused==='running')focusExe=existingRgss;}
+  if(focused==='absent'&&!privateLaunchPolicy){
+   const shadow=existingRgss||require('../core/text-paths-unity.cjs').existingLegacyShadow(game.executable,path.join(root,'data','unity-shadow'));
+   if(shadow){focused=await require('./game-process.cjs').gameProcess(root,shadow,{focus:true});if(focused==='focused'||focused==='running')focusExe=shadow;}
+  }
   if(focused==='focused'||focused==='running') {
     // An earlier instance that never showed (or lost) its window blocks single-instance games: say so (E215.2, user:
     // サノバウィッチ 'would not start' while a hidden copy from a Japanese-locale launch kept running).
@@ -485,13 +488,21 @@ async function dispatch(request,runtime=null) {
       // Read-only: how much of the work is read, {total, read, ratio, source} (services/read-progress.cjs); ids for several at once.
       case 'read_progress':{const rp=require('./read-progress.cjs');if(Array.isArray(request.ids))return {items:request.ids.map(i=>{try{return rp.progress(root,db,i);}catch(e){return {id:String(i),total:null,read:null,ratio:null,source:null,error:String(e.message||e)};}})};return rp.progress(root,db,request.id);}
       case 'text_source_activity':{
-        const pairing=await require('./text-source-worker.cjs').run(root,'localPairs',[String(request.id)]);
+        const id=String(request.id),worker=require('./text-source-worker.cjs'),prefs=scriptSettings().read('translation');
+        const discover=request.discover===true&&prefs.scriptTranslation!==false&&prefs.learnerLanguage!=='en';
+        const pairing=await (discover?worker.findLocalPairs(root,id):worker.run(root,'localPairs',[id]));
+        if(discover&&pairing.hasPairs)runtime?.reader?.refreshTextSource?.({force:false});
         return scriptActivity(pairing);}
       case 'text_source_toggle':{
         if(typeof request.enabled!=='boolean')throw Error('INVALID_TEXT_SOURCE');
-        const pairing=await require('./text-source-worker.cjs').run(root,'localPairs',[String(request.id)]);
-        scriptSettings().setScriptTranslation(request.enabled);
+        const id=String(request.id),worker=require('./text-source-worker.cjs'),settings=scriptSettings();
+        let pairing=await worker.run(root,'localPairs',[id]);
+        settings.setScriptTranslation(request.enabled);
         await runtime?.settingsSaved?.({scope:'translation',values:{scriptTranslation:request.enabled}});
+        if(request.enabled&&!pairing.hasPairs&&settings.read('translation').learnerLanguage!=='en'){
+          pairing=await worker.findLocalPairs(root,id,{force:true}).catch(()=>pairing);
+          if(pairing.hasPairs)runtime?.reader?.refreshTextSource?.({force:false});
+        }
         return scriptActivity(pairing);}
       case 'text_source_status':{const ot=require('./original-text.cjs'),id=String(request.id);
         if(request.passive!==true)ot.autoPatchLater(root,id,()=>runtime?.reader?.refreshTextSource?.(),{force:!!request.search});

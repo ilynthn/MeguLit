@@ -45,6 +45,14 @@
 
 | 谁 | 做什么 | issue | 分支 | 开始 | 状态 |
 |---|---|---|---|---|---|
+| Codex | ひぐらしのなく頃に奉 綿流し編（寒蝉鸣泣之时 第二章 棉流篇）群主实测反馈，Unity/07th-Mod 共用层 | #1512 | adapt/higurashi-wata | 11-30 | 在做（PR #1525，和全章节 #1531 衔接） |
+| Codex | 陰キャラブコメ インシツマシマシ（孤僻爱情喜剧）：Ren'Py 正文先显示未展开的剧本再刷新 | — | t3/reader-stream-flicker | 11-30 | #1545，离线回放通过，待 CI 和实机复测 |
+| Codex | Alt+T 手动校准：跟踪正文时仍可测量当前句的宽度、行距和字号 | — | fix/manual-calibration-following | 11-30 | PR #1544，本地回放通过，待 CI 和实测 |
+| Codex | 游戏动画卡顿：排查 Unity 游戏进程 CPU 与 D3D11 绘制探针 | — | t3/investigate-game-cpu-stutter | 11-30 | 草稿 PR #1542，待实机确认及 CI |
+| Codex | Ren'Py 选项旁缺少译文及陰キャラブコメ インシツマシマシ（孤僻爱情喜剧）开场注意图 | #715 | fix/renpy-screen-choices / fix/ocr-notice-pages | 11-30 | #1541、#1543、#1522 待 CI 和实机复测 |
+| Codex | 魔法少女ノ魔女裁判（魔法少女的魔女审判）测试包：钩子连接失败时结束探测、恢复校准操作并记录失败原因 | — | t3/naninovel-calibration-stream | 11-30 | PR #1540，本地回放通过，待 CI 和实机日志 |
+| Codex | WHITE ALBUM2（白色相簿2）零延迟翻译自动查找 | — | t3/local-translation-auto-pair | 11-30 | 等 CI（PR #1535） |
+| Codex | WHITE ALBUM2（白色相簿2）切回日文版后仍显示汉化版向导 | — | t3/wa2-japanese-detection | 11-30 | 等 CI #1534 |
 | Codex | 翻译回包校验、上下文串句和游戏档案译名传递 | — | fix/translation-validate | 11-30 | 已开 PR #1516 |
 | Codex | 魔法少女ノ魔女裁判（魔法少女的魔女审判）：Naninovel 被丢弃文本流诊断 | #1495 | diag/naninovel-dropped-streams | 11-30 | 等 CI（PR #1510） |
 | 魚魚棟 · Claude | 翻译上下文拉长、每部游戏的「游戏档案」（剧本离线生成，翻译只带相关片段，可选模型补全）、按档案自动写独立提示词（不覆盖手写）、本地模型（推荐、llama-server 窗口、实际窗口、Sakura/GalTransl 官方格式、模型名下拉） | — | feat/hardware-advisor、feat/auto-prompt、feat/local-window、feat/sakura-format、feat/local-model-picker、feat/llama-args、feat/memory-complete | 11-29 | #1455 #1458 #1467 已合并；等 CI：#1469 推荐、#1472 自动提示词、#1474 实际窗口、#1475 Sakura 格式、#1478 模型名、#1479 llama-server 窗口；审查中：档案模型补全 |

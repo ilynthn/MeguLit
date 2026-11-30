@@ -281,9 +281,14 @@ public class MeguLitUnityText : BaseUnityPlugin {
     var area = GameObject.FindGameObjectWithTag("TextArea");
     legacyDialogue = area != null ? area.GetComponent(legacyDialogueType) : null;
    } catch (UnityException) { legacyDialogue = null; }
+   // TextController owns the body and supplies the Japanese separately. Do
+   // not select a menu or history label as a second dialogue renderer.
+   if (current != null) { ClearPublished(); Restore(); current = null; }
+   if (!drawRoles) return;
   }
   var list = new List<Component>();
   foreach (var t in new[] { tmpType, uguiText }) if (t != null) foreach (var o in UnityEngine.Object.FindObjectsOfType(t)) { var c = o as Component; if (Shown(c) && Seen(c)) list.Add(c); }
+  if (legacyDialogueType != null) { RoleScan(list); return; }
   string want = Norm(wanted);
   Component best = null; float bestAt = -1; int bestLen = 0;
   foreach (var c in list) {

@@ -125,6 +125,16 @@ function fakeUnity(dir,{bits=32,il2cpp=false,modded=false}={}){const exe=path.jo
 function fakePack(dir){for(const a of ['x86','x64']){fs.mkdirSync(path.join(dir,a,'BepInEx','core'),{recursive:true});fs.writeFileSync(path.join(dir,a,'winhttp.dll'),'doorstop '+a);fs.writeFileSync(path.join(dir,a,'doorstop_config.ini'),'[General]\nenabled = true\n');fs.writeFileSync(path.join(dir,a,'BepInEx','core','BepInEx.dll'),'b');}fs.writeFileSync(path.join(dir,'MeguLitUnityText.dll'),'plugin');return dir;}
 const listAll=d=>fs.readdirSync(d,{recursive:true}).map(String).sort();
 const unjunction=d=>{if(!fs.existsSync(d))return;for(const s of fs.readdirSync(d)){const p=path.join(d,s);for(const n of fs.readdirSync(p)){const q=path.join(p,n);if(fs.lstatSync(q).isSymbolicLink())fs.rmdirSync(q);}}};
+const LEGACY_DIALOGUE_MARKERS='Assets.Scripts.Core.TextWindow\0TextController\0TextArea\0BurikoTextModes\0TextMeshPro\0';
+function writeUnityMainData(dir,version){
+ const header=Buffer.alloc(128);
+ header.writeUInt32BE(108,0);
+ header.writeUInt32BE(header.length,4);
+ header.writeUInt32BE(15,8);
+ header.writeUInt32BE(header.length,12);
+ header.write(version,20,'ascii');
+ fs.writeFileSync(path.join(dir,'Game_Data','mainData'),header);
+}
 
 test('Unity shadow: the game folder is mirrored (junctions + links), never written; doorstop, BepInEx, plugin, port and Steam id live in the shadow only',()=>{
  const base=tmp(),game=path.join(base,'game'),pack=fakePack(path.join(base,'pack'));fs.mkdirSync(game);const exe=fakeUnity(game);
@@ -142,6 +152,58 @@ test('Unity shadow: the game folder is mirrored (junctions + links), never writt
  const other=path.join(base,'il2cpp');fs.mkdirSync(other);assert.throws(()=>U.makeShadow({exe:fakeUnity(other,{il2cpp:true}),shadowRoot:path.join(base,'shadow'),pack,port:1}),/UNITY_PACK_MISSING il2cpp-x86/,'IL2CPP needs the il2cpp part of the pack');
  const mod=path.join(base,'mod');fs.mkdirSync(mod);assert.throws(()=>U.makeShadow({exe:fakeUnity(mod,{modded:true}),shadowRoot:path.join(base,'shadow'),pack,port:1}),/UNITY_ALREADY_MODDED/,'never mixed with someone else\'s mods');
  unjunction(path.join(base,'shadow'));fs.rmSync(base,{recursive:true,force:true});
+});
+
+test('the legacy TextArea gets its read-only renderer path when launched from the library',async()=>{
+ const root=tmp(),game=path.join(root,'game'),shadowRoot=path.join(root,'shadow');
+ fs.mkdirSync(game);const exe=fakeUnity(game),assembly=path.join(game,'Game_Data','Managed','Assembly-CSharp.dll');
+ fakePack(path.join(root,'runtime','unity-text'));
+ const {prepare}=require('../core/text-paths-launch.cjs');
+ const launch=(file=exe)=>prepare({root,exe:file,profile:{engine:'unity'},shadowRoot});
+ let prepared,other;
+ try{
+  assert.equal(await launch(),null,'other Mono games keep the ordinary launch path');
+  fs.writeFileSync(assembly,LEGACY_DIALOGUE_MARKERS);
+  writeUnityMainData(game,'5.4.0f1');
+  const files=listAll(game);
+  prepared=await launch();
+  assert.equal(prepared?.path,'unity','the game starts with its existing Mono hide plugin');
+  assert.equal(prepared.session.legacyDialogue,true);
+  assert.equal(prepared.session.on,false,'the game starts with its text showing until the reader asks to hide');
+  assert.ok(fs.existsSync(path.join(prepared.cwd,'BepInEx','plugins','MeguLit','MeguLitUnityText.dll')));
+  assert.deepEqual(listAll(game),files,'the installed game and its data stay where they were');
+  assert.equal(U.existingLegacyShadow(exe,shadowRoot),prepared.exe,'a second click can find the existing process');
+  const translated=path.join(root,'translated');fs.mkdirSync(translated);const otherExe=fakeUnity(translated);
+  fs.writeFileSync(path.join(translated,'Game_Data','Managed','Assembly-CSharp.dll'),LEGACY_DIALOGUE_MARKERS);
+  other=await launch(otherExe);
+  assert.notEqual(other.cwd,prepared.cwd,'copies with identical exe filenames and sizes keep their own data');
+  assert.equal(fs.realpathSync(path.join(other.cwd,'Game_Data')),fs.realpathSync(path.join(translated,'Game_Data')));
+  fs.writeFileSync(path.join(game,'winhttp.dll'),'another plugin');
+  assert.equal(await launch(),null,'an existing loader is left alone');
+ }finally{await prepared?.session.stop();await other?.session.stop();unjunction(shadowRoot);fs.rmSync(root,{force:true,recursive:true});}
+});
+
+test('Unity 5.2 legacy Mono uses the installed executable even when the draw plugin is requested',async()=>{
+ const root=tmp(),game=path.join(root,'game'),shadowRoot=path.join(root,'shadow');
+ fs.mkdirSync(game);const exe=fakeUnity(game);
+ const pack=fakePack(path.join(root,'runtime','unity-text'));
+ fs.writeFileSync(path.join(game,'Game_Data','Managed','Assembly-CSharp.dll'),LEGACY_DIALOGUE_MARKERS);
+ const {prepare}=require('../core/text-paths-launch.cjs');
+ const launch=enabled=>prepare({root,exe,profile:{engine:'unity'},shadowRoot,enabled});
+ const existing=U.makeShadow({exe,shadowRoot,pack,port:4321,legacy:true});
+ assert.equal(U.existingLegacyShadow(exe,shadowRoot),existing.exe);
+ writeUnityMainData(game,'5.2.2f1');
+ const installed=listAll(game),shadow=listAll(shadowRoot);
+ let automatic,requested;
+ try{
+  automatic=await launch(false);
+  requested=await launch(true);
+  assert.equal(automatic?.exe??exe,exe,'automatic launch must not start the crashing shadow executable');
+  assert.equal(requested?.exe??exe,exe,'an explicit draw request must not start the crashing shadow executable');
+  assert.equal(U.existingLegacyShadow(exe,shadowRoot),null,'the old crashing shadow is no longer eligible for binding');
+  assert.deepEqual(listAll(game),installed);
+  assert.deepEqual(listAll(shadowRoot),shadow);
+ }finally{await automatic?.session.stop();await requested?.session.stop();unjunction(shadowRoot);fs.rmSync(root,{force:true,recursive:true});}
 });
 
 test('Unity control socket: plugin records in, HIDE / WANT out; canary blocks hiding after a crash',async()=>{
@@ -168,7 +230,7 @@ test('launch: off unless switched on; web gets switches, Unity a shadow program;
  assert.equal(p.path,'web');assert.match(p.args[0],/^--remote-debugging-port=\d+$/);assert.equal(p.env.SteamAppId,'42');
  const hook={charRects(){},trace(){},attachTextPath(s){this.textPath=s;}};L.attach(p,hook);assert.equal(hook.textPath,p.session);
  assert.ok(require('../core/hook-native.cjs').HookNative.prototype.attachTextPath,'hook reader takes a text path');
- const src=read('core/hook-native.cjs');assert.ok(src.includes("send(v){if(v&&(v.type==='enable'||v.type==='disable'))try{this.textPath?.hide(v.type==='enable');}catch{}"));assert.ok(src.includes('try{this.textPath?.want(text);}catch{}'));
+ const src=read('core/hook-native.cjs');assert.ok(src.includes("send(v){if(v&&(v.type==='enable'||v.type==='disable'))try{this.textPath?.hide(v.type==='enable');}catch{}"));assert.match(src,/this\.textPath\?\.want\([^\n]*\btext\)/);
  const b=read('services/bridge.cjs');assert.ok(b.includes('enabled:prefs.ownTextOutput===true'));assert.ok(b.includes('const steam=steamApp&&!companion&&!textPath&&!steamDirect;'),'never a restart through Steam on this path');
  assert.ok(b.includes('textPath.session.exited(child.exit.code??-1)'),'exit code to the canary');
  assert.equal(require('../core/runtime-packs.cjs').MARKERS['unity-text'],'runtime/unity-text/MeguLitUnityText.dll');
