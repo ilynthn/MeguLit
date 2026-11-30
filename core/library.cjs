@@ -185,8 +185,8 @@ function requestDeadline(ms,signal){
  const timeout=AbortSignal.timeout(ms);
  return signal?AbortSignal.any([signal,timeout]):timeout;
 }
-async function vndb(title,strict,signal){
- try{const r=await fetch('https://api.vndb.org/kana/vn',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({filters:['search','=',title],fields:'title,alttitle,titles.title,image.url,image.sexual',sort:'searchrank',results:20}),signal:requestDeadline(8000,signal)});
+async function vndb(title,strict,signal,fetcher=fetch){
+ try{const r=await fetcher('https://api.vndb.org/kana/vn',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({filters:['search','=',title],fields:'title,alttitle,titles.title,image.url,image.sexual',sort:'searchrank',results:20}),signal:requestDeadline(8000,signal)});
   if(!r.ok)return undefined;const data=await r.json();const want=norm(title);if(!want)return null;
   for(const vn of data.results||[]){const names=[vn.title,vn.alttitle,...(vn.titles||[]).map(t=>t.title)].map(norm).filter(Boolean);
    if(names.some(n=>n===want||(!strict&&want.length>=4&&(n.startsWith(want)||want.startsWith(n))&&Math.min(n.length,want.length)/Math.max(n.length,want.length)>=.5)))return {id:vn.id,title:vn.alttitle||vn.title,cover:vn.image?.url||''};}
@@ -378,16 +378,16 @@ class Library{
 // Fetch synopses from VNDB, Moegirlpedia and Bangumi and cache them in config/synopsis.json.
 const clean=s=>String(s||'').replace(/<br\s*\/?>/gi,'\n').replace(/<\/(p|h\d|li|div)>/gi,'\n').replace(/<[^>]+>/g,'').replace(/&nbsp;/g,' ').replace(/&amp;/g,'&').replace(/&lt;/g,'<').replace(/&gt;/g,'>').replace(/&quot;/g,'"').replace(/&#39;/g,"'")
  .replace(/\[url=[^\]]*\]([^[]*)\[\/url\]/gi,'$1').replace(/\[\/?(b|i|u|s|spoiler|quote|raw|code)\]/gi,'').replace(/\[From [^\]]+\]\s*$/i,'').replace(/\r/g,'').replace(/[ \t]+\n/g,'\n').replace(/\n{3,}/g,'\n\n').trim();
-async function vndbText(id,titles){
- let filters=id?['id','=',/^v/i.test(id)?id:'v'+id]:null;if(!filters){for(const t of titles){const vn=await vndb(t,true);if(vn){filters=['id','=',vn.id];break;}}}if(!filters)return '';
- try{const r=await fetch('https://api.vndb.org/kana/vn',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({filters,fields:'description,alttitle,title,titles.title,aliases'}),signal:AbortSignal.timeout(9000)});if(!r.ok)return '';const v=(await r.json()).results?.[0];return {text:clean(v?.description||''),alttitle:v?.alttitle||'',names:[v?.title,v?.alttitle,...(v?.titles||[]).map(x=>x.title),...(v?.aliases||[])].filter(x=>typeof x==='string'&&x)};}catch{return '';}
+async function vndbText(id,titles,{fetcher=fetch,signal}={}){
+ let filters=id?['id','=',/^v/i.test(id)?id:'v'+id]:null;if(!filters){for(const t of titles){signal?.throwIfAborted();const vn=await vndb(t,true,signal,fetcher);if(vn){filters=['id','=',vn.id];break;}}}if(!filters)return '';
+ try{const r=await fetcher('https://api.vndb.org/kana/vn',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({filters,fields:'description,alttitle,title,titles.title,aliases'}),signal:AbortSignal.timeout(9000)});if(!r.ok)return '';const v=(await r.json()).results?.[0];return {text:clean(v?.description||''),alttitle:v?.alttitle||'',names:[v?.title,v?.alttitle,...(v?.titles||[]).map(x=>x.title),...(v?.aliases||[])].filter(x=>typeof x==='string'&&x)};}catch{return '';}
 }
 // Machine translation for a language no source has (free Google endpoint, kept apart from the dialogue translator so
 // a synopsis never becomes context for the next game line).
-async function machine(text,lang,source='auto'){
+async function machine(text,lang,source='auto',network={}){
  try{
   const output=[];
-  for(const part of text.match(/.{1,3500}/gsu)||[])output.push(await require('./translate.cjs').translateFree(part,{source,target:lang}));
+  for(const part of text.match(/.{1,3500}/gsu)||[])output.push(await require('./translate.cjs').translateFree(part,{...network,source,target:lang}));
   return output.join('\n');
  }catch{return '';}
 }
@@ -402,6 +402,7 @@ async function moegirlText(titles,{fetcher=globalThis.fetch,timeout=8000}={}){
 }
 class Synopses{
  constructor(layout,options={}){
+  this.network={fetcher:options.fetcher,signal:options.signal};
   this.lookup=options.lookup||vndbText;this.moegirl=options.moegirl||moegirlText;this.bangumi=options.bangumi||(titles=>require('./bangumi.cjs').work(titles));this.translate=options.translate||machine;
   this.file=path.join(layout.config,'synopsis.json');this.running=new Map();
  }
@@ -433,12 +434,15 @@ class Synopses{
   const out={at:Date.now(),policy:POLICY,mg:1,bg:1,src:{},vndbId:String(a.vndbId||'')};
   if(a.appid)out.steamIdentity=a.appid+':'+out.vndbId;
   const put=(lang,text,source)=>{if(text&&!out[lang]){out[lang]=text;out.src[lang]=source;}};
-  const vn=a.appid&&!a.vndbId?null:await this.lookup(a.vndbId,a.appid?[]:titles);
+  this.network.signal?.throwIfAborted();
+  const vn=a.appid&&!a.vndbId?null:await this.lookup(a.vndbId,a.appid?[]:titles,this.network);
+  this.network.signal?.throwIfAborted();
   if(vn?.text)put('en',vn.text.slice(0,20000),'VNDB');
   if(vn?.alttitle)titles.push(vn.alttitle);
   if(vn?.names)titles.push(...vn.names);
   /* Bangumi is matched by the names VNDB gives first (its original name), then the library's; see core/bangumi.cjs */
-  const [mg,bg]=await Promise.all([this.moegirl(titles),this.bangumi([vn?.alttitle,...(vn?.names||[]),...titles].filter(Boolean))]);
+  const [mg,bg]=await Promise.all([this.moegirl(titles,this.network),this.bangumi([vn?.alttitle,...(vn?.names||[]),...titles].filter(Boolean))]);
+  this.network.signal?.throwIfAborted();
   if(bg?.text)out.bangumi={text:bg.text,src:bg.source,lang:bg.lang,id:bg.id,url:bg.url,name:bg.name,nameCn:bg.nameCn,cover:bg.cover,score:bg.score,votes:bg.votes,developer:bg.developer};
   else if(old.bangumi?.text)out.bangumi=old.bangumi;
   if(mg?.text)out.moegirl={text:mg.text,src:MOEGIRL_SOURCE,title:mg.title};
@@ -447,10 +451,11 @@ class Synopses{
   const keep=lang=>approved(old.src?.[lang])&&!(changed&&/^VNDB.*(?:机翻|MT)/i.test(old.src[lang]));
   await Promise.all(['zh','ja'].map(async lang=>{
    if(!out.en||(old[lang]&&keep(lang)&&!/机翻|MT/.test(old.src[lang])))return;
-   const text=await this.translate(out.en,lang,'en');
+   const text=await this.translate(out.en,lang,'en',this.network);
    if(text&&text.trim()!==out.en.trim())put(lang,text,'VNDB · 机翻');
   }));
   for(const lang of ['zh','en','ja'])if(keep(lang))put(lang,old[lang],old.src[lang]);
+  this.network.signal?.throwIfAborted();
   this.write(String(a.mediaId),out);
   return out;
  }

@@ -44,7 +44,20 @@ function layoutFromTags(tags){
  return 'unknown';
 }
 class GameEnrichment{
- constructor(root,emit=()=>{},fetcher=fetch,translate=null){this.root=root;this.emit=emit;this.abort=new AbortController();this.fetch=(url,options={})=>fetcher(url,{...options,signal:AbortSignal.any([this.abort.signal,...(options.signal?[options.signal]:[])])});this.running=new Map();this.byGame=new Map();this.queue=[];this.file=path.join(root,'data/config/game-reception.json');this.synopses=new(require('../core/library.cjs').Synopses)({config:path.join(root,'data/config')},{...(translate?{translate}:{}),bangumi:titles=>require('../core/bangumi.cjs').work(titles,{fetcher:this.fetch})});}
+ constructor(root,emit=()=>{},fetcher=fetch,translate=null){
+  this.root=root;this.emit=emit;this.abort=new AbortController();
+  const {signal}=this.abort;
+  this.fetch=(url,options={})=>{
+   signal.throwIfAborted();
+   return fetcher(url,{...options,signal:options.signal?AbortSignal.any([signal,options.signal]):signal});
+  };
+  this.network={fetcher:this.fetch,signal};
+  this.running=new Map();this.byGame=new Map();this.queue=[];this.file=path.join(root,'data/config/game-reception.json');
+  this.synopses=new(require('../core/library.cjs').Synopses)({config:path.join(root,'data/config')},{
+   ...this.network,...(translate?{translate}:{}),
+   bangumi:titles=>require('../core/bangumi.cjs').work(titles,this.network)
+  });
+ }
  stop(){this.closed=true;this.queue.length=0;this.abort.abort();return Promise.allSettled(this.running.values());}
  enqueue(ids,refresh=false){if(this.closed)return;this.refreshIds??=new Set();for(const id of ids){if(refresh)this.refreshIds.add(id);if(!this.queue.includes(id))this.queue.push(id);}if(!this.pumping)this.pump();}
  async pump(){this.pumping=true;try{while(!this.closed&&this.queue.length){const id=this.queue.shift();const refresh=!!this.refreshIds?.delete(id);try{await this.ensure(id,require('./store.cjs').publicPreferences(this.root).language,refresh);}catch{}}}finally{this.pumping=false;}}
@@ -99,7 +112,7 @@ class GameEnrichment{
    let items=data.reviews||[];if(!items.length&&language!=='english'){const fallback=await json(this.fetch,`https://store.steampowered.com/appreviews/${appid}?json=1&filter=all&language=english&purchase_type=all&num_per_page=3`);items=fallback.reviews||[];}
    reviews=items.slice(0,3).map(r=>({text:String(r.review||'').replace(/<[^>]*>|\[[^\]]+\]/g,'').split(/\s+/).slice(0,25).join(' ').slice(0,/schinese|japanese/.test(r.language||'')?40:180),helpful:Number(r.votes_up)||0,positive:!!r.voted_up,url:`https://steamcommunity.com/profiles/${String(r.author?.steamid||'').replace(/\D/g,'')}/recommended/${appid}/`,language:r.language||language}));steamCover=`https://shared.fastly.steamstatic.com/store_item_assets/steam/apps/${appid}/library_600x900.jpg`;
   }catch{}
-  for(const review of reviews)if(review.text&&review.language!==({zh:'schinese',ja:'japanese',en:'english'}[locale])){const translated=await require('../core/library.cjs').machine(review.text,locale);if(translated)review.translatedText=translated;}
+  for(const review of reviews)if(review.text&&review.language!==({zh:'schinese',ja:'japanese',en:'english'}[locale])){const translated=await require('../core/library.cjs').machine(review.text,locale,'auto',this.network);if(translated)review.translatedText=translated;}
   // A corrected match (new VNDB id, or a Steam appid that differs from what the cover came from) replaces the old cover.
   // A cover the user picked (game_cover) is never replaced.
   const corrected=!!previousVnid&&vnid.replace(/^v/,'')!==previousVnid.replace(/^v/,''),coverKey=/^\d+$/.test(appid)?'steam:'+appid:(vnid?'vndb:'+vnid:''),replaceCover=!game.original.coverCustom&&!!coverKey&&(corrected||(!!cached?.coverKey&&cached.coverKey!==coverKey));

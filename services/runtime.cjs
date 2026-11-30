@@ -82,8 +82,8 @@ class Runtime {
   return this.gameReviews??=new(require('./game-reviews.cjs').GameReviews)(this.root,fetch,{engine:()=>preferences().reviewEngine||'machine',translate:(text,lang,mode)=>this.reviewTranslate(text,lang,mode)});
  }
  // Community reviews through the user's translation engine, or a local model.
- async reviewTranslate(text,lang,mode){if(this.stopped)throw Error('RUNTIME_STOPPED');const {createTranslationService,resolveOptions}=require('../core/providers.cjs'),{ENGINES}=require('../core/engines.cjs'),preferences=require('../core/preferences.cjs').cleanPreferences(readJSON(path.join(this.folder,'preferences.json')));
-  const translator=this.reviewTranslator??=createTranslationService();
+ async reviewTranslate(text,lang,mode,translator,signal){if(this.stopped)throw Error('RUNTIME_STOPPED');const {createTranslationService,resolveOptions}=require('../core/providers.cjs'),{ENGINES}=require('../core/engines.cjs'),preferences=require('../core/preferences.cjs').cleanPreferences(readJSON(path.join(this.folder,'preferences.json')));
+  translator??=this.reviewTranslator??=createTranslationService();
   const learnerLanguage=lang==='en'?'en':'zh';
   const useConfigured=(mode!=='local'&&mode!=='model')||ENGINES[preferences.provider]?.group==='local';
   const input={...(useConfigured?preferences:{provider:mode==='model'&&learnerLanguage==='en'?'llamacpp':'sakura'}),learnerLanguage,contextEnabled:false};
@@ -99,9 +99,21 @@ class Runtime {
    if(!options)throw Error('NOVEL_TRANSLATION_API_NOT_CONFIGURED');
   }
   if(lang==='en'&&options.provider==='sakura')throw Error('UNSUPPORTED_TARGET_LANGUAGE');
-  await this.local().ensure(options);return translator.translate(text,options);}
+  await require('../core/wait-for-shared.cjs')(this.local().ensure(options),signal);
+  signal?.throwIfAborted();return translator.translate(text,options);}
  // Synopses: free machine translation first, then the user's own translation engine (Chinese or English).
- metadata(){const {machine}=require('../core/library.cjs');return this.gameEnrichment??=new(require('./game-enrichment.cjs').GameEnrichment)(this.root,this.emit,fetch,async(text,lang)=>(await machine(text,lang))||(lang!=='ja'?String(await this.reviewTranslate(text,lang,'follow').catch(()=>'')||'').trim():''));}
+ metadata(){
+  if(this.gameEnrichment)return this.gameEnrichment;
+  let translator;
+  const translate=async(text,lang,_source,network)=>{
+   const free=await require('../core/library.cjs').machine(text,lang,'auto',network);
+   network.signal.throwIfAborted();
+   if(free||lang==='ja')return free;
+   translator??=require('../core/providers.cjs').createTranslationService(network.fetcher);
+   return String(await this.reviewTranslate(text,lang,'follow',translator,network.signal).catch(()=>'')||'').trim();
+  };
+  return this.gameEnrichment=new(require('./game-enrichment.cjs').GameEnrichment)(this.root,this.emit,fetch,translate);
+ }
  async settingsSaved(request){const before=request.libraryOnlyBefore??this.libraryOnlyState;if(request.scope==='library')this.libraryOnlyState=undefined;if(request.scope==='library'&&Object.hasOwn(request.values||{},'libraryOnly')&&((before!==this.libraryOnly()&&(before!==undefined||this.libraryOnly()))||(this.libraryOnly()&&this.readerError==='READER_STOP_INCOMPLETE'))){this.emit('reader-event',{type:'libraryOnly',enabled:this.libraryOnly()});await this.stopReading();this.emit('reader-health',this.readerStatus());}if(request.scope==='library'){const db=require('./store.cjs').openStore(this.root);try{require('./series.cjs').autoGroup(db,this.root);}finally{db.close();}}const reader=this.reader,g=reader?.gal;if(!g)return;const settings=new(require('./settings.cjs').Settings)(this.root);
   if(['background','panels'].includes(request.scope))this.emit('reader-event',{type:'panelAppearance',values:settings.ui()});
   if(['text','embedding','position'].includes(request.scope)&&(!request.profile||request.profile===g.styleSync.profileKey)){const active=g.styleSync.profileKey,entries=readJSON(path.join(this.folder,'game-style-profiles.json')).entries||{},before=request.sizesBefore,now=before?settings.read('text'):null,sizes=before?SIZE_KEYS.filter(k=>before[k]!==now[k]):[];if(request.scope==='text'&&!request.profile&&active&&entries[active]&&sizes.length)try{settings.releaseSizes(active,sizes);}catch{}const effective={...settings.read('text',active),gameProcess:g.preferences.gameProcess,gameExecutable:g.preferences.gameExecutable,bindEnabled:g.preferences.bindEnabled};g.preferences=require('../core/game-style.js').clean(effective);g.preview(g.preferences);this.emit('reader-event',{type:'call',method:'restoreGalSettings',args:[g.preferences]});}
