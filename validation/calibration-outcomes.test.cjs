@@ -174,3 +174,12 @@ test('saving the calibrated translation gap and its undo through Reader survives
   assert.deepEqual(reader.gal.styleSync.profile.prefs,{...original,gap});
  }
 });
+test('a calibration save sent while the reader changes work receives a failure for that save',async()=>{
+ const {Reader}=require('../services/reader.cjs'),key='a'.repeat(64);
+ const reader=Object.assign(Object.create(Reader.prototype),{active:()=>true,gal:null});
+ for(const gal of [null,{styleSync:{profileKey:'b'.repeat(64),saveProfile:()=>assert.fail('wrote to the new work')}}]){
+  reader.gal=gal;
+  const {replies}=await reader.message({type:'gameStyleConfirm',key,prefs:{gap:22},saveId:'reader:1'});
+  assert.deepEqual(replies,[{method:'gameStyleStatus',args:[{gameStyleState:'saveFailed',gameStyleKey:key,gameStyleSaveId:'reader:1'}]}]);
+ }
+});

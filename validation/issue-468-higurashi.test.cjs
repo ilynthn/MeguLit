@@ -56,7 +56,7 @@ test('a bridge that keeps failing on the same game process is given up on with a
  const {EventEmitter}=require('node:events'),fs=require('node:fs'),os=require('node:os');
  const dir=fs.mkdtempSync(path.join(os.tmpdir(),'m468b-'));for(const n of ['HookBridge.exe'])fs.writeFileSync(path.join(dir,n),'');const hook=path.join(dir,'hook');fs.mkdirSync(hook);for(const n of ['LunaHost64.dll','LunaHook32.dll','LunaHook64.dll'])fs.writeFileSync(path.join(hook,n),'');
  let now=1e6,spawns=0;const events=[];
- const fake=()=>{spawns++;const c=new EventEmitter();const {PassThrough}=require('node:stream');c.stdout=new PassThrough();c.stderr=new PassThrough();c.stdin=new PassThrough();c.kill=()=>{};c.pid=1;setImmediate(()=>c.emit('exit',1));return c;};
+ const fake=()=>{spawns++;const c=new EventEmitter();const {PassThrough}=require('node:stream');c.stdout=new PassThrough();c.stderr=new PassThrough();c.stdin=new PassThrough();c.kill=()=>{};c.pid=1;setImmediate(()=>{c.emit('exit',1);c.stdout.end();c.emit('close',1);});return c;};
  const h=new HookNative({native:dir,hook,logs:dir},m=>events.push(m),fake,()=>now);clearInterval(h.timer);h.trace=()=>{};
  const prefs={hookAutoStart:true,bindEnabled:true,hookProfile:'embed',maskMode:'hook'};
  const run=async(pid,rounds)=>{for(let i=0;i<rounds;i++){h.configure(prefs,{gameProcessId:pid,gameHwnd:'123',processName:'Game',gameStarted:'63930742521'+pid,bound:true});await new Promise(r=>setImmediate(r));await new Promise(r=>setImmediate(r));now+=60000;h.tick();}};
