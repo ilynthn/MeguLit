@@ -10,7 +10,7 @@ const layerNames = {
 const settingNames = {
  'source.uiTextRoute':'只读界面文本来源',
  'source.inlineColors':'同步正文中的局部字色',
- 'source.speakerColors':'按说话人同步台词颜色',
+ 'source.speakerColors':'角色颜色',
  'source.formLabels':'读取表单中的可见标签',
  'source.artemisQuoteSpans':'Artemis 跨片段引号台词合并',
  'source.autoSelectSkip':'不自动选为台词的文本流',

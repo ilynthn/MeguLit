@@ -87,7 +87,7 @@ test('Chinese summary has a label for every profile domain and every string enum
  assert.equal(format('library.partLabels..','序章'),'游戏根目录分部名称：序章');
 });
 
-test('detail card localizes both Chinese settings lists while preserving English and Japanese output',async t=>{
+async function receiptPage(t){
  let chromium;try{({chromium}=require(process.env.MEGULIT_PLAYWRIGHT||'H:/MeguLit-Work/pw/node_modules/playwright-core'));}catch{return t.skip('no playwright-core');}
  const browser=await chromium.launch({channel:'msedge',headless:true});t.after(()=>browser.close());
  const page=await browser.newPage();
@@ -95,10 +95,7 @@ test('detail card localizes both Chinese settings lists while preserving English
   const name=new URL(route.request().url()).pathname.slice(1);
   return ['first-player.js','seed-receipt.js','profile-summary.js'].includes(name)?route.fulfill({contentType:'text/javascript',body:fs.readFileSync(path.join(root,'web',name),'utf8')}):route.fulfill({contentType:'text/html',body:'<main class="main"><div class="detail-tabs"></div><div class="detail-main"><div id="host"></div></div></main>'});
  });
- const applied={'source.uiTextRoute':'naninovel','draw.embed':true,'draw.embedTranslation':false,'placement.lineOffsetY':0,'lang.ja.annotation':'ruby','choice.filters':['^<br>$','^0$'],'choice.pageFrames':[]};
- const retained={'page.presentation':'adv','calibrate.hideMethod':'read','page.flowPage':null,'page.probeDialogRecovery':true};
- const payload={state:'applied',application:{layers:[{layer:'seed-skeleton',revision:4,keys:Object.keys(applied)}],personal:Object.keys(retained),values:{...applied,...retained}}};
- for(const locale of ['zh','en','ja']){
+ return async(locale,payload)=>{
   await page.goto('http://megulit.test/');
   await page.evaluate(async({locale,payload,escSource})=>{const {mountFirstPlayer}=await import('/first-player.js');
    const escapeHTML=new Function('return '+escSource)();
@@ -108,6 +105,32 @@ test('detail card localizes both Chinese settings lists while preserving English
    }});
   },{locale,payload,escSource:esc.toString()});
   const card=page.locator('.detail-main .first-player');await card.waitFor({state:'visible'});
+  return card;
+ };
+}
+
+test('receipt shows speaker colors enabled and disabled in all three languages',async t=>{
+ const show=await receiptPage(t);if(!show)return;
+ const key='source.speakerColors';
+ for(const [locale,on,off] of [
+  ['zh','角色颜色：开启','角色颜色：关闭'],
+  ['en','Speaker colors = On','Speaker colors = Off'],
+  ['ja','話者の色 = オン','話者の色 = オフ'],
+ ]){
+  for(const [enabled,expected] of [[true,on],[false,off]]){
+   const card=await show(locale,{state:'applied',application:{layers:[{layer:'seed-game',revision:1,keys:[key]}],personal:[],values:{[key]:enabled}}});
+   assert.equal((await card.locator('p').first().innerText()).split(' · ').at(-1),expected);
+  }
+ }
+});
+
+test('detail card localizes both Chinese settings lists while preserving English and Japanese output',async t=>{
+ const show=await receiptPage(t);if(!show)return;
+ const applied={'source.uiTextRoute':'naninovel','draw.embed':true,'draw.embedTranslation':false,'placement.lineOffsetY':0,'lang.ja.annotation':'ruby','choice.filters':['^<br>$','^0$'],'choice.pageFrames':[]};
+ const retained={'page.presentation':'adv','calibrate.hideMethod':'read','page.flowPage':null,'page.probeDialogRecovery':true};
+ const payload={state:'applied',application:{layers:[{layer:'seed-skeleton',revision:4,keys:Object.keys(applied)}],personal:Object.keys(retained),values:{...applied,...retained}}};
+ for(const locale of ['zh','en','ja']){
+  const card=await show(locale,payload);
   const rows=await card.locator('p').allInnerTexts();
   if(locale==='zh'){
    assert.deepEqual(rows,[

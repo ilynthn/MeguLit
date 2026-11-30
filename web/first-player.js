@@ -45,6 +45,10 @@ export function mountFirstPlayer({host,id,api,locale,esc,isCurrent=()=>true,plac
    }
    if(key==='page.probeDialogRecovery')key=locale==='ja'?'入力後に会話ウィンドウの再表示を確認':'Check whether the dialogue box reappears after input';
    if(key==='source.inlineColors')key=locale==='ja'?'台詞内の文字色を同期':'Sync colours within dialogue';
+   if(key==='source.speakerColors'){
+    key=locale==='ja'?'話者の色':'Speaker colors';
+    if(typeof value==='boolean')value=locale==='ja'?(value?'オン':'オフ'):(value?'On':'Off');
+   }
    return typeof value==='boolean'||typeof value==='number'||typeof value==='string'?key+' = '+value:key;
   }).join(chinese?'；':', ')||labels[2];
   const applied=application?application.layers.map(x=>'<p>'+esc(labels[0])+' · '+
