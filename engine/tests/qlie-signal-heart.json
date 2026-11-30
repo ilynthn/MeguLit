@@ -1,0 +1,52 @@
+[
+  {
+    "name": "シナリオ/プロローグ　９月１日（火曜日）.s",
+    "hash": "e0912ef1fd37085c5fa863fcf2b21484161c6050dd02b15d52111c607a428b30",
+    "lines": [
+      [
+        21,
+        "gsiCoIFjgWOCsYLMkKKCyZBfl2yCwYLEgqKC6YLGjnaCpIKpgUg="
+      ],
+      [
+        55,
+        "bm9uZSyCzYK2gt8sgXWCpIK7gWOBY4K+guuBY4FjgXY="
+      ],
+      [
+        112,
+        "ZmF0XzAwMDEslYMsgXWCoILrgs2BW4KogqaBW4F2"
+      ],
+      [
+        660,
+        "gsiCoIFjgWOCsYLMkKKCyZBfl2yCwYLEgqKC6YLGjnaCpIKpgUg="
+      ]
+    ]
+  },
+  {
+    "name": "スクリプト/customdialog/layout_yesno.s",
+    "hash": "9bca293b687238f8e1e225588d9cee06d3bab62cad21bd95b2bc7634878c8834",
+    "lines": [
+      [
+        9,
+        "ICAvL5XPkJSQ6Yy+"
+      ],
+      [
+        19,
+        "ICAgIFxsLCJCdXR0b25feWVzLmIi"
+      ]
+    ]
+  },
+  {
+    "name": "スクリプト/custommenu/main.s",
+    "hash": "72e2a93cac1ef740adae2d844078b8c93e6a7a49475e218c5d5a35b98bbe2900",
+    "lines": [
+      [
+        30,
+        "CVxzdWIsQEAhRGlhbG9nU2hvd0Fuc3dlcixzZWxmLCKDXoNDg2eDi4LJlt+C6ILcgreCqYFIIg=="
+      ],
+      [
+        40,
+        "CVxzdWIsQEAhRGlhbG9nU2hvd0Fuc3dlcixzZWxmLCKDUYFbg4CC8I9Jl7mCtYLcgreCqYFIIg=="
+      ]
+    ]
+  }
+]

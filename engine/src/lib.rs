@@ -13,6 +13,7 @@ pub mod cmvs;
 mod frame;
 pub mod kirikiri;
 pub mod model;
+pub mod qlie;
 pub mod siglus;
 pub mod sync;
 pub mod text;

@@ -172,4 +172,35 @@ function originalLines(dir){const running=engine.scenes(dir);if(!running.length)
 const engine=kit.engine({id:'qlie',hint:'GameData\\*.pack',
  archives:{name:/\.pack$/i,subs:PACK_SUBS,entry:SCRIPT,list:listWithKey,read:(file,e)=>decode(e)},
  loose:{name:SCRIPT,subs:LOOSE_SUBS},parse,extra:{originalLines}});
-module.exports={engine,parse,list,decode,unpack,footer,_internal:{chain,v3KeyDecrypt,v31Decrypt,nameXor,nameXor31,hash30,hash31,Mt,genTable,keyData,dedupFiles}};
+const bridge=require('./rust-reader.cjs');
+function semanticInputs(dir){
+ const packs=dedupFiles(kit.files(dir,{name:/\.pack$/i,subs:PACK_SUBS}));
+ const loose=dedupFiles([...LOOSE_SUBS,'シナリオ','スクリプト'].flatMap(s=>kit.walk(path.join(dir,s),8,n=>SCRIPT.test(n))));
+ return {packs,loose};
+}
+function semanticSources(dir,root){
+ const {packs,loose}=semanticInputs(dir);
+ const keys=kit.files(dir,{name:/^key\.fkey$|\.exe$/i,subs:['','GameData','DLL','GameData/DLL']});
+ return [bridge.executable(root),path.join(root,'data','adapter-packs','state.json'),...packs,...loose,...keys];
+}
+function semanticScenes(dir,root){
+ const {packs,loose}=semanticInputs(dir),active=new Map();
+ const put=(name,read)=>active.set(name.toLowerCase(),{name,read});
+ for(const file of packs){
+  const entries=listWithKey(file);
+  if(!entries)return [];
+  for(const e of entries)if(SCRIPT.test(e.name))put(e.name.replaceAll('\\','/'),()=>decode(e));
+ }
+ for(const f of loose)put(path.relative(dir,f).replaceAll('\\','/').replace(/^GameData\//i,''),()=>fs.readFileSync(f));
+ function* scenes(){
+  for(const scene of active.values()){
+   const raw=scene.read();
+   if(!raw?.length)continue;
+   const unicode=raw.includes(0)||raw[0]===0xff&&raw[1]===0xfe;
+   if(!unicode&&kit.codepage(raw)!=='shift_jis')continue;
+   yield {name:scene.name,read:()=>Buffer.from(text(raw))};
+  }
+ }
+ return bridge.framed(root,'qlie',scenes());
+}
+module.exports={semanticSources,semanticScenes,engine,parse,list,decode,unpack,footer,_internal:{chain,v3KeyDecrypt,v31Decrypt,nameXor,nameXor31,hash30,hash31,Mt,genTable,keyData,dedupFiles}};
