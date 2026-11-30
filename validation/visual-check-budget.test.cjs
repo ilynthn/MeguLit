@@ -53,10 +53,10 @@ function buildReplay(t) {
  fs.writeFileSync(replayLocator,locatorSource.replace(locate,locate+'if(VisualCheckReplay.PixelChoice!=null)return VisualCheckReplay.PixelChoice(target);'));
  instrumented['native/PageLocator.cs']=replayLocator;
  const bridgeSource=source('GalWindowBridge.cs');
- const foregroundRead='IntPtr fgWindow=GetForegroundWindow(),';
+ const foregroundRead='[DllImport("user32.dll")] static extern IntPtr GetForegroundWindow();';
  assert.ok(bridgeSource.includes(foregroundRead));
  const replayBridge=path.join(work,'ReplayWindowBridge.cs');
- fs.writeFileSync(replayBridge,bridgeSource.replace(foregroundRead,'IntPtr fgWindow=VisualCheckReplay.Foreground!=IntPtr.Zero?VisualCheckReplay.Foreground:GetForegroundWindow(),'));
+ fs.writeFileSync(replayBridge,bridgeSource.replace(foregroundRead,'[DllImport("user32.dll", EntryPoint="GetForegroundWindow")] static extern IntPtr SystemForegroundWindow(); static IntPtr GetForegroundWindow(){return VisualCheckReplay.Foreground!=IntPtr.Zero?VisualCheckReplay.Foreground:SystemForegroundWindow();}'));
  instrumented['native/GalWindowBridge.cs']=replayBridge;
  const compiled = spawnSync(path.join(fw,'csc.exe'),['/nologo',...(files.includes('native/CaptureSchedule.cs')?['/define:CAPTURE_SCHEDULE']:[]),'/optimize+','/langversion:5','/codepage:65001','/platform:x64','/main:VisualCheckReplay','/out:'+exe,...refs.map(f=>'/reference:'+f), ...files.map(f=>instrumented[f]||path.join(rev?work:root,f)),path.join(__dirname,'helpers','VisualCheckReplay.cs')],{...opts,windowsHide:true});
  assert.equal(compiled.status,0,compiled.stdout+compiled.stderr);
@@ -95,7 +95,7 @@ test('dialogue is verified once per line, a cutscene takes no shots, and a stabl
  const {exe,work,opts}=buildReplay(t);
  const foreground=spawnSync(process.execPath,[path.join(root,'tools/run-isolated.cjs'),exe,'--foreground-return'],opts);
  assert.equal(foreground.status,0,foreground.stdout+foreground.stderr);
- t.diagnostic(foreground.stdout.trim().split('\n').at(-1));
+ for(const line of foreground.stdout.split(/\r?\n/).filter(line=>line.startsWith('foreground '))) t.diagnostic(line);
  const {replay}=require('./helpers/hook-replay.cjs');
  const lines=replay(path.join(__dirname,'helpers/prologue-replay/clannad-prologue-adv.jsonl')).events.map(m=>m.hookSource).filter(v=>typeof v==='string'&&v.length>=6).slice(0,3);
  assert.equal(lines.length,3);

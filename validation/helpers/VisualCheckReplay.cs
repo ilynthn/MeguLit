@@ -238,23 +238,64 @@ class VisualCheckReplay {
  [System.Runtime.InteropServices.DllImport("user32.dll")] static extern IntPtr GetDesktopWindow();
  [System.Runtime.InteropServices.DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr hwnd);
  public static IntPtr Foreground;
- static int ForegroundReturn(){
-  using(var game=new Form())using(var layer=new Form()){
-   game.FormBorderStyle=FormBorderStyle.None;game.StartPosition=FormStartPosition.Manual;
-   game.Bounds=Screen.PrimaryScreen.Bounds;game.Show();layer.Show();layer.TopMost=true;
-   var bridge=typeof(GalWindowBridge);
-   foreach(var pair in new Dictionary<string,object>{{"Target",game.Handle},{"Overlay",layer.Handle},{"TranslationMode",true},{"IsShown",true},{"CoverEnabled",true},{"DialogVisible",true}})
-    bridge.GetField(pair.Key,flags).SetValue(null,pair.Value);
-   var guard=bridge.GetMethod("GuardLayers",flags);
-   Foreground=GetDesktopWindow();guard.Invoke(null,new object[]{3u});
-   if(TopmostGuard.IsTopmost(layer.Handle))return 2;
-   // The window manager hides the layer while the bridge still remembers it as shown.
-   layer.Hide();Foreground=game.Handle;guard.Invoke(null,new object[]{3u});
-   bool shown=IsWindowVisible(layer.Handle)&&(bool)bridge.GetField("IsShown",flags).GetValue(null);
-   bool top=TopmostGuard.IsTopmost(layer.Handle);
-   Console.WriteLine("foreground return shown="+shown+" topmost="+top);
-   return shown&&top&&TopmostGuard.IsAbove(layer.Handle,game.Handle)?0:1;
+ // Tick may hide the window again in the same call. Observe the real HWND during
+ // WM_WINDOWPOSCHANGED as well as after the return, so a one-message flash fails.
+ sealed class ReplayReader : Form {
+  public readonly Panel Dialogue=new Panel();
+  public bool Observing,LayerShown,DialogueShown;
+  public ReplayReader(){FormBorderStyle=FormBorderStyle.None;Controls.Add(Dialogue);}
+  protected override void WndProc(ref Message message){
+   base.WndProc(ref message);
+   if(Observing&&message.Msg==0x47){
+    LayerShown|=IsWindowVisible(message.HWnd);
+    DialogueShown|=IsWindowVisible(Dialogue.Handle);
+   }
   }
+ }
+ static bool ReplayReturn(bool tick,bool cover,bool dialogue,bool fullscreen){
+  using(var game=new Form())using(var layer=new ReplayReader()){
+   game.FormBorderStyle=FormBorderStyle.None;game.StartPosition=FormStartPosition.Manual;
+   game.Bounds=Screen.PrimaryScreen.Bounds;
+   if(!fullscreen)game.Size=new Size(game.Width/2,game.Height/2);
+   game.Show();layer.Show();
+   var bridge=typeof(GalWindowBridge);
+   foreach(var pair in new Dictionary<string,object>{
+    {"Target",game.Handle},{"Overlay",layer.Handle},{"OverlayPid",Process.GetCurrentProcess().Id},
+    {"PreferredOverlay",layer.Handle},{"TranslationMode",true},{"IsShown",true},{"HasLastRect",false},
+    {"CoverEnabled",true},{"DialogVisible",true},{"MaskLayer",new NativeMaskLayer()}
+   })bridge.GetField(pair.Key,flags).SetValue(null,pair.Value);
+   var guard=bridge.GetMethod("GuardLayers",flags);
+   var timer=bridge.GetMethod("Tick",flags);
+   Foreground=game.Handle;
+   timer.Invoke(null,null); // Prime ordinary placement before the window manager hides the layer.
+   if(!IsWindowVisible(layer.Dialogue.Handle)||!TopmostGuard.IsTopmost(layer.Handle))return false;
+   Foreground=GetDesktopWindow();guard.Invoke(null,new object[]{3u});
+   if(TopmostGuard.IsTopmost(layer.Handle))return false;
+   bridge.GetField("CoverEnabled",flags).SetValue(null,cover);
+   bridge.GetField("DialogVisible",flags).SetValue(null,dialogue);
+   layer.Hide();
+   if(IsWindowVisible(layer.Handle)||IsWindowVisible(layer.Dialogue.Handle))return false;
+   layer.Observing=true;
+   Foreground=game.Handle;
+   if(tick)timer.Invoke(null,null);
+   else guard.Invoke(null,new object[]{3u});
+   bool actualLayer=IsWindowVisible(layer.Handle),actualDialogue=IsWindowVisible(layer.Dialogue.Handle);
+   bool top=TopmostGuard.IsTopmost(layer.Handle)&&TopmostGuard.IsAbove(layer.Handle,game.Handle);
+   bool expect=cover&&dialogue&&fullscreen;
+   Console.WriteLine("foreground {0} cover={1} dialog={2} fullscreen={3} layerVisible={4} dialogVisible={5} observedLayer={6} observedDialog={7} aboveGame={8}",
+    tick?"tick":"event",cover,dialogue,fullscreen,actualLayer,actualDialogue,layer.LayerShown,layer.DialogueShown,top);
+   return actualLayer==expect&&actualDialogue==expect&&layer.LayerShown==expect&&layer.DialogueShown==expect&&(!expect||top);
+  }
+ }
+ static int ForegroundReturn(){
+  bool passed=true;
+  foreach(bool tick in new[]{false,true}){
+   passed&=ReplayReturn(tick,true,true,true);
+   passed&=ReplayReturn(tick,false,true,true);
+   passed&=ReplayReturn(tick,true,false,true);
+   passed&=ReplayReturn(tick,true,true,false);
+  }
+  return passed?0:1;
  }
  static void ReplayCommands(string file){
   var json=new System.Web.Script.Serialization.JavaScriptSerializer();

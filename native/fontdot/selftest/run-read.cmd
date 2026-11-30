@@ -21,4 +21,10 @@ echo x86:
 "%WORK%\read32.exe" "%DLLS%\MeguLitFontDot32.dll" "%WINDIR%\Fonts\arial.ttf" || exit /b 1
 echo x64:
 "%WORK%\read64.exe" "%DLLS%\MeguLitFontDot64.dll" "%WINDIR%\Fonts\arial.ttf" || exit /b 1
+rem Exercise the exact same sources with test-only lock observation, outside the package.
+set "MEGULIT_FONTDOT_OUT=%WORK%\probe"
+set "CL=%CL% /DMEGULIT_FONTDOT_LOCK_TEST"
+call "%~dp0..\build.cmd" || exit /b 1
+"%WORK%\read32.exe" "%MEGULIT_FONTDOT_OUT%\MeguLitFontDot32.dll" "%WINDIR%\Fonts\arial.ttf" --locks || exit /b 1
+"%WORK%\read64.exe" "%MEGULIT_FONTDOT_OUT%\MeguLitFontDot64.dll" "%WINDIR%\Fonts\arial.ttf" --locks || exit /b 1
 endlocal

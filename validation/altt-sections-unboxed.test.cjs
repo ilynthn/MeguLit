@@ -1,4 +1,5 @@
 'use strict';
+const {openAppPage} = require('./helpers/edge-page-ready.cjs');
 /* 2026-11-15 (user: alt+t内部就不要按部分来加玻璃底框了 看的很烦 / anki这种就挺好): every Alt+T tab is scanned for section containers
    with a frame or a background (controls excluded). The real reader page runs in headless Edge. Skipped without Edge. */
 const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),os=require('node:os'),path=require('node:path'),http=require('node:http');
@@ -18,9 +19,7 @@ const PROBE="(async()=>{const w=ms=>new Promise(r=>setTimeout(r,ms));const d=doc
 test('Alt+T sections sit on the panel: no section frames or glass boxes in any tab (only 危险区, the 记录 preview, the 外观 panel and option previews and the segmented sub-tab trough keep one)',{skip:!hasEdge&&'Edge not installed',timeout:120000},async()=>{
  const temp=fs.mkdtempSync(path.join(process.env.MEGULIT_WORK||os.tmpdir(),'megulit-altt-sections-'));let server,cdp;
  try{server=await serve();cdp=await startEdge(path.join(temp,'edge'));
-  await cdp.send('Page.navigate',{url:`http://127.0.0.1:${server.address().port}/reader/index.html`});
-  let ready=false;for(let i=0;i<120&&!ready;i++){await sleep(250);ready=await cdp.evaluate('!!window.__MEGULIT_READER_READY__').catch(()=>false);}
-  assert.ok(ready,'reader page loaded');
+  await openAppPage(cdp, 'reader', `http://127.0.0.1:${server.address().port}/reader/index.html`);
   await cdp.evaluate(`(()=>{window.__megulitMode.set('translation');document.body.classList.add('megulit-gal-bound');setTimeout(()=>dispatchEvent(new CustomEvent('megulit-region-applied',{detail:{surfaceWidth:innerWidth*devicePixelRatio,surfaceHeight:innerHeight*devicePixelRatio}})),0);window.__megulitChinese.toggleGalMenu();return 1})()`);
   await sleep(1500);const tabs=await cdp.evaluate(PROBE);assert.ok(Object.keys(tabs).length>=8,'every tab visited: '+Object.keys(tabs));
   for(const [tab,list] of Object.entries(tabs))for(const key of Object.keys(list))assert.match(key,/megulit-reset-zone|megulit-log-preview|megulit-log-item|megulit-look-tile|megulit-look-choice-sample|mg-subtabs/,tab+': boxed section left: '+key);

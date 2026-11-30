@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 'use strict';
+const {openAppPage} = require('./helpers/edge-page-ready.cjs');
 /* 1.4.26: Settings → 运行组件 drew broken Chinese. 「注音分词词典」 read as 「汪音…」, 语 and 通 lost their tops, and the
    last row was the bare id "disc-mount" with no note. Two causes:
    - the name and state cells used line-height:1 with overflow:hidden (kept for the ellipsis), which cut off the
@@ -70,8 +71,7 @@ test('Settings → 运行组件 in the Chinese interface', {skip:!hasEdge && 'Ed
   cdp = await startEdge(path.join(temp, 'edge'));
   await cdp.send('Emulation.setDeviceMetricsOverride', {width:1440, height:900, deviceScaleFactor:1, mobile:false});
   await cdp.send('Emulation.setEmulatedMedia', {features:[{name:'prefers-reduced-motion', value:'reduce'}]});
-  await cdp.send('Page.navigate', {url:`http://127.0.0.1:${web.address().port}/#%7B%7D`});
-  await waitFor('!!(window.__megulitTest && document.querySelector("#main"))', 'the app');
+  await openAppPage(cdp, 'home', `http://127.0.0.1:${web.address().port}/#%7B%7D`);
   await cdp.evaluate(`(async () => {
    document.querySelectorAll('dialog').forEach(d => { try { d.close(); } catch {} d.remove(); });
    const st = document.createElement('style'); st.textContent = '.toast,.toast-stack,[class*=toast],#reader-notice{display:none!important}'; document.head.append(st);
