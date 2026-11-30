@@ -45,9 +45,10 @@
 
 | 谁 | 做什么 | issue | 分支 | 开始 | 状态 |
 |---|---|---|---|---|---|
-| Codex | Naninovel 正文局部字色同步到阅读层 | — | t3/naninovel-inline-text-colors | 11-30 | 等 CI |
-| Codex | 修复 Anki 复习与积压译文浏览器测试启动时序 | — | fix/anki-backlog-browser-readiness | 11-30 | 进行中 |
+| Codex | Naninovel 选项按钮的注音、翻译与清除 | — | t3/naninovel-choice-hooks | 11-30 | 等 CI |
+| Codex | 修复 Anki 复习与积压译文浏览器测试启动时序 | — | fix/anki-backlog-browser-readiness | 11-30 | 完成（PR #1563） |
 | Codex | 修复首页重载时日报缓存挤满界面状态请求 | — | t3/startup-reload-failure | 11-30 | 等 CI（PR #1553） |
+| Codex | Naninovel 正文局部字色同步到阅读层 | — | t3/naninovel-inline-text-colors | 11-30 | 等 CI |
 | Codex | 游戏钩子拒绝访问时记录 Win32 错误码、停止重连并提示权限处理 | — | t3/hook-permission-error | 11-30 | 等 CI 和实机复测（PR #1549） |
 | Codex | 游戏钩子拒绝访问时记录 Win32 错误码、停止重连并提示权限处理 | — | t3/hook-permission-error | 11-30 | PR #1549 已回放普通实例退出、管理员 profile 分离与原生托盘退出，实际高权限启动待复测 |
 | Codex | 阅读层把剧本中的「人（にほんじん）」借给普通的「人」 | — | t3/fix-reading-person-pronunciation | 11-30 | 等 CI #1548 |
