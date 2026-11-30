@@ -87,7 +87,7 @@ test('复习 tab: 重新连接 loads the review in place, or shows the reason',{
  await browser.send('Page.addScriptToEvaluateOnNewDocument',{source:`window.__ctrl={connected:false,reconnect:null,calls:[]};
   window.__MEGULIT_TEST_TRANSPORT__=async(c,a)=>{if(c!=='service')return {};const q=a?.request||{};__ctrl.calls.push(q.action);switch(q.action){
    case 'home':return {games:[],stats:{readingSeconds:0,words:0,lookups:0},preferences:{language:'zh',accent:'#ad1539'}};
-   case 'anki_status':return __ctrl.connected?{connected:true,decks:['Default'],defaultDeck:'Default'}:{connected:false,reason:'ANKI_OFFLINE'};
+   case 'anki_status':return __ctrl.connected?{connected:true,decks:['Default'],defaultDeck:'Default'}:{connected:false,reason:'ANKI_OFFLINE',canReveal:__ctrl.reconnect==='ANKI_RECONNECT_TIMEOUT'};
    case 'anki_reconnect':{const r=__ctrl.reconnect;if(r==='ok'){__ctrl.connected=true;return {connected:true};}throw Error(r);}
    case 'anki_current':return {done:true};case 'update_required_status':return null;
    case 'vocabulary':case 'unknown_words':case 'learning_activity':return [];default:return {};}};`});
@@ -108,6 +108,8 @@ test('复习 tab: 重新连接 loads the review in place, or shows the reason',{
   assert.equal(s.fix,code==='ANKI_PORT_TAKEN','the port fix is offered only when the port is taken');
   assert.ok(s.tabs>0&&s.sources,'only the Anki block changes; the page and its tabs stay');
  }
+ await browser.evaluate("document.querySelector('[data-reveal-anki]').click()");
+ await until("__ctrl.calls.includes('anki_open')",'explicitly reveal the offline window');
  await press('ok');
  await until("!!document.querySelector('#review-content .anki-hud,#review-content [data-start]')",'review loads after reconnecting');
  const ok=await seen();assert.ok(ok.decks&&ok.tabs>0&&ok.sources);
