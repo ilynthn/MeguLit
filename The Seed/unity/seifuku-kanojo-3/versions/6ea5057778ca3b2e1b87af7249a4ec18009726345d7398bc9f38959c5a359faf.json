@@ -7,7 +7,9 @@
  "settings": {
   "source": {
    "artemisQuoteSpans": false,
-   "autoSelectSkip": []
+   "autoSelectSkip": [
+    "^String:"
+   ]
   },
   "draw": {
    "advhdInput": false,
@@ -30,5 +32,5 @@
   "head": "e96f9ae0428473d622cc460d32afb2c0b9eff80b9cb7506fe6058589a84849e9",
   "pe": "6000.0.59.10268@68dd18f4"
  },
- "rev": 1
+ "rev": 2
 }
