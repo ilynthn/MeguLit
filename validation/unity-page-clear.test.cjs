@@ -8,12 +8,14 @@ function methodSource(signature){
  let at=source.indexOf('{',start),depth=0,end=at;for(;end<source.length;end++){if(source[end]==='{')depth++;else if(source[end]==='}'&&--depth===0)break;}
  return source.slice(start,end+1);
 }
+const box=source.slice(source.indexOf(' string lastBox ='),source.indexOf(' string DialogueBox('));
 test('production clear retires a published page once, preserves the old id and allows identical text on the next page',()=>{
  const method=methodSource('void ClearPublished()');assert.ok(method);
  const dir=fs.mkdtempSync(path.join(process.env.MEGULIT_TEST_TMP||os.tmpdir(),'megulit-unity-clear-'));
  try{
   const harness=`using System;using System.Collections.Generic;static class Screen{public static int width=1280,height=720;}
 class H{bool published;string lastKey="",lastText="";int line;List<string> output=new List<string>();void Send(string text){output.Add(text);}
+${box}
 ${method}
 void Run(){ClearPublished();if(output.Count!=0)throw new Exception("unpublished");
  line=41;published=true;lastKey="old";lastText="同じ文";ClearPublished();ClearPublished();
@@ -21,7 +23,9 @@ void Run(){ClearPublished();if(output.Count!=0)throw new Exception("unpublished"
  /* EmbedTick can clear the geometry dedup key before the previously published line is retired */
  line=42;published=true;lastKey="";lastText="同じ文";ClearPublished();if(output.Count!=2)throw new Exception("empty key");Console.WriteLine(output[1]);
  /* A never-published candidate must not manufacture a clear for someone else's line */
- line=43;ClearPublished();if(output.Count!=2)throw new Exception("candidate");Console.WriteLine("PASS");}
+ line=43;ClearPublished();if(output.Count!=2)throw new Exception("candidate");
+ lastBox="previous";ClearPublished();ClearPublished();
+ if(output.Count!=3||output[2]!="ToMe_UNITY tmpBox clear")throw new Exception("stale dialogue box");Console.WriteLine("PASS");}
 static void Main(){new H().Run();}}`;
   fs.writeFileSync(path.join(dir,'clear.cs'),harness);
   compileRoslyn(['/nologo','/out:'+path.join(dir,'clear.exe'),path.join(dir,'clear.cs')]);
@@ -113,6 +117,7 @@ class H {
  ${methodSource('void Scan()')}
  ${methodSource('void HideSet(Component c, bool on)')}
  ${methodSource('void Restore()')}
+ ${box}
  ${methodSource('void ClearPublished()')}
  ${methodSource('void HideLegacyDialogue(bool hide)')}
  ${methodSource('void LateUpdate()')}

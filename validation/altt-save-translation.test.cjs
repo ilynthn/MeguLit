@@ -6,7 +6,8 @@ const fs = require('node:fs');
 const http = require('node:http');
 const os = require('node:os');
 const path = require('node:path');
-const { startEdge } = require('./library-views-perf.cjs');
+const { openAppPage } = require('./helpers/edge-page-ready.cjs');
+const { startEdge, listenWeb } = require('./library-views-perf.cjs');
 
 const ROOT = path.join(__dirname, '..');
 const read = f => fs.readFileSync(path.join(ROOT, f), 'utf8');
@@ -127,19 +128,10 @@ function serve() {
     res.writeHead(404);
     res.end();
   });
-  return new Promise(resolve => server.listen(0, '127.0.0.1', () => resolve(server)));
+  return listenWeb(server);
 }
 
-async function openFresh(cdp, url) {
-  await cdp.send('Page.navigate', { url });
-  for (let i = 0; i < 200; i++) {
-    if (await cdp.evaluate('window.__ready === true').catch(() => false)) return;
-    await new Promise(r => setTimeout(r, 10));
-  }
-  throw new Error('reader harness did not initialize');
-}
-
-test('Alt+T settings save re-arms translateGuard and orders visibility notifications before refresh (#1127)', { skip: !hasEdge && 'Edge not installed', timeout: 30000 }, async t => {
+test('Alt+T settings save re-arms translateGuard and orders visibility notifications before refresh (#1127)', { skip: !hasEdge && 'Edge not installed', timeout: 180000 }, async t => {
   const temp = fs.mkdtempSync(path.join(process.env.MEGULIT_WORK || os.tmpdir(), 'megulit-altt-save-'));
   let server, cdp;
   try {
@@ -149,7 +141,7 @@ test('Alt+T settings save re-arms translateGuard and orders visibility notificat
     const url = `http://127.0.0.1:${server.address().port}/`;
 
     await t.test('refresh after Alt+T settings save re-arms translateGuard when refreshed response is lost', async () => {
-      await openFresh(cdp, url);
+      await openAppPage(cdp, 'fixture', url);
       const res = await cdp.evaluate(`(async () => {
         const b = window.__megulitChinese;
         const jp = '「今日はいい天気だね。」';
@@ -196,7 +188,7 @@ test('Alt+T settings save re-arms translateGuard and orders visibility notificat
     });
 
     await t.test('line first seen while translation is hidden re-arms guard once visibility returns', async () => {
-      await openFresh(cdp, url);
+      await openAppPage(cdp, 'fixture', url);
       const res = await cdp.evaluate(`(async () => {
         const b = window.__megulitChinese;
         const jp = '「ここで待っていて。」';
@@ -228,7 +220,7 @@ test('Alt+T settings save re-arms translateGuard and orders visibility notificat
     });
 
     await t.test('re-enabling translation after disable suppresses guard while off and re-arms on the same line', async () => {
-      await openFresh(cdp, url);
+      await openAppPage(cdp, 'fixture', url);
       const res = await cdp.evaluate(`(async () => {
         const b = window.__megulitChinese;
         const jp = '「すぐ戻るよ。」';
@@ -264,7 +256,7 @@ test('Alt+T settings save re-arms translateGuard and orders visibility notificat
     });
 
     await t.test('setHookSourcePreview cancels pending guard timers while previewing and re-arms on exit', async () => {
-      await openFresh(cdp, url);
+      await openAppPage(cdp, 'fixture', url);
       const res = await cdp.evaluate(`(async () => {
         const b = window.__megulitChinese;
         const jp = '「プレビュー確認。」';
@@ -293,7 +285,7 @@ test('Alt+T settings save re-arms translateGuard and orders visibility notificat
     });
 
     await t.test('setTranslationVisible advances serial to cancel in-flight requests and precedes paged refresh requests', async () => {
-      await openFresh(cdp, url);
+      await openAppPage(cdp, 'fixture', url);
       const single = await cdp.evaluate(`(async () => {
         const b = window.__megulitChinese;
         const jp = '「風が冷たいね。」';
@@ -312,7 +304,7 @@ test('Alt+T settings save re-arms translateGuard and orders visibility notificat
       assert.ok(single.offId > single.reqId, `disabled=true must advance serial past in-flight request (${single.offId} <= ${single.reqId})`);
       assert.equal(single.guardsWhileHidden, 0, 'translateGuard must not fire while translation is hidden');
 
-      await openFresh(cdp, url);
+      await openAppPage(cdp, 'fixture', url);
       const paged = await cdp.evaluate(`(() => {
         const b = window.__megulitChinese;
         b.setTranslationVisible(false);

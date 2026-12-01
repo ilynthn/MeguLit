@@ -1,5 +1,6 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
 'use strict';
+const {openAppPage} = require('./helpers/edge-page-ready.cjs');
 /* 2026-11-27 新手引导: the in-game tour shows at the first five game launches and never again, stops at once when skipped or finished,
    lights a real element of the reader at every step, names hotkeys through MeguLitHotkeys.label, and can be opened again
    from the main window's top bar (教程) and from the Alt+T menu. The real reader page and the real main window (with the
@@ -33,9 +34,7 @@ async function withReader(fn){
  try{server=await readerServer(uiFile);cdp=await startEdge(path.join(temp,'edge'));
   const url=`http://127.0.0.1:${server.address().port}/reader/index.html`;
   /* one game launch: a fresh reader page (empty localStorage), bound, a line on screen, then the status that names the launch */
-  const launch=async(identity,{before=''}={})=>{await cdp.send('Page.navigate',{url});
-   let ready=false;for(let i=0;i<160&&!ready;i++){await sleep(250);ready=await cdp.evaluate('!!window.__MEGULIT_READER_READY__').catch(()=>false);}
-   assert.ok(ready,'reader page loaded');
+  const launch=async(identity,{before=''}={})=>{await openAppPage(cdp, 'reader', url);
    await cdp.evaluate(`(()=>{window.__megulitMode.set('translation');document.body.classList.add('megulit-gal-bound');/* no real game here: keep the page bound */setInterval(()=>document.body.classList.add('megulit-gal-bound'),50);
     const line=document.querySelector('.sentence-window .sentence-text');line.innerHTML='<span class="char-token">今日は</span><span class="char-token">、いい</span><span class="char-token">天気ですね。</span>';
     setTimeout(()=>dispatchEvent(new CustomEvent('megulit-region-applied',{detail:{surfaceWidth:innerWidth*devicePixelRatio,surfaceHeight:innerHeight*devicePixelRatio}})),0);${before}
@@ -166,7 +165,7 @@ test('the top bar 教程 opens the illustrated tour, and asking for it in the ga
  const uiFile=path.join(root,'data','ui-state.json');fs.writeFileSync(uiFile,JSON.stringify({'megulit-onboarding':JSON.stringify({shown:2,stopped:true,last:'pid0|x'})}));
  let service,web,cdp;
  try{service=startService(root);web=await startWeb(service);cdp=await startEdge(path.join(root,'edge'));
-  await cdp.send('Page.navigate',{url:`http://127.0.0.1:${web.address().port}/#%7B%7D`});
+  await openAppPage(cdp, 'home', `http://127.0.0.1:${web.address().port}/#%7B%7D`);
   let ok=false;for(let i=0;i<120&&!ok;i++){await sleep(250);ok=await cdp.evaluate('!!document.querySelector("[data-top-guide]")').catch(()=>false);}
   assert.ok(ok,'main window with its top bar');await sleep(1500);
   await cdp.evaluate(`(()=>{document.querySelectorAll('dialog').forEach(d=>{try{d.close();}catch{}d.remove();});return 1;})()`);await sleep(300);

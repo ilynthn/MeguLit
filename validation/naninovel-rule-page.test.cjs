@@ -113,3 +113,25 @@ test('図鑑打开时收起正文，滚动后各段仍在原栏逐行注音、�
  await visibility('OptionsUi',true);await visibility('WitchBookUi',false);assert.equal(await visible(),0);
  await visibility('OptionsUi',false);assert.equal(await visible(),1);
 });
+
+test('TMP row replay places visible catalog paragraphs inside the scroll viewport without starting OCR',{skip:process.platform!=='win32'},t=>{
+ const dir=fs.mkdtempSync(path.join(os.tmpdir(),'catalog-tmp-rows-'));
+ t.after(()=>fs.rmSync(dir,{recursive:true,force:true}));
+ const exe=compileLocatorReplay(dir),commands=[];
+ const hooks={profile,windowState:{bound:true},stripHookAnnotations:text=>text,
+  locateMenu(){assert.fail('native rows requested a screenshot');},
+  showMenuGeometry:(slot,text,geometry)=>commands.push({type:'menuGeometry',slot,text,...geometry})};
+ const parts=['【一】最初の規則。','【二】次の規則。','【三】最後の規則。'];
+ const text='<color=red>'+parts.join('\r\n')+'</color>';
+ const positions=offset=>parts.map((part,i)=>{
+  const start=text.indexOf(part),y=100+i*100-offset;
+  return [start,start+part.length,110,y,410,y+30];
+ });
+ for(const offset of [0,100]){
+  engine.receive(hooks,{code:'HMF2@379F89:GameAssembly.dll',text,geometry:{sw:800,sh:600,viewport:[100,110,500,290],rows:positions(offset)}});
+ }
+ const messages=JSON.parse(execFileSync(exe,['--native-menu'],{input:JSON.stringify(commands),encoding:'utf8',windowsHide:true}));
+ const shown=messages.filter(m=>m.visible).map(m=>[m.text,m.rows[0].text,m.rows[0].x,m.rows[0].y,m.rows[0].h]);
+ assert.deepEqual(shown,[[parts[0],parts[0],110,110,20],[parts[1],parts[1],110,200,30],[parts[1],parts[1],110,110,20],[parts[2],parts[2],110,200,30]]);
+ assert.ok(messages.some(m=>m.id==='menu:paragraph:0'&&!m.visible),'scrolled-out first paragraph is retired');
+});

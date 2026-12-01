@@ -67,8 +67,18 @@ internal sealed class CaptureSchedule : IDisposable {
  public bool MayRecover{get{return state.ReadBoolean(8);}}
  // A previous page may still be capturing when the new page's worker arrives.
  readonly System.Collections.Generic.HashSet<Tuple<Use,int>> pending=new System.Collections.Generic.HashSet<Tuple<Use,int>>();
- public bool Run(Use use,Func<bool> capture,bool recovery=false,Func<bool> current=null,FrameGroup group=null) {
-  int epoch=Epoch;
+ public bool Run(Use use,Func<bool> capture,bool recovery=false,Func<bool> current=null,FrameGroup group=null,bool retryCurrent=false) {
+  int epoch=Epoch,delay;
+  do {
+   if(TryFrame(epoch,use,capture,recovery,current,group,out delay))return true;
+   if(!retryCurrent||delay<=0)return false;
+   // A newer page can use the worker immediately, even during the 30-second cooldown.
+   while(delay>0&&epoch==Epoch&&current()){int slice=Math.Min(delay,100);Thread.Sleep(slice);delay-=slice;}
+  }while(epoch==Epoch&&current());
+  return false;
+ }
+ bool TryFrame(int epoch,Use use,Func<bool> capture,bool recovery,Func<bool> current,FrameGroup group,out int retryAfter){
+  retryAfter=0;
   if(epoch<=0||Blocked(use,recovery))return false;
   var key=Tuple.Create(use,epoch);
   lock(pending)if(!pending.Add(key))return false;
@@ -80,19 +90,25 @@ internal sealed class CaptureSchedule : IDisposable {
     if(recovery){if(!MayRecover||at<state.ReadInt64(16))return false;}
     else if(group!=null){if(group.Epoch!=epoch||group.Remaining==0)return false;}
     else if(state.ReadInt32(slot)==epoch)return false;
-    if(state.ReadInt32(slot+4)>3||at<state.ReadInt64(slot+8))return false;
-    state.Write(slot,epoch);if(recovery)state.Write(16,at+2000);
-    if(group!=null)group.Remaining--;
-    bool ok=false;
+    long due=state.ReadInt64(slot+8);
+    if(at<due){retryAfter=(int)(due-at);return false;}
+    bool ok=false,cancelled=false;
     try{ok=capture();return ok;}
+    catch(OperationCanceledException){cancelled=true;retryAfter=250;return false;}
     finally{
-     if(Epoch==epoch){
-      int failures=ok?0:state.ReadInt32(slot+4)+1;state.Write(slot+4,failures);
+     if(!cancelled&&Epoch==epoch){
+      int failures=ok?0:Math.Min(3,state.ReadInt32(slot+4)+1);state.Write(slot+4,failures);
       if(failures>0){
        int delay=failures==1?2000:failures==2?5000:30000;
-       state.Write(slot+8,now()+delay);
-       if(log!=null)log(use+(failures>3?" stopped after repeated capture failures":" backoff "+delay+" ms"));
-      }else state.Write(slot+8,0L);
+       // A stable choice group owns a single localization attempt. A new group
+       // may wait for the cooldown. Cancelled turns still resume above.
+       retryAfter=use==Use.Choices?0:delay;state.Write(slot+8,now()+delay);
+       if(log!=null)log(use+" backoff "+delay+" ms");
+      }else{
+       state.Write(slot,epoch);state.Write(slot+8,0L);
+       if(recovery)state.Write(16,at+2000);
+       if(group!=null)group.Remaining--;
+      }
      }
     }
    }finally{turn.ReleaseMutex();}

@@ -177,7 +177,7 @@
   else{rememberItem(part);if(part==='position')b.galAnchorOffsetReset?.();}
   /* The visible-client capture reads the screen: an overlay hint over the game was measured as its text and moved the box to the top (user, 2026-11-08). Close it before measuring. */document.querySelector('.megulit-first-run')?.remove();
   stopMeasurement(false);
-  if(part==='position'&&window.__megulitTextPosition?.dialogueArea?.()){
+  if(part!=='text'&&window.__megulitTextPosition?.dialogueArea?.()){
    b.textPlaceLayoutChanged?.();message=t('following');last={...last,gameStyleState:'following'};paint();return;
   }
   measurementOwner=owner+':'+(++manualRequests);

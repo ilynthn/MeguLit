@@ -22,10 +22,6 @@
 
 | 游戏 | VNDB | 发行版 | 引擎 | 状态 | 谁 | PR / seed |
 |---|---|---|---|---|---|
-| Codex | 修复自动取帧取消与持续退避，核对手动校准 | — | fix/reader-capture-retry | 11-30 | 在做 |
-| Codex | Unity TMP 正文位置与当前句彩字校准 | — | fix/tmp-current-calibration | 11-30 | 回放 |
-| Codex | 前台事件与 tick 恢复守卫回放 | #1580 | test/foreground-restore-guards | 12-01 | 等 CI |
-| Codex | 图鉴 TMP 行坐标和滚动视口 | — | feat/naninovel-menu-geometry | 12-01 | 在做 |
 | Codex | 修复集成测试版构建与启动失败提示 | — | fix/testbuild-integration | 11-30 | 等 CI 和评审 #1513 |
 | 魚魚棟 · Claude（主界面 UI） | 游戏详情页「游戏档案」：角色表、术语表可看可改可删可恢复 | — | feat/game-memory-ui | 11-29 | 等合并 #1489 |
 | 魚魚棟 · Claude（主界面 UI） | 文库发现页和阅读器侧栏外观对齐 | — | novel/redesign-2 | 11-29 | 等合并 #1490 |
@@ -49,7 +45,33 @@
 
 | 谁 | 做什么 | issue | 分支 | 开始 | 状态 |
 |---|---|---|---|---|---|
+| Codex | fontdot read/scan lock contention replay | - | fix/fontdot-read-lock-replay | 12-01 | CI diagnosis |
+| Codex | fontprobe Direct2D DrawText self-test | - | fix/fontprobe-drawtext-replay | 12-01 | CI diagnosis |
+| Codex | SiglusEngine 剧本指令、角色与选项同步 | — | feat/siglus-script-semantics | 12-01 | 等审 #1605 |
+| Codex | TyranoScript 日文剧本与翻译轨的指令语义 | — | feat/tyrano-script-semantics | 12-01 | 等审 #1612 |
+| Codex | advhd 剧本指令语义与已有读取路径回放 | — | feat/advhd-script-semantics | 12-01 | 等审 #1616 |
+| Codex | fvp 剧本指令语义与已有读取路径回放 | — | feat/fvp-script-semantics | 12-01 | 等审 #1617 |
+| Codex | nexas 剧本指令语义与已有读取路径回放 | — | feat/nexas-script-semantics | 12-01 | 等审 #1615 |
+| Codex | malie 剧本指令语义与已有读取路径回放 | #1620 | feat/malie-script-semantics | 12-01 | 等审，日文体验版 EXEC 回放通过 |
+| Codex | shiinario 剧本指令语义与已有读取路径回放 | — | feat/shiinario-script-semantics | 12-01 | 等审 #1619 |
+| Codex | RenPy 日文剧本与翻译轨的指令语义 | — | feat/renpy-script-semantics | 12-01 | 等审 #1613 |
+| Codex | BGI 剧本指令语义与原有读取路径回放 | — | feat/bgi-script-semantics | 12-01 | 等审 #1606 |
+| Codex | QLIE 剧本指令语义与原有读取路径回放 | — | feat/qlie-script-semantics | 12-01 | 等审 #1607 |
+| Codex | Majiro 剧本指令语义与原有读取路径回放 | — | feat/majiro-script-semantics | 12-01 | 等审 #1608 |
+| Codex | Softpal 剧本指令语义与原有读取路径回放 | — | feat/softpal-script-semantics | 12-01 | 等审 #1610 |
+| Codex | 星空鉄道とシロの旅（星空列车与白的旅行）简体中文版静态适配 | #1200 | adapt/hoshizora-shiro | 12-01 | 宴 IL2CPP，待实机 |
+| Codex | Artemis AST 剧本语义与选项组 | — | feat/artemis-script-semantics | 12-01 | 待评审 #1587 |
+| Codex | YU-RIS 按 YSCM 指令识别正文与选项组 | — | feat/yuris-script-semantics | 12-01 | 待评审 #1591 |
+| Codex | CatSystem2 正文、选项组与双语剧本同步 | — | feat/catsystem2-script-semantics | 12-01 | 待评审 #1595 |
+| Codex | NScripter 剧本正文、选项组与注音 | — | feat/nscripter-script-semantics | 12-01 | 待评审 #1596 |
+| Codex | RealLive 按剧本指令同步正文、样式与选择组 | — | feat/reallive-script-semantics | 12-01 | 待评审 #1598 |
+| Codex | CMVS 真实消息调用接入统一剧本行模型 | — | feat/cmvs-semantics-yuris | 12-01 | 待评审 #1603 |
+| Codex | 修复自动取帧取消与持续退避，核对手动校准 | — | fix/reader-capture-retry | 11-30 | 在做 |
+| Codex | Unity TMP 正文位置与当前句彩字校准 | — | fix/tmp-current-calibration | 11-30 | 回放 |
+| Codex | 前台事件与 tick 恢复守卫回放 | #1580 | test/foreground-restore-guards | 12-01 | 等 CI |
+| Codex | 图鉴 TMP 行坐标和滚动视口 | — | feat/naninovel-menu-geometry | 12-01 | 在做 |
 | Codex | Rust 宴剧本语义与阅读层行同步 | — | t3/utage-script-semantics | 11-30 | 在做 |
+| Codex | 07th 与 Naninovel 在当前正文组件切换游戏与阅读层显示通道 | — | t3/07th-naninovel-display-channels | 12-01 | 待评审，依赖 #1525 |
 | Codex | 07th 剧本行分类与同步 | — | t3/07th-script-semantics | 11-30 | 在做 |
 | Codex | Naninovel 剧本命令及选项同步 | — | t3/naninovel-script-semantics | 11-30 | 在做 |
 | Codex | KiriKiri 剧本行语义与运行时同步 | — | feat/kirikiri-script-semantics | 12-01 | 在做 |
@@ -92,4 +114,6 @@
 | 魚魚棟 · Claude | Alt+T 关于：MeguLit 介绍里加 QQ 交流群复制和二维码卡片 | — | feat/altt-qq-group | 11-29 | CI 只剩 main 已有的 kana-yoon-special 失败，等合并（PR #1438） |
 | sugar787878 · Codex | 文库 Bangumi 连接与公开书目缓存 | — | fix/novel-bangumi-connectivity | 11-30 | 等 CI |
 | Codex | 阅读统计分词测试解除真实时间预算 | — | fix/learning-insights-batch-clock | 12-01 | 等 CI（PR #1597） |
+| Codex | 游戏库刷新关闭时等待后台扫描、清理测试目录 | — | fix/library-refresh-shutdown | 12-01 | 等 CI（PR #1609） |
+| Codex | 无头 Edge 已退出却报告退出超时 | — | fix/cardinal-observe-process-exit | 12-01 | 等 CI（PR #1621） |
 

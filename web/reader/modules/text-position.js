@@ -196,6 +196,10 @@
  b.textPosition=(m,refresh=false)=>{/* an engine that reports a screen line with its own colour and source token (CatSystem2 layout, page lines) is draw evidence for that
      sentence in the single-line reader too: into the pixel slot, behind an ADV draw transaction */
   if(m&&!refresh&&/_screen_v[12]$/.test(String(m.engine||''))&&Number.isSafeInteger(m.token)&&m.token>0&&typeof m.color==='string'&&/^#[0-9a-f]{6}$/i.test(m.color))pixelSeen({text:'',token:m.token,color:m.color,style:m.style&&typeof m.style==='object'?m.style:null});
+  if(m?.engine==='unity_tmp_adv_v1'&&m.clear){
+   measuredBox=null;if(last?.engine===m.engine){last=null;following=false;}
+   b.textPlaceLayoutChanged?.();repaint();return;
+  }
   m=cs2Canvas(m);
   if(!m||![m.x0,m.y0,m.x1,m.y1].every(unit)||m.x1<m.x0||m.y1<m.y0||!Number.isFinite(m.size)||m.size<=0||m.size>256)return;const firstSource=!last;last=m;lastAt=Date.now();
   if(m.engine==='unity_tmp_adv_v1'){
