@@ -68,6 +68,9 @@ function locate(game,env=process.env){const exe=String(game?.exe||'');if(!exe)re
  for(const e of list(folder))if(e.isDirectory()&&IN_GAME.test(e.name))put(path.join(folder,e.name),'game');
  for(const sub of [['www','save'],['save'],['game','saves']]){const p=path.join(folder,...sub);if(isDir(p))put(p,'game');}
  /* user folders named after the game */
+ const roamingSave=require('../profiles/index.cjs').findGame(game)?.game.ext?.roamingSave;
+ if(env.APPDATA&&typeof roamingSave==='string'&&/^[\p{L}\p{N}][\p{L}\p{N} _-]*\/[\p{L}\p{N}][\p{L}\p{N} _-]*$/u.test(roamingSave))
+  put(path.join(env.APPDATA,roamingSave),'roaming',{predicted:true});
  const names=namesOf(game);
  for(const r of userRoots(env)){for(const a of list(r.path)){if(!a.isDirectory())continue;const fa=fold(a.name);
    if(names.has(fa)){put(path.join(r.path,a.name),r.kind);continue;}

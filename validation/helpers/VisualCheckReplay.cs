@@ -156,9 +156,12 @@ class VisualCheckReplay {
    bool retried=gate.Run(CaptureSchedule.Use.Verify,()=>true,group:group);
    Console.WriteLine("OBSERVED cancelledFrameReplaced="+retried);
    backoff=backoff&&retried&&group.Remaining==0;
+   gate.Activity(true,false,false,true);
+   if(!gate.Run(CaptureSchedule.Use.NamedArt,()=>true)||gate.Run(CaptureSchedule.Use.NamedArt,()=>true)
+      ||gate.Run(CaptureSchedule.Use.Verify,()=>true))return false;
    gate.Recovery(true);gate.Search(true);
    gate.Activity(true,true);
-   if(gate.Run(CaptureSchedule.Use.Scene,()=>true,true))return false;
+   if(gate.Run(CaptureSchedule.Use.Scene,()=>true,true)||gate.Run(CaptureSchedule.Use.NamedArt,()=>true))return false;
    gate.Search(false);gate.Activity(false);
    int busy=0,overlap=0,completed=0;
    using(var started=new ManualResetEvent(false)){
