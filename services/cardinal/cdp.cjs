@@ -5,7 +5,7 @@
    ever shown (--headless), it inherits the replay process's lowered priority, its profile is a temporary folder removed afterwards,
    and close() ends the whole process tree. Only what services/cardinal/driver.cjs needs: request routing (Fetch), a binding the
    page calls (Runtime.addBinding), init scripts, evaluate, console / page errors. */
-const fs=require('node:fs'),path=require('node:path'),os=require('node:os'),{spawn,spawnSync}=require('node:child_process');
+const fs=require('node:fs'),path=require('node:path'),os=require('node:os'),{spawn}=require('node:child_process');
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));
 /* Edge first (every Windows 10/11 has it), then Chrome; MEGULIT_CARDINAL_BROWSER overrides */
 function findBrowser(env=process.env){const list=[env.MEGULIT_CARDINAL_BROWSER];
@@ -72,20 +72,19 @@ class Page{
 }
 /* -> {page, close()} */
 async function launch({executable=findBrowser(),viewport={width:1920,height:1080},userDataDir,timeouts={}}={},dependencies={}){if(!executable)throw Error('CARDINAL_NO_BROWSER');
- const io={fs,spawn,spawnSync,signalProcess:process.kill,fetch:globalThis.fetch,sleep,...dependencies},limits={startup:30000,target:5000,connect:10000,command:15000,init:30000,close:2000,exit:2000,cleanupAttempts:20,...timeouts};
+ const io={fs,spawn,signalProcess:process.kill,fetch:globalThis.fetch,sleep,...dependencies},limits={startup:30000,target:5000,connect:10000,command:15000,init:30000,close:2000,exit:2000,cleanupAttempts:20,...timeouts};
  const owned=!userDataDir,dir=userDataDir||io.fs.mkdtempSync(path.join(os.tmpdir(),'megulit-cardinal-edge-'));const ownedPath=owned?path.resolve(dir):null;
  const args=['--headless=new','--remote-debugging-port=0','--user-data-dir='+dir,'--no-first-run','--no-default-browser-check','--disable-extensions','--disable-gpu','--mute-audio','--disable-sync','--disable-background-networking','--disable-component-update','--disable-default-apps','--disable-features=Translate,msEdgeSidebarV2,msImplicitSignin,EdgeCollections','--hide-scrollbars','--window-size='+viewport.width+','+viewport.height,'about:blank'];
  let child=null,conn=null,port=0,browserPath='',ended=false,spawnError=null,disposal=null;let finishExit;const exited=new Promise(resolve=>finishExit=resolve);
  const connect=url=>new Conn(url,{WebSocketCtor:io.WebSocket||globalThis.WebSocket,connectMs:limits.connect,commandMs:limits.command});
  const noteExit=()=>{ended=true;finishExit();};
  const hasExited=()=>ended||child&&(child.exitCode!=null||child.signalCode!=null);
+ /* child.kill is TerminateProcess on Windows, issued from this process; Edge's renderer, GPU and utility processes end with the
+    browser. The former taskkill /T /F, run synchronously, hit its time limit on CI while Edge was still shutting down: it blocked
+    the event loop for that whole time and ended nothing. */
  const kill=()=>{
   if(!child||hasExited()||!child.pid)return 'already exited';
-  try{
-   if(process.platform!=='win32')return child.kill('SIGKILL')?'SIGKILL sent':'SIGKILL failed';
-   const result=io.spawnSync('taskkill',['/T','/F','/PID',String(child.pid)],{windowsHide:true,stdio:'ignore',timeout:limits.exit});
-   return 'taskkill '+(result.error?.code||result.signal||'status '+result.status);
-  }catch(error){return error.code||error.message;}
+  try{return child.kill('SIGKILL')?'SIGKILL sent':'SIGKILL failed';}catch(error){return error.code||error.message;}
  };
  const waitExit=async()=>{
   if(hasExited())return true;

@@ -53,7 +53,6 @@ function environment(stage,{exitDelay=0,neverExit=false,cleanupFails=false}={}){
  const io={WebSocket:BrowserSocket,signalProcess:()=>true,
   fs:{mkdtempSync(){state.made++;return profile;},readFileSync(){return stage==='start-fail'?'':'1234\n/devtools/browser/one';},rmSync(dir){state.removed.push(dir);assert.equal(path.resolve(dir),profile);if(cleanupFails)throw Error('profile locked');}},
   spawn(_exe,args,options){state.spawned++;assert.ok(args.includes('--headless=new'));assert.equal(options.windowsHide,true);if(stage==='spawn-throw')throw Error('spawn rejected');return child;},
-  spawnSync(_cmd,args,options){assert.ok(args.includes(String(child.pid)));assert.equal(options.windowsHide,true);terminate();return {status:0};},
   fetch:async()=>stage==='target-hang'?new Promise(()=>{}):{json:async()=>[{type:'page',webSocketDebuggerUrl:'ws://unit/page/one'}]},
   sleep:()=>new Promise(r=>setTimeout(r,1))};
  return {io,state,child,options:{executable:'virtual-edge.exe',timeouts:{startup:15,target:15,connect:15,command:15,init:25,close:15,exit:60,cleanupAttempts:2}}};
@@ -132,7 +131,7 @@ test('a missing PID after Browser.close is confirmed even while child notificati
   probes.push([pid,signal]);
   throw Object.assign(Error('process not found'),{code:'ESRCH'});
  };
- env.io.spawnSync=()=>{env.state.killed++;return {status:128};};
+ env.child.kill=()=>{env.state.killed++;return false;};
  const browser=await launch(env.options,env.io);
  await browser.close();
  assert.deepEqual(probes,[[browser.pid,0]]);
@@ -143,8 +142,21 @@ test('a missing PID after Browser.close is confirmed even while child notificati
 test('an inconclusive PID probe and failed termination preserve the owned profile',async()=>{
  const env=environment('ack-only',{neverExit:true});
  env.io.signalProcess=()=>{throw Object.assign(Error('permission denied'),{code:'EPERM'});};
- env.io.spawnSync=()=>({status:128});
+ env.child.kill=()=>false;
  const browser=await launch(env.options,env.io);
  await assert.rejects(browser.close(),error=>error.cleanupFailure?.processClosed===false);
  assert.deepEqual(env.state.removed,[]);
+});
+
+test('a browser that ignores Browser.close is ended by its own process handle, not a taskkill that can time out',async()=>{
+ const env=environment('ack-only');
+ let taskkills=0;
+ // The CI runner case: Edge was still shutting down and taskkill /T ran out of time without ending it.
+ env.io.spawnSync=()=>{taskkills++;return {error:{code:'ETIMEDOUT'}};};
+ const browser=await launch(env.options,env.io);
+ await browser.close();
+ assert.equal(taskkills,0);
+ assert.equal(env.state.killed,1);
+ assert.equal(env.state.closed,true);
+ assert.equal(env.state.removed.length,1);
 });
