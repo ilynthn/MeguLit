@@ -562,7 +562,7 @@ static Rect SurfaceBounds(Rect reader,Rect game,System.Drawing.Rectangle scan){r
         else if(type=="dialogSceneLine"){lock(Scene){Scene.Line();Recovering=false;if(Schedule!=null)Schedule.Search(false);}GameUi.Clear();}
         else if(type=="dialogVisibility"){DialogVisible=Bool(d,"visible");}
         else if(type=="visualActivity"){
-            bool paused=Bool(d,"paused");if(Schedule!=null)Schedule.Activity(paused,Bool(d,"skip"),Bool(d,"hiddenBox"));
+            bool paused=Bool(d,"paused");if(Schedule!=null)Schedule.Activity(paused,Bool(d,"skip"),Bool(d,"hiddenBox"),Bool(d,"pictureScene"));
             if(paused){if(HookVerifier!=null)HookVerifier.Cancel();if(PageLocate!=null)PageLocate.Scan(Target,false,null,null,false);}
         }
         else if(type=="visualPage"){if(Schedule!=null){if(Bool(d,"settled")){Recovering=false;Schedule.Search(false);if(PageLocate!=null)PageLocate.ClearScannedText();}Schedule.Next();}}
@@ -592,7 +592,7 @@ static Rect SurfaceBounds(Rect reader,Rect game,System.Drawing.Rectangle scan){r
         else if(type=="menuLocate"){if(PageLocate!=null)PageLocate.RequestMenu(Target,Str(d,"slot"),Str(d,"text"),Str(d,"column"));}
         else if(type=="pageLocate"){if(PageLocate!=null&&Target!=IntPtr.Zero)PageLocate.Request(Target,Str(d,"text"),Bool(d,"art"));}
         /* 2026-11-12 art scan (OCR read path): MeguLit asks for it while no hook line is current; PageLocator reads the picture and emits artText */
-        else if(type=="artScan"){if(PageLocate!=null)PageLocate.Scan(Target,Bool(d,"on")&&Target!=IntPtr.Zero,Str(d,"dialog"),Str(d,"speaker"),Bool(d,"band"),Bool(d,"foreign"),Bool(d,"slow"));}
+        else if(type=="artScan"){if(PageLocate!=null)PageLocate.Scan(Target,Bool(d,"on")&&Target!=IntPtr.Zero,Str(d,"dialog"),Str(d,"speaker"),Bool(d,"band"),Bool(d,"foreign"),Bool(d,"slow"),d.ContainsKey("artPages")?d["artPages"] as System.Collections.IList:null,Bool(d,"namedOnly"));}
         else if(type=="maskAssist"){if(TextMask!=null)TextMask.Assist(Str(d,"source"));}
         else if(type=="hookVerifyCancel"){if(HookVerifier!=null)HookVerifier.Cancel();}
         else if(type=="gameAudio"){AudioWanted=Bool(d,"enabled");uint pid=0;if(AudioWanted&&Target!=IntPtr.Zero)GetWindowThreadProcessId(Target,out pid);if(AudioWanted&&pid!=0)Audio.Start(pid);else if(!AudioWanted)Audio.Stop();}
@@ -956,7 +956,7 @@ static Rect SurfaceBounds(Rect reader,Rect game,System.Drawing.Rectangle scan){r
         uint fgPid=0,gamePid=0;GetWindowThreadProcessId(GetForegroundWindow(),out fgPid);GetWindowThreadProcessId(Target,out gamePid);bool gameOwned=Layer.Front==ReaderLayerPolicy.Game;
         bool contextActive=gameOwned||Layer.Front==ReaderLayerPolicy.OwnLayer;
         if(gameOwned&&Layer.Float)RestoreFullscreenLayer(false);
-        bool visible=ReadingVisible(Layer.Context,IsIconic(Target),IsIconic(Overlay),CoverEnabled,DialogVisible,MenuOpen);
+        bool visible=ReadingVisible(Layer.Context,IsIconic(Target),IsIconic(Overlay),CoverEnabled,DialogVisible||(PageLocate!=null&&PageLocate.PictureVisible),MenuOpen);
         if(!contextActive)MenuFocusPending=false;
         if(!visible){if(IsShown){HideReason("menu="+MenuOpen+"/"+MenuRegionReady+" cover="+CoverEnabled+" dialog="+DialogVisible+" iconic="+IsIconic(Target)+" fg="+(fg==gameRoot?"game":fg==overlayRoot?"overlay":"other"));ShowWindow(Overlay,0);}IsShown=false;if(TextMask!=null)TextMask.Hide();
             // Hidden only because no dialogue was detected: keep looking for the wait marker, so its return brings the layer back.

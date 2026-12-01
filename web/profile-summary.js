@@ -8,6 +8,7 @@ const layerNames = {
 };
 
 const settingNames = {
+ 'source.ocrDialogue':'将 OCR 识别的文字用作台词',
  'source.scriptSemantics':'剧本语义判断',
  'source.uiTextRoute':'只读界面文本来源',
  'source.inlineColors':'同步正文中的局部字色',
@@ -47,6 +48,8 @@ const settingNames = {
  'choice.pageFrames':'选项页面边框图匹配规则',
  'choice.selectRecords':'识别引擎选项记录',
  'hide.textEffectsRead':'文字特效默认使用阅读模式',
+ 'hide.legacyUnityDialogue':'隐藏旧版 Unity 对话框正文',
+ 'hide.textTarget':'隐藏原文所用的文本通道',
  'hide.preflight':'隐藏前先显示并检查原文',
  'hide.drawsHidden':'游戏自行隐藏当前行',
  'hide.engineTrial.enabled':'试用引擎原文隐藏',
@@ -69,6 +72,8 @@ const settingNames = {
  'calibrate.textBox':'校准文本框（像素）',
  'calibrate.hideMethod':'校准隐藏方式',
  'draw.roles':'上报引擎绘制文字的角色',
+ 'draw.artRows':'图片文字、读音与翻译',
+ 'draw.artPages':'有预置文字与位置的图片',
  'draw.advhdInput':'采集 AdvHD 原始文字',
  'draw.cmvsInput':'采集 CMVS 原始文字',
  'draw.fvpInput':'采集 FVP 原始文字',
@@ -110,6 +115,7 @@ const settingNames = {
 };
 
 const enums = {
+ 'hide.textTarget':{unityTmp:'Unity TextMeshPro 正文通道'},
  'source.uiTextRoute':{naninovel:'Naninovel 引擎'},
  'placement.firstLineAnchor':{glyph:'字形位置',box:'文本框',page:'页面'},
  'hide.nameChannel':{stream:'单独的文本流',script:'剧本指令',font:'名牌用自己的字体单独绘制',inline:'写在台词行首'},
