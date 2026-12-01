@@ -27,8 +27,7 @@ test('制服カノジョ3: a two-row line reaches the reader whole, both rows',(
  assert.equal(profile().source.scriptWholeBox,true,'the Utage engine layer');});
 
 test('制服カノジョ3: with the name box in the same batch, the name goes and both rows stay',()=>{
- assert.deepEqual(shown([KOGA+'
-古賀']),[KOGA]);});
+ assert.deepEqual(shown([KOGA+'\n古賀']),[KOGA]);});
 
 test('other engines keep the kernel default (a new paragraph at an indented row)',()=>{
  assert.equal(P.profileFor({}).source.scriptWholeBox,false);
