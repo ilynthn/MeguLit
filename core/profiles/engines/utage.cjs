@@ -7,4 +7,4 @@ function matches(exe) {
   return fs.existsSync(path.join(dir, name + '_Data', 'Managed', 'Utage.dll'));
 }
 
-module.exports = {engine:'utage', parent:'unity', matches, settings:{draw:{roles:true},source:{scriptSemantics:true,speakerColors:true}}};
+module.exports = {engine:'utage', parent:'unity', matches, settings:{draw:{roles:true},source:{scriptSemantics:true,speakerColors:true,scriptNameLines:true}}};
