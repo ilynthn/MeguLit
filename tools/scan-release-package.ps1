@@ -27,6 +27,12 @@ try {
     if (-not $entries.Count) { throw 'No scan targets in ZIP' }
     $started = Get-Date
     $failed = 0
+    # The archive scan also covers other scripts and preserves their original ZIP names.
+    & $scanner.FullName -Scan -ScanType 3 -File $archive.FullName -DisableRemediation
+    if ($LASTEXITCODE -ne 0) {
+        Write-Warning "Archive scan exit code $LASTEXITCODE"
+        $failed++
+    }
     $index = 0
     foreach ($entry in $entries) {
         $index++
