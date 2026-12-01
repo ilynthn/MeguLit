@@ -1842,7 +1842,9 @@ static string ProfileNameBrackets="";static System.IO.MemoryMappedFiles.MemoryMa
 static void SetNameBrackets(string pair){pair=pair!=null&&pair.Length==2?pair:"";bool changed=pair!=ProfileNameBrackets;ProfileNameBrackets=pair;if(changed)Diagnostic("profile nameBrackets "+(pair==""?"off":pair));SyncNameSpan();}
 static void SyncNameSpan(){if(Pid==0)return;try{if(NameSpanMap==null){/* also without brackets: a bridge started again clears what an earlier one declared to a DLL that keeps its view */NameSpanMap=System.IO.MemoryMappedFiles.MemoryMappedFile.CreateOrOpen("Local\\MeguLitNameSpan-"+Pid,12);}
  using(var v=NameSpanMap.CreateViewAccessor(0,12)){v.Write(8,ProfileNameBrackets==""?'\0':ProfileNameBrackets[0]);v.Write(10,ProfileNameBrackets==""?'\0':ProfileNameBrackets[1]);v.Write(4,1u);v.Write(0,0x424E474Du);}}catch(Exception e){Diagnostic("name span map "+e.Message);}}
+ static bool GpuDrawProbe=true;
  static void ApplyProfile(Dictionary<string,object> d){object av;
+  GpuDrawProbe=!(d!=null&&d.TryGetValue("gpuDrawProbe",out av)&&false.Equals(av));
   bool rendererOnly=d!=null&&d.TryGetValue("textTarget",out av)&&Convert.ToString(av)=="unityTmp";
   if(rendererOnly!=SeparateTmpTarget){
    lock(Gate){SeparateTmpTarget=rendererOnly;MarkAllEmbedDirty();}
@@ -2166,7 +2168,7 @@ static void AfterLineText(string s){if(!s.StartsWith("afterline text ",StringCom
   try{
    string folder=AppDomain.CurrentDomain.BaseDirectory;/* the ISLAND runtime and its hook hide the text inside the engine for the reading overlay; with the capture compositor (dot mode from spawn) ISLAND is treated as any CatSystem2 game, so the glyph dots hide the text and MeguLit can find and redraw the lines */KnownIsland=IsSupportedIsland(args)&&GlyphMode!="dot";string root=ChooseRuntime(Path.GetFullPath(Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"..","runtime")),args.Length==4&&String.Equals(args[2],"euphoriaHD",StringComparison.OrdinalIgnoreCase),KnownIsland,IsSupportedSteinsGate(args),IsSiglusProcess(args));if(File.Exists(Path.Combine(root,"MeguLitHost64.dll")))Host="MeguLitHost64.dll";OfficialRuntime=String.Equals(Path.GetFileName(root),"hook-readonly",StringComparison.OrdinalIgnoreCase);module=Probe(root);
    if(args.Length==1&&args[0]=="--probe"){Emit(new{type="probe",available=true,exports=Exports.Length});return 0;}
-   if(args.Length!=4&&!(args.Length==5&&(args[4]=="--read-only"||args[4]=="--official-embed")))throw new Exception("Expected explicitly bound game PID, window, process name and start time");ReplacementEnabled=InitialReplacement(args);Pid=UInt32.Parse(args[0]);SyncNameSpan();HookTarget.Validate(Pid,args[1],args[2],args[3]);GameWindow=new IntPtr(Int64.Parse(args[1]));ProcessStarted=args[3];BoundProcess=args[2];if(KnownIsland)Emit(new{type="hookEngineFeature",framework="cs2"});WaitHook=new WaitRenderHook(Pid,args[1],BoundProcess,ProcessStarted,Emit);
+   if(args.Length!=4&&!(args.Length==5&&(args[4]=="--read-only"||args[4]=="--official-embed")))throw new Exception("Expected explicitly bound game PID, window, process name and start time");ReplacementEnabled=InitialReplacement(args);Pid=UInt32.Parse(args[0]);SyncNameSpan();HookTarget.Validate(Pid,args[1],args[2],args[3]);GameWindow=new IntPtr(Int64.Parse(args[1]));ProcessStarted=args[3];BoundProcess=args[2];if(KnownIsland)Emit(new{type="hookEngineFeature",framework="cs2"});if(GpuDrawProbe)WaitHook=new WaitRenderHook(Pid,args[1],BoundProcess,ProcessStarted,Emit);
    try{var saved=Json.Deserialize<Dictionary<string,object>>(File.ReadAllText(Under("cache","hook-session.json")));if(Convert.ToUInt32(saved["pid"])==Pid&&Convert.ToString(saved["started"])==ProcessStarted)Resume=saved;}catch{}
     /* E520 (user: a game that embedded before must replace its very first line after a restart): the memory is loaded in read-only starts too (the reader starts read-only while it decides whether to pre-check the screen) and announced, so the reader skips its warm-up and switches replacement on before the first line */if(Resume==null)try{string mf=MemoryFile();if(mf!=""&&File.Exists(mf)){Resume=Json.Deserialize<Dictionary<string,object>>(File.ReadAllText(mf));FromMemory=true;RememberedCode=Convert.ToString(Resume["code"])??"";Diagnostic("stream memory loaded "+Convert.ToString(Resume["name"])+" "+Convert.ToString(Resume["code"]));Emit(new{type="hookMemory",name=Convert.ToString(Resume["name"]),code=Convert.ToString(Resume["code"])});}}catch{Resume=null;FromMemory=false;}if(Resume==null&&!FromMemory)CrossMemory=OtherBuildMemory();
    if(KnownIsland&&Resume!=null&&(Convert.ToString(Resume["name"])!="EmbedToMeCS2_DrawPreserve"||Convert.ToString(Resume["addr"])!="503af0"||Convert.ToString(Resume["ctx"])!="0"||Convert.ToString(Resume["ctx2"])!="1"))Resume=null;
@@ -2185,7 +2187,7 @@ static void AfterLineText(string s){if(!s.StartsWith("afterline text ",StringCom
    KrkrText(bit,loader,args);
    RenpyText(bit,loader,args);
    FontProbe(bit,loader,args);
-   GpuHide(bit,loader,args);
+   if(GpuDrawProbe)GpuHide(bit,loader,args);
    ScnCapture(bit,loader,args);
    RuntimeDump(bit,loader,args);
    new Thread(Input){IsBackground=true}.Start();DateTime until=DateTime.UtcNow.AddSeconds(15);while(!Quit){if(!Connected&&DateTime.UtcNow>until)throw new Exception("LunaHook 未连接当前游戏");if(WaitHook!=null)WaitHook.Tick();Heartbeat();SyncEmbedGeneration();Thread.Sleep(40);}return 0;

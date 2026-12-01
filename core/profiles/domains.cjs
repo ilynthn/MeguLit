@@ -8,6 +8,7 @@
    Kinds: enum (the listed values), bool, number [min,max] (nullable when listed), rect {x,y,w,h[,client]}, regexList (RegExp
    sources with flags 'u': no backreferences, no nested quantifiers, bounded size). */
 const DOMAINS={
+ 'diagnostics.gpuDrawProbe':{enum:[true]}, // Only the local session may disable the draw probe.
  'page.probeDialogRecovery':{bool:true},
  'source.ocrDialogue':{bool:true},
  'source.inlineColors':{bool:true},

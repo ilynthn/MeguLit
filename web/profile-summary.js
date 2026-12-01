@@ -8,6 +8,7 @@ const layerNames = {
 };
 
 const settingNames = {
+ 'diagnostics.gpuDrawProbe':'GPU 绘制探针',
  'source.ocrDialogue':'将 OCR 识别的文字用作台词',
  'source.scriptSemantics':'剧本语义判断',
  'source.uiTextRoute':'只读界面文本来源',
