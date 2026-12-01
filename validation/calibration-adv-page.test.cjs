@@ -195,3 +195,17 @@ test('engine name items retain Japanese and lookup rows but never translate; old
  let finish,calls=0;const events=[],rows=[{text:'女性',x:10,y:20,w:80,h:24}],r={emit:(type,m)=>events.push(m),targetLanguage:()=> 'zh',localTranslation:()=>'',embedCached:()=>'',zeroLatencyEnabled:()=>false,baseOptions:()=>({}),chainTranslate:()=>++calls===1?new Promise(resolve=>{finish=resolve;}):Promise.resolve({text:'名字不应翻译'})};
  const old=Reader.prototype.artText.call(r,{id:'ui:N',visible:true,source:'engine',role:'system',text:'中性テスト'});assert.equal(typeof finish,'function');await Reader.prototype.artText.call(r,{id:'ui:N',visible:true,source:'engine',role:'name',text:'女性',rows});finish({text:'迟到的旧翻译'});await old;const last=events.at(-1);assert.equal(calls,1);assert.equal(last.role,'name');assert.equal(last.text,'女性');assert.equal(last.rows,rows);assert.equal(last.translation,'');assert.deepEqual(last.rowTranslations,[]);assert.ok(!events.some(e=>e.translation==='迟到的旧翻译'));
 });
+
+test('manual current-line capture bypasses the automatic cooldown and logs the actual frame',t=>{
+ const {style,child}=calibration(t),diagnostics=[];
+ style.trace=m=>diagnostics.push(m);
+ style.automatic=false;style.lastAt=Date.now();
+ style.begin('position');style.waitNext=false;
+ style.observe('「はい！ お二人とも、ありがとうございます」',false,'unity',{hookScriptColor:'#e8501e'});
+ t.mock.timers.tick(0);
+ assert.ok(style.pending?.sent,'manual capture is sent immediately');
+ assert.equal(style.pending.request.inkColor,'#e8501e');
+ const id=style.pending.id;
+ child.stdout.write(JSON.stringify({id,result:{valid:false,width:1920,height:1080,ocrRows:['color ありがとう']}})+'\n');
+ assert.match(diagnostics[0],/1920x1080.*color ありがとう/);
+});

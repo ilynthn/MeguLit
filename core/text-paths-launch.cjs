@@ -22,8 +22,10 @@ async function prepare({root,exe,profile={},title='',enabled=false,ownerTestGran
  if(ownerTestGrant){const canary=new Canary(root,exe);canary.settle();if(canary.allowed('artemis')){
   const a=await require('./artemis-session.cjs').prepare({root,exe,ownerTestGrant,shadowRoot,steamAppId:require('./steam-owned.cjs').launchAppid(exe,profile)||null,canary,trace});if(a)return a;
  }}
- const O=require('./owner-tests.cjs'),privateSource=U.unityGame(exe)==='il2cpp'&&O.allowed(ownerTestGrant,{exe,engine:'unity',capability:'diagnostic-input'}),privateRgss=require('./profiles/index.cjs').engineId(profile.engine)==='rgss'&&O.allowed(ownerTestGrant,{exe,engine:'rgss',capability:'roles'});
- if(!enabled&&!privateSource&&!privateRgss)return null;
+ const O=require('./owner-tests.cjs'),Profiles=require('./profiles/index.cjs'),unity=U.unityGame(exe),pack=unityPack(root);
+ const legacyDialogue=!!pack&&unity==='mono'&&U.legacyDialogue(exe)&&Profiles.get(Profiles.profileFor({engine:'unity',exe,title,folder:path.dirname(exe)}),'hide.legacyUnityDialogue',false)===true;
+ const privateSource=unity==='il2cpp'&&O.allowed(ownerTestGrant,{exe,engine:'unity',capability:'diagnostic-input'}),privateRgss=Profiles.engineId(profile.engine)==='rgss'&&O.allowed(ownerTestGrant,{exe,engine:'rgss',capability:'roles'});
+ if(!enabled&&!privateSource&&!privateRgss&&!legacyDialogue)return null;
  const canary=new Canary(root,exe);const off=canary.settle();if(Object.keys(off||{}).length)trace('text-paths-canary',{off:Object.keys(off)});
  const steam=require('./steam-owned.cjs').launchAppid(exe,profile)||null; /* E-SteamOwned */
  const steamEnv=steam?{SteamAppId:steam,SteamGameId:steam,SteamOverlayGameId:steam}:{};
@@ -43,17 +45,19 @@ async function prepare({root,exe,profile={},title='',enabled=false,ownerTestGran
   return {path:'web',exe,args,env:steamEnv,cwd:path.dirname(exe),session,
    connect:()=>session.attach().then(ok=>{trace('text-paths-web',{attached:ok,port,...session.discovery});return ok;})};
  }
- const pack=unityPack(root);
- const kind=pack&&U.unityGame(exe),il2cppReady=kind==='il2cpp'&&require('node:fs').existsSync(path.join(pack,'MeguLitUnityText.IL2CPP.dll'));
+ const kind=pack&&unity,il2cppReady=kind==='il2cpp'&&require('node:fs').existsSync(path.join(pack,'MeguLitUnityText.IL2CPP.dll'));
+ /* BepInEx crashes Unity 5.2; there the hook DLL starts the plugin from the 07th TextController (legacy dialogue only) */
+ const loader=kind==='mono'&&!U.monoLoaderCompatible(exe)?'hook':'doorstop';
+ if(loader==='hook'&&!legacyDialogue){trace('text-paths-unity-skipped',{error:'UNITY_MONO_LOADER_INCOMPATIBLE'});return null;}
  if(kind==='il2cpp'&&!privateSource){trace('text-paths-unity-skipped',{error:'UNITY_IL2CPP_PRIVATE_GRANT_REQUIRED'});return null;}
  if(pack&&(kind==='mono'||il2cppReady)&&!U.modded(exe)&&canary.allowed('unity')){
-  const session=new U.UnityTextPath({canary,sourceOnly:kind==='il2cpp'});const port=await session.listen();
+  const session=new U.UnityTextPath({canary,sourceOnly:kind==='il2cpp'});session.legacyDialogue=legacyDialogue;const port=await session.listen();
   if(require('./library-mode.cjs').libraryOnly(root)){await session.stop();return null;}
-  let sh;try{sh=U.makeShadow({exe,shadowRoot:shadowRoot||path.join(root,'data','unity-shadow'),pack,port,sourceScope:session.il2cpp?.scope,steamAppId:steam});}catch(e){session.stop();trace('text-paths-unity-skipped',{error:e.message});return null;}
+  let sh;try{sh=U.makeShadow({exe,shadowRoot:shadowRoot||path.join(root,'data','unity-shadow'),pack,port,sourceScope:session.il2cpp?.scope,steamAppId:steam,legacy:legacyDialogue,loader});}catch(e){session.stop();trace('text-paths-unity-skipped',{error:e.message});return null;}
   if(ownerTestGrant&&!await require('./owner-tests.cjs').registerLaunch(ownerTestGrant,{exe:sh.exe,engine:'unity'})){await session.stop();trace('owner-test-shadow-refused');return null;}
   trace('text-paths-unity',{shadow:sh.shadow,links:sh.links,copies:sh.copies,junctions:sh.junctions});
   if(session.il2cpp){const unsub=O.onRevoke(ownerTestGrant,()=>{session.stop().catch(()=>{});});session.sourceCleanup=()=>{unsub();O.revoke(ownerTestGrant);};}
-  return {path:'unity',kind,ownerTestGrant,exe:sh.exe,args:[],env:steamEnv,cwd:sh.shadow,session,
+  return {path:'unity',kind,ownerTestGrant,exe:sh.exe,args:[],env:sh.textDir?{...steamEnv,MEGULIT_UNITY_TEXT_DIR:sh.textDir}:steamEnv,cwd:sh.shadow,session,
    observeProcess:kind==='il2cpp'?p=>{const bound=O.bind(ownerTestGrant,{pid:p.pid,birth:p.started});if(bound&&!session.armed){canary.arm('unity');session.armed=true;}return bound;}:null,connect:async()=>true};
  }
  return null;
@@ -116,6 +120,7 @@ function attach(prepared,hook){if(!prepared?.session||!hook)return;const s=prepa
   return current()&&Number.isSafeInteger(hook.state?.hookSequence)&&hook.state.hookSequence>before&&hook.state.hookSourceOrigin==='unity-kemco'&&hook.state.hookSource===m.text;
  };
  }
+ if(prepared.path==='unity')s.onPosition=m=>{if(hook.textPath===s)hook.emit(m);};
  s.onChars=line=>{if(prepared.path!=='rgss'||hook.textPath===s)hook.charRects(line);};s.onStatus=st=>hook.trace?.('text path '+prepared.path+': '+st);/* engine-draw: a sentence the engine wants to draw itself asks the reader for its ruby and translation */s.onAsk=a=>{try{hook.emit?.({type:'hookDrawEmbed',...a});}catch{}};hook.attachTextPath?.(s);}
 
 /* ③ dot font at the source (native/fontdot, docs/text-architecture.md): when ① starts the game through MeguLitLaunch

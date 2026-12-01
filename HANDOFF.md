@@ -45,9 +45,49 @@
 
 | 谁 | 做什么 | issue | 分支 | 开始 | 状态 |
 |---|---|---|---|---|---|
+| Codex | 适配组件包本地验签、启动快照与回滚 | — | t3/adapt-component-hot-update | 12-01 | #1629 等 CI 和评审 |
+| Codex | 官网首页与子页空闲 CPU、动效及资源按需加载 | — | t3/website-performance-optimization | 12-01 | #1627 等 CI 和评审 |
+| Codex | 完整更新并发、占用文件和失败提示 | — | fix/update-held-files | 12-01 | 在做 |
+| Codex | 正式包 Defender 静态扫描及 CI 检查 | — | ci/defender-package-check | 12-01 | 在做 |
+| Codex | fontdot read/scan lock contention replay | - | fix/fontdot-read-lock-replay | 12-01 | CI diagnosis |
+| Codex | fontprobe Direct2D DrawText self-test | - | fix/fontprobe-drawtext-replay | 12-01 | CI diagnosis |
+| Codex | SiglusEngine 剧本指令、角色与选项同步 | — | feat/siglus-script-semantics | 12-01 | 等审 #1605 |
+| Codex | TyranoScript 日文剧本与翻译轨的指令语义 | — | feat/tyrano-script-semantics | 12-01 | 等审 #1612 |
+| Codex | advhd 剧本指令语义与已有读取路径回放 | — | feat/advhd-script-semantics | 12-01 | 等审 #1616 |
+| Codex | fvp 剧本指令语义与已有读取路径回放 | — | feat/fvp-script-semantics | 12-01 | 等审 #1617 |
+| Codex | nexas 剧本指令语义与已有读取路径回放 | — | feat/nexas-script-semantics | 12-01 | 等审 #1615 |
+| Codex | malie 剧本指令语义与已有读取路径回放 | #1620 | feat/malie-script-semantics | 12-01 | 等审，日文体验版 EXEC 回放通过 |
+| Codex | shiinario 剧本指令语义与已有读取路径回放 | — | feat/shiinario-script-semantics | 12-01 | 等审 #1619 |
+| Codex | RenPy 日文剧本与翻译轨的指令语义 | — | feat/renpy-script-semantics | 12-01 | 等审 #1613 |
+| Codex | BGI 剧本指令语义与原有读取路径回放 | — | feat/bgi-script-semantics | 12-01 | 等审 #1606 |
+| Codex | QLIE 剧本指令语义与原有读取路径回放 | — | feat/qlie-script-semantics | 12-01 | 等审 #1607 |
+| Codex | Majiro 剧本指令语义与原有读取路径回放 | — | feat/majiro-script-semantics | 12-01 | 等审 #1608 |
+| Codex | Softpal 剧本指令语义与原有读取路径回放 | — | feat/softpal-script-semantics | 12-01 | 等审 #1610 |
+| Codex | 星空鉄道とシロの旅（星空列车与白的旅行）简体中文版静态适配 | #1200 | adapt/hoshizora-shiro | 12-01 | 宴 IL2CPP，待实机 |
+| Codex | Artemis AST 剧本语义与选项组 | — | feat/artemis-script-semantics | 12-01 | 待评审 #1587 |
+| Codex | YU-RIS 按 YSCM 指令识别正文与选项组 | — | feat/yuris-script-semantics | 12-01 | 待评审 #1591 |
+| Codex | CatSystem2 正文、选项组与双语剧本同步 | — | feat/catsystem2-script-semantics | 12-01 | 待评审 #1595 |
+| Codex | NScripter 剧本正文、选项组与注音 | — | feat/nscripter-script-semantics | 12-01 | 待评审 #1596 |
+| Codex | RealLive 按剧本指令同步正文、样式与选择组 | — | feat/reallive-script-semantics | 12-01 | 待评审 #1598 |
+| Codex | CMVS 真实消息调用接入统一剧本行模型 | — | feat/cmvs-semantics-yuris | 12-01 | 待评审 #1603 |
+| Codex | 修复自动取帧取消与持续退避，核对手动校准 | — | fix/reader-capture-retry | 11-30 | 在做 |
+| Codex | Unity TMP 正文位置与当前句彩字校准 | — | fix/tmp-current-calibration | 11-30 | 回放 |
+| Codex | 前台事件与 tick 恢复守卫回放 | #1580 | test/foreground-restore-guards | 12-01 | 等 CI |
+| Codex | 图鉴 TMP 行坐标和滚动视口 | — | feat/naninovel-menu-geometry | 12-01 | 在做 |
+| Codex | Rust 宴剧本语义与阅读层行同步 | — | t3/utage-script-semantics | 11-30 | 在做 |
+| Codex | 07th 与 Naninovel 在当前正文组件切换游戏与阅读层显示通道 | — | t3/07th-naninovel-display-channels | 12-01 | 待评审，依赖 #1525 |
+| Codex | 07th 剧本行分类与同步 | — | t3/07th-script-semantics | 11-30 | 在做 |
+| Codex | Naninovel 剧本命令及选项同步 | — | t3/naninovel-script-semantics | 11-30 | 在做 |
+| Codex | KiriKiri 剧本行语义与运行时同步 | — | feat/kirikiri-script-semantics | 12-01 | 在做 |
+| Codex | 制服カノジョ３（制服女友3）姓名页离开后恢复正文 | — | adapt/seifuku3-1367639-reader | 12-01 | 等评审 #1564 |
+| Codex | 游戏过场、指针与输入法同时卡顿的性能对照诊断 | — | t3/gpu-dwm-perf-diagnostics | 12-01 | #1589 已完成标题菜单六组实测与 OP 对照，修复 GPU 探针读取写合并缓冲区的阻塞，待审 |
+| Codex | 选项静止期间停止重复 OCR 定位 | — | fix/choices-on-change | 11-30 | 回放 |
+| Codex | Naninovel 选项按按钮字形定位注音和翻译 | — | t3/naninovel-choice-positioning | 11-30 | 等评审 |
 | Codex | 无边框全屏切回游戏恢复阅读层 | — | fix/borderless-reader-return | 11-30 | 前台事件回放 |
+| Codex | Unity SerializedFile 托管引用的类型树与对象数据 | — | t3/unity-managed-reference-types | 11-30 | PR #1582 |
 | Codex | Naninovel 选项按钮的注音、翻译与清除 | — | t3/naninovel-choice-hooks | 11-30 | 等 CI |
 | Codex | 修复 Anki 复习与积压译文浏览器测试启动时序 | — | fix/anki-backlog-browser-readiness | 11-30 | 完成（PR #1563） |
+| Codex | Naninovel 图鉴字段与可滚动段落接入阅读层，跟随全屏菜单显隐 | — | t3/naninovel-catalog-ui | 11-30 | 等评审 |
 | Codex | 修复首页重载时日报缓存挤满界面状态请求 | — | t3/startup-reload-failure | 11-30 | 等 CI（PR #1553） |
 | Codex | Naninovel 正文局部字色同步到阅读层 | — | t3/naninovel-inline-text-colors | 11-30 | 等 CI |
 | Codex | 游戏钩子拒绝访问时记录 Win32 错误码、停止重连并提示权限处理 | — | t3/hook-permission-error | 11-30 | 等 CI 和实机复测（PR #1549） |
@@ -71,12 +111,15 @@
 | 魚魚棟 · Claude | 文库 webnovel 迁到 #1400 的 websites / bilingual 架构，删重复实现（跟进 #1410） | — | （未开） | 11-29 | 暂停：等 #1400 合并 |
 | 魚魚棟 · Claude | 语音「已就绪」却读不出声音（1.4.26 群反馈）：引擎启动卡在连 huggingface.co，改离线启动；已就绪按引擎实际响应；读取失败写明原因和下一步 | — | fix/aivis-ready-voices | 11-28 | 在做 |
 | 魚魚棟 · Claude | 注音字体默认 Noto Sans JP，随 MeguLit 自带、优先用自带文件；下拉框标「自带」；旧默认 Meiryo 的老用户迁移过去 | — | claude/bundled-noto-ruby | 11-28 | 在做 |
-| sugar787878 · Codex | 文库下载目录、中文书评、作品资料与阅读器改进 | — | fix/novel-detail-layout | 11-30 | 等 CI（PR #1567） |
 | 魚魚棟 · Claude | 点过按钮后按 Shift 等键冒出黄色焦点框：只在键盘导航时显示，焦点框统一重做 | — | fix/focus-ring | 11-27 | 在做 |
 | 魚魚棟 · Claude | 热键全部可自定义：Alt+M / Alt+T / Alt+H / Alt+L 可改组合键，也可绑鼠标侧键或中键加修饰键；冲突提示，Alt+T 菜单和设置里同一个「热键」面板，所有热键提示跟着设置变 | — | feat/custom-hotkeys | 11-27 | 在做 |
 | 魚魚棟 · Claude | YU-RIS 引擎层：正文 N 倍逐字重复去重、正文线程选择 | — | engine-yuris | 11-26 | 暂停（已提交） |
 | 魚魚棟 · Claude | 模拟器实验：Switch 模拟器（Eden/Ryubing）里读对话文本 + 换成等长空白隐藏原文、选项照常；样本 一部 Switch 乙游 + 海猫 Switch 版（DS 下… | — | exp/emulator-hook | 11-27 | 暂停：磁盘（E 盘剩余空间不足；adapt 下的 swit… |
 | 魚魚棟 · Claude | Alt+T 关于：MeguLit 介绍里加 QQ 交流群复制和二维码卡片 | — | feat/altt-qq-group | 11-29 | CI 只剩 main 已有的 kana-yoon-special 失败，等合并（PR #1438） |
+| sugar787878 · Codex | 文库下载目录、中文书评、作品资料与阅读器改进 | — | fix/novel-detail-layout | 11-30 | 等 CI（PR #1567） |
 | sugar787878 · Codex | 文库 Bangumi 连接与公开书目缓存 | — | fix/novel-bangumi-connectivity | 11-30 | 等 CI |
-| sugar787878 · Codex | PDF 漫画点读、四角校订与识别组件下载 | — | feat/novel-comic-reader-pr | 11-30 | 等 CI（PR #1538） |
+| Codex | 阅读统计分词测试解除真实时间预算 | — | fix/learning-insights-batch-clock | 12-01 | 等 CI（PR #1597） |
+| Codex | 游戏库刷新关闭时等待后台扫描、清理测试目录 | — | fix/library-refresh-shutdown | 12-01 | 等 CI（PR #1609） |
+| Codex | 无头 Edge 已退出却报告退出超时 | — | fix/cardinal-observe-process-exit | 12-01 | 等 CI（PR #1621） |
+| Codex | 手动入库游戏的引擎、Seed 与详情补全 | — | fix/manual-game-profile-details | 12-01 | 待审核（#1622） |
 

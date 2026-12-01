@@ -7,7 +7,7 @@ using System.Threading;
 // The bridge publishes the current page and activity. All helpers share the
 // same capture mutex and per-purpose cooldowns. No pixels leave the caller.
 internal sealed class CaptureSchedule : IDisposable {
- internal enum Use { Verify, Art, Scene, Dialog, Choices, Page, Marker, Mask, Style, Card, Sentence, Hash, Sample, Glyph, Cg, Debug, Glass, ScriptRow }
+ internal enum Use { Verify, Art, Scene, Dialog, Choices, Page, Marker, Mask, Style, Card, Sentence, Hash, Sample, Glyph, Cg, Debug, Glass, ScriptRow, MenuTitle, MenuDescription, MenuDetail, MenuParagraphs, NamedArt }
  internal sealed class FrameGroup {
   internal readonly int Epoch;
   internal int Remaining;
@@ -40,27 +40,45 @@ internal sealed class CaptureSchedule : IDisposable {
  public void Bind(){
   // The owner resets cooldowns for a new binding. Epoch zero means unbound.
   for(int i=0;i<32;i++){state.Write(Header+i*Slot,0);state.Write(Header+i*Slot+4,0);state.Write(Header+i*Slot+8,0L);}
-  state.Write(4,0);state.Write(8,false);state.Write(12,false);state.Write(16,0L);state.Write(0,Math.Abs(Epoch)+1);
+  state.Write(4,0);state.Write(8,false);state.Write(12,false);state.Write(16,0L);state.Write(24,false);state.Write(0,Math.Abs(Epoch)+1);
  }
  public void Next(){int epoch=Epoch;if(epoch>0)state.Write(0,epoch+1);}
- public void Activity(bool paused,bool skip=false,bool hiddenBox=false){state.Write(4,skip?2:paused?(hiddenBox?3:1):0);Next();}
+ public void Activity(bool paused,bool skip=false,bool hiddenBox=false,bool pictureScene=false){state.Write(4,skip?2:pictureScene?4:paused?(hiddenBox?3:1):0);Next();}
+ public bool ChoicesVisible{get{return state.ReadBoolean(24);}}
+ public void ChoicePanel(bool visible){state.Write(24,visible);}
  public void Recovery(bool allowed){state.Write(8,allowed);}
  public void CloseBinding(){state.Write(0,-Math.Abs(Epoch));}
  public int Epoch{get{return state.ReadInt32(0);}}
  public bool Paused{get{return state.ReadInt32(4)!=0;}}
  public void Search(bool active){state.Write(12,active);}
  bool Blocked(Use use,bool recovery){
+  // Dialogue evidence belongs to the preceding line. The choices locator
+  // still takes one frame for the group and user-initiated reads stay available.
+  if(ChoicesVisible&&(use==Use.Verify||use==Use.Scene||use==Use.Art||use==Use.Dialog||use==Use.Marker))return true;
   int mode=state.ReadInt32(4);
   if(mode==2)return true;
+  if(use==Use.NamedArt&&(mode==4||mode==3||mode==0))return false;
   if(mode==3&&(use==Use.Card||use==Use.Sentence))return false;
+  // A catalog field is visible while the dialogue box is closed.
+  if(mode==3&&(use==Use.MenuTitle||use==Use.MenuDescription||use==Use.MenuDetail||use==Use.MenuParagraphs))return state.ReadBoolean(12);
   return (mode!=0||state.ReadBoolean(12))&&!(recovery&&MayRecover);
  }
  public bool RecoveryDue{get{return !Blocked(Use.Scene,true)&&now()>=state.ReadInt64(16);}}
  public bool MayRecover{get{return state.ReadBoolean(8);}}
  // A previous page may still be capturing when the new page's worker arrives.
  readonly System.Collections.Generic.HashSet<Tuple<Use,int>> pending=new System.Collections.Generic.HashSet<Tuple<Use,int>>();
- public bool Run(Use use,Func<bool> capture,bool recovery=false,Func<bool> current=null,FrameGroup group=null) {
-  int epoch=Epoch;
+ public bool Run(Use use,Func<bool> capture,bool recovery=false,Func<bool> current=null,FrameGroup group=null,bool retryCurrent=false) {
+  int epoch=Epoch,delay;
+  do {
+   if(TryFrame(epoch,use,capture,recovery,current,group,out delay))return true;
+   if(!retryCurrent||delay<=0)return false;
+   // A newer page can use the worker immediately, even during the 30-second cooldown.
+   while(delay>0&&epoch==Epoch&&current()){int slice=Math.Min(delay,100);Thread.Sleep(slice);delay-=slice;}
+  }while(epoch==Epoch&&current());
+  return false;
+ }
+ bool TryFrame(int epoch,Use use,Func<bool> capture,bool recovery,Func<bool> current,FrameGroup group,out int retryAfter){
+  retryAfter=0;
   if(epoch<=0||Blocked(use,recovery))return false;
   var key=Tuple.Create(use,epoch);
   lock(pending)if(!pending.Add(key))return false;
@@ -72,19 +90,25 @@ internal sealed class CaptureSchedule : IDisposable {
     if(recovery){if(!MayRecover||at<state.ReadInt64(16))return false;}
     else if(group!=null){if(group.Epoch!=epoch||group.Remaining==0)return false;}
     else if(state.ReadInt32(slot)==epoch)return false;
-    if(state.ReadInt32(slot+4)>3||at<state.ReadInt64(slot+8))return false;
-    state.Write(slot,epoch);if(recovery)state.Write(16,at+2000);
-    if(group!=null)group.Remaining--;
-    bool ok=false;
+    long due=state.ReadInt64(slot+8);
+    if(at<due){retryAfter=(int)(due-at);return false;}
+    bool ok=false,cancelled=false;
     try{ok=capture();return ok;}
+    catch(OperationCanceledException){cancelled=true;retryAfter=250;return false;}
     finally{
-     if(Epoch==epoch){
-      int failures=ok?0:state.ReadInt32(slot+4)+1;state.Write(slot+4,failures);
+     if(!cancelled&&Epoch==epoch){
+      int failures=ok?0:Math.Min(3,state.ReadInt32(slot+4)+1);state.Write(slot+4,failures);
       if(failures>0){
        int delay=failures==1?2000:failures==2?5000:30000;
-       state.Write(slot+8,now()+delay);
-       if(log!=null)log(use+(failures>3?" stopped after repeated capture failures":" backoff "+delay+" ms"));
-      }else state.Write(slot+8,0L);
+       // A stable choice group owns a single localization attempt. A new group
+       // may wait for the cooldown. Cancelled turns still resume above.
+       retryAfter=use==Use.Choices?0:delay;state.Write(slot+8,now()+delay);
+       if(log!=null)log(use+" backoff "+delay+" ms");
+      }else{
+       state.Write(slot,epoch);state.Write(slot+8,0L);
+       if(recovery)state.Write(16,at+2000);
+       if(group!=null)group.Remaining--;
+      }
      }
     }
    }finally{turn.ReleaseMutex();}

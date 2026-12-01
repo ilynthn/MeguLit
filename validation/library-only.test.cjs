@@ -138,6 +138,7 @@ function launchHarness(mode,existing,{stopError=false}={}){
   '../core/directplay.cjs':{prepare:()=>({copied:[],declined:[],missing:[]})},'../core/windows-features.cjs':{prepareDotnet:()=>[],watch:()=>({stop(){}})},
   './game-process.cjs':{gameProcesses:async()=>[{pid:42}],gameProcess:async()=>existing?'focused':'absent'},
   './game-readiness.cjs':{waitForVisibleGame:async()=>({pid:42}),startProcess:async()=>{calls.push('launch');return {pid:42};}},
+  '../core/text-paths-unity.cjs':{existingLegacyShadow:()=>null},
   '../core/text-paths-launch.cjs':{prepare:async options=>{if(options.enabled)calls.push('text-path');return null;}},
   '../core/glyph-dots.cjs':{earlyStart:()=>{calls.push('early');return null;},wanted:()=>false},'../core/locale-emulator.cjs':{x86:()=>false}
  };

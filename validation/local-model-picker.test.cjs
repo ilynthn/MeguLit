@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 'use strict';
+const {openAppPage} = require('./helpers/edge-page-ready.cjs');
 /* 2026-11-29 the 模型名 field for a model on this computer. Owner: 「这里不用改模型名吗」. MeguLit's own llama-server (Sakura,
    llama.cpp) needs no name: the field is locked and says which file runs. Ollama / LM Studio: their models to pick from, the loaded
    one filled in; a server that does not answer is named with how to start it. Settings page and Alt+T alike. */
@@ -51,8 +52,7 @@ test('Alt+T: locked with the running file for Sakura, the Ollama models to pick 
  web=await startWeb(service);edge=await startEdge(path.join(temp,'edge'));const {send,evaluate}=edge;
  const until=async(js,ms=60000)=>{const end=Date.now()+ms;while(Date.now()<end){if(await evaluate(js).catch(()=>false))return;await sleep(200);}throw new Error('timed out waiting for '+js);};
  await send('Page.addScriptToEvaluateOnNewDocument',{source:STUB});
- await send('Page.navigate',{url:`http://127.0.0.1:${web.address().port}/reader/index.html`});
- for(let i=0;i<240&&!await evaluate('!!window.__MEGULIT_READER_READY__').catch(()=>false);i++)await sleep(250);
+ await openAppPage(edge, 'reader', `http://127.0.0.1:${web.address().port}/reader/index.html`);
  await evaluate(`window.__local={sakura:{managed:true,running:true,loaded:'Galtransl-v4-4B-2601-Q5_K_S.gguf',models:[],reachable:true},ollama:{managed:false,reachable:true,models:['llama3:8b','gemma2:9b'],loaded:'llama3:8b'},lmstudio:{managed:false,reachable:false,models:[],loaded:''}}`);
  await evaluate('window.__megulitChinese.galStatus({bound:true,interfaceMode:"translation"})');
  await evaluate('window.__megulitChinese.toggleGalMenu()');
