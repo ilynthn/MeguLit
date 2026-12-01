@@ -43,7 +43,8 @@ struct HookParam {
 enum { USING_STRING=1, CODEC_UTF16=2, NO_CONTEXT=4 };
 static bool NewHook(HookParam, const char *) { return false; }
 struct Strings {
-  void *get_class_pointer(const char *, const char *, const char *, bool) { return nullptr; }
+  void *(*resolve)(const char *)=nullptr;
+  void *get_class_pointer(const char *, const char *, const char *name, bool) { return resolve?resolve(name):nullptr; }
   std::optional<std::wstring_view> get_string(void *s) {
     if (!s) return {};
     return (const wchar_t *)s;
@@ -67,7 +68,7 @@ static void *Invoke(void *method, void *self, void **args, void **) {
 static bool LayoutReplay(){
   using namespace NaninovelChoices;
   using namespace Geometry;
-  struct Character {Vec3 lo,hi;float size;};
+  struct Character {Vec3 lo,hi;float size;int index,line;bool visible;};
   struct Array {int length;alignas(void*) Character data[2];};
   static Array array{2,{{{0,0,0},{21,24,0},24},{{23,0,0},{45,24,0},24}}};
   struct Info {int count;Array *array;};
@@ -78,7 +79,10 @@ static bool LayoutReplay(){
   static bool active=true;
   static int walks=0, reads=0, width=1280,height=720,btnType,lblType;
   struct Objects {int length;alignas(void*) void *item;};
-  static Objects buttons{1,&actor}, labels{1,&label};
+  static int catalog,rule,fieldToken;
+  struct Rule {void *description;};
+  static Rule rulePage{&label};
+  static Objects buttons{1,&actor}, labels{1,&label},roots{1,&catalog},pages{1,&rulePage};
   static_assert(offsetof(Objects,item)==offsetof(Array,data));
   meta.weak=[](void *p,bool){return reinterpret_cast<uintptr_t>(p);};
   meta.target=[](uintptr_t h){return reinterpret_cast<void*>(h);};
@@ -94,7 +98,9 @@ static bool LayoutReplay(){
     if(name=="height")return &height;
     if(name=="get_gameObject"||name=="state")return self;
     if(name=="id")return (void*)L"a";
+    if(name=="catalogRoots")return &roots;
     if(name=="children"){
+      if(*args==&rule)return &pages;
       if(*args==&btnType){++walks;return &buttons;}
       return &labels;
     }
@@ -122,7 +128,29 @@ static bool LayoutReplay(){
   replayTime+=100;
   Render(nullptr,nullptr,nullptr,nullptr);
   Removed(&panel,L"");
-  return records.size()==2&&reads==2&&records.back().find(L"410,244,510,304")!=std::wstring::npos;
+  if(records.size()!=2||reads!=2||records.back().find(L"410,244,510,304")==std::wstring::npos)return false;
+  Catalog::lineAt=offsetof(Character,line);Catalog::indexAt=offsetof(Character,index);
+  Catalog::visibleAt=offsetof(Character,visible);
+  static Catalog::Page page{};
+  Catalog::page=&page;Catalog::findRoots=(void*)"catalogRoots";
+  strcpy_s(page.root,"WitchBookUi");strcpy_s(page.requests[0].selector,"RulePage._descriptionLabel");
+  page.requests[0].length=2;wcscpy_s(page.requests[0].text,L"看守");
+  runtime.resolve=[](const char *name)->void*{return !strcmp(name,"WitchBookUi")?&catalog:!strcmp(name,"RulePage")?&rule:nullptr;};
+  meta.type=[](void *type)->const void*{return type;};meta.typeObject=[](const void *type){return const_cast<void*>(type);};
+  meta.field=[](void *cls,const char *name)->void*{return cls==&rule&&!strcmp(name,"_descriptionLabel")?&fieldToken:nullptr;};
+  meta.offset=[](void *)->size_t{return offsetof(Rule,description);};
+  Catalog::fieldType=[](void *)->const void*{return &lblType;};
+  api.klass=[](const void *type){return const_cast<void*>(type);};Catalog::tmpClass=&lblType;
+  page.requests[0].generation=2;
+  array.data[0].visible=array.data[1].visible=true;array.data[1].index=1;
+  reads=0;records.clear();
+  for(replayTime=3000;replayTime<=5000;replayTime+=80)Catalog::Tick(replayTime);
+  if(reads!=1||records.size()!=4||records[2]!=L"ToMe_NANICATALOG row 0 2 0 2 430 260 475 284")return false;
+  for(int j=0;j<5;++j){matrix.m[12]+=2;replayTime+=80;Catalog::Tick(replayTime);}
+  if(reads!=1)return false;
+  Catalog::Tick(replayTime+160);
+  printf("catalog stationary and scroll: glyph reads=%d reports=%zu\n",reads,records.size());
+  return reads==2&&records.size()==7&&records[5]==L"ToMe_NANICATALOG row 0 2 0 2 440 260 485 284";
 }
 int main() {
   using namespace NaninovelChoices;

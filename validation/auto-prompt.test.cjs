@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 'use strict';
+const {openAppPage} = require('./helpers/edge-page-ready.cjs');
 /* 2026-11-29 the per-game prompt written from the game profile (core/game-prompt.cjs). Owner: 「启用api的话自动根据游戏写好提示词
    写进独立提示词里面啊」. Written when the box is empty (or still holds the last one written, unedited); what the user wrote is never
    replaced, new lines are offered in Alt+T to append. */
@@ -107,8 +108,7 @@ test('Alt+T shows the offer under the prompt box; 追加 answers the host and hi
  const until=async(js,ms=60000)=>{const end=Date.now()+ms;while(Date.now()<end){if(await evaluate(js).catch(()=>false))return;await sleep(200);}throw new Error('timed out waiting for '+js);};
  await send('Emulation.setFocusEmulationEnabled',{enabled:true}).catch(()=>{});
  await send('Page.addScriptToEvaluateOnNewDocument',{source:STUB});
- await send('Page.navigate',{url:`http://127.0.0.1:${web.address().port}/reader/index.html`});
- for(let i=0;i<240&&!await evaluate('!!window.__MEGULIT_READER_READY__').catch(()=>false);i++)await sleep(250);
+ await openAppPage(edge, 'reader', `http://127.0.0.1:${web.address().port}/reader/index.html`);
  await evaluate('window.__megulitChinese.galStatus({bound:true,interfaceMode:"translation"});window.__megulitChinese.workTranslationPrompt("work-1","我自己写的：语气要轻松")');
  /* the offer arrives at startup, before Alt+T was ever opened (the replay on loadGalPreferences) */
  await evaluate("window.__megulitChinese.workPromptSuggestion({key:'work-1',lines:['人物（人名和称呼全篇保持一致）：','- 小春：自称「私」；称呼春希为「春希先輩」']})");

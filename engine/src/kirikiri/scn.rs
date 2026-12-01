@@ -51,8 +51,11 @@ fn has_kana(s: &str) -> bool {
 }
 
 /// The game's own readings: `[し]志[な]那[つ]都荘` -> 志那都 / しなつ (neighbouring marks make one word).
-pub fn ruby_of(s: &str) -> Vec<[String; 2]> {
+pub fn ruby_of(s: &str) -> Vec<[String; 2]> { ruby_ranges(s).0 }
+
+fn ruby_ranges(s: &str) -> (Vec<[String; 2]>, Vec<crate::model::RubySpan>) {
     struct Mark {
+        plain_start: usize,
         at: usize,
         end: usize,
         reading: String,
@@ -61,18 +64,23 @@ pub fn ruby_of(s: &str) -> Vec<[String; 2]> {
     let chars: Vec<char> = s.chars().collect();
     let mut marks = Vec::new();
     let mut i = 0;
+    let mut offset = 0;
     while i < chars.len() {
         if chars[i] == '[' {
             if let Some(close) = chars[i + 1..].iter().position(|&c| c == ']').map(|p| i + 1 + p) {
                 if close + 1 < chars.len() {
-                    marks.push(Mark { at: i, end: close + 2, reading: chars[i + 1..close].iter().collect(), base: chars[close + 1] });
+                    marks.push(Mark { plain_start:offset, at: i, end: close + 2, reading: chars[i + 1..close].iter().collect(), base: chars[close + 1] });
+                    offset += chars[close + 1].len_utf16();
                     i = close + 2;
                     continue;
                 }
             }
         }
+        if chars[i] == '\\' && chars.get(i+1) == Some(&'n') { i += 1; }
+        offset += chars[i].len_utf16();
         i += 1;
     }
+    let mut ranges = Vec::new();
     let mut out = Vec::new();
     let mut k = 0;
     while k < marks.len() {
@@ -89,11 +97,13 @@ pub fn ruby_of(s: &str) -> Vec<[String; 2]> {
             reading.retain(|c| !(c.is_whitespace() || c == '\u{3000}'));
         }
         if has_kana(&reading) {
+            let start = marks[k].plain_start;
+            ranges.push(crate::model::RubySpan {start, end:start+base.encode_utf16().count(), reading:reading.clone()});
             out.push([base, reading]);
         }
         k = j + 1;
     }
-    out
+    (out, ranges)
 }
 
 fn voice_of(t: &[Value]) -> Option<String> {
@@ -168,7 +178,7 @@ impl ScnParser {
                     let first = &slots[0];
                     let raw = first.get(1).and_then(Value::as_str).unwrap_or("");
                     line.text = clean(raw);
-                    line.ruby = ruby_of(raw);
+                    (line.ruby, line.readings) = ruby_ranges(raw);
                     // the speaker as shown: the slot's own name, else the entry's display name, else its name
                     let display = if t.get(2).map_or(false, is_slots) { str_in(t, 1) } else { None };
                     line.speaker = string_at(first, 0).or(display).or_else(|| str_in(t, 0));
@@ -181,11 +191,12 @@ impl ScnParser {
                     }
                 } else if let Some(s) = t.get(2).and_then(Value::as_str) {
                     line.text = clean(s);
-                    line.ruby = ruby_of(s);
+                    (line.ruby, line.readings) = ruby_ranges(s);
                     line.speaker = str_in(t, 0);
                 } else {
                     continue;
                 }
+                line.kind = Some(if line.speaker.is_some() { crate::model::Kind::Dialogue } else { crate::model::Kind::Narration });
                 line.voice = voice_of(t);
                 line.page = true;
                 line.index = lines.len() as u32;
@@ -258,6 +269,11 @@ mod tests {
         });
         let s = ScnParser::from_doc("e.scn", &root).unwrap();
         assert_eq!(s.lines.len(), 2);
+        assert_eq!(s.lines[0].kind, Some(crate::model::Kind::Dialogue));
+        assert_eq!(s.lines[1].kind, Some(crate::model::Kind::Narration));
+        assert_eq!(s.lines[0].readings, vec![crate::model::RubySpan {
+            start: 1, end: 3, reading: "かじ".into()
+        }]);
         assert_eq!(s.lines[0].speaker.as_deref(), Some("薫"));
         assert_eq!(s.lines[0].text, "「火事だ！」");
         assert_eq!(s.lines[0].ruby, vec![["火事".to_string(), "かじ".to_string()]]);

@@ -23,6 +23,10 @@ test('the script supplies the reader while TMP keeps the original text through t
   const host = new HookNative({}, event => { if (event.hookSource) published.push(event.hookSource); });
   host.trace = () => {};
   host.profile = profileFor({engine:'unity', exe:'HigurashiEp02.exe'});
+  // The patched game's second line is absent from the model. The selected script hook still owns it.
+  const scene = require('../services/original-engines/higurashi.cjs').parse(
+    Buffer.from('OutputLine(NULL, "……あれ。", NULL, NULL, Line_Normal);'), 'wata_001.txt').model;
+  host.setScriptModel([scene]);
   const result = spawnSync(fixture, [JSON.stringify(host.bridgeProfile())], {
     cwd:root, env:{...process.env, MEGULIT_ROOT:root, MEGULIT_WORK:root}, encoding:'utf8', windowsHide:true, timeout:15000,
   });

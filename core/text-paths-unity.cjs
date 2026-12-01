@@ -113,6 +113,15 @@ class UnityTextPath{
     this.legacyAlive=setTimeout(()=>{this.legacyAlive=null;this.canary.alive('unity');},SAFE_AFTER+50);this.legacyAlive.unref?.();
    }
    this.onStatus(l.slice(18));return;}
+  if(l.startsWith('ToMe_UNITY tmpBox ')){
+   const value=l.slice('ToMe_UNITY tmpBox '.length), base={type:'hookTextPos',engine:'unity_tmp_adv_v1',at:Date.now()};
+   if(value==='clear'){this.onPosition?.({...base,clear:true});return;}
+   const data=value.split(' ').map(Number);
+   const [line,sw,sh,x0,y0,x1,y1,size]=data;
+   if(data.length===8&&data.every(Number.isFinite)&&sw>0&&sh>0&&x1>x0&&y1>y0&&size>0)
+    this.onPosition?.({...base,line,sw,sh,x0,y0,x1,y1,size});
+   return;
+  }
   if(l.startsWith('ToMe_UNITY ask ')){const k=l.slice(15).trim();if(k)this.onAsk({key:k,text:k,engine:'unity'});return;}
   const r=parseChars(l);if(!r||r.engine!=='unity')return;
   if(r.hidden&&this.canary){if(!this.armed){this.canary.arm('unity');this.armed=true;}else this.canary.alive('unity');}

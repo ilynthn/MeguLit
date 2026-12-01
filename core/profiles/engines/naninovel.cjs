@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 'use strict';
+const path=require('node:path');
+const {scriptFiles}=require('../../../services/original-engines/naninovel.cjs');
+function matches(exe){return scriptFiles(path.dirname(exe)).length>0;}
 
 const {garbledSource}=require('../../text-sanity.cjs');
 const segment=/^[A-Za-z_][A-Za-z0-9_.-]{0,39}$/;
@@ -39,6 +42,20 @@ function bridgeSettings(profile){
   settings.naninovelParagraphLoads=[...loads.keys()];
   settings.naninovelAssemblySha256=profile.draw.engineTable.assemblySha256;
  }
+ const table=profile?.draw?.engineTable;
+ if(methods.size&&segment.test(table.catalogRoot||'')){
+  const slots=Object.fromEntries([...methods,...loads].filter(([,slot])=>slot!=='dialogue'));
+  for(const [ctx,slot] of callers)slots[tmp+'#'+ctx]=slot;
+  const labels={};
+  for(const [key,name] of Object.entries(table.catalogLabels||{})){
+   if(name.length>80||!method.test(name))continue;
+   const m=method.exec(key);
+   const code=m?'HMF2@'+table.assembly+':'+table.namespace+':'+m[1]+':'+m[2]+':1:JIT:UNITY':
+    callers.has(key)?tmp+'#'+key:'HMF2@'+key.toUpperCase()+':GameAssembly.dll';
+   if(slots[code])labels[code]=name;
+  }
+  settings.naninovelCatalog={assembly:table.assembly,namespace:table.namespace,root:table.catalogRoot,slots,labels};
+ }
  return settings;
 }
 
@@ -49,9 +66,21 @@ function receive(hooks,m){
  const slot=m.code===tmp?callers.get(m.ctx):methods.get(m.code)||loads.get(m.code);
  if(!slot)return;
  const {cleanSource}=require('../../hook-native.cjs');
- const text=cleanSource(hooks.stripHookAnnotations(m.text),'',':JIT:UNITY').trim();
+ const clean=value=>cleanSource(hooks.stripHookAnnotations(value),'',':JIT:UNITY').trim();
+ const text=clean(m.text);
  if(!/[ぁ-ヺ㐀-鿿]/u.test(text)||garbledSource(text,{controls:false}))return;
  if(slot!=='dialogue'){
+  if(m.geometry){
+   const g=m.geometry;
+   const rows=g.rows.map(([from,end,l,t,r,b])=>{
+    const rowText=clean(m.text.slice(from,end));
+    // Measure through the row's last glyph so cleanup includes its markup
+    // and preserves its paragraph boundary in the displayed UTF-16 string.
+    const start=slot==='paragraphs'&&m.text!==text?clean(m.text.slice(0,end)).length-rowText.length:from;
+    return {text:rowText,start,x:l,y:t,w:r-l,h:b-t};
+   }).filter(row=>row.text&&row.w>0&&row.h>0);
+   hooks.showMenuGeometry(slot,text,{...g,rows});return;
+  }
   const table=hooks.profile.draw.engineTable;
   if(m.code===tmp&&table.leftColumnSites?.includes(m.ctx))hooks.locateMenu(slot,text,'left');
   else if(loads.has(m.code)&&table.rightColumnLoads?.some(rva=>m.code==='HMF2@'+rva.toUpperCase()+':GameAssembly.dll'))hooks.locateMenu(slot,text,'right');
@@ -75,6 +104,7 @@ function menuVisibility(hooks,open,m){
 module.exports={
  engine:'naninovel',
  parent:'unity',
- settings:{source:{uiTextRoute:'naninovel'}},
+ matches,
+ settings:{source:{scriptSemantics:true,uiTextRoute:'naninovel'}},
  bridgeSettings,receive,menuVisibility,
 };
