@@ -45,6 +45,8 @@
 
 | 谁 | 做什么 | issue | 分支 | 开始 | 状态 |
 |---|---|---|---|---|---|
+| Codex | 完整更新并发、占用文件和失败提示 | — | fix/update-held-files | 12-01 | 在做 |
+| Codex | 正式包 Defender 静态扫描及 CI 检查 | — | ci/defender-package-check | 12-01 | 在做 |
 | Codex | fontdot read/scan lock contention replay | - | fix/fontdot-read-lock-replay | 12-01 | CI diagnosis |
 | Codex | fontprobe Direct2D DrawText self-test | - | fix/fontprobe-drawtext-replay | 12-01 | CI diagnosis |
 | Codex | SiglusEngine 剧本指令、角色与选项同步 | — | feat/siglus-script-semantics | 12-01 | 等审 #1605 |
@@ -116,4 +118,5 @@
 | Codex | 阅读统计分词测试解除真实时间预算 | — | fix/learning-insights-batch-clock | 12-01 | 等 CI（PR #1597） |
 | Codex | 游戏库刷新关闭时等待后台扫描、清理测试目录 | — | fix/library-refresh-shutdown | 12-01 | 等 CI（PR #1609） |
 | Codex | 无头 Edge 已退出却报告退出超时 | — | fix/cardinal-observe-process-exit | 12-01 | 等 CI（PR #1621） |
+| Codex | 手动入库游戏的引擎、Seed 与详情补全 | — | fix/manual-game-profile-details | 12-01 | 待审核（#1622） |
 
