@@ -168,7 +168,7 @@ class GalNative {
       if(!pages?.length||!this.state.gameProcessId)return;
       this.scriptArtPid=this.state.gameProcessId;
       const asset=message.image.toLowerCase().replace(/(?:_j)?(?:\.png)?$/,'');
-      const page=pages.find(p=>p.name.replace(/_j\.png$/,'')===asset);
+      const page=pages.find(p=>p.scene===asset||p.name.replace(/_j\.png$/,'')===asset);
       this.onEvent({type:'artText',source:'image',id:'seed-picture',visible:!!page,image:page?.name||null});
       return;
     }

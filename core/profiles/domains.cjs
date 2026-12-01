@@ -129,6 +129,7 @@ function okValue(d,v){
  if(d.artPages)return Array.isArray(v)&&v.length<=32&&v.every(p=>{
   if(!plain(p)||typeof p.name!=='string'||!/^([a-zA-Z0-9_-]+\/)*[a-zA-Z0-9_-]+\.png$/.test(p.name))return false;
   if(!Array.isArray(p.size)||p.size.length!==2||!p.size.every(n=>Number.isInteger(n)&&n>0&&n<=8192))return false;
+  if(p.scene!==undefined&&!(typeof p.scene==='string'&&/^([a-zA-Z0-9_-]+\/)*[a-zA-Z0-9_-]+$/.test(p.scene)))return false;
   const [w,h]=p.size,quad=q=>Array.isArray(q)&&q.length===4&&q.every(n=>Number.isInteger(n)&&n>=0);
   const layout=p.translationLayout;
   if(layout!==undefined&&!(plain(layout)&&Array.isArray(p.rows)&&Number.isInteger(layout.headingRows)&&

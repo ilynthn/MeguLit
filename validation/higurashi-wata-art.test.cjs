@@ -102,3 +102,31 @@ test('a chapter page gets one template scan when the dialogue disappears, and no
  hook.ocrLine({source:'ocr',id:1,visible:true,text:'0ア〒物匿)、ぐっ: 0 :りこれ'});
  assert.ok(!hook.ocr?.shown?.size);
 });
+
+test('patched chapter and opening scenes own the reader surface while the dialogue box is away', async () => {
+ const {GalNative}=require('../core/gal-native.cjs');
+ const gal=Object.create(GalNative.prototype), reader=Object.create(Reader.prototype);
+ const surface=[], pages=[];
+ gal.state={gameProcessId:42};
+ gal.profile=Profiles.profileFor({exe:'HigurashiEp02.exe'});
+ gal.hooks={profile:gal.profile};
+ gal.send=m=>surface.push(m.visible);
+ reader.gal=gal; reader.immersion={visible:false}; reader.targetLanguage=()=>'zh';
+ reader.runtime={emit:(_,m)=>pages.push(m)};
+ let delivery;
+ gal.onEvent=m=>{delivery=reader.artText(m);};
+ for(const [asset,visible,first] of [
+  ['scenario/background',true,'綿流し編'],['black',false],['text/si_watanagasi',true,'あなたの乾きを癒せない。'],
+  ['text/tyuui',true,'この物語はフィクションです。'],['text/tyuui2',true,'昭和58年　初夏'],['',false],
+  ['scenario_c',true,'綿流し編']
+ ]){
+  gal.hookEvent({type:'hookArtScene',image:asset});
+  await delivery;
+  assert.equal(pages.at(-1).visible,visible,asset);
+  assert.equal(surface.at(-1),visible,asset);
+  if(visible)assert.equal(pages.at(-1).rows[0].text,first);
+ }
+ reader.clearGameVisuals();
+ reader.syncDialogSurface();
+ assert.equal(surface.at(-1),false);
+});

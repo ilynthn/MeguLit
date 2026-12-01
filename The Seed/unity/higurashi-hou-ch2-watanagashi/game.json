@@ -55,6 +55,7 @@
     },
     {
      "name": "scenario_c_j.png",
+     "scene": "scenario/background",
      "translationLayout": {"headingRows":2,"fontSize":27,"buttonTop":858},
      "size": [1920,1080],
      "samples": [
@@ -102,7 +103,7 @@
  "sourceLangs": [
   "ja"
  ],
- "rev": 1,
+ "rev": 2,
  "ext": {
   "roamingSave": "Mangagamer/higurashi02",
   "adapter": {
