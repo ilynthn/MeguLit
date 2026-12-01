@@ -188,7 +188,7 @@ function start(root,current,fetcher=fetch,{forceLatest=false}={}){current=String
    rel=pick;const hash=crypto.createHash('sha256').update(data).digest('hex');
    if(!fs.existsSync(zip))fs.writeFileSync(zip,data);
    if(rel.isHot){state={phase:'ready',version:rel.version,total:data.length,received:data.length,sha256:full,zip,hot:true};return status();}
-   fs.writeFileSync(ps1,'﻿'+script(),'utf8');
+   fs.writeFileSync(ps1,'﻿'+script(rel.version,hash),'utf8');
    state={phase:'ready',version:rel.version,total:data.length,received:data.length,sha256:hash,zip,ps1};
    return status();
   }catch(error){const code=/^[A-Z_]+$/.test(error.message)?error.message:'UPDATE_DOWNLOAD_FAILED';if(found?.useHot){markHotFailed(root,found.version,'download '+code);found.useHot=false;}/* a failed hot download falls back to the full package on retry */state={...state,phase:'error',error:/^[A-Z_]+$/.test(error.message)?error.message:'UPDATE_DOWNLOAD_FAILED'};job=null;throw Error(state.error);}
@@ -255,7 +255,6 @@ async function install(root,options={}){
  if(launching)return launching;
  launching=(async()=>{try{
   if(!await launchScript(root,options))throw Error('UPDATE_LAUNCH_FAILED');
-  writeInstalled(root,{version:state.version,digest:state.sha256});
   state={...state,phase:'installing'};return status();
  }finally{launching=null;}})();
  return launching;
@@ -263,20 +262,40 @@ async function install(root,options={}){
 async function apply(root,current,fetcher=fetch){await start(root,current,fetcher);return {...await install(root),staged:true};}
 
 /* Runs after MeguLit has exited: only files that exist in the zip are copied. */
-function script(){return `param([string]$Root,[string]$Zip,[string]$Mark)
-# first: tells MeguLit the script is running (services/update.cjs launchScript waits for this file)
-if($Mark){try{[IO.File]::WriteAllText($Mark,[string]$PID)}catch{}}
+function script(version,digest){const receipt=JSON.stringify({version,digest}).replace(/'/g,"''");return `param([string]$Root,[string]$Zip,[string]$Mark)
 $ErrorActionPreference='Stop'
 $ProgressPreference='SilentlyContinue'
-$log=Join-Path $Root 'logs\\update.log'
-New-Item -ItemType Directory -Force (Split-Path $log) -ErrorAction SilentlyContinue | Out-Null
-function Log($m){try{Add-Content -LiteralPath $log -Value ((Get-Date -Format o)+' '+$m) -Encoding utf8}catch{}}
+$log=Join-Path $Root 'logs/update.log'
+New-Item -ItemType Directory -Force (Split-Path $log) | Out-Null
+function Log($m){Add-Content -LiteralPath $log -Value ((Get-Date -Format o)+' '+$m) -Encoding utf8 -ErrorAction SilentlyContinue}
+$lockPath=Join-Path $Root 'cache/update/apply.lock'
+try {
+ $lock=[IO.File]::Open($lockPath,'OpenOrCreate','ReadWrite','None')
+} catch [IO.IOException] {
+ if(($_.Exception.HResult -band 65535) -ne 32){throw}
+ Log 'update already running'
+ return
+}
+try {
+if($Mark){[IO.File]::WriteAllText($Mark,[string]$PID)}
+$prefix=[IO.Path]::GetFullPath($Root).TrimEnd([IO.Path]::DirectorySeparatorChar)+[IO.Path]::DirectorySeparatorChar
+function Wait-InstalledProcesses {
+ $deadline=[DateTime]::UtcNow.AddSeconds(35)
+ while($true){
+  $busy=@(Get-Process | Where-Object {$_.Path -and $_.Path.StartsWith($prefix,[StringComparison]::OrdinalIgnoreCase)})
+  if(-not $busy.Count){return}
+  if([DateTime]::UtcNow -ge $deadline){throw 'installed program files are still in use'}
+  Start-Sleep -Milliseconds 500
+ }
+}
+$failure=Join-Path $Root 'data/update-apply-failed'
+$installed=Join-Path $Root 'data/update-installed.json'
+$previousReceipt=if([IO.File]::Exists($installed)){[IO.File]::ReadAllText($installed)}
+$copyStarted=$false
+$reopenAfterRollback=$false
 try{
  Log "start $Zip"
- $exe=Join-Path $Root 'MeguLit.exe'
- for($i=0;$i -lt 60;$i++){ if(-not (Get-Process -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq $exe })){break}; Start-Sleep -Milliseconds 500 }
- Get-Process -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq $exe } | Stop-Process -Force
- Start-Sleep -Milliseconds 800
+ Wait-InstalledProcesses
  $stage=Join-Path $Root 'cache\\update\\stage'
  if(Test-Path $stage){Remove-Item $stage -Recurse -Force}
  Expand-Archive -LiteralPath $Zip -DestinationPath $stage -Force
@@ -290,28 +309,48 @@ try{
  if($LASTEXITCODE -ge 8){throw "backup failed $LASTEXITCODE"}
  Remove-Item -LiteralPath (Join-Path $Root 'MeguLit.rollback-update.exe') -Force -ErrorAction SilentlyContinue
  Log 'backed up previous version'
- & robocopy $src $Root /E /R:5 /W:1 /NFL /NDL /NJH /NJS /XD data logs cache runtime models Anki | Out-Null
+ $added=@(Get-ChildItem -LiteralPath $src -File -Recurse | ForEach-Object {
+  $relative=$_.FullName.Substring($src.Length+1)
+  if($relative -notmatch '^(data|logs|cache|runtime|models|migration|Anki)[\\\\/]' ){
+   $dest=Join-Path $Root $relative
+   if(-not (Test-Path -LiteralPath $dest)){ $dest }
+  }
+ })
+ $copyStarted=$true
+ & robocopy $src $Root /E /R:5 /W:1 /NFL /NDL /NJH /NJS /XD data logs cache runtime models migration Anki | Out-Null
  if($LASTEXITCODE -ge 8){throw "robocopy failed $LASTEXITCODE"}
  Log 'copied'
  Remove-Item $stage -Recurse -Force -ErrorAction SilentlyContinue
  Remove-Item -LiteralPath $Zip -Force -ErrorAction SilentlyContinue
-}catch{ Log ('failed: '+$_) }
-# A new icon must show at once: refresh the shell's icon cache (the system's own tool; Explorer keeps running).
-try{ & (Join-Path $env:SystemRoot 'System32\\ie4uinit.exe') -show; Log 'icon cache refreshed' }catch{}
-$started=Start-Process -FilePath (Join-Path $Root 'MeguLit.exe') -WorkingDirectory $Root -PassThru
-Log 'restarted'
-# A new version that crashes right after start is replaced by the kept previous version and started again.
-try{
+ New-Item -ItemType Directory -Force (Split-Path $installed) | Out-Null
+ [IO.File]::WriteAllText($installed,'${receipt}')
+ Remove-Item -LiteralPath $failure -Force -ErrorAction SilentlyContinue
+ try{ & (Join-Path $env:SystemRoot 'System32\\ie4uinit.exe') -show; Log 'icon cache refreshed' }catch{}
+ $exe=Join-Path $Root 'MeguLit.exe'
+ $started=Start-Process -FilePath $exe -WorkingDirectory $Root -PassThru
+ Log 'restarted'
  Start-Sleep -Seconds 20
- $bak=Join-Path $Root 'migration\\update-rollback'
- if($started -and $started.HasExited -and $started.ExitCode -ne 0 -and (Test-Path (Join-Path $bak 'MeguLit.exe'))){
-  Log ('new version exited with '+$started.ExitCode+'; rolling back')
-  & robocopy $bak $Root /E /R:5 /W:1 /NFL /NDL /NJH /NJS /XD Anki | Out-Null
-  try{Remove-Item -LiteralPath (Join-Path $Root 'data\\update-installed.json') -Force -ErrorAction SilentlyContinue}catch{}
-  Start-Process -FilePath (Join-Path $Root 'MeguLit.exe') -WorkingDirectory $Root
-  Log 'rolled back'
+ if($started.HasExited -and $started.ExitCode -ne 0){
+  $reopenAfterRollback=$true
+  throw "new version exited with $($started.ExitCode)"
  }
-}catch{ Log ('rollback check failed: '+$_) }
+}catch{
+ Log ('failed: '+$_)
+ New-Item -ItemType Directory -Force (Split-Path $failure) | Out-Null
+ [IO.File]::WriteAllText($failure,'failed')
+ if($copyStarted){
+  Log 'rolling back'
+  Wait-InstalledProcesses
+  & robocopy $bak $Root /E /R:2 /W:1 /NFL /NDL /NJH /NJS /XD data logs cache runtime models migration Anki | Out-Null
+  if($LASTEXITCODE -ge 8){throw "rollback copy failed $LASTEXITCODE"}
+  foreach($dest in $added){if([IO.File]::Exists($dest)){[IO.File]::Delete($dest)}}
+  if($null -ne $previousReceipt){[IO.File]::WriteAllText($installed,$previousReceipt)}
+  else{Remove-Item -LiteralPath $installed -Force -ErrorAction SilentlyContinue}
+  Log 'rolled back'
+  if($reopenAfterRollback){Start-Process -FilePath $exe -WorkingDirectory $Root}
+ }
+}
+}catch{Log ('update stopped: '+$_);throw}finally{$lock.Dispose()}
 `;}
 function reset(){state={phase:'idle'};job=null;found=null;pendingForced=null;launching=null;}
 module.exports={hotFail,hotFailed,refreshIcons,tidyRollback,sources,check,start,status,install,apply,newer,latest,installedSize,reset,launchScript,policy,downloadGroups};
