@@ -28,7 +28,7 @@ namespace UnityEngine {
  }
 }
 
-public partial class MeguLitUnityText {
+internal sealed partial class UnityTextCore {
  readonly Dictionary<string,string> roleSig = new Dictionary<string,string>();
  Component current = null;
  int ui;
@@ -47,7 +47,7 @@ public partial class MeguLitUnityText {
  static void Send(string line) { Console.WriteLine(line); }
 
  static void Main(string[] nodes) {
-  var plugin = new MeguLitUnityText { formRequest = nodes };
+  var plugin = new UnityTextCore { formRequest = nodes };
   plugin.ScanForm();
   var menu = new List<Component>();
   foreach (var role in new[] {"name", "choice", "button"}) menu.Add(new RoleLabel { role = role });

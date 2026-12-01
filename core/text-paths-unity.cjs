@@ -11,12 +11,29 @@
    IL2CPP games (GameAssembly.dll) get BepInEx 6 (IL2CPP build) and MeguLitUnityText.IL2CPP.dll from il2cpp-x64 / il2cpp-x86.
    A game that already ships its own BepInEx / doorstop is left alone (no mixing with someone else's mods). */
 const fs=require('node:fs'),path=require('node:path'),net=require('node:net');
-const {formatChars,parseChars}=require('./text-paths.cjs');
+const {formatChars,parseChars,SAFE_AFTER}=require('./text-paths.cjs');
 
-const OURS=new Set(['winhttp.dll','doorstop_config.ini','.doorstop_version','bepinex','dotnet','megulit-shadow.json','steam_appid.txt']);
+const OURS=new Set(['winhttp.dll','doorstop_config.ini','.doorstop_version','bepinex','dotnet','megulit','megulit-shadow.json','steam_appid.txt']);
 function unityGame(exe){const dir=path.dirname(String(exe||'')),stem=path.basename(String(exe||''),path.extname(String(exe||'')));const data=path.join(dir,stem+'_Data');
  if(!fs.existsSync(data))return null;if(fs.existsSync(path.join(dir,'GameAssembly.dll')))return 'il2cpp';
  if(fs.existsSync(path.join(data,'Managed','Assembly-CSharp.dll'))||fs.existsSync(path.join(data,'Managed','UnityEngine.dll')))return 'mono';return null;}
+function legacyDialogue(exe){
+ const data=path.join(path.dirname(exe),path.basename(exe,path.extname(exe))+'_Data');
+ const file=path.join(data,'Managed','Assembly-CSharp.dll');
+ try{
+  const size=fs.statSync(file).size;
+  if(size>16*1024*1024)return false;
+  const image=fs.readFileSync(file);
+  return ['Assets.Scripts.Core.TextWindow','TextController','TextArea','BurikoTextModes','TextMeshPro'].every(name=>image.includes(name+'\0'));
+ }catch{return false;}
+}
+function monoLoaderCompatible(exe){
+ // BepInEx 5.4.23.6 can crash in ThreadingHelper.Initialize on Unity 5.2 before any plugin runs.
+ const data=path.join(path.dirname(exe),path.basename(exe,path.extname(exe))+'_Data');
+ const header=require('../services/original-engines/kit.cjs').head(path.join(data,'mainData'),96);
+ const engine=require('../services/original-engines/unity-serialized.cjs').parseHeader(header)?.unity;
+ return !/^5\.2\.\d+[abfp]\d+$/.test(engine||'');
+}
 function modded(exe){const dir=path.dirname(exe);return ['winhttp.dll','doorstop_config.ini','BepInEx','version.dll'].some(n=>fs.existsSync(path.join(dir,n)));}
 /* PE machine: 0x14c x86, 0x8664 x64 */
 function bits(exe){try{const fd=fs.openSync(exe,'r');try{const b=Buffer.alloc(4096);fs.readSync(fd,b,0,4096,0);const pe=b.readUInt32LE(0x3c);const m=b.readUInt16LE(pe+4);return m===0x8664?64:m===0x14c?32:0;}finally{fs.closeSync(fd);}}catch{return 0;}}
@@ -44,18 +61,37 @@ function mirror(dir,shadow,{linkOnly=false,copyFiles=false,reserveBytes=0,ours=O
 }
 /* (Re)build the shadow folder for one game. pack: the unpacked "unity-text" pack folder holding x86\ and x64\
    (each: winhttp.dll, doorstop_config.ini, BepInEx\core\...) and MeguLitUnityText.dll. Returns the shadow program. */
-function shadowKey(exe,kind){
- const pathKey=kind==='il2cpp'||kind==='form'?'-'+require('node:crypto').createHash('sha256').update(process.platform==='win32'?fs.realpathSync.native(exe).toLowerCase():fs.realpathSync.native(exe)).digest('hex').slice(0,20):'';
+function shadowKey(exe,kind,legacy=false){
+ const pathKey=kind==='il2cpp'||kind==='form'||legacy?'-'+require('node:crypto').createHash('sha256').update(process.platform==='win32'?fs.realpathSync.native(exe).toLowerCase():fs.realpathSync.native(exe)).digest('hex').slice(0,20):'';
  return path.basename(exe).replace(/[^A-Za-z0-9._-]/g,'_')+'-'+fs.statSync(exe).size+pathKey;
 }
-function makeShadow({exe,shadowRoot,pack,port,form=false,sourceScope=null,steamAppId=null}){
+function existingLegacyShadow(exe,shadowRoot){
+ if(unityGame(exe)!=='mono'||!legacyDialogue(exe))return null;
+ try{const file=path.join(shadowRoot,shadowKey(exe,'mono',true),path.basename(exe));return fs.existsSync(file)?file:null;}catch{return null;}
+}
+/* hook: no Doorstop / BepInEx (they crash Unity 5.2 before any plugin runs). The plugin and its port go to <shadow>\MeguLit and
+   the hook DLL, already in the game for the 07th TextController, starts UnityTextBootstrap.Init from Unity's main thread. */
+function makeHookShadow({exe,shadowRoot,pack,port,steamAppId}){
+ const dir=path.dirname(exe);if(!fs.existsSync(path.join(pack,'MeguLitUnityText.dll')))throw Error('UNITY_PACK_MISSING plugin');if(modded(exe))throw Error('UNITY_ALREADY_MODDED');
+ const shadow=path.join(shadowRoot,shadowKey(exe,'mono',true)),stats=mirror(dir,shadow);
+ /* a shadow made before for BepInEx would still start Doorstop through its winhttp.dll */
+ for(const f of ['winhttp.dll','doorstop_config.ini','.doorstop_version'])fs.rmSync(path.join(shadow,f),{force:true});
+ const textDir=path.join(shadow,'MeguLit');fs.mkdirSync(textDir,{recursive:true});
+ fs.copyFileSync(path.join(pack,'MeguLitUnityText.dll'),path.join(textDir,'MeguLitUnityText.dll'));
+ fs.writeFileSync(path.join(textDir,'MeguLitUnityText.port'),String(port));
+ if(/^\d+$/.test(String(steamAppId||'')))fs.writeFileSync(path.join(shadow,'steam_appid.txt'),String(steamAppId));
+ fs.writeFileSync(path.join(shadow,'megulit-shadow.json'),JSON.stringify({game:dir,exe:path.basename(exe),flavour:'hook',at:Date.now(),...stats}));
+ return {exe:path.join(shadow,path.basename(exe)),shadow,flavour:'hook',textDir,...stats};
+}
+function makeShadow({exe,shadowRoot,pack,port,form=false,sourceScope=null,steamAppId=null,legacy=false,loader='doorstop'}){
  const dir=path.dirname(exe),b=bits(exe),kind=unityGame(exe),arch=b===64?'x64':b===32?'x86':null;if(!arch)throw Error('UNITY_BITS');
  if(!kind)throw Error('UNITY_NOT_UNITY');
+ if(loader==='hook'){if(kind!=='mono'||!legacy)throw Error('UNITY_HOOK_LOADER_LEGACY_ONLY');return makeHookShadow({exe,shadowRoot,pack,port,steamAppId});}
  /* IL2CPP: BepInEx 6 (IL2CPP build, own .NET runtime, interop assemblies generated on the first start inside the shadow) */
  const flavour=kind==='il2cpp'?'il2cpp-'+arch:arch,pluginFile=kind==='il2cpp'?'MeguLitUnityText.IL2CPP.dll':'MeguLitUnityText.dll';
  if(!fs.existsSync(path.join(pack,flavour))||!fs.existsSync(path.join(pack,pluginFile)))throw Error('UNITY_PACK_MISSING '+flavour);if(modded(exe))throw Error('UNITY_ALREADY_MODDED');
  if(kind==='il2cpp'&&!/^[a-f0-9]{32}$/.test(sourceScope||''))throw Error('UNITY_IL2CPP_SESSION_REQUIRED');
- const shadow=path.join(shadowRoot,shadowKey(exe,form?'form':kind));
+ const shadow=path.join(shadowRoot,shadowKey(exe,form?'form':kind,legacy));
  let reserveBytes=0;if(kind==='il2cpp'){let count=0;const size=p=>{const st=fs.lstatSync(p);if(st.isSymbolicLink()||++count>5000)throw Error('UNITY_PACK_PATH');if(st.isDirectory())for(const n of fs.readdirSync(p))size(path.join(p,n));else reserveBytes+=st.size;if(reserveBytes>256*1024**2)throw Error('UNITY_PACK_BUDGET');};size(path.join(pack,flavour));reserveBytes+=fs.statSync(path.join(pack,pluginFile)).size+256*1024**2;}
  const stats=mirror(dir,shadow,{copyFiles:kind==='il2cpp',reserveBytes});
  /* ours: doorstop + BepInEx (real files in the shadow) */
@@ -85,7 +121,7 @@ class UnityTextPath{
  negotiateKemco(){try{this.kemco?.configure(!this.stopped&&this.drawCfg?.kemcoSprites===true,{force:true});}catch{try{this.onStatus('kemco source negotiation unavailable');}catch{}}}
  accept(s){if(this.stopped||this.sourceOnly&&this.sock){s.destroy();return;}if(this.sock)this.sock.destroy();this.sock=s;this.negotiateKemco();s.setEncoding('utf8');s.setNoDelay(true);let buf='';
   s.on('data',d=>{if(this.sock!==s)return;buf+=d;let i;while((i=buf.indexOf('\n'))>=0){const line=buf.slice(0,i).replace(/\r$/,'');buf=buf.slice(i+1);this.line(line);}if(buf.length>200000)buf='';});
-  s.on('close',()=>{if(this.sock===s){this.updateForm('off');this.sock=null;clearInterval(this.sourceTimer);this.il2cpp?.disconnect();this.negotiateKemco();}});s.on('error',()=>{});if(this.il2cpp){this.sourceTimer=setInterval(()=>this.push(),250);this.sourceTimer.unref?.();}this.push(true);}
+  s.on('close',()=>{if(this.sock===s){this.updateForm('off');this.sock=null;clearInterval(this.sourceTimer);clearTimeout(this.legacyAlive);this.legacyAlive=null;this.il2cpp?.disconnect();this.negotiateKemco();}});s.on('error',()=>{});if(this.il2cpp){this.sourceTimer=setInterval(()=>this.push(),250);this.sourceTimer.unref?.();}this.push(true);}
  updateForm(packet){
   if(!this.form)return;
   const visible=packet!=='off',items=visible?require('./utage-form.cjs').formItems(this.form,packet):[];
@@ -97,7 +133,12 @@ class UnityTextPath{
  }
  line(l){if(this.stopped)return;
   if(this.form&&l.startsWith('ToMe_UNITY form\t')){this.updateForm(l.slice('ToMe_UNITY form\t'.length));return;}
-  if(this.il2cpp){this.il2cpp.accept(l);this.push();return;}if(this.kemco?.accept(l))return;if(l.startsWith('ToMe_UNITY status ')){this.onStatus(l.slice(18));return;}
+  if(this.il2cpp){this.il2cpp.accept(l);this.push();return;}if(this.kemco?.accept(l))return;if(l.startsWith('ToMe_UNITY status ')){
+   if(this.legacyDialogue&&this.canary&&l==='ToMe_UNITY status legacy TextArea hide=1'&&!this.legacyAlive){
+    if(!this.armed){this.canary.arm('unity');this.armed=true;}
+    this.legacyAlive=setTimeout(()=>{this.legacyAlive=null;this.canary.alive('unity');},SAFE_AFTER+50);this.legacyAlive.unref?.();
+   }
+   this.onStatus(l.slice(18));return;}
   if(l.startsWith('ToMe_UNITY tmpBox ')){
    const value=l.slice('ToMe_UNITY tmpBox '.length), base={type:'hookTextPos',engine:'unity_tmp_adv_v1',at:Date.now()};
    if(value==='clear'){this.onPosition?.({...base,clear:true});return;}
@@ -135,7 +176,7 @@ class UnityTextPath{
  exited(code){if(this.canary&&this.armed)this.canary.exited('unity',code);}
  stop(){
   if(this.stopping)return this.stopping;let resolve,reject;this.stopping=new Promise((ok,no)=>{resolve=ok;reject=no;});const pending=this.stopping;pending.catch(()=>{if(this.stopping===pending)this.stopping=null;});
-  clearTimeout(this.formStartupTimer);this.updateForm('off');this.stopped=true;this.il2cpp?.stop();clearInterval(this.sourceTimer);this.sourceCleanup?.();this.kemco.configure(false);this.on=false;this.drawCfg={roles:false,embed:false,zh:false};this.embeds.clear();
+  clearTimeout(this.formStartupTimer);this.updateForm('off');this.stopped=true;this.il2cpp?.stop();clearInterval(this.sourceTimer);clearTimeout(this.legacyAlive);this.sourceCleanup?.();this.kemco.configure(false);this.on=false;this.drawCfg={roles:false,embed:false,zh:false};this.embeds.clear();
   const s=this.sock,server=this.server;let done=false;const finish=error=>{if(done)return;done=true;clearTimeout(timer);if(error)reject(error);else resolve();};
   const timer=setTimeout(()=>{s?.destroy();finish(Error('READER_STOP_INCOMPLETE'));},2000);
   const close=()=>{if(!server?.listening){finish();return;}server.close(error=>finish(error));};
@@ -143,4 +184,4 @@ class UnityTextPath{
  }
 }
 
-module.exports={unityGame,modded,bits,mirror,shadowKey,makeShadow,UnityTextPath,formatChars};
+module.exports={unityGame,legacyDialogue,monoLoaderCompatible,existingLegacyShadow,modded,bits,mirror,shadowKey,makeShadow,UnityTextPath,formatChars};

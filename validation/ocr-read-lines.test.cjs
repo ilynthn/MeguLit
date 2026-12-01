@@ -107,8 +107,11 @@ test('the page event scan uses scheduled window capture and respects the ocrRead
  const p=fs.readFileSync(path.join(__dirname,'..','native','PageLocator.cs'),'utf8'),c=fs.readFileSync(path.join(__dirname,'..','native','GameCapture.cs'),'utf8');
  const run=p.slice(p.indexOf(' public void Scan(IntPtr target, bool on, string dialog, string speaker, bool band, bool foreign, bool slow)'),p.indexOf(' static List<List<Row>> SplitForeign('));
  assert.ok(run.length>500,'ScanRun found');
- const scheduled=run.slice(run.indexOf('CaptureSchedule.For(target).Run(CaptureSchedule.Use.Art,delegate{'),run.indexOf('},current:'));
- assert.match(scheduled,/if\(!EvidenceCapture\.Read\(target,image\)\)return false;/,'a failed scheduled window capture stops the scan before OCR');
+ const scheduled=run.match(/CaptureSchedule\.For\(target\)\.Run\([^,]+,\s*delegate\{([\s\S]*?)\},current:/);
+ assert.ok(scheduled,'page scan runs in the target window capture scheduler');
+ const ocr=scheduled[1].indexOf('rows = Read(image, w, h)');
+ assert.ok(ocr>=0,'OCR runs inside the scheduled callback');
+ assert.match(scheduled[1].slice(0,ocr),/if\(!EvidenceCapture\.Read\(target,image\)\)return false;/,'a failed scheduled window capture stops the scan before OCR');
  assert.doesNotMatch(run,/GameCapture\.(?:Into|Picture|Part|BltOnly|ScreenInto)\(|PrintWindow\(/,'the scan does not call a capture backend outside the scheduler');
  const blt=c.slice(c.indexOf(' public static bool BltOnly('),c.indexOf(' public static bool Into(IntPtr hwnd,Bitmap image,uint printFlags,bool screenFallback)'));
  assert.ok(blt.length>100,'BltOnly found');assert.doesNotMatch(blt.replace(/\/\/[^\n]*/g,''),/PrintWindow|ScreenInto/,'BltOnly never prints');

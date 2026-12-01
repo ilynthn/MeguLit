@@ -3,7 +3,7 @@ using System;
 using System.Text;
 using UnityEngine;
 
-public partial class MeguLitUnityText {
+internal sealed partial class UnityTextCore {
  volatile string[] formRequest;
  string[] lastFormRequest;
  string lastFormPacket;

@@ -1,6 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// MeguLitUnityText.dll: text architecture ③ for Unity (Mono) games (docs/text-architecture.md). A BepInEx 5 plugin
-// (BepInEx: LGPL-2.1, loaded through UnityDoorstop from MeguLit's per-game shadow folder, never the game's own folder).
+// Shared Unity Mono text logic. Its lifecycle adapter supplies logging and the control directory.
 // It hooks nothing: twice a second it looks at the game's live text components (TextMeshPro TMP_Text and uGUI Text,
 // found by type name, so no TextMeshPro version is compiled in) and picks the dialogue one, the visible component
 // whose text is the line MeguLit's text hook read (sent over the control socket as WANT), or, without one, the visible
@@ -21,11 +20,9 @@ using System.Reflection;
 using System.Security.Cryptography;
 using System.Text;
 using System.Threading;
-using BepInEx;
 using UnityEngine;
 
-[BepInPlugin("com.megulit.unitytext", "MeguLit Unity Text", "1.0.0")]
-public partial class MeguLitUnityText : BaseUnityPlugin {
+internal sealed partial class UnityTextCore {
  // ---- control socket (127.0.0.1, port from MeguLitUnityText.port next to this DLL) ----------------------------------
  readonly object gate = new object();
  readonly Queue<string> outbox = new Queue<string>();
@@ -33,21 +30,24 @@ public partial class MeguLitUnityText : BaseUnityPlugin {
  volatile bool hideAsked, connected;
  Thread net;
 
- void Awake() {
-  string dir = Path.GetDirectoryName(Info.Location);
+ readonly Action<string> logInfo, logWarning;
+ volatile bool stopping;
+ internal UnityTextCore(Action<string> info, Action<string> warning) { logInfo = info; logWarning = warning; }
+
+ internal bool Start(string dir) {
   int port;
   string file = Path.Combine(dir, "MeguLitUnityText.port");
-  if (!File.Exists(file) || !int.TryParse(File.ReadAllText(file).Trim(), out port)) { Logger.LogInfo("no MeguLit control port: idle"); enabled = false; return; }
+  if (!File.Exists(file) || !int.TryParse(File.ReadAllText(file).Trim(), out port)) { logInfo("no MeguLit control port: idle"); return false; }
   KemcoOwner();
   net = new Thread(() => Net(port)) { IsBackground = true, Name = "MeguLitUnityText" };
   net.Start();
-  StartCoroutine(EndOfFrame());
+  return true;
  }
 
  void Send(string line) { lock (gate) { if (outbox.Count > 256) outbox.Dequeue(); outbox.Enqueue(line.Replace("\r", " ").Replace("\n", "\u001f")); } }
 
  void Net(int port) {
-  while (true) {
+  while (!stopping) {
    try {
     using (var client = new TcpClient()) {
      client.Connect("127.0.0.1", port);
@@ -57,7 +57,7 @@ public partial class MeguLitUnityText : BaseUnityPlugin {
      Send("ToMe_UNITY status ok unity=" + Application.unityVersion);
      var inbuf = new StringBuilder();
      var buf = new byte[8192];
-     while (true) {
+     while (!stopping) {
       while (client.Available > 0) {
        int n = stream.Read(buf, 0, buf.Length);
        if (n <= 0) throw new IOException("closed");
@@ -219,6 +219,11 @@ public partial class MeguLitUnityText : BaseUnityPlugin {
  // ---- components by type name ----------------------------------------------------------------------------------
  Type tmpType, uguiText, graphic;
  PropertyInfo uRich, tmpText, tmpAlpha, tmpInfo, tmpMargin, uText, uColor, uGen, uPpu;
+ Type legacyDialogueType;
+ PropertyInfo legacyDialogueText;
+ Component legacyDialogue;
+ MeshRenderer legacyHiddenRenderer;
+ bool legacyRendererWasEnabled;
  FieldInfo ciPoint, ciIndex, infoCount, infoChars, ciChar, ciVisible, ciBL, ciTR;
  bool typesTried;
 
@@ -228,6 +233,15 @@ public partial class MeguLitUnityText : BaseUnityPlugin {
    if (tmpType == null) tmpType = a.GetType("TMPro.TMP_Text", false);
    if (uguiText == null) uguiText = a.GetType("UnityEngine.UI.Text", false);
    if (graphic == null) graphic = a.GetType("UnityEngine.UI.Graphic", false);
+   if (a.GetName().Name == "Assembly-CSharp") {
+    var controller = a.GetType("Assets.Scripts.Core.TextWindow.TextController", false);
+    var textArea = controller == null ? null : controller.GetField("TextArea");
+    var type = a.GetType("TMPro.TextMeshPro", false);
+    if (type != null && textArea != null && textArea.FieldType == type) {
+     legacyDialogueType = type;
+     legacyDialogueText = type.GetProperty("text");
+    }
+   }
   }
   if (tmpType != null) {
    tmpText = tmpType.GetProperty("text"); tmpAlpha = tmpType.GetProperty("alpha"); tmpInfo = tmpType.GetProperty("textInfo"); tmpMargin = tmpType.GetProperty("margin");
@@ -238,7 +252,7 @@ public partial class MeguLitUnityText : BaseUnityPlugin {
   }
   if (uguiText != null) { uText = uguiText.GetProperty("text"); uGen = uguiText.GetProperty("cachedTextGenerator"); uRich = uguiText.GetProperty("supportRichText"); uPpu = uguiText.GetProperty("pixelsPerUnit"); }
   if (graphic != null) uColor = graphic.GetProperty("color");
-  Logger.LogInfo("text types: tmp=" + (tmpType != null) + " ugui=" + (uguiText != null));
+  logInfo("text types: tmp=" + (tmpType != null) + " ugui=" + (uguiText != null));
  }
 
  // ---- the dialogue component ------------------------------------------------------------------------------------
@@ -264,8 +278,19 @@ public partial class MeguLitUnityText : BaseUnityPlugin {
  void Scan() {
   FindTypes();
   if (ScanForm()) { ClearPublished(); Restore(); current = null; return; }
+  if (legacyDialogueType != null) {
+   try {
+    var area = GameObject.FindGameObjectWithTag("TextArea");
+    legacyDialogue = area != null ? area.GetComponent(legacyDialogueType) : null;
+   } catch (UnityException) { legacyDialogue = null; }
+   // TextController owns the body and supplies the Japanese separately. Do
+   // not select a menu or history label as a second dialogue renderer.
+   if (current != null) { ClearPublished(); Restore(); current = null; }
+   if (!drawRoles) return;
+  }
   var list = new List<Component>();
   foreach (var t in new[] { tmpType, uguiText }) if (t != null) foreach (var o in UnityEngine.Object.FindObjectsOfType(t)) { var c = o as Component; if (Shown(c) && Seen(c)) list.Add(c); }
+  if (legacyDialogueType != null) { RoleScan(list); return; }
   string want = Norm(wanted);
   Component best = null; float bestAt = -1; int bestLen = 0;
   foreach (var c in list) {
@@ -277,7 +302,7 @@ public partial class MeguLitUnityText : BaseUnityPlugin {
    if (k >= 2 && (at > bestAt || at == bestAt && k > bestLen)) { best = c; bestAt = at; bestLen = k; }
   }
   if (best != current) { ClearPublished(); Restore(); current = best; embComp = null; }
-  if (drawRoles) try { RoleScan(list); } catch (Exception e) { Logger.LogWarning("roles " + e.Message); }
+  if (drawRoles) try { RoleScan(list); } catch (Exception e) { logWarning("roles " + e.Message); }
  }
 
  // ---- hide / restore --------------------------------------------------------------------------------------------
@@ -310,6 +335,26 @@ public partial class MeguLitUnityText : BaseUnityPlugin {
  }
  void Restore() { if (hidingCurrent && current != null) HideSet(current, false); hidingCurrent = false; saved.Clear(); }
 
+ // Older Unity TextMeshPro is a standalone MeshRenderer. The framework's TextArea is the
+ // body, while its rendered string can be from another language slot than the hook's WANT.
+ // Keep this path hide-only so the rendered slot cannot replace the Japanese hook source.
+ void HideLegacyDialogue(bool hide) {
+  MeshRenderer renderer = null;
+  if (hide && !string.IsNullOrEmpty(wanted) && Shown(legacyDialogue) && legacyDialogueText != null) {
+   try {
+    var text = legacyDialogueText.GetValue(legacyDialogue, null) as string;
+    if (!string.IsNullOrEmpty(text)) renderer = legacyDialogue.GetComponent<MeshRenderer>();
+   } catch (TargetInvocationException) { }
+  }
+  if (renderer != legacyHiddenRenderer) {
+   if (legacyHiddenRenderer != null) legacyHiddenRenderer.enabled = legacyRendererWasEnabled;
+   legacyHiddenRenderer = renderer;
+   if (renderer != null) legacyRendererWasEnabled = renderer.enabled;
+   if (connected) Send("ToMe_UNITY status legacy TextArea hide=" + (renderer != null ? "1" : "0"));
+  }
+  if (renderer != null) renderer.enabled = false;
+ }
+
  // An empty record retires the exact published line; clearing local state alone leaves its reader overlay on screen
  void ClearPublished() {
   PublishBox("");
@@ -318,22 +363,23 @@ public partial class MeguLitUnityText : BaseUnityPlugin {
   Send("ToMe_CHARS engine=unity line=" + line + " hidden=0 sw=" + Screen.width + " sh=" + Screen.height + " vx=0 vy=0 vw=" + Screen.width + " vh=" + Screen.height + " n=0 rects= text=");
  }
 
- void LateUpdate() {
-  if (Time.unscaledTime >= nextScan) { nextScan = Time.unscaledTime + 0.5f; try { Scan(); } catch (Exception e) { Logger.LogWarning("scan " + e.Message); } }
-  if (current == null || !Shown(current)) { ClearPublished(); Restore(); current = null; return; }
-  try { EmbedTick(); } catch (Exception e) { Logger.LogWarning("embed " + e.Message); }
+ internal void LateUpdate() {
+  if (Time.unscaledTime >= nextScan) { nextScan = Time.unscaledTime + 0.5f; try { Scan(); } catch (Exception e) { logWarning("scan " + e.Message); } }
   bool want = hideAsked && connected && !drawEmbed; /* the game draws the replacement: never hidden */
+  HideLegacyDialogue(want);
+  if (current == null || !Shown(current)) { ClearPublished(); Restore(); current = null; return; }
+  try { EmbedTick(); } catch (Exception e) { logWarning("embed " + e.Message); }
   if (want && !hidingCurrent) hidingCurrent = true;
   if (!want) Restore();
   if (hidingCurrent) HideSet(current, true);
  }
 
- IEnumerator EndOfFrame() {
+ internal IEnumerator EndOfFrame() {
   var wait = new WaitForEndOfFrame();
   while (true) {
    yield return wait;
    try { KemcoTick(); } catch (Exception) { kemcoPages.Reset(Screen.width,Screen.height,Send); KemcoSendSource("gone",0,""); }
-   try { if (current != null && connected) Report(); } catch (Exception e) { Logger.LogWarning("report " + e.Message); }
+   try { if (current != null && connected) Report(); } catch (Exception e) { logWarning("report " + e.Message); }
   }
  }
 
@@ -445,7 +491,7 @@ public partial class MeguLitUnityText : BaseUnityPlugin {
  static string Keep(string s, bool blanks) { var b = new StringBuilder(); foreach (char c in s) if (c != (char)10 && c != (char)13 && (blanks || !char.IsWhiteSpace(c))) b.Append(c); return b.ToString(); }
  static string F(float v) { return Math.Round(v, 1).ToString(System.Globalization.CultureInfo.InvariantCulture); }
 
- void OnDestroy() { kemcoPages.Reset(Screen.width,Screen.height,Send); ClearPublished(); Restore(); }
+ internal void OnDestroy() { stopping = true; kemcoPages.Reset(Screen.width,Screen.height,Send); ClearPublished(); Restore(); HideLegacyDialogue(false); }
 
  // Exact original Raging Loop assembly only; this observer never writes renderers, text, roles or input
  volatile bool kemcoAsked, kemcoRoles;

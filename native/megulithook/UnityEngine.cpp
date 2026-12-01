@@ -7,8 +7,11 @@
 
 #include "mono.def.hpp"
 #include "monoil2cpp.h"
+#include <atomic>
+#include <cmath>
 #include <memory>
 #include "Il2cppDraw.h"
+#include "HigurashiTmp.h"
 #include "NaninovelChoices.h"
 namespace
 {
@@ -157,6 +160,235 @@ namespace
       {"Elringus.Naninovel.Runtime", "Naninovel.UI", "RevealableText", "SetTextValue", 1, 2, nullptr, true, true, nullptr, Naninovel_UI_RevealableText_SetTextValue_Filter},
 #endif
   };
+
+  // The four-argument TextController sends the Japanese slot first, the other
+  // language second, and shared text with language 0. Carry the script mode and
+  // clear generation through LunaHost's batching on one read-only stream.
+  // The 07th renderer moves the same TMP component between ADV and NVL.
+  // Read its public TextContainer on the game thread where SetText runs.
+  namespace HigurashiLayout
+  {
+    struct Vec2 { float x, y; };
+    struct Vec3 { float x, y, z; };
+    struct Rect { float x, y, w, h; };
+    struct Margins { float left, top, right, bottom; };
+    static MonoClassField *textArea, *meshRenderer;
+    static MonoMethod *getEnabled, *setEnabled;
+    static decltype(mono_field_get_value) readField;
+    static MonoMethod *container, *rect, *pivot, *margins, *font, *transform, *gameObject, *layer,
+                      *uiCamera, *camera, *world, *screen, *width, *height;
+    static bool ready;
+
+    static MonoMethod *method(const char *assembly, const char *ns, const char *type, const char *name, int args = 0)
+    {
+      auto klass = static_cast<MonoClass *>(g_monoil2cpp->get_class_pointer(assembly, ns, type, true));
+      return klass ? mono_class_get_method_from_name(klass, name, args) : nullptr;
+    }
+    static void bind(HMODULE module)
+    {
+      const char *game = "Assembly-CSharp", *unity = "UnityEngine";
+      auto controller = static_cast<MonoClass *>(g_monoil2cpp->get_class_pointer(game, "Assets.Scripts.Core.TextWindow", "TextController", true));
+      textArea = mono_class_get_field_from_name(controller, "TextArea");
+      auto tmp = static_cast<MonoClass *>(g_monoil2cpp->get_class_pointer(game, "TMPro", "TextMeshPro", true));
+      meshRenderer = tmp ? mono_class_get_field_from_name(tmp, "m_renderer") : nullptr;
+      getEnabled = method(unity, "UnityEngine", "Renderer", "get_enabled");
+      setEnabled = method(unity, "UnityEngine", "Renderer", "set_enabled", 1);
+      readField = reinterpret_cast<decltype(readField)>(GetProcAddress(module, "mono_field_get_value"));
+      container = method(game, "TMPro", "TextMeshPro", "get_textContainer");
+      font = method(game, "TMPro", "TextMeshPro", "get_fontSize");
+      rect = method(game, "TMPro", "TextContainer", "get_rect");
+      pivot = method(game, "TMPro", "TextContainer", "get_pivot");
+      margins = method(game, "TMPro", "TextContainer", "get_margins");
+      transform = method(unity, "UnityEngine", "Component", "get_transform");
+      gameObject = method(unity, "UnityEngine", "Component", "get_gameObject");
+      layer = method(unity, "UnityEngine", "GameObject", "get_layer");
+      uiCamera = method(game, "", "UICamera", "FindCameraForLayer", 1);
+      camera = method(game, "", "UICamera", "get_cachedCamera");
+      world = method(unity, "UnityEngine", "Transform", "TransformPoint", 1);
+      screen = method(unity, "UnityEngine", "Camera", "WorldToScreenPoint", 1);
+      width = method(unity, "UnityEngine", "Screen", "get_width");
+      height = method(unity, "UnityEngine", "Screen", "get_height");
+      ready = textArea && readField && container && font && rect && pivot && margins && transform && gameObject &&
+              layer && uiCamera && camera && world && screen && width && height;
+    }
+    static MonoObject *call(MonoMethod *m, MonoObject *self, void *arg = nullptr)
+    {
+      MonoObject *error = nullptr;
+      auto result = mono_runtime_invoke(m, self, arg ? &arg : nullptr, &error);
+      return error ? nullptr : result;
+    }
+    template<class T> static bool value(MonoMethod *m, MonoObject *self, T &out, void *arg = nullptr)
+    {
+      auto result = call(m, self, arg);
+      if (!result) return false;
+      out = *static_cast<T *>(mono_object_unbox(result));
+      return true;
+    }
+    struct MeshRenderer
+    {
+      using Target = MonoObject *;
+      guint32 handle = 0;
+      Target get() const { return handle ? mono_gchandle_get_target(handle) : nullptr; }
+      void bind(Target renderer)
+      {
+        if (handle) mono_gchandle_free(handle);
+        handle = renderer ? mono_gchandle_new(renderer, false) : 0;
+      }
+      bool read(bool &enabled)
+      {
+        uint8_t flag;
+        if (!value(getEnabled, get(), flag)) return false;
+        enabled = flag != 0;
+        return true;
+      }
+      void write(bool enabled)
+      {
+        uint8_t flag = enabled;
+        call(setEnabled, get(), &flag);
+      }
+    };
+    static MeguLit07th::Projection<MeshRenderer> projection;
+    static void bindController(MonoObject *self)
+    {
+      if (!textArea || !meshRenderer || !readField || !getEnabled || !setEnabled) return;
+      MonoObject *area = nullptr, *renderer = nullptr;
+      if (self) readField(self, textArea, &area);
+      if (area) readField(area, meshRenderer, &renderer);
+      projection.bind(renderer);
+    }
+    static std::wstring frame(MonoObject *self)
+    {
+      if (!textArea || !readField || !self) return {};
+      MonoObject *body = nullptr;
+      readField(self, textArea, &body);
+      if (!ready || !body) return {};
+      auto box = call(container, body), tr = call(transform, body), go = call(gameObject, body);
+      Rect r; Margins m; Vec2 p; float em; int gameLayer, sw, sh;
+      if (!box || !tr || !go || !value(rect, box, r) || !value(pivot, box, p) || !value(margins, box, m) ||
+          !value(font, body, em) || !value(layer, go, gameLayer) || !value(width, nullptr, sw) || !value(height, nullptr, sh)) return {};
+      auto ui = call(uiCamera, nullptr, &gameLayer);
+      auto cam = ui ? call(camera, ui) : nullptr;
+      if (!cam) return {};
+      Vec3 top{-p.x*r.w+m.left,(1-p.y)*r.h-m.top,0}, bottom{(1-p.x)*r.w-m.right,-p.y*r.h+m.bottom,0};
+      auto project = [&](Vec3 &point) {
+        Vec3 scene;
+        return value(world, tr, scene, &point) && value(screen, cam, point, &scene);
+      };
+      Vec3 next{top.x,top.y-em,0};
+      if (!project(top) || !project(bottom) || !project(next) || !(bottom.x>top.x && top.y>bottom.y && top.y>next.y)) return {};
+      std::wstring data = L"\x1e" L"box";
+      for (int n : {int(std::round(top.x)), sh-int(std::round(top.y)), int(std::round(bottom.x)), sh-int(std::round(bottom.y)),
+                    int(std::round(top.y-next.y)), sw, sh}) data += L" " + std::to_wstring(n);
+      return data + L"\x1f";
+    }
+  }
+  // BepInEx cannot start on Unity 5.2, so MeguLit starts these games with MEGULIT_UNITY_TEXT_DIR
+  // (core/text-paths-launch.cjs). The first TextController call runs on Unity's main thread: it loads
+  // MeguLitUnityText.dll from that folder and calls UnityTextBootstrap.Init(dir) once, as BepInEx would.
+  namespace UnityTextBootstrap
+  {
+    static std::atomic<bool> started{false};
+    static void start()
+    {
+      if (started.exchange(true)) return;
+      wchar_t dir[MAX_PATH];
+      const DWORD n = GetEnvironmentVariableW(L"MEGULIT_UNITY_TEXT_DIR", dir, MAX_PATH);
+      if (!n || n >= MAX_PATH) return;
+      const std::wstring file = std::wstring(dir) + L"\\MeguLitUnityText.dll";
+      char utf8[MAX_PATH * 3];
+      if (!WideCharToMultiByte(CP_UTF8, 0, file.c_str(), -1, utf8, sizeof utf8, nullptr, nullptr)) return;
+      int status = 0;
+      auto assembly = mono_assembly_open ? mono_assembly_open(utf8, &status) : nullptr;
+      auto image = assembly ? mono_assembly_get_image(assembly) : nullptr;
+      auto klass = image ? mono_class_from_name(image, "", "UnityTextBootstrap") : nullptr;
+      auto init = klass ? mono_class_get_method_from_name(klass, "Init", 1) : nullptr;
+      void *path = init ? g_monoil2cpp->create_string(dir) : nullptr;
+      if (!path)
+      {
+        Msg::Log("MeguLitUnityText bootstrap missing (status %d)", status);
+        return;
+      }
+      void *args[1] = {path};
+      MonoObject *error = nullptr;
+      mono_runtime_invoke(init, nullptr, args, &error);
+      Msg::Log(error ? "MeguLitUnityText bootstrap failed" : "MeguLitUnityText bootstrap started");
+    }
+  }
+  std::atomic<unsigned> higurashiGeneration{0};
+  void higurashi_clear(hook_context *, HookParam *, TextBuffer *, uintptr_t *)
+  {
+    UnityTextBootstrap::start();
+    ++higurashiGeneration;
+  }
+  void higurashi_text(hook_context *context, HookParam *hp, TextBuffer *buffer, uintptr_t *)
+  {
+    UnityTextBootstrap::start();
+    HigurashiLayout::bindController(reinterpret_cast<MonoObject *>(context->argof(1, hp)));
+    const auto language = context->argof(5, hp);
+    const auto mode = context->argof(4, hp);
+    if (language > 1 || mode > 4)
+      return;
+    const auto message = commonsolvemonostring(context->argof(3, hp));
+    const auto speaker = commonsolvemonostring(context->argof(2, hp));
+    if ((!message || message->empty()) && (!speaker || speaker->empty()))
+      return;
+    const size_t length = message ? message->size() : 0;
+    if (length > 4000 || (speaker && speaker->size() > 200))
+      return;
+    std::wstring frame = L"\x1e" + std::to_wstring(higurashiGeneration.load()) + L"\t" + std::to_wstring(mode) + L"\t" + std::to_wstring(language) + L"\t";
+    if (speaker)
+      frame += *speaker;
+    frame += L'\t';
+    if (message)
+      frame += *message;
+    frame += L'\x1f';
+    if (length && message->find_first_not_of(L" \r\n\t　") != std::wstring_view::npos) frame += HigurashiLayout::frame(reinterpret_cast<MonoObject *>(context->argof(1, hp)));
+    buffer->from(frame);
+  }
+  void higurashi_scene(hook_context *context, HookParam *hp, TextBuffer *, uintptr_t *)
+  {
+    auto asset = commonsolvemonostring(context->argof(2, hp));
+    const auto name = asset.value_or(std::wstring_view{});
+    Msg::Log(L"MeguLit07th scene [%.*ls]", int(name.size()), name.empty() ? L"" : name.data());
+  }
+  void higurashi_end_art(hook_context *, HookParam *, TextBuffer *, uintptr_t *)
+  {
+    Msg::Log("MeguLit07th scene []");
+  }
+  bool hook_higurashi(HMODULE module)
+  {
+    const char *assembly = "Assembly-CSharp", *ns = "Assets.Scripts.Core.TextWindow", *type = "TextController";
+    auto set = g_monoil2cpp->get_method_pointer(assembly, ns, type, "SetText", 4, true);
+    auto clear = set ? g_monoil2cpp->get_method_pointer(assembly, ns, type, "ClearText", 0, true) : nullptr;
+    if (!clear)
+      return false;
+    HigurashiLayout::bind(module);
+    HookParam reset;
+    reset.address = (uintptr_t)clear;
+    reset.type = USING_STRING | CODEC_UTF16 | NO_CONTEXT;
+    reset.text_fun = higurashi_clear;
+    if (!NewHook(reset, "MeguLitHigurashiClear"))
+      return false;
+    HookParam line;
+    line.address = (uintptr_t)set;
+    line.type = USING_STRING | CODEC_UTF16 | FULL_STRING | NO_CONTEXT;
+    line.text_fun = higurashi_text;
+    if (!NewHook(line, "MeguLitHigurashi")) return false;
+    auto observe = [&](const char *space, const char *klass, const char *method, int argc, decltype(line.text_fun) callback) {
+      HookParam event;
+      event.address = (uintptr_t)g_monoil2cpp->get_method_pointer(assembly, space, klass, method, argc, true);
+      event.type = USING_STRING | CODEC_UTF16 | NO_CONTEXT;
+      event.text_fun = callback;
+      if (event.address) NewHook(event, method);
+    };
+    const char *scene = "Assets.Scripts.Core.Scene", *script = "Assets.Scripts.Core.Buriko";
+    observe(scene, "SceneController", "DrawScene", 2, higurashi_scene);
+    observe(scene, "SceneController", "DrawSceneWithMask", 3, higurashi_scene);
+    observe(script, "BurikoScriptFile", "OperationMODPlayMovie", 0, higurashi_end_art);
+    observe(script, "BurikoScriptFile", "OperationClearMessage", 0, higurashi_end_art);
+    return true;
+  }
+
   bool hook_mono_il2cpp()
   {
     for (const wchar_t *monoName : {L"mono.dll", L"mono-2.0-bdwgc.dll", L"GameAssembly.dll"})
@@ -169,13 +401,17 @@ namespace
       g_monoil2cpp = runtime.get();
       if (il2cpp)
         Il2cppDraw::Arm(module); /* engine-draw: only a watcher until the game's diff turns draw.roles on */
-      bool succ = false;
+      const bool higurashi = !il2cpp && hook_higurashi(module);
+      bool succ = higurashi;
       using infos = std::tuple<functioninfo *, size_t, bool>;
       for (auto &&[hooks, size, strict] : {infos{commonhooks, ARRAYSIZE(commonhooks), false}, infos{extrahooks, ARRAYSIZE(extrahooks), true}})
       {
         for (auto i = 0; i < size; i++)
         {
           auto &hook = hooks[i];
+          // The dedicated hook owns this overload; don't install it twice.
+          if (higurashi && strcmp(hook.klassName, "TextController") == 0 && hook.argsCount == 4)
+            continue;
           succ |= hook.createhook(strict);
         }
       }
@@ -214,4 +450,14 @@ void ObserveNaninovelDrop(hook_context *context, const HookParam &hp, const Thre
 bool Unity::attach_function_()
 {
   return hook_mono_il2cpp();
+}
+
+void MeguLit07th::BindController(void *controller)
+{
+  HigurashiLayout::bindController(static_cast<MonoObject *>(controller));
+}
+
+bool MeguLit07th::Apply(bool hidden)
+{
+  return HigurashiLayout::projection.apply(hidden);
 }
