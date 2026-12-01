@@ -137,6 +137,31 @@ pub fn relaunch_through_task(root:&Path)->bool{
 }
 #[cfg(not(windows))]
 pub fn relaunch_through_task(_root:&Path)->bool{false}
+/* 维护者 12-01「直接让 MeguLit 默认管理员运行」：还没有计划任务、用户也没在设置里关掉（data/elevation-off.json）时，
+   以管理员身份重开自己（Windows 确认一次）。新实例登记计划任务（services/elevation.cjs ensureDefault），之后不再确认。
+   用户在确认框点「否」就记下关闭，照常普通启动，不再每次追问 */
+#[cfg(windows)]
+#[link(name="shell32")]
+extern "system"{fn ShellExecuteW(hwnd:*mut std::ffi::c_void,op:*const u16,file:*const u16,params:*const u16,dir:*const u16,show:i32)->isize;}
+#[cfg(windows)]
+pub fn relaunch_elevated_default(root:&Path)->bool{
+ /* 已经开着一个 MeguLit（双击图标再打开）：照常转发给它，不再弹确认 */
+ if elevated()||mutex_held(root){return false;}
+ let off=root.join("data").join("elevation-off.json");
+ if off.exists(){return false;}
+ let Ok(exe)=std::env::current_exe()else{return false};
+ use std::os::windows::ffi::OsStrExt;
+ let wide=|s:&std::ffi::OsStr|s.encode_wide().chain(Some(0)).collect::<Vec<u16>>();
+ let (op,file,params)=(wide("runas".as_ref()),wide(exe.as_os_str()),wide("--take-over".as_ref()));
+ let dir=exe.parent().map(|p|wide(p.as_os_str()));
+ let code=unsafe{ShellExecuteW(std::ptr::null_mut(),op.as_ptr(),file.as_ptr(),params.as_ptr(),dir.as_ref().map_or(std::ptr::null(),|d|d.as_ptr()),1)};
+ let ok=code>32;
+ log(root,"default-elevate",json!({"ok":ok,"code":code as i64}));
+ if !ok{let _=std::fs::create_dir_all(root.join("data"));let _=std::fs::write(&off,json!({"declined":true}).to_string());}
+ ok
+}
+#[cfg(not(windows))]
+pub fn relaunch_elevated_default(_root:&Path)->bool{false}
 /* 维护者 11-30「以管理员身份重新打开」：runas 起来的新实例（--take-over）先请当前实例退出，等它放开互斥量再接手 */
 pub fn take_over(root:&Path){
  if !mutex_held(root){return;}

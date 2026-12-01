@@ -84,18 +84,43 @@ async function runElevated(script,exec=run){
   return {ok:result.code===0};
  }finally{try{fs.unlinkSync(file);}catch{}}
 }
+/* This process already has administrator rights: run the script directly, no second confirmation */
+async function runHere(script,exec=run){
+ const file=path.join(os.tmpdir(),`megulit-elevation-${process.pid}-${Date.now()}.ps1`);
+ fs.writeFileSync(file,'﻿'+script,'utf8');
+ try{return {ok:(await exec('powershell.exe',['-NoProfile','-NonInteractive','-ExecutionPolicy','Bypass','-File',file],{timeout:300000})).code===0};}
+ finally{try{fs.unlinkSync(file);}catch{}}
+}
 async function currentUser(exec=run){const result=await exec('whoami',[]);return result.stdout.trim();}
+/* 维护者 12-01：MeguLit 默认以管理员身份运行。用户在设置里关掉「总是以管理员身份打开」才记下 data/elevation-off.json，
+   桌面宿主看到它就照常普通启动（desktop/src/single_instance.rs relaunch_elevated_default） */
+const optOutFile=root=>path.join(root,'data','elevation-off.json');
+function optedOut(root=process.env.MEGULIT_ROOT){return !!root&&fs.existsSync(optOutFile(root));}
+function setOptOut(root,off){
+ const file=optOutFile(root);
+ if(!off){fs.rmSync(file,{force:true});return;}
+ fs.mkdirSync(path.dirname(file),{recursive:true});fs.writeFileSync(file,JSON.stringify({at:Date.now()}));
+}
 async function enableSilent(root=process.env.MEGULIT_ROOT,exe=exePath(root),exec=run){
  if(!root||!exe)throw Error('EXE_NOT_FOUND');
  const user=await currentUser(exec);if(!user)throw Error('USER_UNKNOWN');
- const done=await runElevated(enableScript({root,exe,user}),exec);
+ const script=enableScript({root,exe,user});
+ const done=await elevated(exec)?await runHere(script,exec):await runElevated(script,exec);
+ if(done.ok)setOptOut(root,false);
  return {silent:done.ok&&await silent(root,exe,exec)};
 }
 async function disableSilent(root=process.env.MEGULIT_ROOT,exec=run){
  if(!root)throw Error('EXE_NOT_FOUND');
  const user=await currentUser(exec);
- await runElevated(disableScript({root,user}),exec);
+ const script=disableScript({root,user});
+ await (await elevated(exec)?runHere(script,exec):runElevated(script,exec));
+ setOptOut(root,true);
  return {silent:await silent(root,exePath(root),exec)};
+}
+/* The administrator instance the desktop host opened by default registers the task once, so later starts need no confirmation */
+async function ensureDefault(root=process.env.MEGULIT_ROOT,exe=exePath(root),exec=run){
+ if(!root||!exe||optedOut(root)||!await elevated(exec)||await silent(root,exe,exec))return {silent:await silent(root,exe,exec)};
+ return enableSilent(root,exe,exec);
 }
 /* Reopen with administrator rights: through the task when it is set up (no confirmation), otherwise runas (Windows confirms) */
 async function relaunch(root=process.env.MEGULIT_ROOT,exe=exePath(root),exec=run){
@@ -142,4 +167,4 @@ async function takePendingAttach(root,isTakeover=takeoverHost,now=Date.now){
   return typeof gameId==='string'&&gameId.length>0&&gameId.length<=200&&Number.isSafeInteger(at)&&age>=0&&age<120000?{gameId,at}:null;
  }catch{return null;}finally{fs.rmSync(claim,{force:true});}
 }
-module.exports={relaunchForGame,rememberAttach,takePendingAttach,TASK,exePath,elevated,silent,enableScript,disableScript,enableSilent,disableSilent,relaunch};
+module.exports={relaunchForGame,rememberAttach,takePendingAttach,TASK,exePath,elevated,silent,enableScript,disableScript,enableSilent,disableSilent,relaunch,ensureDefault,optedOut};

@@ -84,7 +84,7 @@ test('主窗口：拒绝访问时弹一次，已是管理员不弹；勾不再�
  assert.match(app,/data-elevation-setting/);
  for(const word of ['以后都以管理员身份打开，不再询问','以管理员身份运行，不再询问','Run as administrator without asking','管理者として実行し、確認しない'])assert.ok((app+shared).includes(word),word);
  const main=fs.readFileSync(path.join(__dirname,'../desktop/src/main.rs'),'utf8');
- assert.match(main,/single_instance::relaunch_through_task\(&root\)\{return;\}/);
+ assert.match(main,/\(single_instance::relaunch_through_task\(&root\)\|\|single_instance::relaunch_elevated_default\(&root\)\)\{return;\}/,'the task first, then the default elevation');
  assert.match(main,/arg=="--take-over"\|\|arg=="--from-task"\)\{single_instance::take_over/);
  const host=fs.readFileSync(path.join(__dirname,'../desktop/src/single_instance.rs'),'utf8');
  assert.match(host,/fn relaunch_through_task\(root:&Path\)->bool\{\s*if elevated\(\)\{return false;\}/,'an elevated host never loops through the task');
@@ -141,4 +141,43 @@ test('同一进程已连接后状态才带游戏编号',()=>{
  assert.equal(connected(),undefined);
  hooks.state.processAttached=true;assert.equal(connected(),'fixture');
  hooks.pid++;assert.equal(connected(),undefined);
+});
+
+/* 维护者 12-01「直接让 MeguLit 默认管理员运行」：没关掉就以管理员身份重开自己；管理员实例第一次打开登记计划任务，之后不再确认；
+   设置里关掉才记下 data/elevation-off.json，桌面宿主看到它照常普通启动 */
+test('默认以管理员身份运行：管理员实例自动登记计划任务，关掉后不再提权',async t=>{
+ const {root,exe}=install(t);
+ const high='Mandatory Label\High Mandatory Level Label S-1-16-12288',medium='Mandatory Label\Medium Mandatory Level Label S-1-16-8192';
+ let registered=false;
+ const admin=shell({whoami:args=>({code:0,stdout:args[0]==='/groups'?high:'PC\P\r\n',stderr:''}),
+  'powershell.exe':()=>{registered=true;fs.writeFileSync(path.join(root,'elevated-task.json'),JSON.stringify({exe}));return {code:0,stdout:'',stderr:''};},
+  schtasks:()=>({code:registered?0:1,stdout:'',stderr:''})});
+ assert.deepEqual(await E.ensureDefault(root,exe,admin.exec),{silent:true});
+ const run=admin.calls.find(c=>c[0]==='powershell.exe');
+ assert.ok(run.includes('-File'),'already elevated: the script runs directly');
+ assert.ok(!run.some(a=>/-Verb RunAs/.test(a)),'no second Windows confirmation');
+ const again=admin.calls.length;await E.ensureDefault(root,exe,admin.exec);
+ assert.ok(!admin.calls.slice(again).some(c=>c[0]==='powershell.exe'),'registered once');
+
+ const normal=install(t);
+ const user=shell({whoami:args=>({code:0,stdout:args[0]==='/groups'?medium:'PC\P\r\n',stderr:''}),schtasks:()=>({code:1,stdout:'',stderr:''})});
+ assert.deepEqual(await E.ensureDefault(normal.root,normal.exe,user.exec),{silent:false});
+ assert.ok(!user.calls.some(c=>c[0]==='powershell.exe'),'a normal instance never registers the task by itself');
+
+ const off=shell({whoami:args=>({code:0,stdout:args[0]==='/groups'?high:'PC\P\r\n',stderr:''}),schtasks:()=>({code:1,stdout:'',stderr:''})});
+ await E.disableSilent(root,off.exec);
+ assert.equal(E.optedOut(root),true,'turning it off is remembered');
+ const later=shell({whoami:args=>({code:0,stdout:args[0]==='/groups'?high:'PC\P\r\n',stderr:''}),schtasks:()=>({code:1,stdout:'',stderr:''})});
+ await E.ensureDefault(root,exe,later.exec);
+ assert.ok(!later.calls.some(c=>c[0]==='powershell.exe'),'after turning it off nothing is registered again');
+ const on=shell({whoami:args=>({code:0,stdout:args[0]==='/groups'?high:'PC\P\r\n',stderr:''})});
+ await E.enableSilent(root,exe,on.exec);
+ assert.equal(E.optedOut(root),false,'turning it back on clears the opt-out');
+
+ const host=fs.readFileSync(path.join(__dirname,'../desktop/src/single_instance.rs'),'utf8');
+ assert.match(host,/fn relaunch_elevated_default\(root:&Path\)->bool\{[\s\S]*?if elevated\(\)\|\|mutex_held\(root\)\{return false;\}[\s\S]*?elevation-off\.json[\s\S]*?if off\.exists\(\)\{return false;\}/,'an elevated or already running instance, or an opt-out, never prompts');
+ assert.match(host,/ShellExecuteW\(std::ptr::null_mut\(\),op\.as_ptr\(\)/);assert.match(host,/wide\("runas"/);assert.match(host,/wide\("--take-over"/);
+ assert.match(host,/if !ok\{[^}]*elevation-off|if !ok\{let _=std::fs::create_dir_all\(root\.join\("data"\)\);let _=std::fs::write\(&off/,'declining the confirmation is remembered, no prompt on every start');
+ const bridge=fs.readFileSync(path.join(__dirname,'../services/bridge.cjs'),'utf8');
+ assert.match(bridge,/case 'elevation_resume':\{[\s\S]{0,200}ensureDefault\(root\)/);
 });
