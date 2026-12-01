@@ -27,7 +27,7 @@ const js = [
  "const api=async (action,args)=>{calls.push([action,args]);switch(action){case 'novel_detail':return illustrated==='bilingual'?{book:{languages:'ja',chapterCount:1},editions:[{languages:'zh',format:'epub'}]}:{book:{languages:'en',chapterCount:3}};case 'novel_bookmarks':return [];case 'novel_chapter':if(illustrated===true&&args.index===1)await new Promise(resolve=>acceptChapter=resolve);return {idx:args.index,title:'测试章节 '+(args.index+1),paragraphs:illustrated==='bilingual'?"+JSON.stringify(jpParagraphs)+":(illustrated==='adjacent'?[]:illustrated&&args.index===0?paragraphs.slice(0,1):paragraphs).map(text=>'CH'+args.index+' '+text),images:illustrated==='adjacent'&&args.index===0?[{after:0,file:'first.png'},{after:0,file:'second.png'}]:illustrated===true&&args.index===1?[{after:0,file:'fixture.png'}]:[]};case 'novel_bilingual':if(window.delayLocalTranslation){await new Promise(resolve=>{window.releaseLocalTranslation=resolve;});return {available:true,sentences:{'0:0':'迟到的译文。'.repeat(60)}};}return {available:true,sentences:{'0:10':'向时钟塔走去。','0:0':'到了夕凪图书馆。','1:0':'过了桥。'}};case 'daily_translate':if(args.mode==='google') await new Promise(resolve=>{window.releaseTranslation=resolve;});return {texts:args.texts.map(text=>args.mode ? args.mode+' '+(window.longMachineTranslation ? text.repeat(12) : text) : '默认译文：'+text)};case 'novel_image':return new Promise(resolve=>{acceptImage=resolve;waitingImages.set(args.name,resolve);});default:return {};}};",
  "window.mount=async (turn,hasIllustration=false,position={})=>{await window.reader?.exit();illustrated=hasIllustration;acceptChapter=acceptImage=null;waitingImages.clear();if(!position.keepPrefs)localStorage.setItem('megulit-novel-reader',JSON.stringify({turn,spread:'single'}));window.reader=await openReader(h,{api,esc,w,id:'fixture',...position,toast:message=>{window.err=message},onExit:()=>h.replaceChildren()});};",
  "window.turnState=()=>{const r=h.querySelector('.novel-reader'),b=r.querySelector('[data-nr-body]');return {x:Number(/-?[0-9.]+/.exec(b.style.transform)?.[0]||0),active:r.getAnimations({subtree:true}).filter(a=>!a.effect?.target?.closest?.('.nr-entry-progress')).length,first:b.querySelector('p')?.textContent.slice(0,3),paper:getComputedStyle(r).backgroundColor,ink:getComputedStyle(r).color}};",
- "window.mountRuby=async (reset,embedded=true,language=embedded?'jpn':'ja')=>{window.reader?.exit();if(reset)localStorage.removeItem('megulit-novel-reader');window.rubyCalls=0;const api=async (action,args)=>{if(action==='novel_annotate')window.rubyCalls++;if(action==='speech_preview'){window.voicePhrase=args.text;return {};}if(action==='novel_detail')return {book:{languages:language,chapterCount:1}};if(action==='novel_bookmarks')return [];if(action==='novel_chapter')return {idx:0,paragraphs:['図書館（としょかん）（ここ）へ行く。'],ruby:embedded?[[[0,3,'としょかん',10]]]:undefined};if(action==='novel_annotate')return {available:true,paragraphs:embedded?[[[0,3,'としょかん',10],[15,16,'い']]]:[[[15,16,'い']]],words:[[[0,2],[2,3],[4,9],[15,17]]]};return {};};window.reader=await openReader(h,{api,esc,w,id:'ruby',toast:message=>{window.err=message},onExit:()=>h.replaceChildren()});};",
+ "window.mountRuby=async (reset,embedded=true,language=embedded?'jpn':'ja',sourceText='図書館（としょかん）（ここ）へ行く。')=>{window.reader?.exit();if(reset)localStorage.removeItem('megulit-novel-reader');window.rubyCalls=0;window.studyCalls=[];const api=async (action,args)=>{if(['novel_annotate','novel_lookup','novel_bilingual','daily_translate','dictionary'].includes(action))window.studyCalls.push(action);if(action==='novel_annotate')window.rubyCalls++;if(action==='speech_preview'){window.voicePhrase=args.text;return {};}if(action==='novel_detail')return {book:{languages:language,chapterCount:1}};if(action==='novel_bookmarks')return [];if(action==='novel_chapter')return {idx:0,paragraphs:[sourceText],ruby:embedded?[[[0,3,'としょかん',10]]]:undefined};if(action==='novel_annotate')return {available:true,paragraphs:embedded?[[[0,3,'としょかん',10],[15,16,'い']]]:[[[15,16,'い']]],words:[[[0,2],[2,3],[4,9],[15,17]]]};return {};};window.reader=await openReader(h,{api,esc,w,id:'ruby',toast:message=>{window.err=message},onExit:()=>h.replaceChildren()});};",
  `window.mountLongSpeech=async()=>{
    window.reader?.exit();
    localStorage.removeItem('megulit-novel-reader');
@@ -692,6 +692,22 @@ test('文库点读、选句、Escape 和三种翻页模式', { skip: !edgeInstal
   assert.equal(await browser.evaluate('JSON.parse(localStorage.getItem("megulit-novel-reader")).ruby'), 'on');
   assert.equal(await browser.evaluate('document.querySelector(".nr-body p").innerText'), '図書館（ここ）へ行く。',
     '有原书注音的中文版本保留正文，滤掉已标记的假名读音');
+  const plainReading = `(() => {
+    const text = document.querySelector('.nr-body p');
+    const first = text.getBoundingClientRect();
+    const gesture = { bubbles: true, cancelable: true, pointerType: 'mouse', pointerId: 22,
+      button: 0, clientX: first.left + first.width / 2, clientY: first.top + first.height / 2 };
+    const nativeSelection = text.dispatchEvent(new PointerEvent('pointerdown', gesture));
+    text.dispatchEvent(new PointerEvent('pointerup', gesture));
+    text.dispatchEvent(new PointerEvent('click', { ...gesture, pointerType: 'touch' }));
+    return [nativeSelection, text.querySelectorAll('.nr-word').length, document.querySelectorAll('.nr-card').length, studyCalls];
+  })()`;
+  await browser.evaluate('key("Escape")');
+  assert.deepEqual(await browser.evaluate(plainReading), [true, 0, 0, []],
+    'a Chinese edition keeps native selection and does not start word or sentence lookup');
+  await browser.evaluate(`mountRuby(false,false,'','天色渐暗，远处的灯火在山间闪烁。她沿着河畔的石阶慢慢走回家。')`);
+  assert.deepEqual(await browser.evaluate(plainReading), [true, 0, 0, []],
+    'unlabelled Chinese text also opens without learning calls or clickable words');
   await browser.evaluate('(async()=>{await mountRuby(false);key("a");return true})()');
   await browser.evaluate(openCustom);
   assert.equal(await browser.evaluate(`${rubySwitch}.getAttribute('aria-checked')`), 'true', '返回日文书时恢复偏好');

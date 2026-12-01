@@ -408,8 +408,29 @@ export async function openReader(host, ctx) {
 
   /* 段落文字 + 注音 span → HTML；span 是码点下标，用 [...text] 切 */
   function paragraphHtml(text, spans, words, allowRuby) {
-    const characters = [...text];
     const annotations = Array.isArray(spans) ? spans : [];
+    if (!allowRuby && !annotations.length) return esc(text);
+    const characters = [...text];
+    let annotation = 0;
+    function textHtml(start, end) {
+      const parts = [];
+      let point = start;
+      while (annotation < annotations.length && annotations[annotation][0] < end) {
+        const [a, b, reading, through = b] = annotations[annotation++];
+        if (a < point || through > end || a >= b || !reading) continue;
+        const base = esc(characters.slice(a, b).join(''));
+        parts.push(esc(characters.slice(point, a).join('')),
+          allowRuby ? `<ruby>${base}<rt>${esc(reading)}</rt></ruby>` : base);
+        // Hidden inline readings keep legacy offsets for the text hit and selection code.
+        if (through > b) parts.push(`<span hidden>${esc(characters.slice(b, through).join(''))}</span>`);
+        point = through;
+      }
+      parts.push(esc(characters.slice(point, end).join('')));
+      return parts.join('');
+    }
+
+    if (!allowRuby) return textHtml(0, characters.length);
+
     if (!words?.length) {
       segmenter ??= new Intl.Segmenter(/^(ja|zh|en)/i.exec(bookLang)?.[0] || locale, { granularity: 'word' });
       let point = 0;
@@ -433,23 +454,6 @@ export async function openReader(host, ctx) {
         if (previous && start < previous[1]) previous[1] = Math.max(previous[1], end);
         else words.push([start, end]);
       }
-    }
-    let annotation = 0;
-    function textHtml(start, end) {
-      const parts = [];
-      let point = start;
-      while (annotation < annotations.length && annotations[annotation][0] < end) {
-        const [a, b, reading, through = b] = annotations[annotation++];
-        if (a < point || through > end || a >= b || !reading) continue;
-        const base = esc(characters.slice(a, b).join(''));
-        parts.push(esc(characters.slice(point, a).join('')),
-          allowRuby ? `<ruby>${base}<rt>${esc(reading)}</rt></ruby>` : base);
-        // Hidden inline readings keep legacy offsets for the text hit and selection code.
-        if (through > b) parts.push(`<span hidden>${esc(characters.slice(b, through).join(''))}</span>`);
-        point = through;
-      }
-      parts.push(esc(characters.slice(point, end).join('')));
-      return parts.join('');
     }
 
     let html = '', cursor = 0, units = 0;
@@ -659,9 +663,8 @@ export async function openReader(host, ctx) {
     });
   }
 
-  async function chapterMarkup(data, annotations) {
+  async function chapterMarkup(data, annotations, plainText = isChineseBook()) {
     const spans = annotations?.paragraphs || data.ruby;
-    const allowRuby = !isChineseBook();
     const figures = new Map();
     for (const img of data.images || []) {
       const key = Number(img.after) || 0;
@@ -687,7 +690,7 @@ export async function openReader(host, ctx) {
     for (const [index, text] of data.paragraphs.entries()) {
       if (!alive || exiting) return null;
       if (text.trim()) {
-        const original = paragraphHtml(text, spans?.[index], annotations?.words?.[index], allowRuby);
+        const original = paragraphHtml(text, spans?.[index], annotations?.words?.[index], !plainText);
         const translationLength = Math.ceil(text.length * translationCharWidth);
         pieces.push(`<p data-off="${offset}" data-i="${index}">${original}</p>`,
           `<div class="nr-paragraph-translation" data-nr-translation="${index}" style="--nr-translation-length:${translationLength}" hidden></div>`);
@@ -767,6 +770,18 @@ export async function openReader(host, ctx) {
     return /^(?:zh|chi|zho|cmn|chinese|中文|汉语|漢語|简体中文|繁体中文|簡體中文|繁體中文)(?:[-_\s,;]|$)/i.test(bookLang.trim());
   }
 
+  function isUnlabelledChineseChapter(data) {
+    const language = bookLang.trim();
+    if (language && !/^und(?:[-_]|$)/i.test(language)) return false;
+    let sample = '';
+    for (const paragraph of data.paragraphs) {
+      sample += paragraph.slice(0, 1600 - sample.length);
+      if (sample.length >= 1600) break;
+    }
+    return !/[\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}]/u.test(sample)
+      && (sample.match(/\p{Script=Han}/gu)?.length || 0) >= 12;
+  }
+
   function showRuby() {
     return !isChineseBook() && (prefs.ruby === 'on' || (prefs.ruby !== 'off' && isJapaneseBook()));
   }
@@ -796,9 +811,10 @@ export async function openReader(host, ctx) {
     const entry = fetchChapter(index);
     entry.promise ??= entry.source.then(async data => {
       if (!alive || exiting) return null;
-      const prepared = { data, markup: null, rich: null, aligned: null, local: null };
-      if (bilingualEnabled() && hasLocalEdition() && localMode()) void loadLocal(prepared);
-      prepared.markup = await chapterMarkup(data);
+      const plainText = isChineseBook() || isUnlabelledChineseChapter(data);
+      const prepared = { data, plainText, markup: null, rich: null, aligned: null, local: null };
+      if (!plainText && bilingualEnabled() && hasLocalEdition() && localMode()) void loadLocal(prepared);
+      prepared.markup = await chapterMarkup(data, undefined, plainText);
       if (!prepared.markup) return null;
       entry.ready = prepared;
       return prepared;
@@ -896,10 +912,19 @@ export async function openReader(host, ctx) {
     try {
       const prepared = chapterCache.get(index)?.ready || await prepareChapter(index);
       if (!prepared || !alive || exiting || request !== chapterRequest) return false;
+      if (isChineseBook() && !prepared.plainText) {
+        prepared.markup = await chapterMarkup(prepared.data, undefined, true);
+        if (!prepared.markup) return false;
+        prepared.plainText = true;
+      }
       const markup = prepared.markup;
       if (!markup.fragment) await prepareFragment(markup);
       if (windowReady) await windowReady;
       if (!alive || exiting || request !== chapterRequest) return false;
+      if (prepared.plainText && !isChineseBook()) {
+        bookLang = 'zh';
+        syncBookLanguage();
+      }
       clearTimeout(resizeTimer);
       clearTimeout(rubyTimer);
       const previousChapter = chapter?.idx;
@@ -934,6 +959,14 @@ export async function openReader(host, ctx) {
     }
   }
 
+  function syncBookLanguage() {
+    if (panel === 'custom') bindRubySwitch();
+    root.dataset.ruby = showRuby() ? 'on' : 'off';
+    root.dataset.bilingual = String(bilingualEnabled());
+    syncChrome();
+    applyType(root, prefs, bookLang);
+  }
+
   async function boot(windowReady) {
     try {
       detail = ctx.detail || await api('novel_detail', { id });
@@ -943,11 +976,7 @@ export async function openReader(host, ctx) {
     }
     if (!alive || exiting) return;
     bookLang = detail.book.languages || '';
-    if (panel === 'custom') bindRubySwitch();
-    root.dataset.ruby = showRuby() ? 'on' : 'off';
-    root.dataset.bilingual = String(bilingualEnabled());
-    syncChrome();
-    applyType(root, prefs, bookLang);
+    syncBookLanguage();
     booted = true;
     await loadChapter(chapterIdx, charOffset, startPage, { windowReady });
     if (!alive || exiting) return;
@@ -2135,7 +2164,7 @@ export async function openReader(host, ctx) {
     if (event.button !== 0 || event.pointerType === 'touch') return;
     if (glass.menuOpen) { closeMenu(); return; }
     if (panel) { closePanel(); return; }
-    if (event.target.closest?.('.nr-paragraph-translation')) return;
+    if (isChineseBook() || event.target.closest?.('.nr-paragraph-translation')) return;
     event.preventDefault();
     const hit = selectionHit(event.clientX, event.clientY);
     closeLookup();
@@ -2145,6 +2174,7 @@ export async function openReader(host, ctx) {
     if (event.pointerType !== 'touch' || !getSelection()?.isCollapsed) return;
     if (glass.menuOpen) { closeMenu(); return; }
     if (panel) { closePanel(); return; }
+    if (isChineseBook()) return;
     const hit = selectionHit(event.clientX, event.clientY);
     if (hit?.word) openWordPanel(hit, event.clientX, event.clientY);
     else closeLookup();
@@ -2188,7 +2218,7 @@ export async function openReader(host, ctx) {
   }, { signal: textEvents.signal });
 
   stage.addEventListener('pointermove', event => {
-    if (drag || panel || glass.menuOpen || event.pointerType === 'touch') return;
+    if (isChineseBook() || drag || panel || glass.menuOpen || event.pointerType === 'touch') return;
     cancelAnimationFrame(hoverRaf);
     hoverRaf = requestAnimationFrame(() => {
       if (alive) setHoveredWord(selectionHit(event.clientX, event.clientY)?.word || null);
