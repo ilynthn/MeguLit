@@ -48,8 +48,8 @@ export function mountFirstPlayer({host,id,api,locale,esc,isCurrent=()=>true,plac
    }
    if(key==='page.probeDialogRecovery')key=locale==='ja'?'入力後に会話ウィンドウの再表示を確認':'Check whether the dialogue box reappears after input';
    if(key==='source.inlineColors')key=locale==='ja'?'台詞内の文字色を同期':'Sync colours within dialogue';
-   if(key==='source.speakerColors'||key==='source.formLabels'){
-    key=key==='source.formLabels'?(locale==='ja'?'フォームの表示ラベルを読み取る':'Read visible form labels'):(locale==='ja'?'話者の色':'Speaker colors');
+   if(key==='source.speakerColors'||key==='source.formLabels'||key==='source.scriptWholeBox'){
+    key=key==='source.scriptWholeBox'?(locale==='ja'?'台本どおり複数行のセリフを一枠で読む':'Read multi-line lines as one box by script'):key==='source.formLabels'?(locale==='ja'?'フォームの表示ラベルを読み取る':'Read visible form labels'):(locale==='ja'?'話者の色':'Speaker colors');
     if(typeof value==='boolean')value=locale==='ja'?(value?'オン':'オフ'):(value?'On':'Off');
    }
    return typeof value==='boolean'||typeof value==='number'||typeof value==='string'?key+' = '+value:key;
