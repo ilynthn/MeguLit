@@ -69,7 +69,7 @@
   if(!el){el=document.createElement('div');el.className='mg-speaker-plate';el.style.visibility='hidden';document.body.append(el);}if(el.textContent!==name)el.textContent=name;
   plateAt(el);frame(()=>plateAt(el));if(!plateTimer)plateTimer=setInterval(()=>{const x=document.querySelector('.mg-speaker-plate');if(x)plateAt(x);else{clearInterval(plateTimer);plateTimer=0;}},250);};
  api.speakerPlate=()=>document.querySelector('.mg-speaker-plate')?.textContent||'';
- const priorStatus=b.galStatus;b.galStatus=m=>{/* the speaker of the line this message brings (or names late): set before the line is painted */if(typeof m.hookSource==='string'){lineSpeaker=typeof m.hookSpeaker==='string'?m.hookSpeaker:'';useSpeakerColors=m.hookUseSpeakerColors===true;lineScript=typeof m.hookScriptColor==='string'&&/^#[0-9a-f]{6}$/i.test(m.hookScriptColor)?m.hookScriptColor:'';plateOn=m.hookSpeakerPlate===true&&!!m.hookSource.trim();plateTries=0;plate();}else if(m.hookSpeakerLate&&typeof m.hookSpeaker==='string'&&m.hookSpeaker){lineSpeaker=m.hookSpeaker;plateOn=m.hookSpeakerPlate===true;plateTries=0;plate();if(colorSource)setTimeout(repaintCurrent,0);}if(m.type==='gameClosed'||m.hookSource===null){plateOn=false;plate();}else if(typeof m.hookSpeakerPlate==='boolean'&&typeof m.hookSource!=='string'&&!m.hookSpeakerLate){/* the hide switched on or off with the line still up */plateOn=m.hookSpeakerPlate;plateTries=0;plate();}if(typeof m.hookSourceRead==='boolean')readState=m.hookSourceReadOrigin==='engine'?(m.hookSourceRead?'read':'unread'):'';else if(typeof m.hookSource==='string')readState='';
+ const priorStatus=b.galStatus;b.galStatus=m=>{/* the speaker of the line this message brings (or names late): set before the line is painted */if(typeof m.hookSource==='string'){lineSpeaker=typeof m.hookSpeaker==='string'?m.hookSpeaker:'';useSpeakerColors=m.hookUseSpeakerColors===true;lineInk=useSpeakerColors?speakerSpan(m.hookSourceColors,m.hookSource):null;lineScript=typeof m.hookScriptColor==='string'&&/^#[0-9a-f]{6}$/i.test(m.hookScriptColor)?m.hookScriptColor:'';plateOn=m.hookSpeakerPlate===true&&!!m.hookSource.trim();plateTries=0;plate();}else if(m.hookSpeakerLate&&typeof m.hookSpeaker==='string'&&m.hookSpeaker){lineSpeaker=m.hookSpeaker;plateOn=m.hookSpeakerPlate===true;plateTries=0;plate();if(colorSource)setTimeout(repaintCurrent,0);}else if(useSpeakerColors&&m.hookColorSequence!=null&&m.hookColorSequence===colorSequence&&Array.isArray(m.hookSourceColors)){lineInk=speakerSpan(m.hookSourceColors,colorSource);if(colorSource)setTimeout(repaintCurrent,0);}if(m.type==='gameClosed'||m.hookSource===null){plateOn=false;plate();}else if(typeof m.hookSpeakerPlate==='boolean'&&typeof m.hookSource!=='string'&&!m.hookSpeakerLate){/* the hide switched on or off with the line still up */plateOn=m.hookSpeakerPlate;plateTries=0;plate();}if(typeof m.hookSourceRead==='boolean')readState=m.hookSourceReadOrigin==='engine'?(m.hookSourceRead?'read':'unread'):'';else if(typeof m.hookSource==='string')readState='';
   /* the engine named the state of the sentence already on screen (no new source with it): paint it again under that state */
   if(typeof m.hookSourceRead==='boolean'&&m.hookSourceReadOrigin==='engine'&&typeof m.hookSource!=='string'&&colorSource)repaintCurrent();if(m.type==='gameClosed'){api.resetSession('');}else if(m.hookSource===null||typeof m.hookSource==='string'&&!m.hookSource.trim())b.lineColorReset?.();else if(typeof m.hookSource==='string')b.lineColorFor?.(m.hookSource,m.hookSequence);else if(m.gameStarted||m.gameProcessId){const old=identity.split('|'),next=String(m.gameProcessId||old[0]||'')+'|'+String(m.gameStarted||old[1]||'');if(identity&&next!==identity)api.resetSession(next);identity=next;}
   // The history marker can arrive after TextRender has identified this exact draw as read.
@@ -104,7 +104,11 @@
  /* Read styles: every sentence is painted from its own evidence (the engine's draw call, else the game's pixels: fill, opacity,
     outline). A sentence with none takes the last reliable sample of the same engine-reported read state, never the other state's
     and never a guess; with no state or no sample the saved colours apply. Furigana reads the same variables. */
- const stateStyle=new Map();let readState='',pixelPaint=null,endAlpha=1,lineSpeaker='',lineScript='',useSpeakerColors=false;
+ const stateStyle=new Map();let readState='',pixelPaint=null,endAlpha=1,lineSpeaker='',lineScript='',useSpeakerColors=false,lineInk=null;
+ /* 2026-12-01 制服カノジョ3（制服女友3）: an engine that colours its lines by speaker (hookUseSpeakerColors: Utage's character table) sends
+    the speaker's colour as one inline span over the line (the same span hook-reader.js paints on the glyphs, with the outline the
+    contrast check gave it); the 70% rule is core game-style-sync observe's for a line's ink */
+ const speakerSpan=(spans,text)=>Array.isArray(spans)&&spans.find(s=>s&&/^#[0-9a-f]{6}$/i.test(s.color)&&s.end-s.start>=String(text||'').length*.7)||null;
  /* Colour rule (2026-11-29, 群友 1.4.26: the line went between the user's colour and the game's while one sentence was on screen): a colour
     the user picked (分角色 for that speaker, else colorSource 'user' from Alt+T / Settings) paints every line, whatever the game draws later;
     only without one, and with 同步原文样式 on, a line takes the game's own colour. The game's colour is still read for 分角色 and the read
@@ -123,10 +127,17 @@
   /* 2026-11-28 per-speaker colours (speaker-colors.js): the colour the game drew this speaker's line with is learned for the work's
      分角色 list; a colour the user picked for the speaker paints the line instead, read state and the game's outline kept */
   let speakerOverride=false;
+  /* the line's speaker colour paints the whole sentence like a colour the engine drew it in: the glyphs already carry it inline
+     (hook-reader.js), the furigana and the translation follow --megulit-gal-line-color (owner 12-01: 「译文和注音也用同一个角色色」).
+     Not through lineColor: a dark speaker colour (実桜 #003c3c) is the fill here, never an outline, and the glyphs show it with
+     the contrast outline in its span. */
+  if(useSpeakerColors&&lineInk&&!mineAll&&!readFirst&&!color&&!style&&p.autoGameStyle!==false)paint={color:lineInk.color.toLowerCase(),edge:lineInk.edge||'',sampled:true};
   const who=text&&(String(lineSpeaker||'').trim()||window.MeguLitSpeakerColors?.nameIn(text));
   if(who){
-   if(seen?.sampled&&seen.color&&!fromScript&&(!useSpeakerColors||color||style))b.speakerColorsLearn?.(who,seen.color);
-   const remembered=useSpeakerColors&&!mineAll&&!readFirst&&!color&&!style&&b.speakerColorsSeen?.(who);
+   /* the speaker's colour the line itself carries is the game's own colour for that speaker (分角色) */
+   if(useSpeakerColors&&lineInk)b.speakerColorsLearn?.(who,lineInk.color);
+   else if(seen?.sampled&&seen.color&&!fromScript&&(!useSpeakerColors||color||style))b.speakerColorsLearn?.(who,seen.color);
+   const remembered=useSpeakerColors&&!mineAll&&!readFirst&&!color&&!style&&!lineInk&&b.speakerColorsSeen?.(who);
    if(remembered)paint=gs?.linePaint?.(p,text,remembered);
    const mine=b.speakerColorsOverride?.(who);
    if(mine){speakerOverride=true;paint={color:mine,edge:paint?.edge||'',sampled:false};}
