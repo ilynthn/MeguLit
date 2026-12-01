@@ -45,7 +45,8 @@
   "hide": {
    "textEffectsRead": false,
    "glyphAfterLine": false,
-   "gpuBodyRecheck": false
+   "gpuBodyRecheck": false,
+   "il2cppPlugin": true
   },
   "safeMode": {
    "effectJudge": false

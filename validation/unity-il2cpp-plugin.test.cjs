@@ -52,3 +52,10 @@ test('插件的正文进阅读层，插件被要求隐藏显示这句的组件�
  hook.send({type:'enable'});await pause(20);assert.match(controls,/HIDE 1\n$/);
  const closed=new Promise(r=>sock.once('end',r));p.session.stop();await closed;assert.match(controls,/SOURCE [a-f0-9]{32} 0\nHIDE 0\n$/);
 });
+
+test('星空列车 Seed 让 IL2CPP 插件读正文并隐藏原文', () => {
+ const profile=Profiles.profileFor({engine:'unity',exe:'星空列车与白的旅行.exe',exeSha256:SHA});
+ assert.equal(profile.layers.split('+').includes('seed'),true);
+ assert.equal(Profiles.get(profile,'hide.il2cppPlugin',false),true);
+ assert.equal(Profiles.get(Profiles.profileFor({engine:'unity',exe:'Neutral.exe'}),'hide.il2cppPlugin',false),false,'kernel: an IL2CPP game starts as it is');
+});
