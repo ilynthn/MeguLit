@@ -30,7 +30,7 @@ function curlSurface(root) {
   return surface;
 }
 
-export function turnReaderPage(root, viewport, mode, forward, outgoing = [], shift = 0) {
+export function turnReaderPage(root, stage, mode, forward, outgoing = [], shift = 0) {
   const now = performance.now();
   const rapid = now - (lastInput.get(root) ?? -Infinity) < 145;
   lastInput.set(root, now);
@@ -41,7 +41,13 @@ export function turnReaderPage(root, viewport, mode, forward, outgoing = [], shi
   const animate = (element, frames, timing) => animations.push(element.animate(frames, timing));
   if (mode === 'fade') {
     const timing = { duration: rapid ? 120 : 155, easing: 'ease-in-out', fill: 'both' };
-    animate(viewport, [{ opacity: outgoing.length ? .73 : .18 }, { opacity: 1 }], timing);
+    // Fade a sheet of paper over the viewport without compositing the chapter's columns.
+    const veil = document.createElement('div');
+    veil.className = 'nr-page-fade';
+    veil.setAttribute('aria-hidden', 'true');
+    stage.append(veil);
+    animate(veil, [{ opacity: outgoing.length ? .27 : .42 }, { opacity: 0 }], timing);
+    release = () => veil.remove();
     // Keep the outgoing illustration on its existing surface while the new page fades in underneath.
     const hold = { translate: shift + 'px', zIndex: 1, pointerEvents: 'none' };
     for (const picture of outgoing) animate(picture, [{ ...hold, opacity: .88 }, { ...hold, opacity: 0 }], timing);
@@ -61,10 +67,10 @@ export function turnReaderPage(root, viewport, mode, forward, outgoing = [], shi
     animate(shade, frames.shade, timing);
     release = () => layer.remove();
   } else {
-    // Move the clipped viewport instead of promoting the chapter-wide column layer.
+    // Move the clipped stage with the readings in its margins.
     const distance = (forward ? 1 : -1) * (mode === 'curl' ? 14 : rapid ? 22 : 42);
     const frames = [{ transform: `translateX(${distance}px)` }, { transform: 'translateX(0px)' }];
-    animate(viewport, frames, { duration: rapid ? 85 : 145, easing: 'cubic-bezier(.17,.72,.25,1)' });
+    animate(stage, frames, { duration: rapid ? 85 : 145, easing: 'cubic-bezier(.17,.72,.25,1)' });
   }
   const finish = () => {
     if (active.get(root) !== finish) return;

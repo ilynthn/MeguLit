@@ -463,8 +463,6 @@
   --nv-volume-height: var(--nv-book-height);
   --nv-board-thickness: 1.6px;
   --nv-joint-overlap: .65px;
-  --nv-edge-inset: 2px;
-  --nv-pages-depth: calc(var(--nv-book-depth) - 2 * var(--nv-board-thickness));
   --nv-volume-rest: perspective(1250px) rotateX(-22deg) rotateY(var(--nv-flow-angle, 68deg));
   position: absolute;
   top: 0;
@@ -518,7 +516,7 @@
   background: linear-gradient(90deg, #26192033, transparent 22%, #25181f22), var(--nv-book-binding);
   transform: rotateY(180deg) translateZ(calc(var(--nv-book-depth) / 2));
 }
-.nv-flow-spine, .nv-flow-pages-edge, .nv-flow-boards-edge {
+.nv-flow-spine, .nv-flow-boards-edge {
   left: 50%;
 }
 .nv-flow-spine {
@@ -539,7 +537,7 @@
   color: var(--nv-wrap-ink);
 }
 .nv-flow-volume[data-nv-wrap-cover] .nv-flow-back {
-  background: var(--nv-wrap-back) center / 100% 100% no-repeat;
+  background: var(--nv-wrap-back, none) center / 100% 100% no-repeat var(--nv-book-binding);
 }
 .nv-flow-volume[data-nv-wrap-cover] .nv-flow-cover > img { object-fit: fill; filter: none; }
 .nv-flow-spine > span {
@@ -549,34 +547,7 @@
   font: 600 clamp(7px, calc(var(--nv-book-depth) * .36), 13px)/1 var(--t-mono, monospace);
   font-variant-numeric: tabular-nums;
 }
-.nv-flow-pages {
-  --nv-page-lines: repeating-linear-gradient(90deg, transparent 0 1px, #6f523627 1px 1.6px, transparent 1.6px 2.25px);
-  background: linear-gradient(90deg, #70543845, transparent 15% 84%, #6c503544), var(--nv-page-lines), var(--nv-book-leaf);
-}
-.nv-flow-pages-edge {
-  top: var(--nv-edge-inset);
-  width: var(--nv-pages-depth);
-  height: calc(100% - 2 * var(--nv-edge-inset));
-  transform: translateX(-50%) rotateY(90deg) translateZ(calc(var(--nv-volume-width) / 2 - var(--nv-edge-inset)));
-}
-.nv-flow-pages-top, .nv-flow-pages-bottom, .nv-flow-boards-top, .nv-flow-boards-bottom {
-  top: 50%;
-}
-.nv-flow-pages-top, .nv-flow-pages-bottom {
-  left: 0;
-  width: calc(100% - var(--nv-edge-inset));
-  height: var(--nv-pages-depth);
-  background: linear-gradient(90deg, #4a30265e, transparent 10% 90%, #4b351a35),
-    linear-gradient(0deg, #5b401d3b, transparent 18% 80%, #5b401d3b),
-    repeating-linear-gradient(0deg, transparent 0 1px, #62452b28 1px 1.6px, transparent 1.6px 2.25px),
-    var(--nv-book-leaf);
-}
-.nv-flow-pages-top {
-  transform: translateY(-50%) rotateX(90deg) translateZ(calc(var(--nv-volume-height) / 2 - var(--nv-edge-inset)));
-}
-.nv-flow-pages-bottom {
-  transform: translateY(-50%) rotateX(-90deg) translateZ(calc(var(--nv-volume-height) / 2 - var(--nv-edge-inset)));
-}
+/* The page texture backs both cover edges to keep the book closed at shallow angles. */
 .nv-flow-boards {
   --nv-board-color: color-mix(in srgb, var(--nv-book-binding) 85%, #583d2c);
   --nv-board-band: var(--nv-board-color) 0 var(--nv-board-thickness),
@@ -586,14 +557,22 @@
 .nv-flow-boards-edge {
   inset-block: 0;
   width: var(--nv-book-depth);
-  background: linear-gradient(90deg, var(--nv-board-band));
+  background: linear-gradient(90deg, var(--nv-board-band)),
+    linear-gradient(90deg, #70543845, transparent 15% 84%, #6c503544),
+    repeating-linear-gradient(90deg, transparent 0 1px, #6f523627 1px 1.6px, transparent 1.6px 2.25px),
+    var(--nv-book-leaf);
   transform: translateX(-50%) rotateY(90deg) translateZ(calc(var(--nv-volume-width) / 2));
 }
 .nv-flow-boards-top, .nv-flow-boards-bottom {
+  top: 50%;
   left: 0;
   width: 100%;
   height: var(--nv-book-depth);
-  background: linear-gradient(0deg, var(--nv-board-band));
+  background: linear-gradient(0deg, var(--nv-board-band)),
+    linear-gradient(90deg, #4a30265e, transparent 10% 90%, #4b351a35),
+    linear-gradient(0deg, #5b401d3b, transparent 18% 80%, #5b401d3b),
+    repeating-linear-gradient(0deg, transparent 0 1px, #62452b28 1px 1.6px, transparent 1.6px 2.25px),
+    var(--nv-book-leaf);
 }
 .nv-flow-boards-top {
   transform: translateY(-50%) rotateX(90deg) translateZ(calc(var(--nv-volume-height) / 2));
@@ -1851,6 +1830,7 @@ body.nv-reading-body {
 .novel-reader { overflow: hidden; }
 .nr-page-turn, .nr-page-paper, .nr-page-reverse { position: absolute; inset: 0; pointer-events: none; }
 .nr-page-turn { z-index: 4; overflow: hidden; contain: layout paint; }
+.nr-page-fade { position: absolute; inset: 0; z-index: 5; background: var(--nr-paper); pointer-events: none; }
 .nr-page-paper { background: var(--nr-paper); }
 .nr-page-reverse { background: color-mix(in srgb, var(--nr-paper) 92%, var(--nr-ink)); overflow: hidden; }
 .nr-page-fold-gradient {

@@ -111,9 +111,25 @@ function applyInlineRuby(text, spans = []) {
   return fallback.length ? spans.concat(fallback).sort((a, b) => a[0] - b[0]) : spans;
 }
 
-async function withSourceRuby(db, id, data) {
+function chapterHash(paragraphs) {
+  return crypto.createHash('sha1').update(paragraphs.join('\u0000')).digest('hex');
+}
+
+function readCachedRuby(root, id, index, hash) {
+  try {
+    const cached = JSON.parse(fs.readFileSync(cacheFile(root, id, index), 'utf8'));
+    if (cached.version === VERSION && cached.hash === hash && Array.isArray(cached.paragraphs) &&
+        Array.isArray(cached.words) && cached.words.some(words => words.length)) return cached;
+  } catch { /* A missing or stale cache is generated on demand. */ }
+  return null;
+}
+
+async function withSourceRuby(db, id, data, annotationRoot) {
   const ruby = await sourceRuby(db, id, data.idx, data, data.paragraphs);
-  return Array.isArray(data.ruby) || ruby.some(spans => spans.length) ? { ...data, ruby } : data;
+  const chapter = Array.isArray(data.ruby) || ruby.some(spans => spans.length) ? { ...data, ruby } : data;
+  if (!annotationRoot || !data.paragraphs.some(Boolean)) return chapter;
+  const cached = readCachedRuby(annotationRoot, id, data.idx, chapterHash(data.paragraphs));
+  return cached ? { ...chapter, annotations: { paragraphs: cached.paragraphs, words: cached.words } } : chapter;
 }
 
 async function sourceRuby(db, id, idx, data, paragraphs) {
@@ -166,16 +182,10 @@ async function chapter(root, runtime, id, index, db, range) {
     if (embedded.slice(from, to).some(spans => spans.length)) return { available: true, paragraphs: withSource([]), words: [] };
     return { available: false, reason: 'TOKENIZER_MISSING' };
   }
-  const hash = crypto.createHash('sha1').update(paragraphs.join('\u0000')).digest('hex');
-  const file = cacheFile(root, id, idx);
-  try {
-    const cached = JSON.parse(fs.readFileSync(file, 'utf8'));
-    if (cached.version === VERSION && cached.hash === hash && Array.isArray(cached.paragraphs) && Array.isArray(cached.words) &&
-        cached.words.some(words => words.length)) {
-      return { available: true, hash, cached: true,
-        paragraphs: withSource(cached.paragraphs.slice(from, to)), words: cached.words.slice(from, to) };
-    }
-  } catch { /* 没缓存就重算 */ }
+  const hash = chapterHash(paragraphs);
+  const cached = readCachedRuby(root, id, idx, hash);
+  if (cached) return { available: true, hash, cached: true,
+    paragraphs: withSource(cached.paragraphs.slice(from, to)), words: cached.words.slice(from, to) };
   const result = [];
   const words = [];
   let failed = false;
@@ -187,6 +197,7 @@ async function chapter(root, runtime, id, index, db, range) {
   }
   if (!failed && from === 0 && to === paragraphs.length) {
     try {
+      const file = cacheFile(root, id, idx);
       fs.writeFileSync(file + '.tmp', JSON.stringify({ version: VERSION, hash, paragraphs: result, words }));
       fs.renameSync(file + '.tmp', file);
     } catch { /* 缓存写失败只影响下次速度 */ }

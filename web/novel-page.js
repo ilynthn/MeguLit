@@ -424,9 +424,6 @@ export async function mountNovel(main, ctx) {
         <span class="nv-flow-boards nv-flow-boards-top"></span>
         <span class="nv-flow-boards nv-flow-boards-bottom"></span>
         <span class="nv-flow-boards nv-flow-boards-edge"></span>
-        <span class="nv-flow-pages nv-flow-pages-top"></span>
-        <span class="nv-flow-pages nv-flow-pages-bottom"></span>
-        <span class="nv-flow-pages nv-flow-pages-edge"></span>
         <span class="nv-flow-back"></span>
       </span></span>
     </button>`;

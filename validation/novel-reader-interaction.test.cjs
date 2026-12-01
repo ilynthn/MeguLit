@@ -28,6 +28,32 @@ const js = [
  "window.mount=async (turn,hasIllustration=false,position={})=>{await window.reader?.exit();illustrated=hasIllustration;acceptChapter=acceptImage=null;waitingImages.clear();if(!position.keepPrefs)localStorage.setItem('megulit-novel-reader',JSON.stringify({turn,spread:'single'}));window.reader=await openReader(h,{api,esc,w,id:'fixture',...position,toast:message=>{window.err=message},onExit:()=>h.replaceChildren()});};",
  "window.turnState=()=>{const r=h.querySelector('.novel-reader'),b=r.querySelector('[data-nr-body]');return {x:Number(/-?[0-9.]+/.exec(b.style.transform)?.[0]||0),active:r.getAnimations({subtree:true}).filter(a=>!a.effect?.target?.closest?.('.nr-entry-progress')).length,first:b.querySelector('p')?.textContent.slice(0,3),paper:getComputedStyle(r).backgroundColor,ink:getComputedStyle(r).color}};",
  "window.mountRuby=async (reset,embedded=true,language=embedded?'jpn':'ja',sourceText='図書館（としょかん）（ここ）へ行く。')=>{await window.reader?.exit();if(reset)localStorage.removeItem('megulit-novel-reader');window.rubyCalls=0;window.studyCalls=[];const api=async (action,args)=>{if(['novel_annotate','novel_lookup','novel_bilingual','daily_translate','dictionary'].includes(action))window.studyCalls.push(action);if(action==='novel_annotate'){window.rubyCalls++;if(window.delayRuby)await new Promise(resolve=>{window.releaseRuby=resolve;});}if(action==='speech_preview'){window.voicePhrase=args.text;return {};}if(action==='novel_detail')return {book:{languages:language,chapterCount:1}};if(action==='novel_bookmarks')return [];if(action==='novel_chapter')return {idx:0,paragraphs:[sourceText],ruby:embedded?[[[0,3,'としょかん',10]]]:undefined};if(action==='novel_annotate')return {available:true,paragraphs:embedded?[[[0,3,'としょかん',10],[15,16,'い']]]:[[[15,16,'い']]],words:[[[0,2],[2,3],[4,9],[15,17]]]};return {};};window.reader=await openReader(h,{api,esc,w,id:'ruby',windowAction:async()=>{},toast:message=>{window.err=message},onExit:()=>h.replaceChildren()});};",
+ `window.mountReadingRuby=async (mode, cached=true)=>{
+   await window.reader?.exit();
+   localStorage.setItem('megulit-novel-reader',JSON.stringify({ruby:'on',turn:mode,spread:'single'}));
+   const text=Array.from({length:36},(_,i)=>'本の行'+i+'。'+('本を静かに読みます。'.repeat(16)));
+   const paragraphs=text.map(()=>[[0,1,'ほん']]);
+   const words=text.map(()=>[[0,1]]);
+   window.readingRubyCalls=[];
+   const api=async (action,args)=>{
+     if(action==='novel_detail')return {book:{languages:'ja',chapterCount:2}};
+     if(action==='novel_bookmarks')return [];
+     if(action==='novel_chapter')return {idx:args.index,
+       paragraphs:args.index?text.map(line=>line.replace('本の行','本の次')):text,
+       annotations:cached&&args.includeRuby?{paragraphs,words}:undefined};
+     if(action==='novel_annotate'){
+       window.readingRubyCalls.push(args);
+       if(!args.range)await new Promise(resolve=>{window.finishFullRuby=resolve;});
+       if(window.holdNextRuby&&args.range)await new Promise(resolve=>{window.finishNextRuby=resolve;});
+       const {from=0,to=text.length}=args.range||{};
+       return {available:true,paragraphs:paragraphs.slice(from,to),words:words.slice(from,to)};
+     }
+     return {};
+   };
+   window.reader=await openReader(h,{api,esc,w,id:'reading-ruby',
+     beforeExit:()=>window.holdRubyExit?new Promise(resolve=>{window.finishRubyExit=resolve;}):undefined,
+     onExit:()=>h.replaceChildren()});
+ };`,
  `window.mountLongSpeech=async()=>{
    window.reader?.exit();
    localStorage.removeItem('megulit-novel-reader');
@@ -65,7 +91,7 @@ const js = [
  "window.mountShelfFixture=async view=>{window.disposeShelf?.();localStorage.setItem('megulit-novel-view',view);const rows=[{id:'v1',title:'夢のシリーズ 1'},{id:'v2',title:'夢のシリーズ 2'}].map(book=>({...book,author:'作家',format:'epub',chapterCount:1,chars:30}));const api=async action=>action==='novel_shelf'?{books:rows,collections:[{id:'collection-test',title:'夢のシリーズ',books:['v1','v2']}]}:{};window.disposeShelf=await mountNovel(document.querySelector('#main'),{api,invoke:async()=>{},esc,locale:'zh',toast:()=>{}});};",
  "window.mountEditionShelf=async()=>{window.disposeShelf?.();localStorage.setItem('megulit-novel-view','list');h.hidden=true;const editions=[{id:'jp',title:'山の図書館',languages:'ja',format:'epub'},{id:'cn',title:'山间图书馆',languages:'zh',format:'epub'}];const api=async(action,args)=>{if(action==='novel_shelf')return {books:[{...editions[0],chapterCount:1,chars:15,editions}]};if(action==='novel_detail'){if(args.id==='cn')await new Promise(resolve=>{window.releaseEdition=resolve;});return {book:{...editions.find(book=>book.id===args.id),chapterCount:1,chars:15,localPath:'fixture.epub'},editions,chapters:[{idx:0,title:args.id,chars:15}]};}return {};};window.disposeShelf=await mountNovel(document.querySelector('#main'),{api,invoke:async()=>{},esc,locale:'zh',toast:()=>{}});};",
  "window.dragFixture=async (view,newVolume=false,readLast=null)=>{window.disposeShelf?.();h.replaceChildren();h.hidden=true;const main=document.querySelector('#main');main.style.cssText='height:100vh;overflow:auto';localStorage.setItem('megulit-novel-view',view);const titles=['Alpha','Bravo','Charlie','Delta','Series 1','Series 2'];if(newVolume)titles.push('Series 3','Echo');const rows=titles.map((title,index)=>({id:'drag-'+index,title,author:'Writer',format:'epub',chapterCount:2,chars:500}));if(readLast!==null){const cover=color=>{const canvas=document.createElement('canvas');const ctx=canvas.getContext('2d');ctx.fillStyle=color;ctx.fillRect(0,0,canvas.width,canvas.height);return canvas.toDataURL()};rows[4].cover=cover('#f00');rows[5].cover=cover('#00f');rows[4].addedAt=400;rows[5].addedAt=300;if(readLast){rows[4].lastOpenedAt=100;rows[5].lastOpenedAt=200;}window.expectedCollectionCover=rows[readLast?5:4].cover;}const series=['drag-4','drag-5'];if(newVolume)series.push('drag-6');const api=async action=>action==='novel_shelf'?{books:rows,collections:[{id:'drag-series',title:'Series',books:series}]}:{};window.disposeShelf=await mountNovel(main,{api,invoke:async()=>{},esc,locale:'zh',toast:()=>{}});};",
- "window.wrapFixture=async (view,light=false,width=300,height=200)=>{window.disposeShelf?.();const main=document.querySelector('#main');localStorage.setItem('megulit-novel-view',view);const canvas=document.createElement('canvas');canvas.width=width;canvas.height=height;const ctx=canvas.getContext('2d');ctx.fillStyle='#9d2125';ctx.fillRect(0,0,140,200);ctx.fillStyle=light?'#eee':'#151515';ctx.fillRect(140,0,20,200);ctx.fillStyle='#23853c';ctx.fillRect(160,0,140,200);const book={id:'wrap',title:'Wrap',cover:canvas.toDataURL(),format:'epub',chapterCount:1,chars:90};window.bookActions=[];const api=async (action,args)=>{window.bookActions.push(action);if(action==='novel_shelf')return {books:[book]};if(action==='novel_bookmarks')return window.bookBookmarks?.() ?? [];if(action==='novel_progress_save')return args;if(action==='novel_chapter')return window.bookChapter?.() ?? {idx:0,paragraphs:['The book is open.']};return {book,seconds:0,images:[],chapters:[]};};window.wrapSource=book.cover;window.disposeShelf=await mountNovel(main,{api,invoke:async(cmd,args)=>window.bookWindowAction?.(cmd,args),esc,locale:'zh',toast:()=>{}});};",
+ "window.wrapFixture=async (view,light=false,width=300,height=200)=>{window.disposeShelf?.();const main=document.querySelector('#main');localStorage.setItem('megulit-novel-view',view);const canvas=document.createElement('canvas');canvas.width=width;canvas.height=height;const ctx=canvas.getContext('2d');ctx.fillStyle='#9d2125';ctx.fillRect(0,0,140,200);if(window.transparentWrapBack)ctx.clearRect(50,50,60,100);ctx.fillStyle=light?'#eee':'#151515';ctx.fillRect(140,0,20,200);ctx.fillStyle='#23853c';ctx.fillRect(160,0,140,200);const book={id:'wrap',title:'Wrap',cover:canvas.toDataURL(),format:'epub',chapterCount:1,chars:90};window.bookActions=[];const api=async (action,args)=>{window.bookActions.push(action);if(action==='novel_shelf')return {books:[book]};if(action==='novel_bookmarks')return window.bookBookmarks?.() ?? [];if(action==='novel_progress_save')return args;if(action==='novel_chapter')return window.bookChapter?.() ?? {idx:0,paragraphs:['The book is open.']};return {book,seconds:0,images:[],chapters:[]};};window.wrapSource=book.cover;window.disposeShelf=await mountNovel(main,{api,invoke:async(cmd,args)=>window.bookWindowAction?.(cmd,args),esc,locale:'zh',toast:()=>{}});};",
  "window.ready=true;",
 ].join('\n');
 const files=new Set(['novel.css','novel-reader.js','novel-reader-controls.js','novel-reader-glass.js','gsap-loader.js','vendor/gsap.min.js','vendor/liquid-glass-web/refraction.js','novel-reader-turn.js','novel-reader-image-worker.js','novel-reader-selection.js','novel-discover.js','novel-i18n.js','novel-page.js','novel-online.js','novel-shelf.js','novel-shelf-drag.js','novel-flow-liquid.js','novel-pdf-reader.js','novel-pdf-filmstrip.js','novel-pdf-settings.js','novel-pdf-favorites.js','novel-comic.js','novel-comic-layout.js','capsule-spring.js','game-reception.js','synopsis-view.js','novel-web.js','daily-view.js','novel-source-look.js','novel-reader-type.js']);
@@ -474,18 +500,21 @@ test('文库点读、选句、Escape 和三种翻页模式', { skip: !edgeInstal
     const turns=[];
     for(const input of [100,-100,100,-100]){
       wheel(input);
-      const fade=viewport.getAnimations()[0];
+      const veil=viewport.parentElement.querySelector('.nr-page-fade');
+      const fade=veil?.getAnimations()[0];
       if(fade){fade.pause();fade.currentTime=32;}
       const leaving=viewport.querySelector('canvas').getAnimations()[0] || [...viewport.querySelectorAll('canvas')].at(-1).getAnimations()[0];
       if(leaving){leaving.pause();leaving.currentTime=32;}
       const prior=leaving?.effect.target;
-      turns.push({file:atCenter(),opacity:Number(getComputedStyle(viewport).opacity),outgoing:prior&&Number(getComputedStyle(prior).opacity)});
+      turns.push({file:atCenter(),veil:veil&&Number(getComputedStyle(veil).opacity),
+        viewportOpacity:Number(getComputedStyle(viewport).opacity),outgoing:prior&&Number(getComputedStyle(prior).opacity)});
     }
     return turns;
   })()`);
   assert.deepEqual(visible.map(turn=>turn.file),['second.png','first.png','second.png','first.png'],
     'every input selected the correct illustration in that input frame');
-  assert(visible.every(turn=>turn.opacity<.85),'quick fade-ins remained visible on consecutive turns');
+  assert(visible.every(turn=>turn.veil>0&&turn.viewportOpacity===1),
+    'quick fade-ins animate the paper without fading the entire chapter layer');
   assert(visible.every(turn=>turn.outgoing>0 && turn.outgoing<.88),'the previous illustration faded out on its existing surface');
   const samplePaint = async () => {
     const {data} = await browser.send('Page.captureScreenshot',{format:'png',clip:{x:465,y:155,width:10,height:10,scale:1}});
@@ -500,14 +529,14 @@ test('文库点读、选句、Escape 和三种翻页模式', { skip: !edgeInstal
     })()`);
   };
   const blended = await samplePaint();
-  await browser.evaluate('document.querySelector(".nr-viewport").getAnimations({subtree:true}).forEach(animation=>animation.finish())');
+  await browser.evaluate('document.querySelector(".nr-stage").getAnimations({subtree:true}).forEach(animation=>animation.finish())');
   const settled = await samplePaint();
   assert.deepEqual(settled,[23,52,88],'the final painted page contains the original blue illustration');
   assert(blended[0]>settled[0]+35 && blended[2]<200,'the captured in-between frame blends the outgoing orange illustration with the blue destination');
   await browser.send('Emulation.setEmulatedMedia',{features:[{name:'prefers-reduced-motion',value:'reduce'}]});
   assert.equal(await browser.evaluate(`(() => {
     wheel(100);
-    return document.querySelector('.nr-viewport').getAnimations({ subtree: true }).length;
+    return document.querySelector('.nr-stage').getAnimations({ subtree: true }).length;
   })()`), 0, 'quick fade follows the system animation setting');
   await browser.evaluate('(async()=>{await mount("slide","bilingual");calls.length=0;return true})()');
   const sourceLayout = `(()=>{
@@ -655,6 +684,49 @@ test('文库点读、选句、Escape 和三种翻页模式', { skip: !edgeInstal
     assert.deepEqual(await browser.evaluate(sourceBounds), before, `late readings preserve the glyph positions (${dir})`);
   }
   assert.deepEqual(await browser.evaluate('window.unhandled'), []);
+
+  await browser.send('Emulation.setEmulatedMedia',{features:[{name:'prefers-reduced-motion',value:'no-preference'}]});
+  for (const mode of ['slide', 'fade', 'curl']) {
+    await browser.evaluate(`mountReadingRuby('${mode}')`);
+    assert.deepEqual(await browser.evaluate(`[window.readingRubyCalls.length,${generatedRuby}?.textContent]`),
+      [0,'ほん'], 'a cached chapter shows its first spread without a second annotation request');
+    const firstFrames = await browser.evaluate(`(async()=>{
+      wheel(100);
+      const root=document.querySelector('.novel-reader');
+      const stage=root.querySelector('.nr-stage');
+      const ruby=root.querySelector('.nr-auto-ruby');
+      const state=()=>[ruby.parentElement===stage,!!ruby.firstElementChild,
+        getComputedStyle(ruby).visibility,turnState().active>0];
+      const beforeFrame=state();
+      await new Promise(requestAnimationFrame);
+      return [beforeFrame,state()];
+    })()`);
+    assert.deepEqual(firstFrames, [[true,true,'visible',true],[true,true,'visible',true]],
+      mode+' paints both layers before the first animated frame');
+  }
+
+  await browser.evaluate('key("End"); key("ArrowRight")');
+  for(let i=0;i<35&&(await browser.evaluate('turnState().first'))!=='本の次';i++) await sleep(20);
+  assert.deepEqual(await browser.evaluate(`[turnState().first,${generatedRuby}?.textContent,window.readingRubyCalls.length]`),
+    ['本の次','ほん',0], 'the first spread of a cached next chapter also contains both layers');
+
+  await browser.evaluate('mountReadingRuby("fade",false)');
+  for(let i=0;i<35&&!await browser.evaluate('Boolean(window.finishFullRuby)');i++) await sleep(20);
+  await browser.evaluate('window.holdNextRuby=true;wheel(100)');
+  for(let i=0;i<35&&!await browser.evaluate('Boolean(window.finishNextRuby)');i++) await sleep(20);
+  assert.equal(await browser.evaluate("getComputedStyle(document.querySelector('.nr-body p')).visibility"),
+    'hidden','an uncached destination stays concealed together with its readings');
+  await browser.evaluate('window.holdNextRuby=false; finishNextRuby()');
+  for(let i=0;i<35&&!await browser.evaluate(`Boolean(${generatedRuby})`);i++) await sleep(20);
+  assert.deepEqual(await browser.evaluate(`[getComputedStyle(document.querySelector('.nr-body p')).visibility,
+    ${generatedRuby}?.textContent]`), ['visible','ほん'], 'the flipped page reveals when its visible paragraph readings are ready');
+  await browser.evaluate(`window.holdNextRuby=true; window.finishNextRuby=undefined; key("End")`);
+  for(let i=0;i<35&&!await browser.evaluate('Boolean(window.finishNextRuby)');i++) await sleep(20);
+  await browser.evaluate("window.holdRubyExit=true; document.querySelector('.nr-exit-trigger').click(); finishFullRuby();");
+  assert.equal(await browser.evaluate("getComputedStyle(document.querySelector('.nr-body p')).visibility"),
+    'hidden','a late chapter-wide result cannot reveal pending text while closing');
+  await browser.evaluate('window.holdNextRuby=false; window.holdRubyExit=false; finishNextRuby(); finishRubyExit();');
+  assert.equal(await browser.evaluate('hasReader()'),false);
 
   await browser.evaluate(`(async () => {
     window.delayRuby = true;
@@ -1039,6 +1111,63 @@ test('文库点读、选句、Escape 和三种翻页模式', { skip: !edgeInstal
   assert.equal(await browser.evaluate('document.querySelector(".nv-flow-art").getAttribute("src")'),listed);
   await coverFor('flow',true);
   assert.equal(await browser.evaluate(`getComputedStyle(document.querySelector("${wrap} .nv-flow-spine")).color`),'rgb(0, 0, 0)');
+  await browser.evaluate('window.transparentWrapBack = true');
+  await coverFor('flow');
+  const backClip = await browser.evaluate(`(() => {
+    const flow = document.querySelector('.nv-flow');
+    const field = document.createElement('div');
+    field.id = 'test-wrap-back';
+    field.style.cssText = 'position:absolute;left:20px;top:0;width:160px;height:180px;z-index:8;background:#ff00ff';
+    const volume = flow.querySelector('${wrap}').cloneNode(true);
+    volume.style.cssText += ';--nv-book-binding:#586471;--nv-book-height:140px;--nv-book-width:100px;left:30px;top:20px;transform:rotateY(180deg);transition:none';
+    field.append(volume);
+    flow.append(field);
+    const back = volume.querySelector('.nv-flow-back').getBoundingClientRect();
+    return { x: Math.round(back.left), y: Math.round(back.top), width: 100, height: 140, scale: 1 };
+  })()`);
+  const samplePixels = async (points, clip) => {
+    const shot = await browser.send('Page.captureScreenshot', { format: 'png', clip });
+    return browser.evaluate(`(async () => {
+      const picture = new Image();
+      picture.src = 'data:image/png;base64,${shot.data}';
+      await picture.decode();
+      const canvas = document.createElement('canvas');
+      canvas.width = picture.width;
+      canvas.height = picture.height;
+      const ctx = canvas.getContext('2d');
+      ctx.drawImage(picture, 0, 0);
+      return ${JSON.stringify(points)}.map(([x, y]) => [...ctx.getImageData(x, y, 1, 1).data].slice(0, 3));
+    })()`);
+  };
+  const rearPixels = await samplePixels([[20, 70], [50, 70]], backClip);
+  assert(rearPixels[0][0] > rearPixels[0][1] * 2, 'the opaque artwork remains visible on the back cover');
+  assert.deepEqual(rearPixels[1], [88, 100, 113], 'transparent wrap art shows the binding instead of the shelf');
+  await browser.evaluate("document.getElementById('test-wrap-back').remove(); window.transparentWrapBack = false");
+
+  await browser.evaluate('wrapFixture("flow", false, 140, 200)');
+  for (let i = 0; i < 55 && !await browser.evaluate("Boolean(document.querySelector('.nv-flow-feature[data-open]'))"); i++) await sleep(20);
+  const topSamples = await browser.evaluate(`(() => {
+    const feature = document.querySelector('.nv-flow-feature[data-open]');
+    feature.closest('.nv-flow-stage').style.background = '#ff00ff';
+    feature.querySelector('.nv-flow-drift').dataset.frozen = '';
+    for (const motion of feature.getAnimations({ subtree: true })) {
+      if (Number.isFinite(motion.effect.getComputedTiming().endTime)) motion.finish();
+    }
+    const top = feature.querySelector('.nv-flow-boards-top');
+    const probe = document.createElement('span');
+    probe.style.cssText = 'position:absolute;left:50%;width:0;height:0';
+    top.append(probe);
+    const points = Array.from({ length: 25 }, (_, index) => {
+      probe.style.top = (12 + index * 3) + '%';
+      const { x, y } = probe.getBoundingClientRect();
+      return [Math.floor(x), Math.floor(y)];
+    });
+    probe.remove();
+    return points;
+  })()`);
+  const topPixels = await samplePixels(topSamples);
+  assert(topPixels.every(([r, g, b]) => r - g < 60 || b - g < 60), 'the exposed book top does not show the shelf through its rear joint');
+
   for (const [width, height, label] of [[320, 180, '16:9'], [300, 280, 'nearly square'], [400, 200, '2:1']]) {
     await browser.evaluate(`(async()=>{await wrapFixture("list",false,${width},${height});return true})()`);
     await browser.evaluate('document.querySelector("[data-nv-book=wrap] img").decode().catch(()=>{})');

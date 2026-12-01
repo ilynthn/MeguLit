@@ -101,6 +101,8 @@ export async function openReader(host, ctx) {
   const pendingTurns = [];
   let lastTurnAt = -Infinity;
   let rubyFrame;
+  let rubyMotion;
+  let revealTurn;
   let sizeTimer;
   let removeEntryProgress;
   let figureFrame;
@@ -188,12 +190,14 @@ export async function openReader(host, ctx) {
 
   /* ---------------- 排版 ---------------- */
 
-  function layout() {
+  function layout(fragment) {
     scheduleRuby();
     const vertical = prefs.dir === 'v';
     const mode = prefs.dir === 's' ? 'scroll' : prefs.dir === 'v' ? 'vscroll' : 'paged';
     root.dataset.mode = mode;
     stopReaderTurn(root);
+    const rubyParent = mode === 'scroll' ? root : stage;
+    if (rubyLayer.parentElement !== rubyParent) rubyParent.append(rubyLayer);
     paragraphPages.clear();
     figureObserver?.disconnect();
     figuresByPage = new Map();
@@ -202,6 +206,13 @@ export async function openReader(host, ctx) {
     body.style.height = '';
     body.style.columnWidth = '';
     body.style.writingMode = '';
+    if (fragment) {
+      // Measure the paged viewport before inserting the chapter, so the text
+      // only lays out once at its final column dimensions.
+      if (mode === 'paged') body.replaceChildren();
+      else body.replaceChildren(fragment);
+      body.scrollTop = 0;
+    }
     if (mode === 'scroll') {
       stage.style.padding = '';
       setTranslationCapacity(viewport.clientWidth);
@@ -258,6 +269,7 @@ export async function openReader(host, ctx) {
     body.style.writingMode = 'horizontal-tb';
     body.style.columnWidth = columnW + 'px';
     body.style.columnGap = GAP + 'px';
+    if (fragment) body.append(fragment);
     const content = body.scrollWidth;
     stride = W + GAP;
     const columnCount = Math.round((content + GAP) / (columnW + GAP));
@@ -309,21 +321,23 @@ export async function openReader(host, ctx) {
       viewport.scrollLeft = -page * stride;
     } else {
       const animate = !silent && previousPage !== page && !reducedMotion();
-      if (silent || !animate) stopReaderTurn(root);
+      stopReaderTurn(root);
       body.style.transform = `translateX(${-page * stride}px)`;
       for (const figure of figuresByPage.get(page) || []) {
         const ready = pictures.get(figure.dataset.nrImg);
         if (ready?.done && !figure.firstChild) attachPicture(figure, ready.result);
       }
-      if (animate) {
-        const outgoing = prefs.turn === 'fade' && Math.abs(page - previousPage) === 1
+      if (!silent) {
+        const forward = page > previousPage;
+        const shift = (page - previousPage) * stride;
+        const outgoing = animate && prefs.turn === 'fade' && Math.abs(page - previousPage) === 1
           ? (figuresByPage.get(previousPage) || []).map(figure => figure.firstElementChild).filter(Boolean) : [];
-        turnReaderPage(root, viewport, prefs.turn, page > previousPage, outgoing, (page - previousPage) * stride);
+        revealReadingPage(animate ? () => turnReaderPage(root, stage, prefs.turn, forward, outgoing, shift) : undefined);
       }
       scheduleFigures(page >= previousPage ? 1 : -1);
     }
     if (!silent) queueProgress();
-    scheduleRuby();
+    if (silent || prefs.dir !== 'h') scheduleRuby();
     scheduleTranslation();
   }
 
@@ -755,9 +769,7 @@ export async function openReader(host, ctx) {
     translationNodes = new Map(Array.from(fragment.querySelectorAll('[data-nr-translation]'),
       node => [Number(node.dataset.nrTranslation), node]));
     putTranslations();
-    body.replaceChildren(fragment);
-    body.scrollTop = 0;
-    layout();
+    layout(fragment);
     const anchor = chapter.restoreOffset || 0;
     if (toEnd) {
       goTo(pages - 1, { silent: true });
@@ -813,7 +825,7 @@ export async function openReader(host, ctx) {
     let entry = chapterCache.get(index);
     if (entry) return entry;
     entry = { ready: null };
-    entry.source = api('novel_chapter', { id, index }).catch(error => {
+    entry.source = api('novel_chapter', { id, index, includeRuby: showRuby() }).catch(error => {
       if (chapterCache.get(index) === entry) chapterCache.delete(index);
       throw error;
     });
@@ -826,7 +838,9 @@ export async function openReader(host, ctx) {
     entry.promise ??= entry.source.then(async data => {
       if (!alive || exiting) return null;
       const plainText = isChineseBook() || isUnlabelledChineseChapter(data);
-      const prepared = { data, plainText, markup: null, rich: null, aligned: null, local: null };
+      const { annotations } = data;
+      const prepared = { data, plainText, markup: null, rich: null, aligned: null, local: null,
+        ruby: annotations?.paragraphs, words: annotations?.words, allRuby: Boolean(annotations) };
       if (!plainText && bilingualEnabled() && hasLocalEdition() && localMode()) void loadLocal(prepared);
       prepared.markup = await chapterMarkup(data, plainText);
       if (!prepared.markup) return null;
@@ -840,7 +854,7 @@ export async function openReader(host, ctx) {
   }
 
   function requestRuby(prepared) {
-    if (prepared.openingRuby || prepared.plainText ||
+    if (prepared.openingRuby || prepared.plainText || prepared.allRuby || prepared.rubyUnavailable ||
         (!showRuby() && !isJapaneseBook()) || !prepared.data.paragraphs.some(Boolean)) return;
     prepared.rich ??= loadRuby(prepared.data.idx).then(annotations => {
       if (!annotations) {
@@ -849,15 +863,41 @@ export async function openReader(host, ctx) {
       }
       prepared.ruby = annotations.paragraphs;
       prepared.words = annotations.words;
-      if (currentChapter === prepared) scheduleRuby();
+      prepared.allRuby = true;
+      if (!alive || exiting || currentChapter !== prepared) return;
+      if (root.hasAttribute('data-ruby-pending')) finishReadingPage();
+      else scheduleRuby();
     });
-    scheduleRuby();
+  }
+
+  function finishReadingPage() {
+    if (!alive || exiting) return;
+    const animate = revealTurn;
+    revealTurn = undefined;
+    paintRuby();
+    delete root.dataset.rubyPending;
+    animate?.();
+  }
+
+  function revealReadingPage(animate) {
+    revealTurn = animate;
+    const prepared = currentChapter;
+    if (!showRuby() || prepared.plainText || prepared.allRuby || prepared.rubyUnavailable) {
+      finishReadingPage();
+      return;
+    }
+    if (visibleRubyParagraphs().every(para => prepared.ruby?.[Number(para.dataset.i)])) {
+      finishReadingPage();
+      return;
+    }
+    root.dataset.rubyPending = '';
+    if (!prepared.openingRuby) void paintOpeningRuby(prepared);
   }
 
   async function paintOpeningRuby(prepared) {
-    const visible = visibleRubyParagraphs();
+    const visible = visibleRubyParagraphs().filter(para => !prepared.ruby?.[Number(para.dataset.i)]);
     if (!visible.length) {
-      delete root.dataset.rubyPending;
+      finishReadingPage();
       requestRuby(prepared);
       return;
     }
@@ -869,6 +909,7 @@ export async function openReader(host, ctx) {
     const annotations = await pending;
     prepared.openingRuby = null;
     if (!alive || exiting || currentChapter !== prepared) return;
+    if (prepared.allRuby) return;
     if (annotations) {
       prepared.ruby ??= [];
       prepared.words ??= [];
@@ -876,15 +917,9 @@ export async function openReader(host, ctx) {
         prepared.ruby[index] = annotations.paragraphs[index - from] || [];
         prepared.words[index] = annotations.words?.[index - from] || [];
       }
-      if (from === 0 && to === prepared.data.paragraphs.length) prepared.rich = pending;
-      if (root.hasAttribute('data-ruby-pending') &&
-          visibleRubyParagraphs().some(para => !prepared.ruby[Number(para.dataset.i)])) {
-        return paintOpeningRuby(prepared);
-      }
-    }
-    if (root.hasAttribute('data-ruby-pending')) stopReaderTurn(root);
-    paintRuby();
-    delete root.dataset.rubyPending;
+      prepared.allRuby = from === 0 && to === prepared.data.paragraphs.length;
+    } else prepared.rubyUnavailable = true;
+    if (root.hasAttribute('data-ruby-pending')) revealReadingPage(revealTurn);
     if (annotations) requestRuby(prepared);
   }
 
@@ -920,18 +955,19 @@ export async function openReader(host, ctx) {
       rubyLayer.replaceChildren();
       return;
     }
-    // Wait for the page-turn transform to settle before reading its text rectangles.
-    const curl = root.querySelector('.nr-page-turn');
-    const moving = [...viewport.getAnimations(), ...(curl?.getAnimations({ subtree: true }) || [])]
-      .filter(animation => animation.playState === 'running');
-    if (moving.length) {
-      rubyLayer.replaceChildren();
-      void Promise.allSettled(moving.map(animation => animation.finished)).then(scheduleRuby);
+    // The stage moves the painted text and ruby together during a slide.
+    // An update arriving mid-slide can refresh the labels once the coordinates settle.
+    const motion = stage.getAnimations().find(animation => ['running', 'paused'].includes(animation.playState));
+    if (motion) {
+      if (rubyMotion !== motion) {
+        rubyMotion = motion;
+        void motion.finished.then(scheduleRuby, scheduleRuby);
+      }
       return;
     }
 
     const view = visibleInReader();
-    const origin = root.getBoundingClientRect();
+    const origin = rubyLayer.parentElement.getBoundingClientRect();
     const vertical = prefs.dir === 'v';
     const labels = document.createDocumentFragment();
     for (const para of visibleRubyParagraphs()) {
@@ -1019,17 +1055,16 @@ export async function openReader(host, ctx) {
       clearTimeout(resizeTimer);
       rubyLayer.replaceChildren();
       const previousChapter = chapter?.idx;
-      const syncOpeningRuby = previousChapter == null && showRuby() && !prepared.plainText;
-      root.toggleAttribute('data-ruby-pending', syncOpeningRuby);
+      delete root.dataset.rubyPending;
       closeLookup();
       currentChapter = prepared;
       chapter = { ...prepared.data, restoreOffset: offset || null, restorePage: Number.isInteger(savedPage) ? savedPage : undefined };
       configureTranslationLayout();
       renderChapter(markup, turn && !forward);
-      if (turn && prefs.dir !== 's' && !reducedMotion()) turnReaderPage(root, viewport, prefs.turn, forward);
+      const animate = turn && prefs.dir !== 's' && !reducedMotion();
+      revealReadingPage(animate ? () => turnReaderPage(root, stage, prefs.turn, forward) : undefined);
       if (previousChapter !== chapter.idx) showChapterProgress(previousChapter != null);
-      if (syncOpeningRuby) void paintOpeningRuby(prepared);
-      else requestRuby(prepared);
+      requestRuby(prepared);
       prefetchAdjacent(index, forward);
       return true;
     } catch (error) {
@@ -2085,14 +2120,17 @@ export async function openReader(host, ctx) {
       ruby.setAttribute('aria-checked', String(enabled));
       const apply = () => {
         root.dataset.ruby = prefs.ruby;
-        if (!enabled) delete root.dataset.rubyPending;
+        if (!enabled && root.hasAttribute('data-ruby-pending')) finishReadingPage();
         return true;
       };
       if (chapter && currentChapter.data.ruby?.some(spans => spans.length)) withParagraphAnchor(apply);
       else apply();
       scheduleRuby();
       savePrefs(prefs);
-      if (enabled && currentChapter) requestRuby(currentChapter);
+      if (enabled && currentChapter) {
+        currentChapter.rubyUnavailable = false;
+        requestRuby(currentChapter);
+      }
     };
   }
 

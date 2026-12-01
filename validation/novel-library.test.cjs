@@ -71,6 +71,13 @@ test('EPUB 原书注音在旧缓存中仍可恢复，普通括号和进度偏移
   assert.equal(fromCache.cached, true);
   assert.deepEqual(fromCache.paragraphs, visible.paragraphs);
   assert.deepEqual(fromCache.words, visible.words);
+  const warm = await call('novel_chapter', { ...args, includeRuby: true });
+  assert.deepEqual(warm.annotations, { paragraphs: full.paragraphs, words: full.words },
+    'cached readings travel with the chapter even when the tokenizer is idle');
+  assert.equal((await call('novel_chapter', args)).annotations, undefined);
+  fs.writeFileSync(cached, JSON.stringify({ ...payload, paragraphs: ['新しい段落。'], ruby: [] }));
+  assert.equal((await call('novel_chapter', { ...args, includeRuby: true })).annotations, undefined,
+    'stale readings are rejected when the source positions have changed');
 });
 
 test('文库支持离线导入、去重、读取、记录进度和移出', async t => {

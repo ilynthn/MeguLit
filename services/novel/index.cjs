@@ -130,7 +130,8 @@ async function dispatch(request, ctx) {
     }
     case 'novel_chapter': {
       const id = String(request.id || '');
-      return annotate.withSourceRuby(db, id, library.chapter(db, root, id, request.index));
+      return annotate.withSourceRuby(db, id, library.chapter(db, root, id, request.index),
+        request.includeRuby === true ? root : undefined);
     }
     case 'novel_bilingual':
       return bilingual.chapter(db, root, String(request.id || ''), request.index);
