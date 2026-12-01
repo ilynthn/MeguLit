@@ -100,7 +100,6 @@ export function bindReaderGlass(ui, locale, backdropStage) {
   const menu = ui.querySelector('[data-reader-menu]');
   const trigger = ui.querySelector('.nr-menu-trigger');
   const controls = glassSettings(locale);
-  menu.append(controls);
   const preferences = readSettings();
   const sample = backdropStage && document.createElement('canvas');
   const previews = new WeakMap();
@@ -194,24 +193,30 @@ export function bindReaderGlass(ui, locale, backdropStage) {
     }
   });
 
-  function visibleOptics() {
+  function visibleOptics(includeOpening = false) {
     const boxes = [];
     for (const [element, state] of filters) {
-      if (element.hidden || element.closest('[data-glass-moving]')) continue;
-      const rect = element.getBoundingClientRect();
+      if (element.hidden) continue;
+      const moving = element.closest('[data-glass-moving]');
+      const opening = includeOpening && panelMotions.get(element);
+      if (moving && !opening?.open) continue;
+      const rect = moving ? opening.box : element.getBoundingClientRect();
       if (rect.width && rect.height) boxes.push({ element, state, rect });
     }
     return boxes;
+  }
+
+  function applyBackdrop(boxes) {
+    if (!sampleContext || !boxes.length) return;
+    const isDark = sampleBackdrop(backdropStage, sampleContext, previews);
+    for (const { element, rect } of boxes) element.toggleAttribute('data-glass-dark', isDark(rect));
   }
 
   function refreshBackdrop() {
     if (!enabled || !sampleContext || backdropFrame) return;
     backdropFrame = requestAnimationFrame(() => {
       backdropFrame = 0;
-      const boxes = visibleOptics();
-      if (!boxes.length) return;
-      const isDark = sampleBackdrop(backdropStage, sampleContext, previews);
-      for (const { element, rect } of boxes) element.toggleAttribute('data-glass-dark', isDark(rect));
+      applyBackdrop(visibleOptics(true));
     });
   }
 
@@ -353,6 +358,8 @@ export function bindReaderGlass(ui, locale, backdropStage) {
     const box = target.getBoundingClientRect();
     prepareSurface(target);
     target.querySelectorAll(buttons).forEach(prepareSurface);
+    // Use the resting rectangle for ink contrast, even as the glass moves into place.
+    if (open && box.width && box.height) applyBackdrop([{ element: target, rect: box }]);
     const anchor = trigger.getBoundingClientRect();
     const rest = { clipPath: 'inset(-12px -16px -16px -16px round 24px)', transform: 'translate(0, 0)', opacity: 1 };
     const corner = (width, height, radius) =>
@@ -368,7 +375,7 @@ export function bindReaderGlass(ui, locale, backdropStage) {
       easing: open ? 'cubic-bezier(.18,.88,.27,1)' : 'cubic-bezier(.45,.1,.44,1)',
       fill: 'both'
     });
-    const state = { open, animation, complete };
+    const state = { open, animation, complete, box };
     panelMotions.set(target, state);
     animation.onfinish = () => finishPanelMotion(target, state);
   }
@@ -404,6 +411,7 @@ export function bindReaderGlass(ui, locale, backdropStage) {
   return {
     get menuOpen() { return menuIsOpen(); },
     setMenu,
+    mountSettings(container, before = null) { container.insertBefore(controls, before); },
     refreshBackdrop,
     registerSurface(card) {
       prepareSurface(card);

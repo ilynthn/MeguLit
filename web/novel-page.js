@@ -597,7 +597,15 @@ export async function mountNovel(main, ctx) {
     collectionId = '';
     const grouped = collections.map(group => {
       const members = group.books.map(id => data.get(id));
-      const featured = members.find(book => book.cover) || members[0];
+      let recent;
+      let lastRead = 0;
+      for (const book of members) {
+        const readAt = book.lastOpenedAt || book.progress?.updatedAt || 0;
+        if (readAt <= lastRead) continue;
+        lastRead = readAt;
+        recent = book;
+      }
+      const featured = recent || members.find(book => book.cover) || members[0];
       const authors = new Set(members.map(book => book.author).filter(Boolean));
       return { ...featured, id: group.id, title: group.title, author: authors.size === 1 ? authors.values().next().value : '', collection: group, progress: null,
         aliases: members.flatMap(book => [book.title, ...(book.aliases || [])]),
@@ -917,7 +925,8 @@ export async function mountNovel(main, ctx) {
       toolbar.inert = false;
     }
     const book = detail.book;
-    const startAt = detail.progress || null;
+    let startAt = detail.progress || null;
+    let detailRefresh = 0;
     const savedText = pdfSavedMessages[locale] || pdfSavedMessages.zh;
     const coverHtml = source => source
       ? `<img src="${esc(source)}" alt="" draggable="false">`
@@ -1012,12 +1021,29 @@ export async function mountNovel(main, ctx) {
     bodyEl.querySelector('[data-nv-back]').onclick = () => { bookId = ''; paint(); };
     const open = (chapterIdx, charOffset, startPage) => {
       bookId = book.id;
-      reading = { id: book.id, title: book.title, format: book.format, cover: book.cover, chapterIdx: chapterIdx || 0, charOffset: charOffset || 0, startPage };
+      ++detailRefresh;
+      reading = { id: book.id, title: book.title, format: book.format, cover: book.cover, chapterIdx: chapterIdx || 0, charOffset: charOffset || 0, startPage, detail, refreshDetail };
       paint();
     };
-    bodyEl.querySelector('[data-nv-read]').onclick = () => open(startAt?.chapterIdx || 0, startAt?.charOffset || 0, startAt?.page || 0);
+    const readButton = detailView.querySelector('[data-nv-read]');
+    readButton.onclick = () => open(startAt?.chapterIdx || 0, startAt?.charOffset || 0, startAt?.page || 0);
     const savedPages = detailView.querySelector('[data-nv-saved-pages]');
-    if (savedPages) disposeSavedPages = bindPdfSavedPages(savedPages, { id: book.id, locale, openPage: page => open(0, 0, page - 1) });
+    const savedPageList = savedPages && bindPdfSavedPages(savedPages, { id: book.id, locale, openPage: page => open(0, 0, page - 1) });
+    disposeSavedPages = savedPageList || undefined;
+    function refreshDetail(progressSaved) {
+      const refresh = ++detailRefresh;
+      void savedPageList?.refresh();
+      void Promise.resolve(progressSaved).then(progress =>
+        book.format === 'pdf' ? api('novel_detail', { id: book.id }) : progress && { progress }
+      ).then(current => {
+        if (!current) return;
+        if (refresh !== detailRefresh || !aliveNow() || reading || bookId !== book.id || !detailView.isConnected) return;
+        startAt = current.progress || null;
+        readButton.textContent = startAt ? w.continueReading : w.start;
+        const time = detailView.querySelector('[data-nv-time]');
+        if (time) time.textContent = readingDuration(current.seconds, locale, w);
+      }).catch(() => { /* Keep the current detail if refreshing its progress fails. */ });
+    }
     const removeButton = bodyEl.querySelector('[data-nv-remove]');
     removeButton.onclick = async () => {
       if (removeButton.dataset.armed !== '1') {
@@ -1261,8 +1287,10 @@ export async function mountNovel(main, ctx) {
   /* ---------------- 调度 ---------------- */
 
   function paint(entry) {
-    disposeSavedPages?.();
-    disposeSavedPages = undefined;
+    if (!reading) {
+      disposeSavedPages?.();
+      disposeSavedPages = undefined;
+    }
     if (!alive) return;
     stopDetailEntry?.();
     cancelCollectionMotion();
@@ -1308,6 +1336,9 @@ export async function mountNovel(main, ctx) {
     readerOpen = true;
     const target = reading;
     const detailView = bodyEl.querySelector('.nv-detail');
+    const detailScroll = main.scrollTop;
+    let detailRestored = false;
+    let bookOpening;
     const cover = detailView?.querySelector('.nv-detail-cover > :first-child');
     const box = cover?.getBoundingClientRect();
     const animateOpening = !reducedMotion() && box?.width > 0 && box.height > 0 &&
@@ -1383,7 +1414,7 @@ export async function mountNovel(main, ctx) {
         ];
       }
 
-      const timing = { duration: 545, fill: 'both' };
+      const timing = { duration: target.format === 'pdf' ? 545 : 360, fill: 'both' };
       const frames = revealFrames();
       const expansion = surface.animate(frames, { ...timing, id: 'nr-book-expand' });
       const paper = leaf.animate(frames, timing);
@@ -1396,7 +1427,7 @@ export async function mountNovel(main, ctx) {
       resize.observe(surface);
       hostEl.dataset.readerOpening = 'active';
 
-      void playTransition([
+      const animations = [
         expansion, paper,
         leaf.animate([{ opacity: 1 }, { opacity: 1, offset: .36 }, { opacity: 0, offset: .9 }, { opacity: 0 }], timing),
         front.animate([
@@ -1405,28 +1436,61 @@ export async function mountNovel(main, ctx) {
           { transform: 'rotateY(-166deg)', opacity: 0, offset: .78 },
           { transform: 'rotateY(-166deg)', opacity: 0 }
         ], { ...timing, id: 'nr-book-open' })
-      ], () => {
+      ];
+      const finished = playTransition(animations, () => {
+        bookOpening = undefined;
         resize.disconnect();
-        showReader();
+        if (hostEl.hasAttribute('data-reader-closing')) hostEl.style.visibility = 'hidden';
+        else showReader();
         cover.style.visibility = coverVisibility;
         scene.remove();
       });
+      bookOpening = { animations, finished };
+    }
+
+    function beginExit() {
+      if (target.format !== 'pdf') {
+        // Preserve the current line wrapping while the native window or detail layout is restored.
+        const bounds = hostEl.getBoundingClientRect();
+        hostEl.style.setProperty('width', `${bounds.width}px`, 'important');
+        hostEl.style.setProperty('height', `${bounds.height}px`, 'important');
+      }
+      hostEl.dataset.readerClosing = '';
+      for (const animation of bookOpening?.animations || []) animation.pause();
+    }
+
+    function revealDetail() {
+      page.style.display = '';
+      if (!readerSuspended && !detailRestored) {
+        setReadingLayout(false);
+        main.scrollTop = detailScroll;
+        detailRestored = true;
+      }
     }
 
     function beforeExit() {
-      stopReaderTransition?.();
-      if (reducedMotion() || readerSuspended || !alive || !hostEl.isConnected) return;
-      page.style.display = '';
+      const animate = !reducedMotion() && !readerSuspended && alive && hostEl.isConnected;
+      revealDetail();
       page.inert = true;
-      hostEl.dataset.readerClosing = '';
-      setReadingLayout(false);
+      if (bookOpening) {
+        if (animate && bookOpening.animations.every(animation => animation.currentTime > 0)) {
+          for (const animation of bookOpening.animations) {
+            animation.reverse();
+            if (target.format !== 'pdf') animation.updatePlaybackRate(-Math.max(1, animation.currentTime / 135));
+          }
+          return bookOpening.finished;
+        }
+        stopReaderTransition?.();
+        return;
+      }
+      if (!animate) return;
       return playTransition([
         hostEl.animate([{ opacity: 1 }, { opacity: 0 }],
-          { id: 'nr-book-close', duration: 165, easing: 'ease-out', fill: 'both' })
+          { id: 'nr-book-close', duration: target.format === 'pdf' ? 165 : 115, easing: 'ease-out', fill: 'both' })
       ], () => { hostEl.style.visibility = 'hidden'; });
     }
 
-    const done = () => {
+    const done = progressSaved => {
       if (!readerOpen || readerHost !== hostEl) return;
       stopReaderTransition?.();
       readerOpen = false;
@@ -1435,13 +1499,11 @@ export async function mountNovel(main, ctx) {
       readerHost = null;
       closeReader = undefined;
       page.inert = false;
-      page.style.display = '';
-      if (!readerSuspended) setReadingLayout(false);
+      revealDetail();
       if (alive && !readerSuspended) {
         shelf = null;
-        if (detailView?.isConnected && bookId === target.id) {
-          paintDetail(bookId, null, { id: bookId, view: detailView, picker: detailView.querySelector('[data-nv-edition]') });
-        } else paint();
+        if (detailView?.isConnected && bookId === target.id) target.refreshDetail(progressSaved);
+        else paint();
       }
     };
     try {
@@ -1451,8 +1513,8 @@ export async function mountNovel(main, ctx) {
         windowAction: action => invoke('window_action', { action }),
         lookup: word => { try { window.__megulitOpenLookup?.(word); } catch { /* 没挂上就算了 */ } },
         id: target.id, title: target.title, cover: target.cover,
-        chapterIdx: target.chapterIdx, charOffset: target.charOffset, startPage: target.startPage,
-        beforeExit, onExit: done
+        chapterIdx: target.chapterIdx, charOffset: target.charOffset, startPage: target.startPage, detail: target.detail,
+        beginExit, beforeExit, onExit: done
       });
       openBook();
       const handle = await opening;

@@ -88,6 +88,8 @@
    "id": "inspiration",
    "title": {"zh": "参考与灵感", "en": "Inspiration", "ja": "参考・着想"},
    "items": [
+    {"name": "Pure CSS liquid glass demonstration", "by": "GreyD097", "note": {"zh": "液态玻璃边缘高光的视觉参考", "en": "Visual reference for liquid-glass rim highlights", "ja": "リキッドガラスの縁のハイライトの参考"}, "match": ["GreyD097"]},
+    {"name": "liquid-glass-web", "by": "xiaofangstudio · Shu Ding", "note": {"zh": "阅读器液态玻璃折射的实现来源", "en": "Source for the reader glass refraction", "ja": "読書画面のガラス屈折表現の出典"}, "match": ["liquid-glass-web"], "url": "https://github.com/xiaofangstudio/liquid-glass-web"},
     {"name": "Mokuro", "by": "Kasumi White", "note": {"zh": "漫画文字点读的设计参考", "en": "Reference for selectable manga text", "ja": "漫画の文字選択の参考"}, "match": ["Mokuro"], "url": "https://github.com/kha-white/mokuro"},
     {"name": "Visual Novel Reader (VNR)", "note": {"zh": "Galgame 读书器的前辈", "en": "The visual novel reader before all of us", "ja": "ギャルゲー読書ツールの先輩"}, "match": ["VNR"]},
     {"name": "UniversalInjectorFramework", "by": "AtomCrafty", "note": {"zh": "在 MultiByteToWideChar 改写对白的思路", "en": "Rewriting dialogue at MultiByteToWideChar", "ja": "MultiByteToWideChar で台詞を書き換える発想"}, "match": ["UniversalInjectorFramework"], "url": "https://github.com/AtomCrafty/UniversalInjectorFramework"},

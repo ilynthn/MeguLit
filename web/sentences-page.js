@@ -162,24 +162,37 @@ export async function mountSentences(target,{api,locale,esc,toast,errorMessage,e
  const inspect=el=>{if(el?.classList.contains('ok'))inspectPhoto(el,{hint:s.inspect,closeLabel:s.close});};
  heroPol.addEventListener('click',()=>inspect(heroPol));offs.push(()=>closeInspect(true));
  function fillHero(){const p=paintCg(cur);heroIn.innerHTML=heroHTML(cur);fit();bindHero();return p;}
- let swapTl=null;
+ let swapTl=null,revealTl=null;
  function setHero(x,{scroll=true}={}){if(!x||x.id===cur.id&&heroIn.childElementCount)return;cur=x;markCards();
   if(scroll&&hero.getBoundingClientRect().top<(main?.getBoundingClientRect().top||0))hero.scrollIntoView({block:'start',behavior:reduced()?'auto':'smooth'});
   const gsap=motion();
   swapTl?.kill();
-  gsap?.killTweensOf(cg);
-  if (!gsap || longLine(x) || heroIn.querySelector('.sp-big-long')) {
-    if (gsap) gsap.set(cg, { clearProps: 'opacity,visibility,transform' });
+  revealTl?.kill();
+  gsap0?.killTweensOf(cg);
+  if (!gsap) {
+    gsap0?.set(cg, { clearProps: 'opacity,visibility,transform' });
     fillHero();
     return;
   }
-  add(()=>{const units=heroIn.querySelectorAll('.u');swapTl=gsap.timeline({defaults:{ease:'power3.in'}})
-   .to(units,{yPercent:-118,duration:.3,stagger:{amount:Math.min(.25,units.length*.01)}})
-   .to(heroIn.querySelectorAll('.sp-lede,.sp-meta'),{autoAlpha:0,duration:.2},0)
-   .to(cg,{autoAlpha:0,duration:.25},0)
-   .add(()=>{if(!alive)return;const shown=fillHero();const fresh=heroIn.querySelectorAll('.u');
-    add(()=>gsap.timeline({defaults:{ease:'power4.out'}}).from(fresh,{yPercent:118,duration:.7,stagger:{amount:Math.min(.5,fresh.length*.025)}})
-     .from(heroIn.querySelectorAll('.sp-lede,.sp-meta'),{autoAlpha:0,y:10,duration:.45},'<.15'));
+  add(()=>{
+   const outgoing=heroIn.querySelector('.sp-big-long');
+   const units=heroIn.querySelectorAll('.u');
+   swapTl=gsap.timeline({defaults:{ease:'power3.in'}})
+    .to(outgoing||units,outgoing
+      ?{autoAlpha:0,y:-12,duration:.22}
+      :{yPercent:-118,duration:.3,stagger:{amount:Math.min(.25,units.length*.01)}})
+    .to(heroIn.querySelectorAll('.sp-lede,.sp-meta'),{autoAlpha:0,duration:.2},0)
+    .to(cg,{autoAlpha:0,duration:.25},0)
+    .add(()=>{
+    if(!alive||cur!==x)return;
+    const shown=fillHero();
+    const incoming=heroIn.querySelector('.sp-big-long');
+    const fresh=heroIn.querySelectorAll('.u');
+    add(()=>{revealTl=gsap.timeline({defaults:{ease:'power4.out'}})
+     .from(incoming||fresh,incoming
+       ?{autoAlpha:0,y:14,duration:.4}
+       :{yPercent:118,duration:.7,stagger:{amount:Math.min(.5,fresh.length*.025)}})
+     .from(heroIn.querySelectorAll('.sp-lede,.sp-meta'),{autoAlpha:0,y:10,duration:.45},'<.15');});
     shown.then(ok=>{
       if(!alive || cur !== x) return;
       if(ok && motion()) add(()=>gsap.fromTo(cg,{autoAlpha:0,y:-26,rotation:-7},{autoAlpha:1,y:0,rotation:0,duration:.75,ease:'back.out(1.4)'}));

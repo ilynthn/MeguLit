@@ -47,12 +47,12 @@ function savePrefs(prefs) {
 }
 
 export async function openReader(host, ctx) {
-  const { api, esc, toast, w, id, locale = 'zh', lookup, windowAction, chapterIdx = 0, charOffset = 0, startPage, beforeExit, onExit } = ctx;
+  const { api, esc, toast, w, id, locale = 'zh', lookup, windowAction, chapterIdx = 0, charOffset = 0, startPage, beginExit, beforeExit, onExit } = ctx;
   const prefs = loadPrefs();
   typeStyle();
   const labels = readerLabels[locale] || readerLabels.zh;
 
-  let alive = true;
+  let alive = true, exiting = false;
   let booted = false;
   let detail = null;
   let chapter = null;
@@ -339,26 +339,35 @@ export async function openReader(host, ctx) {
 
 
   /* 竖排是横向滚动：页码和字符位置按滚动比例折算；横排按栏号精确映射 */
+  function paragraphBoundary(matches) {
+    let first = 0, end = paras.length;
+    while (first < end) {
+      const middle = (first + end) >>> 1;
+      if (matches(paras[middle])) end = middle;
+      else first = middle + 1;
+    }
+    return first;
+  }
+
   function offsetOfPage() {
+    if (!paras.length) return 0;
+    let index;
     if (root.dataset.mode === 'scroll') {
       const top = stage.getBoundingClientRect().top;
-      return Number((paras.find(el => el.getBoundingClientRect().bottom > top) || paras.at(-1))?.dataset.off) || 0;
-    }
-    if (prefs.dir === 'v') {
-      /* 竖排滚动：取视口右缘那一段的首字符，方向无关，且比"按比例折算"准 */
+      index = paragraphBoundary(el => el.getBoundingClientRect().bottom > top);
+    } else if (prefs.dir === 'v') {
+      // Paragraphs progress from right to left. Find the nearest, taking the first
+      // paragraph when several begin in the same column.
       const right = viewport.getBoundingClientRect().right;
-      let best = null;
-      let bestDistance = Infinity;
-      for (const el of paras) {
-        const distance = Math.abs(el.getBoundingClientRect().right - right);
-        if (distance < bestDistance) { bestDistance = distance; best = el; }
-      }
-      return best ? Number(best.dataset.off) || 0 : 0;
-    }
-    for (let i = 0; i < columns.length; i++) {
-      if (columns[i] >= page) return Number(paras[i].dataset.off) || 0;
-    }
-    return Number(paras.at(-1)?.dataset.off) || 0;
+      const edge = el => el.getBoundingClientRect().right;
+      const next = paragraphBoundary(el => edge(el) <= right);
+      const before = paras[next - 1], after = paras[next];
+      if (before && (!after || edge(before) - right <= right - edge(after))) {
+        const column = edge(before);
+        index = paragraphBoundary(el => edge(el) <= column);
+      } else index = next;
+    } else index = pageBoundary(page);
+    return Number((paras[index] || paras.at(-1)).dataset.off) || 0;
   }
 
   /* 竖排按"把这一段对齐到右缘"来恢复，不依赖页码换算 */
@@ -598,7 +607,7 @@ export async function openReader(host, ctx) {
   }
 
   function attachPicture(figure, result) {
-    if (!result) return;
+    if (!result || exiting) return;
     const { surface, image } = result;
     if (surface?.isConnected) {
       const copy = surface.cloneNode();
@@ -613,6 +622,7 @@ export async function openReader(host, ctx) {
 
   function observeFigures(container) {
     figureObserver = new IntersectionObserver(entries => {
+      if (exiting) return;
       for (const entry of entries) {
         if (entry.isIntersecting) void fillFigure(entry.target, currentChapter, true);
         else if (!entry.target.dataset.loading) {
@@ -626,8 +636,9 @@ export async function openReader(host, ctx) {
 
   function scheduleFigures(direction) {
     cancelAnimationFrame(figureFrame);
-    if (!figuresByPage.size) return;
+    if (exiting || !figuresByPage.size) return;
     figureFrame = requestAnimationFrame(() => {
+      if (exiting) return;
       const position = page;
       const near = [position, position + direction, position - direction, position + 2 * direction, position - 2 * direction, position + 3 * direction];
       const wanted = new Set(near.flatMap(index => figuresByPage.get(index) || []));
@@ -674,7 +685,7 @@ export async function openReader(host, ctx) {
     let offset = 0;
     let start = performance.now();
     for (const [index, text] of data.paragraphs.entries()) {
-      if (!alive) break;
+      if (!alive || exiting) return null;
       if (text.trim()) {
         const original = paragraphHtml(text, spans?.[index], annotations?.words?.[index], allowRuby);
         const translationLength = Math.ceil(text.length * translationCharWidth);
@@ -684,8 +695,8 @@ export async function openReader(host, ctx) {
       }
       const after = figures.get(index + 1);
       if (after) pieces.push(...after);
-      if (pieces.length >= 48 || performance.now() - start > 6) {
-        flush();
+      if (pieces.length >= 48 || performance.now() - start > 6) flush();
+      if (performance.now() - start > 6) {
         await yieldReaderWork();
         start = performance.now();
       }
@@ -705,7 +716,7 @@ export async function openReader(host, ctx) {
       const template = document.createElement('template');
       let start = performance.now();
       for (const html of markup.chunks) {
-        if (!alive) return;
+        if (!alive || exiting) return;
         template.innerHTML = html;
         fragment.append(template.content);
         if (performance.now() - start > 6) {
@@ -769,27 +780,39 @@ export async function openReader(host, ctx) {
     }
   }
 
-  function prepareChapter(index) {
+  function fetchChapter(index) {
     let entry = chapterCache.get(index);
-    if (entry) return entry.promise;
+    if (entry) return entry;
     entry = { ready: null };
-    entry.promise = api('novel_chapter', { id, index }).then(async data => {
-      const markup = await chapterMarkup(data);
-      entry.ready = { data, markup, rich: null, aligned: null, local: null };
-      if (bilingualEnabled() && hasLocalEdition() && localMode()) loadLocal(entry.ready);
-      return entry.ready;
-    }).catch(error => {
+    entry.source = api('novel_chapter', { id, index }).catch(error => {
       if (chapterCache.get(index) === entry) chapterCache.delete(index);
       throw error;
     });
     chapterCache.set(index, entry);
+    return entry;
+  }
+
+  function prepareChapter(index) {
+    const entry = fetchChapter(index);
+    entry.promise ??= entry.source.then(async data => {
+      if (!alive || exiting) return null;
+      const prepared = { data, markup: null, rich: null, aligned: null, local: null };
+      if (bilingualEnabled() && hasLocalEdition() && localMode()) void loadLocal(prepared);
+      prepared.markup = await chapterMarkup(data);
+      if (!prepared.markup) return null;
+      entry.ready = prepared;
+      return prepared;
+    }).catch(error => {
+      if (chapterCache.get(index) === entry) chapterCache.delete(index);
+      throw error;
+    });
     return entry.promise;
   }
 
   function prepareRuby(prepared) {
     if (!prepared.rich) {
       prepared.rich = loadRuby(prepared.data.idx).then(annotations => {
-        if (annotations && alive) {
+        if (annotations && alive && !exiting) {
           prepared.ruby = annotations.paragraphs;
           return chapterMarkup(prepared.data, annotations);
         }
@@ -803,9 +826,9 @@ export async function openReader(host, ctx) {
   function applyRubyWhenIdle(prepared, requested = false) {
     if (isChineseBook() || (!showRuby() && !isJapaneseBook()) || !prepared.data.paragraphs.some(Boolean)) return;
     void prepareRuby(prepared).then(markup => {
-      if (!markup || !alive || currentChapter !== prepared || displayedMarkup === markup) return;
+      if (!markup || !alive || exiting || currentChapter !== prepared || displayedMarkup === markup) return;
       function apply() {
-        if (!alive || currentChapter !== prepared || displayedMarkup === markup) return;
+        if (!alive || exiting || currentChapter !== prepared || displayedMarkup === markup) return;
         if (!requested && bilingualEnabled()) {
           // Keep late annotations for the next explicit render instead of moving the open page.
           prepared.markup = markup;
@@ -839,24 +862,31 @@ export async function openReader(host, ctx) {
     for (const cached of chapterCache.keys()) {
       if (Math.abs(cached - index) > 1) chapterCache.delete(cached);
     }
+    const count = detail.book.chapterCount;
+    const direction = forward ? 1 : -1;
+    const first = index + direction;
+    // Start fetching the likely next chapter now. Keep image decoding and the other
+    // direction off the first paint.
+    if (first >= 0 && first < count) void fetchChapter(first).source.catch(() => {});
     prefetchTask = requestIdleCallback(async () => {
-      const directions = forward ? [1, -1] : [-1, 1];
+      const directions = [direction, -direction];
       for (const direction of directions) {
-        if (!alive || chapter?.idx !== index) break;
+        if (!alive || exiting || chapter?.idx !== index) break;
         const next = index + direction;
-        if (next < 0 || next >= detail.book.chapterCount) continue;
+        if (next < 0 || next >= count) continue;
         const prepared = await prepareChapter(next).catch(() => null);
-        if (prepared && alive && chapter?.idx === index) await prepareFragment(prepared.markup);
+        if (prepared && alive && !exiting && chapter?.idx === index) await prepareFragment(prepared.markup);
         const images = prepared?.data.images || [];
         const edge = direction > 0 ? images.slice(0, 2) : images.slice(-2).reverse();
-        if (alive && chapter?.idx === index) {
+        if (alive && !exiting && chapter?.idx === index) {
           for (const figure of edge) void readFigure(figure.file);
         }
       }
     }, { timeout: 300 });
   }
 
-  async function loadChapter(index, offset = 0, savedPage, { turn = false, forward = true } = {}) {
+  async function loadChapter(index, offset = 0, savedPage, { turn = false, forward = true, windowReady } = {}) {
+    if (exiting) return false;
     const request = ++chapterRequest;
     if (!turn) {
       ++turnSequence;
@@ -865,24 +895,12 @@ export async function openReader(host, ctx) {
     }
     try {
       const prepared = chapterCache.get(index)?.ready || await prepareChapter(index);
-      if (!alive || request !== chapterRequest) return false;
-      if (bilingualEnabled()) {
-        const readiness = [];
-        if (localMode() && hasLocalEdition() && !prepared.aligned) readiness.push(loadLocal(prepared));
-        if (showRuby() && prepared.data.paragraphs.some(Boolean)) readiness.push(prepareRuby(prepared).then(markup => {
-          if (markup) prepared.markup = markup;
-        }));
-        if (readiness.length) {
-          // Take readily available material without blocking on full-book alignment or annotation.
-          let timeout;
-          await Promise.race([Promise.all(readiness), new Promise(resolve => { timeout = setTimeout(resolve, 90); })]);
-          clearTimeout(timeout);
-          if (!alive || request !== chapterRequest) return false;
-        }
-      }
+      if (!prepared || !alive || exiting || request !== chapterRequest) return false;
       const markup = prepared.markup;
       if (!markup.fragment) await prepareFragment(markup);
-      if (!alive || request !== chapterRequest) return false;
+      if (windowReady) await windowReady;
+      if (!alive || exiting || request !== chapterRequest) return false;
+      clearTimeout(resizeTimer);
       clearTimeout(rubyTimer);
       const previousChapter = chapter?.idx;
       closeLookup();
@@ -896,7 +914,7 @@ export async function openReader(host, ctx) {
       applyRubyWhenIdle(prepared);
       return true;
     } catch (error) {
-      if (alive && request === chapterRequest) toast(String(error?.message || error));
+      if (alive && !exiting && request === chapterRequest) toast(String(error?.message || error));
       return false;
     }
   }
@@ -916,15 +934,14 @@ export async function openReader(host, ctx) {
     }
   }
 
-  async function boot() {
+  async function boot(windowReady) {
     try {
-      detail = await api('novel_detail', { id });
-      bookmarks = await api('novel_bookmarks', { id });
+      detail = ctx.detail || await api('novel_detail', { id });
     } catch (error) {
-      toast(String(error?.message || error));
+      if (alive && !exiting) toast(String(error?.message || error));
       return;
     }
-    if (!alive) return;
+    if (!alive || exiting) return;
     bookLang = detail.book.languages || '';
     if (panel === 'custom') bindRubySwitch();
     root.dataset.ruby = showRuby() ? 'on' : 'off';
@@ -932,9 +949,15 @@ export async function openReader(host, ctx) {
     syncChrome();
     applyType(root, prefs, bookLang);
     booted = true;
-    await loadChapter(chapterIdx, charOffset, startPage);
-    if (!alive) return;
+    await loadChapter(chapterIdx, charOffset, startPage, { windowReady });
+    if (!alive || exiting) return;
     startClock();
+    const initialBookmarks = bookmarks;
+    void api('novel_bookmarks', { id }).then(rows => {
+      if (!alive || exiting || bookmarks !== initialBookmarks) return;
+      bookmarks = rows;
+      if (panel === 'marks') drawer('marks', true);
+    }).catch(() => {});
   }
 
   /* ---------------- 进度 / 阅读事件 ---------------- */
@@ -944,11 +967,18 @@ export async function openReader(host, ctx) {
     return chapter ? Math.min(1, (chapter.idx + page / Math.max(1, pages)) / total) : 0;
   }
 
+  function captureProgress() {
+    if (!chapter || !detail) return;
+    return { id, chapterIdx: chapter.idx, charOffset: offsetOfPage(), page, percent: readingProgress() };
+  }
+
   function queueProgress() {
     clearTimeout(saveTimer);
     saveTimer = setTimeout(() => {
-      if (!alive || !booted || !chapter) return;
-      api('novel_progress_save', { id, chapterIdx: chapter.idx, charOffset: offsetOfPage(), page, percent: readingProgress() }).catch(() => {});
+      if (!alive || exiting || !booted) return;
+      const progress = captureProgress();
+      if (!progress) return;
+      api('novel_progress_save', progress).catch(() => {});
       flushEvent();
     }, 900);
   }
@@ -1003,6 +1033,7 @@ export async function openReader(host, ctx) {
       const groups = new Map();
       let started = performance.now();
       for (const [key, text] of Object.entries(result?.sentences || {})) {
+        if (!alive || exiting) return;
         const [index, start] = key.split(':').map(Number);
         if (!groups.has(index)) groups.set(index, []);
         groups.get(index).push([start, text]);
@@ -1080,7 +1111,7 @@ export async function openReader(host, ctx) {
   }
 
   function withParagraphAnchor(update, force = false) {
-    if (!chapter) return;
+    if (!chapter || exiting) return;
     const previousPage = page;
     const visible = visibleParagraphs()[0];
     const target = visible?.target || figuresByPage.get(page)?.[0];
@@ -1109,7 +1140,7 @@ export async function openReader(host, ctx) {
   function requestLocalPaint() {
     if (!bilingualEnabled() || !localMode() || !hasLocalEdition() || !currentChapter) return;
     const prepared = currentChapter;
-    const isCurrent = () => alive && bilingualEnabled() && localMode() && currentChapter === prepared;
+    const isCurrent = () => alive && !exiting && bilingualEnabled() && localMode() && currentChapter === prepared;
     void loadLocal(prepared).then(() => {
       if (!isCurrent() || appliedLocal === prepared.aligned) return;
       appliedLocal = prepared.aligned;
@@ -1135,13 +1166,13 @@ export async function openReader(host, ctx) {
 
   function scheduleTranslation() {
     clearTimeout(translateTimer);
-    if (!bilingualEnabled() || !chapter || !alive || localMode()) return;
+    if (!bilingualEnabled() || !chapter || !alive || exiting || localMode()) return;
     translateTimer = setTimeout(translateVisible, 335);
   }
 
   async function translateVisible() {
     const mode = translationMode();
-    if (!bilingualEnabled() || !chapter || !alive || mode === 'edition' || machinePending.has(mode)) return;
+    if (!bilingualEnabled() || !chapter || !alive || exiting || mode === 'edition' || machinePending.has(mode)) return;
     const source = chapter;
     const requestedPage = page;
     const missing = visibleParagraphs().map(({ paragraph }) => {
@@ -1150,7 +1181,7 @@ export async function openReader(host, ctx) {
     }).filter(item => item.text && !translations.has(item.key)).slice(0, 6);
     if (!missing.length) return;
     machinePending.add(mode);
-    const stillSelected = () => alive && bilingualEnabled() && translationMode() === mode;
+    const stillSelected = () => alive && !exiting && bilingualEnabled() && translationMode() === mode;
     let received = false;
     try {
       const result = await api('daily_translate', { texts: missing.map(entry => entry.text), target: machineTarget(), reader: 'novel', mode,
@@ -1252,8 +1283,8 @@ export async function openReader(host, ctx) {
 
   /* ---------------- 目录 / 书签 / 排版面板 ---------------- */
 
-  function drawer(kind) {
-    if (panel === kind) { closePanel(); return; }
+  function drawer(kind, refresh = false) {
+    if (!refresh && panel === kind) { closePanel(); return; }
     applySize();
     closeMenu();
     closeLookup();
@@ -1383,7 +1414,9 @@ export async function openReader(host, ctx) {
     } else if (kind === 'custom') {
       panelEl.innerHTML = readerCustomSettings(translationMode(), labels, w, esc, showRuby(), allowsBilingual(), !isChineseBook());
       bindRubySwitch();
-      panelEl.querySelector('.nr-custom-back').onclick = backToSettings;
+      const back = panelEl.querySelector('.nr-custom-back');
+      glass.mountSettings(back.parentElement, back);
+      back.onclick = backToSettings;
       const options = panelEl.querySelectorAll('[data-setting="translationSource"]');
       for (const option of options) {
         option.onclick = () => {
@@ -1414,7 +1447,7 @@ export async function openReader(host, ctx) {
     close.innerHTML = readerIcon('close');
     close.onclick = () => closePanel();
     panelEl.querySelector('.nr-panel-head').append(close);
-    glass.openPanel(panelEl);
+    if (!refresh) glass.openPanel(panelEl);
   }
 
   /* ---------------- 点读 ---------------- */
@@ -1924,7 +1957,7 @@ export async function openReader(host, ctx) {
     clearTimeout(sizeTimer);
     sizeTimer = undefined;
     const size = prefs.size + 'px';
-    if (root.style.getPropertyValue('--nr-size') !== size) {
+    if (!exiting && root.style.getPropertyValue('--nr-size') !== size) {
       const anchor = offsetOfPage();
       root.style.setProperty('--nr-size', size);
       relayout(anchor);
@@ -1992,7 +2025,7 @@ export async function openReader(host, ctx) {
 
   /* 改字号 / 换方向后保持当前段落不丢 */
   function relayout(anchor = offsetOfPage()) {
-    if (!chapter) return;
+    if (!chapter || exiting) return;
     layout();
     if (prefs.dir !== 'h') scrollToOffset(anchor);
     else goTo(pageOfOffset(anchor), { silent: true });
@@ -2167,7 +2200,7 @@ export async function openReader(host, ctx) {
     refreshSelection();
   }, { passive: true });
   stage.addEventListener('scroll', () => {
-    if (prefs.dir !== 's') return;
+    if (exiting || prefs.dir !== 's') return;
     lastTurnAt = performance.now();
     const max = Math.max(1, stage.scrollHeight - stage.clientHeight);
     const next = Math.round((stage.scrollTop / max) * (pages - 1));
@@ -2175,7 +2208,7 @@ export async function openReader(host, ctx) {
     scheduleTranslation();
   }, { passive: true });
   viewport.addEventListener('scroll', () => {
-    if (prefs.dir !== 'v') return;
+    if (exiting || prefs.dir !== 'v') return;
     lastTurnAt = performance.now();
     page = Math.max(0, Math.min(pages - 1, Math.round(Math.abs(viewport.scrollLeft) / Math.max(1, stride))));
     queueProgress();
@@ -2184,7 +2217,7 @@ export async function openReader(host, ctx) {
   }, { passive: true });
 
   function onKey(event) {
-    if (!alive || closing || host.inert || event.defaultPrevented || event.isComposing) return;
+    if (!alive || exiting || host.inert || event.defaultPrevented || event.isComposing) return;
     if (event.key === 'Escape') {
       event.preventDefault();
       if (event.repeat) return;
@@ -2229,9 +2262,13 @@ export async function openReader(host, ctx) {
   addEventListener('resize', onResize);
 
   let closing;
+  let exitProgress;
   function exit(animate = true) {
     if (animate === false) return finishExit();
-    if (closing || !alive) return closing;
+    if (exiting || !alive) return closing;
+    exiting = true;
+    exitProgress = captureProgress();
+    beginExit?.();
     const restore = setFullscreen(false, { remember: false, closingReader: true });
     const fade = () => {
       if (!alive) return;
@@ -2248,6 +2285,8 @@ export async function openReader(host, ctx) {
 
   function finishExit() {
     if (!alive) return;
+    exiting = true;
+    exitProgress ??= captureProgress();
     ++panelVersion;
     glass.destroy();
     applySize();
@@ -2283,20 +2322,16 @@ export async function openReader(host, ctx) {
     if (fullscreen) void setFullscreen(false, { remember: false, closingReader: true });
     host.classList.remove('nr-fullscreen');
     flushEvent();
-    if (chapter && detail) {
-      api('novel_progress_save', {
-        id, chapterIdx: chapter.idx, charOffset: offsetOfPage(), page,
-        percent: readingProgress()
-      }).catch(() => {});
-    }
-    onExit?.();
+    const progressSaved = exitProgress && api('novel_progress_save', exitProgress).catch(() => {});
+    onExit?.(progressSaved);
   }
 
-  if (prefs.fullscreen === true) await setFullscreen(true, { remember: false });
+  const windowReady = prefs.fullscreen === true
+    ? setFullscreen(true, { remember: false }).then(settleReaderViewport)
+    : undefined;
+  await boot(windowReady);
   if (!alive) return;
-  await boot();
-  if (!alive) return;
-  if (!booted) { finishExit(); return; }
+  if (!booted && !exiting) { finishExit(); return; }
   return { exit, reload: () => {
     chapterCache.clear();
     return loadChapter(chapter?.idx || 0, 0);

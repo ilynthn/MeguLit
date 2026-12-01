@@ -1957,7 +1957,7 @@ body > .nr-host.nr-fullscreen {
       --nr-chip: color-mix(in srgb, var(--nr-ink-ui) 9%, transparent);
       --nr-pressed: color-mix(in srgb, var(--nr-ink-ui) 17%, transparent);
       box-shadow: inset 0 0 2px #0005, 0 14px 34px -12px #0006;
-      text-shadow: 0 0 3px var(--nr-glass-halo), 0 0 8px var(--nr-glass-halo);
+      text-shadow: none;
       transform-origin: right bottom;
       animation: none;
     }

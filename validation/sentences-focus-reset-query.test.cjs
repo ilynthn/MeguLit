@@ -116,13 +116,15 @@ test('focusSentence clears previous search query so focused sentence is visible 
     assert.equal(res.afterInputValue, '', 'focusSentence must clear previous search query');
     assert.deepEqual(res.afterIds, ['1', '2'], 'focused sentence must not be hidden by stale search query');
     assert.equal(res.hasFocusClass, true, 'focused sentence row must receive sentence-focus highlight');
+    await cdp.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'no-preference' }] });
     const long = await cdp.evaluate(`(async () => {
       const mount = document.getElementById('mount');
       const text = 'しかし病弱とは言っても、そこに貧弱というイメージは皆無だ。'.repeat(24);
       mount.style.width = '370px';
       mount.replaceChildren();
       await window.__mountSentences(mount, {
-        api: async action => action === 'sentences' ? [{ id: 3, text, words: [] }] : [],
+        api: async action => action === 'sentences'
+          ? [{ id: 3, text, words: [] }, { id: 4, text: '短い文。', words: [] }] : [],
         locale: 'zh', esc: window.__esc, cover: () => '', icon: () => '',
         datetime: () => '', readTime: () => '', isCurrent: () => true
       });
@@ -140,14 +142,28 @@ test('focusSentence clears previous search query so focused sentence is visible 
       await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
       const after = [big.clientHeight, strip.offsetTop];
       big.scrollTop = big.scrollHeight;
-      return {
+      const result = {
         wraps: big.scrollWidth === big.clientWidth,
         readsToEnd: big.scrollTop > 0 && big.textContent.endsWith('は皆無だ。'),
         stable: before.join() === after.join()
       };
+      const waitForHeading = async match => {
+        for (let frame = 0; frame < 100; frame++) {
+          const heading = mount.querySelector('.sp-big');
+          if (match(heading)) return heading;
+          await new Promise(resolve => requestAnimationFrame(resolve));
+        }
+      };
+      mount.querySelector('.sp-card[data-sp-pick="4"]').click();
+      result.longExitAnimated = Boolean(window.gsap?.getTweensOf(big).length);
+      await waitForHeading(heading => heading.textContent === '短い文。');
+      mount.querySelector('.sp-card[data-sp-pick="3"]').click();
+      const nextLong = await waitForHeading(heading => heading.classList.contains('sp-big-long'));
+      result.longEnterAnimated = Boolean(nextLong && window.gsap?.getTweensOf(nextLong).length);
+      return result;
     })()`);
-    assert.deepEqual(long, { wraps: true, readsToEnd: true, stable: true },
-      'long saved sentences wrap and scroll without shifting the cards when ruby arrives');
+    assert.deepEqual(long, { wraps: true, readsToEnd: true, stable: true, longExitAnimated: true, longEnterAnimated: true },
+      'long saved sentences retain their scrollable layout and animate in both directions');
   } finally {
     await cdp?.stop();
     server?.close();

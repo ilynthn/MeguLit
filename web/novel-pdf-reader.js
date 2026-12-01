@@ -91,7 +91,7 @@ const labels = {
     fit: 'Fit page', loading: 'Opening PDF…', error: 'Could not open PDF', password: 'PDF password', unlock: 'Open' },
 };
 
-export function openPdfReader(host, { api, esc, locale, id, title, toast, lookup, windowAction, startPage = 0, cover, hasCover, beforeExit, onExit }) {
+export function openPdfReader(host, { api, esc, locale, id, title, toast, lookup, windowAction, startPage = 0, cover, hasCover, beginExit, beforeExit, onExit }) {
   const w = labels[locale] || labels.zh;
   const settingsLabels=pdfSettingsLabels(locale);
   const reader=readerLabels[locale]||readerLabels.zh;
@@ -139,6 +139,7 @@ export function openPdfReader(host, { api, esc, locale, id, title, toast, lookup
   const trigger = host.querySelector('.nr-menu-trigger');
   const readerUI = host.querySelector('.nr-reader-ui');
   const glass = bindReaderGlass(readerUI, locale, stage);
+  glass.mountSettings(readerUI.querySelector('.nv-pdf-settings'));
   const comic = bindComic({ api, host, layer: stage, sheet: shell,
     pop: host.querySelector('.nv-comic-study'), esc, locale, id, title, toast, lookup, signal: cancellation.signal, loadPage: studyPage });
   const settings=pdfSettingsState(id), prefs=()=>settings.values;
@@ -280,7 +281,7 @@ export function openPdfReader(host, { api, esc, locale, id, title, toast, lookup
 
   function save() {
     if (!doc) return;
-    api('novel_progress_save', { id, chapterIdx: 0, page: activePage - 1, percent: activePage / doc.numPages }).catch(() => {});
+    return api('novel_progress_save', { id, chapterIdx: 0, page: activePage - 1, percent: activePage / doc.numPages }).catch(() => {});
   }
 
   function fail(error) {
@@ -555,7 +556,7 @@ export function openPdfReader(host, { api, esc, locale, id, title, toast, lookup
   }
 
   function draw() {
-    if (!doc||!alive) return;
+    if (!doc||!alive||closing) return;
     cancelIdleCallback(idle);
     const visible=paint();
     filmstrip.sync(activePage, doc.numPages, mode());
@@ -887,6 +888,7 @@ export function openPdfReader(host, { api, esc, locale, id, title, toast, lookup
   function exit(animate = true) {
     if (animate === false) return finishExit();
     if (closing || !alive) return closing;
+    beginExit?.();
     const restore = setFullscreen(false, { closingReader: true });
     const fade = () => {
       if (!alive) return;
@@ -917,7 +919,7 @@ export function openPdfReader(host, { api, esc, locale, id, title, toast, lookup
     cancelAnimationFrame(positionFrame);
     cancelAnimationFrame(resizeFrame);
     releaseSavedUrls();
-    save();
+    const progressSaved = save();
     if (fullscreen) void setFullscreen(false, { closingReader: true });
     host.classList.remove('nr-fullscreen');
     cancellation.abort();
@@ -928,8 +930,8 @@ export function openPdfReader(host, { api, esc, locale, id, title, toast, lookup
     releaseJob();
     clearCache();
     loading?.destroy().catch(()=>{});
-    if (timeSaved) return timeSaved.then(onExit);
-    onExit();
+    if (timeSaved) return timeSaved.then(() => onExit(progressSaved));
+    onExit(progressSaved);
   }
 
   const signal=cancellation.signal;

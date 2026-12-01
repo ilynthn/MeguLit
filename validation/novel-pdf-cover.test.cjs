@@ -253,7 +253,7 @@ test('PDF 封面、漫画整句点读、跨列分词及连续翻页', {skip:!edg
           return res.end("import {createPdfCover,openPdfReader} from '/novel-pdf-reader.js';\n" +
             "const api=async (action,args)=>{const response=await fetch('/api',{method:'POST',body:JSON.stringify({action,...args})});" +
             "if(!response.ok)throw Error(await response.text());return response.json()};" +
-            "const id=" + JSON.stringify(id) + ";window.cover=()=>createPdfCover(api,id);" +
+            "const id=" + JSON.stringify(id) + ";window.cover=()=>createPdfCover(api,id);window.testLibraryApi=api;" +
             "let focused=false;document.hasFocus=()=>focused;" +
             "window.focusReader=value=>{focused=value;dispatchEvent(new Event(value?'focus':'blur'));};" +
             "window.windowActions=[];window.reader=(startPage=0,bookId=id)=>openPdfReader(document.querySelector('#host'),{api,id:bookId,esc:String,startPage,cover:bookId===id?window.fixtureCover:undefined,windowAction:async action=>{windowActions.push(action);return window.pdfWindowAction?.(action);},beforeExit:()=>window.pdfBeforeExit?.(),onExit:()=>{}});" +
@@ -311,7 +311,7 @@ test('PDF 封面、漫画整句点读、跨列分词及连续翻页', {skip:!edg
             return res.end(JSON.stringify({added:true}));
           }
           if (action==='novel_pdf_battery') return res.end(JSON.stringify({percent:72}));
-          assert(['novel_pdf','novel_pdf_cover_save','novel_progress_save','novel_excerpt_add','novel_event'].includes(action));
+          assert(['novel_shelf','novel_detail','novel_pdf','novel_pdf_cover_save','novel_progress_save','novel_excerpt_add','novel_event'].includes(action), action);
           return res.end(JSON.stringify(await call(action,args)));
         }
         const local = path.join(web,req.url);
@@ -342,8 +342,20 @@ test('PDF 封面、漫画整句点读、跨列分词及连续翻页', {skip:!edg
       }
       assert.equal(await browser.evaluate('pageColor()'),color);
     };
-    await browser.evaluate(`window.fixtureCover=${JSON.stringify(result.cover)}; window.pdfReader=reader();true`);
+    await browser.send('Emulation.setEmulatedMedia',{features:[{name:'prefers-reduced-motion',value:'no-preference'}]});
+    assert.deepEqual(await browser.evaluate(`(() => {
+      window.fixtureCover = ${JSON.stringify(result.cover)};
+      window.pdfReader = reader();
+      const stage = document.querySelector('.nv-pdf-stage');
+      stage.style.backgroundColor = '#181818';
+      document.querySelector('.nr-menu-trigger').click();
+      const menu = document.querySelector('[data-reader-menu]');
+      const style = getComputedStyle(menu.querySelector('button'));
+      return [style.color, style.textShadow, Boolean(menu.getAnimations().length)];
+    })()`), ['rgb(245, 245, 245)', 'none', true], 'the PDF menu has readable ink on its first frame before the page loads');
     await waitForColor('255,0,0');
+    await browser.evaluate(`document.querySelector('.nv-pdf-stage').style.removeProperty('background-color');
+      document.querySelector('.nr-menu-trigger').click(); true`);
     await browser.evaluate('turn("ArrowRight")');
     await waitForColor('0,0,255');
     const burst = await browser.evaluate('(()=>{turn("ArrowLeft");const a=pageColor();turn("ArrowRight");const b=pageColor();turn("ArrowLeft");return [a,b,pageColor()]})()');
@@ -482,6 +494,22 @@ test('PDF 封面、漫画整句点读、跨列分词及连续翻页', {skip:!edg
         menu.querySelector('[data-pdf-setting=mode]').options.length===6&&menu.scrollHeight>=menu.clientHeight;
     })()`));
     const pdfOptions = 'document.querySelector(".nv-pdf-options")';
+    assert.deepEqual(await browser.evaluate(`(() => {
+      const menu = document.querySelector('[data-reader-menu]');
+      const glass = ${pdfOptions}.querySelector('.nv-pdf-settings > .nr-glass-settings');
+      return [Boolean(glass), menu.querySelectorAll('.nr-glass-settings').length, glass?.open];
+    })()`), [true, 1, false], 'glass controls sit inside reading settings');
+    await browser.evaluate(`(() => {
+      const glass = ${pdfOptions}.querySelector('.nr-glass-settings');
+      glass.querySelector('summary').click();
+      const blur = glass.querySelector('[data-glass-setting=blur]');
+      blur.value = 7;
+      blur.dispatchEvent(new Event('input', { bubbles: true }));
+    })()`);
+    assert(await browser.evaluate(`getComputedStyle(document.querySelector('[data-reader-menu]')).backdropFilter.includes('blur(7px)')`));
+    await browser.evaluate(`${pdfOptions}.querySelector('[data-glass-reset]').click();
+      ${pdfOptions}.querySelector('.nr-glass-settings summary').click(); true`);
+    assert(await browser.evaluate(`getComputedStyle(document.querySelector('[data-reader-menu]')).backdropFilter.includes('blur(11px)')`));
     await new Promise(resolve => setTimeout(resolve, 320));
     await browser.evaluate(`${pdfOptions}.querySelector('summary').click()`);
     assert(await browser.evaluate(`!${pdfOptions}.open && getComputedStyle(${pdfOptions}, '::details-content').contentVisibility === 'visible'`));
@@ -576,6 +604,7 @@ test('PDF 封面、漫画整句点读、跨列分词及连续翻页', {skip:!edg
       return [stage.top, innerHeight-stage.bottom, image.top-stage.top, stage.bottom-image.bottom];
     })()`);
     const toggleFullscreen = () => browser.evaluate('document.querySelector("[data-action=fullscreen]").click()');
+    await waitUntil(async () => (await viewportGaps(1))?.slice(2).every(gap => gap === 16));
     assert.deepEqual((await viewportGaps(1)).slice(2),[16,16],'the windowed page keeps its reading margins');
     await toggleFullscreen();
     await waitForColor('255,0,0');
@@ -794,6 +823,49 @@ test('PDF 封面、漫画整句点读、跨列分词及连续翻页', {skip:!edg
       return typeof window.finishClose === 'function' && document.querySelector('[data-pdf-sheet="16"] canvas')?.width > 0;
     })()`), 'the PDF stays painted for the shared exit transition');
     await browser.evaluate('finishClose(); window.pendingClose');
+    await browser.evaluate(`(async () => {
+      const { mountNovel } = await import('/novel-page.js');
+      document.querySelector('#host').remove();
+      const main = document.createElement('main');
+      main.id = 'library';
+      main.style.cssText = 'height: 90vh; overflow: auto';
+      document.body.append(main);
+      localStorage.setItem('megulit-novel-view', 'list');
+      await mountNovel(main, {api: (action,args) => window.testLibraryApi(action,args), invoke:async () => {}, esc:String, locale:'zh', toast:()=>{}});
+    })()`);
+    await waitUntil(() => browser.evaluate(`Boolean(document.querySelector('[data-nv-book="${id}"]'))`));
+    await browser.evaluate(`document.querySelector('[data-nv-book="${id}"]').click()`);
+    await waitUntil(() => browser.evaluate(`document.querySelectorAll('[data-nv-saved-list] img').length === 2`));
+    await browser.evaluate(`window.savedDetail = document.querySelector('.nv-detail');
+      window.savedDetail.style.minHeight = '120vh';
+      window.originalThumbnail = savedDetail.querySelector('[data-nv-saved-list] img');
+      window.originalThumbnailUrl = originalThumbnail.src;`);
+    await browser.evaluate(`localStorage.removeItem('megulit-pdf-reader-settings:${id}')`);
+    for (const fullscreen of [false, true]) {
+      await browser.evaluate(`localStorage.setItem('megulit-pdf-reader-settings', JSON.stringify({systemBars:${!fullscreen}}));
+        document.querySelector('#library').scrollTop = 28;
+        window.detailScroll = document.querySelector('#library').scrollTop;
+        savedDetail.querySelector('[data-nv-read]').click()`);
+      await waitUntil(() => browser.evaluate(`!document.querySelector('.nr-book-opening') &&
+        Boolean(document.querySelector('.nr-host canvas'))`));
+      assert.equal(await browser.evaluate(`document.querySelector('.nr-host').classList.contains('nr-fullscreen')`), fullscreen);
+      if (fullscreen) {
+        await browser.evaluate(`(async () => {
+          const { pdfFavorites } = await import('/novel-pdf-favorites.js');
+          const blob = await fetch(originalThumbnailUrl).then(response => response.blob());
+          await pdfFavorites.remove(${JSON.stringify(id)}, 2);
+          await pdfFavorites.put(${JSON.stringify(id)}, 3, blob);
+        })()`);
+      }
+      await browser.evaluate(`document.querySelector('.nr-host .nr-exit-trigger').click()`);
+      await waitUntil(() => browser.evaluate(`!document.querySelector('.nr-host') && !savedDetail.closest('[inert]')`));
+      assert(await browser.evaluate(`document.querySelector('.nv-detail') === savedDetail &&
+        savedDetail.querySelector('[data-nv-saved-list] img') === originalThumbnail &&
+        originalThumbnail.src === originalThumbnailUrl &&
+        document.querySelector('#library').scrollTop === detailScroll`),
+        'returning from either PDF window mode keeps the detail, decoded thumbnail, and scroll position');
+      if (fullscreen) await waitUntil(() => browser.evaluate(`savedDetail.querySelector('[data-nv-saved-list]').textContent.includes('3')`));
+    }
   } finally {
     releaseOcr?.();
     releaseLookup?.();

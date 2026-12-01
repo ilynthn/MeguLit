@@ -19,7 +19,7 @@ function savedImages(mode, run) {
 
 export const pdfFavorites = {
   list: book => savedImages('readonly', store => store.getAll(IDBKeyRange.bound([book, 1], [book, Number.MAX_SAFE_INTEGER]))),
-  put: (book, page, blob) => savedImages('readwrite', store => store.put({ book, page, blob })),
+  put: (book, page, blob) => savedImages('readwrite', store => store.put({ book, page, blob, revision: crypto.getRandomValues(new Uint32Array(2)).join('-') })),
   remove: (book, page) => savedImages('readwrite', store => store.delete([book, page]))
 };
 
@@ -33,46 +33,75 @@ export function bindPdfSavedPages(section, { id, locale, openPage }) {
   const t = pdfSavedMessages[locale] || pdfSavedMessages.zh;
   const list = section.querySelector('[data-nv-saved-list]');
   const note = section.querySelector('[data-nv-saved-note]');
-  const urls = [];
+  const rows = new Map();
   let active = true;
-  async function load() {
+  let request = 0;
+
+  async function refresh() {
+    const version = ++request;
+    const current = () => active && version === request && section.isConnected;
     try {
       const images = await pdfFavorites.list(id);
-      if (!active || !section.isConnected) return;
-      const rows = document.createDocumentFragment();
-      for (const { page, blob } of images) {
+      if (!current()) return;
+      const visible = new Set();
+      for (const { page, blob, revision } of images) {
         if (!Number.isSafeInteger(page) || page < 1) continue;
-        const row = document.createElement('li');
-        const button = document.createElement('button');
+        visible.add(page);
+        const existing = rows.get(page);
+        if (existing && existing.revision === revision) continue;
+        if (existing?.url) URL.revokeObjectURL(existing.url);
+        const row = list.ownerDocument.createElement('li');
+        const button = list.ownerDocument.createElement('button');
         button.type = 'button';
+        let url;
         if (blob instanceof Blob) {
-          const image = document.createElement('img');
-          image.src = URL.createObjectURL(blob);
-          urls.push(image.src);
+          const image = list.ownerDocument.createElement('img');
+          url = URL.createObjectURL(blob);
+          image.src = url;
           image.alt = '';
           image.loading = 'lazy';
           image.decoding = 'async';
           button.append(image);
         }
-        const label = document.createElement('span');
+        const label = list.ownerDocument.createElement('span');
         label.textContent = t.page(page);
         button.append(label);
         button.onclick = () => openPage(page);
         row.append(button);
-        rows.append(row);
+        if (existing) existing.row.replaceWith(row);
+        else list.append(row);
+        rows.set(page, { row, revision, url });
       }
-      note.hidden = rows.childElementCount > 0;
+      for (const [page, entry] of rows) {
+        if (visible.has(page)) continue;
+        entry.row.remove();
+        if (entry.url) URL.revokeObjectURL(entry.url);
+        rows.delete(page);
+      }
+      let position = list.firstElementChild;
+      for (const page of visible) {
+        const { row } = rows.get(page);
+        if (row !== position) list.insertBefore(row, position);
+        position = row.nextElementSibling;
+      }
+      note.hidden = visible.size > 0;
       note.textContent = t.empty;
-      list.append(rows);
     } catch {
-      if (active && section.isConnected) note.textContent = t.failed;
+      if (current() && !rows.size) {
+        note.hidden = false;
+        note.textContent = t.failed;
+      }
     } finally {
-      if (active) section.removeAttribute('aria-busy');
+      if (current()) section.removeAttribute('aria-busy');
     }
   }
-  void load();
-  return () => {
+
+  void refresh();
+  const dispose = () => {
     active = false;
-    for (const url of urls) URL.revokeObjectURL(url);
+    for (const { url } of rows.values()) if (url) URL.revokeObjectURL(url);
+    rows.clear();
   };
+  dispose.refresh = refresh;
+  return dispose;
 }
