@@ -13,6 +13,18 @@ const path=require('node:path');
 const {Canary}=require('./text-paths.cjs');
 const W=require('./text-paths-web.cjs'),U=require('./text-paths-unity.cjs');
 
+/* hide.il2cppPlugin of the game's own profile (the Seed matches the build by the program's SHA-256, as at play time) */
+function il2cppProfile({root,exe,profile,title}){
+ try{
+  if(U.unityGame(exe)!=='il2cpp')return false;
+  const P=require('./profiles/index.cjs'),fs=require('node:fs');
+  if(profile?.layers&&profile.hide)return P.get(profile,'hide.il2cppPlugin',false)===true;
+  if(fs.statSync(exe).size>16<<20)return false;
+  const key=require('node:crypto').createHash('sha256').update(fs.readFileSync(exe)).digest('hex'),stored=require('./auto-profile.cjs').load(root,key);
+  const resolved=P.profileFor({engine:'unity',exe,exeSha256:key,folder:path.dirname(exe),title,auto:stored?.source==='gate'?undefined:stored?.settings,stepDown:stored?.source==='gate'?stored.settings:undefined});
+  return P.get(resolved,'hide.il2cppPlugin',false)===true;
+ }catch{return false;}
+}
 function unityPack(root){const dir=path.join(root,'runtime','unity-text');try{return require('node:fs').existsSync(path.join(dir,'MeguLitUnityText.dll'))?dir:null;}catch{return null;}}
 
 async function prepare({root,exe,profile={},title='',enabled=false,ownerTestGrant=null,shadowRoot=null,trace=()=>{}}){
@@ -23,7 +35,8 @@ async function prepare({root,exe,profile={},title='',enabled=false,ownerTestGran
   const a=await require('./artemis-session.cjs').prepare({root,exe,ownerTestGrant,shadowRoot,steamAppId:require('./steam-owned.cjs').launchAppid(exe,profile)||null,canary,trace});if(a)return a;
  }}
  const O=require('./owner-tests.cjs'),privateSource=U.unityGame(exe)==='il2cpp'&&O.allowed(ownerTestGrant,{exe,engine:'unity',capability:'diagnostic-input'}),privateRgss=require('./profiles/index.cjs').engineId(profile.engine)==='rgss'&&O.allowed(ownerTestGrant,{exe,engine:'rgss',capability:'roles'});
- if(!enabled&&!privateSource&&!privateRgss)return null;
+ const il2cppPlugin=!privateSource&&il2cppProfile({root,exe,profile,title});
+ if(!enabled&&!privateSource&&!privateRgss&&!il2cppPlugin)return null;
  const canary=new Canary(root,exe);const off=canary.settle();if(Object.keys(off||{}).length)trace('text-paths-canary',{off:Object.keys(off)});
  const steam=require('./steam-owned.cjs').launchAppid(exe,profile)||null; /* E-SteamOwned */
  const steamEnv=steam?{SteamAppId:steam,SteamGameId:steam,SteamOverlayGameId:steam}:{};
@@ -45,16 +58,16 @@ async function prepare({root,exe,profile={},title='',enabled=false,ownerTestGran
  }
  const pack=unityPack(root);
  const kind=pack&&U.unityGame(exe),il2cppReady=kind==='il2cpp'&&require('node:fs').existsSync(path.join(pack,'MeguLitUnityText.IL2CPP.dll'));
- if(kind==='il2cpp'&&!privateSource){trace('text-paths-unity-skipped',{error:'UNITY_IL2CPP_PRIVATE_GRANT_REQUIRED'});return null;}
+ if(kind==='il2cpp'&&!privateSource&&!il2cppPlugin){trace('text-paths-unity-skipped',{error:'UNITY_IL2CPP_PRIVATE_GRANT_REQUIRED'});return null;}
  if(pack&&(kind==='mono'||il2cppReady)&&!U.modded(exe)&&canary.allowed('unity')){
-  const session=new U.UnityTextPath({canary,sourceOnly:kind==='il2cpp'});const port=await session.listen();
+  const session=new U.UnityTextPath({canary,sourceOnly:kind==='il2cpp'});session.il2cppHide=kind==='il2cpp'&&il2cppPlugin;const port=await session.listen();
   if(require('./library-mode.cjs').libraryOnly(root)){await session.stop();return null;}
   let sh;try{sh=U.makeShadow({exe,shadowRoot:shadowRoot||path.join(root,'data','unity-shadow'),pack,port,sourceScope:session.il2cpp?.scope,steamAppId:steam});}catch(e){session.stop();trace('text-paths-unity-skipped',{error:e.message});return null;}
   if(ownerTestGrant&&!await require('./owner-tests.cjs').registerLaunch(ownerTestGrant,{exe:sh.exe,engine:'unity'})){await session.stop();trace('owner-test-shadow-refused');return null;}
   trace('text-paths-unity',{shadow:sh.shadow,links:sh.links,copies:sh.copies,junctions:sh.junctions});
-  if(session.il2cpp){const unsub=O.onRevoke(ownerTestGrant,()=>{session.stop().catch(()=>{});});session.sourceCleanup=()=>{unsub();O.revoke(ownerTestGrant);};}
-  return {path:'unity',kind,ownerTestGrant,exe:sh.exe,args:[],env:steamEnv,cwd:sh.shadow,session,
-   observeProcess:kind==='il2cpp'?p=>{const bound=O.bind(ownerTestGrant,{pid:p.pid,birth:p.started});if(bound&&!session.armed){canary.arm('unity');session.armed=true;}return bound;}:null,connect:async()=>true};
+  if(session.il2cpp&&privateSource){const unsub=O.onRevoke(ownerTestGrant,()=>{session.stop().catch(()=>{});});session.sourceCleanup=()=>{unsub();O.revoke(ownerTestGrant);};}
+  return {path:'unity',kind,ownerTestGrant:privateSource?ownerTestGrant:null,exe:sh.exe,args:[],env:steamEnv,cwd:sh.shadow,session,
+   observeProcess:kind==='il2cpp'?p=>{const bound=!privateSource||O.bind(ownerTestGrant,{pid:p.pid,birth:p.started});if(bound&&!session.armed){canary.arm('unity');session.armed=true;}return bound;}:null,connect:async()=>true};
  }
  return null;
 }
@@ -93,7 +106,9 @@ function attach(prepared,hook){if(!prepared?.session||!hook)return;const s=prepa
  }
  if(s.il2cpp){
   const O=require('./owner-tests.cjs'),{sameOwner}=require('./unity-kemco-source.cjs');
-  s.canSource=owner=>prepared.path==='unity'&&hook.textPath===s&&hook.wanted===true&&hook.ownerTestGrant===prepared.ownerTestGrant&&!hook.disposed&&!hook.stopPending&&!hook.stopError&&sameOwner(hook.target,owner)&&O.allowed(prepared.ownerTestGrant,{exe:prepared.exe,engine:'unity',capability:'diagnostic-input'})&&O.matches(prepared.ownerTestGrant,{pid:owner.pid,birth:owner.started});
+  /* a private owner test checks its grant; a game whose profile asks for the plugin (hide.il2cppPlugin) needs the current game process */
+  const granted=()=>!prepared.ownerTestGrant||hook.ownerTestGrant===prepared.ownerTestGrant&&O.allowed(prepared.ownerTestGrant,{exe:prepared.exe,engine:'unity',capability:'diagnostic-input'});
+  s.canSource=owner=>prepared.path==='unity'&&hook.textPath===s&&hook.wanted===true&&!hook.disposed&&!hook.stopPending&&!hook.stopError&&sameOwner(hook.target,owner)&&granted()&&(!prepared.ownerTestGrant||O.matches(prepared.ownerTestGrant,{pid:owner.pid,birth:owner.started}));
   s.onSource=m=>{if(!s.canSource(m.unityOwner))return false;hook.source(m,m.sourceName);return true;};
   s.onClear=m=>{
    const shown=hook.il2cppShown;if(hook.textPath!==s||!shown||!sameOwner(shown.authority.unityOwner,m.unityOwner)||hook.state?.hookSourceOrigin!=='unity-il2cpp'||hook.state.hookSequence!==shown.sequence||!m.all&&shown.authority.il2cppStream!==m.il2cppStream)return;

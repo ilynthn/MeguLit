@@ -1433,6 +1433,8 @@ class HookNative{
   {const f=HookNative.flat(text);if(f){(this.recentSources||(this.recentSources=[])).push(f);if(this.recentSources.length>24)this.recentSources.shift();}}this.positionsCheck?.();
   const sideBody=origin==='naninovel-ui';
   if(!sideBody)try{this.textPath?.want(text);}catch{}
+  /* the IL2CPP plugin looks for the component showing the setter's own text (the script may have given the line in another language) */
+  if(!sideBody&&require('./unity-il2cpp-source.cjs').tagged(authority))try{this.textPath?.wantSource?.(authority.text);}catch{}
   const scriptStep=authority===SCRIPT_PAGE_ROW;
   const authored=!!row||scriptStep||this.filterHookRedraws()&&this.pageScriptParts(text).length===1;
   /* E501 every source path (native line, merged batch, skip burst) meets the same frame-dump filter as the aux entries */

@@ -100,7 +100,10 @@ class UnityTextPath{
   const r=parseChars(l);if(!r||r.engine!=='unity')return;
   if(r.hidden&&this.canary){if(!this.armed){this.canary.arm('unity');this.armed=true;}else this.canary.alive('unity');}
   this.onChars(l);}
- push(reset=false){if(this.stopped||!this.sock)return;if(this.il2cpp){const cmd=this.il2cpp.refresh();if(reset||cmd!==this.sourceCommand){this.sourceCommand=cmd;this.sock.write(cmd);}return;}const controls=this.drawCfg&&(!this.drawCfg.kemcoSprites||reset)?this.drawLine()+(this.kemco?.command()||''):'';this.sock.write('WANT '+this.wanted.replace(/\r?\n/g,'\x1f')+'\nHIDE '+(this.on?1:0)+'\n'+controls+[...this.embeds.values()].join(''));}
+ push(reset=false){if(this.stopped||!this.sock)return;if(this.il2cpp){const cmd=this.il2cpp.refresh()+this.il2cppControls();if(reset||cmd!==this.sourceCommand){this.sourceCommand=cmd;this.sock.write(cmd);}return;}const controls=this.drawCfg&&(!this.drawCfg.kemcoSprites||reset)?this.drawLine()+(this.kemco?.command()||''):'';this.sock.write('WANT '+this.wanted.replace(/\r?\n/g,'\x1f')+'\nHIDE '+(this.on?1:0)+'\n'+controls+[...this.embeds.values()].join(''));}
+ /* a game whose profile asks for the IL2CPP plugin (il2cppHide, core/text-paths-launch.cjs) sends it the Mono plugin's HIDE / WANT
+    lines; it hides only while its source capture is on. A private owner test (diagnostic input) keeps the game's rendering */
+ il2cppControls(){if(!this.il2cppHide)return '';return 'WANT '+this.wanted.replace(/\r?\n/g,'\x1f')+'\nHIDE '+(this.on&&this.il2cpp.enabled?1:0)+'\n';}
  drawLine(){const c=this.drawCfg;return 'DRAW roles='+(c.roles?1:0)+' embed='+(c.embed?1:0)+' zh='+(c.zh?1:0)+(c.kemcoSprites?' kemcoSprites=1':'')+'\n';}
  /* engine-draw: the switches, and one sentence's replacement (kept for a reconnect, newest 64) */
  drawConfig(cfg){if(this.stopped)return;if(this.il2cpp){this.push();return;}const c={roles:cfg?.roles===true,embed:cfg?.embed===true,zh:cfg?.zh!==false,kemcoSprites:cfg?.kemcoSprites===true};if(JSON.stringify(c)===JSON.stringify(this.drawCfg))return;this.drawCfg=c;if(this.kemco)UnityTextPath.prototype.negotiateKemco.call(this);if(this.sock){this.sock.write(this.drawLine());const command=this.kemco?.command();if(command)this.sock.write(command);}}
@@ -110,7 +113,9 @@ class UnityTextPath{
  drawEmbed(key,o={}){if(this.stopped||this.il2cpp)return;const {krkrControlText}=require('./engine-draw.cjs');const body=krkrControlText({roles:false,embed:true,zh:true},new Map([[String(key||''),{ruby:o.ruby||[],zh:o.zh||''}]])).split('\r\n')[1]||'';if(!body)return;
   const l='EMB '+body+'\n';this.embeds.delete(key);this.embeds.set(key,l);while(this.embeds.size>64)this.embeds.delete(this.embeds.keys().next().value);if(this.sock)this.sock.write(l);}
  hide(on){if(this.stopped)return;this.on=!!on;if(this.on&&this.canary&&!this.canary.allowed('unity')){this.on=false;this.onStatus('unity invisible drawing off for this game (crash canary)');}this.push();}
- want(text){if(this.stopped)return;this.wanted=String(text||'');this.push();}
+ want(text){if(this.stopped||this.il2cpp)return;this.wanted=String(text||'');this.push();}
+ /* IL2CPP: the setter text of the line the reader shows (core/hook-native.cjs emitSource) */
+ wantSource(text){if(this.stopped||!this.il2cpp)return;this.wanted=String(text||'');this.push();}
  exited(code){if(this.canary&&this.armed)this.canary.exited('unity',code);}
  stop(){
   if(this.stopping)return this.stopping;let resolve,reject;this.stopping=new Promise((ok,no)=>{resolve=ok;reject=no;});const pending=this.stopping;pending.catch(()=>{if(this.stopping===pending)this.stopping=null;});
@@ -118,7 +123,7 @@ class UnityTextPath{
   const s=this.sock,server=this.server;let done=false;const finish=error=>{if(done)return;done=true;clearTimeout(timer);if(error)reject(error);else resolve();};
   const timer=setTimeout(()=>{s?.destroy();finish(Error('READER_STOP_INCOMPLETE'));},2000);
   const close=()=>{if(!server?.listening){finish();return;}server.close(error=>finish(error));};
-  if(s&&!s.destroyed){s.once('close',close);s.end(this.il2cpp?this.il2cpp.command():'HIDE 0\nDRAW roles=0 embed=0 zh=0\n');}else close();return this.stopping;
+  if(s&&!s.destroyed){s.once('close',close);s.end(this.il2cpp?this.il2cpp.command()+(this.il2cppHide?'HIDE 0\n':''):'HIDE 0\nDRAW roles=0 embed=0 zh=0\n');}else close();return this.stopping;
  }
 }
 

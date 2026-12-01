@@ -53,6 +53,7 @@ const DOMAINS={
  'hide.engineTrial.skipAside':{enum:[null,true,false],layer:'version'},
  'hide.glyphAfterLine':{bool:true},
  'hide.gpuBodyRecheck':{bool:true},
+ 'hide.il2cppPlugin':{bool:true},
  'hide.nameChannel':{enum:[null,'stream','script','font','inline']},
  'hide.nameBrackets':{enum:[null,'【】','［］']},
  'choice.ocrLoose':{bool:true},

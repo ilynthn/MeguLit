@@ -149,6 +149,11 @@ module.exports={
   glyphAfterLine:false,
   /* Recheck GPU dialogue coordinates against traced glyphs after the row finishes drawing (CMVS). */
   gpuBodyRecheck:false,
+  /* 2026-12-01 (星空鉄道とシロの旅, Unity IL2CPP: no text reached the reader and the original stayed) the game is started from
+     MeguLit's shadow folder with BepInEx 6 and MeguLitUnityText.IL2CPP.dll (core/text-paths-launch.cjs): the text setters are
+     the source line, and the dialogue component MeguLit shows, with the name plate of its window, is drawn at CanvasRenderer
+     alpha 0 while the original is hidden. false = the kernel: an IL2CPP game is started as it is */
+  il2cppPlugin:false,
   /* 2026-11-29 (群友: 人名也会被隐藏, 很多游戏都这样; owner: 分引擎) where this engine's speaker name comes from, so the hide layers keep
      the game's own name plate: 'stream' a hook stream of its own (never written back), 'script' a script command, 'font' a name plate
      drawn by its own text calls in its own font, 'inline' at the start of the hooked line itself (with nameBrackets). null = not
