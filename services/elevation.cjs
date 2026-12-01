@@ -138,8 +138,12 @@ async function ensureDefault(root=process.env.MEGULIT_ROOT,exe=exePath(root),exe
 async function relaunch(root=process.env.MEGULIT_ROOT,exe=exePath(root),exec=run){
  if(!exe)throw Error('EXE_NOT_FOUND');
  if(await silent(root,exe,exec)){const result=await exec('schtasks',['/run','/tn',TASK]);if(result.code===0)return {started:true};}
+ /* runas carries no environment: a side-by-side test build or copy says so in its arguments (desktop host copy_environment),
+    or the administrator instance takes itself for the installation and closes the other MeguLit */
+ const label=String(process.env.MEGULIT_TEST_BUILD||'').trim().replace(/"/g,'');
+ const args=[...(process.env.MEGULIT_SIDE_BY_SIDE==='1'?['--side-by-side']:[]),...(label?['--test-build='+label]:[]),'--take-over'];
  const result=await exec('powershell.exe',['-NoProfile','-NonInteractive','-Command',
-  `Start-Process -FilePath ${ps(exe)} -Verb RunAs -ArgumentList '--take-over'`],{timeout:180000});
+  `Start-Process -FilePath ${ps(exe)} -Verb RunAs -ArgumentList ${args.map(a=>ps(/\s/.test(a)?'"'+a+'"':a)).join(',')}`],{timeout:180000});
  return {started:result.code===0};
 }
 /* The handoff is a display hint. A writable data file never selects a process to start or bind. */

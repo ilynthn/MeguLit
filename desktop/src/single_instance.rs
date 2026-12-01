@@ -159,6 +159,8 @@ enum Started{Waitable(Handle),Forwarded,Missing}
 #[cfg(windows)]
 pub fn relaunch_elevated(root:&Path)->Option<i32>{
  if elevated()||separate_copy(){return None;}
+ /* MeguLit is already open (often an administrator instance in the tray): bring it forward instead of opening another */
+ if show_running(root){return Some(0);}
  let exe=std::env::current_exe().ok()?;
  let started=match through_task(root,&exe){Some(started)=>started,None=>Started::Waitable(elevated_default(root,&exe)?)};
  Some(match started{
@@ -169,6 +171,58 @@ pub fn relaunch_elevated(root:&Path)->Option<i32>{
 }
 #[cfg(not(windows))]
 pub fn relaunch_elevated(_root:&Path)->Option<i32>{None}
+/* 12-01 评审：默认管理员后，MeguLit 在托盘里开着（管理员）时用户再双击图标，窗口必须出来。原来的激活通道是
+   cache/desktop-command.json，安装目录锁定后普通权限的进程写不了 cache；管理员进程默认建的对象普通进程也改不了。
+   所有者另建一个命名事件，显式安全描述符：交互用户可置位、中完整性标签（普通进程不受 no-write-up 拦）。
+   新进程先允许所有者抢前台（双击图标的进程有前台权限），再置位事件，然后退出，不再提权 */
+#[cfg(windows)]
+#[link(name="kernel32")]
+extern "system"{
+ fn CreateEventW(attrs:*const SecurityAttributes,manual:i32,initial:i32,name:*const u16)->Handle;
+ fn OpenEventW(access:u32,inherit:i32,name:*const u16)->Handle;
+ fn SetEvent(h:Handle)->i32;
+ fn LocalFree(p:*mut std::ffi::c_void)->*mut std::ffi::c_void;
+}
+#[cfg(windows)]
+#[link(name="advapi32")]
+extern "system"{fn ConvertStringSecurityDescriptorToSecurityDescriptorW(sddl:*const u16,revision:u32,sd:*mut *mut std::ffi::c_void,size:*mut u32)->i32;}
+#[cfg(windows)]
+#[link(name="user32")]
+extern "system"{fn AllowSetForegroundWindow(pid:u32)->i32;}
+#[cfg(windows)]
+#[repr(C)]
+struct SecurityAttributes{length:u32,descriptor:*mut std::ffi::c_void,inherit:i32}
+#[cfg(windows)]
+const SHOW_SDDL:&str="D:(A;;GA;;;SY)(A;;GA;;;BA)(A;;0x100002;;;IU)S:(ML;;NW;;;ME)";
+#[cfg(windows)]
+fn show_name(root:&Path)->Vec<u16>{use std::os::windows::ffi::OsStrExt;std::ffi::OsStr::new(&format!("Local\\MeguLit-show-{:016x}",fingerprint(root))).encode_wide().chain(Some(0)).collect()}
+#[cfg(windows)]
+pub struct ShowRequests(Handle);
+#[cfg(windows)]
+unsafe impl Send for ShowRequests{}
+#[cfg(windows)]
+impl Drop for ShowRequests{fn drop(&mut self){unsafe{CloseHandle(self.0);}}}
+#[cfg(windows)]
+impl ShowRequests{fn taken(&self)->bool{unsafe{WaitForSingleObject(self.0,0)==0}}}
+#[cfg(windows)]
+fn show_requests(root:&Path)->Option<ShowRequests>{unsafe{
+ let sddl:Vec<u16>=SHOW_SDDL.encode_utf16().chain(Some(0)).collect();let mut sd=std::ptr::null_mut();
+ if ConvertStringSecurityDescriptorToSecurityDescriptorW(sddl.as_ptr(),1,&mut sd,std::ptr::null_mut())==0{return None;}
+ let attrs=SecurityAttributes{length:std::mem::size_of::<SecurityAttributes>() as u32,descriptor:sd,inherit:0};
+ let h=CreateEventW(&attrs,0,0,show_name(root).as_ptr());LocalFree(sd);
+ if h.is_null(){None}else{Some(ShowRequests(h))}
+}}
+#[cfg(windows)]
+fn show_running(root:&Path)->bool{unsafe{
+ let h=OpenEventW(0x0002,0,show_name(root).as_ptr());if h.is_null(){return false;}
+ if let Some(pid)=owner_pid(root){AllowSetForegroundWindow(pid);}
+ let ok=SetEvent(h)!=0;CloseHandle(h);log(root,"show-running",json!({"ok":ok}));ok
+}}
+/* --side-by-side / --test-build=<label>: a test build or copy reopened as administrator (services/elevation.cjs relaunch)
+   gets back the environment runas does not carry, so it still leaves the other MeguLit alone */
+pub fn copy_environment(args:&[String])->Vec<(&'static str,String)>{
+ args.iter().filter_map(|a|if a=="--side-by-side"{Some(("MEGULIT_SIDE_BY_SIDE","1".to_string()))}else{a.strip_prefix("--test-build=").filter(|l|!l.trim().is_empty()).map(|l|("MEGULIT_TEST_BUILD",l.to_string()))}).collect()
+}
 #[cfg(windows)]
 fn through_task(root:&Path,exe:&Path)->Option<Started>{
  let Ok(bytes)=std::fs::read(root.join("elevated-task.json"))else{return None};
@@ -239,7 +293,7 @@ fn owner_pid(root:&Path)->Option<u32>{let bytes=std::fs::read(root.join("cache/d
 #[cfg(windows)]
 fn mutex_name(root:&Path)->Vec<u16>{use std::os::windows::ffi::OsStrExt;std::ffi::OsStr::new(&format!("Local\\MeguLit-{:016x}",fingerprint(root))).encode_wide().chain(Some(0)).collect()}
 #[cfg(windows)]
-fn mutex_held(root:&Path)->bool{unsafe{let h=OpenMutexW(0x00100000,0,mutex_name(root).as_ptr());if h.is_null(){return false;}CloseHandle(h);true}}
+fn mutex_held(root:&Path)->bool{unsafe{let h=OpenMutexW(0x00100000,0,mutex_name(root).as_ptr());if h.is_null(){return GetLastError()==5;}CloseHandle(h);true}} // ERROR_ACCESS_DENIED: it exists, held by an administrator instance
 #[cfg(not(windows))]
 fn mutex_held(_root:&Path)->bool{false}
 #[cfg(windows)]
@@ -284,7 +338,8 @@ fn take_command(file: &Path) -> Option<serde_json::Value> {
 }
 pub fn watch(app:tauri::AppHandle,root:PathBuf){
  let _=std::fs::create_dir_all(root.join("cache"));let _=std::fs::write(root.join("cache/desktop-instance.json"),serde_json::to_vec(&json!({"pid":std::process::id(),"root":root})).unwrap());
- std::thread::spawn(move||{let mut last=String::new();loop{std::thread::sleep(Duration::from_millis(200));if app.state::<crate::DesktopState>().exiting.load(Ordering::SeqCst){break;}let Some(value)=take_command(&command_file(&root))else{continue};let nonce=value["nonce"].as_str().unwrap_or("");if nonce.is_empty()||nonce==last{continue;}last=nonce.to_string();match value["command"].as_str(){Some("show")=>crate::reveal(&app),Some("exit")=>{app.state::<crate::DesktopState>().exiting.store(true,Ordering::SeqCst);app.exit(0);break;},_=>{}}}});
+ #[cfg(windows)]let shows=show_requests(&root);
+ std::thread::spawn(move||{let mut last=String::new();loop{std::thread::sleep(Duration::from_millis(200));if app.state::<crate::DesktopState>().exiting.load(Ordering::SeqCst){break;}#[cfg(windows)]if shows.as_ref().is_some_and(|s|s.taken()){crate::reveal(&app);}let Some(value)=take_command(&command_file(&root))else{continue};let nonce=value["nonce"].as_str().unwrap_or("");if nonce.is_empty()||nonce==last{continue;}last=nonce.to_string();match value["command"].as_str(){Some("show")=>crate::reveal(&app),Some("exit")=>{app.state::<crate::DesktopState>().exiting.store(true,Ordering::SeqCst);app.exit(0);break;},_=>{}}}});
 }
 #[cfg(windows)]
 #[test]
@@ -341,6 +396,39 @@ mod elevation_tests{
   assert!(started.elapsed()>=Duration::from_millis(800),"returned only after the instance ended");
   assert_eq!(child.wait().unwrap().code(),Some(7));
   assert!(new_instance(&own,&instances(&own),Duration::from_millis(300)).is_none(),"nothing started: no handle");
+ }
+ /* MeguLit open in the tray as administrator, the user opens it again: the window comes forward, nothing is reopened */
+ #[cfg(windows)]
+ #[test]
+ fn opening_again_brings_the_running_window_forward(){
+  let root=std::env::temp_dir().join(format!("megulit-show-{}",std::process::id()));std::fs::create_dir_all(&root).unwrap();
+  assert!(!show_running(&root),"nothing open: the start goes on as usual");
+  let requests=show_requests(&root).expect("the owner's show channel");
+  assert!(!requests.taken());
+  assert!(show_running(&root),"a second start finds the open MeguLit");
+  assert!(requests.taken(),"the open MeguLit is asked to show its window");assert!(!requests.taken(),"once per start");
+  /* reachable from a normal process when the owner is an administrator: interactive users may set it, medium label */
+  #[link(name="advapi32")]
+  extern "system"{
+   fn GetSecurityInfo(h:Handle,kind:u32,info:u32,owner:*mut Handle,group:*mut Handle,dacl:*mut Handle,sacl:*mut Handle,sd:*mut Handle)->u32;
+   fn ConvertSecurityDescriptorToStringSecurityDescriptorW(sd:Handle,revision:u32,info:u32,out:*mut *mut u16,len:*mut u32)->i32;
+  }
+  let text=unsafe{
+   let mut sd=std::ptr::null_mut();assert_eq!(GetSecurityInfo(requests.0,6,0x4|0x10,std::ptr::null_mut(),std::ptr::null_mut(),std::ptr::null_mut(),std::ptr::null_mut(),&mut sd),0);
+   let mut out=std::ptr::null_mut();let mut len=0u32;assert!(ConvertSecurityDescriptorToStringSecurityDescriptorW(sd,1,0x4|0x10,&mut out,&mut len)!=0);
+   let s=String::from_utf16_lossy(std::slice::from_raw_parts(out,len as usize));LocalFree(out.cast());LocalFree(sd);s
+  };
+  assert!(text.contains(";;;IU)")&&text.contains("ML;;NW;;;ME"),"{text}");
+  drop(requests);
+  assert!(!show_running(&root),"the channel closes with the owner");
+  std::fs::remove_dir_all(root).unwrap();
+ }
+ #[test]
+ fn a_reopened_test_build_keeps_its_side_by_side_environment(){
+  let args=|a:&[&str]|a.iter().map(|s|s.to_string()).collect::<Vec<_>>();
+  assert_eq!(copy_environment(&args(&["MeguLit.exe","--side-by-side","--test-build=测试 版","--take-over"])),vec![("MEGULIT_SIDE_BY_SIDE","1".to_string()),("MEGULIT_TEST_BUILD","测试 版".to_string())]);
+  assert!(copy_environment(&args(&["MeguLit.exe","--take-over"])).is_empty(),"the installation reopens as itself");
+  assert!(copy_environment(&args(&["MeguLit.exe","--test-build="])).is_empty());
  }
  #[test]#[ignore]fn exit_seven_after_a_while(){if std::env::var("MEGULIT_EXIT_SEVEN").is_err(){return;}std::thread::sleep(Duration::from_millis(1000));std::process::exit(7);}
 }

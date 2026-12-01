@@ -237,3 +237,19 @@ test('默认提权：原进程等管理员实例结束；测试版和副本不�
   delete process.env.MEGULIT_SIDE_BY_SIDE;assert.equal(U._internal.registrable(installed.root),true);
  }finally{for(const [k,v] of [['NODE_TEST_CONTEXT',env.test],['TEMP',env.temp],['TMP',env.tmp]])if(v===undefined)delete process.env[k];else process.env[k]=v;delete process.env.MEGULIT_SIDE_BY_SIDE;}
 });
+/* 12-01 评审 #1623：默认管理员后 MeguLit 在托盘里开着（管理员），用户再双击图标窗口不出来；测试版手动以管理员身份重开时丢了 side-by-side */
+test('再次打开：已开着的 MeguLit 调到前台，不再提权；测试版手动提权保留 side-by-side',async t=>{
+ const host=fs.readFileSync(path.join(__dirname,'../desktop/src/single_instance.rs'),'utf8'),main=fs.readFileSync(path.join(__dirname,'../desktop/src/main.rs'),'utf8');
+ assert.match(host,/if elevated\(\)\|\|separate_copy\(\)\{return None;\}\s*\/\*[^*]*\*\/\s*if show_running\(root\)\{return Some\(0\);\}\s*let exe=/,'a normal start finds the open MeguLit before the task or runas');
+ assert.match(host,/let shows=show_requests\(&root\);[\s\S]{0,300}if shows\.as_ref\(\)\.is_some_and\(\|s\|s\.taken\(\)\)\{crate::reveal\(&app\);\}/,'the open MeguLit shows its window when asked');
+ assert.match(host,/if let Some\(pid\)=owner_pid\(root\)\{AllowSetForegroundWindow\(pid\);\}/,'the window may come to the front');
+ assert.match(main,/for \(key,value\) in single_instance::copy_environment\(&std::env::args\(\)\.collect::<Vec<_>>\(\)\)\{std::env::set_var\(key,value\);\}\s*let root = root_directory\(\);/);
+ const {root,exe}=install(t),saved={side:process.env.MEGULIT_SIDE_BY_SIDE,build:process.env.MEGULIT_TEST_BUILD};
+ t.after(()=>{for(const [k,v] of [['MEGULIT_SIDE_BY_SIDE',saved.side],['MEGULIT_TEST_BUILD',saved.build]])if(v===undefined)delete process.env[k];else process.env[k]=v;});
+ process.env.MEGULIT_SIDE_BY_SIDE='1';process.env.MEGULIT_TEST_BUILD='测试 版';
+ const runas=shell();await E.relaunch(root,exe,runas.exec);
+ assert.match(runas.calls.at(-1).at(-1),/-Verb RunAs -ArgumentList '--side-by-side','"--test-build=测试 版"','--take-over'$/,'the administrator copy keeps leaving the other MeguLit alone');
+ delete process.env.MEGULIT_SIDE_BY_SIDE;delete process.env.MEGULIT_TEST_BUILD;
+ const plain=shell();await E.relaunch(root,exe,plain.exec);
+ assert.match(plain.calls.at(-1).at(-1),/-Verb RunAs -ArgumentList '--take-over'$/);
+});

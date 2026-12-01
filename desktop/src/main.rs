@@ -568,6 +568,7 @@ fn main() {
     #[cfg(windows)]
     {let args:Vec<String>=std::env::args().collect();if args.get(1).map(|a|a=="--spawn-outside-job").unwrap_or(false){std::process::exit(spawn_outside_job(&args[2..]));}}
     STARTED.get_or_init(std::time::Instant::now);
+    for (key,value) in single_instance::copy_environment(&std::env::args().collect::<Vec<_>>()){std::env::set_var(key,value);}
     let root = root_directory();
     if !std::env::args().any(|arg|matches!(arg.as_str(),"--stop-instance"|"--service-self-test"|"--home-window-self-test")){yui::begin(&root);}
     window_policy::no_ghost_windows();
