@@ -9,7 +9,9 @@
    sources with flags 'u': no backreferences, no nested quantifiers, bounded size). */
 const DOMAINS={
  'page.probeDialogRecovery':{bool:true},
+ 'source.ocrDialogue':{bool:true},
  'source.inlineColors':{bool:true},
+ 'source.scriptSemantics':{bool:true,layer:'game'},
  'source.artemisQuoteSpans':{bool:true,layer:'version'},
  'source.autoSelectSkip':{regexList:{max:16,chars:100},layer:'version'},
  'source.uiTextRoute':{enum:[null,'naninovel'],layer:'game'},
@@ -44,6 +46,8 @@ const DOMAINS={
  'choice.filters':{regexList:{max:20,chars:200}},
  'choice.pageFrames':{regexList:{max:20,chars:200}},
  'hide.textEffectsRead':{bool:true},
+ 'hide.legacyUnityDialogue':{bool:true},
+ 'hide.textTarget':{enum:[null,'unityTmp']},
  'hide.preflight':{enum:[null,true,false]},
  'hide.drawsHidden':{enum:[null,true,false]},
  'hide.engineTrial.enabled':{enum:[null,true,false],layer:'version'},
@@ -67,6 +71,8 @@ const DOMAINS={
  'calibrate.textBox':{rect:true,nullable:true},
  'calibrate.hideMethod':{enum:[null,'hide','engine','glyph','gpu','read']},
  'draw.roles':{bool:true},
+ 'draw.artRows':{artRows:true},
+ 'draw.artPages':{artPages:true},
  'draw.advhdInput':{bool:true,layer:'version'},
  'draw.cmvsInput':{bool:true,layer:'version'},
  'draw.fvpInput':{bool:true,layer:'version'},
@@ -120,6 +126,25 @@ const tableValue=x=>typeof x==='string'&&/^[A-Za-z0-9_.-]{1,40}$/.test(x)||typeo
 /* a RegExp source that cannot blow up: compiles, no backreference, no quantified group that itself repeats */
 function safeRegex(src,chars=200){if(typeof src!=='string'||!src||src.length>chars)return false;if(/\\[1-9]|\\k</.test(src))return false;if(/\((?:[^()\\]|\\.)*[+*}](?:[^()\\]|\\.)*\)[+*{]/.test(src))return false;try{new RegExp(src,'u');return true;}catch{return false;}}
 function okValue(d,v){
+ if(d.artPages)return Array.isArray(v)&&v.length<=32&&v.every(p=>{
+  if(!plain(p)||typeof p.name!=='string'||!/^([a-zA-Z0-9_-]+\/)*[a-zA-Z0-9_-]+\.png$/.test(p.name))return false;
+  if(!Array.isArray(p.size)||p.size.length!==2||!p.size.every(n=>Number.isInteger(n)&&n>0&&n<=8192))return false;
+  if(p.scene!==undefined&&!(typeof p.scene==='string'&&/^([a-zA-Z0-9_-]+\/)*[a-zA-Z0-9_-]+$/.test(p.scene)))return false;
+  const [w,h]=p.size,quad=q=>Array.isArray(q)&&q.length===4&&q.every(n=>Number.isInteger(n)&&n>=0);
+  const layout=p.translationLayout;
+  if(layout!==undefined&&!(plain(layout)&&Array.isArray(p.rows)&&Number.isInteger(layout.headingRows)&&
+   layout.headingRows>=0&&layout.headingRows<p.rows.length&&Number.isFinite(layout.fontSize)&&layout.fontSize>0&&layout.fontSize<=h&&
+   Number.isFinite(layout.buttonTop)&&layout.buttonTop>0&&layout.buttonTop<=h))return false;
+  return Array.isArray(p.samples)&&p.samples.length>=8&&p.samples.length<=64&&
+   p.samples.every(q=>quad(q)&&q[0]<w&&q[2]<w&&q[1]<h&&q[3]<h)&&okValue({artRows:true},p.rows)&&p.rows.length>0&&
+   p.rows.every(r=>Array.isArray(r.boxes)&&r.boxes.length>0&&r.boxes.length<=8&&r.boxes.every(q=>quad(q)&&q[2]>0&&q[3]>0&&q[0]+q[2]<=w&&q[1]+q[3]<=h));
+ });
+ if(d.artRows){
+  const label=s=>typeof s==='string'&&s.length>0&&s.length<=240;
+  return Array.isArray(v)&&v.length<=128&&v.every(r=>plain(r)&&label(r.ja)&&label(r.zh)&&
+   plain(r.ruby)&&Object.entries(r.ruby).every(([word,kana])=>r.ja.includes(word)&&label(word)&&label(kana))&&
+   (r.aliases===undefined||Array.isArray(r.aliases)&&r.aliases.length<=8&&r.aliases.every(label)));
+ }
  if(v===null)return !!d.nullable||(d.enum||[]).includes(null);
  if(d.enum)return d.enum.includes(v);
  if(d.bool)return typeof v==='boolean';

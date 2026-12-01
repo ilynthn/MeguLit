@@ -66,7 +66,39 @@ html body.megulit-fullscreen-menu .sentence-window{display:none!important}
   rubyEnabled=enabled;rubyRevision++;
   for(const row of layer.querySelectorAll('[data-menu-text]'))annotateMenuRow(row);
  };
- function remove(id){const it=items.get(id);if(!it)return;items.delete(id);if(it.dataset.artId.startsWith('menu:')){it.remove();fitReadings();return;}it.classList.remove('is-shown');setTimeout(()=>{it.remove();if(it.querySelector('[data-menu-text]'))fitReadings();},500);}
+ function remove(id,immediate){const it=items.get(id);if(!it)return;items.delete(id);if(immediate){it.remove();return;}if(it.dataset.artId.startsWith('menu:')){it.remove();fitReadings();return;}it.classList.remove('is-shown');setTimeout(()=>{it.remove();if(it.querySelector('[data-menu-text]'))fitReadings();},500);}
+ function placePageTranslation(item, rows, layout, g, ink, shadow) {
+  const font = layout.fontSize*g.k;
+  function block(text, x, y, width) {
+   const n=document.createElement('div');
+   n.className='megulit-art-cn';
+   n.textContent=text;
+   Object.assign(n.style,{left:x+'px',top:y+'px',width:width+'px',fontSize:font+'px',lineHeight:'1.35',
+    textAlign:'left',color:ink,textShadow:shadow});
+   item.append(n);
+   return n;
+  }
+  for(const r of rows.slice(0,layout.headingRows)){
+   const x=g.left+(r.x+r.w)*g.k+font*.6;
+   block(r.zh,x,g.top+(r.y+r.h/2)*g.k-font*1.35/2,g.left+g.w-x);
+  }
+  const bodyRows=rows.slice(layout.headingRows);
+  const x=Math.min(...bodyRows.map(r=>r.x)),right=Math.max(...bodyRows.map(r=>r.x+r.w));
+  const y=g.top+Math.max(...bodyRows.map(r=>r.y+r.h))*g.k+font*.2;
+  const body=block(bodyRows.map(r=>r.zh).join('\n'),g.left+x*g.k,y,(right-x)*g.k);
+  const limit=g.top+layout.buttonTop*g.k-12;
+  requestAnimationFrame(()=>{
+   if(b.galPreferences?.().translationAutoShrink!==false){
+    const floor=Math.ceil(font*.85),step=Math.max(1,Math.round(font*.03));
+    for(let size=font;size>floor&&body.getBoundingClientRect().bottom>limit;){
+     size=Math.max(floor,size-step);body.style.fontSize=size+'px';
+    }
+   }
+   if(body.getBoundingClientRect().bottom>limit){
+    body.style.maxHeight=Math.max(0,limit-y)+'px';body.style.overflowY='auto';
+   }
+  });
+ }
  /* an item read again (OCR art scan: a poem growing line by line, a better read) is replaced in place, without a new fade */
  function show(m){
   const old=items.get(m.id),hadCn=!!old?.querySelector('.megulit-art-cn');if(old){items.delete(m.id);old.remove();}
@@ -81,6 +113,38 @@ html body.megulit-fullscreen-menu .sentence-window{display:none!important}
     row.style.left=(g.left+r.x*g.k)+'px';row.style.top=(g.top+r.y*g.k)+'px';
     row.style.width=r.w*g.k+'px';row.style.height=row.style.fontSize=r.h*g.k+'px';
     item.append(row);annotateMenuRow(row);
+   }else if(r.ruby&&b.galPreferences?.().furigana){
+    const size=Math.max(8,r.h*g.k);
+    const ctx=document.createElement('canvas').getContext('2d');
+    const font=getComputedStyle(layer).getPropertyValue('--megulit-gal-jp-font').trim()||'"MS Mincho",serif';
+    ctx.font=size+'px '+font;
+    const scale=r.w*g.k/ctx.measureText(r.text).width;
+    // The source boxes surround painted pixels. Snap their edges to the physical
+    // raster before sizing ruby in the free rows between them.
+    const dpr=window.devicePixelRatio||1;
+    const topInk=Math.ceil((g.top+r.y*g.k)*dpr)/dpr;
+    const above=rows.filter(p=>p.y<r.y&&p.x<r.x+r.w&&p.x+p.w>r.x)
+     .map(p=>({left:g.left+p.x*g.k,right:g.left+(p.x+p.w)*g.k,top:g.top+p.y*g.k,
+      bottom:Math.floor((g.top+(p.y+p.h)*g.k)*dpr)/dpr})).sort((a,b)=>b.bottom-a.bottom);
+    const preferred=Math.max(8,size*.48);
+    const rubySize=above.length?Math.max(size*.30,Math.min(preferred,topInk-above[0].bottom)):preferred;
+    for(const [word,kana] of Object.entries(r.ruby)){
+     const before=r.text.slice(0,r.text.indexOf(word));
+     const wordLeft=g.left+r.x*g.k+ctx.measureText(before).width*scale;
+     const wordRight=g.left+r.x*g.k+ctx.measureText(before+word).width*scale;
+     const reading=document.createElement('span');reading.textContent=kana;
+     let rubyBottom=topInk;
+     if(above.length&&rubyBottom-rubySize<above[0].bottom){
+      rubyBottom=topInk;
+      // At the 30% floor, overflow upwards only into a gap in this word's column.
+      for(const p of above)if(wordLeft<p.right&&wordRight>p.left&&rubyBottom>p.top&&rubyBottom-rubySize<p.bottom)rubyBottom=p.top;
+     }
+     Object.assign(reading.style,{position:'absolute',pointerEvents:'none',textAlign:'center',whiteSpace:'nowrap',
+      color:r.color||'#fff',textShadow:'0 0 2px #222',fontSize:rubySize+'px',lineHeight:'1',
+      left:wordLeft+'px',width:wordRight-wordLeft+'px',bottom:(innerHeight-rubyBottom)+'px'});
+     if(rubySize<preferred)reading.style.clipPath='inset(0 -100%)';
+     item.append(reading);
+    }
    }
    top=Math.min(top,g.top+r.y*g.k);bottom=Math.max(bottom,g.top+(r.y+r.h)*g.k);left=Math.min(left,g.left+r.x*g.k);right=Math.max(right,g.left+(r.x+r.w)*g.k);
   }
@@ -125,7 +189,9 @@ html body.megulit-fullscreen-menu .sentence-window{display:none!important}
    /* beside the row on the side with more room in the picture: rows at the right edge (menus) get it on their left */
    const roomR=gameRight-x1-6,roomL=x0-g.left-6,right=roomR>=roomL;set(cn,'text-align',right?'left':'right');if(right){set(cn,'left',(x1+6)+'px');set(cn,'max-width',Math.max(20,roomR)+'px');}else{set(cn,'left',g.left+'px');set(cn,'width',Math.max(20,roomL)+'px');}
    item.append(cn);requestAnimationFrame(()=>{const room=Math.max(20,right?roomR:roomL);while(cn.scrollWidth>room&&size>9){size-=1;set(cn,'font-size',size+'px');}});});
-  else if(m.paragraphEnd!==false&&translation&&translation!==shown&&document.body.classList.contains('megulit-ui-translation')!==false){
+  else if(m.translationLayout&&translation&&translation===m.presetZh&&document.body.classList.contains('megulit-ui-translation')){
+   placePageTranslation(item,rows,m.translationLayout,g,ink,shadow);
+  }else if(m.paragraphEnd!==false&&translation&&translation!==shown&&document.body.classList.contains('megulit-ui-translation')!==false){
    const cn=document.createElement('div');cn.className='megulit-art-cn';cn.textContent=translation;
    const size=menu?Math.max(14,...rows.map(r=>r.h*g.k*.72)):Math.max(12,rowH*(shown?.7:.8));
    place(cn,size,Math.max(1,Math.ceil([...translation].length*size/(g.w*.9))));
@@ -133,11 +199,18 @@ html body.megulit-fullscreen-menu .sentence-window{display:none!important}
     set(cn,'left',left+'px');set(cn,'width',(right-left)+'px');set(cn,'text-align','left');
     set(cn,'top',(bottom+4)+'px');set(cn,'line-height','1.3');set(cn,'overflow-wrap','anywhere');
    }
+   if(m.image)requestAnimationFrame(()=>{
+    const below=g.top+g.h-bottom,above=top-g.top,room=Math.max(above,below)-4;
+    const h=cn.getBoundingClientRect().height;
+    if(h>room&&room>0)set(cn,'font-size',size*room/h+'px');
+    const height=cn.getBoundingClientRect().height;
+    set(cn,'top',clampY(below>=above?bottom+2:top-height-2,height)+'px');
+   });
    if(shown){const jaEl=item.querySelector('.megulit-art-ja');if(jaEl)cn.style.top=(parseFloat(jaEl.style.top)+(low?-size*1.45:rowH*1.2))+'px';}
    /* E540: the translation that arrives after its line fades in on its own */if(old&&!hadCn)cn.classList.add('is-late');item.append(cn);
   }
   if(old)item.classList.add('is-shown');layer.append(item);items.set(m.id,item);if(!old)requestAnimationFrame(()=>item.classList.add('is-shown'));
   if(menu)fitReadings();
  }
- b.artText=m=>{try{if(typeof m?.menuOpen==='boolean'){document.body.classList.toggle('megulit-fullscreen-menu',m.menuOpen);return;}if(m?.clear===true){document.body.classList.remove('megulit-fullscreen-menu');items.clear();layer.replaceChildren();return;}if(!m||m.id==null)return;if(m.visible===true)show(m);else remove(m.id);}catch{}};
+ b.artText=m=>{try{if(typeof m?.menuOpen==='boolean'){document.body.classList.toggle('megulit-fullscreen-menu',m.menuOpen);return;}if(m?.clear===true){document.body.classList.remove('megulit-fullscreen-menu');items.clear();layer.replaceChildren();return;}if(!m||m.id==null)return;if(m.visible===true)show(m);else remove(m.id,m.source==='image');}catch{}};
 })();

@@ -176,7 +176,10 @@ async function launch(db,id,runtime=null,windowsLaunch=false,{retried=false,redi
   // Paths are passed as literal process arguments, never interpolated into a shell.
   /* If MeguLit cannot query processes here, launch anyway: a single-instance game handles a second start itself (v1.1.0). */
   let focused='absent';if(privateSteamPolicy){const running=await gameProcesses(root,game.executable);if(running.length)throw Error('RESTART_FROM_OWNER_TEST_ENTRY');}else try{focused=await require('./game-process.cjs').gameProcess(root,focusExe,{focus:true});}catch(error){if(error.message!=='PROCESS_QUERY_FAILED')throw error;trace('process-check-unavailable');}
-  if(focused==='absent'&&existingRgss){focused=await require('./game-process.cjs').gameProcess(root,existingRgss,{focus:true});if(focused==='focused'||focused==='running')focusExe=existingRgss;}
+  if(focused==='absent'&&!privateLaunchPolicy){
+   const shadow=existingRgss||require('../core/text-paths-unity.cjs').existingLegacyShadow(game.executable,path.join(root,'data','unity-shadow'));
+   if(shadow){focused=await require('./game-process.cjs').gameProcess(root,shadow,{focus:true});if(focused==='focused'||focused==='running')focusExe=shadow;}
+  }
   if(focused==='focused'||focused==='running') {
     // An earlier instance that never showed (or lost) its window blocks single-instance games: say so (E215.2, user:
     // サノバウィッチ 'would not start' while a hidden copy from a Japanese-locale launch kept running).

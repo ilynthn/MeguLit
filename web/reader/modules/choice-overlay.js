@@ -83,10 +83,12 @@
     const {size,left,right,top,bottom,button}=box;
     Object.assign(node.style,{left:left+'px',top:top+'px',width:(right-left)+'px',height:(bottom-top)+'px'});
     const jp=node.firstElementChild;
-    if(jp.dataset.text!==item.text){
-     jp.dataset.text=item.text;jp.textContent=item.text;
-     Promise.resolve(b.rubyAnnotations?.(item.text)).then(notes=>{
-      if(jp.dataset.text!==item.text||!jp.isConnected)return;
+    // Only the displayed caption has per-character coordinates in the game.
+    const rubyText=item.displayText&&item.displayText!==item.text?'':item.text;
+    if(jp.dataset.text!==rubyText){
+     jp.dataset.text=rubyText;jp.textContent=rubyText;
+     if(rubyText)Promise.resolve(b.rubyAnnotations?.(rubyText)).then(notes=>{
+      if(jp.dataset.text!==rubyText||!jp.isConnected)return;
       for(const note of notes||[]){
        const ruby=d.createElement('ruby'),rt=d.createElement('rt');
        ruby.dataset.start=note.start;ruby.dataset.end=note.end;rt.textContent=note.reading;
