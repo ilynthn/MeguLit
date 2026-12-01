@@ -127,7 +127,8 @@ function moduleScope(snapshot, install = sourceRoot) {
     const file = path.join(install, rel);
     if (!sources?.size) return require(file);
     if (cache.has(file)) return cache.get(file).exports;
-    const mod = new Module(file, module);
+    // No parent: a session's modules must not hang on this long-lived module's children after the session ends.
+    const mod = new Module(file, null);
     mod.filename = file;
     mod.adaptDigest = snapshot.digest;
     mod.adaptSnapshot = snapshot;
@@ -248,8 +249,14 @@ function start(root, exe, label, options) {
     try { name = require('../core/library.cjs').engineOf(path.dirname(exe))?.name.toLowerCase() || name; }
     catch { /* Use the game library label when its folder cannot be inspected. */ }
   }
-  const framework = /^unity\s*\(([a-z0-9-]+)\)$/.exec(name);
-  const engine = framework?.[1] || require('../core/profiles/index.cjs').engineId(name);
+  const profiles = require('../core/profiles/index.cjs');
+  // A Unity scenario framework the library does not name (Higurashi) is found the way the profile finds it.
+  let engine = /^unity\s*\(([a-z0-9-]+)\)$/.exec(name)?.[1] || profiles.engineId(name);
+  if (!engine || engine === 'unity') engine = profiles.unityFramework(exe) || engine;
+  // A package is named by its reader id, which can differ from the profile id (TyranoScript reads with tyrano).
+  const {READERS} = require('./original-engines/registry.cjs');
+  const readers = Object.entries(READERS).find(([label]) => label.toLowerCase() === name)?.[1] || [];
+  engine = [engine, ...readers].find(id => validId(id) && fs.existsSync(path.join(root,'data','adapt-components',id))) || engine;
   const session = beginGame(root, engine, options);
   bindAlias(exe,session);
   return session;

@@ -7,7 +7,7 @@ const components = require('./adapt-components.cjs');
 
 function backend(exe, engine, scope = components.moduleScope(null)) {
   if (['kirikiri','artemis','yuris'].includes(engine)) return engine;
-  return ['utage','higurashi','naninovel'].find(id=>scope.requireAdapt('core/profiles/engines/'+id+'.cjs').matches(exe)) || null;
+  return require('../core/profiles/index.cjs').unityFramework(exe, id=>scope.requireAdapt('core/profiles/engines/'+id+'.cjs')) || null;
 }
 
 function load({root, exe, id, previous, force, snapshot}) {

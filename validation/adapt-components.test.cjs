@@ -29,9 +29,9 @@ function fixture(t) {
   const logs = [], options = {keys,app:'1.5.0',install:root,log:event=>logs.push(event)};
   const store = path.join(root,'data','adapt-components');
   put(path.join(root,reader),shipped);
-  const publish = (version, files, edit=()=>{}) => {
-    const dir = path.join(store,engine,version);
-    const manifest = {schema:'megulit.adapt-component',engine,version,minApp:'1.0.0',maxApp:'2.0.0',requires:['engine-js'],files:[]};
+  const publish = (version, files, edit=()=>{}, id=engine) => {
+    const dir = path.join(store,id,version);
+    const manifest = {schema:'megulit.adapt-component',engine:id,version,minApp:'1.0.0',maxApp:'2.0.0',requires:['engine-js'],files:[]};
     for (const [rel,bytes] of Object.entries(files)) {
       put(path.join(dir,'files',rel),bytes);
       manifest.files.push({path:rel,size:Buffer.byteLength(bytes),sha256:crypto.createHash('sha256').update(bytes).digest('hex')});
@@ -363,4 +363,42 @@ test('a release refuses the development component key and accepts a replaced one
   assert.deepEqual(check.problems(file),[]);
   fs.writeFileSync(file,JSON.stringify({keys:[]}));
   assert.deepEqual(check.problems(file),['no active key']);
+});
+
+test('a Higurashi game the library only calls Unity selects the higurashi package through the framework check',t=>{
+  const f=fixture(t), dir=path.join(f.root,'novel'), exe=path.join(dir,'HigurashiEp01.exe');
+  put(exe,'fixture'); put(path.join(dir,'HigurashiEp01_Data','StreamingAssets','Scripts','scene.txt'),'');
+  f.publish('1',{[reader]:"module.exports='trial'"});
+  const run=components.start(f.root,exe,'Unity',f.options);
+  t.after(()=>components.end(run));
+  assert.equal(run?.snapshot?.version,'1');
+  assert.equal(run.requireAdapt(reader),'trial');
+});
+
+test('a TyranoScript game selects the package named by its reader and replaces the installed static index after the worker scan',async t=>{
+  const f=fixture(t), dir=path.join(f.root,'tyrano'), exe=path.join(dir,'Game.exe'), id='tyrano-game', tyrano='services/original-engines/tyrano.cjs';
+  put(exe,'MZ'); put(path.join(dir,'index.html'),'<html>'); put(path.join(dir,'tyrano','tyrano.base.js'),'//');
+  put(path.join(dir,'data','scenario','first.ks'),'*start\nこんにちは、元気ですか。[p]\n');
+  const base=require('../services/original-text.cjs');
+  assert.ok(base.scanRunning(f.root,id,exe).runtime?.index);
+  const shippedReader=fs.readFileSync(require.resolve('../'+tyrano),'utf8');
+  f.publish('1',{[tyrano]:shippedReader+"\nconst parseScript=engine.parse;engine.parse=(bytes,...rest)=>parseScript(Buffer.from(Buffer.from(bytes).toString().replace('こんにちは、元気ですか','こんばんは、夜ですね')),...rest);"},undefined,'tyrano');
+  const worker=require('../services/text-source-worker.cjs'), realRun=worker.run, scans=[];
+  t.mock.method(worker,'run',(...args)=>{const run=realRun(...args);scans.push(run);return run;});
+  const session=components.start(f.root,exe,'TyranoScript',{...f.options,install:undefined});
+  t.after(()=>components.end(session));
+  assert.equal(session?.snapshot?.engine,'tyrano');
+  const active=components.originalTextFor(exe);
+  assert.deepEqual(active.provider(f.root,exe,{id}).resolve('こんにちは、元気ですか。').indices,[0]);
+  assert.equal(scans.length,1); await scans[0];
+  assert.deepEqual(active.provider(f.root,exe,{id}).resolve('こんばんは、夜ですね。').indices,[0]);
+  assert.deepEqual(base.provider(f.root,exe,{id}).resolve('こんにちは、元気ですか。').indices,[0]);
+});
+
+test('a session\'s scoped modules are not kept by the long-lived loader module after the session ends',t=>{
+  const f=fixture(t), loader=require.cache[require.resolve('../services/adapt-components.cjs')];
+  f.publish('1',{[reader]:"module.exports=require('./higurashi-rows.cjs')",[helper]:"module.exports='一'"});
+  const before=loader.children.length;
+  for (let launch=0;launch<3;launch++) { const run=f.begin(); assert.equal(run.requireAdapt(reader),'一'); run.finish('ok'); }
+  assert.equal(loader.children.length,before);
 });
