@@ -1,0 +1,208 @@
+{
+  "before": {
+    "home": {
+      "welcome": {
+        "seconds": 5.01,
+        "cpu": 9.236,
+        "core": 295.54,
+        "fps": 357.7,
+        "frameP95": 4.12,
+        "median": 2.8,
+        "raf": 12249,
+        "long": 0,
+        "videoFps": 30.1,
+        "videoPlayed": 5.03,
+        "y": 0
+      },
+      "loop": {
+        "seconds": 5.02,
+        "cpu": 9.923,
+        "core": 317.52,
+        "fps": 287.7,
+        "frameP95": 5.86,
+        "median": 3.24,
+        "raf": 7245,
+        "long": 0,
+        "videoFps": 30.1,
+        "videoPlayed": 5.04,
+        "y": 0
+      },
+      "still": {
+        "seconds": 5.02,
+        "cpu": 9.796,
+        "core": 313.47,
+        "fps": 301.0,
+        "frameP95": 5.75,
+        "median": 3.12,
+        "raf": 7425,
+        "long": 0,
+        "videoFps": 0.0,
+        "videoPlayed": 0.0,
+        "y": 0
+      },
+      "scroll": {
+        "seconds": 4.02,
+        "cpu": 7.665,
+        "core": 245.26,
+        "fps": 220.4,
+        "frameP95": 8.27,
+        "median": 3.93,
+        "raf": 8466,
+        "long": 0,
+        "videoFps": 8.2,
+        "videoPlayed": 1.08,
+        "y": 3207
+      },
+      "errors": []
+    },
+    "otherPages": {
+      "/changelog.html": {
+        "cpu": 3.35,
+        "fps": 360.6,
+        "raf": 2898,
+        "frameMsMedian": 2.78,
+        "long": 0,
+        "errors": []
+      },
+      "/me/": {
+        "cpu": 1.397,
+        "fps": 360.4,
+        "raf": 0,
+        "frameMsMedian": 2.78,
+        "long": 0,
+        "errors": []
+      },
+      "/404.html": {
+        "cpu": 2.431,
+        "fps": 360.6,
+        "raf": 0,
+        "frameMsMedian": 2.78,
+        "long": 0,
+        "errors": []
+      }
+    },
+    "homeResources": {
+      "images": 25,
+      "fonts": 5,
+      "clips": 7
+    },
+    "lighthouse": {
+      "version": "12.8.2",
+      "performance": 89,
+      "first-contentful-paint": 900.0050000000001,
+      "largest-contentful-paint": 1504.7035,
+      "total-blocking-time": 28,
+      "speed-index": 2365.2953958215558,
+      "cumulative-layout-shift": 0.012465569167616252
+    }
+  },
+  "after": {
+    "home": {
+      "welcome": {
+        "seconds": 5.02,
+        "cpu": 0.521,
+        "core": 16.67,
+        "fps": 1.8,
+        "frameP95": 530.72,
+        "median": 530.21,
+        "raf": 0,
+        "long": 0,
+        "videoFps": 30.1,
+        "videoPlayed": 5.03,
+        "y": 0
+      },
+      "loop": {
+        "seconds": 5.01,
+        "cpu": 0.417,
+        "core": 13.34,
+        "fps": 0.0,
+        "frameP95": null,
+        "median": null,
+        "raf": 0,
+        "long": 0,
+        "videoFps": 29.9,
+        "videoPlayed": 5.02,
+        "y": 0
+      },
+      "still": {
+        "seconds": 5.01,
+        "cpu": 0.011,
+        "core": 0.35,
+        "fps": 0.0,
+        "frameP95": null,
+        "median": null,
+        "raf": 0,
+        "long": 0,
+        "videoFps": 0.0,
+        "videoPlayed": 0.0,
+        "y": 0
+      },
+      "scroll": {
+        "seconds": 4.01,
+        "cpu": 5.912,
+        "core": 189.17,
+        "fps": 332.2,
+        "frameP95": 4.17,
+        "median": 2.81,
+        "raf": 5317,
+        "long": 0,
+        "videoFps": 8.2,
+        "videoPlayed": 1.06,
+        "y": 3202
+      },
+      "errors": []
+    },
+    "otherPages": {
+      "/changelog.html": {
+        "cpu": 0.018,
+        "fps": 0.0,
+        "raf": 0,
+        "frameMsMedian": null,
+        "long": 0,
+        "errors": []
+      },
+      "/me/": {
+        "cpu": 0.028,
+        "fps": 0.0,
+        "raf": 0,
+        "frameMsMedian": null,
+        "long": 0,
+        "errors": []
+      },
+      "/404.html": {
+        "cpu": 0.03,
+        "fps": 0.0,
+        "raf": 0,
+        "frameMsMedian": null,
+        "long": 0,
+        "errors": []
+      }
+    },
+    "homeResources": {
+      "images": 2,
+      "fonts": 4,
+      "clips": 0
+    },
+    "lighthouse": {
+      "version": "12.8.2",
+      "performance": 94,
+      "first-contentful-paint": 893.195,
+      "largest-contentful-paint": 1397.42,
+      "total-blocking-time": 38,
+      "speed-index": 1478.7493467940385,
+      "cumulative-layout-shift": 0.005513584050214518
+    }
+  },
+  "method": {
+    "browser": "Headless Edge 150.0.4078.48",
+    "viewport": "1280×800 CSS px",
+    "logicalProcessors": 32,
+    "cpu": "sum of isolated Edge process CPU time / elapsed / 32, percent of machine",
+    "core": "same CPU time, percent of one logical processor",
+    "fps": "DrawFrame events per second, not source video fps",
+    "home": "5 s on welcome/loop/paused; 4 s scripted scroll 800 px/s. Trace restricted to marked window and main frame renderer. No audio interaction.",
+    "otherPages": "4 s idle windows, fresh logged-out browser per page",
+    "source": "production baseline; candidate static files served only inside the test browser",
+    "lighthouse": "desktop Performance, one navigation per version; base and candidate changed assets delivered identically through request interception, remaining assets online"
+  }
+}
