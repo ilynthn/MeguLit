@@ -176,7 +176,9 @@ class HookControl{
   const identity=String(h.state.gameProcessId||'')+'|'+String(h.state.gameStarted||'');if(this.discoveryIdentity!==identity){this.discoveryIdentity=identity;this.readOnlySince=null;}
   const threads=h.hooks.state.hookThreads||[],naninovel=h.state.hookFramework==='naninovel'||/^manosaba$/i.test(h.state.processName||'');
   /* 2026-11-13 (DDLC Plus in English): many TMP streams rank the same; the one the foreign-language picker mapped to dialogue wins */const separate=h.hooks.separateTextTarget;
-  if(separate&&!explicit&&p.hookProfile==='read')return;
+  /* 2026-12-01 (owner, test pack 1130k, ひぐらしのなく頃に奉 綿流し編: the reader drew the line but the game's own text stayed): 'read' with
+     隐藏原文 on is the default plan before a stream is found, not the user's read mode (that is hookHide off, handled above); the
+     07th TMP text target is upgraded to embed like every other game's dialogue stream. */
   const targets=separate?threads.filter(x=>x.textTarget):threads;
   const left=h.hooks.leftCodes||new Set(),foreignPicked=h.hooks.foreignPicked&&targets.find(x=>x.id===h.hooks.foreignPicked&&x.embeddable&&!left.has(x.code));/* E610: a hook the bridge left for carrying no dialogue is never ranked back */const t=foreignPicked||targets.filter(x=>x.embeddable&&!left.has(x.code)&&(!/DrawHide/.test(x.name)||h.state.hookExact474===true)&&(!naninovel||naninovelStream(x))).sort((a,b)=>streamRank(b)-streamRank(a))[0];
   // Naninovel's shared TMP setters also carry menus, names and backlog entries. Its printer is the dialogue source.
