@@ -89,6 +89,11 @@ class ScriptLineSync {
     }
     return first || this.comments.get(observed) || null;
   }
+  /* a text the script holds only as a speaker name (no line of any other kind has it) */
+  nameOnly(text) {
+    const rows = this.byText.get(key(text));
+    return !!rows && rows.every(c => c.row.kind === 'speaker-name');
+  }
   observe(text) {
     const hit = this.find(text);
     if (isBody(hit?.row)) this.position = hit.position;
