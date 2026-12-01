@@ -22,6 +22,7 @@
 
 | 游戏 | VNDB | 发行版 | 引擎 | 状态 | 谁 | PR / seed |
 |---|---|---|---|---|---|
+| Claude | 默认管理员 PR 修：等待者被中途重开打断、side-by-side 副本提权改共用计划任务 | — | feat/default-admin | 12-01 | #1623 在做 |
 | Codex | 修复集成测试版构建与启动失败提示 | — | fix/testbuild-integration | 11-30 | 等 CI 和评审 #1513 |
 | 魚魚棟 · Claude（主界面 UI） | 游戏详情页「游戏档案」：角色表、术语表可看可改可删可恢复 | — | feat/game-memory-ui | 11-29 | 等合并 #1489 |
 | 魚魚棟 · Claude（主界面 UI） | 文库发现页和阅读器侧栏外观对齐 | — | novel/redesign-2 | 11-29 | 等合并 #1490 |
@@ -80,8 +81,10 @@
 | Codex | Naninovel 剧本命令及选项同步 | — | t3/naninovel-script-semantics | 11-30 | 在做 |
 | Codex | KiriKiri 剧本行语义与运行时同步 | — | feat/kirikiri-script-semantics | 12-01 | 在做 |
 | Codex | 制服カノジョ３（制服女友3）姓名页离开后恢复正文 | — | adapt/seifuku3-1367639-reader | 12-01 | 等评审 #1564 |
-| Claude | 制服カノジョ3（制服女友3）开场 WARNING 数字串当台词 | 魚魚棟 | t3/seifuku3-warning-noise | 12-01 | 等 CI #1631 |
-| Claude | 制服カノジョ3（制服女友3）注音译文跟角色色、分角色列出说话人 | 魚魚棟 | t3/seifuku3-reader-speaker-fixes | 12-01 | 等 #1564 合并后 CI #1632 |
+| Claude | 制服カノジョ3（制服女友3）开场 WARNING 数字串当台词 | — | t3/seifuku3-warning-noise | 12-01 | 等 CI #1631 |
+| Claude | 制服カノジョ3（制服女友3）注音译文跟角色色、分角色列出说话人 | — | t3/seifuku3-reader-speaker-fixes | 12-01 | 等 CI #1632 |
+| Claude | 制服カノジョ3（制服女友3）姓名框文字粘在台词后 | — | t3/seifuku3-name-glued | 12-01 | 等 CI #1634 |
+| Claude | 制服カノジョ3（制服女友3）两行台词只读到第二行 | — | t3/seifuku3-two-line | 12-01 | 等 CI #1635 |
 | Codex | 游戏过场、指针与输入法同时卡顿的性能对照诊断 | — | t3/gpu-dwm-perf-diagnostics | 12-01 | #1589 已完成标题菜单六组实测与 OP 对照，修复 GPU 探针读取写合并缓冲区的阻塞，待审 |
 | Codex | 选项静止期间停止重复 OCR 定位 | — | fix/choices-on-change | 11-30 | 回放 |
 | Codex | Naninovel 选项按按钮字形定位注音和翻译 | — | t3/naninovel-choice-positioning | 11-30 | 等评审 |

@@ -5,6 +5,11 @@
  "layer": "version",
  "source": "official",
  "settings": {
+  "source": {
+   "autoSelectSkip": [
+    "^String:"
+   ]
+  },
   "draw": {
    "embed": false,
    "embedTranslation": true
@@ -24,5 +29,5 @@
   "head": "e96f9ae0428473d622cc460d32afb2c0b9eff80b9cb7506fe6058589a84849e9",
   "pe": "6000.0.59.10268@68dd18f4"
  },
- "rev": 2
+ "rev": 3
 }
