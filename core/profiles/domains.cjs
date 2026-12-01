@@ -13,6 +13,8 @@ const DOMAINS={
  'source.ocrDialogue':{bool:true},
  'source.inlineColors':{bool:true},
  'source.scriptSemantics':{bool:true,layer:'game'},
+ 'source.speakerColors':{bool:true},
+ 'source.formLabels':{bool:true,layer:'game'},
  'source.artemisQuoteSpans':{bool:true,layer:'version'},
  'source.autoSelectSkip':{regexList:{max:16,chars:100},layer:'version'},
  'source.uiTextRoute':{enum:[null,'naninovel'],layer:'game'},

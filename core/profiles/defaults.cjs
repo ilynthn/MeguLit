@@ -20,6 +20,8 @@ module.exports={
   scriptSemantics:false,
   // Carry authored keyword colours from a dialogue printer that supplies Unity rich text.
   inlineColors:false,
+  speakerColors:false,
+  formLabels:false,
   /* Artemis64x: retain a quoted message split across one callback batch; only a measured version opts in. */
   artemisQuoteSpans:false,
   /* #1143 HookBridge streams (RegExp sources on the stream name, e.g. '^YU-RIS2?$') never auto-selected as the dialogue stream; their
