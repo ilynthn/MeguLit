@@ -26,6 +26,8 @@ module.exports={
   scriptNameLines:false,
   /* A Unity text box whose whole text is one line of the bound script is that line: its indented or bracketed second row is not a new paragraph. */
   scriptWholeBox:false,
+  /* Utage text tags in the hook text (<dash=2> is a two-character dash, <speed>, <em> … only steer display): read by core/utage-text.cjs. */
+  utageMarkup:false,
   /* Artemis64x: retain a quoted message split across one callback batch; only a measured version opts in. */
   artemisQuoteSpans:false,
   /* #1143 HookBridge streams (RegExp sources on the stream name, e.g. '^YU-RIS2?$') never auto-selected as the dialogue stream; their
