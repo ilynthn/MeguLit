@@ -118,8 +118,10 @@ async function disableSilent(root=process.env.MEGULIT_ROOT,exec=run){
  return {silent:await silent(root,exePath(root),exec)};
 }
 /* The administrator instance the desktop host opened by default registers the task once, so later starts need no confirmation */
-async function ensureDefault(root=process.env.MEGULIT_ROOT,exe=exePath(root),exec=run){
- if(!root||!exe||optedOut(root)||!await elevated(exec)||await silent(root,exe,exec))return {silent:await silent(root,exe,exec)};
+/* Only the instance the desktop host reopened by default (--take-over / --from-task) registers it: an elevated
+   --headless-ui-check or a separate test installation never rewrites the user's task */
+async function ensureDefault(root=process.env.MEGULIT_ROOT,exe=exePath(root),exec=run,isDefault=takeoverHost){
+ if(!root||!exe||optedOut(root)||!await elevated(exec)||await silent(root,exe,exec)||!await isDefault())return {silent:await silent(root,exe,exec)};
  return enableSilent(root,exe,exec);
 }
 /* Reopen with administrator rights: through the task when it is set up (no confirmation), otherwise runas (Windows confirms) */

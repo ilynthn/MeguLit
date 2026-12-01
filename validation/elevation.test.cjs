@@ -146,29 +146,34 @@ test('同一进程已连接后状态才带游戏编号',()=>{
 /* 维护者 12-01「直接让 MeguLit 默认管理员运行」：没关掉就以管理员身份重开自己；管理员实例第一次打开登记计划任务，之后不再确认；
    设置里关掉才记下 data/elevation-off.json，桌面宿主看到它照常普通启动 */
 test('默认以管理员身份运行：管理员实例自动登记计划任务，关掉后不再提权',async t=>{
+ if(process.platform!=='win32')return;
  const {root,exe}=install(t);
+ const byDefault=async()=>true,isolated=async()=>false;
  const high='Mandatory Label\High Mandatory Level Label S-1-16-12288',medium='Mandatory Label\Medium Mandatory Level Label S-1-16-8192';
  let registered=false;
  const admin=shell({whoami:args=>({code:0,stdout:args[0]==='/groups'?high:'PC\P\r\n',stderr:''}),
   'powershell.exe':()=>{registered=true;fs.writeFileSync(path.join(root,'elevated-task.json'),JSON.stringify({exe}));return {code:0,stdout:'',stderr:''};},
   schtasks:()=>({code:registered?0:1,stdout:'',stderr:''})});
- assert.deepEqual(await E.ensureDefault(root,exe,admin.exec),{silent:true});
+ const headless=shell({whoami:args=>({code:0,stdout:args[0]==='/groups'?high:'PC\\P\r\n',stderr:''}),schtasks:()=>({code:1,stdout:'',stderr:''})});
+ assert.deepEqual(await E.ensureDefault(root,exe,headless.exec,isolated),{silent:false});
+ assert.ok(!headless.calls.some(c=>c[0]==='powershell.exe'),'an elevated --headless-ui-check or other run not reopened by default never registers the task');
+ assert.deepEqual(await E.ensureDefault(root,exe,admin.exec,byDefault),{silent:true});
  const run=admin.calls.find(c=>c[0]==='powershell.exe');
  assert.ok(run.includes('-File'),'already elevated: the script runs directly');
  assert.ok(!run.some(a=>/-Verb RunAs/.test(a)),'no second Windows confirmation');
- const again=admin.calls.length;await E.ensureDefault(root,exe,admin.exec);
+ const again=admin.calls.length;await E.ensureDefault(root,exe,admin.exec,byDefault);
  assert.ok(!admin.calls.slice(again).some(c=>c[0]==='powershell.exe'),'registered once');
 
  const normal=install(t);
  const user=shell({whoami:args=>({code:0,stdout:args[0]==='/groups'?medium:'PC\P\r\n',stderr:''}),schtasks:()=>({code:1,stdout:'',stderr:''})});
- assert.deepEqual(await E.ensureDefault(normal.root,normal.exe,user.exec),{silent:false});
+ assert.deepEqual(await E.ensureDefault(normal.root,normal.exe,user.exec,byDefault),{silent:false});
  assert.ok(!user.calls.some(c=>c[0]==='powershell.exe'),'a normal instance never registers the task by itself');
 
  const off=shell({whoami:args=>({code:0,stdout:args[0]==='/groups'?high:'PC\P\r\n',stderr:''}),schtasks:()=>({code:1,stdout:'',stderr:''})});
  await E.disableSilent(root,off.exec);
  assert.equal(E.optedOut(root),true,'turning it off is remembered');
  const later=shell({whoami:args=>({code:0,stdout:args[0]==='/groups'?high:'PC\P\r\n',stderr:''}),schtasks:()=>({code:1,stdout:'',stderr:''})});
- await E.ensureDefault(root,exe,later.exec);
+ await E.ensureDefault(root,exe,later.exec,byDefault);
  assert.ok(!later.calls.some(c=>c[0]==='powershell.exe'),'after turning it off nothing is registered again');
  const on=shell({whoami:args=>({code:0,stdout:args[0]==='/groups'?high:'PC\P\r\n',stderr:''})});
  await E.enableSilent(root,exe,on.exec);
