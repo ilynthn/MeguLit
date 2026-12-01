@@ -62,7 +62,7 @@ function mirror(dir,shadow,{linkOnly=false,copyFiles=false,reserveBytes=0,ours=O
 /* (Re)build the shadow folder for one game. pack: the unpacked "unity-text" pack folder holding x86\ and x64\
    (each: winhttp.dll, doorstop_config.ini, BepInEx\core\...) and MeguLitUnityText.dll. Returns the shadow program. */
 function shadowKey(exe,kind,legacy=false){
- const pathKey=kind==='il2cpp'||legacy?'-'+require('node:crypto').createHash('sha256').update(process.platform==='win32'?fs.realpathSync.native(exe).toLowerCase():fs.realpathSync.native(exe)).digest('hex').slice(0,20):'';
+ const pathKey=kind==='il2cpp'||kind==='form'||legacy?'-'+require('node:crypto').createHash('sha256').update(process.platform==='win32'?fs.realpathSync.native(exe).toLowerCase():fs.realpathSync.native(exe)).digest('hex').slice(0,20):'';
  return path.basename(exe).replace(/[^A-Za-z0-9._-]/g,'_')+'-'+fs.statSync(exe).size+pathKey;
 }
 function existingLegacyShadow(exe,shadowRoot){
@@ -83,7 +83,7 @@ function makeHookShadow({exe,shadowRoot,pack,port,steamAppId}){
  fs.writeFileSync(path.join(shadow,'megulit-shadow.json'),JSON.stringify({game:dir,exe:path.basename(exe),flavour:'hook',at:Date.now(),...stats}));
  return {exe:path.join(shadow,path.basename(exe)),shadow,flavour:'hook',textDir,...stats};
 }
-function makeShadow({exe,shadowRoot,pack,port,sourceScope=null,steamAppId=null,legacy=false,loader='doorstop'}){
+function makeShadow({exe,shadowRoot,pack,port,form=false,sourceScope=null,steamAppId=null,legacy=false,loader='doorstop'}){
  const dir=path.dirname(exe),b=bits(exe),kind=unityGame(exe),arch=b===64?'x64':b===32?'x86':null;if(!arch)throw Error('UNITY_BITS');
  if(!kind)throw Error('UNITY_NOT_UNITY');
  if(loader==='hook'){if(kind!=='mono'||!legacy)throw Error('UNITY_HOOK_LOADER_LEGACY_ONLY');return makeHookShadow({exe,shadowRoot,pack,port,steamAppId});}
@@ -91,7 +91,7 @@ function makeShadow({exe,shadowRoot,pack,port,sourceScope=null,steamAppId=null,l
  const flavour=kind==='il2cpp'?'il2cpp-'+arch:arch,pluginFile=kind==='il2cpp'?'MeguLitUnityText.IL2CPP.dll':'MeguLitUnityText.dll';
  if(!fs.existsSync(path.join(pack,flavour))||!fs.existsSync(path.join(pack,pluginFile)))throw Error('UNITY_PACK_MISSING '+flavour);if(modded(exe))throw Error('UNITY_ALREADY_MODDED');
  if(kind==='il2cpp'&&!/^[a-f0-9]{32}$/.test(sourceScope||''))throw Error('UNITY_IL2CPP_SESSION_REQUIRED');
- const shadow=path.join(shadowRoot,shadowKey(exe,kind,legacy));
+ const shadow=path.join(shadowRoot,shadowKey(exe,form?'form':kind,legacy));
  let reserveBytes=0;if(kind==='il2cpp'){let count=0;const size=p=>{const st=fs.lstatSync(p);if(st.isSymbolicLink()||++count>5000)throw Error('UNITY_PACK_PATH');if(st.isDirectory())for(const n of fs.readdirSync(p))size(path.join(p,n));else reserveBytes+=st.size;if(reserveBytes>256*1024**2)throw Error('UNITY_PACK_BUDGET');};size(path.join(pack,flavour));reserveBytes+=fs.statSync(path.join(pack,pluginFile)).size+256*1024**2;}
  const stats=mirror(dir,shadow,{copyFiles:kind==='il2cpp',reserveBytes});
  /* ours: doorstop + BepInEx (real files in the shadow) */
@@ -116,13 +116,24 @@ function makeShadow({exe,shadowRoot,pack,port,sourceScope=null,steamAppId=null,l
    pipes on Windows). Lines in: ToMe_CHARS / ToMe_UNITY status. Lines out: HIDE 0|1, WANT <text>,
    and for engine-draw (docs/engine-draw-protocol.md): DRAW roles= embed= zh=, EMB <sentence> TAB <ruby> TAB <Chinese>; in: ToMe_UNITY ask <sentence>. */
 class UnityTextPath{
- constructor({onChars=()=>{},onStatus=()=>{},onAsk=()=>{},onSource=()=>{},onClear=()=>{},sourceOnly=false,canary=null}={}){Object.assign(this,{onChars,onStatus,onAsk,onSource,onClear,sourceOnly,canary});this.sock=null;this.on=false;this.wanted='';this.armed=false;this.drawCfg=null;this.embeds=new Map();this.kemco=new(require('./unity-kemco-source.cjs').UnityKemcoSource)({onSource:m=>this.onSource(m)});if(sourceOnly)this.il2cpp=new(require('./unity-il2cpp-source.cjs').UnityIl2CppSource)({onSource:m=>this.onSource(m),onClear:m=>this.onClear(m),canUse:o=>this.canSource?.(o)===true});}
+ constructor({onChars=()=>{},onStatus=()=>{},onAsk=()=>{},onSource=()=>{},onClear=()=>{},onForm=()=>{},form=null,sourceOnly=false,canary=null}={}){Object.assign(this,{onChars,onStatus,onAsk,onSource,onClear,onForm,form,sourceOnly,canary});this.sock=null;this.on=false;this.wanted='';this.armed=false;this.drawCfg=null;this.embeds=new Map();this.kemco=new(require('./unity-kemco-source.cjs').UnityKemcoSource)({onSource:m=>this.onSource(m)});if(sourceOnly)this.il2cpp=new(require('./unity-il2cpp-source.cjs').UnityIl2CppSource)({onSource:m=>this.onSource(m),onClear:m=>this.onClear(m),canUse:o=>this.canSource?.(o)===true});}
  listen(){return new Promise((resolve,reject)=>{this.server=net.createServer(s=>this.accept(s));this.server.on('error',reject);this.server.listen(0,'127.0.0.1',()=>resolve(this.server.address().port));});}
  negotiateKemco(){try{this.kemco?.configure(!this.stopped&&this.drawCfg?.kemcoSprites===true,{force:true});}catch{try{this.onStatus('kemco source negotiation unavailable');}catch{}}}
  accept(s){if(this.stopped||this.sourceOnly&&this.sock){s.destroy();return;}if(this.sock)this.sock.destroy();this.sock=s;this.negotiateKemco();s.setEncoding('utf8');s.setNoDelay(true);let buf='';
-  s.on('data',d=>{buf+=d;let i;while((i=buf.indexOf('\n'))>=0){const line=buf.slice(0,i).replace(/\r$/,'');buf=buf.slice(i+1);this.line(line);}if(buf.length>200000)buf='';});
-  s.on('close',()=>{if(this.sock===s){this.sock=null;clearInterval(this.sourceTimer);clearTimeout(this.legacyAlive);this.legacyAlive=null;this.il2cpp?.disconnect();this.negotiateKemco();}});s.on('error',()=>{});if(this.il2cpp){this.sourceTimer=setInterval(()=>this.push(),250);this.sourceTimer.unref?.();}this.push(true);}
- line(l){if(this.stopped)return;if(l.startsWith('ToMe_'))this.pluginResponded=true;if(this.il2cpp){this.il2cpp.accept(l);this.push();return;}if(this.kemco?.accept(l))return;if(l.startsWith('ToMe_UNITY status ')){
+  s.on('data',d=>{if(this.sock!==s)return;buf+=d;let i;while((i=buf.indexOf('\n'))>=0){const line=buf.slice(0,i).replace(/\r$/,'');buf=buf.slice(i+1);this.line(line);}if(buf.length>200000)buf='';});
+  s.on('close',()=>{if(this.sock===s){this.updateForm('off');this.sock=null;clearInterval(this.sourceTimer);clearTimeout(this.legacyAlive);this.legacyAlive=null;this.il2cpp?.disconnect();this.negotiateKemco();}});s.on('error',()=>{});if(this.il2cpp){this.sourceTimer=setInterval(()=>this.push(),250);this.sourceTimer.unref?.();}this.push(true);}
+ updateForm(packet){
+  if(!this.form)return;
+  const visible=packet!=='off',items=visible?require('./utage-form.cjs').formItems(this.form,packet):[];
+  const old=this.formItems||new Map(),next=new Map(items.map(item=>[item.id,item]));
+  if(visible!==!!this.formActive){this.formActive=visible;this.onFormState?.(visible);}
+  for(const id of old.keys())if(!next.has(id))this.onForm({type:'artText',id,visible:false});
+  for(const item of items)if(JSON.stringify(item)!==JSON.stringify(old.get(item.id)))this.onForm(item);
+  this.formItems=next;
+ }
+ line(l){if(this.stopped)return;if(l.startsWith('ToMe_'))this.pluginResponded=true;
+  if(this.form&&l.startsWith('ToMe_UNITY form\t')){this.updateForm(l.slice('ToMe_UNITY form\t'.length));return;}
+  if(this.il2cpp){this.il2cpp.accept(l);this.push();return;}if(this.kemco?.accept(l))return;if(l.startsWith('ToMe_UNITY status ')){
    if(this.legacyDialogue&&this.canary&&l==='ToMe_UNITY status legacy TextArea hide=1'&&!this.legacyAlive){
     if(!this.armed){this.canary.arm('unity');this.armed=true;}
     this.legacyAlive=setTimeout(()=>{this.legacyAlive=null;this.canary.alive('unity');},SAFE_AFTER+50);this.legacyAlive.unref?.();
@@ -141,7 +152,8 @@ class UnityTextPath{
   const r=parseChars(l);if(!r||r.engine!=='unity')return;
   if(r.hidden&&this.canary){if(!this.armed){this.canary.arm('unity');this.armed=true;}else this.canary.alive('unity');}
   this.onChars(l);}
- push(reset=false){if(this.stopped||!this.sock)return;if(this.il2cpp){const cmd=this.il2cpp.refresh();if(reset||cmd!==this.sourceCommand){this.sourceCommand=cmd;this.sock.write(cmd);}return;}const controls=this.drawCfg&&(!this.drawCfg.kemcoSprites||reset)?this.drawLine()+(this.kemco?.command()||''):'';this.sock.write('WANT '+this.wanted.replace(/\r?\n/g,'\x1f')+'\nHIDE '+(this.on?1:0)+'\n'+controls+[...this.embeds.values()].join(''));}
+ push(reset=false){if(this.stopped||!this.sock)return;if(this.form&&reset)this.sock.write('FORM '+[this.form.root,...this.form.nodes].join('\t')+'\n');
+  if(this.il2cpp){const cmd=this.il2cpp.refresh();if(reset||cmd!==this.sourceCommand){this.sourceCommand=cmd;this.sock.write(cmd);}return;}const controls=this.drawCfg&&(!this.drawCfg.kemcoSprites||reset)?this.drawLine()+(this.kemco?.command()||''):'';this.sock.write('WANT '+this.wanted.replace(/\r?\n/g,'\x1f')+'\nHIDE '+(this.on?1:0)+'\n'+controls+[...this.embeds.values()].join(''));}
  drawLine(){const c=this.drawCfg;return 'DRAW roles='+(c.roles?1:0)+' embed='+(c.embed?1:0)+' zh='+(c.zh?1:0)+(c.kemcoSprites?' kemcoSprites=1':'')+'\n';}
  /* engine-draw: the switches, and one sentence's replacement (kept for a reconnect, newest 64) */
  drawConfig(cfg){if(this.stopped)return;if(this.il2cpp){this.push();return;}const c={roles:cfg?.roles===true,embed:cfg?.embed===true,zh:cfg?.zh!==false,kemcoSprites:cfg?.kemcoSprites===true};if(JSON.stringify(c)===JSON.stringify(this.drawCfg))return;this.drawCfg=c;if(this.kemco)UnityTextPath.prototype.negotiateKemco.call(this);if(this.sock){this.sock.write(this.drawLine());const command=this.kemco?.command();if(command)this.sock.write(command);}}
@@ -152,10 +164,19 @@ class UnityTextPath{
   const l='EMB '+body+'\n';this.embeds.delete(key);this.embeds.set(key,l);while(this.embeds.size>64)this.embeds.delete(this.embeds.keys().next().value);if(this.sock)this.sock.write(l);}
  hide(on){if(this.stopped)return;this.on=!!on;if(this.on&&this.canary&&!this.canary.allowed('unity')){this.on=false;this.onStatus('unity invisible drawing off for this game (crash canary)');}this.push();}
  want(text){if(this.stopped)return;this.wanted=String(text||'');this.push();}
+ formStarted(child){
+  if(!this.form||!this.canary)return;
+  this.canary.arm('unity');this.armed=true;
+  this.formStartupTimer=setTimeout(()=>{
+   if(child.exit)this.exited(child.exit.code??-1);
+   else if(this.sock)this.canary.alive('unity');
+  },require('./text-paths.cjs').SAFE_AFTER);
+  this.formStartupTimer.unref?.();
+ }
  exited(code){if(code!==0&&!this.stopped&&!this.pluginResponded)this.onStartupFailure?.();if(this.canary&&this.armed)this.canary.exited('unity',code);}
  stop(){
   if(this.stopping)return this.stopping;let resolve,reject;this.stopping=new Promise((ok,no)=>{resolve=ok;reject=no;});const pending=this.stopping;pending.catch(()=>{if(this.stopping===pending)this.stopping=null;});
-  this.stopped=true;this.il2cpp?.stop();clearInterval(this.sourceTimer);clearTimeout(this.legacyAlive);this.sourceCleanup?.();this.kemco.configure(false);this.on=false;this.drawCfg={roles:false,embed:false,zh:false};this.embeds.clear();
+  clearTimeout(this.formStartupTimer);this.updateForm('off');this.stopped=true;this.il2cpp?.stop();clearInterval(this.sourceTimer);clearTimeout(this.legacyAlive);this.sourceCleanup?.();this.kemco.configure(false);this.on=false;this.drawCfg={roles:false,embed:false,zh:false};this.embeds.clear();
   const s=this.sock,server=this.server;let done=false;const finish=error=>{if(done)return;done=true;clearTimeout(timer);if(error)reject(error);else resolve();};
   const timer=setTimeout(()=>{s?.destroy();finish(Error('READER_STOP_INCOMPLETE'));},2000);
   const close=()=>{if(!server?.listening){finish();return;}server.close(error=>finish(error));};

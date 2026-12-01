@@ -140,13 +140,14 @@ function launchHarness(mode,existing,{stopError=false}={}){
   './game-readiness.cjs':{waitForVisibleGame:async()=>({pid:42}),startProcess:async()=>{calls.push('launch');return {pid:42};}},
   '../core/text-paths-unity.cjs':{existingLegacyShadow:()=>null},
   '../core/text-paths-launch.cjs':{prepare:async options=>{if(options.enabled)calls.push('text-path');return null;}},
-  '../core/glyph-dots.cjs':{earlyStart:()=>{calls.push('early');return null;},wanted:()=>false},'../core/locale-emulator.cjs':{x86:()=>false}
+  '../core/glyph-dots.cjs':{earlyStart:()=>{calls.push('early');return null;},wanted:()=>false},'../core/locale-emulator.cjs':{x86:()=>false},
+  './adapt-components.cjs':{start:()=>{calls.push('component-start');},bindAlias(){},end(){}}
  };
  const context={root:'H:/fake-root',path,fs:{existsSync:()=>true,mkdirSync(){},appendFileSync(){},readFileSync:()=>'{"ownTextOutput":true}'},require(name){if(!modules[name])throw Error('unmocked '+name);return modules[name];},markLaunch(){},neededFeature:new Map(),process:{env:{}},setTimeout:()=>({unref(){}}),setInterval:()=>({unref(){}}),clearInterval(){},Date,console};
  vm.createContext(context);vm.runInContext(body+';globalThis.launch=launch',context);return {calls,run:()=>context.launch(db,'g',{stopReading:async()=>{calls.push('reader-stop');if(stopError)throw Error('READER_STOP_INCOMPLETE');},prepareGame:()=>calls.push('prepare'),bindLaunched:()=>calls.push('bind')})};
 }
 test('actual launch flow in library mode retains foreground cleanup, readiness and audio for new/existing games',async()=>{
- for(const existing of [false,true]){const h=launchHarness(true,existing);const result=await h.run();assert.equal(result.action,existing?'focused':'launched');assert.equal(h.calls[0],'foreground');assert(h.calls.includes('reader-stop'));assert(h.calls.includes('unmute'));assert(!h.calls.includes('jp-check'));assert(!h.calls.includes('jp-repair'));assert(!h.calls.includes('jp-auto'));assert(!h.calls.includes('text-path'));assert.doesNotThrow(()=>require('../services/embedded-japanese-jobs.cjs').assertLaunchSafe('H:/fake'));}
+ for(const existing of [false,true]){const h=launchHarness(true,existing);const result=await h.run();assert.equal(result.action,existing?'focused':'launched');assert.equal(h.calls[0],'foreground');assert(h.calls.includes('reader-stop'));assert(h.calls.includes('unmute'));assert(!h.calls.includes('jp-check'));assert(!h.calls.includes('jp-repair'));assert(!h.calls.includes('jp-auto'));assert(!h.calls.includes('text-path'));assert(!h.calls.includes('component-start'));assert.doesNotThrow(()=>require('../services/embedded-japanese-jobs.cjs').assertLaunchSafe('H:/fake'));}
  const h=launchHarness(false,true);await h.run();assert(h.calls.includes('jp-check'));assert(h.calls.includes('jp-repair'));assert(h.calls.includes('jp-auto'));
 });
 test('a previously incomplete reader shutdown pauses library-only launch after cold cleanup',async()=>{
