@@ -1,14 +1,59 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 'use strict';
 const key = text => String(text || '').normalize('NFC').replace(/\s+/gu,'');
+const labels = option => [option.text,...Object.values(option.langs || {})];
 const isBody = row => row?.kind === 'dialogue' || row?.kind === 'narration';
 const accepts = (row, choice, selectedBody) => row
   ? isBody(row) || (choice && row.kind === 'choice')
   : selectedBody;
 
+// Keep a sequence of literal alternatives. Independent conditions need space
+// proportional to the script, even when they allow many combinations at runtime.
+function conditional(row) {
+  const parts = [];
+  let last = 0;
+  for (const branch of row.branches) {
+    const literal = row.text.slice(last,branch.start);
+    parts.push({literal, prefix:key(literal), options:branch.options.map(text=>({text,key:key(text)}))});
+    last = branch.end;
+  }
+  const tail = row.text.slice(last);
+  return observed => {
+    const misses = new Set();
+    function match(i, at) {
+      if (i === parts.length) return observed.slice(at) === key(tail) ? [] : null;
+      const memo = i+'/'+at, part = parts[i];
+      if (misses.has(memo) || !observed.startsWith(part.prefix,at)) return null;
+      at += part.prefix.length;
+      for (const option of part.options) {
+        if (!observed.startsWith(option.key,at)) continue;
+        const rest = match(i+1,at+option.key.length);
+        if (rest) return [option.text,...rest];
+      }
+      misses.add(memo);
+      return null;
+    }
+    const selected = match(0,0);
+    if (!selected) return null;
+    const text = selected.map((s,i)=>parts[i].literal+s).join('')+tail;
+    function project(offset) {
+      let delta = 0;
+      for (const [i,b] of row.branches.entries()) {
+        if (offset <= b.start) break;
+        if (offset < b.end) return b.start+delta+Math.min(offset-b.start,selected[i].length);
+        delta += selected[i].length-(b.end-b.start);
+      }
+      return offset+delta;
+    }
+    const ranges = spans => spans.map(s=>({...s,start:project(s.start),end:project(s.end)})).filter(s=>s.end>s.start);
+    return {...row,text,...(row.colors && {colors:ranges(row.colors)}),...(row.readings && {readings:ranges(row.readings)})};
+  };
+}
+
 class ScriptLineSync {
   constructor(scripts) {
     this.byText = new Map();
+    this.conditionals = [];
     this.comments = new Map();
     this.groups = [];
     this.position = -1;
@@ -16,7 +61,9 @@ class ScriptLineSync {
     for (const scene of scripts) {
       const rows = scene.records || scene.lines;
       for (const row of rows) {
-        for (const text of new Set([row.text,...Object.values(row.langs || {})].map(key).filter(Boolean))) {
+        if (row.kind !== 'comment' && row.branches?.length) this.conditionals.push({match:conditional(row),position:start+row.index});
+        const forms = [row.text, ...Object.values(row.langs || {}), ...(row.aliases || [])];
+        for (const text of new Set(forms.map(key).filter(Boolean))) {
           if (row.kind === 'comment') {
             this.comments.set(text,{row,position:start+row.index});
             continue;
@@ -30,19 +77,32 @@ class ScriptLineSync {
     }
   }
   find(text) {
-    const normalized = key(text);
-    const candidates = this.byText.get(normalized);
-    if (!candidates) return this.comments.get(normalized) || null;
-    return candidates.find(c => c.position >= this.position) || candidates[0];
+    const observed = key(text), exact = this.byText.get(observed);
+    if (exact) return exact.find(c => c.position >= this.position) || exact[0];
+    let first = null;
+    for (const candidate of this.conditionals) {
+      const row = candidate.match(observed);
+      if (!row) continue;
+      const hit = {row,position:candidate.position};
+      if (hit.position >= this.position) return hit;
+      first ||= hit;
+    }
+    return first || this.comments.get(observed) || null;
   }
   observe(text) {
     const hit = this.find(text);
     if (isBody(hit?.row)) this.position = hit.position;
     return hit?.row;
   }
+  displayOptions(group,observed) {
+    const keys=observed.map(key);
+    const lang=group.options.flatMap(o=>Object.keys(o.langs||{})).find(lang=>
+      keys.every(k=>group.options.some(o=>key(o.langs?.[lang]||o.text)===k)));
+    return group.options.map(o=>o.langs?.[lang]||o.text);
+  }
   choiceGroup(options) {
     const keys = options.map(key);
-    const matches = this.groups.filter(g=>keys.some(Boolean) && keys.every(k=>g.options.some(o=>key(o.text)===k || Object.values(o.langs || {}).some(s=>key(s)===k))));
+    const matches = this.groups.filter(g=>keys.some(Boolean) && keys.every(k=>g.options.some(o=>labels(o).some(text=>key(text)===k))));
     return matches.find(g=>g.after===this.position) || (matches.length===1 ? matches[0] : null);
   }
 }

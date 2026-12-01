@@ -9,12 +9,14 @@
   let preferences = { ...defaults }, dialogFields, commitSynchronizedStyle=null, refreshTimer, renderSerial = 0, lastText = '', bound = false;
   bridge.isGalBound = () => bound;
   const tokenCache = new Map();
-  let lineRuby = {};
+  let lineRuby = {}, lineReadings = [];
   const rubyText = text => text.replace(/\s+/g, '');
   function lineAnnotations(text, tokens) {
     const learned = bridge.gameRuby;
     const own = typeof bridge.hookSourceText === 'string' && rubyText(text) === rubyText(bridge.hookSourceText);
-    return window.MeguLitFurigana.withGameRuby(text, window.MeguLitFurigana.annotations(text, tokens), own ? { ...learned, ...lineRuby } : learned);
+    const furigana = window.MeguLitFurigana;
+    const annotations = furigana.withGameRuby(text, furigana.annotations(text, tokens), own && !lineReadings.length ? { ...learned, ...lineRuby } : learned);
+    return lineReadings.length ? furigana.withLineReadings(text, annotations, bridge.hookSourceText, lineReadings) : annotations;
   }
   const readingRequests = new Map(); let readingSerial=0;
   bridge.deliverReadings=(id,tokens)=>{const entry=readingRequests.get(id);if(entry){clearTimeout(entry.timer);readingRequests.delete(id);entry.resolve(tokens);
@@ -834,8 +836,9 @@
     bridge.cardinalPair?.source(message);
     if(message?.type==='modeRequest'){if(window.__megulitMode?.requestToggle)window.__megulitMode.requestToggle();else send({type:'galToggleMode'});return;}
     if(message?.type==='regionApplied'){window.dispatchEvent(new CustomEvent('megulit-region-applied',{detail:message}));return;}
-    if(typeof message.hookActive==='boolean'){bridge.hookActive=message.hookActive;if(!message.hookActive){bridge.hookSourceText='';lineRuby={};}}
+    if(typeof message.hookActive==='boolean'){bridge.hookActive=message.hookActive;if(!message.hookActive){bridge.hookSourceText='';lineRuby={};lineReadings=[];}}
     if(typeof message.hookSource==='string'){bridge.hookSourceText=message.hookSource;bridge.hookSpeaker=typeof message.hookSpeaker==='string'?message.hookSpeaker:'';
+     lineReadings=message.hookSourceReadings||[];
      lineRuby=Object.fromEntries((Array.isArray(message.hookSourceRuby)?message.hookSourceRuby:[]).filter(pair=>Array.isArray(pair)&&pair.length>=2));
      }
     /* a name the game drew just after its line (core noteAuxName): the current line's speaker, and its log row */

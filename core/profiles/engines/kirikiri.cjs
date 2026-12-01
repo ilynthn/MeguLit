@@ -5,5 +5,5 @@
    KiriKiri and broke each other while their fixes lived in the shared code). */
 module.exports={
  engine:'kirikiri',
- settings:{},
+ settings:{source:{scriptSemantics:true}},
 };

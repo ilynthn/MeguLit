@@ -181,38 +181,42 @@ function label(root){
 
 // ── VNDB: confirms that an unknown game is a visual novel, and finds a title and cover for folder games ──────────
 const norm=s=>String(s||'').toLowerCase().normalize('NFKC').replace(/[\s\-_:：・~～!！?？'"「」『』【】()（）\[\]［］、。,.,…♪☆★]/g,'');
-async function vndb(title,strict){
- try{const r=await fetch('https://api.vndb.org/kana/vn',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({filters:['search','=',title],fields:'title,alttitle,titles.title,image.url,image.sexual',sort:'searchrank',results:20}),signal:AbortSignal.timeout(8000)});
+function requestDeadline(ms,signal){
+ const timeout=AbortSignal.timeout(ms);
+ return signal?AbortSignal.any([signal,timeout]):timeout;
+}
+async function vndb(title,strict,signal,fetcher=fetch){
+ try{const r=await fetcher('https://api.vndb.org/kana/vn',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({filters:['search','=',title],fields:'title,alttitle,titles.title,image.url,image.sexual',sort:'searchrank',results:20}),signal:requestDeadline(8000,signal)});
   if(!r.ok)return undefined;const data=await r.json();const want=norm(title);if(!want)return null;
   for(const vn of data.results||[]){const names=[vn.title,vn.alttitle,...(vn.titles||[]).map(t=>t.title)].map(norm).filter(Boolean);
    if(names.some(n=>n===want||(!strict&&want.length>=4&&(n.startsWith(want)||want.startsWith(n))&&Math.min(n.length,want.length)/Math.max(n.length,want.length)>=.5)))return {id:vn.id,title:vn.alttitle||vn.title,cover:vn.image?.url||''};}
   return null;}catch{return undefined;}
 }
-async function vndbSteam(appid){
+async function vndbSteam(appid,signal){
  if(!/^\d+$/.test(String(appid||'')))return null;
- try{const r=await fetch('https://api.vndb.org/kana/release',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({filters:['extlink','=',['steam',Number(appid)]],fields:'vns.id,vns.title,vns.alttitle,vns.image.url',results:5}),signal:AbortSignal.timeout(8000)});
+ try{const r=await fetch('https://api.vndb.org/kana/release',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({filters:['extlink','=',['steam',Number(appid)]],fields:'vns.id,vns.title,vns.alttitle,vns.image.url',results:5}),signal:requestDeadline(8000,signal)});
   if(!r.ok)return undefined;const d=await r.json();const vn=d.results?.[0]?.vns?.[0];return vn?{id:vn.id,title:vn.alttitle||vn.title,cover:vn.image?.url||''}:null;}catch{return undefined;}
 }
 /* 2026-11-28 (owner: 1.4.26 游戏库刷新要等特别久) the VNDB answers a scan got, kept in data/config/library-lookups.json: a match
    7 days, "no such work" 1 day, a failed ask never. A refresh asks VNDB again only for names it has not asked lately. */
 const LOOKUP_HIT=7*864e5,LOOKUP_MISS=864e5;
 class Lookups{
- constructor(root){this.file=path.join(root,'data','config','library-lookups.json');this.dirty=false;this.running=new Map();
+ constructor(root,signal){this.signal=signal;this.file=path.join(root,'data','config','library-lookups.json');this.dirty=false;this.running=new Map();
   try{const v=JSON.parse(fs.readFileSync(this.file,'utf8'));this.all=v&&typeof v==='object'&&!Array.isArray(v)?v:{};}catch{this.all={};}}
  get(key,ask){const e=this.all[key];if(e&&Date.now()-e.at<(e.v?LOOKUP_HIT:LOOKUP_MISS))return Promise.resolve(e.v);
   if(this.running.has(key))return this.running.get(key);
   const job=ask().then(v=>{if(v!==undefined){this.all[key]={at:Date.now(),v};this.dirty=true;}return v;}).finally(()=>this.running.delete(key));this.running.set(key,job);return job;}
- vn(title,strict){return this.get('vn:'+(strict?1:0)+':'+title,()=>vndb(title,strict));}
- steam(appid){return this.get('steam:'+appid,()=>vndbSteam(appid));}
+ vn(title,strict){return this.get('vn:'+(strict?1:0)+':'+title,()=>vndb(title,strict,this.signal));}
+ steam(appid){return this.get('steam:'+appid,()=>vndbSteam(appid,this.signal));}
  save(){if(!this.dirty)return;try{const now=Date.now();for(const [k,e] of Object.entries(this.all))if(!e||now-e.at>LOOKUP_HIT)delete this.all[k];
   fs.mkdirSync(path.dirname(this.file),{recursive:true});fs.writeFileSync(this.file+'.tmp',JSON.stringify(this.all));fs.renameSync(this.file+'.tmp',this.file);this.dirty=false;}catch{}}
 }
 /* runs job over the items, `limit` at a time */
-async function pool(items,limit,job){let next=0;await Promise.all(Array.from({length:Math.min(limit,items.length)},async()=>{while(next<items.length){const item=items[next++];try{await job(item);}catch{}}}));}
+async function pool(items,limit,job,signal){let next=0;await Promise.all(Array.from({length:Math.min(limit,items.length)},async()=>{while(!signal?.aborted&&next<items.length){const item=items[next++];try{await job(item);}catch{}}}));}
 /* the names a folder game is looked up by on VNDB, in the order the scan asks them (it stops at the first match) */
 function lookupQueries(names){return [...new Set(names.flatMap(n=>[n,n.replace(/\s*[（(][^）)]*[）)]/g,'').trim(),...searchNames(n),...[...n.matchAll(/[（(]([^）)]+)[）)]/g)].map(m=>m[1])]).filter(Boolean))].slice(0,8);}
 const LOOKUPS_AT_ONCE=3;
-async function download(url,file){try{const r=await fetch(url,{signal:AbortSignal.timeout(15000)});if(!r.ok)return false;fs.writeFileSync(file,Buffer.from(await r.arrayBuffer()));return true;}catch{return false;}}
+async function download(url,file,signal){try{const r=await fetch(url,{signal:requestDeadline(15000,signal)});if(!r.ok)return false;fs.writeFileSync(file,Buffer.from(await r.arrayBuffer()));return true;}catch{return false;}}
 
 const libraryStateFields=['autoSeries','localeAutoJapanese','localePath','setupDone','steamPath','folders','games','scanVersion','notGal'];
 const libraryScanFields=new Set(['games','scanVersion','notGal']);
@@ -244,8 +248,8 @@ class Library{
     folder name, and a folder only VNDB can confirm waits. this.lookups counts what was left for the network pass, which the service
     runs right after in the background (services/runtime.cjs library_scan); that pass asks VNDB a few folders at a time and keeps
     the answers (Lookups), so a later refresh asks again only for names it has not asked lately. */
- async scan(progress=()=>{},{incremental=false,network=true}={}){
-  this.lookups=0;const lookups=new Lookups(this.logRoot),covers=[];
+ async scan(progress=()=>{},{incremental=false,network=true,signal}={}){
+  this.lookups=0;const lookups=new Lookups(this.logRoot,signal),covers=[];
   // Folders in the user's game folders that could not be confirmed as visual novels (unknown engine and no VNDB
   // match) are reported instead of vanishing, so the library can offer to add them by hand.
   this.unconfirmed=[];this.confirmedFolderMatches=new Set();
@@ -263,7 +267,8 @@ class Library{
     if(appid)asks.push(()=>lookups.steam(appid));
     else if(!g.engine||g.engine.hook===null||c.source==='folder'){const names=[...new Set([c.source==='folder'&&g.dir!==c.root?label(g.dir):'',c.title].filter(Boolean))];
      asks.push(async()=>{for(const n of lookupQueries(names))if(await lookups.vn(n,false))break;});}}
-   await pool(asks,LOOKUPS_AT_ONCE,ask=>ask());}
+   await pool(asks,LOOKUPS_AT_ONCE,ask=>ask(),signal);
+   if(signal?.aborted)return;}
   for(const c of found){progress({done:i++,total:found.length,title:c.title});
    if(scanned.has(c.root.toLowerCase()))continue;
    scanned.add(c.root.toLowerCase());
@@ -322,7 +327,8 @@ class Library{
     variants:c.source==='folder'?findVariants(c.root):c.source==='steam'?steamParts(g.dir,g.exe,c.title):[],...(g.translated?{contentLanguage:g.translated}:{})});
    scanLog(this.logRoot,{source:c.source,appid:c.appid||'',title:c.title,dir:g.dir,exe:g.exe,result:'added',engine:g.engine?.name||'',vndb:vn?.id||'',parts:games[games.length-1].variants.length||undefined});}
   /* the covers the network pass found, LOOKUPS_AT_ONCE at a time; a game whose cover did not come keeps none */
-  await pool(covers,LOOKUPS_AT_ONCE,async c=>{if(!await download(c.url,c.target)){const g=games.find(x=>x.key===c.key);if(g)g.cover='';}});
+  await pool(covers,LOOKUPS_AT_ONCE,async c=>{if(!await download(c.url,c.target,signal)){const g=games.find(x=>x.key===c.key);if(g)g.cover='';}},signal);
+  if(signal?.aborted)return;
   progress({done:found.length,total:found.length,title:''});
   // Games found earlier that are now gone are kept (their media entries stay), only marked missing.
   for(const old of this.state.games)if(!games.some(g=>g.dir.toLowerCase()===String(old.dir||'').toLowerCase()))games.push({...old,missing:old.source==='manual'?!fs.existsSync(old.exe):true});
@@ -372,16 +378,16 @@ class Library{
 // Fetch synopses from VNDB, Moegirlpedia and Bangumi and cache them in config/synopsis.json.
 const clean=s=>String(s||'').replace(/<br\s*\/?>/gi,'\n').replace(/<\/(p|h\d|li|div)>/gi,'\n').replace(/<[^>]+>/g,'').replace(/&nbsp;/g,' ').replace(/&amp;/g,'&').replace(/&lt;/g,'<').replace(/&gt;/g,'>').replace(/&quot;/g,'"').replace(/&#39;/g,"'")
  .replace(/\[url=[^\]]*\]([^[]*)\[\/url\]/gi,'$1').replace(/\[\/?(b|i|u|s|spoiler|quote|raw|code)\]/gi,'').replace(/\[From [^\]]+\]\s*$/i,'').replace(/\r/g,'').replace(/[ \t]+\n/g,'\n').replace(/\n{3,}/g,'\n\n').trim();
-async function vndbText(id,titles){
- let filters=id?['id','=',/^v/i.test(id)?id:'v'+id]:null;if(!filters){for(const t of titles){const vn=await vndb(t,true);if(vn){filters=['id','=',vn.id];break;}}}if(!filters)return '';
- try{const r=await fetch('https://api.vndb.org/kana/vn',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({filters,fields:'description,alttitle,title,titles.title,aliases'}),signal:AbortSignal.timeout(9000)});if(!r.ok)return '';const v=(await r.json()).results?.[0];return {text:clean(v?.description||''),alttitle:v?.alttitle||'',names:[v?.title,v?.alttitle,...(v?.titles||[]).map(x=>x.title),...(v?.aliases||[])].filter(x=>typeof x==='string'&&x)};}catch{return '';}
+async function vndbText(id,titles,{fetcher=fetch,signal}={}){
+ let filters=id?['id','=',/^v/i.test(id)?id:'v'+id]:null;if(!filters){for(const t of titles){signal?.throwIfAborted();const vn=await vndb(t,true,signal,fetcher);if(vn){filters=['id','=',vn.id];break;}}}if(!filters)return '';
+ try{const r=await fetcher('https://api.vndb.org/kana/vn',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({filters,fields:'description,alttitle,title,titles.title,aliases'}),signal:AbortSignal.timeout(9000)});if(!r.ok)return '';const v=(await r.json()).results?.[0];return {text:clean(v?.description||''),alttitle:v?.alttitle||'',names:[v?.title,v?.alttitle,...(v?.titles||[]).map(x=>x.title),...(v?.aliases||[])].filter(x=>typeof x==='string'&&x)};}catch{return '';}
 }
 // Machine translation for a language no source has (free Google endpoint, kept apart from the dialogue translator so
 // a synopsis never becomes context for the next game line).
-async function machine(text,lang,source='auto'){
+async function machine(text,lang,source='auto',network={}){
  try{
   const output=[];
-  for(const part of text.match(/.{1,3500}/gsu)||[])output.push(await require('./translate.cjs').translateFree(part,{source,target:lang}));
+  for(const part of text.match(/.{1,3500}/gsu)||[])output.push(await require('./translate.cjs').translateFree(part,{...network,source,target:lang}));
   return output.join('\n');
  }catch{return '';}
 }
@@ -396,6 +402,7 @@ async function moegirlText(titles,{fetcher=globalThis.fetch,timeout=8000}={}){
 }
 class Synopses{
  constructor(layout,options={}){
+  this.network={fetcher:options.fetcher,signal:options.signal};
   this.lookup=options.lookup||vndbText;this.moegirl=options.moegirl||moegirlText;this.bangumi=options.bangumi||(titles=>require('./bangumi.cjs').work(titles));this.translate=options.translate||machine;
   this.file=path.join(layout.config,'synopsis.json');this.running=new Map();
  }
@@ -427,12 +434,15 @@ class Synopses{
   const out={at:Date.now(),policy:POLICY,mg:1,bg:1,src:{},vndbId:String(a.vndbId||'')};
   if(a.appid)out.steamIdentity=a.appid+':'+out.vndbId;
   const put=(lang,text,source)=>{if(text&&!out[lang]){out[lang]=text;out.src[lang]=source;}};
-  const vn=a.appid&&!a.vndbId?null:await this.lookup(a.vndbId,a.appid?[]:titles);
+  this.network.signal?.throwIfAborted();
+  const vn=a.appid&&!a.vndbId?null:await this.lookup(a.vndbId,a.appid?[]:titles,this.network);
+  this.network.signal?.throwIfAborted();
   if(vn?.text)put('en',vn.text.slice(0,20000),'VNDB');
   if(vn?.alttitle)titles.push(vn.alttitle);
   if(vn?.names)titles.push(...vn.names);
   /* Bangumi is matched by the names VNDB gives first (its original name), then the library's; see core/bangumi.cjs */
-  const [mg,bg]=await Promise.all([this.moegirl(titles),this.bangumi([vn?.alttitle,...(vn?.names||[]),...titles].filter(Boolean))]);
+  const [mg,bg]=await Promise.all([this.moegirl(titles,this.network),this.bangumi([vn?.alttitle,...(vn?.names||[]),...titles].filter(Boolean))]);
+  this.network.signal?.throwIfAborted();
   if(bg?.text)out.bangumi={text:bg.text,src:bg.source,lang:bg.lang,id:bg.id,url:bg.url,name:bg.name,nameCn:bg.nameCn,cover:bg.cover,score:bg.score,votes:bg.votes,developer:bg.developer};
   else if(old.bangumi?.text)out.bangumi=old.bangumi;
   if(mg?.text)out.moegirl={text:mg.text,src:MOEGIRL_SOURCE,title:mg.title};
@@ -441,10 +451,11 @@ class Synopses{
   const keep=lang=>approved(old.src?.[lang])&&!(changed&&/^VNDB.*(?:机翻|MT)/i.test(old.src[lang]));
   await Promise.all(['zh','ja'].map(async lang=>{
    if(!out.en||(old[lang]&&keep(lang)&&!/机翻|MT/.test(old.src[lang])))return;
-   const text=await this.translate(out.en,lang,'en');
+   const text=await this.translate(out.en,lang,'en',this.network);
    if(text&&text.trim()!==out.en.trim())put(lang,text,'VNDB · 机翻');
   }));
   for(const lang of ['zh','en','ja'])if(keep(lang))put(lang,old[lang],old.src[lang]);
+  this.network.signal?.throwIfAborted();
   this.write(String(a.mediaId),out);
   return out;
  }

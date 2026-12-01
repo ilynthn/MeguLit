@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 'use strict';
+const path=require('node:path');
+const {scriptFiles}=require('../../../services/original-engines/naninovel.cjs');
+function matches(exe){return scriptFiles(path.dirname(exe)).length>0;}
 
 const {garbledSource}=require('../../text-sanity.cjs');
 const segment=/^[A-Za-z_][A-Za-z0-9_.-]{0,39}$/;
@@ -101,6 +104,7 @@ function menuVisibility(hooks,open,m){
 module.exports={
  engine:'naninovel',
  parent:'unity',
- settings:{source:{uiTextRoute:'naninovel'}},
+ matches,
+ settings:{source:{scriptSemantics:true,uiTextRoute:'naninovel'}},
  bridgeSettings,receive,menuVisibility,
 };

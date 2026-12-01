@@ -72,25 +72,34 @@ class Page{
 }
 /* -> {page, close()} */
 async function launch({executable=findBrowser(),viewport={width:1920,height:1080},userDataDir,timeouts={}}={},dependencies={}){if(!executable)throw Error('CARDINAL_NO_BROWSER');
- const io={fs,spawn,spawnSync,fetch:globalThis.fetch,sleep,...dependencies},limits={startup:30000,target:5000,connect:10000,command:15000,init:30000,close:2000,exit:2000,cleanupAttempts:20,...timeouts};
+ const io={fs,spawn,spawnSync,signalProcess:process.kill,fetch:globalThis.fetch,sleep,...dependencies},limits={startup:30000,target:5000,connect:10000,command:15000,init:30000,close:2000,exit:2000,cleanupAttempts:20,...timeouts};
  const owned=!userDataDir,dir=userDataDir||io.fs.mkdtempSync(path.join(os.tmpdir(),'megulit-cardinal-edge-'));const ownedPath=owned?path.resolve(dir):null;
  const args=['--headless=new','--remote-debugging-port=0','--user-data-dir='+dir,'--no-first-run','--no-default-browser-check','--disable-extensions','--disable-gpu','--mute-audio','--disable-sync','--disable-background-networking','--disable-component-update','--disable-default-apps','--disable-features=Translate,msEdgeSidebarV2,msImplicitSignin,EdgeCollections','--hide-scrollbars','--window-size='+viewport.width+','+viewport.height,'about:blank'];
  let child=null,conn=null,port=0,browserPath='',ended=false,spawnError=null,disposal=null;let finishExit;const exited=new Promise(resolve=>finishExit=resolve);
  const connect=url=>new Conn(url,{WebSocketCtor:io.WebSocket||globalThis.WebSocket,connectMs:limits.connect,commandMs:limits.command});
- const hasExited=()=>child&&(child.exitCode!=null||child.signalCode!=null);
+ const noteExit=()=>{ended=true;finishExit();};
+ const hasExited=()=>ended||child&&(child.exitCode!=null||child.signalCode!=null);
  const kill=()=>{
-  if(!child||ended||hasExited()||!child.pid)return 'already exited';
+  if(!child||hasExited()||!child.pid)return 'already exited';
   try{
    if(process.platform!=='win32')return child.kill('SIGKILL')?'SIGKILL sent':'SIGKILL failed';
    const result=io.spawnSync('taskkill',['/T','/F','/PID',String(child.pid)],{windowsHide:true,stdio:'ignore',timeout:limits.exit});
    return 'taskkill '+(result.error?.code||result.signal||'status '+result.status);
   }catch(error){return error.code||error.message;}
  };
- const waitExit=async()=>{if(ended||!child)return true;try{await bounded(exited,limits.exit,'CARDINAL_BROWSER_EXIT_TIMEOUT');}catch{}return ended;};
+ const waitExit=async()=>{
+  if(hasExited())return true;
+  try{await bounded(exited,limits.exit,'CARDINAL_BROWSER_EXIT_TIMEOUT');return true;}catch{
+   if(hasExited())return true;
+   // Node may still have a pending child notification. Signal 0 checks the PID without terminating it.
+   try{io.signalProcess(child.pid,0);}catch(error){return error.code==='ESRCH';}
+   return false;
+  }
+ };
  const cleanup=async()=>{if(!owned)return;for(let i=0;i<limits.cleanupAttempts;i++){try{if(path.resolve(dir)!==ownedPath)throw Error('CARDINAL_PROFILE_PATH_CHANGED');io.fs.rmSync(dir,{recursive:true,force:true});return;}catch(error){if(i+1===limits.cleanupAttempts)throw Error('CARDINAL_PROFILE_CLEANUP: '+error.message);await io.sleep(250);}}};
  const dispose=graceful=>{if(disposal)return disposal;disposal=(async()=>{
   let closeResult='not requested',killResult='not needed';
-  if(graceful&&!ended&&!hasExited()){
+  if(graceful&&!hasExited()){
    let control=conn;
    try{
     // The page session can send browser-wide commands. Reconnect only if the page is gone.
@@ -102,13 +111,18 @@ async function launch({executable=findBrowser(),viewport={width:1920,height:1080
     closeResult='acknowledged';
    }catch(error){closeResult=error.message;}finally{control.close();}
   }else conn?.close();
-  if(child&&!ended){if(!graceful||!await waitExit())killResult=kill();await waitExit();}
-  if(child&&!ended){const error=Error('CARDINAL_BROWSER_EXIT_TIMEOUT pid='+child.pid+' profile='+dir+'; Browser.close: '+closeResult+'; termination: '+killResult);error.cleanupFailure={browserPid:child.pid,profile:dir,processClosed:false,reason:'exit-timeout'};throw error;}
+  if(child&&!hasExited()&&(!graceful||!await waitExit())){
+   killResult=kill();
+   if(!await waitExit()){
+    const error=Error('CARDINAL_BROWSER_EXIT_TIMEOUT pid='+child.pid+' profile='+dir+'; Browser.close: '+closeResult+'; termination: '+killResult);
+    error.cleanupFailure={browserPid:child.pid,profile:dir,processClosed:false,reason:'exit-timeout'};throw error;
+   }
+  }
   try{await cleanup();}catch(error){error.cleanupFailure={browserPid:child?.pid||null,profile:dir,processClosed:true,reason:'profile-cleanup'};throw error;}})();return disposal;};
  try{
   child=io.spawn(executable,args,{stdio:'ignore',windowsHide:true});
-  child.once('close',()=>{ended=true;finishExit();});child.once('error',error=>{spawnError=error;if(!child.pid){ended=true;finishExit();}});
-  const until=Date.now()+limits.startup;while(Date.now()<until){try{const [p,b]=io.fs.readFileSync(path.join(dir,'DevToolsActivePort'),'utf8').split(/\r?\n/);if(+p){port=+p;browserPath=b;break;}}catch{}if(ended||hasExited()||spawnError)break;await io.sleep(100);}
+  child.once('exit',noteExit);child.once('close',noteExit);child.once('error',error=>{spawnError=error;if(!child.pid)noteExit();});
+  const until=Date.now()+limits.startup;while(Date.now()<until){try{const [p,b]=io.fs.readFileSync(path.join(dir,'DevToolsActivePort'),'utf8').split(/\r?\n/);if(+p){port=+p;browserPath=b;break;}}catch{}if(hasExited()||spawnError)break;await io.sleep(100);}
   if(!port)throw Error('CARDINAL_BROWSER_START'+(spawnError?': '+spawnError.message:''));
   let target=null;const targetUntil=Date.now()+limits.target;while(Date.now()<targetUntil&&!target){try{const remaining=Math.max(1,Math.min(1000,targetUntil-Date.now()));const response=await bounded(io.fetch('http://127.0.0.1:'+port+'/json/list',{signal:AbortSignal.timeout(remaining)}),remaining,'cdp target timeout');const list=await bounded(response.json(),remaining,'cdp target JSON timeout');target=list.find(t=>t.type==='page');}catch{}if(!target)await io.sleep(100);}
   if(!target)throw Error('CARDINAL_BROWSER_TARGET');
