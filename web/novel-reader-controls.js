@@ -15,52 +15,167 @@ const glyphs = {
   curl: '<path d="M6 4h12v10l-5 6H6a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1Zm7 16v-5a1 1 0 0 1 1-1h4"/>',
   fade: '<rect x="5" y="4" width="14" height="16" rx="2"/><path d="m13 7-4 6h4l-2 4"/>',
   scroll: '<rect x="4" y="4" width="16" height="16" rx="2"/><path d="M8 8h8m-8 4h8m-8 4h5"/>',
-  color: '<circle cx="12" cy="12" r="8"/><path d="M12 4a8 8 0 0 0 0 16Z" fill="currentColor" stroke="none"/>',
   custom: '<path d="M4 7h16M4 12h16M4 17h16M8 5v4m8 1v4m-5 1v4"/>'
 };
 
 export const readerIcon = name => '<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round">' + glyphs[name] + '</svg>';
 
 export const readerLabels = {
-  zh: { typography:'字体与排版', menu:'阅读菜单', search:'在图书中搜索', themes:'主题与设置', notes:'摘要', full:'全屏阅读', unfull:'退出全屏', singleLang:'单语', dualLang:'双语', style:'翻页方式', color:'面板外观', auto:'跟随软件', dark:'深色', light:'浅色', custom:'自定义', less:'小', more:'大', slide:'滑动', curl:'卷页', fade:'快速淡入淡出', scroll:'滚动', spread:'页数布局', presets:['原始','安静','纸张','粗体','平静','专注'], noMatches:'书中没有匹配的内容', results:n=>`${n} 条结果`, configure:'自定义阅读设置', translation:'双语翻译方式', trEdition:'零延迟翻译', trGoogle:'谷歌翻译', trModel:'本地模型', trApi:'API 翻译', noLocalTranslation:'书架中没有匹配的中文版。', apiNotConfigured:'请先在软件的翻译设置中配置 API。', translationUnavailable:'当前翻译方式暂时不可用。', end:'退出阅读' },
-  ja: { typography:'フォントと組版', menu:'読書メニュー', search:'本の中を検索', themes:'テーマと設定', notes:'抜粋', full:'全画面で読む', unfull:'全画面を終了', singleLang:'原文のみ', dualLang:'対訳', style:'ページの切り替え', color:'パネルの外観', auto:'アプリに合わせる', dark:'ダーク', light:'ライト', custom:'カスタム', less:'小', more:'大', slide:'スライド', curl:'ページをめくる', fade:'短いフェード', scroll:'スクロール', spread:'ページ構成', presets:['標準','静か','紙','太字','穏やか','集中'], noMatches:'一致する箇所がありません', results:n=>`${n} 件`, configure:'読書設定をカスタマイズ', translation:'対訳の方式', trEdition:'遅延なしの対訳', trGoogle:'Google 翻訳', trModel:'ローカルモデル', trApi:'API 翻訳', noLocalTranslation:'本棚に対応する中国語版がありません。', apiNotConfigured:'アプリの翻訳設定で API を設定してください。', translationUnavailable:'現在の翻訳方式は利用できません。', end:'読書を終了' },
-  en: { typography:'Fonts and typesetting', menu:'Reading menu', search:'Search this book', themes:'Theme and settings', notes:'Excerpts', full:'Full-screen reading', unfull:'Exit full screen', singleLang:'Original only', dualLang:'Bilingual', style:'Page transitions', color:'Panel appearance', auto:'Follow app', dark:'Dark', light:'Light', custom:'Customize', less:'A−', more:'A+', slide:'Slide', curl:'Page curl', fade:'Quick fade', scroll:'Scroll', spread:'Page layout', presets:['Original','Quiet','Paper','Bold','Calm','Focus'], noMatches:'No matches in this book', results:n=>`${n} results`, configure:'Custom reading settings', translation:'Bilingual translation mode', trEdition:'Zero-latency translation', trGoogle:'Google Translate', trModel:'Local model', trApi:'API translation', noLocalTranslation:'There is no matching Chinese edition on your shelf.', apiNotConfigured:'Set up an API in the app’s translation settings.', translationUnavailable:'This translation mode is currently unavailable.', end:'Exit reader' }
+  zh: { typography:'字体与排版', menu:'阅读菜单', search:'在图书中搜索', themes:'主题与设置', notes:'摘要', full:'全屏阅读', unfull:'退出全屏', singleLang:'单语', dualLang:'双语', style:'翻页方式', auto:'跟随软件', custom:'自定义', less:'小', more:'大', slide:'滑动', curl:'卷页', fade:'快速淡入淡出', scroll:'滚动', spread:'页数布局', presets:['原始','安静','纸张','粗体','平静','专注'], noMatches:'书中没有匹配的内容', results:n=>`${n} 条结果`, configure:'自定义阅读设置', translation:'双语翻译方式', trEdition:'零延迟翻译', trGoogle:'谷歌翻译', trModel:'本地模型', trApi:'API 翻译', noLocalTranslation:'书架中没有匹配的中文版。', apiNotConfigured:'请先在软件的翻译设置中配置 API。', translationUnavailable:'当前翻译方式暂时不可用。', end:'退出阅读' },
+  ja: { typography:'フォントと組版', menu:'読書メニュー', search:'本の中を検索', themes:'テーマと設定', notes:'抜粋', full:'全画面で読む', unfull:'全画面を終了', singleLang:'原文のみ', dualLang:'対訳', style:'ページの切り替え', auto:'アプリに合わせる', custom:'カスタム', less:'小', more:'大', slide:'スライド', curl:'ページをめくる', fade:'短いフェード', scroll:'スクロール', spread:'ページ構成', presets:['標準','静か','紙','太字','穏やか','集中'], noMatches:'一致する箇所がありません', results:n=>`${n} 件`, configure:'読書設定をカスタマイズ', translation:'対訳の方式', trEdition:'遅延なしの対訳', trGoogle:'Google 翻訳', trModel:'ローカルモデル', trApi:'API 翻訳', noLocalTranslation:'本棚に対応する中国語版がありません。', apiNotConfigured:'アプリの翻訳設定で API を設定してください。', translationUnavailable:'現在の翻訳方式は利用できません。', end:'読書を終了' },
+  en: { typography:'Fonts and typesetting', menu:'Reading menu', search:'Search this book', themes:'Theme and settings', notes:'Excerpts', full:'Full-screen reading', unfull:'Exit full screen', singleLang:'Original only', dualLang:'Bilingual', style:'Page transitions', auto:'Follow app', custom:'Customize', less:'A−', more:'A+', slide:'Slide', curl:'Page curl', fade:'Quick fade', scroll:'Scroll', spread:'Page layout', presets:['Original','Quiet','Paper','Bold','Calm','Focus'], noMatches:'No matches in this book', results:n=>`${n} results`, configure:'Custom reading settings', translation:'Bilingual translation mode', trEdition:'Zero-latency translation', trGoogle:'Google Translate', trModel:'Local model', trApi:'API translation', noLocalTranslation:'There is no matching Chinese edition on your shelf.', apiNotConfigured:'Set up an API in the app’s translation settings.', translationUnavailable:'This translation mode is currently unavailable.', end:'Exit reader' }
 };
 
 const progressText = {
-  zh: { title: '阅读进度', chapter: n => `第 ${n} 章`, page: (n, total) => `第 ${n} / ${total} 页` },
-  ja: { title: '読書の進捗', chapter: n => `第${n}章`, page: (n, total) => `${n} / ${total} ページ` },
-  en: { title: 'Reading progress', chapter: n => `Chapter ${n}`, page: (n, total) => `Page ${n} of ${total}` }
+  zh: { title: '阅读进度', switched: '已切换章节', chapter: n => `第 ${n} 章`, page: (n, total) => `第 ${n} / ${total} 页` },
+  ja: { title: '読書の進捗', switched: '章を移動しました', chapter: n => `第${n}章`, page: (n, total) => `${n} / ${total} ページ` },
+  en: { title: 'Reading progress', switched: 'Chapter changed', chapter: n => `Chapter ${n}`, page: (n, total) => `Page ${n} of ${total}` }
 };
 
-export function showReadingProgress(root, locale, { page, pages, chapter, percent }) {
+function coverAccent(cover) {
+  const canvas = document.createElement('canvas');
+  canvas.width = canvas.height = 24;
+  const context = canvas.getContext('2d', { willReadFrequently: true });
+  context.drawImage(cover, 0, 0, 24, 24);
+  const { data } = context.getImageData(0, 0, 24, 24);
+  const groups = new Map();
+  for (let i = 0; i < data.length; i += 4) {
+    if (data[i + 3] < 128) continue;
+    const r = data[i], g = data[i + 1], b = data[i + 2];
+    const key = (r >> 6) * 16 + (g >> 6) * 4 + (b >> 6);
+    const group = groups.get(key) || { score: 0, count: 0, r: 0, g: 0, b: 0 };
+    group.score += .35 + (Math.max(r, g, b) - Math.min(r, g, b)) / 100;
+    group.count++;
+    group.r += r;
+    group.g += g;
+    group.b += b;
+    groups.set(key, group);
+  }
+  const main = [...groups.values()].sort((a, b) => b.score - a.score)[0];
+  return main ? `rgb(${['r', 'g', 'b'].map(key => Math.round(main[key] / main.count)).join(' ')})` : '';
+}
+
+export function showReadingProgress(root, locale, options) {
+  const { cover, glass } = options;
   const text = Object.hasOwn(progressText, locale) ? progressText[locale] : progressText.zh;
-  const value = Math.min(1, Math.max(0, percent));
+  const format = new Intl.NumberFormat(locale || 'zh', { style: 'percent' });
   const card = document.createElement('div');
   card.className = 'nr-entry-progress';
   card.setAttribute('role', 'status');
-  card.innerHTML = `<span class="nr-entry-icon">${readerIcon('book')}</span>
-    <div class="nr-entry-text"><span>${text.title}</span><strong></strong></div>
+  card.innerHTML = `<span class="nr-entry-wash" aria-hidden="true"></span><span class="nr-entry-icon" aria-hidden="true">${readerIcon('book')}</span>
+    <div class="nr-entry-text"><span></span><strong></strong><small hidden></small></div>
     <span class="nr-entry-percent"></span><span class="nr-entry-track" aria-hidden="true"></span>`;
-  card.querySelector('strong').textContent = [chapter && text.chapter(chapter), text.page(page, pages)].filter(Boolean).join(' · ');
-  card.querySelector('.nr-entry-percent').textContent = new Intl.NumberFormat(locale || 'zh', { style: 'percent' }).format(value);
-  card.style.setProperty('--nr-entry-fill', value * 100 + '%');
+  const title = card.querySelector('.nr-entry-text > span');
+  const heading = card.querySelector('strong');
+  const section = card.querySelector('small');
+  const percentage = card.querySelector('.nr-entry-percent');
+  let chapterMotion;
+  let dismiss;
+  function present({ page, pages, chapter, chapterTitle, percent, switched }) {
+    const value = Math.min(1, Math.max(0, percent));
+    title.textContent = switched ? text.switched : text.title;
+    heading.textContent = [chapter && text.chapter(chapter), text.page(page, pages)].filter(Boolean).join(' · ');
+    section.hidden = !chapterTitle;
+    section.textContent = chapterTitle || '';
+    percentage.textContent = format.format(value);
+    card.style.setProperty('--nr-entry-fill', value * 100 + '%');
+  }
+  present(options);
   root.append(card);
-  let timer = setTimeout(() => {
-    card.classList.add('is-leaving');
-    timer = setTimeout(remove, 240);
-  }, 3600);
+  const releaseGlass = glass?.registerSurface(card);
+  let ready = setTimeout(start, 210);
+  function restartDismissal() {
+    clearTimeout(dismiss);
+    if (card.classList.contains('is-leaving')) {
+      card.dataset.entryRevived = '';
+      card.classList.remove('is-leaving');
+    }
+    dismiss = setTimeout(() => {
+      if (matchMedia('(prefers-reduced-motion: reduce)').matches) { remove(); return; }
+      card.classList.add('is-leaving');
+      dismiss = setTimeout(remove, 290);
+    }, 3600);
+  }
+  function start() {
+    if (!card.isConnected || card.hasAttribute('data-entry-ready')) return;
+    clearTimeout(ready);
+    card.dataset.entryReady = '';
+    restartDismissal();
+  }
+  if (cover) {
+    Promise.resolve(cover).then(async url => {
+      if (!url || !card.isConnected) return;
+      const image = new Image();
+      image.alt = '';
+      image.referrerPolicy = 'no-referrer';
+      image.src = url;
+      await image.decode();
+      if (!card.isConnected) return;
+      const icon = card.querySelector('.nr-entry-icon');
+      const late = card.hasAttribute('data-entry-ready');
+      icon.toggleAttribute('data-entry-cover-late', late);
+      icon.replaceChildren(image);
+      icon.classList.add('has-cover');
+      if (!late) {
+        try {
+          const accent = coverAccent(image);
+          if (accent) card.style.setProperty('--nr-entry-cover-color', accent);
+        } catch { /* Keep the cover when its pixels are unavailable. */ }
+      }
+    }).catch(() => {}).finally(start);
+  } else start();
   function remove() {
-    clearTimeout(timer);
+    clearTimeout(ready);
+    clearTimeout(dismiss);
+    chapterMotion?.cancel();
+    releaseGlass?.();
     card.remove();
   }
+  remove.update = status => {
+    if (!card.isConnected) return false;
+    present(status);
+    if (card.hasAttribute('data-entry-ready')) {
+      restartDismissal();
+      if (matchMedia('(prefers-reduced-motion: no-preference) and (forced-colors: none)').matches) {
+        chapterMotion?.cancel();
+        chapterMotion = heading.animate([{ opacity: .55, transform: 'translateY(4px)' },
+          { opacity: 1, transform: 'none' }], { duration: 185, easing: 'ease-out' });
+      }
+    }
+    return true;
+  };
   return remove;
 }
 
 let readerWindowChange = Promise.resolve();
 
+export function settleReaderViewport() {
+  return new Promise(resolve => {
+    let quiet;
+    function finish() {
+      clearTimeout(quiet);
+      clearTimeout(deadline);
+      window.removeEventListener('resize', resized);
+      resolve();
+    }
+
+    function resized() {
+      clearTimeout(quiet);
+      quiet = setTimeout(finish, 65);
+    }
+
+    // The native command can return before WebView receives the final restored bounds.
+    const deadline = setTimeout(finish, 250);
+    window.addEventListener('resize', resized);
+    resized();
+  });
+}
+
 export function requestReaderFullscreen(windowAction, fullscreen) {
-  const request = readerWindowChange.then(() => windowAction(fullscreen ? 'fullscreen_on' : 'fullscreen_off'));
+  const request = readerWindowChange.then(async () => {
+    await windowAction(fullscreen ? 'fullscreen_on' : 'fullscreen_off');
+    if (!fullscreen) await settleReaderViewport();
+  });
   readerWindowChange = request.catch(() => {});
   return request;
 }
@@ -124,7 +239,7 @@ export function readerMenu(labels, w, esc, content) {
     `<button type="button" class="nr-menu-tool" data-reader-action="${action}" title="${esc(name)}" aria-label="${esc(name)}">${readerIcon(action)}</button>`;
   return `${readerExitButton(labels.end, esc)}
   <div class="nr-menu">
-    <nav class="nr-menu-list" data-reader-menu hidden aria-label="${esc(labels.menu)}">
+    <nav class="nr-menu-list" data-reader-menu hidden inert aria-label="${esc(labels.menu)}">
       ${content ?? `${row('toc', w.toc)}${row('search', labels.search)}${row('type', labels.themes)}${row('notes', labels.notes)}
       <div class="nr-menu-trio">${tool('full', labels.full)}${tool('language', labels.dualLang)}${tool('marks', w.marks)}</div>`}
     </nav>
@@ -173,7 +288,6 @@ export function readerSettings(prefs, papers, labels, w, esc) {
         <div class="nr-font-step"><button data-font-step="-1" type="button" aria-label="${esc(w.fontSize + ' −')}">${esc(labels.less)}</button><button data-font-step="1" type="button" aria-label="${esc(w.fontSize + ' +')}">${esc(labels.more)}</button></div>
         <div class="nr-setting-pop-group">
           ${pop(labels.style, 'scroll', pageTurns.map(turn => option('turn', turn, labels[turn], prefs.turn, turn)).join(''))}
-          ${pop(labels.color, 'color', ['auto','dark','light'].map(color => option('chrome', color, labels[color], prefs.chrome)).join(''))}
         </div>
       </div>
       <label class="nr-font-slider">${readerIcon('type')}<input type="range" min="15" max="30" step="1" value="${prefs.size}" aria-label="${esc(w.fontSize)}" data-reader-size><output>${prefs.size}px</output></label>

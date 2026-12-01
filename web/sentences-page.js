@@ -47,7 +47,7 @@ function sceneURL(api,gameId,file){const key=gameId+'|'+file;let p=SCENES.get(ke
 
 /* rows for the giant set: close to even length, cut after punctuation where it can, never before a closing mark (same rule as detail-collect) */
 const KINSOKU=/^[、。，．！？!?…‥ー)）」』】〕〉》っゃゅょぁぃぅぇぉッャュョァィゥェォ～〜・]/;
-function rowsOf(text){const chars=[...text],n=chars.length;if(n<=9||n>150)return [chars.join('')];
+function rowsOf(text){const chars=[...text],n=chars.length;if(n<=9)return [chars.join('')];
  const count=n<=20?2:Math.min(5,Math.max(3,Math.ceil(n/18))),target=n/count,INF=1e9;
  const cut=i=>{const p=chars[i-1],q=chars[i],hi=x=>/[ぁ-ゟ]/.test(x);let c=/[、。，！？!?…」』）)]/.test(p)?-6:hi(q)?3:hi(p)?.5:1.5;if(KINSOKU.test(q))c+=60;return c;};
  const dp=Array.from({length:count+1},()=>new Array(n+1).fill(INF)),from=Array.from({length:count+1},()=>new Array(n+1).fill(-1));dp[0][0]=0;
@@ -115,21 +115,42 @@ export async function mountSentences(target,{api,locale,esc,toast,errorMessage,e
   filterEl=root.querySelector('.sp-filter'),input=root.querySelector('.sp-q input');
 
  /* ---------- hero ---------- */
- function heroHTML(x){const rows=rowsOf(String(x.text||'')),ind=INDENT[Math.min(rows.length,5)-1],r=rangesOf(String(x.text||''),x.words);let at=0;
-  const big=rows.map((row,i)=>{const chars=[...row],html=chars.map((c,k)=>`<span class="u${r.some(h=>at+k>=h.start&&at+k<h.end)?' em':''}">${esc(c)}</span>`).join('');at+=chars.length;
-   return `<span class="sp-row" style="--ind:${ind[i]??0}%"><span class="sp-mask">${html}</span></span>`;}).join('');
+ const longLine = sentence => [...String(sentence.text || '')].length > 90;
+ function heroHTML(x){
+  const text = String(x.text || ''), long = longLine(x);
+  const rows = long ? [] : rowsOf(text), indent = INDENT[Math.min(rows.length, 5) - 1], ranges = long ? [] : rangesOf(text, x.words);
+  let at = 0;
+  const big = long ? marked(text, x.words, esc) : rows.map((row, i) => {
+    const chars = [...row];
+    const html = chars.map((c, k) => `<span class="u${ranges.some(h => at + k >= h.start && at + k < h.end) ? ' em' : ''}">${esc(c)}</span>`).join('');
+    at += chars.length;
+    return `<span class="sp-row" style="--ind:${indent[i] ?? 0}%"><span class="sp-mask">${html}</span></span>`;
+  }).join('');
   const auto=(x.source||'manual')==='auto',title=titleOf(x);
   return `<p class="sp-lede">${esc(x.id===all[0].id?s.lede:s.ledeOther)}${title?`<span>${x.game_id?`<button type="button" class="link-button" data-sentence-game="${esc(String(x.game_id))}" title="${esc(s.game)}">${esc(title)}</button>`:esc(title)}</span>`:''}</p>
-   <h2 class="sp-big" lang="ja" aria-live="polite"${exAttr(x.text,null,esc)}>${big}</h2>
+   <h2 class="sp-big${long ? ' sp-big-long' : ''}" lang="ja" aria-live="polite"${long ? ' tabindex="0"' : ''}${exAttr(x.text,null,esc)}>${big}</h2>
    <div class="sp-meta"><p class="sp-zh${x.translation?'':' is-none'}">${esc(x.translation||s.noTr)}</p>
     <div class="sp-line"><p class="sp-who"><time>${esc(readTime(x.created_at,locale)||datetime(x.created_at))}</time>${auto?`<span class="sentence-source sp-src">${esc(s.autoTag)}</span>`:''}</p>
      <div class="sp-act"><button type="button" class="text-button" data-sentence-play="${x.id}" title="${esc(s.play)}">${playIc}${esc(s.playShort)}</button>
       ${x.game_id?`<button type="button" class="text-button" data-sentence-game="${esc(String(x.game_id))}">${esc(s.game)}</button>`:''}
       <button type="button" class="text-button sp-del" data-sentence-delete="${x.id}" aria-label="${esc(s.remove)}" title="${esc(s.remove)}">${icon('trash')}<span>${esc(s.remove)}</span></button></div></div>
     ${x.words?.length?`<div class="sentence-words sp-words"><span class="muted">${esc(s.words)}</span>${x.words.map(w=>`<button type="button" class="sentence-word" data-lookup="${esc(w.spelling)}" title="${esc(s.lookup+w.spelling)}">${esc(w.spelling)}${w.reading&&w.reading!==w.spelling?`<small>${esc(w.reading)}</small>`:''}</button>`).join('')}</div>`:''}</div>`;}
- function fit(){const big=heroIn.querySelector('.sp-big');if(!big)return;big.style.removeProperty('--sp-fit');const W=big.clientWidth;if(!W)return;let ratio=1;
-  big.querySelectorAll('.sp-mask').forEach(m=>{const ind=parseFloat(m.parentElement.style.getPropertyValue('--ind'))||0,room=W*(1-ind/100)-8;if(m.scrollWidth&&m.scrollWidth>room)ratio=Math.min(ratio,room/m.scrollWidth);});
-  if(ratio<1)big.style.setProperty('--sp-fit',ratio.toFixed(4));big.classList.toggle('is-wrap',ratio<.42);}
+ function fit(){
+  const big = heroIn.querySelector('.sp-big:not(.sp-big-long)');
+  if (!big?.clientWidth) return;
+  // Measure the same unwrapped layout each time, even after the narrow layout wraps.
+  big.classList.remove('is-wrap');
+  big.style.removeProperty('--sp-fit');
+  const width = big.clientWidth;
+  let ratio = 1;
+  for (const mask of big.querySelectorAll('.sp-mask')) {
+    const indent = parseFloat(mask.parentElement.style.getPropertyValue('--ind')) || 0;
+    const room = width * (1 - indent / 100) - 8;
+    if (mask.scrollWidth > room) ratio = Math.min(ratio, room / mask.scrollWidth);
+  }
+  if (ratio < 1) big.style.setProperty('--sp-fit', ratio.toFixed(4));
+  big.classList.toggle('is-wrap', ratio < .42);
+ }
  let sceneTicket=0;
  /* the CG is only ever this sentence's own scene frame; anything else (no scene, a failed read) leaves the hero type-only */
  function paintCg(x){const ticket=++sceneTicket,has=!!(x.scene?.file&&x.game_id);hero.classList.toggle('has-cg',has);heroPol.classList.remove('ok');cgImg.removeAttribute('src');
@@ -144,8 +165,14 @@ export async function mountSentences(target,{api,locale,esc,toast,errorMessage,e
  let swapTl=null;
  function setHero(x,{scroll=true}={}){if(!x||x.id===cur.id&&heroIn.childElementCount)return;cur=x;markCards();
   if(scroll&&hero.getBoundingClientRect().top<(main?.getBoundingClientRect().top||0))hero.scrollIntoView({block:'start',behavior:reduced()?'auto':'smooth'});
-  const gsap=motion();if(!gsap){fillHero();return;}
-  swapTl?.progress(1).kill();
+  const gsap=motion();
+  swapTl?.kill();
+  gsap?.killTweensOf(cg);
+  if (!gsap || longLine(x) || heroIn.querySelector('.sp-big-long')) {
+    if (gsap) gsap.set(cg, { clearProps: 'opacity,visibility,transform' });
+    fillHero();
+    return;
+  }
   add(()=>{const units=heroIn.querySelectorAll('.u');swapTl=gsap.timeline({defaults:{ease:'power3.in'}})
    .to(units,{yPercent:-118,duration:.3,stagger:{amount:Math.min(.25,units.length*.01)}})
    .to(heroIn.querySelectorAll('.sp-lede,.sp-meta'),{autoAlpha:0,duration:.2},0)
@@ -153,7 +180,11 @@ export async function mountSentences(target,{api,locale,esc,toast,errorMessage,e
    .add(()=>{if(!alive)return;const shown=fillHero();const fresh=heroIn.querySelectorAll('.u');
     add(()=>gsap.timeline({defaults:{ease:'power4.out'}}).from(fresh,{yPercent:118,duration:.7,stagger:{amount:Math.min(.5,fresh.length*.025)}})
      .from(heroIn.querySelectorAll('.sp-lede,.sp-meta'),{autoAlpha:0,y:10,duration:.45},'<.15'));
-    shown.then(ok=>{if(alive&&ok)add(()=>gsap.fromTo(cg,{autoAlpha:0,y:-26,rotation:-7},{autoAlpha:1,y:0,rotation:0,duration:.75,ease:'back.out(1.4)'}));else gsap.set(cg,{autoAlpha:1});});});});}
+    shown.then(ok=>{
+      if(!alive || cur !== x) return;
+      if(ok && motion()) add(()=>gsap.fromTo(cg,{autoAlpha:0,y:-26,rotation:-7},{autoAlpha:1,y:0,rotation:0,duration:.75,ease:'back.out(1.4)'}));
+      else gsap.set(cg,{autoAlpha:1});
+    });});});}
  function bindHero(){heroIn.querySelectorAll('[data-sentence-play]').forEach(b=>b.addEventListener('click',()=>play(b)));
   /* 2026-11-15 原声 or 朗读 on each play button */labelVoices(api,[...heroIn.querySelectorAll('[data-sentence-play]')].map(b=>({button:b,id:Number(b.dataset.sentencePlay),text:byId.get(String(b.dataset.sentencePlay))?.text})));
   heroIn.querySelectorAll('[data-sentence-delete]').forEach(b=>b.addEventListener('click',()=>{if(!b.classList.contains('armed')){b.classList.add('armed');b.querySelector('span').textContent=s.confirm;
@@ -198,7 +229,25 @@ export async function mountSentences(target,{api,locale,esc,toast,errorMessage,e
  track.addEventListener('dblclick',e=>{const p=e.target.closest('.sp-pol');if(p&&!moved)inspect(p);});
  function markCards(){track.querySelectorAll('.sp-pair').forEach(c=>c.classList.toggle('is-cur',c.dataset.spPair===String(cur.id)));
   listEl.querySelectorAll('[data-sentence-id]').forEach(r=>r.classList.toggle('is-cur',r.dataset.sentenceId===String(cur.id)));}
- const ro=typeof ResizeObserver==='function'?new ResizeObserver(()=>{measure();moveTo(x,{instant:true});fit();}):null;ro?.observe(viewport);ro?.observe(heroIn);offs.push(()=>ro?.disconnect(),()=>tween?.kill());
+ const ro = typeof ResizeObserver === 'function' ? new ResizeObserver(entries => {
+  for (const { target, contentRect } of entries) {
+    if (target === viewport && contentRect.width !== stripWidth) {
+      stripWidth = contentRect.width;
+      measure();
+      moveTo(x, { instant: true });
+    }
+    if (target === heroIn && contentRect.width !== heroWidth) {
+      heroWidth = contentRect.width;
+      fit();
+    }
+  }
+ }) : null;
+ let heroWidth, stripWidth;
+ ro?.observe(viewport);
+ ro?.observe(heroIn);
+ const ruby = new MutationObserver(() => fit());
+ ruby.observe(heroIn, { childList: true, subtree: true });
+ offs.push(() => ro?.disconnect(), () => ruby.disconnect(), () => tween?.kill());
  measure();progress();
  /* thumbnails: loaded when the strip comes near view */
  const thumbs=[...track.querySelectorAll('[data-scene-file]')];let thumbsDone=false;
@@ -246,7 +295,7 @@ export async function mountSentences(target,{api,locale,esc,toast,errorMessage,e
  /* the serif face may land after the first measure: fit the rows again once fonts are in */
  const refit=()=>{if(alive)fit();};document.fonts?.ready?.then(refit);document.fonts?.addEventListener?.('loadingdone',refit);offs.push(()=>document.fonts?.removeEventListener?.('loadingdone',refit));
  const gsap=motion();
- if(gsap)add(()=>{gsap.timeline({defaults:{ease:'power4.out'}}).from(heroIn.querySelectorAll('.u'),{yPercent:118,duration:.8,stagger:{amount:.45}})
+ if(gsap && !longLine(cur))add(()=>{gsap.timeline({defaults:{ease:'power4.out'}}).from(heroIn.querySelectorAll('.u'),{yPercent:118,duration:.8,stagger:{amount:.45}})
   .from(heroIn.querySelectorAll('.sp-lede,.sp-meta'),{autoAlpha:0,y:12,duration:.5},'<.2')
   .from(track.querySelectorAll('.sp-pair'),{autoAlpha:0,x:60,y:24,rotation:4,duration:.7,stagger:.05},'<.1');});
  if(want){const node=listEl.querySelector(`[data-sentence-id="${cur.id}"]`);node?.classList.add('sentence-focus');requestAnimationFrame(()=>hero.scrollIntoView({block:'start'}));}

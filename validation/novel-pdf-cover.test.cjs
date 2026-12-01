@@ -21,7 +21,7 @@ const edge = [process.env.MEGULIT_EDGE,
 const web = path.resolve(__dirname,'../web');
 const stream = (content, properties = '') =>
   '<< ' + properties + ' /Length ' + content.length + ' >>\nstream\n' + content + '\nendstream';
-function samplePdf() {
+function samplePdf(extra = 0) {
   const width = 1800;
   const height = 2400;
   const blue = Buffer.alloc(width * height * 3, Buffer.from([0, 0, 255]));
@@ -39,6 +39,14 @@ function samplePdf() {
       '61 160 8 10 re f 74 160 8 10 re f 87 160 8 10 re f 100 160 8 10 re f 113 160 8 10 re f 126 160 8 10 re f'),
     '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>'
   ];
+  if (extra) {
+    const kids = Array.from({ length: extra }, (_, i) => `${i + 11} 0 R`);
+    objects[1] = `<< /Type /Pages /Count ${3 + extra} /Kids [3 0 R 4 0 R 8 0 R ${kids.join(' ')}] >>`;
+    for (const [index] of kids.entries()) {
+      const contents = index === 12 ? 5 : 9;
+      objects.push('<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 250] /Resources << /Font << /F1 10 0 R >> >> /Contents ' + contents + ' 0 R >>');
+    }
+  }
   let pdf = '%PDF-1.4\n';
   const offsets = [];
   objects.forEach((object, i) => { offsets.push(pdf.length); pdf += (i + 1) + ' 0 obj\n' + object + '\nendobj\n'; });
@@ -238,7 +246,7 @@ test('PDF 封面、漫画整句点读、跨列分词及连续翻页', {skip:!edg
       try {
         if (req.url === '/') {
           res.setHeader('Content-Type','text/html; charset=utf-8');
-          return res.end('<link rel="stylesheet" href="/daily.css"><link rel="stylesheet" href="/novel.css"><style>#host>.nv-pdf{height:100%;width:100%}</style><div style="height:90vh" id="host"></div><script type="module" src="/fixture.mjs"></script>');
+          return res.end('<link rel="stylesheet" href="/daily.css"><link rel="stylesheet" href="/novel.css"><style>#host>.nv-pdf{height:100%;width:100%}body [hidden]{display:none!important}</style><div style="height:90vh" id="host"></div><script type="module" src="/fixture.mjs"></script>');
         }
         if (req.url === '/fixture.mjs') {
           res.setHeader('Content-Type','text/javascript; charset=utf-8');
@@ -248,7 +256,7 @@ test('PDF 封面、漫画整句点读、跨列分词及连续翻页', {skip:!edg
             "const id=" + JSON.stringify(id) + ";window.cover=()=>createPdfCover(api,id);" +
             "let focused=false;document.hasFocus=()=>focused;" +
             "window.focusReader=value=>{focused=value;dispatchEvent(new Event(value?'focus':'blur'));};" +
-            "window.windowActions=[];window.reader=(startPage=0)=>openPdfReader(document.querySelector('#host'),{api,id,esc:String,startPage,hasCover:true,windowAction:async action=>windowActions.push(action),onExit:()=>{}});" +
+            "window.windowActions=[];window.reader=(startPage=0,bookId=id)=>openPdfReader(document.querySelector('#host'),{api,id:bookId,esc:String,startPage,cover:bookId===id?window.fixtureCover:undefined,windowAction:async action=>{windowActions.push(action);return window.pdfWindowAction?.(action);},beforeExit:()=>window.pdfBeforeExit?.(),onExit:()=>{}});" +
             "window.pageColor=()=>{const c=document.querySelector('.nv-pdf-stage canvas:not([hidden])');" +
             "return c ? [...c.getContext('2d').getImageData(20,20,1,1).data].slice(0,3).join(',') : '';};" +
             "window.turn=key=>dispatchEvent(new KeyboardEvent('keydown',{key,cancelable:true}));");
@@ -334,7 +342,7 @@ test('PDF 封面、漫画整句点读、跨列分词及连续翻页', {skip:!edg
       }
       assert.equal(await browser.evaluate('pageColor()'),color);
     };
-    await browser.evaluate('window.pdfReader=reader();true');
+    await browser.evaluate(`window.fixtureCover=${JSON.stringify(result.cover)}; window.pdfReader=reader();true`);
     await waitForColor('255,0,0');
     await browser.evaluate('turn("ArrowRight")');
     await waitForColor('0,0,255');
@@ -349,6 +357,36 @@ test('PDF 封面、漫画整句点读、跨列分词及连续翻页', {skip:!edg
           samples:[[.1,.1],[.25,.4],[.7,.2],[.45,.34]].map(([x,y])=>Array.from(c.getContext('2d').getImageData(c.width*x,c.height*y,1,1).data))};
       })()`)));
     };
+    await browser.send('Emulation.setEmulatedMedia',{features:[{name:'prefers-reduced-motion',value:'no-preference'}]});
+    const pdfGlass = `['.nr-exit-trigger','.nr-menu-trigger','[data-reader-menu]'].map(selector =>
+      getComputedStyle(document.querySelector(selector)).backdropFilter)`;
+    await browser.evaluate('document.querySelector(".nr-menu-trigger").click()');
+    await waitUntil(()=>browser.evaluate(`${pdfGlass}.every(filter => filter.includes('nr-refraction-'))`));
+    await waitUntil(() => browser.evaluate(`document.querySelector('.nr-entry-icon img')?.src === window.fixtureCover`));
+    assert.deepEqual((await browser.evaluate(pdfGlass)).map(value=>value.match(/blur\(([^)]+)\)/)?.[1]), [
+      '3.85px', '3.85px', '11px'
+    ]);
+    const exitColor = `getComputedStyle(document.querySelector('.nr-exit-trigger')).color`;
+    const invertPDF = `document.querySelector('[data-pdf-setting="invert"]').click()`;
+    await browser.evaluate(`(() => {
+      const page = document.querySelector('.nv-pdf-sheet canvas').getBoundingClientRect();
+      const ui = document.querySelector('.nr-reader-ui').getBoundingClientRect();
+      const exit = document.querySelector('.nr-exit-trigger');
+      Object.assign(exit.style, { left: (page.left - ui.left + page.width * .1) + 'px',
+        top: (page.top - ui.top + page.height * .1) + 'px', right: 'auto' });
+      ${invertPDF};
+    })()`);
+    await waitUntil(() => browser.evaluate(`${exitColor} === 'rgb(34, 34, 34)'`));
+    await browser.evaluate(invertPDF);
+    await waitUntil(() => browser.evaluate(`${exitColor} === 'rgb(245, 245, 245)'`));
+    await browser.evaluate(`['top', 'left', 'right'].forEach(key =>
+      document.querySelector('.nr-exit-trigger').style.removeProperty(key))`);
+    await browser.send('Emulation.setEmulatedMedia',{features:[{name:'prefers-reduced-motion',value:'reduce'}]});
+    assert.deepEqual(await browser.evaluate(pdfGlass), ['none','none','none']);
+    assert.equal(await browser.evaluate(`getComputedStyle(document.querySelector('.nr-entry-progress')).animationName`), 'none');
+    assert.equal(await browser.evaluate(`getComputedStyle(document.querySelector('.nr-glass-settings')).display`), 'none');
+    await browser.evaluate('document.querySelector(".nr-menu-trigger").click()');
+    await browser.send('Emulation.setEmulatedMedia',{features:[{name:'prefers-reduced-motion',value:'no-preference'}]});
     const pickMode = async mode => browser.evaluate(`(()=>{
       const trigger=document.querySelector('.nr-menu-trigger');
       trigger.click();
@@ -443,7 +481,20 @@ test('PDF 封面、漫画整句点读、跨列分词及连续翻页', {skip:!edg
       return !menu.hidden&&menu.querySelector('[data-pdf-setting=mode]').closest('details').open&&
         menu.querySelector('[data-pdf-setting=mode]').options.length===6&&menu.scrollHeight>=menu.clientHeight;
     })()`));
-    await browser.evaluate('document.querySelector(".nr-menu-trigger").click()');
+    const pdfOptions = 'document.querySelector(".nv-pdf-options")';
+    await new Promise(resolve => setTimeout(resolve, 320));
+    await browser.evaluate(`${pdfOptions}.querySelector('summary').click()`);
+    assert(await browser.evaluate(`!${pdfOptions}.open && getComputedStyle(${pdfOptions}, '::details-content').contentVisibility === 'visible'`));
+    assert.deepEqual(await browser.evaluate(`(() => {
+      const menu = document.querySelector('[data-reader-menu]');
+      const trigger = document.querySelector('.nr-menu-trigger');
+      trigger.click();
+      const retracting = [getComputedStyle(menu).display, getComputedStyle(menu).backdropFilter.includes('nr-refraction-'), menu.inert];
+      trigger.click();
+      const reopened = !menu.inert && trigger.ariaExpanded === 'true';
+      trigger.click();
+      return [...retracting, reopened];
+    })()`), ['grid', true, true, true]);
     const setting=async (name,value)=>browser.evaluate(`(()=>{
       const input=document.querySelector('[data-pdf-setting="${name}"]');
       if(input.type==='checkbox')input.checked=${JSON.stringify(value)};else input.value=${JSON.stringify(value)};
@@ -476,8 +527,14 @@ test('PDF 封面、漫画整句点读、跨列分词及连续翻页', {skip:!edg
     await waitUntil(()=>browser.evaluate('!document.querySelector("[data-pdf-clock]").hidden&&document.querySelector("[data-pdf-clock]").textContent.endsWith("72%")'));
     await setting('systemBars',false);
     await waitUntil(()=>browser.evaluate('windowActions.includes("fullscreen_on")'));
+    await browser.evaluate(`window.pdfWindowAction = action => action === 'fullscreen_off'
+      ? new Promise(resolve => { window.restorePdfWindow = resolve; }) : undefined; true`);
     await setting('systemBars',true);
-    await waitUntil(()=>browser.evaluate('windowActions.includes("fullscreen_off")'));
+    await waitUntil(()=>browser.evaluate('Boolean(window.restorePdfWindow)'));
+    assert(await browser.evaluate('document.querySelector("#host").classList.contains("nr-fullscreen")'),
+      'PDF pages still use fullscreen layout while the OS is restoring the window');
+    await browser.evaluate('restorePdfWindow(); window.pdfWindowAction = null; true');
+    await waitUntil(()=>browser.evaluate('!document.querySelector("#host").classList.contains("nr-fullscreen")'));
     await browser.evaluate('document.querySelector("[data-action=fullscreen]").click()');
     assert(await browser.evaluate('document.querySelector("[data-action=fullscreen]").textContent==="退出全屏"'));
     await browser.evaluate('document.querySelector("[data-action=fullscreen]").click()');
@@ -556,7 +613,7 @@ test('PDF 封面、漫画整句点读、跨列分词及连续翻页', {skip:!edg
     await waitForColor('255,0,0');
     assert.deepEqual(await viewportGaps(1),[0,0,0,0],'fullscreen paged mode fits the entire portrait page');
     await toggleFullscreen();
-    await waitForColor('255,0,0');
+    await waitUntil(async () => (await viewportGaps(1))?.slice(2).every(gap => gap === 16));
     assert.deepEqual((await viewportGaps(1)).slice(2),[16,16],'leaving fullscreen restores the margins');
     await browser.evaluate('document.querySelector("#host").classList.remove("nr-host")');
 
@@ -637,6 +694,106 @@ test('PDF 封面、漫画整句点读、跨列分词及连续翻页', {skip:!edg
     await new Promise(resolve => setTimeout(resolve, 1100));
     await browser.evaluate('window.pdfReader.exit()');
     assert.equal((await call('novel_detail',{id})).seconds,seconds);
+    const galleryFile = path.join(root, 'gallery.pdf');
+    fs.writeFileSync(galleryFile, samplePdf(17), 'latin1');
+    const { imported: [{ id: galleryId }] } = await call('novel_import', { paths: [galleryFile] });
+    await browser.evaluate(`document.querySelector('#host').inert=false; window.pdfReader=reader(6,${JSON.stringify(galleryId)});`);
+    await setting('mode', 'page-ltr');
+    const film = 'document.querySelector(".nv-pdf-filmstrip")';
+    const center = `${film}.querySelector('.nv-filmstrip-center')`;
+    const track = `${film}.querySelector('.nv-filmstrip-track')`;
+    const tiles = () => browser.evaluate(`[...${track}.children].map(tile => +tile.dataset.filmPage).sort((a, b) => a - b)`);
+    const centered = () => browser.evaluate(`(() => {
+      const stripBox = ${film}.getBoundingClientRect();
+      const preview = ${center}.getBoundingClientRect();
+      return Math.abs(stripBox.left + stripBox.width / 2 - preview.left - preview.width / 2) < 1;
+    })()`);
+    await waitUntil(() => browser.evaluate(`!${film}.hidden && ${center}.dataset.filmPage === '7' && ${center}.querySelector('img[src]') !== null`));
+    assert.deepEqual(await tiles(), [5, 6, 7, 8, 9]);
+    assert(await centered());
+    assert.equal(await browser.evaluate(`${film}.querySelector('input')`), null);
+    const indicators = () => browser.evaluate(`document.querySelector('.nv-pdf-indicators').getBoundingClientRect().top`);
+    const indicatorTop = await indicators();
+    const snapshotFilmstrip = async name => {
+      if (!process.env.MEGULIT_READER_GLASS_SHOTS) return;
+      const shot = await browser.send('Page.captureScreenshot', { format: 'png' });
+      fs.writeFileSync(path.join(process.env.MEGULIT_READER_GLASS_SHOTS, name + '.png'), Buffer.from(shot.data, 'base64'));
+    };
+    await waitUntil(() => browser.evaluate(`${film}.getAnimations().length === 0`));
+    await snapshotFilmstrip('pdf-gallery-nearby');
+    const start = await browser.evaluate(`(() => {
+      const box = ${center}.getBoundingClientRect();
+      return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+    })()`);
+    const mouse = (type, dx, buttons) => browser.send('Input.dispatchMouseEvent', {
+      type, x: start.x + dx, y: start.y, button: 'left', buttons, clickCount: 1
+    });
+    await mouse('mousePressed', 0, 1);
+    await mouse('mouseMoved', -16, 1);
+    assert(await browser.evaluate(`new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(() =>
+      resolve(${film}.getAnimations({ subtree: true }).some(animation => animation.transitionProperty === 'filter')))))`),
+    'extra thumbnails sharpen as the ruler expands');
+    assert(await browser.evaluate(`(() => {
+      const transform = new DOMMatrix(getComputedStyle(${track}).transform);
+      return Math.abs(transform.m41 % 38) === 16;
+    })()`), 'a partial-page drag moves the ruler by pixels');
+    await mouse('mouseMoved', -334, 1);
+    await waitUntil(() => browser.evaluate(`${center}.dataset.filmPage === '16'`));
+    const dense = await tiles();
+    assert(dense.length > 5);
+    assert(dense.every((number, index) => number === dense[0] + index));
+    assert(await centered());
+    const scrubColor = `(() => {
+      const canvas = document.querySelector('.nv-pdf-scrub-preview canvas');
+      return canvas && [...canvas.getContext('2d').getImageData(0, 0, 1, 1).data].slice(0, 3).join(',');
+    })()`;
+    for (let i = 0; i < 40 && await browser.evaluate(scrubColor) !== '255,0,0'; i++) {
+      await new Promise(resolve => setTimeout(resolve, 25));
+    }
+    assert.equal(await browser.evaluate(scrubColor), '255,0,0', 'the PDF viewport shows the red target page while dragging');
+    await snapshotFilmstrip('pdf-gallery-scrubbing');
+    assert(await pageIs(7), 'a drag previews the page while the committed position stays put');
+    await mouse('mouseMoved', -215, 1);
+    await waitUntil(() => browser.evaluate(`${scrubColor} === '0,0,0'`));
+    await mouse('mouseMoved', -334, 1);
+    await mouse('mouseReleased', -334, 0);
+    await waitUntil(() => pageIs(16));
+    assert(await browser.evaluate(`[...${track}.querySelectorAll('[data-retiring]')].some(tile =>
+      tile.getAnimations().some(animation => animation.transitionProperty === 'filter'))`),
+    'extra thumbnails blur as the ruler returns to five pages');
+    await waitUntil(async () => (await tiles()).length === 5);
+    assert.deepEqual(await tiles(), [14, 15, 16, 17, 18]);
+    assert(await centered());
+    const toggleFilm = () => browser.evaluate(`(() => {
+      const stage = document.querySelector('.nv-pdf-stage');
+      const box = stage.getBoundingClientRect();
+      stage.dispatchEvent(new MouseEvent('click',{bubbles:true,clientX:box.left+box.width/2,clientY:box.top+box.height/2}));
+    })()`);
+    const bottom = await browser.evaluate(`${film}.getBoundingClientRect().bottom`);
+    assert(await browser.evaluate(`${film}.offsetHeight <= 54 && parseFloat(getComputedStyle(${film}).bottom) < 16`),
+      'the desktop capsule is thinner and sits closer to the bottom edge');
+    assert(await browser.evaluate(`parseFloat(getComputedStyle(${film}).borderRadius) >= ${film}.offsetHeight / 2`));
+    await toggleFilm();
+    assert(await browser.evaluate(`!${film}.hidden && ${film}.inert && ${film}.getAnimations().length > 0`));
+    await waitUntil(() => browser.evaluate(`${film}.hidden`));
+    assert(await browser.evaluate(`${film}.getBoundingClientRect().height === 0 && !document.querySelector('.nv-filmstrip-reveal')`));
+    assert.equal(await indicators(), indicatorTop);
+    await toggleFilm();
+    assert(await browser.evaluate(`!${film}.hidden && ${film}.getBoundingClientRect().bottom > ${bottom}`));
+    await toggleFilm();
+    await toggleFilm();
+    await waitUntil(() => browser.evaluate(`${film}.getAnimations().length === 0`));
+    assert(await browser.evaluate(`!${film}.hidden && !${film}.inert`), 'rapid toggles settle in the requested state');
+    assert.equal(await indicators(), indicatorTop);
+    await setting('mode','flow-down');
+    assert(await browser.evaluate(`${film}.hidden`));
+    await waitUntil(() => browser.evaluate(`Boolean(document.querySelector('[data-pdf-sheet="16"] canvas'))`));
+    assert(await browser.evaluate(`(() => {
+      window.pdfBeforeExit = () => new Promise(resolve => { window.finishClose = resolve; });
+      window.pendingClose = window.pdfReader.exit();
+      return typeof window.finishClose === 'function' && document.querySelector('[data-pdf-sheet="16"] canvas')?.width > 0;
+    })()`), 'the PDF stays painted for the shared exit transition');
+    await browser.evaluate('finishClose(); window.pendingClose');
   } finally {
     releaseOcr?.();
     releaseLookup?.();

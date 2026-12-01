@@ -14,7 +14,8 @@ const edgeInstalled = [
   'C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe',
   'C:\\Program Files\\Microsoft\\Edge\\Application\\msedge.exe',
 ].some(file => file && fs.existsSync(file));
-const html = '<!doctype html><meta charset="utf-8"><link rel="stylesheet" href="/daily.css"><link data-novel-style rel="stylesheet" href="/novel.css"><style>body{margin:0}#host{height:100vh}</style><div id="host"></div><main id="main"></main><script type="module" src="/test.mjs"></script>';
+// The desktop app and launch styles both force hidden elements out of layout.
+const html = '<!doctype html><meta charset="utf-8"><link rel="stylesheet" href="/daily.css"><link data-novel-style rel="stylesheet" href="/novel.css"><style>body{margin:0}#host{height:100vh}body [hidden]{display:none!important}</style><div id="host"></div><main id="main"></main><script type="module" src="/test.mjs"></script>';
 const jpParagraphs = ['夕凪図書館に着いた。時計塔へ向かう途中で見えた屋根の向こうには、細い川と石畳の道が続き、遠くの坂の上には朝日に染まった家々が並んでいた。', '橋を渡った。'];
 const js = [
  "import {openReader} from '/novel-reader.js'; import {paintDiscoveryDetail,discoverMessages} from '/novel-discover.js'; import {mountNovel} from '/novel-page.js';",
@@ -23,9 +24,9 @@ const js = [
  "const paragraphs=Array.from({length:50},(_,i)=>'Paragraph '+i+'. '+'A short sentence of test reading material. '.repeat(10));",
  "const calls=[];window.calls=calls; let illustrated=false; let acceptChapter; let acceptImage; const waitingImages=new Map();",
  "window.releaseChapter=()=>acceptChapter(); window.releaseImage=(name='fixture.png',color='#173458')=>{const canvas=document.createElement('canvas');canvas.width=2400;canvas.height=3200;const ctx=canvas.getContext('2d');ctx.fillStyle=color;ctx.fillRect(0,0,2400,3200);waitingImages.get(name)({mime:'image/png',data:canvas.toDataURL().split(',')[1]});};",
- "const api=async (action,args)=>{calls.push([action,args]);switch(action){case 'novel_detail':return illustrated==='bilingual'?{book:{languages:'ja',chapterCount:1},editions:[{languages:'zh',format:'epub'}]}:{book:{languages:'en',chapterCount:3}};case 'novel_bookmarks':return [];case 'novel_chapter':if(illustrated===true&&args.index===1)await new Promise(resolve=>acceptChapter=resolve);return {idx:args.index,paragraphs:illustrated==='bilingual'?"+JSON.stringify(jpParagraphs)+":(illustrated==='adjacent'?[]:illustrated&&args.index===0?paragraphs.slice(0,1):paragraphs).map(text=>'CH'+args.index+' '+text),images:illustrated==='adjacent'&&args.index===0?[{after:0,file:'first.png'},{after:0,file:'second.png'}]:illustrated===true&&args.index===1?[{after:0,file:'fixture.png'}]:[]};case 'novel_bilingual':return {available:true,sentences:{'0:10':'向时钟塔走去。','0:0':'到了夕凪图书馆。','1:0':'过了桥。'}};case 'daily_translate':if(args.mode==='google') await new Promise(resolve=>{window.releaseTranslation=resolve;});return {texts:args.texts.map(text=>args.mode ? args.mode+' '+text : '默认译文：'+text)};case 'novel_image':return new Promise(resolve=>{acceptImage=resolve;waitingImages.set(args.name,resolve);});default:return {};}};",
- "window.mount=async (turn,hasIllustration=false,position={})=>{window.reader?.exit();illustrated=hasIllustration;acceptChapter=acceptImage=null;waitingImages.clear();if(!position.keepPrefs)localStorage.setItem('megulit-novel-reader',JSON.stringify({turn,spread:'single'}));window.reader=await openReader(h,{api,esc,w,id:'fixture',...position,toast:message=>{window.err=message},onExit:()=>h.replaceChildren()});};",
- "window.turnState=()=>{const r=h.querySelector('.novel-reader'),b=r.querySelector('[data-nr-body]');return {x:Number(/-?[0-9.]+/.exec(b.style.transform)?.[0]||0),active:r.getAnimations({subtree:true}).length,first:b.querySelector('p')?.textContent.slice(0,3),paper:getComputedStyle(r).backgroundColor,ink:getComputedStyle(r).color}};",
+ "const api=async (action,args)=>{calls.push([action,args]);switch(action){case 'novel_detail':return illustrated==='bilingual'?{book:{languages:'ja',chapterCount:1},editions:[{languages:'zh',format:'epub'}]}:{book:{languages:'en',chapterCount:3}};case 'novel_bookmarks':return [];case 'novel_chapter':if(illustrated===true&&args.index===1)await new Promise(resolve=>acceptChapter=resolve);return {idx:args.index,title:'测试章节 '+(args.index+1),paragraphs:illustrated==='bilingual'?"+JSON.stringify(jpParagraphs)+":(illustrated==='adjacent'?[]:illustrated&&args.index===0?paragraphs.slice(0,1):paragraphs).map(text=>'CH'+args.index+' '+text),images:illustrated==='adjacent'&&args.index===0?[{after:0,file:'first.png'},{after:0,file:'second.png'}]:illustrated===true&&args.index===1?[{after:0,file:'fixture.png'}]:[]};case 'novel_bilingual':if(window.delayLocalTranslation){await new Promise(resolve=>{window.releaseLocalTranslation=resolve;});return {available:true,sentences:{'0:0':'迟到的译文。'.repeat(60)}};}return {available:true,sentences:{'0:10':'向时钟塔走去。','0:0':'到了夕凪图书馆。','1:0':'过了桥。'}};case 'daily_translate':if(args.mode==='google') await new Promise(resolve=>{window.releaseTranslation=resolve;});return {texts:args.texts.map(text=>args.mode ? args.mode+' '+(window.longMachineTranslation ? text.repeat(12) : text) : '默认译文：'+text)};case 'novel_image':return new Promise(resolve=>{acceptImage=resolve;waitingImages.set(args.name,resolve);});default:return {};}};",
+ "window.mount=async (turn,hasIllustration=false,position={})=>{await window.reader?.exit();illustrated=hasIllustration;acceptChapter=acceptImage=null;waitingImages.clear();if(!position.keepPrefs)localStorage.setItem('megulit-novel-reader',JSON.stringify({turn,spread:'single'}));window.reader=await openReader(h,{api,esc,w,id:'fixture',...position,toast:message=>{window.err=message},onExit:()=>h.replaceChildren()});};",
+ "window.turnState=()=>{const r=h.querySelector('.novel-reader'),b=r.querySelector('[data-nr-body]');return {x:Number(/-?[0-9.]+/.exec(b.style.transform)?.[0]||0),active:r.getAnimations({subtree:true}).filter(a=>!a.effect?.target?.closest?.('.nr-entry-progress')).length,first:b.querySelector('p')?.textContent.slice(0,3),paper:getComputedStyle(r).backgroundColor,ink:getComputedStyle(r).color}};",
  "window.mountRuby=async (reset,embedded=true,language=embedded?'jpn':'ja')=>{window.reader?.exit();if(reset)localStorage.removeItem('megulit-novel-reader');window.rubyCalls=0;const api=async (action,args)=>{if(action==='novel_annotate')window.rubyCalls++;if(action==='speech_preview'){window.voicePhrase=args.text;return {};}if(action==='novel_detail')return {book:{languages:language,chapterCount:1}};if(action==='novel_bookmarks')return [];if(action==='novel_chapter')return {idx:0,paragraphs:['図書館（としょかん）（ここ）へ行く。'],ruby:embedded?[[[0,3,'としょかん',10]]]:undefined};if(action==='novel_annotate')return {available:true,paragraphs:embedded?[[[0,3,'としょかん',10],[15,16,'い']]]:[[[15,16,'い']]],words:[[[0,2],[2,3],[4,9],[15,17]]]};return {};};window.reader=await openReader(h,{api,esc,w,id:'ruby',toast:message=>{window.err=message},onExit:()=>h.replaceChildren()});};",
  `window.mountLongSpeech=async()=>{
    window.reader?.exit();
@@ -64,10 +65,10 @@ const js = [
  "window.mountShelfFixture=async view=>{window.disposeShelf?.();localStorage.setItem('megulit-novel-view',view);const rows=[{id:'v1',title:'夢のシリーズ 1'},{id:'v2',title:'夢のシリーズ 2'}].map(book=>({...book,author:'作家',format:'epub',chapterCount:1,chars:30}));const api=async action=>action==='novel_shelf'?{books:rows,collections:[{id:'collection-test',title:'夢のシリーズ',books:['v1','v2']}]}:{};window.disposeShelf=await mountNovel(document.querySelector('#main'),{api,invoke:async()=>{},esc,locale:'zh',toast:()=>{}});};",
  "window.mountEditionShelf=async()=>{window.disposeShelf?.();localStorage.setItem('megulit-novel-view','list');h.hidden=true;const editions=[{id:'jp',title:'山の図書館',languages:'ja',format:'epub'},{id:'cn',title:'山间图书馆',languages:'zh',format:'epub'}];const api=async(action,args)=>{if(action==='novel_shelf')return {books:[{...editions[0],chapterCount:1,chars:15,editions}]};if(action==='novel_detail'){if(args.id==='cn')await new Promise(resolve=>{window.releaseEdition=resolve;});return {book:{...editions.find(book=>book.id===args.id),chapterCount:1,chars:15,localPath:'fixture.epub'},editions,chapters:[{idx:0,title:args.id,chars:15}]};}return {};};window.disposeShelf=await mountNovel(document.querySelector('#main'),{api,invoke:async()=>{},esc,locale:'zh',toast:()=>{}});};",
  "window.dragFixture=async (view,newVolume=false)=>{window.disposeShelf?.();h.replaceChildren();h.hidden=true;const main=document.querySelector('#main');main.style.cssText='height:100vh;overflow:auto';localStorage.setItem('megulit-novel-view',view);const titles=['Alpha','Bravo','Charlie','Delta','Series 1','Series 2'];if(newVolume)titles.push('Series 3','Echo');const rows=titles.map((title,index)=>({id:'drag-'+index,title,author:'Writer',format:'epub',chapterCount:2,chars:500}));const series=['drag-4','drag-5'];if(newVolume)series.push('drag-6');const api=async action=>action==='novel_shelf'?{books:rows,collections:[{id:'drag-series',title:'Series',books:series}]}:{};window.disposeShelf=await mountNovel(main,{api,invoke:async()=>{},esc,locale:'zh',toast:()=>{}});};",
- "window.wrapFixture=async (view,light=false,width=300,height=200)=>{window.disposeShelf?.();const main=document.querySelector('#main');localStorage.setItem('megulit-novel-view',view);const canvas=document.createElement('canvas');canvas.width=width;canvas.height=height;const ctx=canvas.getContext('2d');ctx.fillStyle='#9d2125';ctx.fillRect(0,0,140,200);ctx.fillStyle=light?'#eee':'#151515';ctx.fillRect(140,0,20,200);ctx.fillStyle='#23853c';ctx.fillRect(160,0,140,200);const book={id:'wrap',title:'Wrap',cover:canvas.toDataURL(),format:'epub',chapterCount:1,chars:90};const api=async action=>action==='novel_shelf'?{books:[book]}:{book,seconds:0,images:[],chapters:[]};window.wrapSource=book.cover;window.disposeShelf=await mountNovel(main,{api,invoke:async()=>{},esc,locale:'zh',toast:()=>{}});};",
+ "window.wrapFixture=async (view,light=false,width=300,height=200)=>{window.disposeShelf?.();const main=document.querySelector('#main');localStorage.setItem('megulit-novel-view',view);const canvas=document.createElement('canvas');canvas.width=width;canvas.height=height;const ctx=canvas.getContext('2d');ctx.fillStyle='#9d2125';ctx.fillRect(0,0,140,200);ctx.fillStyle=light?'#eee':'#151515';ctx.fillRect(140,0,20,200);ctx.fillStyle='#23853c';ctx.fillRect(160,0,140,200);const book={id:'wrap',title:'Wrap',cover:canvas.toDataURL(),format:'epub',chapterCount:1,chars:90};const api=async action=>{if(action==='novel_shelf')return {books:[book]};if(action==='novel_bookmarks')return [];if(action==='novel_chapter')return {idx:0,paragraphs:['The book is open.']};return {book,seconds:0,images:[],chapters:[]};};window.wrapSource=book.cover;window.disposeShelf=await mountNovel(main,{api,invoke:async(cmd,args)=>window.bookWindowAction?.(cmd,args),esc,locale:'zh',toast:()=>{}});};",
  "window.ready=true;",
 ].join('\n');
-const files=new Set(['novel.css','novel-reader.js','novel-reader-controls.js','novel-reader-turn.js','novel-reader-image-worker.js','novel-reader-selection.js','novel-discover.js','novel-i18n.js','novel-page.js','novel-online.js','novel-shelf.js','novel-shelf-drag.js','novel-flow-liquid.js','novel-pdf-reader.js','novel-pdf-settings.js','novel-pdf-favorites.js','novel-comic.js','novel-comic-layout.js','capsule-spring.js','game-reception.js','synopsis-view.js','novel-web.js','daily-view.js','novel-source-look.js','novel-reader-type.js']);
+const files=new Set(['novel.css','novel-reader.js','novel-reader-controls.js','novel-reader-glass.js','gsap-loader.js','vendor/gsap.min.js','vendor/liquid-glass-web/refraction.js','novel-reader-turn.js','novel-reader-image-worker.js','novel-reader-selection.js','novel-discover.js','novel-i18n.js','novel-page.js','novel-online.js','novel-shelf.js','novel-shelf-drag.js','novel-flow-liquid.js','novel-pdf-reader.js','novel-pdf-filmstrip.js','novel-pdf-settings.js','novel-pdf-favorites.js','novel-comic.js','novel-comic-layout.js','capsule-spring.js','game-reception.js','synopsis-view.js','novel-web.js','daily-view.js','novel-source-look.js','novel-reader-type.js']);
 const server = http.createServer((req,res) => {
  if(req.url==='/'){res.writeHead(200,{'Content-Type':'text/html; charset=utf-8'}).end(html);return;}
  if(req.url==='/test.mjs'){res.writeHead(200,{'Content-Type':'text/javascript; charset=utf-8'}).end(js);return;}
@@ -97,6 +98,30 @@ test('文库点读、选句、Escape 和三种翻页模式', { skip: !edgeInstal
     ['status','0%','none']);
   assert.deepEqual(await browser.evaluate(`[getComputedStyle(${entry}).left,getComputedStyle(${entry}).borderRadius]`),
     ['0px','0px'], '新阅读位置提示紧贴左边并使用直角');
+  const triggerElement = 'document.querySelector(".nr-menu-trigger")';
+  const menuElement = 'document.querySelector("[data-reader-menu]")';
+  for (let i=0;i<40&&!await browser.evaluate('Boolean(window.gsap)');i++) await sleep(25);
+  await browser.evaluate(`${triggerElement}.click(); ${triggerElement}.click()`);
+  assert.equal(await browser.evaluate(`getComputedStyle(${menuElement}).display`), 'grid',
+    'the desktop hidden rule must not remove the glass while it retracts');
+  assert.deepEqual(await browser.evaluate(`[
+    ${menuElement}.inert, ${triggerElement}.ariaExpanded,
+    getComputedStyle(${menuElement}).backdropFilter.includes('nr-refraction-'),
+    getComputedStyle(${menuElement}).clipPath.startsWith('inset(')
+  ]`), [true, 'false', true, true], 'closing clips the same refractive glass surface');
+  const edge = await browser.evaluate(`(() => {
+    const rect = ${triggerElement}.getBoundingClientRect();
+    return { x: Math.round(rect.right - 4), y: Math.round(rect.top + rect.height / 2) };
+  })()`);
+  await browser.send('Input.dispatchMouseEvent', { type: 'mousePressed', ...edge, button: 'left', buttons: 1, clickCount: 1 });
+  await browser.send('Input.dispatchMouseEvent', { type: 'mouseReleased', ...edge, button: 'left', buttons: 0, clickCount: 1 });
+  assert.deepEqual(await browser.evaluate(`[${triggerElement}.ariaExpanded, ${menuElement}.inert]`),
+    ['true', false], 'an actual pointer click can reopen the panel before the retraction finishes');
+  for (let i=0;i<30&&await browser.evaluate(`Boolean(${menuElement}.dataset.glassMoving)`);i++) await sleep(20);
+  assert(await browser.evaluate(`!${menuElement}.hidden && getComputedStyle(${menuElement}).backdropFilter.includes('nr-refraction-')`),
+    'the cancelled close does not hide the reopened menu or leave its optics suspended');
+  await browser.evaluate('(async()=>{await mount("curl");return true})()');
+  const resumeCover = `data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="40" height="56"><path fill="#1965da" d="M0 0H40V56H0Z"/></svg>')}`;
   const first=await browser.evaluate('glyph(1)');
   const last=await browser.evaluate('glyph(4)');
   const mouse=(type,point,button='none',buttons=0)=>browser.send('Input.dispatchMouseEvent',{type,...point,button,buttons,clickCount:1});
@@ -123,7 +148,9 @@ test('文库点读、选句、Escape 和三种翻页模式', { skip: !edgeInstal
     assert.equal(steps[2].x,steps[1].x*2,mode+' accepted the second input immediately');
     assert.equal(steps[3].x,steps[2].x,mode+' ignored repeated keydown');
     assert(steps[1].active>0,mode+' animated with the page switch');
-    await sleep(365);
+    if (mode==='slide') assert(await browser.evaluate(`document.querySelector('.nr-body').getAnimations().length === 0 &&
+      getComputedStyle(document.querySelector('.nr-body')).willChange === 'auto'`), 'sliding keeps the chapter-wide layer out of the animation');
+    for (let i=0;i<40&&await browser.evaluate('turnState().active');i++) await sleep(25);
     assert.equal((await browser.evaluate('turnState()')).x,steps[2].x,mode+' did not replay delayed inputs');
     assert.equal(await browser.evaluate('turnState().active'),0,mode+' released its transition after the burst');
     const smooth=await browser.evaluate('(()=>{const a=turnState();wheel(-12);wheel(-14);wheel(-16);wheel(-8);const b=turnState();return [a,b]})()');
@@ -145,11 +172,106 @@ test('文库点读、选句、Escape 和三种翻页模式', { skip: !edgeInstal
     assert.equal((await browser.evaluate('turnState()')).first,'CH0');
     assert((await browser.evaluate('turnState()')).x<0);
   }
-  await browser.evaluate('(async()=>{await mount("slide",false,{chapterIdx:1,startPage:2});key("a");return true})()');
+  await browser.evaluate('(async()=>{await mount("scroll");key("End");return true})()');
+  assert(await browser.evaluate('document.querySelector(".nr-stage").scrollTop > 0'), 'scroll mode reaches the end of the chapter');
+  await browser.evaluate('wheel(100)');
+  for (let i=0;i<35&&(await browser.evaluate('turnState().first'))!=='CH1';i++) await sleep(20);
+  assert.equal(await browser.evaluate('turnState().first'),'CH1','scroll mode crosses the boundary without starting a page-turn effect');
+  assert.equal(await browser.evaluate('document.querySelector(".nr-viewport").getAnimations().length'),0);
+  await browser.evaluate(`(async()=>{await mount("slide",false,{chapterIdx:1,startPage:2,cover:${JSON.stringify(resumeCover)}});key("a");return true})()`);
   const initial = await browser.evaluate(`[${entry}.querySelector('strong').textContent,${entry}.querySelector('.nr-entry-percent').textContent]`);
   const resume = /^第 2 章 · 第 3 \/ (\d+) 页$/.exec(initial[0]);
   assert(resume, '进入阅读器显示恢复的章节和页码');
   assert.equal(initial[1], Math.round((1 + 2 / Number(resume[1])) / 3 * 100)+'%');
+  for (let i=0; i<40 && !await browser.evaluate(`${entry}.hasAttribute('data-entry-ready')`); i++) await sleep(20);
+  assert.deepEqual(await browser.evaluate(`[
+    ${entry}.querySelector('.nr-entry-icon img').getAttribute('src'),
+    ${entry}.style.getPropertyValue('--nr-entry-cover-color'),
+    getComputedStyle(${entry}).animationName,
+    getComputedStyle(${entry}.querySelector('.nr-entry-wash')).animationName,
+    getComputedStyle(${entry}.querySelector('.nr-entry-text')).animationName
+  ]`), [resumeCover, 'rgb(25 101 218)', 'nr-progress-glass-enter', 'nr-progress-wash', 'nr-progress-content']);
+  const panelGlass = `(() => {
+    return ['.nr-exit-trigger', '.nr-menu-trigger', '.nr-panel:not([hidden])', '.nr-panel-close']
+      .map(selector => getComputedStyle(document.querySelector(selector)).backdropFilter);
+  })()`;
+  const captureGlass = async name => {
+    if (!process.env.MEGULIT_READER_GLASS_SHOTS) return;
+    const shot = await browser.send('Page.captureScreenshot', { format: 'png' });
+    fs.writeFileSync(path.join(process.env.MEGULIT_READER_GLASS_SHOTS, name+'.png'), Buffer.from(shot.data,'base64'));
+  };
+  if (process.env.MEGULIT_READER_GLASS_SHOTS) {
+    for (const [time, name] of [[130, 'reader-entry-cover-color'], [400, 'reader-entry-morph'], [760, 'reader-entry-glass']]) {
+      await browser.evaluate(`${entry}.getAnimations({subtree:true}).forEach(a=>{a.pause();a.currentTime=${time}})`);
+      await captureGlass(name);
+    }
+    await browser.evaluate(`${entry}.getAnimations({subtree:true}).forEach(a=>a.play())`);
+  }
+  const readyGlass = `Boolean(window.gsap) &&
+    ${panelGlass}.every(filter => filter.includes('nr-refraction-'))`;
+  for (let i=0;i<40&&!await browser.evaluate(readyGlass);i++) await sleep(25);
+  assert(await browser.evaluate(readyGlass), 'GSAP and each optical surface are ready');
+  assert.deepEqual((await browser.evaluate(panelGlass)).map(value=>value.match(/blur\(([^)]+)\)/)?.[1]), [
+    '3.85px', '3.85px', '11px', '3.85px'
+  ], 'buttons and the settings drawer use their respective glass thickness');
+  const paperColors = await browser.evaluate(`(() => {
+    const root = document.querySelector('.novel-reader');
+    const panel = root.querySelector('.nr-panel');
+    const light = getComputedStyle(panel).color;
+    panel.querySelector('[data-setting="paper"][data-value="night"]').click();
+    const dark = getComputedStyle(panel).color;
+    panel.querySelector('[data-setting="paper"][data-value="cream"]').click();
+    return [light, dark, getComputedStyle(panel).color, !panel.querySelector('[data-setting="chrome"]')];
+  })()`);
+  assert.deepEqual(paperColors, ['rgb(34, 34, 34)', 'rgb(245, 245, 245)', 'rgb(34, 34, 34)', true]);
+  assert((await browser.evaluate(panelGlass)).every(filter => !/brightness|invert|contrast/.test(filter)),
+    'glass preserves the tone of the page');
+  assert(await browser.evaluate(`[...document.querySelectorAll('.nr-glass-optics filter')].some(filter =>
+    filter.querySelector('feDisplacementMap') && filter.querySelector('feImage').getAttribute('href')?.startsWith('data:image/png'))`));
+  if (process.env.MEGULIT_READER_GLASS_SHOTS) {
+    await sleep(340);
+    await captureGlass('reader-glass-panel');
+  }
+  const glassClip = await browser.evaluate(`(() => {
+    const pattern = document.createElement('div');
+    pattern.id = 'glass-optics-pattern';
+    pattern.style.cssText = 'position:absolute;inset:0;z-index:2;pointer-events:none;' +
+      'background:repeating-linear-gradient(90deg,#d92931 0 20px,#214ad9 20px 40px)';
+    document.querySelector('.novel-reader').prepend(pattern);
+    const {left,top,width,height} = document.querySelector('.nr-exit-trigger').getBoundingClientRect();
+    return {x:Math.floor(left),y:Math.floor(top),width,height,scale:1};
+  })()`);
+  try {
+    const sample = () => browser.send('Page.captureScreenshot',{format:'png',clip:glassClip});
+    const exit = 'document.querySelector(".nr-exit-trigger")';
+    const light = `getComputedStyle(${exit}, '::after')`;
+    const unlit = await sample();
+    await mouse('mouseMoved', { x: glassClip.x - 14, y: glassClip.y + glassClip.height / 2 });
+    await sleep(240);
+    assert.equal(await browser.evaluate(`${light}.getPropertyValue('--nr-glass-light-x')`), '0%');
+    assert(await browser.evaluate(`Number(${light}.opacity) > .6`), 'the rim catches light before the pointer enters');
+    assert.notEqual((await sample()).data, unlit.data, 'the moving highlight is rendered');
+    await mouse('mouseMoved', { x: glassClip.x + glassClip.width / 2, y: glassClip.y - 8 });
+    await sleep(35);
+    assert.equal(await browser.evaluate(`${light}.getPropertyValue('--nr-glass-light-y')`), '0%');
+    await captureGlass('reader-glass-highlight');
+    await mouse('mouseMoved', { x: glassClip.x - 170, y: glassClip.y + 120 });
+    await sleep(240);
+    assert.equal(await browser.evaluate(`${light}.opacity`), '0', 'the rim fades as the pointer moves away');
+    const refracted = await sample();
+    await browser.evaluate('document.querySelector(".nr-exit-trigger").style.setProperty("--nr-glass-refraction", " ")');
+    assert.notEqual((await sample()).data, refracted.data, 'the SVG changes the rendered backdrop pixels');
+  } finally {
+    await browser.evaluate(`document.querySelector('#glass-optics-pattern').remove();
+      document.querySelector('.nr-exit-trigger').style.removeProperty('--nr-glass-refraction'); true;`);
+  }
+  await browser.send('Emulation.setEmulatedMedia',{features:[{name:'prefers-reduced-motion',value:'reduce'}]});
+  assert.deepEqual(await browser.evaluate(panelGlass), ['none','none','none','none'],
+    'turning off Windows-style animations restores the original surfaces while the drawer is open');
+  await captureGlass('reader-glass-original');
+  await browser.send('Emulation.setEmulatedMedia',{features:[{name:'prefers-reduced-motion',value:'no-preference'}]});
+  for (let i = 0; i < 10 && !(await browser.evaluate(panelGlass))[2].includes('blur('); i++) await sleep(15);
+  assert.match((await browser.evaluate(panelGlass))[2], /blur/);
   const sizeState = `(() => {
     const slider = document.querySelector('[data-reader-size]');
     const root = document.querySelector('.novel-reader');
@@ -178,6 +300,11 @@ test('文库点读、选句、Escape 和三种翻页模式', { skip: !edgeInstal
     size.dispatchEvent(new Event('input', { bubbles: true }));
     document.querySelector('.nr-custom-back').click();
   })()`);
+  assert(await browser.evaluate(`(() => {
+    const panel = document.querySelector('.nr-panel');
+    return !panel.hidden && panel.inert && getComputedStyle(panel).display === 'flex';
+  })()`), 'the typesetting drawer remains visible during its collapse');
+  for (let i=0; i<35 && !await browser.evaluate('Boolean(document.querySelector(".nr-panel:not([hidden]) [data-reader-size]"))'); i++) await sleep(25);
   assert.deepEqual(await browser.evaluate(sizeState), ['30','30px','100%','100%','30px'], '详细排版与主题设置使用同一字号');
   assert.equal(await browser.evaluate('document.querySelector(\'[data-font-step="1"]\').disabled'), true);
   await browser.evaluate('key("Escape");key("ArrowRight")');
@@ -185,6 +312,75 @@ test('文库点读、选句、Escape 和三种翻页模式', { skip: !edgeInstal
   const dismissDeadline = Date.now() + 4500;
   while (Date.now() < dismissDeadline && await browser.evaluate(`Boolean(${entry})`)) await sleep(80);
   assert.equal(await browser.evaluate(`Boolean(${entry})`), false, '进场提示自动收起');
+  const openReaderMenu = 'document.querySelector(".nr-menu-trigger").click()';
+  await browser.evaluate(openReaderMenu);
+  assert(await browser.evaluate(`${menuElement}.getAnimations().some(a => a.effect.getKeyframes()[0].clipPath?.startsWith('inset(')) &&
+    getComputedStyle(${menuElement}).backdropFilter.includes('nr-refraction-') &&
+    getComputedStyle(${menuElement}).backgroundColor === 'rgba(0, 0, 0, 0)'`),
+    'the opening menu reveals its actual lens at full size');
+  const menuGlassSettings = `${menuElement}.querySelector('.nr-glass-settings')`;
+  const changeGlassSettings = `values => {
+    for (const [key, value] of Object.entries(values)) {
+      const knob = ${menuGlassSettings}.querySelector('[data-glass-setting="' + key + '"]');
+      knob.value = value;
+      knob.dispatchEvent(new Event('input', { bubbles: true }));
+    }
+  }`;
+  assert(await browser.evaluate(`new Promise(resolve => {
+    const box = ${menuElement};
+    const initial = box.offsetHeight;
+    const observer = new ResizeObserver(([entry]) => {
+      const height = Math.round(entry.borderBoxSize[0].blockSize);
+      if (height <= initial + 3) return;
+      const id = box.style.getPropertyValue('--nr-glass-refraction').split('"')[1];
+      observer.disconnect();
+      clearTimeout(timeout);
+      resolve(Number(document.querySelector(id + ' feImage').getAttribute('height')) === height);
+    });
+    const timeout = setTimeout(() => { observer.disconnect(); resolve(false); }, 1000);
+    observer.observe(box);
+    ${menuGlassSettings}.querySelector('summary').click();
+  })`), 'the visible map grows with the nested panel instead of clipping at the old height');
+  assert.equal(await browser.evaluate(`${menuGlassSettings}.open`), true);
+  const exitRefraction = `document.querySelector(document.querySelector('.nr-exit-trigger')
+    .style.getPropertyValue('--nr-glass-refraction').split('"')[1])`;
+  const originalMap = await browser.evaluate(`${exitRefraction}.querySelector('feImage').getAttribute('href')`);
+  await browser.evaluate(`(${changeGlassSettings})({ strength: 0, edge: 1.8, blur: 5 })`);
+  await browser.evaluate('new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))');
+  for (let i=0;i<25&&await browser.evaluate(`Boolean(${menuElement}.dataset.glassMoving)`);i++) await sleep(20);
+  assert.deepEqual(await browser.evaluate(`(() => {
+    const style = getComputedStyle(${menuElement});
+    const filter = ${exitRefraction};
+    return [style.backgroundColor, style.backdropFilter.includes('blur(5px)'),
+      filter.querySelector('feDisplacementMap').getAttribute('scale'),
+      filter.querySelector('feImage').getAttribute('href') !== ${JSON.stringify(originalMap)},
+      [...${menuGlassSettings}.querySelectorAll('output')].map(output => output.value),
+      JSON.parse(localStorage.getItem('megulit-reader-glass'))];
+  })()`), ['rgba(0, 0, 0, 0)', true, '0', true, ['0%', '1.8×', '5px'], { strength: 0, edge: 1.8, blur: 5 }]);
+  await browser.evaluate(`${menuGlassSettings}.querySelector('[data-glass-reset]').click()`);
+  assert.deepEqual(await browser.evaluate(`[...${menuGlassSettings}.querySelectorAll('output')].map(output => output.value)`),
+    ['100%', '1×', '11px']);
+  if (process.env.MEGULIT_READER_GLASS_SHOTS) {
+    await sleep(340);
+    await captureGlass('reader-glass-menu');
+  }
+  await browser.evaluate(`${menuGlassSettings}.querySelector('summary').click()`);
+  assert(await browser.evaluate(`!${menuGlassSettings}.open && getComputedStyle(${menuGlassSettings}, '::details-content').contentVisibility === 'visible'`),
+    'nested controls keep painting while retracting');
+  const detailsVisibility = `getComputedStyle(${menuGlassSettings}, '::details-content').contentVisibility`;
+  for (let i=0;i<40 && await browser.evaluate(detailsVisibility)!=='hidden';i++) await sleep(25);
+  assert.equal(await browser.evaluate(detailsVisibility), 'hidden');
+  await browser.evaluate(`(${changeGlassSettings})({ blur: 5 })`);
+  assert(await browser.evaluate(`(() => {
+    const before = turnState().x;
+    ${openReaderMenu};
+    key('ArrowRight');
+    return turnState().x !== before && ${menuElement}.inert && !${menuElement}.hidden;
+  })()`), 'page navigation remains available while the inert menu is retracting');
+  await sleep(145);
+  assert(await browser.evaluate(`getComputedStyle(${menuElement}).transform.startsWith('matrix(')`));
+  for (let i=0;i<34&&await browser.evaluate(`getComputedStyle(${menuElement}).display !== "none"`);i++) await sleep(20);
+  assert.equal(await browser.evaluate(`getComputedStyle(${menuElement}).display`), 'none');
   assert.deepEqual(await browser.evaluate(`(() => {
     const exit = document.querySelector('.nr-exit-trigger');
     const menu = document.querySelector('.nr-menu-trigger');
@@ -209,6 +405,10 @@ test('文库点读、选句、Escape 和三种翻页模式', { skip: !edgeInstal
   assert.equal(await browser.evaluate('document.querySelector("#host").classList.contains("nr-fullscreen")'),true);
   assert.deepEqual(await browser.evaluate('fullscreenActions'),['fullscreen_on','fullscreen_off','fullscreen_on'],
     '退出阅读器释放全屏窗口，再进入保留上次选择');
+  await browser.evaluate(openReaderMenu);
+  await browser.evaluate(`${menuGlassSettings}.querySelector('summary').click()`);
+  assert.equal(await browser.evaluate(`${menuGlassSettings}.querySelector('[data-glass-setting="blur"]').value`), '5');
+  await browser.evaluate(`${menuGlassSettings}.querySelector('[data-glass-reset]').click()`);
   await browser.evaluate('document.querySelector(".nr-exit-trigger").click()');
   await browser.evaluate('(async()=>{await mount("curl",true);return !!window.reader})()');
   await browser.evaluate('wheel(100);wheel(100);wheel(100);releaseChapter()');
@@ -235,7 +435,7 @@ test('文库点读、选句、Escape 和三种翻页模式', { skip: !edgeInstal
   assert.equal(await browser.evaluate('document.querySelectorAll(".nr-viewport figure canvas").length'),2,
     'both illustration surfaces were prepared before turning');
   assert.equal(await browser.evaluate('getComputedStyle(picture()).boxShadow'),'none','illustrations have no simulated drop shadow');
-  await browser.send('Emulation.setEmulatedMedia',{features:[{name:'prefers-reduced-motion',value:'reduce'}]});
+  await browser.send('Emulation.setEmulatedMedia',{features:[{name:'prefers-reduced-motion',value:'no-preference'}]});
   const visible = await browser.evaluate(`(()=>{
     const viewport=document.querySelector('.nr-viewport');
     const atCenter=()=>document.elementFromPoint(innerWidth/2,160)?.closest('figure')?.dataset.nrImg;
@@ -272,6 +472,11 @@ test('文库点读、选句、Escape 和三种翻页模式', { skip: !edgeInstal
   const settled = await samplePaint();
   assert.deepEqual(settled,[23,52,88],'the final painted page contains the original blue illustration');
   assert(blended[0]>settled[0]+35 && blended[2]<200,'the captured in-between frame blends the outgoing orange illustration with the blue destination');
+  await browser.send('Emulation.setEmulatedMedia',{features:[{name:'prefers-reduced-motion',value:'reduce'}]});
+  assert.equal(await browser.evaluate(`(() => {
+    wheel(100);
+    return document.querySelector('.nr-viewport').getAnimations({ subtree: true }).length;
+  })()`), 0, 'quick fade follows the system animation setting');
   await browser.evaluate('(async()=>{await mount("slide","bilingual");calls.length=0;return true})()');
   const sourceLayout = `(()=>{
     const paragraph=document.querySelector('.nr-body p');
@@ -330,6 +535,65 @@ test('文库点读、选句、Escape 和三种翻页模式', { skip: !edgeInstal
   await sleep(160);
   assert.equal((await browser.evaluate(pairs))[0][1], 'api '+jpParagraphs[0], 'a late result cannot overwrite the selected mode');
   await browser.evaluate('key("Escape")');
+  await browser.evaluate(`(async()=>{
+    localStorage.setItem('megulit-novel-reader',JSON.stringify({turn:'slide',spread:'single',bilingual:true,translationSource:'google'}));
+    window.releaseTranslation = null;
+    window.longMachineTranslation = true;
+    await mount('slide','bilingual',{keepPrefs:true});
+    return true;
+  })()`);
+  const paragraphPositions = `[...document.querySelectorAll('.nr-body p[data-i]')].map(node=>{
+    const { x,y,width,height } = node.getBoundingClientRect(); return [x,y,width,height];
+  })`;
+  const beforeTranslation = await browser.evaluate(paragraphPositions);
+  const beforeSlot = await browser.evaluate('document.querySelector("[data-nr-translation]").clientHeight');
+  const beforePage = await browser.evaluate('turnState().x');
+  for (let i=0;i<50&&!await browser.evaluate('Boolean(window.releaseTranslation)');i++) await sleep(25);
+  assert(await browser.evaluate('Boolean(window.releaseTranslation)'), 'machine translation is still pending while the original is readable');
+  await browser.evaluate('releaseTranslation()');
+  for (let i=0;i<50&&!(await browser.evaluate(pairs))[0]?.[1];i++) await sleep(20);
+  assert((await browser.evaluate(pairs))[0][1].length > 300, 'the delayed long translation is displayed');
+  assert.deepEqual(await browser.evaluate(paragraphPositions), beforeTranslation, 'late translation does not move the source text or change its wrapping');
+  assert.equal(await browser.evaluate('turnState().x'), beforePage);
+  assert.equal(await browser.evaluate('document.querySelector("[data-nr-translation]").clientHeight'), beforeSlot,
+    'the translation viewport keeps its reserved size');
+  assert(await browser.evaluate(`(() => {
+    const box = document.querySelector('[data-nr-translation]');
+    box.scrollTop = box.scrollHeight;
+    return box.scrollTop > 0;
+  })()`), 'the full translation remains accessible in an overflowing slot');
+  await browser.evaluate('window.longMachineTranslation=false');
+
+  await browser.evaluate(`(async()=>{
+    localStorage.setItem('megulit-novel-reader',JSON.stringify({turn:'slide',dir:'v',bilingual:true,translationSource:'edition'}));
+    window.delayLocalTranslation = true;
+    await mount('slide','bilingual',{keepPrefs:true});
+    return true;
+  })()`);
+  assert(await browser.evaluate('Boolean(window.releaseLocalTranslation)'), 'the chapter opens while its local edition is still aligning');
+  const beforeAlignment = await browser.evaluate(paragraphPositions);
+  await browser.evaluate('releaseLocalTranslation()');
+  for (let i=0;i<50&&!(await browser.evaluate(pairs))[0]?.[1];i++) await sleep(20);
+  assert((await browser.evaluate(pairs))[0][1].startsWith('迟到的译文'));
+  assert.deepEqual(await browser.evaluate(paragraphPositions), beforeAlignment, 'late local alignment leaves the vertical text in place');
+  assert.equal(await browser.evaluate('document.querySelectorAll("[data-nr-translation]:not([hidden])").length'), 2,
+    'an unmatched paragraph keeps its reserved space in the already visible chapter');
+  await browser.evaluate('window.delayLocalTranslation=false');
+
+  await browser.evaluate('(async()=>{await mount("slide"); window.chapterProgressCard = document.querySelector(".nr-entry-progress"); return true})()');
+  for (const next of [1, 2]) {
+    await browser.evaluate('key("End");key("ArrowRight")');
+    for (let i=0;i<45&&(await browser.evaluate('turnState().first'))!=='CH'+next;i++) await sleep(20);
+    assert.equal(await browser.evaluate('turnState().first'), 'CH'+next);
+  }
+  assert.deepEqual(await browser.evaluate(`[
+    document.querySelectorAll('.nr-entry-progress').length,
+    ${entry}===window.chapterProgressCard,
+    ${entry}.querySelector('.nr-entry-text > span').textContent,
+    ${entry}.querySelector('strong').textContent.startsWith('第 3 章'),
+    ${entry}.querySelector('small').textContent,
+    ${entry}.querySelector('.nr-entry-percent').textContent
+  ]`), [1, true, '已切换章节', true, '测试章节 3', '67%'], 'rapid chapter switches update the same progress card with the latest chapter');
   await browser.evaluate('(async()=>{await mountRuby(true,false);return true})()');
   for (let i=0;i<60&&!await browser.evaluate('Boolean(document.querySelector(".nr-body rt"))');i++) await sleep(20);
   assert.equal(await browser.evaluate('document.querySelector(".nr-body rt")?.textContent'), 'い',
@@ -688,6 +952,97 @@ test('文库点读、选句、Escape 和三种翻页模式', { skip: !edgeInstal
     await sleep(300);
     assert.equal(await browser.evaluate(front), await browser.evaluate('wrapSource'), `a ${label} landscape cover is shown whole, not cut into back, spine and front`);
   }
+
+  const setSystemMotion = value => browser.send('Emulation.setEmulatedMedia', {
+    features: [{ name: 'prefers-reduced-motion', value }]
+  });
+  await setSystemMotion('no-preference');
+  await browser.evaluate('localStorage.removeItem("megulit-novel-reader");document.querySelector("[data-nv-book=wrap]").click()');
+  for (let i = 0; i < 45 && !await browser.evaluate('Boolean(document.querySelector("[data-nv-read]"))'); i++) await sleep(20);
+  assert.deepEqual(await browser.evaluate(`[...document.querySelectorAll('.nv-detail-top, .nv-detail-cover img')]
+    .map(node => getComputedStyle(node).boxShadow)`), ['none', 'none'], 'the detail cover sits directly on the page');
+  const enterBook = `(() => {
+    const cover = document.querySelector('.nv-detail-cover img');
+    const source = cover.getBoundingClientRect();
+    const scale = Math.min(source.width / cover.naturalWidth, source.height / cover.naturalHeight);
+    const width = cover.naturalWidth * scale, height = cover.naturalHeight * scale;
+    const expected = [source.x + (source.width - width) / 2, source.y + (source.height - height) / 2, width, height];
+    document.querySelector('[data-nv-read]').click();
+    const object = document.querySelector('.nr-book-object');
+    const expansion = document.getAnimations().find(animation => animation.id === 'nr-book-expand');
+    if (!object || !expansion) return { animated: Boolean(object), expands: false };
+    const { x, y, width: w, height: h } = object.getBoundingClientRect();
+    const reader = expansion.effect.target.getBoundingClientRect();
+    const frames = expansion.effect.getKeyframes();
+    const insets = frames[0].clipPath.slice(6).split(' ').slice(0, 4).map(parseFloat);
+    const startsAtCover = [reader.top + insets[0], reader.right - insets[1],
+      reader.bottom - insets[2], reader.left + insets[3]].every((edge, i) =>
+      Math.abs(edge - [expected[1], expected[0] + width, expected[1] + height, expected[0]][i]) < 1);
+    return { animated: document.getAnimations().some(animation => animation.id === 'nr-book-open'),
+      expands: startsAtCover && frames.at(-1).clipPath === 'inset(0px)',
+      atCover: [x, y, w, h].every((value, i) => Math.abs(value - expected[i]) < 1),
+      detailVisible: document.querySelector('.nv-detail').getBoundingClientRect().width > 0,
+      top: reader.top, bottom: reader.bottom };
+  })()`;
+  await browser.evaluate('document.querySelector(".nv-detail-cover img").decode()');
+  const opening = await browser.evaluate(enterBook);
+  assert.deepEqual(opening, { animated: true, expands: true, atCover: true, detailVisible: true,
+    top: 62, bottom: await browser.evaluate('innerHeight') },
+    'the front turns in place and the actual reading surface grows from its bounds');
+  assert(await browser.evaluate(`getComputedStyle(document.querySelector('.nr-host .nr-menu-trigger')).backdropFilter.includes('nr-refraction-')`),
+    'the first reader frame already has refraction');
+  assert(await browser.evaluate(`(() => {
+    const expansion = document.getAnimations().find(animation => animation.id === 'nr-book-expand');
+    const view = expansion.effect.target;
+    const scene = document.querySelector('.nr-book-opening');
+    window.bookFrames = [expansion, ...scene.getAnimations({ subtree: true })];
+    for (const frame of window.bookFrames) { frame.pause(); frame.currentTime = 305; }
+    const inset = getComputedStyle(view).clipPath;
+    return inset !== expansion.effect.getKeyframes()[0].clipPath && inset !== 'inset(0px)' && inset !== 'none';
+  })()`), 'the real reader is partially visible in the expansion frame');
+  await captureGlass('reader-book-expanding');
+  await browser.evaluate('window.bookFrames.forEach(frame => frame.play()); true');
+  for (let i = 0; i < 35 && await browser.evaluate('Boolean(document.querySelector(".nr-book-opening"))'); i++) await sleep(20);
+  assert.equal(await browser.evaluate('document.querySelector(".nr-book-opening")'), null);
+  assert.equal(await browser.evaluate('getComputedStyle(document.querySelector(".nr-host .nr-reader-ui")).visibility'), 'visible');
+  const exitBook = `(() => {
+    document.querySelector('.nr-host .nr-exit-trigger').click();
+    return document.getAnimations().some(animation => animation.id === 'nr-book-close');
+  })()`;
+  assert(await browser.evaluate(exitBook), 'closing animates the reader before removing it');
+  assert(await browser.evaluate('document.querySelector(".nv-detail").getBoundingClientRect().width > 0'),
+    'the existing detail is already visible under the fading reader');
+  for (let i = 0; i < 25 && await browser.evaluate('Boolean(document.querySelector(".nr-host"))'); i++) await sleep(20);
+  assert.equal(await browser.evaluate('document.querySelector(".nr-host")'), null);
+
+  await browser.evaluate(`localStorage.setItem('megulit-novel-reader', JSON.stringify({ fullscreen: true }))`);
+  const fullOpening = await browser.evaluate(enterBook);
+  assert.deepEqual(fullOpening, { animated: true, expands: true, atCover: true, detailVisible: true,
+    top: 0, bottom: await browser.evaluate('innerHeight') }, 'the open page fills the fullscreen viewport');
+  for (let i = 0; i < 35 && await browser.evaluate('Boolean(document.querySelector(".nr-book-opening"))'); i++) await sleep(20);
+  await browser.evaluate(`window.bookWindowAction = (command, args) => {
+    if (command === 'window_action' && args.action === 'fullscreen_off') {
+      return new Promise(resolve => { window.restoreBookWindow = resolve; });
+    }
+  }; ${exitBook}`);
+  for (let i = 0; i < 40 && !await browser.evaluate('Boolean(window.restoreBookWindow)'); i++) await sleep(15);
+  assert(await browser.evaluate(`Boolean(window.restoreBookWindow && document.querySelector('.nr-host.nr-fullscreen')) &&
+    document.querySelector('.nv-detail').getBoundingClientRect().width === 0`),
+    'the detail stays hidden and the reader retains its fullscreen layout until the native window is restored');
+  await browser.evaluate(`restoreBookWindow();
+    setTimeout(() => window.dispatchEvent(new Event('resize')), 35); true`);
+  for (let i = 0; i < 35 && !await browser.evaluate(`document.getAnimations().some(animation => animation.id === 'nr-book-close')`); i++) await sleep(10);
+  assert(await browser.evaluate(`document.getAnimations().some(animation => animation.id === 'nr-book-close') &&
+    document.querySelector('.nv-detail').getBoundingClientRect().width > 0`),
+    'the fade reveals the detail only after the viewport has settled');
+  for (let i = 0; i < 30 && await browser.evaluate('Boolean(document.querySelector(".nr-host"))'); i++) await sleep(20);
+  await browser.evaluate('window.bookWindowAction = null; localStorage.removeItem("megulit-novel-reader")');
+
+  await setSystemMotion('reduce');
+  assert.deepEqual(await browser.evaluate(enterBook), { animated: false, expands: false });
+  assert.equal(await browser.evaluate('getComputedStyle(document.querySelector(".nr-host .nr-menu-trigger")).backdropFilter'), 'none');
+  assert.equal(await browser.evaluate(exitBook), false);
+  assert.equal(await browser.evaluate('document.querySelector(".nr-host")'), null);
  }finally{
   await browser?.stop();
   await new Promise(resolve=>server.close(resolve));

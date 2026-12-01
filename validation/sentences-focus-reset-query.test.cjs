@@ -24,7 +24,7 @@ const MIME = {
 function serve() {
   const harness = `<!doctype html>
 <html>
-<head><meta charset="utf-8"></head>
+<head><meta charset="utf-8"><link rel="stylesheet" href="/sentences-page.css"></head>
 <body>
 <div class="main"><div id="mount"></div></div>
 <script type="module">
@@ -119,6 +119,38 @@ test('focusSentence clears previous search query so focused sentence is visible 
     assert.equal(res.afterInputValue, '', 'focusSentence must clear previous search query');
     assert.deepEqual(res.afterIds, ['1', '2'], 'focused sentence must not be hidden by stale search query');
     assert.equal(res.hasFocusClass, true, 'focused sentence row must receive sentence-focus highlight');
+    const long = await cdp.evaluate(`(async () => {
+      const mount = document.getElementById('mount');
+      const text = 'しかし病弱とは言っても、そこに貧弱というイメージは皆無だ。'.repeat(24);
+      mount.style.width = '370px';
+      mount.replaceChildren();
+      await window.__mountSentences(mount, {
+        api: async action => action === 'sentences' ? [{ id: 3, text, words: [] }] : [],
+        locale: 'zh', esc: window.__esc, cover: () => '', icon: () => '',
+        datetime: () => '', readTime: () => '', isCurrent: () => true
+      });
+      const big = mount.querySelector('.sp-big');
+      const strip = mount.querySelector('.sp-strip');
+      const before = [big.clientHeight, strip.offsetTop];
+      if (big.firstChild.nodeType !== Node.TEXT_NODE) return { wraps: big.scrollWidth === big.clientWidth };
+      const suffix = big.firstChild.splitText(3);
+      const ruby = document.createElement('ruby');
+      ruby.append(suffix.splitText(2).previousSibling);
+      const rt = document.createElement('rt');
+      rt.textContent = 'びょうじゃく';
+      ruby.append(rt);
+      big.firstChild.after(ruby);
+      await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+      const after = [big.clientHeight, strip.offsetTop];
+      big.scrollTop = big.scrollHeight;
+      return {
+        wraps: big.scrollWidth === big.clientWidth,
+        readsToEnd: big.scrollTop > 0 && big.textContent.endsWith('は皆無だ。'),
+        stable: before.join() === after.join()
+      };
+    })()`);
+    assert.deepEqual(long, { wraps: true, readsToEnd: true, stable: true },
+      'long saved sentences wrap and scroll without shifting the cards when ruby arrives');
   } finally {
     await cdp?.stop();
     server?.close();

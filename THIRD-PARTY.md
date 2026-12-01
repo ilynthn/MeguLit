@@ -7,6 +7,9 @@
 - linovelib2epub (lightnovel-center, AGPL-3.0): read for linovelib's paging, broken `javascript:cid(0)` catalog links and rate limits; no code taken (AGPL), its text de-obfuscation is not reproduced
 - Built-in web novel sources in 文库: 小説家になろう (syosetu.com, official novel API plus pages) and 哔哩轻小说 (linovelib.com). Text is fetched on demand for the reader and cached locally under `cache/novel-web`; nothing is redistributed
 
+- [Pure CSS liquid glass demonstration](https://gitee.com/greyd097/yzrt) by GreyD097 (repository marked GPL-2.0) provided the visual reference for the opposing rim highlights. The reader draws its own masked specular layers.
+- [liquid-glass-web](https://github.com/xiaofangstudio/liquid-glass-web/tree/3094add905e60ee5aeb45e806751beb94425dd73) by xiaofangstudio (MIT, based on [Shu Ding's liquid-glass](https://github.com/shuding/liquid-glass), MIT). The showcase's rounded signed-distance lens and pixel displacement calculation are adapted in `web/vendor/liquid-glass-web/refraction.js` for reader-sized SVG maps and adjustable edge width. The reader continues to use its bundled GSAP for animation.
+
 This is an inventory, not a claim that the complete project's license audit is finished.
 
 - Legacy RPG Maker/NW single-container identity: existing GPL EVB reader reused with project-authored bounded metadata-only parsing; original evbunpack/aPLib credits retained, no unpacker or new upstream implementation imported. Fixed source/reference and scope: [RPGMV container provenance](docs/third-party-rpgmv-container-20261122.md)
