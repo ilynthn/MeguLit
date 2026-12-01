@@ -289,6 +289,7 @@ async function launch(db,id,runtime=null,windowsLaunch=false,{retried=false,redi
    const fontDot=early&&!textPath?require('../core/text-paths-launch.cjs').fontDot(root,game.executable,early,trace):null;
    const child=textPath?await startProcess(textPath.exe,[...(companionArgs||[]),...textPath.args],textPath.cwd,'GAME_LAUNCH_FAILED',undefined,{...process.env,...textPath.env}):await startProcess(early?early.file:steam?'explorer.exe':launchExe,early?early.args:steam?['steam://rungameid/'+steamAppid]:companion?companionArgs:[],steamDirect?steamDirect.cwd:path.dirname(game.executable),'GAME_LAUNCH_FAILED',undefined,early?early.env:directEnv);
 
+   textPath?.session.formStarted?.(child);
    trace('launch-process-started',{pid:child.pid,steam,steamDirect:companion||!!steamDirect||undefined});markLaunch(id,'started');
    stage='window-wait';markLaunch(id,'window-wait');
    /* Steam may start another program in the install folder than the one on record (Summer Pockets: the library has
@@ -304,6 +305,7 @@ async function launch(db,id,runtime=null,windowsLaunch=false,{retried=false,redi
    const checkHelperHandoff=!!early&&!steamApp&&require('./locale-launch.cjs').josouOriginal(game.executable);
    try{state=await waitForVisibleGame(anyProcess,{helper:steam||!!early,indirect:steam,checkHelperHandoff,helperError:'GAME_LAUNCH_FAILED',exit:()=>child.exit,trace,...(steam?{attempts:180,timeout:45000}:textPath?{attempts:720,timeout:180000}:{})});}/* ③ shadow start: BepInEx (IL2CPP) builds its interop assemblies on the first start, minutes before the game window */
    catch(error){
+    if(textPath?.session.form&&child.exit){textPath.session.exited(child.exit.code??-1);await textPath.session.stop();}
     if(ownerSteam)throw Object.assign(Error('RESTART_FROM_OWNER_TEST_ENTRY'),{detail:error.code||error.message});
     /* E333 (user 2026-11-10, 女装山脈 with 以日文系统环境启动 off): many Japanese x86 games quit at once, without a window,
        under a Chinese system locale. A quit within 3 s is retried once in the Japanese environment (this launch only). */

@@ -147,16 +147,21 @@ function sourceColorLookup(index){
  if(!index.colorSpans)return {};
  const {spansForLine}=require('../core/source-color-spans.cjs');
  const key=text=>text.replace(/\s/g,'');
- const candidates=new Map();
+ const candidates=new Map(),bySpeaker=new Map();
  for(const [i,spans] of Object.entries(index.colorSpans)){
   const text=index.lines[i];
   candidates.set(key(text),{text,spans});
  }
  for(const [i,text] of index.lines.entries()){
-  const k=key(text),candidate=candidates.get(k);
-  if(candidate&&JSON.stringify(spansForLine(candidate,text))!==JSON.stringify(index.colorSpans[i]||[]))candidates.delete(k);
+  const k=key(text),candidate=candidates.get(k),spans=index.colorSpans[i]||[];
+  if(candidate&&JSON.stringify(spansForLine(candidate,text))!==JSON.stringify(spans))candidates.delete(k);
+  if(index.engine==='utage'&&index.who?.[i]){
+   const speakerKey=index.who[i]+'\n'+k;
+   if(!bySpeaker.has(speakerKey))bySpeaker.set(speakerKey,{text,spans});
+   else if(JSON.stringify(spansForLine(bySpeaker.get(speakerKey),text))!==JSON.stringify(spans))bySpeaker.set(speakerKey,null);
+  }
  }
- return {colorSpansFor:text=>spansForLine(candidates.get(key(text)),text)};
+ return {colorSpansFor:(text,speaker)=>spansForLine(speaker?bySpeaker.get(speaker+'\n'+key(text)):candidates.get(key(text)),text)};
 }
 const {isGameExecutable:isSiaExecutable}=require('./original-engines/sia.cjs');
 /* The index's lines, sizes and structure are also inputs to patch matching and Seed identity.

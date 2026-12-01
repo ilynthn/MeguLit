@@ -16,7 +16,9 @@ test('星空列车的控制文件要求 DLL 以 CanvasRenderer 透明度隐藏�
  assert.equal(Profiles.get(profile,'draw.unityUiHide',false),true);
  const t=recorder(),draw=new ED.EngineDraw({profile,transport:t});
  assert.equal(draw.active,true);
- assert.deepEqual(t.writes,['#cfg roles=0 embed=0 zh=1 unityUiHide=1\r\n']);
+ /* draw.roles comes from the Utage engine layer; unityUiHide is the only draw key this game's Seed sets */
+ assert.equal(profile.application.layers.some(layer=>layer.layer.startsWith('seed')&&layer.keys.includes('draw.roles')),false);
+ assert.deepEqual(t.writes,['#cfg roles='+(profile.draw.roles?1:0)+' embed=0 zh=1 unityUiHide=1\r\n']);
  assert.equal(t.stops,0);
 });
 

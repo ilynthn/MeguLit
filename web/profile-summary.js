@@ -13,6 +13,8 @@ const settingNames = {
  'source.scriptSemantics':'剧本语义判断',
  'source.uiTextRoute':'只读界面文本来源',
  'source.inlineColors':'同步正文中的局部字色',
+ 'source.speakerColors':'角色颜色',
+ 'source.formLabels':'读取表单中的可见标签',
  'source.artemisQuoteSpans':'Artemis 跨片段引号台词合并',
  'source.autoSelectSkip':'不自动选为台词的文本流',
  'source.keepStream':'选中后不再换走的台词文本流',

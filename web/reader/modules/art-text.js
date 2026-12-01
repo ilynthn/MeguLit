@@ -15,6 +15,12 @@ html body.megulit-fullscreen-menu .sentence-window{display:none!important}
 .megulit-art-cn{position:absolute;white-space:pre-wrap;text-align:center;pointer-events:none;font-family:var(--megulit-gal-cn-font,"Microsoft YaHei",sans-serif);color:#fff;text-shadow:0 0 3px rgba(0,0,0,.9),0 0 8px rgba(0,0,0,.6);line-height:1.35}
 .megulit-art-cn.is-late{animation:megulit-art-late .45s ease}@keyframes megulit-art-late{from{opacity:0}}
 .megulit-art-ja{position:absolute;white-space:pre-wrap;pointer-events:auto;line-height:1.3;font-family:var(--megulit-gal-jp-font,"Yu Mincho","MS Mincho",serif)}`;
+ style.textContent+=`
+.megulit-form-label{position:absolute;writing-mode:horizontal-tb;white-space:nowrap;pointer-events:none;color:#fff;text-shadow:0 0 2px #222,0 0 4px #222;line-height:1;text-align:center}
+.megulit-form-label span{position:absolute;transform:translateX(-50%);white-space:nowrap}
+.megulit-form-reading{bottom:100%;font-size:50%;font-family:var(--megulit-gal-jp-font,serif)}
+.megulit-form-translation{top:100%;left:50%;font-size:70%;font-family:var(--megulit-gal-cn-font,sans-serif)}
+body:not(.megulit-ui-translation) .megulit-form-translation{display:none}`;
  document.head.append(style);
  const layer=document.createElement('div');layer.className='megulit-art';layer.setAttribute('aria-live','off');document.body.append(layer);
  const items=new Map();
@@ -22,6 +28,29 @@ html body.megulit-fullscreen-menu .sentence-window{display:none!important}
     monitor, so the picture PageLocator read (sw x sh, the game's client pixels) maps into the game's client rect inside it, as
     choice-overlay mapBox does, never onto the whole overlay. Everything drawn here stays inside that rect. */
  const geo=m=>{const sw=+m.sw||1,sh=+m.sh||1,info=b.galLayoutInfo?.()||{},dpr=window.devicePixelRatio||1,cw=(+info.clientWidth||0)/dpr||innerWidth,ch=(+info.clientHeight||0)/dpr||innerHeight,ox=(+info.clientX||0)/dpr,oy=(+info.clientY||0)/dpr,k=Math.min(cw/sw,ch/sh);return {k,left:ox+(cw-sw*k)/2,top:oy+(ch-sh*k)/2,w:sw*k,h:sh*k};};
+ function showControlLabel(m,row,g,item){
+  item.dataset.controlLabel='';
+  const el=document.createElement('div');
+  el.className='megulit-form-label';
+  const height=row.h*g.k;
+  Object.assign(el.style,{left:(g.left+row.x*g.k)+'px',top:(g.top+row.y*g.k)+'px',
+   width:row.w*g.k+'px',height:height+'px',fontSize:height+'px'});
+  const cn=document.createElement('span');cn.className='megulit-form-translation';cn.textContent=m.translation||'';
+  el.append(cn);item.append(el);layer.append(item);items.set(m.id,item);item.classList.add('is-shown');
+  const annotate=async()=>{
+   const notes=m.ruby||await b.rubyAnnotations?.(row.text);
+   if(!el.isConnected||!b.galPreferences?.().furigana)return;
+   el.querySelectorAll('.megulit-form-reading').forEach(node=>node.remove());
+   for(const n of notes||[]){
+    const reading=document.createElement('span');reading.className='megulit-form-reading';
+    reading.textContent=n.reading;reading.style.left=(50*(n.start+n.end)/[...row.text].length)+'%';el.append(reading);
+   }
+  };
+  item.refreshReading=enabled=>{if(enabled)annotate().catch(()=>{});else el.querySelectorAll('.megulit-form-reading').forEach(node=>node.remove());};
+  item.refreshReading(!!b.galPreferences?.().furigana);
+ }
+ let formRuby=true;
+ b.refreshFormRuby=enabled=>{if(formRuby===enabled)return;formRuby=enabled;for(const item of items.values())item.refreshReading?.(enabled);};
  let rubyEnabled=b.galPreferences?.().furigana!==false,rubyRevision=0;
  function fitReadings(){
   const rows=[...layer.querySelectorAll('[data-menu-text]')].map(row=>({row,box:row.getBoundingClientRect()}));
@@ -66,7 +95,7 @@ html body.megulit-fullscreen-menu .sentence-window{display:none!important}
   rubyEnabled=enabled;rubyRevision++;
   for(const row of layer.querySelectorAll('[data-menu-text]'))annotateMenuRow(row);
  };
- function remove(id,immediate){const it=items.get(id);if(!it)return;items.delete(id);if(immediate){it.remove();return;}if(it.dataset.artId.startsWith('menu:')){it.remove();fitReadings();return;}it.classList.remove('is-shown');setTimeout(()=>{it.remove();if(it.querySelector('[data-menu-text]'))fitReadings();},500);}
+ function remove(id,immediate){const it=items.get(id);if(!it)return;items.delete(id);if(immediate||it.dataset.controlLabel!==undefined){it.remove();return;}if(it.dataset.artId.startsWith('menu:')){it.remove();fitReadings();return;}it.classList.remove('is-shown');setTimeout(()=>{it.remove();if(it.querySelector('[data-menu-text]'))fitReadings();},500);}
  function placePageTranslation(item, rows, layout, g, ink, shadow) {
   const font = layout.fontSize*g.k;
   function block(text, x, y, width) {
@@ -105,6 +134,7 @@ html body.megulit-fullscreen-menu .sentence-window{display:none!important}
   const rows=Array.isArray(m.rows)?m.rows.filter(r=>r&&typeof r.text==='string'&&r.text.trim()&&Number.isFinite(r.x)&&Number.isFinite(r.y)):[];
   if(!rows.length)return;
   const g=geo(m),item=document.createElement('div');item.className='megulit-art-item';item.dataset.artId=String(m.id);
+  if(m.controlLabel){showControlLabel(m,rows[0],g,item);return;}
   const menu=m.source==='engine'&&m.role==='menu';
   let top=Infinity,bottom=0,left=Infinity,right=0;
   for(const r of rows){
