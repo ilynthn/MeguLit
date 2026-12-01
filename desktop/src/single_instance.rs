@@ -112,56 +112,120 @@ fn acquire_with(root:&Path,command:Option<&str>,grace:Duration)->Result<Acquisit
  }
  Ok(Acquisition::Forwarded)
 }
-/* 维护者 11-30「以后不再询问」：elevated-task.json 记下的 exe 就是本 exe、本进程还不是管理员时，运行计划任务并让本进程退出。
-   任务不存在、路径不一致或运行失败都照常普通启动 */
+/* 维护者 11-30「以后不再询问」/ 12-01「默认以管理员身份运行」：普通权限的普通启动交给管理员实例。
+   - elevated-task.json 记下的 exe 就是本 exe：运行计划任务 \MeguLit\MeguLit-Elevated（不再确认）
+   - 还没有计划任务、用户也没关掉（data/elevation-off.json）：runas 重开自己（Windows 确认一次），点「否」记下关闭，照常普通启动
+   12-01 评审：
+   - 本进程不提前退出，等它打开的管理员实例退出后以同一个退出码退出。开机自启、测试包启动器、别的程序等的是它们启动的这个进程，
+     中途退出会被当成 MeguLit 已经退了
+   - 只有正式安装位置（卸载项 InstallLocation，services/uninstall.cjs）的实例自动提权。side-by-side 的测试版和副本
+     （MEGULIT_SIDE_BY_SIDE=1 或 MEGULIT_TEST_BUILD）照常普通运行：runas 和计划任务都带不过去环境变量，提权后的实例会当自己是
+     正式版，关掉别的 MeguLit，并改写全机共用的计划任务 */
 #[cfg(windows)]
 #[link(name="shell32")]
-extern "system"{fn IsUserAnAdmin()->i32;}
+extern "system"{fn IsUserAnAdmin()->i32;fn ShellExecuteExW(info:*mut ShellExecuteInfo)->i32;}
+#[cfg(windows)]
+#[link(name="kernel32")]
+extern "system"{fn GetExitCodeProcess(h:*mut std::ffi::c_void,code:*mut u32)->i32;}
+#[cfg(windows)]
+#[link(name="advapi32")]
+extern "system"{fn RegGetValueW(key:isize,sub:*const u16,value:*const u16,flags:u32,kind:*mut u32,data:*mut u16,size:*mut u32)->i32;}
+#[cfg(windows)]
+#[repr(C)]
+struct ShellExecuteInfo{size:u32,mask:u32,hwnd:*mut std::ffi::c_void,verb:*const u16,file:*const u16,params:*const u16,dir:*const u16,show:i32,instance:*mut std::ffi::c_void,id_list:*mut std::ffi::c_void,class:*const u16,class_key:*mut std::ffi::c_void,hotkey:u32,icon:*mut std::ffi::c_void,process:*mut std::ffi::c_void}
 pub fn elevated()->bool {
  #[cfg(windows)] { unsafe { IsUserAnAdmin() != 0 } }
  #[cfg(not(windows))] { false }
 }
+fn separate_copy()->bool{std::env::var("MEGULIT_SIDE_BY_SIDE").map(|v|v=="1").unwrap_or(false)||std::env::var("MEGULIT_TEST_BUILD").map(|v|!v.trim().is_empty()).unwrap_or(false)}
+fn default_elevation_for(root:&Path,exe:&Path,install_location:Option<&str>,separate:bool)->bool{
+ !separate&&install_location.is_some_and(|l|norm(Path::new(l))==norm(root))&&exe.parent().is_some_and(|d|norm(d)==norm(root))
+}
 #[cfg(windows)]
-pub fn relaunch_through_task(root:&Path)->bool{
- if elevated(){return false;}
- let Ok(bytes)=std::fs::read(root.join("elevated-task.json"))else{return false};
- let text=String::from_utf8_lossy(&bytes);let text=text.trim_start_matches('\u{feff}');
- let Ok(value)=serde_json::from_str::<serde_json::Value>(text)else{return false};
- let Some(saved)=value["exe"].as_str()else{return false};
- let own=std::env::current_exe().ok().and_then(|p|p.canonicalize().ok());
- let saved=PathBuf::from(saved).canonicalize().ok();
- if own.is_none()||own!=saved{log(root,"task-path-mismatch",json!({}));return false;}
- use std::os::windows::process::CommandExt;
- let ok=std::process::Command::new("schtasks").args(["/run","/tn","\\MeguLit\\MeguLit-Elevated"]).creation_flags(0x08000000).status().map(|s|s.success()).unwrap_or(false);
- log(root,"task-relaunch",json!({"ok":ok}));ok
+fn install_location()->Option<String>{
+ use std::os::windows::ffi::OsStrExt;
+ let wide=|s:&str|std::ffi::OsStr::new(s).encode_wide().chain(Some(0)).collect::<Vec<u16>>();
+ let (key,value)=(wide("Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\MeguLit"),wide("InstallLocation"));
+ let mut buffer=vec![0u16;1024];let mut size=(buffer.len()*2) as u32;
+ let status=unsafe{RegGetValueW(0x80000001u32 as i32 as isize,key.as_ptr(),value.as_ptr(),0x2,std::ptr::null_mut(),buffer.as_mut_ptr(),&mut size)};
+ if status!=0{return None;}
+ let n=buffer.iter().position(|c|*c==0).unwrap_or(buffer.len());Some(String::from_utf16_lossy(&buffer[..n]))
+}
+#[cfg(windows)]
+type Handle=*mut std::ffi::c_void;
+#[cfg(windows)]
+enum Started{Waitable(Handle),Forwarded,Missing}
+/* Some(exit code): an administrator instance took this start; the caller exits with that code once it has ended */
+#[cfg(windows)]
+pub fn relaunch_elevated(root:&Path)->Option<i32>{
+ if elevated()||separate_copy(){return None;}
+ let exe=std::env::current_exe().ok()?;
+ let started=match through_task(root,&exe){Some(started)=>started,None=>Started::Waitable(elevated_default(root,&exe)?)};
+ Some(match started{
+  Started::Waitable(handle)=>{let code=wait_exit(handle);log(root,"elevated-exit",json!({"code":code}));code},
+  Started::Forwarded=>0,
+  Started::Missing=>{log(root,"task-instance-missing",json!({}));1},
+ })
 }
 #[cfg(not(windows))]
-pub fn relaunch_through_task(_root:&Path)->bool{false}
-/* 维护者 12-01「直接让 MeguLit 默认管理员运行」：还没有计划任务、用户也没在设置里关掉（data/elevation-off.json）时，
-   以管理员身份重开自己（Windows 确认一次）。新实例登记计划任务（services/elevation.cjs ensureDefault），之后不再确认。
-   用户在确认框点「否」就记下关闭，照常普通启动，不再每次追问 */
+pub fn relaunch_elevated(_root:&Path)->Option<i32>{None}
 #[cfg(windows)]
-#[link(name="shell32")]
-extern "system"{fn ShellExecuteW(hwnd:*mut std::ffi::c_void,op:*const u16,file:*const u16,params:*const u16,dir:*const u16,show:i32)->isize;}
+fn through_task(root:&Path,exe:&Path)->Option<Started>{
+ let Ok(bytes)=std::fs::read(root.join("elevated-task.json"))else{return None};
+ let text=String::from_utf8_lossy(&bytes);let text=text.trim_start_matches('\u{feff}');
+ let Ok(value)=serde_json::from_str::<serde_json::Value>(text)else{return None};
+ let Some(saved)=value["exe"].as_str()else{return None};
+ let own=exe.canonicalize().ok();
+ let saved=PathBuf::from(saved).canonicalize().ok();
+ if own.is_none()||own!=saved{log(root,"task-path-mismatch",json!({}));return None;}
+ let own=own?;
+ /* an administrator instance is already open: the task ignores the request (MultipleInstances IgnoreNew), as before */
+ let running=mutex_held(root);let before=instances(&own);
+ use std::os::windows::process::CommandExt;
+ let ok=std::process::Command::new("schtasks").args(["/run","/tn","\\MeguLit\\MeguLit-Elevated"]).creation_flags(0x08000000).status().map(|s|s.success()).unwrap_or(false);
+ log(root,"task-relaunch",json!({"ok":ok}));
+ if !ok{return None;}
+ Some(if running{Started::Forwarded}else{new_instance(&own,&before,Duration::from_secs(30)).map_or(Started::Missing,Started::Waitable)})
+}
 #[cfg(windows)]
-pub fn relaunch_elevated_default(root:&Path)->bool{
+fn elevated_default(root:&Path,exe:&Path)->Option<Handle>{
  /* 已经开着一个 MeguLit（双击图标再打开）：照常转发给它，不再弹确认 */
- if elevated()||mutex_held(root){return false;}
+ if mutex_held(root)||!default_elevation_for(root,exe,install_location().as_deref(),separate_copy()){return None;}
  let off=root.join("data").join("elevation-off.json");
- if off.exists(){return false;}
- let Ok(exe)=std::env::current_exe()else{return false};
+ if off.exists(){return None;}
  use std::os::windows::ffi::OsStrExt;
  let wide=|s:&std::ffi::OsStr|s.encode_wide().chain(Some(0)).collect::<Vec<u16>>();
  let (op,file,params)=(wide("runas".as_ref()),wide(exe.as_os_str()),wide("--take-over".as_ref()));
  let dir=exe.parent().map(|p|wide(p.as_os_str()));
- let code=unsafe{ShellExecuteW(std::ptr::null_mut(),op.as_ptr(),file.as_ptr(),params.as_ptr(),dir.as_ref().map_or(std::ptr::null(),|d|d.as_ptr()),1)};
- let ok=code>32;
- log(root,"default-elevate",json!({"ok":ok,"code":code as i64}));
- if !ok{let _=std::fs::create_dir_all(root.join("data"));let _=std::fs::write(&off,json!({"declined":true}).to_string());}
- ok
+ /* SEE_MASK_NOCLOSEPROCESS | SEE_MASK_NOASYNC: keep the new process's handle to wait on */
+ let mut info=ShellExecuteInfo{size:std::mem::size_of::<ShellExecuteInfo>() as u32,mask:0x40|0x100,hwnd:std::ptr::null_mut(),verb:op.as_ptr(),file:file.as_ptr(),params:params.as_ptr(),dir:dir.as_ref().map_or(std::ptr::null(),|d|d.as_ptr()),show:1,instance:std::ptr::null_mut(),id_list:std::ptr::null_mut(),class:std::ptr::null(),class_key:std::ptr::null_mut(),hotkey:0,icon:std::ptr::null_mut(),process:std::ptr::null_mut()};
+ let ok=unsafe{ShellExecuteExW(&mut info)}!=0&&!info.process.is_null();
+ log(root,"default-elevate",json!({"ok":ok}));
+ if !ok{let _=std::fs::create_dir_all(root.join("data"));let _=std::fs::write(&off,json!({"declined":true}).to_string());return None;}
+ Some(info.process)
 }
-#[cfg(not(windows))]
-pub fn relaunch_elevated_default(_root:&Path)->bool{false}
+/* MeguLit processes running this same program file, other than this one */
+#[cfg(windows)]
+fn instances(own:&Path)->Vec<u32>{
+ let name=own.file_name().map(|n|n.to_string_lossy().to_lowercase()).unwrap_or_default();let me=std::process::id();
+ processes().into_iter().filter(|(pid,n)|*pid!=me&&*n==name&&image_of(*pid).and_then(|p|p.canonicalize().ok()).as_deref()==Some(own)).map(|(pid,_)|pid).collect()
+}
+/* The task gives no process handle: the instance it started is the new process of this program file. SYNCHRONIZE and
+   limited query open an administrator process of the same user from a normal one. A task that started nothing within
+   the period ends this start as failed instead of waiting unseen forever */
+#[cfg(windows)]
+fn new_instance(own:&Path,before:&[u32],within:Duration)->Option<Handle>{
+ let deadline=Instant::now()+within;
+ loop{
+  if let Some(pid)=instances(own).into_iter().find(|pid|!before.contains(pid)){let h=unsafe{OpenProcess(0x00100000|0x1000,0,pid)};if !h.is_null(){return Some(h);}}
+  if Instant::now()>=deadline{return None;}
+  std::thread::sleep(Duration::from_millis(100));
+ }
+}
+#[cfg(windows)]
+fn wait_exit(handle:Handle)->i32{unsafe{
+ WaitForSingleObject(handle,0xFFFFFFFF);let mut code=1u32;GetExitCodeProcess(handle,&mut code);CloseHandle(handle);code as i32
+}}
 /* 维护者 11-30「以管理员身份重新打开」：runas 起来的新实例（--take-over）先请当前实例退出，等它放开互斥量再接手 */
 pub fn take_over(root:&Path){
  if !mutex_held(root){return;}
@@ -246,5 +310,37 @@ fn read_only_owner_can_take_its_exit_request() {
 fn consumer(file:PathBuf)->(std::sync::Arc<std::sync::atomic::AtomicBool>,std::thread::JoinHandle<Vec<String>>){let stop=std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));let flag=stop.clone();(stop,std::thread::spawn(move||{let mut seen=Vec::new();while !flag.load(Ordering::SeqCst){if let Ok(bytes)=std::fs::read(&file){if let Ok(v)=serde_json::from_slice::<serde_json::Value>(&bytes){seen.push(v["command"].as_str().unwrap_or("").to_string());let _=std::fs::remove_file(&file);}}std::thread::sleep(Duration::from_millis(20));}seen}))}
 #[cfg(windows)]#[test]fn duplicate_instance_forwards_to_existing_owner_and_releases_after_drop(){let root=std::env::temp_dir().join(format!("tome-instance-{}",std::process::id()));std::fs::create_dir_all(&root).unwrap();let first=match acquire(&root,None).unwrap(){Acquisition::Owner(lease)=>lease,_=>panic!("expected owner")};let(stop,watcher)=consumer(command_file(&root));assert!(matches!(acquire_with(&root,None,Duration::from_secs(2)).unwrap(),Acquisition::Forwarded));assert!(matches!(acquire_with(&root,Some("exit"),Duration::from_secs(2)).unwrap(),Acquisition::Forwarded));stop.store(true,Ordering::SeqCst);assert_eq!(watcher.join().unwrap(),vec!["show".to_string(),"exit".to_string()]);assert!(!root.join("logs/instance.log").exists());drop(first);assert!(!mutex_held(&root));assert!(matches!(acquire(&root,Some("exit")).unwrap(),Acquisition::NotRunning));std::fs::remove_dir_all(root).unwrap();}
 #[cfg(windows)]#[test]fn unanswered_owner_with_a_foreign_image_is_logged_and_left_alone(){let root=std::env::temp_dir().join(format!("tome-stale-{}",std::process::id()));std::fs::create_dir_all(root.join("cache")).unwrap();let first=match acquire(&root,None).unwrap(){Acquisition::Owner(lease)=>lease,_=>panic!("expected owner")};let mut other=std::process::Command::new("cmd.exe").args(["/c","ping","-n","6","127.0.0.1"]).stdout(std::process::Stdio::null()).spawn().unwrap();std::fs::write(root.join("cache/desktop-instance.json"),serde_json::to_vec(&json!({"pid":other.id()})).unwrap()).unwrap();assert!(matches!(acquire_with(&root,None,Duration::from_millis(200)).unwrap(),Acquisition::Forwarded));let log=std::fs::read_to_string(root.join("logs/instance.log")).unwrap();assert!(log.contains("\"stale-owner\"")&&log.contains("OWNER_IMAGE_MISMATCH"));assert!(other.try_wait().unwrap().is_none());let _=other.kill();let _=other.wait();drop(first);std::fs::remove_dir_all(root).unwrap();}
-#[cfg(windows)]#[test]fn unanswered_owner_running_this_executable_is_ended_and_ownership_taken(){let root=std::env::temp_dir().join(format!("tome-takeover-{}",std::process::id()));std::fs::create_dir_all(root.join("cache")).unwrap();let exe=std::env::current_exe().unwrap();let mut holder=std::process::Command::new(&exe).args(["--exact","single_instance::tests::hold_mutex_for_takeover","--ignored","--nocapture"]).env("MEGULIT_TAKEOVER_ROOT",&root).stdout(std::process::Stdio::null()).stderr(std::process::Stdio::null()).spawn().unwrap();let deadline=Instant::now()+Duration::from_secs(10);while !mutex_held(&root){assert!(Instant::now()<deadline,"holder never took the mutex");std::thread::sleep(Duration::from_millis(50));}std::fs::write(root.join("cache/desktop-instance.json"),serde_json::to_vec(&json!({"pid":holder.id()})).unwrap()).unwrap();let lease=match acquire_with(&root,None,Duration::from_millis(300)).unwrap(){Acquisition::Owner(lease)=>lease,_=>panic!("expected takeover")};assert!(holder.wait().unwrap().code()==Some(1));let log=std::fs::read_to_string(root.join("logs/instance.log")).unwrap();assert!(log.contains("\"ended\":true")&&log.contains("took-over"));drop(lease);std::fs::remove_dir_all(root).unwrap();}
+#[cfg(windows)]#[test]fn unanswered_owner_running_this_executable_is_ended_and_ownership_taken(){let _spawn=SPAWN_LOCK.lock().unwrap_or_else(|e|e.into_inner());let root=std::env::temp_dir().join(format!("tome-takeover-{}",std::process::id()));std::fs::create_dir_all(root.join("cache")).unwrap();let exe=std::env::current_exe().unwrap();let mut holder=std::process::Command::new(&exe).args(["--exact","single_instance::tests::hold_mutex_for_takeover","--ignored","--nocapture"]).env("MEGULIT_TAKEOVER_ROOT",&root).stdout(std::process::Stdio::null()).stderr(std::process::Stdio::null()).spawn().unwrap();let deadline=Instant::now()+Duration::from_secs(10);while !mutex_held(&root){assert!(Instant::now()<deadline,"holder never took the mutex");std::thread::sleep(Duration::from_millis(50));}std::fs::write(root.join("cache/desktop-instance.json"),serde_json::to_vec(&json!({"pid":holder.id()})).unwrap()).unwrap();let lease=match acquire_with(&root,None,Duration::from_millis(300)).unwrap(){Acquisition::Owner(lease)=>lease,_=>panic!("expected takeover")};assert!(holder.wait().unwrap().code()==Some(1));let log=std::fs::read_to_string(root.join("logs/instance.log")).unwrap();assert!(log.contains("\"ended\":true")&&log.contains("took-over"));drop(lease);std::fs::remove_dir_all(root).unwrap();}
 #[test]#[ignore]fn hold_mutex_for_takeover(){let Ok(root)=std::env::var("MEGULIT_TAKEOVER_ROOT")else{return};let _lease=acquire(Path::new(&root),None).unwrap();std::thread::sleep(Duration::from_secs(30));}}
+/* tests that start this test program again must not see each other's processes as the one they wait for */
+#[cfg(test)]
+static SPAWN_LOCK:std::sync::Mutex<()>=std::sync::Mutex::new(());
+#[cfg(test)]
+mod elevation_tests{
+ use super::*;
+ #[test]
+ fn only_the_installed_copy_elevates_by_default(){
+  let root=Path::new(r"C:\Users\P\AppData\Local\MeguLit");let exe=root.join("MeguLit.exe");
+  assert!(default_elevation_for(root,&exe,Some(r"c:\users\p\appdata\local\megulit\"),false),"the installed location, any case or trailing separator");
+  assert!(!default_elevation_for(root,&exe,Some(r"C:\Users\P\AppData\Local\MeguLit"),true),"a side-by-side test build or copy keeps its environment and stays a normal process");
+  assert!(!default_elevation_for(root,&exe,Some(r"E:\Apps\MeguLit"),false),"a copy outside the installed location");
+  assert!(!default_elevation_for(root,&exe,None,false),"never installed");
+  assert!(!default_elevation_for(root,Path::new(r"D:\Build\MeguLit.exe"),Some(r"C:\Users\P\AppData\Local\MeguLit"),false),"MEGULIT_ROOT pointed at the install from another program file");
+ }
+ /* the task path: the program that started MeguLit waits on the instance the task opened and gets its exit code */
+ #[cfg(windows)]
+ #[test]
+ fn the_starter_waits_for_the_instance_it_handed_over_to(){
+  let _spawn=SPAWN_LOCK.lock().unwrap_or_else(|e|e.into_inner());
+  let own=std::env::current_exe().unwrap().canonicalize().unwrap();
+  let before=instances(&own);
+  let started=Instant::now();
+  let mut child=std::process::Command::new(&own).args(["--exact","single_instance::elevation_tests::exit_seven_after_a_while","--ignored"]).env("MEGULIT_EXIT_SEVEN","1").stdout(std::process::Stdio::null()).stderr(std::process::Stdio::null()).spawn().unwrap();
+  let handle=new_instance(&own,&before,Duration::from_secs(10)).expect("the new instance is found");
+  assert_eq!(wait_exit(handle),7,"exits with the instance's own code");
+  assert!(started.elapsed()>=Duration::from_millis(800),"returned only after the instance ended");
+  assert_eq!(child.wait().unwrap().code(),Some(7));
+  assert!(new_instance(&own,&instances(&own),Duration::from_millis(300)).is_none(),"nothing started: no handle");
+ }
+ #[test]#[ignore]fn exit_seven_after_a_while(){if std::env::var("MEGULIT_EXIT_SEVEN").is_err(){return;}std::thread::sleep(Duration::from_millis(1000));std::process::exit(7);}
+}

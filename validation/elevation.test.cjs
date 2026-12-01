@@ -9,6 +9,8 @@ function install(t){
  const root=fs.mkdtempSync(path.join(os.tmpdir(),'megulit-elev-'));t.after(()=>fs.rmSync(root,{recursive:true,force:true}));
  const exe=path.join(root,'MeguLit.exe');fs.writeFileSync(exe,'MZ');return {root,exe};
 }
+/* HKCU\...\Uninstall\MeguLit InstallLocation, as reg query prints it */
+const installedAt=root=>({reg:()=>({code:0,stdout:'\r\nHKEY_CURRENT_USER\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\MeguLit\r\n    InstallLocation    REG_SZ    '+root+'\r\n\r\n',stderr:''})});
 function shell(handlers={}){
  const calls=[];
  const exec=async(file,args)=>{calls.push([file,...args]);const h=handlers[file];return h?h(args):{code:0,stdout:'',stderr:''};};
@@ -63,7 +65,7 @@ test('计划任务只在记录的 exe 就是本 exe 且任务存在时使用；�
 
 test('开启「不再询问」：Windows 确认被拒时什么都不改',async t=>{
  const {root,exe}=install(t);
- const declined=shell({whoami:()=>({code:0,stdout:'PC\\P\r\n',stderr:''}),'powershell.exe':()=>({code:1,stdout:'',stderr:''})});
+ const declined=shell({...installedAt(root),whoami:()=>({code:0,stdout:'PC\\P\r\n',stderr:''}),'powershell.exe':()=>({code:1,stdout:'',stderr:''})});
  assert.deepEqual(await E.enableSilent(root,exe,declined.exec),{silent:false});
  assert.equal(fs.existsSync(path.join(root,'elevated-task.json')),false);
  assert.ok(declined.calls.some(c=>c[0]==='powershell.exe'&&/-Verb RunAs -WindowStyle Hidden -Wait/.test(c.at(-1))));
@@ -84,10 +86,11 @@ test('主窗口：拒绝访问时弹一次，已是管理员不弹；勾不再�
  assert.match(app,/data-elevation-setting/);
  for(const word of ['以后都以管理员身份打开，不再询问','以管理员身份运行，不再询问','Run as administrator without asking','管理者として実行し、確認しない'])assert.ok((app+shared).includes(word),word);
  const main=fs.readFileSync(path.join(__dirname,'../desktop/src/main.rs'),'utf8');
- assert.match(main,/\(single_instance::relaunch_through_task\(&root\)\|\|single_instance::relaunch_elevated_default\(&root\)\)\{return;\}/,'the task first, then the default elevation');
+ assert.match(main,/if let Some\(code\)=single_instance::relaunch_elevated\(&root\)\{std::process::exit\(code\);\}/,'the starter exits with the code of the administrator instance, after it ended');
  assert.match(main,/arg=="--take-over"\|\|arg=="--from-task"\)\{single_instance::take_over/);
  const host=fs.readFileSync(path.join(__dirname,'../desktop/src/single_instance.rs'),'utf8');
- assert.match(host,/fn relaunch_through_task\(root:&Path\)->bool\{\s*if elevated\(\)\{return false;\}/,'an elevated host never loops through the task');
+ assert.match(host,/pub fn relaunch_elevated\(root:&Path\)->Option<i32>\{\s*if elevated\(\)\|\|separate_copy\(\)\{return None;\}/,'an elevated host never loops through the task');
+ assert.match(host,/let started=match through_task\(root,&exe\)\{Some\(started\)=>started,None=>Started::Waitable\(elevated_default\(root,&exe\)\?\)\}/,'the task first, then the default elevation');
  assert.match(host,/if own\.is_none\(\)\|\|own!=saved\{/,'the task is used only for the exe it was made for');
 });
 
@@ -151,7 +154,7 @@ test('默认以管理员身份运行：管理员实例自动登记计划任务�
  const byDefault=async()=>true,isolated=async()=>false;
  const high='Mandatory Label\High Mandatory Level Label S-1-16-12288',medium='Mandatory Label\Medium Mandatory Level Label S-1-16-8192';
  let registered=false;
- const admin=shell({whoami:args=>({code:0,stdout:args[0]==='/groups'?high:'PC\P\r\n',stderr:''}),
+ const admin=shell({...installedAt(root),whoami:args=>({code:0,stdout:args[0]==='/groups'?high:'PC\P\r\n',stderr:''}),
   'powershell.exe':()=>{registered=true;fs.writeFileSync(path.join(root,'elevated-task.json'),JSON.stringify({exe}));return {code:0,stdout:'',stderr:''};},
   schtasks:()=>({code:registered?0:1,stdout:'',stderr:''})});
  const headless=shell({whoami:args=>({code:0,stdout:args[0]==='/groups'?high:'PC\\P\r\n',stderr:''}),schtasks:()=>({code:1,stdout:'',stderr:''})});
@@ -175,14 +178,62 @@ test('默认以管理员身份运行：管理员实例自动登记计划任务�
  const later=shell({whoami:args=>({code:0,stdout:args[0]==='/groups'?high:'PC\P\r\n',stderr:''}),schtasks:()=>({code:1,stdout:'',stderr:''})});
  await E.ensureDefault(root,exe,later.exec,byDefault);
  assert.ok(!later.calls.some(c=>c[0]==='powershell.exe'),'after turning it off nothing is registered again');
- const on=shell({whoami:args=>({code:0,stdout:args[0]==='/groups'?high:'PC\P\r\n',stderr:''})});
+ const on=shell({...installedAt(root),whoami:args=>({code:0,stdout:args[0]==='/groups'?high:'PC\P\r\n',stderr:''})});
  await E.enableSilent(root,exe,on.exec);
  assert.equal(E.optedOut(root),false,'turning it back on clears the opt-out');
 
  const host=fs.readFileSync(path.join(__dirname,'../desktop/src/single_instance.rs'),'utf8');
- assert.match(host,/fn relaunch_elevated_default\(root:&Path\)->bool\{[\s\S]*?if elevated\(\)\|\|mutex_held\(root\)\{return false;\}[\s\S]*?elevation-off\.json[\s\S]*?if off\.exists\(\)\{return false;\}/,'an elevated or already running instance, or an opt-out, never prompts');
- assert.match(host,/ShellExecuteW\(std::ptr::null_mut\(\),op\.as_ptr\(\)/);assert.match(host,/wide\("runas"/);assert.match(host,/wide\("--take-over"/);
- assert.match(host,/if !ok\{[^}]*elevation-off|if !ok\{let _=std::fs::create_dir_all\(root\.join\("data"\)\);let _=std::fs::write\(&off/,'declining the confirmation is remembered, no prompt on every start');
+ assert.match(host,/fn elevated_default\(root:&Path,exe:&Path\)->Option<Handle>\{[\s\S]*?if mutex_held\(root\)\|\|!default_elevation_for\(root,exe,install_location\(\)\.as_deref\(\),separate_copy\(\)\)\{return None;\}[\s\S]*?elevation-off\.json[\s\S]*?if off\.exists\(\)\{return None;\}/,'an already running instance, a copy outside the install, or an opt-out never prompts');
+ assert.match(host,/ShellExecuteExW\(&mut info\)/);assert.match(host,/wide\("runas"/);assert.match(host,/wide\("--take-over"/);
+ assert.match(host,/if !ok\{let _=std::fs::create_dir_all\(root\.join\("data"\)\);let _=std::fs::write\(&off/,'declining the confirmation is remembered, no prompt on every start');
  const bridge=fs.readFileSync(path.join(__dirname,'../services/bridge.cjs'),'utf8');
  assert.match(bridge,/case 'elevation_resume':\{[\s\S]{0,200}ensureDefault\(root\)/);
+});
+
+/* 12-01 评审 #1623：
+   1) 测试包启动器、开机自启、别的程序启动 MeguLit 后等它：默认提权重开时原进程马上退出，等待者以为 MeguLit 退了
+   2) side-by-side 的测试版/副本也自动提权，丢了环境变量去关别的 MeguLit，还把全机共用的计划任务改指向自己、把自己目录锁成只有管理员可写 */
+test('默认提权：原进程等管理员实例结束；测试版和副本不提权、不登记共用计划任务',async t=>{
+ const main=fs.readFileSync(path.join(__dirname,'../desktop/src/main.rs'),'utf8'),host=fs.readFileSync(path.join(__dirname,'../desktop/src/single_instance.rs'),'utf8');
+ assert.match(main,/if let Some\(code\)=single_instance::relaunch_elevated\(&root\)\{std::process::exit\(code\);\}/,'the started process stays until the administrator instance ends and exits with its code');
+ assert.match(host,/mask:0x40\|0x100/,'runas keeps the new process handle (SEE_MASK_NOCLOSEPROCESS)');
+ assert.match(host,/Started::Waitable\(handle\)=>\{let code=wait_exit\(handle\)/,'both the task and runas paths wait on the instance');
+ assert.match(host,/fn separate_copy\(\)->bool\{std::env::var\("MEGULIT_SIDE_BY_SIDE"\)\.map\(\|v\|v=="1"\)[^}]*MEGULIT_TEST_BUILD/);
+ assert.match(host,/if elevated\(\)\|\|separate_copy\(\)\{return None;\}/,'a side-by-side test build or copy never reopens itself as administrator');
+ if(process.platform!=='win32')return;
+ const high='Mandatory Label\\High Mandatory Level Label S-1-16-12288';
+ const admin=(extra={})=>shell({whoami:args=>({code:0,stdout:args[0]==='/groups'?high:'PC\\P\r\n',stderr:''}),schtasks:()=>({code:1,stdout:'',stderr:''}),...extra});
+ const byDefault=async()=>true,saved={side:process.env.MEGULIT_SIDE_BY_SIDE,build:process.env.MEGULIT_TEST_BUILD};
+ t.after(()=>{for(const [k,v] of [['MEGULIT_SIDE_BY_SIDE',saved.side],['MEGULIT_TEST_BUILD',saved.build]])if(v===undefined)delete process.env[k];else process.env[k]=v;});
+ delete process.env.MEGULIT_SIDE_BY_SIDE;delete process.env.MEGULIT_TEST_BUILD;
+ /* a copy elsewhere: the installation is another folder */
+ const copy=install(t),installed=install(t),elsewhere=admin(installedAt(installed.root));
+ assert.deepEqual(await E.ensureDefault(copy.root,copy.exe,elsewhere.exec,byDefault),{silent:false});
+ assert.ok(!elsewhere.calls.some(c=>c[0]==='powershell.exe'),'a copy outside the installed location never registers the shared task or locks its folder');
+ assert.deepEqual(await E.enableSilent(copy.root,copy.exe,elsewhere.exec),{silent:false},'nor through the settings switch');
+ const never=admin({reg:()=>({code:1,stdout:'',stderr:'ERROR: The system was unable to find the specified registry key or value.'})});
+ await E.ensureDefault(copy.root,copy.exe,never.exec,byDefault);
+ assert.ok(!never.calls.some(c=>c[0]==='powershell.exe'),'never installed: nothing registered');
+ /* started side by side, even from the installed folder */
+ for(const [k,v] of [['MEGULIT_SIDE_BY_SIDE','1'],['MEGULIT_TEST_BUILD','测试版']]){
+  process.env[k]=v;const side=admin(installedAt(installed.root));
+  await E.ensureDefault(installed.root,installed.exe,side.exec,byDefault);await E.enableSilent(installed.root,installed.exe,side.exec);
+  assert.ok(!side.calls.some(c=>c[0]==='powershell.exe'),k+': a side-by-side instance never registers the shared task');
+  delete process.env[k];
+ }
+ /* the installed folder registers it */
+ let registered=false;
+ const own=admin({...installedAt(installed.root.toUpperCase()+'\\'),'powershell.exe':()=>{registered=true;fs.writeFileSync(path.join(installed.root,'elevated-task.json'),JSON.stringify({exe:installed.exe}));return {code:0,stdout:'',stderr:''};},schtasks:()=>({code:registered?0:1,stdout:'',stderr:''})});
+ assert.deepEqual(await E.ensureDefault(installed.root,installed.exe,own.exec,byDefault),{silent:true});
+ assert.ok(own.calls.some(c=>c[0]==='reg'&&c.includes('InstallLocation')));
+ /* a side-by-side copy never claims the installed location */
+ const U=require('../services/uninstall.cjs'),env={test:process.env.NODE_TEST_CONTEXT,temp:process.env.TEMP,tmp:process.env.TMP};
+ fs.mkdirSync(path.join(installed.root,'setup'));fs.writeFileSync(path.join(installed.root,'setup','uninstall.ps1'),'');
+ /* registrable() skips test runs and folders inside %TEMP%: point %TEMP% at a sibling so the fixture counts as an install */
+ const elsewhereTemp=path.join(installed.root,'..',path.basename(installed.root)+'-temp');
+ delete process.env.NODE_TEST_CONTEXT;process.env.TEMP=process.env.TMP=elsewhereTemp;
+ try{
+  process.env.MEGULIT_SIDE_BY_SIDE='1';assert.equal(U._internal.registrable(installed.root),false,'side by side: no uninstall entry');
+  delete process.env.MEGULIT_SIDE_BY_SIDE;assert.equal(U._internal.registrable(installed.root),true);
+ }finally{for(const [k,v] of [['NODE_TEST_CONTEXT',env.test],['TEMP',env.temp],['TMP',env.tmp]])if(v===undefined)delete process.env[k];else process.env[k]=v;delete process.env.MEGULIT_SIDE_BY_SIDE;}
 });

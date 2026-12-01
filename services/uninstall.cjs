@@ -183,6 +183,8 @@ function uninstallCommand(root){const ps=path.join(process.env.SystemRoot||'C:\\
 function entryValues(root,version){return [['DisplayName','REG_SZ','MeguLit'],['DisplayIcon','REG_SZ',path.join(root,'MeguLit.exe')+',0'],['DisplayVersion','REG_SZ',String(version||'')],['Publisher','REG_SZ','ilynthn'],['InstallLocation','REG_SZ',root],['URLInfoAbout','REG_SZ','https://megulit.com'],['UninstallString','REG_SZ',uninstallCommand(root)],['NoModify','REG_DWORD','1'],['NoRepair','REG_DWORD','1']];}
 function registrable(root){
  if(!root||process.env.NODE_TEST_CONTEXT||process.env.MEGULIT_NO_UNINSTALL_ENTRY)return false;
+ /* a side-by-side test build or copy is not the installation: InstallLocation also decides which copy runs as administrator by default */
+ if(process.env.MEGULIT_SIDE_BY_SIDE==='1')return false;
  if(!exists(path.join(root,'MeguLit.exe'))||!exists(path.join(root,'setup','uninstall.ps1')))return false;
  return !inside(root,require('node:os').tmpdir());
 }
@@ -243,4 +245,4 @@ if(require.main===module){
   else{const r=execute(p,{leaveRoot:has('--leave-root')});process.stdout.write(has('--json')?JSON.stringify({plan:p,report:r}):describe(p)+'\n\nfailed: '+r.failed.length+'\n'+r.failed.map(f=>'  ! '+(f.path||f.key)+' '+f.error).join('\n')+'\n');}
  }catch(e){process.stdout.write(has('--json')?JSON.stringify({error:e.message}):'error: '+e.message+'\n');process.exitCode=1;}
 }
-module.exports={plan,execute,register,registerSoon,uninstallCommand,describe,keepNote,UNINSTALL_KEY,PATH_VALUE_KEYS,KEEP_NOTE,DATA_CACHES,_internal:{rootPlan,gamePlan,gameDirs,registryPlan,shortcutPlan,externalPlan,realRegistry,realShortcuts}};
+module.exports={plan,execute,register,registerSoon,uninstallCommand,describe,keepNote,UNINSTALL_KEY,PATH_VALUE_KEYS,KEEP_NOTE,DATA_CACHES,_internal:{registrable,rootPlan,gamePlan,gameDirs,registryPlan,shortcutPlan,externalPlan,realRegistry,realShortcuts}};

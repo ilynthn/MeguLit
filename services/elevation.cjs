@@ -101,8 +101,18 @@ function setOptOut(root,off){
  if(!off){fs.rmSync(file,{force:true});return;}
  fs.mkdirSync(path.dirname(file),{recursive:true});fs.writeFileSync(file,JSON.stringify({at:Date.now()}));
 }
+/* 12-01 评审：\MeguLit\MeguLit-Elevated 全机只有一个，只由正式安装位置（卸载项 InstallLocation，services/uninstall.cjs）的实例登记。
+   side-by-side 的测试版和副本（MEGULIT_SIDE_BY_SIDE=1 或 MEGULIT_TEST_BUILD）登记会把任务改指向自己、把自己的目录锁成只有管理员可写 */
+const separateCopy=(env=process.env)=>env.MEGULIT_SIDE_BY_SIDE==='1'||!!String(env.MEGULIT_TEST_BUILD||'').trim();
+async function installedHere(root,exec=run){
+ if(!root||separateCopy())return false;
+ const result=await exec('reg',['query',require('./uninstall.cjs').UNINSTALL_KEY,'/v','InstallLocation']);
+ const location=/^\s*InstallLocation\s+REG_SZ\s+(.+?)\s*$/im.exec(result.stdout)?.[1];
+ return result.code===0&&!!location&&path.resolve(location).toLowerCase()===path.resolve(root).toLowerCase();
+}
 async function enableSilent(root=process.env.MEGULIT_ROOT,exe=exePath(root),exec=run){
  if(!root||!exe)throw Error('EXE_NOT_FOUND');
+ if(!await installedHere(root,exec))return {silent:false};
  const user=await currentUser(exec);if(!user)throw Error('USER_UNKNOWN');
  const script=enableScript({root,exe,user});
  const done=await elevated(exec)?await runHere(script,exec):await runElevated(script,exec);
@@ -169,4 +179,4 @@ async function takePendingAttach(root,isTakeover=takeoverHost,now=Date.now){
   return typeof gameId==='string'&&gameId.length>0&&gameId.length<=200&&Number.isSafeInteger(at)&&age>=0&&age<120000?{gameId,at}:null;
  }catch{return null;}finally{fs.rmSync(claim,{force:true});}
 }
-module.exports={relaunchForGame,rememberAttach,takePendingAttach,TASK,exePath,elevated,silent,enableScript,disableScript,enableSilent,disableSilent,relaunch,ensureDefault,optedOut};
+module.exports={relaunchForGame,rememberAttach,takePendingAttach,TASK,exePath,elevated,silent,enableScript,disableScript,enableSilent,disableSilent,relaunch,ensureDefault,optedOut,installedHere};
