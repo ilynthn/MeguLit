@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-import { readerLabels, readerMenu, showReadingProgress, trackPdfReadingTime, requestReaderFullscreen, settleReaderViewport } from './novel-reader-controls.js';
+import { readerLabels, readerMenu, showReadingProgress, trackPdfReadingTime, requestReaderFullscreen, settleReaderViewport, historySentences, createPassageSampler } from './novel-reader-controls.js';
 import { bindComic, comicLabels, comicModeControls } from './novel-comic.js';
+import { comicPassages, repairNativeColumns } from './novel-comic-layout.js';
 import { bindReaderGlass } from './novel-reader-glass.js';
 import { bindPdfFilmstrip } from './novel-pdf-filmstrip.js';
 import { bookStorageError } from './novel-i18n.js';
@@ -168,6 +169,10 @@ export function openPdfReader(host, { api, esc, locale, id, title, toast, lookup
   let entryCover = cover;
   let removeEntryProgress;
   let stopReadingTime;
+  const sampler = createPassageSampler();
+  let historyReads;
+  let historyBuffer;
+  let nativeHistoryPage;
   let direction = 1;
   let zoom = 1;
   let strip, typical=.70, shown=0, wanted=[], positionFrame=0, resizeFrame=0, wheelTarget, wheelFrame=0;
@@ -307,6 +312,55 @@ export function openPdfReader(host, { api, esc, locale, id, title, toast, lookup
     comic.forget(page);
     slots.delete(page);
     slot.remove();
+  }
+
+  function pdfHistoryPosition() {
+    return doc && { chapterIdx: 0, charOffset: 0, page: activePage - 1, percent: activePage / doc.numPages };
+  }
+
+  function pdfHistoryView() {
+    return alive && !closing && rendered.has(activePage) && !filmstrip.scrubbing && !host.hasAttribute('data-reader-opening')
+      ? [activePage, zoom, Math.round(stage.scrollTop), Math.round(stage.scrollLeft)].join(':') : null;
+  }
+
+  function* visiblePdfSentences(number, passages) {
+    const sheet = slots.get(number)?.getBoundingClientRect();
+    const frame = stage.getBoundingClientRect();
+    if (!sheet?.height || !sheet.width) return;
+    let index = 0;
+    for (const passage of passages) {
+      const locator = index++;
+      const visible = passage.fragments.length && passage.fragments.every(({line}) => {
+        const left = sheet.left + (line.x - line.w / 2) * sheet.width;
+        const top = sheet.top + (line.y - line.h / 2) * sheet.height;
+        return left >= frame.left - 1 && left + line.w * sheet.width <= frame.right + 1 &&
+          top >= frame.top - 1 && top + line.h * sheet.height <= frame.bottom + 1;
+      });
+      if (!visible) { yield null; continue; }
+      for (const {start,text} of historySentences(passage.text)) {
+        yield {key: `0:${number}:${locator}:${start}`, text, chapterIdx: 0, charOffset: 0, page: number - 1};
+      }
+    }
+  }
+
+  function recordPdfHistory(history) {
+    const view = pdfHistoryView(), number = activePage;
+    if (view == null || !sampler.observe(view)) return;
+    const recognized = comic.historyPassages(number);
+    const source = recognized?.length ? recognized : nativeHistoryPage?.number === number && nativeHistoryPage.passages;
+    if (source) {
+      if (historyBuffer?.view !== view || historyBuffer.source !== source) {
+        sampler.restartIterator();
+        historyBuffer = {view, source, parts: visiblePdfSentences(number, source)};
+      }
+      sampler.drain(history, historyBuffer.parts);
+    } else if (!historyReads) {
+      historyReads = studyPage(number, true).then(result => {
+        if (!result || activePage !== number || !alive || closing) return;
+        const lines = repairNativeColumns(result.native, [], result.aspect);
+        nativeHistoryPage = {number, passages: comicPassages(lines, result.aspect, {withWords:false})};
+      }).catch(() => {}).finally(() => { historyReads = undefined; });
+    }
   }
 
   async function studyPage(number, textOnly = false) {
@@ -475,7 +529,10 @@ export function openPdfReader(host, { api, esc, locale, id, title, toast, lookup
         removeEntryProgress = showReadingProgress(readerUI, locale, {
           page, pages: doc.numPages, percent: page / doc.numPages, cover: entryCover, glass
         });
-        stopReadingTime = trackPdfReadingTime(api, id, cancellation.signal, host);
+        stopReadingTime = trackPdfReadingTime(api, id, cancellation.signal, host,
+          { position: pdfHistoryPosition, capture: recordPdfHistory,
+            view: pdfHistoryView,
+            reset: () => { sampler.reset(); historyBuffer = undefined; } });
       }
     }
     if (!strip&&shown&&shown!==page&&motion()) {
@@ -612,6 +669,8 @@ export function openPdfReader(host, { api, esc, locale, id, title, toast, lookup
   function selectPage(target) {
     if (target===activePage) return;
     direction=Math.sign(target-activePage);
+    sampler.reset();
+    historyBuffer = undefined;
     activePage=target;
     comic.page(target);
     updateControls();

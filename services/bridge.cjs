@@ -460,7 +460,7 @@ async function dispatch(request,runtime=null) {
       case 'reader_status':case 'reader_health':case 'reader_detach':case 'reader_attach':case 'reader_message':case 'reader_invoke':case 'model_status':case 'game_memory_get':case 'game_memory_edit':case 'model_advice':case 'local_models':case 'model_download':case 'model_cancel':case 'pack_status':case 'pack_download':case 'pack_cancel':case 'local_start':case 'local_stop':case 'runtime_download':case 'runtime_cancel':case 'speakers':case 'speakers_cached':case 'speech_status':case 'speech_preview':case 'sentence_voice':case 'sentence_voice_has':case 'kana_speak':case 'tokenize':case 'translate_preview':
         if(!runtime)throw Error('PERSISTENT_RUNTIME_REQUIRED');return await runtime.call(request);
       case 'home': try{require('./import-source.cjs').backfill(db);}catch{}return store.home(db,root);
-      case 'novel_reveal_file':case 'novel_download_settings':case 'novel_shelf':case 'novel_scan':case 'novel_import':case 'novel_detail':case 'novel_chapter':case 'novel_find':case 'novel_online_search':case 'novel_online_bangumi_retry':case 'novel_online_save':case 'novel_online_clear':case 'novel_online_reviews':case 'novel_image':case 'novel_remove':case 'novel_progress':case 'novel_progress_save':case 'novel_bookmarks':case 'novel_bookmark_add':case 'novel_bookmark_remove':case 'novel_event':case 'novel_excerpts':case 'novel_excerpt_add':case 'novel_excerpt_remove':case 'novel_excerpt_translate':case 'novel_annotate':case 'novel_lookup':case 'novel_save_word':case 'novel_pdf':case 'novel_pdf_battery':case 'novel_pdf_cover_save':case 'novel_comic_ocr':case 'novel_website_sources':case 'novel_source_config':case 'novel_source_cover':case 'novel_source_open':case 'novel_source_detail':case 'novel_bilingual':case 'novel_web_config':case 'novel_web_test':case 'novel_web_search':case 'novel_web_work':case 'novel_web_pair':case 'novel_web_chapter':case 'novel_web_open':case 'novel_source_download_start':case 'novel_source_download_status':case 'novel_source_import':case 'novel_source_test':case 'novel_discover':case 'novel_search':return await require('./novel/index.cjs').dispatch(request,{db,root,runtime});
+      case 'novel_reveal_file':case 'novel_download_settings':case 'novel_shelf':case 'novel_scan':case 'novel_import':case 'novel_detail':case 'novel_chapter':case 'novel_find':case 'novel_online_search':case 'novel_online_bangumi_retry':case 'novel_online_save':case 'novel_online_clear':case 'novel_online_reviews':case 'novel_image':case 'novel_remove':case 'novel_progress':case 'novel_progress_save':case 'novel_bookmarks':case 'novel_bookmark_add':case 'novel_bookmark_remove':case 'novel_event':case 'novel_history_status':case 'novel_history_cover':case 'novel_excerpts':case 'novel_excerpt_add':case 'novel_excerpt_remove':case 'novel_excerpt_translate':case 'novel_annotate':case 'novel_lookup':case 'novel_save_word':case 'novel_pdf':case 'novel_pdf_battery':case 'novel_pdf_cover_save':case 'novel_comic_ocr':case 'novel_website_sources':case 'novel_source_config':case 'novel_source_cover':case 'novel_source_open':case 'novel_source_detail':case 'novel_bilingual':case 'novel_web_config':case 'novel_web_test':case 'novel_web_search':case 'novel_web_work':case 'novel_web_pair':case 'novel_web_chapter':case 'novel_web_open':case 'novel_source_download_start':case 'novel_source_download_status':case 'novel_source_import':case 'novel_source_test':case 'novel_discover':case 'novel_search':return await require('./novel/index.cjs').dispatch(request,{db,root,runtime});
       case 'game_shots':case 'game_shot':{const game=db.prepare('SELECT executable FROM games WHERE id=? AND removed_at IS NULL').get(String(request.id));if(!game)throw Error('GAME_NOT_FOUND');const shots=require('./scene-shots.cjs');
         return request.action==='game_shots'?{items:shots.list(root,game.executable)}:shots.read(root,game.executable,String(request.file||''));}
       case 'game_cgs':case 'game_cg':{const game=db.prepare('SELECT executable FROM games WHERE id=? AND removed_at IS NULL').get(String(request.id));if(!game)throw Error('GAME_NOT_FOUND');const cg=require('./game-cg.cjs');
@@ -569,7 +569,7 @@ async function dispatch(request,runtime=null) {
       /* 2026-11-15 学习 › 词典 「加入 Anki」: the in-game card path (reader v4 'anki') with a dictionary entry and no game context */
       case 'dictionary_anki':{if(!runtime)throw Error('PERSISTENT_RUNTIME_REQUIRED');const word=String(request.word||'').trim().slice(0,40);if(!word)throw Error('WORD_NOT_FOUND');
         const reader=runtime.reader??=new(require('./reader.cjs').Reader)(runtime);
-        return await reader.v4('anki',{dictionary:true,text:word,start:0,end:[...word].length,sentence:String(request.sentence||'').slice(0,1000),translation:String(request.translation||'').slice(0,1000)});}
+        return await reader.v4('anki',{dictionary:true,text:word,start:0,end:[...word].length,sentence:String(request.sentence||'').slice(0,1000),translation:String(request.translation||'').slice(0,1000),...require('./learning-books.cjs').source(db,request.bookId)});}
       case 'study_words':return require('./game-detail.cjs').studyWords(db,root);
       case 'game_detail':await require('./background-games.cjs').foreground();return require('./game-detail.cjs').detail(db,root,String(request.id),request.locale);
       case 'home_lines':return require('./home-lines.cjs').list(db,root,String(request.id),{query:request.query,limit:request.limit});
@@ -740,7 +740,11 @@ async function dispatch(request,runtime=null) {
         if(!entries.length&&!online&&runtime){try{const r=await runtime.learning().request('lookup_exact',{text:query,start:0,end:[...query].length},request.language==='en'?'en':'zh');entries=localEntries(r,query);}catch{}}
         /* #1099 the player's own dictionaries are asked with the built-in one; each row carries its dictionary's name */
         if(!online){try{entries=[...entries,...require('./user-dictionaries.cjs').rows(root,[query])];}catch{}}
-        if(entries.length&&typeof request.operationId==='string'&&request.operationId.length<100)require('./unknown-words.cjs').recordLookup(root,{surface:query,operationId:request.operationId});
+        if(entries.length&&typeof request.operationId==='string'&&request.operationId.length<100){
+          const book=require('./learning-books.cjs').source(db,request.bookId);
+          require('./unknown-words.cjs').recordLookupInStore(db,root,{...book,surface:query,operationId:request.operationId,
+            sentence:book.bookId?request.sentence:''});
+        }
         return entries;
       }
       case 'dictionary_related':{/* 2026-11-13 related words for the dictionary field (services/dict-related.cjs) */const vocab=db.prepare('SELECT spelling,reading,status,definitions FROM vocabulary ORDER BY created_at DESC LIMIT 2000').all();return require('./dict-related.cjs').related({query:String(request.query||'').slice(0,40),reading:String(request.reading||'').slice(0,40),definition:String(request.definition||'').slice(0,400)},{vocab});}
@@ -762,8 +766,8 @@ async function dispatch(request,runtime=null) {
         const id=Number(request.id);if(!db.prepare('SELECT id FROM vocabulary WHERE id=?').get(id))throw Error('WORD_NOT_FOUND');
         db.prepare('INSERT INTO review_events(word_id,reviewed_at) VALUES (?,?)').run(id,Math.floor(Date.now()/1000));return {recorded:true};
       }
-      case 'history':return db.prepare('SELECT s.*,g.title FROM reading_sessions s LEFT JOIN games g ON s.game_id=g.id ORDER BY s.started_at DESC LIMIT 500').all();
-      case 'dialogue':return require('./history-view.cjs').dialogue(db);
+      case 'history':return require('./history-view.cjs').sessions(db, root, request.includeBooks === true);
+      case 'dialogue':return require('./history-view.cjs').dialogue(db, root, request.includeBooks === true);
       case 'update_check':return await require('./update.cjs').check(String(request.current||''),fetch,root);
       case 'update_required_status':return require('./relay-gate.cjs').requiredStatus();
       case 'relay_quota_status':return require('./relay-gate.cjs').quotaStatus();

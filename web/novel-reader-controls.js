@@ -180,19 +180,155 @@ export function requestReaderFullscreen(windowAction, fullscreen) {
   return request;
 }
 
-export function trackPdfReadingTime(api, id, signal, host) {
-  let lastActive;
+const historyBatchSize = 12;
+const historyTextLimit = 800;
+
+// A paragraph without a terminator is one unit. Oversize units are omitted rather than counted as several sentences.
+export function* historySentences(source) {
+  let start = 0;
+  const stops = /(?:[。！？!?]+|\.(?=\s|$)|\n+)[」』】）”’"']*/gu;
+  function part(end) {
+    if (end - start > historyTextLimit) return null;
+    const text = source.slice(start, end);
+    return /[\p{L}\p{N}]/u.test(text) ? { start, end, text } : null;
+  }
+  for (const match of source.matchAll(stops)) {
+    const end = match.index + match[0].length;
+    const value = part(end);
+    if (value) yield value;
+    start = end;
+  }
+  if (start < source.length) {
+    const value = part(source.length);
+    if (value) yield value;
+  }
+}
+
+// Spend only time observed on this viewport. Limit DOM range work per tick even when revisiting previously read text.
+export function createPassageSampler() {
+  let view, last, budget = 0, pending;
+  function observe(key, now = performance.now()) {
+    if (key !== view || last === undefined || now - last > 2500) {
+      view = key; budget = 0; pending = undefined; last = now; return false;
+    }
+    budget = Math.min(historyTextLimit, budget + Math.max(0, now - last) * 12 / 1000);
+    last = now;
+    return true;
+  }
+  function drain(history, iterator) {
+    for (let i = 0; i < historyBatchSize && history.room(); i++) {
+      const step = pending || iterator.next();
+      if (step.done) return true;
+      const row = step.value;
+      if (!row) continue;
+      const size = history.seen(row.key) ? 0 : [...row.text.replace(/\s+/gu, '')].length;
+      if (size > budget) { pending = step; return false; }
+      pending = undefined;
+      if (history.passage(row)) budget -= size;
+    }
+    return false;
+  }
+  return { observe, drain, restartIterator() { pending = undefined; }, reset() { last = undefined; pending = undefined; } };
+}
+
+export function createNovelHistory(api, id, position, bilingual = false) {
+  const sessionId = [...crypto.getRandomValues(new Uint8Array(16))].map(x => x.toString(16).padStart(2, '0')).join('');
+  const startedAt = Math.floor(Date.now() / 1000);
+  const queued = new Map();
+  const known = new Map();
+  let enabled = false;
+  let endedAt = startedAt, seconds = 0, characters = 0, sequence = 0;
+  let batch, writing, finalPosition;
+  void api('novel_history_status', {}).then(result => { enabled = result?.enabled === true; }).catch(() => {});
+  function time(delta, chars = 0) {
+    seconds += delta;
+    characters += chars;
+    endedAt = Math.floor(Date.now() / 1000);
+  }
+  function passage(row) {
+    if (!enabled || queued.size >= 60 || !/[\p{L}\p{N}]/u.test(row.text)) return false;
+    const previous = known.get(row.key);
+    if (previous !== undefined && (previous || !row.translation)) return false;
+    const translation = (row.translation || '').slice(0, historyTextLimit).replace(/[\uD800-\uDBFF]$/, '');
+    queued.set(row.key, { ...row, translation, readAt: Math.floor(Date.now() / 1000) });
+    known.set(row.key, translation);
+    if (known.size > 2048) known.delete(known.keys().next().value);
+    endedAt = Math.floor(Date.now() / 1000);
+    if (queued.size >= historyBatchSize && !writing) flush();
+    return previous === undefined;
+  }
+  function flush() {
+    if (writing) return writing;
+    if (!batch) {
+      const passages = [...queued.values()].slice(0, historyBatchSize);
+      if (!seconds && !characters && !passages.length) return;
+      for (const row of passages) queued.delete(row.key);
+      batch = { id, seconds, characters,
+        history: { sessionId, sequence: ++sequence, startedAt, endedAt, progress: finalPosition ?? position(), passages, bilingual, measured: true } };
+      seconds = characters = 0;
+    }
+    writing = api('novel_event', batch).then(result => {
+      batch = undefined;
+      if (result?.historyEnabled === false) { enabled = false; queued.clear(); }
+      return true;
+    }, () => false).finally(() => { writing = undefined; });
+    return writing;
+  }
+  async function finish(snapshot) {
+    finalPosition = snapshot;
+    let retried = false;
+    for (let pending = flush(); pending; pending = flush()) {
+      if (await pending) { retried = false; continue; }
+      if (retried) break;
+      retried = true;
+    }
+  }
+  return { enabled: () => enabled, seen: key => known.has(key), room: () => queued.size < 60, time, passage, flush, finish };
+}
+
+// Match the game's three-minute maximum between signs of reading. Suspended timers do not earn time.
+export function createReadingClock() {
+  let view, last, until;
+  function sample(key, now = performance.now()) {
+    const gap = now - last;
+    const delta = last !== undefined && gap >= 0 && gap <= 5000
+      ? Math.max(0, Math.min(now, until) - last) : 0;
+    if (key == null) { last = undefined; view = undefined; return delta; }
+    if (last === undefined || view !== key || gap > 5000) until = now + 180000;
+    last = now;
+    view = key;
+    return delta;
+  }
+  return { sample };
+}
+
+export function trackPdfReadingTime(api, id, signal, host, historyOptions) {
+  const clock = createReadingClock();
+  let active;
   let elapsed = 0;
   let pending;
+  const history = historyOptions && createNovelHistory(api, id, historyOptions.position);
   let saveAt = performance.now() + 30000;
   function sample() {
     const now = performance.now();
-    if (lastActive !== undefined) elapsed += Math.min(5000, now - lastActive);
-    lastActive = !host.inert && !document.hidden && document.hasFocus() ? now : undefined;
+    const view = !host.inert && !document.hidden && document.hasFocus() ? (historyOptions?.view ? historyOptions.view() : true) : null;
+    const delta = clock.sample(view, now);
+    active = view != null && delta > 0;
+    elapsed += delta;
+    if (history && elapsed >= 1000) {
+      const seconds = Math.floor(elapsed / 1000);
+      history.time(seconds);
+      elapsed -= seconds * 1000;
+    }
+    if (view == null) historyOptions?.reset?.();
     return now;
   }
   function flush() {
     const seconds = Math.floor(elapsed / 1000);
+    if (history) {
+      if (seconds > 0) { elapsed -= seconds * 1000; history.time(seconds); }
+      return history.flush();
+    }
     if (!pending && seconds > 0) {
       elapsed -= seconds * 1000;
       pending = api('novel_event', { id, seconds }).catch(() => {
@@ -204,6 +340,8 @@ export function trackPdfReadingTime(api, id, signal, host) {
   sample();
   const timer = setInterval(() => {
     const now = sample();
+    if (active && history?.enabled()) historyOptions.capture(history);
+    else historyOptions?.reset?.();
     if (now < saveAt) return;
     saveAt = now + 30000;
     flush();
@@ -225,6 +363,7 @@ export function trackPdfReadingTime(api, id, signal, host) {
   return () => {
     clearInterval(timer);
     sample();
+    if (history) { flush(); return history.finish(); }
     return pending ? pending.then(flush) : flush();
   };
 }

@@ -311,7 +311,7 @@ test('PDF 封面、漫画整句点读、跨列分词及连续翻页', {skip:!edg
             return res.end(JSON.stringify({added:true}));
           }
           if (action==='novel_pdf_battery') return res.end(JSON.stringify({percent:72}));
-          assert(['novel_shelf','novel_detail','novel_pdf','novel_pdf_cover_save','novel_progress_save','novel_excerpt_add','novel_event'].includes(action), action);
+          assert(['novel_shelf','novel_detail','novel_pdf','novel_pdf_cover_save','novel_progress_save','novel_excerpt_add','novel_event','novel_history_status'].includes(action), action);
           return res.end(JSON.stringify(await call(action,args)));
         }
         const local = path.join(web,req.url);
@@ -711,8 +711,15 @@ test('PDF 封面、漫画整句点读、跨列分词及连续翻页', {skip:!edg
     await setting('doubleZoom',true);
     await browser.evaluate('document.querySelector(".nv-pdf-stage").dispatchEvent(new MouseEvent("dblclick",{bubbles:true,clientX:490,clientY:330}))');
     assert(await browser.evaluate('document.querySelector("[data-action=fit]").textContent==="180%"'));
-    await browser.evaluate('window.focusReader(true)');
-    await new Promise(resolve => setTimeout(resolve, 1200));
+    await pickMode('original');
+    await browser.evaluate('turn("Home")');
+    await waitForColor('255,0,0');
+    const ocrBeforeHistory = queriedOcr.length;
+    await browser.evaluate('document.querySelector("[data-action=fit]").click();window.focusReader(true)');
+    await new Promise(resolve => setTimeout(resolve, 5200));
+    await browser.evaluate('turn("ArrowRight")');
+    await waitForColor('0,0,255');
+    await new Promise(resolve => setTimeout(resolve, 2200));
     await browser.evaluate(`(() => {
       const host = document.querySelector('#host');
       host.inert = true;
@@ -723,6 +730,13 @@ test('PDF 封面、漫画整句点读、跨列分词及连续翻页', {skip:!edg
     await new Promise(resolve => setTimeout(resolve, 1100));
     await browser.evaluate('window.pdfReader.exit()');
     assert.equal((await call('novel_detail',{id})).seconds,seconds);
+    const bookHistory = require('../services/history-view.cjs');
+    const entries = bookHistory.sessions(db,root,true).filter(row => row.book_id === id);
+    assert(entries.some(row => row.page === 1 && row.active_seconds >= 3), 'the session counts both rendered PDF pages and keeps the resume page');
+    const textHistory = bookHistory.dialogue(db,root,true).filter(row => row.book_id === id);
+    assert(textHistory.some(row => row.page === 0 && row.text.includes('Read OpenAI PDF.')), 'native text went through the real PDF reader and service');
+    assert.equal(textHistory.some(row => row.page === 1), false, 'a scanned page does not fabricate passages');
+    assert.equal(queriedOcr.length, ocrBeforeHistory, 'history does not launch OCR on scanned pages');
     const galleryFile = path.join(root, 'gallery.pdf');
     fs.writeFileSync(galleryFile, samplePdf(17), 'latin1');
     const { imported: [{ id: galleryId }] } = await call('novel_import', { paths: [galleryFile] });

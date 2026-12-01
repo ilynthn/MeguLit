@@ -225,6 +225,8 @@ async function resolve(learning, text, offset, requestedEnd) {
 }
 
 async function lookup(root, db, runtime, request) {
+  const origin = db && require('../learning-books.cjs').source(db, String(request.id || ''));
+  if (db && !origin.bookId) throw Error('NOVEL_NOT_FOUND');
   const { text, start, end } = await lookupParagraph(root, db, request);
   const learning = runtime?.learning?.();
   if (!learning?.installed?.()) throw Error('TOKENIZER_MISSING');
@@ -244,22 +246,41 @@ async function lookup(root, db, runtime, request) {
       if (row) saved = row.status;
     } catch { /* 没有生词本表就当没收录 */ }
   }
+  if (origin?.bookId && entries.length) {
+    require('../unknown-words.cjs').recordLookupInStore(db, root, { ...origin, surface: found.surface, sentence: text });
+  }
   return { word: found.surface, reading: found.hit?.reading || '', start: found.start, end: found.end, entries, saved, text: text.slice(0, 1000) };
 }
 
 /* 收进生词本：复用 reading_save_word 那条路径（learning-insights.saveWord），例句取当前段落 */
 async function save(root, db, runtime, request) {
-  const { text, start, end } = await lookupParagraph(root, db, request);
+  const id = String(request.id || '');
+  const book = db.prepare("SELECT id,title,local_path FROM novels WHERE id=? AND status='active'").get(id);
+  if (!book) throw Error('NOVEL_NOT_FOUND');
+  let target;
+  if (/\.pdf$/i.test(book.local_path)) {
+    const text = [...String(request.sentence || '')].slice(0, 1200).join('');
+    const query = String(request.word || '').slice(0, 40).trim();
+    const index = !query ? -1 : Number.isInteger(request.offset) && request.offset >= 0 && text.startsWith(query, request.offset)
+      ? request.offset : text.indexOf(query);
+    if (index < 0) throw Error('WORD_NOT_FOUND');
+    const start = [...text.slice(0, index)].length;
+    target = { text, start, end: start + [...query].length };
+  } else target = await lookupParagraph(root, db, request);
+  const { text, start, end } = target;
   const learning = runtime?.learning?.();
   if (!learning?.installed?.()) throw Error('TOKENIZER_MISSING');
   const found = await resolve(learning, text, start, end);
   if (!found?.raw?.id) throw Error('WORD_NOT_FOUND');
   const insights = require('../learning-insights.cjs');
+  const chars = [...text], left = Math.max(0, found.start - 90), right = Math.min(chars.length, found.end + 130);
   const saved = insights.saveWord(db, found.raw, {
-    text,
-    start: found.start,
-    end: found.end,
-    gameId: null
+    text: chars.slice(left, right).join(''),
+    start: found.start - left,
+    end: found.end - left,
+    translation: !left && right === chars.length ? String(request.translation || '').slice(0, 1000) : '',
+    bookId: id,
+    bookTitle: book.title
   });
   runtime.emit?.('reader-event', { type: 'word-status-changed' });
   return { ...saved, word: found.surface };

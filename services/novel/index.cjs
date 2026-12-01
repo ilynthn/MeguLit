@@ -159,8 +159,14 @@ async function dispatch(request, ctx) {
       return library.addBookmark(db, String(request.id || ''), request);
     case 'novel_bookmark_remove':
       return library.removeBookmark(db, String(request.id || ''), request.bookmarkId);
+    case 'novel_history_cover':
+      return { cover: library.historyCover(db, root, String(request.id || '')) };
+    case 'novel_history_status':
+      return { enabled: require('./history.cjs').enabled(root) };
     case 'novel_event':
-      return library.recordEvent(db, String(request.id || ''), request);
+      return request.history
+        ? require('./history.cjs').recordBatch(db, root, request)
+        : library.recordEvent(db, String(request.id || ''), request);
     case 'novel_excerpts':
       return library.excerpts(db, String(request.id || ''));
     case 'novel_excerpt_add':

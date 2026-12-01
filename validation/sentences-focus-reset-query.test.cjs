@@ -25,7 +25,7 @@ const MIME = {
 function serve() {
   const harness = `<!doctype html>
 <html>
-<head><meta charset="utf-8"><link rel="stylesheet" href="/sentences-page.css"></head>
+<head><meta charset="utf-8"><link rel="stylesheet" href="/sentences-page.css"><link rel="stylesheet" href="/novel.css"></head>
 <body>
 <div class="main"><div id="mount"></div></div>
 <script type="module">
@@ -164,6 +164,73 @@ test('focusSentence clears previous search query so focused sentence is visible 
     })()`);
     assert.deepEqual(long, { wraps: true, readsToEnd: true, stable: true, longExitAnimated: true, longEnterAnimated: true },
       'long saved sentences retain their scrollable layout and animate in both directions');
+
+    await cdp.send('Emulation.setEmulatedMedia', {features:[{name:'prefers-reduced-motion',value:'reduce'}]});
+    const book = await cdp.evaluate(`(async () => {
+      const mount = document.getElementById('mount');
+      const rows = [
+        {id:5,book_id:'novel-original',book_available:1,languages:'ja',title:'同じ本',text:'書籍の例文です。',created_at:1700000500},
+        {id:6,game_id:'game',title:'同じ本',text:'ゲームの例文です。',created_at:1700000400}
+      ];
+      const opened=[],requested=[];
+      const art=document.createElement('canvas').toDataURL();
+      mount.replaceChildren();
+      await window.__mountSentences(mount,{
+        api:async (action,args)=>{if(action==='sentences')return rows;if(action==='novel_history_cover'){requested.push(args.id);return {cover:art};}return [];},
+        locale:'zh',esc:window.__esc,toast:()=>{},errorMessage:String,empty:String,emptyLabel:'',readTime:()=>'',datetime:()=>'',icon:()=>'',isCurrent:()=>true,
+        rerender:()=>{},lookup:()=>{},openGame:()=>{},openBook:id=>opened.push(id),cover:()=>''
+      });
+      const tile=mount.querySelector('[data-sp-book]');
+      tile.scrollIntoView();
+      for(let i=0;i<60&&!tile.querySelector('img.cover');i++)await new Promise(requestAnimationFrame);
+      const cover=Boolean(tile.querySelector('img.cover')?.naturalWidth);
+      tile.click();
+      const immediate = opened.length === 1 && !document.querySelector('.sp-ghost');
+      const selected=[...mount.querySelectorAll('.sp-list [data-sentence-id]')].map(node=>node.dataset.sentenceId);
+      mount.querySelector('.sp-list [data-sentence-book]').click();
+      return {cover,requested,selected,opened,immediate};
+    })()`);
+    assert.deepEqual(book,{cover:true,requested:['novel-original'],selected:['5','6'],opened:['novel-original','novel-original'],immediate:true});
+
+    await cdp.send('Emulation.setEmulatedMedia', {features:[{name:'prefers-reduced-motion',value:'no-preference'}]});
+    for (const kind of ['book','game']) {
+      const flight = await cdp.evaluate(`(async () => {
+        const kind = ${JSON.stringify(kind)}, mount = document.getElementById('mount');
+        const opened = [];
+        async function enter(type,id,tab) {
+          opened.push([type,id,tab]);
+          if(type === 'book'){
+            const {mountNovel} = await import('/novel-page.js');
+            const book = {id,title:'Book',format:'epub',languages:'ja',chapterCount:1,chars:1,
+              cover:document.createElement('canvas').toDataURL()};
+            await mountNovel(mount,{initialBookId:id,locale:'zh',esc:window.__esc,invoke:async()=>{},toast:()=>{},
+              api:async action=>action==='novel_detail'?{book,chapters:[]}:{}});
+          }else{
+            mount.innerHTML='<div class="game-detail-hero"><div class="detail-cover" style="width:140px;height:200px"></div></div>';
+          }
+        }
+        await window.__mountSentences(mount,{
+          api:async action=>action==='sentences'?[
+            {id:7,book_id:'work',book_available:1,title:'Book',text:'本',created_at:10},
+            {id:8,game_id:'work',title:'Game',text:'文',created_at:9}
+          ]:[],locale:'zh',esc:window.__esc,icon:()=>'',readTime:()=>'',datetime:()=>'',isCurrent:()=>true,
+          cover:()=>'',openBook:id=>enter('book',id,''),openGame:(id,opts)=>enter('game',id,opts.tab)
+        });
+        const tile = mount.querySelector('[data-sp-'+kind+']');
+        tile?.click();
+        tile?.click();
+        const ghost = document.querySelector('.sp-ghost');
+        let landed = false;
+        const deadline = performance.now()+3500;
+        while (ghost?.isConnected && performance.now()<deadline) {
+          landed ||= Boolean(mount.querySelector('.sp-fly-target'));
+          await new Promise(requestAnimationFrame);
+        }
+        return {lifted:!!ghost,landed,cleaned:!document.querySelector('.sp-ghost,.sp-fly-target'),opened};
+      })()`);
+      assert.deepEqual(flight,{lifted:true,landed:true,cleaned:true,opened:[[kind,'work',kind==='game'?'sentences':'']]});
+    }
+
   } finally {
     await cdp?.stop();
     server?.close();

@@ -67,8 +67,8 @@ export function formulaFromExplain(lines,word){
 export function markHTML(text,{start=-1,end=-1,esc}){const c=[...String(text||'')];if(start<0||end<=start)return esc(c.join(''));
  return esc(c.slice(0,start).join(''))+'<mark class="gm-hl">'+esc(c.slice(start,end).join(''))+'</mark>'+esc(c.slice(end).join(''));}
 const span=(text,hl)=>{if(!hl)return [-1,-1];const at=text.indexOf(hl);if(at<0)return [-1,-1];const s=[...text.slice(0,at)].length;return [s,s+[...hl].length];};
-const LABEL={zh:{speak:'朗读',place:'在句子里的位置',start:'句首',end:'句末',rule:'接法',demo:'动词这样变',examples:'参考例句',mine:'你读过的台词',note:'注意',from:'来自',play:'播放',again:'换一句',finding:'正在从你玩过的游戏里找这种接法…',none:'你玩过的游戏里还没出现这种接法',noDict:'装好离线词典（设置 › 学习）后，这里会放你玩过的游戏里的原句',noTr:'这句还没有中文翻译'},ja:{speak:'読み上げ',place:'文の中の位置',start:'文頭',end:'文末',rule:'接続',demo:'動詞の形',examples:'参考例文',mine:'あなたが読んだセリフ',note:'注意',from:'',play:'再生',again:'別の文',finding:'プレイしたゲームから探しています…',none:'プレイしたゲームにはまだこの接続が出ていません',noDict:'オフライン辞書を入れると、プレイしたゲームの原文がここに出ます',noTr:'まだ訳がありません'},
- en:{speak:'Read aloud',place:'Where it sits',start:'start',end:'end',rule:'How it attaches',demo:'The verb becomes',examples:'Reference examples',mine:'From your reading',note:'Watch out',from:'from',play:'Play',again:'Another line',finding:'Looking through the games you played…',none:'This connection has not come up in the games you played yet',noDict:'Install the offline dictionary to see original lines from your games here',noTr:'No translation yet'}};
+const LABEL={zh:{speak:'朗读',place:'在句子里的位置',start:'句首',end:'句末',rule:'接法',demo:'动词这样变',examples:'参考例句',mine:'你读过的台词',note:'注意',from:'来自',play:'播放',again:'换一句',finding:'正在从文库和游戏的阅读记录中查找这种接法…',none:'在文库和游戏的阅读记录中还没找到这种接法',noDict:'装好离线词典（设置 › 学习）后，这里会显示文库和游戏中读过的原句',noTr:'这句还没有中文翻译'},ja:{speak:'読み上げ',place:'文の中の位置',start:'文頭',end:'文末',rule:'接続',demo:'動詞の形',examples:'参考例文',mine:'あなたが読んだセリフ',note:'注意',from:'',play:'再生',again:'別の文',finding:'文庫とゲームの読書履歴から探しています…',none:'文庫とゲームの読書履歴には、この接続の例がまだ見つかりません',noDict:'オフライン辞書を入れると、文庫やゲームで読んだ原文がここに出ます',noTr:'まだ訳がありません'},
+ en:{speak:'Read aloud',place:'Where it sits',start:'start',end:'end',rule:'How it attaches',demo:'The verb becomes',examples:'Reference examples',mine:'From your reading',note:'Watch out',from:'from',play:'Play',again:'Another line',finding:'Searching your book and game reading history…',none:'No matching line found in your book or game reading history yet',noDict:'Install the offline dictionary to see lines from the books and games you’ve read here',noTr:'No translation yet'}};
 /* all the pieces of 怎么接 for one lesson; never empty: at least one rule and one example */
 export function howTo(point,real=[]){
  const cards=point.source==='anki'?[]:point.anki||[];
@@ -133,7 +133,9 @@ export function pickLines(lists,{keep={},random=Math.random}={}){
  const order=lists.map((l,i)=>i).filter(i=>!pick[i]).sort((a,b)=>(lists[a]||[]).length-(lists[b]||[]).length);
  for(const i of order){const free=(lists[i]||[]).filter(e=>!used.has(e.text));if(!free.length)continue;
   /* translated lines first: a line the learner cannot check is a weaker example */
-  const good=free.filter(e=>e.translation),from=good.length?good:free,e=from[Math.floor(random()*from.length)];pick[i]=e;used.add(e.text);}
+  const books=free.filter(e=>e.bookId),games=free.filter(e=>!e.bookId);
+  const source=books.length&&games.length?(random()<.5?books:games):free;
+  const good=source.filter(e=>e.translation),from=good.length?good:source,e=from[Math.floor(random()*from.length)];pick[i]=e;used.add(e.text);}
  return pick;
 }
 export function gameLineHTML(e,{esc,locale='zh',more=false}){

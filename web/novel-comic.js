@@ -200,7 +200,7 @@ export function bindComic({ api, host, layer, sheet, pop, locale, id, title, esc
   dictionary.hidden=true;
   pop.after(dictionary);
   const study = bindLookup({text:layer,sheet,pop:dictionary,api,locale,esc,toast,lookup,signal,manual:true,
-    keepInView:true,translateMissing:false,source:{title},onBack:card=>{
+    keepInView:true,translateMissing:false,source:{title,bookId:id},onBack:card=>{
       const button=document.createElement('button');
       button.type='button';
       button.className='rd-link';
@@ -275,7 +275,7 @@ export function bindComic({ api, host, layer, sheet, pop, locale, id, title, esc
       button.onclick=()=>{
         pressedWord=button;
         pop.hidden=true;
-        study.word(word.base,card.rect,card.passage.text);
+        study.word(word.base,card.rect,card.passage.text,{...word,translation:card.translation});
         positionPanel(dictionary,sheet,card.rect);
         paintWord(word);
       };
@@ -679,6 +679,7 @@ export function bindComic({ api, host, layer, sheet, pop, locale, id, title, esc
       refresh();
       schedule();
     },
+    historyPassages(page) { return pages.get(page)?.passages; },
     present(page,overlay) {
       if (surfaces.get(page)?.overlay===overlay) return;
       overlay.dataset.page=page;

@@ -130,7 +130,7 @@ export function bindLookup({text,heading,sheet,pop,api,locale,esc,toast,lookup,s
  const areas=heading?[heading,text]:[text];
  const clearHighlight=()=>areas.forEach(area=>area.querySelectorAll('.rd-t.on').forEach(node=>node.classList.remove('on')));
  const hide=()=>{const visible=!pop.hidden;++popTicket;pop.hidden=true;clearHighlight();return visible;};
-  const show=async(query,rect,sentence,selected=false)=>{
+  const show=async(query,rect,sentence,selected=false,wordContext)=>{
   query=query.trim().slice(0,selected?1200:40);if(!query)return;const ticket=++popTicket,box=sheet.getBoundingClientRect();
   pop.hidden=false;pop.style.left=Math.max(12,Math.min(rect.left-box.left,box.width-344))+'px';pop.style.top=(rect.bottom-box.top+sheet.scrollTop+10)+'px';
   const position=()=>{if(!keepInView)return;const width=pop.offsetWidth,height=pop.offsetHeight;
@@ -152,7 +152,8 @@ export function bindLookup({text,heading,sheet,pop,api,locale,esc,toast,lookup,s
      spellings of other words. Only entries whose spelling or reading is the clicked word, or part of it (2+ characters),
      are shown; with none, the word itself and a machine translation. */
   const flat=v=>String(v||'').replace(/[\s・ー\-]/g,''),q=flat(query),fits=e=>{const sp=flat(e?.spelling),rd=flat(String(e?.pron||e?.reading||'').split(/\s/)[0]);return !!sp&&(sp===q||rd===q||[...sp].length>=2&&(q.includes(sp)||sp.includes(q))||[...rd].length>=2&&(q.includes(rd)||rd.includes(q)));};
-  let items=[];try{items=(await api('dictionary',{query,source:'moji',operationId:crypto.randomUUID()})||[]).filter(fits);}catch{}if(!items?.length)try{items=(await api('dictionary',{query,source:'local',operationId:crypto.randomUUID()})||[]).filter(fits);}catch{}
+  const search={query,operationId:crypto.randomUUID(),...(source?.bookId?{bookId:source.bookId,sentence}:{})};
+  let items=[];try{items=(await api('dictionary',{...search,source:'moji'})||[]).filter(fits);}catch{}if(!items?.length)try{items=(await api('dictionary',{...search,source:'local'})||[]).filter(fits);}catch{}
   let gloss='';if(!items?.length&&translateMissing){try{const r=await api('daily_translate',{texts:[query],target:locale==='en'?'en':'zh'}),o=Array.isArray(r)?r:r?.texts;gloss=String(o?.[0]||'').trim();}catch{}}
   if(ticket!==popTicket)return;const top=(items||[]).slice(0,3),first=top[0],reading=first?String(first.pron||first.reading||'').split(/\s/)[0]:'';
   pop.innerHTML=`<div class="rd-pop-head"><strong>${esc(first?.spelling||query)}</strong>${reading?`<span>${esc(reading)}</span>`:''}</div>${top.length?`<ol>${top.map(e=>`<li><b>${esc(e.spelling||'')}</b> <small>${esc(String(e.pron||e.reading||''))}</small><p>${esc(defs(e.definition).slice(0,220))}</p></li>`).join('')}</ol>`:(gloss?`<p class="rd-gloss">${esc(gloss)}</p><p class="rd-wait">${w.rdNone}</p>`:`<p class="rd-wait">${w.rdNone}</p>`)}<div class="rd-pop-actions"><button type="button" class="dl-btn" data-rd-anki ${first?'':'disabled'}>${w.rdAnki}</button><button type="button" class="rd-link" data-rd-more>${w.rdMore}</button></div>`;
@@ -161,7 +162,7 @@ export function bindLookup({text,heading,sheet,pop,api,locale,esc,toast,lookup,s
   const add=pop.querySelector('[data-rd-anki]');
   if(first){
    const identity={term:first.spelling||query,reading,link:source?.link||''};
-   const markAdded=()=>{add.disabled=true;add.textContent='✓ megulit_news';add.setAttribute('aria-label',w.rdAnkiOk);};
+   const markAdded=()=>{add.disabled=true;add.textContent=source?.bookId?'✓ Anki':'✓ megulit_news';add.setAttribute('aria-label',w.rdAnkiOk);};
    add.disabled=true;
    Promise.resolve().then(()=>api('daily_anki',{...identity,check:true})).then(result=>{
     if(result?.added)markAdded();else add.disabled=false;
@@ -169,11 +170,23 @@ export function bindLookup({text,heading,sheet,pop,api,locale,esc,toast,lookup,s
    add.onclick=async()=>{
     add.disabled=true;
     try{
-     await api('daily_anki',{...identity,meaning:defs(first.definition).slice(0,2000),sentence,title:source?.title||''});
+     if(source?.bookId)await api('dictionary_anki',{bookId:source.bookId,word:first.spelling||query,sentence,translation:wordContext?.translation});
+     else await api('daily_anki',{...identity,meaning:defs(first.definition).slice(0,2000),sentence,title:source?.title||''});
      markAdded();
      toast?.(w.rdAnkiOk);
     }catch(e){add.disabled=false;toast?.(w.rdAnkiFail+String(e?.message||e).replace(/^Error:\s*/,''));}
    };
+  }
+  if(source?.bookId&&first){
+   const label=({zh:'收录单词',ja:'単語を保存',en:'Save word'})[locale];
+   const save=document.createElement('button');
+   save.type='button';save.className='rd-link';save.textContent=label;
+   save.onclick=async()=>{
+    save.disabled=true;
+    try{await api('novel_save_word',{id:source.bookId,word:wordContext?.surface||query,sentence,offset:wordContext?.start,translation:wordContext?.translation});save.textContent='✓ '+label;}
+    catch(error){save.disabled=false;toast?.(String(error?.message||error));}
+   };
+   pop.querySelector('.rd-pop-actions').append(save);
   }
   if(onBack)onBack(pop);
  };
@@ -196,7 +209,7 @@ export function bindLookup({text,heading,sheet,pop,api,locale,esc,toast,lookup,s
  sheet.addEventListener('mousedown',e=>{if(!pop.contains(e.target)&&!areas.some(area=>area.contains(e.target)))hide();}, {signal});
  }
  signal?.addEventListener('abort',hide,{once:true});
- return {hide,word:(query,rect,sentence)=>show(query,rect,sentence),translate:(query,rect)=>show(query,rect,'',true)};
+ return {hide,word:(query,rect,sentence,context)=>show(query,rect,sentence,false,context),translate:(query,rect)=>show(query,rect,'',true)};
 }
 export function openReader(item,{api,locale,esc,toast,lookup,openSettings}){
  const w=W[locale]||W.zh,host=document.createElement('div');host.innerHTML=readerShell(item,w,esc);const root=host.firstElementChild;document.body.appendChild(root);

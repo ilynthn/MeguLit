@@ -38,6 +38,35 @@ CREATE TABLE IF NOT EXISTS novel_events (
   id INTEGER PRIMARY KEY AUTOINCREMENT, novel_id TEXT NOT NULL, seconds INTEGER NOT NULL DEFAULT 0,
   characters INTEGER NOT NULL DEFAULT 0, occurred_at INTEGER NOT NULL
 );
+CREATE TABLE IF NOT EXISTS novel_reading_sessions (
+  id TEXT PRIMARY KEY, novel_id TEXT NOT NULL, title TEXT NOT NULL, format TEXT NOT NULL,
+  started_at INTEGER NOT NULL, ended_at INTEGER NOT NULL, active_seconds INTEGER NOT NULL DEFAULT 0,
+  characters INTEGER NOT NULL DEFAULT 0, sentences INTEGER NOT NULL DEFAULT 0,
+  chapter_idx INTEGER, char_offset INTEGER, page INTEGER, percent REAL, bilingual INTEGER,
+  measured INTEGER NOT NULL DEFAULT 0
+);
+CREATE TABLE IF NOT EXISTS novel_reading_days (
+  device TEXT NOT NULL, book_id TEXT NOT NULL, day TEXT NOT NULL, title TEXT NOT NULL,
+  seconds INTEGER NOT NULL, characters INTEGER NOT NULL, sentences INTEGER NOT NULL, sessions INTEGER NOT NULL,
+  PRIMARY KEY(device,book_id,day)
+);
+CREATE INDEX IF NOT EXISTS novel_reading_days_by_day ON novel_reading_days(day);
+CREATE TABLE IF NOT EXISTS novel_reading_batches (
+  session_id TEXT NOT NULL, sequence INTEGER NOT NULL, novel_id TEXT NOT NULL, event_id INTEGER UNIQUE,
+  PRIMARY KEY(session_id, sequence)
+);
+CREATE TABLE IF NOT EXISTS novel_reading_dialogue (
+  id INTEGER PRIMARY KEY AUTOINCREMENT, session_id TEXT NOT NULL REFERENCES novel_reading_sessions(id),
+  locator TEXT NOT NULL, text TEXT NOT NULL, translation TEXT NOT NULL DEFAULT '',
+  read_at INTEGER NOT NULL, chapter_idx INTEGER NOT NULL, char_offset INTEGER NOT NULL, page INTEGER NOT NULL,
+  UNIQUE(session_id, locator)
+);
+CREATE INDEX IF NOT EXISTS novel_reading_sessions_by_time ON novel_reading_sessions(started_at);
+CREATE INDEX IF NOT EXISTS novel_reading_dialogue_by_time ON novel_reading_dialogue(read_at);
+CREATE TRIGGER IF NOT EXISTS grammar_book_translation_edit AFTER UPDATE OF translation ON novel_reading_dialogue
+ WHEN OLD.translation IS NOT NEW.translation
+ BEGIN INSERT INTO meta(key,value) VALUES('grammar-book-reading-revision',1)
+ ON CONFLICT(key) DO UPDATE SET value=value+1; END;
 CREATE TABLE IF NOT EXISTS novel_sources (
   id TEXT PRIMARY KEY, kind TEXT NOT NULL DEFAULT 'wenku', base_url TEXT NOT NULL DEFAULT '',
   cookie TEXT NOT NULL DEFAULT '', enabled INTEGER NOT NULL DEFAULT 0, checked_at INTEGER
@@ -110,6 +139,12 @@ function openStore(root) {
   const db = new DatabaseSync(brand.databasePath(root));
   db.exec('PRAGMA busy_timeout=3000; PRAGMA foreign_keys=ON;');
   db.exec(SCHEMA);
+  if (!db.prepare("SELECT 1 FROM pragma_table_info('novel_reading_sessions') WHERE name='bilingual'").get()) {
+    db.exec('ALTER TABLE novel_reading_sessions ADD COLUMN bilingual INTEGER');
+  }
+  if (!db.prepare("SELECT 1 FROM pragma_table_info('novel_reading_sessions') WHERE name='measured'").get()) {
+    db.exec('ALTER TABLE novel_reading_sessions ADD COLUMN measured INTEGER NOT NULL DEFAULT 0');
+  }
   if(!db.prepare("SELECT value FROM meta WHERE key='megulit-path-migration'").get()){
     const update=db.prepare('UPDATE games SET executable=?,cover=? WHERE id=?');
     for(const row of db.prepare('SELECT id,executable,cover FROM games').all())update.run(brand.relocated(row.executable,root),brand.relocated(row.cover,root),row.id);

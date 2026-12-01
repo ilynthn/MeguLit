@@ -410,16 +410,14 @@ function editionRecords(db, root, rows) {
     const inferred = editions.titleFromChapters(row.title, () => headings.all(row.id));
     return { id: row.id, title: inferred?.title || row.title, author, languages: row.languages,
       declaredTitle: inferred ? row.title : undefined, seriesName: inferred?.seriesName, seriesVolume: inferred?.seriesVolume,
-      format: kindOf(path.extname(row.local_path || '').toLowerCase()), aliases, originalTitle, series: meta?.series,
+      format: kindOf(path.extname(row.local_path || '').toLowerCase()), aliases, originalTitle, alternate: originalTitle, series: meta?.series,
       isbn: meta?.isbn, sourceIsbn: meta?.sourceIsbn, hash: row.content_hash };
   });
 }
 
 function searchEditionRecords(db, root) {
   const rows = db.prepare("SELECT id,title,author,languages,local_path,original,content_hash FROM novels WHERE status='active'").all();
-  return editionRecords(db, root, rows).map(record => ({
-    ...record, alternate: record.originalTitle
-  }));
+  return editionRecords(db, root, rows);
 }
 
 function editionGroups(db, root) {
@@ -428,6 +426,24 @@ function editionGroups(db, root) {
 
 function editionsFor(db, root, id) {
   return editionGroups(db, root).find(group => group.some(book => book.id === id)) || [];
+}
+
+function versionCover(db, root, row, cover, versions) {
+  if (cover || editions.languageOf(row) !== 'ja') return cover;
+  const paired = (versions ?? editionsFor(db, root, row.id)).filter(version => editions.languageOf(version) === 'zh');
+  if (!paired.length) return '';
+  const findBook = db.prepare("SELECT id,cover FROM novels WHERE id=? AND status='active'");
+  for (const version of paired) {
+    const book = findBook.get(version.id);
+    const art = book && bookCover(root, book);
+    if (art) return art;
+  }
+  return '';
+}
+
+function historyCover(db, root, id) {
+  const book = db.prepare("SELECT id,cover,languages FROM novels WHERE id=? AND status='active'").get(id);
+  return book ? versionCover(db, root, book, coverDataUrl(root, id, book.cover) || bookCover(root, book)) : '';
 }
 
 function editionSummary({ id, title, languages, format }) {
@@ -471,7 +487,9 @@ function shelf(db, root) {
     const bookNames = [...first.aliases, first.title, ...others.flatMap(item => [item.title, ...item.aliases])];
     if (!others.length) return { ...book, title: displayTitle, aliases: [...new Set(bookNames)] };
     const versions = others.map(item => byId.get(item.id));
-    return { ...book, title: displayTitle, aliases: [...new Set(bookNames)], editions: [first, ...others].map(editionSummary),
+    const pairedCover = editions.languageOf(first) === 'ja'
+      ? versions.find(version => editions.languageOf(version) === 'zh' && version.cover)?.cover : '';
+    return { ...book, cover: book.cover || pairedCover || '', title: displayTitle, aliases: [...new Set(bookNames)], editions: [first, ...others].map(editionSummary),
       editionPending: book.editionPending || versions.some(version => version.editionPending) };
   });
   const collections = editions.collections(books, new Map(records.map(record => [record.id, record])));
@@ -511,7 +529,7 @@ function detail(db, root, id) {
       chars: row.word_count,
       chapterCount: row.chapter_count,
       localPath: row.local_path,
-      cover: bookCover(root, row, online.online, online.onlineLookup),
+      cover: versionCover(db, root, row, bookCover(root, row, online.online, online.onlineLookup), versions),
       hasLocalCover: Boolean(localCover),
       ...online,
       addedAt: row.added_at
@@ -755,7 +773,7 @@ function excerpts(db, id) {
 }
 
 function addExcerpt(db, id, request = {}) {
-  const novel = db.prepare('SELECT id,local_path FROM novels WHERE id=?').get(String(id || ''));
+  const novel = db.prepare('SELECT id,title,local_path FROM novels WHERE id=?').get(String(id || ''));
   if (!novel) throw Error('NOVEL_NOT_FOUND');
   const text = String(request.text || '').slice(0, 2000).trim();
   if (!text) throw Error('NOVEL_EXCERPT_EMPTY');
@@ -764,21 +782,24 @@ function addExcerpt(db, id, request = {}) {
   const chapterTitle = Number.isSafeInteger(pdfPage) && pdfPage >= 1 ? 'PDF · ' + pdfPage :
     db.prepare('SELECT title FROM novel_chapters WHERE novel_id=? AND idx=?').get(id, chapterIdx)?.title || '';
   const translation = String(request.translation || '').slice(0, 2000);
-  /* 顺手写进「学习 › 句子」：摘录即同步，不需要二级菜单再确认一次 */
-  let sentenceId = null;
+  db.exec('BEGIN IMMEDIATE');
   try {
-    sentenceId = require('../saved-sentences.cjs').save(db, { gameId: null, text, translation, source: 'manual' }).id;
-  } catch { /* 句子保存失败不影响摘录本身 */ }
-  const payload = JSON.stringify({
-    word: String(request.word || '').slice(0, 40),
-    paragraph: Math.max(0, Number(request.paragraph) || 0),
-    start: Number(request.start) || 0,
-    end: Number(request.end) || 0,
-    sentenceId
-  });
-  const info = db.prepare('INSERT INTO novel_excerpts (novel_id,chapter_idx,text,chapter_title,translation,anki_note_id,created_at) VALUES (?,?,?,?,?,?,?)')
-    .run(id, chapterIdx, text, chapterTitle, translation, payload, now());
-  return { id: Number(info.lastInsertRowid), sentenceId, text, translation, chapterTitle };
+    const { id: sentenceId } = require('../saved-sentences.cjs').save(db, { bookId: novel.id, bookTitle: novel.title, text, translation, source: 'manual' });
+    const payload = JSON.stringify({
+      word: String(request.word || '').slice(0, 40),
+      paragraph: Math.max(0, Number(request.paragraph) || 0),
+      start: Number(request.start) || 0,
+      end: Number(request.end) || 0,
+      sentenceId
+    });
+    const info = db.prepare('INSERT INTO novel_excerpts (novel_id,chapter_idx,text,chapter_title,translation,anki_note_id,created_at) VALUES (?,?,?,?,?,?,?)')
+      .run(id, chapterIdx, text, chapterTitle, translation, payload, now());
+    db.exec('COMMIT');
+    return { id: Number(info.lastInsertRowid), sentenceId, text, translation, chapterTitle };
+  } catch (error) {
+    db.exec('ROLLBACK');
+    throw error;
+  }
 }
 
 /* 补译文：写回摘录，并同步到「学习 › 句子」那条 */
@@ -805,12 +826,15 @@ function removeExcerpt(db, id, excerptId) {
   /* 句子面板里的那条一起删掉，两边保持一致 */
   try {
     const sentenceId = JSON.parse(row?.anki_note_id || '{}').sentenceId;
-    if (sentenceId) require('../saved-sentences.cjs').remove(db, { id: sentenceId });
+    if (sentenceId && !db.prepare(`SELECT 1 FROM novel_excerpts WHERE novel_id=? AND json_valid(anki_note_id)
+      AND json_extract(anki_note_id,'$.sentenceId')=? LIMIT 1`).get(id, sentenceId)) {
+      require('../saved-sentences.cjs').remove(db, { id: sentenceId });
+    }
   } catch { /* 已经不在也不报错 */ }
   return { removed: true };
 }
 module.exports = {
-  editionsFor, editionGroups, searchEditionRecords,
+  editionsFor, editionGroups, searchEditionRecords, historyCover,
   importFiles, scanFolder, shelf, detail, preview, chapter, findInBook, remove, getProgress, saveProgress, readOnlineInfo, setOnlineInfo, onlineDetails, lookupState,
   bookmarks, addBookmark, removeBookmark, recordEvent, excerpts, addExcerpt, translateExcerpt, removeExcerpt,
   coverDataUrl, bookCover, cacheOnlineCover, canFetchCover, imageExt, image, sourceFile, pdfRange, savePdfCover, kindOf, limitOf, MAX_FILE

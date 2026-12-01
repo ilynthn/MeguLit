@@ -15,7 +15,7 @@ import {mountHistoryTranslations} from './history-translation.js';
 import {createHomeRefresh} from './home-refresh.js';
 import {recentGames} from './home-library.js';
 import {renderHomeTV,homeTVSignature} from './home-tv.js';
-import {historyHTML} from './history-view.js';
+import {historyHTML,mountBookCovers} from './history-view.js';
 import {historyEmpty,sentencesEmpty,trashEmpty,reviewRest} from './empty-states.js';
 import {readTime} from './read-time.js';
 import {createSeriesLibrary,libraryEntries} from './series-library.js';
@@ -51,7 +51,7 @@ import {mountNovel} from './novel-page.js';
 
 const app=document.querySelector('#app');
 let model={games:[],stats:{readingSeconds:0,words:0,lookups:0},preferences:{language:'zh',accent:'#ad1539'}};
-let stopHistoryTranslations=()=>{};
+let stopHistoryView=()=>{};
 let pendingLookup='';/* E415 日报 hot word → 学习 › 查词 */
 let route='home',subtab='',search='',pageToken=0,toastTimer;
 let pendingDictionaryQuery=''; /* 学习 → 句子: a word clicked there opens the dictionary on it */
@@ -320,13 +320,13 @@ const BLANK={
   words:['詞','单词','生词本还是空的','在游戏里点一下不认识的词，在查词卡片上收录，它就会带着读音、释义和出处例句来到这里',[['点一下生词','阅读层里直接点'],['拖一段短语','可以查整句里的搭配'],['收录','之后可以同步到 Anki']],[['library','去游戏库'],['kana',
    '先学五十音']]],
   trash:['屑','回收站','回收站是空的','从生词本删掉的词会先放在这里，不会马上消失。点「恢复」就能放回去，连同例句和掌握程度',[],[['words','← 回到单词本',1]]],
-  history:['頁','历史','还没有阅读记录','每次用 MeguLit 打开游戏，读了多久、读了多少字、每一句原文和译文，都会自动记在这里，不用手动保存',[['选一部作品','游戏库里点封面'],['启动游戏','阅读层会自动接上'],['开始读','记录自动生成']],[['library','去游戏库']]]},
+  history:['頁','历史','还没有阅读记录','从游戏库或文库开始阅读，阅读时长和可用的原文、译文会自动记在这里',[['选一部作品','游戏库里点封面'],['启动游戏','阅读层会自动接上'],['开始读','记录自动生成']],[['library','去游戏库']]]},
  ja:{sentences:['句','文','保存した文はまだありません','気に入った台詞を保存すると、作品名・日時・訳文と一緒にここに残り、Anki カードにもできます',[['ゲームを起動','ライブラリから作品を開く'],['ゲーム内で文字をドラッグして選択','台詞の一部をマウスでなぞる'],['ポップアップの「文を保存」を押す',
   '文全体と訳文がここに入り、もう一度押すと解除。Anki に追加した語の文も自動で残ります']],[['library','ライブラリへ']]],
   words:['詞','単語','単語帳はまだ空です','ゲーム中にわからない語をクリックし、辞書カードで登録すると、読み・意味・出典の例文と一緒にここに入ります',[['語をクリック','読書レイヤーで直接'],['フレーズをドラッグ','組み合わせも調べられます'],['登録','Anki にも同期できます']],
    [['library','ライブラリへ'],['kana','五十音から始める']]],
   trash:['屑','ごみ箱','ごみ箱は空です','単語帳から削除した語はいったんここに入ります。「復元」で例文や習熟度ごと戻せます',[],[['words','← 単語帳へ',1]]],
-  history:['頁','履歴','読書の記録はまだありません','MeguLit でゲームを開くと、読書時間・文字数・原文と訳文が自動でここに記録されます',[['作品を選ぶ','ライブラリでカバーをクリック'],['ゲームを起動','読書レイヤーが自動で接続'],['読み始める','記録は自動で作られます']],
+  history:['頁','履歴','読書の記録はまだありません','ゲームライブラリや文庫で読書を始めると、読書時間と利用できる原文や訳文が自動で記録されます',[['作品を選ぶ','ライブラリでカバーをクリック'],['ゲームを起動','読書レイヤーが自動で接続'],['読み始める','記録は自動で作られます']],
    [['library','ライブラリへ']]]},
  en:{sentences:['句','Sentences','No saved sentences yet','Save a line you like while reading. It stays here with the game, time and translation, and can become an Anki card',
   [['Launch a game','Open one from the library'],['Drag to select some text in the game','Sweep the mouse over part of a line'],['Click “Save sentence” in the popup',
@@ -336,7 +336,7 @@ const BLANK={
    'Start with kana']]],
   trash:['屑','Recycle bin','The recycle bin is empty','Words you delete wait here first. Restore brings them back with their examples and progress',[],[['words',
    '← Back to words',1]]],
-  history:['頁','History','No reading yet','Every time MeguLit opens a game, reading time, characters and every line with its translation are recorded here automatically',
+  history:['頁','History','No reading yet','Start reading a game or a book to record reading time and available text and translations automatically',
    [['Pick a game','Click a cover in the library'],['Launch it','The overlay attaches by itself'],['Start reading','Records appear automatically']],[['library',
    'Go to library']]]}
 };
@@ -1018,14 +1018,33 @@ async function history(token){
   main.innerHTML=heading(text.history,`<button class="text-button" data-history-font>${({zh:'字体与排版',en:'Font and spacing',ja:'フォントと行間'})[locale]}</button>`)+tabs(['sessions',
    'dialogue'])+`<div id="history-content">${loading()}</div>`;bindTabs('history');main.querySelector('[data-history-font]').onclick=()=>{settingsSection='reader';
    navigate('settings');};
-  const items=await api(subtab==='sessions'?'history':'dialogue');if(token!==pageToken)return;
+  const items=await api(subtab==='sessions'?'history':'dialogue',{includeBooks:true});if(token!==pageToken)return;
   const target=main.querySelector('#history-content');
-  /* E458 历史 in the home / detail language: the latest game's blurred cover as the stage, a big outline 史, crop marks */
-  {const latest=items.map(i=>model.games.find(g=>g.id===i.game_id)).find(g=>g?.cover);main.querySelector('.dtv-bg')?.remove();main.querySelector('.dtv-marks')?.remove();
-   main.insertAdjacentHTML('afterbegin',`<div class="dtv-bg history-backdrop" aria-hidden="true" style="--dtv-cover:${latest?`url(&quot;${esc(latest.cover)}&quot;)`:'none'}"><i class="dtv-glyph">史</i></div><div class="dtv-marks" aria-hidden="true"><i></i><i></i><i></i><i></i></div>`);
-    }
-  target.innerHTML=historyHTML(items,{mode:subtab,locale,text,esc,icon,duration,datetime,number,games:model.games,cover,empty});attachGameActions(target);if(subtab==='dialogue')stopHistoryTranslations=mountHistoryTranslations({
+  const covers=new Map();
+  const getCover=id=>{
+    if(!covers.has(id))covers.set(id,api('novel_history_cover',{id}).then(result=>result?.cover||'').catch(()=>''));
+    return covers.get(id);
+  };
+  const latestGame=items.map(i=>model.games.find(g=>g.id===i.game_id)).find(g=>g?.cover);
+  const latestBook=items.find(i=>i.kind==='book'&&i.available);
+  main.querySelector('.dtv-bg')?.remove();
+  main.querySelector('.dtv-marks')?.remove();
+  main.insertAdjacentHTML('afterbegin',`<div class="dtv-bg history-backdrop" aria-hidden="true" style="--dtv-cover:${latestGame?`url(&quot;${esc(latestGame.cover)}&quot;)`:'none'}"><i class="dtv-glyph">史</i></div><div class="dtv-marks" aria-hidden="true"><i></i><i></i><i></i><i></i></div>`);
+  if(latestBook&&(!latestGame||items.indexOf(latestBook)<items.findIndex(i=>i.game_id===latestGame.id))){
+    const backdrop=main.querySelector('.history-backdrop');
+    void getCover(latestBook.book_id).then(source=>{
+      if(token===pageToken&&source)backdrop.style.setProperty('--dtv-cover',`url(${JSON.stringify(source)})`);
+    });
+  }
+  target.innerHTML=historyHTML(items,{mode:subtab,locale,text,esc,icon,duration,datetime,number,games:model.games,cover,empty});
+  attachGameActions(target);
+  for(const button of target.querySelectorAll('[data-history-book]'))button.onclick=()=>{
+    navigate('novel','book:'+button.dataset.historyBook);
+  };
+  const stopCovers=mountBookCovers(target,getCover);
+  const stopTranslations=subtab==='dialogue'&&mountHistoryTranslations({
    root:target,viewport:main,api,isCurrent:()=>token===pageToken,locale});
+  stopHistoryView=()=>{stopCovers();if(stopTranslations)stopTranslations();};
 }
 const tabs=names=>`<div class="tabs">${names.map(k=>`<button class="tab ${subtab===k?'active':''}" data-tab="${k}">${text[k]}</button>`).join('')}</div>`;
 const LEARNING_TABS=['review','kana','grammar','words','sentences','readwords','dictionary','trash','statistics'];
@@ -1089,7 +1108,8 @@ async function learning(token){
    if(token===pageToken){try{enhanceSelects(target);}catch(error){console.error('learning review selects',error);}commit();}return;}
   if(subtab==='sentences'){try{const {mountSentences}=await import('./sentences-page.js');if(token!==pageToken)return;await mountSentences(target,{api,locale,esc,
    toast,errorMessage,empty,emptyLabel:text.emptySentences,readTime,datetime,icon,isCurrent:()=>token===pageToken,rerender:()=>renderRoute(),lookup:word=>{pendingDictionaryQuery=word;
-   navigate('learning','dictionary');},openGame:(id,opts)=>{gameOrigin='library';selectedGameId=id;gameTab=opts?.tab||'';navigate('game');},games:model.games,cover});}catch(error){learningFailed(target,error,token);
+   navigate('learning','dictionary');},openGame:(id,opts)=>{gameOrigin='library';selectedGameId=id;gameTab=opts?.tab||'';navigate('game');},
+   openBook:id=>navigate('novel','book:'+id),games:model.games,cover});}catch(error){learningFailed(target,error,token);
    }if(token===pageToken)commit();return;}
   /* 2026-11-15 单词 = the game page's 关联单词 layout (detail-collect.js mountWords) over every game; status picker and delete live in the
      detail column, 常查单词 is one of the filters */
@@ -1099,6 +1119,7 @@ async function learning(token){
     studyWordsUnmount=mountWords(target,{scope:'all',words:data.words||[],lookupOnly:data.lookupOnly||[],counts:data.counts,locale,esc,state:studyWordsState,animate:true,
      onLookup:word=>{pendingDictionaryQuery=word;navigate('learning','dictionary');},
      onGame:id=>{gameOrigin='library';selectedGameId=id;navigate('game');},
+     onBook:id=>navigate('novel','book:'+id),
      onStatus:async(word,status)=>{try{await api('set_word_status',{id:word.id,status});}catch(error){toast(errorMessage(error));throw error;}},
      onDelete:(word,done)=>confirmDelete(word,{onDone:done}),enhance:enhanceSelects,canLaunch:false,
      peek:word=>api('dictionary',{query:word,source:'local'}).then(r=>r?.[0]||null)});}
@@ -1407,7 +1428,7 @@ async function renderRouteNow(){
   if(route!=='novel'&&stopDetailPage.suspendReader?.()) parkedNovel=stopDetailPage;
   else stopDetailPage();
   stopDetailPage=()=>{};
-  stopHistoryTranslations();stopHistoryTranslations=()=>{};
+  stopHistoryView();stopHistoryView=()=>{};
   const token=++pageToken,main=document.querySelector('#main');document.documentElement.dataset.stage=stageFor(route);applyVeil(model.preferences);syncStage();{
    const group=route==='statistics'?'learning':route,leaving=!!main.dataset.lastRoute&&main.dataset.lastRoute!==group,out=!leaving?null:main.querySelector(':scope>.tv-home')||(main.querySelector(':scope>.dtv-bg')?main:null);
    if(out&&!matchMedia('(prefers-reduced-motion:reduce)').matches){const targets=out===main?[...main.children].filter(el=>!el.matches('.tabs,.dtv-bg,.dtv-marks')):[out];
@@ -1438,12 +1459,12 @@ async function renderRouteNow(){
      const hall=await torchMonument.openTorchMonument({api,locale,esc,toast,mount:main,onContextLost:()=>showFailure(Error('Torch WebGL context lost'))});
      if(!hall||token!==pageToken)return;
     }else if(route==='home')home();else if(route==='library')library();else if(route==='novel'){
-     const retained=parkedNovel;
+     const retained=parkedNovel,initialBookId=/^book:(novel-[a-f0-9]{16})$/.exec(subtab)?.[1];
      parkedNovel=null;
-     if(retained?.resumeReader(main)) stopDetailPage=retained;
+     if(!initialBookId&&retained?.resumeReader(main)) stopDetailPage=retained;
      else {
       retained?.();
-      const novelCleanup=await mountNovel(main,{api,invoke,locale,text,esc,toast,isCurrent:()=>route==='novel',navigate,openSettings:section=>{settingsSection=section;settingsProfile='';navigate('settings');}});
+      const novelCleanup=await mountNovel(main,{api,invoke,locale,text,esc,toast,initialBookId,isCurrent:()=>route==='novel',navigate,openSettings:section=>{settingsSection=section;settingsProfile='';navigate('settings');}});
       if(token===pageToken)stopDetailPage=novelCleanup;
       else novelCleanup?.();
      }

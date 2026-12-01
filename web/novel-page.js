@@ -131,7 +131,7 @@ export async function mountNovel(main, ctx) {
   const triedPdfCovers = new Set();
   let pdfCoverJob;
   const collator = new Intl.Collator(['zh', 'en', 'ja'].includes(locale) ? locale : 'zh', {numeric: true, sensitivity: 'base'});
-  let bookId = '';
+  let bookId = ctx.initialBookId || '';
   let shelf = null;
   let collectionId = '';
   const shelfLayout = readShelfLayout();
@@ -957,6 +957,7 @@ export async function mountNovel(main, ctx) {
         </div>
       </div>`;
     const detailView = next.firstElementChild;
+    detailView.dataset.nvDetailId = book.id;
     const targetCover = detailView.querySelector('.nv-detail-cover img');
     const currentCover = previous?.view.querySelector('.nv-detail-cover img');
     if (previous && targetCover && novelCoverSource(currentCover) === book.cover) {

@@ -130,6 +130,14 @@ export function validateRecord(kind, record, nowMs) {
   if (!Number.isSafeInteger(at) || at < Date.UTC(2020, 0, 1) || at > nowMs + 86400000) return { error: 'INVALID_UPDATED_AT' };
   if (record.deleted === true) return { key, updated_at: at, deleted: true, data: null, json: null };
   if (!record.data || typeof record.data !== 'object' || Array.isArray(record.data)) return { error: 'INVALID_DATA' };
+  if (kind === 'reading' && (record.data.book !== undefined || record.data.bookId !== undefined || /\|novel-[a-f0-9]{16}$/.test(key))) {
+    const d = record.data;
+    const fields = ['bookId','book','device','day','seconds','characters','sentences','sessions'];
+    if (!onlyKeys(d, fields, fields) || !title(d.book) || !d.book.trim() || !/^novel-[a-f0-9]{16}$/.test(d.bookId) ||
+        typeof d.device !== 'string' || !/^[a-zA-Z0-9-]{1,12}$/.test(d.device) ||
+        !/^\d{4}-\d{2}-\d{2}$/.test(d.day) || key !== `${d.device}|${d.day}|${d.bookId}` ||
+        !['seconds','characters','sentences','sessions'].every(field => count(d[field]))) return { error: 'INVALID_DATA' };
+  }
   if (SCHEMA[kind] && !SCHEMA[kind](record.data)) return { error: 'INVALID_DATA' };
   const json = JSON.stringify(record.data);
   if (encoder.encode(json).length > RECORD_CAP[kind]) return { error: 'RECORD_TOO_LARGE' };

@@ -94,6 +94,49 @@ test('privacy: no script line, history text, path or exe ever leaves the PC',asy
  assert.equal(res.code,'INVALID_DATA');
 });
 
+test('实测文库日汇总通过账号接口，重试不翻倍，也不会导入成同名游戏',async t=>{
+ const r=relay(),clock={now:T0},A=desktop(t,r,clock),B=desktop(t,r,clock);
+ const {recordBatch}=require('../services/novel/history.cjs');
+ const id='novel-aaaaaaaaaaaaaaaa', at=Math.floor(T0/1000), sessionId='1'.repeat(32);
+ const body='一緒に読む。', title='同名の本';
+ const register=db=>db.prepare('INSERT INTO novels(id,title,local_path,languages,added_at) VALUES(?,?,?,?,?)').run(id,title,'private-path.epub','ja',at);
+ A.run(db=>{
+  register(db);
+  const send=(sequence,seconds,passages)=>recordBatch(db,A.root,{id,seconds,characters:999999,history:{
+   measured:true,sessionId,sequence,startedAt:at-12,endedAt:at,passages}});
+  const row={key:'0:1:0',text:body};
+  send(1,10,[row]);send(1,10,[row]);send(2,2,[row]);
+  db.prepare('INSERT INTO novel_events(novel_id,seconds,characters,occurred_at) VALUES(?,?,?,?)').run(id,180,9000,at);
+ });
+ A.run(db=>{
+  const lb=require('../services/leaderboard.cjs');
+  const stats=lb.collectStats(db,new Date(T0));
+  assert.deepEqual([stats.stats.all.seconds,stats.stats.all.characters,stats.games.length],[12,6,0]);
+  assert.equal(lb.journeyTotals(db,new Date(T0)).seconds,12);
+ });
+ await signIn(A,r);A.state.down=true;await assert.rejects(()=>A.a.sync());
+ A.state.down=false;await A.a.sync();await A.a.sync();
+ const rows=r.rows('reading').filter(x=>!x.deleted);
+ assert.equal(rows.length,1);
+ const data=rows[0].data;
+ assert.deepEqual([data.book,data.seconds,data.characters,data.sentences,data.sessions],[title,12,6,1,1]);
+ assert.ok(!JSON.stringify(rows).includes(body)&&!JSON.stringify(rows).includes('private-path'));
+ const {validateRecord}=await load();
+ for(const extra of [{text:body},{seconds:-1},{sentences:.5},{bookId:'wrong'}]){
+  assert.equal(validateRecord('reading',{key:rows[0].key,updated_at:T0,data:{...data,...extra}},T0).error,'INVALID_DATA');
+ }
+ const {buildStats}=await import('../site/public/assets/js/me-core.mjs');
+ const site=buildStats({reading:[data,{game:title,seconds:4,sentences:2,characters:5}]},new Date(T0));
+ assert.equal(site.games.length,2);assert.deepEqual([site.seconds,site.lines,site.characters],[16,3,11]);
+ B.run(db=>db.prepare('INSERT INTO games(id,title) VALUES(?,?)').run('g',title));
+ clock.now+=61000;await signIn(B,r);await B.a.sync();await B.a.sync();
+ B.run(db=>{
+  assert.equal(db.prepare('SELECT COUNT(*) n FROM reading_sessions').get().n,0);
+  assert.equal(require('../services/statistics.cjs').statistics(db,{range:'day',date:ymd(at)}).totals.characters,6);
+ });
+ assert.deepEqual(r.rows('reading'),rows);
+});
+
 test('「同步到网页」 off: nothing is uploaded or pulled; on again: everything is sent again',async t=>{
  const r=relay(),clock={now:T0},A=desktop(t,r,clock);
  A.run(seed);await signIn(A,r);

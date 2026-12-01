@@ -22,8 +22,18 @@ function makeRange(node, start, end) {
 }
 
 export function baseRanges(para, start, end, nodes = baseNodes(para)) {
-  return nodes.filter(part => part.end > start && part.start < end)
-    .map(part => makeRange(part.node, Math.max(0, start - part.start), Math.min(part.node.length, end - part.start)));
+  let low = 0, high = nodes.length;
+  while (low < high) {
+    const mid = (low + high) >>> 1;
+    if (nodes[mid].end <= start) low = mid + 1;
+    else high = mid;
+  }
+  const ranges = [];
+  for (let index = low; index < nodes.length && nodes[index].start < end; index++) {
+    const part = nodes[index];
+    ranges.push(makeRange(part.node, Math.max(0, start - part.start), Math.min(part.node.length, end - part.start)));
+  }
+  return ranges;
 }
 
 export function baseTextHit(body, x, y) {

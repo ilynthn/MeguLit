@@ -25,22 +25,22 @@ import {exAttr} from './example-ruby.js';
 import {howToHTML,rowSpecs,pickLines,gameLineHTML,gameNoneHTML} from './grammar-howto.js';
 import {pageNav} from './page-nav.js';
 export const grammarMessages={
- zh:{level:'等级',soon:'这一级的课程还在写，先把 N5 学扎实',done:'已学完',progress:'完成度',accuracy:'练习正确率',noAnswers:'还没做练习',back:'← 课程列表',form:'接法',uses:'常见用法',pitfalls:'容易错的地方',fromGames:'你玩过的游戏里',
+ zh:{level:'等级',soon:'这一级的课程还在写，先把 N5 学扎实',done:'已学完',progress:'完成度',accuracy:'练习正确率',noAnswers:'还没做练习',back:'← 课程列表',form:'接法',uses:'常见用法',pitfalls:'容易错的地方',fromGames:'你在文库和游戏中读过的句子',
   builtin:'通用例句',builtinHelp:'你读过的台词里还没找到这个语法，先看这几句',practice:'练习',check:'选一个填进空里',right:'答对了',wrong:'不对，正确答案是',next:'下一题',retry:'再练一句同类台词',markDone:'标记为已学完',unmark:'取消已学完',
-  anki:'加入 Anki',ankiDone:'已加入 Anki',ankiFail:'加入 Anki 失败',counting:'正在从读过的台词里找例句……',real:'句来自你的游戏',human:'汉化 / 官方译文',machine:'机器翻译',noTranslation:'暂无译文',finished:'这一组练完了',
+  anki:'加入 Anki',ankiDone:'已加入 Anki',ankiFail:'加入 Anki 失败',counting:'正在从读过的台词里找例句……',real:'句来自你的阅读记录',human:'汉化 / 官方译文',machine:'机器翻译',noTranslation:'暂无译文',finished:'这一组练完了',
   script:'剧本',map:'日语核心体系总览',mapLead:'先看全局：一句日语由哪几块拼成，每个 N5 语法点在哪一块。点开一块看看',mapOpen:'打开体系地图',onMap:'在体系地图上',learnedOf:'已学',conj:'活用演示台',conjLead:'选一个词，切换变形，只有词尾会动',
   pickWord:'选一个词',reading:'读音',particles:'助词放置',particlesLead:'把助词拖进空位，或者先点助词再点空位',placeHere:'放这里',notHere:'放不进这里：',speak:'朗读',speakFail:'朗读需要语音引擎（设置 → 语音）',explain:'点开看解释',
   close:'关闭',correctForm:'正确的接法',lit:'句子亮了'},
  ja:{level:'レベル',soon:'このレベルの講座は準備中です。まずは N5 を固めましょう',done:'学習済み',progress:'達成度',accuracy:'練習の正答率',noAnswers:'まだ練習していません',back:'← 講座一覧',form:'接続',uses:'よくある使い方',
-  pitfalls:'間違えやすい点',fromGames:'あなたが遊んだゲームから',builtin:'基本の例文',builtinHelp:'読んだセリフにはまだこの文法が見つかりません。まずはこちらを',practice:'練習',check:'空欄に入るものを選んでください',right:'正解',wrong:'残念、正解は',
+  pitfalls:'間違えやすい点',fromGames:'文庫やゲームで読んだ例文',builtin:'基本の例文',builtinHelp:'読んだセリフにはまだこの文法が見つかりません。まずはこちらを',practice:'練習',check:'空欄に入るものを選んでください',right:'正解',wrong:'残念、正解は',
   next:'次の問題',retry:'同じ種類のセリフでもう一問',markDone:'学習済みにする',unmark:'学習済みを取り消す',anki:'Anki に追加',ankiDone:'Anki に追加しました',ankiFail:'Anki に追加できませんでした',counting:'読んだセリフから例文を探しています……',
-  real:'文があなたのゲームから',human:'翻訳グループ／公式訳',machine:'機械翻訳',noTranslation:'訳文なし',finished:'このセットは終わりです',script:'シナリオ',map:'日本語の全体マップ',mapLead:'まず全体像から。文がどんな部品でできていて、N5 の文法がどこにあるか。ブロックを開いてみましょう',
+  real:'文が読書履歴から',human:'翻訳グループ／公式訳',machine:'機械翻訳',noTranslation:'訳文なし',finished:'このセットは終わりです',script:'シナリオ',map:'日本語の全体マップ',mapLead:'まず全体像から。文がどんな部品でできていて、N5 の文法がどこにあるか。ブロックを開いてみましょう',
   mapOpen:'全体マップを開く',onMap:'マップ上の位置',learnedOf:'学習済み',conj:'活用ラボ',conjLead:'語を選んで形を切り替えると、語尾だけが動きます',pickWord:'語を選ぶ',reading:'読み',particles:'助詞パズル',particlesLead:'助詞を空欄にドラッグ、または助詞→空欄の順にタップ',
   placeHere:'ここに置く',notHere:'ここには入りません：',speak:'読み上げ',speakFail:'読み上げには音声エンジンが必要です（設定 → 音声）',explain:'タップで解説',close:'閉じる',correctForm:'正しい接続',lit:'文が光りました'},
  en:{level:'Level',soon:'Lessons for this level are on the way; get N5 solid first',done:'Learned',progress:'Progress',accuracy:'Exercise accuracy',noAnswers:'No exercises yet',
-  back:'← All lessons',form:'How it attaches',uses:'Common uses',pitfalls:'Easy mistakes',fromGames:'From games you played',builtin:'Basic examples',builtinHelp:'Your lines do not show this point yet, so start with these',
+  back:'← All lessons',form:'How it attaches',uses:'Common uses',pitfalls:'Easy mistakes',fromGames:'From books and games you’ve read',builtin:'Basic examples',builtinHelp:'Your lines do not show this point yet, so start with these',
   practice:'Practice',check:'Pick what fills the blank',right:'Correct',wrong:'Not quite, the answer is',next:'Next',retry:'Another line of the same kind',markDone:'Mark as learned',
-  unmark:'Unmark learned',anki:'Add to Anki',ankiDone:'Added to Anki',ankiFail:'Could not add to Anki',counting:'Looking for examples in the lines you read…',real:'lines from your games',
+  unmark:'Unmark learned',anki:'Add to Anki',ankiDone:'Added to Anki',ankiFail:'Could not add to Anki',counting:'Looking for examples in the lines you read…',real:'lines from your reading history',
   human:'Fan / official translation',machine:'Machine translation',noTranslation:'No translation',finished:'Set finished',script:'script',map:'Map of Japanese grammar',
   mapLead:'The big picture first: the parts a Japanese sentence is built from, and where each N5 point sits. Open a block',mapOpen:'Open the map',onMap:'On the map',
   learnedOf:'learned',conj:'Conjugation lab',conjLead:'Pick a word and switch forms; only the ending moves',pickWord:'Pick a word',reading:'Reading',particles:'Particle puzzle',
@@ -67,10 +67,10 @@ const GROUP_FLAVOR={particle:'助词就是咒文里的符文——贴错一个�
 /* The opening line: Megumin introduces the point and, when your reading has it, the games you met it in. */
 export function meguminIntro(point,real,locale){
  const t=loc(point.title,locale),games=[...new Set((real||[]).map(e=>e.title).filter(Boolean))];
- if(locale==='en')return games.length?`I am Megumin! Today's spell: ${t}. You have already met it in ${games.slice(0,2).join(' and ')}, so we practise with your own lines.`:`I am Megumin! Today's spell: ${t}. No lines from your games yet, so we start with mine.`;
+ if(locale==='en')return games.length?`I am Megumin! Today's spell: ${t}. You have already met it in ${games.slice(0,2).join(' and ')}, so we practise with your own lines.`:`I am Megumin! Today's spell: ${t}. No matching lines from your reading yet, so we start with mine.`;
  if(locale==='ja')return games.length?`我が名はめぐみん！今日の魔法は「${t}」。『${games.slice(0,2).join('』『')}』でもう出会っているはず！`:`我が名はめぐみん！今日の魔法は「${t}」。まずは基本の例文から！`;
  const open=`吾名惠惠！红魔族第一的魔法使，今天传授你的禁咒是——「${t}」！`;
- const hook=games.length?`其实你早就见过它了：在《${games.slice(0,2).join('》和《')}》里，它至少出场了 ${real.length} 次。待会儿就拿你自己读过的台词来练！`:'你的游戏记录里还没捉到它——先用我准备的例句练手，之后玩 gal 时留意它出场！';
+ const hook=games.length?`其实你早就见过它了：在《${games.slice(0,2).join('》和《')}》里，它至少出场了 ${real.length} 次。待会儿就拿你自己读过的台词来练！`:'你的阅读记录里还没找到它，先用这几句练手吧！';
  return `${open}${GROUP_FLAVOR[point.group]||'这是拼出一句话的基础魔法阵之一，记住它，台词会突然好懂很多！'}${hook}`;
 }
 /* The lesson to start from: the first N5 point not learned yet. */

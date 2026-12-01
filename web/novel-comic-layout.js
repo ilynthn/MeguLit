@@ -334,7 +334,7 @@ function sentenceRanges(text, documentText=false) {
   return ranges;
 }
 
-export function comicPassages(lines, aspect=1) {
+export function comicPassages(lines, aspect=1, { withWords=true }={}) {
   const groups=[...documentGroups(lines.filter(line=>line.documentColumn),aspect),
     ...columns(lines.filter(line=>!line.documentColumn),aspect)];
   return groups.flatMap(group=>{
@@ -353,7 +353,7 @@ export function comicPassages(lines, aspect=1) {
         line:piece.line, start:Math.max(piece.start,start)-piece.start, end:Math.min(piece.end,end)-piece.start,
         offset:piece.start-start
       }));
-      return [{text,fragments,words:fallbackWords(text)}];
+      return [{text,fragments,words:withWords?fallbackWords(text):[]}];
     });
   });
 }

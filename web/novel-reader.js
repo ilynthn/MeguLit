@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import { applyType, bindType, cleanType, typePanel, typeStyle, typeDefaults } from './novel-reader-type.js';
-import { pageTurns, readerIcon, readerLabels, readerMenu, readerSettings, readerCustomSettings, translationModes, showReadingProgress, syncReaderRange, requestReaderFullscreen, settleReaderViewport } from './novel-reader-controls.js';
+import { pageTurns, readerIcon, readerLabels, readerMenu, readerSettings, readerCustomSettings, translationModes, showReadingProgress, syncReaderRange, requestReaderFullscreen, settleReaderViewport, createNovelHistory, historySentences, createPassageSampler, createReadingClock } from './novel-reader-controls.js';
 import { stopReaderTurn, turnReaderPage } from './novel-reader-turn.js';
 import { bindReaderGlass } from './novel-reader-glass.js';
 import { baseNodes, baseRanges, baseTextHit, passageBetween, selectionBoxes } from './novel-reader-selection.js';
@@ -85,13 +85,14 @@ export async function openReader(host, ctx) {
   let selection = null;
   let drag = null;
   let hoveredWord = null;
-  let pendingSeconds = 0;
-  let pendingChars = 0;
-  let lastCountedPage = -1;
+  let readingHistory;
+  let historyPage;
+  const sampler = createPassageSampler();
+  const readingClock = createReadingClock();
   let saveTimer = null;
   let flushTimer = null;
   let tickTimer = null;
-  let lastTick = Date.now();
+  let elapsedReading = 0;
   let fullscreen = false;
   let nativeFullscreen = false;
   let chapterRequest = 0;
@@ -305,6 +306,7 @@ export async function openReader(host, ctx) {
     const previousPage = page;
     page = Math.max(0, Math.min(pages - 1, next | 0));
     if (previousPage === page && !silent) return;
+    if (previousPage !== page) { historyPage = undefined; sampler.reset(); }
     if (!silent) {
       lastTurnAt = performance.now();
       drag = null;
@@ -769,6 +771,7 @@ export async function openReader(host, ctx) {
     translationNodes = new Map(Array.from(fragment.querySelectorAll('[data-nr-translation]'),
       node => [Number(node.dataset.nrTranslation), node]));
     putTranslations();
+    historyPage = undefined;
     layout(fragment);
     const anchor = chapter.restoreOffset || 0;
     if (toEnd) {
@@ -1142,28 +1145,90 @@ export async function openReader(host, ctx) {
   }
 
   function flushEvent() {
-    if (!pendingSeconds && !pendingChars) return;
-    const payload = { id, seconds: pendingSeconds, characters: pendingChars };
-    pendingSeconds = 0;
-    pendingChars = 0;
-    api('novel_event', payload).catch(() => {});
+    return readingHistory?.flush();
+  }
+
+  function captureHistory() {
+    if (!readingHistory.enabled() || !chapter || root.hasAttribute('data-ruby-pending') ||
+        host.hasAttribute('data-reader-opening')) return;
+    const candidates = visibleRubyParagraphs();
+    const first = candidates[0];
+    const last = candidates.at(-1);
+    const key = [chapter.idx, page, Math.round(stage.scrollTop), Math.round(viewport.scrollLeft), first?.dataset.i, last?.dataset.i].join(':');
+    if (historyPage?.key !== key) {
+      historyPage = { key, iterator: historyPassages(candidates) };
+      sampler.reset();
+    }
+    if (!sampler.observe(key)) return;
+    if (historyPage.dirty) {
+      historyPage.dirty = false;
+      sampler.restartIterator();
+      historyPage.iterator = historyPassages(candidates);
+    }
+    sampler.drain(readingHistory, historyPage.iterator);
+  }
+
+  function* historyPassages(candidates) {
+    const inView = visibleInReader();
+    const prepared = currentChapter;
+    const index = chapter.idx;
+    for (const para of candidates) {
+      if (![...para.getClientRects()].some(inView)) continue;
+      const paragraph = Number(para.dataset.i);
+      const source = prepared.data.paragraphs[paragraph];
+      const nodes = baseNodes(para);
+      for (const { start, end } of historySentences(source)) {
+        const rects = baseRanges(para, start, end, nodes).flatMap(range => [...range.getClientRects()]);
+        if (!rects.length || !rects.every(inView)) {
+          yield null;
+          continue;
+        }
+        const text = selectedTextWithoutRuby([{ para, start, end }], prepared);
+        const translationNode = translationNodes.get(paragraph);
+        const aligned = localMode() && prepared.alignedParts?.get(paragraph)?.get(start);
+        let translation = '';
+        if (translationNode && !translationNode.hidden) {
+          if (start === 0 && end === source.length) translation = translationNode.textContent.trim();
+          else if (aligned?.end === end) translation = aligned.text;
+        }
+        yield { key: `${index}:${paragraph}:${start}`, text, translation, chapterIdx: index,
+          charOffset: Number(para.dataset.off) + start, page };
+      }
+    }
+  }
+
+  function beginReadingHistory() {
+    readingHistory = createNovelHistory(api, id, captureProgress, isJapaneseBook() && bilingualEnabled());
+    historyPage = undefined;
+    sampler.reset();
+    elapsedReading = 0;
+    readingClock.sample(null);
+  }
+
+  function resetReadingView() {
+    readingClock.sample(null);
+    historyPage = undefined;
+    sampler.reset();
   }
 
   function startClock() {
+    beginReadingHistory();
     flushTimer = setInterval(flushEvent, 30000);
+    window.addEventListener('blur', resetReadingView, { signal: textEvents.signal });
+    document.addEventListener('visibilitychange', resetReadingView, { signal: textEvents.signal });
     tickTimer = setInterval(() => {
-      const now = Date.now();
-      const delta = Math.min(5, Math.round((now - lastTick) / 1000));
-      lastTick = now;
-      if (host.inert || !document.hasFocus() || document.hidden) return;
-      pendingSeconds += Math.max(0, delta);
-      /* 每一页的字数只算一次：栏号区间内的段落累加 */
-      if (prefs.dir !== 's' && columns.length && page !== lastCountedPage) {
-        lastCountedPage = page;
-        for (let i = 0; i < columns.length; i++) {
-          if (columns[i] === page) pendingChars += rawParagraph(paras[i]).length;
-        }
+      if (!alive || exiting || !chapter || host.inert || !document.hasFocus() || document.hidden ||
+          root.hasAttribute('data-ruby-pending') || host.hasAttribute('data-reader-opening')) {
+        resetReadingView();
+        return;
       }
+      const view = [chapter.idx, page, Math.round(stage.scrollTop), Math.round(viewport.scrollLeft)].join(':');
+      const delta = readingClock.sample(view);
+      elapsedReading += delta;
+      const seconds = Math.floor(elapsedReading / 1000);
+      elapsedReading -= seconds * 1000;
+      if (seconds) readingHistory.time(seconds);
+      if (delta) captureHistory();
     }, 1000);
   }
 
@@ -1200,8 +1265,14 @@ export async function openReader(host, ctx) {
           started = performance.now();
         }
       }
-      prepared.aligned = new Map([...groups].map(([index, parts]) =>
-        [index, parts.sort((a, b) => a[0] - b[0]).map(([, text]) => text).join('')]));
+      prepared.aligned = new Map();
+      prepared.alignedParts = new Map();
+      for (const [index, parts] of groups) {
+        parts.sort((a, b) => a[0] - b[0]);
+        prepared.aligned.set(index, parts.map(([, text]) => text).join(''));
+        prepared.alignedParts.set(index, new Map(parts.map(([start, text], i) =>
+          [start, { end: parts[i + 1]?.[0] ?? prepared.data.paragraphs[index]?.length, text }])));
+      }
     }).catch(() => { prepared.aligned = new Map(); });
     return prepared.local;
   }
@@ -1218,6 +1289,7 @@ export async function openReader(host, ctx) {
     if (node.textContent !== text) node.textContent = text;
     if (node.hidden !== hidden) node.hidden = hidden;
     if (node.lang !== lang) node.lang = lang;
+    if (changed && text && historyPage) historyPage.dirty = true;
     return changed;
   }
 
@@ -1550,7 +1622,7 @@ export async function openReader(host, ctx) {
           if (!row) return;
           event.currentTarget.disabled = true;
           try {
-            await api('dictionary_anki', { word: row.word || String(row.text || '').slice(0, 20), sentence: row.text, translation: row.translation || '' });
+            await api('dictionary_anki', { bookId: id, word: row.word || String(row.text || '').slice(0, 20), sentence: row.text, translation: row.translation || '' });
             toast(w.cardDone);
             event.currentTarget.textContent = w.cardDone;
           } catch (error) {
@@ -1943,7 +2015,7 @@ export async function openReader(host, ctx) {
   }
 
   function selectedTextWithoutRuby(pieces, prepared) {
-    const readings = prepared.ruby || prepared.data.ruby;
+    const readings = prepared.data.ruby || prepared.ruby;
     return pieces.map(({ para, start, end }) => {
       const index = Number(para.dataset.i);
       const text = prepared.data.paragraphs[index] || '';
@@ -2242,12 +2314,15 @@ export async function openReader(host, ctx) {
       setFullscreen(!fullscreen);
     } else if (action === 'language') {
       if (!allowsBilingual()) return;
+      const splitHistory = readingHistory && isJapaneseBook();
+      if (splitHistory) void readingHistory.finish(captureProgress());
       withParagraphAnchor(() => {
         prefs.bilingual = !prefs.bilingual;
         applyPrefs();
         configureTranslationLayout();
         putTranslations();
       }, true);
+      if (splitHistory) beginReadingHistory();
       cancelIdleCallback(localPaintTask);
       requestLocalPaint();
       scheduleTranslation();
@@ -2431,7 +2506,7 @@ export async function openReader(host, ctx) {
   }
   addEventListener('keydown', onKey);
   host.addEventListener('reader-visibilitychange', () => {
-    lastTick = Date.now();
+    resetReadingView();
     if (!host.inert) { scheduleRuby(); return; }
     drag = null;
     stopAudio();
@@ -2506,7 +2581,7 @@ export async function openReader(host, ctx) {
     clearHit();
     if (fullscreen) void setFullscreen(false, { remember: false, closingReader: true });
     host.classList.remove('nr-fullscreen');
-    flushEvent();
+    void readingHistory?.finish(exitProgress);
     const progressSaved = exitProgress && api('novel_progress_save', exitProgress).catch(() => {});
     onExit?.(progressSaved);
   }
