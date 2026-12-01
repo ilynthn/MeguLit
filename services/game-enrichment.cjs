@@ -81,7 +81,7 @@ class GameEnrichment{
   const lib=game.original.library||{},knownAppid=String(lib.appid||'')||steamAppidFor(game.row.executable);
   let vn=null,appid=knownAppid,cover='';const titles=candidates(game),previousVnid=String(lib.vndbId||'');
   let vndbSteamAppid=appid&&lib.vndbSteamAppid===appid?appid:null;
-  const seedVnid=manualVnid?'':require('./library-profile.cjs').seedVndb(game.row,game.original,key);
+  const seedVnid=manualVnid?'':require('./library-profile.cjs').seedVndb(this.root,game.row,game.original,key);
   let vnid=manualVnid||(vndbSteamAppid&&previousVnid)||seedVnid||(!appid?previousVnid:'');
   const coverPresent=!!store.imageData(this.root,'covers',game.row.cover);
   const cache=store.readJSON(this.file),savedCache=cache[id];
@@ -90,7 +90,7 @@ class GameEnrichment{
   if(!refresh&&Array.isArray(cached?.reviews?.[locale])&&Date.now()-cached.at<86400000&&coverPresent){
    await this.synopses.get({mediaId:game.row.legacy_id??id,titles,vndbId:vnid,appid,lang:locale});
    if(this.closed)throw Error('RUNTIME_STOPPED');
-   if(this.retitle(id,{key:await require('../core/auto-profile.cjs').exeKey(this.root,game.row.executable),vnid}))this.emit('library-updated',{id});
+   if(this.retitle(id,{key,vnid}))this.emit('library-updated',{id});
    return this.result(id,locale,cached);
   }
   // A Steam appid identifies the exact VNDB entry; it also corrects an earlier wrong title match.

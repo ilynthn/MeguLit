@@ -22,10 +22,11 @@ function remember(root,exe,profile,inputEngine){
  }finally{db.close();}
 }
 
-function seedVndb(row,original,exeSha256){
+function seedVndb(root,row,original,exeSha256){
  const profile=forGame(row,original);
  const matched=profile&&require('../core/profiles/index.cjs').games().find(g=>g.seed&&g.key===profile.gameKey);
- const seed=matched||seedFor({executable:row.executable,title:row.title,engine:profile?.engine||original.library?.engine,exeSha256});
+ const seed=matched||seedFor({executable:row.executable,title:row.title,engine:profile?.engine||original.library?.engine,
+  exeSha256:exeSha256??require('../core/auto-profile.cjs').exeKeySync(root,row.executable)});
  const id=[seed?.prints?.vndb,seed?.ext?.adapter?.vndb].find(v=>/^v[1-9]\d*$/i.test(v||''));
  return id?.toLowerCase()||'';
 }

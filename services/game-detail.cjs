@@ -1,15 +1,15 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 const path=require('node:path'),store=require('./store.cjs');
-function workIdentity(row,original){
+function workIdentity(root,row,original){
  const library=original.library||{};
  const appid=String(library.appid||'')||require('../core/library.cjs').steamAppidFor(row.executable);
  const steamVndb=appid&&library.vndbSteamAppid===appid&&library.vndbId;
- const vndbId=original.vndbManual||steamVndb||require('./library-profile.cjs').seedVndb(row,original)||(!appid&&library.vndbId);
+ const vndbId=original.vndbManual||steamVndb||require('./library-profile.cjs').seedVndb(root,row,original)||(!appid&&library.vndbId);
  return {appid,vndbId:String(vndbId||''),rejectLegacy:!!original.vndbManual&&library.vndbId!==vndbId};
 }
 function record(db,id){const row=db.prepare('SELECT * FROM games WHERE id=? AND removed_at IS NULL').get(id);if(!row)throw Error('GAME_NOT_FOUND');let original={};try{original=JSON.parse(row.original||'{}');}catch{}return{row,original};}
-function synopsisViews(root,row,original,locale){
- const policy=require('../core/synopsis-policy.cjs'),identity=workIdentity(row,original);
+function synopsisViews(root,row,original,locale,identity=workIdentity(root,row,original)){
+ const policy=require('../core/synopsis-policy.cjs');
  const saved=store.readJSON(path.join(root,'data/config/synopsis.json'))[String(row.legacy_id??row.id)];
  const cached=policy.forWork(saved,identity);
  const localText=original.media?.description||original.library?.description||'';
@@ -74,10 +74,10 @@ function detail(db,root,id,locale){const {row,original}=record(db,id),game=store
  const recentLines=db.prepare("SELECT text,read_at FROM reading_events WHERE game_id=? AND length(trim(text))>=6 ORDER BY read_at DESC,id DESC LIMIT 12").all(id).reverse();
  const count=db.prepare('SELECT COUNT(*) sessions FROM reading_sessions WHERE game_id=?').get(id);
  const launchIssue=require('./game-language.cjs').originalExecutable(db,id,root).blocked?'JAPANESE_EXECUTABLE_REQUIRED':require('./locale-launch.cjs').requiresAdministrator(row.executable)?'GAME_ELEVATION_REQUIRED':'';
- const identity=workIdentity(row,original);game.vndbId=identity.vndbId;let reception=store.readJSON(path.join(root,'data/config/game-reception.json'))[id];if(reception&&identity.appid&&reception.vndb?.url!=='https://vndb.org/'+identity.vndbId)reception={...reception,vndb:null};return {game,launchIssue,reception:reception?{...reception,reviews:reception.reviews?.[locale]||[]}:null,...synopsisViews(root,row,original,locale),info:{runtimeProfile:require('./library-profile.cjs').forGame(row,original),zeroLatency:(()=>{try{return require('./original-text.cjs').brief(root,id);}catch{return 'unknown';}})(),names:Array.isArray(library.names)?library.names:[],source:row.source,executable:row.executable,status:row.status,appid:library.appid||'',vndbId:identity.vndbId,developer:media.developer||library.developer||'',released:media.release_date||library.release_date||''},sessions,words,sentences,recentLines,homeLines:(()=>{try{return require('./home-lines.cjs').chosen(root,id);}catch{return [];}})(),homeAuto:(()=>{try{return require('./home-lines.cjs').auto(db,id);}catch{return null;}})(),counts:{sessions:count.sessions,sentences:db.prepare('SELECT COUNT(*) n FROM saved_sentences WHERE game_id=?').get(id).n,words:wordCounts}};
+ const identity=workIdentity(root,row,original);game.vndbId=identity.vndbId;let reception=store.readJSON(path.join(root,'data/config/game-reception.json'))[id];if(reception&&identity.appid&&reception.vndb?.url!=='https://vndb.org/'+identity.vndbId)reception={...reception,vndb:null};return {game,launchIssue,reception:reception?{...reception,reviews:reception.reviews?.[locale]||[]}:null,...synopsisViews(root,row,original,locale,identity),info:{runtimeProfile:require('./library-profile.cjs').forGame(row,original),zeroLatency:(()=>{try{return require('./original-text.cjs').brief(root,id);}catch{return 'unknown';}})(),names:Array.isArray(library.names)?library.names:[],source:row.source,executable:row.executable,status:row.status,appid:library.appid||'',vndbId:identity.vndbId,developer:media.developer||library.developer||'',released:media.release_date||library.release_date||''},sessions,words,sentences,recentLines,homeLines:(()=>{try{return require('./home-lines.cjs').chosen(root,id);}catch{return [];}})(),homeAuto:(()=>{try{return require('./home-lines.cjs').auto(db,id);}catch{return null;}})(),counts:{sessions:count.sessions,sentences:db.prepare('SELECT COUNT(*) n FROM saved_sentences WHERE game_id=?').get(id).n,words:wordCounts}};
 }
 async function refreshSynopsis(db,root,id,locale,synopses){
- const {row,original}=record(db,id),identity=workIdentity(row,original);
+ const {row,original}=record(db,id),identity=workIdentity(root,row,original);
  const {Synopses}=require('../core/library.cjs');
  synopses??=new Synopses({config:path.join(root,'data/config')});
  await synopses.get({mediaId:row.legacy_id??row.id,titles:[row.title,...(original.library?.names||[])],...identity,lang:locale,refresh:true});
