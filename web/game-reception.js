@@ -2,14 +2,14 @@
 // Ratings strip for five community platforms. Choosing one drops down that
 // platform's reviews with paging and optional machine translation.
 export const receptionMessages={
- zh:{title:'评分与社区评价',loading:'正在获取作品资料…',empty:'暂未获取到可核实的评分或评价',votes:'人评价',positive:'好评',reviews:'社区评价',helpful:'人觉得有帮助',source:'查看原文',technical:'技术资料',translated:'机器翻译',
+ zh:{gameSeed:'游戏 Seed',versionSeed:'版本 Seed',profileLayers:'已匹配的适配层',title:'评分与社区评价',loading:'正在获取作品资料…',empty:'暂未获取到可核实的评分或评价',votes:'人评价',positive:'好评',reviews:'社区评价',helpful:'人觉得有帮助',source:'查看原文',technical:'技术资料',translated:'机器翻译',
   fetched:'获取时间',noSynopsis:'暂未获取到作品简介，联网后会自动重试',regions:{zh:'中文',ja:'日本',en:'English'},notFound:'未收录',failed:'获取失败',openSite:'打开原站',matched:'匹配',total:'共 {n} 条',
   translate:'翻译',translating:'翻译中…',showOriginal:'原文',auto:'自动检测',from:'源语言',to:'目标语言',perPage:'每页',rows:'条',prev:'上一页',next:'下一页',go:'跳转',pageInput:'页码',likes:'赞',
   useful:'有用',funny:'欢乐',replies:'回复',views:'浏览',points:'分',spoiler:'含剧透，点击显示',more:'阅读全文',full:'展开全文',fullLess:'收起全文',fullLoading:'正在获取全文…',fullFailed:'全文获取失败，可点右侧链接查看',
   recommended:'推荐',notRecommended:'不推荐',noReviews:'这个平台暂时没有评论',loadingReviews:'正在载入评论…',autoTranslate:'自动翻译',restore:'恢复原文',showTranslation:'显示译文',translateFailed:'翻译失败',
   rateLimited:'免费机翻请求过于频繁，请稍后再试，或在 设置 → 翻译 中改用其他评价翻译引擎',engineNames:{machine:'免费机翻',follow:'API / 云端模型',local:'本地大模型'},engine:'翻译方式',engineHelp:'免费机翻最快，支持多种语言，用多了会被暂时限流；API / 云端模型用设置里选的翻译引擎，译文更自然但消耗额度，只能译成中文或英文；本地大模型离线但较慢。推荐免费机翻，被限流时换 API',
   hours:'游玩 {n} 小时',expand:'展开',collapse:'收起',retry:'重试'},
- ja:{title:'評価とコミュニティレビュー',loading:'作品情報を取得中…',empty:'確認できる評価はまだ取得できていません',votes:'件の評価',positive:'好評',reviews:'コミュニティレビュー',helpful:'人が参考になったと評価',source:'原文を読む',
+ ja:{gameSeed:'作品 Seed',versionSeed:'バージョン Seed',profileLayers:'適用されたプロファイル層',title:'評価とコミュニティレビュー',loading:'作品情報を取得中…',empty:'確認できる評価はまだ取得できていません',votes:'件の評価',positive:'好評',reviews:'コミュニティレビュー',helpful:'人が参考になったと評価',source:'原文を読む',
   technical:'技術情報',translated:'機械翻訳',fetched:'取得日時',noSynopsis:'紹介文をまだ取得できていません。接続時に再試行します',regions:{zh:'中国語',ja:'日本',en:'English'},notFound:'未登録',failed:'取得失敗',
   openSite:'サイトを開く',matched:'一致',total:'全 {n} 件',translate:'翻訳',translating:'翻訳中…',showOriginal:'原文',auto:'自動検出',from:'翻訳元',to:'翻訳先',perPage:'表示件数',rows:'件',prev:'前へ',
   next:'次へ',go:'移動',pageInput:'ページ',likes:'いいね',useful:'参考になった',funny:'面白い',replies:'返信',views:'閲覧',points:'点',spoiler:'ネタバレを含みます。クリックで表示',more:'全文を読む',full:'全文を表示',
@@ -17,7 +17,7 @@ export const receptionMessages={
   autoTranslate:'自動翻訳',restore:'原文に戻す',showTranslation:'翻訳を表示',translateFailed:'翻訳に失敗しました',rateLimited:'無料機械翻訳のリクエストが多すぎます。しばらく待つか、設定 → 翻訳 でレビューの翻訳エンジンを変更してください',
   engineNames:{machine:'無料機械翻訳',follow:'API・クラウド',local:'ローカルモデル'},engine:'翻訳方法',engineHelp:'無料機械翻訳は最速で多言語対応、多用すると一時的に制限されます。API・クラウドは設定の翻訳エンジンを使い、自然な訳ですが利用枠を消費し、中国語か英語のみ。ローカルモデルはオフラインですが遅め。推奨は無料機械翻訳、制限されたら API へ',
   hours:'プレイ {n} 時間',expand:'続きを読む',collapse:'閉じる',retry:'再試行'},
- en:{title:'Ratings and community reviews',loading:'Fetching game information…',empty:'No verified ratings or reviews retrieved yet',votes:'votes',positive:'positive',
+ en:{gameSeed:'Game Seed',versionSeed:'Version Seed',profileLayers:'Matched profile layers',title:'Ratings and community reviews',loading:'Fetching game information…',empty:'No verified ratings or reviews retrieved yet',votes:'votes',positive:'positive',
   reviews:'Community reviews',helpful:'found this helpful',source:'Read source',technical:'Technical information',translated:'Machine translated',fetched:'Retrieved',
   noSynopsis:'No synopsis retrieved yet. It will retry when connected',regions:{zh:'Chinese',ja:'Japan',en:'English'},notFound:'Not listed',failed:'Unavailable',
   openSite:'Open site',matched:'Matched',total:'{n} reviews',translate:'Translate',translating:'Translating…',showOriginal:'Original',auto:'Detect',from:'From',
