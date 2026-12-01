@@ -217,7 +217,7 @@ test('Unity control socket: plugin records in, HIDE / WANT out; canary blocks hi
  u.exited(-1073741819);assert.equal(canary.allowed('unity'),false);fromHost='';u.hide(true);await new Promise(r=>setTimeout(r,100));assert.match(fromHost,/HIDE 0/,'refused after a crash');
  c.destroy();u.stop();fs.rmSync(dir,{recursive:true,force:true});
  const cs=read('native/unitytext/MeguLitUnityText.cs');
- assert.match(cs,/\[BepInPlugin\("com\.megulit\.unitytext"/);assert.match(cs,/tmpAlpha\.SetValue\(c, a, null\)/);assert.ok(cs.includes('bool hidden = hidingCurrent && AllHidden(current);'),'hidden only if the renderers are still at alpha 0 at the end of the frame');
+ assert.match(read('native/unitytext/UnityTextPlugin.cs'),/\[BepInPlugin\("com\.megulit\.unitytext"/);assert.match(cs,/tmpAlpha\.SetValue\(c, a, null\)/);assert.ok(cs.includes('bool hidden = hidingCurrent && AllHidden(current);'),'hidden only if the renderers are still at alpha 0 at the end of the frame');
  assert.match(cs,/connected = false; hideAsked = false;/,'socket gone: drawn again');
  assert.doesNotMatch(cs,/PlayerPrefs\.|File\.Write|\.Save\(/,'never writes game data');
 });

@@ -51,7 +51,7 @@ using System.Reflection;
 using System.Text;
 static class Time { public static float unscaledTime; }
 static class Screen { public const int width = 1280, height = 720; }
-static class Logger { public static void LogWarning(string message) { throw new Exception(message); } }
+
 class Renderer {
  static int nextId;
  readonly int id = ++nextId;
@@ -92,6 +92,8 @@ namespace UnityEngine {
 }
 class KemcoPages { public void Reset(int width, int height, Action<string> send) {} }
 class H {
+ bool stopping;
+ void logWarning(string message) { throw new Exception(message); }
  Type legacyDialogueType = typeof(TextArea), tmpType = typeof(MenuText), uguiText;
  Component legacyDialogue, current, embComp;
  PropertyInfo legacyDialogueText = typeof(TextArea).GetProperty("text");
