@@ -46,16 +46,18 @@ async function prepare({root,exe,profile={},title='',enabled=false,ownerTestGran
    connect:()=>session.attach().then(ok=>{trace('text-paths-web',{attached:ok,port,...session.discovery});return ok;})};
  }
  const kind=pack&&unity,il2cppReady=kind==='il2cpp'&&require('node:fs').existsSync(path.join(pack,'MeguLitUnityText.IL2CPP.dll'));
- if(kind==='mono'&&!U.monoLoaderCompatible(exe)){trace('text-paths-unity-skipped',{error:'UNITY_MONO_LOADER_INCOMPATIBLE'});return null;}
+ /* BepInEx crashes Unity 5.2; there the hook DLL starts the plugin from the 07th TextController (legacy dialogue only) */
+ const loader=kind==='mono'&&!U.monoLoaderCompatible(exe)?'hook':'doorstop';
+ if(loader==='hook'&&!legacyDialogue){trace('text-paths-unity-skipped',{error:'UNITY_MONO_LOADER_INCOMPATIBLE'});return null;}
  if(kind==='il2cpp'&&!privateSource){trace('text-paths-unity-skipped',{error:'UNITY_IL2CPP_PRIVATE_GRANT_REQUIRED'});return null;}
  if(pack&&(kind==='mono'||il2cppReady)&&!U.modded(exe)&&canary.allowed('unity')){
   const session=new U.UnityTextPath({canary,sourceOnly:kind==='il2cpp'});session.legacyDialogue=legacyDialogue;const port=await session.listen();
   if(require('./library-mode.cjs').libraryOnly(root)){await session.stop();return null;}
-  let sh;try{sh=U.makeShadow({exe,shadowRoot:shadowRoot||path.join(root,'data','unity-shadow'),pack,port,sourceScope:session.il2cpp?.scope,steamAppId:steam,legacy:legacyDialogue});}catch(e){session.stop();trace('text-paths-unity-skipped',{error:e.message});return null;}
+  let sh;try{sh=U.makeShadow({exe,shadowRoot:shadowRoot||path.join(root,'data','unity-shadow'),pack,port,sourceScope:session.il2cpp?.scope,steamAppId:steam,legacy:legacyDialogue,loader});}catch(e){session.stop();trace('text-paths-unity-skipped',{error:e.message});return null;}
   if(ownerTestGrant&&!await require('./owner-tests.cjs').registerLaunch(ownerTestGrant,{exe:sh.exe,engine:'unity'})){await session.stop();trace('owner-test-shadow-refused');return null;}
   trace('text-paths-unity',{shadow:sh.shadow,links:sh.links,copies:sh.copies,junctions:sh.junctions});
   if(session.il2cpp){const unsub=O.onRevoke(ownerTestGrant,()=>{session.stop().catch(()=>{});});session.sourceCleanup=()=>{unsub();O.revoke(ownerTestGrant);};}
-  return {path:'unity',kind,ownerTestGrant,exe:sh.exe,args:[],env:steamEnv,cwd:sh.shadow,session,
+  return {path:'unity',kind,ownerTestGrant,exe:sh.exe,args:[],env:sh.textDir?{...steamEnv,MEGULIT_UNITY_TEXT_DIR:sh.textDir}:steamEnv,cwd:sh.shadow,session,
    observeProcess:kind==='il2cpp'?p=>{const bound=O.bind(ownerTestGrant,{pid:p.pid,birth:p.started});if(bound&&!session.armed){canary.arm('unity');session.armed=true;}return bound;}:null,connect:async()=>true};
  }
  return null;

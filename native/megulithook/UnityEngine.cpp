@@ -282,13 +282,47 @@ namespace
       return data + L"\x1f";
     }
   }
+  // BepInEx cannot start on Unity 5.2, so MeguLit starts these games with MEGULIT_UNITY_TEXT_DIR
+  // (core/text-paths-launch.cjs). The first TextController call runs on Unity's main thread: it loads
+  // MeguLitUnityText.dll from that folder and calls UnityTextBootstrap.Init(dir) once, as BepInEx would.
+  namespace UnityTextBootstrap
+  {
+    static std::atomic<bool> started{false};
+    static void start()
+    {
+      if (started.exchange(true)) return;
+      wchar_t dir[MAX_PATH];
+      const DWORD n = GetEnvironmentVariableW(L"MEGULIT_UNITY_TEXT_DIR", dir, MAX_PATH);
+      if (!n || n >= MAX_PATH) return;
+      const std::wstring file = std::wstring(dir) + L"\\MeguLitUnityText.dll";
+      char utf8[MAX_PATH * 3];
+      if (!WideCharToMultiByte(CP_UTF8, 0, file.c_str(), -1, utf8, sizeof utf8, nullptr, nullptr)) return;
+      int status = 0;
+      auto assembly = mono_assembly_open ? mono_assembly_open(utf8, &status) : nullptr;
+      auto image = assembly ? mono_assembly_get_image(assembly) : nullptr;
+      auto klass = image ? mono_class_from_name(image, "", "UnityTextBootstrap") : nullptr;
+      auto init = klass ? mono_class_get_method_from_name(klass, "Init", 1) : nullptr;
+      void *path = init ? g_monoil2cpp->create_string(dir) : nullptr;
+      if (!path)
+      {
+        Msg::Log("MeguLitUnityText bootstrap missing (status %d)", status);
+        return;
+      }
+      void *args[1] = {path};
+      MonoObject *error = nullptr;
+      mono_runtime_invoke(init, nullptr, args, &error);
+      Msg::Log(error ? "MeguLitUnityText bootstrap failed" : "MeguLitUnityText bootstrap started");
+    }
+  }
   std::atomic<unsigned> higurashiGeneration{0};
   void higurashi_clear(hook_context *, HookParam *, TextBuffer *, uintptr_t *)
   {
+    UnityTextBootstrap::start();
     ++higurashiGeneration;
   }
   void higurashi_text(hook_context *context, HookParam *hp, TextBuffer *buffer, uintptr_t *)
   {
+    UnityTextBootstrap::start();
     HigurashiLayout::bindController(reinterpret_cast<MonoObject *>(context->argof(1, hp)));
     const auto language = context->argof(5, hp);
     const auto mode = context->argof(4, hp);

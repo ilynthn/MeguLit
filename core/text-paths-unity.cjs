@@ -13,7 +13,7 @@
 const fs=require('node:fs'),path=require('node:path'),net=require('node:net');
 const {formatChars,parseChars,SAFE_AFTER}=require('./text-paths.cjs');
 
-const OURS=new Set(['winhttp.dll','doorstop_config.ini','.doorstop_version','bepinex','dotnet','megulit-shadow.json','steam_appid.txt']);
+const OURS=new Set(['winhttp.dll','doorstop_config.ini','.doorstop_version','bepinex','dotnet','megulit','megulit-shadow.json','steam_appid.txt']);
 function unityGame(exe){const dir=path.dirname(String(exe||'')),stem=path.basename(String(exe||''),path.extname(String(exe||'')));const data=path.join(dir,stem+'_Data');
  if(!fs.existsSync(data))return null;if(fs.existsSync(path.join(dir,'GameAssembly.dll')))return 'il2cpp';
  if(fs.existsSync(path.join(data,'Managed','Assembly-CSharp.dll'))||fs.existsSync(path.join(data,'Managed','UnityEngine.dll')))return 'mono';return null;}
@@ -66,12 +66,27 @@ function shadowKey(exe,kind,legacy=false){
  return path.basename(exe).replace(/[^A-Za-z0-9._-]/g,'_')+'-'+fs.statSync(exe).size+pathKey;
 }
 function existingLegacyShadow(exe,shadowRoot){
- if(unityGame(exe)!=='mono'||!legacyDialogue(exe)||!monoLoaderCompatible(exe))return null;
+ if(unityGame(exe)!=='mono'||!legacyDialogue(exe))return null;
  try{const file=path.join(shadowRoot,shadowKey(exe,'mono',true),path.basename(exe));return fs.existsSync(file)?file:null;}catch{return null;}
 }
-function makeShadow({exe,shadowRoot,pack,port,sourceScope=null,steamAppId=null,legacy=false}){
+/* hook: no Doorstop / BepInEx (they crash Unity 5.2 before any plugin runs). The plugin and its port go to <shadow>\MeguLit and
+   the hook DLL, already in the game for the 07th TextController, starts UnityTextBootstrap.Init from Unity's main thread. */
+function makeHookShadow({exe,shadowRoot,pack,port,steamAppId}){
+ const dir=path.dirname(exe);if(!fs.existsSync(path.join(pack,'MeguLitUnityText.dll')))throw Error('UNITY_PACK_MISSING plugin');if(modded(exe))throw Error('UNITY_ALREADY_MODDED');
+ const shadow=path.join(shadowRoot,shadowKey(exe,'mono',true)),stats=mirror(dir,shadow);
+ /* a shadow made before for BepInEx would still start Doorstop through its winhttp.dll */
+ for(const f of ['winhttp.dll','doorstop_config.ini','.doorstop_version'])fs.rmSync(path.join(shadow,f),{force:true});
+ const textDir=path.join(shadow,'MeguLit');fs.mkdirSync(textDir,{recursive:true});
+ fs.copyFileSync(path.join(pack,'MeguLitUnityText.dll'),path.join(textDir,'MeguLitUnityText.dll'));
+ fs.writeFileSync(path.join(textDir,'MeguLitUnityText.port'),String(port));
+ if(/^\d+$/.test(String(steamAppId||'')))fs.writeFileSync(path.join(shadow,'steam_appid.txt'),String(steamAppId));
+ fs.writeFileSync(path.join(shadow,'megulit-shadow.json'),JSON.stringify({game:dir,exe:path.basename(exe),flavour:'hook',at:Date.now(),...stats}));
+ return {exe:path.join(shadow,path.basename(exe)),shadow,flavour:'hook',textDir,...stats};
+}
+function makeShadow({exe,shadowRoot,pack,port,sourceScope=null,steamAppId=null,legacy=false,loader='doorstop'}){
  const dir=path.dirname(exe),b=bits(exe),kind=unityGame(exe),arch=b===64?'x64':b===32?'x86':null;if(!arch)throw Error('UNITY_BITS');
  if(!kind)throw Error('UNITY_NOT_UNITY');
+ if(loader==='hook'){if(kind!=='mono'||!legacy)throw Error('UNITY_HOOK_LOADER_LEGACY_ONLY');return makeHookShadow({exe,shadowRoot,pack,port,steamAppId});}
  /* IL2CPP: BepInEx 6 (IL2CPP build, own .NET runtime, interop assemblies generated on the first start inside the shadow) */
  const flavour=kind==='il2cpp'?'il2cpp-'+arch:arch,pluginFile=kind==='il2cpp'?'MeguLitUnityText.IL2CPP.dll':'MeguLitUnityText.dll';
  if(!fs.existsSync(path.join(pack,flavour))||!fs.existsSync(path.join(pack,pluginFile)))throw Error('UNITY_PACK_MISSING '+flavour);if(modded(exe))throw Error('UNITY_ALREADY_MODDED');

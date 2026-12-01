@@ -183,29 +183,39 @@ test('the legacy TextArea gets its read-only renderer path when launched from th
  }finally{await prepared?.session.stop();await other?.session.stop();unjunction(shadowRoot);fs.rmSync(root,{force:true,recursive:true});}
 });
 
-test('Unity 5.2 legacy Mono uses the installed executable even when the draw plugin is requested',async()=>{
+test('Unity 5.2 legacy Mono starts its hide plugin through the hook DLL, without Doorstop or BepInEx',async()=>{
  const root=tmp(),game=path.join(root,'game'),shadowRoot=path.join(root,'shadow');
  fs.mkdirSync(game);const exe=fakeUnity(game);
  const pack=fakePack(path.join(root,'runtime','unity-text'));
  fs.writeFileSync(path.join(game,'Game_Data','Managed','Assembly-CSharp.dll'),LEGACY_DIALOGUE_MARKERS);
  const {prepare}=require('../core/text-paths-launch.cjs');
  const launch=enabled=>prepare({root,exe,profile:{engine:'unity'},shadowRoot,enabled});
- const existing=U.makeShadow({exe,shadowRoot,pack,port:4321,legacy:true});
- assert.equal(U.existingLegacyShadow(exe,shadowRoot),existing.exe);
+ /* a shadow left by the BepInEx start that crashed Unity 5.2 */
+ U.makeShadow({exe,shadowRoot,pack,port:4321,legacy:true});
  writeUnityMainData(game,'5.2.2f1');
- const installed=listAll(game),shadow=listAll(shadowRoot);
+ const installed=listAll(game);
  let automatic,requested;
  try{
   automatic=await launch(false);
+  assert.equal(automatic?.path,'unity','the original text can be hidden on Unity 5.2 too');
+  assert.equal(automatic.session.legacyDialogue,true);
+  assert.equal(automatic.session.on,false,'the game starts with its text showing until the reader asks to hide');
+  for(const f of ['winhttp.dll','doorstop_config.ini'])assert.equal(fs.existsSync(path.join(automatic.cwd,f)),false,f+' would start BepInEx, which crashes Unity 5.2');
+  const dir=automatic.env.MEGULIT_UNITY_TEXT_DIR;
+  assert.equal(dir,path.join(automatic.cwd,'MeguLit'),'the hook DLL finds the plugin through the start environment');
+  assert.equal(fs.readFileSync(path.join(dir,'MeguLitUnityText.dll'),'utf8'),'plugin');
+  assert.equal(fs.readFileSync(path.join(dir,'MeguLitUnityText.port'),'utf8'),String(automatic.session.server.address().port),'the plugin connects to this session');
+  assert.equal(fs.realpathSync(path.join(automatic.cwd,'Game_Data')),fs.realpathSync(path.join(game,'Game_Data')));
+  assert.equal(U.existingLegacyShadow(exe,shadowRoot),automatic.exe,'a second click can find the running game');
+  await automatic.session.stop();
   requested=await launch(true);
-  assert.equal(automatic?.exe??exe,exe,'automatic launch must not start the crashing shadow executable');
-  assert.equal(requested?.exe??exe,exe,'an explicit draw request must not start the crashing shadow executable');
-  assert.equal(U.existingLegacyShadow(exe,shadowRoot),null,'the old crashing shadow is no longer eligible for binding');
-  assert.deepEqual(listAll(game),installed);
-  assert.deepEqual(listAll(shadowRoot),shadow);
+  assert.equal(requested?.path,'unity');assert.equal(requested.cwd,automatic.cwd,'one shadow per game');
+  assert.deepEqual(listAll(game),installed,'the installed game is never written');
  }finally{await automatic?.session.stop();await requested?.session.stop();unjunction(shadowRoot);fs.rmSync(root,{force:true,recursive:true});}
+ const hook=read('native/megulithook/UnityEngine.cpp');
+ assert.match(hook,/GetEnvironmentVariableW\(L"MEGULIT_UNITY_TEXT_DIR"/);assert.match(hook,/mono_class_from_name\(image, "", "UnityTextBootstrap"\)/);
+ assert.match(read('native/unitytext/Build-UnityText.ps1'),/'UnityTextPlugin\.cs','UnityTextBootstrap\.cs'/,'the shipped plugin carries the bootstrap entry');
 });
-
 test('Unity control socket: plugin records in, HIDE / WANT out; canary blocks hiding after a crash',async()=>{
  const dir=tmp(),exe=path.join(dir,'g.exe');fs.writeFileSync(exe,'x');const canary=new TP.Canary(dir,exe);const got=[];
  const u=new U.UnityTextPath({canary,onChars:l=>got.push(TP.parseChars(l))});const port=await u.listen();

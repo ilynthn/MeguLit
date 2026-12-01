@@ -9,10 +9,12 @@ if(-not $Standalone -and (-not $BepInEx -or -not (Test-Path (Join-Path $BepInEx 
 $candidates=@($env:MEGULIT_ROSLYN_CSC,(Join-Path (Split-Path (Split-Path (Split-Path $PSScriptRoot))) 'build-tools\vs2022\MSBuild\Current\Bin\Roslyn\csc.exe'),'E:\Apps\build-tools\vs2022\MSBuild\Current\Bin\Roslyn\csc.exe')
 $compiler=$candidates|Where-Object{$_ -and (Test-Path -LiteralPath $_)}|Select-Object -First 1
 if(-not $compiler){throw 'Roslyn csc not found (MEGULIT_ROSLYN_CSC)'}
-$entry=if($Standalone){'UnityTextBootstrap.cs'}else{'UnityTextPlugin.cs'}
+# The bootstrap entry rides in every build: on Unity 5.2 BepInEx cannot start, and the hook DLL calls
+# UnityTextBootstrap.Init from the game's main thread instead (core/text-paths-launch.cjs, native/megulithook/UnityEngine.cpp).
+$entry=if($Standalone){@('UnityTextBootstrap.cs')}else{@('UnityTextPlugin.cs','UnityTextBootstrap.cs')}
 $name=if($Standalone){'MeguLitUnityText.Bootstrap.dll'}else{'MeguLitUnityText.dll'}
 if(-not $OutputPath){$OutputPath=Join-Path (Split-Path $PSScriptRoot) $name}
 $refs=@('mscorlib.dll','System.dll','System.Core.dll','UnityEngine.dll')|ForEach-Object{'/reference:'+(Join-Path $Managed $_)}
 if(-not $Standalone){$refs+=('/reference:'+(Join-Path $BepInEx 'BepInEx.dll'))}
-& $compiler /nologo /noconfig /nostdlib+ /langversion:7.3 /optimize+ /target:library /platform:anycpu /codepage:65001 "/out:$OutputPath" @refs (Join-Path $PSScriptRoot $entry) (Join-Path $PSScriptRoot 'MeguLitUnityText.cs') (Join-Path $PSScriptRoot 'KemcoSpriteSnapshot.cs')
+& $compiler /nologo /noconfig /nostdlib+ /langversion:7.3 /optimize+ /target:library /platform:anycpu /codepage:65001 "/out:$OutputPath" @refs ($entry|ForEach-Object{Join-Path $PSScriptRoot $_}) (Join-Path $PSScriptRoot 'MeguLitUnityText.cs') (Join-Path $PSScriptRoot 'KemcoSpriteSnapshot.cs')
 if($LASTEXITCODE -ne 0){throw 'MeguLitUnityText compilation failed'}
