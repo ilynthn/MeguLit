@@ -64,3 +64,40 @@ test('#1104: the live case, the dialogue band of an anchored line, keeps the new
  assert.deepEqual(on.rows,[12,8],'the Japanese keeps its two rows: '+JSON.stringify(on));
  assert.equal(on.cnOnLastRow,true,JSON.stringify(on));
 });
+
+test('Watanagashi places the Japanese and translation inside the window with a desktop-sized reader', {skip:!hasEdge&&'Edge not installed',timeout:60000},async t=>{
+ const cdp=await reader(t,fs.mkdtempSync(path.join(process.env.MEGULIT_WORK||os.tmpdir(),'megulit-wata-dialogue-')));
+ const settings=require('../core/profiles/index.cjs').profileFor({engine:'unity',exe:'HigurashiEp02.exe'});
+ await cdp.send('Emulation.setDeviceMetricsOverride',{width:1920,height:1080,deviceScaleFactor:1,mobile:false});
+ await cdp.evaluate(`window.MeguLitProfile={get:(key,def)=>key.split('.').reduce((o,k)=>o?.[k],${JSON.stringify(settings)})??def};
+  __megulitChinese.galLayout({clientX:320,clientY:180,clientWidth:1280,clientHeight:720,readerX:420,readerY:727,readerWidth:1080,readerHeight:164,surfaceWidth:1920,surfaceHeight:1080});
+  __megulitChinese.restoreGalSettings({display:'bilingual',translationInline:false,furigana:true});
+  __megulitChinese.textPlaceMode({on:true,game:'watanagashi'});
+  __megulitChinese.textPosition({type:'hookTextPos',engine:'unity_tmp_adv_v1',line:1,x0:232,y0:39,x1:1048,y1:520,size:26,sw:1280,sh:720})`);
+ await cdp.evaluate(line('先生といっしょに歩いた。'.repeat(5),'我和老师走过了这段路。'.repeat(6)));
+ await cdp.evaluate(`(()=>{const win=document.querySelector('.megulit-hook-reader');
+  __megulitChinese.textPlaceFirstPaint?.(win,win.querySelector('.sentence-text'));})()`);
+ await cdp.evaluate(`(async()=>{
+  const root=document.documentElement;
+  const settled='.megulit-ui-translation:not(.megulit-mode-cover,.megulit-mode-in-translation)';
+  if(!root.matches(settled))await new Promise(resolve=>{
+   const observer=new MutationObserver(()=>{
+    if(!root.matches(settled))return;
+    observer.disconnect();resolve();
+   });
+   observer.observe(root,{attributes:true,attributeFilter:['class']});
+  });
+  const win=document.querySelector('.megulit-hook-reader');
+  await Promise.all(win.getAnimations().filter(a=>a instanceof CSSTransition).map(a=>a.finished));
+ })()`);
+ await nextFrame(cdp);
+ const boxes=await cdp.evaluate(`['.char-token','.megulit-cn-output'].map(sel=>{
+  const {x,y,right,bottom,width,height}=document.querySelector('.megulit-hook-reader '+sel).getBoundingClientRect();
+  return {x,y,right,bottom,width,height};})`);
+ t.diagnostic(JSON.stringify(boxes));
+ for(const r of boxes){
+  assert.ok(r.width>0&&r.height>0&&r.x>=320&&r.right<=1600&&r.y>=180&&r.bottom<=900,JSON.stringify(boxes));
+ }
+ // The first word should sit on the game's NVL text column (232,68 in the 1280 x 720 client).
+ assert.ok(Math.abs(boxes[0].x-552)<8&&Math.abs(boxes[0].y-248)<10,JSON.stringify(boxes));
+});
