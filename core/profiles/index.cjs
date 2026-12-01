@@ -106,9 +106,14 @@ const OUTSIDE=[['sharedGame','shared-game'],['shared','shared'],['auto','auto'],
 function profileFor(input={}){input=input||{};const hit=findGame(input);const game=hit?.game||null;const {clean}=require('./domains.cjs');
  const engine=engineId(input.engine)||engineId(game?.engine)||(input.folder?lunaEngine(input.folder):'');const eng=loadEngine(engine);
   let s=clone(DEFAULTS);const layers=['core'],rejected=[];if(eng){s=merge(s,clone(eng.settings||{}));layers.push('engine');}
- // The library and existing seeds identify Utage players as Unity.
- if((!engine||engine==='unity')&&input.exe&&loadEngine('utage').matches(input.exe)){
-  s=merge(s,loadEngine('utage').settings);layers.push('utage');
+ const family=eng?.families?.find(f=>f.matches(game?.key,exeName(input.exe)));
+ if(family){s=merge(s,clone(family.settings));layers.push('engine-'+family.id);}
+ // A Unity library entry can have a more specific scenario engine.
+ if((!engine||engine==='unity')&&input.exe){
+  for(const id of ['utage','higurashi','naninovel']){
+   const framework=loadEngine(id);
+   if(framework.matches(input.exe)){s=merge(s,framework.settings);layers.push(id);break;}
+  }
  }
  /* a repository game file, or a skeleton seed (identity + pinned values: under this PC's calibration, the gate decides) */
  const framework=frameworkFor(input.engine,engine,game?.ext?.framework);

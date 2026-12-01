@@ -17,16 +17,19 @@ const API='https://api.bgm.tv',GAP=1100,TIMEOUT=5000,MAX_TEXT=1500;
 const SOURCE='Bangumi';
 let queue=Promise.resolve(),lastAt=0;
 /* one request at a time, at least `gap` ms after the previous one; JSON or null for "not found"; throws on a network error */
-function ask(url,{fetcher=globalThis.fetch,timeout=TIMEOUT,gap=GAP,method='GET',body}={}){
+function ask(url,{fetcher=globalThis.fetch,timeout=TIMEOUT,gap=GAP,method='GET',body,signal}={}){
  const run=async()=>{
-  const wait=lastAt+gap-Date.now();if(wait>0)await new Promise(r=>setTimeout(r,wait));
+  signal?.throwIfAborted();
+  const wait=lastAt+gap-Date.now();if(wait>0)await require('node:timers/promises').setTimeout(wait,null,{signal});
   try{
-   const r=await fetcher(url,{method,headers:{'User-Agent':UA,Accept:'application/json',...(body?{'Content-Type':'application/json'}:{})},...(body?{body:JSON.stringify(body)}:{}),signal:AbortSignal.timeout(timeout)});
+   const deadline=AbortSignal.timeout(timeout);
+   const r=await fetcher(url,{method,headers:{'User-Agent':UA,Accept:'application/json',...(body?{'Content-Type':'application/json'}:{})},...(body?{body:JSON.stringify(body)}:{}),signal:signal?AbortSignal.any([signal,deadline]):deadline});
    if(r.status===404)return null;if(!r.ok)throw Error('BANGUMI_HTTP_'+r.status);
    const j=await r.json();return j&&typeof j==='object'&&!(j.code===404&&j.error)?j:null;
   }finally{lastAt=Date.now();}
  };
- const job=queue.then(run,run);queue=job.catch(()=>{});return job;
+ const turn=queue,job=turn.then(run,run);queue=job.catch(()=>{});
+ return signal?require('./wait-for-shared.cjs')(turn,signal).then(()=>job):job;
 }
 const fold=s=>decode(s).normalize('NFKC').toLowerCase().replace(/[\s\p{P}\p{S}]+/gu,'');
 function decode(s){return String(s||'').replace(/&(#x[0-9a-f]+|#\d+|amp|lt|gt|quot|apos|nbsp);/gi,(m,e)=>{e=e.toLowerCase();if(e[0]==='#')return String.fromCodePoint(e[1]==='x'?parseInt(e.slice(2),16):Number(e.slice(1)));return {amp:'&',lt:'<',gt:'>',quot:'"',apos:"'",nbsp:' '}[e]??m;});}

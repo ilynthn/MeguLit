@@ -2,7 +2,7 @@
 'use strict';
 const {richTextColors} = require('../../core/rich-text.cjs');
 
-function record(scene, lineId, kind, raw, fields = {}) {
+function rendered(raw) {
   const readings = [], ruby = [];
   const source = String(raw || '').replace(/\\n/g, '\n').trim();
   let marked = '', offset = 0;
@@ -18,12 +18,12 @@ function record(scene, lineId, kind, raw, fields = {}) {
     offset = m.index + m[0].length;
   }
   const {text, spans} = richTextColors(marked + source.slice(offset));
-  return {id:scene.name + '#' + lineId, index:scene.records.length, lineId, kind, text,
-    ...(ruby.length && {ruby, readings}), ...(spans.length && {colors:spans}), ...fields};
+  return {text, ...(ruby.length && {ruby, readings}), ...(spans.length && {colors:spans})};
 }
 
 function add(scene, position, kind, raw, fields) {
-  const row = record(scene, position, kind, raw, fields);
+  const row = {id:scene.name + '#' + position, index:scene.records.length, lineId:position, kind,
+    ...rendered(raw), ...fields};
   scene.records.push(row);
   return row;
 }
@@ -32,7 +32,7 @@ function addGroup(scene, after, rows) {
   if (!rows.length) return;
   const id = scene.name + '@' + rows[0].lineId;
   for (const row of rows) row.choiceGroup = id;
-  scene.choices.push({id, after, options:rows.map(({text,target}) => ({text,target}))});
+  scene.choices.push({id, after, options:rows.map(({text,target,langs}) => ({text,target,...(langs&&{langs})}))});
 }
 
-module.exports = {add, addGroup};
+module.exports = {add, addGroup, rendered};

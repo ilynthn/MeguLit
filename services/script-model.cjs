@@ -5,20 +5,21 @@ const {Worker, isMainThread, parentPort, workerData} = require('node:worker_thre
 const {stat} = require('./original-engines/file-key.cjs');
 const {once} = require('node:events');
 
-function backend(exe) {
-  return require('../core/profiles/engines/utage.cjs').matches(exe) ? 'utage' : null;
+function backend(exe, engine) {
+  if (['kirikiri','artemis','yuris'].includes(engine)) return engine;
+  return ['utage','higurashi','naninovel'].find(id=>require('../core/profiles/engines/'+id+'.cjs').matches(exe)) || null;
 }
 
 function load({root, exe, id, previous, force}) {
   const dir = path.dirname(exe), reader = require('./original-engines/'+id+'.cjs');
-  const hash = crypto.createHash('sha256').update('semantic-v2/'+id+'/'+dir);
-  for (const file of reader.semanticSources(dir)) hash.update(JSON.stringify([path.relative(dir,file),stat(file)]));
+  const hash = crypto.createHash('sha256').update((reader.semanticVersion || 'semantic-v2')+'/'+id+'/'+dir);
+  for (const file of reader.semanticSources(dir, root)) hash.update(JSON.stringify([path.relative(dir,file),stat(file)]));
   const cache = path.join(root,'cache','script-model');
   const fingerprint = hash.digest('hex');
   if (!force && fingerprint === previous) return {fingerprint};
   const name = path.join(cache,fingerprint+'.json');
   if (!force && fs.existsSync(name)) return {fingerprint,model:JSON.parse(fs.readFileSync(name,'utf8'))};
-  const model = reader.semanticScenes(dir);
+  const model = reader.semanticScenes(dir, root);
   if (!model.some(scene=>scene.records.some(row=>row.kind==='dialogue'||row.kind==='narration'))) {
     if (force) fs.rmSync(name,{force:true});
     return {fingerprint,model:null};
@@ -31,7 +32,7 @@ function load({root, exe, id, previous, force}) {
 }
 
 function bind(hooks,root,exe,profile,force=false) {
-  const id = exe && profile?.source?.scriptSemantics ? backend(exe) : null;
+  const id = exe && profile?.source?.scriptSemantics ? backend(exe, profile.engine) : null;
   let binding = hooks.semanticBinding;
   if (!binding || binding.exe !== exe || binding.id !== id) {
     if (binding?.exe !== exe) hooks.semanticHeld = null;

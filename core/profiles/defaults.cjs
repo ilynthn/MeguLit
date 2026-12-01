@@ -16,6 +16,7 @@ module.exports={
   defaultRubyLineOffset:-.45,
  },
  source:{
+  ocrDialogue:true,
   scriptSemantics:false,
   // Carry authored keyword colours from a dialogue printer that supplies Unity rich text.
   inlineColors:false,
@@ -133,6 +134,9 @@ module.exports={
   ocrLoose:false,
  },
  hide:{
+  // A dedicated script reader can leave dialogue rendering to the existing Unity TMP setter.
+  textTarget:null,
+  legacyUnityDialogue:false,
   /* the game's text effect cannot be hidden line by line: start this game in read mode (the original stays, MeguLit shows
      the translation), like the per-exe memory of services/text-effects.cjs */
   textEffectsRead:false,
@@ -178,6 +182,9 @@ module.exports={
  },
  /* engine-draw (docs/engine-draw-protocol.md): the engine layer reads what it draws from inside the engine */
  draw:{
+  /* Known rows of picture text, matched by the art reader. */
+  artRows:[],
+  artPages:[],
   /* report each drawn run with its role (name / choice / button / menu / system); false = the kernel: names are not
      reported, link and choice text goes with the dialogue */
   roles:false,

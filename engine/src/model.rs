@@ -18,6 +18,10 @@ pub struct ColorSpan { pub start: usize, pub end: usize, pub color: String }
 #[derive(Debug, Clone, Deserialize, Serialize, PartialEq)]
 pub struct RubySpan { pub start: usize, pub end: usize, pub reading: String }
 
+/// Plain alternatives authored at the same position in a KAG message.
+#[derive(Debug, Clone, Deserialize, Serialize, PartialEq)]
+pub struct Branch { pub start: usize, pub end: usize, pub options: Vec<String> }
+
 /// One shown line. `id` is stable for a given release: `<script>#<index>`.
 #[derive(Debug, Clone, Default, Deserialize, Serialize, PartialEq)]
 #[serde(default)]
@@ -27,11 +31,16 @@ pub struct Line {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub kind: Option<Kind>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub branches: Vec<Branch>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
     pub colors: Vec<ColorSpan>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub readings: Vec<RubySpan>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub speaker: Option<String>,
+    /// Additional verbatim forms drawn by the script, e.g. a name joined to the body.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub aliases: Vec<String>,
     /// Original text as the game shows it, markup removed, "\n" where the game breaks the line.
     pub text: String,
     /// The game's own readings: [base, reading] pairs in reading order.

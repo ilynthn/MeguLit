@@ -30,7 +30,7 @@ public static partial class HookBridge {
  [UnmanagedFunctionPointer(CallingConvention.Cdecl)] delegate void DLuna_DetachProcess(uint pid); static DLuna_DetachProcess _Luna_DetachProcess; static void Luna_DetachProcess(uint pid){_Luna_DetachProcess(pid);} [UnmanagedFunctionPointer(CallingConvention.Cdecl)] delegate void DLuna_InsertHookCode(uint pid,[MarshalAs(UnmanagedType.LPWStr)]string code); static DLuna_InsertHookCode _Luna_InsertHookCode;
  [UnmanagedFunctionPointer(CallingConvention.Cdecl)] delegate void DLuna_UseEmbed(ThreadParam tp,[MarshalAs(UnmanagedType.I1)]bool use); static DLuna_UseEmbed _Luna_UseEmbed;
  /* #696 review: single owner deciding whether stream `key` should have native embed enabled right now. Caller holds Gate. */
- static bool WantEmbed(string key,out ThreadParam tp){tp=default(ThreadParam);Candidate c;if(String.IsNullOrEmpty(key)||!Candidates.TryGetValue(key,out c))return false;tp=c.tp;if(!Connected||!Enabled)return false;{bool body;lock(DrawBody){body=DrawBody.Contains(key);}if(body)return DrawSkipWant(true,DrawSkippable(c),HookTarget.ChineseText,ReplacementEnabled,ProbeWanted);}if(!HideStreamAllowed(c.embed&&!c.hideOnly,DialogueHideReady.Contains(key),HookTarget.ChineseText))return false;if(key==Selected)return Armed(c)&&(ReplacementEnabled||ProbeWanted&&c.gdiProbe)&&(!DotsOwn(c)||YurisGdiOwn(key));if(!ReplacementEnabled||Selected=="")return false;Candidate sel;if(!Candidates.TryGetValue(Selected,out sel))return false;if(JaTwins.Contains(key))return sel.embed&&!sel.hideOnly&&!AnswersLater(sel.code)&&c.embed&&c.role!=2&&c.role!=3;if(TwinEmbed.Contains(key))return !TranslateMode&&c.embed&&c.role!=2;return false;}
+ static bool WantEmbed(string key,out ThreadParam tp){tp=default(ThreadParam);Candidate c;if(String.IsNullOrEmpty(key)||!Candidates.TryGetValue(key,out c))return false;tp=c.tp;if(!Connected||!Enabled||SeparateTmpTarget)return false;{bool body;lock(DrawBody){body=DrawBody.Contains(key);}if(body)return DrawSkipWant(true,DrawSkippable(c),HookTarget.ChineseText,ReplacementEnabled,ProbeWanted);}if(!HideStreamAllowed(c.embed&&!c.hideOnly,DialogueHideReady.Contains(key),HookTarget.ChineseText))return false;if(key==Selected)return Armed(c)&&(ReplacementEnabled||ProbeWanted&&c.gdiProbe)&&(!DotsOwn(c)||YurisGdiOwn(key));if(!ReplacementEnabled||Selected=="")return false;Candidate sel;if(!Candidates.TryGetValue(Selected,out sel))return false;if(JaTwins.Contains(key))return sel.embed&&!sel.hideOnly&&!AnswersLater(sel.code)&&c.embed&&c.role!=2&&c.role!=3;if(TwinEmbed.Contains(key))return !TranslateMode&&c.embed&&c.role!=2;return false;}
  /* #696 review: ordered serial reconciler for native UseEmbed; never holds Gate across native calls (E560) */
  static readonly object EmbedSyncGate=new object();static readonly Queue<string> EmbedSyncQueue=new Queue<string>();static readonly HashSet<string> EmbedSyncPending=new HashSet<string>();static bool EmbedSyncRunning;static Action<Action> EmbedSyncDispatch;
  static void MarkEmbedDirty(string key){if(String.IsNullOrEmpty(key))return;lock(EmbedSyncGate){if(EmbedSyncPending.Add(key))EmbedSyncQueue.Enqueue(key);}if(key==Selected)DrawBodyKeys(k=>{if(k!=key)lock(EmbedSyncGate){if(EmbedSyncPending.Add(k))EmbedSyncQueue.Enqueue(k);}});} /* the selected stream's switch (probe, enable, deactivate, select) re-decides the dialogue contexts of the source no-draw too */
@@ -751,14 +751,17 @@ static volatile bool SkipHeld;static int BurstRun;const int BurstSkipLines=8;sta
  /* askedState: AnswerState() when the line was asked; an answer is remembered only if nothing changed since. line: the first answer set the selected line (LastEmbedText), covered: what it set LastEmbedCovered to */
  static void RememberAnswer(ThreadParam tp,string text,string reply,string askedState,bool line,bool covered){if(String.IsNullOrEmpty(reply))return;lock(Gate){if(tp.Key()!=Selected)return;string now=AnswerState();if(now==null||now!=askedState)return;if(MemoState!=now||MemoAnswers.Count>=4096){MemoAnswers.Clear();MemoState=now;}MemoAnswers[text]=new MemoAnswer{reply=reply,line=line,covered=covered};}}
  static bool AnswerFromMemo(ThreadParam tp,string text){lock(Gate){MemoAnswer m;if(tp.Key()!=Selected||MemoState!=AnswerState()||!MemoAnswers.TryGetValue(text,out m))return false;_Luna_EmbedCallback(tp,text,m.reply);if(m.line){LastEmbedAt=DateTime.UtcNow;LastEmbedText=text;LastEmbedCovered=m.covered;}return true;}}
- static string EmbedStateKey(){lock(Gate){Candidate c=null;if(Selected!="")Candidates.TryGetValue(Selected,out c);return Selected+"|"+Enabled+"|"+Connected+"|"+ReplacementEnabled+"|"+TranslateMode+"|"+MarksMode+"|"+MarksPaused+"|"+GlyphAll+"|"+SkipHeld+"|"+EngineDialogHidden+"|"+HookTarget.ChineseText+"|"+(c==null?"-":c.embed+"|"+c.hideOnly+"|"+c.glyphHide+"|"+c.gdiProbe);}}
+ static string EmbedStateKey(){lock(Gate){Candidate c=null;if(Selected!="")Candidates.TryGetValue(Selected,out c);return Selected+"|"+Enabled+"|"+Connected+"|"+SeparateTmpTarget+"|"+ReplacementEnabled+"|"+TranslateMode+"|"+MarksMode+"|"+MarksPaused+"|"+GlyphAll+"|"+SkipHeld+"|"+EngineDialogHidden+"|"+HookTarget.ChineseText+"|"+(c==null?"-":c.embed+"|"+c.hideOnly+"|"+c.glyphHide+"|"+c.gdiProbe);}}
  static void SyncEmbedGeneration(){if(!Connected)return;string key;try{key=EmbedStateKey();}catch{return;}lock(EmbedGenGate){if(key==EmbedState)return;try{if(EmbedView==null){EmbedMem=System.IO.MemoryMappedFiles.MemoryMappedFile.OpenExisting("EMBED_SHARED_MEM"+Pid);EmbedView=EmbedMem.CreateViewAccessor(16,8);}EmbedView.Write(0,++EmbedGen);EmbedState=key;}catch(Exception e){EmbedView=null;if(!EmbedGenNoted){EmbedGenNoted=true;Diagnostic("embed generation unavailable "+e.Message);}}}}
  /* 2026-11-20 how long the bridge takes to answer a line the game thread waits for (OnEmbed), reported every 30 s with the slowest line: the game-side histogram ("MeguLit embed waits") says the game waited, this one says whether the bridge was the slow part */
  static readonly long[] EmbedAnswerBuckets=new long[6];static long EmbedAnswerWorstTicks;static DateTime EmbedAnswerReported=DateTime.UtcNow;static readonly object EmbedAnswerGate=new object();
  internal static int EmbedAnswerBucket(double ms){return ms<1?0:ms<5?1:ms<20?2:ms<50?3:ms<100?4:5;}
  static void EmbedAnswerNote(long ticks){double ms=ticks*1000.0/System.Diagnostics.Stopwatch.Frequency;string line=null;lock(EmbedAnswerGate){EmbedAnswerBuckets[EmbedAnswerBucket(ms)]++;if(ticks>EmbedAnswerWorstTicks)EmbedAnswerWorstTicks=ticks;if((DateTime.UtcNow-EmbedAnswerReported).TotalSeconds>=30){EmbedAnswerReported=DateTime.UtcNow;line="embed answer ms <1:"+EmbedAnswerBuckets[0]+" <5:"+EmbedAnswerBuckets[1]+" <20:"+EmbedAnswerBuckets[2]+" <50:"+EmbedAnswerBuckets[3]+" <100:"+EmbedAnswerBuckets[4]+" >=100:"+EmbedAnswerBuckets[5]+" worst="+(EmbedAnswerWorstTicks*1000.0/System.Diagnostics.Stopwatch.Frequency).ToString("0.0");Array.Clear(EmbedAnswerBuckets,0,6);EmbedAnswerWorstTicks=0;}}if(line!=null)Diagnostic(line);}
  static void OnEmbed(string text,ThreadParam tp){long t0=System.Diagnostics.Stopwatch.GetTimestamp();try{OnEmbedAnswer(text,tp);}finally{EmbedAnswerNote(System.Diagnostics.Stopwatch.GetTimestamp()-t0);}}
- static void OnEmbedAnswer(string text,ThreadParam tp){SyncEmbedGeneration();if(AnswerFromMemo(tp,text))return;if(tp.Key()==Selected&&DialogueLike(text)){bool wasZh=HookTarget.ChineseText;HookTarget.ConfirmJapanese(text);if(HookTarget.ChineseText!=wasZh){lock(Gate)MarkAllEmbedDirty();ScheduleEmbedSync();}}
+ static void OnEmbedAnswer(string text,ThreadParam tp){SyncEmbedGeneration();
+  // An in-flight request from before a profile change must also preserve the original TMP string.
+  if(SeparateTmpTarget){Luna_EmbedCallback(tp,text,"");return;}
+  if(AnswerFromMemo(tp,text))return;if(tp.Key()==Selected&&DialogueLike(text)){bool wasZh=HookTarget.ChineseText;HookTarget.ConfirmJapanese(text);if(HookTarget.ChineseText!=wasZh){lock(Gate)MarkAllEmbedDirty();ScheduleEmbedSync();}}
   string askedState=AnswerState();
   if(GlyphAll&&Selected!=""&&tp.Key()==Selected&&GlyphAllOk(text)){GlyphLine(text);GlyphDrain(8);try{Luna_EmbedCallback(tp,text,text);}catch(Exception e){Diagnostic("glyph dots embed passthrough failed "+e.Message);return;}RememberAnswer(tp,text,text,askedState,false,false);lock(Gate){ReceivedText=true;ReplacementCallback=true;}RememberStream();/* the next launch pre-selects this stream before the first line, so caching engines never rasterise a real dialogue glyph */return;}
   lock(Gate){
@@ -808,7 +811,7 @@ static volatile bool SkipHeld;static int BurstRun;const int BurstSkipLines=8;sta
 
  // Unity games create one stream per String call site; the selected and embeddable ones go first and the list is
  // capped so one status line stays small.
- static void List(){var result=new List<object>();var items=new List<KeyValuePair<string,Candidate>>(Candidates);items.Sort((a,b)=>((b.Key==Selected?2:0)+(b.Value.embed?1:0)).CompareTo((a.Key==Selected?2:0)+(a.Value.embed?1:0)));if(items.Count>80)items.RemoveRange(80,items.Count-80);foreach(var item in items){var c=item.Value;if(c.role==2||c.role==3)continue;result.Add(new{id=item.Key,name=c.name,code=c.code,sample=c.sample,embeddable=c.embed,hideTrying=item.Key==Selected&&c.gdiProbe&&!c.hideOnly&&(ReplacementEnabled||ProbeWanted)&&!GlyphCached,hideOnly=c.hideOnly,selected=item.Key==Selected,drawSkipped=item.Key==Selected?Interlocked.Read(ref DrawSkipped):0});}Emit(new{type="hookThreads",hookThreads=result});}
+ static void List(){var result=new List<object>();var items=new List<KeyValuePair<string,Candidate>>(Candidates);items.Sort((a,b)=>((b.Key==Selected?2:0)+(b.Value.embed?1:0)).CompareTo((a.Key==Selected?2:0)+(a.Value.embed?1:0)));if(items.Count>80)items.RemoveRange(80,items.Count-80);foreach(var item in items){var c=item.Value;if(c.role==2||c.role==3)continue;result.Add(new{id=item.Key,name=c.name,code=c.code,sample=c.sample,embeddable=c.embed,textTarget=SeparateTmpTarget&&TmpTextTarget(c),hideTrying=item.Key==Selected&&c.gdiProbe&&!c.hideOnly&&(ReplacementEnabled||ProbeWanted)&&!GlyphCached,hideOnly=c.hideOnly,selected=item.Key==Selected,drawSkipped=item.Key==Selected?Interlocked.Read(ref DrawSkipped):0});}Emit(new{type="hookThreads",hookThreads=result});}
  /* E578 hide probe (live beta38, ダストマニア: the reader stays in read mode for a stream that cannot write back, so replacement was never
    enabled and neither the GDI hide nor the glyph hide ever ran): while the reader still wants the game text hidden it sends probe on;
    the selected stream the GDI hide probes (GdiProbeable) is then switched on in the game without replacement. A reported hidden draw
@@ -1093,9 +1096,51 @@ static bool GdiProbeable(Candidate c){return c!=null&&!c.embed&&!ConversionHook(
   }
  }
  static readonly HookSourceFrames SourceFrames=new HookSourceFrames();
+ static bool HigurashiSceneInfo(string info){
+  const string prefix="MeguLit07th scene [";
+  if(info==null||!info.StartsWith(prefix,StringComparison.Ordinal)||!info.EndsWith("]",StringComparison.Ordinal))return false;
+  string image=info.Substring(prefix.Length,info.Length-prefix.Length-1);
+  Emit(new{type="hookArtScene",image});
+  Diagnostic("script art scene "+(image.Length==0?"cleared":image));
+  return true;
+ }
+ static bool TmpTextTarget(Candidate c){return c.embed&&UnitySetter(c.code)&&c.code.Contains(":TMPro:");}
+ static bool SeparateTmpTarget;
+ static uint ScriptGeneration;
+ static bool ScriptBox(string frame,uint generation){
+  if(!frame.StartsWith("box ",StringComparison.Ordinal))return false;
+  var fields=frame.Substring(4).Split(' ');
+  int[] v=new int[7];
+  if(fields.Length==7){
+   for(int i=0;i<v.Length;i++)if(!Int32.TryParse(fields[i],out v[i]))return true;
+   if(v[2]>v[0]&&v[3]>v[1]&&v[4]>0&&v[5]>0&&v[6]>0)
+    Emit(new{type="hookTextPos",engine="unity_tmp_adv_v1",line=generation,x0=v[0],y0=v[1],x1=v[2],y1=v[3],size=v[4],sw=v[5],sh=v[6],at=DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()});
+  }
+  return true;
+ }
+ static void HigurashiOutput(ThreadParam tp,string text,long probe){
+  if(tp.processId!=Pid)return;
+  string key=tp.Key();
+  if(!SeparateTmpTarget){
+   lock(Gate){if(ManualPick&&Selected!=key)return;}
+   if(Selected!=key)Select(key,false);
+  }
+  lock(Gate){
+   if(!SeparateTmpTarget&&Selected!=key)return;
+   foreach(string frame in SourceFrames.Feed(key,text)){
+    if(ScriptBox(frame,ScriptGeneration))continue;
+    string[] fields=frame.Split(new[]{'\t'},5);uint generation,mode,language;
+    if(fields.Length!=5||!UInt32.TryParse(fields[0],out generation)||!UInt32.TryParse(fields[1],out mode)||mode>4||!UInt32.TryParse(fields[2],out language)||language>1||fields[3].Length>200||fields[4].Length>4000)continue;
+    if(!String.IsNullOrWhiteSpace(fields[4])){ReceivedText=true;LastSourceAt=DateTime.UtcNow;}
+    ScriptGeneration=generation;
+    Emit(new{type="hookSource",sourceName="MeguLitHigurashi",text=fields[4],higurashiGeneration=generation,higurashiMode=mode,higurashiLanguage=language,higurashiSpeaker=fields[3],streamProbe=probe});
+   }
+  }
+ }
  static readonly NaninovelDropLog NaninovelDrops = new NaninovelDropLog();
  static void OnOutput(string code, string name, ThreadParam tp, string text) {
   long probe = Interlocked.Read(ref StreamProbe);
+  if (name == "MeguLitHigurashi") { HigurashiOutput(tp, text, probe); return; }
   if (SadisticPageRedraw(name, tp)) return;
   // An opted-in UI body stays outside stream selection and the write-back pipeline.
   if (NaninovelUiCode(code)) {
@@ -1760,7 +1805,7 @@ static bool GdiProbeable(Candidate c){return c!=null&&!c.embed&&!ConversionHook(
     Krkr2wcs only because its session file remembered it) source.keepStream names streams (RegExp on the stream name) that, once
     selected, are never left for a stream with more dialogue lines. Empty (the kernel default) = the selected stream may be left */
  static volatile System.Text.RegularExpressions.Regex[] ProfileKeepStream=new System.Text.RegularExpressions.Regex[0];
- static bool KeepStream(string name){foreach(var r in ProfileKeepStream)if(r.IsMatch(name??""))return true;return false;}
+ static bool KeepStream(string name){if(name=="MeguLitHigurashi")return true;foreach(var r in ProfileKeepStream)if(r.IsMatch(name??""))return true;return false;}
  /* the NeXAS codes of core/profiles/engines/nexas.cjs on the アイキス3 sexy line; no list = the line unchanged */
 static bool StripCodesSelfTest(){var saved=ProfileStripCodes;try{ProfileStripCodes=AutoSelectSkipFrom(Json.Deserialize<object>("[\"@[rR]([^@]*)@[^@]*@\",\"@・@\",\"@[vh][\\\\w-]+\",\"@t\\\\d+\",\"@[nkdgb]\"]"));
  string raw="「蓮君もついに３年生。色々なことがありました。@t0650ありましたね……？」@k@r漢字@かんじ@@vAYA_0001";
@@ -1799,7 +1844,13 @@ static void SyncNameSpan(){if(Pid==0)return;try{if(NameSpanMap==null){/* also wi
  using(var v=NameSpanMap.CreateViewAccessor(0,12)){v.Write(8,ProfileNameBrackets==""?'\0':ProfileNameBrackets[0]);v.Write(10,ProfileNameBrackets==""?'\0':ProfileNameBrackets[1]);v.Write(4,1u);v.Write(0,0x424E474Du);}}catch(Exception e){Diagnostic("name span map "+e.Message);}}
  static bool GpuDrawProbe=true;
  static void ApplyProfile(Dictionary<string,object> d){object av;
-  GpuDrawProbe=!(d!=null&&d.TryGetValue("gpuDrawProbe",out av)&&false.Equals(av));ProfileStripCodes=d!=null&&d.TryGetValue("stripCodes",out av)?AutoSelectSkipFrom(av):new System.Text.RegularExpressions.Regex[0];{bool was=ProfileGlyphAfterLine;ProfileGlyphAfterLine=d!=null&&d.TryGetValue("glyphAfterLine",out av)&&av is bool&&(bool)av;if(was!=ProfileGlyphAfterLine){GlyphSend(ProfileGlyphAfterLine?"AFTERLINE on":"AFTERLINE off");Diagnostic("profile glyphAfterLine "+ProfileGlyphAfterLine);}}{bool was=ProfileFirstGlyphSiblings;ProfileFirstGlyphSiblings=d!=null&&d.TryGetValue("firstGlyphSiblings",out av)&&av is bool&&(bool)av;if(was!=ProfileFirstGlyphSiblings)Diagnostic("profile firstGlyphSiblings "+ProfileFirstGlyphSiblings);}SadisticTrialLayout=d!=null&&d.TryGetValue("sadisticTrialLayout",out av)&&av is bool&&(bool)av;ProfileArtemisQuoteSpans=d!=null&&d.TryGetValue("artemisQuoteSpans",out av)&&av is bool&&(bool)av;ProfileAutoSelectSkip=d!=null&&d.TryGetValue("autoSelectSkip",out av)?AutoSelectSkipFrom(av):new System.Text.RegularExpressions.Regex[0];ProfileKeepStream=d!=null&&d.TryGetValue("keepStream",out av)?AutoSelectSkipFrom(av):new System.Text.RegularExpressions.Regex[0];ProfileGlyphPieces=d!=null&&d.TryGetValue("embedGlyphPieces",out av)?AutoSelectSkipFrom(av):new System.Text.RegularExpressions.Regex[0];if(ProfileGlyphPieces.Length>0)Diagnostic("profile embedGlyphPieces "+ProfileGlyphPieces.Length);if(ProfileAutoSelectSkip.Length>0)Diagnostic("profile autoSelectSkip "+ProfileAutoSelectSkip.Length);object t;var e=d!=null&&d.TryGetValue("engineTrial",out t)?t as Dictionary<string,object>:null;int trial=-1,un=2,ms=EngineBatchMs;bool aside=true;
+  GpuDrawProbe=!(d!=null&&d.TryGetValue("gpuDrawProbe",out av)&&false.Equals(av));
+  bool rendererOnly=d!=null&&d.TryGetValue("textTarget",out av)&&Convert.ToString(av)=="unityTmp";
+  if(rendererOnly!=SeparateTmpTarget){
+   lock(Gate){SeparateTmpTarget=rendererOnly;MarkAllEmbedDirty();}
+   SyncEmbedGeneration();ScheduleEmbedSync();
+  }
+  ProfileStripCodes=d!=null&&d.TryGetValue("stripCodes",out av)?AutoSelectSkipFrom(av):new System.Text.RegularExpressions.Regex[0];{bool was=ProfileGlyphAfterLine;ProfileGlyphAfterLine=d!=null&&d.TryGetValue("glyphAfterLine",out av)&&av is bool&&(bool)av;if(was!=ProfileGlyphAfterLine){GlyphSend(ProfileGlyphAfterLine?"AFTERLINE on":"AFTERLINE off");Diagnostic("profile glyphAfterLine "+ProfileGlyphAfterLine);}}{bool was=ProfileFirstGlyphSiblings;ProfileFirstGlyphSiblings=d!=null&&d.TryGetValue("firstGlyphSiblings",out av)&&av is bool&&(bool)av;if(was!=ProfileFirstGlyphSiblings)Diagnostic("profile firstGlyphSiblings "+ProfileFirstGlyphSiblings);}SadisticTrialLayout=d!=null&&d.TryGetValue("sadisticTrialLayout",out av)&&av is bool&&(bool)av;ProfileArtemisQuoteSpans=d!=null&&d.TryGetValue("artemisQuoteSpans",out av)&&av is bool&&(bool)av;ProfileAutoSelectSkip=d!=null&&d.TryGetValue("autoSelectSkip",out av)?AutoSelectSkipFrom(av):new System.Text.RegularExpressions.Regex[0];ProfileKeepStream=d!=null&&d.TryGetValue("keepStream",out av)?AutoSelectSkipFrom(av):new System.Text.RegularExpressions.Regex[0];ProfileGlyphPieces=d!=null&&d.TryGetValue("embedGlyphPieces",out av)?AutoSelectSkipFrom(av):new System.Text.RegularExpressions.Regex[0];if(ProfileGlyphPieces.Length>0)Diagnostic("profile embedGlyphPieces "+ProfileGlyphPieces.Length);if(ProfileAutoSelectSkip.Length>0)Diagnostic("profile autoSelectSkip "+ProfileAutoSelectSkip.Length);object t;var e=d!=null&&d.TryGetValue("engineTrial",out t)?t as Dictionary<string,object>:null;int trial=-1,un=2,ms=EngineBatchMs;bool aside=true;
   if(e!=null){object v;if(e.TryGetValue("enabled",out v)&&v is bool)trial=(bool)v?1:0;if(e.TryGetValue("unconfirmedLines",out v)&&v is int&&(int)v>=1&&(int)v<=10)un=(int)v;
    if(e.TryGetValue("clickMs",out v)&&v is int&&(int)v>=100&&(int)v<=10000)ms=(int)v;if(e.TryGetValue("skipAside",out v)&&v is bool)aside=(bool)v;}
   var sites=new HashSet<string>();
@@ -2125,7 +2176,7 @@ static void AfterLineText(string s){if(!s.StartsWith("afterline text ",StringCom
    IntPtr process=OpenProcess(0x1000,false,Pid);if(process==IntPtr.Zero)throw new Win32Exception(Marshal.GetLastWin32Error(),"无法读取绑定游戏的位数");bool wow;try{if(!IsWow64Process(process,out wow))throw new Win32Exception(Marshal.GetLastWin32Error(),"无法识别游戏位数");}finally{CloseHandle(process);}string bit=Environment.Is64BitOperatingSystem&&!wow?"64":"32";
    string hook=File.Exists(Path.Combine(root,"MeguLitHook"+bit+".dll"))?Path.Combine(root,"MeguLitHook"+bit+".dll"):Path.Combine(root,"LunaHook"+bit+".dll"),loader=Path.Combine(folder,"HookInjector"+bit+".exe");if(!File.Exists(hook)||!File.Exists(loader))throw new Exception("缺少当前游戏所需的 LunaHook"+bit+".dll 或注入组件");
    FlushDiagnostics();try{string diagnostic=Under("logs","hook-diagnostics.log");if(File.Exists(diagnostic)){string archived=Under("logs","hook-diagnostics-"+DateTime.UtcNow.ToString("yyyyMMdd-HHmmss-fff")+".log");File.Move(diagnostic,archived);}}catch{}Diagnostic("runtime "+root);
-   ProcessEvent connected=OnConnect,disconnected=OnDisconnect;CreateEvent create=OnCreate;DestroyEvent destroy=OnDestroy;OutputEvent output=OnOutput;InfoEvent info=(t,s)=>{if(NaninovelDrops.AcceptNative(s))return;Diagnostic("info "+t+" "+s);if(t==4&&(s??"").IndexOf("unity",StringComparison.OrdinalIgnoreCase)>=0)UseUnityFont();var match=System.Text.RegularExpressions.Regex.Match(s??"",@"(?:Euphoria474_DRAW skip|ToMeSG_EMBED cleared) #(\d+)");if(match.Success)Emit(new{type="hookRender",count=Int64.Parse(match.Groups[1].Value),at=DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()});
+   ProcessEvent connected=OnConnect,disconnected=OnDisconnect;CreateEvent create=OnCreate;DestroyEvent destroy=OnDestroy;OutputEvent output=OnOutput;InfoEvent info=(t,s)=>{if(HigurashiSceneInfo(s)||NaninovelDrops.AcceptNative(s))return;Diagnostic("info "+t+" "+s);if(t==4&&(s??"").IndexOf("unity",StringComparison.OrdinalIgnoreCase)>=0)UseUnityFont();var match=System.Text.RegularExpressions.Regex.Match(s??"",@"(?:Euphoria474_DRAW skip|ToMeSG_EMBED cleared) #(\d+)");if(match.Success)Emit(new{type="hookRender",count=Int64.Parse(match.Groups[1].Value),at=DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()});
     // Where the game draws the current line, in the engine's own units (ToMeTextPos.h); MeguLit maps it to the screen.
     var engineInfo=EngineInfo(s);if(engineInfo!=null)Emit(engineInfo);if((s??"").StartsWith("MeguLit_GDIHIDE hit",StringComparison.Ordinal))GdiHideHit(s.Substring(20));if((s??"").StartsWith("MeguLit_MARKS hit",StringComparison.Ordinal))MarksHit(s.Substring(18));if((s??"").StartsWith("MeguLit_DRAWSKIP ready",StringComparison.Ordinal))DrawSkipReady(s);if((s??"").StartsWith("MeguLit_DRAWSKIP hit",StringComparison.Ordinal))DrawSkipHit(s);};InsertEvent insert=OnInsert;EmbedEvent embed=OnEmbed;QueryEvent query=s=>IntPtr.Zero;GameEvent game=(i,t,v)=>{};Keep.AddRange(new Delegate[]{connected,disconnected,create,destroy,output,info,insert,embed,query,game});
    if(GenericHookStart())WaitStartupSettled(Pid);
