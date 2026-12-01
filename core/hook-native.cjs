@@ -835,13 +835,21 @@ class HookNative{
     const spans=this.originalText?.colorSpansFor?.(clean);
     if(spans?.length)m.colorSource={text:clean,spans};
    }
+   /* 2026-12-01 制服カノジョ3（制服女友3）: Utage sets the message box, then the name box, and the batch brought both:
+      「衣装おっけー！　ウエストぴったりでよかった～」+ゆい became the line 「…よかった～」ゆい. A line the script holds only as a
+      speaker name is that name (source.scriptNameLines, the Utage engine layer) */
+   let box=clean;
+   if(this.profile?.source?.scriptNameLines===true&&this.scriptSync&&box.includes('\n')){
+    const lines=box.split('\n'),names=lines.filter(l=>l.trim()&&this.scriptSync.nameOnly(l));
+    if(names.length&&names.length<lines.filter(l=>l.trim()).length){this.speaker={text:names.at(-1).trim(),at:this.now()};box=lines.filter(l=>!names.includes(l)).join('\n');}
+   }
    if(!this.skipKey){
     this.unityBox??=new unity.UnityBox(()=>this.now(),(line,p)=>this.source({...p.m,text:line,unityBoxed:true},p.name));
     /* 2026-12-01 制服カノジョ3（制服女友3）: 「メイクもばっちり！\n　とびきりの…」 and 「彼女たちは…発信する、\n『制服カノジョプロジェクト』の…」 are one script line each,
-       but the second row starts with 　 or 『 and the box kept only it. A box the bound script holds whole is that line (source.scriptWholeBox,
-       the Utage engine layer) */
-    const whole=this.profile?.source?.scriptWholeBox===true&&!!this.scriptSync&&clean.includes('\n')&&require('./script-line-sync.cjs').isBody(this.scriptSync.find(clean)?.row);
-    this.unityBox.feed(code,clean,{m,name},whole);return;
+       but the second row starts with 　 or 『 and the box kept only it. A box the bound script holds whole (the name box taken off above)
+       is that line (source.scriptWholeBox, the Utage engine layer) */
+    const whole=this.profile?.source?.scriptWholeBox===true&&!!this.scriptSync&&box.includes('\n')&&require('./script-line-sync.cjs').isBody(this.scriptSync.find(box)?.row);
+    this.unityBox.feed(code,box,{m,name},whole);return;
    }
   }
   /* 2026-11-14 (ダストマニア・グロテスク, Chinese patch): Shift-JIS read as GBK (or any Japanese read with the wrong code page:
@@ -1694,7 +1702,7 @@ class HookNative{
  /* engine-draw: the profile's draw.* switches go to the engine paths that read them (web / RPG Maker now, KiriKiri with its next line) */
  drawSync(){if(this.disposed||this.stopPending||this.stopError)return;this.profile=require('./owner-tests.cjs').apply(this.profile,this.ownerTestGrant,{exe:this.profileInput?.exe,engine:this.profile?.engine});const ED=require('./engine-draw.cjs'),drawProfile=this.engineDrawProfile(),cfg=ED.settings(drawProfile);try{this.textPath?.drawConfig?.({...cfg,embed:!this.textPath.legacyDialogue&&cfg.embed,kemcoSprites:Profiles.get(this.profile,'draw.kemcoSprites',false)===true});}catch{}
   /* a game whose diff turns draw.* on gets its control file at once (YU-RIS arms its glyph loop hook from it before any line) */
-  try{const pid=this.gamePid();if(pid&&(cfg.roles||cfg.embed||cfg.clear||cfg.spikechunsoftInput===true||cfg.advhdInput===true||cfg.cmvsInput===true||cfg.fvpInput===true||cfg.minoriInput===true||(cfg.choiceFrames||[]).length))this.ensureEngineDraw(pid);else this.engineDraw?.setProfile(drawProfile);}catch{}}
+  try{const pid=this.gamePid();if(pid&&(cfg.roles||cfg.embed||cfg.clear||cfg.spikechunsoftInput===true||cfg.advhdInput===true||cfg.cmvsInput===true||cfg.fvpInput===true||cfg.minoriInput===true||cfg.unityUiHide===true||(cfg.choiceFrames||[]).length))this.ensureEngineDraw(pid);else this.engineDraw?.setProfile(drawProfile);}catch{}}
  send(v){if(v?.type==='enable'&&this.textPath?.formActive)v={type:'disable',reason:'interface-form'};if(v&&(v.type==='enable'||v.type==='disable'))try{this.textPath?.hide(v.type==='enable');}catch{}if(this.process?.stdin.writable)this.process.stdin.write(JSON.stringify(v)+'\n');}
  /* engine-draw: one replacement table per game process, handed to the engine's transport (KiriKiri: control file) */
  /* the control file of this game process (every engine DLL that reads draw.* reads it: KiriKiri, Ren'Py, YU-RIS) */

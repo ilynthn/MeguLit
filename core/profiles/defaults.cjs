@@ -22,6 +22,8 @@ module.exports={
   inlineColors:false,
   speakerColors:false,
   formLabels:false,
+  /* A Unity text box line the bound script holds only as a speaker name is the name box sent in the same batch, not text. */
+  scriptNameLines:false,
   /* A Unity text box whose whole text is one line of the bound script is that line: its indented or bracketed second row is not a new paragraph. */
   scriptWholeBox:false,
   /* Artemis64x: retain a quoted message split across one callback batch; only a measured version opts in. */
@@ -199,6 +201,11 @@ module.exports={
   minoriInput:false,
   spikechunsoftInput:false,
   kemcoSprites:false,
+  /* 2026-12-01 (星空鉄道とシロの旅, Unity IL2CPP 32-bit): the uGUI dialogue stream the bridge switches on is hidden at its
+     CanvasRenderer (alpha 0, or culled where the build stripped the alpha calls; with the name plate of its message window)
+     instead of having its text written back, and gets its own value back when switched off (native/megulithook/Il2cppUiHide.h, control file '#cfg ... unityUiHide=1'); false = the kernel:
+     the write-back as before */
+  unityUiHide:false,
   /* the game draws MeguLit's replacement of a dialogue line itself (Japanese + ruby [+ Chinese]); false = hide + overlay */
   embed:false,
   /* with embed on, the Chinese is drawn by the game too (false = ruby only, the reader draws the Chinese) */

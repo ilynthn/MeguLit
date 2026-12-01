@@ -15,6 +15,7 @@ const ROWS=[
  {id:'0001_intro#15',index:16,kind:'dialogue',text:MIO,speaker:'実桜',color:'#003c3c'},
  {id:'0001_intro#33',index:36,kind:'narration',text:ONE,color:'#303030'},
  {id:'0001_intro#39',index:42,kind:'narration',text:NARR,color:'#303030'},
+ {id:'0001_intro#42.name',index:45,kind:'speaker-name',text:'古賀'},
  {id:'0001_intro#42',index:46,kind:'dialogue',text:KOGA,speaker:'古賀',color:'#f05000'},
 ];
 const profile=()=>P.profileFor({exe:'D:/games/seifuku3/SEIFUKU3.exe',exeSha256:SHA,engine:'unity',title:'制服カノジョ3'});
@@ -24,6 +25,10 @@ const shown=texts=>replay(texts.map((text,i)=>({t:1000+i*4000,m:{type:'hookSourc
 test('制服カノジョ3: a two-row line reaches the reader whole, both rows',()=>{
  assert.deepEqual(shown([MIO,ONE,NARR,KOGA]),[MIO,ONE,NARR,KOGA]);
  assert.equal(profile().source.scriptWholeBox,true,'the Utage engine layer');});
+
+test('制服カノジョ3: with the name box in the same batch, the name goes and both rows stay',()=>{
+ assert.deepEqual(shown([KOGA+'
+古賀']),[KOGA]);});
 
 test('other engines keep the kernel default (a new paragraph at an indented row)',()=>{
  assert.equal(P.profileFor({}).source.scriptWholeBox,false);

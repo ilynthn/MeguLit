@@ -12,7 +12,7 @@ function backend(exe, engine) {
 
 function load({root, exe, id, previous, force}) {
   const dir = path.dirname(exe), reader = require('./original-engines/'+id+'.cjs');
-  const hash = crypto.createHash('sha256').update((reader.semanticVersion || 'semantic-v2')+'/'+id+'/'+dir);
+  const hash = crypto.createHash('sha256').update((reader.semanticVersion || 'semantic-v3')+'/'+id+'/'+dir);
   for (const file of reader.semanticSources(dir, root)) hash.update(JSON.stringify([path.relative(dir,file),stat(file)]));
   const cache = path.join(root,'cache','script-model');
   const fingerprint = hash.digest('hex');

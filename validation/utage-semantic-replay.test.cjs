@@ -203,3 +203,45 @@ test('宴钩子按剧本显示姓名和颜色，星座下拉项不作为正文',
   assert.deepEqual(h.state.hookChoices.items.map(i=>[i.text,i.y0]),[['ゆい',20],['実桜',80]]);
   clearTimeout(h.choiceTimer);
 });
+
+test('IL2CPP 宴按中文正文及选项同步日文，保留旁白的长音线', async t => {
+  const {dir, exe, hooks, book, bind} = fixture(t);
+  const data = path.join(dir, 'Demo_Data');
+  fs.unlinkSync(path.join(data, 'Managed', 'Utage.dll'));
+  const meta = path.join(data, 'il2cpp_data', 'Metadata', 'global-metadata.dat');
+  fs.mkdirSync(path.dirname(meta), {recursive:true});
+  const names = Buffer.from('\0Utage\0AdvScenarioData\0AdvEngine\0');
+  const header = Buffer.alloc(32);
+  header.writeUInt32LE(0xfab11baf); header.writeUInt32LE(27, 4);
+  header.writeUInt32LE(32, 24); header.writeUInt32LE(names.length, 28);
+  fs.writeFileSync(meta, Buffer.concat([header, Buffer.alloc(names.length), names]));
+  assert.equal(scriptModel.backend(exe), null, 'symbols outside the identifier table do not select Utage');
+  fs.writeFileSync(meta, Buffer.concat([header, names]));
+  book([['', 'ノワール', '……楽しい旅をします。', '……我将踏上一段愉快的旅程。'],
+    ['', '', '<dash=2>カタン、コトン。', '哐当哐当。'],
+    ['Selection','*a','そのまま渡す','直接递给她'], ['Selection','*b','振ってから渡す','摇晃后递给她'],
+    ['//note','','注釈','']]);
+  const profile = profiles.profileFor({engine:'unity', exe});
+  assert.equal(profile.source.scriptSemantics, true);
+  await bind(profile);
+  const line = hooks.scriptSync.observe('……我将踏上一段愉快的旅程。');
+  assert.deepEqual([line.kind, line.speaker, line.text], ['dialogue','ノワール','……楽しい旅をします。']);
+  assert.equal(hooks.scriptSync.observe('哐当哐当。').text, '――カタン、コトン。');
+  assert.equal(hooks.semanticTranslation('注釈', false, true), false);
+  assert.deepEqual(hooks.scriptSync.choiceGroup(['直接递给她','摇晃后递给她']).options.map(o=>[o.text,o.target]),
+    [['そのまま渡す','*a'],['振ってから渡す','*b']]);
+});
+
+test('星空列车在只知道发布版指纹时继承宴的正文语义和角色通道', () => {
+  const profile = profiles.profileFor({
+    engine:'unity', exe:'星空列车与白的旅行.exe',
+    exeSha256:'515f47e498f7094c1345612b7d0d8e152a1b6d6e5cef59ba8589a8a2cdc3c1c9'
+  });
+  assert.equal(profile.match, 'exe');
+  assert.equal(profile.source.scriptSemantics, true);
+  const utage = require('../core/profiles/engines/utage.cjs');
+  const inheritedRoles = utage.settings.draw?.roles ?? require('../core/profiles/defaults.cjs').draw.roles;
+  assert.equal(profile.draw.roles, inheritedRoles);
+  assert.equal(profile.application.layers.some(layer => layer.layer.startsWith('seed') && layer.keys.includes('draw.roles')), false);
+  assert.equal(profiles.profileFor({engine:'unity', exe:'Neutral.exe'}).source.scriptSemantics, false);
+});
