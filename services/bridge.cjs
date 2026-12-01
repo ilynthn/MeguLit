@@ -354,9 +354,7 @@ async function launch(db,id,runtime=null,windowsLaunch=false,{retried=false,redi
   if(featureWatch){const watch=featureWatch;featureWatch=null;setTimeout(()=>watch.stop(),30000).unref?.();}
   db.prepare('UPDATE games SET last_launched_at=? WHERE id=?').run(Math.floor(Date.now()/1000),id);
   runtime?.prepareGame(gameProcessExe);runtime?.bindLaunched?.(state?.pid);return {action:'launched',connected:false};
-  }catch(error){
-   if(unityChild?.exit&&unityChild.exit.code!==0&&!textPath.session.pluginResponded&&error.message==='GAME_PROCESS_EXITED')textPath.session.onStartupFailure?.();
-   if(componentGame)require('./adapt-components.cjs').end(componentGame);if(ownerPending){await ownerPending.stop();runtime?.forgetTextPath?.(ownerPending);}if(ownerSteam){await ownerSteam.session.stop();runtime?.forgetTextPath?.(ownerSteam.session);}if(textPath?.path==='rgss')textPath.session.stop();if(launcherRun)try{await require('./launcher-cleanup.cjs').endHidden({...launcherRun,gameExe:game.executable,list:exe=>require('./game-process.cjs').gameProcesses(root,exe),trace});}catch{}try{runtime?.reader?.gal?.send({type:'enterGame',cancel:true});}catch{}
+  }catch(error){if(unityChild?.exit&&unityChild.exit.code!==0&&!textPath.session.pluginResponded&&error.message==='GAME_PROCESS_EXITED')textPath.session.onStartupFailure?.();if(componentGame)require('./adapt-components.cjs').end(componentGame);if(ownerPending){await ownerPending.stop();runtime?.forgetTextPath?.(ownerPending);}if(ownerSteam){await ownerSteam.session.stop();runtime?.forgetTextPath?.(ownerSteam.session);}if(textPath?.path==='rgss')textPath.session.stop();if(launcherRun)try{await require('./launcher-cleanup.cjs').endHidden({...launcherRun,gameExe:game.executable,list:exe=>require('./game-process.cjs').gameProcesses(root,exe),trace});}catch{}try{runtime?.reader?.gal?.send({type:'enterGame',cancel:true});}catch{}
    /* a game that quit after asking Windows for a feature: DirectPlay is placed now, so try once more; anything else is
       offered as an install (no restart) */
    if(featureWatch){featureWatch.stop();const asked=featureWatch.found;featureWatch=null;
