@@ -109,14 +109,17 @@ async function receiptPage(t){
  };
 }
 
-test('receipt shows speaker colors enabled and disabled in all three languages',async t=>{
+for(const [key,labels] of [
+ ['source.speakerColors',[
+  ['zh','角色颜色：开启','角色颜色：关闭'],['en','Speaker colors = On','Speaker colors = Off'],['ja','話者の色 = オン','話者の色 = オフ'],
+ ]],
+ ['source.formLabels',[
+  ['zh','读取表单中的可见标签：开启','读取表单中的可见标签：关闭'],['en','Read visible form labels = On','Read visible form labels = Off'],
+  ['ja','フォームの表示ラベルを読み取る = オン','フォームの表示ラベルを読み取る = オフ'],
+ ]],
+])test('receipt localizes '+key+' enabled and disabled in all three languages',async t=>{
  const show=await receiptPage(t);if(!show)return;
- const key='source.speakerColors';
- for(const [locale,on,off] of [
-  ['zh','角色颜色：开启','角色颜色：关闭'],
-  ['en','Speaker colors = On','Speaker colors = Off'],
-  ['ja','話者の色 = オン','話者の色 = オフ'],
- ]){
+ for(const [locale,on,off] of labels){
   for(const [enabled,expected] of [[true,on],[false,off]]){
    const card=await show(locale,{state:'applied',application:{layers:[{layer:'seed-game',revision:1,keys:[key]}],personal:[],values:{[key]:enabled}}});
    assert.equal((await card.locator('p').first().innerText()).split(' · ').at(-1),expected);

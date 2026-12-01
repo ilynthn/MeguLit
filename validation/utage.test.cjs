@@ -256,7 +256,7 @@ test('Utage dialogue replay paints each Japanese line with its speaker RGB and c
  const dir=tmp('utage-colors-');t.after(()=>fs.rmSync(dir,{recursive:true,force:true}));
  const lines=['「今日は晴れですね」','「もうすぐ夜になるよ」','先に進む'];
  const rows=[['Command','Arg1','Text'],['','YUI',lines[0]],['','MIO',lines[1]],['Selection','*next',lines[2]],['','YUI','「おはよう」'],['','MIO','「おはよう」']];
- const palette=[['Name','R','G','B'],['Type','Int','Int','Int'],['YUI','222','73','89'],['MIO','0','60','60']];
+ const palette=[['name','r','g','b'],['Type','Int','Int','Int'],['YUI','222','73','89'],['MIO','0','60','60']];
  put(dir,{'Game.exe':'fixture','UnityPlayer.dll':'fixture','Game_Data/sharedassets0.assets':serializedFile([
   monoBook('scene.book',[['scene:Start',rows]]),
   monoChapter('scene.chapter',[['settings:Character',[['CharacterName','NameText'],['YUI','ゆい'],['MIO','実桜']]],

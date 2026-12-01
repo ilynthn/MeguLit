@@ -53,6 +53,8 @@ public partial class MeguLitUnityText {
   }
   var snapshot = visible ? packet.ToString() : "off";
   if (snapshot != lastFormPacket) {
+   if (visible && (lastFormPacket == null || lastFormPacket == "off") && roleSig.Count > 0)
+    RoleScan(new System.Collections.Generic.List<Component>());
    Send("ToMe_UNITY form\t"+snapshot);
    Send("ToMe_UNITY status form "+request[0]+(visible ? diagnostic.ToString() : " closed"));
    lastFormPacket = snapshot;

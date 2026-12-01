@@ -255,22 +255,6 @@ function speakerResolver(chapters){
  };
 }
 
-// Utage struct parameters. Match the speaker key in Arg1 before localizing its display name.
-function speakerPalette(chapters){
- const colors=new Map();
- for(const sheet of chapters.flat()){
-  if(sheet.name.split(':').pop()!=='CharaSetting{}')continue;
-  const [header,...rows]=sheet.rows;
-  const name=header.indexOf('Name'),rgb=['R','G','B'].map(key=>header.indexOf(key));
-  for(const row of rows){
-   const channels=rgb.map(i=>row[i]);
-   if(row[name]&&channels.every(c=>/^\d{1,3}$/.test(c)&&Number(c)<=255))
-    colors.set(row[name],'#'+channels.map(c=>Number(c).toString(16).padStart(2,'0')).join(''));
-  }
- }
- return colors;
-}
-
 const memo=new Map();
 function loadDir(dir){
  const src=ua._internal.sources(dir);
@@ -301,7 +285,7 @@ function loadDir(dir){
   }
  }
 
- const resolveSpeaker=speakerResolver(chapters),palette=speakerPalette(chapters);
+ const resolveSpeaker=speakerResolver(chapters);
  const semantic=require('./utage-rows.cjs'),colors=semantic.characterColors(chapters);
  const sceneMap=new Map(),foreignRows=[];
  for(const {sheets} of selectBooks(books)){
@@ -315,7 +299,7 @@ function loadDir(dir){
     if(!src.text||(cmd&&src.text.startsWith('//')))continue;
     const z=cols.zhCol>=0?clean(r[cols.zhCol]).text:'';
     const actor=!cmd&&cols.cArg1>=0?r[cols.cArg1]:'';
-    const sp=resolveSpeaker(actor),color=palette.get(actor);
+    const sp=resolveSpeaker(actor),color=actor && colors.get(actor);
     who.push(resolveSpeaker(actor,false));
     if(color)colorSpans[lines.length]=[{start:0,end:src.text.length,color}];
     lines.push(src.text);zh.push(z);ruby.push(src.ruby);speakers.push(sp);
