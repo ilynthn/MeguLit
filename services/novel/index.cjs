@@ -128,8 +128,10 @@ async function dispatch(request, ctx) {
       }
       return result;
     }
-    case 'novel_chapter':
-      return library.chapter(db, root, String(request.id || ''), request.index);
+    case 'novel_chapter': {
+      const id = String(request.id || '');
+      return annotate.withSourceRuby(db, id, library.chapter(db, root, id, request.index));
+    }
     case 'novel_bilingual':
       return bilingual.chapter(db, root, String(request.id || ''), request.index);
     case 'novel_find':
@@ -168,7 +170,7 @@ async function dispatch(request, ctx) {
       return library.removeExcerpt(db, String(request.id || ''), request.excerptId);
     /* 注音与点读：走 runtime 的 Sudachi + JMdict（services/novel/annotate.cjs） */
     case 'novel_annotate':
-      return annotate.chapter(root, runtime, String(request.id || ''), request.index, db);
+      return annotate.chapter(root, runtime, String(request.id || ''), request.index, db, request.range);
     case 'novel_lookup':
       return annotate.lookup(root, db, ctx.runtime, request);
     case 'novel_save_word':

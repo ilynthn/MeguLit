@@ -823,6 +823,8 @@ test('PDF 封面、漫画整句点读、跨列分词及连续翻页', {skip:!edg
       return typeof window.finishClose === 'function' && document.querySelector('[data-pdf-sheet="16"] canvas')?.width > 0;
     })()`), 'the PDF stays painted for the shared exit transition');
     await browser.evaluate('finishClose(); window.pendingClose');
+    await call('novel_progress_save', { id, page: 1 });
+    await browser.send('Emulation.setEmulatedMedia',{features:[{name:'prefers-reduced-motion',value:'no-preference'}]});
     await browser.evaluate(`(async () => {
       const { mountNovel } = await import('/novel-page.js');
       document.querySelector('#host').remove();
@@ -846,6 +848,21 @@ test('PDF 封面、漫画整句点读、跨列分词及连续翻页', {skip:!edg
         document.querySelector('#library').scrollTop = 28;
         window.detailScroll = document.querySelector('#library').scrollTop;
         savedDetail.querySelector('[data-nv-read]').click()`);
+      const openingPage = await browser.evaluate(`new Promise(resolve => {
+        function sample() {
+          const preview = document.querySelector('.nr-book-page-preview');
+          if (preview) {
+            const animation = preview.getAnimations().find(item => item.id === 'nr-pdf-page-expand');
+            const front = document.querySelector('.nr-book-front');
+            const color = [...preview.getContext('2d').getImageData(20,20,1,1).data].slice(0,3);
+            const [first,,, last] = animation.effect.getKeyframes();
+            resolve([color, Boolean(front.querySelector('img')), first.transform !== last.transform]);
+          } else if (document.querySelector('.nr-host').hasAttribute('data-reader-opening')) requestAnimationFrame(sample);
+          else resolve(null);
+        }
+        sample();
+      })`);
+      assert.deepEqual(openingPage, [[0,0,255], true, true], 'the blue resume page expands from behind the PDF cover in either window mode');
       await waitUntil(() => browser.evaluate(`!document.querySelector('.nr-book-opening') &&
         Boolean(document.querySelector('.nr-host canvas'))`));
       assert.equal(await browser.evaluate(`document.querySelector('.nr-host').classList.contains('nr-fullscreen')`), fullscreen);

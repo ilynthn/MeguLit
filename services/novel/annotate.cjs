@@ -68,8 +68,22 @@ async function annotateParagraph(learning, text) {
   return { spans, words, failed };
 }
 
-async function sourceRuby(db, id, idx, data, paragraphs) {
-  if (Array.isArray(data.ruby)) return data.ruby;
+const inlineReading = /([\p{Script=Han}々〆]+)(?:（([\p{Script=Hiragana}\p{Script=Katakana}ー]+)）|\(([\p{Script=Hiragana}\p{Script=Katakana}ー]+)\))/gu;
+
+function literalRuby(text) {
+  const runs = [...text.matchAll(inlineReading)];
+  return runs.flatMap((run, index) => {
+    const previous = runs[index - 1], next = runs[index + 1];
+    // Adjacent kanji-and-reading pairs identify inline ruby without swallowing
+    // an ordinary single parenthetical aside.
+    const adjacentBefore = previous && previous.index + previous[0].length === run.index;
+    if (!adjacentBefore && run.index + run[0].length !== next?.index) return [];
+    const from = [...text.slice(0, run.index)].length;
+    return [[from, from + [...run[1]].length, run[2] || run[3], from + [...run[0]].length]];
+  });
+}
+
+async function recoverEpubRuby(db, id, idx, paragraphs) {
   if (!db || !paragraphs.some(line => /（[^）]*[\p{Script=Hiragana}\p{Script=Katakana}][^）]*）/u.test(line))) return [];
   const file = db.prepare('SELECT local_path FROM novels WHERE id=?').get(id)?.local_path;
   if (!/\.(epub|zip)$/i.test(file || '')) return [];
@@ -90,20 +104,66 @@ async function sourceRuby(db, id, idx, data, paragraphs) {
   }
 }
 
-async function chapter(root, runtime, id, index, db) {
+function applyInlineRuby(text, spans = []) {
+  if (!text.includes('（') && !text.includes('(')) return spans;
+  const fallback = literalRuby(text).filter(([from, , , through]) =>
+    !spans.some(([start, end, , after = end]) => from < after && through > start));
+  return fallback.length ? spans.concat(fallback).sort((a, b) => a[0] - b[0]) : spans;
+}
+
+async function withSourceRuby(db, id, data) {
+  const ruby = await sourceRuby(db, id, data.idx, data, data.paragraphs);
+  return Array.isArray(data.ruby) || ruby.some(spans => spans.length) ? { ...data, ruby } : data;
+}
+
+async function sourceRuby(db, id, idx, data, paragraphs) {
+  const embedded = Array.isArray(data.ruby) ? data.ruby : await recoverEpubRuby(db, id, idx, paragraphs);
+  return paragraphs.map((text, index) => applyInlineRuby(text, embedded[index]));
+}
+
+async function lookupParagraph(root, db, request) {
+  const id = String(request.id || '');
+  const index = Number(request.index) || 0;
+  const paragraph = Number(request.paragraph) || 0;
+  const data = readChapter(root, id, index);
+  const source = String(data.paragraphs?.[paragraph] || '');
+  if (!source) throw Error('NOVEL_PARAGRAPH_NOT_FOUND');
+  const start = Math.max(0, Number(request.offset) || 0);
+  const embedded = Array.isArray(data.ruby) ? data.ruby : await recoverEpubRuby(db, id, index, data.paragraphs);
+  const spans = applyInlineRuby(source, embedded[paragraph]);
+  const omitted = spans.filter(([, end, , through]) => through > end);
+  if (!omitted.length) return { text: source, start, end: request.end };
+
+  const chars = [...source], remaining = [];
+  let cursor = 0;
+  for (const [, end, , through] of omitted) {
+    remaining.push(chars.slice(cursor, end).join(''));
+    cursor = through;
+  }
+  remaining.push(chars.slice(cursor).join(''));
+  const position = raw => raw - omitted.reduce((removed, [, end, , through]) =>
+    removed + Math.max(0, Math.min(raw, through) - end), 0);
+  return { text: remaining.join(''), start: position(start),
+    end: Number.isInteger(request.end) ? position(request.end) : undefined };
+}
+
+async function chapter(root, runtime, id, index, db, range) {
   const idx = Number(index) || 0;
   const data = readChapter(root, id, idx);
   const paragraphs = Array.isArray(data.paragraphs) ? data.paragraphs : [];
   const embedded = await sourceRuby(db, id, idx, data, paragraphs);
-  const withSource = generated => paragraphs.map((_, index) => {
-    const spans = embedded[index] || [];
+  const from = Number.isInteger(range?.from) ? Math.max(0, Math.min(paragraphs.length, range.from)) : 0;
+  const to = Number.isInteger(range?.to) ? Math.max(from, Math.min(paragraphs.length, range.to)) : paragraphs.length;
+  const selected = paragraphs.slice(from, to);
+  const withSource = generated => selected.map((_, index) => {
+    const spans = embedded[from + index] || [];
     const other = generated[index] || [];
     return spans.length ? spans.concat(other.filter(([start, end]) =>
-      !spans.some(([from, , , through]) => start < through && end > from))).sort((a, b) => a[0] - b[0]) : other;
+      !spans.some(([from, baseEnd, , through = baseEnd]) => start < through && end > from))).sort((a, b) => a[0] - b[0]) : other;
   });
   const learning = runtime?.learning?.();
   if (!learning || typeof learning.tokenize !== 'function' || !learning.installed?.()) {
-    if (embedded.some(spans => spans.length)) return { available: true, paragraphs: withSource([]), words: [] };
+    if (embedded.slice(from, to).some(spans => spans.length)) return { available: true, paragraphs: withSource([]), words: [] };
     return { available: false, reason: 'TOKENIZER_MISSING' };
   }
   const hash = crypto.createHash('sha1').update(paragraphs.join('\u0000')).digest('hex');
@@ -112,19 +172,20 @@ async function chapter(root, runtime, id, index, db) {
     const cached = JSON.parse(fs.readFileSync(file, 'utf8'));
     if (cached.version === VERSION && cached.hash === hash && Array.isArray(cached.paragraphs) && Array.isArray(cached.words) &&
         cached.words.some(words => words.length)) {
-      return { available: true, hash, cached: true, paragraphs: withSource(cached.paragraphs), words: cached.words };
+      return { available: true, hash, cached: true,
+        paragraphs: withSource(cached.paragraphs.slice(from, to)), words: cached.words.slice(from, to) };
     }
   } catch { /* 没缓存就重算 */ }
   const result = [];
   const words = [];
   let failed = false;
-  for (const text of paragraphs) {
+  for (const text of selected) {
     const annotated = await annotateParagraph(learning, text);
     result.push(annotated.spans);
     words.push(annotated.words);
     failed ||= annotated.failed;
   }
-  if (!failed) {
+  if (!failed && from === 0 && to === paragraphs.length) {
     try {
       fs.writeFileSync(file + '.tmp', JSON.stringify({ version: VERSION, hash, paragraphs: result, words }));
       fs.renameSync(file + '.tmp', file);
@@ -153,14 +214,10 @@ async function resolve(learning, text, offset, requestedEnd) {
 }
 
 async function lookup(root, db, runtime, request) {
-  const index = Number(request.index) || 0;
-  const paragraph = Number(request.paragraph) || 0;
-  const data = readChapter(root, String(request.id || ''), index);
-  const text = String((data.paragraphs || [])[paragraph] || '');
-  if (!text) throw Error('NOVEL_PARAGRAPH_NOT_FOUND');
+  const { text, start, end } = await lookupParagraph(root, db, request);
   const learning = runtime?.learning?.();
   if (!learning?.installed?.()) throw Error('TOKENIZER_MISSING');
-  const found = await resolve(learning, text, Math.max(0, Number(request.offset) || 0), request.end);
+  const found = await resolve(learning, text, start, end);
   if (!found) return { word: '', reading: '', start: 0, end: 0, entries: [], saved: null };
   const entries = found.entries.map(entry => ({
     spelling: entry.spellings?.[0] || entry.readings?.[0] || found.surface,
@@ -181,14 +238,10 @@ async function lookup(root, db, runtime, request) {
 
 /* 收进生词本：复用 reading_save_word 那条路径（learning-insights.saveWord），例句取当前段落 */
 async function save(root, db, runtime, request) {
-  const index = Number(request.index) || 0;
-  const paragraph = Number(request.paragraph) || 0;
-  const data = readChapter(root, String(request.id || ''), index);
-  const text = String((data.paragraphs || [])[paragraph] || '');
-  if (!text) throw Error('NOVEL_PARAGRAPH_NOT_FOUND');
+  const { text, start, end } = await lookupParagraph(root, db, request);
   const learning = runtime?.learning?.();
   if (!learning?.installed?.()) throw Error('TOKENIZER_MISSING');
-  const found = await resolve(learning, text, Math.max(0, Number(request.offset) || 0), request.end);
+  const found = await resolve(learning, text, start, end);
   if (!found?.raw?.id) throw Error('WORD_NOT_FOUND');
   const insights = require('../learning-insights.cjs');
   const saved = insights.saveWord(db, found.raw, {
@@ -201,4 +254,4 @@ async function save(root, db, runtime, request) {
   return { ...saved, word: found.surface };
 }
 
-module.exports = { chapter, lookup, save };
+module.exports = { chapter, lookup, save, withSourceRuby };

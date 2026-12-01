@@ -1407,6 +1407,30 @@
 .nr-pop .nr-card-wait { list-style: none; opacity: .5; font-size: 12px; }
 .nr-pop .nr-card-saved { font-size: 12px; opacity: .55; align-self: center; }
 .nr-pop .nr-card-trans { margin: 6px 0 0; font-size: 12.5px; line-height: 1.7; color: var(--g-t2); }
+.nr-auto-ruby {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  z-index: 4;
+  pointer-events: none;
+  color: var(--nr-ink);
+  opacity: .68;
+  font: 400 calc(var(--nr-size) * .48)/1.05 var(--nr-font);
+  user-select: none;
+}
+.nr-auto-ruby span {
+  position: absolute;
+  white-space: nowrap;
+  transform: translate(-50%, -82%);
+}
+.novel-reader[data-dir="v"] .nr-auto-ruby span {
+  writing-mode: vertical-rl;
+  text-orientation: upright;
+  transform: translate(12%, -50%);
+}
+.novel-reader[data-ruby="off"] .nr-auto-ruby,
+.novel-reader[data-ruby-pending] :is(.nr-stage, .nr-auto-ruby) { visibility: hidden; }
+
 /* Highlights are painted in base-text line boxes, independently from the ruby line. */
 .nr-selection-layer {
   position: absolute;
@@ -1868,6 +1892,12 @@ body > .nr-host.nr-fullscreen {
 .nr-book-object {
   position: absolute;
   perspective: 950px;
+}
+.nr-book-page-preview {
+  position: absolute;
+  top: 0;
+  left: 0;
+  transform-origin: top left;
 }
 .nr-book-front {
   border-radius: 2px 5px 5px 2px;

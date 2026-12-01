@@ -33,7 +33,44 @@ test('EPUB 原书注音在旧缓存中仍可恢复，普通括号和进度偏移
   const recovered = await call('novel_annotate', args);
   assert.equal(recovered.available, true);
   assert.deepEqual(recovered.paragraphs, [[[0, 3, 'としょかん', 10]]]);
-  assert.deepEqual((await call('novel_chapter', args)).paragraphs, [paragraph]);
+  const initial = await call('novel_chapter', args);
+  assert.deepEqual(initial.paragraphs, [paragraph]);
+  assert.deepEqual(initial.ruby, recovered.paragraphs, 'legacy source ruby is present before initial layout');
+
+  const requested = [];
+  const runtime = { learning: () => ({
+    installed: () => true, tokenize: async () => [],
+    request: async (action, payload) => { requested.push([action, payload]); return {}; }
+  }) };
+  const hit = await dispatch({ action: 'novel_lookup', ...args, paragraph: 0, offset: 0, end: 10 }, { root, db, runtime });
+  assert.equal(hit.word, '図書館');
+  assert.deepEqual(requested, [['lookup_exact', { text: '図書館（ここ）へ行く。', start: 0, end: 3 }]]);
+  fs.writeFileSync(cached, JSON.stringify({ ...payload, paragraphs: ['逢（あい）空(そら)万（まん）太と話す。'] }));
+  const inline = await call('novel_annotate', args);
+  assert.deepEqual(inline.paragraphs, [[[0, 1, 'あい', 5], [5, 6, 'そら', 10], [10, 11, 'まん', 15]]]);
+  assert.deepEqual((await call('novel_chapter', args)).ruby, inline.paragraphs,
+    'explicit inline readings are available in the initial chapter response');
+  const name = await dispatch({ action: 'novel_lookup', ...args, paragraph: 0, offset: 0, end: 16 }, { root, db, runtime });
+  assert.equal(name.word, '逢空万太');
+
+  const chapters = ['最初の段落。', '図書館へ行く。', '最後の段落。'];
+  fs.writeFileSync(cached, JSON.stringify({ ...payload, paragraphs: chapters, ruby: [] }));
+  const tokenized = [];
+  const tokenize = async text => {
+    tokenized.push(text);
+    return [{ start: 0, end: 3, surface: text.slice(0, 3), reading: 'としょかん' }];
+  };
+  const context = { root, db, runtime: { learning: () => ({ installed: () => true, tokenize }) } };
+  const request = { action: 'novel_annotate', ...args, range: { from: 1, to: 2 } };
+  const visible = await dispatch(request, context);
+  assert.deepEqual(tokenized, [chapters[1]], 'uncached annotation serves the visible paragraph first');
+  assert.deepEqual(visible.words, [[[0, 3]]]);
+  const full = await dispatch({ action: 'novel_annotate', ...args }, context);
+  assert.equal(full.paragraphs.length, chapters.length, 'a partial response does not poison the full chapter cache');
+  const fromCache = await dispatch(request, context);
+  assert.equal(fromCache.cached, true);
+  assert.deepEqual(fromCache.paragraphs, visible.paragraphs);
+  assert.deepEqual(fromCache.words, visible.words);
 });
 
 test('文库支持离线导入、去重、读取、记录进度和移出', async t => {

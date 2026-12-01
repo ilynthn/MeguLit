@@ -91,7 +91,7 @@ const labels = {
     fit: 'Fit page', loading: 'Opening PDF…', error: 'Could not open PDF', password: 'PDF password', unlock: 'Open' },
 };
 
-export function openPdfReader(host, { api, esc, locale, id, title, toast, lookup, windowAction, startPage = 0, cover, hasCover, beginExit, beforeExit, onExit }) {
+export function openPdfReader(host, { api, esc, locale, id, title, toast, lookup, windowAction, startPage = 0, cover, hasCover, beginExit, beforeExit, onExit, onOpeningPage }) {
   const w = labels[locale] || labels.zh;
   const settingsLabels=pdfSettingsLabels(locale);
   const reader=readerLabels[locale]||readerLabels.zh;
@@ -1071,6 +1071,7 @@ export function openPdfReader(host, { api, esc, locale, id, title, toast, lookup
     loading = await loadPdf(api, id, () => alive, fail);
     if (!loading) return;
     loading.onPassword = updatePassword => {
+      onOpeningPage?.show(null);
       status.hidden = true;
       unlock.hidden = false;
       const field = unlock.querySelector('input');
@@ -1101,7 +1102,26 @@ export function openPdfReader(host, { api, esc, locale, id, title, toast, lookup
       }, { timeout: 160 });
     });
     go(initial);
-  })().catch(fail);
+    if (onOpeningPage && !onOpeningPage.signal.aborted) {
+      const sheet = slots.get(initial) || makeSlot(initial);
+      const signal = AbortSignal.any([cancellation.signal, onOpeningPage.signal]);
+      let sample;
+      try {
+        sample = await renderSample(initial, signal, 440, false);
+        if (sample && !signal.aborted && !closing && activePage === initial) {
+          sample.style.filter = pdfImageFilter(prefs());
+          if (onOpeningPage.show({ canvas: sample, sheet })) sample = null;
+        }
+      } catch { /* The actual page can continue loading if the opening preview fails. */ }
+      finally {
+        if (sample) discard(sample);
+        onOpeningPage.show(null);
+      }
+    }
+  })().catch(error => {
+    onOpeningPage?.show(null);
+    fail(error);
+  });
 
   return { exit };
 }

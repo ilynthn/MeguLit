@@ -27,7 +27,7 @@ const js = [
  "const api=async (action,args)=>{calls.push([action,args]);switch(action){case 'novel_detail':return illustrated==='bilingual'?{book:{languages:'ja',chapterCount:1},editions:[{languages:'zh',format:'epub'}]}:{book:{languages:'en',chapterCount:3}};case 'novel_bookmarks':return [];case 'novel_chapter':if(illustrated===true&&args.index===1)await new Promise(resolve=>acceptChapter=resolve);return {idx:args.index,title:'测试章节 '+(args.index+1),paragraphs:illustrated==='bilingual'?"+JSON.stringify(jpParagraphs)+":(illustrated==='adjacent'?[]:illustrated&&args.index===0?paragraphs.slice(0,1):paragraphs).map(text=>'CH'+args.index+' '+text),images:illustrated==='adjacent'&&args.index===0?[{after:0,file:'first.png'},{after:0,file:'second.png'}]:illustrated===true&&args.index===1?[{after:0,file:'fixture.png'}]:[]};case 'novel_bilingual':if(window.delayLocalTranslation){await new Promise(resolve=>{window.releaseLocalTranslation=resolve;});return {available:true,sentences:{'0:0':'迟到的译文。'.repeat(60)}};}return {available:true,sentences:{'0:10':'向时钟塔走去。','0:0':'到了夕凪图书馆。','1:0':'过了桥。'}};case 'daily_translate':if(args.mode==='google') await new Promise(resolve=>{window.releaseTranslation=resolve;});return {texts:args.texts.map(text=>args.mode ? args.mode+' '+(window.longMachineTranslation ? text.repeat(12) : text) : '默认译文：'+text)};case 'novel_image':return new Promise(resolve=>{acceptImage=resolve;waitingImages.set(args.name,resolve);});default:return {};}};",
  "window.mount=async (turn,hasIllustration=false,position={})=>{await window.reader?.exit();illustrated=hasIllustration;acceptChapter=acceptImage=null;waitingImages.clear();if(!position.keepPrefs)localStorage.setItem('megulit-novel-reader',JSON.stringify({turn,spread:'single'}));window.reader=await openReader(h,{api,esc,w,id:'fixture',...position,toast:message=>{window.err=message},onExit:()=>h.replaceChildren()});};",
  "window.turnState=()=>{const r=h.querySelector('.novel-reader'),b=r.querySelector('[data-nr-body]');return {x:Number(/-?[0-9.]+/.exec(b.style.transform)?.[0]||0),active:r.getAnimations({subtree:true}).filter(a=>!a.effect?.target?.closest?.('.nr-entry-progress')).length,first:b.querySelector('p')?.textContent.slice(0,3),paper:getComputedStyle(r).backgroundColor,ink:getComputedStyle(r).color}};",
- "window.mountRuby=async (reset,embedded=true,language=embedded?'jpn':'ja',sourceText='図書館（としょかん）（ここ）へ行く。')=>{window.reader?.exit();if(reset)localStorage.removeItem('megulit-novel-reader');window.rubyCalls=0;window.studyCalls=[];const api=async (action,args)=>{if(['novel_annotate','novel_lookup','novel_bilingual','daily_translate','dictionary'].includes(action))window.studyCalls.push(action);if(action==='novel_annotate')window.rubyCalls++;if(action==='speech_preview'){window.voicePhrase=args.text;return {};}if(action==='novel_detail')return {book:{languages:language,chapterCount:1}};if(action==='novel_bookmarks')return [];if(action==='novel_chapter')return {idx:0,paragraphs:[sourceText],ruby:embedded?[[[0,3,'としょかん',10]]]:undefined};if(action==='novel_annotate')return {available:true,paragraphs:embedded?[[[0,3,'としょかん',10],[15,16,'い']]]:[[[15,16,'い']]],words:[[[0,2],[2,3],[4,9],[15,17]]]};return {};};window.reader=await openReader(h,{api,esc,w,id:'ruby',toast:message=>{window.err=message},onExit:()=>h.replaceChildren()});};",
+ "window.mountRuby=async (reset,embedded=true,language=embedded?'jpn':'ja',sourceText='図書館（としょかん）（ここ）へ行く。')=>{await window.reader?.exit();if(reset)localStorage.removeItem('megulit-novel-reader');window.rubyCalls=0;window.studyCalls=[];const api=async (action,args)=>{if(['novel_annotate','novel_lookup','novel_bilingual','daily_translate','dictionary'].includes(action))window.studyCalls.push(action);if(action==='novel_annotate'){window.rubyCalls++;if(window.delayRuby)await new Promise(resolve=>{window.releaseRuby=resolve;});}if(action==='speech_preview'){window.voicePhrase=args.text;return {};}if(action==='novel_detail')return {book:{languages:language,chapterCount:1}};if(action==='novel_bookmarks')return [];if(action==='novel_chapter')return {idx:0,paragraphs:[sourceText],ruby:embedded?[[[0,3,'としょかん',10]]]:undefined};if(action==='novel_annotate')return {available:true,paragraphs:embedded?[[[0,3,'としょかん',10],[15,16,'い']]]:[[[15,16,'い']]],words:[[[0,2],[2,3],[4,9],[15,17]]]};return {};};window.reader=await openReader(h,{api,esc,w,id:'ruby',windowAction:async()=>{},toast:message=>{window.err=message},onExit:()=>h.replaceChildren()});};",
  `window.mountLongSpeech=async()=>{
    window.reader?.exit();
    localStorage.removeItem('megulit-novel-reader');
@@ -626,11 +626,44 @@ test('文库点读、选句、Escape 和三种翻页模式', { skip: !edgeInstal
     ${entry}.querySelector('small').textContent,
     ${entry}.querySelector('.nr-entry-percent').textContent
   ]`), [1, true, '已切换章节', true, '测试章节 3', '67%'], 'rapid chapter switches update the same progress card with the latest chapter');
-  await browser.evaluate('(async()=>{await mountRuby(true,false);return true})()');
-  for (let i=0;i<60&&!await browser.evaluate('Boolean(document.querySelector(".nr-body rt"))');i++) await sleep(20);
-  assert.equal(await browser.evaluate('document.querySelector(".nr-body rt")?.textContent'), 'い',
-    '无插图的正文页也能应用自动注音');
+  const generatedRuby = 'document.querySelector(".nr-auto-ruby span, .nr-body rt")';
+  const sourceBounds = `(() => {
+    const paragraph = document.querySelector('.nr-body p');
+    const range = document.createRange();
+    range.selectNodeContents(paragraph);
+    return [...range.getClientRects()].map(({ x, y, width, height }) => [x,y,width,height]);
+  })()`;
+  for (const [dir, bilingual, fullscreen] of [['h', true, false], ['v', false, true], ['s', false, false]]) {
+    await browser.evaluate(`(async () => {
+      localStorage.setItem('megulit-novel-reader', JSON.stringify({ ruby:'on', dir:'${dir}', bilingual:${bilingual}, fullscreen:${fullscreen} }));
+      window.delayRuby = true;
+      await mountRuby(false,false);
+      window.initialRubyParagraph = document.querySelector('.nr-body p');
+    })()`);
+    const before = await browser.evaluate(sourceBounds);
+    assert.equal(await browser.evaluate("getComputedStyle(initialRubyParagraph).visibility"), 'hidden',
+      `the first spread waits for its readings (${dir})`);
+    await browser.evaluate('window.delayRuby = false; releaseRuby()');
+    for (let i=0;i<65&&!await browser.evaluate(`Boolean(${generatedRuby})`);i++) await sleep(20);
+    assert.deepEqual(await browser.evaluate(`[
+      getComputedStyle(initialRubyParagraph).visibility,
+      ${generatedRuby}?.textContent,
+      ${generatedRuby} && getComputedStyle(${generatedRuby}).visibility
+    ]`), ['visible', 'い', 'visible'], `the first spread and its ruby appear together (${dir})`);
+    assert(await browser.evaluate("document.querySelector('.nr-body p') === initialRubyParagraph"),
+      `late readings preserve the original paragraph (${dir})`);
+    assert.deepEqual(await browser.evaluate(sourceBounds), before, `late readings preserve the glyph positions (${dir})`);
+  }
   assert.deepEqual(await browser.evaluate('window.unhandled'), []);
+
+  await browser.evaluate(`(async () => {
+    window.delayRuby = true;
+    await mountRuby(false, false);
+    document.querySelector('.nr-exit-trigger').click();
+  })()`);
+  for (let i=0;i<25&&await browser.evaluate('hasReader()');i++) await sleep(20);
+  assert.equal(await browser.evaluate('hasReader()'), false, 'closing remains responsive while initial ruby is pending');
+  await browser.evaluate('window.delayRuby = false; releaseRuby()');
 
   await browser.evaluate('(async()=>{await mountRuby(true);key("a");return true})()');
   const rubySwitch = 'document.querySelector("[data-reader-ruby]")';
@@ -644,8 +677,7 @@ test('文库点读、选句、Escape 和三种翻页模式', { skip: !edgeInstal
   assert.equal(await browser.evaluate('document.querySelector(".nr-body p").innerText.includes("（ここ）")'), true);
   await browser.evaluate(`${rubySwitch}.click()`);
   assert.equal(await browser.evaluate(`getComputedStyle(${rubyReading}).display`), 'none');
-  for (let i=0;i<50&&(await browser.evaluate('document.querySelectorAll(".nr-body rt").length'))<2;i++) await sleep(20);
-  assert.equal(await browser.evaluate('document.querySelectorAll(".nr-body rt").length'), 2, '面板打开时后台注音也能到达');
+  assert.equal(await browser.evaluate('rubyCalls'), 1, '面板打开时也会请求后台注音');
   assert.equal(await browser.evaluate(`getComputedStyle(${rubyReading}).display`), 'none', '晚到的注音沿用关闭状态');
   await browser.evaluate('(async()=>{await mountRuby(false);key("a");return true})()');
   await browser.evaluate(openCustom);
@@ -669,6 +701,19 @@ test('文库点读、选句、Escape 和三种翻页模式', { skip: !edgeInstal
   await browser.evaluate('document.querySelector("[data-nr-speak]").click()');
   for(let i=0;i<15&&!await browser.evaluate('Boolean(window.voicePhrase)');i++) await sleep(20);
   assert.match(await browser.evaluate('window.voicePhrase'), /^図書館（ここ）へ/u, '朗读忽略注音并保留正文括号');
+  await browser.evaluate('key("Escape")');
+  const rubyWord = await browser.evaluate(`(() => {
+    const node = document.querySelector('.nr-body ruby').firstChild;
+    const range = document.createRange();
+    range.setStart(node, 0);
+    range.setEnd(node, 1);
+    const rect = range.getBoundingClientRect();
+    return { x: Math.round(rect.left + rect.width / 2), y: Math.round(rect.top + rect.height / 2) };
+  })()`);
+  await mouse('mousePressed',rubyWord,'left',1);
+  await mouse('mouseReleased',rubyWord,'left');
+  assert.equal(await browser.evaluate(`document.querySelector('.nr-pop .rd-pop-head strong')?.textContent`),
+    '図書館','the lookup card uses the base word without the printed ruby');
   await browser.evaluate(`(async()=>{
     const prefs=JSON.parse(localStorage.getItem('megulit-novel-reader'));
     prefs.bilingual=true;

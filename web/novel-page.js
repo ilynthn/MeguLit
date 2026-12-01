@@ -1369,10 +1369,10 @@ export async function mountNovel(main, ctx) {
       if (!readerSuspended) setReadingLayout(true);
     }
 
-    function openBook() {
-      if (!animateOpening || !hostEl.isConnected) return;
+    function openBook(preview) {
+      if (!animateOpening || !hostEl.isConnected || hostEl.hasAttribute('data-reader-closing')) return false;
       const surface = hostEl.firstElementChild;
-      if (!surface || reducedMotion()) { showReader(); return; }
+      if (!surface || reducedMotion()) { showReader(); return false; }
       const scene = document.createElement('div');
       scene.className = 'nr-book-opening';
       scene.setAttribute('aria-hidden', 'true');
@@ -1414,22 +1414,48 @@ export async function mountNovel(main, ctx) {
         ];
       }
 
+      function previewFrames() {
+        const host = hostEl.getBoundingClientRect();
+        const sheet = preview.sheet.getBoundingClientRect();
+        const place = (x, y, sx, sy) =>
+          `translate(${x - host.left}px, ${y - host.top}px) scale(${sx}, ${sy})`;
+        const scale = Math.min(width / preview.canvas.width, height / preview.canvas.height);
+        const startWidth = preview.canvas.width * scale;
+        const startHeight = preview.canvas.height * scale;
+        const start = place(left + (width - startWidth) / 2, top + (height - startHeight) / 2, scale, scale);
+        return [
+          { transform: start, offset: 0 },
+          { transform: start, offset: .34, easing: 'cubic-bezier(.2,.74,.23,1)' },
+          { transform: place(sheet.left, sheet.top, sheet.width / preview.canvas.width, sheet.height / preview.canvas.height), offset: .9 },
+          { transform: place(sheet.left, sheet.top, sheet.width / preview.canvas.width, sheet.height / preview.canvas.height), offset: 1 }
+        ];
+      }
+
       const timing = { duration: target.format === 'pdf' ? 545 : 360, fill: 'both' };
       const frames = revealFrames();
       const expansion = surface.animate(frames, { ...timing, id: 'nr-book-expand' });
       const paper = leaf.animate(frames, timing);
+      let pageExpansion;
+      if (preview) {
+        preview.canvas.className = 'nr-book-page-preview';
+        leaf.append(preview.canvas);
+        pageExpansion = preview.canvas.animate(previewFrames(), { ...timing, id: 'nr-pdf-page-expand' });
+      }
       // The reader can change size while entering native fullscreen.
       const resize = new ResizeObserver(() => {
         const next = revealFrames();
         expansion.effect.setKeyframes(next);
         paper.effect.setKeyframes(next);
+        if (pageExpansion) pageExpansion.effect.setKeyframes(previewFrames());
       });
       resize.observe(surface);
+      if (preview) resize.observe(preview.sheet);
       hostEl.dataset.readerOpening = 'active';
 
       const animations = [
         expansion, paper,
-        leaf.animate([{ opacity: 1 }, { opacity: 1, offset: .36 }, { opacity: 0, offset: .9 }, { opacity: 0 }], timing),
+        leaf.animate(preview ? [{ opacity: 1 }, { opacity: 1, offset: .9 }, { opacity: 0 }]
+          : [{ opacity: 1 }, { opacity: 1, offset: .36 }, { opacity: 0, offset: .9 }, { opacity: 0 }], timing),
         front.animate([
           { transform: 'rotateY(0deg)', opacity: 1, easing: 'cubic-bezier(.32,.06,.27,1)' },
           { transform: 'rotateY(-153deg)', opacity: 1, offset: .48 },
@@ -1437,6 +1463,7 @@ export async function mountNovel(main, ctx) {
           { transform: 'rotateY(-166deg)', opacity: 0 }
         ], { ...timing, id: 'nr-book-open' })
       ];
+      if (pageExpansion) animations.push(pageExpansion);
       const finished = playTransition(animations, () => {
         bookOpening = undefined;
         resize.disconnect();
@@ -1446,6 +1473,27 @@ export async function mountNovel(main, ctx) {
         scene.remove();
       });
       bookOpening = { animations, finished };
+      return true;
+    }
+
+    function waitForPdfPreview() {
+      // Make the opened cover reveal the restored page even on the first visit.
+      // Give up quickly on a slow load or a password prompt so the reader can show its controls.
+      const controller = new AbortController();
+      const stop = () => complete(null);
+      const timer = setTimeout(stop, 480);
+      stopReaderTransition = stop;
+      function complete(preview) {
+        if (stopReaderTransition !== stop) return false;
+        stopReaderTransition = undefined;
+        clearTimeout(timer);
+        if (!preview) controller.abort();
+        if (hostEl.hasAttribute('data-reader-closing')) return false;
+        if (preview) return openBook(preview);
+        showReader();
+        return false;
+      }
+      return { signal: controller.signal, show: complete };
     }
 
     function beginExit() {
@@ -1456,6 +1504,7 @@ export async function mountNovel(main, ctx) {
         hostEl.style.setProperty('height', `${bounds.height}px`, 'important');
       }
       hostEl.dataset.readerClosing = '';
+      if (!bookOpening) stopReaderTransition?.();
       for (const animation of bookOpening?.animations || []) animation.pause();
     }
 
@@ -1507,16 +1556,18 @@ export async function mountNovel(main, ctx) {
       }
     };
     try {
-      const reader = target.format === 'pdf' ? openPdfReader : openReader;
+      const pdf = target.format === 'pdf';
+      const reader = pdf ? openPdfReader : openReader;
+      const onOpeningPage = pdf && animateOpening ? waitForPdfPreview() : undefined;
       const opening = reader(hostEl, {
         api, esc, toast, w, locale,
         windowAction: action => invoke('window_action', { action }),
         lookup: word => { try { window.__megulitOpenLookup?.(word); } catch { /* 没挂上就算了 */ } },
         id: target.id, title: target.title, cover: target.cover,
         chapterIdx: target.chapterIdx, charOffset: target.charOffset, startPage: target.startPage, detail: target.detail,
-        beginExit, beforeExit, onExit: done
+        beginExit, beforeExit, onExit: done, onOpeningPage
       });
-      openBook();
+      if (!pdf) openBook();
       const handle = await opening;
       if (!alive || readerHost !== hostEl) handle?.exit?.(false);
       else if (!handle) done();

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 const matches = (node, selector) => node.parentElement?.closest(selector);
 
-function baseNodes(para) {
+export function baseNodes(para) {
   const walker = document.createTreeWalker(para, NodeFilter.SHOW_TEXT, {
     acceptNode: node => matches(node, 'rt, rp') ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT
   });
@@ -21,8 +21,8 @@ function makeRange(node, start, end) {
   return range;
 }
 
-export function baseRanges(para, start, end) {
-  return baseNodes(para).filter(part => part.end > start && part.start < end)
+export function baseRanges(para, start, end, nodes = baseNodes(para)) {
+  return nodes.filter(part => part.end > start && part.start < end)
     .map(part => makeRange(part.node, Math.max(0, start - part.start), Math.min(part.node.length, end - part.start)));
 }
 
