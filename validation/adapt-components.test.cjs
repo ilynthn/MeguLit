@@ -153,12 +153,12 @@ test('a script-model worker reads the pinned engine and keeps its disk cache sep
   const begin=()=>components.start(f.root,exe,'Unity (Higurashi)',options);
   const hooks={setScriptModel(value){this.model=value;}};
   const bind=()=>script.bind(hooks,f.root,exe,{engine:'unity',source:{scriptSemantics:true}});
-  t.after(()=>components.end(exe,components.forGame(exe)));
+  t.after(()=>components.end(components.forGame(exe)));
   publish('1','甲');const first=begin();
   await bind();assert.equal(hooks.model[0].records[0].text,'甲');
   publish('2','乙');
   await bind();assert.equal(hooks.model[0].records[0].text,'甲');
-  begin();components.end(exe,first);
+  begin();components.end(first);
   await bind();assert.equal(hooks.model[0].records[0].text,'乙');
   assert.equal(fs.readdirSync(path.join(f.root,'cache','script-model')).length,2);
 });
@@ -174,7 +174,7 @@ test('reader worker crashes on two launches retire the trial without replacing a
     await script.bind(hooks,f.root,exe,{engine:'unity',source:{scriptSemantics:true}});
     assert.equal(hooks.model,null);
     assert.equal(run.snapshot.version,'1');
-    components.end(exe,run);
+    components.end(run);
   }
   assert.equal(f.begin().snapshot,null);
   assert.equal(f.logs.at(-1).stage,'reader-crash');
@@ -203,11 +203,80 @@ test('the profile registry applies signed settings only to the running game that
     "module.exports={engine:'higurashi',matches:()=>true,settings:{choice:{filters:["+JSON.stringify(filter)+"]}}}"});
   publish('1','signed-v1');
   const run=components.start(f.root,exe,'Unity (Higurashi)',options);
-  t.after(()=>components.end(exe,components.forGame(exe)));
+  t.after(()=>components.end(components.forGame(exe)));
   assert.deepEqual(choice(exe),['signed-v1']);
   assert.deepEqual(choice(other),original);
   publish('2','signed-v2'); assert.deepEqual(choice(exe),['signed-v1']);
-  components.end(exe,run); assert.deepEqual(choice(exe),original);
+  components.end(run); assert.deepEqual(choice(exe),original);
   components.start(f.root,exe,'Unity (Higurashi)',options);
   assert.deepEqual(choice(exe),['signed-v2']);
+});
+
+test('the installed status reader cannot replace a running component index',t=>{
+  const f=fixture(t), dir=path.join(f.root,'novel'), exe=path.join(dir,'HigurashiEp01.exe');
+  const script=path.join(dir,'HigurashiEp01_Data','StreamingAssets','Scripts','scene.txt');
+  const text='今日はいい天気ですね';
+  put(exe,'fixture'); put(script,'OutputLine(NULL,"'+text+'",NULL,"Good morning",Line_Normal);');
+  const base=require('../services/original-text.cjs'), id='novel';
+  const db={prepare:()=>({get:()=>({id,executable:exe})})};
+  const before=base.scanRunning(f.root,id,exe), baseIndex=before.runtime.index;
+  const installedBytes=fs.readFileSync(baseIndex);
+  // Change only the parser result. The sources contributing to the game's fingerprint stay identical.
+  const shippedReader=fs.readFileSync(require.resolve('../'+reader),'utf8');
+  f.publish('1',{[reader]:shippedReader+"\nconst readScenes=module.exports.scenes;module.exports.scenes=dir=>readScenes(dir).map(scene=>({...scene,parse:()=>module.exports.parse(Buffer.from(scene.read().toString().replace('今日はいい天気ですね','こんばんは、夜ですね')),scene.name)}));"});
+  const session=components.start(f.root,exe,'Unity (Higurashi)',{...f.options,install:undefined});
+  t.after(()=>components.end(session));
+  const active=session.requireAdapt('services/original-text.cjs');
+  const line='こんばんは、夜ですね';
+  assert.deepEqual(active.provider(f.root,exe,{id}).resolve(line).indices,[0]);
+  const run=active.scanRunning(f.root,id,exe);
+  const storedRuntime=()=>JSON.parse(fs.readFileSync(path.join(f.root,'data','config','original-text.json')))[id].runtime;
+  assert.deepEqual(storedRuntime(),before.runtime);
+  assert.notEqual(run.runtime.index,baseIndex);
+  assert.deepEqual(active.readIndex(run.runtime.index).lines,['こんばんは、夜ですね']);
+  const activeKey=active.providerKey(f.root,exe,id);
+  base.status(f.root,db,id);
+  assert.equal(active.providerKey(f.root,exe,id),activeKey);
+  assert.deepEqual(active.provider(f.root,exe,{id}).resolve(line).indices,[0]);
+  assert.deepEqual(fs.readFileSync(baseIndex),installedBytes);
+  assert.equal(base.scanRunning(f.root,id,exe).runtime.reader,before.runtime.reader);
+  assert.equal(active.scanRunning(f.root,id,exe).runtime.reader,run.runtime.reader);
+  assert.deepEqual(active.readIndex(run.runtime.index).lines,['こんばんは、夜ですね']);
+});
+
+test('a game started through a directory junction resolves and releases the same component session',t=>{
+  const f=fixture(t), exe=path.join(f.root,'real','novel.exe'), alias=path.join(f.root,'alias');
+  put(exe,'fixture');
+  fs.symlinkSync(path.dirname(exe),alias,process.platform==='win32'?'junction':'dir');
+  const launcher=path.join(alias,path.basename(exe));
+  f.publish('1',{[reader]:shipped});
+  const run=components.start(f.root,launcher,'Unity (Higurashi)',f.options);
+  t.after(()=>components.end(run));
+  assert.equal(components.forGame(exe),run);
+  const shadow=path.join(f.root,'shadow','copy.exe');
+  components.bindAlias(shadow,run);
+  assert.equal(components.forGame(shadow),run);
+  components.end(run);
+  assert.equal(components.forGame(launcher),undefined);
+  assert.equal(components.forGame(shadow),undefined);
+});
+
+test('a launch with no outcome interrupts the consecutive failure count',t=>{
+  const f=fixture(t); f.publish('1',{[reader]:shipped});
+  f.begin().finish('reader-crash');
+  f.begin(); // Closed before any stage completed.
+  f.begin().finish('reader-crash');
+  const next=f.begin();
+  assert.equal(next.snapshot?.version,'1'); next.finish('reader-crash');
+  assert.equal(f.begin().snapshot,null);
+});
+
+test('equal numeric release names select the full version; a profile-only package reuses the installed text provider',t=>{
+  const f=fixture(t), exe=path.join(f.root,'novel.exe');
+  f.publish('1.0.0',{[profile]:"module.exports={engine:'higurashi'}"});
+  f.publish('1',{[reader]:shipped});
+  const run=components.start(f.root,exe,'Unity (Higurashi)',f.options);
+  t.after(()=>components.end(run));
+  assert.equal(run.snapshot.version,'1.0.0');
+  assert.equal(components.originalTextFor(exe),require('../services/original-text.cjs'));
 });

@@ -69,7 +69,7 @@ class Reader{
   if(message.type==='hookTextEffects'){/* 2026-11-21 core counted the lines the game's text effect broke (hook-native textEffectsJudge): read mode for this exe, remembered, as galTextEffects */const g=this.gal;if(this.gameExe&&g&&!g.textEffectsHold&&!this.seedKeepsHide(this.gameExe,'core',message)){require('./text-effects.cjs').set(this.root,this.gameExe,{paired:Number(message.paired)||0,orphan:Number(message.orphan)||0,by:'core'});this.logVisibility({type:'readModeHint',reason:'text-effects',by:'core',paired:Number(message.paired)||0,orphan:Number(message.orphan)||0});g.textEffects(true);}return;}
   if(message.type==='gameClosed'){
    if(this.componentRead)this.componentGame?.finish('ok');
-   components.end(this.gameExe,this.componentGame);
+   components.end(this.componentGame);
    this.componentGame=null;this.componentRead=false;
    if(this.gal?.hooks?.setScriptModel)require('./script-model.cjs').bind(this.gal.hooks,this.root,'');try{require('../core/owner-tests.cjs').revokeFor(this.root,this.gameExe);}catch{}/* Cardinal: the session's last lines replayed in a hidden reader and scored, in the background (services/cardinal.cjs) */try{require('./cardinal.cjs').kick(this,'session-end');}catch{}try{require('./self-check-live.cjs').stop();}catch{}try{this.gal?.setGameProfile?.(components.profileFor({}));}catch{}try{this.gal?.textEffects?.(false);}catch{}try{require('./card-wall.cjs').noteGame(this.root,null);}catch{}try{require('./runtime-harvest.cjs').onGameClosed(this.root);}catch{}
    /* E598 a game switched to Japanese automatically that never showed text is put back (core/japanese-auto.cjs) */
@@ -191,7 +191,7 @@ class Reader{
     gives a word. Read when a line is tokenized, so ruby learned while playing applies at once. */
  bindReadings(learning,game){
   if(typeof learning?.useGameReadings!=='function')return;const exe=this.gameExe;let script;
-  const scriptMap=()=>{if(script===undefined){script=null;try{script=require('../core/game-reading.cjs').scriptReadings(require('./original-text.cjs').scriptRuby(this.root,exe,game?.id));}catch{}}return script;};
+  const scriptMap=()=>{if(script===undefined){script=null;try{script=require('../core/game-reading.cjs').scriptReadings(components.originalTextFor(exe).scriptRuby(this.root,exe,game?.id));}catch{}}return script;};
   learning.useGameReadings(exe?text=>{const own=this.gal?.hooks?.sourceRuby,line=own?.get(text)||own?.get(String(text).replace(/\s+/g,''))||[];
    return {line,learned:this.gal?.gameRuby?.dict(this.gal?.styleSync?.profileKey)||{},script:scriptMap()};}:null);
  }
@@ -311,7 +311,7 @@ class Reader{
   hooks.scriptAllowed=()=>{const prefs=this.prefs(),archive=hooks.originalText?.archiveImport===true;return (archive?hooks.originalText.isCurrent():prefs.scriptTranslation!==false)&&prefs.learnerLanguage!=='en';};
   const allowed=hooks.scriptAllowed();
   let game;try{const db=require('./store.cjs').openStore(this.root);try{game=require('./library.cjs').activeGameForProgram(db,exe);}finally{db.close();}}catch{}
-  const ot=components.forGame(exe)?.requireAdapt('services/original-text.cjs')||require('./original-text.cjs'),key=exe?String(exe).toLowerCase()+'|'+ot.providerKey(this.root,exe,game?.id):'';
+  const ot=components.originalTextFor(exe),key=exe?String(exe).toLowerCase()+'|'+ot.providerKey(this.root,exe,game?.id):'';
   const sourceChanged=hooks.textSourceKey!==key;
   if(hooks.textSourceAllowed!==allowed||sourceChanged){
    this.strictMtCache?.clear();this.embedCache?.clear();this.embedOrigins?.clear();this.humanLines?.clear();hooks.textSourceAllowed=allowed;

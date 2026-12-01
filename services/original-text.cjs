@@ -105,10 +105,24 @@ function readAin(file,expect){
  return {...value,lines:value.lines.slice(),structure:{...value.structure}};
 }
 // ---- Paths and state --------------------------------------------------------------------------
-const stateFile=root=>path.join(root,'data/config/original-text.json');
-const indexDir=(root,id)=>path.join(root,'data/original-text',crypto.createHash('sha256').update(String(id)).digest('hex').slice(0,16));
-function readState(root){try{return JSON.parse(fs.readFileSync(stateFile(root),'utf8'))||{};}catch{return {};}}
-function writeState(root,id,patch){const all=readState(root);all[id]={...all[id],...patch,updatedAt:Date.now()};fs.mkdirSync(path.dirname(stateFile(root)),{recursive:true});fs.writeFileSync(stateFile(root)+'.tmp',JSON.stringify(all,null,1));fs.renameSync(stateFile(root)+'.tmp',stateFile(root));return all[id];}
+const installedStateFile=root=>path.join(root,'data/config/original-text.json');
+const componentCache=root=>path.join(root,'cache','adapt-original-text',module.adaptDigest);
+const stateFile=root=>module.adaptDigest?path.join(componentCache(root),'state.json'):installedStateFile(root);
+const indexDir=(root,id)=>path.join(module.adaptDigest?componentCache(root):path.join(root,'data/original-text'),crypto.createHash('sha256').update(String(id)).digest('hex').slice(0,16));
+function savedState(file){try{return JSON.parse(fs.readFileSync(file,'utf8'))||{};}catch{return {};}}
+function readState(root){
+ const all=savedState(installedStateFile(root));
+ if(module.adaptDigest)for(const [id,derived] of Object.entries(savedState(stateFile(root))))all[id]={...all[id],...derived};
+ return all;
+}
+function writeState(root,id,patch){
+ const file=stateFile(root),all=savedState(file);
+ // Only derived fields are stored in the component cache. User imports and settings come from the installed state.
+ all[id]={...all[id],...patch,updatedAt:Date.now()};
+ fs.mkdirSync(path.dirname(file),{recursive:true});const temp=file+'.'+crypto.randomUUID()+'.tmp';
+ try{fs.writeFileSync(temp,JSON.stringify(all,null,1));fs.renameSync(temp,file);}finally{fs.rmSync(temp,{force:true});}
+ return module.adaptDigest?{...savedState(installedStateFile(root))[id],...all[id]}:all[id];
+}
 function writeIndex(root,id,name,value){const dir=indexDir(root,id);fs.mkdirSync(dir,{recursive:true});const file=path.join(dir,name);fs.writeFileSync(file+'.tmp',JSON.stringify(value));fs.renameSync(file+'.tmp',file);return file;}
 function readIndex(file){const value=JSON.parse(fs.readFileSync(file,'utf8'));if(value.schema!==SCHEMA)throw Error('ORIGINAL_INDEX_SCHEMA');return value;}
 /* E-S4 a folder can hold several .ain (a Chinese and a Japanese one, a System 3.9 AINI next to it): when the exe name picks none, the System4 ones are kept and the biggest wins */
@@ -927,7 +941,11 @@ function adoptOriginal(root,id,state,dir){
 /* E545 what the provider for this program is built from: the reader keeps a provider whose key has not changed (its reading position too) and rebuilds one whose script, patch or mode changed while the game runs */
 function providerEntry(root,executable,id,{runtimeOnly=false}={}){
  const program=String(executable||''),dir=path.dirname(program).toLowerCase();
- return Object.entries(readState(root)).find(([key,s])=>(id===undefined||id===key)&&
+ const state=readState(root);
+ if(module.adaptDigest&&id&&(!state[id]||state[id].runtime?.reader!==READER&&!savedState(stateFile(root))[id])){
+  state[id]=scanRunning(root,id,program);
+ }
+ return Object.entries(state).find(([key,s])=>(id===undefined||id===key)&&
   (s?.runtime?.file?runningDirOf(s.runtime).toLowerCase()===dir&&runtimeMatchesExecutable(s.runtime,program):!runtimeOnly&&String(s?.gameDir||'').toLowerCase()===dir));
 }
 const indexDigests=new Map();

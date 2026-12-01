@@ -148,7 +148,7 @@ function beginGame(root, engine, options = {}) {
   const dir = path.join(root, 'data', 'adapt-components');
   const log = options.log || (event => report(root, event));
   let versions;
-  try { versions = fs.readdirSync(path.join(dir, engine)).filter(releaseNumber).sort((a,b) => packs.semverCompare(b,a)); }
+  try { versions = fs.readdirSync(path.join(dir, engine)).filter(releaseNumber).sort((a,b) => packs.semverCompare(b,a) || b.length-a.length || b.localeCompare(a,'en')); }
   catch (error) { if (error.code !== 'ENOENT') log({event:'skip',engine,reason:error.code}); return fallback; }
   if (!versions.length) return fallback;
   const app = options.app ?? packs.appVersion(root), keys = options.keys ?? keyList;
@@ -169,6 +169,7 @@ function beginGame(root, engine, options = {}) {
           const reason = error instanceof SyntaxError ? 'JSON' : error.code || error.message;
           log({event:'skip',engine,version,reason}); continue;
         }
+        if (row.attempt) row.failure = null; // The preceding launch never reported an outcome.
         if (row.current !== version) {
           row.previous = row.working.find(v => v !== version) || null;
           row.failure = null;
@@ -207,7 +208,8 @@ function beginGame(root, engine, options = {}) {
         finished = true;
       } catch (error) { log({event:'state-error',engine,reason:error.code || 'STATE'}); }
     }
-    return {snapshot, ...moduleScope(snapshot, options.install), finish};
+    const hasReader = [...snapshot.sources.keys()].some(rel => rel.startsWith('services/original-engines/'));
+    return {snapshot, hasReader, ...moduleScope(snapshot, options.install), finish};
   } catch (error) {
     log({event:'state-error',engine,reason:error.code || 'STATE'});
     return fallback;
@@ -215,13 +217,22 @@ function beginGame(root, engine, options = {}) {
 }
 
 const games = new Map();
-const exeKey = exe => process.platform === 'win32' ? exe.toLowerCase() : exe;
-function forGame(exe) { return exe ? games.get(exeKey(exe)) : undefined; }
+function exeKey(exe) {
+  const file = require('./launch-path.cjs').canonical(exe);
+  return process.platform === 'win32' ? file.toLowerCase() : file;
+}
+function forGame(exe) { return exe && games.size ? games.get(exeKey(exe)) : undefined; }
+function originalTextFor(exe) {
+  const session = forGame(exe);
+  return session?.hasReader ? session.requireAdapt('services/original-text.cjs') : require('./original-text.cjs');
+}
+function bindAlias(exe, session) {
+  if (exe && session?.snapshot) games.set(exeKey(exe),session);
+}
 
 function start(root, exe, label, options) {
   // Library labels include aliases (e.g. "Unity (Utage)" and "BGI / Ethornell").
-  const key = exeKey(exe);
-  games.delete(key);
+  end(forGame(exe));
   if (!fs.existsSync(path.join(root,'data','adapt-components'))) return undefined;
   let name = String(label || '').toLowerCase().trim();
   if (!name || name === 'unity') {
@@ -231,12 +242,12 @@ function start(root, exe, label, options) {
   const framework = /^unity\s*\(([a-z0-9-]+)\)$/.exec(name);
   const engine = framework?.[1] || require('../core/profiles/index.cjs').engineId(name);
   const session = beginGame(root, engine, options);
-  if (session.snapshot) games.set(key, session);
+  bindAlias(exe,session);
   return session;
 }
 
-function end(exe, session) {
-  if (session && forGame(exe) === session) games.delete(exeKey(exe));
+function end(session) {
+  if (session) for (const [key,active] of games) if (active === session) games.delete(key);
 }
 
 const profileSession = new AsyncLocalStorage();
@@ -253,4 +264,4 @@ function engineProfile(id) {
   return session.requireAdapt(rel);
 }
 
-module.exports = {beginGame, moduleScope, start, end, forGame, profileFor, engineProfile};
+module.exports = {beginGame, moduleScope, start, end, forGame, bindAlias, originalTextFor, profileFor, engineProfile};
