@@ -8,6 +8,8 @@ static_assert(sizeof(Request)==8108);
 static const Page *page;
 static void *findRoots,*getParent,*scrollType,*rootType,*tmpClass;
 static const void *(*fieldType)(void*);
+static const char *(*imageName)(void*);
+static void *(*classFromName)(void*,const char*,const char*);
 static size_t lineAt,indexAt,visibleAt;
 struct FieldState {
   int generation=0,sw=0,sh=0;
@@ -31,23 +33,37 @@ static void *TypeMethod(void *cls,const char *name){
        Is(api.klass(api.param(m,0)),"System","Type"))return m;
   return nullptr;
 }
+// A class of the page's assembly, by the il2cpp API alone: no thread attach or detach (see Class, NaninovelChoiceGeometry.h)
+static void *Lookup(const char *assembly,const char *ns,const char *name){
+  void *domain=Il2cppDraw::A.domain_get?Il2cppDraw::A.domain_get():nullptr;
+  if(!domain||!imageName||!classFromName)return nullptr;
+  size_t n=0;void **assemblies=Il2cppDraw::A.domain_get_assemblies(domain,&n);
+  const size_t length=strlen(assembly);
+  for(size_t i=0;assemblies&&i<n;i++){
+    void *image=Il2cppDraw::A.assembly_get_image(assemblies[i]);
+    const char *file=image?imageName(image):nullptr;
+    if(!file||_strnicmp(file,assembly,length)||(file[length]&&_stricmp(file+length,".dll")))continue;
+    return classFromName(image,ns,name);
+  }
+  return nullptr;
+}
 static void Install(HMODULE module,const Classes &c){
-  if(!Il2cppDraw::Get(module,"il2cpp_field_get_type",fieldType))return;
+  if(!Il2cppDraw::Get(module,"il2cpp_field_get_type",fieldType)||!Il2cppDraw::Get(module,"il2cpp_image_get_name",imageName)||
+     !Il2cppDraw::Get(module,"il2cpp_class_from_name",classFromName))return;
   tmpClass=c.tmp;
   auto line=meta.field(c.character,"lineNumber"),index=meta.field(c.character,"index"),visible=meta.field(c.character,"isVisible");
   if(!line||!index||!visible)return;
   lineAt=meta.offset(line)-meta.objectHeader();indexAt=meta.offset(index)-meta.objectHeader();
   visibleAt=meta.offset(visible)-meta.objectHeader();
-  findRoots=TypeMethod(Class("UnityEngine.CoreModule","UnityEngine","Object"),"FindObjectsOfType");
-  getParent=TypeMethod(Class("UnityEngine.CoreModule","UnityEngine","Component"),"GetComponentInParent");
-  auto scroll=Class("UnityEngine.UI","UnityEngine.UI","ScrollRect");
-  if(scroll)scrollType=meta.typeObject(meta.type(scroll));
+  findRoots=TypeMethod(c.object,"FindObjectsOfType");
+  getParent=TypeMethod(c.component,"GetComponentInParent");
+  if(c.scroll)scrollType=meta.typeObject(meta.type(c.scroll));
 }
 static void *FindLabel(void *roots,const std::wstring &text,const std::string &selector){
   if(!roots)return nullptr;
   auto dot=selector.find('.');
   if(dot==std::string::npos)return nullptr;
-  auto cls=Class(page->assembly,page->space,selector.substr(0,dot).c_str());
+  auto cls=Lookup(page->assembly,page->space,selector.substr(0,dot).c_str());
   auto field=cls?meta.field(cls,selector.c_str()+dot+1):nullptr;
   if(!field||!api.assignable(tmpClass,api.klass(fieldType(field))))return nullptr;
   auto ownerType=meta.typeObject(meta.type(cls));
@@ -133,7 +149,7 @@ static void Tick(ULONGLONG now){
       f.generation=gen;
       Msg::Log("ToMe_NANICATALOG accepted %d %d",i,gen);
       if(!searched){
-        if(!rootType){auto cls=Class(page->assembly,page->space,page->root);if(cls)rootType=meta.typeObject(meta.type(cls));}
+        if(!rootType){auto cls=Lookup(page->assembly,page->space,page->root);if(cls)rootType=meta.typeObject(meta.type(cls));}
         if(rootType)roots=Call(findRoots,nullptr,&rootType);
         searched=true;
       }
