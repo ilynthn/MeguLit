@@ -314,6 +314,22 @@ QQ 群：**1131267542** &nbsp;·&nbsp; 手机 QQ 扫码，或者[点这里用网
 </details>
 
 <details>
+<summary><b>更新失败，或者重启后还是旧版本</b></summary>
+
+<br>
+
+最常见的原因是**杀毒软件误判**。火绒、360、腾讯电脑管家、Windows 安全中心有时会把 MeguLit 的安装脚本或程序当成可疑文件拦下或隔离，更新就装不上。MeguLit 是开源软件，源码都在这个仓库里，可以放心放行
+
+1. 在系统托盘（任务栏右下角）右键 MeguLit 图标 → 退出，确认它彻底关掉了
+2. 打开你的杀毒软件，在「隔离区 / 恢复区 / 保护历史记录」里找有没有被拦的 MeguLit 文件。有的话选「恢复」，再把 MeguLit 的安装文件夹加进「信任区 / 白名单 / 排除项」（默认是 `%LOCALAPPDATA%\Programs\MeguLit`）
+3. 重新打开 MeguLit，点一次检查更新，等它自己重启
+4. 还是旧版本的话，去 [Releases](https://github.com/ilynthn/MeguLit/releases/latest) 下载完整包，**完整解压**后先退出 MeguLit，再双击 `Install MeguLit.cmd`，装到原来的文件夹。游戏库、学习记录和设置都会保留
+
+解压时提示「文件包含病毒或潜在的垃圾软件」，就是被杀毒软件拦了，按第 2 步放行后重新解压。还不行就到 [交流群](#zh-qq) 或 [Issues](https://github.com/ilynthn/MeguLit/issues) 告诉我们，附上杀毒软件里显示的威胁名称和 `logs\update.log`
+
+</details>
+
+<details>
 <summary><b>Anki 连不上</b></summary>
 
 <br>
@@ -463,6 +479,7 @@ The game's story text must be the original Japanese. Needs Windows 10 / 11 x64 a
 - **Translations cut off, or text on the desktop in fullscreen?** Play in **windowed mode**. In exclusive fullscreen the overlay cannot stay on top of the game.
 - **Garbled text?** The story must be in Japanese. Otherwise re-pick the text stream from <kbd>Alt</kbd> + <kbd>T</kbd>.
 - **Does an update delete my data?** No. Only program files are replaced.
+- **Update failed, or still the old version after restarting?** Usually an antivirus (Windows Security, or third-party ones) blocked or quarantined a MeguLit file. Quit MeguLit from the tray, restore the file from the antivirus quarantine / protection history, and add the MeguLit folder (default `%LOCALAPPDATA%\Programs\MeguLit`) to its exclusions. Then open MeguLit and check for updates again. If it still fails, download the full package from [Releases](https://github.com/ilynthn/MeguLit/releases/latest), extract all of it, quit MeguLit, and run `Install MeguLit.cmd` into the same folder; your library, history and settings are kept. If it keeps failing, open an [issue](https://github.com/ilynthn/MeguLit/issues) with the threat name shown by the antivirus and `logs\update.log`.
 
 GPL-3.0-or-later · [LICENSE](LICENSE) · [THIRD-PARTY.md](THIRD-PARTY.md)
 
@@ -536,6 +553,7 @@ GPL-3.0-or-later · [LICENSE](LICENSE) · [THIRD-PARTY.md](THIRD-PARTY.md)
 - **フルスクリーンで翻訳が欠ける・文字がデスクトップに出る**：**ウィンドウモード**で遊んでください。排他フルスクリーンではオーバーレイを前面に保てません
 - **文字化けする**：本文が日本語か確認し、<kbd>Alt</kbd> + <kbd>T</kbd> からテキストストリームを選び直してください
 - **アップデートでデータは消える？**：消えません。プログラムだけを置き換えます
+- **アップデートに失敗する／再起動しても古いバージョンのまま**：多くはウイルス対策ソフト（Windows セキュリティやほかの製品）の誤検知で、MeguLit のファイルがブロックまたは隔離されています。タスクトレイから MeguLit を終了し、隔離・保護の履歴からファイルを復元して、MeguLit のフォルダー（既定は `%LOCALAPPDATA%\Programs\MeguLit`）を除外に追加してください。そのあと MeguLit を開いて、もう一度アップデートを確認します。それでも駄目なら [Releases](https://github.com/ilynthn/MeguLit/releases/latest) から完全版をダウンロードしてすべて展開し、MeguLit を終了してから `Install MeguLit.cmd` で同じフォルダーにインストールします。ライブラリ、学習記録、設定は残ります。解決しない場合は、ウイルス対策ソフトに表示された脅威名と `logs\update.log` を添えて [Issue](https://github.com/ilynthn/MeguLit/issues) でお知らせください
 
 GPL-3.0-or-later · [LICENSE](LICENSE) · [THIRD-PARTY.md](THIRD-PARTY.md)
 
