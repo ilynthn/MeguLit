@@ -1,0 +1,174 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+'use strict';
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs'), path = require('node:path'), os = require('node:os');
+const crypto = require('node:crypto');
+const components = require('../services/adapt-components.cjs');
+const packs = require('../services/adapter-packs.cjs');
+const engine = 'higurashi';
+const profile = 'core/profiles/engines/higurashi.cjs';
+const reader = 'services/original-engines/higurashi.cjs';
+const helper = 'services/original-engines/higurashi-rows.cjs';
+const shipped = "module.exports = '内置台词\\r\\n二行目';\r\n";
+
+function put(file, content) {
+  fs.mkdirSync(path.dirname(file), {recursive:true});
+  fs.writeFileSync(file, content);
+}
+function fixture(t) {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(),'adapt-'));
+  t.after(() => fs.rmSync(root,{recursive:true,force:true}));
+  const {privateKey, publicKey} = crypto.generateKeyPairSync('ed25519');
+  const keys = [{id:'c1',alg:'ed25519',publicKey:publicKey.export({format:'der',type:'spki'}).toString('base64')}];
+  const logs = [], options = {keys,app:'1.5.0',install:root,log:event=>logs.push(event)};
+  const store = path.join(root,'data','adapt-components');
+  put(path.join(root,reader),shipped);
+  const publish = (version, files, edit=()=>{}) => {
+    const dir = path.join(store,engine,version);
+    const manifest = {schema:'megulit.adapt-component',engine,version,minApp:'1.0.0',maxApp:'2.0.0',requires:['engine-js'],files:[]};
+    for (const [rel,bytes] of Object.entries(files)) {
+      put(path.join(dir,'files',rel),bytes);
+      manifest.files.push({path:rel,size:Buffer.byteLength(bytes),sha256:crypto.createHash('sha256').update(bytes).digest('hex')});
+    }
+    edit(manifest);
+    put(path.join(dir,'manifest.json'),JSON.stringify(manifest,null,2));
+    put(path.join(dir,'manifest.sig'),JSON.stringify(packs.sign(manifest,privateKey,'c1').signature));
+    return dir;
+  };
+  return {root,store,options,publish,logs,begin:()=>components.beginGame(root,engine,options)};
+}
+
+test('without a package the installed module, filename, bytes and module cache survive game launch',t=>{
+  const f=fixture(t), file=path.join(f.root,reader);
+  const api=f.begin();
+  assert.equal(api.snapshot,null);
+  assert.equal(api.requireAdapt(reader),require(file));
+  assert.deepEqual(fs.readFileSync(require.resolve(file)),Buffer.from(shipped));
+  assert.equal(fs.existsSync(f.store),false);
+  assert.deepEqual(f.logs,[]);
+});
+
+for (const [name,reason,edit,after] of [
+  ['wrong signing key','UNKNOWN_KEY',null,dir=>put(path.join(dir,'manifest.sig'),JSON.stringify({alg:'ed25519',keyId:'k1',value:'AAAA'}))],
+  ['invalid Ed25519 signature','BAD_SIGNATURE',null,dir=>put(path.join(dir,'manifest.sig'),JSON.stringify({alg:'ed25519',keyId:'c1',value:'AAAA'}))],
+  ['file contents changed','HASH',null,dir=>put(path.join(dir,'files',helper),'different')],
+  ['truncated file','HASH',null,dir=>put(path.join(dir,'files',helper),'')],
+  ['future minimum','APP_TOO_OLD',m=>m.minApp='1.5.1'],
+  ['expired maximum','APP_TOO_NEW',m=>m.maxApp='1.5.0-beta.1'],
+  ['malformed app range','MANIFEST',m=>m.minApp='*'],
+  ['unavailable capability','CAPABILITY',m=>m.requires=['future-capability']],
+  ['parent directory','PATH',m=>m.files[1].path='services/original-engines/../runtime.cjs'],
+  ['absolute path','PATH',m=>m.files[1].path='/services/original-engines/higurashi.cjs'],
+  ['drive-relative path','PATH',m=>m.files[1].path='C:runtime.cjs'],
+  ['other engine','PATH',m=>m.files[1].path='services/original-engines/naninovel.cjs'],
+  ['kernel module','PATH',m=>m.files[1].path='core/profiles/defaults.cjs'],
+  ['html file','PATH',m=>m.files[1].path='services/original-engines/higurashi.html'],
+  ['duplicate path','PATH',m=>m.files[1]=m.files[0]],
+  ['directory version mismatch','MANIFEST',m=>m.version='2'],
+]) test(name+' leaves the whole game on its shipped reader',t=>{
+  const f=fixture(t);
+  const dir=f.publish('1',{[reader]:"module.exports='updated'",[helper]:'123456789'},edit || undefined);
+  after?.(dir);
+  const run=f.begin();
+  assert.equal(run.snapshot,null);
+  assert.equal(run.requireAdapt(reader),require(path.join(f.root,reader)));
+  assert.equal(f.logs[0].reason,reason);
+});
+
+test('a mixed package is checked and stays inactive until native loading is available',t=>{
+  const f=fixture(t), native='native/megulit-engine.exe';
+  const dir=f.publish('1',{[reader]:"module.exports='updated'",[native]:'fixture'});
+  assert.equal(f.begin().snapshot,null);
+  assert.equal(f.logs.at(-1).reason,'NATIVE_NOT_ACTIVE');
+  put(path.join(dir,'files',native),'changed');
+  assert.equal(f.begin().snapshot,null);
+  assert.equal(f.logs.at(-1).reason,'HASH');
+});
+
+test('a linked files directory cannot supply files from outside a package',t=>{
+  const f=fixture(t), dir=f.publish('1',{[reader]:shipped});
+  const files=path.join(dir,'files'), outside=path.join(f.root,'outside');
+  fs.renameSync(files,outside);
+  fs.symlinkSync(outside,files,process.platform==='win32'?'junction':'dir');
+  assert.equal(f.begin().snapshot,null);
+  assert.equal(f.logs[0].reason,'PATH');
+});
+
+test('a running game keeps verified bytes, dependencies and its module cache when another version arrives',t=>{
+  const f=fixture(t), entry="module.exports=require('./higurashi-rows.cjs')+require('./file-key.cjs')";
+  put(path.join(f.root,'services/original-engines/file-key.cjs'),"module.exports='!'");
+  const dir=f.publish('1',{[reader]:entry,[helper]:"module.exports='一'"});
+  const first=f.begin();
+  put(path.join(dir,'files',helper),"module.exports='替'");
+  put(path.join(dir,'files/services/original-engines/file-key.cjs'),"throw Error('unsigned')");
+  f.publish('2',{[reader]:entry,[helper]:"module.exports='二'"});
+  const second=f.begin();
+  assert.equal(second.requireAdapt(reader),'二!');
+  assert.equal(first.requireAdapt(reader),'一!');
+  assert.equal(require(path.join(f.root,reader)),'内置台词\r\n二行目');
+});
+
+for (const stage of ['hook-connect','plugin-start','reader-crash']) {
+  test('two consecutive '+stage+' outcomes on distinct launches restore the last working version',t=>{
+    const f=fixture(t), make=v=>f.publish(v,{[reader]:'module.exports='+JSON.stringify(v)});
+    make('1'); f.begin().finish('ok');
+    make('2');
+    const stale=f.begin(), first=f.begin();
+    stale.finish(stage); first.finish(stage); first.finish(stage);
+    const second=f.begin();
+    assert.equal(second.requireAdapt(reader),'2');
+    second.finish(stage);
+    assert.equal(second.requireAdapt(reader),'2');
+    assert.equal(f.begin().requireAdapt(reader),'1');
+    assert.equal(JSON.parse(fs.readFileSync(path.join(f.store,'state.json')))[engine].current,'1');
+    assert.equal(f.logs.filter(e=>e.event==='rollback').length,1);
+    make('3'); assert.equal(f.begin().requireAdapt(reader),'3');
+  });
+}
+test('other stages and a successful run interrupt a failure streak; a first release rolls back to shipped bytes',t=>{
+  const f=fixture(t);
+  f.publish('1',{[reader]:"module.exports='trial'"});
+  for (const stage of ['hook-connect','plugin-start','ok','plugin-start']) {
+    const s=f.begin(); assert.equal(s.requireAdapt(reader),'trial'); s.finish(stage);
+  }
+  const last=f.begin(); assert.equal(last.requireAdapt(reader),'trial'); last.finish('plugin-start');
+  assert.equal(f.begin().requireAdapt(reader),require(path.join(f.root,reader)));
+});
+
+test('a script-model worker reads the pinned engine and keeps its disk cache separate across launches',async t=>{
+  const f=fixture(t), exe=path.join(f.root,'game','Novel.exe');
+  const script=require('../services/script-model.cjs');
+  const profileSource="module.exports={engine:'higurashi',matches:()=>true,settings:{source:{scriptSemantics:true}}}";
+  const publish=(v,text)=>f.publish(v,{[profile]:profileSource,[reader]:
+    "module.exports={semanticSources:()=>[],semanticScenes:()=>[{records:[{kind:'dialogue',text:"+JSON.stringify(text)+"}]}]}"});
+  const options={...f.options,install:undefined};
+  const begin=()=>components.start(f.root,exe,'Unity (Higurashi)',options);
+  const hooks={setScriptModel(value){this.model=value;}};
+  const bind=()=>script.bind(hooks,f.root,exe,{engine:'unity',source:{scriptSemantics:true}});
+  t.after(()=>components.end(exe,components.forGame(exe)));
+  publish('1','甲');const first=begin();
+  await bind();assert.equal(hooks.model[0].records[0].text,'甲');
+  publish('2','乙');
+  await bind();assert.equal(hooks.model[0].records[0].text,'甲');
+  begin();components.end(exe,first);
+  await bind();assert.equal(hooks.model[0].records[0].text,'乙');
+  assert.equal(fs.readdirSync(path.join(f.root,'cache','script-model')).length,2);
+});
+
+test('reader worker crashes on two launches retire the trial without replacing an active game',async t=>{
+  const f=fixture(t), exe=path.join(f.root,'game','Novel.exe');
+  const profileSource="module.exports={matches:()=>true,settings:{}}";
+  f.publish('1',{[profile]:profileSource,[reader]:"throw Error('trial reader failed')"});
+  const script=require('../services/script-model.cjs');
+  for(let attempt=0;attempt<2;attempt++) {
+    const run=components.start(f.root,exe,'Unity (Higurashi)',{...f.options,install:undefined});
+    const hooks={setScriptModel(value){this.model=value;}};
+    await script.bind(hooks,f.root,exe,{engine:'unity',source:{scriptSemantics:true}});
+    assert.equal(hooks.model,null);
+    assert.equal(run.snapshot.version,'1');
+    components.end(exe,run);
+  }
+  assert.equal(f.begin().snapshot,null);
+  assert.equal(f.logs.at(-1).stage,'reader-crash');
+});

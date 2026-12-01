@@ -1,0 +1,10 @@
+{
+  "note": "Development public key only. Replace c1 with the maintainer public key before release.",
+  "keys": [
+    {
+      "id": "c1",
+      "alg": "ed25519",
+      "publicKey": "MCowBQYDK2VwAyEA+RfeFLHDz/tT54WdVe9CEBE4N2OMVssm5fscVXfxC5k="
+    }
+  ]
+}

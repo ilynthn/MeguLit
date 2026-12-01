@@ -601,6 +601,7 @@ function refreshCachedPatchReport(root,id,state){
    included) met a 42420-line patch from the fixed reader, pairing called it unrelated text and the patch was dropped. The
    index now also carries a stamp of the reader code; another stamp reads the script again and rebuilds the patch. */
 const READER=(()=>{try{const h=require('node:crypto').createHash('sha256');const dir=path.join(__dirname,'original-engines');
+ if(module.adaptDigest)h.update(module.adaptDigest);
  for(const f of fs.readdirSync(dir).filter(n=>n.endsWith('.cjs')).sort())h.update(f+'|').update(fs.readFileSync(path.join(dir,f)));
  /* E561 the adapter-pack runtime reads scripts too: a fix to it reads the games it serves again */
  try{h.update('adapter-packs|').update(fs.readFileSync(path.join(__dirname,'adapter-packs.cjs')));}catch{}
