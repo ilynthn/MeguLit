@@ -4,6 +4,11 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs'), path = require('node:path'), os = require('node:os');
 const crypto = require('node:crypto');
+const sandbox = fs.mkdtempSync(path.join(os.tmpdir(),'adapt-env-'));
+process.env.MEGULIT_ROOT = sandbox;
+process.env.MEGULIT_WORK = sandbox;
+process.env.MEGULIT_RELAY_BASE = 'off';
+test.after(() => fs.rmSync(sandbox,{recursive:true,force:true}));
 const components = require('../services/adapt-components.cjs');
 const packs = require('../services/adapter-packs.cjs');
 const engine = 'higurashi';
@@ -45,6 +50,8 @@ test('without a package the installed module, filename, bytes and module cache s
   assert.equal(api.snapshot,null);
   assert.equal(api.requireAdapt(reader),require(file));
   assert.deepEqual(fs.readFileSync(require.resolve(file)),Buffer.from(shipped));
+  put(path.join(f.root,helper),'module.exports=Buffer.from(__filename)');
+  assert.deepEqual(api.requireAdapt(helper),Buffer.from(path.join(f.root,helper)));
   assert.equal(fs.existsSync(f.store),false);
   assert.deepEqual(f.logs,[]);
 });
@@ -171,4 +178,36 @@ test('reader worker crashes on two launches retire the trial without replacing a
   }
   assert.equal(f.begin().snapshot,null);
   assert.equal(f.logs.at(-1).stage,'reader-crash');
+});
+
+test('a Unity session counts abnormal exit before the first plugin response; normal exit and later crashes do not count',t=>{
+  const f=fixture(t), {UnityTextPath}=require('../core/text-paths-unity.cjs');
+  f.publish('1',{[reader]:"module.exports='trial'"});
+  for (const [line,code] of [['',0],['ToMe_UNITY status ready',1],['',1],['',1]]) {
+    const run=f.begin(); assert.equal(run.requireAdapt(reader),'trial');
+    const unity=new UnityTextPath();
+    unity.onStartupFailure=()=>run.finish('plugin-start');
+    if(line)unity.line(line);
+    unity.exited(code);
+  }
+  assert.equal(f.begin().snapshot,null);
+  assert.equal(f.logs.at(-1).stage,'plugin-start');
+});
+
+test('the profile registry applies signed settings only to the running game that selected them',t=>{
+  const f=fixture(t), exe=path.join(f.root,'novel.exe'), other=path.join(f.root,'other.exe');
+  const options={...f.options, install:undefined};
+  const choice=exe=>components.profileFor({exe,engine:'unity'}).choice.filters;
+  const original=choice(exe);
+  const publish=(version,filter)=>f.publish(version,{[profile]:
+    "module.exports={engine:'higurashi',matches:()=>true,settings:{choice:{filters:["+JSON.stringify(filter)+"]}}}"});
+  publish('1','signed-v1');
+  const run=components.start(f.root,exe,'Unity (Higurashi)',options);
+  t.after(()=>components.end(exe,components.forGame(exe)));
+  assert.deepEqual(choice(exe),['signed-v1']);
+  assert.deepEqual(choice(other),original);
+  publish('2','signed-v2'); assert.deepEqual(choice(exe),['signed-v1']);
+  components.end(exe,run); assert.deepEqual(choice(exe),original);
+  components.start(f.root,exe,'Unity (Higurashi)',options);
+  assert.deepEqual(choice(exe),['signed-v2']);
 });

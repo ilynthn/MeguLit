@@ -28,7 +28,7 @@ const exeName=p=>path.win32.basename(String(p||'')).toLowerCase();
 
 const cache={engines:new Map(),games:null};
 function readDir(dir){try{return fs.readdirSync(dir).filter(f=>f.endsWith('.cjs')).sort();}catch{return [];}}
-function loadEngine(id){if(!id)return null;if(cache.engines.has(id))return cache.engines.get(id);let e=null;const file=path.join(ENGINE_DIR,id+'.cjs');if(fs.existsSync(file))e=require(file);cache.engines.set(id,e);return e;}
+function loadEngine(id){if(!id)return null;const component=require('../../services/adapt-components.cjs').engineProfile(id);if(component!==undefined)return component;if(cache.engines.has(id))return cache.engines.get(id);let e=null;const file=path.join(ENGINE_DIR,id+'.cjs');if(fs.existsSync(file))e=require(file);cache.engines.set(id,e);return e;}
 // The registry reports e.g. Unity (Utage). A matched Seed also names the framework
 // when only the parent engine or the executable is known at startup.
 function frameworkFor(label,parent,seedFramework){
