@@ -121,7 +121,6 @@ const web=name=>fs.readFileSync(path.join(__dirname,'..','web',name),'utf8');
 test('the listed pages call the shared renderer',()=>{
   const uses={
     'grammar.js':['gm-ex"><p class="gm-ja" lang="ja"${exAttr(e.text,e.ruby,esc)}','gm-lead-line"><p class="gm-ja" lang="ja"${exAttr(lead.text','gm-gap-line" data-gap="${i}"><p class="gm-ja" lang="ja"${exAttr(q.text','gm-ja gm-q" lang="ja"${exAttr(q.text','gm-jd-plain"${exAttr(o.text,\'none\'','lang="ja"${exAttr(scene.pieces'],
-    'sentences-page.js':['sp-card-ja" lang="ja"${exAttr(','sp-r-ja" lang="ja" data-sp-pick="${item.id}"${exAttr('],
     'detail-collect.js':['esr-ex" lang="ja"${exAttr(','gl-sl-ja" lang="ja"${exAttr(','gl-r-ja" lang="ja"${exAttr(','setExample(big,','gs-q" lang="ja"${exAttr(lead.text'],
     'app.js':['installExampleRuby({api})','<p lang="ja"${exAttr(item.text,null,esc)}>','<span lang="ja"${exAttr(String(item.example_text)'],
     'dict-home.js':['<q lang="ja"${exAttr(v.example_text'],
@@ -129,8 +128,7 @@ test('the listed pages call the shared renderer',()=>{
     'home-tv.js':['tv-stxt" lang="ja"${exAttr(t,','setExample(line,s)'],
   };
   for(const [file,needles] of Object.entries(uses)){const src=web(file);assert.match(src,/from '\.\/example-ruby\.js'/,file);for(const n of needles)assert.ok(src.includes(n),file+': '+n);}
-  // Both heading layouts use the same reading attributes, with different classes and focusability.
-  assert.match(web('sentences-page.js'), /<h2 class="sp-big[^"\r\n]*" lang="ja" aria-live="polite"[^\r\n]*\$\{exAttr\(x\.text,null,esc\)\}/);
+  // Sentence headings, cards and list rows are checked in the mounted sentences page test.
   /* blanks never get a reading */
   assert.ok(web('grammar.js').includes('aria-label="${esc(w.placeHere)}" data-exr-skip>'));assert.ok(web('grammar.js').includes('" data-exr-skip${answered==null'));
   /* Anki exports use the same rule */

@@ -180,6 +180,10 @@ test('focusSentence clears previous search query so focused sentence is visible 
         locale:'zh',esc:window.__esc,toast:()=>{},errorMessage:String,empty:String,emptyLabel:'',readTime:()=>'',datetime:()=>'',icon:()=>'',isCurrent:()=>true,
         rerender:()=>{},lookup:()=>{},openGame:()=>{},openBook:id=>opened.push(id),cover:()=>''
       });
+      const visibleRuby=['.sp-big','.sp-card-ja','.sp-r-ja'].map(selector=>{
+        const element=mount.querySelector(selector);
+        return [element.lang,element.getAttribute('data-exr')];
+      });
       const tile=mount.querySelector('[data-sp-book]');
       tile.scrollIntoView();
       for(let i=0;i<60&&!tile.querySelector('img.cover');i++)await new Promise(requestAnimationFrame);
@@ -188,9 +192,9 @@ test('focusSentence clears previous search query so focused sentence is visible 
       const immediate = opened.length === 1 && !document.querySelector('.sp-ghost');
       const selected=[...mount.querySelectorAll('.sp-list [data-sentence-id]')].map(node=>node.dataset.sentenceId);
       mount.querySelector('.sp-list [data-sentence-book]').click();
-      return {cover,requested,selected,opened,immediate};
+      return {cover,requested,selected,opened,immediate,visibleRuby};
     })()`);
-    assert.deepEqual(book,{cover:true,requested:['novel-original'],selected:['5','6'],opened:['novel-original','novel-original'],immediate:true});
+    assert.deepEqual(book,{cover:true,requested:['novel-original'],selected:['5','6'],opened:['novel-original','novel-original'],immediate:true,visibleRuby:Array(3).fill(['ja','書籍の例文です。'])});
 
     await cdp.send('Emulation.setEmulatedMedia', {features:[{name:'prefers-reduced-motion',value:'no-preference'}]});
     for (const kind of ['book','game']) {
