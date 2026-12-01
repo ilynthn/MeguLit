@@ -310,13 +310,13 @@ class Reader{
     runs (a stale patch rebuilt in the background, the start-up script prewarm, a cold run) and on every settings save;
     an unchanged key keeps the provider and its reading position, a changed one rebuilds it. force rebuilds anyway. */
  refreshTextSource({force=true,exe=this.textExe||this.gameExe||'',pid=this.gamePid||0}={}){try{const hooks=this.gal?.hooks;if(!hooks)return;if(hooks.setScriptModel){
-   const profile=exe && (hooks.profileInput?.exe===exe ? hooks.profile : components.profileFor({exe}));
+   const profile=exe && (hooks.profileInput?.exe===exe ? hooks.profile : require('./adapt-components.cjs').profileFor({exe}));
    require('./script-model.cjs').bind(hooks,this.root,exe,profile,force);
   }/* E330 the 零延迟翻译 switch in the translation settings */
   hooks.scriptAllowed=()=>{const prefs=this.prefs(),archive=hooks.originalText?.archiveImport===true;return (archive?hooks.originalText.isCurrent():prefs.scriptTranslation!==false)&&prefs.learnerLanguage!=='en';};
   const allowed=hooks.scriptAllowed();
   let game;try{const db=require('./store.cjs').openStore(this.root);try{game=require('./library.cjs').activeGameForProgram(db,exe);}finally{db.close();}}catch{}
-  const ot=components.originalTextFor(exe),key=exe?String(exe).toLowerCase()+'|'+ot.providerKey(this.root,exe,game?.id):'';
+  const ot=require('./adapt-components.cjs').originalTextFor(exe),key=exe?String(exe).toLowerCase()+'|'+ot.providerKey(this.root,exe,game?.id):'';
   const sourceChanged=hooks.textSourceKey!==key;
   if(hooks.textSourceAllowed!==allowed||sourceChanged){
    this.strictMtCache?.clear();this.embedCache?.clear();this.embedOrigins?.clear();this.humanLines?.clear();hooks.textSourceAllowed=allowed;

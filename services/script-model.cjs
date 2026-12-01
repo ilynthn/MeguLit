@@ -12,7 +12,7 @@ function backend(exe, engine, scope = components.moduleScope(null)) {
 
 function load({root, exe, id, previous, force, snapshot}) {
   const dir = path.dirname(exe), reader = components.moduleScope(snapshot).requireAdapt('services/original-engines/'+id+'.cjs');
-  const hash = crypto.createHash('sha256').update((reader.semanticVersion || 'semantic-v2')+'/'+id+'/'+dir);
+  const hash = crypto.createHash('sha256').update((reader.semanticVersion || 'semantic-v3')+'/'+id+'/'+dir);
   if (snapshot) hash.update('/adapt-component/'+snapshot.digest);
   for (const file of reader.semanticSources(dir, root)) hash.update(JSON.stringify([path.relative(dir,file),stat(file)]));
   const cache = path.join(root,'cache','script-model');
