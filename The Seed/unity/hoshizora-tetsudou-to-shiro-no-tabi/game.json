@@ -47,9 +47,6 @@
    "glyphAfterLine": false,
    "gpuBodyRecheck": false
   },
-  "draw": {
-   "roles": false
-  },
   "safeMode": {
    "effectJudge": false
   },
@@ -115,8 +112,9 @@
  "sourceLangs": [
   "ja"
  ],
- "rev": 1,
+ "rev": 2,
  "ext": {
+  "framework": "utage",
   "adapter": {
    "tool": "megulit-adapter skeleton",
    "vndb": "v28297",

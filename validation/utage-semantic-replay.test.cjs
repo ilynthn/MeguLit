@@ -231,3 +231,17 @@ test('IL2CPP 宴按中文正文及选项同步日文，保留旁白的长音线'
   assert.deepEqual(hooks.scriptSync.choiceGroup(['直接递给她','摇晃后递给她']).options.map(o=>[o.text,o.target]),
     [['そのまま渡す','*a'],['振ってから渡す','*b']]);
 });
+
+test('星空列车在只知道发布版指纹时继承宴的正文语义和角色通道', () => {
+  const profile = profiles.profileFor({
+    engine:'unity', exe:'星空列车与白的旅行.exe',
+    exeSha256:'515f47e498f7094c1345612b7d0d8e152a1b6d6e5cef59ba8589a8a2cdc3c1c9'
+  });
+  assert.equal(profile.match, 'exe');
+  assert.equal(profile.source.scriptSemantics, true);
+  const utage = require('../core/profiles/engines/utage.cjs');
+  const inheritedRoles = utage.settings.draw?.roles ?? require('../core/profiles/defaults.cjs').draw.roles;
+  assert.equal(profile.draw.roles, inheritedRoles);
+  assert.equal(profile.application.layers.some(layer => layer.layer.startsWith('seed') && layer.keys.includes('draw.roles')), false);
+  assert.equal(profiles.profileFor({engine:'unity', exe:'Neutral.exe'}).source.scriptSemantics, false);
+});

@@ -27,4 +27,4 @@ function matches(exe) {
   return fs.existsSync(path.join(data, 'Managed', 'Utage.dll')) || il2cpp(data);
 }
 
-module.exports = {engine:'utage', matches, settings:{source:{scriptSemantics:true}}};
+module.exports = {engine:'utage', parent:'unity', matches, settings:{source:{scriptSemantics:true}}};
