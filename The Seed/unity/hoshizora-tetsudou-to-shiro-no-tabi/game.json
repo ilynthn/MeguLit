@@ -47,6 +47,9 @@
    "glyphAfterLine": false,
    "gpuBodyRecheck": false
   },
+  "draw": {
+   "unityUiHide": true
+  },
   "safeMode": {
    "effectJudge": false
   },
