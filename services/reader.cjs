@@ -27,6 +27,10 @@ class Reader{
  uiLanguage(){try{return require('./store.cjs').publicPreferences(this.root)?.language||'zh';}catch{return 'zh';}}
  event(message){if(!this.active())return;
   const hooks = this.gal?.hooks;
+  if(message.gameProfile&&hooks?.profileInput?.exe&&hooks.profileInput.exe===this.gameExe){
+   const id=require('./library-profile.cjs').remember(this.root,this.gameExe,message.gameProfile,hooks.profileInput.engine);
+   if(id)this.emit('library-updated',{id});
+  }
   if (message.gameProfile && hooks?.semanticBinding?.exe && hooks.profileInput?.exe === hooks.semanticBinding.exe &&
       Boolean(message.gameProfile.source?.scriptSemantics) !== Boolean(hooks.semanticBinding.id)) {
     require('./script-model.cjs').bind(hooks,this.root,hooks.profileInput.exe,message.gameProfile);

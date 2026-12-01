@@ -63,15 +63,17 @@ class GameEnrichment{
  async run(id,locale,refresh){const store=require('./store.cjs');let db=store.openStore(this.root),game;try{const row=db.prepare('SELECT * FROM games WHERE id=? AND removed_at IS NULL').get(id);if(!row)throw Error('GAME_NOT_FOUND');game={row,original:JSON.parse(row.original||'{}')};}finally{db.close();}
   // A VNDB entry the user set (save_game) wins over every automatic match and is kept outside `library`, which each
   // library scan rewrites. When it differs from the last match, the cover and synopsis follow it like a correction.
+  const key=await require('../core/auto-profile.cjs').exeKey(this.root,game.row.executable);
   const manualVnid=vndbIdFrom(game.original.vndbManual||'');
   const lib=game.original.library||{},knownAppid=String(lib.appid||'')||steamAppidFor(game.row.executable);
   let vn=null,appid=knownAppid,cover='';const titles=candidates(game),previousVnid=String(lib.vndbId||'');
   let vndbSteamAppid=appid&&lib.vndbSteamAppid===appid?appid:null;
-  let vnid=manualVnid||(!appid||vndbSteamAppid?previousVnid:'');
+  const seedVnid=manualVnid?'':require('./library-profile.cjs').seedVndb(game.row,game.original,key);
+  let vnid=manualVnid||(vndbSteamAppid&&previousVnid)||seedVnid||(!appid?previousVnid:'');
   const coverPresent=!!store.imageData(this.root,'covers',game.row.cover);
   const cache=store.readJSON(this.file),savedCache=cache[id];
   const savedVn=savedCache?.matchedVnid??savedCache?.vndb?.url?.split('/').pop();
-  const cached=(!appid&&!manualVnid)||(vnid&&savedVn===vnid)?savedCache:undefined;
+  const cached=(!appid&&!manualVnid&&!seedVnid)||(vnid&&savedVn===vnid)?savedCache:undefined;
   if(!refresh&&Array.isArray(cached?.reviews?.[locale])&&Date.now()-cached.at<86400000&&coverPresent){
    await this.synopses.get({mediaId:game.row.legacy_id??id,titles,vndbId:vnid,appid,lang:locale});
    if(this.closed)throw Error('RUNTIME_STOPPED');
@@ -79,10 +81,9 @@ class GameEnrichment{
    return this.result(id,locale,cached);
   }
   // A Steam appid identifies the exact VNDB entry; it also corrects an earlier wrong title match.
-  if(!manualVnid&&/^\d+$/.test(appid))try{const r=await json(this.fetch,'https://api.vndb.org/kana/release',post({filters:['extlink','=',['steam',Number(appid)]],fields:'vns.id',results:5}));const id=r.results?.flatMap(x=>x.vns||[])[0]?.id;vnid=id||'';vndbSteamAppid=id?appid:null;}catch{}
+  if(!manualVnid&&/^\d+$/.test(appid))try{const r=await json(this.fetch,'https://api.vndb.org/kana/release',post({filters:['extlink','=',['steam',Number(appid)]],fields:'vns.id',results:5}));const id=r.results?.flatMap(x=>x.vns||[])[0]?.id;vnid=id||seedVnid;vndbSteamAppid=id?appid:null;}catch{}
   if(manualVnid)vndbSteamAppid=null;
-  if(refresh&&!manualVnid&&!/^\d+$/.test(appid)&&vnid===previousVnid)vnid='';
-  const key=await require('../core/auto-profile.cjs').exeKey(this.root,game.row.executable);
+  if(refresh&&!manualVnid&&!seedVnid&&!/^\d+$/.test(appid)&&vnid===previousVnid)vnid='';
   const layoutKnown=require('./presentation.cjs').known(this.root,key,game.row,lib,vnid);
   const tagFields=layoutKnown?'':',tags.id,tags.rating,tags.lie';
   try{if(/^v?\d+$/.test(vnid)){const r=await json(this.fetch,'https://api.vndb.org/kana/vn',post({filters:['id','=',vnid.startsWith('v')?vnid:'v'+vnid],fields:'title,alttitle,titles.title,image.url,rating,votecount,released,developers.name,extlinks.url'+tagFields}));vn=r.results?.[0];}
