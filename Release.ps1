@@ -327,7 +327,7 @@ elseif($Hotfix){
 }elseif($Beta){
  $rel=Api POST '/releases' @{tag_name=$Tag;target_commitish=$merged.sha;name="MeguLit v$Label (beta)";body=($DownloadLine+"`n`n## MeguLit v$Label (beta)`n`n"+(LangBlocks $Zh $En $false));prerelease=$true;draft=$true;make_latest='false'} # user 2026-11-14: betas are drafts, only the owner sees them
 }else{
- $rel=Api POST '/releases' @{tag_name=$Tag;target_commitish=$merged.sha;name="MeguLit v$Label";body=($DownloadLine+"`n`n## MeguLit v$Label`n`n"+(LangBlocks $Zh $En $false));make_latest='true'}
+ $rel=Api POST '/releases' @{tag_name=$Tag;target_commitish=$merged.sha;name="MeguLit v$Label";body=($DownloadLine+"`n`n## MeguLit v$Label`n`n"+(LangBlocks $Zh $En $false));draft=$true;make_latest='false'}
 }
 if(-not (Done 'release')){$State.releaseId=[int]$rel.id;Mark 'release'}
 # E386 upload with gh: Invoke-RestMethod hung for over an hour on v1.3.0 with no timeout; gh finished in seconds
@@ -357,6 +357,13 @@ if(Done 'hot'){Skip 'hot'}elseif($HotPath){
 }elseif($Hotfix){foreach($stale in @((Api GET "/releases/$($rel.id)").assets | Where-Object {$_.name -match '-hot-from-'})){Api DELETE "/releases/assets/$($stale.id)" | Out-Null}}
 
 if(-not (Done 'hot')){Mark 'hot'}
+# Publish only after both ZIPs are available to release.published. Replacing assets
+# under an existing tag has no published event, so notify the same scanner explicitly.
+if(-not $Beta -and -not (Done 'defender-notified')){
+ if($rel.draft){Api PATCH "/releases/$($rel.id)" @{draft=$false;make_latest='true'} | Out-Null}
+ elseif($Hotfix){Api POST '/dispatches' @{event_type='megulit-packages-uploaded';client_payload=@{tag=$Tag}} | Out-Null}
+ Mark 'defender-notified'
+}
 Step 'verify download'
 $back=Join-Path $work 'check.zip'
 # a hotfix replaces a file under the same URL; the download edge can serve the old one for a few seconds

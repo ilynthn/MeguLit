@@ -1,68 +1,90 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-# Run on a disposable Windows machine. Only archive members are read, never executed.
-param([Parameter(Mandatory)][string]$Package)
+# Run on a disposable Windows runner. Archive members are never executed.
+param([Parameter(Mandatory)][object[]]$Assets, [Parameter(Mandatory)][string]$Report)
 
 $ErrorActionPreference = 'Stop'
-$archive = Get-Item -LiteralPath $Package
+Update-MpSignature
 $status = Get-MpComputerStatus
-if (-not $status.AntivirusEnabled -or -not $status.AMServiceEnabled) {
-    throw 'Defender Antivirus is unavailable. The package has not been scanned.'
+if (!$status.AntivirusEnabled -or !$status.AMServiceEnabled -or !$status.AntivirusSignatureVersion -or $status.DefenderSignaturesOutOfDate) {
+    throw 'Current Defender engine and definitions are required'
 }
-Update-MpSignature -ErrorAction Stop
-$status = Get-MpComputerStatus
-if (-not $status.AntivirusSignatureVersion -or $status.DefenderSignaturesOutOfDate) {
-    throw 'No current Defender security intelligence. The package has not been scanned.'
+Write-Host "Defender $($status.AMEngineVersion); signatures $($status.AntivirusSignatureVersion)"
+$scanner = Get-ChildItem "$env:ProgramData/Microsoft/Windows Defender/Platform/*/MpCmdRun.exe" |
+    Sort-Object { $_.VersionInfo.FileVersionRaw } -Descending | Select-Object -First 1
+if (!$scanner) { $scanner = Get-Item "$env:ProgramFiles/Windows Defender/MpCmdRun.exe" }
+
+$findings = [Collections.Generic.List[object]]::new()
+$errorsFound = [Collections.Generic.List[string]]::new()
+function Record-Detection($asset, $member, $threat) {
+    $findings.Add(@{ asset = $asset.name; digest = $asset.digest; member = $member; threat = $threat })
+    ConvertTo-Json -InputObject $findings.ToArray() | Set-Content -Encoding utf8 -LiteralPath $Report
+    Write-Warning "$($asset.name) / ${member}: $threat"
 }
-Write-Host "Engine $($status.AMEngineVersion), signatures $($status.AntivirusSignatureVersion) ($($status.AntivirusSignatureLastUpdated.ToUniversalTime().ToString('o')))"
-Write-Host "$($archive.Name) SHA256 $((Get-FileHash -LiteralPath $archive.FullName).Hash)"
-$platform = Join-Path $env:ProgramData 'Microsoft/Windows Defender/Platform'
-$scanner = Get-ChildItem -Path "$platform/*/MpCmdRun.exe" | Sort-Object { $_.VersionInfo.FileVersionRaw } -Descending | Select-Object -First 1
-if (-not $scanner) { $scanner = Get-Item (Join-Path $env:ProgramFiles 'Windows Defender/MpCmdRun.exe') }
+function Scan-File($asset, $member, $path) {
+    $output = & $scanner.FullName -Scan -ScanType 3 -File $path -DisableRemediation 2>&1
+    $code = $LASTEXITCODE
+    # With remediation disabled Defender reports custom-scan detections on stdout, not in history.
+    $names = [regex]::Matches(($output -join "`n"), '\b[A-Za-z][A-Za-z0-9_-]*:[A-Za-z0-9_-]+/[\w.!+@-]+') |
+        ForEach-Object Value | Sort-Object -Unique
+    foreach ($name in $names) { Record-Detection $asset $member $name }
+    if ($code -ne 0 -or !(Test-Path -LiteralPath $path)) {
+        $output | Out-Host
+        throw "MpCmdRun exit $code or missing scan target"
+    }
+}
 
 Add-Type -AssemblyName System.IO.Compression.FileSystem
-$temp = [IO.Directory]::CreateTempSubdirectory('megulit-defender-')
-$zip = [IO.Compression.ZipFile]::OpenRead($archive.FullName)
-try {
-    $entries = @($zip.Entries | Where-Object { [IO.Path]::GetExtension($_.Name) -in '.ps1', '.cmd', '.exe' })
-    if (-not $entries.Count) { throw 'No scan targets in ZIP' }
+foreach ($asset in $Assets) {
+    $root = Join-Path ([IO.Path]::GetTempPath()) ([guid]::NewGuid().ToString())
+    $dir = [IO.Directory]::CreateDirectory($root)
+    $zipPath = Join-Path $dir.FullName 'release.zip'
+    $labels = @{ $zipPath = '(ZIP)' }
     $started = Get-Date
-    $failed = 0
-    # The archive scan also covers other scripts and preserves their original ZIP names.
-    & $scanner.FullName -Scan -ScanType 3 -File $archive.FullName -DisableRemediation
-    if ($LASTEXITCODE -ne 0) {
-        Write-Warning "Archive scan exit code $LASTEXITCODE"
-        $failed++
-    }
-    $index = 0
-    foreach ($entry in $entries) {
-        $index++
-        # The original ZIP path is only a label. Use generated paths for extraction.
-        $file = Join-Path $temp.FullName ("$index" + [IO.Path]::GetExtension($entry.Name))
-        Write-Host "[$index/$($entries.Count)] $($entry.FullName)"
+    $count = 0
+    try {
+        Invoke-WebRequest $asset.browser_download_url -OutFile $zipPath
+        $digest = 'sha256:' + (Get-FileHash -LiteralPath $zipPath).Hash.ToLowerInvariant()
+        if ($digest -ne $asset.digest) { throw 'Release asset digest mismatch' }
+        Write-Host "$($asset.name) $digest"
+        try { Scan-File $asset '(ZIP)' $zipPath } catch { $errorsFound.Add("$($asset.name): $_") }
+        $zip = [IO.Compression.ZipFile]::OpenRead($zipPath)
         try {
-            [IO.Compression.ZipFileExtensions]::ExtractToFile($entry, $file)
-            & $scanner.FullName -Scan -ScanType 3 -File $file -DisableRemediation
-            if ($LASTEXITCODE -ne 0) { throw "Defender scan exit code $LASTEXITCODE" }
-            if (-not (Test-Path -LiteralPath $file -PathType Leaf)) { throw 'File disappeared during scan' }
-        } catch {
-            $failed++
-            Write-Warning "$($entry.FullName): $($_.Exception.Message)"
-        }
-    }
-    # Real-time protection can intercept a file before the explicit scan opens it.
-    foreach ($detection in Get-MpThreatDetection | Where-Object { $_.InitialDetectionTime -ge $started }) {
-        foreach ($resource in $detection.Resources) {
-            if ($resource -match ([regex]::Escape($temp.FullName) + '[\\/](\d+)\.')) {
-                $affected = $entries[[int]$Matches[1] - 1].FullName
-                $threat = Get-MpThreat -ThreatID $detection.ThreatID
-                Write-Warning "Real-time detection $($threat.ThreatName) in $affected"
-                $failed++
+            foreach ($entry in $zip.Entries) {
+                if (!$entry.Name) { continue }
+                $count++
+                # Never use a member's path to select its extraction destination.
+                $suffix = [IO.Path]::GetExtension($entry.Name)
+                if ($suffix -notmatch '^\.[A-Za-z0-9]{1,16}$') { $suffix = '.bin' }
+                $path = Join-Path $dir.FullName ("$count" + $suffix)
+                $labels[$path] = $entry.FullName
+                try {
+                    [IO.Compression.ZipFileExtensions]::ExtractToFile($entry, $path)
+                    Scan-File $asset $entry.FullName $path
+                } catch {
+                    $errorsFound.Add("$($asset.name) / $($entry.FullName): $_")
+                } finally { [IO.File]::Delete($path) }
             }
-        }
+            if (!$count) { throw 'Empty ZIP' }
+        } finally { $zip.Dispose() }
+    } catch { $errorsFound.Add("$($asset.name): $_") }
+    finally {
+        try {
+            # Real-time protection can intercept a download or extraction before MpCmdRun opens it.
+            foreach ($d in Get-MpThreatDetection | Where-Object { $_.InitialDetectionTime -ge $started.AddSeconds(-1) }) {
+                foreach ($resource in $d.Resources) {
+                    if ($resource -notmatch ([regex]::Escape($dir.FullName) + '[\\/][^;|\r\n]+')) { continue }
+                    $parts = $Matches[0] -split '->', 2
+                    $file = $parts[0].Trim()
+                    if (!$labels.ContainsKey($file)) { continue }
+                    $member = if ($parts.Count -gt 1) { $parts[1] } else { $labels[$file] }
+                    $threat = (Get-MpThreat -ThreatID $d.ThreatID).ThreatName
+                    if (!$threat) { $threat = "Defender ThreatID $($d.ThreatID)" }
+                    Record-Detection $asset $member $threat
+                }
+            }
+        } finally { $dir.Delete($true) }
     }
-    if ($failed) { throw "Defender reported detections or incomplete scans ($failed). See member results above." }
-    Write-Host "Scanned $index files with no reported detections"
-} finally {
-    $zip.Dispose()
-    $temp.Delete($true)
+    Write-Host "$($asset.name): $count ZIP members processed"
 }
+$errorsFound | ForEach-Object { Write-Warning $_ }
+if ($errorsFound.Count -or $findings.Count) { throw "Defender detections: $($findings.Count); incomplete scans: $($errorsFound.Count)" }

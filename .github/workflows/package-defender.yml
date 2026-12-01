@@ -1,37 +1,111 @@
-name: Defender release comparison
+# SPDX-License-Identifier: GPL-3.0-or-later
+name: Defender
 on:
-  workflow_dispatch:
   pull_request:
-    paths:
-      - tools/scan-release-package.ps1
-      - .github/workflows/package-defender.yml
+  release:
+    types: [published]
+  repository_dispatch:
+    types: [megulit-packages-uploaded]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 已发布的 Release 标签
+        type: string
+        required: true
 
 permissions:
   contents: read
 
 jobs:
-  compare:
+  scripts:
+    if: github.event_name == 'pull_request'
+    name: Defender / changed PR scripts
     runs-on: windows-latest
-    timeout-minutes: 30
-    strategy:
-      fail-fast: false
-      matrix:
-        version: ['1.4.19', '1.4.26']
     steps:
       - uses: actions/checkout@v4
-      - name: Scan verified public release
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+          sparse-checkout: .github/workflows
+          sparse-checkout-cone-mode: false
+      - name: Collect changed script blobs from the PR merge
+        id: changes
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const {execFileSync} = require('node:child_process')
+            const fs = require('node:fs'), path = require('node:path')
+            const git = (...args) => execFileSync('git', args, {maxBuffer: 64 * 1024 * 1024})
+            const raw = git('diff', '--raw', '--no-abbrev', '-z', '--no-renames', '--diff-filter=AMT', 'HEAD^1', 'HEAD').toString().split('\0')
+            const files = []
+            for (let i = 0; i + 1 < raw.length; i += 2) {
+              const [,mode,,blob] = raw[i].split(' ')
+              const name = raw[i+1]
+              if (mode.startsWith('100') && /\.(ps1|cmd)$/i.test(name)) files.push({name, blob})
+            }
+            fs.writeFileSync(path.join(process.env.RUNNER_TEMP, 'changed-scripts.json'), JSON.stringify(files))
+            core.setOutput('count', files.length)
+      - name: Update Defender and scan each changed script once
+        if: steps.changes.outputs.count != '0'
         shell: pwsh
-        env:
-          VERSION: ${{ matrix.version }}
-          GH_TOKEN: ${{ github.token }}
         run: |
-          $tag = "v$env:VERSION"
-          $name = "MeguLit-$tag-win-x64.zip"
-          $release = gh api "repos/ilynthn/MeguLit/releases/tags/$tag" | ConvertFrom-Json
-          $asset = $release.assets | Where-Object name -eq $name
-          $package = Join-Path $env:RUNNER_TEMP $name
-          Invoke-WebRequest $asset.browser_download_url -OutFile $package
-          if ("sha256:$((Get-FileHash $package).Hash.ToLowerInvariant())" -ne $asset.digest) {
-            throw 'Release digest mismatch'
+          $ErrorActionPreference = 'Stop'
+          Update-MpSignature
+          $status = Get-MpComputerStatus
+          if (!$status.AntivirusEnabled -or !$status.AntivirusSignatureVersion -or $status.DefenderSignaturesOutOfDate) { throw 'Defender definitions unavailable' }
+          $scanner = Get-ChildItem "$env:ProgramData/Microsoft/Windows Defender/Platform/*/MpCmdRun.exe" | Sort-Object { $_.VersionInfo.FileVersionRaw } -Descending | Select-Object -First 1
+          $files = Get-Content -Raw "$env:RUNNER_TEMP/changed-scripts.json" | ConvertFrom-Json
+          $failed = 0
+          foreach ($file in $files) {
+            Write-Host "Scanning $($file.name)"
+            $target = Join-Path $env:RUNNER_TEMP ($file.blob + [IO.Path]::GetExtension($file.name))
+            # Native stdout redirection preserves the exact Git blob bytes in PowerShell 7.4+.
+            try {
+              git cat-file blob $file.blob > $target
+              if ($LASTEXITCODE -ne 0) { throw 'Cannot read script blob' }
+              & $scanner.FullName -Scan -ScanType 3 -File $target -DisableRemediation
+              if ($LASTEXITCODE -ne 0 -or !(Test-Path -LiteralPath $target)) { throw 'Defender flagged or could not scan this file' }
+            } catch { Write-Warning "$($file.name): $_"; $failed++ }
           }
-          ./tools/scan-release-package.ps1 -Package $package
+          if ($failed) { throw "$failed changed script(s) failed Defender scanning" }
+          Write-Host "Scanned $($files.Count) changed scripts"
+
+  packages:
+    if: github.event_name == 'workflow_dispatch' || github.event_name == 'repository_dispatch' || github.event_name == 'release'
+    name: Defender / released ZIPs
+    runs-on: windows-latest
+    timeout-minutes: 360
+    concurrency:
+      group: defender-release-${{ inputs.tag || github.event.release.tag_name || github.event.client_payload.tag }}
+      cancel-in-progress: false
+    permissions:
+      contents: write
+      issues: write
+    env:
+      RELEASE_TAG: ${{ inputs.tag || github.event.release.tag_name || github.event.client_payload.tag }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          persist-credentials: false
+      - name: Scan release assets
+        shell: pwsh
+        run: |
+          $json = gh api "repos/$env:GITHUB_REPOSITORY/releases/tags/$([Uri]::EscapeDataString($env:RELEASE_TAG))"
+          if ($LASTEXITCODE -ne 0) { throw 'Release lookup failed' }
+          $release = $json | ConvertFrom-Json
+          if ($release.draft) { throw 'Select a published release' }
+          $assets = @($release.assets | Where-Object { $_.state -eq 'uploaded' -and $_.name -match '^MeguLit-v[\w.-]+-(?:win-x64|hot-from-[\w.-]+)\.zip$' })
+          if (!$assets.Count) { throw 'No published full or hot ZIP found' }
+          ./tools/scan-release-package.ps1 -Assets $assets -Report "$env:RUNNER_TEMP/defender-findings.json"
+      - name: Publish confirmed detections
+        if: failure() && !cancelled()
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const fs = require('node:fs'), path = require('node:path')
+            const report = path.join(process.env.RUNNER_TEMP, 'defender-findings.json')
+            if (fs.existsSync(report)) {
+              await require('./tools/defender-alert.cjs')(github, context, JSON.parse(fs.readFileSync(report)), process.env.RELEASE_TAG)
+            }
