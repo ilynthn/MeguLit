@@ -8,6 +8,7 @@ const layerNames = {
 };
 
 const settingNames = {
+ 'source.scriptSemantics':'剧本语义判断',
  'source.uiTextRoute':'只读界面文本来源',
  'source.inlineColors':'同步正文中的局部字色',
  'source.speakerColors':'角色颜色',

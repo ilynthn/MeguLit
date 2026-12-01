@@ -37,20 +37,20 @@ function readGrid(raw,p,tailInts){
  const str=()=>{const n=u32();if(n>1000000||p+n>raw.length)throw Error('STR');const s=raw.toString('utf8',p,p+n);p=(p+n+3)&~3;return s;};
  const rowCount=i32();
  if(rowCount<0||rowCount>200000)throw Error('ROWS');
- const rows=[];
+ const rows=[],positions=[],comments=[];
  for(let i=0;i<rowCount;i++){
-  i32();
+  positions.push(i32());
   const cellCount=u32();
   if(cellCount>512)throw Error('CELLS');
   const cells=[];
   for(let c=0;c<cellCount;c++)cells.push(str());
-  p+=8;
+  i32(); comments.push(Boolean(i32()));
   rows.push(cells);
  }
  const name=str();
  p+=tailInts*4;
  if(p>raw.length)throw Error('TAIL');
- return {name,rows,next:p};
+ return {name,rows,positions,comments,next:p};
 }
 
 function parseBook(raw,version=22){
@@ -61,7 +61,7 @@ function parseBook(raw,version=22){
  for(const tailInts of [5,3,4]){
   let p=h.next+8,ok=true;const sheets=[];
   for(let g=0;g<sheetCount;g++){
-   try{const s=readGrid(raw,p,tailInts);sheets.push({name:s.name,rows:s.rows});p=s.next;}
+   try{const s=readGrid(raw,p,tailInts);sheets.push(s);p=s.next;}
    catch{ok=false;break;}
   }
   if(ok&&p===raw.length)return sheets;
@@ -107,7 +107,7 @@ function gridsFromTree(v){
  if(!v||typeof v!=='object')return null;
  const list=v.importGridList||v.settingList;
  if(!Array.isArray(list))return null;
- return list.map(g=>({name:g?.name||'',rows:(g?.rows||[]).map(r=>r?.strings||[])})).filter(g=>g.rows.length);
+ return list.map(g=>({name:g?.name||'',rows:(g?.rows||[]).map(r=>r?.strings||[]),positions:(g.rows||[]).map((r,i)=>r.rowIndex??i),comments:(g.rows||[]).map(r=>Boolean(r.isComment))})).filter(g=>g.rows.length);
 }
 
 function findCol(header,names){
@@ -302,6 +302,7 @@ function loadDir(dir){
  }
 
  const resolveSpeaker=speakerResolver(chapters),palette=speakerPalette(chapters);
+ const semantic=require('./utage-rows.cjs'),colors=semantic.characterColors(chapters);
  const sceneMap=new Map(),foreignRows=[];
  for(const {sheets} of selectBooks(books)){
   for(const s of sheets){
@@ -323,12 +324,12 @@ function loadDir(dir){
      if(ov)foreignRows.push([ov,src.text]);
     }
    }
-   if(!lines.length)continue;
    const rawName=String(s.name||'sheet').split(':').pop().trim()||'sheet';
    let key=rawName.toLowerCase(),n=1,base=key;
    while(sceneMap.has(key))key=base+'~'+(++n);
-   const payload=Buffer.from(JSON.stringify({lines,zh:cols.zhCol>=0?zh:[],ruby,speakers,who,colorSpans}),'utf8');
-   sceneMap.set(key,{name:rawName,read:()=>payload});
+   const model=semantic.interpret(key,s,cols,resolveSpeaker,colors,clean);
+   const payload=Buffer.from(JSON.stringify({lines,zh:cols.zhCol>=0?zh:[],ruby,speakers,who,colorSpans,model}),'utf8');
+   sceneMap.set(key,{name:rawName,body:lines.length>0,read:()=>payload});
   }
  }
  const data={scenes:[...sceneMap.values()],sources:[...usedSources],foreignRows};
@@ -339,7 +340,7 @@ function loadDir(dir){
 
 function parse(buf){
  const doc=JSON.parse(Buffer.isBuffer(buf)?buf.toString('utf8'):String(buf));
- const out={lines:doc.lines||[],anchors:[]};
+ const out={lines:doc.lines||[],anchors:[],...(doc.model && {model:doc.model})};
  if(Array.isArray(doc.zh)&&doc.zh.length)out.zh=doc.zh;
  if(Array.isArray(doc.ruby)&&doc.ruby.some(Boolean))out.ruby=doc.ruby;
  if(Array.isArray(doc.speakers)&&doc.speakers.some(Boolean))out.speakers=doc.speakers;
@@ -363,7 +364,9 @@ function foreign(dir){
 module.exports={
  id:'utage',
  hint:'<游戏>_Data（*.book）',
- scenes:dir=>loadDir(dir).scenes,
+ scenes:dir=>loadDir(dir).scenes.filter(s=>s.body),
+ semanticSources:dir=>{const {players,bundles,loose}=ua._internal.sources(dir);return [...players,...bundles,...loose.filter(f=>SCENARIO_PATCH.test(f))];},
+ semanticScenes:dir=>loadDir(dir).scenes.map(s=>parse(s.read()).model),
  archives:()=>[],
  sources:dir=>loadDir(dir).sources,
  parse,

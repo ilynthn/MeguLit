@@ -57,15 +57,9 @@ function choice(hooks,panels,m){
   if(previous)hooks.clearChoices('Naninovel panel closed');
   return;
  }
- if(visible.some(b=>b.box)){
-  clearTimeout(hooks.choiceTimer);
-  hooks.naninovelOptions=hooks.choiceOptions=next;
-  (hooks.choice||(hooks.choice=hooks.newChoiceCapture())).active=true;
-  hooks.notify({hookChoices:{items:visible.map(({text,box})=>({text,box})),buttonGeometry:true,scriptGroup:true,at:hooks.now()}});
-  return;
- }
- if(!hooks.state.hookChoices?.buttonGeometry&&previous?.length===next.length&&next.every((text,i)=>text===previous[i]))return;
+ const measured=visible.some(button=>button.box);
+ if(!measured&&!hooks.state.hookChoices?.buttonGeometry&&previous?.length===next.length&&next.every((text,i)=>text===previous[i]))return;
  hooks.naninovelOptions=next;
- hooks.requestChoices(0,!!hooks.state.hookChoices?.buttonGeometry);
+ hooks.requestChoices(0,!!hooks.state.hookChoices?.buttonGeometry,measured?visible:null);
 }
 module.exports={bridgeSettings,receive,choice};

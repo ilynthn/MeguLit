@@ -1,11 +1,12 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 'use strict';
+const {openAppPage} = require('./helpers/edge-page-ready.cjs');
 /* 2026-11-28 (user: alt+t现在的外观设置还是非常不好用啊 很拥挤 而且 易读性很差 必须优化外观设置那边的排版): the Alt+T 外观 page is laid
    out by panel (Alt+T 菜单 / 对话记录 / 点读弹窗), each slider has a typed value beside it, the rarely used sliders sit under
    更多, and a preview strip repaints as values change. The real reader page runs in headless Edge with a stub Tauri
    transport. Every setting that was on the page is still there and still changes what it changed. Skipped without Edge. */
 const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),os=require('node:os'),path=require('node:path'),http=require('node:http');
-const {startEdge}=require('./library-views-perf.cjs');
+const {startEdge,listenWeb}=require('./library-views-perf.cjs');
 const ROOT=path.join(__dirname,'..'),WEB=path.join(ROOT,'web'),sleep=ms=>new Promise(r=>setTimeout(r,ms));
 const hasEdge=[process.env.MEGULIT_EDGE,'C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe','C:\\Program Files\\Microsoft\\Edge\\Application\\msedge.exe'].some(p=>p&&fs.existsSync(p));
 const STUB=`<script>window.__sent=[];window.__TAURI_INTERNALS__={transformCallback:()=>1,invoke:async(cmd,args)=>{const r=args&&args.request||{};
@@ -16,7 +17,7 @@ function serve(){const server=http.createServer((req,res)=>{const rel=decodeURIC
  if(!file.startsWith(WEB)||!fs.existsSync(file)||!fs.statSync(file).isFile()){if(/^\/reader\/modules\/[a-z0-9-]+\.js$/.test(rel)){res.writeHead(200,{'content-type':'text/javascript'});return res.end('');}res.writeHead(404);return res.end();}
  let data=fs.readFileSync(file);if(rel==='/reader/index.html')data=Buffer.from(String(data).replace('<head>','<head>'+STUB));
  res.writeHead(200,{'content-type':TYPES[path.extname(file)]||'application/octet-stream'});res.end(data);});
- return new Promise(r=>server.listen(0,'127.0.0.1',()=>r(server)));}
+ return listenWeb(server);}
 
 const PANELS=['menu','log','card'];
 const SLIDERS={blur:[0,40],dim:[0,85],saturate:[0,200],alpha:[20,100],radius:[0,28],border:[0,40],glassBlur:[0,40],glassDim:[0,85],glassSaturate:[0,200]};
@@ -27,19 +28,28 @@ test('Alt+T 外观: grouped by panel, every slider typed or dragged, preview fol
  try{
   server=await serve();cdp=await startEdge(path.join(temp,'edge'));
   await cdp.send('Emulation.setDeviceMetricsOverride',{width:1366,height:768,deviceScaleFactor:1,mobile:false});
-  await cdp.send('Page.navigate',{url:`http://127.0.0.1:${server.address().port}/reader/index.html`});
-  let ready=false;for(let i=0;i<160&&!ready;i++){await sleep(250);ready=await cdp.evaluate('!!window.__MEGULIT_READER_READY__').catch(()=>false);}
-  assert.ok(ready,'Reader bootstrap did not finish');
+  await openAppPage(cdp, 'reader', `http://127.0.0.1:${server.address().port}/reader/index.html`);
   await cdp.evaluate(`(()=>{const b=window.__megulitChinese;window.__megulitMode.set('translation');b.galStatus({bound:true,interfaceMode:'translation'});
    b.galLayout({clientX:0,clientY:0,clientWidth:1366,clientHeight:768,readerX:110,readerY:540,readerWidth:1140,readerHeight:170,surfaceWidth:1366,surfaceHeight:768});b.toggleGalMenu();})()`);
   let open=false;for(let i=0;i<40&&!open;i++){await sleep(100);open=await cdp.evaluate(`!!document.querySelector('.megulit-cn-dialog[open] [data-menu-key=misc]')`);}
-  assert.ok(open,'Alt+T menu opened');await sleep(700);
+  assert.ok(open,'Alt+T menu opened');
+  const fullWidth=await cdp.evaluate(`(async()=>{
+   const dialog=document.querySelector('.megulit-cn-dialog[open]');
+   // The host region can delay the unfold. The menu clears its inline opacity
+   // on animationend, including its own reduced-motion completion path.
+   if(dialog.style.opacity==='0')await new Promise(resolve=>{
+    const finished=new MutationObserver(()=>{
+     if(dialog.style.opacity==='0')return;
+     finished.disconnect();resolve();
+    });
+    finished.observe(dialog,{attributes:true,attributeFilter:['style']});
+   });
+   return dialog.getBoundingClientRect().width>=dialog.offsetWidth-1;
+  })()`);
+  assert.ok(fullWidth,'menu finished opening');
   await cdp.evaluate(`document.querySelector('.megulit-cn-dialog[open] [data-menu-key=misc]').click()`);
   let built=false;for(let i=0;i<40&&!built;i++){await sleep(100);built=await cdp.evaluate(`!!document.querySelector('.megulit-cn-dialog[open] [data-menu-category=misc]>.megulit-look')&&!!document.querySelector('.megulit-cn-dialog[open] .mg-cap-set')&&!!document.querySelector('.megulit-cn-dialog[open] .megulit-reset-zone')`);}
   assert.ok(built,'外观 page built');
-  // The menu opens with a short scale-in; measure once it has settled.
-  let settled=false;for(let i=0;i<60&&!settled;i++){await sleep(100);settled=await cdp.evaluate(`(()=>{const d=document.querySelector('.megulit-cn-dialog[open]');return d.getBoundingClientRect().width>=d.offsetWidth-1&&d.getAnimations({subtree:true}).every(a=>a.playState!=='running');})()`);}
-  assert.ok(settled,'menu finished opening');
 
   // Structure: one group per panel, with a title; the everyday sliders on the group, the others under 更多; capsule and reset still there.
   const shape=await cdp.evaluate(`(()=>{const misc=document.querySelector('.megulit-cn-dialog[open] [data-menu-category=misc]');
