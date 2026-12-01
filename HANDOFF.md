@@ -45,7 +45,7 @@
 
 | 谁 | 做什么 | issue | 分支 | 开始 | 状态 |
 |---|---|---|---|---|---|
-| Codex | 适配组件包本地验签、启动快照与回滚 | — | t3/adapt-component-hot-update | 12-01 | 在做 |
+| Codex | 适配组件包本地验签、启动快照与回滚 | — | t3/adapt-component-hot-update | 12-01 | #1629 等 CI 和评审 |
 | Codex | 官网首页与子页空闲 CPU、动效及资源按需加载 | — | t3/website-performance-optimization | 12-01 | #1627 等 CI 和评审 |
 | Codex | 完整更新并发、占用文件和失败提示 | — | fix/update-held-files | 12-01 | 在做 |
 | Codex | 正式包 Defender 静态扫描及 CI 检查 | — | ci/defender-package-check | 12-01 | 在做 |
@@ -80,6 +80,8 @@
 | Codex | Naninovel 剧本命令及选项同步 | — | t3/naninovel-script-semantics | 11-30 | 在做 |
 | Codex | KiriKiri 剧本行语义与运行时同步 | — | feat/kirikiri-script-semantics | 12-01 | 在做 |
 | Codex | 制服カノジョ３（制服女友3）姓名页离开后恢复正文 | — | adapt/seifuku3-1367639-reader | 12-01 | 等评审 #1564 |
+| Claude | 制服カノジョ3（制服女友3）开场 WARNING 数字串当台词 | 魚魚棟 | t3/seifuku3-warning-noise | 12-01 | 等 CI #1631 |
+| Claude | 制服カノジョ3（制服女友3）注音译文跟角色色、分角色列出说话人 | 魚魚棟 | t3/seifuku3-reader-speaker-fixes | 12-01 | 等 #1564 合并后 CI #1632 |
 | Codex | 游戏过场、指针与输入法同时卡顿的性能对照诊断 | — | t3/gpu-dwm-perf-diagnostics | 12-01 | #1589 已完成标题菜单六组实测与 OP 对照，修复 GPU 探针读取写合并缓冲区的阻塞，待审 |
 | Codex | 选项静止期间停止重复 OCR 定位 | — | fix/choices-on-change | 11-30 | 回放 |
 | Codex | Naninovel 选项按按钮字形定位注音和翻译 | — | t3/naninovel-choice-positioning | 11-30 | 等评审 |
