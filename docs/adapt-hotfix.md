@@ -78,13 +78,15 @@ megulit-adapt-<引擎>-<版本>.zip
 
 ### 第一步的本地接口
 
-纯 JS 包使用独立的组件公钥表。开发用的 `c1` 只含公钥，正式发布加载器前由维护者替换。测试临时生成密钥对。旁置的 `manifest.sig` 是适配包签名对象的 JSON 表示，含 `alg`、`keyId`、`value`，签名覆盖规范化后的完整 manifest。第一项能力名为 `engine-js`
+纯 JS 包使用独立的组件公钥表。开发用的 `c1` 只含公钥，正式发布加载器前由维护者替换；`Release.ps1` 发现 `c1` 仍是开发钥就拒绝发版（`tools/adapt-component-release-keys.cjs`）。测试临时生成密钥对。旁置的 `manifest.sig` 是适配包签名对象的 JSON 表示，含 `alg`、`keyId`、`value`，签名覆盖规范化后的完整 manifest。第一项能力名为 `engine-js`
 
 游戏会话保存整包检查通过的 JS 字节。引擎读取器按安装目录的模块布局解析依赖，已签名的依赖使用同一会话的副本。语义读取 worker 接收该会话的快照，缓存指纹含 manifest 的摘要。状态写入 `data/adapt-components/state.json`，拒绝和回滚原因写入本地日志
 
-本阶段签名 Profile 的使用方是阅读层和该局的自检。Unity、RGSS 的启动方式、影子目录和原生组件仍取安装版的启动配置。签名读取器生成的原文索引和派生状态按清单摘要保存在 `cache/adapt-original-text/`，后台游戏库查询使用安装版索引。只有 Profile 的包复用安装版的原文索引
+本阶段签名 Profile 的使用方是阅读层和该局的自检。Unity、RGSS 的启动方式、影子目录和原生组件仍取安装版的启动配置。签名读取器生成的原文索引和派生状态按清单摘要保存在 `cache/adapt-original-text/`，后台游戏库查询使用安装版索引。只有 Profile 的包复用安装版的原文索引。签名读取器在 text-source worker 里读剧本，每次启动游戏最多读一次，读好之前用安装版索引；缓存里没有可用索引（读失败、游戏还没准备好）时下次启动重读。缓存只存读取器从游戏文件推出的字段（runtime、status、alignment 等），导入的原文和补丁、模式等用户字段一律以安装版状态为准
 
-回滚统计实际观察到的阶段结果，包括钩子停止重连、Unity 插件首次回应前游戏异常退出、语义读取 worker 失败。故障也可能来自游戏数据或运行环境。没有阶段结果的一局会打断连续计数，单纯等待窗口超时不计作插件启动失败
+阅读层的 autoPatchLater、japaneseLine、findLocalPairs 和 `services/runtime.cjs` 的历史翻译仍调用安装版 original-text
+
+回滚只统计包里的文件会参与的阶段：语义读取 worker 失败对应 JS 文件，钩子停止重连对应 `native/` 文件，Unity 插件首次回应前游戏异常退出对应 `runtime/unity-text/` 文件。本阶段只有纯 JS 包生效，所以实际只统计读取 worker 失败；钩子和插件的失败来自游戏或运行环境，不会撤回包。会话里出现第一句真台词后，钩子再放弃不算连接失败，关游戏时记成功。没有计入的阶段结果和没有结果的一局一样，会打断连续计数，单纯等待窗口超时不计作插件启动失败
 
 ### 原生桥接口（后续 PR）
 

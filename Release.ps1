@@ -55,6 +55,8 @@ elseif($Version -notmatch '^\d+\.\d+\.\d+[a-z]?$'){throw 'Version must look like
 # that release exists, otherwise the first release of the base.
 $Label=$Version;$Version=$Version -replace '-beta\.\d+$','' -replace '[a-z]$','';$LabelPrefix=if($Label -ne $Version){"v$Label · "}else{''}
 if($Label -ne $Version -and -not $Hotfix){try{$null=Invoke-RestMethod -Uri "https://api.github.com/repos/ilynthn/MeguLit/releases/tags/v$Version" -Headers @{'User-Agent'='MeguLit-release'};$Hotfix=[switch]$true}catch{}}
+# The adapt component loader runs signed engine JS; a release must not trust the development key (tools/adapt-component-release-keys.cjs)
+if(-not $DryRun -and -not $Prepare){$ea=$ErrorActionPreference;$ErrorActionPreference='Continue';& node (Join-Path $Root 'tools/adapt-component-release-keys.cjs');$ErrorActionPreference=$ea;if($LASTEXITCODE -ne 0){throw 'services/adapt-component-keys.json still trusts the development key; the maintainer replaces c1 with the release public key first'}}
 $Body=''
 if(-not $Prepare){
  if(-not $Notes){throw 'Pass -Notes notes.md (or -Prepare to only build)'}

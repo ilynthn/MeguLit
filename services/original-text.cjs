@@ -110,18 +110,28 @@ const componentCache=root=>path.join(root,'cache','adapt-original-text',module.a
 const stateFile=root=>module.adaptDigest?path.join(componentCache(root),'state.json'):installedStateFile(root);
 const indexDir=(root,id)=>path.join(module.adaptDigest?componentCache(root):path.join(root,'data/original-text'),crypto.createHash('sha256').update(String(id)).digest('hex').slice(0,16));
 function savedState(file){try{return JSON.parse(fs.readFileSync(file,'utf8'))||{};}catch{return {};}}
+/* A signed reader's cache keeps only what that reader derives from the game files. Imports, modes and patches stay with the
+   installed state, so a change made on the game page (an original or a patch cleared) is never brought back from the cache. */
+const DERIVED=['engine','runtime','status','error','detail','preparing','gameDir','alignment','patchAlignment'];
+const derivedOf=value=>Object.fromEntries(DERIVED.filter(key=>Object.hasOwn(value||{},key)).map(key=>[key,value[key]]));
 function readState(root){
  const all=savedState(installedStateFile(root));
- if(module.adaptDigest)for(const [id,derived] of Object.entries(savedState(stateFile(root))))all[id]={...all[id],...derived};
+ if(module.adaptDigest)for(const [id,cached] of Object.entries(savedState(stateFile(root))))all[id]={...all[id],...derivedOf(cached)};
  return all;
 }
 function writeState(root,id,patch){
  const file=stateFile(root),all=savedState(file);
- // Only derived fields are stored in the component cache. User imports and settings come from the installed state.
- all[id]={...all[id],...patch,updatedAt:Date.now()};
+ if(module.adaptDigest){
+  const derived=derivedOf(patch);
+  if(Object.keys(derived).length){all[id]={...derivedOf(all[id]),...derived,updatedAt:Date.now()};atomicJson(file,all);}
+  return {...readState(root)[id],...patch};
+ }
+ all[id]={...all[id],...patch,updatedAt:Date.now()};atomicJson(file,all);
+ return all[id];
+}
+function atomicJson(file,value){
  fs.mkdirSync(path.dirname(file),{recursive:true});const temp=file+'.'+crypto.randomUUID()+'.tmp';
- try{fs.writeFileSync(temp,JSON.stringify(all,null,1));fs.renameSync(temp,file);}finally{fs.rmSync(temp,{force:true});}
- return module.adaptDigest?{...savedState(installedStateFile(root))[id],...all[id]}:all[id];
+ try{fs.writeFileSync(temp,JSON.stringify(value,null,1));fs.renameSync(temp,file);}finally{fs.rmSync(temp,{force:true});}
 }
 function writeIndex(root,id,name,value){const dir=indexDir(root,id);fs.mkdirSync(dir,{recursive:true});const file=path.join(dir,name);fs.writeFileSync(file+'.tmp',JSON.stringify(value));fs.renameSync(file+'.tmp',file);return file;}
 function readIndex(file){const value=JSON.parse(fs.readFileSync(file,'utf8'));if(value.schema!==SCHEMA)throw Error('ORIGINAL_INDEX_SCHEMA');return value;}
@@ -939,12 +949,21 @@ function adoptOriginal(root,id,state,dir){
  return writeState(root,id,{original:{dir,file:dir,sha256:hash,index,codepage:'text',lines:lines.length,executable:'',auto:true,...(hasDisplayProjection(state.runtime.engine)?{reader:READER}:{})},alignment,status:alignment.reliable?'ready':'unreliable',mode:state.mode||(alignment.reliable?'original':'off'),error:''});
 }
 /* E545 what the provider for this program is built from: the reader keeps a provider whose key has not changed (its reading position too) and rebuilds one whose script, patch or mode changed while the game runs */
+/* A signed reader reads the running script in the text-source worker, once per game launch (each launch compiles its own copy
+   of this module) unless its cache already holds a readable index from this reader. Until then the installed index serves;
+   the reader's refresh timers pick up the new key. A failed or unready scan is tried again on the next launch. */
+const componentScans=new Set();
+function componentScan(root,id,program){
+ if(componentScans.has(id))return;
+ const cached=savedState(stateFile(root))[id]?.runtime;
+ if(cached?.reader===READER&&cached.index&&fs.existsSync(cached.index))return;
+ componentScans.add(id);
+ require('./text-source-worker.cjs').run(root,'scanRunning',[id,program],{snapshot:module.adaptSnapshot}).catch(()=>{});
+}
 function providerEntry(root,executable,id,{runtimeOnly=false}={}){
  const program=String(executable||''),dir=path.dirname(program).toLowerCase();
+ if(module.adaptDigest&&id)componentScan(root,id,program);
  const state=readState(root);
- if(module.adaptDigest&&id&&(!state[id]||state[id].runtime?.reader!==READER&&!savedState(stateFile(root))[id])){
-  state[id]=scanRunning(root,id,program);
- }
  return Object.entries(state).find(([key,s])=>(id===undefined||id===key)&&
   (s?.runtime?.file?runningDirOf(s.runtime).toLowerCase()===dir&&runtimeMatchesExecutable(s.runtime,program):!runtimeOnly&&String(s?.gameDir||'').toLowerCase()===dir));
 }

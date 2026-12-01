@@ -28,7 +28,8 @@ class Reader{
  }
  uiLanguage(){try{return require('./store.cjs').publicPreferences(this.root)?.language||'zh';}catch{return 'zh';}}
  event(message){if(!this.active())return;
-  if(message.hookGaveUp===true&&message.hookReselectState==='connectionFailed'&&this.gamePid===this.gal?.hooks?.pid)this.componentGame?.finish('hook-connect');
+  /* A session that already showed a real line used its adapt component successfully; a hook lost later is not a connect failure */
+  if(message.hookGaveUp===true&&message.hookReselectState==='connectionFailed'&&!this.componentRead&&this.gamePid===this.gal?.hooks?.pid)this.componentGame?.finish('hook-connect');
   const hooks = this.gal?.hooks;
   if (message.gameProfile && hooks?.semanticBinding?.exe && hooks.profileInput?.exe === hooks.semanticBinding.exe &&
       Boolean(message.gameProfile.source?.scriptSemantics) !== Boolean(hooks.semanticBinding.id)) {

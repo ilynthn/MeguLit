@@ -116,7 +116,8 @@ test('a running game keeps verified bytes, dependencies and its module cache whe
   assert.equal(require(path.join(f.root,reader)),'内置台词\r\n二行目');
 });
 
-for (const stage of ['hook-connect','plugin-start','reader-crash']) {
+{
+  const stage='reader-crash';
   test('two consecutive '+stage+' outcomes on distinct launches restore the last working version',t=>{
     const f=fixture(t), make=v=>f.publish(v,{[reader]:'module.exports='+JSON.stringify(v)});
     make('1'); f.begin().finish('ok');
@@ -133,13 +134,24 @@ for (const stage of ['hook-connect','plugin-start','reader-crash']) {
     make('3'); assert.equal(f.begin().requireAdapt(reader),'3');
   });
 }
-test('other stages and a successful run interrupt a failure streak; a first release rolls back to shipped bytes',t=>{
+test('hook and Unity plugin failures of a JS-only package never retire it, however often a game repeats them',t=>{
   const f=fixture(t);
   f.publish('1',{[reader]:"module.exports='trial'"});
-  for (const stage of ['hook-connect','plugin-start','ok','plugin-start']) {
+  for (let launch=0;launch<4;launch++) {
+    const s=f.begin(); assert.equal(s.requireAdapt(reader),'trial');
+    s.finish('plugin-start'); s.finish('hook-connect');
+  }
+  assert.equal(f.begin().requireAdapt(reader),'trial');
+  assert.deepEqual(f.logs.filter(e=>e.event==='rollback'),[]);
+});
+
+test('uncounted stages and a successful run interrupt a failure streak; a first release rolls back to shipped bytes',t=>{
+  const f=fixture(t);
+  f.publish('1',{[reader]:"module.exports='trial'"});
+  for (const stage of ['reader-crash','plugin-start','reader-crash','ok','reader-crash']) {
     const s=f.begin(); assert.equal(s.requireAdapt(reader),'trial'); s.finish(stage);
   }
-  const last=f.begin(); assert.equal(last.requireAdapt(reader),'trial'); last.finish('plugin-start');
+  const last=f.begin(); assert.equal(last.requireAdapt(reader),'trial'); last.finish('reader-crash');
   assert.equal(f.begin().requireAdapt(reader),require(path.join(f.root,reader)));
 });
 
@@ -180,18 +192,20 @@ test('reader worker crashes on two launches retire the trial without replacing a
   assert.equal(f.logs.at(-1).stage,'reader-crash');
 });
 
-test('a Unity session counts abnormal exit before the first plugin response; normal exit and later crashes do not count',t=>{
+test('a Unity session reports abnormal exit before the first plugin response only; a JS-only package survives it',t=>{
   const f=fixture(t), {UnityTextPath}=require('../core/text-paths-unity.cjs');
   f.publish('1',{[reader]:"module.exports='trial'"});
+  const reported=[];
   for (const [line,code] of [['',0],['ToMe_UNITY status ready',1],['',1],['',1]]) {
     const run=f.begin(); assert.equal(run.requireAdapt(reader),'trial');
     const unity=new UnityTextPath();
-    unity.onStartupFailure=()=>run.finish('plugin-start');
+    unity.onStartupFailure=()=>{reported.push(code);run.finish('plugin-start');};
     if(line)unity.line(line);
     unity.exited(code);
   }
-  assert.equal(f.begin().snapshot,null);
-  assert.equal(f.logs.at(-1).stage,'plugin-start');
+  assert.deepEqual(reported,[1,1]);
+  assert.equal(f.begin().snapshot?.version,'1');
+  assert.deepEqual(f.logs.filter(e=>e.event==='rollback'),[]);
 });
 
 test('the profile registry applies signed settings only to the running game that selected them',t=>{
@@ -228,8 +242,8 @@ test('the installed status reader cannot replace a running component index',t=>{
   t.after(()=>components.end(session));
   const active=session.requireAdapt('services/original-text.cjs');
   const line='こんばんは、夜ですね';
-  assert.deepEqual(active.provider(f.root,exe,{id}).resolve(line).indices,[0]);
   const run=active.scanRunning(f.root,id,exe);
+  assert.deepEqual(active.provider(f.root,exe,{id}).resolve(line).indices,[0]);
   const storedRuntime=()=>JSON.parse(fs.readFileSync(path.join(f.root,'data','config','original-text.json')))[id].runtime;
   assert.deepEqual(storedRuntime(),before.runtime);
   assert.notEqual(run.runtime.index,baseIndex);
@@ -279,4 +293,74 @@ test('equal numeric release names select the full version; a profile-only packag
   t.after(()=>components.end(run));
   assert.equal(run.snapshot.version,'1.0.0');
   assert.equal(components.originalTextFor(exe),require('../services/original-text.cjs'));
+});
+
+// A Higurashi folder whose signed reader turns its one line into another, so the two readers' indexes differ.
+function signedReaderGame(t,f) {
+  const dir=path.join(f.root,'novel'), exe=path.join(dir,'HigurashiEp01.exe');
+  put(exe,'fixture');
+  put(path.join(dir,'HigurashiEp01_Data','StreamingAssets','Scripts','scene.txt'),'OutputLine(NULL,"今日はいい天気ですね",NULL,"Good morning",Line_Normal);');
+  const shippedReader=fs.readFileSync(require.resolve('../'+reader),'utf8');
+  f.publish('1',{[reader]:shippedReader+"\nconst readScenes=module.exports.scenes;module.exports.scenes=dir=>readScenes(dir).map(scene=>({...scene,parse:()=>module.exports.parse(Buffer.from(scene.read().toString().replace('今日はいい天気ですね','こんばんは、夜ですね')),scene.name)}));"});
+  const start=()=>{const s=components.start(f.root,exe,'Unity (Higurashi)',{...f.options,install:undefined});t.after(()=>components.end(s));return s;};
+  return {dir,exe,id:'novel',line:'こんばんは、夜ですね',start,cache:s=>path.join(f.root,'cache','adapt-original-text',s.snapshot.digest,'state.json')};
+}
+
+test('a signed reader reads the running script in the text-source worker once per launch, and an unready result is read again next launch',async t=>{
+  const f=fixture(t), g=signedReaderGame(t,f);
+  const worker=require('../services/text-source-worker.cjs'), realRun=worker.run, calls=[];
+  t.mock.method(worker,'run',(...args)=>{calls.push(args);return new Promise(()=>{});});
+  let session=g.start(), active=session.requireAdapt('services/original-text.cjs');
+  active.providerKey(f.root,g.exe,g.id); active.providerKey(f.root,g.exe,g.id);
+  assert.equal(calls.length,1);
+  assert.deepEqual(calls[0].slice(0,3),[f.root,'scanRunning',[g.id,g.exe]]);
+  assert.equal(calls[0][3].snapshot,session.snapshot);
+  assert.equal(fs.existsSync(g.cache(session)),false);
+  await realRun(f.root,'scanRunning',[g.id,g.exe],{snapshot:session.snapshot});
+  assert.deepEqual(active.provider(f.root,g.exe,{id:g.id}).resolve(g.line).indices,[0]);
+  components.end(session);
+  session=g.start(); session.requireAdapt('services/original-text.cjs').providerKey(f.root,g.exe,g.id);
+  assert.equal(calls.length,1);
+  components.end(session);
+  const cached=JSON.parse(fs.readFileSync(g.cache(session)));
+  cached[g.id]={status:'preparing',error:'SCRIPT_PREPARING',runtime:null,gameDir:g.dir};
+  fs.writeFileSync(g.cache(session),JSON.stringify(cached));
+  session=g.start(); session.requireAdapt('services/original-text.cjs').providerKey(f.root,g.exe,g.id);
+  assert.equal(calls.length,2);
+});
+
+test('the component cache keeps only reader-derived fields; a patch set on the game page is not overridden',t=>{
+  const f=fixture(t), g=signedReaderGame(t,f), base=require('../services/original-text.cjs');
+  base.scanRunning(f.root,g.id,g.exe);
+  const session=g.start(), active=session.requireAdapt('services/original-text.cjs');
+  active.scanRunning(f.root,g.id,g.exe);
+  active.clearPatch(f.root,g.id);
+  const installed=path.join(f.root,'data','config','original-text.json'), saved=JSON.parse(fs.readFileSync(installed));
+  saved[g.id]={...saved[g.id],patch:{index:'zh-index.json',version:5},patchStatus:'ready',mode:'off'};
+  fs.writeFileSync(installed,JSON.stringify(saved));
+  const key=JSON.parse(active.providerKey(f.root,g.exe,g.id));
+  assert.deepEqual([key[2],key[5],key[6]],['off','ready','zh-index.json']);
+  const derived=['engine','runtime','status','error','detail','preparing','gameDir','alignment','patchAlignment','updatedAt'];
+  assert.deepEqual(Object.keys(JSON.parse(fs.readFileSync(g.cache(session)))[g.id]).filter(k=>!derived.includes(k)),[]);
+});
+
+test('a state row without a working list and a short release name naming the same version still load the package',t=>{
+  const f=fixture(t);
+  f.publish('1.0.0',{[reader]:"module.exports='trial'"});
+  fs.writeFileSync(path.join(f.store,'state.json'),JSON.stringify({[engine]:{current:'1.0.0'}}));
+  assert.equal(f.begin().snapshot?.version,'1.0.0');
+  fs.writeFileSync(path.join(f.store,'state.json'),JSON.stringify({[engine]:{working:['1'],blocked:'1'}}));
+  assert.equal(f.begin().snapshot?.version,'1.0.0');
+  assert.deepEqual(f.logs,[]);
+});
+
+test('a release refuses the development component key and accepts a replaced one',t=>{
+  const check=require('../tools/adapt-component-release-keys.cjs');
+  assert.deepEqual(check.problems(),['c1 is the development key']);
+  const file=path.join(sandbox,'keys.json');
+  const {publicKey}=crypto.generateKeyPairSync('ed25519');
+  fs.writeFileSync(file,JSON.stringify({keys:[{id:'c1',alg:'ed25519',publicKey:publicKey.export({format:'der',type:'spki'}).toString('base64')}]}));
+  assert.deepEqual(check.problems(file),[]);
+  fs.writeFileSync(file,JSON.stringify({keys:[]}));
+  assert.deepEqual(check.problems(file),['no active key']);
 });

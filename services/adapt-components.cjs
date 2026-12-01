@@ -14,7 +14,14 @@ const appNumber = /^\d{1,8}\.\d{1,8}\.\d{1,8}(?:-[0-9A-Za-z]+(?:\.[0-9A-Za-z]+)*
 const releaseNumber = v => typeof v === 'string' && (/^[1-9]\d{0,7}$/.test(v) || appNumber.test(v));
 const capabilities = Object.freeze(['engine-js']);
 const nativePath = /^(?:native\/(?:megulit-engine\.exe|(?:HookBridge|GalWindowBridge)\.exe|(?:megulithook\/MeguLitHook|MeguLitGpu)(?:32|64)\.dll)|runtime\/unity-text\/MeguLitUnityText(?:\.IL2CPP)?\.dll)$/;
-const stageNames = new Set(['hook-connect', 'plugin-start', 'reader-crash']);
+// A failed stage counts against a package only when the package ships files that run in that stage.
+// Other failures come from the game or its environment and leave the launch without an outcome.
+const stageFiles = {
+  'hook-connect': rel => rel.startsWith('native/'),
+  'plugin-start': rel => rel.startsWith('runtime/unity-text/'),
+  'reader-crash': rel => !nativePath.test(rel),
+};
+const sameRelease = (a, b) => a != null && b != null && packs.semverCompare(a, b) === 0;
 const hash = bytes => crypto.createHash('sha256').update(bytes).digest('hex');
 function reject(reason) { throw Error(reason); }
 function validId(id) {
@@ -123,6 +130,7 @@ function moduleScope(snapshot, install = sourceRoot) {
     const mod = new Module(file, module);
     mod.filename = file;
     mod.adaptDigest = snapshot.digest;
+    mod.adaptSnapshot = snapshot;
     mod.paths = Module._nodeModulePaths(path.dirname(file));
     const installedRequire = mod.require.bind(mod);
     mod.require = request => {
@@ -160,9 +168,10 @@ function beginGame(root, engine, options = {}) {
     }
     const token = crypto.randomUUID();
     const snapshot = updateState(dir, state => {
-      const row = state[engine] || {working:[]};
+      const row = state[engine] || {};
+      if (!Array.isArray(row.working)) row.working = [];
       for (const version of versions) {
-        if (row.blocked && packs.semverCompare(version, row.blocked) <= 0 && !row.working.includes(version)) continue;
+        if (row.blocked && packs.semverCompare(version, row.blocked) <= 0 && !row.working.some(v => sameRelease(v, version))) continue;
         let pack;
         try { pack = verify(dir, engine, version, app, keys); }
         catch (error) {
@@ -170,8 +179,8 @@ function beginGame(root, engine, options = {}) {
           log({event:'skip',engine,version,reason}); continue;
         }
         if (row.attempt) row.failure = null; // The preceding launch never reported an outcome.
-        if (row.current !== version) {
-          row.previous = row.working.find(v => v !== version) || null;
+        if (!sameRelease(row.current, version)) {
+          row.previous = row.working.find(v => !sameRelease(v, version)) || null;
           row.failure = null;
         }
         row.current = version;
@@ -185,21 +194,21 @@ function beginGame(root, engine, options = {}) {
     if (!snapshot) return fallback;
     let finished = false;
     function finish(stage = 'ok') {
-      if (finished || (stage !== 'ok' && !stageNames.has(stage))) return;
+      if (finished || (stage !== 'ok' && ![...snapshot.sources.keys()].some(rel => stageFiles[stage]?.(rel)))) return;
       try {
         updateState(dir, state => {
           const row = state[engine];
           if (row?.attempt !== token) return;
           row.attempt = null;
           if (stage === 'ok') {
-            row.working = [row.current, ...row.working.filter(v => v !== row.current)].slice(0,2);
+            row.working = [row.current, ...row.working.filter(v => !sameRelease(v, row.current))].slice(0,2);
             row.previous = row.working[1] || null;
             row.failure = null;
             return;
           }
           if (row.failure !== stage) { row.failure = stage; return; }
           if (!row.blocked || packs.semverCompare(snapshot.version,row.blocked) > 0) row.blocked = snapshot.version;
-          row.working = row.working.filter(v => v !== snapshot.version);
+          row.working = row.working.filter(v => !sameRelease(v, snapshot.version));
           row.current = row.working[0] || null;
           row.previous = row.working[1] || null;
           row.failure = null;
