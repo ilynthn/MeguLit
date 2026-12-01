@@ -15,7 +15,7 @@ body.me { margin: 0; background: var(--m-bg); color: var(--m-paper); min-height:
 
 /* falling kana, the site's atmosphere: slow drift, very low contrast */
 .sky { position: fixed; inset: 0; pointer-events: none; z-index: 0; overflow: hidden; }
-.sky span { position: absolute; font: 600 var(--s, 2rem)/1 "MeguLit Han", var(--serif-ja); color: color-mix(in srgb, var(--m-paper) calc(var(--o, .06) * 100%), transparent); filter: blur(var(--b, 0px)); transform: rotate(var(--r, 0deg)); animation: drift var(--d, 60s) linear var(--w, 0s) infinite; }
+.sky span { position: absolute; font: 600 var(--s, 2rem)/1 "MeguLit Han", var(--serif-ja); color: color-mix(in srgb, var(--m-paper) calc(var(--o, .06) * 100%), transparent); filter: blur(var(--b, 0px)); transform: rotate(var(--r, 0deg)); animation: drift var(--d, 60s) linear var(--w, 0s) infinite; animation-play-state: var(--decor-play, running); }
 .sky span.red { color: rgba(200, 50, 60, .22); }
 @keyframes drift { from { translate: 0 -8vh; } to { translate: 0 108vh; } }
 

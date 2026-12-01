@@ -6,7 +6,8 @@
 
 const base = new URL('../audio/', import.meta.url);
 
-export function spectrum(audio, { reduce = false } = {}) {
+export function spectrum(audio) {
+  const preference = matchMedia('(prefers-reduced-motion: reduce)');
   let data = null, bands = 16, fps = 24, frames = 0, loading = '';
   const levels = new Float32Array(16);
   const subs = new Set();
@@ -21,17 +22,22 @@ export function spectrum(audio, { reduce = false } = {}) {
       bands = b[4]; fps = b[5]; data = b.subarray(6); frames = Math.floor(data.length / bands);
     } catch {}
   };
-  addEventListener('megulit:track', e => load(e.detail?.id));
+  addEventListener('megulit:track', () => { data = null; loading = ''; sync(); });
   // SoundCloud reports the position a few times a second: between reports it is carried on by the clock
   let lastT = 0, lastWall = 0;
   const onTime = () => { lastT = audio.currentTime; lastWall = performance.now(); };
   audio.addEventListener('timeupdate', onTime); audio.addEventListener('seeked', onTime); audio.addEventListener('play', onTime);
   const now = () => (audio.paused ? audio.currentTime : lastT + Math.min(1, (performance.now() - lastWall) / 1000));
 
-  let moving = false, frame = false;
+  let moving = false, frame = false, raf = 0;
+  const sync = async () => {
+    if (!audio.paused && !document.hidden && !preference.matches && !data) await load(audio.dataset.track);
+    if (!raf && !document.hidden && ((!audio.paused && data && !preference.matches) || moving)) raf = requestAnimationFrame(tick);
+  };
   const tick = () => {
-    if (!data && audio.dataset?.track) load(audio.dataset.track);
-    const playing = !audio.paused && data && !reduce;
+    raf = 0;
+    if (document.hidden) return;
+    const playing = !audio.paused && data && !preference.matches;
     let any = false;
     if (playing) {
       const f = now() * fps, i = Math.min(frames - 2, Math.max(0, Math.floor(f))), k = Math.min(1, Math.max(0, f - i));
@@ -43,12 +49,24 @@ export function spectrum(audio, { reduce = false } = {}) {
     } else {
       for (let b = 0; b < 16; b++) { if (levels[b] > .002) { levels[b] *= .85; any = true; } else levels[b] = 0; }
     }
-    // listeners hear at most 30 times a second: the bars look the same, and the page restyles half as often (memory)
-    if ((any || moving) && (frame = !frame)) subs.forEach(fn => fn(levels, playing));
+    // Notify on alternate frames and always deliver the final resting state.
+    if ((any && (frame = !frame)) || (!any && moving)) subs.forEach(fn => fn(levels, playing));
     moving = any;
-    requestAnimationFrame(tick);
+    if (any) raf = requestAnimationFrame(tick);
   };
-  requestAnimationFrame(tick);
+  preference.addEventListener('change', () => {
+    if (preference.matches) {
+      cancelAnimationFrame(raf); raf = 0; moving = false;
+      levels.fill(0); subs.forEach(fn => fn(levels, false));
+    } else sync();
+  });
+  audio.addEventListener('play', sync);
+  audio.addEventListener('pause', sync);
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) { cancelAnimationFrame(raf); raf = 0; }
+    else sync();
+  });
+  sync();
   return { levels, on: fn => { subs.add(fn); fn(levels, false); } };
 }
 
@@ -79,19 +97,19 @@ export function spectrumScrollbar(spec) {
   document.body.append(c);
   document.documentElement.classList.add('spec-on');
   const g = c.getContext('2d');
-  let W = 0, H = 0, dpr = 1, ink = '244,244,242', hover = false, drag = null, last = null, dirty = true;
-  const size = () => { dpr = Math.min(devicePixelRatio || 1, 2); W = c.clientWidth; H = c.clientHeight; c.width = Math.round(W * dpr); c.height = Math.round(H * dpr); dirty = true; };
-  const theme = () => { const m = getComputedStyle(document.body).color.match(/\d+/g); if (m) ink = m.slice(0, 3).join(','); dirty = true; };
-  size(); theme();
+  let W = 0, H = 0, dpr = 1, hover = false, drag = null, last = null, raf = 0;
+  const invalidate = () => {
+    if (!raf && last && !document.hidden) raf = requestAnimationFrame(() => { raf = 0; draw(last); });
+  };
+  const size = () => { dpr = Math.min(devicePixelRatio || 1, 2); W = c.clientWidth; H = c.clientHeight; c.width = Math.round(W * dpr); c.height = Math.round(H * dpr); invalidate(); };
+  size();
   addEventListener('resize', size);
-  new MutationObserver(theme).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme', 'class'] });
-  matchMedia('(prefers-color-scheme: dark)').addEventListener?.('change', theme);
   const thumb = () => {
     const doc = document.documentElement.scrollHeight, vh = innerHeight;
     const h = Math.max(28, H * vh / doc), top = (H - h) * (scrollY / Math.max(1, doc - vh));
     return { top, h, doc, vh };
   };
-  addEventListener('scroll', () => { dirty = true; }, { passive: true });
+  addEventListener('scroll', invalidate, { passive: true });
   const draw = levels => {
     const { top, h, doc, vh } = thumb();
     g.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -112,9 +130,9 @@ export function spectrumScrollbar(spec) {
     // the thumb's edge
     g.fillStyle = 'rgba(255,217,143,.95)'; g.fillRect(W - 2, top, 2, h);
   };
-  spec.on((levels, playing) => { last = levels; draw(levels); dirty = false; });
-  const idle = () => { if (dirty && last) { draw(last); dirty = false; } requestAnimationFrame(idle); };
-  requestAnimationFrame(idle);
+  spec.on(levels => { last = levels; invalidate(); });
+  document.addEventListener('visibilitychange', invalidate);
+  new ResizeObserver(invalidate).observe(document.body);
   // scrolling with it
   const toScroll = y => { const { h, doc, vh } = thumb(); scrollTo({ top: (y / Math.max(1, H - h)) * (doc - vh), behavior: 'instant' }); };
   c.addEventListener('pointerdown', e => {
@@ -123,11 +141,11 @@ export function spectrumScrollbar(spec) {
     const y = e.offsetY;
     drag = { off: y >= top && y <= top + h ? y - top : h / 2 };
     toScroll(y - drag.off);
-    c.setPointerCapture(e.pointerId); dirty = true;
+    c.setPointerCapture(e.pointerId); invalidate();
   });
   c.addEventListener('pointermove', e => { if (drag) toScroll(e.offsetY - drag.off); });
-  const end = () => { drag = null; dirty = true; };
+  const end = () => { drag = null; invalidate(); };
   c.addEventListener('pointerup', end); c.addEventListener('pointercancel', end);
-  c.addEventListener('pointerenter', () => { hover = true; dirty = true; });
-  c.addEventListener('pointerleave', () => { hover = false; dirty = true; });
+  c.addEventListener('pointerenter', () => { hover = true; invalidate(); });
+  c.addEventListener('pointerleave', () => { hover = false; invalidate(); });
 }
