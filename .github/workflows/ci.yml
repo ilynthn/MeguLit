@@ -462,9 +462,17 @@ jobs:
       - name: Environment preflight
         shell: pwsh
         run: ./tools/check-env.ps1
-      - name: Build and test
+      - name: Build, test and scan the candidate ZIP
         shell: pwsh
-        run: ./Build.ps1 -Check
+        run: |
+          $latest = (Invoke-RestMethod https://api.github.com/repos/ilynthn/MeguLit/releases/latest).tag_name
+          $base = [version]$latest.TrimStart('v')
+          $candidate = "$($base.Major).$($base.Minor).$($base.Build + 1)"
+          $notes = Join-Path $env:RUNNER_TEMP 'candidate-notes.md'
+          "CI`n---`nCI" | Set-Content $notes
+          ./Release.ps1 -Version $candidate -Notes $notes -DryRun
+          $zip = Join-Path $env:TEMP "megulit-release-$candidate/MeguLit-v$candidate-win-x64.zip"
+          ./tools/scan-release-package.ps1 -Package $zip
       - uses: actions/upload-artifact@v4
         with:
           name: MeguLit-exe

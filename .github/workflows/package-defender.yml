@@ -1,0 +1,37 @@
+name: Defender release comparison
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - tools/scan-release-package.ps1
+      - .github/workflows/package-defender.yml
+
+permissions:
+  contents: read
+
+jobs:
+  compare:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        version: ['1.4.19', '1.4.26']
+    steps:
+      - uses: actions/checkout@v4
+      - name: Scan verified public release
+        shell: pwsh
+        env:
+          VERSION: ${{ matrix.version }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $tag = "v$env:VERSION"
+          $name = "MeguLit-$tag-win-x64.zip"
+          $release = gh api "repos/ilynthn/MeguLit/releases/tags/$tag" | ConvertFrom-Json
+          $asset = $release.assets | Where-Object name -eq $name
+          $package = Join-Path $env:RUNNER_TEMP $name
+          Invoke-WebRequest $asset.browser_download_url -OutFile $package
+          if ("sha256:$((Get-FileHash $package).Hash.ToLowerInvariant())" -ne $asset.digest) {
+            throw 'Release digest mismatch'
+          }
+          ./tools/scan-release-package.ps1 -Package $package
