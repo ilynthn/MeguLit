@@ -8,19 +8,22 @@
 //! Design: docs/megulit-engine.md.
 
 pub mod artemis;
+pub mod majiro;
+pub mod catsystem2;
 pub mod bgi;
 pub mod cmvs;
 mod frame;
 pub mod kirikiri;
 pub mod model;
-pub mod qlie;
-pub mod majiro;
 pub mod softpal;
+pub mod nscripter;
+pub mod qlie;
 pub mod renpy;
-pub mod tyrano;
+pub mod reallive;
 pub mod siglus;
 pub mod sync;
 pub mod text;
+pub mod tyrano;
 pub mod yuris;
 
 pub use model::{Choice, ChoiceOption, Extraction, Line, Script, Stats};

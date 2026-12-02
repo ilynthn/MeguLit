@@ -14,7 +14,7 @@
 use crate::model::{Choice, ChoiceOption, Line, Script};
 use crate::text::decode;
 use crate::{Result, ScriptParser};
-use std::collections::{BTreeMap, HashMap};
+use std::collections::HashMap;
 
 #[derive(Debug, Clone, Default)]
 pub struct MacroInfo {
@@ -407,7 +407,7 @@ impl<'m> State<'m> {
                     if let Some((t, target)) = self.link.take() {
                         let t = t.trim().to_string();
                         if !t.is_empty() {
-                            self.pending_options.push(ChoiceOption { text: t, langs: BTreeMap::new(), target });
+                            self.pending_options.push(ChoiceOption { text: t, target, ..Default::default() });
                         }
                     }
                 }
@@ -416,7 +416,7 @@ impl<'m> State<'m> {
                     // a graphic button names its option only through the label it jumps to (*手を伸ばした)
                     let label = tag.attrs.get("target").map(|t| t.trim_start_matches('*')).filter(|t| t.chars().any(is_japanese));
                     if let Some(t) = tag.attrs.get("text").map(String::as_str).or(label) {
-                        self.pending_options.push(ChoiceOption { text: t.to_string(), langs: BTreeMap::new(), target: (!target.is_empty()).then_some(target) });
+                        self.pending_options.push(ChoiceOption { text: t.to_string(), target: (!target.is_empty()).then_some(target), ..Default::default() });
                     }
                 }
                 "s" => self.flush_choice(),

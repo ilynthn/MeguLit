@@ -30,7 +30,7 @@ function curlSurface(root) {
   return surface;
 }
 
-export function turnReaderPage(root, viewport, body, mode, forward, previous = '', outgoing = [], shift = 0) {
+export function turnReaderPage(root, stage, mode, forward, outgoing = [], shift = 0) {
   const now = performance.now();
   const rapid = now - (lastInput.get(root) ?? -Infinity) < 145;
   lastInput.set(root, now);
@@ -41,13 +41,16 @@ export function turnReaderPage(root, viewport, body, mode, forward, previous = '
   const animate = (element, frames, timing) => animations.push(element.animate(frames, timing));
   if (mode === 'fade') {
     const timing = { duration: rapid ? 120 : 155, easing: 'ease-in-out', fill: 'both' };
-    animate(viewport, [{ opacity: outgoing.length ? .73 : .18 }, { opacity: 1 }], timing);
+    // Fade a sheet of paper over the viewport without compositing the chapter's columns.
+    const veil = document.createElement('div');
+    veil.className = 'nr-page-fade';
+    veil.setAttribute('aria-hidden', 'true');
+    stage.append(veil);
+    animate(veil, [{ opacity: outgoing.length ? .27 : .42 }, { opacity: 0 }], timing);
+    release = () => veil.remove();
     // Keep the outgoing illustration on its existing surface while the new page fades in underneath.
     const hold = { translate: shift + 'px', zIndex: 1, pointerEvents: 'none' };
     for (const picture of outgoing) animate(picture, [{ ...hold, opacity: .88 }, { ...hold, opacity: 0 }], timing);
-  } else if (mode === 'slide' && previous && !rapid) {
-    animate(body, [{ transform: previous }, { transform: body.style.transform }],
-      { duration: 165, easing: 'cubic-bezier(.17,.72,.25,1)' });
   } else if (mode === 'curl' && !rapid) {
     // The fold is independent of the text and images. Only the live spread needs rasterizing.
     const { layer, paper, reverse, gradient, shade } = curlSurface(root);
@@ -64,9 +67,10 @@ export function turnReaderPage(root, viewport, body, mode, forward, previous = '
     animate(shade, frames.shade, timing);
     release = () => layer.remove();
   } else {
-    const distance = (forward ? 1 : -1) * (mode === 'curl' ? 14 : 25);
-    const frames = [{ translate: distance + 'px', opacity: .84 }, { translate: '0', opacity: 1 }];
-    animate(viewport, frames, { duration: rapid ? 85 : 125, easing: 'ease-out' });
+    // Move the clipped stage with the readings in its margins.
+    const distance = (forward ? 1 : -1) * (mode === 'curl' ? 14 : rapid ? 22 : 42);
+    const frames = [{ transform: `translateX(${distance}px)` }, { transform: 'translateX(0px)' }];
+    animate(stage, frames, { duration: rapid ? 85 : 145, easing: 'cubic-bezier(.17,.72,.25,1)' });
   }
   const finish = () => {
     if (active.get(root) !== finish) return;

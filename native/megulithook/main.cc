@@ -185,6 +185,7 @@ static bool SafeToUnload()
 	   host (which runs engine detection again, MeguLitRehijack). No thread is ever suspended on this path. */
 	return false;
 }
+void MeguLitUiHideBeforeDetach();
 DWORD WINAPI Pipe(LPVOID)
 {
 	MeguLitCrash::Arm(); /* MeguLitCrashWitness.h: a crash in the game leaves its place and a dump (not from DllMain) */
@@ -209,6 +210,7 @@ DWORD WINAPI Pipe(LPVOID)
 		host_connected = true;
 		while (running)
 			ParseCommand(hostPipe, running);
+		MeguLitUiHideBeforeDetach(); /* Il2cppUiHide.h (UnityEngine.cpp): renderers hidden at alpha 0 get their alpha back first */
 	}
 
 	if (dont_detach)

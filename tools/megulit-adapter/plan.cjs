@@ -12,6 +12,7 @@
    A reader counts when it read at least MIN_JP Japanese lines (adapter-probe-core's DEDICATED_JP); the probe's own classify() said
    which reader that is (probe.detected). */
 const MIN_JP=30,ZH_SHARE=0.3;
+const {hideFor}=require('./engines.cjs');
 function alignOf(caps){const d=caps?.draw||[];if(d.some(x=>x.kind==='kag'))return 'kag';if(d.some(x=>x.kind==='roles'))return 'draw-roles';return 'hook';}
 function plan({caps={},probe=null}={}){const notes=[],align=alignOf(caps);
  const step=probe?.step||'',detected=probe?.detected||'',jp=probe?.japaneseLines|0;
@@ -28,7 +29,7 @@ function plan({caps={},probe=null}={}){const notes=[],align=alignOf(caps);
  else if(source.kind==='script'&&own.some(p=>/:column$/.test(p)))pairing={mode:'script',reader:source.reader,chineseLines:chinese,how:own.filter(p=>/:column$/.test(p)).join(',')};
  else if(source.kind==='script')pairing={mode:'script',reader:source.reader,chineseLines:0,how:'zero-latency script lines, translated'};
  else pairing={mode:'machine',reader:'',chineseLines:0,how:'no script: live lines translated'};
- const eh=(caps.hide||[])[0];
+ const eh=hideFor(caps,detected);
  if(eh?.caveat)notes.push(eh.caveat);
  const hide=eh?{kind:'engine',how:eh.how,file:eh.file}:{kind:'generic',how:(caps.genericHide||[]).map(h=>h.how).join(' / ')||'GDI / GPU glyph layers'};
  if(!eh)notes.push('这个引擎没有引擎级隐藏：靠通用 GDI / GPU 层，过不了就只能读模式');

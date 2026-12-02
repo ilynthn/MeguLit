@@ -1,8 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 'use strict';
-const { readOnlineInfo, setOnlineInfo, lookupState, cacheOnlineCover, canFetchCover, imageExt } = require('./library.cjs');
+const { readOnlineInfo, setOnlineInfo, lookupState, cacheOnlineCover, canFetchCover, imageExt, editionsFor } = require('./library.cjs');
 const { catalogs, searchMoegirl } = require('./catalogs.cjs');
+const { chineseReviews, findWeRead } = require('./chinese-reviews.cjs');
 const { isbnOf, titleParts, bestMatch } = require('./identity.cjs');
+const { label, titleFromChapters } = require('./editions.cjs');
+const { searchKey } = require('./search-titles.cjs');
 const { openStore } = require('../store.cjs');
 const { api: endpoint, routedFetch, searchOptions } = require('./bangumi-network.cjs');
 
@@ -152,6 +155,11 @@ async function fetchCover(source, image, provider = 'bangumi') {
 
 async function save(db, root, runtime, id, request) {
   requireBook(db, id);
+  const community = chineseReviews.get(request.provider);
+  if (community?.byUrl) {
+    const record = await community.byUrl(network(runtime), text(request.url, 300));
+    return setOnlineInfo(db, root, id, { ...record, fetchedAt: Date.now() }, null, request.provider);
+  }
   const provider = providerOf(request);
   const current = readOnlineInfo(root, id, provider);
   const refresh = request.refresh === true;
@@ -191,32 +199,39 @@ function clear(db, root, id, request) {
 
 async function reviews(db, root, runtime, id, request) {
   requireBook(db, id);
-  const online = readOnlineInfo(root, id);
+  const provider = request.provider || 'bangumi';
+  const community = chineseReviews.get(provider);
+  if (provider !== 'bangumi' && !community) throw Error('NOVEL_ONLINE_PROVIDER');
+  const online = readOnlineInfo(root, id, provider);
   if (!online) throw Error('NOVEL_ONLINE_SELECT_BOOK');
   const source = network(runtime);
-  const { fetcher } = bangumiSource(root, source);
   const size = [10, 20, 50].includes(Number(request.size)) ? Number(request.size) : 10;
   const wanted = Math.max(1, Math.min(1000, Math.trunc(Number(request.page) || 1)));
+  const pageSize = community?.pageSize || 50;
   const ident = { id: online.subjectId };
-  // Same public short-review source and throttling as the game details.
-  let first = Math.floor((wanted - 1) * size / 50);
-  const load = page => source.source('bangumi', ident, page, 'all', fetcher);
+  const fetcher = community ? null : bangumiSource(root, source).fetcher;
+  const load = community
+    ? page => community.reviews(source, online.recordId, page)
+    : page => source.source('bangumi', ident, page, 'all', fetcher);
+  let first = Math.floor((wanted - 1) * size / pageSize);
   let data = await load(first + 1);
   const total = Math.max(Number(data.total) || 0, data.items.length);
   const pages = Math.max(1, Math.min(1000, Math.ceil(total / size)));
   const page = Math.min(wanted, pages);
-  const correct = Math.floor((page - 1) * size / 50);
+  const correct = Math.floor((page - 1) * size / pageSize);
   if (correct !== first) {
     first = correct;
     data = await load(first + 1);
   }
-  const start = (page - 1) * size - first * 50;
+  const start = (page - 1) * size - first * pageSize;
+  const last = Math.floor((Math.min(total, page * size) - 1) / pageSize);
   let rows = data.items;
-  if (start + size > 50 && total > (first + 1) * 50) rows = rows.concat((await load(first + 2)).items);
+  for (let index = first + 1; index <= last; index++) rows = rows.concat((await load(index + 1)).items);
   const items = rows.slice(start, start + size).filter(item => text(item.text))
-    .map(item => ({ id: item.id, author: text(item.author, 90), date: text(item.date, 20), text: text(item.text, 5000), rating: item.rating }));
-  return { subjectId: ident.id, total, items, page, pages, available: true,
-    matched: online.title, url: `https://bgm.tv/subject/${ident.id}/comments` };
+    .map(item => ({ id: item.id, author: text(item.author, 90), date: text(item.date, 20), text: text(item.text, 5000), rating: item.rating,
+      ...(community ? { likes: item.likes, url: item.url } : {}) }));
+  return { ...(community ? { recordId: online.recordId } : { subjectId: ident.id }), total, items, page, pages, available: true,
+    matched: online.title, url: community ? data.url : `https://bgm.tv/subject/${ident.id}/comments` };
 }
 
 const queues = new WeakMap();
@@ -226,6 +241,11 @@ const eligible = status => !status || status.status === 'pending' ||
   (status.status === 'failed' && Date.now() - status.at >= errorRetry) ||
   (status.status === 'missing' && Date.now() - status.at >= emptyRetry) ||
   (status.status === 'disabled' && Boolean(process.env.MEGULIT_SHLIBRARY_API_KEY?.trim()));
+
+const communityMatchVersion = 3;
+const sourceEligible = (provider, status) => eligible(status) ||
+  (chineseReviews.has(provider) && (status.matchVersion !== communityMatchVersion ||
+    status.refreshFailed && Date.now() - status.at >= errorRetry));
 
 function queueFor(runtime) {
   if (!queues.has(runtime)) queues.set(runtime, { pending: new Set(), running: '', resumed: false, draining: false, backoff: new Map() });
@@ -240,7 +260,32 @@ function activeBook(root, id, run) {
   } finally { db.close(); }
 }
 
-const providerKeys = ['bangumi', ...catalogs.keys(), 'moegirl'];
+const providerKeys = ['bangumi', ...catalogs.keys(), 'moegirl', 'weread', ...chineseReviews.keys()];
+
+async function communitySeries(source, title) {
+  const local = label(title);
+  const term = searchKey(local.name);
+  if (term.length < 4 || local.compound || !/[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}]/u.test(local.name)) return null;
+  const query = local.name.replace(/[、。！？!?]/gu, '').trim();
+  return source.cached('novel:review-series:' + query, emptyRetry, async () => {
+    // This public GET search can return the series when the edition only lists its Japanese title.
+    const url = 'https://api.bgm.tv/search/subject/' + encodeURIComponent(query) + '?type=1&max_results=10';
+    const result = await source.request(url, { redirect: 'error' }, 'json');
+    const hits = Array.isArray(result.list) ? result.list : [];
+    for (const hit of hits) {
+      if (hit?.type !== 1 || !asId(hit.id) || !hit.name_cn) continue;
+      const name = label(hit.name);
+      if (name.compound || name.volume != null || name.part || searchKey(name.name) !== term) continue;
+      try {
+        const detail = await getSubject(source, Number(hit.id));
+        if (searchKey(label(detail.title).name) === term) return detail;
+      } catch (error) {
+        if (error?.message !== 'NOVEL_ONLINE_NOT_BOOK') return { title: text(hit.name), alternate: text(hit.name_cn) };
+      }
+    }
+    return null;
+  });
+}
 
 async function matchCatalog(source, provider, book, aliases = []) {
   const local = titleParts(book.title);
@@ -302,9 +347,14 @@ function coverMatches(book, record) {
 const isbnCover = isbn => 'https://covers.openlibrary.org/b/isbn/' + isbn + '-M.jpg?default=false';
 
 async function enrich(root, runtime, id) {
-  const book = activeBook(root, id, (_db, row) => row);
+  const book = activeBook(root, id, (db, row) => {
+    const inferred = titleFromChapters(row.title, () => db.prepare('SELECT title,chars FROM novel_chapters WHERE novel_id=?').all(id));
+    return { ...row, reviewTitle: label(inferred?.title || row.title).title };
+  });
   if (!book || runtime.stopped) return;
-  try { book.isbn = isbnOf(JSON.parse(book.original || '{}').isbn); } catch { book.isbn = ''; }
+  let original;
+  try { original = JSON.parse(book.original || '{}'); } catch {}
+  book.isbn = isbnOf(original?.isbn);
   const source = network(runtime);
   // Background matching searches the selected direct/proxy route. Only explicit searches use the relay for titles.
   const bangumiSourceForBook = bangumiSource(root, source);
@@ -321,10 +371,11 @@ async function enrich(root, runtime, id) {
     const record = readOnlineInfo(root, id, provider);
     if (record) {
       records[provider] = record;
-      states[provider] = { status: 'matched', at: record.fetchedAt || Date.now() };
+      states[provider] = { ...prior[provider], status: 'matched', at: prior[provider]?.at || record.fetchedAt || Date.now() };
+      if (chineseReviews.has(provider) && sourceEligible(provider, prior[provider])) pending.push(provider);
     } else if (provider === 'shlibrary' && !process.env.MEGULIT_SHLIBRARY_API_KEY?.trim()) {
       states[provider] = { status: 'disabled', at: Date.now() };
-    } else if (eligible(prior[provider])) {
+    } else if (sourceEligible(provider, prior[provider])) {
       pending.push(provider);
       states[provider] = { status: 'pending', at: Date.now() };
     } else {
@@ -332,7 +383,7 @@ async function enrich(root, runtime, id) {
     }
   }
   const snapshot = () => ({ sources: states, cover,
-    pending: cover?.status === 'pending' || Object.values(states).some(item => item.status === 'pending') });
+    pending: cover?.status === 'pending' || pending.length > 0 });
   lookupState(root, id, snapshot());
 
   async function fill(provider, find) {
@@ -349,12 +400,14 @@ async function enrich(root, runtime, id) {
     if (runtime.stopped) return;
     activeBook(root, id, db => {
       const current = readOnlineInfo(root, id, provider);
-      if (current || record) {
-        records[provider] = current || { ...record, fetchedAt: Date.now() };
-        if (!current) setOnlineInfo(db, root, id, records[provider], null, provider);
-        status = 'matched';
-      }
-      states[provider] = { status, at: Date.now() };
+      const refreshFailed = Boolean(current && status === 'failed');
+      const update = record && (!current || (chineseReviews.has(provider) &&
+        current.recordId === records[provider]?.recordId && current.fetchedAt === records[provider]?.fetchedAt));
+      if (update) setOnlineInfo(db, root, id, records[provider] = { ...current, ...record, fetchedAt: Date.now() }, null, provider);
+      else if (current) records[provider] = current;
+      if (records[provider]) status = 'matched';
+      states[provider] = { status, at: Date.now(), ...(chineseReviews.has(provider) ? { matchVersion: communityMatchVersion, refreshFailed } : {}) };
+      pending.splice(pending.indexOf(provider), 1);
       lookupState(root, id, snapshot());
     });
   }
@@ -399,7 +452,70 @@ async function enrich(root, runtime, id) {
     }
     if (!runtime.stopped) activeBook(root, id, () => lookupState(root, id, snapshot()));
   })();
-  await Promise.all([bangumi, ndl, openLibrary, coverJob,
+  const reviewBook = { ...book, title: book.reviewTitle };
+  const editionTitles = pending.some(key => key === 'weread' || chineseReviews.has(key))
+    ? activeBook(root, id, db => editionsFor(db, root, id).flatMap(edition => [edition.title, ...edition.aliases])) || []
+    : [];
+  const titles = [...new Set([reviewBook.title, original?.originalTitle,
+    ...(Array.isArray(original?.aliases) ? original.aliases : []), ...editionTitles].filter(Boolean))].slice(0, 8);
+  const kana = /[\p{Script=Hiragana}\p{Script=Katakana}]/u;
+  let seriesLookup;
+  const resolveSeries = () => seriesLookup ||= communitySeries(bangumiSourceForBook, reviewBook.title).catch(() => null);
+  const getAliasBook = async () => {
+    await bangumi;
+    const trusted = records.bangumi;
+    const names = [trusted?.alternate, ...(trusted?.aliases || [])].filter(Boolean);
+    const series = names.some(name => !kana.test(name)) ? null : await resolveSeries();
+    const aliases = [...new Set([...names, series?.alternate, ...(series?.aliases || [])].filter(Boolean))].slice(0, 4);
+    return { ...reviewBook, author: book.author || trusted?.author || series?.author,
+      platform: trusted?.platform || series?.platform, titles: [...new Set([...aliases, ...titles])] };
+  };
+  const communityReviews = [...chineseReviews].map(([key, provider]) => fill(key, async () => {
+    const previous = records[key];
+    let initialError;
+    let local;
+    if (previous) local = { ...previous, ...await provider.details(source, previous.recordId) };
+    if (key === 'bilibili-manga') {
+      if (local) return local;
+      await bangumi;
+      if (records.bangumi?.platform && !/^(?:漫画|漫畫|マンガ|manga)$/i.test(records.bangumi.platform)) return null;
+      const hints = await getAliasBook();
+      if (!hints.platform && /\([^()]*コミックス?[^()]*\)\s*$/u.test(book.title.normalize('NFKC'))) hints.platform = '漫画';
+      return provider.find(source, hints);
+    }
+
+    if (!local) {
+      try { local = await provider.find(source, { ...reviewBook, titles }); }
+      catch (error) { initialError = error; }
+    }
+    if (local && !kana.test(local.title) && local.summary) return local;
+    const hints = await getAliasBook();
+    if (!local) {
+      await ndl;
+      const trusted = records.bangumi;
+      const inferredIsbn = !book.isbn && (coverMatches(reviewBook, records.ndl) ? isbnOf(records.ndl?.isbn) : isbnOf(trusted?.isbn));
+      if (inferredIsbn || hints.titles.some(title => !titles.includes(title)) || hints.author !== book.author) {
+        local = await provider.find(source, { ...hints, isbn: book.isbn || inferredIsbn });
+      }
+    }
+    if (!local) {
+      if (initialError) throw initialError;
+      return null;
+    }
+    if (kana.test(local.title) && !local.localized) {
+      const chineseTitles = hints.titles.filter(title => !kana.test(title));
+      if (chineseTitles.length) {
+        const translated = await provider.find(source, { ...hints, titles: chineseTitles }, { translated: true }).catch(() => null);
+        if (translated && translated.recordId !== local.recordId) return { ...local, localized: translated };
+      }
+    }
+    return local;
+  }));
+  await Promise.all([bangumi, ndl, openLibrary, coverJob, ...communityReviews,
+    fill('weread', async () => {
+      const hints = await getAliasBook();
+      return findWeRead(source, hints);
+    }),
     fill('shlibrary', async () => {
       if (!book.isbn) await Promise.all([bangumi, ndl]);
       const inferredIsbn = book.isbn || isbnOf(records.ndl?.isbn) || isbnOf(records.bangumi?.isbn);
@@ -426,7 +542,7 @@ function schedule(root, runtime, ids, prioritize = false) {
     const last = lookupState(root, id);
     const fetchMissingCover = eligible(last?.cover) && activeBook(root, id, (_db, book) =>
       canFetchCover(book) && !readOnlineInfo(root, id)?.coverFile);
-    if (last && !fetchMissingCover && !providerKeys.some(key => eligible(last.sources?.[key]))) continue;
+    if (last && !fetchMissingCover && !providerKeys.some(key => sourceEligible(key, last.sources?.[key]))) continue;
     const cover = fetchMissingCover ? { status: 'pending', at: Date.now() } : last?.cover;
     lookupState(root, id, { ...last, cover, pending: true });
     if (prioritize) queue.pending = new Set([id, ...queue.pending]);
@@ -445,7 +561,8 @@ function schedule(root, runtime, ids, prioritize = false) {
           activeBook(root, id, () => {
             const last = lookupState(root, id);
             const sources = Object.fromEntries(providerKeys.map(key => [key,
-              last?.sources?.[key]?.status === 'matched' ? last.sources[key] : { status: 'failed', at: Date.now() }]));
+              last?.sources?.[key]?.status === 'matched' ? last.sources[key] : { status: 'failed', at: Date.now(),
+                ...(chineseReviews.has(key) ? { matchVersion: communityMatchVersion } : {}) }]));
             const cover = last?.cover?.status === 'pending' ? { status: 'failed', at: Date.now() } : last?.cover;
             lookupState(root, id, { sources, cover, pending: false });
           });

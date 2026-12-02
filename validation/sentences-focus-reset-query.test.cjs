@@ -6,7 +6,8 @@ const fs = require('node:fs');
 const http = require('node:http');
 const os = require('node:os');
 const path = require('node:path');
-const { startEdge } = require('./library-views-perf.cjs');
+const { openAppPage } = require('./helpers/edge-page-ready.cjs');
+const { startEdge, listenWeb } = require('./library-views-perf.cjs');
 
 const ROOT = path.join(__dirname, '..');
 const hasEdge = [
@@ -24,7 +25,7 @@ const MIME = {
 function serve() {
   const harness = `<!doctype html>
 <html>
-<head><meta charset="utf-8"></head>
+<head><meta charset="utf-8"><link rel="stylesheet" href="/sentences-page.css"><link rel="stylesheet" href="/novel.css"></head>
 <body>
 <div class="main"><div id="mount"></div></div>
 <script type="module">
@@ -50,21 +51,17 @@ window.__ready = true;
     res.writeHead(404);
     res.end();
   });
-  return new Promise(resolve => server.listen(0, '127.0.0.1', () => resolve(server)));
+  return listenWeb(server);
 }
 
-test('focusSentence clears previous search query so focused sentence is visible and highlighted', { skip: !hasEdge && 'Edge not installed', timeout: 30000 }, async () => {
+test('focusSentence clears previous search query so focused sentence is visible and highlighted', { skip: !hasEdge && 'Edge not installed', timeout: 180000 }, async () => {
   const temp = fs.mkdtempSync(path.join(process.env.MEGULIT_WORK || os.tmpdir(), 'megulit-sent-focus-'));
   let server, cdp;
   try {
     server = await serve();
     cdp = await startEdge(path.join(temp, 'edge'));
     const url = `http://127.0.0.1:${server.address().port}/`;
-    await cdp.send('Page.navigate', { url });
-    for (let i = 0; i < 60; i++) {
-      if (await cdp.evaluate('window.__ready === true').catch(() => false)) break;
-      await new Promise(r => setTimeout(r, 30));
-    }
+    await openAppPage(cdp, 'fixture', url);
 
     const res = await cdp.evaluate(`(async () => {
       const mount = document.getElementById('mount');
@@ -119,6 +116,125 @@ test('focusSentence clears previous search query so focused sentence is visible 
     assert.equal(res.afterInputValue, '', 'focusSentence must clear previous search query');
     assert.deepEqual(res.afterIds, ['1', '2'], 'focused sentence must not be hidden by stale search query');
     assert.equal(res.hasFocusClass, true, 'focused sentence row must receive sentence-focus highlight');
+    await cdp.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'no-preference' }] });
+    const long = await cdp.evaluate(`(async () => {
+      const mount = document.getElementById('mount');
+      const text = 'しかし病弱とは言っても、そこに貧弱というイメージは皆無だ。'.repeat(24);
+      mount.style.width = '370px';
+      mount.replaceChildren();
+      await window.__mountSentences(mount, {
+        api: async action => action === 'sentences'
+          ? [{ id: 3, text, words: [] }, { id: 4, text: '短い文。', words: [] }] : [],
+        locale: 'zh', esc: window.__esc, cover: () => '', icon: () => '',
+        datetime: () => '', readTime: () => '', isCurrent: () => true
+      });
+      const big = mount.querySelector('.sp-big');
+      const strip = mount.querySelector('.sp-strip');
+      const before = [big.clientHeight, strip.offsetTop];
+      if (big.firstChild.nodeType !== Node.TEXT_NODE) return { wraps: big.scrollWidth === big.clientWidth };
+      const suffix = big.firstChild.splitText(3);
+      const ruby = document.createElement('ruby');
+      ruby.append(suffix.splitText(2).previousSibling);
+      const rt = document.createElement('rt');
+      rt.textContent = 'びょうじゃく';
+      ruby.append(rt);
+      big.firstChild.after(ruby);
+      await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+      const after = [big.clientHeight, strip.offsetTop];
+      big.scrollTop = big.scrollHeight;
+      const result = {
+        wraps: big.scrollWidth === big.clientWidth,
+        readsToEnd: big.scrollTop > 0 && big.textContent.endsWith('は皆無だ。'),
+        stable: before.join() === after.join()
+      };
+      const waitForHeading = async match => {
+        for (let frame = 0; frame < 100; frame++) {
+          const heading = mount.querySelector('.sp-big');
+          if (match(heading)) return heading;
+          await new Promise(resolve => requestAnimationFrame(resolve));
+        }
+      };
+      mount.querySelector('.sp-card[data-sp-pick="4"]').click();
+      result.longExitAnimated = Boolean(window.gsap?.getTweensOf(big).length);
+      await waitForHeading(heading => heading.textContent === '短い文。');
+      mount.querySelector('.sp-card[data-sp-pick="3"]').click();
+      const nextLong = await waitForHeading(heading => heading.classList.contains('sp-big-long'));
+      result.longEnterAnimated = Boolean(nextLong && window.gsap?.getTweensOf(nextLong).length);
+      return result;
+    })()`);
+    assert.deepEqual(long, { wraps: true, readsToEnd: true, stable: true, longExitAnimated: true, longEnterAnimated: true },
+      'long saved sentences retain their scrollable layout and animate in both directions');
+
+    await cdp.send('Emulation.setEmulatedMedia', {features:[{name:'prefers-reduced-motion',value:'reduce'}]});
+    const book = await cdp.evaluate(`(async () => {
+      const mount = document.getElementById('mount');
+      const rows = [
+        {id:5,book_id:'novel-original',book_available:1,languages:'ja',title:'同じ本',text:'書籍の例文です。',created_at:1700000500},
+        {id:6,game_id:'game',title:'同じ本',text:'ゲームの例文です。',created_at:1700000400}
+      ];
+      const opened=[],requested=[];
+      const art=document.createElement('canvas').toDataURL();
+      mount.replaceChildren();
+      await window.__mountSentences(mount,{
+        api:async (action,args)=>{if(action==='sentences')return rows;if(action==='novel_history_cover'){requested.push(args.id);return {cover:art};}return [];},
+        locale:'zh',esc:window.__esc,toast:()=>{},errorMessage:String,empty:String,emptyLabel:'',readTime:()=>'',datetime:()=>'',icon:()=>'',isCurrent:()=>true,
+        rerender:()=>{},lookup:()=>{},openGame:()=>{},openBook:id=>opened.push(id),cover:()=>''
+      });
+      const visibleRuby=['.sp-big','.sp-card-ja','.sp-r-ja'].map(selector=>{
+        const element=mount.querySelector(selector);
+        return [element.lang,element.getAttribute('data-exr')];
+      });
+      const tile=mount.querySelector('[data-sp-book]');
+      tile.scrollIntoView();
+      for(let i=0;i<60&&!tile.querySelector('img.cover');i++)await new Promise(requestAnimationFrame);
+      const cover=Boolean(tile.querySelector('img.cover')?.naturalWidth);
+      tile.click();
+      const immediate = opened.length === 1 && !document.querySelector('.sp-ghost');
+      const selected=[...mount.querySelectorAll('.sp-list [data-sentence-id]')].map(node=>node.dataset.sentenceId);
+      mount.querySelector('.sp-list [data-sentence-book]').click();
+      return {cover,requested,selected,opened,immediate,visibleRuby};
+    })()`);
+    assert.deepEqual(book,{cover:true,requested:['novel-original'],selected:['5','6'],opened:['novel-original','novel-original'],immediate:true,visibleRuby:Array(3).fill(['ja','書籍の例文です。'])});
+
+    await cdp.send('Emulation.setEmulatedMedia', {features:[{name:'prefers-reduced-motion',value:'no-preference'}]});
+    for (const kind of ['book','game']) {
+      const flight = await cdp.evaluate(`(async () => {
+        const kind = ${JSON.stringify(kind)}, mount = document.getElementById('mount');
+        const opened = [];
+        async function enter(type,id,tab) {
+          opened.push([type,id,tab]);
+          if(type === 'book'){
+            const {mountNovel} = await import('/novel-page.js');
+            const book = {id,title:'Book',format:'epub',languages:'ja',chapterCount:1,chars:1,
+              cover:document.createElement('canvas').toDataURL()};
+            await mountNovel(mount,{initialBookId:id,locale:'zh',esc:window.__esc,invoke:async()=>{},toast:()=>{},
+              api:async action=>action==='novel_detail'?{book,chapters:[]}:{}});
+          }else{
+            mount.innerHTML='<div class="game-detail-hero"><div class="detail-cover" style="width:140px;height:200px"></div></div>';
+          }
+        }
+        await window.__mountSentences(mount,{
+          api:async action=>action==='sentences'?[
+            {id:7,book_id:'work',book_available:1,title:'Book',text:'本',created_at:10},
+            {id:8,game_id:'work',title:'Game',text:'文',created_at:9}
+          ]:[],locale:'zh',esc:window.__esc,icon:()=>'',readTime:()=>'',datetime:()=>'',isCurrent:()=>true,
+          cover:()=>'',openBook:id=>enter('book',id,''),openGame:(id,opts)=>enter('game',id,opts.tab)
+        });
+        const tile = mount.querySelector('[data-sp-'+kind+']');
+        tile?.click();
+        tile?.click();
+        const ghost = document.querySelector('.sp-ghost');
+        let landed = false;
+        const deadline = performance.now()+3500;
+        while (ghost?.isConnected && performance.now()<deadline) {
+          landed ||= Boolean(mount.querySelector('.sp-fly-target'));
+          await new Promise(requestAnimationFrame);
+        }
+        return {lifted:!!ghost,landed,cleaned:!document.querySelector('.sp-ghost,.sp-fly-target'),opened};
+      })()`);
+      assert.deepEqual(flight,{lifted:true,landed:true,cleaned:true,opened:[[kind,'work',kind==='game'?'sentences':'']]});
+    }
+
   } finally {
     await cdp?.stop();
     server?.close();

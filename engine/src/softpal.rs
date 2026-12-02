@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! Sv20 push-immediate / service calls and their companion text and resource tables.
 use crate::model::{Choice, ChoiceOption, ColorSpan, Kind, Line, RubySpan, Script};
-use encoding_rs::SHIFT_JIS;
+use encoding_rs::{Encoding,GBK,SHIFT_JIS};
 use std::collections::HashMap;
 
 fn word(bytes:&[u8],at:usize)->Option<usize>{
@@ -62,26 +62,27 @@ fn strings(table:&[u8])->Option<HashMap<usize,&[u8]>>{
     Some(offsets)
 }
 
-fn decode(bytes:&[u8])->Option<String>{
-    SHIFT_JIS.decode_without_bom_handling_and_without_replacement(bytes).map(|s|s.into_owned())
+fn decode(bytes:&[u8],codec:&'static Encoding)->Option<String>{
+    codec.decode_without_bom_handling_and_without_replacement(bytes).map(|s|s.into_owned())
 }
 
 fn voice(files:&[u8],slot:usize)->Option<String>{
     if files.get(1..12)?!=b"FILE_LIST__" || slot>=word(files,12)? {return None;}
     let at=16+slot*32;
     let field=files.get(at..at+32)?;
-    let name=decode(field.split(|&b|b==0).next()?)?;
+    let name=decode(field.split(|&b|b==0).next()?,SHIFT_JIS)?;
     (!name.is_empty()).then_some(name)
 }
 
 pub fn scene(name:&str,packet:&[u8])->Option<Script>{
-    let code_end=8+word(packet,0)?;
+    let codec=match packet.get(8)? {0=>SHIFT_JIS,1=>GBK,_=>return None};
+    let code_end=9+word(packet,0)?;
     let text_end=code_end+word(packet,4)?;
-    let code=packet.get(8..code_end)?;
+    let code=packet.get(9..code_end)?;
     if !code.starts_with(b"Sv20"){return None;}
     let table=strings(packet.get(code_end..text_end)?)?;
     let files=packet.get(text_end..)?;
-    let literal=|offset:usize| decode(table.get(&offset)?);
+    let literal=|offset:usize| decode(table.get(&offset)?,codec);
     let mut script=Script{name:name.into(),active:true,..Default::default()};
     let mut group=None;
     for at in (0..code.len().saturating_sub(7)).step_by(4){
@@ -92,7 +93,8 @@ pub fn scene(name:&str,packet:&[u8])->Option<Script>{
             0x60002 if at>=8 && word(code,at-8)==Some(0x1001f)=>{
                 if let Some(menu)=&mut group{
                     if let Some(raw)=literal(word(code,at-4)?){
-                        menu.options.push(ChoiceOption{text:displayed(&raw).text,..Default::default()});
+                        let text=displayed(&raw).text;
+                        if !text.trim().is_empty(){menu.options.push(ChoiceOption{text,..Default::default()});}
                     } else {group=None;}
                 }
             }
