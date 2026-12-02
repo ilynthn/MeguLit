@@ -72,6 +72,33 @@ async function replay() {
     const observed=['左边！','右だ！'], mixed=hooks.scriptSync.choiceGroup(observed);
     assert.deepEqual({semantic:hooks.state.hookSourceReadings,original:legacy.ruby[marked],menu:mixed && hooks.scriptSync.displayOptions(mixed,observed)},
       {semantic:[],original:null,menu:observed});
+
+    // The bad entry must not hide the next scene. Its complete records survive
+    // a trailing pad byte and retain their own speaker and tab-delimited voice.
+    fs.unlinkSync(path.join(dir,'cnscene.int'));
+    const record=(type,text)=>Buffer.concat([Buffer.from([1,type]),text,Buffer.from([0])]);
+    const good=deflateSync(Buffer.concat([Buffer.alloc(16),record(0x30,Buffer.from('pcm\tvoice_101')),
+      record(0x21,sj('葵')),record(0x20,Buffer.concat([sj('最初の台詞。'),Buffer.from([0x82])])),
+      record(0x20,sj('次の台詞。')),Buffer.from([0])]));
+    const head=Buffer.alloc(8+2*72);
+    head.write('KIF\0'); head.writeUInt32LE(2,4);
+    const magic=Buffer.concat([Buffer.from('CatScene'),Buffer.alloc(8)]);
+    const entries=[Buffer.concat([magic,Buffer.from('invalid deflate')]),Buffer.concat([magic,good])];
+    let offset=head.length;
+    for (const [i,entry] of entries.entries()) {
+      head.write(`entry${i}.cst`,8+i*72);
+      head.writeUInt32LE(offset,8+i*72+64);
+      head.writeUInt32LE(entry.length,8+i*72+68);
+      offset+=entry.length;
+    }
+    fs.writeFileSync(path.join(dir,'scene.int'),Buffer.concat([head,...entries]));
+    const physical=cs2.parse(cs2.scenes(dir,root)[1].read());
+    assert.deepEqual(physical.lines,['最初の台詞。�','次の台詞。']);
+    assert.deepEqual(physical.who,['葵','']);
+    assert.deepEqual(physical.voices,['voice_101',null]);
+    await bind(hooks,root,exe,profileFor({engine:'catsystem2',exe}),true);
+    hooks.emitSource('次の台詞。','live','CatSystem2',4);
+    assert.equal(hooks.state.hookSource,'次の台詞。');
   } finally {fs.rmSync(root,{recursive:true,force:true});}
 }
 replay().catch(e=>{console.error(e);process.exitCode=1;});

@@ -69,7 +69,7 @@ const catsystem2={
  id:'catsystem2',hint:'scene.int（汉化：cnscene.int）',
  scenes(dir,root=appRoot){
   if (!sceneFile(dir)) return [];
-  const key=JSON.stringify([dir,...catsystem2.semanticSources(dir,root).map(stat)]);
+  const key=JSON.stringify([dir,...catsystem2.semanticSources(dir,root).map(file=>[file,stat(file)])]);
   if (!memo.has(key)) {
    const scripts=readScenes(dir,root,true);
    memo.set(key,scripts.map(s=>({name:s.name,read:()=>Buffer.from(JSON.stringify(originalRows(s.lines)))})));
@@ -121,7 +121,8 @@ function readScenes(dir,root,physical) {
   }
   try {
    for (const [i,entry] of kif(base).entries()) {
-    const ja=catScene(entry.read());
+    let ja=null;
+    try {ja=catScene(entry.read());} catch {}
     if (!ja && !physical) continue;
     let zh=null;
     if (translated[i]) {try {zh=catScene(translated[i].read());} catch {}}

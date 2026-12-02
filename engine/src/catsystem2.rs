@@ -20,9 +20,9 @@ fn records(bytes: &[u8], physical: bool) -> Option<Vec<Record<'_>>> {
         // An appended translation can live outside the offset directory. The original
         // index and bilingual pairing both use storage order, including those records.
         let mut tail = bytes.get(data..)?;
-        while !tail.is_empty() {
-            let tag = u16::from_le_bytes(tail.get(..2)?.try_into().ok()?);
-            let end = tail[2..].iter().position(|&b| b==0)? + 2;
+        while let Some(tag) = tail.get(..2) {
+            let tag = u16::from_le_bytes(tag.try_into().ok()?);
+            let Some(end) = tail[2..].iter().position(|&b| b==0).map(|end|end+2) else { break };
             out.push((tag,&tail[2..end]));
             tail = &tail[end+1..];
         }
@@ -132,16 +132,23 @@ fn scene(name: String, ja: &[Record<'_>], patch: &[Record<'_>], physical: bool) 
     for (i,&(tag,data)) in ja.iter().enumerate() {
         match tag {
             COMMAND => {
-                if let Some(path) = data.strip_prefix(b"pcm ") {
-                    voice = std::str::from_utf8(path).ok().and_then(|s|s.split_whitespace().next()).map(str::to_owned);
+                let mut fields = data.split(u8::is_ascii_whitespace);
+                if fields.next() == Some(b"pcm") {
+                    if let Some(path) = fields.find(|field| !field.is_empty()) {
+                        let end = path.iter().position(|&b| !b.is_ascii_alphanumeric() && !matches!(b,b'_'|b'.'|b'-')).unwrap_or(path.len());
+                        if end > 0 { voice = Some(String::from_utf8_lossy(&path[..end]).into_owned()); }
+                    }
                 }
             }
-            NAME => speaker = decode(data,SHIFT_JIS).map(|s|displayed(&s).text).filter(|s|!s.trim().is_empty()),
+            NAME => {
+                let text = displayed(&SHIFT_JIS.decode_without_bom_handling(data).0).text;
+                speaker = (!text.trim().is_empty()).then_some(text);
+            }
             BODY => {
                 let tr = translated.as_ref().and_then(|v|v.get(n)).filter(|b|**b!=data || (physical && data.is_ascii()))
                     .and_then(|b|decode(b,GBK)).map(|s|displayed(&s).text);
                 n += 1;
-                let Some(message) = decode(data,SHIFT_JIS) else { continue };
+                let message = SHIFT_JIS.decode_without_bom_handling(data).0;
                 let mut row = displayed(&message);
                 if let Some(text) = tr { row.langs.insert("zh-Hans".into(),text); }
                 if !physical && previous_body && message.starts_with("\\n") {
@@ -206,9 +213,8 @@ pub fn parse(mut input: impl BufRead, physical: bool) -> Result<Vec<Script>,Box<
         let name=String::from_utf8(frame(&mut input)?)?;
         let ja=frame(&mut input)?;
         let zh=frame(&mut input)?;
-        let original = records(&ja,physical);
-        if original.is_none() && !physical {return Ok(Vec::new());}
-        let script=scene(name,&original.unwrap_or_default(),&records(&zh,true).unwrap_or_default(),physical);
+        let original = records(&ja,physical).unwrap_or_default();
+        let script=scene(name,&original,&records(&zh,true).unwrap_or_default(),physical);
         if physical || !script.lines.is_empty() || !script.choices.is_empty() {scripts.push(script);}
     }
     Ok(scripts)
