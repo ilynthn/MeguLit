@@ -8,6 +8,36 @@ const path = require('node:path');
 const test = require('node:test');
 const { openStore } = require('../services/store.cjs');
 
+test('one book word-card click is counted once across both dictionary queries', async t => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'megulit-novel-lookup-'));
+  const previous = process.env.MEGULIT_ROOT;
+  process.env.MEGULIT_ROOT = root;
+  const { dispatch } = require('../services/bridge.cjs');
+  const db = openStore(root);
+  t.after(() => {
+    db.close();
+    if (previous === undefined) delete process.env.MEGULIT_ROOT;
+    else process.env.MEGULIT_ROOT = previous;
+    fs.rmSync(root, { recursive: true, force: true });
+  });
+  const id = 'novel-1234567890abcdef', word = '図書館';
+  db.prepare('INSERT INTO novels(id,title,local_path,languages,added_at) VALUES(?,?,?,?,?)').run(id, 'Fixture', 'fixture.epub', 'ja', 1);
+  const cache = path.join(root, 'data', 'novel-cache', id);
+  fs.mkdirSync(cache, { recursive: true });
+  fs.writeFileSync(path.join(cache, '0.json'), JSON.stringify({ paragraphs: [`${word}へ行く。`], ruby: [[]] }));
+  const runtime = { learning: () => ({ installed: () => true, tokenize: async () => [],
+    request: async () => ({ entries: [{ spellings: [word], readings: ['としょかん'], definitions: ['library'] }] }) }) };
+  for (const operationId of ['first-click', 'second-click']) {
+    const primary = await dispatch({ action: 'novel_lookup', id, index: 0, paragraph: 0, offset: 0, end: 3, operationId }, runtime);
+    const fallback = await dispatch({ action: 'dictionary', source: 'local', query: word, bookId: id, operationId }, runtime);
+    assert.equal(primary.entries.length, 1);
+    assert.equal(fallback.length, 1);
+  }
+  const rows = db.prepare('SELECT surface,operation_id,original FROM lookup_events ORDER BY id').all();
+  assert.deepEqual(rows.map(row => [row.surface,row.operation_id,JSON.parse(row.original).bookId]),
+    [[word,'first-click',id],[word,'second-click',id]]);
+});
+
 test('EPUB 原书注音在旧缓存中仍可恢复，普通括号和进度偏移保持原样', async t => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'megulit-novel-ruby-'));
   const db = openStore(root);

@@ -1910,7 +1910,7 @@ export async function openReader(host, ctx) {
   const defsText = definition => (Array.isArray(definition) ? definition : String(definition || '').split(/\n/))
     .filter(Boolean).join('<br>');
 
-  async function lookupEntries(query) {
+  async function lookupEntries(query, operationId) {
     const q = flatKey(query);
     const fits = entry => {
       const spelling = flatKey(entry?.spelling);
@@ -1921,7 +1921,7 @@ export async function openReader(host, ctx) {
     };
     const ask = async source => {
       try {
-        const list = await api('dictionary', { query, source, operationId: crypto.randomUUID() });
+        const list = await api('dictionary', { query, source, operationId, bookId: id });
         return (Array.isArray(list) ? list : []).filter(fits);
       } catch { return []; }
     };
@@ -1960,17 +1960,18 @@ export async function openReader(host, ctx) {
       actions, x, y });
     highlight(para, startUnit, endUnit);
     const request = lookupRequest;
+    const operationId = crypto.randomUUID();
     card.querySelector('[data-nr-speak]').onclick = event => speak(word, event.currentTarget);
     card.querySelector('[data-nr-dict]').onclick = () => lookup?.(word);
     try {
-      const data = await api('novel_lookup', { id, index, paragraph, offset, end }).catch(() => ({}));
+      const data = await api('novel_lookup', { id, index, paragraph, offset, end, operationId }).catch(() => ({}));
       if (!alive || request !== lookupRequest || !card.isConnected) return;
       if (data.reading) {
         const reading = document.createElement('span');
         reading.textContent = data.reading;
         card.querySelector('.rd-pop-head strong').after(reading);
       }
-      const remote = await lookupEntries(word);
+      const remote = await lookupEntries(word, operationId);
       const items = remote.length ? remote : data.entries || [];
       if (!alive || !card.isConnected) return;
       let bodyHtml = '';

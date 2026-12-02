@@ -18,8 +18,15 @@
 const fs=require('node:fs'),path=require('node:path'),crypto=require('node:crypto');
 
 const KINDS=['words','sentences','reading','settings','progress','study'];
+const NOVEL_READING='novel-reading';
+const SYNC_KINDS=[...KINDS,NOVEL_READING];
 const DEFAULT_KINDS={words:true,sentences:true,reading:true,settings:true,progress:true,study:true};
-const RECORD_CAP={words:32<<10,sentences:40<<10,reading:1<<10,settings:32<<10,progress:1<<10,study:1<<10};
+const RECORD_CAP={words:32<<10,sentences:40<<10,reading:1<<10,settings:32<<10,progress:1<<10,study:1<<10,[NOVEL_READING]:1<<10};
+const BOOK_DAY_KEY=/^([a-zA-Z0-9-]{1,12})\|(\d{4}-\d{2}-\d{2})\|(novel-[a-f0-9]{16})$/;
+const fromThisDevice=(record,ctx)=>String(record.key).startsWith(ctx.deviceId().slice(0,12)+'|');
+function deleteImportedReading(db,key){
+ db.prepare("DELETE FROM reading_sessions WHERE original LIKE '%\"sync\"%' AND CASE WHEN json_valid(original) THEN json_extract(original,'$.sync.key') END=?").run(key);
+}
 const USERNAME=/^[A-Za-z][A-Za-z0-9_]{2,19}$/;
 const PUSH_RECORDS=200,PUSH_BYTES=1500<<10,TIMEOUT=20000;
 
@@ -222,7 +229,7 @@ const kinds={
   }
  },
  reading:{
-  /* Per local day and work. Imported game sessions and imported book summaries never feed another upload. */
+  /* Per local day and game. Imported sessions never feed another upload. */
   collect(db,root,ctx){
    const titles=gameTitles(db),out=new Map(),device=ctx.deviceId();
    for(const s of db.prepare('SELECT game_id,started_at,active_seconds,characters,sentences,original FROM reading_sessions').all()){
@@ -231,6 +238,24 @@ const kinds={
     const row=out.get(key)||{device:device.slice(0,12),day,game,seconds:0,characters:0,sentences:0,sessions:0};
     row.seconds+=s.active_seconds||0;row.characters+=s.characters||0;row.sentences+=s.sentences||0;row.sessions++;out.set(key,row);
    }
+   return out;
+  },
+  skip:fromThisDevice,
+  apply(db,key,record){
+   if(BOOK_DAY_KEY.test(key)){
+    /* Preview clients wrote book summaries here. A newer book record owns the key once known. */
+    if(!db.prepare('SELECT 1 FROM account_sync WHERE kind=? AND key=?').get(NOVEL_READING,key))kinds[NOVEL_READING].apply(db,key,record);
+    return;
+   }
+   deleteImportedReading(db,key);
+   if(record.deleted)return;const d=record.data,m=/^(\d{4})-(\d{2})-(\d{2})$/.exec(String(d.day||''));if(!m)return;
+   const start=Math.floor(new Date(Number(m[1]),Number(m[2])-1,Number(m[3]),12).getTime()/1000),secs=Math.max(0,Math.min(86400,Number(d.seconds)||0));
+   db.prepare('INSERT INTO reading_sessions(game_id,started_at,ended_at,active_seconds,characters,sentences,original) VALUES(?,?,?,?,?,?,?)').run(gameByTitle(db).get(String(d.game||'').toLowerCase())||null,start,start+secs,secs,Math.max(0,Number(d.characters)||0),Math.max(0,Number(d.sentences)||0),JSON.stringify({sync:{key,device:String(d.device||''),game:String(d.game||'').slice(0,180)}}));
+  }
+ },
+ [NOVEL_READING]:{
+  collect(db,root,ctx){
+   const out=new Map(),device=ctx.deviceId();
    const days=db.prepare("SELECT book_id,day,title,seconds,characters,sentences,sessions FROM novel_reading_days WHERE device=''").iterate();
    for(const {book_id:novel_id,day,title,...counts} of days){
     const book=cleanTitle(title).replace(/[\u0000-\u001f]/g,'').trim();
@@ -241,22 +266,21 @@ const kinds={
    }
    return out;
   },
-  skip:(record,ctx)=>String(record.key).startsWith(ctx.deviceId().slice(0,12)+'|'),
+  skip:fromThisDevice,
   apply(db,key,record){
-   const bookKey=/^([^|]+)\|(\d{4}-\d{2}-\d{2})\|(novel-[a-f0-9]{16})$/.exec(key);
-   if(bookKey){
-    if(record.deleted){db.prepare('DELETE FROM novel_reading_days WHERE device=? AND day=? AND book_id=?').run(...bookKey.slice(1));return;}
-    const d=record.data;
-    if(d.device!==bookKey[1]||d.day!==bookKey[2]||d.bookId!==bookKey[3]||typeof d.book!=='string'||
-       ![d.seconds,d.characters,d.sentences,d.sessions].every(n=>Number.isSafeInteger(n)&&n>=0))return;
-    db.prepare('INSERT OR REPLACE INTO novel_reading_days(device,book_id,title,day,seconds,characters,sentences,sessions) VALUES(?,?,?,?,?,?,?,?)')
-     .run(d.device,d.bookId,cleanTitle(d.book),d.day,d.seconds,d.characters,d.sentences,d.sessions);
+   const bookKey=BOOK_DAY_KEY.exec(key);
+   if(!bookKey)return;
+   if(record.deleted){
+    deleteImportedReading(db,key);
+    db.prepare('DELETE FROM novel_reading_days WHERE device=? AND day=? AND book_id=?').run(...bookKey.slice(1));
     return;
    }
-   db.prepare("DELETE FROM reading_sessions WHERE original LIKE '%\"sync\"%' AND CASE WHEN json_valid(original) THEN json_extract(original,'$.sync.key') END=?").run(key);
-   if(record.deleted)return;const d=record.data,m=/^(\d{4})-(\d{2})-(\d{2})$/.exec(String(d.day||''));if(!m)return;
-   const start=Math.floor(new Date(Number(m[1]),Number(m[2])-1,Number(m[3]),12).getTime()/1000),secs=Math.max(0,Math.min(86400,Number(d.seconds)||0));
-   db.prepare('INSERT INTO reading_sessions(game_id,started_at,ended_at,active_seconds,characters,sentences,original) VALUES(?,?,?,?,?,?,?)').run(gameByTitle(db).get(String(d.game||'').toLowerCase())||null,start,start+secs,secs,Math.max(0,Number(d.characters)||0),Math.max(0,Number(d.sentences)||0),JSON.stringify({sync:{key,device:String(d.device||''),game:String(d.game||'').slice(0,180)}}));
+   const d=record.data;
+   if(d.device!==bookKey[1]||d.day!==bookKey[2]||d.bookId!==bookKey[3]||typeof d.book!=='string'||
+      ![d.seconds,d.characters,d.sentences,d.sessions].every(n=>Number.isSafeInteger(n)&&n>=0))return;
+   deleteImportedReading(db,key);
+   db.prepare('INSERT OR REPLACE INTO novel_reading_days(device,book_id,title,day,seconds,characters,sentences,sessions) VALUES(?,?,?,?,?,?,?,?)')
+    .run(d.device,d.bookId,cleanTitle(d.book),d.day,d.seconds,d.characters,d.sentences,d.sessions);
   }
  },
  settings:{
@@ -457,7 +481,10 @@ class Account{
   const ctx={now:this.now,deviceId:()=>this.deviceId(),memo:new Map()};
   try{
    ensureState(db);try{relinkGames(db);}catch{}
-   const active=KINDS.filter(kind=>chosen[kind]&&!(only&&!only.includes(kind)));
+   const active=SYNC_KINDS.filter(kind=>{
+    const preference=kind===NOVEL_READING?'reading':kind;
+    return chosen[preference]&&(!only||only.includes(preference));
+   });
    /* scan every kind first, without network, so offline changes are all queued even when the relay is unreachable */
    for(const kind of active){
     const spec=kinds[kind];summary[kind]={pulled:0,pushed:0,changed:0};
@@ -490,8 +517,8 @@ class Account{
      s.pushed+=data.accepted||0;
     }
     }catch(error){
-     /* a relay that is not updated yet does not know the website kinds: leave them queued, the rest of the sync goes on */
-     if((kind==='progress'||kind==='study')&&error.status===404){summary[kind].unsupported=true;continue;}
+     /* An older relay leaves unsupported records queued while the other streams sync. */
+     if((kind==='progress'||kind==='study'||kind===NOVEL_READING)&&error.status===404){summary[kind].unsupported=true;continue;}
      throw error;
     }
    }

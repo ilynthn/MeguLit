@@ -22,10 +22,12 @@ export const ROTATE_AFTER = 86400;      /* rotate the token on use at most once 
 export const ROTATE_GRACE = 30 * 86400; /* the previous token keeps working this long after a rotation */
 export const ROTATED = new WeakMap();   /* request -> the token issued while answering it */
 /* progress: per work, read/total line counts only; study: per day, practice counters only (2026-11-27) */
-export const KINDS = ['words', 'sentences', 'reading', 'settings', 'progress', 'study'];
-export const KIND_CAP = { words: 8 << 20, sentences: 4 << 20, reading: 1 << 20, settings: 512 << 10, progress: 256 << 10, study: 256 << 10 };
+const NOVEL_READING = 'novel-reading';
+const BOOK_DAY_KEY = /^[a-zA-Z0-9-]{1,12}\|\d{4}-\d{2}-\d{2}\|novel-[a-f0-9]{16}$/;
+export const KINDS = ['words', 'sentences', 'reading', 'settings', 'progress', 'study', NOVEL_READING];
+export const KIND_CAP = { words: 8 << 20, sentences: 4 << 20, reading: 1 << 20, settings: 512 << 10, progress: 256 << 10, study: 256 << 10, [NOVEL_READING]: 1 << 20 };
 // A saved sentence sends two strings of up to 3,000 UTF-16 units. JSON can escape each unit as six bytes.
-export const RECORD_CAP = { words: 32 << 10, sentences: 40 << 10, reading: 1 << 10, settings: 32 << 10, progress: 1 << 10, study: 1 << 10 };
+export const RECORD_CAP = { words: 32 << 10, sentences: 40 << 10, reading: 1 << 10, settings: 32 << 10, progress: 1 << 10, study: 1 << 10, [NOVEL_READING]: 1 << 10 };
 export const PUT_MAX_RECORDS = 500;
 export const PUT_MAX_BYTES = 2 << 20;
 export const PULL_LIMIT = 500;
@@ -126,16 +128,17 @@ export function validateRecord(kind, record, nowMs) {
   if (!record || typeof record !== 'object' || Array.isArray(record)) return { error: 'INVALID_RECORD' };
   const key = record.key;
   if (typeof key !== 'string' || !key || key.length > 200 || /[\u0000-\u0008\u000a-\u001f\u007f]/.test(key)) return { error: 'INVALID_KEY' };
+  if (kind === NOVEL_READING && !BOOK_DAY_KEY.test(key)) return { error: 'INVALID_KEY' };
   const at = record.updated_at;
   if (!Number.isSafeInteger(at) || at < Date.UTC(2020, 0, 1) || at > nowMs + 86400000) return { error: 'INVALID_UPDATED_AT' };
   if (record.deleted === true) return { key, updated_at: at, deleted: true, data: null, json: null };
   if (!record.data || typeof record.data !== 'object' || Array.isArray(record.data)) return { error: 'INVALID_DATA' };
-  if (kind === 'reading' && (record.data.book !== undefined || record.data.bookId !== undefined || /\|novel-[a-f0-9]{16}$/.test(key))) {
+  if (kind === 'reading' && (record.data.book !== undefined || record.data.bookId !== undefined || BOOK_DAY_KEY.test(key))) return { error: 'INVALID_DATA' };
+  if (kind === NOVEL_READING) {
     const d = record.data;
     const fields = ['bookId','book','device','day','seconds','characters','sentences','sessions'];
-    if (!onlyKeys(d, fields, fields) || !title(d.book) || !d.book.trim() || !/^novel-[a-f0-9]{16}$/.test(d.bookId) ||
-        typeof d.device !== 'string' || !/^[a-zA-Z0-9-]{1,12}$/.test(d.device) ||
-        !/^\d{4}-\d{2}-\d{2}$/.test(d.day) || key !== `${d.device}|${d.day}|${d.bookId}` ||
+    if (!onlyKeys(d, fields, fields) || !title(d.book) || !d.book.trim() ||
+        ![d.device,d.day,d.bookId].every(value=>typeof value==='string') || key !== `${d.device}|${d.day}|${d.bookId}` ||
         !['seconds','characters','sentences','sessions'].every(field => count(d[field]))) return { error: 'INVALID_DATA' };
   }
   if (SCHEMA[kind] && !SCHEMA[kind](record.data)) return { error: 'INVALID_DATA' };

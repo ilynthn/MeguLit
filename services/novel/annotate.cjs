@@ -247,7 +247,8 @@ async function lookup(root, db, runtime, request) {
     } catch { /* 没有生词本表就当没收录 */ }
   }
   if (origin?.bookId && entries.length) {
-    require('../unknown-words.cjs').recordLookupInStore(db, root, { ...origin, surface: found.surface, sentence: text });
+    const operationId = typeof request.operationId === 'string' && request.operationId.length < 100 ? request.operationId : undefined;
+    require('../unknown-words.cjs').recordLookupInStore(db, root, { ...origin, surface: found.surface, sentence: text, operationId });
   }
   return { word: found.surface, reading: found.hit?.reading || '', start: found.start, end: found.end, entries, saved, text: text.slice(0, 1000) };
 }

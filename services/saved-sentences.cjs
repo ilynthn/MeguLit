@@ -14,10 +14,12 @@ function findExample(db,wordId,text,gameId,bookId){
  return db.prepare(`SELECT id FROM examples WHERE word_id=? AND text=? AND ${scope(bookId)} ORDER BY id LIMIT 1`).get(wordId,text,bookId||gameId||null);
 }
 function migrate(db){
- if(!db.prepare('PRAGMA table_info(saved_sentences)').all().some(c=>c.name==='source'))db.exec("ALTER TABLE saved_sentences ADD COLUMN source TEXT NOT NULL DEFAULT 'manual'");
- if(db.prepare("SELECT 1 FROM meta WHERE key='novel-sentence-sources-v1'").get())return;
+ const marker=db.prepare("SELECT 1 FROM meta WHERE key='novel-sentence-sources-v1'");
+ if(marker.get())return;
  db.exec('BEGIN IMMEDIATE');
  try{
+  if(marker.get()){db.exec('COMMIT');return;}
+  if(!db.prepare('PRAGMA table_info(saved_sentences)').all().some(c=>c.name==='source'))db.exec("ALTER TABLE saved_sentences ADD COLUMN source TEXT NOT NULL DEFAULT 'manual'");
   const rows=db.prepare(`SELECT x.id,x.text,x.translation,x.created_at,x.anki_note_id,n.id bookId,n.title bookTitle
    FROM novel_excerpts x JOIN novels n ON n.id=x.novel_id WHERE json_valid(x.anki_note_id)
    AND json_extract(x.anki_note_id,'$.sentenceId') IS NOT NULL ORDER BY x.id`).all();

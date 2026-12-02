@@ -8,7 +8,7 @@ function recordLookup(root,entry){
 function recordLookupInStore(db,root,{surface,gameId=null,bookId,bookTitle,operationId,sentence='',translation='',translationSource=''}){
  if(!surface||surface.length>100)return;
  const at=Math.floor(Date.now()/1000);
- if(bookId){
+ if(bookId&&!operationId){
   const {bookIdOf}=require('./learning-books.cjs');
   if(db.prepare(`SELECT 1 FROM lookup_events WHERE occurred_at>? AND surface=? AND ${bookIdOf('')}=? LIMIT 1`).get(at-2,surface,bookId))return;
  }

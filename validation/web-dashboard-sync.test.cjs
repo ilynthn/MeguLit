@@ -116,25 +116,36 @@ test('实测文库日汇总通过账号接口，重试不翻倍，也不会导�
  });
  await signIn(A,r);A.state.down=true;await assert.rejects(()=>A.a.sync());
  A.state.down=false;await A.a.sync();await A.a.sync();
- const rows=r.rows('reading').filter(x=>!x.deleted);
+ const rows=r.rows('novel-reading').filter(x=>!x.deleted);
+ assert.deepEqual(r.rows('reading'),[],'older clients never receive book records in the game stream');
  assert.equal(rows.length,1);
  const data=rows[0].data;
  assert.deepEqual([data.book,data.seconds,data.characters,data.sentences,data.sessions],[title,12,6,1,1]);
  assert.ok(!JSON.stringify(rows).includes(body)&&!JSON.stringify(rows).includes('private-path'));
  const {validateRecord}=await load();
  for(const extra of [{text:body},{seconds:-1},{sentences:.5},{bookId:'wrong'}]){
-  assert.equal(validateRecord('reading',{key:rows[0].key,updated_at:T0,data:{...data,...extra}},T0).error,'INVALID_DATA');
+  assert.equal(validateRecord('novel-reading',{key:rows[0].key,updated_at:T0,data:{...data,...extra}},T0).error,'INVALID_DATA');
  }
+ assert.equal(validateRecord('reading',{key:rows[0].key,updated_at:T0,data},T0).error,'INVALID_DATA');
  const {buildStats}=await import('../site/public/assets/js/me-core.mjs');
- const site=buildStats({reading:[data,{game:title,seconds:4,sentences:2,characters:5}]},new Date(T0));
+ const site=buildStats({reading:[{...data,seconds:30},{game:title,seconds:4,sentences:2,characters:5}],'novel-reading':[data]},new Date(T0));
  assert.equal(site.games.length,2);assert.deepEqual([site.seconds,site.lines,site.characters],[16,3,11]);
- B.run(db=>db.prepare('INSERT INTO games(id,title) VALUES(?,?)').run('g',title));
+ B.run(db=>{
+  db.prepare('INSERT INTO games(id,title) VALUES(?,?)').run('g',title);
+  db.prepare('INSERT INTO reading_sessions(started_at,ended_at,active_seconds,original) VALUES(?,?,?,?)')
+    .run(at-30,at,30,JSON.stringify({sync:{key:rows[0].key,device:data.device,game:''}}));
+ });
  clock.now+=61000;await signIn(B,r);await B.a.sync();await B.a.sync();
  B.run(db=>{
   assert.equal(db.prepare('SELECT COUNT(*) n FROM reading_sessions').get().n,0);
   assert.equal(require('../services/statistics.cjs').statistics(db,{range:'day',date:ymd(at)}).totals.characters,6);
+  assert.equal(require('../services/leaderboard.cjs').journeyTotals(db,new Date(clock.now)).seconds,12);
  });
- assert.deepEqual(r.rows('reading'),rows);
+ assert.deepEqual(r.rows('novel-reading'),rows);
+ A.run(db=>db.prepare('DELETE FROM novel_reading_days').run());
+ clock.now+=1000;await A.a.sync();await B.a.sync();
+ assert.equal(r.rows('novel-reading')[0].deleted,true);
+ B.run(db=>assert.equal(require('../services/leaderboard.cjs').journeyTotals(db,new Date(clock.now)).seconds,0));
 });
 
 test('「同步到网页」 off: nothing is uploaded or pulled; on again: everything is sent again',async t=>{
