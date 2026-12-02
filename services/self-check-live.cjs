@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 'use strict';
+const components=require('./adapt-components.cjs');
 /* 2026-11-21 (owner: 游戏差分全自动生成) the live self-check of the running game. One session per bound game
    (services/reader.cjs applyGameProfile): HookNative.trace (hook-events.log) and the reader's own log entries (reader-host.log)
    feed core/self-check.cjs with the thresholds of the game's layered profile (selfCheck.*). Every closed window is written to
@@ -16,7 +17,8 @@
    the runtime sample of services/runtime-sample.cjs). Read mode is never switched here: GalNative.textEffects(true, reason) only shows the hint in Alt+T (owner 2026-11-21). */
 const {SelfCheck,traceLine,windowEvidence,reasonText,parseTrace,parseReader}=require('../core/self-check.cjs');
 const auto=require('../core/auto-profile.cjs');
-const Profiles=require('../core/profiles/index.cjs');
+
+const Profiles=require('./adapt-components.cjs');
 const {supersedesGate}=require('../core/profiles/fata-morgana.cjs');
 const feed=require('./auto-profile-feed.cjs');
 const {RuntimeSample}=require('./runtime-sample.cjs');

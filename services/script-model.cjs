@@ -3,16 +3,17 @@
 const fs = require('node:fs'), path = require('node:path'), crypto = require('node:crypto');
 const {Worker, isMainThread, parentPort, workerData} = require('node:worker_threads');
 const {stat} = require('./original-engines/file-key.cjs');
-const {once} = require('node:events');
+const components = require('./adapt-components.cjs');
 
-function backend(exe, engine) {
+function backend(exe, engine, scope = components.moduleScope(null)) {
   if (['kirikiri','artemis','yuris','nscripter'].includes(engine)) return engine;
-  return ['utage','higurashi','naninovel'].find(id=>require('../core/profiles/engines/'+id+'.cjs').matches(exe)) || null;
+  return require('../core/profiles/index.cjs').unityFramework(exe, id=>scope.requireAdapt('core/profiles/engines/'+id+'.cjs')) || null;
 }
 
-function load({root, exe, id, previous, force, speakerNote = ''}) {
-  const dir = path.dirname(exe), reader = require('./original-engines/'+id+'.cjs');
-  const hash = crypto.createHash('sha256').update((reader.semanticVersion || 'semantic-v2')+'/'+id+'/'+dir);
+function load({root, exe, id, previous, force, snapshot, speakerNote = ''}) {
+  const dir = path.dirname(exe), reader = components.moduleScope(snapshot).requireAdapt('services/original-engines/'+id+'.cjs');
+  const hash = crypto.createHash('sha256').update((reader.semanticVersion || 'semantic-v3')+'/'+id+'/'+dir);
+  if (snapshot) hash.update('/adapt-component/'+snapshot.digest);
   if (speakerNote) hash.update(JSON.stringify(speakerNote));
   for (const file of reader.semanticSources(dir, root)) hash.update(JSON.stringify([path.relative(dir,file),stat(file)]));
   const cache = path.join(root,'cache','script-model');
@@ -33,12 +34,13 @@ function load({root, exe, id, previous, force, speakerNote = ''}) {
 }
 
 function bind(hooks,root,exe,profile,force=false) {
-  const id = exe && profile?.source?.scriptSemantics ? backend(exe, profile.engine) : null;
+  const session = components.forGame(exe);
+  const id = exe && profile?.source?.scriptSemantics ? backend(exe, profile.engine, session) : null;
   const speakerNote = id === 'nscripter' ? profile.source.scriptSpeakerCommentPrefix || '' : '';
   let binding = hooks.semanticBinding;
-  if (!binding || binding.exe !== exe || binding.id !== id || binding.speakerNote !== speakerNote) {
+  if (!binding || binding.exe !== exe || binding.id !== id || binding.session !== session || binding.speakerNote !== speakerNote) {
     if (binding?.exe !== exe) hooks.semanticHeld = null;
-    binding = hooks.semanticBinding = {exe,id,speakerNote,fingerprint:null,work:Promise.resolve()};
+    binding = hooks.semanticBinding = {exe,id,session,speakerNote,fingerprint:null,work:Promise.resolve()};
     hooks.setScriptModel(null);
     hooks.semanticPending = !!id;
     if (!id && hooks.semanticHeld) {
@@ -56,10 +58,15 @@ function bind(hooks,root,exe,profile,force=false) {
     hooks.semanticPending = force || !binding.fingerprint;
     let result;
     try {
-      const worker = new Worker(__filename,{workerData:{root,exe,id,speakerNote,previous:binding.fingerprint,force}});
-      [result] = await once(worker,'message');
+      const worker = new Worker(__filename,{workerData:{root,exe,id,speakerNote,previous:binding.fingerprint,force,snapshot:session?.snapshot}});
+      result = await new Promise((resolve,reject) => {
+        worker.once('message',resolve);
+        worker.once('error',reject);
+        worker.once('exit',code => reject(Error('Script reader exited without a result ('+code+')')));
+      });
     } catch (error) {
       hooks.trace?.('script model: '+error.message);
+      if (hooks.semanticBinding === binding) session?.finish('reader-crash');
       result = {fingerprint:null,model:null};
     }
     if (hooks.semanticBinding !== binding) return;
@@ -71,6 +78,6 @@ function bind(hooks,root,exe,profile,force=false) {
     if (held) hooks.emitSource(...held);
   }
 }
-function read(root, exe, id) { return load({root,exe,id}).model; }
+function read(root, exe, id) { return load({root,exe,id,snapshot:components.forGame(exe)?.snapshot}).model; }
 if (!isMainThread && workerData?.id && workerData.exe) parentPort.postMessage(load(workerData));
 module.exports = {bind,read,backend};
