@@ -1,6 +1,18 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 $ErrorActionPreference = 'Stop'
 . (Join-Path $PSScriptRoot '../../tools/release-assets.ps1')
+. (Join-Path $PSScriptRoot '../../tools/release-signing.ps1')
+$project = (Resolve-Path (Join-Path $PSScriptRoot '../..')).Path
+if ('native/megulit-engine.exe' -notin (Get-ReleaseSignablePaths $project)) { throw 'The script reader is missing from first-party signing' }
+$versionRoot = Join-Path ([IO.Path]::GetTempPath()) ('megulit-version-' + [guid]::NewGuid().ToString('N'))
+try {
+  $null = New-Item -ItemType Directory (Join-Path $versionRoot 'web')
+  $versionFile = Join-Path $versionRoot 'web/about.js'
+  [IO.File]::WriteAllText($versionFile, "// VERSION='9.1.0';`n/*`nexport const VERSION='9.1.0';`n*/`nexport const VERSION='9.0.0';")
+  if ((Get-ReleaseVersionLabel $versionRoot) -cne '9.0.0') { throw 'A comment must not select the release version' }
+} finally {
+  if ([IO.Directory]::Exists($versionRoot)) { [IO.Directory]::Delete($versionRoot, $true) }
+}
 $zip = @{ name = 'MeguLit-v9.1.0-win-x64.zip'; size = 20; sha256 = ('a' * 64); label = 'Update' }
 $exe = @{ name = 'MeguLit-v9.1.0-win-x64-setup.exe'; size = 40; sha256 = ('b' * 64); label = 'Setup' }
 $files = @($zip, $exe)

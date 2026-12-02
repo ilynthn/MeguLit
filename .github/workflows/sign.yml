@@ -53,7 +53,8 @@ jobs:
           $pattern = if ($env:GITHUB_REF_NAME -eq 'beta') { '^\d+\.\d+\.\d+-beta\.\d+$' } else { '^\d+\.\d+\.\d+[a-z]?$' }
           if ($env:RELEASE_VERSION -cnotmatch $pattern) { throw 'Version does not match the selected branch' }
           if ($env:GITHUB_REF_NAME -eq 'beta' -and $env:RELEASE_HOTFIX -eq 'true') { throw 'Beta must use a new beta number' }
-          if ((Get-Content web/about.js -Raw) -notmatch ("VERSION='" + [regex]::Escape($env:RELEASE_VERSION) + "'")) {
+          . ./tools/release-signing.ps1
+          if ((Get-ReleaseVersionLabel $PWD.Path) -cne $env:RELEASE_VERSION) {
             throw 'The selected commit must already contain this version'
           }
           if ($env:SIGN_RELEASE -eq 'true') {

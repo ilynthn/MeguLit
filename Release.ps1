@@ -118,7 +118,7 @@ Write-Host "previous release v$prevLabelShown -> v$Label ($Tag)"
 
 # ---------- version ----------
 if($PackageOnly){
-  if ((ReadText 'web/about.js') -notmatch ("VERSION='" + [regex]::Escape($Label) + "'") -or
+  if ((Get-ReleaseVersionLabel $Root) -cne $Label -or
       (ReadText 'desktop/tauri.conf.json' | ConvertFrom-Json).version -ne $Version) {
     throw "Expected the selected commit to contain version $Label before building release files"
   }

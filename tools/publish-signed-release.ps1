@@ -85,6 +85,7 @@ function Publish-SignedRelease {
           (LangBlocks $Zh $En $false) + "`n`n</details>`n$marker"
         $release = Api PATCH "/releases/$($release.id)" @{ name = "MeguLit v$Label"; body = "$DownloadLine`n`n$old`n`n---`n`n$section" }
       }
+      Api POST '/dispatches' @{event_type='megulit-packages-uploaded';client_payload=@{tag=$Tag}} | Out-Null
     } else {
       Assert-ReleaseTagCommit $Tag $run.head_sha
       if (-not $release) {
