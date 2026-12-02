@@ -8,10 +8,16 @@ const layerNames = {
 };
 
 const settingNames = {
+ 'diagnostics.gpuDrawProbe':'GPU 绘制探针',
  'source.ocrDialogue':'将 OCR 识别的文字用作台词',
  'source.scriptSemantics':'剧本语义判断',
  'source.uiTextRoute':'只读界面文本来源',
  'source.inlineColors':'同步正文中的局部字色',
+ 'source.speakerColors':'角色颜色',
+ 'source.formLabels':'读取表单中的可见标签',
+ 'source.scriptNameLines':'按剧本分出姓名框文字',
+ 'source.scriptWholeBox':'按剧本整框读取多行台词',
+ 'source.utageMarkup':'按宴的规则读文字标签（破折号、显示控制）',
  'source.artemisQuoteSpans':'Artemis 跨片段引号台词合并',
  'source.autoSelectSkip':'不自动选为台词的文本流',
  'source.keepStream':'选中后不再换走的台词文本流',
@@ -80,6 +86,7 @@ const settingNames = {
  'draw.minoriInput':'采集 minori 原始文字',
  'draw.spikechunsoftInput':'采集 Spike Chunsoft 原始文字',
  'draw.kemcoSprites':'采集 KEMCO 文字精灵',
+ 'draw.unityUiHide':'Unity 正文改为渲染层隐藏',
  'draw.embed':'游戏内嵌原文与注音',
  'draw.embedTranslation':'游戏内嵌译文',
  'draw.engineTable':'引擎绘制参数',

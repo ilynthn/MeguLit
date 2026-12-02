@@ -8,10 +8,16 @@
    Kinds: enum (the listed values), bool, number [min,max] (nullable when listed), rect {x,y,w,h[,client]}, regexList (RegExp
    sources with flags 'u': no backreferences, no nested quantifiers, bounded size). */
 const DOMAINS={
+ 'diagnostics.gpuDrawProbe':{enum:[true]}, // Only the local session may disable the draw probe.
  'page.probeDialogRecovery':{bool:true},
  'source.ocrDialogue':{bool:true},
  'source.inlineColors':{bool:true},
  'source.scriptSemantics':{bool:true,layer:'game'},
+ 'source.speakerColors':{bool:true},
+ 'source.formLabels':{bool:true,layer:'game'},
+ 'source.scriptNameLines':{bool:true,layer:'game'},
+ 'source.scriptWholeBox':{bool:true,layer:'game'},
+ 'source.utageMarkup':{bool:true},
  'source.artemisQuoteSpans':{bool:true,layer:'version'},
  'source.autoSelectSkip':{regexList:{max:16,chars:100},layer:'version'},
  'source.uiTextRoute':{enum:[null,'naninovel'],layer:'game'},
@@ -79,6 +85,7 @@ const DOMAINS={
  'draw.minoriInput':{bool:true,layer:'version'},
  'draw.spikechunsoftInput':{bool:true,layer:'version'},
  'draw.kemcoSprites':{bool:true,layer:'version'},
+ 'draw.unityUiHide':{bool:true},
  'draw.embed':{bool:true,layer:'version'},
  'draw.embedTranslation':{bool:true,layer:'version'},
  'draw.engineTable':{engineTable:true,nullable:true,layer:'version'},

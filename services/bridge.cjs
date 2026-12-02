@@ -109,6 +109,7 @@ async function launch(db,id,runtime=null,windowsLaunch=false,{retried=false,redi
   /* 2026-11-12 a folder used as another game's Japanese original starts that game (services/import-source.cjs) */
   if(!require('../core/library-mode.cjs').libraryOnly(root)){let target='';try{const sources=require('./import-source.cjs');sources.backfill(db);target=sources.targetOf(db,db.prepare('SELECT original FROM games WHERE id=?').get(id));}catch{}if(target&&target!==id&&!redirected)return launch(db,target,runtime,windowsLaunch,{redirected:true});}
    const trace=(stage,extra={})=>{try{fs.mkdirSync(path.join(root,'logs'),{recursive:true});fs.appendFileSync(path.join(root,'logs','game-launch.log'),JSON.stringify({at:new Date().toISOString(),gameId:id,stage,...extra})+'\n');}catch{}};
+  let componentGame, unityChild;
   let stage='launch-preflight',featureWatch=null,drmPlan=null;if(!retried)markLaunch(id,'prepare');
   let launcherRun=null,launchLease=null,textPath=null,ownerSteam=null,ownerPending=null,ownerAbort=null,ownerPreparation=null,ownerPublisher=null,ownerPublisherGrant=null;/* the DRM launcher this start runs (services/launcher-cleanup.cjs) */try{
   if(!game.executable||!fs.existsSync(game.executable))throw Error('EXECUTABLE_MISSING');
@@ -175,7 +176,7 @@ async function launch(db,id,runtime=null,windowsLaunch=false,{retried=false,redi
   const ready=()=>require('./game-readiness.cjs').waitForVisibleGame(()=>gameProcesses(root,focusExe));
   // Paths are passed as literal process arguments, never interpolated into a shell.
   /* If MeguLit cannot query processes here, launch anyway: a single-instance game handles a second start itself (v1.1.0). */
-  let focused='absent';if(privateSteamPolicy){const running=await gameProcesses(root,game.executable);if(running.length)throw Error('RESTART_FROM_OWNER_TEST_ENTRY');}else try{focused=await require('./game-process.cjs').gameProcess(root,focusExe,{focus:true});}catch(error){if(error.message!=='PROCESS_QUERY_FAILED')throw error;trace('process-check-unavailable');}
+  let processQueryFailed=false,focused='absent';if(privateSteamPolicy){const running=await gameProcesses(root,game.executable);if(running.length)throw Error('RESTART_FROM_OWNER_TEST_ENTRY');}else try{focused=await require('./game-process.cjs').gameProcess(root,focusExe,{focus:true});}catch(error){if(error.message!=='PROCESS_QUERY_FAILED')throw error;processQueryFailed=true;trace('process-check-unavailable');}
   if(focused==='absent'&&!privateLaunchPolicy){
    const shadow=existingRgss||require('../core/text-paths-unity.cjs').existingLegacyShadow(game.executable,path.join(root,'data','unity-shadow'));
    if(shadow){focused=await require('./game-process.cjs').gameProcess(root,shadow,{focus:true});if(focused==='focused'||focused==='running')focusExe=shadow;}
@@ -187,12 +188,16 @@ async function launch(db,id,runtime=null,windowsLaunch=false,{retried=false,redi
     db.prepare('UPDATE games SET last_launched_at=? WHERE id=?').run(Math.floor(Date.now()/1000),id);
     await require('./background-games.cjs').unmute(root,readyState?.pid);if(ownerPublisher){if(!Number.isSafeInteger(readyState?.pid)||readyState.pid<1||readyState.unverified)throw Error('OWNER_PUBLISHER_CHILD_UNCONFIRMED');if(ownerAbort.signal.aborted||!Owner.publisherLaunch(ownerPublisherGrant,{exe:game.executable,engine:ownerEngine}))throw Error('OWNER_PUBLISHER_IDENTITY_UNVERIFIED');}runtime?.prepareGame(gameProcessExe);runtime?.bindLaunched?.(readyState?.pid);return {action:focused,connected:false};
   }
+  /* owner test entries (private Steam / publisher) keep the installed engine code */
+  if (!processQueryFailed && focused === 'absent' && runtime && !privateLaunchPolicy && !require('../core/library-mode.cjs').libraryOnly(root)) {
+    componentGame = require('./adapt-components.cjs').start(root, gameProcessExe, profile.engine || game.engine);
+  }
   trace('launch-request',{windowsLaunch});markLaunch(id,'request');
   /* a Windows feature install window the game still opens is closed at once (the game goes on as if it was cancelled);
      DirectPlay is prepared while the game runs, anything else is remembered for this folder */
   if(!privateLaunchPolicy)featureWatch=require('../core/windows-features.cjs').watch(gameDir,{trace,onFeature:feature=>{if(/^directplay$/i.test(feature)){const dp=require('../core/directplay.cjs').prepare(gameDir,{root,exe:game.executable,all:true});trace('directplay',dp);}}});
   const prepareEnginePath=async()=>{if(require('../core/library-mode.cjs').libraryOnly(root))return;try{let ownerTestGrant=null;try{const P=require('../core/profiles/index.cjs'),engine=P.engineId(profile.engine||game.engine||require('../core/library.cjs').engineOf(path.dirname(game.executable))?.name);ownerTestGrant=await require('../core/owner-tests.cjs').resolve(root,{exe:game.executable,engine});}catch{}let prefs={};try{prefs=JSON.parse(fs.readFileSync(path.join(root,'data','preferences.json'),'utf8'))||{};}catch{}textPath=await require('../core/text-paths-launch.cjs').prepare({root,exe:game.executable,profile,title:game.title,ownerTestGrant,enabled:prefs.ownTextOutput===true||(()=>{try{return JSON.parse(fs.readFileSync(path.join(root,'data','config','gal-preferences.json'),'utf8')).textRenderer==='compositor';}catch{return false;}})(),trace});}catch(error){textPath=null;trace('text-paths-failed',{error:String(error?.message||error).slice(0,160)});}};
-  if(rgssPath&&!launchVia&&!elevation&&!windowsLaunch)await prepareEnginePath();
+  if(rgssPath&&!launchVia&&!elevation&&!windowsLaunch){await prepareEnginePath();if(componentGame)require('./adapt-components.cjs').bindAlias(textPath?.exe,componentGame);}
   let state;
   // "Japanese system environment": non-Unicode Japanese games (WA2) show their own dialogs garbled under a Chinese locale.
   if(wheelLaunch&&profile.localeMode==='japanese'&&require('../core/locale-emulator.cjs').x86(wheelLaunch.executable)){
@@ -262,6 +267,7 @@ async function launch(db,id,runtime=null,windowsLaunch=false,{retried=false,redi
       the game with Chromium debugging switches or from MeguLit's shadow folder (Steam app id in the environment, never a restart
       through Steam). Anything failing here leaves the launch exactly as before. */
    if(!privateLaunchPolicy&&!rgssPath)await prepareEnginePath();
+   if(componentGame?.snapshot&&textPath?.path==='unity')textPath.session.onStartupFailure=()=>componentGame.finish('plugin-start');
    /* ①/③ with 文字显示 = compositor: a Steam game is started directly (SteamAppId; shadow + steam_appid.txt when the folder
       has none, core/text-paths-launch.cjs steamDirect) so MeguLitLaunch can load the glyph dots and the dot font before
       its first glyph. Anything failing keeps the steam:// launch. */
@@ -279,6 +285,7 @@ async function launch(db,id,runtime=null,windowsLaunch=false,{retried=false,redi
    if(ownerSteam)steamDirect=ownerSteam;
    const steam=steamApp&&!companion&&!textPath&&!steamDirect;
    const launchExe=steamDirect?steamDirect.exe:game.executable;
+   if(componentGame)require('./adapt-components.cjs').bindAlias(textPath?.exe||steamDirect?.exe,componentGame);
    const {startProcess,waitForVisibleGame}=require('./game-readiness.cjs');
    const directEnv=steamDirect?{...process.env,...steamDirect.env}:companion?{...process.env,SteamAppId:String(steamAppid),SteamGameId:String(steamAppid),SteamOverlayGameId:String(steamAppid)}:null;
    /* Text architecture ①: with 文字显示 = compositor a direct start goes through MeguLitLaunch<bit>.exe, so the glyph dots are in place before the game's first glyph (core/glyph-dots.cjs); Steam keeps the late attach */
@@ -289,6 +296,8 @@ async function launch(db,id,runtime=null,windowsLaunch=false,{retried=false,redi
    const fontDot=early&&!textPath?require('../core/text-paths-launch.cjs').fontDot(root,game.executable,early,trace):null;
    const child=textPath?await startProcess(textPath.exe,[...(companionArgs||[]),...textPath.args],textPath.cwd,'GAME_LAUNCH_FAILED',undefined,{...process.env,...textPath.env}):await startProcess(early?early.file:steam?'explorer.exe':launchExe,early?early.args:steam?['steam://rungameid/'+steamAppid]:companion?companionArgs:[],steamDirect?steamDirect.cwd:path.dirname(game.executable),'GAME_LAUNCH_FAILED',undefined,early?early.env:directEnv);
 
+   textPath?.session.formStarted?.(child);
+   if(componentGame?.snapshot&&textPath?.path==='unity')unityChild=child;
    trace('launch-process-started',{pid:child.pid,steam,steamDirect:companion||!!steamDirect||undefined});markLaunch(id,'started');
    stage='window-wait';markLaunch(id,'window-wait');
    /* Steam may start another program in the install folder than the one on record (Summer Pockets: the library has
@@ -304,6 +313,7 @@ async function launch(db,id,runtime=null,windowsLaunch=false,{retried=false,redi
    const checkHelperHandoff=!!early&&!steamApp&&require('./locale-launch.cjs').josouOriginal(game.executable);
    try{state=await waitForVisibleGame(anyProcess,{helper:steam||!!early,indirect:steam,checkHelperHandoff,helperError:'GAME_LAUNCH_FAILED',exit:()=>child.exit,trace,...(steam?{attempts:180,timeout:45000}:textPath?{attempts:720,timeout:180000}:{})});}/* ③ shadow start: BepInEx (IL2CPP) builds its interop assemblies on the first start, minutes before the game window */
    catch(error){
+    if(textPath?.session.form&&child.exit){textPath.session.exited(child.exit.code??-1);await textPath.session.stop();}
     if(ownerSteam)throw Object.assign(Error('RESTART_FROM_OWNER_TEST_ENTRY'),{detail:error.code||error.message});
     /* E333 (user 2026-11-10, 女装山脈 with 以日文系统环境启动 off): many Japanese x86 games quit at once, without a window,
        under a Chinese system locale. A quit within 3 s is retried once in the Japanese environment (this launch only). */
@@ -344,7 +354,7 @@ async function launch(db,id,runtime=null,windowsLaunch=false,{retried=false,redi
   if(featureWatch){const watch=featureWatch;featureWatch=null;setTimeout(()=>watch.stop(),30000).unref?.();}
   db.prepare('UPDATE games SET last_launched_at=? WHERE id=?').run(Math.floor(Date.now()/1000),id);
   runtime?.prepareGame(gameProcessExe);runtime?.bindLaunched?.(state?.pid);return {action:'launched',connected:false};
-  }catch(error){if(ownerPending){await ownerPending.stop();runtime?.forgetTextPath?.(ownerPending);}if(ownerSteam){await ownerSteam.session.stop();runtime?.forgetTextPath?.(ownerSteam.session);}if(textPath?.path==='rgss')textPath.session.stop();if(launcherRun)try{await require('./launcher-cleanup.cjs').endHidden({...launcherRun,gameExe:game.executable,list:exe=>require('./game-process.cjs').gameProcesses(root,exe),trace});}catch{}try{runtime?.reader?.gal?.send({type:'enterGame',cancel:true});}catch{}
+  }catch(error){if(unityChild?.exit&&unityChild.exit.code!==0&&!textPath.session.pluginResponded&&error.message==='GAME_PROCESS_EXITED')textPath.session.onStartupFailure?.();if(componentGame)require('./adapt-components.cjs').end(componentGame);if(ownerPending){await ownerPending.stop();runtime?.forgetTextPath?.(ownerPending);}if(ownerSteam){await ownerSteam.session.stop();runtime?.forgetTextPath?.(ownerSteam.session);}if(textPath?.path==='rgss')textPath.session.stop();if(launcherRun)try{await require('./launcher-cleanup.cjs').endHidden({...launcherRun,gameExe:game.executable,list:exe=>require('./game-process.cjs').gameProcesses(root,exe),trace});}catch{}try{runtime?.reader?.gal?.send({type:'enterGame',cancel:true});}catch{}
    /* a game that quit after asking Windows for a feature: DirectPlay is placed now, so try once more; anything else is
       offered as an install (no restart) */
    if(featureWatch){featureWatch.stop();const asked=featureWatch.found;featureWatch=null;

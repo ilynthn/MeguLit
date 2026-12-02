@@ -16,5 +16,5 @@ $name=if($Standalone){'MeguLitUnityText.Bootstrap.dll'}else{'MeguLitUnityText.dl
 if(-not $OutputPath){$OutputPath=Join-Path (Split-Path $PSScriptRoot) $name}
 $refs=@('mscorlib.dll','System.dll','System.Core.dll','UnityEngine.dll')|ForEach-Object{'/reference:'+(Join-Path $Managed $_)}
 if(-not $Standalone){$refs+=('/reference:'+(Join-Path $BepInEx 'BepInEx.dll'))}
-& $compiler /nologo /noconfig /nostdlib+ /langversion:7.3 /optimize+ /target:library /platform:anycpu /codepage:65001 "/out:$OutputPath" @refs ($entry|ForEach-Object{Join-Path $PSScriptRoot $_}) (Join-Path $PSScriptRoot 'MeguLitUnityText.cs') (Join-Path $PSScriptRoot 'KemcoSpriteSnapshot.cs')
+& $compiler /nologo /noconfig /nostdlib+ /langversion:7.3 /optimize+ /target:library /platform:anycpu /codepage:65001 "/out:$OutputPath" @refs ($entry|ForEach-Object{Join-Path $PSScriptRoot $_}) (Join-Path $PSScriptRoot 'MeguLitUnityText.cs') (Join-Path $PSScriptRoot 'MeguLitUnityText.Form.cs') (Join-Path $PSScriptRoot 'KemcoSpriteSnapshot.cs')
 if($LASTEXITCODE -ne 0){throw 'MeguLitUnityText compilation failed'}

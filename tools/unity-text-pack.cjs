@@ -37,20 +37,44 @@ function verifyMono(dest){
    required(path.join(dir,file));
  }
 }
-async function stageMono(app,dll,cache){
+function verifyFull(dest){
+ const {bits}=require('../core/text-paths-unity.cjs');
+ function required(file){
+  const stat=fs.statSync(file,{throwIfNoEntry:false});
+  if(!stat?.isFile()||!stat.size)throw Error('Missing Unity IL2CPP runtime file: '+file);
+ }
+ required(path.join(dest,'MeguLitUnityText.IL2CPP.dll'));
+ for(const [arch,width] of Object.entries(monoArchitectures)){
+  const dir=path.join(dest,'il2cpp-'+arch);
+  for(const name of ['winhttp.dll','dotnet/coreclr.dll']){
+   const file=path.join(dir,name);required(file);
+   if(bits(file)!==width)throw Error('Expected '+width+'-bit runtime: '+file);
+  }
+  for(const name of ['doorstop_config.ini','dotnet/System.Private.CoreLib.dll','BepInEx/core/BepInEx.Core.dll','BepInEx/core/BepInEx.Preloader.Core.dll','BepInEx/core/BepInEx.Unity.IL2CPP.dll','BepInEx/core/Il2CppInterop.Runtime.dll','BepInEx/core/Il2CppInterop.HarmonySupport.dll','BepInEx/core/0Harmony.dll'])required(path.join(dir,name));
+ }
+ verifyMono(dest);
+}
+async function stage(app,dll,cache,full){
  const dest=path.join(app,'runtime','unity-text');
  const temporary=!cache;
  if(temporary)cache=fs.mkdtempSync(path.join(require('node:os').tmpdir(),'unity-mono-'));
  try{
   fs.mkdirSync(cache,{recursive:true});
-  for(const arch of Object.keys(monoArchitectures))await extractRuntime(arch,dest,cache);
+  for(const arch of Object.keys(full?BEPINEX:monoArchitectures))await extractRuntime(arch,dest,cache);
   const plugin=path.join(dest,'MeguLitUnityText.dll');
   if(path.resolve(dll)!==path.resolve(plugin))fs.copyFileSync(dll,plugin);
-  verifyMono(dest);
+  if(full){
+   const build=path.join(__dirname,'../native/unitytext/Build-UnityText-IL2CPP.ps1');
+   require('node:child_process').execFileSync('powershell.exe',['-NoProfile','-NonInteractive','-File',build,'-Runtime',path.join(dest,'il2cpp-x86'),'-OutputPath',path.join(dest,'MeguLitUnityText.IL2CPP.dll')],{stdio:'inherit',windowsHide:true});
+   verifyFull(dest);
+  }else verifyMono(dest);
  }finally{if(temporary)fs.rmSync(cache,{recursive:true,force:true});}
 }
+const stageMono=(app,dll,cache)=>stage(app,dll,cache,false);
 if(require.main===module)(async()=>{
  const [dll,dllIl2cpp,out,work0]=process.argv.slice(2);
+ if(dll==='--verify-full'){verifyFull(path.join(dllIl2cpp,'runtime','unity-text'));console.log('Unity Mono and IL2CPP package verified');return;}
+ if(dll==='--stage-full'){await stage(dllIl2cpp,out,work0,true);return;}
  if(dll==='--verify-mono'){verifyMono(path.join(dllIl2cpp,'runtime','unity-text'));console.log('Unity Mono package: x86 32-bit, x64 64-bit');return;}
  if(dll==='--stage-mono'){await stageMono(dllIl2cpp,out,work0);console.log('Unity Mono staged: x86 32-bit, x64 64-bit');return;}
  if(!dll||!dllIl2cpp||!out)throw Error('usage: unity-text-pack.cjs <MeguLitUnityText.dll> <MeguLitUnityText.IL2CPP.dll> <out.zip> [work]');
@@ -60,7 +84,7 @@ if(require.main===module)(async()=>{
  for(const d of process.platform==='win32'?['C:/','E:/','H:/']:[work]){const s=fs.statfsSync(d);if(Number(s.bavail)*Number(s.bsize)<10*1024**3+512*1024**2)throw Error('DISK_BUDGET '+d);}
  for(const arch of Object.keys(BEPINEX))await extractRuntime(arch,dest,work);
  fs.copyFileSync(dll,path.join(dest,'MeguLitUnityText.dll'));fs.copyFileSync(dllIl2cpp,path.join(dest,'MeguLitUnityText.IL2CPP.dll'));
- verifyMono(dest);
+ verifyFull(dest);
  const licenses=path.join(dest,'licenses');fs.mkdirSync(licenses);fs.copyFileSync(path.join(__dirname,'../LICENSE'),path.join(licenses,'MeguLit-GPL-3.0.txt'));
  for(const [name,url]of Object.entries({'BepInEx-LGPL-2.1.txt':'https://raw.githubusercontent.com/BepInEx/BepInEx/dbc82f0/LICENSE','Il2CppInterop-LGPL-3.0.txt':'https://raw.githubusercontent.com/BepInEx/Il2CppInterop/v1.5.3/LICENSE','HarmonyX-MIT.txt':'https://raw.githubusercontent.com/BepInEx/HarmonyX/v2.10.2/LICENSE','dotnet-6.0.7-MIT.txt':'https://raw.githubusercontent.com/dotnet/runtime/v6.0.7/LICENSE.TXT','dotnet-6.0.7-ThirdPartyNotices.txt':'https://raw.githubusercontent.com/dotnet/runtime/v6.0.7/THIRD-PARTY-NOTICES.TXT','UnityDoorstop-LGPL-2.1.txt':'https://raw.githubusercontent.com/NeighTools/UnityDoorstop/master/LICENSE','Cpp2IL-MIT.txt':'https://raw.githubusercontent.com/SamboyCoding/Cpp2IL/development/LICENSE'}))fs.writeFileSync(path.join(licenses,name),await get(url));
  fs.writeFileSync(path.join(dest,'LICENSES.txt'),['MeguLitUnityText.dll, MeguLitUnityText.IL2CPP.dll: MeguLit, GPL-3.0-or-later (https://github.com/ilynthn/MeguLit)','il2cpp-x86/, il2cpp-x64/: BepInEx 6.0.0-be.793 IL2CPP (https://builds.bepinex.dev), LGPL-2.1; includes Il2CppInterop (LGPL-3.0, https://github.com/BepInEx/Il2CppInterop), Cpp2IL and HarmonyX (MIT), and a .NET runtime (MIT). Unmodified official binaries.','x86/, x64/: BepInEx '+VERSION+' (https://github.com/BepInEx/BepInEx), LGPL-2.1; includes UnityDoorstop (LGPL-2.1), HarmonyX and MonoMod (MIT), Mono.Cecil (MIT). Unmodified release archives.',''].join('\r\n'));

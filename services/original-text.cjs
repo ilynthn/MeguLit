@@ -105,10 +105,34 @@ function readAin(file,expect){
  return {...value,lines:value.lines.slice(),structure:{...value.structure}};
 }
 // ---- Paths and state --------------------------------------------------------------------------
-const stateFile=root=>path.join(root,'data/config/original-text.json');
-const indexDir=(root,id)=>path.join(root,'data/original-text',crypto.createHash('sha256').update(String(id)).digest('hex').slice(0,16));
-function readState(root){try{return JSON.parse(fs.readFileSync(stateFile(root),'utf8'))||{};}catch{return {};}}
-function writeState(root,id,patch){const all=readState(root);all[id]={...all[id],...patch,updatedAt:Date.now()};fs.mkdirSync(path.dirname(stateFile(root)),{recursive:true});fs.writeFileSync(stateFile(root)+'.tmp',JSON.stringify(all,null,1));fs.renameSync(stateFile(root)+'.tmp',stateFile(root));return all[id];}
+const installedStateFile=root=>path.join(root,'data/config/original-text.json');
+const componentCache=root=>path.join(root,'cache','adapt-original-text',module.adaptDigest);
+const stateFile=root=>module.adaptDigest?path.join(componentCache(root),'state.json'):installedStateFile(root);
+const indexDir=(root,id)=>path.join(module.adaptDigest?componentCache(root):path.join(root,'data/original-text'),crypto.createHash('sha256').update(String(id)).digest('hex').slice(0,16));
+function savedState(file){try{return JSON.parse(fs.readFileSync(file,'utf8'))||{};}catch{return {};}}
+/* A signed reader's cache keeps only what that reader derives from the game files. Imports, modes and patches stay with the
+   installed state, so a change made on the game page (an original or a patch cleared) is never brought back from the cache. */
+const DERIVED=['engine','runtime','status','error','detail','preparing','gameDir','alignment','patchAlignment'];
+const derivedOf=value=>Object.fromEntries(DERIVED.filter(key=>Object.hasOwn(value||{},key)).map(key=>[key,value[key]]));
+function readState(root){
+ const all=savedState(installedStateFile(root));
+ if(module.adaptDigest)for(const [id,cached] of Object.entries(savedState(stateFile(root))))all[id]={...all[id],...derivedOf(cached)};
+ return all;
+}
+function writeState(root,id,patch){
+ const file=stateFile(root),all=savedState(file);
+ if(module.adaptDigest){
+  const derived=derivedOf(patch);
+  if(Object.keys(derived).length){all[id]={...derivedOf(all[id]),...derived,updatedAt:Date.now()};atomicJson(file,all);}
+  return {...readState(root)[id],...patch};
+ }
+ all[id]={...all[id],...patch,updatedAt:Date.now()};atomicJson(file,all);
+ return all[id];
+}
+function atomicJson(file,value){
+ fs.mkdirSync(path.dirname(file),{recursive:true});const temp=file+'.'+crypto.randomUUID()+'.tmp';
+ try{fs.writeFileSync(temp,JSON.stringify(value,null,1));fs.renameSync(temp,file);}finally{fs.rmSync(temp,{force:true});}
+}
 function writeIndex(root,id,name,value){const dir=indexDir(root,id);fs.mkdirSync(dir,{recursive:true});const file=path.join(dir,name);fs.writeFileSync(file+'.tmp',JSON.stringify(value));fs.renameSync(file+'.tmp',file);return file;}
 function readIndex(file){const value=JSON.parse(fs.readFileSync(file,'utf8'));if(value.schema!==SCHEMA)throw Error('ORIGINAL_INDEX_SCHEMA');return value;}
 /* E-S4 a folder can hold several .ain (a Chinese and a Japanese one, a System 3.9 AINI next to it): when the exe name picks none, the System4 ones are kept and the biggest wins */
@@ -147,16 +171,21 @@ function sourceColorLookup(index){
  if(!index.colorSpans)return {};
  const {spansForLine}=require('../core/source-color-spans.cjs');
  const key=text=>text.replace(/\s/g,'');
- const candidates=new Map();
+ const candidates=new Map(),bySpeaker=new Map();
  for(const [i,spans] of Object.entries(index.colorSpans)){
   const text=index.lines[i];
   candidates.set(key(text),{text,spans});
  }
  for(const [i,text] of index.lines.entries()){
-  const k=key(text),candidate=candidates.get(k);
-  if(candidate&&JSON.stringify(spansForLine(candidate,text))!==JSON.stringify(index.colorSpans[i]||[]))candidates.delete(k);
+  const k=key(text),candidate=candidates.get(k),spans=index.colorSpans[i]||[];
+  if(candidate&&JSON.stringify(spansForLine(candidate,text))!==JSON.stringify(spans))candidates.delete(k);
+  if(index.engine==='utage'&&index.who?.[i]){
+   const speakerKey=index.who[i]+'\n'+k;
+   if(!bySpeaker.has(speakerKey))bySpeaker.set(speakerKey,{text,spans});
+   else if(JSON.stringify(spansForLine(bySpeaker.get(speakerKey),text))!==JSON.stringify(spans))bySpeaker.set(speakerKey,null);
+  }
  }
- return {colorSpansFor:text=>spansForLine(candidates.get(key(text)),text)};
+ return {colorSpansFor:(text,speaker)=>spansForLine(speaker?bySpeaker.get(speaker+'\n'+key(text)):candidates.get(key(text)),text)};
 }
 const {isGameExecutable:isSiaExecutable}=require('./original-engines/sia.cjs');
 /* The index's lines, sizes and structure are also inputs to patch matching and Seed identity.
@@ -601,6 +630,7 @@ function refreshCachedPatchReport(root,id,state){
    included) met a 42420-line patch from the fixed reader, pairing called it unrelated text and the patch was dropped. The
    index now also carries a stamp of the reader code; another stamp reads the script again and rebuilds the patch. */
 const READER=(()=>{try{const h=require('node:crypto').createHash('sha256');const dir=path.join(__dirname,'original-engines');
+ if(module.adaptDigest)h.update(module.adaptDigest);
  for(const f of fs.readdirSync(dir).filter(n=>n.endsWith('.cjs')).sort())h.update(f+'|').update(fs.readFileSync(path.join(dir,f)));
  /* E561 the adapter-pack runtime reads scripts too: a fix to it reads the games it serves again */
  try{h.update('adapter-packs|').update(fs.readFileSync(path.join(__dirname,'adapter-packs.cjs')));}catch{}
@@ -924,9 +954,22 @@ function adoptOriginal(root,id,state,dir){
  return writeState(root,id,{original:{dir,file:dir,sha256:hash,index,codepage:'text',lines:lines.length,executable:'',auto:true,...(hasDisplayProjection(state.runtime.engine)?{reader:READER}:{})},alignment,status:alignment.reliable?'ready':'unreliable',mode:state.mode||(alignment.reliable?'original':'off'),error:''});
 }
 /* E545 what the provider for this program is built from: the reader keeps a provider whose key has not changed (its reading position too) and rebuilds one whose script, patch or mode changed while the game runs */
+/* A signed reader reads the running script in the text-source worker, once per game launch (each launch compiles its own copy
+   of this module) unless its cache already holds a readable index from this reader. Until then the installed index serves;
+   the reader's refresh timers pick up the new key. A failed or unready scan is tried again on the next launch. */
+const componentScans=new Set();
+function componentScan(root,id,program){
+ if(componentScans.has(id))return;
+ const cached=savedState(stateFile(root))[id]?.runtime;
+ if(cached?.reader===READER&&cached.index&&fs.existsSync(cached.index))return;
+ componentScans.add(id);
+ require('./text-source-worker.cjs').run(root,'scanRunning',[id,program],{snapshot:module.adaptSnapshot}).catch(()=>{});
+}
 function providerEntry(root,executable,id,{runtimeOnly=false}={}){
  const program=String(executable||''),dir=path.dirname(program).toLowerCase();
- return Object.entries(readState(root)).find(([key,s])=>(id===undefined||id===key)&&
+ if(module.adaptDigest&&id)componentScan(root,id,program);
+ const state=readState(root);
+ return Object.entries(state).find(([key,s])=>(id===undefined||id===key)&&
   (s?.runtime?.file?runningDirOf(s.runtime).toLowerCase()===dir&&runtimeMatchesExecutable(s.runtime,program):!runtimeOnly&&String(s?.gameDir||'').toLowerCase()===dir));
 }
 const indexDigests=new Map();

@@ -51,9 +51,16 @@ async function prepare({root,exe,profile={},title='',enabled=false,ownerTestGran
  if(loader==='hook'&&!legacyDialogue){trace('text-paths-unity-skipped',{error:'UNITY_MONO_LOADER_INCOMPATIBLE'});return null;}
  if(kind==='il2cpp'&&!privateSource){trace('text-paths-unity-skipped',{error:'UNITY_IL2CPP_PRIVATE_GRANT_REQUIRED'});return null;}
  if(pack&&(kind==='mono'||il2cppReady)&&!U.modded(exe)&&canary.allowed('unity')){
-  const session=new U.UnityTextPath({canary,sourceOnly:kind==='il2cpp'});session.legacyDialogue=legacyDialogue;const port=await session.listen();
+  const seed=kind==='mono'&&Profiles.findGame({exe,title})?.game;
+  let form=null;
+  if(enabled&&seed?.ext?.utageForm){
+   const exeSha256=require('./game-print.cjs').exeHash(exe);
+   const effective=profile.layers&&profile.source?profile:Profiles.profileFor({exe:path.basename(exe),title,exeSha256,engine:profile.engine});
+   if(effective.source.formLabels&&seed.match.exeSha256.includes(exeSha256))form=seed.ext.utageForm;
+  }
+  const session=new U.UnityTextPath({canary,form,sourceOnly:kind==='il2cpp'});session.legacyDialogue=legacyDialogue;const port=await session.listen();
   if(require('./library-mode.cjs').libraryOnly(root)){await session.stop();return null;}
-  let sh;try{sh=U.makeShadow({exe,shadowRoot:shadowRoot||path.join(root,'data','unity-shadow'),pack,port,sourceScope:session.il2cpp?.scope,steamAppId:steam,legacy:legacyDialogue,loader});}catch(e){session.stop();trace('text-paths-unity-skipped',{error:e.message});return null;}
+  let sh;try{sh=U.makeShadow({exe,shadowRoot:shadowRoot||path.join(root,'data','unity-shadow'),pack,port,form:!!form,sourceScope:session.il2cpp?.scope,steamAppId:steam,legacy:legacyDialogue,loader});}catch(e){session.stop();trace('text-paths-unity-skipped',{error:e.message});return null;}
   if(ownerTestGrant&&!await require('./owner-tests.cjs').registerLaunch(ownerTestGrant,{exe:sh.exe,engine:'unity'})){await session.stop();trace('owner-test-shadow-refused');return null;}
   trace('text-paths-unity',{shadow:sh.shadow,links:sh.links,copies:sh.copies,junctions:sh.junctions});
   if(session.il2cpp){const unsub=O.onRevoke(ownerTestGrant,()=>{session.stop().catch(()=>{});});session.sourceCleanup=()=>{unsub();O.revoke(ownerTestGrant);};}
@@ -120,8 +127,20 @@ function attach(prepared,hook){if(!prepared?.session||!hook)return;const s=prepa
   return current()&&Number.isSafeInteger(hook.state?.hookSequence)&&hook.state.hookSequence>before&&hook.state.hookSourceOrigin==='unity-kemco'&&hook.state.hookSource===m.text;
  };
  }
+ if(s.form){
+  s.onForm=item=>{if(hook.textPath===s&&(!item.visible||hook.wanted!==false))hook.emit(item);};
+  s.onFormState=visible=>{
+   if(hook.textPath!==s)return;
+   if(hook.enabled&&!hook.suspended&&!hook.disposed&&!hook.stopPending&&!s.stopping)hook.send(visible?{type:'disable',reason:'interface-form'}:{type:'enable'});
+   if(!visible)return;
+   hook.lastSource='';hook.speaker=null;hook.pageReset();hook.pageText?.reset();
+   hook.clearChoices('Utage form');hook.notify({hookSource:'',hookSpeaker:'',hookSequence:(hook.state.hookSequence||0)+1,receivedText:false});
+  };
+ }
  if(prepared.path==='unity')s.onPosition=m=>{if(hook.textPath===s)hook.emit(m);};
- s.onChars=line=>{if(prepared.path!=='rgss'||hook.textPath===s)hook.charRects(line);};s.onStatus=st=>hook.trace?.('text path '+prepared.path+': '+st);/* engine-draw: a sentence the engine wants to draw itself asks the reader for its ruby and translation */s.onAsk=a=>{try{hook.emit?.({type:'hookDrawEmbed',...a});}catch{}};hook.attachTextPath?.(s);}
+ s.onChars=line=>{if(prepared.path!=='rgss'||hook.textPath===s)hook.charRects(line);};s.onStatus=st=>hook.trace?.('text path '+prepared.path+': '+st);/* engine-draw: a sentence the engine wants to draw itself asks the reader for its ruby and translation */s.onAsk=a=>{try{hook.emit?.({type:'hookDrawEmbed',...a});}catch{}};hook.attachTextPath?.(s);
+ if(s.formActive){s.onFormState(true);for(const item of s.formItems.values())s.onForm(item);}
+}
 
 /* ③ dot font at the source (native/fontdot, docs/text-architecture.md): when ① starts the game through MeguLitLaunch
    (compositor mode), MeguLitFontDot<bit>.dll rides along in MEGULIT_LAUNCH_EXTRA and is loaded while the game is still

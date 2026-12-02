@@ -161,6 +161,21 @@ test('reader: the plate shows the speaker just above the line in the line\'s col
   assert.equal((await plate()).name,'','read mode: off');
   await cdp.evaluate(`window.__megulitChinese.galStatus({hookSpeakerPlate:true})`);await sleep(300);
   assert.equal((await plate()).name,'蓮','hide mode again with the line still up: the plate comes back');
+  // Retail Utage intro: the game assigns one character-table RGB to both TMP components.
+  const inks=[];
+  for(const [seq,name,line,color] of [
+   [7,'夢羽','「んしょっ……ばり重か～。ライト、ここでよかかな？」','#e44989'],
+   [8,'古賀','「はい！　お二人とも、ありがとうございます」','#f05000'],
+  ]){
+   await say({hookSequence:seq,hookSource:line,hookSpeaker:name,hookSpeakerPlate:true,hookUseSpeakerColors:true,
+    hookSourceColors:[{start:0,end:line.length,color}]});
+   const glyphs='.megulit-hook-reader .sentence-text:not(.megulit-old-line) .char-token';
+   await waitFor(cdp,`[...document.querySelectorAll('${glyphs}')].map(g=>g.textContent).join('')===${JSON.stringify(line)}`);
+   await waitFor(cdp,`getComputedStyle(document.querySelector('.mg-speaker-plate')).color===getComputedStyle(document.querySelector('${glyphs}')).webkitTextFillColor`);
+   inks.push(await cdp.evaluate(`(()=>{const p=document.querySelector('.mg-speaker-plate');return [p.textContent,getComputedStyle(p).color,[...new Set([...document.querySelectorAll('${glyphs}')].map(n=>getComputedStyle(n).webkitTextFillColor))]]})()`));
+   await shot('utage-'+seq);
+  }
+  assert.deepEqual(inks,[['夢羽','rgb(228, 73, 137)',['rgb(228, 73, 137)']],['古賀','rgb(240, 80, 0)',['rgb(240, 80, 0)']]]);
   await cdp.evaluate(`window.__megulitChinese.galStatus({type:'gameClosed',hookSource:null})`);await sleep(200);
   assert.equal(await cdp.evaluate(`document.querySelectorAll('.mg-speaker-plate').length`),0,'a closed game removes it');
  }finally{await cdp?.stop().catch(()=>{});await new Promise(r=>server.close(r));fs.rmSync(temp,{recursive:true,force:true});}});

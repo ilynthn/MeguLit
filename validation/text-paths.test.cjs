@@ -240,11 +240,34 @@ test('launch: off unless switched on; web gets switches, Unity a shadow program;
  assert.equal(p.path,'web');assert.match(p.args[0],/^--remote-debugging-port=\d+$/);assert.equal(p.env.SteamAppId,'42');
  const hook={charRects(){},trace(){},attachTextPath(s){this.textPath=s;}};L.attach(p,hook);assert.equal(hook.textPath,p.session);
  assert.ok(require('../core/hook-native.cjs').HookNative.prototype.attachTextPath,'hook reader takes a text path');
- const src=read('core/hook-native.cjs');assert.ok(src.includes("send(v){if(v&&(v.type==='enable'||v.type==='disable'))try{this.textPath?.hide(v.type==='enable');}catch{}"));assert.match(src,/this\.textPath\?\.want\([^\n]*\btext\)/);
+ assert.match(read('core/hook-native.cjs'),/this\.textPath\?\.want\([^\n]*\btext\)/);
  const b=read('services/bridge.cjs');assert.ok(b.includes('enabled:prefs.ownTextOutput===true'));assert.ok(b.includes('const steam=steamApp&&!companion&&!textPath&&!steamDirect;'),'never a restart through Steam on this path');
  assert.ok(b.includes('textPath.session.exited(child.exit.code??-1)'),'exit code to the canary');
  assert.equal(require('../core/runtime-packs.cjs').MARKERS['unity-text'],'runtime/unity-text/MeguLitUnityText.dll');
  fs.rmSync(base,{recursive:true,force:true});
+});
+
+test('reader keeps game text visible while a form is open and can hide it again after close',()=>{
+ const {HookNative}=require('../core/hook-native.cjs');
+ const hidden=[],commands=[];
+ const hook=Object.create(HookNative.prototype);
+ hook.textPath={formActive:false,hide:value=>hidden.push(value)};
+ hook.process={stdin:{writable:true,write:line=>commands.push(JSON.parse(line))}};
+
+ hook.send({type:'enable'});
+ hook.send({type:'disable',reason:'user'});
+ hook.textPath.formActive=true;
+ hook.send({type:'enable'});
+ hook.textPath.formActive=false;
+ hook.send({type:'enable'});
+
+ assert.deepEqual(hidden,[true,false,false,true]);
+ assert.deepEqual(commands,[
+  {type:'enable'},
+  {type:'disable',reason:'user'},
+  {type:'disable',reason:'interface-form'},
+  {type:'enable'},
+ ]);
 });
 
 test('Unity IL2CPP: private source-only plugin uses real BepInEx 6 setters and retains original rendering',()=>{
@@ -347,4 +370,31 @@ test('Mono TMP dialogue box reaches the reader in client pixels and retires with
  assert.deepEqual(events.filter(m=>m.type==='hookTextPos').map(m=>[m.engine,m.clear||false,m.x0,m.y0,m.x1,m.y1,m.size]),[
   ['unity_tmp_adv_v1',false,370,882,1550,999,45],['unity_tmp_adv_v1',false,410,802,1510,979,39],
   ['unity_tmp_adv_v1',true,undefined,undefined,undefined,undefined,undefined]]);
+});
+
+test('combined Unity package rejects a Mono-only stage with the missing IL2CPP plugin name',t=>{
+ const dir=tmp();t.after(()=>fs.rmSync(dir,{recursive:true,force:true}));
+ const dest=path.join(dir,'runtime','unity-text');
+ fs.mkdirSync(dest,{recursive:true});fs.writeFileSync(path.join(dest,'MeguLitUnityText.dll'),'mono');
+ const check=()=>spawnSync(process.execPath,[path.join(root,'tools/unity-text-pack.cjs'),'--verify-full',dir],{encoding:'utf8'});
+ const result=check();
+ assert.notEqual(result.status,0);
+ assert.match(result.stderr,/Missing Unity IL2CPP runtime file: .*MeguLitUnityText\.IL2CPP\.dll/);
+ fs.writeFileSync(path.join(dest,'MeguLitUnityText.IL2CPP.dll'),'plugin');
+ assert.match(check().stderr,/il2cpp-x86/);
+ for(const [arch,machine] of [['x86',0x14c],['x64',0x8664]]){
+  const pe=Buffer.alloc(256);pe.writeUInt32LE(128,60);pe.writeUInt16LE(machine,132);
+  for(const [flavour,files] of [
+   [arch,['winhttp.dll','doorstop_config.ini','BepInEx/core/BepInEx.Preloader.dll','BepInEx/core/BepInEx.dll','BepInEx/core/0Harmony.dll']],
+   ['il2cpp-'+arch,['winhttp.dll','doorstop_config.ini','dotnet/coreclr.dll','dotnet/System.Private.CoreLib.dll','BepInEx/core/BepInEx.Core.dll','BepInEx/core/BepInEx.Preloader.Core.dll','BepInEx/core/BepInEx.Unity.IL2CPP.dll','BepInEx/core/Il2CppInterop.Runtime.dll','BepInEx/core/Il2CppInterop.HarmonySupport.dll','BepInEx/core/0Harmony.dll']]
+  ]){
+   for(const name of files){
+    const file=path.join(dest,flavour,name);fs.mkdirSync(path.dirname(file),{recursive:true});
+    fs.writeFileSync(file,pe);
+   }
+  }
+ }
+ const complete=check();assert.equal(complete.status,0,complete.stderr);
+ fs.copyFileSync(path.join(dest,'il2cpp-x64/dotnet/coreclr.dll'),path.join(dest,'il2cpp-x86/dotnet/coreclr.dll'));
+ const wrongArch=check();assert.notEqual(wrongArch.status,0);assert.match(wrongArch.stderr,/Expected 32-bit runtime: .*coreclr\.dll/);
 });

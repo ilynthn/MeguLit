@@ -5,6 +5,10 @@
 #include <map>
 
 namespace NaninovelChoices::Geometry {
+/* Upstream get_class_pointer attaches the calling thread to il2cpp and detaches it when it returns (AutoThread in
+   engines/unity/il2cpp.impl.cpp). Only for the hook's own thread outside NaninovelChoices::Install's attachment: every class
+   Geometry and Catalog need is looked up here, in Classes, before that attachment. Inside it, and on Unity's main thread
+   (the canvas callback), Catalog::Lookup reads the class without touching the thread's attachment. */
 static void *Class(const char *assembly,const char *ns,const char *name) {
   return g_monoil2cpp->get_class_pointer(assembly,ns,name,true);
 }
@@ -15,7 +19,10 @@ struct Classes {
        *canvas=Class("UnityEngine.UIModule","UnityEngine","Canvas"),
        *camera=Class("UnityEngine.CoreModule","UnityEngine","Camera"),
        *screen=Class("UnityEngine.CoreModule","UnityEngine","Screen"),
-       *gameObject=Class("UnityEngine.CoreModule","UnityEngine","GameObject");
+       *gameObject=Class("UnityEngine.CoreModule","UnityEngine","GameObject"),
+       *object=Class("UnityEngine.CoreModule","UnityEngine","Object"),
+       *component=Class("UnityEngine.CoreModule","UnityEngine","Component"),
+       *scroll=Class("UnityEngine.UI","UnityEngine.UI","ScrollRect");
   explicit Classes(const char *assembly):button(Class(assembly,"Naninovel.UI","ChoiceHandlerButton")) {}
 };
 static struct {

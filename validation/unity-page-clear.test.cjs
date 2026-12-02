@@ -114,6 +114,7 @@ class H {
  void SetAlpha(Component area, float alpha) { throw new Exception("unexpected alpha fallback"); }
  void Send(string message) { output.Add(message); }
  void FindTypes() {} void EmbedTick() {} void RoleScan(List<Component> visible) {}
+ bool ScanForm() { return false; } // The legacy dialogue scene has no name form.
  ${methodSource('static string Norm(')}
  ${methodSource('static int Cjk(')}
  ${methodSource('void Scan()')}
