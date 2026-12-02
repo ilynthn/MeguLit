@@ -122,6 +122,7 @@
     {"name": "XTool_2020_Archive", "by": "Masquerade64", "note": {"zh": "NPK2 公开密钥表", "en": "Public NPK2 key list", "ja": "公開 NPK2 鍵リスト"}, "match": ["XTool_2020_Archive"]},
     {"name": "ree-pak-rs", "by": "eigeen", "note": {"zh": "RE Engine 封包", "en": "RE Engine packages", "ja": "RE Engine パッケージ"}, "match": ["ree-pak-rs"], "url": "https://github.com/eigeen/ree-pak-rs"},
     {"name": "SiglusSceneScriptUtility · siglus-ssu", "by": "Jirehlov", "note": {"zh": "SiglusEngine 场景与 exe 密钥", "en": "SiglusEngine scenes and exe keys", "ja": "SiglusEngine のシーンと exe 鍵"}, "match": ["siglus-ssu", "SiglusSceneScriptUtility"], "url": "https://github.com/Jirehlov/SiglusSceneScriptUtility"},
+    {"name": "fvp-tools", "by": "vn-tools", "note": {"zh": "FVP HCB 指令操作数格式参考", "en": "FVP HCB instruction operand format reference", "ja": "FVP HCB 命令のオペランド形式の参考資料"}, "match": ["vn-tools/fvp-tools"], "url": "https://github.com/vn-tools/fvp-tools"},
     {"name": "fsbex", "note": {"zh": "FMOD FSB5 Vorbis 头", "en": "FMOD FSB5 Vorbis headers", "ja": "FMOD FSB5 Vorbis ヘッダー"}, "match": ["fsbex"]},
     {"name": "Ultimate Vocal Remover · MDX-Net", "by": "UVR · KUIELab", "note": {"zh": "人声分离模型", "en": "Vocal separation model", "ja": "ボーカル分離モデル"}, "match": ["UVR-MDX-NET"]},
     {"name": "MajiroTools", "by": "AtomCrafty", "note": {"zh": "Majiro 脚本", "en": "Majiro scripts", "ja": "Majiro スクリプト"}, "match": ["MajiroTools"], "url": "https://github.com/AtomCrafty/MajiroTools"},
