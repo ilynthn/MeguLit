@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-use super::{Document, Event, Say};
+use super::{menu_visibility, Document, Event, Say};
 
 fn quoted(s: &str) -> Option<(String, &str)> {
     let mut chars = s.trim_start().chars();
@@ -103,6 +103,7 @@ fn walk(rows: &[Row], doc: &mut Document, inside: bool) {
             } else if s == "menu:" || s.starts_with("menu ") && s.ends_with(':') {
                 let mut options = Vec::new();
                 let mut bodies = Vec::new();
+                let mut partial = false;
                 let mut j = 0;
                 while j < children.len() {
                     let caption = &children[j];
@@ -111,7 +112,12 @@ fn walk(rows: &[Row], doc: &mut Document, inside: bool) {
                     while j < children.len() && children[j].indent > caption.indent { j += 1; }
                     let body = &children[start..j];
                     if let Some((label, rest)) = quoted(caption.s) {
-                        if rest.starts_with(':') || rest.starts_with("if ") && rest.ends_with(':') {
+                        let condition = rest.starts_with(':').then_some("").or_else(||
+                            rest.strip_prefix("if ").and_then(|s| s.strip_suffix(':')));
+                        if let Some(condition) = condition {
+                            let visible = menu_visibility(condition);
+                            if visible == Some(false) { continue; }
+                            partial |= visible.is_none();
                             options.push((label, body.iter().find(|r| !r.s.starts_with('#')).and_then(|r| jump(r.s))));
                             bodies.push(body);
                             continue;
@@ -119,7 +125,7 @@ fn walk(rows: &[Row], doc: &mut Document, inside: bool) {
                     }
                     if let Some(line) = say(caption.s, caption.at) { doc.events.push(Event::Say(line)); }
                 }
-                doc.events.push(Event::Menu(row.at, options));
+                doc.events.push(Event::Menu(row.at, options, partial));
                 for body in bodies { doc.events.push(Event::Boundary); walk(body, doc, true); }
                 doc.events.push(Event::Boundary);
             } else if s.starts_with("if ") || s.starts_with("elif ") || s=="else:" || s.starts_with("while ") {

@@ -100,7 +100,7 @@ pub fn scene(name: &str, data: &[u8]) -> Option<Script> {
                 if at>=16 && word(code,at-16)==Some(2) && word(code,at-12)==menu_base
                     && word(code,at-8)==Some(0) && word(code,at-4)==Some(options.len()) && !options.is_empty() {
                     script.choices.push(Choice{id:format!("{name}@{at:x}/choices"),after:script.lines.len() as i64-1,
-                        options:std::mem::take(&mut options)});
+                        options:std::mem::take(&mut options),..Default::default()});
                 }
                 options.clear();menu_base=None;
             }

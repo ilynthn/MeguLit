@@ -92,7 +92,7 @@ impl ScriptParser for Ast {
                         for (o,s) in options.iter_mut().zip(translated) { o.langs.insert(lang.into(),s.into()); }
                     }
                 }
-                script.choices.push(Choice {id:format!("{name}@{source}"),after:script.lines.len() as i64-1,options});
+                script.choices.push(Choice {id:format!("{name}@{source}"),after:script.lines.len() as i64-1,options,..Default::default()});
             }
         }
         Ok((!script.lines.is_empty() || !script.choices.is_empty()).then_some(script))

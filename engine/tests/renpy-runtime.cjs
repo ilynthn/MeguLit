@@ -56,4 +56,48 @@ require('./semantic-replay.cjs')('renpy',async({game,hook,refresh})=>{
     hook.emitSource(custom,'live','RenPy',3);
     assert.equal(hook.state.hookSource,custom);
   }
+
+  // The SDK's default source can pair with a Japanese translation in a renamed file.
+  const excerpts=require('./renpy-excerpts.json');
+  for(const file of ['script.rpy','tl/japanese/script.rpy']){
+    const lines=[];for(const [n,text] of excerpts[file].rows)lines[n-1]=text;
+    writeTree(scripts,{[file.replace('tl/japanese/script.rpy','tl/japanese/all_dialogue.rpy')]:lines.join('\n')});
+  }
+  await refresh();
+  verifyJapaneseTrack(hook);
+
+  fs.renameSync(scripts,path.join(game,'relocated-backup'));
+  const prompt='どちらにしますか。';
+  const observed=['正面へ進む','まっすぐ帰る','ミナに話す'];
+  writeTree(scripts,{
+    'script.rpy':`label start:
+    "${prompt}" id default_prompt
+    menu:
+        "正面へ進む":
+            jump forward
+        "まっすぐ帰る":
+            jump back
+        "閉じている入口" if False:
+            pass
+        "[friend]に話す":
+            pass
+`,
+    'tl/japanese/script.rpy':`translate japanese default_prompt:
+    # "${prompt}"
+    "こちらは追加翻訳です。"
+`
+  });
+  await refresh();
+  assert.equal(hook.scriptSync.choiceGroup(observed),null);
+  hook.emitSource(prompt,'live','RenPy',4);
+  assert.equal(hook.state.hookSource,prompt);
+  const options=hook.scriptSync.choiceGroup(observed)?.options;
+  assert.deepEqual(options?.map(o=>[o.text,o.target]),[[observed[0],'forward'],[observed[1],'back'],[observed[2],undefined]]);
+  assert.equal(hook.scriptSync.observe('閉じている入口'),undefined);
+  assert.equal(hook.scriptSync.choiceGroup(['未知の選択肢だけ']),null);
+  hook.choice={options:()=>observed,items:[]};
+  hook.requestChoices(0,true,observed.map((text,i)=>({text,box:{x:0,y:i*10,w:10,h:10}})));
+  assert.deepEqual(hook.state.hookChoices?.items.map(o=>o.text),observed);
+  assert.equal(hook.semanticTranslation(observed[2],true),true);
+  assert.equal(hook.semanticTranslation(observed[2]),false);
 }).catch(e=>{console.error(e);process.exitCode=1;});

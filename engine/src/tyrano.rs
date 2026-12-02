@@ -99,7 +99,7 @@ impl Reader<'_>{
     fn group(&mut self){
         if self.options.is_empty(){return;}
         self.script.choices.push(Choice{id:format!("{}#{}:menu",self.script.name,self.menu_pos),
-            after:self.script.lines.len() as i64-1,options:std::mem::take(&mut self.options)});
+            after:self.script.lines.len() as i64-1,options:std::mem::take(&mut self.options),..Default::default()});
     }
     fn text(&mut self,pos:usize,s:&str){
         if s.is_empty(){return;}

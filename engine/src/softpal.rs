@@ -88,7 +88,7 @@ pub fn scene(name:&str,packet:&[u8])->Option<Script>{
         if word(code,at)!=Some(0x10017){continue;}
         let service=word(code,at+4)?;
         match service{
-            0x60001=>group=Some(Choice{id:format!("{name}@{at:x}/choices"),after:script.lines.len() as i64-1,options:Vec::new()}),
+            0x60001=>group=Some(Choice{id:format!("{name}@{at:x}/choices"),after:script.lines.len() as i64-1,options:Vec::new(),..Default::default()}),
             0x60002 if at>=8 && word(code,at-8)==Some(0x1001f)=>{
                 if let Some(menu)=&mut group{
                     if let Some(raw)=literal(word(code,at-4)?){
