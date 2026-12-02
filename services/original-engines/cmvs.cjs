@@ -301,7 +301,7 @@ function scriptSlots(buf,withDisplay){
  const pushes=pushSlots(d),dec=kit.decoder(pushes.map(s=>s.bytes).filter(s=>s.length));
  const identity=identitySlots(pushes,cvns,dec);
  if(!withDisplay)return {identity};
- const bytecode=pushes.length?classify(d):null;
+ const bytecode=pushes.length?classify(d,cvns):null;
  const byPc=new Map(pushes.map((slot,i)=>[slot.pc,i])),messages=new Map(),parameters=new Set();
  for(const [pc,message] of bytecode?.messages||[]){
   const text=byPc.get(pc),voice=byPc.get(message.voice),speaker=byPc.get(message.speaker);
@@ -452,12 +452,14 @@ function semanticScenes(dir,root){
    for(const scene of cmvsScenes(dir)){
     const active=readSemanticScript(scene);
     const strings=active && pushed(active);
-    const chinese=strings && kit.decoder(strings).encoding==='gbk';
-    const useArchive=chinese || (scene.fileHook && !strings?.length);
-    const original=useArchive?(scene.archived && readSemanticScript(scene.archived)):active;
+    const unambiguous=strings?.some(s=>s.some(b=>b>=0x80&&(b<0xa1||b>0xdf)));
+    const chinese=scene.fileHook && scene.archived && unambiguous && kit.decoder(strings).encoding==='gbk';
+    const asciiOverlay=scene.fileHook && strings?.length && strings.every(s=>s.every(b=>b<0x80));
+    const archive=(chinese || asciiOverlay || (scene.fileHook && !strings?.length)) && scene.archived && readSemanticScript(scene.archived);
+    const original=archive||active;
     frame(Buffer.from(scene.name.toLowerCase()));
     frame(original || empty);
-    frame(chinese?active:empty);
+    frame((archive&&(chinese||asciiOverlay)&&active)||empty);
    }
   } finally {fs.closeSync(fd);}
   return ['parse','cmvs',input,output];
