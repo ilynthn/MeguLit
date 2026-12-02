@@ -1,0 +1,71 @@
+{
+ "schema": "megulit.game-diff",
+ "version": 1,
+ "key": "9a04396b0c5927499a49d9d253223a19c401391033e5b770f1d072703158be89",
+ "layer": "game",
+ "source": "official",
+ "mode": "hide",
+ "settings": {
+  "source": {
+   "versionMatch": "exe"
+  },
+  "lang": {
+   "ja": {
+    "annotation": "ruby"
+   }
+  }
+ },
+ "exe": "",
+ "engine": "unity",
+ "app": "diff-maker/5",
+ "issuedAt": "",
+ "prints": {
+  "steam": "668350",
+  "title": "398d64d7f3aff69c738427e14204f8c9de48ffb774c8d0d67dc4d9683de0c0c2"
+ },
+ "seedFormat": 1,
+ "status": "skeleton",
+ "slug": "higurashi-hou-ch6-tsumihoroboshi",
+ "builds": [
+  "2fcda84572dde78ffc0370c6f20cb8db19e14a4d2507d04f492febf444d46735"
+ ],
+ "match": {
+  "exe": [
+   "HigurashiEp06.exe"
+  ],
+  "titles": [
+   "Higurashi When They Cry Hou - Ch.6 Tsumihoroboshi",
+   "ひぐらしのなく頃に奉 罪滅し編",
+   "寒蝉鸣泣之时 第六章 罪灭篇"
+  ]
+ },
+ "sourceLangs": [
+  "ja"
+ ],
+ "rev": 1,
+ "ext": {
+  "adapter": {
+   "tool": "megulit-adapter skeleton",
+   "confidence": "medium",
+   "why": [
+    "Higurashi script format",
+    "Unity Mono runtime"
+   ],
+   "layers": [
+    "locate",
+    "probe",
+    "identify",
+    "seed"
+   ],
+   "vndb": "v68",
+   "release": "Steam Windows 668350"
+  },
+  "versionPrints": {
+   "2fcda84572dde78ffc0370c6f20cb8db19e14a4d2507d04f492febf444d46735": {
+    "head": "59be1f2d56eef0a9e2e7f4bd3bea45c5664f50d6bc0f8410d39fb6ab407dcaa8",
+    "pe": "5.5.3.63932@5908b04e",
+    "data": "bbe00ad2182f4a1a5547bce635a4d1cd988db889ebf3de5592d14d44b5785b26"
+   }
+  }
+ }
+}

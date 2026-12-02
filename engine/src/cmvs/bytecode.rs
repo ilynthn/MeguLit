@@ -62,7 +62,7 @@ struct Stop { op:u16, end:usize, dest:usize }
 #[derive(Default)]
 struct Flow {
     targets:HashSet<usize>, calls:Vec<Call>, stops:BTreeMap<usize,Stop>,
-    effects:BTreeMap<usize,u8>, frames:HashMap<usize,u32>,
+    effects:BTreeMap<usize,u8>, frames:HashMap<usize,u32>, text_labels:BTreeMap<usize,(u32,u32)>,
 }
 
 const DRAW:u8=1;
@@ -107,7 +107,9 @@ fn walk(code:&[u8], labels:&[usize], entry:usize, cvns:bool) -> Option<Flow> {
                     label.kind==0x201 && flow.frames.contains_key(&label.at) && index.kind==0x200)=>TEXT_OPTION,
                 (false,0x2212)=>BUTTON, (false,0x2217)=>SELECT, _=>0,
             };
-            if effect!=0 {flow.effects.insert(at,effect);}
+            if effect==TEXT_OPTION {
+                if let Some(index)=args[1].value {flow.text_labels.insert(at,(index,flow.frames[&args[0].at]));}
+            } else if effect!=0 {flow.effects.insert(at,effect);}
             let n=resource(op,cvns);
             if n!=0 && args.len()>=n {
                 flow.calls.push(Call{at,args:args[args.len()-n..].to_vec(),target:None});
@@ -138,7 +140,7 @@ fn walk(code:&[u8], labels:&[usize], entry:usize, cvns:bool) -> Option<Flow> {
 }
 
 #[derive(Default,Clone)]
-struct Routine { argc:usize, message:bool, buttons:bool, text_options:bool, cases:BTreeMap<u32,usize> }
+struct Routine { argc:usize, message:bool, buttons:bool, text_options:BTreeMap<u32,Option<u32>>, cases:BTreeMap<u32,usize> }
 
 impl Flow {
     fn routine(&self, code:&[u8], entry:usize, cvns:bool, fuel:&mut usize) -> Option<Routine> {
@@ -150,6 +152,9 @@ impl Flow {
             *fuel=fuel.checked_sub(1)?;
             let Some((&at,stop))=self.stops.range(pc..).next() else {return Some(Routine::default());};
             for (_,e) in self.effects.range(pc..at) {flags|=e;}
+            for (_, &(index,slot)) in self.text_labels.range(pc..at) {
+                result.text_options.entry(index).and_modify(|known|{if *known!=Some(slot){*known=None;}}).or_insert(Some(slot));
+            }
             match stop.op {
                 0x411=>{
                     let bytes=word(code,at+2)? as usize;
@@ -159,7 +164,6 @@ impl Flow {
                         (result.argc==5 && flags&LOG!=0) || (flags&DRAW!=0 && flags&(LOG|WAIT)!=0)
                     };
                     result.buttons |= flags&(BUTTON|SELECT)==BUTTON|SELECT;
-                    result.text_options |= flags&TEXT_OPTION!=0;
                 }
                 0x413|0x414=>return Some(Routine::default()),
                 op=>{
@@ -216,9 +220,11 @@ pub fn classify(script:&[u8]) -> Option<Analysis> {
         }
         let info=&routines[&target];
         if info.argc!=a.len() {continue;}
-        // Text-option helpers use the same signature as messages. The old reader
-        // preserves their observed labels when no authored group can be recovered.
-        if strings_first && info.text_options {result.incomplete=true;}
+        let label_at=|slot:usize| {
+            if slot<8 || slot%4!=0 {return None;}
+            let arg=a.get((a.len()+1).checked_sub(slot/4)?)?;
+            (arg.kind==0x201 && arg.value.is_some()).then_some(base+arg.at)
+        };
         if strings_first && info.message {
             if a[..3].iter().any(|v|v.value.is_none()) {result.incomplete=true;continue;}
             result.messages.insert(base+a[0].at,Message{voice:base+a[1].at,speaker:base+a[2].at,
@@ -226,14 +232,12 @@ pub fn classify(script:&[u8]) -> Option<Analysis> {
         } else if choice && info.buttons {
             // The menu compares each zero-based button id and assigns its label
             // from a frame-relative string. The return address occupies the last word.
-            let order:Option<Vec<_>>=(0..a.len()-1).map(|i| {
-                let slot=*info.cases.get(&(i as u32))?;
-                if slot<8 || slot%4!=0 {return None;}
-                let arg=a.get((a.len()+1).checked_sub(slot/4)?)?;
-                (arg.kind==0x201 && arg.value.is_some()).then_some(base+arg.at)
-            }).collect();
+            let order:Option<Vec<_>>=(0..a.len()-1).map(|i|label_at(*info.cases.get(&(i as u32))?)).collect();
             if let Some(labels)=order {result.choices.insert(base+call.at,labels);}
             else {result.incomplete=true;}
+        } else if strings_first && info.text_options.len()>=2 {
+            let labels:Option<Vec<_>>=info.text_options.values().map(|slot|label_at((*slot)? as usize)).collect();
+            if let Some(labels)=labels {result.choices.insert(base+call.at,labels);}
         }
     }
     Some(result)
@@ -252,8 +256,9 @@ mod tests {
         let flow = walk(&code, &[0, 6], 0, false).unwrap();
         let mut fuel = 100;
         let dialogue = flow.routine(&code, 0, false, &mut fuel).unwrap();
-        assert!(dialogue.message && !dialogue.text_options);
+        assert!(dialogue.message && dialogue.text_options.is_empty());
         let menu = flow.routine(&code, 6, false, &mut fuel).unwrap();
-        assert!(menu.text_options && !menu.message);
+        assert_eq!(menu.text_options.get(&0),Some(&Some(32)));
+        assert!(!menu.message);
     }
 }

@@ -1,10 +1,9 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
 // Replay test of MeguLitFontDot's ReadFile hook (the game's read path). Usage: readhost.exe <MeguLitFontDot.dll> <font.ttf>
 //  1. same bytes: a whole-font read returns FontDot::Patch of the original; a later 4 KiB read inside the font returns
 //     the same patched bytes (the registered range);
-//  2. no waiting: while the background scan walks a 512 MiB region (several scans in 5 s), 4 KiB reads inside the font
-//     must stay fast (p99 < 2 ms, at most one read over 10 ms) - before 2026-11-19 every game read waited for the scan's
-//     lock, which costs one slow read per scan (the scan runs every 2 s here, so two or more in the window); a single
-//     slow read is the runner descheduling the test (CI runs failed on max 10.6 ms and 38 ms with p99 at 0.08 ms);
+//  2. while the scanner walks 512 MiB, the instrumented DLL measures contention on each 4 KiB
+//     range read. Wall time includes descheduling and file I/O, so it is diagnostic only.
 //  3. reports still arrive on \\.\pipe\MeguLitFontDot-<pid> (ready, registered, patched), sent off the game thread.
 // Exit code 0 = passed.
 #include <windows.h>
@@ -13,6 +12,7 @@
 #include <vector>
 #include <algorithm>
 #include "../FontDotPatch.h"
+#include "ReadLockProbe.h"
 
 static std::string Got; static CRITICAL_SECTION GotLock;
 static DWORD WINAPI Listen(void *) {
@@ -41,7 +41,8 @@ int wmain(int argc, wchar_t **argv) {
  wchar_t readyName[64]; swprintf_s(readyName, L"MeguLitFontReady-%lu", GetCurrentProcessId());
  HANDLE ready = CreateEventW(NULL, TRUE, FALSE, readyName);
  if (!ready) { printf("FAIL create readiness event %lu\n", GetLastError()); return 1; }
- if (!LoadLibraryW(argv[1])) { printf("FAIL load %lu\n", GetLastError()); CloseHandle(ready); return 1; }
+ HMODULE dll = LoadLibraryW(argv[1]);
+ if (!dll) { printf("FAIL load %lu\n", GetLastError()); CloseHandle(ready); return 1; }
  DWORD wait = WaitForSingleObject(ready, 10000); CloseHandle(ready);
  if (wait != WAIT_OBJECT_0) { printf("FAIL font hook readiness wait %lu\n", wait); return 1; }
  int fails = 0;
@@ -51,16 +52,38 @@ int wmain(int argc, wchar_t **argv) {
  // reads inside the font while the scanner runs
  LARGE_INTEGER fq; QueryPerformanceFrequency(&fq); std::vector<double> ms; DWORD start = GetTickCount(); bool chunkOk = true; std::vector<uint8_t> chunk(4096);
  DWORD off = (DWORD)(std::min)((size_t)8192, orig.size() - 4096);
+ auto take = (TakeReadLockSample)GetProcAddress(dll, "FontDotTakeReadLockSample");
+ if (argc == 4 && !take) { printf("FAIL lock probe missing\n"); return 1; }
+ unsigned covered = 0, overlap = 0, scanWaits = 0, rangeWaits = 0;
+ double maxWait = 0;
+ ReadLockSample sample{};
+ if (take) take(&sample); // discard setup and begin per-read measurements
  while (GetTickCount() - start < 5000) {
   OVERLAPPED o{}; o.Offset = off; LARGE_INTEGER a, b; QueryPerformanceCounter(&a); DWORD got = 0; ReadFile(h, chunk.data(), 4096, &got, &o); QueryPerformanceCounter(&b);
   ms.push_back((b.QuadPart - a.QuadPart) * 1000.0 / fq.QuadPart); if (got != 4096 || memcmp(chunk.data(), want.data() + off, 4096)) chunkOk = false;
+  if (take) {
+   take(&sample);
+   covered += sample.lookups == 1;
+   overlap += sample.underScanGate != 0;
+   scanWaits += sample.scanWaits;
+   rangeWaits += sample.rangeWaits;
+   double wait = sample.waitTicks * 1000.0 / fq.QuadPart;
+   maxWait = (std::max)(maxWait, wait);
+   if (ms.back() >= 10 || sample.scanWaits || sample.rangeWaits)
+    printf("read %zu wall=%.3f ms underScanGate=%u scanWaits=%u rangeWaits=%u lockWait=%.3f ms\n", ms.size(), ms.back(), sample.underScanGate, sample.scanWaits, sample.rangeWaits, wait);
+  }
   Sleep(1);
  }
  CloseHandle(h);
  std::sort(ms.begin(), ms.end()); double p99 = ms[ms.size() * 99 / 100], mx = ms.back();
  printf("%s range reads are patched (%zu reads)\n", chunkOk ? "ok  " : "FAIL", ms.size()); fails += !chunkOk;
- size_t slow = (size_t)std::count_if(ms.begin(), ms.end(), [](double v) { return v >= 10.0; });
- bool fast = p99 < 2.0 && slow <= 1; printf("%s read latency during scans p50=%.3f p99=%.3f max=%.3f ms, %zu over 10 ms\n", fast ? "ok  " : "FAIL", ms[ms.size() / 2], p99, mx, slow); fails += !fast;
+ printf("read latency p50=%.3f p99=%.3f max=%.3f ms\n", ms[ms.size() / 2], p99, mx);
+ if (take) {
+  bool independent = covered == ms.size() && overlap > 0 && scanWaits == 0 && rangeWaits == 0;
+  printf("%s range locking: %u measured, %u during scan gate, %u scan waits, %u range waits, max wait %.3f ms\n",
+         independent ? "ok  " : "FAIL", covered, overlap, scanWaits, rangeWaits, maxWait);
+  fails += !independent;
+ }
  for (int i = 0; i < 60 && !(Has("ToMe_FONTDOT ready") && Has("ToMe_FONTDOT registered file") && Has("ToMe_FONTDOT patched src=file")); i++) Sleep(100);
  bool rep = Has("ToMe_FONTDOT ready") && Has("ToMe_FONTDOT registered file") && Has("ToMe_FONTDOT patched src=file");
  printf("%s reports arrive on the pipe\n", rep ? "ok  " : "FAIL"); fails += !rep;

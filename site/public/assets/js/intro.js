@@ -101,7 +101,6 @@ function play() {
         const rp = eo(t, 100, 575, 4);
         rest.style.opacity = clamp(rp * 1.6);
         rest.style.transform = `scale(${1.32 - .32 * rp})`;
-        rest.style.filter = rp < .98 ? `blur(${((1 - rp) * 8).toFixed(1)}px)` : 'none';
         if (t < CAPE_MS) raf = requestAnimationFrame(frame);
         else setTimeout(exit, HOLD_MS);
       };

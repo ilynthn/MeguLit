@@ -43,8 +43,8 @@ function paragraphs(text){const out=[];for(const raw of String(text||'').split('
    A stream that has never grown a paragraph holds an unfinished one only quickHoldMs (a comma piece of an append-only box). */
 class UnityBox{
  constructor(now,deliver,holdMs=3000,quickHoldMs=350){this.now=now;this.deliver=deliver;this.holdMs=holdMs;this.quickHoldMs=quickHoldMs;this.streams=new Map();}
- feed(stream,text,payload){
-  const paras=paragraphs(text);if(!paras.length)return;const last=paras[paras.length-1];
+ feed(stream,text,payload,whole=false){
+  const paras=whole?[String(text).replace(/\s+$/,'')]:paragraphs(text);if(!paras.length)return;const last=paras[paras.length-1];
   const s=this.streams.get(stream)||{shown:'',timer:null,held:null,typed:false};this.streams.set(stream,s);
   const key=last.replace(/\s+/g,'');/* a paragraph that grows the one just released early is a typewriter too: hold its next states the full time */if(!s.held&&s.shown&&key.length>s.shown.length&&key.startsWith(s.shown))s.typed=true;
   if(s.held){if(key.length>s.held.key.length&&key.startsWith(s.held.key))s.typed=true;else if(key!==s.held.key&&!s.typed)this.release(s);}/* a typewriter stream also carries other boxes between its steps (Tsuki: 「前略。」 amid a page being typed): there the held state is still dropped for the next one, as before */

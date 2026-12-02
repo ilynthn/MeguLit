@@ -2,6 +2,7 @@
    学习 → 学习统计（v1.0.5 重设计）：魔导书 × 毛玻璃。
    每块面板可以单独切换 年 / 月 / 周 / 日；顶部的总开关一次切换全部。数据按「范围 + 日期」缓存，一次请求供多块面板共用。 */
 import {shiftPeriod,periodLabel} from './statistics-view.js';
+import {mountBookCovers} from './history-view.js';
 
 const LANG={zh:'zh-CN',ja:'ja-JP',en:'en-US'};
 const M={
@@ -53,6 +54,14 @@ export async function mountStatistics(root,{api,env,selection,onSelection}){
  const short=v=>v>=10000&&locale!=='en'?(v/10000).toFixed(1)+(locale==='ja'?'万':' 万'):num(v);
  const empty=()=>`<p class="stg-empty">${esc(w.noData)}</p>`;
 
+ const works=d=>[...d.games,...(d.novels||[]).map(book=>({...book,book:true,readingSeconds:book.seconds}))];
+ const bookCovers=new Map();
+ const getCover=id=>{
+  if(!bookCovers.has(id))bookCovers.set(id,api('novel_history_cover',{id}).then(r=>r?.cover||'').catch(()=>''));
+  return bookCovers.get(id);
+ };
+ let stopCovers=()=>{};
+ life.signal.addEventListener('abort',()=>stopCovers(),{once:true});
  const render={
   keys(d){const t=duration(d.totals.seconds),lastDay=d.last?d.last.slice(5).split('-').map(Number):null;
    root.querySelector('[data-label]').textContent=periodLabel(d.period,locale);
@@ -71,9 +80,10 @@ export async function mountStatistics(root,{api,env,selection,onSelection}){
    /* 2026-11-14: the caption went stale (kept the last cell after the pointer left the calendar); now it returns to the hint */
    el('calendar').querySelectorAll('[data-i]').forEach(c=>c.addEventListener('mouseenter',()=>{const r=rows[+c.dataset.i],t=duration(r.seconds);cap.textContent=`${slot(r.day,range==='month'||range==='week'?'week':range)} · ${num(r.characters)} ${w.unit} · ${t.h?t.h+w.hourU+' ':''}${t.m}${w.minU} · ${num(r.lookups)} ${w.times}`;}));
    el('calendar').querySelector('.stg-cal')?.addEventListener('mouseleave',()=>{cap.textContent=w.hover;});},
-  books(d,range){const games=[...d.games].sort((a,b)=>b.readingSeconds-a.readingSeconds||b.characters-a.characters),max=Math.max(1,...games.map(g=>g.readingSeconds||0)),shown=state.openBooks?games:games.slice(0,5);
+  books(d,range){stopCovers();const games=works(d).sort((a,b)=>b.readingSeconds-a.readingSeconds||b.characters-a.characters),max=Math.max(1,...games.map(g=>g.readingSeconds||0)),shown=state.openBooks?games:games.slice(0,5);
    el('books').innerHTML=head('books',w.books[range])+(games.length?`<div class="stg-books">${shown.map((g,i)=>{const game=env.gameById?.(g.id),t=duration(g.readingSeconds);
-    return `<div class="stg-book"><span class="no">${i+1}</span>${game?env.cover(game,'stg-cv'):'<span class="stg-cv"></span>'}<span class="t"><b title="${esc(g.title)}">${esc(g.title)}</b><small>${num(g.characters)} ${w.unit}</small><span class="share" style="width:${(g.readingSeconds||0)/max*100}%"></span></span><span class="n">${t.h?t.h+'<small>'+w.hourU+'</small>':''}${t.m}<small>${w.min}</small></span></div>`;}).join('')}${games.length>5?`<button type="button" class="stg-more">${state.openBooks?esc(w.fold):esc(w.more3(games.length-5))}</button>`:''}</div>`:empty());
+    return `<div class="stg-book"><span class="no">${i+1}</span>${game?env.cover(game,'stg-cv'):`<span class="stg-cv"${g.book?` data-book-cover="${esc(g.id)}"`:''}></span>`}<span class="t"><b title="${esc(g.title)}">${esc(g.title)}</b><small>${num(g.characters)} ${w.unit}</small><span class="share" style="width:${(g.readingSeconds||0)/max*100}%"></span></span><span class="n">${t.h?t.h+'<small>'+w.hourU+'</small>':''}${t.m}<small>${w.min}</small></span></div>`;}).join('')}${games.length>5?`<button type="button" class="stg-more">${state.openBooks?esc(w.fold):esc(w.more3(games.length-5))}</button>`:''}</div>`:empty());
+   stopCovers=mountBookCovers(el('books'),getCover);
    el('books').querySelector('.stg-more')?.addEventListener('click',()=>{state.openBooks=!state.openBooks;draw('books');});},
   trend(d,range){const rows=d.buckets,W=1000,H=230,pad={l:8,r:8,t:38,b:12},n=rows.length,vals=rows.map(r=>r.characters||0),top=Math.max(1,...vals),mx=top*1.15;
    const x=i=>n<2?W/2:pad.l+i*(W-pad.l-pad.r)/(n-1),y=v=>H-pad.b-(v/mx)*(H-pad.t-pad.b);
@@ -100,7 +110,7 @@ export async function mountStatistics(root,{api,env,selection,onSelection}){
    el('feel').innerHTML=head('feel',w.feel)+`<div class="stg-feel">${items.map(([n,u,l,sv])=>`<div><p><b class="num">${n}<small>${u}</small></b><span>${l}</span></p>${sv}</div>`).join('')}</div>`;},
   top(d){const list=d.topLookups||[];
    el('top').innerHTML=head('top',w.top,esc(w.distinct(num(d.totals.lookups),num(d.distinctLookups||0))))+(list.length?`<div class="stg-top">${list.slice(0,8).map((r,i)=>`<div class="lk"><em>${i+1}</em><b>${esc(r.surface)}<small>${esc(r.title||'')}</small></b><span class="num">${num(r.count)} ${w.times}</span></div>`).join('')}</div>`:empty());},
-  analysis(d,range){const c=d.totals.characters,t=duration(d.totals.seconds),games=[...d.games].sort((a,b)=>b.characters-a.characters),rows=d.buckets,days=rows.filter(r=>r.seconds||r.characters).length;
+  analysis(d,range){const c=d.totals.characters,t=duration(d.totals.seconds),games=works(d).sort((a,b)=>b.characters-a.characters),rows=d.buckets,days=rows.filter(r=>r.seconds||r.characters).length;
    let streak=0,run=0;for(const r of rows){run=r.characters||r.seconds?run+1:0;streak=Math.max(streak,run);}
    const pname=range==='month'?new Intl.DateTimeFormat(LANG[locale],{month:'long'}).format(new Date(state.date+'T12:00:00')):w.periodName[range];
    const lastDay=d.last?d.last.slice(5).split('-').map(Number):null,maxBucket=Math.max(0,...rows.map(r=>r.characters||0));

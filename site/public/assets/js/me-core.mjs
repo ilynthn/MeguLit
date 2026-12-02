@@ -5,7 +5,8 @@
    - syncKinds: pull the changed kinds into a local store (IndexedDB in the browser, a Map in the tests)
    Nothing here renders text from the records into HTML; the page only ever uses textContent. */
 
-export const KINDS = ['words', 'sentences', 'reading', 'settings', 'progress', 'study'];
+const NOVEL_READING = 'novel-reading';
+export const KINDS = ['words', 'sentences', 'reading', 'settings', 'progress', 'study', NOVEL_READING];
 
 /* ---- dictionary look-up ------------------------------------------------------------------------------------------- */
 const GODAN = {
@@ -87,14 +88,24 @@ export async function lookupAt(text, i, loadShard) {
 export const dayKey = date => `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
 export const MASTERY = ['new', 'learning', 'learning', 'known', 'known'];
 const num = v => (Number.isFinite(v) && v > 0 ? v : 0);
-/* all = {words:[data], sentences:[data], reading:[data], progress:[data], study:[data]}: only live records */
+/* Totals use live records from both reading streams. A current book record supersedes a preview copy. */
 export function buildStats(all, now = new Date(), days = 30) {
-  const reading = all.reading || [], perDay = new Map(), perGame = new Map();
+  const books = all[NOVEL_READING] || [];
+  const keyOfBookDay = r => JSON.stringify([r.device,r.day,r.bookId]);
+  const currentBooks = new Set(books.map(keyOfBookDay));
+  const reading = [...(all.reading || []).filter(r => !r.bookId || !currentBooks.has(keyOfBookDay(r))), ...books];
+  const perDay = new Map(), perGame = new Map();
   let seconds = 0, characters = 0, lines = 0;
   for (const r of reading) {
     const s = num(r.seconds); seconds += s; characters += num(r.characters); lines += num(r.sentences);
     if (typeof r.day === 'string') perDay.set(r.day, (perDay.get(r.day) || 0) + s);
-    const g = String(r.game || ''); if (g) perGame.set(g, (perGame.get(g) || 0) + s);
+    const title = String(r.book || r.game || '');
+    if (title) {
+      const key = r.bookId || 'game:' + title;
+      const work = perGame.get(key) || { game: title, seconds: 0 };
+      work.seconds += s;
+      perGame.set(key, work);
+    }
   }
   const series = [];
   for (let i = days - 1; i >= 0; i--) { const d = new Date(now.getFullYear(), now.getMonth(), now.getDate() - i); const k = dayKey(d); series.push({ day: k, minutes: Math.round((perDay.get(k) || 0) / 60) }); }
@@ -109,7 +120,7 @@ export function buildStats(all, now = new Date(), days = 30) {
   return {
     seconds, characters, lines, streak, series, mastery, study,
     words: (all.words || []).length, sentences: (all.sentences || []).length,
-    games: [...perGame].map(([game, secs]) => ({ game, seconds: secs })).sort((a, b) => b.seconds - a.seconds),
+    games: [...perGame.values()].sort((a, b) => b.seconds - a.seconds),
     routes: routes(all.progress || [])
   };
 }

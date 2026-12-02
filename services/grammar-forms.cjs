@@ -83,11 +83,19 @@ async function formLines(db,{root=null,scriptPairs=null,tokenize=null,point={},r
      before the rest */
   const words=t=>String(t).replace(/[\s「」『』（）()、。…‥―ー！？!?♪〜～“”]/g,'').length;
   const rank=c=>(c.translation?0:4)+(grammar.isExplicit(c.text)?2:0)+(words(c.text)<10?1:0),order=shuffle(pool).sort((a,b)=>rank(a)-rank(b));let tried=0;
-  for(const c of order){if(found.length>=max||tried>=perRow)break;if(Date.now()>deadline){pending=true;break;}await breathe();tried++;
+  // Give both libraries a turn before the per-row scan budget is exhausted.
+  const books=order.filter(c=>c.bookId),games=order.filter(c=>!c.bookId);
+  function* candidates(){
+   for(let i=0;i<Math.max(books.length,games.length);i++){
+    if(games[i])yield games[i];
+    if(books[i])yield books[i];
+   }
+  }
+  for(const c of candidates()){if(found.length>=max||tried>=perRow)break;if(Date.now()>deadline){pending=true;break;}await breathe();tried++;
    let tokens;try{tokens=await tokenize(c.text);}catch{continue;}
    const m=matchRow(pt,c.text,tokens,row);if(!m)continue;
-   const t=titles.get(c.gameId)||gameTitle(c.title);
-   found.push({text:c.text,start:m.start,end:m.end,ruby:c.ruby||[],translation:c.translation||'',translationSource:c.translationSource||'',origin:c.origin,gameId:c.gameId,title:c.title,label:t.label||c.title||''});}
+   const label=c.bookId?c.title:(titles.get(c.gameId)||gameTitle(c.title)).label;
+   found.push({text:c.text,start:m.start,end:m.end,ruby:c.ruby||[],translation:c.translation||'',translationSource:c.translationSource||'',origin:c.origin,gameId:c.gameId,bookId:c.bookId,title:c.title,label:label||c.title||''});}
   out.push(found);}
  return {rows:out,counting:true,pending};
 }

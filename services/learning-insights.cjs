@@ -154,15 +154,26 @@ CREATE TABLE IF NOT EXISTS word_info(key TEXT PRIMARY KEY,entry_id INTEGER,spell
 /* Tokenizes the recorded lines not counted yet, newest first, until the deadline. Returns how many remain. */
 async function refresh(db,tokenize,{limit=1500,deadline=Date.now()+8000}={}){
   ensure(db);
-  const todo=db.prepare('SELECT e.id,e.game_id,e.text,e.read_at FROM reading_events e LEFT JOIN line_words l ON l.event_id=e.id WHERE l.event_id IS NULL ORDER BY e.id DESC LIMIT ?').all(limit);
+  const todo=db.prepare(`SELECT * FROM (${uncounted}) ORDER BY read_at DESC,id DESC LIMIT ?`).all(limit);
   const put=db.prepare('INSERT OR REPLACE INTO line_words(event_id,game_id,read_at,words) VALUES(?,?,?,?)');let done=0;
   for(const row of todo){if(Date.now()>deadline)break;let words=[];
     const text=plainLine(row.text);if(readableLine(text)){try{words=lineWords(await tokenize(text));}catch{break;}}
     put.run(row.id,row.game_id,row.read_at,JSON.stringify(words));done++;}
   return pending(db);
 }
-const pending=db=>db.prepare('SELECT COUNT(*) n FROM reading_events e LEFT JOIN line_words l ON l.event_id=e.id WHERE l.event_id IS NULL').get().n;
-function lineRows(db){ensure(db);return db.prepare('SELECT l.event_id,l.game_id,l.read_at,l.words FROM line_words l JOIN reading_events e ON e.id=l.event_id').all().map(r=>{let words=[];try{words=JSON.parse(r.words);}catch{}return {eventId:r.event_id,gameId:r.game_id,readAt:r.read_at,words};});}
+const bookPassages=require('./learning-books.cjs').passages;
+const uncounted=`SELECT e.id,e.game_id,e.text,e.read_at FROM reading_events e WHERE NOT EXISTS (SELECT 1 FROM line_words l WHERE l.event_id=e.id)
+ UNION ALL SELECT b.id,b.book_id,b.text,b.read_at FROM (${bookPassages}) b WHERE NOT EXISTS (SELECT 1 FROM line_words l WHERE l.event_id=b.id)`;
+const pending=db=>db.prepare(`SELECT
+ (SELECT COUNT(*) FROM reading_events e WHERE NOT EXISTS (SELECT 1 FROM line_words l WHERE l.event_id=e.id)) +
+ (SELECT COUNT(*) FROM (${bookPassages}) b WHERE NOT EXISTS (SELECT 1 FROM line_words l WHERE l.event_id=b.id)) n`).get().n;
+function lineRows(db){
+ ensure(db);
+ return db.prepare(`SELECT l.event_id,l.game_id,l.read_at,l.words FROM line_words l JOIN reading_events e ON e.id=l.event_id
+  UNION ALL SELECT l.event_id,b.book_id,l.read_at,l.words FROM (${bookPassages}) b JOIN line_words l ON l.event_id=b.id`).all()
+  .map(r=>{let words=[];try{words=JSON.parse(r.words);}catch{}return {eventId:r.event_id,gameId:r.game_id,readAt:r.read_at,words};});
+}
+const sourceTitles=db=>new Map(db.prepare('SELECT id,title FROM games UNION ALL SELECT id,title FROM novels').all().map(row=>[row.id,row.title]));
 /* A dictionary entry is this word only when it lists the spelling (or, for a kana word, the reading): the lookup's
    nearest entry for an unknown compound (砂撒き → 砂) must not lend it its reading. */
 function entryMatches(entry,base,key){if(!entry)return false;const forms=[base,key].filter(Boolean);return forms.some(f=>entry.spellings?.includes(f))||forms.some(f=>!/[㐀-鿿]/.test(f)&&(entry.readings||[]).some(r=>hira(r)===hira(f)));}
@@ -179,14 +190,20 @@ function vocabularyRows(db){return db.prepare('SELECT spelling,reading FROM voca
 /* The whole learning-from-reading report. */
 function report(db,{now=new Date(),gameId=null,limit=40,jlpt=loadJlpt()}={}){
   const rows=lineRows(db),saved=savedForms(vocabularyRows(db)),since=weekStart(now);
-  const titles=new Map(db.prepare('SELECT id,title FROM games').all().map(g=>[g.id,g.title]));
-  const lines=new Map();for(const r of rows)lines.set(r.gameId,(lines.get(r.gameId)||0)+1);
-  const games=[...lines.entries()].filter(([id])=>id&&titles.has(id)).sort((a,b)=>b[1]-a[1]).map(([id,n])=>({id,title:titles.get(id),lines:n,...gameLevels(jlpt,rows,id)}));
+  const titles=sourceTitles(db);
+  const byWork=new Map();
+  for(const row of rows){
+    if(!titles.has(row.gameId))continue;
+    if(!byWork.has(row.gameId))byWork.set(row.gameId,[]);
+    byWork.get(row.gameId).push(row);
+  }
+  const games=[...byWork].map(([id,work])=>({id,title:titles.get(id),lines:work.length,...gameLevels(jlpt,work,id)}))
+    .sort((a,b)=>b.lines-a.lines);
   const tag=list=>list.map(w=>{const j=jlptWordOf(jlpt,w.key,w.base);return {...w,jlpt:j?j.level:'',games:w.games.slice(0,3).map(g=>({...g,title:titles.get(g.id)||''}))};});
   return {
     lines:rows.length,pending:pending(db),
     frequent:tag(countWords(rows,{saved,gameId}).slice(0,limit)),
-    weekly:tag(countWords(rows,{saved,since}).slice(0,limit)),
+    weekly:tag(countWords(rows,{saved,since,gameId}).slice(0,limit)),
     weekStart:since,
     jlpt:jlptCoverage(jlpt,gameId?rows.filter(r=>r.gameId===gameId):rows,saved),
     games
@@ -198,7 +215,7 @@ function report(db,{now=new Date(),gameId=null,limit=40,jlpt=loadJlpt()}={}){
 const KNOWN=3;
 function jlptWords(db,{level,gameId=null,jlpt=loadJlpt()}={}){
   if(!LEVELS.includes(level))throw Error('INVALID_JLPT_LEVEL');
-  ensure(db);const rows=lineRows(db),titles=new Map(db.prepare('SELECT id,title FROM games').all().map(g=>[g.id,g.title]));
+  ensure(db);const rows=lineRows(db),titles=sourceTitles(db);
   const met=new Map();
   for(const row of rows){if(gameId&&row.gameId!==gameId)continue;const inLine=new Set();
     for(const [key,base] of row.words||[]){const w=jlptWordOf(jlpt,key,base);if(!w||w.level!==level||inLine.has(w))continue;inLine.add(w);
@@ -221,11 +238,26 @@ async function jlptDescribe(db,items,lookup,{deadline=Date.now()+3000}={}){
 /* The line a word was read in, newest first (the given game first), with the translation recorded for it. */
 function exampleLine(db,key,gameId=null){
   /* the given game first, then a line of sentence length (a long capture of several lines makes a poor card), newest */
-  const fits=r=>{const e=db.prepare('SELECT length(text) n FROM reading_events WHERE id=?').get(r.eventId);return e&&e.n<=120;};
+  const gameLine=db.prepare('SELECT text,original,game_id,read_at FROM reading_events WHERE id=?');
+  const bookLine=db.prepare(`SELECT d.text,d.translation,d.read_at,s.novel_id book_id,s.title FROM novel_reading_dialogue d
+    JOIN novel_reading_sessions s ON s.id=d.session_id WHERE d.id=?`);
+  const read=id=>id<0?bookLine.get(-id):gameLine.get(id);
+  const lengths=new Map();
+  const fits=r=>{
+    if(!lengths.has(r.eventId))lengths.set(r.eventId,read(r.eventId)?.text.length??Infinity);
+    return lengths.get(r.eventId)<=120;
+  };
   const candidates=lineRows(db).filter(r=>r.words.some(w=>w[0]===key)).sort((a,b)=>(b.gameId===gameId)-(a.gameId===gameId)||fits(b)-fits(a)||b.readAt-a.readAt);
   for(const r of candidates){
     const hit=r.words.find(w=>w[0]===key);
-    const e=db.prepare('SELECT text,original,game_id,read_at FROM reading_events WHERE id=?').get(r.eventId);if(!e)continue;let o={};try{o=JSON.parse(e.original||'{}');}catch{}
+    const e=read(r.eventId);if(!e)continue;
+    if(e.book_id){
+      const text=plainLine(e.text),chars=[...text];
+      const left=Math.max(0,hit[2]-70),right=Math.min(chars.length,hit[3]+100);
+      return {text:chars.slice(left,right).join(''),bookId:e.book_id,bookTitle:e.title,readAt:e.read_at,
+        start:hit[2]-left,end:hit[3]-left,translation:left===0&&right===chars.length?e.translation:''};
+    }
+    let o={};try{o=JSON.parse(e.original||'{}');}catch{}
     const text=plainLine(e.text);
     return {text,gameId:e.game_id,readAt:e.read_at,start:hit[2],end:hit[3],...pickTranslation({human:isHuman(o.translationSource)?{text:o.translation,source:o.translationSource}:null,machine:isHuman(o.translationSource)?'':o.translation})};
   }
@@ -238,8 +270,8 @@ function saveWord(db,entry,example,{status=null}={}){
   db.exec('BEGIN IMMEDIATE');
   try{
     db.prepare('INSERT OR IGNORE INTO vocabulary(id,spelling,reading,definitions,status,created_at,original) VALUES(?,?,?,?,0,?,?)').run(entry.id,spelling,reading,JSON.stringify(entry.definitions||[]),Math.floor(Date.now()/1000),JSON.stringify({entry,from:'reading'}));
-    if(example?.text&&!require('./saved-sentences.cjs').findExample(db,entry.id,example.text,example.gameId))
-      db.prepare('INSERT INTO examples(word_id,game_id,text,translation,highlight_start,highlight_end,created_at,original) VALUES(?,?,?,?,?,?,?,?)').run(entry.id,example.gameId||null,example.text,example.translation||'',example.start||0,example.end||0,Math.floor(Date.now()/1000),JSON.stringify({translationSource:example.translationSource||'',from:'reading',readAt:example.readAt||null}));
+    if(example?.text&&!require('./saved-sentences.cjs').findExample(db,entry.id,example.text,example.gameId,example.bookId))
+      db.prepare('INSERT INTO examples(word_id,game_id,text,translation,highlight_start,highlight_end,created_at,original) VALUES(?,?,?,?,?,?,?,?)').run(entry.id,example.bookId?null:example.gameId||null,example.text,example.translation||'',example.start||0,example.end||0,Math.floor(Date.now()/1000),JSON.stringify({translationSource:example.translationSource||'',from:'reading',readAt:example.readAt||null,...(example.bookId?{bookId:example.bookId,bookTitle:example.bookTitle}:{})}));
     if(Number.isInteger(status)&&status>=0&&status<=4)db.prepare('UPDATE vocabulary SET status=? WHERE id=?').run(status,entry.id);
     db.exec('COMMIT');
   }catch(error){db.exec('ROLLBACK');throw error;}

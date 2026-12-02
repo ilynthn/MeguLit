@@ -6,11 +6,14 @@
    request for many seconds: the game page stayed blank, the dialog did not open, and clicks piled up. That work now runs in
    a worker thread with its own database handle; the service only waits for the answer. */
 const {Worker,isMainThread,workerData,parentPort}=require('node:worker_threads');
-const TASKS=new Set(['status','importPatch','importOriginal','autoPatch','localPairs','findLocalPairs','clear']);
+const TASKS=new Set(['status','importPatch','importOriginal','autoPatch','localPairs','findLocalPairs','clear','scanRunning']);
 const updates=new Map();
 
-function call(root,task,args,cachedOnly){
- const ot=require('./original-text.cjs'),db=require('./store.cjs').openStore(root);
+// snapshot: a game launch's verified adapt component (services/adapt-components.cjs); its original-text reads with the signed reader.
+function call(root,task,args,cachedOnly,snapshot){
+ const ot=snapshot?require('./adapt-components.cjs').moduleScope(snapshot).requireAdapt('services/original-text.cjs'):require('./original-text.cjs');
+ if(task==='scanRunning')return Promise.resolve().then(()=>ot.scanRunning(root,...args));
+ const db=require('./store.cjs').openStore(root);
  const perform=()=>{
   if(task==='importPatch')return ot.importPatchSource(root,db,...args);
   if(task==='findLocalPairs')return find();
@@ -46,10 +49,10 @@ function run(root,task,args=[],options={}){
  update.then(done,done);
  return update;
 }
-function execute(root,task,args,{inline=false,cachedOnly=false}){
- if(inline||process.env.MEGULIT_TEXT_SOURCE_INLINE)return call(root,task,args,cachedOnly).then(plain);
+function execute(root,task,args,{inline=false,cachedOnly=false,snapshot=null}){
+ if(inline||process.env.MEGULIT_TEXT_SOURCE_INLINE)return call(root,task,args,cachedOnly,snapshot).then(plain);
  return new Promise((resolve,reject)=>{
-  let worker;try{worker=new Worker(__filename,{workerData:{root,task,args,cachedOnly}});}catch{call(root,task,args,cachedOnly).then(v=>resolve(plain(v)),reject);return;}
+  let worker;try{worker=new Worker(__filename,{workerData:{root,task,args,cachedOnly,snapshot}});}catch{call(root,task,args,cachedOnly,snapshot).then(v=>resolve(plain(v)),reject);return;}
   let settled=false;const finish=(fn,value)=>{if(!settled){settled=true;fn(value);}};
   worker.once('message',m=>m?.ok?finish(resolve,m.value):finish(reject,Error(m?.error||'SERVICE_FAILED')));
   worker.once('error',error=>finish(reject,Error(codeOf(error))));
@@ -58,7 +61,7 @@ function execute(root,task,args,{inline=false,cachedOnly=false}){
 }
 
 if(!isMainThread&&workerData?.task&&TASKS.has(workerData.task)){
- call(workerData.root,workerData.task,workerData.args||[],workerData.cachedOnly).then(value=>parentPort.postMessage({ok:true,value:plain(value)}),error=>parentPort.postMessage({ok:false,error:codeOf(error)}));
+ call(workerData.root,workerData.task,workerData.args||[],workerData.cachedOnly,workerData.snapshot).then(value=>parentPort.postMessage({ok:true,value:plain(value)}),error=>parentPort.postMessage({ok:false,error:codeOf(error)}));
 }
 // Detail pages and settings can look for nearby files without fetching tools or starting the game.
 function findLocalPairs(root,id,{force=false}={}){
