@@ -60,8 +60,10 @@ test('文库历史合并会话与台词，重试去重，保留旧记录和续�
   assert(html.includes('data-history-book="' + id + '"'));
   assert.equal((html.match(/data-history-id=/g) || []).length, 1, 'only game dialogue asks the history translator for missing text');
 
-  const uploaded = [...kinds.reading.collect(db, root, { deviceId: () => 'test-device-01' }).values()];
-  assert.equal(uploaded.length, 1, 'legacy paragraph counts are local only');
+  const context={deviceId: () => 'test-device-01'};
+  const uploaded = [...kinds.reading.collect(db, root, context).values()];
+  assert.equal(uploaded.length, 1);
+  assert.equal(kinds['novel-reading'].collect(db,root,context).size,0,'legacy paragraph counts are local only');
   assert(Buffer.byteLength(JSON.stringify(uploaded[0])) <= RECORD_CAP.reading);
   assert(!JSON.stringify(uploaded).includes('已加载译文'));
   db.prepare('DELETE FROM novels WHERE id=?').run(id);
@@ -159,19 +161,21 @@ test('长篇连续阅读的每日同步体积按天增长，扫描页和关闭�
   await call('novel_event',{id:pdf,seconds:16,history:{measured:true,sessionId:'8'.repeat(32),sequence:1,
     startedAt:split,endedAt:split+16,passages:[],progress:{page:50}}});
   const ctx={deviceId:()=>'fictional-pc'};
-  const summaries=[...kinds.reading.collect(db,root,ctx).values()];
+  const reading=kinds['novel-reading'];
+  const summaries=[...reading.collect(db,root,ctx).values()];
   assert.equal(summaries.length,3);
+  assert.equal(kinds.reading.collect(db,root,ctx).size,0);
   const books=summaries.filter(s=>s.bookId===id);
   for(const [field,total] of Object.entries({seconds:1440,characters:7200,sentences:1440,sessions:1}))
     assert.equal(books.reduce((n,r)=>n+r[field],0),total);
-  assert(summaries.every(r=>Buffer.byteLength(JSON.stringify(r))<RECORD_CAP.reading));
+  assert(summaries.every(r=>Buffer.byteLength(JSON.stringify(r))<RECORD_CAP['novel-reading']));
   const scan=summaries.find(r=>r.bookId===pdf);
   assert.deepEqual([scan.seconds,scan.characters,scan.sentences],[16,0,0]);
   fs.mkdirSync(path.join(root,'data','config'),{recursive:true});
   fs.writeFileSync(path.join(root,'data','config','native-preferences.json'),'{"history_enabled":false}');
   await call('novel_event',{id,seconds:12,history:{measured:true,sessionId:'9'.repeat(32),sequence:1,
     startedAt:start,endedAt:split,passages:[{key:'0:0',text:'本を読む。'}]}});
-  assert.deepEqual([...kinds.reading.collect(db,root,ctx).values()],summaries);
+  assert.deepEqual([...reading.collect(db,root,ctx).values()],summaries);
 });
 
 test('关闭历史后保留书籍计时，但台词和新会话不会进入历史', async t => {

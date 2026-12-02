@@ -15,11 +15,12 @@ function findExample(db,wordId,text,gameId,bookId){
 }
 function migrate(db){
  const marker=db.prepare("SELECT 1 FROM meta WHERE key='novel-sentence-sources-v1'");
- if(marker.get())return;
+ const needsSource=()=>!db.prepare('PRAGMA table_info(saved_sentences)').all().some(c=>c.name==='source');
+ if(marker.get()&&!needsSource())return;
  db.exec('BEGIN IMMEDIATE');
  try{
+  if(needsSource())db.exec("ALTER TABLE saved_sentences ADD COLUMN source TEXT NOT NULL DEFAULT 'manual'");
   if(marker.get()){db.exec('COMMIT');return;}
-  if(!db.prepare('PRAGMA table_info(saved_sentences)').all().some(c=>c.name==='source'))db.exec("ALTER TABLE saved_sentences ADD COLUMN source TEXT NOT NULL DEFAULT 'manual'");
   const rows=db.prepare(`SELECT x.id,x.text,x.translation,x.created_at,x.anki_note_id,n.id bookId,n.title bookTitle
    FROM novel_excerpts x JOIN novels n ON n.id=x.novel_id WHERE json_valid(x.anki_note_id)
    AND json_extract(x.anki_note_id,'$.sentenceId') IS NOT NULL ORDER BY x.id`).all();
