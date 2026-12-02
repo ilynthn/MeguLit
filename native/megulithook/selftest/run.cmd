@@ -10,6 +10,10 @@ cmd /c "call "%MEGULIT_VS%" -arch=x86 -host_arch=x64 -no_logo >nul && cl /nologo
 cmd /c "call "%MEGULIT_VS%" -arch=x64 -host_arch=x64 -no_logo >nul && cl /nologo /O2 /EHsc /std:c++17 /utf-8 gdihide.cpp /Fe:"%TEMP%\megulit-gdihide64\host.exe" /Fo"%TEMP%\megulit-gdihide64\\" /link gdi32.lib user32.lib >nul" || exit /b 1
 cmd /c "call "%MEGULIT_VS%" -arch=x86 -host_arch=x64 -no_logo >nul && cl /nologo /O2 /EHsc /std:c++17 /utf-8 embedwait.cpp /Fe:"%TEMP%\megulit-gdihide32\embedwait.exe" /Fo"%TEMP%\megulit-gdihide32\\" >nul" || exit /b 1
 cmd /c "call "%MEGULIT_VS%" -arch=x64 -host_arch=x64 -no_logo >nul && cl /nologo /O2 /EHsc /std:c++17 /utf-8 embedwait.cpp /Fe:"%TEMP%\megulit-gdihide64\embedwait.exe" /Fo"%TEMP%\megulit-gdihide64\\" >nul" || exit /b 1
+for %%A in (x86 x64) do (
+ cmd /c "call "%MEGULIT_VS%" -arch=%%A -host_arch=x64 -no_logo >nul && cl /nologo /EHsc /std:c++17 /utf-8 higurashi-tmp.cpp /Fe:"%TEMP%\megulit-higurashi-%%A.exe" /Fo:"%TEMP%\megulit-higurashi-%%A.obj" >nul" || exit /b 1
+ "%TEMP%\megulit-higurashi-%%A.exe" || exit /b 1
+)
 rem A6 embed wait replay (MeguLitEmbedWait.h): must pass, and the old waiting (--old) must fail, so the test can see a regression
 set "MEGULIT_TEST_OUT=%TEMP%\megulit-pal-text-bounds"
 call "%~dp0pal-text-bounds.cmd" || exit /b 1

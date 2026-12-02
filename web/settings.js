@@ -93,7 +93,7 @@ export async function renderSettings({main,api,invoke,text,locale,esc,toast,head
  /* E378 账号 page (web/account-ui.js) */
  if(section==='account'){const body=document.createElement('div');content.append(body);renderAccount({target:body,api,locale,esc,toast}).catch(()=>toast(text.serviceFailed));
   return;}
- if(section==='novel-sources'){const body=document.createElement('div');content.append(body);await mountNovelSourceSettings(body,{api,locale,esc,toast});return;}
+ if(section==='novel-sources'){const body=document.createElement('div');content.append(body);await mountNovelSourceSettings(body,{api,invoke,locale,esc,toast});return;}
  const group=data.groups.find(g=>g.id===section),fields=visibleFields(section,data.fields),values=data.values[section];
  const scoped=['text','embedding','position'].includes(section);
  const pages=fieldPages(section,fields);let activePage=selectedPages.get(section)||pages[0].id;if(!pages.some(p=>p.id===activePage))activePage=pages[0].id;

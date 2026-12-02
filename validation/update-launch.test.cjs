@@ -7,6 +7,7 @@
 const test=require('node:test'),assert=require('node:assert/strict');
 const fs=require('fs'),os=require('os'),path=require('path'),crypto=require('crypto'),{EventEmitter}=require('node:events');
 const u=require('../services/update.cjs');
+const {decode}=require('./helpers/update-launch-command.cjs');
 
 async function readyPackage(){
  const root=fs.mkdtempSync(path.join(os.tmpdir(),'upd-launch-'));u.reset();
@@ -22,7 +23,7 @@ async function readyPackage(){
 function launcher({scriptAt=null,exitAt=null,code=0}={}){
  const calls=[];
  const run=(cmd,args,opt)=>{const c=new EventEmitter();c.killed=false;c.kill=()=>{c.killed=true;return true;};calls.push({cmd,args,opt,child:c});
-  const mark=/-Mark "([^"]+)"/.exec(opt.env.MEGULIT_UPDATE_COMMAND)?.[1];
+  const {mark}=decode(opt.env.MEGULIT_UPDATE_COMMAND);
   if(scriptAt!==null)setTimeout(()=>{if(!c.killed&&mark)fs.writeFileSync(mark,'4242');},scriptAt);
   if(exitAt!==null)setTimeout(()=>{if(!c.killed)c.emit('exit',code);},exitAt);
   return c;};
@@ -80,6 +81,35 @@ test('unchanged: a quick launch succeeds and a launch Windows refuses (WMI code 
  assert.equal((await ok).ok,true);
  const call=quick.calls[0];
  assert.match(call.args.join(' '),/Win32_Process -MethodName Create/,'still started by Windows through WMI');
- assert.match(call.opt.env.MEGULIT_UPDATE_COMMAND,/^conhost\.exe --headless powershell\.exe .*-File "[^"]+apply-update\.ps1" -Root "[^"]+" -Zip "[^"]+MeguLit-v9\.9\.9-win-x64\.zip"/);
+ const launched=decode(call.opt.env.MEGULIT_UPDATE_COMMAND);
+ assert.match(call.opt.env.MEGULIT_UPDATE_COMMAND,/conhost\.exe" --headless "[^\r\n]*powershell\.exe"/i);
+ assert.equal(launched.data.root,root);
+ assert.equal(launched.data.zip,'MeguLit-v9.9.9-win-x64.zip');
  u.reset();fs.rmSync(root,{recursive:true,force:true});
+});
+
+test('an administrator relaunch without a task updates with fixed inline PowerShell',async t=>{
+ const root=await readyPackage(),cache=path.join(root,'cache','update');
+ t.after(()=>{u.reset();fs.rmSync(root,{recursive:true,force:true});});
+ const calls=[];
+ const {relaunch}=require('../services/elevation.cjs');
+ const exe=path.join(root,'MeguLit.exe');
+ assert.equal((await relaunch(root,exe,async (cmd,args,options)=>{calls.push({cmd,args,options});return {code:0,stdout:''};})).started,true);
+ assert.equal(calls.length,1,'there is no scheduled task in the fixture');
+ assert.match(calls[0].args.at(-1),/-Verb RunAs/);
+ assert.equal(calls[0].options.env.MEGULIT_ELEVATION_EXE,exe);
+ assert.equal(fs.readdirSync(cache).some(name=>name.endsWith('.ps1')),false);
+ const stale=path.join(cache,'apply-update.ps1'),old='Write-Output "inert stale fixture"';
+ fs.writeFileSync(stale,old);
+ t.mock.timers.enable({apis:['setTimeout','setInterval']});
+ const l=launcher({scriptAt:0,exitAt:250});
+ const install=u.install(root,{run:l.run});await advance(t,500);
+ assert.equal((await install).phase,'installing');
+ const line=l.calls[0].opt.env.MEGULIT_UPDATE_COMMAND;
+ const launched=decode(line);
+ assert.doesNotMatch(line,/-File\b|apply-update\.ps1/i);
+ assert.ok(line.length<32767);
+ assert.match(launched.source,/GetFolderPath\('ProgramFiles'\)/,'the administrator stage has a protected parent');
+ assert.equal(launched.data.root,root);
+ assert.equal(fs.readFileSync(stale,'utf8'),old);
 });

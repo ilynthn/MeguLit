@@ -12,7 +12,10 @@ const kit=require('./kit.cjs');
    In the text, [base/reading] is ruby (a reading of only "・" is emphasis dots) and \n \@ \pc ... are layout codes. */
 const fs=require('node:fs'),path=require('node:path'),zlib=require('node:zlib');
 const {Blowfish}=require('./blowfish.cjs');
-const sjis=kit.SJIS,gbk=new TextDecoder('gbk');
+const sjis=kit.SJIS;
+const os=require('node:os');
+const rustReader=require('./rust-reader.cjs');
+const appRoot=path.resolve(__dirname,'../..');
 const memo=new Map();
 const {stat}=require('./file-key.cjs');
 
@@ -59,40 +62,77 @@ function kif(file,nameKey=null){const key=file+'|'+stat(file)+'|'+nameKey;if(mem
  memo.set(key,list);return list;}
 
 function catScene(buf){if(buf.toString('latin1',0,8)!=='CatScene')return null;return zlib.inflateSync(buf.subarray(16));}
-// Messages (0x20) and their speaker names in order: [{text: Buffer, name: Buffer|null}]
-function messages(z){const out=[];let name=null,voice=null;for(let i=16+z.readUInt32LE(12);i+1<z.length;){const t=z[i],c=z[i+1],e=z.indexOf(0,i+2);if(e<0)break;
-  // E450 "pcm KUO_kar04_001" before a message is its voice
-  if(t===1&&c===0x30){const m=/^pcm\s+([\w.-]+)/.exec(z.toString('latin1',i+2,e));if(m)voice=m[1];}
-  if(t===1&&c===0x21)name=z.subarray(i+2,e);else if(t===1&&c===0x20){out.push({text:z.subarray(i+2,e),name,voice});name=null;voice=null;}i=e+1;}
- return out;}
-const RUBY=/\[([^\[\]\/]+)\/([^\[\]]+)\]/g;
-function clean(s){return s.replace(RUBY,'$1').replace(/\\n/g,'\n').replace(/\\[a-zA-Z@]+/g,'').replace(/\\/g,'').trim();}
-// The speaker name of a message (0x21), decoded like the text; '' when blank.
-function speaker(s){return kit.cleanSpeaker(clean(s));}
-function ruby(s){const pairs=[];for(const m of s.matchAll(RUBY))if(!/^・+$/.test(m[2]))pairs.push([m[1],m[2]]);return pairs.length?pairs:null;}
-
 const sceneFile=dir=>{const f=path.join(dir,'scene.int');return fs.existsSync(f)?f:'';};
 const patchFile=dir=>{let names;try{names=fs.readdirSync(dir);}catch{return '';}const f=names.find(n=>/^(cn|chs|sc|zh)scene\.int$/i.test(n));return f?path.join(dir,f):'';};
 
 const catsystem2={
  id:'catsystem2',hint:'scene.int（汉化：cnscene.int）',
- scenes(dir){const jp=sceneFile(dir);if(!jp)return [];const cnFile=patchFile(dir);
-  let cn=[];try{cn=cnFile?kif(cnFile):[];}catch{}
-  return kif(jp).map((e,k)=>({name:'scene'+String(e.index).padStart(4,'0')+'.cst',read:()=>{
-   const z=catScene(e.read());if(!z)return Buffer.from('{"ja":[],"zh":[]}');
-   const mj=messages(z),ja=mj.map(m=>sjis.decode(m.text)),voices=mj.map(m=>m.voice||null),who=mj.map(m=>m.name?speaker(sjis.decode(m.name)):'');let zh=[];
-   const c=cn[k];if(c)try{const zc=catScene(c.read()),all=zc?messages(zc):[];if(all.length===2*ja.length&&all.slice(0,ja.length).every((m,j)=>sjis.decode(m.text)===ja[j]))zh=all.slice(ja.length).map((m,j)=>m.text.some(x=>x>=0x80)&&m.text.equals(mj[j].text)?'':gbk.decode(m.text));}catch{}
-   return Buffer.from(JSON.stringify({ja,zh,...(voices.some(Boolean)?{voices}:{}),...(who.some(Boolean)?{who}:{})}));}}));},
+ scenes(dir,root=appRoot){
+  if (!sceneFile(dir)) return [];
+  const key=JSON.stringify([dir,...catsystem2.semanticSources(dir,root).map(file=>[file,stat(file)])]);
+  if (!memo.has(key)) {
+   const scripts=readScenes(dir,root,true);
+   memo.set(key,scripts.map(s=>({name:s.name,read:()=>Buffer.from(JSON.stringify(originalRows(s.lines)))})));
+  }
+  return memo.get(key);
+ },
  archives:()=>[],
  sources:dir=>[sceneFile(dir),patchFile(dir)].filter(Boolean),
- parse(buf){const doc=JSON.parse(buf.toString('utf8'));const lines=[],zh=[],rb=[];
-  doc.ja.forEach((t,k)=>{lines.push(clean(t));zh.push(doc.zh[k]?clean(doc.zh[k]):'');rb.push(ruby(t));});
-  const who=Array.isArray(doc.who)&&doc.who.length===lines.length&&doc.who.some(Boolean)?{who:doc.who.map(w=>String(w||''))}:{};
-  return Array.isArray(doc.voices)?{lines,anchors:[],zh,ruby:rb,voices:doc.voices,...who}:{lines,anchors:[],zh,ruby:rb,...who};},
+ parse(buf,root=appRoot){
+  const doc=JSON.parse(buf.toString('utf8'));
+  if (Array.isArray(doc.lines)) return doc;
+  const [script]=rustReader.readScripts(root,(work,output)=>{
+   const input=path.join(work,'text.json');
+   fs.writeFileSync(input,buf);
+   return ['parse','catsystem2-text',input,output];
+  },os.tmpdir());
+  const rows=originalRows(script.lines);
+  if (Array.isArray(doc.voices)) rows.voices=doc.voices;
+  if (doc.who?.length===rows.lines.length && doc.who.some(Boolean)) rows.who=doc.who;
+  return rows;
+ },
  test:()=>false,
  patchLines(base){let any=false;const list=base.map(scene=>{const zh=scene.zh||[];if(!zh.some(Boolean))return scene;any=true;return {...scene,patched:true,lines:scene.lines.map((t,k)=>zh[k]||t)};});return any?list:null;},
- _internal:{gameKey,peResource,decipherName,kif,catScene,messages,clean,twister},
+ _internal:{gameKey,peResource,decipherName,kif,catScene,twister,clean:s=>catsystem2.parse(Buffer.from(JSON.stringify({ja:[s]}))).lines[0]},
 };
 module.exports=catsystem2;
+function originalRows(lines) {
+ const result={lines:lines.map(l=>l.text.trim()),anchors:[],
+  zh:lines.map(l=>(l.langs?.['zh-Hans']||'').trim()),ruby:lines.map(l=>l.ruby?.length?l.ruby:null)};
+ if (lines.some(l=>l.voice)) result.voices=lines.map(l=>l.voice||null);
+ if (lines.some(l=>l.speaker)) result.who=lines.map(l=>kit.cleanSpeaker(l.speaker));
+ return result;
+}
+catsystem2.semanticSources = (dir,root) => [rustReader.executable(root),...catsystem2.sources(dir)];
+catsystem2.semanticScenes = (dir,root) => readScenes(dir,root,false).map(rustReader.sceneRecords);
+function readScenes(dir,root,physical) {
+ const base=sceneFile(dir);
+ if (!base) return [];
+ const patch=patchFile(dir);
+ let translated=[];
+ if (patch) {try {translated=kif(patch);} catch {}}
+ return rustReader.readScripts(root,(work,output)=>{
+  const input=path.join(work,'records.bin'), fd=fs.openSync(input,'w');
+  function frame(data) {
+   const length=Buffer.alloc(4);
+   length.writeUInt32LE(data.length);
+   fs.writeFileSync(fd,length);
+   fs.writeFileSync(fd,data);
+  }
+  try {
+   for (const [i,entry] of kif(base).entries()) {
+    let ja=null;
+    try {ja=catScene(entry.read());} catch {}
+    if (!ja && !physical) continue;
+    let zh=null;
+    if (translated[i]) {try {zh=catScene(translated[i].read());} catch {}}
+    frame(Buffer.from('scene'+String(entry.index).padStart(4,'0')+'.cst'));
+    frame(ja||Buffer.alloc(0));
+    frame(zh||Buffer.alloc(0));
+   }
+  } finally {fs.closeSync(fd);}
+  return ['parse',physical?'catsystem2-original':'catsystem2',input,output];
+ },physical?os.tmpdir():undefined);
+}
 // E450 the voice clips of an encrypted KIF (pcm_*.int), named once the game's passphrase is known, for game-voice.cjs.
 catsystem2.audio=file=>{if(!/\.int$/i.test(file))return null;const key=gameKey(path.dirname(file));if(key===null)return null;try{return kif(file,key).filter(e=>/\.ogg$/i.test(e.name));}catch{return null;}};

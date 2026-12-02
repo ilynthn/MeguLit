@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 'use strict';
+const {openAppPage} = require('./helpers/edge-page-ready.cjs');
 /* Alt+T translation page, the per-game prompt box: it can be typed into and pasted into, it has no length limit anywhere on the way
    (box, style clean, service save, request to the model), and it shows how long the text is. */
 const test = require('node:test');
@@ -59,8 +60,7 @@ test('the prompt box can be clicked, typed into and pasted into, shows its lengt
   const until = async (js, ms = 60000) => { const end = Date.now() + ms; while (Date.now() < end) { if (await evaluate(js).catch(() => false)) return; await sleep(200); } throw new Error('timed out waiting for ' + js); };
   await send('Emulation.setFocusEmulationEnabled', { enabled: true }).catch(() => {});
   await send('Page.addScriptToEvaluateOnNewDocument', { source: STUB });
-  await send('Page.navigate', { url: `http://127.0.0.1:${web.address().port}/reader/index.html` });
-  for (let i = 0; i < 240 && !await evaluate('!!window.__MEGULIT_READER_READY__').catch(() => false); i++) await sleep(250);
+  await openAppPage(edge, 'reader', `http://127.0.0.1:${web.address().port}/reader/index.html`);
   await evaluate('window.__megulitChinese.galStatus({bound:true,interfaceMode:"translation"});window.__megulitChinese.workTranslationPrompt("work-1","")');
   await evaluate('window.__megulitChinese.toggleGalMenu()');
   await until("!!document.querySelector('.megulit-cn-dialog[open] [data-menu-key=translate]')");

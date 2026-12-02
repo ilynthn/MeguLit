@@ -62,7 +62,8 @@ class ScriptLineSync {
       const rows = scene.records || scene.lines;
       for (const row of rows) {
         if (row.kind !== 'comment' && row.branches?.length) this.conditionals.push({match:conditional(row),position:start+row.index});
-        for (const text of new Set([row.text,...(row.aliases || []),...Object.values(row.langs || {})].map(key).filter(Boolean))) {
+        const forms = [row.text, ...Object.values(row.langs || {}), ...(row.aliases || [])];
+        for (const text of new Set(forms.map(key).filter(Boolean))) {
           if (row.kind === 'comment') {
             this.comments.set(text,{row,position:start+row.index});
             continue;
@@ -75,21 +76,28 @@ class ScriptLineSync {
       start += rows.length;
     }
   }
-  find(text) {
+  find(text, preferBody = false) {
     const observed = key(text), exact = this.byText.get(observed);
-    if (exact) return exact.find(c => c.position >= this.position) || exact[0];
+    const next = candidates => candidates?.find(c => c.position >= this.position) || candidates?.[0];
+    const literal = next(preferBody ? exact?.filter(c => isBody(c.row)) : exact);
+    if (literal) return literal;
     let first = null;
     for (const candidate of this.conditionals) {
       const row = candidate.match(observed);
-      if (!row) continue;
+      if (!row || (preferBody && !isBody(row))) continue;
       const hit = {row,position:candidate.position};
       if (hit.position >= this.position) return hit;
       first ||= hit;
     }
-    return first || this.comments.get(observed) || null;
+    return first || next(exact) || this.comments.get(observed) || null;
   }
-  observe(text) {
-    const hit = this.find(text);
+  /* a text the script holds only as a speaker name (no line of any other kind has it) */
+  nameOnly(text) {
+    const rows = this.byText.get(key(text));
+    return !!rows && rows.every(c => c.row.kind === 'speaker-name');
+  }
+  observe(text, preferBody = false) {
+    const hit = this.find(text, preferBody);
     if (isBody(hit?.row)) this.position = hit.position;
     return hit?.row;
   }
@@ -102,7 +110,18 @@ class ScriptLineSync {
   choiceGroup(options) {
     const keys = options.map(key);
     const matches = this.groups.filter(g=>keys.some(Boolean) && keys.every(k=>g.options.some(o=>labels(o).some(text=>key(text)===k))));
-    return matches.find(g=>g.after===this.position) || (matches.length===1 ? matches[0] : null);
+    const group = matches.find(g=>g.after===this.position) || (matches.length===1 ? matches[0] : null);
+    if (!group?.options.some(o=>o.conditional)) return group;
+    const available = keys.slice();
+    const observe = option => {
+      const forms = labels(option).map(key);
+      const index = available.findIndex(seen=>forms.includes(seen));
+      if (index < 0) return false;
+      available.splice(index,1);
+      return true;
+    };
+    group.options.filter(o=>!o.conditional).forEach(observe);
+    return {...group,options:group.options.filter(o=>!o.conditional || observe(o))};
   }
 }
 module.exports = {ScriptLineSync,isBody,accepts};

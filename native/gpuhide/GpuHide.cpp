@@ -25,6 +25,7 @@
 //  - Diagnostics: a file MeguLitGpu.diag next to the DLL whose first line is a log path turns on a draw log.
 #include <windows.h>
 #include <d3d9.h>
+#include <smmintrin.h>
 #include <stdio.h>
 #include <share.h>
 #include <stdarg.h>
@@ -501,7 +502,39 @@ static HRESULT WINAPI HBufLock(void *buf, UINT off, UINT size, void **pp, DWORD 
  if (SUCCEEDED(hr) && pp && *pp && !(flags & D3DLOCK_READONLY)) { Guard g; for (auto &p : Pending) if (p.buf == buf) { p = PendingLock{ buf, off, size, *pp }; return hr; } if (Pending.size() < 64) Pending.push_back(PendingLock{ buf, off, size, *pp }); }
  return hr;
 }
-static bool SafeCopy(void *to, const void *from, size_t n) { __try { memcpy(to, from, n); return true; } __except (EXCEPTION_EXECUTE_HANDLER) { return false; } }
+// Large dynamic vertex/index mappings can be write-combined. Ordinary loads from
+// these pages stall the game's render thread at Unmap. Read each cache line in
+// one group of streaming loads, leaving the glyph learner's CPU shadow unchanged.
+static void CopyWriteCombined(unsigned char *dst, const unsigned char *src, size_t n) {
+ const size_t prefix = (64 - (reinterpret_cast<uintptr_t>(src) & 63)) & 63;
+ _mm_mfence();
+ memcpy(dst, src, prefix);
+ src += prefix; dst += prefix; n -= prefix;
+ while (n >= 64) {
+  auto line = reinterpret_cast<const __m128i *>(src);
+  const __m128i a = _mm_stream_load_si128(line), b = _mm_stream_load_si128(line + 1);
+  const __m128i c = _mm_stream_load_si128(line + 2), d = _mm_stream_load_si128(line + 3);
+  auto out = reinterpret_cast<__m128i *>(dst);
+  _mm_storeu_si128(out, a); _mm_storeu_si128(out + 1, b);
+  _mm_storeu_si128(out + 2, c); _mm_storeu_si128(out + 3, d);
+  src += 64; dst += 64; n -= 64;
+ }
+ memcpy(dst, src, n);
+ _mm_mfence();
+}
+static bool SafeCopy(void *to, const void *from, size_t n) {
+ static const bool streamingLoads = IsProcessorFeaturePresent(PF_SSE4_1_INSTRUCTIONS_AVAILABLE) != FALSE;
+ __try {
+  MEMORY_BASIC_INFORMATION region;
+  if (n >= 4096 && streamingLoads && VirtualQuery(from, &region, sizeof region) &&
+      (region.Protect & PAGE_WRITECOMBINE)) {
+   CopyWriteCombined(static_cast<unsigned char *>(to), static_cast<const unsigned char *>(from), n);
+  } else {
+   memcpy(to, from, n);
+  }
+  return true;
+ } __except (EXCEPTION_EXECUTE_HANDLER) { return false; }
+}
 static void Unlocked(void *buf, bool index) {
  /* the buffer's description is asked before Lock is taken (no D3D call under Lock, see ProbeTexture) */
  bool pending = false; { Guard g; for (auto &x : Pending) if (x.buf == buf) { pending = true; break; } } if (!pending) return;

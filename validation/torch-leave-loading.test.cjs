@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 'use strict';
+const {openAppPage} = require('./helpers/edge-page-ready.cjs');
 /* 2026-11-28 user: 现在点传火碑会卡住强制加载 不让切走.
    Hold the first build slice after the renderer exists. Verify 首页 opens with that slice still pending,
    then resume the slice and check that the unfinished hall releases its WebGL context. */
@@ -57,15 +58,12 @@ async function session(run){
   await cdp.send('Emulation.setDeviceMetricsOverride',{width:1440,height:900,deviceScaleFactor:1,mobile:false});
   await cdp.send('Emulation.setFocusEmulationEnabled',{enabled:true});
   await cdp.send('Page.addScriptToEvaluateOnNewDocument',{source:TRACK});
-  const {errorText}=await cdp.send('Page.navigate',{url:'http://127.0.0.1:'+web.address().port+'/'});
-  assert.ok(!errorText,'torch harness navigation failed: '+errorText);
+  await openAppPage(cdp, 'home', 'http://127.0.0.1:'+web.address().port+'/');
   const evaluate=expression=>cdp.evaluate(expression);
   async function wait(expression,ms=CI?180000:30000){
    const deadline=Date.now()+ms;
    for(;;){const value=await evaluate(expression);if(value)return value;if(Date.now()>deadline)throw Error('timed out: '+expression);await pause(40);}
   }
-  const startup=await wait('window.__MEGULIT_READY__?"ready":document.querySelector("#startup-retry")?"failed":null');
-  assert.equal(startup,'ready','torch harness app startup failed before opening the hall');
   await evaluate('document.querySelector("#reader-notice")?.remove();document.querySelectorAll("dialog[open]").forEach(d=>d.close());');
   const home=await evaluate('(()=>{const r=document.querySelector("[data-route=home]").getBoundingClientRect();return {x:r.left+r.width/2,y:r.top+r.height/2};})()');
   /* A real mouse click checks that the top bar remains usable while the hall is loading. */
