@@ -9,18 +9,19 @@
    focusSentence(text) from the words page puts that line in the hero. Motion: GSAP on transform / opacity, one context per mount,
    reverted when the page goes away; reduced motion or no GSAP = the same page without movement. */
 import {loadGsap} from './gsap-loader.js';
+import {mountBookCovers} from './history-view.js';
 import {inspectPhoto,closeInspect} from './photo-inspect.js';
 import {exAttr} from './example-ruby.js';
 import {labelVoices,playSentence,stopSentence} from './sentence-voice.js';
 const L={
  zh:{all:'全部',manual:'手动收藏',auto:'加卡时自动留下',autoTag:'加卡时留下',words:'从这句加过的词',lookup:'查词：',none:'这个筛选下还没有句子',howManual:'在游戏里点一个词，或在台词上拖选一段文字，查词卡底部的「☆ 收藏句子」会把这一整句和译文存到这里',remove:'取消收藏',confirm:'确认取消',play:'播放（有游戏原声时播原声）',playShort:'朗读',missing:'这句还没有收藏到句子页（这个词是在句子收藏功能之前加的）',game:'打开作品',
-  lede:'你最近收下的一句',ledeOther:'收下的台词',noTr:'没有保存译文',recent:'最近收录',recentSub:n=>`最近的 ${n} 句 · 拖动或用 ← → 浏览，点一张换到上面，双击照片放大`,current:'正在看',enlarge:'放大查看这张场景图',inspect:'滚轮缩放 · 拖动平移 · 双击复原 · Esc 关闭',close:'关闭',shelf:'作品书架',shelfSub:n=>`${n} 部作品 · 点开进入这部作品的收录句子`,lines:n=>`${n} 句`,latest:'最近',
+  lede:'你最近收下的一句',ledeOther:'收下的台词',noTr:'没有保存译文',recent:'最近收录',recentSub:n=>`最近的 ${n} 句 · 拖动或用 ← → 浏览，点一张换到上面，双击照片放大`,current:'正在看',enlarge:'放大查看这张场景图',inspect:'滚轮缩放 · 拖动平移 · 双击复原 · Esc 关闭',close:'关闭',shelf:'作品书架',shelfSub:n=>`${n} 部作品 · 点击封面打开作品`,lines:n=>`${n} 句`,latest:'最近',
   list:'全部句子',search:'搜索原文、译文或作品',prev:'上一组',next:'下一组',noQ:q=>`没有找到「${q}」`,today:'今天',yesterday:'昨天',unknownGame:'未关联作品'},
  ja:{all:'すべて',manual:'手動で保存',auto:'カード追加時に自動保存',autoTag:'カード追加時',words:'この文から追加した語',lookup:'辞書で調べる：',none:'この条件の文はまだありません',howManual:'ゲーム中に語をクリックするか台詞をドラッグで選ぶと、辞書カードの下に「☆ 文を保存」があります。押すと一文と訳文がここに保存されます',remove:'保存を解除',confirm:'解除を確定',play:'再生（ゲーム音声があれば原音）',playShort:'読み上げ',missing:'この文はまだ保存されていません（文の保存機能より前に追加した語です）',game:'作品を開く',
-  lede:'最近保存した一文',ledeOther:'保存した台詞',noTr:'訳文は保存されていません',recent:'最近の保存',recentSub:n=>`最新 ${n} 文 · ドラッグか ← → で移動、クリックで上に表示、写真はダブルクリックで拡大`,current:'表示中',enlarge:'この場面を拡大して見る',inspect:'ホイールで拡大 · ドラッグで移動 · ダブルクリックで戻す · Esc で閉じる',close:'閉じる',shelf:'作品の本棚',shelfSub:n=>`${n} 作品 · 開くとその作品の保存した例文へ`,lines:n=>`${n} 文`,latest:'最新',
+  lede:'最近保存した一文',ledeOther:'保存した台詞',noTr:'訳文は保存されていません',recent:'最近の保存',recentSub:n=>`最新 ${n} 文 · ドラッグか ← → で移動、クリックで上に表示、写真はダブルクリックで拡大`,current:'表示中',enlarge:'この場面を拡大して見る',inspect:'ホイールで拡大 · ドラッグで移動 · ダブルクリックで戻す · Esc で閉じる',close:'閉じる',shelf:'作品の本棚',shelfSub:n=>`${n} 作品 · 表紙をクリックして作品を開く`,lines:n=>`${n} 文`,latest:'最新',
   list:'すべての文',search:'原文・訳文・作品で検索',prev:'前へ',next:'次へ',noQ:q=>`「${q}」は見つかりません`,today:'今日',yesterday:'昨日',unknownGame:'作品なし'},
  en:{all:'All',manual:'Saved by hand',auto:'Kept when adding cards',autoTag:'From a card',words:'Words added from this line',lookup:'Look up: ',none:'No sentences for this filter yet',howManual:'Click a word in the game or drag across a line: the lookup card has “☆ Save sentence” at the bottom, which keeps the whole line and its translation here',remove:'Remove',confirm:'Confirm remove',play:'Play (the game voice when there is one)',playShort:'Play',missing:'This line is not in Sentences yet (the word was added before sentence saving existed)',game:'Open the game',
-  lede:'The line you saved last',ledeOther:'A saved line',noTr:'No translation saved',recent:'Recently saved',recentSub:n=>`The ${n} newest · drag or use ← → to browse, click one to bring it up, double-click a photo to enlarge it`,current:'Showing',enlarge:'Enlarge this scene',inspect:'Wheel to zoom · drag to pan · double-click to reset · Esc to close',close:'Close',shelf:'Shelf',shelfSub:n=>`${n} games · open one to see its saved sentences`,lines:n=>n===1?'1 line':`${n} lines`,latest:'Latest',
+  lede:'The line you saved last',ledeOther:'A saved line',noTr:'No translation saved',recent:'Recently saved',recentSub:n=>`The ${n} newest · drag or use ← → to browse, click one to bring it up, double-click a photo to enlarge it`,current:'Showing',enlarge:'Enlarge this scene',inspect:'Wheel to zoom · drag to pan · double-click to reset · Esc to close',close:'Close',shelf:'Shelf',shelfSub:n=>`${n} works · select a cover to open the work`,lines:n=>n===1?'1 line':`${n} lines`,latest:'Latest',
   list:'All sentences',search:'Search lines, translations or games',prev:'Previous',next:'Next',noQ:q=>`Nothing matches “${q}”`,today:'Today',yesterday:'Yesterday',unknownGame:'No game'}
 };
 let filter='all',focus='',query='';
@@ -47,7 +48,7 @@ function sceneURL(api,gameId,file){const key=gameId+'|'+file;let p=SCENES.get(ke
 
 /* rows for the giant set: close to even length, cut after punctuation where it can, never before a closing mark (same rule as detail-collect) */
 const KINSOKU=/^[、。，．！？!?…‥ー)）」』】〕〉》っゃゅょぁぃぅぇぉッャュョァィゥェォ～〜・]/;
-function rowsOf(text){const chars=[...text],n=chars.length;if(n<=9||n>150)return [chars.join('')];
+function rowsOf(text){const chars=[...text],n=chars.length;if(n<=9)return [chars.join('')];
  const count=n<=20?2:Math.min(5,Math.max(3,Math.ceil(n/18))),target=n/count,INF=1e9;
  const cut=i=>{const p=chars[i-1],q=chars[i],hi=x=>/[ぁ-ゟ]/.test(x);let c=/[、。，！？!?…」』）)]/.test(p)?-6:hi(q)?3:hi(p)?.5:1.5;if(KINSOKU.test(q))c+=60;return c;};
  const dp=Array.from({length:count+1},()=>new Array(n+1).fill(INF)),from=Array.from({length:count+1},()=>new Array(n+1).fill(-1));dp[0][0]=0;
@@ -61,7 +62,7 @@ function rangesOf(text,words){const out=[];for(const w of words||[]){const sp=St
  const start=[...text.slice(0,at)].length;out.push({start,end:start+[...sp].length});}return out;}
 function marked(text,words,esc){const chars=[...String(text||'')],r=rangesOf(String(text||''),words);return chars.map((c,i)=>r.some(h=>i>=h.start&&i<h.end)?`<b>${esc(c)}</b>`:esc(c)).join('').replace(/<\/b><b>/g,'');}
 
-export async function mountSentences(target,{api,locale,esc,toast,errorMessage,empty,emptyLabel,readTime,datetime,icon,isCurrent,rerender,lookup,openGame,games=[],cover}){
+export async function mountSentences(target,{api,locale,esc,toast,errorMessage,empty,emptyLabel,readTime,datetime,icon,isCurrent,rerender,lookup,openGame,openBook,games=[],cover}){
  const s=L[locale]||L.zh;
  loadGsap().catch(()=>{});
  const all=await api('sentences');if(!isCurrent())return;
@@ -70,12 +71,27 @@ export async function mountSentences(target,{api,locale,esc,toast,errorMessage,e
  try{await Promise.race([loadGsap(),new Promise(r=>setTimeout(r,600))]);}catch{}
  if(!isCurrent())return;
  const gameOf=new Map((games||[]).map(g=>[String(g.id),g])),titleOf=item=>item.title||gameOf.get(String(item.game_id))?.title||'';
+ const sourceLink=x=>x.book_id?(x.book_available?`data-sentence-book="${esc(x.book_id)}"`:'')
+  : x.game_id?`data-sentence-game="${esc(String(x.game_id))}"`:'';
+ const bindSources=container=>{
+  container.querySelectorAll('[data-sentence-game]').forEach(b=>b.addEventListener('click',()=>openGame(b.dataset.sentenceGame)));
+  container.querySelectorAll('[data-sentence-book]').forEach(b=>b.addEventListener('click',()=>openBook?.(b.dataset.sentenceBook)));
+ };
+ const sourceName=x=>sourceLink(x)?`<button type="button" class="link-button" ${sourceLink(x)} title="${esc(s.game)}">${esc(titleOf(x))}</button>`:esc(titleOf(x));
+ const sourceLang=x=>{
+  if(!x.book_id||/^(?:ja|jpn)(?:[-_]|$)/i.test(x.languages||''))return 'ja';
+  return x.languages||'und';
+ };
+ const sourceRuby=x=>sourceLang(x)==='ja'?exAttr(x.text,null,esc):'';
  const byId=new Map(all.map(x=>[String(x.id),x]));
  let cur=(want&&all.find(x=>x.text===want))||all[0];
  if(want&&cur.text!==want)toast(s.missing);
  const recent=all.slice(0,STRIP_CAP);
- /* shelf: one entry per game, newest activity first */
- const shelfMap=new Map();for(const x of all){if(!x.game_id)continue;const k=String(x.game_id);let e=shelfMap.get(k);if(!e){e={id:k,title:titleOf(x),count:0,latest:0};shelfMap.set(k,e);}
+ /* shelf: one entry per work, newest activity first */
+ const shelfMap=new Map();for(const x of all){
+  const id=x.book_available?x.book_id:x.game_id;
+  if(!id)continue;
+  const k=(x.book_id?'book:':'game:')+id;let e=shelfMap.get(k);if(!e){e={id:String(id),book:!!x.book_id,title:titleOf(x),count:0,latest:0};shelfMap.set(k,e);}
   e.count++;e.latest=Math.max(e.latest,toMs(x.created_at));}
  const shelf=[...shelfMap.values()].sort((a,b)=>b.latest-a.latest);
 
@@ -93,9 +109,11 @@ export async function mountSentences(target,{api,locale,esc,toast,errorMessage,e
   return `<div class="sp-pair${x.id===cur.id?' is-cur':''}" data-sp-pair="${x.id}">`+
   (scene?`<button type="button" class="sp-pol" data-sp-pick="${x.id}" data-scene-game="${esc(String(x.game_id))}" data-scene-file="${esc(x.scene.file)}" style="${tilt(x.id,'p')}" title="${esc(s.enlarge)}">${polIn(x)}</button>`:'')+
   `<button type="button" class="sp-card" data-sp-pick="${x.id}" style="${tilt(x.id,'c')}"><span class="sp-card-k"><span${auto?' class="is-auto"':''}>${esc(auto?s.autoTag:s.manual)}</span><em>${esc(s.current)}</em></span>`+
-  `<span class="sp-card-ja" lang="ja"${exAttr(x.text,null,esc)}>${marked(x.text,x.words,esc)}</span>${x.translation?`<span class="sp-card-zh" lang="${locale==='en'?'en':'zh'}">${esc(x.translation)}</span>`:''}`+
+  `<span class="sp-card-ja" lang="${esc(sourceLang(x))}"${sourceRuby(x)}>${marked(x.text,x.words,esc)}</span>${x.translation?`<span class="sp-card-zh" lang="${locale==='en'?'en':'zh'}">${esc(x.translation)}</span>`:''}`+
   `<time class="sp-card-t">${esc(when(x.created_at,locale,s,true))}</time></button></div>`;};
- const book=g=>{const gm=gameOf.get(g.id)||{title:g.title};return `<button type="button" class="sp-book" data-sp-game="${esc(g.id)}"><span class="sp-cover">${cover({...gm,title:gm.title||g.title})}</span>`+
+ const book=g=>{const gm=gameOf.get(g.id)||{title:g.title};
+  const art=g.book?`<span class="cover hero-placeholder" data-book-cover="${esc(g.id)}">${icon('book')}</span>`:cover({...gm,title:gm.title||g.title});
+  return `<button type="button" class="sp-book" ${g.book?'data-sp-book':'data-sp-game'}="${esc(g.id)}"><span class="sp-cover">${art}</span>`+
   `<span class="sp-book-t">${esc(g.title||gm.title||'')}</span><span class="sp-book-m"><b>${esc(s.lines(g.count))}</b><span>${esc(s.latest)} ${esc(when(g.latest,locale,s,false))}</span></span></button>`;};
 
  target.innerHTML=`<section class="sp" aria-label="${esc(s.list)}">
@@ -115,21 +133,42 @@ export async function mountSentences(target,{api,locale,esc,toast,errorMessage,e
   filterEl=root.querySelector('.sp-filter'),input=root.querySelector('.sp-q input');
 
  /* ---------- hero ---------- */
- function heroHTML(x){const rows=rowsOf(String(x.text||'')),ind=INDENT[Math.min(rows.length,5)-1],r=rangesOf(String(x.text||''),x.words);let at=0;
-  const big=rows.map((row,i)=>{const chars=[...row],html=chars.map((c,k)=>`<span class="u${r.some(h=>at+k>=h.start&&at+k<h.end)?' em':''}">${esc(c)}</span>`).join('');at+=chars.length;
-   return `<span class="sp-row" style="--ind:${ind[i]??0}%"><span class="sp-mask">${html}</span></span>`;}).join('');
+ const longLine = sentence => [...String(sentence.text || '')].length > 90;
+ function heroHTML(x){
+  const text = String(x.text || ''), long = longLine(x);
+  const rows = long ? [] : rowsOf(text), indent = INDENT[Math.min(rows.length, 5) - 1], ranges = long ? [] : rangesOf(text, x.words);
+  let at = 0;
+  const big = long ? marked(text, x.words, esc) : rows.map((row, i) => {
+    const chars = [...row];
+    const html = chars.map((c, k) => `<span class="u${ranges.some(h => at + k >= h.start && at + k < h.end) ? ' em' : ''}">${esc(c)}</span>`).join('');
+    at += chars.length;
+    return `<span class="sp-row" style="--ind:${indent[i] ?? 0}%"><span class="sp-mask">${html}</span></span>`;
+  }).join('');
   const auto=(x.source||'manual')==='auto',title=titleOf(x);
-  return `<p class="sp-lede">${esc(x.id===all[0].id?s.lede:s.ledeOther)}${title?`<span>${x.game_id?`<button type="button" class="link-button" data-sentence-game="${esc(String(x.game_id))}" title="${esc(s.game)}">${esc(title)}</button>`:esc(title)}</span>`:''}</p>
-   <h2 class="sp-big" lang="ja" aria-live="polite"${exAttr(x.text,null,esc)}>${big}</h2>
+  return `<p class="sp-lede">${esc(x.id===all[0].id?s.lede:s.ledeOther)}${title?`<span>${sourceName(x)}</span>`:''}</p>
+   <h2 class="sp-big${long ? ' sp-big-long' : ''}" lang="${esc(sourceLang(x))}" aria-live="polite"${long ? ' tabindex="0"' : ''}${sourceRuby(x)}>${big}</h2>
    <div class="sp-meta"><p class="sp-zh${x.translation?'':' is-none'}">${esc(x.translation||s.noTr)}</p>
     <div class="sp-line"><p class="sp-who"><time>${esc(readTime(x.created_at,locale)||datetime(x.created_at))}</time>${auto?`<span class="sentence-source sp-src">${esc(s.autoTag)}</span>`:''}</p>
      <div class="sp-act"><button type="button" class="text-button" data-sentence-play="${x.id}" title="${esc(s.play)}">${playIc}${esc(s.playShort)}</button>
-      ${x.game_id?`<button type="button" class="text-button" data-sentence-game="${esc(String(x.game_id))}">${esc(s.game)}</button>`:''}
+      ${sourceLink(x)?`<button type="button" class="text-button" ${sourceLink(x)}>${esc(s.game)}</button>`:''}
       <button type="button" class="text-button sp-del" data-sentence-delete="${x.id}" aria-label="${esc(s.remove)}" title="${esc(s.remove)}">${icon('trash')}<span>${esc(s.remove)}</span></button></div></div>
     ${x.words?.length?`<div class="sentence-words sp-words"><span class="muted">${esc(s.words)}</span>${x.words.map(w=>`<button type="button" class="sentence-word" data-lookup="${esc(w.spelling)}" title="${esc(s.lookup+w.spelling)}">${esc(w.spelling)}${w.reading&&w.reading!==w.spelling?`<small>${esc(w.reading)}</small>`:''}</button>`).join('')}</div>`:''}</div>`;}
- function fit(){const big=heroIn.querySelector('.sp-big');if(!big)return;big.style.removeProperty('--sp-fit');const W=big.clientWidth;if(!W)return;let ratio=1;
-  big.querySelectorAll('.sp-mask').forEach(m=>{const ind=parseFloat(m.parentElement.style.getPropertyValue('--ind'))||0,room=W*(1-ind/100)-8;if(m.scrollWidth&&m.scrollWidth>room)ratio=Math.min(ratio,room/m.scrollWidth);});
-  if(ratio<1)big.style.setProperty('--sp-fit',ratio.toFixed(4));big.classList.toggle('is-wrap',ratio<.42);}
+ function fit(){
+  const big = heroIn.querySelector('.sp-big:not(.sp-big-long)');
+  if (!big?.clientWidth) return;
+  // Measure the same unwrapped layout each time, even after the narrow layout wraps.
+  big.classList.remove('is-wrap');
+  big.style.removeProperty('--sp-fit');
+  const width = big.clientWidth;
+  let ratio = 1;
+  for (const mask of big.querySelectorAll('.sp-mask')) {
+    const indent = parseFloat(mask.parentElement.style.getPropertyValue('--ind')) || 0;
+    const room = width * (1 - indent / 100) - 8;
+    if (mask.scrollWidth > room) ratio = Math.min(ratio, room / mask.scrollWidth);
+  }
+  if (ratio < 1) big.style.setProperty('--sp-fit', ratio.toFixed(4));
+  big.classList.toggle('is-wrap', ratio < .42);
+ }
  let sceneTicket=0;
  /* the CG is only ever this sentence's own scene frame; anything else (no scene, a failed read) leaves the hero type-only */
  function paintCg(x){const ticket=++sceneTicket,has=!!(x.scene?.file&&x.game_id);hero.classList.toggle('has-cg',has);heroPol.classList.remove('ok');cgImg.removeAttribute('src');
@@ -141,25 +180,48 @@ export async function mountSentences(target,{api,locale,esc,toast,errorMessage,e
  const inspect=el=>{if(el?.classList.contains('ok'))inspectPhoto(el,{hint:s.inspect,closeLabel:s.close});};
  heroPol.addEventListener('click',()=>inspect(heroPol));offs.push(()=>closeInspect(true));
  function fillHero(){const p=paintCg(cur);heroIn.innerHTML=heroHTML(cur);fit();bindHero();return p;}
- let swapTl=null;
+ let swapTl=null,revealTl=null;
  function setHero(x,{scroll=true}={}){if(!x||x.id===cur.id&&heroIn.childElementCount)return;cur=x;markCards();
   if(scroll&&hero.getBoundingClientRect().top<(main?.getBoundingClientRect().top||0))hero.scrollIntoView({block:'start',behavior:reduced()?'auto':'smooth'});
-  const gsap=motion();if(!gsap){fillHero();return;}
-  swapTl?.progress(1).kill();
-  add(()=>{const units=heroIn.querySelectorAll('.u');swapTl=gsap.timeline({defaults:{ease:'power3.in'}})
-   .to(units,{yPercent:-118,duration:.3,stagger:{amount:Math.min(.25,units.length*.01)}})
-   .to(heroIn.querySelectorAll('.sp-lede,.sp-meta'),{autoAlpha:0,duration:.2},0)
-   .to(cg,{autoAlpha:0,duration:.25},0)
-   .add(()=>{if(!alive)return;const shown=fillHero();const fresh=heroIn.querySelectorAll('.u');
-    add(()=>gsap.timeline({defaults:{ease:'power4.out'}}).from(fresh,{yPercent:118,duration:.7,stagger:{amount:Math.min(.5,fresh.length*.025)}})
-     .from(heroIn.querySelectorAll('.sp-lede,.sp-meta'),{autoAlpha:0,y:10,duration:.45},'<.15'));
-    shown.then(ok=>{if(alive&&ok)add(()=>gsap.fromTo(cg,{autoAlpha:0,y:-26,rotation:-7},{autoAlpha:1,y:0,rotation:0,duration:.75,ease:'back.out(1.4)'}));else gsap.set(cg,{autoAlpha:1});});});});}
+  const gsap=motion();
+  swapTl?.kill();
+  revealTl?.kill();
+  gsap0?.killTweensOf(cg);
+  if (!gsap) {
+    gsap0?.set(cg, { clearProps: 'opacity,visibility,transform' });
+    fillHero();
+    return;
+  }
+  add(()=>{
+   const outgoing=heroIn.querySelector('.sp-big-long');
+   const units=heroIn.querySelectorAll('.u');
+   swapTl=gsap.timeline({defaults:{ease:'power3.in'}})
+    .to(outgoing||units,outgoing
+      ?{autoAlpha:0,y:-12,duration:.22}
+      :{yPercent:-118,duration:.3,stagger:{amount:Math.min(.25,units.length*.01)}})
+    .to(heroIn.querySelectorAll('.sp-lede,.sp-meta'),{autoAlpha:0,duration:.2},0)
+    .to(cg,{autoAlpha:0,duration:.25},0)
+    .add(()=>{
+    if(!alive||cur!==x)return;
+    const shown=fillHero();
+    const incoming=heroIn.querySelector('.sp-big-long');
+    const fresh=heroIn.querySelectorAll('.u');
+    add(()=>{revealTl=gsap.timeline({defaults:{ease:'power4.out'}})
+     .from(incoming||fresh,incoming
+       ?{autoAlpha:0,y:14,duration:.4}
+       :{yPercent:118,duration:.7,stagger:{amount:Math.min(.5,fresh.length*.025)}})
+     .from(heroIn.querySelectorAll('.sp-lede,.sp-meta'),{autoAlpha:0,y:10,duration:.45},'<.15');});
+    shown.then(ok=>{
+      if(!alive || cur !== x) return;
+      if(ok && motion()) add(()=>gsap.fromTo(cg,{autoAlpha:0,y:-26,rotation:-7},{autoAlpha:1,y:0,rotation:0,duration:.75,ease:'back.out(1.4)'}));
+      else gsap.set(cg,{autoAlpha:1});
+    });});});}
  function bindHero(){heroIn.querySelectorAll('[data-sentence-play]').forEach(b=>b.addEventListener('click',()=>play(b)));
   /* 2026-11-15 原声 or 朗读 on each play button */labelVoices(api,[...heroIn.querySelectorAll('[data-sentence-play]')].map(b=>({button:b,id:Number(b.dataset.sentencePlay),text:byId.get(String(b.dataset.sentencePlay))?.text})));
   heroIn.querySelectorAll('[data-sentence-delete]').forEach(b=>b.addEventListener('click',()=>{if(!b.classList.contains('armed')){b.classList.add('armed');b.querySelector('span').textContent=s.confirm;
    setTimeout(()=>{if(b.isConnected){b.classList.remove('armed');b.querySelector('span').textContent=s.remove;}},3200);return;}remove(b);}));
   heroIn.querySelectorAll('[data-lookup]').forEach(b=>b.addEventListener('click',()=>lookup(b.dataset.lookup)));
-  heroIn.querySelectorAll('[data-sentence-game]').forEach(b=>b.addEventListener('click',()=>openGame(b.dataset.sentenceGame)));}
+  bindSources(heroIn);}
  /* 2026-11-14: while the voice is being fetched (the speech engine may need a cold start) the button shows it is working
     instead of turning grey like a dead control; a second click is ignored until it finishes */
  async function play(b){const id=b.dataset.sentencePlay,item=byId.get(String(id));if(!item||b.getAttribute('aria-busy')==='true')return;b.setAttribute('aria-busy','true');b.classList.add('is-busy');
@@ -198,7 +260,25 @@ export async function mountSentences(target,{api,locale,esc,toast,errorMessage,e
  track.addEventListener('dblclick',e=>{const p=e.target.closest('.sp-pol');if(p&&!moved)inspect(p);});
  function markCards(){track.querySelectorAll('.sp-pair').forEach(c=>c.classList.toggle('is-cur',c.dataset.spPair===String(cur.id)));
   listEl.querySelectorAll('[data-sentence-id]').forEach(r=>r.classList.toggle('is-cur',r.dataset.sentenceId===String(cur.id)));}
- const ro=typeof ResizeObserver==='function'?new ResizeObserver(()=>{measure();moveTo(x,{instant:true});fit();}):null;ro?.observe(viewport);ro?.observe(heroIn);offs.push(()=>ro?.disconnect(),()=>tween?.kill());
+ const ro = typeof ResizeObserver === 'function' ? new ResizeObserver(entries => {
+  for (const { target, contentRect } of entries) {
+    if (target === viewport && contentRect.width !== stripWidth) {
+      stripWidth = contentRect.width;
+      measure();
+      moveTo(x, { instant: true });
+    }
+    if (target === heroIn && contentRect.width !== heroWidth) {
+      heroWidth = contentRect.width;
+      fit();
+    }
+  }
+ }) : null;
+ let heroWidth, stripWidth;
+ ro?.observe(viewport);
+ ro?.observe(heroIn);
+ const ruby = new MutationObserver(() => fit());
+ ruby.observe(heroIn, { childList: true, subtree: true });
+ offs.push(() => ro?.disconnect(), () => ruby.disconnect(), () => tween?.kill());
  measure();progress();
  /* thumbnails: loaded when the strip comes near view */
  const thumbs=[...track.querySelectorAll('[data-scene-file]')];let thumbsDone=false;
@@ -207,29 +287,68 @@ export async function mountSentences(target,{api,locale,esc,toast,errorMessage,e
  if(io){io.observe(viewport);offs.push(()=>io.disconnect());}else loadThumbs();
 
  /* ---------- shelf: the cover flies into the detail page's cover ---------- */
- root.querySelectorAll('[data-sp-game]').forEach(b=>b.addEventListener('click',()=>flyTo(b)));
- function flyTo(b){const id=b.dataset.spGame,gsap=motion(),from=b.querySelector('.sp-cover');
-  if(!gsap||!from){openGame(id,{tab:'sentences'});return;}
-  try{const r=from.getBoundingClientRect(),ghost=from.cloneNode(true);ghost.className='sp-cover sp-ghost';
-   Object.assign(ghost.style,{position:'fixed',left:r.left+'px',top:r.top+'px',width:r.width+'px',height:r.height+'px',margin:0,zIndex:9999,pointerEvents:'none',transformOrigin:'0 0'});
-   document.body.append(ghost);from.style.visibility='hidden';
-   const g=window.gsap;g.to(root.querySelectorAll('.sp-hero,.sp-strip,.sp-all,.sp-shelf .sp-h,.sp-book:not([data-sp-game="'+CSS.escape(id)+'"])'),{autoAlpha:0,duration:.22,ease:'power1.in'});
-   g.to(b.querySelectorAll('.sp-book-t,.sp-book-m'),{autoAlpha:0,duration:.15});
-   g.to(ghost,{scale:1.04,duration:.22,ease:'power2.out'});
-   const cleanup=()=>{g.killTweensOf(ghost);ghost.remove();document.querySelectorAll('.sp-fly-target').forEach(n=>{n.classList.remove('sp-fly-target');n.style.removeProperty('opacity');});};
-   const t0=performance.now();
-   const land=()=>{const dest=document.querySelector('.game-detail-hero .detail-cover');
-    if(!dest){if(performance.now()-t0>2500){cleanup();return;}requestAnimationFrame(land);return;}
-    dest.classList.add('sp-fly-target');dest.style.opacity='0';
-    requestAnimationFrame(()=>requestAnimationFrame(()=>{const d=dest.getBoundingClientRect();if(!d.width){cleanup();return;}
-     g.to(ghost,{x:d.left-r.left,y:d.top-r.top,scale:d.width/r.width,duration:.62,ease:'expo.inOut',onComplete:()=>{dest.style.opacity='';
-      g.fromTo(dest,{autoAlpha:.6},{autoAlpha:1,duration:.2,clearProps:'opacity,visibility'});g.to(ghost,{autoAlpha:0,duration:.18,onComplete:cleanup});}});}));};
-   setTimeout(()=>{openGame(id,{tab:'sentences'});requestAnimationFrame(land);},230);
-  }catch{openGame(id,{tab:'sentences'});}}
+ let flying=false;
+ const bookShelf=root.querySelector('.sp-books');
+ if(bookShelf){
+  bookShelf.querySelectorAll('.sp-book').forEach(button=>button.addEventListener('click',()=>flyTo(button)));
+  offs.push(mountBookCovers(bookShelf,id=>api('novel_history_cover',{id}).then(r=>r?.cover||'').catch(()=>'')));
+ }
+ function flyTo(button){
+  if(flying||!isCurrent())return;
+  const bookId=button.dataset.spBook;
+  const open=()=>bookId?openBook(bookId):openGame(button.dataset.spGame,{tab:'sentences'});
+  const destSelector=bookId
+   ? `[data-nv-detail-id="${CSS.escape(bookId)}"] .nv-detail-cover > :first-child`
+   : '.game-detail-hero .detail-cover';
+  const g=motion(),from=button.querySelector('.sp-cover'),r=from?.getBoundingClientRect();
+  if(!g||!r?.width||!r.height){open();return;}
+  flying=true;
+  const ghost=from.cloneNode(true);
+  ghost.className='sp-cover sp-ghost';
+  ghost.setAttribute('aria-hidden','true');
+  Object.assign(ghost.style,{position:'fixed',left:r.left+'px',top:r.top+'px',width:r.width+'px',height:r.height+'px',margin:0,zIndex:9999,pointerEvents:'none',transformOrigin:'0 0'});
+  document.body.append(ghost);
+  from.style.visibility='hidden';
+  const fading=[...root.querySelectorAll('.sp-hero,.sp-strip,.sp-all,.sp-shelf .sp-h,.sp-book')].filter(node=>node!==button);
+  const labels=button.querySelectorAll('.sp-book-t,.sp-book-m');
+  g.to(fading,{autoAlpha:0,duration:.22,ease:'power1.in'});
+  g.to(labels,{autoAlpha:0,duration:.15});
+  g.to(ghost,{scale:1.04,duration:.22,ease:'power2.out'});
+  let dest;
+  function cleanup(){
+   g.killTweensOf(ghost);
+   ghost.remove();
+   dest?.classList.remove('sp-fly-target');
+   from.style.removeProperty('visibility');
+   if(root.isConnected)g.set([...fading,...labels],{clearProps:'opacity,visibility'});
+   flying=false;
+  }
+  function land(deadline){
+   dest=document.querySelector(destSelector);
+   const d=dest?.getBoundingClientRect();
+   if(!d?.width||!d.height){
+    if(performance.now()>=deadline){cleanup();return;}
+    requestAnimationFrame(()=>land(deadline));
+    return;
+   }
+   dest.classList.add('sp-fly-target');
+   g.set(dest,{opacity:0});
+   g.to(ghost,{x:d.left-r.left,y:d.top-r.top,scaleX:d.width/r.width,scaleY:d.height/r.height,duration:.62,ease:'expo.inOut',onComplete:()=>{
+    g.fromTo(dest,{autoAlpha:.6},{autoAlpha:1,duration:.2,clearProps:'opacity,visibility'});
+    g.to(ghost,{autoAlpha:0,duration:.18,onComplete:cleanup});
+   }});
+  }
+  setTimeout(()=>{
+   if(!root.isConnected||!isCurrent()){cleanup();return;}
+   open();
+   const deadline=performance.now()+2500;
+   requestAnimationFrame(()=>land(deadline));
+  },230);
+ }
 
  /* ---------- 全部句子: filter, search, rows ---------- */
  const count=k=>k==='all'?all.length:all.filter(x=>(x.source||'manual')===k).length;
- const row=item=>`<article class="record sentence-record sp-r${item.id===cur.id?' is-cur':''}" data-sentence-id="${item.id}"><div class="record-meta"><span>${item.game_id&&titleOf(item)?`<button type="button" class="link-button" data-sentence-game="${esc(item.game_id)}" title="${esc(s.game)}">${esc(titleOf(item))}</button>`:esc(titleOf(item))}${(item.source||'manual')==='auto'?` · <span class="sentence-source">${esc(s.autoTag)}</span>`:''}</span><span class="sentence-when">${esc(readTime(item.created_at,locale))||datetime(item.created_at)}</span><div class="word-actions sentence-actions"><button type="button" class="icon-button" data-sentence-play="${item.id}" aria-label="${esc(s.play)}" title="${esc(s.play)}">▶</button><button class="icon-button" data-sentence-delete="${item.id}" aria-label="${esc(s.remove)}" title="${esc(s.remove)}">${icon('trash')}</button></div></div><p class="sp-r-ja" lang="ja" data-sp-pick="${item.id}"${exAttr(item.text,null,esc)}>${esc(item.text)}</p>${item.translation?`<p class="muted">${esc(item.translation)}</p>`:''}${item.words?.length?`<div class="sentence-words"><span class="muted">${esc(s.words)}</span>${item.words.map(w=>`<button type="button" class="sentence-word" data-lookup="${esc(w.spelling)}" title="${esc(s.lookup+w.spelling)}">${esc(w.spelling)}${w.reading&&w.reading!==w.spelling?`<small>${esc(w.reading)}</small>`:''}</button>`).join('')}</div>`:''}</article>`;
+ const row=item=>`<article class="record sentence-record sp-r${item.id===cur.id?' is-cur':''}" data-sentence-id="${item.id}"><div class="record-meta"><span>${sourceName(item)}${(item.source||'manual')==='auto'?` · <span class="sentence-source">${esc(s.autoTag)}</span>`:''}</span><span class="sentence-when">${esc(readTime(item.created_at,locale))||datetime(item.created_at)}</span><div class="word-actions sentence-actions"><button type="button" class="icon-button" data-sentence-play="${item.id}" aria-label="${esc(s.play)}" title="${esc(s.play)}">▶</button><button class="icon-button" data-sentence-delete="${item.id}" aria-label="${esc(s.remove)}" title="${esc(s.remove)}">${icon('trash')}</button></div></div><p class="sp-r-ja" lang="${esc(sourceLang(item))}" data-sp-pick="${item.id}"${sourceRuby(item)}>${esc(item.text)}</p>${item.translation?`<p class="muted">${esc(item.translation)}</p>`:''}${item.words?.length?`<div class="sentence-words"><span class="muted">${esc(s.words)}</span>${item.words.map(w=>`<button type="button" class="sentence-word" data-lookup="${esc(w.spelling)}" title="${esc(s.lookup+w.spelling)}">${esc(w.spelling)}${w.reading&&w.reading!==w.spelling?`<small>${esc(w.reading)}</small>`:''}</button>`).join('')}</div>`:''}</article>`;
  function renderList(){filterEl.innerHTML=['all','manual','auto'].map(k=>`<button type="button" role="tab" class="tab${filter===k?' active':''}" aria-selected="${filter===k}" data-sentence-filter="${k}">${esc(s[k])} <small class="muted">${count(k)}</small></button>`).join('');
   const q=query.trim().toLowerCase(),items=(filter==='all'?all:all.filter(x=>(x.source||'manual')===filter)).filter(x=>!q||(String(x.text)+'\n'+String(x.translation||'')+'\n'+titleOf(x)).toLowerCase().includes(q));
   listEl.innerHTML=items.length?`<div class="record-list">${items.map(row).join('')}</div>`:`<div class="empty-state"><p>${esc(q?s.noQ(query.trim()):s.none)}</p>${filter==='manual'?/* #147 (user: 不知道怎么手动收藏) */`<p class="muted">${esc(s.howManual)}</p>`:''}</div>`;
@@ -237,7 +356,7 @@ export async function mountSentences(target,{api,locale,esc,toast,errorMessage,e
   listEl.querySelectorAll('[data-sentence-play]').forEach(b=>b.addEventListener('click',()=>play(b)));
   listEl.querySelectorAll('[data-sentence-delete]').forEach(b=>b.addEventListener('click',()=>remove(b)));
   listEl.querySelectorAll('[data-lookup]').forEach(b=>b.addEventListener('click',()=>lookup(b.dataset.lookup)));
-  listEl.querySelectorAll('[data-sentence-game]').forEach(b=>b.addEventListener('click',()=>openGame(b.dataset.sentenceGame)));
+  bindSources(listEl);
   listEl.querySelectorAll('.sp-r-ja[data-sp-pick]').forEach(p=>p.addEventListener('click',()=>setHero(byId.get(p.dataset.spPick))));}
  let qTimer=0;input.addEventListener('input',()=>{clearTimeout(qTimer);qTimer=setTimeout(()=>{if(!alive)return;query=input.value;renderList();},120);});offs.push(()=>clearTimeout(qTimer));
  renderList();
@@ -246,7 +365,7 @@ export async function mountSentences(target,{api,locale,esc,toast,errorMessage,e
  /* the serif face may land after the first measure: fit the rows again once fonts are in */
  const refit=()=>{if(alive)fit();};document.fonts?.ready?.then(refit);document.fonts?.addEventListener?.('loadingdone',refit);offs.push(()=>document.fonts?.removeEventListener?.('loadingdone',refit));
  const gsap=motion();
- if(gsap)add(()=>{gsap.timeline({defaults:{ease:'power4.out'}}).from(heroIn.querySelectorAll('.u'),{yPercent:118,duration:.8,stagger:{amount:.45}})
+ if(gsap && !longLine(cur))add(()=>{gsap.timeline({defaults:{ease:'power4.out'}}).from(heroIn.querySelectorAll('.u'),{yPercent:118,duration:.8,stagger:{amount:.45}})
   .from(heroIn.querySelectorAll('.sp-lede,.sp-meta'),{autoAlpha:0,y:12,duration:.5},'<.2')
   .from(track.querySelectorAll('.sp-pair'),{autoAlpha:0,x:60,y:24,rotation:4,duration:.7,stagger:.05},'<.1');});
  if(want){const node=listEl.querySelector(`[data-sentence-id="${cur.id}"]`);node?.classList.add('sentence-focus');requestAnimationFrame(()=>hero.scrollIntoView({block:'start'}));}

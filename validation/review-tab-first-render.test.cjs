@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 'use strict';
+const {openAppPage} = require('./helpers/edge-page-ready.cjs');
 /* 1.4.26 P0 (owner: 学习界面 anki 直接消失了): opening 学习 → 复习 left the tab blank under the sub-tab bar. The first Anki
    render runs before learning() puts the tab into the page, and #1250 made it require #review-content to be connected, so
    it returned before drawing anything. Loads the real index.html in headless Edge and opens 复习 with Anki connected,
@@ -55,7 +56,7 @@ async function openReview(cdp, url, mode) {
       };
     })();`,
   });
-  await cdp.send('Page.navigate', { url });
+  await openAppPage(cdp, 'home', url);
   const until = async (expr, label, ms = 30000) => {
     const end = Date.now() + ms;
     while (Date.now() < end) {
@@ -64,7 +65,7 @@ async function openReview(cdp, url, mode) {
     }
     throw new Error('timed out waiting for ' + label);
   };
-  await until("window.__MEGULIT_READY__ === true && !!document.querySelector('[data-route=\"learning\"]')", 'app boot');
+  await until("!!document.querySelector('[data-route=\"learning\"]')", 'learning route button');
   await cdp.evaluate("document.querySelector('[data-route=\"learning\"]').click()");
   await until("!!document.querySelector('#learning-content [data-review-source=\"anki\"]')", '复习 committed into the page');
   /* the Anki block is drawn before the tab is committed, so give a late draw time to land before reading what is there */

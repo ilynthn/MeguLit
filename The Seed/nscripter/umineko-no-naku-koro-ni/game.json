@@ -7,6 +7,7 @@
  "mode": "hide",
  "settings": {
   "source": {
+   "scriptSpeakerCommentPrefix": ";＜",
    "keepStream": [],
    "stripCodes": [],
    "embedGlyphPieces": [],

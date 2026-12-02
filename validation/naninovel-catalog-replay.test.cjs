@@ -23,6 +23,29 @@ test('证物的标题和说明各自请求界面定位，其他 TMP 调用不进
  assert.deepEqual(dialogue,[]);
 });
 
+test('图鉴直接用 TMP 行和滚动视口定位，缺少几何才请求 OCR',()=>{
+ const frames=[],locates=[];
+ const hooks={profile,windowState:{bound:true},stripHookAnnotations:t=>t,
+  showMenuGeometry:(slot,text,geometry)=>frames.push({slot,text,geometry}),
+  locateMenu:(...args)=>locates.push(args)};
+ const sw=800,sh=600;
+ const fields=[
+  ['376732','title',title,[[0,title.length,100,80,300,106]]],
+  ['3707b7','description',description,[[0,description.length,110,160,480,188]]],
+  ['378851','paragraphs','【規則一】開廷。\n【規則二】閉廷。',[[0,8,120,226,420,250],[9,17,120,290,420,314]]]
+ ];
+ const viewport=[100,210,500,330];
+ for(const [ctx,slot,text,rows] of fields){
+  const geometry={sw,sh,rows,viewport:slot==='paragraphs'?viewport:null};
+  receive(hooks,{code:tmp,ctx,text,geometry});
+ }
+ assert.equal(locates.length,0);
+ assert.deepEqual(frames.map(f=>[f.slot,f.text,f.geometry.rows]),fields.map(([,slot,text,rows])=>[slot,text,rows.map(([s,e,l,t,r,b])=>({text:text.slice(s,e),start:s,x:l,y:t,w:r-l,h:b-t}))]));
+ assert.deepEqual(frames[2].geometry.viewport,viewport);
+ receive(hooks,{code:tmp,ctx:'3707b7',text:description});
+ assert.deepEqual(locates,[['description',description]]);
+});
+
 const edge=[process.env.MEGULIT_EDGE,'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe',
  'C:/Program Files/Microsoft/Edge/Application/msedge.exe'].some(p=>p&&fs.existsSync(p));
 test('阅读层在图鉴原文旁显示两项注音和译文，关闭图鉴后两项都消失',{skip:!edge&&'requires headless Edge'},async t=>{

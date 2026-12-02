@@ -15,6 +15,11 @@ test('多个网页书源独立保存，并自动导入专用目录里完成的�
   const db = openStore(root);
   t.after(() => { db.close(); fs.rmSync(root, { recursive: true, force: true }); });
   const web = (operation, params = {}) => dispatch({ action: 'novel_website_sources', operation, ...params }, { root, db });
+  const downloads = (operation, params = {}) => dispatch({ action: 'novel_download_settings', operation, ...params }, { root, db });
+  assert.deepEqual(await downloads('get'), { directory: path.join(root, 'data', 'novel-downloads'), custom: false });
+  const destination = path.join(root, 'custom-books');
+  fs.mkdirSync(destination);
+  assert.deepEqual(await downloads('save', { directory: destination }), { directory: destination, custom: true });
   const first = (await web('save', { name: '国内站', url: 'https://books.example.org/jp', mode: 'direct' })).site;
   const second = (await web('save', { name: '海外站', url: 'https://archive.example.org/?lang=ja' })).site;
   assert.notEqual(first.id, second.id);
@@ -40,7 +45,12 @@ test('多个网页书源独立保存，并自动导入专用目录里完成的�
   assert(last?.bookId);
   assert.equal((await web('status', { id: second.id })).last, null);
   assert.equal(db.prepare('SELECT count(*) count FROM novels').get().count, 1);
-  assert.equal(fs.readdirSync(path.join(folder(first.id), '..', 'imported')).length, 1);
+  const saved = path.join(destination, 'Book.pdf');
+  assert.equal((await dispatch({action:'novel_detail', id:last.bookId}, {root,db})).book.localPath, saved);
+  assert.equal(fs.readFileSync(saved,'utf8'), pdf);
+  assert.deepEqual(fs.readdirSync(folder(first.id)), []);
+  await downloads('save', { directory: '' });
+  assert.deepEqual(await downloads('get'), { directory: path.join(root, 'data', 'novel-downloads'), custom: false });
   assert.deepEqual((await web('remove', { id: first.id })).sites, [second]);
   assert.equal(db.prepare('SELECT count(*) count FROM novels').get().count, 1);
 });

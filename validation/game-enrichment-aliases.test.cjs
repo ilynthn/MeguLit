@@ -13,26 +13,38 @@ test('a VNDB alias that equals the folder name is a match',()=>{
  assert.equal(pickVn([SENREN],'千恋万花')?.id,'v19073');
 });
 
-test('a folder game named by a VNDB alias gets its VNDB entry and cover',async()=>{
- const root=fs.mkdtempSync(path.join(os.tmpdir(),'megulit-alias-')),exe=path.join(root,'千恋万花','SenrenBanka.exe');
- fs.mkdirSync(path.dirname(exe),{recursive:true});fs.writeFileSync(exe,'MZ');
- const db=store.openStore(root);
- try{db.prepare('INSERT INTO games(id,title,executable,cover,source,original) VALUES(?,?,?,?,?,?)').run('game-1','千恋万花',exe,'','folder',JSON.stringify({library:{names:['千恋万花']}}));}finally{db.close();}
- // Like VNDB, answer only the fields that were asked for.
- const network=async(url,options={})=>{
-  url=String(url);const body=options.body?JSON.parse(options.body):{};
-  if(url==='https://api.vndb.org/kana/vn'&&body.filters?.[0]==='search'){const {aliases,...rest}=SENREN;return Response.json({results:[String(body.fields).split(',').includes('aliases')?SENREN:rest]});}
-  if(url==='https://api.vndb.org/kana/vn')return Response.json({results:[{description:'A test.',alttitle:SENREN.alttitle}]});
-  if(url==='https://api.vndb.org/kana/release')return Response.json({results:[]});
-  if(url===SENREN.image.url)return new Response(JPEG);
-  return new Response('',{status:404});
- };
- const realFetch=globalThis.fetch;globalThis.fetch=network;
- try{await new GameEnrichment(root,()=>{},network,async()=>'').run('game-1','zh',false);}finally{globalThis.fetch=realFetch;}
- const check=store.openStore(root);
- try{
-  const row=check.prepare('SELECT cover,original FROM games WHERE id=?').get('game-1');
+for(const [scenario,title,program,expectedLookup] of [
+ ['seeded game','千恋万花','SenrenBanka.exe',['id','=','v19073']],
+ ['unseeded folder alias','Fixture-only alias','game.exe',['search','=','Fixture-only alias']]
+]){
+ test(scenario+' gets its VNDB entry and cover',async t=>{
+  const root=fs.mkdtempSync(path.join(os.tmpdir(),'megulit-alias-')),exe=path.join(root,title,program);
+  fs.mkdirSync(path.dirname(exe),{recursive:true});fs.writeFileSync(exe,'MZ');
+  const db=store.openStore(root);
+  t.after(()=>{db.close();fs.rmSync(root,{recursive:true,force:true});});
+  db.prepare('INSERT INTO games(id,title,executable,cover,source,original) VALUES(?,?,?,?,?,?)')
+   .run('game-1',title,exe,'','folder',JSON.stringify({library:{names:[title]}}));
+  const lookups=[];
+  const network=async(url,options={})=>{
+   if(String(url)==='https://api.vndb.org/kana/vn'){
+    const {fields,filters}=JSON.parse(options.body);
+    const vn={...SENREN,description:'A test.',aliases:[...SENREN.aliases,'Fixture-only alias']};
+    // VNDB always returns id; all other response fields depend on the query.
+    const result={id:vn.id};
+    for(const field of fields.split(',')){
+     const name=field.split('.')[0];if(Object.hasOwn(vn,name))result[name]=vn[name];
+    }
+    if(fields.includes('image.url'))lookups.push(filters);
+    return Response.json({results:[result]});
+   }
+   if(String(url)===SENREN.image.url)return new Response(JPEG);
+   return Response.json({results:[],list:[]});
+  };
+  t.mock.method(globalThis,'fetch',network);
+  await new GameEnrichment(root,()=>{},network,async()=>'').run('game-1','zh',false);
+  const row=db.prepare('SELECT cover,original FROM games WHERE id=?').get('game-1');
+  assert.deepEqual(lookups,[expectedLookup]);
   assert.equal(JSON.parse(row.original).library.vndbId,'v19073');
   assert.deepEqual(fs.readFileSync(path.join(root,'data','assets','covers',row.cover)),JPEG);
- }finally{check.close();fs.rmSync(root,{recursive:true,force:true});}
-});
+ });
+}

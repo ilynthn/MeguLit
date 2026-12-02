@@ -26,4 +26,4 @@ class ReadingStatistics{
  flush(){if(!this.pending)return;const ms=this.pending.endedAt??=this.now(),db=openStore(this.root);try{this.credit(db,ms);this.pending=null;}finally{db.close();}}
  reset(){try{this.flush();}catch{}this.session=null;this.last=null;this.retry=null;}
 }
-module.exports={ReadingStatistics};
+module.exports={ReadingStatistics,READ_RATE};

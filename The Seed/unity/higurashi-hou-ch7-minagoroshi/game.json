@@ -1,0 +1,71 @@
+{
+ "schema": "megulit.game-diff",
+ "version": 1,
+ "key": "f50abbcd569ab8159674e15af897cd8f9c08e0d8fad55077bf2535f6e4bfdac4",
+ "layer": "game",
+ "source": "official",
+ "mode": "hide",
+ "settings": {
+  "source": {
+   "versionMatch": "exe"
+  },
+  "lang": {
+   "ja": {
+    "annotation": "ruby"
+   }
+  }
+ },
+ "exe": "",
+ "engine": "unity",
+ "app": "diff-maker/5",
+ "issuedAt": "",
+ "prints": {
+  "steam": "1034940",
+  "title": "eb1f74a0ea97b754f3a7c741f85cab93f22a177b1ebd468be1a1ab3f344ac1b8"
+ },
+ "seedFormat": 1,
+ "status": "skeleton",
+ "slug": "higurashi-hou-ch7-minagoroshi",
+ "builds": [
+  "88967161f3bc590ce9b59b9e4da3784471dc60b9198d5ba9921fff76ced88732"
+ ],
+ "match": {
+  "exe": [
+   "HigurashiEp07.exe"
+  ],
+  "titles": [
+   "Higurashi When They Cry Hou - Ch.7 Minagoroshi",
+   "ひぐらしのなく頃に奉 皆殺し編",
+   "寒蝉鸣泣之时 第七章 皆杀篇"
+  ]
+ },
+ "sourceLangs": [
+  "ja"
+ ],
+ "rev": 1,
+ "ext": {
+  "adapter": {
+   "tool": "megulit-adapter skeleton",
+   "confidence": "medium",
+   "why": [
+    "Higurashi script format",
+    "Unity Mono runtime"
+   ],
+   "layers": [
+    "locate",
+    "probe",
+    "identify",
+    "seed"
+   ],
+   "vndb": "v68",
+   "release": "Steam Windows 1034940"
+  },
+  "versionPrints": {
+   "88967161f3bc590ce9b59b9e4da3784471dc60b9198d5ba9921fff76ced88732": {
+    "head": "95ab87be74883a3c48b5f23017ed9bd82adc32432a0e58dee84558c46bc985c5",
+    "pe": "5.6.7.3267@5c73faba",
+    "data": "587f8ec5da78613f70bf081090d94e9e562ff632bc7e48a0cb1bac6f495d7919"
+   }
+  }
+ }
+}

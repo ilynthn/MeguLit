@@ -57,25 +57,4 @@ const engine={
  /* the pair is read by archives() (loose pair or data.pac of a patch folder), never as one loose file */
  parse,test:()=>false,
 };
-const bridge=require('./rust-reader.cjs');
-function looseFilesTable(dir){return kit.files(dir,{name:/^file\.dat$/i})[0];}
-function semanticSources(dir,root){
- return [bridge.executable(root),...engine.sources(dir),looseFilesTable(dir)].filter(Boolean);
-}
-function resources(dir){
- const loose=looseFilesTable(dir);
- if(loose)return decryptText(fs.readFileSync(loose));
- const pack=packs(dir)[0];
- const index=pack&&pacList(pack).find(e=>/^file\.dat$/i.test(e.name));
- return index?decryptText(pacRead(pack,index)):Buffer.alloc(0);
-}
-function semanticScenes(dir,root){
- const scripts=engine.scenes(dir).map(scene=>({name:scene.name,read(){
-  const pair=scene.read(),split=pair.indexOf(JOIN),code=pair.subarray(0,split);
-  const text=decryptText(pair.subarray(split+JOIN.length)),sizes=Buffer.alloc(8);
-  sizes.writeUInt32LE(code.length);sizes.writeUInt32LE(text.length,4);
-  return Buffer.concat([sizes,code,text,resources(dir)]);
- }}));
- return bridge.framed(root,'softpal',scripts);
-}
-module.exports={semanticSources,semanticScenes,engine,parse,pacList,pacRead,decryptText,textTable,scriptRefs,JOIN};
+module.exports={engine,parse,pacList,pacRead,decryptText,textTable,scriptRefs,JOIN};
