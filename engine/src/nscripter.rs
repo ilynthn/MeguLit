@@ -126,6 +126,28 @@ fn menu(mut s: &str) -> Option<Vec<ChoiceOption>> {
     }
 }
 
+fn has_pretext_callback(line: &str) -> bool {
+    if !line.as_bytes().first().is_some_and(|c| c.is_ascii_alphabetic() || matches!(c, b'*' | b':')) {
+        return false;
+    }
+    let is_callback = |command: &str| command.split_ascii_whitespace().next()
+        .is_some_and(|name| name.eq_ignore_ascii_case("pretextgosub"));
+    let mut start = 0;
+    let mut quoted = false;
+    for (offset, ch) in line.char_indices() {
+        match ch {
+            '"' => quoted = !quoted,
+            ':' | ';' if !quoted => {
+                if is_callback(&line[start..offset]) { return true; }
+                if ch == ';' { return false; }
+                start = offset + 1;
+            }
+            _ => {}
+        }
+    }
+    is_callback(&line[start..])
+}
+
 pub fn parse(input: impl Read) -> Result<Vec<Script>, Box<dyn std::error::Error>> {
     let program: Program = serde_json::from_reader(input)?;
     let mut scripts = Vec::new();
@@ -146,6 +168,8 @@ pub fn parse(input: impl Read) -> Result<Vec<Script>, Box<dyn std::error::Error>
                 }
                 continue;
             }
+            // A callback can rewrite text and tags, even when defined after another command.
+            if has_pretext_callback(s) { return Ok(Vec::new()); }
             if s.starts_with('*') {
                 st.finish();
                 if !st.script.lines.is_empty() || !st.script.choices.is_empty() { scripts.push(std::mem::take(&mut st.script)); }
@@ -162,7 +186,6 @@ pub fn parse(input: impl Read) -> Result<Vec<Script>, Box<dyn std::error::Error>
             let pos = format!("{}:{}",st.script.name,n+1);
             let (op,args) = s.split_once(char::is_whitespace).unwrap_or((s,""));
             match op.to_ascii_lowercase().as_str() {
-                "pretextgosub" => return Ok(Vec::new()), // The callback can rewrite the text and its tags.
                 "rubyon" | "rubyon2" => st.ruby = true,
                 "rubyoff" => st.ruby = false,
                 "select" | "selgosub" => {
@@ -191,4 +214,26 @@ pub fn parse(input: impl Read) -> Result<Vec<Script>, Box<dyn std::error::Error>
     st.finish();
     if !st.script.lines.is_empty() || !st.script.choices.is_empty() { scripts.push(st.script); }
     Ok(if has_define && has_start { scripts } else { Vec::new() })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::parse;
+
+    #[test]
+    fn pretext_callback_disables_semantics_anywhere_in_a_command_list() {
+        for (line, empty) in [
+            ("pretextgosub *callback", true),
+            ("globalon:pretextgosub *callback", true),
+            ("*callback:pretextgosub *other", true),
+            ("caption \"menu:pretextgosub *callback\"", false),
+            ("globalon ; note:pretextgosub *callback", false),
+        ] {
+            let input = serde_json::json!({
+                "files": [{"name": "0.txt", "source": format!("*define\n{line}\n*start\n日本語の文章です。@\n")}],
+                "speakerNote": ""
+            });
+            assert_eq!(parse(input.to_string().as_bytes()).unwrap().is_empty(), empty, "{line}");
+        }
+    }
 }
