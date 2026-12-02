@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // megulit.com page script: language and theme, the release data behind the download buttons, engine list, changelog.
 import { I18N } from './i18n.js';
-import { MIRROR, downloadSources, formatSize, formatDate, pickLang, renderMarkdown } from './core.mjs';
+import { MIRROR, downloadSources, formatSize, formatDate, installerDownload, mergeGithub, pickLang, renderMarkdown } from './core.mjs';
+import { onVisibleScroll, prepareDecorations, reducedMotion, watchViewport } from './motion.js';
 import { kana } from './spell.js';
 import { playIntro, introShown } from './intro.js';
 import { nowPlaying, bgmCredit } from './nowplaying.js';
@@ -13,6 +14,7 @@ import { notice } from './notice.js';
 import { tryIt } from './try.js';
 // the entrance starts before anything else on the page is set up
 playIntro();
+prepareDecorations();
 
 const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => [...el.querySelectorAll(s)];
@@ -123,17 +125,19 @@ async function getJson(url, ms) {
 
 function fillRelease() {
   const r = release;
-  const sources = downloadSources(r).filter(s => mirrorOk || s.id !== 'mirror');
-  if (!sources.length) return;
-  for (const a of $$('.js-download')) a.href = sources[0].url;
+  const setup = installerDownload(r);
+  const sources = downloadSources(setup).filter(s => mirrorOk || s.id !== 'mirror');
+  for (const a of $$('.js-download')) a.href = sources[0]?.url || r.page || 'https://github.com/ilynthn/MeguLit/releases/latest';
   for (const el of $$('.js-version')) el.textContent = 'v' + r.label;
   for (const el of $$('.js-title')) el.textContent = 'MeguLit v' + r.label;
-  for (const el of $$('.js-size')) el.textContent = formatSize(r.size, lang);
+  for (const el of $$('.js-size')) el.textContent = formatSize(setup?.size, lang) || '—';
   for (const el of $$('.js-date')) el.textContent = formatDate(r.published, lang);
-  for (const el of $$('.js-filename')) el.textContent = r.name;
-  for (const el of $$('.js-sha')) el.textContent = r.sha256;
+  for (const el of $$('.js-filename')) el.textContent = setup?.name || 'MeguLit-*-setup.exe';
+  for (const el of $$('.js-sha')) el.textContent = setup?.sha256 || '—';
+  const copy = $('.js-copy');
+  if (copy) copy.disabled = !setup?.sha256;
   const note = $('.js-source-note');
-  if (note && !mirrorOk) note.textContent = d('fallbackNote');
+  if (note && !mirrorOk) note.textContent = d(sources.length ? 'fallbackNote' : 'releasePageNote');
   const alt = $('.js-alt');
   if (alt) alt.replaceChildren(...sources.slice(1).map(s => {
     const li = document.createElement('li');
@@ -190,29 +194,15 @@ $('.js-copy')?.addEventListener('click', async e => {
 async function loadRelease() {
   try {
     release = await getJson(`${MIRROR}/latest.json`, 3000);
-    mirrorOk = Boolean(release?.key);
+    mirrorOk = Boolean(installerDownload(release)?.key);
   } catch { release = null; }
-  if (!release) {
+  if (!mirrorOk) {
     // mirror out of reach: the snapshot shipped with the site, brought up to date from GitHub's own API when it can be
     const snap = await getJson('/data/latest.json', 8000).catch(() => null);
     const gh = await getJson('https://api.github.com/repos/ilynthn/MeguLit/releases/latest', 5000).catch(() => null);
-    release = mergeGithub(snap, gh);
+    release = mergeGithub(snap || release, gh);
   }
   if (release) fillRelease();
-}
-// The fields the page needs, from a GitHub release; release notes stay the snapshot's unless the version matches.
-function mergeGithub(snap, gh) {
-  const asset = gh?.assets?.find(a => /^MeguLit-v[\d.]+[a-z]?-win-x64\.zip$/i.test(a.name));
-  if (!asset) return snap;
-  const label = (/v?(\d+\.\d+\.\d+[a-z]?)\s*$/i.exec(gh.name || '') || /v?(\d+\.\d+\.\d+[a-z]?)$/i.exec(gh.tag_name || '') || [])[1];
-  if (!label) return snap;
-  const same = snap && snap.label === label.toLowerCase();
-  return {
-    ...(same ? snap : { notes: snap?.notes && snap.label === label ? snap.notes : null }),
-    label: label.toLowerCase(), version: label.toLowerCase(), tag: gh.tag_name, title: gh.name, name: asset.name, size: asset.size,
-    sha256: String(asset.digest || '').replace(/^sha256:/, '') || (same ? snap.sha256 : ''),
-    published: gh.published_at, github: asset.browser_download_url, page: gh.html_url,
-  };
 }
 
 // ---- engines ---------------------------------------------------------------------------------------------------------------
@@ -324,13 +314,13 @@ function splitKinetic() {
 
 // Background video: the smallest file that looks sharp on this screen; none when motion is reduced or data is saved.
 const video = $('.hero-video');
-let heroSeen = true;
+let heroSeen = false;
 // The sound is the full theme song, a separate file fetched only when the visitor turns sound on; the video stays muted.
 // the music streams from SoundCloud's embedded player (sc.js); nothing is hosted here
 // SoundCloud everywhere except mainland China, where it does not load: there the songs come from NetEase Cloud Music
 const bgm = inChina() ? neAudio() : new ScAudio();
 // the bottom layer: a few far kana all the way down the page, and the song's lyric lines while it plays
-const deepLayer = $('.kana-deep') ? kana($('.kana-deep'), { still: reduce, deep: true, hero: $('.hero') }) : null;
+const deepLayer = $('.kana-deep') ? kana($('.kana-deep'), { audio: bgm, deep: true, hero: $('.hero') }) : null;
 // lyric lines go to the bottom layer and to the sky layer (built further down); each shows them where it is visible
 let skyLayer = null;
 let topLayer = null;
@@ -338,7 +328,7 @@ const mmss = s => `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(Math.
 const lyricLayers = { say: text => { const pick = Math.random() * 2 ** 32, hud = text ? `\u266a ${mmss(bgm.currentTime)}` : ''; deepLayer?.say(text, pick, hud); skyLayer?.say(text, pick, hud); }, clear: () => { deepLayer?.clear(); skyLayer?.clear(); } };
 const player = $('.sound-ctl') ? nowPlaying(bgm, $('.sound-ctl'), { reduce, background: deepLayer ? lyricLayers : null }) : null;
 // the equalisers and the right-hand scrollbar follow the song's real spectrum (measured offline, see spectrum.js)
-const spec = spectrum(bgm, { reduce });
+const spec = spectrum(bgm);
 document.querySelectorAll('.sound-fab .eq, .np-eq').forEach(el => eqBars(spec, el));
 spectrumScrollbar(spec);
 // the headline plays like a galgame text box (heroplay.js)
@@ -369,27 +359,33 @@ function startVideo() {
   if (!video || video.getAttribute('src')) return;
   video.src = videoSrc();
   const t = Number(video.dataset.at || 0);
-  if (t) video.addEventListener('loadedmetadata', () => { video.currentTime = t; }, { once: true });
+  if (t) video.currentTime = t;
   video.play().catch(() => {});
 }
 // Memory: a video that has been off screen for a few seconds drops its file and decoder (the poster stays, so it
 // looks the same); it loads again from the browser cache when it comes back
 const releaseVideo = v => { if (!v.getAttribute('src')) return; v.dataset.at = String(v.currentTime || 0); v.pause(); v.removeAttribute('src'); v.load(); };
 const releaseLater = (v, ms = 4000) => { clearTimeout(v._rel); v._rel = setTimeout(() => releaseVideo(v), ms); };
-let introDone = false;
-if (video && !reduce && !navigator.connection?.saveData) {
-  // the background video starts once the entrance logo is up, so the two never compete for the first bytes
-  introShown.then(() => { introDone = true; if (heroSeen) startVideo(); });
-  // off screen the picture pauses to save power; the music is a separate track and keeps playing down the page
-  new IntersectionObserver(([e]) => {
-    heroSeen = e.isIntersecting;
-    if (heroSeen) { clearTimeout(video._rel); if (video.getAttribute('src')) video.play().catch(() => {}); else if (introDone) startVideo(); }
-    else { video.pause(); releaseLater(video, 6000); }
-    floatSound();
-  }).observe(video);
+if (video) {
+  let introDone = false;
+  const syncVideo = () => {
+    clearTimeout(video._rel);
+    if (reducedMotion.matches || navigator.connection?.saveData) {
+      releaseVideo(video);
+    } else if (heroSeen && introDone && !document.hidden) {
+      if (video.getAttribute('src')) video.play().catch(() => {});
+      else startVideo();
+    } else {
+      video.pause();
+      releaseLater(video, 6000);
+    }
+  };
+  introShown.then(() => { introDone = true; syncVideo(); });
+  watchViewport(video, visible => { heroSeen = visible; syncVideo(); floatSound(); });
+  reducedMotion.addEventListener('change', syncVideo);
 }
-if ($('.kana-sky')) skyLayer = kana($('.kana-sky'), { still: reduce, hero: $('.hero'), until: $('.hp') });
-if ($('.kana-top')) topLayer = kana($('.kana-top'), { still: reduce, hero: $('.hero'), near: true });
+if ($('.kana-sky')) skyLayer = kana($('.kana-sky'), { audio: bgm, hero: $('.hero'), until: $('.hp') });
+if ($('.kana-top')) topLayer = kana($('.kana-top'), { audio: bgm, hero: $('.hero'), near: true });
 // Drum hits: the song's kicks and snares (found offline by site/tools/beats.py) move every floating layer while it plays
 if (!reduce) {
   let beats = null, ki = 0, si = 0, lastT = 0, raf = 0;
@@ -397,7 +393,7 @@ if (!reduce) {
   const seek = t => { ki = beats.kick.findIndex(b => b[0] >= t); si = beats.snare.findIndex(b => b[0] >= t); if (ki < 0) ki = beats.kick.length; if (si < 0) si = beats.snare.length; };
   const tick = () => {
     raf = 0;
-    if (bgm.paused || !beats) return;
+    if (document.hidden || reducedMotion.matches || bgm.paused || !beats) return;
     const t = bgm.currentTime;
     if (t < lastT - .5) seek(t);                      // the song looped (or was sought back)
     lastT = t;
@@ -502,7 +498,8 @@ const firstTouch = e => {
 };
 const disarm = () => { for (const t of ['pointerdown', 'keydown', 'touchend']) removeEventListener(t, firstTouch, true); };
 if (soundBtn && store.get('megulit-sound') !== '0' && !navigator.connection?.saveData) {
-  introShown.then(() => setSound(true)).then(ok => {
+  // A fresh visit needs a gesture for the external player; do not boot its iframe just to be refused.
+  introShown.then(() => store.get('megulit-sound') === '1' ? setSound(true) : false).then(ok => {
     if (!ok) for (const t of ['pointerdown', 'keydown', 'touchend']) addEventListener(t, firstTouch, true);
   });
 }
@@ -513,22 +510,18 @@ const steps = $('.steps');
 if (steps && !reduce) {
   const items = $$('li', steps);
   steps.classList.add('js-steps');
-  let queued = false;
-  const paint = () => {
-    queued = false;
+  onVisibleScroll(steps, () => {
     const r = steps.getBoundingClientRect(), H = innerHeight;
     const p = Math.min(1, Math.max(0, (H * .85 - r.top) / (H * .45)));
     steps.style.setProperty('--fill', p.toFixed(3));
     items.forEach((li, i) => li.classList.toggle('lit', p >= (i + .35) / items.length));
-  };
-  addEventListener('scroll', () => { if (!queued) { queued = true; requestAnimationFrame(paint); } }, { passive: true });
-  addEventListener('resize', paint);
-  paint();
+  });
 }
 
 // Full-size view: a screenshot card opens its large original, a clip card or feature clip opens the clip itself.
 const lightbox = $('.lightbox');
 if (lightbox && typeof lightbox.showModal === 'function') {
+  let stopWatching;
   const body = $('.lb-body', lightbox), cap = $('.lb-cap', lightbox);
   const big = src => {
     const m = src.match(/^(.*\/assets\/img\/[a-z-]+?)-(?:720|800)\.webp$/);
@@ -551,6 +544,13 @@ if (lightbox && typeof lightbox.showModal === 'function') {
     body.replaceChildren(el);
     cap.textContent = caption || '';
     lightbox.showModal();
+    if (what.video) {
+      let resume = true;
+      stopWatching = watchViewport(el, visible => {
+        if (visible && resume) el.play().catch(() => {});
+        else if (!visible) { resume = !el.paused; el.pause(); }
+      });
+    }
   };
   document.addEventListener('click', e => {
     const card = e.target.closest('.hp-card, .feat-item');
@@ -564,7 +564,7 @@ if (lightbox && typeof lightbox.showModal === 'function') {
   const close = () => { lightbox.close(); };
   $('.lb-close', lightbox).addEventListener('click', close);
   lightbox.addEventListener('click', e => { if (e.target === lightbox) close(); });
-  lightbox.addEventListener('close', () => body.replaceChildren());
+  lightbox.addEventListener('close', () => { stopWatching?.(); stopWatching = null; body.replaceChildren(); });
 }
 
 // Back to top: shows once the first screen is behind you.
@@ -619,16 +619,18 @@ if (finePointer && !reduce) {
   });
 }
 
-// Feature clips from the promo video: loaded and played only while on screen; posters only when motion is reduced.
-if (!reduce) {
-  const io = new IntersectionObserver(entries => {
-    for (const e of entries) {
-      const v = e.target;
-      if (e.isIntersecting) { clearTimeout(v._rel); if (!v.getAttribute('src')) v.src = v.dataset.src; v.play().catch(() => {}); }
-      else { v.pause(); releaseLater(v); }
-    }
-  }, { rootMargin: '120px 0px' });
-  for (const v of $$('video.clip')) if (!v.closest('.feat-item')) io.observe(v);
+// Standalone clips and the feature switcher both respect a hidden tab.
+for (const v of $$('video.clip')) if (!v.closest('.feat-item')) {
+  let visible = false;
+  const sync = () => {
+    clearTimeout(v._rel);
+    if (visible && !reducedMotion.matches) {
+      if (!v.getAttribute('src')) v.src = v.dataset.src;
+      v.play().catch(() => {});
+    } else { v.pause(); releaseLater(v); }
+  };
+  watchViewport(v, seen => { visible = seen; sync(); });
+  reducedMotion.addEventListener('change', sync);
 }
 
 // Two bands in the two poles. Paper band: what MeguLit does, in Japanese with a small lowercase gloss. Black band:
@@ -658,27 +660,6 @@ if (lang !== 'zh') applyLang(lang);
 else { splitKinetic(); fillTicker(); setSoundLabel(); }
 
 // Motion layer (anime.js). If it cannot load, a CSS fallback shows everything after a moment.
-// Warm-up: while the entrance plays (or right away when it is skipped), fetch everything below the fold so nothing pops
-// in later. Fonts and images first; the clips one after another once the hero video has a head start. Skipped when the
-// visitor asked to save data.
-function warmUp() {
-  if (navigator.connection?.saveData) return;
-  try { document.fonts.forEach(f => { if (f.status === 'unloaded') f.load().catch(() => {}); }); } catch {}
-  for (const img of $$('img[loading="lazy"]')) { img.loading = 'eager'; img.decode?.().catch(() => {}); }
-  if (reduce) return;
-  // the clips go into the browser cache only (a video element holding a file keeps it, and a decoder, in memory)
-  const clips = [...new Set($$('video.clip').map(v => v.dataset.src).filter(Boolean))];
-  const next = () => {
-    const url = clips.shift();
-    if (!url) return;
-    fetch(url, { priority: 'low' }).then(r => r.blob()).catch(() => {}).finally(next);
-  };
-  let started = false;
-  const begin = () => { if (!started) { started = true; next(); } };
-  if (video && video.getAttribute('src') && video.readyState < 3) { video.addEventListener('canplay', begin, { once: true }); setTimeout(begin, 1500); }
-  else begin();
-}
-introShown.then(warmUp);
 import('./fx.js').then(m => m.run({ reduce, finePointer })).catch(() => {});
 loadRelease();
 loadEngines();

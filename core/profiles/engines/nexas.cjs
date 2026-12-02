@@ -9,5 +9,5 @@ module.exports={
  /* the NeXAS display codes in the hook text (services/original-engines/nexas.cjs clean(): @r<base>@<ruby>@ keeps the base, @v voice,
     @h face, @t wait, @n break, @k @d @g @b) */
  /* the options are yellow with a dark outline: Windows OCR reads half their characters */
- settings:{choice:{ocrLoose:true},hide:{glyphAfterLine:true},source:{scriptSemantics:true,stripCodes:['@[rR]([^@]*)@[^@]*@','@・@','@[vh][\\w-]+','@t\\d+','@[nkdgb]']}},
+ settings:{choice:{ocrLoose:true},hide:{glyphAfterLine:true},source:{stripCodes:['@[rR]([^@]*)@[^@]*@','@・@','@[vh][\\w-]+','@t\\d+','@[nkdgb]']}},
 };

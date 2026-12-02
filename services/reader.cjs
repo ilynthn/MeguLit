@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 'use strict';
+const components=require('./adapt-components.cjs');
 const fs=require('node:fs'),path=require('node:path');
 const logSink=require('../core/log-sink.cjs');
 const {readJSON,openStore}=require('./store.cjs');
@@ -15,18 +16,25 @@ class Reader{
  constructor(runtime){this.runtime=runtime;this.root=runtime.root;this.folder=runtime.folder;this.latest=0;this.pageScope='';this.lookup=0;this.gameId=null;this.stats=new(require('./reading-statistics.cjs').ReadingStatistics)(this.root);}
  active(){return !this.closed&&!(this.runtime.libraryOnly?this.runtime.libraryOnly():this.root?require('../core/library-mode.cjs').libraryOnly(this.root):false);}
  // The dialogue can stay hidden in the WebView while Windows still paints its independent controls.
- syncDialogSurface(){this.gal?.send({type:'dialogVisibility',visible:this.immersion?.visible!==false||this.gal?.hooks?.state?.hookGaveUp===true});}
+ syncDialogSurface(){this.gal?.send({type:'dialogVisibility',visible:this.namedPageVisible===true||this.immersion?.visible!==false||this.gal?.hooks?.state?.hookGaveUp===true});}
  emit(event,data){if(this.active())this.runtime.emit(event,data);}
  prefs(){return cleanPreferences(readJSON(path.join(this.folder,'preferences.json')));}
  clearGameVisuals(){
   this.retryQueue?.clear();this.strictMtCache?.clear();this.embedCache?.clear();this.embedOrigins?.clear();this.gal?.hooks?.trackPairs?.clear();this.sentenceMarks=null;
   this.visualGeneration=(this.visualGeneration||0)+1;this.latest=(Number(this.latest)||0)+1;this.lookup=(Number(this.lookup)||0)+1;this.pageScope='';this.pagePriorities?.clear();
+  if(this.namedPageVisible){this.namedPageVisible=false;this.syncDialogSurface();}
   this.artTurns?.clear();this.artTurns=new Map();this.drawUi?.items?.clear();this.drawUi?.groups?.clear();this.drawUi=null;this.gameUiPreview=null;
   this.emit('reader-event',{type:'artText',clear:true});this.emit('reader-event',{hookSource:null,hookChoices:null,receivedText:false});
  }
  uiLanguage(){try{return require('./store.cjs').publicPreferences(this.root)?.language||'zh';}catch{return 'zh';}}
  event(message){if(!this.active())return;
+  /* A session that already showed a real line used its adapt component successfully; a hook lost later is not a connect failure */
+  if(message.hookGaveUp===true&&message.hookReselectState==='connectionFailed'&&!this.componentRead&&this.gamePid===this.gal?.hooks?.pid)this.componentGame?.finish('hook-connect');
   const hooks = this.gal?.hooks;
+  if(message.gameProfile&&hooks?.profileInput?.exe&&hooks.profileInput.exe===this.gameExe){
+   const id=require('./library-profile.cjs').remember(this.root,this.gameExe,message.gameProfile,hooks.profileInput.engine);
+   if(id)this.emit('library-updated',{id});
+  }
   if (message.gameProfile && hooks?.semanticBinding?.exe && hooks.profileInput?.exe === hooks.semanticBinding.exe &&
       Boolean(message.gameProfile.source?.scriptSemantics) !== Boolean(hooks.semanticBinding.id)) {
     require('./script-model.cjs').bind(hooks,this.root,hooks.profileInput.exe,message.gameProfile);
@@ -60,11 +68,15 @@ class Reader{
   const config=this.runtime.config();
   const reportedBirth=String(message.gameStarted||this.gal?.state?.gameStarted||'');
   if(message.gameProcessId&&(message.gameProcessId!==this.gamePid||reportedBirth&&reportedBirth!==this.gameBirth)){this.gamePid=message.gameProcessId;this.gameBirth=reportedBirth;require('./background-games.cjs').foreground().then(()=>require('./background-games.cjs').unmute(this.root,message.gameProcessId)).catch(()=>{});/* card wall: the save-CG worker yields to the open game */try{require('./card-wall.cjs').noteGame(this.root,this.gamePid);}catch{}this.gameId=null;this.runtime.localLearning?.useNames(null);this.runtime.localLearning?.useGameReadings?.(null);this.pendingLines=[];this.translation?.clearContext();this.setWorkPrompt('');this.stats.reset();const pid=this.gamePid,birth=this.gameBirth;
-   require('../core/game-fonts.cjs').exePath(pid).then(exe=>{if(!this.active()||this.gamePid!==pid||this.gameBirth!==birth||this.gal?.state?.gameStarted&&String(this.gal.state.gameStarted)!==birth)return;exe=require('./launch-path.cjs').canonical(exe||String(message.gameExecutable||''),{root:this.root,pid,birth});exe=require('../core/owner-tests.cjs').sourceFor(this.root,exe,{pid,birth})||exe;this.gameExe=exe;try{if(require('./text-effects.cjs').has(this.root,exe)&&this.gal&&!this.gal.textEffectsHold&&!this.seedKeepsHide(exe,'remembered')){this.logVisibility({type:'readModeHint',reason:'text-effects',remembered:true});this.gal.textEffects(true);}}catch{}this.adoptTextSource(exe,pid);this.translation?.clearContext();const db=openStore(this.root);try{const game=require('./library.cjs').activeGameForProgram(db,exe);this.gameId=game?.id||null;this.bindNames(game);this.applyGameProfile(exe,game);this.findTextSource(this.gameId);this.sharedImport(game);/* E596 opt-in runtime harvest (does nothing unless allowed and needed) */if(game?.id)try{require('./runtime-harvest.cjs').onGameBound(this.root,{gameId:game.id,executable:exe,pid},{emit:(e,d)=>this.emit(e,d)});}catch{}this.setWorkPrompt(game?.id|| (exe?'exe-'+require('node:crypto').createHash('sha256').update(exe.toLowerCase()).digest('hex'):''));/* 2026-11-29 the game profile, built in the background (services/game-memory-job.cjs) */try{require('./game-memory-job.cjs').schedule(this,{key:this.workKey,exe,game});}catch{}for(const line of this.pendingLines||[])this.stats.line({...line,gameId:this.gameId});this.pendingLines=null;this.emit('reader-event',{type:'activeGame',legacyId:game?.legacy_id??null});}finally{db.close();}}).catch(()=>{});this.confirmGameFont('bind').catch(()=>{});
+   require('../core/game-fonts.cjs').exePath(pid).then(exe=>{if(!this.active()||this.gamePid!==pid||this.gameBirth!==birth||this.gal?.state?.gameStarted&&String(this.gal.state.gameStarted)!==birth)return;exe=require('./launch-path.cjs').canonical(exe||String(message.gameExecutable||''),{root:this.root,pid,birth});exe=require('../core/owner-tests.cjs').sourceFor(this.root,exe,{pid,birth})||exe;this.gameExe=exe;this.componentGame=require('./adapt-components.cjs').forGame(exe);this.componentRead=false;try{if(require('./text-effects.cjs').has(this.root,exe)&&this.gal&&!this.gal.textEffectsHold&&!this.seedKeepsHide(exe,'remembered')){this.logVisibility({type:'readModeHint',reason:'text-effects',remembered:true});this.gal.textEffects(true);}}catch{}this.adoptTextSource(exe,pid);this.translation?.clearContext();const db=openStore(this.root);try{const game=require('./library.cjs').activeGameForProgram(db,exe);this.gameId=game?.id||null;this.bindNames(game);this.applyGameProfile(exe,game);this.findTextSource(this.gameId);this.sharedImport(game);/* E596 opt-in runtime harvest (does nothing unless allowed and needed) */if(game?.id)try{require('./runtime-harvest.cjs').onGameBound(this.root,{gameId:game.id,executable:exe,pid},{emit:(e,d)=>this.emit(e,d)});}catch{}this.setWorkPrompt(game?.id|| (exe?'exe-'+require('node:crypto').createHash('sha256').update(exe.toLowerCase()).digest('hex'):''));/* 2026-11-29 the game profile, built in the background (services/game-memory-job.cjs) */try{require('./game-memory-job.cjs').schedule(this,{key:this.workKey,exe,game});}catch{}for(const line of this.pendingLines||[])this.stats.line({...line,gameId:this.gameId});this.pendingLines=null;this.emit('reader-event',{type:'activeGame',legacyId:game?.legacy_id??null});}finally{db.close();}}).catch(()=>{});this.confirmGameFont('bind').catch(()=>{});
   }
   if(message.bound===false&&this.gal?.process&&this.gal.process.exitCode!==null&&!this.gal.stopped){this.runtime.readerReady=false;this.runtime.readerError='READER_NATIVE_EXITED';this.emit('reader-health',{ready:false,error:'READER_NATIVE_EXITED'});}
   if(message.type==='hookTextEffects'){/* 2026-11-21 core counted the lines the game's text effect broke (hook-native textEffectsJudge): read mode for this exe, remembered, as galTextEffects */const g=this.gal;if(this.gameExe&&g&&!g.textEffectsHold&&!this.seedKeepsHide(this.gameExe,'core',message)){require('./text-effects.cjs').set(this.root,this.gameExe,{paired:Number(message.paired)||0,orphan:Number(message.orphan)||0,by:'core'});this.logVisibility({type:'readModeHint',reason:'text-effects',by:'core',paired:Number(message.paired)||0,orphan:Number(message.orphan)||0});g.textEffects(true);}return;}
-  if(message.type==='gameClosed'){if(this.gal?.hooks?.setScriptModel)require('./script-model.cjs').bind(this.gal.hooks,this.root,'');try{require('../core/owner-tests.cjs').revokeFor(this.root,this.gameExe);}catch{}/* Cardinal: the session's last lines replayed in a hidden reader and scored, in the background (services/cardinal.cjs) */try{require('./cardinal.cjs').kick(this,'session-end');}catch{}try{require('./self-check-live.cjs').stop();}catch{}try{this.gal?.setGameProfile?.(require('../core/profiles/index.cjs').profileFor({}));}catch{}try{this.gal?.textEffects?.(false);}catch{}try{require('./card-wall.cjs').noteGame(this.root,null);}catch{}try{require('./runtime-harvest.cjs').onGameClosed(this.root);}catch{}
+  if(message.type==='gameClosed'){
+   if(this.componentRead)this.componentGame?.finish('ok');
+   components.end(this.componentGame);
+   this.componentGame=null;this.componentRead=false;
+   if(this.gal?.hooks?.setScriptModel)require('./script-model.cjs').bind(this.gal.hooks,this.root,'');try{require('../core/owner-tests.cjs').revokeFor(this.root,this.gameExe);}catch{}/* Cardinal: the session's last lines replayed in a hidden reader and scored, in the background (services/cardinal.cjs) */try{require('./cardinal.cjs').kick(this,'session-end');}catch{}try{require('./self-check-live.cjs').stop();}catch{}try{this.gal?.setGameProfile?.(components.profileFor({}));}catch{}try{this.gal?.textEffects?.(false);}catch{}try{require('./card-wall.cjs').noteGame(this.root,null);}catch{}try{require('./runtime-harvest.cjs').onGameClosed(this.root);}catch{}
    /* E598 a game switched to Japanese automatically that never showed text is put back (core/japanese-auto.cjs) */
    if(this.gameId)try{require('../core/japanese-auto.cjs').gameClosed(this.root,this.gameId,{options:require('./japanese-restore-options.cjs').forExecutable(this.gameExe)});}catch(error){try{logSink.append(path.join(this.root,'logs','japanese-auto.log'),new Date().toISOString()+' '+String(error?.message||error).slice(0,160)+'\n');}catch{}}
    this.jpAutoSeen=null;this.gameId=null;this.runtime.localLearning?.useNames(null);this.runtime.localLearning?.useGameReadings?.(null);this.gamePid=null;this.gameBirth=null;this.pendingLines=null;this.setWorkPrompt('');this.stats.reset();}
@@ -111,7 +123,7 @@ class Reader{
   if(message.type==='ready'){this.sendDialogConfig(config);this.gal?.setGameAudio(config.ankiGameMedia!==false);}
   if(message.type==='gameClosed'||message.bound===false)this.immersion.bind('');else if(message.gameHwnd)this.immersion.bind(message.gameHwnd+'|'+message.gameProcessId+'|'+message.gameStarted);
   /* 2026-11-13 (ATRI: the choice overlay was drawn in a reader window hidden as "scene changed"): while choices are on screen the reader stays shown */if(Object.prototype.hasOwnProperty.call(message,'hookChoices'))this.immersion.choices(!!message.hookChoices);
-  if(typeof message.hookSource==='string'&&message.hookSource.trim()&&message.hookActive===true&&message.processAttached===true&&!message.hookRecovering&&!message.recovering&&!['history','ocr'].includes(message.hookSourceOrigin)&&!['history','ocr'].includes(message.origin))try{require('./seed-usage.cjs').note(this);}catch{}
+  if(typeof message.hookSource==='string'&&message.hookSource.trim()&&message.hookActive===true&&message.processAttached===true&&!message.hookRecovering&&!message.recovering&&!['history','ocr'].includes(message.hookSourceOrigin)&&!['history','ocr'].includes(message.origin))try{this.componentRead=true;require('./seed-usage.cjs').note(this);}catch{}
   if(typeof message.hookSource==='string'&&message.hookSource&&!message.hookRecovering&&message.hookSourceOrigin!=='history')try{const target=this.cardinalTarget(),cardinalPair=require('../core/cardinal/tape.cjs').liveSource(message.hookSource,{target,sequence:message.hookSequence});if(!this.zeroLatencyEnabled(target))this.embedCached(message.hookSource);message={...message,cardinalPair};
    if(cardinalPair&&this.gameId){
     const live=require('./self-check-live.cjs').current(),s=live?.reader===this&&live.exe===this.gameExe&&live.pid===this.gamePid&&live.birth===this.gameBirth?live:null;
@@ -184,7 +196,7 @@ class Reader{
     gives a word. Read when a line is tokenized, so ruby learned while playing applies at once. */
  bindReadings(learning,game){
   if(typeof learning?.useGameReadings!=='function')return;const exe=this.gameExe;let script;
-  const scriptMap=()=>{if(script===undefined){script=null;try{script=require('../core/game-reading.cjs').scriptReadings(require('./original-text.cjs').scriptRuby(this.root,exe,game?.id));}catch{}}return script;};
+  const scriptMap=()=>{if(script===undefined){script=null;try{script=require('../core/game-reading.cjs').scriptReadings(components.originalTextFor(exe).scriptRuby(this.root,exe,game?.id));}catch{}}return script;};
   learning.useGameReadings(exe?text=>{const own=this.gal?.hooks?.sourceRuby,line=own?.get(text)||own?.get(String(text).replace(/\s+/g,''))||[];
    return {line,learned:this.gal?.gameRuby?.dict(this.gal?.styleSync?.profileKey)||{},script:scriptMap()};}:null);
  }
@@ -298,13 +310,13 @@ class Reader{
     runs (a stale patch rebuilt in the background, the start-up script prewarm, a cold run) and on every settings save;
     an unchanged key keeps the provider and its reading position, a changed one rebuilds it. force rebuilds anyway. */
  refreshTextSource({force=true,exe=this.textExe||this.gameExe||'',pid=this.gamePid||0}={}){try{const hooks=this.gal?.hooks;if(!hooks)return;if(hooks.setScriptModel){
-   const profile=exe && (hooks.profileInput?.exe===exe ? hooks.profile : require('../core/profiles/index.cjs').profileFor({exe}));
+   const profile=exe && (hooks.profileInput?.exe===exe ? hooks.profile : require('./adapt-components.cjs').profileFor({exe}));
    require('./script-model.cjs').bind(hooks,this.root,exe,profile,force);
   }/* E330 the 零延迟翻译 switch in the translation settings */
   hooks.scriptAllowed=()=>{const prefs=this.prefs(),archive=hooks.originalText?.archiveImport===true;return (archive?hooks.originalText.isCurrent():prefs.scriptTranslation!==false)&&prefs.learnerLanguage!=='en';};
   const allowed=hooks.scriptAllowed();
   let game;try{const db=require('./store.cjs').openStore(this.root);try{game=require('./library.cjs').activeGameForProgram(db,exe);}finally{db.close();}}catch{}
-  const ot=require('./original-text.cjs'),key=exe?String(exe).toLowerCase()+'|'+ot.providerKey(this.root,exe,game?.id):'';
+  const ot=require('./adapt-components.cjs').originalTextFor(exe),key=exe?String(exe).toLowerCase()+'|'+ot.providerKey(this.root,exe,game?.id):'';
   const sourceChanged=hooks.textSourceKey!==key;
   if(hooks.textSourceAllowed!==allowed||sourceChanged){
    this.strictMtCache?.clear();this.embedCache?.clear();this.embedOrigins?.clear();this.humanLines?.clear();hooks.textSourceAllowed=allowed;
@@ -321,7 +333,7 @@ class Reader{
  /* E545 the game process binds: a provider built at launch for this same program is kept (no reading-position reset) */
  /* 2026-11-21 layered game profile (core/profiles): which game diff and engine diff this run uses, from the program path, the
     library row (title, detected engine) and the folder (Steam app id, fingerprint files); handed to gal-native setGameProfile */
- applyGameProfile(exe,game){try{const P=require('../core/profiles/index.cjs');let o={};try{o=JSON.parse(game?.original||'{}')||{};}catch{}const folder=exe?path.dirname(exe):'';
+ applyGameProfile(exe,game){try{const P=components;let o={};try{o=JSON.parse(game?.original||'{}')||{};}catch{}const folder=exe?path.dirname(exe):'';
   let engine=String(o.library?.engine||o.engine||'');if(folder&&(!engine||/^unity$/i.test(engine)))try{
    const detected=require('../core/library.cjs').engineOf(folder)?.name||'';
    if(!engine||/^Unity \(/i.test(detected))engine=detected;
@@ -331,7 +343,7 @@ class Reader{
  /* 2026-11-21 (owner, 1.4.22 test v2, ファタモルガーナの館: 「为啥不替换文本了啊」, 02:45:51Z the reader's text-effect count sent it to
     read mode) a game whose built-in seed is verified / owner-ok in hide mode is never switched to read mode by a text-effect
     judgement (the reader's pairing count, core's effect judge, an older remembered verdict): it is only logged */
- seedKeepsHide(exe,by,m={}){try{let p=this.gal?.profile;if(!p||!p.seedStatus)p=require('../core/profiles/index.cjs').profileFor({exe});
+ seedKeepsHide(exe,by,m={}){try{let p=this.gal?.profile;if(!p||!p.seedStatus)p=components.profileFor({exe});
   if(!['verified','owner-ok'].includes(p.seedStatus)||p.hide?.textEffectsRead===true)return false;
   this.logVisibility({type:'layoutDiagnostic',kind:'textEffects',what:'keptHide',by,seed:p.gameKey,status:p.seedStatus,paired:Number(m.paired)||0,orphan:Number(m.orphan)||0});this.gal?.hooks?.trace?.('text effects: read mode not taken ('+by+'), seed '+p.gameKey+' '+p.seedStatus+' stays hidden');return true;}catch{return false;}}
  scriptExecutable(exe){
@@ -403,17 +415,26 @@ class Reader{
  /* 2026-11-12 art text (PageLocator art mode): the page gets the place and the translation; the game keeps drawing the line */
  async artText(message){
   if(typeof message?.menuOpen==='boolean'){this.emit('reader-event',message);return;}
+  const imagePage=message.source==='image';
+  message=require('../core/art-filter.cjs').presetArt(message,this.gal?.profile?.draw)||message;
+  if(imagePage){
+   const visible=message.visible===true&&message.source==='preset';
+   if(visible!==!!this.namedPageVisible){
+    this.namedPageVisible=visible;
+    if(this.immersion)this.syncDialogSurface();
+   }
+  }
   const engineMenu=message.source==='engine'&&message.role==='menu';
-  if(message.visible===true&&!engineMenu&&message.role!=='name'&&this.gal?.hooks?.semanticTranslation?.(message.text,true)===false)message={...message,visible:false};
+  if(message.visible===true&&!engineMenu&&message.source!=='preset'&&message.role!=='name'&&this.gal?.hooks?.semanticTranslation?.(message.text,true)===false)message={...message,visible:false};
   if(message?.source==='engine'&&message.role==='name'){const turns=this.artTurns||(this.artTurns=new Map());turns.set(message.id,Symbol());if(turns.size>300)turns.delete(turns.keys().next().value);if(message.visible!==true)turns.delete(message.id);this.emit('reader-event',{...message,translation:'',rowTranslations:[]});return;}const cacheLanguage=this.targetLanguage();/* 2026-11-15 unreadable art text (mojibake, the game's own noise lines) is neither translated nor drawn */if(message?.visible===true&&require('../core/text-sanity.cjs').garbledSource(String(message.text||''),{controls:false})){this.gal?.hooks?.trace?.('art text unreadable '+message.id);this.emit('reader-event',{...message,translation:'',visible:false});return;}/* E578: a list of short rows (a menu) is translated row by row, see artList */const list=message.source==='ocr'&&message.visible===true&&message.foreign!==true?artList(message.rows):null;let translation='';let text=String(message.text||'').slice(0,message.paragraph?4000:600);/* 2026-11-13 OCR rows (source ocr) carry recognition slips (「のた」 for 「のだ」): the script line they stand for replaces them */let shown='';/* 2026-11-13 a foreign group (the game draws the line in another language): its Japanese table line becomes the text, the drawn line is kept as shown; no table line, no item */if(message.foreign===true&&message.visible===true){const ja=this.gal?.hooks?.foreignArt?.(text,message.id)||'';this.gal?.hooks?.trace?.('art foreign '+message.id+' '+JSON.stringify(text.slice(0,40))+' -> '+JSON.stringify(ja.slice(0,40)));if(ja){shown=text;text=ja.slice(0,600);}else{/* not in the table: the Japanese OCR's own reading, when it is Japanese (a kanji card) */const alt=String(message.alt||'');if(!/[\u3040-\u30ff]/.test(alt)&&!/^[\u4e00-\u9fff]{2,8}$/.test(alt))return;text=alt.slice(0,600);}}else if(!list&&message.source==='ocr'&&message.visible===true&&text.trim()){const snapped=this.gal?.hooks?.ocrSnap?.(text);if(snapped)text=snapped.slice(0,600);}/* E540 (WHITE ALBUM2 title logo read as 「ミき=ミミミ」, the translator answered with an apology): an OCR read that is not a line is no item */if(message.visible===true&&message.source==='ocr'&&!shown&&artJunk(text,message.rows,message.sh))return;/* a hide (or newer read) that arrives while a translation is awaited wins: the stale show is dropped */const turns=this.artTurns||(this.artTurns=new Map()),turn=Symbol();turns.set(message.id,turn);if(turns.size>300)turns.delete(turns.keys().next().value);
   if(list){const rowTranslations=(await this.artRows(list)).map((t,i)=>t&&!artNoTranslation(list[i],t)?t:'');if(turns.get(message.id)!==turn)return;this.emit('reader-event',{...message,text:list.join('\n'),translation:rowTranslations.some(Boolean)?rowTranslations.join('\n'):'',rowTranslations});return;}
-  if(message.visible===true&&text.trim()){try{/* the game's own drawn Chinese line is the translation of a foreign group */translation=(shown&&cacheLanguage!=='en'&&/[\u4e00-\u9fff]/.test(shown)&&!/[\u3040-\u30ff]/.test(shown)?shown:'')||this.localTranslation(text,cacheLanguage);
+  if(message.visible===true&&text.trim()){try{/* the game's own drawn Chinese line is the translation of a foreign group */translation=(cacheLanguage==='zh'&&(message.presetZh||(message.controlLabel&&message.zh)))|| (shown&&cacheLanguage!=='en'&&/[\u4e00-\u9fff]/.test(shown)&&!/[\u3040-\u30ff]/.test(shown)?shown:'')||this.localTranslation(text,cacheLanguage);
    /* E540 (WHITE ALBUM2 opening: every card read, almost none shown): a card lasts 3-4 s and the translator can take as long,
       so the hide came first and the show was dropped. The line goes out at once (its readable copy), the translation follows. */
    if(!translation&&turns.get(message.id)===turn)this.emit('reader-event',{...message,text,translation:'',...(shown&&{shown})});
    if(!translation){const until=this.zeroLatencyEnabled(cacheLanguage)?Infinity:Date.now()+4000;try{const result=await this.chainTranslate(text,this.baseOptions(cacheLanguage),{current:()=>turns.get(message.id)===turn&&Date.now()<until});translation=result.text;this.embedCached(text,translation,{language:cacheLanguage,source:result.source,provider:result.provider});}catch{}}}catch{}}
   /* E540: a translator's apology, or the drawn line given back unchanged (a Chinese-patched title menu read as a kanji card), is no translation */
-  if(translation&&artNoTranslation(text,translation))translation='';
+  if(translation&&!(cacheLanguage==='zh'&&(message.source==='preset'||message.controlLabel&&translation===message.zh))&&artNoTranslation(text,translation))translation='';
   if(turns.get(message.id)!==turn)return;if(message.visible!==true)turns.delete(message.id);this.emit('reader-event',{...message,text,translation,...(shown&&{shown})});}
  /* E578: one translation per menu row (cached per row, so an item seen again costs nothing); an empty string where none came in time */
  async artRows(list){const cacheLanguage=this.targetLanguage();let options;try{options=this.baseOptions(cacheLanguage);}catch{return list.map(()=>'');}const until=this.zeroLatencyEnabled(cacheLanguage)?Infinity:Date.now()+4000;
@@ -796,7 +817,7 @@ class Reader{
    if(args.dictionary){word.sentence=String(args.sentence||'').slice(0,1000);word.ambiguous=false;}
    if(action==='word')return word;let audio;
    if(['speak','prefetch'].includes(action)){await this.runtime.services().ensureSpeech(config.aivisUrl,config.aivisGpu);/* word.spoken: the whole number word the selection is part of (分 of 10分 says じゅっぷん, as the furigana shows) */const audio=await this.runtime.speech().synthesize(word.spoken?{...word,...word.spoken}:word,config,{prefetch:action==='prefetch'});return action==='prefetch'?{ready:true}:audio;}
-   const picked=args.dictionary?{translation:String(args.translation||'').slice(0,1000),translationSource:args.translation?'dictionary':''}:this.sentenceTranslation(args.text,String(args.translation||'').slice(0,1000));args.translation=picked.translation;args.translationSource=picked.translationSource;const extra={aiNote:args.aiNote&&typeof args.aiNote.text==='string'?{kind:args.aiNote.kind==='summary'?'summary':'explain',text:args.aiNote.text.slice(0,2000)}:null,translation:picked.translation.slice(0,1000),translationSource:picked.translationSource,gameTitle:args.dictionary?'':this.gameTitle()};if(!args.dictionary)try{const insights=require('./learning-insights.cjs'),learning=this.runtime.learning(),resolved=learning.readings.resolve(await learning.tokenize(args.text));let pairs=[];try{pairs=this.gal?.hooks?.resolveSource?.(args.text)?.ruby||[];}catch{}/* one rule for every example line (core/example-ruby.cjs): game ruby → dictionary reading, names and guesses bare */extra.sentenceHtml=require('../core/example-ruby.cjs').exampleCardHtml(args.text,resolved,{pairs,gameRuby:this.gal?.gameRuby?.dict(this.gal?.styleSync?.profileKey)||{},start:args.start,end:args.end});void insights;}catch{}
+   const picked=args.dictionary?{translation:String(args.translation||'').slice(0,1000),translationSource:args.translation?'dictionary':''}:this.sentenceTranslation(args.text,String(args.translation||'').slice(0,1000));args.translation=picked.translation;args.translationSource=picked.translationSource;const extra={aiNote:args.aiNote&&typeof args.aiNote.text==='string'?{kind:args.aiNote.kind==='summary'?'summary':'explain',text:args.aiNote.text.slice(0,2000)}:null,translation:picked.translation.slice(0,1000),translationSource:picked.translationSource,gameTitle:args.dictionary?(args.bookTitle||''):this.gameTitle()};if(!args.dictionary)try{const insights=require('./learning-insights.cjs'),learning=this.runtime.learning(),resolved=learning.readings.resolve(await learning.tokenize(args.text));let pairs=[];try{pairs=this.gal?.hooks?.resolveSource?.(args.text)?.ruby||[];}catch{}/* one rule for every example line (core/example-ruby.cjs): game ruby → dictionary reading, names and guesses bare */extra.sentenceHtml=require('../core/example-ruby.cjs').exampleCardHtml(args.text,resolved,{pairs,gameRuby:this.gal?.gameRuby?.dict(this.gal?.styleSync?.profileKey)||{},start:args.start,end:args.end});void insights;}catch{}
    if(config.ankiGameMedia!==false&&!args.dictionary){
     const media=await this.gal?.gameMedia(args.text,Date.now(),false).catch(()=>null);
     extra.screenshot=screenshot;
@@ -819,7 +840,14 @@ class Reader{
      if(!extra.sentenceAudio&&(!args.dictionary||word.sentence))try{extra.sentenceAudio=await this.runtime.speech().synthesize({surface:args.dictionary?word.sentence:args.text,reading:'',pitch:[]},config);}catch{}
     }
    }
-   await this.prepareMiningModel(config);const result=await new(require('../core/anki.cjs').Anki)(fetch,{mediaDir:require('../core/anki-media-cache.cjs').dirFor(this.root)}).sync(word,config,audio,extra);const entries=(await this.invoke('lookup_exact',args)).entries||[];const mined=await this.mine({entry:entries.find(e=>e.id===args.entryId)||entries[0],args:args.dictionary?{...args,text:''}:args,noteId:result.id});if(mined)result.wordMined=true;if(mined?.sentenceSaved)result.sentenceSaved=true;
+   await this.prepareMiningModel(config);const result=await new(require('../core/anki.cjs').Anki)(fetch,{mediaDir:require('../core/anki-media-cache.cjs').dirFor(this.root)}).sync(word,config,audio,extra);const entries=(await this.invoke('lookup_exact',args)).entries||[];const entry=entries.find(e=>e.id===args.entryId)||entries[0];
+   let example=args.dictionary?{...args,text:''}:args;
+   if(args.dictionary&&args.bookId){
+    const text=word.sentence,match=text&&[word.surface,args.text,...(entry?.spellings||[])].filter(Boolean).find(form=>text.includes(form));
+    const start=match?[...text.slice(0,text.indexOf(match))].length:0;
+    example={...args,text,start,end:match?start+[...match].length:0};
+   }
+   const mined=await this.mine({entry,args:example,noteId:result.id});if(mined)result.wordMined=true;if(mined?.sentenceSaved)result.sentenceSaved=true;
    if(config.ankiGameMedia!==false&&!args.dictionary&&!result.screenshotAttached)result.mediaWarning='SCREENSHOT_UNAVAILABLE';
    result.sentenceAudioSource=extra.gameAudio?'game':extra.sentenceAudio?'synthesized':'';
    /* E455 a recorded clip on the card is replaced by its voice alone once separated (same media file name, so the
@@ -841,7 +869,32 @@ class Reader{
  gameTitle(){if(!this.gameId)return '';const db=openStore(this.root);try{return db.prepare('SELECT title FROM games WHERE id=?').get(this.gameId)?.title||'';}catch{return '';}finally{db.close();}}
  findAnki(){return this.runtime.ankiProcess().find();}
  findAnkiLegacy(){const env=process.env;for(const file of [this.runtime.config().ankiPath,...[env.LOCALAPPDATA&&path.join(env.LOCALAPPDATA,'Programs'),env.ProgramFiles,env['ProgramFiles(x86)']].filter(Boolean).map(folder=>path.join(folder,'Anki','anki.exe'))])if(file&&fs.existsSync(file)&&fs.statSync(file).isFile())return file;return '';}
- async mine({entry,args,noteId}){if(!entry?.id)return;const db=openStore(this.root);try{db.exec('BEGIN IMMEDIATE');db.prepare('INSERT OR IGNORE INTO vocabulary(id,spelling,reading,definitions,status,created_at,original) VALUES(?,?,?,?,0,?,?)').run(entry.id,entry.spellings?.[0]||entry.readings?.[0]||'',entry.readings?.[0]||'',JSON.stringify(entry.definitions||[]),Math.floor(Date.now()/1000),JSON.stringify({entry,noteId}));if(args?.text&&!require('./saved-sentences.cjs').findExample(db,entry.id,args.text,this.gameId))db.prepare('INSERT INTO examples(word_id,game_id,text,translation,highlight_start,highlight_end,created_at,original) VALUES(?,?,?,?,?,?,?,?)').run(entry.id,this.gameId,args.text,args.translation||'',args.start||0,args.end||0,Math.floor(Date.now()/1000),JSON.stringify({translationSource:args.translationSource||(args.translation?'machine':''),readAt:Math.floor(Date.now()/1000)}));require('./anki-sync.cjs').link(db,Number(entry.id),Number(noteId));/* every Anki card leaves its line in 学习 → 句子 (source auto; a manual save stays manual) */let kept=null;if(args?.text)try{kept=require('./saved-sentences.cjs').save(db,{gameId:this.gameId,text:args.text,translation:args.translation||'',source:'auto'});}catch{}db.exec('COMMIT');if(kept?.id){require('./sentence-scenes.cjs').attach(this,kept.id);require('./saved-line-voice.cjs').attach({root:this.root,reader:this},kept.id,args.text);}if(kept?.created)this.runtime.emit?.('reader-event',{type:'sentence-saved'});return {sentenceSaved:!!kept?.created};}catch(e){db.exec('ROLLBACK');throw e;}finally{db.close();}}
+ async mine({entry,args,noteId}){
+  if(!entry?.id)return;
+  const db=openStore(this.root),sentences=require('./saved-sentences.cjs');
+  const origin=require('./learning-books.cjs').source(db,args?.bookId);
+  const gameId=origin.bookId?null:this.gameId;
+  let kept=null;
+  try{
+   db.exec('BEGIN IMMEDIATE');
+   db.prepare('INSERT OR IGNORE INTO vocabulary(id,spelling,reading,definitions,status,created_at,original) VALUES(?,?,?,?,0,?,?)')
+    .run(entry.id,entry.spellings?.[0]||entry.readings?.[0]||'',entry.readings?.[0]||'',JSON.stringify(entry.definitions||[]),Math.floor(Date.now()/1000),JSON.stringify({entry,noteId}));
+   if(args?.text&&!sentences.findExample(db,entry.id,args.text,gameId,origin.bookId)){
+    db.prepare('INSERT INTO examples(word_id,game_id,text,translation,highlight_start,highlight_end,created_at,original) VALUES(?,?,?,?,?,?,?,?)')
+     .run(entry.id,gameId,args.text,args.translation||'',args.start||0,args.end||0,Math.floor(Date.now()/1000),
+      JSON.stringify({...origin,translationSource:args.translationSource||(args.translation?'machine':''),readAt:Math.floor(Date.now()/1000)}));
+   }
+   require('./anki-sync.cjs').link(db,Number(entry.id),Number(noteId));
+   if(args?.text)try{kept=sentences.save(db,{...origin,gameId,text:args.text,translation:args.translation||'',source:'auto'});}catch{}
+   db.exec('COMMIT');
+  }catch(e){db.exec('ROLLBACK');throw e;}finally{db.close();}
+  if(kept?.id&&!origin.bookId){
+   require('./sentence-scenes.cjs').attach(this,kept.id);
+   require('./saved-line-voice.cjs').attach({root:this.root,reader:this},kept.id,args.text);
+  }
+  if(kept?.created)this.runtime.emit?.('reader-event',{type:'sentence-saved'});
+  return {sentenceSaved:!!kept?.created};
+ }
  stop(){
   try{require('./game-memory-job.cjs').cancel(this);}catch{}
   try{require('../core/owner-tests.cjs').revokeFor(this.root);}catch{}

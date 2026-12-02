@@ -1,0 +1,71 @@
+{
+ "schema": "megulit.game-diff",
+ "version": 1,
+ "key": "e6ce8d34bba0a7bb73cf11a3f19db35149abe8989dfef6ce433f7a634c55350f",
+ "layer": "game",
+ "source": "official",
+ "mode": "hide",
+ "settings": {
+  "source": {
+   "versionMatch": "exe"
+  },
+  "lang": {
+   "ja": {
+    "annotation": "ruby"
+   }
+  }
+ },
+ "exe": "",
+ "engine": "unity",
+ "app": "diff-maker/5",
+ "issuedAt": "",
+ "prints": {
+  "steam": "1243670",
+  "title": "f1b922aba3536d0a1c58d4fbc79da5a6f41e7473d25e04fa9bf0ca88ab5513f8"
+ },
+ "seedFormat": 1,
+ "status": "skeleton",
+ "slug": "higurashi-hou-ch8-matsuribayashi",
+ "builds": [
+  "6e270fef68784329bac1b2ae3f36a141b1585945e1e08e52c2bddedec663a6e2"
+ ],
+ "match": {
+  "exe": [
+   "HigurashiEp08.exe"
+  ],
+  "titles": [
+   "Higurashi When They Cry Hou - Ch.8 Matsuribayashi",
+   "ひぐらしのなく頃に奉 祭囃し編",
+   "寒蝉鸣泣之时 第八章 祭囃篇"
+  ]
+ },
+ "sourceLangs": [
+  "ja"
+ ],
+ "rev": 1,
+ "ext": {
+  "adapter": {
+   "tool": "megulit-adapter skeleton",
+   "confidence": "medium",
+   "why": [
+    "Higurashi script format",
+    "Unity Mono runtime"
+   ],
+   "layers": [
+    "locate",
+    "probe",
+    "identify",
+    "seed"
+   ],
+   "vndb": "v68",
+   "release": "Steam Windows 1243670"
+  },
+  "versionPrints": {
+   "6e270fef68784329bac1b2ae3f36a141b1585945e1e08e52c2bddedec663a6e2": {
+    "head": "54666c8886b320796a704568ed253007a0c755d42c445a4d211302a9a163f26e",
+    "pe": "2017.2.5.36295@5bfc275e",
+    "data": "8b38fd75cf0504f6496c32100059c3cede95520d6c8513f2dd0f8aba793c6f1a"
+   }
+  }
+ }
+}

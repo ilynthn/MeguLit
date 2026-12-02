@@ -32,9 +32,11 @@ function chineseNumber(value) {
 function titleParts(value) {
   const title = String(value || '').normalize('NFKC').trim()
     .replace(/^(?:\[[^\]]+\]\s*)+/u, '')
-    .replace(/\s*\([^()]*(?:文庫|版)[^()]*\)\s*$/u, '')
+    .replace(/\s*\([^()]*(?:文庫|コミックス?|ノベルス|版)[^()]*\)\s*$/u, '')
     .replace(/\s+[\p{L}\p{M}]{2,18}文庫(?:\s+.*)?$/u, '')
     .replace(/\s+/g, ' ').trim();
+  const enclosed = /^(.*?)\s*\((\d+(?:\.\d+)?)\)$/u.exec(title);
+  if (enclosed?.[1].trim()) return { title, base: enclosed[1].trim(), volume: Number(enclosed[2]) };
   const volume = /^(.*?)(?:\s*(?:第|巻|卷|卷[. ]*|巻[. ]*|vol\.?|volume|#)\s*|\s+|(?<=[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}。])\s*)(\d+(?:\.\d+)?)\s*[巻卷册冊]?$/iu.exec(title);
   if (volume?.[1].trim()) return { title, base: volume[1].trim(), volume: Number(volume[2]) };
   const ordinal = /^(.+?)第\s*([零〇一二两兩三四五六七八九十百]{1,6})\s*[巻卷册冊]$/u.exec(title);

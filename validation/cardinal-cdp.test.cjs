@@ -46,14 +46,13 @@ function environment(stage,{exitDelay=0,neverExit=false,cleanupFails=false}={}){
  class BrowserSocket extends EventTarget{
   constructor(url){super();this.url=url;state.sockets.push(this);queueMicrotask(()=>{if(stage==='connect-fail'&&!url.includes('/browser/'))this.dispatchEvent(new Event('error'));else if(stage!=='connect-hang'&&!(stage==='close-connect-hang'&&url.includes('/browser/')))this.dispatchEvent(new Event('open'));});}
   send(data){const m=JSON.parse(data);if(stage==='init-hang'&&!this.url.includes('/browser/'))return;
-   if(m.method==='Browser.close'){if(stage==='close-hang')return;queueMicrotask(()=>{child.exitCode=0;state.closed=true;child.emit('close',0);});}
+   if(m.method==='Browser.close'){if(stage==='close-hang')return;if(stage!=='ack-only')queueMicrotask(()=>{child.exitCode=0;state.closed=true;child.emit('close',0);});}
    queueMicrotask(()=>this.dispatchEvent(new MessageEvent('message',{data:JSON.stringify(stage==='init-reject'&&!this.url.includes('/browser/')?{id:m.id,error:{message:'injected init failure'}}:{id:m.id,result:{}})})));}
   close(){this.dispatchEvent(new Event('close'));}
  }
- const io={WebSocket:BrowserSocket,
+ const io={WebSocket:BrowserSocket,signalProcess:()=>true,
   fs:{mkdtempSync(){state.made++;return profile;},readFileSync(){return stage==='start-fail'?'':'1234\n/devtools/browser/one';},rmSync(dir){state.removed.push(dir);assert.equal(path.resolve(dir),profile);if(cleanupFails)throw Error('profile locked');}},
   spawn(_exe,args,options){state.spawned++;assert.ok(args.includes('--headless=new'));assert.equal(options.windowsHide,true);if(stage==='spawn-throw')throw Error('spawn rejected');return child;},
-  spawnSync(_cmd,args,options){assert.ok(args.includes(String(child.pid)));assert.equal(options.windowsHide,true);terminate();return {status:0};},
   fetch:async()=>stage==='target-hang'?new Promise(()=>{}):{json:async()=>[{type:'page',webSocketDebuggerUrl:'ws://unit/page/one'}]},
   sleep:()=>new Promise(r=>setTimeout(r,1))};
  return {io,state,child,options:{executable:'virtual-edge.exe',timeouts:{startup:15,target:15,connect:15,command:15,init:25,close:15,exit:60,cleanupAttempts:2}}};
@@ -105,12 +104,59 @@ test('a late child close does not let an already-rejected close pretend the prof
 });
 
 
-test('known browser exit or signal preserves its profile until close without targeting a reusable PID',async()=>{
+test('a browser that exited before close releases its profile without targeting its old PID',async()=>{
  for(const field of ['exitCode','signalCode']){
-  const env=environment('close-hang');const browser=await launch(env.options,env.io);env.child[field]=field==='exitCode'?0:'SIGTERM';
-  const before=env.state.sockets.length,closing=browser.close();let complete=false;closing.then(()=>complete=true);await new Promise(r=>setImmediate(r));assert.equal(complete,false);assert.deepEqual(env.state.removed,[]);assert.equal(env.state.killed,0);assert.equal(env.state.sockets.length,before,'no Browser.close reconnect after known exit');
-  env.state.closed=true;env.child.emit('close',0);await closing;assert.equal(env.state.killed,0);assert.equal(env.state.removed.length,1);
-  const stuck=environment('start-fail');stuck.child[field]=field==='exitCode'?0:'SIGTERM';stuck.options.timeouts.exit=2;
-  await assert.rejects(launch(stuck.options,stuck.io),error=>error.cleanupFailure?.processClosed===false);assert.equal(stuck.state.killed,0);assert.deepEqual(stuck.state.removed,[]);
+  const env=environment('close-hang');
+  const browser=await launch(env.options,env.io);
+  env.child[field]=field==='exitCode'?0:'SIGTERM';
+  env.child.emit('exit',env.child.exitCode,env.child.signalCode);
+  await browser.close();
+  assert.equal(env.state.killed,0);
+  assert.equal(env.state.removed.length,1);
  }
+});
+
+test('a startup failure preserves its original error when the child has already exited',async()=>{
+ const env=environment('start-fail');
+ env.child.exitCode=0;
+ await assert.rejects(launch(env.options,env.io),{message:'CARDINAL_BROWSER_START'});
+ assert.equal(env.state.killed,0);
+ assert.equal(env.state.removed.length,1);
+});
+
+test('a missing PID after Browser.close is confirmed even while child notifications are pending',async()=>{
+ const env=environment('ack-only',{neverExit:true});
+ const probes=[];
+ env.io.signalProcess=(pid,signal)=>{
+  probes.push([pid,signal]);
+  throw Object.assign(Error('process not found'),{code:'ESRCH'});
+ };
+ env.child.kill=()=>{env.state.killed++;return false;};
+ const browser=await launch(env.options,env.io);
+ await browser.close();
+ assert.deepEqual(probes,[[browser.pid,0]]);
+ assert.equal(env.state.killed,0);
+ assert.equal(env.state.removed.length,1);
+});
+
+test('an inconclusive PID probe and failed termination preserve the owned profile',async()=>{
+ const env=environment('ack-only',{neverExit:true});
+ env.io.signalProcess=()=>{throw Object.assign(Error('permission denied'),{code:'EPERM'});};
+ env.child.kill=()=>false;
+ const browser=await launch(env.options,env.io);
+ await assert.rejects(browser.close(),error=>error.cleanupFailure?.processClosed===false);
+ assert.deepEqual(env.state.removed,[]);
+});
+
+test('a browser that ignores Browser.close is ended by its own process handle, not a taskkill that can time out',async()=>{
+ const env=environment('ack-only');
+ let taskkills=0;
+ // The CI runner case: Edge was still shutting down and taskkill /T ran out of time without ending it.
+ env.io.spawnSync=()=>{taskkills++;return {error:{code:'ETIMEDOUT'}};};
+ const browser=await launch(env.options,env.io);
+ await browser.close();
+ assert.equal(taskkills,0);
+ assert.equal(env.state.killed,1);
+ assert.equal(env.state.closed,true);
+ assert.equal(env.state.removed.length,1);
 });

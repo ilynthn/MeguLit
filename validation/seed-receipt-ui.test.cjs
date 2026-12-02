@@ -87,7 +87,7 @@ test('Chinese summary has a label for every profile domain and every string enum
  assert.equal(format('library.partLabels..','序章'),'游戏根目录分部名称：序章');
 });
 
-test('detail card localizes both Chinese settings lists while preserving English and Japanese output',async t=>{
+async function receiptPage(t){
  let chromium;try{({chromium}=require(process.env.MEGULIT_PLAYWRIGHT||'H:/MeguLit-Work/pw/node_modules/playwright-core'));}catch{return t.skip('no playwright-core');}
  const browser=await chromium.launch({channel:'msedge',headless:true});t.after(()=>browser.close());
  const page=await browser.newPage();
@@ -95,10 +95,7 @@ test('detail card localizes both Chinese settings lists while preserving English
   const name=new URL(route.request().url()).pathname.slice(1);
   return ['first-player.js','seed-receipt.js','profile-summary.js'].includes(name)?route.fulfill({contentType:'text/javascript',body:fs.readFileSync(path.join(root,'web',name),'utf8')}):route.fulfill({contentType:'text/html',body:'<main class="main"><div class="detail-tabs"></div><div class="detail-main"><div id="host"></div></div></main>'});
  });
- const applied={'source.scriptSemantics':true,'source.uiTextRoute':'naninovel','draw.embed':true,'draw.embedTranslation':false,'placement.lineOffsetY':0,'lang.ja.annotation':'ruby','choice.filters':['^<br>$','^0$'],'choice.pageFrames':[]};
- const retained={'page.presentation':'adv','calibrate.hideMethod':'read','page.flowPage':null,'page.probeDialogRecovery':true};
- const payload={state:'applied',application:{layers:[{layer:'seed-skeleton',revision:4,keys:Object.keys(applied)}],personal:Object.keys(retained),values:{...applied,...retained}}};
- for(const locale of ['zh','en','ja']){
+ return async(locale,payload)=>{
   await page.goto('http://megulit.test/');
   await page.evaluate(async({locale,payload,escSource})=>{const {mountFirstPlayer}=await import('/first-player.js');
    const escapeHTML=new Function('return '+escSource)();
@@ -108,19 +105,67 @@ test('detail card localizes both Chinese settings lists while preserving English
    }});
   },{locale,payload,escSource:esc.toString()});
   const card=page.locator('.detail-main .first-player');await card.waitFor({state:'visible'});
+  return card;
+ };
+}
+
+test('the receipt names both settings from a verified opening notice',async t=>{
+ const {profileFor}=require('../core/profiles/index.cjs');
+ const notice={anchors:['最初の注意','架空の作品'],text:'これは架空の作品です。'};
+ const {application}=profileFor({engine:'renpy',official:{page:{ocrNotice:notice}},officialRev:2});
+ assert.deepEqual(application.layers[0].keys,['page.ocrNotice.anchors','page.ocrNotice.text']);
+ const show=await receiptPage(t);if(!show)return;
+ for(const [locale,anchors,text] of [
+  ['zh','开场注意事项的识别锚点','开场注意事项的校订正文'],
+  ['en','Opening notice OCR anchors','Opening notice verified text'],
+  ['ja','起動時の注意事項の OCR 照合語句','起動時の注意事項の校正済み本文'],
+ ]){
+  const card=await show(locale,{state:'applied',application});
+  const receipt=await card.locator('p').first().innerText();
+  assert.ok(receipt.includes(anchors),receipt);
+  assert.ok(receipt.includes(text),receipt);
+  assert.doesNotMatch(receipt,/page\.ocrNotice/);
+ }
+});
+
+for(const [key,labels] of [
+ ['source.speakerColors',[
+  ['zh','角色颜色：开启','角色颜色：关闭'],['en','Speaker colors = On','Speaker colors = Off'],['ja','話者の色 = オン','話者の色 = オフ'],
+ ]],
+ ['source.formLabels',[
+  ['zh','读取表单中的可见标签：开启','读取表单中的可见标签：关闭'],['en','Read visible form labels = On','Read visible form labels = Off'],
+  ['ja','フォームの表示ラベルを読み取る = オン','フォームの表示ラベルを読み取る = オフ'],
+ ]],
+])test('receipt localizes '+key+' enabled and disabled in all three languages',async t=>{
+ const show=await receiptPage(t);if(!show)return;
+ for(const [locale,on,off] of labels){
+  for(const [enabled,expected] of [[true,on],[false,off]]){
+   const card=await show(locale,{state:'applied',application:{layers:[{layer:'seed-game',revision:1,keys:[key]}],personal:[],values:{[key]:enabled}}});
+   assert.equal((await card.locator('p').first().innerText()).split(' · ').at(-1),expected);
+  }
+ }
+});
+
+test('detail card localizes both Chinese settings lists while preserving English and Japanese output',async t=>{
+ const show=await receiptPage(t);if(!show)return;
+ const applied={'source.ocrDialogue':false,'source.scriptSemantics':true,'source.uiTextRoute':'naninovel','draw.embed':true,'draw.embedTranslation':false,'placement.lineOffsetY':0,'lang.ja.annotation':'ruby','choice.filters':['^<br>$','^0$'],'choice.pageFrames':[]};
+ const retained={'page.presentation':'adv','calibrate.hideMethod':'read','page.flowPage':null,'page.probeDialogRecovery':true,'diagnostics.gpuDrawProbe':true};
+ const payload={state:'applied',application:{layers:[{layer:'seed-skeleton',revision:4,keys:Object.keys(applied)}],personal:Object.keys(retained),values:{...applied,...retained}}};
+ for(const locale of ['zh','en','ja']){
+  const card=await show(locale,payload);
   const rows=await card.locator('p').allInnerTexts();
   if(locale==='zh'){
    assert.deepEqual(rows,[
-    '本次应用 · 内置 Seed 基础适配 · 修订版 4 · 剧本语义判断：开启；只读界面文本来源：Naninovel 引擎；游戏内嵌原文与注音：开启；游戏内嵌译文：关闭；原文行垂直偏移（像素）：0；日语注音方式：假名注音；选项过滤规则：2 项（「^<br>$」、「^0$」）；选项页面边框图匹配规则：0 项',
-    '保留的本机设置 · 正文排版：对话框式（ADV）；校准隐藏方式：保留原文的阅读模式；流式页面排版：默认；输入后检查游戏对话框是否重新出现：开启',
+    '本次应用 · 内置 Seed 基础适配 · 修订版 4 · 将 OCR 识别的文字用作台词：关闭；剧本语义判断：开启；只读界面文本来源：Naninovel 引擎；游戏内嵌原文与注音：开启；游戏内嵌译文：关闭；原文行垂直偏移（像素）：0；日语注音方式：假名注音；选项过滤规则：2 项（「^<br>$」、「^0$」）；选项页面边框图匹配规则：0 项',
+    '保留的本机设置 · 正文排版：对话框式（ADV）；校准隐藏方式：保留原文的阅读模式；流式页面排版：默认；输入后检查游戏对话框是否重新出现：开启；GPU 绘制探针：开启',
    ]);
    assert.equal(await card.locator('br').count(),0);
    if(process.env.MEGULIT_PROFILE_SUMMARY_SCREENSHOT)await card.screenshot({path:process.env.MEGULIT_PROFILE_SUMMARY_SCREENSHOT});
   }else{
    const [current,local]=locale==='en'?['Applied this session','Retained local settings']:['今回適用','保持したローカル設定'];
    assert.deepEqual(rows,[
-    current+' · seed-skeleton rev 4 · '+(locale==='ja'?'スクリプト意味解析 = オン':'Script semantics = On')+', '+(locale==='ja'?'読み取り専用の画面テキストの取得元':'Read-only UI text source')+' = Naninovel, draw.embed = true, draw.embedTranslation = false, placement.lineOffsetY = 0, lang.ja.annotation = ruby, choice.filters, choice.pageFrames',
-    local+' · page.presentation = adv, calibrate.hideMethod = read, page.flowPage, '+(locale==='ja'?'入力後に会話ウィンドウの再表示を確認':'Check whether the dialogue box reappears after input')+' = true',
+    current+' · seed-skeleton rev 4 · '+(locale==='ja'?'OCRで認識した文字を台詞として使用':'Use OCR text as dialogue')+' = false, '+(locale==='ja'?'スクリプト意味解析 = オン':'Script semantics = On')+', '+(locale==='ja'?'読み取り専用の画面テキストの取得元':'Read-only UI text source')+' = Naninovel, draw.embed = true, draw.embedTranslation = false, placement.lineOffsetY = 0, lang.ja.annotation = ruby, choice.filters, choice.pageFrames',
+    local+' · page.presentation = adv, calibrate.hideMethod = read, page.flowPage, '+(locale==='ja'?'入力後に会話ウィンドウの再表示を確認':'Check whether the dialogue box reappears after input')+' = true, '+(locale==='ja'?'GPU 描画プローブ':'GPU draw probe')+' = true',
    ]);
   }
  }

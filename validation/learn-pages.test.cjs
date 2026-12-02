@@ -32,9 +32,22 @@ test('opening the dictionary home never records a look-up',async()=>{
  delete global.document;
 });
 
-test('the bridge only records dictionary calls that carry an operationId',()=>{
- const bridge=fs.readFileSync(path.join(__dirname,'..','services','bridge.cjs'),'utf8');
- assert.match(bridge,/if\(entries\.length&&typeof request\.operationId==='string'[^\n]*recordLookup/);
+test('the bridge only records dictionary calls that carry an operationId',async t=>{
+ const root=fs.mkdtempSync(path.join(os.tmpdir(),'learn-lookup-'));
+ const previous=process.env.MEGULIT_ROOT;
+ process.env.MEGULIT_ROOT=root;
+ t.after(()=>{if(previous===undefined)delete process.env.MEGULIT_ROOT;else process.env.MEGULIT_ROOT=previous;fs.rmSync(root,{recursive:true,force:true});});
+ const {dispatch}=require('../services/bridge.cjs');
+ const runtime={learning:()=>({request:async()=>({entries:[{spellings:['森'],readings:['もり'],definitions:['树林']}]})})};
+ const request={action:'dictionary',query:'森',source:'local'};
+ const db=require('../services/store.cjs').openStore(root);
+ try{
+  const count=()=>db.prepare('SELECT COUNT(*) n FROM lookup_events').get().n;
+  assert.ok((await dispatch(request,runtime)).length);
+  assert.equal(count(),0);
+  for(let i=0;i<2;i++)await dispatch({...request,operationId:'dictionary-search-1'},runtime);
+  assert.equal(count(),1);
+ }finally{db.close();}
 });
 
 test('one dictionary search uses one operationId, also for the local fallback',()=>{

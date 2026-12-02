@@ -1,4 +1,5 @@
 'use strict';
+const {openAppPage} = require('./helpers/edge-page-ready.cjs');
 // SPDX-License-Identifier: GPL-3.0-or-later
 /* 2026-11-29 (owner: 在关于页的我那个介绍里面 加入个qq群群号复制和展示二维码功能 / 我说的是alt+t): the Alt+T 关于 page's
    MeguLit entry gets 「QQ 交流群 1131267542」 with 复制 (copies the number, says 已复制) and 二维码, which opens the home
@@ -56,8 +57,7 @@ test('Alt+T 关于: QQ group number with 复制, and 二维码 opens the home ca
   const size=async(width,height)=>cdp.send('Emulation.setDeviceMetricsOverride',{width,height,deviceScaleFactor:1,mobile:false});
   const click=async([x,y])=>{await cdp.send('Input.dispatchMouseEvent',{type:'mouseMoved',x,y});for(const type of ['mousePressed','mouseReleased'])await cdp.send('Input.dispatchMouseEvent',{type,x,y,button:'left',clickCount:1});await sleep(300);};
   const shoot=async name=>{if(!shots)return;const r=await cdp.send('Page.captureScreenshot',{format:'png'});fs.writeFileSync(path.join(shots,name+'.png'),Buffer.from(r.data,'base64'));};
-  const load=async(lang='zh')=>{await cdp.send('Page.navigate',{url:`http://127.0.0.1:${server.address().port}/reader/index.html?lang=${lang}`});
-   let ready=false;for(let i=0;i<120&&!ready;i++){await sleep(250);ready=await cdp.evaluate('!!window.__MEGULIT_READER_READY__').catch(()=>false);}assert.ok(ready,'reader page loaded');
+  const load=async(lang='zh')=>{await openAppPage(cdp, 'reader', `http://127.0.0.1:${server.address().port}/reader/index.html?lang=${lang}`);
    assert.equal(await cdp.evaluate(OPEN_ABOUT),'ok');await sleep(400);};
   await size(1280,720);await load();let s=await cdp.evaluate(STATE);
   assert.ok(s.inMeguLit&&s.afterLinks,'the row is in MeguLit\'s own entry, under its links');

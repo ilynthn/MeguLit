@@ -11,6 +11,16 @@ enum Op { Text(String), Name(String), Tag(Tag), Label(String), Comment(String), 
 type Program=Vec<(usize,Op)>;
 type Macros=HashMap<String,Vec<Op>>;
 
+fn after_code<'a>(source:&'a str,close:&str)->Option<&'a str>{
+    if source.strip_prefix('@').is_some_and(|tag|tag.trim().eq_ignore_ascii_case(close)){
+        return Some("");
+    }
+    source.match_indices('[').find_map(|(at,_)|{
+        let (tag,after)=source[at+1..].split_once(']')?;
+        tag.trim().eq_ignore_ascii_case(close).then_some(after)
+    })
+}
+
 fn tokenize(source:&str)->Program{
     let mut out=Vec::new();let mut block=false;let mut code=String::new();
     for (idx,raw) in source.lines().enumerate(){
@@ -19,8 +29,9 @@ fn tokenize(source:&str)->Program{
         while let Some(t)=s.strip_prefix("/*"){if let Some((_,r))=t.split_once("*/"){s=r.trim_start()}else{block=true;s="";break;}}
         if s.is_empty(){continue;}
         if !code.is_empty(){
-            if s.eq_ignore_ascii_case(&format!("@{code}")){code.clear();continue;}
-            let end=format!("[{code}]");let Some(i)=s.to_ascii_lowercase().find(&end) else{continue};s=&s[i+end.len()..];code.clear();
+            let Some(after)=after_code(s,&code) else{continue;};
+            s=after.trim_start();code.clear();
+            if s.is_empty(){continue;}
         }
         if let Some(t)=s.strip_prefix(';'){out.push((pos,Op::Comment(t.trim().into())));continue;}
         if s.starts_with('*'){out.push((pos,Op::Label(s.split('|').next().unwrap_or(s).to_owned())));continue;}
@@ -42,7 +53,7 @@ fn tokenize(source:&str)->Program{
             let Some(j)=end else{out.push((pos,Op::Text(format!("[{s}"))));break;};
             let tag=parse_tag(&s[..j]);s=&s[j+1..];
             let close=match tag.name.as_str(){"iscript"=>Some("endscript"),"html"=>Some("endhtml"),_=>None};
-            if let Some(close)=close{let marker=format!("[{close}]");if let Some(i)=s.to_ascii_lowercase().find(&marker){s=&s[i+marker.len()..];}else{code=close.into();break;}}
+            if let Some(close)=close{if let Some(after)=after_code(s,close){s=after;}else{code=close.into();break;}}
             else{out.push((pos,Op::Tag(tag)));}
         }
         out.push((pos,Op::End));
@@ -74,6 +85,28 @@ fn lang(s:&str)->Option<&'static str>{
 }
 fn literal(v:&str)->bool{!v.is_empty()&&!v.starts_with(['&','%'])}
 fn kana(s:&str)->bool{s.chars().any(|c|('ぁ'..='ヺ').contains(&c))}
+fn body(row:&Line)->bool{matches!(row.kind,Some(Kind::Dialogue|Kind::Narration))}
+fn japanese_text(s:&str)->bool{kana(s)||s.chars().any(|c|('㐀'..='鿿').contains(&c))}
+
+fn project_japanese(scene:&mut Script){
+    let mut anchors=Vec::with_capacity(scene.lines.len());
+    let mut after=-1;
+    scene.lines.retain_mut(|row|{
+        let Some(ja)=row.langs.remove("ja") else{anchors.push(after);return false;};
+        after+=1;anchors.push(after);
+        row.index=after as u32;
+        row.text=ja;
+        // Formatting offsets belong to the source text; a different script needs its own ranges.
+        row.colors.clear();row.readings.clear();row.ruby.clear();
+        true
+    });
+    scene.choices.retain_mut(|group|{
+        if !group.options.iter().all(|o|o.langs.contains_key("ja")){return false;}
+        if group.after>=0{group.after=anchors[group.after as usize];}
+        for opt in &mut group.options{opt.text=opt.langs.remove("ja").unwrap();}
+        true
+    });
+}
 
 #[derive(Default)]
 struct Reader<'a>{
@@ -104,6 +137,7 @@ impl Reader<'_>{
     fn text(&mut self,pos:usize,s:&str){
         if s.is_empty(){return;}
         if let Some(opt)=&mut self.link{
+            self.reading=None;
             for (lang,map) in &self.maps{opt.langs.entry(lang.clone()).or_default().push_str(map["scenario"][s].as_str().unwrap_or(s));}
             opt.text.push_str(s);return;
         }
@@ -130,7 +164,10 @@ impl Reader<'_>{
     fn tag(&mut self,pos:usize,t:&Tag,args:&HashMap<String,String>,stack:&mut HashSet<String>){
         let value=|k:&str|{
             let s=t.attrs.get(k).map(String::as_str).unwrap_or("");
-            s.strip_prefix('%').and_then(|p|args.get(p)).map(String::as_str).unwrap_or(s)
+            let Some(expr)=s.strip_prefix('%') else{return s;};
+            let mut parts=expr.split('|');
+            let key=parts.next().unwrap_or("").trim();
+            args.get(key).map(String::as_str).unwrap_or_else(||parts.next().map(str::trim).unwrap_or(s))
         };
         match t.name.as_str(){
             "chara_new"=>{if literal(value("jname")){self.names.insert(value("name").into(),value("jname").into());}}
@@ -142,7 +179,9 @@ impl Reader<'_>{
             "ruby"=>{let r=value("text");if literal(r){
                 let base=value("str");
                 if literal(base){let start=self.line.text.encode_utf16().count();self.text(pos,base);
-                    self.line.ruby.push([base.into(),r.into()]);self.line.readings.push(RubySpan{start,end:start+base.encode_utf16().count(),reading:r.into()});}
+                    if self.link.is_none(){
+                        self.line.ruby.push([base.into(),r.into()]);self.line.readings.push(RubySpan{start,end:start+base.encode_utf16().count(),reading:r.into()});
+                    }}
                 else{self.reading=Some(r.into());}
             }}
             "voconfig"=>{if let Ok(number)=value("number").parse(){if literal(value("vostorage")){self.auto.insert(value("name").into(),(value("vostorage").into(),number));}}}
@@ -174,7 +213,9 @@ pub fn parse(mut input:impl BufRead)->Result<Vec<Script>,Box<dyn std::error::Err
     while !input.fill_buf()?.is_empty(){
         let name=String::from_utf8(crate::frame::read(&mut input)?)?;let raw=crate::text::decode(&crate::frame::read(&mut input)?);
         if let Some(locale)=name.strip_prefix("@lang/").and_then(|s|s.strip_suffix(".json")){
-            if let Some(tag)=lang(locale){dict.insert((locale.to_string(),tag),serde_json::from_str::<Value>(&raw)?);}
+            if let Some(tag)=lang(locale){
+                if let Ok(value)=serde_json::from_str::<Value>(&raw){dict.insert((locale.to_string(),tag),value);}
+            }
         }else{programs.insert(name,tokenize(&raw));}
     }
     let mirrored:HashSet<_>=dict.keys().filter(|(folder,_)|programs.contains_key("first.ks")&&programs.contains_key(&format!("{folder}/first.ks"))).map(|(folder,_)|folder.clone()).collect();
@@ -206,6 +247,8 @@ pub fn parse(mut input:impl BufRead)->Result<Vec<Script>,Box<dyn std::error::Err
     }
     // A translated script with its own entry point can change its branch graph. Only pair
     // mirrored sites with the same physical line, kind and structure; JSON keys are authoritative.
+    let japanese_tracks:HashSet<_>=parsed.iter().filter(|(_,scene)|scene.lines.iter().any(|row|body(row)&&kana(&row.text)))
+        .map(|(name,_)|track(name)).collect();
     let mut scripts=Vec::new();
     for (name,mut scene) in parsed.clone(){
         if name.split_once('/').is_some_and(|(p,tail)|mirrored.contains(p)&&parsed.contains_key(tail)){continue;}
@@ -219,19 +262,16 @@ pub fn parse(mut input:impl BufRead)->Result<Vec<Script>,Box<dyn std::error::Err
             for (a,b) in scene.lines.iter_mut().zip(&other.lines){if a.text!=b.text{a.langs.entry(tag.into()).or_insert_with(||b.text.clone());}}
             for (a,b) in scene.choices.iter_mut().zip(&other.choices){for (o,p) in a.options.iter_mut().zip(&b.options){if o.text!=p.text{o.langs.entry(tag.into()).or_insert_with(||p.text.clone());}}}
         }
-        let japanese_base=scene.lines.iter().any(|l|matches!(l.kind,Some(Kind::Dialogue|Kind::Narration)) && kana(&l.text));
-        if !japanese_base {
-            scene.lines.retain_mut(|row|{
-                let Some(ja)=row.langs.remove("ja") else{return false;};
-                row.text=ja;
-                // Formatting offsets belong to the source text; a different script needs its own ranges.
-                row.colors.clear();row.readings.clear();row.ruby.clear();
-                true
-            });
-            scene.choices.retain_mut(|group|group.options.iter().all(|o|o.langs.contains_key("ja")));
-            for group in &mut scene.choices{for opt in &mut group.options{opt.text=opt.langs.remove("ja").unwrap();}}
+        let locale=track(&name);
+        let japanese_base=scene.lines.iter().any(|row|body(row)&&kana(&row.text));
+        if lang(&locale)!=Some("ja") && !japanese_base {
+            if scene.lines.iter().any(|row|body(row)&&row.langs.contains_key("ja")) {
+                project_japanese(&mut scene);
+            } else if lang(&locale).is_some()||!japanese_tracks.contains(&locale){
+                continue;
+            }
         }
-        if scene.lines.iter().any(|l|matches!(l.kind,Some(Kind::Dialogue|Kind::Narration)) && kana(&l.text)){scripts.push(scene);}
+        if scene.lines.iter().any(|row|body(row)&&japanese_text(&row.text)){scripts.push(scene);}
     }
     Ok(scripts)
 }
@@ -240,18 +280,63 @@ pub fn parse(mut input:impl BufRead)->Result<Vec<Script>,Box<dyn std::error::Err
 mod tests {
     use super::*;
 
-    #[test]
-    fn tyrano_mirror_keeps_its_own_names_and_requires_matching_labels(){
+    fn scripts<const N:usize>(inputs:[(&str,&str);N])->Vec<Script>{
         let mut input=Vec::new();
-        for (name,source) in [("@lang/ch.json","{}"),("first.ks","*start"),("ch/first.ks","*start"),
-            ("a.ks","*route\n@chara_new name=a jname=葵\n#a\nこんにちは。"),
-            ("ch/a.ks","*route\n@chara_new name=a jname=小葵\n#a\n你好。"),
-            ("b.ks","*ending\nさようなら。"),("ch/b.ks","*different\n错配。")] {
+        for (name,source) in inputs {
             for s in [name,source]{input.extend_from_slice(&(s.len() as u32).to_le_bytes());input.extend_from_slice(s.as_bytes());}
         }
-        let scripts=parse(std::io::Cursor::new(input)).unwrap();
+        parse(std::io::Cursor::new(input)).unwrap()
+    }
+
+    #[test]
+    fn tyrano_mirror_keeps_its_own_names_and_requires_matching_labels(){
+        let scripts=scripts([("@lang/ch.json","{}"),("first.ks","*start"),("ch/first.ks","*start"),
+            ("a.ks","*route\n@chara_new name=a jname=葵\n#a\nこんにちは。"),
+            ("ch/a.ks","*route\n@chara_new name=a jname=小葵\n#a\n你好。"),
+            ("b.ks","*ending\nさようなら。"),("ch/b.ks","*different\n错配。")]);
         assert_eq!(scripts[0].lines[0].speaker.as_deref(),Some("葵"));
         assert_eq!(scripts[0].lines[0].langs["zh-Hans"],"你好。");
         assert!(scripts[1].lines[0].langs.is_empty());
+    }
+
+    #[test]
+    fn tyrano_accepts_spaced_code_endings_and_kanji_in_a_japanese_track(){
+        let result=scripts([("codes.ks","前の台詞です。\n[iscript]\n除外です。\n[ endscript ]後の台詞です。\n[html]除外です。[ endhtml ]最後です。\n@iscript\n除外です。\n@ endscript\nもう一行です。"),
+            ("kanji.ks","#葵\n明日出発。"),("@lang/en.json",r#"{"scenes":"#)]);
+        assert_eq!(result[0].lines.iter().map(|row|row.text.as_str()).collect::<Vec<_>>(),
+            ["前の台詞です。","後の台詞です。","最後です。","もう一行です。"]);
+        assert_eq!(result[1].lines[0].text,"明日出発。");
+        assert_eq!(result[1].lines[0].speaker.as_deref(),Some("葵"));
+    }
+
+    #[test]
+    fn tyrano_reanchors_a_menu_after_untranslated_rows_are_removed(){
+        let result=scripts([("menu.ks","第一行。\n第二行。\n[glink text=同意 target=*yes][glink text=取消 target=*no][s]"),
+            ("@lang/ja.json",r#"{"scenes":{"menu.ks":{"scenario":{"第一行。":"最初の行です。"},"tag":{"glink":{"text":{"同意":"進む","取消":"戻る"}}}}}}"#)]);
+        let scene=&result[0];
+        assert_eq!(scene.lines.len(),1);
+        assert_eq!((scene.lines[0].index,scene.lines[0].text.as_str()),(0,"最初の行です。"));
+        assert_eq!(scene.choices[0].after,0);
+        assert_eq!(scene.choices[0].options.iter().map(|o|(o.text.as_str(),o.target.as_deref())).collect::<Vec<_>>(),
+            [("進む",Some("*yes")),("戻る",Some("*no"))]);
+    }
+
+    #[test]
+    fn tyrano_macro_defaults_and_ruby_are_scoped_to_the_choice(){
+        let result=scripts([("menu.ks",r#"
+[macro name=show]
+[glink text=%label|戻る target=*exit]
+[endmacro]
+はじめまして。
+[show label=進む][show][show label=""]
+[link target=*trip][ruby text=たび]旅に出る[endlink]
+[link target=*stay][ruby text=まち str=町]に残る[endlink][s]
+見送ります。
+"#)]);
+        let scene=&result[0];
+        assert_eq!(scene.choices[0].options.iter().map(|o|(o.text.as_str(),o.target.as_deref())).collect::<Vec<_>>(),
+            [("進む",Some("*exit")),("戻る",Some("*exit")),("旅に出る",Some("*trip")),("町に残る",Some("*stay"))]);
+        assert_eq!(scene.lines.last().unwrap().text,"見送ります。");
+        assert!(scene.lines.iter().all(|row|row.readings.is_empty()&&row.ruby.is_empty()));
     }
 }

@@ -1,0 +1,37 @@
+{
+ "schema": "megulit.game-diff",
+ "version": 1,
+ "key": "ddccddb5679519199196854fe5020c73c79bcceceb3125c674dc1bfbbcbbb75c",
+ "layer": "version",
+ "source": "official",
+ "settings": {
+  "lang": {
+   "ja": { "pairing": "patch" }
+  },
+  "source": {
+   "artemisQuoteSpans": false,
+   "autoSelectSkip": []
+  },
+  "draw": {
+   "advhdInput": false,
+   "cmvsInput": false,
+   "fvpInput": false,
+   "minoriInput": false,
+   "spikechunsoftInput": false,
+   "kemcoSprites": false,
+   "embed": false,
+   "embedTranslation": true,
+   "viaRoles": []
+  }
+ },
+ "exe": "HigurashiEp02.exe",
+ "engine": "unity",
+ "app": "diff-maker/5",
+ "issuedAt": "",
+ "prints": {
+  "exe": "ddccddb5679519199196854fe5020c73c79bcceceb3125c674dc1bfbbcbbb75c",
+  "head": "1d7e8e58aff34291786085fcb31ccdaf209dbf749a1d98940998b40914a039f7",
+  "pe": "5.2.2.22320@56261962"
+ },
+ "rev": 1
+}

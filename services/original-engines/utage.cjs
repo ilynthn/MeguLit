@@ -7,6 +7,7 @@
 const fs=require('node:fs'),path=require('node:path');
 const ufs=require('./unityfs.cjs'),ser=require('./unity-serialized.cjs'),ua=require('./unity-assets.cjs');
 const {stat}=require('./file-key.cjs');
+const {utageMarkup}=require('../../core/utage-text.cjs');
 
 const KANA=/[ぁ-ゖァ-ヺ]/,HAN=/[一-鿿]/,PROSE_PUNCT=/[。！？!?…「」『』.,\s]/;
 const RUBY=/<ruby=([^>]*)>([\s\S]*?)<\/ruby>/gi;
@@ -17,10 +18,12 @@ const SCENARIO_PATCH=/[\\/]StreamingAssets[\\/].*[\\/][^\\/]+-patch[\\/][^\\/]+\
 
 function clean(s){
  const pairs=[];
- let t=String(s||'').replace(RUBY,(_,r,b)=>{if(b.trim()&&r.trim())pairs.push([b,r]);return b;});
+ let t=utageMarkup(s||'').replace(RUBY,(_,r,b)=>{if(b.trim()&&r.trim())pairs.push([b,r]);return b;});
  t=t.replace(/<br\s*\/?>|\\n/gi,'\n').replace(TAG,'').trim();
  return {text:t,ruby:pairs.length?pairs:null};
 }
+// A translation cell that holds only tags (a lone <dash=2>) has no words: the slot stays untranslated.
+function translation(s){return String(s||'').replace(TAG,'').trim()?clean(s).text:'';}
 
 function monoHeader(raw,version){
  const pidBytes=version>=14?8:4,at=4+pidBytes+4+4+pidBytes;
@@ -246,11 +249,12 @@ function speakerResolver(chapters){
    }
   }
  }
- return raw=>{
+ return (raw,useDefaults=true)=>{
   const k=String(raw||'').trim();if(!k)return '';
   const nt=charToName.get(k)||k;
   const name=locJa.get(nt)||nt,param=/^<param=([^<>]+)>$/i.exec(name);
-  return param?defaults.get(param[1])||k:name;
+  if(param)return useDefaults?(defaults.get(param[1])||k):'';
+  return name;
  };
 }
 
@@ -290,25 +294,28 @@ function loadDir(dir){
  for(const {sheets} of selectBooks(books)){
   for(const s of sheets){
    const cols=pickColumns(s.rows);if(!cols)continue;
-   const lines=[],zh=[],ruby=[],speakers=[];
+   const lines=[],zh=[],ruby=[],speakers=[],who=[],colorSpans={};
    for(const r of s.rows.slice(cols.hi+1)){
     const cmd=cols.cCmd>=0?String(r[cols.cCmd]||'').trim():'';
     if(cmd.startsWith('//'))continue;
     const src=clean(r[cols.srcCol]);
     if(!src.text||(cmd&&src.text.startsWith('//')))continue;
-    const z=cols.zhCol>=0?clean(r[cols.zhCol]).text:'';
-    const sp=!cmd&&cols.cArg1>=0?resolveSpeaker(r[cols.cArg1]):'';
+    const z=cols.zhCol>=0?translation(r[cols.zhCol]):'';
+    const actor=!cmd&&cols.cArg1>=0?r[cols.cArg1]:'';
+    const sp=resolveSpeaker(actor),color=actor && colors.get(actor);
+    who.push(resolveSpeaker(actor,false));
+    if(color)colorSpans[lines.length]=[{start:0,end:src.text.length,color}];
     lines.push(src.text);zh.push(z);ruby.push(src.ruby);speakers.push(sp);
     for(const oc of cols.otherCols){
-     const ov=clean(r[oc]).text;
+     const ov=translation(r[oc]);
      if(ov)foreignRows.push([ov,src.text]);
     }
    }
    const rawName=String(s.name||'sheet').split(':').pop().trim()||'sheet';
    let key=rawName.toLowerCase(),n=1,base=key;
    while(sceneMap.has(key))key=base+'~'+(++n);
-   const model=semantic.interpret(key,s,cols,resolveSpeaker,colors,clean);
-   const payload=Buffer.from(JSON.stringify({lines,zh:cols.zhCol>=0?zh:[],ruby,speakers,model}),'utf8');
+   const model=semantic.interpret(key,s,cols,resolveSpeaker,colors,translation);
+   const payload=Buffer.from(JSON.stringify({lines,zh:cols.zhCol>=0?zh:[],ruby,speakers,who,colorSpans,model}),'utf8');
    sceneMap.set(key,{name:rawName,body:lines.length>0,read:()=>payload});
   }
  }
@@ -324,6 +331,8 @@ function parse(buf){
  if(Array.isArray(doc.zh)&&doc.zh.length)out.zh=doc.zh;
  if(Array.isArray(doc.ruby)&&doc.ruby.some(Boolean))out.ruby=doc.ruby;
  if(Array.isArray(doc.speakers)&&doc.speakers.some(Boolean))out.speakers=doc.speakers;
+ if(doc.who?.some(Boolean))out.who=doc.who;
+ if(doc.colorSpans&&Object.keys(doc.colorSpans).length)out.colorSpans=doc.colorSpans;
  return out;
 }
 

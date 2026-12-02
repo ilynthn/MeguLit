@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 'use strict';
+const {openAppPage} = require('./helpers/edge-page-ready.cjs');
 const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),os=require('node:os'),path=require('node:path');
 const {launch,findBrowser}=require('../services/cardinal/cdp.cjs');
 const {startWeb}=require('./library-views-perf.cjs');
@@ -37,8 +38,7 @@ test('reader restart restores installed status and bounds the recorded opening n
  });
  for(let boot=0;boot<2;boot++){
   learning=new FixtureLearning(folder);
-  await page.goto('http://127.0.0.1:'+web.address().port+'/reader/index.html');
-  await page.waitForFunction(()=>window.__MEGULIT_READER_READY__);
+  await openAppPage(page, 'reader', 'http://127.0.0.1:'+web.address().port+'/reader/index.html');
   assert.deepEqual(await page.evaluate(()=>{const b=window.__megulitChinese;return [b.localLearningReady,b.localLearningProgress,!!document.querySelector('.megulit-learning-notice')];}),[true,{stage:'ready',percent:100},false]);
   await page.evaluate(()=>window.__megulitChinese.openSettings());
   await page.waitForFunction(()=>document.querySelector('.megulit-learning-panel [data-learning-stage]'));
@@ -121,8 +121,7 @@ test('reopened CLANNAD replaces the old OCR page and Alt+T re-pick leads to clic
    return {replies:[]};
   }};
  });
- await page.goto('http://127.0.0.1:'+web.address().port+'/reader/index.html');
- await page.waitForFunction(()=>window.__MEGULIT_READER_READY__);
+ await openAppPage(page, 'reader', 'http://127.0.0.1:'+web.address().port+'/reader/index.html');
  const flush=extra=>page.evaluate(batch=>{for(const m of batch)window.readerEvent(m);},[...events.splice(0),...(extra||[])]);
  const bounds={readerX:495,readerY:806,readerWidth:787,readerHeight:188,clientX:248,clientY:64,clientWidth:1243,clientHeight:933};
  const bind=async (gameProcessId,gameStarted,gameHwnd)=>{

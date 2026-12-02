@@ -17,9 +17,9 @@ export const STEPS = [
   {
     t: T('第一次玩', 'はじめて遊ぶ', 'First run'),
     d: T(
-      ['解压后运行 <code>MeguLit.exe</code>，选好放游戏的文件夹', '点作品，再点「启动游戏」，建议用窗口模式玩', '阅读层会自己接上；按 ' + k('Alt') + ' + ' + k('T') + ' 打开菜单'],
-      ['解凍して <code>MeguLit.exe</code> を起動し、ゲームのフォルダを選ぶ', '作品を選んで「ゲーム起動」。ウィンドウモードがおすすめ', '読書レイヤーは自動でつながります。' + k('Alt') + ' + ' + k('T') + ' でメニュー'],
-      ['Unzip and run <code>MeguLit.exe</code>, then pick the folder with your games', 'Choose a game and press Launch; windowed mode works best', 'The reading layer attaches by itself; ' + k('Alt') + ' + ' + k('T') + ' opens the menu'],
+      ['双击下载的安装程序，装好后打开 MeguLit，选好放游戏的文件夹', '点作品，再点「启动游戏」，建议用窗口模式玩', '阅读层会自己接上；按 ' + k('Alt') + ' + ' + k('T') + ' 打开菜单'],
+      ['ダウンロードしたインストーラーを開き、インストール後に MeguLit でゲームのフォルダーを選ぶ', '作品を選んで「ゲーム起動」。ウィンドウモードがおすすめ', '読書レイヤーは自動でつながります。' + k('Alt') + ' + ' + k('T') + ' でメニュー'],
+      ['Open the downloaded installer, then open MeguLit and pick the folder with your games', 'Choose a game and press Launch; windowed mode works best', 'The reading layer attaches by itself; ' + k('Alt') + ' + ' + k('T') + ' opens the menu'],
     ),
   },
   {
