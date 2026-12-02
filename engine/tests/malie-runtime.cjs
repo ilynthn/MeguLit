@@ -89,7 +89,8 @@ require('./semantic-replay.cjs')('malie',async({game,hook,refresh})=>{
   assert.equal(hook.state.hookSource,scene);
   const observed=['進む','読み続ける'];
   assert.equal(hook.scriptSync.choiceGroup([observed[1]]),null);
-  hook.choice={options:()=>observed,items:[]};
+  hook.choice=hook.newChoiceCapture();
+  hook.choice.options=()=>observed;
   hook.requestChoices(0,true,observed.map((text,i)=>({text,box:{x:0,y:i*10,w:10,h:10}})));
   assert.deepEqual(hook.state.hookChoices?.items.map(option=>option.text),observed);
   assert.equal(hook.semanticTranslation(observed[1],true),true);
