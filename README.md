@@ -260,8 +260,8 @@ Anki 需要自己安装 Anki 和 AnkiConnect，MeguLit 可以一键装好 AnkiCo
 > [!IMPORTANT]
 > **游戏剧情必须是日文原文**。MeguLit 读的是游戏正在显示的台词，剧情被汉化后读到的就不是日文。只汉化了菜单、剧情仍是日文的游戏不受影响；汉化版可以先试试「工具 → 日文原版恢复」
 
-1. 去 [Releases](https://github.com/ilynthn/MeguLit/releases/latest) 下载 `MeguLit-v1.4.26-win-x64.zip`，完整解压后双击 `Install MeguLit.cmd`。确认安装后，安装程序会按需安装包内的微软 Visual C++ x64 运行库
-2. 第一次启动会弹出安装窗口，马上开始下载运行组件（约 565 MB，含注音词典和 AivisSpeech 语音引擎，需要约 1.8 GB 空间）。下载的同时选好安装位置和快捷方式，点「安装」，下完自动装好；中途关掉，下次打开会接着下
+1. 去 [Releases](https://github.com/ilynthn/MeguLit/releases/latest) 下载 Windows 安装程序并双击。已经装过的话，直接在 MeguLit 内更新
+2. 选择安装位置和快捷方式，点「安装」下载运行组件（约 565 MB，含注音词典和 AivisSpeech 语音引擎，需要约 1.8 GB 空间）。安装程序会按需安装微软 Visual C++ x64 运行库
 3. 选好放游戏的文件夹，等游戏库扫描完
 4. 点一部作品 →「启动游戏」，**用窗口模式玩**
 5. 零基础的话，先去 学习 → 五十音
@@ -468,8 +468,8 @@ Supported engines and what works for each: [engine coverage](docs/engine-coverag
 
 ### Install
 
-1. Download `MeguLit-v1.4.26-win-x64.zip` from [Releases](https://github.com/ilynthn/MeguLit/releases/latest), extract the entire archive, and run `Install MeguLit.cmd`. After you confirm, Setup installs the bundled Microsoft Visual C++ x64 Runtime if needed
-2. The setup window starts downloading the runtime components at once (about 565 MB, with the furigana dictionaries and the AivisSpeech voice engine). Pick the install folder meanwhile and press *Install*
+1. Download and open the Windows installer from [Releases](https://github.com/ilynthn/MeguLit/releases/latest). If MeguLit is already installed, open the app to update it
+2. Choose an install folder and shortcuts, then click *Install* to download the runtime components (about 565 MB, including the furigana dictionaries and AivisSpeech voice engine). Setup installs the Microsoft Visual C++ x64 Runtime if needed
 3. Choose your game folder, pick a game and press *Launch*. Play in **windowed mode**. Press <kbd>Alt</kbd> + <kbd>T</kbd> for the menu
 
 The game's story text must be the original Japanese. Needs Windows 10 / 11 x64 and the WebView2 Runtime. MeguLit updates itself; only program files are replaced.
@@ -542,8 +542,8 @@ GPL-3.0-or-later · [LICENSE](LICENSE) · [THIRD-PARTY.md](THIRD-PARTY.md)
 
 ### インストール
 
-1. [Releases](https://github.com/ilynthn/MeguLit/releases/latest) から `MeguLit-v1.4.26-win-x64.zip` をダウンロードしてすべて展開し、`Install MeguLit.cmd` を実行。インストールの確認後、必要に応じて同梱の Microsoft Visual C++ x64 ランタイムがインストールされます
-2. 初回セットアップを開くとすぐコンポーネント（約 565 MB）のダウンロードが始まるので、その間にインストール先を選んで「インストール」を押す
+1. [Releases](https://github.com/ilynthn/MeguLit/releases/latest) から Windows インストーラーをダウンロードして開きます。インストール済みの場合は MeguLit のアプリ内で更新してください
+2. インストール先とショートカットを選んで「インストール」を押すと、コンポーネント（約 565 MB）のダウンロードが始まります。必要に応じて Microsoft Visual C++ x64 ランタイムもインストールします
 3. ゲームフォルダを選び、作品を選んで「ゲーム起動」。**ウィンドウモード**で遊んでください。<kbd>Alt</kbd> + <kbd>T</kbd> でメニュー
 
 シナリオ本文は日本語原文である必要があります。Windows 10 / 11 x64 と WebView2 Runtime が必要です。アップデートは自動で、プログラムだけを置き換えます

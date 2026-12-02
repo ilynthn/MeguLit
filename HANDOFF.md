@@ -101,6 +101,7 @@
 | Codex | Naninovel 正文局部字色同步到阅读层 | — | t3/naninovel-inline-text-colors | 11-30 | 等 CI |
 | Codex | 游戏钩子拒绝访问时记录 Win32 错误码、停止重连并提示权限处理 | — | t3/hook-permission-error | 11-30 | 等 CI 和实机复测（PR #1549） |
 | Codex | 游戏钩子拒绝访问时记录 Win32 错误码、停止重连并提示权限处理 | — | t3/hook-permission-error | 11-30 | PR #1549 已回放普通实例退出、管理员 profile 分离与原生托盘退出，实际高权限启动待复测 |
+| Codex | 热更新安装时校验缓存包并隔离解包输入 | — | t3/secure-elevated-launch | 11-30 | 等 CI |
 | Codex | 阅读层把剧本中的「人（にほんじん）」借给普通的「人」 | — | t3/fix-reading-person-pronunciation | 11-30 | 等 CI #1548 |
 | Codex | ひぐらしのなく頃に奉 綿流し編（寒蝉鸣泣之时 第二章 棉流篇）群主实测反馈，Unity/07th-Mod 共用层 | #1512 | adapt/higurashi-wata | 11-30 | 待群主重测（PR #1525，和全章节 #1531 衔接） |
 | Codex | 限制自动截图频率并保留原文隐藏确认 | — | t3/disable-runtime-screenshots | 11-30 | 等 CI 和评审 #1562 |

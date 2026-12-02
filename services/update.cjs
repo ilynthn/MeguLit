@@ -86,7 +86,7 @@ async function installedSize(current,fetcher=fetch){
  try{let r=await releaseFetch(fetcher,'tags/v'+String(current).replace(/^v/,''),10000);if(!r.ok&&base(current)!==String(current).replace(/^v/,''))r=await releaseFetch(fetcher,'tags/v'+base(current),10000);if(!r.ok)return 0;return asset(await r.json()).size||0;}catch{return 0;}
 }
 
-let state={phase:'idle'},job=null,found=null,pendingForced=null,launching=null;
+let state={phase:'idle'},job=null,found=null,pendingForced=null,launching=null,hotInstall=null;
 const status=()=>pendingForced?{phase:'downloading',received:0,total:0,hot:false}:{...state};
 
 /* v1.1.8 hotfixes: a release can be replaced in place under the same version. The package this install came from is
@@ -143,8 +143,9 @@ async function check(current,fetcher=fetch,root=''){current=String(current||'').
    digest still decide. */
 async function download(urls,rel,fetcher,zip,root){
  const accept=(r,url)=>{const final=new URL(r.url||url);if(final.protocol!=='https:'||!(HOSTS.has(final.hostname)||MIRROR_HOSTS.has(final.hostname)))throw Error('UPDATE_URL_REJECTED');};
+ let verified;
  try{
-  await require('../core/fast-download.cjs').download({urls,china:inChina(),dest:zip,size:rel.size||0,sha256:rel.digest||'',fetch:fetcher,accept,userAgent:'MeguLit-Updater',
+  verified=await require('../core/fast-download.cjs').download({urls,china:inChina(),dest:zip,size:rel.size||0,sha256:rel.digest||'',fetch:fetcher,accept,userAgent:'MeguLit-Updater',
    onProgress:p=>{state.received=p.received;if(p.total)state.total=p.total;},log:line=>updateLog(root,'download '+line)});
  }catch(error){
   if(error.code==='HASH_MISMATCH')throw Error('UPDATE_HASH_MISMATCH');if(error.code==='SIZE_MISMATCH')throw Error('UPDATE_SIZE_MISMATCH');
@@ -154,16 +155,21 @@ async function download(urls,rel,fetcher,zip,root){
  }
  const data=fs.readFileSync(zip);
  if(data.subarray(0,2).toString('latin1')!=='PK'){fs.rmSync(zip,{force:true});throw Error('UPDATE_NOT_ZIP');}
- return data;
+ if(crypto.createHash('sha256').update(data).digest('hex')!==verified.sha256){fs.rmSync(zip,{force:true});throw Error('UPDATE_HASH_MISMATCH');}
+ return {size:data.length,sha256:verified.sha256};
 }
 function start(root,current,fetcher=fetch,{forceLatest=false}={}){current=String(current||'').trim().replace(/^v/,'');
  if(testBuild())return Promise.resolve(status());
  if(forceLatest&&pendingForced)return pendingForced;
  /* A manual/silent download already in flight must finish before the forced full-package job starts. Never
     expose that earlier package as ready to the forced dialog, and never write two downloads to the same cache */
- if(forceLatest&&job&&!['ready','error','installed','applied'].includes(state.phase)){
-  pendingForced=job.catch(()=>{}).then(()=>{pendingForced=null;job=null;return start(root,current,fetcher,{forceLatest:true});});return pendingForced;
+ const busy=launching||(job&&!['ready','error','installed','applied'].includes(state.phase)?job:null);
+ if(forceLatest&&busy){
+  pendingForced=busy.catch(()=>{}).then(()=>{pendingForced=null;job=null;return start(root,current,fetcher,{forceLatest:true});});
+  pendingForced.catch(()=>{});
+  return pendingForced;
  }
+ if(hotInstall)return launching;
  if(forceLatest){job=null;found=null;state={phase:'downloading',received:0,total:0,hot:false};}
  if(job)return job;
  job=(async()=>{
@@ -172,11 +178,11 @@ function start(root,current,fetcher=fetch,{forceLatest=false}={}){current=String
    if(forceLatest){const p=await policy(fetcher,root);if(p?.latest&&newer(p.latest,rel.version))throw Error('UPDATE_CHECK_FAILED');}
    const dir=path.join(root,'cache','update');fs.mkdirSync(dir,{recursive:true});
    const full=rel.digest;if(rel.useHot&&rel.hot)rel={...rel.hot,version:rel.version,isHot:true};
-   const zip=path.join(dir,rel.name),ps1=path.join(dir,'apply-update.ps1');
+   const zip=path.join(dir,rel.name);
    state={phase:'downloading',version:rel.version,total:rel.size||0,received:0,hot:!!rel.isHot};
    let data=null;
    /* A package downloaded earlier (user chose "later") is reused when it still verifies. */
-   if(fs.existsSync(zip)){const old=fs.readFileSync(zip);if((!rel.size||old.length===rel.size)&&(!rel.digest||crypto.createHash('sha256').update(old).digest('hex')===rel.digest))data=old;}
+   if(rel.digest&&fs.existsSync(zip)){const old=fs.readFileSync(zip);if((!rel.size||old.length===rel.size)&&crypto.createHash('sha256').update(old).digest('hex')===rel.digest)data={size:old.length,sha256:rel.digest};}
    /* All sources together (core/fast-download.cjs); a size or digest mismatch on every source usually means the release
       was replaced meanwhile (hotfix), so the release is read again once and the download repeated. */
    let pick=rel;
@@ -187,11 +193,9 @@ function start(root,current,fetcher=fetch,{forceLatest=false}={}){current=String
     catch(error){updateLog(root,'download failed '+error.message+' ('+(pick.size||0)+' bytes)');if(!/^UPDATE_(HASH|SIZE)_MISMATCH$|^UPDATE_NOT_ZIP$/.test(error.message))break;}
    }
    if(!data)throw Error('UPDATE_DOWNLOAD_FAILED');
-   rel=pick;const hash=crypto.createHash('sha256').update(data).digest('hex');
-   if(!fs.existsSync(zip))fs.writeFileSync(zip,data);
-   if(rel.isHot){state={phase:'ready',version:rel.version,total:data.length,received:data.length,sha256:full,zip,hot:true};return status();}
-   fs.writeFileSync(ps1,'﻿'+script(),'utf8');
-   state={phase:'ready',version:rel.version,total:data.length,received:data.length,sha256:hash,zip,ps1};
+   rel=pick;
+   if(rel.isHot){state={phase:'ready',version:rel.version,total:data.size,received:data.size,sha256:full,hotDigest:data.sha256,zip,hot:true};return status();}
+   state={phase:'ready',version:rel.version,total:data.size,received:data.size,sha256:data.sha256,zip};
    return status();
   }catch(error){const code=/^[A-Z_]+$/.test(error.message)?error.message:'UPDATE_DOWNLOAD_FAILED';if(found?.useHot){markHotFailed(root,found.version,'download '+code);found.useHot=false;}/* a failed hot download falls back to the full package on retry */state={...state,phase:'error',error:/^[A-Z_]+$/.test(error.message)?error.message:'UPDATE_DOWNLOAD_FAILED'};job=null;throw Error(state.error);}
  })();
@@ -211,15 +215,33 @@ function start(root,current,fetcher=fetch,{forceLatest=false}={}){current=String
    Success is now the script itself saying it started (it writes the mark file first), checked for up to 90 s; a launcher
    that is still running then is stopped so no late script appears, and one install runs at a time. */
 const LAUNCH={total:90000,afterExit:30000,poll:250};
+const encodePowerShell=text=>Buffer.from(text,'utf16le').toString('base64');
+const systemModules="$env:PSModulePath=[IO.Path]::Combine($PSHOME,'Modules');";
+const inlineUpdate=encodePowerShell(`${systemModules}
+$inputData=[Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($args[0])) | ConvertFrom-Json
+$cache=[IO.Path]::Combine([string]$inputData.root,'cache','update')
+& {
+${script()}
+} -Root $inputData.root -Zip (Join-Path $cache $inputData.zip) -Mark (Join-Path $cache $inputData.mark) -Receipt $inputData.receipt
+`);
+function encodeUpdateArgs(payload){
+ const data=Buffer.from(JSON.stringify(payload),'utf8').toString('base64');
+ /* Windows PowerShell accepts a CLIXML object array for -EncodedArguments. */
+ return encodePowerShell(`<Objs Version="1.1.0.1" xmlns="http://schemas.microsoft.com/powershell/2004/04"><Obj RefId="0"><TN RefId="0"><T>System.Object[]</T><T>System.Array</T><T>System.Object</T></TN><LST><S>${data}</S></LST></Obj></Objs>`);
+}
 function launchScript(root,{run=spawn,limits=LAUNCH}={}){
- const mark=path.join(path.dirname(state.ps1||path.join(root,'cache','update','apply-update.ps1')),'launched-'+crypto.randomBytes(6).toString('hex'));
+ const marker='launched-'+crypto.randomBytes(6).toString('hex');
+ const mark=path.join(root,'cache','update',marker);
  /* v1.1.4: Windows 11 hands console programs to Windows Terminal, which ignores -WindowStyle Hidden and showed the
     script's progress window. conhost --headless runs it with no window at all; the startup info also asks for SW_HIDE. */
  const receipt=Buffer.from(JSON.stringify({version:state.version,digest:state.sha256}),'utf8').toString('base64');
- const line=`conhost.exe --headless powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -WindowStyle Hidden -File "${state.ps1}" -Root "${root}" -Zip "${state.zip}" -Mark "${mark}" -Receipt "${receipt}"`;
- const create='$s=New-CimInstance -ClassName Win32_ProcessStartup -ClientOnly -Property @{ShowWindow=[uint16]0};$r=Invoke-CimMethod -ClassName Win32_Process -MethodName Create -Arguments @{CommandLine=$env:MEGULIT_UPDATE_COMMAND;ProcessStartupInformation=$s};exit [int]$r.ReturnValue';
- /* the full path: the service inherits MeguLit's PATH, which other programs can leave without Windows PowerShell */
- const shell=process.env.SystemRoot?path.join(process.env.SystemRoot,'System32','WindowsPowerShell','v1.0','powershell.exe'):'powershell.exe';
+ const args=encodeUpdateArgs({root,zip:path.basename(state.zip||''),mark:marker,receipt});
+ const system=process.env.SystemRoot?path.join(process.env.SystemRoot,'System32'):'';
+ const shell=system?path.join(system,'WindowsPowerShell','v1.0','powershell.exe'):'powershell.exe';
+ const consoleHost=path.join(system,'conhost.exe');
+ const line=`"${consoleHost}" --headless "${shell}" -NoProfile -NonInteractive -WindowStyle Hidden -EncodedCommand ${inlineUpdate} -EncodedArguments ${args}`;
+ if(line.length>=32767)throw Error('UPDATE_PATH_REJECTED');
+ const create=systemModules+'$s=New-CimInstance -ClassName Win32_ProcessStartup -ClientOnly -Property @{ShowWindow=[uint16]0};$r=Invoke-CimMethod -ClassName Win32_Process -MethodName Create -Arguments @{CommandLine=$env:MEGULIT_UPDATE_COMMAND;ProcessStartupInformation=$s};exit [int]$r.ReturnValue';
  const began=Date.now();
  return new Promise(resolve=>{
   let child=null,ended=null,done=false,poll=null;const timers=[];
@@ -238,28 +260,35 @@ function launchScript(root,{run=spawn,limits=LAUNCH}={}){
 }
 /* the page could not finish a silent hot update (hot_reload refused or failed after the files were written) */
 function hotFail(root,reason){const version=state.version||found?.version||'';if(!version)return {recorded:false};markHotFailed(root,version,String(reason||'HOT_FAILED').slice(0,200));if(found)found.useHot=false;
+ if(hotInstall){hotInstall.abort();return {recorded:true,version};}
  /* a hot package downloaded but refused before it was applied (hot_reload dry run) is dropped with its finished job:
     start() returned that job again and the card got the same small package instead of downloading the full one */
  if(state.hot&&state.phase==='ready'){try{if(state.zip)fs.rmSync(state.zip,{force:true});}catch{}job=null;state={phase:'available',version,total:found?.size||0,received:0,hot:false};}
  return {recorded:true,version};}
 async function install(root,options={}){
  if(testBuild())throw Error('TEST_BUILD_NO_UPDATE');
- if(state.phase!=='ready'||!state.zip||!fs.existsSync(state.zip))throw Error('UPDATE_NOT_READY');
- if(state.hot){
-  /* written in place while MeguLit runs; the page then calls hot_reload. A failure leaves the old files and offers the full package. */
-  try{require('./hot-update.cjs').apply(root,state.zip,options);}catch(error){markHotFailed(root,state.version,'apply '+error.message);if(found)found.useHot=false;job=null;state={...state,phase:'error',hot:false,error:/^[A-Z_]+$/.test(error.message)?error.message:'HOT_APPLY_FAILED'};throw Error(state.error);}
-  writeInstalled(root,{version:state.version,digest:state.sha256||''});updateLog(root,'hot update applied '+state.version);try{fs.rmSync(hotFailedFile(root),{force:true});}catch{}
-  try{fs.rmSync(state.zip,{force:true});}catch{}
-  state={...state,phase:'installed'};job=null;return {...status(),hot:true};
- }
- fs.mkdirSync(path.join(root,'logs'),{recursive:true});
- if(!/^[^"]+$/.test(root+state.ps1+state.zip))throw Error('UPDATE_PATH_REJECTED');
- /* a second click while the first launch is still waiting gets the same answer instead of a second script */
+ if(pendingForced)throw Error('UPDATE_NOT_READY');
  if(launching)return launching;
- launching=(async()=>{try{
+ if(state.phase!=='ready'||!state.zip||!fs.existsSync(state.zip))throw Error('UPDATE_NOT_READY');
+ /* a second click while the first launch is still waiting gets the same answer instead of a second script */
+ launching=(async()=>{
+  if(state.hot){
+   /* A failed hot install leaves the old files and offers the full package. */
+   const {zip,version,hotDigest,sha256}=state;
+   const applying=hotInstall=new AbortController();
+   try{await require('./hot-update.cjs').apply(root,zip,{...options,digest:hotDigest,signal:applying.signal});}catch(error){
+    if(!applying.signal.aborted)markHotFailed(root,version,'apply '+error.message);
+    if(found)found.useHot=false;
+    job=null;state={...state,phase:'error',hot:false,error:/^[A-Z_]+$/.test(error.message)?error.message:'HOT_APPLY_FAILED'};throw Error(state.error);
+   }
+   writeInstalled(root,{version,digest:sha256||''});updateLog(root,'hot update applied '+version);try{fs.rmSync(hotFailedFile(root),{force:true});}catch{}
+   try{fs.rmSync(zip,{force:true});}catch{}
+   state={...state,phase:'installed'};job=null;return {...state};
+  }
+  fs.mkdirSync(path.join(root,'logs'),{recursive:true});
   if(!await launchScript(root,options))throw Error('UPDATE_LAUNCH_FAILED');
-  state={...state,phase:'installing'};return status();
- }finally{launching=null;}})();
+  state={...state,phase:'installing'};return {...state};
+ })().finally(()=>{hotInstall=null;launching=null;});
  return launching;
 }
 async function apply(root,current,fetcher=fetch){await start(root,current,fetcher);return {...await install(root),staged:true};}
@@ -268,6 +297,7 @@ async function apply(root,current,fetcher=fetch){await start(root,current,fetche
 function script(){return `param([string]$Root,[string]$Zip,[string]$Mark,[string]$Receipt)
 $ErrorActionPreference='Stop'
 $ProgressPreference='SilentlyContinue'
+$robocopy=Join-Path ([Environment]::SystemDirectory) 'robocopy.exe'
 $log=Join-Path $Root 'logs/update.log'
 New-Item -ItemType Directory -Force (Split-Path $log) | Out-Null
 function Log($m){Add-Content -LiteralPath $log -Value ((Get-Date -Format o)+' '+$m) -Encoding utf8 -ErrorAction SilentlyContinue}
@@ -295,21 +325,37 @@ $failure=Join-Path $Root 'data/update-apply-failed'
 $installed=Join-Path $Root 'data/update-installed.json'
 $copyStarted=$false
 $reopenAfterRollback=$false
+$stage=$null
 try{
  Log "start $Zip"
  $previousReceipt=if([IO.File]::Exists($installed)){[IO.File]::ReadAllText($installed)}
  Wait-InstalledProcesses
- $stage=Join-Path $Root 'cache\\update\\stage'
- if(Test-Path $stage){Remove-Item $stage -Recurse -Force}
- Add-Type -AssemblyName System.IO.Compression.FileSystem
- [IO.Compression.ZipFile]::ExtractToDirectory($Zip,$stage)
+ $receiptText=[Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($Receipt))
+ $expected=($receiptText | ConvertFrom-Json).digest
+ if($expected -cnotmatch '^[a-f0-9]{64}$'){throw 'update archive digest missing'}
+ Add-Type -AssemblyName System.IO.Compression,System.IO.Compression.FileSystem
+ $stream=[IO.File]::Open($Zip,[IO.FileMode]::Open,[IO.FileAccess]::Read,[IO.FileShare]::Read)
+ try{
+  $hasher=[Security.Cryptography.SHA256]::Create()
+  try{$actual=[BitConverter]::ToString($hasher.ComputeHash($stream)).Replace('-','').ToLowerInvariant()}
+  finally{$hasher.Dispose()}
+  if($actual -cne $expected){throw 'update archive digest mismatch'}
+  $stream.Position=0
+  $runId=[Guid]::NewGuid().ToString('N')
+  $principal=[Security.Principal.WindowsPrincipal]::new([Security.Principal.WindowsIdentity]::GetCurrent())
+  if($principal.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)){
+    $stage=Join-Path ([Environment]::GetFolderPath('ProgramFiles')) ('MeguLit-update-'+$runId)
+  }else{$stage=Join-Path $Root ('cache\\update\\stage-'+$runId)}
+  $archive=[IO.Compression.ZipArchive]::new($stream,[IO.Compression.ZipArchiveMode]::Read,$true)
+  try{[IO.Compression.ZipFileExtensions]::ExtractToDirectory($archive,$stage)}finally{$archive.Dispose()}
+ }finally{$stream.Dispose()}
  $src=Join-Path $stage 'MeguLit'
- if(-not (Test-Path (Join-Path $src 'MeguLit.exe'))){throw 'zip has no MeguLit\\MeguLit.exe'}
+ if(-not [IO.File]::Exists((Join-Path $src 'MeguLit.exe'))){throw 'zip has no MeguLit\\MeguLit.exe'}
  # The previous version is kept in migration\\update-rollback (user, 2026-11-09: a second exe next to MeguLit.exe
  # confused people about which one to start). The whole program is kept, not only the exe, so a rollback is complete.
  $bak=Join-Path $Root 'migration\\update-rollback'
  New-Item -ItemType Directory -Force $bak | Out-Null
- & robocopy $Root $bak /MIR /R:2 /W:1 /NFL /NDL /NJH /NJS /XD data logs cache runtime models migration Anki /XF MeguLit.rollback-update.exe | Out-Null
+ & $robocopy $Root $bak /MIR /R:2 /W:1 /NFL /NDL /NJH /NJS /XD data logs cache runtime models migration Anki /XF MeguLit.rollback-update.exe | Out-Null
  if($LASTEXITCODE -ge 8){throw "backup failed $LASTEXITCODE"}
  Remove-Item -LiteralPath (Join-Path $Root 'MeguLit.rollback-update.exe') -Force -ErrorAction SilentlyContinue
  Log 'backed up previous version'
@@ -321,13 +367,12 @@ try{
   }
  })
  $copyStarted=$true
- & robocopy $src $Root /E /R:5 /W:1 /NFL /NDL /NJH /NJS /XD data logs cache runtime models migration Anki | Out-Null
+ & $robocopy $src $Root /E /R:5 /W:1 /NFL /NDL /NJH /NJS /XD data logs cache runtime models migration Anki | Out-Null
  if($LASTEXITCODE -ge 8){throw "robocopy failed $LASTEXITCODE"}
  Log 'copied'
- Remove-Item $stage -Recurse -Force -ErrorAction SilentlyContinue
  Remove-Item -LiteralPath $Zip -Force -ErrorAction SilentlyContinue
  New-Item -ItemType Directory -Force (Split-Path $installed) | Out-Null
- [IO.File]::WriteAllText($installed,[Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($Receipt)))
+ [IO.File]::WriteAllText($installed,$receiptText)
  Remove-Item -LiteralPath $failure -Force -ErrorAction SilentlyContinue
  try{ & (Join-Path $env:SystemRoot 'System32\\ie4uinit.exe') -show; Log 'icon cache refreshed' }catch{}
  $exe=Join-Path $Root 'MeguLit.exe'
@@ -347,7 +392,7 @@ try{
  if($copyStarted){
   Log 'rolling back'
   Wait-InstalledProcesses
-  & robocopy $bak $Root /E /R:2 /W:1 /NFL /NDL /NJH /NJS /XD data logs cache runtime models migration Anki | Out-Null
+  & $robocopy $bak $Root /E /R:2 /W:1 /NFL /NDL /NJH /NJS /XD data logs cache runtime models migration Anki | Out-Null
   if($LASTEXITCODE -ge 8){throw "rollback copy failed $LASTEXITCODE"}
   foreach($dest in $added){if([IO.File]::Exists($dest)){[IO.File]::Delete($dest)}}
   if($null -ne $previousReceipt){[IO.File]::WriteAllText($installed,$previousReceipt)}
@@ -356,7 +401,10 @@ try{
   if($reopenAfterRollback){Start-Process -FilePath $exe -WorkingDirectory $Root}
  }
 }
-}catch{Log ('update stopped: '+$_);throw}finally{$lock.Dispose()}
+}catch{Log ('update stopped: '+$_);throw}finally{
+ if($stage){Remove-Item -LiteralPath $stage -Recurse -Force -ErrorAction SilentlyContinue}
+ $lock.Dispose()
+}
 `;}
-function reset(){state={phase:'idle'};job=null;found=null;pendingForced=null;launching=null;}
+function reset(){state={phase:'idle'};job=null;found=null;pendingForced=null;launching=null;hotInstall=null;}
 module.exports={hotFail,hotFailed,refreshIcons,tidyRollback,sources,check,start,status,install,apply,newer,latest,installedSize,reset,launchScript,policy,downloadGroups};

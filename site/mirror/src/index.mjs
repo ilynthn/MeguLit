@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // dl.megulit.com: mirrors the latest MeguLit installer from GitHub Releases into R2, so downloads work where GitHub
 // is slow or blocked. A cron trigger checks GitHub; the fetch handler serves the file and latest.json.
-import { REPO, syncDecision, shapeLatest, shapeReleases, objectKey } from './release.mjs';
+import { REPO, SETUP_RE, syncDecision, shapeLatest, shapeReleases, objectKey } from './release.mjs';
 
 const UA = 'megulit-download-mirror';
 const SITE = 'https://megulit.com';
@@ -42,6 +42,19 @@ export default {
       });
     }
 
+    if (path === '/latest-setup' || SETUP_RE.test(path.slice(1))) {
+      const setup = (await readJson(env, 'latest.json'))?.setup;
+      if (!setup?.key && path === '/latest-setup') return new Response(null, { status: 302, headers: {
+        location: 'https://github.com/' + REPO + '/releases/latest', 'cache-control': 'no-store', ...cors(),
+      } });
+      if (!setup?.key || (path !== '/latest-setup' && path.slice(1) !== setup.name))
+        return new Response('not found', { status: 404, headers: { ...cors(), 'cache-control': 'no-store' } });
+      return new Response(null, {
+        status: 302,
+        headers: { location: url.origin + '/' + setup.key, 'cache-control': 'no-store, max-age=0', ...cors() },
+      });
+    }
+
     /* E443 Hugging Face model files (speech model) for networks that reach neither huggingface.co nor hf-mirror.com:
        /hf/<owner>/<repo>/resolve/<40-hex revision>/<file> is served from R2, filled from Hugging Face on the first miss.
        Only the allow-listed repositories; the client still checks every byte against its SHA-256. */
@@ -60,9 +73,10 @@ export default {
 // Content-addressed files never change, so they cache forever at the edge. Range requests resume broken downloads.
 // E383 runtime packs and the llama.cpp build are mirrored by hand (Release / docs); prune never touches them.
 const INSTALLER = /^files\/[0-9a-f]{64}\/MeguLit-v[\d.]+-win-x64\.zip$/;
+const SETUP_EXE = /^files\/[0-9a-f]{64}\/MeguLit-v\d+\.\d+\.\d+-win-x64-setup\.exe$/;
 const RUNTIME_FILE = /^files\/(runtime-v[\d.]+\/MeguLit-runtime-(base|reading|voice)-v[\d.]+\.zip|runtime-dump-v[\d.]+\/MeguLit-runtime-dump-v[\d.]+\.zip|b\d+\/llama-b\d+-bin-win-vulkan-x64\.zip|anki\/anki-[\d.]+-win-x64\.msi)$/; // anki: the official installer (ankitects/anki, GitHub release digest checked), for one-click install
 async function serveFile(request, env, ctx, key) {
-  if (!INSTALLER.test(key) && !RUNTIME_FILE.test(key)) return new Response('not found', { status: 404 });
+  if (!INSTALLER.test(key) && !SETUP_EXE.test(key) && !RUNTIME_FILE.test(key)) return new Response('not found', { status: 404 });
   const cache = caches.default;
   const ranged = request.headers.has('range');
   if (!ranged && request.method === 'GET') {
@@ -92,16 +106,23 @@ async function serveFile(request, env, ctx, key) {
 
 async function sync(env, { force = false } = {}) {
   const state = (await readJson(env, 'state.json')) || {};
-  const gh = await github(env, `/repos/${REPO}/releases/latest`, force ? null : state.etag);
+  const gh = await github(env, `/repos/${REPO}/releases/latest`, force || !state.setupFiles ? null : state.etag);
   if (gh.status === 304) return { changed: false, reason: 'not-modified' };
   if (!gh.ok) throw new Error(`GitHub API ${gh.status}`);
   const release = await gh.json();
   const prev = force ? null : await readJson(env, 'latest.json');
   const decision = syncDecision(prev, release);
+  if (decision.reason === 'setup-pending') return { changed: false, reason: decision.reason };
   const now = new Date().toISOString();
 
   if (decision.sync) {
     const { asset, sha256 } = decision;
+    const key = objectKey(sha256, asset.name);
+    const existing = await env.BUCKET.head(key);
+    if (!existing || existing.size !== asset.size) await mirrorAsset(env, asset, key, sha256, release);
+  }
+  if (decision.setup?.sync) {
+    const { asset, sha256 } = decision.setup;
     const key = objectKey(sha256, asset.name);
     const existing = await env.BUCKET.head(key);
     if (!existing || existing.size !== asset.size) await mirrorAsset(env, asset, key, sha256, release);
@@ -112,10 +133,13 @@ async function sync(env, { force = false } = {}) {
     // latest.json moves last: until here visitors keep getting the previous, verified installer.
     await putJson(env, 'latest.json', latest);
     const files = [latest.key, ...(state.files || []).filter(k => k !== latest.key)].slice(0, KEEP_FILES);
-    await prune(env, files);
+    const setupFiles = [latest.setup?.key, ...(state.setupFiles || [])].filter(Boolean);
+    state.setupFiles = [...new Set(setupFiles)].slice(0, KEEP_FILES);
+    await prune(env, [...files, ...state.setupFiles]);
     state.files = files;
   }
   state.etag = gh.headers.get('etag') || null;
+  state.setupFiles ||= [];
   state.checkedAt = now;
   await putJson(env, 'state.json', state);
   return { changed: Boolean(decision.sync || decision.metaOnly), reason: decision.reason, label: decision.label || null };
@@ -139,7 +163,7 @@ async function mirrorAsset(env, asset, key, sha256, release) {
   const piping = toStore.pipeTo(fixed.writable);
   const putting = env.BUCKET.put(key, fixed.readable, {
     sha256,
-    httpMetadata: { contentType: 'application/zip' },
+    httpMetadata: { contentType: SETUP_EXE.test(key) ? 'application/vnd.microsoft.portable-executable' : 'application/zip' },
     customMetadata: { tag: release.tag_name, title: release.name || '' },
   });
   try {
@@ -161,7 +185,7 @@ async function releasesList(env) {
 
 async function prune(env, keep) {
   const listed = await env.BUCKET.list({ prefix: 'files/' });
-  const stale = listed.objects.map(o => o.key).filter(k => INSTALLER.test(k) && !keep.includes(k));
+  const stale = listed.objects.map(o => o.key).filter(k => (INSTALLER.test(k) || SETUP_EXE.test(k)) && !keep.includes(k));
   if (stale.length) await env.BUCKET.delete(stale);
 }
 

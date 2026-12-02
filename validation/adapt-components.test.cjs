@@ -356,8 +356,10 @@ test('a state row without a working list and a short release name naming the sam
 
 test('a release refuses the development component key and accepts a replaced one',t=>{
   const check=require('../tools/adapt-component-release-keys.cjs');
-  assert.deepEqual(check.problems(),['c1 is the development key']);
   const file=path.join(sandbox,'keys.json');
+  const [devKey]=check.DEVELOPMENT_KEYS;
+  fs.writeFileSync(file,JSON.stringify({keys:[{id:'c1',alg:'ed25519',publicKey:devKey}]}));
+  assert.deepEqual(check.problems(file),['c1 is the development key']);
   const {publicKey}=crypto.generateKeyPairSync('ed25519');
   fs.writeFileSync(file,JSON.stringify({keys:[{id:'c1',alg:'ed25519',publicKey:publicKey.export({format:'der',type:'spki'}).toString('base64')}]}));
   assert.deepEqual(check.problems(file),[]);
