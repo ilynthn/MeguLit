@@ -112,6 +112,16 @@ test('内嵌译文可回写到剧本选项，选项仍然不作为正文发送',
   assert.equal(hooks.state.hookObservationKind,'choice');
 });
 
+test('selected dialogue is still shown when an earlier menu used exactly the same text',async()=>{
+ const text='はい';
+ const hooks=replay([{kind:'choice',text},{kind:'dialogue',text,speaker:'凛'}]);
+ hooks.deliverSource(text,'live','',0,{type:'hookSource',text});
+ assert.equal(hooks.state.hookSource,text);
+ assert.equal(hooks.state.hookSourceKind,'dialogue');
+ assert.equal(hooks.state.hookSpeaker,'凛');
+ assert.deepEqual(await require('./helpers/embedded-reply.cjs').embeddedReply(hooks,text,'是'),{id:1,translated:'是'});
+});
+
 test('未知 UI 与已选正文流分开，剧本姓名、选项、UI、系统和注释均不能作为正文',()=>{
   const kinds=['speaker-name','choice','ui','system','comment'];
   const rows=kinds.map((kind,i)=>({kind,text:'メニューの項目'+i}));

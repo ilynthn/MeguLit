@@ -12,6 +12,7 @@ pub mod cmvs;
 mod frame;
 pub mod kirikiri;
 pub mod model;
+pub mod nscripter;
 pub mod sync;
 pub mod text;
 pub mod yuris;
