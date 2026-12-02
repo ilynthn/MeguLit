@@ -93,6 +93,7 @@ test('a bridge completing native teardown and its stdout drain permits the next 
  assert.equal(hook.route,'embed');
  hook.preflight=hook.calibrating=true;
  hook.configure(prefs,bound);
+ assert.equal(hook.enabled,false);
  assert.equal(hook.route,'read');
  hook.preflight=hook.calibrating=false;
  hook.configure(prefs,bound);

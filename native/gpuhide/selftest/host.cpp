@@ -20,6 +20,7 @@
 #include <thread>
 #include <atomic>
 #include <cmath>
+#include <algorithm>
 
 static std::mutex Mu; static std::vector<std::string> Reports; static HANDLE Ctl = INVALID_HANDLE_VALUE; static int Fails;
 static void Check(bool ok, const char *what) { printf("%s %s\n", ok ? "PASS" : "FAIL", what); if (!ok) Fails++; }
@@ -115,6 +116,49 @@ static bool InitDecl() {
 // coordinate float2 in the last 8 bytes of the stride).
 static ID3D11Device *D11; static ID3D11DeviceContext *C11; static IDXGISwapChain *Sc; static ID3D11RenderTargetView *Rtv; static ID3D11Buffer *Vb11; static ID3D11ShaderResourceView *AtlasV, *SceneV; static ID3D11Texture2D *Stage;
 struct V2 { float x, y, u, v; };
+// Time the game's Unmap with the observer attached. Compare against an ordinary read
+// from the same driver mapping so the result also makes sense on WARP and UMA.
+static void CheckUploadFrameBudget() {
+ if (!IsProcessorFeaturePresent(PF_SSE4_1_INSTRUCTIONS_AVAILABLE)) return;
+ D3D11_BUFFER_DESC desc = {};
+ desc.ByteWidth = 4 * 1024 * 1024;
+ desc.Usage = D3D11_USAGE_DYNAMIC;
+ desc.BindFlags = D3D11_BIND_VERTEX_BUFFER;
+ desc.CPUAccessFlags = D3D11_CPU_ACCESS_WRITE;
+ ID3D11Buffer *buffer = nullptr;
+ Check(SUCCEEDED(D11->CreateBuffer(&desc, nullptr, &buffer)), "create dynamic upload buffer");
+ if (!buffer) return;
+ std::vector<unsigned char> reference(desc.ByteWidth);
+ std::vector<double> reads, unmaps;
+ LARGE_INTEGER freq;
+ QueryPerformanceFrequency(&freq);
+ DWORD protection = 0;
+ for (int i = 0; i < 7; ++i) {
+  D3D11_MAPPED_SUBRESOURCE mapping = {};
+  if (FAILED(C11->Map(buffer, 0, D3D11_MAP_WRITE_DISCARD, 0, &mapping))) break;
+  MEMORY_BASIC_INFORMATION info = {};
+  VirtualQuery(mapping.pData, &info, sizeof info);
+  protection = info.Protect;
+  memset(mapping.pData, i, desc.ByteWidth);
+  LARGE_INTEGER a, b, c;
+  QueryPerformanceCounter(&a);
+  memcpy(reference.data(), mapping.pData, desc.ByteWidth);
+  QueryPerformanceCounter(&b);
+  C11->Unmap(buffer, 0);
+  QueryPerformanceCounter(&c);
+  if (reference.back() != i) break;
+  reads.push_back((b.QuadPart - a.QuadPart) * 1000.0 / freq.QuadPart);
+  unmaps.push_back((c.QuadPart - b.QuadPart) * 1000.0 / freq.QuadPart);
+ }
+ buffer->Release();
+ Check(unmaps.size() == 7, "observed seven upload frames");
+ if (unmaps.size() != 7) return;
+ std::sort(reads.begin(), reads.end());
+ std::sort(unmaps.begin(), unmaps.end());
+ printf("4 MiB buffer: protection=0x%lx ordinary read=%.3f ms observed Unmap=%.3f ms\n", protection, reads[3], unmaps[3]);
+ if (protection & PAGE_WRITECOMBINE)
+  Check(unmaps[3] < (std::max)(8.0, reads[3] * 0.5), "Unmap avoids the write-combined read stall");
+}
 static void Q11(std::vector<V2> &o, float x, float y, float w, float h, float u0, float v0, float u1, float v1) { auto nx = [](float p) { return p / W * 2 - 1; }; auto ny = [](float p) { return 1 - p / H * 2; }; V2 a = { nx(x), ny(y), u0, v0 }, b = { nx(x + w), ny(y), u1, v0 }, c = { nx(x), ny(y + h), u0, v1 }, d = { nx(x + w), ny(y + h), u1, v1 }; o.insert(o.end(), { a, b, c, b, d, c }); }
 static void Draw11(const std::vector<V2> &v) { D3D11_MAPPED_SUBRESOURCE m; C11->Map(Vb11, 0, D3D11_MAP_WRITE_DISCARD, 0, &m); memcpy(m.pData, v.data(), v.size() * sizeof(V2)); C11->Unmap(Vb11, 0); C11->Draw((UINT)v.size(), 0); }
 static void FrameD3D11(int first, DWORD *pixels) {
@@ -260,6 +304,7 @@ int wmain(int argc, wchar_t **argv) {
  Check(WaitFor(Mode == "gdi" ? "status gdi hooked=6" : Mode == "d3d11" ? "status d3d11 hooked" : Mode.compare(0, 2, "gl") == 0 ? "status opengl hooked" : "status d3d9 hooked", 0, 400), "DLL hooked the API after the device existed");
  for (int i = 0; i < 200 && !ctlUp; i++) Frame(0, nullptr); Check(ctlUp, "control pipe connected");
  Pixels(0, true, "before any line");
+ if (Mode == "d3d11") CheckUploadFrameBudget();
  // 1. learn
  SendCtl(u8"LINE 吾輩は猫である。");
  std::string r; Check(WaitFor("ToMe_GPUHIDE learn", 0, 60, &r), "line 1: text area learned"); Check(WaitFor("ToMe_CHARS engine=gpu line=1 hidden=0", 0, 30, &r) && RectsOk(r), "line 1: 8 rects at the drawn places, hidden=0");

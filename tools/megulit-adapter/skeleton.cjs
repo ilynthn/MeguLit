@@ -56,15 +56,16 @@ function probeOf(loc,title,{probe,probeMs}){if(probe===false)return null;
 
 /* the confidence of one game and why: only evidence, every reason a sentence the owner reads */
 function confidence({caps,probe,craft,vndb}){const why=[],look=[],mid=[];
+ const hide=Engines.hideFor(caps,probe?.detected);
  if(!caps.known)look.push('引擎不在规则表（'+(caps.luna?'LunaHook 认出 '+caps.luna:'未知')+'）');
- else{if(!caps.defaults)mid.push('引擎没有默认设置文件');if(!caps.hide.length&&!caps.draw.length)look.push('引擎只有部分支持：没有引擎级隐藏也没有画字钩子');}
+ else{if(!caps.defaults)mid.push('引擎没有默认设置文件');if(!hide&&!caps.draw.length)look.push('引擎只有部分支持：没有引擎级隐藏也没有画字钩子');}
  if(craft?.ok&&craft.agrees===false)look.push('craft 认为是 '+(craft.engine||'别的引擎')+'，和规则表不一致');
  if(craft&&!craft.ok)mid.push('craft 没跑成（'+craft.error+'）');if(!craft)mid.push('没跑 craft');
  if(probe){if(probe.step==='error')look.push('剧本探针出错');else if(probe.japaneseLines>0)why.push('读出日文剧本 '+probe.japaneseLines+' 句');
   else if(probe.chineseLines>0)mid.push('只读出中文 '+probe.chineseLines+' 句（汉化版）');else mid.push('剧本读取器没读出台词（'+probe.step+'）');}
  else mid.push('没跑剧本探针');
  if(!vndb)mid.push('VNDB 没认出作品');
- if(caps.known)why.unshift('引擎 '+caps.label+(caps.hide.length?'，有引擎级隐藏':'')+(caps.defaults?'，有默认设置':''));
+ if(caps.known)why.unshift('引擎 '+caps.label+(hide?'，有引擎级隐藏':'')+(caps.defaults?'，有默认设置':''));
  if(craft?.ok&&craft.agrees)why.push('craft 也认出 '+(craft.engine||caps.id));
  const level=look.length?'look':mid.length?'medium':'high';return {level,why:[...look,...mid,...why]};}
 

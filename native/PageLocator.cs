@@ -278,6 +278,13 @@ public sealed class PageLocator : IDisposable {
  int ScanSerial;
  string ArtActive;
  OcrEngine ForeignEngine; bool ForeignTried;
+ volatile string VisiblePicture;
+ public bool PictureVisible { get { return VisiblePicture!=null; } }
+ void ShowPicture(string name) {
+  if (VisiblePicture == name) return;
+  VisiblePicture = name;
+  Emit(new { type="artText", source="image", id="seed-picture", image=name, visible=name!=null });
+ }
  readonly List<ScanItem> ScanItems = new List<ScanItem>(); int ScanId = 1000000;
  public void ClearScannedText(){
   Interlocked.Increment(ref ScanSerial);
@@ -296,15 +303,14 @@ public sealed class PageLocator : IDisposable {
     of the translated text, Summer Pockets Steam Chinese); rows in Chinese are then read again with the Chinese OCR and sent as
     foreign groups, which MeguLit maps back to the Japanese line or drops. */
  public void Scan(IntPtr target, bool on, string dialog, string speaker, bool band, bool foreign) { Scan(target, on, dialog, speaker, band, foreign, false); }
- public void Scan(IntPtr target, bool on, string dialog, string speaker, bool band, bool foreign, bool slow) {
+ public void Scan(IntPtr target, bool on, string dialog, string speaker, bool band, bool foreign, bool slow) { Scan(target,on,dialog,speaker,band,foreign,slow,null); }
+ public void Scan(IntPtr target, bool on, string dialog, string speaker, bool band, bool foreign, bool slow, System.Collections.IList pictures, bool namedOnly=false) {
   int serial=Interlocked.Increment(ref ScanSerial);
   lock(Gate){ClearArt();ScanClear(!on);}
   if(!on||Disposed||target==IntPtr.Zero)return;
   new Thread(delegate(){
-   try {CaptureSchedule.For(target).Run(CaptureSchedule.Use.Art,delegate{
+   try {CaptureSchedule.For(target).Run(namedOnly?CaptureSchedule.Use.NamedArt:CaptureSchedule.Use.Art,delegate{
     if(Disposed||serial!=ScanSerial)return true;
-    if(!EngineTried){EngineTried=true;Engine=OcrEngine.TryCreateFromLanguage(new Language("ja"));}
-    if(Engine==null)throw new InvalidOperationException("no Japanese OCR");
     RECT rect;
     if(!GetClientRect(target,out rect)||rect.Right<64||rect.Bottom<64||rect.Right>7680||rect.Bottom>4320)
      throw new InvalidOperationException("window unavailable");
@@ -315,6 +321,18 @@ public sealed class PageLocator : IDisposable {
      if(Disposed||serial!=ScanSerial)return true;
      if(!EvidenceCapture.Read(target,image))return false;
      OwnCover.Paint(image, OwnCover.Parts(target, w, h, OwnPids));
+     var picture = Array.Find(PageArtTemplate.FromMessage(pictures), p => p.Matches(image));
+     if(picture!=null){
+      lock(Gate){
+       if(Disposed||serial!=ScanSerial)return true;
+       ScanClear();
+       ShowPicture(picture.Name);
+      }
+      return true;
+     }
+     if(namedOnly){Emit(new{type="pageLocateStatus",status="named art miss "+w+"x"+h});return true;}
+     if(!EngineTried){EngineTried=true;Engine=OcrEngine.TryCreateFromLanguage(new Language("ja"));}
+     if(Engine==null)throw new InvalidOperationException("no Japanese OCR");
      List<Row> rows; lock (OcrLock) rows = Read(image, w, h);
      /* 2026-11-26 save / load screens: two or more rows that carry a date (the slots' save times) */
      dates=DateRows(rows);
@@ -501,7 +519,7 @@ public sealed class PageLocator : IDisposable {
  static readonly System.Text.RegularExpressions.Regex DateRow = new System.Text.RegularExpressions.Regex(@"(\d{2,4}\s*[/／.\-]\s*\d{1,2}\s*[/／.\-]\s*\d{1,2})|(\d{1,2}\s*[/／]\s*\d{1,2}.{0,6}\d{1,2}\s*[:：]\s*\d{2})|(\d{1,4}\s*年\s*\d{1,2}\s*月\s*\d{1,2}\s*日)");
  volatile int ScanDates;
  public static int DateRows(List<Row> rows) { int n = 0; if (rows != null) foreach (var r in rows) if (r != null && r.Text != null && DateRow.IsMatch(r.Text)) n++; return n; }
- void ScanClear(bool resetDates=true) { foreach (var x in ScanItems) ScanEmit(x, 0, 0, false); ScanItems.Clear(); if (resetDates && ScanDates != 0) { ScanDates = 0; Emit(new { type = "artScreen", dates = 0 }); } }
+ void ScanClear(bool resetDates=true) { ShowPicture(null); foreach (var x in ScanItems) ScanEmit(x, 0, 0, false); ScanItems.Clear(); if (resetDates && ScanDates != 0) { ScanDates = 0; Emit(new { type = "artScreen", dates = 0 }); } }
 
  /* diagnostics: the art scan on a saved picture (--art-scan-file <png>): groups, foreign groups and their sampled colours */
  public static string ScanFile(string file) {

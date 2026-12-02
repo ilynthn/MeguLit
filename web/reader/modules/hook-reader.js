@@ -78,7 +78,10 @@
     colorOffset=m.hookSource.lastIndexOf(text);
     colorSpans=colorOffset>=0&&Array.isArray(m.hookSourceColors)?m.hookSourceColors:emptyColors;
    }
-   {const who=b.splitDialogue(m.hookSource).name;if(sequence===oldSequence){}else if(!boxCleared&&!(who&&speaker&&who!==speaker)&&grows(old,text))continued=sequence;else continued=null;if(who)speaker=who;boxCleared=false;}
+   {const who=String(m.hookSpeaker||b.splitDialogue(m.hookSource).name),before=flat(old),after=flat(text);
+    const appended=Number(m.hookSourceContinues)>0&&before&&after.length>before.length&&after.startsWith(before);
+    if(sequence===oldSequence){}else if(!boxCleared&&!(who&&speaker&&who!==speaker)&&(appended||grows(old,text)))continued=sequence;else continued=null;
+    if(who)speaker=who;boxCleared=false;}
    if(b.textPlaceEngineRowsActive?.()){if(pending)clearTimeout(pending.timer);pending=null;page=[];}
    else if(sequence!==oldSequence&&continued!==sequence){if(pending)decide(false);const key=/^(?:cs2|krkr|renpy|ocr)$/.test(engine)?token(next):null,report=key!==null?reports.get(key):early&&Date.now()-early.at<300?early:null;early=null;
     if(report&&Date.now()-report.at<5000){if(key!==null)reports.delete(key);page=report.same&&old?join(page,old,next):[];}
