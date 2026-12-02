@@ -290,11 +290,11 @@ function Wait-InstalledProcesses {
 }
 $failure=Join-Path $Root 'data/update-apply-failed'
 $installed=Join-Path $Root 'data/update-installed.json'
-$previousReceipt=if([IO.File]::Exists($installed)){[IO.File]::ReadAllText($installed)}
 $copyStarted=$false
 $reopenAfterRollback=$false
 try{
  Log "start $Zip"
+ $previousReceipt=if([IO.File]::Exists($installed)){[IO.File]::ReadAllText($installed)}
  Wait-InstalledProcesses
  $stage=Join-Path $Root 'cache\\update\\stage'
  if(Test-Path $stage){Remove-Item $stage -Recurse -Force}
@@ -336,8 +336,10 @@ try{
  }
 }catch{
  Log ('failed: '+$_)
- New-Item -ItemType Directory -Force (Split-Path $failure) | Out-Null
- [IO.File]::WriteAllText($failure,'failed')
+ try{
+  New-Item -ItemType Directory -Force (Split-Path $failure) | Out-Null
+  [IO.File]::WriteAllText($failure,'failed')
+ }catch{Log ('could not record update failure: '+$_)}
  if($copyStarted){
   Log 'rolling back'
   Wait-InstalledProcesses

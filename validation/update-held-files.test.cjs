@@ -37,6 +37,11 @@ function Start-Process {param($FilePath,$WorkingDirectory,[switch]$PassThru)
 function Start-Sleep {param($Seconds,$Milliseconds)
  if($Seconds -ne 20){Microsoft.PowerShell.Utility\\Start-Sleep -Milliseconds $(if($Milliseconds){$Milliseconds}else{1000*$Seconds})}
 }
+function Join-Path {
+ param($Path,$ChildPath,[switch]$Resolve)
+ if($Path -eq $env:SystemRoot -and $ChildPath.EndsWith('ie4uinit.exe')){return 'ie4uinit.exe'}
+ Microsoft.PowerShell.Management\\Join-Path @PSBoundParameters
+}
 function ie4uinit.exe {}
 if($HoldFile){$handle=[IO.File]::Open((Join-Path $Root 'helper.dll'),'Open','Read','Read')}
 try {& $Script -Root $Root -Zip $Zip -Mark $Mark} finally {if($handle){$handle.Dispose()}}
@@ -77,4 +82,17 @@ test('a locked program file rolls back and reports the failed full update at sta
  assert.equal(fs.existsSync(path.join(root,'starts.txt')),false,'a copy failure must not start the mixed installation');
  assert.match(log(),/robocopy failed/);
  assert.ok(fs.existsSync(path.join(root,'data','update-apply-failed')));
+});
+
+test('a failed notice write cannot skip rollback after a partial copy',{skip:process.platform!=='win32',timeout:110000},async t=>{
+ const {root,run,log}=await fixture(t);
+ const notice=path.join(root,'data','update-apply-failed');
+ fs.mkdirSync(notice);
+ await run('mark','-HoldFile').catch(()=>{});
+ assert.match(log(),/robocopy failed/);
+ assert.equal(fs.readFileSync(path.join(root,'MeguLit.exe'),'utf8'),'old');
+ assert.equal(fs.readFileSync(path.join(root,'helper.dll'),'utf8'),'old');
+ assert.deepEqual(JSON.parse(fs.readFileSync(path.join(root,'data','update-installed.json'),'utf8')),{version:'1.4.19',digest:'old digest'});
+ assert.equal(fs.existsSync(path.join(root,'starts.txt')),false);
+ assert.match(log(),/rolled back/);
 });
