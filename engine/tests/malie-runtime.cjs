@@ -93,7 +93,7 @@ require('./semantic-replay.cjs')('malie',async({game,hook,refresh})=>{
   hook.choice.options=()=>observed;
   hook.requestChoices(0,true,observed.map((text,i)=>({text,box:{x:0,y:i*10,w:10,h:10}})));
   assert.deepEqual(hook.state.hookChoices?.items.map(option=>option.text),observed);
-  assert.equal(hook.semanticTranslation(observed[1],true),true);
+  assert.equal(hook.semanticTranslation(observed[1],true),false);
   const engineRoot=path.dirname(game),exe=path.join(game,'game.exe');
   const before=hook.semanticBinding.fingerprint;
   fs.utimesSync(executable(engineRoot),new Date(1000),new Date(1000));

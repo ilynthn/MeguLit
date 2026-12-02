@@ -57,6 +57,7 @@ class ScriptLineSync {
     this.comments = new Map();
     this.groups = [];
     this.position = -1;
+    this.partialAnchor = null;
     let start = 0;
     for (const scene of scripts) {
       const rows = scene.records || scene.lines;
@@ -90,7 +91,7 @@ class ScriptLineSync {
   }
   observe(text) {
     const hit = this.find(text);
-    if (isBody(hit?.row)) this.position = hit.position;
+    if (isBody(hit?.row)) this.partialAnchor = this.position = hit.position;
     return hit?.row;
   }
   displayOptions(group,observed) {
@@ -105,12 +106,12 @@ class ScriptLineSync {
     const matches = this.groups.filter(g=>!g.partial && keys.length && keys.every(k=>g.options.some(o=>has(o,k))));
     const current=matches.find(g=>g.after===this.position);
     if(current)return current;
-    const partial=this.groups.filter(g=>g.partial && g.after===this.position && g.options.some(o=>keys.some(k=>has(o,k))));
+    const partial=this.groups.filter(g=>g.partial && g.after===this.partialAnchor && g.options.some(o=>keys.some(k=>has(o,k))));
     if(partial.length===1){
       const known=partial[0].options.slice();
       return {...partial[0],options:options.map((text,i)=>{
         const match=known.findIndex(option=>has(option,keys[i]));
-        return match===-1?{text}:known.splice(match,1)[0];
+        return match===-1?{text,observedOnly:true}:known.splice(match,1)[0];
       })};
     }
     if(partial.length)return null;
