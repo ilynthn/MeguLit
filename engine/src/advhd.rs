@@ -12,19 +12,23 @@ fn string(data: &[u8], start: usize) -> Option<(&[u8], usize)> {
 fn text(bytes: &[u8]) -> Option<String> {
     let raw = SHIFT_JIS.decode_without_bom_handling_and_without_replacement(bytes)?;
     if raw.chars().any(char::is_control) { return None; }
-    let body = raw.replace("\\n", "\n").replace("%N", "\n").replace("%K", "").replace("%P", "");
+    let body = raw.replace("\\n", "\n").replace("\\N", "\n").replace("%N", "\n").replace("%n", "\n");
+    let body = body.replace("%K", "").replace("%k", "").replace("%P", "").replace("%p", "");
     // Unknown format/dynamic commands have to come from the selected body stream.
     (!body.contains('%') && !body.trim().is_empty()).then_some(body)
 }
 
 fn message(data: &[u8], pos: usize) -> Option<(Line, usize)> {
     let (plate, end) = string(data, pos + 1)?;
-    if data.get(end..end + 2)? != [0, 0x14] { return None; }
+    let opcode = match data.get(end..)? {
+        [0x14, ..] => end,
+        [0, 0x14, ..] => end+1,
+        _ => return None,
+    };
     let plate = [b"%LC",b"%LF",b"%LR"].iter().find_map(|p| plate.strip_prefix(*p)).unwrap_or(plate);
     let speaker = if plate.is_empty() { None } else { Some(text(plate)?) };
-    let opcode = end + 1;
     let (channel, body) = string(data, opcode + 5)?;
-    if channel != b"char" { return None; }
+    if channel.len()>64 || !channel.is_ascii() { return None; }
     let (raw, next) = string(data, body)?;
     let line = Line {
         text: text(raw)?, kind: Some(if speaker.is_some() { Kind::Dialogue } else { Kind::Narration }),
@@ -89,4 +93,21 @@ pub fn scene(name: &str, data: &[u8]) -> Option<Script> {
         pos+=1;
     }
     (!script.lines.is_empty() || !script.choices.is_empty()).then_some(script)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn unpadded_voice_channel_accepts_lowercase_line_breaks() {
+        let mut data = vec![0x15];
+        data.extend(SHIFT_JIS.encode("春菜").0.as_ref());
+        data.extend(b"\0\x14\0\0\0\0v_lil0001\0");
+        data.extend(SHIFT_JIS.encode("前%n後").0.as_ref());
+        data.push(0);
+        let script = scene("fixture.ws2",&data).unwrap();
+        assert_eq!(script.lines[0].speaker.as_deref(),Some("春菜"));
+        assert_eq!(script.lines[0].text,"前\n後");
+    }
 }
