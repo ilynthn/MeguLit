@@ -107,6 +107,9 @@ test('an in-place Higurashi translation triggers the adapter pairing check', t =
   const lines = other => `OutputLine(NULL, "日本語の台詞", NULL, "${other}", Line_Normal);\n`.repeat(20);
   fs.writeFileSync(script, lines('English dialogue'));
   assert.deepEqual(pairing.chineseHints(dir, 'Game.exe'), []);
+  const commented = lines('这里是简体中文台词').split('\n').map(line=>'// '+line).join('\n');
+  fs.writeFileSync(script, lines('English dialogue')+'\n'+commented+'\n/*\n'+lines('这里是简体中文台词')+'\n*/');
+  assert.deepEqual(pairing.chineseHints(dir, 'Game.exe'), [], 'commented translations cannot select the bilingual reader');
   fs.writeFileSync(script, lines('这里是简体中文台词'));
   assert.deepEqual(pairing.chineseHints(dir, 'Game.exe'), ['Higurashi bilingual update']);
 });

@@ -36,8 +36,8 @@
   ],
   "titles": [
    "Higurashi When They Cry Hou - Ch.3 Tatarigoroshi",
-   "?????????? ????",
-   "?????? ??? ???"
+   "ひぐらしのなく頃に奉 祟殺し編",
+   "寒蝉鸣泣之时 第三章 祟杀篇"
   ]
  },
  "sourceLangs": [
@@ -49,9 +49,9 @@
    "tool": "megulit-adapter skeleton",
    "confidence": "medium",
    "why": [
-    "Higurashi ?????????",
-    "Unity Mono ?????????",
-    "Windows 07th-Mod ? ycx ???? 15879 ?"
+    "Higurashi script format",
+    "Unity Mono runtime",
+    "Windows 07th-Mod and ycx scripts, 15,879 lines"
    ],
    "layers": [
     "locate",

@@ -35,8 +35,8 @@
   ],
   "titles": [
    "Higurashi When They Cry Hou - Ch.8 Matsuribayashi",
-   "?????????? ????",
-   "?????? ??? ???"
+   "ひぐらしのなく頃に奉 祭囃し編",
+   "寒蝉鸣泣之时 第八章 祭囃篇"
   ]
  },
  "sourceLangs": [
@@ -48,8 +48,8 @@
    "tool": "megulit-adapter skeleton",
    "confidence": "medium",
    "why": [
-    "Higurashi ?????????",
-    "Unity Mono ?????????"
+    "Higurashi script format",
+    "Unity Mono runtime"
    ],
    "layers": [
     "locate",

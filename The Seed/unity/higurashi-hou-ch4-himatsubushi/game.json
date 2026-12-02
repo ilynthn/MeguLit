@@ -35,8 +35,8 @@
   ],
   "titles": [
    "Higurashi When They Cry Hou - Ch.4 Himatsubushi",
-   "?????????? ????",
-   "?????? ??? ???"
+   "ひぐらしのなく頃に奉 暇潰し編",
+   "寒蝉鸣泣之时 第四章 暇溃篇"
   ]
  },
  "sourceLangs": [
@@ -48,8 +48,8 @@
    "tool": "megulit-adapter skeleton",
    "confidence": "medium",
    "why": [
-    "Higurashi ?????????",
-    "Unity Mono ?????????"
+    "Higurashi script format",
+    "Unity Mono runtime"
    ],
    "layers": [
     "locate",
