@@ -18,25 +18,31 @@ function service(root,log){
  const child=spawn(process.execPath,[path.join(__dirname,'..','services','server.cjs')],{windowsHide:true,stdio:['pipe','pipe','ignore'],
   env:{...process.env,MEGULIT_ROOT:root,NODE_OPTIONS:`--require "${path.join(__dirname,'helpers','slow-network.cjs').split(path.sep).join('/')}"`,SLOW_NETWORK_MS:String(LATENCY),SLOW_NETWORK_LOG:log}});
  let next=1,buf='',closed=null;const waits=new Map(),events=[];
- child.once('close',()=>{closed=Error('SERVICE_CLOSED');for(const w of waits.values())w.reject(closed);waits.clear();});
+ const exited=new Promise(resolve=>child.once('close',()=>{closed=Error('SERVICE_CLOSED');for(const w of waits.values())w.reject(closed);waits.clear();resolve();}));
  child.stdout.on('data',d=>{buf+=d;let i;while((i=buf.indexOf('\n'))>=0){const line=buf.slice(0,i);buf=buf.slice(i+1);let m;try{m=JSON.parse(line);}catch{continue;}
   if(m.event){events.push({event:m.event,data:m.data,at:Date.now()});continue;}const w=waits.get(m.id);if(w){waits.delete(m.id);m.ok?w.resolve(m.data):w.reject(Error(m.error));}}});
  const call=request=>new Promise((resolve,reject)=>{if(closed)return reject(closed);const id=next++;waits.set(id,{resolve,reject});child.stdin.write(JSON.stringify({id,request})+'\n');});
  /* a call that has to answer within ms; the service is not waited for past that */
  const within=(ms,request)=>Promise.race([call(request),new Promise((_,reject)=>setTimeout(()=>reject(Error(`${request.action} took longer than ${ms} ms`)),ms).unref())]);
- return {call,within,events,stop:async()=>{await Promise.race([call({action:'__shutdown'}).catch(()=>{}),new Promise(r=>setTimeout(r,3000))]);child.kill();}};
+ return {call,within,events,stop:async()=>{
+  try{await call({action:'__shutdown'});}finally{child.stdin.end();await exited;}
+ }};
 }
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));
 
 test('a refresh answers before the VNDB lookups, which then fill in names and covers and are not asked again',{timeout:240000},async t=>{
  const temp=fs.mkdtempSync(path.join(os.tmpdir(),'megulit-refresh-speed-')),root=path.join(temp,'root'),games=path.join(temp,'games'),log=path.join(temp,'net.json');
- t.after(()=>fs.rmSync(temp,{recursive:true,force:true,maxRetries:10,retryDelay:300}));
+ let svc;
+ t.after(async()=>{
+  await svc?.stop();
+  fs.rmSync(temp,{recursive:true,force:true});
+ });
  /* folders as people keep them: "[date][brand] title DL版", three engines, and a tool folder that is no game */
  const exe=n=>{const b=Buffer.alloc(400000+n);b.write('MZ');return b;},kinds=[['data.xp3','game.exe'],['Scene.pck','SiglusEngine.exe'],['sysgrp.arc','BGI.exe']];
  for(let n=0;n<GAMES;n++){const dir=path.join(games,`[2020${String(n).padStart(2,'0')}][brand] 作品${n} DL版`);fs.mkdirSync(dir,{recursive:true});const [data,program]=kinds[n%3];fs.writeFileSync(path.join(dir,data),'x');fs.writeFileSync(path.join(dir,program),exe(n));}
  fs.mkdirSync(path.join(games,'tools'));fs.writeFileSync(path.join(games,'tools','Tool.exe'),exe(1));
  fs.mkdirSync(path.join(root,'data','config'),{recursive:true});fs.writeFileSync(path.join(root,'data','config','library.json'),JSON.stringify({folders:[games],steamPath:'',setupDone:true}));
- const svc=service(root,log);t.after(()=>svc.stop());
+ svc=service(root,log);
  /* the service starting up (loading its modules on a busy runner) is not the refresh: wait until it answers before timing */
  await svc.call({action:'settings_get'});
  /* the scan's own VNDB name lookups (the details enrichment a refresh also restarts searches on its own, with its own cache) */

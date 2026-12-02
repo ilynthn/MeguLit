@@ -28,7 +28,11 @@ function save(root,data){
 function gameWords(db,words){
  const list=[...new Set((Array.isArray(words)?words:[]).map(String).filter(w=>/^[ぁ-ゖァ-ヺー]{1,12}$/u.test(w)))].slice(0,150);
  if(!list.length)return {words:{}};
- const rows=db.prepare('SELECT e.text,e.read_at,g.title FROM reading_events e LEFT JOIN games g ON e.game_id=g.id ORDER BY e.read_at DESC,e.id DESC LIMIT 20000').all();
+ const books=require('./learning-books.cjs').passages;
+ const games='SELECT e.id event_id,e.text,e.read_at,g.title FROM reading_events e LEFT JOIN games g ON e.game_id=g.id';
+ const bookRows=db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='novel_reading_dialogue'").get()
+  ? ` UNION ALL SELECT b.id,b.text,b.read_at,b.title FROM (${books}) b` : '';
+ const rows=db.prepare(games+bookRows+' ORDER BY read_at DESC,event_id DESC LIMIT 20000').all();
  for(const row of rows){row.text=plainWithRuby(row.text,true).text;if(/[\u3099\u309a]/u.test(row.text))row.text=row.text.normalize('NFC');}
  const esc=s=>s.replace(/[.*+?^${}()|[\]\\]/g,'\\$&');
  const out={};

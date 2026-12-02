@@ -1,0 +1,73 @@
+{
+ "schema": "megulit.game-diff",
+ "version": 1,
+ "key": "9fe937709ed3a7907cf9b9c5f4824c7519f20e9b770de88401eda1f9e388bc6d",
+ "layer": "game",
+ "source": "official",
+ "mode": "hide",
+ "settings": {
+  "source": {
+   "versionMatch": "exe"
+  },
+  "lang": {
+   "ja": {
+    "annotation": "ruby",
+    "pairing": "patch"
+   }
+  }
+ },
+ "exe": "",
+ "engine": "unity",
+ "app": "diff-maker/5",
+ "issuedAt": "",
+ "prints": {
+  "steam": "472870",
+  "title": "f6d7bcfa636509de35ca7109409751f48cdb6b687a40d6a98086ef8a63067e0a"
+ },
+ "seedFormat": 1,
+ "status": "skeleton",
+ "slug": "higurashi-hou-ch3-tatarigoroshi",
+ "builds": [
+  "48b88e266609ebf9ef3bb1723f581db30d14408f3458a987f53908abd3827f1f"
+ ],
+ "match": {
+  "exe": [
+   "HigurashiEp03.exe"
+  ],
+  "titles": [
+   "Higurashi When They Cry Hou - Ch.3 Tatarigoroshi",
+   "ひぐらしのなく頃に奉 祟殺し編",
+   "寒蝉鸣泣之时 第三章 祟杀篇"
+  ]
+ },
+ "sourceLangs": [
+  "ja"
+ ],
+ "rev": 1,
+ "ext": {
+  "adapter": {
+   "tool": "megulit-adapter skeleton",
+   "confidence": "medium",
+   "why": [
+    "Higurashi script format",
+    "Unity Mono runtime",
+    "Windows 07th-Mod and ycx scripts, 15,879 lines"
+   ],
+   "layers": [
+    "locate",
+    "probe",
+    "identify",
+    "seed"
+   ],
+   "vndb": "v67",
+   "release": "Steam Windows 472870 + 07th-Mod 6.1.2 + ycx 1.1"
+  },
+  "versionPrints": {
+   "48b88e266609ebf9ef3bb1723f581db30d14408f3458a987f53908abd3827f1f": {
+    "head": "ea7cdcda07ce60935c23887ea68bb9e5e912cd55e241413e8f717a9eb28b91c2",
+    "pe": "5.4.0.57205@57842852",
+    "data": "ed64ef276b1955e405eb6e2212421f0847242a9c63fa189fd2647da8616a54fa"
+   }
+  }
+ }
+}

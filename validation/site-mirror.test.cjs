@@ -1,6 +1,7 @@
 // Website download mirror (site/mirror): change detection, latest.json / releases.json shaping, and the site's
 // download source order. Pure functions only; the Worker I/O around them is not exercised here.
 const test=require('node:test'),assert=require('node:assert/strict'),path=require('node:path'),{pathToFileURL}=require('node:url');
+const { createHash } = require('node:crypto');
 const load=p=>import(pathToFileURL(path.join(__dirname,'..',p)).href);
 const SHA_A='59d34289bca48ceb07687c49b4360880db494c5cd22ad5fd5c6bc942e94e68e3',SHA_B='a'.repeat(64);
 const NOTES='> **[⬇ 下载 MeguLit v1.2.8 安装包](https://github.com/ilynthn/MeguLit/releases/download/v1.2.8/MeguLit-v1.2.8-win-x64.zip)**\n\n## MeguLit v1.2.8\n\n<details>\n<summary><b>中文</b></summary>\n\n### 新功能\n- 中文一\n\n</details>\n\n---\n\n<details>\n<summary><b>English</b></summary>\n\n### New\n- English one\n\n</details>\n';
@@ -93,4 +94,117 @@ test('mutable mirror metadata and latest redirects cannot be stored by downstrea
   assert.match(response.headers.get('cache-control'),/no-store/,route);
   assert.equal(response.status,route.includes('.json')?200:302,route);
  }
+});
+
+test('mirrors the verified EXE alongside the ZIP and routes each download to its own digest', async () => {
+ const m = await load('site/mirror/src/release.mjs');
+ const worker = (await load('site/mirror/src/index.mjs')).default;
+ const name = 'MeguLit-v1.2.8-win-x64-setup.exe';
+ const setup = { name, size: 30, digest: 'sha256:' + SHA_B, browser_download_url: 'https://github.com/ilynthn/MeguLit/releases/download/v1.2.8/' + name };
+ const stable = release({ assets: [...release().assets, setup] });
+ const old = m.shapeLatest(release(), m.pickAsset(release()), SHA_A);
+ const decision = m.syncDecision(old, stable);
+ assert.equal(decision.setup.sync, true, 'an unchanged ZIP still requires mirroring a new installer');
+ assert.equal(decision.setup.sha256, SHA_B);
+ const metadata = m.shapeLatest(stable, m.pickAsset(stable), SHA_A);
+ assert.equal(metadata.setup.key, `files/${SHA_B}/${name}`);
+ assert.equal(m.shapeLatest({ ...stable, assets: [...release().assets, { ...setup, digest: null }] }, m.pickAsset(stable), SHA_A).setup, undefined);
+ const env = { BUCKET: { get: async () => ({ json: async () => metadata }) } };
+ for (const [route, key] of [['/latest', metadata.key], ['/' + metadata.name, metadata.key],
+   ['/latest-setup', metadata.setup.key], ['/' + name, metadata.setup.key]]) {
+  const response = await worker.fetch(new Request('https://dl.megulit.com' + route), env, {});
+  assert.equal(response.status, 302);
+  assert.equal(response.headers.get('location'), 'https://dl.megulit.com/' + key);
+  assert.match(response.headers.get('cache-control'), /no-store/);
+ }
+});
+
+test('the generated website snapshot and live data select the EXE without borrowing ZIP metadata', async () => {
+ const m = await load('site/mirror/src/release.mjs');
+ const site = await load('site/public/assets/js/core.mjs');
+ const name = 'MeguLit-v1.2.8-win-x64-setup.exe';
+ const github = 'https://github.com/ilynthn/MeguLit/releases/download/v1.2.8/' + name;
+ const old = release();
+ const stable = release({ assets: [...old.assets, { name, size: 30, digest: 'sha256:' + SHA_B, browser_download_url: github }] });
+ const snap = m.shapeSiteLatest(old, { syncedAt: '2026-11-10T01:00:00Z' });
+ assert.equal(site.installerDownload(snap), null, 'a pre-EXE release cannot advertise a ZIP as the installer');
+ const latest = m.shapeLatest(stable, m.pickAsset(stable), SHA_A);
+ const snapshot = m.shapeSiteLatest(stable);
+ const fromGitHub = site.mergeGithub(snap, stable);
+ for (const r of [latest, snapshot, fromGitHub]) {
+  const download = site.installerDownload(r);
+  assert.deepEqual([download.name, download.size, download.sha256, download.github], [name, 30, SHA_B, github]);
+ }
+ assert.equal(site.downloadSources(site.installerDownload(latest))[0].url, `https://dl.megulit.com/files/${SHA_B}/${name}`);
+ assert.equal(site.downloadSources(site.installerDownload(snapshot))[0].id, 'proxy');
+});
+
+test('the mirror leaves latest.json alone when the EXE bytes do not match GitHub’s SHA-256', async t => {
+ const worker = (await load('site/mirror/src/index.mjs')).default;
+ const zipBytes = 'update ZIP';
+ const setupBytes = 'setup EXE';
+ const sha = bytes => createHash('sha256').update(bytes).digest('hex');
+ const r = release();
+ r.assets[0] = { ...r.assets[0], size: zipBytes.length, digest: 'sha256:' + sha(zipBytes) };
+ const name = 'MeguLit-v1.2.8-win-x64-setup.exe';
+ const url = 'https://github.com/ilynthn/MeguLit/releases/download/v1.2.8/' + name;
+ r.assets.push({ name, size: setupBytes.length, digest: 'sha256:' + sha(setupBytes), browser_download_url: url });
+ const objects = new Map();
+ const bucket = {
+  get: async (key, options) => {
+   const value = objects.get(key);
+   if (value === undefined) return null;
+   if (!key.startsWith('files/')) return { json: async () => JSON.parse(value) };
+   const range = options?.range?.get('range') === 'bytes=0-4' ? { offset: 0, length: 5 } : undefined;
+   return {
+    body: range ? value.slice(0, range.length) : value, size: value.length, range, httpEtag: '"file"',
+    writeHttpMetadata: headers => headers.set('content-type', 'application/vnd.microsoft.portable-executable'),
+   };
+  },
+  head: async key => objects.has(key) ? { size: objects.get(key).length } : null,
+  put: async (key, value, options) => {
+   if (typeof value !== 'string') {
+    value = await new Response(value).text();
+    if (sha(value) !== options.sha256) throw new Error('R2 SHA mismatch');
+   }
+   objects.set(key, value);
+  },
+  list: async () => ({ objects: [...objects.keys()].filter(k => k.startsWith('files/')).map(key => ({ key })) }),
+  delete: async keys => [].concat(keys).forEach(key => objects.delete(key)),
+ };
+ const restore = { fetch: global.fetch, FixedLengthStream: global.FixedLengthStream, caches: global.caches };
+ t.after(() => Object.assign(global, restore));
+ let corrupt = true;
+ global.FixedLengthStream = class { constructor() { return new TransformStream(); } };
+ global.caches = { default: {} };
+ global.fetch = async target => {
+  if (target.endsWith('/latest')) return Response.json(r);
+  if (target.endsWith('per_page=60')) return Response.json([r]);
+  if (target === r.assets[0].browser_download_url) return new Response(zipBytes);
+  if (target === url) return new Response(corrupt ? setupBytes.replace('EXE', 'exe') : setupBytes);
+  throw new Error('Unexpected fetch ' + target);
+ };
+ const env = { BUCKET: bucket, VERIFY_IN_WORKER: '0', SYNC_TOKEN: 'fixture' };
+ const sync = () => worker.fetch(new Request('https://dl.megulit.com/sync', {
+  method: 'POST', headers: { authorization: 'Bearer fixture' },
+ }), env, {});
+ const rejected = await sync();
+ assert.equal(rejected.status, 500);
+ assert.match(await rejected.text(), /R2 SHA mismatch/);
+ assert.equal(objects.has('latest.json'), false);
+ corrupt = false;
+ const synced = await sync();
+ assert.equal(synced.status, 200, await synced.text());
+ const latest = JSON.parse(objects.get('latest.json'));
+ assert.equal(latest.setup.sha256, sha(setupBytes));
+ assert.equal(objects.get(latest.setup.key), setupBytes);
+ assert.equal(objects.get(latest.key), zipBytes);
+ const file = 'https://dl.megulit.com/' + latest.setup.key;
+ const head = await worker.fetch(new Request(file, { method: 'HEAD' }), env, {});
+ assert.equal(head.status, 200);
+ assert.equal(head.headers.get('content-disposition'), 'attachment; filename="' + name + '"');
+ assert.equal(head.headers.get('content-length'), String(setupBytes.length));
+ const partial = await worker.fetch(new Request(file, { headers: { range: 'bytes=0-4' } }), env, {});
+ assert.equal(partial.status, 206);
+ assert.equal(await partial.text(), 'setup');
 });

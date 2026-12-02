@@ -146,6 +146,20 @@ test('Apps & features entry: written once, refreshed only when the install moved
  assert.equal(U.registerSoon(root,'1.4.8'),null,'never from the test runner');
 });
 
+test('an existing installation keeps its registration when another copy starts',t=>{
+ const work=fs.mkdtempSync(path.join(os.tmpdir(),'megulit-uninstall-entry-'));
+ t.after(()=>fs.rmSync(work,{recursive:true,force:true}));
+ const installed=path.join(work,'installed'),copy=path.join(work,'copy'),reg=fakeRegistry();
+ w(path.join(installed,'MeguLit.exe'),'installed');
+ w(path.join(copy,'MeguLit.exe'),'copy');
+ U.register(installed,'1.4.7',{registry:reg});
+ assert.equal(U.register(copy,'1.4.8',{registry:reg}),0);
+ assert.equal(reg.values(U.UNINSTALL_KEY).find(x=>x.name==='InstallLocation').data,installed);
+ fs.unlinkSync(path.join(installed,'MeguLit.exe'));
+ assert.ok(U.register(copy,'1.4.8',{registry:reg})>0,'a moved installation can register its new location');
+ assert.equal(reg.values(U.UNINSTALL_KEY).find(x=>x.name==='InstallLocation').data,copy);
+});
+
 test('dry run from the command line prints the plan and changes nothing',()=>{
  const f=fixture(),before=fs.readdirSync(f.root).sort();
  const out=require('node:child_process').execFileSync(process.execPath,['--no-warnings',path.join(__dirname,'..','services','uninstall.cjs'),'--root',f.root,'--dry-run'],{encoding:'utf8',env:{...process.env,LOCALAPPDATA:f.e.localAppData,APPDATA:f.e.appData,TEMP:f.e.temp,MEGULIT_DESKTOP:f.e.desktop,MEGULIT_PROGRAMS:f.e.programs}});

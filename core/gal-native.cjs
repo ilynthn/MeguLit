@@ -22,7 +22,7 @@ class GalNative {
         if(this.controller?.styleCalibration)this.controller.finishStyleSync(false,true);
         this.hooks.preflight=false;
       }
-      this.save({...this.preferences,...require('./game-profile.js').followFont(m.gameStyleEffectivePrefs)});}this.onEvent(m);if(m.gameStyleState==='measured')this.controller?.finishStyleSync(true);else if(['unavailable','timeout','unmatched'].includes(m.gameStyleState))this.controller?.finishStyleSync(false);});this.styleSync.overlayPid=overlayPid;
+      this.save({...this.preferences,...require('./game-profile.js').followFont(m.gameStyleEffectivePrefs)});}this.onEvent(m);if(m.gameStyleState==='measured')this.controller?.finishStyleSync(true);else if(['unavailable','timeout','unmatched'].includes(m.gameStyleState))this.controller?.finishStyleSync(false);});this.styleSync.overlayPid=overlayPid;this.styleSync.trace=m=>this.hooks.trace(m);
     this.styleSync.onInlineBackground=text=>{
       const line=this.hooks?.state;
       if(!line?.hookSourceColors?.length||text&&text!==line.hookSource||line.hookSequence!==this.state.hookSequence)return;
@@ -38,6 +38,7 @@ class GalNative {
       this.send({type:'menuVisibility',open});
       this.onEvent({type:'artText',menuOpen:open});
     };
+    this.hooks.showMenuGeometry=(slot,text,geometry)=>this.send({type:'menuGeometry',slot,text,...geometry});
     this.hooks.locateMenu=(slot,text,column)=>this.send({type:'menuLocate',slot,text,column});
     this.hooks.locateChoices=(options,scriptGroup)=>{
       const identity=JSON.stringify(options);
@@ -93,8 +94,16 @@ class GalNative {
       if(message.type==='artScreen'){this.hooks.artScreen?.(message);return;}
       /* 2026-11-19 (素晴らしき日々: the opening quotes are pictures) what the art scan reads becomes a read-only line of the reader (hook-native ocrLine); drawing it over the picture stays with 文字图片翻译 (artText) */
       if(message.type==='artText'&&!this.state.gameProcessId)return;
+      if(message.type==='artText'&&message.source==='image'){
+        this.namedArt(message);
+        return;
+      }
       if(message.type==='artText'&&message.source==='engine'&&message.role==='menu'){this.onEvent(message);return;}
       if(message.type==='artText'&&this.hooks.sayaOcrGroup(message))return;
+      if(message.type==='artText'&&this.preferences?.artText===true&&message.once!==true){
+        const preset=require('./art-filter.cjs').presetArt(message,this.hooks.profile?.draw);
+        if(preset){this.onEvent(preset);return;}
+      }
       if(message.type==='artText'){if(this.preferences?.artText===true&&message.once!==true)this.onEvent(message);this.hooks.ocrLine(message);return;}
       if(message.type==='markerTarget'){this.hooks.markerTarget(message);this.onEvent({type:'markerDebug',markerDebug:message.active?`found at ${message.x},${message.y} ${message.width}x${message.height} in ${message.clientWidth}x${message.clientHeight}`:'not active'});return;}
       if (message.type === 'layout') { this.notify({ layout:message }); return; }
@@ -148,13 +157,28 @@ class GalNative {
   }
   // A whitespace-only source is the embed's own replacement read back on a redraw (BGI writes spaces), never a line:
   // passing it on blanks the Japanese while the previous translation stays. '' keeps its meaning (text cleared).
-  hookEvent(message){if(this.stopped)return;this.visualEvent?.(message);if(message.gameProfile&&typeof message.gameProfile==='object'&&message.gameProfile!==this.profile){this.profile=message.gameProfile;if(this.placement)this.placement.profile=message.gameProfile;}if(message.type==='hookTextPos'){if(message.color||message.style)this.styleSync?.evidence();this.placement?.hook(message);}if(message.type==='hookCharRects'&&message.color)this.styleSync?.evidence(); /* the engine side read its own glyph pixels: the window sampler stays off */if(message.type==='hookGpuPage'){this.placement?.page(message,{replaced:this.hooks?.originalReplaced?.()===true});return;}if(message.type==='hookGlyphExtra')this.placement?.extras(this.hooks.state?.hookGlyphExtras);if(message.type==='hookGlyphDots'||message.type==='hookCharRects'||message.type==='hookTextMarks'){this.compositor?.hook(message,this.hooks.state?.hookGlyphDots);this.placement?.hook(message);if(message.type==='hookGlyphDots'){if(this.placement?.on)this.locateHost?.onTable(this.hooks.state?.hookGlyphDots);this.placement?.glyph(this.hooks.state?.hookGlyphDots,this.hooks.sadisticPage && this.scriptReplacement() ? this.hooks.sadisticPage : null);}};if (this.hooks.sadisticPage && typeof message.hookSource === 'string') {
+  namedArt(message){
+    if(this.scriptArtPid&&this.scriptArtPid===this.state.gameProcessId)return;
+    this.hooks.trace?.('named art '+(message.visible?message.image:'cleared'));
+    this.onEvent(message);
+  }
+  hookEvent(message){if(this.stopped)return;
+    if(message.type==='hookArtScene'){
+      const pages=this.hooks.profile?.draw?.artPages;
+      if(!pages?.length||!this.state.gameProcessId)return;
+      this.scriptArtPid=this.state.gameProcessId;
+      const asset=message.image.toLowerCase().replace(/(?:_j)?(?:\.png)?$/,'');
+      const page=pages.find(p=>p.scene===asset||p.name.replace(/_j\.png$/,'')===asset);
+      this.onEvent({type:'artText',source:'image',id:'seed-picture',visible:!!page,image:page?.name||null});
+      return;
+    }
+    this.visualEvent?.(message);if(message.gameProfile&&typeof message.gameProfile==='object'&&message.gameProfile!==this.profile){this.profile=message.gameProfile;if(this.placement)this.placement.profile=message.gameProfile;}if(message.type==='hookTextPos'){if(message.color||message.style)this.styleSync?.evidence();this.placement?.hook(message);}if(message.type==='hookCharRects'&&message.color)this.styleSync?.evidence(); /* the engine side read its own glyph pixels: the window sampler stays off */if(message.type==='hookGpuPage'){this.placement?.page(message,{replaced:this.hooks?.originalReplaced?.()===true});return;}if(message.type==='hookGlyphExtra')this.placement?.extras(this.hooks.state?.hookGlyphExtras);if(message.type==='hookGlyphDots'||message.type==='hookCharRects'||message.type==='hookTextMarks'){this.compositor?.hook(message,this.hooks.state?.hookGlyphDots);this.placement?.hook(message);if(message.type==='hookGlyphDots'){if(this.placement?.on)this.locateHost?.onTable(this.hooks.state?.hookGlyphDots);this.placement?.glyph(this.hooks.state?.hookGlyphDots,this.hooks.sadisticPage && this.scriptReplacement() ? this.hooks.sadisticPage : null);}};if (this.hooks.sadisticPage && typeof message.hookSource === 'string') {
       if (message.hookSource && this.scriptReplacement()) {
         this.placement?.scriptRow(message.hookSource, this.hooks.sadisticPage,
           message.hookSequence, confirm => this.scriptReplacement() ? this.rawFrame(confirm) : null);
       } else this.placement?.endScriptRow();
     }
-    if(typeof message.hookSource==='string'&&message.hookSource&&!message.hookSource.trim()){message={...message};delete message.hookSource;}if(message.type==='lineStyleSample'){this.styleSync?.evidence();this.onEvent(message);return;}if(message.type==='hookTextEffects'){/* core's count of lines the text effect broke (hook-native textEffectsJudge): read mode as galTextEffects */this.onEvent(message);return;}if(message.type==='hookTextPos'||message.type==='hookPage'||message.type==='hookDialog'||message.type==='hookFont'||message.type==='hookGameUi'||message.type==='hookEmbedRequest'||message.type==='hookDrawEmbed'||message.type==='hookDrawUi'||message.type==='hookPatchTranslation'){this.onEvent(message);return;}if(message.hookActive===false){message={...message,hookVisualVerified:false,hookCheckState:this.controller?.running?'waiting':'stopped'};this.send({type:'hookVerifyCancel'});}
+    if(typeof message.hookSource==='string'&&message.hookSource&&!message.hookSource.trim()){message={...message};delete message.hookSource;}if(message.type==='lineStyleSample'){this.styleSync?.evidence();this.onEvent(message);return;}if(message.type==='hookTextEffects'){/* core's count of lines the text effect broke (hook-native textEffectsJudge): read mode as galTextEffects */this.onEvent(message);return;}if(message.type==='hookTextPos'||message.type==='hookPage'||message.type==='hookDialog'||message.type==='hookFont'||message.type==='hookGameUi'||message.type==='hookEmbedRequest'||message.type==='hookDrawEmbed'||message.type==='hookDrawUi'||message.type==='artText'||message.type==='hookPatchTranslation'){this.onEvent(message);return;}if(message.hookActive===false){message={...message,hookVisualVerified:false,hookCheckState:this.controller?.running?'waiting':'stopped'};this.send({type:'hookVerifyCancel'});}
     if(message.hookSourceColors?.length)message={...message,hookSourceColors:this.styleSync.inlineColors(message.hookSourceColors,message.hookSource)};
     // Tag each live line read/unread (shown before in this game) so the reader can use the game's read-text colour.
     if(message.hookActive!==false&&typeof message.hookSource==='string'&&message.hookSource.trim()&&message.hookSourceOrigin!=='history'){const read=this.styleSync.readLine(message.hookSource);if(typeof message.hookSourceRead==='boolean')message={...message,hookSourceReadOrigin:'engine'};else if(typeof read==='boolean')message={...message,hookSourceRead:false,hookSourceReadOrigin:read?'megulit-history-ignored':'megulit-history'};} /* E407: MeguLit's own cross-run history is not the game's read flag (user: new game, unread lines in the read colour); only an engine-reported flag paints read, unknown = unread */
@@ -164,7 +188,7 @@ class GalNative {
     // A script-confirmed pixel reading cannot establish that the native stream hid a line
     // or that the calibration preview can be dismissed.
     if((message.hookSourceEngine==='saya-page-ocr'&&message.hookSourceOrigin==='ocr')||message.hookSourceOrigin==='naninovel-ui')return;
-    if(!this.hooks.streamProbe&&((Array.isArray(message.hookThreads)&&message.hookThreads.length)||Object.prototype.hasOwnProperty.call(message,'hookFramework')||message.hookReselectState==='recovered'))this.controller.apply();if(message.hookActive===true&&typeof message.hookSource==='string'&&!message.hookRecovering){if(message.hookSourceOrigin!=='history')this.rememberLine(message.hookSource);if(!this.visualPaused&&!this.hooks.skipKey&&!this.hooks.skipBurst?.held&&!message.hookSourcePreview&&message.hookSourceOrigin!=='history')this.controller.source(message.hookSource,message.hookSequence);this.styleSync.observe(message.hookSource,message.hookSourceRead,message.hookSourceEngine);this.styleSync.lineStyle(message.hookSource,message.hookSourceOrigin!=='history',this.hooks.enabled===true&&this.hooks.preflight!==true);if(this.controller.styleAwaitLive&&message.hookSourceOrigin!=='history'&&this.hooks.enabled){this.controller.styleAwaitLive=false;this.onEvent({gameStylePreview:false});}}}
+    if(!this.hooks.streamProbe&&((Array.isArray(message.hookThreads)&&message.hookThreads.length)||Object.prototype.hasOwnProperty.call(message,'hookFramework')||message.hookReselectState==='recovered'))this.controller.apply();if(message.hookActive===true&&typeof message.hookSource==='string'&&!message.hookRecovering){if(message.hookSourceOrigin!=='history')this.rememberLine(message.hookSource);if(!this.visualPaused&&!this.hooks.skipKey&&!this.hooks.skipBurst?.held&&!message.hookSourcePreview&&message.hookSourceOrigin!=='history')this.controller.source(message.hookSource,message.hookSequence);this.styleSync.observe(message.hookSource,message.hookSourceRead,message.hookSourceEngine,message);this.styleSync.lineStyle(message.hookSource,message.hookSourceOrigin!=='history',this.hooks.enabled===true&&this.hooks.preflight!==true);if(this.controller.styleAwaitLive&&message.hookSourceOrigin!=='history'&&this.hooks.enabled){this.controller.styleAwaitLive=false;this.onEvent({gameStylePreview:false});}}}
   /* Launcher-style games (a settings window first, then the game window in the same process): when the bound window goes
      away while its process lives on, bind that process again every 1.5 s for 20 s so its next main window is taken. Also
      called when the compositor sees its window close (the reader may still report the old window as bound). */
@@ -273,17 +297,22 @@ class GalNative {
     }
     if(typeof m.naninovelMenuOpen==='boolean')flags.fullscreenMenu=m.naninovelMenuOpen;
     const paused=Object.values(flags).some(Boolean);
-    const skip=!!(flags.skip||flags.burst||(flags.dialogScene&&!flags.fullscreenMenu));
+    const pictureScene=!!flags.dialogScene&&!!this.hooks.profile?.draw?.artPages?.length&&!flags.skip&&!flags.burst&&!flags.fullscreenMenu;
+    const skip=!!(flags.skip||flags.burst||(flags.dialogScene&&!flags.fullscreenMenu&&!pictureScene));
     const hiddenBox=!skip&&!!(flags.hookDialog||flags.dialogBox||flags.fullscreenMenu);
-    if(paused!==!!this.visualPaused||skip!==!!this.visualSkip||hiddenBox!==!!this.visualHiddenBox){
+    if(paused!==!!this.visualPaused||skip!==!!this.visualSkip||hiddenBox!==!!this.visualHiddenBox||pictureScene!==!!this.visualPictureScene){
+      this.visualPictureScene=pictureScene;
       this.visualHiddenBox=hiddenBox;
       this.visualSkip=skip;
       this.visualPaused=paused;
-      this.send({type:'visualActivity',paused,skip,...(hiddenBox&&{hiddenBox:true})});
+      this.send({type:'visualActivity',paused,skip,...(pictureScene&&{pictureScene:true}),...(hiddenBox&&{hiddenBox:true})});
       clearTimeout(this.artScanTimer);
       if(!paused)boundary=true;
     }
-    if(paused)return;
+    const pictureBoundary=paused&&!skip&&(pictureScene||hiddenBox)&&this.hooks.profile?.draw?.artPages?.length&&
+      (m.type==='dialogScene'&&m.visible===false||m.type==='hookDialog'&&m.visible===false||m.type==='readerInput'&&m.complete);
+    if(paused&&!pictureBoundary)return;
+    if(pictureBoundary)boundary=true;
     const line=m.hookActive===true&&m.hookSource?.trim()&&m.hookSourceOrigin!=='history'&&m.hookSourceOrigin!=='ocr'&&
       !this.hooks?.skipKey&&!this.hooks?.skipBurst?.held?m.hookSource:null;
     if(line&&(line!==this.lastCaptureLine||m.hookSequence!==this.lastCaptureSequence)){
@@ -295,11 +324,20 @@ class GalNative {
     this.send({type:'visualPage'});
     clearTimeout(this.artScanTimer);
     this.artScanTimer=setTimeout(()=>{
-      if(!this.visualPaused&&!this.hooks.skipKey&&!this.hooks.skipBurst?.held)this.artScan(true);
+      if((!this.visualPaused||pictureBoundary)&&!this.hooks.skipKey&&!this.hooks.skipBurst?.held)this.artScan(true);
     },700);
     this.artScanTimer.unref?.();
   }
-  artScan(boundary=false){if(this.stopped)return;/* 2026-11-19 OCR read lines: the scan also runs with artText off (ocrReadLines, default on), then only after 5 s without a hook line */const art=this.preferences?.artText===true,read=this.preferences?.ocrReadLines!==false;const s=this.state.bound===true&&(art||read)?this.hooks.artScanState(undefined,art?2000:5000):{on:false,dialog:'',speaker:'',band:false};if(boundary&&this.state.bound&&(art||read)&&!s.dialog)s.on=true;const key=JSON.stringify(s);if(!boundary&&key===this.artScanKey)return;this.artScanKey=key;this.send({type:'artScan',...s});}
+  artScan(boundary=false){if(this.stopped)return;/* 2026-11-19 OCR read lines: the scan also runs with artText off (ocrReadLines, default on), then only after 5 s without a hook line */const art=this.preferences?.artText===true,read=this.preferences?.ocrReadLines!==false;const s=this.state.bound===true&&(art||read)?this.hooks.artScanState(undefined,art?2000:5000):{on:false,dialog:'',speaker:'',band:false};if(boundary&&this.state.bound&&(art||read)&&!s.dialog)s.on=true;
+   const pages=this.hooks.profile?.draw?.artPages;
+   const scripted=this.scriptArtPid&&this.scriptArtPid===this.state.gameProcessId;
+   if(scripted&&!art&&this.hooks.profile.source?.ocrDialogue===false)s.on=false;
+   if(!scripted&&boundary&&this.visualPaused&&this.state.bound&&(art||read)&&pages?.length)s.on=true;
+   if(!scripted&&(art||read)&&s.on&&pages?.length){
+    s.artPages=pages.map(({name,size,samples})=>({name,size,samples}));
+    s.namedOnly=!!this.visualPaused||(!art&&this.hooks.profile.source?.ocrDialogue===false);
+   }
+   const key=JSON.stringify(s);if(!boundary&&key===this.artScanKey)return;this.artScanKey=key;this.send({type:'artScan',...s});}
   stop() {
     if(this.stopping)return this.stopping;
     this.stopped=true;clearTimeout(this.artScanTimer);clearTimeout(this.choiceWait);clearTimeout(this.controller?.styleTimer);

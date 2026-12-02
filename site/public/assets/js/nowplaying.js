@@ -93,16 +93,32 @@ export function nowPlaying(audio, host, { reduce = false, background = null } = 
   if (audio.frame) {
     const slot = document.createElement('div'); slot.className = 'np-src'; box.append(slot);
     const dock = document.createElement('div'); dock.className = 'sc-dock'; dock.append(audio.frame); document.body.append(dock);
-    // the slot's opacity is read every 8th frame only (reading styles every frame makes a lot of garbage)
-    let n = 0, opaque = false;
+    let placement = 0;
     const place = () => {
-      if (!(n++ & 7)) opaque = getComputedStyle(slot).opacity > .5;
-      const r = slot.getBoundingClientRect(), shown = !box.hidden && r.width > 40 && r.height > 12 && opaque;
+      placement = 0;
+      const r = slot.getBoundingClientRect();
+      const shown = !box.hidden && r.width > 40 && r.height > 12 && getComputedStyle(slot).opacity > .5;
       dock.classList.toggle('away', !shown);
-      if (shown) { dock.style.left = `${r.left}px`; dock.style.top = `${r.top + r.height - 32}px`; dock.style.width = `${r.width}px`; }
-      requestAnimationFrame(place);
+      if (shown) {
+        dock.style.transform = `translate3d(${r.left}px,${r.bottom - 32}px,0)`;
+        dock.style.width = `${r.width}px`;
+      }
     };
-    requestAnimationFrame(place);
+    const queue = () => {
+      if (box.hidden || document.hidden) {
+        cancelAnimationFrame(placement); placement = 0;
+        dock.classList.add('away');
+      } else if (!placement) placement = requestAnimationFrame(place);
+    };
+    const resize = new ResizeObserver(queue);
+    for (const element of [slot, box, host]) resize.observe(element);
+    const changes = new MutationObserver(queue);
+    changes.observe(box, { attributes: true, attributeFilter: ['hidden'] });
+    changes.observe(host, { attributes: true, attributeFilter: ['class'] });
+    for (const name of ['scroll', 'resize']) addEventListener(name, queue, { passive: true });
+    for (const name of ['animationend', 'transitionend', 'focusin', 'focusout']) host.addEventListener(name, queue);
+    document.addEventListener('visibilitychange', queue);
+    queue();
     // the dock sits outside the label, so the label's hover state counts the dock too: otherwise the pointer on
     // SoundCloud's strip would close the label, the strip would slide away, the label would reopen, and so on
     let hovT = 0;
@@ -221,9 +237,7 @@ export function nowPlaying(audio, host, { reduce = false, background = null } = 
   audio.addEventListener('timeupdate', paintTime);
   audio.addEventListener('loadedmetadata', paintTime);
 
-  let raf = 0;
   const tick = () => {
-    raf = 0;
     if (audio.paused) return;
     if (lines.length) {
       const t = audio.currentTime;
@@ -231,14 +245,14 @@ export function nowPlaying(audio, host, { reduce = false, background = null } = 
       if (i < 0 || t < lines[i].at || (lines[i + 1] && t >= lines[i + 1].at)) { i = -1; for (let k = 0; k < lines.length && lines[k].at <= t; k++) i = k; }
       if (i !== cur) { cur = i; const text = i >= 0 ? lines[i].text : ''; show(text); if (on.bg) background?.say(text); }
     }
-    raf = requestAnimationFrame(tick);
   };
+  audio.addEventListener('timeupdate', tick);
   audio.addEventListener('play', async () => {
     await ready;
     if (lyricsFor !== current) { lyricsFor = current; await loadLyrics(current); }
     box.hidden = false; hold = false; clearTimeout(switching); switching = 0;
     playBtn.innerHTML = ICON.pause; paintUi();
-    cur = -1; if (!raf) raf = requestAnimationFrame(tick);
+    cur = -1; tick();
   });
   // a pause from this label keeps it open with a play button; sound off (or leaving the page) closes it
   audio.addEventListener('pause', () => {

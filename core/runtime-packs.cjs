@@ -34,7 +34,8 @@ class RuntimePacks{
  /* parsed once per change of runtime.json: installed() and status() ask for it on every reader and Settings poll */
  manifest(){const f=path.join(this.root,'setup','runtime.json');let k='';try{const s=fs.statSync(f);k=s.size+'|'+s.mtimeMs;}catch{}if(k&&this.manifestKey===k)return this.manifestCache;
   let m;try{m=JSON.parse(fs.readFileSync(f,'utf8').replace(/^﻿/,''));}catch{m={packs:{}};}this.manifestKey=k;this.manifestCache=m;return m;}
- installed(id){const marker=MARKERS[id];if(!marker||!fs.existsSync(path.join(this.root,marker)))return false;const p=this.manifest().packs?.[id],dest=p?.dest;
+ installed(id){if(id==='comic-ocr')return require('./comic-ocr-pack.cjs').installed(this.root);
+   const marker=MARKERS[id];if(!marker||!fs.existsSync(path.join(this.root,marker)))return false;const p=this.manifest().packs?.[id],dest=p?.dest;
    if(id==='disc-mount'){
     const file=path.join(this.root,marker),stat=fs.statSync(file),key=stat.size+'|'+stat.mtimeMs+'|'+stat.ctimeMs;
     if(this.discFileKey!==key){this.discFileValid=require('./disc-tools.cjs').matches(file,'installer');this.discFileKey=key;}
@@ -63,6 +64,10 @@ class RuntimePacks{
   const dest=path.resolve(this.root,p.dest);if(!dest.startsWith(path.resolve(this.root,'runtime')+path.sep))throw Error('PACK_DEST_OUTSIDE');fs.rmSync(dest,{recursive:true,force:true});delete this.jobs[id];return this.status();}
  cancel(){for(const job of Object.values(this.jobs)){if(['queued','downloading'].includes(job.state)){job.state='cancelled';job.controller?.abort();}}return this.status();}
  async install(id,pack,job){
+  if(id==='comic-ocr'){
+   job.state='downloading';job.stage='download';job.controller=new AbortController();
+   return require('./comic-ocr-pack.cjs').install(this.root,job);
+  }
   const part=id==='disc-mount'?path.join(this.root,MARKERS[id]):path.join(this.root,'runtime-'+id+'.zip'),stage=path.join(this.root,'runtime-'+id+'.unpack');
   /* 2026-11-19 (hundreds of mainland players: downloads crawled, stuck on dl.megulit.com): core/fast-download.cjs measures
      every source at once and pulls Range pieces from the fast ones in parallel; a slow or silent connection is moved to

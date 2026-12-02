@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 'use strict';
+const {openAppPage} = require('./helpers/edge-page-ready.cjs');
 /* Furigana font: Noto Sans JP ships with MeguLit (web/fonts, SIL OFL 1.1) and is the default. It must load from the bundled
    file whether or not the PC has the font installed, be listed (and marked as bundled, not "system font" or "requires
    installation") in the Alt+T 文字 → 注音字体 list and in the home text settings, and users still on the pre-v1.2.2 default
@@ -129,9 +130,7 @@ test('the reader loads the bundled Noto Sans JP for furigana and lists it as bun
   cdp = await startEdge(path.join(temp, 'edge'));
   await cdp.send('Emulation.setDeviceMetricsOverride', {width:1280, height:720, deviceScaleFactor:1, mobile:false});
   const url = `http://127.0.0.1:${server.address().port}/reader/index.html`;
-  const navigation = await cdp.send('Page.navigate', {url});
-  assert.ok(!navigation.errorText, navigation.errorText);
-  await waitFor('!!window.__MEGULIT_READER_READY__');
+  await openAppPage(cdp, 'reader', url);
 
   /* The furigana font the reader paints with, and whether that face is the bundled file (served by this test's server). */
   const font = await cdp.evaluate(`(async () => {

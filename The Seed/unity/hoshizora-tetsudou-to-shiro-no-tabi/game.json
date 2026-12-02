@@ -1,0 +1,146 @@
+{
+ "schema": "megulit.game-diff",
+ "version": 1,
+ "key": "f6ebc6158b40ee64f2dff00e058847d5354ef6cad0b3ac40817687f47eac712e",
+ "layer": "game",
+ "source": "official",
+ "mode": "hide",
+ "settings": {
+  "layout": {
+   "defaultLineOffset": -0.55,
+   "defaultRubyLineOffset": -0.45
+  },
+  "source": {
+   "inlineColors": true,
+   "keepStream": [],
+   "stripCodes": [],
+   "embedGlyphPieces": [],
+   "firstGlyphSiblings": false,
+   "versionMatch": "exe"
+  },
+  "placement": {
+   "lineOffsetY": 0,
+   "drawWhileBlanking": false,
+   "translationGrowsDown": false,
+   "bottomReserveLines": 1.3,
+   "orphanDraw": true
+  },
+  "page": {
+   "probeDialogRecovery": false,
+   "reportClear": false,
+   "engineRows": false,
+   "filterHookRedraws": false,
+   "hookAnnotationPatterns": [],
+   "pairByDrawn": false,
+   "keepHeld": false
+  },
+  "choice": {
+   "pageFrames": [],
+   "filters": [],
+   "contentInterleave": false,
+   "dropEffectFrames": false,
+   "selectRecords": false,
+   "ocrLoose": false
+  },
+  "hide": {
+   "textEffectsRead": false,
+   "glyphAfterLine": false,
+   "gpuBodyRecheck": false
+  },
+  "draw": {
+   "unityUiHide": true
+  },
+  "safeMode": {
+   "effectJudge": false
+  },
+  "cardinal": {
+   "rev": 8,
+   "lines": 60,
+   "maxGapMs": 1500,
+   "sampleMs": 90,
+   "minIntervalMin": 30,
+   "maxLagMs": 80,
+   "weights": {
+    "row": 3,
+    "stable": 1,
+    "clean": 2,
+    "clear": 1,
+    "choice": 1,
+    "pair": 1,
+    "leak": 2
+   },
+   "thresholds": {
+    "settleMs": 300,
+    "shownRate": 0.9,
+    "stablePx": 0,
+    "cnOverlapPx": 2,
+    "lineMs": 700,
+    "burstMs": 300,
+    "calibGapMs": 1000,
+    "calibWatchMs": 2500,
+    "choiceMs": 3000,
+    "staleChars": 4,
+    "preflightMs": 1500
+   }
+  },
+  "lang": {
+   "ja": {
+    "annotation": "ruby"
+   }
+  }
+ },
+ "exe": "",
+ "engine": "unity",
+ "app": "diff-maker/5",
+ "issuedAt": "",
+ "prints": {
+  "title": "47f4fd0c71333b39d6a15d7ab6eb1c3f9bb5e63541e10c057f0243cc5c3f5b70",
+  "vndb": "v28297"
+ },
+ "seedFormat": 1,
+ "status": "skeleton",
+ "slug": "hoshizora-tetsudou-to-shiro-no-tabi",
+ "builds": [
+  "515f47e498f7094c1345612b7d0d8e152a1b6d6e5cef59ba8589a8a2cdc3c1c9"
+ ],
+ "match": {
+  "exe": [
+   "星空列车与白的旅行.exe"
+  ],
+  "titles": [
+   "星空鉄道とシロの旅",
+   "星空列车与白的旅行"
+  ]
+ },
+ "sourceLangs": [
+  "ja"
+ ],
+ "rev": 2,
+ "ext": {
+  "framework": "utage",
+  "adapter": {
+   "tool": "megulit-adapter skeleton",
+   "vndb": "v28297",
+   "confidence": "medium",
+   "why": [
+    "引擎 Unity，有默认设置",
+    "读出日文剧本 12617 句"
+   ],
+   "layers": [
+    "locate",
+    "probe",
+    "identify",
+    "vndb",
+    "seed"
+   ],
+   "release": "Windows 简体中文版（附去 CG 黑屏补丁）"
+  },
+  "versionPrints": {
+   "515f47e498f7094c1345612b7d0d8e152a1b6d6e5cef59ba8589a8a2cdc3c1c9": {
+    "head": "e2de749627c3e2695a5e6e798ac4dc9090af4c864f1add0a636ea05971799686",
+    "pe": "2020.3.12.34806@60c7f39f",
+    "data": "a3f8ed9f87c55b699276bf122b52ccb87c87fbbe64cda1ca1c6cbc4ad8cddb1f"
+   }
+  }
+ }
+}

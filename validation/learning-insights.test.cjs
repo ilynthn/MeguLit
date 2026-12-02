@@ -155,7 +155,7 @@ test('the learning page lists 读过的词 in zh/ja/en and renders coverage and 
  const esc=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';'),number=n=>String(n);
  const html=readingInsightsHTML({lines:3,pending:0,weekly:[{key:'雪',base:'雪',count:2,jlpt:'N5',games:[]}],frequent:[{key:'払う',base:'払う',count:1,reading:'はらう',games:[{id:'g1',title:'Game One'}]}],jlpt:[{level:'N5',total:1,met:1,saved:0,metShare:1,savedShare:0}],games:[{id:'g1',title:'Game One',lines:3,levels:[{level:'N5',count:1,share:1}]}]},{locale:'zh',esc,number});
  assert.match(html,/这周读到的生词/);assert.match(html,/data-save="払う"/);assert.match(html,/100%/);assert.match(html,/Game One/);
- assert.match(readingInsightsHTML({lines:0,pending:0},{locale:'en',esc,number}),/No lines read yet/);
+ assert.match(readingInsightsHTML({lines:0,pending:0},{locale:'en',esc,number}),/Game dialogue and Japanese book passages/);
 });
 
 test('JLPT word dialog keeps loading readings and meanings across rapid scrolls and retries after transient errors',async t=>{

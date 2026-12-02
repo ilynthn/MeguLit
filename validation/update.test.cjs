@@ -3,6 +3,7 @@
    About → update: version comparison and release asset checks (offline). */
 const test=require('node:test'),assert=require('node:assert/strict');
 const u=require('../services/update.cjs');
+const {decode,capture}=require('./helpers/update-launch-command.cjs');
 test('update: semantic version comparison',()=>{
  assert.equal(u.newer('1.0.6','1.0.5'),true);assert.equal(u.newer('1.0.5','1.0.6'),false);
  assert.equal(u.newer('1.0.10','1.0.9'),true);assert.equal(u.newer('v1.1.0','1.0.99'),true);assert.equal(u.newer('1.0.5','1.0.5'),false);
@@ -38,9 +39,9 @@ test('v1.1.2: the update script is started by Windows (WMI), and a failed launch
  const fs=require('fs'),os=require('os'),path=require('path');const root=fs.mkdtempSync(path.join(os.tmpdir(),'upd-wmi-'));u.reset();
  const {EventEmitter}=require('node:events');let seen=null;
  /* v1.4.25: the started script writes its mark file first; a refused launch never gets that far */
- const fake=code=>(cmd,args,opt)=>{seen={cmd,args,opt};const c=new EventEmitter();setTimeout(()=>{const mark=/-Mark "([^"]+)"/.exec(opt.env.MEGULIT_UPDATE_COMMAND)[1];if(code===0){fs.mkdirSync(path.dirname(mark),{recursive:true});fs.writeFileSync(mark,'1');}c.emit('exit',code);},5);return c;};
+ const fake=code=>(cmd,args,opt)=>{seen={cmd,args,opt};const c=new EventEmitter();setTimeout(()=>{const {mark}=decode(opt.env.MEGULIT_UPDATE_COMMAND);if(code===0){fs.mkdirSync(path.dirname(mark),{recursive:true});fs.writeFileSync(mark,'1');}c.emit('exit',code);},5);return c;};
  assert.equal(await u.launchScript(root,{run:fake(0)}),true);
- assert.match(seen.args.join(' '),/Win32_Process -MethodName Create/);assert.ok(seen.opt.env.MEGULIT_UPDATE_COMMAND.includes('-Root "'+root+'"'));
+ assert.match(seen.args.join(' '),/Win32_Process -MethodName Create/);assert.equal(decode(seen.opt.env.MEGULIT_UPDATE_COMMAND).data.root,root);
  assert.equal(await u.launchScript(root,{run:fake(9)}),false);
  u.reset();fs.rmSync(root,{recursive:true,force:true});
 });
@@ -104,7 +105,7 @@ test('update: an old rollback exe moves out of the MeguLit folder; the script ba
   assert.equal(fs.existsSync(path.join(root,'MeguLit.rollback-update.exe')),false);assert.equal(fs.readFileSync(path.join(root,'migration','update-rollback','MeguLit.exe'),'utf8'),'old');
   assert.equal(u.tidyRollback(root),false);}finally{fs.rmSync(root,{recursive:true,force:true});}
  const src=fs.readFileSync(path.join(__dirname,'..','services','update.cjs'),'utf8');
- assert.match(src,/robocopy \$Root \$bak \/MIR/);assert.match(src,/ie4uinit\.exe'\) -show/);assert.match(src,/rolling back/);assert.doesNotMatch(src,/Copy-Item -LiteralPath \$exe -Destination \$backup/);
+ assert.match(src,/\$robocopy \$Root \$bak \/MIR/);assert.match(src,/ie4uinit\.exe'\) -show/);assert.match(src,/rolling back/);assert.doesNotMatch(src,/Copy-Item -LiteralPath \$exe -Destination \$backup/);
 });
 
 test('a full update and rollback leave the local Anki program in place',{skip:process.platform!=='win32',timeout:120000},async t=>{
@@ -130,10 +131,10 @@ test('a full update and rollback leave the local Anki program in place',{skip:pr
  const state=await u.start(root,'1.0.0',async url=>url.endsWith('/latest')?
   {ok:true,json:async()=>rel}:{ok:true,url,headers:{get:()=>String(zip.length)},arrayBuffer:async()=>zip});
  assert.equal(state.phase,'ready');
- const copies=fs.readFileSync(state.ps1,'utf8').match(/^ *& robocopy .+$/gm);
+ const copies=(await capture(u,root)).source.match(/^ *& \$robocopy .+$/gm);
  assert.equal(copies.length,3);
  const copy=index=>execFileSync('powershell.exe',['-NoProfile','-NonInteractive','-Command',
-  '$Root=$env:MEGULIT_UPDATE_FIX_ROOT; $src=$env:MEGULIT_UPDATE_FIX_PACKAGE; $bak=$env:MEGULIT_UPDATE_FIX_BACKUP; '+copies[index]+
+  '$Root=$env:MEGULIT_UPDATE_FIX_ROOT; $src=$env:MEGULIT_UPDATE_FIX_PACKAGE; $bak=$env:MEGULIT_UPDATE_FIX_BACKUP; $robocopy=Join-Path ([Environment]::SystemDirectory) "robocopy.exe"; '+copies[index]+
   '; if($LASTEXITCODE -ge 8){exit $LASTEXITCODE}; exit 0'],{windowsHide:true,env:{...process.env,
    MEGULIT_UPDATE_FIX_ROOT:root,MEGULIT_UPDATE_FIX_PACKAGE:src,MEGULIT_UPDATE_FIX_BACKUP:bak},timeout:30000});
  const read=file=>fs.readFileSync(path.join(root,file),'utf8');

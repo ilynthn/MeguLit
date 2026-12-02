@@ -29,9 +29,14 @@ fn parse(engine: &str, input: &str, output: &str) -> Result<(), Box<dyn std::err
     use std::io::{BufReader, BufWriter};
     let scripts = match engine {
         "artemis" => parse_artemis(input)?,
-        "qlie" => megulit_engine::framed_scenes(input,megulit_engine::qlie::scene)?,
+        "catsystem2" | "catsystem2-original" => megulit_engine::catsystem2::parse(
+            BufReader::new(std::fs::File::open(input)?),engine=="catsystem2-original")?,
+        "catsystem2-text" => megulit_engine::catsystem2::decoded(BufReader::new(std::fs::File::open(input)?))?,
         "bgi" => megulit_engine::framed_scenes(input,megulit_engine::bgi::scene)?,
         "cmvs" => megulit_engine::cmvs::parse(BufReader::new(std::fs::File::open(input)?))?,
+        "nscripter" => megulit_engine::nscripter::parse(BufReader::new(std::fs::File::open(input)?))?,
+        "qlie" => megulit_engine::framed_scenes(input,megulit_engine::qlie::scene)?,
+        "reallive" => megulit_engine::reallive::parse(BufReader::new(std::fs::File::open(input)?))?,
         "siglus" => megulit_engine::siglus::parse(BufReader::new(std::fs::File::open(input)?))?,
         "yuris" => megulit_engine::yuris::parse(BufReader::new(std::fs::File::open(input)?))?,
         _ => return Err("unknown script parser".into()),
