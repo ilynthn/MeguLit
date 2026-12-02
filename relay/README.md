@@ -202,6 +202,14 @@ hover card.
 - Period keys must match the server's current week/month within ±14 hours. Values above realistic caps (`CAPS` in `src/validate.js`) are rejected.
 - Sending a POST without `games` removes the user's per-game rows (the user turned 公开读过的游戏 off).
 
+#### 文库与阅读榜的联调
+
+v1 的个人周榜、月榜和总榜共用 `stats`。客户端把文库实测的字数和有效阅读秒数加到游戏汇总中，同一自然日内读书和玩游戏只计一个连续阅读日。扫描版 PDF 有阅读时长时也能计入；字数取自实际采集到的文本。早期只保存进度或估算字数的记录留在本机。书名、原文和进度不会随文库贡献发送。`games` 仍按用户的游戏公开设置生成。这个接入复用现有 Worker 和 D1 表。
+
+创建者可用 `node --test --test-name-pattern="measured book" validation/relay.test.cjs` 在隔离数据库验证客户端提交、服务端入榜和排名查询。发布前可在预发布环境用测试账号对照「我的数据」与同一周期的榜单返回值。
+
+如需开放按书籍的社区榜，请先确定书籍公开授权和作品标识（同名游戏与书籍、不同卷、双语版的归属）。建议单独征得公开书名的同意，再扩展 Worker 的提交与查询、D1 迁移及撤回共享时的清理。现有“公开游戏”授权仅覆盖游戏。
+
 ### Shared adaptation
 
 ```

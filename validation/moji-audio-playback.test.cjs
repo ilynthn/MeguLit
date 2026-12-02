@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 'use strict';
+const {openAppPage} = require('./helpers/edge-page-ready.cjs');
 const test=require('node:test'),assert=require('node:assert/strict');
 const fs=require('node:fs'),http=require('node:http'),os=require('node:os'),path=require('node:path');
 const {startEdge}=require('./library-views-perf.cjs');
@@ -110,17 +111,7 @@ test('MOJi dictionary audio stops previous playback, drops stale responses, and 
  browser=await startEdge(path.join(root,'edge'));
  const origin='http://127.0.0.1:'+server.address().port;
 
- await browser.send('Page.navigate',{url:origin+'/__test-dict.html'});
- const bootDeadline=Date.now()+30000;
- let booted=false,lastState=null;
- while(Date.now()<bootDeadline){
-  try{
-   lastState=await browser.evaluate(`({path:location.pathname,readyState:document.readyState,ready:!!window.__MEGULIT_READY__,hasTest:!!window.__megulitTest,errors:(window.__testState?.bootErrors||[]).slice(0,5)})`);
-   if(lastState.path==='/__test-dict.html'&&lastState.readyState==='complete'&&lastState.ready&&lastState.hasTest){booted=true;break;}
-  }catch(e){lastState={evalError:String(e?.message||e)};}
-  await new Promise(r=>setTimeout(r,50));
- }
- assert.equal(booted,true,'dict test page did not finish booting within 30s: '+JSON.stringify(lastState));
+ await openAppPage(browser, 'home', origin+'/__test-dict.html');
 
  const report=await browser.evaluate(`(async()=>{
   const wait = ms => new Promise(r => setTimeout(r, ms));
@@ -129,7 +120,6 @@ test('MOJi dictionary audio stops previous playback, drops stale responses, and 
    while (Date.now() < end) { const v = fn(); if (v) return v; await wait(20); }
    throw new Error('TIMEOUT: ' + label);
   };
-  await waitFor(() => window.__MEGULIT_READY__ && window.__megulitTest, 'app ready');
   await window.__megulitTest.navigate('learning', 'dictionary');
   const openResults = async q => {
    const input = await waitFor(() => document.querySelector('#lookup-input'), 'lookup input');

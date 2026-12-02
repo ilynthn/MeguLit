@@ -115,12 +115,15 @@ function selects(code){const out=[];
 // An option as shown: quotes are not printed (an escaped quote is), then decoded like the scene's other lines.
 function optionBytes(raw){const o=[];for(let j=0;j<raw.length;){if(dblChar(raw,j)){o.push(raw[j],raw[j+1]);j+=2;continue;}
  if(raw[j]===0x5c&&raw[j+1]===0x22){o.push(0x22);j+=2;continue;}if(raw[j]!==0x22)o.push(raw[j]);j++;}return Buffer.from(o);}
-function parse(buf){const lines=[],starts=[];const code=Buffer.isBuffer(buf)?buf:Buffer.from(buf),list=runs(code);
+function japaneseScene(list){
  let ja=0,zh=0;for(const r of list){if((r._dbl||r).length<=2)continue;const t=text(r);if(!t)continue;if(KANA.test(t))ja++;else zh++;}
+ return ja>zh;
+}
+function parse(buf){const lines=[],starts=[];const code=Buffer.isBuffer(buf)?buf:Buffer.from(buf),list=runs(code),japanese=japaneseScene(list);
  const sjis=r=>JUNK.test(sj.decode(r._dbl||r))?'':sj.decode(r);
- for(const r of list){const t=tidy(ja>zh?sjis(r):text(r));if(t&&(KANA.test(t)||HAN.test(t))){lines.push(t);starts.push(r._at);}}
+ for(const r of list){const t=tidy(japanese?sjis(r):text(r));if(t&&(KANA.test(t)||HAN.test(t))){lines.push(t);starts.push(r._at);}}
  const result={lines,anchors:[]},choices=[];
- for(const s of selects(code)){const options=s.opts.map(o=>{const b=optionBytes(o);return tidy(ja>zh?sj.decode(b):(text(b)||sj.decode(b)));}).filter(Boolean);
+ for(const s of selects(code)){const options=s.opts.map(o=>{const b=optionBytes(o);return tidy(japanese?sj.decode(b):(text(b)||sj.decode(b)));}).filter(Boolean);
   if(!options.length)continue;let after=-1;for(let k=0;k<starts.length&&starts[k]<s.at;k++)after=k;choices.push({after,options});}
  if(choices.length)result.choices=choices;
  return result;}
@@ -139,4 +142,35 @@ const engine={
  sources:dir=>{const f=seenFile(dir);return f?[f]:[];},
  parse,test:n=>/^seen\d{4}$/i.test(n),
 };
-module.exports={engine,parse,decompress,index,header,bytecode,keyFor,KEYS,MASK};
+const rustReader = require('./rust-reader.cjs');
+function semanticSources(dir, root) {
+ return [rustReader.executable(root),...engine.sources(dir),path.join(dir,'Gameexe.ini')];
+}
+function semanticScenes(dir, root) {
+ const needsLegacyCodec = new Set();
+ const model = rustReader.extract(root,(work,output)=>{
+  const input = path.join(work,'scenes.bin'), fd = fs.openSync(input,'w');
+  function frame(data) {
+   const size = Buffer.alloc(4);
+   size.writeUInt32LE(data.length);
+   fs.writeFileSync(fd,size);
+   fs.writeFileSync(fd,data);
+  }
+  try {
+   const ini = path.join(dir,'Gameexe.ini');
+   frame(fs.existsSync(ini) ? fs.readFileSync(ini) : Buffer.alloc(0));
+   for (const scene of engine.scenes(dir)) {
+    const code = scene.read(), list = runs(code);
+    if (!japaneseScene(list) && list.some(r=>{
+     const shown = text(r);
+     return shown && shown !== sj.decode(r);
+    })) needsLegacyCodec.add(scene.name);
+    frame(Buffer.from(scene.name));
+    frame(code);
+   }
+  } finally {fs.closeSync(fd);}
+  return ['parse','reallive',input,output];
+ });
+ return model.some(scene=>needsLegacyCodec.has(scene.name)) ? [] : model;
+}
+module.exports={engine,parse,decompress,index,header,bytecode,keyFor,KEYS,MASK,semanticSources,semanticScenes};

@@ -48,13 +48,13 @@ const L={
   emptyEnd:'After your first line this becomes',emptyWall:'your wall of lines'}};
 /* 2026-11-15 学习 › 单词: the same component over every game (scope 'all'); only these labels differ */
 const ALL={
- zh:{words:'单词',total:'全部单词',met:'合计遇见',metTitle:n=>`所有游戏中合计遇见 ${n} 次`,often:'常查单词',oftenTitle:n=>`查过 ${n} 次`,lookupOnly:'查过但还没收录',notSaved:'未收录',
-  none:q=>`单词本里还没有「${q}」`,noneSub:'这里是你在所有游戏里收录的词，可以换成读音或中文释义再找，或者去词典里查它',noWords:'单词本还是空的',
+ zh:{words:'单词',total:'全部单词',met:'合计遇见',metTitle:n=>`所有作品中合计遇见 ${n} 次`,often:'常查单词',oftenTitle:n=>`查过 ${n} 次`,lookupOnly:'查过但还没收录',notSaved:'未收录',
+  none:q=>`单词本里还没有「${q}」`,noneSub:'这里是你在游戏和书籍里收录的词，可以换成读音或中文释义再找，或者去词典里查它',noWords:'单词本还是空的',
   noWordsSub:'在游戏里点一个词或拖选一段台词查词，收录的词会出现在这里，按最近遇见排列',status:'状态',del:'删除',delTitle:'删除这个单词（可在回收站恢复）',statusFail:'暂时无法修改状态'},
  ja:{words:'単語',total:'すべての単語',met:'合計',metTitle:n=>`すべての作品で合計 ${n} 回`,often:'よく調べる',oftenTitle:n=>`${n} 回調べた`,lookupOnly:'調べたが未登録',notSaved:'未登録',
   none:q=>`単語帳に「${q}」はまだありません`,noneSub:'すべての作品で登録した語です。読みや意味で探すか、辞書で調べてください',noWords:'単語帳はまだ空です',
   noWordsSub:'ゲーム中に単語をクリックするか台詞をドラッグして調べると、登録した語がここに最近出会った順で並びます',status:'状態',del:'削除',delTitle:'この単語を削除（ごみ箱から戻せます）',statusFail:'状態を変更できませんでした'},
- en:{words:'Words',total:'All words',met:'Met in all',metTitle:n=>`Met ${n} times across all games`,often:'Looked up often',oftenTitle:n=>`Looked up ${n} times`,lookupOnly:'Looked up, not saved yet',notSaved:'Not saved',
+ en:{words:'Words',total:'All words',met:'Met in all',metTitle:n=>`Met ${n} times across all works`,often:'Looked up often',oftenTitle:n=>`Looked up ${n} times`,lookupOnly:'Looked up, not saved yet',notSaved:'Not saved',
   none:q=>`“${q}” is not in your words yet`,noneSub:'These are the words you saved in every game. Try a reading or a meaning, or look it up in the dictionary',noWords:'No words yet',
   noWordsSub:'Click a word or drag across a line in the game to look it up; saved words are listed here, most recently met first',status:'Status',del:'Delete',delTitle:'Delete this word (restore it from the trash)',statusFail:'Could not change the status'}};
 const tx=(locale,scope)=>scope==='all'?{...(L[locale]||L.zh),...(ALL[locale]||ALL.zh)}:L[locale]||L.zh;
@@ -111,7 +111,7 @@ const STEP=40;
 
 /* scope 'all' (学习 › 单词): lookupOnly = looked-up surfaces never saved (shown only under 常查单词); onStatus / onDelete put the status
    picker and the delete button into the detail column; enhance styles the picker like the app's other selects; onGame opens a line's game */
-export function mountWords(target,{words=[],lookupOnly=[],counts,locale='zh',esc,state,animate=false,onLookup,onLaunch,canLaunch=true,scope='game',onStatus,onDelete,enhance,onGame,peek}){
+export function mountWords(target,{words=[],lookupOnly=[],counts,locale='zh',esc,state,animate=false,onLookup,onLaunch,canLaunch=true,scope='game',onStatus,onDelete,enhance,onGame,onBook,peek}){
  const t=tx(locale,scope),life=lifecycle(target);
  const all=words.map(w=>({...w,means:meanings(w.definitions),met:Number(w.met)||0})),extra=lookupOnly.map(w=>({...w,means:meanings(w.definitions),met:0}));
  let oftenCount=scope==='all'?all.filter(w=>w.lookups).length+extra.length:0;
@@ -150,7 +150,11 @@ export function mountWords(target,{words=[],lookupOnly=[],counts,locale='zh',esc
   const range=keys.length>1?`${md(days.get(keys[0]).ms)}–${md(days.get(keys[keys.length-1]).ms)}`:md(days.get(keys[0]).ms);
   return `<div class="esr-st-day"><dt class="esr-ch-h"><span>${esc(t.byDay)}</span><span>${range}</span></dt><dd><ol class="esr-ch" aria-label="${esc(t.byDayAria)}" style="--cols:${Math.max(shown.length,3)}">${shown.map(k=>{const d=days.get(k);
    return `<li class="${k===firstKey?'first':''}" style="--esr-bh:${(d.n/max).toFixed(3)}"><b>${d.n}</b><i></i><span>${md(d.ms)}</span></li>`;}).join('')}</ol></dd></div>`;}
- function exampleLine(line,label){if(!line?.text)return '';const game=scope==='all'&&line.game?(onGame&&line.gameId?`<button type="button" class="esr-game" data-game="${esc(line.gameId)}">${esc(line.game)}</button>`:`<span class="esr-game">${esc(line.game)}</span>`):'';
+ function exampleLine(line,label){if(!line?.text)return '';
+  const title=line.bookTitle||line.game;
+  const source=line.bookId?(line.bookAvailable&&onBook?`data-word-book="${esc(line.bookId)}"`:'')
+    : onGame&&line.gameId?`data-game="${esc(line.gameId)}"`:'';
+  const game=scope==='all'&&title?(source?`<button type="button" class="esr-game" ${source}>${esc(title)}</button>`:`<span class="esr-game">${esc(title)}</span>`):'';
   return `<p class="esr-ex" lang="ja"${exAttr(line.text,line.ruby,esc)}>「${marked(line.text,[line],esc)}」</p>${line.translation?`<p class="esr-tr" lang="zh">${esc(line.translation)}</p>`:''}<p class="esr-src">${esc(label)} ${esc(dateOnly(line.at,locale))}${game?` · ${game}`:''}</p>`;}
  const meanList=w=>(state.open?w.means:w.means.slice(0,4)).map((m,i)=>`<li${i===0?' class="lead"':''}>${esc(m)}</li>`).join('')||'<li class="lead">—</li>';
  function detail(w){if(!w)return '';const extra=w.means.length-4;
@@ -237,6 +241,8 @@ export function mountWords(target,{words=[],lookupOnly=[],counts,locale='zh',esc
   const gsap=motion(),rows=appendRows();if(gsap&&rows.length)life.add(()=>gsap.from(rows,{opacity:0,x:-20,duration:.4,stagger:.02,ease:'power3.out'}));});
  side.addEventListener('click',e=>{const w=curWord();if(!w)return;
   if(e.target.closest('[data-dict]')){onLookup?.(w.spelling);return;}
+  const book=e.target.closest('[data-word-book]');
+  if(book){onBook?.(book.dataset.wordBook);return;}
   const g=e.target.closest('[data-game]');if(g){onGame?.(g.dataset.game);return;}
   if(e.target.closest('[data-del]')&&onDelete){onDelete(w,()=>removeWord(w));return;}
   const m=e.target.closest('.esr-more');if(m){state.open=!state.open;side.querySelector('.esr-mean').innerHTML=meanList(w);m.setAttribute('aria-expanded',String(state.open));

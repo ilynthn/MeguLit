@@ -139,6 +139,10 @@ function groups(books) {
   const output = [];
   for (const book of books) {
     const identity = descriptor(book);
+    if (book.format === 'pdf' || book.extension === 'pdf') {
+      output.push({ entries: [{ book, identity }] });
+      continue;
+    }
     const keys = new Set([...identity.names, ...identity.translatedNames.map(name => '@' + name),
       ...[...identity.isbns, identity.sourceIsbn].filter(Boolean).map(isbn => '#' + isbn)].filter(Boolean));
     const candidates = new Set([...keys].flatMap(value => [...(index.get(value) || [])]));
@@ -177,6 +181,7 @@ function collections(books, metadata) {
   const candidates = new Map();
   for (const book of books) {
     const record = metadata.get(book.id);
+    if (book.format === 'pdf' || record?.format === 'pdf') continue;
     const identity = label(record?.declaredTitle || book.title);
     const author = authorKey(book.author || record?.author);
     if (!author || identity.compound || identity.part) continue;

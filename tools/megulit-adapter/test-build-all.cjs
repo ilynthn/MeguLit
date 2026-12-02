@@ -150,6 +150,11 @@ function assemble(t,b,art,target,oldRoots,log,o={}){const notes=[...t.notes];
  else{notes.push('外壳本地编译失败，用 '+b.tag+' 的（'+String(local.shell?.why||'').slice(0,160)+'）');
   const html=git(['diff','--name-only',b.tag,'HEAD','--','web/*.html','web/**/*.html'],t.dir).split('\n').filter(Boolean);if(html.length)notes.push('HTML 用 '+b.tag+' 外壳里的（'+html.join('、')+' 之后改过）');
   shellLag=git(['log','--oneline',b.tag+'..origin/main','--','desktop/']).split('\n').filter(Boolean);}
+ const plugin=[path.join(t.dir,'native','MeguLitUnityText.dll'),path.join(target,'runtime','unity-text','MeguLitUnityText.dll')].find(f=>fs.existsSync(f));
+ if(!plugin)throw Error('Missing MeguLitUnityText.dll for the combined Unity package');
+ const args=[path.join(t.dir,'tools','unity-text-pack.cjs'),'--stage-full',target,plugin];
+ if(process.env.MEGULIT_BEPINEX_ARCHIVES)args.push(process.env.MEGULIT_BEPINEX_ARCHIVES);
+ require('node:child_process').execFileSync(process.execPath,args,{stdio:'inherit',windowsHide:true});
  return {notes,shell,shellLag,notLocal,localParts:[...built]};}
 
 function stateFile(dir){return path.join(dir,'integration.json');}

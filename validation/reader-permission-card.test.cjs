@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 'use strict';
+const {openAppPage} = require('./helpers/edge-page-ready.cjs');
 const test=require('node:test'),assert=require('node:assert/strict');
 const fs=require('node:fs'),path=require('node:path');
 const {launch,findBrowser}=require('../services/cardinal/cdp.cjs');
@@ -33,7 +34,7 @@ test('the home permission dialog recovers from a cancelled request and from a la
  }});t.after(()=>new Promise(resolve=>web.close(resolve)));
  const browser=await launch({timeouts:{exit:10000},viewport:{width:1280,height:800}});t.after(()=>browser.close());
  const {page}=browser;
- await page.goto('http://127.0.0.1:'+web.address().port+'/');
+ await openAppPage(page, 'home', 'http://127.0.0.1:'+web.address().port+'/');
  await page.waitForFunction(()=>{if(!document.querySelector('dialog.elevation-dialog'))window.dispatchEvent(new Event('megulit:hook-permission'));return !!document.querySelector('dialog.elevation-dialog[open]');});
  if(process.env.MEGULIT_PERMISSION_SHOTS)await page.evaluate(()=>{
   for(const animation of document.querySelector('.elevation-dialog').getAnimations())if(Number.isFinite(animation.effect.getComputedTiming().endTime))animation.finish();
@@ -72,8 +73,7 @@ test('Win32 5 before the first line leaves a clickable capsule and a dismissible
    return {};
   }};
  });
- await page.goto('http://127.0.0.1:'+web.address().port+'/reader/index.html');
- await page.waitForFunction(()=>window.__MEGULIT_READER_READY__);
+ await openAppPage(page, 'reader', 'http://127.0.0.1:'+web.address().port+'/reader/index.html');
  await page.evaluate(()=>{
   window.receive({type:'bound',bound:true,interfaceMode:'translation',gameHwnd:'12',gameProcessId:42,gameStarted:'639000000000000001'});
   window.receive({layout:{clientX:120,clientY:80,clientWidth:800,clientHeight:520,readerX:200,readerY:400,readerWidth:600,readerHeight:120}});

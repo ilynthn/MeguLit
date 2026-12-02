@@ -6,6 +6,7 @@ const path = require('node:path');
 const { randomBytes, createHash } = require('node:crypto');
 const { openStore } = require('../../store.cjs');
 const { importFiles } = require('../library.cjs');
+const storage = require('./storage.cjs');
 const { schedule } = require('../online.cjs');
 const bookSite = require('./book-site.cjs');
 const catalog = require('./website-catalog.cjs');
@@ -64,8 +65,7 @@ function save(root, request) {
 
 function folders(root, id, route = '') {
   const base = path.join(root, 'cache', 'novel-websites', id);
-  return { profile: path.join(base, 'browser' + route), incoming: path.join(base, 'downloads'),
-    completed: path.join(base, 'imported') };
+  return { profile: path.join(base, 'browser' + route), incoming: path.join(base, 'downloads') };
 }
 
 function browserPath() {
@@ -121,33 +121,35 @@ async function scan(root, runtime) {
   try {
     for (const site of readSites(root)) {
       if (runtime?.stopped) break;
-      const { incoming, completed } = folders(root, site.id);
+      const { incoming } = folders(root, site.id);
       for (const entry of entries(incoming)) {
         if (!supported.test(entry.name) || runtime?.stopped) continue;
         const filename = path.join(incoming, entry.name);
         const stat = fs.lstatSync(filename,{throwIfNoEntry:false});
         if (!stat?.isFile() || !stat.size) continue;
-        const key = stat.size + ':' + stat.mtimeMs;
+        const key = `${stat.size}:${stat.mtimeMs}:${storage.settings(root).directory}`;
         const previous = state.seen.get(filename);
+        const failure = state.failed.get(filename);
         state.seen.set(filename, key);
-        if (previous !== key || state.failed.get(filename)?.key === key) continue;
+        if (previous !== key || (failure?.key === key && failure.retryAt > Date.now())) continue;
         let db;
         state.importing = site.id;
         try {
           db = openStore(root);
           const catalogue = catalog.catalogueFor(folders(root, site.id, routeFor(root, site)).profile);
-          const result = await importFiles(root, db, [filename], { owned: true, catalogue });
+          const result = await importFiles(root, db, [filename], { downloadDirectory: storage.directoryForDownload(root), catalogue });
           const book = result.imported[0] || result.skipped[0];
           if (!book) throw Error(result.failed[0]?.error || 'NOVEL_PARSE_FAILED');
-          if (result.imported.length) schedule(root, runtime, [book.id]);
-          fs.mkdirSync(completed, { recursive: true });
-          const target = path.join(completed, randomBytes(6).toString('hex') + '-' + entry.name);
-          fs.renameSync(filename, target);
+          if (book.localPath !== filename) fs.unlinkSync(filename);
           state.seen.delete(filename);
           state.failed.delete(filename);
           state.completed.set(site.id, { bookId: book.id, at: Date.now() });
+          if (result.imported.length) {
+            try { schedule(root, runtime, [book.id]); } catch { /* The file is already in the shelf. */ }
+          }
         } catch (error) {
-          state.failed.set(filename, { key, id: site.id, code: error.message });
+          const transient = ['NOVEL_DOWNLOAD_DIRECTORY_UNAVAILABLE', 'NOVEL_DOWNLOAD_WRITE_FAILED'].includes(error.message);
+          state.failed.set(filename, { key, id: site.id, code: error.message, retryAt: transient ? Date.now() + 5000 : Infinity });
         } finally {
           db?.close();
           state.importing = null;
@@ -213,8 +215,9 @@ async function dispatch(request, { root, runtime, db }) {
     const list = entries(folders(root, id).incoming);
     const incoming = folders(root, id).incoming;
     const failed = list.filter(entry => state.failed.has(path.join(incoming, entry.name))).length;
+    const error = [...state.failed.values()].find(value => value.id === id)?.code;
     return { downloading: list.some(entry => inProgress.test(entry.name)), importing: state.importing === id,
-      failed, last: state.completed.get(id) || null };
+      failed, error, last: state.completed.get(id) || null };
   }
   return { sites: resume(root, runtime) };
 }

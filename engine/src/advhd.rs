@@ -84,7 +84,7 @@ pub fn scene(name: &str, data: &[u8]) -> Option<Script> {
             }
             0x0f => {
                 if let Some((options,next))=menu(data,pos) {
-                    script.choices.push(Choice { id:format!("{name}#{pos:x}/menu"),after:script.lines.len() as i64-1,options });
+                    script.choices.push(Choice { id:format!("{name}#{pos:x}/menu"),after:script.lines.len() as i64-1,options,..Default::default() });
                     voice=None; pos=next; continue;
                 }
             }

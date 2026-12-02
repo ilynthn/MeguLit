@@ -32,6 +32,22 @@ html:not(#sp1):not(#sp2):not(#sp3):not(#sp4):not(#sp5):not(#sp6):not(#sp7):not(#
  & .sp-big .u.em{background:linear-gradient(var(--t-red),var(--t-red)) 0 98%/100% .1em no-repeat}
  & .sp-big.is-wrap .sp-row{white-space:normal}
  & .sp-big.is-wrap .sp-mask{display:inline}
+ & h2.sp-big-long{
+   max-inline-size: min(100%, 38em);
+   max-block-size: min(44vh, 420px);
+   padding: .6em .9em .25em 0;
+   overflow: auto;
+   scrollbar-gutter: stable;
+   font: 650 clamp(22px, 2.15vw, 38px)/1.9 var(--sp-ja)!important;
+   letter-spacing: 0;
+   text-wrap: wrap;
+   white-space: pre-wrap;
+   overflow-wrap: anywhere;
+   text-shadow: none;
+ }
+ & .sp-big-long ruby{white-space: nowrap}
+ & .sp-big-long > b{font-weight: 800}
+ & .sp-zh{overflow-wrap:anywhere}
  & .sp-meta{margin:16px 0 0 18%;max-width:680px}
  & .sp-zh{margin:0;font:600 19px/1.6 var(--sp-zh)!important;color:var(--sp-hi);text-wrap:pretty}
  & .sp-zh.is-none{font-weight:400;font-size:15px!important;color:var(--sp-mute)}

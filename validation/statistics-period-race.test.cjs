@@ -13,7 +13,9 @@ async function dashboard(t){
  t.after(async()=>{try{await browser?.stop();}finally{await fs.promises.rm(profile,{recursive:true,force:true,maxRetries:10,retryDelay:150});}});
  browser=await startEdge(profile);
  const view=source('statistics-view.js').replace('./statistics-i18n.js',moduleURL(source('statistics-i18n.js')));
- const module=moduleURL(source('statistics-grimoire.js').replace('./statistics-view.js',moduleURL(view)));
+ const covers=source('history-view.js').replace('./history-i18n.js',moduleURL(source('history-i18n.js')));
+ const module=moduleURL(source('statistics-grimoire.js').replace('./statistics-view.js',moduleURL(view))
+  .replace('./history-view.js',moduleURL(covers)));
  return {browser,module};
 }
 
@@ -56,4 +58,19 @@ test('late statistics requests leave the selected period, panels and loading sta
   return {label,loading,staleError,kept,currentError:keys.textContent.includes('current failure'),finished:!keys.classList.contains('stg-loading')};
  })()`);
  assert.deepEqual(result,{label:'December 2026',loading:true,staleError:false,kept:true,currentError:true,finished:true});
+});
+
+test('学习统计的作品列表为文库记录加载封面', {skip:!hasEdge}, async t=>{
+ const {browser,module}=await dashboard(t);
+ const result=await browser.evaluate(`(async()=>{
+  const period={date:'2026-11-05',range:'day'},art=document.createElement('canvas').toDataURL(),requested=[];
+  const data={period,totals:{seconds:90},buckets:[],games:[],novels:[{id:'novel-1',title:'図書館',seconds:90,characters:50}]};
+  const {mountStatistics}=await import('${module}');
+  await mountStatistics(document.body,{selection:period,env:{locale:'zh',esc:String},
+   api:async(action,args)=>{if(action==='novel_history_cover'){requested.push(args.id);return {cover:art};}return data;}});
+  const panel=document.querySelector('[data-p=books]');
+  for(let i=0;i<60&&!panel.querySelector('img.stg-cv');i++)await new Promise(requestAnimationFrame);
+  return {title:panel.querySelector('.stg-book b')?.textContent,cover:!!panel.querySelector('img.stg-cv')?.naturalWidth,requested};
+ })()`);
+ assert.deepEqual(result,{title:'図書館',cover:true,requested:['novel-1']});
 });

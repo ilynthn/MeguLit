@@ -3,6 +3,47 @@ process.env.MEGULIT_RELAY_BASE??='off';/* tests never reach the real relay */
 /* E415 日报 page: relay RSS parsing + D1 cache + routes, the bridge's cleaning and link gate, and the page markup. */
 const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path'),{pathToFileURL}=require('node:url'),{DatabaseSync}=require('node:sqlite');
 const relayDir=path.join(__dirname,'..','relay');
+test('the lookup card reads Anki state and an already-added term performs no write',async t=>{
+ const {Anki}=require('../core/anki.cjs');
+ const {anki}=require('../services/daily.cjs');
+ const searches=t.mock.method(Anki.prototype,'call',async(_config,action,params)=>{
+  assert.equal(action,'findNotes');
+  assert.match(params.query,/megulit::[a-f0-9]{64}/);
+  assert.match(params.query,/deck:"megulit\\_news"/);
+  return [91];
+ });
+ const params={term:'古見',reading:'こみ',link:''};
+ assert.deepEqual(await anki('',{config:()=>({})},{...params,check:true}),{added:true});
+ assert.deepEqual(await anki('',{config:()=>({})},params),{id:91,existing:true});
+ assert.equal(searches.mock.callCount(),2);
+});
+test('daily cards upgrade both old note types when the selected type changes',async t=>{
+ const {Anki}=require('../core/anki.cjs');
+ const {anki}=require('../services/daily.cjs');
+ const models=new Map(['MeguLit','ToMe'].map(name=>[name,['Word','Pitch','PartOfSpeech','Meaning','Sentence','Audio']]));
+ const saved=[];
+ t.mock.method(Anki.prototype,'call',async(_config,action,params)=>{
+  if(action==='modelNames')return [...models.keys()];
+  if(action==='modelFieldNames')return [...models.get(params.modelName)];
+  if(action==='modelFieldAdd'){models.get(params.modelName).push(params.fieldName);return null;}
+  if(action==='findNotes')return [];
+  if(action==='addNote'){saved.push(params.note);return saved.length;}
+  return null;
+ });
+ const card={term:'報告',reading:'ほうこく',sentence:'報告を読む。',title:'Synthetic source',link:'https://example.test/synthetic'};
+ for(const ankiModel of models.keys())await anki('',{config:()=>({ankiModel})},card);
+ assert.deepEqual(saved.map(note=>note.modelName),['MeguLit','ToMe']);
+ for(const note of saved){
+  assert.equal(note.fields.Game,'Synthetic source');
+  assert.match(note.fields.SentenceFurigana,/<b class="tm-hl">報告<\/b>/);
+ }
+});
+test('daily save reports existing duplicate notes instead of selecting one',async t=>{
+ const {Anki}=require('../core/anki.cjs');
+ const {anki}=require('../services/daily.cjs');
+ t.mock.method(Anki.prototype,'call',async()=>[77,88]);
+ await assert.rejects(anki('',{config:()=>({})},{term:'報告',reading:'ほうこく'}),/请先在 Anki 中消除重复笔记/);
+});
 test('long relay paragraphs keep Unicode characters intact across translation and retry',async()=>{
  const daily=require('../services/daily.cjs'),url='https://www.4gamer.net/games/91/';
  const start='文'.repeat(1999),tail='🌸最後',text=start+tail;

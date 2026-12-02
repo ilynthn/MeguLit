@@ -18,10 +18,18 @@ struct Say {
 
 enum Event {
     Say(Say),
-    Menu(usize, Vec<(String, Option<String>)>),
+    Menu(usize, Vec<(String, Option<String>)>, bool),
     Comment(usize, String),
     Voice(String),
     Boundary,
+}
+
+fn menu_visibility(condition: &str) -> Option<bool> {
+    match condition.trim() {
+        "" | "True" | "1" => Some(true),
+        "False" | "0" => Some(false),
+        _ => None,
+    }
 }
 
 #[derive(Default)]
@@ -114,6 +122,7 @@ fn txt(mut rest: &str) -> Option<Line> {
 struct Track {
     ids: HashMap<String, Option<String>>,
     pairs: HashMap<(String, String), Option<String>>,
+    sources: HashMap<(String, String), Option<String>>,
 }
 
 fn remember<K: std::hash::Hash + Eq>(map: &mut HashMap<K, Option<String>>, key: K, text: &str) {
@@ -126,6 +135,19 @@ impl Track {
         if !s.id.is_empty() { remember(&mut self.ids, s.id, &s.text); }
         if !s.original.is_empty() { remember(&mut self.pairs, (s.who, s.original), &s.text); }
     }
+    fn put_renamed(&mut self, s: &Say) {
+        if !s.original.is_empty() {
+            remember(&mut self.sources, (s.who.clone(), s.original.clone()), &s.id);
+        }
+        self.put(s.clone());
+    }
+    fn renamed(&self, s: &Say) -> Option<&str> {
+        let key = (s.who.clone(), s.text.clone());
+        let id = self.sources.get(&key)?.as_deref()?;
+        if id.is_empty() || (!s.id.is_empty() && s.id != id) { return None; }
+        let text = self.pairs.get(&key)?.as_deref()?;
+        (self.ids.get(id)?.as_deref()? == text).then_some(text)
+    }
     fn get(&self, s: &Say) -> Option<&str> {
         self.ids.get(&s.id).and_then(Option::as_deref).or_else(|| {
             self.pairs.get(&(s.who.clone(), s.text.clone())).and_then(Option::as_deref)
@@ -136,7 +158,7 @@ impl Track {
 type Strings = BTreeMap<String, HashMap<String, String>>;
 type Tracks = BTreeMap<String, Track>;
 
-fn scene(name: String, events: Vec<Event>, tracks: &Tracks, strings: &Strings,
+fn scene(name: String, events: Vec<Event>, tracks: &Tracks, renamed_ja: &Track, strings: &Strings,
          cast: &HashMap<String, Option<String>>) -> Option<Script> {
     let ja = tracks.get("ja");
     let mut total = 0;
@@ -148,7 +170,6 @@ fn scene(name: String, events: Vec<Event>, tracks: &Tracks, strings: &Strings,
         }
     }
     let base_jp = kana > 0 && kana * 2 >= total;
-    if !base_jp && ja.is_none() { return None; }
     let japanese = |raw: &str| strings.get("ja").and_then(|m| m.get(raw)).map(String::as_str);
     let mut script = Script { name: name.clone(), active: true, ..Default::default() };
     let mut voice = None;
@@ -165,7 +186,9 @@ fn scene(name: String, events: Vec<Event>, tracks: &Tracks, strings: &Strings,
             }
             Event::Say(s) => {
                 let audio = voice.take();
-                let jp = ja.and_then(|t| t.get(&s)).or_else(|| base_jp.then_some(s.text.as_str()));
+                let jp = if base_jp { Some(s.text.as_str()) } else {
+                    ja.and_then(|t| t.get(&s)).or_else(|| renamed_ja.renamed(&s))
+                };
                 let Some(mut line) = jp.and_then(txt) else { continue; };
                 if jp != Some(&s.text) {
                     if let Some(raw) = txt(&s.text) { line.aliases.push(raw.text); }
@@ -177,7 +200,9 @@ fn scene(name: String, events: Vec<Event>, tracks: &Tracks, strings: &Strings,
                 let speaker = cast.get(&s.who);
                 let narration = s.who.is_empty() || speaker == Some(&None);
                 let raw_name = speaker.and_then(|v| v.as_deref()).or_else(|| s.who.strip_prefix('='));
-                line.speaker = raw_name.and_then(txt).map(|r| japanese(&r.text).unwrap_or(&r.text).to_owned());
+                line.speaker = raw_name.and_then(txt).map(|r| if base_jp { r.text } else {
+                    japanese(&r.text).unwrap_or(&r.text).to_owned()
+                });
                 line.kind = Some(if narration { Kind::Narration } else { Kind::Dialogue });
                 line.index = script.lines.len() as u32;
                 line.voice = audio;
@@ -185,19 +210,20 @@ fn scene(name: String, events: Vec<Event>, tracks: &Tracks, strings: &Strings,
                 after = line.index as i64;
                 script.lines.push(line);
             }
-            Event::Menu(at, items) => {
+            Event::Menu(at, items, mut partial) => {
                 voice = None;
-                let options: Option<Vec<_>> = items.into_iter().map(|(raw, target)| {
-                    let primary = japanese(&raw).or_else(|| base_jp.then_some(raw.as_str()))?;
-                    let mut option = ChoiceOption { text: txt(primary)?.text, target, ..Default::default() };
+                let options: Vec<_> = items.into_iter().filter_map(|(raw, target)| {
+                    let primary = if base_jp { Some(raw.as_str()) } else { japanese(&raw) };
+                    let Some(label) = primary.and_then(txt) else { partial = true; return None; };
+                    let mut option = ChoiceOption { text: label.text, target, ..Default::default() };
                     for (tag, map) in strings {
                         if tag == "ja" { continue; }
                         if let Some(s) = map.get(&raw).and_then(|v| txt(v)) { option.langs.insert(tag.clone(), s.text); }
                     }
                     Some(option)
                 }).collect();
-                if let Some(options) = options.filter(|o| !o.is_empty()) {
-                    script.choices.push(Choice { id: format!("{name}#{at}/menu"), after, options });
+                if !options.is_empty() {
+                    script.choices.push(Choice { id: format!("{name}#{at}/menu"), after, options, partial });
                 }
             }
         }
@@ -209,6 +235,7 @@ pub fn parse(mut input: impl BufRead) -> Result<Vec<Script>, Box<dyn std::error:
     let mut files = BTreeMap::new();
     let mut cast = HashMap::new();
     let mut tracks: HashMap<String, Tracks> = HashMap::new();
+    let mut renamed_ja = Track::default();
     let mut strings = Strings::new();
     while !input.fill_buf()?.is_empty() {
         let path = String::from_utf8(crate::frame::read(&mut input)?)?;
@@ -221,6 +248,7 @@ pub fn parse(mut input: impl BufRead) -> Result<Vec<Script>, Box<dyn std::error:
         let base = mirror.map(|(_, p)| p).unwrap_or(name);
         for (lang, say) in doc.translations {
             if let Some(tag) = locale(&lang) {
+                if tag == "ja" { renamed_ja.put_renamed(&say); }
                 tracks.entry(base.into()).or_default().entry(tag.into()).or_default().put(say);
             }
         }
@@ -234,7 +262,7 @@ pub fn parse(mut input: impl BufRead) -> Result<Vec<Script>, Box<dyn std::error:
     let empty = Tracks::new();
     Ok(files.into_iter().filter_map(|(name, events)| {
         let local = tracks.get(&name).unwrap_or(&empty);
-        scene(name, events, local, &strings, &cast)
+        scene(name, events, local, &renamed_ja, &strings, &cast)
     }).collect())
 }
 

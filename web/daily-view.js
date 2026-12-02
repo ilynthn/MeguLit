@@ -119,37 +119,97 @@ let mtHidden=false;
 export function selectionText(sel){
  if(!sel||!sel.rangeCount||sel.isCollapsed)return '';
  const frag=sel.getRangeAt(0).cloneContents();
- frag.querySelectorAll?.('rt,rp').forEach(n=>n.remove());
+ frag.querySelectorAll?.('rt,rp,[data-reader-ruby]').forEach(n=>n.remove());
  return (frag.textContent||'').trim();
 }
 /* 点读与拖选查词：点 .rd-t 词或拖选一段（40 字以内）弹出 .rd-pop 词典卡，可加进 Anki、跳到完整查词。
    日报阅读器和文库的日中对照阅读（web/novel-web.js）共用这一份。sheet 是 pop 的定位容器（position:relative 或滚动容器），
    sentenceOf(node) 给出这个词所在的整句，source 是 Anki 卡片上记的出处 {link,title}。 */
-export function bindLookup({text,heading,sheet,pop,api,locale,esc,toast,lookup,sentenceOf,source,onMore}){
+export function bindLookup({text,heading,sheet,pop,api,locale,esc,toast,lookup,sentenceOf,source,onMore,onBack,signal,keepInView=false,translateMissing=true,translateSelection=false,manual=false}){
  const w=W[locale]||W.zh;let popTicket=0;
  const areas=heading?[heading,text]:[text];
-  const show=async(query,rect,sentence)=>{
-  query=query.trim().slice(0,40);if(!query)return;const ticket=++popTicket,box=sheet.getBoundingClientRect();
+ const clearHighlight=()=>areas.forEach(area=>area.querySelectorAll('.rd-t.on').forEach(node=>node.classList.remove('on')));
+ const hide=()=>{const visible=!pop.hidden;++popTicket;pop.hidden=true;clearHighlight();return visible;};
+  const show=async(query,rect,sentence,selected=false,wordContext)=>{
+  query=query.trim().slice(0,selected?1200:40);if(!query)return;const ticket=++popTicket,box=sheet.getBoundingClientRect();
   pop.hidden=false;pop.style.left=Math.max(12,Math.min(rect.left-box.left,box.width-344))+'px';pop.style.top=(rect.bottom-box.top+sheet.scrollTop+10)+'px';
+  const position=()=>{if(!keepInView)return;const width=pop.offsetWidth,height=pop.offsetHeight;
+   pop.style.left=Math.max(12,Math.min(rect.left-box.left,box.width-width-12))+'px';
+   const below=rect.bottom-box.top+10, above=rect.top-box.top-height-10;
+   pop.style.top=Math.max(12,Math.min(below+height<=box.height-12?below:above,box.height-height-12))+'px';};
   pop.innerHTML=`<div class="rd-pop-head"><strong>${esc(query)}</strong></div><p class="rd-wait">…</p>`;pop.classList.remove('rd-pop-in');void pop.offsetWidth;pop.classList.add('rd-pop-in');
+  position();
+  if(selected){
+   let translated='';
+   try{const result=await api('daily_translate',{texts:[query],target:locale==='en'?'en':'zh',reader:'novel',source:'ja'});
+    translated=String((Array.isArray(result)?result:result?.texts)?.[0]||'').trim();}catch{}
+   if(ticket!==popTicket)return;
+   pop.innerHTML=`<div class="rd-pop-head"><strong>${esc(w.rdTr)}</strong></div><p class="rd-gloss rd-selected-source" lang="ja">${esc(query)}</p><p class="rd-gloss" data-rd-selection-translation>${esc(translated||w.rdTrFail)}</p>`;
+   position();
+   return;
+  }
   /* 2026-11-12 (user: clicking ソロデベロッパー showed ロディー朝): the online dictionary answers an unknown loanword with near
      spellings of other words. Only entries whose spelling or reading is the clicked word, or part of it (2+ characters),
      are shown; with none, the word itself and a machine translation. */
   const flat=v=>String(v||'').replace(/[\s・ー\-]/g,''),q=flat(query),fits=e=>{const sp=flat(e?.spelling),rd=flat(String(e?.pron||e?.reading||'').split(/\s/)[0]);return !!sp&&(sp===q||rd===q||[...sp].length>=2&&(q.includes(sp)||sp.includes(q))||[...rd].length>=2&&(q.includes(rd)||rd.includes(q)));};
-  let items=[];try{items=(await api('dictionary',{query,source:'moji',operationId:crypto.randomUUID()})||[]).filter(fits);}catch{}if(!items?.length)try{items=(await api('dictionary',{query,source:'local',operationId:crypto.randomUUID()})||[]).filter(fits);}catch{}
-  let gloss='';if(!items?.length){try{const r=await api('daily_translate',{texts:[query],target:locale==='en'?'en':'zh'}),o=Array.isArray(r)?r:r?.texts;gloss=String(o?.[0]||'').trim();}catch{}}
+  const search={query,operationId:crypto.randomUUID(),...(source?.bookId?{bookId:source.bookId,sentence}:{})};
+  let items=[];try{items=(await api('dictionary',{...search,source:'moji'})||[]).filter(fits);}catch{}if(!items?.length)try{items=(await api('dictionary',{...search,source:'local'})||[]).filter(fits);}catch{}
+  let gloss='';if(!items?.length&&translateMissing){try{const r=await api('daily_translate',{texts:[query],target:locale==='en'?'en':'zh'}),o=Array.isArray(r)?r:r?.texts;gloss=String(o?.[0]||'').trim();}catch{}}
   if(ticket!==popTicket)return;const top=(items||[]).slice(0,3),first=top[0],reading=first?String(first.pron||first.reading||'').split(/\s/)[0]:'';
   pop.innerHTML=`<div class="rd-pop-head"><strong>${esc(first?.spelling||query)}</strong>${reading?`<span>${esc(reading)}</span>`:''}</div>${top.length?`<ol>${top.map(e=>`<li><b>${esc(e.spelling||'')}</b> <small>${esc(String(e.pron||e.reading||''))}</small><p>${esc(defs(e.definition).slice(0,220))}</p></li>`).join('')}</ol>`:(gloss?`<p class="rd-gloss">${esc(gloss)}</p><p class="rd-wait">${w.rdNone}</p>`:`<p class="rd-wait">${w.rdNone}</p>`)}<div class="rd-pop-actions"><button type="button" class="dl-btn" data-rd-anki ${first?'':'disabled'}>${w.rdAnki}</button><button type="button" class="rd-link" data-rd-more>${w.rdMore}</button></div>`;
+  position();
   pop.querySelector('[data-rd-more]').onclick=()=>{onMore?.();lookup?.(query);};
-  const add=pop.querySelector('[data-rd-anki]');if(first)add.onclick=async()=>{add.disabled=true;try{await api('daily_anki',{term:first.spelling||query,reading,meaning:defs(first.definition).slice(0,2000),sentence,link:source?.link||'',title:source?.title||''});toast?.(w.rdAnkiOk);add.textContent='✓ megulit_news';}catch(e){add.disabled=false;toast?.(w.rdAnkiFail+String(e?.message||e).replace(/^Error:\s*/,''));}};
+  const add=pop.querySelector('[data-rd-anki]');
+  if(first){
+   const identity={term:first.spelling||query,reading,link:source?.link||''};
+   const markAdded=()=>{add.disabled=true;add.textContent=source?.bookId?'✓ Anki':'✓ megulit_news';add.setAttribute('aria-label',w.rdAnkiOk);};
+   add.disabled=true;
+   Promise.resolve().then(()=>api('daily_anki',{...identity,check:true})).then(result=>{
+    if(result?.added)markAdded();else add.disabled=false;
+   }).catch(()=>{add.disabled=false;});
+   add.onclick=async()=>{
+    add.disabled=true;
+    try{
+     if(source?.bookId)await api('dictionary_anki',{bookId:source.bookId,word:first.spelling||query,sentence,translation:wordContext?.translation});
+     else await api('daily_anki',{...identity,meaning:defs(first.definition).slice(0,2000),sentence,title:source?.title||''});
+     markAdded();
+     toast?.(w.rdAnkiOk);
+    }catch(e){add.disabled=false;toast?.(w.rdAnkiFail+String(e?.message||e).replace(/^Error:\s*/,''));}
+   };
+  }
+  if(source?.bookId&&first){
+   const label=({zh:'收录单词',ja:'単語を保存',en:'Save word'})[locale];
+   const save=document.createElement('button');
+   save.type='button';save.className='rd-link';save.textContent=label;
+   save.onclick=async()=>{
+    save.disabled=true;
+    try{await api('novel_save_word',{id:source.bookId,word:wordContext?.surface||query,sentence,offset:wordContext?.start,translation:wordContext?.translation});save.textContent='✓ '+label;}
+    catch(error){save.disabled=false;toast?.(String(error?.message||error));}
+   };
+   pop.querySelector('.rd-pop-actions').append(save);
+  }
+  if(onBack)onBack(pop);
  };
 
- const onLookup=e=>{const sel=getSelection(),picked=selectionText(sel),area=e.currentTarget;
+ const handleSelection=event=>{const sel=getSelection(),picked=selectionText(sel);
+  if(!event.defaultPrevented&&picked&&text.contains(sel.anchorNode)&&text.contains(sel.focusNode)&&/[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}]/u.test(picked)){
+   clearHighlight();
+   show(picked,sel.getRangeAt(0).getBoundingClientRect(),'',true);
+  }};
+ if(!manual){
+ if(translateSelection)sheet.addEventListener('mouseup',handleSelection,{signal});
+ for(const area of areas) area.addEventListener('mouseup',e=>{const sel=getSelection(),picked=selectionText(sel);
+  if(translateSelection&&picked&&text.contains(sel.anchorNode)){
+   if(!/[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}]/u.test(picked))hide();
+   return;
+  }
   if(picked&&picked.length<=40&&area.contains(sel.anchorNode)){show(picked,sel.getRangeAt(0).getBoundingClientRect(),sentenceOf(sel.anchorNode.parentElement));return;}
-  const t=e.target.closest('.rd-t');if(t){areas.forEach(a=>a.querySelectorAll('.rd-t.on').forEach(x=>x.classList.remove('on')));t.classList.add('on');show(t.dataset.b||t.textContent,t.getBoundingClientRect(),sentenceOf(t));}};
- areas.forEach(area=>area.addEventListener('mouseup',onLookup));
- sheet.addEventListener('mousedown',e=>{if(!pop.contains(e.target)&&!areas.some(area=>area.contains(e.target)))pop.hidden=true;});
- return {hide:()=>{pop.hidden=true;}};
+  const t=e.target.closest('.rd-t');if(t){clearHighlight();t.classList.add('on');show(t.dataset.b||t.textContent,t.getBoundingClientRect(),sentenceOf(t));}else if(translateSelection)hide();}, {signal});
+ text.addEventListener('keydown',e=>{const t=e.target.closest('.rd-t');if(keepInView&&t&&(e.key==='Enter'||e.key===' ')){e.preventDefault();show(t.dataset.b||t.textContent,t.getBoundingClientRect(),sentenceOf(t));}}, {signal});
+ sheet.addEventListener('mousedown',e=>{if(!pop.contains(e.target)&&!areas.some(area=>area.contains(e.target)))hide();}, {signal});
+ }
+ signal?.addEventListener('abort',hide,{once:true});
+ return {hide,word:(query,rect,sentence,context)=>show(query,rect,sentence,false,context),translate:(query,rect)=>show(query,rect,'',true)};
 }
 export function openReader(item,{api,locale,esc,toast,lookup,openSettings}){
  const w=W[locale]||W.zh,host=document.createElement('div');host.innerHTML=readerShell(item,w,esc);const root=host.firstElementChild;document.body.appendChild(root);

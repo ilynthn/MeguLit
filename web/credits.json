@@ -29,6 +29,10 @@
     {"name": "Tauri · Wry", "note": {"zh": "桌面外壳", "en": "Desktop shell", "ja": "デスクトップシェル"}, "match": ["Tauri"], "url": "https://github.com/tauri-apps/tauri"},
     {"name": "Serde", "match": ["Serde"], "url": "https://github.com/serde-rs/serde"},
     {"name": "PDF.js", "by": "Mozilla", "note": {"zh": "文库里的 PDF 阅读器", "en": "The PDF reader in the library", "ja": "ライブラリの PDF リーダー"}, "match": ["PDF.js"], "url": "https://github.com/mozilla/pdf.js"},
+    {"name": "Tesseract.js", "by": "Naptha", "note": {"zh": "扫描 PDF 的文字识别", "en": "Text recognition for scanned PDFs", "ja": "スキャン PDF の文字認識"}, "match": ["Tesseract.js 6.0.1"], "url": "https://github.com/naptha/tesseract.js"},
+    {"name": "Comic Text Detector", "by": "dmMaze", "note": {"zh": "定位漫画文字区域", "en": "Detects text regions in manga", "ja": "漫画の文字領域を検出"}, "match": ["Comic Text Detector"], "url": "https://github.com/dmMaze/comic-text-detector"},
+    {"name": "Manga OCR", "by": "Kasumi White", "note": {"zh": "识别漫画中的日文", "en": "Recognises Japanese text in manga", "ja": "漫画の日本語を認識"}, "match": ["Manga OCR 0.1.16"]},
+    {"name": "manga-ocr-charspot-small", "by": "muscgab", "note": {"zh": "定位漫画中的单字", "en": "Locates individual manga characters", "ja": "漫画の文字を一文字ずつ検出"}, "match": ["manga-ocr-charspot-small"]},
     {"name": "webview2-com", "note": {"zh": "WebView2 的 Rust 绑定", "en": "Rust bindings for WebView2", "ja": "WebView2 の Rust バインディング"}, "match": ["WebView2 bindings"], "url": "https://github.com/wravery/webview2-rs"},
     {"name": "Microsoft WebView2", "by": "Microsoft", "match": ["WebView2"]},
     {"name": "Node.js", "note": {"zh": "随附的运行时", "en": "Bundled runtime", "ja": "同梱ランタイム"}, "match": ["Node.js"], "url": "https://github.com/nodejs/node"},
@@ -55,6 +59,7 @@
    "title": {"zh": "词典与数据", "en": "Dictionaries and data", "ja": "辞書・データ"},
    "items": [
     {"name": "JMdict", "by": "Jim Breen · EDRDG", "note": {"zh": "点读查词的日英词典", "en": "The dictionary behind every lookup", "ja": "すべてのクリック辞書を支える辞書"}, "match": ["JMdict"]},
+    {"name": "tessdata_fast", "by": "Tesseract OCR contributors", "note": {"zh": "日文、竖排日文和英文识别模型", "en": "Japanese, vertical Japanese and English recognition models", "ja": "日本語・縦書き日本語・英語の認識モデル"}, "match": ["tessdata_fast 4.1.0"], "url": "https://github.com/tesseract-ocr/tessdata_fast"},
     {"name": "KanjiVG", "by": "Ulrich Apel", "note": {"zh": "五十音笔顺", "en": "Kana stroke order", "ja": "かなの筆順"}, "match": ["KanjiVG"], "url": "https://github.com/KanjiVG/kanjivg"},
     {"name": "open-anki-jlpt-decks", "by": "Jamie Sinclair", "note": {"zh": "JLPT 词表", "en": "JLPT word lists", "ja": "JLPT 単語リスト"}, "match": ["open-anki-jlpt-decks"], "url": "https://github.com/jamsinclair/open-anki-jlpt-decks"},
     {"name": "JLPT Resources", "by": "Jonathan Waller", "match": ["JLPT Resources"]},
@@ -83,6 +88,9 @@
    "id": "inspiration",
    "title": {"zh": "参考与灵感", "en": "Inspiration", "ja": "参考・着想"},
    "items": [
+    {"name": "Pure CSS liquid glass demonstration", "by": "GreyD097", "note": {"zh": "液态玻璃边缘高光的视觉参考", "en": "Visual reference for liquid-glass rim highlights", "ja": "リキッドガラスの縁のハイライトの参考"}, "match": ["GreyD097"]},
+    {"name": "liquid-glass-web", "by": "xiaofangstudio · Shu Ding", "note": {"zh": "阅读器液态玻璃折射的实现来源", "en": "Source for the reader glass refraction", "ja": "読書画面のガラス屈折表現の出典"}, "match": ["liquid-glass-web"], "url": "https://github.com/xiaofangstudio/liquid-glass-web"},
+    {"name": "Mokuro", "by": "Kasumi White", "note": {"zh": "漫画文字点读的设计参考", "en": "Reference for selectable manga text", "ja": "漫画の文字選択の参考"}, "match": ["Mokuro"], "url": "https://github.com/kha-white/mokuro"},
     {"name": "Visual Novel Reader (VNR)", "note": {"zh": "Galgame 读书器的前辈", "en": "The visual novel reader before all of us", "ja": "ギャルゲー読書ツールの先輩"}, "match": ["VNR"]},
     {"name": "UniversalInjectorFramework", "by": "AtomCrafty", "note": {"zh": "在 MultiByteToWideChar 改写对白的思路", "en": "Rewriting dialogue at MultiByteToWideChar", "ja": "MultiByteToWideChar で台詞を書き換える発想"}, "match": ["UniversalInjectorFramework"], "url": "https://github.com/AtomCrafty/UniversalInjectorFramework"},
     {"name": "VNTranslationTools", "by": "arcusmaximus", "note": {"zh": "VNTextProxy、脚本格式与比例字体", "en": "VNTextProxy, script formats, proportional fonts", "ja": "VNTextProxy、スクリプト形式、プロポーショナルフォント"}, "match": ["VNTranslationTools", "VNTextPatch"], "url": "https://github.com/arcusmaximus/VNTranslationTools"},
@@ -104,6 +112,7 @@
    "items": [
     {"name": "GARbro", "by": "morkt", "note": {"zh": "几十种引擎的封包格式与密钥，也是按需的解包运行时", "en": "Archive formats and keys for dozens of engines, and the on-demand archive runtime", "ja": "数十のエンジンのアーカイブ形式と鍵、オンデマンドの展開ランタイム"}, "match": ["GARbro"], "url": "https://github.com/morkt/GARbro"},
     {"name": "GARbro-Mod", "by": "crskycode", "note": {"zh": "现在的解包运行时与 Formats.dat 补充密钥", "en": "Current archive runtime and extra Formats.dat keys", "ja": "現在の展開ランタイムと Formats.dat の追加鍵"}, "match": ["GARbro-Mod", "crskycode/GARbro"], "url": "https://github.com/crskycode/GARbro"},
+    {"name": "07th-Mod", "note": {"zh": "MGSC 剧本格式和旧版 Unity 正文组件参考", "en": "Reference for the MGSC script format and legacy Unity dialogue component", "ja": "MGSC スクリプト形式と旧 Unity の台詞コンポーネントの参照元"}, "match": ["07th-Mod Higurashi assembly reference"], "url": "https://github.com/07th-mod/higurashi-assembly"},
     {"name": "vgmstream", "note": {"zh": "语音文件格式识别", "en": "Voice file detection", "ja": "音声ファイル形式の判定"}, "match": ["vgmstream"], "url": "https://github.com/vgmstream/vgmstream"},
     {"name": "evbunpack · aPLib", "note": {"zh": "RPG Maker / NW 单文件容器", "en": "RPG Maker / NW single-file containers", "ja": "RPG Maker / NW の単一ファイルコンテナ"}, "match": ["evbunpack"]},
     {"name": "rlvm / libreallive", "by": "Peter Jolly", "note": {"zh": "RealLive 场景与压缩", "en": "RealLive scenarios and compression", "ja": "RealLive シナリオと圧縮"}, "match": ["rlvm"], "url": "https://github.com/eglaysher/rlvm"},

@@ -69,7 +69,7 @@ export function bindNovelCover(image, volume, source = novelCoverSource(image)) 
   else image.addEventListener('load', prepare, { once: true });
 }
 
-function readingDuration(seconds, locale, w) {
+export function readingDuration(seconds, locale, w) {
   if (!seconds) return w.unreadTime;
   const parts = [['hour', Math.floor(seconds / 3600)], ['minute', Math.floor(seconds / 60) % 60]];
   if (seconds < 60) parts.push(['second', seconds]);
