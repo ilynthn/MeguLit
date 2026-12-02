@@ -101,8 +101,20 @@ class ScriptLineSync {
   }
   choiceGroup(options) {
     const keys = options.map(key);
-    const matches = this.groups.filter(g=>keys.some(Boolean) && keys.every(k=>g.options.some(o=>labels(o).some(text=>key(text)===k))));
-    return matches.find(g=>g.after===this.position) || (matches.length===1 ? matches[0] : null);
+    const has=(option,k)=>!!k&&labels(option).some(text=>key(text)===k);
+    const matches = this.groups.filter(g=>!g.partial && keys.length && keys.every(k=>g.options.some(o=>has(o,k))));
+    const current=matches.find(g=>g.after===this.position);
+    if(current)return current;
+    const partial=this.groups.filter(g=>g.partial && g.after===this.position && g.options.some(o=>keys.some(k=>has(o,k))));
+    if(partial.length===1){
+      const known=partial[0].options.slice();
+      return {...partial[0],options:options.map((text,i)=>{
+        const match=known.findIndex(option=>has(option,keys[i]));
+        return match===-1?{text}:known.splice(match,1)[0];
+      })};
+    }
+    if(partial.length)return null;
+    return matches.length===1 ? matches[0] : null;
   }
 }
 module.exports = {ScriptLineSync,isBody,accepts};

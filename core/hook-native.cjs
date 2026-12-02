@@ -1441,6 +1441,8 @@ class HookNative{
  semanticTranslation(text,choice=false,selectedBody=false){
   if(!this.scriptSync)return !this.semanticPending;
   const row=this.scriptSync.find(text)?.row;
+  if(!row&&choice&&this.state.hookChoices?.scriptGroup&&
+    this.state.hookChoices.items.some(item=>item.text===text||item.displayText===text))return true;
   return require('./script-line-sync.cjs').accepts(row,choice,selectedBody);
  }
  emitSource(text,origin,engine='',nativeLine=0,authority,preview=false){if(require('./source-gates.cjs').blocks(this,authority,origin,require))return;

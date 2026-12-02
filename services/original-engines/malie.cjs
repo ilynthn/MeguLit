@@ -117,6 +117,7 @@ function scenes(dir){const out=new Map();
  if(!out.size)for(const exe of kit.files(dir,{name:/\.exe$/i,max:8})){const r=kit.peResource(exe,'EXEC');if(r&&messages(r)){out.set('exec',{name:path.basename(exe)+'/EXEC',source:exe,read:()=>kit.peResource(exe,'EXEC')});break;}}
  return [...out.values()];}
 const engine={id:'malie',hint:'data*.dat / *.lib（exec）',scenes,archives:scenes,sources:dir=>[...archives(dir),...kit.files(dir,{name:/^exec(\.dat|\.bin)?$/i,subs:['','data','data/system']})],parse:b=>{try{return parse(b);}catch{return {lines:[],anchors:[]};}},test:n=>/^exec(\.dat|\.bin)?$/i.test(n)};
-const semanticSources=dir=>scenes(dir).map(scene=>scene.source);
-const semanticScenes=(dir,root)=>require('./rust-reader.cjs').framed(root,'malie',scenes(dir));
+const bridge=require('./rust-reader.cjs');
+const semanticSources=(dir,root)=>[bridge.executable(root),...scenes(dir).map(scene=>scene.source)];
+const semanticScenes=(dir,root)=>bridge.framed(root,'malie',scenes(dir));
 module.exports={semanticSources,semanticScenes,engine,parse,messages,clean,list,read,index,probe,schemes,camellia,cfi,readDec};

@@ -221,7 +221,7 @@ impl ScnParser {
                     })
                     .collect();
                 if !options.is_empty() {
-                    choices.push(Choice { id: format!("{}@{}", name, choices.len()), after: lines.len() as i64 - 1, options });
+                    choices.push(Choice { id: format!("{}@{}", name, choices.len()), after: lines.len() as i64 - 1, options, ..Default::default() });
                 }
             }
         }

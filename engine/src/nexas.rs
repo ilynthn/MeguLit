@@ -110,7 +110,7 @@ pub fn scene(name: &str, bytes: &[u8]) -> Option<Script> {
             }
             0x40067 => {
                 if let Some(options) = choices.take().filter(|g| !g.is_empty()) {
-                    script.choices.push(Choice { id:format!("{name}#{i}/menu"), after:script.lines.len() as i64-1, options });
+                    script.choices.push(Choice { id:format!("{name}#{i}/menu"), after:script.lines.len() as i64-1, options,..Default::default() });
                 }
                 choices = Some(Vec::new());
             }

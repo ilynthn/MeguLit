@@ -184,7 +184,7 @@ fn parse_scene(name:String,scene:&Scene,settings:&Settings,colors:&HashMap<i32,S
                         if let Some((n,_))=scene.source_line(flag) {
                             page.finish(&mut script);
                             script.choices.push(Choice{id:format!("{}#{flag}@{p}/choices",script.name),
-                                after:script.lines.len() as i64-1,options:options(&call,scene,n)?});
+                                after:script.lines.len() as i64-1,options:options(&call,scene,n)?,..Default::default()});
                         }
                     }
                     _=>{}

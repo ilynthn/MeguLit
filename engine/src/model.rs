@@ -75,6 +75,9 @@ pub struct Choice {
     pub id: String,
     pub after: i64,
     pub options: Vec<ChoiceOption>,
+    /// Some labels or visibility are resolved at runtime. Display the observed subset.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub partial: bool,
 }
 
 #[derive(Debug, Clone, Default, Serialize)]

@@ -62,7 +62,7 @@ fn menu(ops:&[Instruction],at:usize,name:&str,after:i64)->Option<Choice>{
             pos=next;
         }
     }
-    Some(Choice{id:format!("{name}@{:x}/choices",call.offset),after,options})
+    Some(Choice{id:format!("{name}@{:x}/choices",call.offset),after,options,..Default::default()})
 }
 
 fn finish(script:&mut Script,line:&mut Line,first:&mut Option<usize>){

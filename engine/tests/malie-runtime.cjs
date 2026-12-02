@@ -6,6 +6,9 @@ const path = require('node:path');
 const fixture = require('./malie-senshinkan.json');
 const malie = require('../../services/original-engines/malie.cjs');
 const {embeddedReply} = require('../../validation/helpers/embedded-reply.cjs');
+const {bind}=require('../../services/script-model.cjs');
+const {profileFor}=require('../../core/profiles/index.cjs');
+const {executable}=require('../../services/original-engines/rust-reader.cjs');
 
 function word(value) {
   const bytes = Buffer.alloc(4);
@@ -41,6 +44,22 @@ function execSample() {
     word(0),block(data),block(code),messages]),messages};
 }
 
+function dynamicMenu(){
+  const caption=Buffer.from('進む\0','utf16le');
+  const data=Buffer.from('窓を開く。\r\n外は静かだ。','utf16le');
+  const op=(id,n)=>Buffer.concat([Buffer.from([id]),word(n)]);
+  const call=(id,count)=>Buffer.concat([op(3,id),Buffer.from([count])]);
+  const frame=(command,flags,value)=>Buffer.concat([value,op(8,flags),op(8,command),op(8,0),call(2,4)]);
+  const code=Buffer.concat([op(8,0),call(1,1),frame(115,0,op(8,0)),frame(116,0,op(12,0)),
+    frame(116,1,Buffer.from([6])),frame(117,0,op(8,0)),call(3,0)]);
+  const functions=['maliescenario','_ms_message','FrameLayer_SendMessage','System_GetResult'].flatMap((name,i)=>{
+    const w=Buffer.from(name+'\0','utf16le');
+    return [word(0x80000000+w.length),w,word(i),word(0),word(i===0?0:code.length)];
+  });
+  return Buffer.concat([word(0),word(1492),word(4),...functions,word(0),block(caption),block(code),
+    word(1),word(0),word(data.length),block(data)]);
+}
+
 require('./semantic-replay.cjs')('malie',async({game,hook,refresh})=>{
   const file=path.join(game,'exec.dat');
   const {program,messages}=execSample();
@@ -61,6 +80,24 @@ require('./semantic-replay.cjs')('malie',async({game,hook,refresh})=>{
   assert.equal((await embeddedReply(hook,'■シナリオ開始','调试文字')).translated,'');
   assert.deepEqual(hook.scriptSync.choiceGroup(['少しな']).options.map(o=>o.text),['少しな','全然']);
   assert.equal((await embeddedReply(hook,'差分の追加台詞','回放译文')).translated,'回放译文');
+
+  fs.writeFileSync(file,dynamicMenu());
+  await refresh();
+  const scene='窓を開く。\n外は静かだ。';
+  assert.equal(hook.scriptSync.observe(scene).kind,'narration');
+  hook.emitSource(scene,'live','Malie',2);
+  assert.equal(hook.state.hookSource,scene);
+  const observed=['進む','読み続ける'];
+  assert.equal(hook.scriptSync.choiceGroup([observed[1]]),null);
+  hook.choice={options:()=>observed,items:[]};
+  hook.requestChoices(0,true,observed.map((text,i)=>({text,box:{x:0,y:i*10,w:10,h:10}})));
+  assert.deepEqual(hook.state.hookChoices?.items.map(option=>option.text),observed);
+  assert.equal(hook.semanticTranslation(observed[1],true),true);
+  const engineRoot=path.dirname(game),exe=path.join(game,'game.exe');
+  const before=hook.semanticBinding.fingerprint;
+  fs.utimesSync(executable(engineRoot),new Date(1000),new Date(1000));
+  await bind(hook,engineRoot,exe,profileFor({engine:'malie'}),false);
+  assert.notEqual(hook.semanticBinding.fingerprint,before);
 
   // A release with just a recognisable trailing table keeps the previous reader.
   fs.writeFileSync(file,Buffer.concat([Buffer.alloc(32,0xff),messages]));

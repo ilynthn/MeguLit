@@ -298,7 +298,7 @@ impl<'m> State<'m> {
     fn flush_choice(&mut self) {
         if !self.pending_options.is_empty() {
             let id = format!("{}@{}", self.name, self.choices.len());
-            self.choices.push(Choice { id, after: self.lines.len() as i64 - 1, options: std::mem::take(&mut self.pending_options) });
+            self.choices.push(Choice { id, after: self.lines.len() as i64 - 1, options: std::mem::take(&mut self.pending_options), ..Default::default() });
         }
     }
 

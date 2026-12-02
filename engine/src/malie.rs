@@ -87,6 +87,11 @@ impl<'a> Exec<'a> {
 fn click(raw: &str) -> Option<Line> {
     let mut line = Line::default();
     let mut units = 0;
+    let normalized;
+    let raw = if raw.contains("\r\n") {
+        normalized = raw.replace("\r\n", "\n");
+        normalized.as_str()
+    } else { raw };
     let mut chars = raw.trim_matches(['\n','\r']).chars();
     while let Some(c) = chars.next() {
         if c == '\x07' {
@@ -129,7 +134,7 @@ impl Value {
 }
 
 #[derive(Default)]
-struct Menu { options: Vec<ChoiceOption>, ready: bool }
+struct Menu { options: Vec<ChoiceOption>, placed: usize, partial: bool, ready: bool }
 
 // Frame messages 100+15/16/17 open the menu, register indexed options, and show it.
 fn menu_call(args: &[Value], exec: &Exec, menu: &mut Option<Menu>) {
@@ -138,13 +143,15 @@ fn menu_call(args: &[Value], exec: &Exec, menu: &mut Option<Menu>) {
         Some(115) => *menu = Some(Menu::default()),
         Some(116) => {
             let Some(group) = menu.as_mut() else { return };
-            if let Some(text) = caption.string(exec).filter(|s| !s.is_empty()) {
-                if flags.number().map(|v| v & 0xffff) == Some(group.options.len()) {
+            let index=group.placed;
+            group.placed+=1;
+            if flags.number().map(|v| v & 0xffff) == Some(index) {
+                if let Some(text) = caption.string(exec).filter(|s| !s.trim().is_empty()) {
                     group.options.push(ChoiceOption { text, ..Default::default() });
                     return;
                 }
             }
-            *menu = None; // A partly dynamic menu must come from the live choice path.
+            group.partial = true;
         }
         Some(117) => { if let Some(group) = menu { group.ready = true; } }
         _ => {}
@@ -197,7 +204,8 @@ pub fn scene(name: &str, bytes: &[u8]) -> Option<Script> {
                     Some("FrameLayer_SendMessage") => menu_call(&args,&exec,&mut menu),
                     Some("System_GetResult") => {
                         if let Some(group) = menu.take().filter(|g| g.ready && !g.options.is_empty()) {
-                            script.choices.push(Choice {id:format!("{name}#{pc:x}"),after:script.lines.len() as i64-1,options:group.options});
+                            script.choices.push(Choice {id:format!("{name}#{pc:x}"),after:script.lines.len() as i64-1,
+                                options:group.options,partial:group.partial});
                         }
                     }
                     Some("_ms_clear" | "MALIE_LABLE" | "MALIE_NAME_NUM") => speaker = None,
