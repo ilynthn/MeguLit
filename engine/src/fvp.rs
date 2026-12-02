@@ -42,13 +42,18 @@ fn display(raw:&str)->Option<Line> {
     let mut line=Line::default();
     let mut rest=raw;
     while let Some((prefix,tag))=rest.split_once('[') {
-        let (pair,after)=tag.split_once(']')?;
-        let (reading,base)=pair.split_once('|')?;
+        let Some((pair,after))=tag.split_once(']') else{break;};
         line.text.push_str(prefix);
-        let start=line.text.encode_utf16().count();
-        line.text.push_str(base);
-        line.ruby.push([base.into(),reading.into()]);
-        line.readings.push(RubySpan{start,end:start+base.encode_utf16().count(),reading:reading.into()});
+        if let Some((reading,base))=pair.split_once('|') {
+            let start=line.text.encode_utf16().count();
+            line.text.push_str(base);
+            line.ruby.push([base.into(),reading.into()]);
+            line.readings.push(RubySpan{start,end:start+base.encode_utf16().count(),reading:reading.into()});
+        } else {
+            line.text.push('[');
+            line.text.push_str(pair);
+            line.text.push(']');
+        }
         rest=after;
     }
     line.text.push_str(rest);
@@ -114,11 +119,20 @@ fn roles(b:&[u8],code:&[Op],sys:&HashMap<&str,usize>)->Option<Roles>{
         }
     }
     // A small forwarding function may select between several display names at runtime.
+    let mut forwarding:HashMap<_,Vec<_>>=HashMap::new();
     for (&addr,f) in &funcs {
-        if f[0].arg&255==3 && f.len()<=9 {
-            if let Some(inner)=f.iter().find(|o|o.tag==2).and_then(|o|roles.speaker.get(&o.arg)).cloned() {
-                roles.speaker.insert(addr,inner);
+        if f[0].arg&255==3 && f.len()<=9 && !roles.speaker.contains_key(&addr) {
+            if let Some(call)=f.iter().find(|o|o.tag==2) {
+                forwarding.entry(call.arg).or_default().push(addr);
             }
+        }
+    }
+    let mut resolved:Vec<_>=roles.speaker.keys().copied().collect();
+    while let Some(target)=resolved.pop() {
+        let Some(callers)=forwarding.remove(&target) else{continue;};
+        for caller in callers {
+            roles.speaker.insert(caller,roles.speaker[&target].clone());
+            resolved.push(caller);
         }
     }
     for (&addr,f) in &funcs {
@@ -144,9 +158,11 @@ pub fn scene(name:&str,b:&[u8])->Option<Script>{
             let mut options=std::mem::take(&mut pending);
             // Dispatcher compares each saved option slot against the selected index and jumps.
             let mut dest=HashMap::new();
-            for w in code[i+1..].windows(5).take(8+options.len()*7) {
+            for w in code[i+1..].windows(5).take(8+options.len()*7).take_while(|w|
+                w[0].tag!=1 && (w[0].tag!=2 || !(roles.options.contains(&w[0].arg) ||
+                roles.select.contains(&w[0].arg) || roles.message.contains(&w[0].arg)))) {
                 if w[0].tag==16 && w[1].tag==15 && w[2].tag==0x22 && w[3].tag==7 && w[4].tag==6 {
-                    dest.insert(w[0].arg,w[4].arg);
+                    dest.entry(w[0].arg).or_insert(w[4].arg);
                 }
             }
             let mut group=Vec::new();
@@ -186,4 +202,17 @@ pub fn scene(name:&str,b:&[u8])->Option<Script>{
         row.index=script.lines.len() as u32;script.lines.push(row);
     }
     (!script.lines.is_empty()).then_some(script)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn ordinary_brackets_remain_visible_around_ruby() {
+        let row=display("[12時]から[しゅっぱつ|出発]します [予定").unwrap();
+        assert_eq!(row.text,"[12時]から出発します [予定");
+        assert_eq!(row.ruby,[["出発".to_owned(),"しゅっぱつ".to_owned()]]);
+        assert_eq!(row.readings[0].start,7);
+    }
 }
