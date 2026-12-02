@@ -51,6 +51,7 @@ test('saved Chinese content metadata and chinese-only script verdict reach the h
    '../core/profiles/index.cjs':{profileFor:()=>profile},
    './script-model.cjs':{bind:(...args)=>bindings.push(args)},
    './original-text.cjs':{providerKey:()=>'',provider:()=>({})},
+   './adapt-components.cjs':{profileFor:()=>profile,originalTextFor:()=>modules['./original-text.cjs']},
    './store.cjs':{openStore:()=>({close(){}})},
    './library.cjs':{activeGameForProgram:()=>({id:'game',original:JSON.stringify({library:lib})})},
    './japanese-presence.cjs':{verdict:()=>({japanese})}

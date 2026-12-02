@@ -42,9 +42,13 @@ struct HookParam {
 };
 enum { USING_STRING=1, CODEC_UTF16=2, NO_CONTEXT=4 };
 static bool NewHook(HookParam, const char *) { return false; }
+// The calling thread's il2cpp attachment. Upstream LunaHook (engines/unity/il2cpp.impl.cpp) wraps get_class_pointer in
+// AutoThread: il2cpp_thread_attach, the lookup, il2cpp_thread_detach. A thread somebody else attached (NaninovelChoices'
+// Install, Unity's main thread) is detached by it; Unity 6 then faults when that attachment ends again (魔法少女ノ魔女裁判).
+static bool threadAttached=false;
 struct Strings {
   void *(*resolve)(const char *)=nullptr;
-  void *get_class_pointer(const char *, const char *, const char *name, bool) { return resolve?resolve(name):nullptr; }
+  void *get_class_pointer(const char *, const char *, const char *name, bool) { threadAttached=false; return resolve?resolve(name):nullptr; }
   std::optional<std::wstring_view> get_string(void *s) {
     if (!s) return {};
     return (const wchar_t *)s;
@@ -64,6 +68,43 @@ static void *Invoke(void *method, void *self, void **args, void **) {
   if (method == &toString && !self) return (void *)((Localized *)*args)->value;
   if (method == &getPanel && self == &actor) return &panel;
   return nullptr;
+}
+// Catalog::Install runs inside NaninovelChoices::Install's il2cpp_thread_attach scope, which detaches when it ends: an
+// inner detach makes that a second detach of the same thread (Unity 6: access violation in il2cpp_thread_detach, the Unity
+// engine counted as not matched, generic kernel32/GDI hooks, the game stops responding).
+extern "C" __declspec(dllexport) const void *il2cpp_field_get_type(void *) { return nullptr; }
+// The plain il2cpp lookups (no attach, no detach), found in this program the way Install finds them in GameAssembly.dll
+static int domain, assembly, image;
+extern "C" __declspec(dllexport) const char *il2cpp_image_get_name(void *i) { return i == &image ? "Assembly-CSharp.dll" : nullptr; }
+extern "C" __declspec(dllexport) void *il2cpp_class_from_name(void *i, const char *, const char *name) {
+  return i == &image && runtime.resolve ? runtime.resolve(name) : nullptr;
+}
+static bool InstallKeepsAttachment() {
+  using namespace NaninovelChoices::Geometry;
+  static int tmp,info,character,canvas,camera,screen,gameObject,button,object,component,scroll,token;
+  runtime.resolve=[](const char *name)->void*{
+    static const struct {const char *name;void *klass;} known[]={{"TMP_Text",&tmp},{"TMP_TextInfo",&info},{"TMP_CharacterInfo",&character},
+      {"Canvas",&canvas},{"Camera",&camera},{"Screen",&screen},{"GameObject",&gameObject},{"ChoiceHandlerButton",&button},
+      {"Object",&object},{"Component",&component},{"ScrollRect",&scroll}};
+    for(auto &k:known)if(!strcmp(k.name,name))return k.klass;
+    return nullptr;
+  };
+  Classes classes("Elringus.Naninovel.Runtime"); // before the attachment, as in NaninovelChoices::Install
+  meta.field=[](void *,const char *)->void*{return &token;};
+  meta.offset=[](void *)->size_t{return 16;};
+  meta.objectHeader=[]()->uint32_t{return 16;};
+  meta.type=[](void *type)->const void*{return type;};
+  meta.typeObject=[](const void *type){return const_cast<void*>(type);};
+  Il2cppDraw::A.class_get_methods=[](void *,void **)->void*{return nullptr;};
+  Il2cppDraw::A.domain_get=[]()->void*{return &domain;};
+  Il2cppDraw::A.domain_get_assemblies=[](void *,size_t *n)->void**{static void *list[]={&assembly};*n=1;return list;};
+  Il2cppDraw::A.assembly_get_image=[](void *a)->void*{return a==&assembly?&image:nullptr;};
+  threadAttached=true;
+  Catalog::Install(GetModuleHandleW(nullptr),classes);
+  const bool kept=threadAttached;
+  runtime.resolve=nullptr;
+  printf("catalog install inside the il2cpp attachment: %s\n",kept?"still attached":"detached by a class lookup");
+  return kept;
 }
 static bool LayoutReplay(){
   using namespace NaninovelChoices;
@@ -133,7 +174,7 @@ static bool LayoutReplay(){
   Catalog::visibleAt=offsetof(Character,visible);
   static Catalog::Page page{};
   Catalog::page=&page;Catalog::findRoots=(void*)"catalogRoots";
-  strcpy_s(page.root,"WitchBookUi");strcpy_s(page.requests[0].selector,"RulePage._descriptionLabel");
+  strcpy_s(page.assembly,"Assembly-CSharp");strcpy_s(page.root,"WitchBookUi");strcpy_s(page.requests[0].selector,"RulePage._descriptionLabel");
   page.requests[0].length=2;wcscpy_s(page.requests[0].text,L"看守");
   runtime.resolve=[](const char *name)->void*{return !strcmp(name,"WitchBookUi")?&catalog:!strcmp(name,"RulePage")?&rule:nullptr;};
   meta.type=[](void *type)->const void*{return type;};meta.typeObject=[](const void *type){return const_cast<void*>(type);};
@@ -144,7 +185,9 @@ static bool LayoutReplay(){
   page.requests[0].generation=2;
   array.data[0].visible=array.data[1].visible=true;array.data[1].index=1;
   reads=0;records.clear();
+  threadAttached=true; // Unity's main thread: the canvas callback must never end its il2cpp attachment
   for(replayTime=3000;replayTime<=5000;replayTime+=80)Catalog::Tick(replayTime);
+  if(!threadAttached){puts("FAIL catalog canvas callback detached Unity's main thread from il2cpp");return false;}
   if(reads!=1||records.size()!=4||records[2]!=L"ToMe_NANICATALOG row 0 2 0 2 430 260 475 284")return false;
   for(int j=0;j<5;++j){matrix.m[12]+=2;replayTime+=80;Catalog::Tick(replayTime);}
   if(reads!=1)return false;
@@ -154,6 +197,7 @@ static bool LayoutReplay(){
 }
 int main() {
   using namespace NaninovelChoices;
+  if(!InstallKeepsAttachment()){puts("FAIL Naninovel catalog install detached the attached il2cpp thread");return 1;}
   api.invoke=Invoke;
   api.unbox=[](void *box) { return box; };
   api.objectClass=[](void *obj) { return obj; };

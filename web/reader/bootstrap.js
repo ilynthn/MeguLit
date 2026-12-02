@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+import {performanceDiagnostic} from './performance-diagnostic.js';
 import {installPermissionCard} from './permission-card.js';
 import {modules} from './module-list.js';
 import {persisted,stateKey,withOldNames} from './storage-names.js';
@@ -61,7 +62,7 @@ function event(message){if(message.type==='hotkeys'){window.MeguHotkeys?.set(mes
  /* 2026-11-21 layered game profile (core/profiles, hook state gameProfile): the running game's frozen kernel+engine+game settings.
     Reader modules read window.MeguLitProfile.get('placement.firstLineAnchor',fallback), never the program name; 'megulit-profile' fires on change */
  if(message.gameProfile&&typeof message.gameProfile==='object'){const freeze=v=>{if(v&&typeof v==='object'&&!Object.isFrozen(v)){Object.freeze(v);for(const x of Object.values(v))freeze(x);}return v;};const data=freeze(JSON.parse(JSON.stringify(message.gameProfile)));
-  window.MeguLitProfile=Object.freeze({data,get:(key,fallback)=>{let v=data;for(const k of String(key).split('.')){if(v==null||typeof v!=='object')return fallback;v=v[k];}return v===undefined||v===null?fallback:v;}});b.gameProfile=data;
+  window.MeguLitProfile=Object.freeze({data,performanceDiagnostic:()=>performanceDiagnostic(data.diagnostics,document.documentElement.lang),get:(key,fallback)=>{let v=data;for(const k of String(key).split('.')){if(v==null||typeof v!=='object')return fallback;v=v[k];}return v===undefined||v===null?fallback:v;}});b.gameProfile=data;
   document.body.dataset.gameProfile=String(data.gameKey||'');document.body.dataset.gameEngine=String(data.engine||'');dispatchEvent(new CustomEvent('megulit-profile',{detail:data}));}
  if(message.type==='hotkey'){window.__megulitTourHotkey?.();b.toggleGalMenu?.();}else b.galStatus?.(message);
  b.learningStatus?.(message);b.hookReaderStatus?.();

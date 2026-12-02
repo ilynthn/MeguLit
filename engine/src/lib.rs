@@ -11,6 +11,7 @@ pub mod artemis;
 mod frame;
 pub mod kirikiri;
 pub mod model;
+pub mod nscripter;
 pub mod reallive;
 pub mod sync;
 pub mod text;
