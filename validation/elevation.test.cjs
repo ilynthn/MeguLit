@@ -117,6 +117,19 @@ test('cancelling task removal leaves the current administrator startup setting i
  assert.equal(E.optedOut(root),false);
 });
 
+test('a removed startup task stays disabled even if restoring permissions fails',async t=>{
+ const {root,exe}=install(t);
+ const marker=path.join(root,'elevated-task.json');
+ fs.writeFileSync(marker,JSON.stringify({exe}));
+ const runner=shell({whoami:()=>({code:0,stdout:'PC\\P'}),'powershell.exe':()=>{
+  fs.unlinkSync(marker);
+  return {code:1};
+ }});
+ await assert.rejects(E.disableSilent(root,runner.exec),/ELEVATION_ACL_RESTORE_FAILED/);
+ assert.equal(E.optedOut(root),true);
+ assert.equal(await E.silent(root,exe,runner.exec),false);
+});
+
 test('主窗口：拒绝访问时弹一次，已是管理员不弹；勾不再询问先开任务再重开；桌面宿主按任务重开并接手旧实例',()=>{
  const app=fs.readFileSync(path.join(__dirname,'../web/app.js'),'utf8');
  assert.match(app,/addEventListener\('megulit:hook-permission',\(\)=>\{elevationPrompt\(\)/);

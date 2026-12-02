@@ -128,11 +128,15 @@ async function enableSilent(root=process.env.MEGULIT_ROOT,exe=exePath(root),exec
 }
 async function disableSilent(root=process.env.MEGULIT_ROOT,exec=run){
  if(!root)throw Error('EXE_NOT_FOUND');
+ const exe=exePath(root),wasSilent=await silent(root,exe,exec);
  const user=await currentUser(exec);
  const script=disableScript({user});
  const done=await elevated(exec)?await runHere(root,script,exec):await runElevated(root,script,exec);
- if(done.ok)setOptOut(root,true);
- return {silent:await silent(root,exePath(root),exec)};
+ const active=await silent(root,exe,exec);
+ const taskRemoved=wasSilent&&!active;
+ if(done.ok||taskRemoved)setOptOut(root,true);
+ if(taskRemoved&&!done.ok)throw Error('ELEVATION_ACL_RESTORE_FAILED');
+ return {silent:active};
 }
 /* The administrator instance the desktop host opened by default registers the task once, so later starts need no confirmation */
 /* Only the instance the desktop host reopened by default (--take-over / --from-task) registers it: an elevated
@@ -175,7 +179,7 @@ async function relaunchForGame(root,gameId,launch=relaunch){
 async function takeoverHost(){
  if(!await elevated())return false;
  // The desktop host starts this service directly. Query only when a handoff exists.
- const query=`$cmd=(Get-CimInstance Win32_Process -Filter ('ProcessId = '+[int]$env:MEGULIT_ELEVATION_HOST_PID)).CommandLine;if($cmd -match '\\s"?(--from-task|--take-over)"?\\s*\\z'){Write-Output 'takeover'}`;
+ const query=`$env:PSModulePath=Join-Path $PSHOME 'Modules';$cmd=(Get-CimInstance Win32_Process -Filter ('ProcessId = '+[int]$env:MEGULIT_ELEVATION_HOST_PID)).CommandLine;if($cmd -match '\\s"?(--from-task|--take-over)"?\\s*\\z'){Write-Output 'takeover'}`;
  const result=await run(POWERSHELL,['-NoProfile','-NonInteractive','-Command',query],{env:{...process.env,MEGULIT_ELEVATION_HOST_PID:String(process.ppid)}});
  return result.code===0&&result.stdout.trim()==='takeover';
 }
