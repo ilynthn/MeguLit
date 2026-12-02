@@ -57,6 +57,7 @@ MeguLitHook 是所有游戏共用的内核。会因游戏而异的行为全部�
 |---|---|---|
 | 内核 | `core/profiles/defaults.cjs` | `core` |
 | 引擎差分 | `core/profiles/engines/<engine>.cjs` | `engine` |
+| 引擎内的系列差分 | 同一文件的 `families`，优先按已识别的 Seed 身份，缺少 Seed 时可按该引擎的专用程序名匹配 | 例如 `engine-07th-higurashi`，先于作品与版本差分应用 |
 | 仓库游戏差分（需要代码的极少数情况） | `core/profiles/games/<gameKey>.cjs` | `game` |
 | 共享自动·游戏层 | relay 下发，多人校准一致，我们签名 | `shared-game` |
 | 共享自动·版本层 | 同上，只对这个 exe | `shared` |
@@ -64,6 +65,8 @@ MeguLitHook 是所有游戏共用的内核。会因游戏而异的行为全部�
 | 官方·游戏层 | 内置 `The Seed/<engine>/<gameId>/game.json`（`seed-game`），或 relay 下发、我们签名、rev 更高的（`official-game`） | `seed-game` / `official-game` |
 | 官方·版本层 | 内置 `The Seed/…/versions/<exe>.json`（`seed`），或 relay 下发、rev 更高的（`official`） | `seed` / `official` |
 | 本机退档 | 自检闸门在这台电脑上看到这个 exe 坏了（只记诊断 + 提示，不切读模式） | `stepdown` |
+
+引擎识别结果（如 `Unity (Utage)`）或作品 Seed 的 `ext.framework` 可指定同目录下声明 `parent` 的框架差分。它位于父引擎和作品之间，记录为 `engine-<框架>`。
 
 - 本机退档永远在最上面：哪一层出问题，这台电脑都会记下来并在 Alt+T 提示可以手动切读模式
 - 数组整组替换，不合并；`null` 表示交给内核原有判断
@@ -107,6 +110,9 @@ MeguLitHook 是所有游戏共用的内核。会因游戏而异的行为全部�
 `core/profiles/domains.cjs` 给每个键标了 `layer`（`layerOf` / `split`）：
 
 - **版本层**（`layer:'version'`）：只对某个 exe 有效：原生钩子相关、exe 专属开关。现在是 `draw.embed`、`draw.embedTranslation`、`hide.engineTrial.*`；以后的钩子地址、特征码偏移类键都标成版本层
+- Naninovel 复用版本层的 `draw.engineTable`；`engine: "naninovel"` 时，`assembly`、`namespace`、`uiBody` 声明只读正文入口。每项 `uiBody` 指定接收一个字符串的实例方法，格式为 `Class.Method`。这些正文使用阅读器的翻译和注音。
+- 同一张表的 `paragraphSites` 声明多段菜单正文的 TMP 调用返回位置。`paragraphLoads` 用于没有独立返回地址的尾调用，声明第二个参数已装入正文字符串的位置，仅在 `assemblySha256` 匹配 GameAssembly.dll 时启用。`fullScreenMenus` 列出该作品命名空间内遮住正文的全屏 UI 类
+- `catalogRoot` 是该命名空间内的图鉴 UI 类。`catalogLabels` 将已登记的字段方法或版本调用点映射到 `组件类.TMP字段`。阅读层优先按字段所在画布和滚动视口定位，缺少匹配的标签时使用已有的 OCR 定位
 - **游戏层**（`layer:'game'`）：对这部游戏所有版本有效：文本框位置、特效帧、选项过滤、隐藏方式、自检阈值、排版
 
 下发文档带 `layer`：`version`（key = exe SHA-256，可以含任何键：这个 exe 自己量出来的；只含版本层键时 `mode` 可以不写，交给游戏层）、`game`（key = 游戏身份 64 hex，只能含游戏层键，`prints` 说明这部游戏的指纹）。客户端：**版本层只在 ①② 命中时用（① 命中时必须是这个 exe 的 key）；游戏层在任何一级命中都用**；④ 只有仓库引擎差分

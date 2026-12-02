@@ -1,4 +1,4 @@
-﻿# SPDX-License-Identifier: GPL-3.0-or-later
+# SPDX-License-Identifier: GPL-3.0-or-later
 # Prepare and package locally, or publish artifacts from an approved Signed build workflow.
 #
 #   .\Release.ps1 -Version 1.1.3 -Notes notes.md -SignedRunId 123
@@ -53,6 +53,8 @@ if ($publish -and -not $SignedRunId) { throw 'Pass -SignedRunId from the approve
 if (-not $publish -and $SignedRunId) { throw '-SignedRunId applies only when publishing' }
 if ($PackageOnly -and -not $PackageOutput) { throw '-PackageOnly requires -PackageOutput' }
 if ($SkipBuild -and -not ($Prepare -or $DryRun)) { throw '-SkipBuild is for local preparation and dry runs' }
+# The adapt component loader runs signed engine JS; a release must not trust the development key (tools/adapt-component-release-keys.cjs)
+if(-not $DryRun -and -not $Prepare){$ea=$ErrorActionPreference;$ErrorActionPreference='Continue';& node (Join-Path $Root 'tools/adapt-component-release-keys.cjs');$ErrorActionPreference=$ea;if($LASTEXITCODE -ne 0){throw 'services/adapt-component-keys.json still trusts the development key; the maintainer replaces c1 with the release public key first'}}
 $Body=''
 if($publish){
  if(-not $Notes){throw 'Pass -Notes notes.md (or -Prepare to only build)'}

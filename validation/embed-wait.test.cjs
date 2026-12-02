@@ -43,7 +43,8 @@ test('bridge: hide waits at most 100 ms, no fixed sleep before the answer, gener
  assert.match(b,/GlyphLine\(text\);GlyphDrain\(8\);try\{Luna_EmbedCallback\(tp,text,text\);\}/);
  assert.match(b,/MemoryMappedFile\.OpenExisting\("EMBED_SHARED_MEM"\+Pid\);EmbedView=EmbedMem\.CreateViewAccessor\(16,8\);/);
  assert.doesNotMatch(b,/CreateViewAccessor\(12,|TwinAnswerTtlMs/,'#696 review: the bridge writes nothing beside the answer and the generation (a per-answer TTL in the shared memory was cleared by another stream)');
- assert.match(b,/static void OnEmbedAnswer\(string text,ThreadParam tp\)\{SyncEmbedGeneration\(\);if\(AnswerFromMemo\(tp,text\)\)return;/,'a redraw of the selected line asked again after the hook\'s 500 ms is answered from the memo');
+ const onAnswer=b.slice(b.indexOf('static void OnEmbedAnswer(')).split('\n static ')[0];
+ assert.match(onAnswer,/SyncEmbedGeneration\(\);[\s\S]*?if\(AnswerFromMemo\(tp,text\)\)return;[\s\S]*?string askedState=AnswerState\(\);/,'after syncing the generation, a cached redraw returns before starting a fresh answer');
  assert.match(b,/static string AnswerState\(\)\{try\{return EmbedStateKey\(\)\+"\|"\+LeaveGen\+"\|"\+Interlocked\.Read\(ref EmbedGen\);\}/,'the memo is bound to the state, LeaveGen and the generation');
  assert.match(b,/Heartbeat\(\);SyncEmbedGeneration\(\);Thread\.Sleep\(40\);/);
  for(const k of ['Selected','ReplacementEnabled','TranslateMode','MarksMode','GlyphAll','SkipHeld','EngineDialogHidden','HookTarget.ChineseText','c.hideOnly'])assert.ok(b.includes('static string EmbedStateKey(){')&&b.slice(b.indexOf('static string EmbedStateKey(){')).split('\n')[0].includes(k),k);

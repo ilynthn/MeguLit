@@ -1,4 +1,5 @@
 'use strict';
+const {openAppPage} = require('./helpers/edge-page-ready.cjs');
 // SPDX-License-Identifier: GPL-3.0-or-later
 /* 2026-11-27 (owner: 关于页感谢太少了 除了我以外保留跳转链接 其他需要感谢的就类似电影结尾致谢名单那样就行了):
    the Alt+T 关于 page keeps MeguLit's own card with its GitHub / bilibili links, and everyone else is a credits roll read from
@@ -83,9 +84,7 @@ test('Alt+T 关于: MeguLit card keeps its links, everyone else rolls like film 
  try{server=await serve();cdp=await startEdge(path.join(temp,'edge'));
   const shoot=async name=>{if(!shots)return;const box=await cdp.evaluate(`(()=>{const r=document.querySelector('.megulit-cn-dialog[open]').getBoundingClientRect();return [r.left,r.top,r.width,r.height]})()`);
    const r=await cdp.send('Page.captureScreenshot',{format:'png',clip:{x:box[0],y:box[1],width:box[2],height:box[3],scale:1}});fs.writeFileSync(path.join(shots,name+'.png'),Buffer.from(r.data,'base64'));};
-  const load=async()=>{await cdp.send('Page.navigate',{url:`http://127.0.0.1:${server.address().port}/reader/index.html`});
-   let ready=false;for(let i=0;i<120&&!ready;i++){await sleep(250);ready=await cdp.evaluate('!!window.__MEGULIT_READER_READY__').catch(()=>false);}
-   assert.ok(ready,'reader page loaded');assert.equal(await cdp.evaluate(OPEN_ABOUT),'ok');};
+  const load=async()=>{await openAppPage(cdp, 'reader', `http://127.0.0.1:${server.address().port}/reader/index.html`);assert.equal(await cdp.evaluate(OPEN_ABOUT),'ok');};
   /* CI 2026-11-27: the Windows runner has animations off, so headless Edge reports prefers-reduced-motion: reduce by default.
      The moving roll is checked with no-preference set explicitly; reduce is checked at the end. */
   await cdp.send('Emulation.setEmulatedMedia',{features:[{name:'prefers-reduced-motion',value:'no-preference'}]});

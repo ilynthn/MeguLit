@@ -78,13 +78,17 @@ function ystbKey(seg,resLen){const key=[0,0,0,0];for(let j=0;j<4;j++){const c=ne
  if(n&&top<n){const v=seg[8],s=score(v);if(s>top){top=s;best=v;}}
  if(top<n*.5)for(let v=0;v<256;v++){const s=score(v);if(s>top){top=s;best=v;}}
  key[0]=best;return key;}
-function ystb(buf){
+function ystbParts(buf){
  if(!buf||buf.length<32||buf.toString('latin1',0,4)!=='YSTB')return null;const sizes=[12,16,20,24].map(k=>buf.readUInt32LE(k));
  const total=32+sizes.reduce((a,b)=>a+b,0);
  if(total>buf.length||sizes[0]%4||sizes[1]%12)return null;
- if(sizes[1]===0)return sizes[2]===0&&total===buf.length?[]:null;
+ if(sizes[1]===0)return sizes[2]===0&&total===buf.length?Array(3).fill(Buffer.alloc(0)):null;
  const key=ystbKey(buf.subarray(32+sizes[0],32+sizes[0]+sizes[1]),sizes[2]);let p=32;
- const [code,args,res]=sizes.slice(0,3).map(n=>{const s=Buffer.from(buf.subarray(p,p+n));for(let i=0;i<s.length;i++)s[i]^=key[i&3];p+=n;return s;});
+ return sizes.slice(0,3).map(n=>{const s=Buffer.from(buf.subarray(p,p+n));for(let i=0;i<s.length;i++)s[i]^=key[i&3];p+=n;return s;});
+}
+function ystb(buf){
+ const parts=ystbParts(buf);if(!parts)return null;
+ const [code,args,res]=parts;
  const insts=[];let a=0;
  for(let i=0;i<code.length;i+=4){const op=code[i],argc=code[i+1],list=[];
   for(let k=0;k<argc;k++,a++){const q=a*12;if(q+12>args.length)return null;const type=args.readUInt16LE(q+2),size=args.readUInt32LE(q+4),off=args.readUInt32LE(q+8);
@@ -300,22 +304,28 @@ const ysbinOf=dir=>{const named=[path.join(dir,'pac','ysbin.ypf'),path.join(dir,
 // Conservative trade-off: a parsed script with textOp < 0 that still carries a single non-empty type-0 arg
 // (e.g. pure-ASCII dialogue or op=79 'H') is treated as 'unreadable' so an update never drops a readable base scene.
 const textMemo=new Map();
-function sceneState(file,s){return memo(textMemo,file+'|'+stat(file)+'|'+s.name,()=>{
+function sceneState(file,s,word){return memo(textMemo,file+'|'+stat(file)+'|'+s.name+'|'+word,()=>{
  try{
   const insts=ystb(s.read());if(!insts)return 'unreadable';
-  if(textOp(insts)>=0)return 'text';
+  if(word===undefined?textOp(insts)>=0:insts.some(x=>x.op===word))return 'text';
   if(insts.some(x=>x.args.length===1&&x.args[0].type===0&&x.args[0].data.length))return 'unreadable';
   return 'empty';
  }catch{return 'unreadable';}
 });}
+// Both readers keep the prior scene on an unreadable update. The semantic reader
+// also needs valid scenes without WORD (a menu can consist entirely of calls).
+function selectScenes(files,word){
+ const out=new Map();
+ for(const file of files)for(const s of ypfScenes(file)){
+  const key=s.name.toLowerCase(),st=sceneState(file,s,word);
+  if(st==='unreadable')continue;
+  if(st==='text'||word!==undefined)out.set(key,s);else out.delete(key);
+ }
+ return [...out.values()].sort((a,b)=>a.name.localeCompare(b.name));
+}
 const yuris={
  id:'yuris',hint:'update1.ypf（或 pac\\ysbin.ypf）',
- scenes(dir){const base=ysbinOf(dir);if(!base)return [];const out=new Map();
-  for(const file of [base,...updates(dir)])for(const s of ypfScenes(file)){
-   const key=s.name.toLowerCase(),st=sceneState(file,s);
-   if(st==='text')out.set(key,s);else if(st==='empty')out.delete(key);
-  }
-  return [...out.values()].sort((a,b)=>a.name.localeCompare(b.name));},
+ scenes:dir=>selectScenes(yuris.sources(dir)),
  archives:dir=>updates(dir).reverse().flatMap(ypfScenes),
  sources:dir=>{const base=ysbinOf(dir);return base?[base,...updates(dir)]:[];},
  parse,test:()=>false,
@@ -350,4 +360,34 @@ const yuris={
 };
 // E450 the voice clips of a YPF archive (vo.ypf), for game-voice.cjs.
 yuris.audio=file=>{if(!/\.ypf$/i.test(file))return null;const l=ypfList(file);return l?l.filter(e=>/\.(?:ogg|wav)$/i.test(e.name)).map(e=>({name:e.name,read:()=>ypfRead(file,e)})):null;};
+const rustReader = require('./rust-reader.cjs');
+yuris.semanticSources = (dir,root) => [rustReader.executable(root),...yuris.sources(dir)];
+yuris.semanticScenes = (dir,root) => {
+ const files = yuris.sources(dir);
+ let commands = [];
+ for (const file of files) {
+  const table = ypfList(file)?.find(e=>/(?:^|\\)ysc\.ybn$/i.test(e.name));
+  if (table) commands = require('../story-content.cjs').yurisCommands(ypfRead(file,table));
+ }
+ if (!commands.includes('WORD') || !commands.includes('RETURNCODE')) return [];
+ return rustReader.extract(root,(work,output)=>{
+  const input = path.join(work,'scenes.bin'), fd = fs.openSync(input,'w');
+  function frame(data) {
+   const size = Buffer.alloc(4);
+   size.writeUInt32LE(data.length);
+   fs.writeFileSync(fd,size);
+   fs.writeFileSync(fd,data);
+  }
+  try {
+   frame(Buffer.from(JSON.stringify(commands)));
+   for (const scene of selectScenes(files,commands.indexOf('WORD'))) {
+    const parts = ystbParts(scene.read());
+    if (!parts || !parts[0].length) continue;
+    frame(Buffer.from(scene.name.toLowerCase()));
+    for (const part of parts) frame(part);
+   }
+  } finally {fs.closeSync(fd);}
+  return ['parse','yuris',input,output];
+ });
+};
 module.exports=yuris;

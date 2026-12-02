@@ -162,7 +162,7 @@ export async function renderAnkiReview({target,api,text,esc,isCurrent,toast,quie
  function failed(error){const code=typeof error==='string'?error:error?.message;if(code==='ANKI_EXECUTABLE_MISSING'){if(INST&&isCurrent())showInstall();else toast(copy.missing);
   return;}toast(reason(error));if(code==='ANKI_OFFLINE'&&isCurrent()){status={connected:false,reason:code};drawDecks();}}
  const poll=setInterval(async()=>{if(!isCurrent()){clearInterval(poll);return;}if(currentCard)return;try{const next=await api('anki_status');if(!isCurrent()||currentCard)return;
-  if(next.connected!==status.connected){status=next;drawDecks();}}catch{}},4000);
+  if(next.connected!==status.connected||!!next.canReveal!==!!status.canReveal){status=next;drawDecks();}}catch{}},4000);
  /* (user 2026-11-14) the service sends the card's own clips (MeguLit's copy first); they play here, Anki's player only when none came back */
  let replaying=null;
  function stopReplay(){replaying?.pause();replaying=null;}
@@ -472,7 +472,8 @@ export async function renderAnkiReview({target,api,text,esc,isCurrent,toast,quie
   if(landing.parentElement!==target)target.replaceChildren(landing);
   landing.classList.remove('anki-loading');landing.removeAttribute('aria-busy');
   if(!status.connected){const rc=RECONNECT[locale]||RECONNECT.zh;
-   landing.innerHTML='<h2>'+text.ankiOffline+'</h2><p class="muted" data-anki-reason>'+esc(reason(status.reason))+'</p><p class="muted u-status" data-state="off">AnkiConnect'+(status.url?' · '+esc(status.url):'')+'</p><div class="review-controls"><button class="primary" data-reconnect>'+esc(rc.button)+'</button>'+(status.reason==='ANKI_PORT_TAKEN'?'<button class="secondary" data-connect>'+esc(rc.fixPort)+'</button>':'')+'</div>'+(INST?'<p class="anki-install-ask"><button type="button" class="text-button" data-install-ask>'+esc(inst().ask)+'</button></p>':'');
+   landing.innerHTML='<h2>'+text.ankiOffline+'</h2><p class="muted" data-anki-reason>'+esc(reason(status.reason))+'</p><p class="muted u-status" data-state="off">AnkiConnect'+(status.url?' · '+esc(status.url):'')+'</p><div class="review-controls"><button class="primary" data-reconnect>'+esc(rc.button)+'</button>'+(status.canReveal?'<button class="secondary" data-reveal-anki>'+esc(copy.openAnki)+'</button>':'')+(status.reason==='ANKI_PORT_TAKEN'?'<button class="secondary" data-connect>'+esc(rc.fixPort)+'</button>':'')+'</div>'+(INST?'<p class="anki-install-ask"><button type="button" class="text-button" data-install-ask>'+esc(inst().ask)+'</button></p>':'');
+   target.querySelector('[data-reveal-anki]')?.addEventListener('click',event=>openAnki('overview','',event.currentTarget));
    target.querySelector('[data-install-ask]')?.addEventListener('click',showInstall);
    /* 重新连接 (owner, 2026-11-28): starts Anki in the background when it is not running (hidden, or minimized without taking
       the foreground), waits about 10 s for AnkiConnect, then loads the review here; on failure only this block says why */
@@ -481,7 +482,13 @@ export async function renderAnkiReview({target,api,text,esc,isCurrent,toast,quie
     let code='';try{await api('anki_reconnect');}catch(error){code=String(error?.message||error||'ANKI_RECONNECT_TIMEOUT').replace(/^Error:\s*/,'');}
     if(!isCurrent())return;
     if(!code){renderAnkiReview({target,api,text,esc,isCurrent,toast,cover,windowAction});return;}
-    status={...status,connected:false,reason:code};drawDecks();};
+    // Reconnecting can have started Anki since this offline panel was rendered.
+    if(code==='ANKI_RECONNECT_TIMEOUT'){
+     try{status=await api('anki_status');}catch{}
+     if(!isCurrent())return;
+    }
+    if(!status.connected)status={...status,reason:code};
+    drawDecks();};
    /* the port fix (only offered when another program holds AnkiConnect's port) closes that program and cold-starts Anki */
    const fix=target.querySelector('[data-connect]');if(fix)fix.onclick=async event=>{const button=event.currentTarget;target.querySelectorAll('.review-controls button').forEach(b=>b.disabled=true);
     button.setAttribute('aria-busy','true');button.textContent=copy.repairing;try{await api('anki_repair');}catch(error){failed(error);if(String(error?.message||error)==='ANKI_EXECUTABLE_MISSING'&&INST)return;}if(isCurrent())renderAnkiReview({

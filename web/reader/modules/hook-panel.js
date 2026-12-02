@@ -9,6 +9,14 @@
  const feedbackCopy=()=>({zh:['这个游戏暂时不能隐藏原文：请在「关于」里提交反馈，附上游戏名和截图，一般一天内就能适配','去反馈'],ja:['このゲームはまだ原文を隠せません：「について」からゲーム名とスクリーンショットを添えて報告してください。通常 1 日以内に対応します','報告する'],
   en:['This game cannot hide its original text yet. Send feedback from About with the game name and a screenshot; it is usually supported within a day','Send feedback']})[(document.documentElement.lang||'zh').slice(0,
   2)]||['这个游戏暂时不能隐藏原文：请在「关于」里提交反馈，附上游戏名和截图，一般一天内就能适配','去反馈'];
+ const captureMessage=message=>{
+  const lang=(document.documentElement.lang||'zh').slice(0,2);
+  if(message==='隐藏检查通过：绘制已拦截，本句扫描区未识别到日文')
+   return {en:'Original text hidden. Drawing was intercepted and no Japanese was found in this line’s scan area',ja:'原文の非表示を確認しました。描画を抑止し、この台詞の検出範囲に日本語は見つかりませんでした'}[lang]||message;
+  if(message==='画面未确认：本句画面检查已暂缓')
+   return {en:'Visual confirmation deferred for this line',ja:'この台詞の画面確認を見送りました'}[lang]||message;
+  return message;
+ };
  const openFeedback=()=>{try{const inv=window.__TAURI_INTERNALS__?.invoke;if(inv){inv('plugin:opener|open_url',{url:FEEDBACK_URL}).catch(()=>navigator.clipboard?.writeText(FEEDBACK_URL));
   return;}}catch{}try{navigator.clipboard.writeText(FEEDBACK_URL);}catch{}};
  /* E347: a Chinese build (or Chinese text read as garbage) is said where the user is looking, once per game run */
@@ -42,7 +50,14 @@
   document.body.appendChild(n);
   const close=()=>{n.style.opacity='0';setTimeout(()=>n.remove(),650);};n.addEventListener('click',e=>{e.stopPropagation();close();},{capture:true});setTimeout(close,
    8000);}
- const previous=b.galStatus;b.galStatus=m=>{previous(m);state={...state,...m};/* E416: the reader knows when the hook can only read (the game's text stays visible); fallbacks key off this class only */if('hookEmbedUnsupported' in m||'hookProfile' in m)document.body.classList.toggle('megulit-readonly-hook',
+ function permissionText(){
+  const notice=state.hookPermissionNotice;
+  return notice?.[document.documentElement.lang?.slice(0,2)]||notice?.zh||'';
+ }
+ const previous=b.galStatus;b.galStatus=m=>{previous(m);state={...state,...m};
+  if(m.type==='gameClosed')state.hookPermissionNotice=null;
+  b.permissionCardStatus?.(m,state);
+  /* E416: the reader knows when the hook can only read (the game's text stays visible); fallbacks key off this class only */if('hookEmbedUnsupported' in m||'hookProfile' in m)document.body.classList.toggle('megulit-readonly-hook',
   state.hookEmbedUnsupported===true&&state.hookProfile!=='off');if(m.sourceChinese===true)chineseNotice();else if(m.sourceChinese===false)document.querySelector('.megulit-chinese-notice')?.remove();if(m.sourceForeign===true)chineseNotice('foreign');else if(m.sourceForeign===false)document.querySelector('.megulit-chinese-notice.is-foreign')?.remove();
   if(Number.isFinite(m.sharedAdaptation)&&m.sharedAdaptation>0)sharedNotice(m.sharedAdaptation);if(m.hookEmbedUnsupported===true)captionFeedback();else if(m.hookEmbedUnsupported===false)document.querySelector('.megulit-embed-feedback')?.remove();
   if(m.hookProfile)b.restoreGalSettings?.({hookProfile:m.hookProfile,maskMode:m.hookAutoOcr?'local':'hook',bindEnabled:true});for(const p of panels)if(p.isConnected)paint(p);
@@ -54,13 +69,19 @@
  `;document.head.append(style);
  function text(node,value){if(node.textContent!==value)node.textContent=value;}
  const streamProbeMessages={
+  connecting:['正在连接游戏钩子','Connecting to the game hook.','ゲームのフックに接続しています'],
   waiting:['正在探测正文文本流，请在游戏里推进一句','Probing dialogue streams. Advance one line in the game.','本文のテキストストリームを探索中です。ゲームを一文進めてください'],
+  connectionFailed:['钩子连接失败，点击「重新选取文本流」重试，或重启游戏','Could not connect to the game hook. Select “Re-pick text stream” to retry, or restart the game.','ゲームのフックに接続できませんでした。「テキストストリームを選び直す」で再試行するか、ゲームを再起動してください'],
   recovered:['文本流已恢复，已收到本局新对白','Text stream recovered. New dialogue received.','テキストストリームが復旧し、今回のプレイの新しい台詞を受信しました'],
   timedOut:['还没有收到新对白，请继续推进或再次重选','No new dialogue yet. Advance again or retry.','新しい台詞をまだ受信していません。ゲームを進めるか、再試行してください'],
   unbound:['请先绑定当前游戏窗口','Bind the current game window first.','現在のゲームウィンドウを先に紐付けてください'],
   disabled:['Hook 已停止，请先开启读取','Text capture is stopped. Start it first.','テキスト取得が停止しています。先に開始してください'],
  };
- b.hookReselectText=()=>streamProbeMessages[state.hookReselectState]?.[({en:1,ja:2})[document.documentElement.lang?.slice(0,2)]||0]||'';
+ b.hookReselectText=()=>{
+  if(state.hookPermissionNotice)return permissionText();
+  const phase=state.hookReselectState==='waiting'&&state.processAttached===false?'connecting':state.hookReselectState;
+  return streamProbeMessages[phase]?.[({en:1,ja:2})[document.documentElement.lang?.slice(0,2)]||0]||'';
+ };
  function paint(p){
 {const fx=p.querySelector('[data-hook-fx]');if(fx){fx.hidden=!(state.readModeHint===true&&state.hookHide===true);/* 2026-11-21 (owner) read mode is only ever switched by the user: a self-check or text-effects verdict shows this hint and a button, nothing switches by itself */const why=typeof state.readReason==='string'?state.readReason:'',t=fx.querySelector('[data-hook-fx-why]'),bt=fx.querySelector('[data-hook-fx-back]');if(t)t.textContent='这部游戏可能有显示问题，可以手动切读模式'+(why?'（'+why+'）':'');if(bt)bt.textContent='切读模式';}}for(const cb of p.querySelectorAll('[data-hook-pref]')){const v=cb.dataset.hookPref==='hookHide'?state.hookHide===true:state[cb.dataset.hookPref]!==false;if(cb.checked!==v&&document.activeElement!==cb)cb.checked=v;
  }
@@ -75,7 +96,7 @@
     // Chosen automatically: embed when the game's stream can be embedded, otherwise read + OCR cover.
     text(p.querySelector('[data-hook-mode]'),state.hookProfile==='off'?'Hook 已停止':state.hookProfile==='euphoria474'?'自动：YU-RIS 0.474 绘制隐藏原文':state.hookProfile==='embed'?'自动：LunaHook 内嵌，在引擎内隐藏原文':state.hookAutoOcr?'自动：只读取台词 + OCR 遮盖原文（当前已发现的文本流没有提供内嵌）':state.hookHide?'自动：只读取台词，等待可内嵌的文本流':'自动：只读取台词（未开启隐藏原文）');
   const proof=p.querySelector('[data-hook-proof]');proof.dataset.state=state.hookCheckState||'waiting';
-  text(p.querySelector('[data-hook-message]'),b.hookReselectText()||(state.hookEmbedUnsupported?feedbackCopy()[0]:state.hookCheckMessage||'在游戏里点一下推进一句，MeguLit 就会开始读'));
+  text(p.querySelector('[data-hook-message]'),b.hookReselectText()||(state.hookEmbedUnsupported?feedbackCopy()[0]:captureMessage(state.hookCheckMessage)||'在游戏里点一下推进一句，MeguLit 就会开始读'));
   {const row=p.querySelector('[data-hook-feedback-row]'),show=state.hookEmbedUnsupported===true&&state.hookProfile!=='off';if(row.hidden===show)row.hidden=!show;
    text(row.querySelector('button'),feedbackCopy()[1]);}
   text(p.querySelector('[data-hook-connection]'),state.hookProfile==='off'?'已停止':state.processAttached?'游戏已连接':'等待游戏连接');

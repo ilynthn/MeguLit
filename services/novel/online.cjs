@@ -4,8 +4,8 @@ const { readOnlineInfo, setOnlineInfo, lookupState, cacheOnlineCover, canFetchCo
 const { catalogs, searchMoegirl } = require('./catalogs.cjs');
 const { isbnOf, titleParts, bestMatch } = require('./identity.cjs');
 const { openStore } = require('../store.cjs');
+const { api: endpoint, routedFetch, searchOptions } = require('./bangumi-network.cjs');
 
-const endpoint = 'https://api.bgm.tv/v0';
 const coverLimit = 600 * 1024;
 const text = (value, max = 250) => typeof value === 'string' ? value.trim().slice(0, max) : '';
 const asId = value => {
@@ -48,6 +48,15 @@ function network(runtime) {
   return runtime.reviews();
 }
 
+function bangumiSource(root, source, relaySearch = false) {
+  const fetcher = (url, init) => routedFetch(root, source.fetcher || fetch, url, init, { relaySearch });
+  return {
+    fetcher,
+    request: (url, init, type) => source.request(url, init, type, fetcher),
+    cached: (key, ttl, load) => source.cached(`bangumi:${relaySearch}:${key}`, ttl, load)
+  };
+}
+
 function requireBook(db, id) {
   if (!/^novel-[a-f\d]{16}$/.test(id) ||
       !db.prepare("SELECT id FROM novels WHERE id=? AND status='active'").get(id)) throw Error('NOVEL_NOT_FOUND');
@@ -73,24 +82,21 @@ function getSubject(source, id, refresh = false) {
   return refresh ? fetchSubject() : source.cached('novel:subject:' + id, 15 * 60_000, fetchSubject);
 }
 
-async function search(db, runtime, id, request) {
+async function search(db, runtime, id, request, root = runtime?.root) {
   requireBook(db, id);
   const query = text(request.query, 180);
   if (!query) return { items: [] };
   const source = network(runtime);
   const provider = providerOf(request);
   if (provider !== 'bangumi') return { items: await catalogResults(source, provider, query) };
-  return { items: await searchBangumi(source, query) };
+  return { items: await searchBangumi(bangumiSource(root, source, true), query) };
 }
 
 async function searchBangumi(source, query, byTitle = false) {
   const exact = byTitle ? 0 : asId(query);
   if (exact) return [await getSubject(source, exact)];
   return source.cached('novel:search:' + query, 5 * 60_000, async () => {
-    const response = await source.request(endpoint + '/search/subjects?limit=12', {
-      method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ keyword: query, sort: 'match', filter: { type: [1], nsfw: false } })
-    }, 'json');
+    const response = await source.request(...searchOptions(query), 'json');
     return (Array.isArray(response.data) ? response.data : []).map(normalizeSubject).filter(Boolean);
   });
 }
@@ -115,7 +121,7 @@ async function fetchCover(source, image, provider = 'bangumi') {
   const allowed = provider === 'openlibrary' ? libraryImageUrl : coverUrl;
   let url = allowed(image);
   let res;
-  const signal = AbortSignal.timeout(7000);
+  const signal = AbortSignal.timeout(provider === 'bangumi' ? 15000 : 7000);
   for (let hop = 0; url && hop < 4; hop++) {
     res = await source.fetcher(url, {
       redirect: 'manual', headers: { 'User-Agent': 'MeguLit (desktop novel library)' }, signal
@@ -163,7 +169,7 @@ async function save(db, root, runtime, id, request) {
   }
   const subjectId = refresh ? current?.subjectId : asId(request.subjectId);
   if (!subjectId) throw Error('NOVEL_ONLINE_SELECT_BOOK');
-  const source = network(runtime);
+  const source = bangumiSource(root, network(runtime));
   const record = await getSubject(source, subjectId, refresh);
   const bytes = !refresh && request.useCover === true
     ? await fetchCover(source, record.coverUrl).then(bytes => {
@@ -188,23 +194,25 @@ async function reviews(db, root, runtime, id, request) {
   const online = readOnlineInfo(root, id);
   if (!online) throw Error('NOVEL_ONLINE_SELECT_BOOK');
   const source = network(runtime);
+  const { fetcher } = bangumiSource(root, source);
   const size = [10, 20, 50].includes(Number(request.size)) ? Number(request.size) : 10;
   const wanted = Math.max(1, Math.min(1000, Math.trunc(Number(request.page) || 1)));
   const ident = { id: online.subjectId };
   // Same public short-review source and throttling as the game details.
   let first = Math.floor((wanted - 1) * size / 50);
-  let data = await source.source('bangumi', ident, first + 1);
+  const load = page => source.source('bangumi', ident, page, 'all', fetcher);
+  let data = await load(first + 1);
   const total = Math.max(Number(data.total) || 0, data.items.length);
   const pages = Math.max(1, Math.min(1000, Math.ceil(total / size)));
   const page = Math.min(wanted, pages);
   const correct = Math.floor((page - 1) * size / 50);
   if (correct !== first) {
     first = correct;
-    data = await source.source('bangumi', ident, first + 1);
+    data = await load(first + 1);
   }
   const start = (page - 1) * size - first * 50;
   let rows = data.items;
-  if (start + size > 50 && total > (first + 1) * 50) rows = rows.concat((await source.source('bangumi', ident, first + 2)).items);
+  if (start + size > 50 && total > (first + 1) * 50) rows = rows.concat((await load(first + 2)).items);
   const items = rows.slice(start, start + size).filter(item => text(item.text))
     .map(item => ({ id: item.id, author: text(item.author, 90), date: text(item.date, 20), text: text(item.text, 5000), rating: item.rating }));
   return { subjectId: ident.id, total, items, page, pages, available: true,
@@ -260,6 +268,25 @@ async function matchCatalog(source, provider, book, aliases = []) {
   return verified ? { ...verified, matchQuery: best.matchQuery } : null;
 }
 
+async function retryBangumi(db, root, runtime, id) {
+  requireBook(db, id);
+  const book = db.prepare('SELECT id,title,author,source,cover,local_path,original FROM novels WHERE id=?').get(id);
+  try { book.isbn = isbnOf(JSON.parse(book.original || '{}').isbn); } catch { book.isbn = ''; }
+  const source = bangumiSource(root, network(runtime), true);
+  const record = await matchCatalog(source, 'bangumi', book);
+  if (!record) return { matched: false };
+  const cover = canFetchCover(book) && record.coverUrl ? await fetchCover(source, record.coverUrl).catch(() => null) : null;
+  requireBook(db, id);
+  const at = Date.now();
+  const saved = readOnlineInfo(root, id) || setOnlineInfo(db, root, id, { ...record, fetchedAt: at }, cover).online;
+  const state = lookupState(root, id) || {};
+  const sources = { ...state.sources, bangumi: { status: 'matched', at } };
+  const coverState = saved.coverFile ? { file: saved.coverFile, provider: 'bangumi', status: 'matched', at } : state.cover;
+  lookupState(root, id, { sources, cover: coverState,
+    pending: coverState?.status === 'pending' || Object.values(sources).some(value => value.status === 'pending') });
+  return { matched: true };
+}
+
 const titleKey = value => titleParts(value).title.toLowerCase().replace(/[^\p{L}\p{N}]/gu, '');
 
 function coverMatches(book, record) {
@@ -279,6 +306,8 @@ async function enrich(root, runtime, id) {
   if (!book || runtime.stopped) return;
   try { book.isbn = isbnOf(JSON.parse(book.original || '{}').isbn); } catch { book.isbn = ''; }
   const source = network(runtime);
+  // Background matching searches the selected direct/proxy route. Only explicit searches use the relay for titles.
+  const bangumiSourceForBook = bangumiSource(root, source);
   const { backoff } = queueFor(runtime);
   const states = {};
   const pending = [];
@@ -329,7 +358,7 @@ async function enrich(root, runtime, id) {
       lookupState(root, id, snapshot());
     });
   }
-  const bangumi = fill('bangumi', () => matchCatalog(source, 'bangumi', book));
+  const bangumi = fill('bangumi', () => matchCatalog(bangumiSourceForBook, 'bangumi', book));
   const ndl = fill('ndl', () => matchCatalog(source, 'ndl', book));
   const openLibrary = fill('openlibrary', () => matchCatalog(source, 'openlibrary', book));
   const coverJob = fetchMissingCover && (async () => {
@@ -355,7 +384,7 @@ async function enrich(root, runtime, id) {
         const candidate = await option;
         if (!candidate?.url || runtime.stopped) throw Error('NOVEL_COVER_MISSING');
         let bytes;
-        try { bytes = await fetchCover(source, candidate.url, candidate.provider); }
+        try { bytes = await fetchCover(candidate.provider === 'bangumi' ? bangumiSourceForBook : source, candidate.url, candidate.provider); }
         catch (error) { failed = true; throw error; }
         if (!bytes || runtime.stopped) throw Error('NOVEL_COVER_MISSING');
         return { bytes, provider: candidate.provider };
@@ -434,4 +463,4 @@ function resume(root, runtime, ids) {
   schedule(root, runtime, ids.filter(id => lookupState(root, id)?.pending));
 }
 
-module.exports = { normalizeSubject, fetchCover, search, searchBangumi, save, clear, reviews, schedule, resume };
+module.exports = { normalizeSubject, fetchCover, search, searchBangumi, save, clear, reviews, retryBangumi, schedule, resume };

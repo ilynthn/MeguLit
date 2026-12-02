@@ -56,7 +56,9 @@ function inspect(db,id,root){
  if(versions.ja&&versions.zh&&key(versions.ja)===key(versions.zh)&&!swap.patchedExe)delete versions[current==='zh'?'ja':'zh'];
  if(swap.patchedExe)versions.zh=swap.patchedExe;
  const swapCurrent=swap.active==='ja'&&filename!=='en'?'ja':swap.available&&swap.active==='zh'&&!current?'zh':null;
- return {current:swapCurrent||current,swap:swap.available?{available:true,active:swap.active,backup:path.basename(swap.backup),exe:swap.exe,kind:swap.kind}:null,issue:swap.issue||'',windowsLaunch:require('./locale-launch.cjs').requiresAdministrator(row.executable),executable:row.executable,versions,scripts,backups,defaultOriginal:!current&&!translated&&!swap.available&&!swap.issue,requiresRestoration:(current==='zh'||translated||!!swap.issue)&&!versions.ja&&!swap.available};
+ const confirmedJapanese=!swap.issue&&(swapCurrent==='ja'&&key(swap.japaneseExecutable)===actual||
+   !swap.available&&paired&&key(originalLauncher)===actual);
+ return {current:swapCurrent||current,confirmedJapanese,swap:swap.available?{available:true,active:swap.active,backup:path.basename(swap.backup),exe:swap.exe,kind:swap.kind}:null,issue:swap.issue||'',windowsLaunch:require('./locale-launch.cjs').requiresAdministrator(row.executable),executable:row.executable,versions,scripts,backups,defaultOriginal:!current&&!translated&&!swap.available&&!swap.issue,requiresRestoration:(current==='zh'||translated||!!swap.issue)&&!versions.ja&&!swap.available};
 }
 function select(db,id,language,executable,root){if(!['ja','zh'].includes(language))throw Error('INVALID_GAME_LANGUAGE');const {row,original}=get(db,id),status=inspect(db,id,root);let file=executable||status.versions[language];
  if(executable&&(typeof executable!=='string'||!path.isAbsolute(executable)||path.extname(executable).toLowerCase()!=='.exe'||!fs.statSync(executable,{throwIfNoEntry:false})?.isFile()))throw Error('INVALID_EXECUTABLE');

@@ -1,4 +1,5 @@
 'use strict';
+const {openAppPage} = require('./helpers/edge-page-ready.cjs');
 /* 2026-11-15 (user: alt+t现在调整位置和尺寸非常卡): dragging the Alt+T panel by its header sends no glass message per frame (each one
    went through Tauri to the bridge and moved its magnifier read) and does not re-place the picture, which rides along
    with the panel's transform; release sends one update. The real reader page runs in headless Edge with a stub Tauri
@@ -27,11 +28,7 @@ test('Fata keeps the latest sentence in the dialogue box during calibration drag
   server=await serve();cdp=await startEdge(path.join(temp,'edge'));
   await cdp.send('Emulation.setDeviceMetricsOverride',{width:1280,height:800,deviceScaleFactor:1,mobile:false});
   const url=`http://127.0.0.1:${server.address().port}/reader/index.html`;
-  const navigation=await cdp.send('Page.navigate',{url});
-  assert.ok(!navigation.errorText,`Reader navigation failed (${navigation.errorText})`);
-  const ready=await waitFor(cdp,`location.href === ${JSON.stringify(url)} &&
-   (window.__MEGULIT_READER_READY__ === true || document.querySelector('#reader-status')?.textContent)`,30000);
-  assert.equal(ready,true,ready ? `Reader bootstrap failed (${ready})` : 'Reader bootstrap did not finish');
+  await openAppPage(cdp, 'reader', url);
   await cdp.evaluate(`(()=>{const b=__megulitChinese;window.__megulitMode.set('translation');
    const diff=${JSON.stringify(JSON.parse(fs.readFileSync(path.join(ROOT,'The Seed','kirikiri','fata-morgana','game.json'))).settings)};
    window.MeguLitProfile={get:(key,fallback)=>{let v=diff;for(const k of key.split('.'))v=v?.[k];return v??fallback;}};
@@ -100,9 +97,7 @@ test('Fata keeps the latest sentence in the dialogue box during calibration drag
 test('Alt+T header drag: no glass message or picture re-placement per frame, one update on release',{skip:!hasEdge&&'Edge not installed',timeout:120000},async()=>{
  const temp=fs.mkdtempSync(path.join(process.env.MEGULIT_WORK||os.tmpdir(),'megulit-altt-drag-'));let server,cdp;const sleep=ms=>new Promise(r=>setTimeout(r,ms));
  try{server=await serve();cdp=await startEdge(path.join(temp,'edge'));
-  await cdp.send('Page.navigate',{url:`http://127.0.0.1:${server.address().port}/reader/index.html`});
-  let ready=false;for(let i=0;i<120&&!ready;i++){await sleep(250);ready=await cdp.evaluate('!!window.__MEGULIT_READER_READY__').catch(()=>false);}
-  assert.ok(ready,'reader page loaded');
+  await openAppPage(cdp, 'reader', `http://127.0.0.1:${server.address().port}/reader/index.html`);
   await cdp.evaluate(`(()=>{window.__megulitMode.set('translation');document.body.classList.add('megulit-gal-bound');document.documentElement.dataset.megulitMenuSurface='glass';
    setInterval(()=>dispatchEvent(new CustomEvent('megulit-region-applied',{detail:{surfaceWidth:innerWidth,surfaceHeight:innerHeight}})),100);window.__megulitChinese.toggleGalMenu();
    const c=document.createElement('canvas');c.width=40;c.height=30;c.getContext('2d').fillRect(0,0,40,30);const image=c.toDataURL('image/jpeg').split(',')[1];
@@ -129,9 +124,7 @@ test('lookup background stays in the viewport before the scroll event and at the
  let server,cdp;
  try{
   server=await serve();cdp=await startEdge(path.join(temp,'edge'));
-  await cdp.send('Page.navigate',{url:'http://127.0.0.1:'+server.address().port+'/reader/index.html'});
-  const ready=await waitFor(cdp,'!!window.__MEGULIT_READER_READY__',30000);
-  assert.ok(ready,'reader page loaded: '+await cdp.evaluate('document.querySelector("#reader-status")?.textContent||""').catch(()=>''));
+  await openAppPage(cdp, 'reader', 'http://127.0.0.1:'+server.address().port+'/reader/index.html');
   await cdp.evaluate("(()=>{window.__megulitMode.set('translation');document.body.classList.add('megulit-gal-bound');document.documentElement.dataset.megulitCardSurface='image';const card=document.createElement('div');card.className='megulit-selection-card';card.style.cssText='top:80px;left:100px;width:320px;height:190px';const content=document.createElement('div');content.style.height='760px';content.textContent='Scroll fixture';card.append(content);document.body.append(card);return true})()");
   assert.ok(await waitFor(cdp,"!!document.querySelector('.megulit-selection-card .megulit-menu-bg')"),'card background mounted');
   await nextFrame(cdp);
@@ -151,9 +144,7 @@ test('lookup drags on the first press and routes wheel input at its new position
  let server,cdp;
  try{
   server=await serve();cdp=await startEdge(path.join(temp,'edge'));
-  await cdp.send('Page.navigate',{url:'http://127.0.0.1:'+server.address().port+'/reader/index.html'});
-  const ready=await waitFor(cdp,'!!window.__MEGULIT_READER_READY__',30000);
-  assert.ok(ready,'reader page loaded: '+await cdp.evaluate('document.querySelector("#reader-status")?.textContent||""').catch(()=>''));
+  await openAppPage(cdp, 'reader', 'http://127.0.0.1:'+server.address().port+'/reader/index.html');
   await cdp.evaluate("(()=>{window.__megulitMode.set('translation');document.body.classList.add('megulit-gal-bound');window.__megulitChinese.localLookup=async()=>({entries:[]});window.__megulitChinese.openLocalSelection({text:'台詞です',start:0,end:2},{left:innerWidth/2,right:innerWidth/2+30,top:innerHeight*.72,bottom:innerHeight*.72+20,width:30,height:20});return true})()");
   assert.ok(await waitFor(cdp,"!!document.querySelector('.megulit-selection-card .megulit-selection-body')&&!!document.querySelector('.megulit-selection-card>header')"),'selection card rendered');
   await cdp.evaluate("(()=>{const p=document.querySelector('.megulit-selection-card'),spacer=document.createElement('div');p.style.height='180px';p.querySelector('header').style.setProperty('padding-top','24px','important');spacer.style.height='1000px';p.querySelector('.megulit-selection-body').append(spacer);})()");
@@ -211,11 +202,7 @@ test('Alt+T switches between stacked and inline Chinese in the current native di
   server=await serve();cdp=await startEdge(path.join(temp,'edge'));
   await cdp.send('Emulation.setDeviceMetricsOverride',{width:1280,height:800,deviceScaleFactor:1,mobile:false});
   const url=`http://127.0.0.1:${server.address().port}/reader/index.html`;
-  const navigation=await cdp.send('Page.navigate',{url});
-  assert.ok(!navigation.errorText,`Reader navigation failed (${navigation.errorText})`);
-  const ready=await waitFor(cdp,`location.href === ${JSON.stringify(url)} &&
-   (window.__MEGULIT_READER_READY__ === true || document.querySelector('#reader-status')?.textContent)`,30000);
-  assert.equal(ready,true,ready ? `Reader bootstrap failed (${ready})` : 'Reader bootstrap did not finish');
+  await openAppPage(cdp, 'reader', url);
   await cdp.evaluate(`(()=>{const b=__megulitChinese;__megulitMode.set('translation');
    b.galStatus({bound:true,interfaceMode:'translation'});
    b.galLayout({clientX:80,clientY:80,clientWidth:800,clientHeight:600,readerX:120,readerY:500,readerWidth:700,readerHeight:140,surfaceWidth:1280,surfaceHeight:800});

@@ -120,8 +120,9 @@ test('the counting pass tokenizes each read line once, and the report, example a
  add.run('g2','雪だ。',at-10*86400,JSON.stringify({translation:''}));
  const dict={'雪を払う。':[tok('雪','雪','名詞',0),tok('払う','払う','動詞',2)],'雪が降る。':[tok('雪','雪','名詞',0),tok('降る','降る','動詞',2)],'雪だ。':[tok('雪','雪','名詞',0)]};
  let calls=0;const tokenize=async text=>{calls++;return dict[text]||[];};
- assert.equal(await I.refresh(db,tokenize),0);assert.equal(calls,3);
- await I.refresh(db,tokenize);assert.equal(calls,3,'lines already counted are not tokenized again');
+ const batch={deadline:Infinity}; // Count the whole fixture, regardless of tokenizer speed.
+ assert.equal(await I.refresh(db,tokenize,batch),0);assert.equal(calls,3);
+ await I.refresh(db,tokenize,batch);assert.equal(calls,3,'lines already counted are not tokenized again');
  const r=I.report(db,{now,jlpt:I.jlptIndex({levels:{N5:['雪|ゆき'],N4:['払う|はらう']}})});
  assert.equal(r.lines,3);assert.deepEqual(r.frequent.map(w=>[w.key,w.count]),[['雪',3],['降る',1],['払う',1]]);
  assert.deepEqual(r.weekly.map(w=>[w.key,w.count]),[['雪',2],['降る',1],['払う',1]]);

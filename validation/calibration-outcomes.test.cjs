@@ -174,3 +174,14 @@ test('saving the calibrated translation gap and its undo through Reader survives
   assert.deepEqual(reader.gal.styleSync.profile.prefs,{...original,gap});
  }
 });
+test('a rejected calibration request tells the reader why it could not start',async()=>{
+ const {Reader}=require('../services/reader.cjs');
+ const reader=Object.assign(Object.create(Reader.prototype),{active:()=>true});
+ const request={type:'gameStyleSync',key:'a'.repeat(64),part:'all',owner:'reader'};
+ reader.gal=null;
+ const state=async()=>(await reader.message(request)).replies.find(r=>r.method==='gameStyleStatus')?.args[0].gameStyleState;
+ assert.equal(await state(),'notBound');
+ let replayed=0;
+ reader.gal={state:{bound:true},styleSync:{profileKey:'b'.repeat(64),replay:()=>replayed++},controller:{beginStyleSync:()=>assert.fail('stale request measured the new game')}};
+ assert.equal(await state(),'targetChanged');assert.equal(replayed,1);
+});

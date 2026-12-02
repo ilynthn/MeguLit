@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 'use strict';
+const {openAppPage} = require('./helpers/edge-page-ready.cjs');
 /* 群友 report on 1.4.26 (京梅's scenes, 「全自动：自动读台词、同步原文样式、替换原文」 on): 「会设置的颜色跟原文颜色变来变去」 — the reader
    showed a line in the colour the user had picked (red), then switched it to the game's white while the same line was on screen, and
    「不隐藏原文这个文字颜色还是会跟着原文的颜色变」. Rule: a colour the user picked paints every line; only without one, with 同步原文样式 on,
@@ -119,9 +120,7 @@ test('Alt+T: picking a text colour marks it as the user\'s; other edits and a ca
  await new Promise(r=>server.listen(0,'127.0.0.1',r));
  const temp=fs.mkdtempSync(path.join(os.tmpdir(),'megulit-colour-altt-'));const cdp=await startEdge(path.join(temp,'edge'));
  t.after(async()=>{await cdp.stop();server.close();await sleep(300);try{fs.rmSync(temp,{recursive:true,force:true});}catch{}});
- await cdp.send('Page.navigate',{url:`http://127.0.0.1:${server.address().port}/reader/index.html`});
- let ready=false;for(let i=0;i<160&&!ready;i++){await sleep(250);ready=await cdp.evaluate('!!window.__MEGULIT_READER_READY__').catch(()=>false);}
- assert.ok(ready,'reader loaded');
+ await openAppPage(cdp, 'reader', `http://127.0.0.1:${server.address().port}/reader/index.html`);
  const source=()=>cdp.evaluate('window.__megulitChinese.galPreferences().colorSource');
  const edit=(name,value)=>cdp.evaluate(`(()=>{const f=document.querySelector('.megulit-cn-dialog [name=${name}]');f.value=${JSON.stringify(value)};f.dispatchEvent(new Event('input',{bubbles:true}));f.dispatchEvent(new Event('change',{bubbles:true}));return 1;})()`);
  /* a calibration stored the same colour for read and unread lines (core/game-style-sync.cjs), then the menu is opened */

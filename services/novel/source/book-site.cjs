@@ -111,11 +111,11 @@ function cookieOf(root, origin) {
   return validSession(...pair) ? sessionCookie(...pair) : '';
 }
 
-function requestStream(url, proxy, { body, headers = {}, timeout = 12000, idle = 0, lookup } = {}) {
+function requestStream(url, proxy, { body, headers = {}, timeout = 12000, idle = 0, lookup, signal } = {}) {
   const agent = new https.Agent({ proxyEnv: proxy ? { HTTPS_PROXY: proxy } : {} });
   return new Promise((resolve, reject) => {
     const req = https.request(url, {
-      method: body ? 'POST' : 'GET', agent, signal: AbortSignal.timeout(timeout), lookup,
+      method: body ? 'POST' : 'GET', agent, signal: signal ? AbortSignal.any([AbortSignal.timeout(timeout), signal]) : AbortSignal.timeout(timeout), lookup,
       headers: {
         'User-Agent': 'MeguLit (book catalog)',
         'Accept-Encoding': 'identity',
