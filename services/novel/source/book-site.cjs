@@ -15,6 +15,7 @@ const { attachEditionAliases } = require('../editions.cjs');
 const { expand, wikiAliases } = require('../search-titles.cjs');
 const { searchBangumi } = require('../online.cjs');
 const { importFiles, limitOf } = require('../library.cjs');
+const { directoryForDownload } = require('./storage.cjs');
 const { decodeEntities } = require('../parse-epub.cjs');
 
 const DISCOVERY_QUERY = 'ライトノベル';
@@ -473,6 +474,7 @@ async function download(request, { root, db, openDb }, report = () => {}) {
   const edition = knownEditions.get([root, config.origin, id, hash].join('\0'));
   const requestedExt = '.' + clip(request.extension, 10).toLowerCase();
   if (!['.pdf', '.epub'].includes(requestedExt)) throw Error('NOVEL_UNSUPPORTED');
+  const downloadDirectory = directoryForDownload(root);
   const result = await eapi(config, `book/${id}/${hash}/file`, { cookie });
   const file = result.file || result.response?.file || {};
   const link = file.downloadLink || file.download_link;
@@ -506,7 +508,7 @@ async function download(request, { root, db, openDb }, report = () => {}) {
     const connection = db || openDb();
     try {
       return await importFiles(root, connection, [target], {
-        owned: true, catalogue: edition ? [edition] : [], boundCatalogue: true,
+        downloadDirectory, catalogue: edition ? [edition] : [], boundCatalogue: true,
         onProgress: step => report({ phase: 'importing', step }),
       });
     } finally {

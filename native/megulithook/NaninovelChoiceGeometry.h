@@ -5,6 +5,10 @@
 #include <map>
 
 namespace NaninovelChoices::Geometry {
+/* Upstream get_class_pointer attaches the calling thread to il2cpp and detaches it when it returns (AutoThread in
+   engines/unity/il2cpp.impl.cpp). Only for the hook's own thread outside NaninovelChoices::Install's attachment: every class
+   Geometry and Catalog need is looked up here, in Classes, before that attachment. Inside it, and on Unity's main thread
+   (the canvas callback), Catalog::Lookup reads the class without touching the thread's attachment. */
 static void *Class(const char *assembly,const char *ns,const char *name) {
   return g_monoil2cpp->get_class_pointer(assembly,ns,name,true);
 }
@@ -15,7 +19,10 @@ struct Classes {
        *canvas=Class("UnityEngine.UIModule","UnityEngine","Canvas"),
        *camera=Class("UnityEngine.CoreModule","UnityEngine","Camera"),
        *screen=Class("UnityEngine.CoreModule","UnityEngine","Screen"),
-       *gameObject=Class("UnityEngine.CoreModule","UnityEngine","GameObject");
+       *gameObject=Class("UnityEngine.CoreModule","UnityEngine","GameObject"),
+       *object=Class("UnityEngine.CoreModule","UnityEngine","Object"),
+       *component=Class("UnityEngine.CoreModule","UnityEngine","Component"),
+       *scroll=Class("UnityEngine.UI","UnityEngine.UI","ScrollRect");
   explicit Classes(const char *assembly):button(Class(assembly,"Naninovel.UI","ChoiceHandlerButton")) {}
 };
 static struct {
@@ -132,13 +139,7 @@ struct Projection {
             (int)std::round((std::max)({a.x,b.x,c.x,d.x})),(int)std::round((std::max)({a.y,b.y,c.y,d.y}))};
   }
 };
-static bool Report(void *panel,const std::wstring &id,Button &entry,void *button,void *label,int sw,int sh){
-  if(!Value<bool>(Property(label,"get_isActiveAndEnabled"))||Field(Property(label,"get_text"),320)!=entry.text)return false;
-  void *info=Property(label,"get_textInfo");
-  if(!info)return false;
-  int count=Read<int>(info,countAt);
-  void *chars=Read<void*>(info,charsAt);
-  if(!chars||count<=0||count>320||(unsigned)count>meta.length(chars))return false;
+static Projection ProjectLabel(void *label,int sh){
   void *canvas=Property(Property(label,"get_canvas"),"get_rootCanvas");
   const int mode=Value<int>(Property(canvas,"get_renderMode"));
   void *camera=mode?Property(canvas,"get_worldCamera"):nullptr;
@@ -149,6 +150,19 @@ static bool Report(void *panel,const std::wstring &id,Button &entry,void *button
     projection.projection=Value<Matrix>(Property(camera,"get_projectionMatrix"));
     projection.viewport=Value<Rect>(Property(camera,"get_pixelRect"));
   }
+  return projection;
+}
+static Box GlyphBox(const Projection &projection,const Matrix &transform,char *ch){
+  return projection.box(transform,Read<Vec3>(ch,blAt),Read<Vec3>(ch,trAt));
+}
+static bool Report(void *panel,const std::wstring &id,Button &entry,void *button,void *label,int sw,int sh){
+  if(!Value<bool>(Property(label,"get_isActiveAndEnabled"))||Field(Property(label,"get_text"),320)!=entry.text)return false;
+  void *info=Property(label,"get_textInfo");
+  if(!info)return false;
+  int count=Read<int>(info,countAt);
+  void *chars=Read<void*>(info,charsAt);
+  if(!chars||count<=0||count>320||(unsigned)count>meta.length(chars))return false;
+  auto projection=ProjectLabel(label,sh);
   void *rt=Property(label,"get_rectTransform"),*buttonRt=Property(button,"get_transform");
   Rect rect=Value<Rect>(Property(buttonRt,"get_rect"));
   Matrix buttonMatrix=Value<Matrix>(Property(buttonRt,"get_localToWorldMatrix"));
@@ -164,7 +178,7 @@ static bool Report(void *panel,const std::wstring &id,Button &entry,void *button
   bool hasInk=false;
   for(int i=0;i<count;++i){
     char *ch=first+i*stride;
-    Box b=projection.box(textMatrix,Read<Vec3>(ch,blAt),Read<Vec3>(ch,trAt));
+    Box b=GlyphBox(projection,textMatrix,ch);
     glyphs.push_back(Numbers(b));
     hasInk|=b.r>b.l&&b.b>b.t;
   }
@@ -194,13 +208,15 @@ static Layout Placement(void *button,void *label){
   layout.active=Value<bool>(Property(label,"get_isActiveAndEnabled"));
   return layout;
 }
+#include "NaninovelCatalogGeometry.h"
 static void Render(hook_context *,HookParam *,TextBuffer *,uintptr_t *){
-  if(panels.empty())return;
   // Unity invokes this for every canvas render. Sample only transform values
   // on the existing cadence. A stationary panel never walks children or glyphs.
   static ULONGLONG nextCheck;
   auto now=GetTickCount64();if(now<nextCheck)return;
   nextCheck=now+80;
+  Catalog::Tick(now);
+  if(panels.empty())return;
   int sw=Value<int>(Call(screenWidth,nullptr)),sh=Value<int>(Call(screenHeight,nullptr));
   if(sw<=0||sh<=0)return;
   for(auto it=panels.begin();it!=panels.end();){
@@ -270,6 +286,7 @@ static void Install(HMODULE module,const Classes &c){
   auto render=api.method(c.canvas,"SendWillRenderCanvases",0);
   if(!children||!render||!stateGetter||!screenWidth||!screenHeight)return;
   buttonType=meta.typeObject(meta.type(c.button));textType=meta.typeObject(meta.type(c.tmp));
+  Catalog::Install(module,c);
   HookParam hp{};hp.address=*(uintptr_t*)render;hp.text_fun=Render;hp.type=USING_STRING|CODEC_UTF16|NO_CONTEXT;
   enabled=hp.address&&NewHook(hp,"Naninovel:ChoiceCanvasLayout");
 }

@@ -329,7 +329,7 @@
     map.bounds = [L, T, R, B];
     return map;
   }
-  const dialogueArea = () => window.MeguLitProfile?.get?.('placement.dialogueArea');
+  const dialogueArea = () => window.__megulitTextPosition?.dialogueArea?.() || window.MeguLitProfile?.get?.('placement.dialogueArea');
   b.textPlaceUsesDialogueArea = () => on && anchorMode && !!dialogueArea();
   function clearBand() {
     if (!bandWindow) return;

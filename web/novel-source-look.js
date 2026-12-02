@@ -34,6 +34,10 @@ const STYLE = `
 .settings-content .ns .ns-label{font:600 14px/1.4 var(--t-serif,serif);color:var(--text)}
 .settings-content .ns [data-website-form] .ns-label{font:500 12px/1.4 var(--ui-font,inherit);color:var(--muted)}
 .settings-content .ns .ns-help{margin:0;font-size:12px;line-height:1.7;color:var(--muted)}
+.settings-content .ns [data-download-settings] h3{margin:0 0 10px}
+.settings-content .ns .ns-download-folder{display:block;margin:0 0 7px;overflow-wrap:anywhere;user-select:text}
+.settings-content .ns .ns-download-actions{display:flex;flex-wrap:wrap;gap:8px;margin:14px 0 0}
+.settings-content .ns [data-download-folder-status]:not(:empty){margin-top:8px}
 .settings-content .ns .nw-field{gap:4px}
 .settings-content .ns input:not([type=checkbox]),.settings-content .ns select{width:100%;box-sizing:border-box;padding:10px 14px;border-radius:12px;border:1px solid rgba(237,181,110,.16);background:rgba(8,5,6,.55);color:var(--text);font-size:13px;transition:border-color .2s,box-shadow .2s}
 .settings-content .ns input:focus,.settings-content .ns select:focus{outline:0;border-color:rgba(237,181,110,.55);box-shadow:0 0 0 3px rgba(237,181,110,.12)}

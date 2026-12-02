@@ -37,8 +37,7 @@ fn displayed(text:&str) -> Option<Line> {
     Some(row)
 }
 
-fn scene(name:&str, data:&[u8], codec:&'static Encoding) -> Option<Script> {
-    let info:Analysis=classify(data)?;
+fn scene(name:&str, data:&[u8], codec:&'static Encoding, info:Analysis) -> Option<Script> {
     if info.incomplete {return None;}
     let base=48+4*dword(data,16)? as usize;
     let start=base+dword(data,20)? as usize+dword(data,24)? as usize;
@@ -68,9 +67,9 @@ fn scene(name:&str, data:&[u8], codec:&'static Encoding) -> Option<Script> {
         script.lines.push(line);
     }
     for (at,labels) in info.choices {
-        let options:Option<Vec<_>>=labels.into_iter().map(|p|Some(ChoiceOption{text:get(p)?.trim().into(),..Default::default()})).collect();
+        let options:Option<Vec<_>>=labels.into_iter().map(|p|Some(ChoiceOption{text:displayed(&get(p)?)?.text,..Default::default()})).collect();
         script.choices.push(Choice{id:format!("{name}@{}/choices",at-base),
-            after:positions.partition_point(|p|*p<at) as i64-1,options:options?});
+            after:positions.partition_point(|p|*p<at) as i64-1,options:options?,..Default::default()});
     }
     Some(script)
 }
@@ -78,7 +77,7 @@ fn scene(name:&str, data:&[u8], codec:&'static Encoding) -> Option<Script> {
 // A FileHook replacement is paired only when it preserves the compiled positions and scenario IDs.
 fn pair(ja:&mut Script, zh:&Script) -> bool {
     if ja.lines.len()!=zh.lines.len() || ja.choices.len()!=zh.choices.len() {return false;}
-    if !ja.lines.iter().zip(&zh.lines).all(|(a,b)| a.id==b.id && a.kind==b.kind)
+    if !ja.lines.iter().zip(&zh.lines).all(|(a,b)| a.id==b.id)
         || !ja.choices.iter().zip(&zh.choices).all(|(a,b)| a.id==b.id && a.options.len()==b.options.len()) {
         return false;
     }
@@ -100,9 +99,10 @@ pub fn parse(mut input:impl BufRead) -> Result<Vec<Script>,Box<dyn std::error::E
         let name=String::from_utf8(read(&mut input)?)?;
         let japanese=read(&mut input)?;
         let chinese=read(&mut input)?;
-        let Some(mut parsed)=scene(&name,&japanese,SHIFT_JIS) else {continue;};
+        let Some(info)=classify(&japanese) else {continue;};
+        let Some(mut parsed)=scene(&name,&japanese,SHIFT_JIS,info) else {continue;};
         if !chinese.is_empty() {
-            if let Some(translation)=scene(&name,&chinese,GBK) {
+            if let Some(translation)=classify(&chinese).and_then(|info|scene(&name,&chinese,GBK,info)) {
                 pair(&mut parsed,&translation);
             }
         }
@@ -130,12 +130,13 @@ mod tests {
                 lines: vec![Line { id: "scene#42@88".into(), text: text.into(),
                     kind: Some(Kind::Narration), ..Default::default() }],
                 choices: vec![Choice { id: "scene@112/choices".into(), after: 0,
-                    options: vec![ChoiceOption { text: text.into(), ..Default::default() }] }],
+                    options: vec![ChoiceOption { text: text.into(), ..Default::default() }], ..Default::default() }],
                 ..Default::default()
             }
         }
         let mut japanese = script("先へ");
         let mut chinese = script("继续");
+        chinese.lines[0].kind=Some(Kind::Dialogue);
         assert!(pair(&mut japanese, &chinese));
         assert_eq!(japanese.lines[0].langs["zh-Hans"], "继续");
         assert_eq!(japanese.choices[0].options[0].langs["zh-Hans"], "继续");

@@ -107,7 +107,7 @@ pub fn scene(name:&str,b:&[u8])->Option<Script>{
             if destinations(b,&rest[9..],&mut options).is_some(){
                 options.retain(|option|!option.text.trim().is_empty());
                 if !options.is_empty(){
-                    script.choices.push(Choice{id:format!("{name}#{pos:x}/menu"),after:script.lines.len() as i64-1,options});
+                    script.choices.push(Choice{id:format!("{name}#{pos:x}/menu"),after:script.lines.len() as i64-1,options,..Default::default()});
                 }
             }
         }

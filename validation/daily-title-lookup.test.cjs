@@ -67,7 +67,7 @@ test('daily list opens the article and the reader looks up title words with the 
   const result = await browser.evaluate(`(async () => {
     const { mountDaily } = await import('/daily-view.js');
     const title = ${JSON.stringify(title)};
-    const calls = [], cards = [];
+    const calls = [], cards = [], added = new Set();
     let article = ${JSON.stringify(article)};
     const api = async (name, payload) => {
       if (name === 'daily_view') return ${JSON.stringify(dailyView)};
@@ -76,7 +76,11 @@ test('daily list opens the article and the reader looks up title words with the 
         calls.push(payload.query);
         return [{ spelling: payload.query, definition: '词典释义' }];
       }
-      if (name === 'daily_anki') cards.push(payload.sentence);
+      if (name === 'daily_anki') {
+        if (payload.check) return { added: added.has(payload.term) };
+        cards.push(payload.sentence);
+        added.add(payload.term);
+      }
     };
     const main = document.querySelector('main');
     await mountDaily(main, { api, locale: 'zh', esc: String });
@@ -90,12 +94,21 @@ test('daily list opens the article and the reader looks up title words with the 
       node.dispatchEvent(new MouseEvent('mouseup', { bubbles: true }));
       await Promise.resolve();
     };
+    const waitForAnkiButton = async (reader, selector) => {
+      const deadline = performance.now() + 3000;
+      do {
+        const button = reader.querySelector(selector);
+        if (button) return button;
+        await new Promise(resolve => setTimeout(resolve, 0));
+      } while (performance.now() < deadline);
+      throw new Error('Anki button did not reach the expected state: ' + selector);
+    };
     const reader = await open();
     const heading = reader.querySelector('h1');
     await clickWord(heading.querySelector('.rd-t') || heading);
     const titleCalls = calls.splice(0);
     const titleEntry = reader.querySelector('.rd-pop ol p')?.textContent ?? null;
-    reader.querySelector('[data-rd-anki]')?.click();
+    (await waitForAnkiButton(reader, '[data-rd-anki]:enabled')).click();
     const titleExample = cards.shift() ?? null;
     window.captureDailyTitle = async () => {
       document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
@@ -106,7 +119,7 @@ test('daily list opens the article and the reader looks up title words with the 
 
     const body = reader.querySelector('.rd-ja');
     await clickWord(body.querySelector('.rd-t'));
-    reader.querySelector('[data-rd-anki]').click();
+    (await waitForAnkiButton(reader, '[data-rd-anki]:enabled')).click();
     const range = document.createRange();
     range.setStartBefore(body.firstChild);
     range.setEndAfter(body.children[1]);
@@ -116,6 +129,12 @@ test('daily list opens the article and the reader looks up title words with the 
     selection.removeAllRanges();
     const bodyCalls = calls.splice(0);
     const bodyExample = cards.shift();
+
+    await clickWord(heading.querySelector('.rd-t'));
+    const existing = await waitForAnkiButton(reader, '[data-rd-anki]:disabled[aria-label]');
+    existing.click();
+    const duplicateExample = cards.shift() ?? null;
+    calls.length = 0;
 
     article = ${JSON.stringify(plainArticle)};
     const plain = await open();
@@ -130,7 +149,7 @@ test('daily list opens the article and the reader looks up title words with the 
     const headingStyle = typography(heading), plainStyle = typography(plainHeading);
     plain.remove();
     return { listTitle: listTitle.textContent, heading: heading.textContent, titleCalls, titleEntry, titleExample,
-      bodyCalls, bodyExample, plainTitle, plainCalls, headingStyle, plainStyle };
+      bodyCalls, bodyExample, duplicateExample, plainTitle, plainCalls, headingStyle, plainStyle };
   })()`);
   if (process.env.MEGULIT_DAILY_TITLE_SCREENSHOT) {
     await browser.evaluate('window.captureDailyTitle()');
@@ -141,6 +160,7 @@ test('daily list opens the article and the reader looks up title words with the 
   assert.equal(result.heading, title);
   assert.deepEqual(result.bodyCalls, ['作品', '作品を']);
   assert.equal(result.bodyExample, paragraph);
+  assert.equal(result.duplicateExample, null, 'an existing title card must not be saved again');
   assert.equal(result.plainTitle, title);
   assert.deepEqual(result.plainCalls, []);
   assert.deepEqual(result.headingStyle, result.plainStyle);

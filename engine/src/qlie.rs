@@ -49,7 +49,7 @@ pub fn scene(name:&str,data:&[u8])->Option<Script> {
         if raw.is_empty(){continue;}
         if let Some(choices)=raw.get(..8).filter(|s|s.eq_ignore_ascii_case("^select,")).and_then(|_|raw.get(8..)){
             let options=select(choices);
-            if !options.is_empty(){script.choices.push(Choice{id,after:body_at,options});}
+            if !options.is_empty(){script.choices.push(Choice{id,after:body_at,options,..Default::default()});}
             continue;
         }
         let (kind,mut row)=if let Some(comment)=raw.strip_prefix("//").or_else(||raw.strip_prefix(';')) {

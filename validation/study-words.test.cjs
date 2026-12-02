@@ -77,7 +77,7 @@ test('词典 「加入 Anki」 goes through the in-game card path without game c
  assert.match(bridge,/reader\.v4\('anki',\{dictionary:true,text:word/);
  assert.match(reader,/if\(args\.dictionary\)\{word\.sentence=String\(args\.sentence\|\|''\)/,'the card sentence is the passed example, never the word');
  assert.match(reader,/if\(config\.ankiGameMedia!==false&&!args\.dictionary\)\{/,'no game picture or voice');
- assert.match(reader,/args:args\.dictionary\?\{\.\.\.args,text:''\}:args/,'no example line or saved sentence is written');
+ assert.match(reader,/let example=args\.dictionary\?\{\.\.\.args,text:''\}:args/,'no example line or saved sentence is written');
  const app=web('app.js');assert.match(app,/api\('dictionary_anki',\{word:item\.spelling\|\|item\.reading,\.\.\.example\}\)/);
  assert.match(web('detail-collect.js'),/data-anki/);
 });

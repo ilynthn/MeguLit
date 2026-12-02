@@ -217,11 +217,11 @@ impl ScnParser {
                                 }
                             }
                         }
-                        Some(ChoiceOption { text: clean(text), langs, target: o.get("tag").and_then(Value::as_str).map(String::from) })
+                        Some(ChoiceOption { text: clean(text), langs, target: o.get("tag").and_then(Value::as_str).map(String::from), ..Default::default() })
                     })
                     .collect();
                 if !options.is_empty() {
-                    choices.push(Choice { id: format!("{}@{}", name, choices.len()), after: lines.len() as i64 - 1, options });
+                    choices.push(Choice { id: format!("{}@{}", name, choices.len()), after: lines.len() as i64 - 1, options, ..Default::default() });
                 }
             }
         }
