@@ -12,6 +12,14 @@
 #include <string>
 #include <vector>
 static std::string Got;
+static SRWLOCK ReportLock = SRWLOCK_INIT;
+static HANDLE D2dStatus;
+static std::string Reports() {
+ AcquireSRWLockShared(&ReportLock);
+ std::string copy = Got;
+ ReleaseSRWLockShared(&ReportLock);
+ return copy;
+}
 static HANDLE Ctl = INVALID_HANDLE_VALUE;
 static int Failed = 0;
 static void Check(bool ok, const char *what) { printf("%s %s\n", ok ? "ok  " : "FAIL", what); if (!ok) Failed++; }
@@ -19,7 +27,14 @@ DWORD WINAPI Listen(void *) {
  wchar_t name[64]; swprintf_s(name, L"\\\\.\\pipe\\MeguLitFont-%lu", GetCurrentProcessId());
  HANDLE p = CreateNamedPipeW(name, PIPE_ACCESS_INBOUND, PIPE_TYPE_BYTE, 1, 0, 65536, 0, NULL);
  if (p == INVALID_HANDLE_VALUE || !ConnectNamedPipe(p, NULL) && GetLastError() != ERROR_PIPE_CONNECTED) return 1;
- char buf[4096]; DWORD n; while (ReadFile(p, buf, sizeof buf, &n, NULL) && n) Got.append(buf, n);
+ char buf[4096]; DWORD n;
+ while (ReadFile(p, buf, sizeof buf, &n, NULL) && n) {
+  AcquireSRWLockExclusive(&ReportLock);
+  Got.append(buf, n);
+  if (Got.find("ToMe_FONT status d2d1 hooked text") != std::string::npos ||
+      Got.find("ToMe_FONT status d2d1 not hooked") != std::string::npos) SetEvent(D2dStatus);
+  ReleaseSRWLockExclusive(&ReportLock);
+ }
  return 0;
 }
 static void Push(const char *utf8) { std::string l = std::string(utf8) + "\n"; DWORD done = 0; WriteFile(Ctl, l.data(), (DWORD)l.size(), &done, NULL); Sleep(150); }
@@ -45,6 +60,7 @@ int wmain(int argc, wchar_t **argv) {
  // gdiplus, dwrite and d2d1 are loaded first, as in a game that uses them: the probe hooks them on its next pass.
  ULONG_PTR token; Gdiplus::GdiplusStartupInput in; Gdiplus::GdiplusStartup(&token, &in, NULL);
  ID2D1Factory *d2 = NULL; D2D1CreateFactory(D2D1_FACTORY_TYPE_SINGLE_THREADED, &d2); IDWriteFactory *dw = NULL; DWriteCreateFactory(DWRITE_FACTORY_TYPE_SHARED, __uuidof(IDWriteFactory), (IUnknown **)&dw);
+ D2dStatus = CreateEventW(NULL, TRUE, FALSE, NULL);
  CreateThread(NULL, 0, Listen, NULL, 0, NULL);
  wchar_t name[64]; swprintf_s(name, L"\\\\.\\pipe\\MeguLitFontCtl-%lu", GetCurrentProcessId());
  Ctl = CreateNamedPipeW(name, PIPE_ACCESS_OUTBOUND, PIPE_TYPE_BYTE, 1, 65536, 0, 0, NULL);
@@ -54,7 +70,6 @@ int wmain(int argc, wchar_t **argv) {
  Check(version >= 2 && GetProcAddress(dll, "MeguLitFontVersionTag"), "exports MeguLitFontVersion >= 2 (glyph hide)"); printf("version %lu\n", version);
  if (!version) { printf("FAIL old DLL\n"); return 5; }
  if (!ConnectNamedPipe(Ctl, NULL) && GetLastError() != ERROR_PIPE_CONNECTED) { printf("control pipe not connected\n"); return 4; }
- Sleep(1500); // late hooks (GDI+, DirectWrite, Direct2D) run once a second
  BITMAPINFO bi{}; bi.bmiHeader = {sizeof(BITMAPINFOHEADER), W, -H, 1, 32, BI_RGB};
  Dc = CreateCompatibleDC(NULL); Bmp = CreateDIBSection(Dc, &bi, DIB_RGB_COLORS, (void **)&Bits, NULL, 0); SelectObject(Dc, Bmp);
  bool japanese = false;
@@ -63,6 +78,13 @@ int wmain(int argc, wchar_t **argv) {
   if (!_wcsicmp(got, f) && gi != 0xffff) { Face = f; japanese = true; break; } }
  if (!japanese) { printf("SKIP drawing checks: no Japanese font on this machine\n"); printf(Failed ? "FAIL %d\n" : "PASS\n", Failed); return Failed ? 1 : 0; }
  printf("font %ls\n", Face);
+ // Connecting the control pipe only establishes GDI readiness. The probe
+ // reports the Direct2D result after applying the later graphics hooks.
+ if (WaitForSingleObject(D2dStatus, 30000) != WAIT_OBJECT_0 ||
+     Reports().find("ToMe_FONT status d2d1 hooked text") == std::string::npos) {
+  printf("%sFAIL Direct2D text hook was not ready before drawing\n", Reports().c_str());
+  return 1;
+ }
  HFONT dialogue = CreateFontW(-28, 0, 0, 0, 400, 0, 0, 0, SHIFTJIS_CHARSET, 0, 0, ANTIALIASED_QUALITY, 0, Face);
  HFONT menu = CreateFontW(-16, 0, 0, 0, 400, 0, 0, 0, SHIFTJIS_CHARSET, 0, 0, ANTIALIASED_QUALITY, 0, Face);
  SetBkMode(Dc, TRANSPARENT); SetTextColor(Dc, 0);
@@ -125,9 +147,10 @@ int wmain(int argc, wchar_t **argv) {
  Push("LINE 何でも薄暗いじめじめした所でニャーニャー泣いていた事だけは記憶している。");
  Check(!AnyBits(Glyph(L'何', GGO_GRAY8_BITMAP)), "FONT seed: the very first glyph of a line is blank");
  Sleep(1500);
- printf("%s", Got.c_str());
- Check(Got.find("ToMe_GLYPHHIDE hit path=ggo size=28") != std::string::npos, "first hidden glyph reported");
- Check(Got.find("ToMe_GLYPHHIDE ready version=") != std::string::npos, "control connection answered with the version");
- Check(Got.find("ToMe_FONT status d2d1 hooked text") != std::string::npos && Got.find("layout") != std::string::npos, "Direct2D and DirectWrite layout hooks installed");
+ const std::string reports = Reports();
+ printf("%s", reports.c_str());
+ Check(reports.find("ToMe_GLYPHHIDE hit path=ggo size=28") != std::string::npos, "first hidden glyph reported");
+ Check(reports.find("ToMe_GLYPHHIDE ready version=") != std::string::npos, "control connection answered with the version");
+ Check(reports.find("ToMe_FONT status d2d1 hooked text") != std::string::npos && reports.find("layout") != std::string::npos, "Direct2D and DirectWrite layout hooks installed");
  printf(Failed ? "FAIL %d\n" : "PASS\n", Failed); return Failed ? 1 : 0;
 }

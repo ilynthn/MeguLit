@@ -21,6 +21,65 @@ test('Higurashi: every OutputLine reaches the reader once',()=>{
  assert.ok(out.includes('ひぐらしの声だけが…いやに騒がしい。'));
  for(const l of out)assert.doesNotMatch(l,/<|\n/);
 });
+
+const ownerFirst='「あっははは！',ownerSecond='　おはよう圭一くん。',ownerThird='お寝坊さんだね。だね！」';
+function ownerDialogue(frames,options={}){
+ const root=fs.mkdtempSync(path.join(require('node:os').tmpdir(),'megulit-higurashi-owner-'));
+ try{
+  const file=path.join(root,'source.jsonl');
+  fs.writeFileSync(file,frames.map(([text,mode,generation=1,language=1,higurashiSpeaker=''],i)=>JSON.stringify({
+   t:100000+i*4300,m:{type:'hookSource',sourceName:'MeguLitHigurashi',text,higurashiMode:mode,
+    higurashiGeneration:generation,higurashiLanguage:language,higurashiSpeaker},
+  })).join('\n'));
+  return replay(file,{name:'HigurashiEp02.exe',...options}).events;
+ }finally{fs.rmSync(root,{recursive:true,force:true});}
+}
+
+test('owner replay: wait-for-input extends the dialogue across three clicks, then a clear starts a new row',()=>{
+ const rows=ownerDialogue([
+  ['',3,1,1,'<color=#f0953d>レナ</color>'],[ownerFirst,2],[ownerSecond,2],[ownerThird,0],
+  ['「レナか！」',0,2,1,'圭一'],
+ ]).filter(m=>m.hookSource);
+ assert.deepEqual(rows.map(m=>[m.hookSource,m.hookSpeaker,m.hookSourceContinues]),[
+  [ownerFirst,'レナ',0],[ownerFirst+ownerSecond,'レナ',[...ownerFirst].length],
+  [ownerFirst+ownerSecond+ownerThird,'レナ',[...(ownerFirst+ownerSecond).replace(/\s/g,'')].length],['「レナか！」','圭一',0],
+ ]);
+});
+
+test('owner replay: ADV ignores a generic flow-page hint; a real shared row break keeps only the earlier rows on that NVL page',()=>{
+ const {profileFor}=require('../core/profiles/index.cjs');
+ const exeSha256='a'.repeat(64),profile=profileFor({engine:'unity',exeSha256,vndbLayoutKey:exeSha256,vndbLayout:'nvl'});
+ assert.equal(profile.vndbLayout,'nvl');
+ const events=ownerDialogue([
+  ['……あれ。',0],['　目覚まし代りは小鳥のさえずりだった。',2,2],
+  ['\n',3,2,0],['　１１時半か。',2,2],['「で、何か用か？」',0,3],
+ ],{profile});
+ assert.deepEqual(events.filter(m=>m.hookSource).map(m=>[m.hookSource,m.hookSourceEngine]),[
+  ['……あれ。',''],['　目覚まし代りは小鳥のさえずりだった。',''],['　１１時半か。',''],['「で、何か用か？」',''],
+ ]);
+ assert.deepEqual(events.filter(m=>m.type==='hookPage').map(m=>m.same),[false,false,true,false]);
+});
+
+test('owner opening card still reaches the normal reader while the dialogue box is closed',()=>{
+ const {HookNative}=require('../core/hook-native.cjs');
+ const events=[];let now=100000;
+ const hook=new HookNative({native:__dirname,hook:__dirname},event=>events.push(event),()=>{},()=>now);
+ hook.trace=()=>{};
+ hook.textPath={legacyDialogue:true};
+ hook.dialogState(false);
+ const rows=[{text:'あなたの乾きを癒せない。',x:460,y:210,w:330,h:27},
+  {text:'真実を欲するあなたがそれを認めないから。',x:310,y:245,w:640,h:27}];
+ const text=rows.map(row=>row.text).join('\n');
+ try{
+  hook.ocrLine({source:'ocr',id:'opening',visible:true,text,rows,sw:1280,sh:720});
+  now+=1500;hook.ocrFlush();
+  const line=events.find(m=>m.hookSource);
+  assert.equal(line?.hookSourceOrigin,'ocr');
+  assert.equal(line?.hookSource.replace(/\s/g,''),text.replace(/\s/g,''));
+  hook.ocrGroupGone('opening');
+  assert.ok(events.some(m=>m.hookSourceOrigin==='leave'&&m.hookSource===''));
+ }finally{clearTimeout(hook.ocr?.timer);clearTimeout(hook.ocr?.emptyTimer);}
+});
 test('unity-source helpers',()=>{
  assert.equal(u.rubySize('<size=36>　一月<size=12>ひとつき</size>が経った</size>'),'<size=36>　一月が経った</size>');
  assert.equal(u.rubySize('<size=36>　大蔵遊星<size=12>ユウセ'),'<size=36>　大蔵遊星');

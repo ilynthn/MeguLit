@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 'use strict';
+const {openAppPage} = require('./helpers/edge-page-ready.cjs');
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
@@ -7,21 +8,6 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const { startEdge, startWeb } = require('./library-views-perf.cjs');
-
-async function waitForBoot(edge, navigation, previousDocument = null) {
-  const deadline = Date.now() + 15000;
-  while (Date.now() < deadline) {
-    const state = await edge.evaluate(`(() => {
-      if (performance.timeOrigin === ${previousDocument} || performance.getEntriesByType('navigation')[0]?.type !== ${JSON.stringify(navigation)}) return null;
-      if (document.querySelector('#startup-retry')) return document.querySelector('#app').textContent;
-      if (window.__MEGULIT_READY__ && document.querySelector('#main')?.childElementCount) return 'home';
-      return null;
-    })()`).catch(() => null);
-    if (state) return state;
-    await new Promise(resolve => setTimeout(resolve, 50));
-  }
-  return 'timed out';
-}
 
 test('首页重载后仍能显示，日报图片缓存留在浏览器，界面设置照常保存', { timeout: 120000 }, async t => {
   const temp = fs.mkdtempSync(path.join(process.env.MEGULIT_WORK || os.tmpdir(), 'megulit-home-reload-'));
@@ -49,8 +35,8 @@ test('首页重载后仍能显示，日报图片缓存留在浏览器，界面�
         }
       },
     });
-    await edge.send('Page.navigate', { url: `http://127.0.0.1:${web.address().port}/` });
-    assert.equal(await waitForBoot(edge, 'navigate'), 'home', '首页首次正常显示');
+    await openAppPage(edge, 'home', `http://127.0.0.1:${web.address().port}/`);
+    assert.ok(await edge.evaluate("document.querySelector('#main')?.childElementCount"), '首页首次正常显示');
 
     const cacheLength = await edge.evaluate(`(async () => {
       const { rememberDaily } = await import('/home-depth.js');
@@ -63,8 +49,9 @@ test('首页重载后仍能显示，日报图片缓存留在浏览器，界面�
     for (const migrated of [false, true]) {
       if (migrated) saved['megulit-storage-v2'] = '1';
       const previousDocument = await edge.evaluate('performance.timeOrigin');
-      await edge.send('Page.reload');
-      assert.equal(await waitForBoot(edge, 'reload', previousDocument), 'home', `重载后应显示首页，${oversized ? 'preserve_ui 收到 REQUEST_TOO_LARGE' : '未超出请求上限'}`);
+      await openAppPage(edge, 'home');
+      assert.notEqual(await edge.evaluate('performance.timeOrigin'), previousDocument);
+      assert.ok(await edge.evaluate("document.querySelector('#main')?.childElementCount"), `重载后应显示首页，${oversized ? 'preserve_ui 收到 REQUEST_TOO_LARGE' : '未超出请求上限'}`);
       assert.equal(saved['megulit-ui-language'], 'zh');
       if (migrated) assert.equal(saved['tome-ui-language'], 'zh'); // @legacy-tomoyo
       assert.equal(await edge.evaluate("localStorage.getItem('megulit-home-daily-v1').length"), cacheLength);

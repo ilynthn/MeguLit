@@ -62,6 +62,9 @@ pub struct Line {
 #[derive(Debug, Clone, Default, Serialize, PartialEq)]
 pub struct ChoiceOption {
     pub text: String,
+    /// The VM decides availability. Only offer this option after observing it.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub conditional: bool,
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]
     pub langs: BTreeMap<String, String>,
     /// Where the option leads (label, storage or tag), when the script says.
@@ -75,6 +78,9 @@ pub struct Choice {
     pub id: String,
     pub after: i64,
     pub options: Vec<ChoiceOption>,
+    /// Some labels or visibility are resolved at runtime. Display the observed subset.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub partial: bool,
 }
 
 #[derive(Debug, Clone, Default, Serialize)]

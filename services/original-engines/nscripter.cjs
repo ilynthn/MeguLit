@@ -70,4 +70,15 @@ const nscripter={
  parse,test:()=>false,
  _internal:{blocks,clean,scriptText,ons2:Object.assign(ons2,{T:ONS2T})},
 };
+const rustReader = require('./rust-reader.cjs');
+nscripter.semanticSources = (dir,root) => [rustReader.executable(root),...scriptFiles(dir)];
+nscripter.semanticScenes = (dir,root,speakerNote) => {
+ const files = scriptFiles(dir);
+ if (!files.length || files.some(f=>/\.file$|(?:^|[\\/])pscript\.dat$/i.test(f))) return [];
+ return rustReader.extract(root,(work,output)=>{
+  const input = path.join(work,'program.json');
+  fs.writeFileSync(input,JSON.stringify({files:files.map(f=>({name:path.basename(f),source:readScriptFile(f)})),speakerNote}));
+  return ['parse','nscripter',input,output];
+ });
+};
 module.exports=nscripter;

@@ -48,7 +48,12 @@ function ast(raw) {
         out.branches=node.entries.map(e=>block(e[1]));
         break;
       case 'Menu':
-        out.items=node.items.map(([caption,,body])=>({caption:String(caption),body:body==null ? null : block(body)}));
+        out.items=node.items.map(([caption,condition,body])=>({
+          caption:String(caption),
+          condition: typeof condition==='boolean' ? (condition?'True':'False') : typeof condition==='string' ? condition :
+            typeof condition?.source==='string' ? condition.source : condition==null ? '' : '?',
+          body:body==null ? null : block(body)
+        }));
         break;
       case 'Jump':
         if (node.expression) delete out.target;

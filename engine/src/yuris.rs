@@ -117,6 +117,7 @@ fn gosub(args: &[Arg<'_>], message: &mut Message, script: &mut Script, at: usize
                 id: format!("{}#{at}/choices", script.name),
                 after: script.lines.len() as i64 - 1,
                 options,
+                ..Default::default()
             });
         }
     }

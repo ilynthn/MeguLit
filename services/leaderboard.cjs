@@ -120,8 +120,10 @@ function savedWords(db,until,content=null){
 }
 const distinctIn=(words,from,until)=>new Set(words.filter(w=>w.t>=from&&w.t<until).map(w=>w.lemma)).size;
 function collectStats(db,now=new Date(),root='',content=null){
- const w=windows(now),out={keys:periodKeys(now),stats:{},games:[]};
+ const w=windows(now),out={keys:periodKeys(now),stats:{},bookReading:{},games:[]};
  const sessions=db.prepare('SELECT game_id,started_at,active_seconds,characters FROM reading_sessions WHERE started_at<?').all(w.all.until);
+ // Daily book measurements contribute only numeric totals. Per-game sharing keeps its existing title scope.
+ const dayTotals=db.prepare('SELECT day,SUM(seconds) seconds,SUM(characters) characters FROM novel_reading_days WHERE day<=? GROUP BY day HAVING SUM(seconds)>0 OR SUM(characters)>0').all(dayKey(now));
  const words=savedWords(db,w.all.until,content);
  const readDay=s=>dayKey(new Date(s.started_at*1000)),reading=s=>s.characters>0||s.active_seconds>0;
  const reviews=reviewTimes(db,w.all.until),kana=kanaTimes(root,w.all.until),study=studyTimes(db,root,w.all.until);
@@ -129,11 +131,18 @@ function collectStats(db,now=new Date(),root='',content=null){
  out.totals={words:int(db.prepare('SELECT COUNT(*) n FROM vocabulary').get().n)};
  for(const period of PERIODS){
   const {from,until}=w[period],inside=sessions.filter(s=>s.started_at>=from&&s.started_at<until);
-  out.stats[period]={characters:int(inside.reduce((n,s)=>n+(s.characters||0),0)),seconds:int(inside.reduce((n,s)=>n+(s.active_seconds||0),0)),words:distinctIn(words,from,until),streak:longestRun(new Set(inside.filter(reading).map(readDay))),reviews:reviews.filter(t=>t>=from&&t<until).length,kana:kana.filter(t=>t>=from&&t<until).length};
+  const firstDay=period==='all'?'':dayKey(new Date(from*1000));
+  const days=new Set(inside.filter(reading).map(readDay));
+  const books=out.bookReading[period]={seconds:0,characters:0};
+  for(const row of dayTotals){
+   if(row.day<firstDay)continue;
+   books.seconds+=row.seconds;books.characters+=row.characters;days.add(row.day);
+  }
+  out.stats[period]={characters:int(inside.reduce((n,s)=>n+(s.characters||0),books.characters)),seconds:int(inside.reduce((n,s)=>n+(s.active_seconds||0),books.seconds)),words:distinctIn(words,from,until),streak:longestRun(days),reviews:reviews.filter(t=>t>=from&&t<until).length,kana:kana.filter(t=>t>=from&&t<until).length};
   const count=list=>list.filter(t=>t>=from&&t<until).length,p=out.stats[period];
   Object.assign(p,{grammar:count(study.grammar),anki:count(study.anki),practice:count(study.practice),studySeconds:studySeconds(study,from,until)});p.study=STUDY_PARTS.reduce((n,k)=>n+p[k],0);
  }
- out.currentStreak=currentRun(sessions.filter(reading).map(readDay),now);
+ out.currentStreak=currentRun([...sessions.filter(reading).map(readDay),...dayTotals.map(r=>r.day)],now);
  const titles=new Map(db.prepare('SELECT id,title FROM games WHERE removed_at IS NULL AND hidden_at IS NULL').all().map(g=>[g.id,String(g.title||'').trim()]));
  const perGame=new Map();for(const s of sessions){const title=titles.get(s.game_id);if(!title)continue;const g=perGame.get(title)||{title,characters:0,seconds:0,last:0};g.characters+=s.characters||0;g.seconds+=s.active_seconds||0;g.last=Math.max(g.last,int(s.started_at));perGame.set(title,g);}
  out.games=[...perGame.values()].filter(g=>g.characters>0).sort((a,b)=>b.characters-a.characters).slice(0,MAX_GAMES).map(g=>({title:g.title.slice(0,120),characters:int(g.characters),seconds:int(g.seconds),last:int(g.last)}));
@@ -146,7 +155,8 @@ function collectStats(db,now=new Date(),root='',content=null){
    local numbers and the upload cannot drift apart. Read-only; no migration needed because both tables already hold it all. */
 function journeyTotals(db,now=new Date()){
  const until=windows(now).all.until,r=db.prepare('SELECT COALESCE(SUM(active_seconds),0) s,COALESCE(SUM(characters),0) c FROM reading_sessions WHERE started_at<?').get(until);
- return {seconds:int(r.s),characters:int(r.c),lookups:int(db.prepare('SELECT COUNT(*) n FROM lookup_events WHERE occurred_at<?').get(until).n)};
+ const books=db.prepare('SELECT COALESCE(SUM(seconds),0) s,COALESCE(SUM(characters),0) c FROM novel_reading_days WHERE day<=?').get(dayKey(now));
+ return {seconds:int(r.s+books.s),characters:int(r.c+books.c),lookups:int(db.prepare('SELECT COUNT(*) n FROM lookup_events WHERE occurred_at<?').get(until).n)};
 }
 
 /* ---- E379 this week's lookups for the hot-word awards (term + count only; no sentence, game or time) -------------- */

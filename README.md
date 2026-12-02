@@ -260,8 +260,8 @@ Anki 需要自己安装 Anki 和 AnkiConnect，MeguLit 可以一键装好 AnkiCo
 > [!IMPORTANT]
 > **游戏剧情必须是日文原文**。MeguLit 读的是游戏正在显示的台词，剧情被汉化后读到的就不是日文。只汉化了菜单、剧情仍是日文的游戏不受影响；汉化版可以先试试「工具 → 日文原版恢复」
 
-1. 去 [Releases](https://github.com/ilynthn/MeguLit/releases/latest) 下载 `MeguLit-v1.4.26-win-x64.zip`，完整解压后双击 `Install MeguLit.cmd`。确认安装后，安装程序会按需安装包内的微软 Visual C++ x64 运行库
-2. 第一次启动会弹出安装窗口，马上开始下载运行组件（约 565 MB，含注音词典和 AivisSpeech 语音引擎，需要约 1.8 GB 空间）。下载的同时选好安装位置和快捷方式，点「安装」，下完自动装好；中途关掉，下次打开会接着下
+1. 去 [Releases](https://github.com/ilynthn/MeguLit/releases/latest) 下载 Windows 安装程序并双击。已经装过的话，直接在 MeguLit 内更新
+2. 选择安装位置和快捷方式，点「安装」下载运行组件（约 565 MB，含注音词典和 AivisSpeech 语音引擎，需要约 1.8 GB 空间）。安装程序会按需安装微软 Visual C++ x64 运行库
 3. 选好放游戏的文件夹，等游戏库扫描完
 4. 点一部作品 →「启动游戏」，**用窗口模式玩**
 5. 零基础的话，先去 学习 → 五十音
@@ -310,6 +310,22 @@ QQ 群：**1131267542** &nbsp;·&nbsp; 手机 QQ 扫码，或者[点这里用网
 <br>
 
 不会。自动更新只替换程序文件，`data`、`logs`、`cache`、`runtime`、`models` 都不碰。旧的 `MeguLit.exe` 还会留一份 `MeguLit.rollback-update.exe`
+
+</details>
+
+<details>
+<summary><b>更新失败，或者重启后还是旧版本</b></summary>
+
+<br>
+
+最常见的原因是**杀毒软件误判**。火绒、360、腾讯电脑管家、Windows 安全中心有时会把 MeguLit 的安装脚本或程序当成可疑文件拦下或隔离，更新就装不上。MeguLit 是开源软件，源码都在这个仓库里，可以放心放行
+
+1. 在系统托盘（任务栏右下角）右键 MeguLit 图标 → 退出，确认它彻底关掉了
+2. 打开你的杀毒软件，在「隔离区 / 恢复区 / 保护历史记录」里找有没有被拦的 MeguLit 文件。有的话选「恢复」，再把 MeguLit 的安装文件夹（`MeguLit.exe` 所在的那个文件夹）加进「信任区 / 白名单 / 排除项」
+3. 重新打开 MeguLit，点一次检查更新，等它自己重启
+4. 还是旧版本的话，去 [Releases](https://github.com/ilynthn/MeguLit/releases/latest) 下载完整包并**完整解压**。先退出 MeguLit，把解压出来的 `MeguLit` 文件夹里的全部文件复制到你的安装文件夹，提示重名时选「替换目标中的文件」。游戏库、学习记录、设置和已下载的运行组件都会保留，不用重新下载
+
+解压时提示「文件包含病毒或潜在的垃圾软件」，就是被杀毒软件拦了，按第 2 步放行后重新解压。还不行就到 [交流群](#zh-qq) @lazydoll 说「反馈」，附上杀毒软件里显示的威胁名称和 `logs\update.log`（群里 bot 会先去掉路径和用户名）。要发到公开的 [Issues](https://github.com/ilynthn/MeguLit/issues)，请先把日志里的文件路径和 Windows 用户名删掉或换成 `***`
 
 </details>
 
@@ -452,8 +468,8 @@ Supported engines and what works for each: [engine coverage](docs/engine-coverag
 
 ### Install
 
-1. Download `MeguLit-v1.4.26-win-x64.zip` from [Releases](https://github.com/ilynthn/MeguLit/releases/latest), extract the entire archive, and run `Install MeguLit.cmd`. After you confirm, Setup installs the bundled Microsoft Visual C++ x64 Runtime if needed
-2. The setup window starts downloading the runtime components at once (about 565 MB, with the furigana dictionaries and the AivisSpeech voice engine). Pick the install folder meanwhile and press *Install*
+1. Download and open the Windows installer from [Releases](https://github.com/ilynthn/MeguLit/releases/latest). If MeguLit is already installed, open the app to update it
+2. Choose an install folder and shortcuts, then click *Install* to download the runtime components (about 565 MB, including the furigana dictionaries and AivisSpeech voice engine). Setup installs the Microsoft Visual C++ x64 Runtime if needed
 3. Choose your game folder, pick a game and press *Launch*. Play in **windowed mode**. Press <kbd>Alt</kbd> + <kbd>T</kbd> for the menu
 
 The game's story text must be the original Japanese. Needs Windows 10 / 11 x64 and the WebView2 Runtime. MeguLit updates itself; only program files are replaced.
@@ -463,6 +479,7 @@ The game's story text must be the original Japanese. Needs Windows 10 / 11 x64 a
 - **Translations cut off, or text on the desktop in fullscreen?** Play in **windowed mode**. In exclusive fullscreen the overlay cannot stay on top of the game.
 - **Garbled text?** The story must be in Japanese. Otherwise re-pick the text stream from <kbd>Alt</kbd> + <kbd>T</kbd>.
 - **Does an update delete my data?** No. Only program files are replaced.
+- **Update failed, or still the old version after restarting?** Usually an antivirus (Windows Security, or third-party ones) blocked or quarantined a MeguLit file. Quit MeguLit from the tray, restore the file from the antivirus quarantine / protection history, and add the MeguLit folder (the one containing `MeguLit.exe`) to its exclusions. Then open MeguLit and check for updates again. If it still fails, download the full package from [Releases](https://github.com/ilynthn/MeguLit/releases/latest), extract all of it, quit MeguLit, and copy everything inside the extracted `MeguLit` folder into your install folder, replacing the existing files. Your library, history, settings and downloaded runtime components are kept. If it keeps failing, open an [issue](https://github.com/ilynthn/MeguLit/issues) with the threat name shown by the antivirus and `logs\update.log`; remove the file paths and your Windows user name from the log first (replace them with `***`).
 
 GPL-3.0-or-later · [LICENSE](LICENSE) · [THIRD-PARTY.md](THIRD-PARTY.md)
 
@@ -525,8 +542,8 @@ GPL-3.0-or-later · [LICENSE](LICENSE) · [THIRD-PARTY.md](THIRD-PARTY.md)
 
 ### インストール
 
-1. [Releases](https://github.com/ilynthn/MeguLit/releases/latest) から `MeguLit-v1.4.26-win-x64.zip` をダウンロードしてすべて展開し、`Install MeguLit.cmd` を実行。インストールの確認後、必要に応じて同梱の Microsoft Visual C++ x64 ランタイムがインストールされます
-2. 初回セットアップを開くとすぐコンポーネント（約 565 MB）のダウンロードが始まるので、その間にインストール先を選んで「インストール」を押す
+1. [Releases](https://github.com/ilynthn/MeguLit/releases/latest) から Windows インストーラーをダウンロードして開きます。インストール済みの場合は MeguLit のアプリ内で更新してください
+2. インストール先とショートカットを選んで「インストール」を押すと、コンポーネント（約 565 MB）のダウンロードが始まります。必要に応じて Microsoft Visual C++ x64 ランタイムもインストールします
 3. ゲームフォルダを選び、作品を選んで「ゲーム起動」。**ウィンドウモード**で遊んでください。<kbd>Alt</kbd> + <kbd>T</kbd> でメニュー
 
 シナリオ本文は日本語原文である必要があります。Windows 10 / 11 x64 と WebView2 Runtime が必要です。アップデートは自動で、プログラムだけを置き換えます
@@ -536,6 +553,7 @@ GPL-3.0-or-later · [LICENSE](LICENSE) · [THIRD-PARTY.md](THIRD-PARTY.md)
 - **フルスクリーンで翻訳が欠ける・文字がデスクトップに出る**：**ウィンドウモード**で遊んでください。排他フルスクリーンではオーバーレイを前面に保てません
 - **文字化けする**：本文が日本語か確認し、<kbd>Alt</kbd> + <kbd>T</kbd> からテキストストリームを選び直してください
 - **アップデートでデータは消える？**：消えません。プログラムだけを置き換えます
+- **アップデートに失敗する／再起動しても古いバージョンのまま**：多くはウイルス対策ソフト（Windows セキュリティやほかの製品）の誤検知で、MeguLit のファイルがブロックまたは隔離されています。タスクトレイから MeguLit を終了し、隔離・保護の履歴からファイルを復元して、MeguLit のフォルダー（`MeguLit.exe` があるフォルダー）を除外に追加してください。そのあと MeguLit を開いて、もう一度アップデートを確認します。それでも駄目なら [Releases](https://github.com/ilynthn/MeguLit/releases/latest) から完全版をダウンロードしてすべて展開し、MeguLit を終了してから、展開した `MeguLit` フォルダーの中身をすべてインストール先フォルダーにコピーし、上書きしてください。ライブラリ、学習記録、設定、ダウンロード済みのランタイムは残ります。解決しない場合は、ウイルス対策ソフトに表示された脅威名と `logs\update.log` を添えて [Issue](https://github.com/ilynthn/MeguLit/issues) でお知らせください。ログ内のファイルパスと Windows ユーザー名は、先に削除するか `***` に置き換えてください
 
 GPL-3.0-or-later · [LICENSE](LICENSE) · [THIRD-PARTY.md](THIRD-PARTY.md)
 

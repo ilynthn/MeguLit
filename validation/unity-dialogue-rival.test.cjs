@@ -34,7 +34,11 @@ test('E610 the twin is hidden only after the selected stream wrote the same line
  assert.match(s,/Emit\(new\{type="hookStreamLeft",id=was,code=wasCode,to=tp\.Key\(\)\}\)/);
  assert.match(s,/Select\(tp\.Key\(\)\);\/\*[^*]*\*\/lock\(Gate\)\{if\(DialogueLike\(text\)\)\{LastSelectedLine=text;LastSelectedLineAt=DateTime\.UtcNow;\}\}/,'the line that won the switch counts for its twins');
  const n=fs.readFileSync(path.join(__dirname,'..','core','hook-native.cjs'),'utf8');
- assert.match(n,/gdilessSelected\(sel\)\{[^\n]*return \/:JIT:UNITY\$\|IL2CPP\/i\.test/);assert.match(n,/this\.ownTextFn\?\.\(\)===true&&!this\.gdilessSelected\(\)/,'calibration can pause a Unity stream under placement');assert.match(n,/own&&!this\.textPathActive&&!gdiless/);
+ const {HookNative}=require('../core/hook-native.cjs'),withoutGdi=HookNative.prototype.gdilessSelected;
+ assert.equal(withoutGdi.call({}, {code:'EHMF2@UnityEngine.UI:UnityEngine.UI:Text:set_text:1:JIT:UNITY'}),true);
+ assert.equal(withoutGdi.call({}, {name:'MeguLitHigurashi'}),true);
+ assert.equal(withoutGdi.call({}, {name:'TextOutW'}),false);
+ assert.match(n,/this\.ownTextFn\?\.\(\)===true&&!this\.gdilessSelected\(\)/,'calibration can pause a Unity stream under placement');assert.match(n,/own&&!this\.textPathActive&&!gdiless/);
  assert.match(n,/if\(m\.type==='hookStreamLeft'\)/);
  assert.match(fs.readFileSync(path.join(__dirname,'..','core','hook-control.cjs'),'utf8'),/x\.embeddable&&!left\.has\(x\.code\)/);
 });

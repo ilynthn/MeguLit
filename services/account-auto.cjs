@@ -19,6 +19,7 @@ function fingerprint(db){
   one('SELECT COUNT(*) a,IFNULL(MAX(id),0) b FROM examples'),
   one('SELECT COUNT(*) a,IFNULL(MAX(id),0) b FROM saved_sentences'),
   one('SELECT COUNT(*) a,IFNULL(MAX(id),0) b,IFNULL(SUM(active_seconds),0) c FROM reading_sessions'),
+  one("SELECT COUNT(*) a,COALESCE(SUM(seconds),0) b,COALESCE(SUM(sentences),0) c,COALESCE(SUM(characters),0) d,COALESCE(SUM(sessions),0) e FROM novel_reading_days WHERE device=''"),
   one('SELECT COUNT(*) a,IFNULL(MAX(id),0) b FROM lookup_events'),
   one('SELECT COUNT(*) a,IFNULL(MAX(id),0) b FROM review_events'),
   one('SELECT COUNT(*) a,IFNULL(MAX(last_launched_at),0) b FROM games WHERE removed_at IS NULL')

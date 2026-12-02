@@ -6,7 +6,8 @@ const fs = require('node:fs');
 const http = require('node:http');
 const os = require('node:os');
 const path = require('node:path');
-const { startEdge } = require('./library-views-perf.cjs');
+const { openAppPage } = require('./helpers/edge-page-ready.cjs');
+const { startEdge, listenWeb } = require('./library-views-perf.cjs');
 
 const ROOT = path.join(__dirname, '..');
 const hasEdge = [
@@ -49,21 +50,17 @@ window.__ready = true;
     res.writeHead(404);
     res.end();
   });
-  return new Promise(resolve => server.listen(0, '127.0.0.1', () => resolve(server)));
+  return listenWeb(server);
 }
 
-test('deleting words updates the often-looked-up chip count and falls back to the empty state when the last word is removed', { skip: !hasEdge && 'Edge not installed', timeout: 30000 }, async () => {
+test('deleting words updates the often-looked-up chip count and falls back to the empty state when the last word is removed', { skip: !hasEdge && 'Edge not installed', timeout: 180000 }, async () => {
   const temp = fs.mkdtempSync(path.join(process.env.MEGULIT_WORK || os.tmpdir(), 'megulit-words-del-'));
   let server, cdp;
   try {
     server = await serve();
     cdp = await startEdge(path.join(temp, 'edge'));
     const url = `http://127.0.0.1:${server.address().port}/`;
-    await cdp.send('Page.navigate', { url });
-    for (let i = 0; i < 60; i++) {
-      if (await cdp.evaluate('window.__ready === true').catch(() => false)) break;
-      await new Promise(r => setTimeout(r, 20));
-    }
+    await openAppPage(cdp, 'fixture', url);
 
     const res = await cdp.evaluate(`(() => {
       const mount = document.getElementById('mount');

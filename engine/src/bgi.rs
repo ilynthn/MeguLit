@@ -16,7 +16,9 @@ fn literal(code: &[u8], address: usize) -> Option<String> {
 fn displayed(raw: &str) -> Line {
     let mut line = Line::default();
     let mut rest = raw.trim();
-    while let Some((before, tag)) = rest.split_once("<R ") {
+    while let Some((at,_)) = rest.match_indices("<R").find(|(at,_)| rest[at+2..].starts_with(char::is_whitespace)) {
+        let (before,tag) = rest.split_at(at);
+        let tag = tag[2..].trim_start();
         let Some((reading, tail)) = tag.split_once('>') else { break };
         let Some((base, after)) = tail.split_once("</R>") else { break };
         line.text.push_str(before);
@@ -74,7 +76,7 @@ pub fn scene(name: &str, data: &[u8]) -> Option<Script> {
                         _ => return None,
                     };
                     if !line.text.is_empty() {
-                        japanese |= line.text.chars().any(|c| ('ぁ'..='ゖ').contains(&c));
+                        japanese |= line.text.chars().any(|c| matches!(c,'ぁ'..='ヿ'|'一'..='鿿'|'㐀'..='䶿'));
                         line.index=script.lines.len() as u32;
                         line.id=format!("{name}@{:x}",at+8);
                         line.kind=Some(if line.speaker.is_some(){Kind::Dialogue}else{Kind::Narration});
@@ -100,7 +102,7 @@ pub fn scene(name: &str, data: &[u8]) -> Option<Script> {
                 if at>=16 && word(code,at-16)==Some(2) && word(code,at-12)==menu_base
                     && word(code,at-8)==Some(0) && word(code,at-4)==Some(options.len()) && !options.is_empty() {
                     script.choices.push(Choice{id:format!("{name}@{at:x}/choices"),after:script.lines.len() as i64-1,
-                        options:std::mem::take(&mut options)});
+                        options:std::mem::take(&mut options),..Default::default()});
                 }
                 options.clear();menu_base=None;
             }
@@ -110,4 +112,24 @@ pub fn scene(name: &str, data: &[u8]) -> Option<Script> {
         at+=4;
     }
     japanese.then_some(script)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn kanji_dialogue_and_tab_ruby_remain_readable() {
+        let magic=b"BurikoCompiledScriptVer1.00";
+        let mut input=vec![0;32];
+        input[..magic.len()].copy_from_slice(magic);
+        input[28..32].copy_from_slice(&4u32.to_le_bytes());
+        for word in [0u32,0,3,20,0x140] {input.extend(word.to_le_bytes());}
+        input.extend(SHIFT_JIS.encode("東京駅").0.as_ref());
+        input.push(0);
+        assert_eq!(scene("fixture",&input).unwrap().lines[0].text,"東京駅");
+        let line=displayed("<R\tとうきょう>東京</R>駅");
+        assert_eq!(line.text,"東京駅");
+        assert_eq!(line.ruby,[["東京","とうきょう"]]);
+    }
 }

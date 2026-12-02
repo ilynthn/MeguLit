@@ -75,6 +75,21 @@ function* candidateSteps(db,{root=null,scriptPairs=null,limitScript=4000}={}){
   let n=0;for(const r of rows){if(++n%200===0)yield;const captured=plainWithRuby(r.text,true),text=insights.plainLine(captured.text);if(!fitLength(text)||!insights.readableLine(text)||seen.has(text))continue;seen.add(text);let o={};try{o=JSON.parse(r.original||'{}');}catch{}
     const human=insights.isHuman(o.translationSource),picked=insights.pickTranslation({human:human?{text:o.translation,source:o.translationSource}:null,machine:human?'':o.translation});
     out.push({text,origin:'history',gameId:r.game_id,title:titles.get(r.game_id)?.title||'',ruby:captured.ruby,readAt:r.read_at,readBy:false,...picked});}
+  const books=db.prepare(`${require('./learning-books.cjs').passages} ORDER BY read_at DESC,id LIMIT 3000`).all();
+  const segmenter=new Intl.Segmenter('ja',{granularity:'sentence'});
+  for(const row of books){
+    if(++n%200===0)yield;
+    const text=insights.plainLine(row.text);
+    // The reader already bounds each recorded passage. Keep long novel sentences intact for matching.
+    for(const {segment} of segmenter.segment(text)){
+      const piece=segment.trim();
+      if(!insights.readableLine(piece)||seen.has(piece))continue;
+      seen.add(piece);
+      out.push({text:piece,origin:'history',gameId:row.book_id,bookId:row.book_id,title:row.title,ruby:[],readAt:row.read_at,readBy:false,
+        ...insights.pickTranslation({machine:piece===text?row.translation:''})});
+    }
+  }
+  if(books.length)out.sort((a,b)=>b.readAt-a.readAt);
   if(root&&scriptPairs){
     const byGame=new Map();for(const r of rows)if(r.game_id){if(!byGame.has(r.game_id))byGame.set(r.game_id,[]);byGame.get(r.game_id).push({text:insights.plainLine(r.text),at:r.read_at});}
     for(const [gameId,read] of byGame){yield;const game=titles.get(gameId);if(!game?.executable)continue;let pairs=null;try{pairs=scriptPairs(root,game.executable);}catch{}if(!pairs?.ja?.length)continue;
@@ -94,7 +109,8 @@ const candidateCache=new Map(),reportCache=new Map();
 function candidateStamp(db,root){
   const r=db.prepare("SELECT COALESCE(MAX(id),0) m,COUNT(*) n,(SELECT value FROM meta WHERE key='grammar-reading-revision') rev FROM reading_events").get();let s=0;
   try{s=require('fs').statSync(require('path').join(String(root||''),'data','config','original-text.json')).mtimeMs;}catch{}
-  return r.m+':'+r.n+':'+(r.rev||0)+':'+s;
+  const b=db.prepare("SELECT COALESCE(MAX(id),0) m,COUNT(*) n,(SELECT value FROM meta WHERE key='grammar-book-reading-revision') rev FROM novel_reading_dialogue").get();
+  return [r.m,r.n,r.rev||0,b.m,b.n,b.rev||0,s].join(':');
 }
 async function candidatesCached(db,{root=null,scriptPairs=null}={}){
   const key=String(root)+'|'+(scriptPairs?1:0),stamp=candidateStamp(db,root),hit=candidateCache.get(key);

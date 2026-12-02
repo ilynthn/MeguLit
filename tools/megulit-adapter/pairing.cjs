@@ -19,6 +19,8 @@ function chineseHints(gameDir,exe){const out=[];let entries=[];try{entries=fs.re
   if(e.isFile()&&/\.exe$/i.test(e.name)&&e.name.toLowerCase()!==main&&LAUNCHER.test(e.name)&&!/unins|setup|config|launcher\.exe$/i.test(e.name))out.push('汉化启动程序 '+e.name);
   else if(e.isDirectory()&&FOLDER.test(e.name))out.push('汉化文件夹 '+e.name+'\\');}
  if(fs.existsSync(path.join(gameDir,'mai','word.mai')))out.push('外挂汉化码表 mai\\word.mai');
+ const higurashi=require('../../services/original-engines/higurashi.cjs').chineseScriptHint(gameDir);
+ if(higurashi)out.push(higurashi);
  return out;}
 async function check({exe,repo=path.join(__dirname,'..','..')}){
  const data=fs.mkdtempSync(path.join(os.tmpdir(),'megulit-adapter-pairing-'));

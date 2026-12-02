@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 'use strict';
 const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path');
+const {qliePack,sjis}=require('../../validation/helpers/engine-fixtures-c.cjs');
 require('./semantic-replay.cjs')('qlie',async({game,hook,refresh})=>{
   const fixture=require('./qlie-signal-heart.json');
   for(const scene of fixture){
@@ -34,4 +35,15 @@ require('./semantic-replay.cjs')('qlie',async({game,hook,refresh})=>{
     assert.equal(hook.scriptSync,null);hook.emitSource('差し替えた場面','live','QLIE',2);
     assert.equal(hook.state.hookSource,'差し替えた場面');
   }
+  fs.unlinkSync(path.join(game,'data9.pack'));
+  const data=path.join(game,'GameData'),loose=path.join(data,'scenario');
+  fs.mkdirSync(loose,{recursive:true});
+  const body='これからどうしますか。',shared='相談する';
+  const menu=second=>sjis(body+'\r\n^select,'+shared+','+second+'\r\n');
+  fs.writeFileSync(path.join(data,'data0.pack'),qliePack({'s01.s':menu('すぐ帰る')},{version:'3.1'}));
+  fs.writeFileSync(path.join(loose,'s01.s'),menu('待ってみる'));
+  await refresh();
+  hook.emitSource(body,'live','QLIE',3);
+  assert.deepEqual(hook.scriptSync.choiceGroup([shared]).options.map(o=>o.text),[shared,'待ってみる']);
+  assert.equal(hook.scriptSync.choiceGroup(['すぐ帰る']),null);
 }).catch(e=>{console.error(e);process.exitCode=1;});
