@@ -76,26 +76,28 @@ class ScriptLineSync {
       start += rows.length;
     }
   }
-  find(text) {
+  find(text, preferBody = false) {
     const observed = key(text), exact = this.byText.get(observed);
-    if (exact) return exact.find(c => c.position >= this.position) || exact[0];
+    const next = candidates => candidates?.find(c => c.position >= this.position) || candidates?.[0];
+    const literal = next(preferBody ? exact?.filter(c => isBody(c.row)) : exact);
+    if (literal) return literal;
     let first = null;
     for (const candidate of this.conditionals) {
       const row = candidate.match(observed);
-      if (!row) continue;
+      if (!row || (preferBody && !isBody(row))) continue;
       const hit = {row,position:candidate.position};
       if (hit.position >= this.position) return hit;
       first ||= hit;
     }
-    return first || this.comments.get(observed) || null;
+    return first || next(exact) || this.comments.get(observed) || null;
   }
   /* a text the script holds only as a speaker name (no line of any other kind has it) */
   nameOnly(text) {
     const rows = this.byText.get(key(text));
     return !!rows && rows.every(c => c.row.kind === 'speaker-name');
   }
-  observe(text) {
-    const hit = this.find(text);
+  observe(text, preferBody = false) {
+    const hit = this.find(text, preferBody);
     if (isBody(hit?.row)) this.position = hit.position;
     return hit?.row;
   }

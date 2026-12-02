@@ -1482,14 +1482,15 @@ class HookNative{
  }
  semanticTranslation(text,choice=false,selectedBody=false){
   if(!this.scriptSync)return !this.semanticPending;
-  const row=this.scriptSync.find(text)?.row;
+  const row=this.scriptSync.find(text,selectedBody)?.row;
   return require('./script-line-sync.cjs').accepts(row,choice,selectedBody);
  }
  emitSource(text,origin,engine='',nativeLine=0,authority,preview=false){if(require('./source-gates.cjs').blocks(this,authority,origin,require))return;
   if(this.semanticPending){this.semanticHeld=[text,origin,engine,nativeLine,authority,preview];return;}
-  const row=this.scriptSync?.observe(text);
+  const selected=selectedHook(authority);
+  const row=this.scriptSync?.observe(text,selected);
   if(this.scriptSync){
-   if(!require('./script-line-sync.cjs').accepts(row,false,selectedHook(authority))){this.notify({hookObservationKind:row?.kind||'unknown'});return;}
+   if(!require('./script-line-sync.cjs').accepts(row,false,selected)){this.notify({hookObservationKind:row?.kind||'unknown'});return;}
    if(row)text=row.text;
   }
   {const f=HookNative.flat(text);if(f){(this.recentSources||(this.recentSources=[])).push(f);if(this.recentSources.length>24)this.recentSources.shift();}}this.positionsCheck?.();

@@ -12,6 +12,7 @@ pub mod catsystem2;
 mod frame;
 pub mod kirikiri;
 pub mod model;
+pub mod nscripter;
 pub mod sync;
 pub mod text;
 pub mod yuris;
