@@ -29,15 +29,15 @@ export const readerLabels = {
 export const themes = ['white', 'quiet', 'cream', 'bold', 'green', 'night'];
 export const pageTurns = ['slide', 'curl', 'fade', 'scroll'];
 
-export function readerMenu(labels, w, esc) {
+export function readerMenu(labels, w, esc, content) {
   const row = (action, name, icon = action) =>
     `<button type="button" class="nr-menu-row" data-reader-action="${action}"><span${action === 'toc' ? ' data-reader-progress' : ''}>${esc(name)}</span>${readerIcon(icon)}</button>`;
   const tool = (action, name) =>
     `<button type="button" class="nr-menu-tool" data-reader-action="${action}" title="${esc(name)}" aria-label="${esc(name)}">${readerIcon(action)}</button>`;
   return `<div class="nr-menu">
     <nav class="nr-menu-list" data-reader-menu hidden aria-label="${esc(labels.menu)}">
-      ${row('toc', w.toc)}${row('search', labels.search)}${row('type', labels.themes)}${row('notes', labels.notes)}
-      <div class="nr-menu-trio">${tool('full', labels.full)}${tool('language', labels.dualLang)}${tool('marks', w.marks)}</div>
+      ${content ?? `${row('toc', w.toc)}${row('search', labels.search)}${row('type', labels.themes)}${row('notes', labels.notes)}
+      <div class="nr-menu-trio">${tool('full', labels.full)}${tool('language', labels.dualLang)}${tool('marks', w.marks)}</div>`}
     </nav>
     <button type="button" class="nr-menu-trigger" data-reader-action="menu" aria-expanded="false" aria-label="${esc(labels.menu)}" title="${esc(labels.menu)}">${readerIcon('menu')}</button>
   </div>`;

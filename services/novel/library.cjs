@@ -700,7 +700,7 @@ function excerpts(db, id) {
     return {
       id: row.id,
       chapterIdx: row.chapter_idx,
-      chapterTitle: titles.get(row.chapter_idx) || '',
+      chapterTitle: titles.get(row.chapter_idx) || row.chapter_title || '',
       text: row.text,
       translation: row.translation,
       word: meta.word || '',
@@ -713,13 +713,15 @@ function excerpts(db, id) {
 }
 
 function addExcerpt(db, id, request = {}) {
-  const novel = db.prepare('SELECT id FROM novels WHERE id=?').get(String(id || ''));
+  const novel = db.prepare('SELECT id,local_path FROM novels WHERE id=?').get(String(id || ''));
   if (!novel) throw Error('NOVEL_NOT_FOUND');
   const text = String(request.text || '').slice(0, 2000).trim();
   if (!text) throw Error('NOVEL_EXCERPT_EMPTY');
   const chapterIdx = Math.max(0, Number(request.chapterIdx) || 0);
+  const pdfPage = kindOf(path.extname(novel.local_path || '').toLowerCase()) === 'pdf' && Number(request.page);
+  const chapterTitle = Number.isSafeInteger(pdfPage) && pdfPage >= 1 ? 'PDF · ' + pdfPage :
+    db.prepare('SELECT title FROM novel_chapters WHERE novel_id=? AND idx=?').get(id, chapterIdx)?.title || '';
   const translation = String(request.translation || '').slice(0, 2000);
-  const titles = db.prepare('SELECT title FROM novel_chapters WHERE novel_id=? AND idx=?').get(id, chapterIdx);
   /* 顺手写进「学习 › 句子」：摘录即同步，不需要二级菜单再确认一次 */
   let sentenceId = null;
   try {
@@ -733,8 +735,8 @@ function addExcerpt(db, id, request = {}) {
     sentenceId
   });
   const info = db.prepare('INSERT INTO novel_excerpts (novel_id,chapter_idx,text,chapter_title,translation,anki_note_id,created_at) VALUES (?,?,?,?,?,?,?)')
-    .run(id, chapterIdx, text, titles?.title || '', translation, payload, now());
-  return { id: Number(info.lastInsertRowid), sentenceId, text, translation, chapterTitle: titles?.title || '' };
+    .run(id, chapterIdx, text, chapterTitle, translation, payload, now());
+  return { id: Number(info.lastInsertRowid), sentenceId, text, translation, chapterTitle };
 }
 
 /* 补译文：写回摘录，并同步到「学习 › 句子」那条 */

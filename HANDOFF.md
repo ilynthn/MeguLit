@@ -22,6 +22,7 @@
 
 | 游戏 | VNDB | 发行版 | 引擎 | 状态 | 谁 | PR / seed |
 |---|---|---|---|---|---|
+| Claude | 默认管理员 PR 修：等待者被中途重开打断、side-by-side 副本提权改共用计划任务 | — | feat/default-admin | 12-01 | #1623 在做 |
 | Codex | 修复集成测试版构建与启动失败提示 | — | fix/testbuild-integration | 11-30 | 等 CI 和评审 #1513 |
 | 魚魚棟 · Claude（主界面 UI） | 游戏详情页「游戏档案」：角色表、术语表可看可改可删可恢复 | — | feat/game-memory-ui | 11-29 | 等合并 #1489 |
 | 魚魚棟 · Claude（主界面 UI） | 文库发现页和阅读器侧栏外观对齐 | — | novel/redesign-2 | 11-29 | 等合并 #1490 |
@@ -45,6 +46,11 @@
 
 | 谁 | 做什么 | issue | 分支 | 开始 | 状态 |
 |---|---|---|---|---|---|
+| Claude | 魔法少女ノ魔女裁判（魔法少女的魔女审判）启动未响应：图鉴类查询双重脱离 il2cpp 线程 | — | t3/fix-manosaba-admin-hang | 12-01 | #1636 CI 绿，等合并 |
+| Codex | 适配组件包本地验签、启动快照与回滚 | — | t3/adapt-component-hot-update | 12-01 | #1629 等 CI 和评审 |
+| Codex | 官网首页与子页空闲 CPU、动效及资源按需加载 | — | t3/website-performance-optimization | 12-01 | #1627 等 CI 和评审 |
+| Codex | 完整更新并发、占用文件和失败提示 | — | fix/update-held-files | 12-01 | 在做 |
+| Codex | 正式包 Defender 静态扫描及 CI 检查 | — | ci/defender-package-check | 12-01 | 在做 |
 | Codex | fontdot read/scan lock contention replay | - | fix/fontdot-read-lock-replay | 12-01 | CI diagnosis |
 | Codex | fontprobe Direct2D DrawText self-test | - | fix/fontprobe-drawtext-replay | 12-01 | CI diagnosis |
 | Codex | SiglusEngine 剧本指令、角色与选项同步 | — | feat/siglus-script-semantics | 12-01 | 等审 #1605 |
@@ -76,6 +82,13 @@
 | Codex | Naninovel 剧本命令及选项同步 | — | t3/naninovel-script-semantics | 11-30 | 在做 |
 | Codex | KiriKiri 剧本行语义与运行时同步 | — | feat/kirikiri-script-semantics | 12-01 | 在做 |
 | Codex | 制服カノジョ３（制服女友3）姓名页离开后恢复正文 | — | adapt/seifuku3-1367639-reader | 12-01 | 等评审 #1564 |
+| Claude | 制服カノジョ3（制服女友3）开场 WARNING 数字串当台词 | — | t3/seifuku3-warning-noise | 12-01 | 等 CI #1631 |
+| Claude | 制服カノジョ3（制服女友3）注音译文跟角色色、分角色列出说话人 | — | t3/seifuku3-reader-speaker-fixes | 12-01 | 等 CI #1632 |
+| Claude | 制服カノジョ3（制服女友3）姓名框文字粘在台词后 | — | t3/seifuku3-name-glued | 12-01 | 等 CI #1634 |
+| Claude | 制服カノジョ3（制服女友3）两行台词只读到第二行 | — | t3/seifuku3-two-line | 12-01 | 等 CI #1635 |
+| Claude | 制服カノジョ3（制服女友3）作品配置晚到时撤下被禁的文本流（开场数字串） | — | t3/seifuku3-late-skip-rule | 12-01 | 等 CI #1640 |
+| Claude | 星空鉄道とシロの旅（星空列车与白的旅行）宴标签 <dash=2> 漏进阅读层和译文 | — | t3/utage-dash-tag-reader-fix | 12-01 | 等 CI #1639 |
+| Claude | 星空鉄道とシロの旅（星空列车与白的旅行）两行译文超出游戏窗口下沿 | — | t3/hoshizora-translation-overflow | 12-01 | 等 CI #1641 |
 | Codex | 游戏过场、指针与输入法同时卡顿的性能对照诊断 | — | t3/gpu-dwm-perf-diagnostics | 12-01 | #1589 已完成标题菜单六组实测与 OP 对照，修复 GPU 探针读取写合并缓冲区的阻塞，待审 |
 | Codex | 选项静止期间停止重复 OCR 定位 | — | fix/choices-on-change | 11-30 | 回放 |
 | Codex | Naninovel 选项按按钮字形定位注音和翻译 | — | t3/naninovel-choice-positioning | 11-30 | 等评审 |
@@ -88,6 +101,7 @@
 | Codex | Naninovel 正文局部字色同步到阅读层 | — | t3/naninovel-inline-text-colors | 11-30 | 等 CI |
 | Codex | 游戏钩子拒绝访问时记录 Win32 错误码、停止重连并提示权限处理 | — | t3/hook-permission-error | 11-30 | 等 CI 和实机复测（PR #1549） |
 | Codex | 游戏钩子拒绝访问时记录 Win32 错误码、停止重连并提示权限处理 | — | t3/hook-permission-error | 11-30 | PR #1549 已回放普通实例退出、管理员 profile 分离与原生托盘退出，实际高权限启动待复测 |
+| Codex | 热更新安装时校验缓存包并隔离解包输入 | — | t3/secure-elevated-launch | 11-30 | 等 CI |
 | Codex | 阅读层把剧本中的「人（にほんじん）」借给普通的「人」 | — | t3/fix-reading-person-pronunciation | 11-30 | 等 CI #1548 |
 | Codex | ひぐらしのなく頃に奉 綿流し編（寒蝉鸣泣之时 第二章 棉流篇）群主实测反馈，Unity/07th-Mod 共用层 | #1512 | adapt/higurashi-wata | 11-30 | 待群主重测（PR #1525，和全章节 #1531 衔接） |
 | Codex | 限制自动截图频率并保留原文隐藏确认 | — | t3/disable-runtime-screenshots | 11-30 | 等 CI 和评审 #1562 |
@@ -113,7 +127,9 @@
 | 魚魚棟 · Claude | 模拟器实验：Switch 模拟器（Eden/Ryubing）里读对话文本 + 换成等长空白隐藏原文、选项照常；样本 一部 Switch 乙游 + 海猫 Switch 版（DS 下… | — | exp/emulator-hook | 11-27 | 暂停：磁盘（E 盘剩余空间不足；adapt 下的 swit… |
 | 魚魚棟 · Claude | Alt+T 关于：MeguLit 介绍里加 QQ 交流群复制和二维码卡片 | — | feat/altt-qq-group | 11-29 | CI 只剩 main 已有的 kana-yoon-special 失败，等合并（PR #1438） |
 | sugar787878 · Codex | 文库 Bangumi 连接与公开书目缓存 | — | fix/novel-bangumi-connectivity | 11-30 | 等 CI |
+| sugar787878 · Codex | PDF 漫画点读、四角校订与识别组件下载 | — | feat/novel-comic-reader-pr | 11-30 | 等 CI（PR #1538） |
 | Codex | 阅读统计分词测试解除真实时间预算 | — | fix/learning-insights-batch-clock | 12-01 | 等 CI（PR #1597） |
 | Codex | 游戏库刷新关闭时等待后台扫描、清理测试目录 | — | fix/library-refresh-shutdown | 12-01 | 等 CI（PR #1609） |
 | Codex | 无头 Edge 已退出却报告退出超时 | — | fix/cardinal-observe-process-exit | 12-01 | 等 CI（PR #1621） |
+| Codex | 手动入库游戏的引擎、Seed 与详情补全 | — | fix/manual-game-profile-details | 12-01 | 待审核（#1622） |
 

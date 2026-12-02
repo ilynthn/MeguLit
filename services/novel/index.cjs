@@ -17,6 +17,19 @@ const webnovel = require('./webnovel/index.cjs');
 const SOURCES = new Map([['local', local], ['wenku', wenku], ['book-site', bookSite]]);
 const source = id => SOURCES.get(String(id || 'local')) || local;
 
+function pdfBattery() {
+  if (process.platform!=='win32') return {percent:null};
+  const {execFile}=require('node:child_process');
+  const script='Get-CimInstance Win32_Battery -OperationTimeoutSec 3 | Select-Object -First 1 -ExpandProperty EstimatedChargeRemaining';
+  return new Promise(resolve=>{
+    execFile('powershell.exe',['-NoProfile','-NonInteractive','-Command',script],{windowsHide:true,timeout:5000,maxBuffer:4096},
+      (error,stdout)=>{
+        const text=String(stdout||'').trim(), percent=Number(text);
+        resolve({percent:!error&&/^\d{1,3}$/.test(text)&&percent<=100?percent:null});
+      });
+  });
+}
+
 async function dispatch(request, ctx) {
   const { db, root, runtime } = ctx;
 
@@ -65,6 +78,12 @@ async function dispatch(request, ctx) {
       return library.savePdfCover(db, root, String(request.id || ''), request.data);
     case 'novel_pdf':
       return library.pdfRange(db, root, String(request.id || ''), request);
+    case 'novel_pdf_battery':
+      return pdfBattery();
+    case 'novel_comic_ocr':
+      return request.page == null
+        ? require('./comic.cjs').recognize(root, request.data)
+        : require('./comic.cjs').pageText(db, root, request);
     case 'novel_website_sources':
       return websites.dispatch(request, ctx);
     case 'novel_source_config':

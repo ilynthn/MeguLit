@@ -8,9 +8,17 @@
    Kinds: enum (the listed values), bool, number [min,max] (nullable when listed), rect {x,y,w,h[,client]}, regexList (RegExp
    sources with flags 'u': no backreferences, no nested quantifiers, bounded size). */
 const DOMAINS={
+ 'diagnostics.gpuDrawProbe':{enum:[true]}, // Only the local session may disable the draw probe.
  'page.probeDialogRecovery':{bool:true},
+ 'source.ocrDialogue':{bool:true},
  'source.inlineColors':{bool:true},
  'source.scriptSemantics':{bool:true,layer:'game'},
+ 'source.scriptSpeakerCommentPrefix':{enum:['',';＜'],layer:'game'},
+ 'source.speakerColors':{bool:true},
+ 'source.formLabels':{bool:true,layer:'game'},
+ 'source.scriptNameLines':{bool:true,layer:'game'},
+ 'source.scriptWholeBox':{bool:true,layer:'game'},
+ 'source.utageMarkup':{bool:true},
  'source.artemisQuoteSpans':{bool:true,layer:'version'},
  'source.autoSelectSkip':{regexList:{max:16,chars:100},layer:'version'},
  'source.uiTextRoute':{enum:[null,'naninovel'],layer:'game'},
@@ -37,6 +45,7 @@ const DOMAINS={
  'page.keepHeld':{bool:true},
  'page.filterHookRedraws':{bool:true},
  'page.hookAnnotationPatterns':{regexList:{max:16,chars:100}},
+ 'page.ocrNotice':{ocrNotice:true,nullable:true,layer:'version'},
  'page.skipMergedTail':{number:[20,400],nullable:true,int:true},
  'choice.contentInterleave':{bool:true},
  'choice.dropEffectFrames':{bool:true},
@@ -45,6 +54,8 @@ const DOMAINS={
  'choice.filters':{regexList:{max:20,chars:200}},
  'choice.pageFrames':{regexList:{max:20,chars:200}},
  'hide.textEffectsRead':{bool:true},
+ 'hide.legacyUnityDialogue':{bool:true},
+ 'hide.textTarget':{enum:[null,'unityTmp']},
  'hide.preflight':{enum:[null,true,false]},
  'hide.drawsHidden':{enum:[null,true,false]},
  'hide.engineTrial.enabled':{enum:[null,true,false],layer:'version'},
@@ -68,12 +79,15 @@ const DOMAINS={
  'calibrate.textBox':{rect:true,nullable:true},
  'calibrate.hideMethod':{enum:[null,'hide','engine','glyph','gpu','read']},
  'draw.roles':{bool:true},
+ 'draw.artRows':{artRows:true},
+ 'draw.artPages':{artPages:true},
  'draw.advhdInput':{bool:true,layer:'version'},
  'draw.cmvsInput':{bool:true,layer:'version'},
  'draw.fvpInput':{bool:true,layer:'version'},
  'draw.minoriInput':{bool:true,layer:'version'},
  'draw.spikechunsoftInput':{bool:true,layer:'version'},
  'draw.kemcoSprites':{bool:true,layer:'version'},
+ 'draw.unityUiHide':{bool:true},
  'draw.embed':{bool:true,layer:'version'},
  'draw.embedTranslation':{bool:true,layer:'version'},
  'draw.engineTable':{engineTable:true,nullable:true,layer:'version'},
@@ -121,6 +135,25 @@ const tableValue=x=>typeof x==='string'&&/^[A-Za-z0-9_.-]{1,40}$/.test(x)||typeo
 /* a RegExp source that cannot blow up: compiles, no backreference, no quantified group that itself repeats */
 function safeRegex(src,chars=200){if(typeof src!=='string'||!src||src.length>chars)return false;if(/\\[1-9]|\\k</.test(src))return false;if(/\((?:[^()\\]|\\.)*[+*}](?:[^()\\]|\\.)*\)[+*{]/.test(src))return false;try{new RegExp(src,'u');return true;}catch{return false;}}
 function okValue(d,v){
+ if(d.artPages)return Array.isArray(v)&&v.length<=32&&v.every(p=>{
+  if(!plain(p)||typeof p.name!=='string'||!/^([a-zA-Z0-9_-]+\/)*[a-zA-Z0-9_-]+\.png$/.test(p.name))return false;
+  if(!Array.isArray(p.size)||p.size.length!==2||!p.size.every(n=>Number.isInteger(n)&&n>0&&n<=8192))return false;
+  if(p.scene!==undefined&&!(typeof p.scene==='string'&&/^([a-zA-Z0-9_-]+\/)*[a-zA-Z0-9_-]+$/.test(p.scene)))return false;
+  const [w,h]=p.size,quad=q=>Array.isArray(q)&&q.length===4&&q.every(n=>Number.isInteger(n)&&n>=0);
+  const layout=p.translationLayout;
+  if(layout!==undefined&&!(plain(layout)&&Array.isArray(p.rows)&&Number.isInteger(layout.headingRows)&&
+   layout.headingRows>=0&&layout.headingRows<p.rows.length&&Number.isFinite(layout.fontSize)&&layout.fontSize>0&&layout.fontSize<=h&&
+   Number.isFinite(layout.buttonTop)&&layout.buttonTop>0&&layout.buttonTop<=h))return false;
+  return Array.isArray(p.samples)&&p.samples.length>=8&&p.samples.length<=64&&
+   p.samples.every(q=>quad(q)&&q[0]<w&&q[2]<w&&q[1]<h&&q[3]<h)&&okValue({artRows:true},p.rows)&&p.rows.length>0&&
+   p.rows.every(r=>Array.isArray(r.boxes)&&r.boxes.length>0&&r.boxes.length<=8&&r.boxes.every(q=>quad(q)&&q[2]>0&&q[3]>0&&q[0]+q[2]<=w&&q[1]+q[3]<=h));
+ });
+ if(d.artRows){
+  const label=s=>typeof s==='string'&&s.length>0&&s.length<=240;
+  return Array.isArray(v)&&v.length<=128&&v.every(r=>plain(r)&&label(r.ja)&&label(r.zh)&&
+   plain(r.ruby)&&Object.entries(r.ruby).every(([word,kana])=>r.ja.includes(word)&&label(word)&&label(kana))&&
+   (r.aliases===undefined||Array.isArray(r.aliases)&&r.aliases.length<=8&&r.aliases.every(label)));
+ }
  if(v===null)return !!d.nullable||(d.enum||[]).includes(null);
  if(d.enum)return d.enum.includes(v);
  if(d.bool)return typeof v==='boolean';
@@ -129,6 +162,9 @@ function okValue(d,v){
   if(!['x','y','w','h'].every(k=>typeof v[k]==='number'&&Number.isFinite(v[k])&&Math.abs(v[k])<=100000))return false;
   return v.client===undefined||Array.isArray(v.client)&&v.client.length===2&&v.client.every(n=>typeof n==='number'&&n>0&&n<=100000);}
  if(d.langMap)return langMap(v)!==null;
+ if(d.ocrNotice)return plain(v)&&Object.keys(v).length===2&&Array.isArray(v.anchors)&&v.anchors.length>=2&&v.anchors.length<=8&&
+  new Set(v.anchors).size===v.anchors.length&&v.anchors.every(s=>typeof s==='string'&&s.length>=5&&s.length<=40&&/^[ぁ-ヿ㐀-鿿]+$/u.test(s))&&
+  typeof v.text==='string'&&v.text.trim().length>0&&v.text.length<=600&&!/[\u0000-\u0009\u000b-\u001f\u007f]/u.test(v.text);
  /* library.partLabels (core/library.cjs steamParts): {'.': root label, '<folder>': part label}, a folder name, never a path */
  if(d.partLabels)return plain(v)&&Object.keys(v).length>=1&&Object.keys(v).length<=16&&Object.entries(v).every(([k,x])=>(k==='.'||/^[^\/:*?"<>|]{1,64}$/.test(k)&&k!=='..')&&typeof x==='string'&&x.trim()&&x.length<=40);
  /* draw.engineTable: one exe's engine data, such as module offsets and managed method names. */

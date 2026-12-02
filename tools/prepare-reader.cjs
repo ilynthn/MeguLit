@@ -60,6 +60,7 @@ const manifest=[];for(const name of originals){const source=fs.readFileSync(path
   const end=text.lastIndexOf('})();');if(end<0)throw Error('BACKGROUND_HOST_HOOK_MISSING');text=text.slice(0,end)+hook+text.slice(end);
  }
  if(name==='v4'){
+  text=text.replace("尚未验证')].join(' · ');","尚未验证'),window.MeguLitProfile?.performanceDiagnostic?.()].filter(Boolean).join(' · ');");
   text=require('./adapt-reader-screenshot.cjs')(text);
   const rowAnchor='fields[key]=input;row.append(input);';
   if(!text.includes(rowAnchor))throw Error('ANKI_PATH_PICKER_ANCHOR_MISSING');

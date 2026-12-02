@@ -9,7 +9,8 @@
 const fs=require('node:fs'),path=require('node:path');
 const {chinese}=require('./higurashi-rows.cjs');
 const STR='"((?:[^"\\\\]|\\\\.)*)"',ARG='(?:NULL|'+STR+')';
-const CALL=new RegExp('OutputLine\\(\\s*'+ARG+'\\s*,\\s*'+STR+'\\s*,\\s*'+ARG+'\\s*,\\s*'+STR+'\\s*,\\s*(Line_\\w+)\\s*\\)','g');
+const MODE='(?:Line_\\w+|GetGlobalFlag\\s*\\(\\s*\\w+\\s*\\))';
+const CALL=new RegExp('OutputLine\\(\\s*'+ARG+'\\s*,\\s*'+STR+'\\s*,\\s*'+ARG+'\\s*,\\s*'+STR+'\\s*,\\s*'+MODE+'\\s*\\)','g');
 const unq=s=>s.replace(/\\n/g,'\n').replace(/\\(.)/g,'$1');
 const stripStyle=s=>s.replace(/<[^>]*>/g,'');
 const clean=s=>stripStyle(unq(s));
@@ -173,6 +174,21 @@ function sourceFiles(dir) {
   return files.sort((a, b) => a.name.localeCompare(b.name));
 }
 
+function chineseScriptHint(dir) {
+  const scripts = sourceFiles(dir);
+  if (scripts.some(({folder}) => folder === 'CompiledChineseScripts')) return 'Higurashi CompiledChineseScripts';
+  // Some translations replace the 07th-Mod update scripts in place.
+  for (const {file, name, folder} of scripts) {
+    if (folder !== 'Update' && folder !== 'CompiledUpdateScripts') continue;
+    try {
+      const {model} = parse(fs.readFileSync(file),name);
+      const rows = model?.records.filter(row=>row.kind==='dialogue'||row.kind==='narration') || [];
+      if (rows.length >= 12 && rows.filter(row=>row.langs?.['zh-Hans']).length > rows.length / 2) return 'Higurashi bilingual update';
+    } catch {}
+  }
+  return '';
+}
+
 const higurashi={
  semanticVersion:'semantic-v3',
  id:'higurashi',hint:'StreamingAssets/Scripts, Update and compiled Higurashi scripts',
@@ -182,6 +198,7 @@ const higurashi={
  hasChineseScripts:dir=>sourceFiles(dir).some(({folder})=>folder==='CompiledChineseScripts'),
  semanticSources:dir=>sourceFiles(dir).map(s=>s.file),
  semanticScenes:dir=>sourceFiles(dir).map(({file,name})=>parse(fs.readFileSync(file),name).model).filter(Boolean),
+ chineseScriptHint,
  parse,test:()=>false,
  // A Chinese patch's text in the second slot is the translation; English is not.
  patchLines(base){let any=false;const list=base.map(scene=>{const zh=scene.zh||[];if(!zh.some(Boolean))return scene;any=true;return {...scene,patched:true,lines:scene.lines.map((t,k)=>zh[k]||t)};});return any?list:null;},

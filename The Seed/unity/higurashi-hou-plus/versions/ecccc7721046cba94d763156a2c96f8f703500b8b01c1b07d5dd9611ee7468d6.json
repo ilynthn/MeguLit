@@ -1,0 +1,18 @@
+{
+ "schema": "megulit.game-diff",
+ "version": 1,
+ "key": "ecccc7721046cba94d763156a2c96f8f703500b8b01c1b07d5dd9611ee7468d6",
+ "layer": "version",
+ "source": "official",
+ "settings": {},
+ "exe": "HigurashiEp10.exe",
+ "engine": "unity",
+ "app": "diff-maker/5",
+ "issuedAt": "",
+ "prints": {
+  "exe": "ecccc7721046cba94d763156a2c96f8f703500b8b01c1b07d5dd9611ee7468d6",
+  "head": "eac3d43d29b06aa785dccf979260618ed50b6ead0856aba98e10925fbfe76022",
+  "pe": "2019.4.40.50731@62a10ec3"
+ },
+ "rev": 1
+}

@@ -42,4 +42,4 @@ function dataPrint(dir,readers){let scenes;try{scenes=require('../services/origi
   files=files.filter(f=>{try{return fs.statSync(f).isFile();}catch{return false;}}).sort((a,b)=>path.basename(a).toLowerCase()<path.basename(b).toLowerCase()?-1:1);if(!files.length)continue;
   const parts=[];for(const f of files.slice(0,256)){try{parts.push(path.basename(f).toLowerCase()+'|'+headTail(f,64<<10));}catch{}}if(!parts.length)continue;return sha(Buffer.from(id+'\n'+parts.join('\n'),'utf8'));}
  return '';}
-module.exports={LEVELS,VERSION_KINDS,GAME_KINDS,RULES,check,fold,titleHash,prints,peVersion,mainPack,dataPrint,headTail};
+module.exports={LEVELS,VERSION_KINDS,GAME_KINDS,RULES,check,fold,titleHash,prints,peVersion,mainPack,dataPrint,headTail,exeHash};

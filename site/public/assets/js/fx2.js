@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Second motion layer. Original code; the ideas follow patterns seen on React Bits (scroll velocity, card stack,
 // scroll reveal) and Aceternity UI (sticky scroll reveal, tracing beam, lamp, glowing edges).
+import { reducedMotion, watchViewport } from './motion.js';
 import { animate, utils } from '../vendor/animejs-4.5.0/anime.esm.min.js';
 
 const $ = (s, el = document) => el.querySelector(s);
@@ -8,7 +9,7 @@ const $$ = (s, el = document) => [...el.querySelectorAll(s)];
 const clamp = (v, a = 0, b = 1) => Math.min(b, Math.max(a, v));
 
 export function run({ reduce, finePointer }) {
-  featureSwitcher(reduce);
+  featureSwitcher();
   deck(reduce);
   if (reduce) return;
   velocityTicker();
@@ -17,33 +18,49 @@ export function run({ reduce, finePointer }) {
 }
 
 // ---- Feature switcher: one stage, six real clips; plays through them, or pick one ---------------------------------
-function featureSwitcher(reduce) {
+function featureSwitcher() {
   const root = $('.feat');
   if (!root) return;
   const tabs = $$('.ft', root), items = $$('.feat-item', root);
   const MIN = 4800; // ms each feature stays up, short clips loop until then
-  let cur = 0, start = 0, visible = false, raf = 0, auto = !reduce;
+  let cur = 0, start = 0, visible = false, raf = 0, auto = true;
   const vids = i => $$('video', items[i]);
+  let elapsedBeforePause = 0;
+  const playVisible = restart => {
+    for (const v of vids(cur)) {
+      if (!v.poster) v.poster = v.dataset.poster;
+      clearTimeout(v._rel);
+      if (reducedMotion.matches) continue;
+      if (!v.getAttribute('src')) {
+        v.src = v.dataset.src;
+        if (!restart && v.dataset.at) v.currentTime = Number(v.dataset.at);
+      }
+      if (restart) v.currentTime = 0;
+      v.play().catch(() => {});
+    }
+  };
   const show = (i, focus) => {
     tabs.forEach((t, k) => { const on = k === i; t.setAttribute('aria-selected', String(on)); t.tabIndex = on ? 0 : -1; t.style.setProperty('--p', '0'); });
     items.forEach((it, k) => it.classList.toggle('on', k === i));
-    // the other tabs' videos pause, then drop their file once the cross-fade is over (memory)
-    items.forEach((_, k) => { if (k !== i) vids(k).forEach(v => { v.pause(); clearTimeout(v._rel); v._rel = setTimeout(() => { if (cur !== k && v.getAttribute('src')) { v.removeAttribute('src'); v.load(); } }, 900); }); });
-    cur = i; start = performance.now();
+    // Keep the outgoing frame during the crossfade, then release its decoder.
+    if (cur !== i) for (const v of vids(cur)) {
+      v.pause(); clearTimeout(v._rel);
+      v._rel = setTimeout(() => { if (v.getAttribute('src')) { v.removeAttribute('src'); v.load(); } }, 900);
+    }
+    cur = i; start = performance.now(); elapsedBeforePause = 0;
     if (focus) tabs[i].focus();
-    if (!reduce && visible) vids(i).forEach(v => { if (!v.getAttribute('src')) v.src = v.dataset.src; v.currentTime = 0; v.play().catch(() => {}); });
+    if (visible) playVisible(true);
   };
   const tick = now => {
-    if (!visible) { raf = 0; return; }
+    if (!visible || !auto || reducedMotion.matches) { raf = 0; return; }
     raf = requestAnimationFrame(tick);
-    if (!auto) return;
     const v = vids(cur)[0];
     const dur = Math.max(MIN, (v && v.duration ? v.duration * 1000 : MIN));
     const p = Math.min(1, (now - start) / dur);
     tabs[cur].style.setProperty('--p', p.toFixed(4));
     if (p >= 1) show((cur + 1) % tabs.length);
   };
-  for (const it of items) for (const v of $$('video', it)) v.addEventListener('ended', () => { if (items[cur] === it) { v.currentTime = 0; v.play().catch(() => {}); } });
+  for (const it of items) for (const v of $$('video', it)) v.addEventListener('ended', () => { if (visible && !reducedMotion.matches && items[cur] === it) { v.currentTime = 0; v.play().catch(() => {}); } });
   tabs.forEach((t, i) => {
     t.addEventListener('click', () => { auto = false; show(i); tabs[i].style.setProperty('--p', '1'); });
     t.addEventListener('keydown', e => {
@@ -51,15 +68,29 @@ function featureSwitcher(reduce) {
       if (step) { e.preventDefault(); auto = false; show((i + step + tabs.length) % tabs.length, true); tabs[cur].style.setProperty('--p', '1'); }
     });
   });
-  new IntersectionObserver(([e]) => {
-    visible = e.isIntersecting;
-    if (visible) { start = performance.now() - 0; show(cur); if (!raf && !reduce) raf = requestAnimationFrame(tick); }
-    else {
-      // off screen: the loop stops, and after a few seconds the shown video drops its file (memory; the poster stays)
+  const sync = () => {
+    if (visible) playVisible(false);
+    if (visible && !reducedMotion.matches) {
+      start = performance.now() - elapsedBeforePause;
+      if (!raf && auto) raf = requestAnimationFrame(tick);
+    } else {
+      if (raf) elapsedBeforePause = performance.now() - start;
       cancelAnimationFrame(raf); raf = 0;
-      vids(cur).forEach(v => { v.pause(); clearTimeout(v._rel); v._rel = setTimeout(() => { if (!visible && v.getAttribute('src')) { v.removeAttribute('src'); v.load(); } }, 4000); });
+      for (const v of vids(cur)) {
+        v.pause();
+        clearTimeout(v._rel);
+        const release = () => {
+          if (!v.getAttribute('src')) return;
+          v.dataset.at = String(v.currentTime);
+          v.removeAttribute('src'); v.load();
+        };
+        if (reducedMotion.matches) release();
+        else v._rel = setTimeout(release, 4000);
+      }
     }
-  }, { threshold: .35 }).observe(root);
+  };
+  watchViewport(root, seen => { visible = seen; sync(); }, .35);
+  reducedMotion.addEventListener('change', sync);
   show(0);
 }
 
@@ -134,8 +165,7 @@ function velocityTicker() {
   measure();
   addEventListener('resize', measure);
   new ResizeObserver(measure).observe(tracks[0]);
-  let lastY = scrollY, lastT = performance.now(), smooth = 0, skew = 0, visible = true;
-  new IntersectionObserver(([e]) => { visible = e.isIntersecting; }).observe($('.ticker'));
+  let lastY = scrollY, lastT = performance.now(), smooth = 0, skew = 0, visible = false, raf = 0;
   // drag the bands with the pointer
   let drag = null;
   const ticker = $('.ticker');
@@ -158,7 +188,7 @@ function velocityTicker() {
     const factor = smooth / 1000 * 4;
     const sense = factor < 0 ? -1 : 1;
     skew += (clamp(smooth / 90, -11, 11) - skew) * (1 - Math.exp(-dt / .11));
-    if (visible) for (const s of state) {
+    for (const s of state) {
       if (!drag) s.x += s.dir * sense * 70 * dt * (1 + Math.abs(factor));
       s.x += s.fling * dt;
       s.fling *= Math.exp(-dt / .42);
@@ -166,9 +196,15 @@ function velocityTicker() {
       if (s.w) s.x = ((s.x % s.w) - s.w) % s.w;
       s.el.style.transform = `translate3d(${s.x.toFixed(1)}px,0,0) skewX(${(skew * s.dir).toFixed(2)}deg)`;
     }
-    requestAnimationFrame(frame);
+    raf = requestAnimationFrame(frame);
   };
-  requestAnimationFrame(frame);
+  const sync = () => {
+    const active = visible && !document.documentElement.classList.contains('decor-rest') && !reducedMotion.matches;
+    if (active && !raf) { lastY = scrollY; lastT = performance.now(); raf = requestAnimationFrame(frame); }
+    if (!active) { cancelAnimationFrame(raf); raf = 0; }
+  };
+  watchViewport(ticker, seen => { visible = seen; sync(); });
+  document.addEventListener('megulit:decor', sync);
 }
 
 // ---- Statement that sharpens piece by piece as it scrolls through the viewport ----------------------------------
@@ -188,21 +224,25 @@ function revealWords() {
   els.forEach(split);
   addEventListener('megulit:lang', () => { els.forEach(split); paint(); });
   let raf = 0;
+  const visible = new Set();
   const paint = () => {
     raf = 0;
-    for (const el of els) {
+    for (const el of visible) {
       const r = el.getBoundingClientRect();
       const p = clamp((innerHeight * .88 - r.top) / (r.height + innerHeight * .45));
       const pieces = el.children, n = pieces.length, k = 10;
       for (let i = 0; i < n; i++) {
         const t = clamp((p * (n + k) - i) / k);
         pieces[i].style.opacity = (.12 + .88 * t).toFixed(3);
-        pieces[i].style.filter = t >= 1 ? '' : `blur(${((1 - t) * 6).toFixed(2)}px)`;
         pieces[i].classList.toggle('hot', t > .15 && t < .85);
       }
     }
   };
-  addEventListener('scroll', () => { if (!raf) raf = requestAnimationFrame(paint); }, { passive: true });
+  for (const el of els) watchViewport(el, seen => {
+    if (seen) { visible.add(el); paint(); }
+    else visible.delete(el);
+  });
+  addEventListener('scroll', () => { if (visible.size && !raf) raf = requestAnimationFrame(paint); }, { passive: true });
   paint();
 }
 
