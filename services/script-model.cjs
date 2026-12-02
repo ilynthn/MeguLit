@@ -6,7 +6,7 @@ const {stat} = require('./original-engines/file-key.cjs');
 const components = require('./adapt-components.cjs');
 
 function backend(exe, engine, scope = components.moduleScope(null)) {
-  if (['kirikiri','artemis','yuris','catsystem2','nscripter','reallive'].includes(engine)) return engine;
+  if (['kirikiri','artemis','yuris','catsystem2','cmvs','nscripter','reallive'].includes(engine)) return engine;
   return require('../core/profiles/index.cjs').unityFramework(exe, id=>scope.requireAdapt('core/profiles/engines/'+id+'.cjs')) || null;
 }
 

@@ -393,9 +393,12 @@ const bySceneName=(a,b)=>a.name.localeCompare(b.name);
 /* Keep existing CMVS scenes ahead of newly supported CPZ3 scenes. The original reader samples the first 64. */
 function cmvsScenes(dir){
  const {existing,cpz3}=archiveScenes(dir);
+ const packedScenes=new Map([...cpz3,...existing]);
  for(const file of kit.files(dir,{name:PS,subs:PS_SUBS,max:20000})){
   const name=path.basename(file);
-  existing.set(name.toLowerCase(),{name,read:()=>fs.readFileSync(file)});
+  const key=name.toLowerCase(),archived=packedScenes.get(key);
+  const fileHook=path.basename(path.dirname(file)).toLowerCase()==='filehook';
+  existing.set(key,{name,read:()=>fs.readFileSync(file),archived,fileHook});
  }
  for(const name of existing.keys())cpz3.delete(name);
  return [...[...existing.values()].sort(bySceneName),...[...cpz3.values()].sort(bySceneName)];
@@ -429,4 +432,37 @@ function pairedOriginal(dir,withDisplay){
  return {lines,displayLines};
 }
 const originalLines=dir=>pairedOriginal(dir,false).lines;
-module.exports={engine,packed,parse,texts,originalLines,header,open,list,read,unpackPs2,unpackPss0,pushed,md5Words,table,stage1,dirCipher,entryCipher,scheme,DEFAULT,DEFAULT7,DEFAULTS,indexKey,startValues,rotl,rotr};
+const rustReader=require('./rust-reader.cjs');
+const semanticSources=(dir,root)=>[rustReader.executable(root),...engine.sources(dir)];
+function readSemanticScript(scene){
+ try {
+  const raw=scene.read();
+  return raw.toString('latin1',0,4)==='PSS0'?unpackPss0(raw):unpackPs2(raw);
+ } catch {return null;}
+}
+function semanticScenes(dir,root){
+ return rustReader.extract(root,(work,output)=>{
+  const input=path.join(work,'scripts.bin'),fd=fs.openSync(input,'w');
+  const empty=Buffer.alloc(0);
+  function frame(bytes){
+   const length=Buffer.alloc(4);length.writeUInt32LE(bytes.length);
+   fs.writeFileSync(fd,length);fs.writeFileSync(fd,bytes);
+  }
+  try {
+   for(const scene of cmvsScenes(dir)){
+    const active=readSemanticScript(scene);
+    const strings=active && pushed(active);
+    const unambiguous=strings?.some(s=>s.some(b=>b>=0x80&&(b<0xa1||b>0xdf)));
+    const chinese=scene.fileHook && scene.archived && unambiguous && kit.decoder(strings).encoding==='gbk';
+    const asciiOverlay=scene.fileHook && strings?.length && strings.every(s=>s.every(b=>b<0x80));
+    const archive=(chinese || asciiOverlay || (scene.fileHook && !strings?.length)) && scene.archived && readSemanticScript(scene.archived);
+    const original=archive||active;
+    frame(Buffer.from(scene.name.toLowerCase()));
+    frame(original || empty);
+    frame((archive&&(chinese||asciiOverlay)&&active)||empty);
+   }
+  } finally {fs.closeSync(fd);}
+  return ['parse','cmvs',input,output];
+ });
+}
+module.exports={engine,packed,parse,texts,originalLines,header,open,list,read,unpackPs2,unpackPss0,pushed,md5Words,table,stage1,dirCipher,entryCipher,scheme,DEFAULT,DEFAULT7,DEFAULTS,indexKey,startValues,rotl,rotr,semanticSources,semanticScenes};

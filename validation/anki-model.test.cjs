@@ -127,16 +127,22 @@ test('keeps Reading intact when migration update fails or WordReading is unavail
 
  // If prepareModel does not provide WordReading (e.g. reused upgraded Anki instance), refuse to remove Reading.
  const noFieldCalls=[];
- const reused=new Anki();reused.upgraded=true;
- reused.call=async(_c,action)=>{
+ const reused=new Anki();
+ let reusedFields=[...fields,'Reading','Screenshot'];
+ reused.call=async(_c,action,params={})=>{
   noFieldCalls.push(action);
   if(action==='modelNames')return ['ToMe'];
-  if(action==='modelFieldNames')return [...fields,'Reading','Screenshot'];
+  if(action==='modelFieldNames')return [...reusedFields];
+  if(action==='modelFieldAdd'){reusedFields.push(params.fieldName);return null;}
   if(action==='modelTemplates')return {JP:{Front:'{{Word}}',Back:'{{Reading}}'}};
   if(action==='modelStyling')return {css:'old'};
+  if(action==='updateModelTemplates'||action==='updateModelStyling')return null;
   if(action==='findNotes')return [];
   throw Error('Unexpected '+action);
  };
+ await reused.prepareModel({ankiModel:'ToMe'},{fixReadings:false});
+ reusedFields=reusedFields.filter(field=>field!=='WordReading');
+ noFieldCalls.length=0;
  await assert.rejects(removeManagedReading(root,{ankiModel:'ToMe'},reused),/ANKI_MODEL_UPGRADE_INCOMPLETE/);
  assert.ok(!noFieldCalls.includes('modelFieldRemove'),'Reading stays intact when WordReading is missing');
 });

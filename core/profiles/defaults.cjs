@@ -111,6 +111,7 @@ module.exports={
   // A message layer may replay its page through the hook after a separate dialogue line has already been drawn.
   filterHookRedraws:false,
   hookAnnotationPatterns:[],
+  ocrNotice:null,/* Confirmed image text, identified by separate OCR fragments in this build. */
   /* a page line takes the held hook line its drawn text shows (equal, inside, or an effect frame's shuffled characters), a clean
      drawn line holding the hook piece and more is the line itself; false = the kernel: the first held hook line, by order */
   pairByDrawn:false,

@@ -107,7 +107,7 @@ test('CMVS keeps an asset-shaped message body and falls back on an unknown call 
   assert.deepEqual(mismatched.lines, [ja[0]]);
 });
 
-test('CMVS keeps all options when their function jumps over dialogue commands', t => {
+test('CMVS keeps all options when their function jumps over dialogue commands', async t => {
   const options = ['ひとつめの選択肢。', 'ふたつめの選択肢。', 'みっつめの選択肢。'];
   for (const op of [0x0400, 0x0405, 0x0407]) {
     const {root, game, exe, id} = makeGame(t);
@@ -134,6 +134,25 @@ test('CMVS keeps all options when their function jumps over dialogue commands', 
     assert.equal(original.scanRunning(root, id, exe).status, 'native-japanese');
     assert.deepEqual(original.scriptPairs(root, exe).ja, [...options, ja[1]]);
     assert.equal(cmvs.parse(bytes).records.at(-1).speaker, ja[0]);
+
+    // Replay the legacy text-option layout through the same binding used on attach.
+    const {bind} = require('../services/script-model.cjs');
+    const {profileFor} = require('../core/profiles/index.cjs');
+    const {HookNative} = require('../core/hook-native.cjs');
+    const {executable} = require('../services/original-engines/rust-reader.cjs');
+    const native = path.join(root, 'native');
+    fs.mkdirSync(native, {recursive:true});
+    fs.copyFileSync(executable(path.resolve(__dirname, '..')), executable(root));
+    const hook = new HookNative({native, hook:game, logs:root}, () => {}, () => {});
+    clearInterval(hook.timer);
+    hook.trace = () => {};
+    await bind(hook, root, exe, profileFor({engine:'cmvs', exe}));
+    assert.ok(hook.scriptSync, 'a recognized legacy menu must not disable the semantic index');
+    hook.choice = {options:() => options};
+    let located;
+    hook.locateChoices = texts => { located = texts; };
+    hook.requestChoices(0);
+    assert.deepEqual(located, options);
   }
 });
 
@@ -389,6 +408,22 @@ function legacyPrint(lines) {
   return hash(lines.map(rows => hash(JSON.stringify(rows))).join('|original|'));
 }
 const read = file => JSON.parse(fs.readFileSync(file, 'utf8'));
+
+test('CMVS keeps the Japanese scene when its FileHook translation is unaligned or unreadable', t => {
+  const shifted = zh.slice();
+  shifted[2] = '';
+  const {game} = makeGame(t, shifted);
+  const helperRoot = path.resolve(__dirname, '..');
+  function checkJapanese() {
+    const [scene] = cmvs.semanticScenes(game, helperRoot);
+    const rows = scene.records.filter(row => ['dialogue','narration'].includes(row.kind));
+    assert.deepEqual(rows.map(row => row.text), [ja[1] + '\t' + ja[1], ...ja.slice(2)]);
+    assert.ok(rows.every(row => !row.langs?.['zh-Hans']));
+  }
+  checkJapanese();
+  fs.writeFileSync(path.join(game,'FileHook','s1.ps3'), Buffer.alloc(0));
+  checkJapanese();
+});
 
 test('CMVS voice references in a CPZ and unknown calls leave existing runtime recordings playable', t => {
   const {root, game} = makeGame(t);

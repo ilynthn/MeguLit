@@ -51,6 +51,14 @@ test('newer Higurashi MGSC uses the same bilingual arguments with opcode 17', ()
   assert.deepEqual(engine.parse(oneLanguage).lines, []);
 });
 
+test('Higurashi update text pairs dialogue whose line mode comes from a flag', () => {
+  const engine = scenes.ENGINES.higurashi;
+  const script = 'OutputLine(NULL, "日本語の台詞", NULL, "这里是简体中文台词", GetGlobalFlag(GLinemodeSp));';
+  const result = engine.parse(Buffer.from(script));
+  assert.deepEqual(result.lines, ['日本語の台詞']);
+  assert.deepEqual(result.zh, ['这里是简体中文台词']);
+});
+
 test('Higurashi reads installed bilingual MGSC before mod and stock text, without duplicate scenes', t => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'higurashi-compiled-'));
   t.after(() => fs.rmSync(dir, {recursive: true, force: true}));
@@ -90,6 +98,22 @@ test('the adapter limits legacy Unity hiding to the Higurashi reader', () => {
   assert.equal(plan({caps, probe: {...probe, detected: 'naninovel'}}).hide.kind, 'generic');
 });
 
+test('an in-place Higurashi translation triggers the adapter pairing check', t => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'higurashi-update-patch-'));
+  t.after(() => fs.rmSync(dir, {recursive: true, force: true}));
+  const update = path.join(dir, 'Game_Data', 'StreamingAssets', 'Update');
+  fs.mkdirSync(update, {recursive: true});
+  const script = path.join(update, 'chapter.txt');
+  const lines = other => `OutputLine(NULL, "日本語の台詞", NULL, "${other}", Line_Normal);\n`.repeat(20);
+  fs.writeFileSync(script, lines('English dialogue'));
+  assert.deepEqual(pairing.chineseHints(dir, 'Game.exe'), []);
+  const commented = lines('这里是简体中文台词').split('\n').map(line=>'// '+line).join('\n');
+  fs.writeFileSync(script, lines('English dialogue')+'\n'+commented+'\n/*\n'+lines('这里是简体中文台词')+'\n*/');
+  assert.deepEqual(pairing.chineseHints(dir, 'Game.exe'), [], 'commented translations cannot select the bilingual reader');
+  fs.writeFileSync(script, lines('这里是简体中文台词'));
+  assert.deepEqual(pairing.chineseHints(dir, 'Game.exe'), ['Higurashi bilingual update']);
+});
+
 test('craft preserves its FreeType warning before a Unity script reader has been identified', () => {
   const study = {
     ok: true,
@@ -112,4 +136,21 @@ test('the shared VNDB work does not mix up the two Higurashi chapters', () => {
   assert.equal(first.gameKey, 'higurashi-hou-ch1-onikakushi');
   assert.equal(second.gameKey, 'higurashi-hou-ch2-watanagashi');
   assert.equal(second.seedStatus, 'skeleton');
+});
+
+test('each Higurashi chapter resolves its own Seed from its Steam app ID', () => {
+  const chapters = [
+    ['472870', 'higurashi-hou-ch3-tatarigoroshi'],
+    ['526490', 'higurashi-hou-ch4-himatsubushi'],
+    ['577480', 'higurashi-hou-ch5-meakashi'],
+    ['668350', 'higurashi-hou-ch6-tsumihoroboshi'],
+    ['1034940', 'higurashi-hou-ch7-minagoroshi'],
+    ['1243670', 'higurashi-hou-ch8-matsuribayashi'],
+    ['2491040', 'higurashi-hou-plus'],
+  ];
+  for (const [steamAppId, slug] of chapters) {
+    const profile = profileFor({engine: 'unity', steamAppId});
+    assert.equal(profile.gameKey, slug, steamAppId);
+    assert.equal(profile.seedStatus, 'skeleton', steamAppId);
+  }
 });

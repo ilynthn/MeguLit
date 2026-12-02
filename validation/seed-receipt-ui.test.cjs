@@ -109,6 +109,25 @@ async function receiptPage(t){
  };
 }
 
+test('the receipt names both settings from a verified opening notice',async t=>{
+ const {profileFor}=require('../core/profiles/index.cjs');
+ const notice={anchors:['最初の注意','架空の作品'],text:'これは架空の作品です。'};
+ const {application}=profileFor({engine:'renpy',official:{page:{ocrNotice:notice}},officialRev:2});
+ assert.deepEqual(application.layers[0].keys,['page.ocrNotice.anchors','page.ocrNotice.text']);
+ const show=await receiptPage(t);if(!show)return;
+ for(const [locale,anchors,text] of [
+  ['zh','开场注意事项的识别锚点','开场注意事项的校订正文'],
+  ['en','Opening notice OCR anchors','Opening notice verified text'],
+  ['ja','起動時の注意事項の OCR 照合語句','起動時の注意事項の校正済み本文'],
+ ]){
+  const card=await show(locale,{state:'applied',application});
+  const receipt=await card.locator('p').first().innerText();
+  assert.ok(receipt.includes(anchors),receipt);
+  assert.ok(receipt.includes(text),receipt);
+  assert.doesNotMatch(receipt,/page\.ocrNotice/);
+ }
+});
+
 for(const [key,labels] of [
  ['source.speakerColors',[
   ['zh','角色颜色：开启','角色颜色：关闭'],['en','Speaker colors = On','Speaker colors = Off'],['ja','話者の色 = オン','話者の色 = オフ'],

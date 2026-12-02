@@ -73,6 +73,81 @@ test('a notice screen of three paragraphs is one line, top to bottom (live: thre
   const ids=r.show(screen,{at:2000});r.show(screen,{ids,at:2400});r.run(5000);
   assert.deepEqual(r.lines(),['本作品に登場するキャラクターは全て18歳以上です。'+String.fromCharCode(10)+'本作品はフィクションです。登場する人物名は全て架空のものです。']);
  }finally{r.done();}});
+function openingNoticeFixture(){
+ const {profileFor}=require('../core/profiles/index.cjs');
+ const confirmation='この作品はフィクションです。\n実在の人物や団体などとは一切関係ありません。\n遊ぶ際には十分ご注意ください。';
+ const anchors=['団体などとは一切','可能性のある描写'];
+ const edition={engine:'renpy',exe:'inlovedx.exe',exeSha256:'e1c7d09afcada193579ac21b5e3c3ab9eb710576ebc835358add821ddde3a139'};
+ const seed=profileFor(edition);
+ const profile=seed.gameKey==='inkya-lovecome'?seed:profileFor({...edition,official:{page:{ocrNotice:{anchors,text:confirmation}}}});
+ const notice=profile.page.ocrNotice?.text||confirmation;
+ const groups=[
+  ['主意》',846,21,89,32],
+  ['実在の丿、や団体などとは一切関イ',265,110,566,33],
+  ['ー場人物(る以下の描写カヾ含まれています。',263,243,754,34],
+  ['◆その他元にる可能性のある描写',268,489,642,55],
+ ].map(([text,x,y,w,h])=>({text,rows:[{text,x,y,w,h}]}));
+ const screen={sw:1739,sh:978,others:0,groups};
+ return {profile,notice,screen,hasSeed:seed.gameKey==='inkya-lovecome'};
+}
+test('the four-group Ren’Py warning yields the confirmed notice and clears when its image leaves',()=>{
+ const {profile,notice,screen,hasSeed}=openingNoticeFixture(),{groups}=screen;
+ const r=rig();try{
+  r.h.setProfile(profile);
+  const partial={...screen,groups:[...groups.slice(0,3),{...groups[3],text:'ゲームに戻りますか？'}]};
+  const miss=r.show(partial,{at:2000});r.run(3000);assert.deepEqual(r.lines(),[],'one anchor is insufficient');
+  r.hide(miss,3100);
+  r.h.artScanCount(4);
+  const ids=r.show(screen,{at:4000});r.run(5000);
+  assert.deepEqual(r.lines(),[notice],'the reader gets the confirmed Japanese, including text OCR missed');
+  assert.match(notice,/^この作品はフィクションです。/);
+  assert.match(notice,/遊ぶ際には十分ご注意ください。$/);
+  if(hasSeed)assert.match(notice,/◆暴力描写[\s\S]*◆差別描写[\s\S]*◆性的描写[\s\S]*◆その他/u);
+  r.run(12000);assert.equal(r.h.state.hookSource,notice,'four OCR groups still on the image do not clear the notice');
+  r.hide(ids,12500);
+  assert.equal(r.h.state.hookSource,'','leaving the image clears the notice');
+ }finally{r.done();clearInterval(r.h.timer);}
+});
+test('the first visible opening-notice fragment can arrive before the other groups',()=>{
+ const {profile,notice,screen}=openingNoticeFixture();
+ const r=rig();try{
+  r.h.setProfile(profile);
+  r.h.artScanCount(1);
+  r.show({...screen,groups:[screen.groups[1]]},{at:2000});
+  r.run(2800);
+  r.h.artScanCount(4);
+  r.show({...screen,groups:screen.groups.filter((_,i)=>i!==1)},{at:2800});
+  r.run(3800);
+  assert.deepEqual(r.lines(),[notice]);
+ }finally{r.done();clearInterval(r.h.timer);}
+});
+test('an opening-notice match does not clear already located choices',()=>{
+ const {profile,screen}=openingNoticeFixture();
+ const r=rig();try{
+  r.h.setProfile(profile);
+  r.h.choice=r.h.newChoiceCapture();
+  const options=['ゲームを続ける','タイトルへ戻る'];
+  r.h.choiceOptions=options;
+  r.h.choiceBoxes({type:'hookChoiceBoxes',sw:screen.sw,sh:screen.sh,items:options.map((text,i)=>({text,x0:650,x1:950,y0:700+i*70,y1:750+i*70}))});
+  assert.deepEqual(r.h.state.hookChoices.items.map(item=>item.text),options);
+  r.h.artScanCount(4);
+  r.show(screen,{at:2000});
+  r.run(2800);
+  assert.deepEqual(r.lines(),[]);
+  assert.deepEqual(r.h.state.hookChoices.items.map(item=>item.text),options);
+ }finally{r.done();clearInterval(r.h.timer);}
+});
+test('a confirmed opening notice stays in the reader while the dialogue box is hidden',()=>{
+ const {profile,notice,screen}=openingNoticeFixture();
+ const r=rig();try{
+  r.h.setProfile(profile);
+  r.h.dialogState(false);
+  r.h.artScanCount(4);
+  r.show(screen,{at:2000});
+  r.run(2800);
+  assert.deepEqual(r.lines(),[notice]);
+ }finally{r.done();clearInterval(r.h.timer);}
+});
 test('ファタモルガーナの館 live: a card read once before it faded is a line; a once read without kana or too short is not; a logo with OCR radicals never; a flow page shows OCR lines as they are',()=>{
  const r=rig();try{
   r.h.flowPage=true;

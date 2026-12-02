@@ -1,4 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+import { readerLabels, readerMenu } from './novel-reader-controls.js';
+import { bindComic, comicLabels, comicModeControls } from './novel-comic.js';
+import { defaults as pdfDefaults, pdfSettingsLabels, pdfSettingsState, pdfSettingsMenu, bindPdfSettings,
+  pdfMode, pdfStrip, pdfStripPage, pdfImageFilter, pdfFavorites } from './novel-pdf-settings.js';
 
 const asset = name => new URL('./vendor/pdfjs/' + name, import.meta.url).href;
 const chunkSize = 512 * 1024;
@@ -83,11 +87,11 @@ const labels = {
     fit: 'Fit page', loading: 'Opening PDF…', error: 'Could not open PDF', password: 'PDF password', unlock: 'Open' },
 };
 
-export function openPdfReader(host, { api, esc, locale, id, startPage = 0, hasCover, onExit }) {
+export function openPdfReader(host, { api, esc, locale, id, title, toast, lookup, windowAction, startPage = 0, hasCover, onExit }) {
   const w = labels[locale] || labels.zh;
-  host.innerHTML = `<section class="nv-pdf" aria-label="PDF">
-    <div class="nv-pdf-tools">
-      <button type="button" class="nv-ghost" data-action="exit" title="${esc(w.back)}" aria-label="${esc(w.back)}">‹</button>
+  const settingsLabels=pdfSettingsLabels(locale);
+  const reader=readerLabels[locale]||readerLabels.zh;
+  const menuContent = `<div class="nv-pdf-tools">
       <div class="nv-pdf-nav">
         <button type="button" data-action="previous" title="${esc(w.previous)}" aria-label="${esc(w.previous)}">‹</button>
         <input data-pdf-page type="number" min="1" value="1" aria-label="${esc(w.page)}">
@@ -99,35 +103,58 @@ export function openPdfReader(host, { api, esc, locale, id, startPage = 0, hasCo
         <button type="button" data-action="fit" title="${esc(w.fit)}" aria-label="${esc(w.fit)}">100%</button>
         <button type="button" data-action="larger" title="${esc(w.larger)}" aria-label="${esc(w.larger)}">+</button>
       </div>
-    </div>
+      ${comicModeControls(comicLabels[locale] || comicLabels.zh, esc)}
+      ${pdfSettingsMenu(settingsLabels,esc,reader)}
+      <button type="button" class="nv-ghost" data-action="fullscreen">${esc(reader.full)}</button>
+      <button type="button" class="nv-ghost" data-action="exit">${esc(w.back)}</button>
+    </div>`;
+  host.innerHTML = `<section class="nv-pdf" aria-label="PDF">
     <div class="nv-pdf-stage">
       <p role="status" data-pdf-status>${esc(w.loading)}</p>
       <form data-pdf-unlock hidden>
         <input type="password" autocomplete="off" aria-label="${esc(w.password)}" placeholder="${esc(w.password)}">
         <button type="submit" class="nv-primary">${esc(w.unlock)}</button>
       </form>
-      <canvas hidden></canvas>
+      <div class="nv-pdf-rail"></div>
     </div>
+    <div class="nv-pdf-indicators"><span data-pdf-indicator hidden></span><time data-pdf-clock hidden></time></div>
+    <div class="rd-pop nv-comic-study" hidden></div>
+    <div class="nr-reader-ui">${readerMenu(reader, w, esc, menuContent)}</div>
   </section>`;
   const stage = host.querySelector('.nv-pdf-stage');
-  let canvas = stage.querySelector('canvas');
+  const rail=stage.querySelector('.nv-pdf-rail');
+  const shell=stage.parentElement;
+  const indicator=host.querySelector('[data-pdf-indicator]');
+  const clock=host.querySelector('[data-pdf-clock]');
   const pageField = host.querySelector('[data-pdf-page]');
   const status = stage.querySelector('[data-pdf-status]');
   const unlock = stage.querySelector('[data-pdf-unlock]');
   const button = action => host.querySelector(`[data-action="${action}"]`);
   const cancellation = new AbortController();
+  const menu = host.querySelector('[data-reader-menu]');
+  const trigger = host.querySelector('.nr-menu-trigger');
+  const comic = bindComic({ api, host, layer: stage, sheet: shell,
+    pop: host.querySelector('.nv-comic-study'), esc, locale, id, title, toast, lookup, signal: cancellation.signal, loadPage: studyPage });
+  const settings=pdfSettingsState(id), prefs=()=>settings.values;
+  const mode=()=>pdfMode(prefs().mode);
+  const motion=()=>prefs().animation&&!matchMedia('(prefers-reduced-motion: reduce)').matches;
   let alive = true;
   let doc;
   let loading;
   const rendered = new Map();
+  const slots=new Map(), sizes=new Map();
   const failed = new Set();
   let job;
   let idle;
   let generation = 0;
   let timer;
+  const studyRenders=new Set();
   let activePage = 1;
   let direction = 1;
   let zoom = 1;
+  let strip, typical=.70, shown=0, wanted=[], positionFrame=0, resizeFrame=0, wheelTarget, wheelFrame=0;
+  let gesture, suppressClick=false, clickTimer, autoTimer, clockTimer, batteryTimer, battery, nativePercent, fullscreen=false;
+  let wheelSum=0, wheelTurn=0;
 
   function save() {
     if (!doc) return;
@@ -140,25 +167,75 @@ export function openPdfReader(host, { api, esc, locale, id, startPage = 0, hasCo
     status.hidden = false;
   }
 
-  function discard(buffer) {
-    if (buffer !== canvas) buffer.width = buffer.height = 0;
-  }
+  function discard(buffer) { buffer.width = buffer.height = 0; }
 
   function clearCache() {
     ++generation;
     for (const buffer of rendered.values()) discard(buffer);
     rendered.clear();
     failed.clear();
+    for (const page of slots.keys()) removeSlot(page);
+    shown=0;
   }
 
-  function display(buffer) {
-    if (buffer !== canvas) {
-      const previous = canvas;
-      previous.replaceWith(buffer);
-      canvas = buffer;
-      if (![...rendered.values()].includes(previous)) discard(previous);
+  function removeSlot(page) {
+    const slot=slots.get(page);
+    if (!slot) return;
+    comic.forget(page);
+    slots.delete(page);
+    slot.remove();
+  }
+
+  async function studyPage(number, textOnly = false) {
+    const page = await doc.getPage(number);
+    if (!alive) return null;
+    const size = page.getViewport({ scale: 1 });
+    const viewport = page.getViewport({ scale: 1600 / Math.max(size.width, size.height) });
+    if (textOnly) {
+      const { items, styles } = await page.getTextContent().catch(() => ({ items: [], styles: {} }));
+      const native = items.filter(item => item.transform && /[\p{L}\p{N}\p{P}\p{S}\p{Co}\0]/u.test(item.str || '')).map(item => {
+        const [a, b, c, d] = viewport.transform;
+        const [ea, eb, ec, ed, px, py] = item.transform;
+        const vertical = item.dir === 'ttb' || !!styles[item.fontName]?.vertical;
+        const angle = Math.atan2(b * ea + d * eb, a * ea + c * eb);
+        const cross = Math.hypot(ec, ed) * viewport.scale;
+        const length = Math.abs(vertical ? item.height : item.width) * viewport.scale;
+        const w = vertical ? cross : length, h = vertical ? length : cross;
+        const [cx, cy] = viewport.convertToViewportPoint(px, py);
+        const ascent = styles[item.fontName]?.ascent;
+        const along = vertical ? cross*.12 : w/2;
+        const across = vertical ? h/2 : h*(.5-(Number.isFinite(ascent)?ascent:.82));
+        return { text:item.str, x:(cx+Math.cos(angle)*along-Math.sin(angle)*across)/viewport.width,
+          y:(cy+Math.sin(angle)*along+Math.cos(angle)*across)/viewport.height,
+          w:w/viewport.width, h:h/viewport.height, font:cross/viewport.height,
+          native:true, eol:!!item.hasEOL, vertical, angle:angle*180/Math.PI };
+      }).filter(item => item.w>0 && item.h>0);
+      return { native, aspect:viewport.width/viewport.height };
     }
-    status.hidden = true;
+    const buffer = document.createElement('canvas');
+    buffer.width = Math.ceil(viewport.width);
+    buffer.height = Math.ceil(viewport.height);
+    const task = page.render({ canvas: buffer, canvasContext: buffer.getContext('2d', { alpha: false }), viewport, background: '#fff' });
+    studyRenders.add(task);
+    task.onContinue = resume => {
+      const whenVisible = () => {
+        if (!alive || !studyRenders.has(task)) return;
+        if (job?.number === activePage && !rendered.has(activePage)) requestIdleCallback(whenVisible, { timeout: 70 });
+        else resume();
+      };
+      requestIdleCallback(whenVisible, { timeout: 70 });
+    };
+    try {
+      await task.promise;
+      if (!alive) { discard(buffer); return null; }
+      return { canvas: buffer };
+    } catch (error) {
+      discard(buffer);
+      if (alive) throw error;
+      return null;
+    } finally {
+      studyRenders.delete(task);
+    }
   }
 
   function releaseJob() {
@@ -168,6 +245,136 @@ export function openPdfReader(host, { api, esc, locale, id, startPage = 0, hasCo
     previous.task?.cancel();
   }
 
+  function pageSize(number) {
+    const aspect=sizes.get(number)?.aspect||typical;
+    if (strip) return strip.sizes[number];
+    const height=Math.max(1,Math.min(stage.clientHeight-32,(stage.clientWidth-32)/aspect))*zoom;
+    return {width:height*aspect,height};
+  }
+
+  function scrollAxis() {
+    const key=mode().vertical?'scrollTop':'scrollLeft';
+    const viewport=mode().vertical?stage.clientHeight:stage.clientWidth;
+    const max=Math.max(0,(strip?.extent||0)-viewport);
+    return {key,viewport,max};
+  }
+
+  function position() {
+    const {key,max}=scrollAxis();
+    return mode().reverse?max-stage[key]:stage[key];
+  }
+
+  function setPosition(value) {
+    const {key,max}=scrollAxis();
+    const point=Math.min(Math.max(0,value),max);
+    stage[key]=mode().reverse?max-point:point;
+  }
+
+  function centerPage(number,fraction=.5) {
+    const {viewport}=scrollAxis();
+    setPosition(strip.offsets[number]+(strip.offsets[number+1]-strip.offsets[number]-8)*fraction-viewport/2);
+  }
+
+  function jumpToPage(number) {
+    const {viewport}=scrollAxis();
+    const length=strip.offsets[number+1]-strip.offsets[number]-8;
+    if (length>=viewport-32) setPosition(strip.offsets[number]-16);
+    else centerPage(number);
+  }
+
+  function placeSlot(page) {
+    const slot=slots.get(page);
+    const {width,height}=pageSize(page);
+    slot.style.width=`${width}px`;
+    slot.style.height=`${height}px`;
+    const railWidth=rail.clientWidth, railHeight=rail.clientHeight;
+    let left=(railWidth-width)/2, top=(railHeight-height)/2;
+    if (strip) {
+      if (mode().vertical) top=strip.offsets[page];
+      else left=mode().reverse?strip.extent-strip.offsets[page]-width:strip.offsets[page];
+    }
+    slot.style.left=`${left}px`;
+    slot.style.top=`${top}px`;
+  }
+
+  function makeSlot(page) {
+    const slot=document.createElement('div');
+    slot.className='nv-pdf-sheet';
+    slot.dataset.pdfSheet=page;
+    slots.set(page,slot);
+    rail.append(slot);
+    placeSlot(page);
+    return slot;
+  }
+
+  function updateRail(keepPosition=true) {
+    if (!doc) return;
+    const axis=mode();
+    const previous=strip, old=previous&&keepPosition?position():0;
+    const start=previous?.offsets[activePage]||0;
+    const length=previous?(previous.offsets[activePage+1]-start-8):0;
+    const anchor=length?Math.max(0,Math.min(1,(old+scrollAxis().viewport/2-start)/length)):.5;
+    strip=axis.continuous?pdfStrip(sizes,stage.clientWidth,stage.clientHeight,zoom,prefs().widthLimit,axis.vertical,doc.numPages,typical):null;
+    const size=pageSize(activePage);
+    const totalWidth=strip?(axis.vertical?strip.cross:strip.extent):size.width+32;
+    const totalHeight=strip?(axis.vertical?strip.extent:strip.cross):size.height+32;
+    rail.style.width=`${Math.ceil(Math.max(stage.clientWidth,totalWidth))}px`;
+    rail.style.height=`${Math.ceil(Math.max(stage.clientHeight,totalHeight))}px`;
+    for (const page of slots.keys()) placeSlot(page);
+    if (strip&&keepPosition) centerPage(activePage,anchor);
+  }
+
+  function display(page,buffer) {
+    const slot=slots.get(page)||makeSlot(page);
+    if (slot.firstElementChild===buffer) return;
+    if (slot.firstElementChild) comic.forget(page);
+    const overlay=document.createElement('div');
+    overlay.className='nv-comic-layer';
+    slot.replaceChildren(buffer,overlay);
+    comic.present(page,overlay);
+    if (page===activePage) {
+      status.hidden=true;
+      button('favorite').disabled=false;
+    }
+    if (!strip&&shown&&shown!==page&&motion()) {
+      const offset=(mode().reverse?-1:1)*direction*12;
+      const translate=mode().vertical?`0 ${offset}px`:`${offset}px 0`;
+      slot.animate([{opacity:.55,translate},{opacity:1,translate:'0 0'}],{duration:160,easing:'ease-out'});
+    }
+    if (!strip) shown=page;
+  }
+
+  function visiblePages() {
+    if (!strip) return [activePage];
+    const start=position(), first=pdfStripPage(strip,start), last=pdfStripPage(strip,start+scrollAxis().viewport);
+    return Array.from({length:last-first+1},(_,i)=>first+i);
+  }
+
+  function paint() {
+    const visible=visiblePages();
+    for (const page of slots.keys()) if (!visible.includes(page)) removeSlot(page);
+    for (const page of visible) {
+      if (rendered.has(page)) display(page,rendered.get(page));
+      else if (strip&&!slots.has(page)) makeSlot(page);
+    }
+    if (!strip&&slots.has(activePage)) placeSlot(activePage);
+    return visible;
+  }
+
+  function evict() {
+    let pixels=0;
+    const keys=[...rendered.keys()].sort((a,b)=>Number(slots.has(b))-Number(slots.has(a))||
+      Number(wanted.includes(b))-Number(wanted.includes(a))||Math.abs(a-activePage)-Math.abs(b-activePage));
+    for (const page of keys) {
+      const canvas=rendered.get(page);
+      pixels+=canvas.width*canvas.height;
+      if (!slots.has(page)&&(!wanted.includes(page)||pixels>54_000_000)) {
+        rendered.delete(page);
+        discard(canvas);
+      }
+    }
+  }
+
   async function render(number) {
     const request = { number, generation, task: null };
     job = request;
@@ -175,119 +382,471 @@ export function openPdfReader(host, { api, esc, locale, id, startPage = 0, hasCo
     try {
       const page = await doc.getPage(number);
       if (!alive || request !== job || request.generation !== generation) return;
-      const size = page.getViewport({ scale: 1 });
-      const fit = Math.max(.1, Math.min((stage.clientWidth - 32) / size.width, (stage.clientHeight - 32) / size.height));
-      const viewport = page.getViewport({ scale: fit * zoom });
-      const density = Math.min(devicePixelRatio || 1, 2, Math.sqrt(8_000_000 / (viewport.width * viewport.height)));
-      buffer = document.createElement('canvas');
-      buffer.width = Math.max(1, Math.floor(viewport.width * density));
-      buffer.height = Math.max(1, Math.floor(viewport.height * density));
-      buffer.style.width = viewport.width + 'px';
-      buffer.style.height = viewport.height + 'px';
-      request.task = page.render({ canvas: buffer, canvasContext: buffer.getContext('2d', { alpha: false }), viewport,
-        transform: [density, 0, 0, density, 0, 0], background: '#fff' });
-      await request.task.promise;
-      if (!alive || request !== job || request.generation !== generation) return;
-      rendered.set(number, buffer);
-      if (number === activePage) display(buffer);
-      if (rendered.size > 3) {
-        const farthest = [...rendered.keys()].sort((a, b) => Math.abs(activePage - b) - Math.abs(activePage - a))[0];
-        discard(rendered.get(farthest));
-        rendered.delete(farthest);
+      const original=page.getViewport({scale:1});
+      if (!sizes.has(number)) {
+        const aspect=original.width/original.height;
+        sizes.set(number,{aspect});
+        if (strip?Math.abs(aspect-typical)>.0001:number===activePage) updateRail();
       }
+      const size=pageSize(number);
+      const viewport=page.getViewport({scale:size.width/original.width});
+      const density=Math.min(devicePixelRatio||1,2,Math.sqrt(8_000_000/(viewport.width*viewport.height)));
+      buffer=document.createElement('canvas');
+      buffer.width=Math.max(1,Math.floor(viewport.width*density));
+      buffer.height=Math.max(1,Math.floor(viewport.height*density));
+      request.task=page.render({canvas:buffer,canvasContext:buffer.getContext('2d',{alpha:false}),viewport,
+        transform:[density,0,0,density,0,0],background:'#fff'});
+      await request.task.promise;
+      if (!alive || request!==job || request.generation!==generation) return;
+      rendered.set(number,buffer);
     } catch {
-      if (!alive || request !== job || request.generation !== generation) return;
+      if (!alive || request!==job || request.generation!==generation) return;
       failed.add(number);
-      if (number === activePage) fail();
+      if (number===activePage) fail();
     } finally {
-      if (buffer && rendered.get(number) !== buffer) discard(buffer);
-      if (job === request) {
-        job = null;
+      if (buffer&&rendered.get(number)!==buffer) discard(buffer);
+      if (job===request) {
+        job=null;
         draw();
       }
     }
   }
 
   function draw() {
-    if (!doc || !alive) return;
+    if (!doc||!alive) return;
     cancelIdleCallback(idle);
-    const buffer = rendered.get(activePage);
-    if (buffer) display(buffer);
-    if (job && (job.generation !== generation || (!buffer && job.number !== activePage))) releaseJob();
-    if (job) return;
-    if (!buffer) {
-      if (!failed.has(activePage)) void render(activePage);
-      return;
+    const visible=paint();
+    wanted=[activePage,...visible.filter(page=>page!==activePage)];
+    for (let offset=1;offset<=prefs().preload;offset++) {
+      for (const page of [activePage+offset*direction,activePage-offset*direction]) {
+        if (page>=1&&page<=doc.numPages&&!wanted.includes(page)) wanted.push(page);
+      }
     }
-    idle = requestIdleCallback(() => {
-      if (!alive || job) return;
-      const neighbor = [activePage + direction, activePage - direction].find(number =>
-        number >= 1 && number <= doc.numPages && !rendered.has(number) && !failed.has(number));
-      if (neighbor !== undefined) void render(neighbor);
-    }, { timeout: 240 });
+    evict();
+    if (job&&(job.generation!==generation||!wanted.includes(job.number)||
+        (!rendered.has(activePage)&&!visible.includes(job.number)))) releaseJob();
+    if (job) return;
+    const next=wanted.find(page=>!rendered.has(page)&&!failed.has(page));
+    if (next===undefined) return;
+    if (visible.includes(next)) void render(next);
+    else if ([...rendered.values()].reduce((n,c)=>n+c.width*c.height,0)<46_000_000) {
+      idle=requestIdleCallback(()=>{ if (alive&&!job&&wanted.includes(next)) void render(next); },{timeout:240});
+    }
   }
 
   function updateControls() {
-    pageField.value = activePage;
-    pageField.disabled = !doc;
-    button('previous').disabled = !doc || activePage <= 1;
-    button('next').disabled = !doc || activePage >= doc.numPages;
-    button('fit').textContent = Math.round(zoom * 100) + '%';
-    button('smaller').disabled = !doc || zoom <= .5;
-    button('larger').disabled = !doc || zoom >= 3;
-    button('fit').disabled = !doc;
+    pageField.value=activePage;
+    pageField.disabled=!doc;
+    button('previous').disabled=!doc||activePage<=1;
+    button('next').disabled=!doc||activePage>=doc.numPages;
+    button('fit').textContent=Math.round(zoom*100)+'%';
+    button('smaller').disabled=!doc||zoom<=.5;
+    button('larger').disabled=!doc||zoom>=3;
+    button('fit').disabled=!doc;
+    button('favorite').disabled=!rendered.has(activePage);
+    indicator.hidden=!doc||!prefs().pageNumber;
+    indicator.textContent=doc?`${activePage} / ${doc.numPages}`:'';
+    const horizontalReverse=mode().reverse;
+    button('previous').textContent=mode().vertical?'⌃':horizontalReverse?'›':'‹';
+    button('next').textContent=mode().vertical?'⌄':horizontalReverse?'‹':'›';
+  }
+
+  function queueSave() {
+    clearTimeout(timer);
+    timer=setTimeout(save,320);
+  }
+
+  function autoAdvance() {
+    clearTimeout(autoTimer);
+    if (!alive||!doc||!prefs().auto||activePage>=doc.numPages||!menu.hidden||document.hidden) return;
+    autoTimer=setTimeout(()=>{
+      if (!gesture&&!host.querySelector('.nv-comic-study:not([hidden])')) go(activePage+1);
+      else autoAdvance();
+    },prefs().interval*1000);
+  }
+
+  function selectPage(target) {
+    if (target===activePage) return;
+    direction=Math.sign(target-activePage);
+    activePage=target;
+    comic.page(target);
+    updateControls();
+    queueSave();
+    autoAdvance();
   }
 
   function go(next) {
     if (!doc) return;
-    const target = Math.max(1, Math.min(doc.numPages, Math.trunc(Number(next) || activePage)));
-    if (target !== activePage) direction = Math.sign(target - activePage);
-    activePage = target;
+    stopWheel();
+    const target=Math.max(1,Math.min(doc.numPages,Math.trunc(Number(next)||activePage)));
+    selectPage(target);
     failed.delete(activePage);
-    updateControls();
-    stage.scrollTo(0, 0);
+    if (!strip) updateRail(false);
+    if (strip) jumpToPage(activePage);
+    else stage.scrollTo(0,0);
     draw();
-    clearTimeout(timer);
-    timer = setTimeout(save, 320);
+    queueSave();
+    autoAdvance();
   }
 
-  function resize(nextZoom) {
-    zoom = Math.max(.5, Math.min(3, nextZoom));
+  function viewportAnchor(x,y) {
+    const stageRect=stage.getBoundingClientRect();
+    const page=typeof x==='number'&&typeof y==='number'
+      ? Number(document.elementFromPoint(x,y)?.closest('[data-pdf-sheet]')?.dataset.pdfSheet)||activePage : activePage;
+    const slot=slots.get(page);
+    const rect=slot?.getBoundingClientRect();
+    if (!rect) return null;
+    const px=x??stageRect.left+stageRect.width/2, py=y??stageRect.top+stageRect.height/2;
+    return {page,u:(px-rect.left)/rect.width,v:(py-rect.top)/rect.height,
+      x:px-stageRect.left,y:py-stageRect.top};
+  }
+
+  function resize(nextZoom,anchor=viewportAnchor()) {
+    if (!doc) return;
+    zoom=Math.max(.5,Math.min(3,nextZoom));
+    stopWheel();
     updateControls();
     clearCache();
+    releaseJob();
+    updateRail(true);
+    if (anchor&&(strip||anchor.page===activePage)) {
+      const size=pageSize(anchor.page);
+      const anchorSlot=makeSlot(anchor.page);
+      const left=parseFloat(anchorSlot.style.left), top=parseFloat(anchorSlot.style.top);
+      stage.scrollTo(Math.max(0,left+anchor.u*size.width-anchor.x),Math.max(0,top+anchor.v*size.height-anchor.y));
+    }
+    comic.dismiss();
     draw();
+  }
+
+  function stopWheel() {
+    cancelAnimationFrame(wheelFrame);
+    wheelFrame=0;
+    wheelTarget=undefined;
+  }
+
+  function followScroll() {
+    if (!strip) return;
+    cancelAnimationFrame(positionFrame);
+    positionFrame=requestAnimationFrame(()=>{
+      if (!alive||!strip) return;
+      const {max,viewport}=scrollAxis(), point=position();
+      const page=point<2?1:max-point<2?doc.numPages:pdfStripPage(strip,point+viewport/2);
+      selectPage(page);
+      draw();
+    });
+  }
+
+  function scrollByWheel(delta) {
+    const {max}=scrollAxis();
+    wheelTarget=Math.min(max,Math.max(0,(wheelTarget??position())+delta));
+    if (!motion()) {setPosition(wheelTarget);wheelTarget=undefined;return;}
+    if (wheelFrame) return;
+    const step=()=>{
+      wheelFrame=0;
+      if (wheelTarget===undefined) return;
+      const point=position(), distance=wheelTarget-point;
+      if (Math.abs(distance)<2) {setPosition(wheelTarget);wheelTarget=undefined;return;}
+      setPosition(point+distance*.34);
+      wheelFrame=requestAnimationFrame(step);
+    };
+    wheelFrame=requestAnimationFrame(step);
+  }
+
+  function onWheel(event) {
+    if (!doc||event.ctrlKey||event.metaKey) return;
+    const vertical=mode().vertical;
+    const scale=event.deltaMode===1?16:event.deltaMode===2?(vertical?stage.clientHeight:stage.clientWidth):1;
+    const delta=(vertical?event.deltaY:(Math.abs(event.deltaX)>Math.abs(event.deltaY)?event.deltaX:event.deltaY))*scale;
+    if (!delta) return;
+    if (strip) {
+      event.preventDefault();
+      const horizontalGesture=!vertical&&Math.abs(event.deltaX)>Math.abs(event.deltaY);
+      scrollByWheel(delta*prefs().speed*(horizontalGesture&&mode().reverse?-1:1));
+      return;
+    }
+    const overflow=event.deltaX?stage.scrollWidth-stage.clientWidth:stage.scrollHeight-stage.clientHeight;
+    if (zoom>1&&overflow>2) return;
+    event.preventDefault();
+    const now=performance.now();
+    if (now-wheelTurn>250||Math.sign(wheelSum)!==Math.sign(delta)) wheelSum=0;
+    wheelSum+=delta*prefs().speed;
+    if (Math.abs(wheelSum)<50||now-wheelTurn<72) return;
+    const step=Math.sign(wheelSum);
+    wheelSum=0;
+    wheelTurn=now;
+    go(activePage+step);
+  }
+
+  function clockText() {
+    if (!prefs().info) return;
+    const time=new Intl.DateTimeFormat(locale||'zh',{hour:'2-digit',minute:'2-digit'}).format(new Date());
+    const percent=windowAction?nativePercent:Number.isFinite(battery?.level)?Math.round(battery.level*100):null;
+    clock.textContent=Number.isFinite(percent)?`${time} · ${percent}%`:time;
+  }
+
+  function updateClock() {
+    clock.hidden=!prefs().info;
+    clearInterval(clockTimer);
+    clearInterval(batteryTimer);
+    if (!prefs().info) return;
+    clockText();
+    clockTimer=setInterval(clockText,15000);
+    if (windowAction) {
+      const read=()=>api('novel_pdf_battery',{}).then(result=>{
+        if (!alive||!prefs().info) return;
+        nativePercent=result.percent;
+        clockText();
+      }).catch(()=>{});
+      void read();
+      batteryTimer=setInterval(read,60000);
+    } else if (!battery) navigator.getBattery?.().then(value=>{
+      if (!alive||!value||battery) return;
+      battery=value;
+      value.addEventListener('levelchange',clockText,{signal:cancellation.signal});
+      clockText();
+    }).catch(()=>{});
+  }
+
+  let windowChange=Promise.resolve();
+  function setFullscreen(next) {
+    if (fullscreen===next) return;
+    fullscreen=next;
+    button('fullscreen').textContent=next?reader.unfull:reader.full;
+    host.classList.toggle('nr-fullscreen',next);
+    windowChange=windowChange.then(async()=>{
+      if (next!==fullscreen) return;
+      try {
+        if (windowAction) await windowAction(next?'fullscreen_on':'fullscreen_off');
+        else if (next) await shell.requestFullscreen?.();
+        else if (document.fullscreenElement===shell) await document.exitFullscreen();
+      } catch { /* The reader can still fill the application window. */ }
+    });
+  }
+
+  const savedPanel=host.querySelector('[data-pdf-favorites]');
+  const savedRows=host.querySelector('[data-pdf-saved]');
+  let savedUrls=[], imagesRequest=0;
+  function releaseSavedUrls() {
+    for (const url of savedUrls) URL.revokeObjectURL(url);
+    savedUrls=[];
+  }
+  async function refreshFavorites() {
+    const request=++imagesRequest;
+    try {
+      const images=await pdfFavorites.list(id);
+      if (!alive||request!==imagesRequest) return;
+      releaseSavedUrls();
+      savedRows.replaceChildren();
+      if (!images.length) {savedRows.textContent=settingsLabels.empty;return;}
+      for (const {page,blob} of images) {
+        const row=document.createElement('div');
+        const url=URL.createObjectURL(blob);
+        savedUrls.push(url);
+        row.className='nv-pdf-saved-row';
+        const jump=document.createElement('button');
+        jump.type='button';
+        const image=document.createElement('img');
+        image.src=url;
+        image.alt='';
+        image.loading='lazy';
+        jump.append(image,document.createTextNode(` ${w.page} ${page}`));
+        jump.onclick=()=>{go(page);setMenu(false);};
+        const download=document.createElement('a');
+        download.href=url;
+        download.download=`${String(title||'PDF').replace(/[\\/:*?"<>|]/g,'_').slice(0,80)}-${page}.jpg`;
+        download.textContent=settingsLabels.download;
+        const remove=document.createElement('button');
+        remove.type='button';
+        remove.textContent=settingsLabels.remove;
+        remove.onclick=()=>pdfFavorites.remove(id,page).then(refreshFavorites).catch(()=>toast?.(settingsLabels.failed));
+        row.append(jump,download,remove);
+        savedRows.append(row);
+      }
+    } catch { if (alive) savedRows.textContent=settingsLabels.failed; }
+  }
+
+  function favorite(page=activePage) {
+    const canvas=rendered.get(page);
+    if (!canvas) return;
+    canvas.toBlob(async blob=>{
+      if (!blob||!alive) return;
+      try {
+        await pdfFavorites.put(id,page,blob);
+        if (alive) {toast?.(settingsLabels.saved);if (savedPanel.open) void refreshFavorites();}
+      } catch { if (alive) toast?.(settingsLabels.failed); }
+    },'image/jpeg',.92);
+  }
+
+  function endGesture(event) {
+    if (gesture?.id!==event.pointerId) return;
+    const state=gesture;
+    gesture=null;
+    clearTimeout(state.timer);
+    if (state.held) resize(state.zoom,state.anchor);
+    autoAdvance();
+  }
+
+  function onSettings(before) {
+    const next=prefs();
+    shell.dataset.pdfMode=next.mode;
+    rail.style.setProperty('--nv-pdf-filter',pdfImageFilter(next));
+    comic.setPreload(next.preload);
+    if (before.translation!==next.translation) comic.setTranslationMode(next.translation);
+    if (before.mode!==next.mode||(strip&&before.widthLimit!==next.widthLimit)) {
+      stopWheel();
+      clearCache();
+      releaseJob();
+      strip=null;
+      if (doc) go(activePage);
+    } else draw();
+    if (before.info!==next.info) updateClock();
+    if (before.systemBars!==next.systemBars) setFullscreen(!next.systemBars);
+    updateControls();
+    autoAdvance();
   }
 
   function exit() {
     if (!alive) return;
-    alive = false;
+    alive=false;
     clearTimeout(timer);
+    clearTimeout(autoTimer);
+    clearTimeout(gesture?.timer);
+    clearTimeout(clickTimer);
+    clearInterval(clockTimer);
+    clearInterval(batteryTimer);
+    stopWheel();
+    cancelAnimationFrame(positionFrame);
+    cancelAnimationFrame(resizeFrame);
+    releaseSavedUrls();
     save();
+    setFullscreen(false);
     cancellation.abort();
+    for (const task of studyRenders) task.cancel();
     cancelIdleCallback(idle);
     releaseJob();
     clearCache();
-    loading?.destroy().catch(() => {});
+    loading?.destroy().catch(()=>{});
     onExit();
   }
-  button('exit').onclick = exit;
-  button('previous').onclick = () => go(activePage - 1);
-  button('next').onclick = () => go(activePage + 1);
-  button('smaller').onclick = () => resize(zoom / 1.25);
-  button('larger').onclick = () => resize(zoom * 1.25);
-  button('fit').onclick = () => resize(1);
-  pageField.onchange = () => go(pageField.value);
-  window.addEventListener('resize', () => { clearCache(); draw(); }, { signal: cancellation.signal });
-  window.addEventListener('keydown', event => {
-    if (event.key === 'Escape') { event.preventDefault(); exit(); return; }
-    if (event.target.closest?.('input') || event.ctrlKey || event.metaKey || event.altKey) return;
-    if (['PageDown', 'ArrowRight', 'PageUp', 'ArrowLeft'].includes(event.key)) {
-      event.preventDefault();
-      go(activePage + (['PageDown', 'ArrowRight'].includes(event.key) ? 1 : -1));
-    }
-  }, { signal: cancellation.signal });
-  updateControls();
 
+  const signal=cancellation.signal;
+  const refreshSettings=bindPdfSettings(host,settings,settingsLabels,onSettings,signal);
+  button('exit').onclick=exit;
+  button('previous').onclick=()=>go(activePage-1);
+  button('next').onclick=()=>go(activePage+1);
+  button('smaller').onclick=()=>resize(zoom/1.25);
+  button('larger').onclick=()=>resize(zoom*1.25);
+  button('fit').onclick=()=>resize(1);
+  button('favorite').onclick=()=>favorite();
+  button('fullscreen').onclick=()=>{
+    const before=prefs();
+    settings.assign({systemBars:fullscreen});
+    refreshSettings();
+    onSettings(before);
+  };
+  button('image-reset').onclick=()=>{
+    const before=prefs();
+    settings.assign({brightness:pdfDefaults.brightness,contrast:pdfDefaults.contrast,saturation:pdfDefaults.saturation,invert:false});
+    refreshSettings();
+    onSettings(before);
+  };
+  pageField.onchange=()=>go(pageField.value);
+  savedPanel.addEventListener('toggle',()=>{if (savedPanel.open) void refreshFavorites();},{signal});
+  function setMenu(open) {
+    menu.hidden=!open;
+    trigger.setAttribute('aria-expanded',String(open));
+    if (open) {
+      clearTimeout(clickTimer);
+      comic.dismiss();
+    }
+    autoAdvance();
+  }
+  trigger.onclick=()=>setMenu(menu.hidden);
+
+  stage.addEventListener('wheel',onWheel,{passive:false,signal});
+  stage.addEventListener('scroll',()=>{
+    comic.dismiss();
+    followScroll();
+  },{passive:true,signal});
+  stage.addEventListener('pointerdown',event=>{
+    if (!doc||event.button!==0||event.target.closest('.nv-comic-line-hit,.nv-comic-adjust,input,button,form')) return;
+    stopWheel();
+    suppressClick=false;
+    const state=gesture={id:event.pointerId,x:event.clientX,y:event.clientY,position:strip?position():0,
+      left:stage.scrollLeft,top:stage.scrollTop,zoom};
+    if (prefs().holdZoom) state.timer=setTimeout(()=>{
+      if (gesture!==state) return;
+      state.held=true;
+      suppressClick=true;
+      state.anchor=viewportAnchor(prefs().zoomAt==='pointer'?state.x:undefined,prefs().zoomAt==='pointer'?state.y:undefined);
+      resize(Math.max(zoom,Math.min(3,zoom*1.8)),state.anchor);
+    },460);
+  },{signal});
+  window.addEventListener('pointermove',event=>{
+    if (gesture?.id!==event.pointerId||gesture.held) return;
+    const dx=event.clientX-gesture.x, dy=event.clientY-gesture.y;
+    if (Math.hypot(dx,dy)<6&&!suppressClick) return;
+    clearTimeout(gesture.timer);
+    suppressClick=true;
+    if (event.pointerType==='touch') return;
+    if (strip) setPosition(gesture.position-(mode().vertical?dy:dx)*(mode().reverse?-1:1));
+    else if (zoom>1) stage.scrollTo(gesture.left-dx,gesture.top-dy);
+  },{signal});
+  window.addEventListener('pointerup',endGesture,{signal});
+  window.addEventListener('pointercancel',endGesture,{signal});
+  stage.addEventListener('click',event=>{
+    if (!doc||suppressClick||!prefs().click||!menu.hidden||event.target.closest('.nv-comic-line-hit,.nv-comic-adjust,input,button,form')) return;
+    const rect=stage.getBoundingClientRect();
+    const point=mode().vertical?(event.clientY-rect.top)/rect.height:(event.clientX-rect.left)/rect.width;
+    const side=point<.27?-1:point>.73?1:0;
+    if (!side) return;
+    clearTimeout(clickTimer);
+    const step=side*(mode().reverse?-1:1)*(prefs().reverse?-1:1);
+    if (prefs().doubleZoom) clickTimer=setTimeout(()=>go(activePage+step),320);
+    else go(activePage+step);
+  },{signal});
+  stage.addEventListener('dblclick',event=>{
+    if (!doc||!prefs().doubleZoom||event.target.closest('.nv-comic-line-hit,input,button,form')) return;
+    event.preventDefault();
+    clearTimeout(clickTimer);
+    resize(zoom===1?1.8:1,viewportAnchor(event.clientX,event.clientY));
+  },{signal});
+  stage.addEventListener('contextmenu',event=>{
+    if (prefs().favoriteGesture!=='right') return;
+    event.preventDefault();
+    favorite(Number(event.target.closest('[data-pdf-sheet]')?.dataset.pdfSheet)||activePage);
+  },{signal});
+  stage.addEventListener('auxclick',event=>{
+    if (event.button!==1||prefs().favoriteGesture!=='middle') return;
+    event.preventDefault();
+    favorite(Number(event.target.closest('[data-pdf-sheet]')?.dataset.pdfSheet)||activePage);
+  },{signal});
+  document.addEventListener('visibilitychange',autoAdvance,{signal});
+  window.addEventListener('resize',()=>{
+    cancelAnimationFrame(resizeFrame);
+    resizeFrame=requestAnimationFrame(()=>{if (doc) resize(zoom);});
+  },{signal});
+  window.addEventListener('keydown',event=>{
+    if (event.defaultPrevented) return;
+    if (event.key==='Escape') {
+      event.preventDefault();
+      if (!menu.hidden) setMenu(false);
+      else if (comic.close()) return;
+      else if (fullscreen) {
+        const before=prefs();
+        settings.assign({systemBars:true});
+        refreshSettings();
+        onSettings(before);
+      } else exit();
+      return;
+    }
+    if (event.target.closest?.('input,select,textarea,[contenteditable=true]')||event.ctrlKey||event.metaKey||event.altKey) return;
+    const step={PageDown:1,PageUp:-1,ArrowRight:mode().reverse?-1:1,ArrowLeft:mode().reverse?1:-1,ArrowDown:1,ArrowUp:-1}[event.key];
+    if (step) {event.preventDefault();go(activePage+step);}
+    else if (event.key==='Home'||event.key==='End') {event.preventDefault();go(event.key==='Home'?1:doc?.numPages);}
+  },{signal});
+  onSettings(pdfDefaults);
   (async () => {
     loading = await loadPdf(api, id, () => alive, fail);
     if (!loading) return;
@@ -308,7 +867,14 @@ export function openPdfReader(host, { api, esc, locale, id, startPage = 0, hasCo
     if (!alive) return;
     host.querySelector('[data-pdf-count]').textContent = ' / ' + doc.numPages;
     pageField.max = doc.numPages;
-    go(startPage + 1);
+    comic.count(doc.numPages);
+    const initial=Math.max(1,Math.min(doc.numPages,startPage+1));
+    const first=await doc.getPage(initial);
+    if (!alive) return;
+    const viewport=first.getViewport({scale:1});
+    typical=viewport.width/viewport.height;
+    sizes.set(initial,{aspect:typical});
+    go(initial);
     if (!hasCover) requestIdleCallback(() => {
       if (alive) storeFirstPage(api, id, doc, () => alive).catch(() => {});
     });

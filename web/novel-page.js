@@ -1002,7 +1002,7 @@ export async function mountNovel(main, ctx) {
     bodyEl.querySelector('[data-nv-back]').onclick = () => { bookId = ''; paint(); };
     const open = (chapterIdx, charOffset, startPage) => {
       bookId = book.id;
-      reading = { id: book.id, format: book.format, hasCover: Boolean(book.cover), chapterIdx: chapterIdx || 0, charOffset: charOffset || 0, startPage };
+      reading = { id: book.id, title: book.title, format: book.format, hasCover: Boolean(book.cover), chapterIdx: chapterIdx || 0, charOffset: charOffset || 0, startPage };
       paint();
     };
     bodyEl.querySelector('[data-nv-read]').onclick = () => open(startAt?.chapterIdx || 0, startAt?.charOffset || 0, startAt?.page || 0);
@@ -1307,7 +1307,7 @@ export async function mountNovel(main, ctx) {
         api, esc, toast, w, locale,
         windowAction: action => invoke('window_action', { action }),
         lookup: word => { try { window.__megulitOpenLookup?.(word); } catch { /* 没挂上就算了 */ } },
-        id: target.id, hasCover: target.hasCover,
+        id: target.id, title: target.title, hasCover: target.hasCover,
         chapterIdx: target.chapterIdx, charOffset: target.charOffset, startPage: target.startPage,
         onExit: done
       });
