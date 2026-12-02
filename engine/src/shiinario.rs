@@ -105,7 +105,10 @@ pub fn scene(name:&str,b:&[u8])->Option<Script>{
         if rest.starts_with(&[0x59,2]) && rest.get(6..9)==Some(&[0x0a,0xde,3]) && !pending.is_empty(){
             let mut options=std::mem::take(&mut pending);
             if destinations(b,&rest[9..],&mut options).is_some(){
-                script.choices.push(Choice{id:format!("{name}#{pos:x}/menu"),after:script.lines.len() as i64-1,options});
+                options.retain(|option|!option.text.trim().is_empty());
+                if !options.is_empty(){
+                    script.choices.push(Choice{id:format!("{name}#{pos:x}/menu"),after:script.lines.len() as i64-1,options});
+                }
             }
         }
         pos+=1;
