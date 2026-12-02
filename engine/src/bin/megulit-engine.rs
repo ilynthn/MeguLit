@@ -31,6 +31,7 @@ fn parse(engine: &str, input: &str, output: &str) -> Result<(), Box<dyn std::err
         "artemis" => parse_artemis(input)?,
         "cmvs" => megulit_engine::cmvs::parse(BufReader::new(std::fs::File::open(input)?))?,
         "nscripter" => megulit_engine::nscripter::parse(BufReader::new(std::fs::File::open(input)?))?,
+        "reallive" => megulit_engine::reallive::parse(BufReader::new(std::fs::File::open(input)?))?,
         "yuris" => megulit_engine::yuris::parse(BufReader::new(std::fs::File::open(input)?))?,
         _ => return Err("unknown script parser".into()),
     };

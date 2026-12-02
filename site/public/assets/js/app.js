@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // megulit.com page script: language and theme, the release data behind the download buttons, engine list, changelog.
 import { I18N } from './i18n.js';
-import { MIRROR, downloadSources, formatSize, formatDate, pickLang, renderMarkdown } from './core.mjs';
+import { MIRROR, downloadSources, formatSize, formatDate, installerDownload, mergeGithub, pickLang, renderMarkdown } from './core.mjs';
 import { onVisibleScroll, prepareDecorations, reducedMotion, watchViewport } from './motion.js';
 import { kana } from './spell.js';
 import { playIntro, introShown } from './intro.js';
@@ -125,17 +125,19 @@ async function getJson(url, ms) {
 
 function fillRelease() {
   const r = release;
-  const sources = downloadSources(r).filter(s => mirrorOk || s.id !== 'mirror');
-  if (!sources.length) return;
-  for (const a of $$('.js-download')) a.href = sources[0].url;
+  const setup = installerDownload(r);
+  const sources = downloadSources(setup).filter(s => mirrorOk || s.id !== 'mirror');
+  for (const a of $$('.js-download')) a.href = sources[0]?.url || r.page || 'https://github.com/ilynthn/MeguLit/releases/latest';
   for (const el of $$('.js-version')) el.textContent = 'v' + r.label;
   for (const el of $$('.js-title')) el.textContent = 'MeguLit v' + r.label;
-  for (const el of $$('.js-size')) el.textContent = formatSize(r.size, lang);
+  for (const el of $$('.js-size')) el.textContent = formatSize(setup?.size, lang) || '—';
   for (const el of $$('.js-date')) el.textContent = formatDate(r.published, lang);
-  for (const el of $$('.js-filename')) el.textContent = r.name;
-  for (const el of $$('.js-sha')) el.textContent = r.sha256;
+  for (const el of $$('.js-filename')) el.textContent = setup?.name || 'MeguLit-*-setup.exe';
+  for (const el of $$('.js-sha')) el.textContent = setup?.sha256 || '—';
+  const copy = $('.js-copy');
+  if (copy) copy.disabled = !setup?.sha256;
   const note = $('.js-source-note');
-  if (note && !mirrorOk) note.textContent = d('fallbackNote');
+  if (note && !mirrorOk) note.textContent = d(sources.length ? 'fallbackNote' : 'releasePageNote');
   const alt = $('.js-alt');
   if (alt) alt.replaceChildren(...sources.slice(1).map(s => {
     const li = document.createElement('li');
@@ -192,29 +194,15 @@ $('.js-copy')?.addEventListener('click', async e => {
 async function loadRelease() {
   try {
     release = await getJson(`${MIRROR}/latest.json`, 3000);
-    mirrorOk = Boolean(release?.key);
+    mirrorOk = Boolean(installerDownload(release)?.key);
   } catch { release = null; }
-  if (!release) {
+  if (!mirrorOk) {
     // mirror out of reach: the snapshot shipped with the site, brought up to date from GitHub's own API when it can be
     const snap = await getJson('/data/latest.json', 8000).catch(() => null);
     const gh = await getJson('https://api.github.com/repos/ilynthn/MeguLit/releases/latest', 5000).catch(() => null);
-    release = mergeGithub(snap, gh);
+    release = mergeGithub(snap || release, gh);
   }
   if (release) fillRelease();
-}
-// The fields the page needs, from a GitHub release; release notes stay the snapshot's unless the version matches.
-function mergeGithub(snap, gh) {
-  const asset = gh?.assets?.find(a => /^MeguLit-v[\d.]+[a-z]?-win-x64\.zip$/i.test(a.name));
-  if (!asset) return snap;
-  const label = (/v?(\d+\.\d+\.\d+[a-z]?)\s*$/i.exec(gh.name || '') || /v?(\d+\.\d+\.\d+[a-z]?)$/i.exec(gh.tag_name || '') || [])[1];
-  if (!label) return snap;
-  const same = snap && snap.label === label.toLowerCase();
-  return {
-    ...(same ? snap : { notes: snap?.notes && snap.label === label ? snap.notes : null }),
-    label: label.toLowerCase(), version: label.toLowerCase(), tag: gh.tag_name, title: gh.name, name: asset.name, size: asset.size,
-    sha256: String(asset.digest || '').replace(/^sha256:/, '') || (same ? snap.sha256 : ''),
-    published: gh.published_at, github: asset.browser_download_url, page: gh.html_url,
-  };
 }
 
 // ---- engines ---------------------------------------------------------------------------------------------------------------
