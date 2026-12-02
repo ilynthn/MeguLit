@@ -126,7 +126,7 @@ function buildColdDesk(root){const src=path.join(REPO,'native','ColdDesk.cs'),ex
  fs.renameSync(tmp,exe);fs.writeFileSync(mark,h);return exe;}
 /* HookBridge.exe (+ D3D9Probe.exe) from this repository's native sources with native/Build-HookBridge.ps1 (Roslyn; its own
    --self-test runs), into the copy only, again whenever a source changes: the engine-layer fixes of this checkout are what runs */
-const BRIDGE_SOURCES=['HookBridge.cs','EmbedTextPolicy.cs','HookSourceFrames.cs','WaitRenderHook.cs','HookTarget.cs','HookSignature.cs','TextPathCanary.cs','GpuHideLayer.cs','D3D9Probe.cs'];
+const BRIDGE_SOURCES=['CaptureSchedule.cs','HookBridge.cs','EmbedTextPolicy.cs','HookSourceFrames.cs','WaitRenderHook.cs','HookTarget.cs','HookSignature.cs','TextPathCanary.cs','GpuHideLayer.cs','D3D9Probe.cs'];
 function buildHookBridge(root){const exe=path.join(root,'native','HookBridge.exe'),mark=exe+'.src-sha256',h=crypto.createHash('sha256');
  for(const f of BRIDGE_SOURCES){h.update(f+'\0');try{h.update(fs.readFileSync(path.join(REPO,'native',f)));}catch{}}
  const sum=h.digest('hex');let old='';try{old=fs.readFileSync(mark,'utf8');}catch{}

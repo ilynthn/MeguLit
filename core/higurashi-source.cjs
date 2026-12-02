@@ -33,4 +33,6 @@ class HigurashiSource {
   }
 }
 
-module.exports={HigurashiSource,SOURCE,typed};
+// Mono exposes this ordinary script stream when the dedicated four-argument hook is absent.
+const legacyScript=code=>/:Assets\.Scripts\.Core\.TextWindow:TextController:SetText:[45]:JIT:UNITY$/.test(code);
+module.exports={HigurashiSource,SOURCE,typed,legacyScript};

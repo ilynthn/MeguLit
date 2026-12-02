@@ -7,10 +7,13 @@
 //! line the running game shows. The game is never started and its files are never written.
 //! Design: docs/megulit-engine.md.
 
+pub mod artemis;
 pub mod kirikiri;
 pub mod model;
+pub mod nscripter;
 pub mod sync;
 pub mod text;
+pub mod yuris;
 
 pub use model::{Choice, ChoiceOption, Extraction, Line, Script, Stats};
 pub use sync::{LineSync, TextMatchSync};

@@ -15,7 +15,7 @@ if(typeof vm.SourceTextModule!=='function'){
 }else{
 const sources=new Map();
 function source(file){if(!sources.has(file))sources.set(file,fs.readFileSync(path.join(sourceRoot,file),'utf8'));return sources.get(file);}
-function cjs(file,deps){const module={exports:{}};const req=id=>{if(Object.hasOwn(deps,id))return deps[id];if(id.startsWith('node:'))return require(id);throw Error('UNEXPECTED_DEPENDENCY:'+id);};req.main=null;vm.runInNewContext('(function(require,module,exports,__dirname,__filename,process){'+source(file)+'\n})',{console,Buffer,setTimeout,clearTimeout,setImmediate},{filename:file})(req,module,module.exports,path.dirname(path.join(sourceRoot,file)),path.join(sourceRoot,file),{env:{MEGULIT_ROOT:fixtureRoot}});return module.exports;}
+function cjs(file,deps){const module={exports:{}};const req=id=>{if(Object.hasOwn(deps,id))return deps[id];if(id.startsWith('node:'))return require(id);throw Error('UNEXPECTED_DEPENDENCY:'+id);};req.main=null;vm.runInNewContext('(function(require,module,exports,__dirname,__filename,process){'+source(file)+'\n})',{console,Buffer,setTimeout,clearTimeout,setImmediate,AbortController},{filename:file})(req,module,module.exports,path.dirname(path.join(sourceRoot,file)),path.join(sourceRoot,file),{env:{MEGULIT_ROOT:fixtureRoot}});return module.exports;}
 function bridge({fail='',match=false}={}){
  const events=[],queued=[],existing={id:'g1',original:'{"library":{}}'};
  const db={close(){events.push('close');},prepare(sql){return {get(){events.push('get');return sql.includes('SELECT original')?{original:'{}'}:existing;},run(){events.push('write');if(fail==='write')throw Error('DB_WRITE_FAILED');return {changes:1};}};}};

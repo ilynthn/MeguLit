@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 'use strict';
+const {openAppPage} = require('./helpers/edge-page-ready.cjs');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const http = require('node:http');
@@ -81,10 +82,7 @@ async function withReader(run) {
    await cdp.send('Emulation.setDeviceMetricsOverride', {width, height, deviceScaleFactor:1, mobile:false});
    await cdp.send('Emulation.setEmulatedMedia', {features:[{name:'prefers-reduced-motion',value:'reduce'}]});
    const url = `http://127.0.0.1:${server.address().port}/reader/index.html?fixture=${++page}`;
-   const navigation = await cdp.send('Page.navigate', {url});
-   assert.ok(!navigation.errorText, `Reader navigation failed: ${navigation.errorText}`);
-   // The reader loads its modules serially. Leave time for startup on a busy CI runner.
-   await waitFor(cdp, `location.href === ${JSON.stringify(url)} && !!window.__MEGULIT_READER_READY__`, 20000);
+   await openAppPage(cdp, 'reader', url);
    await cdp.evaluate(`(${function (backdrop) {
     const frame = document.createElement('div');
     frame.style.cssText = 'position:fixed;inset:0;z-index:-2147483647;pointer-events:none';

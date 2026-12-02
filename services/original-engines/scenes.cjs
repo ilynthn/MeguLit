@@ -214,6 +214,10 @@ function artemisVoice(block){const k=/\bvo\s*=\s*\{/.exec(block);if(!k)return nu
 /* who, voices and colours of the messages, each kept only when some message has one */
 function speakers(rows,nameOf,colorOf=()=>null){const out={},who=rows.map(r=>nameOf(r)||''),v=voiceRef.keep(rows.map(r=>r.vo||null)),colors=rows.map(r=>colorOf(r)||null);if(who.some(Boolean))out.who=who;if(v)out.voices=v;if(colors.some(Boolean))out.colors=colors;return out;}
 const AST_PLACEHOLDER=/^\s*(?:\*[^*\r\n]+\*\s*)+$/;
+function artemisPlaceholderOnly(lines){
+ const nonempty=lines.filter(Boolean);
+ return nonempty.length>0&&nonempty.every(t=>AST_PLACEHOLDER.test(t));
+}
 function parseAstMulti(text){const rows=[],anchors=[],re=/\btext\s*=\s*\{/g;let m,last=0,matched=false;
  while((m=re.exec(text))){const open=text.indexOf('{',m.index),end=luaBlock(text,open);if(end<0)break;
   for(const a of text.slice(last,m.index).matchAll(/"((?:[^"\\]|\\.)*)"/g))if(ascii(a[1]))anchors.push(a[1]);
@@ -227,9 +231,8 @@ function parseAstMulti(text){const rows=[],anchors=[],re=/\btext\s*=\s*\{/g;let 
    if(langs.ja){matched=true;rows.push({...langs,vo:artemisVoice(block)});}}
   last=end+1;re.lastIndex=end+1;}
  if(!matched)return null;
- const jaNonEmpty=rows.map(r=>r.ja.text).filter(Boolean);
  /* Releases without Japanese (Steam HENPRI) keep "*テキスト*" placeholders in every ja slot: fall back to the release's real language so placeholders are not counted as Japanese. */
- if(jaNonEmpty.length&&jaNonEmpty.every(t=>AST_PLACEHOLDER.test(t))){
+ if(artemisPlaceholderOnly(rows.map(r=>r.ja.text))){
   const pick=rows.some(r=>r.en?.text)?'en':rows.some(r=>r.cn?.text)?'cn':rows.some(r=>r.tw?.text)?'tw':'';
   const lang=r=>pick==='cn'?(r.cn||r.tw):r[pick];
   return {lines:pick?rows.map(r=>lang(r)?.text||''):[],anchors,zh:[],ruby:[],...(pick?speakers(rows,r=>lang(r)?.name||r.ja.name,r=>lang(r)?.color):{})};}
@@ -959,4 +962,4 @@ function preparing(dir){
 }
 /* E375 why a recognised game cannot be read (an engine's own check, e.g. encrypted WOLF archives), or null. */
 function unsupportedReason(dir){for(const e of Object.values(ENGINES)){if(typeof e.unsupported!=='function')continue;let code='';try{code=e.unsupported(dir);}catch{}if(code)return {engine:e.id,code,detail:e.REASONS?.[code]||''};}return null;}
-module.exports={layerOriginal,sceneLanguage,cxChineseOnly,cxPrepareSync,withCxProbe,ownCx,unquoteSlot,unsupportedReason,preparing,cxBuilds,chineseColumn,ENGINES,acceptsExecutable,detect,readable,read,fingerprint,parseKs,parseAst,parseRpy,pfsList,pfsRead,tlPairs,decode};
+module.exports={layerOriginal,sceneLanguage,cxChineseOnly,cxPrepareSync,withCxProbe,ownCx,unquoteSlot,unsupportedReason,preparing,cxBuilds,chineseColumn,ENGINES,acceptsExecutable,detect,readable,read,fingerprint,parseKs,parseAst,artemisPlaceholderOnly,parseRpy,pfsList,pfsRead,tlPairs,decode};

@@ -43,14 +43,14 @@ test('actual game-detail return cleans first-player and active collection mount'
  const events=[],node=()=>({}),nodes=new Map(),main={querySelector(selector){if(['.detail-cover.tv-holo','.detail-title>h1','[data-jp-restore]','[data-warn-restore]'].includes(selector))return null;if(!nodes.has(selector))nodes.set(selector,node());return nodes.get(selector);},querySelectorAll:()=>[]};
  let styleLoads=0;const noop=()=>{},context={ensureStoryStyles:()=>{styleLoads++;return Promise.resolve();},loadGsap:()=>Promise.resolve(),embedStatus:()=>({kind:'safe',label:''}),attachEmbedPopover:noop,mountFirstPlayer:()=>({dispose:()=>events.push('firstPlayer.dispose')}),mountDetailDeveloper:()=>({}),mountCnGuide:noop,
   zeroLatencyLabel:()=>'',zeroActivityLabel:()=>'',originalLabel:()=>'',localeToggleHTML:()=>'',bindLocaleToggle:noop,durHTML:()=>'',launchReason:()=>'',receptionMessages:{zh:{}},requestAnimationFrame:noop,matchMedia:()=>({matches:true}),
-  mountWords:()=>()=>events.push('words.unmount'),window:{addEventListener:noop,removeEventListener:()=>events.push('focus.remove')},document:{},Promise};
+  mountWords:()=>()=>events.push('words.unmount'),window:{addEventListener:noop,removeEventListener:event=>events.push(event+'.remove')},document:{},Promise};
  vm.createContext(context);
  // Preserve the actual function and its lexical labels; only module import/export syntax is removed
  vm.runInContext(detail.replace(/^import .*;\r?\n/gm,'').replace('export async function renderGamePage','async function renderGamePage')+'\nglobalThis.renderActual=renderGamePage;',context,{timeout:1000});
  const game={title:'Synthetic detail',available:true},data={game,info:{},counts:{sessions:0},words:[],sentences:[],sessions:[]};
  const cleanup=await context.renderActual({main,id:'fixture',tab:'words',locale:'zh',text:{},esc:String,icon:noop,cover:()=>'',number:String,relativeTime:()=>'',isCurrent:()=>true,
   api:action=>action==='game_detail'?Promise.resolve(data):new Promise(()=>{}),onBack:noop,onEdit:noop,onLaunch:noop,toast:noop});
- assert.equal(styleLoads,1);assert.equal(typeof cleanup,'function');assert.deepEqual(events,[]);cleanup();assert.deepEqual(events,['focus.remove','firstPlayer.dispose','words.unmount']);
+ assert.equal(styleLoads,1);assert.equal(typeof cleanup,'function');assert.deepEqual(events,[]);cleanup();assert.deepEqual(events,['focus.remove','megulit:hook-permission.remove','firstPlayer.dispose','words.unmount']);
 });
 
 test('background route refresh preserves an open novel reader but navigation disposes it',async()=>{

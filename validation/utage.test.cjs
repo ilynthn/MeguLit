@@ -4,48 +4,7 @@ const test=require('node:test'),assert=require('node:assert/strict'),fs=require(
 const scenes=require('../services/original-engines/scenes.cjs');
 const {probeGame}=require('../services/adapter-probe-core.cjs');
 
-const align=b=>Buffer.concat([b,Buffer.alloc((4-b.length%4)%4)]);
-const u32=v=>{const b=Buffer.alloc(4);b.writeUInt32LE(v>>>0);return b;};
-const i32=v=>{const b=Buffer.alloc(4);b.writeInt32LE(v|0);return b;};
-const str=s=>{const b=Buffer.from(String(s),'utf8');return Buffer.concat([u32(b.length),align(b)]);};
-
-function gridBytes(sheetName,rows,tailInts=5){
- const parts=[i32(rows.length)];
- rows.forEach((cells,idx)=>{
-  parts.push(i32(idx),i32(cells.length));
-  for(const c of cells)parts.push(str(c));
-  parts.push(i32(0),i32(0));
- });
- parts.push(str(sheetName));
- for(let k=0;k<tailInts;k++)parts.push(i32(k===0?1:0));
- return Buffer.concat(parts);
-}
-
-function monoBook(name,sheets){
- const hdr=Buffer.concat([Buffer.alloc(12),i32(1),i32(1),Buffer.alloc(8),str(name),i32(0),i32(sheets.length)]);
- return Buffer.concat([hdr,...sheets.map(([n,rows])=>gridBytes(n,rows,5))]);
-}
-
-function monoChapter(name,grids){
- const hdr=Buffer.concat([Buffer.alloc(12),i32(1),i32(1),Buffer.alloc(8),str(name),i32(0),i32(1),Buffer.alloc(12),i32(grids.length)]);
- return Buffer.concat([hdr,...grids.map(([n,rows])=>gridBytes(n,rows,3))]);
-}
-
-// Uncompressed format-22 SerializedFile holding MonoBehaviours (classId 114).
-function serializedFile(monos){
- const ver=Buffer.from('2022.3.17f1\0','latin1');
- const meta=[ver,u32(19),Buffer.from([0]),u32(1),i32(114),Buffer.from([0]),Buffer.from([0xff,0xff]),Buffer.alloc(32),u32(monos.length)];
- let len=48+meta.reduce((s,b)=>s+b.length,0);const entries=[];let dataAt=0;
- monos.forEach((m,i)=>{
-  const pad=Buffer.alloc((4-len%4)%4);len+=pad.length;
-  const e=Buffer.alloc(24);e.writeBigInt64LE(BigInt(i+1),0);e.writeBigUInt64LE(BigInt(dataAt),8);e.writeUInt32LE(m.length,16);e.writeInt32LE(0,20);
-  entries.push(pad,e);len+=24;dataAt+=m.length;
- });
- const dataOffset=(len+15)&~15,head=Buffer.alloc(48);
- head.writeUInt32BE(22,8);head[16]=0;head.writeUInt32BE(len-48,20);
- head.writeBigUInt64BE(BigInt(dataOffset+dataAt),24);head.writeBigUInt64BE(BigInt(dataOffset),32);
- return Buffer.concat([head,...meta,...entries,Buffer.alloc(dataOffset-len),...monos]);
-}
+const {monoBook,monoChapter,serializedFile,i32,u32,str,gridBytes}=require('./helpers/utage-book.cjs');
 
 function put(dir,files){
  for(const [rel,data] of Object.entries(files)){
@@ -187,6 +146,7 @@ test('Utage chapter reference arrays preserve display names and string parameter
  assert.deepEqual(list.map(scene=>scene.name),['Start']);
  assert.deepEqual(list[0].lines,rows.slice(1).map(row=>row[2]));
  assert.deepEqual(list[0].speakers.slice(0,5),['旅人','遥','UNKNOWN','NUMBER','客']);
+ assert.deepEqual(list[0].who.slice(0,5),['旅人','','','','客']);
 });
 
 test('Utage chapter settings reject truncated reference arrays and custom grids',()=>{
@@ -290,4 +250,31 @@ test('Utage keeps untranslated slots empty after tag removal instead of pairing 
  assert.deepEqual(list[0].lines,['今から旅に出ます。','ぎゅっ。','一緒に行く']);
  assert.deepEqual(list[0].zh,['旧的译文','','一起去']);
  assert.deepEqual(list[0].zhSource,['release','','release']);
+});
+
+test('Utage dialogue replay paints each Japanese line with its speaker RGB and clears it for a choice',t=>{
+ const dir=tmp('utage-colors-');t.after(()=>fs.rmSync(dir,{recursive:true,force:true}));
+ const lines=['「今日は晴れですね」','「もうすぐ夜になるよ」','先に進む'];
+ const rows=[['Command','Arg1','Text'],['','YUI',lines[0]],['','MIO',lines[1]],['Selection','*next',lines[2]],['','YUI','「おはよう」'],['','MIO','「おはよう」']];
+ const palette=[['name','r','g','b'],['Type','Int','Int','Int'],['YUI','222','73','89'],['MIO','0','60','60']];
+ put(dir,{'Game.exe':'fixture','UnityPlayer.dll':'fixture','Game_Data/sharedassets0.assets':serializedFile([
+  monoBook('scene.book',[['scene:Start',rows]]),
+  monoChapter('scene.chapter',[['settings:Character',[['CharacterName','NameText'],['YUI','ゆい'],['MIO','実桜']]],
+   ['settings:CharaSetting{}',palette]])])});
+ const original=require('../services/original-text.cjs'),exe=path.join(dir,'Game.exe');
+ assert.equal(original.scanRunning(dir,'1',exe).status,'native-japanese');
+ t.mock.timers.enable({apis:['setTimeout','Date'],now:100000});
+ const events=[],{HookNative}=require('../core/hook-native.cjs');
+ const hook=new HookNative({native:dir,hook:dir,logs:dir},m=>{if(m.hookSource)events.push(m);},()=>{});
+ t.after(()=>hook.stop());
+ hook.setProfile(require('../core/profiles/index.cjs').profileFor({engine:'Unity (Utage)'}));
+ hook.originalText=original.provider(dir,exe,{id:'1'});
+ assert.deepEqual(hook.originalText.colorSpansFor('「おはよう」'),[]);
+ assert.deepEqual(['ゆい','実桜'].map(name=>hook.originalText.colorSpansFor('「おはよう」',name)[0]?.color),['#de4959','#003c3c']);
+ const sync=new (require('../core/game-style-sync.cjs').GameStyleSync)({},()=>{});
+ sync.textBackground='#ffffff';
+ for(const text of lines){hook.sourcePage({text,sourceCode:'EXHMXF2@Unity.TextMeshPro:TMPro:TMP_Text:set_text:1:JIT:UNITY'},'');t.mock.timers.tick(5000);}
+ assert.deepEqual(events.map(m=>[m.hookSource,sync.inlineColors(m.hookSourceColors||[],m.hookSource)]),[
+  [lines[0],[{start:0,end:lines[0].length,color:'#de4959'}]],
+  [lines[1],[{start:0,end:lines[1].length,color:'#003c3c',edge:'#ffffff'}]],[lines[2],[]]]);
 });

@@ -63,5 +63,6 @@
  "sourceLangs": [
   "ja"
  ],
- "rev": 1
+ "rev": 1,
+ "ext": { "framework": "naninovel" }
 }

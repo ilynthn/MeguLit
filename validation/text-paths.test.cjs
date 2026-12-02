@@ -183,29 +183,39 @@ test('the legacy TextArea gets its read-only renderer path when launched from th
  }finally{await prepared?.session.stop();await other?.session.stop();unjunction(shadowRoot);fs.rmSync(root,{force:true,recursive:true});}
 });
 
-test('Unity 5.2 legacy Mono uses the installed executable even when the draw plugin is requested',async()=>{
+test('Unity 5.2 legacy Mono starts its hide plugin through the hook DLL, without Doorstop or BepInEx',async()=>{
  const root=tmp(),game=path.join(root,'game'),shadowRoot=path.join(root,'shadow');
  fs.mkdirSync(game);const exe=fakeUnity(game);
  const pack=fakePack(path.join(root,'runtime','unity-text'));
  fs.writeFileSync(path.join(game,'Game_Data','Managed','Assembly-CSharp.dll'),LEGACY_DIALOGUE_MARKERS);
  const {prepare}=require('../core/text-paths-launch.cjs');
  const launch=enabled=>prepare({root,exe,profile:{engine:'unity'},shadowRoot,enabled});
- const existing=U.makeShadow({exe,shadowRoot,pack,port:4321,legacy:true});
- assert.equal(U.existingLegacyShadow(exe,shadowRoot),existing.exe);
+ /* a shadow left by the BepInEx start that crashed Unity 5.2 */
+ U.makeShadow({exe,shadowRoot,pack,port:4321,legacy:true});
  writeUnityMainData(game,'5.2.2f1');
- const installed=listAll(game),shadow=listAll(shadowRoot);
+ const installed=listAll(game);
  let automatic,requested;
  try{
   automatic=await launch(false);
+  assert.equal(automatic?.path,'unity','the original text can be hidden on Unity 5.2 too');
+  assert.equal(automatic.session.legacyDialogue,true);
+  assert.equal(automatic.session.on,false,'the game starts with its text showing until the reader asks to hide');
+  for(const f of ['winhttp.dll','doorstop_config.ini'])assert.equal(fs.existsSync(path.join(automatic.cwd,f)),false,f+' would start BepInEx, which crashes Unity 5.2');
+  const dir=automatic.env.MEGULIT_UNITY_TEXT_DIR;
+  assert.equal(dir,path.join(automatic.cwd,'MeguLit'),'the hook DLL finds the plugin through the start environment');
+  assert.equal(fs.readFileSync(path.join(dir,'MeguLitUnityText.dll'),'utf8'),'plugin');
+  assert.equal(fs.readFileSync(path.join(dir,'MeguLitUnityText.port'),'utf8'),String(automatic.session.server.address().port),'the plugin connects to this session');
+  assert.equal(fs.realpathSync(path.join(automatic.cwd,'Game_Data')),fs.realpathSync(path.join(game,'Game_Data')));
+  assert.equal(U.existingLegacyShadow(exe,shadowRoot),automatic.exe,'a second click can find the running game');
+  await automatic.session.stop();
   requested=await launch(true);
-  assert.equal(automatic?.exe??exe,exe,'automatic launch must not start the crashing shadow executable');
-  assert.equal(requested?.exe??exe,exe,'an explicit draw request must not start the crashing shadow executable');
-  assert.equal(U.existingLegacyShadow(exe,shadowRoot),null,'the old crashing shadow is no longer eligible for binding');
-  assert.deepEqual(listAll(game),installed);
-  assert.deepEqual(listAll(shadowRoot),shadow);
+  assert.equal(requested?.path,'unity');assert.equal(requested.cwd,automatic.cwd,'one shadow per game');
+  assert.deepEqual(listAll(game),installed,'the installed game is never written');
  }finally{await automatic?.session.stop();await requested?.session.stop();unjunction(shadowRoot);fs.rmSync(root,{force:true,recursive:true});}
+ const hook=read('native/megulithook/UnityEngine.cpp');
+ assert.match(hook,/GetEnvironmentVariableW\(L"MEGULIT_UNITY_TEXT_DIR"/);assert.match(hook,/mono_class_from_name\(image, "", "UnityTextBootstrap"\)/);
+ assert.match(read('native/unitytext/Build-UnityText.ps1'),/'UnityTextPlugin\.cs','UnityTextBootstrap\.cs'/,'the shipped plugin carries the bootstrap entry');
 });
-
 test('Unity control socket: plugin records in, HIDE / WANT out; canary blocks hiding after a crash',async()=>{
  const dir=tmp(),exe=path.join(dir,'g.exe');fs.writeFileSync(exe,'x');const canary=new TP.Canary(dir,exe);const got=[];
  const u=new U.UnityTextPath({canary,onChars:l=>got.push(TP.parseChars(l))});const port=await u.listen();
@@ -217,7 +227,7 @@ test('Unity control socket: plugin records in, HIDE / WANT out; canary blocks hi
  u.exited(-1073741819);assert.equal(canary.allowed('unity'),false);fromHost='';u.hide(true);await new Promise(r=>setTimeout(r,100));assert.match(fromHost,/HIDE 0/,'refused after a crash');
  c.destroy();u.stop();fs.rmSync(dir,{recursive:true,force:true});
  const cs=read('native/unitytext/MeguLitUnityText.cs');
- assert.match(cs,/\[BepInPlugin\("com\.megulit\.unitytext"/);assert.match(cs,/tmpAlpha\.SetValue\(c, a, null\)/);assert.ok(cs.includes('bool hidden = hidingCurrent && AllHidden(current);'),'hidden only if the renderers are still at alpha 0 at the end of the frame');
+ assert.match(read('native/unitytext/UnityTextPlugin.cs'),/\[BepInPlugin\("com\.megulit\.unitytext"/);assert.match(cs,/tmpAlpha\.SetValue\(c, a, null\)/);assert.ok(cs.includes('bool hidden = hidingCurrent && AllHidden(current);'),'hidden only if the renderers are still at alpha 0 at the end of the frame');
  assert.match(cs,/connected = false; hideAsked = false;/,'socket gone: drawn again');
  assert.doesNotMatch(cs,/PlayerPrefs\.|File\.Write|\.Save\(/,'never writes game data');
 });
@@ -230,11 +240,34 @@ test('launch: off unless switched on; web gets switches, Unity a shadow program;
  assert.equal(p.path,'web');assert.match(p.args[0],/^--remote-debugging-port=\d+$/);assert.equal(p.env.SteamAppId,'42');
  const hook={charRects(){},trace(){},attachTextPath(s){this.textPath=s;}};L.attach(p,hook);assert.equal(hook.textPath,p.session);
  assert.ok(require('../core/hook-native.cjs').HookNative.prototype.attachTextPath,'hook reader takes a text path');
- const src=read('core/hook-native.cjs');assert.ok(src.includes("send(v){if(v&&(v.type==='enable'||v.type==='disable'))try{this.textPath?.hide(v.type==='enable');}catch{}"));assert.match(src,/this\.textPath\?\.want\([^\n]*\btext\)/);
+ assert.match(read('core/hook-native.cjs'),/this\.textPath\?\.want\([^\n]*\btext\)/);
  const b=read('services/bridge.cjs');assert.ok(b.includes('enabled:prefs.ownTextOutput===true'));assert.ok(b.includes('const steam=steamApp&&!companion&&!textPath&&!steamDirect;'),'never a restart through Steam on this path');
  assert.ok(b.includes('textPath.session.exited(child.exit.code??-1)'),'exit code to the canary');
  assert.equal(require('../core/runtime-packs.cjs').MARKERS['unity-text'],'runtime/unity-text/MeguLitUnityText.dll');
  fs.rmSync(base,{recursive:true,force:true});
+});
+
+test('reader keeps game text visible while a form is open and can hide it again after close',()=>{
+ const {HookNative}=require('../core/hook-native.cjs');
+ const hidden=[],commands=[];
+ const hook=Object.create(HookNative.prototype);
+ hook.textPath={formActive:false,hide:value=>hidden.push(value)};
+ hook.process={stdin:{writable:true,write:line=>commands.push(JSON.parse(line))}};
+
+ hook.send({type:'enable'});
+ hook.send({type:'disable',reason:'user'});
+ hook.textPath.formActive=true;
+ hook.send({type:'enable'});
+ hook.textPath.formActive=false;
+ hook.send({type:'enable'});
+
+ assert.deepEqual(hidden,[true,false,false,true]);
+ assert.deepEqual(commands,[
+  {type:'enable'},
+  {type:'disable',reason:'user'},
+  {type:'disable',reason:'interface-form'},
+  {type:'enable'},
+ ]);
 });
 
 test('Unity IL2CPP: private source-only plugin uses real BepInEx 6 setters and retains original rendering',()=>{
@@ -324,4 +357,44 @@ test('engine-draw fields: role / id / box / sel / emb round trip, UI items may c
  const p=TP.parseChars(ln);assert.equal(p.emb,2);assert.equal(p.role,undefined);
  const old='ToMe_CHARS engine=krkr line=7 hidden=1 sw=1280 sh=720 vx=0 vy=0 vw=0 vh=0 n=1 rects=1,2,3,4 color=ffffff read=0 text=あ';
  assert.deepEqual(Object.keys(TP.parseChars(old)).sort(),['color','engine','hidden','line','read','rects','sh','sw','text','type','viewport'],'old records parse as before');
+});
+
+test('Mono TMP dialogue box reaches the reader in client pixels and retires with its line', () => {
+ const events=[];
+ const u=new U.UnityTextPath();
+ const hook={emit:m=>events.push(m),charRects(){},attachTextPath(s){this.textPath=s;}};
+ require('../core/text-paths-launch.cjs').attach({path:'unity',session:u},hook);
+ u.line('ToMe_UNITY tmpBox 7 1920 1080 370 882 1550 999 45');
+ u.line('ToMe_UNITY tmpBox 7 1920 1080 410 802 1510 979 39');
+ u.line('ToMe_UNITY tmpBox clear');
+ assert.deepEqual(events.filter(m=>m.type==='hookTextPos').map(m=>[m.engine,m.clear||false,m.x0,m.y0,m.x1,m.y1,m.size]),[
+  ['unity_tmp_adv_v1',false,370,882,1550,999,45],['unity_tmp_adv_v1',false,410,802,1510,979,39],
+  ['unity_tmp_adv_v1',true,undefined,undefined,undefined,undefined,undefined]]);
+});
+
+test('combined Unity package rejects a Mono-only stage with the missing IL2CPP plugin name',t=>{
+ const dir=tmp();t.after(()=>fs.rmSync(dir,{recursive:true,force:true}));
+ const dest=path.join(dir,'runtime','unity-text');
+ fs.mkdirSync(dest,{recursive:true});fs.writeFileSync(path.join(dest,'MeguLitUnityText.dll'),'mono');
+ const check=()=>spawnSync(process.execPath,[path.join(root,'tools/unity-text-pack.cjs'),'--verify-full',dir],{encoding:'utf8'});
+ const result=check();
+ assert.notEqual(result.status,0);
+ assert.match(result.stderr,/Missing Unity IL2CPP runtime file: .*MeguLitUnityText\.IL2CPP\.dll/);
+ fs.writeFileSync(path.join(dest,'MeguLitUnityText.IL2CPP.dll'),'plugin');
+ assert.match(check().stderr,/il2cpp-x86/);
+ for(const [arch,machine] of [['x86',0x14c],['x64',0x8664]]){
+  const pe=Buffer.alloc(256);pe.writeUInt32LE(128,60);pe.writeUInt16LE(machine,132);
+  for(const [flavour,files] of [
+   [arch,['winhttp.dll','doorstop_config.ini','BepInEx/core/BepInEx.Preloader.dll','BepInEx/core/BepInEx.dll','BepInEx/core/0Harmony.dll']],
+   ['il2cpp-'+arch,['winhttp.dll','doorstop_config.ini','dotnet/coreclr.dll','dotnet/System.Private.CoreLib.dll','BepInEx/core/BepInEx.Core.dll','BepInEx/core/BepInEx.Preloader.Core.dll','BepInEx/core/BepInEx.Unity.IL2CPP.dll','BepInEx/core/Il2CppInterop.Runtime.dll','BepInEx/core/Il2CppInterop.HarmonySupport.dll','BepInEx/core/0Harmony.dll']]
+  ]){
+   for(const name of files){
+    const file=path.join(dest,flavour,name);fs.mkdirSync(path.dirname(file),{recursive:true});
+    fs.writeFileSync(file,pe);
+   }
+  }
+ }
+ const complete=check();assert.equal(complete.status,0,complete.stderr);
+ fs.copyFileSync(path.join(dest,'il2cpp-x64/dotnet/coreclr.dll'),path.join(dest,'il2cpp-x86/dotnet/coreclr.dll'));
+ const wrongArch=check();assert.notEqual(wrongArch.status,0);assert.match(wrongArch.stderr,/Expected 32-bit runtime: .*coreclr\.dll/);
 });

@@ -7,14 +7,13 @@
    the stock release English, which is left alone (zero-latency translation then machine-translates the Japanese).
    <size=..> style tags are dropped; \" and \n are unescaped. */
 const fs=require('node:fs'),path=require('node:path');
-const KANA=/[ぁ-ゖァ-ヺ]/;
+const {chinese}=require('./higurashi-rows.cjs');
 const STR='"((?:[^"\\\\]|\\\\.)*)"',ARG='(?:NULL|'+STR+')';
 const MODE='(?:Line_\\w+|GetGlobalFlag\\s*\\(\\s*\\w+\\s*\\))';
 const CALL=new RegExp('OutputLine\\(\\s*'+ARG+'\\s*,\\s*'+STR+'\\s*,\\s*'+ARG+'\\s*,\\s*'+STR+'\\s*,\\s*'+MODE+'\\s*\\)','g');
 const unq=s=>s.replace(/\\n/g,'\n').replace(/\\(.)/g,'$1');
 const stripStyle=s=>s.replace(/<[^>]*>/g,'');
 const clean=s=>stripStyle(unq(s));
-const chinese=t=>/[一-鿿]/.test(t)&&!KANA.test(t);
 function parseText(buf){const text=buf.toString('utf8'),lines=[],zh=[],anchors=[];let m;CALL.lastIndex=0;
  while((m=CALL.exec(text))){const ja=clean(m[2]);if(!ja.trim())continue;lines.push(ja);const other=clean(m[4]);zh.push(chinese(other)?other:'');}
  for(const a of text.matchAll(/^\s*(?:void\s+\w+|(?:Jump|Call)\w*\([^)]*\))/gm))anchors.push(a[0].trim());
@@ -46,7 +45,8 @@ function readLiteral(buf, cursor, limit, nullable = false) {
   return readString(buf, cursor, limit);
 }
 
-function parseCompiled(buf) {
+function parseCompiled(buf, name) {
+  const b = name && require('./higurashi-rows.cjs').builder(name);
   const result = {lines: [], anchors: [], zh: []};
   if (buf.length < 20 || buf.readUInt32LE(4) !== 1) return result;
   const blockCount = buf.readUInt32LE(8);
@@ -72,32 +72,72 @@ function parseCompiled(buf) {
     offsets.add(buf.readUInt32LE(table + i * 4));
   }
   const ordered = [...offsets].filter(offset => offset < dataSize).sort((a, b) => a - b);
+  let outputOpcode, items;
+  if(b)result.model=b.scene;
   for (let i = 0; i < ordered.length; i++) {
     const offset = start + ordered[i];
     const limit = start + (ordered[i + 1] ?? dataSize);
     // Ch.1–3 use 16 and the later engine uses 17. The overlapping commands
     // in the other layout do not have the four leading bilingual arguments.
-    if (offset + 4 > limit || buf.readUInt16LE(offset) !== 2) continue;
+    if (offset + 4 > limit) continue;
+    if (b && (buf.readUInt16LE(offset)!==2 || buf.readUInt16LE(offset+2)!==outputOpcode)) b.endLine();
+    if(b && buf.readUInt16LE(offset)===3){
+      // if (GetGlobalFlag(GLanguage)==1): its false branch assigns the Japanese item labels.
+      const head=Buffer.from('03000800000006000500050009474c616e67756167650200ffffffff00020001000000','hex');
+      if(offset+head.length+4<=limit && buf.subarray(offset,offset+head.length).equals(head)){
+        cursor.offset=start+buf.readUInt32LE(offset+head.length);
+        items=new Map();
+        while(cursor.offset+4<=limit && buf.readUInt32LE(cursor.offset)===0x00050005){
+          cursor.offset+=4;
+          const array=readString(buf,cursor,limit);
+          if(cursor.offset+7>limit||buf.readUInt16LE(cursor.offset)!==2)break;
+          const index=buf.readInt32LE(cursor.offset+2);cursor.offset+=7;
+          if(index<0||index>=256)break;
+          if(!items.has(array))items.set(array,[]);
+          items.get(array)[index]=readLiteral(buf,cursor,limit);
+        }
+      }
+    }
+    if(buf.readUInt16LE(offset)!==2)continue;
     const opcode = buf.readUInt16LE(offset + 2);
+    // Opcodes 18/21/24 are verified in the chapter 1–3 (OutputLine=16) layout.
+    if(b && outputOpcode===16){
+      if(opcode===outputOpcode+2){b.instruction(ordered[i],'ClearMessage');continue;}
+      if(opcode===outputOpcode+5){b.instruction(ordered[i],'DisableWindow');continue;}
+      if(opcode===outputOpcode+8 && items && offset+12<=limit && buf.readUInt16LE(offset+4)===2 && buf.readUInt16LE(offset+10)===5){
+        cursor.offset=offset+12;const array=readString(buf,cursor,limit),labels=items.get(array)||[];
+        const count=buf.readInt32LE(offset+6);
+        if(count>0&&labels.length===count&&labels.filter(Boolean).length===count)b.options(ordered[i],labels);
+        items=null;continue;
+      }
+    }
     if (opcode !== 16 && opcode !== 17) continue;
     cursor.offset = offset + 4;
     try {
-      readLiteral(buf, cursor, limit, true);
-      const ja = stripStyle(readLiteral(buf, cursor, limit).replace(/\\n/g, '\n'));
-      readLiteral(buf, cursor, limit, true);
-      const other = stripStyle(readLiteral(buf, cursor, limit).replace(/\\n/g, '\n'));
+      const who=readLiteral(buf,cursor,limit,true);
+      const raw=readLiteral(buf,cursor,limit,true);
+      readLiteral(buf,cursor,limit,true);
+      const translated=readLiteral(buf,cursor,limit,true);
+      outputOpcode=opcode;
+      b?.output(ordered[i],who,raw,translated);
+      const ja=stripStyle(raw.replace(/\\n/g,'\n'));
+      const other=stripStyle(translated.replace(/\\n/g,'\n'));
       if (!ja.trim()) continue;
       result.lines.push(ja);
       result.zh.push(chinese(other) ? other : '');
     } catch {
       // Dynamic arguments and malformed statements have no literal pair.
+      b?.endLine();
     }
   }
   return result;
 }
 
-function parse(buf) {
-  return buf.toString('ascii', 0, 4) === 'MGSC' ? parseCompiled(buf) : parseText(buf);
+function parse(buf,name) {
+  if(buf.toString('ascii',0,4)==='MGSC')return parseCompiled(buf,name);
+  const result=parseText(buf);
+  if(name)result.model=require('./higurashi-rows.cjs').parseText(buf.toString('utf8'),name);
+  return result;
 }
 
 function sourceFiles(dir) {
@@ -138,21 +178,26 @@ function chineseScriptHint(dir) {
   const scripts = sourceFiles(dir);
   if (scripts.some(({folder}) => folder === 'CompiledChineseScripts')) return 'Higurashi CompiledChineseScripts';
   // Some translations replace the 07th-Mod update scripts in place.
-  for (const {file, folder} of scripts) {
+  for (const {file, name, folder} of scripts) {
     if (folder !== 'Update' && folder !== 'CompiledUpdateScripts') continue;
     try {
-      const {lines, zh} = parse(fs.readFileSync(file));
-      if (lines.length >= 12 && zh.filter(Boolean).length > lines.length / 2) return 'Higurashi bilingual update';
+      const {model} = parse(fs.readFileSync(file),name);
+      const rows = model?.records.filter(row=>row.kind==='dialogue'||row.kind==='narration') || [];
+      if (rows.length >= 12 && rows.filter(row=>row.langs?.['zh-Hans']).length > rows.length / 2) return 'Higurashi bilingual update';
     } catch {}
   }
   return '';
 }
 
 const higurashi={
+ semanticVersion:'semantic-v3',
  id:'higurashi',hint:'StreamingAssets/Scripts, Update and compiled Higurashi scripts',
- scenes:dir=>sourceFiles(dir).map(({file,name})=>({name,read:()=>fs.readFileSync(file)})),
+ scenes:dir=>sourceFiles(dir).map(({file,name})=>({name,read:()=>fs.readFileSync(file),parse:()=>parse(fs.readFileSync(file),name)})),
  archives:()=>[],
  sources:dir=>sourceFiles(dir).map(({file})=>file),
+ hasChineseScripts:dir=>sourceFiles(dir).some(({folder})=>folder==='CompiledChineseScripts'),
+ semanticSources:dir=>sourceFiles(dir).map(s=>s.file),
+ semanticScenes:dir=>sourceFiles(dir).map(({file,name})=>parse(fs.readFileSync(file),name).model).filter(Boolean),
  chineseScriptHint,
  parse,test:()=>false,
  // A Chinese patch's text in the second slot is the translation; English is not.

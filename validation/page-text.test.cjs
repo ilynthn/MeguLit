@@ -156,7 +156,7 @@ for(const [name,pid,started,sameProcess] of [
 
  if(sameProcess){
   child.stdin.end();
-  child.exitCode=1;child.emit('exit',1,null);
+  child.exitCode=1;child.emit('exit',1,null);child.emit('close',1,null);
   now+=1000;
   h.tick();
  }else{

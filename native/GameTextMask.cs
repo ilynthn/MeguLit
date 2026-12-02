@@ -66,6 +66,7 @@ public sealed class GameTextMask : IDisposable {
             Emit(new{type="maskFrame",clear=false,id=++FrameSerial,png=png,x=region.X-SurfaceX,y=region.Y-SurfaceY,width=region.Width,height=region.Height,count=count,provisional=provisional});HasFrame=true;
         }
     }
+    int scheduledEpoch;
     public bool Tick(IntPtr target,int left,int top,int width,int height,bool visible,int surfaceX,int surfaceY){
         if(Disposed)return false;
         SurfaceX=surfaceX;SurfaceY=surfaceY;
@@ -88,12 +89,15 @@ public sealed class GameTextMask : IDisposable {
         if(!visible||target==IntPtr.Zero||!Active||String.IsNullOrWhiteSpace(Source)){Hide();return changed;}
         if(Busy){if((DateTime.UtcNow-Started).TotalSeconds>6){Hide();Status("游戏画面读取较慢；可在 Alt+T 关闭局部遮字，不会改动游戏");}return changed;}
         if(DateTime.UtcNow<Next)return changed;
+        var schedule=CaptureSchedule.For(target);
+        if(schedule.Paused||schedule.Epoch<=0||scheduledEpoch==schedule.Epoch)return changed;
+        scheduledEpoch=schedule.Epoch;
         int generation=Generation;string source=Source;
         Rectangle region=ScanRegion(width,height,X,Y,W,H);
         int radius=Math.Max(5,(int)Math.Round(Radius*width/1280)),padding=Math.Max(1,(int)Math.Round(Padding*width/1280));
         bool blendBackground=Blend;var template=Cached;bool fastMask=Fast;
         Busy=true;Started=DateTime.UtcNow;Next=DateTime.UtcNow.AddMilliseconds((DateTime.UtcNow-SourceChanged).TotalSeconds<2?160:900);
-        Task.Run(delegate{
+        new System.Threading.Thread(delegate(){
             Frame result=new Frame{Generation=generation,Width=width,Height=height,Region=region};
             try{
                 using(Bitmap capture=Capture(target,width,height,region)){
@@ -112,7 +116,7 @@ public sealed class GameTextMask : IDisposable {
                 }
             }catch(OperationCanceledException){result.Skipped=true;}catch(Exception error){result.Message=error is InvalidOperationException?error.Message:"局部遮字无法读取此游戏画面；原文未被隐藏，可关闭或调整扫描范围";}
             lock(Frames){if(Disposed)result.Dispose();else Frames.Enqueue(result);}
-        });
+        }){IsBackground=true,Priority=System.Threading.ThreadPriority.BelowNormal}.Start();
         return changed;
     }
     public static Rectangle ScanRegion(int width,int height,double x,double y,double w,double h){
@@ -137,9 +141,9 @@ public sealed class GameTextMask : IDisposable {
         return result;
     }
     public sealed class ProbeResult {public bool Matched;public int JapaneseCharacters,Characters;}
-    public static ProbeResult ProbeOriginal(IntPtr target,int width,int height,Rectangle region,string source){
+    internal static ProbeResult ProbeOriginal(Bitmap image,string source){
       var engine=OcrEngine.TryCreateFromLanguage(new Language("ja"));if(engine==null)throw new Exception("系统日语 OCR 不可用，无法自动确认画面");
-      using(var image=Capture(target,width,height,region))using(var memory=new MemoryStream()){
+      using(var memory=new MemoryStream()){
        image.Save(memory,ImageFormat.Png);using(var random=new InMemoryRandomAccessStream()){
         using(var writer=new DataWriter(random.GetOutputStreamAt(0))){writer.WriteBytes(memory.ToArray());Await<uint>(writer.StoreAsync());Await<bool>(writer.FlushAsync());writer.DetachStream();}
         random.Seek(0);var decoder=Await<BitmapDecoder>(BitmapDecoder.CreateAsync(random));
@@ -151,13 +155,13 @@ public sealed class GameTextMask : IDisposable {
        }
       }
     }
-    static Bitmap Capture(IntPtr hwnd,int width,int height,Rectangle region){
+    internal static Bitmap Capture(IntPtr hwnd,int width,int height,Rectangle region,bool verify=false){
         if(width<1||height<1||width>7680||height>4320)throw new InvalidOperationException("游戏画面尺寸暂不支持局部遮字");
         using(var client=new Bitmap(width,height,PixelFormat.Format24bppRgb)){
             {
-                bool ok=GameCapture.Into(hwnd,client,3);
-                if(!ok&&GameCapture.Skipped)throw new OperationCanceledException();
-                if(!ok)throw new InvalidOperationException("此游戏不支持窗口画面读取；局部遮字没有启用");
+                bool ok=verify?EvidenceCapture.Read(hwnd,client):CaptureSchedule.For(hwnd).Run(CaptureSchedule.Use.Mask,()=>GameCapture.ScheduledBlt(hwnd,client));
+                if(!ok&&verify)return null;
+                if(!ok)throw new OperationCanceledException();
             }
             return client.Clone(region,PixelFormat.Format32bppArgb);
         }

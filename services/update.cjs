@@ -76,8 +76,10 @@ function asset(rel){
 async function latest(fetcher=fetch,fresh=false){
  const r=await releaseFetch(fetcher,'latest',15000,inChina(),fresh);
  if(!r.ok)throw Error('UPDATE_CHECK_FAILED');
- const rel=await r.json(),a=asset(rel);
- return {version:String(rel.tag_name||'').replace(/^v/,''),name:a.name,size:a.size,url:a.browser_download_url,digest:/^sha256:[a-f0-9]{64}$/i.test(a.digest||'')?a.digest.slice(7).toLowerCase():'',hot:require('./hot-update.cjs').asset(rel),notes:String(rel.body||'').replace(/^> \*\*\[⬇[^\n]*\n*/m,'').slice(0,60000),page:rel.html_url,published:rel.published_at||''};
+ const rel=await r.json(),tag=rel.tag_name;
+ if(typeof tag!=='string'||tag!==tag.trim()||!valid(tag))throw Error('UPDATE_VERSION_REJECTED');
+ const a=asset(rel);
+ return {version:tag.replace(/^v/i,''),name:a.name,size:a.size,url:a.browser_download_url,digest:/^sha256:[a-f0-9]{64}$/i.test(a.digest||'')?a.digest.slice(7).toLowerCase():'',hot:require('./hot-update.cjs').asset(rel),notes:String(rel.body||'').replace(/^> \*\*\[⬇[^\n]*\n*/m,'').slice(0,60000),page:rel.html_url,published:rel.published_at||''};
 }
 /* Size of the package the user is running, for "bigger / smaller than now". Unknown is fine. */
 async function installedSize(current,fetcher=fetch){
@@ -213,7 +215,8 @@ function launchScript(root,{run=spawn,limits=LAUNCH}={}){
  const mark=path.join(path.dirname(state.ps1||path.join(root,'cache','update','apply-update.ps1')),'launched-'+crypto.randomBytes(6).toString('hex'));
  /* v1.1.4: Windows 11 hands console programs to Windows Terminal, which ignores -WindowStyle Hidden and showed the
     script's progress window. conhost --headless runs it with no window at all; the startup info also asks for SW_HIDE. */
- const line=`conhost.exe --headless powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -WindowStyle Hidden -File "${state.ps1}" -Root "${root}" -Zip "${state.zip}" -Mark "${mark}"`;
+ const receipt=Buffer.from(JSON.stringify({version:state.version,digest:state.sha256}),'utf8').toString('base64');
+ const line=`conhost.exe --headless powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -WindowStyle Hidden -File "${state.ps1}" -Root "${root}" -Zip "${state.zip}" -Mark "${mark}" -Receipt "${receipt}"`;
  const create='$s=New-CimInstance -ClassName Win32_ProcessStartup -ClientOnly -Property @{ShowWindow=[uint16]0};$r=Invoke-CimMethod -ClassName Win32_Process -MethodName Create -Arguments @{CommandLine=$env:MEGULIT_UPDATE_COMMAND;ProcessStartupInformation=$s};exit [int]$r.ReturnValue';
  /* the full path: the service inherits MeguLit's PATH, which other programs can leave without Windows PowerShell */
  const shell=process.env.SystemRoot?path.join(process.env.SystemRoot,'System32','WindowsPowerShell','v1.0','powershell.exe'):'powershell.exe';
@@ -255,7 +258,6 @@ async function install(root,options={}){
  if(launching)return launching;
  launching=(async()=>{try{
   if(!await launchScript(root,options))throw Error('UPDATE_LAUNCH_FAILED');
-  writeInstalled(root,{version:state.version,digest:state.sha256});
   state={...state,phase:'installing'};return status();
  }finally{launching=null;}})();
  return launching;
@@ -263,23 +265,44 @@ async function install(root,options={}){
 async function apply(root,current,fetcher=fetch){await start(root,current,fetcher);return {...await install(root),staged:true};}
 
 /* Runs after MeguLit has exited: only files that exist in the zip are copied. */
-function script(){return `param([string]$Root,[string]$Zip,[string]$Mark)
-# first: tells MeguLit the script is running (services/update.cjs launchScript waits for this file)
-if($Mark){try{[IO.File]::WriteAllText($Mark,[string]$PID)}catch{}}
+function script(){return `param([string]$Root,[string]$Zip,[string]$Mark,[string]$Receipt)
 $ErrorActionPreference='Stop'
 $ProgressPreference='SilentlyContinue'
-$log=Join-Path $Root 'logs\\update.log'
-New-Item -ItemType Directory -Force (Split-Path $log) -ErrorAction SilentlyContinue | Out-Null
-function Log($m){try{Add-Content -LiteralPath $log -Value ((Get-Date -Format o)+' '+$m) -Encoding utf8}catch{}}
+$log=Join-Path $Root 'logs/update.log'
+New-Item -ItemType Directory -Force (Split-Path $log) | Out-Null
+function Log($m){Add-Content -LiteralPath $log -Value ((Get-Date -Format o)+' '+$m) -Encoding utf8 -ErrorAction SilentlyContinue}
+$lockPath=Join-Path $Root 'cache/update/apply.lock'
+try {
+ $lock=[IO.File]::Open($lockPath,'OpenOrCreate','ReadWrite','None')
+} catch [IO.IOException] {
+ if(($_.Exception.HResult -band 65535) -ne 32){throw}
+ Log 'update already running'
+ return
+}
+try {
+if($Mark){[IO.File]::WriteAllText($Mark,[string]$PID)}
+$prefix=[IO.Path]::GetFullPath($Root).TrimEnd([IO.Path]::DirectorySeparatorChar)+[IO.Path]::DirectorySeparatorChar
+function Wait-InstalledProcesses {
+ $deadline=[DateTime]::UtcNow.AddSeconds(35)
+ while($true){
+  $busy=@(Get-Process | Where-Object {$_.Path -and $_.Path.StartsWith($prefix,[StringComparison]::OrdinalIgnoreCase)})
+  if(-not $busy.Count){return}
+  if([DateTime]::UtcNow -ge $deadline){throw 'installed program files are still in use'}
+  Start-Sleep -Milliseconds 500
+ }
+}
+$failure=Join-Path $Root 'data/update-apply-failed'
+$installed=Join-Path $Root 'data/update-installed.json'
+$copyStarted=$false
+$reopenAfterRollback=$false
 try{
  Log "start $Zip"
- $exe=Join-Path $Root 'MeguLit.exe'
- for($i=0;$i -lt 60;$i++){ if(-not (Get-Process -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq $exe })){break}; Start-Sleep -Milliseconds 500 }
- Get-Process -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq $exe } | Stop-Process -Force
- Start-Sleep -Milliseconds 800
+ $previousReceipt=if([IO.File]::Exists($installed)){[IO.File]::ReadAllText($installed)}
+ Wait-InstalledProcesses
  $stage=Join-Path $Root 'cache\\update\\stage'
  if(Test-Path $stage){Remove-Item $stage -Recurse -Force}
- Expand-Archive -LiteralPath $Zip -DestinationPath $stage -Force
+ Add-Type -AssemblyName System.IO.Compression.FileSystem
+ [IO.Compression.ZipFile]::ExtractToDirectory($Zip,$stage)
  $src=Join-Path $stage 'MeguLit'
  if(-not (Test-Path (Join-Path $src 'MeguLit.exe'))){throw 'zip has no MeguLit\\MeguLit.exe'}
  # The previous version is kept in migration\\update-rollback (user, 2026-11-09: a second exe next to MeguLit.exe
@@ -290,28 +313,50 @@ try{
  if($LASTEXITCODE -ge 8){throw "backup failed $LASTEXITCODE"}
  Remove-Item -LiteralPath (Join-Path $Root 'MeguLit.rollback-update.exe') -Force -ErrorAction SilentlyContinue
  Log 'backed up previous version'
- & robocopy $src $Root /E /R:5 /W:1 /NFL /NDL /NJH /NJS /XD data logs cache runtime models Anki | Out-Null
+ $added=@(Get-ChildItem -LiteralPath $src -File -Recurse | ForEach-Object {
+  $relative=$_.FullName.Substring($src.Length+1)
+  if($relative -notmatch '^(data|logs|cache|runtime|models|migration|Anki)[\\\\/]' ){
+   $dest=Join-Path $Root $relative
+   if(-not (Test-Path -LiteralPath $dest)){ $dest }
+  }
+ })
+ $copyStarted=$true
+ & robocopy $src $Root /E /R:5 /W:1 /NFL /NDL /NJH /NJS /XD data logs cache runtime models migration Anki | Out-Null
  if($LASTEXITCODE -ge 8){throw "robocopy failed $LASTEXITCODE"}
  Log 'copied'
  Remove-Item $stage -Recurse -Force -ErrorAction SilentlyContinue
  Remove-Item -LiteralPath $Zip -Force -ErrorAction SilentlyContinue
-}catch{ Log ('failed: '+$_) }
-# A new icon must show at once: refresh the shell's icon cache (the system's own tool; Explorer keeps running).
-try{ & (Join-Path $env:SystemRoot 'System32\\ie4uinit.exe') -show; Log 'icon cache refreshed' }catch{}
-$started=Start-Process -FilePath (Join-Path $Root 'MeguLit.exe') -WorkingDirectory $Root -PassThru
-Log 'restarted'
-# A new version that crashes right after start is replaced by the kept previous version and started again.
-try{
+ New-Item -ItemType Directory -Force (Split-Path $installed) | Out-Null
+ [IO.File]::WriteAllText($installed,[Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($Receipt)))
+ Remove-Item -LiteralPath $failure -Force -ErrorAction SilentlyContinue
+ try{ & (Join-Path $env:SystemRoot 'System32\\ie4uinit.exe') -show; Log 'icon cache refreshed' }catch{}
+ $exe=Join-Path $Root 'MeguLit.exe'
+ $started=Start-Process -FilePath $exe -WorkingDirectory $Root -PassThru
+ Log 'restarted'
  Start-Sleep -Seconds 20
- $bak=Join-Path $Root 'migration\\update-rollback'
- if($started -and $started.HasExited -and $started.ExitCode -ne 0 -and (Test-Path (Join-Path $bak 'MeguLit.exe'))){
-  Log ('new version exited with '+$started.ExitCode+'; rolling back')
-  & robocopy $bak $Root /E /R:5 /W:1 /NFL /NDL /NJH /NJS /XD Anki | Out-Null
-  try{Remove-Item -LiteralPath (Join-Path $Root 'data\\update-installed.json') -Force -ErrorAction SilentlyContinue}catch{}
-  Start-Process -FilePath (Join-Path $Root 'MeguLit.exe') -WorkingDirectory $Root
-  Log 'rolled back'
+ if($started.HasExited -and $started.ExitCode -ne 0){
+  $reopenAfterRollback=$true
+  throw "new version exited with $($started.ExitCode)"
  }
-}catch{ Log ('rollback check failed: '+$_) }
+}catch{
+ Log ('failed: '+$_)
+ try{
+  New-Item -ItemType Directory -Force (Split-Path $failure) | Out-Null
+  [IO.File]::WriteAllText($failure,'failed')
+ }catch{Log ('could not record update failure: '+$_)}
+ if($copyStarted){
+  Log 'rolling back'
+  Wait-InstalledProcesses
+  & robocopy $bak $Root /E /R:2 /W:1 /NFL /NDL /NJH /NJS /XD data logs cache runtime models migration Anki | Out-Null
+  if($LASTEXITCODE -ge 8){throw "rollback copy failed $LASTEXITCODE"}
+  foreach($dest in $added){if([IO.File]::Exists($dest)){[IO.File]::Delete($dest)}}
+  if($null -ne $previousReceipt){[IO.File]::WriteAllText($installed,$previousReceipt)}
+  else{Remove-Item -LiteralPath $installed -Force -ErrorAction SilentlyContinue}
+  Log 'rolled back'
+  if($reopenAfterRollback){Start-Process -FilePath $exe -WorkingDirectory $Root}
+ }
+}
+}catch{Log ('update stopped: '+$_);throw}finally{$lock.Dispose()}
 `;}
 function reset(){state={phase:'idle'};job=null;found=null;pendingForced=null;launching=null;}
 module.exports={hotFail,hotFailed,refreshIcons,tidyRollback,sources,check,start,status,install,apply,newer,latest,installedSize,reset,launchScript,policy,downloadGroups};

@@ -2,6 +2,74 @@
 use tauri::{Manager,WindowEvent};
 use serde_json::{Value,json};
 use crate::{DesktopState,TrayItems};
+use tauri::menu::{Menu, MenuItem};
+
+pub struct NativeItems {
+    show: MenuItem<tauri::Wry>,
+    exit: MenuItem<tauri::Wry>,
+}
+
+impl NativeItems {
+    pub fn language(&self, language: &str) -> tauri::Result<()> {
+        let (show, exit) = match language {
+            "en" => ("Open home", "Exit MeguLit"),
+            "ja" => ("ホームを開く", "MeguLit を終了"),
+            _ => ("打开主页", "退出 MeguLit"),
+        };
+        self.show.set_text(show)?;
+        self.exit.set_text(exit)
+    }
+}
+
+// The administrator instance must remain stoppable even when no renderer was created.
+fn native(app: &tauri::AppHandle) -> tauri::Result<Menu<tauri::Wry>> {
+    let show = MenuItem::with_id(app, "tray-home", "打开主页", true, None::<&str>)?;
+    let exit = MenuItem::with_id(app, "tray-exit", "退出 MeguLit", true, None::<&str>)?;
+    let menu = Menu::with_items(app, &[&show, &exit])?;
+    app.manage(NativeItems { show, exit });
+    Ok(menu)
+}
+
+fn on_native_action(app: &tauri::AppHandle, event: tauri::menu::MenuEvent) {
+    match event.id().as_ref() {
+        "tray-home" => crate::reveal(app),
+        "tray-exit" => exit_app(app),
+        _ => {}
+    }
+}
+
+fn exit_app(app: &tauri::AppHandle) {
+    app.state::<DesktopState>().exiting.store(true, std::sync::atomic::Ordering::SeqCst);
+    app.exit(0);
+}
+
+pub fn install(app: &tauri::AppHandle, native_menu: bool) -> tauri::Result<()> {
+    use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
+    let icon = include_bytes!("../icons/tray.rgba").to_vec();
+    let mut tray = TrayIconBuilder::new()
+        .icon(tauri::image::Image::new_owned(icon, 32, 32))
+        .tooltip("MeguLit").show_menu_on_left_click(false);
+    if native_menu {
+        tray = tray.menu(&native(app)?).on_menu_event(on_native_action);
+    } else {
+        create(app)?;
+    }
+    tray.on_tray_icon_event(move |tray, event| {
+        if let TrayIconEvent::Click { button, button_state: MouseButtonState::Up, position, .. } = event {
+            let app = tray.app_handle();
+            match button {
+                MouseButton::Left => crate::reveal(app),
+                MouseButton::Right if !native_menu => {
+                    if let Err(error) = show(app, position) {
+                        crate::reader_log(&app.state::<DesktopState>().root, "tray-menu-failed", &error);
+                    }
+                }
+                _ => {}
+            }
+        }
+    }).build(app)?;
+    Ok(())
+}
 const WIDTH:f64=150.0;
 const HEIGHT:f64=82.0;
 pub fn create(app:&tauri::AppHandle)->tauri::Result<()>{
@@ -32,7 +100,7 @@ pub fn tray_menu_action(action:String,window:tauri::WebviewWindow)->Result<Value
  match action.as_str(){
   "dismiss"=>window.hide().map_err(|e|e.to_string())?,
   "show"=>{window.hide().map_err(|e|e.to_string())?;crate::reveal(app);},
-  "exit"=>{app.state::<DesktopState>().exiting.store(true,std::sync::atomic::Ordering::SeqCst);app.exit(0);},
+  "exit"=>exit_app(app),
   _=>return Err("INVALID_TRAY_ACTION".into())
  }
  Ok(Value::Null)

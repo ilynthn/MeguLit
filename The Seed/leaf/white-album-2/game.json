@@ -12,6 +12,7 @@
    "translationGrowsDown": false
   },
   "page": {
+   "textPages": false,
    "flowPage": false,
    "pairByDrawn": false,
    "keepHeld": false
@@ -63,5 +64,5 @@
  "sourceLangs": [
   "ja"
  ],
- "rev": 1
+ "rev": 2
 }

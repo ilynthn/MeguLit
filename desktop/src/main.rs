@@ -18,13 +18,13 @@ mod hot_assets;
 mod reader_pointer;
 mod window_chrome;
 use serde_json::{json, Value};
-use std::{path::PathBuf, process::Command, sync::atomic::{AtomicBool, Ordering}};
-use tauri::{Emitter, Manager, State, WindowEvent, tray::{TrayIconBuilder, TrayIconEvent, MouseButtonState, MouseButton}};
+use std::{path::PathBuf, process::Command, sync::atomic::{AtomicBool, AtomicU64, Ordering}};
+use tauri::{Emitter, Manager, State, WindowEvent};
 use tauri_plugin_dialog::DialogExt;
 #[cfg(windows)]
 use std::os::windows::process::CommandExt;
 
-struct DesktopState { root: PathBuf, exiting: AtomicBool, headless: bool, main_ready: AtomicBool, splash: Option<PathBuf>, window_memory:window_memory::WindowMemory,reader_background:AtomicBool,home_transition:home_transition::HomeTransition }
+struct DesktopState { root: PathBuf, exiting: AtomicBool, headless: bool, main_ready: AtomicBool, splash: Option<PathBuf>, window_memory:window_memory::WindowMemory,reader_background:AtomicBool,home_transition:home_transition::HomeTransition, main_ui_zoom_bits: AtomicU64 }
 struct TrayItems { language:std::sync::Mutex<String> }
 
 // Open the provider's own dialog, including its verification and QR flow.
@@ -59,7 +59,7 @@ async fn moji_login(window:tauri::WebviewWindow)->Result<(),String>{
     tauri::WebviewWindowBuilder::new(app,"moji-login",tauri::WebviewUrl::External(url))
         .title("MOJi 辞書 · 官方扫码登录")
         .inner_size(920.0,720.0).min_inner_size(620.0,500.0).center()
-        .data_directory(app.state::<DesktopState>().root.join("cache/moji-web-profile"))
+        .data_directory(browser_profile(&app.state::<DesktopState>().root.join("cache"), "moji-web-profile", single_instance::elevated()))
         .initialization_script(MOJI_OPEN_SIGN_IN)
         .on_navigation(|url|url.scheme()=="https"&&matches!(url.host_str(),Some("www.mojidict.com"|"www2.mojidict.com"|"mojidict.com"|"open.weixin.qq.com")))
         .on_new_window(|_,_|tauri::webview::NewWindowResponse::Deny)
@@ -80,7 +80,7 @@ async fn kanji_go_open(window:tauri::WebviewWindow)->Result<(),String>{
     tauri::WebviewWindowBuilder::new(app,"kanji-go",tauri::WebviewUrl::External(url))
         .title("漢字でGO!（Micelle · PLiCy）· 外部网站")
         .inner_size(1180.0,800.0).min_inner_size(720.0,520.0).center()
-        .data_directory(app.state::<DesktopState>().root.join("cache/kanji-go-profile"))
+        .data_directory(browser_profile(&app.state::<DesktopState>().root.join("cache"), "kanji-go-profile", single_instance::elevated()))
         .on_navigation(|url|url.scheme()=="https"&&url.host_str().is_some_and(|h|h=="plicy.net"||h.ends_with(".plicy.net")))
         .on_new_window(|_,_|tauri::webview::NewWindowResponse::Deny)
         .build().map_err(|e|e.to_string())?;
@@ -91,15 +91,54 @@ async fn kanji_go_open(window:tauri::WebviewWindow)->Result<(),String>{
 /// 不往主窗口里加第二个网页（那样主窗口就不再是普通窗口，标题栏按钮和页面命令会失效），
 /// 而是开一个无边框、归 MeguLit 所有的小窗口，精确贴在页面里的边框上；主窗口移动、缩放时由页面通知跟随。
 fn kanji_log(root:&std::path::Path,line:&str){use std::io::Write;if let Ok(mut f)=std::fs::OpenOptions::new().create(true).append(true).open(root.join("logs/kanji-embed.log")){let _=writeln!(f,"{:?} {}",std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d|d.as_millis()).unwrap_or(0),line);}}
+
+fn kanji_embed_bounds(
+    origin: tauri::PhysicalPosition<i32>,
+    rect: [f64; 4],
+    dpi_scale: f64,
+    ui_zoom: f64,
+) -> (tauri::PhysicalPosition<i32>, tauri::PhysicalSize<u32>) {
+    let [x, y, width, height] = rect;
+    let scale = dpi_scale * ui_zoom;
+    let position = tauri::PhysicalPosition::new(
+        origin.x + (x * scale).round() as i32,
+        origin.y + (y * scale).round() as i32,
+    );
+    let size = tauri::PhysicalSize::new(
+        (width.max(160.0) * scale).round() as u32,
+        (height.max(120.0) * scale).round() as u32,
+    );
+    (position, size)
+}
+
+#[cfg(test)]
+#[test]
+fn kanji_embed_bounds_include_main_window_zoom() {
+    let origin = tauri::PhysicalPosition::new(-500, 100);
+    for (zoom, x, y, width, height) in [
+        (1.0, -450, 175, 600, 300),
+        (1.3, -435, 198, 780, 390),
+        (0.85, -457, 164, 510, 255),
+    ] {
+        assert_eq!(
+            kanji_embed_bounds(origin, [40.0, 60.0, 480.0, 240.0], 1.25, zoom),
+            (tauri::PhysicalPosition::new(x, y), tauri::PhysicalSize::new(width, height)),
+            "main window zoom {zoom}",
+        );
+    }
+}
+
 #[tauri::command]
 async fn kanji_go_embed(window:tauri::WebviewWindow,x:f64,y:f64,width:f64,height:f64,zoom:Option<f64>)->Result<(),String>{
     if window.label()!="main"{return Err("INVALID_HOME_WINDOW".into());}
-    let app=window.app_handle().clone();let root=app.state::<DesktopState>().root.clone();
-    let scale=window.scale_factor().map_err(|e|e.to_string())?;
-    let origin=window.inner_position().map_err(|e|e.to_string())?;
-    let position=tauri::PhysicalPosition::new(origin.x+(x*scale).round() as i32,origin.y+(y*scale).round() as i32);
-    let size=tauri::PhysicalSize::new((width.max(160.0)*scale).round() as u32,(height.max(120.0)*scale).round() as u32);
-    let zoom=zoom.unwrap_or(1.0).clamp(0.75,2.0);
+    let app = window.app_handle().clone();
+    let state = app.state::<DesktopState>();
+    let root = state.root.clone();
+    let ui_zoom = f64::from_bits(state.main_ui_zoom_bits.load(Ordering::Relaxed));
+    let dpi_scale = window.scale_factor().map_err(|e| e.to_string())?;
+    let origin = window.inner_position().map_err(|e| e.to_string())?;
+    let (position, size) = kanji_embed_bounds(origin, [x, y, width, height], dpi_scale, ui_zoom);
+    let zoom = zoom.unwrap_or(1.0).clamp(0.75, 2.0) * ui_zoom;
     let embed=match app.get_webview_window("kanji-go-embed"){
         Some(existing)=>existing,
         None=>{
@@ -108,7 +147,7 @@ async fn kanji_go_embed(window:tauri::WebviewWindow,x:f64,y:f64,width:f64,height
                 .title("漢字でGO!（PLiCy · 外部网站）")
                 .decorations(false).resizable(false).skip_taskbar(true).shadow(false).visible(false).focused(false)
                 .parent(&window).map_err(|e|e.to_string())?
-                .data_directory(root.join("cache/kanji-go-profile"))
+                .data_directory(browser_profile(&root.join("cache"), "kanji-go-profile", single_instance::elevated()))
                 .on_navigation(|url|url.scheme()=="https"&&url.host_str().is_some_and(|h|h=="plicy.net"||h.ends_with(".plicy.net")))
                 .on_new_window(|_,_|tauri::webview::NewWindowResponse::Deny)
                 .build();
@@ -159,7 +198,7 @@ async fn reader_open(app:tauri::AppHandle,background:Option<bool>)->Result<(),St
     state.reader_background.store(background==Some(true),Ordering::SeqCst);
     tauri::WebviewWindowBuilder::new(&app,"reader",tauri::WebviewUrl::App("reader/index.html".into()))
         .title("MeguLit tools").inner_size(1000.0,700.0).decorations(false).shadow(false).resizable(false).transparent(true).background_color(tauri::utils::config::Color(0,0,0,0)).visible(false).skip_taskbar(true)
-        .data_directory(state.root.join("cache/webview-profile"))
+        .data_directory(browser_profile(&state.root.join("cache"), "webview-profile", single_instance::elevated()))
         .initialization_script("document.addEventListener('contextmenu',event=>event.preventDefault(),true);")
         .build().map_err(|e|{reader_log(&state.root,"window-create-failed",&e.to_string());e.to_string()})
         .map(|w|{window_policy::no_accent_border(&w);window_policy::chromeless(&w);})?;reader_log(&state.root,"window-created","");Ok(())
@@ -226,6 +265,7 @@ async fn pick_backup(app:tauri::AppHandle,save:bool)->Result<Option<String>,Stri
 
 #[tauri::command]
 fn set_tray_language(language:String,app:tauri::AppHandle) -> Result<(),String> {
+    if let Some(items)=app.try_state::<tray_menu::NativeItems>() { items.language(&language).map_err(|e|e.to_string())?; }
     if let Some(items)=app.try_state::<TrayItems>() { *items.language.lock().map_err(|e|e.to_string())?=language; }
     Ok(())
 }
@@ -352,6 +392,28 @@ fn animate_home(handle:tauri::AppHandle,ticket:u64,leaving:bool){
     });
 }
 
+fn main_window_zoom(label: &str, zoom: f64) -> Option<f64> {
+    (label == "main").then(|| zoom.clamp(0.85, 1.3))
+}
+
+#[tauri::command]
+fn set_ui_zoom(window: tauri::WebviewWindow, zoom: f64) -> Result<(), String> {
+    if let Some(zoom) = main_window_zoom(window.label(), zoom) {
+        window.set_zoom(zoom).map_err(|error| error.to_string())?;
+        window.state::<DesktopState>().main_ui_zoom_bits.store(zoom.to_bits(), Ordering::Relaxed);
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+#[test]
+fn ui_zoom_clamps_only_the_main_window() {
+    assert_eq!(main_window_zoom("main", 0.5), Some(0.85));
+    assert_eq!(main_window_zoom("main", 1.15), Some(1.15));
+    assert_eq!(main_window_zoom("main", 2.0), Some(1.3));
+    assert_eq!(main_window_zoom("reader", 1.3), None);
+}
+
 #[tauri::command]
 async fn window_action(action: String, window: tauri::WebviewWindow, state: State<'_, DesktopState>) -> Result<(), String> {
     if (action=="enter_overlay"||window.label()=="reader"&&action=="ready")&&reader_library_only(window.app_handle()).await?{if window.label()=="reader"{window.close().map_err(|e|e.to_string())?;}return Ok(());}
@@ -469,6 +531,26 @@ fn prepare_profile(root:&std::path::Path,profile:&std::path::Path) {
     }
 }
 
+fn browser_profile(cache: &std::path::Path, name: &str, elevated: bool) -> PathBuf {
+    if elevated { cache.join(format!("{name}-admin")) } else { cache.join(name) }
+}
+
+#[test]
+fn administrator_webview_does_not_open_an_existing_standard_profile() {
+    let cache = std::env::temp_dir().join(format!("megulit-profiles-{}", std::process::id()));
+    std::fs::create_dir_all(&cache).unwrap();
+    for name in ["webview-profile", "smoke-profile", "moji-web-profile", "kanji-go-profile"] {
+        let ordinary = cache.join(name);
+        assert_eq!(browser_profile(&cache, name, false), ordinary);
+        // An unavailable profile must not stop the other integrity level from creating its data.
+        std::fs::write(&ordinary, b"unavailable").unwrap();
+        let administrator = browser_profile(&cache, name, true);
+        std::fs::create_dir_all(&administrator).unwrap();
+        assert_eq!(std::fs::read(ordinary).unwrap(), b"unavailable");
+    }
+    std::fs::remove_dir_all(cache).unwrap();
+}
+
 /* 1.4.21 (user: 「不要让megulit关了游戏也被关」): the service (node.exe) is in a job that ends with MeguLit, and every process it
    starts joins that job, games included. The service starts games through this mode instead: this process (started by the
    service, so in the job too) creates the program with CREATE_BREAKAWAY_FROM_JOB, prints its pid and exits. The job allows
@@ -486,6 +568,7 @@ fn main() {
     #[cfg(windows)]
     {let args:Vec<String>=std::env::args().collect();if args.get(1).map(|a|a=="--spawn-outside-job").unwrap_or(false){std::process::exit(spawn_outside_job(&args[2..]));}}
     STARTED.get_or_init(std::time::Instant::now);
+    for (key,value) in single_instance::copy_environment(&std::env::args().collect::<Vec<_>>()){std::env::set_var(key,value);}
     let root = root_directory();
     if !std::env::args().any(|arg|matches!(arg.as_str(),"--stop-instance"|"--service-self-test"|"--home-window-self-test")){yui::begin(&root);}
     window_policy::no_ghost_windows();
@@ -500,6 +583,9 @@ fn main() {
     }
     let control=if std::env::args().any(|arg|arg=="--stop-instance"){Some("exit")}else{None};
     let isolated=std::env::args().any(|arg|arg=="--headless-check"||arg=="--headless-ui-check");
+    /* 维护者 11-30 / 12-01：普通启动交给管理员实例（计划任务或 runas，single_instance::relaunch_elevated），本进程等它退出再以同一个退出码退出 */
+    if !isolated&&!std::env::args().any(|arg|matches!(arg.as_str(),"--from-task"|"--take-over"|"--stop-instance")){if let Some(code)=single_instance::relaunch_elevated(&root){std::process::exit(code);}}
+    if !isolated&&std::env::args().any(|arg|arg=="--take-over"||arg=="--from-task"){single_instance::take_over(&root);}
     let _instance_lease=if isolated{None}else{match single_instance::acquire(&root,control){Ok(single_instance::Acquisition::Owner(lease))=>{if control.is_none()&&std::env::var("MEGULIT_SIDE_BY_SIDE").map(|v|v!="1").unwrap_or(true){single_instance::retire_other_installations(&root);}Some(lease)},Ok(_)=>{yui::mark("closed");return},Err(error)=>{yui::mark("instance-failed");let _=std::fs::create_dir_all(root.join("logs"));let _=std::fs::write(root.join("logs/instance-error.log"),error);return;}}};
     startup_mark(&root,"process-start");
     if !isolated&&!runtime_setup::ensure(&root){yui::mark("runtime-unavailable");return;}
@@ -515,8 +601,10 @@ fn main() {
     let ui_check = std::env::args().any(|arg| arg == "--headless-ui-check");
     let headless = ui_check || std::env::args().any(|arg| arg == "--headless-check");
     let cache=root.join("cache");let _=std::fs::create_dir_all(&cache);
-    let profile=cache.join(if headless {"smoke-profile"}else{"webview-profile"});
-    prepare_profile(&root,&profile);
+    let elevated=single_instance::elevated();
+    let profile=browser_profile(&cache, if headless {"smoke-profile"}else{"webview-profile"}, elevated);
+    if !elevated { prepare_profile(&root,&profile); }
+    if elevated { yui::mark("admin-profile"); }
     std::env::set_var("WEBVIEW2_USER_DATA_FOLDER",&profile);
     // E390 WebView2's own log is opt-in (MEGULIT_WEBVIEW_LOG=1): --enable-logging also opens a console window on Windows,
     // which 1.3.1 showed beside MeguLit. MEGULIT_WEBVIEW_ARGS adds arguments for comparison tests. The variable replaces
@@ -535,11 +623,15 @@ fn main() {
         startup_mark(&root,"splash-start");if command.spawn().is_ok() {let _=std::fs::write(format!("{}.pid",flag.display()),std::process::id().to_string());let _=std::fs::write(format!("{}.progress",flag.display()),"20");Some(flag)}else{None}
     }else{None};
     let window_memory=window_memory::WindowMemory::new(&root);
-    let state = DesktopState { root, exiting: AtomicBool::new(false), headless, main_ready: AtomicBool::new(false), splash,window_memory,reader_background:AtomicBool::new(true),home_transition:home_transition::HomeTransition::default() };
+    let state = DesktopState { root, exiting: AtomicBool::new(false), headless, main_ready: AtomicBool::new(false), splash,window_memory,reader_background:AtomicBool::new(true),home_transition:home_transition::HomeTransition::default(), main_ui_zoom_bits: AtomicU64::new(1.0_f64.to_bits()) };
     tauri::Builder::default().manage(state).plugin(tauri_plugin_dialog::init())
-        .invoke_handler(tauri::generate_handler![yui::yui_stage, yui::yui_detail, service, tray_menu::tray_menu_action, window_action, pick_executable, pick_patch_file, pick_image, pick_directories, pick_backup, set_tray_language, reader_open, reader_connect, reader_restart, read_clipboard, moji_login, kanji_go_open, kanji_go_embed, kanji_go_hide, app_exit_for_update, hot_reload])
+        .invoke_handler(tauri::generate_handler![yui::yui_stage, yui::yui_detail, service, tray_menu::tray_menu_action, window_action, set_ui_zoom, pick_executable, pick_patch_file, pick_image, pick_directories, pick_backup, set_tray_language, reader_open, reader_connect, reader_restart, read_clipboard, moji_login, kanji_go_open, kanji_go_embed, kanji_go_hide, app_exit_for_update, hot_reload])
         .setup(move |app| {
             broker::attach(app.handle().clone());
+            if !headless {
+                app.manage(TrayItems{language:std::sync::Mutex::new("zh".into())});
+                if elevated { tray_menu::install(app.handle(), true)?; }
+            }
             if !headless{single_instance::watch(app.handle().clone(),app.state::<DesktopState>().root.clone());}
             let state=app.state::<DesktopState>();
             let _=std::fs::create_dir_all(state.root.join("logs"));
@@ -552,25 +644,28 @@ fn main() {
                 config.width=saved.width;config.height=saved.height;config.maximized=saved.maximized;config.center=true;
                 state.window_memory.prepare(saved);
             }
-            tauri::WebviewWindowBuilder::from_config(app,&config)?.data_directory(profile.clone()).visible(false).shadow(false)
+            let home=tauri::WebviewWindowBuilder::from_config(app,&config)?.data_directory(profile.clone()).visible(false).shadow(false)
                 .initialization_script(include_str!("yui-init.js"))
                 .initialization_script("document.addEventListener('contextmenu',function(event){event.preventDefault();},true);")
                 .build()
                 .map_err(|error| {yui::mark("webview-failed");let _=std::fs::write(&stage,format!("WebView creation failed: {error:?}"));error})?;
-            let _=std::fs::write(&stage,"WebView created");startup_mark(&state.root,"webview-built");
+            #[cfg(windows)]
+            let has_window=home.hwnd().is_ok();
+            #[cfg(not(windows))]
+            let has_window=true;
+            if has_window {
+                let _=std::fs::write(&stage,"WebView created");startup_mark(&state.root,"webview-built");
+                #[cfg(windows)]
+                yui::watch_webview(&home);
+            } else {
+                let _=std::fs::write(&stage,"WebView has no native window");
+                startup_mark(&state.root,"webview-failed");
+            }
             /* 2026-11-26 Yui: a page that never loads or a home window never shown leaves no failure of its own; record the silence */
             if !headless{yui::expect("document",std::time::Duration::from_secs(45),"document-timeout");yui::expect("window-revealed",std::time::Duration::from_secs(120),"reveal-timeout");}
             if let Some(home)=app.get_webview_window("main"){window_policy::configure_home_frame(&home);}
             if !headless {
-                app.manage(TrayItems{language:std::sync::Mutex::new("zh".into())});
-                tray_menu::create(app.handle())?;
-                let rgba = include_bytes!("../icons/tray.rgba").to_vec();
-                TrayIconBuilder::new().icon(tauri::image::Image::new_owned(rgba,32,32)).tooltip("MeguLit")
-                    .show_menu_on_left_click(false)
-                    .on_tray_icon_event(|tray,event| if let TrayIconEvent::Click {button,button_state:MouseButtonState::Up,position,..}=event {
-                        match button {MouseButton::Left=>reveal(tray.app_handle()),MouseButton::Right=>{if let Err(error)=tray_menu::show(tray.app_handle(),position){reader_log(&tray.app_handle().state::<DesktopState>().root,"tray-menu-failed",&error);}},_=>()}
-                    })
-                    .build(app)?;
+                if !elevated { tray_menu::install(app.handle(), !has_window)?; }
                 let language=run_service(app.state::<DesktopState>().root.clone(),json!({"action":"preferences"})).ok().and_then(|v|v["language"].as_str().map(str::to_string)).unwrap_or_else(||"zh".into());
                 let _=set_tray_language(language,app.handle().clone());
             }

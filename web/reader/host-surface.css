@@ -19,6 +19,24 @@ body.megulit-gal-bound #reader-base{pointer-events:auto;transition:opacity .14s 
 /* E213.2: #reader-host is click-through, so its dialogue text must opt back in or lookups and selection never start. */
 body.megulit-gal-bound:not(.megulit-dialog-hidden):not(.megulit-box-dragging) #reader-host .sentence-text{pointer-events:auto}
 body.megulit-dialog-hidden #reader-base{opacity:0!important;pointer-events:none}
+.megulit-hook-permission-notice{--permission-accent:var(--accent,var(--theme-primary,#ad1539));position:fixed;z-index:2147481500;transform:translateX(-50%);box-sizing:border-box;padding:15px 20px 16px;border:1px solid color-mix(in srgb,var(--gold-accent,#edb56e) 22%,transparent);border-left:3px solid var(--permission-accent);border-radius:16px;background:rgba(20,12,14,.82);backdrop-filter:blur(14px);color:#f7e9df;font:13px/1.45 "Segoe UI","Microsoft YaHei UI","Yu Gothic UI",sans-serif;text-shadow:none;pointer-events:none}
+.megulit-hook-permission-notice header{display:flex;align-items:flex-start;gap:10px;padding-right:24px}
+.megulit-hook-permission-notice header svg{flex:none;width:22px;height:22px;color:var(--permission-accent)}
+.megulit-hook-permission-notice h2{margin:0;font:600 16px/1.35 var(--g-serif,"Sitka Display","Noto Serif SC","Yu Mincho",serif)}
+.megulit-hook-permission-notice p{margin:3px 0 0;color:#d0bcb1;font-size:12.5px}
+.megulit-hook-permission-notice .dev-notice-actions{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;margin-top:13px}
+.megulit-hook-permission-notice :is(button,label){pointer-events:auto;cursor:pointer}
+.megulit-hook-permission-notice .dev-notice-actions>[hidden]{display:none!important}
+.megulit-hook-permission-notice [data-elevation-close]{position:absolute;top:6px;right:8px;width:28px;height:28px;padding:0;background:transparent;color:#d0bcb1;border:0;border-radius:50%;font:18px/1 sans-serif}
+.megulit-hook-permission-notice label{display:inline-flex;align-items:center;gap:6px;color:#e0cdc0;font-size:12px}
+.megulit-hook-permission-notice input{appearance:none;box-sizing:border-box;width:27px;height:16px;border:1px solid #bda99c;border-radius:16px;margin:0;background:#332831;cursor:pointer}
+.megulit-hook-permission-notice input::before{content:"";display:block;width:10px;height:10px;margin:2px;border-radius:50%;background:#f7e9df}
+.megulit-hook-permission-notice input:checked{background:var(--permission-accent)}
+.megulit-hook-permission-notice input:checked::before{transform:translateX(11px)}
+.megulit-hook-permission-notice ol:not([hidden]){margin:12px 0 0;padding:10px 0 0 22px;border-top:1px solid #edb56e38;color:#e0cdc0;line-height:1.55}
+.megulit-hook-permission-notice .elevation-note:not([hidden]){display:block;margin-top:6px}
+@keyframes permission-card-in{from{opacity:0;translate:0 -8px}to{opacity:1;translate:0 0}}
+@media(prefers-reduced-motion:no-preference){.megulit-hook-permission-notice{animation:permission-card-in 220ms ease-out}}
 /* The game's own LOG is open (E215.2): no MeguLit text over it. */
 body.megulit-line-unreadable #reader-host,body.megulit-line-unreadable .megulit-island-page,body.megulit-line-unreadable .megulit-island-pair,body.megulit-line-unreadable .megulit-wait-marker,body.megulit-native-log #reader-host,body.megulit-native-log .megulit-island-page,body.megulit-native-log .megulit-island-pair,body.megulit-native-log .megulit-selection-card,body.megulit-native-log .megulit-wait-marker{visibility:hidden!important;pointer-events:none!important}
 @media(prefers-reduced-motion:reduce){body.megulit-gal-bound #reader-base{transition:none}}
