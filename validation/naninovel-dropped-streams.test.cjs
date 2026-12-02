@@ -99,7 +99,7 @@ public static partial class HookBridge {
  }
 }
 `);
- const sources = ['HookBridge', 'EmbedTextPolicy', 'HookSourceFrames', 'WaitRenderHook', 'HookTarget',
+ const sources = ['HookBridge', 'CaptureSchedule', 'EmbedTextPolicy', 'HookSourceFrames', 'WaitRenderHook', 'HookTarget',
   'HookSignature', 'TextPathCanary', 'GpuHideLayer'].map(name => path.join(__dirname, '../native', name + '.cs'));
  compileRoslyn(['/nologo', '/codepage:65001', '/langversion:5', '/main:NaninovelDropFixture', '/out:' + exe,
   ...['System', 'System.Core', 'System.Drawing', 'System.Web.Extensions', 'System.Windows.Forms'].map(name => '/reference:' + name + '.dll'),
@@ -111,7 +111,7 @@ public static partial class HookBridge {
  const reader = result.stdout.trim().split(/\r?\n/).filter(Boolean).map(line => JSON.parse(line));
  assert.ok(reader.some(message => message.type === 'hookSource' && message.text.includes('本編の台詞')));
  assert.deepEqual(reader.filter(message => message.type === 'hookNaninovelUi'), [{
-  type:'hookNaninovelUi',code:'HMF2@Game:UI:Printer:SetBody:1:JIT:UNITY',text:'正文を表示します。'
+  type:'hookNaninovelUi',code:'HMF2@Game:UI:Printer:SetBody:1:JIT:UNITY',ctx:'0',text:'正文を表示します。'
  }], 'the bridge forwards only the declared body as a separate read-only source');
  const state = reader.find(message => message.type === 'fixtureNaninovelState');
  assert.equal(state.selected, state.printer);

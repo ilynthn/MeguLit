@@ -62,12 +62,12 @@ class Settings{
  get(profile=''){
   if(profile&&!/^[a-f0-9]{64}$/.test(profile))throw Error('SETTINGS_PROFILE_INVALID');
   const availableFields=profile?fields.filter(field=>!field.globalOnly):fields;
-  const values={};for(const group of groups){const source=this.read(group.id,profile);values[group.id]={};for(const field of availableFields.filter(f=>f.scope===group.id))values[group.id][field.key]=getPath(source,field.key)??(field.type==='boolean'?false:field.type==='number'?field.min??0:'');}
+  const values={};for(const group of groups){const source=this.read(group.id,profile);values[group.id]={};for(const field of availableFields.filter(f=>f.scope===group.id))values[group.id][field.key]=field.key==='lineHeight'?source.lineHeight:getPath(source,field.key)??(field.type==='boolean'?false:field.type==='number'?field.min??0:'');}
   const entries=readJSON(this.file('game-style-profiles.json')).entries||{};
   if(profile&&!entries[profile])throw Error('SETTINGS_PROFILE_INVALID');
   const {resolveOptions}=require('../core/providers.cjs'),{ENGINES}=require('../core/engines.cjs'),translationProfiles=readJSON(this.file('translation-profiles.json'));
   const providers={};for(const option of fields.find(field=>field.scope==='translation'&&field.key==='provider').options){const provider=option.value,base=resolveOptions({provider});providers[provider]={models:require('../core/engines.cjs').modelsFor(provider),defaultBaseUrl:base.baseUrl||'',defaultModel:base.model||'',baseUrl:base.baseUrl||'',model:base.model||(provider==='gpt'?'gpt-4.1-mini':''),editable:provider==='gpt'||ENGINES[provider]?.editable===true,keyless:provider==='google'||ENGINES[provider]?.keyless===true,context:require('../core/providers.cjs').sendsContext(provider),memory:require('../core/providers.cjs').sendsMemory(provider),local:require('../core/providers.cjs').localEngine(provider,base.baseUrl),...translationProfiles[provider]};}
-  return {groups,fields:availableFields,values,providers,profile,profiles:Object.entries(entries).filter(([key])=>/^[a-f0-9]{64}$/.test(key)).map(([key,entry])=>({id:key,name:String(entry.name||key.slice(0,12)),savedAt:entry.savedAt||0})),hasSavedKeys:fs.existsSync(this.file('secrets.dpapi')),contextLocalTokens:require('../core/context-budget.cjs').LOCAL_TOKENS};
+  return {groups,fields:availableFields,values,readerLayout:require('../core/profiles/defaults.cjs').layout,providers,profile,profiles:Object.entries(entries).filter(([key])=>/^[a-f0-9]{64}$/.test(key)).map(([key,entry])=>({id:key,name:String(entry.name||key.slice(0,12)),savedAt:entry.savedAt||0})),hasSavedKeys:fs.existsSync(this.file('secrets.dpapi')),contextLocalTokens:require('../core/context-budget.cjs').LOCAL_TOKENS};
  }
  /* Issues 119 / 800: a text size changed in Settings reaches the running work too; it stops holding sizes of its own and follows
     Settings from now on (copying the sizes in kept them frozen in that work after the next change). */
@@ -86,7 +86,7 @@ class Settings{
     const field=allowed.get(key);if(!field||profile&&field.globalOnly)throw Error('SETTINGS_FIELD_INVALID');let value=input;
     if(field.readOnly&&value!==getPath(current,key))throw Error('SETTINGS_READ_ONLY');
     if(field.type==='boolean'){if(typeof value!=='boolean')throw Error('SETTINGS_INVALID_VALUE');}
-    else if(field.type==='number'){value=Number(value);if(!Number.isFinite(value))throw Error('SETTINGS_INVALID_VALUE');value=Math.max(field.min??-Infinity,Math.min(field.max??Infinity,value));if((field.step??1)===1)value=Math.round(value);}
+    else if(field.type==='number'){if(key==='lineHeight'&&value===null){setPath(next,key,null);continue;}value=Number(value);if(!Number.isFinite(value))throw Error('SETTINGS_INVALID_VALUE');value=Math.max(field.min??-Infinity,Math.min(field.max??Infinity,value));if((field.step??1)===1)value=Math.round(value);}
     else if(field.type==='select'){if(!field.options.some(option=>option.value===value)&&!(key.endsWith('Font')&&/^game:[0-9a-f]{10}$/.test(value)))throw Error('SETTINGS_INVALID_VALUE');}
     else if(field.type==='color'){if(value!==''&&!/^#[0-9a-f]{3,8}$/i.test(value))throw Error('SETTINGS_INVALID_VALUE');}
     else{if(typeof value!=='string'||value.length>12000||(/key|password|token|secret/i.test(key)))throw Error('SETTINGS_INVALID_VALUE');}
@@ -94,7 +94,7 @@ class Settings{
     setPath(next,key,value);
   }
   if(scope==='dictionary'&&Object.hasOwn(values,'contextProvider')&&values.contextProvider!==current.contextProvider)next.contextProviderPicked=true; /* a context source changed on purpose (#1117, Codex #1176) */
-  const written=Object.keys(values||{});if(scope==='text'&&written.some(k=>['japaneseSize','translationSize','englishSize'].includes(k))){next.sizeSource='user';written.push('sizeSource');}
+  const written=Object.keys(values||{});if(scope==='text'&&written.includes('lineHeight')){next.lineHeightMode='offset';written.push('lineHeightMode');}if(scope==='text'&&written.some(k=>['japaneseSize','translationSize','englishSize'].includes(k))){next.sizeSource='user';written.push('sizeSource');}
   /* a text colour changed here is the user's (game-style.js colorSource): every line keeps it over the game's colour. The page saves the
      whole text form, so only a value that differs from the stored one counts (a read colour shown as the unread one is the same as '') */
   if(scope==='text'){const colour=(v,k)=>{const x=String(v??'').toLowerCase();return k==='readTextColor'&&x===String(current.textColor??'').toLowerCase()?'':x;};

@@ -50,6 +50,18 @@ test('pick: retest first, then skeleton, read, unknown; verified never; once per
  assert.deepEqual(r,{keys:{[H('a')]:100000},games:{[H('b')]:100000}});assert.deepEqual(Pick.retestOf({items:[]}),{keys:{},games:{}});});
 
 /* a fake PC: a game folder and the user folders, under one temp root */
+test('Watanagashi locates only its own publisher save directory before and after first launch', t=>{
+ const P=pc();
+ t.after(()=>fs.rmSync(P.base,{recursive:true,force:true}));
+ const chapter={exe:path.join(P.game,'HigurashiEp02.exe'),engine:'unity'};
+ const saves=path.join(P.env.APPDATA,'Mangagamer','higurashi02');
+ fs.mkdirSync(path.join(P.env.APPDATA,'Mangagamer','higurashi01'),{recursive:true});
+ const roaming=()=>Saves.locate(chapter,P.env).places.filter(p=>p.kind==='roaming');
+ assert.deepEqual(roaming().map(p=>[p.path,p.exists,p.predicted]),[[saves,false,true]]);
+ fs.mkdirSync(saves);
+ assert.deepEqual(roaming().map(p=>[p.path,p.exists]),[[saves,true]]);
+});
+
 function pc(){const base=tmp();const env={APPDATA:path.join(base,'AppData','Roaming'),LOCALAPPDATA:path.join(base,'AppData','Local'),USERPROFILE:path.join(base,'User')};
  for(const d of [env.APPDATA,env.LOCALAPPDATA,path.join(base,'AppData','LocalLow'),path.join(env.USERPROFILE,'Documents')])fs.mkdirSync(d,{recursive:true});
  const game=path.join(base,'Games','Senren');fs.mkdirSync(path.join(game,'savedata'),{recursive:true});fs.writeFileSync(path.join(game,'SenrenBanka.exe'),'MZ');

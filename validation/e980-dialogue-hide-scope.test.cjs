@@ -46,14 +46,23 @@ test('saved Chinese content metadata and chinese-only script verdict reach the h
  const {Reader}=require('../services/reader.cjs'),{HookNative}=require('../core/hook-native.cjs');
  function run(lib,japanese){
   const sent=[],hooks=Object.create(HookNative.prototype);Object.assign(hooks,{process:{},send:m=>sent.push(m)});
+  const profile={source:{scriptSemantics:false}},bindings=[],missing=[];
   const modules={
+   '../core/profiles/index.cjs':{profileFor:()=>profile},
+   './script-model.cjs':{bind:(...args)=>bindings.push(args)},
    './original-text.cjs':{providerKey:()=>'',provider:()=>({})},
+   './adapt-components.cjs':{profileFor:()=>profile,originalTextFor:()=>modules['./original-text.cjs']},
    './store.cjs':{openStore:()=>({close(){}})},
    './library.cjs':{activeGameForProgram:()=>({id:'game',original:JSON.stringify({library:lib})})},
    './japanese-presence.cjs':{verdict:()=>({japanese})}
   };
-  const refresh=vm.runInNewContext('({'+Reader.prototype.refreshTextSource.toString()+'}).refreshTextSource',{require:id=>{assert.ok(modules[id],id);return modules[id];}});
+  const refresh=vm.runInNewContext('({'+Reader.prototype.refreshTextSource.toString()+'}).refreshTextSource',{require:id=>{
+   if(!modules[id])missing.push(id);
+   return modules[id];
+  }});
   refresh.call({root:'H:\\fixture',gal:{hooks},prefs:()=>({})},{exe:'H:\\fixture\\game.exe'});
+  assert.deepEqual(missing,[],'all refreshTextSource dependencies are present in the fixture');
+  assert.deepEqual(bindings,[[hooks,'H:\\fixture','H:\\fixture\\game.exe',profile,true]]);
   return {hooks,sent};
  }
  assert.equal(run({contentLanguage:'zh'},null).sent[0]?.value,'zh!','the library knows the build is Chinese');

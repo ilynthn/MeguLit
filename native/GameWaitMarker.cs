@@ -81,6 +81,8 @@ public sealed class GameWaitMarker:IDisposable{
  }
  Bitmap Kept;
  Bitmap Frame(int width,int height){if(Kept==null||Kept.Width!=width||Kept.Height!=height){if(Kept!=null)Kept.Dispose();Kept=new Bitmap(width,height,PixelFormat.Format32bppArgb);}return Kept;}
+ public bool WantsPicture {get{return Enabled||Relocate||PresenceWanted;}}
+ public bool HookDrawing {get{return (Enabled||Relocate)&&HookPng!=null&&(DateTime.UtcNow-HookDrawnAt).TotalSeconds<2;}}
  public void Tick(IntPtr target,int width,int height,bool visible,int surfaceX,int surfaceY){
   if(!(Enabled||Relocate||PresenceWanted)||!visible||target==IntPtr.Zero){Hide();return;}
   if(target!=Target||width!=Width||height!=Height){Hide();Target=target;Width=width;Height=height;BoundAt=DateTime.UtcNow;LastFoundAt=DateTime.MinValue;AnimatedTarget=false;Known.Clear();ClearSaved();}
@@ -100,7 +102,7 @@ public sealed class GameWaitMarker:IDisposable{
    /* 2026-11-19 perf: only the scan area (with room for the patch, ring and cut-out around a marker) is read, into one
       kept client-sized picture, instead of a new whole-window read 16-33 times a second; everything below only looks
       inside that area */
-   {var image=Frame(width,height);
+   {if(GameCapture.Observation==null)return;var image=Frame(width,height);
     if(!GameCapture.Part(target,image,Rectangle.Intersect(Rectangle.Inflate(scan,10,10),new Rectangle(0,0,width,height)),width,height,3)){Cover.Hide();if(GameCapture.Skipped){Status("game window moving or minimised; waiting");return;}ClearFrame();Status("capture failed");return;}
     List<Rectangle> candidates;int darkCount,lightCount;
     using(var region=image.Clone(scan,PixelFormat.Format32bppArgb)){

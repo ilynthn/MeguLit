@@ -12,7 +12,7 @@ test('the scene probe reads the game window through GameCapture, never the scree
  assert.match(probe,/GameCapture\.Into\(target,frame,2\)/);
  assert.match(probe,/public static bool SelfTest\(\)/);
  const bridge=read('native/GalWindowBridge.cs');
- assert.match(bridge,/Scene\.Tick\(Target,/);assert.match(bridge,/GameSceneProbe\.SelfTest\(\)/);
+ assert.match(bridge,/GameCapture\.ScheduledBlt\(window,frame\)/);assert.match(bridge,/Scene\.Step\(frame,/);assert.match(bridge,/GameSceneProbe\.SelfTest\(\)/);
 });
 
 test('every whole-layer hide carries its cause, and the reader host logs it',()=>{
@@ -32,7 +32,9 @@ test('every whole-layer hide carries its cause, and the reader host logs it',()=
 test('a BitBlt picture that stays the same while the screen moves is frozen and read through PrintWindow',()=>{
  const cap=read('native/GameCapture.cs'),probe=read('native/GameSceneProbe.cs'),bridge=read('native/GalWindowBridge.cs');
  assert.match(cap,/Choice c;long ticket=TakeTicket\(hwnd,out c\);\s+bool frozen=false;\s+if\(Blt\(hwnd,image\)&&!Blank\(image\)\)\{if\(AcceptBlt\(c,ticket,Signature\(image\),DateTime\.UtcNow,\(r,v\)=>FreezeVote\(hwnd,image,c,r,v\),out frozen\)\)return true;if\(!frozen\)return false;\}/,'Into: takes ticket before BitBlt; frozen prints, stale skips');
- assert.match(cap,/Choice c;long ticket=TakeTicket\(hwnd,out c\);\s+if\(!Blt\(hwnd,image\)\)\{Skipped=true;return false;\}\s+if\(!Blank\(image\)\)\{bool f;if\(AcceptBlt\(c,ticket,Signature\(image\),DateTime\.UtcNow,\(r,v\)=>FreezeVote\(hwnd,image,c,r,v\),out f\)\)return true;Skipped=true;return false;\}/,'BltOnly: takes ticket before BitBlt; frozen or stale skips');
+ const blt=cap.split('public static bool BltOnly(')[1].split('public static bool ScheduledBlt(')[0];
+ assert.match(blt,/TakeTicket\(hwnd,out c\);\s*if\(!Blt\(hwnd,image\)\)return false;/,'a failed window read has a ticket and counts as a capture failure');
+ assert.match(blt,/AcceptBlt\(c,ticket,Signature\(image\),DateTime\.UtcNow,\(r,v\)=>FreezeVote\(hwnd,image,c,r,v\),out f\)/,'the frame is checked against its original ticket and freeze vote');
  assert.match(cap,/return VoteScreen\(c,round,voteId,now,Samples\(picture\)\);/,'FreezeVote updates c.Screen under the round and voteId check');
  assert.match(cap,/if\(!frozen&&!c\.Proven&&!c\.Blind&&!c\.Frozen&&!c\.HasSig\)\{int vote=BlindVote\(hwnd,image\);lock\(Gate\)\{if\(!c\.Dropped&&!c\.Proven&&!c\.Blind&&!c\.Frozen&&!c\.HasSig&&ticket>c\.Accepted\)/,'BlindVote skips and never updates a window that already saw a BitBlt picture, froze, or accepted a newer ticket');
  assert.match(cap,/if\(!KeepPart\(hwnd,c,ticket,blank,DateTime\.UtcNow\)\)\{Skipped=true;return false;\}/,'Part checks ticket and state before delivering a partial BitBlt');

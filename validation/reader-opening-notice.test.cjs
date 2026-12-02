@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 'use strict';
+const {openAppPage} = require('./helpers/edge-page-ready.cjs');
 const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),os=require('node:os'),path=require('node:path');
 const {launch,findBrowser}=require('../services/cardinal/cdp.cjs');
 const {startWeb}=require('./library-views-perf.cjs');
@@ -37,8 +38,7 @@ test('reader restart restores installed status and bounds the recorded opening n
  });
  for(let boot=0;boot<2;boot++){
   learning=new FixtureLearning(folder);
-  await page.goto('http://127.0.0.1:'+web.address().port+'/reader/index.html');
-  await page.waitForFunction(()=>window.__MEGULIT_READER_READY__);
+  await openAppPage(page, 'reader', 'http://127.0.0.1:'+web.address().port+'/reader/index.html');
   assert.deepEqual(await page.evaluate(()=>{const b=window.__megulitChinese;return [b.localLearningReady,b.localLearningProgress,!!document.querySelector('.megulit-learning-notice')];}),[true,{stage:'ready',percent:100},false]);
   await page.evaluate(()=>window.__megulitChinese.openSettings());
   await page.waitForFunction(()=>document.querySelector('.megulit-learning-panel [data-learning-stage]'));
@@ -121,8 +121,7 @@ test('reopened CLANNAD replaces the old OCR page and Alt+T re-pick leads to clic
    return {replies:[]};
   }};
  });
- await page.goto('http://127.0.0.1:'+web.address().port+'/reader/index.html');
- await page.waitForFunction(()=>window.__MEGULIT_READER_READY__);
+ await openAppPage(page, 'reader', 'http://127.0.0.1:'+web.address().port+'/reader/index.html');
  const flush=extra=>page.evaluate(batch=>{for(const m of batch)window.readerEvent(m);},[...events.splice(0),...(extra||[])]);
  const bounds={readerX:495,readerY:806,readerWidth:787,readerHeight:188,clientX:248,clientY:64,clientWidth:1243,clientHeight:933};
  const bind=async (gameProcessId,gameStarted,gameHwnd)=>{
@@ -223,5 +222,41 @@ test('reopened CLANNAD replaces the old OCR page and Alt+T re-pick leads to clic
  }
  assert.equal(hook.state.hookReselectState,'recovered');
  hook.process=null;
+ const screenshots=process.env.MEGULIT_HOOK_PERMISSION_SCREENSHOTS;
+ await page.evaluate(()=>{
+  document.querySelector('.megulit-first-run button')?.click();
+  document.querySelector('.mg-tour-skip')?.click();
+  window.__megulitChinese.openSettings();
+  document.querySelector('[data-menu-key=calibrate]')?.click();
+  document.querySelector('[data-calibrate-stream]')?.scrollIntoView({block:'center'});
+ });
+ await page.waitForFunction(()=>document.querySelector('.megulit-cn-dialog[open] [data-menu-key=calibrate][aria-selected=true]'));
+ if(screenshots)fs.writeFileSync(path.join(screenshots,'alt-t-before.png'),Buffer.from((await page.c.send('Page.captureScreenshot',{format:'png'})).data,'base64'));
+ hook.pid=hook.target.pid;hook.started=hook.target.started;
+ hook.retry('Unable to open bound game',5);
+ await flush();
+ for(const locale of ['zh','en','ja']){
+  const localized=hook.state.hookPermissionNotice?.[locale];
+  assert.ok(localized);
+  await page.evaluate(({locale,message})=>{
+   document.documentElement.lang=locale;
+   window.readerEvent(message);
+  },{locale,message:{type:'hook',hookReselectState:'permissionDenied',hookPermissionNotice:hook.state.hookPermissionNotice}});
+  assert.deepEqual(await page.evaluate(()=>[
+   document.querySelector('.megulit-hook-permission-notice h2')?.textContent,
+   document.querySelector('[data-calibrate-stream-status]')?.textContent,
+  ]),[{zh:'这个游戏以管理员权限运行',en:'This game is running as administrator',ja:'このゲームは管理者権限で起動しています'}[locale],localized]);
+  assert.ok(await page.evaluate(()=>document.querySelector('[data-calibrate-stream-status]').getBoundingClientRect().height>0));
+  if(screenshots&&locale==='zh'){
+   await page.evaluate(()=>{
+    document.querySelector('.mg-tour-skip')?.click();
+    document.querySelector('[data-calibrate-stream-status]').scrollIntoView({block:'center'});
+   });
+   await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
+   fs.writeFileSync(path.join(screenshots,'alt-t-after.png'),Buffer.from((await page.c.send('Page.captureScreenshot',{format:'png'})).data,'base64'));
+  }
+ }
+ await flush([closed]);
+ assert.equal(await page.evaluate(()=>document.querySelector('.megulit-hook-permission-notice')),null);
  await hook.stop();
 });

@@ -45,7 +45,8 @@ const RULES={
  entis:{label:'Entis / Cotopha',registry:['Entis / Cotopha'],seed:[],draw:[],hide:[]},
  ikura:{label:'Ikura GDL',registry:['Ikura GDL'],seed:[],draw:[],hide:[]},
  unity:{label:'Unity',registry:['Unity','Unity (Utage)','Unity (Naninovel)','Unity (Yarn Spinner)','Unity (Adventure Creator)','Unity (Game Creator)'],seed:['unity'],
-  draw:[{kind:'roles',file:'native/megulithook/Il2cppDraw.h',sig:'tools/engine-sigs/il2cpp-text.cjs'},{kind:'plugin',file:'native/unitytext/MeguLitUnityText.cs',note:'Mono text plugin'}],hide:[]},
+  draw:[{kind:'roles',file:'native/megulithook/Il2cppDraw.h',sig:'tools/engine-sigs/il2cpp-text.cjs'},{kind:'plugin',file:'native/unitytext/MeguLitUnityText.cs',note:'Mono text plugin'}],
+  hide:[{reader:'higurashi',how:'Unity Mono legacy TextArea renderer',file:'native/unitytext/MeguLitUnityText.cs',caveat:'只适用于旧版 TextController 的 TextArea。正文语言、隐藏和历史界面待实机确认'}]},
  aokana:{label:'Unity (Aokana)',registry:['Unity (Aokana)'],seed:['aokana'],draw:[],
   hide:[{how:'write-back embed waits for the line set twice (layer 1)',file:'native/megulithook/MeguLitEmbedWait.h'}]},
  mages:{label:'MAGES',registry:['MAGES'],seed:['mages'],
@@ -126,8 +127,9 @@ function capabilities(engine){const id=ruleId(engine)||Object.keys(RULES).find(k
  const hide=r.hide.filter(h=>exists(h.file,h.mark)).map(h=>({...h}));
  return {id,label:r.label,known:true,readers,pairing:[...new Set(pairing)],draw,hide,live:r.live?{advance:[...r.live.advance],note:r.live.note}:null,genericHide:GENERIC_HIDE.filter(h=>exists(h.file)),seeds:seedCounts(r.seed),defaults:exists('core/profiles/engines/'+id+'.cjs'),input:r.input||''};}
 function inventory(){return Object.keys(RULES).map(capabilities);}
+const hideFor=(caps,reader)=>(caps.hide||[]).find(h=>!h.reader||h.reader===reader);
 const cell=a=>a.length?a.join('<br>'):'—';
 function markdown(rows=inventory()){const head='| 引擎 | 剧本读取（RRFZ） | 画字钩子 | 引擎级隐藏 | 汉化配对 | seed / 默认设置 |\n|---|---|---|---|---|---|';
  const seeds=s=>{const t=Object.entries(s).map(([k,v])=>k+' '+v).join('，');return t||'—';};
- return head+'\n'+rows.map(r=>'| '+r.label+' | '+cell(r.readers)+' | '+cell(r.draw.map(d=>d.kind+' '+path.basename(d.file)+(d.mark?'#'+d.mark:'')))+' | '+cell(r.hide.map(h=>path.basename(h.file)+(h.mark?'#'+h.mark:'')))+' | '+cell(r.pairing)+' | '+seeds(r.seeds)+(r.defaults?'；引擎默认 core/profiles/engines/'+r.id+'.cjs':'')+' |').join('\n');}
-module.exports={RULES,GENERIC_HIDE,LUNA,lunaRule,ruleId,capabilities,inventory,markdown};
+ return head+'\n'+rows.map(r=>'| '+r.label+' | '+cell(r.readers)+' | '+cell(r.draw.map(d=>d.kind+' '+path.basename(d.file)+(d.mark?'#'+d.mark:'')))+' | '+cell(r.hide.map(h=>path.basename(h.file)+(h.mark?'#'+h.mark:'')+(h.reader?'（'+h.reader+'）':'')))+' | '+cell(r.pairing)+' | '+seeds(r.seeds)+(r.defaults?'；引擎默认 core/profiles/engines/'+r.id+'.cjs':'')+' |').join('\n');}
+module.exports={RULES,GENERIC_HIDE,LUNA,lunaRule,ruleId,capabilities,hideFor,inventory,markdown};

@@ -51,7 +51,7 @@ function host(){const sent=[],conf=[];return {sent,conf,preferences:{hookHide:tr
 
 test('failed screen checks still promote an embeddable stream after two lines',()=>{
  const h=host(),c=new HookControl(h,()=>0);c.start('embed');assert.equal(h.hooks.preflight,true);
- for(const seq of [1,2]){c.source('「こんにちは、世界」');assert.equal(c.seq,seq);c.visual({sequence:seq,stage:'baseline',valid:false,error:'capture failed'});}
+ for(const seq of [1,2]){c.source('「こんにちは、世界」',seq);assert.equal(c.seq,seq);c.visual({sequence:seq,stage:'baseline',valid:false,error:'capture failed'});}
  assert.equal(h.hooks.preflight,false);assert.equal(c.stage,'switching');assert.equal(h.sent.at(-1).hookCheckState,'switching');
 });
 

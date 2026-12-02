@@ -67,7 +67,7 @@ function furiganaHtml(text,tokens,start,end){
   if(pos<chars.length)out+=wrap(chars.slice(pos).join(''),pos,chars.length);return out;
   function wrap(str,a0,a1){if(!(a0<end&&a1>start))return esc(str);const s=Math.max(start,a0)-a0,e=Math.min(end,a1)-a0,c=[...str];return esc(c.slice(0,s).join(''))+'<b class="tm-hl">'+esc(c.slice(s,e).join(''))+'</b>'+esc(c.slice(e).join(''));}
 }
-function findAnki(){const env=process.env,list=[v4.ankiPath,env.LOCALAPPDATA&&path.join(env.LOCALAPPDATA,'Programs','Anki','anki.exe'),env.ProgramFiles&&path.join(env.ProgramFiles,'Anki','anki.exe'),env['ProgramFiles(x86)']&&path.join(env['ProgramFiles(x86)'],'Anki','anki.exe')];for(const p of list)if(p&&/(^|[\\/])anki\.exe$/i.test(p))try{if(fs.statSync(p).isFile())return p;}catch{}return '';}
+const ankiRunner=new (require('../../core/anki-process.cjs').AnkiProcess)({config:()=>v4,log});
 let v4=cleanV4();try{v4=cleanV4(JSON.parse(fs.readFileSync(path.join(folder,'v4-preferences.json'),'utf8')));}catch{}
 // Voice warmup follows a confirmed game process; the home page does not allocate a GPU model.
 let immersionHide=null;const immersion=new Immersion(m=>{clearTimeout(immersionHide);if(m.dialogVisible===false){immersionHide=setTimeout(()=>galNative?.send({type:'dialogVisibility',visible:false}),140);}else galNative?.send({type:'dialogVisibility',visible:m.dialogVisible});galEvent(m);});immersion.configure(v4);const immersionTick=setInterval(()=>immersion.tick(),100);immersionTick.unref();
@@ -256,7 +256,7 @@ async function injectPage(target) {
         // The engine holds loaded model files open: stop it, delete only that voice's model, then restart and refresh.
         case 'voicePackRemove':{await services.stopSpeech();try{result=voicePack.remove(String(a.uuid||''));}finally{try{await services.ensureSpeech(v4.aivisUrl,v4.aivisGpu);services.rememberSpeakers(await speech.speakers(v4));}catch(e){log('Voice pack: speaker refresh failed: '+e.message);}}break;}
         case 'ankiStatus':result=await anki.status(v4);break;
-        case 'ankiFind':result={path:findAnki()};break;
+        case 'ankiFind':result={path:ankiRunner.find()};break;
         case 'preview':{const speaker=Number(a.speaker),text=typeof a.text==='string'?a.text.trim().slice(0,200):'';if(!Number.isSafeInteger(speaker)||speaker<0||!text)throw Error('无效的试听参数');await services.ensureSpeech(v4.aivisUrl,v4.aivisGpu);result=await speech.synthesize({surface:text,reading:'',pitch:[]},{...v4,aivisSpeaker:speaker,aivisSpeed:Number.isFinite(Number(a.speed))?Number(a.speed):v4.aivisSpeed});break;}
         case 'ankiStats':{
           const linked=new Set((Array.isArray(a.linked)?a.linked:[]).map(Number));const notes=await anki.stats(v4);let resolved=0;
@@ -265,12 +265,9 @@ async function injectPage(target) {
               if(e)n.entry={id:e.id,spellings:e.spellings||[],readings:e.readings||[],definitions:e.definitions||(e.definition_groups||[]).map(g=>g.text),pos:e.pos||[]};}catch{}}
           result=notes;break;}
         case 'ankiLaunch':{
-          try{const info=await anki.status(v4);result={running:true,version:info.version};break;}catch{}
-          const exe=findAnki();if(!exe)throw Error('没找到 anki.exe：请在上面填写 Anki 程序路径并保存，或先手动打开 Anki');
-          spawn(exe,[],{cwd:path.dirname(exe),detached:true,stdio:'ignore',windowsHide:false}).on('error',()=>{}).unref();
-          let info=null;for(let i=0;i<40&&!info;i++){await sleep(750);try{info=await anki.status(v4);}catch{}}
-          if(!info)throw Error('Anki 已启动，但 AnkiConnect 没有响应：确认已安装 AnkiConnect 插件（代码 2055492159）并重启 Anki');
-          result={launched:true,path:exe,version:info.version};break;}
+          const launch=await ankiRunner.start({source:'legacy-reader'});
+          const info=await anki.status(v4);
+          result=launch.started?{launched:true,path:ankiRunner.find(),version:info.version}:{running:true,version:info.version};break;}
         case 'word':case 'speak':case 'anki':case 'prefetch':{
           if(typeof a.text!=='string'||a.text.length>4000||!Number.isSafeInteger(a.start)||!Number.isSafeInteger(a.end)||a.start<0||a.end<=a.start||a.end>[...a.text].length)throw Error('无效词条范围');
           const word=await localLearning.word(a,a.entryId);{/* The game's own ruby for this word (per work) beats the dictionary guess. */const dict=galNative?.gameRuby?.dict(galNative?.styleSync?.profileKey)||{},game=dict[word.surface];if(typeof game==='string'&&game){word.reading=game;word.ambiguous=false;word.pitch=[];word.pitchSource='游戏原文注音';}}if(a.pitchChoice!==undefined){if(!word.pitch.includes(a.pitchChoice))throw Error('所选音调不在 UniDic 候选中');word.pitch=[a.pitchChoice];}
@@ -500,7 +497,7 @@ async function main() {
   if(attached)finishSplash(0);else if(splash&&!splash.done){splash.done=true;try{fs.writeFileSync(splash.flag+'.failed','1');}catch{}}
   for (const client of connections.values()) client.close();
   galNative?.stop();
-  localLearning.stop();await localLlm.stop();await services.stop();
+  localLearning.stop();await ankiRunner.stop();await localLlm.stop();await services.stop();
   if (acquired.temporary) try { removeProfile(L.cache, profile); } catch { log('Temporary browser cache will be retained until files are released'); }
   if (launchError) throw launchError;
   if (!attached) throw new Error('ToMe 在加载翻译组件前退出，请查看 startup.log');
@@ -509,7 +506,7 @@ async function main() {
 
 main().catch(async error => {
   if(splash&&!splash.done){splash.done=true;try{fs.writeFileSync(splash.flag+'.failed','1');}catch{}}
-  localLearning.stop();galNative?.stop();try{await localLlm.stop();}catch{}
+  localLearning.stop();galNative?.stop();await ankiRunner.stop();try{await localLlm.stop();}catch{}
   // Release the speech engine this ToMe started before the launcher exits, also on the error path.
   try{await services.stop();}catch{}
   log(`ERROR: ${error.message}`);
