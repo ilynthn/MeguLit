@@ -112,7 +112,16 @@ class ScriptLineSync {
     const matches = this.groups.filter(g=>keys.some(Boolean) && keys.every(k=>g.options.some(o=>labels(o).some(text=>key(text)===k))));
     const group = matches.find(g=>g.after===this.position) || (matches.length===1 ? matches[0] : null);
     if (!group?.options.some(o=>o.conditional)) return group;
-    return {...group,options:group.options.filter(o=>!o.conditional || labels(o).some(text=>keys.includes(key(text))))};
+    const available = keys.slice();
+    const observe = option => {
+      const forms = labels(option).map(key);
+      const index = available.findIndex(seen=>forms.includes(seen));
+      if (index < 0) return false;
+      available.splice(index,1);
+      return true;
+    };
+    group.options.filter(o=>!o.conditional).forEach(observe);
+    return {...group,options:group.options.filter(o=>!o.conditional || observe(o))};
   }
 }
 module.exports = {ScriptLineSync,isBody,accepts};

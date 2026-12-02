@@ -39,6 +39,12 @@ async function replay() {
     assert.equal(hook.semanticTranslation('ＳｅｅｎＥｎｄ'),false);
     const conditional = sync.choiceGroup(['御堂の評判を聞く']);
     assert.deepEqual(conditional.options.map(o=>o.text),['御堂の評判を聞く']);
+    const {ScriptLineSync}=require('../../core/script-line-sync.cjs');
+    const menu=new ScriptLineSync([{records:[],choices:[{after:-1,options:[
+      {text:'進む',target:'shown'},{text:'進む',target:'conditional',conditional:true},{text:'戻る',target:'back'}
+    ]}]}]);
+    assert.deepEqual(menu.choiceGroup(['進む','戻る']).options.map(o=>o.target),['shown','back']);
+    assert.deepEqual(menu.choiceGroup(['進む','進む','戻る']).options.map(o=>o.target),['shown','conditional','back']);
     const quoted = '「ほら。いつまでも落ち込んでないで、元気出せって。な？　克哉」';
     hook.emitSource('【本多／？？】'+quoted,'live','RealLive',1);
     const [ruby] = hook.state.hookSourceReadings;
