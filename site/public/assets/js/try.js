@@ -7,6 +7,8 @@
 //   3. kana challenge: ten kana, three seconds each, pick the reading; streak, score and a link to the kana course.
 // Strings for all three languages live here; the page's own language switch re-renders them.
 
+import { watchViewport, reducedMotion } from './motion.js';
+
 const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => [...el.querySelectorAll(s)];
 const h = (tag, cls, text) => { const n = document.createElement(tag); if (cls) n.className = cls; if (text != null) n.textContent = text; return n; };
@@ -167,13 +169,27 @@ export function tryIt({ lang, reduce }) {
   range.addEventListener('input', () => setX(Number(range.value)));
   setX(50);
   // once, when it first comes into view: the divider sweeps across to show what it does
-  if (!reduce) new IntersectionObserver(([e], io) => {
-    if (!e.isIntersecting) return;
-    io.disconnect();
-    const t0 = performance.now();
-    const step = now => { const k = Math.min(1, (now - t0) / 1800); setX(Math.round(50 + Math.sin(k * Math.PI * 2) * 32 * (1 - k * .3))); if (k < 1 && !dragging) requestAnimationFrame(step); else if (!dragging) setX(50); };
-    requestAnimationFrame(step);
-  }, { threshold: .6 }).observe(ba);
+  if (!reduce) {
+    let raf = 0, started = false;
+    const stop = watchViewport(ba, visible => {
+      if (!visible || reducedMotion.matches) {
+        cancelAnimationFrame(raf);
+        if (started && !dragging) setX(50);
+        if (started) stop();
+        return;
+      }
+      started = true;
+      const t0 = performance.now();
+      const step = now => {
+        if (dragging) { stop(); return; }
+        const k = Math.min(1, (now - t0) / 1800);
+        setX(Math.round(50 + Math.sin(k * Math.PI * 2) * 32 * (1 - k * .3)));
+        if (k < 1) raf = requestAnimationFrame(step);
+        else { setX(50); stop(); }
+      };
+      raf = requestAnimationFrame(step);
+    }, .6);
+  }
 
   // ---- 3. kana challenge ------------------------------------------------------------------------------------------------
   const KANA = 'あa いi うu えe おo かka きki くku けke こko さsa しshi すsu せse そso たta ちchi つtsu てte とto なna にni ぬnu ねne のno はha ひhi ふfu へhe ほho まma みmi むmu めme もmo やya ゆyu よyo らra りri るru れre ろro わwa をwo んn '
@@ -184,19 +200,30 @@ export function tryIt({ lang, reduce }) {
   let round = 0, score = 0, streak = 0, best = 0, timer = 0, t0 = 0, raf2 = 0, answer = '', busy = false;
   const shuffle = a => { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
   const paintInfo = () => { info.replaceChildren(h('span', null, t().kRound(Math.min(round + 1, N), N)), h('span', 'kq-streak', t().kStreak(streak))); };
+  let quizVisible = false;
+  const timeBar = now => {
+    raf2 = 0;
+    const k = Math.min(1, (now - t0) / LIMIT);
+    bar.style.transform = `scaleX(${1 - k})`;
+    if (k < 1) raf2 = requestAnimationFrame(timeBar);
+  };
+  const syncBar = () => {
+    cancelAnimationFrame(raf2); raf2 = 0;
+    if (quizVisible && !busy && t0 && !reducedMotion.matches) timeBar(performance.now());
+  };
+  watchViewport(kq, visible => { quizVisible = visible; syncBar(); });
+  reducedMotion.addEventListener('change', syncBar);
   const ask = () => {
     busy = false;
     const [k, ro] = pool[Math.floor(Math.random() * pool.length)];
     answer = ro;
     const wrong = shuffle([...new Set(pool.map(p => p[1]).filter(x => x !== ro))]).slice(0, 3);
     glyph.textContent = k;
-    if (!reduce) glyph.animate([{ opacity: 0, transform: 'scale(1.3)', filter: 'blur(6px)' }, { opacity: 1, transform: 'none', filter: 'blur(0)' }], { duration: 260, easing: 'cubic-bezier(.2,.7,.2,1)' });
+    if (quizVisible && !reducedMotion.matches) glyph.animate([{ opacity: 0, transform: 'scale(1.3)' }, { opacity: 1, transform: 'none' }], { duration: 260, easing: 'cubic-bezier(.2,.7,.2,1)' });
     opts.replaceChildren(...shuffle([ro, ...wrong]).map(x => { const b = h('button', 'kq-opt', x); b.type = 'button'; b.addEventListener('click', () => pick(b, x)); return b; }));
     paintInfo();
     t0 = performance.now();
-    cancelAnimationFrame(raf2);
-    const tick = now => { const k = Math.min(1, (now - t0) / LIMIT); bar.style.transform = `scaleX(${1 - k})`; if (k < 1) raf2 = requestAnimationFrame(tick); };
-    raf2 = requestAnimationFrame(tick);
+    syncBar();
     clearTimeout(timer);
     timer = setTimeout(() => pick(null, null), LIMIT);
   };

@@ -1,6 +1,6 @@
 'use strict';
 const fs=require('node:fs'),path=require('node:path'),{spawn}=require('node:child_process'),{createInterface}=require('node:readline');
-const {createReadingResolver}=require('./reading.cjs');
+const {defaultReadingResolver}=require('./reading.cjs');
 const {kana,contextual}=require('./furigana.js');
 const {numberTokens}=require('./counter-reading.cjs');
 const {nameTokens}=require('./name-reading.cjs');
@@ -21,7 +21,7 @@ function chinesePos(tag){
  return extra[tag]||tag;
 }
 class LocalLearning{
- constructor(folder,onStatus=()=>{}){this.folder=folder;this.onStatus=onStatus;this.pending=new Map();this.serial=0;this.cache=new Map();this.readings=createReadingResolver();this.names=new Map();this.progress={stage:this.installed()?'ready':'idle',percent:this.installed()?100:null};}
+ constructor(folder,onStatus=()=>{}){this.folder=folder;this.onStatus=onStatus;this.pending=new Map();this.serial=0;this.cache=new Map();this.readings=defaultReadingResolver();this.names=new Map();this.progress={stage:this.installed()?'ready':'idle',percent:this.installed()?100:null};}
  python(){const own=require('./layout.cjs').python;return fs.existsSync(own)?own:'python.exe';}
  runtimeFolder(){return require('./layout.cjs').reading;}
  installed(){return fs.existsSync(path.join(this.runtimeFolder(),'sudachidict_full/resources/system.dic'));}

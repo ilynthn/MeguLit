@@ -26,6 +26,7 @@ test('a program squatting on the port is closed and Anki answers without a resta
 
 test('when AnkiConnect still does not answer, Anki is closed normally and cold-started',async()=>{
  const {runner,killed,calls}=rig({owners:[{pid:35056,name:'pythonw',path:'C:\\Users\\u\\AppData\\Local\\AnkiProgramFiles\\python\\pythonw.exe'}],onlineAfterKill:false});
+ runner.started=true;
  const r=await runner.repair();
  assert.deepEqual(killed,[]);assert.deepEqual(calls,['close','start']);assert.equal(r.restarted,true);assert.equal(r.running,true);
 });
@@ -55,7 +56,7 @@ test('repair never force-kills Anki when WM_CLOSE leaves it open; it restores wi
   wait:async()=>{},
   watcher:()=>({kill:()=>{watchKilled++;}})
  });
- runner.watch(30000);
+ runner.started=true;runner.watchOwned(12345);
  runner.start=async()=>{calls.push('start');return {running:true,started:true};};
  await assert.rejects(runner.repair({hide:true}),/ANKI_CLOSE_REQUIRED/);
  assert.deepEqual(killed,[],'Anki processes must never be force-killed');
@@ -79,6 +80,7 @@ test('repair cold-restarts Anki even while an earlier start() is still polling',
   spawner:()=>{spawns++;ankiRunning=true;online=true;const e=new EventEmitter();queueMicrotask(()=>e.emit('spawn'));return e;}
  });
  runner.find=()=>'C:\\Anki\\anki.exe';
+ runner.started=true;
  const autoStart=runner.start({hide:true}).then(value=>({value}),error=>({error}));
  await new Promise(z=>setTimeout(z,15));
  const repaired=await runner.repair({hide:false});

@@ -12,7 +12,7 @@ set "OUT=%TEMP%\megulit-gpuhide-selftest"
 if not exist "%OUT%" mkdir "%OUT%"
 set "MH=..\..\shared\minhook"
 set "FREEZE=freeze-close.c %MH%\src\buffer.c %MH%\src\trampoline.c %MH%\src\hde\hde32.c %MH%\src\hde\hde64.c"
-for %%b in (freeze32 freeze64) do if not exist "%OUT%\%%b" mkdir "%OUT%\%%b"
+for %%b in (freeze32 freeze64 d3d11-budget) do if not exist "%OUT%\%%b" mkdir "%OUT%\%%b"
 set FLAGS=/nologo /O2 /MT /EHsc /W3 /utf-8 /DUNICODE /D_UNICODE
 setlocal
 call "%~dp0..\..\vsx86.cmd" >nul || exit /b 1
@@ -29,8 +29,10 @@ cl %FLAGS% /I%MH%\include /Fo"%OUT%\freeze64\\" %FREEZE% /Fe:"%OUT%\freeze64.exe
 rem page redraw rule of the glyph learner (CHAOS;CHILD 2026-11-21)
 cl %FLAGS% /std:c++17 /Fo"%OUT%\redraw.obj" redraw.cpp /Fe:"%OUT%\redraw.exe" >nul || exit /b 1
 cl %FLAGS% /std:c++17 /Fo"%OUT%\replay.obj" replay.cpp /Fe:"%OUT%\replay.exe" >nul || exit /b 1
+cl %FLAGS% /std:c++17 /Fo"%OUT%\d3d11-budget\\" d3d11-draw-budget.cpp %MH%\src\hook.c %MH%\src\buffer.c %MH%\src\trampoline.c %MH%\src\hde\hde32.c %MH%\src\hde\hde64.c /Fe:"%OUT%\d3d11-budget.exe" /link user32.lib gdi32.lib >nul || exit /b 1
 endlocal
 set FAIL=0
+"%OUT%\d3d11-budget.exe" || set FAIL=1
 "%OUT%\freeze32.exe" || set FAIL=1
 "%OUT%\freeze64.exe" || set FAIL=1
 call "%~dp0run-scope.cmd" || set FAIL=1

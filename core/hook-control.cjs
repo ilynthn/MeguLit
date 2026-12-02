@@ -23,7 +23,7 @@ class HookControl{
   if(profile==='euphoria474'&&h.state.hookExact474!==true){this.status({hookCheckState:'unsupported',hookCheckMessage:'此游戏版本不匹配，YU-RIS 0.474 隐藏没有启动'});return;}
   if(profile==='embed'&&!h.hooks.state.hookThreads.some(t=>t.embeddable)){this.status({hookCheckState:'unsupported',hookCheckMessage:'还没有支持内嵌的文本流，先启动通用读取并推进一句'});return;}
   if(this.styleCalibration&&this.styleTimer)this.finishStyleSync(false,true);
-  this.running=profile!=='off';this.plan=profile;this.baseline=false;this.baselineMisses=0;this.missSequence=null;this.seq=0;const styleIdentity=String(h.state.gameProcessId||'')+'|'+String(h.state.gameStarted||'');this.styleCalibration=!!(force&&!h.hooks.remembered/* E520 */&&h.preferences.autoGameStyle!==false&&h.styleSync&&!h.styleSync.latest&&this.styleCalibrationIdentity!==styleIdentity);if(this.styleCalibration)force=false;h.hooks.onGiveWayCapped=()=>this.giveWayCapped();h.hooks.preflight=this.running&&profile!=='read'&&!force&&!h.hooks.remembered;
+  this.lastVisualLine=null;this.running=profile!=='off';this.plan=profile;this.baseline=false;this.baselineMisses=0;this.missSequence=null;this.seq=0;const styleIdentity=String(h.state.gameProcessId||'')+'|'+String(h.state.gameStarted||'');this.styleCalibration=!!(force&&!h.hooks.remembered/* E520 */&&h.preferences.autoGameStyle!==false&&h.styleSync&&!h.styleSync.latest&&this.styleCalibrationIdentity!==styleIdentity);if(this.styleCalibration)force=false;h.hooks.onGiveWayCapped=()=>this.giveWayCapped();h.hooks.preflight=this.running&&profile!=='read'&&!force&&!h.hooks.remembered;
   h.send({type:'hookVerifyCancel'});
   this.autoOcr=false;const userOcr=false;/* 2026-11-12 (user) OCR never covers the original */
   h.save({...h.preferences,bindEnabled:true,maskMode:userOcr?'local':'hook',maskModeSource:userOcr?'user':'',hookProfile:profile});
@@ -34,6 +34,7 @@ class HookControl{
  }
  beginStyleSync(manual=false,purpose='all',owner=''){
   const h=this.host;if(!h.styleSync||!h.state.bound){this.styleCalibration=false;h.styleSync?.status('waiting');return;}
+  if(!manual&&h.hooks?.profile?.hide?.textTarget==='unityTmp'&&h.hooks.profile.hide.preflight===false)return;
   let trackedSource='';
   /* 2026-11-21 (owner, test pack v5 ファタモルガーナの館): a game whose engine reports every character's box (KiriKiri page DLL,
      ファタ / 千恋＊万花) is placed from those boxes: calibration never gives way to measure the original, it follows the engine */
@@ -100,9 +101,12 @@ class HookControl{
   if(!same||cancel||!this.styleRestore){this.styleAwaitLive=false;h.onEvent?.({gameStylePreview:false});}
 
  }
- check(){const h=this.host;if(!this.running){this.start(h.preferences.hookProfile==='off'?'read':h.preferences.hookProfile);return;}if(h.hooks.lastSource)this.source(h.hooks.lastSource);else this.status({hookCheckMessage:'还没有台词，请在游戏里推进一句'});}
- source(text){
+ check(){const h=this.host;if(!this.running){this.start(h.preferences.hookProfile==='off'?'read':h.preferences.hookProfile);return;}if(h.hooks.lastSource)this.source(h.hooks.lastSource,h.hooks.state?.hookSequence);else this.status({hookCheckMessage:'还没有台词，请在游戏里推进一句'});}
+ source(text,lineId){
   if(!this.running||!text.trim())return;
+  const identity=[this.host.state.gameProcessId,this.host.state.gameStarted,this.plan,lineId,text];
+  if(this.lastVisualLine&&identity.every((v,i)=>v===this.lastVisualLine[i]))return;
+  this.lastVisualLine=identity;
   this.checkedSource=text;
   /* 2026-11-19 (user, 素晴らしき日々: double text while calibrating): from the first line the game draws in the original during a
      calibration until the calibration ends, the reader's own Japanese and translation step aside (gameStyleReveal), so the
@@ -139,7 +143,7 @@ class HookControl{
    if(m.matched){this.baseline=true;h.hooks.preflight=false;this.stage='switching';h.hooks.configure(h.preferences,h.state);this.status({hookBaselineVerified:true,hookCheckState:'switching',hookCheckMessage:'原文位置已确认，正在启动隐藏；等约 3 秒后推进下一句'});}
    // A screen check that never recognises the original (stylised fonts, busy art: manosaba) must not keep an
    // embeddable stream read-only forever: after two lines without a match, hide through the selected stream anyway.
-   else if(m.sample===2&&!this.baselineMiss(m.sequence))this.status({hookCheckState:'unverified',hookCheckMessage:'没在扫描区找到原文，尚未自动启动隐藏；检查下方扫描范围或推进下一句'});
+   else if((m.final===true||m.sample===2)&&!this.baselineMiss(m.sequence))this.status({hookCheckState:'unverified',hookCheckMessage:'没在扫描区找到原文，尚未自动启动隐藏；检查下方扫描范围或推进下一句'});
    return;
   }
   if(m.stage==='read'){this.status({hookCheckState:m.matched?'captured':'unverified',hookVisualVerified:false,hookCheckMessage:m.matched?'捕捉成功，游戏原文可见（当前仅读取）':'捕捉成功，画面未匹配到本句原文'});return;}
@@ -151,10 +155,10 @@ class HookControl{
   if(m.matched&&h.preferences?.embedTranslation===true&&h.preferences?.translationBlur!==true&&!(h.hooks?.state?.hookThreads||[]).some(t=>t.selected&&t.hideOnly===true)){this.status({hookCheckState:'replaced',hookVisualVerified:false,hookCheckMessage:'译文由游戏自己显示'});return;}
   /* 2026-11-15 P0 (user: 「不允许任何打马赛克和模糊」): the OCR cover (maskAssist) is never drawn again, whatever the check finds */
   if(m.matched){this.status({hookCheckState:'visible',hookVisualVerified:false,hookCheckMessage:'游戏原文仍然可见'});return;}
-  if(m.sample<2)return;
+  if(m.final!==true&&m.sample<2)return;
   const drawFresh=(h.hooks.state.hookDrawAt||0)>=this.sourceAt-1800;
-  if(this.baseline&&(drawFresh||h.hooks.state.replacementState==='callback-acknowledged')&&m.japaneseCharacters===0){this.status({hookCheckState:'verified',hookVisualVerified:true,hookCheckedAt:m.checkedAt,hookCheckMessage:'隐藏检查通过：绘制已拦截，连续两次未在游戏扫描区识别到日文'});}
-  else if(!this.baseline&&drawFresh&&this.plan==='euphoria474'&&h.state.hookExact474===true&&m.japaneseCharacters===0)this.status({hookCheckState:'verified',hookVisualVerified:true,hookCheckedAt:m.checkedAt,hookCheckMessage:'隐藏检查通过：绘制已拦截，连续两次未在游戏扫描区识别到日文'});
+  if(this.baseline&&(drawFresh||h.hooks.state.replacementState==='callback-acknowledged')&&m.japaneseCharacters===0){this.status({hookCheckState:'verified',hookVisualVerified:true,hookCheckedAt:m.checkedAt,hookCheckMessage:'隐藏检查通过：绘制已拦截，本句扫描区未识别到日文'});}
+  else if(!this.baseline&&drawFresh&&this.plan==='euphoria474'&&h.state.hookExact474===true&&m.japaneseCharacters===0)this.status({hookCheckState:'verified',hookVisualVerified:true,hookCheckedAt:m.checkedAt,hookCheckMessage:'隐藏检查通过：绘制已拦截，本句扫描区未识别到日文'});
   else this.status({hookCheckState:'unverified',hookVisualVerified:false,hookCheckMessage:m.japaneseCharacters>0?'扫描区还有日文，可能是原文残留或其他标签，隐藏效果待确认':'扫描区未识别到原文，但缺少'+(!this.baseline?'原文基线':'本句绘制记录')+'，暂不判定隐藏成功'});
  }
  // Turn hiding on/off to match preferences.hookHide. explicit = the user just flipped the switch.
@@ -171,17 +175,23 @@ class HookControl{
   if(h.state.hookExact474===true){if(!explicit&&!(h.state.bound&&h.state.coverEnabled!==false))return;if(this.plan!=='euphoria474')this.start('euphoria474',p.hookFast!==false);return;}
   const identity=String(h.state.gameProcessId||'')+'|'+String(h.state.gameStarted||'');if(this.discoveryIdentity!==identity){this.discoveryIdentity=identity;this.readOnlySince=null;}
   const threads=h.hooks.state.hookThreads||[],naninovel=h.state.hookFramework==='naninovel'||/^manosaba$/i.test(h.state.processName||'');
-  /* 2026-11-13 (DDLC Plus in English): many TMP streams rank the same; the one the foreign-language picker mapped to dialogue wins */const left=h.hooks.leftCodes||new Set(),foreignPicked=h.hooks.foreignPicked&&threads.find(x=>x.id===h.hooks.foreignPicked&&x.embeddable&&!left.has(x.code));/* E610: a hook the bridge left for carrying no dialogue is never ranked back */const t=foreignPicked||threads.filter(x=>x.embeddable&&!left.has(x.code)&&(!/DrawHide/.test(x.name)||h.state.hookExact474===true)&&(!naninovel||naninovelStream(x))).sort((a,b)=>streamRank(b)-streamRank(a))[0];
+  /* 2026-11-13 (DDLC Plus in English): many TMP streams rank the same; the one the foreign-language picker mapped to dialogue wins */const separate=h.hooks.separateTextTarget;
+  /* 2026-12-01 (owner, test pack 1130k, ひぐらしのなく頃に奉 綿流し編: the reader drew the line but the game's own text stayed): 'read' with
+     隐藏原文 on is the default plan before a stream is found, not the user's read mode (that is hookHide off, handled above); the
+     07th TMP text target is upgraded to embed like every other game's dialogue stream. */
+  const targets=separate?threads.filter(x=>x.textTarget):threads;
+  const left=h.hooks.leftCodes||new Set(),foreignPicked=h.hooks.foreignPicked&&targets.find(x=>x.id===h.hooks.foreignPicked&&x.embeddable&&!left.has(x.code));/* E610: a hook the bridge left for carrying no dialogue is never ranked back */const t=foreignPicked||targets.filter(x=>x.embeddable&&!left.has(x.code)&&(!/DrawHide/.test(x.name)||h.state.hookExact474===true)&&(!naninovel||naninovelStream(x))).sort((a,b)=>streamRank(b)-streamRank(a))[0];
   // Naninovel's shared TMP setters also carry menus, names and backlog entries. Its printer is the dialogue source.
   if(naninovel&&!t){this.ocr(false);this.status({hookCheckState:'waiting',hookCheckMessage:'已识别 Naninovel，等待剧情台词流；推进一句后自动内嵌'});return;}
   // A hiding plan carried over from another game (the plan is saved) stays only while this game offers a stream
   // that can be embedded; once its streams carry text and none can, fall back below instead of leaving the
   // original visible.
-  if(hiding&&(t||!threads.some(x=>x.selected&&x.sample))){const selected=threads.find(x=>x.selected);if(t&&selected&&t.id!==selected.id&&(streamRank(t)>streamRank(selected)||t===foreignPicked)){h.hooks.preferredThread=t.id;h.hooks.select?.(t.id);}return;}
+  if(hiding&&(t||!threads.some(x=>x.selected&&x.sample))){const selected=threads.find(x=>x.selected);if(t&&t.id!==selected?.id&&(separate||selected&&(streamRank(t)>streamRank(selected)||t===foreignPicked))){h.hooks.preferredThread=t.id;h.hooks.select?.(t.id);}return;}
+  if(hiding&&separate&&!t)return;
   if(hiding)this.start('read');
   if(!t){if(this.plan==='off')this.start('read');
    // Streams carry text but none can be embedded: this game is covered by OCR instead.
-   if(threads.some(x=>x.selected&&x.sample)){if(p.hookHide)h.hooks.probeHide?.(true);if(this.readOnlySince==null)this.readOnlySince=this.now();{const s=threads.find(x=>x.selected)?.sample||'';if(!this.pendingSamples||this.pendingIdentity!==identity){this.pendingSamples=new Set();this.pendingIdentity=identity;}if(s)this.pendingSamples.add(s);}if(this.now()-this.readOnlySince<8000){this.status({hookCheckState:'waiting',hookCheckMessage:'优先查找可内嵌的引擎文本流，暂不启用 OCR'});return;}
+   if(threads.some(x=>x.selected&&x.sample)){if(p.hookHide&&h.state.coverEnabled!==false)h.hooks.probeHide?.(true);if(this.readOnlySince==null)this.readOnlySince=this.now();{const s=threads.find(x=>x.selected)?.sample||'';if(!this.pendingSamples||this.pendingIdentity!==identity){this.pendingSamples=new Set();this.pendingIdentity=identity;}if(s)this.pendingSamples.add(s);}if(this.now()-this.readOnlySince<8000){this.status({hookCheckState:'waiting',hookCheckMessage:'优先查找可内嵌的引擎文本流，暂不启用 OCR'});return;}
     /* E531 (CLANNAD / Siglus: title menu strings came first, the EmbedSiglus dialogue stream only appears with the first story line):
        while an embed-capable hook is inserted, wait until several different lines passed without it before calling the game unsupported. */
     /* E578: the selected stream cannot write back; the hook may still hide the game's own drawing of it (GDI / glyph hide). It is switched on
@@ -212,7 +222,7 @@ class HookControl{
   this.styleCalibrationIdentity=String(h.state.gameProcessId||'')+'|'+String(h.state.gameStarted||'');if(this.styleCalibration)this.finishStyleSync(false,true);
   if(!h.hooks.preflight&&this.baseline)return true;this.baseline=true;h.hooks.preflight=false;this.stage='switching';h.hooks.configure(h.preferences,h.state);
   this.status({hookBaselineVerified:true,hookCheckState:'switching',hookCheckMessage:'上次内嵌成功的设置已恢复，从第一句开始替换'});return true;}
- modeChanged(){const h=this.host,active=h.state.bound&&h.state.coverEnabled!==false;if(!active&&this.styleCalibration)this.finishStyleSync(false,true);if(this.running&&this.plan!=='read'&&!active){this.baseline=false;this.status({hookBaselineVerified:false,hookVisualVerified:false,hookCheckState:'reading',hookCheckMessage:'隐藏已关闭，约 3 秒后换下一句恢复原文'});}else if(this.running&&this.plan!=='read'&&active&&!this.baseline){
+ modeChanged(){const h=this.host,active=h.state.bound&&h.state.coverEnabled!==false;if(!active)h.hooks.probeHide?.(false);if(!active&&this.styleCalibration)this.finishStyleSync(false,true);if(this.running&&this.plan!=='read'&&!active){this.baseline=false;this.status({hookBaselineVerified:false,hookVisualVerified:false,hookCheckState:'reading',hookCheckMessage:'隐藏已关闭，约 3 秒后换下一句恢复原文'});}else if(this.running&&this.plan!=='read'&&active&&!this.baseline){
    // Style sampling already ran (or timed out) for this game process: do not gate hiding on the visual baseline
    // again, or games whose text OCR never matches would stay unhidden after every mode switch.
    const sampled=this.styleCalibrationIdentity===String(h.state.gameProcessId||'')+'|'+String(h.state.gameStarted||'');

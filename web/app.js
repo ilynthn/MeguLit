@@ -1,3 +1,4 @@
+import {followElevationResume,elevationWords,bindElevationAction,bindSteamSteps} from './elevation-prompt.js';
 import {openPlayReader} from './library-mode.js';
 import {MARK,stateKey,withOldNames} from './reader/storage-names.js';
 import './idle-gate.js';
@@ -140,6 +141,7 @@ const quickActions=new Set(['settings_get','vocabulary','unknown_words','home','
  'game_detail','study_words','reader_status']);
 /* E459: the learning pages' heavier reads get a longer limit, so a page never waits on them for good */
 const slowReads=new Set(['reading_insights','grammar_report','grammar_form_lines','grammar_bluebook','learning_rewards','learning_level','learning_goal','learning_activity','sentences_page']);
+let appliedUiZoom=1;
 const api=(action,params={})=>{const request=invoke('service',{request:{action,...params}});if(!quickActions.has(action)&&!slowReads.has(action)&&action!=='launch')return request;
  let timer;return Promise.race([request,new Promise((resolve,reject)=>{timer=setTimeout(()=>reject(Error('SERVICE_TIMEOUT')),action==='launch'?48000:slowReads.has(action)?40000:12000);
  })]).finally(()=>clearTimeout(timer));};
@@ -184,7 +186,9 @@ function setAppearance(preferences=model.preferences){
   {const theme=preferences.themeMode||'dark',was=document.documentElement.dataset.theme;document.documentElement.dataset.theme=theme;if(was&&was!==theme&&typeof themeBackground==='function')themeBackground();
    }
   document.documentElement.style.setProperty('--g-bar',/^#[0-9a-f]{6}$/i.test(preferences.barColor||'')?preferences.barColor:'#1a1110');
-  document.documentElement.dataset.glow=preferences.glow===false?'off':'on';document.documentElement.style.setProperty('--home-font-scale',Number(preferences.homeFontScale)||1);
+  document.documentElement.dataset.glow=preferences.glow===false?'off':'on';
+   /* 设置 → 界面尺寸（11-30 店主：像 MC 的 UI 尺寸，整个界面一起缩放）：主窗口整页缩放，存储键仍是 homeFontScale */
+   {const zoom=Number(preferences.homeFontScale)||1;if(zoom!==appliedUiZoom){appliedUiZoom=zoom;invoke('set_ui_zoom',{zoom}).catch(()=>{});}}
    document.documentElement.style.setProperty('--glow-speed',Number(preferences.glowSpeed)||1);
   document.documentElement.style.setProperty('--accent',preferences.accent);
   const rootStyle=document.documentElement.style,accent=preferences.accent||'#ad1539';
@@ -891,35 +895,24 @@ function modal(html){const dialog=document.createElement('dialog');dialog.innerH
 /* 维护者 11-30：游戏以管理员权限运行、MeguLit 读不到时，弹一次窗口：以管理员身份重新打开（Windows 确认），
    可勾「以后总是以管理员身份打开」（等同属性 → 兼容性 → 以管理员身份运行此程序）。每个游戏每次运行只问一次。 */
 const elevationAsked=new Set();
-const elevationWords={
- zh:{title:'需要以管理员身份运行',body:'这个游戏是以管理员权限运行的，MeguLit 需要同样的权限才能读取它的文字。',cause:'常见原因是 Steam 设置了「以管理员身份运行」。',
-  steam:'改 Steam 设置',steps:['右下角托盘的 Steam 图标右键，选「退出」','Steam 快捷方式右键 → 属性 → 兼容性，取消「以管理员身份运行此程序」','重新打开 Steam 和游戏'],
-  always:'以后总是以管理员身份打开',go:'以管理员身份重新打开',later:'暂不',starting:'正在以管理员身份重新打开…',declined:'没有拿到管理员权限，MeguLit 照常运行'},
- en:{title:'Run as administrator',body:'This game is running with administrator rights. MeguLit needs the same rights to read its text.',cause:'This usually happens when Steam is set to run as administrator.',
-  steam:'Change the Steam setting',steps:['Right-click the Steam icon in the tray and choose Exit','Right-click the Steam shortcut → Properties → Compatibility, untick “Run this program as an administrator”','Open Steam and the game again'],
-  always:'Always open as administrator',go:'Reopen as administrator',later:'Not now',starting:'Reopening as administrator…',declined:'Administrator rights were not granted. MeguLit keeps running as before'},
- ja:{title:'管理者として実行してください',body:'このゲームは管理者権限で動いています。テキストを読み取るには MeguLit も同じ権限が必要です。',cause:'よくある原因は Steam が「管理者として実行」に設定されていることです。',
-  steam:'Steam の設定を変える',steps:['タスクトレイの Steam アイコンを右クリックして「終了」','Steam のショートカットを右クリック → プロパティ → 互換性で「管理者としてこのプログラムを実行する」を外す','Steam とゲームを開き直す'],
-  always:'今後は常に管理者として開く',go:'管理者として開き直す',later:'あとで',starting:'管理者として開き直しています…',declined:'管理者権限を得られませんでした。MeguLit はこのまま動きます'}};
 async function elevationPrompt(){
  const status=await api('reader_status').catch(()=>null),permission=status?.hookPermission;
- if(!permission?.gameId||elevationAsked.has(String(permission.gameId))||document.querySelector('dialog.elevation-dialog'))return;
+ if(status?.permissionInReader||!permission?.gameId||elevationAsked.has(String(permission.gameId))||document.querySelector('dialog.elevation-dialog'))return;
  const state=await api('elevation_status').catch(()=>null);if(!state?.available||state.elevated)return;
+ if(elevationAsked.has(String(permission.gameId))||document.querySelector('dialog.elevation-dialog'))return;
  elevationAsked.add(String(permission.gameId));
  const w=elevationWords[locale]||elevationWords.zh;
  const dialog=modal(`<header class="game-dialog-head"><span class="game-dialog-kicker">MeguLit</span><h2>${w.title}</h2><p>${w.body}</p></header><div class="elevation-body">
   <p class="settings-help elevation-cause">${w.cause}</p>
-  <details class="elevation-steam"><summary>${w.steam}</summary><ol>${w.steps.map(step=>`<li>${step}</li>`).join('')}</ol></details>
-  <label class="elevation-always"><input type="checkbox" class="switch" data-elevation-always ${state.always!==false?'checked':''}><span>${w.always}</span></label>
+  <div class="elevation-steam"><div class="dev-notice-actions"><button type="button" class="notice-go" data-elevation-steam aria-controls="home-steam-steps" aria-expanded="false">${w.steam}</button></div><ol id="home-steam-steps" hidden>${w.steps.map(step=>`<li>${step}</li>`).join('')}</ol></div>
+  <label class="elevation-always"><input type="checkbox" class="switch" data-elevation-always checked><span>${w.always}</span></label>
   <p class="elevation-note settings-help" role="status" hidden></p>
-  <div class="dialog-actions"><button class="secondary" data-elevation-later>${w.later}</button><button class="primary" data-elevation-go>${w.go}</button></div></div>`);
+  <div class="dialog-actions dev-notice-actions"><button class="notice-go" data-elevation-later>${w.later}</button><button class="notice-go" data-elevation-go>${w.go}</button></div></div>`);
  dialog.classList.add('game-dialog','elevation-dialog');
- const note=dialog.querySelector('.elevation-note'),go=dialog.querySelector('[data-elevation-go]');
+ if(!document.hasFocus())invoke('window_action',{action:'show_home'}).catch(()=>{});
  dialog.querySelector('[data-elevation-later]').onclick=()=>dialog.close();
- go.onclick=async()=>{go.disabled=true;note.hidden=false;note.textContent=w.starting;
-  try{await api('elevation_always',{on:dialog.querySelector('[data-elevation-always]').checked});}catch{}
-  const result=await api('elevation_relaunch').catch(()=>({started:false}));
-  if(!result?.started){note.textContent=w.declined;go.disabled=false;}};
+ bindSteamSteps(dialog);
+ bindElevationAction(dialog,api,state,w);
 }
 window.addEventListener('megulit:hook-permission',()=>{elevationPrompt().catch(()=>{});});
 function gameDetail(id){if(!model.games.some(game=>game.id===id))return;gameOrigin=route==='home'?'home':route==='series'?'series':'library';selectedGameId=id;navigate('game');
@@ -1294,10 +1287,10 @@ function basicSettings(main=document.querySelector('#main')){
   <label class="settings-row"><div><div class="settings-label">${({zh:'顶部栏颜色',en:'Top bar colour',ja:'トップバーの色'})[locale]}</div><div class="settings-help">${({zh:'顶部横栏的底色，logo 周围的光会跟着变化',en:'Base colour of the top bar; the light around the logo follows it',ja:'トップバーの地色。ロゴ周りの光も追従します'})[locale]}</div></div><input type="color" name="barColor" value="${esc(prefs.barColor||'#1a1110')}"></label>
   <label class="settings-row"><div><div class="settings-label">${({zh:'首页光效',en:'Home glow',ja:'ホームの光'})[locale]}</div><div class="settings-help">${({zh:'取上次游玩封面的颜色，从顶部栏向下蔓延',en:'Colours from the last-played cover, spreading down from the top bar',ja:'前回のゲームの表紙の色がトップバーから広がります'})[locale]}</div></div><input type="checkbox" class="switch" name="glow" ${prefs.glow!==false?'checked':''}></label>
   <label class="settings-row"><div><div class="settings-label">${({zh:'光效速度',en:'Glow speed',ja:'光の速さ'})[locale]}</div><div class="settings-help">${({zh:'数值越大变化越快',en:'Higher is faster',ja:'大きいほど速く変化'})[locale]}</div></div><span class="setting-slider"><input type="range" name="glowSpeed" min="0.25" max="3" step="any" value="${Number(prefs.glowSpeed)||1}"><input type="number" data-basic-slider="glowSpeed" min="0.25" max="3" step="any" value="${Number(prefs.glowSpeed)||1}" aria-label="${({zh:'光效速度',en:'Glow speed',ja:'光の速さ'})[locale]}"></span></label>
-  <label class="settings-row"><div><div class="settings-label">${({zh:'主页字体大小',en:'Home text size',ja:'ホームの文字サイズ'})[locale]}</div><div class="settings-help">${({zh:'只影响首页，1 为默认（100%）',en:'Home page only; 1 is the default (100%)',ja:'ホームのみ。1 が既定（100%）'})[locale]}</div></div><span class="setting-slider"><input type="range" name="homeFontScale" min="0.85" max="1.3" step="any" value="${Number(prefs.homeFontScale)||1}"><input type="number" data-basic-slider="homeFontScale" min="0.85" max="1.3" step="any" value="${Number(prefs.homeFontScale)||1}" aria-label="${({zh:'主页字体大小',en:'Home text size',ja:'ホームの文字サイズ'})[locale]}"></span></label>
+  <label class="settings-row"><div><div class="settings-label">${({zh:'界面尺寸',en:'Interface size',ja:'画面の表示サイズ'})[locale]}</div><div class="settings-help">${({zh:'整个界面一起放大或缩小：0.85 小 · 1 标准 · 1.15 大 · 1.3 特大。游戏里的阅读层不受影响',en:'Scales the whole interface: 0.85 small · 1 standard · 1.15 large · 1.3 extra large. The in-game reader is not affected',ja:'画面全体を拡大・縮小します：0.85 小 · 1 標準 · 1.15 大 · 1.3 特大。ゲーム内の読み取り層には影響しません'})[locale]}</div></div><span class="setting-slider"><input type="range" name="homeFontScale" min="0.85" max="1.3" step="0.15" value="${Number(prefs.homeFontScale)||1}"><input type="number" data-basic-slider="homeFontScale" min="0.85" max="1.3" step="0.15" value="${Number(prefs.homeFontScale)||1}" aria-label="${({zh:'界面尺寸',en:'Interface size',ja:'画面の表示サイズ'})[locale]}"></span></label>
   ${veilSettingsHTML(prefs,locale)}
   <label class="settings-row"><div><div class="settings-label">${({zh:'自动切换为日文',en:'Switch to Japanese automatically',ja:'日本語へ自動で切り替え'})[locale]}</div><div class="settings-help">${({zh:'中文或英文版的游戏文件夹里有日文数据时，自动换成日文；可在通知或 日文原版恢复 里撤销',en:'When a Chinese or English build still has the Japanese data in its folder, switch it to Japanese; undo from the notice or Japanese original restore',ja:'中国語版・英語版のフォルダーに日本語データがあれば日本語に切り替えます。通知か「日本語原版に戻す」で元に戻せます'})[locale]}</div></div><input type="checkbox" class="switch" data-jp-auto-global checked></label>
-  <label class="settings-row"><div><div class="settings-label">${text.closeToTray}</div><div class="settings-help">${text.closeHint}</div></div><input type="checkbox" class="switch" name="closeToTray" ${prefs.closeToTray?'checked':''}></label><label class="settings-row"><div><div class="settings-label">${({zh:'关闭窗口时询问',en:'Ask when closing the window',ja:'閉じるときに確認する'})[locale]}</div><div class="settings-help">${({zh:'点右上角关闭时，先问是收进托盘还是退出',en:'Ask whether to go to the tray or quit when you click close',ja:'閉じるボタンでトレイ格納か終了かを確認します'})[locale]}</div></div><input type="checkbox" class="switch" name="closeAsk" ${prefs.closeAsk!==false?'checked':''}></label><label class="settings-row" data-elevation-row hidden><div><div class="settings-label">${({zh:'总是以管理员身份打开',en:'Always open as administrator',ja:'常に管理者として開く'})[locale]}</div><div class="settings-help">${({zh:'让以管理员权限运行的游戏（比如 Steam 设成了以管理员身份运行）也能被读取。每次打开 MeguLit 时 Windows 会先请你确认',en:'Lets MeguLit read games that run with administrator rights (for example when Steam runs as administrator). Windows asks you to confirm each time MeguLit opens',ja:'管理者権限で動くゲーム（Steam を管理者として実行している場合など）も読み取れるようにします。MeguLit を開くたびに Windows の確認が出ます'})[locale]}</div></div><input type="checkbox" class="switch" data-elevation-setting></label></section>
+  <label class="settings-row"><div><div class="settings-label">${text.closeToTray}</div><div class="settings-help">${text.closeHint}</div></div><input type="checkbox" class="switch" name="closeToTray" ${prefs.closeToTray?'checked':''}></label><label class="settings-row"><div><div class="settings-label">${({zh:'关闭窗口时询问',en:'Ask when closing the window',ja:'閉じるときに確認する'})[locale]}</div><div class="settings-help">${({zh:'点右上角关闭时，先问是收进托盘还是退出',en:'Ask whether to go to the tray or quit when you click close',ja:'閉じるボタンでトレイ格納か終了かを確認します'})[locale]}</div></div><input type="checkbox" class="switch" name="closeAsk" ${prefs.closeAsk!==false?'checked':''}></label><label class="settings-row" data-elevation-row hidden><div><div class="settings-label">${({zh:'以管理员身份运行，不再询问',en:'Run as administrator without asking',ja:'管理者として実行し、確認しない'})[locale]}</div><div class="settings-help">${({zh:'能读取以管理员权限运行的游戏（比如 Steam 设成了以管理员身份运行）。开启时 Windows 确认一次，之后打开不再询问；MeguLit 的安装目录会改为只有管理员能修改。注意：MeguLit 启动的游戏和补丁工具也会以管理员身份运行',en:'Reads games that run with administrator rights (for example when Steam runs as administrator). Windows confirms once when you turn this on, then MeguLit opens without asking; its install folder becomes changeable by administrators only. Note: games and patch tools MeguLit starts also run as administrator',ja:'管理者権限で動くゲーム（Steam を管理者として実行している場合など）も読み取れます。オンにするとき Windows で一度確認し、以後は確認なしで開きます。MeguLit のインストールフォルダーは管理者だけが変更できるようになります。注意：MeguLit から起動するゲームやパッチツールも管理者として動きます'})[locale]}</div></div><input type="checkbox" class="switch" data-elevation-setting></label></section>
   <section class="panel"><h2 class="panel-title">${text.appearance}</h2><div class="settings-row"><div class="settings-label">${text.accent}</div><div class="color-swatches"><span class="accent-chips" data-accent-chips>${accentChipsHTML(prefs)}</span><label class="accent-custom">${({zh:'自定义…',ja:'カスタム…',en:'Custom…'})[locale]}<input type="color" name="accent" data-color-action="saveAccent" aria-label="${text.accent}" value="${esc(prefs.accent)}"></label></div></div>
   <div class="settings-row"><div><div class="settings-label">${({zh:'玻璃面板颜色',en:'Glass panel colour',ja:'すりガラスの色'})[locale]}</div><div class="settings-help">${({zh:'毛玻璃面板的底色，与强调色分开；透明度在“主页背景”里调',en:'Tint of the frosted panels, separate from the accent; opacity is under Home background',ja:'すりガラスパネルの地色（強調色とは別）。不透明度は「ホーム背景」で調整'})[locale]}</div></div><span class="glass-color-control"><button type="button" class="setting-link" data-glass-reset ${prefs.glassColor?'':'hidden'}>${({zh:'恢复默认',en:'Reset',ja:'既定に戻す'})[locale]}</button><input type="color" name="glassColor" data-empty="${prefs.glassColor?'false':'true'}" value="${esc(prefs.glassColor||(prefs.themeMode==='light'?'#fff7f2':'#2a1c1b'))}"></span></div>
   <div class="settings-row"><div><div class="settings-label">${({zh:'点缀色',en:'Detail colour',ja:'装飾色'})[locale]}</div><div class="settings-help">${({zh:'细线、菱形、展开的分类标题等点缀，默认金色，与强调色分开',en:'Thin rules, diamonds and open headings (gold by default); separate from the accent',ja:'細線・菱形・開いた見出しなどの装飾（既定は金色）。強調色とは別'})[locale]}</div></div><span class="glass-color-control"><button type="button" class="setting-link" data-gold-reset ${prefs.goldColor?'':'hidden'}>${({zh:'恢复默认',en:'Reset',ja:'既定に戻す'})[locale]}</button><input type="color" name="goldColor" data-empty="${prefs.goldColor?'false':'true'}" value="${esc(prefs.goldColor||'#edb56e')}"></span></div>
@@ -1308,8 +1301,8 @@ function basicSettings(main=document.querySelector('#main')){
   {const box=form.querySelector('[data-jp-auto-global]');api('jp_auto_get').then(r=>{box.checked=r.enabled!==false;}).catch(()=>{});
    box.addEventListener('change',e=>{e.stopPropagation();api('jp_auto_set',{enabled:box.checked}).catch(e=>toast(errorMessage(e)));});}
   {const box=form.querySelector('[data-elevation-setting]'),row=box?.closest('[data-elevation-row]');
-   if(box)api('elevation_status').then(r=>{if(!r?.available)return;box.checked=r.always===true;row.hidden=false;}).catch(()=>{});
-   box?.addEventListener('change',e=>{e.stopPropagation();api('elevation_always',{on:box.checked}).then(r=>{box.checked=r.always===true;}).catch(e=>{box.checked=!box.checked;toast(errorMessage(e));});});}
+   if(box)api('elevation_status').then(r=>{if(!r?.available)return;box.checked=r.silent===true;row.hidden=false;}).catch(()=>{});
+   box?.addEventListener('change',e=>{e.stopPropagation();box.disabled=true;api('elevation_silent',{on:box.checked}).then(r=>{box.checked=r.silent===true;}).catch(e=>{box.checked=!box.checked;toast(errorMessage(e));}).finally(()=>{box.disabled=false;});});}
   form.querySelectorAll('[name=username],[name=fontFamily],[name=themeMode]').forEach(input=>input.closest('.settings-row')?.classList.add('compact-setting'));
   const glassInput=form.elements.glassColor,glassReset=form.querySelector('[data-glass-reset]');
   glassInput.addEventListener('input',()=>{glassInput.dataset.empty='false';glassReset.hidden=false;});
@@ -1497,6 +1490,7 @@ async function start(){
      el.style.cssText='position:fixed;left:50%;bottom:8px;transform:translateX(-50%);z-index:2147483000;pointer-events:none;font:12px/1.7 system-ui,sans-serif;padding:1px 12px;border-radius:10px;background:rgba(173,21,57,.88);color:#fff;white-space:nowrap';document.body.append(el);}).catch(()=>{});
     /* P0: start the check immediately; the update owns the startup queue until it is dismissed */
     if(!window.__megulitUpdateChecked){window.__megulitUpdateChecked=true;
+     api('update_take_failure').then(failed=>{if(failed)toast({zh:'更新没装上，详情见 logs/update.log',en:'The update was not installed. See logs/update.log for details.',ja:'更新をインストールできませんでした。詳細は logs/update.log をご確認ください'}[locale]);}).catch(()=>{});
      const updates=checkForUpdates({api,invoke,version:VERSION,toast});
      afterStartupUpdate(updates,{notice:()=>{showHotDone();return route==='home'?mountDevNotice({api,locale,esc,toast,version:VERSION,canShow:()=>route==='home'&&!document.querySelector('dialog[open]')}):null;},
       ready:()=>{startupDialogsReady=true;if(route==='home')maybeFirstRun({gamesCount:model.games.length,api,invoke,locale,esc,toast,onDone:()=>renderRoute()});}
@@ -1523,7 +1517,16 @@ async function start(){
      ja:'ゲームウィンドウを待機中です。Alt+T で手動選択できます'})[locale]);});if(pendingCallback)await invoke('plugin:event|listen',{event:'reader-event',target:{kind:'Any'},handler:pendingCallback});
      await invoke('window_action',{action:'ready'});const metadataCallback=window.__TAURI_INTERNALS__?.transformCallback(async()=>{try{model=await api('home');if(route==='library')renderGames();
      else if(route==='home')home();else if(route==='series')seriesUI.renderDetail(document.querySelector('#main'),selectedSeriesId);}catch{}});if(metadataCallback)await invoke('plugin:event|listen',
-     {event:'library-updated',target:{kind:'Any'},handler:metadataCallback});window.__MEGULIT_READY__=true;requestAnimationFrame(()=>requestAnimationFrame(()=>{if(document.querySelector('#main')?.childElementCount)window.megulitYuiStage?.('content-painted');}));refreshLibrary({startup:true}).catch(()=>{});openPlayReader({api,invoke,wait:waitReader}).catch(error=>readerNotice(error.message||error));
+     {event:'library-updated',target:{kind:'Any'},handler:metadataCallback});window.__MEGULIT_READY__=true;requestAnimationFrame(()=>requestAnimationFrame(()=>{if(document.querySelector('#main')?.childElementCount)window.megulitYuiStage?.('content-painted');}));refreshLibrary({startup:true}).catch(()=>{});
+     const openReader=()=>openPlayReader({api,invoke,wait:waitReader});
+     const opening=openReader();
+     opening.catch(error=>readerNotice(error.message||error));
+     api('elevation_resume').then(async pending=>{
+      if(!pending?.gameId)return;
+      // Retry the normal reader startup once if takeover interrupted its first attempt.
+      if(!await opening.catch(()=>Date.now()-pending.at<120000&&openReader()))return;
+      await followElevationResume(pending,()=>api('reader_status'),toast,locale);
+     }).catch(()=>{});
   }
   catch(error){window.megulitYuiStage?.('startup-failed');app.innerHTML=`<div class="loading-screen"><div>${text.loadingFailed}<button class="primary" id="startup-retry">${text.retry}</button></div></div>`;
    document.querySelector('#startup-retry').addEventListener('click',start);await invoke('window_action',{action:'ready'}).catch(()=>{});}

@@ -69,10 +69,8 @@ dialog.nsfw-ask .dialog-actions{display:flex;justify-content:flex-end;gap:10px;m
 dialog.game-dialog.elevation-dialog{width:min(520px,calc(100vw - 48px))}
 .elevation-dialog .elevation-body{padding:16px 28px 0}
 .elevation-dialog .elevation-cause{margin:4px 0 14px}
-.elevation-dialog .elevation-steam{margin:0 0 16px;padding:10px 14px;border:1px solid color-mix(in srgb,var(--gold-accent,#edb56e) 18%,transparent);border-radius:6px}
-.elevation-dialog .elevation-steam summary{cursor:pointer;color:var(--g-t2,#c3ab9c);font-size:13px}
-.elevation-dialog .elevation-steam[open] summary{margin-bottom:8px}
-.elevation-dialog .elevation-steam ol{margin:0;padding-left:20px;display:grid;gap:6px;font-size:13px;line-height:1.6;color:var(--g-t2,#c3ab9c)}
+.elevation-dialog .elevation-steam{margin:0 0 16px}
+.elevation-dialog .elevation-steam ol:not([hidden]){margin:10px 0 0;padding-left:20px;display:grid;gap:6px;font-size:13px;line-height:1.6;color:var(--g-t2,#c3ab9c)}
 .elevation-dialog .elevation-always{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:12px 0;border-top:1px solid color-mix(in srgb,var(--gold-accent,#edb56e) 13%,transparent)}
 .elevation-dialog .elevation-always span{order:-1}
 .elevation-dialog .elevation-note{margin:0 0 4px}

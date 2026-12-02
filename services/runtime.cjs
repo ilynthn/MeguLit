@@ -37,9 +37,11 @@ class Runtime {
     page reloads its list (library-updated), so the refresh button only turns during the quick pass. */
  libraryNetworkPass(options,needed){
   if(!needed||this.stopped||this.libraryNetworkWaiting)return this.libraryNetwork;this.libraryNetworkWaiting=true;
+  const {signal}=this.libraryNetworkAbort??=new AbortController();
   const run=async()=>{this.libraryNetworkWaiting=false;if(this.stopped)return;
    const library=new(require('../core/library.cjs').Library)(require('../core/layout.cjs'));
-   await library.scan(()=>{},{incremental:options?.incremental===true,network:true});
+   await library.scan(()=>{},{incremental:options?.incremental===true,network:true,signal});
+   if(this.stopped)return;
    const result=require('./library.cjs').reconcile(this.root,library.load().games,{confirmedFolderMatches:library.confirmedFolderMatches});
    if(this.libraryManager)this.libraryManager.state=this.libraryManager.read();
    if(!result.added&&!result.updated)return;
@@ -80,8 +82,8 @@ class Runtime {
   return this.gameReviews??=new(require('./game-reviews.cjs').GameReviews)(this.root,fetch,{engine:()=>preferences().reviewEngine||'machine',translate:(text,lang,mode)=>this.reviewTranslate(text,lang,mode)});
  }
  // Community reviews through the user's translation engine, or a local model.
- async reviewTranslate(text,lang,mode){if(this.stopped)throw Error('RUNTIME_STOPPED');const {createTranslationService,resolveOptions}=require('../core/providers.cjs'),{ENGINES}=require('../core/engines.cjs'),preferences=require('../core/preferences.cjs').cleanPreferences(readJSON(path.join(this.folder,'preferences.json')));
-  const translator=this.reviewTranslator??=createTranslationService();
+ async reviewTranslate(text,lang,mode,translator,signal){if(this.stopped)throw Error('RUNTIME_STOPPED');const {createTranslationService,resolveOptions}=require('../core/providers.cjs'),{ENGINES}=require('../core/engines.cjs'),preferences=require('../core/preferences.cjs').cleanPreferences(readJSON(path.join(this.folder,'preferences.json')));
+  translator??=this.reviewTranslator??=createTranslationService();
   const learnerLanguage=lang==='en'?'en':'zh';
   const useConfigured=(mode!=='local'&&mode!=='model')||ENGINES[preferences.provider]?.group==='local';
   const input={...(useConfigured?preferences:{provider:mode==='model'&&learnerLanguage==='en'?'llamacpp':'sakura'}),learnerLanguage,contextEnabled:false};
@@ -97,9 +99,21 @@ class Runtime {
    if(!options)throw Error('NOVEL_TRANSLATION_API_NOT_CONFIGURED');
   }
   if(lang==='en'&&options.provider==='sakura')throw Error('UNSUPPORTED_TARGET_LANGUAGE');
-  await this.local().ensure(options);return translator.translate(text,options);}
+  await require('../core/wait-for-shared.cjs')(this.local().ensure(options),signal);
+  signal?.throwIfAborted();return translator.translate(text,options);}
  // Synopses: free machine translation first, then the user's own translation engine (Chinese or English).
- metadata(){const {machine}=require('../core/library.cjs');return this.gameEnrichment??=new(require('./game-enrichment.cjs').GameEnrichment)(this.root,this.emit,fetch,async(text,lang)=>(await machine(text,lang))||(lang!=='ja'?String(await this.reviewTranslate(text,lang,'follow').catch(()=>'')||'').trim():''));}
+ metadata(){
+  if(this.gameEnrichment)return this.gameEnrichment;
+  let translator;
+  const translate=async(text,lang,_source,network)=>{
+   const free=await require('../core/library.cjs').machine(text,lang,'auto',network);
+   network.signal.throwIfAborted();
+   if(free||lang==='ja')return free;
+   translator??=require('../core/providers.cjs').createTranslationService(network.fetcher);
+   return String(await this.reviewTranslate(text,lang,'follow',translator,network.signal).catch(()=>'')||'').trim();
+  };
+  return this.gameEnrichment=new(require('./game-enrichment.cjs').GameEnrichment)(this.root,this.emit,fetch,translate);
+ }
  async settingsSaved(request){const before=request.libraryOnlyBefore??this.libraryOnlyState;if(request.scope==='library')this.libraryOnlyState=undefined;if(request.scope==='library'&&Object.hasOwn(request.values||{},'libraryOnly')&&((before!==this.libraryOnly()&&(before!==undefined||this.libraryOnly()))||(this.libraryOnly()&&this.readerError==='READER_STOP_INCOMPLETE'))){this.emit('reader-event',{type:'libraryOnly',enabled:this.libraryOnly()});await this.stopReading();this.emit('reader-health',this.readerStatus());}if(request.scope==='library'){const db=require('./store.cjs').openStore(this.root);try{require('./series.cjs').autoGroup(db,this.root);}finally{db.close();}}const reader=this.reader,g=reader?.gal;if(!g)return;const settings=new(require('./settings.cjs').Settings)(this.root);
   if(['background','panels'].includes(request.scope))this.emit('reader-event',{type:'panelAppearance',values:settings.ui()});
   if(['text','embedding','position'].includes(request.scope)&&(!request.profile||request.profile===g.styleSync.profileKey)){const active=g.styleSync.profileKey,entries=readJSON(path.join(this.folder,'game-style-profiles.json')).entries||{},before=request.sizesBefore,now=before?settings.read('text'):null,sizes=before?SIZE_KEYS.filter(k=>before[k]!==now[k]):[];if(request.scope==='text'&&!request.profile&&active&&entries[active]&&sizes.length)try{settings.releaseSizes(active,sizes);}catch{}const effective={...settings.read('text',active),gameProcess:g.preferences.gameProcess,gameExecutable:g.preferences.gameExecutable,bindEnabled:g.preferences.bindEnabled};g.preferences=require('../core/game-style.js').clean(effective);g.preview(g.preferences);this.emit('reader-event',{type:'call',method:'restoreGalSettings',args:[g.preferences]});}
@@ -112,7 +126,7 @@ class Runtime {
  readerStatusRaw(){const native=this.reader?.gal,alive=native?.process?.exitCode===null,hotkey=native?.state?.hotkey;/* game: a game is attached right now (silent hot updates wait until it closes, update-notice.js) */const pid=this.reader?.gamePid;let game=false;if(pid){try{process.kill(pid,0);game=true;}catch(e){game=e?.code==='EPERM';}}
   const hookPermissionNotice=native?.hooks?.state?.hookPermissionNotice,gameId=this.reader?.gameId;
   const hookPermission=game&&gameId&&hookPermissionNotice?{gameId,notice:hookPermissionNotice}:null;
-  return {ready:!!this.readerReady&&alive&&hotkey===true,hotkey,game,hookPermission,error:this.readerError||(this.readerReady&&alive&&hotkey===false?'READER_HOTKEY_IN_USE':''),phase:this.readerPhase||'not-started'};}
+  return {ready:!!this.readerReady&&alive&&hotkey===true,hotkey,game,...(game&&gameId&&native?.hooks?.pid===pid&&native.hooks.state.processAttached?{attachedGameId:gameId}:{}),hookPermission,permissionInReader:!!hookPermission&&this.readerReady===true&&alive&&native?.state?.bound===true&&native.state.coverEnabled!==false,error:this.readerError||(this.readerReady&&alive&&hotkey===false?'READER_HOTKEY_IN_USE':''),phase:this.readerPhase||'not-started'};}
  async call(request){
   if(this.stopped)throw Error('RUNTIME_STOPPED');const config=this.config();
   if(this.libraryOnly()&&['reader_attach','reader_message','reader_invoke'].includes(request.action))return {libraryOnly:true,attached:false,replies:[]};
@@ -129,7 +143,7 @@ case 'library_scan':{this.libraryScans??=new(require('./library-scan.cjs').Libra
    case 'library_find_steam':return this.library().findSteam();
    case 'reader_status':return this.readerStatus();
    case 'reader_health':{if(this.libraryOnly())return {saved:false,libraryOnly:true};const phase=String(request.phase||'').slice(0,100),error=String(request.error||'').slice(0,3000);this.readerReady=phase==='ready'&&!error;this.readerPhase=phase;this.readerError=error;if(error)await this.reader?.stop();this.emit('reader-health',this.readerStatus());require('node:fs').appendFileSync(path.join(this.root,'logs','reader-startup.log'),new Date().toISOString()+' '+phase+' '+error+'\n');return {saved:true};}
-   case 'reader_bootstrap':return {native:{...require('./settings.cjs').nativeDefaults,...readJSON(path.join(this.folder,'native-preferences.json'))},engines:Object.fromEntries(Object.entries(require('../core/engines.cjs').ENGINES).map(([name,engine])=>[name,{label:engine.label,hidden:!!engine.hidden,group:engine.group,kind:engine.kind,keyless:!!engine.keyless,editable:!!engine.editable,pair:!!engine.pair,baseUrl:engine.baseUrl,model:engine.model||'',models:require('../core/engines.cjs').modelsFor(name),hint:engine.hint||''}])),models:{gpt:require('../core/engines.cjs').modelsFor('gpt'),deepseek:require('../core/engines.cjs').modelsFor('deepseek')}};
+   case 'reader_bootstrap':return {readerLayout:require('../core/profiles/defaults.cjs').layout,native:{...require('./settings.cjs').nativeDefaults,...readJSON(path.join(this.folder,'native-preferences.json'))},engines:Object.fromEntries(Object.entries(require('../core/engines.cjs').ENGINES).map(([name,engine])=>[name,{label:engine.label,hidden:!!engine.hidden,group:engine.group,kind:engine.kind,keyless:!!engine.keyless,editable:!!engine.editable,pair:!!engine.pair,baseUrl:engine.baseUrl,model:engine.model||'',models:require('../core/engines.cjs').modelsFor(name),hint:engine.hint||''}])),models:{gpt:require('../core/engines.cjs').modelsFor('gpt'),deepseek:require('../core/engines.cjs').modelsFor('deepseek')}};
    case 'reader_detach':await this.stopReading();return {stopped:true};
    case 'reader_attach':{if(this.readingStopPending)await this.readingStopPending;if(this.reader?.stopping)await this.reader.stopping;if(this.readingStopFailed||this.reader?.stopFailed)await this.stopReading();if(this.libraryOnly())return {libraryOnly:true,attached:false};if(!this.reader||this.reader.closed)this.reader=new(require('./reader.cjs').Reader)(this);return this.reader.attach(request);}
    case 'reader_message':return (this.reader??=new(require('./reader.cjs').Reader)(this)).message(request.message);
@@ -206,10 +220,11 @@ case 'library_scan':{this.libraryScans??=new(require('./library-scan.cjs').Libra
  async stop(){
   if(this.stopping)return this.stopping;
   this.stopped=true;
+  this.libraryNetworkAbort?.abort();
   this.stopping=(async()=>{
    let first,failed=false;
    const settle=async tasks=>{const results=await Promise.allSettled(tasks.map(run=>Promise.resolve().then(run)));for(const r of results)if(r.status==='rejected'&&!failed){failed=true;first=r.reason;}};
-   await settle([()=>this.stopSeedLive?.(),()=>require('./torch-receive.cjs').stop(this.root),()=>require('./story-analysis.cjs').stop(),()=>this.stopReading(),()=>this.ankiRunner?.stop(),()=>this.gameEnrichment?.stop(),()=>this.gameReviews?.stop()]);
+   await settle([()=>this.libraryNetwork,()=>this.stopSeedLive?.(),()=>require('./torch-receive.cjs').stop(this.root),()=>require('./story-analysis.cjs').stop(),()=>this.stopReading(),()=>this.ankiRunner?.stop(),()=>this.gameEnrichment?.stop(),()=>this.gameReviews?.stop()]);
    await settle([()=>this.localLearning?.stop(),...Object.keys(this.modelStore?.jobs||{}).map(id=>()=>this.modelStore.cancel(id)),()=>this.localEngine?.cancel()]);
    await settle([()=>this.serviceManager?.stop(),()=>this.localEngine?.stop()]);
    if(failed)throw first;

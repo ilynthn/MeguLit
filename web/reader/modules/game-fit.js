@@ -79,8 +79,12 @@
    return Number.isFinite(top)?{top,bottom,jp:Number.isFinite(jt)?{top:jt,bottom:jb}:null}:null;}
   // The pending translation reserves space using earlier lines. It is not the height of this translation.
   // Measure the actual output at its live width, with the Japanese already pinned in normal flow.
-  function fitTranslation(cn,limit){
-   let next=1,cap=0;
+  /* 2026-12-01 星空鉄道とシロの旅（星空列车与白的旅行）, test pack combined-1201a: a two-row line in a box that ends at the client bottom left
+     22 px under its Japanese; its two-row translation, already at 60 %, ran 33 px past the game window, because less than one row was
+     left to cut it to. Then, and only then, the block moves up as far as that translation still needs (never above the client top), for
+     this sentence only: a new line starts again in its own place. */
+  function fitTranslation(cn,limit,win,client){
+   let next=1,cap=0,up=0;
    if(cn?.dataset.state==='ready'&&!cn.hidden&&cn.textContent.trim()&&cn.getClientRects().length){
     if(fit===1&&shift===0&&room===0&&cn.getBoundingClientRect().bottom<=limit)return;
     const base=parseFloat(w.getComputedStyle(cn).getPropertyValue('--megulit-gal-cn-size'));
@@ -93,25 +97,33 @@
       inline.setProperty('font-size',base*scale+'px','important');
       return cn.getBoundingClientRect();
      };
-     if(measureAt(1).bottom>limit){
+     /* positions are taken where the block stands without the current move (a moved block must not decide that it fits) */
+     const at=limit+shift;
+     const full=measureAt(1);
+     /* Alt+T 文字 → 「译文自动缩小」 off: the user's size stays; a translation past the client is cut there and scrolls */
+     if(full.bottom>at&&b.galPreferences?.()?.translationAutoShrink===false){
+      const available=Math.floor(at-full.top);
+      if(available>=(parseFloat(w.getComputedStyle(cn).lineHeight)||base))cap=available;
+     }else if(full.bottom>at){
       const smallest=measureAt(MIN);
-      if(smallest.bottom>limit){
+      if(smallest.bottom>at){
        next=MIN;
-       const available=Math.floor(limit-smallest.top);
+       const available=Math.floor(at-smallest.top);
        if(available>=(parseFloat(w.getComputedStyle(cn).lineHeight)||base*MIN))cap=available;
+       else if(win&&client)up=Math.max(0,Math.min(Math.ceil(smallest.bottom-at),Math.floor(win.getBoundingClientRect().top-shift-(client.top+MARGIN))));
       }else{
        // Line breaks are discrete. A ratio of box heights can skip a larger size that still fits.
        let low=Math.round(MIN*1000),high=1000;
        while(high-low>1){
         const mid=Math.floor((low+high)/2);
-        if(measureAt(mid/1000).bottom<=limit)low=mid;else high=mid;
+        if(measureAt(mid/1000).bottom<=at)low=mid;else high=mid;
        }
        next=low/1000;
       }
      }
     }finally{for(const [k,v,p] of saved){if(v)inline.setProperty(k,v,p);else inline.removeProperty(k);}}
    }
-   if(next!==fit||shift!==0||cap!==room){fit=next;shift=0;room=cap;set();}
+   if(next!==fit||shift!==-up||cap!==room){fit=next;shift=-up;room=cap;set();}
   }
   function check(){frame=0;
    if(!d.body?.classList.contains('megulit-gal-bound')){reset();return;}
@@ -124,7 +136,7 @@
    if(geometry!==clientGeometry){clientGeometry=geometry;reset();}
    if(notice){fitNotice(win,client);return;}
    if(win.classList.contains('megulit-hook-reader')&&win.querySelector('.sentence-text')){
-    fitTranslation(win.querySelector('.megulit-cn-output'),Math.min(client.bottom,w.innerHeight)-MARGIN);return;
+    fitTranslation(win.querySelector('.megulit-cn-output'),Math.min(client.bottom,w.innerHeight)-MARGIN,win,client);return;
    }
    /* measured with the current shift taken out, so moving up is decided again from the real place */
    const m=measure(win);if(!m)return;const box={top:m.top-shift,bottom:m.bottom-shift};
@@ -132,6 +144,8 @@
    const p=plan(box,client,fit,m.jp?{top:m.jp.top-shift,bottom:m.jp.bottom-shift}:null);
    let nextRoom=0;if(p.room>0){const cn=win.querySelector('.megulit-cn-output');if(cn){const full=cn.scrollHeight||cn.getBoundingClientRect().height;nextRoom=Math.max(0,Math.floor(full-p.room));/* less than one row of the translation left: cutting it shows a strip nobody can read, it stays whole */const cnStyle=w.getComputedStyle(cn),rowH=parseFloat(cnStyle.lineHeight)||parseFloat(cnStyle.fontSize)*1.4||0;if(nextRoom<rowH)nextRoom=0;}}
    /* within one sentence the result only tightens (a translation arriving in parts, a resize pass): it never flips back and forth */
+   /* Alt+T 「译文放不下时自动缩小」 off: the block is moved and cut, never scaled */
+   if(b.galPreferences?.()?.translationAutoShrink===false)p.fit=1;
    const nf=Math.min(fit,p.fit),ns=Math.min(shift,p.shift),nr=Math.max(room,nextRoom);
    if(nf!==fit||ns!==shift||nr!==room){fit=nf;shift=ns;room=nr;set();schedule();}
   }

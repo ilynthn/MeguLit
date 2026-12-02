@@ -4,6 +4,7 @@ const {kana}=require('./furigana.js');
 const {numberTokens}=require('./counter-reading.cjs');
 const {contextReadings}=require('./context-reading.cjs');
 const hasKanji=s=>/[\p{Script=Han}々〆]/u.test(s||'');
+const SINGLE_KANJI=/^[\p{Script=Hiragana}\p{Script=Katakana}ー]*(\p{Script=Han})[\p{Script=Hiragana}\p{Script=Katakana}ー]*$/u;
 /* Readings consumers may show: settled by the dictionary, read from a number and its counter or a VNDB character name, not the tokenizer's guess. */
 const settled=t=>t?.readingSource==='dictionary'||t?.readingSource==='number'||t?.readingSource==='name'||t?.readingSource==='context'||t?.readingSource==='game';function pronunciation(s){return kana(s).replace(/([おこそとのほもよろごぞどぼぽょ])(?:う|お)/g,'$1ー').replace(/([うくすつぬふむゆるぐずづぶぷゅ])う/g,'$1ー').replace(/([いきしちにひみりぎじぢびぴ])い/g,'$1ー').replace(/[びぴ]/g,'ひ').replace(/[ぶぷ]/g,'ふ');}
 function createReadingResolver(file=require('node:path').join(require('./paths.cjs').resources,'jmdict.json')){
@@ -14,7 +15,10 @@ function createReadingResolver(file=require('node:path').join(require('./paths.c
       if(!Array.isArray(entry.spellings)||!Array.isArray(entry.readings))continue;
       for(const [k,spelling] of entry.spellings.entries()){if(typeof spelling!=='string'||!hasKanji(spelling))continue;const list=index.get(spelling)||[];if(!list.headed)list.headed=new Set();
         // Entries headed by this spelling are its own readings; entries listing it only as a variant (下る for 降る) are secondary.
-        for(const r of entry.readings)if(typeof r==='string'){const v=kana(r);if(!list.includes(v))list.push(v);if(k===0)list.headed.add(v);}
+        const attested=SINGLE_KANJI.test(spelling)?(list.attested??=new Set()):null;
+        for(const [i,r] of entry.readings.entries())if(typeof r==='string'){const v=kana(r);if(!list.includes(v))list.push(v);if(k===0)list.headed.add(v);
+          const restricted=entry.re_restr?.[i];
+          if(attested&&!entry.re_nokanji?.[i]&&(!restricted?.length||restricted.includes(spelling)))attested.add(v);}
         if(list.length)index.set(spelling,list);
       }
     }}catch{}
@@ -84,6 +88,9 @@ function createReadingResolver(file=require('node:path').join(require('./paths.c
   }
   /* JMdict readings of one spelling (a kanji's own readings tell あきづき from あきずき for 明月). */
   function lookup(surface){load();return index.get(surface)||[];}
-  return {resolve,settle,lookup};
+  function attestedReadings(surface){load();return index.get(surface)?.attested;}
+  return {resolve,settle,lookup,attestedReadings};
 }
-module.exports={createReadingResolver,pronunciation,settled};
+let shared;
+function defaultReadingResolver(){return shared??=createReadingResolver();}
+module.exports={createReadingResolver,defaultReadingResolver,pronunciation,settled,SINGLE_KANJI};
