@@ -1894,3 +1894,25 @@ html:not(#u):not(#v):not(#w):not(#x) body .dev-notice-page[data-page="1"]>.guide
 .profile-identity-form label,.profile-identity-form [role=status]{flex-basis:100%}
 .profile-identity-form img{border-radius:50%}
 .profile-identity-form [role=status]:empty{display:none}
+
+/* 11-30 店主（#1509 界面尺寸 1.3 时右上角按钮被挤出窗口）：主窗口整页缩放后，1280 宽的窗口只剩约 985 CSS px。
+   右侧（反馈/教程/工具/设置/关于、个人主页、窗口按钮）永远不让压缩；主导航让出空间：先收窄间距和字号，
+   再不够就变成可横向滚动的一条（不出滚动条，边缘淡出提示还有），保证窗口按钮始终在窗口里、每个页签都点得到 */
+html:not(#u):not(#v) body .titlebar{min-width:0;overflow:hidden}
+html:not(#u):not(#v) body .titlebar .titlebar-end,html:not(#u):not(#v) body .titlebar .brand-logo,html:not(#u):not(#v) body .titlebar .nav-history{flex:none!important}
+html:not(#u):not(#v) body .titlebar .top-tabs-main{flex:0 1 auto!important;min-width:0!important;overflow-x:auto;overflow-y:hidden;scrollbar-width:none;overscroll-behavior-x:contain}
+html:not(#u):not(#v) body .titlebar .top-tabs-main::-webkit-scrollbar{display:none}
+html:not(#u):not(#v) body .titlebar .top-tabs-main .top-tab{flex:none;white-space:nowrap}
+@media (max-width:1180px){
+ html:not(#u):not(#v) body .titlebar{gap:10px!important}
+ html:not(#u):not(#v) body .titlebar .top-tab{padding-inline:6px!important;font-size:13px}
+ html:not(#u):not(#v) body .titlebar .top-sep{margin:0 4px}
+ html:not(#u):not(#v) body .titlebar .top-tabs-util .top-tab{min-width:0}
+ html:not(#u):not(#v) body .titlebar .titlebar-end .top-tabs-util::after{margin:0 8px 0 4px}
+ html:not(#u):not(#v) body .titlebar .top-me .top-me-name{display:none}
+ html:not(#u):not(#v) body .titlebar .top-me{margin-right:10px!important}
+}
+@media (max-width:980px){
+ html:not(#u):not(#v) body .titlebar .top-tabs-main{-webkit-mask-image:linear-gradient(to right,#000 calc(100% - 28px),transparent);mask-image:linear-gradient(to right,#000 calc(100% - 28px),transparent)}
+ html:not(#u):not(#v) body .titlebar .window-action{width:40px}
+}

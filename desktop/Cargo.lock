@@ -3363,6 +3363,7 @@ dependencies = [
 name = "megulit"
 version = "1.4.26"
 dependencies = [
+ "log",
  "serde",
  "serde_json",
  "tauri",

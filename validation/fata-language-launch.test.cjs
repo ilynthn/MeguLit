@@ -93,6 +93,7 @@ const launches=[
  ['shared engine requires elevation', {languages:['jp'],elevation:'engine'}],
  ['library-only wrapper', {languages:['jp'],libraryOnly:true}],
  ['already running with a wheel plan', {languages:['jp'],direct:true,method:'focus'}],
+ ['running legacy shadow after primary query failed', {languages:['jp'],direct:true,method:'focus',queryFailure:true}],
  ['already running without a wheel plan', {method:'focus'}],
 ];
 
@@ -130,14 +131,16 @@ for(const [mode,options] of launches)test('launch monitors and binds the engine:
  mock('../core/windows-features.cjs','watch',()=>({stop(){},found:[]}));
  mock('../core/locale-emulator.cjs','x86',()=>true);
  mock('../services/launcher-cleanup.cjs','endHidden',()=>{throw Error('Language launcher must not be cleaned up as DRM');});
- const queries=[];
+ const queries=[],shadow=file('shadow-game.exe');
+ if(options.queryFailure)mock('../core/text-paths-unity.cjs','existingLegacyShadow',()=>shadow);
  t.mock.method(processes,'gameProcess',async(_root,exe,{focus})=>{
   record('focus',exe,focus);
+  if(options.queryFailure&&exe===target)throw Error('PROCESS_QUERY_FAILED');
   return method==='focus'?'focused':'absent';
  });
  t.mock.method(processes,'gameProcesses',async(_root,exe)=>{
   queries.push(exe);
-  return queries.length<3?[]:[{pid:exe===target?42:41,visible:true}];
+  return queries.length<3?[]:[{pid:exe===target||exe===shadow?42:41,visible:true}];
  });
  t.mock.method(processes,'shellOpen',async(_root,exe)=>record('shell',exe));
  t.mock.method(readiness,'startProcess',async(exe,args,cwd)=>{
@@ -163,10 +166,11 @@ for(const [mode,options] of launches)test('launch monitors and binds the engine:
  assert.deepEqual(calls,[
   ...(libraryOnly?[['reader-stop']]:[]),
   ['prepare',target,{enter:true}],['focus',target,true],
+  ...(options.queryFailure?[['focus',shadow,true]]:[]),
   ...expectedLaunch[method],
   ['prepare',target,undefined],['bind',42],
  ]);
- assert.deepEqual([...new Set(queries)],direct&&method==='locale'?[]:[target]);
+ assert.deepEqual([...new Set(queries)],direct&&method==='locale'?[]:[options.queryFailure?shadow:target]);
  assert.equal(writes.length,1);
  assert.equal(writes[0][1],game.id);
 });

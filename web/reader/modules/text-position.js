@@ -7,24 +7,27 @@
  'use strict';const b=window.__megulitChinese;if(!b){document.addEventListener('DOMContentLoaded',install,{once:true});return;}if(b.textPosition)return;
  const send=m=>{try{window.__megulitTranslateRequest(JSON.stringify(m));}catch{}};
  const repaint=()=>window.__megulitStyleSyncPaint?.();
+ let measuredBox=null;
  let identity='',map=null,last=null,lastAt=0,cal=null,following=false,applied='',baseWidth=null,setWidth=null,dropped=null;
  // Engine units are pixels of the game's own canvas: a value far outside any canvas means the hook read something that
  // is not a coordinate (an early ISLAND build reported a pointer), and must never move the text box.
  const unit=v=>Number.isFinite(v)&&Math.abs(v)<=20000;
  const plausibleMap=v=>!!v&&[v.s,v.bx,v.by,v.dx,v.dy].every(Number.isFinite)&&v.s>.1&&v.s<10&&Math.abs(v.bx)<=20000&&Math.abs(v.by)<=20000&&Math.abs(v.dx)<=20000&&Math.abs(v.dy)<=20000&&v.cw>0&&v.ch>0;
  const api={
-  resetSession(nextIdentity){stateStyle.clear();readState='';endAlpha=1;map=last=cal=null;lastAt=0;following=false;applied='';baseWidth=setWidth=dropped=null;if(nextIdentity!==undefined)identity=String(nextIdentity);b.lineColorReset?.();repaint();},
+  resetSession(nextIdentity){stateStyle.clear();readState='';endAlpha=1;measuredBox=map=last=cal=null;lastAt=0;following=false;applied='';baseWidth=setWidth=dropped=null;if(nextIdentity!==undefined)identity=String(nextIdentity);b.lineColorReset?.();repaint();},
+  dialogueArea(){return measuredBox;},
   refresh(){if(last)b.textPosition(last,true);},
   mapExtent(m){if(!plausibleMap(map)||map.engine!==m.engine)return null;const l=b.galLayoutInfo?.(),kx=(l?.clientWidth||map.cw)/map.cw,ky=(l?.clientHeight||map.ch)/map.ch;return {x:(map.s*m.x0+map.bx)*kx,y:(map.s*m.y0+map.by)*ky,width:map.s*(m.x1-m.x0+m.size)*kx,size:map.s*m.size*ky};},
   getMap:()=>map?{...map}:null,
   followState:()=>({baseWidth,setWidth,dropped:dropped?{...dropped}:null}),
-  state:()=>({source:!!last&&Date.now()-lastAt<15*60*1000,calibrated:!!map&&(!last||map.engine===last.engine)||/_adv_v1$|^cs2_screen_v3$/.test(String(last?.engine||''))&&last.sw>0&&last.sh>0,following}),
+  state:()=>({source:!!last&&Date.now()-lastAt<15*60*1000,calibrated:!!map&&(!last||map.engine===last.engine)||/_adv_v1$|^cs2_screen_v3$/.test(String(last?.engine||''))&&last.sw>0&&last.sh>0,following:following&&!cal}),
   setMap(value){map=plausibleMap(value)?value:null;repaint();},
   startCalibration(){cal={x0:Infinity,y0:Infinity,x1:-Infinity,y1:-Infinity,size:0,engine:'',lines:new Map()};},
   cancelCalibration(){cal=null;},
   // target: where the original's first glyph ink was measured (client px) and the measured text width; prefs: the
   // corrected box. Scale = measured width / reported width; offsets make the reported top-left land on the ink.
   finishCalibration(target,prefs,options={}){let c=cal;cal=null;
+   if(c&&Number.isFinite(prefs.width)){baseWidth=prefs.width;setWidth=null;}
    // A measured sample is paired with that exact sentence's final extent. Do not calibrate using the union of
    // unrelated pages/positions, or one late event will distort every later coordinate.
    if(c?.lines&&Array.isArray(target.samples)){const pairs=target.samples.map(s=>({sample:s,line:c.lines.get(s.token)})).filter(p=>p.line&&p.sample.textWidth>0);if(!pairs.length)return;
@@ -48,6 +51,10 @@
   /* the line on screen: its first character (the live line of a page), else the translation when only Chinese is shown */
   const s=host.querySelector('.sentence-text:not(.megulit-old-line)'),tok=shown(s)?s.querySelector('.char-token')||s:null,cn=host.querySelector('.megulit-cn-output');
   const first=tok&&shown(tok)?tok:shown(cn)?cn:null,r=first?.getBoundingClientRect();if(!r||(!r.width&&!r.height)){el.style.visibility='hidden';return;}
+  // Utage paints the speaker's RGB on the dialogue glyphs after applying contrast and user settings.
+  const speakerInk=useSpeakerColors&&first===tok&&tok.hasAttribute('data-inline-color')&&
+   !document.body.matches('.megulit-inline-off,.megulit-readonly-hook')?getComputedStyle(tok).webkitTextFillColor:'';
+  el.style.setProperty('--megulit-gal-line-color',speakerInk);
   let top=r.top;if(first===tok)for(const n of s.querySelectorAll('rt,.char-token')){const q=n.getBoundingClientRect();if(q.height&&q.bottom<=r.bottom+1&&q.top<top&&q.top>=r.top-r.height*1.2)top=q.top;}
   const h=el.offsetHeight||0,y=Math.max(2,top-h-6),x=Math.max(2,r.left);el.style.left=Math.round(x)+'px';el.style.top=Math.round(y)+'px';el.style.visibility='';};
  const frame=f=>typeof requestAnimationFrame==='function'?requestAnimationFrame(f):setTimeout(f,16);
@@ -62,7 +69,7 @@
   if(!el){el=document.createElement('div');el.className='mg-speaker-plate';el.style.visibility='hidden';document.body.append(el);}if(el.textContent!==name)el.textContent=name;
   plateAt(el);frame(()=>plateAt(el));if(!plateTimer)plateTimer=setInterval(()=>{const x=document.querySelector('.mg-speaker-plate');if(x)plateAt(x);else{clearInterval(plateTimer);plateTimer=0;}},250);};
  api.speakerPlate=()=>document.querySelector('.mg-speaker-plate')?.textContent||'';
- const priorStatus=b.galStatus;b.galStatus=m=>{/* the speaker of the line this message brings (or names late): set before the line is painted */if(typeof m.hookSource==='string'){lineSpeaker=typeof m.hookSpeaker==='string'?m.hookSpeaker:'';lineScript=typeof m.hookScriptColor==='string'&&/^#[0-9a-f]{6}$/i.test(m.hookScriptColor)?m.hookScriptColor:'';plateOn=m.hookSpeakerPlate===true&&!!m.hookSource.trim();plateTries=0;plate();}else if(m.hookSpeakerLate&&typeof m.hookSpeaker==='string'&&m.hookSpeaker){lineSpeaker=m.hookSpeaker;plateOn=m.hookSpeakerPlate===true;plateTries=0;plate();if(colorSource)setTimeout(repaintCurrent,0);}if(m.type==='gameClosed'||m.hookSource===null){plateOn=false;plate();}else if(typeof m.hookSpeakerPlate==='boolean'&&typeof m.hookSource!=='string'&&!m.hookSpeakerLate){/* the hide switched on or off with the line still up */plateOn=m.hookSpeakerPlate;plateTries=0;plate();}if(typeof m.hookSourceRead==='boolean')readState=m.hookSourceReadOrigin==='engine'?(m.hookSourceRead?'read':'unread'):'';else if(typeof m.hookSource==='string')readState='';
+ const priorStatus=b.galStatus;b.galStatus=m=>{/* the speaker of the line this message brings (or names late): set before the line is painted */if(typeof m.hookSource==='string'){lineSpeaker=typeof m.hookSpeaker==='string'?m.hookSpeaker:'';useSpeakerColors=m.hookUseSpeakerColors===true;lineInk=useSpeakerColors?speakerSpan(m.hookSourceColors,m.hookSource):null;lineScript=typeof m.hookScriptColor==='string'&&/^#[0-9a-f]{6}$/i.test(m.hookScriptColor)?m.hookScriptColor:'';plateOn=m.hookSpeakerPlate===true&&!!m.hookSource.trim();plateTries=0;plate();}else if(m.hookSpeakerLate&&typeof m.hookSpeaker==='string'&&m.hookSpeaker){lineSpeaker=m.hookSpeaker;plateOn=m.hookSpeakerPlate===true;plateTries=0;plate();if(colorSource)setTimeout(repaintCurrent,0);}else if(useSpeakerColors&&m.hookColorSequence!=null&&m.hookColorSequence===colorSequence&&Array.isArray(m.hookSourceColors)){lineInk=speakerSpan(m.hookSourceColors,colorSource);if(colorSource)setTimeout(repaintCurrent,0);}if(m.type==='gameClosed'||m.hookSource===null){plateOn=false;plate();}else if(typeof m.hookSpeakerPlate==='boolean'&&typeof m.hookSource!=='string'&&!m.hookSpeakerLate){/* the hide switched on or off with the line still up */plateOn=m.hookSpeakerPlate;plateTries=0;plate();}if(typeof m.hookSourceRead==='boolean')readState=m.hookSourceReadOrigin==='engine'?(m.hookSourceRead?'read':'unread'):'';else if(typeof m.hookSource==='string')readState='';
   /* the engine named the state of the sentence already on screen (no new source with it): paint it again under that state */
   if(typeof m.hookSourceRead==='boolean'&&m.hookSourceReadOrigin==='engine'&&typeof m.hookSource!=='string'&&colorSource)repaintCurrent();if(m.type==='gameClosed'){api.resetSession('');}else if(m.hookSource===null||typeof m.hookSource==='string'&&!m.hookSource.trim())b.lineColorReset?.();else if(typeof m.hookSource==='string')b.lineColorFor?.(m.hookSource,m.hookSequence);else if(m.gameStarted||m.gameProcessId){const old=identity.split('|'),next=String(m.gameProcessId||old[0]||'')+'|'+String(m.gameStarted||old[1]||'');if(identity&&next!==identity)api.resetSession(next);identity=next;}
   // The history marker can arrive after TextRender has identified this exact draw as read.
@@ -97,7 +104,11 @@
  /* Read styles: every sentence is painted from its own evidence (the engine's draw call, else the game's pixels: fill, opacity,
     outline). A sentence with none takes the last reliable sample of the same engine-reported read state, never the other state's
     and never a guess; with no state or no sample the saved colours apply. Furigana reads the same variables. */
- const stateStyle=new Map();let readState='',pixelPaint=null,endAlpha=1,lineSpeaker='',lineScript='';
+ const stateStyle=new Map();let readState='',pixelPaint=null,endAlpha=1,lineSpeaker='',lineScript='',useSpeakerColors=false,lineInk=null;
+ /* 2026-12-01 制服カノジョ3（制服女友3）: an engine that colours its lines by speaker (hookUseSpeakerColors: Utage's character table) sends
+    the speaker's colour as one inline span over the line (the same span hook-reader.js paints on the glyphs, with the outline the
+    contrast check gave it); the 70% rule is core game-style-sync observe's for a line's ink */
+ const speakerSpan=(spans,text)=>Array.isArray(spans)&&spans.find(s=>s&&/^#[0-9a-f]{6}$/i.test(s.color)&&s.end-s.start>=String(text||'').length*.7)||null;
  /* Colour rule (2026-11-29, 群友 1.4.26: the line went between the user's colour and the game's while one sentence was on screen): a colour
     the user picked (分角色 for that speaker, else colorSource 'user' from Alt+T / Settings) paints every line, whatever the game draws later;
     only without one, and with 同步原文样式 on, a line takes the game's own colour. The game's colour is still read for 分角色 and the read
@@ -115,7 +126,23 @@
   const seen=paint;if(mineAll)paint=null;
   /* 2026-11-28 per-speaker colours (speaker-colors.js): the colour the game drew this speaker's line with is learned for the work's
      分角色 list; a colour the user picked for the speaker paints the line instead, read state and the game's outline kept */
-  {const sc=window.MeguLitSpeakerColors,who=sc&&text?String(lineSpeaker||'').trim()||sc.nameIn(text):'';if(who){if(seen?.sampled&&seen.color&&!fromScript)b.speakerColorsLearn?.(who,seen.color);const mine=b.speakerColorsOverride?.(who);if(mine)paint={color:mine,edge:paint?.edge||'',sampled:false};}}
+  let speakerOverride=false;
+  /* the line's speaker colour paints the whole sentence like a colour the engine drew it in: the glyphs already carry it inline
+     (hook-reader.js), the furigana and the translation follow --megulit-gal-line-color (owner 12-01: 「译文和注音也用同一个角色色」).
+     Not through lineColor: a dark speaker colour (実桜 #003c3c) is the fill here, never an outline, and the glyphs show it with
+     the contrast outline in its span. */
+  if(useSpeakerColors&&lineInk&&!mineAll&&!readFirst&&!color&&!style&&p.autoGameStyle!==false)paint={color:lineInk.color.toLowerCase(),edge:lineInk.edge||'',sampled:true};
+  const who=text&&(String(lineSpeaker||'').trim()||window.MeguLitSpeakerColors?.nameIn(text));
+  if(who){
+   /* the speaker's colour the line itself carries is the game's own colour for that speaker (分角色) */
+   if(useSpeakerColors&&lineInk)b.speakerColorsLearn?.(who,lineInk.color);
+   else if(seen?.sampled&&seen.color&&!fromScript&&(!useSpeakerColors||color||style))b.speakerColorsLearn?.(who,seen.color);
+   const remembered=useSpeakerColors&&!mineAll&&!readFirst&&!color&&!style&&!lineInk&&b.speakerColorsSeen?.(who);
+   if(remembered)paint=gs?.linePaint?.(p,text,remembered);
+   const mine=b.speakerColorsOverride?.(who);
+   if(mine){speakerOverride=true;paint={color:mine,edge:paint?.edge||'',sampled:false};}
+  }
+  document.body.classList.toggle('megulit-inline-off',mineAll||speakerOverride||p.autoGameStyle===false);
   const on=!!paint?.color,edge=on&&!!paint.edge;document.body.classList.toggle('megulit-line-color',on);document.body.classList.toggle('megulit-line-edge',edge);
   if(on)root.setProperty('--megulit-gal-line-color',paint.color);else root.removeProperty('--megulit-gal-line-color');
   if(edge)root.setProperty('--megulit-gal-line-edge',paint.edge);else root.removeProperty('--megulit-gal-line-edge');};
@@ -191,10 +218,18 @@
  b.textPosition=(m,refresh=false)=>{/* an engine that reports a screen line with its own colour and source token (CatSystem2 layout, page lines) is draw evidence for that
      sentence in the single-line reader too: into the pixel slot, behind an ADV draw transaction */
   if(m&&!refresh&&/_screen_v[12]$/.test(String(m.engine||''))&&Number.isSafeInteger(m.token)&&m.token>0&&typeof m.color==='string'&&/^#[0-9a-f]{6}$/i.test(m.color))pixelSeen({text:'',token:m.token,color:m.color,style:m.style&&typeof m.style==='object'?m.style:null});
+  if(m?.engine==='unity_tmp_adv_v1'&&m.clear){
+   measuredBox=null;if(last?.engine===m.engine){last=null;following=false;}
+   b.textPlaceLayoutChanged?.();repaint();return;
+  }
   m=cs2Canvas(m);
   if(!m||![m.x0,m.y0,m.x1,m.y1].every(unit)||m.x1<m.x0||m.y1<m.y0||!Number.isFinite(m.size)||m.size<=0||m.size>256)return;const firstSource=!last;last=m;lastAt=Date.now();
+  if(m.engine==='unity_tmp_adv_v1'){
+   measuredBox={x:m.x0,y:m.y0,w:m.x1-m.x0,h:m.y1-m.y0,client:[m.sw,m.sh]};
+   b.textPlaceLayoutChanged?.();if(firstSource)repaint();
+  }
   if(!refresh)lineColor(m);
-  if(cal){if(Number.isSafeInteger(m.token)&&m.token>=0)cal.lines.set(m.token,{...m});cal.engine=m.engine;cal.x0=Math.min(cal.x0,m.x0);cal.y0=Math.min(cal.y0,m.y0);cal.x1=Math.max(cal.x1,m.x1);cal.y1=Math.max(cal.y1,m.y1);cal.size=Math.max(cal.size,m.size||0);}
+  if(cal){if(Number.isSafeInteger(m.token)&&m.token>=0)cal.lines.set(m.token,{...m});cal.engine=m.engine;cal.x0=Math.min(cal.x0,m.x0);cal.y0=Math.min(cal.y0,m.y0);cal.x1=Math.max(cal.x1,m.x1);cal.y1=Math.max(cal.y1,m.y1);cal.size=Math.max(cal.size,m.size||0);return;}
   if(b.textPlaceUsesDialogueArea?.()||document.body.classList.contains('megulit-box-dragging')){following=false;return;}
   if(b.islandPage?.position(m)){repaint();return;}
   /* ADV lines (E550) arrive as the game starts drawing, before their text: no page token to match */

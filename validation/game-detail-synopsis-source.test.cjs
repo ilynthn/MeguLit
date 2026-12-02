@@ -77,6 +77,7 @@ test('the synopsis selector preserves the active source during async updates, na
     const api=async action=>{
      if(action==='game_detail')return {...initial,game:{title:'Game',available:true},info:{},counts:{sessions:0},sessions:[],reception:{reviews:[]}};
      if(action==='game_enrich')return new Promise(resolve=>{window.complete=resolve;});
+     if(action==='reader_status')return {hookPermission:window.hookPermission};
      return other[action]??null;
     };
     window.dispose=await renderGamePage({main:document.querySelector('main'),locale,id:'g',api,esc:String,icon:empty,cover:()=>'',number:String,datetime:String,relativeTime:()=>'',isCurrent:()=>true,
@@ -100,6 +101,19 @@ test('the synopsis selector preserves the active source during async updates, na
    await page.evaluate(({locale,state})=>window.mount(locale,state),{locale,state:fixture(locale,1)});
    assert.deepEqual(await snapshot(),locale==='zh'?['moegirl','萌娘 1','萌娘百科 · CC BY-NC-SA 3.0']:['vndb','VNDB 1','VNDB']);
   }
+  const screenshots=process.env.MEGULIT_HOOK_PERMISSION_SCREENSHOTS;
+  if(screenshots)fs.writeFileSync(path.join(screenshots,'detail-before.png'),Buffer.from((await page.c.send('Page.captureScreenshot',{format:'png'})).data,'base64'));
+  await page.evaluate(()=>{
+   window.hookPermission={gameId:'g',notice:{zh:'游戏可能以管理员权限运行，MeguLit 读不到文字。常见原因是 Steam 设置了「以管理员身份运行」。请取消后完全退出 Steam，再重开 Steam 和游戏。也可以右键 MeguLit → 属性 → 兼容性，勾选「以管理员身份运行此程序」'}};
+   window.dispatchEvent(new Event('megulit:hook-permission'));
+  });
+  await page.waitForFunction(()=>document.querySelector('[data-hook-permission]:not([hidden])')?.textContent.includes('重开 Steam 和游戏'));
+  if(screenshots)fs.writeFileSync(path.join(screenshots,'detail-after.png'),Buffer.from((await page.c.send('Page.captureScreenshot',{format:'png'})).data,'base64'));
+  await page.evaluate(()=>{
+   window.hookPermission.gameId='anotherGame';
+   window.dispatchEvent(new Event('megulit:hook-permission'));
+  });
+  await page.waitForFunction(()=>document.querySelector('[data-hook-permission]')?.hidden);
   await page.evaluate(()=>window.selectSource('vndb'));
   assert.deepEqual(await snapshot(),['vndb','VNDB 1','VNDB']);
   await page.evaluate(data=>window.complete(data),fixture('zh',2));

@@ -1,6 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// MeguLitUnityText.dll: text architecture ③ for Unity (Mono) games (docs/text-architecture.md). A BepInEx 5 plugin
-// (BepInEx: LGPL-2.1, loaded through UnityDoorstop from MeguLit's per-game shadow folder, never the game's own folder).
+// Shared Unity Mono text logic. Its lifecycle adapter supplies logging and the control directory.
 // It hooks nothing: twice a second it looks at the game's live text components (TextMeshPro TMP_Text and uGUI Text,
 // found by type name, so no TextMeshPro version is compiled in) and picks the dialogue one, the visible component
 // whose text is the line MeguLit's text hook read (sent over the control socket as WANT), or, without one, the visible
@@ -21,11 +20,9 @@ using System.Reflection;
 using System.Security.Cryptography;
 using System.Text;
 using System.Threading;
-using BepInEx;
 using UnityEngine;
 
-[BepInPlugin("com.megulit.unitytext", "MeguLit Unity Text", "1.0.0")]
-public class MeguLitUnityText : BaseUnityPlugin {
+internal sealed partial class UnityTextCore {
  // ---- control socket (127.0.0.1, port from MeguLitUnityText.port next to this DLL) ----------------------------------
  readonly object gate = new object();
  readonly Queue<string> outbox = new Queue<string>();
@@ -33,21 +30,24 @@ public class MeguLitUnityText : BaseUnityPlugin {
  volatile bool hideAsked, connected;
  Thread net;
 
- void Awake() {
-  string dir = Path.GetDirectoryName(Info.Location);
+ readonly Action<string> logInfo, logWarning;
+ volatile bool stopping;
+ internal UnityTextCore(Action<string> info, Action<string> warning) { logInfo = info; logWarning = warning; }
+
+ internal bool Start(string dir) {
   int port;
   string file = Path.Combine(dir, "MeguLitUnityText.port");
-  if (!File.Exists(file) || !int.TryParse(File.ReadAllText(file).Trim(), out port)) { Logger.LogInfo("no MeguLit control port: idle"); enabled = false; return; }
+  if (!File.Exists(file) || !int.TryParse(File.ReadAllText(file).Trim(), out port)) { logInfo("no MeguLit control port: idle"); return false; }
   KemcoOwner();
   net = new Thread(() => Net(port)) { IsBackground = true, Name = "MeguLitUnityText" };
   net.Start();
-  StartCoroutine(EndOfFrame());
+  return true;
  }
 
  void Send(string line) { lock (gate) { if (outbox.Count > 256) outbox.Dequeue(); outbox.Enqueue(line.Replace("\r", " ").Replace("\n", "\u001f")); } }
 
  void Net(int port) {
-  while (true) {
+  while (!stopping) {
    try {
     using (var client = new TcpClient()) {
      client.Connect("127.0.0.1", port);
@@ -57,7 +57,7 @@ public class MeguLitUnityText : BaseUnityPlugin {
      Send("ToMe_UNITY status ok unity=" + Application.unityVersion);
      var inbuf = new StringBuilder();
      var buf = new byte[8192];
-     while (true) {
+     while (!stopping) {
       while (client.Available > 0) {
        int n = stream.Read(buf, 0, buf.Length);
        if (n <= 0) throw new IOException("closed");
@@ -84,6 +84,7 @@ public class MeguLitUnityText : BaseUnityPlugin {
  void Command(string line) {
   if (line.StartsWith("HIDE ")) hideAsked = line.EndsWith("1");
   else if (line.StartsWith("WANT ")) wanted = line.Substring(5).Replace("\u001f", "\n");
+  else if (line.StartsWith("FORM ")) formRequest = line.Substring(5).Split('\t');
   else if (line.StartsWith("KEMCO ")) KemcoScope(line.Substring(6));
   else if (line.StartsWith("DRAW ") || line.StartsWith("EMB ")) DrawCommand(line);
  }
@@ -217,7 +218,12 @@ public class MeguLitUnityText : BaseUnityPlugin {
 
  // ---- components by type name ----------------------------------------------------------------------------------
  Type tmpType, uguiText, graphic;
- PropertyInfo uRich, tmpText, tmpAlpha, tmpInfo, uText, uColor, uGen, uPpu;
+ PropertyInfo uRich, tmpText, tmpAlpha, tmpInfo, tmpMargin, uText, uColor, uGen, uPpu;
+ Type legacyDialogueType;
+ PropertyInfo legacyDialogueText;
+ Component legacyDialogue;
+ MeshRenderer legacyHiddenRenderer;
+ bool legacyRendererWasEnabled;
  FieldInfo ciPoint, ciIndex, infoCount, infoChars, ciChar, ciVisible, ciBL, ciTR;
  bool typesTried;
 
@@ -227,9 +233,18 @@ public class MeguLitUnityText : BaseUnityPlugin {
    if (tmpType == null) tmpType = a.GetType("TMPro.TMP_Text", false);
    if (uguiText == null) uguiText = a.GetType("UnityEngine.UI.Text", false);
    if (graphic == null) graphic = a.GetType("UnityEngine.UI.Graphic", false);
+   if (a.GetName().Name == "Assembly-CSharp") {
+    var controller = a.GetType("Assets.Scripts.Core.TextWindow.TextController", false);
+    var textArea = controller == null ? null : controller.GetField("TextArea");
+    var type = a.GetType("TMPro.TextMeshPro", false);
+    if (type != null && textArea != null && textArea.FieldType == type) {
+     legacyDialogueType = type;
+     legacyDialogueText = type.GetProperty("text");
+    }
+   }
   }
   if (tmpType != null) {
-   tmpText = tmpType.GetProperty("text"); tmpAlpha = tmpType.GetProperty("alpha"); tmpInfo = tmpType.GetProperty("textInfo");
+   tmpText = tmpType.GetProperty("text"); tmpAlpha = tmpType.GetProperty("alpha"); tmpInfo = tmpType.GetProperty("textInfo"); tmpMargin = tmpType.GetProperty("margin");
    var ti = tmpInfo != null ? tmpInfo.PropertyType : null;
    if (ti != null) { infoCount = ti.GetField("characterCount"); infoChars = ti.GetField("characterInfo"); }
    var ci = infoChars != null ? infoChars.FieldType.GetElementType() : null;
@@ -237,7 +252,7 @@ public class MeguLitUnityText : BaseUnityPlugin {
   }
   if (uguiText != null) { uText = uguiText.GetProperty("text"); uGen = uguiText.GetProperty("cachedTextGenerator"); uRich = uguiText.GetProperty("supportRichText"); uPpu = uguiText.GetProperty("pixelsPerUnit"); }
   if (graphic != null) uColor = graphic.GetProperty("color");
-  Logger.LogInfo("text types: tmp=" + (tmpType != null) + " ugui=" + (uguiText != null));
+  logInfo("text types: tmp=" + (tmpType != null) + " ugui=" + (uguiText != null));
  }
 
  // ---- the dialogue component ------------------------------------------------------------------------------------
@@ -252,7 +267,7 @@ public class MeguLitUnityText : BaseUnityPlugin {
  // A candidate must really be seen: not faded out by its own colour or a CanvasGroup, and on screen (a backlog or a
  // template kept active but transparent or parked outside the view is not the dialogue).
  bool Seen(Component c) {
-  if (GetAlpha(c) < 0.02f) return false;
+  if (!(c is Transform) && GetAlpha(c) < 0.02f) return false;
   foreach (var g in c.GetComponentsInParent<CanvasGroup>(true)) { if (g.alpha < 0.02f) return false; if (g.ignoreParentGroups) break; }
   var rt = c.transform as RectTransform; if (rt == null) return true;
   var corners = new Vector3[4]; rt.GetWorldCorners(corners); var cam = CameraOf(c);
@@ -262,8 +277,20 @@ public class MeguLitUnityText : BaseUnityPlugin {
 
  void Scan() {
   FindTypes();
+  if (ScanForm()) { ClearPublished(); Restore(); current = null; return; }
+  if (legacyDialogueType != null) {
+   try {
+    var area = GameObject.FindGameObjectWithTag("TextArea");
+    legacyDialogue = area != null ? area.GetComponent(legacyDialogueType) : null;
+   } catch (UnityException) { legacyDialogue = null; }
+   // TextController owns the body and supplies the Japanese separately. Do
+   // not select a menu or history label as a second dialogue renderer.
+   if (current != null) { ClearPublished(); Restore(); current = null; }
+   if (!drawRoles) return;
+  }
   var list = new List<Component>();
   foreach (var t in new[] { tmpType, uguiText }) if (t != null) foreach (var o in UnityEngine.Object.FindObjectsOfType(t)) { var c = o as Component; if (Shown(c) && Seen(c)) list.Add(c); }
+  if (legacyDialogueType != null) { RoleScan(list); return; }
   string want = Norm(wanted);
   Component best = null; float bestAt = -1; int bestLen = 0;
   foreach (var c in list) {
@@ -275,7 +302,7 @@ public class MeguLitUnityText : BaseUnityPlugin {
    if (k >= 2 && (at > bestAt || at == bestAt && k > bestLen)) { best = c; bestAt = at; bestLen = k; }
   }
   if (best != current) { ClearPublished(); Restore(); current = best; embComp = null; }
-  if (drawRoles) try { RoleScan(list); } catch (Exception e) { Logger.LogWarning("roles " + e.Message); }
+  if (drawRoles) try { RoleScan(list); } catch (Exception e) { logWarning("roles " + e.Message); }
  }
 
  // ---- hide / restore --------------------------------------------------------------------------------------------
@@ -308,29 +335,51 @@ public class MeguLitUnityText : BaseUnityPlugin {
  }
  void Restore() { if (hidingCurrent && current != null) HideSet(current, false); hidingCurrent = false; saved.Clear(); }
 
+ // Older Unity TextMeshPro is a standalone MeshRenderer. The framework's TextArea is the
+ // body, while its rendered string can be from another language slot than the hook's WANT.
+ // Keep this path hide-only so the rendered slot cannot replace the Japanese hook source.
+ void HideLegacyDialogue(bool hide) {
+  MeshRenderer renderer = null;
+  if (hide && !string.IsNullOrEmpty(wanted) && Shown(legacyDialogue) && legacyDialogueText != null) {
+   try {
+    var text = legacyDialogueText.GetValue(legacyDialogue, null) as string;
+    if (!string.IsNullOrEmpty(text)) renderer = legacyDialogue.GetComponent<MeshRenderer>();
+   } catch (TargetInvocationException) { }
+  }
+  if (renderer != legacyHiddenRenderer) {
+   if (legacyHiddenRenderer != null) legacyHiddenRenderer.enabled = legacyRendererWasEnabled;
+   legacyHiddenRenderer = renderer;
+   if (renderer != null) legacyRendererWasEnabled = renderer.enabled;
+   if (connected) Send("ToMe_UNITY status legacy TextArea hide=" + (renderer != null ? "1" : "0"));
+  }
+  if (renderer != null) renderer.enabled = false;
+ }
+
  // An empty record retires the exact published line; clearing local state alone leaves its reader overlay on screen
  void ClearPublished() {
+  PublishBox("");
   if (!published) return;
   published = false; lastKey = ""; lastText = "";
   Send("ToMe_CHARS engine=unity line=" + line + " hidden=0 sw=" + Screen.width + " sh=" + Screen.height + " vx=0 vy=0 vw=" + Screen.width + " vh=" + Screen.height + " n=0 rects= text=");
  }
 
- void LateUpdate() {
-  if (Time.unscaledTime >= nextScan) { nextScan = Time.unscaledTime + 0.5f; try { Scan(); } catch (Exception e) { Logger.LogWarning("scan " + e.Message); } }
-  if (current == null || !Shown(current)) { ClearPublished(); Restore(); current = null; return; }
-  try { EmbedTick(); } catch (Exception e) { Logger.LogWarning("embed " + e.Message); }
+ internal void LateUpdate() {
+  if (Time.unscaledTime >= nextScan) { nextScan = Time.unscaledTime + 0.5f; try { Scan(); } catch (Exception e) { logWarning("scan " + e.Message); } }
   bool want = hideAsked && connected && !drawEmbed; /* the game draws the replacement: never hidden */
+  HideLegacyDialogue(want);
+  if (current == null || !Shown(current)) { ClearPublished(); Restore(); current = null; return; }
+  try { EmbedTick(); } catch (Exception e) { logWarning("embed " + e.Message); }
   if (want && !hidingCurrent) hidingCurrent = true;
   if (!want) Restore();
   if (hidingCurrent) HideSet(current, true);
  }
 
- IEnumerator EndOfFrame() {
+ internal IEnumerator EndOfFrame() {
   var wait = new WaitForEndOfFrame();
   while (true) {
    yield return wait;
    try { KemcoTick(); } catch (Exception) { kemcoPages.Reset(Screen.width,Screen.height,Send); KemcoSendSource("gone",0,""); }
-   try { if (current != null && connected) Report(); } catch (Exception e) { Logger.LogWarning("report " + e.Message); }
+   try { if (current != null && connected) Report(); } catch (Exception e) { logWarning("report " + e.Message); }
   }
  }
 
@@ -343,20 +392,47 @@ public class MeguLitUnityText : BaseUnityPlugin {
  }
  static Vector2 Screen2(Camera cam, Vector3 world) { return cam == null ? new Vector2(world.x, world.y) : (Vector2)cam.WorldToScreenPoint(world); }
 
- void Report() {
+ string lastBox = "";
+ void PublishBox(string box) {
+  if (box == lastBox) return;
+  lastBox = box;
+  Send("ToMe_UNITY tmpBox " + (box.Length == 0 ? "clear" : box));
+ }
+
+ string DialogueBox(Component c, Camera camera, float em) {
+  var rt = c.transform as RectTransform;
+  if (rt == null || em <= 0) return "";
+  var rect = rt.rect;
+  var margin = tmpMargin == null ? Vector4.zero : (Vector4)tmpMargin.GetValue(c, null);
+  float l = rect.xMin + margin.x, r = rect.xMax - margin.z;
+  float t = rect.yMax - margin.y, b = rect.yMin + margin.w;
+  if (l >= r || b >= t) return "";
+  float left = float.PositiveInfinity, top = float.PositiveInfinity, right = float.NegativeInfinity, bottom = float.NegativeInfinity;
+  foreach (var point in new[] { new Vector2(l,t), new Vector2(r,t), new Vector2(l,b), new Vector2(r,b) }) {
+   Vector2 p = Screen2(camera, rt.TransformPoint(point));
+   left = Math.Min(left,p.x); right = Math.Max(right,p.x);
+   top = Math.Min(top,Screen.height-p.y); bottom = Math.Max(bottom,Screen.height-p.y);
+  }
+  float size = Vector2.Distance(Screen2(camera,rt.TransformPoint(new Vector3(l,t,0))),
+                                Screen2(camera,rt.TransformPoint(new Vector3(l,t-em,0))));
+  return line+" "+Screen.width+" "+Screen.height+" "+F(left)+" "+F(top)+" "+F(right)+" "+F(bottom)+" "+F(size);
+ }
+
+ List<KeyValuePair<char, float[]>> GlyphBoxes(Component component, out float tmpEm) {
+  tmpEm = 0;
   var all = new List<KeyValuePair<char, float[]>>();
-  var cam = CameraOf(current); var tr = current.transform; float sh = Screen.height;
+  var cam = CameraOf(component); var tr = component.transform; float sh = Screen.height;
   Action<char, Vector3, Vector3> add = (ch, bl, trc) => {
    Vector2 a = Screen2(cam, tr.TransformPoint(bl)), b = Screen2(cam, tr.TransformPoint(trc));
    float x = Math.Min(a.x, b.x), top = sh - Math.Max(a.y, b.y), w = Math.Abs(b.x - a.x), h = Math.Abs(b.y - a.y);
    if (w <= 0 || h <= 0 || char.IsWhiteSpace(ch) || ch == '　') return;
    all.Add(new KeyValuePair<char, float[]>(ch, new[] { x, top, w, h }));
   };
-  if (tmpType != null && tmpType.IsInstanceOfType(current)) {
-   object info = tmpInfo.GetValue(current, null); int n = (int)infoCount.GetValue(info); var arr = (Array)infoChars.GetValue(info);
+  if (tmpType != null && tmpType.IsInstanceOfType(component)) {
+   object info = tmpInfo.GetValue(component, null); int n = (int)infoCount.GetValue(info); var arr = (Array)infoChars.GetValue(info);
    // ruby: characters set in a clearly smaller point size than the line's body are left out
    var sizes = new List<float>(); if (ciPoint != null) for (int i = 0; i < n && i < arr.Length; i++) { object e = arr.GetValue(i); if ((bool)ciVisible.GetValue(e)) sizes.Add(Convert.ToSingle(ciPoint.GetValue(e))); }
-   sizes.Sort(); float body = sizes.Count > 0 ? sizes[sizes.Count / 2] : 0f;
+   sizes.Sort(); float body = sizes.Count > 0 ? sizes[sizes.Count / 2] : 0f; tmpEm = body;
    for (int i = 0; i < n && i < arr.Length; i++) {
     object ci = arr.GetValue(i);
     if (!(bool)ciVisible.GetValue(ci)) continue;
@@ -364,11 +440,11 @@ public class MeguLitUnityText : BaseUnityPlugin {
     add((char)ciChar.GetValue(ci), (Vector3)ciBL.GetValue(ci), (Vector3)ciTR.GetValue(ci));
    }
   } else if (uGen != null) {
-   var gen = (TextGenerator)uGen.GetValue(current, null); float ppu = uPpu != null ? (float)uPpu.GetValue(current, null) : 1f; if (ppu <= 0) ppu = 1f;
+   var gen = (TextGenerator)uGen.GetValue(component, null); float ppu = uPpu != null ? (float)uPpu.GetValue(component, null) : 1f; if (ppu <= 0) ppu = 1f;
    // Which characters got a quad differs by Unity version: rich-text tags (empty quads before 2019, none after),
    // spaces and line breaks (none since 2019.1). The sequence whose length matches the quad count is the one drawn.
-   string raw = TextOf(current) ?? ""; int quads = gen.verts.Count / 4; var verts = gen.verts;
-   bool rich = uRich == null || (bool)uRich.GetValue(current, null);
+   string raw = TextOf(component) ?? ""; int quads = gen.verts.Count / 4; var verts = gen.verts;
+   bool rich = uRich == null || (bool)uRich.GetValue(component, null);
    string plain = rich ? System.Text.RegularExpressions.Regex.Replace(raw, "</?(b|i|size|color|material|quad)(=[^>]*)?>", "") : raw;
    string s = null;
    foreach (var cand in new[] { Keep(plain, false), Keep(plain, true), plain, Keep(raw, false), Keep(raw, true), raw }) if (cand.Length == quads) { s = cand; break; }
@@ -378,6 +454,12 @@ public class MeguLitUnityText : BaseUnityPlugin {
     add(s[ci], new Vector3(Math.Min(p0.x, p2.x), Math.Min(p0.y, p2.y), 0), new Vector3(Math.Max(p0.x, p2.x), Math.Max(p0.y, p2.y), 0));
    }
   }
+  return all;
+ }
+
+ void Report() {
+  float tmpEm;
+  var all = GlyphBoxes(current, out tmpEm);
   if (all.Count == 0) { ClearPublished(); return; }
   /* engine-draw: the component carries the replacement: the record keeps the Japanese (the first characters, ruby left out above) */
   bool embedded = embComp == current && (TextOf(current) ?? "") == embSet;
@@ -395,6 +477,9 @@ public class MeguLitUnityText : BaseUnityPlugin {
   if (rects.Count == 0) { ClearPublished(); return; }
   string flat = text.ToString().Replace("\n", "");
   if (!(lastText.Length > 0 && (flat.StartsWith(lastText) || lastText.StartsWith(flat)))) line++;
+  string target = Norm(wanted), visible = Norm(flat);
+  bool dialogue = target.Length > 0 && visible.Length > 0 && (embedded || target.StartsWith(visible) || visible == target);
+  PublishBox(dialogue && tmpEm > 0 ? DialogueBox(current,CameraOf(current),tmpEm) : "");
   bool hidden = hidingCurrent && AllHidden(current);
   var sb = new StringBuilder();
   foreach (var r in rects) { if (sb.Length > 0) sb.Append(';'); sb.Append(F(r[0])).Append(',').Append(F(r[1])).Append(',').Append(F(r[2])).Append(',').Append(F(r[3])); }
@@ -406,7 +491,7 @@ public class MeguLitUnityText : BaseUnityPlugin {
  static string Keep(string s, bool blanks) { var b = new StringBuilder(); foreach (char c in s) if (c != (char)10 && c != (char)13 && (blanks || !char.IsWhiteSpace(c))) b.Append(c); return b.ToString(); }
  static string F(float v) { return Math.Round(v, 1).ToString(System.Globalization.CultureInfo.InvariantCulture); }
 
- void OnDestroy() { kemcoPages.Reset(Screen.width,Screen.height,Send); ClearPublished(); Restore(); }
+ internal void OnDestroy() { stopping = true; kemcoPages.Reset(Screen.width,Screen.height,Send); ClearPublished(); Restore(); HideLegacyDialogue(false); }
 
  // Exact original Raging Loop assembly only; this observer never writes renderers, text, roles or input
  volatile bool kemcoAsked, kemcoRoles;

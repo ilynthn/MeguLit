@@ -30,9 +30,9 @@ function egsRows(html){const table=between(html,'<div id="query_result_main">','
 class GameReviews{
  constructor(root,fetcher=fetch,translation={}){this.root=root;this.fetcher=fetcher;this.translation=translation;this.abort=new AbortController();this.cache=new Map();this.hosts=new Map();this.translations=new Map();this.file=path.join(root,'data/config/review-sources.json');}
  stop(){this.closed=true;this.abort.abort();}
- async request(url,options={},type='text'){
+ async request(url,options={},type='text',fetcher=this.fetcher){
   if(this.closed)throw Error('RUNTIME_STOPPED');const host=new URL(url).host,previous=this.hosts.get(host)||Promise.resolve();let release;const slot=new Promise(r=>release=r);this.hosts.set(host,previous.then(()=>slot));await previous;
-  try{const r=await this.fetcher(url,{...options,redirect:options.redirect||'follow',headers:{'User-Agent':UA,'Accept-Language':'zh-CN,zh;q=0.9,ja;q=0.8,en;q=0.7',...(options.headers||{})},signal:AbortSignal.any([this.abort.signal,AbortSignal.timeout(15000)])});if(!r.ok)throw Error('REVIEW_HTTP_'+r.status);return type==='json'?await r.json():await r.text();}
+  try{const r=await fetcher(url,{...options,redirect:options.redirect||'follow',headers:{'User-Agent':UA,'Accept-Language':'zh-CN,zh;q=0.9,ja;q=0.8,en;q=0.7',...(options.headers||{})},signal:AbortSignal.any([this.abort.signal,AbortSignal.timeout(15000)])});if(!r.ok)throw Error('REVIEW_HTTP_'+r.status);return type==='json'?await r.json():await r.text();}
   finally{setTimeout(release,700);}
  }
  cached(key,ttl,load){const hit=this.cache.get(key);if(hit&&Date.now()-hit.at<ttl)return hit.value;const value=load().catch(error=>{this.cache.delete(key);throw error;});if(this.cache.size>200)for(const [k,v] of this.cache)if(Date.now()-v.at>=ttl)this.cache.delete(k);this.cache.set(key,{at:Date.now(),value});return value;}
@@ -81,8 +81,8 @@ class GameReviews{
 
  // Each source has its own native page size; arbitrary user page sizes are
  // served by fetching the covering source pages and slicing.
- async source(key,ident,n,lang='all'){return this.cached(`src:${key}:${ident.id}:${lang}:${n}`,30*60000,()=>this['page_'+key](ident,n,lang));}
- async page_bangumi(ident,n){const size=50,r=await this.request(`https://next.bgm.tv/p1/subjects/${ident.id}/comments?limit=${size}&offset=${(n-1)*size}`,{},'json');return {size,total:r.total||0,items:(r.data||[]).map(c=>({id:'bgm'+c.id,author:c.user?.nickname||c.user?.username||'',rating:c.rate?{value:c.rate,scale:10}:null,date:c.updatedAt?new Date(c.updatedAt*1000).toISOString().slice(0,10):'',text:String(c.comment||''),url:`https://bgm.tv/subject/${ident.id}/comments`}))};}
+ async source(key,ident,n,lang='all',fetcher){return this.cached(`src:${key}:${ident.id}:${lang}:${n}`,30*60000,()=>this['page_'+key](ident,n,lang,fetcher));}
+ async page_bangumi(ident,n,_lang,fetcher){const size=50,r=await this.request(`https://next.bgm.tv/p1/subjects/${ident.id}/comments?limit=${size}&offset=${(n-1)*size}`,{},'json',fetcher);return {size,total:r.total||0,items:(r.data||[]).map(c=>({id:'bgm'+c.id,author:c.user?.nickname||c.user?.username||'',rating:c.rate?{value:c.rate,scale:10}:null,date:c.updatedAt?new Date(c.updatedAt*1000).toISOString().slice(0,10):'',text:String(c.comment||''),url:`https://bgm.tv/subject/${ident.id}/comments`}))};}
  async page_twodfan(ident,n){const html=await this.request(`https://2dfan.com/subjects/${ident.id}?page=${n}`),list=between(html,'id="comments-list"','id="load-more-container"')||html,meta=htmlText(between(html,'nexus-pagination-info">','</span>')),total=Number((meta.match(/(\d+)\s*条/)||[])[1])||0;
   const items=[...list.matchAll(/<div class="comment-item" id="comment-(\d+)">([\s\S]*?)(?=<div class="comment-item" id="comment-|$)/g)].map(([,cid,body])=>({id:'2df'+cid,author:htmlText(between(body,'comment-author-name">','</span>')),date:(body.match(/datetime="(\d{4}-\d{2}-\d{2})/)||[])[1]||'',spoiler:/data-spoiler="true"/.test(body),text:htmlText(between(body,'data-collapsible-content>','</div>')),likes:Number(htmlText(between(body,'comment-diggs-count">','</span>')))||0,url:'https://2dfan.com/comments/'+cid}));
   return {size:items.length||40,total:total||items.length,items};}

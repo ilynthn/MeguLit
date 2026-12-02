@@ -37,8 +37,22 @@ export function mountFirstPlayer({host,id,api,locale,esc,isCurrent=()=>true,plac
   const application=r.application;
   const chinese=locale!=='en'&&locale!=='ja';
   const labels=({en:['Applied this session','Retained local settings','None'],ja:['今回適用','保持したローカル設定','なし']})[locale]||['本次应用','保留的本机设置','无'];
-  const settings=keys=>keys.map(key=>{const value=application.values?.[key];
+  const settings=keys=>keys.map(key=>{let value=application.values?.[key];
    if(chinese)return chineseProfileSetting(key,value);
+   if(key==='diagnostics.gpuDrawProbe')key=locale==='ja'?'GPU 描画プローブ':'GPU draw probe';
+   if(key==='source.ocrDialogue')key=locale==='ja'?'OCRで認識した文字を台詞として使用':'Use OCR text as dialogue';
+   if(key==='source.scriptSemantics')return locale==='ja'?'スクリプト意味解析 = '+(value?'オン':'オフ'):'Script semantics = '+(value?'On':'Off');
+   if(key==='source.uiTextRoute'){
+    key=locale==='ja'?'読み取り専用の画面テキストの取得元':'Read-only UI text source';
+    if(value==='naninovel')value='Naninovel';
+   }
+   if(key==='page.probeDialogRecovery')key=locale==='ja'?'入力後に会話ウィンドウの再表示を確認':'Check whether the dialogue box reappears after input';
+   if(key==='source.inlineColors')key=locale==='ja'?'台詞内の文字色を同期':'Sync colours within dialogue';
+   if(key==='source.utageMarkup'){key=locale==='ja'?'宴のテキストタグを宴の規則で読む（ダッシュ・表示制御）':'Read Utage text tags as Utage does (dashes, display control)';if(typeof value==='boolean')value=locale==='ja'?(value?'オン':'オフ'):(value?'On':'Off');}
+   if(key==='source.speakerColors'||key==='source.formLabels'||key==='source.scriptNameLines'||key==='source.scriptWholeBox'){
+    key=key==='source.scriptWholeBox'?(locale==='ja'?'台本どおり複数行のセリフを一枠で読む':'Read multi-line lines as one box by script'):key==='source.scriptNameLines'?(locale==='ja'?'台本で名前欄の文字を分ける':'Separate name-box text by script'):key==='source.formLabels'?(locale==='ja'?'フォームの表示ラベルを読み取る':'Read visible form labels'):(locale==='ja'?'話者の色':'Speaker colors');
+    if(typeof value==='boolean')value=locale==='ja'?(value?'オン':'オフ'):(value?'On':'Off');
+   }
    return typeof value==='boolean'||typeof value==='number'||typeof value==='string'?key+' = '+value:key;
   }).join(chinese?'；':', ')||labels[2];
   const applied=application?application.layers.map(x=>'<p>'+esc(labels[0])+' · '+

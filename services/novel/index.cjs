@@ -97,7 +97,9 @@ async function dispatch(request, ctx) {
     case 'novel_find':
       return library.findInBook(db, root, String(request.id || ''), request);
     case 'novel_online_search':
-      return online.search(db, runtime, String(request.id || ''), request);
+      return online.search(db, runtime, String(request.id || ''), request, root);
+    case 'novel_online_bangumi_retry':
+      return online.retryBangumi(db, root, runtime, String(request.id || ''));
     case 'novel_online_save':
       return online.save(db, root, runtime, String(request.id || ''), request);
     case 'novel_online_clear':

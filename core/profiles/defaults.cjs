@@ -7,7 +7,27 @@
    the kernel first adds its key here with the old behaviour as default, then the one engine or game that needs it sets it.
    Arrays replace, they never merge: a game that sets choice.filters owns the whole list. */
 module.exports={
+ diagnostics:{
+  gpuDrawProbe:true,
+ },
+ // Automatic Japanese line-height offsets from the reader's 1.95 em baseline.
+ layout:{
+  defaultLineOffset:-.55,
+  defaultRubyLineOffset:-.45,
+ },
  source:{
+  ocrDialogue:true,
+  scriptSemantics:false,
+  // Carry authored keyword colours from a dialogue printer that supplies Unity rich text.
+  inlineColors:false,
+  speakerColors:false,
+  formLabels:false,
+  /* A Unity text box line the bound script holds only as a speaker name is the name box sent in the same batch, not text. */
+  scriptNameLines:false,
+  /* A Unity text box whose whole text is one line of the bound script is that line: its indented or bracketed second row is not a new paragraph. */
+  scriptWholeBox:false,
+  /* Utage text tags in the hook text (<dash=2> is a two-character dash, <speed>, <em> … only steer display): read by core/utage-text.cjs. */
+  utageMarkup:false,
   /* Artemis64x: retain a quoted message split across one callback batch; only a measured version opts in. */
   artemisQuoteSpans:false,
   /* #1143 HookBridge streams (RegExp sources on the stream name, e.g. '^YU-RIS2?$') never auto-selected as the dialogue stream; their
@@ -17,6 +37,8 @@ module.exports={
      left for another stream with more dialogue lines (a fresh session left Krkr2wcs in the prologue and the page hide never ran).
      [] = the kernel: the selected stream may be left */
   keepStream:[],
+  // A framework can route declared UI text separately from dialogue.
+  uiTextRoute:null,
   /* 2026-11-27 (アイキス3 sexy, NeXAS: the hook text carries the engine's display codes, 「…ありました。@t0650ありましたね……？」@k; the
      glyph hide walked the raw string, lost its place at @t0650 and the rest of the line showed) RegExp sources removed from the
      selected stream's line before anything uses it (native/HookBridge.cs StripCodes: glyph hide, reader, translation); a pattern
@@ -52,11 +74,16 @@ module.exports={
   /* the Japanese stays on the game's text place and its translation only grows down (smaller by at most 15 %); false = the
      kernel: a translation that does not fit above the game's button strip moves the block up */
   translationGrowsDown:false,
+  /* rows (of the line's glyph height) kept free above the client's bottom for the game's own buttons when a placed line's
+     translation is fitted (text-place.js); 0 = a game with nothing under its text box uses the whole height */
+  bottomReserveLines:1.3,
   /* a hidden line the reader cannot pair is drawn from its placement (text-place.js orphan path; drawn in the reader's colour, never a
      line the engine-placed path drew); false = never drawn there (ファタモルガーナの館: its options are drawn by the game, #choiceframe) */
   orphanDraw:true,
  },
  page:{
+  // Observe recovery after input only on engines with no dialogue visibility event.
+  probeDialogRecovery:false,
   /* 2026-11-29 (Ciel, 群友: 上一句不刷走) the text stream's own page rules (core/page-text.cjs: a page drawn again, a sentence continued after a
      comma) may keep earlier lines on the reader's page; false = this engine's text box holds one sentence and clears it at each click,
      whatever its stream resends (an engine declaration; a player's ADV pick, page.presentation, does not touch it). true = the engine
@@ -115,6 +142,9 @@ module.exports={
   ocrLoose:false,
  },
  hide:{
+  // A dedicated script reader can leave dialogue rendering to the existing Unity TMP setter.
+  textTarget:null,
+  legacyUnityDialogue:false,
   /* the game's text effect cannot be hidden line by line: start this game in read mode (the original stays, MeguLit shows
      the translation), like the per-exe memory of services/text-effects.cjs */
   textEffectsRead:false,
@@ -160,6 +190,9 @@ module.exports={
  },
  /* engine-draw (docs/engine-draw-protocol.md): the engine layer reads what it draws from inside the engine */
  draw:{
+  /* Known rows of picture text, matched by the art reader. */
+  artRows:[],
+  artPages:[],
   /* report each drawn run with its role (name / choice / button / menu / system); false = the kernel: names are not
      reported, link and choice text goes with the dialogue */
   roles:false,
@@ -170,6 +203,11 @@ module.exports={
   minoriInput:false,
   spikechunsoftInput:false,
   kemcoSprites:false,
+  /* 2026-12-01 (星空鉄道とシロの旅, Unity IL2CPP 32-bit): the uGUI dialogue stream the bridge switches on is hidden at its
+     CanvasRenderer (alpha 0, or culled where the build stripped the alpha calls; with the name plate of its message window)
+     instead of having its text written back, and gets its own value back when switched off (native/megulithook/Il2cppUiHide.h, control file '#cfg ... unityUiHide=1'); false = the kernel:
+     the write-back as before */
+  unityUiHide:false,
   /* the game draws MeguLit's replacement of a dialogue line itself (Japanese + ruby [+ Chinese]); false = hide + overlay */
   embed:false,
   /* with embed on, the Chinese is drawn by the game too (false = ruby only, the reader draws the Chinese) */

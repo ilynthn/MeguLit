@@ -31,4 +31,28 @@ function artList(rows){
  for(let i=0;i<r.length;i++){const t=plain(r[i].text),n=[...t].length;if(n<2||n>16||/[。！？!?]$/.test(r[i].text.trim()))return null;if(i&&r[i].y<r[i-1].y+r[i-1].h*.6)return null;}
  return rows.map(x=>x.text.trim());
 }
-module.exports={artJunk,artNoTranslation,artList};
+function presetArt(message, draw) {
+ if (!message.visible || !draw) return null;
+ if (message.source === 'image') {
+  const page = draw.artPages?.find(p => p.name === message.image);
+  if (!page) return null;
+  const rows = page.rows.flatMap(r => r.boxes.map(([x,y,w,h]) => ({text:r.ja,ruby:r.ruby,zh:r.zh,x,y,w,h})))
+   .sort((a,b) => a.y-b.y || a.x-b.x);
+  return {...message, source:'preset', sw:page.size[0], sh:page.size[1], rows, ...(page.translationLayout && {translationLayout:page.translationLayout}),
+   text:rows.map(r => r.text).join('\n'), presetZh:rows.map(r => r.zh).join('\n')};
+ }
+ if (message.source !== 'ocr' || !message.rows?.length) return null;
+ const presets = [...(draw.artRows || []),...(draw.artPages || []).flatMap(p => p.rows)];
+ if (!presets.length) return null;
+ const normalize = s => plain(s).replace(/[～~]/g, '');
+ const rows = [], translations = [];
+ for (const row of message.rows) {
+  const recognized = normalize(row.text);
+  const preset = presets.find(p => [p.ja,...(p.aliases || [])].some(s => normalize(s) === recognized));
+  if (!preset) return null;
+  rows.push({...row, text:preset.ja, ruby:preset.ruby});
+  translations.push(preset.zh);
+ }
+ return {...message, source:'preset', foreign:false, text:rows.map(r => r.text).join('\n'), rows, presetZh:translations.join('\n')};
+}
+module.exports={artJunk,artNoTranslation,artList,presetArt};

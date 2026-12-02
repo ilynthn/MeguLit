@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 'use strict';
+const {openAppPage} = require('./helpers/edge-page-ready.cjs');
 const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),os=require('node:os'),path=require('node:path');
 const {launch,findBrowser}=require('../services/cardinal/cdp.cjs');
 const {startWeb}=require('./library-views-perf.cjs');
@@ -37,8 +38,7 @@ test('reader restart restores installed status and bounds the recorded opening n
  });
  for(let boot=0;boot<2;boot++){
   learning=new FixtureLearning(folder);
-  await page.goto('http://127.0.0.1:'+web.address().port+'/reader/index.html');
-  await page.waitForFunction(()=>window.__MEGULIT_READER_READY__);
+  await openAppPage(page, 'reader', 'http://127.0.0.1:'+web.address().port+'/reader/index.html');
   assert.deepEqual(await page.evaluate(()=>{const b=window.__megulitChinese;return [b.localLearningReady,b.localLearningProgress,!!document.querySelector('.megulit-learning-notice')];}),[true,{stage:'ready',percent:100},false]);
   await page.evaluate(()=>window.__megulitChinese.openSettings());
   await page.waitForFunction(()=>document.querySelector('.megulit-learning-panel [data-learning-stage]'));
@@ -121,8 +121,7 @@ test('reopened CLANNAD replaces the old OCR page and Alt+T re-pick leads to clic
    return {replies:[]};
   }};
  });
- await page.goto('http://127.0.0.1:'+web.address().port+'/reader/index.html');
- await page.waitForFunction(()=>window.__MEGULIT_READER_READY__);
+ await openAppPage(page, 'reader', 'http://127.0.0.1:'+web.address().port+'/reader/index.html');
  const flush=extra=>page.evaluate(batch=>{for(const m of batch)window.readerEvent(m);},[...events.splice(0),...(extra||[])]);
  const bounds={readerX:495,readerY:806,readerWidth:787,readerHeight:188,clientX:248,clientY:64,clientWidth:1243,clientHeight:933};
  const bind=async (gameProcessId,gameStarted,gameHwnd)=>{
@@ -154,6 +153,7 @@ test('reopened CLANNAD replaces the old OCR page and Alt+T re-pick leads to clic
  // Only HookBridge transport is substituted. The actual Alt+T button calls Reader.message and HookNative.
  hook.process={};
  hook.wanted=true;
+ await flush([{type:'hook',processAttached:false}]);
  await page.evaluate(()=>window.__megulitChinese.openSettings());
  await page.waitForFunction(()=>document.querySelector('[data-calibrate-stream]')!==null);
  const calibration=await page.evaluate(()=>window.__megulitChinese.galPreferences());
@@ -166,9 +166,32 @@ test('reopened CLANNAD replaces the old OCR page and Alt+T re-pick leads to clic
  assert.equal(hook.state.hookReselectState,'waiting');
  await flush();
  assert.equal(commands.filter(m=>m.type==='probeStreams').length,1);
+ const connecting=await page.evaluate(()=>document.querySelector('[data-calibrate-stream-status]').textContent);
+ assert.match(connecting,/正在连接游戏钩子/);
+ hook.notify({processAttached:true});
+ await flush();
  const waiting=await page.evaluate(()=>document.querySelector('[data-calibrate-stream-status]').textContent);
  assert.match(waiting,/推进一句/);
  assert.deepEqual(await page.evaluate(()=>window.__megulitChinese.galPreferences()),calibration);
+ const pendingSave=await page.evaluate(()=>{
+  const b=window.__megulitChinese,key='a'.repeat(64),send=window.__megulitTranslateRequest;
+  b.gameStyleStatus({gameStyleState:'profile',gameStyleKey:key,gameStyleIdentity:'75288|fixture',gameStyleEffectivePrefs:b.galPreferences()});
+  b.applyGalPreferences({textColor:'#f2f2f2'},{preview:true});
+  let save;
+  window.__megulitTranslateRequest=raw=>{const m=JSON.parse(raw);if(m.type==='gameStyleConfirm')save=m;return send(raw);};
+  try{b.saveGameProfileFromMenu(b.galPreferences());}finally{window.__megulitTranslateRequest=send;}
+  return {save,disabled:document.querySelector('[data-game-style-sync]').disabled};
+ });
+ assert.equal(pendingSave.disabled,true);
+ await page.waitForFunction(()=>!document.querySelector('[data-game-style-sync]').disabled,undefined,{timeout:15000});
+ const savedPreview=await page.evaluate(({key,saveId})=>{
+  const b=window.__megulitChinese;
+  const status=document.querySelector('[data-game-style-state]').textContent;
+  b.gameStyleStatus({gameStyleState:'saved',gameStyleKey:key,gameStyleSaveId:saveId,gameStyleEffectivePrefs:{...b.galPreferences(),textColor:'#000000'}});
+  const color=b.galPreferences().textColor;b.cancelGameSettings();
+  return {status,color};
+ },pendingSave.save);
+ assert.deepEqual(savedPreview,{status:'未收到保存结果，新设置仍在预览，可重试',color:'#f2f2f2'});
  await page.evaluate(()=>window.__megulitChinese.toggleGalMenu());
  await page.waitForFunction(()=>!document.querySelector('.megulit-cn-dialog[open]'));
 
@@ -199,5 +222,41 @@ test('reopened CLANNAD replaces the old OCR page and Alt+T re-pick leads to clic
  }
  assert.equal(hook.state.hookReselectState,'recovered');
  hook.process=null;
+ const screenshots=process.env.MEGULIT_HOOK_PERMISSION_SCREENSHOTS;
+ await page.evaluate(()=>{
+  document.querySelector('.megulit-first-run button')?.click();
+  document.querySelector('.mg-tour-skip')?.click();
+  window.__megulitChinese.openSettings();
+  document.querySelector('[data-menu-key=calibrate]')?.click();
+  document.querySelector('[data-calibrate-stream]')?.scrollIntoView({block:'center'});
+ });
+ await page.waitForFunction(()=>document.querySelector('.megulit-cn-dialog[open] [data-menu-key=calibrate][aria-selected=true]'));
+ if(screenshots)fs.writeFileSync(path.join(screenshots,'alt-t-before.png'),Buffer.from((await page.c.send('Page.captureScreenshot',{format:'png'})).data,'base64'));
+ hook.pid=hook.target.pid;hook.started=hook.target.started;
+ hook.retry('Unable to open bound game',5);
+ await flush();
+ for(const locale of ['zh','en','ja']){
+  const localized=hook.state.hookPermissionNotice?.[locale];
+  assert.ok(localized);
+  await page.evaluate(({locale,message})=>{
+   document.documentElement.lang=locale;
+   window.readerEvent(message);
+  },{locale,message:{type:'hook',hookReselectState:'permissionDenied',hookPermissionNotice:hook.state.hookPermissionNotice}});
+  assert.deepEqual(await page.evaluate(()=>[
+   document.querySelector('.megulit-hook-permission-notice h2')?.textContent,
+   document.querySelector('[data-calibrate-stream-status]')?.textContent,
+  ]),[{zh:'这个游戏以管理员权限运行',en:'This game is running as administrator',ja:'このゲームは管理者権限で起動しています'}[locale],localized]);
+  assert.ok(await page.evaluate(()=>document.querySelector('[data-calibrate-stream-status]').getBoundingClientRect().height>0));
+  if(screenshots&&locale==='zh'){
+   await page.evaluate(()=>{
+    document.querySelector('.mg-tour-skip')?.click();
+    document.querySelector('[data-calibrate-stream-status]').scrollIntoView({block:'center'});
+   });
+   await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
+   fs.writeFileSync(path.join(screenshots,'alt-t-after.png'),Buffer.from((await page.c.send('Page.captureScreenshot',{format:'png'})).data,'base64'));
+  }
+ }
+ await flush([closed]);
+ assert.equal(await page.evaluate(()=>document.querySelector('.megulit-hook-permission-notice')),null);
  await hook.stop();
 });

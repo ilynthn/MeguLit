@@ -74,6 +74,19 @@ function ankiConnectInstalled(env=process.env){const base=env.APPDATA&&path.join
 // Anki's main window is a Qt window titled "Anki" or "<profile> - Anki"; the 25.x launcher runs Anki in a child
 // process, so windows are matched by title and class rather than by the spawned PID.
 const WINDOWS=`
+$mode=[string]($args[0])
+if($mode -like 'owned:*'){
+ $parts=$mode.Split(':')
+ $rootId=[int]$parts[1]
+ $hostProcess=Get-Process -Id ([int]$parts[2]) -ErrorAction SilentlyContinue
+ $born=[DateTimeOffset]::FromUnixTimeMilliseconds([long]$parts[3]).UtcDateTime
+ $spawned=[DateTimeOffset]::FromUnixTimeMilliseconds([long]$parts[4]).UtcDateTime
+ $launcher=Get-Process -Id $rootId -ErrorAction SilentlyContinue
+ if($launcher){
+  if($launcher.StartTime.ToUniversalTime() -gt $spawned){return}
+  try{[void]$launcher.Handle}catch{}
+ }
+}
 Add-Type @'
 using System;using System.Text;using System.Runtime.InteropServices;
 public static class MeguLitAnkiWindows{
@@ -111,11 +124,63 @@ public static class MeguLitAnkiWindows{
    for(int i=rec.Count-1;i>=0;i--){var h=rec[i];uint p;if(!IsWindow(h)||IsWindowVisible(h)||!IsWindowEnabled(h))continue;GetWindowThreadProcessId(h,out p);if(p!=mp)continue;SetWindowPos(h,IntPtr.Zero,0,0,0,0,0x0001|0x0002|0x0040);n++;}
    if(n==before&&!IsWindowEnabled(m))EnumWindows((h,l)=>{if(GetWindow(h,4)!=m||IsWindowVisible(h)||!IsWindowEnabled(h))return true;SetWindowPos(h,IntPtr.Zero,0,0,0,0,0x0001|0x0002|0x0040);n++;return true;},IntPtr.Zero);}
   return n;}
+ // Snapshot parent PIDs once per second; the Anki launcher may delegate its Qt window to pythonw.
+ [StructLayout(LayoutKind.Sequential,CharSet=CharSet.Unicode)]
+ struct ProcessEntry {
+  public uint size,usage,pid; public UIntPtr heap; public uint module,threads,parent;
+  public int priority; public uint flags;
+  [MarshalAs(UnmanagedType.ByValTStr,SizeConst=260)] public string name;
+ }
+ [DllImport("kernel32.dll")] static extern IntPtr CreateToolhelp32Snapshot(uint flags,uint pid);
+ [DllImport("kernel32.dll",CharSet=CharSet.Unicode)] static extern bool Process32First(IntPtr snap,ref ProcessEntry entry);
+ [DllImport("kernel32.dll",CharSet=CharSet.Unicode)] static extern bool Process32Next(IntPtr snap,ref ProcessEntry entry);
+ [DllImport("kernel32.dll")] static extern bool CloseHandle(IntPtr handle);
+ public static int[] Descendants(int[] roots){
+  var known=new System.Collections.Generic.HashSet<int>(roots);
+  var parents=new System.Collections.Generic.Dictionary<int,int>();
+  var snap=CreateToolhelp32Snapshot(2,0);
+  if(snap!=new IntPtr(-1)){
+   try {
+    var entry=new ProcessEntry();entry.size=(uint)Marshal.SizeOf(typeof(ProcessEntry));
+    if(Process32First(snap,ref entry))do{parents[(int)entry.pid]=(int)entry.parent;}while(Process32Next(snap,ref entry));
+   } finally {CloseHandle(snap);}
+   int before;do{before=known.Count;foreach(var pair in parents)if(known.Contains(pair.Value))known.Add(pair.Key);}while(before!=known.Count);
+  }
+  var ids=new int[known.Count];known.CopyTo(ids);return ids;
+ }
  public static int HidePids(int[] ids){var set=new System.Collections.Generic.HashSet<uint>();foreach(var i in ids)set.Add((uint)i);int k=0;var hid=new System.Collections.Generic.List<IntPtr>();EnumWindows((h,l)=>{if(!IsWindowVisible(h))return true;uint p;GetWindowThreadProcessId(h,out p);if(set.Contains(p)){ShowWindow(h,0);hid.Add(h);k++;}return true;},IntPtr.Zero);Save(hid);return k;}
  public static int Apply(string mode){if(mode=="hideall"){var pids=new System.Collections.Generic.HashSet<uint>();EnumWindows((h,l)=>{var t=new StringBuilder(256);GetWindowText(h,t,256);var c=new StringBuilder(128);GetClassName(h,c,128);string title=t.ToString();if(c.ToString().StartsWith("Qt")&&(title=="Anki"||title.EndsWith(" - Anki"))){uint p;GetWindowThreadProcessId(h,out p);pids.Add(p);}return true;},IntPtr.Zero);int k=0;var hid=new System.Collections.Generic.List<IntPtr>();EnumWindows((h,l)=>{if(!IsWindowVisible(h))return true;uint p;GetWindowThreadProcessId(h,out p);if(pids.Contains(p)){ShowWindow(h,0);hid.Add(h);k++;}return true;},IntPtr.Zero);Save(hid);return k;}bool mini=mode=="mini",show=mode=="show"||mini,close=mode=="close";if(!show&&!close&&mode!="hide")return 0;int n=0;EnumWindows((h,l)=>{if(GetWindow(h,4)!=IntPtr.Zero)return true;if(!close&&IsWindowVisible(h)==show)return true;var t=new StringBuilder(256);GetWindowText(h,t,256);var c=new StringBuilder(128);GetClassName(h,c,128);string title=t.ToString();if(!c.ToString().StartsWith("Qt"))return true;if(title!="Anki"&&!title.EndsWith(" - Anki"))return true;if(close)PostMessage(h,0x0010,IntPtr.Zero,IntPtr.Zero);else if(mini){ShowWindow(h,7);if(!IsIconic(h))ShowWindow(h,7);}else if(show)SetWindowPos(h,IntPtr.Zero,0,0,0,0,0x0001|0x0002|0x0004|0x0010|0x0040);else ShowWindow(h,0);n++;return true;},IntPtr.Zero);if(show)RestoreBlocked();return n;}
 }
 '@
-$mode=[string]($args[0]);if($mode -like 'watch:*'){$until=[DateTime]::Now.AddMilliseconds([int]$mode.Substring(6));$ids=@();$n=0;while([DateTime]::Now -lt $until){if($n%10 -eq 0){$ids=@(Get-Process -ErrorAction SilentlyContinue|Where-Object{$_.Path -and $_.Path -like '*Anki*'}|ForEach-Object{$_.Id})};if($ids.Count){[void][MeguLitAnkiWindows]::HidePids([int[]]$ids)};[void][MeguLitAnkiWindows]::Apply('hideall');Start-Sleep -Milliseconds 30;$n++};0}elseif($mode -like 'keys:*'){[void][MeguLitAnkiWindows]::Apply('show');if([MeguLitAnkiWindows]::Focus()){Start-Sleep -Milliseconds 350;Add-Type -AssemblyName System.Windows.Forms;$k=$mode.Substring(5);if($k){[System.Windows.Forms.SendKeys]::SendWait($k)};1}else{0}}else{[MeguLitAnkiWindows]::Apply($mode)}`;
+if($mode -like 'owned:*'){
+ $tracked=@{}
+ if($launcher){$tracked[$rootId]=$launcher}
+ $tick=0
+ do{
+  if(!$hostProcess -or $hostProcess.HasExited){break}
+  if($tick % 20 -eq 0 -or !@($tracked.Values | Where-Object {!$_.HasExited}).Count){
+   # A short-lived launcher may have exited before Add-Type finished. Its surviving
+   # child still records that parent PID. Retained process handles prevent PID reuse.
+   $roots=if($tick -eq 0){@($rootId)}else{@($tracked.Keys)}
+   if(!$roots){break}
+   $ids=[MeguLitAnkiWindows]::Descendants([int[]]$roots)
+   foreach($id in $ids){
+    if($tracked.ContainsKey($id) -or ($id -eq $rootId -and !$launcher)){continue}
+    $candidate=Get-Process -Id $id -ErrorAction SilentlyContinue
+    if($candidate){
+     try{
+      [void]$candidate.Handle
+      if($candidate.StartTime.ToUniversalTime() -ge $born){$tracked[$id]=$candidate}
+     }catch{}
+    }
+   }
+   foreach($id in @($tracked.Keys)){if($tracked[$id].HasExited){$tracked.Remove($id)}}
+  }
+  if($tracked.Count){[void][MeguLitAnkiWindows]::HidePids([int[]]@($tracked.Keys))}
+  Start-Sleep -Milliseconds 50
+  $tick++
+ }while($tracked.Count)
+}elseif($mode -like 'keys:*'){[void][MeguLitAnkiWindows]::Apply('show');if([MeguLitAnkiWindows]::Focus()){Start-Sleep -Milliseconds 350;Add-Type -AssemblyName System.Windows.Forms;$k=$mode.Substring(5);if($k){[System.Windows.Forms.SendKeys]::SendWait($k)};1}else{0}}else{[MeguLitAnkiWindows]::Apply($mode)}`;
 // Who listens on AnkiConnect's port (user, 2026-11-09: another program on 8765 answered instead of AnkiConnect and
 // "reconnect" could never succeed). Returns [{pid,name,path}] from the OS; read-only.
 const LISTENERS=`$p=[int]$args[0];$ids=@(Get-NetTCPConnection -State Listen -LocalPort $p -ErrorAction SilentlyContinue|ForEach-Object{$_.OwningProcess}|Sort-Object -Unique);foreach($i in $ids){$x=Get-Process -Id $i -ErrorAction SilentlyContinue;if($x){[string]$i+[char]9+$x.ProcessName+[char]9+$x.Path}}`;
@@ -131,43 +196,41 @@ function windows(mode){
  return new Promise(resolve=>{execFile('powershell.exe',['-NoProfile','-NonInteractive','-ExecutionPolicy','Bypass','-Command','& {'+WINDOWS+'} '+"'"+String(mode).replace(/'/g,"''")+"'"],{windowsHide:true,timeout:20000},(error,stdout)=>resolve(error?0:Number(String(stdout).trim())||0));});
 }
 class AnkiProcess{
- constructor({root='',config,log=()=>{},anki=new Anki(),windowControl=windows,portOwners=listeners,killer=kill,running=ankiRunning,ankiPids=ankiProcesses,wait=ms=>new Promise(resolve=>setTimeout(resolve,ms)),spawner=spawn,watcher=null,now=Date.now}={}){this.portOwners=portOwners;this.killer=killer;this.running=running;this.ankiPids=ankiPids;this.wait=wait;this.windows=windowControl;this.spawner=spawner;this.watcherFactory=watcher;this.now=now;this.root=root;this.config=config;this.log=log;this.anki=anki;this.started=false;this.hidden=false;this.starting=null;this.hideRequested=false;this.startGen=0;}
+ constructor({root='',config,log=()=>{},anki=new Anki(),windowControl=windows,portOwners=listeners,killer=kill,running=ankiRunning,ankiPids=ankiProcesses,wait=ms=>new Promise(resolve=>setTimeout(resolve,ms)),spawner=spawn,watcher=null,now=Date.now}={}){this.portOwners=portOwners;this.killer=killer;this.running=running;this.ankiPids=ankiPids;this.wait=wait;this.windows=windowControl;this.spawner=spawner;this.watcherFactory=watcher;this.now=now;this.root=root;this.config=config;this.log=log;this.anki=anki;this.started=false;this.hidden=false;this.starting=null;this.startGen=0;}
  async online(){try{await this.anki.call(this.config(),'version');return true;}catch{return false;}}
  find(){return find(this.config().ankiPath,process.env,undefined,this.root);}
  stopWatch(){this.watcher?.kill?.();this.watcher=null;}
- async start({hide=false}={}){
-  if(!hide)this.hideRequested=false;
-  /* 2026-11-28 owner (现在 anki 软件老是显示出来): a start never shows, raises or hides an Anki that MeguLit did not start
-     itself; one MeguLit starts is kept hidden while it loads and then stays hidden, or sits minimized without taking the
-     foreground when 隐藏 Anki 窗口 is off. A second request while one is starting waits for it and never spawns again. */
+ async start({source='launch'}={}){
+  // A service start is always hidden, including callers with pre-existing preferences.
   const pending=this.starting;
   if(pending)return pending;
   const gen=++this.startGen;
-  this.hideRequested=!!hide;
   let hideStarted=false;
   const task=(async()=>{
    const isOnline=await this.online();
    if(gen!==this.startGen)throw Error('ANKI_OFFLINE');
    if(isOnline){
-    if(this.hideRequested&&this.started&&this.hidden)await this.hide();
+    if(this.started&&this.hidden)await this.hideOwned();
     return {running:true,started:false};
    }
    const alreadyRunning=!!this.running();
    const exe=alreadyRunning?'':this.find();
    if(!alreadyRunning&&!exe)throw Error('ANKI_EXECUTABLE_MISSING');
-   if(!alreadyRunning){hideStarted=true;this.hidden=true;this.watch(30000);}
    if(!alreadyRunning){
+    hideStarted=true;this.hidden=true;
     await new Promise((resolve,reject)=>{
      let child;
+     const born=Date.now()-1;
      try{child=this.spawner(exe,[],{cwd:path.dirname(exe),detached:true,stdio:'ignore',windowsHide:true});}catch(err){reject(err);return;}
+     this.watchOwned(child.pid,born);
      let settled=false;
      const done=fn=>v=>{if(settled)return;settled=true;fn(v);};
      if(typeof child?.once==='function'){
       child.once('error',done(reject));
       child.once('spawn',done(()=>{child.unref?.();resolve();}));
      }else{child?.unref?.();done(resolve)();}
-    }).catch(err=>{if(gen===this.startGen){this.stopWatch();this.hideRequested=false;this.hidden=false;}throw err;});
-    this.started=true;this.log('[MeguLit] started Anki '+exe+(this.hideRequested?' (hidden)':''));
+    }).catch(err=>{if(gen===this.startGen){this.stopWatch();this.hidden=false;}throw err;});
+    this.started=true;this.log('[MeguLit] started Anki hidden ('+source+')');
    }else this.log('[MeguLit] Anki already running; waiting for AnkiConnect (its window is left alone)');
    /* v1.1.5: a cold Anki syncs and loads add-ons before AnkiConnect answers; 45 s was often too short, so wait up to 90 s */
    for(let i=0;i<120;i++){
@@ -175,12 +238,12 @@ class AnkiProcess{
     const up=await this.online();
     if(gen!==this.startGen)throw Error('ANKI_OFFLINE');
     if(up){
-     if(hideStarted)await this.settle();
+     if(hideStarted)await this.hideOwned();
      return {running:true,started:!alreadyRunning};
     }
-    if(hideStarted&&i%2===0)await this.hide();
+    if(hideStarted&&this.hidden&&i%2===0)await this.hideOwned();
    }
-   if(gen===this.startGen){this.hideRequested=false;if(hideStarted)await this.minimize();}
+   if(gen===this.startGen&&hideStarted&&this.hidden)await this.hideOwned();
    throw Error('ANKI_OFFLINE');
   })().finally(()=>{if(this.starting===task)this.starting=null;});
   this.starting=task;
@@ -189,7 +252,7 @@ class AnkiProcess{
  // "Reconnect" that actually reconnects (user, 2026-11-09): close whatever else holds AnkiConnect's port, and when
  // AnkiConnect still does not answer, close Anki normally and start it cold so the add-on binds the port again.
  // Only programs listening on that port are touched; MeguLit itself never is.
- async repair({hide=false}={}){
+ async repair(){
   if(await this.online())return {running:true,repaired:false};
   const port=portOf(this.config().ankiUrl),owners=(await this.portOwners(port)).filter(p=>p.pid!==process.pid);
   const others=owners.filter(p=>!isAnki(p)),killed=[];
@@ -197,7 +260,8 @@ class AnkiProcess{
   if(killed.length){for(let i=0;i<8;i++){await this.wait(500);if(await this.online())return {running:true,repaired:true,killed};}}
   // Cold start: a running Anki whose AnkiConnect failed to bind (or hangs) is closed the normal way first.
   const anki=(await this.portOwners(port)).some(isAnki)||this.running();
-  this.startGen++;this.starting=null;this.stopWatch();
+  if(anki&&!this.started)throw Error('ANKI_CLOSE_REQUIRED');
+  this.startGen++;this.starting=null;
   if(anki){
    await this.windows('close');
    for(let i=0;i<30&&this.running();i++)await this.wait(500);
@@ -207,57 +271,71 @@ class AnkiProcess{
     throw Error('ANKI_CLOSE_REQUIRED');
    }
   }
-  const result=await this.start({hide});return {...result,repaired:true,killed,restarted:anki};
+  const result=await this.start({source:'repair'});return {...result,repaired:true,killed,restarted:anki};
+ }
+ async hideOwned(){
+  if(this.watcher&&this.windows===windows)return;
+  if(this.started&&this.hidden)return this.hide();
  }
  async hide(){const n=await this.windows('hideall');if(n)this.hidden=true;return n;}
- /* an Anki MeguLit started, once AnkiConnect answers: hidden mode keeps hiding it a while longer (a cold Anki still opens its
-    main window or a sync dialog after the add-on is up); otherwise it is put in the taskbar minimized, never activated */
- async settle(){if(this.hideRequested){await this.hide();this.watch(60000);return;}await this.minimize();}
- async minimize(){this.stopWatch();this.hidden=false;return this.windows('mini');}
  /* AnkiConnect's review actions can bring a hidden Anki's main window back; MeguLit's own hidden Anki is hidden again */
- rehide(){if(!this.started||!this.hidden)return Promise.resolve(0);return this.windows('hideall').catch(()=>0);}
+ rehide(){if(!this.started||!this.hidden)return Promise.resolve(0);return this.hideOwned().catch(()=>0);}
  /* 重新连接 (owner, 2026-11-28): start Anki in the background when it is not running, wait about 10 s for AnkiConnect and
     say exactly why when it does not come: no Anki, no AnkiConnect, its port held by another program, or a timeout */
- async reconnect({hide=false,timeout=10000,installed=ankiConnectInstalled}={}){
+ async reconnect({timeout=10000,installed=ankiConnectInstalled}={}){
   if(await this.online())return {connected:true,started:false};
   const deadline=this.now()+timeout,running=!!this.running();
   if(!running&&!this.find())throw Error('ANKI_EXECUTABLE_MISSING');
   if(installed()===false)throw Error('ANKI_CONNECT_MISSING');
   const port=portOf(this.config().ankiUrl),owners=await Promise.resolve(this.portOwners(port)).catch(()=>[]);
   if((owners||[]).some(p=>p.pid!==process.pid&&!isAnki(p)))throw Error('ANKI_PORT_TAKEN');
-  if(!running)this.start({hide}).catch(error=>this.log('[MeguLit] Anki reconnect start failed '+error.message));
+  if(!running)this.start({source:'reconnect'}).catch(error=>this.log('[MeguLit] Anki reconnect start failed '+error.message));
   while(this.now()<deadline){await this.wait(500);if(await this.online())return {connected:true,started:!running};}
   throw Error('ANKI_RECONNECT_TIMEOUT');
  }
- // E259: Anki's sync progress dialog and its 'collection synced' tooltip are separate windows of the same process
- // E265: one long-lived helper (compiled once) hides Anki's windows every ~30ms, so none is ever painted
- watch(ms){this.stopWatch();this.watcher=this.watcherFactory?this.watcherFactory(ms):execFile('powershell.exe',['-NoProfile','-NonInteractive','-ExecutionPolicy','Bypass','-Command','& {'+WINDOWS+'} '+"'watch:"+Math.round(ms)+"'"],{windowsHide:true,timeout:ms+15000},()=>{});}
- sweep(ms){const until=Date.now()+ms;const tick=()=>{if(Date.now()>until||!this.hidden)return;this.windows('hideall').finally(()=>setTimeout(tick,400).unref?.());};tick();}
- async show(){this.stopWatch();this.hideRequested=false;this.hidden=false;return this.windows('show');}
+ // Track the Qt process tree until it exits or the user explicitly opens the native UI.
+ watchOwned(pid,born=Date.now()-1){
+  this.stopWatch();
+  if(this.watcherFactory){this.watcher=this.watcherFactory(null,pid);return;}
+  if(!Number.isInteger(pid)||pid<=0)return;
+  const watcher=execFile('powershell.exe',['-NoProfile','-NonInteractive','-ExecutionPolicy','Bypass','-Command',
+   '& {'+WINDOWS+'} '+ "'owned:"+pid+":"+process.pid+":"+born+":"+(Date.now()+1)+"'"],{windowsHide:true},error=>{
+   if(this.watcher!==watcher)return;
+   this.watcher=null;
+   if(error){this.log('[MeguLit] Anki window watcher failed');return;}
+   this.started=false;this.hidden=false;
+  });
+  this.watcher=watcher;
+ }
+ async show(){this.stopWatch();this.hidden=false;return this.windows('show');}
  // E215.7 (user): open Anki's own add-on manager / deck options / custom study in its native window. AnkiConnect has
  // no action for those dialogs, so Anki is shown, focused and sent its own shortcut (Ctrl+Shift+A add-ons; on a deck's
  // overview O options, C custom study). If focusing fails, Anki is still shown on that deck for a click.
  async open(target,deck=''){
-  if(!await this.online())throw Error('ANKI_OFFLINE');
+  if(!await this.online()){
+   // The user explicitly asked for Anki; allow them to dismiss a blocking profile dialog.
+   if(!this.started||!this.hidden)throw Error('ANKI_OFFLINE');
+   await this.show();return {opened:true,focused:false,shortcut:'overview'};
+  }
   const c=this.config();if(!deck&&target!=='addons')deck=c.ankiDeck;if(deck&&target!=='addons')await this.anki.call(c,'guiDeckOverview',{name:deck});else if(target==='addons')await this.anki.call(c,'guiDeckBrowser').catch(()=>{});
   const keys={addons:'^+a',options:'o',custom:'c',overview:''}[target];if(keys===undefined)throw Error('ANKI_INVALID_TARGET');
   // E215.9: a background helper may not take the foreground, so MeguLit's own window process (in front after the
   // click) focuses Anki and presses the shortcut; this only makes sure Anki's window is shown.
   await this.show();return {opened:true,focused:false,shortcut:target};
  }
- async auto(){const c=this.config();if(!c.ankiAutoStart)return {skipped:true};try{return await this.start({hide:c.ankiHidden});}catch(error){this.log('[MeguLit] Anki auto start failed '+error.message);return {error:error.message};}}
+ async auto(){const c=this.config();if(!c.ankiAutoStart)return {skipped:true};try{return await this.start({source:'auto'});}catch(error){this.log('[MeguLit] Anki auto start failed '+error.message);return {error:error.message};}}
  // E215.6: AnkiConnect's guiExitAnki answered but Anki kept running hidden (its timer is not kept alive), and the
  // user could not open Anki afterwards. Closing now posts WM_CLOSE to Anki's main window, the same as its close
  // button, so Anki saves and exits normally; an Anki that stays open is always shown again.
  async stop(){
   this.startGen++;this.starting=null;
-  const close=this.started&&this.config().ankiAutoClose;this.started=false;
-  this.hideRequested=false;
+  const owned=this.started,close=owned&&this.config().ankiAutoClose;this.started=false;
+
   try{
-   if(!close){if(this.hidden||this.config().ankiHidden)await this.show();else this.stopWatch();return {closed:false};}
-   const quiet=this.hidden||this.config().ankiHidden;if(quiet)this.watch(20000);const sent=await this.windows('close');
+   if(!close){if(this.hidden||owned&&this.config().ankiHidden)await this.show();else this.stopWatch();return {closed:false};}
+   const quiet=this.hidden||this.config().ankiHidden;const sent=await this.windows('close');
    const deadline=this.now()+4500;
-   for(let i=0;i<40&&this.now()<deadline&&(await this.online()||this.running());i++){if(quiet)await this.windows('hideall');await this.wait(400);}
+   for(let i=0;i<40&&this.now()<deadline&&(await this.online()||this.running());i++){if(quiet&&this.hidden&&!this.watcher)await this.windows('hideall');await this.wait(400);}
    this.hidden=false;
    if(await this.online()||this.running()){await this.show();this.log('[MeguLit] Anki did not close; shown again');return {closed:false};}
    this.log('[MeguLit] closed Anki started by MeguLit (windows='+sent+')');return {closed:true};
