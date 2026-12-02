@@ -8,7 +8,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
-import { pickAsset, assetSha256, shapeLatest, shapeReleases, REPO } from '../mirror/src/release.mjs';
+import { pickAsset, shapeSiteLatest, shapeReleases, REPO } from '../mirror/src/release.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 const out = path.join(root, 'site', 'public', 'data');
@@ -70,12 +70,7 @@ if (!process.argv.includes('--offline')) {
   if (!Array.isArray(list)) throw new Error('GitHub API: ' + JSON.stringify(list).slice(0, 200));
   const latest = list.filter(r => !r.draft && !r.prerelease && pickAsset(r))
     .sort((a, b) => String(b.published_at).localeCompare(String(a.published_at)))[0];
-  const asset = pickAsset(latest);
-  // The snapshot has no R2 key: it is only used when the mirror is unreachable, so the site skips straight to mirrors.
-  const snap = shapeLatest(latest, asset, assetSha256(asset), { syncedAt: new Date().toISOString() });
-  delete snap.key;
-  delete snap.url;
-  write('latest.json', snap);
+  write('latest.json', shapeSiteLatest(latest, { syncedAt: new Date().toISOString() }));
   write('releases.json', shapeReleases(list));
 }
 

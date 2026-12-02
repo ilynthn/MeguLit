@@ -52,9 +52,16 @@ async function listenWeb(server){
   const listening=require('node:events').once(server,'listening');
   server.listen(0,'127.0.0.1');
   await listening;
-  if(!restrictedWebPorts.has(server.address().port))return server;
+  if(!restrictedWebPorts.has(server.address().port))break;
   await new Promise(resolve=>server.close(resolve));
  }
+ /* 2026-12-01 (CI shard 3: reader-opening-notice.test.cjs sat in its after hook until the 30-minute job limit): Edge
+    can hold a connection it has not sent a request on yet. server.close() leaves that connection open and stops
+    timing it out, so closing the server before its browser waited forever. A test server has no response to drain:
+    close() also ends every connection. */
+ const close=server.close;
+ server.close=function(callback){close.call(this,callback);this.closeAllConnections();return this;};
+ return server;
 }
 async function startWeb(service){await service?.warm?.();const server=http.createServer(async(req,res)=>{try{
   if(req.method==='POST'&&req.url==='/svc'){let body='';for await(const c of req)body+=c;let reply;try{reply={ok:true,data:await service.call(JSON.parse(body))};}catch(e){reply={ok:false,error:e.message};}

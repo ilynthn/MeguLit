@@ -241,8 +241,10 @@ async function anki(root,runtime,{term,reading,meaning,sentence,link,title,check
  const config={...(runtime?.config?.()||store.readJSON(path.join(root,'data','config','v4-preferences.json'))),ankiDeck:NEWS_DECK};
  const word={surface:term,base:term,reading:reading||term,noReading:!reading,cardKey:'news:'+term+':'+str(link,500),meaning:str(meaning,2000),pos:'',pitch:[],sentence:str(sentence,1000)};
  const client=newsAnki ||= new(require('../core/anki.cjs').Anki)();
- const [existing]=await client.findScopedNotes(word,config);
- if(check===true)return {added:!!existing};
+ const found=await client.findScopedNotes(word,config);
+ if(check===true)return {added:found.length>0};
+ if(found.length>1)throw Error('找到多个同步词条，请先在 Anki 中消除重复笔记');
+ const [existing]=found;
  if(existing)return {id:existing,existing:true};
  const h=v=>v.replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
  const at=word.sentence.indexOf(term),html=at<0?h(word.sentence):h(word.sentence.slice(0,at))+'<b class="tm-hl">'+h(term)+'</b>'+h(word.sentence.slice(at+term.length));

@@ -4,7 +4,7 @@
    rpg_core.js / rpg_windows.js it touches (Bitmap, Window_Base, Window_Message's text loop, command windows, a scene). No
    game, no browser. */
 const test=require('node:test'),assert=require('node:assert/strict'),vm=require('node:vm');
-const defaultDraw={roles:false,advhdInput:false,cmvsInput:false,fvpInput:false,minoriInput:false,spikechunsoftInput:false,kemcoSprites:false,embed:false,embedTranslation:true,engineTable:null,viaRoles:[],artRows:[],artPages:[]};
+const defaultDraw={roles:false,advhdInput:false,cmvsInput:false,fvpInput:false,minoriInput:false,spikechunsoftInput:false,kemcoSprites:false,unityUiHide:false,embed:false,embedTranslation:true,engineTable:null,viaRoles:[],artRows:[],artPages:[]};
 const {RPGM_SCRIPT}=require('../core/text-paths-rpgm.cjs'),W=require('../core/text-paths-web.cjs'),TP=require('../core/text-paths.cjs');
 
 const STANDIN=String.raw`
@@ -310,12 +310,15 @@ test('large drawn pages remain valid protocol records, including newline and sup
  assert.equal(recs(q).at(-1).text,'𠮷野');assert.equal(recs(q).at(-1).rects.length,2);
 });
 
-test('every engine profile consumes the full default-off draw contract, including kemcoSprites, without cross-profile permission leaks',()=>{
+test('engine profiles enable only their declared draw permissions, including Utage role reporting',()=>{
  const fs=require('node:fs'),path=require('node:path'),P=require('../core/profiles/index.cjs');
  const expected=defaultDraw;
  const engines=fs.readdirSync(P.ENGINE_DIR).filter(f=>f.endsWith('.cjs')).map(f=>require(path.join(P.ENGINE_DIR,f)).engine);
  assert.ok(engines.includes('rpgmaker'));
- for(const engine of engines)assert.deepEqual(P.profileFor({engine}).draw,expected,engine+' must not inherit another renderer permission');
+ const utage={...expected,roles:true};
+ for(const engine of engines)assert.deepEqual(P.profileFor({engine}).draw,engine==='utage'?utage:expected,engine);
+ assert.deepEqual(P.profileFor({engine:'Unity (Utage)'}).draw,utage,'Utage enables role reporting only');
+ for(const engine of ['Unity','Unity (Naninovel)'])assert.deepEqual(P.profileFor({engine}).draw,expected,engine+' must not inherit Utage role reporting');
  const on=P.profileFor({engine:'rpgmaker',official:{draw:{roles:true,embed:true}}});assert.equal(on.draw.roles,true);assert.equal(on.draw.embed,true);assert.equal(on.draw.kemcoSprites,false);
  assert.deepEqual(P.profileFor({engine:'rpgmaker'}).draw,expected,'an opted-in profile does not change the engine default');
  const bad=P.profileFor({engine:'rpgmaker',official:{draw:{roles:'true',embed:1}}});assert.deepEqual(bad.draw,expected,'invalid permission values cannot enable observation or embedding');

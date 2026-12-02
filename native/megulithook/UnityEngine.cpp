@@ -13,6 +13,8 @@
 #include "Il2cppDraw.h"
 #include "HigurashiTmp.h"
 #include "NaninovelChoices.h"
+extern ThreadParam MeguLitEmbedTp;
+#include "Il2cppUiHide.h"
 namespace
 {
 
@@ -42,6 +44,8 @@ namespace
     Il2cppDraw::Regs regs{};
 #endif
     Il2cppDraw::Observe(context->retaddr, (uintptr_t)&context->retaddr, regs, (const void *)context->argof_thiscall(), (const void *)value, ugui ? "ugui" : "tmp");
+    if (ugui)
+      Il2cppUiHide::Saw((void *)context->argof_thiscall());
     if (auto sw = commonsolvemonostring(value))
       buffer->from(sw.value());
   }
@@ -53,6 +57,22 @@ namespace
     s = re::sub(s, LR"(<noparse>)");
     s = re::sub(s, LR"(</noparse>)");
     buffer->from(s);
+  }
+  /* uGUI Text: with draw.unityUiHide this game's switched-on stream is hidden at its CanvasRenderer (Il2cppUiHide.h) and its text is
+     never written; otherwise the write-back the CSHARP_STRING path always did */
+  void uguiembed(hook_context *context, TextBuffer buffer, HookParam *hp)
+  {
+    if (Il2cppUiHide::Enabled())
+    {
+      Il2cppUiHide::Hide((void *)context->argof_thiscall(), MeguLitEmbedTp);
+      return;
+    }
+    unity_ui_string_embed_fun(context->argof(hp->offset, hp), buffer);
+  }
+  /* once per frame (UnityEngine.UI.CanvasUpdateRegistry.PerformUpdate): no text, only the hide state */
+  void uguiframe(hook_context *, HookParam *, TextBuffer *, uintptr_t *)
+  {
+    Il2cppUiHide::Frame();
   }
   void tmpembed(hook_context *context, TextBuffer buffer, HookParam *hp)
   {
@@ -138,7 +158,7 @@ namespace
       {"Unity.TextMeshPro", "TMPro", "TMP_Text", "set_text", 1, 2, nullptr, true, true, nullptr, tmpfilter, tmpembed, 1},
       {"Unity.TextMeshPro", "TMPro", "TextMeshPro", "set_text", 1, 2, nullptr, true, true, nullptr, tmpfilter, tmpembed, 1},
       {"Unity.TextMeshPro", "TMPro", "TextMeshProUGUI", "SetText", 2, 2, nullptr, true, true, nullptr, tmpfilter, tmpembed, 1},
-      {"UnityEngine.UI", "UnityEngine.UI", "Text", "set_text", 1, 2, nullptr, true, true, nullptr, nullptr, nullptr, 2},
+      {"UnityEngine.UI", "UnityEngine.UI", "Text", "set_text", 1, 2, nullptr, true, true, nullptr, nullptr, uguiembed, 2},
       {"UnityEngine.UIElementsModule", "UnityEngine.UIElements", "TextElement", "set_text", 1, 2, nullptr, true},
       {"UnityEngine.UIElementsModule", "UnityEngine.UIElements", "TextField", "set_value", 1, 2, nullptr, true},
       {"UnityEngine.TextRenderingModule", "UnityEngine", "GUIText", "set_text", 1, 2, nullptr, true},
@@ -401,6 +421,10 @@ namespace
       g_monoil2cpp = runtime.get();
       if (il2cpp)
         Il2cppDraw::Arm(module); /* engine-draw: only a watcher until the game's diff turns draw.roles on */
+      if (il2cpp)
+        Il2cppUiHide::Arm(module, []()
+                          { functioninfo frame{"UnityEngine.UI", "UnityEngine.UI", "CanvasUpdateRegistry", "PerformUpdate", 0, 1, uguiframe, false, false};
+                            return frame.createhook(true); });
       const bool higurashi = !il2cpp && hook_higurashi(module);
       bool succ = higurashi;
       using infos = std::tuple<functioninfo *, size_t, bool>;
@@ -445,6 +469,12 @@ void ObserveNaninovelDrop(hook_context *context, const HookParam &hp, const Thre
       ? nullptr : (const void *)context->argof_thiscall();
   Il2cppDraw::ObserveDropped(tp.addr, tp.ctx, tp.ctx2, context->retaddr, (uintptr_t)&context->retaddr,
                              regs, component, (const wchar_t *)buffer.data, buffer.size / sizeof(wchar_t));
+}
+
+/* main.cc: the host went away; hidden renderers get their alpha back before the hooks are removed */
+void MeguLitUiHideBeforeDetach()
+{
+  Il2cppUiHide::BeforeDetach();
 }
 
 bool Unity::attach_function_()

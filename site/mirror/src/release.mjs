@@ -4,6 +4,7 @@
 
 export const REPO = 'ilynthn/MeguLit';
 export const ASSET_RE = /^MeguLit-v(\d+\.\d+\.\d+)-win-x64\.zip$/;
+export const SETUP_RE = /^MeguLit-v(\d+\.\d+\.\d+)-win-x64-setup\.exe$/;
 const HEX64 = /^[0-9a-f]{64}$/;
 
 // The installer zip of a release, or null (runtime-* releases and drafts carry other assets).
@@ -17,6 +18,13 @@ export function pickAsset(release) {
 export function assetSha256(asset) {
   const m = /^sha256:([0-9a-fA-F]{64})$/.exec(String(asset?.digest || '').trim());
   return m ? m[1].toLowerCase() : null;
+}
+
+export function pickSetup(release) {
+  const zip = pickAsset(release);
+  if (!zip) return null;
+  const name = zip.name.replace(/\.zip$/, '-setup.exe');
+  return release.assets.find(a => a?.name === name && a.size > 0 && assetSha256(a)) || null;
 }
 
 // "MeguLit v1.2.8d" -> "1.2.8d". Hotfixes keep the numeric tag and asset name, so the title carries the letter.
@@ -34,24 +42,30 @@ export function versionLabel(release, asset = pickAsset(release)) {
 // object a visitor may be downloading, and latest.json only moves once the new object is verified.
 export function objectKey(sha256, name) {
   if (!HEX64.test(sha256 || '')) throw new Error('objectKey needs a sha256 hex digest');
-  if (!ASSET_RE.test(name || '')) throw new Error('objectKey needs the installer file name');
+  if (!ASSET_RE.test(name || '') && !SETUP_RE.test(name || '')) throw new Error('objectKey needs a MeguLit release file name');
   return `files/${sha256}/${name}`;
 }
 
 // Decides whether the mirror must fetch the asset again. prev is the latest.json the mirror published last.
 // A same-named asset with a new digest (a hotfix) or a new title label counts as a change.
 export function syncDecision(prev, release) {
+  if (release?.assets?.some(a => a?.name?.startsWith('next-MeguLit-'))) return { sync: false, reason: 'setup-pending' };
   const asset = pickAsset(release);
   if (!asset) return { sync: false, reason: 'no-asset' };
   const sha = assetSha256(asset);
   if (!sha) return { sync: false, reason: 'no-digest' };
   const label = versionLabel(release, asset);
-  if (!prev || !prev.sha256) return { sync: true, reason: 'first', asset, sha256: sha, label };
-  if (prev.sha256 !== sha) return { sync: true, reason: prev.name === asset.name ? 'digest' : 'asset', asset, sha256: sha, label };
-  if (prev.name !== asset.name) return { sync: true, reason: 'asset', asset, sha256: sha, label };
+  const setupAsset = pickSetup(release);
+  const setupSha = assetSha256(setupAsset);
+  if (prev?.setup && prev.tag === release.tag_name && !setupAsset) return { sync: false, reason: 'setup-pending' };
+  const setup = setupAsset ? { sync: prev?.setup?.sha256 !== setupSha || prev?.setup?.name !== setupAsset.name, asset: setupAsset, sha256: setupSha } : null;
+  const data = { asset, sha256: sha, label, ...(setup ? { setup } : {}) };
+  if (!prev || !prev.sha256) return { sync: true, reason: 'first', ...data };
+  if (prev.sha256 !== sha || prev.name !== asset.name) return { sync: true, reason: prev.name === asset.name ? 'digest' : 'asset', ...data };
+  if (setup?.sync || Boolean(prev.setup) !== Boolean(setup)) return { sync: false, metaOnly: true, reason: 'setup', ...data };
   // Same file: only the metadata (title letter, notes) may need a refresh, never the 20 MB download.
   if (prev.label !== label || prev.tag !== release.tag_name || prev.notesHash !== hashText(release.body || ''))
-    return { sync: false, metaOnly: true, reason: 'meta', asset, sha256: sha, label };
+    return { sync: false, metaOnly: true, reason: 'meta', ...data };
   return { sync: false, reason: 'same' };
 }
 
@@ -98,6 +112,8 @@ export function githubUrl(release, asset) {
 // latest.json: everything the website's download section needs, in one small file served from dl.megulit.com.
 export function shapeLatest(release, asset, sha256, { base = 'https://dl.megulit.com', syncedAt } = {}) {
   const label = versionLabel(release, asset);
+  const setup = pickSetup(release);
+  const setupSha = assetSha256(setup);
   return {
     schema: 1,
     label,
@@ -111,12 +127,34 @@ export function shapeLatest(release, asset, sha256, { base = 'https://dl.megulit
     updated: asset.updated_at || release.published_at || null,
     notes: splitNotes(release.body),
     notesHash: hashText(release.body || ''),
-    key: objectKey(sha256, asset.name),
+    key: sha256 ? objectKey(sha256, asset.name) : null,
     url: `${base}/latest`,
     github: githubUrl(release, asset),
     page: release.html_url || `https://github.com/${REPO}/releases/tag/${release.tag_name}`,
     syncedAt: syncedAt || null,
+    ...(setup ? { setup: {
+      name: setup.name,
+      size: setup.size,
+      sha256: setupSha,
+      key: objectKey(setupSha, setup.name),
+      url: base + '/latest-setup',
+      github: githubUrl(release, setup),
+    } } : {}),
   };
+}
+
+// The website snapshot is the fallback for networks that cannot reach the R2 mirror.
+export function shapeSiteLatest(release, options) {
+  const asset = pickAsset(release);
+  if (!asset) throw new Error('No public MeguLit release with an update ZIP');
+  const snapshot = shapeLatest(release, asset, assetSha256(asset), options);
+  delete snapshot.key;
+  delete snapshot.url;
+  if (snapshot.setup) {
+    delete snapshot.setup.key;
+    delete snapshot.setup.url;
+  }
+  return snapshot;
 }
 
 // releases.json for the changelog page: published app releases only (no runtime-* packs, drafts or prereleases).
