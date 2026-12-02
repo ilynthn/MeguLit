@@ -2,6 +2,7 @@
 // Motion built on anime.js 4 (self-hosted, MIT) plus small vanilla ports of effects popularised by React Bits
 // (light rays, click sparks, magnet) and Aceternity UI (hero parallax). Nothing here loads from a CDN.
 import { animate, createTimeline, stagger, scrambleText, createDrawable } from '../vendor/animejs-4.5.0/anime.esm.min.js';
+import { onVisibleScroll } from './motion.js';
 import { playIntro } from './intro.js';
 
 const $ = (s, el = document) => el.querySelector(s);
@@ -28,7 +29,7 @@ function intro() {
   const hero = $('.hero');
   if (!hero) return;
   requestAnimationFrame(() => hero.classList.add('focused'));
-  animate('.hero-type', { opacity: [0, 1], filter: ['blur(14px)', 'blur(0px)'], scale: [1.06, 1], duration: 1600, ease: 'out(5)', delay: 250 });
+  animate('.hero-type', { opacity: [0, 1], scale: [1.06, 1], duration: 1600, ease: 'out(5)', delay: 250 });
   const el = $('.typed-text'), full = el?.dataset.type || '';
   if (el) {
     el.textContent = '';
@@ -78,9 +79,7 @@ function parallax(still) {
   if (!sec || !stage) return;
   const rows = $$('.hp-row', sec);
   if (still) { stage.style.transform = 'none'; return; }
-  let raf = 0;
-  const update = () => {
-    raf = 0;
+  onVisibleScroll(sec, () => {
     const r = sec.getBoundingClientRect();
     const p = Math.min(1, Math.max(0, -r.top / r.height + .18));
     const q = Math.min(1, p / .22);
@@ -90,10 +89,7 @@ function parallax(still) {
     stage.style.opacity = String(.25 + ease * .75);
     const shift = p * (wide ? 60 : 40);
     rows.forEach((row, i) => { row.style.transform = `translateX(${(i % 2 ? -1 : 1) * shift - (i % 2 ? 0 : 20)}rem)`; });
-  };
-  addEventListener('scroll', () => { if (!raf) raf = requestAnimationFrame(update); }, { passive: true });
-  addEventListener('resize', update);
-  update();
+  });
 }
 
 // Buttons lean toward the pointer and spring back.
