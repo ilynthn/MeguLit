@@ -185,7 +185,7 @@ function semanticSources(dir,root){
 }
 function semanticScenes(dir,root){
  const {packs,loose}=semanticInputs(dir),active=new Map();
- const put=(name,read)=>active.set(name.toLowerCase(),{name,read});
+ const put=(name,read)=>active.set(path.posix.basename(name).toLowerCase(),{name,read});
  for(const file of packs){
   const entries=listWithKey(file);
   if(!entries)return [];
