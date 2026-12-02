@@ -1,0 +1,72 @@
+{
+ "schema": "megulit.game-diff",
+ "version": 1,
+ "key": "e34f231193aa5bd5bd5114a6f2b6f98e2fd66dc19a2f4bbf57f1426c0a123f06",
+ "layer": "game",
+ "source": "official",
+ "mode": "hide",
+ "settings": {
+  "source": {
+   "versionMatch": "exe"
+  },
+  "lang": {
+   "ja": {
+    "annotation": "ruby"
+   }
+  }
+ },
+ "exe": "",
+ "engine": "unity",
+ "app": "diff-maker/5",
+ "issuedAt": "",
+ "prints": {
+  "steam": "2491040",
+  "vndb": "v15523",
+  "title": "4c50a2ee9953ad857936242cc64df81c8856af573be6b37533b5629cf6e43689"
+ },
+ "seedFormat": 1,
+ "status": "skeleton",
+ "slug": "higurashi-hou-plus",
+ "builds": [
+  "ecccc7721046cba94d763156a2c96f8f703500b8b01c1b07d5dd9611ee7468d6"
+ ],
+ "match": {
+  "exe": [
+   "HigurashiEp10.exe"
+  ],
+  "titles": [
+   "Higurashi When They Cry Hou+",
+   "ひぐらしのなく頃に奉＋",
+   "寒蝉鸣泣之时 奉＋"
+  ]
+ },
+ "sourceLangs": [
+  "ja"
+ ],
+ "rev": 1,
+ "ext": {
+  "adapter": {
+   "tool": "megulit-adapter skeleton",
+   "confidence": "medium",
+   "why": [
+    "Higurashi script format",
+    "Unity Mono runtime"
+   ],
+   "layers": [
+    "locate",
+    "probe",
+    "identify",
+    "seed"
+   ],
+   "vndb": "v15523",
+   "release": "Steam Windows 2491040"
+  },
+  "versionPrints": {
+   "ecccc7721046cba94d763156a2c96f8f703500b8b01c1b07d5dd9611ee7468d6": {
+    "head": "eac3d43d29b06aa785dccf979260618ed50b6ead0856aba98e10925fbfe76022",
+    "pe": "2019.4.40.50731@62a10ec3",
+    "data": "7c7e3365e41d9e70341da9cecdc37df95b236c5d94ae08d19ac3706162200b35"
+   }
+  }
+ }
+}

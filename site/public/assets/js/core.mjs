@@ -4,6 +4,29 @@
 export const MIRROR = 'https://dl.megulit.com';
 export const GH_PROXIES = ['https://gh-proxy.com/', 'https://ghproxy.net/'];
 
+export function installerDownload(release) {
+  const setup = release?.setup;
+  return setup && /^MeguLit-v\d+\.\d+\.\d+-win-x64-setup\.exe$/.test(setup.name) ? setup : null;
+}
+
+// Bring the cached site data up to date from GitHub when the mirror lacks the installer.
+export function mergeGithub(snapshot, release) {
+  if (release?.assets?.some(a => a?.name?.startsWith('next-MeguLit-'))) return snapshot;
+  const update = release?.assets?.find(a => /^MeguLit-v\d+\.\d+\.\d+-win-x64\.zip$/.test(a.name));
+  if (!update) return snapshot;
+  const label = (/v?(\d+\.\d+\.\d+[a-z]?)\s*$/i.exec(release.name || '') ||
+    /^v?(\d+\.\d+\.\d+[a-z]?)$/i.exec(release.tag_name || ''))?.[1]?.toLowerCase();
+  if (!label) return snapshot;
+  const name = update.name.replace(/\.zip$/, '-setup.exe');
+  const asset = release.assets.find(a => a.name === name && a.size > 0 && /^sha256:[a-f0-9]{64}$/i.test(a.digest || ''));
+  const same = snapshot?.label === label;
+  return {
+    label, tag: release.tag_name, published: release.published_at, page: release.html_url,
+    notes: same ? snapshot.notes : null,
+    setup: asset ? { name, size: asset.size, sha256: asset.digest.slice(7).toLowerCase(), github: asset.browser_download_url } : null,
+  };
+}
+
 // Download sources in the order the site tries them: the R2 mirror, gh-proxy mirrors, then GitHub itself.
 export function downloadSources(latest, mirror = MIRROR) {
   const gh = latest?.github;

@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 'use strict';
+const {openAppPage} = require('./helpers/edge-page-ready.cjs');
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
@@ -54,18 +55,7 @@ test('WHITE ALBUM2 clears the previous rendered line after a short line returns 
   cdp = await startEdge(path.join(root, 'edge'));
   await cdp.send('Page.addScriptToEvaluateOnNewDocument', { source: '(' + transport + ')()' });
   const url = 'http://127.0.0.1:' + web.address().port + '/reader/index.html';
-  const navigation = await cdp.send('Page.navigate', { url });
-  assert.ok(!navigation.errorText, navigation.errorText);
-  const readiness = await cdp.evaluate(`new Promise(resolve => {
-    const deadline = Date.now() + 60000;
-    const poll = setInterval(() => {
-      const error = document.querySelector('#reader-status')?.textContent;
-      if (!window.__MEGULIT_READER_READY__ && !error && Date.now() < deadline) return;
-      clearInterval(poll);
-      resolve({ ready: !!window.__MEGULIT_READER_READY__, error });
-    }, 25);
-  })`);
-  assert.equal(readiness.ready, true, readiness.error || 'reader bootstrap did not finish');
+  await openAppPage(cdp, 'reader', url);
   await cdp.evaluate(`__megulitMode.set('translation');
     feedFixtureReader({ type: 'layout', bound: true, interfaceMode: 'translation', coverEnabled: true });`);
 

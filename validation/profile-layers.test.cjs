@@ -53,3 +53,24 @@ test('auto layer (this PC measured) stacks over the game diff, a bad key leaves 
  const q=Profiles.apply(Profiles.profileFor({exe:'D:/g/Unknown.exe',engine:'kirikiri'}),{page:{holdMs:900},nope:1},'auto');
  assert.equal(q.layers,'core+engine+auto');assert.equal(q.page.holdMs,900);assert.match(q.gameKey,/^auto-/);assert.ok(Object.isFrozen(q.page));
 });
+
+test('a local session can disable the GPU draw probe and report it in the reader',async t=>{
+ const {performanceDiagnostic}=await import('../web/reader/performance-diagnostic.js');
+ const variable='MEGULIT_DIAG_GPU_DRAW',prior=process.env[variable];
+ t.after(()=>{if(prior===undefined)delete process.env[variable];else process.env[variable]=prior;});
+ const {h}=hook();
+ try{
+  delete process.env[variable];
+  const normal=Profiles.profileFor({});h.setProfile(normal);
+  assert.equal(normal.diagnostics.gpuDrawProbe,true);
+  assert.equal(h.bridgeProfile().gpuDrawProbe,undefined);
+  assert.equal(performanceDiagnostic(normal.diagnostics,'zh'),'');
+  process.env[variable]='0';
+  const disabled=Profiles.profileFor({});h.setProfile(disabled);
+  assert.equal(disabled.diagnostics.gpuDrawProbe,false);
+  assert.equal(h.bridgeProfile().gpuDrawProbe,false);
+  assert.match(performanceDiagnostic(disabled.diagnostics,'zh-CN'),/GPU 绘制探针/);
+  assert.match(performanceDiagnostic(disabled.diagnostics,'en'),/GPU draw probe/);
+  assert.match(performanceDiagnostic(disabled.diagnostics,'ja'),/GPU 描画プローブ/);
+ }finally{clearInterval(h.timer);fs.rmSync(h.folder,{recursive:true,force:true});}
+});

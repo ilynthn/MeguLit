@@ -37,6 +37,54 @@ test('leaderboard body validation: id, nickname, period keys, caps and games',as
  assert.equal(validateLeaderboard(body({keys:{week:'2026-W46',month:'2026-11'}}),new Date('2026-11-08T20:00:00Z')).ok,true);
 });
 
+test('measured book and PDF reading joins game totals in the v1 reading board',async t=>{
+ const os=require('node:os'),lb=require('../services/leaderboard.cjs');
+ const now=new Date(2026,10,10,12);
+ t.mock.method(Date,'now',()=>now.getTime());
+ const root=fs.mkdtempSync(path.join(os.tmpdir(),'book-board-'));
+ const db=require('../services/store.cjs').openStore(root),remote=env();
+ t.after(()=>{db.close();remote.DB.raw.close();fs.rmSync(root,{recursive:true,force:true});});
+ const {recordBatch}=require('../services/novel/history.cjs');
+ const add=db.prepare('INSERT INTO novels(id,title,local_path,languages,added_at) VALUES(?,?,?,?,1)');
+ const time=day=>Math.floor(new Date(2026,10,day,1).getTime()/1000);
+ const novel='novel-aaaaaaaaaaaaaaaa',pdf='novel-bbbbbbbbbbbbbbbb',line='本を読みます。';
+ add.run(novel,'Private novel','private.epub','ja');add.run(pdf,'Private scan','private.pdf','ja');
+ function read(id,seq,day,seconds,passages){
+  const end=time(day);
+  const batch={id,seconds,history:{sessionId:String(seq).repeat(32),sequence:1,measured:true,
+   startedAt:end-seconds,endedAt:end,passages}};
+  recordBatch(db,root,batch);recordBatch(db,root,batch);
+ }
+ read(novel,1,8,60,[{key:'0:1',text:line}]);
+ read(pdf,2,9,120,[]);
+ read(novel,3,9,60,[{key:'0:2',text:line}]);
+ read(novel,4,0,60,[{key:'0:0',text:line}]);
+ db.prepare("INSERT INTO games(id,title) VALUES('g','Game')").run();
+ db.prepare("INSERT INTO reading_sessions(game_id,started_at,active_seconds,characters) VALUES('g',?,30,15)").run(time(10));
+ db.prepare('INSERT INTO novel_events(novel_id,occurred_at,seconds,characters) VALUES(?,?,999,999)').run(novel,time(10));
+ const local=lb.collectStats(db,now,root);
+ assert.deepEqual(local.bookReading,{week:{seconds:180,characters:7},month:{seconds:240,characters:14},all:{seconds:300,characters:21}});
+ assert.deepEqual([local.stats.week.streak,local.stats.month.streak,local.currentStreak],[2,3,3]);
+ const view=await import('../web/leaderboard-view.js');
+ view.setView({period:'month'});
+ assert.match(view.leaderboardHTML({configured:false,local},'zh',String),/其中文库[^<]*14 字[^<]*4 分钟/);
+ const {handle,sha256}=await load('worker.js');
+ const options={root,now,env:{MEGULIT_RELAY_BASE:'https://relay.test'},fetch:async(url,init)=>{
+   assert.doesNotMatch(init.body,/Private|novel-|\.epub|本を読みます|bookReading/);
+   return handle(new Request(url,init),remote,now);
+ }};
+ assert.equal((await lb.submit(local,options)).state,'disabled');
+ const {installId}=lb.join(root,{name:'Reader',shareGames:true,consent:true});
+ assert.equal((await lb.submit(local,options)).state,'ok');
+ assert.equal((await lb.submit(local,options)).skipped,true);
+ for(const [period,metric,expected] of [['week','characters',22],['month','seconds',270],['all','characters',36],['all','streak',3]]){
+  const query=new URLSearchParams({period,metric,key:local.keys[period],me:await sha256(installId)});
+  const result=await handle(req('GET','/api/leaderboard?'+query),remote,now);
+  assert.deepEqual((await result.json()).me,{rank:1,value:expected});
+ }
+ assert.deepEqual(remote.DB.raw.prepare('SELECT title FROM leaderboard_games').all().map(r=>r.title),['Game']);
+});
+
 test('leaderboard POST, ranked GET with ties and me, DELETE removes everything',async()=>{
  const {handle}=await load('worker.js'),e=env();
  assert.equal((await handle(req('POST','/api/leaderboard',body()),e,NOW)).status,200);

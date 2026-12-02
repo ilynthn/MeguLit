@@ -82,13 +82,14 @@ test('no token, a bad token or another account never reaches the records',async(
 
 test('GET /api/sync summarises per kind; DELETE /api/sync wipes records but keeps the account; 3 wipes a day',async()=>{
  const {handleAccounts,KINDS}=await load(),r=relay();
- assert.deepEqual(KINDS,['words','sentences','reading','settings','progress','study']);
+ assert.deepEqual(KINDS,['words','sentences','reading','settings','progress','study','novel-reading']);
  const pc=await login(handleAccounts,r);
  await handleAccounts(req('PUT','/api/sync/words',{records:[word('猫',1),word('犬',2)]},bearer(pc.token)),r.env,T0);
  await handleAccounts(req('PUT','/api/sync/words',{records:[{key:'犬',updated_at:MS+1,deleted:true}]},bearer(pc.token)),r.env,T0);
  await handleAccounts(req('PUT','/api/sync/progress',{records:[{key:'p:1',updated_at:MS,data:{game:'千恋＊万花',read:1200,total:5000}}]},bearer(pc.token)),r.env,T0);
  const sum=await (await handleAccounts(req('GET','/api/sync',undefined,bearer(pc.token)),r.env,T0)).json();
  assert.deepEqual(sum.kinds.words,{cursor:3,records:1});assert.deepEqual(sum.kinds.progress,{cursor:4,records:1});assert.deepEqual(sum.kinds.study,{cursor:0,records:0});
+ assert.deepEqual(sum.kinds['novel-reading'],{cursor:0,records:0});
  const wipe=await (await handleAccounts(req('DELETE','/api/sync',undefined,bearer(pc.token)),r.env,T0)).json();
  assert.equal(wipe.deleted,3);
  const db=r.env.DB.raw;

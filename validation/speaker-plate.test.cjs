@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 'use strict';
+const {openAppPage} = require('./helpers/edge-page-ready.cjs');
 /* 2026-11-29 (群友, MeguLit 1.4.26: 「人名也会被隐藏 …很多游戏都这样」): with the game's text hidden, the game's name plate was empty
    and the reader showed no name either. Engines whose hide path is known to keep the game's name box declare it in their profile
    (hide.nameChannel, owner: 分引擎; Ciel 'inline' with nameBrackets 【】); for every other engine the reader shows the speaker it knows just above its own line while the hide is on
@@ -113,8 +114,8 @@ test('reader: the plate shows the speaker just above the line in the line\'s col
   await new Promise(r=>server.listen(0,'127.0.0.1',r));cdp=await startEdge(path.join(temp,'edge'));
   await cdp.send('Emulation.setDeviceMetricsOverride',{width:1280,height:720,deviceScaleFactor:1,mobile:false});
   await cdp.send('Emulation.setEmulatedMedia',{features:[{name:'prefers-reduced-motion',value:'reduce'}]});
-  await cdp.send('Page.navigate',{url:`http://127.0.0.1:${server.address().port}/reader/index.html`});
-  await waitFor(cdp,'!!window.__MEGULIT_READER_READY__&&!!window.__megulitTextPosition',20000);
+  await openAppPage(cdp, 'reader', `http://127.0.0.1:${server.address().port}/reader/index.html`);
+  await waitFor(cdp,'!!window.__megulitTextPosition',20000);
   await cdp.evaluate(`(()=>{const f=document.createElement('div');f.style.cssText='position:fixed;inset:0;z-index:-2147483647;pointer-events:none;background:linear-gradient(160deg,#3b2a35,#14161d)';document.body.prepend(f);
    const b=window.__megulitChinese;window.__megulitMode.set('translation');
    b.galLayout({readerX:400,readerY:560,readerWidth:787,readerHeight:140,clientX:100,clientY:40,clientWidth:1080,clientHeight:660});
@@ -160,6 +161,21 @@ test('reader: the plate shows the speaker just above the line in the line\'s col
   assert.equal((await plate()).name,'','read mode: off');
   await cdp.evaluate(`window.__megulitChinese.galStatus({hookSpeakerPlate:true})`);await sleep(300);
   assert.equal((await plate()).name,'蓮','hide mode again with the line still up: the plate comes back');
+  // Retail Utage intro: the game assigns one character-table RGB to both TMP components.
+  const inks=[];
+  for(const [seq,name,line,color] of [
+   [7,'夢羽','「んしょっ……ばり重か～。ライト、ここでよかかな？」','#e44989'],
+   [8,'古賀','「はい！　お二人とも、ありがとうございます」','#f05000'],
+  ]){
+   await say({hookSequence:seq,hookSource:line,hookSpeaker:name,hookSpeakerPlate:true,hookUseSpeakerColors:true,
+    hookSourceColors:[{start:0,end:line.length,color}]});
+   const glyphs='.megulit-hook-reader .sentence-text:not(.megulit-old-line) .char-token';
+   await waitFor(cdp,`[...document.querySelectorAll('${glyphs}')].map(g=>g.textContent).join('')===${JSON.stringify(line)}`);
+   await waitFor(cdp,`getComputedStyle(document.querySelector('.mg-speaker-plate')).color===getComputedStyle(document.querySelector('${glyphs}')).webkitTextFillColor`);
+   inks.push(await cdp.evaluate(`(()=>{const p=document.querySelector('.mg-speaker-plate');return [p.textContent,getComputedStyle(p).color,[...new Set([...document.querySelectorAll('${glyphs}')].map(n=>getComputedStyle(n).webkitTextFillColor))]]})()`));
+   await shot('utage-'+seq);
+  }
+  assert.deepEqual(inks,[['夢羽','rgb(228, 73, 137)',['rgb(228, 73, 137)']],['古賀','rgb(240, 80, 0)',['rgb(240, 80, 0)']]]);
   await cdp.evaluate(`window.__megulitChinese.galStatus({type:'gameClosed',hookSource:null})`);await sleep(200);
   assert.equal(await cdp.evaluate(`document.querySelectorAll('.mg-speaker-plate').length`),0,'a closed game removes it');
  }finally{await cdp?.stop().catch(()=>{});await new Promise(r=>server.close(r));fs.rmSync(temp,{recursive:true,force:true});}});

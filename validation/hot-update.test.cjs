@@ -41,10 +41,11 @@ function makeZip(dir,files,manifest){
 }
 function makeRoot(){const root=fs.mkdtempSync(path.join(os.tmpdir(),'hot-'));fs.writeFileSync(path.join(root,'MeguLit.exe'),'exe');fs.mkdirSync(path.join(root,'web'));fs.writeFileSync(path.join(root,'web','app.js'),'old');return root;}
 
-test('hot update: files are verified, old copies kept, and the exe recorded',{skip:process.platform!=='win32'},()=>{
+test('hot update: files are verified, old copies kept, and the exe recorded',{skip:process.platform!=='win32'},async t=>{
  const root=makeRoot(),body={'web/app.js':'new app','services/new.cjs':'module.exports=1'};
+ t.after(()=>fs.rmSync(root,{recursive:true,force:true}));
  const zip=makeZip(root,body,{version:'1.5.2',from:'1.5.1',files:Object.entries(body).map(([p,b])=>({path:p,sha256:sha(Buffer.from(b))}))});
- const m=hot.apply(root,zip);assert.equal(m.version,'1.5.2');
+ const m=await hot.apply(root,zip,{digest:sha(fs.readFileSync(zip))});assert.equal(m.version,'1.5.2');
  assert.equal(fs.readFileSync(path.join(root,'web','app.js'),'utf8'),'new app');
  assert.equal(fs.readFileSync(path.join(root,'services','new.cjs'),'utf8'),'module.exports=1');
  assert.equal(fs.readFileSync(path.join(root,'cache','update','hot-rollback','1.5.2','web','app.js'),'utf8'),'old');
@@ -52,12 +53,13 @@ test('hot update: files are verified, old copies kept, and the exe recorded',{sk
  assert.equal(rec.exe,hot.exeStamp(root));assert.equal(rec.version,'1.5.2');
  assert.equal(fs.existsSync(path.join(root,'cache','update','hot-stage')),false);
 });
-test('hot update: a wrong hash or a refused path writes nothing',{skip:process.platform!=='win32'},()=>{
+test('hot update: a wrong hash or a refused path writes nothing',{skip:process.platform!=='win32'},async t=>{
  const root=makeRoot();
+ t.after(()=>fs.rmSync(root,{recursive:true,force:true}));
  let zip=makeZip(root,{'web/app.js':'new'},{version:'1.5.2',files:[{path:'web/app.js',sha256:'0'.repeat(64)}]});
- assert.throws(()=>hot.apply(root,zip),/HOT_HASH_MISMATCH/);
+ await assert.rejects(hot.apply(root,zip,{digest:sha(fs.readFileSync(zip))}),/HOT_HASH_MISMATCH/);
  zip=makeZip(root,{'native/x.dll':'x'},{version:'1.5.2',files:[{path:'native/x.dll',sha256:sha(Buffer.from('x'))}]});
- assert.throws(()=>hot.apply(root,zip),/HOT_PATH_REJECTED/);
+ await assert.rejects(hot.apply(root,zip,{digest:sha(fs.readFileSync(zip))}),/HOT_PATH_REJECTED/);
  assert.equal(fs.readFileSync(path.join(root,'web','app.js'),'utf8'),'old');
  assert.equal(fs.existsSync(path.join(root,'data','hot-update.json')),false);
 });

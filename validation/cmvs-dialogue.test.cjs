@@ -147,6 +147,7 @@ test('CMVS keeps all options when their function jumps over dialogue commands', 
     clearInterval(hook.timer);
     hook.trace = () => {};
     await bind(hook, root, exe, profileFor({engine:'cmvs', exe}));
+    assert.ok(hook.scriptSync, 'a recognized legacy menu must not disable the semantic index');
     hook.choice = {options:() => options};
     let located;
     hook.locateChoices = texts => { located = texts; };

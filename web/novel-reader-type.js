@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+import { syncReaderRange } from './novel-reader-controls.js';
 
 /* 阅读器的字体与排版：日文、中文各设一套字体 / 字号 / 字重 / 行距 / 字距，旁边一段日中对照样文实时预览。
    字体列表里每个字体名都用它自己的字形画出来；MeguLit 自带的字体和本机已装的系统字体都在里面。
@@ -170,13 +171,13 @@ const fmt = (key, value) => key === 'weight' ? String(Math.round(value)) : key =
 
 /* ctx: { prefs, bookLang, locale, esc, panelEl, save, apply, relayout, back } */
 export function bindType(ctx) {
-  const { prefs, bookLang, locale, esc, panelEl, save, apply, relayout, back } = ctx;
+  const { prefs, bookLang, locale, esc, panelEl, save, setSize, apply, relayout, back } = ctx;
   const t = typeText(locale);
   const { main } = roles(bookLang);
   let tab = main, system = [], filter = '';
   const fontsEl = panelEl.querySelector('[data-type-fonts]');
   const auto = { size: prefs.size, weight: prefs.paper === 'bold' ? 700 : 400, lh: prefs.lineHeight, track: 0.02 };
-  const autoOf = key => tab === main || key !== 'size' ? auto[key] : Math.max(13, Math.round(prefs.size * 0.86));
+  const autoOf = key => key !== 'size' ? auto[key] : tab === main ? prefs.size : Math.max(13, Math.round(prefs.size * 0.86));
   const valueOf = key => { const v = prefs.type[tab][key]; return v === AUTO ? autoOf(key) : v; };
 
   const paintPreview = () => {
@@ -199,7 +200,7 @@ export function bindType(ctx) {
       const input = row.querySelector('input'), out = row.querySelector('output');
       const mainSize = field.key === 'size' && tab === main;
       const value = mainSize ? prefs.size : valueOf(field.key);
-      input.value = String(value);
+      syncReaderRange(input, value);
       out.value = fmt(field.key, value) + (prefs.type[tab][field.key] === AUTO && !mainSize ? ' · ' + t.auto : '');
     }
   };
@@ -235,18 +236,22 @@ export function bindType(ctx) {
     row.querySelector('input').oninput = event => {
       const value = event.target.valueAsNumber;
       const mainSize = field.key === 'size' && tab === main;
-      if (mainSize) prefs.size = value;
-      else if (field.key === 'lh' && tab === main) { prefs.type[tab].lh = value; }
-      else prefs.type[tab][field.key] = value;
+      if (mainSize) {
+        setSize(value);
+        paintFields();
+        paintPreview();
+        return;
+      }
+      prefs.type[tab][field.key] = value;
       paintFields(); commit(true);
     };
   }
   panelEl.querySelector('[data-type-reset]').onclick = () => {
     prefs.type[tab] = blank();
-    if (tab === main) prefs.size = 19;
+    if (tab === main) setSize(19);
     repaint(); commit(true);
   };
   panelEl.querySelector('.nr-custom-back').onclick = back;
   repaint();
-  systemFonts().then(list => { system = list; if (panelEl.isConnected) { repaint(); apply(system); } });
+  systemFonts().then(list => { system = list; if (fontsEl.isConnected) { repaint(); apply(system); } });
 }

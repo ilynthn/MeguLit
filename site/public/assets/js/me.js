@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 /* megulit.com /me/: the user centre. Read-only view of what the desktop app synced (relay /api/sync), kept in IndexedDB so it
    opens instantly and works offline. Every piece of synced text is put on the page with textContent, never as HTML. */
+import { prepareDecorations } from './motion.js';
 import { KINDS, SHARDS, syncKinds, buildStats, filterSentences, filterWords, parseDefinitions, lookupAt, formatDuration, displayName, initialOf, isWordChar, MASTERY } from './me-core.mjs';
 import { store, getMeta, setMeta, delMeta, allData, allRows, wipeAll } from './me-store.mjs';
 import * as relay from './me-api.mjs';
@@ -19,6 +20,7 @@ const h = (tag, props, ...kids) => {
   for (const kid of kids.flat(Infinity)) { if (kid == null || kid === false) continue; el.append(kid.nodeType ? kid : document.createTextNode(String(kid))); }
   return el;
 };
+prepareDecorations();
 const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 let lang = pickLang(new URLSearchParams(location.search).get('lang') || ls.get('megulit-lang'), navigator.languages || [navigator.language]);

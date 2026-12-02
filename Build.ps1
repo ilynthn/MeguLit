@@ -65,18 +65,27 @@ $taskVsDev = Resolve-First (@($env:MEGULIT_VS, (Join-Path $taskTools 'vs2022\Com
 if (-not $taskVsDev) { throw 'VsDevCmd.bat not found: the MSVC C++ toolset is needed for the native DLLs (set MEGULIT_VS)' }
 $env:MEGULIT_VS = $taskVsDev; Remove-Item Env:MEGULIT_FONT_OUT -ErrorAction SilentlyContinue
 # stderr is merged inside the child: VsDevCmd's harmless "vswhere.exe is not recognized" must not stop the build under ErrorAction Stop.
+function Invoke-TaskPowerShell([string]$Script,[switch]$Isolated) {
+ $previous = $env:MEGULIT_BUILD_STEP_PATH
+ try {
+  $env:MEGULIT_BUILD_STEP_PATH = $Script
+  $powerShell = Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe'
+  $arguments = @('-NonInteractive','-NoProfile','-ExecutionPolicy','Bypass','-Command','& $env:MEGULIT_BUILD_STEP_PATH 2>&1; exit $LASTEXITCODE')
+  if ($Isolated) { & $taskNode (Join-Path $taskRoot 'tools/run-isolated.cjs') $powerShell @arguments | Out-Host }
+  else { & $powerShell @arguments | Out-Host }
+  return $LASTEXITCODE
+ } finally { $env:MEGULIT_BUILD_STEP_PATH = $previous }
+}
 function Invoke-TaskCmd([string]$Script) {
- if ($Script -like '*.ps1') { & powershell.exe -NoProfile -ExecutionPolicy Bypass -Command "& '$Script' 2>&1; exit `$LASTEXITCODE" | Out-Host; return $LASTEXITCODE }
+ if ($Script -like '*.ps1') { return (Invoke-TaskPowerShell $Script) }
  & cmd /c ('""' + $Script + '" 2>&1"') | Out-Host; return $LASTEXITCODE }
 function Invoke-TaskSelfTest([string]$Script) {
- $body = "& '" + $Script.Replace("'","''") + "'; exit `$LASTEXITCODE"
- $encoded = [Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($body))
- $powerShell = Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe'
- & $taskNode (Join-Path $taskRoot 'tools/run-isolated.cjs') $powerShell -NonInteractive -NoProfile -ExecutionPolicy Bypass -EncodedCommand $encoded | Out-Host
- return $LASTEXITCODE
+ return (Invoke-TaskPowerShell $Script -Isolated)
 }
 foreach ($taskNb in (Get-Content -LiteralPath (Join-Path $taskRoot 'native/native-builds.json') -Raw | ConvertFrom-Json)) {
- if ($taskNb.requires -and -not (Test-Path -LiteralPath $taskNb.requires)) { Write-Warning "native $($taskNb.name): $($taskNb.requires) not on this machine, not rebuilt"; continue }
+ $taskRequiredSource = $taskNb.requires
+ if ($taskNb.name -eq 'megulithook' -and $env:MEGULIT_HOOK_TREE) { $taskRequiredSource = Join-Path $env:MEGULIT_HOOK_TREE 'src' }
+ if ($taskRequiredSource -and -not (Test-Path -LiteralPath $taskRequiredSource)) { Write-Warning "native $($taskNb.name): $taskRequiredSource not on this machine, not rebuilt"; continue }
  if ((Invoke-TaskCmd (Join-Path $taskRoot $taskNb.build)) -ne 0) { throw "Native build failed: $($taskNb.name) ($($taskNb.build))" }
  foreach ($taskSt in @($taskNb.selftests)) { if (-not $taskSt) { continue }
   if ($taskNb.selftestNeeds -eq 'python' -and -not (Get-Command python.exe -ErrorAction SilentlyContinue)) { Write-Warning "native $($taskNb.name): no python on PATH, $taskSt skipped"; continue }
