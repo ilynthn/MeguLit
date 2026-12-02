@@ -24,6 +24,12 @@
 #pragma comment(lib, "psapi.lib")
 #include "MinHook.h"
 #include "FontDotPatch.h"
+#ifdef MEGULIT_FONTDOT_LOCK_TEST
+#include "selftest/ReadLockProbe.h"
+#else
+using ScanMutex = std::mutex;
+#define AcquireRangeShared AcquireSRWLockShared
+#endif
 
 namespace {
 typedef BOOL(WINAPI *ReadFileFn)(HANDLE, LPVOID, DWORD, LPDWORD, LPOVERLAPPED);
@@ -33,7 +39,7 @@ ReadFileFn ORead;
 //   ReadLock  - Ranges and Checked, the game's read path (shared for lookups, exclusive for a short append).
 //   OrigGate  - fonts found by file reads for the scan (NewOriginals, KnownSigs); taken for a push or a swap.
 //   OutLock   - the report queue; a push or a swap. The Writer thread does the pipe I/O.
-std::mutex Gate;
+ScanMutex Gate;
 SRWLOCK ReadLock = SRWLOCK_INIT; volatile LONG RangeCount;
 struct Range { DWORD vol; ULONGLONG id; ULONGLONG at; std::vector<uint8_t> data; };
 std::vector<Range> Ranges;
@@ -140,7 +146,7 @@ void After(HANDLE h, LPVOID buf, DWORD len, LARGE_INTEGER pos) {
    }
   }
   if (any && Live && (keyed || Key(h, &vol, &id))) {
-   AcquireSRWLockShared(&ReadLock);
+   AcquireRangeShared(&ReadLock);
    ULONGLONG a = (ULONGLONG)pos.QuadPart, b = a + len;
    for (auto &r : Ranges) {
     if (r.vol != vol || r.id != id) continue;
@@ -188,7 +194,7 @@ int ScanRegion(uint8_t *base, size_t size);
 void MergeOriginalsLocked();
 int ScanRegionGuarded(uint8_t *base, size_t size) { __try { return ScanRegion(base, size); } __except (EXCEPTION_EXECUTE_HANDLER) { return 0; } }
 int ScanOnce() {
- { std::lock_guard<std::mutex> g(Gate); MergeOriginalsLocked(); }
+ { std::lock_guard<ScanMutex> g(Gate); MergeOriginalsLocked(); }
  int found = 0; SYSTEM_INFO si; GetSystemInfo(&si);
  uint8_t *p = (uint8_t *)si.lpMinimumApplicationAddress, *end = (uint8_t *)si.lpMaximumApplicationAddress;
  HMODULE self = NULL; GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT, (LPCWSTR)&ScanOnce, &self);
@@ -196,7 +202,7 @@ int ScanOnce() {
  while (p < end && VirtualQuery(p, &m, sizeof m)) {
   uint8_t *base = (uint8_t *)m.BaseAddress; size_t size = m.RegionSize;
   bool rw = m.State == MEM_COMMIT && !(m.Protect & (PAGE_GUARD | PAGE_NOACCESS)) && (m.Protect & (PAGE_READWRITE | PAGE_EXECUTE_READWRITE)) && m.Type == MEM_PRIVATE;
-  if (rw && size >= 4096) { std::lock_guard<std::mutex> g(Gate); found += ScanRegionGuarded(base, size); }
+  if (rw && size >= 4096) { std::lock_guard<ScanMutex> g(Gate); found += ScanRegionGuarded(base, size); }
   p = base + size;
  }
  return found;
@@ -237,7 +243,7 @@ void MergeOriginalsLocked() {
  std::vector<FontOriginal> fresh; { std::lock_guard<std::mutex> g(OrigGate); fresh.swap(NewOriginals); }
  for (auto &n : fresh) { bool have = false; for (auto &x : Originals) if (x.sig == n.sig) have = true; if (!have && Originals.size() < 32) Originals.push_back(std::move(n)); }
 }
-void FlushPending() { std::vector<std::string> p; { std::lock_guard<std::mutex> g(Gate); p.swap(Pending); } for (auto &l : p) Report(l); }
+void FlushPending() { std::vector<std::string> p; { std::lock_guard<ScanMutex> g(Gate); p.swap(Pending); } for (auto &l : p) Report(l); }
 const FontOriginal *OriginalOf(const MemFont &f) { for (auto &x : Originals) if (x.sig == f.sig && !x.bytes.empty()) return &x; return NULL; }
 bool StillOurs(const MemFont &f, size_t size) {
  MEMORY_BASIC_INFORMATION m; if (!VirtualQuery(f.at, &m, sizeof m) || m.State != MEM_COMMIT || !(m.Protect & (PAGE_READWRITE | PAGE_EXECUTE_READWRITE))) return false;
@@ -261,13 +267,16 @@ DWORD WINAPI BeatWatch(void *) {
   Sleep(250); bool live = DotsLive();
   if (live == (Live != 0)) continue;
   InterlockedExchange(&Live, live ? 1 : 0);
-  int n; { std::lock_guard<std::mutex> g(Gate); MergeOriginalsLocked(); n = SwitchGuarded(live); }
+  int n; { std::lock_guard<ScanMutex> g(Gate); MergeOriginalsLocked(); n = SwitchGuarded(live); }
   if (live) Report("ToMe_FONTDOT status live fonts=" + std::to_string(n));
   else { Report(std::string("ToMe_FONTDOT status ") + (served || n > 0 ? "needs-relaunch" : "paused") + " fonts=" + std::to_string(n)); }
-  { std::lock_guard<std::mutex> g(Gate); served = served || n > 0 || !Originals.empty(); }
+  { std::lock_guard<ScanMutex> g(Gate); served = served || n > 0 || !Originals.empty(); }
  }
 }
 DWORD WINAPI Scanner(void *) {
+#ifdef MEGULIT_FONTDOT_LOCK_TEST
+ scannerThread = true;
+#endif
  for (int i = 0; i < 30; i++) { ScanOnce(); FlushPending(); if (Trace && (i % 5) == 4) TraceMapped(); Report(""); Sleep(2000); }
  for (;;) { ScanOnce(); FlushPending(); Report(""); Sleep(10000); }
 }

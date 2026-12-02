@@ -5,6 +5,7 @@
 module.exports={
  engine:'yuris',
  settings:{
+  source:{scriptSemantics:true},
   /* #1143 (euphoria HD) and E334 (女装山脈): with Ctrl held the script stream hands over every skipped line as one text; an ADV box shows
      at most about 90 characters, so a merged text with no speaker change keeps its last sentences up to that */
   page:{skipMergedTail:90},

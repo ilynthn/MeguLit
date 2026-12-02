@@ -89,6 +89,14 @@ public class GalWindowBridge {
     static Rect OriginalRect;
     static IntPtr OriginalRegion;
     [DllImport("user32.dll")]static extern int GetWindowRgn(IntPtr window,IntPtr region);
+    static CaptureSchedule Schedule;
+    static volatile bool Recovering;static int ObservedEpoch;
+    static CaptureSchedule.FrameGroup SceneFrames,ScriptRowFrames;
+    static DateTime ConfirmObservationAt;
+    static void BindCapture(IntPtr target){
+        CaptureSchedule.Diagnostic=s=>Emit(new{type="pageLocateStatus",status=s});
+        Schedule=CaptureSchedule.For(target);Schedule.Bind();Glass.Scheduler=Schedule;ObservedEpoch=0;Recovering=false;
+    }
     static GameHookVerifier HookVerifier;
     static bool DialogVisible=true,VisualDetection,SceneDetection,ReaderMenuDown;static readonly GameSceneProbe Scene=new GameSceneProbe();static readonly GameUiLayer GameUi=new GameUiLayer();static DialogDetector Dialog=new DialogDetector();
     static bool Captured,MenuOpen,MenuRegionReady,MenuFocusPending,LookupOpen,IsShown=true,CoverEnabled=true,TranslationMode,FloatingPlaced,ModeConfigured;
@@ -333,7 +341,7 @@ public class GalWindowBridge {
 static int WorkBottom(Rect area){try{return System.Windows.Forms.Screen.FromRectangle(new System.Drawing.Rectangle(area.Left,area.Top,Math.Max(1,area.Right-area.Left),Math.Max(1,area.Bottom-area.Top))).WorkingArea.Bottom;}catch{return area.Bottom;}}
 static Rect SurfaceBounds(Rect reader,Rect game,System.Drawing.Rectangle scan){return scan.IsEmpty?reader:new Rect(Math.Min(reader.Left,game.Left+scan.Left),Math.Min(reader.Top,game.Top+scan.Top),Math.Max(reader.Right,game.Left+scan.Right),Math.Max(reader.Bottom,game.Top+scan.Bottom));}
     static string ExecutableHash(uint pid){try{using(var sha=System.Security.Cryptography.SHA256.Create())using(var input=File.OpenRead(Process.GetProcessById((int)pid).MainModule.FileName))return BitConverter.ToString(sha.ComputeHash(input)).Replace("-","").ToLowerInvariant();}catch{return "";}}
-    static void Bind(IntPtr target,bool activate=false){Scene.Reset();GameUi.Clear();if(target==IntPtr.Zero||target==Overlay||!IsWindow(target))throw new Exception("请选择有效的游戏窗口");FindOverlay();if(Overlay==IntPtr.Zero)throw new Exception("MeguLit 窗口尚未准备好，请稍后再绑定");if(TranslationMode)Capture();Target=target;HasLastRect=false;uint pid;GetWindowThreadProcessId(target,out pid);ForgetGame();TrackedGame=Process.GetProcessById((int)pid);TrackedGameStarted=TrackedGame.StartTime.ToUniversalTime().Ticks;ResetPageLocator(true);WindowGoneAt=DateTime.MinValue;WantedProcess=ProcessName(pid);string executableHash=ExecutableHash(pid);Dialog.Reset();DialogVisible=true;if(activate){CoverEnabled=true;RevealGame(Target);
+    static void Bind(IntPtr target,bool activate=false){lock(Scene)Scene.Reset();GameUi.Clear();if(target==IntPtr.Zero||target==Overlay||!IsWindow(target))throw new Exception("请选择有效的游戏窗口");FindOverlay();if(Overlay==IntPtr.Zero)throw new Exception("MeguLit 窗口尚未准备好，请稍后再绑定");if(TranslationMode)Capture();Target=target;HasLastRect=false;uint pid;GetWindowThreadProcessId(target,out pid);ForgetGame();TrackedGame=Process.GetProcessById((int)pid);TrackedGameStarted=TrackedGame.StartTime.ToUniversalTime().Ticks;ResetPageLocator(true);WindowGoneAt=DateTime.MinValue;WantedProcess=ProcessName(pid);string executableHash=ExecutableHash(pid);lock(Dialog)Dialog.Reset();DialogVisible=true;if(activate){CoverEnabled=true;RevealGame(Target);
             // Binding from the menu keeps the menu open (and the keyboard on it); the game only comes forward without one.
             if(!MenuOpen)SetForegroundWindow(GetAncestor(Target,2));LastZCheck=DateTime.MinValue;}if(AudioWanted)Audio.Start(pid);var gameCaption=new StringBuilder(512);GetWindowText(target,gameCaption,gameCaption.Capacity);Emit(new{type="bound",activateGame=activate,coverEnabled=CoverEnabled,bound=TranslationMode,gameProcessId=pid,gameStarted=Process.GetProcessById((int)pid).StartTime.ToUniversalTime().Ticks.ToString(),gameHwnd=target.ToInt64().ToString(),gameStyleKey=executableHash,gameTitle=gameCaption.ToString(),hookExact474=executableHash=="e77a11486b6d94a42f9d7d39fd768b4e763f163b977d3eaed94cf9e13217f995",interfaceMode=TranslationMode?"translation":"normal",processName=WantedProcess,gameExecutable=ProcessImage(pid),message="游戏窗口已记住；在游戏里按 Alt+M 可重新绑定当前窗口"});}
     // The game's own sound for Anki (GameAudio.cs): recorded only while MeguLit asks for it and a game is bound.
@@ -347,6 +355,10 @@ static Rect SurfaceBounds(Rect reader,Rect game,System.Drawing.Rectangle scan){r
     }catch{}}
     public static bool GameOffScreen(int left,int top,int right,int bottom,int dl,int dt,int dr,int db){int visibleW=Math.Min(right,dr)-Math.Max(left,dl),visibleH=Math.Min(bottom,db)-Math.Max(top,dt);return visibleW<48||visibleH<32;}
     static void ResetPageLocator(bool bind=false){
+        var oldMarker=Interlocked.Exchange(ref MarkerObservation,null);if(oldMarker!=null)oldMarker.Dispose();
+        if(!bind&&Schedule!=null){Schedule.CloseBinding();Schedule=null;Glass.Scheduler=null;}
+        if(bind)BindCapture(Target);
+        if(HookVerifier!=null)HookVerifier.Cancel();
         lock(OutputLock){
             if(PageLocate!=null)PageLocate.Dispose();
             PageLocate=null;
@@ -531,49 +543,89 @@ static Rect SurfaceBounds(Rect reader,Rect game,System.Drawing.Rectangle scan){r
         if(!CoverEnabled)LookupOpen=false;
         Emit(new{type="cover",coverEnabled=CoverEnabled,message=CoverEnabled?"MeguLit 覆盖已显示；Alt+H 可隐藏":"MeguLit 覆盖已隐藏；Alt+H 可恢复"});
     }
+    static void MediaWork(ThreadStart work){new Thread(work){IsBackground=true,Priority=ThreadPriority.BelowNormal,Name="MeguLit media"}.Start();}
+    static List<string> ChoiceCaptions(System.Collections.ArrayList values){
+        var options=new List<string>();
+        if(values!=null)foreach(var value in values){
+            var text=value as string;
+            if(!String.IsNullOrWhiteSpace(text)&&text.Length<=320)options.Add(text);
+            if(options.Count==12)break;
+        }
+        return options;
+    }
     static void Command(Dictionary<string,object> d){
         string type=Str(d,"type");object value;
-        if(type=="dialogConfig"){VisualDetection=Bool(d,"active");SceneDetection=Bool(d,"scene");Scene.Full=SceneDetection;if(WaitMarker!=null)WaitMarker.PresenceWanted=Bool(d,"marker");if(!VisualDetection){Dialog.Reset();DialogVisible=true;}}
-        else if(type=="dialogCalibrate"){Rect rect;if(Target!=IntPtr.Zero&&GetClientRect(Target,out rect)){bool success=Dialog.Calibrate(Target,rect.Right,rect.Bottom,Num(d,"x",2),Num(d,"y",58),Num(d,"width",96),Num(d,"height",2));Emit(new{type="dialogCalibration",success=success,message=success?"已记录对话框边缘，请勿把人物或字幕放入检测区域":"无法取得游戏画面"});}}
+        if(type=="dialogConfig"){VisualDetection=Bool(d,"active");SceneDetection=Bool(d,"scene");Scene.Full=SceneDetection;if(WaitMarker!=null)WaitMarker.PresenceWanted=Bool(d,"marker");if(!VisualDetection){lock(Dialog)Dialog.Reset();DialogVisible=true;}}
+        else if(type=="dialogCalibrate"){Rect rect;if(Target!=IntPtr.Zero&&GetClientRect(Target,out rect)){bool success;lock(Dialog)success=Dialog.Calibrate(Target,rect.Right,rect.Bottom,Num(d,"x",2),Num(d,"y",58),Num(d,"width",96),Num(d,"height",2));Emit(new{type="dialogCalibration",success=success,message=success?"已记录对话框边缘，请勿把人物或字幕放入检测区域":"无法取得游戏画面"});}}
         else if(type=="windows")ThreadPool.QueueUserWorkItem(delegate{try{Emit(new{type="windows",windows=Windows()});}catch{}}); // read-only and slow (a process lookup per window): kept off the loop so the menu's region is not held up
         else if(type=="gameUi"){object rows;GameUi.Set(Target,d.TryGetValue("items",out rows)?rows as System.Collections.ArrayList:null,Bool(d,"preview"));}
-        else if(type=="dialogSceneLine"){Scene.Line();GameUi.Clear();}
+        else if(type=="dialogSceneLine"){lock(Scene){Scene.Line();Recovering=false;if(Schedule!=null)Schedule.Search(false);}GameUi.Clear();}
         else if(type=="dialogVisibility"){DialogVisible=Bool(d,"visible");}
+        else if(type=="visualActivity"){
+            bool paused=Bool(d,"paused");if(Schedule!=null)Schedule.Activity(paused,Bool(d,"skip"),Bool(d,"hiddenBox"),Bool(d,"pictureScene"));
+            if(paused){if(HookVerifier!=null)HookVerifier.Cancel();if(PageLocate!=null)PageLocate.Scan(Target,false,null,null,false);}
+        }
+        else if(type=="visualPage"){if(Schedule!=null){if(Bool(d,"settled")){Recovering=false;Schedule.Search(false);if(PageLocate!=null)PageLocate.ClearScannedText();}Schedule.Next();}}
+        else if(type=="choicePanel"){if(Schedule!=null)Schedule.ChoicePanel(Bool(d,"visible"));}
+        else if(type=="captureProfile"){if(Schedule!=null)Schedule.Recovery(Bool(d,"recovery"));}
         else if(type=="hookVerify"){if(HookVerifier!=null)HookVerifier.Request(Target,d);}
-        else if(type=="choiceLocate"){object list;var options=new List<string>();if(d.TryGetValue("options",out list)&&list is System.Collections.ArrayList)foreach(object o in (System.Collections.ArrayList)list){string t=Convert.ToString(o);if(!String.IsNullOrWhiteSpace(t)&&t.Length<=120&&options.Count<12)options.Add(t);}if(PageLocate!=null&&Target!=IntPtr.Zero)PageLocate.RequestChoices(Target,options,Bool(d,"loose"));}
+        else if(type=="choiceLocate"){object list;var options=ChoiceCaptions(d.TryGetValue("options",out list)?list as System.Collections.ArrayList:null);if(PageLocate!=null&&Target!=IntPtr.Zero)PageLocate.RequestChoices(Target,options,Bool(d,"loose"));}
+        else if(type=="menuVisibility"){
+            if(Bool(d,"open")){if(Schedule!=null)Schedule.Search(false);if(PageLocate!=null)PageLocate.RelocateMenu(Target);}
+            else if(PageLocate!=null)PageLocate.ClearMenu();
+        }
+        else if(type=="menuGeometry"&&PageLocate!=null){
+            int sw=(int)Num(d,"sw",0),sh=(int)Num(d,"sh",0);
+            var clip=new System.Drawing.Rectangle(0,0,sw,sh);
+            object vp;
+            if(d.TryGetValue("viewport",out vp)&&vp is System.Collections.ArrayList){
+                var v=(System.Collections.ArrayList)vp;
+                clip=System.Drawing.Rectangle.Intersect(clip,System.Drawing.Rectangle.FromLTRB(Convert.ToInt32(v[0]),Convert.ToInt32(v[1]),Convert.ToInt32(v[2]),Convert.ToInt32(v[3])));
+            }
+            var rows=new List<PageLocator.Row>();
+            foreach(Dictionary<string,object> row in (System.Collections.ArrayList)d["rows"]){
+                var box=System.Drawing.Rectangle.Intersect(clip,new System.Drawing.Rectangle((int)Num(row,"x",0),(int)Num(row,"y",0),(int)Num(row,"w",0),(int)Num(row,"h",0)));
+                if(box.Width>0&&box.Height>0)rows.Add(new PageLocator.Row(Str(row,"text"),box){SourceIndex=(int)Num(row,"start",0)});
+            }
+            PageLocate.PlaceMenu(Target,Str(d,"slot"),Str(d,"text"),rows,sw,sh);
+        }
+        else if(type=="menuLocate"){if(PageLocate!=null)PageLocate.RequestMenu(Target,Str(d,"slot"),Str(d,"text"),Str(d,"column"));}
         else if(type=="pageLocate"){if(PageLocate!=null&&Target!=IntPtr.Zero)PageLocate.Request(Target,Str(d,"text"),Bool(d,"art"));}
         /* 2026-11-12 art scan (OCR read path): MeguLit asks for it while no hook line is current; PageLocator reads the picture and emits artText */
-        else if(type=="artScan"){if(PageLocate!=null)PageLocate.Scan(Target,Bool(d,"on")&&Target!=IntPtr.Zero,Str(d,"dialog"),Str(d,"speaker"),Bool(d,"band"),Bool(d,"foreign"),Bool(d,"slow"));}
+        else if(type=="artScan"){if(PageLocate!=null)PageLocate.Scan(Target,Bool(d,"on")&&Target!=IntPtr.Zero,Str(d,"dialog"),Str(d,"speaker"),Bool(d,"band"),Bool(d,"foreign"),Bool(d,"slow"),d.ContainsKey("artPages")?d["artPages"] as System.Collections.IList:null,Bool(d,"namedOnly"));}
         else if(type=="maskAssist"){if(TextMask!=null)TextMask.Assist(Str(d,"source"));}
         else if(type=="hookVerifyCancel"){if(HookVerifier!=null)HookVerifier.Cancel();}
         else if(type=="gameAudio"){AudioWanted=Bool(d,"enabled");uint pid=0;if(AudioWanted&&Target!=IntPtr.Zero)GetWindowThreadProcessId(Target,out pid);if(AudioWanted&&pid!=0)Audio.Start(pid);else if(!AudioWanted)Audio.Stop();}
         /* 2026-11-21 runtime sample: {type:"clientShot",id,maxEdge,maxBytes} -> the whole client area, full size + a scaled copy (GameAudio.ClientShot) */
         else if(type=="clientShot"){string id=Str(d,"id");IntPtr target=Target;object me,mb;int maxEdge=d.TryGetValue("maxEdge",out me)?Math.Max(64,Math.Min(4096,Convert.ToInt32(me))):960,maxBytes=d.TryGetValue("maxBytes",out mb)?Math.Max(16*1024,Math.Min(2*1024*1024,Convert.ToInt32(mb))):150*1024;
-            ThreadPool.QueueUserWorkItem(delegate{string full="",small="";try{Rect rect;if(target!=IntPtr.Zero&&GetClientRect(target,out rect))GameAudio.ClientShot(target,rect.Right,rect.Bottom,maxEdge,maxBytes,out full,out small);}catch{}
+            MediaWork(delegate{string full="",small="";try{Rect rect;if(target!=IntPtr.Zero&&GetClientRect(target,out rect))GameAudio.ClientShot(target,rect.Right,rect.Bottom,maxEdge,maxBytes,out full,out small);}catch{}
                 try{Emit(new{type="clientShot",id=id,full=full,small=small});}catch{}});}
         else if(type=="sceneShot"){string id=Str(d,"id");IntPtr target=Target;
-            ThreadPool.QueueUserWorkItem(delegate{string jpeg="",hash="";double score=0;try{Rect rect;if(target!=IntPtr.Zero&&GetClientRect(target,out rect))jpeg=GameAudio.SceneShot(target,rect.Right,rect.Bottom,out score,out hash);}catch{}
+            MediaWork(delegate{string jpeg="",hash="";double score=0;try{Rect rect;if(target!=IntPtr.Zero&&GetClientRect(target,out rect))jpeg=GameAudio.SceneShot(target,rect.Right,rect.Bottom,out score,out hash);}catch{}
                 try{Emit(new{type="sceneShot",id=id,jpeg=jpeg,score=score,hash=hash});}catch{}});}
         /* 2026-11-13 collected sentence pictures: a full clean frame (asked only while the dialogue box is hidden) and a cheap probe of the top hash */
         /* 2026-11-15 overlay placement (core/glyph-locate-host.cjs): one lossless BGRA picture of the game window (GameCapture:
            window DC first, rate-limited PrintWindow, never the screen) written raw to a .megulit-frame file under the cache;
            asked twice per line and only while a game's text position is being learned */
         else if(type=="rawFrame"){string id=Str(d,"id"),file=Str(d,"file");IntPtr target=Target,overlay=Overlay;
-            ThreadPool.QueueUserWorkItem(delegate{bool ok=false;int w=0,h=0;try{Rect rect;if(target!=IntPtr.Zero&&file.EndsWith(".megulit-frame",StringComparison.OrdinalIgnoreCase)&&GetClientRect(target,out rect)&&rect.Right>0&&rect.Bottom>0&&rect.Right<=8192&&rect.Bottom<=8192){w=rect.Right;h=rect.Bottom;
-                using(var bmp=new System.Drawing.Bitmap(w,h,System.Drawing.Imaging.PixelFormat.Format32bppArgb)){if(GameCapture.Picture(target,bmp)){var data=bmp.LockBits(new System.Drawing.Rectangle(0,0,w,h),System.Drawing.Imaging.ImageLockMode.ReadOnly,System.Drawing.Imaging.PixelFormat.Format32bppArgb);
+            bool row=d.ContainsKey("scriptRowConfirm");
+            if(row&&!Bool(d,"scriptRowConfirm")&&Schedule!=null)ScriptRowFrames=new CaptureSchedule.FrameGroup(Schedule.Epoch,4);
+            var group=row?ScriptRowFrames:null;
+            MediaWork(delegate{bool ok=false;int w=0,h=0;try{Rect rect;if(target!=IntPtr.Zero&&file.EndsWith(".megulit-frame",StringComparison.OrdinalIgnoreCase)&&GetClientRect(target,out rect)&&rect.Right>0&&rect.Bottom>0&&rect.Right<=8192&&rect.Bottom<=8192){w=rect.Right;h=rect.Bottom;
+                using(var bmp=new System.Drawing.Bitmap(w,h,System.Drawing.Imaging.PixelFormat.Format32bppArgb)){if(CaptureSchedule.For(target).Run(row?CaptureSchedule.Use.ScriptRow:CaptureSchedule.Use.Glyph,()=>GameCapture.ScheduledBlt(target,bmp),group:group)){var data=bmp.LockBits(new System.Drawing.Rectangle(0,0,w,h),System.Drawing.Imaging.ImageLockMode.ReadOnly,System.Drawing.Imaging.PixelFormat.Format32bppArgb);
                 var bytes=new byte[w*h*4];try{for(int y=0;y<h;y++)Marshal.Copy(new IntPtr(data.Scan0.ToInt64()+(long)y*data.Stride),bytes,y*w*4,w*4);}finally{bmp.UnlockBits(data);}File.WriteAllBytes(file,bytes);ok=true;}}}}catch{}
                 Point gameOrigin=new Point(),overlayOrigin=new Point();int[] clientOrigin=null;
                 if(ok&&overlay!=IntPtr.Zero&&ClientToScreen(target,ref gameOrigin)&&ClientToScreen(overlay,ref overlayOrigin))
                     clientOrigin=new[]{gameOrigin.X-overlayOrigin.X,gameOrigin.Y-overlayOrigin.Y};
                 try{Emit(new{type="rawFrame",id=id,ok=ok,file=ok?file:"",width=w,height=h,clientOrigin=clientOrigin});}catch{}});}
         else if(type=="sceneFrame"){string id=Str(d,"id");IntPtr target=Target;
-            ThreadPool.QueueUserWorkItem(delegate{string jpeg="",hash="";double score=0;try{Rect rect;if(target!=IntPtr.Zero&&GetClientRect(target,out rect))jpeg=GameAudio.SceneFrame(target,rect.Right,rect.Bottom,out score,out hash);}catch{}
+            MediaWork(delegate{string jpeg="",hash="";double score=0;try{Rect rect;if(target!=IntPtr.Zero&&GetClientRect(target,out rect))jpeg=GameAudio.SceneFrame(target,rect.Right,rect.Bottom,out score,out hash);}catch{}
                 try{Emit(new{type="sceneFrame",id=id,jpeg=jpeg,score=score,topHash=hash});}catch{}});}
         else if(type=="sceneProbe"){string id=Str(d,"id");IntPtr target=Target;
-            ThreadPool.QueueUserWorkItem(delegate{string hash="";try{Rect rect;if(target!=IntPtr.Zero&&GetClientRect(target,out rect))hash=GameAudio.SceneProbe(target,rect.Right,rect.Bottom);}catch{}
+            MediaWork(delegate{string hash="";try{Rect rect;if(target!=IntPtr.Zero&&GetClientRect(target,out rect))hash=GameAudio.SceneProbe(target,rect.Right,rect.Bottom);}catch{}
                 try{Emit(new{type="sceneProbe",id=id,topHash=hash});}catch{}});}
         else if(type=="mediaClip"){string id=Str(d,"id");long from=(long)Num(d,"from",0),to=(long)Num(d,"to",0);bool shot=Bool(d,"screenshot");IntPtr target=Target;
-            ThreadPool.QueueUserWorkItem(delegate{string wav="",jpeg="";bool voiced=false;try{var voice=GameAudio.Voice(Audio.Range(from,to));if(voice!=null){voiced=true;wav=Convert.ToBase64String(GameAudio.Wav(voice));}
+            MediaWork(delegate{string wav="",jpeg="";bool voiced=false;try{var voice=GameAudio.Voice(Audio.Range(from,to));if(voice!=null){voiced=true;wav=Convert.ToBase64String(GameAudio.Wav(voice));}
                 }catch{}
                 try{Rect rect;if(shot&&target!=IntPtr.Zero&&GetClientRect(target,out rect))jpeg=GameAudio.Screenshot(target,rect.Right,rect.Bottom);/* game window only, never MeguLit's layer (GameCapture.Picture) */}catch{}
                 try{Emit(new{type="mediaClip",id=id,voiced=voiced,wav=wav,jpeg=jpeg,recording=Audio.Active,audioError=Audio.Error});}catch{}});}
@@ -622,6 +674,7 @@ static Rect SurfaceBounds(Rect reader,Rect game,System.Drawing.Rectangle scan){r
         else if(type=="wheelDecision"){int id;if(PointerGate!=null&&Int32.TryParse(Str(d,"id"),out id))PointerGate.ResolveWheel(id,Bool(d,"panel"),Bool(d,"panelUp"));}
         else if(type=="quit")Running=false;
     }
+    internal static int MenuScrollPending;
     static bool ReaderMouseDown,ReaderSpaceDown,ReaderEnterDown,ReaderSkipHeld;
     static bool ReaderOwnsPointer(){Point screen,origin=new Point();if(Overlay==IntPtr.Zero||!IsShown||!GetCursorPos(out screen)||!ClientToScreen(Overlay,ref origin))return false;
         int x=screen.X-origin.X,y=screen.Y-origin.Y;return HitRegions.Exists(h=>!h.Pass&&x>=h.Bounds.Left&&x<h.Bounds.Right&&y>=h.Bounds.Top&&y<h.Bounds.Bottom);}
@@ -637,6 +690,17 @@ static Rect SurfaceBounds(Rect reader,Rect game,System.Drawing.Rectangle scan){r
     /* Foreground / minimise event (TopmostGuard hook, runs in this thread's PeekMessage): the same decision as the tick,
        at once. Another program in front, the game minimised or gone: the layer leaves the topmost band directly above the
        game (under the program now in front), the glass host hides; minimised or gone also hides the layer and its masks. */
+    static void RestoreFullscreenLayer(bool returning){
+        // Win32 can hide or minimise the overlay independently of our last placement.
+        if(!ReadingVisible(true,false,false,CoverEnabled,DialogVisible,MenuOpen))return;
+        bool iconic=IsIconic(Overlay);
+        if(!returning&&IsShown&&!iconic&&IsWindowVisible(Overlay))return;
+        if(!FullscreenTarget())return;
+        if(iconic)ShowWindow(Overlay,4); // SW_SHOWNOACTIVATE
+        const uint showWithoutActivation=0x0001|0x0002|0x0010|0x0040|0x0200;
+        SetWindowPos(Overlay,new IntPtr(-1),0,0,0,0,showWithoutActivation);
+        IsShown=IsWindowVisible(Overlay)&&!IsIconic(Overlay);
+    }
     static void GuardLayers(uint ev){
         if(Overlay==IntPtr.Zero||!TranslationMode||Target==IntPtr.Zero)return;
         IntPtr fgWindow=GetForegroundWindow(),fg=GetAncestor(fgWindow,3),gameRoot=GetAncestor(Target,3);
@@ -649,8 +713,10 @@ static Rect SurfaceBounds(Rect reader,Rect game,System.Drawing.Rectangle scan){r
         /* #468: a screenshot tool in front of the game decides nothing; the layer stays where it is, in the picture */
         if(alive&&!iconic&&!gameFront&&!ownFront&&fgPid!=(uint)OverlayPid&&CaptureSurfaceFront(fg))return;
         bool ok=TopmostGuard.MayFloat(alive,iconic,gameFront,ownFront);
+        bool returning=gameFront&&!LayersMayFloat;
         LayersMayFloat=ok;
         if(ok){
+            if(gameFront)RestoreFullscreenLayer(returning);
             // Activation can reorder the game ahead of the reader before the next capture/placement tick.
             LastZCheck=DateTime.MinValue;
             if(IsShown&&IsWindowVisible(Overlay)&&!IsIconic(Overlay))KeepAboveGame(gameRoot,true);
@@ -732,7 +798,9 @@ static Rect SurfaceBounds(Rect reader,Rect game,System.Drawing.Rectangle scan){r
         string key=s.Front+"|"+s.Float+"|"+s.Context+"|"+s.Pinned+"|"+MenuOpen+"|"+IsShown+"|"+DialogVisible+"|"+CoverEnabled;
         if(bound&&key!=LastLayerKey){LastLayerKey=key;/* the place is checked in this pass, not up to 250 ms later */LastZCheck=DateTime.MinValue;Emit(new{type="layerState",front=s.Front,floating=s.Float,context=s.Context,pinned=s.Pinned,menu=MenuOpen,shown=IsShown,dialog=DialogVisible,cover=CoverEnabled,topmost=Overlay!=IntPtr.Zero&&(GetWindowLong(Overlay,-20)&8)!=0});}
         return s;}
-    static void ReaderInputTick(bool foregroundGame){ReaderActivationPolicy();RefreshReaderPointer();
+    static void ReaderInputTick(bool foregroundGame){
+        if(Interlocked.Exchange(ref MenuScrollPending,0)!=0&&foregroundGame&&PageLocate!=null)PageLocate.RelocateMenu(Target);
+        ReaderActivationPolicy();RefreshReaderPointer();
         bool mouse=(GetAsyncKeyState(0x01)&0x8000)!=0,space=(GetAsyncKeyState(0x20)&0x8000)!=0,enter=(GetAsyncKeyState(0x0d)&0x8000)!=0;
         bool allowed=foregroundGame&&!MenuOpen&&!LookupOpen&&CoverEnabled&&!IsIconic(Target);
         /* the probes are believed only after the game has been back in front, menu and word card closed, for the settle time; a click or key below is a fact and is reported at once */
@@ -775,6 +843,58 @@ static Rect SurfaceBounds(Rect reader,Rect game,System.Drawing.Rectangle scan){r
             }
         }catch{}
     }
+    static int ObservationBusy;
+    static System.Drawing.Bitmap MarkerObservation;
+    static void ObserveWindow(IntPtr window,int width,int height){
+        var schedule=Schedule;if(schedule==null||schedule.ChoicesVisible)return;
+        int epoch=schedule.Epoch;bool recovery=Recovering&&schedule.MayRecover;
+        if(schedule.Paused&&!recovery)return;
+        if(recovery&&!schedule.RecoveryDue)return;
+        if(Interlocked.CompareExchange(ref ObservationBusy,1,0)!=0)return;
+        if(!recovery&&epoch==ObservedEpoch&&(SceneFrames.Remaining==0||DateTime.UtcNow<ConfirmObservationAt)){
+            Interlocked.Exchange(ref ObservationBusy,0);return;
+        }
+        bool first=epoch!=ObservedEpoch;
+        if(first)SceneFrames=new CaptureSchedule.FrameGroup(epoch,4);
+        ObservedEpoch=epoch;
+        ConfirmObservationAt=DateTime.MaxValue;
+        var group=recovery?null:SceneFrames;
+        new Thread(delegate(){
+            try{schedule.Run(CaptureSchedule.Use.Scene,delegate{
+                using(var frame=new System.Drawing.Bitmap(width,height,System.Drawing.Imaging.PixelFormat.Format32bppArgb)){
+                    if(!GameCapture.ScheduledBlt(window,frame))return false;
+                    if(Schedule!=schedule||schedule.Epoch!=epoch)return true;
+                    bool confirm;
+                    lock(Scene){
+                        string old=Scene.Reason;
+                        bool? visible=Scene.Step(frame,DateTime.UtcNow);
+                        if(visible.HasValue)Emit(new{type="dialogScene",visible=visible.Value,reason=Scene.Reason,box=Scene.Box});
+                        else if(Scene.Reason!=old&&Scene.Reason.StartsWith("kept"))Emit(new{type="dialogSceneKept",reason=Scene.Reason});
+                        if(!Scene.AwaitingChange){Recovering=false;schedule.Search(false);}
+                        confirm=Scene.AwaitingChange&&!visible.HasValue;
+                    }
+                    if(VisualDetection){GameCapture.Observation=frame;
+                        try{lock(Dialog){bool? present=Dialog.Tick(window,width,height);if(present.HasValue)Emit(new{type="dialogEvidence",visible=present.Value});confirm|=Dialog.NeedsConfirmation(first);}}
+                        finally{GameCapture.Observation=null;}
+                    }
+                    // One input may need a changed frame, 800 ms of stability, and a final scene decision.
+                    if(confirm)ConfirmObservationAt=DateTime.UtcNow.AddMilliseconds(825);
+                    if(WaitMarker!=null&&WaitMarker.WantsPicture){
+                        var previous=Interlocked.Exchange(ref MarkerObservation,(System.Drawing.Bitmap)frame.Clone());if(previous!=null)previous.Dispose();
+                    }
+                }
+                return true;
+            },recovery,current:()=>Schedule==schedule&&schedule.Epoch==epoch,group:group,retryCurrent:true);}finally{Interlocked.Exchange(ref ObservationBusy,0);}
+        }){IsBackground=true,Priority=ThreadPriority.BelowNormal,Name="MeguLit dialog observation"}.Start();
+    }
+    static void MarkerTick(int width,int height,bool visible,int dx,int dy){
+        using(var frame=Interlocked.Exchange(ref MarkerObservation,null)){
+            if(frame==null&&!WaitMarker.HookDrawing)return;
+            GameCapture.Observation=frame;
+            try{WaitMarker.Tick(Target,width,height,visible,dx,dy);}
+            finally{GameCapture.Observation=null;}
+        }
+    }
     static void Tick(){
         if(HookVerifier!=null)HookVerifier.Tick();
         FindOverlay();if(Overlay==IntPtr.Zero)return;
@@ -785,16 +905,14 @@ static Rect SurfaceBounds(Rect reader,Rect game,System.Drawing.Rectangle scan){r
         Layer=DecideLayer();
         ReaderInputTick(foregroundGame);
         bool sceneInput=foregroundGame&&!MenuOpen&&!LookupOpen&&((GetAsyncKeyState(0x01)<0||GetAsyncKeyState(0x02)<0)&&!ReaderOwnsPointer()||GetAsyncKeyState(0x1B)<0||GetAsyncKeyState(0x20)<0||GetAsyncKeyState(0x0D)<0);
-        if(sceneInput&&!ReaderMenuDown){GameUi.Clear();Scene.Input();}ReaderMenuDown=sceneInput;
-        if(foregroundGame&&GetAsyncKeyState(0x11)<0)Scene.Input();
+        if(sceneInput&&!ReaderMenuDown){GameUi.Clear();lock(Scene){Scene.Input();Recovering=Schedule!=null&&Schedule.MayRecover&&Scene.AwaitingChange;}if(Schedule!=null){Schedule.Next();Schedule.Search(Recovering);}}ReaderMenuDown=sceneInput;
+
         Rect uiRect;var uiOrigin=new Point();
         if(Target!=IntPtr.Zero&&GetClientRect(Target,out uiRect)&&ClientToScreen(Target,ref uiOrigin))GameUi.Tick(Target,new System.Drawing.Rectangle(uiOrigin.X,uiOrigin.Y,uiRect.Right,uiRect.Bottom),foregroundGame&&!MenuOpen&&!LookupOpen&&!IsIconic(Target));
         else GameUi.Clear();
-        /* E578: the text-window probe runs with immersion off too (Scene.Full limits the rest to immersion) */
-        if(ProbesSettled&&Target!=IntPtr.Zero&&!GameCapture.Busy(Target)){
-            Rect sceneRect;var sceneOrigin=new Point();if(GetClientRect(Target,out sceneRect)&&ClientToScreen(Target,ref sceneOrigin)){
-                /* E322: the game window itself, never the screen with MeguLit's own layer on it */string kept=Scene.Reason;bool? present=Scene.Tick(Target,sceneRect.Right,sceneRect.Bottom);if(present.HasValue)Emit(new{type="dialogScene",visible=present.Value,reason=Scene.Reason,box=Scene.Box});else if(Scene.Reason!=kept&&Scene.Reason.StartsWith("kept"))Emit(new{type="dialogSceneKept",reason=Scene.Reason});
-            }
+        if(ProbesSettled&&Target!=IntPtr.Zero){
+            Rect bounds;if(GetClientRect(Target,out bounds)&&bounds.Right>=160&&bounds.Bottom>=120)
+                ObserveWindow(Target,bounds.Right,bounds.Bottom);
         }
         LayersMayFloat=Layer.Float;
         if(!Layer.Float&&(GetWindowLong(Overlay,-20)&8)!=0){if(Target!=IntPtr.Zero&&IsWindow(Target)){/* only a layer that stays visible leaves the topmost band; one that is hidden below keeps its place for the return */if(ReaderLayerPolicy.SinkOnLeave(Layer.Context&&!IsIconic(Target)))TopmostGuard.Sink(Overlay,GetAncestor(Target,2));}else SetWindowPos(Overlay,new IntPtr(-2),0,0,0,0,0x0001|0x0002|0x0010);}
@@ -832,17 +950,18 @@ static Rect SurfaceBounds(Rect reader,Rect game,System.Drawing.Rectangle scan){r
         if(Target==IntPtr.Zero){if(TextMask!=null)TextMask.Hide();if(WaitMarker!=null)WaitMarker.Hide();return;}
         if(!IsWindow(Target)){Target=IntPtr.Zero;DropLayers();Restore();Emit(new{type="bound",bound=false,message="游戏窗口已关闭，等待再次启动"});return;}
         IntPtr fg=GetAncestor(GetForegroundWindow(),3),gameRoot=GetAncestor(Target,3),overlayRoot=GetAncestor(Overlay,3);
-        Rect probeRect;if(VisualDetection&&GetClientRect(Target,out probeRect)){bool? presence=Dialog.Tick(Target,probeRect.Right,probeRect.Bottom);if(presence.HasValue)Emit(new{type="dialogEvidence",visible=presence.Value});}
+
         // The game's own popups (IME candidate list, dialogs) belong to its process but not to its window tree: the IME
         // list of a Chinese input method used to hide the whole reading layer as "fg=other" in Subahibi.
         uint fgPid=0,gamePid=0;GetWindowThreadProcessId(GetForegroundWindow(),out fgPid);GetWindowThreadProcessId(Target,out gamePid);bool gameOwned=Layer.Front==ReaderLayerPolicy.Game;
         bool contextActive=gameOwned||Layer.Front==ReaderLayerPolicy.OwnLayer;
-        bool visible=ReadingVisible(Layer.Context,IsIconic(Target),IsIconic(Overlay),CoverEnabled,DialogVisible,MenuOpen);
+        if(gameOwned&&Layer.Float)RestoreFullscreenLayer(false);
+        bool visible=ReadingVisible(Layer.Context,IsIconic(Target),IsIconic(Overlay),CoverEnabled,DialogVisible||(PageLocate!=null&&PageLocate.PictureVisible),MenuOpen);
         if(!contextActive)MenuFocusPending=false;
         if(!visible){if(IsShown){HideReason("menu="+MenuOpen+"/"+MenuRegionReady+" cover="+CoverEnabled+" dialog="+DialogVisible+" iconic="+IsIconic(Target)+" fg="+(fg==gameRoot?"game":fg==overlayRoot?"overlay":"other"));ShowWindow(Overlay,0);}IsShown=false;if(TextMask!=null)TextMask.Hide();
             // Hidden only because no dialogue was detected: keep looking for the wait marker, so its return brings the layer back.
             Rect probeClient;Point probeOrigin=new Point();
-            if(contextActive&&WaitMarker!=null&&WaitMarker.PresenceWanted&&!DialogVisible&&CoverEnabled&&!IsIconic(Target)&&GetClientRect(Target,out probeClient)&&ClientToScreen(Target,ref probeOrigin)){WaitMarker.ProbeOnly=true;WaitMarker.ScreenX=probeOrigin.X;WaitMarker.ScreenY=probeOrigin.Y;WaitMarker.Tick(Target,probeClient.Right,probeClient.Bottom,true,0,0);}
+            if(contextActive&&WaitMarker!=null&&WaitMarker.PresenceWanted&&!DialogVisible&&CoverEnabled&&!IsIconic(Target)&&GetClientRect(Target,out probeClient)&&ClientToScreen(Target,ref probeOrigin)){WaitMarker.ProbeOnly=true;WaitMarker.ScreenX=probeOrigin.X;WaitMarker.ScreenY=probeOrigin.Y;MarkerTick(probeClient.Right,probeClient.Bottom,true,0,0);}
             else if(WaitMarker!=null)WaitMarker.Hide();
             return;}
         // Bind() only captures the window frame when already in translation mode. Auto-binding at startup happens in normal mode,
@@ -881,7 +1000,7 @@ static Rect SurfaceBounds(Rect reader,Rect game,System.Drawing.Rectangle scan){r
         MaskLayer.Origin(Overlay,Target,box.Left,box.Top);
         // Keep the last cover when another application can obscure the area being sampled.
         if(contextActive&&TextMask!=null)TextMask.Tick(Target,origin.X,origin.Y,client.Right,client.Bottom,CoverEnabled,box.Left-origin.X,box.Top-origin.Y);
-        if(contextActive&&WaitMarker!=null){WaitMarker.ProbeOnly=false;WaitMarker.ScreenX=origin.X;WaitMarker.ScreenY=origin.Y;WaitMarker.Tick(Target,client.Right,client.Bottom,CoverEnabled,box.Left-origin.X,box.Top-origin.Y);}
+        if(contextActive&&WaitMarker!=null){WaitMarker.ProbeOnly=false;WaitMarker.ScreenX=origin.X;WaitMarker.ScreenY=origin.Y;MarkerTick(client.Right,client.Bottom,CoverEnabled,box.Left-origin.X,box.Top-origin.Y);}
     }
     [DllImport("user32.dll")]static extern void DisableProcessWindowsGhosting();
     public static void NoGhostWindows(){try{DisableProcessWindowsGhosting();}catch{}}
@@ -914,7 +1033,7 @@ if(args.Length==2&&args[0]=="--art-scan-file"){Console.OutputEncoding=Encoding.U
         if(args.Length>=1&&args[0]=="--art-scan-mask-test"){string r=PageLocator.ScanMaskSelfTest(args.Length>1?args[1]:null);Console.WriteLine(r=="0"?"PASS art scan mask: MeguLit's menu over a corner painted out, only the game's quote read":r.StartsWith("skip")?"SKIP "+r:"FAIL art scan mask: "+r);return r=="0"||r.StartsWith("skip")?0:1;}
         if(args.Length>=2&&args[0]=="--art-scan-image"){Console.OutputEncoding=new System.Text.UTF8Encoding(false);Console.WriteLine(PageLocator.ScanImage(args[1],args.Length>2?args[2]:null));return 0;}
         if(args.Length>=1&&args[0]=="--art-scan-ocr-test"){string r=PageLocator.ScanOcrSelfTest(args.Length>1?args[1]:null);Console.WriteLine(r=="0"?"PASS art scan OCR: centred opening lines read and grouped, the text box with its name and dialogue left out":(r.StartsWith("skip")?"SKIP "+r:"FAIL art scan OCR: "+r));return r=="0"||r.StartsWith("skip")?0:15;}
-        if(args.Length==1&&args[0]=="--art-scan-self-test"){string r=PageLocator.ScanSelfTest();Console.WriteLine(r=="0"?"PASS art scan: Japanese rows outside the dialogue grouped, shown after two reads, hidden after two misses":"FAIL art scan: "+r);return r=="0"?0:14;}
+        if(args.Length==1&&args[0]=="--art-scan-self-test"){string r=PageLocator.ScanSelfTest();Console.WriteLine(r=="0"?"PASS art scan: Japanese rows outside dialogue shown on the page event and cleared on leaving":"FAIL art scan: "+r);return r=="0"?0:14;}
         if(args.Length==1&&args[0]=="--page-locator-self-test"){bool passed=PageLocator.SelfTest();Console.WriteLine(passed?"PASS page locator: hook line aligned to OCR rows, split where the game wrapped, OCR mistakes tolerated, punctuation kept on its row":"FAIL page locator");return passed?0:12;}
         if(args.Length==1&&args[0]=="--wait-page-marker-self-test"){bool passed=WaitPageMarker.SelfTest();Emit(new{type="wait-page-marker-selftest",passed=passed});return passed?0:10;}
         if(args.Length==1&&args[0]=="--reader-pointer-self-test"){bool passed=ReaderPointerGate.SelfTest();Emit(new{type="reader-pointer-selftest",passed=passed});return passed?0:11;}
@@ -961,6 +1080,9 @@ if(args.Length==2&&args[0]=="--art-scan-file"){Console.OutputEncoding=Encoding.U
             if(b.Left!=140||b.Top!=728||b.Right!=1060||b.Bottom!=936)return 2;
             Rect surface=SurfaceBounds(b,new Rect(100,200,1100,1000),GameTextMask.ScanRegion(1000,800,2,60,96,38));
             if(surface.Left!=120||surface.Top!=680||surface.Right!=1080||surface.Bottom!=984||b.Left-surface.Left!=20||b.Top-surface.Top!=48)return 2;
+            var longCaption=new string('長',320);
+            var captions=ChoiceCaptions(new System.Collections.ArrayList{"戻る",longCaption,longCaption+"字"});
+            if(captions.Count!=2||captions[0]!="戻る"||captions[1]!=longCaption)return 2;
             if(!PageLocator.LooseSelfTest())return 2;
             Emit(new{type="selftest",passed=true});return 0;
         }

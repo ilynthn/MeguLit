@@ -55,6 +55,8 @@ elseif($Version -notmatch '^\d+\.\d+\.\d+[a-z]?$'){throw 'Version must look like
 # that release exists, otherwise the first release of the base.
 $Label=$Version;$Version=$Version -replace '-beta\.\d+$','' -replace '[a-z]$','';$LabelPrefix=if($Label -ne $Version){"v$Label · "}else{''}
 if($Label -ne $Version -and -not $Hotfix){try{$null=Invoke-RestMethod -Uri "https://api.github.com/repos/ilynthn/MeguLit/releases/tags/v$Version" -Headers @{'User-Agent'='MeguLit-release'};$Hotfix=[switch]$true}catch{}}
+# The adapt component loader runs signed engine JS; a release must not trust the development key (tools/adapt-component-release-keys.cjs)
+if(-not $DryRun -and -not $Prepare){$ea=$ErrorActionPreference;$ErrorActionPreference='Continue';& node (Join-Path $Root 'tools/adapt-component-release-keys.cjs');$ErrorActionPreference=$ea;if($LASTEXITCODE -ne 0){throw 'services/adapt-component-keys.json still trusts the development key; the maintainer replaces c1 with the release public key first'}}
 $Body=''
 if(-not $Prepare){
  if(-not $Notes){throw 'Pass -Notes notes.md (or -Prepare to only build)'}
@@ -213,7 +215,7 @@ foreach($f in (git ls-files --cached --others --exclude-standard core services w
 # Prebuilt native helpers added after the previous package (not tracked: *.dll is ignored); E293 scene capture.
 # E301 Ren'Py positions: the DLLs run native/MeguLitRenpy.py, which must ship next to them.
 # E297 cold run helpers (built by Build.ps1, *.exe is not tracked).
-foreach($f in 'native/MeguLitFontDot32.dll','native/MeguLitFontDot64.dll','native/ColdCapture32.exe','native/ColdCapture64.exe','native/ColdDesk.exe','native/MeguLitLaunch32.exe','native/MeguLitLaunch64.exe','native/RuntimeHarvest.exe','native/MeguLitScn32.dll','native/MeguLitScn64.dll','native/MeguLitDpDecline32.dll','native/MeguLitDpDecline64.dll','native/MeguLitKrkr32.dll','native/MeguLitKrkr64.dll','native/MeguLitRenpy32.dll','native/MeguLitRenpy64.dll','native/MeguLitRenpy.py','native/MeguLitFont32.dll','native/MeguLitFont64.dll','native/MeguLitGpu32.dll','native/MeguLitGpu64.dll','native/MeguLitBorderless32.dll','native/MeguLitBorderless64.dll','native/MeguLitBorderlessLaunch32.exe','native/MeguLitBorderlessLaunch64.exe','native/MeguLitCompositor.exe','native/megulithook/MeguLitHook32.dll','native/megulithook/MeguLitHook64.dll'){if(Test-Path -LiteralPath (Join-Path $Root $f)){[void]$names.Add($f)}}
+foreach($f in 'native/megulit-engine.exe','native/MeguLitFontDot32.dll','native/MeguLitFontDot64.dll','native/ColdCapture32.exe','native/ColdCapture64.exe','native/ColdDesk.exe','native/MeguLitLaunch32.exe','native/MeguLitLaunch64.exe','native/RuntimeHarvest.exe','native/MeguLitScn32.dll','native/MeguLitScn64.dll','native/MeguLitDpDecline32.dll','native/MeguLitDpDecline64.dll','native/MeguLitKrkr32.dll','native/MeguLitKrkr64.dll','native/MeguLitRenpy32.dll','native/MeguLitRenpy64.dll','native/MeguLitRenpy.py','native/MeguLitFont32.dll','native/MeguLitFont64.dll','native/MeguLitGpu32.dll','native/MeguLitGpu64.dll','native/MeguLitBorderless32.dll','native/MeguLitBorderless64.dll','native/MeguLitBorderlessLaunch32.exe','native/MeguLitBorderlessLaunch64.exe','native/MeguLitCompositor.exe','native/megulithook/MeguLitHook32.dll','native/megulithook/MeguLitHook64.dll'){if(Test-Path -LiteralPath (Join-Path $Root $f)){[void]$names.Add($f)}}
 # E578 (live beta38: the GDI hide and the glyph hide were merged but the shipped MeguLitHook32.dll / MeguLitFont32.dll were the old builds,
 # so neither ran): a native DLL whose committed sources add a marker string must carry that marker, or the release stops.
 foreach($m in @(@('native/megulithook/MeguLitGdiHide.h','native/megulithook/MeguLitHook32.dll','MeguLit_GDIHIDE'),@('native/megulithook/MeguLitGdiHide.h','native/megulithook/MeguLitHook64.dll','MeguLit_GDIHIDE armed version=2'),@('native/megulithook/MeguLitGdiHide.h','native/megulithook/MeguLitHook32.dll','MeguLit_GDIHIDE armed version=2'),@('native/fontprobe/GlyphMatch.h','native/MeguLitFont32.dll','ToMe_GLYPHHIDE'),@('native/fontprobe/GlyphMatch.h','native/MeguLitFont64.dll','ToMe_GLYPHHIDE'),@('native/fontprobe/FontProbe.cpp','native/MeguLitFont32.dll','ToMe_GLYPHDOT'),@('native/fontprobe/FontProbe.cpp','native/MeguLitFont64.dll','ToMe_GLYPHDOT'),@('native/gpuhide/GpuHide.cpp','native/MeguLitGpu32.dll','MeguLitGpu version=1'),@('native/gpuhide/GpuHide.cpp','native/MeguLitGpu64.dll','MeguLitGpu version=1'))){$src=Join-Path $Root $m[0];$dll=Join-Path $Root $m[1];if((Test-Path -LiteralPath $src)-and(Test-Path -LiteralPath $dll)){$bytes=[IO.File]::ReadAllBytes($dll);if([Text.Encoding]::ASCII.GetString($bytes).IndexOf($m[2],[StringComparison]::Ordinal)-lt 0){throw ($m[1]+' is an old build: it lacks '+$m[2]+' from '+$m[0]+'; rebuild it before releasing')}}}
@@ -327,7 +329,7 @@ elseif($Hotfix){
 }elseif($Beta){
  $rel=Api POST '/releases' @{tag_name=$Tag;target_commitish=$merged.sha;name="MeguLit v$Label (beta)";body=($DownloadLine+"`n`n## MeguLit v$Label (beta)`n`n"+(LangBlocks $Zh $En $false));prerelease=$true;draft=$true;make_latest='false'} # user 2026-11-14: betas are drafts, only the owner sees them
 }else{
- $rel=Api POST '/releases' @{tag_name=$Tag;target_commitish=$merged.sha;name="MeguLit v$Label";body=($DownloadLine+"`n`n## MeguLit v$Label`n`n"+(LangBlocks $Zh $En $false));make_latest='true'}
+ $rel=Api POST '/releases' @{tag_name=$Tag;target_commitish=$merged.sha;name="MeguLit v$Label";body=($DownloadLine+"`n`n## MeguLit v$Label`n`n"+(LangBlocks $Zh $En $false));draft=$true;make_latest='false'}
 }
 if(-not (Done 'release')){$State.releaseId=[int]$rel.id;Mark 'release'}
 # E386 upload with gh: Invoke-RestMethod hung for over an hour on v1.3.0 with no timeout; gh finished in seconds
@@ -357,6 +359,13 @@ if(Done 'hot'){Skip 'hot'}elseif($HotPath){
 }elseif($Hotfix){foreach($stale in @((Api GET "/releases/$($rel.id)").assets | Where-Object {$_.name -match '-hot-from-'})){Api DELETE "/releases/assets/$($stale.id)" | Out-Null}}
 
 if(-not (Done 'hot')){Mark 'hot'}
+# Publish only after both ZIPs are available to release.published. Replacing assets
+# under an existing tag has no published event, so notify the same scanner explicitly.
+if(-not $Beta -and -not (Done 'defender-notified')){
+ if($rel.draft){Api PATCH "/releases/$($rel.id)" @{draft=$false;make_latest='true'} | Out-Null}
+ elseif($Hotfix){Api POST '/dispatches' @{event_type='megulit-packages-uploaded';client_payload=@{tag=$Tag}} | Out-Null}
+ Mark 'defender-notified'
+}
 Step 'verify download'
 $back=Join-Path $work 'check.zip'
 # a hotfix replaces a file under the same URL; the download edge can serve the old one for a few seconds

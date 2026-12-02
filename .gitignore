@@ -30,6 +30,8 @@ cache/
 *.tomebak
 
 # Test output
+# CI 把全部测试输出写到仓库根目录的 test-output.txt（ci.yml），旧代号检查等扫描未跟踪文件的测试不能把它当源码
+/test-output.txt
 validation/*
 !validation/*.test.cjs
 !validation/helpers/

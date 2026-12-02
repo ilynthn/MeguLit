@@ -9,8 +9,47 @@
 use std::path::PathBuf;
 use std::process::ExitCode;
 
+// Each JSON line is one already unpacked script from the existing archive provider.
+fn parse_artemis(input: &str) -> Result<Vec<megulit_engine::Script>, Box<dyn std::error::Error>> {
+    use megulit_engine::ScriptParser;
+    use std::io::{BufRead, BufReader};
+    #[derive(serde::Deserialize)]
+    struct Scene { name: String, source: String }
+    let mut scripts = Vec::new();
+    for line in BufReader::new(std::fs::File::open(input)?).lines() {
+        let scene: Scene = serde_json::from_str(&line?)?;
+        if let Some(script) = megulit_engine::artemis::Ast.parse(&scene.name, scene.source.as_bytes())? {
+            scripts.push(script);
+        }
+    }
+    Ok(scripts)
+}
+
+fn parse(engine: &str, input: &str, output: &str) -> Result<(), Box<dyn std::error::Error>> {
+    use std::io::{BufReader, BufWriter};
+    let scripts = match engine {
+        "artemis" => parse_artemis(input)?,
+        "yuris" => megulit_engine::yuris::parse(BufReader::new(std::fs::File::open(input)?))?,
+        _ => return Err("unknown script parser".into()),
+    };
+    #[derive(serde::Serialize)]
+    struct Parsed { scripts: Vec<megulit_engine::Script> }
+    let mut writer = BufWriter::new(std::fs::File::create(output)?);
+    serde_json::to_writer(&mut writer, &Parsed { scripts })?;
+    std::io::Write::flush(&mut writer)?;
+    Ok(())
+}
+
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
+    if let [cmd, engine, input, output] = args.as_slice() {
+        if cmd == "parse" {
+            return match parse(engine, input, output) {
+                Ok(()) => ExitCode::SUCCESS,
+                Err(e) => { eprintln!("{e}"); ExitCode::FAILURE }
+            };
+        }
+    }
     if args.first().map(String::as_str) != Some("dump") || args.len() < 2 {
         eprintln!("usage: megulit-engine dump <game folder> [--out file.json] [--stats] [--only archive.xp3 ...]");
         return ExitCode::from(1);

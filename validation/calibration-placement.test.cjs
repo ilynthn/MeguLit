@@ -6,6 +6,7 @@ process.env.MEGULIT_RELAY_BASE??='off';/* tests never reach the real relay */
    game's own pixels, never saw the original. 1.4.8 switched the hook to read while calibrating (preflight); that is restored for every
    text path. The Alt+T calibration page also said 「未绑定」 for a bound game when the game was bound before the menu was opened. */
 const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path');
+const os=require('node:os'),{EventEmitter}=require('node:events'),{PassThrough}=require('node:stream');
 const {HookNative}=require('../core/hook-native.cjs');
 const {HookControl}=require('../core/hook-control.cjs');
 const read=f=>fs.readFileSync(path.join(__dirname,'..',f),'utf8');
@@ -52,6 +53,73 @@ test('capture compositor and plain embed pause the same way; placement between c
  for(const opt of [{placement:false,compositor:true,engine:''},{placement:false,engine:''}]){const r=rig(opt);r.control.beginStyleSync(true,'all');assert.deepEqual(r.switches(),[{type:'disable',reason:'reader-preflight'}]);}
  const r=rig();r.hook.preflight=true;/* a KiriKiri baseline preflight outside a calibration does not apply (E472) */r.hook.configure(r.control.host.preferences,r.control.host.state);
  assert.deepEqual(r.switches(),[],'placement keeps the line hidden outside a calibration');
+});
+
+for(const [label,opt] of [
+ ['overlay placement',{placement:true,compositor:false}],
+ ['capture compositor',{placement:false,compositor:true}],
+])test(label+' gives the next line back to the game when the cover is off',()=>{
+ const r=rig(opt),{preferences,state}=r.control.host;
+ assert.equal(r.hook.enabled,true);
+ const off={...state,coverEnabled:false};
+ r.hook.configure(preferences,off);
+ assert.deepEqual(r.switches(),[{type:'disable',reason:'cover-disabled'}],
+  'the game must keep drawing text while the reading layer is hidden');
+ assert.equal(r.hook.route,'read');
+
+ // The same cover state may be sent again during a menu or geometry update.
+ r.hook.configure(preferences,{...off,menu:true});
+ assert.equal(r.switches().length,1);
+ r.hook.configure(preferences,state);
+ assert.deepEqual(r.switches(),[{type:'disable',reason:'cover-disabled'},{type:'enable'}]);
+});
+
+test('cover off keeps explicitly enabled in-game translation',()=>{
+ const r=rig(),{preferences,state}=r.control.host;
+ r.hook.configure({...preferences,embedTranslation:true,translationBlur:false},{...state,coverEnabled:false});
+ assert.deepEqual(r.switches(),[]);
+ assert.equal(r.hook.route,'embed');
+ assert.deepEqual(r.sent.filter(m=>m.type==='embedMode'),[{type:'embedMode',mode:'translate'}]);
+});
+
+test('cover off stops and blocks the GDI hide probe',()=>{
+ const r=rig(),host=r.control.host,{preferences,state}=host;
+ r.control.plan='read';
+ r.hook.state.hookThreads=[{id:'read-only',selected:true,sample:'読める台詞です。'}];
+ const probes=()=>r.sent.filter(m=>m.type==='probe').map(m=>m.on);
+ r.control.apply();
+ assert.deepEqual(probes(),[true]);
+ host.state={...state,coverEnabled:false};
+ r.hook.configure(preferences,host.state);
+ r.control.modeChanged();
+ r.control.apply();
+ assert.deepEqual(probes(),[true,false],'the GDI probe must release the original and stay off');
+ host.state=state;
+ r.hook.configure(preferences,state);
+ r.control.modeChanged();
+ r.control.apply();
+ assert.deepEqual(probes(),[true,false,true]);
+});
+
+test('a new bridge never enables hiding with the cover off and blurred in-game translation',async t=>{
+ const root=fs.mkdtempSync(path.join(os.tmpdir(),'megulit-cover-attach-'));
+ for(const file of ['HookBridge.exe','LunaHost64.dll','LunaHook32.dll','LunaHook64.dll'])fs.writeFileSync(path.join(root,file),'');
+ const child=new EventEmitter(),launches=[],commands=[];
+ child.stdin=new PassThrough();
+ child.stdout=new PassThrough();
+ child.stdin.on('data',data=>commands.push(JSON.parse(String(data))));
+ const hook=new HookNative({native:root,hook:root,logs:root},()=>{},(_file,args)=>{launches.push(args);return child;},()=>1000);
+ clearInterval(hook.timer);
+ hook.trace=()=>{};
+ hook.drawSync=()=>{};
+ t.mock.method(HookNative,'syncShippedHook',()=>{});
+ t.mock.method(HookNative,'fetchRuntimeDump',()=>{});
+ t.after(async()=>{child.stdout.end();child.stdin.end();hook.process=null;await hook.stop();fs.rmSync(root,{recursive:true,force:true});});
+ hook.preferences={hookProfile:'embed',embedTranslation:true,translationBlur:true};
+ hook.windowState={bound:true,coverEnabled:false};
+ hook.start({pid:123,hwnd:'456',name:'Game.exe',started:'1795280000000'});
+ assert.ok(launches[0].includes('--read-only'),'the covered bridge must start without original hiding');
+ assert.ok(!commands.some(m=>m.type==='enable'));
 });
 
 test('Alt+T calibration page: the bound window is tracked even while the menu is closed',()=>{

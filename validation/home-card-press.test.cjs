@@ -1,4 +1,5 @@
 'use strict';
+const {openAppPage} = require('./helpers/edge-page-ready.cjs');
 /* 2026-11-27 (user: "按住卡牌往下压的话 这里会有bug") the real home page in headless Edge: pointer on the big cover card, press,
    drag down past the card, let go. The 单击/双击 hint box must never sit on the card while it is pressed or dragged, and after
    letting go both the card and the hint are back where they were. Same for a double-click draw.
@@ -28,7 +29,7 @@ test('pressing and dragging the home cover card never lets the hint box sit on t
  try{edge=await startEdge(path.join(temp,'edge'));}catch(error){if(error.message==='EDGE_NOT_FOUND')return t.skip('Edge unavailable');throw error;}
  const {send,evaluate}=edge;
  await send('Emulation.setEmulatedMedia',{features:[{name:'prefers-reduced-motion',value:'no-preference'}]});
- await send('Page.navigate',{url:`http://127.0.0.1:${web.address().port}/#%7B%7D`});
+ await openAppPage(edge, 'home', `http://127.0.0.1:${web.address().port}/#%7B%7D`);
  const deadline=Date.now()+60000;
  while(!await evaluate(`!!document.querySelector('.tv-cover .tv-face')&&!!document.querySelector('.tv-pop')`).catch(()=>false)){assert.ok(Date.now()<deadline,'home page with its cover card');await sleep(200);}
  await sleep(2500);

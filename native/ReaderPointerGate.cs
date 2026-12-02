@@ -143,6 +143,8 @@ internal sealed class ReaderPointerGate {
         lastHook=GetTickCount();
         if(code==0){
             if(Route((int)message,mouse))return new IntPtr(1);
+            // Only signal the bridge loop. OCR never runs in the mouse callback.
+            if((int)message==0x20a||(int)message==0x202)Interlocked.Exchange(ref GalWindowBridge.MenuScrollPending,1);
             TraceGameClick((int)message,mouse);
         }
         return CallNextHookEx(IntPtr.Zero,code,message,ref mouse);

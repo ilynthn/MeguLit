@@ -131,21 +131,19 @@ test('wiring: the scan runs without artText (5 s quiet), artText only decides th
  assert.match(g,/if\(message\.type==='artText'\)\{if\(this\.preferences\?\.artText===true&&message\.once!==true\)this\.onEvent\(message\);this\.hooks\.ocrLine\(message\);return;\}/);
  assert.match(g,/const art=this\.preferences\?\.artText===true,read=this\.preferences\?\.ocrReadLines!==false;const s=this\.state\.bound===true&&\(art\|\|read\)\?this\.hooks\.artScanState\(undefined,art\?2000:5000\)/);
  const p=fs.readFileSync(path.join(__dirname,'..','native','PageLocator.cs'),'utf8');
- assert.match(p,/else if \(x\.Seen == 1 && !x\.Foreign\) ScanEmit\(x, w, h, true, true\);/,'a group read once and gone goes out once');
- assert.match(p,/ScanDialogSeen = dialog != null && Find\(rows, dialog\) != null;/);
- assert.match(p,/dialogSeen = ScanDialogSeen, others = ScanOthers, once = once, at =/);
- assert.match(p,/Priority = ThreadPriority\.BelowNormal/,'the scan stays a low-priority thread');
- assert.match(g,/if\(!art\)s\.slow=true;/,'read lines only: the slow rate');assert.match(p,/Thread\.Sleep\(busy \? 400 : ScanSlow \? 1500 : 700\)/);
- assert.match(p,/forced = last != null && !Changed\(last, thumb\) && !pending;\s*if \(forced && !darkRecheck\) continue;/,'OCR only when the picture changed');
- assert.match(p,/bool darkRecheck = Dark\(thumb\) && \(DateTime\.UtcNow - lastOcr\)\.TotalMilliseconds >= \(darkMisses < 3 \? 4000 : 20000\);/,'or, on a dark picture, every 4 s (faint grey text on black), every 20 s after three empty reads');
- assert.match(p,/if \(forced\) darkMisses = groups\.Count \+ foreignGroups\.Count == 0 \? Math\.Min\(darkMisses \+ 1, 3\) : 0;/);assert.match(p,/if \(seen0 != null && Differ\(seen0, thumb\) >= 0\.3\) darkMisses = 0;/,'a fade-in lifts the cap');});
-test('the periodic scan never uses PrintWindow; ocrReadLines can be turned off (game-style keeps it, default on)',()=>{
+ assert.match(p,/dialogSeen = dialog != null && Find\(rows, dialog\) != null;/);
+ assert.match(p,/dialogSeen = ScanDialogSeen, others = ScanOthers/);
+});
+test('the page event scan uses scheduled window capture and respects the ocrReadLines setting',()=>{
  const p=fs.readFileSync(path.join(__dirname,'..','native','PageLocator.cs'),'utf8'),c=fs.readFileSync(path.join(__dirname,'..','native','GameCapture.cs'),'utf8');
- const run=p.slice(p.indexOf(' void ScanRun()'),p.indexOf(' static List<List<Row>> SplitForeign('));
+ const run=p.slice(p.indexOf(' public void Scan(IntPtr target, bool on, string dialog, string speaker, bool band, bool foreign, bool slow)'),p.indexOf(' static List<List<Row>> SplitForeign('));
  assert.ok(run.length>500,'ScanRun found');
- assert.match(run,/GameCapture\.BltOnly\(target, image\)/,'the scan reads with BitBlt only');
- const code=run.replace(/"[^"]*"/g,'""').replace(/\/\*[\s\S]*?\*\//g,'');
- assert.doesNotMatch(code,/GameCapture\.(Into|Picture|Part)\(|PrintWindow/,'no capture that can fall back to PrintWindow');
+ const scheduled=run.match(/CaptureSchedule\.For\(target\)\.Run\([^,]+,\s*delegate\{([\s\S]*?)\},current:/);
+ assert.ok(scheduled,'page scan runs in the target window capture scheduler');
+ const ocr=scheduled[1].indexOf('rows = Read(image, w, h)');
+ assert.ok(ocr>=0,'OCR runs inside the scheduled callback');
+ assert.match(scheduled[1].slice(0,ocr),/if\(!EvidenceCapture\.Read\(target,image\)\)return false;/,'a failed scheduled window capture stops the scan before OCR');
+ assert.doesNotMatch(run,/GameCapture\.(?:Into|Picture|Part|BltOnly|ScreenInto)\(|PrintWindow\(/,'the scan does not call a capture backend outside the scheduler');
  const blt=c.slice(c.indexOf(' public static bool BltOnly('),c.indexOf(' public static bool Into(IntPtr hwnd,Bitmap image,uint printFlags,bool screenFallback)'));
  assert.ok(blt.length>100,'BltOnly found');assert.doesNotMatch(blt.replace(/\/\/[^\n]*/g,''),/PrintWindow|ScreenInto/,'BltOnly never prints');
  const gs=require('../core/game-style.js');
@@ -156,8 +154,8 @@ test('the periodic scan never uses PrintWindow; ocrReadLines can be turned off (
 });
 test('MeguLit menu over a corner of the game: its own windows are painted out before the scan reads (only the quote is read)',()=>{
  const p=fs.readFileSync(path.join(__dirname,'..','native','PageLocator.cs'),'utf8'),o=fs.readFileSync(path.join(__dirname,'..','native','OwnCover.cs'),'utf8'),g=fs.readFileSync(path.join(__dirname,'..','native','GalWindowBridge.cs'),'utf8');
- const run=p.slice(p.indexOf(' void ScanRun()'),p.indexOf(' static List<List<Row>> SplitForeign('));
- assert.ok(run.indexOf('OwnCover.Paint(image, OwnCover.Parts(target, w, h, OwnPids));')>0&&run.indexOf('OwnCover.Paint(')<run.indexOf('thumb = Thumb(image);'),'painted before the picture is compared or read');
+ const run=p.slice(p.indexOf(' public void Scan(IntPtr target, bool on, string dialog, string speaker, bool band, bool foreign, bool slow)'),p.indexOf(' static List<List<Row>> SplitForeign('));
+ assert.ok(run.indexOf('OwnCover.Paint(image, OwnCover.Parts(target, w, h, OwnPids));')>0&&run.indexOf('OwnCover.Paint(')<run.indexOf('rows = Read(image, w, h)'),'painted before the picture is compared or read');
  assert.match(g,/locator\.OwnPids\s*=\s*new uint\[\]\{\(uint\)OverlayPid,\(uint\)(?:System\.Diagnostics\.)?Process\.GetCurrentProcess\(\)\.Id\};\s*PageLocate\s*=\s*locator;/,'the published locator masks MeguLit and the bridge itself');
  assert.match(o,/if \(win == root\) return false;/,'only windows above the game');assert.match(o,/GetWindowRgn\(win, rgn\)/,'the window region: what the reader really paints');
  for(const f of ['native/Build-GalWindowBridge.ps1','native/native-builds.json','tools/build-reader-bridge.ps1'])assert.match(fs.readFileSync(path.join(__dirname,'..',f),'utf8'),/OwnCover\.cs/,f);

@@ -94,7 +94,7 @@ public sealed class GameAudio:IDisposable{
     once at its own size (kept on this PC, for scoring) and once scaled to a long edge of maxEdge px with the JPEG quality stepped
     down until it fits maxBytes (the copy that may be uploaded). Not the card crop of SceneShot. */
  public static bool ClientShot(IntPtr target,int width,int height,int maxEdge,int maxBytes,out string full,out string small){full="";small="";if(target==IntPtr.Zero||width<64||height<64)return false;
-  using(var image=new Bitmap(width,height,PixelFormat.Format32bppRgb)){if(!GameCapture.Picture(target,image))return false;full=Jpeg(image,86);small=EncodeScaled(image,maxEdge,maxBytes);return full!=""&&small!="";}}
+  using(var image=new Bitmap(width,height,PixelFormat.Format32bppRgb)){if(!CaptureSchedule.For(target).Run(CaptureSchedule.Use.Sample,()=>GameCapture.ScheduledBlt(target,image)))return false;full=Jpeg(image,86);small=EncodeScaled(image,maxEdge,maxBytes);return full!=""&&small!="";}}
  static string Jpeg(Image image,long quality){var codec=Array.Find(ImageCodecInfo.GetImageEncoders(),c=>c.MimeType=="image/jpeg");var ps=new EncoderParameters(1);ps.Param[0]=new EncoderParameter(System.Drawing.Imaging.Encoder.Quality,quality);
   using(var m=new MemoryStream()){image.Save(m,codec,ps);return Convert.ToBase64String(m.ToArray());}}
  /* long edge <= maxEdge (never enlarged), JPEG quality 72 -> 60 -> 48 -> 36 until the bytes fit maxBytes (the last one otherwise) */
@@ -107,7 +107,7 @@ public sealed class GameAudio:IDisposable{
   using(var tiny=new Bitmap(320,240,PixelFormat.Format24bppRgb)){byte[] t=Convert.FromBase64String(EncodeScaled(tiny,960,150*1024));using(var m=new MemoryStream(t))using(var back=Image.FromStream(m)){if(back.Width!=320||back.Height!=240)return false;}}
   return true;}catch{return false;}}
  public static string SceneShot(IntPtr target,int width,int height,out double score,out string hash){score=0;hash="";if(target==IntPtr.Zero||width<64||height<64)return "";
-  using(var image=new Bitmap(width,height,PixelFormat.Format32bppRgb)){if(!GameCapture.Picture(target,image))return "";double k=Math.Min(1,1280.0/width);int w=Math.Max(1,(int)(width*k)),h=Math.Max(1,(int)(height*k));
+  using(var image=new Bitmap(width,height,PixelFormat.Format32bppRgb)){if(!CaptureSchedule.For(target).Run(CaptureSchedule.Use.Card,()=>GameCapture.ScheduledBlt(target,image)))return "";double k=Math.Min(1,1280.0/width);int w=Math.Max(1,(int)(width*k)),h=Math.Max(1,(int)(height*k));
    using(var small=new Bitmap(w,h,PixelFormat.Format24bppRgb)){using(var g=Graphics.FromImage(small)){g.InterpolationMode=InterpolationMode.HighQualityBicubic;g.DrawImage(image,0,0,w,h);}
     var lum=new double[96*54];Func<int,int,double> lumAt=(x,y)=>lum[y*96+x];
     using(var probe=new Bitmap(96,54,PixelFormat.Format24bppRgb)){using(var g=Graphics.FromImage(probe)){g.InterpolationMode=InterpolationMode.HighQualityBilinear;g.DrawImage(small,0,0,96,54);}
@@ -157,9 +157,9 @@ public sealed class GameAudio:IDisposable{
    var codec=Array.Find(ImageCodecInfo.GetImageEncoders(),c=>c.MimeType=="image/jpeg");var ps=new EncoderParameters(1);ps.Param[0]=new EncoderParameter(System.Drawing.Imaging.Encoder.Quality,85L);
    using(var m=new MemoryStream()){small.Save(m,codec,ps);return Convert.ToBase64String(m.ToArray());}}}
  public static string SceneFrame(IntPtr target,int width,int height,out double score,out string topHash){score=0;topHash="";if(target==IntPtr.Zero||width<64||height<64)return "";
-  using(var image=new Bitmap(width,height,PixelFormat.Format32bppRgb)){if(!GameCapture.Picture(target,image))return "";return SceneFrameOf(image,out score,out topHash);}}
+  using(var image=new Bitmap(width,height,PixelFormat.Format32bppRgb)){if(!CaptureSchedule.For(target).Run(CaptureSchedule.Use.Sentence,()=>GameCapture.ScheduledBlt(target,image)))return "";return SceneFrameOf(image,out score,out topHash);}}
  public static string SceneProbe(IntPtr target,int width,int height){if(target==IntPtr.Zero||width<64||height<64)return "";
-  using(var image=new Bitmap(width,height,PixelFormat.Format32bppRgb)){if(!GameCapture.Picture(target,image))return "";return TopHashOf(image);}}
+  using(var image=new Bitmap(width,height,PixelFormat.Format32bppRgb)){if(!CaptureSchedule.For(target).Run(CaptureSchedule.Use.Hash,()=>GameCapture.ScheduledBlt(target,image)))return "";return TopHashOf(image);}}
  static int Distance(string a,string b){if(a.Length!=16||b.Length!=16)return 64;ulong x=Convert.ToUInt64(a,16)^Convert.ToUInt64(b,16);int n=0;while(x!=0){n+=(int)(x&1);x>>=1;}return n;}
  /* --scene-frame-self-test, offline (no window): a drawn scene and the same scene with a dialogue box over its bottom
     third give the same top hash; another scene does not; a flat (fade) frame gives no hash and no JPEG; the JPEG is

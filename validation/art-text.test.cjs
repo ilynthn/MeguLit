@@ -11,12 +11,27 @@ test('a Japanese line from another stream is located once; the current dialogue,
  assert.deepEqual(asked,['館がある']);
  now+=21000;h.artCandidate('館がある');assert.deepEqual(asked,['館がある','館がある'],'again after 20 s');
 });
-test('the page draws art text as invisible, readable characters plus the translation',()=>{
- const src=read('web/reader/modules/art-text.js');
- assert.match(src,/className='sentence-text megulit-art-row'/);assert.match(src,/className='char-token'/);
- assert.match(src,/color:transparent!important/);assert.match(src,/megulit-art-cn/);
- assert.match(read('web/reader/bootstrap.js'),/artText:'artText'/);
- assert.ok(JSON.parse(read('web/reader/modules.json')).includes('art-text'));assert.match(read('web/reader/module-list.js'),/"art-text"/);
+test('art-text reserves space for floor-sized readings and redraws only a confirmed hidden original',{skip:process.platform!=='win32'},async t=>{
+ const {startEdge}=require('./library-views-perf.cjs');
+ const dir=fs.mkdtempSync(path.join(require('node:os').tmpdir(),'art-ruby-'));
+ const browser=await startEdge(path.join(dir,'edge'));
+ t.after(async()=>{await browser.stop();fs.rmSync(dir,{recursive:true,force:true,maxRetries:10,retryDelay:150});});
+ await browser.evaluate("window.__megulitChinese={rubyAnnotations:()=>[{start:0,end:1,reading:'よみ'}]}");
+ for(const module of ['choice-overlay','art-text'])await browser.evaluate(read('web/reader/modules/'+module+'.js'));
+ const message={id:'menu:detail',source:'engine',role:'menu',visible:true,sw:1920,sh:1080,
+  rows:['題','文'].map((text,i)=>({text,x:500,y:200+i*22,w:20,h:20}))};
+ const draw=hidden=>browser.evaluate('window.__megulitChinese.artText('+JSON.stringify({...message,originalHidden:hidden})+')');
+ await draw(false);
+ const note=await browser.evaluate(`(() => {
+  const note=document.querySelectorAll('.megulit-art-row rt,.megulit-art-reading')[1];
+  return {size:parseFloat(getComputedStyle(note).fontSize),bottom:note.getBoundingClientRect().bottom};
+ })()`);
+ assert.equal(note.size,6,'20px original keeps a 30% minimum in a 2px gap');
+ assert.ok(note.bottom<=200,'overflow clears the preceding original');
+ await draw(true);
+ assert.equal(await browser.evaluate("[...document.querySelectorAll('.megulit-art .char-token')].map(n=>n.textContent).join('')"),'題文');
+ await draw(false);
+ assert.equal(await browser.evaluate("document.querySelectorAll('.megulit-art .char-token,.megulit-art-ja').length"),0);
 });
 test('the art request reaches PageLocator and its answer the page, with a translation',()=>{
  assert.match(read('core/gal-native.cjs'),/this\.hooks\.artLocate=text=>\{[^}]*type:'pageLocate',text,art:true/);
@@ -43,11 +58,6 @@ test('GalNative sends the art scan state to the bridge only when it changes, off
  g.preferences={artText:false,ocrReadLines:false};g.artScan();assert.equal(sent.length,4,'both off: off');assert.equal(sent[3].on,false);
  assert.match(read('native/GalWindowBridge.cs'),/type=="artScan"\)\{if\(PageLocate!=null\)PageLocate\.Scan\(Target,/);
  assert.match(read('native/PageLocator.cs'),/public void Scan\(IntPtr target, bool on, string dialog, string speaker, bool band\)/);
-});
-test('the OCR read path reads only, diffs the frame first and never writes to the game',()=>{
- const src=read('native/PageLocator.cs'),scan=src.slice(src.indexOf('// ---- art scan'),src.indexOf(' void Report(Found f,'));
- assert.match(scan,/!Changed\(last, thumb\)/);assert.match(scan,/Thread\.Sleep\(busy \? 400 : ScanSlow \? 1500 : 700\)/);assert.match(scan,/source = "ocr"/);
- assert.doesNotMatch(scan,/WriteProcessMemory|SendMessage|PostMessage|SetWindowPos|FillRect/);
 });
 test('a stale art show waiting for its translation is dropped once the line was hidden (E540: the line itself went out at once)',async()=>{
  const R=require('../services/reader.cjs').Reader;

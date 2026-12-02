@@ -1,0 +1,51 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+'use strict';
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const {HookNative} = require('../../core/hook-native.cjs');
+const {profileFor} = require('../../core/profiles/index.cjs');
+const {bind} = require('../../services/script-model.cjs');
+
+async function replay() {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'kag-replay-'));
+  try {
+    const dir = path.join(root, 'game');
+    fs.mkdirSync(dir);
+    fs.mkdirSync(path.join(root, 'native'));
+    fs.copyFileSync(process.env.TEST_ENGINE, path.join(root, 'native', path.basename(process.env.TEST_ENGINE)));
+    // Short commands and a message from the Japanese Steam release, data_jp.xp3:
+    // scenario/badend.ks and scenario/omake.ks. The repeated glyph is a range boundary case.
+    const story = [
+      ';///立ち絵プラグイン',
+      '思い出すことはない。[p]',
+      '[nm t="メル"]',
+      '星🌟[font color="0xff0044"][ruby text="ほし"]星[resetfont]空',
+      '[button graphic="選択ライン" target=*メルに会いに行く enterse="button" clickse="click"]',
+      '[button graphic="選択ライン" target=*東洋の男に会いに行く enterse="button" clickse="click"]',
+      '[s]'
+    ].join('\n');
+    fs.writeFileSync(path.join(dir, 'scene.ks'), '\uFEFF'+story);
+    const exe = path.join(dir, 'Game.exe'), hooks = Object.create(HookNative.prototype);
+    await bind(hooks, root, exe, profileFor({engine:'kirikiri', exe}));
+    assert.equal(hooks.semanticTranslation('///立ち絵プラグイン'), false, 'comments must not be translated');
+    assert.equal(hooks.semanticTranslation('メル'), false);
+    const sync = hooks.scriptSync;
+    assert.equal(sync.observe('思い出すことはない。').kind, 'narration');
+    const body = sync.observe('星🌟星空');
+    assert.equal(body.kind, 'dialogue');
+    assert.equal(body.speaker, 'メル');
+    assert.equal(sync.observe('メル').kind, 'speaker-name');
+    assert.deepEqual(body.colors, [{start:3,end:4,color:'#ff0044'}]);
+    assert.deepEqual(body.readings, [{start:3,end:4,reading:'ほし'}]);
+    assert.equal(sync.observe('メルに会いに行く').kind, 'choice');
+    const group = sync.choiceGroup(['メルに会いに行く']);
+    assert.deepEqual(group.options.map(o=>o.text), ['メルに会いに行く','東洋の男に会いに行く']);
+    assert.equal(group.after, body.index);
+    assert.ok(body.id.includes('scene.ks'));
+  } finally {
+    fs.rmSync(root, {recursive:true, force:true});
+  }
+}
+replay().catch(error=>{console.error(error); process.exitCode=1;});
