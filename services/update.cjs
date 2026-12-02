@@ -301,7 +301,8 @@ try{
  Wait-InstalledProcesses
  $stage=Join-Path $Root 'cache\\update\\stage'
  if(Test-Path $stage){Remove-Item $stage -Recurse -Force}
- Expand-Archive -LiteralPath $Zip -DestinationPath $stage -Force
+ Add-Type -AssemblyName System.IO.Compression.FileSystem
+ [IO.Compression.ZipFile]::ExtractToDirectory($Zip,$stage)
  $src=Join-Path $stage 'MeguLit'
  if(-not (Test-Path (Join-Path $src 'MeguLit.exe'))){throw 'zip has no MeguLit\\MeguLit.exe'}
  # The previous version is kept in migration\\update-rollback (user, 2026-11-09: a second exe next to MeguLit.exe
