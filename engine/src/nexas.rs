@@ -43,7 +43,7 @@ impl<'a> Program<'a> {
             return Self::read(bytes, first + 4 + word(bytes, first)? * 8, true);
         }
         if word(bytes, 0)? < 0x100 && word(bytes, 4)? > 2 {
-            if let Some(p) = Self::read(bytes, 4, false).filter(|p| !p.strings.is_empty()) { return Some(p); }
+            if let Some(p) = Self::read(bytes, 4, false).filter(|p| p.strings.iter().any(|s| !s.is_ascii())) { return Some(p); }
         }
         Self::read(bytes, 0, false)
     }
@@ -117,8 +117,10 @@ pub fn scene(name: &str, bytes: &[u8]) -> Option<Script> {
             0x4006f | 0x10071 => {
                 let role = if call == 0x4006f {
                     choices = Some(Vec::new());
-                    prior = i.checked_sub(4).and_then(|at| p.string_arg(at)).map(|s| {
-                        if s.is_empty() { (Kind::Narration,None) } else { (Kind::Dialogue,Some(s)) }
+                    prior = i.checked_sub(4).and_then(|at| p.string_arg(at)).map(|raw| {
+                        let name=displayed(&raw).map(|line|line.text).unwrap_or(raw);
+                        let shown=name.trim();
+                        if shown.is_empty() { (Kind::Narration,None) } else { (Kind::Dialogue,Some(shown.into())) }
                     });
                     prior.clone()
                 } else { prior.clone() };
