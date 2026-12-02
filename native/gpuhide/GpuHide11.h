@@ -5,16 +5,21 @@
 // come from the input layout (CreateInputLayout: POSITION / SV_Position and TEXCOORD0 of input slot 0; a layout made
 // before the DLL arrived is guessed: position float2 at 0, texture coordinate float2 in the last 8 bytes) and from
 // read-only shadows of vertex / index buffers (Map + Unmap, UpdateSubresource). Shaders decide the real transform, so
-// the pipeline state is read with the context's own getters at each draw. A position is read as normalised device coordinates when every corner of the draw lies within [-1, 1] (mapped
+// the pipeline state is read with the context's own getters for draws the observer can decode. A position is read as
+// normalised device coordinates when every corner of the draw lies within [-1, 1] (mapped
 // through the viewport), else as pixels. A left-out glyph is the same draw re-issued for the other quads.
 #include <d3d11.h>
 #include <dxgi.h>
 
 struct Layout11 { int pos = -1, uv = -1; DXGI_FORMAT posFmt = DXGI_FORMAT_UNKNOWN, uvFmt = DXGI_FORMAT_UNKNOWN; };
 static std::map<void *, Layout11> Layouts11;      // input layout -> where position and uv are
-struct Ctx11 { void *layout; void *vb; UINT vbStride, vbOff; void *ib; DXGI_FORMAT ibFmt; UINT ibOff; D3D11_PRIMITIVE_TOPOLOGY topo; void *tex0; void *rt; D3D11_VIEWPORT vp; };
-static Ctx11 Ctx; // state of the draw being decided (filled under Lock by Snapshot)
-static std::map<void *, void *> SrvRes;           // shader-resource view -> its resource (cache)
+struct Ctx11 {
+ void *layout, *vb; UINT vbStride, vbOff;
+ void *ib; DXGI_FORMAT ibFmt; UINT ibOff;
+ D3D11_PRIMITIVE_TOPOLOGY topo;
+ void *tex0, *rt; TexInfo texture, target;
+ D3D11_VIEWPORT vp; bool hasViewport;
+};
 struct MapRec { void *res; void *ptr; UINT size; };
 static std::vector<MapRec> Maps11;
 static unsigned BackW11, BackH11; static void *BackRes11;
@@ -31,9 +36,13 @@ static TexInfo Tex11(void *res) {
  return i;
 }
 // Quads of one draw; vtx(i) = pointer to vertex i (already through the index buffer).
-template <class F> static bool Quads11(UINT count, F vtx, std::vector<Quad> &out) {
+static bool QuadTopology11(D3D11_PRIMITIVE_TOPOLOGY topo, UINT count) {
+ return (topo == D3D11_PRIMITIVE_TOPOLOGY_TRIANGLESTRIP && count == 4) ||
+        (topo == D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST && count && count % 6 == 0);
+}
+template <class F> static bool Quads11(const Ctx11 &Ctx, UINT count, F vtx, std::vector<Quad> &out) {
+ if (!QuadTopology11(Ctx.topo, count)) return false;
  bool strip = Ctx.topo == D3D11_PRIMITIVE_TOPOLOGY_TRIANGLESTRIP && count == 4; // one quad drawn as a strip
- if (!strip && (Ctx.topo != D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST || count % 6 || !count)) return false;
  Layout11 L; auto lt = Layouts11.find(Ctx.layout);
  if (lt != Layouts11.end()) L = lt->second; else if (Ctx.vbStride >= 16) { L.pos = 0; L.posFmt = DXGI_FORMAT_R32G32_FLOAT; L.uv = (int)Ctx.vbStride - 8; L.uvFmt = DXGI_FORMAT_R32G32_FLOAT; }
  if (L.pos < 0 || L.uv < 0) return false; std::vector<float> c(count * 4); bool ndc = true;
@@ -45,47 +54,71 @@ template <class F> static bool Quads11(UINT count, F vtx, std::vector<Quad> &out
   out.push_back(x); }
  return true;
 }
-static std::vector<int> Decide11(std::vector<Quad> &q, const char *kind, UINT count) {
- TexInfo ti = Tex11(Ctx.tex0); TexInfo rt = Tex11(Ctx.rt); bool back = Ctx.rt == BackRes11 || !rt.rt;
+static std::vector<int> Decide11(const Ctx11 &Ctx, std::vector<Quad> &q, const char *kind, UINT count) {
+ const TexInfo &ti = Ctx.texture, &rt = Ctx.target; bool back = Ctx.rt == BackRes11 || !rt.rt;
  if (Diag) { int g = 0; for (auto &x : q) if (GlyphLike(x, ti.w, ti.h)) g++; if (Frame % 300 == 0 || (g && Frame % 10 == 0)) { char b[900]; int n = _snprintf_s(b, sizeof b, _TRUNCATE, "F%u %s rt=%p(%ux%u%s) tex=%p(%ux%u%s) n=%u q=%u g=%d", Frame, kind, Ctx.rt, rt.w, rt.h, back ? " back" : "", Ctx.tex0, ti.w, ti.h, ti.rt ? " rt" : "", count, (unsigned)q.size(), g); for (size_t i = 0; i < q.size() && i < 6 && n < 700; i++) n += _snprintf_s(b + n, sizeof b - n, _TRUNCATE, " [%.0f,%.0f %.0fx%.0f uv %.3f,%.3f %.3fx%.3f]", q[i].x0, q[i].y0, q[i].x1 - q[i].x0, q[i].y1 - q[i].y0, q[i].u0, q[i].v0, q[i].u1 - q[i].u0, q[i].v1 - q[i].v0); Log("%s", b); } }
  std::vector<int> drop; if (!Ctx.tex0 || !ti.w) return drop;
  if (back && ti.rt) { LearnComposite(Ctx.tex0, q); return drop; }
- if (!back && Ctx.rt) Textures[Ctx.rt] = rt;
  TraceDraw(Ctx.tex0, ti.w, ti.h, back ? NULL : Ctx.rt, rt.w, rt.h, q);
  Learner.texRt = ti.rt;
  return LearnDraw(Ctx.tex0, ti.w, ti.h, back ? NULL : Ctx.rt, rt.w, rt.h, BackW11, BackH11, q, GetTickCount());
 }
 
-// The pipeline state of a draw, through the context's own getters (works for state set before the DLL arrived).
-static void Snapshot(ID3D11DeviceContext *c) {
- Ctx11 x = {}; ID3D11InputLayout *l = NULL; c->IAGetInputLayout(&l); if (l) { x.layout = l; l->Release(); }
- ID3D11Buffer *vb = NULL; c->IAGetVertexBuffers(0, 1, &vb, &x.vbStride, &x.vbOff); if (vb) { x.vb = vb; vb->Release(); }
- ID3D11Buffer *ib = NULL; c->IAGetIndexBuffer(&ib, &x.ibFmt, &x.ibOff); if (ib) { x.ib = ib; ib->Release(); }
+// Reject draws the glyph observer cannot decode before reading the rest of the pipeline.
+// Keep full snapshots when the optional draw diagnostic is enabled.
+static bool Snapshot(ID3D11DeviceContext *c, UINT count, bool indexed, Ctx11 &x) {
+ if (!Diag && (!count || (count != 4 && count % 6 != 0))) return false;
  c->IAGetPrimitiveTopology(&x.topo);
+ if (!Diag && !QuadTopology11(x.topo, count)) return false;
+ ID3D11Buffer *vb = NULL; c->IAGetVertexBuffers(0, 1, &vb, &x.vbStride, &x.vbOff); if (vb) { x.vb = vb; vb->Release(); }
+ if (indexed) {
+  ID3D11Buffer *ib = NULL; c->IAGetIndexBuffer(&ib, &x.ibFmt, &x.ibOff); if (ib) { x.ib = ib; ib->Release(); }
+ }
+ if (!Diag) {
+  Guard g;
+  if (!x.vbStride || Buffers.find(x.vb) == Buffers.end() || (indexed && Buffers.find(x.ib) == Buffers.end())) return false;
+ }
  ID3D11ShaderResourceView *srv = NULL; c->PSGetShaderResources(0, 1, &srv);
- if (srv) { void *res = NULL; ID3D11Resource *r = NULL; srv->GetResource(&r); /* never cached by view pointer: freed views' addresses are reused */ if (r) { res = r; TexInfo ti = Tex11(r); r->Release(); Guard g; Textures[res] = ti; if (Textures.size() > 8192) Textures.clear(); } x.tex0 = res; srv->Release(); }
- ID3D11RenderTargetView *rtv = NULL; c->OMGetRenderTargets(1, &rtv, NULL); if (rtv) { ID3D11Resource *r = NULL; rtv->GetResource(&r); if (r) { x.rt = r; TexInfo ti = Tex11(r); r->Release(); Guard g; Textures[x.rt] = ti; } rtv->Release(); }
- UINT n = 1; c->RSGetViewports(&n, &x.vp); if (!n) { x.vp.Width = (float)BackW11; x.vp.Height = (float)BackH11; }
- Guard g; Ctx = x;
+ if (srv) {
+  ID3D11Resource *r = NULL; srv->GetResource(&r);
+  if (r) { x.tex0 = r; x.texture = Tex11(r); r->Release(); }
+  srv->Release();
+ }
+ if (!Diag && !x.texture.w) return false;
+ ID3D11InputLayout *l = NULL; c->IAGetInputLayout(&l); if (l) { x.layout = l; l->Release(); }
+ ID3D11RenderTargetView *rtv = NULL; c->OMGetRenderTargets(1, &rtv, NULL);
+ if (rtv) {
+  ID3D11Resource *r = NULL; rtv->GetResource(&r);
+  if (r) { x.rt = r; x.target = Tex11(r); r->Release(); }
+  rtv->Release();
+ }
+ UINT n = 1; c->RSGetViewports(&n, &x.vp); x.hasViewport = n != 0;
+ return true;
 }
 typedef void(STDMETHODCALLTYPE *Draw11F)(ID3D11DeviceContext *, UINT, UINT);
 typedef void(STDMETHODCALLTYPE *DrawIdx11F)(ID3D11DeviceContext *, UINT, UINT, INT);
 static void STDMETHODCALLTYPE HDraw11(ID3D11DeviceContext *c, UINT count, UINT start) {
- Draw11F o = (Draw11F)CurOrig; std::vector<int> drop; std::vector<Quad> q;
- Snapshot(c); { Guard g; auto vb = Buffers.find(Ctx.vb); bool ok = false;
-  if (vb != Buffers.end() && Ctx.vbStride) { const Shadow &s = vb->second; ok = Quads11(count, [&](UINT i) -> const unsigned char * { size_t at = Ctx.vbOff + (size_t)(start + i) * Ctx.vbStride; return at + Ctx.vbStride <= s.data.size() ? &s.data[at] : NULL; }, q); }
-  if (ok) drop = Decide11(q, "D11", count); else if (Diag && Frame % 300 == 0) Log("F%u D11 undecoded n=%u layout=%p%s topo=%d vb=%p stride=%u shadow=%d", Frame, count, Ctx.layout, Layouts11.count(Ctx.layout) ? "" : "(guess)", (int)Ctx.topo, Ctx.vb, Ctx.vbStride, (int)Buffers.count(Ctx.vb)); }
+ Draw11F o = (Draw11F)CurOrig; Ctx11 Ctx = {};
+ if (!Snapshot(c, count, false, Ctx)) { o(c, count, start); return; }
+ std::vector<int> drop; std::vector<Quad> q;
+ { Guard g; auto vb = Buffers.find(Ctx.vb); bool ok = false;
+  if (!Ctx.hasViewport) { Ctx.vp.Width = (float)BackW11; Ctx.vp.Height = (float)BackH11; }
+  if (vb != Buffers.end() && Ctx.vbStride) { const Shadow &s = vb->second; ok = Quads11(Ctx, count, [&](UINT i) -> const unsigned char * { size_t at = Ctx.vbOff + (size_t)(start + i) * Ctx.vbStride; return at + Ctx.vbStride <= s.data.size() ? &s.data[at] : NULL; }, q); }
+  if (ok) drop = Decide11(Ctx, q, "D11", count); else if (Diag && Frame % 300 == 0) Log("F%u D11 undecoded n=%u layout=%p%s topo=%d vb=%p stride=%u shadow=%d", Frame, count, Ctx.layout, Layouts11.count(Ctx.layout) ? "" : "(guess)", (int)Ctx.topo, Ctx.vb, Ctx.vbStride, (int)Buffers.count(Ctx.vb)); }
  if (drop.empty()) { o(c, count, start); return; }
  if (count == 4) return; // the strip's only quad is the dropped one
  size_t k = 0; UINT qn = (UINT)q.size(), i = 0;
  while (i < qn) { if (k < drop.size() && (UINT)drop[k] == i) { k++; i++; continue; } UINT j = i; while (j < qn && !(k < drop.size() && (UINT)drop[k] == j)) j++; o(c, (j - i) * 6, start + i * 6); i = j; }
 }
 static void STDMETHODCALLTYPE HDrawIndexed11(ID3D11DeviceContext *c, UINT count, UINT startIdx, INT base) {
- DrawIdx11F o = (DrawIdx11F)CurOrig; std::vector<int> drop; std::vector<Quad> q;
- Snapshot(c); { Guard g; auto vb = Buffers.find(Ctx.vb), ib = Buffers.find(Ctx.ib); bool ok = false;
+ DrawIdx11F o = (DrawIdx11F)CurOrig; Ctx11 Ctx = {};
+ if (!Snapshot(c, count, true, Ctx)) { o(c, count, startIdx, base); return; }
+ std::vector<int> drop; std::vector<Quad> q;
+ { Guard g; auto vb = Buffers.find(Ctx.vb), ib = Buffers.find(Ctx.ib); bool ok = false;
+  if (!Ctx.hasViewport) { Ctx.vp.Width = (float)BackW11; Ctx.vp.Height = (float)BackH11; }
   if (vb != Buffers.end() && ib != Buffers.end() && Ctx.vbStride) { const Shadow &s = vb->second, &x = ib->second; bool i32 = Ctx.ibFmt == DXGI_FORMAT_R32_UINT; unsigned isz = i32 ? 4 : 2;
-   ok = Quads11(count, [&](UINT i) -> const unsigned char * { size_t ia = Ctx.ibOff + (size_t)(startIdx + i) * isz; if (ia + isz > x.data.size()) return NULL; UINT idx = i32 ? *(const UINT *)&x.data[ia] : *(const USHORT *)&x.data[ia]; size_t at = Ctx.vbOff + ((size_t)base + idx) * Ctx.vbStride; return at + Ctx.vbStride <= s.data.size() ? &s.data[at] : NULL; }, q); }
-  if (ok) drop = Decide11(q, "DI11", count); else if (Diag && Frame % 300 == 0) Log("F%u DI11 undecoded n=%u layout=%p topo=%d", Frame, count, Ctx.layout, (int)Ctx.topo); }
+   ok = Quads11(Ctx, count, [&](UINT i) -> const unsigned char * { size_t ia = Ctx.ibOff + (size_t)(startIdx + i) * isz; if (ia + isz > x.data.size()) return NULL; UINT idx = i32 ? *(const UINT *)&x.data[ia] : *(const USHORT *)&x.data[ia]; size_t at = Ctx.vbOff + ((size_t)base + idx) * Ctx.vbStride; return at + Ctx.vbStride <= s.data.size() ? &s.data[at] : NULL; }, q); }
+  if (ok) drop = Decide11(Ctx, q, "DI11", count); else if (Diag && Frame % 300 == 0) Log("F%u DI11 undecoded n=%u layout=%p topo=%d", Frame, count, Ctx.layout, (int)Ctx.topo); }
  if (drop.empty()) { o(c, count, startIdx, base); return; }
  if (count == 4) return;
  size_t k = 0; UINT qn = (UINT)q.size(), i = 0;

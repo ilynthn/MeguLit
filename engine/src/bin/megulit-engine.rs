@@ -29,6 +29,7 @@ fn parse(engine: &str, input: &str, output: &str) -> Result<(), Box<dyn std::err
     use std::io::{BufReader, BufWriter};
     let scripts = match engine {
         "artemis" => parse_artemis(input)?,
+        "nscripter" => megulit_engine::nscripter::parse(BufReader::new(std::fs::File::open(input)?))?,
         "yuris" => megulit_engine::yuris::parse(BufReader::new(std::fs::File::open(input)?))?,
         _ => return Err("unknown script parser".into()),
     };

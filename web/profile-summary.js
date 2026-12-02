@@ -24,6 +24,7 @@ const settingNames = {
  'source.stripCodes':'先从台词里去掉的引擎控制码',
  'source.embedGlyphPieces':'逐字排版、隐藏时整段清空的文本流',
  'source.firstGlyphSiblings':'同一钩子只发首次绘制字形的上下文改用整句兄弟流',
+ 'source.scriptSpeakerCommentPrefix':'剧本注释里的角色名标记',
  'page.skipMergedTail':'快进合并文本只留最后几句（字数）',
  'source.siglusDbsNameColumn':'Siglus DBS 人名列编号',
  'source.versionMatch':'版本层怎么认',
@@ -123,6 +124,7 @@ const settingNames = {
 };
 
 const enums = {
+ 'source.scriptSpeakerCommentPrefix':{'':'不从注释识别角色名',';＜':'分号及全角小于号'},
  'hide.textTarget':{unityTmp:'Unity TextMeshPro 正文通道'},
  'source.uiTextRoute':{naninovel:'Naninovel 引擎'},
  'placement.firstLineAnchor':{glyph:'字形位置',box:'文本框',page:'页面'},

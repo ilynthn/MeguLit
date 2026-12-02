@@ -13,6 +13,7 @@ const DOMAINS={
  'source.ocrDialogue':{bool:true},
  'source.inlineColors':{bool:true},
  'source.scriptSemantics':{bool:true,layer:'game'},
+ 'source.scriptSpeakerCommentPrefix':{enum:['',';＜'],layer:'game'},
  'source.speakerColors':{bool:true},
  'source.formLabels':{bool:true,layer:'game'},
  'source.scriptNameLines':{bool:true,layer:'game'},

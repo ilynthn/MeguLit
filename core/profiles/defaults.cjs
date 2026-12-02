@@ -18,6 +18,7 @@ module.exports={
  source:{
   ocrDialogue:true,
   scriptSemantics:false,
+  scriptSpeakerCommentPrefix:'',
   // Carry authored keyword colours from a dialogue printer that supplies Unity rich text.
   inlineColors:false,
   speakerColors:false,
