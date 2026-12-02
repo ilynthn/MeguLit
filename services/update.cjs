@@ -76,8 +76,10 @@ function asset(rel){
 async function latest(fetcher=fetch,fresh=false){
  const r=await releaseFetch(fetcher,'latest',15000,inChina(),fresh);
  if(!r.ok)throw Error('UPDATE_CHECK_FAILED');
- const rel=await r.json(),a=asset(rel);
- return {version:String(rel.tag_name||'').replace(/^v/,''),name:a.name,size:a.size,url:a.browser_download_url,digest:/^sha256:[a-f0-9]{64}$/i.test(a.digest||'')?a.digest.slice(7).toLowerCase():'',hot:require('./hot-update.cjs').asset(rel),notes:String(rel.body||'').replace(/^> \*\*\[⬇[^\n]*\n*/m,'').slice(0,60000),page:rel.html_url,published:rel.published_at||''};
+ const rel=await r.json(),tag=rel.tag_name;
+ if(typeof tag!=='string'||tag!==tag.trim()||!valid(tag))throw Error('UPDATE_VERSION_REJECTED');
+ const a=asset(rel);
+ return {version:tag.replace(/^v/i,''),name:a.name,size:a.size,url:a.browser_download_url,digest:/^sha256:[a-f0-9]{64}$/i.test(a.digest||'')?a.digest.slice(7).toLowerCase():'',hot:require('./hot-update.cjs').asset(rel),notes:String(rel.body||'').replace(/^> \*\*\[⬇[^\n]*\n*/m,'').slice(0,60000),page:rel.html_url,published:rel.published_at||''};
 }
 /* Size of the package the user is running, for "bigger / smaller than now". Unknown is fine. */
 async function installedSize(current,fetcher=fetch){
@@ -188,7 +190,7 @@ function start(root,current,fetcher=fetch,{forceLatest=false}={}){current=String
    rel=pick;const hash=crypto.createHash('sha256').update(data).digest('hex');
    if(!fs.existsSync(zip))fs.writeFileSync(zip,data);
    if(rel.isHot){state={phase:'ready',version:rel.version,total:data.length,received:data.length,sha256:full,zip,hot:true};return status();}
-   fs.writeFileSync(ps1,'﻿'+script(rel.version,hash),'utf8');
+   fs.writeFileSync(ps1,'﻿'+script(),'utf8');
    state={phase:'ready',version:rel.version,total:data.length,received:data.length,sha256:hash,zip,ps1};
    return status();
   }catch(error){const code=/^[A-Z_]+$/.test(error.message)?error.message:'UPDATE_DOWNLOAD_FAILED';if(found?.useHot){markHotFailed(root,found.version,'download '+code);found.useHot=false;}/* a failed hot download falls back to the full package on retry */state={...state,phase:'error',error:/^[A-Z_]+$/.test(error.message)?error.message:'UPDATE_DOWNLOAD_FAILED'};job=null;throw Error(state.error);}
@@ -213,7 +215,8 @@ function launchScript(root,{run=spawn,limits=LAUNCH}={}){
  const mark=path.join(path.dirname(state.ps1||path.join(root,'cache','update','apply-update.ps1')),'launched-'+crypto.randomBytes(6).toString('hex'));
  /* v1.1.4: Windows 11 hands console programs to Windows Terminal, which ignores -WindowStyle Hidden and showed the
     script's progress window. conhost --headless runs it with no window at all; the startup info also asks for SW_HIDE. */
- const line=`conhost.exe --headless powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -WindowStyle Hidden -File "${state.ps1}" -Root "${root}" -Zip "${state.zip}" -Mark "${mark}"`;
+ const receipt=Buffer.from(JSON.stringify({version:state.version,digest:state.sha256}),'utf8').toString('base64');
+ const line=`conhost.exe --headless powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -WindowStyle Hidden -File "${state.ps1}" -Root "${root}" -Zip "${state.zip}" -Mark "${mark}" -Receipt "${receipt}"`;
  const create='$s=New-CimInstance -ClassName Win32_ProcessStartup -ClientOnly -Property @{ShowWindow=[uint16]0};$r=Invoke-CimMethod -ClassName Win32_Process -MethodName Create -Arguments @{CommandLine=$env:MEGULIT_UPDATE_COMMAND;ProcessStartupInformation=$s};exit [int]$r.ReturnValue';
  /* the full path: the service inherits MeguLit's PATH, which other programs can leave without Windows PowerShell */
  const shell=process.env.SystemRoot?path.join(process.env.SystemRoot,'System32','WindowsPowerShell','v1.0','powershell.exe'):'powershell.exe';
@@ -262,7 +265,7 @@ async function install(root,options={}){
 async function apply(root,current,fetcher=fetch){await start(root,current,fetcher);return {...await install(root),staged:true};}
 
 /* Runs after MeguLit has exited: only files that exist in the zip are copied. */
-function script(version,digest){const receipt=JSON.stringify({version,digest}).replace(/'/g,"''");return `param([string]$Root,[string]$Zip,[string]$Mark)
+function script(){return `param([string]$Root,[string]$Zip,[string]$Mark,[string]$Receipt)
 $ErrorActionPreference='Stop'
 $ProgressPreference='SilentlyContinue'
 $log=Join-Path $Root 'logs/update.log'
@@ -323,7 +326,7 @@ try{
  Remove-Item $stage -Recurse -Force -ErrorAction SilentlyContinue
  Remove-Item -LiteralPath $Zip -Force -ErrorAction SilentlyContinue
  New-Item -ItemType Directory -Force (Split-Path $installed) | Out-Null
- [IO.File]::WriteAllText($installed,'${receipt}')
+ [IO.File]::WriteAllText($installed,[Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($Receipt)))
  Remove-Item -LiteralPath $failure -Force -ErrorAction SilentlyContinue
  try{ & (Join-Path $env:SystemRoot 'System32\\ie4uinit.exe') -show; Log 'icon cache refreshed' }catch{}
  $exe=Join-Path $Root 'MeguLit.exe'
