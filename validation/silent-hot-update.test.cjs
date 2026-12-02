@@ -214,3 +214,26 @@ test('a hot package the page refused is not handed out again: the next start dow
  await u.start(root,'1.5.1',fetcher);
  assert.equal(u.status().phase,'ready');assert.equal(u.status().hot,undefined);assert.match(u.status().zip,/-win-x64\.zip$/);
 });
+
+test('rejecting a hot install while forcing a full update keeps the old files and the failure reason',{skip:process.platform!=='win32'},async t=>{
+ const root=installRoot();t.after(()=>{u.reset();fs.rmSync(root,{recursive:true,force:true});});
+ const body='updated app',files={'web/app.js':body};
+ const hotBytes=fs.readFileSync(makeZip(root,files,{version:'1.5.2',from:'1.5.1',files:[{path:'web/app.js',sha256:sha(Buffer.from(body))}]}));
+ const fullBytes=Buffer.from('PK test full package');
+ const rel=release({hotSize:hotBytes.length,hotDigest:sha(hotBytes)});
+ Object.assign(rel.assets[0],{size:fullBytes.length,digest:'sha256:'+sha(fullBytes)});
+ const fetcher=async x=>x.includes('/latest')?{ok:true,json:async()=>rel}:x.includes('-hot-from-')?{ok:true,status:200,url:x,arrayBuffer:async()=>hotBytes}:x.includes('-win-x64.zip')?{ok:true,status:200,url:x,arrayBuffer:async()=>fullBytes}:{ok:false,status:404};
+ u.reset();await u.check('1.5.1',fetcher,root);await u.start(root,'1.5.1',fetcher);
+ const hotInstall=u.install(root);
+ const full=u.start(root,'1.5.1',fetcher,{forceLatest:true});
+ assert.deepEqual([u.status().phase,u.status().hot],['downloading',false]);
+ const premature=u.install(root);
+ u.hotFail(root,'reader refused the pending hot update');
+ await assert.rejects(hotInstall,/HOT_APPLY_CANCELLED/);
+ await assert.rejects(premature,/UPDATE_NOT_READY/);
+ assert.equal(fs.readFileSync(path.join(root,'web','app.js'),'utf8'),'old');
+ assert.equal(u.hotFailed(root,'1.5.2'),'reader refused the pending hot update');
+ assert.equal(JSON.parse(fs.readFileSync(path.join(root,'data','update-installed.json'),'utf8')).digest,D);
+ const ready=await full;
+ assert.equal(ready.phase,'ready');assert.equal(Boolean(ready.hot),false);
+});

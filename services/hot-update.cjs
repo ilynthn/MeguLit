@@ -75,8 +75,9 @@ async function members(bytes){
 }
 
 /* Validate the exact bytes before overwriting installed files. */
-async function apply(root,zip,{digest,beforeRename=()=>{}}={}){
+async function apply(root,zip,{digest,signal,beforeRename=()=>{}}={}){
  const {manifest,files}=await members(verifiedArchive(zip,digest));
+ if(signal?.aborted)throw Error('HOT_APPLY_CANCELLED');
  const version=String(manifest.version||'unknown');
  if(!/^[0-9A-Za-z][0-9A-Za-z.-]*$/.test(version)||version.endsWith('.'))throw Error('HOT_PATH_REJECTED');
  const back=path.join(root,'cache','update','hot-rollback',version);
