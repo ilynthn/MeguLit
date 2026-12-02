@@ -151,11 +151,52 @@ fn targets(source:&[&str], n:usize) -> Option<Vec<(usize,String)>> {
     }
     (!cases.is_empty()).then_some(cases)
 }
+
+// Some menus use ordinary buttons followed by repeated, positioned placeholders.
+// Unlike a switch, an IF dispatch can leave one of the real buttons as fallthrough.
+fn layout_if_target(source:&[&str], n:usize, buttons:usize)->Option<(usize,String)> {
+    let (var,_)=source.get(n-1)?.split_once('=')?;
+    let mut rows=source[n..].iter().map(|raw|raw.split("//").next().unwrap_or("").trim());
+    rows.find(|row|*row==")")?;
+    let first=rows.find(|row|!row.is_empty())?;
+    let (cmd,test)=first.split_once('(')?;
+    if !cmd.trim().eq_ignore_ascii_case("if") {return None;}
+    let (test,block)=test.split_once(')')?;
+    let (lhs,index)=test.split_once("==")?;
+    let index=index.trim().parse::<usize>().ok()?;
+    if lhs.trim()!=var.trim() || block.trim()!="{" || index>=buttons {return None;}
+    let mut depth=1;
+    for row in rows {
+        if row.starts_with('}') {
+            depth-=1;
+            if depth==0 {break;}
+        }
+        if depth==1 {
+            if let Some(label)=row.strip_prefix("goto ").map(str::trim).filter(|label|label.starts_with('#')) {
+                return Some((index,label.to_owned()));
+            }
+        }
+        if row.ends_with('{') {depth+=1;}
+    }
+    None
+}
+
 fn options(call:&Call,scene:&Scene,n:usize)->Option<Vec<ChoiceOption>> {
     let labels:Vec<_>=call.args.iter().filter(|a|a.0==STR).map(|a|scene.strings.get(a.1 as usize)).collect::<Option<_>>()?;
     if labels.is_empty(){return None;}
     let branches=targets(&scene.source,n);
-    if call.args.iter().any(|a|a.0!=STR) && branches.is_none(){return None;}
+    if let Some(first_position)=call.args.iter().position(|a|a.0!=STR).filter(|_|branches.is_none()) {
+        let buttons=first_position.checked_sub(1)?;
+        let tail=&call.args[buttons..];
+        let chunks=tail.chunks_exact(3);
+        if buttons==0 || chunks.len()<2 || !chunks.remainder().is_empty() || !chunks.into_iter().all(|chunk|
+            chunk[0].0==STR && scene.strings.get(chunk[0].1 as usize)==Some(labels[buttons]) &&
+            chunk[1].0==INT && chunk[2].0==INT && chunk[1..]==tail[1..3]) {return None;}
+        let (index,destination)=layout_if_target(&scene.source,n,buttons)?;
+        return Some(labels[..buttons].iter().enumerate().map(|(i,label)|ChoiceOption{
+            text:(*label).clone(),target:(i==index).then(||destination.clone()),..Default::default()
+        }).collect());
+    }
     let mut result=Vec::new();
     for (i,label) in labels.into_iter().enumerate() {
         let target=branches.as_ref().and_then(|cases|cases.iter().find(|(id,_)|*id==i)).map(|(_,s)|s.clone());

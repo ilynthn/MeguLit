@@ -34,13 +34,15 @@ test('Siglus compiled scenes reach the reader',async t=>{
     const records=extract(root,fixture);
     hook.setScriptModel(records);
     const line='「…それで、遅刻してしまったというわけか」';
-    await t.test('an IF-dispatched mixed-argument menu keeps its scene text',()=>{
+    await t.test('an IF-dispatched menu keeps its real buttons and scene text',()=>{
       const body='空欄があります。';
       hook.emitSource(body,'live','SiglusEngine',1);
       assert.equal(hook.state.hookSource,body);
       assert.equal(hook.state.hookSourceKind,'narration');
       assert.ok(hook.state.hookScriptId.startsWith('_00name_cng.dat#'));
-      assert.equal(hook.scriptSync.choiceGroup(['名前を書きなおす']),null);
+      const choice=hook.scriptSync.choiceGroup(['名前を書きなおす']);
+      assert.deepEqual(choice?.options.map(o=>[o.text,o.target]),[['これでＯＫ',undefined],['名前を書きなおす','#name_chg']]);
+      assert.equal(hook.scriptSync.choiceGroup(['■位置ずらし用■']),null);
       assert.equal(hook.semanticTranslation(body),true);
     });
     await t.test('a standalone KOE survives the name opcode',()=>{
