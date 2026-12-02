@@ -95,9 +95,28 @@ require('./semantic-replay.cjs')('renpy',async({game,hook,refresh})=>{
   assert.deepEqual(options?.map(o=>[o.text,o.target]),[[observed[0],'forward'],[observed[1],'back'],[observed[2],undefined]]);
   assert.equal(hook.scriptSync.observe('閉じている入口'),undefined);
   assert.equal(hook.scriptSync.choiceGroup(['未知の選択肢だけ']),null);
-  hook.choice={options:()=>observed,items:[]};
+  hook.choice=hook.newChoiceCapture();
+  hook.choice.options=()=>observed;
   hook.requestChoices(0,true,observed.map((text,i)=>({text,box:{x:0,y:i*10,w:10,h:10}})));
   assert.deepEqual(hook.state.hookChoices?.items.map(o=>o.text),observed);
-  assert.equal(hook.semanticTranslation(observed[2],true),true);
+  assert.equal(hook.semanticTranslation(observed[2],true),false,'the choice overlay has its own translation path');
   assert.equal(hook.semanticTranslation(observed[2]),false);
+  const selected={type:'hookSource',origin:'live',sourceName:'RenPy'};
+  hook.emitSource(observed[2],'live','RenPy',5,selected);
+  assert.equal(hook.state.hookSource,prompt);
+  assert.equal(hook.state.hookObservationKind,'choice');
+  const live='差分で加わった次の台詞です。';
+  hook.emitSource(live,'live','RenPy',6,selected);
+  assert.equal(hook.state.hookSource,live);
+  assert.equal(hook.state.hookChoices,null);
+  assert.equal(hook.scriptSync.choiceGroup([observed[0],'環境を設定する']),null);
+
+  // Two choices can share a label. Each requires its own physical rectangle.
+  hook.choiceOptions=['続ける','続ける'];
+  hook.state.hookChoices={scriptGroup:true,geometryPending:true};
+  const box=y=>({text:'続ける',x0:10,y0:y,x1:30,y1:y+10});
+  hook.choiceBoxes({sw:800,sh:600,items:[box(20),box(20)]});
+  assert.equal(hook.state.hookChoices.geometryPending,true);
+  hook.choiceBoxes({sw:800,sh:600,items:[box(20),box(40)]});
+  assert.deepEqual(hook.state.hookChoices.items.map(item=>item.y0),[20,40]);
 }).catch(e=>{console.error(e);process.exitCode=1;});
