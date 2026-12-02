@@ -40,7 +40,7 @@ const engines={
 // Distinct Japanese works with the built-in VNDB ids excluded, measured 2026-11-25.
 const snapshot={
  at:1795607135137,
- seedIds:'dfb17339fa8dbef65b433d897209abe7fe0d85891c21483d2c8f15603e013051',
+ seedIds:'c3bc637a4d5e134af0a091e5f32fcd9c701421ff9c3dcf93cb92f19eb09ec601',
  counts:{
   kirikiri:4487,
   tyrano:3669,

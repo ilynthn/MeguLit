@@ -1,9 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Floating kana over the whole page, with depth of field. Every glyph has a depth z (0 far, 1 near): far ones are
-// small and soft, the focal band is sharp, near ones are large and blurred. They drift all the time; scrolling moves
-// them by depth (parallax). Past the hero most of them fade out and a handful of "followers" keep drifting down the
-// page with the reader. Each glyph is pre-rendered once (with its blur) to a small sprite, so a frame is only
-// drawImage calls. One still frame when motion is reduced.
+// Each layer's canvas retains its kana bitmap between size and palette changes. Compositor
+// transforms move the bitmap. Only the playing song needs per-glyph physics and lyric frames.
+import { watchViewport, reducedMotion } from './motion.js';
 
 const KANA = 'あいうえおかきくけこさしすせそたちつてとなにぬねのはひふへほまみむめもやゆよらりるれろわをん読物語言葉魔導書続空気';
 const FONT = '"Noto Serif JP","Yu Mincho","MeguLit Serif",serif';
@@ -36,7 +34,7 @@ function sprite(ch, size, blur, color, { font = FONT, weight = 600, halo = '' } 
 // near: the foreground layer above the page (only near, large, out-of-focus glyphs, a few of them, all the way down)
 // deep: the bottom layer under the page content (far, small, soft glyphs, all the way down); it also shows the song's
 // lyric lines, which the pointer can push around and which settle back into place
-export function kana(canvas, { still = false, hero = null, until = null, near = false, deep = false } = {}) {
+export function kana(canvas, { audio, hero = null, until = null, near = false, deep = false } = {}) {
   const ctx = canvas.getContext('2d');
   const pointer = { x: -1e4, y: -1e4 };
   addEventListener('pointermove', e => { pointer.x = e.clientX; pointer.y = e.clientY; }, { passive: true });
@@ -69,8 +67,7 @@ export function kana(canvas, { still = false, hero = null, until = null, near = 
     while (parts.length < want) parts.push(make(parts.length, true));
     parts.length = near || deep ? want : Math.max(want, FOLLOWERS);
   };
-  fit();
-  addEventListener('resize', fit);
+
   // a theme change re-inks the sprites, keeping each glyph where it is
   const reink = () => {
     const d = isDark();
@@ -78,6 +75,7 @@ export function kana(canvas, { still = false, hero = null, until = null, near = 
     dark = d;
     parts = parts.map(p => { const n = make(p.i, false); n.x = p.x; n.y = p.y; return n; });
     words.forEach(w => { w.spr = tokenSprite(w); });
+    refresh();
   };
   new MutationObserver(reink).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
   matchMedia('(prefers-color-scheme: dark)').addEventListener?.('change', reink);
@@ -91,7 +89,6 @@ export function kana(canvas, { still = false, hero = null, until = null, near = 
   // springs pull them back. Randomness comes from a seed so the two layers that show lyrics show the same shot.
   const JA_FONT = '"Noto Serif JP","Yu Mincho","Hiragino Mincho ProN","MeguLit Serif",serif';
   const HUD_FONT = '"MeguLit Mono",ui-monospace,Consolas,monospace';
-  try { document.fonts?.load('300 12px "MeguLit Mono"'); } catch {}
   const INK = { red: ['#e0505c', '#a51d2d'], gold: ['#f0c36a', '#9a6a12'], white: ['#f4f1ea', '#3a1a1e'] };
   const GLOW = { red: 'rgba(224,80,92,.6)', gold: 'rgba(240,195,106,.55)', white: 'rgba(244,241,234,.5)' };
   const BLENDS_DARK = ['source-over', 'source-over', 'source-over', 'screen'];
@@ -288,23 +285,38 @@ export function kana(canvas, { still = false, hero = null, until = null, near = 
     ctx.restore();
   };
 
-  let lastY = scrollY, last = 0, running = false;
-  const heroH = () => (hero ? hero.offsetHeight : H);
+  let lastY = scrollY, last = 0, raf = 0, visible = false;
+  let still = reducedMotion.matches;
+  const live = () => visible && !audio.paused && !still;
+  let heroHeight = 0, untilY = Infinity;
+  const measure = () => {
+    heroHeight = hero?.offsetHeight || H;
+    untilY = until ? until.getBoundingClientRect().top + scrollY : Infinity;
+  };
+  const position = () => {
+    if (live()) return;
+    const y = scrollY;
+    // On the middle layer most kana fade at the hero and a few remain until the gallery.
+    if (!deep && !near) canvas.style.opacity = String(Math.max(clamp(1 - y / (heroHeight * .85)), .12 * clamp((untilY - y) / (H * .6))));
+    if (!still) canvas.style.translate = `0 ${-Math.atan(y / H) * (near ? 34 : deep ? 9 : 20)}px`;
+  };
   const frame = now => {
+    raf = 0;
+    const playing = live();
     const dt = Math.min(.05, last ? (now - last) / 1000 : .016); last = now;
     const dy = scrollY - lastY; lastY = scrollY;
-    const heroVis = clamp(1 - scrollY / (heroH() * .85));
+    const heroVis = clamp(1 - scrollY / (heroHeight * .85));
     // followers stay with the reader until the `until` section scrolls up to the top of the screen, then fade
-    const stop = until ? until.getBoundingClientRect().top : H;
+    const stop = untilY - scrollY;
     const followVis = clamp(stop / (H * .6));
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.clearRect(0, 0, W, H);
     for (const p of parts) {
-      const vis = deep ? 1 : near ? Math.max(heroVis, .85) : p.follower ? Math.max(heroVis, .75 * followVis) : heroVis;
+      const vis = !playing || deep ? 1 : near ? Math.max(heroVis, .85) : p.follower ? Math.max(heroVis, .75 * followVis) : heroVis;
       // the pointer pushes near glyphs more than far ones
       const dx = p.x - pointer.x, dyp = p.y - pointer.y, d2 = dx * dx + dyp * dyp;
-      if (!still && d2 < 150 * 150) { const d = Math.sqrt(d2) || 1, f = (1 - d / 150) * 700 * (.3 + p.z); p.vx += dx / d * f * dt; p.vy += dyp / d * f * dt; }
-      if (!still) {
+      if (playing && d2 < 150 * 150) { const d = Math.sqrt(d2) || 1, f = (1 - d / 150) * 700 * (.3 + p.z); p.vx += dx / d * f * dt; p.vy += dyp / d * f * dt; }
+      if (playing) {
         p.vx *= .95; p.vy += (-(4 + p.z * 14) - p.vy) * .02;
         p.sway += dt * (.4 + p.z * .5);
         p.x += (p.vx + Math.sin(p.sway) * 6) * dt;
@@ -328,12 +340,27 @@ export function kana(canvas, { still = false, hero = null, until = null, near = 
       ctx.restore();
     }
     // lyric lines: on the hero they show on the sky layer (the hero covers the bottom one), below it on the bottom layer
-    if (words.length) drawWords(now, dt, dy, deep ? 1 - heroVis : near ? 0 : heroVis);
-    if (!still && !document.hidden) requestAnimationFrame(frame);
-    else running = false;
+    if (playing && words.length) drawWords(now, dt, dy, deep ? 1 - heroVis : near ? 0 : heroVis);
+    if (playing) raf = requestAnimationFrame(frame);
   };
-  const start = () => { if (running) return; running = true; last = 0; requestAnimationFrame(frame); };
-  if (still) { requestAnimationFrame(frame); addEventListener('scroll', () => requestAnimationFrame(frame), { passive: true }); }
-  else { start(); document.addEventListener('visibilitychange', () => { if (!document.hidden) start(); }); }
+  const refresh = () => {
+    cancelAnimationFrame(raf);
+    raf = 0; last = 0; lastY = scrollY;
+    still = reducedMotion.matches;
+    canvas.classList.toggle('kana-drift', !still && !live());
+    canvas.style.translate = '';
+    canvas.style.opacity = '';
+    position();
+    if (visible) frame(performance.now());
+  };
+  const resize = () => { fit(); measure(); refresh(); };
+  resize();
+  watchViewport(canvas, seen => { visible = seen; refresh(); });
+  addEventListener('resize', resize);
+  if (until) new ResizeObserver(() => { measure(); position(); }).observe(document.body);
+  addEventListener('scroll', position, { passive: true });
+  audio.addEventListener('play', refresh);
+  audio.addEventListener('pause', () => { words = []; refresh(); });
+  reducedMotion.addEventListener('change', refresh);
   return { say, pulse, clear: () => say('') };
 }
