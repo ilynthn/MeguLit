@@ -11,6 +11,15 @@ const { openStore } = require('../services/store.cjs');
 const { dispatch } = require('../services/novel/index.cjs');
 const { align } = require('../services/novel/bilingual.cjs');
 
+test('同名 PDF 单独显示，不参与书架版本归并和分卷合集', () => {
+  const {groups,collections}=require('../services/novel/editions.cjs');
+  const pdf={id:'pdf-ja',title:'夕凪図書館 第1巻',languages:'ja',format:'pdf',author:'春山澪'};
+  const books=[pdf,{...pdf,id:'epub-zh',format:'epub',languages:'zh'},
+    {...pdf,id:'pdf-zh',languages:'zh'},{...pdf,id:'pdf-volume-2',title:'夕凪図書館 第2巻'}];
+  assert.deepEqual(groups(books).map(group=>group.map(book=>book.id)),books.map(book=>[book.id]));
+  assert.deepEqual(collections(books,new Map(books.map(book=>[book.id,book]))),[]);
+});
+
 const japanese = ['夕凪図書館の扉を開けた。', 'ああ。', '時計塔の鐘が鳴った。', '銀色の羅針盤が回った。'];
 const chinese = ['我推开了夕凪图书馆的大门。', '追加的译者话：今天是特别页。', '钟声从时钟塔传来。', '银色的罗盘转动了。'];
 
@@ -244,7 +253,7 @@ test('发现结果保持各版本独立，后台注入的别名不把独立短�
 
 
 
-test('中文半截书名联查原版，两个结果各自下载，导入时携带已核对的别名', async t => {
+test('中文半截书名联查原版，PDF 和 EPUB 下载后仍然分别显示', async t => {
   const https = require('node:https');
   const { EventEmitter } = require('node:events');
   const { Readable } = require('node:stream');
@@ -278,20 +287,22 @@ test('中文半截书名联查原版，两个结果各自下载，导入时携�
     [['japanese', '101', 'cafe001', 'epub'], ['chinese', '102', 'cafe002', 'pdf'], ['chinese', '103', 'cafe003', 'pdf']]);
   const { attachEditionAliases } = require('../services/novel/editions.cjs');
   const catalogue = attachEditionAliases(found.books);
-  assert(catalogue[0].aliases.includes(translated.title));
+  assert.deepEqual(catalogue.map(book=>book.id),found.books.map(book=>book.id));
   assert(found.books.every(book => !book.editions));
   const jaFile = path.join(root, 'original.epub');
   const zhFile = path.join(root, 'translation.pdf');
   fixture(jaFile, original.title, 'ja', japanese);
   fs.writeFileSync(zhFile, '%PDF-1.7\n1 0 obj\n<< /Type /Catalog >>\nendobj\n%%EOF\n');
-  const jaResult = await importFiles(root, db, [jaFile], { owned:true, catalogue:[catalogue[0]], boundCatalogue:true });
-  const zhResult = await importFiles(root, db, [zhFile], { owned:true, catalogue:[catalogue[1]], boundCatalogue:true });
+  const downloadDirectory = require('../services/novel/source/storage.cjs').directoryForDownload(root);
+  const jaResult = await importFiles(root, db, [jaFile], { downloadDirectory, catalogue:[catalogue[0]], boundCatalogue:true });
+  const zhResult = await importFiles(root, db, [zhFile], { downloadDirectory, catalogue:[catalogue[1]], boundCatalogue:true });
   const shelf = await call('novel_shelf');
-  assert.equal(shelf.books.length, 1);
-  assert.deepEqual(shelf.books[0].editions.map(book=>[book.id, book.format]), [
+  assert.equal(shelf.books.length,2);
+  assert(shelf.books.every(book=>!book.editions));
+  assert.deepEqual(shelf.books.map(book=>[book.id,book.format]).sort((a,b)=>a[1].localeCompare(b[1])),[
     [jaResult.imported[0].id, 'epub'], [zhResult.imported[0].id, 'pdf']
   ]);
-  assert.equal((await call('novel_bilingual', { id:jaResult.imported[0].id, index:0 })).available, false, 'a PDF edition is selectable without being treated as verified sentence text');
+  assert.equal((await call('novel_bilingual', { id:jaResult.imported[0].id, index:0 })).available,false);
 });
 
 test('带后缀的旧式中文 EPUB 可与原版一起导入，同系列分卷组成合集', async t => {

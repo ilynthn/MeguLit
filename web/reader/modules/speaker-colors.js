@@ -125,6 +125,7 @@
   /* the game drew speaker `name` with `color` (that line's own evidence) */
   b.speakerColorsLearn = (name, color) => { if (!key) return; const next = api.learn(table, name, color); if (next === table) return; table = next; paint(); save(); };
   b.speakerColorsOverride = name => api.override(table, name);
+  b.speakerColorsSeen = name => table.seen[name];
   b.speakerColorsState = () => ({ key, table: api.normalize(table) });
   addEventListener('megulit-language-change', paint);
   let queued = false; new MutationObserver(() => { if (queued) return; queued = true; requestAnimationFrame(() => { queued = false; const h = host(); if (h && !h.querySelector(':scope > .mg-speakers')) paint(); }); }).observe(document.body || document.documentElement, { childList: true, subtree: true });

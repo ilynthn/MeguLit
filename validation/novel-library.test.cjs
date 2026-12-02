@@ -8,6 +8,36 @@ const path = require('node:path');
 const test = require('node:test');
 const { openStore } = require('../services/store.cjs');
 
+test('one book word-card click is counted once across both dictionary queries', async t => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'megulit-novel-lookup-'));
+  const previous = process.env.MEGULIT_ROOT;
+  process.env.MEGULIT_ROOT = root;
+  const { dispatch } = require('../services/bridge.cjs');
+  const db = openStore(root);
+  t.after(() => {
+    db.close();
+    if (previous === undefined) delete process.env.MEGULIT_ROOT;
+    else process.env.MEGULIT_ROOT = previous;
+    fs.rmSync(root, { recursive: true, force: true });
+  });
+  const id = 'novel-1234567890abcdef', word = '図書館';
+  db.prepare('INSERT INTO novels(id,title,local_path,languages,added_at) VALUES(?,?,?,?,?)').run(id, 'Fixture', 'fixture.epub', 'ja', 1);
+  const cache = path.join(root, 'data', 'novel-cache', id);
+  fs.mkdirSync(cache, { recursive: true });
+  fs.writeFileSync(path.join(cache, '0.json'), JSON.stringify({ paragraphs: [`${word}へ行く。`], ruby: [[]] }));
+  const runtime = { learning: () => ({ installed: () => true, tokenize: async () => [],
+    request: async () => ({ entries: [{ spellings: [word], readings: ['としょかん'], definitions: ['library'] }] }) }) };
+  for (const operationId of ['first-click', 'second-click']) {
+    const primary = await dispatch({ action: 'novel_lookup', id, index: 0, paragraph: 0, offset: 0, end: 3, operationId }, runtime);
+    const fallback = await dispatch({ action: 'dictionary', source: 'local', query: word, bookId: id, operationId }, runtime);
+    assert.equal(primary.entries.length, 1);
+    assert.equal(fallback.length, 1);
+  }
+  const rows = db.prepare('SELECT surface,operation_id,original FROM lookup_events ORDER BY id').all();
+  assert.deepEqual(rows.map(row => [row.surface,row.operation_id,JSON.parse(row.original).bookId]),
+    [[word,'first-click',id],[word,'second-click',id]]);
+});
+
 test('EPUB 原书注音在旧缓存中仍可恢复，普通括号和进度偏移保持原样', async t => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'megulit-novel-ruby-'));
   const db = openStore(root);
@@ -33,7 +63,51 @@ test('EPUB 原书注音在旧缓存中仍可恢复，普通括号和进度偏移
   const recovered = await call('novel_annotate', args);
   assert.equal(recovered.available, true);
   assert.deepEqual(recovered.paragraphs, [[[0, 3, 'としょかん', 10]]]);
-  assert.deepEqual((await call('novel_chapter', args)).paragraphs, [paragraph]);
+  const initial = await call('novel_chapter', args);
+  assert.deepEqual(initial.paragraphs, [paragraph]);
+  assert.deepEqual(initial.ruby, recovered.paragraphs, 'legacy source ruby is present before initial layout');
+
+  const requested = [];
+  const runtime = { learning: () => ({
+    installed: () => true, tokenize: async () => [],
+    request: async (action, payload) => { requested.push([action, payload]); return {}; }
+  }) };
+  const hit = await dispatch({ action: 'novel_lookup', ...args, paragraph: 0, offset: 0, end: 10 }, { root, db, runtime });
+  assert.equal(hit.word, '図書館');
+  assert.deepEqual(requested, [['lookup_exact', { text: '図書館（ここ）へ行く。', start: 0, end: 3 }]]);
+  fs.writeFileSync(cached, JSON.stringify({ ...payload, paragraphs: ['逢（あい）空(そら)万（まん）太と話す。'] }));
+  const inline = await call('novel_annotate', args);
+  assert.deepEqual(inline.paragraphs, [[[0, 1, 'あい', 5], [5, 6, 'そら', 10], [10, 11, 'まん', 15]]]);
+  assert.deepEqual((await call('novel_chapter', args)).ruby, inline.paragraphs,
+    'explicit inline readings are available in the initial chapter response');
+  const name = await dispatch({ action: 'novel_lookup', ...args, paragraph: 0, offset: 0, end: 16 }, { root, db, runtime });
+  assert.equal(name.word, '逢空万太');
+
+  const chapters = ['最初の段落。', '図書館へ行く。', '最後の段落。'];
+  fs.writeFileSync(cached, JSON.stringify({ ...payload, paragraphs: chapters, ruby: [] }));
+  const tokenized = [];
+  const tokenize = async text => {
+    tokenized.push(text);
+    return [{ start: 0, end: 3, surface: text.slice(0, 3), reading: 'としょかん' }];
+  };
+  const context = { root, db, runtime: { learning: () => ({ installed: () => true, tokenize }) } };
+  const request = { action: 'novel_annotate', ...args, range: { from: 1, to: 2 } };
+  const visible = await dispatch(request, context);
+  assert.deepEqual(tokenized, [chapters[1]], 'uncached annotation serves the visible paragraph first');
+  assert.deepEqual(visible.words, [[[0, 3]]]);
+  const full = await dispatch({ action: 'novel_annotate', ...args }, context);
+  assert.equal(full.paragraphs.length, chapters.length, 'a partial response does not poison the full chapter cache');
+  const fromCache = await dispatch(request, context);
+  assert.equal(fromCache.cached, true);
+  assert.deepEqual(fromCache.paragraphs, visible.paragraphs);
+  assert.deepEqual(fromCache.words, visible.words);
+  const warm = await call('novel_chapter', { ...args, includeRuby: true });
+  assert.deepEqual(warm.annotations, { paragraphs: full.paragraphs, words: full.words },
+    'cached readings travel with the chapter even when the tokenizer is idle');
+  assert.equal((await call('novel_chapter', args)).annotations, undefined);
+  fs.writeFileSync(cached, JSON.stringify({ ...payload, paragraphs: ['新しい段落。'], ruby: [] }));
+  assert.equal((await call('novel_chapter', { ...args, includeRuby: true })).annotations, undefined,
+    'stale readings are rejected when the source positions have changed');
 });
 
 test('文库支持离线导入、去重、读取、记录进度和移出', async t => {

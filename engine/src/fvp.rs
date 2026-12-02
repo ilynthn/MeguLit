@@ -170,7 +170,7 @@ pub fn scene(name:&str,b:&[u8])->Option<Script>{
                 option.target=slot.and_then(|s|dest.get(&s)).map(|v|format!("{name}#{v:x}"));
                 group.push(option);
             }
-            script.choices.push(Choice{id:format!("{name}#{:x}/menu",op.at),after:script.lines.len() as i64-1,options:group});
+            script.choices.push(Choice{id:format!("{name}#{:x}/menu",op.at),after:script.lines.len() as i64-1,options:group,..Default::default()});
             continue;
         }
         if !roles.message.contains(&op.arg) && !roles.options.contains(&op.arg){continue;}

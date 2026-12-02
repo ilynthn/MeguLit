@@ -30,14 +30,18 @@ function scriptRefs(src){const out=[];if(src.toString('latin1',0,2)!=='Sv')retur
   else if(hi===6&&lo===2&&i>=8)out.push({kind:'choice',text:src.readUInt32LE(i-4),name:null});}
  return out;}
 const pickDecoder=kit.decoder;
+function scriptDecoder(refs,table){
+ const used=[];
+ for(const r of refs){if(r.name!=null&&table.has(r.name))used.push(table.get(r.name));if(table.has(r.text))used.push(table.get(r.text));}
+ return pickDecoder(used);
+}
 /* inline codes: <R漢字|よみ> style ruby is kept as its base, \n / %N are breaks, other %X / <...> codes drop */
 const clean=t=>t.replace(/<R([^|>]*)\|[^>]*>/g,'$1').replace(/\\n|%N/g,'\n').replace(/%[A-Za-z0-9]+/g,'').replace(/<[^>]*>/g,'').replace(/^[\s　]+|[\s　]+$/g,'');
 /* The pair (SCRIPT.SRC, TEXT.DAT) is one scene: scenes() hands parse() both, joined with a marker. */
 const JOIN=Buffer.from('\0MEGULIT-SOFTPAL\0');
 function parse(buf){const b=Buffer.isBuffer(buf)?buf:Buffer.from(buf),at=b.indexOf(JOIN);if(at<0)return {lines:[],anchors:[]};
  const src=b.subarray(0,at),table=textTable(b.subarray(at+JOIN.length));if(!table)return {lines:[],anchors:[]};
- const refs=scriptRefs(src),used=[];for(const r of refs){if(r.name!=null&&table.has(r.name))used.push(table.get(r.name));if(table.has(r.text))used.push(table.get(r.text));}
- const dec=pickDecoder(used),lines=[],anchors=[],who=[];
+ const refs=scriptRefs(src),dec=scriptDecoder(refs,table),lines=[],anchors=[],who=[];
  for(const r of refs){if(!table.has(r.text))continue;const n=r.name!=null&&table.has(r.name)?kit.cleanSpeaker(clean(dec.decode(table.get(r.name)))):'';const t=clean(dec.decode(table.get(r.text)));if(t){lines.push(t);who.push(n);}}
  /* who: each line's speaker ('' = narration, choice), parallel to lines; the script index keeps it (services/original-text.cjs) */
  return {lines,anchors,...(who.some(Boolean)?{who}:{})};}
@@ -72,8 +76,10 @@ function resources(dir){
 function semanticScenes(dir,root){
  const scripts=engine.scenes(dir).map(scene=>({name:scene.name,read(){
   const pair=scene.read(),split=pair.indexOf(JOIN),code=pair.subarray(0,split);
-  const text=decryptText(pair.subarray(split+JOIN.length)),sizes=Buffer.alloc(8);
+  const text=decryptText(pair.subarray(split+JOIN.length)),sizes=Buffer.alloc(9);
   sizes.writeUInt32LE(code.length);sizes.writeUInt32LE(text.length,4);
+  const table=textTable(text);
+  if(table&&scriptDecoder(scriptRefs(code),table).encoding==='gbk')sizes[8]=1;
   return Buffer.concat([sizes,code,text,resources(dir)]);
  }}));
  return bridge.framed(root,'softpal',scripts);

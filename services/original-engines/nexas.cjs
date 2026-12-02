@@ -69,7 +69,4 @@ function parse(buf){const t=table(buf);if(!t)return {lines:[],anchors:[]};
 const engine=kit.engine({id:'nexas',hint:'script.pac（*.bin）',
  archives:{name:/^(script|update\d*)\.pac$/i,list:f=>{const l=list(f);return l&&l.some(e=>/\.bin$/i.test(e.name))?l:null;},read,entry:/\.bin$/i},
  loose:{name:/\.bin$/i,subs:['script']},parse});
-const bridge=require('./rust-reader.cjs');
-function semanticSources(dir,root){return [bridge.executable(root),...engine.sources(dir)];}
-function semanticScenes(dir,root){return bridge.framed(root,'nexas',engine.scenes(dir));}
-module.exports={semanticSources,semanticScenes,engine,parse,list,read,table,clean,index};
+module.exports={engine,parse,list,read,table,clean,index};

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import { mountWebSourceSettings, webMessages } from './novel-web.js';
 import { styleSourceSettings } from './novel-source-look.js';
+import { bookStorageError, bookStorageMessages } from './novel-i18n.js';
 
 const messages = {
   zh: {
@@ -118,10 +119,10 @@ const messages = {
   },
 };
 
-export const discoverMessages = locale => messages[locale] || messages.zh;
+export const discoverMessages = locale => ({ ...(messages[locale] || messages.zh), storageError: code => bookStorageError(locale, code) });
 
 function errorText(w, code, fallback) {
-  return ({
+  return w.storageError(code) || ({
     NOVEL_EPUB_ENCRYPTED: w.epubEncrypted, NOVEL_EPUB_PACKAGE: w.epubPackage, NOVEL_EPUB_CONTENT: w.epubContent, NOVEL_EPUB_DAMAGED: w.epubDamaged,
     NOVEL_WEBSITE_BROWSER_MISSING: w.websiteBrowser, NOVEL_WEBSITE_CATALOG_UNAVAILABLE: w.catalogUnavailable,
     BOOK_SITE_UNCONFIGURED: w.unconfigured, BOOK_SITE_INVALID_ORIGIN: w.invalidOrigin, BOOK_SITE_INVALID_PROXY: w.invalidProxy, BOOK_SITE_AUTH: w.auth,
@@ -362,7 +363,9 @@ export function paintDiscoveryDetail(host, { selection, api, esc, w, locale, sig
             drawProgress({ phase: 'done', bookId: status.last.bookId });
             return;
           }
-          if (status.failed > previous.failed) throw Error('NOVEL_PARSE_FAILED');
+          if (status.failed > previous.failed || (status.failed && status.error !== previous.error)) {
+            throw Error(status.error || 'NOVEL_PARSE_FAILED');
+          }
           if (status.importing) drawProgress({ phase: 'importing', step: 'read' });
           await new Promise(resolve => setTimeout(resolve, 1300));
         }
@@ -424,7 +427,7 @@ function bindWebsiteDiscovery(host, { website, api, w, toast, onImported, onRead
       const result = await request('status');
       if (signal.aborted) return;
       status.textContent = result.importing ? w.websiteBusy : result.downloading ? w.websiteDownloading
-        : result.failed ? w.websiteFailed : result.last ? w.websiteDone : '';
+        : result.failed ? errorText(w, result.error, w.websiteFailed) : result.last ? w.websiteDone : '';
       if (result.last?.at !== last?.at) {
         last = result.last;
         if (last) onImported?.();
@@ -524,11 +527,59 @@ async function mountWebsiteSettings(host, { api, esc, w, toast }) {
   await run('list');
 }
 
-export async function mountNovelSourceSettings(host, { api, locale, esc, toast }) {
+async function mountDownloadSettings(card, { api, invoke, locale, toast }) {
+  const w = bookStorageMessages(locale);
+  const open = card.querySelector('[data-download-folder-open]');
+  const choose = card.querySelector('[data-download-folder-choose]');
+  const reset = card.querySelector('[data-download-folder-reset]');
+  const destination = card.querySelector('[data-download-folder-value]');
+  const status = card.querySelector('[data-download-folder-status]');
+  let current;
+  async function run(operation) {
+    for (const button of [open, choose, reset]) button.disabled = true;
+    status.textContent = '';
+    try {
+      const state = await operation();
+      if (state) {
+        current = state;
+        destination.textContent = state.directory;
+      }
+    } catch (error) {
+      status.textContent = bookStorageError(locale, error.message) || w.settingsFailed;
+      toast?.(status.textContent);
+    } finally {
+      choose.disabled = false;
+      open.disabled = !current;
+      reset.disabled = !current?.custom;
+    }
+  }
+  const save = directory => api('novel_download_settings', { operation: 'save', directory });
+  choose.onclick = () => run(async () => {
+    const paths = await invoke('pick_directories', { multiple: false });
+    if (paths?.[0]) return save(paths[0]);
+  });
+  reset.onclick = () => run(() => save(''));
+  open.onclick = () => run(async () => { await api('novel_download_settings', { operation: 'open' }); });
+  await run(() => api('novel_download_settings', { operation: 'get' }));
+}
+
+export async function mountNovelSourceSettings(host, { api, invoke, locale, esc, toast }) {
   const w = discoverMessages(locale);
   const web = webMessages(locale);
+  const storage = bookStorageMessages(locale);
   styleSourceSettings(host);
   host.innerHTML = `<h2 class="ns-title">${esc(w.settings)}</h2>
+    <section class="ns-card" data-download-settings aria-labelledby="ns-download-heading">
+      <h3 class="ns-label" id="ns-download-heading">${esc(storage.title)}</h3>
+      <output class="ns-download-folder" aria-labelledby="ns-download-heading" data-download-folder-value></output>
+      <p class="ns-help">${esc(storage.help)}</p>
+      <div class="ns-download-actions">
+        <button type="button" class="secondary" data-download-folder-choose disabled>${esc(storage.choose)}</button>
+        <button type="button" class="secondary" data-download-folder-open disabled>${esc(storage.open)}</button>
+        <button type="button" class="secondary" data-download-folder-reset disabled>${esc(storage.reset)}</button>
+      </div>
+      <p class="ns-help nw-status" role="status" data-download-folder-status></p>
+    </section>
     <div data-web-sources-host></div>
     <form class="ns-card" data-source-config>
       <label class="ns-row"><div class="nw-field"><span class="ns-label">${esc(w.site)}</span>
@@ -586,7 +637,8 @@ export async function mountNovelSourceSettings(host, { api, locale, esc, toast }
     if (pending) return;
     pending = true;
     heading.textContent = w.verifying;
-    for (const button of host.querySelectorAll('button')) button.disabled = true;
+    const buttons = [...settings.querySelectorAll('button'), ...account.querySelectorAll('button')];
+    for (const button of buttons) button.disabled = true;
     try {
       update(await api('novel_source_config', { operation, ...values }));
       if (note) toast(note);
@@ -597,7 +649,7 @@ export async function mountNovelSourceSettings(host, { api, locale, esc, toast }
       toast(message);
     } finally {
       pending = false;
-      for (const button of host.querySelectorAll('button')) button.disabled = false;
+      for (const button of buttons) button.disabled = false;
     }
   }
   settings.onsubmit = event => {
@@ -618,6 +670,7 @@ export async function mountNovelSourceSettings(host, { api, locale, esc, toast }
   host.querySelector('[data-account-site]').onclick = () => {
     if (current?.accountOrigin) api('novel_source_open', { url: current.accountOrigin }).catch(() => toast(w.unavailable));
   };
-  await Promise.all([run('get', {}, w.unavailable), mountWebsiteSettings(host.querySelector('[data-website-settings]'), { api, esc, w, toast }),
+  await Promise.all([mountDownloadSettings(host.querySelector('[data-download-settings]'), { api, invoke, locale, toast }),
+    run('get', {}, w.unavailable), mountWebsiteSettings(host.querySelector('[data-website-settings]'), { api, esc, w, toast }),
     mountWebSourceSettings(host.querySelector('[data-web-sources-host]'), { api, locale, esc, toast })]);
 }

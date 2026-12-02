@@ -20,25 +20,21 @@ fn formats() -> &'static HashMap<u16, String> {
 
 struct Instruction { offset:usize, op:u16, args:Vec<u32>, text:String }
 
-fn instructions(mut code:&[u8])->Option<Vec<Instruction>> {
+fn instruction(code:&mut &[u8],offset:usize)->Option<Instruction> {
     fn take<'a>(data:&mut &'a [u8],size:usize)->Option<&'a [u8]>{
         let bytes=data.get(..size)?;*data=&data[size..];Some(bytes)
     }
     fn short(data:&mut &[u8])->Option<u16>{Some(u16::from_le_bytes(take(data,2)?.try_into().ok()?))}
-    let size=code.len();let mut out=Vec::new();
-    while !code.is_empty(){
-        let offset=size-code.len();let op=short(&mut code)?;
-        let mut inst=Instruction{offset,op,args:Vec::new(),text:String::new()};
-        for arg in formats().get(&op)?.bytes(){match arg{
-            b's'=>{let n=short(&mut code)? as usize;let bytes=take(&mut code,n)?.strip_suffix(&[0])?;
-                inst.text=SHIFT_JIS.decode_without_bom_handling_and_without_replacement(bytes)?.into_owned();}
-            b't'|b'c'=>{let n=short(&mut code)? as usize;take(&mut code,n*if arg==b'c'{4}else{1})?;}
-            b'f'|b'o'|b'a'|b'l'=>inst.args.push(short(&mut code)? as u32),
-            _=>inst.args.push(u32::from_le_bytes(take(&mut code,4)?.try_into().ok()?)),
-        }}
-        out.push(inst);
-    }
-    Some(out)
+    let op=short(code)?;
+    let mut inst=Instruction{offset,op,args:Vec::new(),text:String::new()};
+    for arg in formats().get(&op)?.bytes(){match arg{
+        b's'=>{let n=short(code)? as usize;let bytes=take(code,n)?.strip_suffix(&[0])?;
+            inst.text=SHIFT_JIS.decode_without_bom_handling_and_without_replacement(bytes)?.into_owned();}
+        b't'|b'c'=>{let n=short(code)? as usize;take(code,n*if arg==b'c'{4}else{1})?;}
+        b'f'|b'o'|b'a'|b'l'=>inst.args.push(short(code)? as u32),
+        _=>inst.args.push(u32::from_le_bytes(take(code,4)?.try_into().ok()?)),
+    }}
+    Some(inst)
 }
 
 // Function hashes come from the trial's menu.mjo and yazlib.mjo exports.
@@ -62,7 +58,7 @@ fn menu(ops:&[Instruction],at:usize,name:&str,after:i64)->Option<Choice>{
             pos=next;
         }
     }
-    Some(Choice{id:format!("{name}@{:x}/choices",call.offset),after,options})
+    Some(Choice{id:format!("{name}@{:x}/choices",call.offset),after,options,..Default::default()})
 }
 
 fn finish(script:&mut Script,line:&mut Line,first:&mut Option<usize>){
@@ -74,7 +70,14 @@ fn finish(script:&mut Script,line:&mut Line,first:&mut Option<usize>){
 }
 
 pub fn scene(name:&str,code:&[u8])->Option<Script>{
-    let ops=instructions(code)?;
+    let mut remaining=code;
+    let mut ops=Vec::new();
+    let mut complete=true;
+    while !remaining.is_empty(){
+        let offset=code.len()-remaining.len();
+        let Some(op)=instruction(&mut remaining,offset) else{complete=false;break;};
+        ops.push(op);
+    }
     let mut script=Script{name:name.into(),active:true,..Default::default()};
     let mut line=Line::default();let mut first=None;
     for (n,op) in ops.iter().enumerate(){
@@ -87,6 +90,11 @@ pub fn scene(name:&str,code:&[u8])->Option<Script>{
                     }
                 }
                 line.text.push_str(&op.text);
+            }
+            // The page renderer can emit another TEXT after PROC or use CTRL to
+            // continue the same line. A decoded PROC also closes a known prefix.
+            0x841 if ops.get(n+1).is_none_or(|next|matches!(next.op,0x840|0x82b))=>{
+                finish(&mut script,&mut line,&mut first);
             }
             0x842=>match op.text.as_str(){
                 "p"|"w"|"r"=>finish(&mut script,&mut line,&mut first),
@@ -112,6 +120,48 @@ pub fn scene(name:&str,code:&[u8])->Option<Script>{
             _=>{}
         }
     }
-    finish(&mut script,&mut line,&mut first);
+    if complete {finish(&mut script,&mut line,&mut first);}
     (!script.lines.is_empty()||!script.choices.is_empty()).then_some(script)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn text(code:&mut Vec<u8>,op:u16,value:&str){
+        let (value,_,failed)=SHIFT_JIS.encode(value);
+        assert!(!failed);
+        code.extend(op.to_le_bytes());
+        code.extend(((value.len()+1) as u16).to_le_bytes());
+        code.extend(value.as_ref());
+        code.push(0);
+    }
+
+    #[test]
+    fn completed_rows_survive_proc_and_an_unknown_tail(){
+        let mut code=Vec::new();
+        text(&mut code,0x840,"最初の台詞");
+        code.extend(0x841u16.to_le_bytes());
+        text(&mut code,0x840,"次の台詞");
+        code.extend(0x841u16.to_le_bytes());
+        let lines=|code:&[u8]|scene("sample",code).unwrap().lines.into_iter()
+            .map(|row|row.text).collect::<Vec<_>>();
+        assert_eq!(lines(&code),["最初の台詞","次の台詞"]);
+        code.extend(0xffffu16.to_le_bytes());
+        assert_eq!(lines(&code),["最初の台詞","次の台詞"]);
+    }
+
+    #[test]
+    fn proc_then_newline_continues_the_same_row(){
+        let mut code=Vec::new();
+        text(&mut code,0x840,"最初の台詞");
+        code.extend(0x841u16.to_le_bytes());
+        text(&mut code,0x842,"n");
+        text(&mut code,0x840,"続き");
+        code.extend(0x841u16.to_le_bytes());
+        text(&mut code,0x842,"p");
+        let script=scene("sample",&code).unwrap();
+        assert_eq!(script.lines.len(),1);
+        assert_eq!(script.lines[0].text,"最初の台詞\n続き");
+    }
 }

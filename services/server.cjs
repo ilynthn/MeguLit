@@ -9,7 +9,8 @@ runtime.stopSeedLive=require('./seed-live.cjs').subscribe(root);
 const input=readline.createInterface({input:process.stdin,crlfDelay:Infinity});
 async function handle(line){
  let id=null,counted=false,exclusive=false;
- try{if(line.length>512*1024)throw Error('REQUEST_TOO_LARGE');const envelope=JSON.parse(line);id=envelope.id;const request=envelope.request;
+ try{if(line.length>1536*1024)throw Error('REQUEST_TOO_LARGE');const envelope=JSON.parse(line);id=envelope.id;const request=envelope.request;
+  if(line.length>512*1024&&(request?.action!=='novel_comic_ocr'||!Number.isSafeInteger(request.page)||typeof request.data!=='string'))throw Error('REQUEST_TOO_LARGE');
   if(!Number.isSafeInteger(id)||!request||typeof request.action!=='string')throw Error('INVALID_REQUEST');
   if(request.action==='__shutdown'){closing=true;await runtime.stop();reply({id,ok:true,data:{stopped:true}});input.close();return;}
   if(closing)throw Error('RUNTIME_STOPPED');if(maintenance)throw Error('BACKUP_BUSY');if(request.action==='backup_apply'){if(active||require('./novel/source/downloads.cjs').busy(root))throw Error('BACKUP_BUSY');maintenance=true;exclusive=true;}active++;counted=true;const data=await dispatch(request,runtime);reply({id,ok:true,data});

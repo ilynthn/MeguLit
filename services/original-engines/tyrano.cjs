@@ -117,8 +117,9 @@ function scenes(dir,{original=false}={}){const out=new Map();
  return [...out.values()].sort((a,b)=>a.name.localeCompare(b.name));
 }
 /* a Tyrano game: its scenario sits next to the engine (tyrano/ folder, or tyrano/*.js inside the container) */
+const looseMarkers=root=>['tyrano.base.js','libs'].map(name=>path.join(root,'tyrano',name));
 function isTyrano(dir){for(const c of containers(dir)){
-  if(c.kind==='loose'){if(fs.existsSync(path.join(c.root,'tyrano','tyrano.base.js'))||fs.existsSync(path.join(c.root,'tyrano','libs')))return true;continue;}
+  if(c.kind==='loose'){if(looseMarkers(c.root).some(f=>fs.existsSync(f)))return true;continue;}
   if(tyranoArchive(archiveList(c)))return true;}
  return false;}
 const engine={
@@ -134,7 +135,7 @@ function semanticSources(dir,root){
  const files=[bridge.executable(root)];
  for(const c of containers(dir)){
   if(c.file)files.push(c.file);
-  else files.push(...walk(path.join(c.root,'data','scenario'),4),...kit.files(path.join(c.root,'data','others','lang'),{name:/\.json$/i}));
+  else files.push(...looseMarkers(c.root),...walk(path.join(c.root,'data','scenario'),4),...kit.files(path.join(c.root,'data','others','lang'),{name:/\.json$/i}));
  }
  return files;
 }

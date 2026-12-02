@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 'use strict';
+const {openAppPage} = require('./helpers/edge-page-ready.cjs');
 /* 2026-11-30 (owner: 「还有很大位置的时候译文就全部缩小了」; a group member: the translation runs past the dialogue box): a placed line's
    translation keeps the user's size while it fits, shrinks only as far as needed when it does not, never runs past the client's
    bottom, and with Alt+T 「译文放不下时自动缩小」 off keeps the user's size and is cut inside the client instead.
@@ -37,8 +38,7 @@ test('a placed translation shrinks only when it does not fit, and Alt+T can turn
     try { return { body: await fs.readFile(file), headers: { 'content-type': mime[path.extname(file)] || 'application/octet-stream' } }; }
     catch (error) { if (error.code !== 'ENOENT') throw error; return { status: 404 }; }
   });
-  await page.goto('https://reader.test/reader/index.html');
-  await page.waitForFunction(() => window.__MEGULIT_READER_READY__);
+  await openAppPage(page, 'reader', 'https://reader.test/reader/index.html');
   const prefs = autoShrink => page.evaluate(autoShrink => window.__megulitChinese.applyGalPreferences({ japaneseSize: 40, translationSize: 24,
     sizeSource: 'user', autoScale: false, translationWidth: 100, chineseFont: 'notoSansSC', chineseSpacingPx: 0, display: 'bilingual',
     paddingX: 0, paddingY: 0, typewriter: false, furigana: false, translationAutoShrink: autoShrink }, { persist: false }), autoShrink);

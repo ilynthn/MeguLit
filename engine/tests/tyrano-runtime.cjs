@@ -2,6 +2,8 @@
 'use strict';
 const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path');
 const {embeddedReply}=require('../../validation/helpers/embedded-reply.cjs');
+const {bind}=require('../../services/script-model.cjs');
+const {profileFor}=require('../../core/profiles/index.cjs');
 require('./semantic-replay.cjs')('tyrano',async({game,hook,refresh})=>{
   const root=path.join(game,'data/scenario');
   fs.mkdirSync(root,{recursive:true});fs.mkdirSync(path.join(game,'tyrano/libs'),{recursive:true});
@@ -33,6 +35,18 @@ require('./semantic-replay.cjs')('tyrano',async({game,hook,refresh})=>{
   const langDir=path.join(game,'data/others/lang');fs.mkdirSync(langDir,{recursive:true});
   fs.writeFileSync(path.join(langDir,'ch.json'),JSON.stringify({scenes:{'naka_main.ks':{scenario:{[prose]:'剧本译文'}}}}));
   await refresh(seed);assert.equal(hook.scriptSync.observe(prose).langs['zh-Hans'],'剧本译文');
+  const engineRoot=path.dirname(game),exe=path.join(game,'game.exe');
+  const selected=profileFor({engine:'tyrano',exe,exeSha256:seed.builds[0],prints:seed.prints});
+  fs.rmdirSync(path.join(game,'tyrano/libs'));
+  await bind(hook,engineRoot,exe,selected,false);
+  assert.equal(hook.scriptSync,null);
+  const marker=path.join(game,'tyrano/tyrano.base.js');
+  fs.writeFileSync(marker,'');
+  await bind(hook,engineRoot,exe,selected,false);
+  assert.equal(hook.scriptSync.observe(prose).kind,'dialogue');
+  fs.unlinkSync(marker);
+  await bind(hook,engineRoot,exe,selected,false);
+  assert.equal(hook.scriptSync,null);
   fs.renameSync(root,path.join(game,'unavailable'));
   await refresh(seed);assert.equal(hook.scriptSync,null);
   hook.emitSource(prose,'live','TyranoScript',3);assert.equal(hook.state.hookSource,prose);

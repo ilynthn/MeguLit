@@ -77,11 +77,4 @@ const engine={
 };
 /* E580 an archive's index without reading the whole file (the voice catalogue: voice archives are large) */
 const listFile=file=>{return list(kit.head(file,8<<20),kit.size(file));};
-const bridge=require('./rust-reader.cjs');
-function semanticSources(dir,root){return [bridge.executable(root),...engine.sources(dir)];}
-function semanticScenes(dir,root){
- const scenes=engine.scenes(dir);
- if(scenes.some(s=>!WS2.test(s.name)))return [];
- return bridge.framed(root,'advhd',scenes);
-}
-module.exports={semanticSources,semanticScenes,parse,decode,list,listFile,engine};
+module.exports={parse,decode,list,listFile,engine};

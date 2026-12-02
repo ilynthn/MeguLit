@@ -234,13 +234,20 @@ async function translate(root,runtime,texts,target,options={}){
 }
 /* one card per word per article, in the megulit_news deck (created on first use) */
 const NEWS_DECK='megulit_news';
-async function anki(root,runtime,{term,reading,meaning,sentence,link,title}={}){
+let newsAnki;
+async function anki(root,runtime,{term,reading,meaning,sentence,link,title,check}={}){
  term=str(term,40).trim();reading=str(reading,40).trim();if(!term)throw Error('INVALID_WORD');
  const store=require('./store.cjs');
  const config={...(runtime?.config?.()||store.readJSON(path.join(root,'data','config','v4-preferences.json'))),ankiDeck:NEWS_DECK};
  const word={surface:term,base:term,reading:reading||term,noReading:!reading,cardKey:'news:'+term+':'+str(link,500),meaning:str(meaning,2000),pos:'',pitch:[],sentence:str(sentence,1000)};
+ const client=newsAnki ||= new(require('../core/anki.cjs').Anki)();
+ const found=await client.findScopedNotes(word,config);
+ if(check===true)return {added:found.length>0};
+ if(found.length>1)throw Error('找到多个同步词条，请先在 Anki 中消除重复笔记');
+ const [existing]=found;
+ if(existing)return {id:existing,existing:true};
  const h=v=>v.replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
  const at=word.sentence.indexOf(term),html=at<0?h(word.sentence):h(word.sentence.slice(0,at))+'<b class="tm-hl">'+h(term)+'</b>'+h(word.sentence.slice(at+term.length));
- return await new(require('../core/anki.cjs').Anki)().sync(word,config,null,{sentenceHtml:html,gameTitle:str(title,200)});
+ return await client.sync(word,config,null,{sentenceHtml:html,gameTitle:str(title,200)});
 }
 module.exports={sensitive,view,canOpen,article,paragraphTokens,translate,translateList,dictFor,anki,NEWS_DECK,cleanNews,cleanWords,readingFor};

@@ -26,7 +26,7 @@ public sealed class PageLocator : IDisposable {
  [System.Runtime.InteropServices.DllImport("user32.dll")] static extern bool GetClientRect(IntPtr hwnd, out RECT rect);
  [System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Sequential)] struct RECT { public int Left, Top, Right, Bottom; }
 
- public sealed class Row { public string Text; public Rectangle Box; public string Color, Glow, Alt; public Row(string text, Rectangle box) { Text = text; Box = box; } }
+ public sealed class Row { public string Text; public int SourceIndex; public Rectangle Box; public string Color, Glow, Alt; public Row(string text, Rectangle box) { Text = text; Box = box; } }
  public sealed class Found { public int First, Last; public List<string> Parts = new List<string>(); public double Coverage; }
 
  readonly Action<object> Emit;
@@ -47,11 +47,31 @@ public sealed class PageLocator : IDisposable {
  public PageLocator(Action<object> emit, string menuSlot = null) { Emit = emit; MenuSlot = menuSlot; }
 
  // Each visible field follows its own rows, independent of dialogue and the other fields.
- public void RequestMenu(IntPtr target, string slot, string text,string column=null) {
-  if (slot != "title" && slot != "description" && slot != "detail" && slot != "paragraphs") return;
+ bool NativeMenu;
+ PageLocator Field(string slot){
+  if (slot != "title" && slot != "description" && slot != "detail" && slot != "paragraphs") return null;
   PageLocator field;
   if (!MenuFields.TryGetValue(slot, out field)) MenuFields[slot] = field = new PageLocator(Emit, slot) { MenuOwner = this };
+  return field;
+ }
+ public void PlaceMenu(IntPtr target,string slot,string text,List<Row> rows,int sw,int sh){
+  var field=Field(slot);if(field==null)return;
   lock(field.Gate){
+   field.Serial++;field.NativeMenu=true;field.Target=target;field.Text=text;
+   if(slot=="paragraphs")field.ShowParagraphs(text,rows,sw,sh,true);
+   else if(rows.Count==0)field.ClearArt();
+   else{
+    if(field.ArtActive==null)field.artId=field.Serial;
+    field.ArtActive=text;
+    var found=new Found{First=0,Last=rows.Count-1,Parts=rows.ConvertAll(r=>r.Text)};
+    field.ArtEmit(field.artId,text,found,rows,sw,sh,true);
+   }
+  }
+ }
+ public void RequestMenu(IntPtr target,string slot,string text,string column=null){
+  var field=Field(slot);if(field==null)return;
+  lock(field.Gate){
+   if(field.NativeMenu){field.Serial++;field.Text=null;field.NativeMenu=false;}
    if(field.MenuColumn!=column){field.Text=null;field.MenuColumn=column;}
    field.Request(target,text,true);
   }
@@ -64,7 +84,7 @@ public sealed class PageLocator : IDisposable {
  public void RelocateMenu(IntPtr target) {
   // Inertia and repeated wheel notches settle before the worker takes one frame.
   foreach(var field in MenuFields.Values)lock(field.Gate){
-   if(field.Target!=target||field.Text==null)continue;
+   if(field.NativeMenu||field.Target!=target||field.Text==null)continue;
    field.MenuEpoch=CaptureSchedule.For(target).Epoch;
    field.At=DateTime.UtcNow;field.Serial++;field.Wake.Set();
   }
@@ -93,7 +113,7 @@ public sealed class PageLocator : IDisposable {
   while (!Disposed) {
    Wake.WaitOne(1000);
    IntPtr target; string text; DateTime at; int serial; bool art;
-   lock (Gate) { target = Target; text = Text; at = At; serial = Serial; art = Art; }
+   lock (Gate) { if(NativeMenu)continue;target = Target; text = Text; at = At; serial = Serial; art = Art; }
    if (serial == done || text == null) continue;
    done = serial;
    try { if (art) LocateArt(target, text, at, serial); else Locate(target, text, at, serial); } catch (Exception e) { Emit(new { type = "pageLocateStatus", status = "error " + e.Message }); }
@@ -147,20 +167,46 @@ public sealed class PageLocator : IDisposable {
  void HideParagraph(int index) {
   Emit(new {type="artText",source="engine",role="menu",id="menu:paragraph:"+index,visible=false});
  }
- void ShowParagraphs(string text,List<Row> rows,int w,int h) {
+ void ShowParagraphs(string text,List<Row> rows,int w,int h,bool nativeRows=false) {
   var visible=new HashSet<int>();
   var owned=new List<Row>();
   int index=0;
   string separator=System.Text.RegularExpressions.Regex.IsMatch(text,@"【[^】\r\n]+】")?@"(?=【[^】\r\n]+】)":@"\r?\n[ \t　]*\r?\n";
+  int previousEnd=0;
   foreach(string block in System.Text.RegularExpressions.Regex.Split(text,separator)){
    string source=block.Trim();
    if(source.Length==0)continue;
    // Only rows from this column belong to this paragraph. Preserve the hook's
    // characters even when the first or last line is outside the scroll viewport.
-   var map=new List<int>();
-   string plain=Plain(source,map);
-   var matches=new List<Row>();
+   string plain;
+   List<Row> matches;
+   if(!nativeRows)matches=MatchOcrParagraph(source,rows,out plain);
+   else{
+    int start=text.IndexOf(block,previousEnd,StringComparison.Ordinal);
+    previousEnd=start+block.Length;
+    matches=rows.FindAll(row=>row.SourceIndex>=start&&row.SourceIndex<previousEnd);
+    plain=Plain(source,null);
+   }
    var parts=new List<object>();
+   if(matches.Count>0){
+    foreach(var row in matches){
+     var b=row.Box;parts.Add(new{text=row.Text,x=b.Left,y=b.Top,w=b.Width,h=b.Height});
+    }
+    bool ends=plain.EndsWith(Plain(matches[matches.Count-1].Text,null),StringComparison.Ordinal);
+    Emit(new {type="artText",source="engine",role="menu",paragraph=true,paragraphEnd=ends,
+     id="menu:paragraph:"+index,visible=true,text=source,rows=parts,sw=w,sh=h});
+    owned.AddRange(matches);visible.Add(index);
+   }
+   index++;
+  }
+  foreach(int previous in ParagraphIds)if(!visible.Contains(previous))HideParagraph(previous);
+  ParagraphIds.Clear();ParagraphIds.UnionWith(visible);
+  MenuOwner.SetMenuRows(MenuSlot,owned,w,h);
+ }
+ static List<Row> MatchOcrParagraph(string source,List<Row> rows,out string plain){
+   var map=new List<int>();
+   plain=Plain(source,map);
+   var matches=new List<Row>();
    var candidates=new List<Row>();
    int cursor=0;
    foreach(var row in rows){
@@ -180,20 +226,7 @@ public sealed class PageLocator : IDisposable {
     matches.Clear();
     for(int i=found.First;i<=found.Last;i++)matches.Add(new Row(found.Parts[i-found.First],candidates[i].Box));
    }
-   if(matches.Count>0){
-    foreach(var row in matches){
-     var b=row.Box;parts.Add(new{text=row.Text,x=b.Left,y=b.Top,w=b.Width,h=b.Height});
-    }
-    bool ends=plain.EndsWith(Plain(matches[matches.Count-1].Text,null),StringComparison.Ordinal);
-    Emit(new {type="artText",source="engine",role="menu",paragraph=true,paragraphEnd=ends,
-     id="menu:paragraph:"+index,visible=true,text=source,rows=parts,sw=w,sh=h});
-    owned.AddRange(matches);visible.Add(index);
-   }
-   index++;
-  }
-  foreach(int previous in ParagraphIds)if(!visible.Contains(previous))HideParagraph(previous);
-  ParagraphIds.Clear();ParagraphIds.UnionWith(visible);
-  MenuOwner.SetMenuRows(MenuSlot,owned,w,h);
+   return matches;
  }
  void ClearArt(){
   if(ParagraphIds.Count>0){
@@ -245,6 +278,13 @@ public sealed class PageLocator : IDisposable {
  int ScanSerial;
  string ArtActive;
  OcrEngine ForeignEngine; bool ForeignTried;
+ volatile string VisiblePicture;
+ public bool PictureVisible { get { return VisiblePicture!=null; } }
+ void ShowPicture(string name) {
+  if (VisiblePicture == name) return;
+  VisiblePicture = name;
+  Emit(new { type="artText", source="image", id="seed-picture", image=name, visible=name!=null });
+ }
  readonly List<ScanItem> ScanItems = new List<ScanItem>(); int ScanId = 1000000;
  public void ClearScannedText(){
   Interlocked.Increment(ref ScanSerial);
@@ -254,7 +294,7 @@ public sealed class PageLocator : IDisposable {
  public void ClearMenu(){
   foreach(var field in MenuFields.Values)lock(field.Gate){
    field.Serial++;
-   field.Text=null;
+   field.Text=null;field.NativeMenu=false;
    field.ClearArt();
   }
  }
@@ -263,15 +303,14 @@ public sealed class PageLocator : IDisposable {
     of the translated text, Summer Pockets Steam Chinese); rows in Chinese are then read again with the Chinese OCR and sent as
     foreign groups, which MeguLit maps back to the Japanese line or drops. */
  public void Scan(IntPtr target, bool on, string dialog, string speaker, bool band, bool foreign) { Scan(target, on, dialog, speaker, band, foreign, false); }
- public void Scan(IntPtr target, bool on, string dialog, string speaker, bool band, bool foreign, bool slow) {
+ public void Scan(IntPtr target, bool on, string dialog, string speaker, bool band, bool foreign, bool slow) { Scan(target,on,dialog,speaker,band,foreign,slow,null); }
+ public void Scan(IntPtr target, bool on, string dialog, string speaker, bool band, bool foreign, bool slow, System.Collections.IList pictures, bool namedOnly=false) {
   int serial=Interlocked.Increment(ref ScanSerial);
   lock(Gate){ClearArt();ScanClear(!on);}
   if(!on||Disposed||target==IntPtr.Zero)return;
   new Thread(delegate(){
-   try {CaptureSchedule.For(target).Run(CaptureSchedule.Use.Art,delegate{
+   try {CaptureSchedule.For(target).Run(namedOnly?CaptureSchedule.Use.NamedArt:CaptureSchedule.Use.Art,delegate{
     if(Disposed||serial!=ScanSerial)return true;
-    if(!EngineTried){EngineTried=true;Engine=OcrEngine.TryCreateFromLanguage(new Language("ja"));}
-    if(Engine==null)throw new InvalidOperationException("no Japanese OCR");
     RECT rect;
     if(!GetClientRect(target,out rect)||rect.Right<64||rect.Bottom<64||rect.Right>7680||rect.Bottom>4320)
      throw new InvalidOperationException("window unavailable");
@@ -282,6 +321,18 @@ public sealed class PageLocator : IDisposable {
      if(Disposed||serial!=ScanSerial)return true;
      if(!EvidenceCapture.Read(target,image))return false;
      OwnCover.Paint(image, OwnCover.Parts(target, w, h, OwnPids));
+     var picture = Array.Find(PageArtTemplate.FromMessage(pictures), p => p.Matches(image));
+     if(picture!=null){
+      lock(Gate){
+       if(Disposed||serial!=ScanSerial)return true;
+       ScanClear();
+       ShowPicture(picture.Name);
+      }
+      return true;
+     }
+     if(namedOnly){Emit(new{type="pageLocateStatus",status="named art miss "+w+"x"+h});return true;}
+     if(!EngineTried){EngineTried=true;Engine=OcrEngine.TryCreateFromLanguage(new Language("ja"));}
+     if(Engine==null)throw new InvalidOperationException("no Japanese OCR");
      List<Row> rows; lock (OcrLock) rows = Read(image, w, h);
      /* 2026-11-26 save / load screens: two or more rows that carry a date (the slots' save times) */
      dates=DateRows(rows);
@@ -468,7 +519,7 @@ public sealed class PageLocator : IDisposable {
  static readonly System.Text.RegularExpressions.Regex DateRow = new System.Text.RegularExpressions.Regex(@"(\d{2,4}\s*[/／.\-]\s*\d{1,2}\s*[/／.\-]\s*\d{1,2})|(\d{1,2}\s*[/／]\s*\d{1,2}.{0,6}\d{1,2}\s*[:：]\s*\d{2})|(\d{1,4}\s*年\s*\d{1,2}\s*月\s*\d{1,2}\s*日)");
  volatile int ScanDates;
  public static int DateRows(List<Row> rows) { int n = 0; if (rows != null) foreach (var r in rows) if (r != null && r.Text != null && DateRow.IsMatch(r.Text)) n++; return n; }
- void ScanClear(bool resetDates=true) { foreach (var x in ScanItems) ScanEmit(x, 0, 0, false); ScanItems.Clear(); if (resetDates && ScanDates != 0) { ScanDates = 0; Emit(new { type = "artScreen", dates = 0 }); } }
+ void ScanClear(bool resetDates=true) { ShowPicture(null); foreach (var x in ScanItems) ScanEmit(x, 0, 0, false); ScanItems.Clear(); if (resetDates && ScanDates != 0) { ScanDates = 0; Emit(new { type = "artScreen", dates = 0 }); } }
 
  /* diagnostics: the art scan on a saved picture (--art-scan-file <png>): groups, foreign groups and their sampled colours */
  public static string ScanFile(string file) {
