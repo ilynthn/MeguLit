@@ -162,7 +162,9 @@ pub fn relaunch_elevated(root:&Path)->Option<i32>{
  /* MeguLit is already open (often an administrator instance in the tray): bring it forward instead of opening another */
  if show_running(root){return Some(0);}
  let exe=std::env::current_exe().ok()?;
- let started=match through_task(root,&exe){Some(started)=>started,None=>Started::Waitable(elevated_default(root,&exe)?)};
+ let off=root.join("data").join("elevation-off.json");
+ if off.exists()||!default_elevation_for(root,&exe,install_location().as_deref(),false){return None;}
+ let started=match through_task(root,&exe){Some(started)=>started,None=>Started::Waitable(elevated_default(root,&exe,&off)?)};
  Some(match started{
   Started::Waitable(handle)=>{let code=wait_exit(handle);log(root,"elevated-exit",json!({"code":code}));code},
   Started::Forwarded=>0,
@@ -242,11 +244,9 @@ fn through_task(root:&Path,exe:&Path)->Option<Started>{
  Some(if running{Started::Forwarded}else{new_instance(&own,&before,Duration::from_secs(30)).map_or(Started::Missing,Started::Waitable)})
 }
 #[cfg(windows)]
-fn elevated_default(root:&Path,exe:&Path)->Option<Handle>{
+fn elevated_default(root:&Path,exe:&Path,off:&Path)->Option<Handle>{
  /* 已经开着一个 MeguLit（双击图标再打开）：照常转发给它，不再弹确认 */
- if mutex_held(root)||!default_elevation_for(root,exe,install_location().as_deref(),separate_copy()){return None;}
- let off=root.join("data").join("elevation-off.json");
- if off.exists(){return None;}
+ if mutex_held(root){return None;}
  use std::os::windows::ffi::OsStrExt;
  let wide=|s:&std::ffi::OsStr|s.encode_wide().chain(Some(0)).collect::<Vec<u16>>();
  let (op,file,params)=(wide("runas".as_ref()),wide(exe.as_os_str()),wide("--take-over".as_ref()));
@@ -255,7 +255,7 @@ fn elevated_default(root:&Path,exe:&Path)->Option<Handle>{
  let mut info=ShellExecuteInfo{size:std::mem::size_of::<ShellExecuteInfo>() as u32,mask:0x40|0x100,hwnd:std::ptr::null_mut(),verb:op.as_ptr(),file:file.as_ptr(),params:params.as_ptr(),dir:dir.as_ref().map_or(std::ptr::null(),|d|d.as_ptr()),show:1,instance:std::ptr::null_mut(),id_list:std::ptr::null_mut(),class:std::ptr::null(),class_key:std::ptr::null_mut(),hotkey:0,icon:std::ptr::null_mut(),process:std::ptr::null_mut()};
  let ok=unsafe{ShellExecuteExW(&mut info)}!=0&&!info.process.is_null();
  log(root,"default-elevate",json!({"ok":ok}));
- if !ok{let _=std::fs::create_dir_all(root.join("data"));let _=std::fs::write(&off,json!({"declined":true}).to_string());return None;}
+ if !ok{let _=std::fs::create_dir_all(root.join("data"));let _=std::fs::write(off,json!({"declined":true}).to_string());return None;}
  Some(info.process)
 }
 /* MeguLit processes running this same program file, other than this one */

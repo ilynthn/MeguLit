@@ -12,17 +12,19 @@
      之后每次打开不再弹确认。
    仍然存在的风险（维护者已知并接受）：以管理员身份运行的 MeguLit 启动的游戏、补丁工具、光盘安装程序在安装目录以外，
    它们也会以管理员身份运行。 */
-const {execFile}=require('node:child_process'),path=require('node:path'),fs=require('node:fs'),os=require('node:os');
+const {execFile}=require('node:child_process'),path=require('node:path'),fs=require('node:fs');
 const TASK='\\MeguLit\\MeguLit-Elevated';
+const POWERSHELL=path.join(process.env.SystemRoot||'C:\\Windows','System32','WindowsPowerShell','v1.0','powershell.exe');
 
 function exePath(root=process.env.MEGULIT_ROOT){
  if(!root)return null;
  const exe=path.join(root,'MeguLit.exe');
  return fs.existsSync(exe)?exe:null;
 }
-const run=(file,args,options={})=>new Promise(resolve=>execFile(file,args,{windowsHide:true,timeout:options.timeout||15000},(error,stdout,stderr)=>
+const run=(file,args,options={})=>new Promise(resolve=>execFile(file,args,{cwd:options.cwd,env:options.env,windowsHide:true,timeout:options.timeout||15000},(error,stdout,stderr)=>
  resolve({code:error?(typeof error.code==='number'?error.code:1):0,stdout:String(stdout||''),stderr:String(stderr||'')})));
-const ps=value=>"'"+String(value).replace(/'/g,"''")+"'";
+const encodePowerShell=text=>Buffer.from(text,'utf16le').toString('base64');
+const userAssignment=user=>`$user=[Text.Encoding]::Unicode.GetString([Convert]::FromBase64String('${encodePowerShell(user)}'))`;
 
 /* High (S-1-16-12288) or System (S-1-16-16384) mandatory label in this process's token */
 async function elevated(exec=run){
@@ -38,22 +40,28 @@ async function silent(root=process.env.MEGULIT_ROOT,exe=exePath(root),exec=run){
  return (await exec('schtasks',['/query','/tn',TASK])).code===0;
 }
 /* The one-time administrator script. Kept as data so the tests can read exactly what runs with administrator rights. */
-function enableScript({root,exe,user}){
+const systemTools=[
+ "$env:PSModulePath=Join-Path $PSHOME 'Modules'",
+ "$icacls=Join-Path $env:SystemRoot 'System32/icacls.exe'",
+];
+function enableScript({user}){
  return [
   "$ErrorActionPreference='Stop'",
-  `$root=${ps(root)};$exe=${ps(exe)};$user=${ps(user)}`,
-  "icacls $root /setowner '*S-1-5-32-544' /T /C /Q | Out-Null;if($LASTEXITCODE -ne 0){throw 'Installation ACL update failed'}",
-  "icacls (Join-Path $root '*') /reset /T /C /Q | Out-Null;if($LASTEXITCODE -ne 0){throw 'Installation ACL update failed'}",
-  "icacls $root /inheritance:r /grant:r '*S-1-5-32-544:(OI)(CI)F' '*S-1-5-18:(OI)(CI)F' '*S-1-5-32-545:(OI)(CI)RX' /C /Q | Out-Null;if($LASTEXITCODE -ne 0){throw 'Installation ACL update failed'}",
+  ...systemTools,
+  "$root=(Get-Location).ProviderPath;$exe=Join-Path $root 'MeguLit.exe'",
+  userAssignment(user),
+  "& $icacls $root /setowner '*S-1-5-32-544' /T /C /Q | Out-Null;if($LASTEXITCODE -ne 0){throw 'Installation ACL update failed'}",
+  "& $icacls (Join-Path $root '*') /reset /T /C /Q | Out-Null;if($LASTEXITCODE -ne 0){throw 'Installation ACL update failed'}",
+  "& $icacls $root /inheritance:r /grant:r '*S-1-5-32-544:(OI)(CI)F' '*S-1-5-18:(OI)(CI)F' '*S-1-5-32-545:(OI)(CI)RX' /C /Q | Out-Null;if($LASTEXITCODE -ne 0){throw 'Installation ACL update failed'}",
   /* 维护者：锁了也不要影响用户自己调整东西。只放开纯数据（不会被执行）：设置和存档 data、日志 logs、适配配置 The Seed（只按 JSON 读）、
      secrets、根目录的 *.json 数据文件。会被执行的（exe、node、services、core、native、web、runtime、cache 里的更新包）保持只读 */
   // The reset above restored child inheritance; grant at each data directory once.
-  "foreach($name in @('data','logs','The Seed','secrets')){$dir=Join-Path $root $name;if(Test-Path $dir){icacls $dir /grant \"${user}:(OI)(CI)M\" /C /Q | Out-Null}}",
-  "Get-ChildItem -LiteralPath $root -File -Filter '*.json' | ForEach-Object {icacls $_.FullName /grant \"${user}:M\" /C /Q | Out-Null}",
+  "foreach($name in @('data','logs','The Seed','secrets')){$dir=Join-Path $root $name;if(Test-Path $dir){& $icacls $dir /grant \"${user}:(OI)(CI)M\" /C /Q | Out-Null}}",
+  "Get-ChildItem -LiteralPath $root -File -Filter '*.json' | ForEach-Object {& $icacls $_.FullName /grant \"${user}:M\" /C /Q | Out-Null}",
   /* 11-30 实测：WebView2 在管理员进程里会自动降回普通权限运行，浏览器数据目录必须该用户可写，否则「We couldn't create the data directory」。
      这些目录只放浏览器缓存和网页存储，不放会执行的东西 */
   "$profiles=Join-Path $root 'cache'",
-  "foreach($name in @('webview-profile','webview-profile-admin','smoke-profile','smoke-profile-admin','moji-web-profile','moji-web-profile-admin','kanji-go-profile','kanji-go-profile-admin')){$dir=Join-Path $profiles $name;New-Item -ItemType Directory -Force -Path $dir | Out-Null;icacls $dir /grant \"${user}:(OI)(CI)M\" /C /Q | Out-Null}",
+  "foreach($name in @('webview-profile','webview-profile-admin','smoke-profile','smoke-profile-admin','moji-web-profile','moji-web-profile-admin','kanji-go-profile','kanji-go-profile-admin')){$dir=Join-Path $profiles $name;New-Item -ItemType Directory -Force -Path $dir | Out-Null;& $icacls $dir /grant \"${user}:(OI)(CI)M\" /C /Q | Out-Null}",
   "$action=New-ScheduledTaskAction -Execute $exe -Argument '--from-task' -WorkingDirectory $root",
   "$principal=New-ScheduledTaskPrincipal -UserId $user -LogonType Interactive -RunLevel Highest",
   "$settings=New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -ExecutionTimeLimit ([TimeSpan]::Zero) -MultipleInstances IgnoreNew",
@@ -61,35 +69,34 @@ function enableScript({root,exe,user}){
   "[IO.File]::WriteAllText((Join-Path $root 'elevated-task.json'),(ConvertTo-Json @{exe=$exe;user=$user}))",
  ].join('\n');
 }
-function disableScript({root,user}){
+function disableScript({user}){
  return [
-  "$ErrorActionPreference='Continue'",
-  `$root=${ps(root)};$user=${ps(user)}`,
+  "$ErrorActionPreference='Stop'",
+  ...systemTools,
+  "$root=(Get-Location).ProviderPath",
+  userAssignment(user),
   "$parent=Split-Path $root -Parent",
-  "Unregister-ScheduledTask -TaskPath '\\MeguLit\\' -TaskName 'MeguLit-Elevated' -Confirm:$false -ErrorAction SilentlyContinue",
+  "Get-ScheduledTask | Where-Object {$_.TaskPath -eq '\\MeguLit\\' -and $_.TaskName -eq 'MeguLit-Elevated'} | Unregister-ScheduledTask -Confirm:$false",
   "Remove-Item (Join-Path $root 'elevated-task.json') -Force -ErrorAction SilentlyContinue",
   "$backup=Join-Path $root '.acl-backup'",
-  "if(Test-Path $backup){icacls $parent /restore $backup /C /Q | Out-Null}else{icacls $root /reset /T /C /Q | Out-Null}",
-  "icacls $root /setowner $user /T /C /Q | Out-Null;if($LASTEXITCODE -ne 0){throw 'Installation ACL update failed'}",
+  "if(Test-Path $backup){& $icacls $parent /restore $backup /C /Q | Out-Null}else{& $icacls $root /reset /T /C /Q | Out-Null}",
+  "if($LASTEXITCODE -ne 0){throw 'Installation ACL update failed'}",
+  "& $icacls $root /setowner $user /T /C /Q | Out-Null;if($LASTEXITCODE -ne 0){throw 'Installation ACL update failed'}",
   "Remove-Item $backup -Force -ErrorAction SilentlyContinue",
  ].join('\n');
 }
+// Pass the script itself so the administrator never reads code from a user-writable file.
 /* Runs a script once with administrator rights: Windows shows its confirmation; declined → {ok:false} and nothing changes */
-async function runElevated(script,exec=run){
- const file=path.join(os.tmpdir(),`megulit-elevation-${process.pid}-${Date.now()}.ps1`);
- fs.writeFileSync(file,'﻿'+script,'utf8');
- try{
-  const result=await exec('powershell.exe',['-NoProfile','-NonInteractive','-Command',
-   `$p=Start-Process powershell.exe -Verb RunAs -WindowStyle Hidden -Wait -PassThru -ArgumentList '-NoProfile','-NonInteractive','-ExecutionPolicy','Bypass','-File',${ps(file)};exit $p.ExitCode`],{timeout:300000});
-  return {ok:result.code===0};
- }finally{try{fs.unlinkSync(file);}catch{}}
+async function runElevated(root,script,exec=run){
+ const encoded=encodePowerShell(script);
+ const result=await exec(POWERSHELL,['-NoProfile','-NonInteractive','-Command',
+  `$p=Start-Process (Join-Path $PSHOME 'powershell.exe') -Verb RunAs -WindowStyle Hidden -Wait -PassThru -WorkingDirectory (Get-Location).ProviderPath -ArgumentList '-NoProfile','-NonInteractive','-EncodedCommand','${encoded}';exit $p.ExitCode`],{cwd:root,timeout:300000});
+ return {ok:result.code===0};
 }
 /* This process already has administrator rights: run the script directly, no second confirmation */
-async function runHere(script,exec=run){
- const file=path.join(os.tmpdir(),`megulit-elevation-${process.pid}-${Date.now()}.ps1`);
- fs.writeFileSync(file,'﻿'+script,'utf8');
- try{return {ok:(await exec('powershell.exe',['-NoProfile','-NonInteractive','-ExecutionPolicy','Bypass','-File',file],{timeout:300000})).code===0};}
- finally{try{fs.unlinkSync(file);}catch{}}
+async function runHere(root,script,exec=run){
+ const result=await exec(POWERSHELL,['-NoProfile','-NonInteractive','-EncodedCommand',encodePowerShell(script)],{cwd:root,timeout:300000});
+ return {ok:result.code===0};
 }
 async function currentUser(exec=run){const result=await exec('whoami',[]);return result.stdout.trim();}
 /* 维护者 12-01：MeguLit 默认以管理员身份运行。用户在设置里关掉「总是以管理员身份打开」才记下 data/elevation-off.json，
@@ -114,17 +121,17 @@ async function enableSilent(root=process.env.MEGULIT_ROOT,exe=exePath(root),exec
  if(!root||!exe)throw Error('EXE_NOT_FOUND');
  if(!await installedHere(root,exec))return {silent:false};
  const user=await currentUser(exec);if(!user)throw Error('USER_UNKNOWN');
- const script=enableScript({root,exe,user});
- const done=await elevated(exec)?await runHere(script,exec):await runElevated(script,exec);
+ const script=enableScript({user});
+ const done=await elevated(exec)?await runHere(root,script,exec):await runElevated(root,script,exec);
  if(done.ok)setOptOut(root,false);
  return {silent:done.ok&&await silent(root,exe,exec)};
 }
 async function disableSilent(root=process.env.MEGULIT_ROOT,exec=run){
  if(!root)throw Error('EXE_NOT_FOUND');
  const user=await currentUser(exec);
- const script=disableScript({root,user});
- await (await elevated(exec)?runHere(script,exec):runElevated(script,exec));
- setOptOut(root,true);
+ const script=disableScript({user});
+ const done=await elevated(exec)?await runHere(root,script,exec):await runElevated(root,script,exec);
+ if(done.ok)setOptOut(root,true);
  return {silent:await silent(root,exePath(root),exec)};
 }
 /* The administrator instance the desktop host opened by default registers the task once, so later starts need no confirmation */
@@ -142,8 +149,9 @@ async function relaunch(root=process.env.MEGULIT_ROOT,exe=exePath(root),exec=run
     or the administrator instance takes itself for the installation and closes the other MeguLit */
  const label=String(process.env.MEGULIT_TEST_BUILD||'').trim().replace(/"/g,'');
  const args=[...(process.env.MEGULIT_SIDE_BY_SIDE==='1'?['--side-by-side']:[]),...(label?['--test-build='+label]:[]),'--take-over'];
- const result=await exec('powershell.exe',['-NoProfile','-NonInteractive','-Command',
-  `Start-Process -FilePath ${ps(exe)} -Verb RunAs -ArgumentList ${args.map(a=>ps(/\s/.test(a)?'"'+a+'"':a)).join(',')}`],{timeout:180000});
+ const env={...process.env,MEGULIT_ELEVATION_EXE:exe,MEGULIT_ELEVATION_ARGS:JSON.stringify(args.map(arg=>/\s/.test(arg)?'"'+arg.replace(/\\+$/,'$&$&')+'"':arg))};
+ const result=await exec(POWERSHELL,['-NoProfile','-NonInteractive','-Command',
+  'Start-Process -FilePath $env:MEGULIT_ELEVATION_EXE -Verb RunAs -ArgumentList (ConvertFrom-Json $env:MEGULIT_ELEVATION_ARGS)'],{env,timeout:180000});
  return {started:result.code===0};
 }
 /* The handoff is a display hint. A writable data file never selects a process to start or bind. */
@@ -167,8 +175,8 @@ async function relaunchForGame(root,gameId,launch=relaunch){
 async function takeoverHost(){
  if(!await elevated())return false;
  // The desktop host starts this service directly. Query only when a handoff exists.
- const query=`$cmd=(Get-CimInstance Win32_Process -Filter 'ProcessId = ${process.ppid}').CommandLine;if($cmd -match '\\s"?(--from-task|--take-over)"?\\s*\\z'){Write-Output 'takeover'}`;
- const result=await run('powershell.exe',['-NoProfile','-NonInteractive','-Command',query]);
+ const query=`$cmd=(Get-CimInstance Win32_Process -Filter ('ProcessId = '+[int]$env:MEGULIT_ELEVATION_HOST_PID)).CommandLine;if($cmd -match '\\s"?(--from-task|--take-over)"?\\s*\\z'){Write-Output 'takeover'}`;
+ const result=await run(POWERSHELL,['-NoProfile','-NonInteractive','-Command',query],{env:{...process.env,MEGULIT_ELEVATION_HOST_PID:String(process.ppid)}});
  return result.code===0&&result.stdout.trim()==='takeover';
 }
 async function takePendingAttach(root,isTakeover=takeoverHost,now=Date.now){

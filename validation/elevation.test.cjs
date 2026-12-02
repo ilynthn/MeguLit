@@ -13,7 +13,7 @@ function install(t){
 const installedAt=root=>({reg:()=>({code:0,stdout:'\r\nHKEY_CURRENT_USER\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\MeguLit\r\n    InstallLocation    REG_SZ    '+root+'\r\n\r\n',stderr:''})});
 function shell(handlers={}){
  const calls=[];
- const exec=async(file,args)=>{calls.push([file,...args]);const h=handlers[file];return h?h(args):{code:0,stdout:'',stderr:''};};
+ const exec=async(file,args,options)=>{const name=path.win32.basename(file);calls.push([name,...args]);const h=handlers[name];return h?h(args,options):{code:0,stdout:'',stderr:''};};
  return {calls,exec};
 }
 
@@ -35,9 +35,9 @@ test('一次性管理员脚本：跳过整树备份，把整个安装目录交�
  /* 11-30 实测：管理员进程里的 WebView2 会降回普通权限，浏览器数据目录锁成只读就白屏报 data directory 错 */
  for(const profile of ['webview-profile','webview-profile-admin','moji-web-profile-admin','kanji-go-profile-admin'])assert.match(script,new RegExp(`'${profile}'[^\\n]*\\$\\{user\\}:\\(OI\\)\\(CI\\)M`),profile+' stays writable for the de-elevated WebView2');
  assert.ok(script.indexOf("'*S-1-5-32-545:(OI)(CI)RX'")<script.indexOf("'webview-profile'"),'profiles are opened after the lock');
- assert.match(script,/\$root='C:\\Users\\P\\AppData\\Local\\MeguLit'/,'paths are passed as quoted literals');
+ assert.match(script,/\$root=\(Get-Location\)\.ProviderPath;\$exe=Join-Path \$root 'MeguLit\.exe'/,'the install path stays out of the encoded script');
  const off=E.disableScript({root:'C:\\M',user:'PC\\P'});
- assert.match(off,/else\{icacls \$root \/reset \/T/);assert.match(off,/Unregister-ScheduledTask/);assert.match(off,/\/restore \$backup/);assert.match(off,/\/setowner \$user/);
+ assert.match(off,/else\{& \$icacls \$root \/reset \/T/);assert.match(off,/Unregister-ScheduledTask/);assert.match(off,/\/restore \$backup/);assert.match(off,/\/setowner \$user/);
 });
 
 test('计划任务只在记录的 exe 就是本 exe 且任务存在时使用；否则重开走 Windows 确认',async t=>{
@@ -58,7 +58,7 @@ test('计划任务只在记录的 exe 就是本 exe 且任务存在时使用；�
  const runas=shell();
  assert.deepEqual(await E.relaunch(root,exe,runas.exec),{started:true});
  assert.equal(runas.calls.at(-1)[0],'powershell.exe');
- assert.match(runas.calls.at(-1).at(-1),/-Verb RunAs -ArgumentList '--take-over'/);
+ assert.match(runas.calls.at(-1).at(-1),/-Verb RunAs -ArgumentList \(ConvertFrom-Json \$env:MEGULIT_ELEVATION_ARGS\)/);
  const declined=shell({'powershell.exe':()=>({code:1,stdout:'',stderr:'The operation was canceled by the user.'})});
  assert.deepEqual(await E.relaunch(root,exe,declined.exec),{started:false});
 });
@@ -77,6 +77,46 @@ test('提权判断看令牌里的高完整性标签',async()=>{
  assert.equal(await E.elevated(async()=>({code:0,stdout:'Mandatory Label\\Medium Mandatory Level Label S-1-16-8192',stderr:''})),false);
 });
 
+test('administrator scripts are passed inline without leaving a PowerShell file in the temporary directory',async t=>{
+ if(process.platform!=='win32')return t.skip('Windows administrator startup');
+ const {root,exe}=install(t);
+ const temp=path.join(root,'temp');
+ fs.mkdirSync(temp);
+ t.mock.method(os,'tmpdir',()=>temp);
+ const user='PC\\O’Brian';
+ for(const administrator of [false,true]){
+  const scripts=[];
+  const runner=shell({...installedAt(root),whoami:args=>({code:0,stdout:args[0]==='/groups'?
+   administrator?'S-1-16-12288':'S-1-16-8192':user,stderr:''}),
+   'powershell.exe':(args,options)=>{
+    assert.deepEqual(fs.readdirSync(temp),[],'no script file exists when PowerShell starts');
+    assert.equal(options.cwd,root);
+    const encoded=administrator?args.at(-1):args.at(-1).match(/'-EncodedCommand','([A-Za-z0-9+/=]+)'/)?.[1];
+    assert.ok(encoded);
+    if(administrator)assert.equal(args.at(-2),'-EncodedCommand');
+    else assert.match(args.at(-1),/-Verb RunAs .* -WorkingDirectory \(Get-Location\)\.ProviderPath /);
+    scripts.push(Buffer.from(encoded,'base64').toString('utf16le'));
+    return {code:0,stdout:'',stderr:''};
+   }});
+  await E.enableSilent(root,exe,runner.exec);
+  await E.disableSilent(root,runner.exec);
+  assert.deepEqual(scripts,[E.enableScript({user}),E.disableScript({user})]);
+  for(const script of scripts){
+   assert.equal(script.includes(user),false,'the account name is passed as data');
+   const encodedUser=script.match(/FromBase64String\('([A-Za-z0-9+/=]+)'\)/)?.[1];
+   assert.equal(Buffer.from(encodedUser,'base64').toString('utf16le'),user);
+  }
+ }
+});
+
+test('cancelling task removal leaves the current administrator startup setting in place',async t=>{
+ const {root,exe}=install(t);
+ fs.writeFileSync(path.join(root,'elevated-task.json'),JSON.stringify({exe}));
+ const runner=shell({whoami:()=>({code:0,stdout:'PC\\P'}),'powershell.exe':()=>({code:1})});
+ assert.deepEqual(await E.disableSilent(root,runner.exec),{silent:true});
+ assert.equal(E.optedOut(root),false);
+});
+
 test('主窗口：拒绝访问时弹一次，已是管理员不弹；勾不再询问先开任务再重开；桌面宿主按任务重开并接手旧实例',()=>{
  const app=fs.readFileSync(path.join(__dirname,'../web/app.js'),'utf8');
  assert.match(app,/addEventListener\('megulit:hook-permission',\(\)=>\{elevationPrompt\(\)/);
@@ -90,7 +130,7 @@ test('主窗口：拒绝访问时弹一次，已是管理员不弹；勾不再�
  assert.match(main,/arg=="--take-over"\|\|arg=="--from-task"\)\{single_instance::take_over/);
  const host=fs.readFileSync(path.join(__dirname,'../desktop/src/single_instance.rs'),'utf8');
  assert.match(host,/pub fn relaunch_elevated\(root:&Path\)->Option<i32>\{\s*if elevated\(\)\|\|separate_copy\(\)\{return None;\}/,'an elevated host never loops through the task');
- assert.match(host,/let started=match through_task\(root,&exe\)\{Some\(started\)=>started,None=>Started::Waitable\(elevated_default\(root,&exe\)\?\)\}/,'the task first, then the default elevation');
+ assert.match(host,/let started=match through_task\(root,&exe\)\{Some\(started\)=>started,None=>Started::Waitable\(elevated_default\(root,&exe,&off\)\?\)\}/,'the task first, then the default elevation');
  assert.match(host,/if own\.is_none\(\)\|\|own!=saved\{/,'the task is used only for the exe it was made for');
 });
 
@@ -162,7 +202,7 @@ test('默认以管理员身份运行：管理员实例自动登记计划任务�
  assert.ok(!headless.calls.some(c=>c[0]==='powershell.exe'),'an elevated --headless-ui-check or other run not reopened by default never registers the task');
  assert.deepEqual(await E.ensureDefault(root,exe,admin.exec,byDefault),{silent:true});
  const run=admin.calls.find(c=>c[0]==='powershell.exe');
- assert.ok(run.includes('-File'),'already elevated: the script runs directly');
+ assert.ok(run.includes('-EncodedCommand'),'already elevated: the script runs directly');
  assert.ok(!run.some(a=>/-Verb RunAs/.test(a)),'no second Windows confirmation');
  const again=admin.calls.length;await E.ensureDefault(root,exe,admin.exec,byDefault);
  assert.ok(!admin.calls.slice(again).some(c=>c[0]==='powershell.exe'),'registered once');
@@ -183,9 +223,10 @@ test('默认以管理员身份运行：管理员实例自动登记计划任务�
  assert.equal(E.optedOut(root),false,'turning it back on clears the opt-out');
 
  const host=fs.readFileSync(path.join(__dirname,'../desktop/src/single_instance.rs'),'utf8');
- assert.match(host,/fn elevated_default\(root:&Path,exe:&Path\)->Option<Handle>\{[\s\S]*?if mutex_held\(root\)\|\|!default_elevation_for\(root,exe,install_location\(\)\.as_deref\(\),separate_copy\(\)\)\{return None;\}[\s\S]*?elevation-off\.json[\s\S]*?if off\.exists\(\)\{return None;\}/,'an already running instance, a copy outside the install, or an opt-out never prompts');
+ assert.match(host,/if off\.exists\(\)\|\|!default_elevation_for\(root,&exe,install_location\(\)\.as_deref\(\),false\)\{return None;\}\s*let started=match through_task/,'both launch paths respect the opt-out and installed location');
+ assert.match(host,/fn elevated_default\(root:&Path,exe:&Path,off:&Path\)->Option<Handle>\{[\s\S]*?if mutex_held\(root\)\{return None;\}/,'an already running instance never prompts again');
  assert.match(host,/ShellExecuteExW\(&mut info\)/);assert.match(host,/wide\("runas"/);assert.match(host,/wide\("--take-over"/);
- assert.match(host,/if !ok\{let _=std::fs::create_dir_all\(root\.join\("data"\)\);let _=std::fs::write\(&off/,'declining the confirmation is remembered, no prompt on every start');
+ assert.match(host,/if !ok\{let _=std::fs::create_dir_all\(root\.join\("data"\)\);let _=std::fs::write\(off/,'declining the confirmation is remembered, no prompt on every start');
  const bridge=fs.readFileSync(path.join(__dirname,'../services/bridge.cjs'),'utf8');
  assert.match(bridge,/case 'elevation_resume':\{[\s\S]{0,200}ensureDefault\(root\)/);
 });
@@ -244,12 +285,21 @@ test('再次打开：已开着的 MeguLit 调到前台，不再提权；测试�
  assert.match(host,/let shows=show_requests\(&root\);[\s\S]{0,300}if shows\.as_ref\(\)\.is_some_and\(\|s\|s\.taken\(\)\)\{crate::reveal\(&app\);\}/,'the open MeguLit shows its window when asked');
  assert.match(host,/if let Some\(pid\)=owner_pid\(root\)\{AllowSetForegroundWindow\(pid\);\}/,'the window may come to the front');
  assert.match(main,/for \(key,value\) in single_instance::copy_environment\(&std::env::args\(\)\.collect::<Vec<_>>\(\)\)\{std::env::set_var\(key,value\);\}\s*let root = root_directory\(\);/);
- const {root,exe}=install(t),saved={side:process.env.MEGULIT_SIDE_BY_SIDE,build:process.env.MEGULIT_TEST_BUILD};
+ const {root}=install(t),saved={side:process.env.MEGULIT_SIDE_BY_SIDE,build:process.env.MEGULIT_TEST_BUILD};
  t.after(()=>{for(const [k,v] of [['MEGULIT_SIDE_BY_SIDE',saved.side],['MEGULIT_TEST_BUILD',saved.build]])if(v===undefined)delete process.env[k];else process.env[k]=v;});
- process.env.MEGULIT_SIDE_BY_SIDE='1';process.env.MEGULIT_TEST_BUILD='测试 版';
- const runas=shell();await E.relaunch(root,exe,runas.exec);
- assert.match(runas.calls.at(-1).at(-1),/-Verb RunAs -ArgumentList '--side-by-side','"--test-build=测试 版"','--take-over'$/,'the administrator copy keeps leaving the other MeguLit alone');
+ const target=path.join(root,'O’Brian','MeguLit.exe');
+ let forwarded;
+ const runas=shell({'powershell.exe':(args,{env})=>{
+  assert.match(args.at(-1),/-FilePath \$env:MEGULIT_ELEVATION_EXE -Verb RunAs/);
+  assert.equal(args.at(-1).includes(target),false,'the path stays out of PowerShell source');
+  assert.equal(env.MEGULIT_ELEVATION_EXE,target);
+  forwarded=JSON.parse(env.MEGULIT_ELEVATION_ARGS);
+  return {code:0};
+ }});
+ process.env.MEGULIT_SIDE_BY_SIDE='1';process.env.MEGULIT_TEST_BUILD='测试 版’';
+ await E.relaunch(root,target,runas.exec);
+ assert.deepEqual(forwarded,['--side-by-side','"--test-build=测试 版’"','--take-over']);
  delete process.env.MEGULIT_SIDE_BY_SIDE;delete process.env.MEGULIT_TEST_BUILD;
- const plain=shell();await E.relaunch(root,exe,plain.exec);
- assert.match(plain.calls.at(-1).at(-1),/-Verb RunAs -ArgumentList '--take-over'$/);
+ await E.relaunch(root,target,runas.exec);
+ assert.deepEqual(forwarded,['--take-over']);
 });

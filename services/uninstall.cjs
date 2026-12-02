@@ -184,13 +184,15 @@ function entryValues(root,version){return [['DisplayName','REG_SZ','MeguLit'],['
 function registrable(root){
  if(!root||process.env.NODE_TEST_CONTEXT||process.env.MEGULIT_NO_UNINSTALL_ENTRY)return false;
  /* a side-by-side test build or copy is not the installation: InstallLocation also decides which copy runs as administrator by default */
- if(process.env.MEGULIT_SIDE_BY_SIDE==='1')return false;
+ if(process.env.MEGULIT_SIDE_BY_SIDE==='1'||process.env.MEGULIT_TEST_BUILD?.trim())return false;
  if(!exists(path.join(root,'MeguLit.exe'))||!exists(path.join(root,'setup','uninstall.ps1')))return false;
  return !inside(root,require('node:os').tmpdir());
 }
 function register(root,version,{registry=realRegistry()}={}){
  root=path.resolve(String(root||''));const want=entryValues(root,version);
  const have=new Map((registry.values(UNINSTALL_KEY)||[]).map(v=>[v.name,String(v.data)]));
+ const previous=have.get('InstallLocation');
+ if(previous&&path.resolve(previous).toLowerCase()!==root.toLowerCase()&&exists(path.join(previous,'MeguLit.exe')))return 0;
  const stale=want.filter(([n,type,d])=>type==='REG_DWORD'?!have.has(n):have.get(n)!==d);
  for(const [n,type,d] of stale)registry.set(UNINSTALL_KEY,n,type,d);
  return stale.length;
