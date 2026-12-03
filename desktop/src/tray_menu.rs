@@ -7,6 +7,8 @@ use tauri::menu::{Menu, MenuItem};
 pub struct NativeItems {
     show: MenuItem<tauri::Wry>,
     exit: MenuItem<tauri::Wry>,
+    #[cfg(target_os = "macos")]
+    reader: MenuItem<tauri::Wry>,
 }
 
 impl NativeItems {
@@ -17,6 +19,8 @@ impl NativeItems {
             _ => ("打开主页", "退出 MeguLit"),
         };
         self.show.set_text(show)?;
+        #[cfg(target_os = "macos")]
+        self.reader.set_text(match language {"en"=>"Select Wine game window", "ja"=>"Wine ゲームのウィンドウを選択", _=>"选择 Wine 游戏窗口"})?;
         self.exit.set_text(exit)
     }
 }
@@ -25,14 +29,28 @@ impl NativeItems {
 fn native(app: &tauri::AppHandle) -> tauri::Result<Menu<tauri::Wry>> {
     let show = MenuItem::with_id(app, "tray-home", "打开主页", true, None::<&str>)?;
     let exit = MenuItem::with_id(app, "tray-exit", "退出 MeguLit", true, None::<&str>)?;
+    #[cfg(target_os = "macos")]
+    let reader = MenuItem::with_id(app, "wine-reader", "选择 Wine 游戏窗口", true, None::<&str>)?;
+    #[cfg(target_os = "macos")]
+    let menu = Menu::with_items(app, &[&show, &reader, &exit])?;
+    #[cfg(not(target_os = "macos"))]
     let menu = Menu::with_items(app, &[&show, &exit])?;
-    app.manage(NativeItems { show, exit });
+    app.manage(NativeItems { show, exit, #[cfg(target_os = "macos")] reader });
     Ok(menu)
 }
 
 fn on_native_action(app: &tauri::AppHandle, event: tauri::menu::MenuEvent) {
     match event.id().as_ref() {
         "tray-home" => crate::reveal(app),
+        #[cfg(target_os = "macos")]
+        "wine-reader" => {
+            let app = app.clone();
+            tauri::async_runtime::spawn(async move {
+                if let Err(error) = crate::reader_open(app.clone(), Some(false)).await {
+                    crate::reader_log(&app.state::<DesktopState>().root,"reader-bind-failed",&error);
+                }
+            });
+        }
         "tray-exit" => exit_app(app),
         _ => {}
     }
@@ -44,6 +62,7 @@ fn exit_app(app: &tauri::AppHandle) {
 }
 
 pub fn install(app: &tauri::AppHandle, native_menu: bool) -> tauri::Result<()> {
+    let native_menu = native_menu || cfg!(target_os = "macos");
     use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
     let icon = include_bytes!("../icons/tray.rgba").to_vec();
     let mut tray = TrayIconBuilder::new()
@@ -74,8 +93,10 @@ const WIDTH:f64=150.0;
 const HEIGHT:f64=82.0;
 pub fn create(app:&tauri::AppHandle)->tauri::Result<()>{
  let menu=tauri::WebviewWindowBuilder::new(app,"tray-menu",tauri::WebviewUrl::App("tray-menu.html".into()))
-  .title("MeguLit tray menu").inner_size(WIDTH,HEIGHT).decorations(false).resizable(false)
-  .transparent(true).shadow(false).skip_taskbar(true).always_on_top(true).visible(false).focused(false)
+  .title("MeguLit tray menu").inner_size(WIDTH,HEIGHT).decorations(false).resizable(false);
+ #[cfg(not(target_os = "macos"))]
+ let menu=menu.transparent(true);
+ let menu=menu.shadow(false).skip_taskbar(true).always_on_top(true).visible(false).focused(false)
   .build()?;
  menu.on_window_event({let app=app.clone();move|event|{if matches!(event,WindowEvent::Focused(false)){if let Some(menu)=app.get_webview_window("tray-menu"){let _=menu.hide();}}}});
  Ok(())

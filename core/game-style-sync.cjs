@@ -61,7 +61,7 @@ class GameStyleSync{
  get profile(){return this.profileKey?this.profiles[this.profileKey]||null:null;}
  configure(p,s){const identity=String(s.gameProcessId||'')+'|'+String(s.gameStarted||'');
   if(identity!==this.identity||s.gameHwnd!==this.s?.gameHwnd||!s.bound||p.autoGameStyle===false||this.p?.hookHide===false&&p.hookHide===true)this.endWindowCapture();
-  if(identity!==this.identity){this.identity=identity;this.textBackground=null;this.lineBackground=null;this.generation++;this.source='';this.latest=null;this.profileKey=null;this.samples=[];this.lastAt=0;this.calibrating=false;clearTimeout(this.timer);}this.p=p;this.s=s;
+  if(identity!==this.identity){this.identity=identity;this.textBackground=null;this.lineBackground=null;this.generation++;this.source='';this.latest=null;/* 2026-12-03 a work's profile is announced once per game process. The bridge's gameClosed clears the process and leaves the closed game's executable hash in the state: taken for a new launch, the closed game was announced again, and the reader showed its 新游戏提示 when the next game was started */if(Number(s.gameProcessId)>0)this.profileKey=null;this.samples=[];this.lastAt=0;this.calibrating=false;clearTimeout(this.timer);}this.p=p;this.s=s;
   const key=/^[a-f0-9]{64}$/i.test(String(s.gameStyleKey||''))?String(s.gameStyleKey).toLowerCase():null;
   this.gameName=String(s.gameTitle||s.processName||p.gameProcess||'').trim().slice(0,180);
   if(key&&key!==this.profileKey){this.profileKey=key;const entry=this.profile;if(entry?.textSavedAt||entry?.positionSavedAt)this.latest={profile:true};this.status('profile',{gameStyleProfile:entry?.prefs||{},gameStyleEffectivePrefs:this.effective(entry),gameStylePositionMap:this.maps[key]||null});}

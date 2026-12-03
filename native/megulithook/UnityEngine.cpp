@@ -493,6 +493,8 @@ namespace
 
 void ObserveNaninovelDrop(hook_context *context, const HookParam &hp, const ThreadParam &tp, const TextBuffer &buffer)
 {
+  /* the stream this set_text went out on, for the uGUI hide (Il2cppUiHide.h Sent; only the component Saw just took is recorded) */
+  Il2cppUiHide::Sent((void *)context->argof_thiscall(), tp);
   if (!Il2cppDraw::DropPrinter.load(std::memory_order_relaxed) ||
       Il2cppDraw::DropSamples.load(std::memory_order_relaxed) >= Il2cppDraw::DropSessionLimit ||
       !(hp.type & CODEC_UTF16))

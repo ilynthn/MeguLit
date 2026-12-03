@@ -230,7 +230,7 @@ class HookControl{
   if(this.styleCalibration&&this.styleManual)return false;
   this.styleCalibrationIdentity=String(h.state.gameProcessId||'')+'|'+String(h.state.gameStarted||'');if(this.styleCalibration)this.finishStyleSync(false,true);
   if(!h.hooks.preflight&&this.baseline)return true;this.baseline=true;h.hooks.preflight=false;this.stage='switching';h.hooks.configure(h.preferences,h.state);
-  this.status({hookBaselineVerified:true,hookCheckState:'switching',hookCheckMessage:'上次内嵌成功的设置已恢复，从第一句开始替换'});return true;}
+  this.status({hookBaselineVerified:true,hookCheckState:'switching',hookCheckMessage:h.hooks.remembered?.origin==='seed'?'作品配置已给出剧情台词流，从第一句开始替换':'上次内嵌成功的设置已恢复，从第一句开始替换'});return true;}
  modeChanged(){const h=this.host,active=h.state.bound&&h.state.coverEnabled!==false;if(!active)h.hooks.probeHide?.(false);if(!active&&this.styleCalibration)this.finishStyleSync(false,true);if(this.running&&this.plan!=='read'&&!active){this.baseline=false;this.status({hookBaselineVerified:false,hookVisualVerified:false,hookCheckState:'reading',hookCheckMessage:'隐藏已关闭，约 3 秒后换下一句恢复原文'});}else if(this.running&&this.plan!=='read'&&active&&!this.baseline){
    // Style sampling already ran (or timed out) for this game process: do not gate hiding on the visual baseline
    // again, or games whose text OCR never matches would stay unhidden after every mode switch.

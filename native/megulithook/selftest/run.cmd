@@ -34,6 +34,8 @@ for %%D in (MeguLitHook32.dll MeguLitHook64.dll) do (
 )
 rem source no-draw (MeguLitDrawSkip.h): the KiriKiri layer DrawText shape, locked message layer, other layers untouched, 32- and 64-bit
 call "%~dp0run-drawskip.cmd" || exit /b 1
+rem uGUI hide (Il2cppUiHide.h): a line set before its stream is switched on is hidden once the stream is on, 32- and 64-bit
+call "%~dp0run-uihide.cmd" || exit /b 1
 rem exact adapter match (MeguLitMatch.h): no other MAGES or CatSystem2 program reaches an adapter
 cmd /c "call "%MEGULIT_VS%" -arch=x86 -host_arch=x64 -no_logo >nul && cl /nologo /O2 /EHsc /std:c++17 /utf-8 match.cpp /Fe:"%TEMP%\megulit-gdihide32\match.exe" /Fo"%TEMP%\megulit-gdihide32\\" >nul" || exit /b 1
 "%TEMP%\megulit-gdihide32\match.exe"
