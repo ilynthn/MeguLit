@@ -1,19 +1,22 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 'use strict';
 const {richTextColors} = require('../../core/rich-text.cjs');
+// Unity scripts accept a bare attribute or a value delimited by either kind of quote.
+const unityRuby = /<ruby\s*=\s*(["']?)([^<>]*?)\1\s*>([\s\S]*?)<\/ruby>/gi;
 
 function rendered(raw) {
   const readings = [], ruby = [];
   const source = String(raw || '').replace(/\\n/g, '\n').trim();
   let marked = '', offset = 0;
-  for (const m of source.matchAll(/<ruby=([^>]*)>([\s\S]*?)<\/ruby>/gi)) {
+  for (const m of source.matchAll(unityRuby)) {
+    const [, , reading, body] = m;
     marked += source.slice(offset, m.index);
     const start = richTextColors(marked).text.length;
-    marked += m[2];
-    const base = richTextColors(m[2]).text;
-    if (m[1] && base) {
-      readings.push({start, end:start + base.length, reading:m[1]});
-      ruby.push([base, m[1]]);
+    marked += body;
+    const base = richTextColors(body).text;
+    if (reading && base) {
+      readings.push({start, end:start + base.length, reading});
+      ruby.push([base, reading]);
     }
     offset = m.index + m[0].length;
   }
@@ -35,4 +38,4 @@ function addGroup(scene, after, rows) {
   scene.choices.push({id, after, options:rows.map(({text,target,langs}) => ({text,target,...(langs&&{langs})}))});
 }
 
-module.exports = {add, addGroup, rendered};
+module.exports = {add, addGroup, rendered, unityRuby};

@@ -8,9 +8,9 @@ const fs=require('node:fs'),path=require('node:path');
 const ufs=require('./unityfs.cjs'),ser=require('./unity-serialized.cjs'),ua=require('./unity-assets.cjs');
 const {stat}=require('./file-key.cjs');
 const {utageMarkup}=require('../../core/utage-text.cjs');
+const {unityRuby}=require('./semantic-rows.cjs');
 
 const KANA=/[ぁ-ゖァ-ヺ]/,HAN=/[一-鿿]/,PROSE_PUNCT=/[。！？!?…「」『』.,\s]/;
-const RUBY=/<ruby=([^>]*)>([\s\S]*?)<\/ruby>/gi;
 const TAG=/<\/?[a-zA-Z][^>\n]{0,64}>/g;
 const MAX_ASSET=512*1024*1024,MAX_NODE=96*1024*1024;
 const SKIP_COL=new Set(['','command','waittype','pagectrl','voice','windowtype']);
@@ -18,7 +18,7 @@ const SCENARIO_PATCH=/[\\/]StreamingAssets[\\/].*[\\/][^\\/]+-patch[\\/][^\\/]+\
 
 function clean(s){
  const pairs=[];
- let t=utageMarkup(s||'').replace(RUBY,(_,r,b)=>{if(b.trim()&&r.trim())pairs.push([b,r]);return b;});
+ let t=utageMarkup(s||'').replace(unityRuby,(_,quote,r,b)=>{if(b.trim()&&r.trim())pairs.push([b,r]);return b;});
  t=t.replace(/<br\s*\/?>|\\n/gi,'\n').replace(TAG,'').trim();
  return {text:t,ruby:pairs.length?pairs:null};
 }
@@ -350,6 +350,7 @@ function foreign(dir){
 
 module.exports={
  id:'utage',
+ semanticVersion:'semantic-v4',
  hint:'<游戏>_Data（*.book）',
  scenes:dir=>loadDir(dir).scenes.filter(s=>s.body),
  semanticSources:dir=>{const {players,bundles,loose}=ua._internal.sources(dir);return [...players,...bundles,...loose.filter(f=>SCENARIO_PATCH.test(f))];},
