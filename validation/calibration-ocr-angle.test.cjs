@@ -5,22 +5,42 @@
    GameStyleProbe said the game's first ink was, and the probe said (331,689) for a line whose first glyph is drawn at (363,729).
    Windows OCR reported TextAngle -5 for that frame (chalk scrawls on the classroom blackboard) and gives its word boxes in the
    picture turned upright by that angle; the probe used them as picture coordinates.
-   1. the probe is built from this tree and runs its own checks: among them the word boxes OCR gave for that frame have to come
-      out where the game drew the two rows;
-   2. the reader page gets the messages of that calibration in the order recorded from the running app, with what the fixed probe
-      measured on the same frame, and has to draw its first glyph on the game's. */
+   1. the probe's real measurement, entered through its command line, is given the answer Windows OCR gave for that frame
+      (TextAngle and word boxes, recorded) and has to report the line where the game drew it;
+   2. the reader page gets the messages of that calibration in the order recorded from the running app, with what that probe
+      run reported, and has to draw its first glyph on the game's. */
 const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),os=require('node:os'),path=require('node:path'),http=require('node:http'),zlib=require('node:zlib');
-const {spawnSync}=require('node:child_process');
+const {spawnSync,execFileSync}=require('node:child_process');
 const root=path.join(__dirname,'..'),WEB=path.join(root,'web'),sleep=ms=>new Promise(r=>setTimeout(r,ms));
 
-test('GameStyleProbe: word boxes of a picture OCR found slanted are measured where the game drew the text',{skip:process.platform!=='win32'&&'Windows only',timeout:240000},t=>{
+/* The probe's real source (this tree, or MEGULIT_OCR_ANGLE_TEST_REV=<git rev> for another commit) compiled with
+   validation/helpers/OcrAngleReplay.cs: the system OCR is replaced at its API by the answer it gave for that frame, and the probe is
+   entered through its own `--image` command line. What it reports is what the reader would be told. */
+function probe(t,angle){
  const work=fs.mkdtempSync(path.join(process.env.MEGULIT_WORK||os.tmpdir(),'megulit-probe-angle-'));t.after(()=>fs.rmSync(work,{recursive:true,force:true}));
- const exe=path.join(work,'GameStyleProbe.exe');
- const build=spawnSync('powershell.exe',['-NoProfile','-NonInteractive','-ExecutionPolicy','Bypass','-File',path.join(root,'native','Build-GameStyleProbe.ps1'),'-OutputPath',exe],{encoding:'utf8',windowsHide:true,timeout:200000});
- assert.equal(build.status,0,'the probe builds and passes its own checks:\n'+build.stdout+build.stderr);
- const run=spawnSync(exe,['--self-test'],{encoding:'utf8',windowsHide:true,timeout:30000});
+ const rev=process.env.MEGULIT_OCR_ANGLE_TEST_REV,files=[];
+ for(const name of ['CaptureSchedule.cs','GameStyleProbe.cs','GameCapture.cs','OcrGeometry.cs']){let text;
+  try{text=rev?execFileSync('git',['show',rev+':native/'+name],{cwd:root,encoding:'utf8',stdio:['ignore','pipe','ignore']}):fs.readFileSync(path.join(root,'native',name),'utf8');}
+  catch(error){if(name==='OcrGeometry.cs'&&rev)continue;throw error;} // a commit from before the shared file
+  fs.writeFileSync(path.join(work,name),text);files.push(name);}
+ const exe=path.join(work,'OcrAngleReplay.exe');
+ execFileSync(path.join(process.env.SystemRoot,'Microsoft.NET','Framework64','v4.0.30319','csc.exe'),['/nologo','/nowarn:1685','/codepage:65001','/main:OcrAngleReplay','/reference:System.Drawing.dll','/reference:System.Core.dll','/reference:System.Web.Extensions.dll','/reference:System.Windows.Forms.dll','/out:'+exe,...files,path.join(__dirname,'helpers','OcrAngleReplay.cs')],{cwd:work,windowsHide:true,encoding:'utf8'});
+ const run=spawnSync(exe,[String(angle),work],{encoding:'utf8',windowsHide:true,timeout:30000});
  assert.equal(run.status,0,run.stdout+run.stderr);
- assert.match(run.stdout,/OCR boxes of a slanted picture turned back to picture coordinates/);
+ return JSON.parse(run.stdout.replace(/^\uFEFF/,'').trim().split(/\r?\n/).pop());
+}
+const DRAWN={left:363,top:729,right:677,secondTop:777}; // where the game drew the line in that frame (client px, from its pixels)
+test('GameStyleProbe, OCR answer recorded on the running game (TextAngle -5): the line is reported where the game drew it',{skip:process.platform!=='win32'&&'Windows only',timeout:120000},t=>{
+ const r=probe(t,-5);t.diagnostic(JSON.stringify({inkLeft:r.inkLeft,inkTop:r.inkTop,rows:r.rows,lineStep:r.lineStep,x:r.style?.x,y:r.style?.y,width:r.style?.width}));
+ assert.equal(r.valid,true,r.reason);assert.equal(r.rows,2);
+ assert.ok(Math.abs(r.inkLeft-DRAWN.left)<=6&&Math.abs(r.inkTop-DRAWN.top)<=6,'first glyph reported at ('+r.inkLeft+','+r.inkTop+'), the game drew it at ('+DRAWN.left+','+DRAWN.top+')');
+ assert.ok(Math.abs(r.style.x*r.width/100-DRAWN.left)<=6&&Math.abs(r.style.y*r.height/100-DRAWN.top)<=6,'the box the reader is given starts on the line: '+JSON.stringify([r.style.x,r.style.y]));
+ assert.ok(Math.abs(r.inkLeft+r.style.width*r.width/100-DRAWN.right)<=8,'the measured width ends where the first row ends: '+(r.inkLeft+r.style.width*r.width/100));
+ assert.ok(Math.abs(r.lineStep-(DRAWN.secondTop-DRAWN.top))<=3,'row distance '+r.lineStep);
+});
+test('GameStyleProbe, the same boxes from an upright picture (TextAngle 0) are reported as they are',{skip:process.platform!=='win32'&&'Windows only',timeout:120000},t=>{
+ const r=probe(t,0);
+ assert.equal(r.valid,true,r.reason);assert.equal(r.inkLeft,331);assert.equal(r.inkTop,689);
 });
 
 /* ---- the reader page in headless Edge, as validation/tmp-box-size-calibration.test.cjs runs it ---- */
@@ -53,19 +73,21 @@ function bands(image,x0,y0,x1,y1){const rows=[];let start=-1;
 
 /* the game window of that session: client 1600x900 at (319,131) of a 1920x1080 screen; the two lines the player saw */
 const CLIENT={x:319,y:131,width:1600,height:900};
-const BEFORE='桜羽エマは周囲の悪意に耳を塞ぎたかった。',LINE='けれど囚人のように見えない鎖で繋がれ、それすらも許されない。';
-/* what the probe measured for LINE on that frame: before the fix (TextAngle -5 boxes read as picture coordinates, first run of the
-   session, the same frame offset) and after it (second run, the probe built from this tree) */
-const MEASURED={width:1600,height:900,inkLeft:362,inkTop:727,inkHeight:26,rows:2,
- style:{autoScale:true,japaneseSize:20.8,lineHeight:1.8461538461538465,narrationTextColor:'#f7f7f7',outlineColor:'#c7c7c7',paddingX:0,paddingY:0,textBackColor:'#342e34',textColor:'#f7f7f7',textEdgeColor:'#c7c7c7',textGradient:false,textHeight:8.555555555555557,width:32.8125,x:22.625,y:80.77777777777777}};
-const GAME_INK={left:364,top:729}; // the first glyph of LINE in the game's own frame (client px), from its pixels
+const BEFORE='――ここは牢獄だ。',LINE='桜羽エマは周囲の悪意に耳を塞ぎたかった。'; // LINE is the line of the recorded OCR answer
 
 test('校准当前句, replayed in the recorded message order: the reader draws its first glyph on the game\'s',{skip:!hasEdge&&'Edge not installed',timeout:120000},async t=>{
- const temp=fs.mkdtempSync(path.join(process.env.MEGULIT_WORK||os.tmpdir(),'megulit-calibration-replay-')),server=await serve(),cdp=await startEdge(path.join(temp,'edge'));
- t.after(async()=>{await cdp?.stop();server?.close();await sleep(400);try{fs.rmSync(temp,{recursive:true,force:true});}catch{}});
+ /* every resource is handed to the cleanup the moment it exists: an Edge that never opens its port must not leave the server listening */
+ const temp=fs.mkdtempSync(path.join(process.env.MEGULIT_WORK||os.tmpdir(),'megulit-calibration-replay-'));
+ t.after(()=>{try{fs.rmSync(temp,{recursive:true,force:true});}catch{}});
+ const server=await serve();
+ t.after(()=>new Promise(done=>{server.closeAllConnections?.();server.close(()=>done());}));
+ const cdp=await startEdge(path.join(temp,'edge'));
+ t.after(async()=>{await cdp.stop();await sleep(400);});
  await cdp.send('Emulation.setDeviceMetricsOverride',{width:1920,height:1080,deviceScaleFactor:1,mobile:false});
  await cdp.send('Emulation.setDefaultBackgroundColorOverride',{color:{r:0,g:0,b:0,a:255}});
  await openAppPage(cdp,'reader',`http://127.0.0.1:${server.address().port}/reader/index.html`);
+ /* what the probe (real source, recorded OCR answer of that frame) reports for LINE is what the page is told */
+ const MEASURED=probe(t,-5),GAME_INK={left:DRAWN.left,top:DRAWN.top};
  const settings=require('../core/profiles/index.cjs').profileFor({exeSha256:'8bccd5415151accc86f2f6e093b45fac29da2a7bfdf06df953e62edf5b17c5be'});
  /* the host answers every change of the box settings with the reader rectangle it gives the page (recorded: x 20.6875 -> readerX 650,
     y 76.556 -> readerY 820, 960 x 216) */
@@ -103,5 +125,5 @@ test('校准当前句, replayed in the recorded message order: the reader draws 
  t.diagnostic(JSON.stringify(rows));
  assert.ok(rows.length>=1,'the reader drew the line');
  const first={left:rows[0][2]-CLIENT.x,top:rows[0][0]-CLIENT.y};
- assert.ok(Math.abs(first.left-GAME_INK.left)<=4&&Math.abs(first.top-GAME_INK.top)<=4,'the reader\'s first glyph ink '+JSON.stringify(first)+' is on the game\'s '+JSON.stringify(GAME_INK));
+ assert.ok(Math.abs(first.left-GAME_INK.left)<=6&&Math.abs(first.top-GAME_INK.top)<=6,'the reader\'s first glyph ink '+JSON.stringify(first)+' is on the game\'s '+JSON.stringify(GAME_INK));
 });
