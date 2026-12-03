@@ -1,5 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 'use strict';
-const {execFile}=require('node:child_process');
-function registryString(key,name,timeout=10000){return new Promise(resolve=>{execFile('powershell.exe',['-NoProfile','-NonInteractive','-Command','[Console]::OutputEncoding=[Text.Encoding]::UTF8;(Get-ItemProperty -LiteralPath ("Registry::"+$env:MEGULIT_REG_KEY) -Name $env:MEGULIT_REG_NAME -ErrorAction Stop).($env:MEGULIT_REG_NAME)'],{windowsHide:true,timeout,encoding:'utf8',env:{...process.env,MEGULIT_REG_KEY:key,MEGULIT_REG_NAME:name}},(error,out)=>resolve(error?'':String(out||'').replace(/^﻿/,'').trim()));});}
+const {runProbe,readyLine}=require('./powershell-probe.cjs');
+async function registryString(key,name,timeout=10000){
+ const script=`[Console]::OutputEncoding=[Text.Encoding]::UTF8;${readyLine};(Get-ItemProperty -LiteralPath ("Registry::"+$env:MEGULIT_REG_KEY) -Name $env:MEGULIT_REG_NAME -ErrorAction Stop).($env:MEGULIT_REG_NAME)`;
+ const out=await runProbe(['-NoProfile','-NonInteractive','-Command',script],{timeout,env:{...process.env,MEGULIT_REG_KEY:key,MEGULIT_REG_NAME:name}});
+ return String(out||'').replace(/^\uFEFF/,'').trim();
+}
 module.exports={registryString};

@@ -42,20 +42,20 @@ const TRANSLATE_ONLY=new Set(['galtransl4b','sakuragal7b','sakura7b','sakuragal1
 
 /* ---------- detection ---------- */
 
-function run(file,args,{timeout=8000,exec,input}={}){
- if(exec)return Promise.resolve().then(()=>exec(file,args,{timeout,input}));
- return new Promise(resolve=>{const child=require('node:child_process').execFile(file,args,{windowsHide:true,timeout,maxBuffer:4*MB},(error,stdout)=>resolve(error?null:String(stdout||'')));
-  if(input!==undefined){child.stdin.on('error',()=>{});child.stdin.end(input);}});
+function run(file,args,{timeout=8000,exec}={}){
+ if(exec)return Promise.resolve().then(()=>exec(file,args,{timeout}));
+ return new Promise(resolve=>require('node:child_process').execFile(file,args,{windowsHide:true,timeout,maxBuffer:4*MB},(error,stdout)=>resolve(error?null:String(stdout||''))));
 }
 /* DXGI adapters, dedicated memory in use per adapter (performance counter by its English name) and the commit charge, from
    core/hardware-probe.cs compiled by PowerShell (about 1 s) */
 async function probe(options){
  let source;try{source=fs.readFileSync(path.join(__dirname,'hardware-probe.cs'),'utf8');}catch{return null;}
- const script="$ErrorActionPreference='Stop'\n$ProgressPreference='SilentlyContinue'\nAdd-Type -TypeDefinition @'\n"+source+"\n'@\n[Console]::Out.Write([MeguLitHardwareProbe]::Read())";
+ const {runProbe,readyLine}=require('./powershell-probe.cjs');
+ const script="$ErrorActionPreference='Stop'\n$ProgressPreference='SilentlyContinue'\nAdd-Type -TypeDefinition @'\n"+source+"\n'@\n\n"+readyLine+"\n[Console]::Out.Write([MeguLitHardwareProbe]::Read())";
  /* the script goes in on stdin as plain text (-Command -), as core/anki-process.cjs does: an encoded command with Add-Type is what
     antivirus heuristics flag, and stdin has no command-line length limit. From stdin a multi-line statement runs only once a
     blank line follows it. */
- const out=await run('powershell.exe',['-NoProfile','-NonInteractive','-ExecutionPolicy','Bypass','-Command','-'],{timeout:15000,input:script.replace(/\r\n/g,'\n')+'\n\n',...options});
+ const out=await runProbe(['-NoProfile','-NonInteractive','-ExecutionPolicy','Bypass','-Command','-'],{timeout:15000,input:script.replace(/\r\n/g,'\n')+'\n\n',...options});
  const json=out&&out.slice(out.indexOf('{"'));try{return json?JSON.parse(json):null;}catch{return null;}
 }
 /* the display adapters' class key: the 64-bit memory size and the driver's name (Win32_VideoController.AdapterRAM is 32-bit and
