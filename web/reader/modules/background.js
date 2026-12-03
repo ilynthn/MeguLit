@@ -24,12 +24,12 @@
  {const old=gcfg.panels||{},next={};for(const p of PANELS){next[p]={};for(const k of PANEL_KEYS){const v=Number(old[p]?.[k]??gcfg[k]??gameDefaults[k]);next[p][k]=Number.isFinite(v)?v:gameDefaults[k];
   }}gcfg.panels=next;}
  const T={
-  zh:{hintCn:'游戏出现选项时，选项下面那行译文。改动立即生效，并作为所有游戏的默认值；按「保存本作品设置」只存给这部作品',hintRuby:'游戏出现选项时，选项上的注音；对不准游戏字时在这里挪。改动立即生效，并作为所有游戏的默认值；按「保存本作品设置」只存给这部作品',choiceCn:'选项译文',choiceRuby:'选项注音',cColor:'颜色',cSize:'字号',cFont:'字体',cX:'左右位置',cY:'上下位置',cFollowColor:'跟随台词译文',cFollowFont:'跟随选项字体',choiceSample:'はい、一緒に行きます',choiceSampleCn:'好，一起去吧',choiceSampleRuby:'いっしょ',more:'更多',surfaceRow:'背景',capImage:'背景图效果',capGlass:'毛玻璃效果',sample:'今日は、いい天気ですね。',glassGo:'毛玻璃：实时读取面板背后的画面（游戏、桌面或其他窗口）再模糊；效果在「更多」里调',glassDim:'毛玻璃变暗',glassSaturate:'毛玻璃饱和度',gameTitle:'游戏内面板',gameText:'Alt+T 菜单、对话记录和点读窗口的背景；默认使用主页背景图片',custom:'游戏内面板单独使用一张图片',sourceHome:'图片：跟随主页背景（可在 MeguLit 主页设置中单独更换）',
+  zh:{hintCn:'游戏出现选项时，选项下面那行译文。改动立即生效，并作为所有游戏的默认值；按「保存本作品设置」只存给这部作品',hintRuby:'游戏出现选项时，选项上的注音；对不准游戏字时在这里挪。改动立即生效，并作为所有游戏的默认值；按「保存本作品设置」只存给这部作品',choiceCn:'选项译文',choiceRuby:'选项注音',cColor:'颜色',cSize:'字号',cFont:'字体',cX:'左右位置',cY:'上下位置',cFollowColor:'跟随台词译文',cFollowFont:'跟随选项字体',choiceSample:'はい、一緒に行きます',choiceSampleCn:'好，一起去吧',menuText:'菜单与界面文字',hintMenu:'游戏菜单、图鉴、系统界面和画面上的文字：MeguLit 给它们加的注音和译文。改动立即生效，并作为所有游戏的默认值；按「保存本作品设置」只存给这部作品',mJpFont:'原文与注音字体',mCnFont:'译文字体',mColor:'译文颜色',mSize:'译文字号',mPlace:'译文位置',mAuto:'自动',mBelow:'下方',mSide:'旁边',mX:'译文左右位置',mY:'译文上下位置',mFollowLine:'跟随台词字体',mFollowGame:'跟随游戏文字',cReset:'恢复原版',menuSample:'環境設定',menuSampleCn:'系统设置',choiceSampleRuby:'いっしょ',more:'更多',surfaceRow:'背景',capImage:'背景图效果',capGlass:'毛玻璃效果',sample:'今日は、いい天気ですね。',glassGo:'毛玻璃：实时读取面板背后的画面（游戏、桌面或其他窗口）再模糊；效果在「更多」里调',glassDim:'毛玻璃变暗',glassSaturate:'毛玻璃饱和度',gameTitle:'游戏内面板',gameText:'Alt+T 菜单、对话记录和点读窗口的背景；默认使用主页背景图片',custom:'游戏内面板单独使用一张图片',sourceHome:'图片：跟随主页背景（可在 MeguLit 主页设置中单独更换）',
    sourceCustom:'图片：游戏内面板单独图片（在 MeguLit 主页设置中更换）',radius:'圆角',surfaces:'面板背景',menuSurface:'Alt+T 菜单',logSurface:'对话记录',cardSurface:'点读弹窗',modeImage:'背景图',modeGlass:'毛玻璃',
    modeBoth:'背景图 + 毛玻璃',modePlain:'纯色',glassBlur:'毛玻璃模糊',glassTip:'毛玻璃由 MeguLit 实时读取面板背后的画面（游戏、桌面或其他窗口）再模糊；毛玻璃的模糊、变暗和饱和度在各面板分区里单独调，背景模糊等只作用于背景图',border:'边框亮度',alpha:'面板不透明度',
    picture:'背景图片',title:'主页背景',text:'换成自己的图片，并可加模糊、变暗和毛玻璃面板；文本框翻译模式不受影响',pick:'选择图片',adjust:'调整显示区域',cropTitle:'调整显示区域',cropHint:'拖动方框选择显示区域，滚轮或滑块缩放；主页已实时预览',zoom:'缩放',
    ok:'确认',cancel:'取消',clear:'恢复默认',blur:'背景模糊',dim:'背景变暗',saturate:'饱和度',glass:'毛玻璃面板（侧栏、作品卡片、菜单）',glassBlur:'毛玻璃模糊',glassAlpha:'毛玻璃不透明度',none:'未设置背景图片',set:'已设置背景图片'},
-  en:{hintCn:'When the game shows options: the translation under each option. Changes apply at once and become the default for every game; Save for this work keeps them for this work only',hintRuby:'When the game shows options: the furigana over each option; move it here when it misses the game text. Changes apply at once and become the default for every game; Save for this work keeps them for this work only',choiceCn:'Option translation',choiceRuby:'Option furigana',cColor:'Colour',cSize:'Size',cFont:'Font',cX:'Horizontal position',cY:'Vertical position',cFollowColor:'Same as line translation',cFollowFont:'Same as the option',choiceSample:'はい、一緒に行きます',choiceSampleCn:'Yes, let us go together',choiceSampleRuby:'いっしょ',more:'More',surfaceRow:'Background',capImage:'Picture effects',capGlass:'Glass effects',sample:'今日は、いい天気ですね。',glassGo:'Frosted glass: MeguLit reads whatever is behind the panel live (game, desktop or other windows) and blurs it; tune it under More',glassDim:'Darken glass',glassSaturate:'Glass saturation',gameTitle:'In-game panels',gameText:'Background of the Alt+T menu, backlog and lookup card; uses the home picture by default',
+  en:{hintCn:'When the game shows options: the translation under each option. Changes apply at once and become the default for every game; Save for this work keeps them for this work only',hintRuby:'When the game shows options: the furigana over each option; move it here when it misses the game text. Changes apply at once and become the default for every game; Save for this work keeps them for this work only',choiceCn:'Option translation',choiceRuby:'Option furigana',cColor:'Colour',cSize:'Size',cFont:'Font',cX:'Horizontal position',cY:'Vertical position',cFollowColor:'Same as line translation',cFollowFont:'Same as the option',choiceSample:'はい、一緒に行きます',choiceSampleCn:'Yes, let us go together',menuText:'Menu and interface text',hintMenu:'Game menus, galleries, system screens and text on pictures: the furigana and translation MeguLit adds to them. Changes apply at once and become the default for every game; Save for this work keeps them for this work only',mJpFont:'Original and furigana font',mCnFont:'Translation font',mColor:'Translation colour',mSize:'Translation size',mPlace:'Translation position',mAuto:'Auto',mBelow:'Below',mSide:'Beside',mX:'Translation horizontal position',mY:'Translation vertical position',mFollowLine:'Same as the line',mFollowGame:'Same as the game text',cReset:'Restore defaults',menuSample:'環境設定',menuSampleCn:'System settings',choiceSampleRuby:'いっしょ',more:'More',surfaceRow:'Background',capImage:'Picture effects',capGlass:'Glass effects',sample:'今日は、いい天気ですね。',glassGo:'Frosted glass: MeguLit reads whatever is behind the panel live (game, desktop or other windows) and blurs it; tune it under More',glassDim:'Darken glass',glassSaturate:'Glass saturation',gameTitle:'In-game panels',gameText:'Background of the Alt+T menu, backlog and lookup card; uses the home picture by default',
    custom:'Use a separate picture for in-game panels',sourceHome:'Picture: follows the home background (a separate one can be set on the home settings page)',sourceCustom:'Picture: separate in-game picture (change it on the home settings page)',
    radius:'Corner radius',surfaces:'Panel background',menuSurface:'Alt+T menu',logSurface:'Backlog',cardSurface:'Lookup card',modeImage:'Picture',modeGlass:'Frosted glass',
    modeBoth:'Picture + frosted glass',modePlain:'Plain colour',glassBlur:'Glass blur',glassTip:'Frosted glass: MeguLit reads whatever is behind the panel live (game, desktop or other windows) and blurs it. Glass blur, darkening and saturation are set per panel below; background blur and the like only affect the picture',
@@ -37,7 +37,7 @@
    pick:'Choose picture',adjust:'Adjust visible area',cropTitle:'Adjust visible area',cropHint:'Drag the frame to choose the visible area; zoom with the wheel or slider. The home page previews it live',
    zoom:'Zoom',ok:'Confirm',cancel:'Cancel',clear:'Restore default',blur:'Background blur',dim:'Darken background',saturate:'Saturation',glass:'Frosted-glass panels (sidebar, work cards, menu)',
    glassBlur:'Glass blur',glassAlpha:'Glass opacity',none:'No background picture',set:'Background picture set'},
-  ja:{hintCn:'選択肢が出たときの、選択肢の下の訳文。変更はすぐ反映され、すべてのゲームの既定値になります。「この作品の設定を保存」でこの作品だけに保存します',hintRuby:'選択肢が出たときの、選択肢のふりがな。ゲームの文字とずれるときはここで動かします。変更はすぐ反映され、すべてのゲームの既定値になります。「この作品の設定を保存」でこの作品だけに保存します',choiceCn:'選択肢の訳文',choiceRuby:'選択肢のふりがな',cColor:'色',cSize:'文字サイズ',cFont:'フォント',cX:'左右の位置',cY:'上下の位置',cFollowColor:'台詞の訳文と同じ',cFollowFont:'選択肢と同じ',choiceSample:'はい、一緒に行きます',choiceSampleCn:'好，一起去吧',choiceSampleRuby:'いっしょ',more:'詳細',surfaceRow:'背景',capImage:'背景画像の効果',capGlass:'すりガラスの効果',sample:'今日は、いい天気ですね。',glassGo:'すりガラス：パネルの後ろ（ゲーム・デスクトップ・ほかのウィンドウ）をリアルタイムで読み取ってぼかします。効果は「詳細」で調整',glassDim:'すりガラスを暗く',glassSaturate:'すりガラスの彩度',gameTitle:'ゲーム内パネル',gameText:'Alt+T メニュー・ログ・辞書カードの背景。既定ではホーム背景の画像を使います',custom:'ゲーム内パネルに別の画像を使う',sourceHome:'画像：ホーム背景と同じ（ホームの設定で個別に変更できます）',
+  ja:{hintCn:'選択肢が出たときの、選択肢の下の訳文。変更はすぐ反映され、すべてのゲームの既定値になります。「この作品の設定を保存」でこの作品だけに保存します',hintRuby:'選択肢が出たときの、選択肢のふりがな。ゲームの文字とずれるときはここで動かします。変更はすぐ反映され、すべてのゲームの既定値になります。「この作品の設定を保存」でこの作品だけに保存します',choiceCn:'選択肢の訳文',choiceRuby:'選択肢のふりがな',cColor:'色',cSize:'文字サイズ',cFont:'フォント',cX:'左右の位置',cY:'上下の位置',cFollowColor:'台詞の訳文と同じ',cFollowFont:'選択肢と同じ',choiceSample:'はい、一緒に行きます',choiceSampleCn:'好，一起去吧',menuText:'メニューと画面の文字',hintMenu:'ゲームのメニュー、図鑑、システム画面、画像上の文字に MeguLit が付けるふりがなと訳文。変更はすぐ反映され、すべてのゲームの既定値になります。「この作品の設定を保存」でこの作品だけに保存します',mJpFont:'原文とふりがなのフォント',mCnFont:'訳文のフォント',mColor:'訳文の色',mSize:'訳文の文字サイズ',mPlace:'訳文の位置',mAuto:'自動',mBelow:'下',mSide:'横',mX:'訳文の左右の位置',mY:'訳文の上下の位置',mFollowLine:'台詞のフォントと同じ',mFollowGame:'ゲームの文字と同じ',cReset:'元に戻す',menuSample:'環境設定',menuSampleCn:'系统设置',choiceSampleRuby:'いっしょ',more:'詳細',surfaceRow:'背景',capImage:'背景画像の効果',capGlass:'すりガラスの効果',sample:'今日は、いい天気ですね。',glassGo:'すりガラス：パネルの後ろ（ゲーム・デスクトップ・ほかのウィンドウ）をリアルタイムで読み取ってぼかします。効果は「詳細」で調整',glassDim:'すりガラスを暗く',glassSaturate:'すりガラスの彩度',gameTitle:'ゲーム内パネル',gameText:'Alt+T メニュー・ログ・辞書カードの背景。既定ではホーム背景の画像を使います',custom:'ゲーム内パネルに別の画像を使う',sourceHome:'画像：ホーム背景と同じ（ホームの設定で個別に変更できます）',
    sourceCustom:'画像：ゲーム内パネル専用（ホームの設定で変更）',radius:'角の丸み',surfaces:'パネルの背景',menuSurface:'Alt+T メニュー',logSurface:'ログ',cardSurface:'辞書カード',modeImage:'背景画像',modeGlass:'すりガラス',
    modeBoth:'背景画像＋すりガラス',modePlain:'単色',glassBlur:'すりガラスのぼかし',glassTip:'すりガラスは MeguLit がパネルの後ろ（ゲーム・デスクトップ・ほかのウィンドウ）をリアルタイムで読み取ってぼかします。すりガラスのぼかし・暗さ・彩度は下の各パネルで個別に調整でき、背景のぼかしなどは背景画像だけに効きます',
    border:'枠の明るさ',alpha:'パネルの不透明度',picture:'背景画像',title:'ホーム背景',text:'好きな画像に変更し、ぼかし・暗さ・すりガラスのパネルを加えられます。字幕の翻訳モードには影響しません',pick:'画像を選択',adjust:'表示範囲を調整',cropTitle:'表示範囲を調整',
@@ -182,8 +182,13 @@
   .megulit-cn-dialog:not(#q1):not(#q2):not(#q3) .megulit-look .megulit-look-more>summary:hover{color:var(--theme-text,#ece6e0)!important}
   .megulit-cn-dialog:not(#q1):not(#q2):not(#q3) .megulit-look .megulit-look-more[open]{padding-bottom:4px!important}
   .megulit-cn-dialog:not(#q1):not(#q2):not(#q3) .megulit-look .megulit-look-cap{margin:10px 0 2px;font-size:12.5px;font-weight:600;color:var(--megulit-picture-muted,#b9b4c4)}
-  .megulit-cn-dialog:not(#q1):not(#q2):not(#q3) .megulit-look-choice>small{margin:0 0 10px!important}
+  .megulit-cn-dialog:not(#q1):not(#q2):not(#q3) :is(.megulit-look-choice,.megulit-look-menutext)>small{margin:0 0 10px!important}
   .megulit-cn-dialog:not(#q1):not(#q2):not(#q3) .megulit-look-choice{margin-top:14px}
+  .megulit-cn-dialog:not(#q1):not(#q2):not(#q3) .megulit-look .megulit-look-titlebar{display:flex;align-items:baseline;justify-content:space-between;gap:12px}
+  .megulit-cn-dialog:not(#q1):not(#q2):not(#q3) .megulit-look-menutext .megulit-look-chips{--mg-seg-cols:3}
+  .megulit-cn-dialog:not(#q1):not(#q2):not(#q3) .megulit-look-menutext-line{position:absolute;left:34%;top:30%;transform:translateX(-50%);font:22px/1 var(--mg-menu-jp-font,"Yu Gothic","Meiryo",sans-serif);white-space:nowrap;color:#fff;text-shadow:0 1px 2px #000a}
+  .megulit-cn-dialog:not(#q1):not(#q2):not(#q3) .megulit-look-menutext-cn{position:absolute;top:calc(100% + 4px);left:0;translate:var(--mg-menu-cn-x,0px) var(--mg-menu-cn-y,0px);font-size:calc(15.84px * var(--mg-menu-cn-scale,1));line-height:1.3;font-family:var(--mg-menu-cn-font,"Microsoft YaHei",sans-serif);color:var(--mg-menu-cn-color,#fff);text-shadow:0 0 3px #000,0 0 8px #0009}
+  .megulit-cn-dialog:not(#q1):not(#q2):not(#q3) .megulit-look-menutext-line[data-place=side] .megulit-look-menutext-cn{top:50%;left:calc(100% + 6px);transform:translateY(-50%)}
   .megulit-cn-dialog:not(#q1):not(#q2):not(#q3) .megulit-look-choice-sample{position:relative;height:96px;margin:0 0 6px;border-radius:2px;overflow:hidden;background:radial-gradient(circle at 80% 20%,#f6d39a55 0 8%,transparent 30%),linear-gradient(135deg,#46557f 0%,#7d6487 55%,#b98a7c 100%)}
   .megulit-cn-dialog:not(#q1):not(#q2):not(#q3) .megulit-look-choice-line{position:absolute;left:50%;top:38%;transform:translateX(-50%);font:22px/1 "Yu Gothic","Meiryo",sans-serif;white-space:nowrap}
   .megulit-cn-dialog:not(#q1):not(#q2):not(#q3) .megulit-look-choice-game{color:#fff;text-shadow:0 1px 2px #000a}
@@ -480,14 +485,19 @@
     keys): applied at once as the default for every game, and saved for one work with the menu's 「保存本作品设置」 like the line's.
     Each group has a sample drawn like the overlay: the game's option, an invisible copy carrying the furigana over it, the
     translation under it. Same rows as the 外观 page (label | slider | typed value). */
- const CHOICE_SLIDERS={choiceCnScale:[50,200,'%'],choiceCnX:[-200,200,'px'],choiceCnY:[-120,120,'px'],choiceRubyScale:[50,200,'%'],choiceRubyX:[-60,60,'px'],choiceRubyY:[-60,60,'px']};
+ const CHOICE_SLIDERS={menuCnScale:[50,200,'%'],menuCnX:[-200,200,'px'],menuCnY:[-120,120,'px'],choiceCnScale:[50,200,'%'],choiceCnX:[-200,200,'px'],choiceCnY:[-120,120,'px'],choiceRubyScale:[50,200,'%'],choiceRubyX:[-60,60,'px'],choiceRubyY:[-60,60,'px']};
  const choicePrefs=()=>b.galPreferences?.()||{},setChoice=values=>{b.applyGalPreferences?.(values);refreshChoice();};
+ /* 2026-12-03 (user: 菜单啊选项啥的字体和颜色还有位置可以自定义吗): the text MeguLit adds to menus, galleries and system screens (art-text.js) gets its
+    own group, 文字 → 菜单 (game-style.js menu* keys), built from the same rows; every group has 恢复原版, which puts its keys back to the defaults. */
+ const GROUP_KEYS={cn:['choiceCnColor','choiceCnScale','choiceCnFont','choiceCnX','choiceCnY'],ruby:['choiceRubyScale','choiceRubyFont','choiceRubyX','choiceRubyY'],menu:['menuJpFont','menuCnFont','menuCnColor','menuCnScale','menuCnPlace','menuCnX','menuCnY']};
  function buildChoiceGroup(kind){
   const el=(tag,cls)=>{const n=document.createElement(tag);if(cls)n.className=cls;return n;},copy=(tag,cls,key)=>{const n=el(tag,cls);n.dataset.bgCopy=key;return n;};
-  const group=el('section','megulit-look megulit-look-group megulit-look-choice');group.dataset.lookGroup='choice-'+kind;group.dataset.noI18n='';
+  const menu=kind==='menu',group=el('section','megulit-look megulit-look-group '+(menu?'megulit-look-menutext':'megulit-look-choice'));group.dataset.lookGroup=menu?'menu-text':'choice-'+kind;group.dataset.noI18n='';
   const sample=el('div','megulit-look-choice-sample');sample.setAttribute('aria-hidden','true');
-  const line=el('div','megulit-look-choice-line'),game=copy('span','megulit-look-choice-game','choiceSample'),over=el('span','megulit-look-choice-over'),cn=copy('span','megulit-look-choice-cn','choiceSampleCn');
-  line.append(game,over,cn);sample.append(line);
+  const line=el('div',menu?'megulit-look-menutext-line':'megulit-look-choice-line'),game=copy('span','megulit-look-choice-game','choiceSample'),over=el('span','megulit-look-choice-over'),cn=copy('span','megulit-look-choice-cn','choiceSampleCn');
+  if(menu)line.append(copy('span','megulit-look-menutext-jp','menuSample'),copy('span','megulit-look-menutext-cn','menuSampleCn'));else line.append(game,over,cn);sample.append(line);
+  const title=key=>{const bar=el('div','megulit-look-titlebar'),reset=copy('button','megulit-cm-link megulit-look-reset','cReset');reset.type='button';reset.dataset.lookReset=kind;
+   reset.onclick=()=>{const d=window.MeguLitGameStyle?.defaults||{};setChoice(Object.fromEntries(GROUP_KEYS[kind].map(k=>[k,d[k]])));};bar.append(copy('h5','megulit-look-title',key),reset);return bar;};
   /* a sub-tab or page that was hidden when the group was built: line the furigana up as soon as the sample has a size */
   if(window.ResizeObserver)new ResizeObserver(()=>refreshChoice()).observe(sample);
   const label=(row,key)=>{row.append(copy('span','megulit-look-label',key));return row;};
@@ -496,19 +506,28 @@
    const set=v=>{v=Number(v);if(!Number.isFinite(v)){refreshChoice();return;}setChoice({[k]:Math.round(Math.min(max,Math.max(min,v)))});};
    i.oninput=()=>set(i.value);n.onchange=()=>set(n.value===''?NaN:n.value);n.onkeydown=e=>{if(e.key==='Enter'){set(n.value===''?NaN:n.value);n.select();}};
    value.append(n,u);range.append(i,value);row.append(range);return row;};
-  const font=(k,options,follow)=>{const row=label(el('div','setting-row megulit-look-row'),'cFont'),select=el('select','megulit-look-select');select.dataset.choiceKey=k;
+  const font=(k,options,follow,name='cFont')=>{const row=label(el('div','setting-row megulit-look-row'),name),select=el('select','megulit-look-select');select.dataset.choiceKey=k;
    select.add(new Option('',''));select.options[0].dataset.bgCopy=follow;for(const [id,family] of options)select.add(new Option(family,id));
    select.onchange=()=>setChoice({[k]:select.value});row.append(select);return row;};
   const fonts=window.MeguLitGameStyle?.fontOptions||{},more=el('details','megulit-look-more');more.append(copy('summary','','more'));
-  if(kind==='cn'){
-   const colour=el('div','setting-row megulit-look-row');label(colour,'cColor');const cbox=el('div','megulit-look-colour'),picker=el('input'),follow=copy('button','megulit-look-follow','cFollowColor');
-   picker.type='color';picker.dataset.choiceKey='choiceCnColor';picker.oninput=()=>setChoice({choiceCnColor:picker.value});follow.type='button';follow.dataset.choiceFollow='';follow.onclick=()=>setChoice({choiceCnColor:''});
-   cbox.append(picker,follow);colour.append(cbox);
+  const colourRow=(k,name,followCopy)=>{const colour=el('div','setting-row megulit-look-row');label(colour,name);const cbox=el('div','megulit-look-colour'),picker=el('input'),follow=copy('button','megulit-look-follow',followCopy);
+   picker.type='color';picker.dataset.choiceKey=k;picker.oninput=()=>setChoice({[k]:picker.value});follow.type='button';follow.dataset.lookFollow=k;if(!menu)follow.dataset.choiceFollow='';follow.onclick=()=>setChoice({[k]:''});
+   cbox.append(picker,follow);colour.append(cbox);return colour;};
+  if(menu){
+   /* where the translation goes: chips like the panels' background row, over a hidden select that holds the value */
+   const place=label(el('div','setting-row megulit-look-row megulit-look-surface'),'mPlace'),chips=el('div','mg-subtabs megulit-look-chips'),select=el('select');chips.setAttribute('role','tablist');
+   select.dataset.choiceKey='menuCnPlace';select.hidden=true;select.tabIndex=-1;select.setAttribute('aria-hidden','true');select.onchange=()=>setChoice({menuCnPlace:select.value});
+   for(const [v,cc] of [['auto','mAuto'],['below','mBelow'],['side','mSide']]){select.add(new Option(v,v));const chip=copy('button','',cc);chip.type='button';chip.dataset.placePick=v;chip.setAttribute('role','tab');chip.onclick=()=>{select.value=v;select.dispatchEvent(new Event('change'));};chips.append(chip);}
+   chips.append(select);place.append(chips);
+   more.append(font('menuJpFont',fonts.japaneseFont||[],'mFollowLine','mJpFont'),font('menuCnFont',(fonts.chineseFont||[]).filter(([id])=>id!=='patch'),'mFollowLine','mCnFont'),slider('menuCnX','mX'),slider('menuCnY','mY'));
+   group.append(title('menuText'),copy('small','megulit-bg-hint','hintMenu'),sample,colourRow('menuCnColor','mColor','mFollowGame'),slider('menuCnScale','mSize'),place,more);
+  }else if(kind==='cn'){
+   const colour=colourRow('choiceCnColor','cColor','cFollowColor');
    more.append(font('choiceCnFont',(fonts.chineseFont||[]).filter(([id])=>id!=='patch'),'cFollowFont'),slider('choiceCnX','cX'));
-   group.append(copy('h5','megulit-look-title','choiceCn'),copy('small','megulit-bg-hint','hintCn'),sample,colour,slider('choiceCnScale','cSize'),slider('choiceCnY','cY'),more);
+   group.append(title('choiceCn'),copy('small','megulit-bg-hint','hintCn'),sample,colour,slider('choiceCnScale','cSize'),slider('choiceCnY','cY'),more);
   }else{
    more.append(font('choiceRubyFont',(fonts.rubyFont||[]).filter(([id])=>id!=='inherit'),'cFollowFont'),slider('choiceRubyX','cX'));
-   group.append(copy('h5','megulit-look-title','choiceRuby'),copy('small','megulit-bg-hint','hintRuby'),sample,slider('choiceRubyScale','cSize'),slider('choiceRubyY','cY'),more);
+   group.append(title('choiceRuby'),copy('small','megulit-bg-hint','hintRuby'),sample,slider('choiceRubyScale','cSize'),slider('choiceRubyY','cY'),more);
   }
   return group;
  }
@@ -516,16 +535,22 @@
  function mountChoiceGroups(dialog){
   const translate=dialog.querySelector('[data-menu-category=translate]');if(translate&&!translate.querySelector('[data-look-group=choice-cn]'))translate.append(buildChoiceGroup('cn'));
   const ruby=dialog.querySelector('[data-menu-category=text] [name=galRubyFont]')?.closest('details');if(ruby&&!ruby.querySelector('[data-look-group=choice-ruby]'))ruby.append(buildChoiceGroup('ruby'));
-  if(dialog.querySelector('.megulit-look-choice'))refreshChoice();
+  const menu=dialog.querySelector('[data-menu-category=text] details[data-text-menu-text]');if(menu&&!menu.querySelector('[data-look-group=menu-text]'))menu.append(buildChoiceGroup('menu'));
+  if(dialog.querySelector('.megulit-look-choice,.megulit-look-menutext'))refreshChoice();
  }
  function refreshChoice(){const p=choicePrefs(),G=window.MeguLitGameStyle,num=(v,d)=>Number.isFinite(Number(v))?Number(v):d;
-  for(const group of document.querySelectorAll('.megulit-look-choice')){
+  for(const group of document.querySelectorAll('.megulit-look-choice,.megulit-look-menutext')){
    for(const node of group.querySelectorAll('[data-bg-copy]')){const text=t(node.dataset.bgCopy);if(node.textContent!==text)node.textContent=text;}
    for(const input of group.querySelectorAll('input[data-choice-key],select[data-choice-key]')){if(document.activeElement===input)continue;const k=input.dataset.choiceKey;
-    const v=k==='choiceCnColor'?(p.choiceCnColor||p.translationColor||'#ffe9a8'):k in CHOICE_SLIDERS?String(num(p[k],k.endsWith('Scale')?100:0)):(p[k]||'');if(input.value!==v)input.value=v;}
+    const v=k==='choiceCnColor'?(p.choiceCnColor||p.translationColor||'#ffe9a8'):k==='menuCnColor'?(p.menuCnColor||'#ffffff'):k==='menuCnPlace'?(p.menuCnPlace||'auto'):k in CHOICE_SLIDERS?String(num(p[k],k.endsWith('Scale')?100:0)):(p[k]||'');if(input.value!==v)input.value=v;}
    for(const n of group.querySelectorAll('[data-choice-num]')){const k=n.dataset.choiceNum,v=String(num(p[k],k.endsWith('Scale')?100:0));if(document.activeElement!==n&&n.value!==v)n.value=v;const l=n.closest('.megulit-look-row')?.querySelector('.megulit-look-label')?.textContent||'';if(n.getAttribute('aria-label')!==l)n.setAttribute('aria-label',l);}
-   const follow=group.querySelector('[data-choice-follow]');if(follow){const on=String(!p.choiceCnColor);if(follow.getAttribute('aria-pressed')!==on)follow.setAttribute('aria-pressed',on);}
+   const follow=group.querySelector('[data-look-follow]');if(follow){const on=String(!p[follow.dataset.lookFollow]);if(follow.getAttribute('aria-pressed')!==on)follow.setAttribute('aria-pressed',on);}
    const s=group.querySelector('.megulit-look-choice-sample').style,set=(k,v)=>{if(v)s.setProperty(k,v);else s.removeProperty(k);};
+   if(group.dataset.lookGroup==='menu-text'){const place=p.menuCnPlace==='below'||p.menuCnPlace==='side'?p.menuCnPlace:'auto';
+    for(const chip of group.querySelectorAll('[data-place-pick]')){const on=String(chip.dataset.placePick===place);if(chip.getAttribute('aria-selected')!==on)chip.setAttribute('aria-selected',on);}
+    group.querySelector('.megulit-look-menutext-line').dataset.place=place;
+    set('--mg-menu-jp-font',p.menuJpFont&&G?.japaneseFonts?.[p.menuJpFont]||'');set('--mg-menu-cn-font',p.menuCnFont&&G?.chineseFonts?.[p.menuCnFont]||'');set('--mg-menu-cn-color',p.menuCnColor||'');
+    set('--mg-menu-cn-scale',String(num(p.menuCnScale,100)/100));set('--mg-menu-cn-x',num(p.menuCnX,0)+'px');set('--mg-menu-cn-y',num(p.menuCnY,0)+'px');continue;}
    set('--mg-choice-cn-color',p.choiceCnColor||'');set('--mg-choice-cn-font',p.choiceCnFont&&G?.chineseFonts?.[p.choiceCnFont]||'');set('--mg-choice-cn-scale',String(num(p.choiceCnScale,100)/100));
    set('--mg-choice-cn-x',num(p.choiceCnX,0)+'px');set('--mg-choice-cn-y',num(p.choiceCnY,0)+'px');set('--mg-choice-ruby-scale',String(num(p.choiceRubyScale,100)/100));
    set('--mg-choice-ruby-font',p.choiceRubyFont&&(G?.japaneseFonts?.[p.choiceRubyFont]||({round:'Meiryo,sans-serif',gothic:'"MS Gothic",sans-serif',mincho:'"MS Mincho",serif'})[p.choiceRubyFont])||'');

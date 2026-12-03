@@ -600,6 +600,7 @@
     preferences = appearance.clean(preferences);
     bridge.refreshFormRuby?.(preferences.furigana);
     bridge.refreshArtRuby?.(!!preferences.furigana);
+    bridge.refreshArtLook?.();
     gameScale = appearance.gameScaleFor({settings:preferences,layout:layoutInfo,bound,dpr:window.devicePixelRatio,innerWidth:window.innerWidth,dialogOpen:!!document.querySelector('.megulit-cn-dialog[open]'),
      previous:gameScale}); /* E477 */
     placeLayers();
