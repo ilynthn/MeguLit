@@ -9,7 +9,7 @@ function checkLayoutProfile(profile){
 
 let ownerImage;
 function launchLayoutBrowser(executable,args,profile){
- if(process.platform!=='win32')return cp.spawn(executable,args,{stdio:'ignore'});
+ if(process.platform!=='win32')return cp.spawn(executable,args,{stdio:'ignore',windowsHide:true});
  fs.mkdirSync(profile,{recursive:true});
  const owner=path.join(fs.mkdtempSync(path.join(profile,'test-owner-')),'BrowserJob.exe');
  if(ownerImage)fs.writeFileSync(owner,ownerImage);
