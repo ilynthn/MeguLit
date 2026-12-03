@@ -906,6 +906,123 @@
 .nv-manga-link [role="status"]:not(:empty) { flex-basis: 100%; }
 @media (max-width: 880px) { .nv-detail-layout { grid-template-columns: minmax(0, 1fr); } }
 
+/* 书架里的书：和游戏详情页同一套。上面是封面、书名和操作，下面作品资料与评分并排。 */
+.nv-book-detail { gap: 20px; }
+.nv-book-detail .nv-detail-layout { grid-template-columns: minmax(0, 1fr); gap: clamp(24px, 2.6vw, 36px); }
+.nv-book-detail .nv-detail-top { align-items: stretch; gap: clamp(22px, 2.6vw, 40px); }
+.nv-book-detail .nv-detail-cover { width: clamp(170px, 14.5vw, 236px); align-self: flex-start; }
+.nv-book-detail .nv-detail-meta { flex: 1 1 0; gap: 10px; padding-block: 2px; }
+.nv-book-detail .nv-detail-meta h2 { font-size: clamp(30px, 3vw, 46px); line-height: 1.2; font-weight: 500; }
+.nv-book-detail .nv-detail-author { font-size: 15px; letter-spacing: .04em; }
+.nv-book-detail .nv-detail-facts { font-size: 12px; }
+.nv-book-detail .nv-edition-picker { margin: 6px 0 0; }
+.nv-book-detail .nv-detail-actions { gap: 14px; margin-top: auto; padding-top: 22px; }
+.nv-book-detail .nv-detail-actions > button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 9px;
+  box-sizing: border-box;
+  height: 48px;
+  padding: 0 20px;
+  border-radius: 10px;
+  font: 500 14px/1.25 var(--mgc-ui, inherit);
+  letter-spacing: .04em;
+  white-space: nowrap;
+}
+.nv-book-detail .nv-detail-actions > .nv-primary {
+  min-width: 176px;
+  padding-inline: 28px;
+  border: 1px solid #ae8159;
+  background: radial-gradient(ellipse at 20% 45%, #8a2535, #551d28 56%, #302022);
+  box-shadow: inset 0 0 0 2px #2a181bb3, inset 0 0 0 3px #edb56e38, 0 4px 17px #70273147;
+  color: #fff0df;
+  font: 600 16px/1.25 var(--g-serif-ja, serif);
+  letter-spacing: .08em;
+}
+.nv-book-detail .nv-detail-actions > .nv-primary::before { content: "✦"; font-size: 12px; color: #ffd7a0; text-shadow: 0 0 6px #ffd7a080; }
+.nv-book-detail .nv-detail-actions > .nv-primary:hover:not(:disabled) {
+  border-color: #edb56e;
+  background: radial-gradient(ellipse at 20% 45%, #a03042, #601d2b 64%, #392528);
+}
+.nv-book-detail .nv-detail-actions > .nv-primary:active:not(:disabled) { background: #571c29; }
+.nv-book-detail .nv-detail-actions > .nv-ghost {
+  border: 1px solid color-mix(in srgb, var(--g-t1, var(--text, #f3f3f5)) 22%, transparent);
+  background: color-mix(in srgb, var(--bg, #14151a) 55%, transparent);
+  color: var(--g-t2, var(--muted, #a59ba1));
+}
+.nv-book-detail .nv-detail-actions > .nv-ghost:hover { border-color: var(--g-gold, #edb56e); color: var(--g-gold, #edb56e); }
+.nv-book-detail .nv-detail-actions > .nv-ghost[data-armed="1"] { border-color: #db6673; color: #f0a3ab; }
+.nv-book-detail .nv-detail-actions > button:focus-visible { outline: 2px solid var(--g-gold, #edb56e); outline-offset: 3px; }
+.nv-file-row {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  min-width: 0;
+  margin: 6px 0 0;
+  font-size: 12px;
+  line-height: 1.5;
+  color: color-mix(in srgb, var(--t-label-color, #9a9aa2) 78%, transparent);
+}
+.nv-file-label { flex: none; letter-spacing: .08em; }
+/* 路径从右往左裁，文件名留在看得见的一端；bdi 让路径本身仍按从左到右排。 */
+.nv-file-path { flex: 0 1 auto; min-width: 0; overflow: hidden; direction: rtl; text-overflow: ellipsis; white-space: nowrap; user-select: text; }
+.novel-page .nv-file-copy {
+  appearance: none;
+  flex: none;
+  padding: 0;
+  border: 0;
+  background: none;
+  box-shadow: none;
+  color: var(--g-t2, var(--muted, #a59ba1));
+  font: inherit;
+  cursor: pointer;
+}
+.novel-page .nv-file-copy:is(:hover, :focus-visible) { color: var(--g-gold, #edb56e); text-decoration: underline; text-underline-offset: .2em; }
+.nv-book-detail .nv-detail-side {
+  grid-template-columns: minmax(0, 1.55fr) minmax(320px, 1fr);
+  align-items: start;
+  gap: 16px clamp(18px, 2vw, 28px);
+  padding-top: clamp(22px, 2.4vw, 32px);
+  border-top: 1px solid var(--t-line, rgba(255, 255, 255, .09));
+}
+.nv-book-detail .nv-detail-side > .synopsis-panel { grid-column: 1; grid-row: 1 / span 4; }
+.nv-book-detail .nv-detail-side > :not(.synopsis-panel) { grid-column: 2; }
+.nv-book-detail .nv-detail-side .game-synopsis { font-size: 14px; line-height: 1.85; }
+.nv-book-detail .nv-detail-side .detail-info-row { grid-template-columns: minmax(84px, .28fr) minmax(0, 1fr); padding-block: 10px; font-size: 13px; line-height: 1.5; }
+.nv-book-detail .nv-online-sources[aria-label] { align-items: center; gap: 8px; margin-top: 16px; }
+.nv-book-detail .nv-online-sources[aria-label]::before {
+  content: attr(aria-label);
+  margin-inline-end: 6px;
+  font-size: 12px;
+  letter-spacing: .08em;
+  color: var(--t-label-color, rgba(243, 243, 245, .55));
+}
+/* 主界面把所有 .panel-title 压成 12px（judge-polish.css），这里的两块是页面的主要分区，要回到标题的字号。 */
+html body .main .nv-book-detail .nv-detail-side .panel-title { font-size: 17px !important; font-weight: 500; letter-spacing: .08em !important; }
+/* 关联漫画入口紧贴评分卡片，用同一种面板底，不再单独漂在页面底部。 */
+.nv-book-detail .nv-manga-link {
+  margin-top: -8px;
+  padding: 11px 22px;
+  border-radius: 2px;
+  background: linear-gradient(160deg, rgba(24, 24, 30, .5), rgba(14, 14, 18, .4));
+  box-shadow: inset 0 0 0 1px var(--t-line, rgba(255, 255, 255, .09));
+  font-size: 12px;
+  color: var(--g-t2, var(--muted, #a59ba1));
+}
+.nv-book-detail .nv-manga-link summary { list-style: none; }
+.nv-book-detail .nv-manga-link summary::-webkit-details-marker { display: none; }
+.nv-book-detail .nv-manga-link summary::before { content: "+"; display: inline-block; width: 1em; color: var(--g-gold, #edb56e); }
+.nv-book-detail .nv-manga-link[open] summary::before { content: "−"; }
+.nv-book-detail .nv-manga-link summary:is(:hover, :focus-visible) { color: var(--g-t1, var(--text, #f3f3f5)); }
+@media (max-width: 980px) {
+  .nv-book-detail .nv-detail-side { grid-template-columns: minmax(0, 1fr); }
+  .nv-book-detail .nv-detail-side > :is(.synopsis-panel, :not(.synopsis-panel)) { grid-column: 1; grid-row: auto; }
+}
+@media (max-width: 720px) {
+  .nv-book-detail .nv-detail-actions > button { flex: 1 1 140px; }
+}
+
 .nv-primary, .nv-ghost {
   appearance: none;
   font: inherit;

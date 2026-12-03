@@ -930,7 +930,7 @@ export async function mountNovel(main, ctx) {
       : `<span class="nv-spine nv-spine-lg"><span>${esc(book.title)}</span></span>`;
     const next = document.createElement('div');
     next.innerHTML = `
-      <div class="nv-detail">
+      <div class="nv-detail nv-book-detail">
         <button type="button" class="nv-back" data-nv-back>‹ ${esc(collectionId ? w.backToCollection : w.back)}</button>
         <div class="nv-detail-layout">
           <div class="nv-detail-main">
@@ -945,7 +945,7 @@ export async function mountNovel(main, ctx) {
                   <button type="button" class="nv-primary" data-nv-read>${esc(startAt ? w.continueReading : w.start)}</button>
                   <button type="button" class="nv-ghost" data-nv-remove>${esc(w.remove)}</button>
                 </div>
-                ${book.localPath ? `<p class="nv-file-path" aria-label="${esc(storageText.location)}">${esc(book.localPath)}</p>` : ''}
+                ${book.localPath ? `<p class="nv-file-row"><span class="nv-file-label">${esc(storageText.location)}</span><span class="nv-file-path" title="${esc(book.localPath)}"><bdi>${esc(book.localPath)}</bdi></span><button type="button" class="nv-file-copy" data-nv-copy-path>${esc(storageText.copy)}</button></p>` : ''}
               </div>
             </div>
             ${book.format === 'pdf' ? `<section class="nv-detail-contents nv-saved-pages" data-nv-saved-pages aria-busy="true" aria-labelledby="nv-saved-heading">
@@ -1042,6 +1042,13 @@ export async function mountNovel(main, ctx) {
         if (time) time.textContent = readingDuration(current.seconds, locale, w);
       }).catch(() => { /* Keep the current detail if refreshing its progress fails. */ });
     }
+    const copyButton = detailView.querySelector('[data-nv-copy-path]');
+    if (copyButton) copyButton.onclick = async () => {
+      try {
+        await navigator.clipboard.writeText(book.localPath);
+        copyButton.textContent = storageText.copied;
+      } catch (error) { toast(String(error?.message || error)); }
+    };
     const removeButton = bodyEl.querySelector('[data-nv-remove]');
     removeButton.onclick = async () => {
       if (removeButton.dataset.armed !== '1') {
