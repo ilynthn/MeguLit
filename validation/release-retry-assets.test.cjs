@@ -49,9 +49,27 @@ Add-Content (Join-Path $env:TEMP packages.txt) (Get-FileHash $ZipPath).Hash`);
   const first = run();
   assert.notEqual(first.status, 0);
   assert.match(first.stderr, /simulated interrupted upload/);
+  const saved = fs.readdirSync(dir).find(name => name.startsWith('megulit-unsigned-'));
+  const manifest = path.join(dir, saved, 'unsigned-release.json');
+  const original = fs.readFileSync(manifest, 'utf8');
+  const draftPath = path.join(dir, 'draft.json');
+  const partialDraft = fs.readFileSync(draftPath, 'utf8');
+  for (const [section, key, mismatch] of [
+    ['package', 'version', '2.0.1'], ['package', 'tag', 'v2.0.1'], ['package', 'sourceCommit', '0'.repeat(40)],
+    ['package', 'hotfix', true], ['setup', 'name', 'different.exe'],
+  ]) {
+    const invalid = JSON.parse(original);
+    invalid[section][key] = mismatch;
+    fs.writeFileSync(manifest, JSON.stringify(invalid));
+    const rejected = run();
+    assert.notEqual(rejected.status, 0, key);
+    assert.match(rejected.stderr, /Saved unsigned files belong to a different release/);
+    assert.equal(fs.readFileSync(draftPath, 'utf8'), partialDraft, key);
+  }
+  fs.writeFileSync(manifest, original);
   const second = run();
   assert.equal(second.status, 0, second.stderr);
-  const draft = JSON.parse(fs.readFileSync(path.join(dir, 'draft.json'), 'utf8'));
+  const draft = JSON.parse(fs.readFileSync(draftPath, 'utf8'));
   assert.equal(draft.draft, false);
   assert.equal(draft.assets.length, 2);
   const packages = fs.readFileSync(path.join(dir, 'packages.txt'), 'utf8').trim().split(/\r?\n/);
