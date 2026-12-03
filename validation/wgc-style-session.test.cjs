@@ -2,7 +2,7 @@
 'use strict';
 const test=require('node:test'),assert=require('node:assert/strict');
 const fs=require('node:fs'),os=require('node:os'),path=require('node:path');
-const {execFileSync,spawn}=require('node:child_process'),{createInterface}=require('node:readline');
+const {execFileSync,spawn,spawnSync}=require('node:child_process'),{createInterface}=require('node:readline');
 const {setTimeout:delay}=require('node:timers/promises'),{once}=require('node:events');
 const root=path.join(__dirname,'..'),native=path.join(root,'native');
 const wgc=path.join(native,'MeguLitWgcShot.exe');
@@ -22,8 +22,11 @@ function processLines(exe,env=process.env){
 
 test('automatic style sees the two displayed sentences in order and reuses one actual WGC child',{skip:process.platform!=='win32'||!fs.existsSync(wgc)?'requires the Windows capture helper':false,timeout:120000},async t=>{
  // The OS deliberately disallows WGC on an isolated (non-input) desktop. Its native self-test also checks the fallback there.
- const availability=execFileSync(wgc,['--selftest'],{encoding:'utf8',windowsHide:true,timeout:20000});
+ // Only its answer to "can WGC be used here" is taken. Its own verdict belongs to the native self-test step, which runs it alone:
+ // in a test shard other windows and processes share the desktop, so a verdict that fails here is reported, not asserted.
+ const self=spawnSync(wgc,['--selftest'],{encoding:'utf8',windowsHide:true,timeout:20000}),availability=String(self.stdout||'');
  if(availability.includes('"selftest":"skip:')){t.skip('Windows Graphics Capture unavailable on this desktop');return;}
+ if(self.status!==0)t.diagnostic('MeguLitWgcShot --selftest exit '+self.status+(self.error?' '+self.error.message:'')+' '+availability+String(self.stderr||''));
  const dir=fs.mkdtempSync(path.join(os.tmpdir(),'megulit-wgc-style-'));
  let surface,probe;
  t.after(async()=>{try{await probe?.close();}finally{try{await surface?.close();}finally{fs.rmSync(dir,{recursive:true,force:true});}}});
