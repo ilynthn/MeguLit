@@ -41,6 +41,9 @@
 
 | 谁 | 做什么 | issue | 分支 | 开始 | 状态 |
 |---|---|---|---|---|---|
+| 魚魚棟 · Claude | 新用户第一次开游戏时新手引导和新游戏提示同时出现、提示被压暗点不到（没有游戏时也报出了游戏标识） | — | t3/tour-waits-for-tip | 12-03 | PR #1732 |
+| 魚魚棟 · Claude | 同一会话先开一部再开另一部，新游戏提示写成上一部作品（游戏关闭被当成新启动） | — | t3/new-game-tip-title | 12-03 | PR #1727 |
+| 魚魚棟 · Claude | 内嵌面板「文字来源」卡片在英文、日文界面下仍是中文（跟进 #1711） | — | t3/embed-source-card-i18n | 12-03 | PR #1729 |
 | Codex | 测试启动器按配置文件目录解析相对的测试包根目录 | — | t3/test-start-relative-root | 12-03 | 等 CI（#1719） |
 | Codex | CI 桌面 PDF 识别请求大小测试的服务就绪条件 | — | t3/ci-pdf-request-limit | 12-03 | 等 CI #1720 |
 | Codex | CI 无头 Edge 退出后清理专用配置目录 | — | t3/ci-edge-profile-exit | 12-03 | #1722 原生检查遇到 fontdot 整读失败 |

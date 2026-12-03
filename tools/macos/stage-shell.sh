@@ -17,6 +17,7 @@ mkdir "$dest/runtime" "$dest/validation"
 xcrun swiftc -parse-as-library -O "$repo/desktop/macos/Capture.swift" -o "$dest/runtime/megulit-capture"
 cp "$node_bin" "$dest/runtime/node"
 cp "$1" "$dest/megulit"
+bash "$repo/tools/macos/stage-dictionaries.sh" "$dest/runtime"
 for tree in core services web "The Seed"; do
   ditto "$repo/$tree" "$dest/$tree"
 done
