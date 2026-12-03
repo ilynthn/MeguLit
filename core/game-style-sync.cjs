@@ -59,7 +59,9 @@ class GameStyleSync{
     save writes all entries from this.profiles, so a copy from the reader's start put the reset or edited styles back. */
  reloadProfiles(){if(!this.profileFile)return;try{const v=JSON.parse(fs.readFileSync(this.profileFile,'utf8'));if(v&&[1,2,3].includes(v.version)&&v.entries&&typeof v.entries==='object')this.profiles=Object.fromEntries(Object.entries(v.entries).map(([k,e])=>[k.toLowerCase(),profileTools.normalize(e)]).filter(([k,e])=>/^[a-f0-9]{64}$/.test(k)&&e));}catch{}}
  get profile(){return this.profileKey?this.profiles[this.profileKey]||null:null;}
- configure(p,s){const identity=String(s.gameProcessId||'')+'|'+String(s.gameStarted||'');if(identity!==this.identity){this.identity=identity;this.textBackground=null;this.lineBackground=null;this.generation++;this.source='';this.latest=null;this.profileKey=null;this.samples=[];this.lastAt=0;this.calibrating=false;clearTimeout(this.timer);}this.p=p;this.s=s;
+ configure(p,s){const identity=String(s.gameProcessId||'')+'|'+String(s.gameStarted||'');
+  if(identity!==this.identity||s.gameHwnd!==this.s?.gameHwnd||!s.bound||p.autoGameStyle===false||this.p?.hookHide===false&&p.hookHide===true)this.endWindowCapture();
+  if(identity!==this.identity){this.identity=identity;this.textBackground=null;this.lineBackground=null;this.generation++;this.source='';this.latest=null;this.profileKey=null;this.samples=[];this.lastAt=0;this.calibrating=false;clearTimeout(this.timer);}this.p=p;this.s=s;
   const key=/^[a-f0-9]{64}$/i.test(String(s.gameStyleKey||''))?String(s.gameStyleKey).toLowerCase():null;
   this.gameName=String(s.gameTitle||s.processName||p.gameProcess||'').trim().slice(0,180);
   if(key&&key!==this.profileKey){this.profileKey=key;const entry=this.profile;if(entry?.textSavedAt||entry?.positionSavedAt)this.latest={profile:true};this.status('profile',{gameStyleProfile:entry?.prefs||{},gameStyleEffectivePrefs:this.effective(entry),gameStylePositionMap:this.maps[key]||null});}
@@ -85,12 +87,16 @@ class GameStyleSync{
   const span=line.hookSourceColors?.find(s=>s.end-s.start>=source.length*.7);
   this.inkColor=line.hookScriptColor||span?.color||this.speakerTable()?.seen?.[speaker]||'';
   if(source===this.source)return;this.source=source.slice(0,4000);this.sourceRead=read===true;this.generation++;this.waitNext=false;if(this.calibrating&&(this.sessionMisses||0)<SESSION_MISSES)this.request(true);}
- resize(width,height){const key=width+'x'+height;if(this.size&&this.size!==key&&this.calibrating){this.generation++;this.request(true);}this.size=key;}
+ resize(width,height){const key=width+'x'+height;if(this.size&&this.size!==key){
+  if(this.calibrating){this.generation++;this.request(true);}
+  else if(this.windowCapture&&this.source)this.lineStyle(this.source,true,false);
+ }this.size=key;}
  request(force=false){if(!this.calibrating&&!force||!this.s?.bound)return;if(!this.source){this.status('waitingSource');return;}if(this.waitNext&&this.calibrating){this.status('advance');return;}clearTimeout(this.timer);this.force=force;
   if(this.calibrating&&this.automatic===false&&!this.sampleAttempts){this.sample();return;}
   const calibration=this.calibrating;this.timer=setTimeout(()=>{if(calibration&&!this.calibrating)return;this.sample();},Math.max(force&&!this.calibrating?0:(this.retryDelayMs??450),this.lastAt+(this.retryGapMs??1200)-Date.now()));this.timer.unref?.();}
  status(state,extra={}){const count=this.samples.length,needed=NEEDED;this.emit({type:'gameStyleStatus',gameStyleState:state,gameStyleSamples:count,gameStyleNeeded:needed,...this.snapshot(),gameStylePurpose:this.purpose||'all',gameStyleAutomatic:this.automatic===true,gameStyleOwner:this.owner||'',gameStyleCalibrationSerial:this.calibrationSerial||0,...extra});}
  begin(purpose='all'){
+  this.endWindowCapture();
   clearTimeout(this.timer);clearTimeout(this.captureTimer);clearTimeout(this.timeout);this.pending=null;
   this.purpose=['position','text'].includes(purpose)?purpose:'all';this.calibrationSerial=(this.calibrationSerial||0)+1;this.attemptGeneration=null;this.sampleAttempts=0;this.sessionMisses=0;this.screenUsed=false;this.screenNext=false;this.samples=[];this.calibrating=true;this.status('sampling',{gameStyleSamples:0,gameStyleNeeded:NEEDED});}
  // Ends a calibration with what was measured so far; false when nothing was.
@@ -133,6 +139,8 @@ class GameStyleSync{
   this.newLines??=new Set();const set=this.readSets[key]||(this.readSets[key]=new Set()),seen=set.has(h)&&!this.newLines.has(key+'|'+h);if(!set.has(h)){set.add(h);this.newLines.add(key+'|'+h);if(this.newLines.size>20000)this.newLines.delete(this.newLines.values().next().value);if(set.size>60000)set.delete(set.values().next().value);clearTimeout(this.readTimer);this.readTimer=setTimeout(()=>{try{const out={};for(const [k,v]of Object.entries(this.readSets))out[k]=[...v];fs.writeFileSync(file+'.tmp',JSON.stringify({version:1,entries:out}));fs.renameSync(file+'.tmp',file);}catch{}},3000);this.readTimer.unref?.();}
   this.readCurrent={key,line,seen};return seen;}
  writeProfiles(entries=this.profiles){if(!this.profileFile)return false;try{fs.writeFileSync(this.profileFile+'.tmp',JSON.stringify({version:3,entries},null,1));fs.renameSync(this.profileFile+'.tmp',this.profileFile);return true;}catch{return false;}}
+ measuredLine(result,text,read){let token=2166136261;for(let i=0;i<text.length;i++)token=Math.imul(token^text.charCodeAt(i),16777619);
+  return {...result,sourceToken:this.sourceEngine==='cs2'?islandSource.token(text):token>>>0,read:read===true,lineKind:gameStyle.lineKind?.(text)||''};}
  start(){if(this.child)return true;let exe=path.join(this.layout.native,'GameStyleProbe.exe');const pendingExe=path.join(this.layout.native,'GameStyleProbe.updated.exe');if(this.spawn===spawn&&fs.existsSync(pendingExe)){try{fs.copyFileSync(pendingExe,exe);fs.unlinkSync(pendingExe);}catch{exe=pendingExe;}}if(!fs.existsSync(exe)){this.status('unavailable');return false;}const child=this.child=this.spawn(exe,[],{cwd:this.layout.native,windowsHide:true,stdio:['pipe','pipe','ignore']});child.stdin.on('error',()=>{});
   createInterface({input:child.stdout}).on('line',line=>{if(line.length>30000)return;let m;try{m=JSON.parse(line);}catch{return;}if(this.linePending&&m.id===this.linePending.id){this.lineResult(m);return;}if(!this.pending||m.id!==this.pending.id)return;const pending=this.pending;this.pending=null;
    if(pending.request.manual){
@@ -144,10 +152,10 @@ class GameStyleSync{
    if(m.id!==pending.id||!m.result?.valid||missingColor){if(pending.screen)this.emit({type:'gameStyleStatus',gameStylePreview:false});if(!pending.screen&&!m.result&&/capture/i.test(String(m.error||''))&&this.calibrating&&!this.screenUsed){this.screenNext=true;this.request(true);return;}if(this.calibrating)this.sessionMisses=(this.sessionMisses||0)+1;const retry=this.calibrating&&(this.sampleAttempts||0)<3&&this.sessionMisses<SESSION_MISSES;this.status(this.calibrating?(retry?'waitingOriginal':'unmatched'):'unmeasured',{gameStyleReason:missingColor?'text-color-unavailable':m.result?.reason||m.error||'unmeasured',gameStyleElapsedMs:m.elapsedMs,gameStyleAttempt:this.sampleAttempts||1,gameStyleAttemptLimit:3});if(retry)this.request(true);return;}
    this.emit({type:'gameStyleStatus',gameStylePreview:false});
    if(!this.calibrating){this.samples=[m.result];this.publish();return;}
-   let sourceToken=2166136261;for(let i=0;i<this.source.length;i++)sourceToken=Math.imul(sourceToken^this.source.charCodeAt(i),16777619);m.result.sourceToken=this.sourceEngine==='cs2'?islandSource.token(this.source):sourceToken>>>0;m.result.read=this.sourceRead===true;m.result.lineKind=gameStyle.lineKind?gameStyle.lineKind(this.source):'';this.samples.push(m.result);this.status('sampling',{gameStyleSamples:this.samples.length,gameStyleElapsedMs:m.elapsedMs});
+   this.samples.push(this.measuredLine(m.result,this.source,this.sourceRead));this.status('sampling',{gameStyleSamples:this.samples.length,gameStyleElapsedMs:m.elapsedMs});
    // One complete visible sentence is enough; no requirement to advance through several different lines.
    if(this.samples.length>=NEEDED)this.publish();});
-  const failed=()=>{if(this.child!==child)return;this.emit({type:'gameStyleStatus',gameStylePreview:false});this.child=null;this.pending=null;clearTimeout(this.timeout);this.status('unavailable');};child.on('error',failed);child.on('exit',failed);return true;}
+  const failed=()=>{if(this.child!==child)return;this.child=null;this.endWindowCapture();this.emit({type:'gameStyleStatus',gameStylePreview:false});this.pending=null;clearTimeout(this.timeout);this.status('unavailable');};child.on('error',failed);child.on('exit',failed);return true;}
  /* Per-sentence style from the game's own pixels (read / unread colours, outline), for engines whose draw call says nothing.
     The helper captures the game window alone (never the reader's layer), finds this sentence in it and measures its ink; a
     sentence the game does not draw itself (hidden, replaced) is simply not found and gives no sample. Each sentence is
@@ -163,13 +171,35 @@ class GameStyleSync{
   });
  }
  evidence(){this.lineEvidenceAt=Date.now();}
- lineStyle(source,live=true,hidden=false){this.lineBackground=null;clearTimeout(this.lineTimer);this.lineGeneration=(this.lineGeneration||0)+1;/* hidden: MeguLit is hiding the game's text. What is still found on screen then is a leftover of the hide (2026-11-19 素晴らしき日々: the black outline pass of cached glyphs came out as the line's colour), never the game's style */if(hidden)return false;if(!live||!this.enabled||this.calibrating||!this.s?.bound||!source?.trim()||source.length>4000||Date.now()-(this.lineEvidenceAt||0)<120000)return false;
-  const generation=this.lineGeneration,text=source;this.lineAttempt=0;const run=()=>{if(generation!==this.lineGeneration||this.calibrating||this.pending||this.linePending||!this.start())return;const id=++this.seq;this.lineAttempt++;this.linePending={id,generation,text,retry:run};
-   this.child?.stdin.write(JSON.stringify({id,automatic:true,hwnd:String(this.s.gameHwnd),pid:Number(this.s.gameProcessId),source:text,overlayPid:this.overlayPid||0,scanX:0,scanY:0,scanWidth:100,scanHeight:100})+'\n');
-   this.lineTimeout=setTimeout(()=>{if(this.linePending?.id===id)this.linePending=null;},6000);this.lineTimeout.unref?.();};
+ endWindowCapture(){
+  this.lineGeneration=(this.lineGeneration||0)+1;clearTimeout(this.lineTimer);clearTimeout(this.lineTimeout);clearTimeout(this.windowIdle);this.linePending=null;this.queuedLineRead=null;
+  if(this.windowCapture)this.child?.stdin.write(JSON.stringify({type:'endWindowCapture'})+'\n');
+  this.windowCapture=false;
+ }
+ lineStyle(source,live=true,hidden=false){this.lineBackground=null;clearTimeout(this.lineTimer);this.lineGeneration=(this.lineGeneration||0)+1;this.queuedLineRead=null;
+  const capture=this.gameProfile?.capture,wgc=capture?.automaticRead!==false&&capture?.automaticWindowPicture==='wgc';
+  // Blanked dialogue has no original ink. Its engine positions can still place the reader; a later visible line can be measured.
+  if(hidden||!live||!this.enabled||this.calibrating||!this.s?.bound||!source?.trim()||source.length>4000){this.endWindowCapture();return false;}
+  if(Date.now()-(this.lineEvidenceAt||0)<120000&&(!wgc||this.latest))return false;
+  const generation=this.lineGeneration,text=source,observedAt=performance.now();this.lineAttempt=0;
+  const run=()=>{if(generation!==this.lineGeneration||this.calibrating||this.pending||!this.start())return;
+   if(this.linePending){this.queuedLineRead=run;return;}
+   const id=++this.seq;this.lineAttempt++;clearTimeout(this.lineTimeout);
+   this.linePending={id,generation,text,retry:run,wgc,measureWork:wgc&&!this.latest,read:this.sourceRead===true};
+   const request={id,automatic:true,hwnd:String(this.s.gameHwnd),pid:Number(this.s.gameProcessId),source:text,overlayPid:this.overlayPid||0,scanX:0,scanY:0,scanWidth:100,scanHeight:100};
+   if(wgc){
+    this.windowCapture=true;Object.assign(request,{windowPicture:'wgc',gameStarted:this.s.gameStarted,lineGeneration:generation,lineAgeMs:performance.now()-observedAt});
+    clearTimeout(this.windowIdle);this.windowIdle=setTimeout(()=>this.endWindowCapture(),60000);this.windowIdle.unref?.();
+   }
+   this.child.stdin.write(JSON.stringify(request)+'\n');
+   this.lineTimeout=setTimeout(()=>{if(this.linePending?.id===id)this.lineResult({id});},6000);this.lineTimeout.unref?.();};
   this.lineTimer=setTimeout(run,this.lineDelay??600);this.lineTimer.unref?.();return true;}
- lineResult(m){const p=this.linePending;this.linePending=null;clearTimeout(this.lineTimeout);if(!p||p.generation!==this.lineGeneration)return;
-  const st=m.result?.valid?m.result.style:null,hex=c=>/^#[0-9a-f]{6}$/i.test(c||'');
+ lineResult(m){const p=this.linePending;this.linePending=null;clearTimeout(this.lineTimeout);
+  if(!p||p.generation!==this.lineGeneration){const next=this.queuedLineRead;this.queuedLineRead=null;next?.();return;}
+  const st=m.result?.valid&&(!p.wgc||m.capture==='wgc')?m.result.style:null,hex=c=>/^#[0-9a-f]{6}$/i.test(c||'');
+  if(p.measureWork&&st&&hex(st.textColor)&&!this.latest&&this.enabled&&!this.calibrating){
+   this.automatic=true;this.owner='';this.purpose='all';this.samples=[this.measuredLine(m.result,p.text,p.read)];if(this.publish())this.endWindowCapture();
+  }
   /* not found yet (still being typed, or not drawn by the game): one more look, then this sentence stays without a sample */
   if(!st||!hex(st.textColor)||st.textGradient===true){if(this.lineAttempt<2&&!st){this.lineTimer=setTimeout(p.retry,900);this.lineTimer.unref?.();}return;}
   /* The fill only. The measured outline (textEdgeColor) is not passed on: pixels cannot tell an outline from a drop shadow, and on
@@ -192,7 +222,7 @@ class GameStyleSync{
  captureReady(id){const p=this.pending;if(!p||p.id!==id||p.sent||p.generation!==this.generation||p.calibration&&(!this.calibrating||p.session!==(this.calibrationSerial||0)))return false;clearTimeout(this.captureTimer);p.sent=true;this.child?.stdin.write(JSON.stringify(p.request)+'\n');return true;}
  sample(){if(this.pending||!this.s?.bound||!this.source||!this.start())return;if(this.attemptGeneration!==this.generation){this.attemptGeneration=this.generation;this.sampleAttempts=0;}if(this.calibrating&&(this.sampleAttempts>=3||(this.sessionMisses||0)>=SESSION_MISSES))return;this.sampleAttempts++;/* 2026-11-19 (user: "点校准之后 alt+t 闪闪闪的"): a screen read hides the subtitle for the capture; the game window alone needs nothing hidden */const screen=this.screenNext===true;this.screenNext=false;if(screen)this.screenUsed=true;const id=++this.seq;this.lastAt=Date.now();this.pending={id,generation:this.generation,calibration:!!this.calibrating,session:this.calibrationSerial||0};const d={id,automatic:this.automatic===true,hwnd:String(this.s.gameHwnd),pid:Number(this.s.gameProcessId),source:this.source,overlayPid:this.overlayPid||0,scanX:0,scanY:0,scanWidth:100,scanHeight:100,captureMode:screen?'visible-client':'window'};if(this.calibrating&&this.automatic===false){d.manual=true;d.inkColor=this.inkColor||'';/* the running game's layered profile (gal-native setGameProfile): which read gives this window's own picture */d.windowPicture=this.gameProfile?.capture?.manualWindowPicture==='wgc'?'wgc':'dc';const stages=this.stagesFile();if(stages&&d.windowPicture==='wgc'){try{fs.rmSync(stages,{force:true});}catch{}d.captureStages=stages;}}
    this.pending.request=d;this.pending.screen=screen;if(!screen){this.status('measuring',{gameStyleCaptureId:id});this.captureReady(id);}else{this.status('measuring',{gameStylePreview:true,gameStyleCaptureId:id});if(this.spawn===spawn){this.captureTimer=setTimeout(()=>this.captureReady(id),250);this.captureTimer.unref?.();}else this.captureReady(id);}this.timeout=setTimeout(()=>{const p=this.pending;if(!p||p.id!==id||p.generation!==this.generation||p.calibration&&(!this.calibrating||p.session!==(this.calibrationSerial||0)))return;const old=this.child;this.child=null;this.pending=null;old?.kill();if(p.request?.manual)this.trace?.('manual calibration '+p.request.captureMode+' no answer within 8000 ms'+(this.stagesNote(p.request)||(p.request.captureStages?' helper=[not started]':'')));this.emit({type:'gameStyleStatus',gameStylePreview:false});this.status('timeout');},8000);this.timeout.unref?.();}
- stop(){clearTimeout(this.lineTimer);clearTimeout(this.lineTimeout);this.linePending=null;clearTimeout(this.timer);clearTimeout(this.captureTimer);clearTimeout(this.timeout);this.calibrating=false;this.pending=null;this.generation++;this.child?.stdin.end();const child=this.child;this.child=null;if(child){const timer=setTimeout(()=>child.kill(),1000);timer.unref?.();}}
+ stop(){this.endWindowCapture();clearTimeout(this.timer);clearTimeout(this.captureTimer);clearTimeout(this.timeout);this.calibrating=false;this.pending=null;this.generation++;this.child?.stdin.end();const child=this.child;this.child=null;if(child){const timer=setTimeout(()=>child.kill(),1000);timer.unref?.();}}
 }
 /* 2026-11-19 (user, 素晴らしき日々: "黑字白描边变成全黑了"). Whether a measured fill can be the text is decided against what it stands on, not by its darkness: dark text on a light box is as common as light text on a dark one. A fill that does not stand out from the measured background is the background (or a leftover) and keeps the colours that were there; position and size still apply. Returns the background it is lost in, or ''. */
 const rgbOf=hex=>{const m=/^#([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i.exec(hex||'');return m?m.slice(1).map(v=>parseInt(v,16)):null;},lumaOf=c=>(.2126*c[0]+.7152*c[1]+.0722*c[2])/255;
