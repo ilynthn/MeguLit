@@ -41,7 +41,7 @@ Look-up
 
 Games
 
-- Higurashi When They Cry Hou: after holding Ctrl to skip in the original NVL mode, the reader no longer shows raw script data and later lines, and a full page is no longer mistaken for choices
+- ひぐらしのなく頃に奉 (Higurashi When They Cry Hou): after holding Ctrl to skip in the original NVL mode, the reader no longer shows raw script data and later lines, and a full page is no longer mistaken for choices
 - A saved custom translation prompt can be edited again
 - Scanning a large game library at start-up no longer freezes the app for twenty seconds; the "in-game features not ready" notice no longer covers the home page and bookshelf, only appears on game pages and can be dismissed
 - The QQ group card on the home page collapses smoothly and scales with the window
