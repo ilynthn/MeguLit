@@ -7,7 +7,7 @@ const fs = require('node:fs');
 const http = require('node:http');
 const os = require('node:os');
 const path = require('node:path');
-const { openReaderFixture, readerClock, waitForReader } = require('./helpers/novel-reader-test.cjs');
+const { assertReaderDetailsCollapse, openReaderFixture, readerClock, waitForReader } = require('./helpers/novel-reader-test.cjs');
 const { listenWeb, startEdge } = require('./library-views-perf.cjs');
 const web = path.join(__dirname, '..', 'web');
 const edgeInstalled = [
@@ -428,12 +428,7 @@ test('文库点读、选句、Escape 和三种翻页模式', { skip: !edgeInstal
     await waitForReader(browser, `!${customDrawer}.dataset.glassMoving`);
     await captureGlass('reader-glass-custom');
   }
-  await browser.evaluate(`${glassSettings}.querySelector('summary').click()`);
-  assert(await browser.evaluate(`!${glassSettings}.open && getComputedStyle(${glassSettings}, '::details-content').contentVisibility === 'visible'`),
-    'nested controls keep painting while retracting');
-  const detailsVisibility = `getComputedStyle(${glassSettings}, '::details-content').contentVisibility`;
-  await waitForReader(browser, `${detailsVisibility} === 'hidden'`);
-  assert.equal(await browser.evaluate(detailsVisibility), 'hidden');
+  await assertReaderDetailsCollapse(browser, glassSettings);
   await browser.evaluate(`(${changeGlassSettings})({ blur: 5 }); key('Escape'); ${openReaderMenu}`);
   assert(await browser.evaluate(`(() => {
     const before = turnState().x;

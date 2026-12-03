@@ -10,7 +10,7 @@ const {spawn} = require('node:child_process');
 const {once} = require('node:events');
 const {createInterface} = require('node:readline');
 const { deflateSync } = require('node:zlib');
-const { openReaderFixture, readerClock, waitForReader } = require('./helpers/novel-reader-test.cjs');
+const { assertReaderDetailsCollapse, openReaderFixture, readerClock, waitForReader } = require('./helpers/novel-reader-test.cjs');
 const { listenWeb, startEdge } = require('./library-views-perf.cjs');
 const { openStore } = require('../services/store.cjs');
 const { dispatch } = require('../services/novel/index.cjs');
@@ -517,8 +517,7 @@ test('PDF 封面、漫画整句点读、跨列分词及连续翻页', {skip:!edg
       ${pdfOptions}.querySelector('.nr-glass-settings summary').click(); true`);
     assert(await browser.evaluate(`getComputedStyle(document.querySelector('[data-reader-menu]')).backdropFilter.includes('blur(11px)')`));
     await waitForReader(browser, `getComputedStyle(${pdfOptions}.querySelector('.nr-glass-settings'), '::details-content').contentVisibility === 'hidden'`);
-    await browser.evaluate(`${pdfOptions}.querySelector('summary').click()`);
-    assert(await browser.evaluate(`!${pdfOptions}.open && getComputedStyle(${pdfOptions}, '::details-content').contentVisibility === 'visible'`));
+    await assertReaderDetailsCollapse(browser, pdfOptions);
     assert.deepEqual(await browser.evaluate(`(() => {
       const menu = document.querySelector('[data-reader-menu]');
       const trigger = document.querySelector('.nr-menu-trigger');

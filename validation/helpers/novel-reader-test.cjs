@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 'use strict';
+const assert = require('node:assert/strict');
 const { EventEmitter, once } = require('node:events');
 
 async function openReaderFixture(browser, url, modulePath) {
@@ -41,6 +42,24 @@ function waitForReader(browser, expression, start = '') {
   })`);
 }
 
+async function assertReaderDetailsCollapse(browser, element) {
+  const content = `getComputedStyle(${element}, '::details-content')`;
+  // Capture the closing frame in the click's own renderer task. By the next CDP
+  // call the discrete content-visibility transition may already have ended.
+  const closing = await waitForReader(browser, `(() => {
+    const details = ${element};
+    const expanded = getComputedStyle(details, '::details-content');
+    const painted = expanded.contentVisibility === 'visible' && expanded.opacity === '1' && parseFloat(expanded.blockSize) > 0;
+    if (!details.open || !painted) return false;
+    details.querySelector(':scope > summary').click();
+    const style = getComputedStyle(details, '::details-content');
+    return {open: details.open, visibility: style.contentVisibility, hasHeight: parseFloat(style.blockSize) > 0};
+  })()`);
+  assert.deepEqual(closing, {open: false, visibility: 'visible', hasHeight: true},
+    'closed reader settings keep painting while retracting');
+  await waitForReader(browser, `${content}.contentVisibility === 'hidden' && parseFloat(${content}.blockSize) === 0`);
+}
+
 // Only the final history replay uses virtual time. Edge delivers the reader's
 // actual interval callbacks, performance.now() and Date.now() on one timeline.
 function readerClock(browser) {
@@ -54,4 +73,4 @@ function readerClock(browser) {
   };
 }
 
-module.exports = { openReaderFixture, readerClock, waitForReader };
+module.exports = { assertReaderDetailsCollapse, openReaderFixture, readerClock, waitForReader };
