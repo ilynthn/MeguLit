@@ -51,6 +51,9 @@ function interpret(name, sheet, cols, speakerOf, colors, translation) {
         ...(get('pagectrl') && {pageControl:get('pagectrl')}),
         ...langs
       });
+      // The message window can flush its TMP body and name setters together.
+      // Match this speaker to this line even when their name is also a choice.
+      if (speaker && line.text) line.aliases = [line.text + '\n' + speaker];
       after = line.index;
     } else {
       const ui = ['NameChange','ShowMenuButton','HideMenuButton','SubMenu','StorySelectOpen','CharacterSelectOpen'].includes(cmd);

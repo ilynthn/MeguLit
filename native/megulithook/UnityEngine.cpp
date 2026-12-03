@@ -34,10 +34,40 @@ namespace
     buffer->from(data, length * 2);
   }
 
-  /* engine-draw: read the string as the CSHARP_STRING path does, and hand the call to Il2cppDraw */
+  /* engine-draw: read the string as the CSHARP_STRING path does. Utage Mono sets each
+     pronunciation on a separate TMP object from TextMeshProRuby.MakeRubyText. */
+  namespace UtageTmp
+  {
+    static MonoClass *rubyClass;
+    static decltype(mono_jit_info_table_find) findCaller;
+    static MonoMethod *(*methodOf)(MonoJitInfo *);
+    static decltype(mono_method_get_class) classOf;
+
+    static void Bind(HMODULE module)
+    {
+      rubyClass = nullptr;
+      if (!module || !mono_domain_get) return;
+      auto klass = g_monoil2cpp->get_class_pointer("Utage", "Utage", "TextMeshProRuby", true);
+      if (klass && Il2cppDraw::Get(module, "mono_jit_info_table_find", findCaller) &&
+          Il2cppDraw::Get(module, "mono_jit_info_get_method", methodOf) &&
+          Il2cppDraw::Get(module, "mono_method_get_class", classOf))
+        rubyClass = static_cast<MonoClass *>(klass);
+    }
+
+    static bool IsRubySetter(uintptr_t returnAddress)
+    {
+      if (!rubyClass || !returnAddress) return false;
+      auto domain = mono_domain_get();
+      auto info = domain ? findCaller(domain, reinterpret_cast<char *>(returnAddress)) : nullptr;
+      auto method = info ? methodOf(info) : nullptr;
+      return method && classOf(method) == rubyClass;
+    }
+  }
+
   template <int ugui>
   void observed_text(hook_context *context, HookParam *hp, TextBuffer *buffer, uintptr_t *split)
   {
+    if (!ugui && UtageTmp::IsRubySetter(context->retaddr)) return;
     auto value = context->argof(hp->offset, hp);
 #ifdef _WIN64
     Il2cppDraw::Regs regs{context->rbx, context->rbp, context->rsi, context->rdi, context->r12, context->r13, context->r14, context->r15};
@@ -423,6 +453,7 @@ namespace
       bool il2cpp = wcscmp(monoName, L"GameAssembly.dll") == 0;
       std::unique_ptr<monoil2cpp> runtime(il2cpp ? create_il2cpp_runtime(module) : create_mono_runtime(module));
       g_monoil2cpp = runtime.get();
+      UtageTmp::Bind(il2cpp ? nullptr : module);
       if (il2cpp)
       {
         UtageRead::Bind(module);
