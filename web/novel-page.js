@@ -405,6 +405,10 @@ export async function mountNovel(main, ctx) {
     const bottom = innerHeight - center - toolbar.offsetHeight / 2;
     const maxBottom = innerHeight - Math.max(12, main.getBoundingClientRect().top + 8) - toolbar.offsetHeight;
     toolbar.style.setProperty('--nv-flow-dock-bottom', `${Math.max(12, Math.min(bottom, maxBottom))}px`);
+    /* 窗口窄的时候工具栏会压到书列右端：两边各让出压进来的宽度，书列仍然居中 */
+    bodyEl.style.removeProperty('--nv-flow-dock-inset');
+    const overlap = Math.ceil(bodyEl.getBoundingClientRect().right - toolbar.getBoundingClientRect().left + 12);
+    if (overlap > 0) bodyEl.style.setProperty('--nv-flow-dock-inset', overlap + 'px');
   }
 
   function emptyState(title, sub, action = '') {
@@ -870,6 +874,7 @@ export async function mountNovel(main, ctx) {
   function releaseShelfFlow() {
     if (!shelfFlow) return;
     toolbar.style.removeProperty('--nv-flow-dock-bottom');
+    bodyEl.style.removeProperty('--nv-flow-dock-inset');
     flowBook = shelfFlow.id() ?? flowBook;
     shelfFlow.destroy();
     shelfFlow = null;
