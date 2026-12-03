@@ -12,7 +12,7 @@ const {parseGlyphPos,fillPlaces}=require('./gpu-glyph-pos.cjs');const {identifie
 function unwrapTags(text){let s=String(text),prev;do{prev=s;s=s.replace(/<R([^<>|\x00-\x7f][^<>|]*)\|[^<>]*>/g,'$1').replace(/<[A-Za-z]\d{0,3}(?=[^\x00-\x7f])([^<>]*)>/g,'$1');}while(s!==prev);return s;}
 /* #1248 rich-text markup (TextMeshPro <space=…>, <voffset>, <size>, <color>, <sprite>, uGUI tags) leaves every stream before the reader,
    the translator and the dedup keys see it, whatever the engine (core/rich-text.cjs); small-size ruby after kanji goes with it */
-function cleanSource(text,name='',code='',capture=null){
+function cleanSource(text,name='',code='',capture=null,collapseTypewriter=true){
  const unity=code.endsWith(':JIT:UNITY');
  text=String(text??'');
  if(text.includes('<')){
@@ -25,7 +25,7 @@ function cleanSource(text,name='',code='',capture=null){
   }else text=unity?rich.stripRichText(text):rich.stripRichTextInJapanese(text);
  }
  text=unwrapTags(text).replace(/\r\n?/g,'\n');
- if(unity)text=require('./unity-source.cjs').typewriter(text);
+ if(unity&&collapseTypewriter)text=require('./unity-source.cjs').typewriter(text);
  return text.replace(/\x05/g,/^BGI(?:\.exe)?$/i.test(name)?'\n':'').replace(/[\x00-\x08\x0B\x0C\x0E-\x1F\x7F]/g,'');
 }
 /* A speaker name from a name stream: brackets and control marks stripped; anything that reads like a sentence is not a name. */
@@ -423,7 +423,12 @@ class HookNative{
  // The script's own translation for a captured line, or '' when the line is not matched with confidence.
  /* 2026-11-13 an OCR row (art text) snapped to the script line it reads, when the game's script is known */
  ocrSnap(text){try{const p=this.originalText;if(!p||typeof p.near!=='function'||this.scriptAllowed?.()===false)return '';const t=p.near(text);return t&&t!==text?t:'';}catch{return '';}}
- scriptTranslation(text,returned={}){try{if(this.scriptAllowed?.()!==false&&this.trackPairs){const zh=this.trackPairs.get(String(text||'').replace(/\s+/g,''));if(zh){returned.source="script";return zh;}}const provider=this.originalText;if(!provider||this.scriptAllowed?.()===false)return '';if(provider.resolveJapanese){const hit=provider.resolveJapanese(text);if(hit.status==='exact'){returned.source='official';return hit.translation;}}
+ officialTranslation(text,role,id){
+  if(this.scriptAllowed?.()===false)return '';
+  return (this.scriptSync||this.menuTranslations)?.officialTranslation?.(text,role,id) ||
+   (id==null && this.trackPairs?.get(String(text||'').replace(/\s+/g,''))) || '';
+ }
+ scriptTranslation(text,returned={}){try{const official=this.officialTranslation?.(text,'line');if(official){returned.source='official';return official;}const provider=this.originalText;if(!provider||this.scriptAllowed?.()===false)return '';if(provider.resolveJapanese){const hit=provider.resolveJapanese(text);if(hit.status==='exact'){returned.source='official';return hit.translation;}}
   const r=this.resolveSource(text);if(!r||r.status!=='exact'&&r.status!=='high')return '';const t=provider.kind==='patch'?r.translation:r.captured;returned.source=r.machine||r.source==='machine'?'machine':r.filled||r.source==='filled'?'filled':provider.kind==='original'?'official':provider.kind==='patch'?'patch':'script';return typeof t==='string'&&t.trim()&&!require('../services/original-text.cjs').japaneseLine(t)?t.trim():'';}catch{return '';}}
  /* 2026-11-19 a grown line (core/sentence-pieces.cjs) the script cannot cover as a whole (the engine lost a part between two
     pieces): each piece's own script translation, in order, when every piece has one */
@@ -1527,7 +1532,10 @@ class HookNative{
  giveWay(ms){this.send({type:'engineGiveWay',ms:Math.max(0,Math.min(10000,Number(ms)||3000))});}
  setScriptModel(scripts){
   if(this.semanticPartialLabels)this.clearChoices('script menu model changed');
-  this.scriptSync=scripts?new (require('./script-line-sync.cjs').ScriptLineSync)(scripts.scripts||scripts):null;
+  const model=scripts?new (require('./script-line-sync.cjs').ScriptLineSync)(scripts.scripts||scripts):null;
+  // A game may supply menu strings without supplying a script that can identify dialogue.
+  this.menuTranslations=model?.officialById.size&&!model.hasScriptLines?model:null;
+  this.scriptSync=this.menuTranslations?null:model;
  }
  semanticTranslation(text,choice=false,selectedBody=false){
   if(!this.scriptSync)return !this.semanticPending;

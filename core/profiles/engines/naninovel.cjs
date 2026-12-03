@@ -66,9 +66,11 @@ function receive(hooks,m){
  const slot=m.code===tmp?callers.get(m.ctx):methods.get(m.code)||loads.get(m.code);
  if(!slot)return;
  const {cleanSource}=require('../../hook-native.cjs');
- const clean=value=>cleanSource(hooks.stripHookAnnotations(value),'',':JIT:UNITY').trim();
+ // A static field's blank lines are authored paragraph boundaries, even when several occur in one setter.
+ const clean=value=>cleanSource(hooks.stripHookAnnotations(value),'',':JIT:UNITY',null,slot==='dialogue').trim();
  const text=clean(m.text);
- if(!/[ぁ-ヺ㐀-鿿]/u.test(text)||garbledSource(text,{controls:false}))return;
+ if(!text||garbledSource(text,{controls:false}))return;
+ if(!/[ぁ-ヺ㐀-鿿]/u.test(text)&&(slot==='dialogue'||!hooks.officialTranslation?.(text,'ui')))return;
  if(slot!=='dialogue'){
   if(m.geometry){
    const g=m.geometry;

@@ -35,9 +35,8 @@ class Reader{
    const id=require('./library-profile.cjs').remember(this.root,this.gameExe,message.gameProfile,hooks.profileInput.engine);
    if(id)this.emit('library-updated',{id});
   }
-  if (message.gameProfile && hooks?.semanticBinding?.exe && hooks.profileInput?.exe === hooks.semanticBinding.exe &&
-      Boolean(message.gameProfile.source?.scriptSemantics) !== Boolean(hooks.semanticBinding.id)) {
-    require('./script-model.cjs').bind(hooks,this.root,hooks.profileInput.exe,message.gameProfile);
+  if (message.gameProfile && hooks?.semanticBinding?.exe && this.scriptExecutable(hooks.profileInput?.exe)===hooks.semanticBinding.exe) {
+    require('./script-model.cjs').bind(hooks,this.root,hooks.semanticBinding.exe,message.gameProfile,false,true);
   }
   const visualBirth=String(message.gameStarted||this.gal?.state?.gameStarted||'');
   if(message.type==='gameClosed'||message.bound===false){if(this.visualIdentity||this.artTurns?.size||this.drawUi||message.type==='gameClosed')Reader.prototype.clearGameVisuals.call(this);this.visualIdentity='';}
@@ -310,7 +309,7 @@ class Reader{
     runs (a stale patch rebuilt in the background, the start-up script prewarm, a cold run) and on every settings save;
     an unchanged key keeps the provider and its reading position, a changed one rebuilds it. force rebuilds anyway. */
  refreshTextSource({force=true,exe=this.textExe||this.gameExe||'',pid=this.gamePid||0}={}){try{const hooks=this.gal?.hooks;if(!hooks)return;if(hooks.setScriptModel){
-   const profile=exe && (hooks.profileInput?.exe===exe ? hooks.profile : require('./adapt-components.cjs').profileFor({exe}));
+   const profile=exe && (this.scriptExecutable(hooks.profileInput?.exe)===exe ? hooks.profile : require('./adapt-components.cjs').profileFor({exe}));
    require('./script-model.cjs').bind(hooks,this.root,exe,profile,force);
   }/* E330 the 零延迟翻译 switch in the translation settings */
   hooks.scriptAllowed=()=>{const prefs=this.prefs(),archive=hooks.originalText?.archiveImport===true;return (archive?hooks.originalText.isCurrent():prefs.scriptTranslation!==false)&&prefs.learnerLanguage!=='en';};
@@ -424,21 +423,48 @@ class Reader{
     if(this.immersion)this.syncDialogSurface();
    }
   }
-  const engineMenu=message.source==='engine'&&message.role==='menu';
-  if(message.visible===true&&!engineMenu&&message.source!=='preset'&&message.role!=='name'&&this.gal?.hooks?.semanticTranslation?.(message.text,true)===false)message={...message,visible:false};
-  if(message?.source==='engine'&&message.role==='name'){const turns=this.artTurns||(this.artTurns=new Map());turns.set(message.id,Symbol());if(turns.size>300)turns.delete(turns.keys().next().value);if(message.visible!==true)turns.delete(message.id);this.emit('reader-event',{...message,translation:'',rowTranslations:[]});return;}const cacheLanguage=this.targetLanguage();/* 2026-11-15 unreadable art text (mojibake, the game's own noise lines) is neither translated nor drawn */if(message?.visible===true&&require('../core/text-sanity.cjs').garbledSource(String(message.text||''),{controls:false})){this.gal?.hooks?.trace?.('art text unreadable '+message.id);this.emit('reader-event',{...message,translation:'',visible:false});return;}/* E578: a list of short rows (a menu) is translated row by row, see artList */const list=message.source==='ocr'&&message.visible===true&&message.foreign!==true?artList(message.rows):null;let translation='';let text=String(message.text||'').slice(0,message.paragraph?4000:600);/* 2026-11-13 OCR rows (source ocr) carry recognition slips (「のた」 for 「のだ」): the script line they stand for replaces them */let shown='';/* 2026-11-13 a foreign group (the game draws the line in another language): its Japanese table line becomes the text, the drawn line is kept as shown; no table line, no item */if(message.foreign===true&&message.visible===true){const ja=this.gal?.hooks?.foreignArt?.(text,message.id)||'';this.gal?.hooks?.trace?.('art foreign '+message.id+' '+JSON.stringify(text.slice(0,40))+' -> '+JSON.stringify(ja.slice(0,40)));if(ja){shown=text;text=ja.slice(0,600);}else{/* not in the table: the Japanese OCR's own reading, when it is Japanese (a kanji card) */const alt=String(message.alt||'');if(!/[\u3040-\u30ff]/.test(alt)&&!/^[\u4e00-\u9fff]{2,8}$/.test(alt))return;text=alt.slice(0,600);}}else if(!list&&message.source==='ocr'&&message.visible===true&&text.trim()){const snapped=this.gal?.hooks?.ocrSnap?.(text);if(snapped)text=snapped.slice(0,600);}/* E540 (WHITE ALBUM2 title logo read as 「ミき=ミミミ」, the translator answered with an apology): an OCR read that is not a line is no item */if(message.visible===true&&message.source==='ocr'&&!shown&&artJunk(text,message.rows,message.sh))return;/* a hide (or newer read) that arrives while a translation is awaited wins: the stale show is dropped */const turns=this.artTurns||(this.artTurns=new Map()),turn=Symbol();turns.set(message.id,turn);if(turns.size>300)turns.delete(turns.keys().next().value);
-  if(list){const rowTranslations=(await this.artRows(list)).map((t,i)=>t&&!artNoTranslation(list[i],t)?t:'');if(turns.get(message.id)!==turn)return;this.emit('reader-event',{...message,text:list.join('\n'),translation:rowTranslations.some(Boolean)?rowTranslations.join('\n'):'',rowTranslations});return;}
-  if(message.visible===true&&text.trim()){try{/* the game's own drawn Chinese line is the translation of a foreign group */translation=(cacheLanguage==='zh'&&(message.presetZh||(message.controlLabel&&message.zh)))|| (shown&&cacheLanguage!=='en'&&/[\u4e00-\u9fff]/.test(shown)&&!/[\u3040-\u30ff]/.test(shown)?shown:'')||this.localTranslation(text,cacheLanguage);
+  const hooks=this.gal?.hooks,cacheLanguage=this.targetLanguage();
+  const lookupMenu=(text,id)=>cacheLanguage==='zh'&&hooks?.officialTranslation?.(text,'ui',id);
+  const engineMenu=message.source==='engine'&&['menu','system'].includes(message.role);
+  const menuText=message.entryText||message.text;
+  const turns=this.artTurns||(this.artTurns=new Map()),turn=Symbol();turns.set(message.id,turn);
+  if(turns.size>300)turns.delete(turns.keys().next().value);
+  if(message.visible===true&&cacheLanguage==='zh'&&(engineMenu||message.source==='ocr'&&!message.foreign)&&hooks?.semanticPending&&hooks.semanticBinding?.work){
+   if(engineMenu)this.emit('reader-event',{...message,translation:''});
+   await hooks.semanticBinding.work;
+   if(turns.get(message.id)!==turn||this.gal?.hooks!==hooks||this.targetLanguage()!==cacheLanguage)return;
+  }
+  const official=message.visible===true&&(engineMenu||message.source==='ocr'||message.controlLabel)&&lookupMenu(menuText,message.localizationKey);
+  const ocrRows=message.source==='ocr'&&message.visible===true&&!message.foreign&&message.rows;
+  const rowPairs=Array.isArray(ocrRows)?ocrRows.map(r=>lookupMenu(r?.text,r?.localizationKey)):null;
+  // Map labels can share a baseline. When the table identifies each row, preserve its own rectangle.
+  const list=rowPairs&&(artList(ocrRows)||(rowPairs.length&&rowPairs.every(Boolean)?ocrRows.map(r=>r.text):null));
+  const knownRows=list&&rowPairs.some(Boolean);
+  if(message.visible===true&&!official&&!knownRows&&!engineMenu&&message.source!=='preset'&&message.role!=='name'&&hooks?.semanticTranslation?.(message.text,true)===false)
+   message={...message,visible:false};
+  if(message.source==='engine'&&message.role==='name'){
+   if(message.visible!==true)turns.delete(message.id);
+   this.emit('reader-event',{...message,translation:'',rowTranslations:[]});return;
+  }
+  if(message.visible===true&&require('../core/text-sanity.cjs').garbledSource(String(message.text||''),{controls:false})){
+   hooks?.trace?.('art text unreadable '+message.id);this.emit('reader-event',{...message,translation:'',visible:false});return;
+  }
+  let translation='';let text=String(message.text||'').slice(0,message.paragraph?4000:600);/* 2026-11-13 OCR rows (source ocr) carry recognition slips (「のた」 for 「のだ」): the script line they stand for replaces them */let shown='';/* 2026-11-13 a foreign group (the game draws the line in another language): its Japanese table line becomes the text, the drawn line is kept as shown; no table line, no item */if(message.foreign===true&&message.visible===true){const ja=this.gal?.hooks?.foreignArt?.(text,message.id)||'';this.gal?.hooks?.trace?.('art foreign '+message.id+' '+JSON.stringify(text.slice(0,40))+' -> '+JSON.stringify(ja.slice(0,40)));if(ja){shown=text;text=ja.slice(0,600);}else{/* not in the table: the Japanese OCR's own reading, when it is Japanese (a kanji card) */const alt=String(message.alt||'');if(!/[\u3040-\u30ff]/.test(alt)&&!/^[\u4e00-\u9fff]{2,8}$/.test(alt))return;text=alt.slice(0,600);}}else if(!official&&!list&&message.source==='ocr'&&message.visible===true&&text.trim()){const snapped=this.gal?.hooks?.ocrSnap?.(text);if(snapped)text=snapped.slice(0,600);}/* E540 (WHITE ALBUM2 title logo read as 「ミき=ミミミ」, the translator answered with an apology): an OCR read that is not a line is no item */if(message.visible===true&&message.source==='ocr'&&!official&&!knownRows&&!shown&&artJunk(text,message.rows,message.sh))return;
+  if(list&&message.visible===true){const rowTranslations=await this.artRows(list,rowPairs);if(turns.get(message.id)!==turn)return;this.emit('reader-event',{...message,text:list.join('\n'),translation:rowTranslations.some(Boolean)?rowTranslations.join('\n'):'',rowTranslations});return;}
+  if(official){
+   translation=require('../core/menu-paragraphs.cjs').translationPart(official,message);
+  }else if(message.visible===true&&text.trim()){try{/* the game's own drawn Chinese line is the translation of a foreign group */translation=(cacheLanguage==='zh'&&(message.presetZh||(message.controlLabel&&message.zh)))|| (shown&&cacheLanguage!=='en'&&/[\u4e00-\u9fff]/.test(shown)&&!/[\u3040-\u30ff]/.test(shown)?shown:'')||this.localTranslation(text,cacheLanguage);
    /* E540 (WHITE ALBUM2 opening: every card read, almost none shown): a card lasts 3-4 s and the translator can take as long,
       so the hide came first and the show was dropped. The line goes out at once (its readable copy), the translation follows. */
    if(!translation&&turns.get(message.id)===turn)this.emit('reader-event',{...message,text,translation:'',...(shown&&{shown})});
    if(!translation){const until=this.zeroLatencyEnabled(cacheLanguage)?Infinity:Date.now()+4000;try{const result=await this.chainTranslate(text,this.baseOptions(cacheLanguage),{current:()=>turns.get(message.id)===turn&&Date.now()<until});translation=result.text;this.embedCached(text,translation,{language:cacheLanguage,source:result.source,provider:result.provider});}catch{}}}catch{}}
   /* E540: a translator's apology, or the drawn line given back unchanged (a Chinese-patched title menu read as a kanji card), is no translation */
-  if(translation&&!(cacheLanguage==='zh'&&(message.source==='preset'||message.controlLabel&&translation===message.zh))&&artNoTranslation(text,translation))translation='';
-  if(turns.get(message.id)!==turn)return;if(message.visible!==true)turns.delete(message.id);this.emit('reader-event',{...message,text,translation,...(shown&&{shown})});}
+  if(translation&&!official&&!(cacheLanguage==='zh'&&(message.source==='preset'||message.controlLabel&&translation===message.zh))&&artNoTranslation(text,translation))translation='';
+  if(turns.get(message.id)!==turn)return;if(message.visible!==true)turns.delete(message.id);this.emit('reader-event',{...message,text,translation,...(official&&{translationSource:'official'}),...(shown&&{shown})});}
  /* E578: one translation per menu row (cached per row, so an item seen again costs nothing); an empty string where none came in time */
- async artRows(list){const cacheLanguage=this.targetLanguage();let options;try{options=this.baseOptions(cacheLanguage);}catch{return list.map(()=>'');}const until=this.zeroLatencyEnabled(cacheLanguage)?Infinity:Date.now()+4000;
-  return Promise.all(list.map(async row=>{try{let t=this.zeroLatencyEnabled(cacheLanguage)?(this.localChoice(row,cacheLanguage)?.text||this.embedCached(row,undefined,{language:cacheLanguage,verified:true})):this.embedCached(row,undefined,{language:cacheLanguage})||'';if(!t){const result=await this.chainTranslate(row,options,{current:()=>Date.now()<until});t=result.text;this.embedCached(row,t,{language:cacheLanguage,source:result.source,provider:result.provider});}return t||'';}catch{return '';}}));}
+ async artRows(list,officialRows=[]){const cacheLanguage=this.targetLanguage();let options;const until=this.zeroLatencyEnabled(cacheLanguage)?Infinity:Date.now()+4000;
+  return Promise.all(list.map(async (row,i)=>{try{if(officialRows[i])return officialRows[i];
+   let t=this.zeroLatencyEnabled(cacheLanguage)?(this.localChoice(row,cacheLanguage)?.text||this.embedCached(row,undefined,{language:cacheLanguage,verified:true})):this.embedCached(row,undefined,{language:cacheLanguage})||'';if(!t){options??=this.baseOptions(cacheLanguage);const result=await this.chainTranslate(row,options,{current:()=>Date.now()<until});t=result.text;this.embedCached(row,t,{language:cacheLanguage,source:result.source,provider:result.provider});}return t||'';}catch{return '';}}));}
  /* engine-draw: ruby (game ruby, then dictionary-settled readings) and translation (script, then the fallback chain) for one dialogue line the engine will draw itself */
  async drawEmbed(m){const generation=this.visualGeneration||0,owner=this.gal,current=()=>!this.closed&&this.gal===owner&&(this.visualGeneration||0)===generation;const cacheLanguage=this.targetLanguage();const text=String(m?.text||'');// The dialogue painter can ask for the fallback line already published to the reader.
   const shown=owner?.hooks?.state;
@@ -479,7 +505,7 @@ class Reader{
    !(machineTranslation(source)&&untranslatedJapanese(value,text,language))?value:'';
   let script=language==='en'?'':this.gal?.hooks?.scriptTranslation?.(text,returned);
   if(script&&!sane(script,returned.source)){script='';delete returned.source;}
-  if(script&&(!strict||script.trim()!==text.trim()&&[undefined,'script','patch','official','group'].includes(returned.source))){returned.source??="script";this.embedCached(text,script,{language,source:returned.source});return script;}
+  if(script&&(!strict||returned.source==='official'||script.trim()!==text.trim()&&[undefined,'script','patch','group'].includes(returned.source))){returned.source??="script";this.embedCached(text,script,{language,source:returned.source});return script;}
   if(strict){
    const parts=this.gal?.hooks?.piecedTranslation?.(text);
    if(sane(parts?.text)&&!parts.machine&&!parts.filled){returned.source='patch';return parts.text;}
@@ -497,8 +523,8 @@ class Reader{
  localChoice(text,target){
    const hooks=this.gal?.hooks;
    if(target==='en'||hooks?.scriptAllowed?.()===false)return null;
-   const track=hooks?.trackPairs?.get(text.replace(/\s+/g,''));
-   if(track)return {text:track,source:'official'};
+   const official=hooks?.officialTranslation?.(text,'choice');
+   if(official)return {text:official,source:'official'};
    const provider=hooks?.originalText;
    if(!provider)return null;
    let hit;
@@ -519,6 +545,10 @@ class Reader{
   const options=this.requestOptions(request),target=this.targetLanguage(options),hooks=this.gal?.hooks;
   const token=this.choiceRequest={},generation=this.visualGeneration,index=hooks?.originalText?.translationIndex;
   const current=()=>this.choiceRequest===token&&this.gal?.hooks===hooks&&this.visualGeneration===generation&&this.active()&&target===this.targetLanguage();
+  if(target==='zh'&&hooks?.semanticPending&&hooks.semanticBinding?.work){
+   await hooks.semanticBinding.work;
+   if(!current())return {target,rows:[]};
+  }
   const rows=texts.map(text=>{try{return this.localChoice(text,target);}catch{return null;}});
   if(rows.some(Boolean)&&rows.includes(null)&&current()){
    this.emit('reader-event',{type:'call',method:'deliverChoiceTranslations',args:[request.request,{target,rows:rows.slice()}]});

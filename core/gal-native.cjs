@@ -38,8 +38,9 @@ class GalNative {
       this.send({type:'menuVisibility',open});
       this.onEvent({type:'artText',menuOpen:open});
     };
-    this.hooks.showMenuGeometry=(slot,text,geometry)=>this.send({type:'menuGeometry',slot,text,...geometry});
-    this.hooks.locateMenu=(slot,text,column)=>this.send({type:'menuLocate',slot,text,column});
+    const {menuFields}=require('./menu-paragraphs.cjs');
+    this.hooks.showMenuGeometry=(slot,text,geometry)=>this.send({type:'menuGeometry',slot,text,...geometry,...menuFields(this.hooks,slot,text)});
+    this.hooks.locateMenu=(slot,text,column)=>this.send({type:'menuLocate',slot,text,column,...menuFields(this.hooks,slot,text)});
     this.hooks.locateChoices=(options,scriptGroup)=>{
       const identity=JSON.stringify(options);
       if(identity!==this.captureChoices){

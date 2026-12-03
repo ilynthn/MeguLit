@@ -135,3 +135,45 @@ test('TMP row replay places visible catalog paragraphs inside the scroll viewpor
  assert.deepEqual(shown,[[parts[0],parts[0],110,110,20],[parts[1],parts[1],110,200,30],[parts[1],parts[1],110,110,20],[parts[2],parts[2],110,200,30]]);
  assert.ok(messages.some(m=>m.id==='menu:paragraph:0'&&!m.visible),'scrolled-out first paragraph is retired');
 });
+
+test('记录页从 TMP 字段到阅读层按原段落显示中文，正文中的【术语】留在原段',{skip:process.platform!=='win32'},async t=>{
+ const dir=fs.mkdtempSync(path.join(os.tmpdir(),'catalog-note-')),commands=[],events=[];
+ const gal=new(require('../core/gal-native.cjs').GalNative)({native:dir,config:dir,hook:dir,logs:dir},0,()=>{});
+ t.after(async()=>{await gal.stop();fs.rmSync(dir,{recursive:true,force:true});});
+ gal.send=command=>commands.push(command);
+ const ja=['国に災厄をもたらす不死の存在。','物語では【魔法少女】と呼ばれる。','その姿は知られていない。'];
+ const zh=['给国家带来灾难的不死造物。','故事里称之为【魔法少女】。','无人知晓其模样。'];
+ const row={id:'entry',kind:'ui',index:0,text:ja.join('\n\n'),official:true,langs:{'zh-Hans':zh.join('\n\n')}};
+ const hooks=gal.hooks;hooks.profile=profile;hooks.windowState={bound:true};
+ hooks.setScriptModel([{name:'Notes',records:[row]}]);
+ const text=ja.join('<br><br>'),rows=ja.map((part,i)=>{
+  const start=text.indexOf(part),y=20+i*70;return [start,start+part.length,200,y,500,y+24];
+ });
+ engine.receive(hooks,{code:'HMF2@37679C:GameAssembly.dll',text,geometry:{sw:800,sh:600,rows}});
+ const reader=Object.assign(Object.create(Reader.prototype),{gal,targetLanguage:()=> 'zh',prefs:()=>({}),
+  baseOptions:()=>({}),emit:(_,m)=>events.push(m),chainTranslate:async()=>({text:''})});
+ const replay=compileLocatorReplay(dir);
+ const messages=JSON.parse(execFileSync(replay,['--native-menu'],{input:JSON.stringify(commands),encoding:'utf8',windowsHide:true}));
+ for(const message of messages.filter(m=>m.visible))await reader.artText(message);
+ if(process.env.MEGULIT_CATALOG_TRANSLATION_SHOT){
+  const browser=await startEdge(path.join(dir,'edge'));
+  try{
+   await browser.send('Emulation.setDeviceMetricsOverride',{width:800,height:600,deviceScaleFactor:1,mobile:false});
+   await browser.evaluate("window.__megulitChinese={};document.body.className='megulit-ui-translation';document.body.style.cssText='margin:0;color:#f8efdf;background:#302c31';");
+   await browser.evaluate(fs.readFileSync(path.join(__dirname,'../web/reader/modules/art-text.js'),'utf8'));
+   for(const [i,part] of ja.entries())await browser.evaluate("(()=>{const n=document.createElement('div');n.style.cssText='position:absolute;left:200px;top:"+rows[i][3]+"px;font:20px/24px serif';n.textContent="+JSON.stringify(part)+";document.body.append(n)})()");
+   for(const message of events)await browser.evaluate('window.__megulitChinese.artText('+JSON.stringify(message)+')');
+   await browser.evaluate('new Promise(requestAnimationFrame).then(()=>Promise.all(document.getAnimations().map(a=>a.finished)))');
+   const {data}=await browser.send('Page.captureScreenshot',{format:'png',clip:{x:100,y:0,width:560,height:235,scale:1}});
+   fs.writeFileSync(process.env.MEGULIT_CATALOG_TRANSLATION_SHOT,Buffer.from(data,'base64'));
+  }finally{await browser.stop();}
+ }
+ assert.deepEqual(events.filter(m=>m.translation).map(m=>[m.rows[0].text,m.translation]),ja.map((part,i)=>[part,zh[i]]));
+ // The Chinese edition can reflow a single entry. Keep every official sentence together in that case.
+ hooks.setScriptModel([{name:'Notes',records:[{...row,langs:{'zh-Hans':zh.join('')}}]}]);
+ commands.length=0;events.length=0;
+ engine.receive(hooks,{code:'HMF2@37679C:GameAssembly.dll',text,geometry:{sw:800,sh:600,rows}});
+ const reflow=JSON.parse(execFileSync(replay,['--native-menu'],{input:JSON.stringify(commands),encoding:'utf8',windowsHide:true}));
+ for(const message of reflow.filter(m=>m.visible))await reader.artText(message);
+ assert.deepEqual(events.filter(m=>m.translation).map(m=>m.translation),[zh.join('')]);
+});

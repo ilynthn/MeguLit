@@ -3,6 +3,8 @@
 const key = text => String(text || '').normalize('NFC').replace(/\s+/gu,'');
 const labels = option => [option.text,...Object.values(option.langs || {})];
 const isBody = row => row?.kind === 'dialogue' || row?.kind === 'narration';
+const roleOf = row => isBody(row) ? 'body' : row.kind==='speaker-name' ? 'ui' : row.kind;
+const simplified = langs => langs?.['zh-Hans'] || langs?.['zh-hans'] || langs?.['zh-CN'] || langs?.['zh-cn'] || langs?.zh || '';
 const accepts = (row, choice, selectedBody) => row
   ? isBody(row) || (choice && row.kind === 'choice')
   : selectedBody;
@@ -53,6 +55,8 @@ function conditional(row) {
 class ScriptLineSync {
   constructor(scripts) {
     this.byText = new Map();
+    this.officialById = new Map();
+    this.hasScriptLines = false;
     this.conditionals = [];
     this.comments = new Map();
     this.groups = [];
@@ -62,6 +66,8 @@ class ScriptLineSync {
     for (const scene of scripts) {
       const rows = scene.records || scene.lines;
       for (const row of rows) {
+        if(isBody(row)||row.kind==='choice')this.hasScriptLines=true;
+        if(row.official && simplified(row.langs)) this.officialById.set(row.id,row);
         if (row.kind !== 'comment' && row.branches?.length) this.conditionals.push({match:conditional(row),position:start+row.index});
         const forms = [row.text, ...Object.values(row.langs || {}), ...(row.aliases || [])];
         for (const text of new Set(forms.map(key).filter(Boolean))) {
@@ -76,6 +82,31 @@ class ScriptLineSync {
       for (const group of scene.choices || []) this.groups.push({...group, after:start+group.after});
       start += rows.length;
     }
+  }
+  // Only the reader of the installed localization can declare a pair official. Looking up a
+  // menu or a delayed translation must never advance the script cursor to that occurrence.
+  officialTranslation(text,role,id) {
+    const observed=key(text);
+    const acceptsRole=row=>!role || (role==='line' ? isBody(row)||row.kind==='choice' : roleOf(row)===role);
+    if(id!=null){
+      const row=this.officialById.get(id);
+      return row && acceptsRole(row) && (!observed || key(row.text)===observed) ? simplified(row.langs) : '';
+    }
+    const candidates=this.byText.get(observed)?.filter(({row})=>acceptsRole(row) && key(row.text)===observed);
+    if(!candidates?.length)return '';
+    const translation=({row})=>row.official ? simplified(row.langs) : '';
+    if(role==='line' || role==='body'){
+      const current=candidates.find(c=>isBody(c.row)&&c.position===this.position);
+      if(current)return translation(current);
+    }
+    let matches=candidates;
+    if(role!=='ui' && candidates.length>1 && candidates.some(c=>c.row.kind==='choice')){
+      const active=new Set(this.groups.filter(g=>g.after===this.position).map(g=>g.id));
+      const options=candidates.filter(c=>active.has(c.row.choiceGroup));
+      if(options.length)matches=options;
+    }
+    const first=translation(matches[0]);
+    return first && matches.every(c=>translation(c)===first) ? first : '';
   }
   find(text, preferBody = false) {
     const observed = key(text), exact = this.byText.get(observed);

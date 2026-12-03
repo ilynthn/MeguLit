@@ -98,8 +98,9 @@ class UiTracker{
    if(was.size)this.defer(()=>{const now=this.groups.get(group);const gone=[...was].filter(k=>!now||!now.ids.has(k));for(const k of gone)this.items.delete(k);if(gone.length)later(gone.map(k=>({type:'artText',id:k,visible:false})));});}
   const rows=rowsOf(rec);if(!rows.length)return out;
   const key='ui:'+group+':'+(id||rows[0].text),cur=this.groups.get(group);cur.ids.add(key);
-  const sig=JSON.stringify([rec.text,rows]);if(this.items.get(key)===sig)return out;this.items.set(key,sig);
-  out.push({type:'artText',id:key,visible:true,source:'engine',role,text:String(rec.text||'').replace(/\n/g,''),rows,sw:rec.sw,sh:rec.sh,...(typeof rec.sel==='boolean'?{selected:rec.sel}:{})});
+   const sig=JSON.stringify([rec.text,rows,rec.localizationKey]);if(this.items.get(key)===sig)return out;this.items.set(key,sig);
+   out.push({type:'artText',id:key,visible:true,source:'engine',role,text:String(rec.text||'').replace(/\n/g,''),rows,sw:rec.sw,sh:rec.sh,
+    ...(rec.localizationKey&&{localizationKey:rec.localizationKey}),...(typeof rec.sel==='boolean'?{selected:rec.sel}:{})});
   return out;
  }
 }
