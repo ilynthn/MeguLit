@@ -124,7 +124,7 @@ class GalNative {
      kernel (hook-native this.profile, trace 'profile <gameKey> engine=.. layers=..'), the overlay placement and, through the
      hook state (gameProfile), the reader (bootstrap.js window.MeguLitProfile). services/reader.cjs calls this once the program
      and library row are known, and with profileFor({}) when the game closes. */
-  setGameProfile(profile,input){if(!profile||typeof profile!=='object')return;this.profile=profile;if(this.placement)this.placement.profile=profile;this.hooks?.setProfile?.(profile,input===undefined?null:input);if(profile.hide?.textEffectsRead===true&&!this.textEffectsHold)this.textEffects(true);}
+  setGameProfile(profile,input){if(!profile||typeof profile!=='object')return;this.profile=profile;if(this.placement)this.placement.profile=profile;if(this.styleSync)this.styleSync.gameProfile=profile;this.hooks?.setProfile?.(profile,input===undefined?null:input);if(profile.hide?.textEffectsRead===true&&!this.textEffectsHold)this.textEffects(true);}
   /* 2026-11-21 why: the self-check gate's reason (services/self-check-live.cjs), shown in Alt+T with 重新校准; '' = text effects */
   /* 2026-11-21 (owner): 读模式只由用户在设置 / Alt+T 里手动开关. No automatic path (the reader's or core's text-effects verdict,
      the self-check gate, a stored / shared / official calibration, a seed's mode=read or status=read, a cold-test verdict) changes

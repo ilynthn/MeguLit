@@ -192,6 +192,12 @@ module.exports={
   textBox:null,/* {x,y,w,h} client px */
   hideMethod:null,/* 'engine' | 'glyph' | 'gpu' | 'read' */
  },
+ /* how the game window's own picture is read */
+ capture:{
+  /* a calibration the user starts (GameStyleProbe, captureMode 'window'): 'dc' = the window DC (BitBlt), as always; 'wgc' =
+     Windows.Graphics.Capture first, for windows whose DC keeps the picture of its first read (2026-12-03 魔法少女ノ魔女裁判, Unity) */
+  manualWindowPicture:'dc',
+ },
  /* engine-draw (docs/engine-draw-protocol.md): the engine layer reads what it draws from inside the engine */
  draw:{
   /* Known rows of picture text, matched by the art reader. */

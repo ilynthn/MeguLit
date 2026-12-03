@@ -88,24 +88,5 @@ internal static class EvidenceCapture {
   GameCapture.RememberEvidence(window,selected);
   return true;
  }
- static string ReadWgc(IntPtr window,Bitmap frame){
-  string exe=Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"MeguLitWgcShot.exe");
-  if(!File.Exists(exe))return "helper missing";
-  string file=Path.Combine(Path.GetTempPath(),"megulit-wgc-"+Guid.NewGuid().ToString("N")+".png");
-  try{
-   var start=new ProcessStartInfo(exe,"--hwnd "+window.ToInt64()+" --method wgc --timeout-ms 2000 --out \""+file+"\""){
-    UseShellExecute=false,CreateNoWindow=true,RedirectStandardOutput=true};
-   using(var process=Process.Start(start)){
-    if(!process.WaitForExit(6000)){process.Kill();process.WaitForExit();return "helper timeout";}
-    string report=process.StandardOutput.ReadToEnd().Trim();
-    if(process.ExitCode!=0)return "exit="+process.ExitCode+" "+report;
-   }
-   using(var image=new Bitmap(file)){
-    if(image.Size!=frame.Size)return "client changed "+image.Width+"x"+image.Height;
-    using(var g=Graphics.FromImage(frame))g.DrawImageUnscaled(image,0,0);
-   }
-   return null;
-  }catch(System.ComponentModel.Win32Exception e){return "win32="+e.NativeErrorCode;}
-  finally{File.Delete(file);}
- }
+ static string ReadWgc(IntPtr window,Bitmap frame){return GameCapture.WgcInto(window,frame);}
 }

@@ -64,6 +64,9 @@ test('the Alt+T menu is not among what a screen read hides; the probe can captur
  const ui=fs.readFileSync(path.join(__dirname,'..','web','reader','modules','game-style-sync-ui.js'),'utf8');
  const rule=ui.split('\n').find(l=>l.includes('megulit-style-probing .sentence-window'));assert.ok(rule);assert.ok(!rule.includes('megulit-cn-dialog'),'the menu stays');
  const probe=fs.readFileSync(path.join(__dirname,'..','native','GameStyleProbe.cs'),'utf8');
- assert.ok(probe.includes('if(captureMode=="window"){if(!GameCapture.Into(target,full,3,false))throw new Exception("capture deferred");}'),'window mode never falls back to the screen');
+ /* window mode: the window's own picture (GameCapture.WindowPicture: Windows.Graphics.Capture for a read the user starts, else the window DC), never the screen */
+ assert.ok(probe.includes('CaptureUsed=GameCapture.WindowPicture(target,full,'),'window mode reads the window alone');
+ const picture=fs.readFileSync(path.join(__dirname,'..','native','GameCapture.cs'),'utf8').match(/public static string WindowPicture\([^)]*\)\{[\s\S]*?\n \}/)?.[0]||'';
+ assert.ok(picture.includes('Into(hwnd,image,3,false)')&&!/Screen(Into|Blt)/.test(picture),'window mode never falls back to the screen');
  assert.ok(probe.includes('Console.WriteLine(Json.Serialize(new{id=d["id"],error=e.Message}))'),'an error answers its request');
 });
