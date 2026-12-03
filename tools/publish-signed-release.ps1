@@ -35,7 +35,16 @@ function Publish-SignedRelease {
         $package.hotfix -ne [bool]$Hotfix -or $setup.name -cne $SetupAsset) {
       throw 'The signed artifact does not match the requested release version, commit or mode'
     }
+    Publish-ReleaseFiles $work $package $setup $run.head_sha -Signed
+  } finally {
+    [IO.Directory]::Delete($work, $true)
+  }
+}
 
+# Publishes the installer, update ZIP and optional hot delta in $work. The signed path passes the files of a Signed build
+# run; -Unsigned (maintainer 2026-12-03, no SignPath yet) passes the ones Release.ps1 just packaged from HEAD.
+# -DryRun stops after the read-only checks, before anything on GitHub changes.
+function Publish-ReleaseFiles([string]$work, $package, $setup, [string]$Commit, [switch]$Signed, [switch]$DryRun) {
     $files = @()
     $names = @{}
     foreach ($entry in @($setup) + @($package.files)) {
@@ -57,7 +66,7 @@ function Publish-SignedRelease {
       $files += @{ name = $local.name; size = $local.size; sha256 = $local.sha256; path = $path; label = $description }
     }
     if (-not $names.ContainsKey($Asset) -or $files.Count -gt 3) { throw 'Expected the installer, update ZIP and at most one hot delta' }
-    Assert-ReleaseSignature (Join-Path $work $SetupAsset)
+    if ($Signed) { Assert-ReleaseSignature (Join-Path $work $SetupAsset) }
 
     $release = Find-ReleaseByTag $Tag
     $latest = Api GET '/releases/latest'
@@ -70,6 +79,11 @@ function Publish-SignedRelease {
         ($latest.tag_name -ne $package.previousTag -or -not $base -or $base.digest -ne "sha256:$($package.previousDigest)")) {
       throw 'Latest update ZIP changed after signing. Build a new signed artifact against the current release.'
     }
+    if ($DryRun) {
+      foreach ($file in $files) { Write-Host "  would upload $($file.name)  $($file.size) bytes  sha256 $($file.sha256)" }
+      Step "dry run: $($files.Count) assets checked for $Tag at $Commit; nothing published"
+      return
+    }
 
     $body = "$DownloadLine`n`n## MeguLit v$Label`n`n" + (LangBlocks $Zh $En $false)
     if ($Hotfix) {
@@ -78,7 +92,7 @@ function Publish-SignedRelease {
       foreach ($stale in @($release.assets | Where-Object { $_.name -match '^MeguLit-.*-hot-from-.*\.zip$' -and -not $names.ContainsKey($_.name) })) {
         Api DELETE "/releases/assets/$($stale.id)" | Out-Null
       }
-      $marker = "<!-- megulit-signed-run:$SignedRunId -->"
+      $marker = if ($Signed) { "<!-- megulit-signed-run:$SignedRunId -->" } else { "<!-- megulit-unsigned:$Commit -->" }
       if ($release.body -notlike "*$marker*") {
         $old = ([string]$release.body) -replace '(?m)^> \*\*\[⬇[^\r\n]*\r?\n*', ''
         $section = "<details>`n<summary><b>🔧 v$Label Hotfix</b>（点击展开 / click to expand）</summary>`n`n" +
@@ -87,20 +101,17 @@ function Publish-SignedRelease {
       }
       Api POST '/dispatches' @{event_type='megulit-packages-uploaded';client_payload=@{tag=$Tag}} | Out-Null
     } else {
-      Assert-ReleaseTagCommit $Tag $run.head_sha
+      Assert-ReleaseTagCommit $Tag $Commit
       if (-not $release) {
         $release = Api POST '/releases' @{
-          tag_name = $Tag; target_commitish = $run.head_sha; name = "MeguLit v$Label"; body = $body
+          tag_name = $Tag; target_commitish = $Commit; name = "MeguLit v$Label"; body = $body
           draft = $true; prerelease = [bool]$Beta; make_latest = 'false'
         }
       }
-      if ($release.target_commitish -ne $run.head_sha -or $release.prerelease -ne [bool]$Beta) {
+      if ($release.target_commitish -ne $Commit -or $release.prerelease -ne [bool]$Beta) {
         throw 'The release already targets a different commit or release channel'
       }
       $release = Complete-DraftRelease $release $files -KeepDraft:$Beta
     }
     Step "Verified SHA-256 for $($files.Count) assets on $($release.html_url)"
-  } finally {
-    [IO.Directory]::Delete($work, $true)
-  }
 }

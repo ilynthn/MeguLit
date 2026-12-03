@@ -6,6 +6,7 @@
 #   .\Release.ps1 -Version 1.1.6 -Prepare                 # bump, build and test before submitting the version commit
 #   -SkipBuild                                            # reuse an unchanged local build with -DryRun
 #   -PackageOnly -PackageOutput <path>                     # build the ZIP, hot delta and unsigned installer in sign.yml
+#   .\Release.ps1 -Version 1.4.27 -Notes notes.md -Unsigned [-SkipBuild]  # publish a local unsigned build (version merged first)
 #
 # Dry runs remember the version bump and can retry a timing-sensitive self-test once.
 #
@@ -24,7 +25,8 @@ param(
  [switch]$Beta,      # The maintainer keeps beta releases drafted.
  [ValidatePattern('^[1-9]\d*$')][string]$SignedRunId,
  [switch]$PackageOnly,
- [string]$PackageOutput
+ [string]$PackageOutput,
+ [switch]$Unsigned   # maintainer 2026-12-03: until SignPath is set up, publish the local build of HEAD without signing
 )
 $ErrorActionPreference='Stop'
 Set-StrictMode -Version 2
@@ -49,14 +51,15 @@ elseif($Version -notmatch '^\d+\.\d+\.\d+[a-z]?$'){throw 'Version must look like
 $Label=$Version;$Version=$Version -replace '-beta\.\d+$','' -replace '[a-z]$',''
 $publish = -not ($Prepare -or $DryRun -or $PackageOnly)
 if (@($Prepare, $DryRun, $PackageOnly).Where({ $_ }).Count -gt 1) { throw 'Choose one of -Prepare, -DryRun and -PackageOnly' }
-if ($publish -and -not $SignedRunId) { throw 'Pass -SignedRunId from the approved Signed build workflow' }
+if ($Unsigned -and ($Prepare -or $PackageOnly -or $SignedRunId)) { throw '-Unsigned is for publishing or -DryRun, without -SignedRunId' }
+if ($publish -and -not $SignedRunId -and -not $Unsigned) { throw 'Pass -SignedRunId from the approved Signed build workflow (or -Unsigned)' }
 if (-not $publish -and $SignedRunId) { throw '-SignedRunId applies only when publishing' }
 if ($PackageOnly -and -not $PackageOutput) { throw '-PackageOnly requires -PackageOutput' }
-if ($SkipBuild -and -not ($Prepare -or $DryRun)) { throw '-SkipBuild is for local preparation and dry runs' }
+if ($SkipBuild -and -not ($Prepare -or $DryRun -or $Unsigned)) { throw '-SkipBuild is for local preparation and dry runs' }
 # The adapt component loader runs signed engine JS; a release must not trust the development key (tools/adapt-component-release-keys.cjs)
 if(-not $DryRun -and -not $Prepare){$ea=$ErrorActionPreference;$ErrorActionPreference='Continue';& node (Join-Path $Root 'tools/adapt-component-release-keys.cjs');$ErrorActionPreference=$ea;if($LASTEXITCODE -ne 0){throw 'services/adapt-component-keys.json still trusts the development key; the maintainer replaces c1 with the release public key first'}}
 $Body=''
-if($publish){
+if($publish -or $Unsigned){
  if(-not $Notes){throw 'Pass -Notes notes.md (or -Prepare to only build)'}
  $NotesPath=(Resolve-Path $Notes).Path
  $Body=[IO.File]::ReadAllText($NotesPath,[Text.Encoding]::UTF8)
@@ -81,12 +84,22 @@ function Api($method,$path,$body=$null){
  Invoke-RestMethod @p -TimeoutSec 60
 }
 . (Join-Path $Root 'tools/release-signing.ps1')
-if ($publish) {
-  if (-not $Token) { throw 'Set GH_TOKEN or GITHUB_TOKEN in the environment' }
+if ($publish -or $Unsigned) {
+  if ($publish -and -not $Token) { throw 'Set GH_TOKEN or GITHUB_TOKEN in the environment' }
   . (Join-Path $Root 'tools/release-assets.ps1')
   . (Join-Path $Root 'tools/publish-signed-release.ps1')
+}
+if ($publish -and -not $Unsigned) {
   Publish-SignedRelease
   return
+}
+# An unsigned release publishes exactly origin/<branch>: its version commit went through a PR, nothing local is shipped.
+if ($publish -and $Unsigned) {
+  if ((Get-ReleaseVersionLabel $Root) -cne $Label) { throw "Merge the version $Label into $Branch through a PR before an unsigned release" }
+  G fetch -q origin $Branch
+  if ((G rev-parse HEAD) -ne (G rev-parse "origin/$Branch")) { throw "An unsigned release publishes origin/$Branch; check it out first" }
+  $dirty = git status --porcelain --untracked-files=no -- web services core setup 'The Seed' desktop native
+  if ($dirty) { throw "Uncommitted program files would ship in the unsigned release:`n$dirty" }
 }
 
 # ---------- resume state ----------
@@ -309,6 +322,16 @@ if ($PackageOnly) {
   [IO.File]::WriteAllText((Join-Path $output 'release-package.json'), ($manifest | ConvertTo-Json -Depth 4), (Utf8NoBom))
   Step "built update and installer packages in $output"
   return
+}
+if ($Unsigned) {
+  $files = @(Get-ReleaseFile $zipPath)
+  if ($HotPath) { $files += Get-ReleaseFile $HotPath }
+  $package = @{
+    version = $Label; tag = $Tag; sourceCommit = $headNow; hotfix = [bool]$Hotfix
+    previousTag = $latest.tag_name; previousDigest = $want; files = $files
+  }
+  Publish-ReleaseFiles $work $package (Get-ReleaseFile $setupPath) $headNow -DryRun:$DryRun
+  if ($publish) { Remove-Item -LiteralPath $work -Recurse -Force; return }
 }
 G checkout -- web/about.js desktop/Cargo.toml desktop/tauri.conf.json desktop/Cargo.lock README.md
 Remove-Item -LiteralPath $StateFile -Force -ErrorAction SilentlyContinue

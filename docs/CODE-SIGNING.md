@@ -29,6 +29,8 @@ Every signing request is approved by hand before a release goes out.
 
 Beta 从 `beta` 运行，发布命令加 `-Beta`，上传并校验后保留草稿。原地热修复选择 workflow 的 `hotfix` 并给发布命令传 `-Hotfix`。热修复沿用现有公开标签，先上传临时名称并核验新文件，再替换对应资产。如果基础 ZIP 在签名之后已更新，需要根据新的基础 ZIP 重新打包签名
 
+SignPath 配置好之前，维护者可以决定不签名发布：版本提交经 PR 合进 `main` 后，在本地检出 `origin/main`，运行 `./Release.ps1 -Version X.Y.Z -Notes notes.md -Unsigned`；如果已有同一版本的 `-Prepare` 构建，可以加 `-SkipBuild`。脚本在本地构建、打包更新 ZIP、热更新差分和未签名的安装 EXE，然后按签名发布的同一套流程上传，SHA-256 和大小核对通过后才公开，只是不检查签名。加 `-DryRun` 时只做到只读核对，不改 GitHub。不加 `-Unsigned` 时仍走签名流程
+
 ## Privacy
 
 MeguLit does not send any data to other networked systems unless the user turns it on. The features that do go online are online translation (to the translation service the user picks and sets a key for) and update checks (GitHub Releases of this repository).
