@@ -54,4 +54,11 @@ test('紧排图鉴仍完整显示单行标题，注音跟随字身，译段避�
   const cn=await browser.evaluate("(()=>{const n=document.querySelector('[data-art-id=\"menu:paragraph:1\"] .megulit-art-cn');return n&&{text:n.textContent,box:n.getBoundingClientRect().toJSON()}})()");
   assert.equal(cn?.text,item.translation);assert.ok(cn.box.left>=651+4);
  });
+ await t.test('单栏菜单的长标题可以使用整个可见区域',async()=>{
+  const m={id:'menu:title:single',role:'menu',source:'engine',visible:true,sw:940,sh:460,
+   rows:[{text:'章の記録',x:430,y:300,w:80,h:40}],translation:'章节记录与庭审中收集到的全部证据及有关人物'};
+  await browser.evaluate('window.__megulitChinese.artText('+JSON.stringify(m)+')');
+  const rect=await browser.evaluate("(()=>{const n=document.querySelector('[data-art-id=\"menu:title:single\"] .megulit-art-cn');return {width:n.offsetWidth,height:n.offsetHeight,line:parseFloat(getComputedStyle(n).lineHeight)}})()");
+  assert.ok(rect.width>470&&rect.height<=rect.line+1,'有足够宽度时长标题仍应完整显示一行');
+ });
 });

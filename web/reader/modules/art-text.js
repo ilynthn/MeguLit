@@ -85,11 +85,9 @@ body:not(.megulit-ui-translation) .megulit-form-translation{display:none}`;
    const fits=box=>box.bottom<=g.top+g.h && !occupied.some(r=>box.left<r.right+gap&&box.right+gap>r.left&&box.top<r.bottom+gap&&box.bottom+gap>r.top);
    if(continues||!fits(cn.getBoundingClientRect())){
     // Keep the paragraph readable beside its own lines if the next original leaves too little space below.
-    const center=g.left+g.w/2;
-    const sides=[{end:left-gap,room:left-g.left-2*gap,samePage:left-center>=width+2*gap||right<=center},
-     {start:right+gap,room:g.left+g.w-right-2*gap,samePage:center-right>=width+2*gap||left>=center}];
+    const sides=[{start:right+gap,room:g.left+g.w-right-2*gap},{end:left-gap,room:left-g.left-2*gap}];
     let placed=false;
-    for(const side of sides.sort((a,b)=>Number(b.samePage)-Number(a.samePage)||b.room-a.room)){
+    for(const side of sides.sort((a,b)=>Math.min(width,b.room)-Math.min(width,a.room))){
      const w=Math.min(width,side.room);
      if(w<Math.min(width,5*parseFloat(cn.style.fontSize)))continue;
      place(side.start??side.end-w,top,w);
@@ -261,7 +259,7 @@ body:not(.megulit-ui-translation) .megulit-form-translation{display:none}`;
     if(m.paragraph){
      cn.dataset.menuParagraph='';cn.anchor={left,right,top,bottom,g,continues:m.paragraphEnd===false};
     }else if(rows.length===1&&/^menu:(?:title|detail)(?::|$)/.test(m.id)){
-     cn.dataset.menuHeading='';set(cn,'width','max-content');set(cn,'max-width',Math.max(right-left,g.w/2-8)+'px');set(cn,'text-align','center');
+     cn.dataset.menuHeading='';set(cn,'width','max-content');set(cn,'max-width',Math.max(1,g.w-8)+'px');set(cn,'text-align','center');
     }
    }
    if(m.image)requestAnimationFrame(()=>{
