@@ -11,7 +11,7 @@ html body.megulit-fullscreen-menu .sentence-window{display:none!important}
 .megulit-art-item{position:absolute;inset:0;transition:opacity .45s ease;opacity:0}
 .megulit-art-item.is-shown{opacity:1}
 .megulit-art .megulit-art-row{position:absolute;white-space:pre;line-height:1;pointer-events:none;margin:0;padding:0;font-family:var(--megulit-gal-jp-font,"MS Mincho",serif)}
-.megulit-art-reading{position:absolute;bottom:calc(100% + var(--art-reading-rise));transform:translateX(-50%);font-size:var(--art-reading-size);line-height:1;letter-spacing:normal;color:var(--megulit-gal-color,#fffaf2);text-shadow:var(--megulit-gal-shadow,0 0 2px #000)}
+.megulit-art-reading{position:absolute;bottom:calc(100% + var(--art-reading-rise));transform:translateX(-50%) scaleX(var(--art-ruby-scale,1));font:normal var(--art-reading-size)/1 var(--megulit-ruby-font,sans-serif);letter-spacing:normal;color:var(--megulit-gal-color,#fffaf2);text-shadow:var(--megulit-gal-shadow,0 0 2px #000)}
 .megulit-art-cn{position:absolute;white-space:pre-wrap;text-align:center;pointer-events:none;font-family:var(--megulit-gal-cn-font,"Microsoft YaHei",sans-serif);color:#fff;text-shadow:0 0 3px rgba(0,0,0,.9),0 0 8px rgba(0,0,0,.6);line-height:1.35}
 .megulit-art-cn.is-late{animation:megulit-art-late .45s ease}@keyframes megulit-art-late{from{opacity:0}}
 .megulit-art-ja{position:absolute;white-space:pre-wrap;pointer-events:auto;line-height:1.3;font-family:var(--megulit-gal-jp-font,"Yu Mincho","MS Mincho",serif)}`;
@@ -71,6 +71,34 @@ body:not(.megulit-ui-translation) .megulit-form-translation{display:none}`;
    line.readingTop=bottom-size;
    placed.push(line);
   }
+  fitMenuTranslations(placed.map(({box,readingTop})=>({left:box.left,right:box.right,top:readingTop,bottom:box.bottom})));
+ }
+ function fitMenuTranslations(occupied){
+  for(const n of layer.querySelectorAll('[data-menu-heading]'))occupied.push(n.getBoundingClientRect());
+  const paragraphs=[...layer.querySelectorAll('[data-menu-paragraph]')].sort((a,b)=>a.anchor.top-b.anchor.top);
+  const gap=4;
+  for(const cn of paragraphs){
+   const {left,right,top,bottom,g,continues}=cn.anchor;
+   const place=(x,y,w)=>{for(const [p,v] of [['left',x],['top',y],['width',w]])cn.style.setProperty(p,v+'px','important');};
+   const width=right-left;
+   place(left,bottom+gap,width);
+   const fits=box=>box.bottom<=g.top+g.h && !occupied.some(r=>box.left<r.right+gap&&box.right+gap>r.left&&box.top<r.bottom+gap&&box.bottom+gap>r.top);
+   if(continues||!fits(cn.getBoundingClientRect())){
+    // Keep the paragraph readable beside its own lines if the next original leaves too little space below.
+    const center=g.left+g.w/2;
+    const sides=[{end:left-gap,room:left-g.left-2*gap,samePage:left-center>=width+2*gap||right<=center},
+     {start:right+gap,room:g.left+g.w-right-2*gap,samePage:center-right>=width+2*gap||left>=center}];
+    let placed=false;
+    for(const side of sides.sort((a,b)=>Number(b.samePage)-Number(a.samePage)||b.room-a.room)){
+     const w=Math.min(width,side.room);
+     if(w<Math.min(width,5*parseFloat(cn.style.fontSize)))continue;
+     place(side.start??side.end-w,top,w);
+     if(fits(cn.getBoundingClientRect())){placed=true;break;}
+    }
+    if(!placed)place(left,bottom+gap,width);
+   }
+   occupied.push(cn.getBoundingClientRect());
+  }
  }
  function annotateMenuRow(row){
   const text=row.dataset.menuText,revision=rubyRevision;
@@ -87,6 +115,8 @@ body:not(.megulit-ui-translation) .megulit-form-translation{display:none}`;
     const to=ctx.measureText(chars.slice(0,end).join('')).width;
     const note=document.createElement('span');note.className='megulit-art-reading';note.textContent=reading;
     note.style.left=((from+to)*50/width)+'%';row.append(note);
+    const span=row.clientWidth*(to-from)/width;
+    if(note.offsetWidth>span&&span>0)note.style.setProperty('--art-ruby-scale',String(span/note.offsetWidth));
    }
   }).catch(()=>{});
  }
@@ -221,13 +251,18 @@ body:not(.megulit-ui-translation) .megulit-form-translation{display:none}`;
    item.append(cn);requestAnimationFrame(()=>{const room=Math.max(20,right?roomR:roomL);while(cn.scrollWidth>room&&size>9){size-=1;set(cn,'font-size',size+'px');}});});
   else if(m.translationLayout&&translation&&translation===m.presetZh&&document.body.classList.contains('megulit-ui-translation')){
    placePageTranslation(item,rows,m.translationLayout,g,ink,shadow);
-  }else if(m.paragraphEnd!==false&&translation&&translation!==shown&&document.body.classList.contains('megulit-ui-translation')!==false){
+  }else if((m.paragraphEnd!==false||m.translationSource==='official')&&translation&&translation!==shown&&document.body.classList.contains('megulit-ui-translation')!==false){
    const cn=document.createElement('div');cn.className='megulit-art-cn';cn.textContent=translation;
    const size=menu?Math.max(14,...rows.map(r=>r.h*g.k*.72)):Math.max(12,rowH*(shown?.7:.8));
    place(cn,size,Math.max(1,Math.ceil([...translation].length*size/(g.w*.9))));
    if(menu){
     set(cn,'left',left+'px');set(cn,'width',(right-left)+'px');set(cn,'text-align','left');
     set(cn,'top',(bottom+4)+'px');set(cn,'line-height','1.3');set(cn,'overflow-wrap','anywhere');
+    if(m.paragraph){
+     cn.dataset.menuParagraph='';cn.anchor={left,right,top,bottom,g,continues:m.paragraphEnd===false};
+    }else if(rows.length===1&&/^menu:(?:title|detail)(?::|$)/.test(m.id)){
+     cn.dataset.menuHeading='';set(cn,'width','max-content');set(cn,'max-width',Math.max(right-left,g.w/2-8)+'px');set(cn,'text-align','center');
+    }
    }
    if(m.image)requestAnimationFrame(()=>{
     const below=g.top+g.h-bottom,above=top-g.top,room=Math.max(above,below)-4;
@@ -240,7 +275,14 @@ body:not(.megulit-ui-translation) .megulit-form-translation{display:none}`;
    /* E540: the translation that arrives after its line fades in on its own */if(old&&!hadCn)cn.classList.add('is-late');item.append(cn);
   }
   if(old)item.classList.add('is-shown');layer.append(item);items.set(m.id,item);if(!old)requestAnimationFrame(()=>item.classList.add('is-shown'));
-  if(menu)fitReadings();
+  if(menu){
+   const heading=item.querySelector('[data-menu-heading]');
+   if(heading){
+    const width=heading.getBoundingClientRect().width;
+    set(heading,'left',Math.max(g.left,Math.min((left+right-width)/2,gameRight-width))+'px');
+   }
+   fitReadings();
+  }
  }
  b.artText=m=>{try{if(typeof m?.menuOpen==='boolean'){document.body.classList.toggle('megulit-fullscreen-menu',m.menuOpen);return;}if(m?.clear===true){document.body.classList.remove('megulit-fullscreen-menu');items.clear();layer.replaceChildren();return;}if(!m||m.id==null)return;if(m.visible===true)show(m);else remove(m.id,m.source==='image');}catch{}};
 })();
