@@ -186,6 +186,10 @@ struct Wgc {
       Stage("item");
       const auto size = target.Size();
       auto framePool = wgc::Direct3D11CaptureFramePool::CreateFreeThreaded(wdev, wdx::DirectXPixelFormat::B8G8R8A8UIntNormalized, 3, size);
+      // Arm the pool before creating and starting the session. A covered, stationary surface may only supply its first frame.
+      subscription = framePool.FrameArrived([state=frames](auto &&sender, auto &&) {
+        try { std::lock_guard guard(state->lock); ++state->notifications; state->Drain(sender); } catch (const winrt::hresult_error &) {}
+      });
       auto capture = framePool.CreateCaptureSession(target);
       using winrt::Windows::Foundation::Metadata::ApiInformation;
       const auto cls = winrt::name_of<wgc::GraphicsCaptureSession>();
@@ -193,9 +197,6 @@ struct Wgc {
       if (ApiInformation::IsPropertyPresent(cls, L"IsBorderRequired")) capture.IsBorderRequired(false);
       capture.StartCapture();
       Stage("session");
-      subscription = framePool.FrameArrived([state=frames](auto &&sender, auto &&) {
-        try { std::lock_guard guard(state->lock); ++state->notifications; state->Drain(sender); } catch (const winrt::hresult_error &) {}
-      });
       item=std::move(target); pool=std::move(framePool); session=std::move(capture); poolSize=size;
       ++starts;
       return true;
@@ -484,6 +485,18 @@ static int SelfTest(bool onscreen) {
     std::string line = still ? RunSelf(L"--pid " + std::to_wstring(child.dwProcessId) + L" --method wgc --timeout-ms 3000 --out \"" + TempPng() + L"\"") : "";
     std::printf("%s", line.empty() ? "{\"error\":\"the still window did not start\",\"selftest\":\"covered-still\"}\n" : line.c_str());
     if (line.find("\"method\":\"wgc\"") == std::string::npos || line.find("\"ok\":true") == std::string::npos || line.find("\"mean\":[200,60,30]") == std::string::npos) { verdict += "; fail: still window in another process gave no WGC picture"; code = 3; }
+    if (still) {
+      Wgc stillSession; Result firstStill; Picture again; int64_t stamp = 0;
+      firstStill.method = "wgc";
+      firstStill.ok = stillSession.Shot(still, 3000, firstStill.pic, firstStill.error, PumpOnly, 0, &stamp);
+      Print(firstStill, ",\"selftest\":\"session-still-first\"");
+      double color[3]; Stats(firstStill.pic, blank, color);
+      const bool reused = firstStill.ok && Near(color, 30, 60, 200) && firstStill.pic.w == SW && firstStill.pic.h == SH
+        && stillSession.Shot(still, 0, again, firstStill.error, PumpOnly, stamp)
+        && again.w == SW && again.h == SH && again.bgra == firstStill.pic.bgra && stillSession.starts == 1;
+      std::printf("{\"selftest\":\"session-still-repeat\",\"ok\":%s,\"starts\":%u}\n", reused ? "true" : "false", stillSession.starts);
+      if (!reused) { verdict += "; fail: cannot read the current still frame twice without a repaint"; code = 3; }
+    }
     // for the record: what the old way (PrintWindow) gives for the same window
     Result old = Capture(g_target, "print", 0, PumpAndPresent); Print(old, ",\"selftest\":\"old-printwindow\"");
     // the minimised window: WGC is not used, the fallback says so
