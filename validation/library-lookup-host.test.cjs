@@ -28,7 +28,8 @@ test('文库宿主只放行查词和设置：会动游戏、钩子、窗口的�
     assert.deepEqual(await host.message({ type }), { replies: [] }, type);
   }
   assert.deepEqual(passed, []);
-  for (const type of ['learningRequest', 'lookupExplain', 'lookupTranslate', 'lookupCancel', 'lookupConfigure', 'configure', 'keyStatus', 'dictStatus']) {
+  /* learningRequest 由文库作用域自己接（不带游戏人名），在下面单独验证 */
+  for (const type of ['lookupExplain', 'lookupTranslate', 'lookupCancel', 'lookupConfigure', 'configure', 'keyStatus', 'dictStatus']) {
     assert.deepEqual((await host.message({ type })).replies, [{ method: 'ok', args: [type] }], type);
   }
   assert.equal(host.reader.active(), true, '「仅文库」时游戏阅读层停用，文库里的点读照常可用');
@@ -48,7 +49,7 @@ test('要游戏画面的动作被拒绝；做卡走词典那条路，例句是�
   assert.deepEqual(passed[0].args, { text: '親譲りの無鉄砲で損ばかりしている。', start: 4, end: 7, dictionary: true,
     sentence: '親譲りの無鉄砲で損ばかりしている。', translation: '从小就吃亏。', bookId: 'novel-1', bookTitle: '坊っちゃん' });
   await host.message({ type: 'v4', id: 10, action: 'speak', args: { text: '無鉄砲', start: 0, end: 3 } }, { bookId: 'novel-1' });
-  assert.deepEqual(passed[1].args, { text: '無鉄砲', start: 0, end: 3 }, '发音不改参数');
+  assert.deepEqual(passed[1].args, { text: '無鉄砲', start: 0, end: 3, dictionary: true, sentence: '無鉄砲' }, '发音和做卡用同一个读法：不套游戏人名和游戏注音');
 });
 
 test('收藏句子：书里的句子连同位置进这本书的摘录和「学习 → 句子」，日报的句子不带出处', async t => {
@@ -134,4 +135,64 @@ test('胶囊在文库里用自己的位置键，默认右下角；游戏里的�
 test('界面文字：胶囊在文库里的说明三种语言都有', () => {
   const capsule = read('web/reader/modules/capsule.js');
   for (const key of ['menuTipHost', 'setHintHost', 'rowLearn', 'rowTranslate', 'learn:', 'voice:']) assert.equal(capsule.split(key).length - 1 >= 3, true, key);
+});
+
+/* ---- 审查意见（#1766） ---- */
+
+test('书和新闻里的字不按当前游戏的人名、游戏注音来读：查词、分词、上下文解释都不带游戏上下文', async t => {
+  const { host, passed } = fixture(t);
+  const calls = [];
+  host.runtime.learning = () => ({ status: () => ({}), request: async (command, args, language, options) => { calls.push([command, options]); return { start: 0, end: 2, entries: [] }; } });
+  host.reader.prefs = () => ({ learnerLanguage: 'zh' });
+  const reply = await host.message({ type: 'learningRequest', id: 3, command: 'lookup_at_position', args: { text: '圭一は笑った', position: 0 }, language: 'zh', engine: 'sudachi' });
+  assert.deepEqual(reply.replies[0].args.slice(0, 1), [3]);
+  assert.deepEqual(passed, [], '不经过 Reader 里固定带 names:true 的那一段');
+  /* 上下文解释在 Reader 里先经 invoke 查一次本地词条；设置面板的旧命令也走 invoke */
+  await host.reader.invoke('lookup_exact', { text: '圭一は笑った', start: 0, end: 2 });
+  await host.reader.invoke('tokenize_text', { text: '圭一は笑った' });
+  assert.deepEqual(calls, [['lookup_at_position', { names: false }], ['lookup_exact', { names: false }], ['tokenize_text', { names: false }]]);
+  /* 游戏那边的实例一个字没动：不清人名表 */
+  assert.doesNotMatch(read('services/library-reader.cjs'), /useNames\(|\.names\s*=|gameReadings\s*=/);
+});
+
+test('漫画整格对白的译文进收藏和 Anki：点读框刚翻出来的整句，收藏句子和做卡都带上', async t => {
+  const { dir, host, passed } = fixture(t);
+  const text = '意外に知らない。';
+  host.reader.message = async message => {
+    passed.push(message);
+    return { replies: message.type === 'lookupTranslate' ? [{ method: 'lookupDeliver', args: [message.id, { text: '出乎意料地不知道。', kind: 'translation' }, ''] }] : [] };
+  };
+  const { openStore } = require('../services/store.cjs');
+  let db = openStore(dir);
+  try { db.prepare("INSERT INTO novels(id,title,languages,local_path,added_at) VALUES('novel-1','漫画','ja','document.pdf',1)").run(); } finally { db.close(); }
+  const context = { bookId: 'novel-1', sentence: text, excerpt: { page: 3, chapterIdx: 2 } };
+  /* 点读框对整格对白做选区翻译 */
+  await host.message({ type: 'lookupTranslate', id: 1, args: { text, start: 0, end: [...text].length } }, context);
+  await host.message({ type: 'sentenceSave', text, translation: '' }, context);
+  db = openStore(dir);
+  try {
+    assert.equal(require('../services/novel/library.cjs').excerpts(db, 'novel-1')[0].translation, '出乎意料地不知道。');
+    assert.equal(db.prepare('SELECT translation FROM saved_sentences').get().translation, '出乎意料地不知道。');
+  } finally { db.close(); }
+  await host.message({ type: 'v4', id: 2, action: 'anki', args: { text, start: 3, end: 7 } }, context);
+  assert.equal(passed.at(-1).args.translation, '出乎意料地不知道。');
+  /* 只翻了其中一段时，那不是这一整句的译文 */
+  await host.message({ type: 'lookupTranslate', id: 3, args: { text, start: 3, end: 7 } }, context);
+  await host.message({ type: 'v4', id: 4, action: 'anki', args: { text, start: 3, end: 7 } }, context);
+  assert.equal(passed.at(-1).args.translation, '');
+});
+
+test('书架的设置面板里 Anki 路径旁的「浏览…」能用：宿主接上原生的选文件', () => {
+  const boot = read('web/reader/library-bootstrap.js');
+  assert.match(boot, /window\.__megulitPickExecutable=\(\)=>native\('pick_executable'\)/);
+  assert.match(boot, /\['service','pick_image','pick_executable'\]\.includes\(command\)/);
+  /* 面板里用的就是这个名字 */
+  assert.match(read('web/reader/modules/v4.js'), /window\.__megulitPickExecutable\(\)/);
+});
+
+test('焦点在点读层里时，阅读页的翻页键转给阅读页', () => {
+  const boot = read('web/reader/library-bootstrap.js');
+  assert.match(boot, /READING_KEYS=new Set\(\['ArrowLeft','ArrowRight','ArrowUp','ArrowDown','PageUp','PageDown','Home','End',' '\]\)/);
+  assert.match(boot, /page\.dispatchEvent\(new page\.KeyboardEvent\('keydown'/);
+  assert.match(boot, /onMenuClosed:/);
 });

@@ -12,6 +12,8 @@ const MESSAGES = new Set(['learningRequest', 'learningSettings', 'learningInstal
   'lookupConfigure', 'lookupViewed', 'loadPreferences', 'loadGalPreferences', 'galConfigure', 'galPreview', 'configure', 'keyStatus',
   'dictStatus', 'dictCheck', 'dictRepair', 'galReadings', 'nativeSettings', 'sentenceSave', 'sentenceDelete', 'sentenceState', 'v4']);
 /* v4 里要游戏画面、游戏窗口或引擎组件的动作 */
+/* 查词、分词：按位置查、按选区查、整句扫描 */
+const LOOKUPS = new Set(['tokenize_text', 'lookup_exact', 'lookup_at_position', 'scan_sentence']);
 const GAME_ACTIONS = new Set(['markSentence', 'gameFrame', 'ankiScreenshot', 'calibrate', 'unityFontStatus', 'unityFontDownload',
   'localeStatus', 'localeInstall']);
 
@@ -23,7 +25,25 @@ class LibraryReader {
     this.runtime = runtime;
     this.reader = new Reader(runtime);
     this.reader.active = () => true;
+    /* 书和新闻里的字不按当前游戏的人名、游戏注音来读。runtime.learning() 是游戏也在用的那一个实例，不能去清它的人名表；
+       查词、分词都带 names:false 走同一个实例（learning-native 的 request / tokenize 默认就不带游戏上下文）。
+       Reader 自己的 invoke 对这几条命令固定带 names:true（上下文解释也经过它），在这个实例上换掉。 */
+    const invoke = this.reader.invoke.bind(this.reader);
+    this.reader.invoke = (command, args = {}) => LOOKUPS.has(command) ? this.lookup(command, args) : invoke(command, args);
     this.file = path.join(runtime.folder, 'library-reader-preferences.json');
+    /* 点读框刚给出的选区翻译：整句被选中时，收藏句子和做卡用它当这一句的译文 */
+    this.translated = null;
+  }
+
+  lookup(command, args, language) {
+    if (typeof args?.text !== 'string' || args.text.length > 4000) throw Error('INVALID_READER_TEXT');
+    return this.runtime.learning().request(command, args, language || this.reader.prefs().learnerLanguage || 'zh', { names: false });
+  }
+
+  /* 这句话的译文：阅读页给的（日中对照的那一行），或者点读框刚翻出来的整句 */
+  translationOf(text, given) {
+    const flat = value => String(value || '').replace(/\s+/g, '');
+    return String(given || (this.translated && flat(this.translated.source) === flat(text) ? this.translated.text : '')).slice(0, 1000);
   }
 
   preferences() { return require('../core/game-style.js').clean(readJSON(this.file) || {}); }
@@ -39,6 +59,20 @@ class LibraryReader {
     if (!message || typeof message !== 'object' || !MESSAGES.has(message.type)) return { replies: [] };
     const sentence = String(context.sentence || '').slice(0, 1000), translation = String(context.translation || '').slice(0, 1000);
     switch (message.type) {
+      case 'learningRequest': {
+        /* Reader 里这条消息带 names:true；UniDic 的后处理（r.result）不涉及游戏人名，照旧交给 Reader */
+        if (message.engine === 'unidic' && message.result) break;
+        try { return { replies: [{ method: 'learningDeliver', args: [message.id, await this.lookup(message.command, message.args, message.language), ''] }] }; }
+        catch (error) { return { replies: [{ method: 'learningDeliver', args: [message.id, null, error.message] }] }; }
+      }
+      case 'lookupTranslate': {
+        const result = await this.reader.message(message);
+        const delivered = result.replies?.find(reply => reply.method === 'lookupDeliver')?.args?.[1];
+        const args = message.args || {};
+        const source = [...String(args.text || '')].slice(Number(args.start) || 0, Number(args.end) || 0).join('').trim();
+        if (delivered?.kind === 'translation' && delivered.text && source) this.translated = { source, text: String(delivered.text) };
+        return result;
+      }
       case 'loadGalPreferences':
         return { replies: [{ method: 'restoreGalSettings', args: [{ ...this.preferences(), translationPrompt: '' }] },
           { method: 'learningStatus', args: [this.runtime.learning().status()] }] };
@@ -62,7 +96,7 @@ class LibraryReader {
         const text = String(message.text || ''), lib = require('./saved-sentences.cjs'), db = openStore(this.runtime.root);
         try {
           const book = require('./learning-books.cjs').source(db, String(context.bookId || ''));
-          const args = { ...book, text, translation: String(message.translation || translation), source: 'manual' };
+          const args = { ...book, text, translation: this.translationOf(text, message.translation || translation), source: 'manual' };
           /* 书里的句子连同位置记进这本书的摘录（阅读页的摘录抽屉读它），摘录自己会写句子表 */
           const excerpt = book.bookId && context.excerpt && typeof context.excerpt === 'object' ? context.excerpt : null;
           const result = message.type === 'sentenceSave'
@@ -77,9 +111,13 @@ class LibraryReader {
       case 'v4': {
         if (GAME_ACTIONS.has(message.action)) return { replies: [{ method: 'v4Deliver', args: [message.id, null, 'LIBRARY_HOST'] }] };
         /* 做卡走词典页同一条路（Reader.v4 的 args.dictionary）：例句是书里这一句，不取游戏画面和游戏语音 */
+        const args = message.args || {};
         if (message.action === 'anki') {
-          const args = message.args || {};
-          message = { ...message, args: { ...args, dictionary: true, sentence: String(args.text || sentence).slice(0, 1000), translation, ...this.book(context) } };
+          const line = String(args.text || sentence).slice(0, 1000);
+          message = { ...message, args: { ...args, dictionary: true, sentence: line, translation: this.translationOf(line, translation), ...this.book(context) } };
+        } else if (['word', 'speak', 'prefetch'].includes(message.action)) {
+          /* dictionary:true 在 Reader.v4 里的意思是「不是游戏台词」：读音不套游戏人名和游戏注音，和做卡用同一个读法 */
+          message = { ...message, args: { ...args, dictionary: true, sentence: String(args.text || sentence).slice(0, 1000) } };
         }
         break;
       }

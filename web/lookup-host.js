@@ -18,6 +18,7 @@ const plainRect = r => ({ left: r.left, top: r.top, right: r.right, bottom: r.bo
 const clearHighlight = () => { try { CSS.highlights?.delete(HIGHLIGHT); } catch { /* 没有 Highlight API 就不标 */ } };
 
 function route() {
+  document.addEventListener('fullscreenchange', follow);
   /* 指针到了卡片 / 面板 / 胶囊上：让那一层接事件。移开由它自己还回来（library-bootstrap.js） */
   addEventListener('pointermove', event => {
     if (host && frame && frame.style.pointerEvents !== 'auto' && host.solid(event.clientX, event.clientY)) frame.style.pointerEvents = 'auto';
@@ -50,7 +51,8 @@ function mount() {
   frame.className = 'mg-lookup-host';
   frame.setAttribute('tabindex', '-1');
   frame.setAttribute('aria-label', 'MeguLit lookup');
-  frame.style.cssText = 'position:fixed;inset:0;width:100%;height:100%;border:0;margin:0;padding:0;background:transparent;pointer-events:none;z-index:2100';
+  /* 层级压过全屏阅读（novel.css 里 body > .nr-host.nr-fullscreen 是 2147483000） */
+  frame.style.cssText = 'position:fixed;inset:0;width:100%;height:100%;border:0;margin:0;padding:0;background:transparent;pointer-events:none;z-index:2147483600';
   ready = new Promise((resolve, reject) => {
     addEventListener('megulit-lookup-host', event => {
       if (!event.detail?.ready) {
@@ -61,15 +63,34 @@ function mount() {
       host = frame.contentWindow.__megulitLibraryHost;
       /* 两边配色方案不一致时浏览器会给 iframe 垫一层不透明底 */
       frame.style.colorScheme = frame.contentDocument.documentElement.style.colorScheme || 'normal';
-      host.onClosed(() => { clearHighlight(); for (const fn of closed) { try { fn(); } catch { /* 页面已经关了 */ } } });
+      host.onClosed(() => { clearHighlight(); refocus(); for (const fn of closed) { try { fn(); } catch { /* 页面已经关了 */ } } });
+      host.onMenuClosed?.(refocus);
       host.capsule(capsule.shown, capsule.inset);
       resolve(host);
     }, { once: true });
   });
   frame.src = page;
-  document.body.append(frame);
+  home().append(frame);
   if (!route.done) { route.done = true; route(); }
   return ready;
+}
+
+/* 这一层挂在哪：浏览器原生全屏时只画全屏的那个元素，挂在它外面就看不见，所以跟进全屏元素里；平时挂在 body 上 */
+const home = () => document.fullscreenElement || document.body;
+function follow() {
+  if (!frame || frame.parentNode === home()) return;
+  /* moveBefore 搬动时不重载 iframe；没有这个接口的环境里重新挂一次（iframe 换父节点必然重载） */
+  if (typeof home().moveBefore === 'function') { home().moveBefore(frame, null); return; }
+  frame.remove(); frame = null; ready = null; host = null;
+  if (capsule.shown) mount().catch(error => console.error('lookup host', error));
+}
+
+/* 卡片或面板收起以后，键盘焦点如果还留在这一层里，还给阅读页：方向键、PageDown、Esc 才到得了阅读页 */
+function refocus() {
+  if (!frame || document.activeElement !== frame) return;
+  frame.blur();
+  window.focus();
+  if (document.activeElement === frame) document.body.focus?.();
 }
 
 /* 点读框不盖主窗口的顶栏：能用的范围从页面内容区的上沿开始（全屏阅读时就是整个窗口） */

@@ -7,8 +7,10 @@ import {modules} from './module-list.js';
 import {stateKey,withOldNames} from './storage-names.js';
 import {installLearningNotice} from './learning-notice.js';
 const internal=window.__TAURI_INTERNALS__,native=internal.invoke.bind(internal),api=(action,params={})=>native('service',{request:{action,...params}});
+/* 设置面板里 Anki 路径旁的「浏览…」（modules/v4.js）：和游戏宿主一样接原生的选文件 */
+window.__megulitPickExecutable=()=>native('pick_executable');
 const status=document.querySelector('#reader-status');let uiState={},context={},capsule={shown:false,right:0,bottom:0};let area={};
-const listeners={closed:new Set()};
+const listeners={closed:new Set(),menu:new Set()};
 /* 胶囊：文库有自己的位置（右下角起，可拖走），不动游戏里那一个；只在阅读页打开时出现 */
 window.__megulitReaderHost={kind:'library',view:()=>area,capsule:{key:'megulit-capsule-library',home:{out:{on:true,x:1e5,y:1e5}},visible:()=>capsule.shown,
  area:()=>({w:innerWidth-capsule.right,h:innerHeight-capsule.bottom})}};
@@ -27,7 +29,7 @@ const invoke=(command,args={})=>{
  if(command==='plugin:dialog|open')return native('pick_image');
  /* 窗口命令在阅读层里指的是覆盖层窗口，这里没有 */
  if(command.startsWith('plugin:window|')||['window_action','reader_connect'].includes(command))return Promise.resolve(null);
- if(command.startsWith('plugin:event|')||['service','pick_image'].includes(command))return native(command,args);
+ if(command.startsWith('plugin:event|')||['service','pick_image','pick_executable'].includes(command))return native(command,args);
  return api('reader_invoke',{scope:'library',command,args});
 };
 window.__megulitInvoke=invoke;window.__megulitNativeInvoke=invoke;window.__megulitOverlayRoute=()=>{};
@@ -78,8 +80,17 @@ try{
   menuOpen:()=>!!document.querySelector('.megulit-cn-dialog[open]'),
   closeMenu:()=>{if(document.querySelector('.megulit-cn-dialog[open]'))b.toggleGalMenu?.();},
   capsule:(shown,inset={})=>{capsule={shown:shown===true,right:Math.max(0,Number(inset.right)||0),bottom:Math.max(0,Number(inset.bottom)||0)};window.__megulitCapsule?.refresh();},
-  onClosed:fn=>{listeners.closed.add(fn);return()=>listeners.closed.delete(fn);}
+  onClosed:fn=>{listeners.closed.add(fn);return()=>listeners.closed.delete(fn);},
+  /* 设置面板收起时通知一次 */
+  onMenuClosed:fn=>{listeners.menu.add(fn);return()=>listeners.menu.delete(fn);}
  };
+ /* 设置面板开关：只看 open 属性，不写任何东西 */
+ let menuWasOpen=false;new MutationObserver(()=>{const open=!!document.querySelector('.megulit-cn-dialog[open]');if(menuWasOpen&&!open)for(const fn of listeners.menu)try{fn();}catch{}menuWasOpen=open;}).observe(document.body,{subtree:true,attributes:true,attributeFilter:['open']});
+ /* 点过卡片或面板以后键盘焦点在这一层里：阅读页的翻页键（方向键、PageUp / PageDown、Home / End、空格）没人处理时转给阅读页，
+    不让它们在这里失效。正在输入框、下拉框、滑块里时不转。 */
+ const READING_KEYS=new Set(['ArrowLeft','ArrowRight','ArrowUp','ArrowDown','PageUp','PageDown','Home','End',' ']);
+ addEventListener('keydown',e=>{if(e.defaultPrevented||!READING_KEYS.has(e.key)||e.ctrlKey||e.altKey||e.metaKey||e.target?.closest?.('input,textarea,select,[contenteditable],[role=slider],[role=tab],.megulit-cn-dialog'))return;
+  e.preventDefault();const page=window.parent;window.frameElement?.blur();page.focus();page.dispatchEvent(new page.KeyboardEvent('keydown',{key:e.key,code:e.code,shiftKey:e.shiftKey,bubbles:true,cancelable:true}));});
  /* 指针离开卡片 / 面板 / 胶囊（且没有按着拖动）就把事件还给书页 */
  addEventListener('pointermove',e=>{if(!e.buttons&&!solid(e.clientX,e.clientY)&&window.frameElement)window.frameElement.style.pointerEvents='none';},true);
  window.__MEGULIT_READER_READY__=true;document.documentElement.classList.add('megulit-ready');
