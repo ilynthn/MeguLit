@@ -5,6 +5,7 @@
 // State lives in config\library.json; the page adds the games to the Tomoyo library (media table) itself.
 const {LocaleEmulator,recommended}=require('./locale-emulator.cjs');
 const fs=require('node:fs'),path=require('node:path'),crypto=require('node:crypto');
+const {setImmediate:nextTurn}=require('node:timers/promises');
 const {registryString}=require('./registry-string.cjs');
 
 /* E601 engine fingerprints and their readers live in one registry (services/original-engines/registry.cjs) */
@@ -138,27 +139,27 @@ function steamCover(steam,appid){
   const hit=files.find(f=>typeof name==='string'?path.basename(f)===name:name.test(path.basename(f)));if(hit)return hit;}
  const old=path.join(steam,'appcache','librarycache',appid+'_library_600x900.jpg');return fs.existsSync(old)?old:'';
 }
-function steamGames(steam){
+function* steamCandidates(steam){
  steam=steamRoot(steam);
- if(!steam)return [];
- const out=[];for(const lib of steamLibraries(steam)){const apps=path.join(lib,'steamapps');let files=[];try{files=fs.readdirSync(apps).filter(n=>/^appmanifest_\d+\.acf$/i.test(n));}catch{}
+ if(!steam)return;
+ for(const lib of steamLibraries(steam)){const apps=path.join(lib,'steamapps');let files=[];try{files=fs.readdirSync(apps).filter(n=>/^appmanifest_\d+\.acf$/i.test(n));}catch{}
   for(const f of files){try{const t=fs.readFileSync(path.join(apps,f),'utf8');const appid=vdfValues(t,'appid')[0],name=vdfValues(t,'name')[0],dir=vdfValues(t,'installdir')[0];
    if(!appid||!dir||/^(228980|250820|1007|1070560|1391110|1493710|1628350|2180100)$/.test(appid)||/Steamworks|Redistributable|Proton|Steam Linux Runtime|SteamVR/i.test(name||''))continue;
-   const root=path.join(apps,'common',dir);if(fs.existsSync(root))out.push({source:'steam',appid,title:name||dir,root,cover:steamCover(steam,appid)});}catch{}}}
- return out;
+   const root=path.join(apps,'common',dir);if(fs.existsSync(root))yield {source:'steam',appid,title:name||dir,root,cover:steamCover(steam,appid)};}catch{}}}
 }
+const steamGames=steam=>Array.from(steamCandidates(steam));
 
 // Steam manifests also identify installations reached through ordinary folder settings.
 /* E-SteamOwned: Steam's install manifests are read by core/steam-owned.cjs (one reader for the scan and the launch) */
 function steamAppidFor(executable){const r=require('./steam-owned.cjs').steamOf(executable);return r?.installed?r.appid:'';}
 
 // ── Third-party folders: every sub-folder is one game (or the folder itself, if it is a game) ──────────────────
-function folderGames(folder){
- const out=[];let names=[];try{names=fs.readdirSync(folder);}catch{return out;}
- if(engineOf(folder))return [{source:'folder',title:label(folder),root:folder}];
- for(const n of names){const root=path.join(folder,n);try{if(!fs.statSync(root).isDirectory())continue;}catch{continue;}out.push({source:'folder',title:label(root),root});}
- return out;
+function* folderCandidates(folder){
+ let names=[];try{names=fs.readdirSync(folder);}catch{return;}
+ if(engineOf(folder)){yield {source:'folder',title:label(folder),root:folder};return;}
+ for(const n of names){const root=path.join(folder,n);try{if(!fs.statSync(root).isDirectory())continue;}catch{continue;}yield {source:'folder',title:label(root),root};}
 }
+const folderGames=folder=>Array.from(folderCandidates(folder));
 // Names to look a folder up by on VNDB. Downloaded folders are often "[160825][Nitroplus] 装甲悪鬼村正 DL版 Ver1.02":
 // dates, brand tags, edition and version words hide the title, so each is also tried with those removed, and the
 // longest Japanese/Chinese run on its own (user report 2026-11-09: a game never showed up in the library).
@@ -233,6 +234,14 @@ class Library{
   const saved=this.read();for(const key of libraryStateFields)if(!libraryScanFields.has(key))this.state[key]=saved[key];this.persisted=librarySnapshot(this.state);return true;
  }catch{return false;}}
  load(){return {...this.state,games:this.state.games.map(playableGame)};}
+ async scanGames(items,signal){
+  const games=[];
+  for(const game of items){
+   games.push(playableGame(game));
+   if(games.length%8===0){await nextTurn();signal?.throwIfAborted();}
+  }
+  return games;
+ }
  async findSteam(){return {path:await findSteam()};}
  check(kind,value){
   const input=String(value||'').trim(),p=kind==='steam'?steamRoot(input):input;if(!p)return {ok:false,message:'未填写'};
@@ -249,18 +258,23 @@ class Library{
     runs right after in the background (services/runtime.cjs library_scan); that pass asks VNDB a few folders at a time and keeps
     the answers (Lookups), so a later refresh asks again only for names it has not asked lately. */
  async scan(progress=()=>{},{incremental=false,network=true,signal}={}){
+  const state=this.state;
   this.lookups=0;const lookups=new Lookups(this.logRoot,signal),covers=[];
   // Folders in the user's game folders that could not be confirmed as visual novels (unknown engine and no VNDB
   // match) are reported instead of vanishing, so the library can offer to add them by hand.
   this.unconfirmed=[];this.confirmedFolderMatches=new Set();
   require('./steam-owned.cjs')._internal.cache.clear();
-  const found=[],skipped=[];this.restorable=new Map();if(this.state.steamPath)found.push(...steamGames(this.state.steamPath));for(const f of this.state.folders)found.push(...folderGames(f));
-  const known=new Map(this.state.games.map(g=>[String(g.dir||'').toLowerCase(),g]));if(!this.state.notGal)this.state.notGal={};const games=[],scanned=new Set();let i=0;
+  const found=[],skipped=[];this.restorable=new Map();
+  for(const source of [steamCandidates(state.steamPath),...state.folders.map(folderCandidates)]){
+   for(const candidate of source){found.push(candidate);if(found.length%8===0){await nextTurn();if(signal?.aborted)return;}}
+  }
+  const known=new Map(state.games.map(g=>[String(g.dir||'').toLowerCase(),g]));if(!state.notGal)state.notGal={};const games=[],scanned=new Set();let i=0;
   try{fs.mkdirSync(this.coverDir,{recursive:true});}catch{}
   /* the network pass asks VNDB for every folder that needs it, LOOKUPS_AT_ONCE at a time; the loop below then reads the answers */
   if(network){const asks=[],seen=new Set();
-   for(const c of found){const rootKey=c.root.toLowerCase();if(seen.has(rootKey))continue;seen.add(rootKey);
-    let stamp=0;try{stamp=Math.round(fs.statSync(c.root).mtimeMs);}catch{}if(this.state.notGal[rootKey]===stamp&&!known.has(rootKey))continue;
+   for(const [index,c] of found.entries()){if(index)await nextTurn();if(signal?.aborted)return;
+    const rootKey=c.root.toLowerCase();if(seen.has(rootKey))continue;seen.add(rootKey);
+    let stamp=0;try{stamp=Math.round(fs.statSync(c.root).mtimeMs);}catch{}if(state.notGal[rootKey]===stamp&&!known.has(rootKey))continue;
     const g=findGame(c.root);if(!g?.exe)continue;const previous=known.get(g.dir.toLowerCase());
     if(incremental&&previous&&!previous.steamRejected&&!previous.pendingLookup&&String(previous.exe).toLowerCase()===g.exe.toLowerCase())continue;
     const appid=c.appid||steamAppidFor(g.exe);
@@ -269,12 +283,13 @@ class Library{
      asks.push(async()=>{for(const n of lookupQueries(names))if(await lookups.vn(n,false))break;});}}
    await pool(asks,LOOKUPS_AT_ONCE,ask=>ask(),signal);
    if(signal?.aborted)return;}
-  for(const c of found){progress({done:i++,total:found.length,title:c.title});
+  for(const c of found){if(i)await nextTurn();if(signal?.aborted)return;
+   progress({done:i++,total:found.length,title:c.title});
    if(scanned.has(c.root.toLowerCase()))continue;
    scanned.add(c.root.toLowerCase());
    // Folders already found not to be a visual novel are skipped until their contents change (start-up checks stay fast).
    const stamp=(()=>{try{return Math.round(fs.statSync(c.root).mtimeMs);}catch{return 0;}})(),rootKey=c.root.toLowerCase();
-   if(this.state.notGal[rootKey]===stamp&&!known.has(rootKey)){scanLog(this.logRoot,{source:c.source,appid:c.appid||'',title:c.title,dir:c.root,result:'skipped',why:'not-gal-cached'});if(c.source==='folder')this.unconfirmed.push({title:c.title,dir:c.root});continue;}
+   if(state.notGal[rootKey]===stamp&&!known.has(rootKey)){scanLog(this.logRoot,{source:c.source,appid:c.appid||'',title:c.title,dir:c.root,result:'skipped',why:'not-gal-cached'});if(c.source==='folder')this.unconfirmed.push({title:c.title,dir:c.root});continue;}
    const g=findGame(c.root);
    // A visual-novel folder whose only program is a translated edition (CLANNAD's clannadFV_sc.exe, the original REALLIVE.EXE
    // moved aside by the patch) is kept as a library game in that language; the game language dialog offers the original.
@@ -303,7 +318,7 @@ class Library{
    // Steam also installs software. An AppID link or a specific visual-novel engine confirms an automatic entry.
    if((!g.engine||g.engine.generic)&&!vn){
     if(!lookupFailed){
-     this.state.notGal[rootKey]=stamp;
+     state.notGal[rootKey]=stamp;
      if(c.source==='steam'&&previous){
       games.push(previous.source==='manual'?{...previous,missing:false}:{...previous,steamRejected:true,vndbId:null,vndbSteamAppid:null,missing:false});
      }
@@ -314,7 +329,7 @@ class Library{
     scanLog(this.logRoot,{source:c.source,appid:c.appid||'',title:c.title,dir:g.dir,exe:g.exe,result:'skipped',why:lookupFailed?'vndb-unreachable':'not-gal',engine:g.engine?.name||''});
     if(c.source==='folder')this.unconfirmed.push({title:c.title,dir:g.dir,exe:g.exe});
     continue;
-   }delete this.state.notGal[rootKey];
+   }delete state.notGal[rootKey];
    const old=known.get(g.dir.toLowerCase())||{};const key=crypto.createHash('sha1').update(g.dir.toLowerCase()).digest('hex').slice(0,16);
    const identityChanged=c.source==='steam'&&String(old.vndbId||'')!==String(vn?.id||'');
    let cover=!identityChanged&&old.cover&&fs.existsSync(old.cover)?old.cover:'';
@@ -331,10 +346,16 @@ class Library{
   if(signal?.aborted)return;
   progress({done:found.length,total:found.length,title:''});
   // Games found earlier that are now gone are kept (their media entries stay), only marked missing.
-  for(const old of this.state.games)if(!games.some(g=>g.dir.toLowerCase()===String(old.dir||'').toLowerCase()))games.push({...old,missing:old.source==='manual'?!fs.existsSync(old.exe):true});
-  const latest=this.read();for(const key of ['steamPath','folders','localeAutoJapanese','localePath','autoSeries'])if(latest[key]!==undefined)this.state[key]=latest[key];
+  const listed=new Set(games.map(g=>g.dir.toLowerCase()));
+  for(const old of state.games){
+   const dir=String(old.dir||'').toLowerCase();
+   if(!listed.has(dir)){listed.add(dir);games.push({...old,missing:old.source==='manual'?!fs.existsSync(old.exe):true});}
+  }
+  const latest=this.read();for(const key of ['steamPath','folders','localeAutoJapanese','localePath','autoSeries'])if(latest[key]!==undefined)state[key]=latest[key];
+  const verified=new Set(latest.games.filter(g=>g.exe&&g.hook==='verified').map(g=>g.exe.toLowerCase()));
+  for(const game of games)if(game.exe&&verified.has(game.exe.toLowerCase()))game.hook='verified';
   lookups.save();
-  this.state.scanVersion=5;this.state.games=games;this.write();return games.concat(skipped);
+  state.scanVersion=5;state.games=games;this.state=state;this.write();return games.concat(skipped);
  }
  manualAdd(value){
   const exe=path.resolve(String(value?.exe||'').trim());if(!/\.exe$/i.test(exe)||!fs.existsSync(exe)||!fs.statSync(exe).isFile())throw Error('请选择现有游戏 exe 文件');

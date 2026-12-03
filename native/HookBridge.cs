@@ -1235,9 +1235,10 @@ static bool GdiProbeable(Candidate c){return c!=null&&!c.embed&&!ConversionHook(
   lock(Gate){
    if(!SeparateTmpTarget&&Selected!=key)return;
    foreach(string frame in SourceFrames.Feed(key,text)){
-    if(ScriptBox(frame,ScriptGeneration))continue;
+    if(ScriptBox(frame,ScriptGeneration)||frame.StartsWith("seq ",StringComparison.Ordinal))continue;
     string[] fields=frame.Split(new[]{'\t'},5);uint generation,mode,language;
     if(fields.Length!=5||!UInt32.TryParse(fields[0],out generation)||!UInt32.TryParse(fields[1],out mode)||mode>4||!UInt32.TryParse(fields[2],out language)||language>1||fields[3].Length>200||fields[4].Length>4000)continue;
+    fields[4]=fields[4].Replace("\\n","\n"); // the hook writes a line break as a backslash and n (UnityEngine.cpp higurashi_text)
     if(!String.IsNullOrWhiteSpace(fields[4])){ReceivedText=true;LastSourceAt=DateTime.UtcNow;}
     ScriptGeneration=generation;
     Emit(new{type="hookSource",sourceName="MeguLitHigurashi",text=fields[4],higurashiGeneration=generation,higurashiMode=mode,higurashiLanguage=language,higurashiSpeaker=fields[3],streamProbe=probe});

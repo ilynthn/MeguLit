@@ -53,7 +53,16 @@ test('cold run: once per game, off when the setting is off, a failure is not ret
   const runs=[];let outcome='timeout';
   cold._setRunner((job,report,done)=>{runs.push({job,report});setImmediate(()=>{if(outcome==='done'){const d=scenes.ENGINES['kirikiri-dump'].captureDir(dir);fs.writeFileSync(path.join(d,'hx-done-scn.xp3.txt'),'done');}done(outcome);});},()=>false);
   const settle=()=>new Promise(r=>{const stop=cold.onDone(()=>{stop();r();});});
-  let wait=settle();assert.strictEqual(cold.consider(root,game),true);assert.strictEqual(cold.status(root,game.executable).state,'preparing');await wait;
+  assert.strictEqual(await cold.considerLibrary(root,[game],{enabled:false}),0);
+  const stopping=new AbortController(),interrupted=cold.considerLibrary(root,[game],{signal:stopping.signal});
+  stopping.abort();
+  assert.strictEqual(await interrupted,0);
+  assert.strictEqual(runs.length,0,'disabled or stopped scans never start a cold run');
+  let wait=settle();
+  const scanning=cold.considerLibrary(root,[game]);
+  assert.strictEqual(runs.length,0,'scanning yields before inspecting an archive');
+  assert.strictEqual(await scanning,1);
+  assert.strictEqual(cold.status(root,game.executable).state,'preparing');await wait;
   assert.strictEqual(runs.length,1);assert.strictEqual(cold.status(root,game.executable).result,'timeout');
   assert.strictEqual(cold.consider(root,game),false,'a failure is not retried by itself');
   outcome='done';wait=settle();assert.strictEqual(cold.consider(root,game,{force:true}),true);await wait;

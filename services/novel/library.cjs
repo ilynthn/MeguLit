@@ -488,12 +488,14 @@ function shelf(db, root) {
     const book = byId.get(first.id);
     const displayTitle = editions.canonicalTitle(first);
     const bookNames = [...first.aliases, first.title, ...others.flatMap(item => [item.title, ...item.aliases])];
-    if (!others.length) return { ...book, title: displayTitle, aliases: [...new Set(bookNames)] };
+    /* 文件里没写作者（PDF 常见）：用已经核对过是同一本书的书目上的作者（editionRecords），不显示「作者未知」 */
+    const author = book.author || first.author || '';
+    if (!others.length) return { ...book, author, title: displayTitle, aliases: [...new Set(bookNames)] };
     const versions = others.map(item => byId.get(item.id));
     const pairedCover = editions.languageOf(first) === 'ja'
       ? versions.find(version => editions.languageOf(version) === 'zh' && version.cover)?.cover : '';
     /* 一张书卡合并了几个语言版本时，各版本的分类都带上：在哪个版本上手动改了分类，书架都能按它筛到。 */
-    return { ...book, cover: book.cover || pairedCover || '', title: displayTitle, aliases: [...new Set(bookNames)], editions: [first, ...others].map(editionSummary),
+    return { ...book, author, cover: book.cover || pairedCover || '', title: displayTitle, aliases: [...new Set(bookNames)], editions: [first, ...others].map(editionSummary),
       classifications: [first, ...others].map(item => classes.get(item.id)),
       editionPending: book.editionPending || versions.some(version => version.editionPending) };
   });
@@ -526,7 +528,7 @@ function detail(db, root, id) {
     book: {
       id: row.id,
       title: displayTitle,
-      author: row.author,
+      author: row.author || edition?.author || '',
       intro: row.intro,
       localInfo,
       languages: row.languages,
