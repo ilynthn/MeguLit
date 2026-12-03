@@ -4,6 +4,7 @@ const run=promisify(execFile);
 const wheelName='pip-26.3-py3-none-any.whl',wheelSha='f3b60b20ffaadd4415ed7957212a38ac63fa4c5fa375bd0f4a797777940fad13';
 async function ensurePip(python,root){
  try{await run(python,['-m','pip','--version'],{windowsHide:true,timeout:15000});return;}catch{}
+ if(process.platform==='darwin')throw Error('MACOS_PYTHON_PIP_UNAVAILABLE');
  const wheel=path.join(root,'runtime','wheels',wheelName);
  if(!fs.existsSync(wheel)||createHash('sha256').update(fs.readFileSync(wheel)).digest('hex')!==wheelSha)throw Error('PYTHON_INSTALLER_MISSING: reinstall the bundled Python installer');
  // Use pip's verified wheel directly; no system Python or get-pip script is required.
