@@ -75,11 +75,10 @@ const droppedPaths = event => [...(event.dataTransfer?.files || [])].map(file =>
 /* 样式表用模块 URL 兜底挂载：index.html 里的 <link> 若被资源层拦掉，这里仍然能加载（同 detail-story.js 的做法） */
 let stylePromise = null;
 function ensureNovelStyle() {
+  if (stylePromise) return stylePromise;
+  if (document.querySelector('link[data-novel-style]')) return Promise.resolve();
   /* 带时间戳：改了样式表立刻生效，避免 WebView 缓存旧版 */
   const href = new URL('./novel.css', import.meta.url).href + '?v=' + Date.now();
-  const existing = document.querySelector('link[data-novel-style]');
-  if (existing) return Promise.resolve();
-  if (stylePromise) return stylePromise;
   const link = document.createElement('link');
   link.rel = 'stylesheet';
   link.href = href;
@@ -94,7 +93,6 @@ function ensureNovelStyle() {
 
 export async function mountNovel(main, ctx) {
   if (!main.isConnected) return;
-  ensureNovelStyle();
   const { api, invoke, locale = 'zh', esc, toast, isCurrent = () => true, openSettings } = ctx;
   const w = novelMessages[locale] || novelMessages.zh;
   const sourceText = discoverMessages(locale);
@@ -110,6 +108,8 @@ export async function mountNovel(main, ctx) {
   const page = document.createElement('div');
   page.className = 'novel-page';
   main.replaceChildren(page);
+  await ensureNovelStyle();
+  if (!page.isConnected || !isCurrent()) return;
 
   let alive = true;
   let tab = 'shelf';
