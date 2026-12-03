@@ -10,6 +10,7 @@ import {openProfilePanel} from './profile-panel.js';
 import {enhanceSelects} from './select-control.js';
 import {configureSpeech} from './speech-settings.js';
 import {mountRuntimePacks} from './runtime-packs.js';
+import {mountAdaptComponents} from './adapt-component-settings.js';
 import {discoverMessages, mountNovelSourceSettings} from './novel-discover.js';
 let stopPacks=()=>{};
 const categoryStateKey='megulit-settings-open-categories';
@@ -110,6 +111,7 @@ export async function renderSettings({main,api,invoke,text,locale,esc,toast,head
  };
  content.insertAdjacentHTML('beforeend',`${scoped?`<section class="profile-selector"><span>${labels.profile}</span><select id="settings-profile"><option value="">${labels.global}</option>${data.profiles.map(p=>`<option value="${p.id}" ${p.id===profile?'selected':''}>${esc(p.name)}</option>`).join('')}</select></section>`:''}<form id="advanced-settings-form"><h2 class="settings-section-title">${esc(group.label[locale])}</h2>${pages.length>1?`<div class="settings-page-tabs" role="tablist">${pages.map(page=>`<button type="button" role="tab" aria-selected="${page.id===activePage}" aria-controls="settings-page-${page.id}" data-page="${page.id}">${esc(page.label[locale])}</button>`).join('')}</div>`:''}${pages.map(page=>`<section class="panel settings-page" id="settings-page-${page.id}" data-page-panel="${page.id}" ${page.id!==activePage?'hidden':''}>${page.fields.map(field=>`<label class="settings-row"><span class="setting-description"><span class="settings-label">${esc(pageLabel(field.label[locale],page.label?.[locale]))}</span>${fieldHelp(field.scope||section,field.key,locale)?`<small class="settings-help">${esc(fieldHelp(field.scope||section,field.key,locale))}</small>`:''}</span>${input(field)}</label>`).join('')}</section>`).join('')}</form>${section==='translation'?`<section class="panel key-panel"><h2 class="panel-title">${labels.apiKey}</h2><p class="settings-help">${labels.keyHint}</p><div class="input-group"><input id="translation-key" type="password" autocomplete="new-password" placeholder="${data.hasSavedKeys?'••••••••':''}" aria-label="${labels.apiKey}"><button class="secondary" id="save-translation-key">${labels.saveKey}</button></div></section>`:''}`);
  const form=content.querySelector('#advanced-settings-form');mountSettingsPreview({content,section,values,locale,readerLayout:data.readerLayout});
+ if(section==='online')mountAdaptComponents({form,api,locale,toast,failed:text.serviceFailed});
  mountPathPickers({form,fields,invoke,locale,toast,macHost:data.macHost});
  const showPage=()=>{form.querySelectorAll('[data-page-panel]').forEach(panel=>panel.hidden=panel.dataset.pagePanel!==activePage);form.querySelectorAll('[data-page]').forEach(button=>button.setAttribute('aria-selected',
   String(button.dataset.page===activePage)));};

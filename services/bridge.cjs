@@ -190,7 +190,9 @@ async function launch(db,id,runtime=null,windowsLaunch=false,{retried=false,redi
   }
   /* owner test entries (private Steam / publisher) keep the installed engine code */
   if (!processQueryFailed && focused === 'absent' && runtime && !privateLaunchPolicy && !require('../core/library-mode.cjs').libraryOnly(root)) {
-    componentGame = require('./adapt-components.cjs').start(root, gameProcessExe, profile.engine || game.engine);
+    componentGame = require('./adapt-components.cjs').start(root, gameProcessExe, profile.engine || game.engine, {
+      resolveWork:() => require('./game-detail.cjs').workIdentity(root, game, original).vndbId
+    });
   }
   trace('launch-request',{windowsLaunch});markLaunch(id,'request');
   /* a Windows feature install window the game still opens is closed at once (the game goes on as if it was cancelled);

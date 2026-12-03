@@ -40,6 +40,8 @@ async function handle(db,root,request,runtime=null){
   case 'adapter_auto_run':return require('./probe-auto.cjs').run(root,db,{ids,probeFirst:false});
   case 'adapter_consent_revoke':return require('./adapter-sample.cjs').revoke(root);
   case 'adapter_packs_status':return require('./adapter-feed.cjs').status(root);
+  case 'adapter_components_status':return require('./adapt-components.cjs').status(root);
+  case 'adapter_component_enable':return require('./adapt-components.cjs').setEnabled(root,request);
   case 'adapter_packs_sync':return require('./adapter-feed.cjs').syncNow(root);
   case 'adapter_runtime_status':case 'adapter_runtime_explain':case 'adapter_runtime_enable':case 'adapter_runtime_game':case 'adapter_runtime_harvest':case 'adapter_runtime_cancel':case 'adapter_runtime_findings':case 'adapter_runtime_forget':
    return require('./runtime-harvest.cjs').handle(db,root,request,emit);

@@ -56,6 +56,19 @@ test('without a package the installed module, filename, bytes and module cache s
   assert.deepEqual(f.logs,[]);
 });
 
+test('settings can disable a locally installed signed package and restore the built-in reader',t=>{
+  const f=fixture(t);
+  f.publish('1',{[reader]:"module.exports='updated'"});
+  const running=f.begin();
+  const [pack]=components.status(f.root,f.options);
+  assert.equal(pack.source,'local');assert.equal(pack.state,'applied');
+  components.setEnabled(f.root,{engine,enabled:false});
+  running.finish();
+  assert.equal(running.requireAdapt(reader),'updated');
+  assert.equal(f.begin().requireAdapt(reader),require(path.join(f.root,reader)));
+  assert.equal(components.status(f.root,f.options)[0].state,'disabled');
+});
+
 for (const [name,reason,edit,after] of [
   ['wrong signing key','UNKNOWN_KEY',null,dir=>put(path.join(dir,'manifest.sig'),JSON.stringify({alg:'ed25519',keyId:'k1',value:'AAAA'}))],
   ['invalid Ed25519 signature','BAD_SIGNATURE',null,dir=>put(path.join(dir,'manifest.sig'),JSON.stringify({alg:'ed25519',keyId:'c1',value:'AAAA'}))],

@@ -25,7 +25,7 @@ export default {
     }
     if (request.method !== 'GET' && request.method !== 'HEAD') return new Response('method not allowed', { status: 405 });
 
-    if (path === '/latest.json' || path === '/releases.json') {
+    if (path === '/latest.json' || path === '/releases.json' || path === '/adapt-components.json') {
       const obj = await env.BUCKET.get(path.slice(1));
       if (!obj) return json({ error: 'not synced yet' }, 0, 503);
       return new Response(request.method === 'HEAD' ? null : obj.body, {
@@ -67,7 +67,7 @@ export default {
     if (path.startsWith('/files/')) {
       const key = path.slice(1);
       const privateFile = url.pathname === path && MACOS_TEST_FILE.test(key);
-      if (privateFile || INSTALLER.test(key) || SETUP_EXE.test(key) || RUNTIME_FILE.test(key))
+      if (privateFile || INSTALLER.test(key) || SETUP_EXE.test(key) || RUNTIME_FILE.test(key) || COMPONENT_FILE.test(key))
         return serveFile(request, env, ctx, key, privateFile);
     }
     if (path === '/') return Response.redirect(`${SITE}/#download`, 302);
@@ -78,6 +78,7 @@ export default {
 // Content-addressed files never change, so they cache forever at the edge. Range requests resume broken downloads.
 // E383 runtime packs and the llama.cpp build are mirrored by hand (Release / docs); prune never touches them.
 const INSTALLER = /^files\/[0-9a-f]{64}\/MeguLit-v[\d.]+-win-x64\.zip$/;
+const COMPONENT_FILE = /^files\/[0-9a-f]{64}\/megulit-adapt\.zip$/;
 const SETUP_EXE = /^files\/[0-9a-f]{64}\/MeguLit-v\d+\.\d+\.\d+-win-x64-setup\.exe$/;
 const RUNTIME_FILE = /^files\/(runtime-v[\d.]+\/MeguLit-runtime-(base|reading|voice)-v[\d.]+\.zip|runtime-dump-v[\d.]+\/MeguLit-runtime-dump-v[\d.]+\.zip|b\d+\/llama-b\d+-bin-win-vulkan-x64\.zip|anki\/anki-[\d.]+-win-x64\.msi)$/; // anki: the official installer (ankitects/anki, GitHub release digest checked), for one-click install
 const MACOS_TEST_FILE = /^files\/[0-9a-f]{64}\/(?:MeguLit-macOS-(?:ARM64|Intel)\.zip|MeguLit-macOS-Install\.md|SHA256SUMS\.txt)$/;
