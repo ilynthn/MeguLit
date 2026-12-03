@@ -22,16 +22,26 @@ class MacAnkiProcess extends AnkiProcess {
   find() { return findApp(this.config().ankiPath); }
 
   start() {
-    return this.starting ??= this.connect().finally(() => { this.starting = null; });
+    if (this.starting) return this.starting;
+    const generation = ++this.startGen;
+    const task = this.connect(generation).finally(() => {
+      if (this.starting === task) this.starting = null;
+    });
+    this.starting = task;
+    return task;
   }
-  async connect() {
-    if (await this.online()) return {running:true, started:false};
+  async connect(generation) {
+    const check = () => { if (generation !== this.startGen) throw Error('ANKI_OFFLINE'); };
+    const online = await this.online();
+    check();
+    if (online) return {running:true, started:false};
     const app = this.find();
     if (!app) throw Error('ANKI_MAC_SETUP');
     if (ankiConnectInstalled() === false) throw Error('ANKI_CONNECT_MISSING');
     await this.launch(app, true);
     const deadline = this.now() + 10000;
     do {
+      check();
       if (await this.online()) return {running:true, started:false};
       await this.wait(500);
     } while (this.now() < deadline);
