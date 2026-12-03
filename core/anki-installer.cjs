@@ -52,6 +52,7 @@ async function runInstaller(root,file){
 /* start(root,{runtime,fetcher}) begins (or joins) the job: download, install, AnkiConnect, start and connect */
 function start(root,{runtime=null,fetcher=fetch,install=runInstaller,china=inChina(),
  find=()=>runtime?runtime.ankiProcess().find():ankiProcess.find('',process.env,undefined,root)}={}){
+ if(process.platform==='darwin')throw Error('ANKI_MAC_SETUP');
  if(job)return status();
  state={phase:'downloading',received:0,total:PACKAGE.size,error:''};
  job=(async()=>{try{

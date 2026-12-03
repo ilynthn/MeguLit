@@ -50,7 +50,7 @@ class Services{
   const epoch=this.epoch,signal=this.controller.signal,check=()=>{if(this.stopping||epoch!==this.epoch)throw Error('语音启动已取消');};
   const probe=async(ms=1000)=>{try{const r=await this.fetch(url+'/version',{signal:AbortSignal.any([signal,AbortSignal.timeout(ms)])});return r.ok;}catch{return false;}};
   const job=(async()=>{await this.releasing;check();const ready=await probe();check();if(ready)return;
-   if(url!=='http://127.0.0.1:10101')throw speechError('SPEECH_REMOTE_UNREACHABLE','无法连接所配置的 AivisSpeech 地址，请先启动对应引擎');
+   if(process.platform==='darwin'||url!=='http://127.0.0.1:10101')throw speechError('SPEECH_REMOTE_UNREACHABLE','无法连接所配置的 AivisSpeech 地址，请先启动对应引擎');
    const exe=this.exe;if(!fs.existsSync(exe))throw speechError('SPEECH_ENGINE_MISSING','缺少 AivisSpeech 引擎，请完整解压语音组件');
    // Something holds 10101: an engine busy with a long synthesis gets more time to answer; anything else blocks a new engine from binding.
    if(await this.portOpen(10101)){check();if(await probe(8000)){check();return;}throw speechError('SPEECH_PORT_BUSY','端口 10101 被其他程序占用，AivisSpeech 无法启动；请关闭占用它的程序（或另一个 AivisSpeech）后重试');}check();
