@@ -53,33 +53,59 @@ test('a late native window in the launched process tree becomes hidden', {skip:p
  });
  const script = path.join(scratch, 'window.ps1');
  fs.writeFileSync(script, `
-Add-Type @"
+$ErrorActionPreference='Stop'
+Add-Type -ReferencedAssemblies System.Windows.Forms @"
 using System;
 using System.Runtime.InteropServices;
-public class ProbeWindow {
- [DllImport("user32.dll",CharSet=CharSet.Unicode)]
- public static extern IntPtr CreateWindowEx(int ex,string cls,string title,uint style,int x,int y,int w,int h,IntPtr parent,IntPtr menu,IntPtr instance,IntPtr param);
- [DllImport("user32.dll")] public static extern bool SetWindowPos(IntPtr h,IntPtr after,int x,int y,int w,int height,uint flags);
- [DllImport("user32.dll")] public static extern bool IsWindowVisible(IntPtr h);
+using System.Windows.Forms;
+public sealed class ProbeWindow : NativeWindow {
+ [DllImport("user32.dll")] static extern bool SetWindowPos(IntPtr h,IntPtr after,int x,int y,int w,int height,uint flags);
+ [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr h);
+ [DllImport("user32.dll")] static extern void PostQuitMessage(int code);
+ bool shown, hidden;
+ protected override void WndProc(ref Message m) {
+  base.WndProc(ref m);
+  if(m.Msg!=0x47)return; // WM_WINDOWPOSCHANGED
+  if(IsWindowVisible(m.HWnd))shown=true;
+  else if(shown && !hidden){hidden=true;PostQuitMessage(0);}
+ }
+ public bool Observe() {
+  CreateHandle(new CreateParams { ClassName="STATIC", Caption="Profile loaded", Style=unchecked((int)0x80000000),
+    ExStyle=0x08000080, X=-32000, Y=-32000, Width=1, Height=1 });
+  try {
+   if(!SetWindowPos(Handle,IntPtr.Zero,0,0,0,0,0x57) || !shown)return false;
+   Application.Run(); // Dispatch the cross-thread hide and exit on the native visibility change.
+   return hidden && !IsWindowVisible(Handle);
+  } finally { DestroyHandle(); }
+ }
 }
 "@
-$z=[IntPtr]::Zero
-$h=[ProbeWindow]::CreateWindowEx(0x08000080,'STATIC','Profile loaded',0x80000000L,-32000,-32000,1,1,$z,$z,$z,$z)
-if($h -eq $z){exit 2}
-if(![ProbeWindow]::SetWindowPos($h,$z,0,0,0,0,0x57)){exit 3}
-$until=[DateTime]::UtcNow.AddSeconds(12)
-while([ProbeWindow]::IsWindowVisible($h) -and [DateTime]::UtcNow -lt $until){Start-Sleep -Milliseconds 20}
-if([ProbeWindow]::IsWindowVisible($h)){exit 4}
+if(!(New-Object ProbeWindow).Observe()){exit 4}
+# This second HWND only exists after the real watcher already found the first one.
+if(!(New-Object ProbeWindow).Observe()){exit 4}
 `);
  const runner = new AnkiProcess({});
  const born = Date.now()-1;
- const child = spawn(process.execPath, ['-e',
-  "const c=require('node:child_process').spawn('powershell.exe',['-NoProfile','-NonInteractive','-ExecutionPolicy','Bypass','-File',process.argv[1]],{windowsHide:true});c.on('exit',code=>process.exit(code??1))", script],
-  {windowsHide:true,stdio:'ignore'});
- t.after(() => {runner.stopWatch(); child.kill(); fs.rmSync(scratch, {recursive:true,force:true});});
- const exited = once(child, 'exit');
+ // Disconnecting the intermediate launcher also closes its own fixture child if
+ // the test's outer hang guard fires while the window is still waiting.
+ const child = spawn(process.execPath, ['-e', `
+  const c=require('node:child_process').spawn('powershell.exe',['-NoProfile','-NonInteractive','-ExecutionPolicy','Bypass','-File',process.argv[1]],{windowsHide:true,stdio:'inherit'});
+  process.on('disconnect',()=>c.kill());
+  c.on('exit',code=>process.exit(code??1));
+  c.on('error',()=>process.exit(1));
+ `, script], {windowsHide:true,stdio:['ignore','ignore','pipe','ipc']});
+ let errors='';child.stderr.setEncoding('utf8').on('data',s=>{errors+=s;});
+ const exited = once(child, 'close');
+ const disconnect=()=>{if(child.connected)child.disconnect();};
+ t.signal.addEventListener('abort',disconnect,{once:true});
  runner.watchOwned(child.pid,born);
- assert.equal((await exited)[0], 0, 'real HWND became hidden');
+ const watcherExited=new Promise(resolve=>runner.watcher.once('close',resolve));
+ t.after(async () => {
+  t.signal.removeEventListener('abort',disconnect);
+  runner.stopWatch();disconnect();
+  try{await Promise.all([exited,watcherExited]);}finally{fs.rmSync(scratch,{recursive:true,force:true});}
+ });
+ assert.equal((await exited)[0], 0, 'real HWND became hidden: '+errors);
 });
 
 test('both reader launch handlers use the service launcher', () => {
