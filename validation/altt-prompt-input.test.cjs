@@ -113,7 +113,20 @@ test('a saved translation prompt can be edited and reopened when only the work i
   await edge.send('Emulation.setFocusEmulationEnabled', { enabled: true });
   await edge.send('Page.addScriptToEvaluateOnNewDocument', { source: STUB });
   const url = 'http://127.0.0.1:' + web.address().port + '/reader/index.html';
-  const box = "document.querySelector('.megulit-cn-dialog[open] [name=galTranslationPrompt]')";
+  const dialog = '.megulit-cn-dialog[open]';
+  const promptField = '[name=galTranslationPrompt]';
+  const box = `document.querySelector('${dialog} ${promptField}')`;
+
+  function waitForVisible(selector) {
+    return edge.evaluate(`new Promise(resolve => {
+      function check() {
+        const field = document.querySelector(${JSON.stringify(selector)});
+        if (field?.checkVisibility({ visibilityProperty: true })) resolve();
+        else requestAnimationFrame(check);
+      }
+      check();
+    })`);
+  }
 
   async function openTranslationSettings(pid, styleKey) {
     reader.setWorkPrompt('work-a');
@@ -125,17 +138,12 @@ test('a saved translation prompt can be edited and reopened when only the work i
     await edge.evaluate(`const b = window.__megulitChinese;
       for (const {method, args} of ${JSON.stringify(replies)}) b[method]?.(...args);
       b.gameStyleStatus(${JSON.stringify(profile)});
-      b.restoreSettings({provider:'deepseek', model:'deepseek-flash'});
-      b.openSettings();`);
+      b.restoreSettings({provider:'deepseek', model:'deepseek-flash'});`);
+    // The mode switch hides the whole page, including the dialog that takes focus when opened.
+    await waitForVisible('body');
+    await edge.evaluate('window.__megulitChinese.openSettings()');
     await edge.evaluate("document.querySelector('.megulit-cn-dialog[open] [data-menu-key=translate]').click()");
-    await edge.evaluate(`new Promise(resolve => {
-      const panel = ${box}.closest('dialog');
-      function visible() {
-        if (!panel.dataset.surfacePending && !panel.classList.contains('megulit-menu-enter')) resolve();
-        else requestAnimationFrame(visible);
-      }
-      visible();
-    })`);
+    await waitForVisible(`${dialog}:not([data-surface-pending], .megulit-menu-enter) ${promptField}`);
     return edge.evaluate(box + '.value');
   }
 

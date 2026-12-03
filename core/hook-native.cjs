@@ -724,6 +724,7 @@ class HookNative{
   }
   P.paging=true;P.auxPageAt=this.now();
   if(prev&&prev!==cur&&!k.includes(prev)&&this.pageSaidSame===true&&P.auxResetFor!==cur){P.auxResetFor=cur;this.pageSaidSame=false;this.trace('page turned before this line (the page text no longer holds the line before it)');this.emit({type:'hookPage',engine:'text',reset:true,at:this.now()});}}catch{}}
+ scriptPageRedraw(text){const rows=String(text||'').split(String.fromCharCode(10)).map(HookNative.flat).filter(Boolean);if(rows.length<2)return false;const said=new Set([HookNative.flat(this.lastSource),...(this.recentSources||[])].filter(Boolean));return rows.some(r=>said.has(r));}
  /* Exclude every occurrence of the current sentence, including overlapping redraws. A previous sentence must
     survive in a separate gap; a speaker prefix or suffix cannot make a substring into a second sentence. */
  static retainedPrevious(page,previous,current){if(!previous||!current)return false;let end=0;for(let at=page.indexOf(current);at>=0;at=page.indexOf(current,at+1)){if(at>end&&page.slice(end,at).includes(previous))return true;end=Math.max(end,at+current.length);}return page.slice(end).includes(previous);}
@@ -735,6 +736,10 @@ class HookNative{
     came here as aux text, went to the art path and its translation was drawn over the game's own line. A line from the same hook
     as the dialogue stream is dialogue, never art text. */
   if(m.sourceName&&this.dialogueHook&&String(m.sourceName)===this.dialogueHook)return;/* nor choice text (user: 「不是选项」) */
+  /* 2026-12-04 (ひぐらしのなく頃に奉 綿流し編, first launch: 「choice locate options=[目覚まし代りは…, ……あれ。, …今日は日曜日…]」) the NVL text box
+     redraws its whole page through its own setter. With the script reader on, rows that hold a line the script already gave are that
+     page, not options. */
+  if(this.higurashiSourceActive()&&this.scriptPageRedraw(m.text)){this.trace('choice aux skipped: the text box redrew the script page');return;}
   if(this.recoverPageAside(m))return;
   /* 2026-11-15 (死に逝く君、館に芽吹く憎悪: the side stream's 「X　X　」 frame came 4-25 ms before the dialogue stream's line, was located
      as art text and drawn translated next to the subtitle): a side-stream text waits until the dialogue line of that moment

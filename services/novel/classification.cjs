@@ -179,6 +179,8 @@ function fileKind(root, row) {
   return images >= 8 && row.word_count / images < 150 ? 'comic' : 'novel';
 }
 
+/* 有正文的文件配到漫画条目只能是改编版：分类不采信它（fromRecords），配书目、取封面也不用它（online.cjs） */
+const adaptation = (isTextual, record) => Boolean(isTextual && record && platformKind(record.platform) === 'comic');
 /* 有正文的文件：不是 PDF，也不是以图为主的压缩包。 */
 const textual = (root, row, file = fileKind(root, row)) => file === 'novel' && path.extname(row.local_path || '').toLowerCase() !== '.pdf';
 
@@ -229,4 +231,4 @@ function saveManual(db, root, id, kind) {
 
 const remove = (db, id) => db.prepare('DELETE FROM novel_classification WHERE novel_id=?').run(id);
 
-module.exports = { KINDS, SUBKINDS, GENRES, THEMES, STATUS, labels, ndcClass, fromRecords, facts, resolve, fileKind, textual, forBooks, saveAuthority, saveManual, remove };
+module.exports = { KINDS, SUBKINDS, GENRES, THEMES, STATUS, labels, ndcClass, fromRecords, facts, resolve, fileKind, textual, adaptation, forBooks, saveAuthority, saveManual, remove };

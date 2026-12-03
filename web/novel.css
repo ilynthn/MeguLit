@@ -530,8 +530,14 @@
 .novel-page.nv-flow-active { padding-bottom: 0; }
 .nv-body.nv-flow-active {
   position: relative;
-  display: flow-root;
+  /* 书流在留给它的高度里上下居中：窗口高的时候不再全挤在上半屏，下面空出一大片。
+     两边让出工具栏压进来的宽度（--nv-flow-dock-inset，novel-page.js 量），右端的书不被工具栏盖住。 */
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  box-sizing: border-box;
   height: var(--nv-flow-room, 70dvh);
+  padding-inline: var(--nv-flow-dock-inset, 0px);
   overflow: clip;
 }
 .nv-body.nv-flow-active[data-nv-bounds]::after {
@@ -564,7 +570,9 @@
   position: relative;
   left: var(--nv-flow-offset);
   width: min(var(--nv-flow-width, 100%), calc(100% - 2 * max(var(--nv-flow-offset), -1 * var(--nv-flow-offset))));
-  margin: var(--nv-top-space) auto 0;
+  flex: none;
+  /* 上下各留同样的「顶部留白」，居中才是视觉上的正中 */
+  margin: var(--nv-top-space) auto;
 }
 .nv-flow[data-nv-has-collections] {
   --nv-stack-headroom: min(calc(34px * var(--nv-book-scale) + 8px), calc(var(--nv-rail-room) * .23));

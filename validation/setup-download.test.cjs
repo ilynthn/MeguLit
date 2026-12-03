@@ -10,7 +10,7 @@ const tmpBase=process.env.MEGULIT_TEST_TMP||os.tmpdir();
 
 function source(file,o={}){
  const reqs=[];let firstSeg=0,active=0,maxActive=0;
- const server=http.createServer((req,res)=>{
+ const server=http.createServer(async (req,res)=>{
   const m=/bytes=(\d+)-(\d*)/.exec(req.headers.range||'');const probe=!m||!m[2];
   const r={range:req.headers.range||'',probe,t:Date.now(),start:m?+m[1]:0};reqs.push(r);
   if(o.status){res.writeHead(o.status);return res.end();}
@@ -36,7 +36,9 @@ function source(file,o={}){
    const now=Date.now(),dt=last?Math.min(200,Math.max(1,now-last)):50;last=now;
    const n=Math.max(512,Math.round(rate*dt/1000));res.write(body.subarray(pos,Math.min(end+1,pos+n)));pos+=n;
    if(pos>end)res.end();else setTimeout(tick,50);
-  };tick();
+  };
+  if(!probe&&o.beforeSegment)await o.beforeSegment();
+  tick();
  });
  return new Promise(ok=>server.listen(0,'127.0.0.1',()=>ok({
   url:`http://127.0.0.1:${server.address().port}/files/runtime-v1/MeguLit-runtime-test.zip`,host:`127.0.0.1:${server.address().port}`,reqs,
@@ -208,21 +210,26 @@ test('end game: the slowest last segment is fetched again from another source, t
 });
 
 test('a source answering 503 cools down and is used again, not dropped',{skip,timeout:90000},async()=>{
- const f=fixture(12*MB);
- /* the steady source alone needs about 10 s (8 connections x 150 KB/s): work is still left when the three 503
-    cool-downs (0.5 + 1 + 2 s, spaced out further on a busy runner) are over, so the flaky source can serve again */
- const flaky=await source(f.file,{rate:1500*1024,failFirst:3}),steady=await source(f.file,{rate:150*1024}),cool=500;
+ const segmentSize=256*1024, f=fixture(2*segmentSize), cool=500;
+ const recovered=Promise.withResolvers();
+ /* With one connection per source, holding the steady response leaves one segment for the recovering source. */
+ const flaky=await source(f.file,{rate:2*MB,failFirst:3,beforeSegment:recovered.resolve});
+ const steady=await source(f.file,{rate:2*MB,beforeSegment:()=>recovered.promise});
  try{
-  const j=await run({Urls:[flaky.url,steady.url].join('|'),Part:f.part,Size:String(f.file.length),Sha:f.sha,Options:{SegmentSize:MB,CoolMs:cool}});
+  const j=await run({Urls:[flaky.url,steady.url].join('|'),Part:f.part,Size:String(f.file.length),Sha:f.sha,
+   Options:{SegmentSize:segmentSize,MaxConnections:2,MaxPerSource:1,SlowRatio:0,EndGame:false,CoolMs:cool}});
   console.log(j.log);
   assert.equal(j.phase,'done',j.error);
-  assert.ok(j.cooldowns>=1,'cooled down');
+  assert.equal(j.cooldowns,3);
   const src=j.sources.find(s=>s.host===flaky.host);
   assert.equal(src.dead,false,'not dropped');
-  /* requests sent together with the failing ones may arrive a few ms after the last 503 and finish on their own, so
-     only a request made once the shortest cool-down has (almost) passed shows the source was taken back */
-  const lastFail=Math.max(...flaky.reqs.filter(r=>r.failed).map(r=>r.t));
-  assert.ok(segReqs(flaky).some(r=>!r.failed&&r.t>lastFail+cool*0.8),'asked for a segment again after the cool-down: '+flaky.reqs.map(r=>(r.failed?'503 ':'')+r.range+' @'+(r.t-lastFail)).join(', '));
+  assert.ok(src.bytes>=segmentSize,'recovered source supplied a segment');
+  const requests=segReqs(flaky);
+  assert.equal(requests.findIndex(r=>!r.failed),3,'first successful segment request follows the three 503s');
+  for(const [i,minimum] of [cool,2*cool,4*cool].entries()){
+   const gap=requests[i+1].t-requests[i].t;
+   assert.ok(gap>=minimum,`retry ${i+1} arrived after ${gap} ms, expected at least ${minimum} ms`);
+  }
   assert.ok(fs.readFileSync(f.part).equals(f.file));
  }finally{flaky.close();steady.close();}
 });

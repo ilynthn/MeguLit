@@ -75,11 +75,10 @@ const droppedPaths = event => [...(event.dataTransfer?.files || [])].map(file =>
 /* 样式表用模块 URL 兜底挂载：index.html 里的 <link> 若被资源层拦掉，这里仍然能加载（同 detail-story.js 的做法） */
 let stylePromise = null;
 function ensureNovelStyle() {
+  if (stylePromise) return stylePromise;
+  if (document.querySelector('link[data-novel-style]')) return Promise.resolve();
   /* 带时间戳：改了样式表立刻生效，避免 WebView 缓存旧版 */
   const href = new URL('./novel.css', import.meta.url).href + '?v=' + Date.now();
-  const existing = document.querySelector('link[data-novel-style]');
-  if (existing) return Promise.resolve();
-  if (stylePromise) return stylePromise;
   const link = document.createElement('link');
   link.rel = 'stylesheet';
   link.href = href;
@@ -94,7 +93,6 @@ function ensureNovelStyle() {
 
 export async function mountNovel(main, ctx) {
   if (!main.isConnected) return;
-  ensureNovelStyle();
   const { api, invoke, locale = 'zh', esc, toast, isCurrent = () => true, openSettings } = ctx;
   const w = novelMessages[locale] || novelMessages.zh;
   const sourceText = discoverMessages(locale);
@@ -110,6 +108,8 @@ export async function mountNovel(main, ctx) {
   const page = document.createElement('div');
   page.className = 'novel-page';
   main.replaceChildren(page);
+  await ensureNovelStyle();
+  if (!page.isConnected || !isCurrent()) return;
 
   let alive = true;
   let tab = 'shelf';
@@ -405,6 +405,10 @@ export async function mountNovel(main, ctx) {
     const bottom = innerHeight - center - toolbar.offsetHeight / 2;
     const maxBottom = innerHeight - Math.max(12, main.getBoundingClientRect().top + 8) - toolbar.offsetHeight;
     toolbar.style.setProperty('--nv-flow-dock-bottom', `${Math.max(12, Math.min(bottom, maxBottom))}px`);
+    /* 窗口窄的时候工具栏会压到书列右端：两边各让出压进来的宽度，书列仍然居中 */
+    bodyEl.style.removeProperty('--nv-flow-dock-inset');
+    const overlap = Math.ceil(bodyEl.getBoundingClientRect().right - toolbar.getBoundingClientRect().left + 12);
+    if (overlap > 0) bodyEl.style.setProperty('--nv-flow-dock-inset', overlap + 'px');
   }
 
   function emptyState(title, sub, action = '') {
@@ -870,6 +874,7 @@ export async function mountNovel(main, ctx) {
   function releaseShelfFlow() {
     if (!shelfFlow) return;
     toolbar.style.removeProperty('--nv-flow-dock-bottom');
+    bodyEl.style.removeProperty('--nv-flow-dock-inset');
     flowBook = shelfFlow.id() ?? flowBook;
     shelfFlow.destroy();
     shelfFlow = null;

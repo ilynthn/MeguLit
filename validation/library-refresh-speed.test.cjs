@@ -10,7 +10,7 @@ const test=require('node:test'),assert=require('node:assert/strict');
 const fs=require('node:fs'),os=require('node:os'),path=require('node:path'),{spawn}=require('node:child_process');
 const GAMES=24;
 
-function service(root,signal){
+function service(root,signal,onProgress){
  const child=spawn(process.execPath,['--require',require.resolve('./helpers/slow-network.cjs'),require.resolve('../services/server.cjs')],{
   windowsHide:true,stdio:['pipe','pipe','inherit','ipc'],signal,env:{...process.env,MEGULIT_ROOT:root,MEGULIT_WORK:root}});
  const waits=new Map(),events=[],lookup=Promise.withResolvers();
@@ -25,7 +25,7 @@ function service(root,signal){
  child.on('error',finish);child.stdin.on('error',finish);
  require('node:readline').createInterface({input:child.stdout}).on('line',line=>{
   let m;try{m=JSON.parse(line);}catch{return;}
-  if(m.event){events.push(m);return;}
+  if(m.event){events.push(m);if(m.event==='library-progress')onProgress?.(m.data);return;}
   const w=waits.get(m.id);if(w){waits.delete(m.id);m.ok?w.resolve(m.data):w.reject(Error(m.error));}
  });
  child.on('message',message=>{
@@ -45,6 +45,70 @@ function service(root,signal){
   try{if(!closed)await call({action:'__shutdown'});}finally{child.stdin.end();await exited;}
  }};
 }
+
+test('reader_status responds within two seconds throughout a large startup library scan',{timeout:180000},async t=>{
+ const temp=fs.mkdtempSync(path.join(os.tmpdir(),'megulit-large-scan-'));
+ const root=path.join(temp,'root'),folder=path.join(temp,'games'),config=path.join(root,'data','config');
+ let svc;
+ t.after(async()=>{try{await svc?.stop();}finally{fs.rmSync(temp,{recursive:true,force:true});}});
+ fs.mkdirSync(config,{recursive:true});
+ fs.writeFileSync(path.join(config,'v4-preferences.json'),JSON.stringify({ankiAutoStart:false}));
+ fs.writeFileSync(path.join(config,'preferences.json'),JSON.stringify({scriptColdRun:false}));
+
+ // Model existing installations on disk and their saved scan entries. Share the dummy binary
+ // between directories so the fixture occupies the space of just one game executable.
+ const count=576,program=path.join(temp,'program'),games=[];
+ fs.writeFileSync(program,'MZ');
+ fs.truncateSync(program,16*1024*1024);
+ for(let i=0;i<count;i++){
+  const title='作品'+String(i).padStart(3,'0'),dir=path.join(folder,title),exe=path.join(dir,'game.exe');
+  fs.mkdirSync(dir,{recursive:true});
+  fs.linkSync(program,exe);
+  fs.writeFileSync(path.join(dir,'data.xp3'),'x');
+  for(const name of ['plugins','data','system'])fs.mkdirSync(path.join(dir,name));
+  games.push({key:title,source:'folder',title,dir,exe,engine:'KiriKiri',hook:'verified',variants:[]});
+ }
+ fs.writeFileSync(path.join(config,'library.json'),JSON.stringify({folders:[folder],setupDone:true,games,scanVersion:5}));
+
+ const probes=[],progress=[];
+ let scanFinished=false,polling;
+ function probe(){
+  const done=progress.at(-1).done,start=performance.now();
+  const reply=svc.call({action:'reader_status'}).then(status=>({
+   done,ms:Math.round(performance.now()-start),phase:status.phase,during:!scanFinished
+  }));
+  probes.push(reply);
+  return reply;
+ }
+ svc=service(root,t.signal,event=>{
+  progress.push(event);
+  if(event.done===0){
+   polling=(async()=>{
+    do{
+     await probe();
+     await new Promise(resolve=>setTimeout(resolve,100));
+    }while(!scanFinished);
+   })();
+  }
+  if(event.done===event.total)probe();
+ });
+ const before=await svc.call({action:'reader_status'});
+ let result;
+ try{result=await svc.call({action:'library_scan',startup:true});}finally{scanFinished=true;await polling;}
+ const replies=await Promise.all(probes);
+ const worst=Math.max(...replies.map(r=>r.ms));
+ t.diagnostic(`reader_status (ms): first progress ${replies[0]?.ms}, last progress ${replies.find(r=>r.done===count)?.ms}, worst ${worst}`);
+ assert.equal(progress.length,count+1);
+ assert.deepEqual(progress.map(p=>p.done),Array.from({length:count+1},(_,i)=>i));
+ assert.deepEqual(progress.at(-1),{done:count,total:count,title:''});
+ assert.deepEqual(result.games.map(g=>[g.title,g.exe,g.hook]).sort(),games.map(g=>[g.title,g.exe,g.hook]).sort());
+ assert.deepEqual([result.added,result.updated,result.unconfirmed.length],[count,0,0]);
+ for(const r of replies){
+  assert.equal(r.phase,before.phase);
+  assert.ok(r.ms<2000,`reader_status at ${r.done}/${count} took ${r.ms} ms`);
+ }
+ assert.ok(replies[0].during,'reader_status answered while the scan was in progress');
+});
 
 test('a refresh answers before the VNDB lookups, which then fill in names and covers and are not asked again',{timeout:240000},async t=>{
  const temp=fs.mkdtempSync(path.join(os.tmpdir(),'megulit-refresh-speed-')),root=path.join(temp,'root'),games=path.join(temp,'games');

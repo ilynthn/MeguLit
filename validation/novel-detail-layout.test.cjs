@@ -50,11 +50,13 @@ window.mountDetail = async locale => {
 
 test('书籍详情页：主按钮、本机路径和三档窗口宽度', { skip: !edge && 'Edge not installed', timeout: 60000 }, async t => {
   const temp = fs.mkdtempSync(path.join(process.env.MEGULIT_WORK || os.tmpdir(), 'novel-detail-layout-'));
-  const server = http.createServer((request, response) => {
+  const novelStyle = Promise.withResolvers();
+  const server = http.createServer(async (request, response) => {
     if (request.url === '/') return response.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' }).end(html);
     if (request.url === '/test.mjs') return response.writeHead(200, { 'Content-Type': 'text/javascript; charset=utf-8' }).end(js);
     const file = path.join(web, decodeURIComponent(request.url.slice(1).split('?')[0]));
     if (!file.startsWith(web) || !fs.existsSync(file) || !fs.statSync(file).isFile()) return response.writeHead(404).end();
+    if (file === path.join(web, 'novel.css')) await novelStyle.promise;
     const type = { '.css': 'text/css; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.svg': 'image/svg+xml', '.webp': 'image/webp', '.woff2': 'font/woff2' }[path.extname(file)];
     response.writeHead(200, type ? { 'Content-Type': type } : {});
     fs.createReadStream(file).pipe(response);
@@ -73,9 +75,19 @@ test('书籍详情页：主按钮、本机路径和三档窗口宽度', { skip: 
   await openReaderFixture(browser, 'http://127.0.0.1:' + server.address().port + '/', '/test.mjs');
   const mount = async locale => {
     await browser.evaluate(`(async () => { await mountDetail(${JSON.stringify(locale)}); return true; })()`);
-    await waitForReader(browser, 'Boolean(document.querySelector("#main .nv-detail .book-reception")) && document.fonts.status === "loaded"');
+    await waitForReader(browser, 'Boolean(document.querySelector("#main .nv-detail .book-reception"))');
+    await browser.evaluate('document.fonts.ready.then(() => true)');
   };
-  await mount('zh');
+  // Re-enter while the first stylesheet request is held. Book data is already available.
+  const [, , heightBeforeStyle] = await Promise.all([
+    browser.evaluate("mountDetail('en')"),
+    mount('zh'),
+    browser.evaluate(`new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(() =>
+      resolve(document.querySelector('[data-nv-read]')?.getBoundingClientRect().height ?? 0))))`)
+      .finally(() => novelStyle.resolve())
+  ]);
+  assert.equal(heightBeforeStyle, 0, `1280x720 文库样式到达前已显示 ${heightBeforeStyle}px 的开始阅读按钮`);
+  assert.equal(await browser.evaluate('document.querySelectorAll("body > .nv-toolbar").length'), 1, '只挂载当前文库的工具栏');
 
   const layouts = [];
   for (const [width, height] of sizes) {
