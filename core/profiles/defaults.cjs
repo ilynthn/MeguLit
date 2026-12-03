@@ -67,6 +67,8 @@ module.exports={
   firstLineAnchor:null,
   /* Dialogue body in reference canvas pixels. It follows the aspect-preserving game viewport. */
   dialogueArea:null,
+  /* Native name box in reference canvas pixels, reserved when a translation goes above the Japanese. */
+  speakerArea:null,
   /* extra pixels (game client) added to the Japanese line's top, after the kernel placed it */
   lineOffsetY:0,
   /* while the glyph layer blanks the selected writable stream, a line not yet seen hidden is drawn by the reader (false = the

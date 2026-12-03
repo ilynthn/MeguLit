@@ -123,7 +123,11 @@
        const row=parseFloat(w.getComputedStyle(cn).lineHeight)||base*min;
        if(below>=row)cap=below;
        else {
-        const upperEdge=Math.min(limit,win.querySelector('.sentence-text').getBoundingClientRect().top-MARGIN);
+        let upperEdge=Math.min(limit,win.querySelector('.sentence-text').getBoundingClientRect().top-MARGIN);
+        // The game's name may already have advanced while the previous translation is still visible.
+        const plate=b.gameReferenceRect?.(w.MeguLitProfile?.get?.('placement.speakerArea'));
+        if(plate&&full.left<plate.right&&full.right>plate.left&&upperEdge>plate.top-MARGIN&&upperEdge-full.height<plate.bottom+MARGIN)
+         upperEdge=plate.top-MARGIN;
         const above=Math.max(0,Math.floor(upperEdge-Math.max(0,client.top)-MARGIN));
         if(above>below){
          // At the top there can be room for the user's full font size.
