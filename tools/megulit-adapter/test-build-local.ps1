@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: GPL-3.0-or-later
+﻿# SPDX-License-Identifier: GPL-3.0-or-later
 # 2026-11-28 (owner: 测试版用 Rust 自己构建) the local half of tools/megulit-adapter/test-build-all.cjs: builds, in the integration tree,
 #  -Shell  the MeguLit.exe shell with cargo (web\ embedded, as Build.ps1 links it), target folder -CargoTarget (kept between builds:
 #          incremental)

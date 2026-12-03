@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: GPL-3.0-or-later
+﻿# SPDX-License-Identifier: GPL-3.0-or-later
 # Prepare and package locally, or publish artifacts from an approved Signed build workflow.
 #
 #   .\Release.ps1 -Version 1.1.3 -Notes notes.md -SignedRunId 123
@@ -20,6 +20,7 @@ param(
  [switch]$DryRun,
  [switch]$Prepare,
  [switch]$SkipBuild,
+ [switch]$TrustMainCi, # build locally after verifying ci.yml on the current origin/main commit
  [switch]$Hotfix,    # replace the package of the latest release (same version); installs from v1.1.8 on pick it up
  [switch]$Restart,
  [switch]$Beta,      # The maintainer keeps beta releases drafted.
@@ -56,6 +57,7 @@ if ($publish -and -not $SignedRunId -and -not $Unsigned) { throw 'Pass -SignedRu
 if (-not $publish -and $SignedRunId) { throw '-SignedRunId applies only when publishing' }
 if ($PackageOnly -and -not $PackageOutput) { throw '-PackageOnly requires -PackageOutput' }
 if ($SkipBuild -and -not ($Prepare -or $DryRun -or $Unsigned)) { throw '-SkipBuild is for local preparation and dry runs' }
+if ($TrustMainCi -and ($SignedRunId -or $PackageOnly)) { throw '-TrustMainCi requires a local build stage' }
 # The adapt component loader runs signed engine JS; a release must not trust the development key (tools/adapt-component-release-keys.cjs)
 if(-not $DryRun -and -not $Prepare){$ea=$ErrorActionPreference;$ErrorActionPreference='Continue';& node (Join-Path $Root 'tools/adapt-component-release-keys.cjs');$ErrorActionPreference=$ea;if($LASTEXITCODE -ne 0){throw 'services/adapt-component-keys.json still trusts the development key; the maintainer replaces c1 with the release public key first'}}
 $Body=''
@@ -112,6 +114,34 @@ if ($publish -and $Unsigned) {
 }
 
 # ---------- resume state ----------
+if ($TrustMainCi) {
+  G fetch -q origin '+refs/heads/main:refs/remotes/origin/main'
+  $commit = G rev-parse origin/main
+  if ((G rev-parse HEAD) -ne $commit) { throw '-TrustMainCi requires HEAD at the current origin/main' }
+  if (G ls-files --others --exclude-standard -- core services web setup 'The Seed' desktop engine native tools validation) {
+    throw '-TrustMainCi cannot use CI for untracked build or test inputs'
+  }
+  function Get-CiPages($route) {
+    $json = & gh api --paginate --slurp "repos/$Repo/$route"
+    if ($LASTEXITCODE -ne 0) { throw "Could not verify ci.yml: gh api $route failed" }
+    return (ConvertFrom-Json -InputObject ($json -join "`n"))
+  }
+  $runs = @(Get-CiPages "actions/workflows/ci.yml/runs?branch=main&head_sha=$commit&per_page=100" |
+    ForEach-Object { $_.workflow_runs } | Where-Object { $_.event -in 'push', 'workflow_dispatch' })
+  if (-not $runs.Count) { throw "No ci.yml run on origin/main at $commit" }
+  foreach ($run in $runs) {
+    $checks = @(Get-CiPages "check-suites/$($run.check_suite_id)/check-runs?filter=latest&per_page=100" | ForEach-Object { $_.check_runs })
+    if (-not $checks.Count) { throw "No ci.yml checks for suite $($run.check_suite_id) at $commit" }
+    foreach ($check in $checks) {
+      if ($check.status -ne 'completed' -or $check.conclusion -notin 'success', 'skipped') {
+        throw "ci.yml check '$($check.name)' at $commit is $($check.status) / $($check.conclusion)"
+      }
+    }
+    if ($run.status -ne 'completed' -or $run.conclusion -notin 'success', 'skipped') {
+      throw "ci.yml at $commit is $($run.status) / $($run.conclusion)"
+    }
+  }
+}
 $StateFile=Join-Path $env:TEMP "megulit-release-state-$Tag-dry.json";$State=@{head='';stages=@{}};$Resuming=$false
 $headNow=(G rev-parse HEAD)
 function Publish-SavedUnsignedRelease($directory) {
@@ -131,12 +161,25 @@ if ($publish -and $Unsigned) {
     return
   }
 }
-if($DryRun -and $Restart -and (Test-Path $StateFile)){Remove-Item $StateFile -Force}
 if($DryRun -and (Test-Path $StateFile)){
  try{$s=Get-Content $StateFile -Raw|ConvertFrom-Json
   if($s.head -eq $headNow){foreach($p in $s.stages.PSObject.Properties){$State.stages[$p.Name]=$p.Value};$State.head=$s.head;$Resuming=$State.stages.Count -gt 0}
   else{Write-Host '  recorded progress is for a different commit; starting from the first stage'}}catch{Write-Host "  progress file unreadable ($($_.Exception.Message)); starting over"}
 }
+$versionFiles = @('web/about.js','desktop/Cargo.toml','desktop/tauri.conf.json','desktop/Cargo.lock','README.md')
+function Get-BumpFingerprint {
+  $hashes = foreach ($file in $versionFiles) { (Get-FileHash -LiteralPath (Join-Path $Root $file)).Hash }
+  "$Label/$($hashes -join '/')"
+}
+if ($TrustMainCi) {
+  $dirty = @(G diff --name-only)
+  $sameBump = $DryRun -and $State.stages['ciBump'] -and $State.stages['ciBump'] -ceq (Get-BumpFingerprint)
+  if ((G diff --cached --name-only) -or ($dirty -and (-not $sameBump -or @($dirty | Where-Object { $_ -notin $versionFiles }).Count))) {
+    throw '-TrustMainCi requires clean tracked files or the exact version bump saved by this dry run'
+  }
+  if ($Resuming -and -not $sameBump) { $State.stages.Clear(); $Resuming=$false }
+}
+if ($DryRun -and $Restart) { $State.stages.Clear(); $Resuming=$false }
 if(-not $State.head){$State.head=$headNow}
 if($Resuming){Write-Host ("  RESUMING $Tag after: "+(($State.stages.Keys|Sort-Object) -join ', '));$SkipBuild=[switch]$true}
 function SaveState{if($DryRun){($State|ConvertTo-Json -Depth 4)|Set-Content $StateFile -Encoding ascii}}
@@ -174,6 +217,7 @@ $readme=[regex]::Replace($readme,'MeguLit-v\d+\.\d+\.\d+-win-x64-setup\.exe',$Se
 $readme=[regex]::Replace($readme,'\u4e0b\u8f7d v\d+\.\d+\.\d+',"$([char]0x4e0b)$([char]0x8f7d) $Tag")
 if($readme -ne (ReadText 'README.md')){WriteText 'README.md' $readme}
 }
+if ($TrustMainCi -and $DryRun) { $State.stages['ciBump'] = Get-BumpFingerprint }
 Mark 'bump'}
 
 # ---------- build ----------
@@ -187,13 +231,22 @@ function NewestSource{
  $newest
 }
 $reuse=$false
-if($SkipBuild -and (Test-Path $stampFile) -and (Test-Path $exePath)){
+if($SkipBuild -and -not $TrustMainCi -and (Test-Path $stampFile) -and (Test-Path $exePath)){
  $stamp=Get-Content $stampFile -Raw | ConvertFrom-Json;$exeTime=(Get-Item $exePath).LastWriteTimeUtc;$src=NewestSource
  if($stamp.version -eq $Version -and $stamp.exe -eq (Get-FileHash $exePath -Algorithm SHA256).Hash -and $src.Time -le $exeTime){$reuse=$true}
  elseif($src.Time -gt $exeTime){Write-Host "  $($src.File) changed after the last build"}
 }
 if($reuse){Write-Host "  nothing changed since the last build of $Tag; reusing MeguLit.exe"}
 else{
+ if ($TrustMainCi) {
+   Step "build using ci.yml results for $commit"
+   $ea=$ErrorActionPreference
+   try {
+     $ErrorActionPreference='Continue'
+     & powershell.exe -NoProfile -ExecutionPolicy Bypass -File (Join-Path $Root 'Build.ps1')
+     if ($LASTEXITCODE -ne 0) { throw 'Build.ps1 failed' }
+   } finally { $ErrorActionPreference=$ea }
+ } else {
  if($SkipBuild){Write-Host '  building (no reusable build for this version)'}
  # stderr from the child (vswhere...) is not a failure; only its exit code is. One automatic retry: the timing-sensitive
  # self-tests (D2D and friends) flake now and then, and a second run is cheap (cargo is incremental).
@@ -203,6 +256,7 @@ else{
  $env:MEGULIT_TEST_STATE=Join-Path $env:TEMP "megulit-release-tests-$Tag.json"
  try{$args1=@('-Check');for($try=1;$try -le 2;$try++){& powershell.exe -NoProfile -ExecutionPolicy Bypass -File (Join-Path $Root 'Build.ps1') @args1;if($LASTEXITCODE -eq 0){break};if($try -eq 1){if($LASTEXITCODE -eq 3){$args1=@('-TestsOnly');Write-Host '  tests failed; rerunning only the failed test files (no rebuild)' -ForegroundColor Yellow}else{Write-Host '  build failed; retrying once (unstable self-test?)' -ForegroundColor Yellow}}}}finally{$ErrorActionPreference=$ea}
  if($LASTEXITCODE -ne 0){throw 'Build or tests failed (twice)'}
+ }
  @{version=$Version;exe=(Get-FileHash $exePath -Algorithm SHA256).Hash} | ConvertTo-Json | Set-Content $stampFile
 }
 if(-not $Prepare){Mark 'build'}

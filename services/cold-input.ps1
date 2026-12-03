@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: GPL-3.0-or-later
+﻿# SPDX-License-Identifier: GPL-3.0-or-later
 # 2026-11-26 the cold test's input fallback (services/cold-test-run.cjs, tools/megulit-adapter (cold stage) only): one line in, one JSON line out.
 #   init <pid> <hwnd> <bits> <inputctl dir>   InputCtl<bits>.exe inject <pid> (the testbed's InputShim: fake foreground, cursor,
 #                                             GetAsyncKeyState and DirectInput inside the game), then its shared state is opened here

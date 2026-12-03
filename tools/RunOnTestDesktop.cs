@@ -51,6 +51,11 @@ internal static class RunOnTestDesktop {
     [DllImport("kernel32.dll", SetLastError=true)] static extern bool TerminateJobObject(IntPtr job, uint code);
     [DllImport("kernel32.dll", SetLastError=true)]
     static extern bool QueryInformationJobObject(IntPtr job, int kind, out JobAccounting info, uint size, IntPtr returned);
+    [DllImport("kernel32.dll", SetLastError=true)]
+    static extern bool QueryInformationJobObject(IntPtr job, int kind, [Out] byte[] info, int size, IntPtr returned);
+    [DllImport("kernel32.dll", SetLastError=true)]
+    static extern bool IsProcessInJob(IntPtr process, IntPtr job, out bool member);
+    [DllImport("kernel32.dll", SetLastError=true)] static extern uint WaitForSingleObject(IntPtr handle, uint ms);
     [DllImport("kernel32.dll", SetLastError=true)] static extern uint ResumeThread(IntPtr thread);
     [DllImport("kernel32.dll", SetLastError=true)] static extern uint WaitForMultipleObjects(uint count,IntPtr[] handles,bool all,uint ms);
     [DllImport("kernel32.dll", SetLastError=true)] static extern bool GetExitCodeProcess(IntPtr process, out uint code);
@@ -74,8 +79,58 @@ internal static class RunOnTestDesktop {
         return result.Append('\\',2*slashes).Append('"').ToString();
     }
 
-    // Headless Edge can hand off to another PID. Keep the job until all its members
-    // have exited. EOF on our private control pipe also covers startup failures.
+    const uint KillOnClose = 0x2000, LimitActiveProcesses = 0x8;
+
+    static void SetJobLimits(IntPtr job, uint flags) {
+        var limits = new JobLimits { Flags = flags, ActiveProcessLimit = 0 };
+        if (!SetInformationJobObject(job, 9, ref limits, (uint)Marshal.SizeOf(typeof(JobLimits))))
+            throw Error("SetInformationJobObject");
+    }
+
+    static uint ActiveProcesses(IntPtr job) {
+        JobAccounting state;
+        if (!QueryInformationJobObject(job, 1, out state, (uint)Marshal.SizeOf(typeof(JobAccounting)), IntPtr.Zero))
+            throw Error("Query browser job");
+        return state.ActiveProcesses;
+    }
+
+    static void TerminateBrowserTree(IntPtr job) {
+        // TerminateJobObject can clear the PID list while msedge still holds its
+        // profile database. Block new children and retain waitable handles first.
+        SetJobLimits(job, KillOnClose | LimitActiveProcesses);
+        uint active = ActiveProcesses(job);
+        if (active == 0) return;
+        // JOBOBJECT_BASIC_PROCESS_ID_LIST starts with two DWORDs, then ULONG_PTR PIDs.
+        var ids = new byte[checked(8 + (int)active * IntPtr.Size)];
+        if (!QueryInformationJobObject(job, 3, ids, ids.Length, IntPtr.Zero))
+            throw Error("List browser job members");
+        var members = new IntPtr[BitConverter.ToInt32(ids, 4)];
+        try {
+            for (int i = 0; i < members.Length; i++) {
+                uint pid = BitConverter.ToUInt32(ids, 8 + i * IntPtr.Size);
+                members[i] = OpenProcess(0x101000, false, pid); // SYNCHRONIZE | PROCESS_QUERY_LIMITED_INFORMATION
+                if (members[i] == IntPtr.Zero) {
+                    if (Marshal.GetLastWin32Error() == 87) continue; // PID exited since the snapshot.
+                    throw Error("Open browser job member");
+                }
+                bool member;
+                if (!IsProcessInJob(members[i], job, out member)) throw Error("Check browser job member");
+                if (!member) { // The PID was reused outside this job.
+                    CloseHandle(members[i]);
+                    members[i] = IntPtr.Zero;
+                }
+            }
+            if (!TerminateJobObject(job, 2)) throw Error("Terminate browser job");
+            foreach (IntPtr member in members)
+                if (member != IntPtr.Zero && WaitForSingleObject(member, uint.MaxValue) != 0)
+                    throw Error("Wait for browser process exit");
+        } finally {
+            foreach (IntPtr member in members) if (member != IntPtr.Zero) CloseHandle(member);
+        }
+    }
+
+    // Headless Edge can hand off to another PID. EOF on the private control pipe
+    // requests a forced stop even if startup never got as far as opening CDP.
     static void WaitForTree(IntPtr job, IntPtr root, IntPtr owner) {
         using (var stop = new ManualResetEvent(false)) {
             var control = new Thread(() => {
@@ -89,24 +144,16 @@ internal static class RunOnTestDesktop {
             var stopHandle = stop.SafeWaitHandle.DangerousGetHandle();
             uint wake = WaitForMultipleObjects(3, new[]{root, owner, stopHandle}, false, uint.MaxValue);
             if (wake > 2) throw Error("Wait for browser");
-            bool terminating = false;
-            var cancel = new[]{owner, stopHandle};
-            for (;;) {
-                JobAccounting state;
-                if (!QueryInformationJobObject(job, 1, out state, (uint)Marshal.SizeOf(typeof(JobAccounting)), IntPtr.Zero))
-                    throw Error("Query browser job");
-                if (state.ActiveProcesses == 0) return;
-                if (wake != 0 && !terminating) {
-                    if (!TerminateJobObject(job, 2)) throw Error("Terminate browser job");
-                    terminating = true;
-                }
-                if (terminating) Thread.Sleep(25);
-                else {
+            if (wake == 0) {
+                var cancel = new[]{owner, stopHandle};
+                for (;;) {
+                    if (ActiveProcesses(job) == 0) return;
                     uint result = WaitForMultipleObjects(2, cancel, false, 50);
-                    if (result != 258 && result > 1) throw Error("Wait for browser teardown");
-                    wake = result == 258 ? 0u : 1u; // WAIT_TIMEOUT: still draining naturally
+                    if (result <= 1) break;
+                    if (result != 258) throw Error("Wait for browser teardown");
                 }
             }
+            TerminateBrowserTree(job);
         }
     }
 
@@ -132,9 +179,7 @@ internal static class RunOnTestDesktop {
             }
             job=CreateJobObject(IntPtr.Zero,IntPtr.Zero);
             if(job==IntPtr.Zero)throw Error("CreateJobObject");
-            var limits=new JobLimits { Flags=0x2000 }; // JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE
-            if(!SetInformationJobObject(job,9,ref limits,(uint)Marshal.SizeOf(typeof(JobLimits))))
-                throw Error("SetInformationJobObject");
+            SetJobLimits(job, KillOnClose);
             var startup=new StartupInfo { Size=Marshal.SizeOf(typeof(StartupInfo)), Desktop=desktopName };
             if(!waitTree) {
                 startup.Flags=0x100; // STARTF_USESTDHANDLES

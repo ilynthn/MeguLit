@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: GPL-3.0-or-later
+﻿# SPDX-License-Identifier: GPL-3.0-or-later
 # Which installed font draws like a game's pre-rendered glyph sheet (MAGES FONT.PNG and other engines with bitmap fonts).
 # Input JSON (-In): {"chars":"あい…","size":32,"glyphs":["<base64 size*size grey, ink=255>",…]}.
 # Every installed family is drawn with GraphicsPath (no font fallback), each glyph cropped to its ink box and scaled to

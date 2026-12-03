@@ -1,4 +1,4 @@
-# 2026-11-26 cold test: Japanese lines of one picture with their boxes (Windows.Media.Ocr), one JSON array on stdout.
+﻿# 2026-11-26 cold test: Japanese lines of one picture with their boxes (Windows.Media.Ocr), one JSON array on stdout.
 # Usage: powershell -File cold-ocr.ps1 <picture>  ->  [{"text":"...","x":0,"y":0,"w":0,"h":0,"pass":"plain|ink"}, ...] (picture px)
 # Two passes: the picture as it is, and "ink" tiles (640x120 every 60 px, 3x, dark where a pixel is colourful: outlined pastel
 # button labels such as オルフレール's 「デフォルト / タイトルへ」 that the plain pass cannot read), boxes back in picture px.

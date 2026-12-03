@@ -1,4 +1,4 @@
-# 把 card.html 渲染成 docs/assets/sponsor/support-card.png（2x 清晰度）
+﻿# 把 card.html 渲染成 docs/assets/sponsor/support-card.png（2x 清晰度）
 # 二维码是原图直接嵌入，不经过任何重绘
 $ErrorActionPreference = 'Stop'
 $root = Resolve-Path (Join-Path $PSScriptRoot '..\..')
