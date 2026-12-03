@@ -1,10 +1,16 @@
 {
-  "note": "Development public key only. Replace c1 with the maintainer public key before release.",
+  "note": "Maintainer key m1 signs adapt component packages; its private key stays on the maintainer signing PC, never in the repository. c1 was the development key and is revoked.",
   "keys": [
+    {
+      "id": "m1",
+      "alg": "ed25519",
+      "publicKey": "MCowBQYDK2VwAyEArDcXy0eaJmPPuQtdKySWZxCWFvB/HA/jpFHlssODce4="
+    },
     {
       "id": "c1",
       "alg": "ed25519",
-      "publicKey": "MCowBQYDK2VwAyEA+RfeFLHDz/tT54WdVe9CEBE4N2OMVssm5fscVXfxC5k="
+      "publicKey": "MCowBQYDK2VwAyEA+RfeFLHDz/tT54WdVe9CEBE4N2OMVssm5fscVXfxC5k=",
+      "revoked": true
     }
   ]
 }
