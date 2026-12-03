@@ -549,7 +549,7 @@ async function enrich(root, runtime, id) {
   }));
   await Promise.all([bangumi, ndc, anilist]);
   if (!runtime.stopped) activeBook(root, id, db => reclassify(db, root, id));
-  await Promise.all([openLibrary, coverJob, ...communityReviews,
+  await Promise.all([ndl, openLibrary, coverJob, ...communityReviews,
     fill('weread', async () => {
       const hints = await getAliasBook();
       return findWeRead(source, hints);
