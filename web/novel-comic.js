@@ -328,6 +328,8 @@ export function bindComic({ api, host, layer, sheet, pop, locale, id, title, esc
 
   /* 这一格对白在页上的位置（屏幕坐标），给点读框定位 */
   const passageRects=card=>card.buttons.map(button=>button.getBoundingClientRect());
+  /* 校订原文从点读框上进（识别出来的对白才有） */
+  const actionsOf=card=>card.passage.fragments.some(({line})=>line.ref)?[{label:labels.edit,run:()=>openCorrection(card)}]:[];
   const contextOf=card=>({bookId:id,title,sentence:card.passage.text,excerpt:{page:card.page,chapterIdx:card.page-1}});
   /* 整格对白：和游戏里拖选一句一样，出整句翻译和逐词分段；校订原文从卡片上进 */
   function showSentence(card) {
@@ -338,14 +340,13 @@ export function bindComic({ api, host, layer, sheet, pop, locale, id, title, esc
     highlights.replaceChildren();
     for (const button of card.buttons) button.setAttribute('aria-current','true');
     const text=card.passage.text;
-    lookupHost.range({text,start:0,end:[...text].length,rects:passageRects(card),context:contextOf(card),
-      actions:card.passage.fragments.some(({line})=>line.ref)?[{label:labels.edit,run:()=>openCorrection(card)}]:[]})
+    lookupHost.range({text,start:0,end:[...text].length,rects:passageRects(card),context:contextOf(card),actions:actionsOf(card)})
       .catch(error=>toast?.(String(error?.message||error)));
   }
   /* 对白已经选中时再点里面的字：查这个词 */
   function showWord(card,index,point) {
     const text=card.passage.text;
-    lookupHost.word({text,position:[...text.slice(0,index)].length,point,context:contextOf(card),
+    lookupHost.word({text,position:[...text.slice(0,index)].length,point,context:contextOf(card),actions:actionsOf(card),
       rects:(start,end)=>{
         const units=n=>[...text].slice(0,n).join('').length;
         paintWord({start:units(start),end:units(end)});
@@ -362,24 +363,33 @@ export function bindComic({ api, host, layer, sheet, pop, locale, id, title, esc
     return fragment.offset+fragment.start+Math.max(0,Math.min(count-1,Math.floor(along*count)));
   }
 
-  function openSentence(passage, trigger, point) {
-    /* 这一格刚被这次按下收起（lookup-host 在按下时收卡片）：算作在选中的对白里点字 */
-    const again=point&&lastClosed?.passage===passage&&performance.now()-lastClosed.at<900;
+  /* 选中这一格对白（页上标出来），还没开点读框 */
+  function pick(passage, trigger) {
+    if (selected?.passage===passage && pop.hidden) return selected;
     closeAll();
     const hits=[...hitByButton].filter(([,value])=>value===passage).map(([button])=>button);
     const overlay=trigger.closest('.nv-comic-layer'), page=Number(overlay.dataset.page);
     const result=pages.get(page);
     selected={passage,buttons:hits,trigger,rect:sentenceBounds(hits),page,result,aspect:result.aspect};
     overlay.append(highlights);
-    for (const button of hits) button.setAttribute('aria-current','true');
-    const index=again?charIndex(selected,trigger,point.x,point.y):-1;
-    if (index>=0&&japanese.test(passage.text[index]||'')) showWord(selected,index,point);
-    else showSentence(selected);
+    return selected;
   }
-  let lastClosed=null;
+  /* 和游戏里一样：点哪个字查那个字所在的词；键盘上按这一格（没有指针位置）出整句 */
+  function openSentence(passage, trigger, point) {
+    const card=pick(passage,trigger);
+    const index=point?charIndex(card,trigger,point.x,point.y):-1;
+    if (index>=0&&japanese.test(passage.text[index]||'')) showWord(card,index,point);
+    else showSentence(card);
+  }
+  /* 在对白上拖过一段字（可以跨列）：选中的这一段出选区翻译和逐词分段，整格对白作上下文 */
+  function showRange(card,start,end,point) {
+    const text=card.passage.text, units=n=>[...text.slice(0,n)].length;
+    paintWord({start,end});
+    lookupHost.range({text,start:units(start),end:units(end),point,context:contextOf(card),actions:actionsOf(card),
+      rects:[...highlights.children].map(node=>node.getBoundingClientRect())}).catch(error=>toast?.(String(error?.message||error)));
+  }
   const offClosed=lookupHost.onClosed(()=>{
-    if (!selected||!pop.hidden) return;
-    lastClosed={passage:selected.passage,at:performance.now()};
+    if (!selected||!pop.hidden||drag?.moved) return;
     for (const button of selected.buttons) button.removeAttribute('aria-current');
     highlights.replaceChildren();
     selected=null;
@@ -488,6 +498,8 @@ export function bindComic({ api, host, layer, sheet, pop, locale, id, title, esc
       if (selected?.passage===passage) button.setAttribute('aria-current','true');
       setPolygon(button,projectComicRect(line,quadBounds(rects.flatMap(rectQuad)),result.aspect));
       button.onclick=event=>{
+        /* 刚拖选完的那一下松手不算点击 */
+        if (dragged) {dragged=false;return;}
         const target=event.detail>0?pageHit(event.clientX,event.clientY)||button:button;
         openSentence(hitByButton.get(target)||passage,target,event.detail>0?{x:event.clientX,y:event.clientY}:null);
       };
@@ -508,18 +520,39 @@ export function bindComic({ api, host, layer, sheet, pop, locale, id, title, esc
     }
   }
 
+  let dragged=false;
   sheet.addEventListener('pointerdown',event=>{
     if (pop.contains(event.target)||event.target.closest('.nv-comic-adjust')) return;
     const button=pageHit(event.clientX,event.clientY)||event.target.closest('.nv-comic-line-hit');
     const passage=hitByButton.get(button);
+    dragged=false;
     if (!passage) {closeAll();return;}
-    if (event.button===0) drag={passage,button,id:event.pointerId,x:event.clientX,y:event.clientY};
+    if (event.button===0) drag={passage,button,id:event.pointerId,x:event.clientX,y:event.clientY,moved:false};
+  },{signal});
+  window.addEventListener('pointermove',event=>{
+    if (drag?.id!==event.pointerId) return;
+    if (!drag.moved&&Math.hypot(event.clientX-drag.x,event.clientY-drag.y)<=5) return;
+    const hit=pageHit(event.clientX,event.clientY);
+    if (!hitByButton.has(drag.button)) {drag=null;return;}
+    if (!drag.moved) {
+      drag.moved=true;
+      drag.card=pick(drag.passage,drag.button);
+      drag.from=charIndex(drag.card,drag.button,drag.x,drag.y);
+    }
+    /* 拖出这一格对白以后保持最后的范围 */
+    if (hit&&hitByButton.get(hit)===drag.passage) drag.to=charIndex(drag.card,hit,event.clientX,event.clientY);
+    if (drag.from<0||drag.to==null||drag.to<0) return;
+    drag.range=[Math.min(drag.from,drag.to),Math.max(drag.from,drag.to)+1];
+    paintWord({start:drag.range[0],end:drag.range[1]});
   },{signal});
   window.addEventListener('pointerup',event=>{
     if (drag?.id!==event.pointerId) return;
-    const {passage,button,x,y}=drag;
+    const {card,range,moved}=drag;
     drag=null;
-    if (hitByButton.has(button) && Math.hypot(event.clientX-x,event.clientY-y)>5) openSentence(passage,button);
+    if (!moved) return;
+    dragged=true;
+    setTimeout(()=>{dragged=false;},0);
+    if (range&&selected===card) showRange(card,range[0],range[1],{x:event.clientX,y:event.clientY});
   },{signal});
   window.addEventListener('pointercancel',()=>{drag=null;},{signal});
   function nextPage() {

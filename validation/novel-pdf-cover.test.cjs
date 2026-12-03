@@ -442,14 +442,14 @@ test('PDF 封面、漫画整句点读、跨列分词及连续翻页', {skip:!edg
     await browser.evaluate(`[...document.querySelectorAll('.nv-comic-line-hit')].filter(button=>button.ariaLabel==='意外に知らない。').at(-1).click()`);
     await waitForReader(browser, 'comicLookup()?.kind==="range"');
     const sentence=await browser.evaluate('(()=>{const {kind,text,start,end,context,rects,actions}=comicLookup();return {kind,text,start,end,context,rects,actions:actions.map(action=>action.label)};})()');
-    assert.deepEqual({text:sentence.text,start:sentence.start,end:sentence.end},{text:'意外に知らない。',start:0,end:8},'点对白框：整格对白交给点读框，出整句翻译和逐词分段');
+    assert.deepEqual({text:sentence.text,start:sentence.start,end:sentence.end},{text:'意外に知らない。',start:0,end:8},'键盘上按这一格对白：整格对白交给点读框，出整句翻译和逐词分段');
     assert.deepEqual({bookId:sentence.context.bookId,sentence:sentence.context.sentence,excerpt:sentence.context.excerpt},{bookId:id,sentence:'意外に知らない。',excerpt:{page:3,chapterIdx:2}},'收藏句子时记进这本书第 3 页的摘录');
     assert.ok(sentence.rects>=2,'跨列的对白每一列都有位置');
     assert.deepEqual(sentence.actions,['校订原文']);
     assert.deepEqual(seenTranslations,[],'整句翻译由点读框做，漫画页不另外调翻译');
     assert.equal(seenLookup,'','漫画页不再自己查词典');
     assert.equal(await browser.evaluate('window.comicCapsule'),true,'漫画阅读页有点读设置的胶囊');
-    /* 对白已选中时点里面的字：查这个词，页上标出这个词 */
+    /* 和游戏里一样，点哪个字查那个字所在的词，页上标出这个词 */
     await browser.evaluate('clickGlyph("意外に知らない。",.5)');
     await waitForReader(browser, 'comicLookup()?.kind==="word"');
     const word=await browser.evaluate('(()=>{const {text,position,marks}=comicLookup();return {text,position,marks,frames:[...new Set([...document.querySelectorAll(".nv-comic-highlight")].map(node=>node.style.left))]};})()');
@@ -496,10 +496,15 @@ test('PDF 封面、漫画整句点读、跨列分词及连续翻页', {skip:!edg
       closeComicLookup();
       const hits=[...document.querySelectorAll('.nv-comic-line-hit')].filter(button=>button.ariaLabel==='実は知っている。');
       const [a,b]=hits.map(button=>button.getBoundingClientRect());
-      hits[0].dispatchEvent(new PointerEvent('pointerdown',{bubbles:true,button:0,pointerId:9,clientX:a.left,clientY:a.top}));
-      hits[1].dispatchEvent(new PointerEvent('pointerup',{bubbles:true,pointerId:9,clientX:b.left,clientY:b.bottom}));
+      /* 从第一列的第一个字拖到第二列的最后一个字：跨列选中整句 */
+      hits[0].dispatchEvent(new PointerEvent('pointerdown',{bubbles:true,button:0,pointerId:9,clientX:a.left+a.width/2,clientY:a.top+1}));
+      hits[1].dispatchEvent(new PointerEvent('pointermove',{bubbles:true,pointerId:9,clientX:b.left+b.width/2,clientY:b.bottom-1}));
+      hits[1].dispatchEvent(new PointerEvent('pointerup',{bubbles:true,pointerId:9,clientX:b.left+b.width/2,clientY:b.bottom-1}));
     })()`);
-    assert.deepEqual(await browser.evaluate('[comicLookup()?.kind,comicLookup()?.text]'),['range','実は知っている。'],'在对白上拖一下也是整句');
+    await waitForReader(browser, 'comicLookup()?.kind==="range"');
+    const dragged=await browser.evaluate('(()=>{const {text,start,end,rects}=comicLookup();return {text,picked:[...text].slice(start,end).join(""),rects,marks:document.querySelectorAll(".nv-comic-highlight").length};})()');
+    assert.deepEqual({text:dragged.text,picked:dragged.picked},{text:'実は知っている。',picked:'実は知っている。'},'在对白上拖选（跨列）：选中的那一段交给点读框，整格对白作上下文');
+    assert.ok(dragged.marks>=2&&dragged.rects===dragged.marks,'选中的两列都标出来');
     await browser.evaluate(`[...document.querySelectorAll('.nv-comic-line-hit')].find(button=>button.ariaLabel==='休む。').click()`);
     assert.deepEqual(await browser.evaluate('[comicLookup()?.kind,comicLookup()?.text]'),['range','休む。']);
     await pickMode('original');
