@@ -10,28 +10,40 @@
 html body.megulit-fullscreen-menu .sentence-window{display:none!important}
 .megulit-art-item{position:absolute;inset:0;transition:opacity .45s ease;opacity:0}
 .megulit-art-item.is-shown{opacity:1}
-.megulit-art .megulit-art-row{position:absolute;white-space:pre;line-height:1;pointer-events:none;margin:0;padding:0;font-family:var(--megulit-gal-jp-font,"MS Mincho",serif)}
+.megulit-art .megulit-art-row{position:absolute;white-space:pre;line-height:1;pointer-events:none;margin:0;padding:0;font-family:var(--mg-menu-jp-font,var(--megulit-gal-jp-font,"MS Mincho",serif))}
 .megulit-art-reading{position:absolute;bottom:calc(100% + var(--art-reading-rise));transform:translateX(-50%);font-size:var(--art-reading-size);line-height:1;letter-spacing:normal;color:var(--megulit-gal-color,#fffaf2);text-shadow:var(--megulit-gal-shadow,0 0 2px #000)}
-[data-catalog-facing-pages] .megulit-art-reading{transform:translateX(-50%) scaleX(var(--art-ruby-scale,1));font:normal var(--art-reading-size)/1 var(--megulit-ruby-font,sans-serif)}
-.megulit-art-cn{position:absolute;white-space:pre-wrap;text-align:center;pointer-events:none;font-family:var(--megulit-gal-cn-font,"Microsoft YaHei",sans-serif);color:#fff;text-shadow:0 0 3px rgba(0,0,0,.9),0 0 8px rgba(0,0,0,.6);line-height:1.35}
-.megulit-art-block{position:absolute;display:flex;box-sizing:border-box;padding:.55em .8em;border-radius:.4em;pointer-events:none;white-space:pre-wrap;overflow-wrap:anywhere;text-align:left;line-height:1.3;font-family:var(--megulit-gal-cn-font,"Microsoft YaHei",sans-serif)}
+[data-catalog-facing-pages] .megulit-art-reading{transform:translateX(-50%) scaleX(var(--art-ruby-scale,1));font:normal var(--art-reading-size)/1 var(--mg-menu-jp-font,var(--megulit-ruby-font,sans-serif))}
+.megulit-art-cn{position:absolute;white-space:pre-wrap;text-align:center;pointer-events:none;font-family:var(--mg-menu-cn-font,var(--megulit-gal-cn-font,"Microsoft YaHei",sans-serif));color:#fff;text-shadow:0 0 3px rgba(0,0,0,.9),0 0 8px rgba(0,0,0,.6);line-height:1.35}
+.megulit-art-block{position:absolute;display:flex;box-sizing:border-box;padding:.55em .8em;border-radius:.4em;pointer-events:none;white-space:pre-wrap;overflow-wrap:anywhere;text-align:left;line-height:1.3;font-family:var(--mg-menu-cn-font,var(--megulit-gal-cn-font,"Microsoft YaHei",sans-serif))}
 .megulit-art-block>div{flex:1;min-height:0;overflow:hidden}
 .megulit-art-block-part+.megulit-art-block-part{margin-top:.65em}
 .megulit-art-block-head{font-weight:700}
-.megulit-art-block-head.is-source{font-family:var(--megulit-gal-jp-font,"MS Mincho",serif)}
+.megulit-art-block-head.is-source{font-family:var(--mg-menu-jp-font,var(--megulit-gal-jp-font,"MS Mincho",serif))}
 .megulit-art-cn.is-late{animation:megulit-art-late .45s ease}@keyframes megulit-art-late{from{opacity:0}}
-.megulit-art-ja{position:absolute;white-space:pre-wrap;pointer-events:auto;line-height:1.3;font-family:var(--megulit-gal-jp-font,"Yu Mincho","MS Mincho",serif)}`;
+.megulit-art-ja{position:absolute;white-space:pre-wrap;pointer-events:auto;line-height:1.3;font-family:var(--mg-menu-jp-font,var(--megulit-gal-jp-font,"Yu Mincho","MS Mincho",serif))}`;
  style.textContent+=`
 .megulit-form-label{position:absolute;writing-mode:horizontal-tb;white-space:nowrap;pointer-events:none;color:#fff;text-shadow:0 0 2px #222,0 0 4px #222;line-height:1;text-align:center}
 .megulit-form-label span{position:absolute;transform:translateX(-50%);white-space:nowrap}
-.megulit-form-reading{bottom:100%;font-size:50%;font-family:var(--megulit-gal-jp-font,serif)}
-.megulit-form-translation{top:100%;left:50%;font-size:70%;font-family:var(--megulit-gal-cn-font,sans-serif)}
+.megulit-form-reading{bottom:100%;font-size:50%;font-family:var(--mg-menu-jp-font,var(--megulit-gal-jp-font,serif))}
+.megulit-form-translation{top:100%;left:50%;font-size:70%;font-family:var(--mg-menu-cn-font,var(--megulit-gal-cn-font,sans-serif))}
+.megulit-form-label.is-side .megulit-form-translation{top:50%;left:calc(100% + .3em);transform:translateY(-50%)}
+.megulit-art.is-moved :is(.megulit-art-cn,.megulit-form-translation,.megulit-art-block){translate:var(--mg-menu-cn-x,0px) var(--mg-menu-cn-y,0px)}
 body:not(.megulit-ui-translation) .megulit-form-translation{display:none}`;
  document.head.append(style);
  const layer=document.createElement('div');layer.className='megulit-art';layer.setAttribute('aria-live','off');document.body.append(layer);
  const items=new Map();
  /* Facing pages size translations by the shares used below for a row's own label, a picture line and a menu block. */
  const LABEL_CN=.85,PARAGRAPH_CN=.8,MENU_CN=.72,BLOCK_CN=.6;
+ /* 2026-12-03 Alt+T 文字 → 菜单与界面 (game-style.js menu* keys): the fonts, and the translation's size, colour, side and offsets. Read here
+    only; with the defaults every value below is the one the code used before (scale 1, no colour, 'auto', no offset). */
+ const gameStyle=window.MeguLitGameStyle,num=(v,f)=>Number.isFinite(Number(v))?Number(v):f;
+ const lookOf=p=>({scale:Math.max(.5,Math.min(2,num(p.menuCnScale,100)/100)),color:/^#[0-9a-f]{6}$/i.test(p.menuCnColor||'')?p.menuCnColor:'',place:p.menuCnPlace==='below'||p.menuCnPlace==='side'?p.menuCnPlace:'auto',
+   jp:p.menuJpFont&&gameStyle?.japaneseFonts?.[p.menuJpFont]||'',cn:p.menuCnFont&&gameStyle?.chineseFonts?.[p.menuCnFont]||'',x:num(p.menuCnX,0),y:num(p.menuCnY,0)}),look=()=>lookOf(b.galPreferences?.()||{});
+ let lookKey=JSON.stringify(lookOf({}));
+ function paintLook(l){const s=layer.style,set=(k,v)=>{if(v)s.setProperty(k,v);else s.removeProperty(k);};
+  set('--mg-menu-jp-font',l.jp);set('--mg-menu-cn-font',l.cn);set('--mg-menu-cn-x',l.x?l.x+'px':'');set('--mg-menu-cn-y',l.y?l.y+'px':'');layer.classList.toggle('is-moved',!!(l.x||l.y));}
+ /* a changed setting (Alt+T, a work's saved settings) redraws what is up, in place */
+ b.refreshArtLook=()=>{const l=look(),key=JSON.stringify(l);if(key===lookKey)return;lookKey=key;pageStates.clear();paintLook(l);for(const item of [...items.values()])if(item.artMessage)show(item.artMessage);};
  /* E578 (live beta38, ダストマニア: the menu translations sat at the monitor's right edge, 2.4x too large): the overlay can span the whole
     monitor, so the picture PageLocator read (sw x sh, the game's client pixels) maps into the game's client rect inside it, as
     choice-overlay mapBox does, never onto the whole overlay. Everything drawn here stays inside that rect. */
@@ -44,6 +56,7 @@ body:not(.megulit-ui-translation) .megulit-form-translation{display:none}`;
   Object.assign(el.style,{left:(g.left+row.x*g.k)+'px',top:(g.top+row.y*g.k)+'px',
    width:row.w*g.k+'px',height:height+'px',fontSize:height+'px'});
   const cn=document.createElement('span');cn.className='megulit-form-translation';cn.textContent=m.translation||'';
+  const l=look();if(l.scale!==1)cn.style.fontSize=70*l.scale+'%';if(l.color)cn.style.color=l.color;el.classList.toggle('is-side',l.place==='side');
   el.append(cn);item.append(el);layer.append(item);items.set(m.id,item);item.classList.add('is-shown');
   const annotate=async()=>{
    const notes=m.ruby||await b.rubyAnnotations?.(row.text);
@@ -186,7 +199,7 @@ body:not(.megulit-ui-translation) .megulit-form-translation{display:none}`;
   const clip=block.firstChild,flow=clip.firstChild,first=page[0].anchor,plain=text=>String(text).replace(/<[^>]*>|\s/g,'');
   for(const [p,v] of [['left',band.left],['top',band.top],['width',band.right-band.left],['maxHeight',band.bottom-band.top]])block.style[p]=v+'px';
   // On its own plate the text needs neither a halo nor a lighter ink.
-  block.style.color=first.ink;block.style.background=first.plate;
+  block.style.color=first.ink;block.style.textShadow=first.shadow;block.style.background=first.plate;
   flow.replaceChildren(...page.map(cn=>{
    cn.style.setProperty('display','none','important');
    const lines=cn.textContent.split('\n'),titled=/^【[^】]+】$/.test(lines[0].trim());
@@ -247,7 +260,7 @@ body:not(.megulit-ui-translation) .megulit-form-translation{display:none}`;
  };
  function remove(id,immediate){const it=items.get(id);if(!it)return;items.delete(id);if(it.pageKey)lockPage(it);if(immediate||it.dataset.controlLabel!==undefined){it.remove();return;}if(it.dataset.artId.startsWith('menu:')){it.remove();fitReadings();return;}it.classList.remove('is-shown');setTimeout(()=>{it.remove();if(it.querySelector('[data-menu-text]'))fitReadings();},500);}
  function placePageTranslation(item, rows, layout, g, ink, shadow) {
-  const font = layout.fontSize*g.k;
+  const font = layout.fontSize*g.k*look().scale;
   function block(text, x, y, width) {
    const n=document.createElement('div');
    n.className='megulit-art-cn';
@@ -283,7 +296,8 @@ body:not(.megulit-ui-translation) .megulit-form-translation{display:none}`;
   const old=items.get(m.id),hadCn=!!old?.querySelector('.megulit-art-cn');if(old){items.delete(m.id);old.remove();}
   const rows=Array.isArray(m.rows)?m.rows.filter(r=>r&&typeof r.text==='string'&&r.text.trim()&&Number.isFinite(r.x)&&Number.isFinite(r.y)):[];
   if(!rows.length)return;
-  const g=geo(m),item=document.createElement('div');item.className='megulit-art-item';item.dataset.artId=String(m.id);
+  const g=geo(m),item=document.createElement('div');item.className='megulit-art-item';item.dataset.artId=String(m.id);item.artMessage=m;
+  const l=look();
   if(m.controlLabel){showControlLabel(m,rows[0],g,item);return;}
   const menu=m.source==='engine'&&m.role==='menu';
   const facingPages=menu&&String(m.id).startsWith('menu:')&&b.gameProfile?.draw?.catalogFacingPages===true;
@@ -298,7 +312,7 @@ body:not(.megulit-ui-translation) .megulit-form-translation{display:none}`;
    }else if(r.ruby&&b.galPreferences?.().furigana){
     const size=Math.max(8,r.h*g.k);
     const ctx=document.createElement('canvas').getContext('2d');
-    const font=getComputedStyle(layer).getPropertyValue('--megulit-gal-jp-font').trim()||'"MS Mincho",serif';
+    const font=l.jp||getComputedStyle(layer).getPropertyValue('--megulit-gal-jp-font').trim()||'"MS Mincho",serif';
     ctx.font=size+'px '+font;
     const scale=r.w*g.k/ctx.measureText(r.text).width;
     // The source boxes surround painted pixels. Snap their edges to the physical
@@ -336,7 +350,8 @@ body:not(.megulit-ui-translation) .megulit-form-translation{display:none}`;
      in another language) shows its Japanese line that way instead, readable like the reader's own text. */
   const ink=(rows.find(r=>/^#[0-9a-f]{6}$/i.test(r.color||''))||{}).color||'#ffffff',halo=(rows.find(r=>/^#[0-9a-f]{6}$/i.test(r.glow||''))||{}).glow||'';
   const lum=c=>{const n=parseInt(c.slice(1),16);return ((n>>16&255)*.3+(n>>8&255)*.59+(n&255)*.11)/255;};
-  /* a halo the colour of the ink (a soft glow) is drawn as that glow; a distinct one (dark outline) a bit tighter */const shadow=halo?(Math.abs(lum(halo)-lum(ink))>.08?'0 0 2px '+halo+',0 0 6px '+halo+',0 0 12px '+halo:'0 0 6px '+halo+',0 0 14px '+halo+',0 0 22px rgba(255,255,255,.6)'):(lum(ink)>.55?'0 0 3px rgba(0,0,0,.85),0 0 8px rgba(0,0,0,.5)':'0 0 3px rgba(255,255,255,.85),0 0 8px rgba(255,255,255,.5)');
+  /* a halo the colour of the ink (a soft glow) is drawn as that glow; a distinct one (dark outline) a bit tighter */const shadowOf=ink=>halo?(Math.abs(lum(halo)-lum(ink))>.08?'0 0 2px '+halo+',0 0 6px '+halo+',0 0 12px '+halo:'0 0 6px '+halo+',0 0 14px '+halo+',0 0 22px rgba(255,255,255,.6)'):(lum(ink)>.55?'0 0 3px rgba(0,0,0,.85),0 0 8px rgba(0,0,0,.5)':'0 0 3px rgba(255,255,255,.85),0 0 8px rgba(255,255,255,.5)'),shadow=shadowOf(ink);
+  /* the translation in the colour picked for menu text, with the edge that keeps that colour readable */const cnInk=l.color||ink,cnShadow=l.color?shadowOf(l.color):shadow;
   const rowH=Math.min(...rows.map(r=>r.h*g.k)),gameW=g.w,gameRight=g.left+g.w,cx=g.left+gameW/2,half=gameW*.46,centred=Math.abs((left+right)/2-cx)<gameW*.05,low=bottom+rowH*1.6>g.top+g.h*.97;
   // A field that spans the gutter can use the full game area.
   const pageLeft=facingPages&&left>=cx?cx:g.left,pageRight=facingPages&&right<=cx?cx:gameRight;
@@ -347,14 +362,18 @@ body:not(.megulit-ui-translation) .megulit-form-translation{display:none}`;
   }
   /* inline !important: the synced game style paints .sentence-text with its own alignment, colour and stroke */
   const set=(el,p,v)=>el.style.setProperty(p,v,'important');
-  const place=(el,size,lines)=>{set(el,'font-size',size+'px');set(el,'color',ink);set(el,'text-shadow',shadow);set(el,'-webkit-text-stroke-width','0');set(el,'position','absolute');set(el,'display','block');set(el,'margin','0');set(el,'padding','0');set(el,'background','none');
+  const place=(el,size,lines,ink=ink0,shadow=shadow0)=>{set(el,'font-size',size+'px');set(el,'color',ink);set(el,'text-shadow',shadow);set(el,'-webkit-text-stroke-width','0');set(el,'position','absolute');set(el,'display','block');set(el,'margin','0');set(el,'padding','0');set(el,'background','none');
    if(centred){set(el,'left',(cx-half)+'px');set(el,'width',(2*half)+'px');set(el,'text-align','center');}else{const x=Math.min(Math.max(g.left+4,left),gameRight-164);set(el,'left',Math.max(g.left+4,x)+'px');set(el,'width',Math.max(40,gameRight-Math.max(g.left+4,x)-4)+'px');set(el,'text-align','left');}
    set(el,'top',clampY(low?top-size*1.4*lines-size*.25:bottom+size*.3,size*1.4*lines)+'px');};
   const clampY=(y,height)=>Math.max(g.top,Math.min(y,g.top+g.h-height));
+  const ink0=ink,shadow0=shadow;
+  /* 'below' / 'side' chosen in Alt+T; the game's own second line (shown) keeps its pairing */const catalogLayout=facingPages&&(m.paragraph||/^menu:(?:title|detail)(?::|$)/.test(m.id));
+  const movable=!catalogLayout&&!String(m.shown||'').trim(),side=movable&&l.place==='side',under=movable&&l.place==='below';
   const shown=String(m.shown||'').trim();
   function japanese(text){
    const ja=document.createElement('div');ja.className='sentence-text megulit-art-ja';ja.dataset.noI18n='';
-   for(const ch of [...text]){const s=document.createElement('span');s.className='char-token';s.textContent=ch;s.style.setProperty('color',ink,'important');s.style.setProperty('-webkit-text-fill-color',ink,'important');s.style.setProperty('text-shadow',shadow,'important');s.style.setProperty('-webkit-text-stroke-width','0','important');s.style.setProperty('filter','none','important');s.style.setProperty('background','none','important');ja.append(s);}
+   if(l.jp)ja.style.setProperty('font-family',l.jp,'important');
+   for(const ch of [...text]){const s=document.createElement('span');if(l.jp)s.style.setProperty('font-family',l.jp,'important');s.className='char-token';s.textContent=ch;s.style.setProperty('color',ink,'important');s.style.setProperty('-webkit-text-fill-color',ink,'important');s.style.setProperty('text-shadow',shadow,'important');s.style.setProperty('-webkit-text-stroke-width','0','important');s.style.setProperty('filter','none','important');s.style.setProperty('background','none','important');ja.append(s);}
    return ja;
   }
   if(shown){
@@ -373,44 +392,51 @@ body:not(.megulit-ui-translation) .megulit-form-translation{display:none}`;
      with one translation per row (services/reader.cjs artList), each set beside its own row at that row's glyph size, inside the game */
   const perRow=Array.isArray(m.rowTranslations)&&m.rowTranslations.length===rows.length&&!shown;
   if(perRow&&document.body.classList.contains('megulit-ui-translation')!==false)rows.forEach((r,i)=>{const tr=String(m.rowTranslations[i]||'').trim();if(!tr)return;
-   const cn=document.createElement('div');cn.className='megulit-art-cn megulit-art-cn-row';cn.textContent=tr;const h=r.h*g.k,x0=g.left+r.x*g.k,x1=x0+r.w*g.k,y=g.top+r.y*g.k;let size=Math.max(10,h*.85);
-   set(cn,'white-space','nowrap');set(cn,'color',ink);set(cn,'text-shadow',shadow);set(cn,'-webkit-text-stroke-width','0');set(cn,'margin','0');set(cn,'padding','0');set(cn,'background','none');set(cn,'line-height','1');set(cn,'font-size',size+'px');set(cn,'top',clampY(y+(h-size)/2,size)+'px');
+   const cn=document.createElement('div');cn.className='megulit-art-cn megulit-art-cn-row';cn.textContent=tr;const h=r.h*g.k,x0=g.left+r.x*g.k,x1=x0+r.w*g.k,y=g.top+r.y*g.k;let size=Math.max(10,h*.85);size*=l.scale;
+   set(cn,'white-space','nowrap');set(cn,'color',cnInk);set(cn,'text-shadow',cnShadow);set(cn,'-webkit-text-stroke-width','0');set(cn,'margin','0');set(cn,'padding','0');set(cn,'background','none');set(cn,'line-height','1');set(cn,'font-size',size+'px');set(cn,'top',clampY(y+(h-size)/2,size)+'px');
+   /* under its own row, from the row's left edge */if(under){const room=Math.max(20,gameRight-x0-6);set(cn,'top',clampY(y+h+2,size)+'px');set(cn,'left',x0+'px');set(cn,'max-width',room+'px');set(cn,'text-align','left');
+    item.append(cn);requestAnimationFrame(()=>{while(cn.scrollWidth>room&&size>9){size-=1;set(cn,'font-size',size+'px');}});return;}
    /* beside the row on the side with more room in the picture: rows at the right edge (menus) get it on their left */
    const roomR=gameRight-x1-6,roomL=x0-g.left-6,right=roomR>=roomL;set(cn,'text-align',right?'left':'right');if(right){set(cn,'left',(x1+6)+'px');set(cn,'max-width',Math.max(20,roomR)+'px');}else{set(cn,'left',g.left+'px');set(cn,'width',Math.max(20,roomL)+'px');}
    item.append(cn);requestAnimationFrame(()=>{const room=Math.max(20,right?roomR:roomL);while(cn.scrollWidth>room&&size>9){size-=1;set(cn,'font-size',size+'px');}});});
   else if(m.translationLayout&&translation&&translation===m.presetZh&&document.body.classList.contains('megulit-ui-translation')){
-   placePageTranslation(item,rows,m.translationLayout,g,ink,shadow);
+   placePageTranslation(item,rows,m.translationLayout,g,cnInk,cnShadow);
   }else if((m.paragraphEnd!==false||facingPages&&m.paragraph&&m.translationSource==='official')&&translation&&translation!==shown&&document.body.classList.contains('megulit-ui-translation')!==false){
    const cn=document.createElement('div');cn.className='megulit-art-cn';cn.textContent=translation;
-   const size=menu?Math.max(14,...rows.map(r=>r.h*g.k*.72)):Math.max(12,rowH*(shown?.7:.8));
-   place(cn,size,Math.max(1,Math.ceil([...translation].length*size/(g.w*.9))));
-   if(menu){
+   const size=(menu?Math.max(14,...rows.map(r=>r.h*g.k*.72)):Math.max(12,rowH*(shown?.7:.8)))*l.scale;
+   place(cn,size,Math.max(1,Math.ceil([...translation].length*size/(g.w*.9))),cnInk,cnShadow);
+   if(under&&!menu)set(cn,'top',clampY(bottom+size*.3,size*1.4*Math.max(1,Math.ceil([...translation].length*size/(g.w*.9))))+'px');
+   /* beside the block, on the side with more room in the picture, starting level with its first row */
+   if(side){const roomR=gameRight-right-6,roomL=left-g.left-6,onRight=roomR>=roomL,room=Math.max(40,onRight?roomR:roomL);
+    set(cn,'left',(onRight?right+6:Math.max(g.left,left-6-room))+'px');set(cn,'width',room+'px');set(cn,'text-align',onRight?'left':'right');set(cn,'line-height','1.3');set(cn,'overflow-wrap','anywhere');
+    set(cn,'top',clampY(top,size*1.3*Math.max(1,Math.ceil([...translation].length*size/room)))+'px');
+   }else if(menu){
     set(cn,'left',left+'px');set(cn,'width',(right-left)+'px');set(cn,'text-align','left');
     set(cn,'top',(bottom+4)+'px');set(cn,'line-height','1.3');set(cn,'overflow-wrap','anywhere');
     // The row box can be taller than its glyphs. The translation stays below the original's size and one step lighter.
     const glyph=Math.max(...rows.map(r=>Math.min(r.h,r.w/[...r.text].length)*g.k));
     // 15 px in a 1600 px wide game is the smallest size these translations are read at.
-    const floor=15*g.w/1600,facingSize=ratio=>Math.max(floor,glyph*ratio);
+    const floor=15*g.w/1600*l.scale,facingSize=ratio=>Math.max(floor,glyph*ratio*l.scale);
     const picture=b=>({left:g.left+b[0]*g.k,top:g.top+b[1]*g.k,right:g.left+b[2]*g.k,bottom:g.top+b[3]*g.k}),four=b=>Array.isArray(b)&&b.length===4&&b.every(Number.isFinite);
-    const facingInk=()=>set(cn,'color','color-mix(in srgb,'+ink+' calc(var(--megulit-picture-text-opacity,.7)*100%),transparent)');
+    const facingInk=()=>set(cn,'color',l.color||'color-mix(in srgb,'+cnInk+' calc(var(--megulit-picture-text-opacity,.7)*100%),transparent)');
     if(facingPages&&m.paragraph){
      facingInk();
      cn.dataset.menuParagraph='';cn.anchor={left,right,top,bottom,pageLeft,pageRight,g,size:facingSize(PARAGRAPH_CN),continues:m.paragraphEnd===false,
-      entry:m.entryText,text:m.text,rowTexts:rows.map(r=>r.text),ink,floor,
+      entry:m.entryText,text:m.text,rowTexts:rows.map(r=>r.text),ink:cnInk,shadow:l.color?cnShadow:'',floor,
       // A light plate under dark ink, a dark one under light ink.
-      plate:lum(ink)>.55?'rgba(34,30,32,.88)':'rgba(233,225,209,.88)',
+      plate:lum(cnInk)>.55?'rgba(34,30,32,.88)':'rgba(233,225,209,.88)',
       view:four(m.view)?picture(m.view):null,controls:(Array.isArray(m.controls)?m.controls:[]).filter(four).map(picture)};
     }else if(facingPages&&rows.length===1&&/^menu:(?:title|detail)(?::|$)/.test(m.id)){
      facingInk();set(cn,'font-size',facingSize(LABEL_CN)+'px');
      cn.dataset.menuHeading='';set(cn,'width','max-content');set(cn,'max-width',Math.max(1,pageRight-pageLeft-8)+'px');set(cn,'text-align','center');
     }
    }
-   if(m.image)requestAnimationFrame(()=>{
+   if(m.image&&!side)requestAnimationFrame(()=>{
     const below=g.top+g.h-bottom,above=top-g.top,room=Math.max(above,below)-4;
     const h=cn.getBoundingClientRect().height;
     if(h>room&&room>0)set(cn,'font-size',size*room/h+'px');
     const height=cn.getBoundingClientRect().height;
-    set(cn,'top',clampY(below>=above?bottom+2:top-height-2,height)+'px');
+    set(cn,'top',clampY(below>=above||under?bottom+2:top-height-2,height)+'px');
    });
    if(shown){const jaEl=item.querySelector('.megulit-art-ja');if(jaEl)cn.style.top=(parseFloat(jaEl.style.top)+(low?-size*1.45:rowH*1.2))+'px';}
    /* E540: the translation that arrives after its line fades in on its own */if(old&&!hadCn)cn.classList.add('is-late');item.append(cn);
@@ -425,5 +451,6 @@ body:not(.megulit-ui-translation) .megulit-form-translation{display:none}`;
    fitReadings();
   }
  }
+ /* settings already in force when the reader starts */b.refreshArtLook();
  b.artText=m=>{try{if(typeof m?.menuOpen==='boolean'){document.body.classList.toggle('megulit-fullscreen-menu',m.menuOpen);return;}if(m?.clear===true){document.body.classList.remove('megulit-fullscreen-menu');items.clear();pageStates.clear();layer.replaceChildren();return;}if(!m||m.id==null)return;if(m.visible===true)show(m);else remove(m.id,m.source==='image');}catch{}};
 })();

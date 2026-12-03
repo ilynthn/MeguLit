@@ -127,7 +127,7 @@
  const byName=(root,n)=>root.querySelector('[name='+n+']')?.closest('label');
  /* sub-tab bar: items = [{label, nodes:[...], get label()}]; idempotent, re-run on every mutation */
  /* short names for the segmented control (the full name stays as the tooltip) */
- const SHORT={'沉浸与等待图标':'沉浸模式','显示方式':'显示','行距与间距':'间距','游戏字体':'字体','校准与位置':'校准','导入与历史':'沿用设置'};
+ const SHORT={'沉浸与等待图标':'沉浸模式','显示方式':'显示','行距与间距':'间距','游戏字体':'字体','菜单与界面':'菜单','校准与位置':'校准','导入与历史':'沿用设置'};
  function chips(host,before,id,items,state){
   let bar=host.querySelector(':scope>.mg-subtabs[data-ac-id='+id+']');
   if(!bar){bar=mk('div','mg-subtabs',{role:'tablist','data-ac-id':id,'data-ac-added':''});before.before(bar);bar.style.setProperty('--mg-seg-cols',String(items.length<=4?items.length:Math.ceil(items.length/2)));
@@ -164,9 +164,9 @@
    const hots=[...general.querySelectorAll(':scope>small.megulit-hotkey-hint')];
    if(embL){const m=mk('div','megulit-ac-mode');m.append(embL,...hots);general.after(m);}
    grp(bold,[bold]);grp(pair,[pair,hintA]);grp(disp,[disp,byName(general,'galTranslationInline')?.closest('label'),au&&au.closest('label')||au]);}
-  const det=n=>text.querySelector(':scope>details[data-text-'+n+']'),jp=det('japanese'),cn=det('chinese'),en=det('megulit-english')||text.querySelector(':scope>details[data-megulit-english]'),ruby=det('ruby'),pal=det('colours'),spc=det('spacing'),gf=det('game-font');
+  const det=n=>text.querySelector(':scope>details[data-text-'+n+']'),jp=det('japanese'),cn=det('chinese'),en=det('megulit-english')||text.querySelector(':scope>details[data-megulit-english]'),ruby=det('ruby'),pal=det('colours'),spc=det('spacing'),gf=det('game-font'),mt=det('menu-text');
   const modeBox=text.querySelector('.megulit-ac-mode');{const anchor=ruby||pal||gf;if(modeBox&&anchor&&modeBox.nextElementSibling!==anchor)anchor.before(modeBox);}const modeBox2=modeBox,blurLb=byName(text,'galTranslationBlur')?.closest('label');{const tr=dialog.querySelector('[data-menu-category=translate]');if(tr&&blurLb&&tr.firstElementChild!==blurLb)tr.prepend(blurLb);}/* bold switches live in their own language tab, not on top of the page */{const into=(name,box)=>{const l=byName(text,name)?.closest('label');if(!l||!box||box.contains(l))return;const sum=box.querySelector(':scope>summary');const holder=sum?.nextElementSibling&&sum.nextElementSibling.tagName!=='LABEL'?sum.nextElementSibling:box;holder===box&&sum?sum.after(l):holder.prepend(l);};into('galJapaneseBold',jp);into('galChineseBold',cn);const bg=text.querySelector('.megulit-text-general .megulit-cn-grid');if(bg&&!bg.querySelector('input')){const g=bg.closest('.megulit-ac-group');(g||bg).remove();}}
-  const groups=[jp,cn,en,modeBox2,ruby,pal,spc,gf].filter(Boolean);
+  const groups=[jp,cn,en,modeBox2,ruby,pal,spc,gf,mt].filter(Boolean);
   const calNodes={sync:cal.querySelector(':scope>.megulit-game-style-sync'),pos:cal.querySelector(':scope>[data-calibration-position]'),bind:cal.querySelector('[data-calibration-window-bind]'),imp:cal.querySelector('.megulit-calibration-imports'),hist:cal.querySelector('.megulit-calibration-history')};
   if(V==='b'){
    chips(text,groups[0],'text',groups.map(g=>({pane:true,label:()=>g.classList.contains('megulit-ac-mode')?I('显示方式'):strip(g.querySelector('summary')?.textContent),nodes:()=>[g]})),st.text);
