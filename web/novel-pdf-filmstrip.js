@@ -265,6 +265,33 @@ export function bindPdfFilmstrip(ui, { locale, signal, pickPage, previewPage, re
     width = entry.contentRect.width;
     requestPaint();
   });
+  /* 2026-12-04（店主：「底部缩略图条一直盖住页面最下面一截，鼠标移开也不收起」）：缩略图条不常驻。
+     打开书时露一会儿，之后收到页面外；指针移到底部这一带、或点一下页面中间再出来，指针离开一会儿就收回去。
+     指针在条上、键盘焦点在条里、正在拖动或滚动选页时不收。 */
+  const PEEK = 2600, LEAVE = 900, BAND = 96;
+  let near = false, retreat = 0;
+  const held = () => near || strip.matches(':hover') || strip.contains(document.activeElement) || Boolean(drag?.active || settling || wheelTimer);
+  function scheduleRetreat(delay) {
+    clearTimeout(retreat);
+    if (!shown) return;
+    retreat = setTimeout(() => {
+      if (held()) { scheduleRetreat(LEAVE); return; }
+      shown = false;
+      syncVisibility(true);
+    }, delay);
+  }
+  window.addEventListener('pointermove', event => {
+    if (event.pointerType === 'touch') return;
+    const box = ui.getBoundingClientRect();
+    const inside = event.clientX >= box.left && event.clientX <= box.right && event.clientY <= box.bottom && event.clientY >= box.bottom - BAND;
+    if (inside === near) return;
+    near = inside;
+    if (!near) { scheduleRetreat(LEAVE); return; }
+    if (!gallery || !total) return;
+    if (!shown) { shown = true; syncVisibility(true); }
+    scheduleRetreat(LEAVE);
+  }, { signal, passive: true });
+
   resize.observe(row);
   motion.addEventListener('change', () => {
     if (motion.matches) return;
@@ -274,6 +301,7 @@ export function bindPdfFilmstrip(ui, { locale, signal, pickPage, previewPage, re
   signal.addEventListener('abort', () => {
     stopMotion();
     cancelPending();
+    clearTimeout(retreat);
     cancelAnimationFrame(frame);
     slide?.cancel();
     resize.disconnect();
@@ -292,6 +320,7 @@ export function bindPdfFilmstrip(ui, { locale, signal, pickPage, previewPage, re
       if (!gallery || !total) return false;
       shown = !shown;
       syncVisibility(true);
+      scheduleRetreat(PEEK);
       return true;
     },
     sync(number, count, mode) {
@@ -300,6 +329,8 @@ export function bindPdfFilmstrip(ui, { locale, signal, pickPage, previewPage, re
       }
       page = number;
       if (!drag?.active && !settling && !wheelTimer) position = page;
+      /* 刚打开这本书：露一会儿让人知道底下有缩略图 */
+      if (!total && count) scheduleRetreat(PEEK);
       total = count;
       gallery = !mode.continuous;
       reverse = mode.reverse;
