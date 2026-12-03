@@ -44,6 +44,7 @@ fn exit_app(app: &tauri::AppHandle) {
 }
 
 pub fn install(app: &tauri::AppHandle, native_menu: bool) -> tauri::Result<()> {
+    let native_menu = native_menu || cfg!(target_os = "macos");
     use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
     let icon = include_bytes!("../icons/tray.rgba").to_vec();
     let mut tray = TrayIconBuilder::new()
@@ -74,8 +75,10 @@ const WIDTH:f64=150.0;
 const HEIGHT:f64=82.0;
 pub fn create(app:&tauri::AppHandle)->tauri::Result<()>{
  let menu=tauri::WebviewWindowBuilder::new(app,"tray-menu",tauri::WebviewUrl::App("tray-menu.html".into()))
-  .title("MeguLit tray menu").inner_size(WIDTH,HEIGHT).decorations(false).resizable(false)
-  .transparent(true).shadow(false).skip_taskbar(true).always_on_top(true).visible(false).focused(false)
+  .title("MeguLit tray menu").inner_size(WIDTH,HEIGHT).decorations(false).resizable(false);
+ #[cfg(not(target_os = "macos"))]
+ let menu=menu.transparent(true);
+ let menu=menu.shadow(false).skip_taskbar(true).always_on_top(true).visible(false).focused(false)
   .build()?;
  menu.on_window_event({let app=app.clone();move|event|{if matches!(event,WindowEvent::Focused(false)){if let Some(menu)=app.get_webview_window("tray-menu"){let _=menu.hide();}}}});
  Ok(())

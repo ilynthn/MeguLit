@@ -1,0 +1,37 @@
+name: macOS desktop shell
+on:
+  pull_request:
+    paths:
+      - 'desktop/**'
+      - 'tools/macos/stage-shell.sh'
+      - '.github/workflows/macos-shell.yml'
+permissions:
+  contents: read
+jobs:
+  shell:
+    runs-on: macos-15
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: desktop
+      - name: Build native WKWebView host with the existing frontend
+        working-directory: desktop
+        run: cargo build --locked --features custom-protocol --bin megulit
+      - name: Run host, Node broker and hidden WKWebView
+        run: |
+          set -eu
+          export MEGULIT_ROOT="$RUNNER_TEMP/shell" MEGULIT_WORK="$RUNNER_TEMP/work"
+          bash tools/macos/stage-shell.sh desktop/target/debug/megulit "$MEGULIT_ROOT"
+          cd "$MEGULIT_ROOT"
+          ./megulit --service-self-test
+          ./megulit --headless-check
+          jq -e '.nativeBroker and .home and .settings and .models' validation/service-host-check.json
+          jq -e '.service' validation/desktop-smoke.json
+          jq -e '.frontend and (.visible == false)' validation/frontend-smoke.json
+          grep -q 'first-window-ready' logs/yui/*.log
+          if grep -E 'startup-failed|route-failed' logs/yui/*.log; then exit 1; fi
