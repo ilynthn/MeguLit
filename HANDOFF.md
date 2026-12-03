@@ -41,6 +41,7 @@
 
 | 谁 | 做什么 | issue | 分支 | 开始 | 状态 |
 |---|---|---|---|---|---|
+| Codex | macOS/Wine 可行性设计（docs/macos-wine.md） | — | t3/macos-wine-port | 12-03 | 等设计评审 |
 | Codex | CI 偶发失败：游戏库刷新、Anki 冷启动、服务超时、转区注册路径、详情释放、CDP 导航、语法与硬件探测 | — | t3/fix-flaky-ci-tests、test/ci-request-deadlines、test/ci-grammar-matching-budget、test/ci-detail-button-dataset、test/ci-edge-navigation-ready、test/ci-anki-window-events、fix/ci-windows-probe-ready | 12-03 | 等 CI #1695、#1696、#1697、#1698、#1699、#1700、#1701 |
 | 魚魚棟 · Claude | 新作品开场第一句原文没隐藏：Unity 游戏的自动校准读不到当前画面却暂停隐藏（魔法少女ノ魔女裁判、星空鉄道とシロの旅） | — | t3/first-line-hide-unity | 12-03 | 等 CI #1687 |
 | 魚魚棟 · Claude | 隐藏原文时「校准当前句」要先推进一句、等待期间原文和阅读层重叠（ひぐらしのなく頃に奉 綿流し編） | — | t3/calibrate-current-line-hidden | 12-03 | 等 CI #1688 |
