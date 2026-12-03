@@ -53,6 +53,13 @@ void megulit_panel_close(void) {
     [activeReader close];
     activeReader = nil;
 }
+
+void megulit_panel_regions(const char *json) {
+    if (!activeReader || !json) return;
+    NSData *data = [NSData dataWithBytes:json length:strlen(json)];
+    id regions = [NSJSONSerialization JSONObjectWithData:data options:0 error:nil];
+    [activeReader setHitRegions:[regions isKindOfClass:NSArray.class] ? regions : @[]];
+}
 @implementation MeguLitPassivePanel
 - (BOOL)canBecomeKeyWindow { return NO; }
 - (BOOL)canBecomeMainWindow { return NO; }
@@ -64,6 +71,8 @@ void megulit_panel_close(void) {
     NSTimer *_timer;
     __weak NSView *_previousParent;
     WKWebView *_view;
+    NSArray<NSValue *> *_hitRects;
+    id _mouseMonitor;
 }
 
 - (instancetype)initWithWebView:(WKWebView *)view owner:(pid_t)owner windowID:(CGWindowID)windowID {
@@ -87,6 +96,9 @@ void megulit_panel_close(void) {
     _panel.contentView = _view;
     [_view setValue:@NO forKey:@"drawsBackground"];
     __weak MeguLitReaderPanel *weakSelf = self;
+    _mouseMonitor = [NSEvent addGlobalMonitorForEventsMatchingMask:NSEventMaskMouseMoved handler:^(NSEvent *event) {
+        [weakSelf updateMouse];
+    }];
     _timer = [NSTimer timerWithTimeInterval:0.1 repeats:YES block:^(NSTimer *timer) {
         [weakSelf refresh];
     }];
@@ -130,11 +142,43 @@ void megulit_panel_close(void) {
                               bounds.size.width, bounds.size.height);
     if (!NSEqualRects(_panel.frame, frame)) [_panel setFrame:frame display:YES];
     if (!_panel.visible) [_panel orderFrontRegardless];
+    [self updateMouse];
+}
+
+- (void)setHitRegions:(NSArray *)regions {
+    NSMutableArray *rects = [NSMutableArray new];
+    if (regions.count <= 512) for (id item in regions) {
+        if (![item isKindOfClass:NSDictionary.class]) continue;
+        BOOL valid = YES;
+        for (NSString *key in @[@"x", @"y", @"width", @"height"]) {
+            if (![item[key] isKindOfClass:NSNumber.class]) { valid = NO; break; }
+        }
+        if (!valid) continue;
+        NSRect r = NSMakeRect([item[@"x"] doubleValue], [item[@"y"] doubleValue],
+                              [item[@"width"] doubleValue], [item[@"height"] doubleValue]);
+        if (!NSIsEmptyRect(r)) [rects addObject:[NSValue valueWithRect:r]];
+    }
+    _hitRects = rects;
+    [self updateMouse];
+}
+
+- (void)updateMouse {
+    if (!_panel.visible) return;
+    NSPoint mouse = NSEvent.mouseLocation;
+    NSRect frame = _panel.frame;
+    CGFloat scale = _panel.backingScaleFactor;
+    NSPoint pixel = NSMakePoint((mouse.x - NSMinX(frame)) * scale, (NSMaxY(frame) - mouse.y) * scale);
+    BOOL hit = NO;
+    for (NSValue *region in _hitRects) {
+        if (NSPointInRect(pixel, region.rectValue)) { hit = YES; break; }
+    }
+    _panel.ignoresMouseEvents = !hit;
 }
 
 - (void)close {
     [_timer invalidate];
     _timer = nil;
+    if (_mouseMonitor) { [NSEvent removeMonitor:_mouseMonitor]; _mouseMonitor = nil; }
     _target = 0;
     [_panel orderOut:nil];
     _panel.contentView = nil;
@@ -145,5 +189,8 @@ void megulit_panel_close(void) {
     _view = nil;
     [_panel close];
 }
-- (void)dealloc { [_timer invalidate]; }
+- (void)dealloc {
+    [_timer invalidate];
+    if (_mouseMonitor) [NSEvent removeMonitor:_mouseMonitor];
+}
 @end

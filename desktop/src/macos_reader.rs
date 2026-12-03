@@ -5,6 +5,17 @@ use tauri::Manager;
 extern "C" {
     fn megulit_panel_pick(web: *mut c_void, language: *const c_char) -> bool;
     fn megulit_panel_close();
+    fn megulit_panel_regions(regions: *const c_char);
+}
+
+pub fn regions(window: &tauri::WebviewWindow, request: &serde_json::Value) {
+    if window.label() != "reader" || request["action"] != "reader_message" ||
+        request["message"]["type"] != "galHitRegions" { return; }
+    let Some(list) = request["message"]["regions"].as_array() else { return; };
+    let regions = if list.len() <= 512 { serde_json::to_string(list).unwrap_or_default() } else { "[]".into() };
+    if let Ok(encoded) = std::ffi::CString::new(regions) {
+        let _ = window.run_on_main_thread(move || unsafe { megulit_panel_regions(encoded.as_ptr()) });
+    }
 }
 
 pub async fn open(app: &tauri::AppHandle, choose_window: bool) -> Result<(), String> {
