@@ -3,6 +3,7 @@ using System;
 using System.Drawing;
 using System.Drawing.Imaging;
 using System.IO;
+using System.Collections.Generic;
 using System.Windows.Forms;
 
 /* 2026-12-03 魔法少女ノ魔女裁判 (measured on the game): BitBlt from the window DC kept giving the picture of its first read (the title
@@ -16,9 +17,12 @@ partial class ManualReadReplay {
  public static bool PrintWindow(IntPtr window,IntPtr dc,uint flags){return false;}
  static string Marker{get{return Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"helper-runs.txt");}}
  static int HelperRuns(){return File.Exists(Marker)?File.ReadAllLines(Marker).Length:0;}
- static bool Case(string name,IntPtr window,bool userRead,Color expected,int helperRuns,string usedStart){
+ /* request: the fields of the probe request that decide the read (manual: a calibration the user starts; windowPicture: the game
+    profile's capture.manualWindowPicture as core/game-style-sync.cjs sends it) */
+ static Dictionary<string,object> Request(bool manual,string windowPicture){var d=new Dictionary<string,object>();if(manual)d["manual"]=true;if(windowPicture!=null)d["windowPicture"]=windowPicture;return d;}
+ static bool Case(string name,IntPtr window,Dictionary<string,object> request,Color expected,int helperRuns,string usedStart){
   using(var image=new Bitmap(64,64,PixelFormat.Format32bppRgb)){
-   int before=HelperRuns();string used=Read(window,image,userRead);
+   int before=HelperRuns();string used=Read(window,image,request);
    Color got=image.GetPixel(12,12);bool ok=used!=null&&used.StartsWith(usedStart)&&got.ToArgb()==expected.ToArgb()&&HelperRuns()-before==helperRuns;
    Console.WriteLine((ok?"ok   ":"FAIL ")+name+": used="+(used??"null")+" picture="+got.Name+" helperRuns="+(HelperRuns()-before));
    return ok;
@@ -35,13 +39,16 @@ partial class ManualReadReplay {
   }
   using(var a=new Form())using(var b=new Form())using(var c=new Form())using(var d=new Form()){
    foreach(var window in new[]{a,b,c,d}){window.ClientSize=new Size(64,64);window.Show();window.Update();}
-   bool passed=Case("a read the user starts shows the current picture, not the window DC's old one",a.Handle,true,Color.Cyan,1,"wgc");
-   passed&=Case("the next read of the same window is current again",a.Handle,true,Color.Cyan,1,"wgc");
-   passed&=Case("an automatic read stays on the window DC and starts no helper",b.Handle,false,Color.Gold,0,"window-dc");
+   var wgc=Request(true,"wgc");
+   bool passed=Case("with the game's profile on 'wgc', a read the user starts shows the current picture, not the window DC's old one",a.Handle,wgc,Color.Cyan,1,"wgc");
+   passed&=Case("the next read of the same window is current again",a.Handle,wgc,Color.Cyan,1,"wgc");
+   passed&=Case("default profile ('dc'): the user's read is the window DC as before and starts no helper",b.Handle,Request(true,"dc"),Color.Gold,0,"window-dc");
+   passed&=Case("a request that names no read (an older service) is the window DC",b.Handle,Request(true,null),Color.Gold,0,"window-dc");
+   passed&=Case("an automatic read stays on the window DC whatever the profile says",b.Handle,Request(false,"wgc"),Color.Gold,0,"window-dc");
    Environment.SetEnvironmentVariable("REPLAY_HELPER","fail");
-   passed&=Case("without Windows.Graphics.Capture the user's read is the window DC, and says why",c.Handle,true,Color.Gold,1,"window-dc (wgc: exit=1");
+   passed&=Case("without Windows.Graphics.Capture the user's read is the window DC, and says why",c.Handle,wgc,Color.Gold,1,"window-dc (wgc: exit=1");
    Environment.SetEnvironmentVariable("REPLAY_HELPER","blank");
-   passed&=Case("a blank helper picture is not taken for the game's",d.Handle,true,Color.Gold,1,"window-dc (wgc: blank)");
+   passed&=Case("a blank helper picture is not taken for the game's",d.Handle,wgc,Color.Gold,1,"window-dc (wgc: blank)");
    return passed?0:1;
   }
  }

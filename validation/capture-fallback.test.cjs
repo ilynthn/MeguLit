@@ -56,12 +56,13 @@ test('a calibration the user starts reads the current picture of a window whose 
     'static bool '+api+'('+args+'){return ManualReadReplay.'+api+'('+args.split(',').map(a=>a.trim().split(' ').at(-1)).join(',')+');}');
   const file=path.join(work,name);fs.writeFileSync(file,code);files.push(file);
  }
- /* the window-mode read exactly as the probe makes it; before the fix it was GameCapture.Into(target,full,3,false) for every read */
- const probe=read('GameStyleProbe.cs'),call=probe.match(/captureMode=="window"\)\{[\s\S]*?(GameCapture\.(WindowPicture|Into)\(target,full,[^)]*\))/);
+ /* the window-mode read exactly as the probe makes it, its own condition included (d is the request); before the fix it was
+    GameCapture.Into(target,full,3,false) for every read */
+ const probe=read('GameStyleProbe.cs'),call=probe.match(/captureMode=="window"\)\{[\s\S]*?GameCapture\.(WindowPicture|Into)\(target,full,(.*?)\);/);
  assert.ok(call,'the probe reads the window in captureMode "window"');
- const body=call[2]==='WindowPicture'?'return GameCapture.WindowPicture(h,image,userRead);':'return GameCapture.Into(h,image,3,false)?"window-dc":null;';
+ const body=call[1]==='WindowPicture'?'return GameCapture.WindowPicture(h,image,'+call[2]+');':'return GameCapture.Into(h,image,3,false)?"window-dc":null;';
  const entry=path.join(work,'Entry.cs');
- fs.writeFileSync(entry,'partial class ManualReadReplay {static string Read(System.IntPtr h,System.Drawing.Bitmap image,bool userRead){'+body+'}}');
+ fs.writeFileSync(entry,'using System;partial class ManualReadReplay {static string Read(System.IntPtr h,System.Drawing.Bitmap image,System.Collections.Generic.Dictionary<string,object> d){'+body+'}}');
  execFileSync(path.join(process.env.SystemRoot,'Microsoft.NET','Framework64','v4.0.30319','csc.exe'),['/nologo','/reference:System.Drawing.dll','/reference:System.Windows.Forms.dll','/out:'+exe,...files,entry],{cwd:work,windowsHide:true});
  const r=spawnSync(process.execPath,[path.join(root,'tools/run-isolated.cjs'),exe],{cwd:work,encoding:'utf8',timeout:40000});
  t.diagnostic(r.stdout.trim());

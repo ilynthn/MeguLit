@@ -209,3 +209,40 @@ test('manual current-line capture bypasses the automatic cooldown and logs the a
  child.stdout.write(JSON.stringify({id,result:{valid:false,width:1920,height:1080,ocrRows:['color ありがとう']}})+'\n');
  assert.match(diagnostics[0],/1920x1080.*color ありがとう/);
 });
+/* 2026-12-03 魔法少女ノ魔女裁判: the game window's DC kept the picture of its first read, so 校准当前句 looked for the line in an old frame.
+   Which read gives the window's own picture is a profile key (capture.manualWindowPicture, default 'dc' = as always); the Unity engine
+   layer sets 'wgc'. The request the probe gets for a calibration the user starts carries it. */
+async function manualRequest(t,input){
+ const {profileFor}=require('../core/profiles/index.cjs'),{GalNative}=require('../core/gal-native.cjs');
+ const r=calibration(t),gal=r.control.host,dir=r.style.layout.config;
+ /* the profile reaches the style sync the way it does in the app: gal-native setGameProfile */
+ const native=new GalNative({native:dir,hook:dir,config:dir,logs:dir},0,()=>{});clearInterval(native.hooks.timer);clearInterval(native.artScanTimer);
+ t.after(()=>{native.styleSync.stop();});
+ if(input){native.setGameProfile(profileFor(input));r.style.gameProfile=native.styleSync.gameProfile;}
+ const reader={active:()=>true,gal:{...gal,controller:r.control}};
+ await Reader.prototype.message.call(reader,{type:'gameStyleSync',key:'',part:'all',owner:'reader'});
+ t.mock.timers.tick(1355);r.control.source(C);r.style.observe(C);t.mock.timers.tick(500);
+ return r.style.pending?.request;
+}
+for(const [name,input] of [['no profile yet',null],['KiriKiri',{engine:'kirikiri',exe:'SenrenBanka.exe'}],['BGI',{engine:'bgi',exe:'BGI.exe'}]])
+test('manual calibration asks for the window DC, as before: '+name,async t=>{
+ const request=await manualRequest(t,input);
+ assert.equal(request?.manual,true);assert.equal(request.captureMode,'window');
+ assert.equal(request.windowPicture,'dc');
+});
+for(const [name,input] of [['魔法少女ノ魔女裁判 (Naninovel)',{exeSha256:'8bccd5415151accc86f2f6e093b45fac29da2a7bfdf06df953e62edf5b17c5be'}],['ひぐらしのなく頃に奉',{engine:'unity',exe:'HigurashiEp02.exe'}],['any Unity game',{engine:'unity',exe:'Other.exe'}]])
+test('manual calibration of a Unity game asks for Windows.Graphics.Capture: '+name,async t=>{
+ const {profileFor}=require('../core/profiles/index.cjs');
+ assert.equal(profileFor({}).capture.manualWindowPicture,'dc','kernel default');
+ assert.equal(profileFor(input).capture.manualWindowPicture,'wgc');
+ const request=await manualRequest(t,input);
+ assert.equal(request?.manual,true);assert.equal(request.captureMode,'window');
+ assert.equal(request.windowPicture,'wgc');
+});
+test('an automatic read of a Unity game names no read: it stays on the window DC',t=>{
+ const {profileFor}=require('../core/profiles/index.cjs');
+ const r=calibration(t);r.style.gameProfile=profileFor({engine:'unity',exe:'Other.exe'});
+ r.control.beginStyleSync(false,'all');r.style.observe(C);r.control.source(C);t.mock.timers.tick(500);
+ const automatic=r.style.pending?.request;
+ assert.ok(automatic,'an automatic read is under way');assert.equal(automatic.manual,undefined);assert.equal(automatic.windowPicture,undefined);
+});

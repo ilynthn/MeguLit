@@ -284,7 +284,7 @@ public static class GameCapture{
   }catch(System.ComponentModel.Win32Exception e){return "win32="+e.NativeErrorCode;}
   finally{System.IO.File.Delete(file);}
  }
- /* The window's own picture for one read. userRead (a calibration the user starts): Windows.Graphics.Capture first; without the
+ /* The window's own picture for one read. userRead (a calibration the user starts, for a game whose profile sets capture.manualWindowPicture 'wgc'): Windows.Graphics.Capture first; without the
     helper, or when it gives no picture (no WGC on this Windows, the window minimised or on a hidden desktop, a blank frame), and for
     every other read, the window DC as before (Into, no screen fallback). Returns which read gave the picture, null when none did. */
  public static string WindowPicture(IntPtr hwnd,Bitmap image,bool userRead){
