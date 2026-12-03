@@ -475,7 +475,6 @@ function shelf(db, root) {
       cover: bookCover(root, row, online, state),
       coverPending: state?.cover?.status === 'pending',
       editionPending: state?.sources?.bangumi?.status === 'pending',
-      classificationPending: Boolean(state?.pending) && ['anilist', 'ndc'].some(key => (state.sources?.[key]?.status || 'pending') === 'pending'),
       progress: progress ? {
         chapterIdx: progress.chapterIdx,
         percent: Math.max(0, Math.min(1, progress.percent || 0)),
@@ -493,7 +492,9 @@ function shelf(db, root) {
     const versions = others.map(item => byId.get(item.id));
     const pairedCover = editions.languageOf(first) === 'ja'
       ? versions.find(version => editions.languageOf(version) === 'zh' && version.cover)?.cover : '';
+    /* 一张书卡合并了几个语言版本时，各版本的分类都带上：在哪个版本上手动改了分类，书架都能按它筛到。 */
     return { ...book, cover: book.cover || pairedCover || '', title: displayTitle, aliases: [...new Set(bookNames)], editions: [first, ...others].map(editionSummary),
+      classifications: [first, ...others].map(item => classes.get(item.id)),
       editionPending: book.editionPending || versions.some(version => version.editionPending) };
   });
   const collections = editions.collections(books, new Map(records.map(record => [record.id, record])));

@@ -612,12 +612,23 @@ function schedule(root, runtime, ids, prioritize = false) {
   })().catch(() => {});
 }
 
-/* 书架打开时，给还没查过分类的旧书补一次。 */
+const classificationSources = ['anilist', 'ndc'];
+
+/* 书架打开时，给还没查过分类的旧书补一次；上次失败或没查到的，过了重试期限也在这里重新排队。 */
 function classify(root, runtime, ids) {
   schedule(root, runtime, ids.filter(id => {
     const sources = lookupState(root, id)?.sources;
-    return !sources?.anilist || !sources.ndc;
+    return classificationSources.some(key => eligible(sources?.[key]));
   }));
+}
+
+/* 这本书的分类还在排队或正在查：书架据此轮询，查到后不用重新进页面。 */
+function classifying(root, runtime, id) {
+  const queue = queues.get(runtime);
+  if (!queue) return false;
+  if (queue.pending.has(id)) return true;
+  const sources = lookupState(root, id)?.sources;
+  return queue.running === id && classificationSources.some(key => (sources?.[key]?.status || 'pending') === 'pending');
 }
 
 function resume(root, runtime, ids) {
@@ -628,4 +639,4 @@ function resume(root, runtime, ids) {
   schedule(root, runtime, ids.filter(id => lookupState(root, id)?.pending));
 }
 
-module.exports = { normalizeSubject, fetchCover, search, searchBangumi, save, clear, reviews, retryBangumi, schedule, resume, classify };
+module.exports = { normalizeSubject, fetchCover, search, searchBangumi, save, clear, reviews, retryBangumi, schedule, resume, classify, classifying };

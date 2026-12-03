@@ -12,10 +12,10 @@ const { lookupState } = require('../services/novel/library.cjs');
 const classification = require('../services/novel/classification.cjs');
 const { zip } = require('./helpers/engine-fixtures.cjs');
 
-const epub = (title, author) => zip({
+const epub = (title, author, language = 'ja', text = '親譲りの無鉄砲で小供の時から損ばかりしている。') => zip({
   'META-INF/container.xml': '<container><rootfile full-path="book.opf"/></container>',
-  'book.opf': `<package><metadata><dc:title>${title}</dc:title><dc:creator>${author}</dc:creator><dc:language>ja</dc:language></metadata><manifest><item id="p" href="p.xhtml" media-type="application/xhtml+xml"/></manifest><spine><itemref idref="p"/></spine></package>`,
-  'p.xhtml': '<html><body><p>親譲りの無鉄砲で小供の時から損ばかりしている。</p></body></html>'
+  'book.opf': `<package><metadata><dc:title>${title}</dc:title><dc:creator>${author}</dc:creator><dc:language>${language}</dc:language></metadata><manifest><item id="p" href="p.xhtml" media-type="application/xhtml+xml"/></manifest><spine><itemref idref="p"/></spine></package>`,
+  'p.xhtml': `<html><body><p>${text}</p></body></html>`
 });
 /* 只有扫描图、没有字体的 PDF：文件特征上是漫画。 */
 const scanPdf = () => '%PDF-1.4\n' + Array.from({ length: 4 }, (_, index) =>
@@ -67,6 +67,7 @@ async function library(t) {
   const call = (action, values = {}) => dispatch({ action, ...values }, { root, db, runtime });
   const files = {
     '坊っちゃん.epub': epub('坊っちゃん', '夏目漱石'),
+    '坊っちゃん 中文.epub': epub('坊っちゃん', '夏目漱石', 'zh', '俺爹传给我一副鲁莽性子，从小就净吃亏。'),
     '医療まんが 第1巻.pdf': scanPdf(),
     '挿絵つきの物語.pdf': scanPdf() + '\n',
     'だれも知らない画集.pdf': scanPdf() + '\n\n'
@@ -75,6 +76,8 @@ async function library(t) {
   const { imported, failed } = await call('novel_import', { paths: Object.keys(files).map(name => path.join(root, name)) });
   assert.deepEqual(failed, []);
   const ids = imported.map(book => book.id);
+  const early = await call('novel_shelf');
+  assert(early.books.some(book => book.classificationPending), '分类还在查的时候书架会带上待查标志，前端据此轮询');
   for (let waited = 0; ids.some(id => lookupState(root, id)?.pending !== false); waited += 100) {
     assert(waited < 60000, 'the catalogue lookups finish');
     await new Promise(resolve => setTimeout(resolve, 100));
@@ -83,12 +86,14 @@ async function library(t) {
     const data = await call('novel_shelf');
     return { ...data, byTitle: Object.fromEntries(data.books.map(book => [book.title.replace(/\s.*$/, ''), book])) };
   };
-  return { root, call, shelf, sent, offline: () => { online = false; } };
+  return { root, call, shelf, sent, imported, offline: () => { online = false; } };
 }
 
 test('文库分类：手动 > 权威资料 > 文件特征，离线仍按本地库筛选，只发书名和作者', { timeout: 120000 }, async t => {
-  const { root, call, shelf, sent, offline } = await library(t);
+  const { root, call, shelf, sent, imported, offline } = await library(t);
   let { byTitle, books, categoryLabels } = await shelf();
+  assert.equal(books.length, 4, '同一本书的日文版和中文版合成一张书卡');
+  assert(books.every(book => !book.classificationPending), '查完后不再带待查标志');
   const view = title => { const { manual, ...shown } = byTitle[title].classification; return shown; };
   const medical = { kind: 'comic', source: 'anilist', sub: 'seinen', genres: ['drama', 'medical'], themes: ['work'], status: 'finished' };
 
@@ -112,6 +117,17 @@ test('文库分类：手动 > 权威资料 > 文件特征，离线仍按本地�
   assert.match(requests, /"search":"医療まんが"/, 'AniList 按不带卷号的书名查');
   assert(!requests.includes(root) && !requests.includes(encodeURIComponent(root)) && !/\.(?:pdf|epub)/i.test(requests), '请求里没有本机路径和文件名');
 
+  /* 上次查询失败的书，过了 20 分钟的重试期限后重新打开书架会再查一次。 */
+  const unknown = byTitle['だれも知らない画集'].id;
+  const stale = lookupState(root, unknown);
+  lookupState(root, unknown, { ...stale, sources: { ...stale.sources, anilist: { status: 'failed', at: Date.now() - 21 * 60_000 } } });
+  assert.equal((await shelf()).byTitle['だれも知らない画集'].classificationPending, true, '重新排队后书架带上待查标志');
+  for (let waited = 0; lookupState(root, unknown).pending !== false; waited += 100) {
+    assert(waited < 60000, 'the retry finishes');
+    await new Promise(resolve => setTimeout(resolve, 100));
+  }
+  assert.equal(lookupState(root, unknown).sources.anilist.status, 'missing', '重试后记下新的查询结果');
+
   offline();
   const before = sent.length;
   ({ byTitle, books } = await shelf());
@@ -120,7 +136,7 @@ test('文库分类：手动 > 权威资料 > 文件特征，离线仍按本地�
   assert.equal(view('挿絵つきの物語').source, 'manual', '手动分类离线也在');
 
   const { matchesCategory, categoryOptions } = await import('../web/novel-categories.js');
-  const shown = state => books.filter(book => matchesCategory([book.classification], state)).map(book => book.title.replace(/\s.*$/, '')).sort();
+  const shown = state => books.filter(book => matchesCategory(book.classifications || [book.classification], state)).map(book => book.title.replace(/\s.*$/, '')).sort();
   assert.deepEqual(shown({ kind: 'novel' }), ['坊っちゃん'], '选「小说」书架只剩小说');
   assert.deepEqual(shown({ kind: 'comic' }), ['だれも知らない画集', '医療まんが', '挿絵つきの物語'], '选「漫画」书架只剩漫画');
   assert.deepEqual(shown({ kind: 'comic', sub: 'seinen' }), ['医療まんが'], '漫画下选「青年」只剩青年漫画');
@@ -142,6 +158,14 @@ test('文库分类：手动 > 权威资料 > 文件特征，离线仍按本地�
 
   await call('novel_category_save', { id, kind: '' });
   assert.equal((await shelf()).byTitle['挿絵つきの物語'].classification.source, 'anilist', '改回自动后回到权威资料');
+
+  /* 合并成一张书卡的日中两个版本：在中文版上手动改成漫画，书架按漫画也能筛到这张卡。 */
+  const chinese = imported.find(book => book.path.endsWith('中文.epub')).id;
+  await call('novel_category_save', { id: chinese, kind: 'comic' });
+  const merged = (await shelf()).byTitle['坊っちゃん'];
+  assert.deepEqual(merged.classifications.map(item => item.kind).sort(), ['comic', 'novel']);
+  assert.equal(matchesCategory(merged.classifications, { kind: 'comic' }), true);
+  assert.equal(matchesCategory(merged.classifications, { kind: 'novel', sub: 'literature' }), true);
 });
 
 test('大类细分、类型、题材、状态和分类条文字中、英、日三语齐全', async () => {

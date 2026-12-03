@@ -567,7 +567,7 @@ export async function mountNovel(main, ctx) {
       try {
         const next = await loadShelf();
         if (!aliveNow() || tab !== 'shelf' || bookId || reading) return;
-        const signature = book => [book.cover, JSON.stringify(book.classification), ...(book.editions || []).map(edition => edition.id)].join('|');
+        const signature = book => [book.cover, JSON.stringify(book.classifications || book.classification), ...(book.editions || []).map(edition => edition.id)].join('|');
         const previous = new Map(shelf?.books.map(book => [book.id, signature(book)]));
         shelf = next;
         if (previous.size !== next.books.length || next.books.some(book => previous.get(book.id) !== signature(book))) renderShelf();
@@ -751,7 +751,8 @@ export async function mountNovel(main, ctx) {
     renderedBooks = new Map(books.map(book => [book.id, book]));
     updateSortOptions();
     const shelved = new Map(shelf.books.map(book => [book.id, book]));
-    const classesOf = book => book.collection ? book.collection.books.map(id => shelved.get(id)?.classification) : [book.classification];
+    const versionClasses = book => book?.classifications || [book?.classification];
+    const classesOf = book => book.collection ? book.collection.books.flatMap(id => versionClasses(shelved.get(id))) : versionClasses(book);
     categories.element.hidden = Boolean(collection) || !books.length;
     if (!collection) categories.update(books.map(classesOf), shelf.categoryLabels);
     if (!books.length) {

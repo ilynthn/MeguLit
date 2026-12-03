@@ -41,7 +41,9 @@ async function dispatch(request, ctx) {
     case 'novel_shelf': {
       const shelf = library.shelf(db, root);
       online.resume(root, runtime, shelf.books.map(book => book.id));
-      online.classify(root, runtime, shelf.books.flatMap(book => [book.id, ...(book.editions || []).map(edition => edition.id)]));
+      const versions = book => [book.id, ...(book.editions || []).map(edition => edition.id)];
+      online.classify(root, runtime, shelf.books.flatMap(versions));
+      for (const book of shelf.books) book.classificationPending = versions(book).some(id => online.classifying(root, runtime, id));
       websites.resume(root, runtime);
       return { ...shelf, flowSettings: flowSettings.read(root) };
     }
