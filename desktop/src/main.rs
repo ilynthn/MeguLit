@@ -223,7 +223,7 @@ async fn reader_connect(window:tauri::WebviewWindow,state:State<'_,DesktopState>
     if window.label()!="reader"{return Err("INVALID_READER_WINDOW".into());}
     #[cfg(target_os = "macos")]
     {
-        let _ = state;
+        macos_reader::watch_source(&window, state.root.clone());
         return Ok(json!({"windowReady":true,"attached":false}));
     }
     #[cfg(not(target_os = "macos"))]
@@ -302,6 +302,8 @@ fn run_service(root: PathBuf, request: Value) -> Result<Value, String> { broker:
 
 #[tauri::command]
 async fn service(request: Value, state: State<'_, DesktopState>, _window: tauri::WebviewWindow) -> Result<Value, String> {
+    #[cfg(target_os = "macos")]
+    if request["action"] == "reader_attach" { return Err("NATIVE_WINDOW_REQUIRED".into()); }
     #[cfg(target_os = "macos")]
     macos_reader::regions(&_window, &request);
     #[cfg(target_os = "macos")]
