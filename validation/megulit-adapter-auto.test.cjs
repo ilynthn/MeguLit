@@ -309,6 +309,52 @@ else { ${build} }`);
  });
 }
 
+test('test start clicks the requested game when the reader precedes the main window and another detail is still visible',t=>{
+ const dir=tmp();t.after(()=>fs.rmSync(dir,{recursive:true,force:true}));
+ const root=path.join(dir,'app'),exe=path.join(dir,'target.exe');
+ put(path.join(root,'MeguLit.exe'),'fixture');put(exe,'fixture');
+ put(path.join(dir,'test-start.json'),JSON.stringify({root,games:{'寒蝉':{title:'Target',exe}}}));
+ function pages(){
+  const game={id:'target',title:'Target',executable:require('node:path').join(__dirname,'target.exe')};
+  globalThis.fetch=async()=>({json:async()=>['reader/index.html','index.html'].map((file,i)=>({
+   type:'page',url:'http://tauri.localhost/'+file,webSocketDebuggerUrl:'ws://fixture/'+i
+  }))});
+  const realNow=Date.now;let elapsed=0;
+  Date.now=()=>realNow()+elapsed;
+  globalThis.WebSocket=class {
+   constructor(url){
+    const main=url.endsWith('/1');
+    let selected='previous',requested='';
+    this.context={
+     window:{__TAURI_INTERNALS__:{invoke:async()=>({games:[game]})}},
+     document:{
+      body:{append(){}},
+      createElement(){return {dataset:{},click(){requested=this.dataset.blankGo.slice(5);},remove(){}};},
+      querySelector(){
+       elapsed+=11000;
+       if(!main)return null;
+       const id=selected;selected=requested;
+       return {dataset:{play:id},click(){console.log('launched '+id);}};
+      }
+     }
+    };
+    queueMicrotask(()=>this.onopen());
+   }
+   async send(message){
+    const {id,params}=JSON.parse(message);
+    const value=await require('node:vm').runInNewContext(params.expression,this.context);
+    this.onmessage({data:JSON.stringify({id,result:{result:{value}}})});
+   }
+   close(){}
+  };
+ }
+ const preload=path.join(dir,'launch-fixture.cjs');put(preload,launchFixture+'\n('+pages.toString()+')();');
+ const start=path.resolve(__dirname,'../tools/megulit-adapter/test-start.cjs');
+ const run=spawnSync(process.execPath,['--require',preload,start,dir,'寒蝉','--keep-others'],{encoding:'utf8',timeout:8000});
+ assert.ifError(run.error);assert.equal(run.status,0,run.stderr);
+ assert.deepEqual(run.stdout.split(/\r?\n/).filter(s=>s.startsWith('launched ')),['launched target'],run.stdout);
+});
+
 test('test launcher shows an error and preserves its exit code after pause',{skip:process.platform!=='win32'},t=>{
  const dir=tmp();
  t.after(()=>fs.rmSync(dir,{recursive:true,force:true}));

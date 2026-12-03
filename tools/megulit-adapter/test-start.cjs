@@ -33,7 +33,9 @@ async function closeOthers(own,log){const others=running().filter(p=>!same(path.
 async function page(port,child,ms=90000){const until=Date.now()+ms;while(Date.now()<until){
  if(child&&(child.exitCode!==null||child.signalCode!==null))throw Error('测试版在界面打开前退出（'+(child.exitCode??child.signalCode)+'）');
  try{const list=await (await fetch('http://127.0.0.1:'+port+'/json/list',{signal:AbortSignal.timeout(2000)})).json();
-  const p=list.find(x=>x.type==='page'&&/index\.html|tauri\.localhost|^http:\/\/tauri/.test(x.url))||list.find(x=>x.type==='page');if(p&&p.webSocketDebuggerUrl)return p;}catch{}await sleep(500);}
+  const main=list.find(x=>x.type==='page'&&x.webSocketDebuggerUrl&&
+   /^(?:https?:\/\/tauri\.localhost|tauri:\/\/localhost)(?:\/(?:index\.html)?)?(?:[?#].*)?$/i.test(x.url));
+  if(main)return main;}catch{}await sleep(500);}
  throw Error('测试版 90 秒内没打开界面（调试端口 '+port+'）');}
 function connect(url){return new Promise((resolve,reject)=>{const ws=new WebSocket(url);let n=0;const wait=new Map();
  ws.onmessage=e=>{const m=JSON.parse(e.data);if(m.id&&wait.has(m.id)){wait.get(m.id)(m);wait.delete(m.id);}};ws.onerror=()=>reject(Error('连不上调试端口'));
@@ -114,14 +116,15 @@ async function main(argv){const dir=path.resolve(argv[0]||__dirname);let cfg=JSO
   const target=want||(prepare?Object.values(games).find(g=>g.preAdd!==false):null),game=target&&find(target);
   /* the game's detail page (web/app.js: a click on [data-blank-go="game:<id>"] opens it, the same as the library card) and its
      「开始」 ([data-play] -> startGame, the app's own launch with its reader) */
-  const openDetail=()=>evaluate(c,'(()=>{const a=document.createElement("button");a.dataset.blankGo="game:'+game.id+'";a.hidden=true;document.body.append(a);a.click();a.remove();return true;})()');
-  const playButton=async(click,ms=30000)=>{const t=Date.now()+ms;while(Date.now()<t){const ok=await evaluate(c,'(()=>{const b=document.querySelector("[data-play]");if(!b||b.disabled)return false;'+(click?'b.click();':'')+'return true;})()');if(ok)return true;await sleep(700);}return false;};
+  const openDetail=()=>evaluate(c,'(()=>{const a=document.createElement("button");a.dataset.blankGo='+JSON.stringify('game:'+game.id)+';a.hidden=true;document.body.append(a);a.click();a.remove();return true;})()');
+  const playButton=async(click,ms=30000)=>{const t=Date.now()+ms;while(Date.now()<t){const ok=await evaluate(c,'(()=>{const b=document.querySelector(".detail-launch[data-play]");if(!b||b.disabled||b.dataset.play!=='+JSON.stringify(game.id)+')return false;'+(click?'b.click();':'')+'return true;})()');if(ok)return true;await sleep(700);}return false;};
   if(argv.includes('--check-button')&&game){await openDetail();const ok=await playButton(false);
    log(JSON.stringify({playButton:ok,detail:await evaluate(c,'(()=>{const b=document.querySelector("[data-play]");const r=b&&b.getBoundingClientRect();return b?{text:b.innerText.trim(),visible:!!(r&&r.width&&r.height),heading:(document.querySelector("main h1,main h2")||{}).innerText||""}:null;})()')}));
    await evaluate(c,'history.back(),true');await sleep(1500);}
   if(!prepare&&want&&!game&&want.preAdd===false)log('# 测试版已打开；这张卡要你自己把游戏加进库（'+want.exe+'），按卡片的步骤来');
   else if(!prepare&&want){log('# 3/3 从测试版启动「'+want.title+'」');if(!game)throw Error('游戏没加进库');await openDetail();const clicked=await playButton(true);
-   log(clicked?'# 已点「启动游戏」，游戏会自己打开；测完关掉测试版就行':'# 没找到这部游戏的「启动游戏」按钮：请在测试版游戏库里点它');}
+   if(!clicked)throw Error('没找到这部游戏的「启动游戏」按钮：'+want.title);
+   log('# 已点「启动游戏」，游戏会自己打开；测完关掉测试版就行');}
   else if(!prepare)log('# 测试版已打开，按卡片的步骤去点；测完关掉测试版就行');
   if(shot){await sleep(1500);const state=await evaluate(c,`(()=>{const t=document.body.innerText;return {firstRun:!!document.querySelector('dialog.first-run[open]'),hotkeyNotice:/游戏内功能未就绪|READER_HOTKEY_IN_USE/.test(t),label:document.querySelector('.test-build-label')?.textContent||'',updateNotice:!!document.querySelector('.update-notice,[data-update-notice]')}})()`);
    const list=(await service(c,'home')).games||[];
