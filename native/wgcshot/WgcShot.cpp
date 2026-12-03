@@ -532,15 +532,30 @@ static int SelfTest(bool onscreen) {
       if (started) Stats(pic, blank, color);
       const bool firstColor = started && Near(color, 200, 140, 20);
       PaintLayered(repaint, rx, ry, SW, SH, 0xFF14AAA0); // r20 g170 b160
-      bool repainted = false; const ULONGLONG end = GetTickCount64() + 3000;
-      while (started && !repainted && GetTickCount64() < end) {
-        if (!session.Shot(repaint, 900, pic, error, PumpOnly, std::max(before, after) + 1, &after)) continue;
-        Stats(pic, blank, color); repainted = Near(color, 20, 170, 160);
+      auto later = [&](DWORD ms) { // a frame after the last one read, in the new colour
+        const ULONGLONG end = GetTickCount64() + ms;
+        while (started && GetTickCount64() < end) {
+          if (!session.Shot(repaint, 300, pic, error, PumpOnly, std::max(before, after) + 1, &after)) continue;
+          Stats(pic, blank, color); if (Near(color, 20, 170, 160)) return true;
+        }
+        return false;
+      };
+      bool repainted = later(3000);
+      if (started && !repainted) { // what makes DWM hand this session another frame on this machine
+        const char *steps[] = { "dwm-flush", "capture-of-another-window", "capture-of-this-window" };
+        for (int i = 0; i < 3 && !repainted; ++i) {
+          if (i == 0) for (int n = 0; n < 3; ++n) DwmFlush();
+          else { Wgc other; Picture p; std::string e; other.Shot(i == 1 ? g_target : repaint, 1000, p, e, PumpOnly); }
+          repainted = later(1500);
+          std::printf("{\"selftest\":\"diagnostic-repaint\",\"step\":\"%s\",\"got\":%s,\"counts\":\"%s\"}\n", steps[i], repainted ? "true" : "false", session.Counts(repaint).c_str());
+        }
+        repainted = false; // only a frame that came by itself counts
       }
       const bool rejected = started && !session.Shot(repaint, 40, pic, error, PumpOnly, std::max(before, after) + 100000000);
-      std::printf("{\"selftest\":\"session-repaint\",\"starts\":%u,\"first\":%s,\"repainted\":%s,\"staleRejected\":%s,\"counts\":\"%s\"}\n",
-                  session.starts, firstColor ? "true" : "false", repainted ? "true" : "false", rejected ? "true" : "false", session.Counts(repaint).c_str());
-      if (!firstColor || !repainted || after <= before || !rejected || session.starts != 1) { verdict += "; fail: one session did not read the repainted window"; code = 3; }
+      std::printf("{\"selftest\":\"session-repaint\",\"starts\":%u,\"first\":%s,\"repainted\":%s,\"staleRejected\":%s,\"asserted\":%s,\"counts\":\"%s\"}\n",
+                  session.starts, firstColor ? "true" : "false", repainted ? "true" : "false", rejected ? "true" : "false", gpu ? "true" : "false", session.Counts(repaint).c_str());
+      // without a GPU (see above) no session gets a frame after its first ones, however the window is drawn: reported there
+      if (!firstColor || session.starts != 1 || gpu && (!repainted || after <= before || !rejected)) { verdict += "; fail: one session did not read the repainted window"; code = 3; }
       }
       DestroyWindow(repaint);
     }
