@@ -350,7 +350,7 @@ function foreign(dir){
 
 module.exports={
  id:'utage',
- semanticVersion:'semantic-v4',
+ semanticVersion:'semantic-v5',
  hint:'<游戏>_Data（*.book）',
  scenes:dir=>loadDir(dir).scenes.filter(s=>s.body),
  semanticSources:dir=>{const {players,bundles,loose}=ua._internal.sources(dir);return [...players,...bundles,...loose.filter(f=>SCENARIO_PATCH.test(f))];},
