@@ -529,7 +529,14 @@ static bool DialogueLike(string text){return text!=null&&text.Length<=600&&Syste
   ScheduleEmbedSync();
  }
  // SetMessages redraws the current box on a locale change. AddMessage owns story progression.
- static bool JapanesePrinterText(string text){return Regex.IsMatch(text??"","[ぁ-ゖァ-ヺ]");}
+ static bool JapanesePrinterText(Candidate story,string text){
+  // The same kanji-only sentence or punctuation can be redrawn without any language marker.
+  string line=(text??"").Trim();
+  if(line.Length==0||HookTarget.ChineseKnown)return false;
+  if(!HookTarget.ChineseText&&(LastEmbedCovered&&line==(LastEmbedText??"").Trim()||
+     !ReplacementRequested&&line==(story.sample??"").Trim()))return true;
+  return HookTarget.JapaneseLine(line);
+ }
  static bool NaninovelPrinterPair(Candidate story,Candidate redraw){
   return NaninovelStorySite!=0&&story.tp.ctx==NaninovelStorySite&&redraw.tp.ctx==NaninovelRedrawSite&&
    story.tp.processId==Pid&&redraw.tp.processId==Pid&&Printer(story.code)&&SameHookNewContext(story,redraw);
@@ -815,7 +822,7 @@ static volatile bool SkipHeld;static int BurstRun;const int BurstSkipLines=8;sta
   if(NaninovelRedrawSite!=0)lock(Gate){
    Candidate story;
    redraw=NaninovelRedraw(tp,out story);
-   if(redraw&&(!ReplacementRequested||HookTarget.ChineseKnown||!story.embed||story.hideOnly||!JapanesePrinterText(text))){
+   if(redraw&&(!ReplacementRequested||HookTarget.ChineseKnown||!story.embed||story.hideOnly||!JapanesePrinterText(story,text))){
     Luna_EmbedCallback(tp,text,"");return;
    }
   }
@@ -1232,7 +1239,7 @@ static bool GdiProbeable(Candidate c){return c!=null&&!c.embed&&!ConversionHook(
    lock (Gate) {
     Candidate current;
     if (NaninovelRedraw(tp,out current)) {
-     if (!JapanesePrinterText(text)) {
+     if (!JapanesePrinterText(current,text)) {
       if (!String.IsNullOrWhiteSpace(text)&&text.Length<=200&&Regex.IsMatch(text,"[一-鿿]"))
        Emit(new{type="hookAuxText",text=text.Trim(),sourceName=name,role=current.role});
       return;

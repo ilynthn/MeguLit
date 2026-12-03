@@ -40,5 +40,10 @@ test('a Chinese locale repaint leaves the Japanese redraw and the next story lin
  assert.deepEqual(replay(hash, 'calibrating').visible, [false, true, true, false]);
  assert.deepEqual(replay(hash, 'inferred-zh').visible, result.visible);
  assert.deepEqual(replay(hash, 'saved-redraw').visible, result.visible);
+ for(const mode of ['short-kanji','punctuation']){
+  const shortLine = replay(hash, mode);
+  assert.deepEqual(shortLine.visible, result.visible, mode);
+  assert.deepEqual(shortLine.auxiliary, ['有时被集体暴打施以私刑。'], mode);
+ }
  assert.equal(replay('0'.repeat(64), 'embed').visible[2], true, 'another GameAssembly does not use these caller roles');
 });

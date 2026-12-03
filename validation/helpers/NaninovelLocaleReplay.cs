@@ -35,7 +35,7 @@ public static partial class HookBridge {
   const string name = "Naninovel:RevealableText.SetTextValue";
   var story = new ThreadParam { processId=Pid, addr=1, ctx=0x49d036 };
   var repaint = new ThreadParam { processId=Pid, addr=1, ctx=0x49cd2b };
-  const string japanese = "あるときは集団リンチにあった。";
+  string japanese = mode == "short-kanji" ? "「何？」" : mode == "punctuation" ? "「……」" : "あるときは集団リンチにあった。";
   const string chinese = "有时被集体暴打施以私刑。";
   const string next = "あるときは縛られてさらしものにされた。";
   var visible = new List<bool>();
@@ -81,11 +81,13 @@ public static partial class HookBridge {
   draw(story, next);
   DrainOutput();
   var lines = new List<string>();
+  var auxiliary = new List<string>();
   foreach (string row in OutTarget.ToString().Split('\n')) {
    if (String.IsNullOrWhiteSpace(row)) continue;
    var message = Json.Deserialize<Dictionary<string,object>>(row);
    if (Equals(message["type"], "hookSource")) lines.Add(Convert.ToString(message["text"]));
+   if (Equals(message["type"], "hookAuxText")) auxiliary.Add(Convert.ToString(message["text"]).Trim());
   }
-  Console.WriteLine(Json.Serialize(new {visible, keptStory, source=String.Join("\n", lines.ToArray())}));
+  Console.WriteLine(Json.Serialize(new {visible, keptStory, auxiliary, source=String.Join("\n", lines.ToArray())}));
  }
 }
