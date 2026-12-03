@@ -236,7 +236,7 @@ const READER_HINTS={
  READER_START_TIMEOUT:{zh:'游戏组件启动太慢（第一次启动或电脑较忙时常见）：稍等后点「重新连接」',en:'The game component is slow to start (common on first launch): wait a moment and press Reconnect',
   ja:'ゲーム用コンポーネントの起動が遅れています。少し待ってから「再接続」を押してください'}};
 let readerFailures=0,readerError='',readerDismissed='';
-/* 2026-12-04 (user: the notice covered the home totals, the 文库 book page and the bookshelf): the state is kept for every
+/* 2026-12-04 (user: the notice covered the home totals, the bookshelf book page and the bookshelf): the state is kept for every
    page, the strip itself shows only where in-game features are used (游戏库, a game's page, a series), sits in the page flow
    under the title bar instead of over the content, and can be dismissed until the state changes */
 const READER_NOTICE_ROUTES=new Set(['library','game','series']);

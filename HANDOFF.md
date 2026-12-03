@@ -41,6 +41,7 @@
 
 | 谁 | 做什么 | issue | 分支 | 开始 | 状态 |
 |---|---|---|---|---|---|
+| Codex | 修复安装下载器 503 冷却后重新使用源的 Windows 测试偶发失败 | — | t3/setup-download-flake | 12-04 | 等 CI #1777 |
 | 魚魚棟 · Claude | 漫画点读识字：没装识别模型时不再用通用 OCR 跨列拼句；Manga OCR 和 Comic Text Detector 改用 ONNX Runtime 运行（不再装 PyTorch），数据层给出每个字的位置 | — | t3/manga-ocr-runtime | 12-04 | 等 CI #1774 |
 | 魚魚棟 · Claude | ひぐらしのなく頃に奉 綿流し編（寒蝉鸣泣之时 奉 棉流篇）原版 NVL：按住 Ctrl 跳过后阅读层显示帧数据和整页后文，首次启动整页被当成 3 个选项 | — | t3/higurashi-nvl-script-filter | 12-04 | 等 CI（#1773） |
 | Codex | 修复 Windows 适配器测试启动器清理临时 MeguLit.exe 时的 EBUSY | — | t3/adapter-test-ebusy-cleanup | 12-04 | 等 CI（PR #1771） |
@@ -50,7 +51,7 @@
 | 魚魚棟 · Claude | 「游戏内功能未就绪」提示盖住首页、文库：启动时先开阅读层再扫游戏库（根因），提示只在游戏库 / 游戏页显示并改成不挡内容的可收起小条 | — | t3/reader-notice-context | 12-04 | 在做 |
 | 魚魚棟 · Claude | 文库书籍详情页排版和按钮：封面与操作在上、作品资料和评分并排，主按钮与游戏详情页同一套，本机路径降为小号灰字并可复制 | — | t3/book-detail-layout-polish | 12-04 | 等 CI（#1765） |
 | Codex | 修复已保存的作品翻译提示词无法再次修改 | #1758 | fix/1758-prompt-edit | 12-04 | 等 CI #1762 |
-| 魚魚棟 · Claude | 文库、漫画、日报的点读框换成游戏阅读层（Alt+T）同一套点读框、胶囊和设置面板，删掉独立的黑金点读框；顺带修仰付匹配、漫画多列对白、封面、PDF 作者书名、书架流、缩略图条 | — | t3/unify-reader-lookup-ui | 12-04 | PR #1766 等 CI；缺陷另开 PR |
+| 魚魚棟 · Claude | 文库、漫画、日报的点读框换成游戏阅读层（Alt+T）同一套点读框、胶囊和设置面板，删掉独立的黑金点读框；顺带修仰付匹配、漫画多列对白、封面、PDF 作者书名、书架流、缩略图条 | — | t3/unify-reader-lookup-ui | 12-04 | PR #1766（点读框）、PR #1776（封面 / PDF 作者书名 / 书架流）等合并 |
 | 魚魚棟 · Claude | 正式包漏带 Unity 文本插件包，ひぐらしのなく頃に奉（寒蝉鸣泣之时 奉）原文没隐藏、和阅读层叠在一起：插件包随程序放进 setup/unity-text，发布前断言包里有它 | — | t3/higurashi-text-overlap | 12-04 | 等 CI（#1759） |
 | 魚魚棟 · Claude | 提取日志的问题说明永远写「没有启动游戏」：查了 games 表不存在的列 | — | t3/log-export-current-game | 12-04 | 等 CI（#1760） |
 | Codex | 追踪并修复 Windows 布局测试停止 Edge 后配置目录删除 EBUSY | — | t3/fix-edge-profile-lock | 12-04 | 等 CI（#1756） |
