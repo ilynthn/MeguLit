@@ -5,15 +5,40 @@ on:
     paths:
       - 'desktop/**'
       - 'tools/macos/**'
+      - 'tools/wine-smoke/build-bridge.ps1'
+      - 'native/macos/**'
+      - 'core/macos-reading.cjs'
+      - 'preserved/app/reading-requirements.lock.txt'
       - '.github/workflows/macos-dev-bundle.yml'
 permissions:
   contents: read
 jobs:
+  windows-bridge:
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@v4
+      - shell: pwsh
+        run: ./tools/wine-smoke/build-bridge.ps1 -Destination "$env:RUNNER_TEMP/pe"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dev-app-bridge
+          path: ${{ runner.temp }}/pe/*.exe
+          retention-days: 1
+          if-no-files-found: error
   bundle:
-    runs-on: macos-15
+    needs: windows-bridge
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [macos-15, macos-15-intel]
+    runs-on: ${{ matrix.runner }}
     timeout-minutes: 55
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: dev-app-bridge
+          path: ${{ runner.temp }}/pe
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
@@ -28,7 +53,7 @@ jobs:
           mkdir -p web/local-private-fixture
           echo private > web/local-private-fixture/untracked.txt
           node_license="$(dirname "$(dirname "$(node -p process.execPath)")")/LICENSE"
-          bash tools/macos/package-dev-app.sh "$app" "$node_license"
+          bash tools/macos/package-dev-app.sh "$app" "$node_license" "$RUNNER_TEMP/pe"
           test ! -e "$app/Contents/Resources/MeguLit/web/local-private-fixture"
           if bash tools/macos/package-dev-app.sh "$app" "$node_license"; then exit 1; fi
           test -x "$app/Contents/MacOS/MeguLit"
@@ -47,6 +72,14 @@ jobs:
           "$app/Contents/MacOS/MeguLit" --service-self-test
           jq -e '.nativeBroker and .home and .settings and .models' "$MEGULIT_ROOT/validation/service-host-check.json"
           first_root=$(find "$MEGULIT_ROOT/bundles" -mindepth 1 -maxdepth 1 -type d)
+          for file in native/KeyVault runtime/megulit-capture runtime/python/bin/python3; do
+            test -x "$first_root/$file"
+          done
+          "$first_root/runtime/node" - "$first_root" <<'JS'
+          const root = process.argv[2], fs = require('node:fs'), path = require('node:path');
+          const {payload} = require(path.join(root,'services/macos/bottle.cjs'));
+          for (const name of payload) if (!fs.statSync(path.join(root,name)).size) throw Error(name);
+          JS
           "$first_root/runtime/node" -e '
             const root = process.argv[1];
             const { Settings } = require(root + "/services/settings.cjs");
@@ -65,6 +98,22 @@ jobs:
             if [[ -x "$view/runtime/node" ]]; then moved_root="$view"; fi
           done
           test "$moved_root" != "$first_root"
+          unset MEGULIT_PYTHON
+          MEGULIT_ROOT="$moved_root" PIP_NO_INDEX=1 MEGULIT_TEST_MAC_LEARNING=1 \
+            "$moved_root/runtime/node" --test "$GITHUB_WORKSPACE/validation/macos-learning.test.cjs"
+          # Exercise the relocated production worker itself with networking disabled for pip.
+          MEGULIT_ROOT="$moved_root" PIP_NO_INDEX=1 "$moved_root/runtime/node" - "$moved_root" <<'JS'
+          const root = process.argv[2], assert = require('node:assert/strict');
+          const {LocalLearning} = require(root + '/core/learning-native.cjs');
+          const reader = new LocalLearning(root + '/data/config');
+          (async () => {
+            try {
+              assert.ok(reader.installed());
+              const [cat] = await reader.tokenize('猫');
+              assert.equal(require(root + '/core/furigana.js').kana(cat.reading),'ねこ');
+            } finally { await reader.stop(); }
+          })().catch(e => {console.error(e);process.exitCode=1;});
+          JS
           "$moved_root/runtime/node" -e '
             const root = process.argv[1];
             const { Settings } = require(root + "/services/settings.cjs");

@@ -24,7 +24,8 @@ class LocalLearning{
  constructor(folder,onStatus=()=>{}){this.folder=folder;this.onStatus=onStatus;this.pending=new Map();this.serial=0;this.cache=new Map();this.readings=defaultReadingResolver();this.names=new Map();this.progress={stage:this.installed()?'ready':'idle',percent:this.installed()?100:null};}
  python(){const layout=require('./layout.cjs');if(process.platform==='darwin')return require('./macos-reading.cjs').python(layout.root);return fs.existsSync(layout.python)?layout.python:'python.exe';}
  runtimeFolder(){return require('./layout.cjs').reading;}
- installed(){return fs.existsSync(path.join(this.runtimeFolder(),'sudachidict_full/resources/system.dic'));}
+ installedFolder(){return process.platform==='darwin'?require('./macos-reading.cjs').installedFolder(require('./layout.cjs').root,this.runtimeFolder()):this.runtimeFolder();}
+ installed(){return fs.existsSync(path.join(this.installedFolder(),'sudachidict_full/resources/system.dic'));}
  status(){
   const installed=this.installed();
   const progress=installed?{stage:'ready',percent:100}:{stage:'idle',percent:null};
@@ -55,7 +56,7 @@ class LocalLearning{
   this.installing=job;return job;
  }
  async runInstall(force,packages,reporter){
-  const ready=!force&&await require('./python-installer.cjs').dictionariesReady(this.python(),this.runtimeFolder());
+  const ready=!force&&await require('./python-installer.cjs').dictionariesReady(this.python(),this.installedFolder());
   if(this.closed)throw Error('本地辞书已关闭');
   if(ready){this.progress={stage:'ready',percent:100};this.onStatus({learningProgress:this.progress,learningInstalled:true,learningMessage:'SudachiDict Full 已安装，离线词典可用'});return;}
   await require('./python-installer.cjs').ensurePip(this.python(),require('./layout.cjs').root);

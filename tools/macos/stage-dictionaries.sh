@@ -19,5 +19,10 @@ const actual = createHash('sha256').update(fs.readFileSync(archive)).digest('hex
 if (actual !== expected.toLowerCase()) throw Error('BASE_PACK_HASH_MISMATCH');
 NODE
 unzip -q "$stage/base.zip" 'runtime/dictionaries/*' -d "$stage"
+if [[ ${2:-} == --wine ]]; then
+  [[ ! -e "$runtime/megulithook" ]]
+  unzip -q "$stage/base.zip" 'runtime/megulithook/*' -d "$stage"
+  mv "$stage/runtime/megulithook" "$runtime/"
+fi
 test -s "$stage/runtime/dictionaries/jmdict.json"
 mv "$stage/runtime/dictionaries" "$runtime/"
