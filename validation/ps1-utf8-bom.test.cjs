@@ -18,3 +18,18 @@ test('every PowerShell script with non-ASCII text starts with a UTF-8 BOM', () =
   });
   assert.deepEqual(missing, []);
 });
+
+test('Windows PowerShell 5.1 reads the release page download label and Chinese heading from Release.ps1', { skip: process.platform !== 'win32' }, () => {
+  // Parse only (no execution): the string literals Release.ps1 writes into the release body, as powershell.exe sees them.
+  const env = { ...process.env };
+  delete env.PSModulePath; // pwsh's module path breaks 5.1 module loading (same as release-unsigned.test.cjs)
+  const file = path.join(__dirname, '..', 'Release.ps1').replace(/'/g, "''");
+  const script = "$t=$null;$e=$null;$a=[System.Management.Automation.Language.Parser]::ParseFile('" + file + "',[ref]$t,[ref]$e);" +
+    "$v=$a.FindAll({param($n) $n -is [System.Management.Automation.Language.StringConstantExpressionAst] -or " +
+    "$n -is [System.Management.Automation.Language.ExpandableStringExpressionAst]},$true)|ForEach-Object{$_.Value};" +
+    "[Console]::OutputEncoding=[Text.Encoding]::UTF8;[Console]::Out.Write(($v -join [char]10))";
+  const out = execFileSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', script],
+    { encoding: 'utf8', windowsHide: true, env });
+  assert.match(out, /Windows 安装程序 \/ Windows installer/);
+  assert.match(out, /<summary><b>中文<\/b><\/summary>/);
+});
