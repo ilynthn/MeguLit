@@ -129,6 +129,11 @@ test('the receipt names both settings from a verified opening notice',async t=>{
 });
 
 for(const [key,labels] of [
+ ['draw.catalogFacingPages',[
+  ['zh','图鉴按左右两页排版：开启','图鉴按左右两页排版：关闭'],
+  ['en','Use a two-page catalog layout = true','Use a two-page catalog layout = false'],
+  ['ja','図鑑を見開きで表示 = true','図鑑を見開きで表示 = false'],
+ ]],
  ['source.speakerColors',[
   ['zh','角色颜色：开启','角色颜色：关闭'],['en','Speaker colors = On','Speaker colors = Off'],['ja','話者の色 = オン','話者の色 = オフ'],
  ]],

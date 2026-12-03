@@ -42,6 +42,7 @@ export function mountFirstPlayer({host,id,api,locale,esc,isCurrent=()=>true,plac
    if(key==='diagnostics.gpuDrawProbe')key=locale==='ja'?'GPU 描画プローブ':'GPU draw probe';
    if(key==='source.ocrDialogue')key=locale==='ja'?'OCRで認識した文字を台詞として使用':'Use OCR text as dialogue';
    if(key==='source.scriptSemantics')return locale==='ja'?'スクリプト意味解析 = '+(value?'オン':'オフ'):'Script semantics = '+(value?'On':'Off');
+   if(key==='draw.catalogFacingPages')key=locale==='ja'?'図鑑を見開きで表示':'Use a two-page catalog layout';
    if(key==='page.revealWholeLine')key=locale==='ja'?'台詞を受け取ったら一文ずつ一括表示':'Show complete dialogue lines immediately';
    if(key==='source.uiTextRoute'){
     key=locale==='ja'?'読み取り専用の画面テキストの取得元':'Read-only UI text source';
