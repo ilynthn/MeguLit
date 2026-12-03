@@ -41,7 +41,12 @@
 
 | 谁 | 做什么 | issue | 分支 | 开始 | 状态 |
 |---|---|---|---|---|---|
-| Codex | 魔法少女ノ魔女裁判（魔法少女的魔女审判）图鉴按本地化键显示官方中文、修正段落与标题排版 | — | t3/naninovel-official-translation-codex | 12-03 | 在做 |
+| Codex | 星空鉄道とシロの旅（星空列车与白的旅行）宴已读与未读文字颜色 | — | t3/utage-engine-read-color | 12-03 | 在做 |
+| Codex | 星空鉄道とシロの旅（星空列车与白的旅行）宴整句显示 | — | t3/utage-whole-line-reveal | 12-03 | 在做 |
+| Codex | 星空鉄道とシロの旅（星空列车与白的旅行）与共享阅读框译文到达时固定日文 | — | t3/utage-reader-display-fixes | 12-03 | 在做 |
+| 魚魚棟 · Claude | Alt+T 改字号后跟随的游戏字体变成默认字体（魔法少女ノ魔女裁判） | — | t3/game-font-kept-on-adjust | 12-03 | 在做 |
+| 魚魚棟 · Claude | 手动校准读到游戏窗口的旧画面、始终匹配不到当前句（魔法少女ノ魔女裁判） | — | t3/manual-calibration-screen-retry | 12-03 | 在做 |
+| Codex | 魔法少女ノ魔女裁判（魔法少女的魔女审判）图鉴按本地化键显示官方中文、修正段落与标题排版 | #1677、#1678 | t3/naninovel-official-translation-codex、t3/naninovel-catalog-typography-codex | 12-03 | 等合并 |
 | 魚魚棟 · Claude | 阅读层日文默认字体从 MS Gothic 换成随包自带的 Noto Sans JP，旧默认值迁移一次，手选的不动 | — | t3/reader-default-noto-jp | 12-03 | 在做 |
 | 魚魚棟 · Claude | Unity TMP 文本框里日文逐句缩字（ひぐらしのなく頃に奉 綿流し編）、缩小后 MS Gothic 变点阵、「校准当前句」不测量 | — | t3/reader-font-calibration-fixes | 12-03 | 在做 |
 | Codex | 完整更新失败后重开旧版与恢复提示 | — | t3/update-failure-relaunch | 12-03 | 等 CI #1670 |

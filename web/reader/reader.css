@@ -15,6 +15,8 @@ html:not(.megulit-ready) .megulit-cn-dialog{visibility:hidden!important}
    same face whether or not a (possibly different) system copy is installed; local() is only a fallback. */
 @font-face{font-family:'Noto Sans JP';src:url('../fonts/NotoSansJP.woff2') format('woff2'),local('Noto Sans JP');font-weight:100 900;font-display:swap}
 @font-face{font-family:'Noto Serif JP';src:url('../fonts/NotoSerifJP.woff2') format('woff2'),local('Noto Serif JP');font-weight:200 900;font-display:swap}
+/* Bundled Noto Sans SC (same licence): the default font of the translation, loaded the same way */
+@font-face{font-family:'Noto Sans SC';src:url('../fonts/NotoSansSC.woff2') format('woff2'),local('Noto Sans SC');font-weight:100 900;font-display:swap}
 /* Subtitle flow: the translation row keeps its height while a line is pending (no collapse and re-grow under the
    Japanese), the "translating" placeholder only fades in when the wait is long, and a finished translation fades in
    at its own place without moving anything above it. */
