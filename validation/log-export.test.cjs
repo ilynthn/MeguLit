@@ -10,7 +10,7 @@ function fixture(){
  const root=fs.mkdtempSync(path.join(os.tmpdir(),'megulit-logexport-')),desktop=path.join(root,'OneDrive','桌面');
  fs.mkdirSync(path.join(root,'logs'),{recursive:true});fs.mkdirSync(desktop,{recursive:true});
  fs.writeFileSync(path.join(root,'logs','reader-host.log'),'start C:\\Users\\Someo\\OneDrive\\桌面\\game.exe as Someone\nprofile folder Someo, mail me@example.com\nD:\\Users\\Other\\x\n');
- const db=new DatabaseSync(':memory:');db.exec('CREATE TABLE games(id,title,library,last_launched_at)');
+ const db=new DatabaseSync(':memory:');db.exec(require('../services/store.cjs').SCHEMA); /* the real games table */
  return {root,desktop,db};
 }
 const build=(root,db,options)=>diag.buildAll(root,db,{...options,who});
@@ -44,7 +44,7 @@ test('the file name carries the problem (first 20 characters, no illegal charact
 test('export: the zip lands on the desktop with 问题说明.txt (problem, version, time, game) and scrubbed logs',()=>{
  const {root,desktop,db}=fixture(),now=new Date();
  try{
-  db.prepare('INSERT INTO games VALUES (?,?,?,?)').run('7','ATRI','{"engine":"Unity"}',now.getTime()-3600000);
+  db.prepare('INSERT INTO games(id,title,original,last_launched_at) VALUES (?,?,?,?)').run('7','ATRI','{"library":{"engine":"Unity"}}',Math.floor((now.getTime()-3600000)/1000));
   const out=ex.exportToDesktop(root,db,{problem:'点读层不显示 C:\\Users\\Someo\\x',version:'1.5.2',now,desktop,build});
   assert.equal(path.dirname(out.path),desktop);assert.match(out.name,/^MeguLit日志_点读层不显示-C-Users-user_v1\.5\.2_\d{8}-\d{4}\.zip$/);
   assert.ok(!out.name.includes('Someo'),out.name);
@@ -64,7 +64,7 @@ test('export: the zip lands on the desktop with 问题说明.txt (problem, versi
 test('export: no game launched in the last 12 hours says so; an empty problem is refused',()=>{
  const {root,desktop,db}=fixture(),now=new Date();
  try{
-  db.prepare('INSERT INTO games VALUES (?,?,?,?)').run('7','ATRI','{}',Math.floor((now.getTime()-48*3600000)/1000));
+  db.prepare('INSERT INTO games(id,title,original,last_launched_at) VALUES (?,?,?,?)').run('7','ATRI','{}',Math.floor((now.getTime()-48*3600000)/1000));
   const out=ex.exportToDesktop(root,db,{problem:'启动很慢',version:'1.5.2',now,desktop,build});
   assert.match(diag.zipEntries(fs.readFileSync(out.path)).find(e=>e.name===ex.NOTE_FILE).data.toString('utf8'),/当前游戏：无/);
   assert.throws(()=>ex.exportToDesktop(root,db,{problem:'  ',version:'1.5.2',now,desktop,build}),/PROBLEM_REQUIRED/);

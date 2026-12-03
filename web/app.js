@@ -235,8 +235,13 @@ const READER_HINTS={
  OTHER:{zh:'游戏组件没有连上，点「重新连接」重试',en:'The game component did not connect. Press Reconnect to retry',ja:'ゲーム用コンポーネントに接続できませんでした。「再接続」を押してください'},
  READER_START_TIMEOUT:{zh:'游戏组件启动太慢（第一次启动或电脑较忙时常见）：稍等后点「重新连接」',en:'The game component is slow to start (common on first launch): wait a moment and press Reconnect',
   ja:'ゲーム用コンポーネントの起動が遅れています。少し待ってから「再接続」を押してください'}};
-let readerFailures=0;
-function readerNotice(error){const panel=document.querySelector('#reader-notice');if(!panel)return;panel.hidden=!error;if(!error){readerFailures=0;return;}
+let readerFailures=0,readerError='',readerDismissed='';
+/* 2026-12-04 (user: the notice covered the home totals, the bookshelf book page and the bookshelf): the state is kept for every
+   page, the strip itself shows only where in-game features are used (游戏库, a game's page, a series), sits in the page flow
+   under the title bar instead of over the content, and can be dismissed until the state changes */
+const READER_NOTICE_ROUTES=new Set(['library','game','series']);
+function placeReaderNotice(){const panel=document.querySelector('#reader-notice');if(panel)panel.hidden=!readerError||readerError===readerDismissed||!READER_NOTICE_ROUTES.has(route);}
+function readerNotice(error){const panel=document.querySelector('#reader-notice');if(!panel)return;readerError=error?String(error):'';if(!error){readerFailures=0;readerDismissed='';placeReaderNotice();return;}placeReaderNotice();
  const text=String(error),code=(text.match(/READER_[A-Z_]+/)||[''])[0],label={zh:'游戏内功能未就绪',en:'In-game features are not ready',ja:'ゲーム内機能が準備できていません'}[locale];
  panel.querySelector('span').textContent=label;panel.title=text;panel.querySelector('button').disabled=false;
  let detail=panel.querySelector('small');if(!detail){detail=document.createElement('small');detail.className='reader-notice-detail';panel.append(detail);}
@@ -260,7 +265,7 @@ function shell(){
     <header class="titlebar"><div class="grimoire-glow" aria-hidden="true"></div>
     <img class="brand-logo" src="assets/megulit-logo.svg" alt="MeguLit" width="3424" height="1452" draggable="false">
     <nav class="nav-history" aria-label="${({zh:'页面历史',ja:'ページ履歴',en:'Page history'})[locale]}"><button type="button" class="nav-step" data-nav-step="-1" disabled aria-label="${({zh:'返回上一页',ja:'前のページへ',en:'Back'})[locale]}" title="${({zh:'返回上一页',ja:'前のページへ',en:'Back'})[locale]} (Alt+←)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14.5 6.5 9 12l5.5 5.5"/></svg></button><button type="button" class="nav-step" data-nav-step="1" disabled aria-label="${({zh:'前往下一页',ja:'次のページへ',en:'Forward'})[locale]}" title="${({zh:'前往下一页',ja:'次のページへ',en:'Forward'})[locale]} (Alt+→)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9.5 6.5 15 12l-5.5 5.5"/></svg></button></nav>
-    <span class="tab-ink" aria-hidden="true"></span>${(tabButton=>`<nav class="top-tabs top-tabs-main" aria-label="MeguLit">${['home','library','novel','history','learning'].map(tabButton).join('')}<span class="top-sep" aria-hidden="true"></span>${['leaderboard','daily','torch'].map(tabButton).join('')}</nav>`)(item=>`<button class="top-tab" data-route="${item}" ${route===item?'aria-current="page"':''}>${item==='torch'?({zh:'传火碑',ja:'継火の碑',en:'Monument'})[locale]:item==='daily'?(dailyLabel[locale]||dailyLabel.zh)/* E415 */:item==='tools'?(grimoireWords[locale]||grimoireWords.zh).tools/* E377 */:item==='leaderboard'?(leaderboardLabel[locale]||leaderboardLabel.zh):item==='about'?(aboutLabel[locale]||aboutLabel.zh):text[item]}</button>`)}<div class="bar-tools" id="bar-tools"></div><div class="titlebar-end"><nav class="top-tabs top-tabs-util" aria-label="MeguLit"><button type="button" class="top-tab" data-top-feedback>${({zh:'反馈',ja:'不具合報告',en:'Report'})[locale]||'反馈'}</button><button type="button" class="top-tab top-tab-tour" data-top-guide><span>${({zh:'教程',ja:'チュートリアル',en:'Tutorial'})[locale]||'教程'}</span></button>${['tools','settings','about'].map(item=>`<button class="top-tab" data-route="${item}" ${route===item?'aria-current="page"':''}>${item==='daily'?(dailyLabel[locale]||dailyLabel.zh)/* E415 */:item==='tools'?(grimoireWords[locale]||grimoireWords.zh).tools/* E377 */:item==='leaderboard'?(leaderboardLabel[locale]||leaderboardLabel.zh):item==='about'?(aboutLabel[locale]||aboutLabel.zh):text[item]}</button>`).join('')}</nav><button type="button" class="top-me" data-top-me aria-label="${({zh:'个人主页',ja:'プロフィール',en:'Profile'})[locale]}" title="${({zh:'个人主页',ja:'プロフィール',en:'Profile'})[locale]}"><span class="leaderboard-avatar is-default" aria-hidden="true"></span><span class="top-me-name">${({zh:'个人主页',ja:'プロフィール',en:'Profile'})[locale]}</span></button><div class="window-actions">${[['minimize','minus'],['maximize','maximize'],['close','close']].map(([action,symbol])=>`<button class="window-action" data-window="${action}" aria-label="${text[action]}" title="${text[action]}">${icon(symbol)}</button>`).join('')}</div></div></header><aside class="reader-notice" id="reader-notice" hidden role="status"><span class="reader-notice-title"></span><div class="reader-notice-actions"><button type="button">${{zh:'重新连接',en:'Reconnect',ja:'再接続'}[locale]}</button></div></aside>
+    <span class="tab-ink" aria-hidden="true"></span>${(tabButton=>`<nav class="top-tabs top-tabs-main" aria-label="MeguLit">${['home','library','novel','history','learning'].map(tabButton).join('')}<span class="top-sep" aria-hidden="true"></span>${['leaderboard','daily','torch'].map(tabButton).join('')}</nav>`)(item=>`<button class="top-tab" data-route="${item}" ${route===item?'aria-current="page"':''}>${item==='torch'?({zh:'传火碑',ja:'継火の碑',en:'Monument'})[locale]:item==='daily'?(dailyLabel[locale]||dailyLabel.zh)/* E415 */:item==='tools'?(grimoireWords[locale]||grimoireWords.zh).tools/* E377 */:item==='leaderboard'?(leaderboardLabel[locale]||leaderboardLabel.zh):item==='about'?(aboutLabel[locale]||aboutLabel.zh):text[item]}</button>`)}<div class="bar-tools" id="bar-tools"></div><div class="titlebar-end"><nav class="top-tabs top-tabs-util" aria-label="MeguLit"><button type="button" class="top-tab" data-top-feedback>${({zh:'反馈',ja:'不具合報告',en:'Report'})[locale]||'反馈'}</button><button type="button" class="top-tab top-tab-tour" data-top-guide><span>${({zh:'教程',ja:'チュートリアル',en:'Tutorial'})[locale]||'教程'}</span></button>${['tools','settings','about'].map(item=>`<button class="top-tab" data-route="${item}" ${route===item?'aria-current="page"':''}>${item==='daily'?(dailyLabel[locale]||dailyLabel.zh)/* E415 */:item==='tools'?(grimoireWords[locale]||grimoireWords.zh).tools/* E377 */:item==='leaderboard'?(leaderboardLabel[locale]||leaderboardLabel.zh):item==='about'?(aboutLabel[locale]||aboutLabel.zh):text[item]}</button>`).join('')}</nav><button type="button" class="top-me" data-top-me aria-label="${({zh:'个人主页',ja:'プロフィール',en:'Profile'})[locale]}" title="${({zh:'个人主页',ja:'プロフィール',en:'Profile'})[locale]}"><span class="leaderboard-avatar is-default" aria-hidden="true"></span><span class="top-me-name">${({zh:'个人主页',ja:'プロフィール',en:'Profile'})[locale]}</span></button><div class="window-actions">${[['minimize','minus'],['maximize','maximize'],['close','close']].map(([action,symbol])=>`<button class="window-action" data-window="${action}" aria-label="${text[action]}" title="${text[action]}">${icon(symbol)}</button>`).join('')}</div></div></header><aside class="reader-notice" id="reader-notice" hidden role="status"><span class="reader-notice-title"></span><div class="reader-notice-actions"><button type="button">${{zh:'重新连接',en:'Reconnect',ja:'再接続'}[locale]}</button></div><button type="button" class="reader-notice-close" data-reader-dismiss aria-label="${{zh:'收起',en:'Dismiss',ja:'閉じる'}[locale]}" title="${{zh:'收起',en:'Dismiss',ja:'閉じる'}[locale]}">${icon('close')}</button></aside>
     <div class="workspace"><div class="stage-cover" aria-hidden="true" hidden><i class="dtv-glyph"></i><span class="stage-marks"><i></i><i></i><i></i><i></i></span></div><main class="main" id="main" tabindex="-1"></main></div></div>`;
   document.querySelectorAll('[data-window]').forEach(button=>button.addEventListener('click',async()=>{try{if(route==='settings')await flushSettings().catch(()=>{
    });if(button.dataset.window==='close'&&model.preferences.closeAsk!==false){const choice=await closeDialog(locale);if(!choice)return;const values={closeToTray:choice.tray};
@@ -276,6 +281,9 @@ function shell(){
   document.querySelector('[data-top-feedback]')?.addEventListener('click',()=>openFeedback({api,locale,esc,toast,version:VERSION}));
   if(model.preferences.homeBackground)api('background').then(image=>{if(!backgroundPreview)applyBackground(image);}).catch(()=>{});
   document.querySelector('#reader-notice button').onclick=event=>retryReader(event.currentTarget);
+  document.querySelector('[data-reader-dismiss]').onclick=()=>{readerDismissed=readerError;placeReaderNotice();};
+  /* shell() runs again on a language change and leaves an empty strip: an error that is still open is written again, in the new language */
+  if(readerError)readerNotice(readerError);
   /* E273 (user: the close button did nothing when maximized): the invisible top-right resize corner sat over the close
      button and swallowed the click, and resizing is a no-op while maximized. Hide the corners while maximized. */
   {const mark=()=>document.documentElement.classList.toggle('is-maximized',outerWidth>=screen.availWidth-2&&outerHeight>=screen.availHeight-2);mark();bindGlobalOnce('resize',()=>addEventListener('resize',
@@ -320,13 +328,13 @@ const BLANK={
   words:['詞','单词','生词本还是空的','在游戏里点一下不认识的词，在查词卡片上收录，它就会带着读音、释义和出处例句来到这里',[['点一下生词','阅读层里直接点'],['拖一段短语','可以查整句里的搭配'],['收录','之后可以同步到 Anki']],[['library','去游戏库'],['kana',
    '先学五十音']]],
   trash:['屑','回收站','回收站是空的','从生词本删掉的词会先放在这里，不会马上消失。点「恢复」就能放回去，连同例句和掌握程度',[],[['words','← 回到单词本',1]]],
-  history:['頁','历史','还没有阅读记录','从游戏库或文库开始阅读，阅读时长和可用的原文、译文会自动记在这里',[['选一部作品','游戏库里点封面'],['启动游戏','阅读层会自动接上'],['开始读','记录自动生成']],[['library','去游戏库']]]},
+  history:['頁','历史','还没有阅读记录','从游戏库或书架开始阅读，阅读时长和可用的原文、译文会自动记在这里',[['选一部作品','游戏库里点封面'],['启动游戏','阅读层会自动接上'],['开始读','记录自动生成']],[['library','去游戏库']]]},
  ja:{sentences:['句','文','保存した文はまだありません','気に入った台詞を保存すると、作品名・日時・訳文と一緒にここに残り、Anki カードにもできます',[['ゲームを起動','ライブラリから作品を開く'],['ゲーム内で文字をドラッグして選択','台詞の一部をマウスでなぞる'],['ポップアップの「文を保存」を押す',
   '文全体と訳文がここに入り、もう一度押すと解除。Anki に追加した語の文も自動で残ります']],[['library','ライブラリへ']]],
   words:['詞','単語','単語帳はまだ空です','ゲーム中にわからない語をクリックし、辞書カードで登録すると、読み・意味・出典の例文と一緒にここに入ります',[['語をクリック','読書レイヤーで直接'],['フレーズをドラッグ','組み合わせも調べられます'],['登録','Anki にも同期できます']],
    [['library','ライブラリへ'],['kana','五十音から始める']]],
   trash:['屑','ごみ箱','ごみ箱は空です','単語帳から削除した語はいったんここに入ります。「復元」で例文や習熟度ごと戻せます',[],[['words','← 単語帳へ',1]]],
-  history:['頁','履歴','読書の記録はまだありません','ゲームライブラリや文庫で読書を始めると、読書時間と利用できる原文や訳文が自動で記録されます',[['作品を選ぶ','ライブラリでカバーをクリック'],['ゲームを起動','読書レイヤーが自動で接続'],['読み始める','記録は自動で作られます']],
+  history:['頁','履歴','読書の記録はまだありません','ゲームライブラリや本棚で読書を始めると、読書時間と利用できる原文や訳文が自動で記録されます',[['作品を選ぶ','ライブラリでカバーをクリック'],['ゲームを起動','読書レイヤーが自動で接続'],['読み始める','記録は自動で作られます']],
    [['library','ライブラリへ']]]},
  en:{sentences:['句','Sentences','No saved sentences yet','Save a line you like while reading. It stays here with the game, time and translation, and can become an Anki card',
   [['Launch a game','Open one from the library'],['Drag to select some text in the game','Sweep the mouse over part of a line'],['Click “Save sentence” in the popup',
@@ -336,7 +344,7 @@ const BLANK={
    'Start with kana']]],
   trash:['屑','Recycle bin','The recycle bin is empty','Words you delete wait here first. Restore brings them back with their examples and progress',[],[['words',
    '← Back to words',1]]],
-  history:['頁','History','No reading yet','Start reading a game or a book to record reading time and available text and translations automatically',
+  history:['頁','History','No reading yet','Start reading a game or a book from the bookshelf to record reading time and available text and translations automatically',
    [['Pick a game','Click a cover in the library'],['Launch it','The overlay attaches by itself'],['Start reading','Records appear automatically']],[['library',
    'Go to library']]]}
 };
@@ -1423,6 +1431,7 @@ let stopDetailPage=()=>{},torchMonument=null,parkedNovel=null;
    the leaving page's stop, the fade) that threw became an unhandled rejection. Every failure is now a route failure, logged as one */
 function renderRoute(){return renderRouteNow().catch(error=>{window.megulitYuiStage?.('route-failed');console.error('renderRoute',route,error);});}
 async function renderRouteNow(){
+  placeReaderNotice();
   if(route==='novel'&&document.querySelector('#main.nv-reading'))return;
   watchStage();
   if(route!=='novel'&&stopDetailPage.suspendReader?.()) parkedNovel=stopDetailPage;
@@ -1549,10 +1558,13 @@ async function start(){
      ja:'ゲームウィンドウを待機中です。Alt+T で手動選択できます'})[locale]);});if(pendingCallback)await invoke('plugin:event|listen',{event:'reader-event',target:{kind:'Any'},handler:pendingCallback});
      await invoke('window_action',{action:'ready'});const metadataCallback=window.__TAURI_INTERNALS__?.transformCallback(async()=>{try{model=await api('home');if(route==='library')renderGames();
      else if(route==='home')home();else if(route==='series')seriesUI.renderDetail(document.querySelector('#main'),selectedSeriesId);}catch{}});if(metadataCallback)await invoke('plugin:event|listen',
-     {event:'library-updated',target:{kind:'Any'},handler:metadataCallback});window.__MEGULIT_READY__=true;requestAnimationFrame(()=>requestAnimationFrame(()=>{if(document.querySelector('#main')?.childElementCount)window.megulitYuiStage?.('content-painted');}));refreshLibrary({startup:true}).catch(()=>{});
+     {event:'library-updated',target:{kind:'Any'},handler:metadataCallback});window.__MEGULIT_READY__=true;requestAnimationFrame(()=>requestAnimationFrame(()=>{if(document.querySelector('#main')?.childElementCount)window.megulitYuiStage?.('content-painted');}));
      const openReader=()=>openPlayReader({api,invoke,wait:waitReader});
      const opening=openReader();
-     opening.catch(error=>readerNotice(error.message||error));
+     /* 2026-12-04: the startup library scan used to start one line before the reader. On a large library the scan keeps
+        the service busy for longer than a status read waits (22 s measured, the read gives up after 12 s), so the reader
+        was never opened and 「游戏内功能未就绪」 stayed up with no game running. The scan now starts once the reader is up */
+     opening.catch(error=>readerNotice(error.message||error)).finally(()=>refreshLibrary({startup:true}).catch(()=>{}));
      api('elevation_resume').then(async pending=>{
       if(!pending?.gameId)return;
       // Retry the normal reader startup once if takeover interrupted its first attempt.

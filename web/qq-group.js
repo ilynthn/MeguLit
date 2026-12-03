@@ -46,16 +46,21 @@ export async function joinQQGroup({api,locale,toast,copy=clipboard}){
    click elsewhere close a pinned card. The Alt+T 关于 page passes its own trigger, hover:false (click only), the card
    element it moved out of the panel (card) and place(card,trigger), which puts it inside the game window. */
 export function wireQQCard(anchor,{api,locale,toast,copy=clipboard,doc=anchor.ownerDocument,trigger='.qq-pill',hover=true,card=anchor.querySelector('.qq-card'),place=null}){
- const pill=anchor.querySelector(trigger),t=qqWords(locale);let pinned=false,timer=0;
- const show=on=>{clearTimeout(timer);if(card.hidden===!on)return;card.hidden=!on;pill.setAttribute('aria-expanded',String(on));if(on){place?.(card,pill);requestAnimationFrame?.(()=>card.classList.add('qq-card-in'));}else{card.classList.remove('qq-card-in');pinned=false;}};
+ const pill=anchor.querySelector(trigger),t=qqWords(locale);let pinned=false,timer=0,open=false;
+ /* closing plays the card's own transition back and hides it when that ends; opening again meanwhile turns the same
+    transition round from where it is (2026-12-04 owner: 拿走就直接硬切消失) */
+ const show=on=>{clearTimeout(timer);if(open===on)return;open=on;pill.setAttribute('aria-expanded',String(on));
+  if(on){card.hidden=false;place?.(card,pill);requestAnimationFrame?.(()=>{if(open)card.classList.add('qq-card-in');});return;}
+  card.classList.remove('qq-card-in');pinned=false;
+  Promise.all((card.getAnimations?.()||[]).map(a=>a.finished)).then(()=>{if(!open)card.hidden=true;},()=>{});};
  if(hover){anchor.addEventListener('pointerenter',()=>show(true));
   anchor.addEventListener('pointerleave',()=>{if(!pinned){clearTimeout(timer);timer=setTimeout(()=>show(false),260);}});}
- pill.addEventListener('click',()=>{if(card.hidden||!pinned){pinned=true;show(true);}else show(false);});
+ pill.addEventListener('click',()=>{if(!open||!pinned){pinned=true;show(true);}else show(false);});
  const copyButton=card.querySelector('[data-qq-copy]');
  copyButton.addEventListener('click',async()=>{try{await copy(QQ_GROUP);copyButton.textContent=t.copiedShort;setTimeout(()=>{copyButton.textContent=t.copy;},1600);}catch{toast?.(t.manual);}});
  card.querySelector('[data-qq-open]').addEventListener('click',()=>joinQQGroup({api,locale,toast,copy}));
  const outside=e=>{if(pinned&&!anchor.contains(e.target)&&!card.contains(e.target))show(false);};
- const key=e=>{if(e.key==='Escape'&&!card.hidden){show(false);pill.focus();}};
+ const key=e=>{if(e.key==='Escape'&&open){show(false);pill.focus();}};
  doc.addEventListener('pointerdown',outside,true);doc.addEventListener('keydown',key);
  return {show,stop:()=>{doc.removeEventListener('pointerdown',outside,true);doc.removeEventListener('keydown',key);clearTimeout(timer);}};
 }

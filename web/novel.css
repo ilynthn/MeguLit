@@ -146,6 +146,156 @@
   .nv-tool:active, .nv-discover:hover svg { transform: none; }
 }
 
+/* ---------- 分类条：底色、描边和游戏库的搜索胶囊同一套（--g-raise / --g-rule-strong / 金色） ---------- */
+.nv-categories {
+  --nv-cat-surface: color-mix(in srgb, var(--g-raise, #201b20) 82%, transparent);
+  --nv-cat-rule: var(--g-rule-strong, rgba(237, 181, 110, .28));
+  --nv-cat-gold: var(--g-gold, #edb56e);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  max-width: 1180px;
+  min-width: 0;
+  margin: 0 auto;
+}
+.nv-categories[hidden] { display: none; }
+.nv-cat-main { display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: 8px 10px; max-width: 100%; }
+.nv-kinds, .nv-subkinds {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  padding: 4px;
+  border: 1px solid var(--nv-cat-rule);
+  border-radius: 24px;
+  background: var(--nv-cat-surface);
+  box-shadow: 0 14px 32px -18px rgba(0, 0, 0, .7);
+}
+.nv-kinds { flex: none; }
+.nv-kinds .nv-tool { min-height: 32px; padding: 0 15px; background: transparent; font-family: var(--t-serif, serif); font-size: 14px; letter-spacing: .04em; white-space: nowrap; }
+.nv-kinds .nv-tool:is(:hover, :focus-visible) { background: color-mix(in srgb, var(--nv-cat-gold) 10%, transparent); }
+.nv-kinds .nv-tool[aria-pressed="true"] { background: color-mix(in srgb, var(--nv-cat-gold) 18%, transparent); color: var(--nv-cat-gold); }
+.nv-kinds .nv-tool:disabled { opacity: .38; cursor: default; }
+/* 细分接在大类后面：小一号、无底色的同一种胶囊，前面一个金色小箭头表示下一层 */
+.nv-subkinds { position: relative; flex-wrap: wrap; min-width: 0; margin-left: 14px; border-style: dashed; box-shadow: none; background: transparent; animation: nv-tool-in 220ms cubic-bezier(.22,.8,.28,1) both; }
+.nv-subkinds::before {
+  content: "";
+  position: absolute;
+  left: -15px;
+  top: 50%;
+  width: 5px;
+  height: 5px;
+  border: solid var(--nv-cat-gold);
+  border-width: 1.5px 1.5px 0 0;
+  transform: translateY(-50%) rotate(45deg);
+  opacity: .7;
+}
+.nv-chip, .nv-cat-clear {
+  appearance: none;
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 28px;
+  padding: 0 11px;
+  border: 1px solid color-mix(in srgb, var(--nv-cat-gold) 22%, transparent);
+  border-radius: 15px;
+  background: transparent;
+  color: color-mix(in srgb, var(--text, #f3f3f5) 82%, transparent);
+  font: inherit;
+  font-size: 12.5px;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background-color 180ms ease, border-color 180ms ease, color 180ms ease, transform 200ms cubic-bezier(.22,.8,.28,1);
+}
+.nv-subkinds .nv-chip { border-color: transparent; }
+.nv-chip:hover, .nv-chip:focus-visible, .nv-cat-clear:hover, .nv-cat-clear:focus-visible { background: color-mix(in srgb, var(--nv-cat-gold) 10%, transparent); }
+.nv-chip:active, .nv-cat-clear:active { transform: scale(.96); }
+.nv-chip[aria-pressed="true"] {
+  border-color: color-mix(in srgb, var(--nv-cat-gold) 78%, transparent);
+  background: color-mix(in srgb, var(--nv-cat-gold) 16%, transparent);
+  color: var(--nv-cat-gold);
+}
+.nv-categories small { font-family: var(--ui-font, inherit); font-size: 10.5px; font-weight: 500; font-variant-numeric: tabular-nums; letter-spacing: 0; opacity: .5; }
+.nv-categories [aria-pressed="true"] small { opacity: .8; }
+.nv-cat-clear { border-color: transparent; color: color-mix(in srgb, var(--text, #f3f3f5) 55%, transparent); }
+/* 类型 / 题材 / 状态：一行里分三组，各带金点小标题，放不下时横向滚动 */
+.nv-facets {
+  display: flex;
+  align-items: center;
+  gap: 22px;
+  max-width: 100%;
+  padding: 2px 16px;
+  overflow-x: auto;
+  scrollbar-width: none;
+  mask-image: linear-gradient(90deg, transparent, #000 16px, #000 calc(100% - 16px), transparent);
+}
+.nv-facets::-webkit-scrollbar { display: none; }
+.nv-facet { display: flex; align-items: center; flex: none; gap: 6px; }
+.nv-facet-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  margin-right: 4px;
+  font: 600 11px/1 var(--ui-font, inherit);
+  letter-spacing: .2em;
+  color: var(--nv-cat-gold);
+}
+.nv-facet-label::before { content: ""; width: 4px; height: 4px; border-radius: 50%; background: currentColor; box-shadow: 0 0 8px currentColor; }
+@media (prefers-reduced-motion: reduce) {
+  .nv-chip, .nv-cat-clear { transition: none; }
+  .nv-chip:active, .nv-cat-clear:active { transform: none; }
+  .nv-subkinds { animation: none; }
+}
+/* 详情页的分类块：大类 › 细分 · 状态，书目事实，类型 / 题材标签，手动改大类 */
+.nv-category { display: grid; gap: 10px; margin-top: 4px; }
+.nv-category > :empty { display: none; }
+.nv-category-lead { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 0; font-size: 13px; }
+.nv-category-kind { font-family: var(--t-serif, serif); font-size: 15px; letter-spacing: .08em; color: var(--g-gold, #edb56e); }
+.nv-category-sub { display: inline-flex; align-items: center; gap: 8px; color: var(--g-gold, #edb56e); }
+.nv-category-sub::before {
+  content: "";
+  width: 5px;
+  height: 5px;
+  border: solid currentColor;
+  border-width: 1.5px 1.5px 0 0;
+  transform: rotate(45deg);
+  opacity: .7;
+}
+.nv-category-status {
+  margin-left: 4px;
+  padding: 2px 10px;
+  border: 1px solid color-mix(in srgb, var(--g-gold, #edb56e) 55%, transparent);
+  border-radius: 12px;
+  font-size: 11.5px;
+  color: var(--g-gold, #edb56e);
+}
+.nv-category-facts { display: flex; flex-wrap: wrap; gap: 6px 28px; margin: 0; font-size: 13px; }
+.nv-category-facts > div { display: flex; align-items: baseline; gap: 10px; min-width: 0; }
+.nv-category-facts dt { flex: none; font-size: 11px; letter-spacing: .16em; color: var(--t-label-color, rgba(243, 243, 245, .55)); }
+.nv-category-facts dd { margin: 0; min-width: 0; overflow-wrap: anywhere; }
+.nv-category-tags { display: flex; flex-wrap: wrap; gap: 6px; margin: 0; }
+.nv-category-tags span {
+  padding: 3px 11px;
+  border: 1px solid color-mix(in srgb, var(--g-gold, #edb56e) 26%, transparent);
+  border-radius: 14px;
+  font-size: 12px;
+  color: color-mix(in srgb, var(--text, #f3f3f5) 82%, transparent);
+}
+.nv-category-tags .nv-category-theme { border-style: dashed; }
+.nv-category-edit { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin: 0; font-size: 12px; color: var(--t-label-color, rgba(243, 243, 245, .55)); }
+.nv-category-edit label { display: inline-flex; align-items: center; gap: 8px; }
+.nv-category-edit select {
+  min-width: 0;
+  padding: 5px 10px;
+  border: 0;
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--t-panel-base) 88%, transparent);
+  color: var(--text, #f3f3f5);
+  font: inherit;
+}
+
 /* ---------- 封面书架 ---------- */
 .nv-grid {
   --nv-cover-gap: clamp(24px, 3vw, 46px);
@@ -905,6 +1055,123 @@
 .nv-manga-link input { flex: 1 1 180px; min-width: 0; }
 .nv-manga-link [role="status"]:not(:empty) { flex-basis: 100%; }
 @media (max-width: 880px) { .nv-detail-layout { grid-template-columns: minmax(0, 1fr); } }
+
+/* 书架里的书：和游戏详情页同一套。上面是封面、书名和操作，下面作品资料与评分并排。 */
+.nv-book-detail { gap: 20px; }
+.nv-book-detail .nv-detail-layout { grid-template-columns: minmax(0, 1fr); gap: clamp(24px, 2.6vw, 36px); }
+.nv-book-detail .nv-detail-top { align-items: stretch; gap: clamp(22px, 2.6vw, 40px); }
+.nv-book-detail .nv-detail-cover { width: clamp(170px, 14.5vw, 236px); align-self: flex-start; }
+.nv-book-detail .nv-detail-meta { flex: 1 1 0; gap: 10px; padding-block: 2px; }
+.nv-book-detail .nv-detail-meta h2 { font-size: clamp(30px, 3vw, 46px); line-height: 1.2; font-weight: 500; }
+.nv-book-detail .nv-detail-author { font-size: 15px; letter-spacing: .04em; }
+.nv-book-detail .nv-detail-facts { font-size: 12px; }
+.nv-book-detail .nv-edition-picker { margin: 6px 0 0; }
+.nv-book-detail .nv-detail-actions { gap: 14px; margin-top: auto; padding-top: 22px; }
+.nv-book-detail .nv-detail-actions > button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 9px;
+  box-sizing: border-box;
+  height: 48px;
+  padding: 0 20px;
+  border-radius: 10px;
+  font: 500 14px/1.25 var(--mgc-ui, inherit);
+  letter-spacing: .04em;
+  white-space: nowrap;
+}
+.nv-book-detail .nv-detail-actions > .nv-primary {
+  min-width: 176px;
+  padding-inline: 28px;
+  border: 1px solid #ae8159;
+  background: radial-gradient(ellipse at 20% 45%, #8a2535, #551d28 56%, #302022);
+  box-shadow: inset 0 0 0 2px #2a181bb3, inset 0 0 0 3px #edb56e38, 0 4px 17px #70273147;
+  color: #fff0df;
+  font: 600 16px/1.25 var(--g-serif-ja, serif);
+  letter-spacing: .08em;
+}
+.nv-book-detail .nv-detail-actions > .nv-primary::before { content: "✦"; font-size: 12px; color: #ffd7a0; text-shadow: 0 0 6px #ffd7a080; }
+.nv-book-detail .nv-detail-actions > .nv-primary:hover:not(:disabled) {
+  border-color: #edb56e;
+  background: radial-gradient(ellipse at 20% 45%, #a03042, #601d2b 64%, #392528);
+}
+.nv-book-detail .nv-detail-actions > .nv-primary:active:not(:disabled) { background: #571c29; }
+.nv-book-detail .nv-detail-actions > .nv-ghost {
+  border: 1px solid color-mix(in srgb, var(--g-t1, var(--text, #f3f3f5)) 22%, transparent);
+  background: color-mix(in srgb, var(--bg, #14151a) 55%, transparent);
+  color: var(--g-t2, var(--muted, #a59ba1));
+}
+.nv-book-detail .nv-detail-actions > .nv-ghost:hover { border-color: var(--g-gold, #edb56e); color: var(--g-gold, #edb56e); }
+.nv-book-detail .nv-detail-actions > .nv-ghost[data-armed="1"] { border-color: #db6673; color: #f0a3ab; }
+.nv-book-detail .nv-detail-actions > button:focus-visible { outline: 2px solid var(--g-gold, #edb56e); outline-offset: 3px; }
+.nv-file-row {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  min-width: 0;
+  margin: 6px 0 0;
+  font-size: 12px;
+  line-height: 1.5;
+  color: color-mix(in srgb, var(--t-label-color, #9a9aa2) 78%, transparent);
+}
+.nv-file-label { flex: none; letter-spacing: .08em; }
+/* 路径从右往左裁，文件名留在看得见的一端；bdi 让路径本身仍按从左到右排。 */
+.nv-file-path { flex: 0 1 auto; min-width: 0; overflow: hidden; direction: rtl; text-overflow: ellipsis; white-space: nowrap; user-select: text; }
+.novel-page .nv-file-copy {
+  appearance: none;
+  flex: none;
+  padding: 0;
+  border: 0;
+  background: none;
+  box-shadow: none;
+  color: var(--g-t2, var(--muted, #a59ba1));
+  font: inherit;
+  cursor: pointer;
+}
+.novel-page .nv-file-copy:is(:hover, :focus-visible) { color: var(--g-gold, #edb56e); text-decoration: underline; text-underline-offset: .2em; }
+.nv-book-detail .nv-detail-side {
+  grid-template-columns: minmax(0, 1.55fr) minmax(320px, 1fr);
+  align-items: start;
+  gap: 16px clamp(18px, 2vw, 28px);
+  padding-top: clamp(22px, 2.4vw, 32px);
+  border-top: 1px solid var(--t-line, rgba(255, 255, 255, .09));
+}
+.nv-book-detail .nv-detail-side > .synopsis-panel { grid-column: 1; grid-row: 1 / span 4; }
+.nv-book-detail .nv-detail-side > :not(.synopsis-panel) { grid-column: 2; }
+.nv-book-detail .nv-detail-side .game-synopsis { font-size: 14px; line-height: 1.85; }
+.nv-book-detail .nv-detail-side .detail-info-row { grid-template-columns: minmax(84px, .28fr) minmax(0, 1fr); padding-block: 10px; font-size: 13px; line-height: 1.5; }
+.nv-book-detail .nv-online-sources[aria-label] { align-items: center; gap: 8px; margin-top: 16px; }
+.nv-book-detail .nv-online-sources[aria-label]::before {
+  content: attr(aria-label);
+  margin-inline-end: 6px;
+  font-size: 12px;
+  letter-spacing: .08em;
+  color: var(--t-label-color, rgba(243, 243, 245, .55));
+}
+/* 主界面把所有 .panel-title 压成 12px（judge-polish.css），这里的两块是页面的主要分区，要回到标题的字号。 */
+html body .main .nv-book-detail .nv-detail-side .panel-title { font-size: 17px !important; font-weight: 500; letter-spacing: .08em !important; }
+/* 关联漫画入口紧贴评分卡片，用同一种面板底，不再单独漂在页面底部。 */
+.nv-book-detail .nv-manga-link {
+  margin-top: -8px;
+  padding: 11px 22px;
+  border-radius: 2px;
+  background: color-mix(in srgb, var(--g-t1, var(--text, #f3f3f5)) 4%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--g-t1, var(--text, #f3f3f5)) 9%, transparent);
+  font-size: 12px;
+  color: var(--g-t2, var(--muted, #a59ba1));
+}
+.nv-book-detail .nv-manga-link summary { list-style: none; }
+.nv-book-detail .nv-manga-link summary::-webkit-details-marker { display: none; }
+.nv-book-detail .nv-manga-link summary::before { content: "+"; display: inline-block; width: 1em; color: var(--g-gold, #edb56e); }
+.nv-book-detail .nv-manga-link[open] summary::before { content: "−"; }
+.nv-book-detail .nv-manga-link summary:is(:hover, :focus-visible) { color: var(--g-t1, var(--text, #f3f3f5)); }
+@media (max-width: 980px) {
+  .nv-book-detail .nv-detail-side { grid-template-columns: minmax(0, 1fr); }
+  .nv-book-detail .nv-detail-side > :is(.synopsis-panel, :not(.synopsis-panel)) { grid-column: 1; grid-row: auto; }
+}
+@media (max-width: 720px) {
+  .nv-book-detail .nv-detail-actions > button { flex: 1 1 140px; }
+}
 
 .nv-primary, .nv-ghost {
   appearance: none;

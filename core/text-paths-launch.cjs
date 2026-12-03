@@ -13,7 +13,10 @@ const path=require('node:path');
 const {Canary}=require('./text-paths.cjs');
 const W=require('./text-paths-web.cjs'),U=require('./text-paths-unity.cjs');
 
-function unityPack(root){const dir=path.join(root,'runtime','unity-text');try{return require('node:fs').existsSync(path.join(dir,'MeguLitUnityText.dll'))?dir:null;}catch{return null;}}
+/* 2026-12-04 (player, v1.4.27, ひぐらしのなく頃に奉 綿流し編: the original stayed under the reader's line): the plugin pack was only
+   ever staged into test builds (runtime/unity-text), so no released install had one and the hide never started. It ships with
+   the program in setup/unity-text (pack.json lists its files); a pack a test build stages into runtime/unity-text comes first. */
+function unityPack(root){const fs=require('node:fs');for(const dir of [path.join(root,'runtime','unity-text'),path.join(root,'setup','unity-text')]){try{if(fs.existsSync(path.join(dir,'MeguLitUnityText.dll')))return dir;}catch{}}return null;}
 
 async function prepare({root,exe,profile={},title='',enabled=false,ownerTestGrant=null,shadowRoot=null,trace=()=>{}}){
  if(!exe||require('./library-mode.cjs').libraryOnly(root))return null;

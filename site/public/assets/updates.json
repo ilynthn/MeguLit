@@ -1,5 +1,11 @@
 [
  {
+  "date": "2026-12-04",
+  "text": "1.4.28：修复 ひぐらしのなく頃に奉（寒蝉鸣泣之时 奉）正式版没有隐藏游戏原文、阅读层与原文重叠（1.4.27 漏带 Unity 文本插件）。热更新，重开 MeguLit 即可。仅在开发者本地测试过，如还有问题请在「关于 → 一键上传问题反馈」告诉我们，会持续跟进修复",
+  "text_en": "1.4.28: Higurashi When They Cry Hou hides the game's own text again (1.4.27 shipped without the Unity text plugin, so the reader overlapped it). Hot update: just restart MeguLit. Tested only on the developer's machine; if anything goes wrong, tell us via About → Report a problem",
+  "text_ja": "1.4.28：ひぐらしのなく頃に奉で原文が隠れず読書レイヤーと重なる問題を修正（1.4.27 に Unity テキストプラグインが含まれていなかったため）。ホットアップデートなので MeguLit を再起動するだけで適用されます"
+ },
+ {
   "date": "2026-12-03",
   "text": "1.4.27：ひぐらしのなく頃に奉（寒蝉鸣泣之时 奉）全章节、魔法少女ノ魔女裁判（魔法少女的魔女审判）、星空鉄道とシロの旅（星空列车与白的旅行）、制服カノジョ3（制服女友3）、陰キャラブコメ インシツマシマシ（孤僻爱情喜剧）等适配和修复；二十多个引擎改为按剧本指令读台词、说话人、注音和选项；阅读层日文字号固定，默认字体 Noto Sans JP / Noto Sans SC 随包自带，译文不再推走日文，支持游戏自带官中；Alt+T 菜单和图鉴文字可自定义；游戏档案让角色译名和术语前后一致；文库阅读器、PDF 和漫画点读；默认以管理员运行；双屏下教程不再卡住；新增 Windows 安装程序和国内下载镜像，更新失败会重开旧版。仅在开发者本地测试过，如还有问题请在「关于 → 一键上传问题反馈」告诉我们，会持续跟进修复",
   "text_en": "1.4.27: support and fixes for Higurashi When They Cry Hou (every chapter), Magical Girl Witch Trials, Hoshizora Tetsudou to Shiro no Tabi, Seifuku Kanojo 3, Inkya Love Comedy Inshitsu Mashimashi and more; over twenty engines read lines, speakers, furigana and choices from script instructions; fixed-size Japanese in the reader, bundled Noto Sans JP / Noto Sans SC, translations no longer push the Japanese away, official in-game Chinese is used; customisable menu and encyclopedia text in Alt+T; game profiles keep names and terms consistent; library reader and tap-to-read for PDFs and manga; runs as administrator by default; the tour no longer gets stuck on dual monitors; new Windows installer and China download mirror, and a failed update reopens the old version. Tested only on the developer's machine; if anything goes wrong, tell us via About → Report a problem",

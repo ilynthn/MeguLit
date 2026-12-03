@@ -10,7 +10,7 @@ const flowSettings = require('../services/novel/flow-settings.cjs');
 
 const root = path.resolve(__dirname, '..');
 const previewFiles = new Set([
-  'theme.css', 'novel.css', 'novel-page.js', 'novel-i18n.js', 'novel-reader.js', 'novel-reader-controls.js',
+  'theme.css', 'novel.css', 'novel-page.js', 'novel-categories.js', 'novel-i18n.js', 'novel-reader.js', 'novel-reader-controls.js',
   'novel-reader-glass.js', 'gsap-loader.js', 'vendor/gsap.min.js', 'vendor/liquid-glass-web/refraction.js',
   'novel-reader-turn.js', 'novel-reader-image-worker.js', 'novel-reader-selection.js', 'novel-shelf.js', 'novel-flow-liquid.js', 'novel-online.js',
   'synopsis-view.js', 'game-reception.js', 'capsule-spring.js', 'app.css', 'detail.css', 'home-layout.css', 'e255-polish.css', 'reception.css'
@@ -72,7 +72,7 @@ function startEditor({ port = 4179, settingsRoot = root } = {}) {
         }
         return send(200, { settings: flowSettings.save(settingsRoot, values) });
       }
-      return send(404, { error: '此操作仅在桌面文库中可用' });
+      return send(404, { error: '此操作仅在桌面书架中可用' });
     } catch (error) {
       console.error(error.message);
       return send(500, { error: '无法读取书库或保存参数，请查看编辑器的运行日志' });

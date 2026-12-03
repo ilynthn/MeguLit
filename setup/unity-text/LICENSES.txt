@@ -1,0 +1,7 @@
+MeguLitUnityText.dll: MeguLit, GPL-3.0-or-later (https://github.com/ilynthn/MeguLit), built from native/unitytext. Licence text: licenses/MeguLit-GPL-3.0.txt
+x86/, x64/: unmodified files of the official BepInEx 5.4.23.6 release archives BepInEx_win_x86_5.4.23.6.zip and BepInEx_win_x64_5.4.23.6.zip (https://github.com/BepInEx/BepInEx/releases/tag/v5.4.23.6); the XML documentation files and changelog.txt are left out. Source code: https://github.com/BepInEx/BepInEx/tree/v5.4.23.6
+  BepInEx*.dll: BepInEx, MIT as the LICENSE file of tag v5.4.23.6 states. Licence text: licenses/BepInEx-MIT.txt
+  winhttp.dll, doorstop_config.ini, .doorstop_version: UnityDoorstop 4.6.0 (https://github.com/NeighTools/UnityDoorstop), LGPL-2.1. Licence text: licenses/UnityDoorstop-LGPL-2.1.txt
+  0Harmony.dll, 0Harmony20.dll, HarmonyXInterop.dll: HarmonyX (https://github.com/BepInEx/HarmonyX), MIT. Licence text: licenses/HarmonyX-MIT.txt
+  MonoMod.*.dll: MonoMod (https://github.com/MonoMod/MonoMod), MIT. Licence text: licenses/MonoMod-MIT.txt
+  Mono.Cecil*.dll: Mono.Cecil (https://github.com/jbevain/cecil), MIT. Licence text: licenses/Mono.Cecil-MIT.txt

@@ -39,6 +39,9 @@ Add-Content (Join-Path $env:TEMP packages.txt) (Get-FileHash $ZipPath).Hash`);
   for (const name of ['README.md', 'Install MeguLit.cmd', 'setup/setup-vc-runtime.ps1', 'setup/setup-runtime.ps1',
     'setup/vc-runtime.json', 'setup/uninstall.ps1', 'services/uninstall.cjs']) put(name, 'fixture');
   put('notes.md', 'zh\n---\nen');
+  // Release.ps1 reads the Unity text plugin pack list and refuses a package without its files
+  put('setup/unity-text/LICENSES.txt', 'fixture');
+  put('setup/unity-text/pack.json', JSON.stringify({ files: [{ path: 'LICENSES.txt', size: 7 }] }));
   const git = (...args) => execFileSync('git', args, { cwd: root, windowsHide: true });
   git('init', '-qb', 'main');
   git('add', '.');

@@ -39,12 +39,14 @@ function fileName({problem,version,now,dir,exists=fs.existsSync}){
  for(let i=1;i<100;i++){const name=base+(i>1?'-'+i:'')+'.zip';if(!exists(path.join(dir,name)))return name;}
  throw Error('DESKTOP_NAME_TAKEN');
 }
-/* the game launched last, when that was within 12 hours: what the reader is most likely talking about */
+/* the game launched last, when that was within 12 hours: what the reader is most likely talking about.
+   2026-12-04 (player, v1.4.27: a package made 77 minutes after two launches said 没有启动游戏): the engine was read from a
+   games.library column the table never had, the query failed and every package said so; it is in the original JSON. */
 function recentGame(db,now=new Date()){
  try{
-  const row=db.prepare('SELECT title,library,last_launched_at FROM games WHERE last_launched_at IS NOT NULL ORDER BY last_launched_at DESC LIMIT 1').get();
+  const row=db.prepare('SELECT title,original,last_launched_at FROM games WHERE last_launched_at IS NOT NULL ORDER BY last_launched_at DESC LIMIT 1').get();
   const at=require('./diagnostics.cjs').ms(row?.last_launched_at);if(!row||!at||now.getTime()-at>RECENT_MS)return null;
-  let engine='';try{engine=String(JSON.parse(row.library||'{}').engine||'');}catch{}
+  let engine='';try{engine=String(JSON.parse(row.original||'{}').library?.engine||'');}catch{}
   return {title:String(row.title||''),engine,at:new Date(at)};
  }catch{return null;}
 }

@@ -71,6 +71,11 @@ CREATE TABLE IF NOT EXISTS novel_sources (
   id TEXT PRIMARY KEY, kind TEXT NOT NULL DEFAULT 'wenku', base_url TEXT NOT NULL DEFAULT '',
   cookie TEXT NOT NULL DEFAULT '', enabled INTEGER NOT NULL DEFAULT 0, checked_at INTEGER
 );
+CREATE TABLE IF NOT EXISTS novel_classification (
+  novel_id TEXT PRIMARY KEY, manual_kind TEXT NOT NULL DEFAULT '', authority_kind TEXT NOT NULL DEFAULT '',
+  authority_source TEXT NOT NULL DEFAULT '', file_kind TEXT NOT NULL DEFAULT '', facets TEXT NOT NULL DEFAULT '{}',
+  updated_at INTEGER
+);
 CREATE INDEX IF NOT EXISTS novel_events_by_time ON novel_events(occurred_at);
 CREATE INDEX IF NOT EXISTS novel_chapters_by_book ON novel_chapters(novel_id,idx);
 CREATE TABLE IF NOT EXISTS games (

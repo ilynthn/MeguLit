@@ -736,7 +736,16 @@ test('PDF 封面、漫画整句点读、跨列分词及连续翻页', {skip:!edg
       const preview = ${center}.getBoundingClientRect();
       return Math.abs(stripBox.left + stripBox.width / 2 - preview.left - preview.width / 2) < 1;
     })()`);
+    /* 缩略图条不常驻：打开时露一会儿，指针不在底部就收到页面外，不再盖住页面最下面一截；指针移到底部再出来 */
+    await waitForReader(browser, `!${film}.hidden`);
+    await waitForReader(browser, `${film}.hidden && ${film}.inert`);
+    await browser.evaluate(`window.dispatchEvent(new PointerEvent('pointermove',{pointerType:'mouse',clientX:innerWidth/2,clientY:${film}.parentElement.getBoundingClientRect().bottom-10}));true`);
     await waitForReader(browser, `!${film}.hidden && ${center}.dataset.filmPage === '7' && ${center}.querySelector('img[src]') !== null`);
+    /* 指针从窗口底边直接移出窗口：没有后续 pointermove，条也要收起，不一直盖住页面 */
+    await browser.evaluate(`document.documentElement.dispatchEvent(new PointerEvent('pointerout',{bubbles:true,pointerType:'mouse',relatedTarget:null}));true`);
+    await waitForReader(browser, `${film}.hidden`);
+    await browser.evaluate(`window.dispatchEvent(new PointerEvent('pointermove',{pointerType:'mouse',clientX:innerWidth/2,clientY:${film}.parentElement.getBoundingClientRect().bottom-10}));true`);
+    await waitForReader(browser, `!${film}.hidden`);
     assert.deepEqual(await tiles(), [5, 6, 7, 8, 9]);
     assert(await centered());
     assert.equal(await browser.evaluate(`${film}.querySelector('input')`), null);

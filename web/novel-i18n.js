@@ -2,17 +2,17 @@
 /* 文库页的文案：跟 web/i18n.js 分开维护，避免动到主界面那张大表。 */
 const bookStorage = {
   zh: { title: '书籍下载目录', help: '更改后仅影响新下载的书籍，已有文件保留在原位置。', choose: '选择文件夹',
-    open: '打开下载目录', reset: '恢复默认', reveal: '在文件夹中显示', location: '本地文件',
+    open: '打开下载目录', reset: '恢复默认', reveal: '在文件夹中显示', location: '本地文件', copy: '复制路径', copied: '已复制',
     unavailable: '下载目录无法访问，请重新选择。', invalid: '请选择一个有效的下载目录。',
     writeFailed: '书籍无法保存，请检查下载目录的可用空间。', settingsFailed: '无法保存下载目录设置。',
     missing: '找不到本地书籍文件，可能已被移动或删除。', openFailed: '无法打开文件夹。' },
   en: { title: 'Book download folder', help: 'Changes apply to new downloads. Existing files stay where they are.', choose: 'Choose folder',
-    open: 'Open download folder', reset: 'Restore default', reveal: 'Show in folder', location: 'Local file',
+    open: 'Open download folder', reset: 'Restore default', reveal: 'Show in folder', location: 'Local file', copy: 'Copy path', copied: 'Copied',
     unavailable: 'The download folder is unavailable. Choose another folder.', invalid: 'Choose a valid download folder.',
     writeFailed: 'The book could not be saved. Check available space in the download folder.', settingsFailed: 'Could not save the download folder setting.',
     missing: 'The local book file was not found. It may have been moved or deleted.', openFailed: 'Could not open the folder.' },
   ja: { title: '書籍のダウンロード先', help: '変更は新規ダウンロードに適用されます。保存済みのファイルは元の場所に残ります。', choose: 'フォルダーを選択',
-    open: 'ダウンロード先を開く', reset: '既定に戻す', reveal: 'フォルダーで表示', location: 'ローカルファイル',
+    open: 'ダウンロード先を開く', reset: '既定に戻す', reveal: 'フォルダーで表示', location: 'ローカルファイル', copy: 'パスをコピー', copied: 'コピーしました',
     unavailable: 'ダウンロード先にアクセスできません。別のフォルダーを選択してください。', invalid: '有効なダウンロード先を選択してください。',
     writeFailed: '書籍を保存できませんでした。ダウンロード先の空き容量を確認してください。', settingsFailed: 'ダウンロード先の設定を保存できませんでした。',
     missing: 'ローカルファイルが見つかりません。移動または削除された可能性があります。', openFailed: 'フォルダーを開けませんでした。' }
