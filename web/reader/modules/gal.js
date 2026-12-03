@@ -61,6 +61,10 @@
      (layoutInfo[key]/dpr)+'px');
     if (layoutInfo) {
       const root = document.documentElement.style;
+      const screen = bridge.gameScreen();
+      for (const [name,value] of Object.entries(screen ? {left:screen.left,top:screen.top,right:innerWidth-screen.left-screen.width,bottom:innerHeight-screen.top-screen.height,width:screen.width,height:screen.height} : {}))
+        root.setProperty('--megulit-screen-'+name, value+'px');
+      if (!screen) for (const name of ['left','top','right','bottom','width','height']) root.removeProperty('--megulit-screen-'+name);
       const game = bridge.gameArea();
       if (game) bridge.textPlaceClientArea?.(game);
       if (game && document.body.classList.contains('megulit-saya-page')) {
@@ -105,6 +109,14 @@
   /* The game's client area in CSS px of this page (null until the bridge has placed a game): the lookup card caps its
      height at half the game window, not half the desktop-wide layer (2026-11-15). */
   bridge.gameArea = () => { const l = layoutInfo, dpr = Math.max(.5, Number(window.devicePixelRatio)||1); if (![l?.clientX,l?.clientY,l?.clientWidth,l?.clientHeight].every(Number.isFinite) || l.clientWidth < 50 || l.clientHeight < 50) return null; return {left:l.clientX/dpr, top:l.clientY/dpr, width:l.clientWidth/dpr, height:l.clientHeight/dpr}; };
+  /* #1649 (two monitors: the tour card and 跳过教程 sat where no monitor shows): while bound the layer spans the whole desktop,
+     whose bounding box can hold areas no monitor shows. This is the work area (taskbar excluded) of the monitor the game is
+     on, in CSS px of this page, cut to the page; null without a bridge that reports it or before the surface has its size.
+     MeguLit's own panels (the tour, the first-run tip, the Alt+T menu's first place) stay inside it, also through --megulit-screen-*. */
+  bridge.gameScreen = () => { const l = layoutInfo, dpr = Math.max(.5, Number(window.devicePixelRatio)||1);
+    if (![l?.workX,l?.workY,l?.workWidth,l?.workHeight].every(Number.isFinite) || surfaceMismatch(l)) return null;
+    const left = Math.max(0, l.workX/dpr), top = Math.max(0, l.workY/dpr), right = Math.min(innerWidth, (l.workX+l.workWidth)/dpr), bottom = Math.min(innerHeight, (l.workY+l.workHeight)/dpr);
+    return right-left >= 200 && bottom-top >= 150 ? {left, top, width:right-left, height:bottom-top} : null; };
   /* one-line Japanese (QQ essence 1145): a line wider than the room it has (right edge of the game, else of the layer) shrinks as a
      whole; the natural width is measured at scale 1 so a shorter next line grows back */
   {
@@ -255,7 +267,7 @@
     .sentence-text .char-token[data-megulit-leading-space] { display:none!important; }
     .sentence-window.megulit-cn-active .sentence-text { text-indent:var(--megulit-jp-indent,0px)!important; }
     .megulit-cn-output { text-indent:var(--megulit-cn-indent,0px)!important; }
-    body.megulit-gal-bound .megulit-cn-dialog { top:12px; right:12px; left:auto; bottom:auto; margin:0; width:390px; max-height:calc(100vh - 24px); }
+    body.megulit-gal-bound .megulit-cn-dialog { top:calc(var(--megulit-screen-top,0px) + 12px); right:calc(var(--megulit-screen-right,0px) + 12px); left:auto; bottom:auto; margin:0; width:390px; max-height:calc(var(--megulit-screen-height,100vh) - 24px); }
     body.megulit-gal-bound .megulit-cn-dialog::backdrop { background:transparent; }
     .megulit-cn-dialog input[type=range] { padding:0; accent-color:#b6c8e8; cursor:ew-resize; }
     body.megulit-game-style .sentence-text,body.megulit-gal-bound .sentence-text,body.megulit-game-style .sentence-text .char-token,body.megulit-gal-bound .sentence-text .char-token { -webkit-text-stroke:var(--megulit-gal-jp-stroke,var(--megulit-jp-stroke,0px)) var(--megulit-jp-stroke-color,#fff)!important; paint-order:stroke fill!important; text-shadow:none!important; -webkit-font-smoothing:antialiased; text-rendering:geometricPrecision; }

@@ -5,8 +5,8 @@
  const ABOUT_HTML='';
  const categories=[['translate','翻译'],['text','文字'],['calibrate','校准'],['mask','内嵌'],['learn','学习'],['voice','语音'],['log','记录'],['misc','外观'],['hotkeys','热键'],['about','关于']];
  const style=document.createElement('style');style.textContent=`
- .megulit-cn-dialog { --menu-bg:var(--theme-surface,#18181b);--menu-border:var(--theme-border,#34343a);--menu-accent:var(--theme-primary,#e0495a); background:var(--menu-bg)!important;color:var(--theme-text,#e8e9ec)!important;border:1px solid var(--menu-border)!important;border-radius:16px!important;box-shadow:0 16px 60px #0005!important;padding:0!important;width:520px!important;max-width:calc(100vw - 24px)!important;max-height:calc(100vh - 24px)!important;overflow:hidden!important;font:14px/1.55 'Microsoft YaHei',sans-serif!important; }
- .megulit-cn-dialog form { display:flex;flex-direction:column;height:min(730px,calc(100vh - 26px));margin:0; }
+ .megulit-cn-dialog { --menu-bg:var(--theme-surface,#18181b);--menu-border:var(--theme-border,#34343a);--menu-accent:var(--theme-primary,#e0495a); background:var(--menu-bg)!important;color:var(--theme-text,#e8e9ec)!important;border:1px solid var(--menu-border)!important;border-radius:16px!important;box-shadow:0 16px 60px #0005!important;padding:0!important;width:520px!important;max-width:calc(100vw - 24px)!important;max-height:calc(var(--megulit-screen-height,100vh) - 24px)!important;overflow:hidden!important;font:14px/1.55 'Microsoft YaHei',sans-serif!important; }
+ .megulit-cn-dialog form { display:flex;flex-direction:column;height:min(730px,calc(var(--megulit-screen-height,100vh) - 26px));margin:0; }
  .megulit-menu-header { padding:19px 22px 12px;flex-shrink:0; }
  .megulit-menu-header h3 { font-size:18px!important;letter-spacing:.03em;margin:0 0 3px!important; }
     /* The menu itself takes focus when opened: no focus ring around its corners (user, 2026-11-02). */

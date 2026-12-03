@@ -149,6 +149,42 @@ test('the spotlight: the hole sits on each step’s element, click steps go on o
  });
 });
 
+/* #1649 (two monitors, ムーンレスムーン: the tour card sat where no monitor shows, could not be clicked, and the tour was stuck): while bound the
+   layer spans the whole desktop, the bounding box of both monitors. Here the 1920x1080 page is that box: the game's monitor is its
+   lower-left 1280x720 (work area down to the taskbar at 1040), the other monitor sits above-right, and the rest of the box (right of
+   x 1280 below y 360 and so on) is on no monitor. Everything the tour asks the user to click, the Alt+T menu it opens and the per-work
+   tip must lie on the game's monitor, and the tour must be walkable there with real clicks. */
+test('two monitors: the tour, its buttons, the menu it opens and the first-run tip stay on the game’s monitor',{skip:!hasEdge&&'Edge not installed',timeout:240000},async()=>{
+ const SCREEN={left:0,top:360,right:1280,bottom:1040};
+ const layout={clientX:160,clientY:400,clientWidth:960,clientHeight:540,magpie:false,readerX:256,readerY:800,readerWidth:768,readerHeight:120,workBottom:1040,
+  workX:0,workY:360,workWidth:1280,workHeight:680,surfaceWidth:1920,surfaceHeight:1080};
+ await withReader(async({cdp,launch,tour})=>{
+  await launch('pid1|a',{before:`window.__megulitChinese.galLayout(${JSON.stringify(layout)});`});
+  const rects=()=>cdp.evaluate(`(()=>{const r=s=>{const e=document.querySelector(s);if(!e||!e.getClientRects().length)return null;const b=e.getBoundingClientRect();return {left:b.left,top:b.top,right:b.right,bottom:b.bottom};};
+   return {card:r('.mg-tour-card'),skip:r('.mg-tour-skip'),next:r('.mg-tour-next'),prev:r('.mg-tour-prev'),menu:r('.megulit-cn-dialog[open]'),tip:r('.megulit-first-run')};})()`);
+  const onScreen=(name,b)=>{assert.ok(b,name+' is shown');assert.ok(b.left>=SCREEN.left&&b.top>=SCREEN.top&&b.right<=SCREEN.right&&b.bottom<=SCREEN.bottom,
+   name+' lies on the game’s monitor '+JSON.stringify(SCREEN)+', not '+JSON.stringify(b));};
+  const click=async(name,b)=>{onScreen(name,b);const x=(b.left+b.right)/2,y=(b.top+b.bottom)/2;
+   for(const type of ['mouseMoved','mousePressed','mouseReleased'])await cdp.send('Input.dispatchMouseEvent',{type,x,y,button:type==='mouseMoved'?'none':'left',clickCount:1});await sleep(700);};
+  const altT=async()=>{for(const type of ['keyDown','keyUp'])await cdp.send('Input.dispatchKeyEvent',{type,modifiers:1,key:'t',code:'KeyT',windowsVirtualKeyCode:84});await sleep(500);};
+  const step=async()=>(await tour())?.step;
+
+  assert.equal(await step(),'capsule','the tour starts');await sleep(600);
+  let r=await rects();onScreen('the card',r.card);onScreen('跳过教程',r.skip);
+  const capsule=await cdp.evaluate(`(c=>c&&{left:c.x,top:c.y,right:c.x+c.w,bottom:c.y+c.h})(window.__megulitCapsule.rect())`);
+  await click('the lit capsule',capsule);assert.equal(await step(),'hotkey','clicking the capsule on the game’s monitor moves the tour on');
+  await sleep(500);r=await rects();onScreen('the Alt+T menu the tour opened',r.menu);onScreen('the card beside the menu',r.card);onScreen('跳过教程',r.skip);
+  await altT();await altT();await sleep(500);assert.equal(await step(),'pages');
+  r=await rects();onScreen('the card',r.card);await click('下一步',r.next);assert.equal(await step(),'text','下一步 is clickable');
+  r=await rects();await click('上一步',r.prev);assert.equal(await step(),'pages','上一步 is clickable');
+  r=await rects();await click('跳过教程',r.skip);assert.equal(await tour(),null,'跳过教程 is clickable and ends the tour');
+
+  /* the per-work first-run tip (game-style-sync-ui.js), which the tour waits for, sits on the game’s monitor too */
+  await cdp.evaluate(`(()=>{const d=document.createElement('div');d.className='megulit-first-run';d.innerHTML='<b>t</b><p>p</p><button type="button">ok</button>';document.body.append(d);return 1;})()`);
+  await sleep(100);onScreen('the first-run tip',(await rects()).tip);
+ });
+});
+
 test('the 教程 button in the Alt+T menu carries a red dot until the tour has been seen once',{skip:!hasEdge&&'Edge not installed',timeout:120000},async()=>{
  await withReader(async({cdp,launch,saved})=>{
   await launch('pid1|a',{before:"localStorage.setItem('megulit-onboarding',JSON.stringify({shown:5}));"});

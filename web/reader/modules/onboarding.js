@@ -139,14 +139,19 @@
   const set=(side,x,y,wd,ht)=>Object.assign(root.querySelector('.mg-tour-block[data-side="'+side+'"]').style,{left:x+'px',top:y+'px',width:Math.max(0,wd)+'px',height:Math.max(0,ht)+'px'});
   set('t',0,0,W,box.y);set('b',0,box.y+box.h,W,H-box.y-box.h);set('l',0,box.y,box.x,box.h);set('r',box.x+box.w,box.y,W-box.x-box.w,box.h);
   set('hole',box.x,box.y,open?0:box.w,open?0:box.h);
-  /* the card goes beside the lit place: beside the menu when it is open, else below, above, left, right; centred when nothing is lit */
+  /* the card goes beside the lit place: beside the menu when it is open, else below, above, left, right; centred when nothing is lit.
+     #1649: the layer spans the whole desktop, which can hold areas no monitor shows, so the card and 跳过教程 stay on the work area
+     of the game's monitor (gal.js gameScreen), not merely inside the layer */
+  const S=bridge().gameScreen?.()||{left:0,top:0,width:W,height:H},SR=S.left+S.width,SB=S.top+S.height;
+  const skip=root.querySelector('.mg-tour-skip');skip.style.right=Math.round(W-SR+24)+'px';skip.style.bottom=Math.round(H-SB+22)+'px';
   const card=root.querySelector('.mg-tour-card'),cw=card.offsetWidth,ch=card.offsetHeight,G=18,M=16;
-  const clampX=x=>Math.min(Math.max(M,x),W-cw-M),clampY=y=>Math.min(Math.max(M,y),H-ch-M);
-  let x=(W-cw)/2,y=(H-ch)/2;
+  const clampX=x=>Math.max(S.left+M,Math.min(x,SR-cw-M)),clampY=y=>Math.max(S.top+M,Math.min(y,SB-ch-M));
+  let x=S.left+(S.width-cw)/2,y=S.top+(S.height-ch)/2;
   if(r){const cx=r.x+r.w/2,cy=r.y+r.h/2;
-   const options=[[clampX(cx-cw/2),r.y+r.h+G,H-r.y-r.h-G>=ch+M],[clampX(cx-cw/2),r.y-G-ch,r.y-G-ch>=M],[r.x-G-cw,clampY(cy-ch/2),r.x-G-cw>=M],[r.x+r.w+G,clampY(cy-ch/2),W-r.x-r.w-G-cw>=M]];
-   const d=dialog()?.getBoundingClientRect();if(d&&d.width)options.unshift([d.left-G-cw,clampY(cy-ch/2),d.left-G-cw>=M],[d.right+G,clampY(cy-ch/2),W-d.right-G-cw>=M]);
-   const fit=options.find(o=>o[2]);if(fit){x=fit[0];y=fit[1];}else{x=clampX(x);y=clampY(y);}}
+   const options=[[clampX(cx-cw/2),r.y+r.h+G,SB-r.y-r.h-G>=ch+M],[clampX(cx-cw/2),r.y-G-ch,r.y-G-ch>=S.top+M],[r.x-G-cw,clampY(cy-ch/2),r.x-G-cw>=S.left+M],[r.x+r.w+G,clampY(cy-ch/2),SR-r.x-r.w-G-cw>=M]];
+   const d=dialog()?.getBoundingClientRect();if(d&&d.width)options.unshift([d.left-G-cw,clampY(cy-ch/2),d.left-G-cw>=S.left+M],[d.right+G,clampY(cy-ch/2),SR-d.right-G-cw>=M]);
+   const fit=options.find(o=>o[2]);if(fit){x=fit[0];y=fit[1];}}
+  x=clampX(x);y=clampY(y);
   card.style.left=Math.round(x)+'px';card.style.top=Math.round(y)+'px';
  }
  /* has the user done what this step asks? */
