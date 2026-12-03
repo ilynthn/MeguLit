@@ -120,6 +120,8 @@ test('focusSentence clears previous search query so focused sentence is visible 
     const long = await cdp.evaluate(`(async () => {
       const mount = document.getElementById('mount');
       const text = 'しかし病弱とは言っても、そこに貧弱というイメージは皆無だ。'.repeat(24);
+      const {loadGsap} = await import('/gsap-loader.js');
+      const gsap = await loadGsap();
       mount.style.width = '370px';
       mount.replaceChildren();
       await window.__mountSentences(mount, {
@@ -147,19 +149,34 @@ test('focusSentence clears previous search query so focused sentence is visible 
         readsToEnd: big.scrollTop > 0 && big.textContent.endsWith('は皆無だ。'),
         stable: before.join() === after.join()
       };
-      const waitForHeading = async match => {
+      // GSAP writes inline styles. Sample the real switch at 60 Hz on its own clock
+      // so the display's refresh rate cannot exhaust the frame budget before the swap.
+      const clock = gsap.globalTimeline;
+      const advanceTo = match => {
         for (let frame = 0; frame < 100; frame++) {
           const heading = mount.querySelector('.sp-big');
           if (match(heading)) return heading;
-          await new Promise(resolve => requestAnimationFrame(resolve));
+          clock.time(clock.time() + 1 / 60, false);
         }
       };
-      mount.querySelector('.sp-card[data-sp-pick="4"]').click();
-      result.longExitAnimated = Boolean(window.gsap?.getTweensOf(big).length);
-      await waitForHeading(heading => heading.textContent === '短い文。');
-      mount.querySelector('.sp-card[data-sp-pick="3"]').click();
-      const nextLong = await waitForHeading(heading => heading.classList.contains('sp-big-long'));
-      result.longEnterAnimated = Boolean(nextLong && window.gsap?.getTweensOf(nextLong).length);
+      const opacity = heading => Number(getComputedStyle(heading).opacity);
+      const fading = heading => {
+        const value = opacity(heading);
+        return value > 0 && value < 1;
+      };
+      clock.pause();
+      try {
+        const startedOpaque = opacity(big) === 1;
+        mount.querySelector('.sp-card[data-sp-pick="4"]').click();
+        result.longExitAnimated = startedOpaque && Boolean(advanceTo(heading => heading === big && fading(heading)));
+        const short = advanceTo(heading => heading.textContent === '短い文。');
+        mount.querySelector('.sp-card[data-sp-pick="3"]').click();
+        const entering = short && advanceTo(heading => heading !== big && heading.matches('.sp-big-long') &&
+          heading.textContent === text && fading(heading));
+        result.longEnterAnimated = Boolean(entering && advanceTo(heading => heading === entering && opacity(heading) === 1));
+      } finally {
+        clock.resume();
+      }
       return result;
     })()`);
     assert.deepEqual(long, { wraps: true, readsToEnd: true, stable: true, longExitAnimated: true, longEnterAnimated: true },
@@ -221,16 +238,29 @@ test('focusSentence clears previous search query so focused sentence is visible 
           cover:()=>'',openBook:id=>enter('book',id,''),openGame:(id,opts)=>enter('game',id,opts.tab)
         });
         const tile = mount.querySelector('[data-sp-'+kind+']');
-        tile?.click();
-        tile?.click();
-        const ghost = document.querySelector('.sp-ghost');
-        let landed = false;
-        const deadline = performance.now()+3500;
-        while (ghost?.isConnected && performance.now()<deadline) {
-          landed ||= Boolean(mount.querySelector('.sp-fly-target'));
-          await new Promise(requestAnimationFrame);
-        }
-        return {lifted:!!ghost,landed,cleaned:!document.querySelector('.sp-ghost,.sp-fly-target'),opened};
+        const destination = kind === 'book'
+          ? '[data-nv-detail-id="work"] .nv-detail-cover > :first-child' : '.game-detail-hero .detail-cover';
+        return new Promise(resolve => {
+          let ghost, landed = false;
+          const observer = new MutationObserver(records => {
+            // The destination can gain and lose the class between two paints.
+            landed ||= records.some(({type, target, oldValue}) => type === 'attributes' && target.matches(destination) &&
+              (target.classList.contains('sp-fly-target') || oldValue?.split(/\\s+/).includes('sp-fly-target')));
+            if (!ghost?.isConnected) finish();
+          });
+          function finish() {
+            observer.disconnect();
+            clearTimeout(deadline);
+            resolve({lifted:!!ghost, landed, cleaned:!document.querySelector('.sp-ghost,.sp-fly-target'), opened});
+          }
+          observer.observe(mount, {subtree:true, attributeFilter:['class'], attributeOldValue:true});
+          observer.observe(document.body, {childList:true});
+          const deadline = setTimeout(finish, 3500);
+          tile?.click();
+          tile?.click();
+          ghost = document.querySelector('.sp-ghost');
+          if (!ghost) finish();
+        });
       })()`);
       assert.deepEqual(flight,{lifted:true,landed:true,cleaned:true,opened:[[kind,'work',kind==='game'?'sentences':'']]});
     }
