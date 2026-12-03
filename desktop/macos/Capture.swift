@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+import AppKit
 import CoreGraphics
 import Foundation
 import ImageIO
@@ -34,7 +35,11 @@ func recognize(_ url: URL) throws -> Data {
 }
 
 @available(macOS 14, *)
+@MainActor
 func snapshot(_ owner: pid_t, _ id: CGWindowID) async throws -> Data {
+    // The Node-launched helper is a separate process from the WKWebView host.
+    // Establish its own WindowServer connection before querying capture access.
+    NSApplication.shared.setActivationPolicy(.prohibited)
     guard CGPreflightScreenCaptureAccess() else { throw CaptureError("SCREEN_CAPTURE_PERMISSION") }
     let content = try await SCShareableContent.excludingDesktopWindows(true, onScreenWindowsOnly: true)
     guard let window = content.windows.first(where: {
