@@ -69,3 +69,27 @@ test('a font picked by hand is kept when the size changes, and picking one in th
  const picked=await cdp.evaluate(STATE);
  assert.equal(picked.font,'meiryo');assert.match(picked.family,/^Meiryo/);assert.equal(picked.sent?.font,'meiryo');
 });
+
+/* Review of #1673: a font picked in the list and not saved, then 游戏原字体（自动） picked again. The page still held source 'game' (only
+   the service marks a preview as picked by hand), so nothing asked for the game font back and the hand-picked font stayed under a list
+   that said 自动. */
+test('picking 游戏原字体（自动） again after an unsaved pick brings the game font back',{skip:!hasEdge&&'Edge not installed',timeout:120000},async t=>{
+ const cdp=await reader(t,ENGINE,'game');
+ const before=await cdp.evaluate(STATE);
+ const pick=value=>cdp.evaluate(`(async()=>{const s=document.querySelector('.megulit-cn-dialog[open] select[name=galJapaneseFont]');s.value='${value}';s.dispatchEvent(new Event('input',{bubbles:true}));s.dispatchEvent(new Event('change',{bubbles:true}));await new Promise(r=>setTimeout(r,400));})()`);
+ await pick('meiryo');
+ const picked=await cdp.evaluate(STATE);
+ assert.equal(picked.font,'meiryo');assert.match(picked.family,/^Meiryo/,'the pick is previewed');
+ await cdp.evaluate('__sent.length=0');
+ await pick('@game');
+ const back=await cdp.evaluate(STATE),asked=await cdp.evaluate(`__sent.some(m=>m.type==='gameFontFollow')`);
+ t.diagnostic(JSON.stringify({before,picked,back,asked}));
+ assert.equal(back.select,'@game');
+ assert.equal(back.font,ENGINE,'the page holds the game font again');
+ assert.equal(back.family,before.family,'the line is drawn with the game font again');
+ assert.equal(back.sent?.font,ENGINE,'the preview sent to the service carries the game font, not the discarded pick');
+ assert.equal(asked,true,'the service is asked to follow the game font, as the 恢复为游戏原字体 button does');
+ await cdp.evaluate(setSize(38));
+ const sized=await cdp.evaluate(STATE);
+ assert.equal(sized.font,ENGINE,'and a later size change keeps it');assert.equal(sized.family,before.family);
+});

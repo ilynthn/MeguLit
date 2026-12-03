@@ -1223,6 +1223,9 @@
     const colourFields = new Set(['galTextColor','galReadTextColor','galTextGradient','galTextGradientTop','galTextGradientBottom','galTextGradientStart','galReadTextGradient','galReadTextGradientTop','galReadTextGradientBottom','galReadTextGradientStart']);
     const touchColour = e => { if (!syncingForm && colourFields.has(e.target?.name)) colourTouched = true; };
     group.addEventListener('input', touchColour, true); group.addEventListener('change', touchColour, true);
+    let followed = null, lastFontPick = null;
+    const followedFont = pick => { if (pick !== '@game') { if (lastFontPick === null && preferences.japaneseFontSource !== 'user') followed = preferences.japaneseFont; lastFontPick = pick; return {}; }
+     if (lastFontPick === '@game' || lastFontPick === null || followed === null) followed = preferences.japaneseFont; lastFontPick = pick; return { japaneseFont: followed, japaneseFontSource: 'game' }; };
     const current = () => { const form = currentForm(); return colourTouched ? appearance.clean({ ...form, colorSource:'user' }) : form; };
     const currentForm = () => appearance.clean({ ...preferences, readTextColor: f('galReadTextColor').value.toLowerCase() === f('galTextColor').value.toLowerCase() ? '' : f('galReadTextColor').value,
      furigana: f('galFurigana').checked, japaneseSize: Number(f('galJapaneseSize').value), sizeSource: Number(f('galJapaneseSize').value)!==preferences.japaneseSize||Number(f('galChineseSize')?.value??preferences.translationSize)!==preferences.translationSize?'user':preferences.sizeSource,
@@ -1230,8 +1233,10 @@
       ...Object.fromEntries(Object.entries(additional).map(([key,name]) => [key, typeof defaults[key] === 'boolean' ? f(name).checked : f(name).value])),
       /* 2026-12-03 (owner, 魔法少女ノ魔女裁判: the line was in the game's font and turned into the default font the moment the size was changed):
          while the game's font is followed the list shows 游戏原字体（自动）, whose value '@game' is not a font. Read as one, it was replaced by
-         the default font on every change of any field, and the service then took that for a font picked by hand. It stands for the font in use. */
-      ...(f('galJapaneseFont').value === '@game' ? { japaneseFont: preferences.japaneseFont } : {}) });
+         the default font on every change of any field, and the service then took that for a font picked by hand. It stands for the font
+         that is followed: the one in use while the list stays on it, and the one from before when it is picked again after a font that
+         was only previewed (the page keeps source 'game' through such a preview, so the previewed font must not be taken for it). */
+      ...followedFont(f('galJapaneseFont').value) });
     const save = event => { if(bridge.gameStyleCommitReady?.()===false){event?.preventDefault();event?.stopImmediatePropagation();return;}preferences = current();
      if(event?.type==='submit'&&dialog.dataset.menuTab==='calibrate'&&bridge.saveGameProfileFromMenu){event.preventDefault();event.stopImmediatePropagation();bridge.saveGameProfileFromMenu(preferences);
      return;} if(preferences.textColor.toLowerCase()!==committed.textColor.toLowerCase()){previousColor=committed.textColor;localStorage.setItem(colorHistoryKey,
