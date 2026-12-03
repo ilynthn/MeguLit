@@ -56,7 +56,6 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          brew install --cask gstreamer-runtime
           cd "$RUNNER_TEMP"
           gh release download 11.0_1 -R Gcenx/macOS_Wine_builds -p 'wine-stable-11.0_1-osx64.tar.xz'
           echo 'b50dc50ec7f41d58b115a6b685d4d1315ba3c797bd3aa0f49213f2703cb82388  wine-stable-11.0_1-osx64.tar.xz' | shasum -a 256 -c -
