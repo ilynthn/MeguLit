@@ -43,7 +43,7 @@ body:not(.megulit-ui-translation) .megulit-form-translation{display:none}`;
  function paintLook(l){const s=layer.style,set=(k,v)=>{if(v)s.setProperty(k,v);else s.removeProperty(k);};
   set('--mg-menu-jp-font',l.jp);set('--mg-menu-cn-font',l.cn);set('--mg-menu-cn-x',l.x?l.x+'px':'');set('--mg-menu-cn-y',l.y?l.y+'px':'');layer.classList.toggle('is-moved',!!(l.x||l.y));}
  /* a changed setting (Alt+T, a work's saved settings) redraws what is up, in place */
- b.refreshArtLook=()=>{const l=look(),key=JSON.stringify(l);if(key===lookKey)return;lookKey=key;pageStates.clear();paintLook(l);for(const item of [...items.values()])if(item.artMessage)show(item.artMessage);};
+ b.refreshArtLook=()=>{const l=look(),key=JSON.stringify(l);if(key===lookKey)return;lookKey=key;paintLook(l);for(const item of [...items.values()])if(item.artMessage)show(item.artMessage);};
  /* E578 (live beta38, ダストマニア: the menu translations sat at the monitor's right edge, 2.4x too large): the overlay can span the whole
     monitor, so the picture PageLocator read (sw x sh, the game's client pixels) maps into the game's client rect inside it, as
     choice-overlay mapBox does, never onto the whole overlay. Everything drawn here stays inside that rect. */
@@ -98,12 +98,18 @@ body:not(.megulit-ui-translation) .megulit-form-translation{display:none}`;
     the same at the smaller menu size, one column beside the originals, then one block in the widest free band of the
     open book. The page keeps the placement chosen on its first screen until another entry is shown. */
  const pageStates=new Map();
+ // CSS applies the user's offset after layout. Keep the book's measurements in the game's coordinate space so
+ // a translated heading does not shift the free band a second time.
+ function translationBox(node){
+  const box=node.getBoundingClientRect(),{x,y}=look();
+  return {left:box.left-x,right:box.right-x,top:box.top-y,bottom:box.bottom-y};
+ }
  function lockPage(item){
   const state=pageStates.get(item.pageKey);
   if(state&&state.entry===item.entry&&state.tier)state.locked=true;
  }
  function fitMenuTranslations(occupied){
-  for(const n of layer.querySelectorAll('[data-menu-heading]'))occupied.push(n.getBoundingClientRect());
+  for(const n of layer.querySelectorAll('[data-menu-heading]'))occupied.push(translationBox(n));
   const pages=new Map();
   for(const cn of [...layer.querySelectorAll('[data-menu-paragraph]')].sort((a,b)=>a.anchor.top-b.anchor.top)){
    const key=cn.anchor.pageLeft+':'+cn.anchor.pageRight;
@@ -134,7 +140,7 @@ body:not(.megulit-ui-translation) .megulit-form-translation{display:none}`;
     if(!forced&&w<Math.min(wide,min))return false;
     for(const [p,v] of [['left',x],['top',y],['width',w],['font-size',px]])cn.style.setProperty(p,v+'px','important');
     cn.style.setProperty('display','block','important');
-    const rect=cn.getBoundingClientRect();
+    const rect=translationBox(cn);
     if(!forced&&!cn.anchor.continues&&(rect.bottom>g.top+g.h||[occupied,controls,boxes].some(list=>list.some(r=>hits(rect,r)))))return false;
     boxes.push(rect);return true;
    });
@@ -229,7 +235,7 @@ body:not(.megulit-ui-translation) .megulit-form-translation{display:none}`;
    // Text continuing past an edge fades out there.
    clip.style.webkitMaskImage='linear-gradient(to bottom,'+(share>0?'transparent,#000 1.3em':'#000')+','+(share<1?'#000 calc(100% - 1.3em),transparent':'#000')+')';
   }
-  return [block.getBoundingClientRect()];
+  return [translationBox(block)];
  }
  function annotateMenuRow(row){
   const text=row.dataset.menuText,revision=rubyRevision;
