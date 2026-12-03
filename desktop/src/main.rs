@@ -2,6 +2,8 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod broker;
+#[cfg(target_os = "macos")]
+mod macos_dev_bundle;
 mod yui;
 #[cfg(not(target_os = "macos"))]
 mod runtime_setup;
@@ -281,6 +283,10 @@ fn set_tray_language(language:String,app:tauri::AppHandle) -> Result<(),String> 
 }
 
 fn root_directory() -> PathBuf {
+    #[cfg(target_os = "macos")]
+    if let Some(root) = macos_dev_bundle::root().expect("macOS developer profile unavailable") {
+        return root;
+    }
     if let Some(root) = std::env::var_os("MEGULIT_ROOT").or_else(||std::env::var_os("TOME_FINAL_ROOT")) { return root.into(); }
     let executable = std::env::current_exe().expect("Executable path unavailable");
     let parent = executable.parent().unwrap();
