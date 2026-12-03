@@ -11,6 +11,8 @@ pub struct NativeItems {
     reader: MenuItem<tauri::Wry>,
     #[cfg(target_os = "macos")]
     game: MenuItem<tauri::Wry>,
+    #[cfg(target_os = "macos")]
+    permissions: MenuItem<tauri::Wry>,
 }
 
 impl NativeItems {
@@ -21,6 +23,8 @@ impl NativeItems {
             _ => ("打开主页", "退出 MeguLit"),
         };
         self.show.set_text(show)?;
+        #[cfg(target_os = "macos")]
+        self.permissions.set_text(match language {"en"=>"Reader shortcuts and permissions…", "ja"=>"読書のショートカットと権限…", _=>"阅读快捷键与权限…"})?;
         #[cfg(target_os = "macos")]
         self.game.set_text(match language {"en"=>"Read dialogue from a Wine game…", "ja"=>"Wine ゲームの台詞を読む…", _=>"读取 Wine 游戏台词…"})?;
         #[cfg(target_os = "macos")]
@@ -38,16 +42,21 @@ fn native(app: &tauri::AppHandle) -> tauri::Result<Menu<tauri::Wry>> {
     #[cfg(target_os = "macos")]
     let game = MenuItem::with_id(app, "wine-game", "读取 Wine 游戏台词…", true, None::<&str>)?;
     #[cfg(target_os = "macos")]
-    let menu = Menu::with_items(app, &[&show, &game, &reader, &exit])?;
+    let permissions = MenuItem::with_id(app, "reader-permissions", "阅读快捷键与权限…", true, None::<&str>)?;
+    #[cfg(target_os = "macos")]
+    let menu = Menu::with_items(app, &[&show, &game, &reader, &permissions, &exit])?;
     #[cfg(not(target_os = "macos"))]
     let menu = Menu::with_items(app, &[&show, &exit])?;
-    app.manage(NativeItems { show, exit, #[cfg(target_os = "macos")] reader, #[cfg(target_os = "macos")] game });
+    app.manage(NativeItems { show, exit, #[cfg(target_os = "macos")] reader,
+        #[cfg(target_os = "macos")] game, #[cfg(target_os = "macos")] permissions });
     Ok(menu)
 }
 
 fn on_native_action(app: &tauri::AppHandle, event: tauri::menu::MenuEvent) {
     match event.id().as_ref() {
         "tray-home" => crate::reveal(app),
+        #[cfg(target_os = "macos")]
+        "reader-permissions" => crate::macos_reader::permissions(app),
         #[cfg(target_os = "macos")]
         "wine-game" => {
             use tauri_plugin_dialog::DialogExt;
@@ -89,7 +98,7 @@ pub fn install(app: &tauri::AppHandle, native_menu: bool) -> tauri::Result<()> {
     let icon = include_bytes!("../icons/tray.rgba").to_vec();
     let mut tray = TrayIconBuilder::new()
         .icon(tauri::image::Image::new_owned(icon, 32, 32))
-        .tooltip("MeguLit").show_menu_on_left_click(false);
+        .tooltip("MeguLit").show_menu_on_left_click(cfg!(target_os = "macos"));
     if native_menu {
         tray = tray.menu(&native(app)?).on_menu_event(on_native_action);
     } else {
@@ -99,7 +108,7 @@ pub fn install(app: &tauri::AppHandle, native_menu: bool) -> tauri::Result<()> {
         if let TrayIconEvent::Click { button, button_state: MouseButtonState::Up, position, .. } = event {
             let app = tray.app_handle();
             match button {
-                MouseButton::Left => crate::reveal(app),
+                MouseButton::Left if !cfg!(target_os = "macos") => crate::reveal(app),
                 MouseButton::Right if !native_menu => {
                     if let Err(error) = show(app, position) {
                         crate::reader_log(&app.state::<DesktopState>().root, "tray-menu-failed", &error);
