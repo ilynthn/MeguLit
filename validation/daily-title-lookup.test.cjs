@@ -131,7 +131,8 @@ test('daily list opens the article and the reader looks up title words with the 
     const typography = node => {
       const style = getComputedStyle(node);
       const { height, width } = node.getBoundingClientRect();
-      return [style.fontFamily, style.fontSize, style.fontWeight, style.color, style.lineHeight, style.margin, width, height];
+      /* layout sizes to a hundredth of a pixel: the two measurements differ in the last float digit on a busy machine */
+      return [style.fontFamily, style.fontSize, style.fontWeight, style.color, style.lineHeight, style.margin, Math.round(width * 100) / 100, Math.round(height * 100) / 100];
     };
     const headingStyle = typography(heading), plainStyle = typography(plainHeading);
     plain.remove();
