@@ -14,26 +14,57 @@ const S='HMF1@mscorlib:System:String:IndexOf:1:JIT:UNITY',SN='String:String:Stri
 const GARBAGE='0.330.111.51.50.330.331.51.50.10.11.401298E-4510.10.11.401298E-4510.070.07';
 
 function bridge(t){
+ t.mock.timers.enable({apis:['setTimeout','Date'],now:100000});
  const root=fs.mkdtempSync(path.join(process.env.MEGULIT_WORK||os.tmpdir(),'seifuku3-late-skip-'));t.after(()=>fs.rmSync(root,{recursive:true,force:true}));
- const events=[],child=new EventEmitter();let clock=100000;
+ const events=[],child=new EventEmitter();
  for(const name of ['HookBridge.exe','LunaHost64.dll','LunaHook32.dll','LunaHook64.dll'])fs.writeFileSync(path.join(root,name),'synthetic component, never executed');
  child.stdout=new PassThrough();child.stdin=new PassThrough();child.pid=undefined;
- const h=new HookNative({native:root,hook:root,logs:root},m=>events.push(m),()=>child,()=>clock);
+ const h=new HookNative({native:root,hook:root,logs:root},m=>events.push(m),()=>child,Date.now);
  h.trace=()=>{};h.drawSync=()=>{};
  t.mock.method(HookNative,'syncShippedHook',()=>{});t.mock.method(HookNative,'fetchRuntimeDump',()=>{});
  h.profile=P.profileFor({exe:'D:/games/seifuku3/SEIFUKU3.exe',exeSha256:SHA,engine:'unity',title:'制服カノジョ3'});h.preferences={hookProfile:'read'};h.wanted=true;
  h.start({pid:123,hwnd:'123',name:'SEIFUKU3.exe',started:'1796092190000'});
  t.after(async()=>{child.stdout.end();h.process=null;await h.stop();});
- const send=async m=>{clock+=1500;child.stdout.write(JSON.stringify(m)+'\n');await new Promise(r=>setTimeout(r,400));};
+ const send=m=>child.stdout.write(JSON.stringify(m)+'\n');
+ const advance=ms=>t.mock.timers.tick(ms);
  const shown=()=>{const s=events.filter(e=>typeof e?.hookSource==='string');return s.length?s.at(-1).hookSource:null;};
- return {send,shown};}
+ return {send,advance,shown,h,root,events};}
 
-test('制服カノジョ3: the WARNING-screen numbers leave the reader once the late profile rules their stream out',async t=>{
- const {send,shown}=bridge(t);
- await send({type:'hookSource',text:GARBAGE,sourceName:SN,sourceCode:S,hookActive:true});
- assert.ok(String(shown()||'').startsWith('0.330.111'),'before the profile: the lone stream\'s text was shown (the 1130k/1201a symptom)');
- await send({type:'hookStreamLeft',id:'2a4a98447a0:4773:0',code:S,to:'',reason:'autoSelectSkip'});
- assert.equal(shown(),'','the line that stream gave is cleared');});
+const leave={type:'hookStreamLeft',id:'2a4a98447a0:4773:0',code:S,to:'',reason:'autoSelectSkip'};
+const numbers={type:'hookSource',text:GARBAGE+GARBAGE,sourceName:SN,sourceCode:S,hookActive:true};
+const dialogue={type:'hookSource',text:'「衣装おっけー！」',sourceName:'TMP_Text:TMP_Text:',
+ sourceCode:'EXHMXF2@Unity.TextMeshPro:TMPro:TMP_Text:set_text:1:JIT:UNITY',hookActive:true};
+
+test('制服カノジョ3: the WARNING-screen numbers leave the reader once the late profile rules their stream out',t=>{
+ const {h,send,advance,shown}=bridge(t);
+ const source={...numbers,text:GARBAGE};
+ send(source);advance(400);
+ assert.equal(shown(),source.text,'before the profile the lone stream is shown');
+ send(leave);
+ assert.equal(shown(),'','the line that stream gave is cleared');
+ // A later manual selection may use the same hook code again.
+ send({type:'hookThreads',hookThreads:[{id:leave.id,code:S,name:SN,selected:false}]});
+ h.select(leave.id,true);send({...source,text:dialogue.text});advance(400);
+ assert.equal(shown(),dialogue.text);});
+
+for (const buffered of [false,true]) test('1203c title: withdraw numbers queued in '+(buffered?'the Unity box':'the script reader'),async t=>{
+ const {h,root,events,send,advance,shown}=bridge(t);
+ const dir=require('./helpers/utage-model.cjs').install(root);
+ // 10:48:10.147 numbers, .463 profile, .546 withdrawal, 10:48:11.423 script replay.
+ // Bridge stdout may be consumed after the initial profile, leaving the Unity box timer pending too.
+ if (!buffered) send(numbers);
+ advance(316);
+ const ready=require('../services/script-model.cjs').bind(h,root,path.join(dir,'Demo.exe'),h.profile);
+ if (buffered) send(numbers);
+ advance(83);
+ send(leave);
+ advance(877);await ready;
+ assert.deepEqual(events.filter(e=>e.hookSource).map(e=>e.hookSource),[],'withdrawn digits must never become a reader or dictionary target');
+ send(dialogue);advance(1000);
+ assert.equal(shown(),dialogue.text);
+ send(leave);
+ assert.equal(shown(),dialogue.text,'a late withdrawal for String leaves the TMP line on screen');
+});
 
 test('HookBridge applies a late autoSelectSkip to the stream already chosen, checked by --self-test',()=>{
  const cs=fs.readFileSync(path.join(__dirname,'..','native','HookBridge.cs'),'utf8');
