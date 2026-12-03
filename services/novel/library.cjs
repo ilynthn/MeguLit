@@ -537,6 +537,7 @@ function detail(db, root, id) {
       hasLocalCover: Boolean(localCover),
       classification: classification.forBooks(db, root, [row]).get(row.id),
       categoryLabels: classification.labels,
+      catalog: classification.facts({ anilist: readOnlineInfo(root, row.id, 'anilist'), bangumi: online.online }),
       ...online,
       addedAt: row.added_at
     },

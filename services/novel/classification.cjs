@@ -135,6 +135,13 @@ function fromRecords({ anilist, bangumi, ndc: shelfmark } = {}, textual = false)
   return { kind, source, facets: { sub: { novel, comic }, genres: both('genres').slice(0, 6), themes: both('themes').slice(0, 8), status } };
 }
 
+/* 详情页用的书目事实：漫画看卷数和作画，小说看レーベル和插画。 */
+function facts({ anilist, bangumi } = {}) {
+  const volumes = anilist?.volumes || Number.parseInt(bangumi?.volumes, 10) || null;
+  return { volumes, artist: anilist?.artist || bangumi?.artist || '', illustrator: bangumi?.illustrator || anilist?.illustrator || '',
+    label: bangumi?.label || '', serial: bangumi?.serial || '' };
+}
+
 function resolve(row) {
   if (KINDS.includes(row?.manual_kind)) return { kind: row.manual_kind, source: 'manual' };
   if (KINDS.includes(row?.authority_kind)) return { kind: row.authority_kind, source: row.authority_source };
@@ -221,4 +228,4 @@ function saveManual(db, root, id, kind) {
 
 const remove = (db, id) => db.prepare('DELETE FROM novel_classification WHERE novel_id=?').run(id);
 
-module.exports = { KINDS, SUBKINDS, GENRES, THEMES, STATUS, labels, ndcClass, fromRecords, resolve, fileKind, textual, forBooks, saveAuthority, saveManual, remove };
+module.exports = { KINDS, SUBKINDS, GENRES, THEMES, STATUS, labels, ndcClass, fromRecords, facts, resolve, fileKind, textual, forBooks, saveAuthority, saveManual, remove };
