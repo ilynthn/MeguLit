@@ -426,8 +426,8 @@ class HookNative{
     const field=provider.kind==='patch'?'translation':'captured';
     const value=dialogueQuotes(r[field],provider.kind==='patch'?text:r.japanese);
     if(value!==r[field])r={...r,[field]:value};
-    this.sourceCache.set(key,{provider,r});
    }
+   if(r&&(r.status==='exact'||r.status==='high'))this.sourceCache.set(key,{provider,r});
    if(this.sourceCache.size>200)this.sourceCache.delete(this.sourceCache.keys().next().value);return r;}
  // The script's own translation for a captured line, or '' when the line is not matched with confidence.
  /* 2026-11-13 an OCR row (art text) snapped to the script line it reads, when the game's script is known */

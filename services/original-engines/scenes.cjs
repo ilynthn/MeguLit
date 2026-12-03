@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 'use strict';
 const kit=require('./kit.cjs');/* E577 shared engine kit */
-const {dialogueQuotes}=require('../../core/translation-format.cjs');
+const {dialogueEdges,dialogueQuotes}=require('../../core/translation-format.cjs');
 // E280 script engines read as a set of scene files (user, 2026-11-10: zero-latency bilingual for more engines).
 // Each engine lists the running game's scene files and turns one file into text lines plus anchors (the parts a
 // translation keeps unchanged: commands, file names, labels). A patch file with the same name lines up with the running
@@ -663,7 +663,8 @@ function unquoteSlot(t,ja){
  const inner=t.slice(1,-1).replace(/""/g,'"'),open=ja.charAt(0);
  const paren=open==='（'?'）':open==='('?')':'';
  if(paren&&ja.trimEnd().endsWith(paren))return inner.startsWith(open)?inner:open+inner+paren;
- if(/^[「『“]|[」』”]$/u.test(inner))return inner;
+ const authored=dialogueEdges(inner.trim());
+ if(authored.open||authored.close)return inner;
  // The remaining ASCII delimiters belong to this file format. Doubled quotes inside the slot are literal.
  return dialogueQuotes(t,ja).replace(/^"|"$/g,'').replace(/""/g,'"');
 }

@@ -4,16 +4,32 @@ function normalizeTranslation(value){
  return typeof value==='string'?value.replace(/\\r\\n|\\n|<br\s*\/?>/gi,'\n'):value;
 }
 
-// A script can split one speaker's opening and closing quote across two separate clicks.
-const dialoguePairs = {'「':'」', '『':'』'};
-const dialogueOpen = {'」':'「', '』':'『'};
+const dialoguePairs = {'「':'」', '『':'』', '“':'”'};
+const dialogueOpen = {'」':'「', '』':'『', '”':'“'};
+// Match quotes inside the text before deciding whether a mark at either edge frames the dialogue.
+// The other edge can be on a later click. Two separately quoted phrases have no shared outer quote.
+function dialogueEdges(text) {
+ const first = text[0], last = text.at(-1);
+ const closer = dialoguePairs[first], opener = dialogueOpen[last];
+ if (!closer && !opener) return {open:'', close:''};
+ const unmatched = [];
+ for (const mark of text.slice(1, -1)) {
+  if (dialogueOpen[mark] && unmatched.at(-1) === dialogueOpen[mark]) unmatched.pop();
+  else if (dialogueOpen[mark] || dialoguePairs[mark]) unmatched.push(mark);
+ }
+ return {open:closer && !unmatched.includes(closer) ? first : '',
+         close:opener && !unmatched.includes(opener) ? last : ''};
+}
+
 function dialogueQuotes(value, source) {
  if (typeof value !== 'string' || !value.includes('"') || typeof source !== 'string') return value;
- const ja = source.trim(), open = ja[0], close = ja.at(-1), inside = ja.slice(1, -1);
- const hasOpen = dialoguePairs[open] && !inside.includes(dialoguePairs[open]);
- const hasClose = dialogueOpen[close] && !inside.includes(dialogueOpen[close]);
+ const ja = source.trim(), {open, close} = dialogueEdges(ja);
+ const hasOpen = open === '「' || open === '『', hasClose = close === '」' || close === '』';
+ // A number can end in an inch mark when the translation omits the dialogue quotes.
+ const inchMark = hasClose && /\p{Nd}\s*"\s*$/u.test(value) && !/^\s*["「『“]/u.test(value) &&
+  /インチ|吋|(?:^|[^a-z])inch(?:es)?\b|[0-9]\s*["″]/iu.test(ja.normalize('NFKC'));
  if (hasOpen) value = value.replace(/^(\s*)"/u, '$1' + (hasClose && value.trimEnd().endsWith('”') ? '“' : open));
- if (hasClose) value = value.replace(/"(\s*)$/u, (hasOpen && value.trimStart().startsWith('“') ? '”' : close) + '$1');
+ if (hasClose && !inchMark) value = value.replace(/"(\s*)$/u, (hasOpen && value.trimStart().startsWith('“') ? '”' : close) + '$1');
  return value;
 }
 
@@ -59,4 +75,4 @@ function singleResult(rows) {
  return row?.index === undefined || row.index === 0 ? row : undefined;
 }
 
-module.exports={normalizeTranslation,dialogueQuotes,sentenceKey,sameSentence,untranslatedJapanese,singleResult};
+module.exports={normalizeTranslation,dialogueEdges,dialogueQuotes,sentenceKey,sameSentence,untranslatedJapanese,singleResult};
