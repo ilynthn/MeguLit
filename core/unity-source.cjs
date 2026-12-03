@@ -58,6 +58,7 @@ class UnityBox{
   this.cancel(s);s.held={key,last,payload};s.timer=setTimeout(()=>this.release(s),s.typed?this.holdMs:this.quickHoldMs);s.timer.unref?.();
  }
  release(s){const h=s.held;this.cancel(s);if(!h||h.key===s.shown)return;s.shown=h.key;this.deliver(h.last,h.payload);}
+ forget(stream){const s=this.streams.get(stream);if(s){this.cancel(s);this.streams.delete(stream);}}
  cancel(s){clearTimeout(s.timer);s.timer=null;s.held=null;}
 }
 module.exports.paragraphs=paragraphs;module.exports.UnityBox=UnityBox;
