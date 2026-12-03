@@ -132,6 +132,7 @@ test('密排的規則页把整页译文合成一块放进对页空白，滚动�
  await browser.send('Emulation.setDeviceMetricsOverride',{width:sw,height:sh,deviceScaleFactor:1,mobile:false});
  await browser.evaluate("document.body.className='megulit-ui-translation';document.body.style.cssText='margin:0;background:linear-gradient(90deg,#8d8789 49.3%,#6f696b 49.5%,#8d8789 49.7%);--megulit-ruby-font:Meiryo,sans-serif;--megulit-gal-cn-font:Microsoft YaHei,sans-serif';window.__megulitChinese={rubyAnnotations(text){return text.startsWith('【監')?[{start:1,end:3,reading:'かんぼう'}]:[]}};");
  await browser.evaluate('window.__megulitChinese.gameProfile='+JSON.stringify(profileFor({engine:'Unity (Naninovel)',exe:'manosaba.exe'})));
+ await browser.evaluate(fs.readFileSync(path.join(__dirname,'../web/reader/modules/game-style.js'),'utf8'));
  await browser.evaluate(fs.readFileSync(path.join(__dirname,'../web/reader/modules/art-text.js'),'utf8'));
  const view=[712,105,1125,541].map(px);
  // Five tabs, the scrollbar, five film-strip entries, the close button.
@@ -205,6 +206,30 @@ test('密排的規則页把整页译文合成一块放进对页空白，滚动�
   assert.deepEqual(scrolled.paragraphs.map(p=>p.shown),[false,false,false,false]);
   assert.deepEqual(scrolled.block.heads,['【留在监狱里】','【监控系统】','【衣物处理】','食事は一日に…']);
   for(const r of [...sources.map(rect),...scrolled.notes,...buttons])assert.ok(!overlap(scrolled.block.box,r));
+ });
+ await t.test('打开的整页译文块响应菜单样式，恢复原版后回到原位置和字号',async()=>{
+  const prefs=async values=>browser.evaluate('window.__megulitChinese.galPreferences=()=>('+JSON.stringify(values)+');window.__megulitChinese.refreshArtLook()');
+  const readBlock=()=>browser.evaluate(`(()=>{
+   const block=document.querySelector('.megulit-art-block'),ink=getComputedStyle(block),box=block.getBoundingClientRect();
+   return {left:box.left,top:box.top,size:parseFloat(ink.fontSize),color:ink.color,cn:ink.fontFamily,
+    jp:getComputedStyle(block.querySelector('.is-source')).fontFamily,
+    ruby:getComputedStyle(document.querySelector('[data-catalog-facing-pages] .megulit-art-reading')).fontFamily};
+  })()`);
+  const before=await readBlock();
+  try{
+   await prefs({menuCnColor:'#ff3366',menuCnPlace:'side',menuCnX:8,menuCnY:-3});
+   const moved=await readBlock();
+   assert.equal(moved.color,'rgb(255, 51, 102)');
+   assert.equal(moved.left-before.left,8);
+   assert.equal(moved.top-before.top,-3);
+   await prefs({menuCnScale:125,menuCnFont:'kaiti',menuJpFont:'yuGothic'});
+   const styled=await readBlock();
+   assert.ok(styled.size>before.size,'用户增大字号后，整页译文块仍是原字号');
+   assert.match(styled.cn,/^KaiTi/);
+   assert.match(styled.jp,/^"Yu Gothic"/);
+   assert.match(styled.ruby,/^"Yu Gothic"/);
+  }finally{await prefs({});}
+  assert.deepEqual(await readBlock(),before);
  });
  const brief=[{lines:['【起床】','朝六時に起きること。'],zh:'【起床】\n早上六点起床。'},{lines:['【消灯】','夜十時に消灯する。'],zh:'【熄灯】\n晚上十点熄灯。'}];
  const other=brief.map(r=>r.lines.join('\n')).join('\n');
