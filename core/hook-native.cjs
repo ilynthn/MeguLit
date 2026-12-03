@@ -281,7 +281,7 @@ class HookNative{
        what it gave was never dialogue, so the line it put on the reader goes */
     if(m.reason==='autoSelectSkip'&&code&&this.lastSourceStream===code&&this.state.hookSource){this.lastSource='';this.lastSourceAt=0;this.notify({hookSource:'',hookSpeaker:'',hookSourceOrigin:'leave',hookSequence:(this.state.hookSequence||0)+1});}
     return;}
-   if(m.type==='hookMemory'){this.rememberedAt=Date.now();this.remembered={name:String(m.name||'').slice(0,100),code:String(m.code||'').slice(0,1000)};this.trace('stream memory '+this.remembered.name+' '+this.remembered.code);this.notify({hookRemembered:true});try{this.onRemembered?.(this.remembered);}catch(e){this.trace('remembered error '+(e?.message||e));}return;}
+   if(m.type==='hookMemory'){this.rememberedAt=Date.now();this.remembered={name:String(m.name||'').slice(0,100),code:String(m.code||'').slice(0,1000),/* 'seed': the bridge found the dialogue stream at its hook from the call site the game's Seed names (HookBridge AnnounceNaninovelStory), not from a stream this PC remembered */origin:m.origin==='seed'?'seed':'memory'};this.trace((this.remembered.origin==='seed'?'stream from the Seed call site ':'stream memory ')+this.remembered.name+' '+this.remembered.code);this.notify({hookRemembered:true});try{this.onRemembered?.(this.remembered);}catch(e){this.trace('remembered error '+(e?.message||e));}return;}
    if(m.type==='hookNaninovelMenu'){
     require('./profiles/engines/naninovel.cjs').menuVisibility(this,naninovelMenus,m);return;
    }
