@@ -84,6 +84,10 @@ test('从同一 Steam 安装按条目、版本及本地化键取得图鉴与剧�
  await reader.artText({source:'engine',role:'menu',id:'unkeyed',visible:true,text:'？？？'});
  assert.equal(output.at(-1).translation,'机器译文');
  assert.deepEqual(requests,['保留','？？？']);
+ reader.chainTranslate=async text=>({text,source:'machine'});
+ await reader.artText({source:'ocr',id:'mixed',visible:true,text:'魔女\n未登録',sh:600,rows:[
+  {text:'魔女',x:20,y:20,w:40,h:15},{text:'未登録',x:20,y:60,w:60,h:15}]});
+ assert.deepEqual(output.at(-1).rowTranslations,['魔女','']);
 });
 
 test('首次打开菜单时等待本地文档，翻页后旧译文不会覆盖新页',async()=>{

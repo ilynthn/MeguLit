@@ -176,4 +176,10 @@ test('记录页从 TMP 字段到阅读层按原段落显示中文，正文中的
  const reflow=JSON.parse(execFileSync(replay,['--native-menu'],{input:JSON.stringify(commands),encoding:'utf8',windowsHide:true}));
  for(const message of reflow.filter(m=>m.visible))await reader.artText(message);
  assert.deepEqual(events.filter(m=>m.translation).map(m=>m.translation),[zh.join('')]);
+ events.length=0;commands.length=0;
+ engine.receive(hooks,{code:'HMF2@37679C:GameAssembly.dll',text,geometry:{sw:800,sh:600,rows:rows.slice(0,1)}});
+ const clipped=JSON.parse(execFileSync(replay,['--native-menu'],{input:JSON.stringify(commands),encoding:'utf8',windowsHide:true}));
+ for(const message of clipped.filter(m=>m.visible))await reader.artText(message);
+ const visible=events.find(m=>m.translation);
+ assert.deepEqual([visible?.paragraphEnd,visible?.translationSource,visible?.translation],[false,'official',zh.join('')]);
 });
