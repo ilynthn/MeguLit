@@ -115,6 +115,22 @@ test('首次打开菜单时等待本地文档，翻页后旧译文不会覆盖�
  assert.deepEqual(requests,[]);
 });
 
+test('等待官中时立即隐藏乱码条目，同一位置的旧译文不会重新显示',async()=>{
+ let ready;
+ const hooks={semanticPending:true,semanticBinding:{work:new Promise(resolve=>{ready=resolve;})},
+  officialTranslation:text=>text==='生活規則'?'生活规定':''};
+ const {reader,output,requests}=makeReader(hooks);
+ const show=text=>reader.artText({source:'engine',role:'menu',id:'menu:title',visible:true,text,
+  rows:[{text,x:20,y:30,w:80,h:20}]});
+ const noise='\ufffd\ufffd',first=show('生活規則'),next=show(noise);
+ const beforeReady=output.slice();
+ hooks.semanticPending=false;ready();
+ await Promise.all([first,next]);
+ assert.deepEqual(beforeReady.map(m=>[m.text,m.visible,m.translation]),[['生活規則',true,''],[noise,false,'']]);
+ assert.deepEqual(output,beforeReady,'同一位置上迟到的译文应丢弃');
+ assert.deepEqual(requests,[]);
+});
+
 test('只有菜单表的安装仍可显示官方菜单，未收录的台词仍交给阅读层',async t=>{
  const dir=fs.mkdtempSync(path.join(os.tmpdir(),'ui-only-'));t.after(()=>fs.rmSync(dir,{recursive:true,force:true}));
  const exe=install(dir),bundleDir=path.join(dir,'manosaba_Data','StreamingAssets','aa','StandaloneWindows64');

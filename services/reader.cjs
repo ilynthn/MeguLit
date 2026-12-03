@@ -423,7 +423,13 @@ class Reader{
     if(this.immersion)this.syncDialogSurface();
    }
   }
-  const hooks=this.gal?.hooks,cacheLanguage=this.targetLanguage();
+  const hooks=this.gal?.hooks,engineName=message.source==='engine'&&message.role==='name';
+  if(message.visible===true&&!engineName&&require('../core/text-sanity.cjs').garbledSource(message.text,{controls:false})){
+   this.artTurns?.delete(message.id); // Discard any pending translation for the same slot.
+   hooks?.trace?.('art text unreadable '+message.id);
+   this.emit('reader-event',{...message,translation:'',visible:false});return;
+  }
+  const cacheLanguage=this.targetLanguage();
   const lookupMenu=(text,id)=>cacheLanguage==='zh'&&hooks?.officialTranslation?.(text,'ui',id);
   const engineMenu=message.source==='engine'&&['menu','system'].includes(message.role);
   const menuText=message.entryText||message.text;
@@ -442,12 +448,9 @@ class Reader{
   const knownRows=list&&rowPairs.some(Boolean);
   if(message.visible===true&&!official&&!knownRows&&!engineMenu&&message.source!=='preset'&&message.role!=='name'&&hooks?.semanticTranslation?.(message.text,true)===false)
    message={...message,visible:false};
-  if(message.source==='engine'&&message.role==='name'){
+  if(engineName){
    if(message.visible!==true)turns.delete(message.id);
    this.emit('reader-event',{...message,translation:'',rowTranslations:[]});return;
-  }
-  if(message.visible===true&&require('../core/text-sanity.cjs').garbledSource(String(message.text||''),{controls:false})){
-   hooks?.trace?.('art text unreadable '+message.id);this.emit('reader-event',{...message,translation:'',visible:false});return;
   }
   let translation='';let text=String(message.text||'').slice(0,message.paragraph?4000:600);/* 2026-11-13 OCR rows (source ocr) carry recognition slips (「のた」 for 「のだ」): the script line they stand for replaces them */let shown='';/* 2026-11-13 a foreign group (the game draws the line in another language): its Japanese table line becomes the text, the drawn line is kept as shown; no table line, no item */if(message.foreign===true&&message.visible===true){const ja=this.gal?.hooks?.foreignArt?.(text,message.id)||'';this.gal?.hooks?.trace?.('art foreign '+message.id+' '+JSON.stringify(text.slice(0,40))+' -> '+JSON.stringify(ja.slice(0,40)));if(ja){shown=text;text=ja.slice(0,600);}else{/* not in the table: the Japanese OCR's own reading, when it is Japanese (a kanji card) */const alt=String(message.alt||'');if(!/[\u3040-\u30ff]/.test(alt)&&!/^[\u4e00-\u9fff]{2,8}$/.test(alt))return;text=alt.slice(0,600);}}else if(!official&&!list&&message.source==='ocr'&&message.visible===true&&text.trim()){const snapped=this.gal?.hooks?.ocrSnap?.(text);if(snapped)text=snapped.slice(0,600);}/* E540 (WHITE ALBUM2 title logo read as 「ミき=ミミミ」, the translator answered with an apology): an OCR read that is not a line is no item */if(message.visible===true&&message.source==='ocr'&&!official&&!knownRows&&!shown&&artJunk(text,message.rows,message.sh))return;
   if(list&&message.visible===true){const rowTranslations=await this.artRows(list,rowPairs);if(turns.get(message.id)!==turn)return;this.emit('reader-event',{...message,text:list.join('\n'),translation:rowTranslations.some(Boolean)?rowTranslations.join('\n'):'',rowTranslations});return;}
