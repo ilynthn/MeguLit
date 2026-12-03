@@ -19,22 +19,44 @@ test('unsigned release refuses changed and untracked package inputs before build
   for (const name of ['Release.ps1', 'tools/release-signing.ps1']) {
     put(name, fs.readFileSync(path.join(__dirname, '..', name)));
   }
+  fs.appendFileSync(path.join(dir, 'tools/release-signing.ps1'), "\nfunction Get-ReleaseSignablePaths { 'MeguLit.exe' }\n");
   put('tools/adapt-component-release-keys.cjs', '');
+  put('tools/native-stale.cjs', '');
+  put('tools/package-vc-runtime.ps1', 'function New-VcRuntimeReleaseFiles { @{} }');
+  put('Build.ps1', 'Set-Content MeguLit.exe built');
   put('tools/release-assets.ps1', '');
   put('tools/publish-signed-release.ps1', '');
   put('web/about.js', "export const VERSION='2.0.0';");
   put('Install MeguLit.cmd', 'original');
-  put('.gitignore', '*.exe\n');
+  put('desktop/Cargo.toml', 'version = "2.0.0"');
+  put('desktop/Cargo.lock', 'name = "megulit"\nversion = "2.0.0"');
+  put('desktop/tauri.conf.json', '{"version": "2.0.0"}');
+  put('README.md', 'release');
+  put('WebView2Loader.dll', 'tracked test loader');
+  put('.gitignore', '*.exe\n*.local\n');
   put('notes.md', 'zh\n---\nen');
-  put('run.ps1', "function Invoke-RestMethod { throw 'reached previous release lookup' }\n& ./Release.ps1 -Unsigned -Version 2.0.0 -Notes notes.md");
+  put('run.ps1', `function Invoke-RestMethod {
+  if (-not $env:PACKAGE_STAGE) { throw 'reached previous release lookup' }
+  $asset = 'MeguLit-v1.0.0-win-x64.zip'
+  $previous = Join-Path $env:TEMP "megulit-release-1.0.0/$asset"
+  if (-not (Test-Path $previous)) {
+    [void][IO.Directory]::CreateDirectory((Split-Path $previous))
+    $old = [IO.Compression.ZipFile]::Open($previous, 'Create')
+    try {
+      foreach ($name in 'payload.txt','legacy.local','WebView2Loader.dll') { [void]$old.CreateEntry("MeguLit/$name") }
+    } finally { $old.Dispose() }
+  }
+  @{tag_name='v1.0.0'; name='v1.0.0'; assets=@(@{name=$asset;digest='sha256:'+(Get-FileHash $previous).Hash.ToLowerInvariant()})}
+}
+& ./Release.ps1 -Unsigned -Version 2.0.0 -Notes notes.md`);
   git('init', '-qb', 'main');
   git('add', '.');
   git('-c', 'user.name=Test', '-c', 'user.email=test@example.invalid', 'commit', '-qm', 'fixture');
   git('remote', 'add', 'origin', '.');
   const env = { ...process.env, TEMP: dir, GH_TOKEN: 'fixture', MEGULIT_ROOT: dir, MEGULIT_WORK: dir };
   delete env.PSModulePath;
-  const run = () => spawnSync('powershell.exe', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', 'run.ps1'],
-    { cwd: dir, windowsHide: true, env, encoding: 'utf8' }).stderr;
+  const run = (packageStage = '') => spawnSync('powershell.exe', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', 'run.ps1'],
+    { cwd: dir, windowsHide: true, env: { ...env, PACKAGE_STAGE: packageStage }, encoding: 'utf8' }).stderr;
   put('notes-local.md', 'local notes');
   put('native/HookBridge.exe', 'build output');
   assert.match(run(), /reached previous release lookup/);
@@ -46,4 +68,14 @@ test('unsigned release refuses changed and untracked package inputs before build
     if (name.startsWith('Install')) git('restore', '--', name);
     else fs.unlinkSync(path.join(dir, name));
   }
+  for (const name of ['payload.txt', 'legacy.local', 'WebView2Loader.dll']) {
+    put(name, 'local override');
+    const error = run('package');
+    assert.match(error, /Uncommitted program files/);
+    assert.ok(error.includes(name), error);
+    if (name.endsWith('.dll')) git('restore', '--', name);
+    else fs.unlinkSync(path.join(dir, name));
+  }
+  // The ignored build output and the unchanged loader get through both guards and into the ZIP.
+  assert.match(run('package'), /Package has no setup\/setup-vc-runtime.ps1/);
 });
