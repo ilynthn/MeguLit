@@ -120,7 +120,7 @@
    'ID:シークレット'],
   '普通窗口译文外观（高级）':['Normal-window translation style (advanced)','通常ウィンドウの訳文スタイル（詳細）'],'自定义译文字体与颜色':['Custom translation font & color','訳文のフォントと色'],'颜色跟随 MeguLit 主题':['Follow MeguLit theme color',
    'MeguLit テーマの色に合わせる'],'加粗中文':['Bold Chinese','中国語を太字'],'字体':['Font','フォント'],'字号（px）':['Size (px)','文字サイズ（px）'],'文字颜色':['Text color','文字色'],'日文设置':['Japanese text',
-   '日本語の設定'],'游戏字体':['Game fonts','ゲームフォント'],'中文设置':['Translation text','中国語の設定'],'注音设置':['Furigana','ふりがなの設定'],'颜色设置':['Colours','色の設定'],'行距与间距':['Line and gap spacing',
+   '日本語の設定'],'游戏字体':['Game fonts','ゲームフォント'],'菜单与界面':['Menus','メニュー'],'中文设置':['Translation text','中国語の設定'],'注音设置':['Furigana','ふりがなの設定'],'颜色设置':['Colours','色の設定'],'行距与间距':['Line and gap spacing',
    '行間と間隔'],'未读渐变起点（%）':['Unread gradient start (%)','未読グラデーション開始（%）'],'已读渐变起点（%）':['Read gradient start (%)','既読グラデーション開始（%）'],'已读文字颜色':['Read text color','既読テキストの色'],
    '屏幕上未能识别原文，已按可内嵌文本流开启隐藏':['The original text was not recognised on screen; hiding through the embeddable text stream instead','画面上で原文を認識できなかったため、埋め込み可能なテキストストリームで非表示にしました'],
    '将原等待符移到 MeguLit 句末':['Move the original wait marker to the MeguLit text end','元の待機マークを MeguLit の文末に移動'],'这两个开关一般不用开。只有像《素晴らしき日々》那样替换原文后，等待提示符一直在替换过的文字背景下面闪烁、影响阅读时，才推荐打开':['You normally do not need these two switches. Turn them on only when, as in Subahibi, the wait marker keeps blinking under the background of the replaced text after the original is replaced and gets in the way of reading',
