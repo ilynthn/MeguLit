@@ -158,13 +158,8 @@ case 'library_scan':{this.libraryScans??=new(require('./library-scan.cjs').Libra
      /* E297 Hxv4 KiriKiri games found: read their scripts once in the background (setting 后台准备加密剧本) */
      try{
       const cold=require('./kirikiri-cold.cjs');this.coldWatch??=cold.onDone(()=>this.reader?.refreshTextSource?.());
-      if(require('../core/preferences.cjs').cleanPreferences(readJSON(path.join(this.folder,'preferences.json'))).scriptColdRun!==false){
-       for(const game of db.prepare('SELECT id,executable FROM games WHERE removed_at IS NULL').all()){
-        await require('node:timers/promises').setImmediate();
-        if(this.stopped)break;
-        cold.consider(this.root,game);
-       }
-      }
+      const enabled=require('../core/preferences.cjs').cleanPreferences(readJSON(path.join(this.folder,'preferences.json'))).scriptColdRun!==false;
+      await cold.considerLibrary(this.root,db.prepare('SELECT id,executable FROM games WHERE removed_at IS NULL').all(),{enabled,signal});
      }catch{}
      if(this.stopped)throw Error('RUNTIME_STOPPED');
      /* E590 localized builds with Japanese data in the folder switch to Japanese by themselves, one game at a time */
