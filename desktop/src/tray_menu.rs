@@ -11,6 +11,8 @@ pub struct NativeItems {
     reader: MenuItem<tauri::Wry>,
     #[cfg(target_os = "macos")]
     permissions: MenuItem<tauri::Wry>,
+    #[cfg(target_os = "macos")]
+    game: MenuItem<tauri::Wry>,
 }
 
 impl NativeItems {
@@ -24,6 +26,8 @@ impl NativeItems {
         #[cfg(target_os = "macos")]
         self.permissions.set_text(match language {"en"=>"Reader shortcuts and permissions…", "ja"=>"読書のショートカットと権限…", _=>"阅读快捷键与权限…"})?;
         #[cfg(target_os = "macos")]
+        self.game.set_text(match language {"en"=>"Read dialogue from a Wine game…", "ja"=>"Wine ゲームの台詞を読む…", _=>"读取 Wine 游戏台词…"})?;
+        #[cfg(target_os = "macos")]
         self.reader.set_text(match language {"en"=>"Select Wine game window", "ja"=>"Wine ゲームのウィンドウを選択", _=>"选择 Wine 游戏窗口"})?;
         self.exit.set_text(exit)
     }
@@ -36,13 +40,15 @@ fn native(app: &tauri::AppHandle) -> tauri::Result<Menu<tauri::Wry>> {
     #[cfg(target_os = "macos")]
     let reader = MenuItem::with_id(app, "wine-reader", "选择 Wine 游戏窗口", true, None::<&str>)?;
     #[cfg(target_os = "macos")]
+    let game = MenuItem::with_id(app, "wine-game", "读取 Wine 游戏台词…", true, None::<&str>)?;
+    #[cfg(target_os = "macos")]
     let permissions = MenuItem::with_id(app, "reader-permissions", "阅读快捷键与权限…", true, None::<&str>)?;
     #[cfg(target_os = "macos")]
-    let menu = Menu::with_items(app, &[&show, &reader, &permissions, &exit])?;
+    let menu = Menu::with_items(app, &[&show, &game, &reader, &permissions, &exit])?;
     #[cfg(not(target_os = "macos"))]
     let menu = Menu::with_items(app, &[&show, &exit])?;
     app.manage(NativeItems { show, exit, #[cfg(target_os = "macos")] reader,
-        #[cfg(target_os = "macos")] permissions });
+        #[cfg(target_os = "macos")] game, #[cfg(target_os = "macos")] permissions });
     Ok(menu)
 }
 
@@ -51,6 +57,22 @@ fn on_native_action(app: &tauri::AppHandle, event: tauri::menu::MenuEvent) {
         "tray-home" => crate::reveal(app),
         #[cfg(target_os = "macos")]
         "reader-permissions" => crate::macos_reader::permissions(app),
+        #[cfg(target_os = "macos")]
+        "wine-game" => {
+            use tauri_plugin_dialog::DialogExt;
+            let app = app.clone();
+            tauri::async_runtime::spawn(async move {
+                if crate::macos_reader::pair_game(&app).await.is_err() {
+                    let lang = app.state::<TrayItems>().language.lock().map(|l|l.clone()).unwrap_or_default();
+                    let message = match lang.as_str() {
+                        "en" => "Could not pair this window. Check the running game, Wine executable and Screen Recording permission.",
+                        "ja" => "接続できません。起動中のゲーム、Wine 実行ファイル、画面収録の権限を確認してください。",
+                        _ => "未能配对窗口，请检查正在运行的游戏、Wine 程序和屏幕录制权限",
+                    };
+                    app.dialog().message(message).show(|_| {});
+                }
+            });
+        }
         #[cfg(target_os = "macos")]
         "wine-reader" => {
             let app = app.clone();

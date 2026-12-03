@@ -98,6 +98,16 @@ void megulit_panel_close(void) {
 
 uint64_t megulit_panel_target(void) { return [activeReader boundTarget]; }
 
+bool megulit_panel_title(char *out, size_t length) {
+    uint64_t bound = megulit_panel_target();
+    if (!bound) return false;
+    NSArray *rows = CFBridgingRelease(CGWindowListCopyWindowInfo(kCGWindowListOptionIncludingWindow, (CGWindowID)bound));
+    NSDictionary *row = rows.firstObject;
+    if ([row[(__bridge NSString *)kCGWindowOwnerPID] unsignedIntValue] != bound >> 32) return false;
+    NSString *title = row[(__bridge NSString *)kCGWindowName];
+    return title.length && [title getCString:out maxLength:length encoding:NSUTF8StringEncoding];
+}
+
 void megulit_panel_regions(const char *json) {
     if (!activeReader || !json) return;
     NSData *data = [NSData dataWithBytes:json length:strlen(json)];
