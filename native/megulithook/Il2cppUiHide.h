@@ -271,7 +271,15 @@ namespace Il2cppUiHide
   {
     if (!Enabled() || !component || component != LastSeen) return;
     LastSeen = nullptr;
-    for (auto &p : Seen) if (p.component == component) { p.tp = tp; p.known = true; p.late = !check_embed_able(tp); return; }
+    for (auto &p : Seen) if (p.component == component)
+    {
+      p.tp = tp; p.known = true; p.late = !check_embed_able(tp);
+      /* 2026-12-03 (test pack combined-1203c: a first line stayed and the log had no 「late」 line, with nothing to tell why): a text
+         set before its stream is on is rare (the first line of a stream), so it is logged; a 「waiting」 line without a 「late」
+         line after it means the stream never counted as on in the game until the next text */
+      if (p.late) Msg::Log("ToMe_UIHIDE waiting: %s set before its stream is on (ctx %llx)", p.name ? "name" : "line", (unsigned long long)tp.ctx);
+      return;
+    }
   }
   // The bridge switched this stream on for this line (texthook.cc calls the embed function only then): hide, never write
   static void Hide(void *component, const ThreadParam &tp)
