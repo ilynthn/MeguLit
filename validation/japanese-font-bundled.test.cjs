@@ -5,7 +5,8 @@ const {openAppPage} = require('./helpers/edge-page-ready.cjs');
    the font at 22 px and under (owner, 2026-12-03, ひぐらしのなく頃に奉 綿流し編: a shrunk line read as another, monospaced font). The
    default is the Noto Sans JP that ships with MeguLit (web/fonts, SIL OFL 1.1), loaded from the bundled file whether or not the PC
    has it installed. Users still on the old default move to it once; MS Gothic picked by hand (japaneseFontSource 'user') and
-   every other font stay. */
+   every other font stay.
+   The translation's default, Noto Sans SC, ships the same way (it used to need a system install and fell back to Microsoft YaHei). */
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const http = require('node:http');
@@ -42,6 +43,12 @@ test('the Japanese line defaults to Noto Sans JP for a new user (shared settings
   /* fonts picked by hand are still accepted, MS Gothic among them */
   for (const id of ['originalGothic', 'originalMincho', 'yuGothic']) assert.equal(gs.clean({japaneseFont:id}).japaneseFont, id, file);
   assert.match(gs.japaneseFonts.originalGothic, /^"MS Gothic",/, file);
+  /* the translation: Noto Sans SC is the default, listed first and bundled */
+  assert.equal(gs.clean({}).chineseFont, 'notoSansSC', file);
+  assert.match(gs.chineseFonts.notoSansSC, /^"Noto Sans SC",/, file);
+  assert.deepEqual(gs.fontOptions.chineseFont[0], ['notoSansSC', 'Noto Sans SC', 'sans', 'bundled'], file);
+  assert.equal(gs.fontOptions.chineseFont.filter(([id]) => id === 'notoSansSC').length, 1, file + ': listed once');
+  assert.equal(gs.clean({chineseFont:'yahei'}).chineseFont, 'yahei', file + ': a font picked by hand is still accepted');
  }
  const {fields} = require('../services/settings-schema.cjs');
  const field = fields.find(f => f.scope === 'text' && f.key === 'japaneseFont');
@@ -51,6 +58,11 @@ test('the Japanese line defaults to Noto Sans JP for a new user (shared settings
  assert.match(JSON.stringify(noto), /同梱/);
  assert.equal(field.options[0].value, 'notoSansJP', 'first in the home list too');
  assert.ok(field.options.some(o => o.value === 'originalGothic'));
+ const zh = fields.find(f => f.scope === 'text' && f.key === 'chineseFont'), sc = zh.options.find(o => o.value === 'notoSansSC');
+ assert.match(JSON.stringify(sc), /自带/);
+ assert.match(JSON.stringify(sc), /bundled/);
+ assert.match(JSON.stringify(sc), /同梱/);
+ assert.equal(zh.options[0].value, 'notoSansSC');
 });
 
 test('users still on the old default (MS Gothic) move to Noto Sans JP once; fonts picked by hand stay', () => {
@@ -178,7 +190,7 @@ test('the reader draws the Japanese line with the bundled Noto Sans JP by defaul
    b.galLayout({clientX:0, clientY:0, clientWidth:1280, clientHeight:720, readerX:100, readerY:500, readerWidth:1080, readerHeight:160, surfaceWidth:1280, surfaceHeight:720});
    b.restoreGalSettings(${JSON.stringify(require('../core/game-style.js').clean({japaneseSize:20}))});
    const win = document.createElement('div'); win.className = 'sentence-window megulit-hook-reader';
-   win.innerHTML = '<div class="sentence-text">' + [...'土曜の晩はたっぷり夜更かしをして、日曜は'].map(c => '<span class="char-token">' + c + '</span>').join('') + '</div>';
+   win.innerHTML = '<div class="sentence-text">' + [...'土曜の晩はたっぷり夜更かしをして、日曜は'].map(c => '<span class="char-token">' + c + '</span>').join('') + '</div><div class="megulit-cn-row"><span class="megulit-cn-output" data-state="ready">星期六晚上悠闲地熬了整晚，星期日</span></div>';
    document.body.append(win);
   })()`);
   const font = await cdp.evaluate(`(async () => {
@@ -194,6 +206,17 @@ test('the reader draws the Japanese line with the bundled Noto Sans JP by defaul
   assert.equal(font.check, true);
   assert.ok(served.includes('/fonts/NotoSansJP.woff2'), 'the face came from the bundled web/fonts/NotoSansJP.woff2, not a system install');
 
+  /* the translation under it: the bundled Noto Sans SC */
+  const zh = await cdp.evaluate(`(async () => {
+   const family = getComputedStyle(document.documentElement).getPropertyValue('--megulit-gal-cn-font').trim();
+   const faces = await document.fonts.load('20px ' + family, '星期六晚上悠闲地熬了整晚，。');
+   return {family, drawn: getComputedStyle(document.querySelector('.sentence-window.megulit-hook-reader .megulit-cn-output')).fontFamily, loaded: faces.map(f => f.family + ':' + f.status)};
+  })()`);
+  assert.match(zh.family, /^"Noto Sans SC"/, 'the default family of the translation: ' + zh.family);
+  assert.match(zh.drawn, /^"Noto Sans SC"/, 'the family the translation on the page is drawn with: ' + zh.drawn);
+  assert.ok(zh.loaded.includes('Noto Sans SC:loaded'), JSON.stringify(zh));
+  assert.ok(served.includes('/fonts/NotoSansSC.woff2'), 'the face came from the bundled web/fonts/NotoSansSC.woff2, not a system install');
+
   /* a font picked by hand (Alt+T writes japaneseFontSource 'user') is what the line is drawn with */
   await cdp.evaluate(`window.__megulitChinese.restoreGalSettings(${JSON.stringify(require('../core/game-style.js').clean({japaneseSize:20, japaneseFont:'originalGothic', japaneseFontSource:'user'}))})`);
   const picked = await cdp.evaluate(`getComputedStyle(document.querySelector('.sentence-window.megulit-hook-reader .char-token')).fontFamily`);
@@ -208,13 +231,18 @@ test('the reader draws the Japanese line with the bundled Noto Sans JP by defaul
   const list = await cdp.evaluate(`(() => {
    const select = document.querySelector('.megulit-cn-dialog select[name=galJapaneseFont]');
    const option = select.querySelector('option[value=notoSansJP]'), own = [...select.options].filter(o => !/^@|^game:|^engine:/.test(o.value));
-   return {firstOwn: own[0]?.value, name: option.dataset.fontName, note: option.dataset.fontNote, gothic: !!select.querySelector('option[value=originalGothic]')};
+   const sc = document.querySelector('.megulit-cn-dialog select[name=galChineseFont] option[value=notoSansSC]');
+   return {firstOwn: own[0]?.value, name: option.dataset.fontName, note: option.dataset.fontNote, gothic: !!select.querySelector('option[value=originalGothic]'), scNote: sc?.dataset.fontNote || '', scSelected: sc?.selected === true};
   })()`);
   assert.equal(list.firstOwn, 'notoSansJP', 'first of the built-in fonts');
   assert.equal(list.name, 'Noto Sans JP');
   assert.match(list.note, /自带/, 'marked as bundled: ' + list.note);
   assert.doesNotMatch(list.note, /系统字体|需本机安装/);
   assert.equal(list.gothic, true, 'MS Gothic is still a choice');
+  /* Alt+T → 文字 → 译文字体 */
+  assert.equal(list.scSelected, true, 'Noto Sans SC is the selected translation font');
+  assert.match(list.scNote, /自带/, 'marked as bundled: ' + list.scNote);
+  assert.doesNotMatch(list.scNote, /系统字体|需本机安装/);
  } finally {
   await cdp?.stop();
   server.closeAllConnections();

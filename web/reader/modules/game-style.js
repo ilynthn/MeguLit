@@ -213,12 +213,13 @@ if(typeof value.rubyRowOffsetsX==='string')result.rubyRowOffsetsX=value.rubyRowO
       ['bizUDPGothic','BIZ UDPゴシック','sans'],['bizUDMincho','BIZ UD明朝','serif'],['bizUDPMincho','BIZ UDP明朝','serif'],
       ['notoSerifJP','Noto Serif JP','serif','bundled'],
     ],
+    /* Noto Sans SC ships in web/fonts as well: the default font of the translation, listed first and marked bundled */
     chineseFont:[
-      ['patch','font.ttf','patch'],['simhei','SimHei','sans'],['yahei','Microsoft YaHei','sans'],
+      ['notoSansSC','Noto Sans SC','sans','bundled'],['patch','font.ttf','patch'],['simhei','SimHei','sans'],['yahei','Microsoft YaHei','sans'],
       ['simsun','SimSun','serif'],['kaiti','KaiTi','serif'],['yaheiUI','Microsoft YaHei UI','sans'],
       ['dengxian','DengXian','sans'],['nsimsun','NSimSun','serif'],['fangsong','FangSong','serif'],
       ['jhenghei','Microsoft JhengHei','sans'],['jhengheiUI','Microsoft JhengHei UI','sans'],
-      ['mingliu','MingLiU','serif'],['pmingliu','PMingLiU','serif'],['notoSansSC','Noto Sans SC','sans',true],
+      ['mingliu','MingLiU','serif'],['pmingliu','PMingLiU','serif'],
       ['notoSerifSC','Noto Serif SC','serif',true],['notoSansTC','Noto Sans TC','sans',true],['notoSerifTC','Noto Serif TC','serif',true],
     ],
     englishFont:[
