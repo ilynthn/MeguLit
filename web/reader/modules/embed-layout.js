@@ -13,7 +13,6 @@
   const b = window.__megulitChinese;
   if (b.megulitEmbedLayout) return;
   b.megulitEmbedLayout = true;
-  const lang = (document.documentElement.lang || 'zh').slice(0, 2);
   const ALL = {
     zh: { tHide: '隐藏原文', tWait: '沉浸与等待图标', tOcr: '图形识别', tDiag: '诊断', trouble: '文字不对或没反应？', troubleHint: '点开：重新选来源、重新读取、反馈', reselect: '文字读错了？换一个来源', reselectTip: '游戏里可能同时有好几处文字来源（称为文本流），读到乱码或不是台词时，点这里让 MeguLit 重新挑',
       advanced: '更多：读取方式与来源列表', check: '检查原文有没有藏好', restart: '重新开始读取', stop: '停止读取', streams: '游戏里找到的文字来源', auto: '全自动：自动读台词、同步原文样式、替换原文',
@@ -25,7 +24,10 @@
       advanced: '詳細：読み取り方式と取得元一覧', check: '原文が隠れているか確認', restart: '読み取りをやり直す', stop: '読み取りを停止', streams: 'ゲーム内で見つかった取得元', auto: '全自動：台詞を読み取り、スタイルを合わせ、原文を置き換える',
       autoTip: 'オンにすると起動後すぐに台詞を読み取り、原文を MeguLit の表示に置き換えます', blur: '画面の処理はこのPC内だけで行い、翻訳APIは呼びません。一部のゲームは読み取れないことがあります', method: '原文の隠し方', methodOpt: '台詞を読み取り原文を置き換える（推奨）' }
   };
-  const T = ALL[lang] || ALL.zh;
+  /* 2026-12-03: the wording follows the interface language of the moment. It used to be chosen once, when this module was installed;
+     a language that arrived later (the saved preference on a first launch, the language picker in this menu) left these labels in
+     Chinese. T reads the current language at every use, and a language change words the arranged panels again (reword). */
+  const T = new Proxy({}, { get: (_, key) => (ALL[(document.documentElement.lang || 'zh').slice(0, 2)] || ALL.zh)[key] });
   const css = document.createElement('style');
   css.textContent = `
   .megulit-mask-src{padding-top:12px!important}.megulit-mask-src .megulit-src{margin:0}
@@ -53,6 +55,17 @@
     const t = [...node.childNodes].reverse().find(c => c.nodeType === 3 && c.textContent.trim());
     if (t) { if (t.textContent !== text) t.textContent = text; } else if (!node.children.length) { if (node.textContent !== text) node.textContent = text; }
   };
+  /* every label this module words, in the current language: the panel's own controls by their place, the rest by data-emb-word */
+  function reword(p) {
+    const q = s => p.querySelector(s), adv = q('.megulit-hook-advanced');
+    const autoLabel = q('[data-hook-pref=hookAutoStart]')?.closest('label'), reselect = q('[data-hook-reselect]');
+    if (!adv || !autoLabel || !reselect) return;
+    autoLabel.title = T.autoTip; retext(autoLabel, T.auto);
+    reselect.title = T.reselectTip; retext(reselect, T.reselect);
+    retext(adv.querySelector('summary'), T.advanced); retext(q('[data-hook-check]'), T.check); retext(q('[data-hook-restart]'), T.restart); retext(q('[data-hook-stop]'), T.stop); retext(adv.querySelector('h5'), T.streams);
+    for (const n of document.querySelectorAll('[data-emb-word]')) { const text = T[n.dataset.embWord]; if (text && n.textContent !== text) n.textContent = text; }
+    for (const n of document.querySelectorAll('[data-emb-word-method]')) retext(n, T.method);
+  }
   function arrange(p) {
     const q = s => p.querySelector(s);
     const src = q('.megulit-src'), main = q('.megulit-hook-main'), proof = q('[data-hook-proof]'), adv = q('.megulit-hook-advanced'), card = p.closest('.megulit-mask-hide');
@@ -60,25 +73,24 @@
     const reselect = q('[data-hook-reselect]'), hint = q('.megulit-hook-hint');
     if (!src || !main || !proof || !adv || !hideLabel || !autoLabel || !reselect || !card) return false;
     if (hint?.textContent) hideLabel.title = hint.textContent;
-    autoLabel.title = T.autoTip; retext(autoLabel, T.auto);
-    reselect.title = T.reselectTip; retext(reselect, T.reselect);
-    retext(adv.querySelector('summary'), T.advanced); retext(q('[data-hook-check]'), T.check); retext(q('[data-hook-restart]'), T.restart); retext(q('[data-hook-stop]'), T.stop); retext(adv.querySelector('h5'), T.streams);
+    reword(p);
     /* 1. the source card sits above the hiding card, with no title of its own: its first line is the title */
     const srcCard = el('div', 'megulit-mask-card megulit-mask-src'); srcCard.append(src); card.before(srcCard);
 
     /* 2. two everyday switches, then the fold */
     const toggles = el('div', 'megulit-emb-rows'); toggles.append(hideLabel, autoLabel);
     const fix = el('div', 'megulit-trouble-body'); fix.append(proof, reselect.parentElement, adv); adv.open = false;
-    const fold = el('details', 'megulit-trouble'), sum = el('summary'); sum.innerHTML = `<span>${T.trouble}</span><small>${T.troubleHint}</small>`; fold.append(sum, fix);
+    const fold = el('details', 'megulit-trouble'), sum = el('summary'); sum.innerHTML = '<span data-emb-word="trouble"></span><small data-emb-word="troubleHint"></small>'; fold.append(sum, fix);
     /* the single-choice method select is re-placed by menu-layout, so it stays put and shows together with the fold */
     const method = document.querySelector('select[name=galMaskMode]')?.closest('label'), showMethod = on => { if (method) method.hidden = !on; };
-    if (method) { retext(method, T.method); const o = method.querySelector('option'); if (o && o.textContent.includes('Hook')) o.textContent = T.methodOpt; }
+    if (method) { method.dataset.embWordMethod = ''; const o = method.querySelector('option'); if (o && o.textContent.includes('Hook')) o.dataset.embWord = 'methodOpt'; }
     showMethod(false); fold.addEventListener('toggle', () => { showMethod(fold.open); b.refreshHitRegions?.(); });
     const keep = [q('[data-hook-summary]'), q('[data-hook-mode]'), hint].filter(Boolean);
     main.replaceChildren(toggles, fold, ...keep);
+    reword(p);
     /* 3. the grey notes that stacked at the top of the tab */
     for (const s of document.querySelectorAll('.megulit-menu-content small, .megulit-menu-content .megulit-hotkey-hint')) {
-      if (s.textContent.startsWith('局部模糊只在本机')) { s.title = s.textContent; s.textContent = T.blur; }
+      if (s.textContent.startsWith('局部模糊只在本机')) { s.title = s.textContent; s.dataset.embWord = 'blur'; s.textContent = T.blur; }
     }
     return true;
   }
@@ -106,5 +118,6 @@
     }
   }
   new MutationObserver(mount).observe(document.documentElement, { childList: true, subtree: true });
+  addEventListener('megulit-language-change', () => { for (const p of document.querySelectorAll('.megulit-hooks[data-embed-layout]')) reword(p); });
   mount();
 })();

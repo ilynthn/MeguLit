@@ -102,7 +102,7 @@
   text(p.querySelector('[data-hook-connection]'),state.hookProfile==='off'?'已停止':state.processAttached?'游戏已连接':'等待游戏连接');
   text(p.querySelector('[data-hook-capture]'),!['waiting','timedOut'].includes(state.hookReselectState)&&state.receivedText&&state.hookCaptureCharacters?'已捕捉 '+state.hookCaptureCharacters+' 字':'等待新台词');
   text(p.querySelector('[data-hook-hide]'),state.hookVisualVerified?'隐藏检查通过':state.hookCheckState==='visible'?'原文仍可见':state.hookProfile==='read'?'仅读取':'画面待确认');
-  text(p.querySelector('[data-hook-time]'),state.hookCheckedAt?'上次通过 '+new Date(state.hookCheckedAt).toLocaleTimeString()+' · 扫描区内未识别到日文':'只检查游戏自己的画面，MeguLit 的译文不算在内');
+  text(p.querySelector('[data-hook-time]'),state.hookCheckedAt?(time=>({en:'Last passed '+time+' · no Japanese found in the scan area',ja:'前回の確認 '+time+' · 検出範囲に日本語は見つかりませんでした'})[(document.documentElement.lang||'zh').slice(0,2)]||'上次通过 '+time+' · 扫描区内未识别到日文')(new Date(state.hookCheckedAt).toLocaleTimeString()):'只检查游戏自己的画面，MeguLit 的译文不算在内');
   p.querySelector('[data-hook-force]').hidden=!(state.hookCheckState==='unverified'&&!state.hookBaselineVerified&&['euphoria474','embed'].includes(state.hookProfile));
   const threads=state.hookThreads||[],key=JSON.stringify(threads);if(p.dataset.threadKey!==key){p.dataset.threadKey=key;const list=p.querySelector('[data-hook-streams]');
    list.replaceChildren();if(!threads.length){const e=document.createElement('small');e.textContent='还没有发现文本流，在游戏里推进一句';list.append(e)};for(const t of threads.slice(0,
