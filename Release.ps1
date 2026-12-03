@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: GPL-3.0-or-later
+﻿# SPDX-License-Identifier: GPL-3.0-or-later
 # Prepare and package locally, or publish artifacts from an approved Signed build workflow.
 #
 #   .\Release.ps1 -Version 1.1.3 -Notes notes.md -SignedRunId 123
