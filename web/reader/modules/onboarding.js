@@ -152,7 +152,9 @@
   if(r){const cx=r.x+r.w/2,cy=r.y+r.h/2;
    const options=[[clampX(cx-cw/2),r.y+r.h+G,SB-r.y-r.h-G>=ch+M],[clampX(cx-cw/2),r.y-G-ch,r.y-G-ch>=S.top+M],[r.x-G-cw,clampY(cy-ch/2),r.x-G-cw>=S.left+M],[r.x+r.w+G,clampY(cy-ch/2),SR-r.x-r.w-G-cw>=M]];
    const d=dialog()?.getBoundingClientRect();if(d&&d.width)options.unshift([d.left-G-cw,clampY(cy-ch/2),d.left-G-cw>=S.left+M],[d.right+G,clampY(cy-ch/2),SR-d.right-G-cw>=M]);
-   const fit=options.find(o=>o[2]);if(fit){x=fit[0];y=fit[1];}}
+   /* never over the lit place: beside the menu the card is centred on the lit place's height and used to cover the capsule */
+   const off=o=>o[0]+cw<=r.x||o[0]>=r.x+r.w||o[1]+ch<=r.y||o[1]>=r.y+r.h;
+   const fit=options.find(o=>o[2]&&off(o))||options.find(o=>o[2]);if(fit){x=fit[0];y=fit[1];}}
   x=clampX(x);y=clampY(y);
   card.style.left=Math.round(x)+'px';card.style.top=Math.round(y)+'px';
   /* 跳过教程 is on screen and uncovered at every step: centred across the game's monitor near its bottom, else near its top; when the lit

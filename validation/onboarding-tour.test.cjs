@@ -164,6 +164,7 @@ function twoScreens(cdp){
  const skipOk=async(screen,label,{centre=false}={})=>{await sleep(450);const r=await rects(),s=r.skip;onScreen(screen,label+': 跳过教程',s);
   assert.ok(s.bottom-s.top>=38,label+': 跳过教程 is a large button ('+(s.bottom-s.top)+' px tall)');
   if(centre)assert.ok(Math.abs((s.left+s.right)/2-(screen.left+screen.right)/2)<=2,label+': 跳过教程 is centred on the monitor');
+  if(r.card&&r.hole)assert.ok(r.card.right<=r.hole.left||r.card.left>=r.hole.right||r.card.bottom<=r.hole.top||r.card.top>=r.hole.bottom,label+': the card does not cover the lit place');
   for(const k of ['hole','card','menu'])if(r[k])assert.ok(s.right<=r[k].left||s.left>=r[k].right||s.bottom<=r[k].top||s.top>=r[k].bottom,label+': 跳过教程 does not cover the '+k);
   assert.ok(await cdp.evaluate(`(()=>{const b=document.querySelector('.mg-tour-skip').getBoundingClientRect();return document.elementFromPoint(b.left+b.width/2,b.top+b.height/2)?.closest('.mg-tour-skip')!=null;})()`),label+': 跳过教程 takes the click');
   return r;};
