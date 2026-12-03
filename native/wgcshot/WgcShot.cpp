@@ -134,6 +134,8 @@ struct Wgc {
   struct Frames {
     std::mutex lock;
     wgc::Direct3D11CaptureFrame latest{ nullptr };
+    uint64_t received = 0, notifications = 0;
+    int64_t firstStamp = 0;
     // Keeping one checked-out frame leaves two buffers for the next arrival. Only a request copies pixels to the CPU.
     void Drain(const wgc::Direct3D11CaptureFramePool &sender) {
       for (int i = 0; i < 3; ++i) {
@@ -141,6 +143,9 @@ struct Wgc {
         if (!next) break;
         if (latest) latest.Close();
         latest = std::move(next);
+        if (++received == 1) {
+          try { firstStamp = latest.SystemRelativeTime().count(); } catch (const winrt::hresult_error &) {}
+        }
       }
     }
   };
@@ -189,16 +194,19 @@ struct Wgc {
       capture.StartCapture();
       Stage("session");
       subscription = framePool.FrameArrived([state=frames](auto &&sender, auto &&) {
-        try { std::lock_guard guard(state->lock); state->Drain(sender); } catch (const winrt::hresult_error &) {}
+        try { std::lock_guard guard(state->lock); ++state->notifications; state->Drain(sender); } catch (const winrt::hresult_error &) {}
       });
       item=std::move(target); pool=std::move(framePool); session=std::move(capture); poolSize=size;
       ++starts;
       return true;
   }
-  bool Copy(HWND w, const wgc::Direct3D11CaptureFrame &frame, Picture &p, std::string &err) {
+  static D3D11_TEXTURE2D_DESC Texture(const wgc::Direct3D11CaptureFrame &frame, com_ptr<ID3D11Texture2D> &tex) {
       auto access = frame.Surface().as<::Windows::Graphics::DirectX::Direct3D11::IDirect3DDxgiInterfaceAccess>();
-      com_ptr<ID3D11Texture2D> tex; winrt::check_hresult(access->GetInterface(IID_PPV_ARGS(tex.put())));
-      D3D11_TEXTURE2D_DESC d; tex->GetDesc(&d);
+      winrt::check_hresult(access->GetInterface(IID_PPV_ARGS(tex.put())));
+      D3D11_TEXTURE2D_DESC d{}; tex->GetDesc(&d); return d;
+  }
+  bool Copy(HWND w, const wgc::Direct3D11CaptureFrame &frame, Picture &p, std::string &err, D3D11_TEXTURE2D_DESC &d) {
+      com_ptr<ID3D11Texture2D> tex; d = Texture(frame, tex);
       // Where the client area sits in the frame: the frame is the extended frame bounds (Win10, Win11 24H2+) or the whole
       // window rectangle; whichever has the frame's size is the origin (Magpie CalcWindowCapturedFrameBounds).
       RECT c{}; if (!ClientOnScreen(w, c)) { err = "no client area"; return false; }
@@ -231,6 +239,10 @@ struct Wgc {
     try {
       if (!session && !Start(w, err)) return false;
       const ULONGLONG end = GetTickCount64() + timeoutMs;
+      int64_t lastStamp = 0;
+      winrt::Windows::Graphics::SizeInt32 lastContent{};
+      D3D11_TEXTURE2D_DESC lastTexture{};
+      std::string copyFailure;
       do {
         if (!IsWindow(w) || IsIconic(w)) { err = "window unavailable"; return false; }
         if (pump) pump();
@@ -245,10 +257,12 @@ struct Wgc {
             // GraphicsCaptureItem.Size is the starting size. ContentSize is the size of this particular frame.
             size = frame.ContentSize();
             const int64_t time = frame.SystemRelativeTime().count();
+            lastStamp = time; lastContent = size;
             if (time >= after) {
               Stage("frame");
-              copied = Copy(w, frame, p, err);
+              copied = Copy(w, frame, p, err, lastTexture);
               if (copied) Stage("copied");
+              else copyFailure = err;
             }
             if (copied && stamp) *stamp = time;
             if (size.Width != poolSize.Width || size.Height != poolSize.Height) { frame.Close(); frame = nullptr; }
@@ -262,7 +276,26 @@ struct Wgc {
         if (GetTickCount64() >= end) break;
         Sleep(10);
       } while (GetTickCount64() < end);
-      Stage("no-frame"); err = "no current frame within the timeout"; return false;
+      Stage("no-frame"); err = "no current frame within the timeout";
+      if (timeoutMs) {
+        std::lock_guard guard(frames->lock);
+        if (frames->latest) {
+          try {
+            lastStamp = frames->latest.SystemRelativeTime().count();
+            lastContent = frames->latest.ContentSize();
+            com_ptr<ID3D11Texture2D> tex; lastTexture = Texture(frames->latest, tex);
+          } catch (const winrt::hresult_error &) {}
+        }
+        RECT client{}; GetClientRect(w, &client);
+        char detail[384];
+        std::snprintf(detail, sizeof detail,
+          " (frames=%llu events=%llu firstStamp=%lld lastStamp=%lld after=%lld content=%dx%d texture=%ux%u pool=%dx%d client=%ldx%ld copy=%s)",
+          frames->received, frames->notifications, frames->firstStamp, lastStamp, after, lastContent.Width, lastContent.Height,
+          lastTexture.Width, lastTexture.Height, poolSize.Width, poolSize.Height, client.right, client.bottom,
+          copyFailure.empty() ? "not-attempted" : copyFailure.c_str());
+        err += detail;
+      }
+      return false;
     } catch (const winrt::hresult_error &e) {
       err = "WGC: " + Utf8(std::wstring(e.message())); if (err.size() <= 5) { char b[32]; std::snprintf(b, sizeof b, "WGC 0x%08lx", e.code().value); err = b; }
       return false;
@@ -300,9 +333,11 @@ static int Serve(HWND window, DWORD pid, DWORD timeout) {
       int64_t stamp = 0;
       // Only startup waits for a frame. Later reads inspect the current buffer and release the shared
       // capture budget immediately if the game hasn't painted the new sentence or size yet.
-      if (capture.Shot(window, capture.starts ? 0 : timeout, picture, why, nullptr, request.time, &stamp)
+      const bool startup = !capture.starts;
+      if (capture.Shot(window, startup ? timeout : 0, picture, why, nullptr, request.time, &stamp)
           && picture.w == request.width && picture.h == request.height)
         response = {stamp, picture.w, picture.h};
+      else if (startup && !why.empty()) std::fprintf(stderr, "WGC first frame: %s\n", why.c_str());
     }
     if (std::fwrite(&response, sizeof response, 1, stdout) != 1) return 1;
     if (response.time && std::fwrite(picture.bgra.data(), 1, picture.bgra.size(), stdout) != picture.bgra.size()) return 1;
