@@ -94,12 +94,21 @@ if ($publish -and -not $Unsigned) {
   return
 }
 # An unsigned release publishes exactly origin/<branch>: its version commit went through a PR, nothing local is shipped.
+function Assert-CleanReleaseInputs([string[]]$Paths, [switch]$IncludeIgnored) {
+  $options = @('--porcelain', '--untracked-files=all')
+  if ($IncludeIgnored) { $options += '--ignored' }
+  # Keep literal ZIP paths (including spaces and brackets) under the Windows command-line limit.
+  for ($i = 0; $i -lt $Paths.Count; $i += 32) {
+    $batch = $Paths[$i..([Math]::Min($i + 31, $Paths.Count - 1))]
+    $dirty = G --literal-pathspecs status @options -- @batch
+    if ($dirty) { throw "Uncommitted program files would ship in the unsigned release:`n$($dirty -join [Environment]::NewLine)" }
+  }
+}
 if ($publish -and $Unsigned) {
   if ((Get-ReleaseVersionLabel $Root) -cne $Label) { throw "Merge the version $Label into $Branch through a PR before an unsigned release" }
   G fetch -q origin $Branch
   if ((G rev-parse HEAD) -ne (G rev-parse "origin/$Branch")) { throw "An unsigned release publishes origin/$Branch; check it out first" }
-  $dirty = git status --porcelain --untracked-files=no -- web services core setup 'The Seed' desktop native
-  if ($dirty) { throw "Uncommitted program files would ship in the unsigned release:`n$dirty" }
+  Assert-CleanReleaseInputs @('web', 'services', 'core', 'setup', 'The Seed', 'desktop', 'engine', 'native', 'Install MeguLit.cmd')
 }
 
 # ---------- resume state ----------
@@ -223,6 +232,14 @@ foreach ($f in $signable) {
 $thirdParty = @('WebView2Loader.dll', 'setup/vc_redist.x64.exe',
   'setup/webview2/Microsoft.Web.WebView2.Core.dll', 'setup/webview2/Microsoft.Web.WebView2.WinForms.dll',
   'setup/webview2/x64/WebView2Loader.dll', 'setup/webview2/x86/WebView2Loader.dll')
+if ($publish -and $Unsigned) {
+  # A previous ZIP can also name local inputs outside the source trees. Only classified binaries
+  # may come from ignored build outputs. The VC runtime files come from the verified bundle.
+  $binaries = @($signable) + $thirdParty
+  Assert-CleanReleaseInputs $binaries
+  $sources = @($names | Where-Object { $_ -notin $binaries -and -not $vcFiles.ContainsKey($_) })
+  Assert-CleanReleaseInputs $sources -IncludeIgnored
+}
 foreach ($f in $names) {
   if ($f -match '\.(exe|dll)$' -and $f -notin $signable -and $f -notin $thirdParty) { throw "Release binary has no signing classification: $f" }
 }
