@@ -1,0 +1,59 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+const { test } = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const { execFileSync, spawnSync } = require('node:child_process');
+
+test('Prepare trusts only completed main CI checks and stamps a plain successful build', { skip: process.platform !== 'win32' }, t => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'release-ci-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const env = { ...process.env, TEMP: dir, MEGULIT_ROOT: dir, MEGULIT_WORK: dir };
+  delete env.PSModulePath;
+  const put = (name, content) => {
+    fs.mkdirSync(path.dirname(path.join(dir, name)), { recursive: true });
+    fs.writeFileSync(path.join(dir, name), content);
+  };
+  fs.copyFileSync(path.join(__dirname, '../Release.ps1'), path.join(dir, 'Release.ps1'));
+  put('tools/release-signing.ps1', '');
+  put('web/about.js', "export const VERSION='2.0.0';");
+  put('desktop/Cargo.toml', 'version = "2.0.0"');
+  put('desktop/Cargo.lock', 'name = "megulit"\nversion = "2.0.0"');
+  put('desktop/tauri.conf.json', '{"version": "2.0.0"}');
+  put('README.md', 'release');
+  put('Build.ps1', "Set-Content build-args.txt ('build ' + ($args -join ' ')); Set-Content MeguLit.exe built");
+  put('mock.ps1', `$ErrorActionPreference = 'Stop'
+function Invoke-RestMethod { @{ tag_name='v1.0.0'; name='v1.0.0'; assets=@(@{name='MeguLit-v1.0.0-win-x64.zip'}) } }
+function gh {
+  $global:LASTEXITCODE = 0
+  $route = $args[-1]
+  if ($route -like '*/actions/workflows/ci.yml/runs?*') {
+    if ($env:CASE -eq 'missing') { return '[{"workflow_runs":[]}]' }
+    return '[{"workflow_runs":[{"event":"push","status":"completed","conclusion":"success","check_suite_id":42}]}]'
+  }
+  if ($route -notlike '*/check-suites/42/check-runs*') { throw "Unexpected route $route" }
+  $state = if ($env:CASE -eq 'pending') { 'queued' } else { 'completed' }
+  $result = if ($env:CASE -eq 'red') { 'failure' } else { 'success' }
+  if ($env:CASE -eq 'empty') { return '[{"check_runs":[]}]' }
+  ConvertTo-Json -InputObject @(@{check_runs=@(@{name='syntax';status='completed';conclusion='skipped'},@{name='tests';status=$state;conclusion=$result})}) -Depth 5 -Compress
+}
+& ./Release.ps1 -Version 2.0.0 -Prepare -TrustMainCi`);
+  const git = (...args) => execFileSync('git', args, { cwd: dir, windowsHide: true });
+  git('init', '-qb', 'main');
+  git('add', '.');
+  git('-c', 'user.name=Test', '-c', 'user.email=test@example.invalid', 'commit', '-qm', 'fixture');
+  git('remote', 'add', 'origin', '.');
+  const run = mode => spawnSync('powershell.exe', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', 'mock.ps1'],
+    { cwd: dir, env: { ...env, CASE: mode }, encoding: 'utf8', windowsHide: true });
+  for (const mode of ['red', 'pending', 'missing', 'empty']) {
+    const result = run(mode);
+    assert.notEqual(result.status, 0, mode + ' CI allowed the release build');
+    assert.match(result.stderr, /ci\.yml/i);
+    assert.equal(fs.existsSync(path.join(dir, 'build-args.txt')), false);
+  }
+  const result = run('green');
+  assert.equal(result.status, 0, result.stderr);
+  assert.equal(fs.readFileSync(path.join(dir, 'build-args.txt'), 'utf8').trim(), 'build');
+  assert.equal(JSON.parse(fs.readFileSync(path.join(dir, 'megulit-release-stamp.json'), 'utf8').replace(/^\uFEFF/, '')).version, '2.0.0');
+});
