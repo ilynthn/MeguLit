@@ -25,6 +25,8 @@
  // The lookup card and its dropdowns need the native pointer gate even when the game polls mouse buttons.
  const MENUS='.megulit-cn-dialog,.megulit-backlog,.mg-select-pop,.megulit-qq-pop,.megulit-color-panel,.megulit-subtitle-drag-guide,.megulit-selection-card';
  function movedTranslationScroll(node) {
+  const output=node?.closest('.megulit-fit-room .megulit-cn-output,.megulit-island-flow .megulit-cn-output');
+  if(output && output.scrollHeight>output.clientHeight)return output;
   const row=node?.closest('.megulit-anchor-window .megulit-cn-row');
   return row?.style.translate&&row.style.overflowY==='auto'?row:null;
  }
@@ -99,7 +101,7 @@
   if(bound)for(const node of document.querySelectorAll(NODES)){if(node.closest('body.megulit-choice-covers-line .sentence-window:not(.megulit-island-page),body.megulit-choice-only .sentence-window:not(.megulit-island-page)'))continue;if(!watched.has(node)){resize.observe(node);watched.add(node);}const style=getComputedStyle(node),isMenu=node.matches(MENUS);
    if(node.matches('.megulit-cn-output')&&node.querySelector('.megulit-translation-char'))continue;
    // Text Ranges include fragments scrolled out of sight. Those pixels must stay clickable in the game.
-   const container=movedTranslationScroll(node)||node.closest('.megulit-dialogue-band');
+   const container=movedTranslationScroll(node);
    if(container&&!clipRects.has(container))clipRects.set(container,container.getBoundingClientRect());const clip=clipRects.get(container);
    const followsPaintedBox=node.matches('.megulit-selection-card,.megulit-menu-resizing,.megulit-dragging,.megulit-qq-pop');
    const boxes=isMenu?[followsPaintedBox?node.getBoundingClientRect():menuBox(node)]:textBoxes(node);for(const r of boxes){if(style.display==='none'||style.visibility==='hidden'||(!isMenu&&Number(style.opacity)===0&&!node.classList.contains('megulit-typewriter-pending')&&!fadingIn(node))||!r.width||!r.height)continue;if(node.closest('[hidden]')||!node.getClientRects().length)continue;
