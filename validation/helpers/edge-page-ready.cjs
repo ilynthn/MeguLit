@@ -76,10 +76,16 @@ async function openAppPage(browser, kind, url) {
     }
     await session.send('Runtime.addBinding', {name:binding});
     script = await session.send('Page.addScriptToEvaluateOnNewDocument', {source});
-    timer = setTimeout(() => ready.reject(new Error('Missing ' + kind + ' ready notification')), 120000);
-    const move = url === undefined ? session.send('Page.reload') : session.send('Page.navigate', {url});
-    const navigate = move.then(reply => { if (reply.errorText) throw new Error(reply.errorText); });
-    const [, error] = await Promise.all([navigate, ready.promise]);
+    const bootMs = 120000;
+    timer = setTimeout(() => ready.reject(new Error('Missing ' + kind + ' ready notification')), bootMs);
+    const method = url === undefined ? 'Page.reload' : 'Page.navigate';
+    const params = url === undefined ? {} : {url};
+    // Page.navigate can hold its reply until the server sends response headers.
+    // Cardinal normally gives a command 15 s. Here the new document's startup
+    // binding owns completion; navigation can report an error before it fires.
+    const move = browser.c === session ? session.send(method, params, bootMs) : session.send(method, params);
+    move.then(reply => { if (reply.errorText) ready.reject(new Error(reply.errorText)); }, ready.reject);
+    const error = await ready.promise;
     if (error) throw new Error(kind + ' startup: ' + error);
   } finally {
     clearTimeout(timer);
