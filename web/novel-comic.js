@@ -603,7 +603,7 @@ export function bindComic({ api, host, layer, sheet, pop, locale, id, title, esc
           result=makeResult([],aspect,columns,saved?.nativeCorrections);
           return;
         }
-        let recognized = enhanced ? await api('novel_comic_ocr', args).catch(() => null) : null;
+        let recognized = enhanced ? await api('novel_comic_ocr', args) : null;
         if (recognized?.available === false) {enhanced=false;void updateModel();}
         // Scanned pages are read only by the manga models. Without them the page offers the download.
         if (!enhanced && !damaged) throw Error('COMIC_OCR_MISSING');
@@ -655,6 +655,8 @@ export function bindComic({ api, host, layer, sheet, pop, locale, id, title, esc
       if (number === next) return;
       direction=Math.sign(next-number);
       number = next;
+      // A page whose recognition failed is read again when the reader returns to it.
+      if (pages.get(next)?.error==='failed') pages.delete(next);
       refresh();
       schedule();
     },

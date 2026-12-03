@@ -115,7 +115,7 @@ test('未装识别模型时扫描页不给出通用 OCR 拼的句子，装好后
   const db = openStore(root);
   const call = (action, params) => dispatch({ action, ...params }, { root, db });
   const pack = () => ({ packs:[{ id:'comic-ocr', installed, job:null }] });
-  let installed = false, generalRequests = 0, browser, server;
+  let installed = false, generalRequests = 0, failProbe = false, browser, server;
   try {
     const file = path.join(root, 'balloons.pdf');
     fs.writeFileSync(file, balloonPdf(), 'latin1');
@@ -140,7 +140,7 @@ test('未装识别模型时扫描页不给出通用 OCR 拼的句子，装好后
           const { action, ...args } = JSON.parse(Buffer.concat(chunks));
           const answer = value => { res.setHeader('Content-Type', 'application/json'); res.end(JSON.stringify(value)); };
           if (action === 'pack_status') return answer(pack());
-          if (action === 'pack_download') { installed = true; return answer(pack()); }
+          if (action === 'pack_download') { installed = failProbe = true; return answer(pack()); }
           if (action === 'novel_comic_ocr') {
             if (args.nativeOnly) return answer({ available:true, nativeCorrections:{} });
             if (args.page == null) {
@@ -149,6 +149,8 @@ test('未装识别模型时扫描页不给出通用 OCR 拼的句子，装好后
               return answer({ lines:[{ text:generalOcr, x:0, y:8, w:200, h:24, confidence:90 }] });
             }
             if (!installed) return answer({ available:false });
+            // The first request after the install fails once, as a bridge hiccup would.
+            if (failProbe) { failProbe = false; throw Error('COMIC_MODEL_FAILED'); }
             if (!args.data) return answer({ available:true });
             return answer({ available:true, regions:args.page === 1 ? vertical : horizontal });
           }
@@ -177,6 +179,9 @@ test('未装识别模型时扫描页不给出通用 OCR 拼的句子，装好后
     assert.equal(await browser.evaluate(`document.querySelector('[data-comic-model]').hidden`), false, '提供下载识别模型的按钮');
 
     await browser.evaluate(`document.querySelector('[data-comic-model]').click();true`);
+    await waitForReader(browser, `${status} === '本页文字识别失败'`);
+    assert.deepEqual(await browser.evaluate(sentences), [], '识别请求失败的页不当作没有文字');
+    await browser.evaluate(`document.querySelector('[data-comic-mode=tap]').click();true`);
     await waitForReader(browser, `${sentences}.includes(${JSON.stringify(verticalSentence)})`);
     assert.equal(await browser.evaluate(`[...document.querySelectorAll('[data-pdf-sheet="1"] .nv-comic-line-hit')]
       .filter(button => button.ariaLabel === ${JSON.stringify(verticalSentence)}).length`), 4, '四列各有一个点读区，读出同一句');
