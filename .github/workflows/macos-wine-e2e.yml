@@ -57,9 +57,9 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           cd "$RUNNER_TEMP"
-          gh release download 11.0_1 -R Gcenx/macOS_Wine_builds -p 'wine-stable-11.0_1-osx64.tar.xz'
-          echo 'b50dc50ec7f41d58b115a6b685d4d1315ba3c797bd3aa0f49213f2703cb82388  wine-stable-11.0_1-osx64.tar.xz' | shasum -a 256 -c -
-          tar -xf wine-stable-11.0_1-osx64.tar.xz
+          gh release download 11.0_1 -R Gcenx/macOS_Wine_builds -p 'wine-stable-11.0_1-macos-x64.tar.xz' -O wine.tar.xz
+          echo 'b50dc50ec7f41d58b115a6b685d4d1315ba3c797bd3aa0f49213f2703cb82388  wine.tar.xz' | shasum -a 256 -c -
+          tar -xf wine.tar.xz
           gh release download runtime-v1.0.0 -R "$GITHUB_REPOSITORY" -p '*runtime-base*.zip' -O base.zip
           echo "$(jq -r .packs.base.sha256 "$GITHUB_WORKSPACE/setup/runtime.json")  base.zip" | shasum -a 256 -c -
           unzip -qo base.zip 'runtime/megulithook/*' -d shell
