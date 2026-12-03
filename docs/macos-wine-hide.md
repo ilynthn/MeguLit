@@ -11,3 +11,5 @@ macOS 的「读取 Wine 游戏台词」首先使用只读模式。只有在相�
 | D3DMetal、DXVK、DXMT、Unity／IL2CPP | 上述夹具未覆盖 | 未验证，保留原文 |
 
 在 PR 的 **Wine original text** 工作流中分别查看各位数及路径的退出码和断言。该工作流使用独立 Wine prefix 和虚拟显示器。判定商业游戏需要另外记录 runner、后端、游戏版本和三次切换的可见结果
+
+Ubuntu 24.04、Wine 9 x64 和 IPAGothic 的首轮字形作业中，GDI 字形、GDI+、菜单保留和关闭后的 GDI 恢复均通过。Direct2D 的两条隐藏断言失败。原夹具只清理了目标 HDC，Wine 会在 EndDraw 时将单独的 DXGI 表面复制过去。复验显式清白该表面，检查空帧、隐藏、菜单及恢复的墨迹像素。Direct2D 在复验前保留原文。[首轮作业](https://github.com/ilynthn/MeguLit/actions/runs/47098425261/job/144229642561)

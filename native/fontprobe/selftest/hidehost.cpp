@@ -128,14 +128,32 @@ int wmain(int argc, wchar_t **argv) {
  { D2D1_RENDER_TARGET_PROPERTIES props = D2D1::RenderTargetProperties(D2D1_RENDER_TARGET_TYPE_DEFAULT, D2D1::PixelFormat(DXGI_FORMAT_B8G8R8A8_UNORM, D2D1_ALPHA_MODE_IGNORE));
   ID2D1DCRenderTarget *rt = NULL; d2->CreateDCRenderTarget(&props, &rt); RECT r = {0, 0, W, H}; IDWriteTextFormat *format = NULL; dw->CreateTextFormat(Face, NULL, DWRITE_FONT_WEIGHT_NORMAL, DWRITE_FONT_STYLE_NORMAL, DWRITE_FONT_STRETCH_NORMAL, 28, L"ja-jp", &format);
   ID2D1SolidColorBrush *brush = NULL; D2D1_RECT_F box = D2D1::RectF(0, 0, (FLOAT)W, (FLOAT)H);
-  auto draw = [&](const wchar_t *text, bool layout) { Clear(); rt->BindDC(Dc, &r); rt->BeginDraw(); if (!brush) rt->CreateSolidColorBrush(D2D1::ColorF(0, 0, 0), &brush);
-   if (layout) { IDWriteTextLayout *l = NULL; dw->CreateTextLayout(text, (UINT32)wcslen(text), format, (FLOAT)W, (FLOAT)H, &l); rt->DrawTextLayout(D2D1::Point2F(0, 0), l, brush); rt->EndDraw(); l->Release(); }
-   else { rt->DrawText(text, (UINT32)wcslen(text), format, box, brush); rt->EndDraw(); } return Ink(); };
+  auto draw = [&](const wchar_t *text, bool layout) {
+   if (!rt || !format || FAILED(rt->BindDC(Dc, &r))) return -1;
+   rt->BeginDraw();
+   // Wine presents a separate DXGI surface to the DC at EndDraw. Clear the
+   // render target itself so a previous menu cannot count as dialogue ink.
+   rt->Clear(D2D1::ColorF(D2D1::ColorF::White));
+   if (!brush && FAILED(rt->CreateSolidColorBrush(D2D1::ColorF(0, 0, 0), &brush))) { rt->EndDraw(); return -1; }
+   if (text && layout) {
+    IDWriteTextLayout *l = NULL;
+    if (FAILED(dw->CreateTextLayout(text, (UINT32)wcslen(text), format, (FLOAT)W, (FLOAT)H, &l))) { rt->EndDraw(); return -1; }
+    rt->DrawTextLayout(D2D1::Point2F(0, 0), l, brush);
+    l->Release();
+   } else if (text) rt->DrawText(text, (UINT32)wcslen(text), format, box, brush);
+   if (FAILED(rt->EndDraw())) return -1;
+   int ink = Ink();
+   printf("Direct2D %s ink=%d\n", !text ? "blank" : layout ? "layout" : "text", ink);
+   return ink;
+  };
+  Check(draw(NULL, false) == 0, "empty Direct2D target: no ink");
   Check(draw(line, false) == 0, "ID2D1RenderTarget::DrawText of the line: not drawn");
   Check(draw(L"セーブ　ロード", false) > 50, "ID2D1RenderTarget::DrawText of a menu string: drawn");
   Check(draw(line, true) == 0, "ID2D1RenderTarget::DrawTextLayout of the line: not drawn");
   Check(draw(L"セーブ　ロード", true) > 50, "ID2D1RenderTarget::DrawTextLayout of a menu string: drawn");
-  if (brush) brush->Release(); format->Release(); rt->Release(); }
+  Push("OFF");
+  Check(draw(line, false) > 50 && draw(line, true) > 50, "after OFF: Direct2D text and layout visible");
+  if (brush) brush->Release(); if (format) format->Release(); if (rt) rt->Release(); }
 
  Push("OFF");
  Check(AnyBits(Glyph(L'猫', GGO_GRAY8_BITMAP)), "after OFF: the line's glyph is drawn again");
