@@ -99,7 +99,7 @@
    show:{duration:.22,ease:'power2.out',stagger:.026},hide:{duration:.1,ease:'power1.in'},snap:{duration:.4,ease:'expo.out'},slip:{duration:.14,ease:'power1.out'}};
   const IDLE_ALPHA={a:.62,b:.55,c:.5};
   const T={
-   zh:{brand:'MeguLit',menuTip:'打开 / 收起 Alt+T 菜单\n按住拖动换位置，拖到游戏窗口外即外置',menuTipOut:'打开 / 收起 Alt+T 菜单\n已外置；拖回游戏画面即收回',translate:'翻译',text:'文字',calibrate:'校准',log:'记录',look:'外观',hide:'收起',
+   zh:{brand:'MeguLit',menuTip:'打开 / 收起 Alt+T 菜单\n按住拖动换位置，拖到游戏窗口外即外置',menuTipOut:'打开 / 收起 Alt+T 菜单\n已外置；拖回游戏画面即收回',translate:'翻译',text:'文字',calibrate:'校准',log:'记录',look:'外观',hide:'收起',learn:'学习',voice:'语音',menuTipHost:'打开 / 收起点读设置\n按住拖动换位置',setHintHost:'阅读页上的 MeguLit 入口：点它打开点读设置（翻译、词典、语音），按住拖动换位置',rowLearn:'词典与学习',rowTranslate:'翻译设置',
     logTip:'对话记录（L）',hideTip:'收起胶囊，只留一个半透明小把手；原文、注音、译文和点读照常工作。隐藏全部覆盖用 Alt+H',lookTip:'外观与胶囊设置',
     cardTitle:'快捷键',rowMenu:'打开设置菜单',rowHide:'显示 / 隐藏全部覆盖',rowLog:'对话记录',rowText:'文字设置',rowCal:'校准位置',pin:'常驻显示',
     pinOff:'已收起成小把手：指上去变清楚，点一下展开',handleTip:'MeguLit 胶囊已收起：点一下展开',
@@ -107,7 +107,7 @@
     setStyle:'样式',styleA:'顶部灵动岛',styleB:'侧边竖条',styleC:'角落圆点',
     descA:'屏幕顶部居中，平时缩成一条细线；指上去展开成快捷区，可左右拖动',descB:'贴在左右边缘，常驻几个快捷键；指上去显示名字，可上下拖动，拖过中线换边',
     descC:'角落半透明小圆点，几乎不挡画面；点开看快捷键和常驻开关，拖到四个角之一',reset:'位置复原'},
-   en:{brand:'MeguLit',menuTip:'Open / close the Alt+T menu\nDrag to move; drop it outside the game window to float it there',menuTipOut:'Open / close the Alt+T menu\nFloating; drag it back onto the game to dock it',translate:'Translate',text:'Text',calibrate:'Calibrate',log:'Log',look:'Look',hide:'Tuck',
+   en:{brand:'MeguLit',menuTip:'Open / close the Alt+T menu\nDrag to move; drop it outside the game window to float it there',menuTipOut:'Open / close the Alt+T menu\nFloating; drag it back onto the game to dock it',translate:'Translate',text:'Text',calibrate:'Calibrate',log:'Log',look:'Look',hide:'Tuck',learn:'Study',voice:'Voice',menuTipHost:'Open / close the lookup settings\nDrag to move',setHintHost:'MeguLit’s handle on the reading page: click it for the lookup settings (translation, dictionaries, voice), drag it to move',rowLearn:'Dictionaries & study',rowTranslate:'Translation settings',
     logTip:'Dialogue log (L)',hideTip:'Tuck the capsule into a faint handle; text, readings, translation and lookup keep working. Alt+H hides every overlay',lookTip:'Appearance and capsule settings',
     cardTitle:'Shortcuts',rowMenu:'Open the settings menu',rowHide:'Show / hide all overlays',rowLog:'Dialogue log',rowText:'Text settings',rowCal:'Calibrate position',pin:'Always show',
     pinOff:'Tucked into a small handle: point at it to see it, click to open',handleTip:'MeguLit capsule tucked away: click to open',
@@ -115,7 +115,7 @@
     setStyle:'Style',styleA:'Top island',styleB:'Side rail',styleC:'Corner dot',
     descA:'Top centre, a thin line while unused; point at it and it opens into a quick bar. Drag sideways',descB:'Docked to the left or right edge with the main keys; names show on hover. Drag up or down, across the middle to switch sides',
     descC:'A faint dot in a corner; click for the shortcuts and the always-show switch. Drops into any of the four corners',reset:'Reset position'},
-   ja:{brand:'MeguLit',menuTip:'Alt+T メニューを開く / 閉じる\nドラッグで移動。ゲーム画面の外に置くと独立表示',menuTipOut:'Alt+T メニューを開く / 閉じる\n独立表示中。ゲーム画面へ戻すと格納',translate:'翻訳',text:'文字',calibrate:'校正',log:'履歴',look:'外観',hide:'しまう',
+   ja:{brand:'MeguLit',menuTip:'Alt+T メニューを開く / 閉じる\nドラッグで移動。ゲーム画面の外に置くと独立表示',menuTipOut:'Alt+T メニューを開く / 閉じる\n独立表示中。ゲーム画面へ戻すと格納',translate:'翻訳',text:'文字',calibrate:'校正',log:'履歴',look:'外観',hide:'しまう',learn:'学習',voice:'音声',menuTipHost:'タップ辞書の設定を開く / 閉じる\nドラッグで移動',setHintHost:'読書画面上の MeguLit の入口。クリックでタップ辞書の設定（翻訳・辞書・音声）、ドラッグで移動',rowLearn:'辞書と学習',rowTranslate:'翻訳の設定',
     logTip:'バックログ（L）',hideTip:'カプセルを半透明の小さなつまみにしまいます。原文・ルビ・訳文・タップ辞書はそのまま使えます。全体を隠すのは Alt+H',lookTip:'外観とカプセルの設定',
     cardTitle:'ショートカット',rowMenu:'設定メニューを開く',rowHide:'表示 / 非表示を切り替え',rowLog:'バックログ',rowText:'文字の設定',rowCal:'位置の校正',pin:'常に表示',
     pinOff:'小さなつまみにしまいました。ポインタを合わせると表示、クリックで展開',handleTip:'MeguLit カプセル（しまい中）：クリックで展開',
@@ -127,15 +127,22 @@
   const t=k=>{const v=(T[window.__megulitI18n?.get?.()]||T.zh)[k]??T.zh[k];return typeof v==='string'&&window.MeguHotkeys?window.MeguHotkeys.localize(v.replace(/（L）|\(L\)/,m=>m.replace('L','Alt+L'))):v;};
   /* the key of an action as the capsule writes it: 'Alt T'; '' when the action has no key */
   const keyOf=(action,fallback)=>{const H=window.MeguHotkeys;if(!H)return fallback;return H.get(action)?H.display(action).replace(/\+/g,' '):'';};
-  const GLYPH={zh:{translate:'译',text:'字',calibrate:'校',log:'记',hide:'收'},ja:{translate:'訳',text:'字',calibrate:'校',log:'履',hide:'収'},en:{translate:'Tr',text:'Aa',calibrate:'Ca',log:'Lg',hide:'Tk'}};
+  const GLYPH={zh:{translate:'译',text:'字',calibrate:'校',log:'记',hide:'收',learn:'学',voice:'声',look:'观'},ja:{translate:'訳',text:'字',calibrate:'校',log:'履',hide:'収',learn:'学',voice:'声',look:'観'},en:{translate:'Tr',text:'Aa',calibrate:'Ca',log:'Lg',hide:'Tk',learn:'St',voice:'Vo',look:'Lk'}};
   const glyph=k=>(GLYPH[window.__megulitI18n?.get?.()]||GLYPH.zh)[k];
   let gsap=window.gsap||null;const reduce=window.matchMedia('(prefers-reduced-motion: reduce)');
   const loadGsap=()=>{if(gsap||loadGsap.p)return;loadGsap.p=1;const s=document.createElement('script');s.src=new URL('../vendor/gsap.min.js',document.baseURI).href;s.async=true;
    s.onload=()=>{gsap=window.gsap||null;};s.onerror=()=>{loadGsap.p=0;};document.head.append(s);};
   const animated=()=>!!gsap&&!reduce.matches;
 
-  let prefs;try{prefs=clean(JSON.parse(localStorage.getItem(KEY)||'{}'));}catch{prefs=clean({});}
-  const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(prefs));}catch{}};
+  /* 2026-12-04 (owner: 「给文库还有漫画都加个同款灵动岛小胶囊，放在右下角或者别的不会误触的位置」): the same capsule on another host
+     (web/reader/library-bootstrap.js sets window.__megulitReaderHost). The host has its own place for it, so its position is kept
+     under the host's key and never moves the capsule over the game: host.home is where it sits until dragged (bottom right),
+     host.visible() says when a book is open, host.area() is the part of the window it may use. It is always free-floating there
+     (prefs.out): there is no game window to dock in. Buttons that need a game (校准, 记录, Alt+H) are left out. */
+  const host=window.__megulitReaderHost?.capsule||null,STORE=host?.key||KEY,home=()=>clean(host?.home||{});
+  let prefs;try{const kept=localStorage.getItem(STORE);prefs=kept?clean(JSON.parse(kept)):home();}catch{prefs=home();}
+  if(host)prefs.out.on=true;
+  const save=()=>{try{localStorage.setItem(STORE,JSON.stringify(prefs));}catch{}};
 
   const DIAMOND='<svg class="mg-cap-sigil" viewBox="0 0 12 12" aria-hidden="true"><path d="M6 .8 11.2 6 6 11.2.8 6Z"/></svg>';
   const css=String.raw`
@@ -263,15 +270,19 @@
    if(s==='a'){
     const left=document.createElement('div');left.className='mg-cap-g';left.dataset.show='open';
     const right=left.cloneNode();
-    left.append(button('tab:translate',esc(t('translate'))),button('tab:text',esc(t('text'))),button('tab:calibrate',esc(t('calibrate'))));
-    right.append(button('log',esc(t('log')),t('logTip')),button('tab:misc',esc(t('look')),t('lookTip')),Object.assign(document.createElement('i'),{className:'mg-cap-sep'}),button('fold',esc(t('hide')),t('hideTip')));
-    const brand=button('menu',DIAMOND+'<span>'+esc(t('brand'))+'</span>'+(keyOf('menu','Alt T')?'<kbd>'+esc(keyOf('menu','Alt T'))+'</kbd>':''),t('menuTip'));brand.classList.add('mg-cap-brand');brand.dataset.show='rest open';
+    if(host){left.append(button('tab:translate',esc(t('translate'))),button('tab:learn',esc(t('learn'))),button('tab:voice',esc(t('voice'))));
+     right.append(button('tab:misc',esc(t('look')),t('lookTip')),Object.assign(document.createElement('i'),{className:'mg-cap-sep'}),button('fold',esc(t('hide')),t('hideTip')));}
+    else{left.append(button('tab:translate',esc(t('translate'))),button('tab:text',esc(t('text'))),button('tab:calibrate',esc(t('calibrate'))));
+    right.append(button('log',esc(t('log')),t('logTip')),button('tab:misc',esc(t('look')),t('lookTip')),Object.assign(document.createElement('i'),{className:'mg-cap-sep'}),button('fold',esc(t('hide')),t('hideTip')));}
+    const brand=button('menu',DIAMOND+'<span>'+esc(t('brand'))+'</span>'+(!host&&keyOf('menu','Alt T')?'<kbd>'+esc(keyOf('menu','Alt T'))+'</kbd>':''),t('menuTip'));brand.classList.add('mg-cap-brand');brand.dataset.show='rest open';
     surface.append(left,brand,right);
    }else if(s==='b'){
     const key=(act,glyph,label,k,title,show)=>{const b=button(act,'<span class="mg-cap-k">'+glyph+'</span><span class="mg-cap-l" data-show="open">'+esc(label)+(k?'<kbd>'+esc(k)+'</kbd>':'')+'</span>',title);b.dataset.show='rest open';return b;};
-    const brand=key('menu',DIAMOND,t('brand'),keyOf('menu','Alt T'),t('menuTip'));brand.classList.add('mg-cap-brand');
+    const brand=key('menu',DIAMOND,t('brand'),host?'':keyOf('menu','Alt T'),t('menuTip'));brand.classList.add('mg-cap-brand');
     const sep=()=>{const i=document.createElement('i');i.className='mg-cap-sep';i.dataset.show='rest open';return i;};
-    surface.append(brand,sep(),key('tab:translate',esc(glyph('translate')),t('translate')),key('tab:text',esc(glyph('text')),t('text')),key('tab:calibrate',esc(glyph('calibrate')),t('calibrate')),sep(),
+    if(host)surface.append(brand,sep(),key('tab:translate',esc(glyph('translate')),t('translate')),key('tab:learn',esc(glyph('learn')),t('learn')),key('tab:voice',esc(glyph('voice')),t('voice')),sep(),
+     key('tab:misc',esc(glyph('look')),t('look'),'',t('lookTip')),key('fold',esc(glyph('hide')),t('hide'),'',t('hideTip')));
+    else surface.append(brand,sep(),key('tab:translate',esc(glyph('translate')),t('translate')),key('tab:text',esc(glyph('text')),t('text')),key('tab:calibrate',esc(glyph('calibrate')),t('calibrate')),sep(),
      key('log',esc(glyph('log')),t('log'),keyOf('log','L'),t('logTip')),key('fold',esc(glyph('hide')),t('hide'),'',t('hideTip')));
    }else{
     const dot=button('card',DIAMOND,t('menuTip'));dot.className='mg-cap-dot';dot.dataset.show='idle rest open';dot.setAttribute('aria-expanded','false');
@@ -281,16 +292,17 @@
     const pin=document.createElement('label');pin.className='mg-cap-pin';pin.innerHTML='<span>'+esc(t('pin'))+'</span>';
     const sw=document.createElement('input');sw.type='checkbox';sw.className='mg-cap-switch';sw.setAttribute('role','switch');sw.checked=prefs.on;sw.dataset.capPin='';pin.append(sw);
     const msg=document.createElement('div');msg.className='mg-cap-note';msg.setAttribute('role','status');msg.textContent=note;
-    card.append(head,row('menu','Alt+T',t('rowMenu')),row('cover','Alt+H',t('rowHide')),row('log','L',t('rowLog')),row('tab:text','',t('rowText'),true),row('tab:calibrate','',t('rowCal'),true),pin,msg);
+    if(host)card.append(head,row('menu','',t('rowMenu')),row('tab:translate','',t('rowTranslate'),true),row('tab:learn','',t('rowLearn'),true),pin,msg);
+    else card.append(head,row('menu','Alt+T',t('rowMenu')),row('cover','Alt+H',t('rowHide')),row('log','L',t('rowLog')),row('tab:text','',t('rowText'),true),row('tab:calibrate','',t('rowCal'),true),pin,msg);
     surface.append(dot,card);
    }
    cur.g=null;cur.state='';paintTips();
   }
   /* the handle's tip says how to float or dock it; tips open toward the game, away from the edge the capsule sits on */
   function paintTips(){
-   const tip=t(prefs.out.on?'menuTipOut':'menuTip');for(const b of surface.querySelectorAll('[data-act=menu].mg-cap-brand,[data-act=card]'))b.dataset.mgTip=tip;
+   const tip=t(host?'menuTipHost':prefs.out.on?'menuTipOut':'menuTip');for(const b of surface.querySelectorAll('[data-act=menu].mg-cap-brand,[data-act=card]'))b.dataset.mgTip=tip;
    const s=cur.style,side=s==='a'?'bottom':s==='b'?(rootEl.dataset.side==='right'?'left':'right'):(rootEl.dataset.h==='r'?'left':'right');
-   rootEl.dataset.mgTipSide=side;rootEl.toggleAttribute('data-out',prefs.out.on);
+   rootEl.dataset.mgTipSide=host?(cur.pos&&cur.pos.y<window.innerHeight/2?'bottom':'top'):side;rootEl.toggleAttribute('data-out',prefs.out.on);
   }
   /* the open shape is the surface itself; rest and idle are rectangles inside it */
   function measure(){
@@ -323,7 +335,7 @@
    return out;
   }
   /* where the resting shape goes now; moves back to the chosen spot only after it stayed free for SETTLE_TICKS checks */
-  const screen=()=>({x:0,y:0,w:window.innerWidth,h:window.innerHeight});
+  const screen=()=>{const a=host?.area?.();return {x:0,y:0,w:Math.min(window.innerWidth,Number(a?.w)||window.innerWidth),h:Math.min(window.innerHeight,Number(a?.h)||window.innerHeight)};};
   function target(g){
    if(prefs.out.on){
     const sc=screen(),r=g.anchor,p=placeOut({x:prefs.out.x,y:prefs.out.y},{w:r.w,h:r.h},sc,{w:g.w,h:g.h,ax:r.x,ay:r.y}),cx=p.x+r.w/2,cy=p.y+r.h/2;
@@ -464,11 +476,11 @@
   }
   function paintDrag(){
    dragFrame=0;if(!drag||!dragLast)return;const g=geom(),v=view(),a=g.anchor;
-   const W=window.innerWidth,H=window.innerHeight;
+   const sc=screen(),W=sc.w,H=sc.h;
    let x=clamp(drag.pos.x+dragLast.dx,EDGE-a.x,W-EDGE-a.x-a.w),y=clamp(drag.pos.y+dragLast.dy,EDGE-a.y,H-EDGE-a.y-a.h);
-   const out=outside({x:x+a.x,y:y+a.y,w:a.w,h:a.h},v);
+   const out=!!host||outside({x:x+a.x,y:y+a.y,w:a.w,h:a.h},v);
    if(!out&&cur.style==='a'){y=v.y+TOP;if(g.w<=v.w-2*EDGE)x=clamp(x,v.x+EDGE,v.x+v.w-EDGE-g.w);}
-   rootEl.classList.toggle('mg-cap-outside',out);
+   rootEl.classList.toggle('mg-cap-outside',out&&!host);
    cur.pos={x,y};setBox(bodyRule,cur.pos);
   }
   function dragEnd(){
@@ -477,7 +489,7 @@
    cancelAnimationFrame(dragFrame);paintDrag();drag=null;
    suppressClick=true;setTimeout(()=>{suppressClick=false;},0);
    rootEl.classList.remove('mg-cap-dragging','mg-cap-outside');
-   const g=geom(),v=view(),r=vp(g.anchor),cx=r.x+r.w/2-v.x,cy=r.y+r.h/2-v.y,drop=dropAt(r,v,screen());
+   const g=geom(),v=view(),r=vp(g.anchor),cx=r.x+r.w/2-v.x,cy=r.y+r.h/2-v.y,drop=host?{out:true,x:Math.round(r.x),y:Math.round(r.y)}:dropAt(r,v,screen());
    if(drop.out)prefs={...prefs,out:{on:true,x:drop.x,y:drop.y}};
    else{if(prefs.out.on)prefs={...prefs,out:{...prefs.out,on:false}};
    if(cur.style==='a')prefs={...prefs,a:{x:clamp(cx/v.w,0,1)}};
@@ -492,7 +504,7 @@
   }
 
   /* visibility: bound to a game; the capsule, or the handle it is tucked into (never nothing, so it can always be found again) */
-  function wanted(){const body=document.body;return body.classList.contains('megulit-ui-translation')&&body.classList.contains('megulit-gal-bound');}
+  function wanted(){if(host)return host.visible?.()===true;const body=document.body;return body.classList.contains('megulit-ui-translation')&&body.classList.contains('megulit-gal-bound');}
   let tick=0;
   function refresh(){
    const want=wanted();
@@ -505,7 +517,7 @@
    syncActive();layout(false);settle();
   }
   /* back into the game at the style's own spot; the floating spot stays remembered for the next time it is dragged out */
-  function dock(){if(prefs.out.on)setPrefs({out:{...prefs.out,on:false}});}
+  function dock(){if(host)return;if(prefs.out.on)setPrefs({out:{...prefs.out,on:false}});}
   function setPrefs(patch,opt={}){
    const was=prefs;prefs=clean({...prefs,...patch});save();
    if(!was.on&&prefs.on){const r=press(was,'unfold',{coverHidden:document.body.classList.contains('megulit-cover-hidden')});if(r.send)send(r.send);}
@@ -531,16 +543,16 @@
     '<small class="mg-cap-desc" data-cap-desc></small>';
    box.querySelector('[data-cap-on]').addEventListener('change',e=>setPrefs({on:e.target.checked}));
    for(const b of box.querySelectorAll('[data-cap-style]'))b.addEventListener('click',()=>setPrefs({style:b.dataset.capStyle}));
-   box.querySelector('[data-cap-reset]').addEventListener('click',()=>{const s=prefs.style,d=clean({});setPrefs({[s]:d[s],out:{...prefs.out,on:false}},{relayout:true});});
+   box.querySelector('[data-cap-reset]').addEventListener('click',()=>{const s=prefs.style,d=host?home():clean({});setPrefs({[s]:d[s],out:host?{...d.out,on:true}:{...prefs.out,on:false}},{relayout:true});});
    box.querySelector('[data-cap-dock]').addEventListener('click',()=>dock());
    panel.prepend(box);paintSettings();
   }
   function paintSettings(){
    for(const box of document.querySelectorAll('.mg-cap-set')){
-    for(const n of box.querySelectorAll('[data-cap-copy]')){const v=t(n.dataset.capCopy);if(n.textContent!==v)n.textContent=v;}
+    for(const n of box.querySelectorAll('[data-cap-copy]')){const v=t(host&&n.dataset.capCopy==='setHint'?'setHintHost':n.dataset.capCopy);if(n.textContent!==v)n.textContent=v;}
     const on=box.querySelector('[data-cap-on]');if(on.checked!==prefs.on)on.checked=prefs.on;
     for(const b of box.querySelectorAll('[data-cap-style]')){const sel=String(b.dataset.capStyle===prefs.style);if(b.getAttribute('aria-selected')!==sel)b.setAttribute('aria-selected',sel);}
-    const row=box.querySelector('[data-cap-outrow]');if(row.hidden===prefs.out.on)row.hidden=!prefs.out.on;
+    const row=box.querySelector('[data-cap-outrow]'),floating=prefs.out.on&&!host;if(row.hidden===floating)row.hidden=!floating;
     const desc=box.querySelector('[data-cap-desc]'),dv=t('desc'+prefs.style.toUpperCase());if(desc.textContent!==dv)desc.textContent=dv;
    }
   }

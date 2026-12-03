@@ -72,7 +72,7 @@ function save(db,{gameId,bookId,bookTitle,text,translation,source}={},now=Date.n
  return {id,game_id:gameId,text,translation,created_at,source,saved:true,created:true};
 }
 /* root given: the sentence's scene picture (sentence-scenes.cjs) goes too once no other sentence uses it */
-function remove(db,{id,gameId,text}={},{root}={}){
+function remove(db,{id,gameId,bookId,text}={},{root}={}){
  const drop=n=>{
   const row=db.prepare(`SELECT game_id,original,${bookIdOf('')} book_id FROM saved_sentences WHERE id=?`).get(n);
   if(!row)return false;
@@ -87,10 +87,10 @@ function remove(db,{id,gameId,text}={},{root}={}){
   return true;
  };
  if(id!==undefined&&id!==null&&id!==''){const n=Number(id);if(!Number.isSafeInteger(n))throw Error('INVALID_SENTENCE');return {deleted:drop(n),saved:false};}
- const found=find(db,gameId?String(gameId):null,text);if(!found)return {deleted:false,saved:false};
+ const found=find(db,gameId?String(gameId):null,text,bookId);if(!found)return {deleted:false,saved:false};
  drop(found.id);return {deleted:true,saved:false,id:found.id};
 }
-function state(db,{gameId,text}={}){const found=find(db,gameId?String(gameId):null,text);return {saved:!!found,id:found?.id??null,source:found?.source||''};}
+function state(db,{gameId,bookId,text}={}){const found=find(db,gameId?String(gameId):null,text,bookId);return {saved:!!found,id:found?.id??null,source:found?.source||''};}
 /* 学习 → 句子: newest first, each with the words sent to Anki / the word list from that line (examples.text) */
 function list(db,{source}={}){
  const filter=SOURCES.includes(source)?' WHERE s.source=?':'';

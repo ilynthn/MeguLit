@@ -4,6 +4,7 @@ import { pageTurns, readerIcon, readerLabels, readerMenu, readerSettings, reader
 import { stopReaderTurn, turnReaderPage } from './novel-reader-turn.js';
 import { bindReaderGlass } from './novel-reader-glass.js';
 import { baseNodes, baseRanges, baseTextHit, passageBetween, selectionBoxes } from './novel-reader-selection.js';
+import { lookupHost, sentenceAt } from './lookup-host.js';
 
 /* 文库阅读器：CSS 多栏分页（横排 / 竖排）+ 滚动模式，排版面板、目录、书签、进度与阅读事件。
    分页的核心是「一个字符偏移 = 一个稳定的阅读位置」：段落带 data-off，排版后一次性测出每段所在栏，
@@ -79,9 +80,7 @@ export async function openReader(host, ctx) {
   let bookmarks = [];
   let bookLang = '';
   let segmenter;
-  let lookupCard = null;
-  let sentencePanelPosition = null;
-  let lookupRequest = 0;
+  let lookupOpen = false;
   let selection = null;
   let drag = null;
   let hoveredWord = null;
@@ -1109,6 +1108,8 @@ export async function openReader(host, ctx) {
     if (!alive || exiting) return;
     bookLang = detail.book.languages || '';
     syncBookLanguage();
+    /* 点读设置的胶囊：让开右下角的阅读菜单按钮；中文书没有点读 */
+    lookupHost.capsule(!isChineseBook(), { right: 72, bottom: 12 });
     booted = true;
     await loadChapter(chapterIdx, charOffset, startPage, { windowReady });
     if (!alive || exiting) return;
@@ -1472,7 +1473,7 @@ export async function openReader(host, ctx) {
     queueProgress();
     if (study && row.text) {
       const rect = range?.getClientRects()[0] || el.getBoundingClientRect();
-      openSentencePanel(row.text, pieces, rect.left + rect.width / 2, rect.bottom, row.translation);
+      openSentencePanel(row.text, pieces, rect.left + rect.width / 2, rect.bottom);
     } else highlight(el, start, end || start + 1);
   }
 
@@ -1684,14 +1685,13 @@ export async function openReader(host, ctx) {
 
   /* ---------------- 点读 ---------------- */
 
+  /* 点读框是游戏阅读层那一张（web/lookup-host.js），这里只管页上的选中标记 */
   function closeLookup() {
-    ++lookupRequest;
-    stopAudio();
-    lookupCard?.remove();
-    lookupCard = null;
-    sentencePanelPosition = null;
+    lookupOpen = false;
+    lookupHost.close();
     clearHit();
   }
+  const offLookupClosed = lookupHost.onClosed(() => { lookupOpen = false; clearHit(); });
 
   function setHoveredWord(word) {
     if (word === hoveredWord) return;
@@ -1721,7 +1721,6 @@ export async function openReader(host, ctx) {
       box.style.cssText = `left:${rect.left - paper.left}px;top:${rect.top - paper.top}px;width:${rect.right - rect.left}px;height:${rect.bottom - rect.top}px`;
       return box;
     }));
-    if (sentencePanelPosition) placePanel(lookupCard, sentencePanelPosition.x, sentencePanelPosition.y, boxes);
   }
 
   function drawSelection(pieces, text) {
@@ -1735,285 +1734,27 @@ export async function openReader(host, ctx) {
     if (ranges.length && window.Highlight && CSS.highlights) CSS.highlights.set('nr-hit', new Highlight(...ranges));
   }
 
-  /* 点词时取所在的句子（按 。！？ 切），摘录进句子面板才有意义 */
-  function sentenceAround(text, offset) {
-    const chars = [...text];
-    const at = Math.max(0, Math.min(chars.length - 1, offset));
-    let start = at;
-    let end = at;
-    while (start > 0 && !/[。！？!?]/.test(chars[start - 1])) start--;
-    while (end < chars.length && !/[。！？!?]/.test(chars[end])) end++;
-    if (end < chars.length) end++;
-    while (start < end && /[\s\u3000「」『』（）()]/.test(chars[start])) start++;
-    const body = chars.slice(start, end).join('').trim();
-    return { text: body, start, end };
-  }
-
-  const speechPreviewLimit = 200; // speech_preview 校验 UTF-16 长度
-  let speechPlayback = null;
-  /* 合成结果按文本缓存：同一个词第二次点立刻出声，不用再等引擎 */
-  const clipCache = new Map();
-
-  function stopAudio() {
-    speechPlayback?.abort();
-    speechPlayback = null;
-  }
-
-  async function clipFor(phrase) {
-    const hit = clipCache.get(phrase);
-    if (hit) return hit;
-    const clip = await api('speech_preview', { text: phrase });
-    const data = clip?.data || '';
-    if (!data) throw Error('NO_AUDIO');
-    const url = 'data:audio/wav;base64,' + data;
-    if (clipCache.size >= 60) clipCache.clear();
-    clipCache.set(phrase, url);
-    return url;
-  }
-
-  function speechParts(text) {
-    let rest = String(text || '').trim();
-    if (rest.length <= speechPreviewLimit) return rest ? [rest] : [];
-    const parts = [];
-    const graphemes = new Intl.Segmenter(undefined, { granularity: 'grapheme' });
-    const words = new Intl.Segmenter(undefined, { granularity: 'word' });
-    while (rest.length > speechPreviewLimit) {
-      const limit = graphemes.segment(rest).containing(speechPreviewLimit).index ||
-        (/[\uD800-\uDBFF]/.test(rest[speechPreviewLimit - 1]) ? speechPreviewLimit - 1 : speechPreviewLimit);
-      const sample = rest.slice(0, limit);
-      const sentence = Array.from(sample.matchAll(/(?:[。！？!?…]+|\.(?=\s|$))[」』”’）】）》]*|\n+/g)).at(-1);
-      const sentenceEnd = sentence ? sentence.index + sentence[0].length : 0;
-      const pause = Array.from(sample.matchAll(/[、，,；;：:\s]+/g)).at(-1);
-      const pauseEnd = pause ? pause.index + pause[0].length : 0;
-      const wordEnd = words.segment(rest).containing(limit).index;
-      const cut = [sentenceEnd, pauseEnd, wordEnd, limit].find(end => end >= limit / 2);
-      parts.push(rest.slice(0, cut).trim());
-      rest = rest.slice(cut).trimStart();
+  /* 一段原文去掉行内注音后的纯文本；keep[i] 是纯文本第 i 个字符在原文里的位置（按字符数） */
+  function plainParagraph(index) {
+    const chars = [...(currentChapter.data.paragraphs[index] || '')];
+    const spans = (currentChapter.data.ruby || currentChapter.ruby)?.[index]?.filter(([, to, , through]) => through > to) || [];
+    const keep = [];
+    let at = 0;
+    for (const [, baseEnd, , through] of spans) {
+      for (; at < Math.min(baseEnd, chars.length); at++) keep.push(at);
+      at = Math.max(at, Math.min(through, chars.length));
     }
-    if (rest) parts.push(rest);
-    return parts;
+    for (; at < chars.length; at++) keep.push(at);
+    const units = position => chars.slice(0, position).join('').length;
+    return { text: keep.map(i => chars[i]).join(''), keep, units,
+      /* 原文位置（字符数）在纯文本里的位置；落在注音里就取它后面的第一个字 */
+      plain: position => { const found = keep.findIndex(i => i >= position); return found < 0 ? keep.length : found; },
+      /* 纯文本的一段在原文里的范围（字符数） */
+      source: (start, end) => [keep[start] ?? chars.length, end > start ? keep[end - 1] + 1 : keep[start] ?? chars.length] };
   }
 
-  function playSpeechClip(source, signal) {
-    const audio = new Audio(source);
-    return new Promise((resolve, reject) => {
-      const finish = error => {
-        audio.removeEventListener('ended', ended);
-        audio.removeEventListener('error', failed);
-        signal.removeEventListener('abort', cancelled);
-        if (error) reject(error);
-        else resolve();
-      };
-      const ended = () => finish();
-      const failed = () => finish(Error('AUDIO_PLAYBACK_FAILED'));
-      const cancelled = () => { audio.pause(); finish(); };
-      audio.addEventListener('ended', ended, { once: true });
-      audio.addEventListener('error', failed, { once: true });
-      signal.addEventListener('abort', cancelled, { once: true });
-      audio.play().catch(finish);
-    });
-  }
-
-  async function speak(text, button) {
-    if (!alive || button?.disabled) return;
-    const parts = speechParts(text);
-    if (!parts.length) return;
-    stopAudio();
-    const playback = new AbortController();
-    speechPlayback = playback;
-    const { signal } = playback;
-    const label = button?.textContent;
-    if (button) { button.disabled = true; button.textContent = w.generating; }
-    try {
-      let next = clipFor(parts[0]);
-      for (let index = 0; index < parts.length && !signal.aborted; index++) {
-        const source = await next;
-        if (signal.aborted) break;
-        if (button) button.textContent = label;
-        const playing = playSpeechClip(source, signal);
-        if (index + 1 < parts.length) {
-          next = clipFor(parts[index + 1]);
-          next.catch(() => {}); // 下一段提前合成，等当前音频结束后播放
-        }
-        await playing;
-      }
-    } catch (error) {
-      if (!signal.aborted) toast(`${w.speakFailed} · ${String(error?.message || error)}`);
-    } finally {
-      if (speechPlayback === playback) speechPlayback = null;
-      if (button) { button.disabled = false; if (label) button.textContent = label; }
-    }
-  }
-
-  /* 统一的面板骨架：结构与日报的 .rd-pop 一致，样式直接吃 daily.css */
-  /* 面板定位：贴边时自动收回窗口内；内容异步变高后要再调一次 */
-  function placePanel(card, x, y, boxes = []) {
-    if (!card?.isConnected) return;
-    const rr = root.getBoundingClientRect();
-    const margin = 12;
-    card.style.maxHeight = Math.max(0, rr.height - margin * 2) + 'px';
-    const w = card.offsetWidth || 332;
-    const h = card.offsetHeight || 200;
-    const gap = 14;
-    const candidates = [];
-    if (boxes.length) {
-      const l = Math.min(...boxes.map(box => box.left));
-      const r = Math.max(...boxes.map(box => box.right));
-      const t = Math.min(...boxes.map(box => box.top));
-      const b = Math.max(...boxes.map(box => box.bottom));
-      candidates.push([x - w / 2, b + gap], [x - w / 2, t - h - gap],
-        [r + gap, y - h / 2], [l - w - gap, y - h / 2]);
-    }
-    candidates.push([x - w / 2, y + gap]);
-    let best;
-    for (const [cx, cy] of candidates) {
-      const left = Math.min(Math.max(margin, cx - rr.left), Math.max(margin, rr.width - w - margin));
-      const top = Math.min(Math.max(margin, cy - rr.top), Math.max(margin, rr.height - h - margin));
-      const x0 = rr.left + left, y0 = rr.top + top;
-      const overlap = boxes.reduce((area, box) => area +
-        Math.max(0, Math.min(x0 + w, box.right) - Math.max(x0, box.left)) *
-        Math.max(0, Math.min(y0 + h, box.bottom) - Math.max(y0, box.top)), 0);
-      if (!best || overlap < best.overlap) best = { left, top, overlap };
-      if (!overlap) break;
-    }
-    const { left, top } = best;
-    card.style.left = Math.round(left) + 'px';
-    card.style.top = Math.round(top) + 'px';
-  }
-
-  function buildPanel({ title, sub, body, actions, x, y }) {
-    closeLookup();
-    const card = document.createElement('div');
-    card.className = 'rd-pop nr-pop rd-pop-in';
-    card.innerHTML = `<div class="rd-pop-head"><strong>${esc(title)}</strong>${sub ? `<span>${esc(sub)}</span>` : ''}<button type="button" class="nr-pop-x" data-nr-close aria-label="${esc(w.close)}">×</button></div>
-      <div class="nr-pop-body" data-nr-body>${body}</div>
-      <div class="rd-pop-actions">${actions.join('')}</div>`;
-    root.append(card);
-    placePanel(card, x, y);
-    card.querySelector('[data-nr-close]').onclick = closeLookup;
-    lookupCard = card;
-    return card;
-  }
-
-  async function saveExcerpt({ offset, sourceEnd, word, text, translation, paraIndex }) {
-    const sentence = text ? { text, start: offset, end: sourceEnd } : sentenceAround(chapter.paragraphs[paraIndex] || '', offset);
-    if (!sentence.text) throw Error('NOVEL_EXCERPT_EMPTY');
-    return api('novel_excerpt_add', {
-      id, chapterIdx: chapter.idx,
-      paragraph: paraIndex, start: sentence.start, end: sentence.end,
-      text: sentence.text, translation: translation || '', word: word || ''
-    });
-  }
-
-  /* 与「日报」同一套接口：dictionary(moji → local) 取词条，查不到再用 daily_translate 给一句释义 */
-  const flatKey = value => String(value || '').replace(/[\s・ー\-]/g, '');
-  const defsText = definition => (Array.isArray(definition) ? definition : String(definition || '').split(/\n/))
-    .filter(Boolean).join('<br>');
-
-  async function lookupEntries(query, operationId) {
-    const q = flatKey(query);
-    const fits = entry => {
-      const spelling = flatKey(entry?.spelling);
-      const reading = flatKey(String(entry?.pron || entry?.reading || '').split(/\s/)[0]);
-      return !!spelling && (spelling === q || reading === q
-        || ([...spelling].length >= 2 && (q.includes(spelling) || spelling.includes(q)))
-        || ([...reading].length >= 2 && (q.includes(reading) || reading.includes(q))));
-    };
-    const ask = async source => {
-      try {
-        const list = await api('dictionary', { query, source, operationId, bookId: id });
-        return (Array.isArray(list) ? list : []).filter(fits);
-      } catch { return []; }
-    };
-    let items = await ask('moji');
-    if (!items.length) items = await ask('local');
-    return items;
-  }
-
-  async function openWordPanel(hit, x, y) {
-    if (!chapter) return;
-    const { para, word: token } = hit;
-    const index = chapter.idx;
-    const paragraph = Number(para.dataset.i);
-    const { wordFrom, wordTo, baseStart, baseEnd } = token.dataset;
-    let offset = Number(wordFrom), end = Number(wordTo);
-    let startUnit = Number(baseStart), endUnit = Number(baseEnd);
-    const ranges = currentChapter.words?.[paragraph];
-    if (ranges?.length && !token.querySelector('ruby')) {
-      const source = rawParagraph(para);
-      const click = [...source.slice(0, hit.start)].length;
-      const range = ranges.find(([from, to]) => from <= click && click < to);
-      if (range) {
-        [offset, end] = range;
-        const chars = [...source];
-        startUnit = chars.slice(0, offset).join('').length;
-        endUnit = startUnit + chars.slice(offset, end).join('').length;
-      }
-    }
-    const word = selectedTextWithoutRuby([{ para, start: startUnit, end: endUnit }], currentChapter);
-    if (!word) return;
-    const actions = [
-      `<button type="button" class="dl-btn" data-nr-speak>${esc(w.speak)}</button>`,
-      `<button type="button" class="dl-btn" data-nr-dict>${esc(w.openDictionary)}</button>`
-    ];
-    const card = buildPanel({ title: word, body: `<ul><li class="nr-card-wait">${esc(w.loading)}</li></ul>`,
-      actions, x, y });
-    highlight(para, startUnit, endUnit);
-    const request = lookupRequest;
-    const operationId = crypto.randomUUID();
-    card.querySelector('[data-nr-speak]').onclick = event => speak(word, event.currentTarget);
-    card.querySelector('[data-nr-dict]').onclick = () => lookup?.(word);
-    try {
-      const data = await api('novel_lookup', { id, index, paragraph, offset, end, operationId }).catch(() => ({}));
-      if (!alive || request !== lookupRequest || !card.isConnected) return;
-      if (data.reading) {
-        const reading = document.createElement('span');
-        reading.textContent = data.reading;
-        card.querySelector('.rd-pop-head strong').after(reading);
-      }
-      const remote = await lookupEntries(word, operationId);
-      const items = remote.length ? remote : data.entries || [];
-      if (!alive || !card.isConnected) return;
-      let bodyHtml = '';
-      if (items.length) {
-        bodyHtml = `<ol class="nr-defs">${items.slice(0, 3).map(entry => `<li><b>${esc(entry.spelling || '')}</b>${entry.pron || entry.reading ? ` <small>${esc(String(entry.pron || entry.reading))}</small>` : ''}<p>${defsText(entry.definition)}</p></li>`).join('')}</ol>`;
-      } else {
-        let gloss = '';
-        try {
-          const result = await api('daily_translate', { texts: [word], target: locale === 'en' ? 'en' : 'zh' });
-          const list = Array.isArray(result) ? result : result?.texts;
-          gloss = String(list?.[0] || '').trim();
-        } catch { /* 没译文就只显示词 */ }
-        bodyHtml = gloss ? `<p class="nr-card-text">${esc(gloss)}</p>` : `<p class="nr-card-empty">${esc(w.lookupEmpty)}</p>`;
-      }
-      if (!alive || !card.isConnected) return;
-      card.querySelector('[data-nr-body]').innerHTML = bodyHtml;
-      placePanel(card, x, y); /* 词条变高后重新贴边 */
-      if (items.length && data.saved === null) {
-        const more = document.createElement('button');
-        more.type = 'button';
-        more.className = 'dl-btn';
-        more.textContent = w.addWord;
-        more.onclick = async () => {
-          more.disabled = true;
-          try {
-            await api('novel_save_word', { id, index, paragraph, offset, end });
-            const label = document.createElement('span');
-            label.className = 'nr-card-saved';
-            label.textContent = w.inWordBook;
-            more.replaceWith(label);
-            toast(w.wordSaved);
-          } catch (error) {
-            more.disabled = false;
-            toast(String(error?.message || error));
-          }
-        };
-        card.querySelector('.rd-pop-actions').append(more);
-      }
-    } catch (error) {
-      toast(String(error?.message || error));
-    }
-  }
+  const bookContext = (sentence, paragraph, start, end) => ({ bookId: id, title: detail?.book.title || '', sentence,
+    excerpt: { chapterIdx: chapter.idx, paragraph, start, end } });
 
   function selectedTextWithoutRuby(pieces, prepared) {
     const readings = prepared.data.ruby || prepared.ruby;
@@ -2037,71 +1778,51 @@ export async function openReader(host, ctx) {
     }).join('\n').trim();
   }
 
-  async function openSentencePanel(text, pieces, x, y, savedTranslation = '') {
+  /* 点一个字：把它所在的那句话交给点读框，查到的词在页上标出来 */
+  function openWordPanel(hit, x, y) {
+    if (!chapter) return;
+    const { para } = hit;
+    const paragraph = Number(para.dataset.i);
+    const plain = plainParagraph(paragraph);
+    const position = plain.plain([...rawParagraph(para).slice(0, hit.start)].length);
+    if (position >= plain.keep.length) return;
+    const sentence = sentenceAt(plain.text, position);
+    lookupOpen = true;
+    lookupHost.word({
+      text: sentence.text, position: position - sentence.start, point: { x, y },
+      context: bookContext(sentence.text, paragraph, ...plain.source(sentence.start, sentence.end)),
+      rects: (start, end) => {
+        const [from, to] = plain.source(sentence.start + start, sentence.start + end);
+        const startUnit = plain.units(from), endUnit = plain.units(to);
+        highlight(para, startUnit, endUnit);
+        return baseRanges(para, startUnit, endUnit).flatMap(range => [...range.getClientRects()]);
+      }
+    }).catch(error => toast(String(error?.message || error)));
+  }
+
+  /* 拖选一段：整句给点读框作上下文，选中的部分出翻译和逐词分段 */
+  function openSentencePanel(text, pieces, x, y) {
     if (!text || !chapter) return;
-    const prepared = currentChapter;
     const { para, start, end } = pieces[0];
-    const paraIndex = Number(para.dataset.i);
-    const source = rawParagraph(para);
-    const offsetOfRange = [...source.slice(0, start)].length;
-    const sourceEnd = [...source.slice(0, end)].length;
-    let plainText = selectedTextWithoutRuby(pieces, prepared) || text;
-    let translation = savedTranslation;
-    const card = buildPanel({
-      title: w.sentence,
-      sub: '',
-      body: `<p class="nr-card-text">${esc(plainText)}</p><p class="nr-card-trans" data-nr-tr>${esc(translation || w.translating)}</p>`,
-      actions: [`<button type="button" class="dl-btn" data-nr-speak>${esc(w.speak)}</button>`,
-                `<button type="button" class="dl-btn" data-nr-note>${esc(w.addNote)}</button>`],
-      x, y
-    });
-    sentencePanelPosition = { x, y };
+    const paragraph = Number(para.dataset.i);
+    const plainText = selectedTextWithoutRuby(pieces, currentChapter) || text;
     drawSelection(pieces, plainText);
-    /* 先绑定：发音/摘录不用等翻译 */
-    const cleaned = !prepared.ruby && !prepared.data.ruby && text.includes('（') && prepared.rich
-      ? prepared.rich.then(() => {
-        plainText = selectedTextWithoutRuby(pieces, prepared) || text;
-        if (card.isConnected) {
-          card.querySelector('.nr-card-text').textContent = plainText;
-          drawSelection(pieces, plainText);
-        }
-      }).catch(() => {}) : null;
-    const tr = card.querySelector('[data-nr-tr]');
-    card.querySelector('[data-nr-speak]').onclick = async event => {
-      const button = event.currentTarget;
-      if (cleaned) await cleaned;
-      if (card.isConnected) speak(plainText, button);
-    };
-    card.querySelector('[data-nr-note]').onclick = async event => {
-      const button = event.currentTarget;
-      button.disabled = true;
-      try {
-        if (cleaned) await cleaned;
-        await saveExcerpt({ offset: offsetOfRange, sourceEnd, text: plainText, translation, paraIndex });
-        button.textContent = w.noteSaved;
-        toast(w.noteSaved);
-      } catch (error) {
-        button.disabled = false;
-        toast(String(error?.message || error));
-      }
-    };
-    if (translation) return;
-    try {
-      if (cleaned) await cleaned;
-      if (!card.isConnected) return;
-      const result = await api('daily_translate', { texts: [plainText], target: locale === 'en' ? 'en' : 'zh' });
-      const list = Array.isArray(result) ? result : result?.texts;
-      translation = String(list?.[0] || '').trim();
-      if (tr.isConnected) {
-        tr.textContent = translation || w.translationEmpty;
-        refreshSelection();
-      }
-    } catch {
-      if (tr.isConnected) {
-        tr.textContent = w.translationFailed;
-        refreshSelection();
+    const source = rawParagraph(para), plain = plainParagraph(paragraph);
+    const from = [...source.slice(0, start)].length, to = [...source.slice(0, end)].length;
+    let request = { text: plainText, start: 0, end: [...plainText].length };
+    let excerpt = [from, to];
+    if (pieces.length === 1) {
+      const first = plain.plain(from), last = plain.plain(to);
+      if (last > first) {
+        const head = sentenceAt(plain.text, first), tail = sentenceAt(plain.text, last - 1);
+        request = { text: [...plain.text].slice(head.start, tail.end).join(''), start: first - head.start, end: last - head.start };
+        excerpt = plain.source(head.start, tail.end);
       }
     }
+    lookupOpen = true;
+    lookupHost.range({ ...request, point: { x, y },
+      rects: [...selectionLayer.children].map(box => box.getBoundingClientRect()),
+      context: bookContext(request.text, paragraph, ...excerpt) }).catch(error => toast(String(error?.message || error)));
   }
 
   function backToSettings() {
@@ -2482,7 +2203,7 @@ export async function openReader(host, ctx) {
     if (event.key === 'Escape') {
       event.preventDefault();
       if (event.repeat) return;
-      if (lookupCard) { closeLookup(); return; }
+      if (lookupOpen) { closeLookup(); return; }
       if (panel) closePanel();
       else if (glass.menuOpen) closeMenu();
       else if (fullscreen) setFullscreen(false);
@@ -2510,7 +2231,7 @@ export async function openReader(host, ctx) {
     resetReadingView();
     if (!host.inert) { scheduleRuby(); return; }
     drag = null;
-    stopAudio();
+    closeLookup();
     flushEvent();
   }, { signal: textEvents.signal });
 
@@ -2553,7 +2274,8 @@ export async function openReader(host, ctx) {
     applySize();
     alive = false;
     removeEntryProgress?.();
-    stopAudio();
+    offLookupClosed();
+    lookupHost.capsule(false);
     clearTimeout(saveTimer);
     clearTimeout(queryTimer);
     clearTimeout(translateTimer);

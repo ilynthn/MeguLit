@@ -1,6 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-import { bindLookup } from './daily-view.js';
-import { novelMessages } from './novel-i18n.js';
+import { lookupHost } from './lookup-host.js';
 import { adjustedNativeLines, comicLineQuad, comicPassages, comicFragmentRects, nativeComicColumns, nativeNeedsOcr, projectComicRect, quadBounds, rectQuad, repairNativeColumns, studyText, tokenWords, validComicQuad } from './novel-comic-layout.js';
 
 const modes = ['original', 'tap'];
@@ -188,35 +187,18 @@ function editableBox(overlay, initial, label) {
 
 export function bindComic({ api, host, layer, sheet, pop, locale, id, title, esc, toast, lookup, signal, loadPage }) {
   const w = comicLabels[locale] || comicLabels.zh;
-  const novel=novelMessages[locale]||novelMessages.zh;
   const labels = studyLabels[locale] || studyLabels.zh;
   const correction=correctionLabels[locale]||correctionLabels.zh;
   const buttons = [...host.querySelectorAll('[data-comic-mode]')];
   const status = host.querySelector('[data-comic-status]');
   const installButton=host.querySelector('[data-comic-model]');
   const modelLabelsForLocale=modelLabels[locale]||modelLabels.zh;
-  const dictionary = document.createElement('div');
-  dictionary.className='rd-pop nv-comic-study nv-comic-dictionary';
-  dictionary.hidden=true;
-  pop.after(dictionary);
-  const study = bindLookup({text:layer,sheet,pop:dictionary,api,locale,esc,toast,lookup,signal,manual:true,
-    keepInView:true,translateMissing:false,source:{title,bookId:id},onBack:card=>{
-      const button=document.createElement('button');
-      button.type='button';
-      button.className='rd-link';
-      button.textContent=labels.back;
-      button.onclick=backToSentence;
-      card.querySelector('.rd-pop-actions').prepend(button);
-      if (selected) positionPanel(card,sheet,selected.rect);
-      button.focus({preventScroll:true});
-    }});
   const pages = new Map();
   const preference = `megulit-comic-study:${id}`;
   let mode = savedMode(preference);
   let number = 1, idle, pending = false, total = 0, direction = 1, preload = 4;
-  let enhanced = true, selected, pressedWord, drag;
+  let enhanced = true, selected, drag;
   let modelJob, modelTimer;
-  let translationMode='follow';
   const hitByButton = new Map(), surfaces = new Map();
   const highlights = document.createElement('div');
   highlights.className='nv-comic-highlights';
@@ -239,51 +221,16 @@ export function bindComic({ api, host, layer, sheet, pop, locale, id, title, esc
     highlights.replaceChildren(...spans);
   }
 
-  function backToSentence() {
-    study.hide();
-    if (!selected) return;
-    pop.hidden=false;
-    positionPanel(pop,sheet,selected.rect);
-    pressedWord?.focus({preventScroll:true});
-  }
-
   function closeAll(restoreFocus=false) {
-    const open=!!selected||!dictionary.hidden;
-    study.hide();
+    const open=!!selected;
+    lookupHost.close();
     pop.hidden=true;
     for (const {box} of selected?.adjustments||[]) box.remove();
     for (const button of selected?.buttons||[]) button.removeAttribute('aria-current');
     if (restoreFocus===true) selected?.trigger?.focus({preventScroll:true});
     selected=null;
-    pressedWord=null;
     highlights.replaceChildren();
     return open;
-  }
-
-  function drawWords(container, card) {
-    const content=document.createDocumentFragment();
-    let offset=0;
-    for (const word of card.passage.words) {
-      if (word.start<offset) continue;
-      content.append(card.passage.text.slice(offset,word.start));
-      const button=document.createElement('button');
-      button.type='button';
-      button.className='nv-comic-word';
-      button.textContent=word.surface;
-      button.onpointerenter=button.onfocus=()=>paintWord(word);
-      button.onpointerleave=button.onblur=()=>{if (dictionary.hidden) highlights.replaceChildren();};
-      button.onclick=()=>{
-        pressedWord=button;
-        pop.hidden=true;
-        study.word(word.base,card.rect,card.passage.text,{...word,translation:card.translation});
-        positionPanel(dictionary,sheet,card.rect);
-        paintWord(word);
-      };
-      content.append(button);
-      offset=word.end;
-    }
-    content.append(card.passage.text.slice(offset));
-    container.replaceChildren(content);
   }
 
   function openCorrection(card) {
@@ -293,6 +240,9 @@ export function bindComic({ api, host, layer, sheet, pop, locale, id, title, esc
     if (!overlay) return;
     card.adjustments=lines.map(line=>editableBox(overlay,comicLineQuad(line,card.aspect),correction.corner));
     for (const button of card.buttons) button.removeAttribute('aria-current');
+    lookupHost.close();
+    selected=card;
+    pop.hidden=false;
     pop.innerHTML=`<form class="nv-comic-correction">
       <div class="rd-pop-head"><strong>${esc(labels.edit)}</strong></div>
       <p class="rd-wait">${esc(correction.adjust)}</p>
@@ -340,7 +290,7 @@ export function bindComic({ api, host, layer, sheet, pop, locale, id, title, esc
         }
       };
     }
-    form.querySelector('[data-back]').onclick=()=>renderSentence(card);
+    form.querySelector('[data-back]').onclick=()=>showSentence(card);
     form.querySelector('textarea')?.focus({preventScroll:true});
     form.onsubmit=async event=>{
       event.preventDefault();
@@ -351,7 +301,7 @@ export function bindComic({ api, host, layer, sheet, pop, locale, id, title, esc
         const charBoxes=recognition?.quad===quad&&recognition.text===text?recognition.boxes:undefined;
         return text&&(text!==line.text||changed||charBoxes)?[{ref:line.ref,text,quad,charBoxes}]:[];
       });
-      if (!corrections.length) {renderSentence(card);return;}
+      if (!corrections.length) {showSentence(card);return;}
       const submit=form.querySelector('[type=submit]');
       submit.disabled=true;
       try {
@@ -376,76 +326,45 @@ export function bindComic({ api, host, layer, sheet, pop, locale, id, title, esc
     };
   }
 
-  function renderSentence(card) {
-    const { passage }=card;
+  /* 这一格对白在页上的位置（屏幕坐标），给点读框定位 */
+  const passageRects=card=>card.buttons.map(button=>button.getBoundingClientRect());
+  const contextOf=card=>({bookId:id,title,sentence:card.passage.text,excerpt:{page:card.page,chapterIdx:card.page-1}});
+  /* 整格对白：和游戏里拖选一句一样，出整句翻译和逐词分段；校订原文从卡片上进 */
+  function showSentence(card) {
     if (selected!==card) return;
     for (const {box} of card.adjustments||[]) box.remove();
     card.adjustments=null;
+    pop.hidden=true;
+    highlights.replaceChildren();
     for (const button of card.buttons) button.setAttribute('aria-current','true');
-    pop.innerHTML=`<div class="rd-pop-head"><strong>${esc(labels.sentence)}</strong></div>
-      <p lang="ja" class="nv-comic-sentence" data-comic-sentence></p><p class="rd-gloss" data-comic-translation>${esc(labels.translating)}</p>
-      <div class="rd-pop-actions"><button type="button" data-close class="rd-link">${esc(labels.close)}</button>
-      <button type="button" data-excerpt class="dl-btn"${passage.excerpt?' disabled':''}>${esc(passage.excerpt?novel.noteSaved:novel.addNote)}</button>
-      ${passage.fragments.some(({line})=>line.ref)?`<button type="button" data-edit class="rd-link">${esc(labels.edit)}</button>`:''}</div>`;
-    const content=pop.querySelector('[data-comic-sentence]');
-    content.setAttribute('aria-label',labels.words);
-    drawWords(content,card);
-    pop.querySelector('[data-close]').onclick=()=>closeAll(true);
-    const edit=pop.querySelector('[data-edit]');
-    if (edit) edit.onclick=()=>openCorrection(card);
-    const excerpt=pop.querySelector('[data-excerpt]');
-    excerpt.onclick=async()=>{
-      if (passage.excerpt) return;
-      excerpt.disabled=true;
-      try {
-        passage.excerpt=await api('novel_excerpt_add',{id,page:card.page,chapterIdx:card.page-1,
-          text:passage.text,translation:card.translation||''});
-        excerpt.textContent=novel.noteSaved;
-        toast?.(novel.noteSaved);
-      } catch (error) {
-        excerpt.disabled=false;
-        toast?.(String(error?.message||error));
-      }
-    };
-    pop.hidden=false;
-    positionPanel(pop,sheet,card.rect);
-    card.result.tokenized?.then(()=>{
-      if (selected===card && content.isConnected && !content.contains(document.activeElement) && dictionary.hidden) drawWords(content,card);
-    });
-    const translation=pop.querySelector('[data-comic-translation]');
-    card.translation='';
-    const mode=translationMode;
-    const translations=passage.translations ||= new Map();
-    const translate=()=>{
-      translation.textContent=labels.translating;
-      if (!translations.has(mode)) {
-        let deadline;
-        const timeout=new Promise(resolve=>{deadline=setTimeout(()=>resolve(''),25000);});
-        const result=Promise.resolve().then(()=>api('daily_translate',{
-          texts:[passage.text],target:locale==='en'?'en':'zh',reader:'novel',mode,source:japanese.test(passage.text)?'ja':'en'
-        })).then(value=>((Array.isArray(value)?value:value?.texts)?.[0]||'').trim()).catch(()=>'');
-        translations.set(mode,Promise.race([result,timeout]).finally(()=>clearTimeout(deadline)));
-      }
-      translations.get(mode).then(text=>{
-        if (selected!==card || !translation.isConnected) return;
-        card.translation=text;
-        translation.textContent=text||labels.noTranslation;
-        if (!text) {
-          const button=document.createElement('button');
-          button.type='button';
-          button.className='rd-link nv-comic-translation-retry';
-          button.textContent=labels.retry;
-          button.onclick=()=>{translations.delete(mode);translate();};
-          translation.append(button);
-        }
-        if (!pop.hidden) positionPanel(pop,sheet,card.rect);
-      });
-    };
-    translate();
+    const text=card.passage.text;
+    lookupHost.range({text,start:0,end:[...text].length,rects:passageRects(card),context:contextOf(card),
+      actions:card.passage.fragments.some(({line})=>line.ref)?[{label:labels.edit,run:()=>openCorrection(card)}]:[]})
+      .catch(error=>toast?.(String(error?.message||error)));
+  }
+  /* 对白已经选中时再点里面的字：查这个词 */
+  function showWord(card,index,point) {
+    const text=card.passage.text;
+    lookupHost.word({text,position:[...text.slice(0,index)].length,point,context:contextOf(card),
+      rects:(start,end)=>{
+        const units=n=>[...text].slice(0,n).join('').length;
+        paintWord({start:units(start),end:units(end)});
+        const marks=[...highlights.children].map(node=>node.getBoundingClientRect());
+        return marks.length?marks:passageRects(card);
+      }}).catch(error=>toast?.(String(error?.message||error)));
+  }
+  /* 指针落在这一格对白的第几个字上：按这一列的方向等分，漫画对白是等宽字 */
+  function charIndex(card,button,x,y) {
+    const fragment=card.passage.fragments[card.buttons.indexOf(button)];
+    if (!fragment) return -1;
+    const rect=button.getBoundingClientRect(), count=fragment.end-fragment.start;
+    const along=fragment.line.vertical?(y-rect.top)/Math.max(1,rect.height):(x-rect.left)/Math.max(1,rect.width);
+    return fragment.offset+fragment.start+Math.max(0,Math.min(count-1,Math.floor(along*count)));
   }
 
-  function openSentence(passage, trigger) {
-    if (selected?.passage===passage && !pop.hidden && pop.querySelector('[data-comic-sentence]')) return;
+  function openSentence(passage, trigger, point) {
+    /* 这一格刚被这次按下收起（lookup-host 在按下时收卡片）：算作在选中的对白里点字 */
+    const again=point&&lastClosed?.passage===passage&&performance.now()-lastClosed.at<900;
     closeAll();
     const hits=[...hitByButton].filter(([,value])=>value===passage).map(([button])=>button);
     const overlay=trigger.closest('.nv-comic-layer'), page=Number(overlay.dataset.page);
@@ -453,8 +372,21 @@ export function bindComic({ api, host, layer, sheet, pop, locale, id, title, esc
     selected={passage,buttons:hits,trigger,rect:sentenceBounds(hits),page,result,aspect:result.aspect};
     overlay.append(highlights);
     for (const button of hits) button.setAttribute('aria-current','true');
-    renderSentence(selected);
+    const index=again?charIndex(selected,trigger,point.x,point.y):-1;
+    if (index>=0&&japanese.test(passage.text[index]||'')) showWord(selected,index,point);
+    else showSentence(selected);
   }
+  let lastClosed=null;
+  const offClosed=lookupHost.onClosed(()=>{
+    if (!selected||!pop.hidden) return;
+    lastClosed={passage:selected.passage,at:performance.now()};
+    for (const button of selected.buttons) button.removeAttribute('aria-current');
+    highlights.replaceChildren();
+    selected=null;
+  });
+  /* 点读设置的胶囊：放右下角，让开底部的缩略图条 */
+  lookupHost.capsule(true,{right:12,bottom:96});
+  signal.addEventListener('abort',()=>{offClosed();lookupHost.capsule(false);},{once:true});
 
   function pageHit(x,y) {
     const boxes=document.elementsFromPoint(x,y)
@@ -557,8 +489,7 @@ export function bindComic({ api, host, layer, sheet, pop, locale, id, title, esc
       setPolygon(button,projectComicRect(line,quadBounds(rects.flatMap(rectQuad)),result.aspect));
       button.onclick=event=>{
         const target=event.detail>0?pageHit(event.clientX,event.clientY)||button:button;
-        openSentence(hitByButton.get(target)||passage,target);
-        if (!event.detail) pop.querySelector('.nv-comic-word, [data-close]')?.focus({preventScroll:true});
+        openSentence(hitByButton.get(target)||passage,target,event.detail>0?{x:event.clientX,y:event.clientY}:null);
       };
       hitByButton.set(button,passage);
       surface.buttons.push(button);
@@ -572,13 +503,13 @@ export function bindComic({ api, host, layer, sheet, pop, locale, id, title, esc
         overlay.append(highlights);
         selected.trigger=selected.buttons[0];
         selected.rect=sentenceBounds(selected.buttons);
-        positionPanel(pop.hidden?dictionary:pop,sheet,selected.rect);
+        if (!pop.hidden) positionPanel(pop,sheet,selected.rect);
       }
     }
   }
 
   sheet.addEventListener('pointerdown',event=>{
-    if (pop.contains(event.target)||dictionary.contains(event.target)||event.target.closest('.nv-comic-adjust')) return;
+    if (pop.contains(event.target)||event.target.closest('.nv-comic-adjust')) return;
     const button=pageHit(event.clientX,event.clientY)||event.target.closest('.nv-comic-line-hit');
     const passage=hitByButton.get(button);
     if (!passage) {closeAll();return;}
@@ -667,10 +598,10 @@ export function bindComic({ api, host, layer, sheet, pop, locale, id, title, esc
   signal.addEventListener('abort', () => { clearTimeout(idle); pages.clear(); }, { once: true });
   refresh();
   return {
-    close() { return dictionary.hidden ? closeAll() : (backToSentence(), true); },
+    close() { return closeAll(); },
     dismiss: closeAll,
     count(count) { total = count; },
-    setTranslationMode(value) { translationMode=value; if (selected&&!pop.hidden) renderSentence(selected); },
+    setTranslationMode() { /* 整句翻译走点读框自己的翻译设置（胶囊 → 翻译） */ },
     setPreload(value) { preload=value; schedule(); },
     page(next) {
       if (number === next) return;

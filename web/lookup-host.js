@@ -1,0 +1,226 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+/* 文库、漫画、日报的点读。
+   点读框、胶囊和设置面板只有一份，归游戏阅读层（web/reader/modules）所有；这里把那一层以透明 iframe（reader/library.html）
+   盖在主窗口上，阅读页只负责告诉它「点了哪句话的第几个字、字画在哪里」。所以外观和功能跟 Alt+T 里的完全一样，
+   不另画一张卡片。
+   坐标：iframe 铺满窗口，主窗口和它的客户区坐标是同一套。
+   鼠标：平时这一层不接事件（pointer-events:none），指针移到卡片、面板、胶囊上才接，移开就还给书页。 */
+
+const HIGHLIGHT = 'mg-lookup';
+const JAPANESE = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}々〆ヶー]/u;
+const SKIP = 'rt,rp,[data-reader-ruby],[data-lookup-skip]';
+
+let frame = null, ready = null, host = null;
+let capsule = { shown: false, inset: {} };
+const closed = new Set();
+
+const plainRect = r => ({ left: r.left, top: r.top, right: r.right, bottom: r.bottom, width: r.width, height: r.height });
+const clearHighlight = () => { try { CSS.highlights?.delete(HIGHLIGHT); } catch { /* 没有 Highlight API 就不标 */ } };
+
+function route() {
+  /* 指针到了卡片 / 面板 / 胶囊上：让那一层接事件。移开由它自己还回来（library-bootstrap.js） */
+  addEventListener('pointermove', event => {
+    if (host && frame.style.pointerEvents !== 'auto' && host.solid(event.clientX, event.clientY)) frame.style.pointerEvents = 'auto';
+  }, { capture: true, passive: true });
+  /* 触屏和笔没有先行的移动：按下时落在那一层上，就替它点一下 */
+  addEventListener('pointerdown', event => {
+    if (!host) return;
+    if (event.pointerType !== 'mouse' && host.solid(event.clientX, event.clientY)) {
+      event.preventDefault(); event.stopPropagation();
+      frame.style.pointerEvents = 'auto';
+      frame.contentDocument.elementFromPoint(event.clientX, event.clientY)?.click();
+      return;
+    }
+    /* 和游戏里一样：点卡片以外的地方，卡片就收起；点到另一个词会马上开新的 */
+    if (host.isOpen()) host.close();
+  }, true);
+  addEventListener('keydown', event => {
+    if (event.key !== 'Escape' || !host) return;
+    if (host.isOpen()) { event.stopPropagation(); event.preventDefault(); host.close(); }
+    else if (host.menuOpen()) { event.stopPropagation(); event.preventDefault(); host.closeMenu(); }
+  }, true);
+}
+
+function mount() {
+  if (ready) return ready;
+  frame = document.createElement('iframe');
+  frame.className = 'mg-lookup-host';
+  frame.setAttribute('tabindex', '-1');
+  frame.setAttribute('aria-label', 'MeguLit lookup');
+  frame.style.cssText = 'position:fixed;inset:0;width:100%;height:100%;border:0;margin:0;padding:0;background:transparent;pointer-events:none;z-index:2100';
+  frame.src = new URL('./reader/library.html', import.meta.url).href;
+  ready = new Promise((resolve, reject) => {
+    addEventListener('megulit-lookup-host', event => {
+      if (!event.detail?.ready) {
+        frame.remove(); frame = null; ready = null;
+        reject(Error(event.detail?.error || 'LOOKUP_HOST_FAILED'));
+        return;
+      }
+      host = frame.contentWindow.__megulitLibraryHost;
+      /* 两边配色方案不一致时浏览器会给 iframe 垫一层不透明底 */
+      frame.style.colorScheme = frame.contentDocument.documentElement.style.colorScheme || 'normal';
+      host.onClosed(() => { clearHighlight(); for (const fn of closed) { try { fn(); } catch { /* 页面已经关了 */ } } });
+      host.capsule(capsule.shown, capsule.inset);
+      resolve(host);
+    }, { once: true });
+  });
+  document.body.append(frame);
+  if (!route.done) { route.done = true; route(); }
+  return ready;
+}
+
+/* 点读框不盖主窗口的顶栏：能用的范围从页面内容区的上沿开始（全屏阅读时就是整个窗口） */
+function prepare(h, context) {
+  h.setContext(context || {});
+  h.setArea({ top: Math.max(0, document.querySelector('#main')?.getBoundingClientRect().top || 0) });
+}
+
+/* 点一个字：text 是这句话，position 是点到的字（按字符数）。rects 给出查到的词画在哪里：
+   数组，或 (start, end) => 数组，后者在查到词的范围后才调用。返回查到的范围 {start, end}；被后一次点读顶掉时是 null */
+async function word({ text, position, rects, point, context, actions }) {
+  const h = await mount();
+  prepare(h, context);
+  const list = typeof rects === 'function' ? (start, end) => rects(start, end).map(plainRect) : (rects || []).map(plainRect);
+  return h.word({ text, position, rects: list, point, actions });
+}
+
+/* 拖选一段：和游戏里拖选台词一样，出选区翻译和逐词分段 */
+async function range({ text, start, end, rects, point, context, actions }) {
+  const h = await mount();
+  prepare(h, context);
+  h.range({ text, start, end, rects: (rects || []).map(plainRect), point, actions });
+}
+
+/* 这一句：position 所在、以 。！？ 结尾的那一句和它在 text 里的起点。整段太长时给 AI 解释和做卡都不合适 */
+export function sentenceAt(text, position) {
+  const chars = [...String(text || '')];
+  const at = Math.max(0, Math.min(chars.length - 1, position));
+  let start = at, end = at;
+  while (start > 0 && !/[。！？!?\n]/.test(chars[start - 1])) start--;
+  while (end < chars.length && !/[。！？!?\n]/.test(chars[end])) end++;
+  while (end < chars.length && /[。！？!?」』）)]/.test(chars[end])) end++;
+  while (start < at && /[\s　]/.test(chars[start])) start++;
+  return { text: chars.slice(start, end).join(''), start, end };
+}
+
+/* 一块 DOM 文字去掉注音后的纯文本，和 DOM 位置 ↔ 纯文本位置（按字符数）的换算 */
+export function textOf(block) {
+  const parts = [];
+  let length = 0;
+  const walker = document.createTreeWalker(block, NodeFilter.SHOW_TEXT, {
+    acceptNode: node => node.parentElement?.closest(SKIP) ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT
+  });
+  for (let node; (node = walker.nextNode());) {
+    const size = [...node.data].length;
+    parts.push({ node, start: length, size });
+    length += size;
+  }
+  const text = parts.map(part => part.node.data).join('');
+  const units = (data, count) => [...data].slice(0, count).join('').length;
+  return {
+    text,
+    /* DOM 位置（文本节点 + UTF-16 偏移）在纯文本里是第几个字符；不在这块里是 -1 */
+    offset(node, unit) {
+      const part = parts.find(item => item.node === node);
+      return part ? part.start + [...node.data.slice(0, unit)].length : -1;
+    },
+    /* 纯文本的一段在 DOM 里的 Range */
+    range(start, end) {
+      const place = (position, closing) => {
+        for (const part of parts) {
+          if (position < part.start + part.size || (closing && position === part.start + part.size)) {
+            return [part.node, units(part.node.data, position - part.start)];
+          }
+        }
+        const last = parts.at(-1);
+        return last ? [last.node, last.node.data.length] : null;
+      };
+      const from = place(start, false), to = place(end, true);
+      if (!from || !to) return null;
+      const result = document.createRange();
+      result.setStart(...from); result.setEnd(...to);
+      return result;
+    }
+  };
+}
+
+/* 指针下面是这块文字的第几个字符；不在字上是 -1 */
+export function charAt(block, x, y, plain = textOf(block)) {
+  const caret = document.caretRangeFromPoint?.(x, y);
+  const node = caret?.startContainer;
+  if (!node || node.nodeType !== 3 || !block.contains(node) || node.parentElement?.closest(SKIP)) return -1;
+  /* 光标位置在两个字之间：看指针落在前一个字还是后一个字的框里 */
+  const probe = document.createRange();
+  for (const unit of [caret.startOffset, caret.startOffset - 1]) {
+    if (unit < 0 || unit >= node.data.length) continue;
+    const size = node.data.codePointAt(unit) > 0xffff ? 2 : 1;
+    probe.setStart(node, unit); probe.setEnd(node, unit + size);
+    for (const r of probe.getClientRects()) {
+      if (x >= r.left - 1 && x <= r.right + 1 && y >= r.top - 1 && y <= r.bottom + 1) return plain.offset(node, unit);
+    }
+  }
+  return -1;
+}
+
+function mark(domRange) {
+  try {
+    if (domRange && window.Highlight && CSS.highlights) CSS.highlights.set(HIGHLIGHT, new Highlight(domRange));
+  } catch { /* 没有 Highlight API 就不标 */ }
+}
+
+/* 一页由 DOM 文字组成的阅读视图（日报、日中对照）接点读：点字查词，拖选一段出选区翻译。
+   blockOf(node) 返回这个节点所在的那一段日文（没有就是 null），contextOf(block) 返回出处（书、文章）。 */
+export function bindTextLookup({ root, blockOf, contextOf = () => ({}), signal }) {
+  let pressed = null;
+  const context = (block, sentence) => ({ ...contextOf(block), sentence });
+  root.addEventListener('pointerdown', event => { pressed = event.button === 0 ? { x: event.clientX, y: event.clientY } : null; }, { signal });
+  root.addEventListener('click', event => {
+    const origin = pressed; pressed = null;
+    if (event.button !== 0 || event.target.closest('button,a,input,select,textarea,summary')) return;
+    if (origin && Math.hypot(event.clientX - origin.x, event.clientY - origin.y) > 4) return;
+    const selection = getSelection();
+    if (selection && !selection.isCollapsed) return;
+    const block = blockOf(event.target);
+    if (!block) return;
+    const plain = textOf(block), position = charAt(block, event.clientX, event.clientY, plain);
+    if (position < 0 || !JAPANESE.test([...plain.text][position] || '')) return;
+    const sentence = sentenceAt(plain.text, position);
+    let hit = null;
+    word({
+      text: sentence.text, position: position - sentence.start, point: { x: event.clientX, y: event.clientY },
+      context: context(block, sentence.text),
+      rects: (start, end) => { hit = plain.range(sentence.start + start, sentence.start + end); return hit ? [...hit.getClientRects()] : []; }
+    }).then(found => { if (found && hit) mark(hit); }).catch(error => console.error('lookup', error));
+  }, { signal });
+  root.addEventListener('mouseup', event => {
+    if (event.button !== 0) return;
+    const selection = getSelection();
+    if (!selection || selection.isCollapsed || !selection.rangeCount) return;
+    const picked = selection.getRangeAt(0);
+    const block = blockOf(picked.startContainer.nodeType === 3 ? picked.startContainer.parentElement : picked.startContainer);
+    if (!block || !block.contains(picked.endContainer)) return;
+    const plain = textOf(block);
+    const start = plain.offset(picked.startContainer, picked.startOffset), end = plain.offset(picked.endContainer, picked.endOffset);
+    if (start < 0 || end <= start || !JAPANESE.test([...plain.text].slice(start, end).join(''))) return;
+    /* 给整句作上下文：从选区所在句的句首到句尾 */
+    const first = sentenceAt(plain.text, start), last = sentenceAt(plain.text, end - 1);
+    const text = [...plain.text].slice(first.start, last.end).join('');
+    range({ text, start: start - first.start, end: end - first.start, rects: [...picked.getClientRects()],
+      point: { x: event.clientX, y: event.clientY }, context: context(block, text) }).catch(error => console.error('lookup', error));
+  }, { signal });
+  signal?.addEventListener('abort', () => { clearHighlight(); host?.close(); }, { once: true });
+}
+
+export const lookupHost = {
+  word, range,
+  close() { host?.close(); },
+  /* 阅读页打开时显示胶囊；inset 是右边、下边要让开的宽度（阅读页自己的按钮） */
+  capsule(shown, inset = {}) {
+    capsule = { shown: shown === true, inset };
+    if (capsule.shown) mount().catch(error => console.error('lookup host', error));
+    host?.capsule(capsule.shown, capsule.inset);
+    if (!capsule.shown) { host?.close(); host?.closeMenu(); }
+  },
+  /* 卡片收起时通知一次（阅读页用来去掉自己画的选中标记） */
+  onClosed(fn) { closed.add(fn); return () => closed.delete(fn); }
+};

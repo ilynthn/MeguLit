@@ -1,0 +1,14 @@
+/* SPDX-License-Identifier: GPL-3.0-or-later */
+/* 文库、漫画、日报里的点读宿主（library.html）：阅读层模块原样运行，面板、点读框、胶囊的样子都是游戏里那一套。
+   这里只把离了游戏就没有意义的部分收起来：校准、内嵌、对话记录、热键、台词译文的显示方式。 */
+body.megulit-library-host .megulit-menu-tabs :is([data-menu-key=text],[data-menu-key=calibrate],[data-menu-key=mask],[data-menu-key=log],[data-menu-key=hotkeys],[data-menu-key=about]),
+body.megulit-library-host .megulit-cn-dialog :is([data-menu-category=text],[data-menu-category=calibrate],[data-menu-category=mask],[data-menu-category=log],[data-menu-category=hotkeys],[data-menu-category=about]){display:none!important}
+/* 标题栏：「绑定游戏后…」、Alt+M / Alt+H 的按键提示、游戏新手引导 */
+body.megulit-library-host .megulit-menu-header :is([data-calibration-current],small[data-mg-keys],#mg-menu-tour){display:none!important}
+/* 翻译：留翻译引擎和它的设置；台词译文怎么显示、汉化脚本、选项译文是游戏画面上的事 */
+body.megulit-library-host [data-menu-category=translate]>label:has(input:is([name=galTranslationBlur],[name=enabled],[name=transparent],[name=scriptTranslation])),
+body.megulit-library-host [data-menu-category=translate]>:is(.megulit-script-hint,.megulit-look-choice){display:none!important}
+/* 外观：对话记录没有；重置所有设置会连游戏的一起重置，留在游戏里的面板做 */
+body.megulit-library-host :is([data-look-tile=log],[data-look-group=log],.megulit-reset-zone){display:none!important}
+/* 游戏里这一行写的是台词译文的来源（剧本、汉化补丁…），书页上没有这回事 */
+body.megulit-library-host .megulit-translation-origin{display:none!important}

@@ -15,7 +15,7 @@
  /* 2026-11-26 (QQ #1139) a dragged or long-pressed phrase is translated by the line translation chain (reader.cjs lookupTranslate) */
  const translateSelection=args=>new Promise((resolve,reject)=>{const id=++serial,timer=setTimeout(()=>{pending.delete(id);reject(Error('选区翻译超时，请稍后重试'));},30000);
   pending.set(id,{resolve,reject,timer});send({type:'lookupTranslate',id,args:{text:args.text,start:args.start,end:args.end}});});
- function close(keepSurface=false){stopDrag?.();if(!keepSurface)try{getSelection()?.removeAllRanges();}catch{}b.refreshTranslationOrigin=null;pointSerial++;serial++;card?.remove();card=null;current=null;b.selectionActive=false;
+ function close(keepSurface=false){stopDrag?.();if(card&&!keepSurface)try{b.lookupClosed?.();}catch{}if(!keepSurface)try{getSelection()?.removeAllRanges();}catch{}b.refreshTranslationOrigin=null;pointSerial++;serial++;card?.remove();card=null;current=null;b.selectionActive=false;
   for(const p of pending.values()){clearTimeout(p.timer);p.reject(Error('选区已关闭'));}pending.clear();document.body.classList.remove('megulit-selection-open');try{send({
   type:'lookupCancel'});if(!keepSurface)send({type:'galLookup',open:false});}catch{}}
  function textBlock(word){const root=anchor?.closest?.('.sentence-text,.megulit-log-src');if(!root)return word;const own=root.getBoundingClientRect(),parent=root.parentElement?.getBoundingClientRect?.();
@@ -40,7 +40,7 @@
  /* the part of the reader window on the monitor's work area (window coordinates): the reader window can be larger than the monitor
     or hang over its edge (game window partly off screen, overlay spanning monitors, taskbar), and a card clamped to the window alone
     then lands off screen. Falls back to the window when the screen numbers are missing or nonsense. */
- function view(){const w={left:0,top:0,right:innerWidth,bottom:innerHeight};try{const sx=Number(window.screenX)||0,sy=Number(window.screenY)||0,al=Number(screen.availLeft),at=Number(screen.availTop),
+ function view(){const w={left:0,top:0,right:innerWidth,bottom:innerHeight};/* another host (books, comics, the daily paper) says which part of its window the card may use: below its title bar */{const own=window.__megulitReaderHost?.view?.();if(own)return {left:Math.max(0,Number(own.left)||0),top:Math.max(0,Number(own.top)||0),right:Math.min(innerWidth,Number(own.right)||innerWidth),bottom:Math.min(innerHeight,Number(own.bottom)||innerHeight)};}try{const sx=Number(window.screenX)||0,sy=Number(window.screenY)||0,al=Number(screen.availLeft),at=Number(screen.availTop),
   aw=Number(screen.availWidth),ah=Number(screen.availHeight);if(![al,at,aw,ah].every(Number.isFinite)||aw<200||ah<200)return w;const v={left:Math.max(0,al-sx),top:Math.max(0,at-sy),
   right:Math.min(innerWidth,al+aw-sx),bottom:Math.min(innerHeight,at+ah-sy)};return v.right-v.left>=240&&v.bottom-v.top>=160?v:w;}catch{return w;}}
  /* last word on placement: whatever the rules above chose, the whole card stays inside the visible area */
@@ -272,6 +272,15 @@
   try{const result=await b.localLookup('lookup_at_position',{text,position:index});if(!result||ticket!==pointSerial)return;const dpr=devicePixelRatio||1,x=Number(m.x)/dpr-screenX,
    y=Number(m.y)/dpr-screenY,r={left:x-10,right:x+10,top:y-14,bottom:y+14,width:20,height:28};r.__megulitPoint={x,y};show({text,sentenceMark,start:result.start,end:result.end},r,result);}
   catch(e){if(ticket===pointSerial)b.learningStatus?.({learningMessage:e.message||'本地点词失败'});}};
+ /* 2026-12-04 (owner: 「文库和漫画还有日报的点读…功能和外观和 alt+t 的点读框完全一样」) a word of a text another page draws (a book,
+    a comic page, the daily paper; web/lookup-host.js): the same lookup and the same card, anchored on the rectangles that page
+    gives (this window's px). Resolves to the looked-up range so the page can mark the word; null when a later lookup took over. */
+ b.lookupAt=async({text,position,rects,point})=>{text=String(text||'');if(!text||!Number.isInteger(position)||position<0)return null;const ticket=++pointSerial,
+  result=await b.localLookup('lookup_at_position',{text,position});if(!result||ticket!==pointSerial)return null;/* rects may wait for the range that was found */const list=(typeof rects==='function'?rects(result.start,result.end):rects||[]).filter(r=>r&&(r.width||r.height)),
+  at={getClientRects:()=>list,getBoundingClientRect:()=>list[0]};if(point)at.__megulitPoint=point;show({text,start:result.start,end:result.end},at,result);return {start:result.start,end:result.end};};
+ /* a dragged phrase of such a text: the card with 选区翻译 and the phrase analysis, as after a drag on a game line */
+ b.lookupRange=({text,start,end,rects,point})=>{text=String(text||'');if(!text||!(end>start))return;pointSerial++;const list=(rects||[]).filter(r=>r&&(r.width||r.height)),
+  at={getClientRects:()=>list,getBoundingClientRect:()=>list[0]};if(point)at.__megulitPoint=point;show({text,start,end},at);};
  async function showPoint(token){const ticket=++pointSerial;const {chars,text}=paragraphText(token),index=chars.indexOf(token),sentenceMark=b.cardinalPair?.selection?.(token,text);if(index<0)return;const position=chars.slice(0,
   index).reduce((n,t)=>n+[...t.textContent].length,0);try{const result=await b.localLookup('lookup_at_position',{text,position});if(result&&ticket===pointSerial&&token.isConnected&&paragraphText(token).text===text){
   const range=document.createRange();let n=0,first=null,last=null;for(const c of chars){const len=[...c.textContent].length;if(n+len>result.start&&n<result.end){

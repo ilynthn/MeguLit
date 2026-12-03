@@ -7,6 +7,7 @@ if(!globalThis.MeguLitFurigana&&/^(?:file|https?):/i.test(import.meta.url)){
  const m=await import('./reader/modules/furigana.js').catch(()=>null),api=m?.default||m;
  if(api?.splitReading&&!globalThis.MeguLitFurigana)globalThis.MeguLitFurigana=api;
 }
+import {bindTextLookup,lookupHost} from './lookup-host.js';
 export const dailyLabel={zh:'日报',ja:'日報',en:'Daily'};
 const W={
  zh:{kinds:{person:'人名',org:'组织',work:'作品',place:'地名',product:'商品',event:'事件'},mtNote:'当前为微软机器翻译，效果一般。想要更好的译文，可以在设置 › 翻译里接入自己的 AI API',mtGo:'去设置',mtClose:'不再提示',catGal:'Galgame',catAcg:'ACG · 动画漫画',catLn:'轻小说',glossFrom:{dict:'词典',ai:'AI 注释',mt:'机器翻译'},wReading:'读音',wGloss:'释义',wSource:'出处',trWhy:{LOCAL_MODEL_MISSING:'本地模型还没下载',API_KEY_MISSING:'没有填 API Key',TRANSLATION_HTTP_429:'翻译服务请求太频繁',NETWORK:'连不上翻译服务',TIMEOUT:'翻译服务超时',other:'翻译服务没有返回结果'},rdJa:'日文',rdTr:'译文',rdBi:'双语',rdOrig:'原文网页',rdClose:'关闭',rdLoading:'正在取原文…',rdFail:'原文暂时打不开，可以去原网页看',rdTrFail:'翻译暂时不可用',rdHint:'点一个词查词，拖选一段查短语',rdAnki:'加入 Anki · megulit_news',rdAnkiOk:'已加入 megulit_news',rdAnkiFail:'没加进 Anki：',rdMore:'在查词面板打开',rdNone:'词典里没查到',rdVia:{fast:'本机加速直连',direct:'本机直连',relay:'MeguLit 中转'},news:'Galgame 新闻',words:'今日热词',all:'全部',updated:'更新于',refresh:'刷新',issue:'第 {n} 号',lookup:'查词',read:'阅读原文',source:'来源',
@@ -112,111 +113,16 @@ export function trReason(e,w){const m=String(e?.message||e||'');const code=Objec
 function defs(v){if(Array.isArray(v))return v.map(defs).filter(Boolean).join('；');if(v&&typeof v==='object')return Object.values(v).map(defs).filter(Boolean).join('；');const t=String(v??'');if(/^[\[{]/.test(t.trim()))try{return defs(JSON.parse(t));}catch{}return t;}
 /* tokens carry a reading only when the dictionary settled it; ruby is drawn over kanji runs only */
 export function paragraphHTML(p,esc,showReading=true){return p.tokens?.length?p.tokens.map(t=>/^[\s\p{P}\p{S}]+$/u.test(t.s)?esc(t.s):`<span class="rd-t" data-b="${esc(t.b)}" data-r="${esc(t.r||'')}">${showReading?rubyHTML(t.s,t.r,esc):esc(t.s)}</span>`).join(''):esc(p.text);}
-export function readerShell(item,w,esc){return `<div class="rd" role="dialog" aria-modal="true" aria-label="${esc(item.title)}"><div class="rd-scrim" data-rd-close></div><section class="rd-sheet"><header class="rd-bar"><span class="rd-src">${esc(item.source)}</span><div class="rd-modes" role="tablist">${MODES.map(m=>`<button type="button" role="tab" data-rd-mode="${m}" aria-selected="${m==='ja'}">${w[{ja:'rdJa',tr:'rdTr',bi:'rdBi'}[m]]}</button>`).join('')}<span class="rd-mode-ink" aria-hidden="true"></span></div><span class="rd-bar-end"><button type="button" class="rd-link" data-rd-orig>${w.rdOrig}</button><button type="button" class="dl-icon rd-x" data-rd-close aria-label="${w.rdClose}" title="${w.rdClose}"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 3l10 10M13 3L3 13" stroke="currentColor" stroke-width="1.4"/></svg></button></span></header><article class="rd-body"><h1>${esc(item.title)}</h1><p class="rd-meta">${esc(item.source)}${item.date?' · '+esc(new Date(item.date).toLocaleString()):''}<span class="rd-via"></span></p><p class="rd-hint">${w.rdHint}</p><div class="rd-text" data-mode="ja"><p class="rd-wait">${w.rdLoading}</p></div></article><div class="rd-pop" hidden></div></section></div>`;}
+export function readerShell(item,w,esc){return `<div class="rd" role="dialog" aria-modal="true" aria-label="${esc(item.title)}"><div class="rd-scrim" data-rd-close></div><section class="rd-sheet"><header class="rd-bar"><span class="rd-src">${esc(item.source)}</span><div class="rd-modes" role="tablist">${MODES.map(m=>`<button type="button" role="tab" data-rd-mode="${m}" aria-selected="${m==='ja'}">${w[{ja:'rdJa',tr:'rdTr',bi:'rdBi'}[m]]}</button>`).join('')}<span class="rd-mode-ink" aria-hidden="true"></span></div><span class="rd-bar-end"><button type="button" class="rd-link" data-rd-orig>${w.rdOrig}</button><button type="button" class="dl-icon rd-x" data-rd-close aria-label="${w.rdClose}" title="${w.rdClose}"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 3l10 10M13 3L3 13" stroke="currentColor" stroke-width="1.4"/></svg></button></span></header><article class="rd-body"><h1>${esc(item.title)}</h1><p class="rd-meta">${esc(item.source)}${item.date?' · '+esc(new Date(item.date).toLocaleString()):''}<span class="rd-via"></span></p><p class="rd-hint">${w.rdHint}</p><div class="rd-text" data-mode="ja"><p class="rd-wait">${w.rdLoading}</p></div></article></section></div>`;}
 /* dismissed for this run of the app only */
 let mtHidden=false;
-/* strip <rt>/<rp> from a dragged range so phrase lookup gets plain Japanese even if a browser includes ruby text */
-export function selectionText(sel){
- if(!sel||!sel.rangeCount||sel.isCollapsed)return '';
- const frag=sel.getRangeAt(0).cloneContents();
- frag.querySelectorAll?.('rt,rp,[data-reader-ruby]').forEach(n=>n.remove());
- return (frag.textContent||'').trim();
-}
-/* 点读与拖选查词：点 .rd-t 词或拖选一段（40 字以内）弹出 .rd-pop 词典卡，可加进 Anki、跳到完整查词。
-   日报阅读器和文库的日中对照阅读（web/novel-web.js）共用这一份。sheet 是 pop 的定位容器（position:relative 或滚动容器），
-   sentenceOf(node) 给出这个词所在的整句，source 是 Anki 卡片上记的出处 {link,title}。 */
-export function bindLookup({text,heading,sheet,pop,api,locale,esc,toast,lookup,sentenceOf,source,onMore,onBack,signal,keepInView=false,translateMissing=true,translateSelection=false,manual=false}){
- const w=W[locale]||W.zh;let popTicket=0;
- const areas=heading?[heading,text]:[text];
- const clearHighlight=()=>areas.forEach(area=>area.querySelectorAll('.rd-t.on').forEach(node=>node.classList.remove('on')));
- const hide=()=>{const visible=!pop.hidden;++popTicket;pop.hidden=true;clearHighlight();return visible;};
-  const show=async(query,rect,sentence,selected=false,wordContext)=>{
-  query=query.trim().slice(0,selected?1200:40);if(!query)return;const ticket=++popTicket,box=sheet.getBoundingClientRect();
-  pop.hidden=false;pop.style.left=Math.max(12,Math.min(rect.left-box.left,box.width-344))+'px';pop.style.top=(rect.bottom-box.top+sheet.scrollTop+10)+'px';
-  const position=()=>{if(!keepInView)return;const width=pop.offsetWidth,height=pop.offsetHeight;
-   pop.style.left=Math.max(12,Math.min(rect.left-box.left,box.width-width-12))+'px';
-   const below=rect.bottom-box.top+10, above=rect.top-box.top-height-10;
-   pop.style.top=Math.max(12,Math.min(below+height<=box.height-12?below:above,box.height-height-12))+'px';};
-  pop.innerHTML=`<div class="rd-pop-head"><strong>${esc(query)}</strong></div><p class="rd-wait">…</p>`;pop.classList.remove('rd-pop-in');void pop.offsetWidth;pop.classList.add('rd-pop-in');
-  position();
-  if(selected){
-   let translated='';
-   try{const result=await api('daily_translate',{texts:[query],target:locale==='en'?'en':'zh',reader:'novel',source:'ja'});
-    translated=String((Array.isArray(result)?result:result?.texts)?.[0]||'').trim();}catch{}
-   if(ticket!==popTicket)return;
-   pop.innerHTML=`<div class="rd-pop-head"><strong>${esc(w.rdTr)}</strong></div><p class="rd-gloss rd-selected-source" lang="ja">${esc(query)}</p><p class="rd-gloss" data-rd-selection-translation>${esc(translated||w.rdTrFail)}</p>`;
-   position();
-   return;
-  }
-  /* 2026-11-12 (user: clicking ソロデベロッパー showed ロディー朝): the online dictionary answers an unknown loanword with near
-     spellings of other words. Only entries whose spelling or reading is the clicked word, or part of it (2+ characters),
-     are shown; with none, the word itself and a machine translation. */
-  const flat=v=>String(v||'').replace(/[\s・ー\-]/g,''),q=flat(query),fits=e=>{const sp=flat(e?.spelling),rd=flat(String(e?.pron||e?.reading||'').split(/\s/)[0]);return !!sp&&(sp===q||rd===q||[...sp].length>=2&&(q.includes(sp)||sp.includes(q))||[...rd].length>=2&&(q.includes(rd)||rd.includes(q)));};
-  const search={query,operationId:crypto.randomUUID(),...(source?.bookId?{bookId:source.bookId,sentence}:{})};
-  let items=[];try{items=(await api('dictionary',{...search,source:'moji'})||[]).filter(fits);}catch{}if(!items?.length)try{items=(await api('dictionary',{...search,source:'local'})||[]).filter(fits);}catch{}
-  let gloss='';if(!items?.length&&translateMissing){try{const r=await api('daily_translate',{texts:[query],target:locale==='en'?'en':'zh'}),o=Array.isArray(r)?r:r?.texts;gloss=String(o?.[0]||'').trim();}catch{}}
-  if(ticket!==popTicket)return;const top=(items||[]).slice(0,3),first=top[0],reading=first?String(first.pron||first.reading||'').split(/\s/)[0]:'';
-  pop.innerHTML=`<div class="rd-pop-head"><strong>${esc(first?.spelling||query)}</strong>${reading?`<span>${esc(reading)}</span>`:''}</div>${top.length?`<ol>${top.map(e=>`<li><b>${esc(e.spelling||'')}</b> <small>${esc(String(e.pron||e.reading||''))}</small><p>${esc(defs(e.definition).slice(0,220))}</p></li>`).join('')}</ol>`:(gloss?`<p class="rd-gloss">${esc(gloss)}</p><p class="rd-wait">${w.rdNone}</p>`:`<p class="rd-wait">${w.rdNone}</p>`)}<div class="rd-pop-actions"><button type="button" class="dl-btn" data-rd-anki ${first?'':'disabled'}>${w.rdAnki}</button><button type="button" class="rd-link" data-rd-more>${w.rdMore}</button></div>`;
-  position();
-  pop.querySelector('[data-rd-more]').onclick=()=>{onMore?.();lookup?.(query);};
-  const add=pop.querySelector('[data-rd-anki]');
-  if(first){
-   const identity={term:first.spelling||query,reading,link:source?.link||''};
-   const markAdded=()=>{add.disabled=true;add.textContent=source?.bookId?'✓ Anki':'✓ megulit_news';add.setAttribute('aria-label',w.rdAnkiOk);};
-   add.disabled=true;
-   Promise.resolve().then(()=>api('daily_anki',{...identity,check:true})).then(result=>{
-    if(result?.added)markAdded();else add.disabled=false;
-   }).catch(()=>{add.disabled=false;});
-   add.onclick=async()=>{
-    add.disabled=true;
-    try{
-     if(source?.bookId)await api('dictionary_anki',{bookId:source.bookId,word:first.spelling||query,sentence,translation:wordContext?.translation});
-     else await api('daily_anki',{...identity,meaning:defs(first.definition).slice(0,2000),sentence,title:source?.title||''});
-     markAdded();
-     toast?.(w.rdAnkiOk);
-    }catch(e){add.disabled=false;toast?.(w.rdAnkiFail+String(e?.message||e).replace(/^Error:\s*/,''));}
-   };
-  }
-  if(source?.bookId&&first){
-   const label=({zh:'收录单词',ja:'単語を保存',en:'Save word'})[locale];
-   const save=document.createElement('button');
-   save.type='button';save.className='rd-link';save.textContent=label;
-   save.onclick=async()=>{
-    save.disabled=true;
-    try{await api('novel_save_word',{id:source.bookId,word:wordContext?.surface||query,sentence,offset:wordContext?.start,translation:wordContext?.translation});save.textContent='✓ '+label;}
-    catch(error){save.disabled=false;toast?.(String(error?.message||error));}
-   };
-   pop.querySelector('.rd-pop-actions').append(save);
-  }
-  if(onBack)onBack(pop);
- };
-
- const handleSelection=event=>{const sel=getSelection(),picked=selectionText(sel);
-  if(!event.defaultPrevented&&picked&&text.contains(sel.anchorNode)&&text.contains(sel.focusNode)&&/[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}]/u.test(picked)){
-   clearHighlight();
-   show(picked,sel.getRangeAt(0).getBoundingClientRect(),'',true);
-  }};
- if(!manual){
- if(translateSelection)sheet.addEventListener('mouseup',handleSelection,{signal});
- for(const area of areas) area.addEventListener('mouseup',e=>{const sel=getSelection(),picked=selectionText(sel);
-  if(translateSelection&&picked&&text.contains(sel.anchorNode)){
-   if(!/[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}]/u.test(picked))hide();
-   return;
-  }
-  if(picked&&picked.length<=40&&area.contains(sel.anchorNode)){show(picked,sel.getRangeAt(0).getBoundingClientRect(),sentenceOf(sel.anchorNode.parentElement));return;}
-  const t=e.target.closest('.rd-t');if(t){clearHighlight();t.classList.add('on');show(t.dataset.b||t.textContent,t.getBoundingClientRect(),sentenceOf(t));}else if(translateSelection)hide();}, {signal});
- text.addEventListener('keydown',e=>{const t=e.target.closest('.rd-t');if(keepInView&&t&&(e.key==='Enter'||e.key===' ')){e.preventDefault();show(t.dataset.b||t.textContent,t.getBoundingClientRect(),sentenceOf(t));}}, {signal});
- sheet.addEventListener('mousedown',e=>{if(!pop.contains(e.target)&&!areas.some(area=>area.contains(e.target)))hide();}, {signal});
- }
- signal?.addEventListener('abort',hide,{once:true});
- return {hide,word:(query,rect,sentence,context)=>show(query,rect,sentence,false,context),translate:(query,rect)=>show(query,rect,'',true)};
-}
+/* 点读与拖选：和游戏阅读层同一张点读框（web/lookup-host.js），这里只说明哪一段是日文、出处是哪篇文章 */
 export function openReader(item,{api,locale,esc,toast,lookup,openSettings}){
  const w=W[locale]||W.zh,host=document.createElement('div');host.innerHTML=readerShell(item,w,esc);const root=host.firstElementChild;document.body.appendChild(root);
  requestAnimationFrame(()=>root.classList.add('rd-on'));
- const sheet=root.querySelector('.rd-sheet'),text=root.querySelector('.rd-text'),heading=root.querySelector('.rd-body h1'),pop=root.querySelector('.rd-pop');let data=null,tr=null,mode='ja',popTicket=0,machine=false;
- const key=e=>{if(e.key==='Escape'){if(!pop.hidden)pop.hidden=true;else close();}};
- const close=()=>{root.classList.remove('rd-on');document.removeEventListener('keydown',key);setTimeout(()=>root.remove(),280);};
+ const sheet=root.querySelector('.rd-sheet'),text=root.querySelector('.rd-text'),heading=root.querySelector('.rd-body h1'),lookups=new AbortController();let data=null,tr=null,mode='ja',machine=false;
+ const key=e=>{if(e.key==='Escape')close();};
+ const close=()=>{root.classList.remove('rd-on');document.removeEventListener('keydown',key);lookups.abort();lookupHost.capsule(false);setTimeout(()=>root.remove(),280);};
  document.addEventListener('keydown',key);
  root.querySelectorAll('[data-rd-close]').forEach(b=>b.onclick=close);
  root.querySelector('[data-rd-orig]').onclick=()=>api('daily_open',{url:item.link}).catch(()=>toast?.('…'));
@@ -235,8 +141,7 @@ export function openReader(item,{api,locale,esc,toast,lookup,openSettings}){
  };
  text.addEventListener('click',e=>{if(e.target.closest('[data-rd-mt-x]')){mtHidden=true;e.target.closest('.rd-mt').remove();}else if(e.target.closest('[data-rd-mt-go]')){close();openSettings?.('translation');}});
  root.querySelectorAll('[data-rd-mode]').forEach(b=>b.onclick=()=>{if(b.dataset.rdMode===mode)return;setMode(b.dataset.rdMode);needTr();text.classList.add('rd-swap');setTimeout(()=>{paint();text.classList.remove('rd-swap');},140);});
- const sentenceOf=node=>{if(heading.contains(node))return item.title;const i=Number(node?.closest?.('.rd-p')?.dataset.i);return data?.paragraphs[i]?.text||'';};
- bindLookup({text,heading,sheet,pop,api,locale,esc,toast,lookup,sentenceOf,source:item,onMore:close});
+ bindTextLookup({root:sheet,blockOf:node=>node?.closest?.('.rd-ja')||(heading.contains(node)?heading:null),contextOf:()=>({link:item.link,title:item.title}),signal:lookups.signal});lookupHost.capsule(true);
  const failed=()=>{text.innerHTML=`<p class="rd-wait">${w.rdFail}</p><button type="button" class="dl-btn" data-rd-orig2>${w.rdOrig}</button>`;text.querySelector('[data-rd-orig2]').onclick=()=>api('daily_open',{url:item.link}).catch(()=>{});};
  api('daily_article',{link:item.link}).then(r=>{if(!root.isConnected)return;if(r?.state!=='ok'||!r.paragraphs?.length)return failed();data=r;
   if(r.heading?.text===item.title&&r.heading.tokens?.length)heading.innerHTML=paragraphHTML(r.heading,esc,false);

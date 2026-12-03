@@ -3,7 +3,8 @@
    服务端在 services/novel/webnovel/。阅读设置参考 Novelia（auto-novel，GPL-3.0）的 ReaderSetting / BuildParagraphs：
    语言 日 / 中 / 日中 / 中日，译文 优先 / 并列，翻页 章节 / 滚动，折叠插图，缩进修正，方向键切章、数字键切译文。 */
 
-import { bindLookup, paragraphHTML } from './daily-view.js';
+import { paragraphHTML } from './daily-view.js';
+import { bindTextLookup, lookupHost } from './lookup-host.js';
 
 const PREFS_KEY = 'megulit-novel-web';
 const RECENT_KEY = 'megulit-novel-web-recent';
@@ -242,6 +243,7 @@ export function mountWebNovel(host, { api, locale = 'zh', esc, toast, onBack, lo
 
   function home(results, note = '') {
     view = 'home';
+    lookupHost.capsule(false);
     const recent = readRecent();
     host.innerHTML = `<div class="nw-page">
       <div class="nw-head">${back()}<h1>${esc(w.title)}</h1></div>
@@ -267,6 +269,7 @@ export function mountWebNovel(host, { api, locale = 'zh', esc, toast, onBack, lo
   async function openWork(id) {
     const ticket = ++request;
     view = 'work';
+    lookupHost.capsule(false);
     host.innerHTML = `<div class="nw-page"><div class="nw-head">${back()}<h1>…</h1></div><p class="nw-muted">${esc(w.loadingWork)}</p></div>`;
     const result = await api('novel_web_work', { id }).catch(() => ({ error: 'WEBNOVEL_INTERNAL' }));
     if (!alive || ticket !== request) return;
@@ -300,6 +303,7 @@ export function mountWebNovel(host, { api, locale = 'zh', esc, toast, onBack, lo
 
   function paintWork() {
     view = 'work';
+    lookupHost.capsule(false);
     let volume = null;
     const rows = work.ja.chapters.map((chapter, index) => {
       const head = chapter.volume && chapter.volume !== volume ? `<li class="nw-vol">${esc(chapter.volume)}</li>` : '';
@@ -338,7 +342,7 @@ export function mountWebNovel(host, { api, locale = 'zh', esc, toast, onBack, lo
       reading = { index, parts: [] };
       host.innerHTML = readerShell(chapter);
       bindPrefs();
-      bindReaderLookup();
+      lookupHost.capsule(true);
     }
     const body = host.querySelector('[data-nw-text]');
     const loading = document.createElement('p');
@@ -382,25 +386,24 @@ export function mountWebNovel(host, { api, locale = 'zh', esc, toast, onBack, lo
         <p class="nw-muted">${esc(w.prefs.keys)}</p>
       </form></div>
       <div class="nw-text" data-nw-text></div>
-      <div class="rd-pop" hidden></div>
       <div class="nw-foot" data-nw-foot><button type="button" class="secondary" data-nw-prev>‹ ${esc(w.prev)}</button>
         <span><button type="button" class="text-button" data-nw-open="ja">${esc(w.openJa)}</button>${work.zh ? ` <button type="button" class="text-button" data-nw-open="zh">${esc(w.openZh)}</button>` : ''}</span>
         <button type="button" class="secondary" data-nw-next>${esc(w.next)} ›</button></div>
     </div>`;
   }
 
-  /* 点读、拖选查词、加 Anki：直接用日报阅读器的那一份（web/daily-view.js bindLookup） */
-  function bindReaderLookup() {
-    const sheet = host.querySelector('.nw-reader');
-    bindLookup({
-      text: host.querySelector('[data-nw-text]'), sheet, pop: sheet.querySelector('.rd-pop'), api, locale, esc, toast, lookup,
-      sentenceOf: node => {
-        const [part, index] = String(node?.closest?.('[data-key]')?.dataset.key || '').split(':').map(Number);
-        return reading?.parts.find(entry => entry.index === part)?.result.align.rows[index]?.ja?.text || '';
-      },
-      source: { get link() { return reading?.parts.at(-1)?.result.ja?.url || ''; }, get title() { return work?.ja.title || ''; } },
-    });
-  }
+  /* 点读、拖选：和游戏阅读层同一张点读框（web/lookup-host.js）。整个页面只绑一次，阅读页重画不用重绑 */
+  const lookups = new AbortController();
+  bindTextLookup({
+    root: host, signal: lookups.signal,
+    blockOf: node => view === 'read' ? node?.closest?.('.nw-ja') || null : null,
+    contextOf: block => {
+      const [part, index] = String(block.closest('[data-key]')?.dataset.key || '').split(':').map(Number);
+      const row = reading?.parts.find(entry => entry.index === part)?.result.align.rows[index];
+      const translation = row ? zhLines(row, `${part}:${index}`).find(line => !line.pending && line.text)?.text || '' : '';
+      return { link: reading?.parts.at(-1)?.result.ja?.url || '', title: work?.ja.title || '', translation };
+    },
+  });
 
   function syncBar() {
     const chapter = work.ja.chapters[reading.index];
@@ -469,7 +472,7 @@ export function mountWebNovel(host, { api, locale = 'zh', esc, toast, onBack, lo
         return;
       }
       const key = `${index}:${i}`;
-      const mark = state => prefs.showSource && result.zh && state !== 'ok' ? `<span class="nw-mark">${esc(row.reason === 'truncated' ? w.mark.truncated : w.mark[state] || '')}</span>` : '';
+      const mark = state => prefs.showSource && result.zh && state !== 'ok' ? `<span class="nw-mark" data-lookup-skip>${esc(row.reason === 'truncated' ? w.mark.truncated : w.mark[state] || '')}</span>` : '';
       const ja = row.ja && prefs.lang !== 'zh' ? `<p class="nw-ja" lang="ja">${jaHtml(row.ja)}${prefs.lang === 'ja' ? '' : mark(row.state)}</p>` : '';
       const zh = prefs.lang === 'ja' ? '' : zhLines(row, key).map(line => `<p class="nw-zh" lang="zh-CN" data-from="${line.id}">${prefs.showSource ? `<span class="nw-from">${esc(w.from[line.id])}</span>` : ''}${esc(line.pending ? w.translating : line.text)}${!row.ja ? mark(row.state) : ''}</p>`).join('');
       if (!ja && !zh) return;
@@ -613,7 +616,7 @@ export function mountWebNovel(host, { api, locale = 'zh', esc, toast, onBack, lo
 
   home();
   return {
-    destroy() { alive = false; ++request; endObserver?.disconnect(); removeEventListener('keydown', onKey); },
+    destroy() { alive = false; ++request; endObserver?.disconnect(); removeEventListener('keydown', onKey); lookups.abort(); lookupHost.capsule(false); },
     _state: () => ({ view, work, reading, prefs }),
   };
 }

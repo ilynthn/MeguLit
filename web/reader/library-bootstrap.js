@@ -1,0 +1,89 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+/* 文库、漫画、日报里的点读宿主（library.html，由主窗口的 web/lookup-host.js 以透明 iframe 盖在阅读页上）。
+   和游戏阅读层（bootstrap.js）加载同一份模块：点读框、胶囊、Alt+T 面板都是那一套，设置也存在同一处。
+   这里只换宿主：消息走文库作用域（services/library-reader.cjs），不连游戏、不碰阅读层窗口；文字在主窗口的页面里，
+   由 lookup-host.js 把「点了哪句的第几个字、字在屏幕上哪里」交进来。 */
+import {modules} from './module-list.js';
+import {stateKey,withOldNames} from './storage-names.js';
+import {installLearningNotice} from './learning-notice.js';
+const internal=window.__TAURI_INTERNALS__,native=internal.invoke.bind(internal),api=(action,params={})=>native('service',{request:{action,...params}});
+const status=document.querySelector('#reader-status');let uiState={},context={},capsule={shown:false,right:0,bottom:0};let area={};
+const listeners={closed:new Set()};
+/* 胶囊：文库有自己的位置（右下角起，可拖走），不动游戏里那一个；只在阅读页打开时出现 */
+window.__megulitReaderHost={kind:'library',view:()=>area,capsule:{key:'megulit-capsule-library',home:{out:{on:true,x:1e5,y:1e5}},visible:()=>capsule.shown,
+ area:()=>({w:innerWidth-capsule.right,h:innerHeight-capsule.bottom})}};
+function deliver(result){for(const reply of result?.replies||[]){const fn=window.__megulitChinese?.[reply.method];if(typeof fn==='function')fn(...reply.args);}}
+function snapshot(){const values={...uiState};for(let i=0;i<localStorage.length;i++){const key=localStorage.key(i);if(stateKey(key))values[key]=localStorage.getItem(key);}return withOldNames(values);}
+const preserve=()=>{uiState=snapshot();api('preserve_ui',{values:uiState,megulitKeys:2}).catch(()=>{});};
+window.__megulitTranslateRequest=payload=>{let message;try{message=JSON.parse(payload);}catch{return;}
+ if(message.type==='uiState'){preserve();return;}
+ /* 没有 type 的是整句翻译请求，galHitRegions 是游戏窗口的点击区：这里都没有对应的东西 */
+ if(!message.type||message.type==='galHitRegions')return;
+ api('reader_message',{scope:'library',message,context}).then(deliver).catch(error=>{status.textContent=String(error);});
+};
+const invoke=(command,args={})=>{
+ if(command==='plugin:clipboard-manager|read_text')return Promise.resolve('');
+ if(command==='plugin:clipboard-manager|write_text')return navigator.clipboard.writeText(args.text||'');
+ if(command==='plugin:dialog|open')return native('pick_image');
+ /* 窗口命令在阅读层里指的是覆盖层窗口，这里没有 */
+ if(command.startsWith('plugin:window|')||['window_action','reader_connect'].includes(command))return Promise.resolve(null);
+ if(command.startsWith('plugin:event|')||['service','pick_image'].includes(command))return native(command,args);
+ return api('reader_invoke',{scope:'library',command,args});
+};
+window.__megulitInvoke=invoke;window.__megulitNativeInvoke=invoke;window.__megulitOverlayRoute=()=>{};
+function appearance(p){const light=p.themeMode==='light',values={'--theme-primary':p.accent||'#ad1539','--theme-background':light?'#f5f5f7':p.themeMode==='black'?'#08090c':'#14161b','--theme-surface':light?'#ffffff':'#24272e','--theme-border':light?'#d5d6de':'#393e49','--theme-text':light?'#252832':'#f3f3f5','--theme-textSecondary':light?'#626878':'#adb1bc'};for(const[key,value]of Object.entries(values))document.documentElement.style.setProperty(key,value);document.documentElement.style.colorScheme=light?'light':'dark';if(p.fontFamily)document.documentElement.style.fontFamily='"'+String(p.fontFamily).replace(/["\\;{}]/g,'')+'",sans-serif';}
+api('hotkeys_get').then(state=>window.MeguHotkeys?.set(state?.bindings)).catch(()=>{});
+/* 主程序发给阅读层的事件里，和游戏无关的几种这里也要听：外观、语言、热键、生词状态、收藏句子 */
+function event(message){const b=window.__megulitChinese;if(!message||!b)return;
+ if(message.type==='hotkeys'){window.MeguHotkeys?.set(message.bindings);return;}
+ if(message.type==='word-status-changed'){dispatchEvent(new Event('megulit-word-status-changed'));return;}
+ if(message.type==='sentence-saved'){dispatchEvent(new Event('megulit-sentences-changed'));return;}
+ if(message.type==='appearance'){appearance(message.preferences);return;}
+ if(message.type==='panelAppearance'){for(const[key,value]of Object.entries(message.values||{}))if(['megulit-background','megulit-menu-background'].includes(key))localStorage.setItem(key,value);b.hostRefreshAppearance?.().catch(()=>{});return;}
+ if(message.type==='language'){window.__megulitI18n?.set?.(message.language);return;}
+ if(message.learningMessage||message.learningRecovered||message.learningRubyError)b.learningStatus?.(message);
+}
+/* 鼠标落在卡片、面板、胶囊上时这一层才接事件，其余位置让给下面的书页（lookup-host.js 同一条规则） */
+const solid=(x,y)=>{const hit=document.elementFromPoint(x,y);return !!hit&&hit!==document.documentElement&&hit!==document.body&&!hit.closest('#reader-host');};
+try{
+ const home=await api('home'),saved=await api('ui_state'),bootstrap=await api('reader_bootstrap');uiState=saved;window.__megulitEngines=bootstrap.engines;window.__megulitModelLists=bootstrap.models||{};window.__megulitNativePreferences=bootstrap.native;window.__megulitReaderLayout=bootstrap.readerLayout;
+ for(const[key,value]of Object.entries(saved))localStorage.setItem(key,value);
+ window.__megulitUiState=snapshot();localStorage.setItem('megulit-ui-language',home.preferences.language);appearance(home.preferences);
+ await native('plugin:event|listen',{event:'reader-event',target:{kind:'Any'},handler:internal.transformCallback(response=>event(response.payload))});
+ for(const name of modules){
+  /* 游戏字体：阅读层给游戏台词用的 */
+  if(name==='local-font')continue;
+  const script=document.createElement('script');script.src='modules/'+name+'.js';
+  await new Promise((resolve,reject)=>{const failed=error=>{removeEventListener('error',failed);reject(Error(name+': '+(error.message||'Script load failed')));};addEventListener('error',failed);script.onload=()=>{removeEventListener('error',failed);resolve();};script.onerror=failed;document.head.append(script);});
+ }
+ const b=window.__megulitChinese;
+ /* 和游戏里一样记一次「看过这个词」，出处是这本书、这一句 */
+ const viewed=new WeakSet();new MutationObserver(()=>{for(const card of document.querySelectorAll('.megulit-selection-card')){if(viewed.has(card))continue;const surface=card.querySelector('.megulit-word-heading strong')?.textContent?.trim();if(surface){viewed.add(card);api('reader_message',{scope:'library',context,message:{type:'lookupViewed',surface,operationId:crypto.randomUUID()}}).catch(()=>{});}}}).observe(document.body,{childList:true,subtree:true});
+ /* 面板底下的保存按钮在游戏里叫「保存本作品设置」，这里没有作品 */
+ const SAVE={zh:'保存设置',en:'Save settings',ja:'設定を保存'};
+ new MutationObserver(()=>{const save=document.querySelector('.megulit-cn-dialog form>footer button:not([data-cancel])'),text=SAVE[window.__megulitI18n?.get?.()]||SAVE.zh;if(save&&save.textContent!==text)save.textContent=text;}).observe(document.body,{childList:true,subtree:true,characterData:true});
+ await import('./word-status.js');installLearningNotice(b);
+ b.lookupClosed=()=>{for(const fn of listeners.closed)try{fn();}catch{}};
+ deliver(await api('reader_message',{scope:'library',message:{type:'loadGalPreferences'}}));
+ const set=Storage.prototype.setItem;let timer;Storage.prototype.setItem=function(key,value){set.call(this,key,value);if(this===localStorage&&stateKey(key)){clearTimeout(timer);timer=setTimeout(preserve,400);}};
+ /* 阅读页自己的动作（漫画的「校订原文」）放进卡片顶上那一排按钮里 */
+ const hostActions=actions=>{const bar=document.querySelector('.megulit-selection-card>footer');if(!bar)return;for(const action of actions||[]){const button=document.createElement('button');button.type='button';button.className='megulit-host-action';button.textContent=action.label;button.onclick=()=>action.run();bar.append(button);}};
+ window.__megulitLibraryHost={
+  solid,
+  setContext:value=>{context=value&&typeof value==='object'?value:{};},
+  /* 点读框可以用的范围（主窗口顶栏以下） */
+  setArea:value=>{area=value&&typeof value==='object'?value:{};},
+  word:async request=>{const found=await b.lookupAt(request);if(found)hostActions(request.actions);return found;},
+  range:request=>{b.lookupRange(request);hostActions(request.actions);},
+  close:()=>b.closeLocalSelection?.(),
+  isOpen:()=>!!document.querySelector('.megulit-selection-card'),
+  menuOpen:()=>!!document.querySelector('.megulit-cn-dialog[open]'),
+  closeMenu:()=>{if(document.querySelector('.megulit-cn-dialog[open]'))b.toggleGalMenu?.();},
+  capsule:(shown,inset={})=>{capsule={shown:shown===true,right:Math.max(0,Number(inset.right)||0),bottom:Math.max(0,Number(inset.bottom)||0)};window.__megulitCapsule?.refresh();},
+  onClosed:fn=>{listeners.closed.add(fn);return()=>listeners.closed.delete(fn);}
+ };
+ /* 指针离开卡片 / 面板 / 胶囊（且没有按着拖动）就把事件还给书页 */
+ addEventListener('pointermove',e=>{if(!e.buttons&&!solid(e.clientX,e.clientY)&&window.frameElement)window.frameElement.style.pointerEvents='none';},true);
+ window.__MEGULIT_READER_READY__=true;document.documentElement.classList.add('megulit-ready');
+}catch(error){status.textContent=String(error);window.__megulitLibraryError=String(error?.stack||error);console.error('lookup host',error);}
+window.parent.dispatchEvent(new window.parent.CustomEvent('megulit-lookup-host',{detail:{ready:!!window.__megulitLibraryHost,error:window.__megulitLibraryError||''}}));
