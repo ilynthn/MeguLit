@@ -31,7 +31,7 @@
     {"name": "PDF.js", "by": "Mozilla", "note": {"zh": "书架里的 PDF 阅读器", "en": "The PDF reader in the bookshelf", "ja": "本棚の PDF リーダー"}, "match": ["PDF.js"], "url": "https://github.com/mozilla/pdf.js"},
     {"name": "Tesseract.js", "by": "Naptha", "note": {"zh": "扫描 PDF 的文字识别", "en": "Text recognition for scanned PDFs", "ja": "スキャン PDF の文字認識"}, "match": ["Tesseract.js 6.0.1"], "url": "https://github.com/naptha/tesseract.js"},
     {"name": "Comic Text Detector", "by": "dmMaze", "note": {"zh": "定位漫画文字区域", "en": "Detects text regions in manga", "ja": "漫画の文字領域を検出"}, "match": ["Comic Text Detector"], "url": "https://github.com/dmMaze/comic-text-detector"},
-    {"name": "Manga OCR", "by": "Kasumi White", "note": {"zh": "识别漫画中的日文", "en": "Recognises Japanese text in manga", "ja": "漫画の日本語を認識"}, "match": ["Manga OCR 0.1.16"]},
+    {"name": "Manga OCR", "by": "Kasumi White", "note": {"zh": "识别漫画中的日文", "en": "Recognises Japanese text in manga", "ja": "漫画の日本語を認識"}, "match": ["Manga OCR model"], "url": "https://github.com/kha-white/manga-ocr"},
     {"name": "manga-ocr-charspot-small", "by": "muscgab", "note": {"zh": "定位漫画中的单字", "en": "Locates individual manga characters", "ja": "漫画の文字を一文字ずつ検出"}, "match": ["manga-ocr-charspot-small"]},
     {"name": "webview2-com", "note": {"zh": "WebView2 的 Rust 绑定", "en": "Rust bindings for WebView2", "ja": "WebView2 の Rust バインディング"}, "match": ["WebView2 bindings"], "url": "https://github.com/wravery/webview2-rs"},
     {"name": "Microsoft WebView2", "by": "Microsoft", "match": ["WebView2"]},

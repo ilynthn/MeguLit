@@ -83,24 +83,6 @@ async function artwork(canvas, action, signal) {
   });
 }
 
-async function legacyLines(canvas, api, signal) {
-  const { regions, atlases } = await artwork(canvas, 'atlas', signal);
-  for (const { blob, slots } of atlases) {
-    if (signal.aborted) break;
-    const { lines } = await api('novel_comic_ocr', { data: await blobData(blob) });
-    for (const { id, top, bottom } of slots) {
-      const matches = (lines || []).filter(line => line.y + line.h / 2 >= top && line.y + line.h / 2 < bottom &&
-        (line.confidence == null || line.confidence >= 40));
-      const region = regions[id];
-      region.text = cleanText(matches.sort((a, b) => a.y - b.y || a.x - b.x).map(line => line.text).join(''));
-    }
-  }
-  return regions.filter(region => studyText.test(region.text)).map(region => ({
-    text: region.text, x: region.x + region.w / 2, y: region.y + region.h / 2,
-    w: region.w, h: region.h, vertical: !!region.vertical, angle: 0, fit: region.fit, bg: null
-  }));
-}
-
 function setRect(node, [x,y,w,h]) {
   Object.assign(node.style, { left:`${x*100}%`, top:`${y*100}%`, width:`${w*100}%`, height:`${h*100}%` });
 }
@@ -623,18 +605,15 @@ export function bindComic({ api, host, layer, sheet, pop, locale, id, title, esc
         }
         let recognized = enhanced ? await api('novel_comic_ocr', args).catch(() => null) : null;
         if (recognized?.available === false) {enhanced=false;void updateModel();}
-        if (!recognized?.regions?.length) {
+        // Scanned pages are read only by the manga models. Without them the page offers the download.
+        if (!enhanced && !damaged) throw Error('COMIC_OCR_MISSING');
+        if (recognized?.available && !recognized.regions) {
           raster = await loadPage(target);
           if (!raster || signal.aborted) return;
-          if (recognized?.available && !recognized.regions) {
-            try {
-              const { blob } = await artwork(raster.canvas, 'jpeg', signal);
-              recognized = await api('novel_comic_ocr', { ...args, data: await blobData(blob) });
-            } catch { enhanced = false; }
-          }
+          const { blob } = await artwork(raster.canvas, 'jpeg', signal);
+          recognized = await api('novel_comic_ocr', { ...args, data: await blobData(blob) });
         }
         const regions = recognized?.regions || [];
-        if (!regions.length && raster) regions.push(...await legacyLines(raster.canvas, api, signal));
         result=makeResult(regions,aspect||1,damaged?columns:undefined,recognized?.nativeCorrections);
       } catch (error) {
         result = { passages: [], error: String(error?.message || error).includes('COMIC_OCR_MISSING') ? 'missing' : 'failed' };

@@ -29,7 +29,7 @@
                   "archives-legacy":  {"size":  9767775, "unpacked":  33133381, "sha256":  "C0E64B881F967E0A1473127B1D181C0808068A47E99D8B5F1FBE2D99A6B2ED53", "onDemand":  true, "hidden":  true, "dest":  "runtime/garbro-legacy", "license":  "GARbro 1.5.44 (morkt, MIT)", "urls":  ["https://github.com/morkt/GARbro/releases/download/v1.5.44/GARbro-v1.5.44.2904.rar"]},
                   "runtime-dump":  {"size":408409,"contract":4,"unpacked":833098,"sha256":"C478C6054BFFA9A3617AADC086FC880187466C6B9901A50CF8D95647AE1D7036","onDemand":true,"hidden":true,"dest":"runtime/runtime-dump","files":["MeguLitDump32.dll","MeguLitDump64.dll","pack.json"],"license":"MeguLit (GPL-3.0-or-later), MinHook (BSD-2-Clause)","urls":["https://github.com/ilynthn/MeguLit/releases/download/runtime-dump-v1.0.2/MeguLit-runtime-dump-v1.0.2.zip"]},
                   "disc-mount": {"size": 1576544, "unpacked": 1576544, "sha256": "C47763631D20120057766F2F71F781BF958E22712DA4AC933B21DB0D615DC93C", "onDemand": true, "dest": "runtime/wincdemu", "files": ["WinCDEmu-4.1.exe"], "license": "WinCDEmu (LGPL-3.0), downloaded from Sysprogs", "urls": ["https://github.com/sysprogs/WinCDEmu/releases/download/v4.1/WinCDEmu-4.1.exe"]},
-                  "comic-ocr": {"size": 605829007, "onDemand": true, "license": "Manga OCR and tessdata_fast (Apache-2.0), Comic Text Detector (GPL-3.0), CharSpot weights (CC BY-NC-SA 4.0)"}
+                  "comic-ocr": {"size": 278286462, "onDemand": true, "license": "Manga OCR ONNX and tessdata_fast (Apache-2.0), Comic Text Detector (GPL-3.0), ONNX Runtime (MIT), CharSpot weights (CC BY-NC-SA 4.0)"}
               },
     "mirrors":  [
                     {"url": "https://cn-dl.megulit.com/files/{tag}/{file}", "own": true, "cn": 0, "world": 2, "trust": true},

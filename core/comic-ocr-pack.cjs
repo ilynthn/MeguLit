@@ -4,8 +4,10 @@ const fs=require('node:fs'),path=require('node:path');
 const {createHash,randomUUID}=require('node:crypto');
 const {execFile}=require('node:child_process'),{promisify}=require('node:util');
 const run=promisify(execFile);
-const version=1;
+// 2: Manga OCR runs on ONNX Runtime. PyTorch, Transformers and the safetensors weights are no longer installed.
+const version=2;
 const base='kha-white/manga-ocr-base/resolve/82c77fb84369e0fce0d6e8f0ad96fa82646d0346/';
+const onnx='onnx-community/manga-ocr-base-ONNX/resolve/f9023406bb2f6b17df67bc4a327c56ecd20611f0/onnx/';
 const chars='muscgab/manga-ocr-charspot-small/resolve/72ca29202673880ca9c67b1c02c107535be4472b/';
 const fast='https://raw.githubusercontent.com/tesseract-ocr/tessdata_fast/4.1.0/';
 const hf=['https://hf-mirror.com/','https://huggingface.co/'];
@@ -13,12 +15,11 @@ const hfFiles=(folder,source,entries)=>entries.map(([name,size,sha256])=>({
   file:folder+'/'+name,size,sha256,urls:hf.map(url=>url+source+name)
 }));
 const weights=[
-  ...hfFiles('manga-ocr-base',base,[
-    ['config.json',77546,'8c0e395de8fa699daaac21aee33a4ba9bd1309cfbff03147813d2a025f39f349'],
-    ['model.safetensors',444059876,'218bc3b6f1bce855a8d6eb86150de1f0407115627e68729ab36a6e4f33480ad9'],
-    ['preprocessor_config.json',228,'af4eb4d79cf61b47010fc0bc9352ee967579c417423b4917188d809b7e048948'],
-    ['special_tokens_map.json',112,'303df45a03609e4ead04bc3dc1536d0ab19b5358db685b6f3da123d05ec200e3'],
-    ['tokenizer_config.json',486,'d775ad1deac162dc56b84e9b8638f95ed8a1f263d0f56f4f40834e26e205e266'],
+  ...hfFiles('manga-ocr-onnx',onnx,[
+    ['encoder_model_int8.onnx',86967767,'ddd1af56963093795705fa38da6ce7e6567d1658e7c7359db7e13fcd37dbf279'],
+    ['decoder_model_int8.onnx',29627936,'2e7177d2b0a59f1c612b694ed70c13971bee765cc2b2bc7bc9376e4753652f27']
+  ]),
+  ...hfFiles('manga-ocr-onnx',base,[
     ['vocab.txt',24072,'344fbb6b8bf18c57839e924e2c9365434697e0227fac00b88bb4899b78aa594d']
   ]),
   ...hfFiles('manga-ocr-charspot-small',chars,[
@@ -54,8 +55,7 @@ const modules=[
   ['zlibjs','0.3.1',1119325,'f0f47a703ce0ec4f254c1ae5da122cb02cc8048088d8064eb793a1c60d78521b']
 ].map(([name,release,size,sha256])=>({name,file:name+'.tgz',size,sha256,
   urls:[`https://registry.npmjs.org/${name}/-/${name}-${release}.tgz`]}));
-const packages=['manga-ocr==0.1.16','torch==2.12.0','transformers==5.12.0','opencv-python-headless==5.0.0.93',
-  'onnxruntime==1.26.0','numpy==2.4.6','pillow==12.2.0'];
+const packages=['onnxruntime==1.26.0','opencv-python-headless==5.0.0.93','numpy==2.4.6','pillow==12.2.0'];
 const sources=['https://pypi.org/simple','https://pypi.tuna.tsinghua.edu.cn/simple','https://mirrors.aliyun.com/pypi/simple/'];
 const directory=root=>path.join(root,'runtime','comic-ocr');
 const python=root=>path.join(root,'runtime','python','python.exe');
@@ -65,7 +65,7 @@ const hasModules=dir=>modules.every(item=>fs.existsSync(path.join(dir,'node_modu
 function managedDirectory(root) {
   const dir=path.join(directory(root),'managed');
   if (!fs.existsSync(python(root))||!fs.existsSync(path.join(dir,`ready-${version}`))) return '';
-  return hasWeights(dir)&&hasModules(dir)&&fs.existsSync(path.join(dir,'pylib','manga_ocr','ocr.py'))?dir:'';
+  return hasWeights(dir)&&hasModules(dir)&&fs.existsSync(path.join(dir,'pylib','onnxruntime','__init__.py'))?dir:'';
 }
 function installed(root) {
   if (managedDirectory(root)) return true;
@@ -137,8 +137,13 @@ async function install(root,job,{download=require('./fast-download.cjs').downloa
       const dest=path.join(base,item.file);
       await fs.promises.mkdir(path.dirname(dest),{recursive:true});
       if (!await verified(dest,item)) {
-        try { await transfer(item,dest,signal,received=>track(item.file,received),download); }
-        catch(error) {throw Error(`${item.file}: ${error.message}`,{cause:error});}
+        // Files an earlier version of the pack already holds are taken over, not downloaded again.
+        const held=path.join(dir,'managed',item.file);
+        if (base===ready&&await verified(held,item)) await fs.promises.copyFile(held,dest);
+        else {
+          try { await transfer(item,dest,signal,received=>track(item.file,received),download); }
+          catch(error) {throw Error(`${item.file}: ${error.message}`,{cause:error});}
+        }
       }
       track(item.file,item.size);
     }));
@@ -156,14 +161,14 @@ async function install(root,job,{download=require('./fast-download.cjs').downloa
   }
   await require('./python-installer.cjs').ensurePip(py,root);
   const pylib=path.join(ready,'pylib');
-  const probe="import sys; sys.path.insert(0,sys.argv[1]); import cv2, onnxruntime, manga_ocr; from transformers import AutoTokenizer; AutoTokenizer.from_pretrained(sys.argv[2],tokenizer_type='bert-japanese',local_files_only=True)";
+  const probe="import sys; sys.path.insert(0,sys.argv[1]); import cv2, numpy, onnxruntime, PIL";
   let failure;
   for (const index of sources) {
     signal.throwIfAborted();
     try {
       await command(py,['-I','-m','pip','--isolated','install','--index-url',index,'--target',pylib,'--no-cache-dir',
         '--no-input','--disable-pip-version-check','--no-compile','--upgrade',...packages],cli);
-      await command(py,['-I','-c',probe,pylib,path.join(ready,'manga-ocr-base')],cli);
+      await command(py,['-I','-c',probe,pylib],cli);
       failure=null;
       break;
     } catch(error) {failure=error;}
@@ -180,4 +185,4 @@ async function install(root,job,{download=require('./fast-download.cjs').downloa
 }
 
 const osNull=()=>process.platform==='win32'?'NUL':'/dev/null';
-module.exports={installed,install,managedDirectory,weights,modules};
+module.exports={installed,install,managedDirectory,weights,modules,packages};

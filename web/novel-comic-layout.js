@@ -377,9 +377,34 @@ export function tokenWords(text, tokens) {
   return words;
 }
 
+const glyphUnits = line => [...line.text.matchAll(line.documentColumn||line.quad?/./gu:/[！？]{2}|./gu)];
+
+// Where each glyph sits along its line, as [from,to] in the line's own box: the character box when there is one,
+// else the recognizer's cell edges, else equal steps. Manga lettering is close to fixed pitch.
+function glyphSpans(line, glyphs) {
+  const axis=line.vertical?1:0, fit=line.fit||[0,0,1,1];
+  const edges=line.cells?.length===glyphs.length+1?line.cells:glyphs.map((_,i)=>i/glyphs.length).concat(1);
+  return glyphs.map((_,i)=>{
+    const box=line.charBoxes?.[i];
+    return box?[box[axis],box[axis]+box[axis+2]]:[fit[axis]+fit[axis+2]*edges[i],fit[axis]+fit[axis+2]*edges[i+1]];
+  });
+}
+
+// The offset in passage.text of the character under a pointer. `along` is the pointer's position on the fragment's
+// hit area from 0 to 1 in reading direction: top to bottom on a vertical column, left to right on a horizontal line.
+export function comicCharAt(fragment, along) {
+  const {line,start,end,offset}=fragment, glyphs=glyphUnits(line), spans=glyphSpans(line,glyphs);
+  const inside=glyphs.flatMap((glyph,i)=>glyph.index<end&&glyph.index+glyph[0].length>start?[i]:[]);
+  if (!inside.length) return -1;
+  const from=Math.min(...inside.map(i=>spans[i][0])), to=Math.max(...inside.map(i=>spans[i][1]));
+  const point=from+(to-from)*Math.max(0,Math.min(1,along));
+  const hit=inside.find(i=>point<spans[i][1])??inside.at(-1);
+  return offset+glyphs[hit].index;
+}
+
 export function comicFragmentRects(line, start, end, word=false) {
   const fit=line.fit||[0,0,1,1];
-  const glyphs=[...line.text.matchAll(line.documentColumn||line.quad?/./gu:/[！？]{2}|./gu)];
+  const glyphs=glyphUnits(line);
   const indices=glyphs.flatMap((glyph,i)=>glyph.index<end&&glyph.index+glyph[0].length>start?[i]:[]);
   const matches=indices.map(i=>line.charBoxes?.[i]);
   const letters=indices.filter(i=>/[\p{L}\p{N}]/u.test(glyphs[i][0]));

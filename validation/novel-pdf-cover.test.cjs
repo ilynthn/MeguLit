@@ -179,10 +179,10 @@ test('漫画多列校订一次保存，失败时保留原来的识别结果', as
   const db={prepare:()=>({get:()=>({id:'test',local_path:document})})};
   const request={id:'test',page:1};
   try {
-    fs.mkdirSync(path.join(cfg,'manga-ocr-base'),{recursive:true});
+    fs.mkdirSync(path.join(cfg,'manga-ocr-onnx'),{recursive:true});
     fs.mkdirSync(assets,{recursive:true});
     fs.mkdirSync(cache,{recursive:true});
-    fs.writeFileSync(path.join(cfg,'manga-ocr-base','model.safetensors'),'');
+    for (const name of ['encoder_model_int8.onnx','decoder_model_int8.onnx','vocab.txt']) fs.writeFileSync(path.join(cfg,'manga-ocr-onnx',name),'');
     fs.writeFileSync(path.join(cfg,'ctd.onnx'),'');
     fs.writeFileSync(document,'%PDF-1.4');
     const {size,mtimeMs}=fs.statSync(document);

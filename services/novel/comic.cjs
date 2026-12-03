@@ -1,45 +1,17 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 'use strict';
 const fs = require('node:fs');
-const os = require('node:os');
 const path = require('node:path');
-const { execFile, spawn } = require('node:child_process');
+const { spawn } = require('node:child_process');
 const { createInterface } = require('node:readline');
-const { promisify } = require('node:util');
 const { createHash, randomUUID } = require('node:crypto');
 const { sourceFile } = require('./library.cjs');
 
-const run = promisify(execFile);
-const maxBytes = 360 * 1024;
 const maxPageBytes = 1024 * 1024;
 const cacheVersion = 15;
 const modelSessions = new Map();
 const correctionWrites = new Map();
 const latinWithBrackets = /[(（][A-Za-z][A-Za-zぁ-ゖァ-ヺ ]{1,40}[)）]|[(（][A-Za-z][A-Za-zぁ-ゖァ-ヺ ]{0,40}[A-Za-z]|[A-Za-z][A-Za-zぁ-ゖァ-ヺ ]{0,40}[A-Za-z][)）]/u;
-
-function atlasBytes(data) {
-  if (typeof data !== 'string' || data.length > Math.ceil(maxBytes / 3) * 4) throw Error('INVALID_COMIC_ATLAS');
-  const bytes = Buffer.from(data, 'base64');
-  if (bytes.length < 33 || bytes.length > maxBytes ||
-      bytes.subarray(0, 8).toString('hex') !== '89504e470d0a1a0a' || bytes.toString('ascii', 12, 16) !== 'IHDR' ||
-      ![bytes.readUInt32BE(16), bytes.readUInt32BE(20)].every(size => size > 0 && size <= 2400)) throw Error('INVALID_COMIC_ATLAS');
-  return bytes;
-}
-
-async function portableOcr(runtime, bytes) {
-  const { createWorker, PSM } = require(path.join(runtime, 'node_modules', 'tesseract.js'));
-  const worker = await createWorker('jpn', 1, { langPath: runtime, gzip: false, cacheMethod: 'none' });
-  try {
-    await worker.setParameters({ tessedit_pageseg_mode: PSM.SINGLE_COLUMN, user_defined_dpi: '300' });
-    const { data } = await worker.recognize(bytes, {}, { blocks: true });
-    return (data.blocks || []).flatMap(block => block.paragraphs.flatMap(paragraph => paragraph.lines.map(line => ({
-      text: line.text, confidence: line.confidence, x: line.bbox.x0, y: line.bbox.y0,
-      w: line.bbox.x1 - line.bbox.x0, h: line.bbox.y1 - line.bbox.y0
-    }))));
-  } finally {
-    await worker.terminate();
-  }
-}
 
 async function rereadDocument(runtime, image, dimensions, vertical) {
   const {createWorker,PSM}=require(path.join(runtime,'node_modules','tesseract.js'));
@@ -225,36 +197,6 @@ async function verifyLatin(directory, regions, enabled) {
   finally { await worker?.terminate().catch(()=>{}); }
 }
 
-async function windowsOcr(bytes) {
-  if (process.platform !== 'win32') throw Error('COMIC_OCR_MISSING');
-  const temp = await fs.promises.mkdtemp(path.join(os.tmpdir(), 'megulit-comic-'));
-  const file = path.join(temp, 'atlas.png');
-  try {
-    await fs.promises.writeFile(file, bytes);
-    const script = path.join(__dirname, '..', 'cold-ocr.ps1');
-    const { stdout } = await run('powershell.exe', [
-      '-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', script, file, '-ComicAtlas'
-    ], { windowsHide: true, timeout: 24000, maxBuffer: 256 * 1024 });
-    return JSON.parse(stdout);
-  } catch (error) {
-    throw Error(error.code === 3 ? 'COMIC_OCR_MISSING' : 'COMIC_OCR_FAILED');
-  } finally {
-    await fs.promises.unlink(file).catch(() => {});
-    await fs.promises.rmdir(temp).catch(() => {});
-  }
-}
-
-async function recognize(root, data) {
-  const bytes = atlasBytes(data);
-  const runtime = comicDirectory(root);
-  if (fs.existsSync(path.join(runtime, 'jpn.traineddata')) &&
-      fs.existsSync(path.join(runtime, 'node_modules', 'tesseract.js', 'package.json'))) {
-    try { return { lines: await portableOcr(runtime, bytes) }; }
-    catch { /* Try the installed Windows engine if the optional local runtime is damaged. */ }
-  }
-  return { lines: await windowsOcr(bytes) };
-}
-
 function comicDirectory(root) {
   return require('../../core/comic-ocr-pack.cjs').managedDirectory(root)||path.join(root,'runtime','comic-ocr');
 }
@@ -263,7 +205,7 @@ function modelFiles(root) {
   const directory = comicDirectory(root);
   const python = path.join(root, 'runtime', 'python', 'python.exe');
   if (!fs.existsSync(path.join(directory, 'ctd.onnx')) ||
-      !fs.existsSync(path.join(directory, 'manga-ocr-base', 'model.safetensors'))) return null;
+      !['encoder_model_int8.onnx','decoder_model_int8.onnx','vocab.txt'].every(name => fs.existsSync(path.join(directory, 'manga-ocr-onnx', name)))) return null;
   const override = path.join(directory, 'python-path.txt');
   let charFolder = path.join(directory, 'manga-ocr-charspot-small');
   try {
@@ -282,7 +224,7 @@ function modelSession({ directory, python, chars }) {
   const existing = modelSessions.get(sessionKey);
   if (existing) return existing;
   const child = spawn(python, ['-I', '-u', path.join(__dirname, 'comic-model.py'), directory, ...(chars ? [chars] : [])], {
-    windowsHide: true, stdio: ['pipe', 'pipe', 'ignore'], env: { ...process.env, HF_HUB_OFFLINE: '1' }
+    windowsHide: true, stdio: ['pipe', 'pipe', 'ignore']
   });
   const stream = createInterface({ input: child.stdout });
   let pending, stopTimer;
@@ -490,4 +432,4 @@ async function pageText(db, root, request) {
   return {available:true,regions:await withCorrections(regions,correctionFile),...(positioned?{nativeCorrections:await nativeCorrections(correctionFile)}:{})};
 }
 
-module.exports = { recognize, pageText };
+module.exports = { pageText };

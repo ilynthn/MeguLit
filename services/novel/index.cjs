@@ -103,9 +103,7 @@ async function dispatch(request, ctx) {
     case 'novel_pdf_battery':
       return pdfBattery();
     case 'novel_comic_ocr':
-      return request.page == null
-        ? require('./comic.cjs').recognize(root, request.data)
-        : require('./comic.cjs').pageText(db, root, request);
+      return require('./comic.cjs').pageText(db, root, request);
     case 'novel_website_sources':
       return websites.dispatch(request, ctx);
     case 'novel_source_config':
