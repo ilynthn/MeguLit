@@ -100,6 +100,13 @@ test('Unity TMP box: a size the user set by hand is kept for every line, the sho
  }
 });
 
+test('Unity TMP box: with 自动同步游戏原文样式 off the Japanese keeps the size in the settings',{skip:!hasEdge&&'Edge not installed',timeout:120000},async t=>{
+ const cdp=await reader(t,'megulit-tmp-box-nosync-',{autoGameStyle:false});
+ const seen=[];
+ for(const [text,translation] of LINES.slice(0,3)){await cdp.evaluate(show(text,translation));await settle(cdp);seen.push({text,...await cdp.evaluate(READ)});}
+ for(const s of seen)assert.equal(s.size,34,'Japanese font size with the sync off: '+JSON.stringify(seen.map(x=>x.size)));
+});
+
 test('Unity TMP box: only a translation that would cross the game\'s bottom edge is made smaller, and the next line is full size again',{skip:!hasEdge&&'Edge not installed',timeout:120000},async t=>{
  const cdp=await reader(t,'megulit-tmp-box-fit-');
  await cdp.evaluate(show(LINES[2][0],LINES[2][1].repeat(4)));await settle(cdp);

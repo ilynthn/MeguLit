@@ -384,9 +384,9 @@
        its size and wraps downwards from the box's first row. The translation follows under it and may leave the box; only when it would
        cross the game's bottom edge is the translation alone made smaller (down to 60 %, as game-fit.js does), for this sentence.
        A box the engine reports carries the em of the game's text: the Japanese is drawn at that size, so the game's own rows fit its
-       box, unless the user set a size by hand. A box from a seed has no size and uses the setting. */
+       box, unless the user set a size by hand or turned off following the game's text style. A box from a seed has no size and uses the setting. */
     const em = Number(region.size) * scale;
-    if (em > 4 && prefs.sizeSource !== 'user') set(win,'--megulit-band-jp-size',em.toFixed(2)+'px'); else win.style.removeProperty('--megulit-band-jp-size');
+    if (em > 4 && prefs.sizeSource !== 'user' && prefs.autoGameStyle !== false) set(win,'--megulit-band-jp-size',em.toFixed(2)+'px'); else win.style.removeProperty('--megulit-band-jp-size');
     const room = Math.max(height, maxY - t);
     for (const [key,value] of Object.entries({left:l+'px',top:t+'px',width:width+'px','max-width':width+'px',height:'auto','max-height':room+'px',right:'auto',bottom:'auto',margin:'0'})) set(win,key,value);
     appliedOffset = {x:(l-left)/client.width*100,y:(t-top)/client.height*100};
