@@ -1,13 +1,11 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 name: macOS developer app
 on:
-  pull_request:
-    paths:
-      - 'desktop/**'
-      - 'tools/macos/**'
-      - '.github/workflows/macos-dev-bundle.yml'
+  push:
+    branches: [t3/macos-integration-dev-app]
 permissions:
   contents: read
+  actions: read
 jobs:
   bundle:
     runs-on: macos-15
@@ -21,6 +19,8 @@ jobs:
         with:
           workspaces: desktop
       - name: Assemble the committed shell and native Node
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           export CARGO_TARGET_DIR="$GITHUB_WORKSPACE/desktop/target"
@@ -34,6 +34,36 @@ jobs:
           test -x "$app/Contents/MacOS/MeguLit"
           test -s "$app/Contents/Resources/MeguLit/runtime/NODE-LICENSE.txt"
           test "$(plutil -extract CFBundleExecutable raw "$app/Contents/Info.plist")" = MeguLit
+          payload="$app/Contents/Resources/MeguLit"
+          test -x "$payload/runtime/megulit-capture"
+          test -x "$payload/native/KeyVault"
+          lab="$RUNNER_TEMP/verified-wine"
+          mkdir -p "$lab/native" "$payload/tools/macos"
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/15703954215/zip" > "$lab/bridge.zip"
+          (cd "$lab" && echo "20a23770e38404c0f1611b2b58983cda93215cfd05c0cca5774f224df5481b6f  bridge.zip" | shasum -a 256 -c -)
+          unzip -q "$lab/bridge.zip" -d "$lab/native"
+          gh release download runtime-v1.0.0 -R "$GITHUB_REPOSITORY" -p 'MeguLit-runtime-base-v1.0.0.zip' -O "$lab/base.zip"
+          (cd "$lab" && echo "$(jq -r '.packs.base.sha256 | ascii_downcase' "$GITHUB_WORKSPACE/setup/runtime.json")  base.zip" | shasum -a 256 -c -)
+          unzip -q "$lab/base.zip" 'runtime/megulithook/*' -d "$lab"
+          cd "$GITHUB_WORKSPACE"
+          node - "$lab" "$payload" <<'JS'
+          const fs = require('node:fs'), path = require('node:path'), crypto = require('node:crypto');
+          const [lab, payload] = process.argv.slice(2);
+          const {payload: names} = require('./services/macos/bottle.cjs');
+          for (const name of names) {
+            const target = path.join(payload, name);
+            fs.mkdirSync(path.dirname(target), {recursive: true});
+            fs.copyFileSync(path.join(lab, name), target, fs.constants.COPYFILE_EXCL);
+          }
+          for (const name of ['prepare-bottle.cjs', 'start-with-source.cjs']) {
+            fs.copyFileSync(path.join('tools/macos', name), path.join(payload, 'tools/macos', name));
+          }
+          for (const name of [...names, 'runtime/node', 'runtime/megulit-capture', 'native/KeyVault']) {
+            const bytes = fs.readFileSync(path.join(payload, name));
+            if (!bytes.length) throw Error(name);
+            console.log(name, bytes.length, crypto.createHash('sha256').update(bytes).digest('hex'));
+          }
+          JS
           ditto -c -k --keepParent "$app" "$RUNNER_TEMP/MeguLit-Dev.zip"
       - name: Launch the extracted app in an isolated profile
         run: |
@@ -47,6 +77,13 @@ jobs:
           "$app/Contents/MacOS/MeguLit" --service-self-test
           jq -e '.nativeBroker and .home and .settings and .models' "$MEGULIT_ROOT/validation/service-host-check.json"
           first_root=$(find "$MEGULIT_ROOT/bundles" -mindepth 1 -maxdepth 1 -type d)
+          "$first_root/runtime/node" -e '
+            const root=process.argv[1], fs=require("node:fs"), path=require("node:path");
+            const bottle=require(path.join(root, "services/macos/bottle.cjs"));
+            for(const name of [...bottle.payload,"native/KeyVault","runtime/megulit-capture","tools/macos/start-with-source.cjs"]) {
+              if(!fs.statSync(path.join(root,name)).isFile()) throw Error(name);
+            }
+          ' "$first_root"
           "$first_root/runtime/node" -e '
             const root = process.argv[1];
             const { Settings } = require(root + "/services/settings.cjs");
@@ -73,7 +110,7 @@ jobs:
           test ! -e "$relocated/Contents/Resources/MeguLit/logs"
       - uses: actions/upload-artifact@v4
         with:
-          name: MeguLit-Dev-${{ runner.arch }}
+          name: MeguLit-Dev-Integration-${{ runner.arch }}
           path: ${{ runner.temp }}/MeguLit-Dev.zip
           retention-days: 5
           if-no-files-found: error
