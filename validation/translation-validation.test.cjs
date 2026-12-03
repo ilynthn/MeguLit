@@ -28,6 +28,94 @@ function chatFixture(respond) {
   return { service, requests };
 }
 
+const quotedLines = [
+  ['「圭一〜、起きてる〜？！', '"圭一~，起来了没~？！', '「圭一~，起来了没~？！'],
+  ['電話よー！」', '你有电话哦─！"', '你有电话哦─！」'],
+  ['『何インチ？』', '"屏幕是 12" 吗？"', '『屏幕是 12" 吗？』'],
+  ['「何時なの？」', '“几点了？”', '“几点了？”'],
+  ['「何時なの？」', '“几点了？"', '“几点了？”'],
+  ['「何時なの？」', '"几点了？”', '“几点了？”'],
+  ['「SAVE」と書いてある', '"SAVE" 写在这里', '"SAVE" 写在这里'],
+  ['これは何？', '按钮上写着 "SAVE"', '按钮上写着 "SAVE"'],
+  ['「彼は「はい」と言って出て行った」', '"他说“好”就走了"', '「他说“好”就走了」'],
+  ['「二つの声」「別々の人」', '"两种声音"、"不同的人"', '"两种声音"、"不同的人"'],
+];
+
+test('分段台词的补丁回填和按需读取沿用原句的对白引号', t => {
+  const { HookNative } = require('../core/hook-native.cjs');
+  for (const [ja, zh, expected] of quotedLines) {
+    const messages = [];
+    const hook = new HookNative({}, message => messages.push(message));
+    t.after(() => clearInterval(hook.timer));
+    hook.trace = () => {};
+    hook.originalText = { kind:'patch', resolve:() => ({status:'exact', indices:[0], translation:zh}) };
+    assert.equal(hook.originalTextFor(ja), ja);
+    assert.equal(messages.find(m => m.type === 'hookPatchTranslation')?.chinese, expected);
+    assert.equal(hook.scriptTranslation(ja), expected);
+    const reader = Object.create(Reader.prototype);
+    reader.gal = { hooks:hook };
+    reader.zeroLatencyEnabled = () => false;
+    assert.equal(reader.localChoice(ja, 'zh')?.text, expected);
+    hook.scriptSync = {officialTranslation:() => zh};
+    assert.equal(hook.officialTranslation(ja, 'line'), expected);
+    hook.scriptSync = null;
+    hook.originalText = { kind:'original', resolve:() => ({status:'exact', indices:[0], japanese:ja, captured:zh}) };
+    hook.originalTextFor(zh);
+    assert.equal(messages.filter(m => m.type === 'hookPatchTranslation').at(-1)?.chinese, expected);
+    hook.originalText.resolveJapanese = () => ({status:'exact', translation:zh});
+    assert.equal(hook.scriptTranslation(ja), expected);
+  }
+});
+
+test('分段台词的中文机翻沿用原句引号，英文保留直引号', async () => {
+  const { translateFree } = require('../core/translate.cjs');
+  for (const [ja, zh, expected] of quotedLines.slice(0, 2)) {
+    const chat = chatFixture(() => [response(zh)]);
+    assert.equal(await chat.service.translate(ja, deepseek), expected);
+    const fetcher = async () => ({ok:true, json:async () => [[[zh, ja]]]});
+    assert.equal(await translateFree(ja, {source:'ja', target:'zh-Hant', fetcher}), expected);
+  }
+  const english = '"Keiichi, are you awake?!';
+  const chat = chatFixture(() => [response(english)]);
+  assert.equal(await chat.service.translate(quotedLines[0][0], {...deepseek, learnerLanguage:'en'}), english);
+  assert.equal(await translateFree(quotedLines[0][0], {source:'ja', target:'en',
+    fetcher:async () => ({ok:true, json:async () => [[[english]]]})}), english);
+});
+
+test('读到弱匹配后重新查句，高置信匹配才复用规范引号的译文', t => {
+  const { HookNative } = require('../core/hook-native.cjs');
+  const hook = new HookNative({}, () => {});
+  t.after(() => clearInterval(hook.timer));
+  const [ja, raw, expected] = quotedLines[0];
+  let status = 'low', calls = 0;
+  hook.originalText = {kind:'patch', resolve() {
+    calls++;
+    return {status, indices:[0], translation:raw};
+  }};
+  assert.equal(hook.scriptTranslation(ja), '');
+  status = 'high';
+  assert.equal(hook.scriptTranslation(ja), expected);
+  const callsAfterMatch = calls;
+  assert.equal(hook.scriptTranslation(ja), expected);
+  assert.equal(calls, callsAfterMatch);
+});
+
+test('机翻保留句末的英寸符号，数字对白和跨行收引号仍能配对', async () => {
+  const { translateFree } = require('../core/translate.cjs');
+  for (const [ja, zh, expected] of [
+    ['「画面は１２インチ」', '屏幕是 12"', '屏幕是 12"'],
+    ['画面は１２インチ」', '屏幕是 12"', '屏幕是 12"'],
+    ['「画面は１２インチ」', '"屏幕是 12""', '「屏幕是 12"」'],
+    ['「番号は１２」', '"编号是 12"', '「编号是 12」'],
+    ['番号は１２」', '编号是 12"', '编号是 12」'],
+  ]) {
+    const chat = chatFixture(() => [response(zh)]);
+    assert.equal(await chat.service.translate(ja, deepseek), expected);
+    const fetcher = async () => ({ok:true, json:async () => [[[zh, ja]]]});
+    assert.equal(await translateFree(ja, {source:'ja', target:'zh', fetcher}), expected);
+  }
+});
+
 for (const [label, invalid] of [
   ['原句原样返回', current],
   ['原句只改了标点和一个假名', '「明日は早く起きなきゃ！」'],

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 'use strict';
 const kit=require('./kit.cjs');/* E577 shared engine kit */
+const {dialogueEdges,dialogueQuotes}=require('../../core/translation-format.cjs');
 // E280 script engines read as a set of scene files (user, 2026-11-10: zero-latency bilingual for more engines).
 // Each engine lists the running game's scene files and turns one file into text lines plus anchors (the parts a
 // translation keeps unchanged: commands, file names, labels). A patch file with the same name lines up with the running
@@ -657,9 +658,16 @@ function cxNext(){
 /* A translation slot that marks speech with ASCII quotes ("救救我——" for 「誰か助けて――」; ATRI: 6766 of 11205 Chinese
    lines) takes the Japanese line's own brackets instead; "" inside is one quote. A slot already holding the bracket
    ("（虽然…）") only loses the quotes. */
-const PAIRS={'「':'」','『':'』','（':'）','(':')'};
-function unquoteSlot(t,ja){if(t.length<2||!/^"[\s\S]*"$/.test(t)||/^"/.test(ja))return t;const inner=t.slice(1,-1).replace(/""/g,'"'),open=ja.charAt(0),close=PAIRS[open];
- if(!close||!ja.trimEnd().endsWith(close)||inner.startsWith(open))return inner;return open+inner+close;}
+function unquoteSlot(t,ja){
+ if(t.length<2||!/^"[\s\S]*"$/.test(t)||/^"/.test(ja))return t;
+ const inner=t.slice(1,-1).replace(/""/g,'"'),open=ja.charAt(0);
+ const paren=open==='（'?'）':open==='('?')':'';
+ if(paren&&ja.trimEnd().endsWith(paren))return inner.startsWith(open)?inner:open+inner+paren;
+ const authored=dialogueEdges(inner.trim());
+ if(authored.open||authored.close)return inner;
+ // The remaining ASCII delimiters belong to this file format. Doubled quotes inside the slot are literal.
+ return dialogueQuotes(t,ja).replace(/^"|"$/g,'').replace(/""/g,'"');
+}
 /* the Japanese slot of most lines has no kana but Han: a Chinese translation's own scene files */
 function chineseDocs(docs){let han=0,kana=0;for(const d of docs)for(const sc of d.scenes||[])for(const r of sc.rows.slice(0,40)){const t=r[0]||'';if(/[ぁ-ゖァ-ヺ]/.test(t))kana++;else if(/[一-鿿]/.test(t))han++;}return han>=20&&han>kana*3;}
 /* E610 a folder whose only readable cx scene files are a Chinese translation patch (the Japanese original stays encrypted): {lines} of the patch, or null. The probe reports it as a Chinese build instead of decrypt-failed. */

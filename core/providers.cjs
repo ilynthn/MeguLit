@@ -1,7 +1,7 @@
 'use strict';
 const { createHash } = require('node:crypto');
 const { createTranslator } = require('./translate.cjs');
-const { normalizeTranslation, sentenceKey, sameSentence, singleResult, untranslatedJapanese } = require('./translation-format.cjs');
+const { dialogueQuotes, normalizeTranslation, sentenceKey, sameSentence, singleResult, untranslatedJapanese } = require('./translation-format.cjs');
 const { ENGINES, SAKURA_SYSTEM, SAKURA_PROMPT, GALTRANSL_SYSTEM, GALTRANSL_PROMPT, machineTranslate, supportsTranslationTarget } = require('./engines.cjs');
 
 function normalizeBase(value = 'https://api.openai.com/v1') {
@@ -264,7 +264,8 @@ function createTranslationService(fetcher = fetch, environmentKey = '') {
         // A malformed reply or a Japanese echo gets one attempt with just the line and its glossary.
         const raw = await requestTranslation(attempt ? [] : context,
           attempt && sakura ? {...sakura, history:[]} : sakura);
-        const result = typeof raw === 'string' ? normalizeTranslation(raw).trim() : '';
+        const normalized = typeof raw === 'string' ? normalizeTranslation(raw).trim() : '';
+        const result = lang === 'zh' ? dialogueQuotes(normalized, text) : normalized;
         if (!result || untranslatedJapanese(result, text, lang)) continue;
         if (sanity.metaReply(result, text) || sanity.foreignScript(result, text)) return '';
         cache.set(cacheKey, result);

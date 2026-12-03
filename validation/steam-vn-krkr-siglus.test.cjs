@@ -74,6 +74,15 @@ test('E: a translation slot quoted with ASCII quotes takes the Japanese brackets
  assert.equal(unquoteSlot('"这颗星球正在沉没——"','この星は沈みゆこうとしている――'),'这颗星球正在沉没——');
  assert.equal(unquoteSlot('他说""好""','「x」'),'他说""好""');
  assert.equal(unquoteSlot('"a""b"','「x」'),'「a"b」');
+ assert.equal(unquoteSlot('"圭一，起来了没？！"','「圭一〜、起きてる〜？！'),'「圭一，起来了没？！');
+ assert.equal(unquoteSlot('"你有电话哦！"','電話よー！」'),'你有电话哦！」');
+});
+test('CX 嵌套引用保留整句的对白边界',()=>{
+ const {unquoteSlot}=require('../services/original-engines/scenes.cjs');
+ assert.equal(unquoteSlot('"他说“好”就走了"','「彼は「はい」と言って出て行った」'),'「他说“好”就走了」');
+ assert.equal(unquoteSlot('"他说“好”"','「彼は「はい」」'),'「他说“好”」');
+ assert.equal(unquoteSlot('"“好”，他说"','「「はい」と彼は言った」'),'「“好”，他说」');
+ assert.equal(unquoteSlot('"“好”"','「はい」'),'“好”');
 });
 /* F (live test 2026-11-13, Summer Pockets + CLANNAD): Siglus draws and wraps Chinese itself, so the embed hooks no longer
    put a space after each character Shift-JIS lacks ("连 成一片", "几间 民房"). */
