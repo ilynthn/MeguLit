@@ -301,7 +301,9 @@ fn root_directory() -> PathBuf {
 fn run_service(root: PathBuf, request: Value) -> Result<Value, String> { broker::request(root,request) }
 
 #[tauri::command]
-async fn service(request: Value, state: State<'_, DesktopState>) -> Result<Value, String> {
+async fn service(request: Value, state: State<'_, DesktopState>, _window: tauri::WebviewWindow) -> Result<Value, String> {
+    #[cfg(target_os = "macos")]
+    macos_reader::regions(&_window, &request);
     let root = state.root.clone();
     let anki_open = request.get("action").and_then(|v| v.as_str()) == Some("anki_open");
     let mut result = tauri::async_runtime::spawn_blocking(move || run_service(root, request)).await.map_err(|e| e.to_string())??;
