@@ -7,7 +7,6 @@ const path = require('node:path');
 const http = require('node:http');
 const test = require('node:test');
 const {spawn} = require('node:child_process');
-const {once} = require('node:events');
 const {createInterface} = require('node:readline');
 const { deflateSync } = require('node:zlib');
 const { assertReaderDetailsCollapse, openReaderFixture, readerClock, waitForReader } = require('./helpers/novel-reader-test.cjs');
@@ -129,47 +128,46 @@ test('斜排校订和分词使用同一组四角坐标',async()=>{
   assert(!validComicQuad([quad[0],quad[2],quad[1],quad[3]]));
 });
 
-test('桌面桥接保留扫描页的原始清晰度，只提高 PDF 识别请求上限', {timeout:12000}, async () => {
+test('桌面桥接保留扫描页的原始清晰度，只提高 PDF 识别请求上限', {timeout:60000}, async t => {
   const root=fs.mkdtempSync(path.join(process.env.MEGULIT_WORK||os.tmpdir(),'megulit-pdf-ipc-'));
-  const db=openStore(root);
-  let child;
-  try {
-    const file=path.join(root,'image.pdf');
-    fs.writeFileSync(file,samplePdf(),'latin1');
-    const {imported:[{id}]}=await dispatch({action:'novel_import',paths:[file]},{root,db});
-    child=spawn(process.execPath,[path.join(__dirname,'../services/server.cjs')],{
-      cwd:path.join(__dirname,'..'),env:{...process.env,MEGULIT_ROOT:root,MEGULIT_RELAY_BASE:'http://127.0.0.1:1'},
-      stdio:['pipe','pipe','pipe'],windowsHide:true
-    });
-    let stderr='';
-    child.stderr.setEncoding('utf8').on('data',text=>{stderr+=text;});
-    child.stdin.on('error',()=>{});
-    const lines=createInterface({input:child.stdout});
-    const replies=lines[Symbol.asyncIterator]();
+  const child=spawn(process.execPath,[path.join(__dirname,'../services/server.cjs')],{
+    cwd:path.join(__dirname,'..'),env:{...process.env,MEGULIT_ROOT:root,MEGULIT_RELAY_BASE:'off'},
+    stdio:['pipe','pipe','pipe'],windowsHide:true
+  });
+  const closed=new Promise(resolve=>child.once('close',resolve));
+  t.after(async()=>{
+    if (child.exitCode===null && child.signalCode===null) child.kill();
+    await closed;
+    fs.rmSync(root,{recursive:true,force:true});
+  });
+  let stderr='';
+  child.stderr.setEncoding('utf8').on('data',text=>{stderr+=text;});
+  child.stdin.on('error',()=>{});
+  const replies=createInterface({input:child.stdout})[Symbol.asyncIterator]();
+  const ask=async (id,request)=>{
+    child.stdin.write(JSON.stringify({id,request})+'\n');
+    for (;;) {
+      const row=await replies.next();
+      assert(!row.done,stderr||'desktop broker stopped while waiting for a reply');
+      const reply=JSON.parse(row.value);
+      if (reply.id===id) return reply;
+    }
+  };
+  const file=path.join(root,'image.pdf');
+  fs.writeFileSync(file,samplePdf(),'latin1');
+  // The broker's import reply means its database is open and this PDF is ready for OCR.
+  const imported=await ask(0,{action:'novel_import',paths:[file]});
+  assert.equal(imported.ok,true,imported.error);
+  const [{id}]=imported.data.imported;
+  await t.test('同一张扫描图通过 PDF 识别并被普通请求拒绝',{timeout:12000},async()=>{
     const jpeg=Buffer.alloc(550*1024);
     jpeg.set([255,216,255]);
     const data=jpeg.toString('base64');
-    const ask=async (id,request)=>{
-      child.stdin.write(JSON.stringify({id,request})+'\n');
-      for (;;) {
-        const row=await replies.next();
-        assert(!row.done,stderr||'desktop broker stopped while waiting for a reply');
-        const reply=JSON.parse(row.value);
-        if (reply.id===id) return reply;
-      }
-    };
     assert.deepEqual(await ask(1,{action:'novel_comic_ocr',id,page:2,data}),{id:1,ok:true,data:{available:false}});
     assert.deepEqual(await ask(2,{action:'home',data}),{id:2,ok:false,error:'REQUEST_TOO_LARGE'});
-    lines.close();
-  } finally {
-    if (child && child.exitCode===null && !child.killed) {
-      const exit=once(child,'exit');
-      child.stdin.end();
-      await exit;
-    }
-    db.close();
-    fs.rmSync(root,{recursive:true,force:true,maxRetries:5});
-  }
+  });
+  child.stdin.end();
+  await closed;
 });
 
 test('漫画多列校订一次保存，失败时保留原来的识别结果', async () => {
