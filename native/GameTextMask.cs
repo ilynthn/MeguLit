@@ -212,7 +212,7 @@ public sealed class GameTextMask : IDisposable {
                     selected.Sort((a,b)=>LineBounds(a,angle,input.Width,input.Height).Top.CompareTo(LineBounds(b,angle,input.Width,input.Height).Top));
                     foreach(var line in selected){
                         if(recognized!=null)recognized.Add(line.Text);
-                        foreach(var word in line.Words){if(IndicatorOnly(word.Text))continue;var r=word.BoundingRect;Rectangle box=RotatedBounds(r.X,r.Y,r.Width,r.Height,angle,input.Width,input.Height);
+                        foreach(var word in line.Words){if(IndicatorOnly(word.Text))continue;var r=word.BoundingRect;Rectangle box=OcrGeometry.Bounds(r.X,r.Y,r.Width,r.Height,angle,input.Width,input.Height);
                             if(box.Width>0&&box.Height>0){boxes.Add(box);if(advances!=null&&Normalize(word.Text).Length>0)advances.Add(box.Width/(double)Math.Max(1,StringInfo.ParseCombiningCharacters(word.Text).Length));}}
                     }
                     CompletePunctuation(boxes,selected,source,input.Width,input.Height);
@@ -224,7 +224,9 @@ public sealed class GameTextMask : IDisposable {
     static bool IndicatorOnly(string text){return !String.IsNullOrWhiteSpace(text)&&String.IsNullOrWhiteSpace((text??"").Trim().Trim('▼','▽','▾','▿','﹀','⏷'));}
     static bool DialoguePunctuation(char c){return Char.IsPunctuation(c)||"…‥〜～ー".IndexOf(c)>=0;}
     static bool PunctuationOnly(string text,string source){bool any=false;foreach(char c in text){if(Char.IsWhiteSpace(c))continue;if(!DialoguePunctuation(c)||source.IndexOf(c)<0)return false;any=true;}return any;}
-    static Rectangle LineBounds(OcrLine line,double angle,int width,int height){Rectangle result=Rectangle.Empty;foreach(var word in line.Words){if(IndicatorOnly(word.Text))continue;var r=word.BoundingRect;var box=RotatedBounds(r.X,r.Y,r.Width,r.Height,angle,width,height);result=result.IsEmpty?box:Rectangle.Union(result,box);}return result;}
+    static Rectangle LineBounds(OcrLine line,double angle,int width,int height){var words=new List<double[]>();foreach(var word in line.Words){if(IndicatorOnly(word.Text))continue;var r=word.BoundingRect;words.Add(new[]{r.X,r.Y,r.Width,r.Height});}return LineBounds(words,angle,width,height);}
+    // What a line's words cover on the picture that was read (OcrGeometry.cs: OCR boxes of a slanted picture are turned back).
+    static Rectangle LineBounds(IEnumerable<double[]> words,double angle,int width,int height){Rectangle result=Rectangle.Empty;foreach(var w in words){var box=OcrGeometry.Bounds(w[0],w[1],w[2],w[3],angle,width,height);result=result.IsEmpty?box:Rectangle.Union(result,box);}return result;}
     static int EdgePunctuation(string text,bool leading){text=(text??"").Trim().Trim('▼','▽','▾','▿');int count=0;for(int n=0;n<text.Length;n++){char c=text[leading?n:text.Length-1-n];if(!DialoguePunctuation(c))break;count++;}return count;}
     static void CompletePunctuation(List<Rectangle> boxes,List<OcrLine> lines,string source,int width,int height){
         if(boxes.Count==0||lines.Count==0)return;
@@ -263,12 +265,6 @@ public sealed class GameTextMask : IDisposable {
         return output;
     }
     static byte[] Bytes(Bitmap image){Rectangle area=new Rectangle(0,0,image.Width,image.Height);var data=image.LockBits(area,ImageLockMode.ReadOnly,PixelFormat.Format32bppArgb);try{byte[] result=new byte[image.Width*image.Height*4];for(int y=0;y<image.Height;y++)Marshal.Copy(IntPtr.Add(data.Scan0,y*data.Stride),result,y*image.Width*4,image.Width*4);return result;}finally{image.UnlockBits(data);}}
-    public static Rectangle RotatedBounds(double x,double y,double w,double h,double angle,int imageWidth,int imageHeight){
-        double rad=angle*Math.PI/180,cos=Math.Cos(rad),sin=Math.Sin(rad),cx=imageWidth/2.0,cy=imageHeight/2.0;
-        double left=Double.MaxValue,top=Double.MaxValue,right=Double.MinValue,bottom=Double.MinValue;
-        foreach(var point in new[]{new[]{x,y},new[]{x+w,y},new[]{x,y+h},new[]{x+w,y+h}}){double px=(point[0]-cx)*cos-(point[1]-cy)*sin+cx,py=(point[0]-cx)*sin+(point[1]-cy)*cos+cy;left=Math.Min(left,px);right=Math.Max(right,px);top=Math.Min(top,py);bottom=Math.Max(bottom,py);}
-        return Rectangle.Intersect(new Rectangle(0,0,imageWidth,imageHeight),Rectangle.FromLTRB((int)Math.Floor(left),(int)Math.Floor(top),(int)Math.Ceiling(right),(int)Math.Ceiling(bottom)));
-    }
     static byte[] Blur(byte[] input,int width,int height,int radius){
         byte[] a=(byte[])input.Clone(),b=new byte[a.Length];
         for(int pass=0;pass<3;pass++){
@@ -340,6 +336,12 @@ public sealed class GameTextMask : IDisposable {
         Rectangle clipped=ScanRegion(1280,720,95,95,100,100);
         if(clipped.Right!=1280||clipped.Bottom!=720||clipped.Width<1||clipped.Height<1)throw new Exception("Scan region must stay inside game client");
         if(!Matches("今日もいい天気ですね","「今日もいい天気ですね。」")||Matches("無関係なボタン","今日は晴れています"))throw new Exception("OCR matching failed");
+        {/* 2026-12-03 the recorded boxes of OcrGeometry.cs (TextAngle -5): the cover of a row has to be on the row the game drew */
+            Rectangle cover=LineBounds(OcrGeometry.SampleFirstRow,OcrGeometry.SampleAngle,OcrGeometry.SampleWidth,OcrGeometry.SampleHeight),ink=OcrGeometry.SampleFirstInk;
+            if(!cover.Contains(ink)||cover.Left<ink.Left-12||cover.Top<ink.Top-12||cover.Right>ink.Right+12||cover.Bottom>ink.Bottom+12)throw new Exception("OCR angle -5: the cover "+cover+" is not on the row the game drew "+ink);
+            Rectangle level=LineBounds(OcrGeometry.SampleFirstRow,0,OcrGeometry.SampleWidth,OcrGeometry.SampleHeight);
+            if(level.Left!=335||level.Top!=689)throw new Exception("OCR angle 0: boxes of an upright picture must stay as they are: "+level);
+        }
         using(var edgeSample=new Bitmap(260,100,PixelFormat.Format32bppArgb)){
             using(var g=Graphics.FromImage(edgeSample)){g.Clear(Color.FromArgb(216,214,205));g.FillRectangle(Brushes.Black,35,43,112,4);}
             var refined=RefineCoverage(edgeSample,new List<Rectangle>{new Rectangle(40,35,100,30)});

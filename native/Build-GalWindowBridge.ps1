@@ -7,7 +7,7 @@
 #   otherwise the old exe is backed up and replaced right away.
 $ErrorActionPreference = 'Stop'
 $native = $PSScriptRoot
-$sources = @('CaptureSchedule.cs','GalWindowBridge.cs','EvidenceCapture.cs','GameTextMask.cs','PageLocator.cs','PageArtTemplate.cs','OwnCover.cs','GameWaitMarker.cs','NativeMaskLayer.cs','DialogDetector.cs','DialogBoxProbe.cs','GameHookVerifier.cs','GameCapture.cs','GameAudio.cs','GlassLayer.cs','GameSceneProbe.cs','GameUiLayer.cs','WaitPageMarker.cs','ReaderPointerGate.cs','TopmostGuard.cs','ReaderLayerPolicy.cs','BridgeHotkeys.cs') | ForEach-Object { Join-Path $native $_ }
+$sources = @('CaptureSchedule.cs','GalWindowBridge.cs','EvidenceCapture.cs','GameTextMask.cs','PageLocator.cs','OcrGeometry.cs','PageArtTemplate.cs','OwnCover.cs','GameWaitMarker.cs','NativeMaskLayer.cs','DialogDetector.cs','DialogBoxProbe.cs','GameHookVerifier.cs','GameCapture.cs','GameAudio.cs','GlassLayer.cs','GameSceneProbe.cs','GameUiLayer.cs','WaitPageMarker.cs','ReaderPointerGate.cs','TopmostGuard.cs','ReaderLayerPolicy.cs','BridgeHotkeys.cs') | ForEach-Object { Join-Path $native $_ }
 foreach ($s in $sources) { if (-not (Test-Path -LiteralPath $s)) { throw "Missing source: $s" } }
 
 $fw = Join-Path $env:WINDIR 'Microsoft.NET\Framework64\v4.0.30319'
@@ -55,6 +55,8 @@ if (-not $built) { throw 'GalWindowBridge.exe could not be compiled; the install
 if ($LASTEXITCODE -ne 0) { throw "Self-test failed (exit $LASTEXITCODE); the installed exe was left unchanged." }
 & $out --page-locator-self-test | Out-Null
 if ($LASTEXITCODE -ne 0) { throw "Page locator self-test failed (exit $LASTEXITCODE); the installed exe was left unchanged." }
+& $out --mask-self-test | Out-Null
+if ($LASTEXITCODE -ne 0) { throw "Text mask self-test failed (exit $LASTEXITCODE); the installed exe was left unchanged." }
 & $out --audio-self-test | Out-Null
 if ($LASTEXITCODE -ne 0) { throw "Audio self-test failed (exit $LASTEXITCODE); the installed exe was left unchanged." }
 & $out --scene-frame-self-test | Out-Null

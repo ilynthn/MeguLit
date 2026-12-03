@@ -1,7 +1,7 @@
 param([string]$OutputPath = '')
 $ErrorActionPreference = 'Stop'
 $native = $PSScriptRoot
-$sources = @('CaptureSchedule.cs','GameStyleProbe.cs','GameCapture.cs') | ForEach-Object { Join-Path $native $_ }
+$sources = @('CaptureSchedule.cs','GameStyleProbe.cs','GameCapture.cs','OcrGeometry.cs') | ForEach-Object { Join-Path $native $_ }
 foreach ($s in $sources) { if (-not (Test-Path -LiteralPath $s)) { throw "Missing source: $s" } }
 
 $fw = Join-Path $env:WINDIR 'Microsoft.NET\Framework64\v4.0.30319'

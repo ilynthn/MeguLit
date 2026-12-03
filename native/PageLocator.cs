@@ -774,10 +774,11 @@ public sealed class PageLocator : IDisposable {
       var rows = new List<Row>();
       if (result.TextAngle.HasValue && Math.Abs(result.TextAngle.Value) > 10) return rows; // vertical / rotated text: not handled
       foreach (var line in result.Lines) {
-       double l = double.MaxValue, t = double.MaxValue, r = 0, b = 0;
-       foreach (var word in line.Words) { var q = word.BoundingRect; l = Math.Min(l, q.X); t = Math.Min(t, q.Y); r = Math.Max(r, q.X + q.Width); b = Math.Max(b, q.Y + q.Height); }
-       if (r <= l || b <= t) continue;
-       rows.Add(new Row(line.Text, Rectangle.FromLTRB((int)(l / scale), (int)(t / scale), (int)Math.Ceiling(r / scale), (int)Math.Ceiling(b / scale))));
+       var words = new List<double[]>();
+       foreach (var word in line.Words) { var q = word.BoundingRect; words.Add(new[] { q.X, q.Y, q.Width, q.Height }); }
+       Rectangle box = RowBox(words, result.TextAngle.HasValue ? result.TextAngle.Value : 0, input.Width, input.Height, scale);
+       if (box.IsEmpty) continue;
+       rows.Add(new Row(line.Text, box));
       }
       rows.Sort((a, c) => Math.Abs(a.Box.Top - c.Box.Top) > Math.Min(a.Box.Height, c.Box.Height) / 2 ? a.Box.Top.CompareTo(c.Box.Top) : a.Box.Left.CompareTo(c.Box.Left));
       return rows;
@@ -789,6 +790,15 @@ public sealed class PageLocator : IDisposable {
  static T Await<T>(Windows.Foundation.IAsyncOperation<T> operation) {
   var until = DateTime.UtcNow.AddSeconds(8);
   try { while (operation.Status == Windows.Foundation.AsyncStatus.Started) { if (DateTime.UtcNow > until) { operation.Cancel(); throw new InvalidOperationException("OCR timed out"); } Thread.Sleep(10); } return operation.GetResults(); } finally { operation.Close(); }
+ }
+
+ // A row's box on the game picture from its OCR word boxes (of the picture read at `scale`). OCR boxes of a picture it found slanted
+ // are not picture coordinates: OcrGeometry.cs turns each back before the row is measured. Empty when the words give no area.
+ static Rectangle RowBox(IEnumerable<double[]> words, double angle, int imageWidth, int imageHeight, double scale) {
+  double l = double.MaxValue, t = double.MaxValue, r = 0, b = 0;
+  foreach (var w in words) { RectangleF q = OcrGeometry.Upright(w[0], w[1], w[2], w[3], angle, imageWidth, imageHeight); l = Math.Min(l, q.X); t = Math.Min(t, q.Y); r = Math.Max(r, q.Right); b = Math.Max(b, q.Bottom); }
+  if (r <= l || b <= t) return Rectangle.Empty;
+  return Rectangle.FromLTRB((int)(l / scale), (int)(t / scale), (int)Math.Ceiling(r / scale), (int)Math.Ceiling(b / scale));
  }
 
  // ---- alignment (pure; see SelfTest) -------------------------------------------------------------------------------
@@ -884,6 +894,16 @@ public sealed class PageLocator : IDisposable {
   // Opening quote moves to the next row, closing punctuation stays on the row it ends.
   var q = Find(new List<Row> { row("彼は言った。", 96), row("「待って」", 136) }, "彼は言った。「待って」");
   if (q == null || q.Parts.Count != 2 || q.Parts[0] != "彼は言った。" || q.Parts[1] != "「待って」") return false;
+  // 2026-12-03 the recorded boxes of OcrGeometry.cs (TextAngle -5): the rows are located where the game drew them, 48 px apart.
+  Rectangle ink = OcrGeometry.SampleFirstInk, first = RowBox(OcrGeometry.SampleFirstRow, OcrGeometry.SampleAngle, OcrGeometry.SampleWidth, OcrGeometry.SampleHeight, 1);
+  Rectangle second = RowBox(OcrGeometry.SampleSecondRow, OcrGeometry.SampleAngle, OcrGeometry.SampleWidth, OcrGeometry.SampleHeight, 1);
+  if (Math.Abs(first.Left - ink.Left) > 6 || Math.Abs(first.Top - ink.Top) > 6 || Math.Abs(first.Right - ink.Right) > 6 || first.Height > 36 || Math.Abs(second.Top - OcrGeometry.SampleSecondTop) > 6) return false;
+  // A picture read at twice its size gives the same row; an upright picture's boxes stay as they are.
+  var doubled = new List<double[]>(); foreach (var w in OcrGeometry.SampleFirstRow) doubled.Add(new[] { w[0] * 2, w[1] * 2, w[2] * 2, w[3] * 2 });
+  Rectangle twice = RowBox(doubled, OcrGeometry.SampleAngle, OcrGeometry.SampleWidth * 2, OcrGeometry.SampleHeight * 2, 2);
+  if (Math.Abs(twice.Left - first.Left) > 1 || Math.Abs(twice.Top - first.Top) > 1) return false;
+  Rectangle level = RowBox(OcrGeometry.SampleFirstRow, 0, OcrGeometry.SampleWidth, OcrGeometry.SampleHeight, 1);
+  if (level.Left != 335 || level.Top != 689) return false;
   return true;
  }
 
