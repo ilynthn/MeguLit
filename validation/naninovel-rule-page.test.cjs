@@ -230,7 +230,7 @@ test('记录段尾滚出视口后，画面仍在可见原文旁显示资源中�
   const visible=await browser.evaluate("(()=>{const n=document.querySelector('[data-art-id=\"menu:paragraph:0\"] .megulit-art-cn');const s=n&&getComputedStyle(n);return n&&n.checkVisibility({checkOpacity:true,checkVisibilityCSS:true})&&{text:n.textContent,box:n.getBoundingClientRect().toJSON(),style:[s.fontSize,s.lineHeight,s.color,s.fontFamily,s.textAlign,s.textShadow]}})()");
   assert.equal(visible?.text,expected,i?'段尾在视口外时缺少官中':'完整段落缺少官中');
   if(i)assert.deepEqual(visible.style,whole,'段尾滚出后的官中样式与完整段落不同');else whole=visible.style;
-  if(i)assert.ok(visible.box.left>=boxes[0][2]+4&&visible.box.right<=940&&Math.abs(visible.box.top-boxes[0][1])<1,'译文没有落在当前可见原文旁');
+  if(i)assert.ok(Math.abs(visible.box.left-boxes[0][0])<1&&visible.box.right<=940&&visible.box.top>=boxes[0][3]&&visible.box.top<boxes[0][3]+8,'滚动后译文没有留在可见原文正下方');
  }
  assert.deepEqual(machineRequests,[]);
  const singlePage=profileFor({engine:'Unity (Naninovel)',exe:'OtherBook.exe'});

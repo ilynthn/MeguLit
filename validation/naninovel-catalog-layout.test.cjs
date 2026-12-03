@@ -12,9 +12,9 @@ test('紧排图鉴仍完整显示单行标题，注音跟随字身，译段避�
  await browser.send('Emulation.setDeviceMetricsOverride',{width:940,height:460,deviceScaleFactor:1,mobile:false});
  const items=[
   {slot:'detail',rows:[{text:'生活規則',x:157,y:184,w:90,h:40}],translation:'生活规定'},
-  {slot:'paragraph:0',rows:[{text:'【監房滞在】',x:540,y:82,w:111,h:20},{text:'ここで待つこと。',x:540,y:110,w:160,h:20}],
+  {slot:'paragraph:0',rows:[{text:'【監房滞在】',x:620,y:82,w:111,h:20},{text:'ここで待つこと。',x:620,y:110,w:160,h:20}],
    translation:'【牢房滞留】\n须在此等候。'},
-  {slot:'paragraph:1',rows:[{text:'【監視体制】',x:540,y:171,w:111,h:20},{text:'看守が巡回する。',x:540,y:200,w:160,h:20}],
+  {slot:'paragraph:1',rows:[{text:'【監視体制】',x:620,y:171,w:111,h:20},{text:'看守が巡回する。',x:620,y:200,w:160,h:20}],
    translation:'【监视体制】\n看守会巡逻。'}
  ];
  await browser.evaluate("document.body.className='megulit-ui-translation';document.body.style.cssText='margin:0;background:linear-gradient(90deg,#322e32 49.8%,#282529 50%,#322e32 50.2%);color:#f8efdf;--megulit-ruby-font:Meiryo,sans-serif;--megulit-gal-cn-font:Microsoft YaHei,sans-serif';window.__megulitChinese={rubyAnnotations(text){return text==='生活規則'?[{start:0,end:2,reading:'せいかつ'},{start:2,end:4,reading:'きそく'}]:text.startsWith('【監視')?[{start:1,end:3,reading:'かんし'}]:[]}};");
@@ -74,6 +74,7 @@ test('紧排图鉴仍完整显示单行标题，注音跟随字身，译段避�
   const paragraphs=items.slice(1),shown=result.slice(1);
   assert.deepEqual(shown.map((p,i)=>placement(paragraphs[i],p)),['beside','beside']);
   assert.ok(Math.abs(shown[0].cn.left-shown[1].cn.left)<1,'两段译文左边缘不齐');
+  for(const p of shown)assert.ok(p.cn.left>=470&&p.cn.right<=620,'译文应排在书脊与原文之间，页外侧可能是页签');
   for(const [i,p] of shown.entries())assert.ok(Math.abs(p.cn.top-bounds(paragraphs[i]).top)<1,'译文没有与本段首行对齐');
   assert.equal(new Set(shown.map(p=>p.size)).size,1);
  });
@@ -99,7 +100,7 @@ test('紧排图鉴仍完整显示单行标题，注音跟随字身，译段避�
  await t.test('译文与下一段日文及两条译文之间均有间隙',()=>{
   const overlap=(a,b)=>a.left<b.right+2&&b.left<a.right+2&&a.top<b.bottom+2&&b.top<a.bottom+2;
   assert.deepEqual([first.text,next.text],items.slice(1).map(i=>i.translation));
-  assert.ok(!overlap(first.cn,{left:540,right:651,top:161,bottom:191}),'第一段译文遮住下一段注音或原文');
+  assert.ok(!overlap(first.cn,{left:620,right:731,top:161,bottom:191}),'第一段译文遮住下一段注音或原文');
   assert.ok(!overlap(first.cn,next.cn));
   for(const {cn} of [title,first,next])assert.ok(cn.left>=0&&cn.right<=940&&cn.top>=0&&cn.bottom<=460);
  });
@@ -118,5 +119,91 @@ test('紧排图鉴仍完整显示单行标题，注音跟随字身，译段避�
   await browser.evaluate('window.__megulitChinese.artText('+JSON.stringify(m)+')');
   const box=await browser.evaluate("(()=>{const n=document.querySelector('[data-art-id=\"menu:title:single\"] .megulit-art-cn');return [n.offsetLeft,n.offsetWidth,getComputedStyle(n).textAlign]})()");
   assert.deepEqual(box,[430,80,'left']);
+ });
+});
+
+// Geometry measured on the maintainer's 1201b screenshot of the 規則 page (1340 x 752 client area).
+test('密排的規則页把整页译文合成一块放进空白处，滚动不换放置方式，换条目重新计算', {skip:process.platform!=='win32'}, async t=>{
+ const dir=fs.mkdtempSync(path.join(os.tmpdir(),'catalog-block-'));
+ const browser=await startEdge(path.join(dir,'edge'));
+ t.after(async()=>{await browser.stop();fs.rmSync(dir,{recursive:true,force:true,maxRetries:10,retryDelay:150});});
+ await browser.send('Emulation.setDeviceMetricsOverride',{width:1340,height:752,deviceScaleFactor:1,mobile:false});
+ await browser.evaluate("document.body.className='megulit-ui-translation';document.body.style.cssText='margin:0;background:linear-gradient(90deg,#8d8789 49.3%,#6f696b 49.5%,#8d8789 49.7%);--megulit-ruby-font:Meiryo,sans-serif;--megulit-gal-cn-font:Microsoft YaHei,sans-serif';window.__megulitChinese={rubyAnnotations(text){return text.startsWith('【監')?[{start:1,end:3,reading:'かんぼう'}]:[]}};");
+ await browser.evaluate('window.__megulitChinese.gameProfile='+JSON.stringify(profileFor({engine:'Unity (Naninovel)',exe:'manosaba.exe'})));
+ await browser.evaluate(fs.readFileSync(path.join(__dirname,'../web/reader/modules/art-text.js'),'utf8'));
+ const buttons=[{left:1200,right:1340,top:140,bottom:500},{left:0,right:1340,top:595,bottom:752},{left:1270,right:1320,top:15,bottom:70},{left:20,right:130,top:15,bottom:80}];
+ await browser.evaluate("for(const b of "+JSON.stringify(buttons)+"){const n=document.createElement('div');n.style.cssText='position:absolute;background:#3b3537;left:'+b.left+'px;top:'+b.top+'px;width:'+(b.right-b.left)+'px;height:'+(b.bottom-b.top)+'px';document.body.append(n)}");
+ const row=(text,y,x=717,h=21)=>({text,x,y,w:h*[...text].length,h,color:'#2a2426'});
+ const rules=[
+  {lines:['【監房滞在】','囚人は自由時間以外、定められた番号の','監房に滞在すること。自由時間外に監房','外で発見された場合、即座に懲罰房へ','移送される（２日間の懲罰房行き）。'],zh:'【留在监狱里】\n除空闲时间外，囚犯必须按照指定的囚犯编号留在牢房内。如果在空闲时间发现在牢房外，将立即转移到惩罚牢房（为期2天）。'},
+  {lines:['【監視体制】','看守が常に巡回しており、違反行為を確','認された囚人は懲罰房へ送致される。'],zh:'【监控系统】\n警卫不断巡逻，被发现有违法行为的囚犯会被送往惩戒室。'},
+  {lines:['【衣服の処理】','囚人の衣服は毎日、シャワールーム内に','あるダストシュートに廃棄すること。','替えの衣服は翌朝に支給される。'],zh:'【衣物处理】\n囚犯的衣服必须每天丢进淋浴间内的垃圾槽，替换的衣服会在第二天早上发放。'},
+  {lines:['食事は一日に二回、食堂で配られる。','残さず食べること。'],zh:'每天在食堂发放两次餐食，必须全部吃完。'}];
+ const entry=rules.map(r=>r.lines.join('\n')).join('\n');
+ const side=[
+  {id:'menu:title',rows:[row('規則',166,274,60)],translation:''},
+  {id:'menu:description',rows:[row('I',258,317,52)],translation:''},
+  {id:'menu:detail',rows:[row('生活規則',378,257,36)],translation:'生活规定'}];
+ const sources=[];
+ // tops[i] is the y of each paragraph's first line; rows outside 110..536, the scroll view, are not drawn.
+ const send=async(list,tops,entryText)=>{
+  await browser.evaluate("document.querySelectorAll('.source-row').forEach(n=>n.remove())");
+  sources.length=0;
+  for(const item of side){
+   sources.push(...item.rows);
+   await browser.evaluate('window.__megulitChinese.artText('+JSON.stringify({...item,role:'menu',source:'engine',visible:true,sw:1340,sh:752,text:item.rows[0].text})+')');
+  }
+  for(const [i,rule] of list.entries()){
+   const all=rule.lines.map((text,j)=>row(text,tops[i]+31*j)),rows=all.filter(r=>r.y>=110&&r.y+r.h<=536);
+   if(!rows.length){await browser.evaluate("window.__megulitChinese.artText({id:'menu:paragraph:"+i+"',role:'menu',source:'engine',visible:false})");continue;}
+   sources.push(...rows);
+   await browser.evaluate('window.__megulitChinese.artText('+JSON.stringify({id:'menu:paragraph:'+i,role:'menu',source:'engine',visible:true,paragraph:true,
+    paragraphEnd:rows.at(-1)===all.at(-1),paragraphIndex:i,paragraphCount:list.length,entryText,translationSource:'official',sw:1340,sh:752,
+    rows,text:rule.lines.join('\n'),translation:rule.zh})+')');
+  }
+  await browser.evaluate("(()=>{for(const r of "+JSON.stringify(sources)+"){const n=document.createElement('div');n.className='source-row';n.style.cssText='position:absolute;white-space:pre;color:#2a2426;left:'+r.x+'px;top:'+r.y+'px;font:'+r.h+'px/1 serif';n.textContent=r.text;document.body.append(n)}})()");
+  await browser.evaluate('document.fonts.ready.then(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)))).then(()=>Promise.all(document.getAnimations().map(a=>a.finished)))');
+  return browser.evaluate("(()=>{const box=n=>n.getBoundingClientRect().toJSON(),block=document.querySelector('.megulit-art-block');return {block:block&&{box:box(block),size:parseFloat(getComputedStyle(block).fontSize),heads:[...block.querySelectorAll('.megulit-art-block-head')].map(n=>n.textContent),gaps:[...block.querySelectorAll('.megulit-art-block-part')].slice(1).map(n=>getComputedStyle(n).marginTop),text:block.textContent},paragraphs:[...document.querySelectorAll('[data-menu-paragraph]')].map(n=>({shown:getComputedStyle(n).display!=='none',box:box(n)})),notes:[...document.querySelectorAll('.megulit-art-reading')].map(box),headings:[...document.querySelectorAll('[data-menu-heading]')].map(box)}})()");
+ };
+ const shot=async name=>{
+  if(!process.env[name])return;
+  const {data}=await browser.send('Page.captureScreenshot',{format:'png'});
+  fs.writeFileSync(process.env[name],Buffer.from(data,'base64'));
+ };
+ const overlap=(a,b)=>a.left<b.right&&b.left<a.right&&a.top<b.bottom&&b.top<a.bottom;
+ const rect=r=>({left:r.x,right:r.x+r.w,top:r.y,bottom:r.y+r.h});
+ const dense=await send(rules,[110,328,453,577],entry);
+ await shot('MEGULIT_CATALOG_BLOCK_SHOT');
+ await t.test('三种逐段放置都放不下时，整页译文合成一块，不压原文、注音和按钮',()=>{
+  assert.ok(dense.block,'没有整页译文块');
+  assert.deepEqual(dense.paragraphs.map(p=>p.shown),[false,false,false],'仍有译段单独放置');
+  assert.deepEqual(dense.block.heads,['【留在监狱里】','【监控系统】','【衣物处理】']);
+  assert.equal(new Set(dense.block.gaps).size,1,'块内段间距不一致');
+  for(const r of [...sources.map(rect),...dense.notes,...dense.headings,...buttons])assert.ok(!overlap(dense.block.box,r),'译文块压住了 '+JSON.stringify(r));
+  assert.ok(dense.block.box.left>=0&&dense.block.box.right<=670,'本页右栏没有空白，译文块应在左页');
+  assert.ok(dense.block.size<21&&dense.block.size>=21*.6-.01,'块内字号 '+dense.block.size);
+ });
+ const scrolled=await send(rules,[110-93,328-93,453-93,577-93],entry);
+ await shot('MEGULIT_CATALOG_BLOCK_SCROLLED_SHOT');
+ await t.test('同一条目滚动后仍是整页译文块，位置不变，内容跟随当前可见的段',()=>{
+  assert.deepEqual(scrolled.block?.box,dense.block.box);
+  assert.deepEqual(scrolled.paragraphs.map(p=>p.shown),[false,false,false,false]);
+  assert.deepEqual(scrolled.block.heads,['【留在监狱里】','【监控系统】','【衣物处理】','食事は一日に…']);
+  for(const r of [...sources.map(rect),...scrolled.notes,...buttons])assert.ok(!overlap(scrolled.block.box,r));
+ });
+ const brief=[{lines:['【起床】','朝六時に起きること。'],zh:'【起床】\n早上六点起床。'},{lines:['【消灯】','夜十時に消灯する。'],zh:'【熄灯】\n晚上十点熄灯。'}];
+ const other=brief.map(r=>r.lines.join('\n')).join('\n');
+ await browser.evaluate("for(const i of [2,3])window.__megulitChinese.artText({id:'menu:paragraph:'+i,role:'menu',source:'engine',visible:false})");
+ const loose=await send(brief,[110,300],other);
+ await shot('MEGULIT_CATALOG_BLOCK_NEXT_SHOT');
+ await t.test('换到段间有空行的条目后重新计算，译文回到各段正下方',()=>{
+  assert.equal(loose.block,null,'换条目后仍沿用整页译文块');
+  assert.deepEqual(loose.paragraphs.map(p=>p.shown),[true,true]);
+  for(const [i,p] of loose.paragraphs.entries())assert.ok(Math.abs(p.box.left-717)<1&&Math.abs(p.box.top-([110,300][i]+31+21+4))<1,'译文不在本段正下方');
+ });
+ const cut=await send(brief,[110,484],other);
+ await t.test('这一条目滚动到末段被裁时，各段译文仍在正下方',()=>{
+  assert.equal(cut.block,null);
+  for(const [i,p] of cut.paragraphs.entries())assert.ok(p.shown&&Math.abs(p.box.left-717)<1&&p.box.top>=[110,484][i]+21,'滚动改变了放置方式');
  });
 });

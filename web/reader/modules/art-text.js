@@ -14,6 +14,9 @@ html body.megulit-fullscreen-menu .sentence-window{display:none!important}
 .megulit-art-reading{position:absolute;bottom:calc(100% + var(--art-reading-rise));transform:translateX(-50%);font-size:var(--art-reading-size);line-height:1;letter-spacing:normal;color:var(--megulit-gal-color,#fffaf2);text-shadow:var(--megulit-gal-shadow,0 0 2px #000)}
 [data-catalog-facing-pages] .megulit-art-reading{transform:translateX(-50%) scaleX(var(--art-ruby-scale,1));font:normal var(--art-reading-size)/1 var(--megulit-ruby-font,sans-serif)}
 .megulit-art-cn{position:absolute;white-space:pre-wrap;text-align:center;pointer-events:none;font-family:var(--megulit-gal-cn-font,"Microsoft YaHei",sans-serif);color:#fff;text-shadow:0 0 3px rgba(0,0,0,.9),0 0 8px rgba(0,0,0,.6);line-height:1.35}
+.megulit-art-block{position:absolute;overflow:hidden;pointer-events:none;white-space:pre-wrap;overflow-wrap:anywhere;text-align:left;line-height:1.3;font-family:var(--megulit-gal-cn-font,"Microsoft YaHei",sans-serif)}
+.megulit-art-block-part+.megulit-art-block-part{margin-top:.65em}
+.megulit-art-block-head.is-source{font-family:var(--megulit-gal-jp-font,"MS Mincho",serif)}
 .megulit-art-cn.is-late{animation:megulit-art-late .45s ease}@keyframes megulit-art-late{from{opacity:0}}
 .megulit-art-ja{position:absolute;white-space:pre-wrap;pointer-events:auto;line-height:1.3;font-family:var(--megulit-gal-jp-font,"Yu Mincho","MS Mincho",serif)}`;
  style.textContent+=`
@@ -26,7 +29,7 @@ body:not(.megulit-ui-translation) .megulit-form-translation{display:none}`;
  const layer=document.createElement('div');layer.className='megulit-art';layer.setAttribute('aria-live','off');document.body.append(layer);
  const items=new Map();
  /* Facing pages size translations by the shares used below for a row's own label, a picture line and a menu block. */
- const LABEL_CN=.85,PARAGRAPH_CN=.8,MENU_CN=.72;
+ const LABEL_CN=.85,PARAGRAPH_CN=.8,MENU_CN=.72,BLOCK_CN=.6;
  /* E578 (live beta38, ダストマニア: the menu translations sat at the monitor's right edge, 2.4x too large): the overlay can span the whole
     monitor, so the picture PageLocator read (sw x sh, the game's client pixels) maps into the game's client rect inside it, as
     choice-overlay mapBox does, never onto the whole overlay. Everything drawn here stays inside that rect. */
@@ -77,7 +80,13 @@ body:not(.megulit-ui-translation) .megulit-form-translation{display:none}`;
   fitMenuTranslations(placed.map(({box,readingTop})=>({left:box.left,right:box.right,top:readingTop,bottom:box.bottom})));
  }
  /* One open page uses one placement for all its paragraph translations: under each paragraph at the column's left edge,
-    then the same at the smaller menu size, then one column beside the originals. A paragraph never chooses alone. */
+    the same at the smaller menu size, one column beside the originals, then one block in the widest free band of the
+    open book. The page keeps the placement chosen on its first screen until another entry is shown. */
+ const pageStates=new Map();
+ function lockPage(item){
+  const state=pageStates.get(item.pageKey);
+  if(state&&state.entry===item.entry&&state.tier)state.locked=true;
+ }
  function fitMenuTranslations(occupied){
   for(const n of layer.querySelectorAll('[data-menu-heading]'))occupied.push(n.getBoundingClientRect());
   const pages=new Map();
@@ -86,32 +95,111 @@ body:not(.megulit-ui-translation) .megulit-form-translation{display:none}`;
    if(!pages.has(key))pages.set(key,[]);
    pages.get(key).push(cn);
   }
-  for(const page of pages.values())fitPageTranslations(page,occupied);
+  for(const block of layer.querySelectorAll('.megulit-art-block'))if(!pages.has(block.dataset.page))block.remove();
+  for(const [key,page] of pages)fitPageTranslations(key,page,occupied);
  }
- function fitPageTranslations(page,occupied){
-  const gap=4,{pageLeft,pageRight,g}=page[0].anchor;
+ function fitPageTranslations(key,page,occupied){
+  const gap=4,{pageLeft,pageRight,g,entry}=page[0].anchor;
+  let state=pageStates.get(key);
+  if(!state||state.entry!==entry)pageStates.set(key,state={entry,locked:false,tier:'',band:null});
   const colLeft=Math.min(...page.map(cn=>cn.anchor.left)),colRight=Math.max(...page.map(cn=>cn.anchor.right));
-  const size=Math.min(...page.map(cn=>cn.anchor.size)),clipped=page.some(cn=>cn.anchor.continues);
-  const below=px=>({size:px,box:a=>[a.left,a.bottom+gap,colRight-a.left]});
-  const beside=(x,w)=>({size,min:5*size,box:a=>[x,a.top,w]});
-  const roomRight=pageRight-colRight-2*gap,roomLeft=colLeft-pageLeft-2*gap,wide=colRight-colLeft;
-  const sides=[beside(colRight+gap,Math.min(wide,roomRight)),beside(colLeft-gap-Math.min(wide,roomLeft),Math.min(wide,roomLeft))];
-  if(roomLeft>roomRight)sides.reverse();
-  // A paragraph whose end is scrolled away has no free line under its visible rows.
-  const layouts=[...(clipped?[]:[below(size),below(size*MENU_CN/PARAGRAPH_CN)]),...sides,below(size)];
+  const size=Math.min(...page.map(cn=>cn.anchor.size)),wide=colRight-colLeft;
+  // Beyond a page's outer edge the picture may hold tabs and buttons. Only the spine side of the column is known paper.
+  const spine=g.left+g.w/2;
+  const roomRight=pageLeft===spine?0:pageRight-colRight-2*gap,roomLeft=pageRight===spine?0:colLeft-pageLeft-2*gap;
   const hits=(a,b)=>a.left<b.right+gap&&a.right+gap>b.left&&a.top<b.bottom+gap&&a.bottom+gap>b.top;
-  for(const [i,layout] of layouts.entries()){
-   const boxes=[],last=i===layouts.length-1;
+  // Each paragraph keeps its own translation node. A row cut by the scroll view still follows the page's placement.
+  const each=(px,box,min=0)=>forced=>{
+   const boxes=[];
    const fits=page.every(cn=>{
-    const [x,y,w]=layout.box(cn.anchor);
-    if(!last&&w<Math.min(wide,layout.min||0))return false;
-    for(const [p,v] of [['left',x],['top',y],['width',w],['font-size',layout.size]])cn.style.setProperty(p,v+'px','important');
-    const box=cn.getBoundingClientRect();
-    if(!last&&(box.bottom>g.top+g.h||occupied.some(r=>hits(box,r))||boxes.some(r=>hits(box,r))))return false;
-    boxes.push(box);return true;
+    const [x,y,w]=box(cn.anchor);
+    if(!forced&&w<Math.min(wide,min))return false;
+    for(const [p,v] of [['left',x],['top',y],['width',w],['font-size',px]])cn.style.setProperty(p,v+'px','important');
+    cn.style.setProperty('display','block','important');
+    const rect=cn.getBoundingClientRect();
+    if(!forced&&!cn.anchor.continues&&(rect.bottom>g.top+g.h||occupied.some(r=>hits(rect,r))||boxes.some(r=>hits(rect,r))))return false;
+    boxes.push(rect);return true;
    });
-   if(fits){occupied.push(...boxes);return;}
+   return fits&&boxes;
+  };
+  const below=px=>each(px,a=>[a.left,a.bottom+gap,colRight-a.left]);
+  const layouts={
+   below:below(size),
+   compact:below(size*MENU_CN/PARAGRAPH_CN),
+   right:each(size,a=>[colRight+gap,a.top,Math.min(wide,roomRight)],5*size),
+   left:each(size,a=>[colLeft-gap-Math.min(wide,roomLeft),a.top,Math.min(wide,roomLeft)],5*size),
+   block:forced=>fitPageBlock(key,page,state,forced?state.band:freeBand(page,occupied,size,gap),size),
+   over:below(size)
+  };
+  const order=state.locked?[state.tier]:['below','compact',...(roomLeft>roomRight?['left','right']:['right','left']),'block','over'];
+  for(const tier of order){
+   const boxes=layouts[tier](state.locked||tier==='over')||state.locked&&layouts.over(true);
+   if(!boxes)continue;
+   state.tier=tier;occupied.push(...boxes);break;
   }
+  if(state.tier!=='block')layer.querySelector('.megulit-art-block[data-page="'+key+'"]')?.remove();
+ }
+ /* The picture's buttons and ornaments are unknown here. The paragraphs' column and its mirror on the facing page are
+    paper; inside them, the tallest band that no known text crosses holds the page's translations. */
+ function freeBand(page,occupied,size,gap){
+  const {pageLeft,pageRight,g}=page[0].anchor,spine=g.left+g.w/2;
+  const left=Math.min(...page.map(cn=>cn.anchor.left)),right=Math.max(...page.map(cn=>cn.anchor.right));
+  const top=Math.min(...page.map(cn=>cn.anchor.top)),bottom=Math.max(...page.map(cn=>cn.anchor.bottom));
+  const columns=[[left,right]];
+  if(pageLeft===spine||pageRight===spine)columns.push([2*spine-right,2*spine-left]);
+  let best=null;
+  for(const [x0,x1] of columns){
+   const taken=occupied.filter(r=>r.left<x1+gap&&r.right+gap>x0&&r.top<bottom&&r.bottom>top).sort((a,b)=>a.top-b.top);
+   let y=top;
+   for(const r of [...taken,{top:bottom+gap,bottom}]){
+    const band={left:x0,right:x1,top:y,bottom:r.top-gap};
+    if(band.bottom-band.top>=3*1.3*size*MENU_CN/PARAGRAPH_CN&&(!best||band.bottom-band.top>best.bottom-best.top))best=band;
+    y=Math.max(y,r.bottom+gap);
+   }
+  }
+  return best;
+ }
+ function fitPageBlock(key,page,state,band,size){
+  if(!band)return null;
+  state.band=band;
+  let block=layer.querySelector('.megulit-art-block[data-page="'+key+'"]');
+  if(!block){
+   block=document.createElement('div');block.className='megulit-art-block';block.dataset.page=key;
+   block.append(document.createElement('div'));layer.append(block);
+  }
+  const flow=block.firstChild,first=page[0].anchor,plain=text=>String(text).replace(/<[^>]*>|\s/g,'');
+  for(const [p,v] of [['left',band.left],['top',band.top],['width',band.right-band.left],['height',band.bottom-band.top]])block.style[p]=v+'px';
+  block.style.color=page[0].style.color;block.style.textShadow=first.shadow;
+  flow.replaceChildren(...page.map(cn=>{
+   cn.style.setProperty('display','none','important');
+   const lines=cn.textContent.split('\n'),titled=/^【[^】\n]+】$/.test(lines[0].trim());
+   const part=document.createElement('div'),head=document.createElement('div'),body=document.createElement('div');
+   part.className='megulit-art-block-part';head.className='megulit-art-block-head';head.style.color=cn.anchor.ink;
+   if(titled)head.textContent=lines.shift();
+   else{
+    // A paragraph without its own heading is found by the opening of its original.
+    const source=plain(cn.anchor.text);
+    head.dataset.noI18n='';head.classList.add('is-source');
+    head.textContent=/^【[^】]+】/.exec(source)?.[0]||[...source].slice(0,6).join('')+'…';
+   }
+   body.textContent=lines.join('\n');part.append(head,body);return part;
+  }));
+  flow.style.transform=block.style.webkitMaskImage='';
+  block.style.fontSize=size*MENU_CN/PARAGRAPH_CN+'px';
+  if(flow.offsetHeight>block.clientHeight)block.style.fontSize=size*BLOCK_CN/PARAGRAPH_CN+'px';
+  const extra=flow.offsetHeight-block.clientHeight;
+  if(extra>0){
+   // The block follows the game's scroll: the share of text hidden above the view against the share hidden below it.
+   const last=page.at(-1).anchor,start=plain(first.text),end=plain(last.text);
+   const from=start.indexOf(plain(first.rowTexts[0])),to=end.lastIndexOf(plain(last.rowTexts.at(-1)));
+   const above=from>0?from/start.length:0;
+   const under=to<0?(last.continues?.5:0):Math.max(0,1-(to+plain(last.rowTexts.at(-1)).length)/end.length);
+   const share=above+under>0?above/(above+under):0;
+   flow.style.transform='translateY('+(-extra*share)+'px)';
+   // Text continuing past an edge fades out there.
+   block.style.webkitMaskImage='linear-gradient(to bottom,'+(share>0?'transparent,#000 1.3em':'#000')+','+(share<1?'#000 calc(100% - 1.3em),transparent':'#000')+')';
+  }
+  return [block.getBoundingClientRect()];
  }
  function annotateMenuRow(row){
   const text=row.dataset.menuText,revision=rubyRevision;
@@ -140,7 +228,7 @@ body:not(.megulit-ui-translation) .megulit-form-translation{display:none}`;
   rubyEnabled=enabled;rubyRevision++;
   for(const row of layer.querySelectorAll('[data-menu-text]'))annotateMenuRow(row);
  };
- function remove(id,immediate){const it=items.get(id);if(!it)return;items.delete(id);if(immediate||it.dataset.controlLabel!==undefined){it.remove();return;}if(it.dataset.artId.startsWith('menu:')){it.remove();fitReadings();return;}it.classList.remove('is-shown');setTimeout(()=>{it.remove();if(it.querySelector('[data-menu-text]'))fitReadings();},500);}
+ function remove(id,immediate){const it=items.get(id);if(!it)return;items.delete(id);if(it.pageKey)lockPage(it);if(immediate||it.dataset.controlLabel!==undefined){it.remove();return;}if(it.dataset.artId.startsWith('menu:')){it.remove();fitReadings();return;}it.classList.remove('is-shown');setTimeout(()=>{it.remove();if(it.querySelector('[data-menu-text]'))fitReadings();},500);}
  function placePageTranslation(item, rows, layout, g, ink, shadow) {
   const font = layout.fontSize*g.k;
   function block(text, x, y, width) {
@@ -235,6 +323,11 @@ body:not(.megulit-ui-translation) .megulit-form-translation{display:none}`;
   const rowH=Math.min(...rows.map(r=>r.h*g.k)),gameW=g.w,gameRight=g.left+g.w,cx=g.left+gameW/2,half=gameW*.46,centred=Math.abs((left+right)/2-cx)<gameW*.05,low=bottom+rowH*1.6>g.top+g.h*.97;
   // A field that spans the gutter can use the full game area.
   const pageLeft=facingPages&&left>=cx?cx:g.left,pageRight=facingPages&&right<=cx?cx:gameRight;
+  if(facingPages&&m.paragraph){
+   // The same entry drawn at other rows has been scrolled.
+   item.pageKey=pageLeft+':'+pageRight;item.entry=m.entryText;item.rowsKey=JSON.stringify(rows.map(r=>[r.x,r.y,r.w,r.h]));
+   if(old?.pageKey&&old.rowsKey!==item.rowsKey)lockPage(old);
+  }
   /* inline !important: the synced game style paints .sentence-text with its own alignment, colour and stroke */
   const set=(el,p,v)=>el.style.setProperty(p,v,'important');
   const place=(el,size,lines)=>{set(el,'font-size',size+'px');set(el,'color',ink);set(el,'text-shadow',shadow);set(el,'-webkit-text-stroke-width','0');set(el,'position','absolute');set(el,'display','block');set(el,'margin','0');set(el,'padding','0');set(el,'background','none');
@@ -283,7 +376,8 @@ body:not(.megulit-ui-translation) .megulit-form-translation{display:none}`;
     const facingInk=()=>set(cn,'color','color-mix(in srgb,'+ink+' calc(var(--megulit-picture-text-opacity,.7)*100%),transparent)');
     if(facingPages&&m.paragraph){
      facingInk();
-     cn.dataset.menuParagraph='';cn.anchor={left,right,top,bottom,pageLeft,pageRight,g,size:facingSize(PARAGRAPH_CN),continues:m.paragraphEnd===false};
+     cn.dataset.menuParagraph='';cn.anchor={left,right,top,bottom,pageLeft,pageRight,g,size:facingSize(PARAGRAPH_CN),continues:m.paragraphEnd===false,
+      entry:m.entryText,text:m.text,rowTexts:rows.map(r=>r.text),ink,shadow};
     }else if(facingPages&&rows.length===1&&/^menu:(?:title|detail)(?::|$)/.test(m.id)){
      facingInk();set(cn,'font-size',facingSize(LABEL_CN)+'px');
      cn.dataset.menuHeading='';set(cn,'width','max-content');set(cn,'max-width',Math.max(1,pageRight-pageLeft-8)+'px');set(cn,'text-align','center');
@@ -309,5 +403,5 @@ body:not(.megulit-ui-translation) .megulit-form-translation{display:none}`;
    fitReadings();
   }
  }
- b.artText=m=>{try{if(typeof m?.menuOpen==='boolean'){document.body.classList.toggle('megulit-fullscreen-menu',m.menuOpen);return;}if(m?.clear===true){document.body.classList.remove('megulit-fullscreen-menu');items.clear();layer.replaceChildren();return;}if(!m||m.id==null)return;if(m.visible===true)show(m);else remove(m.id,m.source==='image');}catch{}};
+ b.artText=m=>{try{if(typeof m?.menuOpen==='boolean'){document.body.classList.toggle('megulit-fullscreen-menu',m.menuOpen);return;}if(m?.clear===true){document.body.classList.remove('megulit-fullscreen-menu');items.clear();pageStates.clear();layer.replaceChildren();return;}if(!m||m.id==null)return;if(m.visible===true)show(m);else remove(m.id,m.source==='image');}catch{}};
 })();
