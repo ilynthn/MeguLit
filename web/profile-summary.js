@@ -44,6 +44,7 @@ const settingNames = {
  'page.holdMs':'台词等待页面定位时限（毫秒）',
  'page.pairByDrawn':'按画面文字配对台词',
  'page.reportClear':'接收引擎清页通知',
+ 'page.revealWholeLine':'收到完整台词时整句显示',
  'page.engineRows':'按引擎行坐标逐行排版',
  'page.keepHeld':'保留超时未配对的台词',
  'page.filterHookRedraws':'过滤已显示的台词重绘',

@@ -149,6 +149,73 @@ test('the spotlight: the hole sits on each step’s element, click steps go on o
  });
 });
 
+/* #1649 and the maintainer's run of 2026-12-03 (two displays: the tour card, 跳过教程 and the Alt+T menu sat where the user could not see them,
+   the capsule took no click, the tour was stuck). While bound the layer spans the whole desktop, the bounding box of every monitor; the tour,
+   the menu it opens and the per-work tip must stay on the game's monitor, and 跳过教程 must be on it, uncovered and clickable at every step.
+   The page is the desktop here; the steps are walked with real mouse clicks and the real hotkey. */
+function twoScreens(cdp){
+ const rects=()=>cdp.evaluate(`(()=>{const r=s=>{const e=document.querySelector(s);if(!e||!e.getClientRects().length)return null;const b=e.getBoundingClientRect();return {left:b.left,top:b.top,right:b.right,bottom:b.bottom};};
+  return {card:r('.mg-tour-card'),skip:r('.mg-tour-skip'),next:r('.mg-tour-next'),prev:r('.mg-tour-prev'),hole:r('.mg-tour-hole:not([hidden])'),menu:r('.megulit-cn-dialog[open]'),tip:r('.megulit-first-run')};})()`);
+ const onScreen=(screen,name,b)=>{assert.ok(b,name+' is shown');assert.ok(b.left>=screen.left&&b.top>=screen.top&&b.right<=screen.right&&b.bottom<=screen.bottom,
+  name+' lies on the game’s monitor '+JSON.stringify(screen)+', not '+JSON.stringify(b));};
+ const click=async(screen,name,b)=>{onScreen(screen,name,b);const x=(b.left+b.right)/2,y=(b.top+b.bottom)/2;
+  for(const type of ['mouseMoved','mousePressed','mouseReleased'])await cdp.send('Input.dispatchMouseEvent',{type,x,y,button:type==='mouseMoved'?'none':'left',clickCount:1});await sleep(700);};
+ /* 跳过教程 at this step: on the monitor, big enough, over nothing it should not cover (centred when the middle is free), and the topmost element at its centre */
+ const skipOk=async(screen,label,{centre=false}={})=>{await sleep(450);const r=await rects(),s=r.skip;onScreen(screen,label+': 跳过教程',s);
+  assert.ok(s.bottom-s.top>=38,label+': 跳过教程 is a large button ('+(s.bottom-s.top)+' px tall)');
+  if(centre)assert.ok(Math.abs((s.left+s.right)/2-(screen.left+screen.right)/2)<=2,label+': 跳过教程 is centred on the monitor');
+  if(r.card&&r.hole)assert.ok(r.card.right<=r.hole.left||r.card.left>=r.hole.right||r.card.bottom<=r.hole.top||r.card.top>=r.hole.bottom,label+': the card does not cover the lit place');
+  for(const k of ['hole','card','menu'])if(r[k])assert.ok(s.right<=r[k].left||s.left>=r[k].right||s.bottom<=r[k].top||s.top>=r[k].bottom,label+': 跳过教程 does not cover the '+k);
+  assert.ok(await cdp.evaluate(`(()=>{const b=document.querySelector('.mg-tour-skip').getBoundingClientRect();return document.elementFromPoint(b.left+b.width/2,b.top+b.height/2)?.closest('.mg-tour-skip')!=null;})()`),label+': 跳过教程 takes the click');
+  return r;};
+ const altT=async()=>{for(const type of ['keyDown','keyUp'])await cdp.send('Input.dispatchKeyEvent',{type,modifiers:1,key:'t',code:'KeyT',windowsVirtualKeyCode:84});await sleep(500);};
+ return {rects,onScreen,click,skipOk,altT};
+}
+test('two monitors (#1649): the tour, 跳过教程 at every step, the menu it opens and the first-run tip stay on the game’s monitor',{skip:!hasEdge&&'Edge not installed',timeout:240000},async()=>{
+ /* the 1920x1080 page is the desktop: the game's monitor is its lower-left 1280x720 (taskbar from y 1040), the other monitor sits above-right */
+ const SCREEN={left:0,top:360,right:1280,bottom:1040};
+ const layout={clientX:160,clientY:400,clientWidth:960,clientHeight:540,magpie:false,readerX:256,readerY:800,readerWidth:768,readerHeight:120,workBottom:1040,
+  workX:0,workY:360,workWidth:1280,workHeight:680,surfaceWidth:1920,surfaceHeight:1080};
+ await withReader(async({cdp,launch,tour})=>{
+  const {rects,onScreen,click,skipOk,altT}=twoScreens(cdp),step=async()=>(await tour())?.step;
+  await launch('pid1|a',{before:`window.__megulitChinese.galLayout(${JSON.stringify(layout)});`});
+  assert.equal(await step(),'capsule','the tour starts');
+  let r=await skipOk(SCREEN,'capsule',{centre:true});onScreen(SCREEN,'the card',r.card);
+  const capsule=await cdp.evaluate(`(c=>c&&{left:c.x,top:c.y,right:c.x+c.w,bottom:c.y+c.h})(window.__megulitCapsule.rect())`);
+  await click(SCREEN,'the lit capsule',capsule);assert.equal(await step(),'hotkey','clicking the capsule moves the tour on');
+  r=await skipOk(SCREEN,'hotkey');onScreen(SCREEN,'the Alt+T menu the tour opened',r.menu);onScreen(SCREEN,'the card beside the menu',r.card);
+  await altT();await altT();await sleep(500);assert.equal(await step(),'pages');
+  r=await skipOk(SCREEN,'pages');onScreen(SCREEN,'the card',r.card);await click(SCREEN,'下一步',r.next);assert.equal(await step(),'text','下一步 is clickable');
+  r=await skipOk(SCREEN,'text');await click(SCREEN,'上一步',r.prev);assert.equal(await step(),'pages','上一步 is clickable');
+  r=await rects();await click(SCREEN,'下一步',r.next);r=await skipOk(SCREEN,'text');await click(SCREEN,'the lit 文字 tab',r.hole);
+  r=await skipOk(SCREEN,'text settings');await click(SCREEN,'下一步',r.next);assert.equal(await step(),'lookup');
+  r=await skipOk(SCREEN,'lookup',{centre:true});await click(SCREEN,'下一步',r.next);assert.equal(await step(),'help');
+  r=await skipOk(SCREEN,'help');await click(SCREEN,'不再显示',r.skip);assert.equal(await tour(),null,'the corner button of the last step ends the tour');
+
+  /* the per-work first-run tip (game-style-sync-ui.js), which the tour waits for, sits on the game’s monitor too */
+  await cdp.evaluate(`(()=>{const d=document.createElement('div');d.className='megulit-first-run';d.innerHTML='<b>t</b><p>p</p><button type="button">ok</button>';document.body.append(d);return 1;})()`);
+  await sleep(100);onScreen(SCREEN,'the first-run tip',(await rects()).tip);
+ });
+});
+test('the maintainer’s run (2026-12-03): with the menu opened before the tour and a second display on the right, everything stays on the game’s screen and the tour goes on',{skip:!hasEdge&&'Edge not installed',timeout:240000},async()=>{
+ /* reader-pointer.log of that run: the layer was 4308x1667 (a 1920x1080 screen and a 2388x1667 display to its right); a click on the
+    capsule opened the Alt+T menu before the tour began, so the capsule step was already done and waited for 下一步 */
+ const SCREEN={left:0,top:0,right:1920,bottom:1032};
+ const layout={clientX:192,clientY:150,clientWidth:1536,clientHeight:864,magpie:false,readerX:400,readerY:860,readerWidth:1100,readerHeight:120,workBottom:1032,
+  workX:0,workY:0,workWidth:1920,workHeight:1032,surfaceWidth:4308,surfaceHeight:1667};
+ await withReader(async({cdp,launch,tour})=>{
+  const {rects,onScreen,click,skipOk}=twoScreens(cdp),step=async()=>(await tour())?.step;
+  await launch('pid1|a',{before:'window.__megulitChinese.toggleGalMenu();'});
+  await cdp.send('Emulation.setDeviceMetricsOverride',{width:4308,height:1667,deviceScaleFactor:1,mobile:false});await sleep(300);
+  await cdp.evaluate(`(()=>{window.__megulitChinese.galLayout(${JSON.stringify(layout)});return 1;})()`);await sleep(600);
+  assert.deepEqual(await cdp.evaluate('[innerWidth,innerHeight]'),[4308,1667]);
+  assert.equal(await step(),'capsule');
+  let r=await skipOk(SCREEN,'capsule, menu already open');onScreen(SCREEN,'the Alt+T menu',r.menu);onScreen(SCREEN,'the card',r.card);
+  await click(SCREEN,'下一步',r.next);assert.equal(await step(),'hotkey','下一步 is on the screen and moves the tour on');
+  r=await skipOk(SCREEN,'hotkey');await click(SCREEN,'跳过教程',r.skip);assert.equal(await tour(),null,'跳过教程 is on the screen and ends the tour');
+ });
+});
+
 test('the 教程 button in the Alt+T menu carries a red dot until the tour has been seen once',{skip:!hasEdge&&'Edge not installed',timeout:120000},async()=>{
  await withReader(async({cdp,launch,saved})=>{
   await launch('pid1|a',{before:"localStorage.setItem('megulit-onboarding',JSON.stringify({shown:5}));"});

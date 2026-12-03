@@ -42,6 +42,7 @@ const DOMAINS={
  'page.holdMs':{number:[0,20000],nullable:true},
  'page.pairByDrawn':{bool:true},
  'page.reportClear':{bool:true},'page.engineRows':{enum:[null,true,false]},
+ 'page.revealWholeLine':{bool:true,layer:'game'},
  'page.keepHeld':{bool:true},
  'page.filterHookRedraws':{bool:true},
  'page.hookAnnotationPatterns':{regexList:{max:16,chars:100}},

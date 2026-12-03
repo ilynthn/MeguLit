@@ -22,7 +22,7 @@
   const style = document.createElement('style');
   const inline = 'html body.megulit-inline-translation:not(.megulit-place-game-drawn):not(.megulit-readonly-hook) .sentence-window.megulit-hook-reader:not(.megulit-place-window):not(.megulit-island-page)';
   style.textContent = [
-    'html body .sentence-window.megulit-dialogue-band{box-sizing:border-box!important;position:fixed!important;display:block!important;padding:var(--megulit-band-ruby-room,0px) 0 0!important;background:none!important;overflow:hidden!important;text-align:left!important;font-size:calc(var(--megulit-gal-jp-size,26px) * var(--megulit-band-fit,1))!important;line-height:var(--megulit-dialogue-pitch,1.6)!important}',
+    'html body .sentence-window.megulit-dialogue-band{box-sizing:border-box!important;position:fixed!important;display:block!important;padding:var(--megulit-band-ruby-room,0px) 0 0!important;background:none!important;overflow:hidden!important;text-align:left!important;font-size:var(--megulit-band-jp-size,var(--megulit-gal-jp-size,26px))!important;line-height:var(--megulit-dialogue-pitch,1.6)!important}',
     'html body .sentence-window.megulit-dialogue-band .sentence-text,html body .sentence-window.megulit-dialogue-band .megulit-cn-row:not([hidden]){position:static!important;text-indent:0!important;white-space:normal!important;overflow-wrap:anywhere!important;line-break:strict!important}',
     'html body .sentence-window.megulit-dialogue-band .sentence-text{font-size:inherit!important;line-height:inherit!important}',
     'html body .sentence-window.megulit-dialogue-band .megulit-cn-output{font-size:calc(var(--megulit-gal-cn-size,20px) * var(--megulit-band-fit,1))!important}',
@@ -31,7 +31,7 @@
        translated, so the text under it does not jump. On a placed or anchored line nothing sits under the translation, and the reserve
        made a short ready translation measure as a long one: the fit below shrank it with room to spare */
     'html body .sentence-window:is(.megulit-place-window,.megulit-anchor-window):not(.megulit-dialogue-band) .megulit-cn-output[data-state="ready"]{min-height:0!important}',
-    /* auto shrink off: the dialogue band fits its Japanese only, the translation keeps the user size and the band clips it */
+    /* auto shrink off: the translation keeps the user size and the band clips it at the game's bottom edge */
     'html body.megulit-no-translation-shrink .sentence-window.megulit-dialogue-band .megulit-cn-output{font-size:var(--megulit-gal-cn-size,20px)!important}',
     'body.megulit-placed .sentence-window.megulit-place-window{left:0!important;top:0!important;right:auto!important;bottom:auto!important;width:100vw!important;height:100vh!important;max-height:none!important;margin:0!important;padding:0!important;background:none!important;border:0!important;box-shadow:none!important;outline:0!important;backdrop-filter:none!important;overflow:visible!important;transform:none!important;pointer-events:none}',
     'body.megulit-placed .sentence-window.megulit-place-window::before,body.megulit-placed .sentence-window.megulit-place-window::after{display:none!important}',
@@ -334,7 +334,7 @@
   function clearBand() {
     if (!bandWindow) return;
     bandWindow.classList.remove('megulit-dialogue-band', 'megulit-anchor-window');
-    for (const key of ['left','top','right','bottom','width','max-width','height','max-height','margin','--megulit-dialogue-pitch','--megulit-band-fit','--megulit-band-ruby-room']) bandWindow.style.removeProperty(key);
+    for (const key of ['left','top','right','bottom','width','max-width','height','max-height','margin','--megulit-dialogue-pitch','--megulit-band-fit','--megulit-band-jp-size','--megulit-band-ruby-room']) bandWindow.style.removeProperty(key);
     bandWindow = null;
   }
   function retireBand(text) {
@@ -378,17 +378,29 @@
     const pitch = Math.max(1.18 + ruby, automaticPitch ?? ((ruby ? 1.85 : 1.4) + (Number(prefs.lineHeight) || 0)));
     set(win,'--megulit-dialogue-pitch',String(pitch));
     set(win,'--megulit-band-ruby-room',ruby ? Math.max(.15, ruby + .32 - (pitch - 1) * .5) + 'em' : '0px');
-    for (const [key,value] of Object.entries({left:l+'px',top:t+'px',width:width+'px','max-width':width+'px',height:height+'px','max-height':height+'px',right:'auto',bottom:'auto',margin:'0'})) set(win,key,value);
+    /* 2026-12-03 ひぐらしのなく頃に奉 綿流し編 (Unity TMP box): the band was as high as the game's text box and everything in it, the
+       Japanese included, was made smaller in 8 % steps until it fitted: a two-row sentence came out at 22 px next to a short one at
+       34 px, and under about 22 px MS Gothic is drawn from its bitmap strikes. The Japanese stands in for the game's own rows: it keeps
+       its size and wraps downwards from the box's first row. The translation follows under it and may leave the box; only when it would
+       cross the game's bottom edge is the translation alone made smaller (down to 60 %, as game-fit.js does), for this sentence.
+       A box the engine reports carries the em of the game's text: the Japanese is drawn at that size, so the game's own rows fit its
+       box, unless the user set a size by hand or turned off following the game's text style. A box from a seed has no size and uses the setting. */
+    const em = Number(region.size) * scale;
+    if (em > 4 && prefs.sizeSource !== 'user' && prefs.autoGameStyle !== false) set(win,'--megulit-band-jp-size',em.toFixed(2)+'px'); else win.style.removeProperty('--megulit-band-jp-size');
+    const room = Math.max(height, maxY - t);
+    for (const [key,value] of Object.entries({left:l+'px',top:t+'px',width:width+'px','max-width':width+'px',height:'auto','max-height':room+'px',right:'auto',bottom:'auto',margin:'0'})) set(win,key,value);
     appliedOffset = {x:(l-left)/client.width*100,y:(t-top)/client.height*100};
     set(win,'--megulit-band-fit','1');
-    /* auto shrink off: the translation keeps its size and is clipped by the band, so it must not drive the Japanese fit */
-    const parked = autoShrink() ? [] : [...win.querySelectorAll('.megulit-cn-row')];
-    for (const r of parked) r.style.setProperty('display', 'none', 'important');
-    for (let fit = 1; fit > .5 && win.scrollHeight > win.clientHeight + 1;) {
-      fit = Math.max(.5, fit * .92);
+    if (autoShrink()) for (let fit = 1; fit > .6 && win.scrollHeight > win.clientHeight + 1;) {
+      fit = Math.max(.6, fit - .05);
       set(win,'--megulit-band-fit',fit.toFixed(3));
     }
-    for (const r of parked) r.style.removeProperty('display');
+    /* what still does not fit above the game's bottom edge moves the block up, never above the client top (game-fit.js, 2026-12-01):
+       with the translation at its smallest, or the Japanese alone when the translation keeps its size and is cut */
+    const over = autoShrink() ? win.scrollHeight - win.clientHeight : sentence.getBoundingClientRect().bottom - win.getBoundingClientRect().bottom;
+    const up = Math.min(Math.ceil(over), Math.floor(t - minY));
+    /* the drag in Alt+T starts from where the block is shown, so the offset it reads includes this move */
+    if (up > 0) { set(win,'top',(t-up)+'px'); set(win,'max-height',(room+up)+'px'); appliedOffset.y = (t-up-top)/client.height*100; }
     document.getElementById('megulit-page-ahead')?.replaceChildren();
     return true;
   }

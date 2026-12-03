@@ -83,6 +83,8 @@ module.exports={
   orphanDraw:true,
  },
  page:{
+  // Paint a complete source box in one frame when the game already delivered the whole sentence.
+  revealWholeLine:false,
   // Observe recovery after input only on engines with no dialogue visibility event.
   probeDialogRecovery:false,
   /* 2026-11-29 (Ciel, 群友: 上一句不刷走) the text stream's own page rules (core/page-text.cjs: a page drawn again, a sentence continued after a
