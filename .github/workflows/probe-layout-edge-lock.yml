@@ -1,0 +1,30 @@
+name: 布局测试 Edge 文件占用诊断
+on:
+  push:
+    branches: [t3/probe-layout-edge-lock]
+permissions:
+  contents: read
+jobs:
+  probe:
+    runs-on: windows-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - shell: pwsh
+        run: |
+          $env:LAYOUT_LOCK_PROBE = Join-Path $env:RUNNER_TEMP Observer.exe
+          & "$env:SystemRoot/Microsoft.NET/Framework64/v4.0.30319/csc.exe" /nologo "/out:$env:LAYOUT_LOCK_PROBE" probe-layout-lock/Observer.cs probe-layout-lock/LockTrace.cs
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          $admin = [Security.Principal.WindowsPrincipal]::new([Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
+          $edge = (Get-Item "${env:ProgramFiles(x86)}/Microsoft/Edge/Application/msedge.exe").VersionInfo.FileVersion
+          Write-Output "Edge $edge, elevated=$admin"
+          foreach ($mode in @('0','1','0','1')) {
+            $env:LAYOUT_LOCK_UNRESPONSIVE = $mode
+            Write-Output "unresponsive=$mode"
+            node --require ./probe-layout-lock/observe.cjs --test --test-reporter=tap validation/higurashi-art-layout.test.cjs validation/speaker-plate.test.cjs
+            Write-Output "test exit=$LASTEXITCODE"
+          }
+          exit 0

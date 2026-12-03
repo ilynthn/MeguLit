@@ -95,9 +95,9 @@ internal static class RunOnTestDesktop {
                 JobAccounting state;
                 if (!QueryInformationJobObject(job, 1, out state, (uint)Marshal.SizeOf(typeof(JobAccounting)), IntPtr.Zero))
                     throw Error("Query browser job");
-                if (state.ActiveProcesses == 0) return;
+                if (state.ActiveProcesses == 0) {LockTrace.Sample("count-zero");return;}
                 if (wake != 0 && !terminating) {
-                    if (!TerminateJobObject(job, 2)) throw Error("Terminate browser job");
+                    LockTrace.Sample("before-terminate"); if (!TerminateJobObject(job, 2)) throw Error("Terminate browser job");
                     terminating = true;
                 }
                 if (terminating) Thread.Sleep(25);
@@ -148,7 +148,7 @@ internal static class RunOnTestDesktop {
             if(!AssignProcessToJobObject(job,child.Process))throw Error("AssignProcessToJobObject");
             if(ResumeThread(child.Thread)==uint.MaxValue)throw Error("ResumeThread");
             if(waitTree) {
-                WaitForTree(job,child.Process,parent);
+                LockTrace.Start(Array.Find(args,a=>a.StartsWith("--user-data-dir=")).Substring(16),job,child.Pid); WaitForTree(job,child.Process,parent);
                 completed=true;
                 return 0;
             }
