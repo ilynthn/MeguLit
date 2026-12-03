@@ -503,7 +503,8 @@ export async function renderAnkiReview({target,api,text,esc,isCurrent,toast,quie
   const selected=()=>target.querySelector('[data-deck]').value;target.querySelector('[data-limits]').onclick=()=>drawLimits(selected(),drawDecks);target.querySelectorAll('[data-open]').forEach(button=>button.onclick=()=>openAnki(button.dataset.open,
    selected(),button));
   // E215.12 (user): hide an Anki that was started normally, keeping AnkiConnect running.
-  target.querySelector('[data-hide-anki]').onclick=async event=>{const button=event.currentTarget;button.disabled=true;try{const r=await api('anki_hide');toast(r?.hidden?copy.hidden:copy.hideNone);
+  const hideButton=target.querySelector('[data-hide-anki]');hideButton.hidden=!!status.macHost;
+  hideButton.onclick=async event=>{const button=event.currentTarget;button.disabled=true;try{const r=await api('anki_hide');toast(r?.hidden?copy.hidden:copy.hideNone);
    }catch(error){failed(error);}finally{button.disabled=false;}};
   enhanceSelects(target);
  }

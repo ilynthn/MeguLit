@@ -79,6 +79,17 @@ test('native host uses its configured Anki, Aivis and llama HTTP services', asyn
   assert.equal(settings.macHost, true);
   assert.ok(settings.fields.some(f => f.key === 'ankiAutoStart'));
   assert.ok(!settings.fields.some(f => f.key === 'ankiAutoClose'));
+  const {MacAnkiProcess} = require('../core/macos/anki.cjs');
+  let finishCheck, launches = 0;
+  const background = new MacAnkiProcess({config:runtime.config, launch:async () => launches++});
+  background.online = () => new Promise(resolve => { finishCheck = resolve; });
+  const pending = background.start();
+  assert.equal(background.start(), pending);
+  await background.stop();
+  finishCheck(false);
+  await assert.rejects(pending, /ANKI_OFFLINE/);
+  assert.equal(launches, 0);
+
   const app = path.join(root, 'Applications', 'Anki.app');
   fs.mkdirSync(path.join(app, 'Contents'), {recursive:true});
   fs.writeFileSync(path.join(app, 'Contents', 'Info.plist'), '');
