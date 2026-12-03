@@ -1,0 +1,84 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+name: Wine game and native reader
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/macos-wine-e2e.yml'
+      - 'tools/wine-smoke/**'
+      - 'tools/macos/wine-e2e.cjs'
+      - 'desktop/macos/**'
+      - 'desktop/src/macos_reader.rs'
+      - 'services/macos/**'
+      - 'web/reader/modules/hook-reader.js'
+permissions:
+  contents: read
+jobs:
+  fixture:
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@v4
+      - shell: pwsh
+        run: |
+          $out = Join-Path $env:RUNNER_TEMP 'pe'
+          ./tools/wine-smoke/build-bridge.ps1 -Destination $out
+          $where = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio/Installer/vswhere.exe'
+          $vs = & $where -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
+          $env:MEGULIT_VS = Join-Path $vs 'Common7/Tools/VsDevCmd.bat'
+          ./tools/wine-smoke/build-window-fixture.cmd $out
+          exit $LASTEXITCODE
+      - uses: actions/upload-artifact@v4
+        with:
+          name: wine-game-pe
+          path: ${{ runner.temp }}/pe/*.exe
+          retention-days: 1
+  reader:
+    needs: fixture
+    runs-on: macos-15-intel
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/download-artifact@v4
+        with:
+          name: wine-game-pe
+          path: ${{ runner.temp }}/pe
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: desktop
+      - name: Build shell with the WKWebView observation fixture
+        run: |
+          (cd desktop && cargo build --locked --features custom-protocol,macos-reader-test --bin megulit)
+          bash tools/macos/stage-shell.sh desktop/target/debug/megulit "$RUNNER_TEMP/shell"
+          xcrun swiftc desktop/macos/tests/WineFixtureWindow.swift -o "$RUNNER_TEMP/window"
+      - name: Prepare disposable Wine and verified runtime
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          brew install --cask gstreamer-runtime
+          cd "$RUNNER_TEMP"
+          gh release download 11.0_1 -R Gcenx/macOS_Wine_builds -p 'wine-stable-11.0_1-osx64.tar.xz'
+          echo 'b50dc50ec7f41d58b115a6b685d4d1315ba3c797bd3aa0f49213f2703cb82388  wine-stable-11.0_1-osx64.tar.xz' | shasum -a 256 -c -
+          tar -xf wine-stable-11.0_1-osx64.tar.xz
+          gh release download runtime-v1.0.0 -R "$GITHUB_REPOSITORY" -p '*runtime-base*.zip' -O base.zip
+          echo "$(jq -r .packs.base.sha256 "$GITHUB_WORKSPACE/setup/runtime.json")  base.zip" | shasum -a 256 -c -
+          unzip -qo base.zip 'runtime/megulithook/*' -d shell
+          mkdir -p shell/native
+          cp pe/*.exe shell/native/
+          curl -fLsS https://github.com/wine-mono/wine-mono/releases/download/wine-mono-9.0.0/wine-mono-9.0.0-x86.msi -o mono.msi
+          echo '79f6c43100675566c112f4199b9ea7b944d338164b34bd91fa11b0b0a414e1c4  mono.msi' | shasum -a 256 -c -
+      - name: Read two real game pages, hide and restore the painted original
+        env:
+          WINEPREFIX: ${{ runner.temp }}/prefix
+          WINEDEBUG: '-all'
+          MEGULIT_WORK: ${{ runner.temp }}/work
+        run: |
+          bin="$RUNNER_TEMP/Wine Stable.app/Contents/Resources/wine/bin"
+          trap '"$bin/wineserver" -k' EXIT
+          WINEDLLOVERRIDES='mscoree,mshtml=' "$bin/wine" wineboot -u
+          "$bin/wineserver" -w
+          "$bin/wine" msiexec /i "$RUNNER_TEMP/mono.msi" /qn
+          mkdir -p "$WINEPREFIX/drive_c/Reader Fixture"
+          cp "$RUNNER_TEMP/pe/WineReaderFixture.exe" "$WINEPREFIX/drive_c/Reader Fixture/"
+          node tools/macos/wine-e2e.cjs "$RUNNER_TEMP/shell" "$bin/wine" "$RUNNER_TEMP/window"
