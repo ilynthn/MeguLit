@@ -1,0 +1,86 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+use std::{ffi::{c_char, c_void}, sync::mpsc};
+use tauri::Manager;
+
+extern "C" {
+    fn megulit_panel_pick(web: *mut c_void, language: *const c_char) -> bool;
+    fn megulit_panel_close();
+    fn megulit_panel_regions(regions: *const c_char);
+    fn megulit_panel_target() -> u64;
+}
+
+async fn target(window: &tauri::WebviewWindow) -> Result<u64, String> {
+    let (send, recv) = mpsc::channel();
+    window.run_on_main_thread(move || { let _ = send.send(unsafe { megulit_panel_target() }); })
+        .map_err(|e| e.to_string())?;
+    tauri::async_runtime::spawn_blocking(move || recv.recv()).await
+        .map_err(|e| e.to_string())?.map_err(|e| e.to_string())
+}
+
+pub async fn capture_request(window: &tauri::WebviewWindow, mut request: serde_json::Value)
+    -> Result<(serde_json::Value, Option<u64>), String> {
+    // Only the native picker supplies capture identity. Discard values sent by a WebView.
+    if let Some(message) = request.get_mut("message").and_then(|m| m.as_object_mut()) {
+        message.remove("macWindow");
+    }
+    if window.label() != "reader" || request["action"] != "reader_message" || request["message"]["type"] != "v4" ||
+        !matches!(request["message"]["action"].as_str(), Some("gameFrame" | "ankiScreenshot" | "anki")) {
+        return Ok((request, None));
+    }
+    let bound = target(window).await?;
+    if bound != 0 {
+        request["message"]["macWindow"] = serde_json::json!({"owner": bound >> 32, "id": bound as u32});
+    }
+    // A card write can already be committed locally; do not decline its acknowledgement after a switch.
+    let is_capture = request["message"]["action"] != "anki";
+    Ok((request, is_capture.then_some(bound)))
+}
+
+pub async fn verify_capture(window: &tauri::WebviewWindow, bound: Option<u64>) -> Result<(), String> {
+    if let Some(previous) = bound {
+        if target(window).await? != previous { return Err("WINDOW_CHANGED".into()); }
+    }
+    Ok(())
+}
+
+pub fn regions(window: &tauri::WebviewWindow, request: &serde_json::Value) {
+    if window.label() != "reader" || request["action"] != "reader_message" ||
+        request["message"]["type"] != "galHitRegions" { return; }
+    let Some(list) = request["message"]["regions"].as_array() else { return; };
+    let regions = if list.len() <= 512 { serde_json::to_string(list).unwrap_or_default() } else { "[]".into() };
+    if let Ok(encoded) = std::ffi::CString::new(regions) {
+        let _ = window.run_on_main_thread(move || unsafe { megulit_panel_regions(encoded.as_ptr()) });
+    }
+}
+
+pub async fn open(app: &tauri::AppHandle, choose_window: bool) -> Result<(), String> {
+    let reader = match app.get_webview_window("reader") {
+        Some(reader) => reader,
+        None => {
+            let reader = tauri::WebviewWindowBuilder::new(app, "reader", tauri::WebviewUrl::App("reader/index.html".into()))
+                .title("MeguLit").visible(false).focused(false).focusable(false)
+                .decorations(false).build().map_err(|e| e.to_string())?;
+            reader.on_window_event(|event| {
+                if matches!(event, tauri::WindowEvent::Destroyed) {
+                    unsafe { megulit_panel_close(); }
+                }
+            });
+            reader
+        }
+    };
+    if !choose_window { return Ok(()); }
+    let language = app.try_state::<crate::TrayItems>()
+        .and_then(|items| items.language.lock().ok().map(|lang| lang.clone()));
+    let language: &'static [u8] = match language.as_deref() {
+        Some("en") => b"en\0", Some("ja") => b"ja\0", _ => b"zh\0"
+    };
+    let (send, recv) = mpsc::channel();
+    reader.with_webview(move |view| {
+        // Tauri dispatches this closure onto the AppKit main thread.
+        let selected = unsafe { megulit_panel_pick(view.inner().cast(), language.as_ptr().cast()) };
+        let _ = send.send(selected);
+    }).map_err(|e| e.to_string())?;
+    tauri::async_runtime::spawn_blocking(move || recv.recv()).await
+        .map_err(|e| e.to_string())?.map_err(|e| e.to_string())?;
+    Ok(())
+}
