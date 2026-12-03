@@ -795,7 +795,10 @@
   bridge.galLayoutInfo = () => layoutInfo ? { ...layoutInfo } : null;
   bridge.previewGalPosition = values => { preferences = appearance.clean({ ...preferences, ...styleOnly(values) }); send({ type:'galPreview', settings:preferences });
    apply(); };
-  bridge.restoreGalSettings = saved => { const restored={}; for (const key of Object.keys(defaults)) if (saved?.[key] !== undefined) preferences[key] = restored[key] = saved[key]; /* host state (hook route) changed while the Alt+T menu is open: the menu's snapshot follows, or closing it reverts the host */commitSynchronizedStyle?.(restored); localStorage.setItem('megulit-gal-settings',
+  bridge.restoreGalSettings = (saved, options = {}) => {
+   // Closing a preview restores the host's font, box and hook route. The current mode and binding came from galStatus.
+   if (options.appearanceOnly) saved = styleOnly(saved);
+   const restored={}; for (const key of Object.keys(defaults)) if (saved?.[key] !== undefined) preferences[key] = restored[key] = saved[key]; /* host state (hook route) changed while the Alt+T menu is open: the menu's snapshot follows, or closing it reverts the host */commitSynchronizedStyle?.(restored); localStorage.setItem('megulit-gal-settings',
    JSON.stringify({...preferences,translationPrompt:undefined})); apply(); };
   /* Alt+M (services/bind-hotkey.cjs): 「已绑定：<窗口标题>」 or why the window in front was not bound, as a short hint on the reader layer */
   bridge.bindHotkeyResult = message => { bridge.galPickState?.(false); document.querySelector('.megulit-bind-hint')?.remove(); const text=String(message?.message||''); if(!text)return;
