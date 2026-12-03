@@ -32,12 +32,16 @@ namespace Il2cppUiHide
   static HANDLE Restored = nullptr;
   static bool (*InstallFrame)() = nullptr; // UnityEngine.cpp: the per-frame hook, made the first time this game asks for the hide
 
-  struct Plate { void *component; bool name; };
+  /* tp, known: the stream this component's last text went out on (Sent). late: that text was set while the stream was not switched on,
+     so the bridge was never asked about it. hidden: the bridge had it hidden (Hide). order: newest text has the highest. */
+  struct Plate { void *component; bool name; ThreadParam tp; bool known; bool late; bool hidden; unsigned order; };
   struct Hidden { void *component; void *renderer; uint32_t handle; float saved; bool name; };
   static std::vector<Plate> Seen;      // components whose text was set, newest last (main thread only)
   static std::vector<Hidden> Shown;    // renderers drawn at alpha 0 (main thread only)
   static ThreadParam Stream{};         // the stream the bridge switched on when the dialogue was hidden
   static bool HaveStream = false;
+  static void *LastSeen = nullptr;     // the component of the set_text call that is running (Saw -> Sent, main thread)
+  static unsigned Order = 0;
 
   static const char *Why = ""; // the last Call that gave nothing, for the diagnostics
   template <class T> static bool Get(HMODULE m, const char *n, T &f) { f = (T)GetProcAddress(m, n); return f != nullptr; }
@@ -243,15 +247,26 @@ namespace Il2cppUiHide
     if (!Enabled() || !component) return;
     __try
     {
-      for (auto &p : Seen) if (p.component == component) goto known;
+      LastSeen = component;
+      for (auto &p : Seen) if (p.component == component) { p.order = ++Order; p.late = false; p.hidden = false; goto known; }
       if (Seen.size() >= 256) Seen.erase(Seen.begin());
-      Seen.push_back({component, NamePlate(component)});
+      Seen.push_back({component, NamePlate(component), ThreadParam{}, false, false, false, ++Order});
     known:
       for (auto &p : Seen)
         if (p.component == component && p.name && !Shown.empty())
           for (auto &h : Shown) if (!h.name && SameWindow(h.component, component)) { HideOne(component, true); break; }
     }
     __except (EXCEPTION_EXECUTE_HANDLER) {}
+  }
+  /* 2026-12-03 (owner, test pack combined-1203b, 星空鉄道とシロの旅: the first line of a new game stayed in the original for about 6 s,
+     under the reader's line). A stream exists for the bridge only once its first text went out, so that text is set before the
+     bridge can switch the stream on, and the embed function (Hide) is not called for it. The same call that set the text tells
+     here which stream it went out on (UnityEngine.cpp, after Saw); Frame hides that component once its stream is on (Late). */
+  static void Sent(void *component, const ThreadParam &tp)
+  {
+    if (!Enabled() || !component || component != LastSeen) return;
+    LastSeen = nullptr;
+    for (auto &p : Seen) if (p.component == component) { p.tp = tp; p.known = true; p.late = !check_embed_able(tp); return; }
   }
   // The bridge switched this stream on for this line (texthook.cc calls the embed function only then): hide, never write
   static void Hide(void *component, const ThreadParam &tp)
@@ -260,15 +275,32 @@ namespace Il2cppUiHide
     {
       if (!HaveStream) Msg::Log("ToMe_UIHIDE stream on");
       Stream = tp; HaveStream = true;
+      for (auto &p : Seen) if (p.component == component) p.hidden = true;
       ResetEvent(Restored);
       HideOne(component, false);
       for (auto &p : Seen) if (p.name && p.component != component && SameWindow(component, p.component)) HideOne(p.component, true);
     }
     __except (EXCEPTION_EXECUTE_HANDLER) {}
   }
+  /* Nothing is hidden and a stream is on: the newest dialogue text of that stream that is on screen without the bridge having been
+     asked (set before the stream was switched on), or that the bridge had hidden before the hide was paused, is hidden now. A
+     line the bridge was asked about and left alone stays as the game drew it. */
+  static void Late()
+  {
+    __try
+    {
+      Plate *line = nullptr;
+      for (auto &p : Seen) if (!p.name && p.known && (p.late || p.hidden) && (!line || p.order > line->order) && check_embed_able(p.tp)) line = &p;
+      if (!line) return;
+      Msg::Log("ToMe_UIHIDE late: the line on screen was set before its stream was on");
+      Hide(line->component, line->tp);
+    }
+    __except (EXCEPTION_EXECUTE_HANDLER) {}
+  }
   // Once per frame (main thread): keep the alpha at 0 while the stream stays on, give it back once it is not
   static void Frame()
   {
+    if (!HaveStream && !Detaching && Enabled()) Late();
     if (Shown.empty() && !HaveStream) { if (Restored) SetEvent(Restored); return; }
     __try
     {
