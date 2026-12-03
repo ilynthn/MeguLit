@@ -188,7 +188,6 @@ function joinHTML(data,w,esc){
    1. top row: the 阅读榜 / 每周热词 / 关注 switch, and on the right 我的名次 (only on 阅读榜; the row keeps its height)
    2. sub row: 阅读榜 = metric tabs + period, 每周热词 = category + past weeks, 关注 = a caption
    The body below fades in. */
-function hero(){return '';}
 function topRow(w,tab,chip=''){return `<div class="lb-toprow">${segmented('tab',['board','hot',...CHART_BOARDS,'follow','forum'],tab,w)}<div class="lb-toprow-end">${chip}</div></div>`;}
 function subRow(inner){return `<div class="lb-subrow">${inner}</div>`;}
 function hotControls(hot,w,esc){const weeks=hot?.weeks||[];const picker=weeks.length>1?`<label class="lb-week"><span>${w.pastWeeks}</span><select data-lb-week>${weeks.map(k=>`<option value="${esc(k)}" ${k===hot.week?'selected':''}>${esc(fill(w.weekOf,{week:k}))}</option>`).join('')}</select></label>`:'';return `${segmented('category',CATS,view.category,w)}${picker}`;}
