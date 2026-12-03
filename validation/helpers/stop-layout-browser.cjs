@@ -30,8 +30,7 @@ function jobError(child){
 async function stopLayoutProcess(child){
  if(!exited(child)){
   const stopped=require('node:events').once(child,'exit');
-  // The Windows owner terminates the job and waits for its active process count
-  // to reach zero. Killing the owner itself could release us before the workers.
+  // EOF asks the Windows owner to terminate the job and wait on its process handles.
   if(child.stdin)child.stdin.end();
   else child.kill();
   await stopped;
