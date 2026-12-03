@@ -4,6 +4,7 @@ const fs=require('node:fs'),path=require('node:path'),{spawn}=require('node:chil
 const cardinalTape=require('./cardinal/tape.cjs');
 const Profiles=require('./profiles/index.cjs');
 const {spansForLine}=require('./source-color-spans.cjs');
+const {dialogueQuotes}=require('./translation-format.cjs');
 const RenpyAdvSource=require('./renpy-adv-source.cjs');
 const {parseGlyphPos,fillPlaces}=require('./gpu-glyph-pos.cjs');const {identifierNoise}=require('./text-noise.cjs');const {ChoiceCapture,placeChoices,SYMBOL_OPTION}=require('./choice-capture.cjs');const {DoubleLine}=require('./double-line.cjs');
 /* #148 (WHITE ALBUM2, AQUAPLUS: phone lines came as 「<F16「やぁ…」>」): inline engine tags of one ASCII letter (+ up to 3
@@ -419,16 +420,25 @@ class HookNative{
    const located=r?.method==='untranslated'&&Array.isArray(r.indices)&&r.indices.length&&near(r);
    if(!located&&(!ok(r)||farOf(r))){const first=ok(r)?r:null,after=provider.save?.();let weak=null,best=first&&!weakOf(first)?{r:first,state:after}:null;
     for(const v of HookNative.speakerless(text)){if(before!==undefined)provider.load?.(before);const r2=provider.resolve(v);if(!ok(r2)){/* the line found right at the reading position, left in Japanese by the table (素晴らしき日々 「何それ？」 #18679), is that line, not a bare 何それ？ elsewhere */if(r2?.method==='untranslated'&&provider.save&&Array.isArray(r2.indices)&&r2.indices.length&&gap(r2)<=12&&(!best||gap(r2)<gap(best.r)))best={r:r2,state:provider.save?.()};continue;}if(weakOf(r2)){weak??={r:r2,state:provider.save?.()};continue;}if(before===undefined){best={r:r2};break;}if(!best||gap(r2)<gap(best.r))best={r:r2,state:provider.save?.()};}
-    if(best){if(best.r!==first&&ok(best.r))this.trace?.('patch matched without the speaker prefix');r=best.r;if(best.state!==undefined)provider.load?.(best.state);}else if(first){r=first;provider.load?.(after);}else if(weak){r=weak.r;provider.load?.(weak.state);}else if(after!==undefined)provider.load?.(after);}/* 2026-11-19 only a confident match is kept: an uncertain or missing one (a reading position since corrected, a grown line) is looked up again */if(r&&(r.status==='exact'||r.status==='high'))this.sourceCache.set(key,{provider,r});if(this.sourceCache.size>200)this.sourceCache.delete(this.sourceCache.keys().next().value);return r;}
+    if(best){if(best.r!==first&&ok(best.r))this.trace?.('patch matched without the speaker prefix');r=best.r;if(best.state!==undefined)provider.load?.(best.state);}else if(first){r=first;provider.load?.(after);}else if(weak){r=weak.r;provider.load?.(weak.state);}else if(after!==undefined)provider.load?.(after);}
+   // Format the matched pair before the push, pull and learning paths consume it. The provider keeps its raw lookup text.
+   if(ok(r)){
+    const field=provider.kind==='patch'?'translation':'captured';
+    const value=dialogueQuotes(r[field],provider.kind==='patch'?text:r.japanese);
+    if(value!==r[field])r={...r,[field]:value};
+    this.sourceCache.set(key,{provider,r});
+   }
+   if(this.sourceCache.size>200)this.sourceCache.delete(this.sourceCache.keys().next().value);return r;}
  // The script's own translation for a captured line, or '' when the line is not matched with confidence.
  /* 2026-11-13 an OCR row (art text) snapped to the script line it reads, when the game's script is known */
  ocrSnap(text){try{const p=this.originalText;if(!p||typeof p.near!=='function'||this.scriptAllowed?.()===false)return '';const t=p.near(text);return t&&t!==text?t:'';}catch{return '';}}
  officialTranslation(text,role,id){
   if(this.scriptAllowed?.()===false)return '';
-  return (this.scriptSync||this.menuTranslations)?.officialTranslation?.(text,role,id) ||
+  const value=(this.scriptSync||this.menuTranslations)?.officialTranslation?.(text,role,id) ||
    (id==null && role!=='ui' && this.trackPairs?.get(String(text||'').replace(/\s+/g,''))) || '';
+  return dialogueQuotes(value,text);
  }
- scriptTranslation(text,returned={},role='line'){try{const official=this.officialTranslation?.(text,role);if(official){returned.source='official';return official;}const provider=this.originalText;if(!provider||this.scriptAllowed?.()===false)return '';if(provider.resolveJapanese){const hit=provider.resolveJapanese(text);if(hit.status==='exact'){returned.source='official';return hit.translation;}}
+ scriptTranslation(text,returned={},role='line'){try{const official=this.officialTranslation?.(text,role);if(official){returned.source='official';return official;}const provider=this.originalText;if(!provider||this.scriptAllowed?.()===false)return '';if(provider.resolveJapanese){const hit=provider.resolveJapanese(text);if(hit.status==='exact'){returned.source='official';return dialogueQuotes(hit.translation,text);}}
   const r=this.resolveSource(text);if(!r||r.status!=='exact'&&r.status!=='high')return '';const t=provider.kind==='patch'?r.translation:r.captured;returned.source=r.machine||r.source==='machine'?'machine':r.filled||r.source==='filled'?'filled':provider.kind==='original'?'official':provider.kind==='patch'?'patch':'script';return typeof t==='string'&&t.trim()&&!require('../services/original-text.cjs').japaneseLine(t)?t.trim():'';}catch{return '';}}
  /* 2026-11-19 a grown line (core/sentence-pieces.cjs) the script cannot cover as a whole (the engine lost a part between two
     pieces): each piece's own script translation, in order, when every piece has one */

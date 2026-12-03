@@ -28,6 +28,58 @@ function chatFixture(respond) {
   return { service, requests };
 }
 
+const quotedLines = [
+  ['「圭一〜、起きてる〜？！', '"圭一~，起来了没~？！', '「圭一~，起来了没~？！'],
+  ['電話よー！」', '你有电话哦─！"', '你有电话哦─！」'],
+  ['『何インチ？』', '"屏幕是 12" 吗？"', '『屏幕是 12" 吗？』'],
+  ['「何時なの？」', '“几点了？”', '“几点了？”'],
+  ['「何時なの？」', '“几点了？"', '“几点了？”'],
+  ['「何時なの？」', '"几点了？”', '“几点了？”'],
+  ['「SAVE」と書いてある', '"SAVE" 写在这里', '"SAVE" 写在这里'],
+  ['これは何？', '按钮上写着 "SAVE"', '按钮上写着 "SAVE"'],
+];
+
+test('分段台词的补丁回填和按需读取沿用原句的对白引号', t => {
+  const { HookNative } = require('../core/hook-native.cjs');
+  for (const [ja, zh, expected] of quotedLines) {
+    const messages = [];
+    const hook = new HookNative({}, message => messages.push(message));
+    t.after(() => clearInterval(hook.timer));
+    hook.trace = () => {};
+    hook.originalText = { kind:'patch', resolve:() => ({status:'exact', indices:[0], translation:zh}) };
+    assert.equal(hook.originalTextFor(ja), ja);
+    assert.equal(messages.find(m => m.type === 'hookPatchTranslation')?.chinese, expected);
+    assert.equal(hook.scriptTranslation(ja), expected);
+    const reader = Object.create(Reader.prototype);
+    reader.gal = { hooks:hook };
+    reader.zeroLatencyEnabled = () => false;
+    assert.equal(reader.localChoice(ja, 'zh')?.text, expected);
+    hook.scriptSync = {officialTranslation:() => zh};
+    assert.equal(hook.officialTranslation(ja, 'line'), expected);
+    hook.scriptSync = null;
+    hook.originalText = { kind:'original', resolve:() => ({status:'exact', indices:[0], japanese:ja, captured:zh}) };
+    hook.originalTextFor(zh);
+    assert.equal(messages.filter(m => m.type === 'hookPatchTranslation').at(-1)?.chinese, expected);
+    hook.originalText.resolveJapanese = () => ({status:'exact', translation:zh});
+    assert.equal(hook.scriptTranslation(ja), expected);
+  }
+});
+
+test('分段台词的中文机翻沿用原句引号，英文保留直引号', async () => {
+  const { translateFree } = require('../core/translate.cjs');
+  for (const [ja, zh, expected] of quotedLines.slice(0, 2)) {
+    const chat = chatFixture(() => [response(zh)]);
+    assert.equal(await chat.service.translate(ja, deepseek), expected);
+    const fetcher = async () => ({ok:true, json:async () => [[[zh, ja]]]});
+    assert.equal(await translateFree(ja, {source:'ja', target:'zh-Hant', fetcher}), expected);
+  }
+  const english = '"Keiichi, are you awake?!';
+  const chat = chatFixture(() => [response(english)]);
+  assert.equal(await chat.service.translate(quotedLines[0][0], {...deepseek, learnerLanguage:'en'}), english);
+  assert.equal(await translateFree(quotedLines[0][0], {source:'ja', target:'en',
+    fetcher:async () => ({ok:true, json:async () => [[[english]]]})}), english);
+});
+
 for (const [label, invalid] of [
   ['原句原样返回', current],
   ['原句只改了标点和一个假名', '「明日は早く起きなきゃ！」'],

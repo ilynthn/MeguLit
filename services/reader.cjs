@@ -8,7 +8,7 @@ const {cleanPreferences}=require('../core/preferences.cjs');
 const {Settings}=require('./settings.cjs');
 /* A line with no kana that uses Chinese-only words or simplified forms is another language slot, not the Japanese. */
 const notJapanese=t=>!/[぀-ヿ]/.test(t)&&/[吗吧呢嘛们这哪说还给让从对时过为个么吃]/.test(t);
-const {normalizeTranslation,untranslatedJapanese}=require('../core/translation-format.cjs');
+const {dialogueQuotes,normalizeTranslation,untranslatedJapanese}=require('../core/translation-format.cjs');
 const {artJunk,artNoTranslation,artList}=require('../core/art-filter.cjs');
 const atomic=(file,value)=>{const tmp=file+'.'+process.pid+'.tmp';fs.writeFileSync(tmp,JSON.stringify(value,null,2));fs.renameSync(tmp,file);};
 const machineTranslation=source=>['machine','api','local','mt'].includes(source);
@@ -544,7 +544,7 @@ class Reader{
    const translation=hit.translation??(provider.kind==='original'?hit.captured:'');
    return typeof translation==='string'&&translation.trim()&&
     !require('./original-text.cjs').japaneseLine(translation)&&translation!==text?
-    {text:translation,source:hit.machine?'machine':hit.filled?'filled':provider.kind==='original'?'official':'patch'}:null;
+    {text:dialogueQuotes(translation,text),source:hit.machine?'machine':hit.filled?'filled':provider.kind==='original'?'official':'patch'}:null;
   }
  async choiceTranslations(request){
   const texts=request.items;

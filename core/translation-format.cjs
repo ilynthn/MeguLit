@@ -4,6 +4,19 @@ function normalizeTranslation(value){
  return typeof value==='string'?value.replace(/\\r\\n|\\n|<br\s*\/?>/gi,'\n'):value;
 }
 
+// A script can split one speaker's opening and closing quote across two separate clicks.
+const dialoguePairs = {'「':'」', '『':'』'};
+const dialogueOpen = {'」':'「', '』':'『'};
+function dialogueQuotes(value, source) {
+ if (typeof value !== 'string' || !value.includes('"') || typeof source !== 'string') return value;
+ const ja = source.trim(), open = ja[0], close = ja.at(-1), inside = ja.slice(1, -1);
+ const hasOpen = dialoguePairs[open] && !inside.includes(dialoguePairs[open]);
+ const hasClose = dialogueOpen[close] && !inside.includes(dialogueOpen[close]);
+ if (hasOpen) value = value.replace(/^(\s*)"/u, '$1' + (hasClose && value.trimEnd().endsWith('”') ? '“' : open));
+ if (hasClose) value = value.replace(/"(\s*)$/u, (hasOpen && value.trimStart().startsWith('“') ? '”' : close) + '$1');
+ return value;
+}
+
 // #1128: ignore differences caused by spacing, quote brackets or a nearly identical drawn copy.
 const sentenceKey = value => String(value || '').replace(/[\s　​「」『』“”"]/g, '');
 const pairs = text => {
@@ -46,4 +59,4 @@ function singleResult(rows) {
  return row?.index === undefined || row.index === 0 ? row : undefined;
 }
 
-module.exports={normalizeTranslation,sentenceKey,sameSentence,untranslatedJapanese,singleResult};
+module.exports={normalizeTranslation,dialogueQuotes,sentenceKey,sameSentence,untranslatedJapanese,singleResult};
