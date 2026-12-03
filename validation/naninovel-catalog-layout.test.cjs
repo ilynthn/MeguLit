@@ -3,6 +3,7 @@
 const test=require('node:test'),assert=require('node:assert/strict');
 const fs=require('node:fs'),os=require('node:os'),path=require('node:path');
 const {startEdge}=require('./library-views-perf.cjs');
+const {profileFor}=require('../core/profiles/index.cjs');
 
 test('紧排图鉴仍完整显示单行标题，注音跟随字身，译段避开下一段', {skip:process.platform!=='win32'}, async t=>{
  const dir=fs.mkdtempSync(path.join(os.tmpdir(),'catalog-layout-'));
@@ -17,6 +18,8 @@ test('紧排图鉴仍完整显示单行标题，注音跟随字身，译段避�
    translation:'【监视体制】\n看守会巡逻。'}
  ];
  await browser.evaluate("document.body.className='megulit-ui-translation';document.body.style.cssText='margin:0;background:linear-gradient(90deg,#322e32 49.8%,#282529 50%,#322e32 50.2%);color:#f8efdf;--megulit-ruby-font:Meiryo,sans-serif;--megulit-gal-cn-font:Microsoft YaHei,sans-serif';window.__megulitChinese={rubyAnnotations(text){return text==='生活規則'?[{start:0,end:2,reading:'せいかつ'},{start:2,end:4,reading:'きそく'}]:[]}};");
+ const profile=profileFor({engine:'Unity (Naninovel)',exe:'manosaba.exe'});
+ await browser.evaluate('window.__megulitChinese.gameProfile='+JSON.stringify(profile));
  await browser.evaluate(fs.readFileSync(path.join(__dirname,'../web/reader/modules/art-text.js'),'utf8'));
  for(const item of items){
   for(const r of item.rows)await browser.evaluate("(()=>{const r="+JSON.stringify(r)+",n=document.createElement('div');n.style.cssText='position:absolute;display:flex;align-items:center;justify-content:space-between;left:'+r.x+'px;top:'+r.y+'px;width:'+r.w+'px;height:'+r.h+'px;font: '+Math.min(r.h,r.w/[...r.text].length)+'px/1 serif';for(const c of r.text){const s=document.createElement('span');s.textContent=c;n.append(s)}document.body.append(n)})()");
@@ -47,18 +50,20 @@ test('紧排图鉴仍完整显示单行标题，注音跟随字身，译段避�
   assert.ok(!overlap(first.cn,next.cn));
   for(const {cn} of [title,first,next])assert.ok(cn.left>=0&&cn.right<=940&&cn.top>=0&&cn.bottom<=460);
  });
- await t.test('段尾滚出视口时，仍能在可见原文旁读到同段官中',async()=>{
-  const item=items[2],m={id:'menu:paragraph:1',role:'menu',source:'engine',visible:true,paragraph:true,paragraphEnd:false,
-   sw:940,sh:460,rows:item.rows.slice(0,1),text:item.rows.map(r=>r.text).join('\n'),translation:item.translation,translationSource:'official'};
+ await t.test('右页标题靠近书脊时，译文留在右页',async()=>{
+  const m={id:'menu:title:near-center',role:'menu',source:'engine',visible:true,sw:940,sh:460,
+   rows:[{text:'記録',x:475,y:300,w:45,h:40}],translation:'关于审判的全部记录'};
   await browser.evaluate('window.__megulitChinese.artText('+JSON.stringify(m)+')');
-  const cn=await browser.evaluate("(()=>{const n=document.querySelector('[data-art-id=\"menu:paragraph:1\"] .megulit-art-cn');return n&&{text:n.textContent,box:n.getBoundingClientRect().toJSON()}})()");
-  assert.equal(cn?.text,item.translation);assert.ok(cn.box.left>=651+4);
+  const box=await browser.evaluate("document.querySelector('[data-art-id=\"menu:title:near-center\"] .megulit-art-cn').getBoundingClientRect().toJSON()");
+  assert.ok(box.left>=470&&box.right<=940,'译文越过了本页边缘');
  });
- await t.test('单栏菜单的长标题可以使用整个可见区域',async()=>{
+ await t.test('默认配置保留标题原宽和左对齐，不启用图鉴双页策略',async()=>{
+  const ordinary=profileFor({engine:'Unity (Naninovel)',exe:'OtherBook.exe'});
+  await browser.evaluate('window.__megulitChinese.gameProfile='+JSON.stringify(ordinary));
   const m={id:'menu:title:single',role:'menu',source:'engine',visible:true,sw:940,sh:460,
    rows:[{text:'章の記録',x:430,y:300,w:80,h:40}],translation:'章节记录与庭审中收集到的全部证据及有关人物'};
   await browser.evaluate('window.__megulitChinese.artText('+JSON.stringify(m)+')');
-  const rect=await browser.evaluate("(()=>{const n=document.querySelector('[data-art-id=\"menu:title:single\"] .megulit-art-cn');return {width:n.offsetWidth,height:n.offsetHeight,line:parseFloat(getComputedStyle(n).lineHeight)}})()");
-  assert.ok(rect.width>470&&rect.height<=rect.line+1,'有足够宽度时长标题仍应完整显示一行');
+  const box=await browser.evaluate("(()=>{const n=document.querySelector('[data-art-id=\"menu:title:single\"] .megulit-art-cn');return [n.offsetLeft,n.offsetWidth,getComputedStyle(n).textAlign]})()");
+  assert.deepEqual(box,[430,80,'left']);
  });
 });

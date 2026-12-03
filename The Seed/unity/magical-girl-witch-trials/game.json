@@ -24,7 +24,8 @@
    "textEffectsRead": false
   },
   "draw": {
-   "roles": false
+   "roles": false,
+   "catalogFacingPages": true
   },
   "safeMode": {
    "effectJudge": false
@@ -63,6 +64,6 @@
  "sourceLangs": [
   "ja"
  ],
- "rev": 1,
+ "rev": 2,
  "ext": { "framework": "naninovel" }
 }

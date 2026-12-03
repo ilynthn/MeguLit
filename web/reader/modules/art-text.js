@@ -11,7 +11,8 @@ html body.megulit-fullscreen-menu .sentence-window{display:none!important}
 .megulit-art-item{position:absolute;inset:0;transition:opacity .45s ease;opacity:0}
 .megulit-art-item.is-shown{opacity:1}
 .megulit-art .megulit-art-row{position:absolute;white-space:pre;line-height:1;pointer-events:none;margin:0;padding:0;font-family:var(--megulit-gal-jp-font,"MS Mincho",serif)}
-.megulit-art-reading{position:absolute;bottom:calc(100% + var(--art-reading-rise));transform:translateX(-50%) scaleX(var(--art-ruby-scale,1));font:normal var(--art-reading-size)/1 var(--megulit-ruby-font,sans-serif);letter-spacing:normal;color:var(--megulit-gal-color,#fffaf2);text-shadow:var(--megulit-gal-shadow,0 0 2px #000)}
+.megulit-art-reading{position:absolute;bottom:calc(100% + var(--art-reading-rise));transform:translateX(-50%);font-size:var(--art-reading-size);line-height:1;letter-spacing:normal;color:var(--megulit-gal-color,#fffaf2);text-shadow:var(--megulit-gal-shadow,0 0 2px #000)}
+[data-catalog-facing-pages] .megulit-art-reading{transform:translateX(-50%) scaleX(var(--art-ruby-scale,1));font:normal var(--art-reading-size)/1 var(--megulit-ruby-font,sans-serif)}
 .megulit-art-cn{position:absolute;white-space:pre-wrap;text-align:center;pointer-events:none;font-family:var(--megulit-gal-cn-font,"Microsoft YaHei",sans-serif);color:#fff;text-shadow:0 0 3px rgba(0,0,0,.9),0 0 8px rgba(0,0,0,.6);line-height:1.35}
 .megulit-art-cn.is-late{animation:megulit-art-late .45s ease}@keyframes megulit-art-late{from{opacity:0}}
 .megulit-art-ja{position:absolute;white-space:pre-wrap;pointer-events:auto;line-height:1.3;font-family:var(--megulit-gal-jp-font,"Yu Mincho","MS Mincho",serif)}`;
@@ -78,14 +79,14 @@ body:not(.megulit-ui-translation) .megulit-form-translation{display:none}`;
   const paragraphs=[...layer.querySelectorAll('[data-menu-paragraph]')].sort((a,b)=>a.anchor.top-b.anchor.top);
   const gap=4;
   for(const cn of paragraphs){
-   const {left,right,top,bottom,g,continues}=cn.anchor;
+   const {left,right,top,bottom,pageLeft,pageRight,g,continues}=cn.anchor;
    const place=(x,y,w)=>{for(const [p,v] of [['left',x],['top',y],['width',w]])cn.style.setProperty(p,v+'px','important');};
    const width=right-left;
    place(left,bottom+gap,width);
    const fits=box=>box.bottom<=g.top+g.h && !occupied.some(r=>box.left<r.right+gap&&box.right+gap>r.left&&box.top<r.bottom+gap&&box.bottom+gap>r.top);
    if(continues||!fits(cn.getBoundingClientRect())){
     // Keep the paragraph readable beside its own lines if the next original leaves too little space below.
-    const sides=[{start:right+gap,room:g.left+g.w-right-2*gap},{end:left-gap,room:left-g.left-2*gap}];
+    const sides=[{start:right+gap,room:pageRight-right-2*gap},{end:left-gap,room:left-pageLeft-2*gap}];
     let placed=false;
     for(const side of sides.sort((a,b)=>Math.min(width,b.room)-Math.min(width,a.room))){
      const w=Math.min(width,side.room);
@@ -113,8 +114,10 @@ body:not(.megulit-ui-translation) .megulit-form-translation{display:none}`;
     const to=ctx.measureText(chars.slice(0,end).join('')).width;
     const note=document.createElement('span');note.className='megulit-art-reading';note.textContent=reading;
     note.style.left=((from+to)*50/width)+'%';row.append(note);
-    const span=row.clientWidth*(to-from)/width;
-    if(note.offsetWidth>span&&span>0)note.style.setProperty('--art-ruby-scale',String(span/note.offsetWidth));
+    if(row.parentElement.hasAttribute('data-catalog-facing-pages')){
+     const span=row.clientWidth*(to-from)/width;
+     if(note.offsetWidth>span&&span>0)note.style.setProperty('--art-ruby-scale',String(span/note.offsetWidth));
+    }
    }
   }).catch(()=>{});
  }
@@ -164,6 +167,8 @@ body:not(.megulit-ui-translation) .megulit-form-translation{display:none}`;
   const g=geo(m),item=document.createElement('div');item.className='megulit-art-item';item.dataset.artId=String(m.id);
   if(m.controlLabel){showControlLabel(m,rows[0],g,item);return;}
   const menu=m.source==='engine'&&m.role==='menu';
+  const facingPages=menu&&String(m.id).startsWith('menu:')&&b.gameProfile?.draw?.catalogFacingPages===true;
+  if(facingPages)item.dataset.catalogFacingPages='';
   let top=Infinity,bottom=0,left=Infinity,right=0;
   for(const r of rows){
    if(menu){
@@ -214,6 +219,8 @@ body:not(.megulit-ui-translation) .megulit-form-translation{display:none}`;
   const lum=c=>{const n=parseInt(c.slice(1),16);return ((n>>16&255)*.3+(n>>8&255)*.59+(n&255)*.11)/255;};
   /* a halo the colour of the ink (a soft glow) is drawn as that glow; a distinct one (dark outline) a bit tighter */const shadow=halo?(Math.abs(lum(halo)-lum(ink))>.08?'0 0 2px '+halo+',0 0 6px '+halo+',0 0 12px '+halo:'0 0 6px '+halo+',0 0 14px '+halo+',0 0 22px rgba(255,255,255,.6)'):(lum(ink)>.55?'0 0 3px rgba(0,0,0,.85),0 0 8px rgba(0,0,0,.5)':'0 0 3px rgba(255,255,255,.85),0 0 8px rgba(255,255,255,.5)');
   const rowH=Math.min(...rows.map(r=>r.h*g.k)),gameW=g.w,gameRight=g.left+g.w,cx=g.left+gameW/2,half=gameW*.46,centred=Math.abs((left+right)/2-cx)<gameW*.05,low=bottom+rowH*1.6>g.top+g.h*.97;
+  // A field that spans the gutter can use the full game area.
+  const pageLeft=facingPages&&left>=cx?cx:g.left,pageRight=facingPages&&right<=cx?cx:gameRight;
   /* inline !important: the synced game style paints .sentence-text with its own alignment, colour and stroke */
   const set=(el,p,v)=>el.style.setProperty(p,v,'important');
   const place=(el,size,lines)=>{set(el,'font-size',size+'px');set(el,'color',ink);set(el,'text-shadow',shadow);set(el,'-webkit-text-stroke-width','0');set(el,'position','absolute');set(el,'display','block');set(el,'margin','0');set(el,'padding','0');set(el,'background','none');
@@ -249,17 +256,17 @@ body:not(.megulit-ui-translation) .megulit-form-translation{display:none}`;
    item.append(cn);requestAnimationFrame(()=>{const room=Math.max(20,right?roomR:roomL);while(cn.scrollWidth>room&&size>9){size-=1;set(cn,'font-size',size+'px');}});});
   else if(m.translationLayout&&translation&&translation===m.presetZh&&document.body.classList.contains('megulit-ui-translation')){
    placePageTranslation(item,rows,m.translationLayout,g,ink,shadow);
-  }else if((m.paragraphEnd!==false||m.translationSource==='official')&&translation&&translation!==shown&&document.body.classList.contains('megulit-ui-translation')!==false){
+  }else if((m.paragraphEnd!==false||facingPages&&m.paragraph&&m.translationSource==='official')&&translation&&translation!==shown&&document.body.classList.contains('megulit-ui-translation')!==false){
    const cn=document.createElement('div');cn.className='megulit-art-cn';cn.textContent=translation;
    const size=menu?Math.max(14,...rows.map(r=>r.h*g.k*.72)):Math.max(12,rowH*(shown?.7:.8));
    place(cn,size,Math.max(1,Math.ceil([...translation].length*size/(g.w*.9))));
    if(menu){
     set(cn,'left',left+'px');set(cn,'width',(right-left)+'px');set(cn,'text-align','left');
     set(cn,'top',(bottom+4)+'px');set(cn,'line-height','1.3');set(cn,'overflow-wrap','anywhere');
-    if(m.paragraph){
-     cn.dataset.menuParagraph='';cn.anchor={left,right,top,bottom,g,continues:m.paragraphEnd===false};
-    }else if(rows.length===1&&/^menu:(?:title|detail)(?::|$)/.test(m.id)){
-     cn.dataset.menuHeading='';set(cn,'width','max-content');set(cn,'max-width',Math.max(1,g.w-8)+'px');set(cn,'text-align','center');
+    if(facingPages&&m.paragraph){
+     cn.dataset.menuParagraph='';cn.anchor={left,right,top,bottom,pageLeft,pageRight,g,continues:m.paragraphEnd===false};
+    }else if(facingPages&&rows.length===1&&/^menu:(?:title|detail)(?::|$)/.test(m.id)){
+     cn.dataset.menuHeading='';set(cn,'width','max-content');set(cn,'max-width',Math.max(1,pageRight-pageLeft-8)+'px');set(cn,'text-align','center');
     }
    }
    if(m.image)requestAnimationFrame(()=>{
@@ -277,7 +284,7 @@ body:not(.megulit-ui-translation) .megulit-form-translation{display:none}`;
    const heading=item.querySelector('[data-menu-heading]');
    if(heading){
     const width=heading.getBoundingClientRect().width;
-    set(heading,'left',Math.max(g.left,Math.min((left+right-width)/2,gameRight-width))+'px');
+    set(heading,'left',Math.max(pageLeft+4,Math.min((left+right-width)/2,pageRight-width-4))+'px');
    }
    fitReadings();
   }

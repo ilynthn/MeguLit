@@ -82,6 +82,7 @@ const DOMAINS={
  'draw.roles':{bool:true},
  'draw.artRows':{artRows:true},
  'draw.artPages':{artPages:true},
+ 'draw.catalogFacingPages':{bool:true,layer:'game'},
  'draw.advhdInput':{bool:true,layer:'version'},
  'draw.cmvsInput':{bool:true,layer:'version'},
  'draw.fvpInput':{bool:true,layer:'version'},

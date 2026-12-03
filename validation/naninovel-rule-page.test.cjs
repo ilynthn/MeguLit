@@ -183,3 +183,59 @@ test('记录页从 TMP 字段到阅读层按原段落显示中文，正文中的
  const visible=events.find(m=>m.translation);
  assert.deepEqual([visible?.paragraphEnd,visible?.translationSource,visible?.translation],[false,'official',zh.join('')]);
 });
+
+test('记录段尾滚出视口后，画面仍在可见原文旁显示资源中完整的官中',{skip:process.platform!=='win32'},async t=>{
+ const dir=fs.mkdtempSync(path.join(os.tmpdir(),'catalog-scroll-'));
+ const gal=new(require('../core/gal-native.cjs').GalNative)({native:dir,config:dir,hook:dir,logs:dir},0,()=>{});
+ const browser=await startEdge(path.join(dir,'edge'));
+ t.after(async()=>{await browser.stop();await gal.stop();fs.rmSync(dir,{recursive:true,force:true,maxRetries:10,retryDelay:150});});
+ const exe=path.join(dir,'manosaba.exe');
+ const bundleDir=path.join(dir,'manosaba_Data','StreamingAssets','aa','StandaloneWindows64');
+ fs.mkdirSync(bundleDir,{recursive:true});
+ const ja=['庭園の鍵はここにある。','誰にも知らせないで。'];
+ const zh=['花园的钥匙就在这里。','请别告诉任何人。'];
+ const text=ja.join('<br>'),expected=zh.join('\n');
+ const {catalogBundle}=require('./helpers/naninovel-bundle.cjs');
+ const bundle=catalogBundle([['NoteData',[['key',1,[[0,text],[2,zh.join('<br>')]]]]]]);
+ fs.writeFileSync(path.join(bundleDir,'general-data_assets_all.bundle'),bundle);
+ const profile=profileFor({engine:'Unity (Naninovel)',exe,exeSha256:'8bccd5415151accc86f2f6e093b45fac29da2a7bfdf06df953e62edf5b17c5be'});
+ gal.hooks.profile=profile;gal.hooks.windowState={bound:true};
+ await require('../services/script-model.cjs').bind(gal.hooks,dir,exe,profile);
+ await browser.send('Emulation.setDeviceMetricsOverride',{width:940,height:460,deviceScaleFactor:1,mobile:false});
+ await browser.evaluate("document.body.className='megulit-ui-translation';document.body.style.cssText='margin:0;background:#302c31;color:#f8efdf';window.__megulitChinese={gameProfile:"+JSON.stringify(profile)+"}");
+ await browser.evaluate(fs.readFileSync(path.join(__dirname,'../web/reader/modules/art-text.js'),'utf8'));
+ const commands=[],paints=[],machineRequests=[];
+ gal.send=command=>commands.push(command);
+ const reader=Object.assign(Object.create(Reader.prototype),{gal,targetLanguage:()=> 'zh',prefs:()=>({}),baseOptions:()=>({}),
+  chainTranslate:async value=>{machineRequests.push(value);return {source:'machine',text:'机翻'};},
+  emit:(_,message)=>paints.push(browser.evaluate('window.__megulitChinese.artText('+JSON.stringify(message)+')'))});
+ await browser.evaluate("for(const [i,part] of "+JSON.stringify(ja)+".entries()){const n=document.createElement('div');n.className='source-row';n.style.cssText='position:absolute;width:max-content;left:540px;top:'+(100+i*48)+'px;font:16px/20px serif';n.textContent=part;document.body.append(n)}");
+ const boxes=await browser.evaluate("document.fonts.ready.then(()=>[...document.querySelectorAll('.source-row')].map(n=>{const b=n.getBoundingClientRect();return [b.left,b.top,Math.ceil(b.right),b.bottom]}))");
+ const rows=ja.map((part,i)=>[text.indexOf(part),text.indexOf(part)+part.length,...boxes[i]]);
+ for(const lowerEdge of [200,130]){
+  engine.receive(gal.hooks,{code:'HMF2@37679C:GameAssembly.dll',text,geometry:{sw:940,sh:460,viewport:[470,60,935,lowerEdge],rows}});
+ }
+ const frames=JSON.parse(execFileSync(compileLocatorReplay(dir),['--native-menu'],{input:JSON.stringify(commands),encoding:'utf8',windowsHide:true}))
+  .filter(message=>message.visible);
+ assert.deepEqual(frames.map(m=>m.rows.map(r=>r.text)),[ja,[ja[0]]]);
+ for(const [i,frame] of frames.entries()){
+  await browser.evaluate("document.querySelectorAll('.source-row').forEach((n,i)=>{n.hidden=i>="+frame.rows.length+"})");
+  await reader.artText(frame);
+  await Promise.all(paints.splice(0));
+  await browser.evaluate('document.fonts.ready.then(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)))).then(()=>Promise.all(document.getAnimations().map(a=>a.finished)))');
+  if(i&&process.env.MEGULIT_CATALOG_CLIPPED_SHOT){
+   const {data}=await browser.send('Page.captureScreenshot',{format:'png',clip:{x:495,y:77,width:420,height:100,scale:1}});
+   fs.writeFileSync(process.env.MEGULIT_CATALOG_CLIPPED_SHOT,Buffer.from(data,'base64'));
+  }
+  const visible=await browser.evaluate("(()=>{const n=document.querySelector('[data-art-id=\"menu:paragraph:0\"] .megulit-art-cn');return n&&n.checkVisibility({checkOpacity:true,checkVisibilityCSS:true})&&{text:n.textContent,box:n.getBoundingClientRect().toJSON()}})()");
+  assert.equal(visible?.text,expected,i?'段尾在视口外时缺少官中':'完整段落缺少官中');
+  if(i)assert.ok(visible.box.left>=boxes[0][2]+4&&visible.box.right<=940&&Math.abs(visible.box.top-boxes[0][1])<1,'译文没有落在当前可见原文旁');
+ }
+ assert.deepEqual(machineRequests,[]);
+ const singlePage=profileFor({engine:'Unity (Naninovel)',exe:'OtherBook.exe'});
+ await browser.evaluate('window.__megulitChinese.gameProfile='+JSON.stringify(singlePage));
+ await reader.artText(frames.at(-1));
+ await Promise.all(paints.splice(0));
+ const originalLayout=await browser.evaluate("(()=>{const item=document.querySelector('[data-art-id=\"menu:paragraph:0\"]');return [item.querySelector('.megulit-art-row').dataset.menuText,!!item.querySelector('.megulit-art-cn')]})()");
+ assert.deepEqual(originalLayout,[ja[0],false]);
+});
