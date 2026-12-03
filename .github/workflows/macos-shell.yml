@@ -4,6 +4,9 @@ on:
     paths:
       - 'desktop/**'
       - 'tools/macos/stage-shell.sh'
+      - 'services/macos/capture.cjs'
+      - 'services/cardinal/screen-ocr.cjs'
+      - 'validation/macos-capture-vision.test.cjs'
       - '.github/workflows/macos-shell.yml'
 permissions:
   contents: read
@@ -39,3 +42,9 @@ jobs:
           jq -e '.frontend and (.visible == false)' validation/frontend-smoke.json
           grep -q 'first-window-ready' logs/yui/*.log
           if grep -E 'startup-failed|route-failed' logs/yui/*.log; then exit 1; fi
+      - name: Recognize Japanese text and verify image-space coordinates
+        run: |
+          export MEGULIT_ROOT="$RUNNER_TEMP/shell" MEGULIT_VISION_FIXTURE="$RUNNER_TEMP/fixture.png"
+          swift desktop/macos/tests/VisionFixture.swift "$MEGULIT_VISION_FIXTURE"
+          node --test validation/macos-capture-vision.test.cjs
+          swift desktop/macos/tests/WindowCaptureFixture.swift "$MEGULIT_ROOT/runtime/megulit-capture"

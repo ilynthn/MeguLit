@@ -6,6 +6,41 @@ extern "C" {
     fn megulit_panel_pick(web: *mut c_void, language: *const c_char) -> bool;
     fn megulit_panel_close();
     fn megulit_panel_regions(regions: *const c_char);
+    fn megulit_panel_target() -> u64;
+}
+
+async fn target(window: &tauri::WebviewWindow) -> Result<u64, String> {
+    let (send, recv) = mpsc::channel();
+    window.run_on_main_thread(move || { let _ = send.send(unsafe { megulit_panel_target() }); })
+        .map_err(|e| e.to_string())?;
+    tauri::async_runtime::spawn_blocking(move || recv.recv()).await
+        .map_err(|e| e.to_string())?.map_err(|e| e.to_string())
+}
+
+pub async fn capture_request(window: &tauri::WebviewWindow, mut request: serde_json::Value)
+    -> Result<(serde_json::Value, Option<u64>), String> {
+    // Only the native picker supplies capture identity. Discard values sent by a WebView.
+    if let Some(message) = request.get_mut("message").and_then(|m| m.as_object_mut()) {
+        message.remove("macWindow");
+    }
+    if window.label() != "reader" || request["action"] != "reader_message" || request["message"]["type"] != "v4" ||
+        !matches!(request["message"]["action"].as_str(), Some("gameFrame" | "ankiScreenshot" | "anki")) {
+        return Ok((request, None));
+    }
+    let bound = target(window).await?;
+    if bound != 0 {
+        request["message"]["macWindow"] = serde_json::json!({"owner": bound >> 32, "id": bound as u32});
+    }
+    // A card write can already be committed locally; do not decline its acknowledgement after a switch.
+    let is_capture = request["message"]["action"] != "anki";
+    Ok((request, is_capture.then_some(bound)))
+}
+
+pub async fn verify_capture(window: &tauri::WebviewWindow, bound: Option<u64>) -> Result<(), String> {
+    if let Some(previous) = bound {
+        if target(window).await? != previous { return Err("WINDOW_CHANGED".into()); }
+    }
+    Ok(())
 }
 
 pub fn regions(window: &tauri::WebviewWindow, request: &serde_json::Value) {

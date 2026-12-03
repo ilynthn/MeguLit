@@ -54,6 +54,8 @@ void megulit_panel_close(void) {
     activeReader = nil;
 }
 
+uint64_t megulit_panel_target(void) { return [activeReader boundTarget]; }
+
 void megulit_panel_regions(const char *json) {
     if (!activeReader || !json) return;
     NSData *data = [NSData dataWithBytes:json length:strlen(json)];
@@ -143,6 +145,15 @@ void megulit_panel_regions(const char *json) {
     if (!NSEqualRects(_panel.frame, frame)) [_panel setFrame:frame display:YES];
     if (!_panel.visible) [_panel orderFrontRegardless];
     [self updateMouse];
+}
+
+- (uint64_t)boundTarget {
+    if (!_target) return 0;
+    NSArray *rows = CFBridgingRelease(CGWindowListCopyWindowInfo(kCGWindowListOptionIncludingWindow, _target));
+    NSDictionary *row = rows.firstObject;
+    if ([row[(__bridge NSString *)kCGWindowOwnerPID] intValue] != _owner ||
+        [row[(__bridge NSString *)kCGWindowNumber] unsignedIntValue] != _target) return 0;
+    return ((uint64_t)(uint32_t)_owner << 32) | _target;
 }
 
 - (void)setHitRegions:(NSArray *)regions {

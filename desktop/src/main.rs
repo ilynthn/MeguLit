@@ -304,9 +304,13 @@ fn run_service(root: PathBuf, request: Value) -> Result<Value, String> { broker:
 async fn service(request: Value, state: State<'_, DesktopState>, _window: tauri::WebviewWindow) -> Result<Value, String> {
     #[cfg(target_os = "macos")]
     macos_reader::regions(&_window, &request);
+    #[cfg(target_os = "macos")]
+    let (request, capture_target) = macos_reader::capture_request(&_window, request).await?;
     let root = state.root.clone();
     let anki_open = request.get("action").and_then(|v| v.as_str()) == Some("anki_open");
     let mut result = tauri::async_runtime::spawn_blocking(move || run_service(root, request)).await.map_err(|e| e.to_string())??;
+    #[cfg(target_os = "macos")]
+    macos_reader::verify_capture(&_window, capture_target).await?;
     // E215.9 (user: Anki's add-ons window never appeared): only the process that holds the foreground may hand it on,
     // and after the click that is MeguLit itself. So this window process brings Anki forward and presses Anki's own
     // shortcut (Ctrl+Shift+A add-ons; on a deck overview O options, C custom study).
