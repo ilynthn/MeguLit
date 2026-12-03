@@ -2,7 +2,10 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod broker;
+#[cfg(target_os = "macos")]
+mod macos_dev_bundle;
 mod yui;
+#[cfg(not(target_os = "macos"))]
 mod runtime_setup;
 mod single_instance;
 mod clipboard;
@@ -16,6 +19,7 @@ mod tray_menu;
 mod hot_assets;
 #[cfg(windows)]
 mod reader_pointer;
+#[cfg(windows)]
 mod window_chrome;
 use serde_json::{json, Value};
 use std::{path::PathBuf, process::Command, sync::atomic::{AtomicBool, AtomicU64, Ordering}};
@@ -189,6 +193,14 @@ fn app_exit_for_update(window:tauri::WebviewWindow){
     let app=window.app_handle();app.state::<DesktopState>().exiting.store(true,Ordering::SeqCst);app.exit(0);
 }
 
+#[cfg(target_os = "macos")]
+#[tauri::command]
+async fn reader_open(app:tauri::AppHandle,background:Option<bool>)->Result<(),String>{
+    let _ = (app, background);
+    Err("WINE_READER_UNAVAILABLE".into())
+}
+
+#[cfg(not(target_os = "macos"))]
 #[tauri::command]
 async fn reader_open(app:tauri::AppHandle,background:Option<bool>)->Result<(),String>{
     if reader_library_only(&app).await?{if let Some(window)=app.get_webview_window("reader"){window.close().map_err(|e|e.to_string())?;}return Ok(());}
@@ -271,6 +283,10 @@ fn set_tray_language(language:String,app:tauri::AppHandle) -> Result<(),String> 
 }
 
 fn root_directory() -> PathBuf {
+    #[cfg(target_os = "macos")]
+    if let Some(root) = macos_dev_bundle::root().expect("macOS developer profile unavailable") {
+        return root;
+    }
     if let Some(root) = std::env::var_os("MEGULIT_ROOT").or_else(||std::env::var_os("TOME_FINAL_ROOT")) { return root.into(); }
     let executable = std::env::current_exe().expect("Executable path unavailable");
     let parent = executable.parent().unwrap();
@@ -588,7 +604,13 @@ fn main() {
     if !isolated&&std::env::args().any(|arg|arg=="--take-over"||arg=="--from-task"){single_instance::take_over(&root);}
     let _instance_lease=if isolated{None}else{match single_instance::acquire(&root,control){Ok(single_instance::Acquisition::Owner(lease))=>{if control.is_none()&&std::env::var("MEGULIT_SIDE_BY_SIDE").map(|v|v!="1").unwrap_or(true){single_instance::retire_other_installations(&root);}Some(lease)},Ok(_)=>{yui::mark("closed");return},Err(error)=>{yui::mark("instance-failed");let _=std::fs::create_dir_all(root.join("logs"));let _=std::fs::write(root.join("logs/instance-error.log"),error);return;}}};
     startup_mark(&root,"process-start");
+    #[cfg(not(target_os = "macos"))]
     if !isolated&&!runtime_setup::ensure(&root){yui::mark("runtime-unavailable");return;}
+    #[cfg(target_os = "macos")]
+    if !root.join("runtime/node").is_file() || !root.join("services/server.cjs").is_file() {
+        eprintln!("Missing macOS shell runtime or service entry point");
+        std::process::exit(1);
+    }
     #[cfg(windows)]
     if !runtime_setup::check_webview(&root, !isolated){std::process::exit(1);}
     startup_mark(&root,"runtime-ready");
