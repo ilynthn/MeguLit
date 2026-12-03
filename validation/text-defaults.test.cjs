@@ -20,7 +20,7 @@ test('a work with saved settings keeps them; saving work A changes neither the p
  const r=root(),s=new Settings(r);profiles(r,{[A]:{name:'A',savedAt:1,prefs:{japaneseSize:28,textColor:'#ffeeaa'}},[B]:{name:'B',savedAt:1,prefs:{}}});
  s.save({scope:'text',values:{japaneseSize:44}});s.save({scope:'text',profile:A,values:{japaneseFont:'meiryo'}});
  assert.equal(s.read('text',A).japaneseSize,28);assert.equal(s.read('text',A).japaneseFont,'meiryo');assert.equal(s.read('text',A).textColor,'#ffeeaa');
- assert.equal(s.read('text',B).japaneseSize,44);assert.equal(s.read('text',B).japaneseFont,'originalGothic');
+ assert.equal(s.read('text',B).japaneseSize,44);assert.equal(s.read('text',B).japaneseFont,'notoSansJP');
  assert.equal(presets.read(path.join(r,'data','config')).japaneseFont,undefined);
 });
 test('binding a new game applies built-in → preset → saved work settings',()=>{

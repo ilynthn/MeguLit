@@ -206,7 +206,7 @@ class Reader{
   for(const n of fs.existsSync(dir)?fs.readdirSync(dir):[])if(/\.(ttf|otf|ttc|otc)$/i.test(n))try{this.fonts.addFile(path.join(dir,n),/^mem-/i.test(n)?'mem':'file');}catch{}
   this.fonts.note('registered',{found:(this.fonts.current?.fonts||[]).filter(f=>f.loaded==='mem'||f.loaded==='file').length});}catch{}}
  followGameFont(){const g=this.gal;if(!g)return null;g.save({...g.preferences,japaneseFontSource:'game'});const seen=this.engineFontSeen;let values=null;if(seen&&seen.pid===this.gamePid)values=this.applyEngineFont(seen.message);
-  else{const f=this.fonts?.current?.fonts?.find(f=>f.lang==='ja');values={japaneseFont:f?'game:'+f.id:'originalGothic',japaneseFontSource:'game'};g.save({...g.preferences,...values});}return values;}
+  else{const f=this.fonts?.current?.fonts?.find(f=>f.lang==='ja');values={japaneseFont:f?'game:'+f.id:require('../core/game-style.js').defaults.japaneseFont,japaneseFontSource:'game'};g.save({...g.preferences,...values});}return values;}
 
  logVisibility(entry){const at=new Date().toISOString();try{logSink.append(path.join(this.root,'logs','reader-host.log'),JSON.stringify({at,...entry})+'\n');}catch{}/* 2026-11-21 the live self-check reads the reader's entries too */try{require('./self-check-live.cjs').feedReader({at,...entry});}catch{}}
  selectGame(processName,enter=true,executable=''){if(!this.active())return;

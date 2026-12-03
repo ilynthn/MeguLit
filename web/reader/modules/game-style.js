@@ -17,7 +17,7 @@
     scanAuto: true, scanX: 2, scanY: 60, scanWidth: 96, scanHeight: 38, blurRadius: 13, maskPadding: 6, fastMask:true,
     maskVersion:26, maskStyle:'blend', japaneseBold:false, chineseBold:false, translationBlur:false,
     hideWaitMarker:false,relocateWaitMarker:false,waitCoverStyle:'frame',
-    japaneseFont:'originalGothic', japaneseFontSource:'game', chineseFont:'notoSansSC', rubyFont:'notoSansJP', englishFont:'inherit',
+    japaneseFont:'notoSansJP', japaneseFontSource:'game', chineseFont:'notoSansSC', rubyFont:'notoSansJP', englishFont:'inherit',
     englishEnabled:false, englishSize:34, englishSpacingPx:0, englishBold:false,
     englishOutline:true, englishOutlineColor:'#ffffff', englishOutlineWidth:1,
     japaneseOutline:true, chineseOutline:true, japaneseOutlineColor:'#ffffff', chineseOutlineColor:'#ffffff', rubyOutline:true, rubyOutlineColor:'#ffffff', rubyOutlineWidth:.45,
@@ -203,13 +203,15 @@ if(typeof value.rubyRowOffsetsX==='string')result.rubyRowOffsetsX=value.rubyRowO
   const japaneseFonts={originalGothic:'"MS Gothic","ＭＳ ゴシック",sans-serif',originalMincho:'"MS Mincho","ＭＳ 明朝",serif',yuMincho:'"Yu Mincho",serif',yuGothic:'"Yu Gothic",sans-serif',meiryo:'Meiryo,sans-serif'};
   const chineseFonts={patch:fonts.classic.zh,simhei:'SimHei,sans-serif',yahei:'"Microsoft YaHei",sans-serif',simsun:'SimSun,serif',kaiti:'KaiTi,serif'};
   const fontOptions={
+    /* Noto Sans JP ships in web/fonts and is the default for the Japanese line when the game names no font of its own: MS Gothic,
+       the old default, is drawn from its bitmap strikes at 22 px and under. Listed first and marked bundled. */
     japaneseFont:[
-      ['originalGothic','MS Gothic','sans'],['originalMincho','MS Mincho','serif'],
+      ['notoSansJP','Noto Sans JP','sans','bundled'],['originalGothic','MS Gothic','sans'],['originalMincho','MS Mincho','serif'],
       ['yuGothic','Yu Gothic','sans'],['yuMincho','Yu Mincho','serif'],['meiryo','Meiryo','sans'],
       ['yuGothicUI','Yu Gothic UI','sans'],['meiryoUI','Meiryo UI','sans'],['msPGothic','MS PGothic','sans'],
       ['msUIGothic','MS UI Gothic','sans'],['msPMincho','MS PMincho','serif'],['bizUDGothic','BIZ UDゴシック','sans'],
       ['bizUDPGothic','BIZ UDPゴシック','sans'],['bizUDMincho','BIZ UD明朝','serif'],['bizUDPMincho','BIZ UDP明朝','serif'],
-      ['notoSansJP','Noto Sans JP','sans','bundled'],['notoSerifJP','Noto Serif JP','serif','bundled'],
+      ['notoSerifJP','Noto Serif JP','serif','bundled'],
     ],
     chineseFont:[
       ['patch','font.ttf','patch'],['simhei','SimHei','sans'],['yahei','Microsoft YaHei','sans'],
