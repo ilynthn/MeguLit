@@ -58,12 +58,17 @@ test('examples come from recorded lines and the script read so far, each with th
  assert.ok(!by.has('まだ読んでいない行です。'),'lines after the reading position are not used');
  const dict={'一緒に帰りましょう。':S.mashou,'先輩、ちょっと待ってください。':S.kudasai,'雨が降っている。':S.teiru,'静かな部屋でした。':T([['静か','静か','形状詞','一般'],['な','だ','助動詞'],['部屋','部屋','名詞','普通名詞'],['でし','です','助動詞'],['た','た','助動詞'],['。','。','補助記号','句点']]),'誰も来ない夜だった。':T([['誰','誰','代名詞'],['も','も','助詞','係助詞'],['来','来る','動詞','非自立可能'],['ない','ない','助動詞'],['夜','夜','名詞','普通名詞'],['だっ','だ','助動詞'],['た','た','助動詞'],['。','。','補助記号','句点']])};
  let calls=0;const tokenize=async s=>{calls++;return dict[s]||[];};
- const r=await G.report(db,{root:'X',scriptPairs,tokenize});
+ // A busy machine can return a partial report. Exercise the expired budget,
+ // then let this finite set finish before inspecting its examples and cache.
+ const partial=await G.refresh(db,list,tokenize,{deadline:1});
+ assert.ok(partial.pending);assert.equal(calls,0);
+ const report=()=>G.report(db,{root:'X',scriptPairs,tokenize,deadline:Infinity});
+ const r=await report();
  assert.equal(calls,5);assert.equal(r.lines.history,3);assert.equal(r.lines.script,2);
  assert.equal(r.examples.mashou[0].text,'一緒に帰りましょう。');assert.equal(r.examples.mashou[0].readAt,1794300000);assert.equal(r.examples.mashou[0].title,'魔法使いの夜');
  assert.deepEqual([r.examples.naadj[0].text,r.examples.naadj[0].start,r.examples.naadj[0].end,r.examples.naadj[0].readBy],['静かな部屋でした。',0,3,true]);
  assert.equal(r.real,Object.values(r.examples).reduce((n,l)=>n+l.length,0));
- await G.report(db,{root:'X',scriptPairs,tokenize});assert.equal(calls,5,'lines are tokenized once');
+ await report();assert.equal(calls,5,'lines are tokenized once');
  /* human translation first */
  const two=G.examples(db,[{text:'雨が降っている。',origin:'history',translation:'机翻',translationSource:'machine',gameId:'g2'},{text:'先輩、ちょっと待ってください。',origin:'history',translation:'学长等等',translationSource:'group',gameId:'g1'}]);
  assert.equal(two.te[0].translationSource,'group');
