@@ -1,0 +1,76 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+'use strict';
+const assert = require('node:assert/strict');
+const {spawn, execFile} = require('node:child_process');
+const {once} = require('node:events');
+const fs = require('node:fs');
+const net = require('node:net');
+const path = require('node:path');
+const readline = require('node:readline');
+const {PassThrough} = require('node:stream');
+const run = require('node:util').promisify(execFile);
+const {prepare} = require('../../services/macos/wine-session.cjs');
+const {source} = require('../../services/macos/start-with-source.cjs');
+
+async function main([root, runner, finder]) {
+  if (process.platform !== 'darwin' || !process.env.RUNNER_TEMP || !process.env.WINEPREFIX)
+    throw Error('Requires an isolated macOS Actions runner');
+  const game = fs.realpathSync(path.join(process.env.WINEPREFIX,'drive_c','Reader Fixture','WineReaderFixture.exe'));
+  const server = net.createServer();
+  let fixture, shell, bridge, socket, feed;
+  const close = () => {
+    server.close(); socket?.destroy(); feed?.close();
+    bridge?.stdin.end('{"type":"quit"}\n');
+    shell?.kill(); fixture?.kill();
+  };
+  const deadline = setTimeout(() => { console.error('Wine/WKWebView deadline'); close(); process.exit(1); }, 180000);
+  try {
+    server.listen(0, '127.0.0.1');
+    await once(server,'listening');
+    const accepted = once(server,'connection');
+    fixture = spawn(runner, [game, String(server.address().port)], {stdio:'inherit'});
+    const exited = once(fixture, 'close');
+    [socket] = await Promise.race([accepted, exited.then(() => { throw Error('Fixture exited before handshake'); })]);
+    const replies = readline.createInterface({input:socket})[Symbol.asyncIterator]();
+    assert.equal((await replies.next()).value, 'PE32+');
+    const owners = (await run('/usr/sbin/lsof', ['-t', game])).stdout.trim().split(/\s+/);
+    assert.equal(owners.length, 1, 'unique host process mapping the fixture');
+    const owner = Number(owners[0]);
+    const windowID = Number((await run(finder,[String(owner)])).stdout.trim());
+    const spec = await prepare(root, {owner,windowID}, {game,runner,title:'Wine reader fixture'});
+    const input = new PassThrough();
+    feed = await source(input, {owner,windowID});
+    shell = spawn(path.join(root,'megulit'), ['--headless-check','--reader-source-test'], {
+      cwd:root, stdio:['ignore','pipe','inherit'], env:{...process.env, MEGULIT_ROOT:root,
+        MEGULIT_TEST_WINDOW:owner + ':' + windowID, MEGULIT_READER_SOURCE:JSON.stringify(feed.grant)}});
+    const shellExit = once(shell,'close');
+    let step = 0;
+    for await (const line of readline.createInterface({input:shell.stdout})) {
+      if (!line.startsWith('WK_RESULT ')) continue;
+      assert.equal(line, 'WK_RESULT ' + step);
+      if (step === 0) {
+        bridge = spawn(spec.runner, spec.args, {cwd:spec.cwd,env:spec.env,stdio:['pipe','pipe','inherit']});
+        bridge.stdin.on('error', () => {});
+        bridge.stdout.pipe(input);
+        socket.write('P');
+        assert.match((await replies.next()).value, /^P [1-9]\d*$/);
+      } else if (step === 1) {
+        await run(finder,[String(owner),String(shell.pid)]);
+        socket.write('2');
+      } else if (step === 2) {
+        for (const [action, pattern] of [['P',/^P [1-9]\d*$/],['H',/^H 0$/],['R',/^R [1-9]\d*$/]]) {
+          socket.write(action);
+          assert.match((await replies.next()).value, pattern, 'game client pixels after ' + action);
+        }
+        bridge.stdin.end('{"type":"quit"}\n');
+      }
+      step++;
+    }
+    assert.equal(step, 4, 'ready, first DOM page, second DOM page, EOF cleared');
+    assert.equal((await shellExit)[0], 0);
+    socket.write('Q');
+    assert.equal((await exited)[0], 0);
+    console.log('PASS live Wine dialogue, native overlay, two WKWebView pages, GDI hide and restore');
+  } finally {clearTimeout(deadline); close();}
+}
+main(process.argv.slice(2)).catch(error => { console.error(error.message); process.exitCode = 1; });
