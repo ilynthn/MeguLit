@@ -34,6 +34,8 @@ impl Broker {
    for line in BufReader::new(output).lines(){let Ok(line)=line else{break};let Ok(value)=serde_json::from_str::<Value>(&line)else{continue};
     if let Some(event)=value["event"].as_str(){
      if let Some(app)=APP.get(){
+      #[cfg(target_os = "macos")]
+      if event=="macos-reader-source"{crate::macos_reader::deliver_source(app,&value["data"]);continue;}
       if event=="home-toggle"{let ui=app.clone();let _=app.run_on_main_thread(move||crate::toggle_home(&ui));continue;}
       #[cfg(windows)]
       if event=="reader-pointer-input"{crate::reader_pointer::dispatch(app,&value["data"]);continue;}
