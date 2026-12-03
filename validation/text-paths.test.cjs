@@ -169,6 +169,11 @@ test('a released install hides the legacy TextArea with the plugin pack that shi
  assert.equal(U.bits(path.join(shipped,'x86','winhttp.dll')),32);assert.equal(U.bits(path.join(shipped,'x64','winhttp.dll')),64);
  for(const arch of ['x86','x64'])for(const name of ['doorstop_config.ini','BepInEx/core/BepInEx.Preloader.dll','BepInEx/core/BepInEx.dll','BepInEx/core/0Harmony.dll'])
   assert.ok(pack.files.some(f=>f.path===arch+'/'+name),arch+'/'+name);
+ /* the original licence texts of what the pack distributes travel with it and are part of the checked list */
+ for(const name of ['MeguLit-GPL-3.0.txt','BepInEx-MIT.txt','UnityDoorstop-LGPL-2.1.txt','HarmonyX-MIT.txt','MonoMod-MIT.txt','Mono.Cecil-MIT.txt']){
+  assert.ok(pack.files.some(f=>f.path==='licenses/'+name),'licenses/'+name);
+  assert.match(fs.readFileSync(path.join(shipped,'LICENSES.txt'),'utf8'),new RegExp('licenses/'+name.replace(/\./g,'\\.')));
+ }
  const plugin=sha(path.join(shipped,'MeguLitUnityText.dll'));
  for(const [version,loaded] of [['5.2.2f1',['MeguLit','MeguLitUnityText.dll']],['5.4.0f1',['BepInEx','plugins','MeguLit','MeguLitUnityText.dll']]]){
   const root=tmp(),game=path.join(root,'game'),shadowRoot=path.join(root,'shadow');

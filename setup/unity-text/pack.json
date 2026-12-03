@@ -17,13 +17,43 @@
  "files": [
   {
    "path": "LICENSES.txt",
-   "size": 510,
-   "sha256": "6873e0eb93ccf2382fbebd28c288cf8de0ccb29041070e92f9e11b2b479c23b2"
+   "size": 1144,
+   "sha256": "80bd83a2c3bd57158148c635bf6aa0c26e88e889ceca486cbf3a26e394cceca6"
   },
   {
    "path": "MeguLitUnityText.dll",
    "size": 41984,
    "sha256": "7307325b40cce06b8fb10d076ab0e2ecbf9e2f4734618ccbc16c14ee5af9006d"
+  },
+  {
+   "path": "licenses/BepInEx-MIT.txt",
+   "size": 1062,
+   "sha256": "e6e534ef6f4347b6449407ee046a3d09cb0174c6f688c996ad0bed94b74b3933"
+  },
+  {
+   "path": "licenses/HarmonyX-MIT.txt",
+   "size": 1063,
+   "sha256": "7e54ab4766ef78637a05fb3454663a66de6bb960dbd4c7088890ed76b0844f36"
+  },
+  {
+   "path": "licenses/MeguLit-GPL-3.0.txt",
+   "size": 35825,
+   "sha256": "bfde1fd94c3b17b89fbbfa6321660c8284f631bf126db1e0a32c897944a842db"
+  },
+  {
+   "path": "licenses/Mono.Cecil-MIT.txt",
+   "size": 1098,
+   "sha256": "13d58ecbed676511c0c4c4009bff107025e50007ff5e7901dc562700ec62509e"
+  },
+  {
+   "path": "licenses/MonoMod-MIT.txt",
+   "size": 1080,
+   "sha256": "0b64833222e3c6a426ad29362d26334619fe02eaf2b89ea9c37805521896c920"
+  },
+  {
+   "path": "licenses/UnityDoorstop-LGPL-2.1.txt",
+   "size": 26526,
+   "sha256": "20c17d8b8c48a600800dfd14f95d5cb9ff47066a9641ddeab48dc54aec96e331"
   },
   {
    "path": "x64/.doorstop_version",
