@@ -13,7 +13,7 @@ async function handle(db,root,request,runtime,{require,path,store,findAnki}) {
       case 'anki_install':return require('../core/anki-installer.cjs').start(root,{runtime});
       case 'anki_install_status':return require('../core/anki-installer.cjs').status();
       case 'anki_install_connect':return await require('../core/anki-process.cjs').installAnkiConnect(process.env,{locate:()=>findAnki(runtime)});
-      case 'anki_connect_status':return {...(process.platform==='darwin'?{macHost:true}:{}),installed:require('../core/anki-process.cjs').ankiConnectInstalled()};
+      case 'anki_connect_status':return {installed:require('../core/anki-process.cjs').ankiConnectInstalled()};
       case 'anki_launch':{const runner=runtime.ankiProcess();if(String(request.reason||'')==='ANKI_PORT_TAKEN')return await runner.repair();return await runner.start({source:'learning'});}
       case 'anki_repair':return await runtime.ankiProcess().repair();
       case 'anki_reconnect':return await runtime.ankiProcess().reconnect();
