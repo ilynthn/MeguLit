@@ -421,6 +421,16 @@ static std::string RunSelf(const std::wstring &args) {
   return line + ",\"selftest\":\"covered-still\"}\n";
 }
 
+// one solid colour (0xAARRGGBB) as the whole picture of a layered window
+static void PaintLayered(HWND window, int x, int y, int w, int h, uint32_t argb) {
+  BITMAPINFO bi{}; bi.bmiHeader = { sizeof(BITMAPINFOHEADER), w, -h, 1, 32, BI_RGB }; void *bits = nullptr;
+  HDC screen = GetDC(nullptr), mem = CreateCompatibleDC(screen); HBITMAP bmp = CreateDIBSection(screen, &bi, DIB_RGB_COLORS, &bits, nullptr, 0);
+  for (int i = 0; i < w * h; ++i) static_cast<uint32_t *>(bits)[i] = argb;
+  HGDIOBJ old = SelectObject(mem, bmp); POINT at{ x, y }, zero{ 0, 0 }; SIZE sz{ w, h }; BLENDFUNCTION bf{ AC_SRC_OVER, 0, 255, AC_SRC_ALPHA };
+  UpdateLayeredWindow(window, screen, &at, &sz, mem, &zero, 0, &bf, ULW_ALPHA);
+  SelectObject(mem, old); DeleteObject(bmp); DeleteDC(mem); ReleaseDC(nullptr, screen);
+}
+
 static int SelfTest(bool onscreen) {
   // Placed past the right edge of the virtual screen so nothing shows on the desktop; --onscreen puts both windows at the
   // top left of the primary monitor, where a screen copy sees only the cover.
@@ -437,7 +447,11 @@ static int SelfTest(bool onscreen) {
   HRESULT hr = D3D11CreateDevice(nullptr, D3D_DRIVER_TYPE_HARDWARE, nullptr, D3D11_CREATE_DEVICE_BGRA_SUPPORT, levels, 2, D3D11_SDK_VERSION, g_dev.put(), nullptr, g_ctx.put());
   if (FAILED(hr)) hr = D3D11CreateDevice(nullptr, D3D_DRIVER_TYPE_WARP, nullptr, D3D11_CREATE_DEVICE_BGRA_SUPPORT, levels, 2, D3D11_SDK_VERSION, g_dev.put(), nullptr, g_ctx.put());
   if (FAILED(hr)) { std::printf("{\"selftest\":\"fail\",\"why\":\"no D3D11 device\"}\n"); return 3; }
-  com_ptr<IDXGIFactory2> fac; { com_ptr<IDXGIAdapter> ad; g_dev.as<IDXGIDevice>()->GetAdapter(ad.put()); ad->GetParent(IID_PPV_ARGS(fac.put())); }
+  // Microsoft Basic Render Driver (no GPU, e.g. the CI image): DWM gives a capture its first frames and none for later presents
+  // of a swap chain, so there the frame after a present is reported and the repainted layered window below is what is asserted.
+  bool gpu = true;
+  com_ptr<IDXGIFactory2> fac; { com_ptr<IDXGIAdapter> ad; g_dev.as<IDXGIDevice>()->GetAdapter(ad.put()); ad->GetParent(IID_PPV_ARGS(fac.put()));
+    DXGI_ADAPTER_DESC desc{}; if (SUCCEEDED(ad->GetDesc(&desc))) gpu = !(desc.VendorId == 0x1414 && desc.DeviceId == 0x8c); }
   DXGI_SWAP_CHAIN_DESC1 sd{}; sd.Width = W; sd.Height = H; sd.Format = DXGI_FORMAT_B8G8R8A8_UNORM; sd.SampleDesc.Count = 1; sd.BufferUsage = DXGI_USAGE_RENDER_TARGET_OUTPUT; sd.BufferCount = 2; sd.SwapEffect = DXGI_SWAP_EFFECT_FLIP_DISCARD;
   if (FAILED(fac->CreateSwapChainForHwnd(g_dev.get(), g_target, &sd, nullptr, nullptr, g_swap.put()))) { std::printf("{\"selftest\":\"fail\",\"why\":\"swap chain\"}\n"); return 3; }
   { com_ptr<ID3D11Texture2D> bb; g_swap->GetBuffer(0, IID_PPV_ARGS(bb.put())); g_dev->CreateRenderTargetView(bb.get(), nullptr, g_rtv.put()); }
@@ -480,21 +494,10 @@ static int SelfTest(bool onscreen) {
         Stats(w.pic,blank,mean); return Near(mean,184,64,217);
       };
       do changed=newer(900); while(!changed && GetTickCount64()<end);
-      if (!changed) { // what brings the next frame on this machine: more time, the cover gone, the window on the screen
-        const char *steps[] = { "more-time", "cover-hidden", "onscreen" };
-        for (int i = 0; i < 3; ++i) {
-          if (i == 1) ShowWindow(cover, SW_HIDE);
-          if (i == 2) SetWindowPos(g_target, nullptr, 60, 60, 0, 0, SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE);
-          const ULONGLONG from=GetTickCount64(); const bool got=newer(2000);
-          std::printf("{\"selftest\":\"diagnostic-next-frame\",\"step\":\"%s\",\"got\":%s,\"ms\":%llu,\"counts\":\"%s\"}\n",
-                      steps[i],got?"true":"false",(unsigned long long)(GetTickCount64()-from),sequence.Counts(g_target).c_str());
-          if (got) break;
-        }
-      }
       bool rejected=!sequence.Shot(g_target,40,w.pic,w.error,PumpAndPresent,second+100000000);
-      std::printf("{\"selftest\":\"session\",\"starts\":%u,\"changed\":%s,\"staleRejected\":%s,\"counts\":\"%s\"}\n",
-                  sequence.starts,changed?"true":"false",rejected?"true":"false",sequence.Counts(g_target).c_str());
-      if(!changed || second<=first || !rejected || sequence.starts!=1) { verdict="fail: session frame order or reuse"; code=3; }
+      std::printf("{\"selftest\":\"session\",\"starts\":%u,\"changed\":%s,\"staleRejected\":%s,\"asserted\":%s,\"counts\":\"%s\"}\n",
+                  sequence.starts,changed?"true":"false",rejected?"true":"false",gpu?"true":"false",sequence.Counts(g_target).c_str());
+      if(gpu && (!changed || second<=first || !rejected || sequence.starts!=1)) { verdict="fail: session frame order or reuse"; code=3; }
       Target[0]=0.16f; Target[1]=0.78f; Target[2]=0.35f; PumpAndPresent();
     }
     for (int i = 0; i < 20; ++i) { PumpOnly(); Sleep(25); } // nothing on this desktop changes while the still window is read
@@ -518,6 +521,29 @@ static int SelfTest(bool onscreen) {
         Print(r, ",\"selftest\":\"diagnostic-still-alone\"");
       }
     }
+    { // one session on a layered window that is painted again: the later picture is read, an earlier one is not accepted
+      const int rx = x, ry = y + SH + 40;
+      HWND repaint = CreateWindowExW(WS_EX_LAYERED | WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW, wc.lpszClassName, L"MeguLit WGC repaint", WS_POPUP, rx, ry, SW, SH, nullptr, nullptr, wc.hInstance, nullptr);
+      PaintLayered(repaint, rx, ry, SW, SH, 0xFFC88C14); ShowWindow(repaint, SW_SHOWNOACTIVATE); // r200 g140 b20
+      for (int i = 0; i < 10; ++i) { PumpOnly(); Sleep(25); }
+      { // the session ends before its window
+      Wgc session; Picture pic; std::string error; int64_t before = 0, after = 0; double color[3] = { 0, 0, 0 };
+      const bool started = session.Shot(repaint, 3000, pic, error, PumpOnly, 0, &before);
+      if (started) Stats(pic, blank, color);
+      const bool firstColor = started && Near(color, 200, 140, 20);
+      PaintLayered(repaint, rx, ry, SW, SH, 0xFF14AAA0); // r20 g170 b160
+      bool repainted = false; const ULONGLONG end = GetTickCount64() + 3000;
+      while (started && !repainted && GetTickCount64() < end) {
+        if (!session.Shot(repaint, 900, pic, error, PumpOnly, std::max(before, after) + 1, &after)) continue;
+        Stats(pic, blank, color); repainted = Near(color, 20, 170, 160);
+      }
+      const bool rejected = started && !session.Shot(repaint, 40, pic, error, PumpOnly, std::max(before, after) + 100000000);
+      std::printf("{\"selftest\":\"session-repaint\",\"starts\":%u,\"first\":%s,\"repainted\":%s,\"staleRejected\":%s,\"counts\":\"%s\"}\n",
+                  session.starts, firstColor ? "true" : "false", repainted ? "true" : "false", rejected ? "true" : "false", session.Counts(repaint).c_str());
+      if (!firstColor || !repainted || after <= before || !rejected || session.starts != 1) { verdict += "; fail: one session did not read the repainted window"; code = 3; }
+      }
+      DestroyWindow(repaint);
+    }
     // for the record: what the old way (PrintWindow) gives for the same window
     Result old = Capture(g_target, "print", 0, PumpAndPresent); Print(old, ",\"selftest\":\"old-printwindow\"");
     // the minimised window: WGC is not used, the fallback says so
@@ -537,12 +563,7 @@ static int StillWindow(int x, int y, int w, int h) {
   WNDCLASSEXW sc{ sizeof sc }; sc.lpfnWndProc = DefWindowProcW; sc.hInstance = GetModuleHandleW(nullptr); sc.lpszClassName = L"MeguLitWgcShotStill"; RegisterClassExW(&sc);
   HWND still = CreateWindowExW(WS_EX_LAYERED | WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW, sc.lpszClassName, L"MeguLit WGC still", WS_POPUP, x, y, w, h, nullptr, nullptr, sc.hInstance, nullptr);
   if (!still) return 1;
-  BITMAPINFO bi{}; bi.bmiHeader = { sizeof(BITMAPINFOHEADER), w, -h, 1, 32, BI_RGB }; void *bits = nullptr;
-  HDC screen = GetDC(nullptr), mem = CreateCompatibleDC(screen); HBITMAP bmp = CreateDIBSection(screen, &bi, DIB_RGB_COLORS, &bits, nullptr, 0);
-  for (int i = 0; i < w * h; ++i) static_cast<uint32_t *>(bits)[i] = 0xFF1E3CC8; // r30 g60 b200
-  HGDIOBJ old = SelectObject(mem, bmp); POINT at{ x, y }, zero{ 0, 0 }; SIZE sz{ w, h }; BLENDFUNCTION bf{ AC_SRC_OVER, 0, 255, AC_SRC_ALPHA };
-  UpdateLayeredWindow(still, screen, &at, &sz, mem, &zero, 0, &bf, ULW_ALPHA);
-  SelectObject(mem, old); DeleteObject(bmp); DeleteDC(mem); ReleaseDC(nullptr, screen);
+  PaintLayered(still, x, y, w, h, 0xFF1E3CC8); // r30 g60 b200
   ShowWindow(still, SW_SHOWNOACTIVATE);
   const ULONGLONG end = GetTickCount64() + 20000;
   while (GetTickCount64() < end) { PumpOnly(); MsgWaitForMultipleObjects(0, nullptr, FALSE, 100, QS_ALLINPUT); }
