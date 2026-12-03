@@ -291,6 +291,10 @@ export function bindPdfFilmstrip(ui, { locale, signal, pickPage, previewPage, re
     if (!shown) { shown = true; syncVisibility(true); }
     scheduleRetreat(LEAVE);
   }, { signal, passive: true });
+  /* 指针从窗口边缘直接移出（或窗口失焦）时，不会再有窗口内的 pointermove 把 near 清掉，条会一直开着 */
+  const left = () => { if (!near) return; near = false; scheduleRetreat(LEAVE); };
+  document.addEventListener('pointerout', event => { if (!event.relatedTarget) left(); }, { signal, passive: true });
+  window.addEventListener('blur', left, { signal });
 
   resize.observe(row);
   motion.addEventListener('change', () => {
