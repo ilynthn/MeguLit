@@ -7,7 +7,8 @@ const fs = require('node:fs');
 const http = require('node:http');
 const os = require('node:os');
 const path = require('node:path');
-const { startEdge } = require('./library-views-perf.cjs');
+const { openReaderFixture, readerClock, waitForReader } = require('./helpers/novel-reader-test.cjs');
+const { listenWeb, startEdge } = require('./library-views-perf.cjs');
 const web = path.join(__dirname, '..', 'web');
 const edgeInstalled = [
   process.env.MEGULIT_EDGE,
@@ -92,7 +93,6 @@ const js = [
  "window.mountEditionShelf=async()=>{window.disposeShelf?.();localStorage.setItem('megulit-novel-view','list');h.hidden=true;const editions=[{id:'jp',title:'山の図書館',languages:'ja',format:'epub'},{id:'cn',title:'山间图书馆',languages:'zh',format:'epub'}];const api=async(action,args)=>{if(action==='novel_shelf')return {books:[{...editions[0],chapterCount:1,chars:15,editions}]};if(action==='novel_detail'){if(args.id==='cn')await new Promise(resolve=>{window.releaseEdition=resolve;});return {book:{...editions.find(book=>book.id===args.id),chapterCount:1,chars:15,localPath:'fixture.epub'},editions,chapters:[{idx:0,title:args.id,chars:15}]};}return {};};window.disposeShelf=await mountNovel(document.querySelector('#main'),{api,invoke:async()=>{},esc,locale:'zh',toast:()=>{}});};",
  "window.dragFixture=async (view,newVolume=false,readLast=null)=>{window.disposeShelf?.();h.replaceChildren();h.hidden=true;const main=document.querySelector('#main');main.style.cssText='height:100vh;overflow:auto';localStorage.setItem('megulit-novel-view',view);const titles=['Alpha','Bravo','Charlie','Delta','Series 1','Series 2'];if(newVolume)titles.push('Series 3','Echo');const rows=titles.map((title,index)=>({id:'drag-'+index,title,author:'Writer',format:'epub',chapterCount:2,chars:500}));if(readLast!==null){const cover=color=>{const canvas=document.createElement('canvas');const ctx=canvas.getContext('2d');ctx.fillStyle=color;ctx.fillRect(0,0,canvas.width,canvas.height);return canvas.toDataURL()};rows[4].cover=cover('#f00');rows[5].cover=cover('#00f');rows[4].addedAt=400;rows[5].addedAt=300;if(readLast){rows[4].lastOpenedAt=100;rows[5].lastOpenedAt=200;}window.expectedCollectionCover=rows[readLast?5:4].cover;}const series=['drag-4','drag-5'];if(newVolume)series.push('drag-6');const api=async action=>action==='novel_shelf'?{books:rows,collections:[{id:'drag-series',title:'Series',books:series}]}:{};window.disposeShelf=await mountNovel(main,{api,invoke:async()=>{},esc,locale:'zh',toast:()=>{}});};",
  "window.wrapFixture=async (view,light=false,width=300,height=200)=>{window.disposeShelf?.();const main=document.querySelector('#main');localStorage.setItem('megulit-novel-view',view);const canvas=document.createElement('canvas');canvas.width=width;canvas.height=height;const ctx=canvas.getContext('2d');ctx.fillStyle='#9d2125';ctx.fillRect(0,0,140,200);if(window.transparentWrapBack)ctx.clearRect(50,50,60,100);ctx.fillStyle=light?'#eee':'#151515';ctx.fillRect(140,0,20,200);ctx.fillStyle='#23853c';ctx.fillRect(160,0,140,200);const book={id:'wrap',title:'Wrap',cover:canvas.toDataURL(),format:'epub',chapterCount:1,chars:90};window.bookActions=[];const api=async (action,args)=>{window.bookActions.push(action);if(action==='novel_shelf')return {books:[book]};if(action==='novel_bookmarks')return window.bookBookmarks?.() ?? [];if(action==='novel_progress_save')return args;if(action==='novel_chapter')return window.bookChapter?.() ?? {idx:0,paragraphs:['The book is open.']};return {book,seconds:0,images:[],chapters:[]};};window.wrapSource=book.cover;window.disposeShelf=await mountNovel(main,{api,invoke:async(cmd,args)=>window.bookWindowAction?.(cmd,args),esc,locale:'zh',toast:()=>{}});};",
- "window.ready=true;",
 ].join('\n');
 const files=new Set(['history-view.js','history-i18n.js','novel.css','novel-reader.js','novel-reader-controls.js','novel-reader-glass.js','gsap-loader.js','vendor/gsap.min.js','vendor/liquid-glass-web/refraction.js','novel-reader-turn.js','novel-reader-image-worker.js','novel-reader-selection.js','novel-discover.js','novel-i18n.js','novel-page.js','novel-online.js','novel-shelf.js','novel-shelf-drag.js','novel-flow-liquid.js','novel-pdf-reader.js','novel-pdf-filmstrip.js','novel-pdf-settings.js','novel-pdf-favorites.js','novel-comic.js','novel-comic-layout.js','capsule-spring.js','game-reception.js','synopsis-view.js','novel-web.js','daily-view.js','novel-source-look.js','novel-reader-type.js']);
 const server = http.createServer((req,res) => {
@@ -103,19 +103,19 @@ const server = http.createServer((req,res) => {
  res.writeHead(200,{'Content-Type':file.endsWith('.css')?'text/css; charset=utf-8':'text/javascript; charset=utf-8'});
  fs.createReadStream(path.join(web,file)).pipe(res);
 });
-test('文库点读、选句、Escape 和三种翻页模式', { skip: !edgeInstalled && 'Edge not installed', timeout: 60000 }, async () => {
+test('文库点读、选句、Escape 和三种翻页模式', { skip: !edgeInstalled && 'Edge not installed', timeout: 60000 }, async t => {
+ const started = performance.now();
+ const phase = label => t.diagnostic(label + ' at ' + Math.round(performance.now() - started) + ' ms');
  const temp = fs.mkdtempSync(path.join(process.env.MEGULIT_WORK || os.tmpdir(), 'novel-reader-regression-'));
  let browser;
  try{
-  await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
+  await listenWeb(server);
   browser=await startEdge(path.join(temp, 'edge'));
   await browser.send('Emulation.setDeviceMetricsOverride',{width:940,height:760,deviceScaleFactor:1,mobile:false});
   await browser.send('Emulation.setEmulatedMedia',{features:[{name:'prefers-reduced-motion',value:'no-preference'}]});
-  await browser.send('Page.navigate',{url:'http://127.0.0.1:'+server.address().port+'/'});
-  const sleep=ms=>new Promise(resolve=>setTimeout(resolve,ms));
-  const deadline = Date.now() + 20000;
-  while (Date.now() < deadline && !await browser.evaluate('window.ready===true')) await sleep(100);
-  assert.equal(await browser.evaluate('window.ready===true'), true);
+  const url = 'http://127.0.0.1:' + server.address().port + '/';
+  await openReaderFixture(browser, url, '/test.mjs');
+  phase('Text reader fixture ready');
   const requestedBeforeIdle = await browser.evaluate(`(async () => {
     const idle = window.requestIdleCallback;
     window.requestIdleCallback = () => 0;
@@ -153,8 +153,10 @@ test('文库点读、选句、Escape 和三种翻页模式', { skip: !edgeInstal
     return frames;
   })()`), Array.from({ length: 4 }, () => ['none', 'none', true]),
     'the first menu opening keeps text clear while retaining the refractive background');
-  for (let i=0;i<40&&!await browser.evaluate('Boolean(window.gsap)');i++) await sleep(25);
-  await browser.evaluate(`${triggerElement}.click(); ${triggerElement}.click()`);
+  await waitForReader(browser, 'Boolean(window.gsap)');
+  await browser.evaluate(`${triggerElement}.click(); ${triggerElement}.click();
+    const closingMenu = ${menuElement}.getAnimations()[0];
+    closingMenu.pause(); closingMenu.currentTime = 100;`);
   assert.equal(await browser.evaluate(`getComputedStyle(${menuElement}).display`), 'grid',
     'the desktop hidden rule must not remove the glass while it retracts');
   assert.deepEqual(await browser.evaluate(`[
@@ -170,7 +172,7 @@ test('文库点读、选句、Escape 和三种翻页模式', { skip: !edgeInstal
   await browser.send('Input.dispatchMouseEvent', { type: 'mouseReleased', ...edge, button: 'left', buttons: 0, clickCount: 1 });
   assert.deepEqual(await browser.evaluate(`[${triggerElement}.ariaExpanded, ${menuElement}.inert]`),
     ['true', false], 'an actual pointer click can reopen the panel before the retraction finishes');
-  for (let i=0;i<30&&await browser.evaluate(`Boolean(${menuElement}.dataset.glassMoving)`);i++) await sleep(20);
+  await waitForReader(browser, `!${menuElement}.dataset.glassMoving`);
   assert(await browser.evaluate(`!${menuElement}.hidden && getComputedStyle(${menuElement}).backdropFilter.includes('nr-refraction-')`),
     'the cancelled close does not hide the reopened menu or leave its optics suspended');
   await browser.evaluate('(async()=>{await mount("curl");return true})()');
@@ -180,7 +182,7 @@ test('文库点读、选句、Escape 和三种翻页模式', { skip: !edgeInstal
   const mouse=(type,point,button='none',buttons=0)=>browser.send('Input.dispatchMouseEvent',{type,...point,button,buttons,clickCount:1});
   await mouse('mousePressed',first,'left',1);
   await mouse('mouseReleased',first,'left');
-  await sleep(70);
+  await waitForReader(browser, "panelTitle() === 'Paragraph'");
   assert.equal(await browser.evaluate('panelTitle()'),'Paragraph',JSON.stringify(await browser.evaluate('window.unhandled')));
   await browser.evaluate('key("Escape");key("Escape",true)');
   assert.equal(await browser.evaluate('panelTitle()'),'');
@@ -188,7 +190,7 @@ test('文库点读、选句、Escape 和三种翻页模式', { skip: !edgeInstal
   await mouse('mousePressed',first,'left',1);
   await mouse('mouseMoved',last,'none',1);
   await mouse('mouseReleased',last,'left');
-  await sleep(70);
+  await waitForReader(browser, "panelTitle() === 'sentence'");
   assert.equal(await browser.evaluate('panelTitle()'),'sentence');
   assert.equal(await browser.evaluate('hasHighlight()'),true);
   assert.deepEqual(await browser.evaluate('window.unhandled'),[]);
@@ -203,7 +205,7 @@ test('文库点读、选句、Escape 和三种翻页模式', { skip: !edgeInstal
     assert(steps[1].active>0,mode+' animated with the page switch');
     if (mode==='slide') assert(await browser.evaluate(`document.querySelector('.nr-body').getAnimations().length === 0 &&
       getComputedStyle(document.querySelector('.nr-body')).willChange === 'auto'`), 'sliding keeps the chapter-wide layer out of the animation');
-    for (let i=0;i<40&&await browser.evaluate('turnState().active');i++) await sleep(25);
+    await waitForReader(browser, '!turnState().active');
     assert.equal((await browser.evaluate('turnState()')).x,steps[2].x,mode+' did not replay delayed inputs');
     assert.equal(await browser.evaluate('turnState().active'),0,mode+' released its transition after the burst');
     const smooth=await browser.evaluate('(()=>{const a=turnState();wheel(-12);wheel(-14);wheel(-16);wheel(-8);const b=turnState();return [a,b]})()');
@@ -217,33 +219,41 @@ test('文库点读、选句、Escape 和三种翻页模式', { skip: !edgeInstal
     await browser.evaluate('key("Escape")');
     await browser.evaluate('key("End")');
     await browser.evaluate('key("ArrowRight")');
-    for(let i=0;i<25&&(await browser.evaluate('turnState()')).first!=='CH1';i++)await sleep(20);
+    await waitForReader(browser, "turnState().first === 'CH1'");
     assert.equal((await browser.evaluate('turnState()')).first,'CH1');
     assert.equal((await browser.evaluate('turnState()')).x,0);
     await browser.evaluate('key("ArrowLeft")');
-    for(let i=0;i<25&&(await browser.evaluate('turnState()')).first!=='CH0';i++)await sleep(20);
+    await waitForReader(browser, "turnState().first === 'CH0'");
     assert.equal((await browser.evaluate('turnState()')).first,'CH0');
     assert((await browser.evaluate('turnState()')).x<0);
   }
   await browser.evaluate('(async()=>{await mount("scroll");key("End");return true})()');
   assert(await browser.evaluate('document.querySelector(".nr-stage").scrollTop > 0'), 'scroll mode reaches the end of the chapter');
   await browser.evaluate('wheel(100)');
-  for (let i=0;i<35&&(await browser.evaluate('turnState().first'))!=='CH1';i++) await sleep(20);
+  await waitForReader(browser, "turnState().first === 'CH1'");
   assert.equal(await browser.evaluate('turnState().first'),'CH1','scroll mode crosses the boundary without starting a page-turn effect');
   assert.equal(await browser.evaluate('document.querySelector(".nr-viewport").getAnimations().length'),0);
-  await browser.evaluate(`(async()=>{await mount("slide",false,{chapterIdx:1,startPage:2,cover:${JSON.stringify(resumeCover)}});key("a");return true})()`);
-  const initial = await browser.evaluate(`[${entry}.querySelector('strong').textContent,${entry}.querySelector('.nr-entry-percent').textContent]`);
-  const resume = /^第 2 章 · 第 3 \/ (\d+) 页$/.exec(initial[0]);
+  await browser.evaluate(`mount("slide",false,{chapterIdx:1,startPage:2,cover:${JSON.stringify(resumeCover)}})`);
+  const progress = await waitForReader(browser, `(() => {
+    const card = ${entry};
+    if (!card?.hasAttribute('data-entry-ready') || !card.querySelector('.nr-entry-icon img')) return false;
+    const title = card.querySelector('strong').textContent;
+    const percent = card.querySelector('.nr-entry-percent').textContent;
+    const cover = card.querySelector('.nr-entry-icon img').getAttribute('src');
+    const motion = [card, card.querySelector('.nr-entry-wash'), card.querySelector('.nr-entry-text')]
+      .map(element => getComputedStyle(element).animationName);
+    const color = card.style.getPropertyValue('--nr-entry-cover-color');
+    key('ArrowRight');
+    return {title, percent, cover, color, motion, afterTurn: ${entry}?.querySelector('strong').textContent};
+  })()`);
+  const resume = /^第 2 章 · 第 3 \/ (\d+) 页$/.exec(progress.title);
   assert(resume, '进入阅读器显示恢复的章节和页码');
-  assert.equal(initial[1], Math.round((1 + 2 / Number(resume[1])) / 3 * 100)+'%');
-  for (let i=0; i<40 && !await browser.evaluate(`${entry}.hasAttribute('data-entry-ready')`); i++) await sleep(20);
-  assert.deepEqual(await browser.evaluate(`[
-    ${entry}.querySelector('.nr-entry-icon img').getAttribute('src'),
-    ${entry}.style.getPropertyValue('--nr-entry-cover-color'),
-    getComputedStyle(${entry}).animationName,
-    getComputedStyle(${entry}.querySelector('.nr-entry-wash')).animationName,
-    getComputedStyle(${entry}.querySelector('.nr-entry-text')).animationName
-  ]`), [resumeCover, 'rgb(25 101 218)', 'nr-progress-glass-enter', 'nr-progress-wash', 'nr-progress-content']);
+  assert.equal(progress.percent, Math.round((1 + 2 / Number(resume[1])) / 3 * 100)+'%');
+  assert.equal(progress.afterTurn, progress.title, '翻页期间仅显示原进场提示');
+  assert.equal(progress.cover, resumeCover);
+  assert.equal(progress.color, 'rgb(25 101 218)');
+  assert.deepEqual(progress.motion, ['nr-progress-glass-enter', 'nr-progress-wash', 'nr-progress-content']);
+  await browser.evaluate('key("a")');
   const panelGlass = `(() => {
     return ['.nr-exit-trigger', '.nr-menu-trigger', '.nr-panel:not([hidden])', '.nr-panel-close']
       .map(selector => getComputedStyle(document.querySelector(selector)).backdropFilter);
@@ -262,7 +272,7 @@ test('文库点读、选句、Escape 和三种翻页模式', { skip: !edgeInstal
   }
   const readyGlass = `Boolean(window.gsap) &&
     ${panelGlass}.every(filter => filter.includes('nr-refraction-'))`;
-  for (let i=0;i<40&&!await browser.evaluate(readyGlass);i++) await sleep(25);
+  await waitForReader(browser, readyGlass);
   assert(await browser.evaluate(readyGlass), 'GSAP and each optical surface are ready');
   assert.deepEqual((await browser.evaluate(panelGlass)).map(value=>value.match(/blur\(([^)]+)\)/)?.[1]), [
     '3.85px', '3.85px', '11px', '3.85px'
@@ -282,7 +292,7 @@ test('文库点读、选句、Escape 和三种翻页模式', { skip: !edgeInstal
   assert(await browser.evaluate(`[...document.querySelectorAll('.nr-glass-optics filter')].some(filter =>
     filter.querySelector('feDisplacementMap') && filter.querySelector('feImage').getAttribute('href')?.startsWith('data:image/png'))`));
   if (process.env.MEGULIT_READER_GLASS_SHOTS) {
-    await sleep(340);
+    await waitForReader(browser, `!document.querySelector('.nr-panel').dataset.glassMoving`);
     await captureGlass('reader-glass-panel');
   }
   const glassClip = await browser.evaluate(`(() => {
@@ -300,16 +310,14 @@ test('文库点读、选句、Escape 和三种翻页模式', { skip: !edgeInstal
     const light = `getComputedStyle(${exit}, '::after')`;
     const unlit = await sample();
     await mouse('mouseMoved', { x: glassClip.x - 14, y: glassClip.y + glassClip.height / 2 });
-    await sleep(240);
-    assert.equal(await browser.evaluate(`${light}.getPropertyValue('--nr-glass-light-x')`), '0%');
+    await waitForReader(browser, `${light}.getPropertyValue('--nr-glass-light-x') === '0%' && Number(${light}.opacity) > .6`);
     assert(await browser.evaluate(`Number(${light}.opacity) > .6`), 'the rim catches light before the pointer enters');
     assert.notEqual((await sample()).data, unlit.data, 'the moving highlight is rendered');
     await mouse('mouseMoved', { x: glassClip.x + glassClip.width / 2, y: glassClip.y - 8 });
-    await sleep(35);
-    assert.equal(await browser.evaluate(`${light}.getPropertyValue('--nr-glass-light-y')`), '0%');
+    await waitForReader(browser, `${light}.getPropertyValue('--nr-glass-light-y') === '0%'`);
     await captureGlass('reader-glass-highlight');
     await mouse('mouseMoved', { x: glassClip.x - 170, y: glassClip.y + 120 });
-    await sleep(240);
+    await waitForReader(browser, `${light}.opacity === '0'`);
     assert.equal(await browser.evaluate(`${light}.opacity`), '0', 'the rim fades as the pointer moves away');
     const refracted = await sample();
     await browser.evaluate('document.querySelector(".nr-exit-trigger").style.setProperty("--nr-glass-refraction", " ")');
@@ -323,7 +331,7 @@ test('文库点读、选句、Escape 和三种翻页模式', { skip: !edgeInstal
     'turning off Windows-style animations restores the original surfaces while the drawer is open');
   await captureGlass('reader-glass-original');
   await browser.send('Emulation.setEmulatedMedia',{features:[{name:'prefers-reduced-motion',value:'no-preference'}]});
-  for (let i = 0; i < 10 && !(await browser.evaluate(panelGlass))[2].includes('blur('); i++) await sleep(15);
+  await waitForReader(browser, `${panelGlass}[2].includes('blur(')`);
   assert.match((await browser.evaluate(panelGlass))[2], /blur/);
   const sizeState = `(() => {
     const slider = document.querySelector('[data-reader-size]');
@@ -344,7 +352,7 @@ test('文库点读、选句、Escape 和三种翻页模式', { skip: !edgeInstal
     ['20','20px',String(5/15*100)+'%',String(5/15*100)+'%','19px'],
     ['27','27px','80%','80%','19px']
   ], '按钮与滑块及时同步，拖动期间合并正文重排');
-  for(let i=0;i<20&&(await browser.evaluate(sizeState))[4]!=='27px';i++) await sleep(20);
+  await waitForReader(browser, `${sizeState}[4] === '27px'`);
   assert.equal((await browser.evaluate(sizeState))[4], '27px');
   await browser.evaluate(`document.querySelector('[data-setting="typography"]').click();`);
   await browser.evaluate(`(() => {
@@ -357,13 +365,11 @@ test('文库点读、选句、Escape 和三种翻页模式', { skip: !edgeInstal
     const panel = document.querySelector('.nr-panel');
     return !panel.hidden && panel.inert && getComputedStyle(panel).display === 'flex';
   })()`), 'the typesetting drawer remains visible during its collapse');
-  for (let i=0; i<35 && !await browser.evaluate('Boolean(document.querySelector(".nr-panel:not([hidden]) [data-reader-size]"))'); i++) await sleep(25);
+  await waitForReader(browser, 'Boolean(document.querySelector(".nr-panel:not([hidden]) [data-reader-size]"))');
   assert.deepEqual(await browser.evaluate(sizeState), ['30','30px','100%','100%','30px'], '详细排版与主题设置使用同一字号');
   assert.equal(await browser.evaluate('document.querySelector(\'[data-font-step="1"]\').disabled'), true);
-  await browser.evaluate('key("Escape");key("ArrowRight")');
-  assert.equal(await browser.evaluate(`${entry}.querySelector('strong').textContent`), initial[0], '翻页期间仅显示原进场提示');
-  const dismissDeadline = Date.now() + 4500;
-  while (Date.now() < dismissDeadline && await browser.evaluate(`Boolean(${entry})`)) await sleep(80);
+  await browser.evaluate('key("Escape")');
+  await waitForReader(browser, `!${entry}`);
   assert.equal(await browser.evaluate(`Boolean(${entry})`), false, '进场提示自动收起');
   const openReaderMenu = 'document.querySelector(".nr-menu-trigger").click()';
   await browser.evaluate(openReaderMenu);
@@ -405,7 +411,7 @@ test('文库点读、选句、Escape 和三种翻页模式', { skip: !edgeInstal
   const originalMap = await browser.evaluate(`${exitRefraction}.querySelector('feImage').getAttribute('href')`);
   await browser.evaluate(`(${changeGlassSettings})({ strength: 0, edge: 1.8, blur: 5 })`);
   await browser.evaluate('new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))');
-  for (let i=0;i<25&&await browser.evaluate(`Boolean(${customDrawer}.dataset.glassMoving)`);i++) await sleep(20);
+  await waitForReader(browser, `!${customDrawer}.dataset.glassMoving`);
   assert.deepEqual(await browser.evaluate(`(() => {
     const style = getComputedStyle(${customDrawer});
     const filter = ${exitRefraction};
@@ -419,25 +425,28 @@ test('文库点读、选句、Escape 和三种翻页模式', { skip: !edgeInstal
   assert.deepEqual(await browser.evaluate(`[...${glassSettings}.querySelectorAll('output')].map(output => output.value)`),
     ['100%', '1×', '11px']);
   if (process.env.MEGULIT_READER_GLASS_SHOTS) {
-    await sleep(340);
+    await waitForReader(browser, `!${customDrawer}.dataset.glassMoving`);
     await captureGlass('reader-glass-custom');
   }
   await browser.evaluate(`${glassSettings}.querySelector('summary').click()`);
   assert(await browser.evaluate(`!${glassSettings}.open && getComputedStyle(${glassSettings}, '::details-content').contentVisibility === 'visible'`),
     'nested controls keep painting while retracting');
   const detailsVisibility = `getComputedStyle(${glassSettings}, '::details-content').contentVisibility`;
-  for (let i=0;i<40 && await browser.evaluate(detailsVisibility)!=='hidden';i++) await sleep(25);
+  await waitForReader(browser, `${detailsVisibility} === 'hidden'`);
   assert.equal(await browser.evaluate(detailsVisibility), 'hidden');
   await browser.evaluate(`(${changeGlassSettings})({ blur: 5 }); key('Escape'); ${openReaderMenu}`);
   assert(await browser.evaluate(`(() => {
     const before = turnState().x;
     ${openReaderMenu};
     key('ArrowRight');
+    const closing = ${menuElement}.getAnimations()[0];
+    closing.pause();
+    closing.currentTime = 145;
     return turnState().x !== before && ${menuElement}.inert && !${menuElement}.hidden;
   })()`), 'page navigation remains available while the inert menu is retracting');
-  await sleep(145);
   assert(await browser.evaluate(`getComputedStyle(${menuElement}).transform.startsWith('matrix(')`));
-  for (let i=0;i<34&&await browser.evaluate(`getComputedStyle(${menuElement}).display !== "none"`);i++) await sleep(20);
+  await browser.evaluate(`${menuElement}.getAnimations()[0].play()`);
+  await waitForReader(browser, `getComputedStyle(${menuElement}).display === 'none'`);
   assert.equal(await browser.evaluate(`getComputedStyle(${menuElement}).display`), 'none');
   assert.deepEqual(await browser.evaluate(`(() => {
     const exit = document.querySelector('.nr-exit-trigger');
@@ -470,26 +479,26 @@ test('文库点读、选句、Escape 和三种翻页模式', { skip: !edgeInstal
   await browser.evaluate('document.querySelector(".nr-exit-trigger").click()');
   await browser.evaluate('(async()=>{await mount("curl",true);return !!window.reader})()');
   await browser.evaluate('wheel(100);wheel(100);wheel(100);releaseChapter()');
-  for(let i=0;i<25&&(await browser.evaluate('turnState()')).first!=='CH1';i++)await sleep(20);
+  await waitForReader(browser, "turnState().first === 'CH1'");
   const afterBurst=await browser.evaluate('turnState()');
   assert.equal(afterBurst.first,'CH1','an unfinished illustration did not block the next chapter');
   assert(afterBurst.x<0,'turns during the chapter request were applied');
   const pageAfter=await browser.evaluate('turnState().x');
   await browser.evaluate('key("Home")');
-  for(let i=0;i<25&&!await browser.evaluate('picturePending()');i++)await sleep(20);
+  await waitForReader(browser, 'picturePending()');
   await browser.evaluate('releaseImage()');
-  for(let i=0;i<25&&!await browser.evaluate('Boolean(picture()?.matches("canvas") || picture()?.complete)');i++)await sleep(20);
+  await waitForReader(browser, 'Boolean(picture()?.matches("canvas") || picture()?.complete)');
   assert.equal(await browser.evaluate('Boolean(picture()?.naturalWidth || picture()?.width)'),true,'the high-resolution illustration arrived in its page');
   assert.equal(await browser.evaluate('turnState().x'),0,'decoding the picture did not move the reader');
   await browser.evaluate('wheel(100);wheel(100)');
   assert.equal(await browser.evaluate('turnState().x'),pageAfter,'the same inputs returned to the same page after loading the image');
 
   await browser.evaluate('(async()=>{await mount("fade","adjacent");return true})()');
-  for (let i=0;i<20&&(await browser.evaluate('adjacentRequests()')).length<2;i++) await sleep(20);
+  await waitForReader(browser, 'adjacentRequests().length >= 2');
   assert.deepEqual(await browser.evaluate('adjacentRequests()'),['first.png','second.png'],
     'both adjacent illustrations began loading before either one decoded');
   await browser.evaluate(`releaseImage('second.png','#da5534'); releaseImage('first.png','#173458')`);
-  for (let i=0;i<35&&(await browser.evaluate('document.querySelectorAll(".nr-viewport figure canvas").length'))<2;i++) await sleep(20);
+  await waitForReader(browser, 'document.querySelectorAll(".nr-viewport figure canvas").length >= 2');
   assert.equal(await browser.evaluate('document.querySelectorAll(".nr-viewport figure canvas").length'),2,
     'both illustration surfaces were prepared before turning');
   assert.equal(await browser.evaluate('getComputedStyle(picture()).boxShadow'),'none','illustrations have no simulated drop shadow');
@@ -551,7 +560,7 @@ test('文库点读、选句、Escape 和三种翻页模式', { skip: !edgeInstal
   assert(new Set(originalLayout.wordBoxes.map(([, y]) => y)).size > 1, 'the source paragraph wraps naturally');
   await browser.evaluate('document.querySelector("[data-reader-action=language]").click()');
   const pairs = 'Array.from(document.querySelectorAll(".nr-body p[data-i]")).map(para=>[para.textContent,para.nextElementSibling?.closest("[data-nr-translation]")?.textContent])';
-  for(let i=0;i<40&&!(await browser.evaluate(pairs))[0]?.[1];i++) await sleep(20);
+  await waitForReader(browser, `${pairs}[0]?.[1]`);
   assert.deepEqual(await browser.evaluate(pairs), [[jpParagraphs[0],'到了夕凪图书馆。向时钟塔走去。'],[jpParagraphs[1],'过了桥。']],
     'each original paragraph keeps all its sentences and is followed by a single combined translation');
   assert.deepEqual(await browser.evaluate(sourceLayout), originalLayout, 'bilingual mode preserves the original line breaks and indentation');
@@ -584,16 +593,15 @@ test('文库点读、选句、Escape 和三种翻页模式', { skip: !edgeInstal
   assert(await browser.evaluate('Array.from(document.querySelectorAll(".nr-paragraph-translation")).every(span=>!span.hidden&&!span.textContent&&span.clientHeight>0)'),
     'waiting translations already occupy one line per source paragraph');
   const callsFor = mode => browser.evaluate(`calls.filter(([action,args])=>action==='daily_translate'&&args.mode==='${mode}').at(-1)?.[1].texts`);
-  for(let i=0;i<60&&!await callsFor('google');i++) await sleep(25);
+  await waitForReader(browser, `calls.some(([action, args]) => action === 'daily_translate' && args.mode === 'google')`);
   assert.deepEqual(await callsFor('google'),jpParagraphs);
   for(const mode of ['model','api']){
     await selectTranslation(mode);
-    for(let i=0;i<60&&!(await browser.evaluate(pairs))[0]?.[1]?.startsWith(mode+' ');i++) await sleep(25);
+    await waitForReader(browser, `${pairs}[0]?.[1]?.startsWith(${JSON.stringify(mode + ' ')})`);
     assert.deepEqual(await callsFor(mode),jpParagraphs);
     assert.deepEqual((await browser.evaluate(pairs)).map(pair=>pair[1]),jpParagraphs.map(text=>mode+' '+text));
   }
-  await browser.evaluate('releaseTranslation()');
-  await sleep(160);
+  await browser.evaluate('releaseTranslation(); new Promise(resolve => requestAnimationFrame(resolve))');
   assert.equal((await browser.evaluate(pairs))[0][1], 'api '+jpParagraphs[0], 'a late result cannot overwrite the selected mode');
   await browser.evaluate('key("Escape")');
   await browser.evaluate(`(async()=>{
@@ -609,10 +617,10 @@ test('文库点读、选句、Escape 和三种翻页模式', { skip: !edgeInstal
   const beforeTranslation = await browser.evaluate(paragraphPositions);
   const beforeSlot = await browser.evaluate('document.querySelector("[data-nr-translation]").clientHeight');
   const beforePage = await browser.evaluate('turnState().x');
-  for (let i=0;i<50&&!await browser.evaluate('Boolean(window.releaseTranslation)');i++) await sleep(25);
+  await waitForReader(browser, 'Boolean(window.releaseTranslation)');
   assert(await browser.evaluate('Boolean(window.releaseTranslation)'), 'machine translation is still pending while the original is readable');
   await browser.evaluate('releaseTranslation()');
-  for (let i=0;i<50&&!(await browser.evaluate(pairs))[0]?.[1];i++) await sleep(20);
+  await waitForReader(browser, `${pairs}[0]?.[1]`);
   assert((await browser.evaluate(pairs))[0][1].length > 300, 'the delayed long translation is displayed');
   assert.deepEqual(await browser.evaluate(paragraphPositions), beforeTranslation, 'late translation does not move the source text or change its wrapping');
   assert.equal(await browser.evaluate('turnState().x'), beforePage);
@@ -634,7 +642,7 @@ test('文库点读、选句、Escape 和三种翻页模式', { skip: !edgeInstal
   assert(await browser.evaluate('Boolean(window.releaseLocalTranslation)'), 'the chapter opens while its local edition is still aligning');
   const beforeAlignment = await browser.evaluate(paragraphPositions);
   await browser.evaluate('releaseLocalTranslation()');
-  for (let i=0;i<50&&!(await browser.evaluate(pairs))[0]?.[1];i++) await sleep(20);
+  await waitForReader(browser, `${pairs}[0]?.[1]`);
   assert((await browser.evaluate(pairs))[0][1].startsWith('迟到的译文'));
   assert.deepEqual(await browser.evaluate(paragraphPositions), beforeAlignment, 'late local alignment leaves the vertical text in place');
   assert.equal(await browser.evaluate('document.querySelectorAll("[data-nr-translation]:not([hidden])").length'), 2,
@@ -644,7 +652,7 @@ test('文库点读、选句、Escape 和三种翻页模式', { skip: !edgeInstal
   await browser.evaluate('(async()=>{await mount("slide"); window.chapterProgressCard = document.querySelector(".nr-entry-progress"); return true})()');
   for (const next of [1, 2]) {
     await browser.evaluate('key("End");key("ArrowRight")');
-    for (let i=0;i<45&&(await browser.evaluate('turnState().first'))!=='CH'+next;i++) await sleep(20);
+    await waitForReader(browser, `turnState().first === 'CH${next}'`);
     assert.equal(await browser.evaluate('turnState().first'), 'CH'+next);
   }
   assert.deepEqual(await browser.evaluate(`[
@@ -673,7 +681,7 @@ test('文库点读、选句、Escape 和三种翻页模式', { skip: !edgeInstal
     assert.equal(await browser.evaluate("getComputedStyle(initialRubyParagraph).visibility"), 'hidden',
       `the first spread waits for its readings (${dir})`);
     await browser.evaluate('window.delayRuby = false; releaseRuby()');
-    for (let i=0;i<65&&!await browser.evaluate(`Boolean(${generatedRuby})`);i++) await sleep(20);
+    await waitForReader(browser, `Boolean(${generatedRuby})`);
     assert.deepEqual(await browser.evaluate(`[
       getComputedStyle(initialRubyParagraph).visibility,
       ${generatedRuby}?.textContent,
@@ -706,22 +714,22 @@ test('文库点读、选句、Escape 和三种翻页模式', { skip: !edgeInstal
   }
 
   await browser.evaluate('key("End"); key("ArrowRight")');
-  for(let i=0;i<35&&(await browser.evaluate('turnState().first'))!=='本の次';i++) await sleep(20);
+  await waitForReader(browser, "turnState().first === '本の次'");
   assert.deepEqual(await browser.evaluate(`[turnState().first,${generatedRuby}?.textContent,window.readingRubyCalls.length]`),
     ['本の次','ほん',0], 'the first spread of a cached next chapter also contains both layers');
 
   await browser.evaluate('mountReadingRuby("fade",false)');
-  for(let i=0;i<35&&!await browser.evaluate('Boolean(window.finishFullRuby)');i++) await sleep(20);
+  await waitForReader(browser, 'Boolean(window.finishFullRuby)');
   await browser.evaluate('window.holdNextRuby=true;wheel(100)');
-  for(let i=0;i<35&&!await browser.evaluate('Boolean(window.finishNextRuby)');i++) await sleep(20);
+  await waitForReader(browser, 'Boolean(window.finishNextRuby)');
   assert.equal(await browser.evaluate("getComputedStyle(document.querySelector('.nr-body p')).visibility"),
     'hidden','an uncached destination stays concealed together with its readings');
   await browser.evaluate('window.holdNextRuby=false; finishNextRuby()');
-  for(let i=0;i<35&&!await browser.evaluate(`Boolean(${generatedRuby})`);i++) await sleep(20);
+  await waitForReader(browser, `Boolean(${generatedRuby})`);
   assert.deepEqual(await browser.evaluate(`[getComputedStyle(document.querySelector('.nr-body p')).visibility,
     ${generatedRuby}?.textContent]`), ['visible','ほん'], 'the flipped page reveals when its visible paragraph readings are ready');
   await browser.evaluate(`window.holdNextRuby=true; window.finishNextRuby=undefined; key("End")`);
-  for(let i=0;i<35&&!await browser.evaluate('Boolean(window.finishNextRuby)');i++) await sleep(20);
+  await waitForReader(browser, 'Boolean(window.finishNextRuby)');
   await browser.evaluate("window.holdRubyExit=true; document.querySelector('.nr-exit-trigger').click(); finishFullRuby();");
   assert.equal(await browser.evaluate("getComputedStyle(document.querySelector('.nr-body p')).visibility"),
     'hidden','a late chapter-wide result cannot reveal pending text while closing');
@@ -733,7 +741,7 @@ test('文库点读、选句、Escape 和三种翻页模式', { skip: !edgeInstal
     await mountRuby(false, false);
     document.querySelector('.nr-exit-trigger').click();
   })()`);
-  for (let i=0;i<25&&await browser.evaluate('hasReader()');i++) await sleep(20);
+  await waitForReader(browser, '!hasReader()');
   assert.equal(await browser.evaluate('hasReader()'), false, 'closing remains responsive while initial ruby is pending');
   await browser.evaluate('window.delayRuby = false; releaseRuby()');
 
@@ -771,7 +779,7 @@ test('文库点读、选句、Escape 和三种翻页模式', { skip: !edgeInstal
   })()`));
   assert.equal(await browser.evaluate('document.querySelector(".nr-card-text")?.textContent.includes("としょかん")'), false);
   await browser.evaluate('document.querySelector("[data-nr-speak]").click()');
-  for(let i=0;i<15&&!await browser.evaluate('Boolean(window.voicePhrase)');i++) await sleep(20);
+  await waitForReader(browser, 'Boolean(window.voicePhrase)');
   assert.match(await browser.evaluate('window.voicePhrase'), /^図書館（ここ）へ/u, '朗读忽略注音并保留正文括号');
   await browser.evaluate('key("Escape")');
   const rubyWord = await browser.evaluate(`(() => {
@@ -786,7 +794,7 @@ test('文库点读、选句、Escape 和三种翻页模式', { skip: !edgeInstal
   await mouse('mouseReleased',rubyWord,'left');
   assert.equal(await browser.evaluate(`document.querySelector('.nr-pop .rd-pop-head strong')?.textContent`),
     '図書館','the lookup card uses the base word without the printed ruby');
-  for(let i=0;i<30&&await browser.evaluate('window.lookupCalls.length')<3;i++) await sleep(20);
+  await waitForReader(browser, 'window.lookupCalls.length >= 3');
   const lookups = await browser.evaluate('window.lookupCalls');
   assert.deepEqual(lookups.map(([action])=>action),['novel_lookup','dictionary','dictionary']);
   assert.ok(lookups[0][1]);
@@ -835,50 +843,17 @@ test('文库点读、选句、Escape 和三种翻页模式', { skip: !edgeInstal
   assert.equal(await browser.evaluate(`${rubySwitch}.getAttribute('aria-checked')`), 'true', '返回日文书时恢复偏好');
 
   await browser.evaluate(`(async()=>{
-    window.recordNovelHistory = true;
-    window.previousFocus = document.hasFocus;
-    document.hasFocus = () => true;
-    await mount('slide');
-    calls.length=0;
-  })()`);
-  await sleep(4500);
-  await browser.evaluate('window.reader.exit(); document.hasFocus=previousFocus; window.recordNovelHistory=false');
-  const seenHistory=await browser.evaluate(`calls.filter(([action])=>action==='novel_event').flatMap(([,row])=>row.history.passages)`);
-  assert(seenHistory.some(row=>row.text.startsWith('CH0 Paragraph 0.')), 'the text reader records what was shown in front');
-  assert(seenHistory.every(row=>row.text.length<=800 && !row.text.startsWith('CH0 Paragraph 49.')), 'offscreen chapter text stays out of history');
-  await browser.evaluate(`(async()=>{
-    window.recordNovelHistory = true;
-    document.hasFocus = () => true;
-    await mount('slide','bilingual');
-    calls.length=0;
-  })()`);
-  await sleep(4500);
-  await browser.evaluate('document.querySelector("[data-reader-action=language]").click()');
-  await sleep(4500);
-  await browser.evaluate('(async()=>{await reader.exit(); document.hasFocus=previousFocus; window.recordNovelHistory=false})()');
-  const readingModes = await browser.evaluate(`calls.filter(([action])=>action==='novel_event').map(([,row])=>row.history)`);
-  const original = readingModes.find(row => !row.bilingual && row.passages.length);
-  const bilingual = readingModes.find(row => row.bilingual && row.passages.some(p => p.translation));
-  assert(original && bilingual);
-  assert.notEqual(original.sessionId, bilingual.sessionId, 'changing mode separates original and bilingual history');
-  assert.equal(original.passages[0].translation, '');
-  assert.equal(bilingual.passages[0].text, '夕凪図書館に着いた。');
-  assert.equal(bilingual.passages[0].translation, '到了夕凪图书馆。');
-
-  const hasCover = await browser.evaluate(`(async()=>{
     const {mountBookCovers}=await import('/history-view.js');
     const box=document.createElement('div');
+    box.id='history-cover-fixture';
     box.innerHTML='<span class="history-cover" data-book-cover="fixture"></span>';
     document.body.prepend(box);
     const canvas=document.createElement('canvas');
-    const stop=mountBookCovers(box,async id=>id==='fixture'?canvas.toDataURL():'');
-    for(let i=0;i<30&&!box.querySelector('img.history-cover');i++) await new Promise(resolve=>setTimeout(resolve,20));
-    const loaded=Boolean(box.querySelector('img.history-cover')?.naturalWidth);
-    stop();
-    box.remove();
-    return loaded;
+    window.stopCoverFixture=mountBookCovers(box,async id=>id==='fixture'?canvas.toDataURL():'');
   })()`);
-  assert.equal(hasCover,true,'the visible history placeholder is replaced by the decoded cover');
+  const coverWidth = await waitForReader(browser, "document.querySelector('#history-cover-fixture img.history-cover')?.naturalWidth");
+  assert(coverWidth > 0, 'the visible history placeholder is replaced by the decoded cover');
+  await browser.evaluate("stopCoverFixture(); document.querySelector('#history-cover-fixture').remove()");
   await browser.evaluate('(async()=>{await mountLongSpeech();return true})()');
   const textEnds = await browser.evaluate(`(()=>{
     const walker=document.createTreeWalker(document.querySelector('.nr-body p'),NodeFilter.SHOW_TEXT);
@@ -898,7 +873,7 @@ test('文库点读、选句、Escape 和三种翻页模式', { skip: !edgeInstal
   assert.equal(await browser.evaluate('document.querySelector("[data-nr-speak]").disabled'), true);
   for (const index of [1,2,3]) {
     await browser.evaluate('finishClip()');
-    for(let i=0;i<15&&(await browser.evaluate('speechPlayed.length'))<=index;i++) await sleep(20);
+    await waitForReader(browser, `speechPlayed.length > ${index}`);
     assert.deepEqual(await browser.evaluate('speechPlayed'), Array.from({length:index+1},(_,i)=>i));
   }
   assert.equal(await browser.evaluate('speechRequests.join("")'), await browser.evaluate('longSpeechText'), '分段之后仍读完整段落');
@@ -922,9 +897,9 @@ test('文库点读、选句、Escape 和三种翻页模式', { skip: !edgeInstal
   assert.equal(download.args.id,'1');
   assert.equal(download.args.hash,'aaa111','the download belongs to the individual discovery card');
   await browser.evaluate('(async()=>{await mountEditionShelf();return true})()');
-  for(let i=0;i<35&&!await browser.evaluate('Boolean(document.querySelector("[data-nv-book=jp]"))');i++) await sleep(20);
+  await waitForReader(browser, 'Boolean(document.querySelector("[data-nv-book=jp]"))');
   await browser.evaluate('document.querySelector("[data-nv-book=jp]").click()');
-  for(let i=0;i<35&&!await browser.evaluate('Boolean(document.querySelector("#main [data-nv-edition]"))');i++) await sleep(20);
+  await waitForReader(browser, 'Boolean(document.querySelector("#main [data-nv-edition]"))');
   assert.deepEqual(await browser.evaluate(`(() => {
     const detail = document.querySelector('#main .nv-detail');
     return {
@@ -943,19 +918,18 @@ test('文库点读、选句、Escape 和三种翻页模式', { skip: !edgeInstal
   })()`);
   assert.deepEqual(await chooseEdition('cn'), ['山の図書館',false], '语言版本切换等待期间保留已显示的详情');
   await chooseEdition('jp');
-  await browser.evaluate('releaseEdition()');
-  await sleep(50);
+  await browser.evaluate('releaseEdition(); new Promise(resolve => requestAnimationFrame(resolve))');
   assert.equal(await browser.evaluate('document.querySelector("#main .nv-detail h2").textContent'),'山の図書館',
     '返回当前版本后，迟到的请求不会覆盖详情');
   await chooseEdition('cn');
   await browser.evaluate('releaseEdition()');
-  for(let i=0;i<35&&(await browser.evaluate('document.querySelector("#main .nv-detail h2")?.textContent'))!=='山间图书馆';i++) await sleep(20);
+  await waitForReader(browser, `document.querySelector('#main .nv-detail h2')?.textContent === '山间图书馆'`);
   assert.equal(await browser.evaluate('document.querySelector("#main .nv-detail h2").textContent'),'山间图书馆');
   assert.equal(await browser.evaluate('document.activeElement.dataset.nvEdition === ""'),true, '语言版本选择器保留焦点');
   for (const layout of ['cover','list','flow']) {
     await browser.evaluate(`(async()=>{await mountShelfFixture("${layout}");return true})()`);
     const rendered = `document.querySelector('[data-nv-layout="${layout}"] [data-nv-collection-card]')`;
-    for(let i=0;i<35&&!await browser.evaluate('Boolean(' + rendered + ')');i++) await sleep(20);
+    await waitForReader(browser, 'Boolean(' + rendered + ')');
     assert.equal(await browser.evaluate('Boolean(' + rendered + ')'),true,layout+' exposes a collection card');
     await browser.evaluate(rendered + '.click()');
     assert.equal(await browser.evaluate('document.querySelector("[data-nv-collection-head] h2")?.textContent'),'夢のシリーズ');
@@ -976,7 +950,7 @@ test('文库点读、选句、Escape 和三种翻页模式', { skip: !edgeInstal
   const ordered = 'Array.from(document.querySelector("[data-nv-layout]")?.children||[],card=>card.dataset.nvBook)';
   const mountDrag = async (mode, newVolume = false) => {
     await browser.evaluate(`(async()=>{await dragFixture("${mode}",${newVolume});return true})()`);
-    for(let i=0;i<35&&!(await browser.evaluate(ordered)).length;i++) await sleep(20);
+    await waitForReader(browser, `${ordered}.length > 0`);
   };
   const pointOn = (id, u, v, inner = '.nv-cover') => browser.evaluate(`(()=>{
     const card=document.querySelector('[data-nv-book="${id}"]');
@@ -986,8 +960,8 @@ test('文库点读、选句、Escape 和三种翻页模式', { skip: !edgeInstal
   const dragTo = async (from, to) => {
     await mouse('mousePressed',from,'left',1);
     await mouse('mouseMoved',to,'none',1);
-    await sleep(95);
-    assert(await browser.evaluate('Boolean(document.querySelector("[data-nv-sorting]"))'),'dragging creates an insertion slot');
+    await waitForReader(browser, 'Boolean(document.querySelector("[data-nv-sorting]"))');
+    await browser.evaluate('new Promise(resolve => requestAnimationFrame(resolve))');
   };
   await mountDrag('cover');
   assert.deepEqual(await browser.evaluate(ordered),['drag-series','drag-0','drag-1','drag-2','drag-3']);
@@ -1030,8 +1004,6 @@ test('文库点读、选句、Escape 和三种翻页模式', { skip: !edgeInstal
   assert.deepEqual(arrangement.map(([,number])=>number),['01','02','03','04']);
   assert(arrangement[0][0].startsWith('custom-'));
   assert.equal(await browser.evaluate('document.querySelector(".nv-flow-title").textContent'),'');
-  await sleep(760);
-  assert.equal(await browser.evaluate('document.querySelector(".nv-flow-feature") === null'),true,'a selected collection stays in its stack');
   const clipped = await browser.evaluate(`(()=>{
     const rail=document.querySelector('.nv-flow-rail');
     const volume=rail.querySelector('[data-active] .nv-flow-volume');
@@ -1044,7 +1016,7 @@ test('文库点读、选句、Escape 和三种翻页模式', { skip: !edgeInstal
   })()`);
   assert.equal(clipped,false,'the rear book in a selected stack fits above the rail');
   await browser.evaluate('document.querySelector("[data-nv-book=drag-0]").click()');
-  for(let i=0;i<55&&!await browser.evaluate('Boolean(document.querySelector(".nv-flow-feature[data-open]"))');i++) await sleep(20);
+  await waitForReader(browser, 'Boolean(document.querySelector(".nv-flow-feature[data-open]"))');
   const face = await browser.evaluate(`(()=>{
     const rect=document.querySelector('.nv-flow-feature[data-open] .nv-flow-face-info').getBoundingClientRect();
     return {x:Math.round(rect.x+rect.width/2),y:Math.round(rect.y+rect.height/2)};
@@ -1062,14 +1034,14 @@ test('文库点读、选句、Escape 和三种翻页模式', { skip: !edgeInstal
     return document.getAnimations().filter(animation=>animation.id==='nv-collection-exit').length;
   })()`);
   assert.equal(fading,3,'the three other books fade before the collection opens');
-  for(let i=0;i<40&&!await browser.evaluate('Boolean(document.querySelector("[data-nv-collection-head]"))');i++) await sleep(10);
+  await waitForReader(browser, 'Boolean(document.querySelector("[data-nv-collection-head]"))');
   assert.deepEqual(await browser.evaluate(ordered),['drag-2','drag-3']);
   assert(await browser.evaluate('document.getAnimations().some(animation=>animation.id==="nv-collection-fan")'),'the volumes fan out from the stack');
   await browser.send('Emulation.setEmulatedMedia',{features:[{name:'prefers-reduced-motion',value:'reduce'}]});
-  for(let i=0;i<20&&await browser.evaluate('document.getAnimations().some(animation=>animation.id==="nv-collection-fan")');i++) await sleep(10);
+  await waitForReader(browser, `!document.getAnimations().some(animation => animation.id === 'nv-collection-fan')`);
   assert.equal(await browser.evaluate('document.getAnimations().some(animation=>animation.id==="nv-collection-fan")'),false);
   assert.equal(await browser.evaluate('getComputedStyle(document.querySelector(".nv-flow-volume")).transitionDuration'),'0s');
-  for(let i=0;i<55&&!await browser.evaluate('Boolean(document.querySelector(".nv-flow-feature[data-open]"))');i++) await sleep(20);
+  await waitForReader(browser, 'Boolean(document.querySelector(".nv-flow-feature[data-open]"))');
   const insideFace = await browser.evaluate(`(()=>{
     const bounds=document.querySelector('.nv-flow-feature[data-open] .nv-flow-face-info').getBoundingClientRect();
     return {x:Math.round(bounds.x+bounds.width*.5),y:Math.round(bounds.y+bounds.height*.5)};
@@ -1121,7 +1093,7 @@ test('文库点读、选句、Escape 和三种翻页模式', { skip: !edgeInstal
 
   await mountDrag('flow',true);
   await browser.evaluate('document.querySelector("[data-nv-book=drag-7]").click()');
-  for(let i=0;i<55&&!await browser.evaluate('Boolean(document.querySelector(".nv-flow-feature[data-open]"))');i++) await sleep(20);
+  await waitForReader(browser, 'Boolean(document.querySelector(".nv-flow-feature[data-open]"))');
   const lifted = await browser.evaluate(`(()=>{
     const rect=document.querySelector('.nv-flow-feature[data-open] .nv-flow-face-info').getBoundingClientRect();
     return {x:Math.round(rect.x+rect.width/2),y:Math.round(rect.y+rect.height/2)};
@@ -1137,7 +1109,7 @@ test('文库点读、选句、Escape 和三种翻页模式', { skip: !edgeInstal
   const front = 'document.querySelector("[data-nv-book=wrap] img")?.getAttribute("src")';
   const coverFor = async (view, light = false) => {
     await browser.evaluate(`(async()=>{await wrapFixture("${view}",${light});return true})()`);
-    for (let i=0;i<50&&!await browser.evaluate(`Boolean(${front} && ${front} !== wrapSource)`);i++) await sleep(20);
+    await waitForReader(browser, `Boolean(${front} && ${front} !== wrapSource)`);
     return browser.evaluate(front);
   };
   const listed = await coverFor('list');
@@ -1157,7 +1129,7 @@ test('文库点读、选句、Escape 和三种翻页模式', { skip: !edgeInstal
   const wrap = '.nv-flow-volume[data-nv-wrap-cover]';
   assert.equal(await browser.evaluate(`getComputedStyle(document.querySelector("${wrap} .nv-flow-spine")).color`),'rgb(255, 255, 255)');
   assert(await browser.evaluate(`getComputedStyle(document.querySelector("${wrap} .nv-flow-back")).backgroundImage.startsWith('url')`));
-  for (let i=0;i<55&&!await browser.evaluate('Boolean(document.querySelector(".nv-flow-art"))');i++) await sleep(20);
+  await waitForReader(browser, 'Boolean(document.querySelector(".nv-flow-art"))');
   assert.equal(await browser.evaluate('document.querySelector(".nv-flow-art").getAttribute("src")'),listed);
   await coverFor('flow',true);
   assert.equal(await browser.evaluate(`getComputedStyle(document.querySelector("${wrap} .nv-flow-spine")).color`),'rgb(0, 0, 0)');
@@ -1195,7 +1167,7 @@ test('文库点读、选句、Escape 和三种翻页模式', { skip: !edgeInstal
   await browser.evaluate("document.getElementById('test-wrap-back').remove(); window.transparentWrapBack = false");
 
   await browser.evaluate('wrapFixture("flow", false, 140, 200)');
-  for (let i = 0; i < 55 && !await browser.evaluate("Boolean(document.querySelector('.nv-flow-feature[data-open]'))"); i++) await sleep(20);
+  await waitForReader(browser, "Boolean(document.querySelector('.nv-flow-feature[data-open]'))");
   const topSamples = await browser.evaluate(`(() => {
     const feature = document.querySelector('.nv-flow-feature[data-open]');
     feature.closest('.nv-flow-stage').style.background = '#ff00ff';
@@ -1220,8 +1192,14 @@ test('文库点读、选句、Escape 和三种翻页模式', { skip: !edgeInstal
 
   for (const [width, height, label] of [[320, 180, '16:9'], [300, 280, 'nearly square'], [400, 200, '2:1']]) {
     await browser.evaluate(`(async()=>{await wrapFixture("list",false,${width},${height});return true})()`);
-    await browser.evaluate('document.querySelector("[data-nv-book=wrap] img").decode().catch(()=>{})');
-    await sleep(300);
+    await browser.evaluate(`(async () => {
+      const image = document.querySelector('[data-nv-book=wrap] img');
+      if (!image.complete) await new Promise((resolve, reject) => {
+        image.addEventListener('load', resolve, {once:true});
+        image.addEventListener('error', reject, {once:true});
+      });
+      await image.decode();
+    })()`);
     assert.equal(await browser.evaluate(front), await browser.evaluate('wrapSource'), `a ${label} landscape cover is shown whole, not cut into back, spine and front`);
   }
 
@@ -1230,7 +1208,7 @@ test('文库点读、选句、Escape 和三种翻页模式', { skip: !edgeInstal
   });
   await setSystemMotion('no-preference');
   await browser.evaluate('localStorage.removeItem("megulit-novel-reader");document.querySelector("[data-nv-book=wrap]").click()');
-  for (let i = 0; i < 45 && !await browser.evaluate('Boolean(document.querySelector("[data-nv-read]"))'); i++) await sleep(20);
+  await waitForReader(browser, 'Boolean(document.querySelector("[data-nv-read]"))');
   assert.deepEqual(await browser.evaluate(`[...document.querySelectorAll('.nv-detail-top, .nv-detail-cover img')]
     .map(node => getComputedStyle(node).boxShadow)`), ['none', 'none'], 'the detail cover sits directly on the page');
   const enterBook = `(() => {
@@ -1260,7 +1238,7 @@ test('文库点读、选句、Escape 和三种翻页模式', { skip: !edgeInstal
   await browser.evaluate(`window.detailsBeforeReading = bookActions.filter(action => action === 'novel_detail').length;
     window.bookBookmarks = () => new Promise(resolve => { window.releaseBookmarks = resolve; });`);
   const opening = await browser.evaluate(enterBook);
-  for (let i = 0; i < 30 && !await browser.evaluate('Boolean(window.releaseBookmarks)'); i++) await sleep(12);
+  await waitForReader(browser, 'Boolean(window.releaseBookmarks)');
   assert(await browser.evaluate(`window.releaseBookmarks && document.querySelector('.nr-host .nr-body').textContent.includes('The book is open.') &&
     bookActions.filter(action => action === 'novel_detail').length === detailsBeforeReading`),
     'the chapter is readable while bookmarks are still pending and uses the already loaded detail');
@@ -1281,7 +1259,7 @@ test('文库点读、选句、Escape 和三种翻页模式', { skip: !edgeInstal
   })()`), 'the real reader is partially visible in the expansion frame');
   await captureGlass('reader-book-expanding');
   await browser.evaluate('window.bookFrames.forEach(frame => frame.play()); true');
-  for (let i = 0; i < 35 && await browser.evaluate('Boolean(document.querySelector(".nr-book-opening"))'); i++) await sleep(20);
+  await waitForReader(browser, '!document.querySelector(".nr-book-opening")');
   assert.equal(await browser.evaluate('document.querySelector(".nr-book-opening")'), null);
   assert.equal(await browser.evaluate('getComputedStyle(document.querySelector(".nr-host .nr-reader-ui")).visibility'), 'visible');
   const exitBook = `(() => {
@@ -1291,7 +1269,7 @@ test('文库点读、选句、Escape 和三种翻页模式', { skip: !edgeInstal
   assert(await browser.evaluate(exitBook), 'closing animates the reader before removing it');
   assert(await browser.evaluate('document.querySelector(".nv-detail").getBoundingClientRect().width > 0'),
     'the existing detail is already visible under the fading reader');
-  for (let i = 0; i < 25 && await browser.evaluate('Boolean(document.querySelector(".nr-host"))'); i++) await sleep(20);
+  await waitForReader(browser, '!document.querySelector(".nr-host")');
   assert.equal(await browser.evaluate('document.querySelector(".nr-host")'), null);
 
   await browser.evaluate(`localStorage.setItem('megulit-novel-reader', JSON.stringify({ fullscreen: true }))`);
@@ -1301,14 +1279,14 @@ test('文库点读、选句、Escape 和三种翻页模式', { skip: !edgeInstal
     }
   }; window.fullChapterRequests = bookActions.filter(action => action === 'novel_chapter').length;`);
   const fullOpening = await browser.evaluate(enterBook);
-  for (let i = 0; i < 30 && !await browser.evaluate('Boolean(window.enterNativeBookWindow)'); i++) await sleep(10);
+  await waitForReader(browser, 'Boolean(window.enterNativeBookWindow)');
   assert(await browser.evaluate(`window.enterNativeBookWindow &&
     bookActions.filter(action => action === 'novel_chapter').length > fullChapterRequests &&
     !document.querySelector('.nr-host .nr-body').textContent`), 'fullscreen entry fetches text while the window changes and displays it after the viewport settles');
   await browser.evaluate('enterNativeBookWindow(); window.bookWindowAction = null');
   assert.deepEqual(fullOpening, { animated: true, expands: true, atCover: true, detailVisible: true,
     top: 0, bottom: await browser.evaluate('innerHeight') }, 'the open page fills the fullscreen viewport');
-  for (let i = 0; i < 35 && await browser.evaluate('Boolean(document.querySelector(".nr-book-opening"))'); i++) await sleep(20);
+  await waitForReader(browser, '!document.querySelector(".nr-book-opening")');
   await browser.evaluate(`window.fullBookBody = document.querySelector('.nr-host .nr-body');
   window.fullLayoutWidth = fullBookBody.getBoundingClientRect().width;
   window.bookWindowAction = (command, args) => {
@@ -1316,7 +1294,7 @@ test('文库点读、选句、Escape 和三种翻页模式', { skip: !edgeInstal
       return new Promise(resolve => { window.restoreBookWindow = resolve; });
     }
   }; ${exitBook}`);
-  for (let i = 0; i < 40 && !await browser.evaluate('Boolean(window.restoreBookWindow)'); i++) await sleep(15);
+  await waitForReader(browser, 'Boolean(window.restoreBookWindow)');
   assert(await browser.evaluate(`Boolean(window.restoreBookWindow && document.querySelector('.nr-host.nr-fullscreen')) &&
     document.querySelector('.nv-detail').getBoundingClientRect().width === 0`),
     'the detail stays hidden and the reader retains its fullscreen layout until the native window is restored');
@@ -1325,11 +1303,11 @@ test('文库点读、选句、Escape 和三种翻页模式', { skip: !edgeInstal
     document.querySelector('.nr-host .nr-body') === fullBookBody`), 'restoring the window leaves the last visible page layout frozen during exit');
   await browser.evaluate(`restoreBookWindow();
     setTimeout(() => window.dispatchEvent(new Event('resize')), 35); true`);
-  for (let i = 0; i < 35 && !await browser.evaluate(`document.getAnimations().some(animation => animation.id === 'nr-book-close')`); i++) await sleep(10);
+  await waitForReader(browser, `document.getAnimations().some(animation => animation.id === 'nr-book-close')`);
   assert(await browser.evaluate(`document.getAnimations().some(animation => animation.id === 'nr-book-close') &&
     document.querySelector('.nv-detail').getBoundingClientRect().width > 0`),
     'the fade reveals the detail only after the viewport has settled');
-  for (let i = 0; i < 30 && await browser.evaluate('Boolean(document.querySelector(".nr-host"))'); i++) await sleep(20);
+  await waitForReader(browser, '!document.querySelector(".nr-host")');
   await browser.send('Emulation.setDeviceMetricsOverride',{width:940,height:760,deviceScaleFactor:1,mobile:false});
   await browser.evaluate('window.bookWindowAction = null; localStorage.removeItem("megulit-novel-reader")');
 
@@ -1341,7 +1319,7 @@ test('文库点读、选句、Escape 和三种翻页模式', { skip: !edgeInstal
       animation.pause();
       animation.currentTime = 280;
     });`);
-  for (let i = 0; i < 45 && !await browser.evaluate('Boolean(window.releaseBookChapter)'); i++) await sleep(20);
+  await waitForReader(browser, 'Boolean(window.releaseBookChapter)');
   assert(await browser.evaluate(`(async () => {
     const expansion = document.getAnimations().find(animation => animation.id === 'nr-book-expand');
     document.querySelector('.nr-host .nr-exit-trigger').click();
@@ -1349,11 +1327,11 @@ test('文库点读、选句、Escape 和三种翻页模式', { skip: !edgeInstal
     await expansion.ready;
     return expansion.playbackRate < 0;
   })()`), 'exiting during the opening expansion reverses from the current frame');
-  await sleep(40);
+  await browser.evaluate('new Promise(resolve => requestAnimationFrame(resolve))');
   assert(await browser.evaluate(`Boolean(document.querySelector('.nr-book-opening')) &&
     !document.querySelector('.nr-host').textContent.includes('Late chapter text')`),
     'a chapter that loads after exit begins cannot change the visible reader');
-  for (let i = 0; i < 35 && await browser.evaluate('Boolean(document.querySelector(".nr-host"))'); i++) await sleep(20);
+  await waitForReader(browser, '!document.querySelector(".nr-host")');
   assert(await browser.evaluate(`!document.querySelector('.nr-host') &&
     document.querySelector('.nv-detail') === window.detailBeforeExit`));
   await browser.evaluate('window.bookChapter = null');
@@ -1367,12 +1345,50 @@ test('文库点读、选句、Escape 和三种翻页模式', { skip: !edgeInstal
   await browser.evaluate('localStorage.removeItem("megulit-novel-shelf-layout")');
   for (const readLast of [false, true]) {
     await browser.evaluate(`(async()=>{await dragFixture("list",false,${readLast});return true})()`);
-    for (let i = 0; i < 45 && !await browser.evaluate('Boolean(document.querySelector("[data-nv-book=drag-series] img"))'); i++) await sleep(20);
+    await waitForReader(browser, 'Boolean(document.querySelector("[data-nv-book=drag-series] img"))');
     assert.equal(await browser.evaluate('document.querySelector("[data-nv-book=drag-series] img").src'),
       await browser.evaluate('window.expectedCollectionCover'),
       readLast ? 'the collection shows its most recently read book' : 'an unread collection keeps its first cover');
   }
+
+  // All real-time pointer/animation checks are complete. Replay reading time on a clean page.
+  await openReaderFixture(browser, url, '/test.mjs');
+  await browser.evaluate('mountShelfFixture("flow")');
+  await waitForReader(browser, 'Boolean(document.querySelector(".nv-flow-rail [data-active][data-nv-collection-card]"))');
+  phase('Timed reader checks');
+  const readFor = readerClock(browser);
+  await readFor(1000);
+  assert.equal(await browser.evaluate('document.querySelector(".nv-flow-feature")'), null, 'a selected collection stays in its stack past the book preview delay');
+  await browser.evaluate('window.disposeShelf()');
+  await browser.evaluate(`(async()=>{
+    window.recordNovelHistory = true;
+    document.hasFocus = () => true;
+    await mount('slide');
+    calls.length=0;
+  })()`);
+  await readFor(4500);
+  await browser.evaluate('reader.exit()');
+  const seenHistory=await browser.evaluate(`calls.filter(([action])=>action==='novel_event').flatMap(([,row])=>row.history.passages)`);
+  assert(seenHistory.some(row=>row.text.startsWith('CH0 Paragraph 0.')), 'the text reader records what was shown in front');
+  assert(seenHistory.every(row=>row.text.length<=800 && !row.text.startsWith('CH0 Paragraph 49.')), 'offscreen chapter text stays out of history');
+  await browser.evaluate(`(async()=>{
+    await mount('slide','bilingual');
+    calls.length=0;
+  })()`);
+  await readFor(4500);
+  await browser.evaluate('document.querySelector("[data-reader-action=language]").click()');
+  await readFor(4500);
+  await browser.evaluate('reader.exit()');
+  const readingModes = await browser.evaluate(`calls.filter(([action])=>action==='novel_event').map(([,row])=>row.history)`);
+  const original = readingModes.find(row => !row.bilingual && row.passages.length);
+  const bilingual = readingModes.find(row => row.bilingual && row.passages.some(p => p.translation));
+  assert(original && bilingual);
+  assert.notEqual(original.sessionId, bilingual.sessionId, 'changing mode separates original and bilingual history');
+  assert.equal(original.passages[0].translation, '');
+  assert.equal(bilingual.passages[0].text, '夕凪図書館に着いた。');
+  assert.equal(bilingual.passages[0].translation, '到了夕凪图书馆。');
  }finally{
+  phase('Stopping text fixture');
   await browser?.stop();
   await new Promise(resolve=>server.close(resolve));
   fs.rmSync(temp,{recursive:true,force:true,maxRetries:10,retryDelay:150});
