@@ -4,6 +4,9 @@
 // Replays the order recorded from 星空鉄道とシロの旅 on 2026-12-03 (test pack combined-1203b, hook-events 08:18-08:19): the dialogue
 // stream exists for the bridge only after its first text went out, so the first line of a new game is set before the stream is
 // switched on and the embed function is never called for it. Build and run: run-uihide.cmd (PASS/FAIL per case, exit code = failures).
+// The header is driven only the way the engine file (UnityEngine.cpp) drives it, so the same file builds against the header of a
+// commit from before the fix (copy that Il2cppUiHide.h next to this folder's parent, or set the include path): there the first
+// check after the stream is switched on fails, the line is still drawn.
 #include <windows.h>
 #include <cstdint>
 #include <cstdio>
@@ -22,7 +25,13 @@ static std::vector<ThreadParam> on; // the streams the bridge switched on
 bool check_embed_able(const ThreadParam &tp) { for (auto &t : on) if (t == tp) return true; return false; }
 static int lateLogs = 0;
 namespace Msg { void Log(const char *f, ...) { if (strstr(f, "ToMe_UIHIDE late")) lateLogs++; } }
-#include "../Il2cppUiHide.h"
+// What the engine file tells the hide after a set_text went out: which stream it went out on. A header from before the fix has no
+// such entry and its engine file made no such call; this stand-in (any arguments, does nothing) is what is called then.
+namespace Il2cppUiHide { inline void Sent(...) {} }
+#ifndef UIHIDE_HEADER
+#define UIHIDE_HEADER "../Il2cppUiHide.h"
+#endif
+#include UIHIDE_HEADER
 
 // ---- a stand-in il2cpp world: components (a Text with a renderer and a transform), transforms with a parent and a named object
 struct Obj { int kind; float alpha; Obj *renderer, *transform, *parent, *gameObject; MonoString name; };
@@ -62,14 +71,15 @@ static void Make(Text &t, const wchar_t *name, Obj *window) {
 static int failures = 0;
 static void Check(bool ok, const char *name) { printf("%s %s\n", ok ? "PASS" : "FAIL", name); if (!ok) failures++; }
 
-// one set_text of the game: the text hook sees the component (Saw), then the line goes out on its stream (Sent); with the stream
-// switched on and the bridge answering, the embed function runs (Hide)
+// one set_text of the game, as UnityEngine.cpp runs it: the text hook sees the component (observed_text -> Saw), the line goes out on
+// its stream (ObserveNaninovelDrop -> Sent, in trees that have it); with the stream switched on and the bridge answering, the embed
+// function runs (uguiembed -> Hide)
 static void SetText(Text &t, const ThreadParam &tp, bool bridgeHides) {
   Il2cppUiHide::Saw(&t.component);
   Il2cppUiHide::Sent(&t.component, tp);
   if (check_embed_able(tp) && bridgeHides) Il2cppUiHide::Hide(&t.component, tp);
 }
-static void Reset() { Il2cppUiHide::RestoreAll(); Il2cppUiHide::Seen.clear(); Il2cppUiHide::LastSeen = nullptr; on.clear(); lateLogs = 0; }
+static void Reset() { Il2cppUiHide::RestoreAll(); Il2cppUiHide::Seen.clear(); on.clear(); lateLogs = 0; }
 
 int main() {
   Il2cppUiHide::A = {ClassOf, Method, Parent, Invoke, Unbox, GcNew, GcFree, Icall};
@@ -122,6 +132,27 @@ int main() {
   SetText(line, dialogue, false); on.push_back(dialogue); Il2cppUiHide::Frame();
   Check(line.renderer.alpha == 1.f, "without draw.unityUiHide nothing is hidden");
   InterlockedExchange(&Il2cppUiHide::On, 1);
+
+  // 8. the bridge dies with the stream still switched on: main.cc calls BeforeDetach (the next frame gives everything back), then
+  //    removes the hooks one by one while frames keep coming and the stream still counts as on. Nothing is hidden again.
+  Il2cppUiHide::Restored = CreateEventW(nullptr, TRUE, TRUE, nullptr);
+  auto detach = [] { HANDLE t = CreateThread(nullptr, 0, [](void *) -> DWORD { Il2cppUiHide::BeforeDetach(); return 0; }, nullptr, 0, nullptr);
+                     for (int i = 0; i < 400 && WaitForSingleObject(t, 5) == WAIT_TIMEOUT; i++) Il2cppUiHide::Frame(); // the game keeps drawing frames
+                     WaitForSingleObject(t, 2000); CloseHandle(t); };
+  Reset(); Make(line, L"Text", &windowT); Make(name, L"NameText", &windowT); on.push_back(dialogue);
+  SetText(name, menu, false); SetText(line, dialogue, true); Il2cppUiHide::Frame();
+  Check(line.renderer.alpha == 0.f && name.renderer.alpha == 0.f, "before the detach the line and its name plate are hidden");
+  detach();
+  Check(line.renderer.alpha == 1.f && name.renderer.alpha == 1.f, "the detach gives the line and its name plate back");
+  Il2cppUiHide::Frame(); Il2cppUiHide::Frame();
+  Check(line.renderer.alpha == 1.f && name.renderer.alpha == 1.f, "frames while the hooks are being removed do not hide them again");
+  // the same with a line that was waiting for its stream when the bridge died
+  Reset(); Make(line, L"Text", &windowT); SetText(line, dialogue, false);
+  detach(); on.push_back(dialogue); Il2cppUiHide::Frame(); Il2cppUiHide::Frame();
+  Check(line.renderer.alpha == 1.f, "a line set before the detach is not hidden late after it");
+  // hooks inserted again (a new bridge): a line set from then on is hidden as in case 1
+  Reset(); Make(line, L"Text", &windowT); SetText(line, dialogue, false); on.push_back(dialogue); Il2cppUiHide::Frame();
+  Check(line.renderer.alpha == 0.f, "after a detach, a line set in the new session is hidden once its stream is on");
   Reset();
   return failures;
 }

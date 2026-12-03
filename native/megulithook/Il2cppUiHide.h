@@ -33,8 +33,9 @@ namespace Il2cppUiHide
   static bool (*InstallFrame)() = nullptr; // UnityEngine.cpp: the per-frame hook, made the first time this game asks for the hide
 
   /* tp, known: the stream this component's last text went out on (Sent). late: that text was set while the stream was not switched on,
-     so the bridge was never asked about it. hidden: the bridge had it hidden (Hide). order: newest text has the highest. */
-  struct Plate { void *component; bool name; ThreadParam tp; bool known; bool late; bool hidden; unsigned order; };
+     so the bridge was never asked about it. hidden: the bridge had it hidden (Hide). order: newest text has the highest.
+     epoch: the hook session the text was set in (Epoch); a detach ends the session, and what was set before it is never hidden late. */
+  struct Plate { void *component; bool name; ThreadParam tp; bool known; bool late; bool hidden; unsigned order; LONG epoch; };
   struct Hidden { void *component; void *renderer; uint32_t handle; float saved; bool name; };
   static std::vector<Plate> Seen;      // components whose text was set, newest last (main thread only)
   static std::vector<Hidden> Shown;    // renderers drawn at alpha 0 (main thread only)
@@ -42,6 +43,10 @@ namespace Il2cppUiHide
   static bool HaveStream = false;
   static void *LastSeen = nullptr;     // the component of the set_text call that is running (Saw -> Sent, main thread)
   static unsigned Order = 0;
+  /* Counts the detaches (BeforeDetach, any thread). When the host goes away without switching the stream off (the bridge died), main.cc
+     gives every renderer back and then removes the hooks one by one, with the stream still marked on until the end; a frame in
+     between must not hide a line again that nothing would ever give back. */
+  static volatile LONG Epoch = 0;
 
   static const char *Why = ""; // the last Call that gave nothing, for the diagnostics
   template <class T> static bool Get(HMODULE m, const char *n, T &f) { f = (T)GetProcAddress(m, n); return f != nullptr; }
@@ -248,9 +253,9 @@ namespace Il2cppUiHide
     __try
     {
       LastSeen = component;
-      for (auto &p : Seen) if (p.component == component) { p.order = ++Order; p.late = false; p.hidden = false; goto known; }
+      for (auto &p : Seen) if (p.component == component) { p.order = ++Order; p.late = false; p.hidden = false; p.epoch = Epoch; goto known; }
       if (Seen.size() >= 256) Seen.erase(Seen.begin());
-      Seen.push_back({component, NamePlate(component), ThreadParam{}, false, false, false, ++Order});
+      Seen.push_back({component, NamePlate(component), ThreadParam{}, false, false, false, ++Order, Epoch});
     known:
       for (auto &p : Seen)
         if (p.component == component && p.name && !Shown.empty())
@@ -290,7 +295,8 @@ namespace Il2cppUiHide
     __try
     {
       Plate *line = nullptr;
-      for (auto &p : Seen) if (!p.name && p.known && (p.late || p.hidden) && (!line || p.order > line->order) && check_embed_able(p.tp)) line = &p;
+      const LONG epoch = Epoch;
+      for (auto &p : Seen) if (!p.name && p.known && p.epoch == epoch && (p.late || p.hidden) && (!line || p.order > line->order) && check_embed_able(p.tp)) line = &p;
       if (!line) return;
       Msg::Log("ToMe_UIHIDE late: the line on screen was set before its stream was on");
       Hide(line->component, line->tp);
@@ -318,6 +324,7 @@ namespace Il2cppUiHide
   // main.cc, before the hooks are removed when the host goes away: the next frame gives every alpha back
   static void BeforeDetach()
   {
+    InterlockedIncrement(&Epoch);
     if (!Restored) return;
     InterlockedExchange(&Detaching, 1);
     WaitForSingleObject(Restored, 1000); // one frame normally; a game that stopped drawing frames keeps its renderers as they are
