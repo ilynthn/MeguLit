@@ -25,6 +25,8 @@ body:not(.megulit-ui-translation) .megulit-form-translation{display:none}`;
  document.head.append(style);
  const layer=document.createElement('div');layer.className='megulit-art';layer.setAttribute('aria-live','off');document.body.append(layer);
  const items=new Map();
+ /* Facing pages size translations by the shares used below for a row's own label, a picture line and a menu block. */
+ const LABEL_CN=.85,PARAGRAPH_CN=.8,MENU_CN=.72;
  /* E578 (live beta38, ダストマニア: the menu translations sat at the monitor's right edge, 2.4x too large): the overlay can span the whole
     monitor, so the picture PageLocator read (sw x sh, the game's client pixels) maps into the game's client rect inside it, as
     choice-overlay mapBox does, never onto the whole overlay. Everything drawn here stays inside that rect. */
@@ -74,29 +76,41 @@ body:not(.megulit-ui-translation) .megulit-form-translation{display:none}`;
   }
   fitMenuTranslations(placed.map(({box,readingTop})=>({left:box.left,right:box.right,top:readingTop,bottom:box.bottom})));
  }
+ /* One open page uses one placement for all its paragraph translations: under each paragraph at the column's left edge,
+    then the same at the smaller menu size, then one column beside the originals. A paragraph never chooses alone. */
  function fitMenuTranslations(occupied){
   for(const n of layer.querySelectorAll('[data-menu-heading]'))occupied.push(n.getBoundingClientRect());
-  const paragraphs=[...layer.querySelectorAll('[data-menu-paragraph]')].sort((a,b)=>a.anchor.top-b.anchor.top);
-  const gap=4;
-  for(const cn of paragraphs){
-   const {left,right,top,bottom,pageLeft,pageRight,g,continues}=cn.anchor;
-   const place=(x,y,w)=>{for(const [p,v] of [['left',x],['top',y],['width',w]])cn.style.setProperty(p,v+'px','important');};
-   const width=right-left;
-   place(left,bottom+gap,width);
-   const fits=box=>box.bottom<=g.top+g.h && !occupied.some(r=>box.left<r.right+gap&&box.right+gap>r.left&&box.top<r.bottom+gap&&box.bottom+gap>r.top);
-   if(continues||!fits(cn.getBoundingClientRect())){
-    // Keep the paragraph readable beside its own lines if the next original leaves too little space below.
-    const sides=[{start:right+gap,room:pageRight-right-2*gap},{end:left-gap,room:left-pageLeft-2*gap}];
-    let placed=false;
-    for(const side of sides.sort((a,b)=>Math.min(width,b.room)-Math.min(width,a.room))){
-     const w=Math.min(width,side.room);
-     if(w<Math.min(width,5*parseFloat(cn.style.fontSize)))continue;
-     place(side.start??side.end-w,top,w);
-     if(fits(cn.getBoundingClientRect())){placed=true;break;}
-    }
-    if(!placed)place(left,bottom+gap,width);
-   }
-   occupied.push(cn.getBoundingClientRect());
+  const pages=new Map();
+  for(const cn of [...layer.querySelectorAll('[data-menu-paragraph]')].sort((a,b)=>a.anchor.top-b.anchor.top)){
+   const key=cn.anchor.pageLeft+':'+cn.anchor.pageRight;
+   if(!pages.has(key))pages.set(key,[]);
+   pages.get(key).push(cn);
+  }
+  for(const page of pages.values())fitPageTranslations(page,occupied);
+ }
+ function fitPageTranslations(page,occupied){
+  const gap=4,{pageLeft,pageRight,g}=page[0].anchor;
+  const colLeft=Math.min(...page.map(cn=>cn.anchor.left)),colRight=Math.max(...page.map(cn=>cn.anchor.right));
+  const size=Math.min(...page.map(cn=>cn.anchor.size)),clipped=page.some(cn=>cn.anchor.continues);
+  const below=px=>({size:px,box:a=>[a.left,a.bottom+gap,colRight-a.left]});
+  const beside=(x,w)=>({size,min:5*size,box:a=>[x,a.top,w]});
+  const roomRight=pageRight-colRight-2*gap,roomLeft=colLeft-pageLeft-2*gap,wide=colRight-colLeft;
+  const sides=[beside(colRight+gap,Math.min(wide,roomRight)),beside(colLeft-gap-Math.min(wide,roomLeft),Math.min(wide,roomLeft))];
+  if(roomLeft>roomRight)sides.reverse();
+  // A paragraph whose end is scrolled away has no free line under its visible rows.
+  const layouts=[...(clipped?[]:[below(size),below(size*MENU_CN/PARAGRAPH_CN)]),...sides,below(size)];
+  const hits=(a,b)=>a.left<b.right+gap&&a.right+gap>b.left&&a.top<b.bottom+gap&&a.bottom+gap>b.top;
+  for(const [i,layout] of layouts.entries()){
+   const boxes=[],last=i===layouts.length-1;
+   const fits=page.every(cn=>{
+    const [x,y,w]=layout.box(cn.anchor);
+    if(!last&&w<Math.min(wide,layout.min||0))return false;
+    for(const [p,v] of [['left',x],['top',y],['width',w],['font-size',layout.size]])cn.style.setProperty(p,v+'px','important');
+    const box=cn.getBoundingClientRect();
+    if(!last&&(box.bottom>g.top+g.h||occupied.some(r=>hits(box,r))||boxes.some(r=>hits(box,r))))return false;
+    boxes.push(box);return true;
+   });
+   if(fits){occupied.push(...boxes);return;}
   }
  }
  function annotateMenuRow(row){
@@ -263,9 +277,15 @@ body:not(.megulit-ui-translation) .megulit-form-translation{display:none}`;
    if(menu){
     set(cn,'left',left+'px');set(cn,'width',(right-left)+'px');set(cn,'text-align','left');
     set(cn,'top',(bottom+4)+'px');set(cn,'line-height','1.3');set(cn,'overflow-wrap','anywhere');
+    // The row box can be taller than its glyphs. The translation stays below the original's size and one step lighter.
+    const glyph=Math.max(...rows.map(r=>Math.min(r.h,r.w/[...r.text].length)*g.k));
+    const facingSize=ratio=>Math.min(glyph,Math.max(12,glyph*ratio));
+    const facingInk=()=>set(cn,'color','color-mix(in srgb,'+ink+' calc(var(--megulit-picture-text-opacity,.7)*100%),transparent)');
     if(facingPages&&m.paragraph){
-     cn.dataset.menuParagraph='';cn.anchor={left,right,top,bottom,pageLeft,pageRight,g,continues:m.paragraphEnd===false};
+     facingInk();
+     cn.dataset.menuParagraph='';cn.anchor={left,right,top,bottom,pageLeft,pageRight,g,size:facingSize(PARAGRAPH_CN),continues:m.paragraphEnd===false};
     }else if(facingPages&&rows.length===1&&/^menu:(?:title|detail)(?::|$)/.test(m.id)){
+     facingInk();set(cn,'font-size',facingSize(LABEL_CN)+'px');
      cn.dataset.menuHeading='';set(cn,'width','max-content');set(cn,'max-width',Math.max(1,pageRight-pageLeft-8)+'px');set(cn,'text-align','center');
     }
    }

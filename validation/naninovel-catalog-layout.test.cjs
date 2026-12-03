@@ -17,22 +17,75 @@ test('紧排图鉴仍完整显示单行标题，注音跟随字身，译段避�
   {slot:'paragraph:1',rows:[{text:'【監視体制】',x:540,y:171,w:111,h:20},{text:'看守が巡回する。',x:540,y:200,w:160,h:20}],
    translation:'【监视体制】\n看守会巡逻。'}
  ];
- await browser.evaluate("document.body.className='megulit-ui-translation';document.body.style.cssText='margin:0;background:linear-gradient(90deg,#322e32 49.8%,#282529 50%,#322e32 50.2%);color:#f8efdf;--megulit-ruby-font:Meiryo,sans-serif;--megulit-gal-cn-font:Microsoft YaHei,sans-serif';window.__megulitChinese={rubyAnnotations(text){return text==='生活規則'?[{start:0,end:2,reading:'せいかつ'},{start:2,end:4,reading:'きそく'}]:[]}};");
+ await browser.evaluate("document.body.className='megulit-ui-translation';document.body.style.cssText='margin:0;background:linear-gradient(90deg,#322e32 49.8%,#282529 50%,#322e32 50.2%);color:#f8efdf;--megulit-ruby-font:Meiryo,sans-serif;--megulit-gal-cn-font:Microsoft YaHei,sans-serif';window.__megulitChinese={rubyAnnotations(text){return text==='生活規則'?[{start:0,end:2,reading:'せいかつ'},{start:2,end:4,reading:'きそく'}]:text.startsWith('【監視')?[{start:1,end:3,reading:'かんし'}]:[]}};");
  const profile=profileFor({engine:'Unity (Naninovel)',exe:'manosaba.exe'});
  await browser.evaluate('window.__megulitChinese.gameProfile='+JSON.stringify(profile));
  await browser.evaluate(fs.readFileSync(path.join(__dirname,'../web/reader/modules/art-text.js'),'utf8'));
- for(const item of items){
-  for(const r of item.rows)await browser.evaluate("(()=>{const r="+JSON.stringify(r)+",n=document.createElement('div');n.style.cssText='position:absolute;display:flex;align-items:center;justify-content:space-between;left:'+r.x+'px;top:'+r.y+'px;width:'+r.w+'px;height:'+r.h+'px;font: '+Math.min(r.h,r.w/[...r.text].length)+'px/1 serif';for(const c of r.text){const s=document.createElement('span');s.textContent=c;n.append(s)}document.body.append(n)})()");
-  const m={id:'menu:'+item.slot,role:'menu',source:'engine',visible:true,paragraph:item.slot.startsWith('paragraph:'),
-   sw:940,sh:460,rows:item.rows,text:item.rows.map(r=>r.text).join('\n'),translation:item.translation};
-  await browser.evaluate('window.__megulitChinese.artText('+JSON.stringify(m)+')');
- }
- await browser.evaluate('document.fonts.ready.then(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)))).then(()=>Promise.all(document.getAnimations().map(a=>a.finished)))');
- if(process.env.MEGULIT_CATALOG_LAYOUT_SHOT){
+ const paint=async(list,translated=true)=>{
+  await browser.evaluate("window.__megulitChinese.artText({clear:true});document.querySelectorAll('.source-row').forEach(n=>n.remove())");
+  for(const item of list){
+   for(const r of item.rows)await browser.evaluate("(()=>{const r="+JSON.stringify(r)+",n=document.createElement('div');n.className='source-row';n.style.cssText='position:absolute;display:flex;align-items:center;justify-content:space-between;left:'+r.x+'px;top:'+r.y+'px;width:'+r.w+'px;height:'+r.h+'px;font: '+Math.min(r.h,r.w/[...r.text].length)+'px/1 serif';for(const c of r.text){const s=document.createElement('span');s.textContent=c;n.append(s)}document.body.append(n)})()");
+   const m={id:'menu:'+item.slot,role:'menu',source:'engine',visible:true,paragraph:item.slot.startsWith('paragraph:'),
+    sw:940,sh:460,rows:item.rows,text:item.rows.map(r=>r.text).join('\n'),translation:translated?item.translation:''};
+   await browser.evaluate('window.__megulitChinese.artText('+JSON.stringify(m)+')');
+  }
+  await browser.evaluate('document.fonts.ready.then(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)))).then(()=>Promise.all(document.getAnimations().map(a=>a.finished)))');
+  return browser.evaluate("Array.from(document.querySelectorAll('.megulit-art-item'),item=>{const cn=item.querySelector('.megulit-art-cn'),style=cn&&getComputedStyle(cn);return {text:cn?.textContent,cn:cn?.getBoundingClientRect().toJSON(),line:cn&&parseFloat(style.lineHeight),size:cn&&parseFloat(style.fontSize),color:style?.color,family:style?.fontFamily,align:style?.textAlign,rows:[...item.querySelectorAll('.megulit-art-row')].map(n=>n.getBoundingClientRect().toJSON()),notes:[...item.querySelectorAll('.megulit-art-reading')].map(n=>({box:n.getBoundingClientRect().toJSON(),family:getComputedStyle(n).fontFamily}))}})");
+ };
+ const shot=async name=>{
+  if(!process.env[name])return;
   const {data}=await browser.send('Page.captureScreenshot',{format:'png'});
-  fs.writeFileSync(process.env.MEGULIT_CATALOG_LAYOUT_SHOT,Buffer.from(data,'base64'));
- }
- const result=await browser.evaluate("Array.from(document.querySelectorAll('.megulit-art-item'),item=>{const cn=item.querySelector('.megulit-art-cn');return {text:cn.textContent,cn:cn.getBoundingClientRect().toJSON(),line:parseFloat(getComputedStyle(cn).lineHeight),notes:[...item.querySelectorAll('.megulit-art-reading')].map(n=>({box:n.getBoundingClientRect().toJSON(),family:getComputedStyle(n).fontFamily}))}})");
+  fs.writeFileSync(process.env[name],Buffer.from(data,'base64'));
+ };
+ const glyph=item=>Math.max(...item.rows.map(r=>Math.min(r.h,r.w/[...r.text].length)));
+ const bounds=item=>({left:Math.min(...item.rows.map(r=>r.x)),top:Math.min(...item.rows.map(r=>r.y)),bottom:Math.max(...item.rows.map(r=>r.y+r.h))});
+ const placement=(item,shown)=>shown.cn.top>=bounds(item).bottom?'below':'beside';
+ const alpha=color=>Number(/[\/,]\s*([\d.]+)\)$/.exec(color)?.[1]??1);
+ // The same page with free lines under each paragraph: every translation sits under its own paragraph.
+ const loose=[items[0],items[1],
+  {slot:'paragraph:1',rows:[{text:'【監視体制】',x:540,y:210,w:111,h:20},{text:'看守が巡回する。',x:540,y:239,w:160,h:20}],translation:items[2].translation},
+  {slot:'paragraph:2',rows:[{text:'【衣服の処理】',x:540,y:338,w:129,h:20},{text:'毎日廃棄すること。',x:540,y:367,w:180,h:20}],translation:'【衣物处理】\n每天丢弃。'}];
+ const plain=await paint(loose,false);
+ const roomy=await paint(loose);
+ await shot('MEGULIT_CATALOG_LAYOUT_ROOMY_SHOT');
+ await t.test('同页译段都在本段原文正下方并与原文左对齐，段距不随译文变化',()=>{
+  const paragraphs=loose.slice(1),shown=roomy.slice(1);
+  assert.deepEqual(shown.map((p,i)=>placement(paragraphs[i],p)),['below','below','below']);
+  for(const [i,p] of shown.entries()){
+   assert.ok(Math.abs(p.cn.left-bounds(paragraphs[i]).left)<1,'译文左边缘没有对齐原文');
+   assert.equal(p.align,'left');
+   assert.ok(Math.abs(p.cn.top-bounds(paragraphs[i]).bottom-(shown[0].cn.top-bounds(paragraphs[0]).bottom))<1,'各段译文与原文的间距不同');
+  }
+  assert.equal(new Set(shown.map(p=>p.size)).size,1,'同页译段字号不同');
+  // The game paints the original; the overlay rows and their readings must stay on it with or without a translation.
+  for(const [i,item] of roomy.entries()){
+   for(const [j,row] of item.rows.entries())assert.ok(Math.abs(row.top-plain[i].rows[j].top)<=2,'原文行随译文移动');
+   for(const [j,note] of item.notes.entries())assert.ok(Math.abs(note.box.top-plain[i].notes[j].box.top)<=2,'注音随译文移动');
+  }
+  const pitch=list=>list.slice(2).map((item,i)=>item.rows[0].top-list[i+1].rows[0].top);
+  assert.deepEqual(pitch(roomy).map(Math.round),pitch(plain).map(Math.round));
+  const overlap=(a,b)=>a.left<b.right&&b.left<a.right&&a.top<b.bottom&&b.top<a.bottom;
+  assert.equal(shown[1].notes.length,1);
+  assert.ok(!overlap(shown[0].cn,shown[1].notes[0].box),'注音碰到上一段译文');
+ });
+ const result=await paint(items);
+ await shot('MEGULIT_CATALOG_LAYOUT_SHOT');
+ await t.test('一段放不下时整页译段统一改放原文一侧，并排成一列',()=>{
+  const paragraphs=items.slice(1),shown=result.slice(1);
+  assert.deepEqual(shown.map((p,i)=>placement(paragraphs[i],p)),['beside','beside']);
+  assert.ok(Math.abs(shown[0].cn.left-shown[1].cn.left)<1,'两段译文左边缘不齐');
+  for(const [i,p] of shown.entries())assert.ok(Math.abs(p.cn.top-bounds(paragraphs[i]).top)<1,'译文没有与本段首行对齐');
+  assert.equal(new Set(shown.map(p=>p.size)).size,1);
+ });
+ await t.test('译文字号小于对应原文，颜色弱一级，字体取阅读层的中文字体',()=>{
+  for(const [list,page] of [[loose,roomy],[items,result]])for(const [i,shown] of page.entries()){
+   assert.ok(shown.size<glyph(list[i]),list[i].slot+' 译文 '+shown.size+'px 不小于原文 '+glyph(list[i])+'px');
+   assert.ok(shown.size>=glyph(list[i])*.7);
+   assert.ok(alpha(shown.color)<1,'译文颜色与原文同级：'+shown.color);
+   assert.match(shown.family,/Microsoft YaHei/);
+  }
+  assert.ok(result[0].size/glyph(items[0])>result[1].size/glyph(items[1]),'标题译文的比例应高于正文译文');
+ });
  const [title,first,next]=result;
  await t.test('四字标题在原文中心下方保持一行',()=>{
   assert.equal(title.text,'生活规定');assert.ok(title.cn.height<=title.line+1,'标题折行');

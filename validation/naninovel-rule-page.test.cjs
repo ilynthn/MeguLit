@@ -218,7 +218,7 @@ test('记录段尾滚出视口后，画面仍在可见原文旁显示资源中�
  const frames=JSON.parse(execFileSync(compileLocatorReplay(dir),['--native-menu'],{input:JSON.stringify(commands),encoding:'utf8',windowsHide:true}))
   .filter(message=>message.visible);
  assert.deepEqual(frames.map(m=>m.rows.map(r=>r.text)),[ja,[ja[0]]]);
- for(const [i,frame] of frames.entries()){
+ let whole;for(const [i,frame] of frames.entries()){
   await browser.evaluate("document.querySelectorAll('.source-row').forEach((n,i)=>{n.hidden=i>="+frame.rows.length+"})");
   await reader.artText(frame);
   await Promise.all(paints.splice(0));
@@ -227,8 +227,9 @@ test('记录段尾滚出视口后，画面仍在可见原文旁显示资源中�
    const {data}=await browser.send('Page.captureScreenshot',{format:'png',clip:{x:495,y:77,width:420,height:100,scale:1}});
    fs.writeFileSync(process.env.MEGULIT_CATALOG_CLIPPED_SHOT,Buffer.from(data,'base64'));
   }
-  const visible=await browser.evaluate("(()=>{const n=document.querySelector('[data-art-id=\"menu:paragraph:0\"] .megulit-art-cn');return n&&n.checkVisibility({checkOpacity:true,checkVisibilityCSS:true})&&{text:n.textContent,box:n.getBoundingClientRect().toJSON()}})()");
+  const visible=await browser.evaluate("(()=>{const n=document.querySelector('[data-art-id=\"menu:paragraph:0\"] .megulit-art-cn');const s=n&&getComputedStyle(n);return n&&n.checkVisibility({checkOpacity:true,checkVisibilityCSS:true})&&{text:n.textContent,box:n.getBoundingClientRect().toJSON(),style:[s.fontSize,s.lineHeight,s.color,s.fontFamily,s.textAlign,s.textShadow]}})()");
   assert.equal(visible?.text,expected,i?'段尾在视口外时缺少官中':'完整段落缺少官中');
+  if(i)assert.deepEqual(visible.style,whole,'段尾滚出后的官中样式与完整段落不同');else whole=visible.style;
   if(i)assert.ok(visible.box.left>=boxes[0][2]+4&&visible.box.right<=940&&Math.abs(visible.box.top-boxes[0][1])<1,'译文没有落在当前可见原文旁');
  }
  assert.deepEqual(machineRequests,[]);
