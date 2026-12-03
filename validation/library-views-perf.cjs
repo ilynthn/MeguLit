@@ -75,22 +75,22 @@ async function startWeb(service){await service?.warm?.();const server=http.creat
 /* ---------- headless Edge over CDP ---------- */
 const CDP_MS=Number(process.env.MEGULIT_CDP_TIMEOUT)||(SLOW_RUNNER?150000:60000);
 function edgePath(){for(const p of [process.env.MEGULIT_EDGE,'C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe','C:\\Program Files\\Microsoft\\Edge\\Application\\msedge.exe'])if(p&&fs.existsSync(p))return p;throw Error('EDGE_NOT_FOUND');}
-const {stopLayoutBrowser,checkLayoutProfile}=require('./helpers/stop-layout-browser.cjs');
-async function startEdge(profile){checkLayoutProfile(profile);const child=spawn(edgePath(),['--headless=new','--remote-debugging-port=0','--user-data-dir='+profile,'--window-size='+String(arg('size','1920x1080')).replace('x',','),'--hide-scrollbars','--force-device-scale-factor=1',
-  '--no-first-run','--no-default-browser-check','--disable-extensions','--disable-background-networking','--disable-component-update','--disable-sync','--disable-default-apps','--mute-audio','about:blank'],{stdio:'ignore'});
+const {launchLayoutBrowser,stopLayoutBrowser,stopLayoutProcess,checkLayoutProfile}=require('./helpers/stop-layout-browser.cjs');
+async function startEdge(profile){checkLayoutProfile(profile);const child=launchLayoutBrowser(edgePath(),['--headless=new','--remote-debugging-port=0','--user-data-dir='+profile,'--window-size='+String(arg('size','1920x1080')).replace('x',','),'--hide-scrollbars','--force-device-scale-factor=1',
+  '--no-first-run','--no-default-browser-check','--disable-extensions','--disable-background-networking','--disable-component-update','--disable-sync','--disable-default-apps','--mute-audio','about:blank'],profile);
  /* 2026-11-19 (CI of v1.4.17, and 11-17): DevToolsActivePort read while Edge was still writing it threw EBUSY; the caller had no
     handle yet, so nothing stopped Edge and the test file never exited (the job sat until its 30-minute limit). The file is read
     until it holds a port, and any failure before the handle is returned ends Edge. */
- try{return await connect(child,profile);}catch(e){try{child.kill();}catch{}throw e;}}
+ try{return await connect(child,profile);}catch(e){await stopLayoutProcess(child);throw e;}}
 async function connect(child,profile){
  const portFile=path.join(profile,'DevToolsActivePort');let port='';/* Edge that is still starting is waited for (up to 60 s on a runner); a launcher that exited may still have started Edge (it hands over and exits, and layout-browser-stop.test.cjs pins that), so after the exit the file gets 3 s more and then the wait ends (MEGULIT_EDGE pointing at node never writes it) */
  let exitedAt=0;for(let i=0;i<(SLOW_RUNNER?600:150)&&!port;i++){if(child.exitCode!=null||child.signalCode!=null){exitedAt||=Date.now();if(Date.now()-exitedAt>3000)break;}try{port=(fs.readFileSync(portFile,'utf8').split(/\r?\n/)[0]||'').trim();}catch{}if(!/^\d+$/.test(port)){port='';await sleep(100);}}
  if(!port)throw Error('EDGE_NO_PORT');
  let target;for(let i=0;i<50&&!target;i++){target=(await fetch(`http://127.0.0.1:${port}/json/list`,{signal:AbortSignal.timeout(5000)}).then(r=>r.json()).catch(()=>[])).find(t=>t.type==='page');if(!target)await sleep(100);}
- if(!target){child.kill();throw Error('EDGE_NO_PAGE');}
+ if(!target)throw Error('EDGE_NO_PAGE');
  const events=new (require('node:events').EventEmitter)();
  const ws=new WebSocket(target.webSocketDebuggerUrl);let next=1;const waits=new Map();
- await new Promise((r,j)=>{const t=setTimeout(()=>j(Error('CDP_CONNECT_TIMEOUT')),10000);ws.onopen=()=>{clearTimeout(t);r();};ws.onerror=e=>{clearTimeout(t);j(e);};}).catch(e=>{child.kill();throw e;});
+ await new Promise((r,j)=>{const t=setTimeout(()=>j(Error('CDP_CONNECT_TIMEOUT')),10000);ws.onopen=()=>{clearTimeout(t);r();};ws.onerror=e=>{clearTimeout(t);j(e);};});
  ws.onmessage=e=>{const m=JSON.parse(e.data);if(m.method)events.emit(m.method,m.params);if(m.method&&globalThis.__cdpEvent)globalThis.__cdpEvent(m);const w=m.id&&waits.get(m.id);if(w){waits.delete(m.id);m.error?w[1](Error(m.error.message)):w[0](m.result);}};
  /* CI 2026-11-16: a reply that never came (an evaluate whose promise never settles, a stalled renderer) kept the test awaiting
     past its own timeout, so its finally never stopped Edge or the page server and the file's process never exited; the

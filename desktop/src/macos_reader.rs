@@ -1,12 +1,29 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 use std::{ffi::{c_char, c_void}, sync::mpsc};
-use tauri::Manager;
+use tauri::{Emitter, Manager};
+use std::sync::atomic::{AtomicU64, Ordering};
+static SOURCE_WATCH: AtomicU64 = AtomicU64::new(0);
 
 extern "C" {
     fn megulit_panel_pick(web: *mut c_void, language: *const c_char) -> bool;
     fn megulit_panel_close();
     fn megulit_panel_regions(regions: *const c_char);
     fn megulit_panel_target() -> u64;
+    fn megulit_panel_keys(state: *const c_char);
+    fn megulit_permissions(language: *const c_char);
+}
+
+pub fn keys(window: &tauri::WebviewWindow, result: &serde_json::Value) {
+    if let Ok(state) = std::ffi::CString::new(result.to_string()) {
+        let _ = window.run_on_main_thread(move || unsafe { megulit_panel_keys(state.as_ptr()); });
+    }
+}
+
+pub fn permissions(app: &tauri::AppHandle) {
+    let language = app.state::<crate::TrayItems>().language.lock().map(|l| l.clone()).unwrap_or_default();
+    if let Ok(language) = std::ffi::CString::new(language) {
+        let _ = app.run_on_main_thread(move || unsafe { megulit_permissions(language.as_ptr()); });
+    }
 }
 
 async fn target(window: &tauri::WebviewWindow) -> Result<u64, String> {
@@ -15,6 +32,41 @@ async fn target(window: &tauri::WebviewWindow) -> Result<u64, String> {
         .map_err(|e| e.to_string())?;
     tauri::async_runtime::spawn_blocking(move || recv.recv()).await
         .map_err(|e| e.to_string())?.map_err(|e| e.to_string())
+}
+
+// A producer supplies one known window tuple for this invocation of the app.
+// Start only after the WebView subscribed, and never infer a Wine PID from it.
+pub fn watch_source(reader: &tauri::WebviewWindow, root: std::path::PathBuf) {
+    if std::env::var_os("MEGULIT_READER_SOURCE").is_none() { return; }
+    let epoch = SOURCE_WATCH.fetch_add(1, Ordering::SeqCst) + 1;
+    let app = reader.app_handle().clone();
+    std::thread::spawn(move || {
+        let mut last = None;
+        while SOURCE_WATCH.load(Ordering::SeqCst) == epoch {
+            let reader = app.get_webview_window("reader");
+            let bound = reader.as_ref().and_then(|w| tauri::async_runtime::block_on(target(w)).ok()).unwrap_or(0);
+            if last != Some(bound) {
+                let request = serde_json::json!({"action":"reader_attach",
+                    "macTarget":{"owner":bound >> 32,"windowID":bound as u32}});
+                if crate::run_service(root.clone(), request).is_err() { break; }
+                last = Some(bound);
+            }
+            if reader.is_none() { break; }
+            std::thread::sleep(std::time::Duration::from_millis(350));
+        }
+    });
+}
+
+pub fn deliver_source(app: &tauri::AppHandle, data: &serde_json::Value) {
+    let (Some(owner), Some(window_id)) = (data["target"]["owner"].as_u64(), data["target"]["windowID"].as_u64()) else { return; };
+    let Some(reader) = app.get_webview_window("reader") else { return; };
+    let payload = data["payload"].clone();
+    let _ = app.run_on_main_thread(move || {
+        let bound = unsafe { megulit_panel_target() };
+        if bound != 0 && bound >> 32 == owner && bound as u32 as u64 == window_id {
+            let _ = reader.emit_to("reader", "reader-event", payload);
+        }
+    });
 }
 
 pub async fn capture_request(window: &tauri::WebviewWindow, mut request: serde_json::Value)
@@ -77,10 +129,15 @@ pub async fn open(app: &tauri::AppHandle, choose_window: bool) -> Result<(), Str
     let (send, recv) = mpsc::channel();
     reader.with_webview(move |view| {
         // Tauri dispatches this closure onto the AppKit main thread.
+        let before = unsafe { megulit_panel_target() };
         let selected = unsafe { megulit_panel_pick(view.inner().cast(), language.as_ptr().cast()) };
-        let _ = send.send(selected);
+        let changed = selected && before != unsafe { megulit_panel_target() };
+        let _ = send.send(changed);
     }).map_err(|e| e.to_string())?;
-    tauri::async_runtime::spawn_blocking(move || recv.recv()).await
+    let changed = tauri::async_runtime::spawn_blocking(move || recv.recv()).await
         .map_err(|e| e.to_string())?.map_err(|e| e.to_string())?;
+    if changed {
+        let _ = reader.emit_to("reader", "reader-event", serde_json::json!({"hookSource":null,"hookActive":false,"receivedText":false}));
+    }
     Ok(())
 }

@@ -18,7 +18,7 @@ jobs:
       - uses: actions/checkout@v4
       - name: Follow a synthetic game window without taking input
         run: |
-          xcrun clang -fobjc-arc -framework AppKit -framework WebKit -framework CoreGraphics desktop/macos/ReaderPanel.m desktop/macos/tests/ReaderPanelTests.m -o "$RUNNER_TEMP/panel-test"
+          xcrun clang -fobjc-arc -framework AppKit -framework WebKit -framework CoreGraphics -framework Carbon desktop/macos/ReaderPanel.m desktop/macos/tests/ReaderPanelTests.m -o "$RUNNER_TEMP/panel-test"
           "$RUNNER_TEMP/panel-test"
       - uses: actions/setup-node@v4
         with:

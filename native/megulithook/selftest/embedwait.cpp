@@ -237,9 +237,35 @@ static void CheckCacheIdentity()
   Check(MeguLitEmbed::AnswerTtlMs < 1500, "answers expire well inside the bridge's 1.5 s twin window");
 }
 
+/* Keep the previous callback's handle open after its waiter returns. A second
+   context requesting the same line must wait for its own reply on Wine. */
+static void CheckWineReplyLifetime()
+{
+  const DWORD pid = GetCurrentProcessId();
+  const UINT64 line = Hash(L"同じ台詞");
+  MeguLitEmbed::Arm(Format, pid, line);
+  HANDLE previousHost = MeguLitEmbed::Open(Format, pid, line);
+  HANDLE twin = MeguLitEmbed::Take(Format, pid, line);
+  SetEvent(previousHost);
+  Check(WaitForSingleObject(twin, 0) == WAIT_OBJECT_0, "the twin receives its own reply");
+  CloseHandle(twin);
+
+  MeguLitEmbed::Arm(Format, pid, line);
+  HANDLE selected = MeguLitEmbed::Take(Format, pid, line);
+  Check(WaitForSingleObject(selected, 0) == WAIT_TIMEOUT, "the previous twin reply cannot wake the selected line");
+  CloseHandle(previousHost);
+  HANDLE currentHost = MeguLitEmbed::Open(Format, pid, line);
+  SetEvent(currentHost);
+  Check(WaitForSingleObject(selected, 0) == WAIT_OBJECT_0, "the selected line receives its own reply");
+  CloseHandle(currentHost);
+  CloseHandle(selected);
+}
+
 int main(int argc, char **argv)
 {
   Old = argc > 1 && !strcmp(argv[1], "--old");
+  if (argc > 1 && !strcmp(argv[1], "--wine"))
+    CheckWineReplyLifetime();
   CheckCacheIdentity();
   timeBeginPeriod(1);
   std::thread host(Host);

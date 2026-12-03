@@ -21,6 +21,9 @@ mod hot_assets;
 mod reader_pointer;
 #[cfg(target_os = "macos")]
 mod macos_reader;
+#[cfg(all(target_os = "macos", feature = "macos-reader-test"))]
+#[path = "../macos/tests/reader_source_smoke.rs"]
+mod reader_source_smoke;
 #[cfg(windows)]
 mod window_chrome;
 use serde_json::{json, Value};
@@ -225,7 +228,7 @@ async fn reader_connect(window:tauri::WebviewWindow,state:State<'_,DesktopState>
     if window.label()!="reader"{return Err("INVALID_READER_WINDOW".into());}
     #[cfg(target_os = "macos")]
     {
-        let _ = state;
+        macos_reader::watch_source(&window, state.root.clone());
         return Ok(json!({"windowReady":true,"attached":false}));
     }
     #[cfg(not(target_os = "macos"))]
@@ -309,14 +312,20 @@ fn run_service(root: PathBuf, request: Value) -> Result<Value, String> { broker:
 #[tauri::command]
 async fn service(request: Value, state: State<'_, DesktopState>, _window: tauri::WebviewWindow) -> Result<Value, String> {
     #[cfg(target_os = "macos")]
+    if request["action"] == "reader_attach" { return Err("NATIVE_WINDOW_REQUIRED".into()); }
+    #[cfg(target_os = "macos")]
     macos_reader::regions(&_window, &request);
     #[cfg(target_os = "macos")]
     let (request, capture_target) = macos_reader::capture_request(&_window, request).await?;
     let root = state.root.clone();
     let anki_open = request.get("action").and_then(|v| v.as_str()) == Some("anki_open");
+    #[cfg(target_os = "macos")]
+    let update_keys = matches!(request["action"].as_str(), Some("hotkeys_get" | "hotkeys_save" | "hotkeys_pause"));
     let mut result = tauri::async_runtime::spawn_blocking(move || run_service(root, request)).await.map_err(|e| e.to_string())??;
     #[cfg(target_os = "macos")]
     macos_reader::verify_capture(&_window, capture_target).await?;
+    #[cfg(target_os = "macos")]
+    if update_keys { macos_reader::keys(&_window, &result); }
     // E215.9 (user: Anki's add-ons window never appeared): only the process that holds the foreground may hand it on,
     // and after the click that is MeguLit itself. So this window process brings Anki forward and presses Anki's own
     // shortcut (Ctrl+Shift+A add-ons; on a deck overview O options, C custom study).
@@ -668,6 +677,12 @@ fn main() {
         .invoke_handler(tauri::generate_handler![yui::yui_stage, yui::yui_detail, service, tray_menu::tray_menu_action, window_action, set_ui_zoom, pick_executable, pick_patch_file, pick_image, pick_directories, pick_backup, set_tray_language, reader_open, reader_connect, reader_restart, read_clipboard, moji_login, kanji_go_open, kanji_go_embed, kanji_go_hide, app_exit_for_update, hot_reload])
         .setup(move |app| {
             broker::attach(app.handle().clone());
+            #[cfg(all(target_os = "macos", feature = "macos-reader-test"))]
+            if headless && std::env::args().any(|arg| arg == "--reader-source-test") {
+                std::fs::create_dir_all(app.state::<DesktopState>().root.join("logs"))?;
+                reader_source_smoke::start(app.handle().clone());
+                return Ok(());
+            }
             if !headless {
                 app.manage(TrayItems{language:std::sync::Mutex::new("zh".into())});
                 if elevated { tray_menu::install(app.handle(), true)?; }

@@ -141,17 +141,21 @@ namespace MeguLitEmbed
       CloseHandle(t.ev);
     t = Ticket();
   }
-  inline HANDLE Open(const char *format, DWORD pid, UINT64 name)
+  inline HANDLE Open(const char *format, DWORD pid, UINT64 name, BOOL manualReset = TRUE)
   {
     char eventname[200];
     sprintf_s(eventname, format, (unsigned long)pid, (unsigned long long)name);
-    return CreateEventA(nullptr, TRUE, FALSE, eventname);
+    return CreateEventA(nullptr, manualReset, FALSE, eventname);
   }
   inline void Arm(const char *format, DWORD pid, UINT64 name)
   {
     Drop();
     Ticket &t = ThreadTicket();
-    t.ev = Open(format, pid, name);
+    /* LunaHost opens this event after the request goes out. A Wine callback may
+       still own its handle when the next context asks about the same line.
+       Consume each reply once there, even if the named object stays alive. */
+    static const BOOL manualReset = GetProcAddress(GetModuleHandleW(L"ntdll.dll"), "wine_get_version") == nullptr;
+    t.ev = Open(format, pid, name, manualReset);
     t.pid = pid;
     t.name = name;
   }

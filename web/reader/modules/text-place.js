@@ -349,15 +349,21 @@
     const sentence = target()?.querySelector('.sentence-text:not(.megulit-old-line)'), current = readerLine();
     if (current && text && (current === text || current.includes(text) && text.length / current.length >= .6)) bandRetired = {sentence,sequence:sentence.dataset.sequence,text:current};
   }
-  function placeBand(win, sentence, region, text) {
-    const client = b.gameArea?.(), ref = region?.client;
-    if (!client || !(ref?.[0] > 0 && ref[1] > 0 && region.w > 0 && region.h > 0)) return false;
+  b.gameReferenceRect = (region, client = b.gameArea?.()) => {
+    const ref = region?.client;
+    if (!client || !(ref?.[0] > 0 && ref[1] > 0 && region.w > 0 && region.h > 0)) return null;
     const scale = Math.min(client.width / ref[0], client.height / ref[1]);
     const x = client.left + (client.width - ref[0] * scale) / 2, y = client.top + (client.height - ref[1] * scale) / 2;
+    return {left:x + region.x * scale, top:y + region.y * scale,
+      right:x + (region.x + region.w) * scale, bottom:y + (region.y + region.h) * scale, scale};
+  };
+  function placeBand(win, sentence, region, text) {
+    const client = b.gameArea?.(), rect = b.gameReferenceRect(region, client);
+    if (!rect) return false;
     const minX = Math.max(2, client.left + 2), maxX = Math.min(innerWidth - 2, client.left + client.width - 2);
     const minY = Math.max(2, client.top + 2), maxY = Math.min(innerHeight - 2, client.top + client.height - 2);
-    const left = Math.max(minX, x + region.x * scale), right = Math.min(maxX, x + (region.x + region.w) * scale);
-    const top = Math.max(minY, y + region.y * scale), bottom = Math.min(maxY, y + (region.y + region.h) * scale);
+    const left = Math.max(minX, rect.left), right = Math.min(maxX, rect.right);
+    const top = Math.max(minY, rect.top), bottom = Math.min(maxY, rect.bottom);
     if (right - left < 40 || bottom - top < 12) return false;
     const records = page?.lines || [], cur = records.findLast(l => [...l.text].filter(c => !blank(c)).join('').includes(text));
     // An armed page can hold several visible native lines at once. Keep their own rows and move the page as a unit.
@@ -387,7 +393,7 @@
     set(win,'--megulit-band-ruby-room',ruby ? Math.max(.15, ruby + .32 - (pitch - 1) * .5) + 'em' : '0px');
     // Follow the engine's em unless the user chose a size or disabled style sync.
     // The Japanese wraps at the box width. game-fit positions the translation separately.
-    const em = Number(region.size) * scale;
+    const em = Number(region.size) * rect.scale;
     if (em > 4 && prefs.sizeSource !== 'user' && prefs.autoGameStyle !== false) set(win,'--megulit-band-jp-size',em.toFixed(2)+'px'); else win.style.removeProperty('--megulit-band-jp-size');
     for (const [key,value] of Object.entries({left:l+'px',width:width+'px','max-width':width+'px',height:'auto',right:'auto',bottom:'auto',margin:'0'})) set(win,key,value);
     // A large manual font may need extra rows before the translation arrives.

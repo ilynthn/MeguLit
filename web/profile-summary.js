@@ -30,6 +30,7 @@ const settingNames = {
  'source.versionMatch':'版本层怎么认',
  'placement.firstLineAnchor':'首行定位基准',
  'placement.dialogueArea':'游戏对话区参考位置',
+ 'placement.speakerArea':'游戏姓名框参考位置',
  'placement.lineOffsetY':'原文行垂直偏移（像素）',
  'placement.drawWhileBlanking':'隐藏过程中由阅读器绘制原文',
  'placement.translationGrowsDown':'译文只向下展开','placement.bottomReserveLines':'底部按钮区预留行数',

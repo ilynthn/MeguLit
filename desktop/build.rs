@@ -23,9 +23,10 @@ fn build_reader_panel() {
     assert!(status.success(), "Archive AppKit reader panel");
     println!("cargo:rerun-if-changed=macos/ReaderPanel.h");
     println!("cargo:rerun-if-changed=macos/ReaderPanel.m");
+    println!("cargo:rerun-if-changed=macos/ReaderKeys.h");
     println!("cargo:rustc-link-search=native={}",out.display());
     println!("cargo:rustc-link-lib=static=megulit_panel");
-    for framework in ["AppKit", "WebKit", "CoreGraphics"] {
+    for framework in ["AppKit", "WebKit", "CoreGraphics", "Carbon"] {
         println!("cargo:rustc-link-lib=framework={framework}");
     }
 }

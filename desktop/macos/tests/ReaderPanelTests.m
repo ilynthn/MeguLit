@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #import "../ReaderPanel.h"
+#import "../ReaderKeys.h"
 #include <unistd.h>
 
 static void require(BOOL result, NSString *reason) {
@@ -12,6 +13,13 @@ static void settle(void) {
 
 int main(void) {
     @autoreleasepool {
+        UInt32 key, modifiers;
+        require(readerKey(@"Alt+T", &key, &modifiers) && key == kVK_ANSI_T && modifiers == optionKey,
+            @"reader menu default was not mapped to Option-T");
+        require(readerKey(@"Ctrl+Alt+9", &key, &modifiers) && key == kVK_ANSI_9 && modifiers == (controlKey|optionKey),
+            @"custom reader shortcut ignored");
+        require(!readerKey(@"A", &key, &modifiers) && !readerKey(@"MouseX1", &key, &modifiers),
+            @"reserved ordinary game input");
         [NSApplication sharedApplication];
         [NSApp setActivationPolicy:NSApplicationActivationPolicyRegular];
         [NSApp finishLaunching];

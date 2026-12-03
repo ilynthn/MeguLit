@@ -24,10 +24,11 @@ class LocalLlm{
   this.extract=extract||((zip,dir)=>new Promise((resolve,reject)=>execFile(path.join(process.env.SystemRoot||'C:\\Windows','System32','tar.exe'),['-xf',zip,'-C',dir],{windowsHide:true},e=>e?reject(e):resolve())));
  }
  log(line){if(!this.logFile)return;try{fs.appendFileSync(this.logFile,new Date().toISOString()+' '+line+'\n');}catch{}}
- exe(){const direct=path.join(this.dir,'llama-server.exe');if(fs.existsSync(direct))return direct;
+ exe(){if(process.platform==='darwin')return '';const direct=path.join(this.dir,'llama-server.exe');if(fs.existsSync(direct))return direct;
   try{for(const d of fs.readdirSync(this.dir,{withFileTypes:true}))if(d.isDirectory()){const p=path.join(this.dir,d.name,'llama-server.exe');if(fs.existsSync(p))return p;}}catch{}return '';}
- status(){const j=this.job;return {placement:this.server&&this.placement?this.placement:null,version:RUNTIME.version,size:RUNTIME.size,installed:!!this.exe(),running:!!this.server,starting:!!this.starting,model:this.server?.model||'',modelId:this.server?.modelId||'',ngl:this.server?Number(this.server.ngl):null,ctx:this.server?.ctx||null,job:j?{state:j.state,received:j.received,total:j.total,error:j.error}:null};}
+ status(){const j=this.job;return {placement:this.server&&this.placement?this.placement:null,...(process.platform==='darwin'?{external:true,version:'',size:0}:{version:RUNTIME.version,size:RUNTIME.size}),installed:!!this.exe(),running:!!this.server,starting:!!this.starting,model:this.server?.model||'',modelId:this.server?.modelId||'',ngl:this.server?Number(this.server.ngl):null,ctx:this.server?.ctx||null,job:j?{state:j.state,received:j.received,total:j.total,error:j.error}:null};}
  download(){
+  if(process.platform==='darwin')throw Error('LOCAL_SERVER_OFFLINE');
   if(this.job?.state==='downloading')return this.status();
   const controller=new AbortController(),job={state:'downloading',received:0,total:RUNTIME.size,error:'',controller};this.job=job;
   const zip=path.join(this.root,'runtime',RUNTIME.file),stage=this.dir+'.new';
@@ -80,6 +81,7 @@ class LocalLlm{
   const target=this.local(options);if(!target)return;
   if(this.server&&this.server.port===target.port&&await this.alive(target.origin))return;
   if(!this.server&&(await this.owner(target))==='user')return; // the user's own server
+  if(process.platform==='darwin')throw Error('LOCAL_SERVER_OFFLINE');
   if(this.starting)return this.starting;
   /* v1.1.1: the model alone cannot translate. Fetch the pinned runtime in the background and say so, instead of failing
      every line; the next line after the download finishes starts the server. */

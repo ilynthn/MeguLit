@@ -11,6 +11,7 @@ class Runtime {
  forgetTextPath(session){this.textPaths?.delete(session);}
  stopReading(){
   if(this.readingStopPending)return this.readingStopPending;
+  this.macTextSession?.close();
   this.bindGeneration=(this.bindGeneration||0)+1;this.pendingGame='';this.pendingExecutable='';this.readerReady=false;this.readerPhase='not-started';const reader=this.reader,paths=[...(this.textPaths||[])];
   let resolve,reject;const result=new Promise((yes,no)=>{resolve=yes;reject=no;});this.readingStopPending=result;result.catch(()=>{});
   const work=(async()=>{const results=await Promise.allSettled([()=>reader?.stop(),...paths.map(p=>()=>p.stop())].map(async stop=>stop()));
@@ -25,7 +26,7 @@ class Runtime {
  prepareGame(executable,{enter=true}={}){if(this.libraryOnly())return;this.pendingGameEnter=enter;this.pendingGame=path.basename(executable,path.extname(executable));this.pendingExecutable=executable;this.reader?.selectGame(this.pendingGame,enter,executable);}
  // Point the hook at the Japanese original index for this executable, or clear it.
  learning(){return this.localLearning??=new(require('../core/learning-native.cjs').LocalLearning)(this.root,message=>this.emit('reader-event',message));}
- ankiProcess(){return this.ankiRunner??=new(require('../core/anki-process.cjs').AnkiProcess)({root:this.root,config:()=>this.config(),log:line=>{try{require('node:fs').appendFileSync(path.join(this.root,'logs','anki-process.log'),new Date().toISOString()+' '+line+'\n');}catch{}}});}
+ ankiProcess(){const Runner=process.platform==='darwin'?require('../core/macos/anki.cjs').MacAnkiProcess:require('../core/anki-process.cjs').AnkiProcess;return this.ankiRunner??=new Runner({root:this.root,config:()=>this.config(),log:line=>{try{require('node:fs').appendFileSync(path.join(this.root,'logs','anki-process.log'),new Date().toISOString()+' '+line+'\n');}catch{}}});}
  services(){return this.serviceManager??=new(require('../core/services.cjs').Services)(this.root);}
  speech(){return this.speechEngine??=new(require('../core/speech.cjs').Speech)(path.join(this.root,'cache'),undefined,{onSpeakers:list=>this.services().rememberSpeakers(list)});}
  models(){return this.modelStore??=new(require('../core/model-store.cjs').ModelStore)(this.root);}
@@ -145,7 +146,9 @@ case 'library_scan':{this.libraryScans??=new(require('./library-scan.cjs').Libra
    case 'reader_health':{if(this.libraryOnly())return {saved:false,libraryOnly:true};const phase=String(request.phase||'').slice(0,100),error=String(request.error||'').slice(0,3000);this.readerReady=phase==='ready'&&!error;this.readerPhase=phase;this.readerError=error;if(error)await this.reader?.stop();this.emit('reader-health',this.readerStatus());require('node:fs').appendFileSync(path.join(this.root,'logs','reader-startup.log'),new Date().toISOString()+' '+phase+' '+error+'\n');return {saved:true};}
    case 'reader_bootstrap':return {readerLayout:require('../core/profiles/defaults.cjs').layout,native:{...require('./settings.cjs').nativeDefaults,...readJSON(path.join(this.folder,'native-preferences.json'))},engines:Object.fromEntries(Object.entries(require('../core/engines.cjs').ENGINES).map(([name,engine])=>[name,{label:engine.label,hidden:!!engine.hidden,group:engine.group,kind:engine.kind,keyless:!!engine.keyless,editable:!!engine.editable,pair:!!engine.pair,baseUrl:engine.baseUrl,model:engine.model||'',models:require('../core/engines.cjs').modelsFor(name),hint:engine.hint||''}])),models:{gpt:require('../core/engines.cjs').modelsFor('gpt'),deepseek:require('../core/engines.cjs').modelsFor('deepseek')}};
    case 'reader_detach':await this.stopReading();return {stopped:true};
-   case 'reader_attach':{if(this.readingStopPending)await this.readingStopPending;if(this.reader?.stopping)await this.reader.stopping;if(this.readingStopFailed||this.reader?.stopFailed)await this.stopReading();if(this.libraryOnly())return {libraryOnly:true,attached:false};if(!this.reader||this.reader.closed)this.reader=new(require('./reader.cjs').Reader)(this);return this.reader.attach(request);}
+   case 'reader_attach':{if(this.readingStopPending)await this.readingStopPending;if(this.reader?.stopping)await this.reader.stopping;if(this.readingStopFailed||this.reader?.stopFailed)await this.stopReading();if(this.libraryOnly())return {libraryOnly:true,attached:false};if(!this.reader||this.reader.closed)this.reader=new(require('./reader.cjs').Reader)(this);
+    if(process.platform==='darwin')return require('./macos/reader-events.cjs').bind(this, request.macTarget, process.env.MEGULIT_READER_SOURCE);
+    return this.reader.attach(request);}
    case 'reader_message':return (this.reader??=new(require('./reader.cjs').Reader)(this)).message(request.message);
    case 'reader_invoke':return (this.reader??=new(require('./reader.cjs').Reader)(this)).invoke(request.command,request.args);
    case 'model_status':return {...this.models().status(),runtime:this.local().status()};
@@ -154,7 +157,7 @@ case 'library_scan':{this.libraryScans??=new(require('./library-scan.cjs').Libra
    case 'local_models':{const provider=String(request.provider||''),baseUrl=String(request.baseUrl||''),llm=this.local(),target=llm.local({provider,baseUrl});
     if(target){const who=await llm.owner(target);
      if(who==='megulit')return {managed:true,running:true,loaded:llm.status().model,models:[],reachable:true};
-     if(who==='none')return {managed:true,running:false,loaded:'',models:[],reachable:false};}
+     if(who==='none')return {managed:process.platform!=='darwin',running:false,loaded:'',models:[],reachable:false};}
     return {managed:false,...await require('../core/local-models.cjs').list(globalThis.fetch,{provider,baseUrl})};}
    /* 2026-11-29 which local model this computer can run, and how (core/hardware-advisor.cjs): read on this computer only, for the
       settings page's model picker. The downloaded models' own GGUF headers and sizes replace the built-in guesses. */

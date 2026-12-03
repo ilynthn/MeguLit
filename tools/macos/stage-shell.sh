@@ -21,4 +21,5 @@ bash "$repo/tools/macos/stage-dictionaries.sh" "$dest/runtime"
 for tree in core services web "The Seed"; do
   ditto "$repo/$tree" "$dest/$tree"
 done
+bash "$repo/tools/macos/build-key-vault.sh" "$dest/native"
 echo "Staged macOS shell: $dest/megulit"
