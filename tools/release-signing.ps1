@@ -37,3 +37,18 @@ function Get-ReleaseFile([string]$Path) {
   $file = Get-Item -LiteralPath $Path
   [pscustomobject]@{ name = $file.Name; size = $file.Length; sha256 = (Get-FileHash -LiteralPath $file.FullName).Hash.ToLowerInvariant() }
 }
+
+# 2026-12-04 (v1.4.27 shipped without the Unity text plugin: only test builds staged one, and nothing here asked for it):
+# every file setup/unity-text/pack.json lists must be in the package, at its listed size.
+function Assert-ReleaseUnityTextPack([string]$Root, [string]$ZipPath) {
+  $pack = Get-Content -LiteralPath (Join-Path $Root 'setup/unity-text/pack.json') -Raw | ConvertFrom-Json
+  Add-Type -AssemblyName System.IO.Compression.FileSystem
+  $zip = [IO.Compression.ZipFile]::OpenRead($ZipPath)
+  try {
+    foreach ($file in @([pscustomobject]@{ path = 'pack.json'; size = $null }) + @($pack.files)) {
+      $entry = $zip.GetEntry("MeguLit/setup/unity-text/$($file.path)")
+      if (-not $entry) { throw "Package has no setup/unity-text/$($file.path) (Unity text plugin pack)" }
+      if ($null -ne $file.size -and $entry.Length -ne $file.size) { throw "Package has another setup/unity-text/$($file.path) than pack.json lists" }
+    }
+  } finally { $zip.Dispose() }
+}
