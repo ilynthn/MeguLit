@@ -92,7 +92,8 @@
     inline + ' .sentence-text:not(.megulit-old-line):not(#megulit-x){white-space:pre-line!important}',
     inline.replace('html body.', 'html body.megulit-jp-one-line.') + ' .sentence-text:not(.megulit-old-line):not(#megulit-x),' + inline + '.megulit-game-rows .sentence-text:not(.megulit-old-line):not(#megulit-x){white-space:normal!important}',
     inline + ' .megulit-cn-output br.megulit-cn-br{display:none!important}',
-    inline + ' .megulit-cn-row:has(.megulit-cn-output:not([hidden]):not(:empty))::before{content:" ";white-space:pre;word-spacing:max(0px,var(--megulit-gal-gap,0px))}',
+    inline + ' .megulit-cn-row.megulit-fit-block:not([hidden]),' + inline + ' .megulit-cn-row.megulit-fit-block .megulit-cn-output:not([hidden]){display:block!important}',
+    inline + ' .megulit-cn-row:not(.megulit-fit-block):has(.megulit-cn-output:not([hidden]):not(:empty))::before{content:" ";white-space:pre;word-spacing:max(0px,var(--megulit-gal-gap,0px))}',
   ].join('\n');
   document.head.append(style);
   const blank = c => /^[\s　​﻿]*$/.test(c);
@@ -190,7 +191,13 @@
     if (inlineTranslation) {
       const limit = Math.min(innerWidth, cx0 + cwc);
       set(win, 'max-width', Math.max(40, limit - Math.max(cx0, win.getBoundingClientRect().left)) + 'px');
-      return;
+      if (row?.classList.contains('megulit-fit-block')) {
+        row.classList.remove('megulit-fit-block');
+        for (const p of ['max-height','overflow-y','overscroll-behavior']) row.style.removeProperty(p);
+        for (const n of [row,...parts]) n.style.removeProperty('font-size');
+      }
+      if (!row || row.getBoundingClientRect().bottom <= workLimit()) return;
+      row.classList.add('megulit-fit-block');
     }
     /* 2026-11-20 (user, CHAOS;CHILD: 「译文咋没对齐」「译文排版同步一下」): the translation takes the Japanese block's width and side,
        centred under a centred page, from the first character of a left-aligned box; never narrower than half the box (a short line keeps a readable translation).
@@ -210,7 +217,7 @@
        fills the screen; when the work area has room for the translation below the game window it goes there at full size (the rule further down) */
     /* 2026-11-21 (owner's second recording, 千恋＊万花: the translation went out of sight below the window): MeguLit's own surface may end before
        the work area does (the overlay spans the reader and the game, not always the desktop); what is drawn past its bottom is not seen */
-    const workLimit = () => { const i = b.galLayoutInfo?.(), d = devicePixelRatio || 1; return Math.min(Number.isFinite(i?.workBottom) && i.workBottom > 0 ? i.workBottom / d : innerHeight, innerHeight) - 8; };
+    function workLimit() { const i = b.galLayoutInfo?.(), d = devicePixelRatio || 1; return Math.min(Number.isFinite(i?.workBottom) && i.workBottom > 0 ? i.workBottom / d : innerHeight, innerHeight) - 8; }
     /* 2026-11-21 (owner, 千恋＊万花: 「日文被挤上去」 when the translation came in late): every fit decision takes the row at the room
        its translation will need (inject.js translationReserve), so the Japanese is placed on the first frame and stays when the text lands */
     /* 2026-11-21 incr9: 18468201 (decide with the reserved translation room) put the Japanese a row up on almost every named line of
@@ -225,14 +232,14 @@
     // A dialogue box with downward growth keeps its first glyph at the measured origin
     // even while the new Japanese wraps differently pending the engine's row breaks.
     const growsDown = window.MeguLitProfile?.get?.('placement.translationGrowsDown', false) === true;
-    if (!growsDown && !anchor.estimated && !anchor.center && tr && tr.height) { const glyph = tr.height, uiLimit = cy0 + chc - glyph * 2;
+    if (!inlineTranslation && !growsDown && !anchor.estimated && !anchor.center && tr && tr.height) { const glyph = tr.height, uiLimit = cy0 + chc - glyph * 2;
       sentence.style.removeProperty('line-height'); let sx = sentence.getBoundingClientRect();
       if (sx.bottom > uiLimit && sentence.querySelector('br.megulit-row-br')) { set(sentence, 'line-height', closeRows(sentence)); sx = sentence.getBoundingClientRect(); }
       if (sx.bottom > uiLimit) { const up = Math.min(sx.bottom - uiLimit, Math.max(0, win.getBoundingClientRect().top - cy0)); set(win, 'top', (parseFloat(win.style.top) || win.getBoundingClientRect().top) - up + 'px'); }
     }
     // A GPU-placed dialogue can move to the client edge. Move only the translation so the Japanese keeps its anchor.
-    if (row && anchor.gpu && !page && tr?.height) {
-      const rb = rowRect(), top = Math.max(0, cy0), bottom = Math.min(cy0 + chc, workLimit());
+    function placeInFreeSpace(bottom) {
+      const rb = rowRect(), top = Math.max(0, cy0);
       if (rb.height > 0 && rb.bottom > bottom && bottom > top) {
         const jp = sentence.getBoundingClientRect(), gap = Math.max(4, tr.height * .2);
         const upperEdge = Math.min(bottom, jp.top - gap), lowerEdge = Math.max(top, rb.top, jp.bottom + gap);
@@ -245,10 +252,11 @@
           }
           const y = above ? upperEdge - Math.min(room, rb.height) : lowerEdge;
           set(row, 'translate', '0 ' + (y - rb.top) + 'px');
-          return;
+          return true;
         }
       }
     }
+    if (row && anchor.gpu && !page && tr?.height && placeInFreeSpace(Math.min(cy0 + chc, workLimit()))) return;
     if (row && roomBelow && !anchor.center && tr && tr.height) { const glyph = tr.height;
       /* 2026-11-21 (owner's third recording, 千恋＊万花, speaker row + one line: the translation left a box that had a free third row for below
          the window): the two glyph rows kept clear under the last text row are for MeguLit's Japanese (CHAOS;CHILD's AUTO/SKIP); the game's own
@@ -285,7 +293,7 @@
       const available = Math.floor(limit - rb.top), oneLine = parseFloat(getComputedStyle(parts[0] || row).lineHeight) || cnBase * 1.4;
       if (rb.bottom > limit && available >= oneLine) {
         set(row, 'max-height', available + 'px'); set(row, 'overflow-y', 'auto'); set(row, 'overscroll-behavior', 'contain');
-      }
+      } else if (rb.bottom > limit && tr?.height) placeInFreeSpace(limit);
     }
   }
   function release(fallback = false, repin = true) {
@@ -297,7 +305,7 @@
     for (const br of document.querySelectorAll('br.megulit-row-br,br.megulit-cn-br')) br.remove();
     for (const w of document.querySelectorAll('.megulit-anchor-center,.megulit-page-fresh')) w.classList.remove('megulit-anchor-center', 'megulit-page-fresh');
     for (const w of document.querySelectorAll('.megulit-anchor-window')) { w.style.removeProperty('max-width'); for (const o of w.querySelectorAll('.megulit-cn-row,.megulit-cn-row *')) for (const p of ['font-size', 'max-height', 'overflow-y', 'overflow']) o.style.removeProperty(p); }
-    for (const w of document.querySelectorAll('.megulit-anchor-window')) { w.classList.remove('megulit-anchor-window', 'megulit-game-rows', 'megulit-rows-predicted'); w.style.removeProperty('--megulit-centre-width'); const cr = w.querySelector('.megulit-cn-row'); if (cr) for (const p of ['max-width', 'margin-left', 'margin-right', 'max-height', 'overflow-y', 'overscroll-behavior', 'translate']) cr.style.removeProperty(p); for (const p of ['left', 'top', 'right', 'bottom', 'margin', 'min-width']) w.style.removeProperty(p); const s = w.querySelector('.sentence-text'); for (const p of ['line-height', '--megulit-anchor-scale']) s?.style.removeProperty(p); }
+    for (const w of document.querySelectorAll('.megulit-anchor-window')) { w.classList.remove('megulit-anchor-window', 'megulit-game-rows', 'megulit-rows-predicted'); w.style.removeProperty('--megulit-centre-width'); const cr = w.querySelector('.megulit-cn-row'); cr?.classList.remove('megulit-fit-block'); if (cr) for (const p of ['max-width', 'margin-left', 'margin-right', 'max-height', 'overflow-y', 'overscroll-behavior', 'translate']) cr.style.removeProperty(p); for (const p of ['left', 'top', 'right', 'bottom', 'margin', 'min-width']) w.style.removeProperty(p); const s = w.querySelector('.sentence-text'); for (const p of ['line-height', '--megulit-anchor-scale']) s?.style.removeProperty(p); }
     document.body.classList.toggle('megulit-place-fallback', fallback === true);
     for (const w of document.querySelectorAll('.megulit-place-window')) {
       w.classList.remove('megulit-place-window');

@@ -53,7 +53,7 @@
    'html body.megulit-gal-bound'+own+' .sentence-window.megulit-ocr-notice{translate:0 var(--notice-shift,0px)!important;box-sizing:border-box!important;max-height:var(--notice-height)!important;overflow-y:auto!important;overscroll-behavior:contain}';
   (d.head||d.documentElement).append(css);
   let fit=1,shift=0,room=0,cnOffset=0,line='',frame=0,clientGeometry='';
-  let notice=false,noticeWindow=null,noticeShift=0;
+  let notice=false,noticeWindow=null,noticeShift=0,blockRow=null;
   const main=()=>[...d.querySelectorAll('.sentence-window')].find(n=>!n.classList.contains('megulit-island-page'));
   function set(){const r=d.documentElement.style,c=d.body.classList;
    r.setProperty('--megulit-fit',String(fit));r.setProperty('--megulit-fit-shift',shift+'px');r.setProperty('--megulit-fit-room',Math.max(0,room)+'px');
@@ -66,7 +66,8 @@
    noticeWindow.scrollTop=0;noticeWindow=null;noticeShift=0;
    w.__megulitHitRegionsRefresh?.();
   }
-  function reset(){clearNotice();if(fit===1&&shift===0&&room===0&&cnOffset===0)return;fit=1;shift=0;room=0;cnOffset=0;set();}
+  function clearBlock(){if(blockRow){blockRow.classList.remove('megulit-fit-block');blockRow=null;}}
+  function reset(){clearNotice();clearBlock();if(fit===1&&shift===0&&room===0&&cnOffset===0)return;fit=1;shift=0;room=0;cnOffset=0;set();}
   // OCR joins the paragraphs of an opening notice into one screen. Place the whole clickable block inside the client.
   function fitNotice(win,client){
    if(noticeWindow!==win){clearNotice();noticeWindow=win;}
@@ -89,6 +90,8 @@
   // Measure the actual output at its live width, with the Japanese already pinned in normal flow.
   function fitTranslation(cn,limit,win,client){
    let next=1,cap=0,offset=0;
+   const cnRow=cn?.closest('.megulit-cn-row');
+   clearBlock();
    if(cn?.dataset.state==='ready'&&!cn.hidden&&cn.textContent.trim()&&cn.getClientRects().length){
     if(fit===1&&cnOffset===0&&shift===0&&room===0&&cn.getBoundingClientRect().bottom<=limit)return;
     const base=parseFloat(w.getComputedStyle(cn).getPropertyValue('--megulit-gal-cn-size'));
@@ -101,11 +104,15 @@
       inline.setProperty('font-size',base*scale+'px','important');
       return cn.getBoundingClientRect();
      };
-     // Measure at the row's natural position even if its previous translation moved above the Japanese.
-     const at=limit+cnOffset;
+     const min=b.galPreferences?.()?.translationAutoShrink===false?1:MIN;
+     // A non-replaced inline cannot be translated or scrolled. Keep inline wrapping
+     // while it fits, then measure only the overflowing translation as its own block.
+     const inlineFlow=cnRow&&w.getComputedStyle(cn).display==='inline';
+     if(inlineFlow&&measureAt(min).bottom>limit){blockRow=cnRow;blockRow.classList.add('megulit-fit-block');}
+     // A previously translated block still has the old offset while it is measured.
+     const at=limit+(inlineFlow&&!blockRow?0:cnOffset);
      const full=measureAt(1);
      if(full.bottom>at){
-      const min=b.galPreferences?.()?.translationAutoShrink===false?1:MIN;
       const smallest=measureAt(min);
       if(smallest.bottom>at){
        next=min;

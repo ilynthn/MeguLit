@@ -82,6 +82,36 @@ test('星空鉄道とシロの旅: a two-row translation under two Japanese rows
   await t.test('calibrated overlay keeps the first glyph when the two-row translation arrives', () => {
     for (const measure of shown) assert.deepEqual(measure.ready, measure.pending);
   });
+  await t.test('inline translation at the bottom keeps the first glyph and every translated row inside the client', async () => {
+    const source = '次の駅で降りる。';
+    const translation = '列车到了下一站以后就下车，一起去看清晨的海。'.repeat(4);
+    await page.evaluate(source => {
+      const b = window.__megulitChinese;
+      b.applyGalPreferences({translationInline:true, translationAutoShrink:false}, {persist:false});
+      b.galLayout({readerX:576, readerY:850, readerWidth:460, readerHeight:60, clientX:320, clientY:191, clientWidth:1280, clientHeight:720, workBottom:1032});
+      b.galStatus({hookActive:true, hookSequence:21, hookSource:source, hookSourceOrigin:'live'});
+    }, source);
+    const pending = await firstGlyph();
+    await page.evaluate(([source, translation]) => window.__megulitChinese.deliverBackfill(source, translation, 'better', {source:'machine', target:'zh'}), [source, translation]);
+    await page.waitForFunction(translation => document.querySelector('.megulit-hook-reader .megulit-cn-output')?.textContent === translation, translation);
+    const ready = await firstGlyph();
+    const bounds = await page.evaluate(() => {
+      const output = document.querySelector('.megulit-hook-reader .megulit-cn-output');
+      const range = document.createRange(); range.selectNodeContents(output);
+      const rect = range.getBoundingClientRect();
+      return {top:rect.top, bottom:rect.bottom, inline:document.body.classList.contains('megulit-inline-translation')};
+    });
+    t.diagnostic(JSON.stringify({inline:bounds, pending, ready}));
+    await shot('inline');
+    assert.equal(bounds.inline, true);
+    assert.deepEqual(ready,pending);
+    assert.ok(bounds.top >= CLIENT.y && bounds.bottom <= BOTTOM, 'translated ink inside the game client '+JSON.stringify(bounds));
+    await page.evaluate(() => {
+      const b=window.__megulitChinese;
+      b.applyGalPreferences({translationInline:false,translationAutoShrink:true}, {persist:false});
+      b.galLayout({readerX:576,readerY:738,readerWidth:768,readerHeight:173,clientX:320,clientY:191,clientWidth:1280,clientHeight:720,workBottom:1032});
+    });
+  });
   const jp = '青い空を見上げる。', zh = '抬头看向天空。';
   for (const [path, sequence] of [['Unity TMP band', 4], ['KiriKiri placed glyphs', 5]]) {
     await t.test(path + ' keeps the first glyph as the translation grows', async () => {
