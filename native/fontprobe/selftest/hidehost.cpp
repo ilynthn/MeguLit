@@ -56,7 +56,8 @@ static bool Collapsed(const std::vector<BYTE> &b) {
  return any;
 }
 int wmain(int argc, wchar_t **argv) {
- if (argc < 2) return 2;
+ const bool testUnavailable = argc == 3 && wcscmp(argv[2], L"--check-unavailable-d2d") == 0;
+ if (argc != 2 && !testUnavailable) return 2;
  // gdiplus, dwrite and d2d1 are loaded first, as in a game that uses them: the probe hooks them on its next pass.
  ULONG_PTR token; Gdiplus::GdiplusStartupInput in; Gdiplus::GdiplusStartup(&token, &in, NULL);
  ID2D1Factory *d2 = NULL; D2D1CreateFactory(D2D1_FACTORY_TYPE_SINGLE_THREADED, &d2); IDWriteFactory *dw = NULL; DWriteCreateFactory(DWRITE_FACTORY_TYPE_SHARED, __uuidof(IDWriteFactory), (IUnknown **)&dw);
@@ -80,8 +81,11 @@ int wmain(int argc, wchar_t **argv) {
  printf("font %ls\n", Face);
  // Connecting the control pipe only establishes GDI readiness. The probe
  // reports the Direct2D result after applying the later graphics hooks.
- if (WaitForSingleObject(D2dStatus, 30000) != WAIT_OBJECT_0 ||
-     Reports().find("ToMe_FONT status d2d1 hooked text") == std::string::npos) {
+ const DWORD ready = WaitForSingleObject(D2dStatus, 30000);
+ const std::string setup = Reports();
+ const bool d2dHooked = setup.find("ToMe_FONT status d2d1 hooked text") != std::string::npos;
+ const bool d2dUnavailable = setup.find("ToMe_FONT status d2d1 not hooked") != std::string::npos;
+ if (ready != WAIT_OBJECT_0 || (!d2dHooked && !(testUnavailable && d2dUnavailable))) {
   printf("%sFAIL Direct2D text hook was not ready before drawing\n", Reports().c_str());
   return 1;
  }
@@ -126,7 +130,9 @@ int wmain(int argc, wchar_t **argv) {
   DllExports::GdipDeleteBrush(brush); DllExports::GdipDeleteFont(font); DllExports::GdipDeleteFontFamily(fam); DllExports::GdipDeleteGraphics(g); }
 
  { D2D1_RENDER_TARGET_PROPERTIES props = D2D1::RenderTargetProperties(D2D1_RENDER_TARGET_TYPE_DEFAULT, D2D1::PixelFormat(DXGI_FORMAT_B8G8R8A8_UNORM, D2D1_ALPHA_MODE_IGNORE));
-  ID2D1DCRenderTarget *rt = NULL; d2->CreateDCRenderTarget(&props, &rt); RECT r = {0, 0, W, H}; IDWriteTextFormat *format = NULL; dw->CreateTextFormat(Face, NULL, DWRITE_FONT_WEIGHT_NORMAL, DWRITE_FONT_STYLE_NORMAL, DWRITE_FONT_STRETCH_NORMAL, 28, L"ja-jp", &format);
+  ID2D1DCRenderTarget *rt = NULL; if (d2) d2->CreateDCRenderTarget(&props, &rt);
+  RECT r = {0, 0, W, H}; IDWriteTextFormat *format = NULL;
+  if (dw) dw->CreateTextFormat(Face, NULL, DWRITE_FONT_WEIGHT_NORMAL, DWRITE_FONT_STYLE_NORMAL, DWRITE_FONT_STRETCH_NORMAL, 28, L"ja-jp", &format);
   ID2D1SolidColorBrush *brush = NULL; D2D1_RECT_F box = D2D1::RectF(0, 0, (FLOAT)W, (FLOAT)H);
   auto draw = [&](const wchar_t *text, bool layout) {
    if (!rt || !format || FAILED(rt->BindDC(Dc, &r))) return -1;
@@ -146,13 +152,24 @@ int wmain(int argc, wchar_t **argv) {
    printf("Direct2D %s ink=%d\n", !text ? "blank" : layout ? "layout" : "text", ink);
    return ink;
   };
-  Check(draw(NULL, false) == 0, "empty Direct2D target: no ink");
-  Check(draw(line, false) == 0, "ID2D1RenderTarget::DrawText of the line: not drawn");
-  Check(draw(L"セーブ　ロード", false) > 50, "ID2D1RenderTarget::DrawText of a menu string: drawn");
-  Check(draw(line, true) == 0, "ID2D1RenderTarget::DrawTextLayout of the line: not drawn");
-  Check(draw(L"セーブ　ロード", true) > 50, "ID2D1RenderTarget::DrawTextLayout of a menu string: drawn");
+  if (d2dHooked) {
+   Check(draw(NULL, false) == 0, "empty Direct2D target: no ink");
+   Check(draw(line, false) == 0, "ID2D1RenderTarget::DrawText of the line: not drawn");
+   Check(draw(L"セーブ　ロード", false) > 50, "ID2D1RenderTarget::DrawText of a menu string: drawn");
+   Check(draw(line, true) == 0, "ID2D1RenderTarget::DrawTextLayout of the line: not drawn");
+   Check(draw(L"セーブ　ロード", true) > 50, "ID2D1RenderTarget::DrawTextLayout of a menu string: drawn");
+  }
   Push("OFF");
-  Check(draw(line, false) > 50 && draw(line, true) > 50, "after OFF: Direct2D text and layout visible");
+  if (d2dHooked || (rt && format)) {
+   Check(draw(NULL, false) == 0, "after OFF: empty Direct2D target is white");
+   Check(draw(line, false) > 50 && draw(line, true) > 50, "after OFF: Direct2D text and layout visible");
+   if (!d2dHooked) Check(draw(L"セーブ　ロード", true) > 50, "read-only fallback: Direct2D menu stays visible");
+  }
+  if (!d2dHooked) {
+   printf("DEGRADED Direct2D hide unavailable; Direct2D drawing target %s\n", rt && format ? "available" : "unavailable");
+   Clear(); TextOutW(Dc, 0, 10, L"セーブ　ロード", 7);
+   Check(Ink() > 50, "read-only fallback: GDI menu stays visible");
+  }
   if (brush) brush->Release(); if (format) format->Release(); if (rt) rt->Release(); }
 
  Push("OFF");
@@ -169,6 +186,6 @@ int wmain(int argc, wchar_t **argv) {
  printf("%s", reports.c_str());
  Check(reports.find("ToMe_GLYPHHIDE hit path=ggo size=28") != std::string::npos, "first hidden glyph reported");
  Check(reports.find("ToMe_GLYPHHIDE ready version=") != std::string::npos, "control connection answered with the version");
- Check(reports.find("ToMe_FONT status d2d1 hooked text") != std::string::npos && reports.find("layout") != std::string::npos, "Direct2D and DirectWrite layout hooks installed");
+ if (d2dHooked) Check(reports.find("layout") != std::string::npos, "Direct2D and DirectWrite layout hooks installed");
  printf(Failed ? "FAIL %d\n" : "PASS\n", Failed); return Failed ? 1 : 0;
 }

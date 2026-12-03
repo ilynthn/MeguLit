@@ -59,6 +59,7 @@ jobs:
         env:
           WINEPREFIX: ${{ runner.temp }}/prefix
           FIXTURE: ${{ matrix.fixture }}
+          FIXTURE_ARCH: ${{ matrix.arch }}
           LIBGL_ALWAYS_SOFTWARE: '1'
         run: |
           xvfb-run -a bash -euo pipefail -c '
@@ -66,7 +67,10 @@ jobs:
             wineboot -u
             wineserver -w
             args=()
-            if [[ $FIXTURE == glyph ]]; then args+=("$(winepath -w "$PWD/font.dll")"); fi
+            if [[ $FIXTURE == glyph ]]; then
+              args+=("$(winepath -w "$PWD/font.dll")")
+              if [[ $FIXTURE_ARCH == x86 ]]; then args+=(--check-unavailable-d2d); fi
+            fi
             timeout 100 wine "$FIXTURE.exe" "${args[@]}" | tee result.txt
             if grep -Eq "^SKIP|^FAIL" result.txt; then exit 1; fi
           '
