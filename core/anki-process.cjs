@@ -58,6 +58,7 @@ function coldCandidates(env=process.env,root=''){
  return out;
 }
 function find(configured,env=process.env,exists=file=>{try{return fs.statSync(file).isFile();}catch{return false;}},root=''){
+ if(process.platform==='darwin')return require('./macos/anki.cjs').findApp(configured,env);
  for(const file of candidates(configured,env))if(exists(file))return file;
  if(coldHit&&exists(coldHit))return coldHit;
  const local=root?ankiFolder(root).toLowerCase():'';
@@ -70,7 +71,7 @@ function find(configured,env=process.env,exists=file=>{try{return fs.statSync(fi
 }
 // AnkiConnect is an Anki add-on (code 2055492159). Without it MeguLit cannot add cards even when Anki is open.
 function addonEntryExists(dir){try{return fs.statSync(path.join(dir,'__init__.py')).isFile();}catch{return false;}}
-function ankiConnectInstalled(env=process.env){const base=env.APPDATA&&path.join(env.APPDATA,'Anki2','addons21');if(!base)return null;try{return fs.readdirSync(base).some(name=>(name==='2055492159'||/anki-?connect/i.test(name))&&addonEntryExists(path.join(base,name)));}catch{return null;}}
+function ankiConnectInstalled(env=process.env){const config=process.platform==='darwin'?(env.HOME&&path.join(env.HOME,'Library','Application Support')):env.APPDATA;const base=config&&path.join(config,'Anki2','addons21');if(!base)return null;try{return fs.readdirSync(base).some(name=>(name==='2055492159'||/anki-?connect/i.test(name))&&addonEntryExists(path.join(base,name)));}catch{return null;}}
 // Anki's main window is a Qt window titled "Anki" or "<profile> - Anki"; the 25.x launcher runs Anki in a child
 // process, so windows are matched by title and class rather than by the spawned PID.
 const WINDOWS=`
@@ -356,6 +357,7 @@ function ankiProcesses(){try{const out=require('node:child_process').execFileSyn
 /* fresh: Anki was just installed and has not started yet (one-click install): the add-on goes in before its first start,
    which loads it, instead of failing with ANKI_NEVER_STARTED */
 async function installAnkiConnect(env=process.env,{locate=()=>find('',env),fresh=false,running=ankiRunning,fetcher=fetch,extract=(zip,out)=>require('node:child_process').execFileSync(path.join(env.WINDIR||'C:/Windows','System32/WindowsPowerShell/v1.0/powershell.exe'),['-NoProfile','-NonInteractive','-Command','Expand-Archive -LiteralPath $env:MEGULIT_ZIP -DestinationPath $env:MEGULIT_OUT -Force'],{windowsHide:true,timeout:60000,env:{...env,MEGULIT_ZIP:zip,MEGULIT_OUT:out}})}={}){
+ if(process.platform==='darwin'){if(ankiConnectInstalled(env))return {installed:true,already:true};throw Error('ANKI_CONNECT_MISSING');}
  if(!env.APPDATA)throw Error('ANKI_ADDON_FOLDER_MISSING');
  const base=path.join(env.APPDATA,'Anki2','addons21'),target=path.join(base,ANKICONNECT_CODE);
  if(ankiConnectInstalled(env))return {installed:true,already:true};

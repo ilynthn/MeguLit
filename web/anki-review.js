@@ -127,6 +127,7 @@ export async function renderAnkiReview({target,api,text,esc,isCurrent,toast,quie
  // E215.11 (user: Anki was closed but the page still said connected): any request that finds Anki offline switches
  // to the offline view, and the deck view re-checks the connection every few seconds.
  /* 2026-11-12 (user: must be a foolproof one-click install) no Anki on this computer: download, install, AnkiConnect, connect */
+ const macSetup={zh:'请在 macOS 安装并打开 Anki。在「工具 → 插件」中输入 2055492159 安装 AnkiConnect，重启 Anki 后点重新连接',en:'Install and open Anki on macOS. Install AnkiConnect from Tools → Add-ons using code 2055492159, restart Anki, then reconnect here',ja:'macOS 版 Anki を開き、「ツール → アドオン」で 2055492159 を入力して AnkiConnect を導入し、Anki を再起動してから再接続してください'}[locale];
  const INST={zh:{ask:'还没装 Anki？一键安装',title:'还没有安装 Anki',text:'点一下就好：MeguLit 会下载 Anki 官方安装包（约 190 MB）并装好，再自动装上 AnkiConnect 插件、启动并连接，全程不用自己找路径。',tips:['Windows 弹窗问「是否允许更改」时，点「是」',
   'Anki 首次启动时如提示选择语言，请在 Anki 窗口中确认','装好后这里会自动连上，就可以开始复习了'],go:'一键安装 Anki',downloading:'正在下载 Anki',installing:'正在安装（稍等一下，Windows 可能会询问权限）',connecting:'正在启动 Anki 并连接…',
   done:'装好了，正在连接',failed:'没有装成功',targetFailed:'无法安装到 {folder}。请确认目录为空且可写，或手动安装 Anki。',running:'Anki 正在运行，请先关闭 Anki 再点重试，以便安装 AnkiConnect 插件',addonFailed:'AnkiConnect 插件下载或安装失败，请检查网络后重试，或在 设置 → Anki 里安装',retry:'重试',cancelled:'安装被取消了：Windows 询问权限时请点「是」'},
@@ -138,7 +139,7 @@ export async function renderAnkiReview({target,api,text,esc,isCurrent,toast,quie
    go:'Install Anki',downloading:'Downloading Anki',installing:'Installing (Windows may ask for permission)',connecting:'Starting Anki and connecting…',done:'Installed, connecting',
    failed:'The installation did not complete',targetFailed:'Could not install to {folder}. Check that the folder is empty and writable, or install Anki manually.',running:'Anki is running; close Anki first and try again so AnkiConnect can be installed',addonFailed:'Could not download or install AnkiConnect; check your connection and try again, or install it from Settings → Anki',retry:'Try again',cancelled:'Cancelled: choose Yes when Windows asks for permission'}}[locale]||null;
  const inst=()=>INST||{ask:'',title:'',text:'',tips:[],go:'',downloading:'',installing:'',connecting:'',done:'',failed:'',targetFailed:'',running:'',addonFailed:'',retry:'',cancelled:''};
- function showInstall(){const t=inst();if(landing.parentElement!==target)target.replaceChildren(landing);
+ function showInstall(){if(status.macHost){toast(macSetup);return;}const t=inst();if(landing.parentElement!==target)target.replaceChildren(landing);
   landing.innerHTML='<h2>'+esc(t.title)+'</h2><p class="muted">'+esc(t.text)+'</p><ol class="anki-install-tips">'+t.tips.map(x=>'<li>'+esc(x)+'</li>').join('')+'</ol><div class="anki-install-bar" hidden><i></i></div><p class="muted u-status" data-install-state hidden></p><div class="review-controls"><button class="primary" data-install-go>'+esc(t.go)+'</button></div>';
   const go=landing.querySelector('[data-install-go]'),bar=landing.querySelector('.anki-install-bar'),fill=bar.querySelector('i'),line=landing.querySelector('[data-install-state]');
   const installError=error=>{
@@ -159,7 +160,7 @@ export async function renderAnkiReview({target,api,text,esc,isCurrent,toast,quie
     if(r.phase==='done'){clearInterval(tick);for(let i=0;i<40&&isCurrent();i++){status=await api('anki_status').catch(()=>status);if(status.connected)break;await new Promise(z=>setTimeout(z,
      3000));}if(isCurrent())drawDecks();}
     else if(r.phase==='error'){clearInterval(tick);go.textContent=t.retry;go.disabled=false;go.hidden=false;}},700);};}
- function failed(error){const code=typeof error==='string'?error:error?.message;if(code==='ANKI_EXECUTABLE_MISSING'){if(INST&&isCurrent())showInstall();else toast(copy.missing);
+ function failed(error){const code=typeof error==='string'?error:error?.message;if(code==='ANKI_MAC_SETUP'){toast(macSetup);return;}if(code==='ANKI_EXECUTABLE_MISSING'){if(INST&&isCurrent())showInstall();else toast(copy.missing);
   return;}toast(reason(error));if(code==='ANKI_OFFLINE'&&isCurrent()){status={connected:false,reason:code};drawDecks();}}
  const poll=setInterval(async()=>{if(!isCurrent()){clearInterval(poll);return;}if(currentCard)return;try{const next=await api('anki_status');if(!isCurrent()||currentCard)return;
   if(next.connected!==status.connected||!!next.canReveal!==!!status.canReveal){status=next;drawDecks();}}catch{}},4000);
@@ -472,7 +473,7 @@ export async function renderAnkiReview({target,api,text,esc,isCurrent,toast,quie
   if(landing.parentElement!==target)target.replaceChildren(landing);
   landing.classList.remove('anki-loading');landing.removeAttribute('aria-busy');
   if(!status.connected){const rc=RECONNECT[locale]||RECONNECT.zh;
-   landing.innerHTML='<h2>'+text.ankiOffline+'</h2><p class="muted" data-anki-reason>'+esc(reason(status.reason))+'</p><p class="muted u-status" data-state="off">AnkiConnect'+(status.url?' · '+esc(status.url):'')+'</p><div class="review-controls"><button class="primary" data-reconnect>'+esc(rc.button)+'</button>'+(status.canReveal?'<button class="secondary" data-reveal-anki>'+esc(copy.openAnki)+'</button>':'')+(status.reason==='ANKI_PORT_TAKEN'?'<button class="secondary" data-connect>'+esc(rc.fixPort)+'</button>':'')+'</div>'+(INST?'<p class="anki-install-ask"><button type="button" class="text-button" data-install-ask>'+esc(inst().ask)+'</button></p>':'');
+   landing.innerHTML='<h2>'+text.ankiOffline+'</h2><p class="muted" data-anki-reason>'+esc(reason(status.reason))+'</p><p class="muted u-status" data-state="off">AnkiConnect'+(status.url?' · '+esc(status.url):'')+'</p><div class="review-controls"><button class="primary" data-reconnect>'+esc(rc.button)+'</button>'+(status.canReveal?'<button class="secondary" data-reveal-anki>'+esc(copy.openAnki)+'</button>':'')+(status.reason==='ANKI_PORT_TAKEN'?'<button class="secondary" data-connect>'+esc(rc.fixPort)+'</button>':'')+'</div>'+(INST?'<p class="anki-install-ask"><button type="button" class="text-button" data-install-ask>'+esc(status.macHost?'AnkiConnect':inst().ask)+'</button></p>':'');
    target.querySelector('[data-reveal-anki]')?.addEventListener('click',event=>openAnki('overview','',event.currentTarget));
    target.querySelector('[data-install-ask]')?.addEventListener('click',showInstall);
    /* 重新连接 (owner, 2026-11-28): starts Anki in the background when it is not running (hidden, or minimized without taking
@@ -502,7 +503,8 @@ export async function renderAnkiReview({target,api,text,esc,isCurrent,toast,quie
   const selected=()=>target.querySelector('[data-deck]').value;target.querySelector('[data-limits]').onclick=()=>drawLimits(selected(),drawDecks);target.querySelectorAll('[data-open]').forEach(button=>button.onclick=()=>openAnki(button.dataset.open,
    selected(),button));
   // E215.12 (user): hide an Anki that was started normally, keeping AnkiConnect running.
-  target.querySelector('[data-hide-anki]').onclick=async event=>{const button=event.currentTarget;button.disabled=true;try{const r=await api('anki_hide');toast(r?.hidden?copy.hidden:copy.hideNone);
+  const hideButton=target.querySelector('[data-hide-anki]');hideButton.hidden=!!status.macHost;
+  hideButton.onclick=async event=>{const button=event.currentTarget;button.disabled=true;try{const r=await api('anki_hide');toast(r?.hidden?copy.hidden:copy.hideNone);
    }catch(error){failed(error);}finally{button.disabled=false;}};
   enhanceSelects(target);
  }
