@@ -4,6 +4,8 @@ on:
     paths:
       - '.github/workflows/wine-smoke.yml'
       - 'tools/wine-smoke/**'
+      - 'services/macos/bottle.cjs'
+      - 'tools/macos/prepare-bottle.cjs'
 permissions:
   contents: read
 jobs:
@@ -73,5 +75,10 @@ jobs:
             unset WINEDLLOVERRIDES
             wine msiexec /i mono.msi /qn
             wine native/HookBridge.exe --source-frame-self-test
+            game="$WINEPREFIX/drive_c/Reader Fixture/WineReaderFixture.exe"
+            mkdir -p "$(dirname "$game")"
+            cp "${{ matrix.bits }}/WineReaderFixture.exe" "$game"
+            node "$GITHUB_WORKSPACE/tools/macos/prepare-bottle.cjs" "$PWD" "$game" "$(command -v wine)" > receipt.json
+            jq -e --arg prefix "$WINEPREFIX" ".prefix == \\$prefix and .exports > 0" receipt.json
             node "$GITHUB_WORKSPACE/tools/wine-smoke/verify.cjs" "$PWD" "${{ matrix.bits }}"
           '
