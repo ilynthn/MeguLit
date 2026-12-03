@@ -15,7 +15,7 @@ function launchLayoutBrowser(executable,args,profile){
  if(ownerImage)fs.writeFileSync(owner,ownerImage);
  else {
   const compiler=path.join(process.env.SystemRoot,'Microsoft.NET','Framework64','v4.0.30319','csc.exe');
-  cp.execFileSync(compiler,['/nologo','/out:'+owner,path.resolve(__dirname,'../../tools/RunOnTestDesktop.cs'),path.resolve(__dirname,'../../probe-layout-lock/LockTrace.cs')],{windowsHide:true});
+  cp.execFileSync(compiler,['/nologo','/out:'+owner,path.resolve(__dirname,'../../tools/RunOnTestDesktop.cs')],{windowsHide:true});
   ownerImage=fs.readFileSync(owner);
  }
  const child=cp.spawn(owner,[String(process.pid),'--wait-tree',executable,...args],{stdio:['pipe','ignore','inherit'],windowsHide:true});
@@ -30,8 +30,7 @@ function jobError(child){
 async function stopLayoutProcess(child){
  if(!exited(child)){
   const stopped=require('node:events').once(child,'exit');
-  // The Windows owner terminates the job and waits for its active process count
-  // to reach zero. Killing the owner itself could release us before the workers.
+  // EOF asks the Windows owner to terminate the job and wait on its process handles.
   if(child.stdin)child.stdin.end();
   else child.kill();
   await stopped;

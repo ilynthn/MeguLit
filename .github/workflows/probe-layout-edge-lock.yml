@@ -15,17 +15,5 @@ jobs:
           node-version: 22
       - shell: pwsh
         run: |
-          $env:LAYOUT_LOCK_PROBE = Join-Path $env:RUNNER_TEMP Observer.exe
-          & "$env:SystemRoot/Microsoft.NET/Framework64/v4.0.30319/csc.exe" /nologo "/out:$env:LAYOUT_LOCK_PROBE" (Resolve-Path probe-layout-lock/Observer.cs).Path (Resolve-Path probe-layout-lock/LockTrace.cs).Path
-          if ($LASTEXITCODE) { exit $LASTEXITCODE }
-          $admin = [Security.Principal.WindowsPrincipal]::new([Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
-          $edge = (Get-Item "${env:ProgramFiles(x86)}/Microsoft/Edge/Application/msedge.exe").VersionInfo.FileVersion
-          Write-Output "Edge $edge, elevated=$admin"
-          Get-Service WinDefend,WSearch -ErrorAction SilentlyContinue | Select-Object Name,Status
-          foreach ($mode in @('0','1','0','1')) {
-            $env:LAYOUT_LOCK_UNRESPONSIVE = $mode
-            Write-Output "unresponsive=$mode"
-            node --require ./probe-layout-lock/observe.cjs --test --test-reporter=tap validation/higurashi-art-layout.test.cjs validation/speaker-plate.test.cjs
-            Write-Output "test exit=$LASTEXITCODE"
-          }
-          exit 0
+          node --require ./probe-layout-lock/drop-close.cjs --test --test-reporter=tap validation/higurashi-art-layout.test.cjs validation/speaker-plate.test.cjs
+          exit $LASTEXITCODE

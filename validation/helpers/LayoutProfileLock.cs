@@ -21,9 +21,17 @@ class LayoutProfileLock {
         string dir = Directory.CreateDirectory(Path.Combine(args[2], "Default", "DualEngine")).FullName;
         using (var pipe = new NamedPipeClientStream(".", Path.GetFileName(args[2]), PipeDirection.InOut)) {
             pipe.Connect(10000);
-            using (File.Open(Path.Combine(dir, "busy.tmp"), FileMode.Create, FileAccess.Write, FileShare.None)) {
+            // Independent opens deny deletion until the last handle closes. A single
+            // handle often drains before Node observes the job owner's exit.
+            string filePath = Path.Combine(dir, "busy.tmp");
+            var locks = new FileStream[16384];
+            try {
+                for (int i = 0; i < locks.Length; i++)
+                    locks[i] = File.Open(filePath, FileMode.OpenOrCreate, FileAccess.Write, FileShare.ReadWrite);
                 File.WriteAllText(Path.Combine(args[2], "DevToolsActivePort"), "12345\n");
                 pipe.ReadByte();
+            } finally {
+                foreach (var file in locks) if (file != null) file.Dispose();
             }
         }
     }
