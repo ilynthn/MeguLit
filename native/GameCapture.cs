@@ -258,6 +258,41 @@ public static class GameCapture{
  // Share of sampled points whose colour differs by more than 72 (sum over R, G, B), as BlindVote counts them; points left out
  // (-1) on either side are not counted, and with fewer than half of them left it is -1 (cannot tell).
  static double Apart(int[] a,int[] b){int n=0,open=0;for(int i=0;i<a.Length;i++){if(a[i]<0||b[i]<0)continue;open++;if(Math.Abs((a[i]&255)-(b[i]&255))+Math.Abs((a[i]>>8&255)-(b[i]>>8&255))+Math.Abs((a[i]>>16&255)-(b[i]>>16&255))>72)n++;}return open*2<a.Length?-1:n/(double)open;}
+ /* 2026-12-03 魔法少女ノ魔女裁判 (Unity, measured live): BitBlt from this window's DC returns the picture of the first read and never
+    another one: with the title screen read first, it was still the title screen two dialogue lines later, while Windows.Graphics.Capture
+    and the screen showed the current line. A still scene whose text alone changes is under FreezeVote's thresholds, so a process that
+    reads only now and then (GameStyleProbe: three reads per calibration) never finds it out. WGC reads the window's own surface from
+    DWM: current, and without the windows that cover it. The helper sits beside the caller (native/wgcshot) and crops to the client
+    area, the coordinate space of the GDI reads. null: frame holds the picture; else why not. */
+ public static string WgcInto(IntPtr window,Bitmap frame){
+  string exe=System.IO.Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"MeguLitWgcShot.exe");
+  if(!System.IO.File.Exists(exe))return "helper missing";
+  string file=System.IO.Path.Combine(System.IO.Path.GetTempPath(),"megulit-wgc-"+Guid.NewGuid().ToString("N")+".png");
+  try{
+   var start=new System.Diagnostics.ProcessStartInfo(exe,"--hwnd "+window.ToInt64()+" --method wgc --timeout-ms 2000 --out \""+file+"\""){
+    UseShellExecute=false,CreateNoWindow=true,RedirectStandardOutput=true};
+   using(var process=System.Diagnostics.Process.Start(start)){
+    if(!process.WaitForExit(6000)){process.Kill();process.WaitForExit();return "helper timeout";}
+    string report=process.StandardOutput.ReadToEnd().Trim();
+    if(process.ExitCode!=0)return "exit="+process.ExitCode+" "+report;
+   }
+   using(var image=new Bitmap(file)){
+    if(image.Size!=frame.Size)return "client changed "+image.Width+"x"+image.Height;
+    using(var g=Graphics.FromImage(frame))g.DrawImageUnscaled(image,0,0);
+   }
+   return null;
+  }catch(System.ComponentModel.Win32Exception e){return "win32="+e.NativeErrorCode;}
+  finally{System.IO.File.Delete(file);}
+ }
+ /* The window's own picture for one read. userRead (a calibration the user starts): Windows.Graphics.Capture first; without the
+    helper, or when it gives no picture (no WGC on this Windows, the window minimised or on a hidden desktop, a blank frame), and for
+    every other read, the window DC as before (Into, no screen fallback). Returns which read gave the picture, null when none did. */
+ public static string WindowPicture(IntPtr hwnd,Bitmap image,bool userRead){
+  string wgc=userRead?WgcInto(hwnd,image):null;
+  if(userRead&&wgc==null&&!Blank(image))return "wgc";
+  if(!Into(hwnd,image,3,false))return null;
+  return userRead?"window-dc (wgc: "+(wgc??"blank")+")":"window-dc";
+ }
  // Calibration only: after the renderer acknowledges its reader/menu are hidden, prefer what the user actually sees.
  public static bool ScreenInto(IntPtr hwnd,Bitmap image){
   Skipped=false;Choice c;long ticket=TakeTicket(hwnd,out c);
