@@ -108,6 +108,8 @@ class HookNative{
  get preflight(){const o=this.profile?.hide?.preflight;return this._preflight===true&&this.flowPage!==true&&((typeof o==='boolean'?o:this.pageMode?.engine!=='krkr')||this.calibrating===true&&(!this.configuredTextTarget||o!==false||this.manualStyleWindow>0));}
  /* E472: the game itself draws the current line invisible (KiriKiri page DLL): calibration has to wait for the next line. */
  get drawsHidden(){const o=this.profile?.hide?.drawsHidden;return this.enabled===true&&(typeof o==='boolean'?o:this.pageMode?.engine==='krkr');}
+ /* 2026-12-03: this game's hide is a switch that gives the line on screen back as soon as it is paused (hide.pauseShowsLine) */
+ get pauseShowsLine(){return this.profile?.hide?.pauseShowsLine===true;}
  sact2Hidden(text){const p=this.sact2Paint;return this.enabled===true&&!this.skipKey&&p?.serial===this.serial&&p.line===HookNative.flat(text);}
  set preflight(v){this._preflight=v===true;}
  /* E410: where a flow line sits on the page, from the game's own scripts (null when unknown). */

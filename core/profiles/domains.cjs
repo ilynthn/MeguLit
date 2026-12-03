@@ -59,6 +59,7 @@ const DOMAINS={
  'hide.textTarget':{enum:[null,'unityTmp']},
  'hide.preflight':{enum:[null,true,false]},
  'hide.drawsHidden':{enum:[null,true,false]},
+ 'hide.pauseShowsLine':{bool:true},
  'hide.engineTrial.enabled':{enum:[null,true,false],layer:'version'},
  'hide.engineTrial.unconfirmedLines':{number:[1,10],nullable:true,int:true,layer:'version'},
  'hide.engineTrial.clickMs':{number:[100,10000],nullable:true,int:true,layer:'version'},

@@ -62,10 +62,16 @@ class HookControl{
   this.styleCalibrationIdentity=String(h.state.gameProcessId||'')+'|'+String(h.state.gameStarted||'');clearTimeout(this.styleTimer);this.styleManual=manual;this.styleRetryLine=null;this.styleAwaitLive=false;this.styleCalibration=true;this.styleIdentity=String(h.state.gameProcessId||'')+'|'+String(h.state.gameStarted||'');this.styleRestore=['embed','euphoria474'].includes(this.plan)&&h.preferences.hookHide!==false;
   const noNativeStream=h.state.processAttached===false||h.state.streamSelected===false;
   // Try the current tracked ADV line first. A native write-back stream without boxes may need the next line.
-  h.styleSync.calibrating=true;h.styleSync.waitNext=!trackedSource&&(h.hooks.drawsHidden===true||this.styleRestore&&!noNativeStream);h.hooks.calibrating=true;
+  /* 2026-12-03 (owner, test pack combined-1203a, ひぐらしのなく頃に奉 綿流し編: 「校准当前句」 asked to advance a line, and until then the game's
+     line and speaker name stood under the reader's): this game's hide is a switch (hide.pauseShowsLine). The pause below puts the
+     current line back in the original at once, so that line is measured, and the reader steps aside from this moment, not from
+     the next line. */
+  const lineShown=this.styleRestore&&h.hooks.pauseShowsLine===true;
+  h.styleSync.calibrating=true;h.styleSync.waitNext=!trackedSource&&!lineShown&&(h.hooks.drawsHidden===true||this.styleRestore&&!noNativeStream);h.hooks.calibrating=true;
    // Each manual request gets its own deadline, including a restart with the same wait limit.
    h.hooks.manualStyleWindow=manual?(h.styleSync.waitNext?MANUAL_ADVANCE_MS:MANUAL_SAMPLE_MS):0;
    h.hooks.preflight=true;h.hooks.configure?.(h.preferences,h.state,{restartGiveWay:manual});h.onEvent?.({gameStylePreview:false});h.styleSync.automatic=!manual;h.styleSync.owner=owner;
+   if(lineShown&&!this.styleRevealed){this.styleRevealed=true;h.onEvent?.({gameStyleReveal:true});}
    const source=trackedSource||h.styleSync.source||h.state.hookSource||h.hooks.lastSource;
    if(source?.trim()&&source!==h.styleSync.source){h.styleSync.source=source;h.styleSync.sourceRead=h.state.hookSourceRead===true;}
    h.styleSync.status('revealing');
