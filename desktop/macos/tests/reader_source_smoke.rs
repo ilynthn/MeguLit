@@ -28,8 +28,13 @@ fn check(app: &tauri::AppHandle) -> Result<(), String> {
         loop {
             let (send, recv) = mpsc::channel();
             reader.eval_with_callback(js, move |value| { let _ = send.send(value); }).map_err(|e| e.to_string())?;
-            let json = recv.recv_timeout(Duration::from_secs(5)).map_err(|e| e.to_string())?;
-            let state: serde_json::Value = serde_json::from_str(&json).unwrap_or_default();
+            // Until WKWebView commits the document, wry queues the script and drops the callback,
+            // which closes this channel. That reply reads as "document not there yet".
+            let state: serde_json::Value = match recv.recv_timeout(Duration::from_secs(5)) {
+                Ok(json) => serde_json::from_str(&json).unwrap_or_default(),
+                Err(mpsc::RecvTimeoutError::Disconnected) => serde_json::Value::Null,
+                Err(error) => return Err(format!("WKWebView stage {index} gave no reply: {error}")),
+            };
             if state["ready"] == true && state["line"].as_str() == expected &&
                 (expected.is_none() || state["width"].as_f64().unwrap_or(0.0) > 0.0) { break; }
             if start.elapsed() > Duration::from_secs(45) {
