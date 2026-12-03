@@ -135,6 +135,20 @@ public static class GameStyleProbe{
   }
   using(var image=OpaqueBitmap(300,100))using(var g=Graphics.FromImage(image))using(var font=new Font("Meiryo",30)){g.Clear(Color.Black);g.DrawString("原文の検査",font,Brushes.White,10,10);string top,bottom;Ink(image,new List<Word>{new Word{Text="原文の検査",Box=new Rectangle(10,20,240,45)}},out top,out bottom);if(top!=null)throw new Exception("Solid text falsely identified as a gradient");}
  }
+ // The word boxes Windows OCR gave for the two dialogue rows of a 1600x900 frame of 魔法少女ノ魔女裁判 with TextAngle -5 (2026-12-03);
+ // the rows' ink in that frame, measured from its pixels: first row left 363, top 729, right 677; second row top 777.
+ static void OcrAngleSelfTest(){
+  int[][] first={new[]{335,689,29,29},new[]{365,693,27,27},new[]{395,702,25,15},new[]{425,704,25,17},new[]{455,702,24,24},new[]{481,702,28,29},new[]{511,704,28,30},new[]{542,712,24,22},new[]{569,711,28,27},new[]{598,712,30,29},new[]{631,717,23,24}};
+  int[][] second={new[]{331,738,28,27},new[]{364,740,22,27},new[]{390,742,28,27},new[]{425,745,22,27},new[]{451,748,23,26},new[]{479,752,26,23},new[]{539,756,23,26}};
+  Func<int[][],List<Word>> line=boxes=>boxes.Select(b=>new Word{Text="字",Box=new Rectangle(b[0],b[1],b[2],b[3])}).ToList();
+  var rows=Rows(new List<List<Word>>{line(first),line(second)},-5,1600,900,false).Select(r=>r.Select(w=>w.Box).Aggregate(Rectangle.Union)).ToArray();
+  if(rows.Length!=2)throw new Exception("FAIL OCR angle: rows="+rows.Length);
+  if(Math.Abs(rows[0].Left-363)>6||Math.Abs(rows[0].Top-729)>6||Math.Abs(rows[0].Right-677)>6||Math.Abs(rows[1].Top-777)>6||Math.Abs(rows[1].Left-363)>6)
+   throw new Exception("FAIL OCR angle -5: the dialogue rows are not where the game drew them: "+rows[0]+" "+rows[1]);
+  if(rows[0].Height>36)throw new Exception("FAIL OCR angle -5: a horizontal row came out "+rows[0].Height+" px high");
+  var level=Rows(new List<List<Word>>{line(first)},0,1600,900,false)[0].Select(w=>w.Box).Aggregate(Rectangle.Union);
+  if(level.Left!=335||level.Top!=689)throw new Exception("FAIL OCR angle 0: boxes of an upright picture must stay as they are: "+level);
+ }
  static void InkSelfTest(){
   // Thin stems with more outline than fill, in both polarities.
   foreach(var fill in new[]{Color.White,Color.Black})using(var image=OpaqueBitmap(160,48))using(var g=Graphics.FromImage(image)){
@@ -248,11 +262,33 @@ public static class GameStyleProbe{
   }
  }
  static bool White(byte[] px,int i){return px[i]>233&&px[i+1]>233&&px[i+2]>233;}
- static List<List<Word>> OcrRows(OcrResult result,bool join){
-  var rows=new List<List<Word>>();
+ /* 2026-12-03 (owner, test pack combined-1203a, 魔法少女ノ魔女裁判: after 校准当前句 the reader's line stood 26 px left of and 38 px above
+    the game's). When Windows OCR finds slanted writing in the picture it reports OcrResult.TextAngle and gives every word box in the
+    picture turned upright by that angle about its centre. On that game's classroom scene (chalk scrawls on the blackboard) the angle
+    is -5 degrees: the first glyph of the dialogue, drawn at (363,729) of 1600x900, came back as a box at (335,689), and the boxes of
+    one horizontal row climbed from y 689 to 717. The boxes were used as picture coordinates. Upright turns a box back: its centre
+    by the angle about the picture's centre, its size kept (a word is one glyph or a few, so the size is not what the angle moves). */
+ static Rectangle Upright(Rectangle box,double angle,int imageWidth,int imageHeight){
+  if(angle==0)return box;
+  double radians=angle*Math.PI/180,cos=Math.Cos(radians),sin=Math.Sin(radians);
+  double dx=box.Left+box.Width/2.0-imageWidth/2.0,dy=box.Top+box.Height/2.0-imageHeight/2.0;
+  double x=imageWidth/2.0+dx*cos-dy*sin,y=imageHeight/2.0+dx*sin+dy*cos;
+  return new Rectangle((int)Math.Round(x-box.Width/2.0),(int)Math.Round(y-box.Height/2.0),box.Width,box.Height);
+ }
+ static List<List<Word>> OcrRows(OcrResult result,bool join,int imageWidth,int imageHeight){
+  var lines=new List<List<Word>>();
   foreach(var line in result.Lines){
    var words=new List<Word>();
    foreach(var w in line.Words){var r=w.BoundingRect;words.Add(new Word{Text=w.Text,Box=Rectangle.FromLTRB((int)Math.Floor(r.X),(int)Math.Floor(r.Y),(int)Math.Ceiling(r.X+r.Width),(int)Math.Ceiling(r.Y+r.Height))});}
+   lines.Add(words);
+  }
+  return Rows(lines,result.TextAngle.HasValue?result.TextAngle.Value:0,imageWidth,imageHeight,join);
+ }
+ // The rows of one recognition: every word box in picture coordinates, furigana-sized words dropped.
+ static List<List<Word>> Rows(List<List<Word>> lines,double angle,int imageWidth,int imageHeight,bool join){
+  var rows=new List<List<Word>>();
+  foreach(var line in lines){
+   var words=line.Select(w=>new Word{Text=w.Text,Box=Upright(w.Box,angle,imageWidth,imageHeight)}).ToList();
    if(words.Count==0)continue;
    double tall=Median(words.Select(w=>(double)w.Box.Height));
    words=words.Where(w=>w.Box.Height>=tall*.6).ToList();
@@ -293,7 +329,7 @@ public static class GameStyleProbe{
       var ocrRows=new List<string>();
       for(;;){
        if(manual)ocrRows.AddRange(result.Lines.Take(32).Select(l=>(segmented?"color ":"raw ")+String.Concat(l.Text.Take(140))));
-       foreach(var main in OcrRows(result,segmented)){
+       foreach(var main in OcrRows(result,segmented,image.Width,image.Height)){
         string text=String.Concat(main.Select(w=>w.Text));
         double score=Match(text,source);bestMatch=Math.Max(bestMatch,score);if(score<.78&&!(score>=.62&&Normalize(text).Length>=8))continue;
         Rectangle row=Rectangle.Empty;foreach(var w in main){words.Add(w);row=row.IsEmpty?w.Box:Rectangle.Union(row,w.Box);}rows.Add(row);confidence=Math.Max(confidence,score);
@@ -329,5 +365,5 @@ public static class GameStyleProbe{
  }}
 
  static double styleNumber(Dictionary<string,object>d,string key){return Convert.ToDouble(d[key]);}
- public static int Main(string[] args){System.Threading.Thread.CurrentThread.Priority=System.Threading.ThreadPriority.BelowNormal;if(args.Length==2&&args[0]=="--ui-image"){Console.OutputEncoding=new UTF8Encoding(false);try{Console.WriteLine(Json.Serialize(MeasureFile(args[1],"",true)));return 0;}catch(Exception e){Console.WriteLine(Json.Serialize(new{valid=false,error=e.Message}));return 3;}}if(args.Length==3&&args[0]=="--image"){Console.OutputEncoding=new UTF8Encoding(false);try{Console.WriteLine(Json.Serialize(MeasureFile(args[1],args[2])));return 0;}catch(Exception e){Console.WriteLine(Json.Serialize(new{valid=false,error=e.Message}));return 3;}}if(args.Length==1&&args[0]=="--self-test"){try{if(Match("街の喧噪の中に立っている時とは打って変わって、ここはとても静かだ","ここはとても静かだ")<.78||Match("全く違う内容の文章です","魔女の裁判が始まる")>=.78)return 3;CaptureImageSelfTest();InkSelfTest();GradientSelfTest();Console.WriteLine("PASS style matching, opaque capture preparation and eighteen regular/bold fill/outline/background colour cases (light text with a dark outline and dark text with a white one on a sky, dark text on a light box), two vertical gradients and solid rejection");return 0;}catch(Exception e){Console.Error.WriteLine(e.Message);return 3;}}Console.InputEncoding=new UTF8Encoding(false);Console.OutputEncoding=new UTF8Encoding(false);string line;while((line=Console.ReadLine())!=null){Dictionary<string,object> d=null;try{if(line.Length>20000)throw new Exception("request too large");d=Json.Deserialize<Dictionary<string,object>>(line);var start=DateTime.UtcNow;var probed=Probe(d);Console.WriteLine(Json.Serialize(new{id=d["id"],result=probed,capture=CaptureUsed,elapsedMs=(DateTime.UtcNow-start).TotalMilliseconds}));}catch(Exception e){/* the request id goes back with the error, so the caller can act on it now instead of at its timeout */if(d!=null&&d.ContainsKey("id"))Console.WriteLine(Json.Serialize(new{id=d["id"],error=e.Message}));else Console.WriteLine(Json.Serialize(new{error=e.Message}));}}return 0;}
+ public static int Main(string[] args){System.Threading.Thread.CurrentThread.Priority=System.Threading.ThreadPriority.BelowNormal;if(args.Length==2&&args[0]=="--ui-image"){Console.OutputEncoding=new UTF8Encoding(false);try{Console.WriteLine(Json.Serialize(MeasureFile(args[1],"",true)));return 0;}catch(Exception e){Console.WriteLine(Json.Serialize(new{valid=false,error=e.Message}));return 3;}}if(args.Length==3&&args[0]=="--image"){Console.OutputEncoding=new UTF8Encoding(false);try{Console.WriteLine(Json.Serialize(MeasureFile(args[1],args[2])));return 0;}catch(Exception e){Console.WriteLine(Json.Serialize(new{valid=false,error=e.Message}));return 3;}}if(args.Length==1&&args[0]=="--self-test"){try{if(Match("街の喧噪の中に立っている時とは打って変わって、ここはとても静かだ","ここはとても静かだ")<.78||Match("全く違う内容の文章です","魔女の裁判が始まる")>=.78)return 3;CaptureImageSelfTest();OcrAngleSelfTest();InkSelfTest();GradientSelfTest();Console.WriteLine("PASS style matching, OCR boxes of a slanted picture turned back to picture coordinates, opaque capture preparation and eighteen regular/bold fill/outline/background colour cases (light text with a dark outline and dark text with a white one on a sky, dark text on a light box), two vertical gradients and solid rejection");return 0;}catch(Exception e){Console.Error.WriteLine(e.Message);return 3;}}Console.InputEncoding=new UTF8Encoding(false);Console.OutputEncoding=new UTF8Encoding(false);string line;while((line=Console.ReadLine())!=null){Dictionary<string,object> d=null;try{if(line.Length>20000)throw new Exception("request too large");d=Json.Deserialize<Dictionary<string,object>>(line);var start=DateTime.UtcNow;var probed=Probe(d);Console.WriteLine(Json.Serialize(new{id=d["id"],result=probed,capture=CaptureUsed,elapsedMs=(DateTime.UtcNow-start).TotalMilliseconds}));}catch(Exception e){/* the request id goes back with the error, so the caller can act on it now instead of at its timeout */if(d!=null&&d.ContainsKey("id"))Console.WriteLine(Json.Serialize(new{id=d["id"],error=e.Message}));else Console.WriteLine(Json.Serialize(new{error=e.Message}));}}return 0;}
 }

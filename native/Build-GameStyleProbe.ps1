@@ -45,6 +45,9 @@ $built = $false
 }
 if (-not $built) { throw 'GameStyleProbe.exe could not be compiled; the installed exe was left unchanged.' }
 
+# The probe's own checks (matching, OCR box coordinates, colour measuring) run on what was just built; a failure installs nothing.
+& $out --self-test | Out-Host
+if ($LASTEXITCODE -ne 0) { throw "GameStyleProbe self-test failed (exit $LASTEXITCODE)" }
 $installPath = if ($OutputPath) { [IO.Path]::GetFullPath($OutputPath) } else { Join-Path $native 'GameStyleProbe.exe' }
 try { Copy-Item -LiteralPath $out -Destination $installPath -Force }
 catch [System.IO.IOException] {
