@@ -265,15 +265,15 @@ test('test start resolves the app root beside test-start.json',async t=>{
  const dir=tmp();
  t.after(()=>fs.rmSync(dir,{recursive:true,force:true}));
  const card=path.join(dir,'test package'),root=path.join(card,'app'),elsewhere=path.join(dir,'other cwd');
- fs.mkdirSync(root,{recursive:true});fs.mkdirSync(elsewhere);
+ fs.mkdirSync(elsewhere);
  const exe=path.join(root,'MeguLit.exe');
- fs.copyFileSync(process.execPath,exe);
+ // Run the selected file as a script so the Windows process image lives outside the disposable package.
+ put(exe,'console.log(JSON.stringify([process.argv[1], process.cwd(), process.env.MEGULIT_ROOT]));');
  const preload=path.join(dir,'launch-fixture.cjs');
- // Run a real child at the requested path. It reports what was opened, then the fixture supplies the test UI.
  put(preload,launchFixture+`
 const fixtureWindow = childProcess.spawn;
 childProcess.spawn = (file, args, options) => {
- const opened = spawnSync(file, ['-p', 'JSON.stringify([process.execPath, process.cwd(), process.env.MEGULIT_ROOT])'], {
+ const opened = spawnSync(process.execPath, [file], {
   cwd: options.cwd, env: options.env, encoding: 'utf8', windowsHide: true
  });
  if (opened.error) throw opened.error;
