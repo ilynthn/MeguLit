@@ -85,7 +85,7 @@ async function main(argv){const dir=path.resolve(argv[0]||__dirname);let cfg=JSO
  /* the card's game: 开始测试.cmd 1312 (a PR number, or a key of games); none -> the build opens on its home page */
  const games=gamesOf(cfg),key=argv.slice(1).find((a,i)=>!a.startsWith('--')&&argv[i]!=='--shot')||'';
  const want=key?games[String(key).replace(/^#/,'')]:null;if(key&&!want)throw Error('这个测试版里没有 '+key+'（有：'+Object.keys(games).join('、')+'）');
- const root=cfg.root,exe=path.join(root,'MeguLit.exe');if(!fs.existsSync(exe))throw Error('找不到测试版 '+exe);
+ const root=path.resolve(dir,cfg.root),exe=path.join(root,'MeguLit.exe');if(!fs.existsSync(exe))throw Error('找不到测试版 '+exe);
  if(want&&!fs.existsSync(want.exe))throw Error('找不到游戏 '+want.exe);
  if(!argv.includes('--keep-others')){log('# 1/3 先正常退出正式版和别的测试版（释放 Alt+T）');await closeOthers(root,log);}
  /* the test build itself: restarted when it runs without the debugging port */

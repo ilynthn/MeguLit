@@ -22,7 +22,7 @@ function chinesePos(tag){
 }
 class LocalLearning{
  constructor(folder,onStatus=()=>{}){this.folder=folder;this.onStatus=onStatus;this.pending=new Map();this.serial=0;this.cache=new Map();this.readings=defaultReadingResolver();this.names=new Map();this.progress={stage:this.installed()?'ready':'idle',percent:this.installed()?100:null};}
- python(){const own=require('./layout.cjs').python;return fs.existsSync(own)?own:'python.exe';}
+ python(){const layout=require('./layout.cjs');if(process.platform==='darwin')return require('./macos-reading.cjs').python(layout.root);return fs.existsSync(layout.python)?layout.python:'python.exe';}
  runtimeFolder(){return require('./layout.cjs').reading;}
  installed(){return fs.existsSync(path.join(this.runtimeFolder(),'sudachidict_full/resources/system.dic'));}
  status(){
@@ -65,7 +65,8 @@ class LocalLearning{
   reporter.update({stage:'resolve',percent:null});
   this.onStatus({learningMessage:'正在安装 SudachiDict Full 本地组件，首次需要下载较大的词典；完成后分词、注音、查词均离线'});
   return new Promise((resolve,reject)=>{
-   const child=spawn(this.python(),['-m','pip','install','--target',this.runtimeFolder(),'--upgrade','--no-compile','--disable-pip-version-check','--progress-bar','raw',...(force?['--force-reinstall','--no-deps','--no-cache-dir']:[]),...packages],{windowsHide:true,stdio:['ignore','pipe','pipe']});
+   const progressBar=process.platform==='darwin'?'off':'raw';
+   const child=spawn(this.python(),['-m','pip','install','--target',this.runtimeFolder(),'--upgrade','--no-compile','--disable-pip-version-check','--progress-bar',progressBar,...(force?['--force-reinstall','--no-deps','--no-cache-dir']:[]),...packages],{windowsHide:true,stdio:['ignore','pipe','pipe']});
    // Keep pip's own output so a failed install says why (logs/dictionary-install.log and the error message).
    const logFile=path.join(require('./layout.cjs').logs,'dictionary-install.log');let tail='';const keep=(d)=>{const t=d.toString();tail=(tail+t).slice(-20000);try{fs.appendFileSync(logFile,t.replace(/\r(?!\n)/g,'\n').split('\n').filter(l=>!/^Progress \d+ of \d+/.test(l)).join('\n'));}catch{}};
    try{fs.appendFileSync(logFile,'\n===== '+new Date().toISOString()+' pip install '+(force?'(repair) ':'')+packages.join(' ')+'\n');}catch{}

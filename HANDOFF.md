@@ -41,11 +41,14 @@
 
 | 谁 | 做什么 | issue | 分支 | 开始 | 状态 |
 |---|---|---|---|---|---|
+| 魚魚棟 · Claude | 新用户第一次开游戏时新手引导和新游戏提示同时出现、提示被压暗点不到（没有游戏时也报出了游戏标识） | — | t3/tour-waits-for-tip | 12-03 | PR #1732 |
+| 魚魚棟 · Claude | 同一会话先开一部再开另一部，新游戏提示写成上一部作品（游戏关闭被当成新启动） | — | t3/new-game-tip-title | 12-03 | PR #1727 |
+| 魚魚棟 · Claude | 内嵌面板「文字来源」卡片在英文、日文界面下仍是中文（跟进 #1711） | — | t3/embed-source-card-i18n | 12-03 | PR #1729 |
 | Codex | 测试启动器按配置文件目录解析相对的测试包根目录 | — | t3/test-start-relative-root | 12-03 | 等 CI（#1719） |
-| Codex | CI 桌面 PDF 识别请求大小测试的服务就绪条件 | — | t3/ci-pdf-request-limit | 12-03 | 在做 |
-| Codex | CI 无头 Edge 退出后清理专用配置目录 | — | t3/ci-edge-profile-exit | 12-03 | 在做 |
-| Codex | CI 双主题面板文字对比度截图测量 | — | t3/ci-panel-contrast-sampling | 12-03 | 在做 |
-| Codex | CI fontdot 整字体读取自测的偶发字节不一致 | — | t3/ci-fontdot-read-oracle | 12-03 | 在做 |
+| Codex | CI 桌面 PDF 识别请求大小测试的服务就绪条件 | — | t3/ci-pdf-request-limit | 12-03 | 等 CI #1720 |
+| Codex | CI 无头 Edge 退出后清理专用配置目录 | — | t3/ci-edge-profile-exit | 12-03 | #1722 原生检查遇到 fontdot 整读失败 |
+| Codex | CI 双主题面板文字对比度截图测量 | — | t3/ci-panel-contrast-sampling | 12-03 | 等 CI #1721 |
+| Codex | CI fontdot 整字体读取自测的偶发字节不一致 | — | t3/ci-fontdot-read-oracle | 12-03 | 等 CI #1723 |
 | 魚魚棟 · Claude | 「校准当前句」日志带上 WGC 截图助手各阶段耗时（ひぐらしのなく頃に奉 綿流し編 偶发未完成的诊断） | — | t3/calibration-capture-stages | 12-03 | 等 CI #1703 |
 | 魚魚棟 · Claude | 星空鉄道とシロの旅（星空列车与白的旅行）新游戏第一句原文没隐藏：流被选中后补藏首句的文字组件（钩子 DLL） | — | t3/first-line-ui-hide | 12-03 | 等 CI #1705 |
 | 魚魚棟 · Claude | 魔法少女ノ魔女裁判（魔法少女的魔女审判）新游戏第一句原文没隐藏：版本 Seed 登记剧情调用点，桥接预先开启并预选该流 | — | t3/first-line-dialogue-sites | 12-03 | 等 CI #1708 |
@@ -59,6 +62,7 @@
 | Codex | 首次自动校准超时及窗口取样 | — | t3/1203a-first-calibration | 12-03 | PR #1710 已提交，可见台词复用 WGC，首句隐藏和两张实测截图回放已通过 |
 | Codex | 测试启动器按可执行文件去重入库 | — | t3/1203a-launcher-library | 12-03 | 已合并 #1684，待归档 |
 | Codex | 测试启动器在已打开的测试版定位目标游戏的启动按钮 | — | t3/1203a-launcher-button | 12-03 | 已合并 #1686，待归档 |
+| Codex | 制服カノジョ３（制服女友3）光盘版 1203c 撤下标题数字、译文避开名牌 | — | #1726 t3/seifuku3-title-withdrawal、#1728 t3/seifuku3-nameplate-fit | 12-03 | 等 CI |
 | Codex | 制服カノジョ３（制服女友3）日文光盘版 1203a 姓名粘连、注音串流和旁白重叠回放 | — | t3/uniform-girlfriend3-regressions | 12-03 | 等 CI #1694 |
 | Codex | 修复收藏例句的长句进场动画观测偶发失败 | — | t3/sentence-focus-animation | 12-03 | 等 CI #1683 |
 | 魚魚棟 · Claude | Alt+T 文字页新增「菜单」：菜单、图鉴、系统界面文字的字体和译文颜色、字号、位置可调；选项译文与选项注音加「恢复原版」 | — | t3/alt-t-custom-text-styles | 12-03 | 等 CI #1680 |

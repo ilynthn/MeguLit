@@ -1,0 +1,33 @@
+name: macOS offline Japanese reading
+on:
+  pull_request:
+    paths:
+      - core/macos-reading.cjs
+      - core/learning-native.cjs
+      - core/python-installer.cjs
+      - core/reading-worker.py
+      - validation/macos-learning.test.cjs
+      - tools/macos/stage-dictionaries.sh
+      - setup/runtime.json
+      - .github/workflows/macos-learning.yml
+permissions:
+  contents: read
+jobs:
+  tokenize:
+    runs-on: macos-15
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - name: Install the production dictionaries and read Japanese
+        run: |
+          export MEGULIT_PYTHON="$(command -v python3)"
+          export MEGULIT_ROOT="$RUNNER_TEMP/learning" MEGULIT_WORK="$RUNNER_TEMP/work"
+          export PIP_CACHE_DIR="$RUNNER_TEMP/pip-cache" MEGULIT_TEST_MAC_LEARNING=1
+          bash tools/macos/stage-dictionaries.sh "$MEGULIT_ROOT/runtime"
+          node --test validation/macos-learning.test.cjs

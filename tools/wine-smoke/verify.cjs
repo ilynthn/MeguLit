@@ -25,9 +25,10 @@ async function verify(root, bits) {
   server.listen(0, '127.0.0.1');
   await once(server, 'listening');
   const port = String(server.address().port);
-  const wine = process.platform !== 'win32';
-  const child = spawn(wine ? 'wine' : executable, wine ? [executable, port] : [port],
-    {cwd:root, stdio:['pipe','pipe','inherit'], windowsHide:true});
+  const windows = process.platform === 'win32';
+  const command = windows ? process.execPath : 'wine';
+  const args = windows ? [path.join(__dirname, '..', 'run-isolated.cjs'), executable, port] : [executable, port];
+  const child = spawn(command, args, {cwd:root, stdio:['pipe','pipe','inherit'], windowsHide:true});
   const deadline = setTimeout(() => { failure = 'fixture deadline exceeded'; peer?.destroy(); child.kill(); }, 115000);
   const lines = createInterface({input:child.stdout});
   try {

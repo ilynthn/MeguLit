@@ -261,6 +261,42 @@ globalThis.WebSocket = class {
 };
 `;
 
+test('test start resolves the app root beside test-start.json',async t=>{
+ const dir=tmp();
+ t.after(()=>fs.rmSync(dir,{recursive:true,force:true}));
+ const card=path.join(dir,'test package'),root=path.join(card,'app'),elsewhere=path.join(dir,'other cwd');
+ fs.mkdirSync(root,{recursive:true});fs.mkdirSync(elsewhere);
+ const exe=path.join(root,'MeguLit.exe');
+ fs.copyFileSync(process.execPath,exe);
+ const preload=path.join(dir,'launch-fixture.cjs');
+ // Run a real child at the requested path. It reports what was opened, then the fixture supplies the test UI.
+ put(preload,launchFixture+`
+const fixtureWindow = childProcess.spawn;
+childProcess.spawn = (file, args, options) => {
+ const opened = spawnSync(file, ['-p', 'JSON.stringify([process.execPath, process.cwd(), process.env.MEGULIT_ROOT])'], {
+  cwd: options.cwd, env: options.env, encoding: 'utf8', windowsHide: true
+ });
+ if (opened.error) throw opened.error;
+ if (opened.status !== 0) throw Error(opened.stderr);
+ process.stdout.write(opened.stdout);
+ return fixtureWindow(file, args, options);
+};`);
+ const start=path.resolve(__dirname,'../tools/megulit-adapter/test-start.cjs');
+ for(const [name,configuredRoot,cwd] of [
+  ['relative root from the package directory','app',card],
+  ['relative root from another working directory','app',elsewhere],
+  ['absolute root from another working directory',root,elsewhere]
+ ]){
+  await t.test(name,()=>{
+   put(path.join(card,'test-start.json'),JSON.stringify({root:configuredRoot}));
+   const run=spawnSync(process.execPath,['--require',preload,start,card,'--keep-others'],{cwd,encoding:'utf8',timeout:10000,windowsHide:true});
+   assert.ifError(run.error);assert.equal(run.status,0,run.stderr);
+   const opened=run.stdout.split(/\r?\n/).find(line=>line.startsWith('['));
+   assert.deepEqual(JSON.parse(opened),[exe,root,root]);
+  });
+ }
+});
+
 test('test start prepares each executable once across PR cards and aliases',t=>{
  const dir=tmp();
  t.after(()=>fs.rmSync(dir,{recursive:true,force:true}));
@@ -282,7 +318,7 @@ test('test start prepares each executable once across PR cards and aliases',t=>{
 
 for(const {name,build,app,status} of [
  {name:'reports a failed refresh after the fallback app opens',build:"console.error('fixture build failure'); process.exitCode=7;",app:'old-build',status:1},
- {name:'returns zero after opening the successfully refreshed app',build:`require('node:fs').writeFileSync(config,JSON.stringify({root:path.join(dir,'new-build')}));`,app:'new-build',status:0},
+ {name:'returns zero after opening the successfully refreshed app',build:`require('node:fs').writeFileSync(config,JSON.stringify({root:'new-build'}));`,app:'new-build',status:0},
 ]){
  test('test start '+name,t=>{
   const dir=tmp();

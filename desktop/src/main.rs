@@ -2,6 +2,8 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod broker;
+#[cfg(target_os = "macos")]
+mod macos_dev_bundle;
 mod yui;
 #[cfg(not(target_os = "macos"))]
 mod runtime_setup;
@@ -17,6 +19,8 @@ mod tray_menu;
 mod hot_assets;
 #[cfg(windows)]
 mod reader_pointer;
+#[cfg(target_os = "macos")]
+mod macos_reader;
 #[cfg(windows)]
 mod window_chrome;
 use serde_json::{json, Value};
@@ -194,8 +198,8 @@ fn app_exit_for_update(window:tauri::WebviewWindow){
 #[cfg(target_os = "macos")]
 #[tauri::command]
 async fn reader_open(app:tauri::AppHandle,background:Option<bool>)->Result<(),String>{
-    let _ = (app, background);
-    Err("WINE_READER_UNAVAILABLE".into())
+    if reader_library_only(&app).await? { return Ok(()); }
+    macos_reader::open(&app, background != Some(true)).await
 }
 
 #[cfg(not(target_os = "macos"))]
@@ -219,6 +223,13 @@ async fn reader_library_only(app:&tauri::AppHandle)->Result<bool,String>{let roo
 #[tauri::command]
 async fn reader_connect(window:tauri::WebviewWindow,state:State<'_,DesktopState>)->Result<Value,String>{
     if window.label()!="reader"{return Err("INVALID_READER_WINDOW".into());}
+    #[cfg(target_os = "macos")]
+    {
+        let _ = state;
+        return Ok(json!({"windowReady":true,"attached":false}));
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
     #[cfg(windows)] let hwnd=(window.hwnd().map_err(|e|e.to_string())?.0 as usize).to_string();
     #[cfg(not(windows))] let hwnd=String::from("0");
     reader_log(&state.root,"connect-request","");
@@ -226,6 +237,7 @@ async fn reader_connect(window:tauri::WebviewWindow,state:State<'_,DesktopState>
     if result.get("libraryOnly").and_then(Value::as_bool)==Some(true){window.close().map_err(|e|e.to_string())?;return Ok(result);}
     reader_log(&state.root,"native-attached","");
     if !state.reader_background.load(Ordering::SeqCst){window.show().map_err(|e|e.to_string())?;}Ok(result)
+    }
 }
 
 fn reader_log(root:&std::path::Path,phase:&str,error:&str){use std::io::Write;let _=std::fs::create_dir_all(root.join("logs"));if let Ok(mut file)=std::fs::OpenOptions::new().create(true).append(true).open(root.join("logs/reader-native.log")){let _=writeln!(file,"{}",json!({"phase":phase,"error":error,"pid":std::process::id()}));}}
@@ -281,6 +293,10 @@ fn set_tray_language(language:String,app:tauri::AppHandle) -> Result<(),String> 
 }
 
 fn root_directory() -> PathBuf {
+    #[cfg(target_os = "macos")]
+    if let Some(root) = macos_dev_bundle::root().expect("macOS developer profile unavailable") {
+        return root;
+    }
     if let Some(root) = std::env::var_os("MEGULIT_ROOT").or_else(||std::env::var_os("TOME_FINAL_ROOT")) { return root.into(); }
     let executable = std::env::current_exe().expect("Executable path unavailable");
     let parent = executable.parent().unwrap();
@@ -291,7 +307,9 @@ fn root_directory() -> PathBuf {
 fn run_service(root: PathBuf, request: Value) -> Result<Value, String> { broker::request(root,request) }
 
 #[tauri::command]
-async fn service(request: Value, state: State<'_, DesktopState>) -> Result<Value, String> {
+async fn service(request: Value, state: State<'_, DesktopState>, _window: tauri::WebviewWindow) -> Result<Value, String> {
+    #[cfg(target_os = "macos")]
+    macos_reader::regions(&_window, &request);
     let root = state.root.clone();
     let anki_open = request.get("action").and_then(|v| v.as_str()) == Some("anki_open");
     let mut result = tauri::async_runtime::spawn_blocking(move || run_service(root, request)).await.map_err(|e| e.to_string())??;
@@ -429,6 +447,8 @@ async fn window_action(action: String, window: tauri::WebviewWindow, state: Stat
     if (action=="enter_overlay"||window.label()=="reader"&&action=="ready")&&reader_library_only(window.app_handle()).await?{if window.label()=="reader"{window.close().map_err(|e|e.to_string())?;}return Ok(());}
     match action.as_str() {
         "ready" => {
+            #[cfg(target_os = "macos")]
+            if window.label()=="reader" { return Ok(()); }
             if window.label()=="main"{
                 if state.main_ready.swap(true,Ordering::SeqCst) && !state.headless {
                     // The same window survived a page reload. The startup island has already left.

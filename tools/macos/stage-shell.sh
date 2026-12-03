@@ -16,6 +16,7 @@ dest=$(cd "$2" && pwd)
 mkdir "$dest/runtime" "$dest/validation"
 cp "$node_bin" "$dest/runtime/node"
 cp "$1" "$dest/megulit"
+bash "$repo/tools/macos/stage-dictionaries.sh" "$dest/runtime"
 for tree in core services web "The Seed"; do
   ditto "$repo/$tree" "$dest/$tree"
 done
