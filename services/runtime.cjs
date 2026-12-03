@@ -26,7 +26,7 @@ class Runtime {
  prepareGame(executable,{enter=true}={}){if(this.libraryOnly())return;this.pendingGameEnter=enter;this.pendingGame=path.basename(executable,path.extname(executable));this.pendingExecutable=executable;this.reader?.selectGame(this.pendingGame,enter,executable);}
  // Point the hook at the Japanese original index for this executable, or clear it.
  learning(){return this.localLearning??=new(require('../core/learning-native.cjs').LocalLearning)(this.root,message=>this.emit('reader-event',message));}
- ankiProcess(){return this.ankiRunner??=new(require('../core/anki-process.cjs').AnkiProcess)({root:this.root,config:()=>this.config(),log:line=>{try{require('node:fs').appendFileSync(path.join(this.root,'logs','anki-process.log'),new Date().toISOString()+' '+line+'\n');}catch{}}});}
+ ankiProcess(){const Runner=process.platform==='darwin'?require('../core/macos/anki.cjs').MacAnkiProcess:require('../core/anki-process.cjs').AnkiProcess;return this.ankiRunner??=new Runner({root:this.root,config:()=>this.config(),log:line=>{try{require('node:fs').appendFileSync(path.join(this.root,'logs','anki-process.log'),new Date().toISOString()+' '+line+'\n');}catch{}}});}
  services(){return this.serviceManager??=new(require('../core/services.cjs').Services)(this.root);}
  speech(){return this.speechEngine??=new(require('../core/speech.cjs').Speech)(path.join(this.root,'cache'),undefined,{onSpeakers:list=>this.services().rememberSpeakers(list)});}
  models(){return this.modelStore??=new(require('../core/model-store.cjs').ModelStore)(this.root);}
@@ -157,7 +157,7 @@ case 'library_scan':{this.libraryScans??=new(require('./library-scan.cjs').Libra
    case 'local_models':{const provider=String(request.provider||''),baseUrl=String(request.baseUrl||''),llm=this.local(),target=llm.local({provider,baseUrl});
     if(target){const who=await llm.owner(target);
      if(who==='megulit')return {managed:true,running:true,loaded:llm.status().model,models:[],reachable:true};
-     if(who==='none')return {managed:true,running:false,loaded:'',models:[],reachable:false};}
+     if(who==='none')return {managed:process.platform!=='darwin',running:false,loaded:'',models:[],reachable:false};}
     return {managed:false,...await require('../core/local-models.cjs').list(globalThis.fetch,{provider,baseUrl})};}
    /* 2026-11-29 which local model this computer can run, and how (core/hardware-advisor.cjs): read on this computer only, for the
       settings page's model picker. The downloaded models' own GGUF headers and sizes replace the built-in guesses. */
