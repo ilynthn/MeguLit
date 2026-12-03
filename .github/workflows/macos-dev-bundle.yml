@@ -46,14 +46,27 @@ jobs:
           chmod -R a-w "$app"
           "$app/Contents/MacOS/MeguLit" --service-self-test
           jq -e '.nativeBroker and .home and .settings and .models' "$MEGULIT_ROOT/validation/service-host-check.json"
-          printf test > "$MEGULIT_ROOT/data/preservation-marker"
+          first_root=$(find "$MEGULIT_ROOT/bundles" -mindepth 1 -maxdepth 1 -type d)
+          "$first_root/runtime/node" -e '
+            const root = process.argv[1];
+            const { Settings } = require(root + "/services/settings.cjs");
+            new Settings(root).save({scope: "text", values: {japaneseSize: 40}});
+          ' "$first_root"
           relocated="$RUNNER_TEMP/moved.app"
           mv "$app" "$relocated"
           open -n -W -a "$relocated" --env "MEGULIT_ROOT=$MEGULIT_ROOT" --env "MEGULIT_WORK=$MEGULIT_WORK" --args --headless-check
           jq -e '.frontend and (.visible == false)' "$MEGULIT_ROOT/validation/frontend-smoke.json"
           grep -q 'first-window-ready' "$MEGULIT_ROOT"/logs/yui/*.log
           if grep -E 'startup-failed|route-failed' "$MEGULIT_ROOT"/logs/yui/*.log; then exit 1; fi
-          test "$(cat "$MEGULIT_ROOT/data/preservation-marker")" = test
+          for view in "$MEGULIT_ROOT"/bundles/*; do
+            if [[ -x "$view/runtime/node" ]]; then moved_root="$view"; fi
+          done
+          test "$moved_root" != "$first_root"
+          "$moved_root/runtime/node" -e '
+            const root = process.argv[1];
+            const { Settings } = require(root + "/services/settings.cjs");
+            require("node:assert/strict").equal(new Settings(root).get().values.text.japaneseSize, 40);
+          ' "$moved_root"
           test ! -e "$relocated/Contents/Resources/MeguLit/logs"
       - uses: actions/upload-artifact@v4
         with:
