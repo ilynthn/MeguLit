@@ -67,6 +67,7 @@ jobs:
             wineboot -u
             wineserver -w
             args=()
+            if [[ $FIXTURE == embedwait ]]; then args+=(--wine); fi
             if [[ $FIXTURE == glyph ]]; then
               args+=("$(winepath -w "$PWD/font.dll")")
               if [[ $FIXTURE_ARCH == x86 ]]; then args+=(--check-unavailable-d2d); fi
