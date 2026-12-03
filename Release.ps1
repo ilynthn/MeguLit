@@ -118,8 +118,7 @@ if ($TrustMainCi) {
   G fetch -q origin '+refs/heads/main:refs/remotes/origin/main'
   $commit = G rev-parse origin/main
   if ((G rev-parse HEAD) -ne $commit) { throw '-TrustMainCi requires HEAD at the current origin/main' }
-  if (G status --porcelain --untracked-files=no) { throw '-TrustMainCi requires clean tracked files before the version bump' }
-  if (G ls-files --others --exclude-standard -- core services web setup 'The Seed' desktop native tools validation) {
+  if (G ls-files --others --exclude-standard -- core services web setup 'The Seed' desktop engine native tools validation) {
     throw '-TrustMainCi cannot use CI for untracked build or test inputs'
   }
   function Get-CiPages($route) {
@@ -162,12 +161,25 @@ if ($publish -and $Unsigned) {
     return
   }
 }
-if($DryRun -and $Restart -and (Test-Path $StateFile)){Remove-Item $StateFile -Force}
 if($DryRun -and (Test-Path $StateFile)){
  try{$s=Get-Content $StateFile -Raw|ConvertFrom-Json
   if($s.head -eq $headNow){foreach($p in $s.stages.PSObject.Properties){$State.stages[$p.Name]=$p.Value};$State.head=$s.head;$Resuming=$State.stages.Count -gt 0}
   else{Write-Host '  recorded progress is for a different commit; starting from the first stage'}}catch{Write-Host "  progress file unreadable ($($_.Exception.Message)); starting over"}
 }
+$versionFiles = @('web/about.js','desktop/Cargo.toml','desktop/tauri.conf.json','desktop/Cargo.lock','README.md')
+function Get-BumpFingerprint {
+  $hashes = foreach ($file in $versionFiles) { (Get-FileHash -LiteralPath (Join-Path $Root $file)).Hash }
+  "$Label/$($hashes -join '/')"
+}
+if ($TrustMainCi) {
+  $dirty = @(G diff --name-only)
+  $sameBump = $DryRun -and $State.stages['ciBump'] -and $State.stages['ciBump'] -ceq (Get-BumpFingerprint)
+  if ((G diff --cached --name-only) -or ($dirty -and (-not $sameBump -or @($dirty | Where-Object { $_ -notin $versionFiles }).Count))) {
+    throw '-TrustMainCi requires clean tracked files or the exact version bump saved by this dry run'
+  }
+  if ($Resuming -and -not $sameBump) { $State.stages.Clear(); $Resuming=$false }
+}
+if ($DryRun -and $Restart) { $State.stages.Clear(); $Resuming=$false }
 if(-not $State.head){$State.head=$headNow}
 if($Resuming){Write-Host ("  RESUMING $Tag after: "+(($State.stages.Keys|Sort-Object) -join ', '));$SkipBuild=[switch]$true}
 function SaveState{if($DryRun){($State|ConvertTo-Json -Depth 4)|Set-Content $StateFile -Encoding ascii}}
@@ -205,6 +217,7 @@ $readme=[regex]::Replace($readme,'MeguLit-v\d+\.\d+\.\d+-win-x64-setup\.exe',$Se
 $readme=[regex]::Replace($readme,'\u4e0b\u8f7d v\d+\.\d+\.\d+',"$([char]0x4e0b)$([char]0x8f7d) $Tag")
 if($readme -ne (ReadText 'README.md')){WriteText 'README.md' $readme}
 }
+if ($TrustMainCi -and $DryRun) { $State.stages['ciBump'] = Get-BumpFingerprint }
 Mark 'bump'}
 
 # ---------- build ----------

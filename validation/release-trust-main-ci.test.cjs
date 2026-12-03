@@ -6,7 +6,9 @@ const os = require('node:os');
 const path = require('node:path');
 const { execFileSync, spawnSync } = require('node:child_process');
 
-test('Prepare trusts only completed main CI checks and stamps a plain successful build', { skip: process.platform !== 'win32' }, t => {
+test('trusted CI builds require green checks and can resume their own version bump', {
+  skip: process.platform !== 'win32' || spawnSync('git', ['--version']).status !== 0,
+}, t => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'release-ci-'));
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
   const env = { ...process.env, TEMP: dir, MEGULIT_ROOT: dir, MEGULIT_WORK: dir };
@@ -38,14 +40,15 @@ function gh {
   if ($env:CASE -eq 'empty') { return '[{"check_runs":[]}]' }
   ConvertTo-Json -InputObject @(@{check_runs=@(@{name='syntax';status='completed';conclusion='skipped'},@{name='tests';status=$state;conclusion=$result})}) -Depth 5 -Compress
 }
-& ./Release.ps1 -Version 2.0.0 -Prepare -TrustMainCi`);
+if ($env:CASE -eq 'dry') { & ./Release.ps1 -Version 2.1.0 -DryRun -TrustMainCi }
+else { & ./Release.ps1 -Version 2.0.0 -Prepare -TrustMainCi }`);
   const git = (...args) => execFileSync('git', args, { cwd: dir, windowsHide: true });
   git('init', '-qb', 'main');
   git('add', '.');
   git('-c', 'user.name=Test', '-c', 'user.email=test@example.invalid', 'commit', '-qm', 'fixture');
   git('remote', 'add', 'origin', '.');
-  const run = mode => spawnSync('powershell.exe', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', 'mock.ps1'],
-    { cwd: dir, env: { ...env, CASE: mode }, encoding: 'utf8', windowsHide: true });
+  const run = (mode, failAfter = '') => spawnSync('powershell.exe', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', 'mock.ps1'],
+    { cwd: dir, env: { ...env, CASE: mode, MEGULIT_RELEASE_FAIL_AFTER: failAfter }, encoding: 'utf8', windowsHide: true });
   for (const mode of ['red', 'pending', 'missing', 'empty']) {
     const result = run(mode);
     assert.notEqual(result.status, 0, mode + ' CI allowed the release build');
@@ -56,4 +59,10 @@ function gh {
   assert.equal(result.status, 0, result.stderr);
   assert.equal(fs.readFileSync(path.join(dir, 'build-args.txt'), 'utf8').trim(), 'build');
   assert.equal(JSON.parse(fs.readFileSync(path.join(dir, 'megulit-release-stamp.json'), 'utf8').replace(/^\uFEFF/, '')).version, '2.0.0');
+  assert.match(run('dry', 'bump').stderr, /injected failure after stage bump/);
+  const bumped = fs.readFileSync(path.join(dir, 'web/about.js'));
+  put('web/about.js', 'unrelated local code');
+  assert.match(run('dry', 'build').stderr, /exact version bump/);
+  put('web/about.js', bumped);
+  assert.match(run('dry', 'build').stderr, /injected failure after stage build/);
 });
