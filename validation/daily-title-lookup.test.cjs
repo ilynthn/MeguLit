@@ -14,7 +14,7 @@ const title = '新作が登場';
 const paragraph = '作品を紹介する。';
 const link = 'https://www.4gamer.net/games/1/';
 const web = path.join(__dirname, '../web');
-const assets = new Set(['/daily-view.js', '/daily.css', '/grimoire.css', '/reader/modules/furigana.js']);
+const assets = new Set(['/lookup-host.js', '/daily-view.js', '/daily.css', '/grimoire.css', '/reader/modules/furigana.js']);
 
 test('daily list opens the article and the reader looks up title words with the title as the example', { skip: !hasEdge }, async t => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'megulit-daily-title-'));
@@ -66,81 +66,66 @@ test('daily list opens the article and the reader looks up title words with the 
   await browser.send('Page.navigate', { url: `http://127.0.0.1:${server.address().port}/` });
   const result = await browser.evaluate(`(async () => {
     const { mountDaily } = await import('/daily-view.js');
+    /* 点读框是游戏阅读层那一张（web/lookup-host.js）；这里用假的宿主接住日报交过去的请求 */
+    const { useLookupHost } = await import('/lookup-host.js');
     const title = ${JSON.stringify(title)};
-    const calls = [], cards = [], added = new Set();
+    const requests = [];
+    let context = {}, open = false;
+    useLookupHost({ setContext: value => { context = value; }, setArea() {}, capsule() {}, solid: () => false, menuOpen: () => false, closeMenu() {},
+      word: async request => { open = true; const found = { start: request.position, end: request.position + 2 };
+        requests.push({ kind: 'word', text: request.text, position: request.position, context, marks: request.rects(found.start, found.end).length }); return found; },
+      range: request => { open = true; requests.push({ kind: 'range', text: request.text, picked: [...request.text].slice(request.start, request.end).join(''), context }); },
+      close: () => { open = false; }, isOpen: () => open, onClosed() {} });
     let article = ${JSON.stringify(article)};
-    const api = async (name, payload) => {
+    const api = async name => {
       if (name === 'daily_view') return ${JSON.stringify(dailyView)};
       if (name === 'daily_article') return article;
-      if (name === 'dictionary') {
-        calls.push(payload.query);
-        return [{ spelling: payload.query, definition: '词典释义' }];
-      }
-      if (name === 'daily_anki') {
-        if (payload.check) return { added: added.has(payload.term) };
-        cards.push(payload.sentence);
-        added.add(payload.term);
-      }
     };
     const main = document.querySelector('main');
     await mountDaily(main, { api, locale: 'zh', esc: String });
     const listTitle = main.querySelector('.dl-lead h2');
-    const open = async () => {
+    const openArticle = async () => {
       listTitle.click();
       await new Promise(resolve => setTimeout(resolve, 0));
       return document.querySelector('.rd:last-of-type');
     };
+    /* 点这个节点里的第一个字（注音不算） */
     const clickWord = async node => {
-      node.dispatchEvent(new MouseEvent('mouseup', { bubbles: true }));
-      await Promise.resolve();
+      const walker = document.createTreeWalker(node, NodeFilter.SHOW_TEXT, { acceptNode: text => text.parentElement.closest('rt,rp') ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT });
+      const text = walker.nextNode(), range = document.createRange();
+      range.setStart(text, 0); range.setEnd(text, 1);
+      const rect = range.getBoundingClientRect(), at = { bubbles: true, cancelable: true, button: 0, clientX: rect.left + rect.width / 2, clientY: rect.top + rect.height / 2 };
+      text.parentElement.dispatchEvent(new PointerEvent('pointerdown', at));
+      text.parentElement.dispatchEvent(new MouseEvent('click', at));
+      await new Promise(resolve => setTimeout(resolve, 0));
     };
-    const waitForAnkiButton = async (reader, selector) => {
-      const deadline = performance.now() + 3000;
-      do {
-        const button = reader.querySelector(selector);
-        if (button) return button;
-        await new Promise(resolve => setTimeout(resolve, 0));
-      } while (performance.now() < deadline);
-      throw new Error('Anki button did not reach the expected state: ' + selector);
-    };
-    const reader = await open();
+    const reader = await openArticle();
     const heading = reader.querySelector('h1');
     await clickWord(heading.querySelector('.rd-t') || heading);
-    const titleCalls = calls.splice(0);
-    const titleEntry = reader.querySelector('.rd-pop ol p')?.textContent ?? null;
-    (await waitForAnkiButton(reader, '[data-rd-anki]:enabled')).click();
-    const titleExample = cards.shift() ?? null;
+    const titleRequests = requests.splice(0);
     window.captureDailyTitle = async () => {
-      document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
-      reader.querySelectorAll('.rd-t.on').forEach(node => node.classList.remove('on'));
       await clickWord(heading.querySelector('.rd-t') || heading);
       await new Promise(resolve => setTimeout(resolve, 350));
     };
 
     const body = reader.querySelector('.rd-ja');
     await clickWord(body.querySelector('.rd-t'));
-    (await waitForAnkiButton(reader, '[data-rd-anki]:enabled')).click();
     const range = document.createRange();
     range.setStartBefore(body.firstChild);
     range.setEndAfter(body.children[1]);
     const selection = getSelection();
-    selection.addRange(range);
-    await clickWord(body.children[1]);
     selection.removeAllRanges();
-    const bodyCalls = calls.splice(0);
-    const bodyExample = cards.shift();
-
-    await clickWord(heading.querySelector('.rd-t'));
-    const existing = await waitForAnkiButton(reader, '[data-rd-anki]:disabled[aria-label]');
-    existing.click();
-    const duplicateExample = cards.shift() ?? null;
-    calls.length = 0;
+    selection.addRange(range);
+    body.dispatchEvent(new MouseEvent('mouseup', { bubbles: true, button: 0 }));
+    await new Promise(resolve => setTimeout(resolve, 0));
+    selection.removeAllRanges();
+    const bodyRequests = requests.splice(0);
 
     article = ${JSON.stringify(plainArticle)};
-    const plain = await open();
+    const plain = await openArticle();
     const plainHeading = plain.querySelector('h1');
     await clickWord(plainHeading);
-    const plainTitle = plainHeading.textContent, plainCalls = calls.splice(0);
+    const plainTitle = plainHeading.textContent, plainRequests = requests.splice(0);
     const typography = node => {
       const style = getComputedStyle(node);
       const { height, width } = node.getBoundingClientRect();
@@ -148,8 +133,8 @@ test('daily list opens the article and the reader looks up title words with the 
     };
     const headingStyle = typography(heading), plainStyle = typography(plainHeading);
     plain.remove();
-    return { listTitle: listTitle.textContent, heading: heading.textContent, titleCalls, titleEntry, titleExample,
-      bodyCalls, bodyExample, duplicateExample, plainTitle, plainCalls, headingStyle, plainStyle };
+    return { listTitle: listTitle.textContent, heading: heading.textContent, titleRequests, bodyRequests, plainTitle, plainRequests, headingStyle, plainStyle,
+      popups: document.querySelectorAll('.rd-pop').length };
   })()`);
   if (process.env.MEGULIT_DAILY_TITLE_SCREENSHOT) {
     await browser.evaluate('window.captureDailyTitle()');
@@ -158,13 +143,15 @@ test('daily list opens the article and the reader looks up title words with the 
   }
   assert.equal(result.listTitle, title);
   assert.equal(result.heading, title);
-  assert.deepEqual(result.bodyCalls, ['作品', '作品を']);
-  assert.equal(result.bodyExample, paragraph);
-  assert.equal(result.duplicateExample, null, 'an existing title card must not be saved again');
   assert.equal(result.plainTitle, title);
-  assert.deepEqual(result.plainCalls, []);
   assert.deepEqual(result.headingStyle, result.plainStyle);
-  assert.deepEqual(result.titleCalls, ['新作'], 'clicking the title should make exactly one lookup');
-  assert.equal(result.titleEntry, '词典释义');
-  assert.equal(result.titleExample, title);
+  assert.equal(result.titleRequests.length, 1, 'clicking the title should make exactly one lookup');
+  assert.deepEqual({ kind: result.titleRequests[0].kind, text: result.titleRequests[0].text, position: result.titleRequests[0].position },
+    { kind: 'word', text: title, position: 0 }, '标题里的词能点读，整句是标题');
+  assert.ok(result.titleRequests[0].marks > 0, '查到的词在标题上有位置');
+  assert.deepEqual(result.titleRequests[0].context, { link, title, sentence: title }, '出处是这篇文章');
+  assert.deepEqual(result.bodyRequests.map(request => [request.kind, request.text]), [['word', paragraph], ['range', paragraph]]);
+  assert.equal(result.bodyRequests[1].picked, '作品を', '拖选的那一段连同整句交给点读框');
+  assert.deepEqual(result.plainRequests.map(request => [request.kind, request.text]), [['word', title]], '没有分词结果的标题也能点');
+  assert.equal(result.popups, 0, '日报不再自己画点读卡片');
 });

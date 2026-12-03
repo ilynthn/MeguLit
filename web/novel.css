@@ -1610,49 +1610,6 @@ html body .main .nv-book-detail .nv-detail-side .panel-title { font-size: 17px !
 .nr-card-body .nr-defs small { opacity: .55; font-size: 11px; margin-left: 4px; }
 .nr-card-body .nr-defs p { margin: 2px 0 0; font-size: 12px; line-height: 1.7; opacity: .85; }
 .nr-card-wait { list-style: none; margin-left: -18px; opacity: .5; font-size: 12px; }
-/* ---------- 学习面板：直接复用日报 .rd-pop 的外观 ---------- */
-/* 日报的颜色变量定义在 .dl/.rd 上，这里在面板自身上补齐同款取值，视觉才一致 */
-.nr-pop {
-  --dl-gold: var(--g-gold, #edb56e);
-  --dl-rule: rgba(237, 181, 110, .24);
-  --dl-hair: rgba(237, 181, 110, .11);
-  --dl-ease: cubic-bezier(.2, .7, .2, 1);
-  --g-raise: #1d1513;
-  --g-serif: var(--nr-font, serif);
-  --g-t1: #f1e0d2;
-  --g-t2: rgba(241, 224, 210, .78);
-  --g-t3: rgba(241, 224, 210, .5);
-  color: var(--g-t1);
-  font-family: var(--nr-font, serif);
-}
-.novel-reader .nr-pop { z-index: 6; max-width: calc(100% - 24px); box-sizing: border-box; }
-.nr-pop .nr-pop-body { max-height: 260px; overflow: auto; }
-.nr-pop .rd-pop-head { position: relative; padding-right: 24px; }
-.nr-pop .rd-pop-head strong { color: var(--g-t1); }
-.nr-pop .rd-pop-head > span { color: var(--dl-gold); }
-.nr-pop-x {
-  position: absolute;
-  top: -2px;
-  right: 0;
-  width: 20px;
-  height: 20px;
-  display: grid;
-  place-items: center;
-  font-size: 15px;
-  line-height: 1;
-  opacity: .5;
-}
-.nr-pop-x:hover { opacity: 1; color: var(--dl-gold); }
-.nr-pop .rd-pop ol { margin: 8px 0 0; padding: 0; list-style: none; }
-.nr-pop .rd-pop-actions { justify-content: flex-start; flex-wrap: wrap; }
-.nr-pop .rd-pop-actions .dl-btn { margin: 0; }
-.novel-reader .nr-pop .dl-btn { border: 1px solid var(--dl-gold) !important; color: var(--dl-gold) !important; }
-.nr-pop .nr-defs { margin: 0; padding-left: 0; list-style: none; }
-.nr-pop .nr-card-text { margin: 0; white-space: pre-wrap; line-height: 1.8; font-size: 13px; color: var(--g-t2); }
-.nr-pop .nr-card-empty { margin: 0; opacity: .6; font-size: 12px; }
-.nr-pop .nr-card-wait { list-style: none; opacity: .5; font-size: 12px; }
-.nr-pop .nr-card-saved { font-size: 12px; opacity: .55; align-self: center; }
-.nr-pop .nr-card-trans { margin: 6px 0 0; font-size: 12.5px; line-height: 1.7; color: var(--g-t2); }
 .nr-auto-ruby {
   position: absolute;
   inset: 0;
@@ -2668,13 +2625,6 @@ body > .nr-host.nr-fullscreen {
 .nv-comic-line-hit:is(:hover,:focus-visible,[aria-current="true"]) { outline: none; background: #d6a94e31; }
 .nv-comic-highlights { position: absolute; inset: 0; pointer-events: none; }
 .nv-comic-highlight { position: absolute; background: #d6a94e86; }
-.nv-comic-sentence { line-height: 1.95; overflow-wrap: anywhere; margin: 8px 0; }
-.nv-comic-word {
-  display: inline; padding: 0 2px; border: 0; border-radius: 4px; font: inherit; cursor: pointer;
-  color: inherit; background: transparent; text-decoration: underline; text-decoration-color: #d6a94e54;
-  text-underline-offset: .23em;
-}
-.nv-comic-word:is(:hover,:focus-visible) { color: var(--dl-gold); background: #d6a94e25; outline: none; }
 .nv-comic-adjust {
   position: absolute; inset: 0; z-index: 3; pointer-events: none;
 }
@@ -2703,7 +2653,6 @@ body > .nr-host.nr-fullscreen {
   overflow: auto; z-index: 7; text-align: start; border: 0; border-radius: 12px;
 }
 .nv-comic-study .rd-link { padding: 4px 0; border: 0; background: transparent; cursor: pointer; }
-.nv-comic-study .nv-comic-translation-retry { margin-inline-start: 10px; }
 /* The direct-canvas PDF reader still uses a separate navigation bar. */
 .nv-pdf > .nv-pdf-tools {
   flex: none;

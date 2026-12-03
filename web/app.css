@@ -166,3 +166,6 @@ html[data-ui="hidden"] :is(.home-tv,.home-glass,.stage-cover,.library-card,.fiel
 
 /* 2026-11-29 the 模型名 status under a local engine (web/translation-settings.js): always shown, unlike the second help line */
 .setting-description .model-note{display:block;margin-top:4px;font-size:12px;line-height:1.5;color:var(--muted)}
+
+/* 点读查到的词在页上的标记（日报、日中对照；web/lookup-host.js） */
+::highlight(mg-lookup){background:color-mix(in srgb,#edb56e 32%,transparent)}

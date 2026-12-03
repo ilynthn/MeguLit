@@ -59,15 +59,13 @@ try{
  const b=window.__megulitChinese;
  /* 和游戏里一样记一次「看过这个词」，出处是这本书、这一句 */
  const viewed=new WeakSet();new MutationObserver(()=>{for(const card of document.querySelectorAll('.megulit-selection-card')){if(viewed.has(card))continue;const surface=card.querySelector('.megulit-word-heading strong')?.textContent?.trim();if(surface){viewed.add(card);api('reader_message',{scope:'library',context,message:{type:'lookupViewed',surface,operationId:crypto.randomUUID()}}).catch(()=>{});}}}).observe(document.body,{childList:true,subtree:true});
- /* 面板底下的保存按钮在游戏里叫「保存本作品设置」，这里没有作品 */
- const SAVE={zh:'保存设置',en:'Save settings',ja:'設定を保存'};
- new MutationObserver(()=>{const save=document.querySelector('.megulit-cn-dialog form>footer button:not([data-cancel])'),text=SAVE[window.__megulitI18n?.get?.()]||SAVE.zh;if(save&&save.textContent!==text)save.textContent=text;}).observe(document.body,{childList:true,subtree:true,characterData:true});
  await import('./word-status.js');installLearningNotice(b);
  b.lookupClosed=()=>{for(const fn of listeners.closed)try{fn();}catch{}};
  deliver(await api('reader_message',{scope:'library',message:{type:'loadGalPreferences'}}));
  const set=Storage.prototype.setItem;let timer;Storage.prototype.setItem=function(key,value){set.call(this,key,value);if(this===localStorage&&stateKey(key)){clearTimeout(timer);timer=setTimeout(preserve,400);}};
- /* 阅读页自己的动作（漫画的「校订原文」）放进卡片顶上那一排按钮里 */
- const hostActions=actions=>{const bar=document.querySelector('.megulit-selection-card>footer');if(!bar)return;for(const action of actions||[]){const button=document.createElement('button');button.type='button';button.className='megulit-host-action';button.textContent=action.label;button.onclick=()=>action.run();bar.append(button);}};
+ /* 阅读页自己的动作（漫画的「校订原文」）放在卡片顶上那排按钮下面，样子跟卡片里的按钮一样 */
+ const hostActions=actions=>{const card=document.querySelector('.megulit-selection-card');if(!card||!actions?.length)return;const bar=document.createElement('div');bar.className='megulit-host-actions';
+  for(const action of actions){const button=document.createElement('button');button.type='button';button.textContent=action.label;button.onclick=()=>action.run();bar.append(button);}(card.querySelector(':scope>header')||card.firstElementChild).after(bar);};
  window.__megulitLibraryHost={
   solid,
   setContext:value=>{context=value&&typeof value==='object'?value:{};},

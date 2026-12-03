@@ -157,7 +157,7 @@
  const speaker='<path d="M11 5 6 9H3v6h3l5 4V5Z"/><path d="M15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13"/>';
  function svg(paths){return '<svg viewBox="0 0 24 24" aria-hidden="true">'+paths+'</svg>';}
  /* the key row under the menu title: the keys chosen in 热键 (web/hotkeys.js), written in the page language; repainted when either changes */
- function paintKeys(h){const H=window.MeguHotkeys;h.innerHTML=(H?H.hintRow(window.__megulitI18n?.get?.()||'zh'):'')+'<span>拖动滑块即时预览</span><span>在台词上拖选文字：查词、加 Anki 或收藏句子</span>';}
+ function paintKeys(h){/* a host without a game has no window to bind and no line to drag over: no key row */if(window.__megulitReaderHost){h.hidden=true;h.replaceChildren();return;}const H=window.MeguHotkeys;h.innerHTML=(H?H.hintRow(window.__megulitI18n?.get?.()||'zh'):'')+'<span>拖动滑块即时预览</span><span>在台词上拖选文字：查词、加 Anki 或收藏句子</span>';}
  const repaintKeys=()=>{for(const h of document.querySelectorAll('.megulit-menu-header small[data-mg-keys]'))paintKeys(h);};
  window.MeguHotkeys?.onChange(repaintKeys);addEventListener('megulit-language-change',repaintKeys);
  function decorate(){

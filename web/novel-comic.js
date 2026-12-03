@@ -6,9 +6,9 @@ const modes = ['original', 'tap'];
 const japanese = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}]/u;
 const punctuation = /^[\p{P}\p{S}\s]+$/u;
 const studyLabels = {
-  zh: { sentence:'句子', words:'词语', back:'返回句子', close:'关闭', edit:'校订原文', save:'保存校订', failed:'保存校订失败', translating:'正在翻译…', noTranslation:'暂时无法翻译', retry:'重试' },
-  ja: { sentence:'文', words:'単語', back:'文に戻る', close:'閉じる', edit:'原文を修正', save:'修正を保存', failed:'修正を保存できませんでした', translating:'翻訳中…', noTranslation:'翻訳できませんでした', retry:'再試行' },
-  en: { sentence:'Sentence', words:'Words', back:'Back to sentence', close:'Close', edit:'Correct text', save:'Save correction', failed:'Could not save correction', translating:'Translating…', noTranslation:'Translation unavailable', retry:'Retry' }
+  zh: { back:'返回句子', edit:'校订原文', save:'保存校订', failed:'保存校订失败' },
+  ja: { back:'文に戻る', edit:'原文を修正', save:'修正を保存', failed:'修正を保存できませんでした' },
+  en: { back:'Back to sentence', edit:'Correct text', save:'Save correction', failed:'Could not save correction' }
 };
 const correctionLabels={
   zh:{adjust:'拖动页上的框角，调整识别范围',corner:'调整识别框',recognize:'重新识别',empty:'框内没有识别到文字'},
@@ -601,7 +601,6 @@ export function bindComic({ api, host, layer, sheet, pop, locale, id, title, esc
     close() { return closeAll(); },
     dismiss: closeAll,
     count(count) { total = count; },
-    setTranslationMode() { /* 整句翻译走点读框自己的翻译设置（胶囊 → 翻译） */ },
     setPreload(value) { preload=value; schedule(); },
     page(next) {
       if (number === next) return;

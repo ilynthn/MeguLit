@@ -20,7 +20,7 @@ const clearHighlight = () => { try { CSS.highlights?.delete(HIGHLIGHT); } catch 
 function route() {
   /* 指针到了卡片 / 面板 / 胶囊上：让那一层接事件。移开由它自己还回来（library-bootstrap.js） */
   addEventListener('pointermove', event => {
-    if (host && frame.style.pointerEvents !== 'auto' && host.solid(event.clientX, event.clientY)) frame.style.pointerEvents = 'auto';
+    if (host && frame && frame.style.pointerEvents !== 'auto' && host.solid(event.clientX, event.clientY)) frame.style.pointerEvents = 'auto';
   }, { capture: true, passive: true });
   /* 触屏和笔没有先行的移动：按下时落在那一层上，就替它点一下 */
   addEventListener('pointerdown', event => {
@@ -43,12 +43,14 @@ function route() {
 
 function mount() {
   if (ready) return ready;
+  let page;
+  /* 页面不是从文件或 http 来的（没有可相对的地址）就没有这一层 */
+  try { page = new URL('./reader/library.html', import.meta.url).href; } catch (error) { return Promise.reject(error); }
   frame = document.createElement('iframe');
   frame.className = 'mg-lookup-host';
   frame.setAttribute('tabindex', '-1');
   frame.setAttribute('aria-label', 'MeguLit lookup');
   frame.style.cssText = 'position:fixed;inset:0;width:100%;height:100%;border:0;margin:0;padding:0;background:transparent;pointer-events:none;z-index:2100';
-  frame.src = new URL('./reader/library.html', import.meta.url).href;
   ready = new Promise((resolve, reject) => {
     addEventListener('megulit-lookup-host', event => {
       if (!event.detail?.ready) {
@@ -64,6 +66,7 @@ function mount() {
       resolve(host);
     }, { once: true });
   });
+  frame.src = page;
   document.body.append(frame);
   if (!route.done) { route.done = true; route(); }
   return ready;
@@ -119,10 +122,15 @@ export function textOf(block) {
   const units = (data, count) => [...data].slice(0, count).join('').length;
   return {
     text,
-    /* DOM 位置（文本节点 + UTF-16 偏移）在纯文本里是第几个字符；不在这块里是 -1 */
+    /* DOM 位置（节点 + 偏移）在纯文本里是第几个字符；不在这块里是 -1 */
     offset(node, unit) {
       const part = parts.find(item => item.node === node);
-      return part ? part.start + [...node.data.slice(0, unit)].length : -1;
+      if (part) return part.start + [...node.data.slice(0, unit)].length;
+      /* 元素边界（三击、选到段首段尾）或落在注音里：数它前面完整的文本节点 */
+      if (!block.contains(node)) return -1;
+      const before = document.createRange();
+      try { before.setStart(block, 0); before.setEnd(node, unit); } catch { return -1; }
+      return parts.reduce((count, item) => count + (before.comparePoint(item.node, item.node.data.length) === 0 ? item.size : 0), 0);
     },
     /* 纯文本的一段在 DOM 里的 Range */
     range(start, end) {
@@ -209,6 +217,14 @@ export function bindTextLookup({ root, blockOf, contextOf = () => ({}), signal }
       point: { x: event.clientX, y: event.clientY }, context: context(block, text) }).catch(error => console.error('lookup', error));
   }, { signal });
   signal?.addEventListener('abort', () => { clearHighlight(); host?.close(); }, { once: true });
+}
+
+/* 换一个宿主（接口同 library-bootstrap.js 的 __megulitLibraryHost）。测试里用它接住点读请求，不必起整套阅读层 */
+export function useLookupHost(other) {
+  host = other || null;
+  ready = other ? Promise.resolve(other) : null;
+  other?.capsule?.(capsule.shown, capsule.inset);
+  other?.onClosed?.(() => { clearHighlight(); for (const fn of closed) { try { fn(); } catch { /* 页面已经关了 */ } } });
 }
 
 export const lookupHost = {

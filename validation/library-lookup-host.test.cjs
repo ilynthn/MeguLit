@@ -1,0 +1,137 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+/* 文库、漫画、日报的点读用游戏阅读层同一张点读框、同一个胶囊和设置面板（web/lookup-host.js、web/reader/library-bootstrap.js、
+   services/library-reader.cjs）：宿主只放行查词、解释、翻译、做卡和设置，出处记这本书，不碰游戏；旧的黑金点读框不再存在。 */
+'use strict';
+const test = require('node:test'), assert = require('node:assert/strict');
+const fs = require('node:fs'), os = require('node:os'), path = require('node:path');
+const root = path.join(__dirname, '..');
+const read = file => fs.readFileSync(path.join(root, file), 'utf8');
+
+function fixture(t) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'megulit-library-lookup-'));
+  fs.mkdirSync(path.join(dir, 'data', 'config'), { recursive: true });
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }));
+  const events = [];
+  const runtime = { root: dir, folder: path.join(dir, 'data', 'config'), libraryOnly: () => true, emit: (name, data) => events.push([name, data]),
+    learning: () => ({ status: () => ({ learningMessage: 'ready' }) }), config: () => ({}) };
+  const { LibraryReader } = require('../services/library-reader.cjs');
+  const host = new LibraryReader(runtime);
+  const passed = [];
+  host.reader.message = async message => { passed.push(message); return { replies: [{ method: 'ok', args: [message.type] }] }; };
+  return { dir, host, passed, events };
+}
+
+test('文库宿主只放行查词和设置：会动游戏、钩子、窗口的消息到不了阅读服务', async t => {
+  const { host, passed } = fixture(t);
+  for (const type of ['galBind', 'galUnbind', 'hookStart', 'hookSelect', 'galMenu', 'galLookup', 'galHitRegions', 'galToggleCover', 'galToggleMode',
+    'gameStyleSync', 'gameFontsApply', 'settingsReset', 'galShutdown', 'textPosMapSave', 'revealProgress']) {
+    assert.deepEqual(await host.message({ type }), { replies: [] }, type);
+  }
+  assert.deepEqual(passed, []);
+  for (const type of ['learningRequest', 'lookupExplain', 'lookupTranslate', 'lookupCancel', 'lookupConfigure', 'configure', 'keyStatus', 'dictStatus']) {
+    assert.deepEqual((await host.message({ type })).replies, [{ method: 'ok', args: [type] }], type);
+  }
+  assert.equal(host.reader.active(), true, '「仅文库」时游戏阅读层停用，文库里的点读照常可用');
+});
+
+test('要游戏画面的动作被拒绝；做卡走词典那条路，例句是书里这一句，出处是这本书', async t => {
+  const { dir, host, passed } = fixture(t);
+  assert.deepEqual(await host.message({ type: 'v4', id: 7, action: 'ankiScreenshot' }), { replies: [{ method: 'v4Deliver', args: [7, null, 'LIBRARY_HOST'] }] });
+  assert.deepEqual(await host.message({ type: 'v4', id: 8, action: 'calibrate' }), { replies: [{ method: 'v4Deliver', args: [8, null, 'LIBRARY_HOST'] }] });
+  assert.deepEqual(passed, []);
+  const { openStore } = require('../services/store.cjs');
+  const db = openStore(dir);
+  try { db.prepare("INSERT INTO novels(id,title,languages,local_path,added_at) VALUES('novel-1','坊っちゃん','ja','book.epub',1)").run(); } finally { db.close(); }
+  await host.message({ type: 'v4', id: 9, action: 'anki', args: { text: '親譲りの無鉄砲で損ばかりしている。', start: 4, end: 7 } },
+    { bookId: 'novel-1', translation: '从小就吃亏。' });
+  assert.equal(passed.length, 1);
+  assert.deepEqual(passed[0].args, { text: '親譲りの無鉄砲で損ばかりしている。', start: 4, end: 7, dictionary: true,
+    sentence: '親譲りの無鉄砲で損ばかりしている。', translation: '从小就吃亏。', bookId: 'novel-1', bookTitle: '坊っちゃん' });
+  await host.message({ type: 'v4', id: 10, action: 'speak', args: { text: '無鉄砲', start: 0, end: 3 } }, { bookId: 'novel-1' });
+  assert.deepEqual(passed[1].args, { text: '無鉄砲', start: 0, end: 3 }, '发音不改参数');
+});
+
+test('收藏句子：书里的句子连同位置进这本书的摘录和「学习 → 句子」，日报的句子不带出处', async t => {
+  const { dir, host, events } = fixture(t);
+  const { openStore } = require('../services/store.cjs');
+  let db = openStore(dir);
+  try { db.prepare("INSERT INTO novels(id,title,languages,local_path,added_at) VALUES('novel-1','坊っちゃん','ja','book.epub',1)").run(); } finally { db.close(); }
+  const context = { bookId: 'novel-1', translation: '从小就吃亏。', excerpt: { chapterIdx: 0, paragraph: 2, start: 0, end: 23 } };
+  const text = '親譲りの無鉄砲で小供の時から損ばかりしている。';
+  assert.deepEqual(await host.message({ type: 'sentenceState', text }, context), { replies: [{ method: 'sentenceState', args: [text, false, '', false] }] });
+  assert.deepEqual(await host.message({ type: 'sentenceSave', text }, context), { replies: [{ method: 'sentenceState', args: [text, true, '', true] }] });
+  assert.deepEqual(events.at(-1), ['reader-event', { type: 'sentence-saved' }]);
+  db = openStore(dir);
+  try {
+    const excerpt = require('../services/novel/library.cjs').excerpts(db, 'novel-1')[0];
+    assert.deepEqual({ text: excerpt.text, translation: excerpt.translation, paragraph: excerpt.paragraph, start: excerpt.start, end: excerpt.end },
+      { text, translation: '从小就吃亏。', paragraph: 2, start: 0, end: 23 });
+    const saved = db.prepare('SELECT text,translation,original FROM saved_sentences').all();
+    assert.equal(saved.length, 1);
+    assert.equal(JSON.parse(saved[0].original).bookId, 'novel-1');
+  } finally { db.close(); }
+  assert.deepEqual(await host.message({ type: 'sentenceState', text }, context), { replies: [{ method: 'sentenceState', args: [text, true, '', false] }] });
+  assert.deepEqual(await host.message({ type: 'sentenceDelete', text }, context), { replies: [{ method: 'sentenceState', args: [text, false, '', false] }] });
+  db = openStore(dir);
+  try {
+    assert.equal(db.prepare('SELECT COUNT(*) n FROM saved_sentences').get().n, 0);
+    assert.equal(require('../services/novel/library.cjs').excerpts(db, 'novel-1').length, 0, '摘录跟着句子一起删');
+  } finally { db.close(); }
+  /* 日报：没有书 */
+  assert.deepEqual(await host.message({ type: 'sentenceSave', text: '本日は晴れ。', translation: '今天晴。' }, { link: 'https://example.invalid/a' }),
+    { replies: [{ method: 'sentenceState', args: ['本日は晴れ。', true, '', true] }] });
+  db = openStore(dir);
+  try { assert.deepEqual(db.prepare('SELECT game_id,text,translation FROM saved_sentences').all().map(row => ({ ...row })), [{ game_id: null, text: '本日は晴れ。', translation: '今天晴。' }]); } finally { db.close(); }
+});
+
+test('文库没有游戏：译文显示、注音这类按游戏存的设置单独存一份，不写进任何游戏的设置', async t => {
+  const { dir, host } = fixture(t);
+  const before = (await host.message({ type: 'loadGalPreferences' })).replies.find(reply => reply.method === 'restoreGalSettings').args[0];
+  await host.message({ type: 'galConfigure', settings: { ...before, japaneseSize: 41 } });
+  const after = (await host.message({ type: 'loadGalPreferences' })).replies.find(reply => reply.method === 'restoreGalSettings').args[0];
+  assert.equal(after.japaneseSize, 41);
+  assert.deepEqual(fs.readdirSync(path.join(dir, 'data', 'config')).sort(), ['library-reader-preferences.json']);
+});
+
+test('「仅文库」拦的是游戏阅读层；文库作用域的消息先分流', () => {
+  const runtime = read('services/runtime.cjs');
+  const scoped = runtime.indexOf("request.scope==='library'"), gate = runtime.indexOf("if(this.libraryOnly()&&['reader_attach','reader_message','reader_invoke']");
+  assert.ok(scoped > 0 && gate > scoped);
+});
+
+test('宿主页加载阅读层同一份模块，不连游戏、不上报阅读层状态，消息都带文库作用域', () => {
+  const boot = read('web/reader/library-bootstrap.js');
+  assert.match(boot, /import \{modules\} from '\.\/module-list\.js'/);
+  assert.match(boot, /script\.src='modules\/'\+name\+'\.js'/);
+  assert.doesNotMatch(boot, /native\('reader_connect'\)|reader_health|reader_attach|window_action',\{action/);
+  for (const call of boot.match(/api\('reader_(?:message|invoke)',\{[^}]*/g)) assert.match(call, /scope:'library'/, call);
+  assert.match(read('web/reader/library.html'), /<body class="megulit-ui-normal megulit-library-host">/);
+});
+
+test('点读框和胶囊各只有一份：阅读页不再自己画卡片', () => {
+  const selection = read('web/reader/modules/selection.js');
+  assert.match(selection, /b\.lookupAt=async/);
+  assert.match(selection, /b\.lookupRange=/);
+  for (const file of ['web/daily-view.js', 'web/novel-web.js', 'web/novel-reader.js', 'web/novel-comic.js']) {
+    const source = read(file);
+    assert.match(source, /from '\.\/lookup-host\.js'/, file);
+    assert.doesNotMatch(source, /bindLookup|data-rd-anki|nr-pop|nv-comic-dictionary|api\('dictionary'|api\('daily_anki'|speech_preview/, file);
+  }
+  assert.doesNotMatch(read('web/novel.css'), /\.nr-pop\b|\.nv-comic-word\b/);
+  assert.doesNotMatch(read('web/daily.css'), /\.rd-pop li|\.rd-t\.on/);
+});
+
+test('胶囊在文库里用自己的位置键，默认右下角；游戏里的默认值不变', () => {
+  const core = require('../web/reader/modules/capsule.js');
+  assert.deepEqual(core.clean({}), { on: true, style: 'a', a: { x: .5 }, b: { side: 'right', y: .42 }, c: { corner: 'tl' }, out: { on: false, x: 0, y: 0 } });
+  const boot = read('web/reader/library-bootstrap.js');
+  assert.match(boot, /capsule:\{key:'megulit-capsule-library',home:\{out:\{on:true,x:1e5,y:1e5\}\}/);
+  /* 右下角：外置位置按窗口夹住，远大于窗口的坐标落在右下 */
+  const home = core.clean({ out: { on: true, x: 1e5, y: 1e5 } });
+  assert.deepEqual(core.placeOut({ x: home.out.x, y: home.out.y }, { w: 120, h: 32 }, { w: 1280, h: 720 }), { x: 1280 - 10 - 120, y: 720 - 10 - 32, fits: true, out: true });
+});
+
+test('界面文字：胶囊在文库里的说明三种语言都有', () => {
+  const capsule = read('web/reader/modules/capsule.js');
+  for (const key of ['menuTipHost', 'setHintHost', 'rowLearn', 'rowTranslate', 'learn:', 'voice:']) assert.equal(capsule.split(key).length - 1 >= 3, true, key);
+});

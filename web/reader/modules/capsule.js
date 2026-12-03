@@ -274,7 +274,7 @@
      right.append(button('tab:misc',esc(t('look')),t('lookTip')),Object.assign(document.createElement('i'),{className:'mg-cap-sep'}),button('fold',esc(t('hide')),t('hideTip')));}
     else{left.append(button('tab:translate',esc(t('translate'))),button('tab:text',esc(t('text'))),button('tab:calibrate',esc(t('calibrate'))));
     right.append(button('log',esc(t('log')),t('logTip')),button('tab:misc',esc(t('look')),t('lookTip')),Object.assign(document.createElement('i'),{className:'mg-cap-sep'}),button('fold',esc(t('hide')),t('hideTip')));}
-    const brand=button('menu',DIAMOND+'<span>'+esc(t('brand'))+'</span>'+(!host&&keyOf('menu','Alt T')?'<kbd>'+esc(keyOf('menu','Alt T'))+'</kbd>':''),t('menuTip'));brand.classList.add('mg-cap-brand');brand.dataset.show='rest open';
+    const brand=button('menu',DIAMOND+'<span>'+esc(t('brand'))+'</span>'+(!host&&keyOf('menu','Alt T')?'<kbd>'+esc(keyOf('menu','Alt T'))+'</kbd>':''),t('menuTip'));brand.classList.add('mg-cap-brand');brand.dataset.show=host?'idle rest open':'rest open';
     surface.append(left,brand,right);
    }else if(s==='b'){
     const key=(act,glyph,label,k,title,show)=>{const b=button(act,'<span class="mg-cap-k">'+glyph+'</span><span class="mg-cap-l" data-show="open">'+esc(label)+(k?'<kbd>'+esc(k)+'</kbd>':'')+'</span>',title);b.dataset.show='rest open';return b;};
@@ -308,7 +308,8 @@
   function measure(){
    const s=cur.style,w=surface.offsetWidth,h=surface.offsetHeight;if(!w||!h)return null;const g={w,h,full:{x:0,y:0,w,h,r:s==='a'?22:s==='b'?24:16}};
    if(s==='a'){const b=surface.querySelector('.mg-cap-brand');g.rest={x:b.offsetLeft,y:b.offsetTop,w:b.offsetWidth,h:b.offsetHeight,r:b.offsetHeight/2};
-    g.idle={x:Math.round((w-40)/2),y:2,w:40,h:5,r:2.5};g.anchor=g.rest;g.hitIdle=g.rest;}
+    /* on a host the island sits at the bottom of a page of text, where a thin line would not be found: idle keeps the pill and only fades it */
+    g.idle=host?g.rest:{x:Math.round((w-40)/2),y:2,w:40,h:5,r:2.5};g.anchor=g.rest;g.hitIdle=g.rest;}
    else if(s==='b'){const right=rootEl.dataset.side==='right',rw=48;g.rest={x:right?w-rw:0,y:0,w:rw,h,r:24};
     g.idle={x:right?w-6:1,y:Math.round((h-56)/2),w:5,h:56,r:2.5};g.anchor=g.rest;g.hitIdle={x:right?w-16:0,y:g.idle.y-4,w:16,h:64};}
    else{const right=rootEl.dataset.h==='r',bottom=rootEl.dataset.v==='b';g.rest={x:right?w-32:0,y:bottom?h-32:0,w:32,h:32,r:16};

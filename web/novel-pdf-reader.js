@@ -929,7 +929,6 @@ export function openPdfReader(host, { api, esc, locale, id, title, toast, lookup
     shell.style.setProperty('--nv-pdf-filter',pdfImageFilter(next));
     glass.refreshBackdrop();
     comic.setPreload(next.preload);
-    if (before.translation!==next.translation) comic.setTranslationMode(next.translation);
     if (before.mode!==next.mode||(strip&&before.widthLimit!==next.widthLimit)) {
       stopWheel();
       clearCache();
