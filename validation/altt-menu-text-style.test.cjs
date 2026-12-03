@@ -41,7 +41,7 @@ test('menu and interface text: drawn as before with the defaults, and each setti
   await scenes.open(browser,[read('web/reader/modules/game-style.js'),read('web/reader/modules/art-text.js')]);await scenes.draw(browser);
   const snap=()=>browser.evaluate(scenes.SNAP);
   /* the settings as Alt+T leaves them (cleaned), then what is up follows */
-  const set=async values=>{await browser.evaluate(`(async()=>{window.__prefs={furigana:false,...window.MeguLitGameStyle.clean(${JSON.stringify(values)}),furigana:false};window.__megulitChinese.refreshArtLook?.();
+  const set=async(values,furigana=false)=>{await browser.evaluate(`(async()=>{window.__prefs={...window.MeguLitGameStyle.clean(${JSON.stringify(values)}),furigana:${furigana}};window.__megulitChinese.refreshArtLook?.();
    await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));})()`);return snap();};
   const before=JSON.parse(read('validation/fixtures/menu-text-default-look.json'));
   const base=await snap();
@@ -78,7 +78,7 @@ test('menu and interface text: drawn as before with the defaults, and each setti
   v=await set({menuCnPlace:'side'});
   assert.deepEqual(at(v,'menu:sys'),[[226,60]],'beside: the menu translation right of its block, level with it');
   assert.deepEqual(at(v,'para'),[[486,380]],'beside: the paragraph translation right of its line');
-  assert.ok(at(v,'label')[0][0]>=80,'beside: a control label\'s translation after the label: '+at(v,'label'));
+  assert.notDeepEqual(at(v,'label'),at(base,'label'),'beside: a control label\'s translation leaves its place under the label');
   assert.deepEqual(at(v,'list'),at(base,'list'),'a list was beside its rows already');
   assert.deepEqual(at(v,'page'),at(base,'page'),'a page with its own official layout keeps it');
 
@@ -87,6 +87,32 @@ test('menu and interface text: drawn as before with the defaults, and each setti
   for(const of of ['menu:sys','para','page','label'])assert.deepEqual(at(v,of),at(base,of),'below is where '+of+' was already');
 
   assert.deepEqual(await set({}),before,'back to the defaults: as before again');
+
+  /* text on a picture that comes with its readings (furigana on): the furigana MeguLit draws over the game's line takes the
+     chosen font, and stays where the game's own glyphs put it */
+  await set({},true);
+  const picture={id:'pic',source:'ocr',visible:true,sw:1366,sh:768,rows:[{text:'魔女の記録',x:60,y:620,w:200,h:30,color:'#ffffff',ruby:{'魔女':'まじょ','記録':'きろく'}}]};
+  const readings=`[...document.querySelectorAll('.megulit-art-item[data-art-id=pic]>span')].map(n=>{const s=getComputedStyle(n);return {text:n.textContent,font:s.fontFamily,left:n.style.left,width:n.style.width,bottom:n.style.bottom,size:n.style.fontSize};})`;
+  await browser.evaluate('window.__megulitChinese.artText('+JSON.stringify(picture)+')');
+  const plain=await browser.evaluate(readings);
+  assert.deepEqual(plain.map(n=>n.text),['まじょ','きろく'],'furigana over the picture text');
+  assert.equal(plain[0].font,await browser.evaluate('getComputedStyle(document.body).fontFamily'),'no font chosen: the furigana font is not set, as before');
+  await set({menuJpFont:'yuGothic'},true);
+  const chosen=await browser.evaluate(readings);
+  assert.deepEqual(chosen.map(n=>n.font.split(',')[0]),['"Yu Gothic"','"Yu Gothic"'],'original and furigana font: the furigana over picture text takes it');
+  assert.deepEqual(chosen.map(({font,...at})=>at),plain.map(({font,...at})=>at),'and each reading stays over its word');
+
+  /* a control label at the game's right edge: 旁边 puts its translation on the side that has room, inside the game */
+  await set({});
+  await browser.evaluate('window.__megulitChinese.artText('+JSON.stringify({id:'label-edge',controlLabel:true,visible:true,sw:1366,sh:768,translation:'音量',rows:[{text:'音量',x:1270,y:300,w:80,h:28}]})+')');
+  await browser.evaluate('window.__megulitChinese.artText('+JSON.stringify({id:'label-left',controlLabel:true,visible:true,sw:1366,sh:768,translation:'音量',rows:[{text:'音量',x:100,y:300,w:80,h:28}]})+')');
+  const labels=`Object.fromEntries(['label-left','label-edge'].map(id=>{const n=document.querySelector('.megulit-art-item[data-art-id="'+id+'"] .megulit-form-translation'),r=n.getBoundingClientRect(),p=n.parentElement.getBoundingClientRect();return [id,{left:r.left,right:r.right,labelLeft:p.left,labelRight:p.right,middle:Math.round(r.top+r.height/2-p.top-p.height/2)}];}))`;
+  await set({menuCnPlace:'side'});
+  const beside=await browser.evaluate(labels);
+  assert.ok(beside['label-edge'].right<=beside['label-edge'].labelLeft&&beside['label-edge'].left>=0,'at the right edge: left of the label, inside the game: '+JSON.stringify(beside['label-edge']));
+  assert.ok(beside['label-left'].left>=beside['label-left'].labelRight&&beside['label-left'].right<=1366,'more room on the right: right of the label: '+JSON.stringify(beside['label-left']));
+  assert.deepEqual([beside['label-left'].middle,beside['label-edge'].middle],[0,0],'level with the label on either side');
+  await set({});
  }finally{await browser?.stop();await sleep(400);try{fs.rmSync(temp,{recursive:true,force:true});}catch{}}
 });
 

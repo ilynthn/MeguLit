@@ -27,6 +27,7 @@ html body.megulit-fullscreen-menu .sentence-window{display:none!important}
 .megulit-form-reading{bottom:100%;font-size:50%;font-family:var(--mg-menu-jp-font,var(--megulit-gal-jp-font,serif))}
 .megulit-form-translation{top:100%;left:50%;font-size:70%;font-family:var(--mg-menu-cn-font,var(--megulit-gal-cn-font,sans-serif))}
 .megulit-form-label.is-side .megulit-form-translation{top:50%;left:calc(100% + .3em);transform:translateY(-50%)}
+.megulit-form-label.is-side.is-side-left .megulit-form-translation{left:auto;right:calc(100% + .3em)}
 .megulit-art.is-moved :is(.megulit-art-cn,.megulit-form-translation,.megulit-art-block){translate:var(--mg-menu-cn-x,0px) var(--mg-menu-cn-y,0px)}
 body:not(.megulit-ui-translation) .megulit-form-translation{display:none}`;
  document.head.append(style);
@@ -57,6 +58,8 @@ body:not(.megulit-ui-translation) .megulit-form-translation{display:none}`;
    width:row.w*g.k+'px',height:height+'px',fontSize:height+'px'});
   const cn=document.createElement('span');cn.className='megulit-form-translation';cn.textContent=m.translation||'';
   const l=look();if(l.scale!==1)cn.style.fontSize=70*l.scale+'%';if(l.color)cn.style.color=l.color;el.classList.toggle('is-side',l.place==='side');
+  /* beside the label on the side with more room in the picture, as for a list's rows: a label at the right edge gets it on its left */
+  el.classList.toggle('is-side-left',l.place==='side'&&g.left+g.w-(g.left+(row.x+row.w)*g.k)<row.x*g.k);
   el.append(cn);item.append(el);layer.append(item);items.set(m.id,item);item.classList.add('is-shown');
   const annotate=async()=>{
    const notes=m.ruby||await b.rubyAnnotations?.(row.text);
@@ -318,7 +321,7 @@ body:not(.megulit-ui-translation) .megulit-form-translation{display:none}`;
    }else if(r.ruby&&b.galPreferences?.().furigana){
     const size=Math.max(8,r.h*g.k);
     const ctx=document.createElement('canvas').getContext('2d');
-    const font=l.jp||getComputedStyle(layer).getPropertyValue('--megulit-gal-jp-font').trim()||'"MS Mincho",serif';
+    const font=getComputedStyle(layer).getPropertyValue('--megulit-gal-jp-font').trim()||'"MS Mincho",serif';
     ctx.font=size+'px '+font;
     const scale=r.w*g.k/ctx.measureText(r.text).width;
     // The source boxes surround painted pixels. Snap their edges to the physical
@@ -344,6 +347,7 @@ body:not(.megulit-ui-translation) .megulit-form-translation{display:none}`;
      Object.assign(reading.style,{position:'absolute',pointerEvents:'none',textAlign:'center',whiteSpace:'nowrap',
       color:r.color||'#fff',textShadow:'0 0 2px #222',fontSize:rubySize+'px',lineHeight:'1',
       left:wordLeft+'px',width:wordRight-wordLeft+'px',bottom:(innerHeight-rubyBottom)+'px'});
+     /* 原文与注音字体: the furigana over text on a picture is drawn in it; where each sits still comes from the game's drawn line */if(l.jp)reading.style.fontFamily=l.jp;
      if(rubySize<preferred)reading.style.clipPath='inset(0 -100%)';
      item.append(reading);
     }
