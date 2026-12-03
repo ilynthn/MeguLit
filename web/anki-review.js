@@ -127,7 +127,7 @@ export async function renderAnkiReview({target,api,text,esc,isCurrent,toast,quie
  // E215.11 (user: Anki was closed but the page still said connected): any request that finds Anki offline switches
  // to the offline view, and the deck view re-checks the connection every few seconds.
  /* 2026-11-12 (user: must be a foolproof one-click install) no Anki on this computer: download, install, AnkiConnect, connect */
- const macSetup={zh:'请在 macOS 安装并打开 Anki。在「工具 → 插件」中输入 2055492159 安装 AnkiConnect，重启 Anki 后点重新连接',en:'Install and open Anki on macOS. Install AnkiConnect from Tools → Add-ons using code 2055492159, restart Anki, then reconnect here',ja:'macOS 版 Anki を開き、「ツール → アドオン」で 2055492159 を入力して AnkiConnect を導入し、Anki を再起動してから再接続してください'}[locale];
+ const macSetup={zh:'请在 Mac 上打开 Anki，前往「工具 → 插件 → 获取插件」，浏览插件目录并按 AnkiConnect 页面说明安装。重启 Anki 后回到这里点「重新连接」',en:'Open Anki on your Mac. In Tools → Add-ons → Get Add-ons, browse the add-on directory and follow the instructions on the AnkiConnect page. Restart Anki, then reconnect here.',ja:'Mac 版 Anki の「ツール → アドオン → アドオンを取得」から一覧を開き、AnkiConnect のページに従ってインストールしてください。Anki を再起動したら、ここで再接続してください'}[locale];
  const INST={zh:{ask:'还没装 Anki？一键安装',title:'还没有安装 Anki',text:'点一下就好：MeguLit 会下载 Anki 官方安装包（约 190 MB）并装好，再自动装上 AnkiConnect 插件、启动并连接，全程不用自己找路径。',tips:['Windows 弹窗问「是否允许更改」时，点「是」',
   'Anki 首次启动时如提示选择语言，请在 Anki 窗口中确认','装好后这里会自动连上，就可以开始复习了'],go:'一键安装 Anki',downloading:'正在下载 Anki',installing:'正在安装（稍等一下，Windows 可能会询问权限）',connecting:'正在启动 Anki 并连接…',
   done:'装好了，正在连接',failed:'没有装成功',targetFailed:'无法安装到 {folder}。请确认目录为空且可写，或手动安装 Anki。',running:'Anki 正在运行，请先关闭 Anki 再点重试，以便安装 AnkiConnect 插件',addonFailed:'AnkiConnect 插件下载或安装失败，请检查网络后重试，或在 设置 → Anki 里安装',retry:'重试',cancelled:'安装被取消了：Windows 询问权限时请点「是」'},
