@@ -48,7 +48,9 @@ const READ=`(()=>{const win=document.querySelector('.sentence-window.megulit-hoo
  return {band:win.classList.contains('megulit-dialogue-band'),size:parseFloat(cs.fontSize),family:cs.fontFamily,color:cs.color,rows,left:first.left,top:first.top,right:Math.max(...toks.map(n=>n.getBoundingClientRect().right)),jpBottom:last.bottom,
   cnSize:parseFloat(getComputedStyle(cn).fontSize),cnTop:c.top,cnBottom:c.bottom,cnRight:c.right,
   seen:(()=>{const x=(last.left+last.right)/2,y=(last.top+last.bottom)/2,hit=document.elementFromPoint(x,y);return !!hit&&win.contains(hit);})()};})()`;
-const settle=async cdp=>{await cdp.evaluate(`Promise.all(document.getAnimations().filter(a=>a.effect?.getComputedTiming().iterations!==Infinity).map(a=>a.finished.catch(()=>{})))`);await nextFrame(cdp);await nextFrame(cdp);};
+/* the bundled Noto Sans JP is a web font: on a runner without it installed the first line is measured in the fallback face, whose
+   line box sits 2 px lower (CI, 2026-12-03). Wait until the faces the page declares are loaded before measuring. */
+const settle=async cdp=>{await cdp.evaluate(`Promise.all([...document.fonts].map(f=>f.load().catch(()=>{}))).then(()=>document.fonts.ready)`);await cdp.evaluate(`Promise.all(document.getAnimations().filter(a=>a.effect?.getComputedTiming().iterations!==Infinity).map(a=>a.finished.catch(()=>{})))`);await nextFrame(cdp);await nextFrame(cdp);};
 
 const LINES=[
  ['……あれ。','……奇怪。'],

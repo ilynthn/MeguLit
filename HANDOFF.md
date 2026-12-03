@@ -41,6 +41,9 @@
 
 | 谁 | 做什么 | issue | 分支 | 开始 | 状态 |
 |---|---|---|---|---|---|
+| Codex | 修复收藏例句的长句进场动画观测偶发失败 | — | t3/sentence-focus-animation | 12-03 | 在做 |
+| 魚魚棟 · Claude | Alt+T 文字页新增「菜单」：菜单、图鉴、系统界面文字的字体和译文颜色、字号、位置可调；选项译文与选项注音加「恢复原版」 | — | t3/alt-t-custom-text-styles | 12-03 | 等 CI #1680 |
+| Codex | 修复文库 PDF 和点读交互的无头 Edge 测试偶发 60 秒超时 | — | t3/reader-test-timeouts | 12-03 | 等 CI #1682 |
 | Codex | 星空鉄道とシロの旅（星空列车与白的旅行）宴已读与未读文字颜色 | — | t3/utage-engine-read-color | 12-03 | PR #1679，待维护者复测 |
 | Codex | 星空鉄道とシロの旅（星空列车与白的旅行）宴整句显示 | — | t3/utage-whole-line-reveal | 12-03 | PR #1676，待维护者复测 |
 | Codex | 星空鉄道とシロの旅（星空列车与白的旅行）与共享阅读框译文到达时固定日文 | — | t3/utage-reader-display-fixes | 12-03 | PR #1675，待维护者复测 |
