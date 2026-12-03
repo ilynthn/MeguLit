@@ -42,6 +42,8 @@ public sealed class PageLocator : IDisposable {
  int MenuEpoch;
  string MenuColumn;
  string[] MenuParagraphs;
+ // The scroll view and the controls of the page a native menu field was reported on, in the picture's pixels.
+ int[] MenuView;List<int[]> MenuControls;
  PageLocator MenuOwner;
  readonly Dictionary<string,List<Row>> MenuRows = new Dictionary<string,List<Row>>();
  readonly Dictionary<string,PageLocator> MenuFields = new Dictionary<string,PageLocator>();
@@ -55,10 +57,11 @@ public sealed class PageLocator : IDisposable {
   if (!MenuFields.TryGetValue(slot, out field)) MenuFields[slot] = field = new PageLocator(Emit, slot) { MenuOwner = this };
   return field;
  }
- public void PlaceMenu(IntPtr target,string slot,string text,List<Row> rows,int sw,int sh,string[] paragraphs=null){
+ public void PlaceMenu(IntPtr target,string slot,string text,List<Row> rows,int sw,int sh,string[] paragraphs=null,int[] view=null,List<int[]> controls=null){
   var field=Field(slot);if(field==null)return;
   lock(field.Gate){
    field.Serial++;field.NativeMenu=true;field.Target=target;field.Text=text;field.MenuParagraphs=paragraphs;
+   field.MenuView=view;field.MenuControls=controls;
    if(slot=="paragraphs")field.ShowParagraphs(text,rows,sw,sh,true);
    else if(rows.Count==0)field.ClearArt();
    else{
@@ -202,7 +205,8 @@ public sealed class PageLocator : IDisposable {
     }
     bool ends=plain.EndsWith(Plain(matches[matches.Count-1].Text,null),StringComparison.Ordinal);
     Emit(new {type="artText",source="engine",role="menu",paragraph=true,paragraphEnd=ends,entryText=text,paragraphIndex=index,paragraphCount=blocks.Length,
-     id="menu:paragraph:"+index,visible=true,text=source,rows=parts,sw=w,sh=h});
+     id="menu:paragraph:"+index,visible=true,text=source,rows=parts,sw=w,sh=h,
+     view=nativeRows?MenuView:null,controls=nativeRows?MenuControls:null});
     owned.AddRange(matches);visible.Add(index);
    }
    index++;

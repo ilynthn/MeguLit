@@ -213,11 +213,12 @@ test('记录段尾滚出视口后，画面仍在可见原文旁显示资源中�
  const boxes=await browser.evaluate("document.fonts.ready.then(()=>[...document.querySelectorAll('.source-row')].map(n=>{const b=n.getBoundingClientRect();return [b.left,b.top,Math.ceil(b.right),b.bottom]}))");
  const rows=ja.map((part,i)=>[text.indexOf(part),text.indexOf(part)+part.length,...boxes[i]]);
  for(const lowerEdge of [200,130]){
-  engine.receive(gal.hooks,{code:'HMF2@37679C:GameAssembly.dll',text,geometry:{sw:940,sh:460,viewport:[470,60,935,lowerEdge],rows}});
+  engine.receive(gal.hooks,{code:'HMF2@37679C:GameAssembly.dll',text,geometry:{sw:940,sh:460,viewport:[470,60,935,lowerEdge],rows,controls:[[880,10,930,50]]}});
  }
  const frames=JSON.parse(execFileSync(compileLocatorReplay(dir),['--native-menu'],{input:JSON.stringify(commands),encoding:'utf8',windowsHide:true}))
   .filter(message=>message.visible);
  assert.deepEqual(frames.map(m=>m.rows.map(r=>r.text)),[ja,[ja[0]]]);
+ assert.deepEqual(frames.map(m=>[m.view,m.controls]),[[[470,60,935,200],[[880,10,930,50]]],[[470,60,935,130],[[880,10,930,50]]]],'滚动视口和按钮框没有随段落到达阅读层');
  let whole;for(const [i,frame] of frames.entries()){
   await browser.evaluate("document.querySelectorAll('.source-row').forEach((n,i)=>{n.hidden=i>="+frame.rows.length+"})");
   await reader.artText(frame);

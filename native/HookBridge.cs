@@ -504,7 +504,7 @@ static bool DialogueLike(string text){return text!=null&&text.Length<=600&&Syste
  static readonly object CatalogGate=new object();
  sealed class CatalogField{
   public string Code,Ctx,Text;public int Generation;public Timer Fallback;public bool UsedOcr;
-  public List<int[]> Rows=new List<int[]>();
+  public List<int[]> Rows=new List<int[]>(),Controls=new List<int[]>();
  }
  static readonly CatalogField[] CatalogFields=new CatalogField[4];
  static int CatalogGeneration=Environment.TickCount&0x3ffffffe;
@@ -563,7 +563,12 @@ static bool DialogueLike(string text){return text!=null&&text.Length<=600&&Syste
    var f=CatalogFields[i];if(f==null||f.Generation!=gen)return null;
    if(parts[0]=="accepted"){if(f.Fallback!=null){f.Fallback.Dispose();f.Fallback=null;}return null;}
    if(parts[0]=="miss"){CatalogMiss(f);return null;}
-   if(parts[0]=="begin"){f.Rows.Clear();return null;}
+   if(parts[0]=="begin"){f.Rows.Clear();f.Controls.Clear();return null;}
+   if(parts[0]=="control"&&parts.Length==7){
+    var box=new int[4];for(int k=0;k<4;k++)if(!int.TryParse(parts[3+k],out box[k]))return null;
+    if(box[2]>box[0]&&box[3]>box[1]&&f.Controls.Count<48)f.Controls.Add(box);
+    return null;
+   }
    if(parts[0]=="row"&&parts.Length==9){
     var row=new int[6];for(int k=0;k<6;k++)if(!int.TryParse(parts[3+k],out row[k]))return null;
     if(row[0]>=0&&row[1]>row[0]&&row[1]<=f.Text.Length)f.Rows.Add(row);
@@ -577,7 +582,7 @@ static bool DialogueLike(string text){return text!=null&&text.Length<=600&&Syste
    if(f.Fallback!=null){f.Fallback.Dispose();f.Fallback=null;}
    f.UsedOcr=false;
    if(lost){CatalogFields[i]=null;CatalogView.Write(CatalogHeader+i*CatalogSlot,0);}
-   return new{type="hookNaninovelUi",code=f.Code,ctx=f.Ctx,text=f.Text,geometry=new{sw,sh,viewport,rows=f.Rows.ToArray()}};
+   return new{type="hookNaninovelUi",code=f.Code,ctx=f.Ctx,text=f.Text,geometry=new{sw,sh,viewport,rows=f.Rows.ToArray(),controls=f.Controls.ToArray()}};
   }
  }
  static bool NaninovelUiCode(string code){return code!=null&&(NaninovelUiCodes.Contains(code)||NaninovelUiRequested.Contains(code));}
@@ -596,9 +601,9 @@ static bool DialogueLike(string text){return text!=null&&text.Length<=600&&Syste
    var selector=new byte[12];CatalogView.ReadArray(CatalogHeader+8012,selector,0,selector.Length);
    if(System.Text.Encoding.ASCII.GetString(selector)!="Title._label")return false;
    string tag=" 0 "+gen;
-   CatalogReply("accepted"+tag);CatalogReply("begin"+tag);CatalogReply("row"+tag+" 0 2 10 20 60 45");
+   CatalogReply("accepted"+tag);CatalogReply("begin"+tag);CatalogReply("row"+tag+" 0 2 10 20 60 45");CatalogReply("control"+tag+" 700 20 780 60");
    var reply=Json.Serialize(CatalogReply("end"+tag+" 800 600 0 0 800 600 1"));
-   return reply.Contains("\"hookNaninovelUi\"")&&reply.Contains("[0,2,10,20,60,45]")&&CatalogFields[0].Fallback==null;
+   return reply.Contains("\"hookNaninovelUi\"")&&reply.Contains("[0,2,10,20,60,45]")&&reply.Contains("\"controls\":[[700,20,780,60]]")&&CatalogFields[0].Fallback==null;
   }finally{
    CatalogClear();CatalogConfig(null);
    if(CatalogView!=null){CatalogView.Dispose();CatalogView=null;}

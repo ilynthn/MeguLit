@@ -14,8 +14,10 @@ html body.megulit-fullscreen-menu .sentence-window{display:none!important}
 .megulit-art-reading{position:absolute;bottom:calc(100% + var(--art-reading-rise));transform:translateX(-50%);font-size:var(--art-reading-size);line-height:1;letter-spacing:normal;color:var(--megulit-gal-color,#fffaf2);text-shadow:var(--megulit-gal-shadow,0 0 2px #000)}
 [data-catalog-facing-pages] .megulit-art-reading{transform:translateX(-50%) scaleX(var(--art-ruby-scale,1));font:normal var(--art-reading-size)/1 var(--megulit-ruby-font,sans-serif)}
 .megulit-art-cn{position:absolute;white-space:pre-wrap;text-align:center;pointer-events:none;font-family:var(--megulit-gal-cn-font,"Microsoft YaHei",sans-serif);color:#fff;text-shadow:0 0 3px rgba(0,0,0,.9),0 0 8px rgba(0,0,0,.6);line-height:1.35}
-.megulit-art-block{position:absolute;overflow:hidden;pointer-events:none;white-space:pre-wrap;overflow-wrap:anywhere;text-align:left;line-height:1.3;font-family:var(--megulit-gal-cn-font,"Microsoft YaHei",sans-serif)}
+.megulit-art-block{position:absolute;display:flex;box-sizing:border-box;padding:.55em .8em;border-radius:.4em;pointer-events:none;white-space:pre-wrap;overflow-wrap:anywhere;text-align:left;line-height:1.3;font-family:var(--megulit-gal-cn-font,"Microsoft YaHei",sans-serif)}
+.megulit-art-block>div{flex:1;min-height:0;overflow:hidden}
 .megulit-art-block-part+.megulit-art-block-part{margin-top:.65em}
+.megulit-art-block-head{font-weight:700}
 .megulit-art-block-head.is-source{font-family:var(--megulit-gal-jp-font,"MS Mincho",serif)}
 .megulit-art-cn.is-late{animation:megulit-art-late .45s ease}@keyframes megulit-art-late{from{opacity:0}}
 .megulit-art-ja{position:absolute;white-space:pre-wrap;pointer-events:auto;line-height:1.3;font-family:var(--megulit-gal-jp-font,"Yu Mincho","MS Mincho",serif)}`;
@@ -99,14 +101,17 @@ body:not(.megulit-ui-translation) .megulit-form-translation{display:none}`;
   for(const [key,page] of pages)fitPageTranslations(key,page,occupied);
  }
  function fitPageTranslations(key,page,occupied){
-  const gap=4,{pageLeft,pageRight,g,entry}=page[0].anchor;
+  const gap=4,reported=page.find(cn=>cn.anchor.view)?.anchor||page[0].anchor;
+  const {pageLeft,pageRight,g,entry,view,controls,floor}=reported;
   let state=pageStates.get(key);
   if(!state||state.entry!==entry)pageStates.set(key,state={entry,locked:false,tier:'',band:null});
   const colLeft=Math.min(...page.map(cn=>cn.anchor.left)),colRight=Math.max(...page.map(cn=>cn.anchor.right));
-  const size=Math.min(...page.map(cn=>cn.anchor.size)),wide=colRight-colLeft;
-  // Beyond a page's outer edge the picture may hold tabs and buttons. Only the spine side of the column is known paper.
-  const spine=g.left+g.w/2;
-  const roomRight=pageLeft===spine?0:pageRight-colRight-2*gap,roomLeft=pageRight===spine?0:colLeft-pageLeft-2*gap;
+  const size=Math.min(...page.map(cn=>cn.anchor.size)),wide=colRight-colLeft,spine=g.left+g.w/2;
+  const smaller=share=>Math.max(floor,size*share/PARAGRAPH_CN);
+  // Beyond a page's outer edge the picture may hold tabs and buttons. The spine side of the column is paper; the outer
+  // side is used only as far as the game's own scroll view reaches.
+  const outer=edge=>view?Math.abs(edge-(edge===colRight?view.right:view.left))-gap:0;
+  const roomRight=pageLeft===spine?outer(colRight):pageRight-colRight-2*gap,roomLeft=pageRight===spine?outer(colLeft):colLeft-pageLeft-2*gap;
   const hits=(a,b)=>a.left<b.right+gap&&a.right+gap>b.left&&a.top<b.bottom+gap&&a.bottom+gap>b.top;
   // Each paragraph keeps its own translation node. A row cut by the scroll view still follows the page's placement.
   const each=(px,box,min=0)=>forced=>{
@@ -117,7 +122,7 @@ body:not(.megulit-ui-translation) .megulit-form-translation{display:none}`;
     for(const [p,v] of [['left',x],['top',y],['width',w],['font-size',px]])cn.style.setProperty(p,v+'px','important');
     cn.style.setProperty('display','block','important');
     const rect=cn.getBoundingClientRect();
-    if(!forced&&!cn.anchor.continues&&(rect.bottom>g.top+g.h||occupied.some(r=>hits(rect,r))||boxes.some(r=>hits(rect,r))))return false;
+    if(!forced&&!cn.anchor.continues&&(rect.bottom>g.top+g.h||[occupied,controls,boxes].some(list=>list.some(r=>hits(rect,r)))))return false;
     boxes.push(rect);return true;
    });
    return fits&&boxes;
@@ -125,10 +130,10 @@ body:not(.megulit-ui-translation) .megulit-form-translation{display:none}`;
   const below=px=>each(px,a=>[a.left,a.bottom+gap,colRight-a.left]);
   const layouts={
    below:below(size),
-   compact:below(size*MENU_CN/PARAGRAPH_CN),
+   compact:below(smaller(MENU_CN)),
    right:each(size,a=>[colRight+gap,a.top,Math.min(wide,roomRight)],5*size),
    left:each(size,a=>[colLeft-gap-Math.min(wide,roomLeft),a.top,Math.min(wide,roomLeft)],5*size),
-   block:forced=>fitPageBlock(key,page,state,forced?state.band:freeBand(page,occupied,size,gap),size),
+   block:forced=>fitPageBlock(key,page,state,forced?state.band:freeBand(page,reported,occupied,gap,5*smaller(MENU_CN)),smaller(MENU_CN),smaller(BLOCK_CN)),
    over:below(size)
   };
   const order=state.locked?[state.tier]:['below','compact',...(roomLeft>roomRight?['left','right']:['right','left']),'block','over'];
@@ -139,42 +144,54 @@ body:not(.megulit-ui-translation) .megulit-form-translation{display:none}`;
   }
   if(state.tier!=='block')layer.querySelector('.megulit-art-block[data-page="'+key+'"]')?.remove();
  }
- /* The picture's buttons and ornaments are unknown here. The paragraphs' column and its mirror on the facing page are
-    paper; inside them, the tallest band that no known text crosses holds the page's translations. */
- function freeBand(page,occupied,size,gap){
-  const {pageLeft,pageRight,g}=page[0].anchor,spine=g.left+g.w/2;
-  const left=Math.min(...page.map(cn=>cn.anchor.left)),right=Math.max(...page.map(cn=>cn.anchor.right));
-  const top=Math.min(...page.map(cn=>cn.anchor.top)),bottom=Math.max(...page.map(cn=>cn.anchor.bottom));
-  const columns=[[left,right]];
-  if(pageLeft===spine||pageRight===spine)columns.push([2*spine-right,2*spine-left]);
+ /* Where the page's translations fit as one block: the tallest band that no known text or control crosses. With the
+    game's scroll view reported, the facing page offers a column of the view's width centred on that page's own text,
+    from the view's top down to the controls under it. Without it, only the paragraphs' column and its mirror are paper. */
+ function freeBand(page,{pageLeft,pageRight,g,view,controls},occupied,gap,least){
+  const spine=g.left+g.w/2,single=pageLeft===spine||pageRight===spine,areas=[];
+  if(view&&single){
+   const onRight=pageLeft===spine,facing=occupied.filter(r=>onRight?r.right<=spine:r.left>=spine);
+   const centre=facing.length?(Math.min(...facing.map(r=>r.left))+Math.max(...facing.map(r=>r.right)))/2:2*spine-(view.left+view.right)/2;
+   const margin=Math.max(0,onRight?view.left-spine:spine-view.right);
+   const half=Math.min((view.right-view.left)/2,Math.abs(spine-centre)-margin);
+   const under=controls.filter(r=>r.top>=view.bottom).map(r=>r.top);
+   if(half>0)areas.push([centre-half,centre+half,view.top,under.length?Math.min(...under)-gap:view.bottom]);
+   areas.push([view.left,view.right,view.top,view.bottom]);
+  }else{
+   const left=Math.min(...page.map(cn=>cn.anchor.left)),right=Math.max(...page.map(cn=>cn.anchor.right));
+   const top=Math.min(...page.map(cn=>cn.anchor.top)),bottom=Math.max(...page.map(cn=>cn.anchor.bottom));
+   areas.push([left,right,top,bottom]);
+   if(single)areas.push([2*spine-right,2*spine-left,top,bottom]);
+  }
   let best=null;
-  for(const [x0,x1] of columns){
-   const taken=occupied.filter(r=>r.left<x1+gap&&r.right+gap>x0&&r.top<bottom&&r.bottom>top).sort((a,b)=>a.top-b.top);
+  for(const [x0,x1,top,bottom] of areas){
+   const taken=[...occupied,...controls].filter(r=>r.left<x1+gap&&r.right+gap>x0&&r.top<bottom&&r.bottom>top).sort((a,b)=>a.top-b.top);
    let y=top;
    for(const r of [...taken,{top:bottom+gap,bottom}]){
     const band={left:x0,right:x1,top:y,bottom:r.top-gap};
-    if(band.bottom-band.top>=3*1.3*size*MENU_CN/PARAGRAPH_CN&&(!best||band.bottom-band.top>best.bottom-best.top))best=band;
+    if(band.bottom-band.top>=least&&(!best||band.bottom-band.top>best.bottom-best.top))best=band;
     y=Math.max(y,r.bottom+gap);
    }
   }
   return best;
  }
- function fitPageBlock(key,page,state,band,size){
+ function fitPageBlock(key,page,state,band,size,least){
   if(!band)return null;
   state.band=band;
   let block=layer.querySelector('.megulit-art-block[data-page="'+key+'"]');
   if(!block){
    block=document.createElement('div');block.className='megulit-art-block';block.dataset.page=key;
-   block.append(document.createElement('div'));layer.append(block);
+   const view=document.createElement('div');view.append(document.createElement('div'));block.append(view);layer.append(block);
   }
-  const flow=block.firstChild,first=page[0].anchor,plain=text=>String(text).replace(/<[^>]*>|\s/g,'');
-  for(const [p,v] of [['left',band.left],['top',band.top],['width',band.right-band.left],['height',band.bottom-band.top]])block.style[p]=v+'px';
-  block.style.color=page[0].style.color;block.style.textShadow=first.shadow;
+  const clip=block.firstChild,flow=clip.firstChild,first=page[0].anchor,plain=text=>String(text).replace(/<[^>]*>|\s/g,'');
+  for(const [p,v] of [['left',band.left],['top',band.top],['width',band.right-band.left],['maxHeight',band.bottom-band.top]])block.style[p]=v+'px';
+  // On its own plate the text needs neither a halo nor a lighter ink.
+  block.style.color=first.ink;block.style.background=first.plate;
   flow.replaceChildren(...page.map(cn=>{
    cn.style.setProperty('display','none','important');
-   const lines=cn.textContent.split('\n'),titled=/^【[^】\n]+】$/.test(lines[0].trim());
+   const lines=cn.textContent.split('\n'),titled=/^【[^】]+】$/.test(lines[0].trim());
    const part=document.createElement('div'),head=document.createElement('div'),body=document.createElement('div');
-   part.className='megulit-art-block-part';head.className='megulit-art-block-head';head.style.color=cn.anchor.ink;
+   part.className='megulit-art-block-part';head.className='megulit-art-block-head';
    if(titled)head.textContent=lines.shift();
    else{
     // A paragraph without its own heading is found by the opening of its original.
@@ -184,10 +201,10 @@ body:not(.megulit-ui-translation) .megulit-form-translation{display:none}`;
    }
    body.textContent=lines.join('\n');part.append(head,body);return part;
   }));
-  flow.style.transform=block.style.webkitMaskImage='';
-  block.style.fontSize=size*MENU_CN/PARAGRAPH_CN+'px';
-  if(flow.offsetHeight>block.clientHeight)block.style.fontSize=size*BLOCK_CN/PARAGRAPH_CN+'px';
-  const extra=flow.offsetHeight-block.clientHeight;
+  flow.style.transform=clip.style.webkitMaskImage='';
+  block.style.fontSize=size+'px';
+  if(flow.offsetHeight>clip.clientHeight)block.style.fontSize=least+'px';
+  const extra=flow.offsetHeight-clip.clientHeight;
   if(extra>0){
    // The block follows the game's scroll: the share of text hidden above the view against the share hidden below it.
    const last=page.at(-1).anchor,start=plain(first.text),end=plain(last.text);
@@ -197,7 +214,7 @@ body:not(.megulit-ui-translation) .megulit-form-translation{display:none}`;
    const share=above+under>0?above/(above+under):0;
    flow.style.transform='translateY('+(-extra*share)+'px)';
    // Text continuing past an edge fades out there.
-   block.style.webkitMaskImage='linear-gradient(to bottom,'+(share>0?'transparent,#000 1.3em':'#000')+','+(share<1?'#000 calc(100% - 1.3em),transparent':'#000')+')';
+   clip.style.webkitMaskImage='linear-gradient(to bottom,'+(share>0?'transparent,#000 1.3em':'#000')+','+(share<1?'#000 calc(100% - 1.3em),transparent':'#000')+')';
   }
   return [block.getBoundingClientRect()];
  }
@@ -372,12 +389,17 @@ body:not(.megulit-ui-translation) .megulit-form-translation{display:none}`;
     set(cn,'top',(bottom+4)+'px');set(cn,'line-height','1.3');set(cn,'overflow-wrap','anywhere');
     // The row box can be taller than its glyphs. The translation stays below the original's size and one step lighter.
     const glyph=Math.max(...rows.map(r=>Math.min(r.h,r.w/[...r.text].length)*g.k));
-    const facingSize=ratio=>Math.min(glyph,Math.max(12,glyph*ratio));
+    // 15 px in a 1600 px wide game is the smallest size these translations are read at.
+    const floor=15*g.w/1600,facingSize=ratio=>Math.max(floor,glyph*ratio);
+    const picture=b=>({left:g.left+b[0]*g.k,top:g.top+b[1]*g.k,right:g.left+b[2]*g.k,bottom:g.top+b[3]*g.k}),four=b=>Array.isArray(b)&&b.length===4&&b.every(Number.isFinite);
     const facingInk=()=>set(cn,'color','color-mix(in srgb,'+ink+' calc(var(--megulit-picture-text-opacity,.7)*100%),transparent)');
     if(facingPages&&m.paragraph){
      facingInk();
      cn.dataset.menuParagraph='';cn.anchor={left,right,top,bottom,pageLeft,pageRight,g,size:facingSize(PARAGRAPH_CN),continues:m.paragraphEnd===false,
-      entry:m.entryText,text:m.text,rowTexts:rows.map(r=>r.text),ink,shadow};
+      entry:m.entryText,text:m.text,rowTexts:rows.map(r=>r.text),ink,floor,
+      // A light plate under dark ink, a dark one under light ink.
+      plate:lum(ink)>.55?'rgba(34,30,32,.88)':'rgba(233,225,209,.88)',
+      view:four(m.view)?picture(m.view):null,controls:(Array.isArray(m.controls)?m.controls:[]).filter(four).map(picture)};
     }else if(facingPages&&rows.length===1&&/^menu:(?:title|detail)(?::|$)/.test(m.id)){
      facingInk();set(cn,'font-size',facingSize(LABEL_CN)+'px');
      cn.dataset.menuHeading='';set(cn,'width','max-content');set(cn,'max-width',Math.max(1,pageRight-pageLeft-8)+'px');set(cn,'text-align','center');

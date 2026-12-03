@@ -122,18 +122,23 @@ test('紧排图鉴仍完整显示单行标题，注音跟随字身，译段避�
  });
 });
 
-// Geometry measured on the maintainer's 1201b screenshot of the 規則 page (1340 x 752 client area).
-test('密排的規則页把整页译文合成一块放进空白处，滚动不换放置方式，换条目重新计算', {skip:process.platform!=='win32'}, async t=>{
+// The 規則 page as the hook reports it: rows, the scroll view and the controls' screen boxes. The numbers follow the
+// maintainer's 1201b screenshot, scaled to a 1600 x 900 game.
+test('密排的規則页把整页译文合成一块放进对页空白，滚动不换放置方式，换条目重新计算', {skip:process.platform!=='win32'}, async t=>{
  const dir=fs.mkdtempSync(path.join(os.tmpdir(),'catalog-block-'));
  const browser=await startEdge(path.join(dir,'edge'));
  t.after(async()=>{await browser.stop();fs.rmSync(dir,{recursive:true,force:true,maxRetries:10,retryDelay:150});});
- await browser.send('Emulation.setDeviceMetricsOverride',{width:1340,height:752,deviceScaleFactor:1,mobile:false});
+ const sw=1600,sh=900,k=sw/1340,px=n=>Math.round(n*k),pitch=px(31);
+ await browser.send('Emulation.setDeviceMetricsOverride',{width:sw,height:sh,deviceScaleFactor:1,mobile:false});
  await browser.evaluate("document.body.className='megulit-ui-translation';document.body.style.cssText='margin:0;background:linear-gradient(90deg,#8d8789 49.3%,#6f696b 49.5%,#8d8789 49.7%);--megulit-ruby-font:Meiryo,sans-serif;--megulit-gal-cn-font:Microsoft YaHei,sans-serif';window.__megulitChinese={rubyAnnotations(text){return text.startsWith('【監')?[{start:1,end:3,reading:'かんぼう'}]:[]}};");
  await browser.evaluate('window.__megulitChinese.gameProfile='+JSON.stringify(profileFor({engine:'Unity (Naninovel)',exe:'manosaba.exe'})));
  await browser.evaluate(fs.readFileSync(path.join(__dirname,'../web/reader/modules/art-text.js'),'utf8'));
- const buttons=[{left:1200,right:1340,top:140,bottom:500},{left:0,right:1340,top:595,bottom:752},{left:1270,right:1320,top:15,bottom:70},{left:20,right:130,top:15,bottom:80}];
+ const view=[712,105,1125,541].map(px);
+ // Five tabs, the scrollbar, five film-strip entries, the close button.
+ const controls=[...[0,1,2,3,4].map(i=>[1200,140+72*i,1340,205+72*i]),[1126,105,1134,541],...[0,1,2,3,4].map(i=>[45+125*i,620,165+125*i,700]),[1270,15,1320,70]].map(b=>b.map(px));
+ const buttons=controls.map(([left,top,right,bottom])=>({left,top,right,bottom}));
  await browser.evaluate("for(const b of "+JSON.stringify(buttons)+"){const n=document.createElement('div');n.style.cssText='position:absolute;background:#3b3537;left:'+b.left+'px;top:'+b.top+'px;width:'+(b.right-b.left)+'px;height:'+(b.bottom-b.top)+'px';document.body.append(n)}");
- const row=(text,y,x=717,h=21)=>({text,x,y,w:h*[...text].length,h,color:'#2a2426'});
+ const row=(text,y,x=px(717),h=px(21))=>({text,x,y,w:h*[...text].length,h,color:'#2a2426'});
  const rules=[
   {lines:['【監房滞在】','囚人は自由時間以外、定められた番号の','監房に滞在すること。自由時間外に監房','外で発見された場合、即座に懲罰房へ','移送される（２日間の懲罰房行き）。'],zh:'【留在监狱里】\n除空闲时间外，囚犯必须按照指定的囚犯编号留在牢房内。如果在空闲时间发现在牢房外，将立即转移到惩罚牢房（为期2天）。'},
   {lines:['【監視体制】','看守が常に巡回しており、違反行為を確','認された囚人は懲罰房へ送致される。'],zh:'【监控系统】\n警卫不断巡逻，被发现有违法行为的囚犯会被送往惩戒室。'},
@@ -141,69 +146,87 @@ test('密排的規則页把整页译文合成一块放进空白处，滚动不�
   {lines:['食事は一日に二回、食堂で配られる。','残さず食べること。'],zh:'每天在食堂发放两次餐食，必须全部吃完。'}];
  const entry=rules.map(r=>r.lines.join('\n')).join('\n');
  const side=[
-  {id:'menu:title',rows:[row('規則',166,274,60)],translation:''},
-  {id:'menu:description',rows:[row('I',258,317,52)],translation:''},
-  {id:'menu:detail',rows:[row('生活規則',378,257,36)],translation:'生活规定'}];
- const sources=[];
- // tops[i] is the y of each paragraph's first line; rows outside 110..536, the scroll view, are not drawn.
- const send=async(list,tops,entryText)=>{
+  {id:'menu:title',rows:[row('規則',px(166),px(274),px(60))],translation:''},
+  {id:'menu:description',rows:[row('I',px(258),px(317),px(52))],translation:''},
+  {id:'menu:detail',rows:[row('生活規則',px(378),px(257),px(36))],translation:'生活规定'}];
+ const sources=[],drawn=[];
+ // tops[i] is the y of each paragraph's first line; rows outside the scroll view are not drawn.
+ const send=async(list,tops,entryText,reported=true)=>{
   await browser.evaluate("document.querySelectorAll('.source-row').forEach(n=>n.remove())");
-  sources.length=0;
+  sources.length=drawn.length=0;
   for(const item of side){
    sources.push(...item.rows);
-   await browser.evaluate('window.__megulitChinese.artText('+JSON.stringify({...item,role:'menu',source:'engine',visible:true,sw:1340,sh:752,text:item.rows[0].text})+')');
+   await browser.evaluate('window.__megulitChinese.artText('+JSON.stringify({...item,role:'menu',source:'engine',visible:true,sw,sh,text:item.rows[0].text})+')');
   }
   for(const [i,rule] of list.entries()){
-   const all=rule.lines.map((text,j)=>row(text,tops[i]+31*j)),rows=all.filter(r=>r.y>=110&&r.y+r.h<=536);
+   const all=rule.lines.map((text,j)=>row(text,tops[i]+pitch*j)),rows=all.filter(r=>r.y>=view[1]&&r.y+r.h<=view[3]);
+   drawn.push(rows);
    if(!rows.length){await browser.evaluate("window.__megulitChinese.artText({id:'menu:paragraph:"+i+"',role:'menu',source:'engine',visible:false})");continue;}
    sources.push(...rows);
    await browser.evaluate('window.__megulitChinese.artText('+JSON.stringify({id:'menu:paragraph:'+i,role:'menu',source:'engine',visible:true,paragraph:true,
-    paragraphEnd:rows.at(-1)===all.at(-1),paragraphIndex:i,paragraphCount:list.length,entryText,translationSource:'official',sw:1340,sh:752,
-    rows,text:rule.lines.join('\n'),translation:rule.zh})+')');
+    paragraphEnd:rows.at(-1)===all.at(-1),paragraphIndex:i,paragraphCount:list.length,entryText,translationSource:'official',sw,sh,
+    ...(reported&&{view,controls}),rows,text:rule.lines.join('\n'),translation:rule.zh})+')');
   }
   await browser.evaluate("(()=>{for(const r of "+JSON.stringify(sources)+"){const n=document.createElement('div');n.className='source-row';n.style.cssText='position:absolute;white-space:pre;color:#2a2426;left:'+r.x+'px;top:'+r.y+'px;font:'+r.h+'px/1 serif';n.textContent=r.text;document.body.append(n)}})()");
   await browser.evaluate('document.fonts.ready.then(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)))).then(()=>Promise.all(document.getAnimations().map(a=>a.finished)))');
-  return browser.evaluate("(()=>{const box=n=>n.getBoundingClientRect().toJSON(),block=document.querySelector('.megulit-art-block');return {block:block&&{box:box(block),size:parseFloat(getComputedStyle(block).fontSize),heads:[...block.querySelectorAll('.megulit-art-block-head')].map(n=>n.textContent),gaps:[...block.querySelectorAll('.megulit-art-block-part')].slice(1).map(n=>getComputedStyle(n).marginTop),text:block.textContent},paragraphs:[...document.querySelectorAll('[data-menu-paragraph]')].map(n=>({shown:getComputedStyle(n).display!=='none',box:box(n)})),notes:[...document.querySelectorAll('.megulit-art-reading')].map(box),headings:[...document.querySelectorAll('[data-menu-heading]')].map(box)}})()");
+  return browser.evaluate("(()=>{const box=n=>n.getBoundingClientRect().toJSON(),block=document.querySelector('.megulit-art-block');return {block:block&&{box:box(block),size:parseFloat(getComputedStyle(block).fontSize),heads:[...block.querySelectorAll('.megulit-art-block-head')].map(n=>n.textContent),weights:[...block.querySelectorAll('.megulit-art-block-head')].map(n=>getComputedStyle(n).fontWeight),gaps:[...block.querySelectorAll('.megulit-art-block-part')].slice(1).map(n=>getComputedStyle(n).marginTop)},paragraphs:[...document.querySelectorAll('[data-menu-paragraph]')].map(n=>({shown:getComputedStyle(n).display!=='none',size:parseFloat(getComputedStyle(n).fontSize),box:box(n)})),notes:[...document.querySelectorAll('.megulit-art-reading')].map(box),headings:[...document.querySelectorAll('[data-menu-heading]')].map(n=>({...box(n),size:parseFloat(getComputedStyle(n).fontSize)}))}})()");
  };
- const shot=async name=>{
-  if(!process.env[name])return;
-  const {data}=await browser.send('Page.captureScreenshot',{format:'png'});
-  fs.writeFileSync(process.env[name],Buffer.from(data,'base64'));
- };
+ const capture=async clip=>(await browser.send('Page.captureScreenshot',{format:'png',...(clip&&{clip:{x:clip.left,y:clip.top,width:clip.width,height:clip.height,scale:1}})})).data;
+ const shot=async name=>{if(process.env[name])fs.writeFileSync(process.env[name],Buffer.from(await capture(),'base64'));};
+ // WCAG contrast of the painted block: its commonest colour is the plate, the pixels furthest from it are the ink.
+ const contrast=async box=>browser.evaluate("(async()=>{const image=await createImageBitmap(await (await fetch('data:image/png;base64,"+await capture(box)+"')).blob());const canvas=new OffscreenCanvas(image.width,image.height),ctx=canvas.getContext('2d');ctx.drawImage(image,0,0);const data=ctx.getImageData(0,0,image.width,image.height).data,linear=v=>(v/=255)<=.03928?v/12.92:((v+.055)/1.055)**2.4,counts=new Map(),lums=[];for(let i=0;i<data.length;i+=4){const l=.2126*linear(data[i])+.7152*linear(data[i+1])+.0722*linear(data[i+2]);lums.push(l);const key=data[i]<<16|data[i+1]<<8|data[i+2];counts.set(key,(counts.get(key)||0)+1)}const [plate]=[...counts].sort((a,b)=>b[1]-a[1])[0]?[[...counts].sort((a,b)=>b[1]-a[1])[0][0]]:[0],back=.2126*linear(plate>>16&255)+.7152*linear(plate>>8&255)+.0722*linear(plate&255);lums.sort((a,b)=>Math.abs(b-back)-Math.abs(a-back));const ink=lums[Math.floor(lums.length*.02)];return (Math.max(ink,back)+.05)/(Math.min(ink,back)+.05)})()");
  const overlap=(a,b)=>a.left<b.right&&b.left<a.right&&a.top<b.bottom&&b.top<a.bottom;
  const rect=r=>({left:r.x,right:r.x+r.w,top:r.y,bottom:r.y+r.h});
- const dense=await send(rules,[110,328,453,577],entry);
+ const tops=[110,328,453,577].map(px);
+ const dense=await send(rules,tops,entry);
  await shot('MEGULIT_CATALOG_BLOCK_SHOT');
- await t.test('三种逐段放置都放不下时，整页译文合成一块，不压原文、注音和按钮',()=>{
+ const ratio=dense.block?await contrast(dense.block.box):0;
+ await t.test('逐段放置都放不下时，整页译文合成一块放在对页，不压原文、注音和上报的按钮',()=>{
   assert.ok(dense.block,'没有整页译文块');
   assert.deepEqual(dense.paragraphs.map(p=>p.shown),[false,false,false],'仍有译段单独放置');
   assert.deepEqual(dense.block.heads,['【留在监狱里】','【监控系统】','【衣物处理】']);
   assert.equal(new Set(dense.block.gaps).size,1,'块内段间距不一致');
   for(const r of [...sources.map(rect),...dense.notes,...dense.headings,...buttons])assert.ok(!overlap(dense.block.box,r),'译文块压住了 '+JSON.stringify(r));
-  assert.ok(dense.block.box.left>=0&&dense.block.box.right<=670,'本页右栏没有空白，译文块应在左页');
-  assert.ok(dense.block.size<21&&dense.block.size>=21*.6-.01,'块内字号 '+dense.block.size);
+  assert.ok(dense.block.box.left>=0&&dense.block.box.right<=sw/2,'本页右栏没有空白，译文块应在左页');
+  assert.ok(dense.block.box.bottom<=controls[6][1],'译文块越过了胶片条按钮的上沿');
+  assert.ok(dense.block.box.height>=px(120),'译文块只有 '+dense.block.box.height+'px 高');
  });
- const scrolled=await send(rules,[110-93,328-93,453-93,577-93],entry);
+ await t.test('译文块字号不小于 15px，标题加粗，实际画出的文字与底板对比度不低于 4.5',()=>{
+  assert.ok(dense.block.size>=15,'块内字号 '+dense.block.size+'px');
+  for(const heading of dense.headings)assert.ok(heading.size>=15,'标题译文 '+heading.size+'px');
+  for(const weight of dense.block.weights)assert.ok(Number(weight)>=700,'段落标题字重 '+weight);
+  assert.ok(ratio>=4.5,'对比度 '+ratio.toFixed(2));
+ });
+ const scrolled=await send(rules,tops.map(y=>y-3*pitch),entry);
  await shot('MEGULIT_CATALOG_BLOCK_SCROLLED_SHOT');
  await t.test('同一条目滚动后仍是整页译文块，位置不变，内容跟随当前可见的段',()=>{
-  assert.deepEqual(scrolled.block?.box,dense.block.box);
+  assert.ok(scrolled.block,'滚动后整页译文块消失');
+  assert.deepEqual([scrolled.block.box.left,scrolled.block.box.top,scrolled.block.box.width],[dense.block.box.left,dense.block.box.top,dense.block.box.width]);
   assert.deepEqual(scrolled.paragraphs.map(p=>p.shown),[false,false,false,false]);
   assert.deepEqual(scrolled.block.heads,['【留在监狱里】','【监控系统】','【衣物处理】','食事は一日に…']);
   for(const r of [...sources.map(rect),...scrolled.notes,...buttons])assert.ok(!overlap(scrolled.block.box,r));
  });
  const brief=[{lines:['【起床】','朝六時に起きること。'],zh:'【起床】\n早上六点起床。'},{lines:['【消灯】','夜十時に消灯する。'],zh:'【熄灯】\n晚上十点熄灯。'}];
  const other=brief.map(r=>r.lines.join('\n')).join('\n');
+ const under=(shown,i)=>{const bottom=Math.max(...drawn[i].map(r=>r.y+r.h));return shown.shown&&Math.abs(shown.box.left-px(717))<1&&shown.box.top>=bottom&&shown.box.top<bottom+8;};
  await browser.evaluate("for(const i of [2,3])window.__megulitChinese.artText({id:'menu:paragraph:'+i,role:'menu',source:'engine',visible:false})");
- const loose=await send(brief,[110,300],other);
+ const loose=await send(brief,[110,300].map(px),other);
  await shot('MEGULIT_CATALOG_BLOCK_NEXT_SHOT');
- await t.test('换到段间有空行的条目后重新计算，译文回到各段正下方',()=>{
+ await t.test('换到段间有空行的条目后重新计算，译文回到各段正下方，字号不小于 15px',()=>{
   assert.equal(loose.block,null,'换条目后仍沿用整页译文块');
-  assert.deepEqual(loose.paragraphs.map(p=>p.shown),[true,true]);
-  for(const [i,p] of loose.paragraphs.entries())assert.ok(Math.abs(p.box.left-717)<1&&Math.abs(p.box.top-([110,300][i]+31+21+4))<1,'译文不在本段正下方');
+  for(const [i,p] of loose.paragraphs.entries()){assert.ok(under(p,i),'译文不在本段正下方');assert.ok(p.size>=15,'译段 '+p.size+'px');}
  });
- const cut=await send(brief,[110,484],other);
+ const cut=await send(brief,[px(110),view[3]-px(21)-2],other);
  await t.test('这一条目滚动到末段被裁时，各段译文仍在正下方',()=>{
   assert.equal(cut.block,null);
-  for(const [i,p] of cut.paragraphs.entries())assert.ok(p.shown&&Math.abs(p.box.left-717)<1&&p.box.top>=[110,484][i]+21,'滚动改变了放置方式');
+  assert.equal(drawn[1].length,1,'夹具：末段应只剩一行');
+  for(const [i,p] of cut.paragraphs.entries())assert.ok(under(p,i),'滚动改变了放置方式');
+ });
+ // An older hook reports neither the view nor the controls: the page's outer side stays unused.
+ await browser.evaluate("window.__megulitChinese.artText({clear:true})");
+ const unreported=await send(rules,tops,entry,false);
+ await t.test('没有上报视口和按钮时，译文不排到页外侧',()=>{
+  for(const p of unreported.paragraphs)assert.ok(!p.shown||p.box.left<px(1107),'译文排到了原文栏外侧');
+  assert.ok(!unreported.block||unreported.block.box.right<=px(1107));
  });
 });

@@ -586,17 +586,25 @@ static Rect SurfaceBounds(Rect reader,Rect game,System.Drawing.Rectangle scan){r
         else if(type=="menuGeometry"&&PageLocate!=null){
             int sw=(int)Num(d,"sw",0),sh=(int)Num(d,"sh",0);
             var clip=new System.Drawing.Rectangle(0,0,sw,sh);
-            object vp;
+            int[] view=null;var controls=new List<int[]>();
+            object vp,boxes;
+            if(d.TryGetValue("controls",out boxes)&&boxes is System.Collections.ArrayList)
+                foreach(object item in (System.Collections.ArrayList)boxes){
+                    var b=item as System.Collections.ArrayList;
+                    if(b!=null&&b.Count==4)controls.Add(new[]{Convert.ToInt32(b[0]),Convert.ToInt32(b[1]),Convert.ToInt32(b[2]),Convert.ToInt32(b[3])});
+                }
             if(d.TryGetValue("viewport",out vp)&&vp is System.Collections.ArrayList){
                 var v=(System.Collections.ArrayList)vp;
                 clip=System.Drawing.Rectangle.Intersect(clip,System.Drawing.Rectangle.FromLTRB(Convert.ToInt32(v[0]),Convert.ToInt32(v[1]),Convert.ToInt32(v[2]),Convert.ToInt32(v[3])));
+                // A field outside any scroll view reports the whole screen.
+                if(clip.Width<sw||clip.Height<sh)view=new[]{clip.Left,clip.Top,clip.Right,clip.Bottom};
             }
             var rows=new List<PageLocator.Row>();
             foreach(Dictionary<string,object> row in (System.Collections.ArrayList)d["rows"]){
                 var box=System.Drawing.Rectangle.Intersect(clip,new System.Drawing.Rectangle((int)Num(row,"x",0),(int)Num(row,"y",0),(int)Num(row,"w",0),(int)Num(row,"h",0)));
                 if(box.Width>0&&box.Height>0)rows.Add(new PageLocator.Row(Str(row,"text"),box){SourceIndex=(int)Num(row,"start",0)});
             }
-            PageLocate.PlaceMenu(Target,Str(d,"slot"),Str(d,"text"),rows,sw,sh,MenuParagraphs(d));
+            PageLocate.PlaceMenu(Target,Str(d,"slot"),Str(d,"text"),rows,sw,sh,MenuParagraphs(d),view,controls);
         }
         else if(type=="menuLocate"){if(PageLocate!=null)PageLocate.RequestMenu(Target,Str(d,"slot"),Str(d,"text"),Str(d,"column"),MenuParagraphs(d));}
         else if(type=="pageLocate"){if(PageLocate!=null&&Target!=IntPtr.Zero)PageLocate.Request(Target,Str(d,"text"),Bool(d,"art"));}

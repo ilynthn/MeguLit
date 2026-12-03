@@ -6,7 +6,7 @@ struct Request { volatile LONG generation; int length; wchar_t text[4002]; char 
 struct Page { char assembly[64],space[64],root[64]; Request requests[4]; };
 static_assert(sizeof(Request)==8108);
 static const Page *page;
-static void *findRoots,*getParent,*scrollType,*rootType,*tmpClass;
+static void *findRoots,*getParent,*scrollType,*selectableType,*rootType,*tmpClass;
 static const void *(*fieldType)(void*);
 static const char *(*imageName)(void*);
 static void *(*classFromName)(void*,const char*,const char*);
@@ -58,6 +58,7 @@ static void Install(HMODULE module,const Classes &c){
   findRoots=TypeMethod(c.object,"FindObjectsOfType");
   getParent=TypeMethod(c.component,"GetComponentInParent");
   if(c.scroll)scrollType=meta.typeObject(meta.type(c.scroll));
+  if(c.selectable)selectableType=meta.typeObject(meta.type(c.selectable));
 }
 static void *FindLabel(void *roots,const std::wstring &text,const std::string &selector){
   if(!roots)return nullptr;
@@ -116,6 +117,21 @@ static void Report(int slot,FieldState &f,void *label){
   for(auto &entry:rows){
     auto &r=entry.second;
     if(r.ink)Msg::Log("ToMe_NANICATALOG row %d %d %d %d %d %d %d %d",slot,f.generation,r.start,r.end,r.box.l,r.box.t,r.box.r,r.box.b);
+  }
+  // Buttons, tabs and scrollbars of the open catalog: the reader keeps its own text off them.
+  void *root=getParent&&rootType&&selectableType?Call(getParent,label,&rootType):nullptr;
+  int controls=0;
+  if(root)for(void *control:Children(root,selectableType)){
+    if(controls==48)break;
+    if(!Value<bool>(Property(control,"get_isActiveAndEnabled")))continue;
+    void *transform=Property(control,"get_transform");
+    auto rect=Value<Rect>(Property(transform,"get_rect"));
+    if(rect.w<=0||rect.h<=0)continue;
+    auto box=projection.box(Value<Matrix>(Property(transform,"get_localToWorldMatrix")),{rect.x,rect.y,0},{rect.x+rect.w,rect.y+rect.h,0});
+    box.l=(std::max)(box.l,0);box.t=(std::max)(box.t,0);box.r=(std::min)(box.r,f.sw);box.b=(std::min)(box.b,f.sh);
+    // A control over most of the screen is a backdrop that takes clicks, not a button.
+    if(box.r<=box.l||box.b<=box.t||2LL*(box.r-box.l)*(box.b-box.t)>(long long)f.sw*f.sh)continue;
+    Msg::Log("ToMe_NANICATALOG control %d %d %d %d %d %d",slot,f.generation,box.l,box.t,box.r,box.b);++controls;
   }
   Msg::Log("ToMe_NANICATALOG end %d %d %d %d %d %d %d %d %d",slot,f.generation,f.sw,f.sh,view.l,view.t,view.r,view.b,visible);
 }
