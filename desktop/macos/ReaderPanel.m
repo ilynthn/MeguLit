@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #import "ReaderPanel.h"
+#import "ReaderKeys.h"
 
 @interface MeguLitPassivePanel : NSPanel
 @end
@@ -7,6 +8,47 @@
 // The developer shell binds a window selected from the user's Wine session.
 // Keep the Tauri webview as the content owner for IPC and restore it on detach.
 static MeguLitReaderPanel *activeReader;
+static NSDictionary *bindings;
+static BOOL keysPaused;
+static BOOL keyRegistrationFailed;
+
+void megulit_panel_keys(const char *json) {
+    NSDictionary *state = [NSJSONSerialization JSONObjectWithData:[[NSString stringWithUTF8String:json]
+        dataUsingEncoding:NSUTF8StringEncoding] options:0 error:nil];
+    if ([state[@"bindings"] isKindOfClass:NSDictionary.class]) bindings = [state[@"bindings"] copy];
+    if (state[@"paused"]) keysPaused = [state[@"paused"] boolValue];
+    [activeReader releaseKeys];
+    [activeReader refresh];
+}
+
+void megulit_permissions(const char *language) {
+    NSString *lang = [NSString stringWithUTF8String:language];
+    BOOL en = [lang isEqualToString:@"en"], ja = [lang isEqualToString:@"ja"];
+    NSAlert *alert = [NSAlert new];
+    alert.messageText = en ? @"Reader shortcuts and permissions" : ja ? @"読書のショートカットと権限" : @"阅读快捷键与权限";
+    NSString *guide = en ? @"With the game in front, use ⌥T for reader settings and ⌥L for the log. Choose a modifier and a letter or digit in Shortcuts. If registration fails, try Control + Option. These shortcuts do not request Accessibility access."
+        : ja ? @"ゲームが手前にある時、⌥T で読書設定、⌥L でログを開きます。ショートカット設定で修飾キーと英数字を変更できます。登録できない場合は Control + Option をお試しください。アクセシビリティの許可は求めません。"
+        : @"游戏在前台时，⌥T 打开阅读设置，⌥L 打开日志。可在快捷键设置中更改修饰键和字母或数字。若注册失败，可改用 Control + Option。注册这些组合键无需申请辅助功能权限。";
+    BOOL allowed = CGPreflightScreenCaptureAccess();
+    NSString *status = allowed ? (en ? @"Screen Recording is allowed." : ja ? @"画面収録は許可されています。" : @"屏幕录制已授权")
+        : (en ? @"Allow Screen Recording for window titles and captures in Privacy & Security." : ja ? @"ウィンドウ名の取得と撮影には「プライバシーとセキュリティ」で画面収録を許可してください。" : @"读取窗口标题和截图需要在「隐私与安全性」中允许屏幕录制");
+    NSString *failure = !keyRegistrationFailed ? @"" : (en ? @"\nThe last registration failed. Check the shortcut assignment."
+        : ja ? @"\n前回の登録に失敗しました。割り当てを確認してください。" : @"\n上次注册快捷键失败，请检查组合键分配");
+    alert.informativeText = [NSString stringWithFormat:@"%@%@\n\n%@",guide,failure,status];
+    [alert addButtonWithTitle:en ? @"Done" : ja ? @"閉じる" : @"完成"];
+    [alert addButtonWithTitle:en ? @"Screen Recording settings" : ja ? @"画面収録設定" : @"屏幕录制设置"];
+    if ([alert runModal] == NSAlertSecondButtonReturn) {
+        if (!allowed) CGRequestScreenCaptureAccess();
+        [NSWorkspace.sharedWorkspace openURL:[NSURL URLWithString:@"x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture"]];
+    }
+}
+
+static OSStatus readerShortcut(EventHandlerCallRef next, EventRef event, void *context) {
+    EventHotKeyID key;
+    if (GetEventParameter(event, kEventParamDirectObject, typeEventHotKeyID, NULL, sizeof(key), NULL, &key) != noErr ||
+        key.signature != 'MgLt') return eventNotHandledErr;
+    return [(__bridge MeguLitReaderPanel *)context invokeShortcut:key.id] ? noErr : eventNotHandledErr;
+}
 
 bool megulit_panel_pick(void *web, const char *lang) {
     NSString *language = [NSString stringWithUTF8String:lang];
@@ -75,6 +117,9 @@ void megulit_panel_regions(const char *json) {
     WKWebView *_view;
     NSArray<NSValue *> *_hitRects;
     id _mouseMonitor;
+    EventHotKeyRef _keys[2];
+    EventHandlerRef _keyHandler;
+    BOOL _triedKeys;
 }
 
 - (instancetype)initWithWebView:(WKWebView *)view owner:(pid_t)owner windowID:(CGWindowID)windowID {
@@ -122,6 +167,7 @@ void megulit_panel_regions(const char *json) {
     // game also takes precedence; the panel must not float above that dialog.
     if (!NSApp || NSWorkspace.sharedWorkspace.frontmostApplication.processIdentifier != _owner ||
         ![row[(__bridge NSString *)kCGWindowIsOnscreen] boolValue]) {
+        [self releaseKeys];
         [_panel orderOut:nil];
         return;
     }
@@ -130,6 +176,7 @@ void megulit_panel_regions(const char *json) {
     for (NSDictionary *other in above) {
         if ([other[(__bridge NSString *)kCGWindowOwnerPID] intValue] == _owner &&
             [other[(__bridge NSString *)kCGWindowLayer] intValue] == 0) {
+            [self releaseKeys];
             [_panel orderOut:nil];
             return;
         }
@@ -137,13 +184,30 @@ void megulit_panel_regions(const char *json) {
     CGRect bounds;
     NSScreen *primary = NSScreen.screens.firstObject;
     if (!primary || !CGRectMakeWithDictionaryRepresentation((__bridge CFDictionaryRef)row[(__bridge NSString *)kCGWindowBounds], &bounds)
-        || CGRectIsEmpty(bounds)) { [_panel orderOut:nil]; return; }
+        || CGRectIsEmpty(bounds)) { [self releaseKeys]; [_panel orderOut:nil]; return; }
     // Both APIs use logical screen points. The primary display fixes the origin
     // even when a Retina game moves onto a display above or left of it.
     NSRect frame = NSMakeRect(bounds.origin.x, NSMaxY(primary.frame) - CGRectGetMaxY(bounds),
                               bounds.size.width, bounds.size.height);
     if (!NSEqualRects(_panel.frame, frame)) [_panel setFrame:frame display:YES];
     if (!_panel.visible) [_panel orderFrontRegardless];
+    if (!keysPaused && !_triedKeys && bindings) {
+        _triedKeys = YES;
+        keyRegistrationFailed = NO;
+        EventTypeSpec type = {kEventClassKeyboard, kEventHotKeyPressed};
+        if (InstallApplicationEventHandler(readerShortcut, 1, &type, (__bridge void *)self, &_keyHandler) == noErr) {
+            NSArray *slots = @[@"menu", @"log"];
+            for (UInt32 i = 0; i < slots.count; i++) {
+                UInt32 code, flags;
+                NSString *binding = bindings[slots[i]];
+                if (!binding.length) continue;
+                if (!readerKey(binding, &code, &flags)) { keyRegistrationFailed = YES; continue; }
+                EventHotKeyID key = {'MgLt', i};
+                if (RegisterEventHotKey(code, flags, key, GetApplicationEventTarget(), 0, &_keys[i]) != noErr)
+                    keyRegistrationFailed = YES;
+            }
+        } else keyRegistrationFailed = YES;
+    }
     [self updateMouse];
 }
 
@@ -186,7 +250,27 @@ void megulit_panel_regions(const char *json) {
     _panel.ignoresMouseEvents = !hit;
 }
 
+- (BOOL)invokeShortcut:(UInt32)action {
+    if (!_panel.visible || action >= 2 || !_keys[action] || !self.boundTarget ||
+        NSWorkspace.sharedWorkspace.frontmostApplication.processIdentifier != _owner) return NO;
+    NSString *script = action == 0 ? @"window.__megulitChinese?.toggleGalMenu?.();void 0"
+        : @"window.__megulitChinese?.toggleBacklog?.();void 0";
+    [_view evaluateJavaScript:script completionHandler:nil];
+    return YES;
+}
+
+- (void)releaseKeys {
+    for (int i = 0; i < 2; i++) {
+        if (_keys[i]) UnregisterEventHotKey(_keys[i]);
+        _keys[i] = NULL;
+    }
+    if (_keyHandler) RemoveEventHandler(_keyHandler);
+    _keyHandler = NULL;
+    _triedKeys = NO;
+}
+
 - (void)close {
+    [self releaseKeys];
     [_timer invalidate];
     _timer = nil;
     if (_mouseMonitor) { [NSEvent removeMonitor:_mouseMonitor]; _mouseMonitor = nil; }
@@ -201,6 +285,7 @@ void megulit_panel_regions(const char *json) {
     [_panel close];
 }
 - (void)dealloc {
+    [self releaseKeys];
     [_timer invalidate];
     if (_mouseMonitor) [NSEvent removeMonitor:_mouseMonitor];
 }

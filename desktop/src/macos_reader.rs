@@ -7,6 +7,21 @@ extern "C" {
     fn megulit_panel_close();
     fn megulit_panel_regions(regions: *const c_char);
     fn megulit_panel_target() -> u64;
+    fn megulit_panel_keys(state: *const c_char);
+    fn megulit_permissions(language: *const c_char);
+}
+
+pub fn keys(window: &tauri::WebviewWindow, result: &serde_json::Value) {
+    if let Ok(state) = std::ffi::CString::new(result.to_string()) {
+        let _ = window.run_on_main_thread(move || unsafe { megulit_panel_keys(state.as_ptr()); });
+    }
+}
+
+pub fn permissions(app: &tauri::AppHandle) {
+    let language = app.state::<crate::TrayItems>().language.lock().map(|l| l.clone()).unwrap_or_default();
+    if let Ok(language) = std::ffi::CString::new(language) {
+        let _ = app.run_on_main_thread(move || unsafe { megulit_permissions(language.as_ptr()); });
+    }
 }
 
 async fn target(window: &tauri::WebviewWindow) -> Result<u64, String> {
