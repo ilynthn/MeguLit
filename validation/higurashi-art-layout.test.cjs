@@ -9,8 +9,9 @@ const edge = [process.env.MEGULIT_EDGE,'C:/Program Files (x86)/Microsoft/Edge/Ap
 
 test('the chapter-page reading layer fits the 1280 x 720 artwork', {skip:!edge}, async t=>{
  const dir = fs.mkdtempSync(path.join(os.tmpdir(),'megulit-art-layout-'));
- const cdp = await startEdge(path.join(dir,'edge'));
- t.after(async()=>{await cdp.stop();fs.rmSync(dir,{recursive:true,force:true});});
+ let cdp;
+ t.after(async()=>{await cdp?.stop();fs.rmSync(dir,{recursive:true,force:true});});
+ cdp = await startEdge(path.join(dir,'edge'));
  await cdp.send('Emulation.setDeviceMetricsOverride',{width:1280,height:720,deviceScaleFactor:1,mobile:false});
  const page = presetArt({type:'artText',source:'image',visible:true,id:1,image:'scenario_c_j.png'},draw);
  await cdp.evaluate(`document.body.classList.add('megulit-ui-translation');

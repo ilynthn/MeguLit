@@ -1,13 +1,7 @@
 'use strict';
 const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),os=require('node:os'),path=require('node:path'),cp=require('node:child_process');
 
-async function layoutBrowser(t,{refuseClose=false,launcherExited=false}={}){
- const profile=fs.mkdtempSync(path.join(os.tmpdir(),'megulit-cdp-stop-'));
- t.after(()=>fs.rmSync(profile,{recursive:true,force:true}));
- const original=process.env.MEGULIT_EDGE;process.env.MEGULIT_EDGE=process.execPath;
- t.after(()=>{if(original==null)delete process.env.MEGULIT_EDGE;else process.env.MEGULIT_EDGE=original;});
- const child=Object.assign(new(require('node:events').EventEmitter)(),{exitCode:launcherExited?0:null,signalCode:null,killed:false,kill(){this.killed=true;return true;}});
- t.mock.method(cp,'spawn',()=>{fs.writeFileSync(path.join(profile,'DevToolsActivePort'),'12345\n');return child;});
+function fakeCdp(t,refuseClose){
  t.mock.method(globalThis,'fetch',async()=>({json:async()=>[{type:'page',webSocketDebuggerUrl:'ws://127.0.0.1:12345/page'}]}));
  let socket;const methods=[];
  class Socket extends EventTarget{
@@ -20,9 +14,20 @@ async function layoutBrowser(t,{refuseClose=false,launcherExited=false}={}){
   close(){this.readyState=3;this.onclose?.();this.dispatchEvent(new Event('close'));}
  }
  const prior=globalThis.WebSocket;globalThis.WebSocket=Socket;t.after(()=>{globalThis.WebSocket=prior;});
+ return {methods,get socket(){return socket;}};
+}
+
+async function layoutBrowser(t,{refuseClose=false,launcherExited=false}={}){
+ const profile=fs.mkdtempSync(path.join(os.tmpdir(),'megulit-cdp-stop-'));
+ t.after(()=>fs.rmSync(profile,{recursive:true,force:true}));
+ const original=process.env.MEGULIT_EDGE;process.env.MEGULIT_EDGE=process.execPath;
+ t.after(()=>{if(original==null)delete process.env.MEGULIT_EDGE;else process.env.MEGULIT_EDGE=original;});
+ const child=Object.assign(new(require('node:events').EventEmitter)(),{exitCode:launcherExited?0:null,signalCode:null,killed:false,kill(){this.killed=true;this.signalCode='SIGTERM';this.emit('exit',null,this.signalCode);return true;}});
+ t.mock.method(cp,'spawn',()=>{fs.writeFileSync(path.join(profile,'DevToolsActivePort'),'12345\n');return child;});
+ const cdp=fakeCdp(t,refuseClose);
  const file=require.resolve('./library-views-perf.cjs');delete require.cache[file];
  const browser=await require(file).startEdge(profile);
- return {browser,child,methods,socket};
+ return {browser,child,methods:cdp.methods,socket:cdp.socket};
 }
 
 test('stopping a layout test closes its browser even if the launcher has exited',async t=>{
@@ -67,4 +72,36 @@ test('the launcher may exit normally after the browser disconnects',async t=>{
  const {browser,child,socket}=await layoutBrowser(t);t.mock.timers.enable({apis:['setTimeout']});
  const done=browser.stop();socket.close();t.mock.timers.tick(100);
  child.exitCode=0;child.emit('exit',0);await done;assert.equal(child.killed,false);
+});
+
+test('the profile can be removed after a disconnected browser leaves a worker holding a file',
+ {skip:process.platform!=='win32',timeout:30000},async t=>{
+ const {once}=require('node:events'),net=require('node:net');
+ const temp=fs.mkdtempSync(path.join(os.tmpdir(),'megulit-profile-owner-'));
+ const profile=path.join(temp,path.basename(temp)),exe=path.join(temp,'Fixture.exe');
+ let connection;
+ const pipe=net.createServer(client=>{connection=client;});
+ const original=process.env.MEGULIT_EDGE;
+ t.after(async()=>{
+  if(original==null)delete process.env.MEGULIT_EDGE;else process.env.MEGULIT_EDGE=original;
+  connection?.end();
+  await new Promise(resolve=>pipe.close(resolve));
+  fs.rmSync(temp,{recursive:true,force:true});
+ });
+ const listening=once(pipe,'listening');
+ pipe.listen('\\\\.\\pipe\\'+path.basename(profile));
+ await listening;
+ const compiler=path.join(process.env.SystemRoot,'Microsoft.NET','Framework64','v4.0.30319','csc.exe');
+ cp.execFileSync(compiler,['/nologo','/out:'+exe,path.join(__dirname,'helpers','LayoutProfileLock.cs')],{windowsHide:true});
+ process.env.MEGULIT_EDGE=exe;
+ const cdp=fakeCdp(t);
+ const file=require.resolve('./library-views-perf.cjs');delete require.cache[file];
+ const browser=await require(file).startEdge(profile);
+ const locked=path.join(profile,'Default','DualEngine','busy.tmp');
+ assert.throws(()=>fs.unlinkSync(locked),{code:'EBUSY'});
+ const done=browser.stop();
+ cdp.socket.close();
+ await done;
+ fs.rmSync(profile,{recursive:true});
+ assert.equal(fs.existsSync(profile),false);
 });
