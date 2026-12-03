@@ -39,9 +39,12 @@
  box-shadow:0 24px 60px rgba(0,0,0,.55),inset 0 1px 0 rgba(255,235,220,.06);backdrop-filter:blur(18px) saturate(1.15);
  transition:left .32s var(--mgc-ease,ease),top .32s var(--mgc-ease,ease)}
 .mg-tour-kicker{display:block;margin-bottom:10px;font-size:12px;letter-spacing:.12em;color:var(--mgc-gold,#d6a434)}
-.mg-tour-skip{position:absolute;right:24px;bottom:22px;pointer-events:auto;appearance:none;border:1px solid rgba(240,229,218,.2);background:rgba(20,12,14,.72);color:var(--mgc-ink-2,#b8a69a);
- font:inherit;font-size:12.5px;height:30px;padding:0 14px;border-radius:999px;cursor:pointer;backdrop-filter:blur(10px);transition:color .16s ease,border-color .16s ease,background-color .16s ease}
-.mg-tour-skip:hover{color:var(--mgc-ink,#f0e5da);border-color:rgba(220,70,80,.6);background:rgba(60,20,26,.8)}
+/* 跳过教程 (maintainer 2026-12-03: bigger, centred, never out of sight): place() centres it on the game's monitor and sizes it from that monitor (--mg-tour-skip) */
+.mg-tour-skip{position:absolute;left:0;top:0;pointer-events:auto;appearance:none;box-sizing:border-box;border:1px solid rgba(240,229,218,.34);background:rgba(20,12,14,.86);color:var(--mgc-ink,#f0e5da);
+ font:inherit;font-size:var(--mg-tour-skip,16px);font-weight:500;letter-spacing:.04em;white-space:nowrap;height:calc(var(--mg-tour-skip,16px) * 2.6);min-width:calc(var(--mg-tour-skip,16px) * 9);padding:0 calc(var(--mg-tour-skip,16px) * 1.5);border-radius:999px;cursor:pointer;
+ box-shadow:0 10px 30px rgba(0,0,0,.45);backdrop-filter:blur(10px);transition:left .32s var(--mgc-ease,ease),top .32s var(--mgc-ease,ease),color .16s ease,border-color .16s ease,background-color .16s ease}
+.mg-tour-skip:hover{border-color:rgba(220,70,80,.75);background:rgba(60,20,26,.9)}
+.mg-tour-skip:active{transform:scale(.97)}
 .mg-tour-shot{margin:0 0 12px;border-radius:10px;overflow:hidden;aspect-ratio:16/9;background:#140d0f;outline:1px solid rgba(255,225,205,.1);outline-offset:-1px}
 .mg-tour-shot img{display:block;width:100%;height:100%;object-fit:cover}
 .mg-tour-title{margin:0 0 6px;font:600 18px/1.35 var(--mgc-serif,serif);letter-spacing:.02em;color:var(--mgc-ink,#f0e5da)}
@@ -65,7 +68,7 @@
 .mg-tour-wait::before{content:"";width:7px;height:7px;border-radius:50%;background:var(--mgc-red,#c8323c);box-shadow:0 0 0 0 rgba(200,50,60,.6);animation:mg-tour-ping 1.4s ease-out infinite}
 @keyframes mg-tour-ping{0%{box-shadow:0 0 0 0 rgba(200,50,60,.6)}100%{box-shadow:0 0 0 8px rgba(200,50,60,0)}}
 .mg-tour :focus-visible{outline:var(--mgc-focus,2px solid #d6a434);outline-offset:2px}
-@media (prefers-reduced-motion: reduce){.mg-tour-hole,.mg-tour-card,.mg-tour-dots i{transition:none!important}.mg-tour-hole::after,.mg-tour-wait::before{animation:none}}
+@media (prefers-reduced-motion: reduce){.mg-tour-hole,.mg-tour-card,.mg-tour-skip,.mg-tour-dots i{transition:none!important}.mg-tour-hole::after,.mg-tour-wait::before{animation:none}}
 /* 教程 in the Alt+T header: quiet, centred on the same line as the × and at least 16px clear of it (the dot included); a dot until the tour has been seen once */
 #mg-menu-tour{appearance:none;position:absolute;top:21px;right:76px;z-index:1;display:inline-flex;align-items:center;gap:5px;height:24px!important;min-height:0!important;max-height:24px!important;box-sizing:border-box!important;padding:0 8px!important;margin:0;
  border:1px solid transparent!important;border-radius:6px!important;background:transparent!important;box-shadow:none!important;color:var(--mgc-ink-3,#8f8178)!important;
@@ -139,15 +142,33 @@
   const set=(side,x,y,wd,ht)=>Object.assign(root.querySelector('.mg-tour-block[data-side="'+side+'"]').style,{left:x+'px',top:y+'px',width:Math.max(0,wd)+'px',height:Math.max(0,ht)+'px'});
   set('t',0,0,W,box.y);set('b',0,box.y+box.h,W,H-box.y-box.h);set('l',0,box.y,box.x,box.h);set('r',box.x+box.w,box.y,W-box.x-box.w,box.h);
   set('hole',box.x,box.y,open?0:box.w,open?0:box.h);
-  /* the card goes beside the lit place: beside the menu when it is open, else below, above, left, right; centred when nothing is lit */
+  /* the card goes beside the lit place: beside the menu when it is open, else below, above, left, right; centred when nothing is lit.
+     #1649: the layer spans the whole desktop, which can hold areas no monitor shows, so the card and 跳过教程 stay on the work area
+     of the game's monitor (gal.js gameScreen), not merely inside the layer */
+  const S=bridge().gameScreen?.()||{left:0,top:0,width:W,height:H},SR=S.left+S.width,SB=S.top+S.height;
   const card=root.querySelector('.mg-tour-card'),cw=card.offsetWidth,ch=card.offsetHeight,G=18,M=16;
-  const clampX=x=>Math.min(Math.max(M,x),W-cw-M),clampY=y=>Math.min(Math.max(M,y),H-ch-M);
-  let x=(W-cw)/2,y=(H-ch)/2;
+  const clampX=x=>Math.max(S.left+M,Math.min(x,SR-cw-M)),clampY=y=>Math.max(S.top+M,Math.min(y,SB-ch-M));
+  let x=S.left+(S.width-cw)/2,y=S.top+(S.height-ch)/2;
   if(r){const cx=r.x+r.w/2,cy=r.y+r.h/2;
-   const options=[[clampX(cx-cw/2),r.y+r.h+G,H-r.y-r.h-G>=ch+M],[clampX(cx-cw/2),r.y-G-ch,r.y-G-ch>=M],[r.x-G-cw,clampY(cy-ch/2),r.x-G-cw>=M],[r.x+r.w+G,clampY(cy-ch/2),W-r.x-r.w-G-cw>=M]];
-   const d=dialog()?.getBoundingClientRect();if(d&&d.width)options.unshift([d.left-G-cw,clampY(cy-ch/2),d.left-G-cw>=M],[d.right+G,clampY(cy-ch/2),W-d.right-G-cw>=M]);
-   const fit=options.find(o=>o[2]);if(fit){x=fit[0];y=fit[1];}else{x=clampX(x);y=clampY(y);}}
+   const options=[[clampX(cx-cw/2),r.y+r.h+G,SB-r.y-r.h-G>=ch+M],[clampX(cx-cw/2),r.y-G-ch,r.y-G-ch>=S.top+M],[r.x-G-cw,clampY(cy-ch/2),r.x-G-cw>=S.left+M],[r.x+r.w+G,clampY(cy-ch/2),SR-r.x-r.w-G-cw>=M]];
+   const d=dialog()?.getBoundingClientRect();if(d&&d.width)options.unshift([d.left-G-cw,clampY(cy-ch/2),d.left-G-cw>=S.left+M],[d.right+G,clampY(cy-ch/2),SR-d.right-G-cw>=M]);
+   /* never over the lit place: beside the menu the card is centred on the lit place's height and used to cover the capsule */
+   const off=o=>o[0]+cw<=r.x||o[0]>=r.x+r.w||o[1]+ch<=r.y||o[1]>=r.y+r.h;
+   const fit=options.find(o=>o[2]&&off(o))||options.find(o=>o[2]);if(fit){x=fit[0];y=fit[1];}}
+  x=clampX(x);y=clampY(y);
   card.style.left=Math.round(x)+'px';card.style.top=Math.round(y)+'px';
+  /* 跳过教程 is on screen and uncovered at every step: centred across the game's monitor near its bottom, else near its top; when the lit
+     place, the card or the menu sits in the middle of that row, in the free stretch of the row nearest the middle. Its size follows the
+     monitor (CSS px, so the DPI scale is already in). */
+  const skip=root.querySelector('.mg-tour-skip'),u=Math.max(15,Math.min(22,S.width/110,S.height/60));skip.style.setProperty('--mg-tour-skip',u.toFixed(1)+'px');
+  const sw=skip.offsetWidth,sh=skip.offsetHeight,gap=Math.round(u*1.6),mid=S.left+S.width/2,menu=dialog()?.getBoundingClientRect(),P=8;
+  const avoid=[r&&{left:r.x,top:r.y,right:r.x+r.w,bottom:r.y+r.h},{left:x,top:y,right:x+cw,bottom:y+ch},menu&&menu.width&&menu].filter(Boolean);
+  const spot=sy=>{let free=[[S.left+M,SR-M]];
+   for(const a of avoid)if(sy<a.bottom+P&&sy+sh>a.top-P)free=free.flatMap(([l,h])=>[[l,Math.min(h,a.left-P)],[Math.max(l,a.right+P),h]]).filter(([l,h])=>h-l>=sw);
+   const at=([l,h])=>Math.max(l,Math.min(h-sw,mid-sw/2)),best=free.map(at).sort((a,b)=>Math.abs(a+sw/2-mid)-Math.abs(b+sw/2-mid))[0];
+   return best===undefined?null:[best,sy];};
+  const [sx,sy]=spot(SB-sh-gap)||spot(S.top+gap)||[mid-sw/2,SB-sh-gap];
+  skip.style.left=Math.round(sx)+'px';skip.style.top=Math.round(sy)+'px';
  }
  /* has the user done what this step asks? */
  function check(){
