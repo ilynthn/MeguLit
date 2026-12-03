@@ -53,7 +53,10 @@ jobs:
             new Settings(root).save({scope: "text", values: {japaneseSize: 40}});
           ' "$first_root"
           relocated="$RUNNER_TEMP/moved.app"
+          # Moving a directory to another parent on macOS updates its ".." entry.
+          chmod u+w "$app"
           mv "$app" "$relocated"
+          chmod a-w "$relocated"
           open -n -W -a "$relocated" --env "MEGULIT_ROOT=$MEGULIT_ROOT" --env "MEGULIT_WORK=$MEGULIT_WORK" --args --headless-check
           jq -e '.frontend and (.visible == false)' "$MEGULIT_ROOT/validation/frontend-smoke.json"
           grep -q 'first-window-ready' "$MEGULIT_ROOT"/logs/yui/*.log
