@@ -92,7 +92,9 @@ export async function renderGamePage({main,id,tab:startTab='',api,locale,text,es
  const originalButton=main.querySelector('[data-jp-restore]'),warning=main.querySelector('[data-warn-restore]');
  if(originalButton)originalButton.onclick=openOriginal;
  if(warning)warning.onclick=event=>{event.preventDefault();openOriginal();};
- main.querySelector('[data-play]').onclick=event=>onLaunch(id,event.currentTarget);
+ const launchButton=main.querySelector('[data-play]');
+ launchButton.dataset.play=id;
+ launchButton.onclick=event=>onLaunch(id,event.currentTarget);
  window.addEventListener('focus',refreshZero);
  void refreshZero(true);
  const target=main.querySelector('.game-detail-content'),row=(title,value)=>`<div class="detail-info-row"><span>${title}</span><span>${esc(Array.isArray(value)?value.join(' / '):value||'—')}</span></div>`;
