@@ -189,6 +189,11 @@ export function showHotDone({locale=updateLocale(),keep=store,doc=typeof documen
  return done;
 }
 
+export async function showUpdateFailure(api,toast){
+ const message=await api('update_take_failure');
+ if(message)toast(message);
+}
+
 /* Called once at start (silent unless there is something new) and by About → Check for updates (reports either way).
    Startup offers every update in the center before onboarding; manual checks retain the corner card. */
 export async function checkForUpdates({api,invoke,version,toast,manual=false,show=render,requiredPolicy=null}){

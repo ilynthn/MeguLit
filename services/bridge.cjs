@@ -785,10 +785,7 @@ async function dispatch(request,runtime=null) {
       case 'relay_quota_status':return require('./relay-gate.cjs').quotaStatus();
       case 'update_apply':return await require('./update.cjs').apply(root,String(request.current||''));
       case 'update_start':{const u=require('./update.cjs');u.start(root,String(request.current||''),fetch,{forceLatest:request.forceLatest===true});return u.status();}
-      case 'update_take_failure':{
-        try{fs.unlinkSync(path.join(root,'data','update-apply-failed'));return true;}
-        catch(error){if(error.code==='ENOENT')return false;throw error;}
-      }
+      case 'update_take_failure':return require('./update.cjs').takeFailure(root);
       case 'update_status':return require('./update.cjs').status();
       case 'test_build':return {label:String(process.env.MEGULIT_TEST_BUILD||'').trim()};
       case 'update_install':return await require('./update.cjs').install(root);

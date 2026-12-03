@@ -35,7 +35,7 @@ import {aboutHTML,aboutLabel,mountAbout,VERSION} from './about.js';
 import {dailyLabel,mountDaily} from './daily-view.js';
 import {mountDevNotice,openGuide,openFeedback} from './feedback-ui.js';
 import {openAdaptationOverview,overviewLabel} from './adaptation-overview.js';
-import {checkForUpdates,showHotDone,updateIsBlocking,updateIsRequired,afterStartupUpdate} from './update-notice.js';
+import {checkForUpdates,showUpdateFailure,showHotDone,updateIsBlocking,updateIsRequired,afterStartupUpdate} from './update-notice.js';
 import {leaderboardLabel,mountLeaderboard,setView as setLeaderboardView} from './leaderboard-view.js';
 import {setForumFilter} from './forum-view.js';
 import {maybeFirstRun} from './first-run.js';
@@ -1522,7 +1522,7 @@ async function start(){
      el.style.cssText='position:fixed;left:50%;bottom:8px;transform:translateX(-50%);z-index:2147483000;pointer-events:none;font:12px/1.7 system-ui,sans-serif;padding:1px 12px;border-radius:10px;background:rgba(173,21,57,.88);color:#fff;white-space:nowrap';document.body.append(el);}).catch(()=>{});
     /* P0: start the check immediately; the update owns the startup queue until it is dismissed */
     if(!window.__megulitUpdateChecked){window.__megulitUpdateChecked=true;
-     api('update_take_failure').then(failed=>{if(failed)toast({zh:'更新没装上，详情见 logs/update.log',en:'The update was not installed. See logs/update.log for details.',ja:'更新をインストールできませんでした。詳細は logs/update.log をご確認ください'}[locale]);}).catch(()=>{});
+     showUpdateFailure(api,toast).catch(()=>{});
      const updates=checkForUpdates({api,invoke,version:VERSION,toast});
      afterStartupUpdate(updates,{notice:()=>{showHotDone();return route==='home'?mountDevNotice({api,locale,esc,toast,version:VERSION,canShow:()=>route==='home'&&!document.querySelector('dialog[open]')}):null;},
       ready:()=>{startupDialogsReady=true;if(route==='home')maybeFirstRun({gamesCount:model.games.length,api,invoke,locale,esc,toast,onDone:()=>renderRoute()});}

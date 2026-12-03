@@ -203,6 +203,51 @@ function start(root,current,fetcher=fetch,{forceLatest=false}={}){current=String
  return job;
 }
 
+const failureMessages={
+ zh:{
+  title:'更新失败',
+  busy:'程序文件仍在使用中，请关闭相关程序后重试',
+  archive:'无法读取或解压更新包，请重新下载',
+  digest:'更新包校验失败，请重新下载',
+  backup:'无法备份旧版，请检查磁盘空间和文件权限后重试',
+  copy:'无法替换程序文件，请关闭占用文件的程序后重试',
+  startup:'新版未能正常启动，请查看 logs/update.log 后重试',
+  failed:'请查看 logs/update.log 并重新检查更新',
+  repair:'无法恢复旧版 MeguLit。请重新下载完整安装包并安装。现在打开下载页吗？'
+ },
+ en:{
+  title:'Update failed',
+  busy:'Program files are still in use. Close the programs using them and retry.',
+  archive:'The update package could not be opened or extracted. Download it again.',
+  digest:'Package verification failed. Download the update again.',
+  backup:'The backup failed. Check free disk space and file permissions, then retry.',
+  copy:'Program files could not be replaced. Close programs using them and retry.',
+  startup:'The new version could not start. Check logs/update.log and retry.',
+  failed:'Check logs/update.log and check for updates again.',
+  repair:'MeguLit could not restore the previous version. Download and run the full installer. Open the download page now?'
+ },
+ ja:{
+  title:'更新に失敗しました',
+  busy:'プログラムファイルを使用中です。使用中のアプリを閉じて再試行してください',
+  archive:'更新パッケージを読み込みまたは展開できませんでした。もう一度ダウンロードしてください',
+  digest:'更新パッケージの検証に失敗しました。もう一度ダウンロードしてください',
+  backup:'旧版をバックアップできませんでした。空き容量とアクセス権を確認して再試行してください',
+  copy:'プログラムファイルを置き換えられませんでした。使用中のアプリを閉じて再試行してください',
+  startup:'新版を起動できませんでした。logs/update.log を確認して再試行してください',
+  failed:'logs/update.log を確認し、もう一度更新を確認してください',
+  repair:'旧版の MeguLit を復元できませんでした。完全版インストーラーをダウンロードしてインストールしてください。ダウンロードページを開きますか？'
+ }
+};
+function failureWords(root){return failureMessages[require('./store.cjs').publicPreferences(root).language];}
+function takeFailure(root){
+ const file=path.join(root,'data','update-apply-failed');
+ let reason;
+ try{reason=fs.readFileSync(file,'utf8');fs.unlinkSync(file);}
+ catch(error){if(error.code==='ENOENT')return false;throw error;}
+ const words=failureWords(root);
+ return words.title+' · '+(['busy','archive','digest','backup','copy','startup'].includes(reason)?words[reason]:words.failed);
+}
+
 /* Hands the verified package to the script; the caller then quits MeguLit.
    v1.1.2 (user, 2026-11-09: "restart and update" reopened the same version, logs/update.log never appeared): a detached
    powershell.exe started from MeguLit's service exits at once without running anything, and a plain child dies with
@@ -217,12 +262,13 @@ function start(root,current,fetcher=fetch,{forceLatest=false}={}){current=String
 const LAUNCH={total:90000,afterExit:30000,poll:250};
 const encodePowerShell=text=>Buffer.from(text,'utf16le').toString('base64');
 const systemModules="$env:PSModulePath=[IO.Path]::Combine($PSHOME,'Modules');";
+const preservedDirs=['data','logs','cache','runtime','models','migration','Anki'];
 const inlineUpdate=encodePowerShell(`${systemModules}
 $inputData=[Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($args[0])) | ConvertFrom-Json
 $cache=[IO.Path]::Combine([string]$inputData.root,'cache','update')
 & {
 ${script()}
-} -Root $inputData.root -Zip (Join-Path $cache $inputData.zip) -Mark (Join-Path $cache $inputData.mark) -Receipt $inputData.receipt
+} -Root $inputData.root -Zip (Join-Path $cache $inputData.zip) -Mark (Join-Path $cache $inputData.mark) -Receipt $inputData.receipt -Repair $inputData.repair
 `);
 function encodeUpdateArgs(payload){
  const data=Buffer.from(JSON.stringify(payload),'utf8').toString('base64');
@@ -235,7 +281,7 @@ function launchScript(root,{run=spawn,limits=LAUNCH}={}){
  /* v1.1.4: Windows 11 hands console programs to Windows Terminal, which ignores -WindowStyle Hidden and showed the
     script's progress window. conhost --headless runs it with no window at all; the startup info also asks for SW_HIDE. */
  const receipt=Buffer.from(JSON.stringify({version:state.version,digest:state.sha256}),'utf8').toString('base64');
- const args=encodeUpdateArgs({root,zip:path.basename(state.zip||''),mark:marker,receipt});
+ const args=encodeUpdateArgs({root,zip:path.basename(state.zip||''),mark:marker,receipt,repair:failureWords(root).repair});
  const system=process.env.SystemRoot?path.join(process.env.SystemRoot,'System32'):'';
  const shell=system?path.join(system,'WindowsPowerShell','v1.0','powershell.exe'):'powershell.exe';
  const consoleHost=path.join(system,'conhost.exe');
@@ -294,7 +340,7 @@ async function install(root,options={}){
 async function apply(root,current,fetcher=fetch){await start(root,current,fetcher);return {...await install(root),staged:true};}
 
 /* Runs after MeguLit has exited: only files that exist in the zip are copied. */
-function script(){return `param([string]$Root,[string]$Zip,[string]$Mark,[string]$Receipt)
+function script(){return `param([string]$Root,[string]$Zip,[string]$Mark,[string]$Receipt,[string]$Repair)
 $ErrorActionPreference='Stop'
 $ProgressPreference='SilentlyContinue'
 $robocopy=Join-Path ([Environment]::SystemDirectory) 'robocopy.exe'
@@ -312,10 +358,12 @@ try {
 try {
 if($Mark){[IO.File]::WriteAllText($Mark,[string]$PID)}
 $prefix=[IO.Path]::GetFullPath($Root).TrimEnd([IO.Path]::DirectorySeparatorChar)+[IO.Path]::DirectorySeparatorChar
+$excludedDir='(?:^|[\\\\/])(?:${preservedDirs.join('|')})[\\\\/]'
 function Wait-InstalledProcesses {
  $deadline=[DateTime]::UtcNow.AddSeconds(35)
  while($true){
-  $busy=@(Get-Process | Where-Object {$_.Path -and $_.Path.StartsWith($prefix,[StringComparison]::OrdinalIgnoreCase)})
+  $busy=@(Get-Process | Where-Object {$_.Path -and $_.Path.StartsWith($prefix,[StringComparison]::OrdinalIgnoreCase) -and
+   $_.Path.Substring($prefix.Length) -notmatch $excludedDir})
   if(-not $busy.Count){return}
   if([DateTime]::UtcNow -ge $deadline){throw 'installed program files are still in use'}
   Start-Sleep -Milliseconds 500
@@ -324,22 +372,26 @@ function Wait-InstalledProcesses {
 $failure=Join-Path $Root 'data/update-apply-failed'
 $installed=Join-Path $Root 'data/update-installed.json'
 $copyStarted=$false
-$reopenAfterRollback=$false
+$exe=Join-Path $Root 'MeguLit.exe'
+function Open-MeguLit {Start-Process -FilePath $exe -WorkingDirectory $Root -PassThru}
+$reason='backup'
 $stage=$null
 try{
  Log "start $Zip"
  $previousReceipt=if([IO.File]::Exists($installed)){[IO.File]::ReadAllText($installed)}
+ $reason='busy'
  Wait-InstalledProcesses
+ $reason='archive'
  $receiptText=[Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($Receipt))
  $expected=($receiptText | ConvertFrom-Json).digest
- if($expected -cnotmatch '^[a-f0-9]{64}$'){throw 'update archive digest missing'}
+ if($expected -cnotmatch '^[a-f0-9]{64}$'){$reason='digest';throw 'update archive digest missing'}
  Add-Type -AssemblyName System.IO.Compression,System.IO.Compression.FileSystem
  $stream=[IO.File]::Open($Zip,[IO.FileMode]::Open,[IO.FileAccess]::Read,[IO.FileShare]::Read)
  try{
   $hasher=[Security.Cryptography.SHA256]::Create()
   try{$actual=[BitConverter]::ToString($hasher.ComputeHash($stream)).Replace('-','').ToLowerInvariant()}
   finally{$hasher.Dispose()}
-  if($actual -cne $expected){throw 'update archive digest mismatch'}
+  if($actual -cne $expected){$reason='digest';throw 'update archive digest mismatch'}
   $stream.Position=0
   $runId=[Guid]::NewGuid().ToString('N')
   $principal=[Security.Principal.WindowsPrincipal]::new([Security.Principal.WindowsIdentity]::GetCurrent())
@@ -353,21 +405,23 @@ try{
  if(-not [IO.File]::Exists((Join-Path $src 'MeguLit.exe'))){throw 'zip has no MeguLit\\MeguLit.exe'}
  # The previous version is kept in migration\\update-rollback (user, 2026-11-09: a second exe next to MeguLit.exe
  # confused people about which one to start). The whole program is kept, not only the exe, so a rollback is complete.
+ $reason='backup'
  $bak=Join-Path $Root 'migration\\update-rollback'
  New-Item -ItemType Directory -Force $bak | Out-Null
- & $robocopy $Root $bak /MIR /R:2 /W:1 /NFL /NDL /NJH /NJS /XD data logs cache runtime models migration Anki /XF MeguLit.rollback-update.exe | Out-Null
+ & $robocopy $Root $bak /MIR /R:2 /W:1 /NFL /NDL /NJH /NJS /XD ${preservedDirs.join(' ')} /XF MeguLit.rollback-update.exe | Out-Null
  if($LASTEXITCODE -ge 8){throw "backup failed $LASTEXITCODE"}
  Remove-Item -LiteralPath (Join-Path $Root 'MeguLit.rollback-update.exe') -Force -ErrorAction SilentlyContinue
  Log 'backed up previous version'
  $added=@(Get-ChildItem -LiteralPath $src -File -Recurse | ForEach-Object {
   $relative=$_.FullName.Substring($src.Length+1)
-  if($relative -notmatch '^(data|logs|cache|runtime|models|migration|Anki)[\\\\/]' ){
+  if($relative -notmatch $excludedDir){
    $dest=Join-Path $Root $relative
    if(-not (Test-Path -LiteralPath $dest)){ $dest }
   }
  })
+ $reason='copy'
  $copyStarted=$true
- & $robocopy $src $Root /E /R:5 /W:1 /NFL /NDL /NJH /NJS /XD data logs cache runtime models migration Anki | Out-Null
+ & $robocopy $src $Root /E /R:5 /W:1 /NFL /NDL /NJH /NJS /XD ${preservedDirs.join(' ')} | Out-Null
  if($LASTEXITCODE -ge 8){throw "robocopy failed $LASTEXITCODE"}
  Log 'copied'
  Remove-Item -LiteralPath $Zip -Force -ErrorAction SilentlyContinue
@@ -375,31 +429,38 @@ try{
  [IO.File]::WriteAllText($installed,$receiptText)
  Remove-Item -LiteralPath $failure -Force -ErrorAction SilentlyContinue
  try{ & (Join-Path $env:SystemRoot 'System32\\ie4uinit.exe') -show; Log 'icon cache refreshed' }catch{}
- $exe=Join-Path $Root 'MeguLit.exe'
- $started=Start-Process -FilePath $exe -WorkingDirectory $Root -PassThru
+ $reason='startup'
+ $started=Open-MeguLit
  Log 'restarted'
  Start-Sleep -Seconds 20
  if($started.HasExited -and $started.ExitCode -ne 0){
-  $reopenAfterRollback=$true
   throw "new version exited with $($started.ExitCode)"
  }
 }catch{
  Log ('failed: '+$_)
+ if($copyStarted){
+  try{
+   Log 'rolling back'
+   Wait-InstalledProcesses
+   & $robocopy $bak $Root /E /R:2 /W:1 /NFL /NDL /NJH /NJS /XD ${preservedDirs.join(' ')} | Out-Null
+   if($LASTEXITCODE -ge 8){throw "rollback copy failed $LASTEXITCODE"}
+   foreach($dest in $added){[IO.File]::Delete($dest)}
+   if($null -ne $previousReceipt){[IO.File]::WriteAllText($installed,$previousReceipt)}
+   else{[IO.File]::Delete($installed)}
+   Log 'rolled back'
+  }catch{
+   Log ('rollback failed: '+$_)
+   $url='https://github.com/ilynthn/MeguLit/releases/latest'
+   $answer=(New-Object -ComObject WScript.Shell).Popup(($Repair+[Environment]::NewLine+$url),0,'MeguLit',20)
+   if($answer -eq 6){Start-Process -FilePath $url}
+   throw
+  }
+ }
  try{
   New-Item -ItemType Directory -Force (Split-Path $failure) | Out-Null
-  [IO.File]::WriteAllText($failure,'failed')
+  [IO.File]::WriteAllText($failure,$reason)
  }catch{Log ('could not record update failure: '+$_)}
- if($copyStarted){
-  Log 'rolling back'
-  Wait-InstalledProcesses
-  & $robocopy $bak $Root /E /R:2 /W:1 /NFL /NDL /NJH /NJS /XD data logs cache runtime models migration Anki | Out-Null
-  if($LASTEXITCODE -ge 8){throw "rollback copy failed $LASTEXITCODE"}
-  foreach($dest in $added){if([IO.File]::Exists($dest)){[IO.File]::Delete($dest)}}
-  if($null -ne $previousReceipt){[IO.File]::WriteAllText($installed,$previousReceipt)}
-  else{Remove-Item -LiteralPath $installed -Force -ErrorAction SilentlyContinue}
-  Log 'rolled back'
-  if($reopenAfterRollback){Start-Process -FilePath $exe -WorkingDirectory $Root}
- }
+ Open-MeguLit | Out-Null
 }
 }catch{Log ('update stopped: '+$_);throw}finally{
  if($stage){Remove-Item -LiteralPath $stage -Recurse -Force -ErrorAction SilentlyContinue}
@@ -407,4 +468,4 @@ try{
 }
 `;}
 function reset(){state={phase:'idle'};job=null;found=null;pendingForced=null;launching=null;hotInstall=null;}
-module.exports={hotFail,hotFailed,refreshIcons,tidyRollback,sources,check,start,status,install,apply,newer,latest,installedSize,reset,launchScript,policy,downloadGroups};
+module.exports={takeFailure,hotFail,hotFailed,refreshIcons,tidyRollback,sources,check,start,status,install,apply,newer,latest,installedSize,reset,launchScript,policy,downloadGroups};

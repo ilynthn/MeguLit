@@ -9,11 +9,12 @@ const delay=ms=>new Promise(resolve=>setTimeout(resolve,ms));
 const update=require('../services/update.cjs');
 const {capture}=require('./helpers/update-launch-command.cjs');
 
-async function fixture(t){
+async function fixture(t,language='zh'){
  const work=fs.mkdtempSync(path.join(os.tmpdir(),'megulit-updater-'));
  const root=path.join(work,'installed side’s copy'),cache=path.join(root,'cache','update');
  fs.mkdirSync(cache,{recursive:true});
  fs.mkdirSync(path.join(root,'data'));
+ fs.writeFileSync(path.join(root,'data','preferences.json'),JSON.stringify({language}));
  const src=path.join(work,'MeguLit');
  fs.mkdirSync(src);
  for(const [dir,version] of [[root,'old'],[src,'new release']]){
@@ -29,12 +30,18 @@ async function fixture(t){
  await update.start(root,'1.4.19',async()=>({ok:true,json:async()=>release}));
  const invocation=await capture(update,root);
  const wrapper=path.join(work,'exercise.ps1');
- fs.writeFileSync(wrapper,`param($Command,$ArgumentData,[switch]$HoldFile)
+ fs.writeFileSync(wrapper,`param($Command,$ArgumentData,[switch]$HoldFile,[switch]$FailRollback)
 $ErrorActionPreference='Stop'
 $Root=([Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($ArgumentData)) | ConvertFrom-Json).root
 # Record which executable would reopen without starting any GUI on the user's desktop.
 function Start-Process {param($FilePath,$WorkingDirectory,[switch]$PassThru)
+ if($FilePath -like 'https://*'){[IO.File]::WriteAllText((Join-Path $Root 'download.txt'),$FilePath);return}
+ if($WorkingDirectory -ne $Root -or $FilePath -ne (Join-Path $Root 'MeguLit.exe') -or $args){throw 'unexpected restart command'}
  Add-Content -LiteralPath (Join-Path $Root 'starts.txt') -Value ([IO.File]::ReadAllText($FilePath))
+ if($FailRollback -and $PassThru){
+  $script:handle=[IO.File]::Open($FilePath,'Open','Read','Read')
+  return [pscustomobject]@{HasExited=$true;ExitCode=1}
+ }
  [pscustomobject]@{HasExited=$false}
 }
 function Start-Sleep {param($Seconds,$Milliseconds)
@@ -47,6 +54,13 @@ function Join-Path {
   return [IO.Path]::Combine($Root,'cache','update',$ChildPath)
  }
  Microsoft.PowerShell.Management\\Join-Path @PSBoundParameters
+}
+function New-Object {
+ param($ComObject)
+ if($ComObject -ne 'WScript.Shell'){throw 'unexpected COM object'}
+ $shell=[pscustomobject]@{}
+ $shell | Add-Member ScriptMethod Popup {param($message) [IO.File]::WriteAllText((Join-Path $Root 'dialog.txt'),$message);return 6}
+ return $shell
 }
 function ie4uinit.exe {}
 if($HoldFile){$handle=[IO.File]::Open((Join-Path $Root 'helper.dll'),'Open','Read','Read')}
@@ -62,6 +76,47 @@ finally {if($handle){$handle.Dispose()}}
  t.after(()=>{update.reset();fs.rmSync(work,{recursive:true,force:true,maxRetries:5,retryDelay:100})});
  return {root,cache,run,log,release,invocation,zip};
 }
+
+function starts(root){
+ const file=path.join(root,'starts.txt');
+ return fs.existsSync(file)?fs.readFileSync(file,'utf8').trim():'';
+}
+
+async function startupNotices(root){
+ const {showUpdateFailure}=await import('../web/update-notice.js');
+ const shown=[];
+ await showUpdateFailure(action=>{
+  assert.equal(action,'update_take_failure');
+  return update.takeFailure(root);
+ },message=>shown.push(message));
+ return shown;
+}
+
+test('a failed rollback offers the full installer without starting the damaged copy',{skip:process.platform!=='win32',timeout:110000},async t=>{
+ const {root,run,log}=await fixture(t,'ja');
+ await run('mark','-FailRollback').catch(()=>{});
+ assert.match(log(),/rollback copy failed/);
+ assert.equal(starts(root),'new release','only the new-version health check ran');
+ const dialog=path.join(root,'dialog.txt');
+ assert.ok(fs.existsSync(dialog),'the updater displayed recovery instructions');
+ assert.match(fs.readFileSync(dialog,'utf8'),/復元.*インストーラー.*ダウンロード/s);
+ assert.equal(fs.readFileSync(path.join(root,'download.txt'),'utf8'),'https://github.com/ilynthn/MeguLit/releases/latest');
+});
+
+test('Anki and runtime processes can stay open during a full update',{skip:process.platform!=='win32',timeout:110000},async t=>{
+ const {root,run}=await fixture(t);
+ const children=[];
+ try{
+  for(const name of ['Anki','runtime']){
+   const dir=path.join(root,name),helper=path.join(dir,'child.exe');
+   fs.mkdirSync(dir,{recursive:true});
+   fs.copyFileSync(path.join(process.env.SystemRoot,'System32','ping.exe'),helper);
+   children.push(spawn(helper,['-t','127.0.0.1'],{windowsHide:true,stdio:'ignore'}));
+  }
+  await run('mark');
+  assert.equal(starts(root),'new release');
+ }finally{await Promise.all(children.map(child=>new Promise(resolve=>{child.once('exit',resolve);child.kill();})));}
+});
 
 test('two updater scripts wait for the installed helper and replace the app once',{skip:process.platform!=='win32',timeout:110000},async t=>{
  const {cache,root,run,log,release}=await fixture(t);
@@ -90,9 +145,10 @@ test('a locked program file rolls back and reports the failed full update at sta
  assert.equal(fs.readFileSync(path.join(root,'MeguLit.exe'),'utf8'),'old');
  assert.equal(fs.readFileSync(path.join(root,'helper.dll'),'utf8'),'old');
  assert.deepEqual(JSON.parse(fs.readFileSync(path.join(root,'data','update-installed.json'),'utf8')),{version:'1.4.19',digest:'old digest'});
- assert.equal(fs.existsSync(path.join(root,'starts.txt')),false,'a copy failure must not start the mixed installation');
+ assert.equal(starts(root),'old');
  assert.match(log(),/robocopy failed/);
- assert.ok(fs.existsSync(path.join(root,'data','update-apply-failed')));
+ assert.match((await startupNotices(root))[0],/更新失败.*替换.*关闭.*重试/);
+ assert.deepEqual(await startupNotices(root),[]);
 });
 
 test('a failed notice write cannot skip rollback after a partial copy',{skip:process.platform!=='win32',timeout:110000},async t=>{
@@ -104,7 +160,7 @@ test('a failed notice write cannot skip rollback after a partial copy',{skip:pro
  assert.equal(fs.readFileSync(path.join(root,'MeguLit.exe'),'utf8'),'old');
  assert.equal(fs.readFileSync(path.join(root,'helper.dll'),'utf8'),'old');
  assert.deepEqual(JSON.parse(fs.readFileSync(path.join(root,'data','update-installed.json'),'utf8')),{version:'1.4.19',digest:'old digest'});
- assert.equal(fs.existsSync(path.join(root,'starts.txt')),false);
+ assert.equal(starts(root),'old');
  assert.match(log(),/rolled back/);
 });
 
@@ -123,13 +179,14 @@ test('a release tag with a curly quote cannot change the inline PowerShell sourc
 });
 
 test('a changed cached full package never reaches the installed files',{skip:process.platform!=='win32',timeout:110000},async t=>{
- const {root,run,log,zip}=await fixture(t);
+ const {root,run,log,zip}=await fixture(t,'en');
  fs.appendFileSync(zip,'changed after the download was checked');
  await run('mark');
  assert.match(log(),/update archive digest mismatch/);
  assert.equal(fs.readFileSync(path.join(root,'MeguLit.exe'),'utf8'),'old');
  assert.equal(fs.readFileSync(path.join(root,'helper.dll'),'utf8'),'old');
- assert.equal(fs.existsSync(path.join(root,'starts.txt')),false);
+ assert.equal(starts(root),'old');
+ assert.match((await startupNotices(root))[0],/Update failed.*verification.*download/i);
  assert.equal(fs.readdirSync(path.dirname(zip)).some(name=>name.startsWith('stage-')),false);
  assert.deepEqual(JSON.parse(fs.readFileSync(path.join(root,'data','update-installed.json'),'utf8')),{version:'1.4.19',digest:'old digest'});
 });
@@ -137,7 +194,9 @@ test('a changed cached full package never reaches the installed files',{skip:pro
 test('Windows PowerShell reads the encoded install arguments before checking the ZIP',{skip:process.platform!=='win32'},async t=>{
  const {root,log,invocation,zip}=await fixture(t);
  fs.unlinkSync(zip);
- await execute('powershell.exe',['-NoProfile','-NonInteractive','-EncodedCommand',invocation.encoded,
+ // Exercise Windows' argument decoding without letting the recovery path launch a real process.
+ const encoded=Buffer.from('function Start-Process {}\n'+invocation.source,'utf16le').toString('base64');
+ await execute('powershell.exe',['-NoProfile','-NonInteractive','-EncodedCommand',encoded,
   '-EncodedArguments',invocation.encodedArguments],{windowsHide:true,timeout:20000});
  assert.ok(fs.existsSync(invocation.mark));
  assert.ok(log().includes('start '+zip));
