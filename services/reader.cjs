@@ -632,6 +632,9 @@ class Reader{
   switch(r.type){
    case 'lookupViewed':{const surface=typeof r.surface==='string'?r.surface.trim():'';if(!surface||surface.length>100||typeof r.operationId!=='string'||!/^[a-z0-9-]{8,100}$/i.test(r.operationId))throw Error('INVALID_LOOKUP');require('./torch-local-trial.cjs').feedback(this,r);const now=Date.now();if(this.lastLookup?.surface!==surface||now-this.lastLookup.time>2000){this.lastLookup={surface,time:now};const line=typeof this.lastLine==='string'&&this.lastLine.replace(/\s+/g,'').includes(surface)?this.lastLine.replace(/\s+/g,''):'';const t=line?this.sentenceTranslation(line,this.embedCached(line)||''):{};require('./unknown-words.cjs').recordLookup(this.root,{surface,gameId:this.gameId,operationId:r.operationId,sentence:line,translation:t.translation||'',translationSource:t.translationSource||''});}break;}
    case 'loadPreferences':reply('restoreSettings',this.prefs());break;
+   case 'saveWorkPrompt':
+    try { this.saveWorkPrompt(r.key, r.prompt); } catch { reply('workPromptSaveFailed'); }
+    break;
    case 'workPromptSuggestionAnswer':this.answerPromptSuggestion(String(r.key||''),r.accept===true,r.lines);break;
    case 'loadGalPreferences':reply('restoreGalSettings',{...(g?.preferences||require('../core/game-style.js').clean()),translationPrompt:this.workPrompt||''});reply('workTranslationPrompt',this.workKey||'',this.workPrompt||'');reply('galStatus',{...g?.state,type:'restore'});reply('learningStatus',this.runtime.learning().status());
     /* a pending offer from the game profile (core/game-prompt.cjs), after the prompt itself */
@@ -718,9 +721,8 @@ class Reader{
     if(!r.key||r.key!==g?.styleSync?.profileKey||!r.prefs||typeof r.prefs!=='object'){
      reply('gameStyleStatus',{gameStyleState:'saveFailed',gameStyleKey:r.key,gameStyleSaveId:r.saveId});break;
     }
-    if(g.styleSync.saveProfile(r.prefs,['text','position'].includes(r.part)?r.part:'all',r.key,r.map,r.saveId)){
-     try{this.saveWorkPrompt(r.workKey,r.translationPrompt);}catch{reply('workPromptSaveFailed');}
-    }break;
+    g.styleSync.saveProfile(r.prefs,['text','position'].includes(r.part)?r.part:'all',r.key,r.map,r.saveId);
+    break;
    case 'gameStyleUpdate':g?.styleSync.updateProfile(r.prefs||{});break;
    case 'speakerColorsSave':if(r.key&&r.key===g?.styleSync.profileKey)g.styleSync.saveSpeakers(r.table,r.key);break; /* 2026-11-28 per-speaker colours (分角色) */
    case 'textPosMapSave':if(r.key)g?.styleSync.savePositionMap(r.map,r.key);break;

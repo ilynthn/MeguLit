@@ -143,13 +143,12 @@
    if(saving?.id===id)b.gameStyleStatus({gameStyleState:'saveFailed',gameStyleKey:key,gameStyleSaveId:id,gameStyleSaveUnconfirmed:true});
   },10000);
  }
- function save(prefs=b.galPreferences(),savePrompt=false){
+ function save(prefs=b.galPreferences()){
   if(!session.key||saving||aligning){message=!session.key?t(bound()?'saveNoProfile':'unbound'):t('aligning');paint();return false;}
   const id=owner+':'+(++saveSerial),snapshot=pick(prefs),map=getMap();saving={id,prefs:snapshot,map,key:session.key};
-  send({type:'gameStyleConfirm',key:session.key,part:'all',prefs:snapshot,map,saveId:id,...(savePrompt?{workKey:b.workPromptKey,translationPrompt:prefs.translationPrompt}:{
-   })});paint();return true;
+  send({type:'gameStyleConfirm',key:session.key,part:'all',prefs:snapshot,map,saveId:id});paint();return true;
  }
- b.saveGameProfileFromMenu=prefs=>save(prefs,true);
+ b.saveGameProfileFromMenu=save;
  // First launch of a work (no saved settings yet): tell the user to start a new save and advance a few lines once.
  // Shown once per work key; dismissed with the button or after 30 s (user, 2026-11-02).
  function firstRunTip(m){const key=m.gameStyleKey||'';if(!key||window.__megulitNativePreferences?.new_game_tip===false)return;

@@ -1264,6 +1264,7 @@
          was only previewed (the page keeps source 'game' through such a preview, so the previewed font must not be taken for it). */
       ...followedFont(f('galJapaneseFont').value) });
     const save = event => { if(bridge.gameStyleCommitReady?.()===false){event?.preventDefault();event?.stopImmediatePropagation();return;}preferences = current();
+     if(event?.type==='submit' && bridge.workPromptKey) send({ type:'saveWorkPrompt', key:bridge.workPromptKey, prompt:preferences.translationPrompt });
      if(event?.type==='submit'&&dialog.dataset.menuTab==='calibrate'&&bridge.saveGameProfileFromMenu){event.preventDefault();event.stopImmediatePropagation();bridge.saveGameProfileFromMenu(preferences);
      return;} if(preferences.textColor.toLowerCase()!==committed.textColor.toLowerCase()){previousColor=committed.textColor;localStorage.setItem(colorHistoryKey,
      previousColor);colorUndo.disabled=false;} committed = { ...preferences }; localStorage.setItem('megulit-gal-settings', JSON.stringify({...preferences,translationPrompt:undefined,anchorDX:undefined,anchorDY:undefined}));

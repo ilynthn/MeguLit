@@ -92,3 +92,68 @@ test('the prompt box can be clicked, typed into and pasted into, shows its lengt
   assert(g.cw >= 28 && g.ch >= 28, '× is at least 28x28: ' + JSON.stringify(g));
   assert(await evaluate("!!document.querySelector('[data-prompt-help] ol li:nth-child(2)')&&document.querySelector('[data-prompt-help]').textContent.includes('Ctrl+V')"), 'the help names the copy and paste keys');
 });
+
+test('a saved translation prompt can be edited and reopened when only the work is identified', { skip: !hasEdge && 'Edge unavailable' }, async t => {
+  const { Reader } = require('../services/reader.cjs');
+  const { GameStyleSync } = require('../core/game-style-sync.cjs');
+  const folder = fs.mkdtempSync(path.join(os.tmpdir(), 'megulit-edit-prompt-'));
+  const reader = new Reader({ root: folder, folder, emit() {}, learning: () => ({ status: () => ({}) }) });
+  let profile;
+  const style = new GameStyleSync({ config: folder }, event => { profile = event; });
+  reader.gal = { preferences: {}, styleSync: style, save() {} };
+  reader.translator().setKey('https://api.deepseek.com', 'fixture-key');
+  const web = await startWeb();
+  let edge;
+  t.after(async () => {
+    await edge?.stop();
+    web.close();
+    fs.rmSync(folder, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
+  });
+  edge = await startEdge(path.join(folder, 'edge'));
+  await edge.send('Emulation.setFocusEmulationEnabled', { enabled: true });
+  await edge.send('Page.addScriptToEvaluateOnNewDocument', { source: STUB });
+  const url = 'http://127.0.0.1:' + web.address().port + '/reader/index.html';
+  const box = "document.querySelector('.megulit-cn-dialog[open] [name=galTranslationPrompt]')";
+
+  async function openTranslationSettings(pid, styleKey) {
+    reader.setWorkPrompt('work-a');
+    reader.gal.state = { bound: true, interfaceMode: 'translation', gameProcessId: pid, gameStyleKey: styleKey };
+    style.configure(reader.gal.preferences, reader.gal.state);
+    style.replay();
+    const { replies } = await reader.message({ type: 'loadGalPreferences' });
+    await openAppPage(edge, 'reader', url);
+    await edge.evaluate(`const b = window.__megulitChinese;
+      for (const {method, args} of ${JSON.stringify(replies)}) b[method]?.(...args);
+      b.gameStyleStatus(${JSON.stringify(profile)});
+      b.restoreSettings({provider:'deepseek', model:'deepseek-flash'});
+      b.openSettings();`);
+    await edge.evaluate("document.querySelector('.megulit-cn-dialog[open] [data-menu-key=translate]').click()");
+    await edge.evaluate(`new Promise(resolve => {
+      const panel = ${box}.closest('dialog');
+      function visible() {
+        if (!panel.dataset.surfacePending && !panel.classList.contains('megulit-menu-enter')) resolve();
+        else requestAnimationFrame(visible);
+      }
+      visible();
+    })`);
+    return edge.evaluate(box + '.value');
+  }
+
+  async function editAndSave(text) {
+    await edge.evaluate(`const promptBox = ${box}; promptBox.focus(); promptBox.select();`);
+    await edge.send('Input.insertText', { text });
+    assert.equal(await edge.evaluate(box + '.value'), text, 'the existing prompt can be replaced in the visible field');
+    const messages = await edge.evaluate(`window.__sent.length = 0;
+      document.querySelector('.megulit-cn-dialog[open] footer button[type=submit]').click();
+      window.__sent`);
+    for (const message of messages) await reader.message(message);
+  }
+
+  assert.equal(await openTranslationSettings(1, 'a'.repeat(64)), '');
+  await editAndSave('保留人名');
+  // Binding can identify the library work even when the executable hash used for calibration is unavailable.
+  assert.equal(await openTranslationSettings(2, ''), '保留人名');
+  await editAndSave('称呼保留敬语');
+  assert.equal(await openTranslationSettings(2, ''), '称呼保留敬语', 'reopening reads the second save from disk');
+  assert.equal(reader.requestOptions().translationPrompt, '称呼保留敬语', 'new translation requests use the edited prompt');
+});
