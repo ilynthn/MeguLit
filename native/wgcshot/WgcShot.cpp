@@ -14,6 +14,7 @@
 // v0.13 (https://github.com/Blinue/Magpie, GPL-3.0; see THIRD-PARTY.md).
 //
 // Usage: MeguLitWgcShot.exe (--hwnd <n|0xhex> | --pid <n>) --out <file.png> [--method auto|wgc|print] [--timeout-ms 3000] [--stages <file>]
+//        MeguLitWgcShot.exe --session --hwnd <n> --pid <n> (binary stdin/stdout for the style probe)
 //        MeguLitWgcShot.exe --selftest [--onscreen]
 // stdout: one JSON line {"ok":..,"method":"wgc"|"printwindow","fallback":null|"<why>","w":..,"h":..,"blank":..,"mean":[b,g,r]}
 // Exit: 0 picture written, 1 no picture, 2 bad arguments, 3 self-test failed.
@@ -36,6 +37,10 @@
 #include <windows.graphics.directx.direct3d11.interop.h>
 #include <chrono>
 #include <cstdio>
+#include <fcntl.h>
+#include <io.h>
+#include <memory>
+#include <mutex>
 #include <string>
 #include <vector>
 
@@ -43,7 +48,7 @@ using winrt::com_ptr;
 namespace wgc = winrt::Windows::Graphics::Capture;
 namespace wdx = winrt::Windows::Graphics::DirectX;
 namespace wd3d = winrt::Windows::Graphics::DirectX::Direct3D11;
-static const char Marker[] = "MeguLitWgcShot version=1";
+static const char Marker[] = "MeguLitWgcShot version=2";
 
 static std::string Utf8(const std::wstring &w) { if (w.empty()) return {}; int n = WideCharToMultiByte(CP_UTF8, 0, w.data(), int(w.size()), nullptr, 0, nullptr, nullptr); std::string s(n, 0); WideCharToMultiByte(CP_UTF8, 0, w.data(), int(w.size()), s.data(), n, nullptr, nullptr); return s; }
 static std::string Esc(const std::string &s) { std::string o; for (char c : s) { if (c == '"' || c == '\\') { o += '\\'; o += c; } else if (unsigned(c) < 0x20) o += ' '; else o += c; } return o; }
@@ -118,8 +123,39 @@ static void StagesStart(const std::wstring &file) {
 // ---------------------------------------------------------------- WGC
 struct Wgc {
   com_ptr<ID3D11Device> dev; com_ptr<ID3D11DeviceContext> ctx; wd3d::IDirect3DDevice wdev{ nullptr };
+  wgc::GraphicsCaptureItem item{ nullptr };
+  wgc::Direct3D11CaptureFramePool pool{ nullptr };
+  wgc::GraphicsCaptureSession session{ nullptr };
+  winrt::Windows::Graphics::SizeInt32 poolSize{};
+  winrt::event_token subscription{};
+  com_ptr<ID3D11Texture2D> staging;
+  UINT stagingW = 0, stagingH = 0;
+  unsigned starts = 0;
+  struct Frames {
+    std::mutex lock;
+    wgc::Direct3D11CaptureFrame latest{ nullptr };
+    // Keeping one checked-out frame leaves two buffers for the next arrival. Only a request copies pixels to the CPU.
+    void Drain(const wgc::Direct3D11CaptureFramePool &sender) {
+      for (int i = 0; i < 3; ++i) {
+        auto next = sender.TryGetNextFrame();
+        if (!next) break;
+        if (latest) latest.Close();
+        latest = std::move(next);
+      }
+    }
+  };
+  std::shared_ptr<Frames> frames = std::make_shared<Frames>();
+  ~Wgc() {
+    try {
+      if (pool) pool.FrameArrived(subscription);
+      if (session) session.Close();
+      { std::lock_guard guard(frames->lock); frames->latest = nullptr; }
+      if (pool) { pool.Close(); Stage("closed"); }
+    } catch (const winrt::hresult_error &) {}
+  }
   bool Device(std::string &err) {
     const D3D_FEATURE_LEVEL levels[] = { D3D_FEATURE_LEVEL_11_1, D3D_FEATURE_LEVEL_11_0, D3D_FEATURE_LEVEL_10_1, D3D_FEATURE_LEVEL_10_0 };
+    dev = nullptr; ctx = nullptr;
     HRESULT hr = D3D11CreateDevice(nullptr, D3D_DRIVER_TYPE_HARDWARE, nullptr, D3D11_CREATE_DEVICE_BGRA_SUPPORT, levels, 4, D3D11_SDK_VERSION, dev.put(), nullptr, ctx.put());
     if (FAILED(hr)) hr = D3D11CreateDevice(nullptr, D3D_DRIVER_TYPE_WARP, nullptr, D3D11_CREATE_DEVICE_BGRA_SUPPORT, levels, 4, D3D11_SDK_VERSION, dev.put(), nullptr, ctx.put());
     if (FAILED(hr)) { err = "no D3D11 device"; return false; }
@@ -128,62 +164,59 @@ struct Wgc {
     wdev = insp.as<wd3d::IDirect3DDevice>(); return true;
   }
 
-  // pump: called while waiting so windows of this thread (the self-test's) keep painting
-  bool Shot(HWND w, DWORD timeoutMs, Picture &p, std::string &err, void (*pump)() = nullptr) {
-    bool styleChanged = false; LONG_PTR ex = 0;
-    wgc::GraphicsCaptureItem item{ nullptr }; wgc::Direct3D11CaptureFramePool pool{ nullptr }; wgc::GraphicsCaptureSession session{ nullptr };
-    HANDLE arrived = CreateEventW(nullptr, FALSE, FALSE, nullptr);
-    struct Cleanup { HANDLE e; ~Cleanup() { CloseHandle(e); } } cleanup{ arrived };
-    try {
-      if (!dev && !Device(err)) return false;
+  bool Start(HWND w, std::string &err) {
+      if (!wdev && !Device(err)) return false;
       Stage("device");
       auto interop = winrt::get_activation_factory<wgc::GraphicsCaptureItem, IGraphicsCaptureItemInterop>();
-      HRESULT hr = interop->CreateForWindow(w, winrt::guid_of<wgc::GraphicsCaptureItem>(), winrt::put_abi(item));
+      wgc::GraphicsCaptureItem target{nullptr};
+      HRESULT hr = interop->CreateForWindow(w, winrt::guid_of<wgc::GraphicsCaptureItem>(), winrt::put_abi(target));
+      struct WindowStyle { HWND hwnd; LONG_PTR previous; bool changed = false;
+        ~WindowStyle() { if (changed) SetWindowLongPtrW(hwnd, GWL_EXSTYLE, previous); }
+      } style{w, GetWindowLongPtrW(w, GWL_EXSTYLE)};
       if (FAILED(hr)) { // Magpie: a window outside the Alt+Tab list (e.g. owned by a zero-size window) needs WS_EX_APPWINDOW
-        ex = GetWindowLongPtrW(w, GWL_EXSTYLE); SetWindowLongPtrW(w, GWL_EXSTYLE, ex | WS_EX_APPWINDOW); styleChanged = true;
-        hr = interop->CreateForWindow(w, winrt::guid_of<wgc::GraphicsCaptureItem>(), winrt::put_abi(item));
+        SetWindowLongPtrW(w, GWL_EXSTYLE, style.previous | WS_EX_APPWINDOW); style.changed = true;
+        hr = interop->CreateForWindow(w, winrt::guid_of<wgc::GraphicsCaptureItem>(), winrt::put_abi(target));
       }
-      auto restore = [&] { if (styleChanged) SetWindowLongPtrW(w, GWL_EXSTYLE, ex); styleChanged = false; };
-      if (FAILED(hr)) { restore(); char b[64]; std::snprintf(b, sizeof b, "CreateForWindow 0x%08lx", hr); err = b; return false; }
+      if (FAILED(hr)) { char b[64]; std::snprintf(b, sizeof b, "CreateForWindow 0x%08lx", hr); err = b; return false; }
       Stage("item");
-      const auto size = item.Size();
-      pool = wgc::Direct3D11CaptureFramePool::CreateFreeThreaded(wdev, wdx::DirectXPixelFormat::B8G8R8A8UIntNormalized, 1, size);
-      pool.FrameArrived([arrived](auto &&, auto &&) { SetEvent(arrived); });
-      session = pool.CreateCaptureSession(item);
+      const auto size = target.Size();
+      auto framePool = wgc::Direct3D11CaptureFramePool::CreateFreeThreaded(wdev, wdx::DirectXPixelFormat::B8G8R8A8UIntNormalized, 3, size);
+      auto capture = framePool.CreateCaptureSession(target);
       using winrt::Windows::Foundation::Metadata::ApiInformation;
       const auto cls = winrt::name_of<wgc::GraphicsCaptureSession>();
-      if (ApiInformation::IsPropertyPresent(cls, L"IsCursorCaptureEnabled")) session.IsCursorCaptureEnabled(false);
-      if (ApiInformation::IsPropertyPresent(cls, L"IsBorderRequired")) session.IsBorderRequired(false);
-      session.StartCapture();
+      if (ApiInformation::IsPropertyPresent(cls, L"IsCursorCaptureEnabled")) capture.IsCursorCaptureEnabled(false);
+      if (ApiInformation::IsPropertyPresent(cls, L"IsBorderRequired")) capture.IsBorderRequired(false);
+      capture.StartCapture();
       Stage("session");
-      // FrameArrived is not raised for a window whose picture does not change (a title screen, a dialog, in another
-      // process), though its frame is in the pool: the pool is read on every wake-up, not only when the event fires.
-      const ULONGLONG end = GetTickCount64() + timeoutMs; wgc::Direct3D11CaptureFrame frame{ nullptr };
-      while (!frame) {
-        const ULONGLONG now = GetTickCount64(); if (now >= end) break;
-        if (pump) pump();
-        MsgWaitForMultipleObjects(1, &arrived, FALSE, DWORD(std::min<ULONGLONG>(end - now, 15)), QS_ALLINPUT);
-        frame = pool.TryGetNextFrame();
-      }
-      restore();
-      Stage(frame ? "frame" : "no-frame");
-      if (!frame) { session.Close(); pool.Close(); err = "no frame within the timeout"; return false; }
+      subscription = framePool.FrameArrived([state=frames](auto &&sender, auto &&) {
+        try { std::lock_guard guard(state->lock); state->Drain(sender); } catch (const winrt::hresult_error &) {}
+      });
+      item=std::move(target); pool=std::move(framePool); session=std::move(capture); poolSize=size;
+      ++starts;
+      return true;
+  }
+  bool Copy(HWND w, const wgc::Direct3D11CaptureFrame &frame, Picture &p, std::string &err) {
       auto access = frame.Surface().as<::Windows::Graphics::DirectX::Direct3D11::IDirect3DDxgiInterfaceAccess>();
       com_ptr<ID3D11Texture2D> tex; winrt::check_hresult(access->GetInterface(IID_PPV_ARGS(tex.put())));
       D3D11_TEXTURE2D_DESC d; tex->GetDesc(&d);
       // Where the client area sits in the frame: the frame is the extended frame bounds (Win10, Win11 24H2+) or the whole
       // window rectangle; whichever has the frame's size is the origin (Magpie CalcWindowCapturedFrameBounds).
-      RECT c{}; if (!ClientOnScreen(w, c)) { err = "no client area"; frame.Close(); session.Close(); pool.Close(); return false; }
+      RECT c{}; if (!ClientOnScreen(w, c)) { err = "no client area"; return false; }
       RECT fb{}, wr{}; GetWindowRect(w, &wr);
       if (FAILED(DwmGetWindowAttribute(w, DWMWA_EXTENDED_FRAME_BOUNDS, &fb, sizeof fb))) fb = wr;
+      const auto content = frame.ContentSize();
+      if (content.Width > LONG(d.Width) || content.Height > LONG(d.Height)) { err = "resizing frame"; return false; }
       RECT origin = fb;
-      if (LONG(d.Width) == wr.right - wr.left && LONG(d.Height) == wr.bottom - wr.top && !(LONG(d.Width) == fb.right - fb.left && LONG(d.Height) == fb.bottom - fb.top)) origin = wr;
+      if (content.Width == wr.right - wr.left && content.Height == wr.bottom - wr.top && !(content.Width == fb.right - fb.left && content.Height == fb.bottom - fb.top)) origin = wr;
       int x0 = std::max<LONG>(0, c.left - origin.left), y0 = std::max<LONG>(0, c.top - origin.top);
-      int x1 = std::min<LONG>(LONG(d.Width), c.right - origin.left), y1 = std::min<LONG>(LONG(d.Height), c.bottom - origin.top);
-      if (x1 - x0 < 1 || y1 - y0 < 1) { x0 = 0; y0 = 0; x1 = int(d.Width); y1 = int(d.Height); }
+      int x1 = std::min<LONG>(content.Width, c.right - origin.left), y1 = std::min<LONG>(content.Height, c.bottom - origin.top);
+      if (x1 - x0 < 1 || y1 - y0 < 1) { err = "no client pixels"; return false; }
       D3D11_TEXTURE2D_DESC sd = d; sd.Width = UINT(x1 - x0); sd.Height = UINT(y1 - y0); sd.MipLevels = 1; sd.ArraySize = 1; sd.SampleDesc = { 1, 0 };
       sd.Usage = D3D11_USAGE_STAGING; sd.BindFlags = 0; sd.CPUAccessFlags = D3D11_CPU_ACCESS_READ; sd.MiscFlags = 0;
-      com_ptr<ID3D11Texture2D> staging; winrt::check_hresult(dev->CreateTexture2D(&sd, nullptr, staging.put()));
+      if (!staging || stagingW != sd.Width || stagingH != sd.Height) {
+        staging = nullptr; winrt::check_hresult(dev->CreateTexture2D(&sd, nullptr, staging.put()));
+        stagingW = sd.Width; stagingH = sd.Height;
+      }
       D3D11_BOX box{ UINT(x0), UINT(y0), 0, UINT(x1), UINT(y1), 1 };
       ctx->CopySubresourceRegion(staging.get(), 0, 0, 0, 0, tex.get(), 0, &box);
       D3D11_MAPPED_SUBRESOURCE m{}; winrt::check_hresult(ctx->Map(staging.get(), 0, D3D11_MAP_READ, 0, &m));
@@ -191,12 +224,46 @@ struct Wgc {
       for (int y = 0; y < p.h; ++y) memcpy(&p.bgra[size_t(y) * p.w * 4], static_cast<uint8_t *>(m.pData) + size_t(y) * m.RowPitch, size_t(p.w) * 4);
       ctx->Unmap(staging.get(), 0);
       for (size_t i = 3; i < p.bgra.size(); i += 4) p.bgra[i] = 255;
-      Stage("copied");
-      frame.Close(); session.Close(); pool.Close();
-      Stage("closed");
       return true;
+  }
+  bool Shot(HWND w, DWORD timeoutMs, Picture &p, std::string &err, void (*pump)() = nullptr,
+            int64_t after = 0, int64_t *stamp = nullptr) {
+    try {
+      if (!session && !Start(w, err)) return false;
+      const ULONGLONG end = GetTickCount64() + timeoutMs;
+      do {
+        if (!IsWindow(w) || IsIconic(w)) { err = "window unavailable"; return false; }
+        if (pump) pump();
+        auto size = poolSize;
+        bool copied = false;
+        {
+          std::lock_guard guard(frames->lock);
+          // A still window can already have a frame without having raised FrameArrived.
+          frames->Drain(pool);
+          auto &frame = frames->latest;
+          if (frame) {
+            // GraphicsCaptureItem.Size is the starting size. ContentSize is the size of this particular frame.
+            size = frame.ContentSize();
+            const int64_t time = frame.SystemRelativeTime().count();
+            if (time >= after) {
+              Stage("frame");
+              copied = Copy(w, frame, p, err);
+              if (copied) Stage("copied");
+            }
+            if (copied && stamp) *stamp = time;
+            if (size.Width != poolSize.Width || size.Height != poolSize.Height) { frame.Close(); frame = nullptr; }
+          }
+        }
+        if (size.Width > 0 && size.Height > 0 && (size.Width != poolSize.Width || size.Height != poolSize.Height)) {
+          pool.Recreate(wdev, wdx::DirectXPixelFormat::B8G8R8A8UIntNormalized, 3, size);
+          poolSize = size;
+        }
+        if (copied) return true;
+        if (GetTickCount64() >= end) break;
+        Sleep(10);
+      } while (GetTickCount64() < end);
+      Stage("no-frame"); err = "no current frame within the timeout"; return false;
     } catch (const winrt::hresult_error &e) {
-      if (styleChanged) SetWindowLongPtrW(w, GWL_EXSTYLE, ex);
       err = "WGC: " + Utf8(std::wstring(e.message())); if (err.size() <= 5) { char b[32]; std::snprintf(b, sizeof b, "WGC 0x%08lx", e.code().value); err = b; }
       return false;
     }
@@ -213,6 +280,35 @@ static bool OnInputDesktop() {
   HDESK in = OpenInputDesktop(0, FALSE, DESKTOP_READOBJECTS); if (!in) return false;
   const BOOL ok = GetUserObjectInformationW(in, UOI_NAME, input, sizeof input, &n); CloseDesktop(in);
   return !ok || _wcsicmp(mine, input) == 0;
+}
+
+// GameStyleProbe owns both ends of this private pipe. A request is a QPC time (100 ns units) and a client size.
+// A response has the same layout followed by tightly packed BGRA pixels. A zero header means no matching frame.
+struct FramePacket { int64_t time; int32_t width, height; };
+static_assert(sizeof(FramePacket) == 16);
+static int Serve(HWND window, DWORD pid, DWORD timeout) {
+  _setmode(_fileno(stdin), _O_BINARY); _setmode(_fileno(stdout), _O_BINARY);
+  Wgc capture;
+  const bool supported = WgcSupported() && OnInputDesktop();
+  FramePacket request{};
+  while (std::fread(&request, sizeof request, 1, stdin) == 1) {
+    FramePacket response{}; Picture picture; std::string why; DWORD actual = 0;
+    RECT client{};
+    if (supported && GetWindowThreadProcessId(window, &actual) && actual == pid && !IsIconic(window)
+        && GetClientRect(window, &client) && client.right == request.width && client.bottom == request.height
+        && request.time > 0 && request.width > 0 && request.height > 0 && int64_t(request.width)*request.height <= 36000000) {
+      int64_t stamp = 0;
+      // Only startup waits for a frame. Later reads inspect the current buffer and release the shared
+      // capture budget immediately if the game hasn't painted the new sentence or size yet.
+      if (capture.Shot(window, capture.starts ? 0 : timeout, picture, why, nullptr, request.time, &stamp)
+          && picture.w == request.width && picture.h == request.height)
+        response = {stamp, picture.w, picture.h};
+    }
+    if (std::fwrite(&response, sizeof response, 1, stdout) != 1) return 1;
+    if (response.time && std::fwrite(picture.bgra.data(), 1, picture.bgra.size(), stdout) != picture.bgra.size()) return 1;
+    if (std::fflush(stdout) != 0) return 1;
+  }
+  return 0;
 }
 
 // auto: WGC first, then PrintWindow with the reason; wgc: WGC only; print: PrintWindow only (the old way).
@@ -250,7 +346,7 @@ static BOOL CALLBACK EnumBest(HWND w, LPARAM l) {
 static HWND WindowOf(DWORD pid) { Find f{ pid, nullptr, 0 }; EnumWindows(EnumBest, LPARAM(&f)); return f.best; }
 
 // ---------------------------------------------------------------- self-test: a D3D11 window covered by another window
-static const float Target[3] = { 0.16f, 0.78f, 0.35f }; // green the target window presents (r, g, b)
+static float Target[3] = { 0.16f, 0.78f, 0.35f }; // green the target window presents (r, g, b)
 static HWND g_target = nullptr; static com_ptr<IDXGISwapChain1> g_swap; static com_ptr<ID3D11Device> g_dev; static com_ptr<ID3D11DeviceContext> g_ctx; static com_ptr<ID3D11RenderTargetView> g_rtv;
 static void PumpAndPresent() {
   MSG m; while (PeekMessageW(&m, nullptr, 0, 0, PM_REMOVE)) { TranslateMessage(&m); DispatchMessageW(&m); }
@@ -328,12 +424,26 @@ static int SelfTest(bool onscreen) {
     verdict = p.ok && p.method == "printwindow" && p.fallback == why ? std::string("skip: ") + why + "; fell back to PrintWindow and said so" : "fail: no fallback";
     if (verdict[0] == 'f') code = 3;
   } else {
-    Result w = Capture(g_target, "wgc", 3000, PumpAndPresent);
+    Wgc sequence; int64_t first = 0, second = 0;
+    Result w; w.method = "wgc"; w.ok = sequence.Shot(g_target, 3000, w.pic, w.error, PumpAndPresent, 0, &first);
     bool blank; double mean[3]; Stats(w.pic, blank, mean);
     Print(w, ",\"selftest\":\"covered-d3d\"");
     if (!w.ok) { verdict = "fail: WGC gave no picture"; code = 3; }
     else if (!Near(mean, tr, tg, tb)) { verdict = Near(mean, 220, 30, 30) ? "fail: WGC returned the covering window" : blank ? "fail: WGC returned black" : "fail: WGC returned something else"; code = 3; }
     else verdict = "pass: covered D3D window captured";
+    if (w.ok) {
+      Target[0]=0.72f; Target[1]=0.25f; Target[2]=0.85f;
+      const ULONGLONG end=GetTickCount64()+3000; bool changed=false;
+      do {
+        if (!sequence.Shot(g_target, 900, w.pic, w.error, PumpAndPresent, std::max(first,second)+1, &second)) break;
+        Stats(w.pic,blank,mean);changed=Near(mean,184,64,217);
+      } while(!changed && GetTickCount64()<end);
+      bool rejected=!sequence.Shot(g_target,40,w.pic,w.error,PumpAndPresent,second+100000000);
+      std::printf("{\"selftest\":\"session\",\"starts\":%u,\"changed\":%s,\"staleRejected\":%s}\n",
+                  sequence.starts,changed?"true":"false",rejected?"true":"false");
+      if(!changed || second<=first || !rejected || sequence.starts!=1) { verdict="fail: session frame order or reuse"; code=3; }
+      Target[0]=0.16f; Target[1]=0.78f; Target[2]=0.35f; PumpAndPresent();
+    }
     for (int i = 0; i < 20; ++i) { PumpOnly(); Sleep(25); } // nothing on this desktop changes while the still window is read
     // read by a separate capture process, as tools do: the exe's own CLI with --pid of the still window's process
     std::string line = still ? RunSelf(L"--pid " + std::to_wstring(child.dwProcessId) + L" --method wgc --timeout-ms 3000 --out \"" + TempPng() + L"\"") : "";
@@ -373,7 +483,7 @@ static int StillWindow(int x, int y, int w, int h) {
 int wmain(int argc, wchar_t **argv) {
   SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
   winrt::init_apartment(winrt::apartment_type::multi_threaded);
-  HWND w = nullptr; DWORD pid = 0; std::wstring out; std::string method = "auto"; DWORD timeout = 3000; bool self = false, onscreen = false;
+  HWND w = nullptr; DWORD pid = 0; std::wstring out; std::string method = "auto"; DWORD timeout = 3000; bool self = false, onscreen = false, serve = false;
   for (int i = 1; i < argc; ++i) {
     std::wstring a = argv[i]; auto next = [&]() -> std::wstring { return i + 1 < argc ? argv[++i] : L""; };
     if (a == L"--hwnd") w = HWND(uintptr_t(wcstoull(next().c_str(), nullptr, 0)));
@@ -383,12 +493,14 @@ int wmain(int argc, wchar_t **argv) {
     else if (a == L"--timeout-ms") timeout = DWORD(wcstoul(next().c_str(), nullptr, 10));
     else if (a == L"--stages") StagesStart(next());
     else if (a == L"--selftest") self = true;
+    else if (a == L"--session") serve = true;
     else if (a == L"--onscreen") onscreen = true;
     else if (a == L"--still-window" && i + 4 < argc) { const int x = _wtoi(argv[i + 1]), y = _wtoi(argv[i + 2]), sw = _wtoi(argv[i + 3]), sh = _wtoi(argv[i + 4]); return StillWindow(x, y, sw, sh); }
     else if (a == L"--version") { std::printf("%s\n", Marker); return 0; }
     else { std::fprintf(stderr, "unknown argument\n"); return 2; }
   }
   if (self) return SelfTest(onscreen);
+  if (serve) return w && pid ? Serve(w, pid, timeout) : 2;
   if (!w && pid) w = WindowOf(pid);
   if (!w || out.empty() || (method != "auto" && method != "wgc" && method != "print")) { std::fprintf(stderr, "usage: MeguLitWgcShot.exe (--hwnd n | --pid n) --out file.png [--method auto|wgc|print]\n"); if (!w && pid) { Result r; r.error = "no visible window for the pid"; Print(r); return 1; } return 2; }
   Result r = Capture(w, method, timeout);

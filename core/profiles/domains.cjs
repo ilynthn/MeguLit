@@ -81,6 +81,7 @@ const DOMAINS={
  'calibrate.textBox':{rect:true,nullable:true},
  'calibrate.hideMethod':{enum:[null,'hide','engine','glyph','gpu','read']},
  'capture.manualWindowPicture':{enum:['dc','wgc']},
+ 'capture.automaticWindowPicture':{enum:['dc','wgc']},
  'capture.automaticRead':{bool:true},
  'draw.roles':{bool:true},
  'draw.artRows':{artRows:true},
