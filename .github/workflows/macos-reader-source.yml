@@ -1,0 +1,36 @@
+name: macOS reader text
+on:
+  pull_request:
+    paths:
+      - 'desktop/**'
+      - 'core/hook-reader.js'
+      - 'services/macos/*source.cjs'
+      - 'services/macos/reader-events.cjs'
+      - 'services/runtime.cjs'
+      - 'tools/macos/**'
+      - 'web/reader/**'
+      - '.github/workflows/macos-reader-source.yml'
+permissions:
+  contents: read
+jobs:
+  pages:
+    runs-on: macos-15
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: desktop
+      - name: Build native shell and a synthetic AppKit game window
+        run: |
+          (cd desktop && cargo build --locked --features custom-protocol,macos-reader-test --bin megulit)
+          xcrun swiftc desktop/macos/tests/ReaderSourceWindow.swift -o "$RUNNER_TEMP/game-window"
+          bash tools/macos/stage-shell.sh desktop/target/debug/megulit "$RUNNER_TEMP/shell"
+      - name: Verify two Japanese pages through the native service and WKWebView
+        run: |
+          export MEGULIT_WORK="$RUNNER_TEMP/work"
+          node --test validation/macos-reader-events.test.cjs
+          node tools/macos/test-reader-source.cjs "$RUNNER_TEMP/game-window" "$RUNNER_TEMP/shell"

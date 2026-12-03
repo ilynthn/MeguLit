@@ -5,19 +5,24 @@ const {createHmac, timingSafeEqual} = require('node:crypto');
 
 // Frames are JSON lines. A malformed or oversized frame terminates the session.
 // Enforce the limit on bytes before decoding, including for an unterminated line.
-async function* lines(stream) {
+async function* lines(stream, {skipOversize = false} = {}) {
   let pending = Buffer.alloc(0);
+  let dropping = false;
   for await (const chunk of stream) {
     const bytes = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
     let start = 0;
     while (start < bytes.length) {
       const end = bytes.indexOf(10, start);
       const part = bytes.subarray(start, end < 0 ? undefined : end);
-      if (pending.length + part.length > 65536) throw Error('READER_FRAME_SIZE');
-      pending = Buffer.concat([pending, part]);
+      if (pending.length + part.length > 65536) {
+        if (!skipOversize) throw Error('READER_FRAME_SIZE');
+        dropping = true;
+      }
+      if (!dropping) pending = Buffer.concat([pending, part]);
       if (end < 0) break;
-      yield pending.toString('utf8').trimEnd();
+      if (!dropping) yield pending.toString('utf8').trimEnd();
       pending = Buffer.alloc(0);
+      dropping = false;
       start = end + 1;
     }
   }
