@@ -8,10 +8,26 @@ const os = require('node:os');
 const path = require('node:path');
 const net = require('node:net');
 const {PassThrough, Readable} = require('node:stream');
-const {source} = require('../tools/macos/start-with-source.cjs');
+const {shellLaunch, source} = require('../services/macos/start-with-source.cjs');
 const {bind, dialogue, lines, receive} = require('../services/macos/reader-events.cjs');
 const target = {owner:130, windowID:321};
 const row = text => ({type:'hookSource', origin:'live', hookActive:true, text});
+
+test('stage selects its private root and bundle launches the plist Mach-O with an external profile', t => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'megulit-bundle-source-'));
+  t.after(() => fs.rmSync(dir, {recursive:true,force:true}));
+  const root = fs.realpathSync(dir);
+  assert.deepEqual(shellLaunch(root), {executable:path.join(root,'megulit'),cwd:root,env:{MEGULIT_ROOT:root}});
+  const app = path.join(root, 'MeguLit.app'), bin = path.join(app, 'Contents', 'MacOS');
+  fs.mkdirSync(bin, {recursive:true});
+  const exe = path.join(bin, 'MeguLit');
+  const plist = (_file,key) => key === 'CFBundleExecutable' ? 'MeguLit' : 'app.megulit.developer';
+  fs.writeFileSync(exe, Buffer.from('cffaedfe', 'hex'));
+  assert.deepEqual(shellLaunch(app,plist), {executable:exe,cwd:root,env:{}});
+  fs.writeFileSync(exe, '#!/bin/sh');
+  assert.throws(() => shellLaunch(app,plist), /MACH_O/);
+  assert.throws(() => shellLaunch(app,(_file, key) => key === 'CFBundleExecutable' ? '../escape' : 'app.megulit.developer'), /BUNDLE/);
+});
 
 test('selected source sends two UTF-8 pages through TCP, clears on unbind, and cannot follow a second window', {timeout:12000}, async t => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'megulit-reader-source-'));
@@ -34,6 +50,9 @@ test('selected source sends two UTF-8 pages through TCP, clears on unbind, and c
   for (const expected of ['今日は図書館へ行きます。', '明日は海に出かけます。']) {
     const ready = once(events, 'page');
     input.write(JSON.stringify({type:'call',method:'example'}) + '\n');
+    input.write('{"type":"hookThreads","sample":"');
+    input.write('x'.repeat(66000));
+    input.write('"}\n');
     const bytes = Buffer.from(JSON.stringify(row(expected)) + '\n');
     const cut = bytes.indexOf(Buffer.from(expected)) + 1;
     input.write(bytes.subarray(0, cut));

@@ -20,6 +20,7 @@ webview2-com = "=0.38.2"
 
 [features]
 custom-protocol = ["tauri/custom-protocol"]
+macos-reader-test = []
 
 [profile.release]
 opt-level = "s"
