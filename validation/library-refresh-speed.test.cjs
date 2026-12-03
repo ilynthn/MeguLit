@@ -5,33 +5,49 @@ process.env.MEGULIT_RELAY_BASE??='off';/* the service it starts never reaches th
    game one name at a time (and downloaded each cover) before it answered, so a library of 54 games on a 300 ms line took 37 s to
    refresh and 77 s to come up the first time. The scan now answers after a pass that asks nothing on the network; VNDB checks,
    names and covers follow in the background, a few at a time, and the answers are kept, so the next refresh asks only for new names.
-   Runs the real service on a fake library of folder games with a slow network (validation/helpers/slow-network.cjs). */
+   Runs the real service on a fake library of folder games with a gated network (validation/helpers/slow-network.cjs). */
 const test=require('node:test'),assert=require('node:assert/strict');
 const fs=require('node:fs'),os=require('node:os'),path=require('node:path'),{spawn}=require('node:child_process');
-const GAMES=24,LATENCY=1000;
-/* the time the refresh button may turn: a scan, then the library list (home). A scan that waits for one VNDB answer per game
-   needs at least GAMES × LATENCY = 24 s on a 1 s line, so it cannot come in under this. 6 s missed once on a loaded CI runner
-   (the second refresh competes with the first one's background network pass in the same process); 10 s still leaves that gap. */
-const REFRESH_LIMIT=10000;
+const GAMES=24;
 
-function service(root,log){
- const child=spawn(process.execPath,[path.join(__dirname,'..','services','server.cjs')],{windowsHide:true,stdio:['pipe','pipe','ignore'],
-  env:{...process.env,MEGULIT_ROOT:root,NODE_OPTIONS:`--require "${path.join(__dirname,'helpers','slow-network.cjs').split(path.sep).join('/')}"`,SLOW_NETWORK_MS:String(LATENCY),SLOW_NETWORK_LOG:log}});
- let next=1,buf='',closed=null;const waits=new Map(),events=[];
- const exited=new Promise(resolve=>child.once('close',()=>{closed=Error('SERVICE_CLOSED');for(const w of waits.values())w.reject(closed);waits.clear();resolve();}));
- child.stdout.on('data',d=>{buf+=d;let i;while((i=buf.indexOf('\n'))>=0){const line=buf.slice(0,i);buf=buf.slice(i+1);let m;try{m=JSON.parse(line);}catch{continue;}
-  if(m.event){events.push({event:m.event,data:m.data,at:Date.now()});continue;}const w=waits.get(m.id);if(w){waits.delete(m.id);m.ok?w.resolve(m.data):w.reject(Error(m.error));}}});
- const call=request=>new Promise((resolve,reject)=>{if(closed)return reject(closed);const id=next++;waits.set(id,{resolve,reject});child.stdin.write(JSON.stringify({id,request})+'\n');});
- /* a call that has to answer within ms; the service is not waited for past that */
- const within=(ms,request)=>Promise.race([call(request),new Promise((_,reject)=>setTimeout(()=>reject(Error(`${request.action} took longer than ${ms} ms`)),ms).unref())]);
- return {call,within,events,stop:async()=>{
-  try{await call({action:'__shutdown'});}finally{child.stdin.end();await exited;}
+function service(root,signal){
+ const child=spawn(process.execPath,['--require',require.resolve('./helpers/slow-network.cjs'),require.resolve('../services/server.cjs')],{
+  windowsHide:true,stdio:['pipe','pipe','inherit','ipc'],signal,env:{...process.env,MEGULIT_ROOT:root,MEGULIT_WORK:root}});
+ const waits=new Map(),events=[],lookup=Promise.withResolvers();
+ let next=1,closed=null,drain=null;
+ function finish(error){
+  closed=error;
+  for(const wait of waits.values())wait.reject(error);
+  waits.clear();lookup.reject(error);drain?.reject(error);
+ }
+ lookup.promise.catch(()=>{});
+ const exited=new Promise(resolve=>child.once('close',()=>{finish(Error('SERVICE_CLOSED'));resolve();}));
+ child.on('error',finish);child.stdin.on('error',finish);
+ require('node:readline').createInterface({input:child.stdout}).on('line',line=>{
+  let m;try{m=JSON.parse(line);}catch{return;}
+  if(m.event){events.push(m);return;}
+  const w=waits.get(m.id);if(w){waits.delete(m.id);m.ok?w.resolve(m.data):w.reject(Error(m.error));}
+ });
+ child.on('message',message=>{
+  if(message==='first lookup')lookup.resolve();
+  else if(drain && typeof message.searches==='number')drain.resolve(message.searches);
+ });
+ const call=request=>{
+  if(closed)return Promise.reject(closed);
+  const id=next++,wait=Promise.withResolvers();waits.set(id,wait);
+  child.stdin.write(JSON.stringify({id,request})+'\n');return wait.promise;
+ };
+ return {call,events,firstLookup:lookup.promise,release:()=>child.send('release'),async searchesAfterPass(){
+  if(closed)throw closed;
+  drain=Promise.withResolvers();child.send('drain');return drain.promise;
+ },async stop(){
+  if(child.connected)child.send('release');
+  try{if(!closed)await call({action:'__shutdown'});}finally{child.stdin.end();await exited;}
  }};
 }
-const sleep=ms=>new Promise(r=>setTimeout(r,ms));
 
 test('a refresh answers before the VNDB lookups, which then fill in names and covers and are not asked again',{timeout:240000},async t=>{
- const temp=fs.mkdtempSync(path.join(os.tmpdir(),'megulit-refresh-speed-')),root=path.join(temp,'root'),games=path.join(temp,'games'),log=path.join(temp,'net.json');
+ const temp=fs.mkdtempSync(path.join(os.tmpdir(),'megulit-refresh-speed-')),root=path.join(temp,'root'),games=path.join(temp,'games');
  let svc;
  t.after(async()=>{
   await svc?.stop();
@@ -42,30 +58,29 @@ test('a refresh answers before the VNDB lookups, which then fill in names and co
  for(let n=0;n<GAMES;n++){const dir=path.join(games,`[2020${String(n).padStart(2,'0')}][brand] 作品${n} DL版`);fs.mkdirSync(dir,{recursive:true});const [data,program]=kinds[n%3];fs.writeFileSync(path.join(dir,data),'x');fs.writeFileSync(path.join(dir,program),exe(n));}
  fs.mkdirSync(path.join(games,'tools'));fs.writeFileSync(path.join(games,'tools','Tool.exe'),exe(1));
  fs.mkdirSync(path.join(root,'data','config'),{recursive:true});fs.writeFileSync(path.join(root,'data','config','library.json'),JSON.stringify({folders:[games],steamPath:'',setupDone:true}));
- svc=service(root,log);
- /* the service starting up (loading its modules on a busy runner) is not the refresh: wait until it answers before timing */
- await svc.call({action:'settings_get'});
- /* the scan's own VNDB name lookups (the details enrichment a refresh also restarts searches on its own, with its own cache) */
- const searches=()=>{try{return JSON.parse(fs.readFileSync(log,'utf8'))['vndb:scan']||0;}catch{return 0;}};
- const refresh=async(startup,label)=>{const at=Date.now(),tag=e=>{e.message=label+': '+e.message;throw e;};await svc.within(REFRESH_LIMIT,{action:'library_scan',...(startup?{startup:true}:{})}).catch(tag);const home=await svc.within(REFRESH_LIMIT,{action:'home'}).catch(tag);return {ms:Date.now()-at,home};};
+ svc=service(root,t.signal);
+ const refresh=async(startup=false)=>{
+  await svc.call({action:'library_scan',startup});
+  return svc.call({action:'home'});
+ };
+ // Withhold every network reply across *both* refreshes, including a manual
+ // refresh after the background scan has actually asked VNDB for a name.
+ const initial=await refresh(true);
+ assert.equal(initial.games.length,GAMES);
+ await svc.firstLookup;
+ const during=await refresh();
+ assert.equal(during.games.length,GAMES);
+ assert.ok(during.games.every(g=>!g.cover),'no cover has arrived yet');
 
- // the first scan lists every game of a known engine at once, under its folder name
- let r=await refresh(true,'first scan');
- assert.ok(r.ms<REFRESH_LIMIT,`first scan ${r.ms} ms`);assert.equal(r.home.games.length,GAMES);
- // a manual refresh while the lookups still run answers at once too
- r=await refresh(false,'refresh during lookups');assert.ok(r.ms<REFRESH_LIMIT,`refresh ${r.ms} ms`);assert.equal(r.home.games.length,GAMES);
-
- // the lookups then name every game after its work and bring its cover, and the page is told to reload its list
- const named=home=>home.games.filter(g=>/^作品\d+$/.test(g.title)&&g.cover).length;
- let home=null;for(const until=Date.now()+180000;Date.now()<until;await sleep(1000)){home=await svc.call({action:'home'});if(named(home)===GAMES)break;}
- assert.equal(named(home),GAMES,'VNDB names and covers: '+JSON.stringify(home.games.slice(0,3).map(g=>[g.title,!!g.cover])));
+ svc.release();
+ const before=await svc.searchesAfterPass();
+ assert.ok(before>=GAMES,'the background scan looked up the games');
+ const home=await svc.call({action:'home'});
+ assert.equal(home.games.filter(g=>/^作品\d+$/.test(g.title)&&g.cover).length,GAMES,'VNDB names and covers');
  assert.ok(svc.events.some(e=>e.event==='library-updated'&&e.data?.scan),'the page is told the library changed');
  assert.ok(!home.games.some(g=>/tools/.test(g.title)),'a folder VNDB does not know is not listed');
 
- // once known, a refresh asks VNDB for no name again
- for(let quiet=0,last=-1;quiet<5;await sleep(1000)){const s=searches();quiet=s===last?quiet+1:0;last=s;}
- const before=searches();r=await refresh(false,'refresh after lookups');
- assert.ok(r.ms<REFRESH_LIMIT,`refresh ${r.ms} ms`);await sleep(4000);
- assert.equal(searches()-before,0,'the scan looks up no name it found before');
- assert.equal(r.home.games.filter(g=>/^作品\d+$/.test(g.title)).length,GAMES,'and the list keeps the work names');
+ const cached=await refresh();
+ assert.equal(await svc.searchesAfterPass(),before,'the scan looks up no name it found before');
+ assert.equal(cached.games.filter(g=>/^作品\d+$/.test(g.title)).length,GAMES,'the list keeps the work names');
 });
