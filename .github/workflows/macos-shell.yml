@@ -33,3 +33,5 @@ jobs:
           jq -e '.nativeBroker and .home and .settings and .models' validation/service-host-check.json
           jq -e '.service' validation/desktop-smoke.json
           jq -e '.frontend and (.visible == false)' validation/frontend-smoke.json
+          grep -q 'first-window-ready' logs/yui/*.log
+          if grep -E 'startup-failed|route-failed' logs/yui/*.log; then exit 1; fi
