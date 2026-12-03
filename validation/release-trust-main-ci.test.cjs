@@ -65,9 +65,10 @@ const body = route.includes('/runs?')
 process.stdout.write(JSON.stringify(body, null, 2) + '\\n');`);
   fs.mkdirSync(path.join(dir, 'bin'), { recursive: true });
   fs.copyFileSync(process.execPath, path.join(dir, 'bin', 'gh.exe')); /* a real native gh: node running ./api */
+  const pathKey = Object.keys(env).find(k => k.toLowerCase() === 'path') || 'PATH';
   const native = spawnSync('powershell.exe', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', 'mock.ps1'],
-    { cwd: dir, env: { ...env, CASE: 'native', PATH: path.join(dir, 'bin') + path.delimiter + env.PATH }, encoding: 'utf8', windowsHide: true });
-  assert.equal(native.status, 0, native.stderr);
+    { cwd: dir, env: { ...env, CASE: 'native', [pathKey]: path.join(dir, 'bin') + path.delimiter + env[pathKey] }, encoding: 'utf8', windowsHide: true });
+  assert.equal(native.status, 0, String(native.error || '') + native.stderr);
   assert.equal(fs.readFileSync(path.join(dir, 'build-args.txt'), 'utf8').trim(), 'build');
   fs.rmSync(path.join(dir, 'build-args.txt'));
   const result = run('green');
