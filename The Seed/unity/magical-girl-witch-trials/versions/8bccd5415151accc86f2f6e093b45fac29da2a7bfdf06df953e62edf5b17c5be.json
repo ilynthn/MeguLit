@@ -41,6 +41,8 @@
     "leftColumnSites": ["379ea0","379f1f"],
     "rightColumnLoads": ["379f89"],
     "paragraphLoads": ["379f89","37679c"],
+    "printerStorySite": "49d036",
+    "printerRedrawSite": "49cd2b",
     "assemblySha256": "d19a9d98abe1f5d120588f23f7fe0645b8b94a2777517f90338d640e0e934506",
     "fullScreenMenus": ["WitchBookUi","WitchTrialsLogUi","OptionsUi","SaveLoadUi","SoundTestUi","TitleUi","CreditsUI"]
    }
@@ -55,5 +57,5 @@
   "head": "0d3559a0b67fb8674d9dc7a7ddc1c741b9238d5121480b3a0750bad8af3fa865",
   "pe": "6000.0.48.3365@68092769"
  },
- "rev": 6
+ "rev": 7
 }
