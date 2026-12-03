@@ -264,15 +264,22 @@ public static class GameCapture{
     reads only now and then (GameStyleProbe: three reads per calibration) never finds it out. WGC reads the window's own surface from
     DWM: current, and without the windows that cover it. The helper sits beside the caller (native/wgcshot) and crops to the client
     area, the coordinate space of the GDI reads. null: frame holds the picture; else why not. */
+ /* 2026-12-03: where the helper's time goes. When set, the helper appends every stage it reaches to this file at once (--stages) and
+    the wait here adds its own line (`caller <ms>`, or `caller-gave-up <ms>` when the helper was stopped), so whoever waits for this
+    read can say how far it got even when no answer comes. */
+ public static string WgcStagesFile;
+ static void WgcStage(string line){if(String.IsNullOrEmpty(WgcStagesFile))return;try{System.IO.File.AppendAllText(WgcStagesFile,line+"\n");}catch{}}
  public static string WgcInto(IntPtr window,Bitmap frame){
   string exe=System.IO.Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"MeguLitWgcShot.exe");
   if(!System.IO.File.Exists(exe))return "helper missing";
   string file=System.IO.Path.Combine(System.IO.Path.GetTempPath(),"megulit-wgc-"+Guid.NewGuid().ToString("N")+".png");
   try{
-   var start=new System.Diagnostics.ProcessStartInfo(exe,"--hwnd "+window.ToInt64()+" --method wgc --timeout-ms 2000 --out \""+file+"\""){
+   var waited=System.Diagnostics.Stopwatch.StartNew();
+   var start=new System.Diagnostics.ProcessStartInfo(exe,"--hwnd "+window.ToInt64()+" --method wgc --timeout-ms 2000 --out \""+file+"\""+(String.IsNullOrEmpty(WgcStagesFile)?"":" --stages \""+WgcStagesFile+"\"")){
     UseShellExecute=false,CreateNoWindow=true,RedirectStandardOutput=true};
    using(var process=System.Diagnostics.Process.Start(start)){
-    if(!process.WaitForExit(6000)){process.Kill();process.WaitForExit();return "helper timeout";}
+    if(!process.WaitForExit(6000)){process.Kill();process.WaitForExit();WgcStage("caller-gave-up "+waited.ElapsedMilliseconds);return "helper timeout";}
+    WgcStage("caller "+waited.ElapsedMilliseconds);
     string report=process.StandardOutput.ReadToEnd().Trim();
     if(process.ExitCode!=0)return "exit="+process.ExitCode+" "+report;
    }

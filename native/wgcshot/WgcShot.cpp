@@ -13,7 +13,7 @@
 // and the client box inside the captured frame follow native/compositor/Compositor.cpp, which takes them from Magpie
 // v0.13 (https://github.com/Blinue/Magpie, GPL-3.0; see THIRD-PARTY.md).
 //
-// Usage: MeguLitWgcShot.exe (--hwnd <n|0xhex> | --pid <n>) --out <file.png> [--method auto|wgc|print] [--timeout-ms 3000]
+// Usage: MeguLitWgcShot.exe (--hwnd <n|0xhex> | --pid <n>) --out <file.png> [--method auto|wgc|print] [--timeout-ms 3000] [--stages <file>]
 //        MeguLitWgcShot.exe --selftest [--onscreen]
 // stdout: one JSON line {"ok":..,"method":"wgc"|"printwindow","fallback":null|"<why>","w":..,"h":..,"blank":..,"mean":[b,g,r]}
 // Exit: 0 picture written, 1 no picture, 2 bad arguments, 3 self-test failed.
@@ -97,6 +97,24 @@ static bool PrintWindowShot(HWND w, Picture &p, std::string &err) {
   return true;
 }
 
+// ---------------------------------------------------------------- stages
+// 2026-12-03 (ひぐらしのなく頃に奉 綿流し編, 校准当前句 ended 「本次校准未完成」: the probe waited 8 s for this helper and nothing said where the
+// time went; on the same window the helper took 0.5 s most times and 2 to 23 s a few). With --stages <file> every stage reached
+// is appended to that file at once, as `<stage> <ms since this process was created>`, so a caller that gives up waiting still
+// finds how far the helper got: launch (main entered), device, item, session, frame, copied, closed, saved, done.
+static std::wstring g_stages; static ULONGLONG g_created = 0;
+static ULONGLONG NowFileTime() { FILETIME f; GetSystemTimeAsFileTime(&f); return (ULONGLONG(f.dwHighDateTime) << 32) | f.dwLowDateTime; }
+static void Stage(const char *name) {
+  if (g_stages.empty()) return;
+  FILE *f = nullptr; if (_wfopen_s(&f, g_stages.c_str(), L"ab") || !f) return;
+  std::fprintf(f, "%s %llu\n", name, (unsigned long long)((NowFileTime() - g_created) / 10000)); std::fclose(f);
+}
+static void StagesStart(const std::wstring &file) {
+  g_stages = file; FILETIME c, e, k, u; g_created = GetProcessTimes(GetCurrentProcess(), &c, &e, &k, &u) ? (ULONGLONG(c.dwHighDateTime) << 32) | c.dwLowDateTime : NowFileTime();
+  FILE *f = nullptr; if (!_wfopen_s(&f, g_stages.c_str(), L"wb") && f) std::fclose(f);
+  Stage("launch");
+}
+
 // ---------------------------------------------------------------- WGC
 struct Wgc {
   com_ptr<ID3D11Device> dev; com_ptr<ID3D11DeviceContext> ctx; wd3d::IDirect3DDevice wdev{ nullptr };
@@ -118,6 +136,7 @@ struct Wgc {
     struct Cleanup { HANDLE e; ~Cleanup() { CloseHandle(e); } } cleanup{ arrived };
     try {
       if (!dev && !Device(err)) return false;
+      Stage("device");
       auto interop = winrt::get_activation_factory<wgc::GraphicsCaptureItem, IGraphicsCaptureItemInterop>();
       HRESULT hr = interop->CreateForWindow(w, winrt::guid_of<wgc::GraphicsCaptureItem>(), winrt::put_abi(item));
       if (FAILED(hr)) { // Magpie: a window outside the Alt+Tab list (e.g. owned by a zero-size window) needs WS_EX_APPWINDOW
@@ -126,6 +145,7 @@ struct Wgc {
       }
       auto restore = [&] { if (styleChanged) SetWindowLongPtrW(w, GWL_EXSTYLE, ex); styleChanged = false; };
       if (FAILED(hr)) { restore(); char b[64]; std::snprintf(b, sizeof b, "CreateForWindow 0x%08lx", hr); err = b; return false; }
+      Stage("item");
       const auto size = item.Size();
       pool = wgc::Direct3D11CaptureFramePool::CreateFreeThreaded(wdev, wdx::DirectXPixelFormat::B8G8R8A8UIntNormalized, 1, size);
       pool.FrameArrived([arrived](auto &&, auto &&) { SetEvent(arrived); });
@@ -135,6 +155,7 @@ struct Wgc {
       if (ApiInformation::IsPropertyPresent(cls, L"IsCursorCaptureEnabled")) session.IsCursorCaptureEnabled(false);
       if (ApiInformation::IsPropertyPresent(cls, L"IsBorderRequired")) session.IsBorderRequired(false);
       session.StartCapture();
+      Stage("session");
       // FrameArrived is not raised for a window whose picture does not change (a title screen, a dialog, in another
       // process), though its frame is in the pool: the pool is read on every wake-up, not only when the event fires.
       const ULONGLONG end = GetTickCount64() + timeoutMs; wgc::Direct3D11CaptureFrame frame{ nullptr };
@@ -145,6 +166,7 @@ struct Wgc {
         frame = pool.TryGetNextFrame();
       }
       restore();
+      Stage(frame ? "frame" : "no-frame");
       if (!frame) { session.Close(); pool.Close(); err = "no frame within the timeout"; return false; }
       auto access = frame.Surface().as<::Windows::Graphics::DirectX::Direct3D11::IDirect3DDxgiInterfaceAccess>();
       com_ptr<ID3D11Texture2D> tex; winrt::check_hresult(access->GetInterface(IID_PPV_ARGS(tex.put())));
@@ -169,7 +191,9 @@ struct Wgc {
       for (int y = 0; y < p.h; ++y) memcpy(&p.bgra[size_t(y) * p.w * 4], static_cast<uint8_t *>(m.pData) + size_t(y) * m.RowPitch, size_t(p.w) * 4);
       ctx->Unmap(staging.get(), 0);
       for (size_t i = 3; i < p.bgra.size(); i += 4) p.bgra[i] = 255;
+      Stage("copied");
       frame.Close(); session.Close(); pool.Close();
+      Stage("closed");
       return true;
     } catch (const winrt::hresult_error &e) {
       if (styleChanged) SetWindowLongPtrW(w, GWL_EXSTYLE, ex);
@@ -357,6 +381,7 @@ int wmain(int argc, wchar_t **argv) {
     else if (a == L"--out") out = next();
     else if (a == L"--method") method = Utf8(next());
     else if (a == L"--timeout-ms") timeout = DWORD(wcstoul(next().c_str(), nullptr, 10));
+    else if (a == L"--stages") StagesStart(next());
     else if (a == L"--selftest") self = true;
     else if (a == L"--onscreen") onscreen = true;
     else if (a == L"--still-window" && i + 4 < argc) { const int x = _wtoi(argv[i + 1]), y = _wtoi(argv[i + 2]), sw = _wtoi(argv[i + 3]), sh = _wtoi(argv[i + 4]); return StillWindow(x, y, sw, sh); }
@@ -367,8 +392,9 @@ int wmain(int argc, wchar_t **argv) {
   if (!w && pid) w = WindowOf(pid);
   if (!w || out.empty() || (method != "auto" && method != "wgc" && method != "print")) { std::fprintf(stderr, "usage: MeguLitWgcShot.exe (--hwnd n | --pid n) --out file.png [--method auto|wgc|print]\n"); if (!w && pid) { Result r; r.error = "no visible window for the pid"; Print(r); return 1; } return 2; }
   Result r = Capture(w, method, timeout);
-  if (r.ok) { std::string err; if (!SavePng(r.pic, out, err)) { r.ok = false; r.error = err; } }
+  if (r.ok) { std::string err; if (!SavePng(r.pic, out, err)) { r.ok = false; r.error = err; } Stage("saved"); }
   char hw[64]; std::snprintf(hw, sizeof hw, ",\"hwnd\":%llu", (unsigned long long)uintptr_t(w));
   Print(r, hw);
+  Stage("done");
   return r.ok ? 0 : 1;
 }
