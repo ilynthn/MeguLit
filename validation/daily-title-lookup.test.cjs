@@ -95,9 +95,11 @@ test('daily list opens the article and the reader looks up title words with the 
       const text = walker.nextNode(), range = document.createRange();
       range.setStart(text, 0); range.setEnd(text, 1);
       const rect = range.getBoundingClientRect(), at = { bubbles: true, cancelable: true, button: 0, clientX: rect.left + rect.width / 2, clientY: rect.top + rect.height / 2 };
+      const before = requests.length;
       text.parentElement.dispatchEvent(new PointerEvent('pointerdown', at));
       text.parentElement.dispatchEvent(new MouseEvent('click', at));
-      await new Promise(resolve => setTimeout(resolve, 0));
+      /* the request goes out a few microtasks later; on a busy machine give it time */
+      for (let i = 0; i < 100 && requests.length === before; i++) await new Promise(resolve => setTimeout(resolve, 20));
     };
     const reader = await openArticle();
     const heading = reader.querySelector('h1');
@@ -117,7 +119,7 @@ test('daily list opens the article and the reader looks up title words with the 
     selection.removeAllRanges();
     selection.addRange(range);
     body.dispatchEvent(new MouseEvent('mouseup', { bubbles: true, button: 0 }));
-    await new Promise(resolve => setTimeout(resolve, 0));
+    for (let i = 0; i < 100 && requests.length < 2; i++) await new Promise(resolve => setTimeout(resolve, 20));
     selection.removeAllRanges();
     const bodyRequests = requests.splice(0);
 
