@@ -9,6 +9,7 @@ const epub = require('./parse-epub.cjs');
 const { isbnOf } = require('./identity.cjs');
 const editions = require('./editions.cjs');
 const storage = require('./source/storage.cjs');
+const classification = require('./classification.cjs');
 
 const MAX_FILE = 64 * 1024 * 1024;
 const MAX_PDF = 256 * 1024 * 1024;
@@ -80,7 +81,7 @@ function coverDataUrl(root, id, name) {
 
 const onlineFiles = new Map([
   ['bangumi', 'online-info.json'], ['ndl', 'online-ndl.json'], ['openlibrary', 'online-openlibrary.json'],
-  ['moegirl', 'online-moegirl.json'], ['shlibrary', 'online-shlibrary.json'],
+  ['moegirl', 'online-moegirl.json'], ['shlibrary', 'online-shlibrary.json'], ['anilist', 'online-anilist.json'], ['ndc', 'online-ndc.json'],
   ['douban', 'online-douban.json'], ['bilibili-manga', 'online-bilibili-manga.json'], ['weread', 'online-weread.json']
 ]);
 const onlineFile = (root, id, provider) => path.join(cacheRoot(root, id), onlineFiles.get(provider));
@@ -453,6 +454,7 @@ function editionSummary({ id, title, languages, format }) {
 function shelf(db, root) {
   const rows = db.prepare(`SELECT n.*, (SELECT COUNT(*) FROM novel_chapters c WHERE c.novel_id=n.id) chapters
     FROM novels n WHERE n.status='active' ORDER BY COALESCE(n.last_opened_at,n.added_at) DESC, n.title`).all();
+  const classes = classification.forBooks(db, root, rows);
   const items = rows.map(row => {
     const progress = progressOf(db, row.id);
     const online = readOnlineInfo(root, row.id);
@@ -462,6 +464,7 @@ function shelf(db, root) {
       title: row.title,
       author: row.author,
       category: row.category,
+      classification: classes.get(row.id),
       languages: row.languages,
       format: kindOf(path.extname(row.local_path || '').toLowerCase()),
       chapterCount: row.chapters,
@@ -472,6 +475,7 @@ function shelf(db, root) {
       cover: bookCover(root, row, online, state),
       coverPending: state?.cover?.status === 'pending',
       editionPending: state?.sources?.bangumi?.status === 'pending',
+      classificationPending: Boolean(state?.pending) && ['anilist', 'ndc'].some(key => (state.sources?.[key]?.status || 'pending') === 'pending'),
       progress: progress ? {
         chapterIdx: progress.chapterIdx,
         percent: Math.max(0, Math.min(1, progress.percent || 0)),
@@ -494,13 +498,13 @@ function shelf(db, root) {
   });
   const collections = editions.collections(books, new Map(records.map(record => [record.id, record])));
   const totals = books.reduce((sum, book) => ({ books: sum.books + 1, chapters: sum.chapters + book.chapterCount, chars: sum.chars + book.chars }), { books: 0, chapters: 0, chars: 0 });
-  return { books, collections, totals };
+  return { books, collections, totals, genreLabels: classification.genreLabels };
 }
 
 function onlineDetails(root, id) {
   return {
     online: readOnlineInfo(root, id),
-    onlineSources: Object.fromEntries([...onlineFiles.keys()].filter(key => key !== 'bangumi')
+    onlineSources: Object.fromEntries([...onlineFiles.keys()].filter(key => !['bangumi', 'anilist', 'ndc'].includes(key))
       .map(key => [key, readOnlineInfo(root, id, key)])),
     onlineLookup: lookupState(root, id)
   };
@@ -531,6 +535,8 @@ function detail(db, root, id) {
       localPath: row.local_path,
       cover: versionCover(db, root, row, bookCover(root, row, online.online, online.onlineLookup), versions),
       hasLocalCover: Boolean(localCover),
+      classification: classification.forBooks(db, root, [row]).get(row.id),
+      genreLabels: classification.genreLabels,
       ...online,
       addedAt: row.added_at
     },
@@ -669,6 +675,7 @@ function remove(db, root, id) {
   db.prepare('DELETE FROM novel_progress WHERE novel_id=?').run(row.id);
   db.prepare('DELETE FROM novel_bookmarks WHERE novel_id=?').run(row.id);
   db.prepare('DELETE FROM novel_excerpts WHERE novel_id=?').run(row.id);
+  classification.remove(db, row.id);
   db.prepare('DELETE FROM novels WHERE id=?').run(row.id);
   for (const folder of [cacheRoot(root, row.id), assetRoot(root, row.id)]) {
     try { fs.rmSync(folder, { recursive: true, force: true }); } catch { /* 文件被占用时留到下次 */ }

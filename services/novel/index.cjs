@@ -41,6 +41,7 @@ async function dispatch(request, ctx) {
     case 'novel_shelf': {
       const shelf = library.shelf(db, root);
       online.resume(root, runtime, shelf.books.map(book => book.id));
+      online.classify(root, runtime, shelf.books.flatMap(book => [book.id, ...(book.editions || []).map(edition => edition.id)]));
       websites.resume(root, runtime);
       return { ...shelf, flowSettings: flowSettings.read(root) };
     }
@@ -147,6 +148,8 @@ async function dispatch(request, ctx) {
       return online.clear(db, root, String(request.id || ''), request);
     case 'novel_online_reviews':
       return online.reviews(db, root, runtime, String(request.id || ''), request);
+    case 'novel_category_save':
+      return { classification: require('./classification.cjs').saveManual(db, root, String(request.id || ''), String(request.kind || '')) };
     case 'novel_remove':
       return library.remove(db, root, String(request.id || ''));
     case 'novel_progress':

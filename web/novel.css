@@ -23,7 +23,7 @@
 }
 .nv-toolbar[data-view="flow"] { bottom: var(--nv-flow-dock-bottom, clamp(16px, 2.5vh, 28px)); }
 .nv-toolbar[hidden], .nv-search[hidden], .nv-clear[hidden] { display: none; }
-.nv-actions, .nv-section-back, .nv-sort-options {
+.nv-actions, .nv-section-back, .nv-sort-options, .nv-kinds {
   --nv-tool-surface: color-mix(in srgb, var(--text) 7%, var(--t-panel-base, #201b20));
   background: var(--nv-tool-surface);
 }
@@ -144,6 +144,77 @@
   .nv-sort-options:popover-open, .nv-secondary { animation: none; }
   .nv-tool, .nv-discover svg { transition: none; }
   .nv-tool:active, .nv-discover:hover svg { transform: none; }
+}
+
+/* ---------- 分类条：和右侧工具胶囊同一块底色，类型用金色细线药丸 ---------- */
+.nv-categories {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  width: 100%;
+  max-width: 1180px;
+  min-width: 0;
+  margin: 0 auto;
+}
+.nv-categories[hidden] { display: none; }
+.nv-kinds { display: flex; flex: none; gap: 3px; padding: 4px; border-radius: 24px; }
+.nv-kinds .nv-tool { min-height: 32px; padding: 0 14px; background: transparent; white-space: nowrap; }
+.nv-kinds .nv-tool[aria-pressed="true"] { background: color-mix(in srgb, var(--text) 15%, var(--nv-tool-surface)); }
+.nv-kinds .nv-tool:disabled { opacity: .38; cursor: default; }
+.nv-kinds small { font-size: 11px; font-weight: 500; font-variant-numeric: tabular-nums; opacity: .55; }
+.nv-genres {
+  display: flex;
+  gap: 6px;
+  min-width: 0;
+  padding: 2px 14px;
+  overflow-x: auto;
+  scrollbar-width: none;
+  mask-image: linear-gradient(90deg, transparent, #000 14px, #000 calc(100% - 14px), transparent);
+}
+.nv-genres::-webkit-scrollbar { display: none; }
+.nv-genre {
+  appearance: none;
+  flex: none;
+  min-height: 30px;
+  padding: 0 13px;
+  border: 1px solid color-mix(in srgb, var(--g-gold, #edb56e) 26%, transparent);
+  border-radius: 16px;
+  background: transparent;
+  color: color-mix(in srgb, var(--text, #f3f3f5) 80%, transparent);
+  font: inherit;
+  font-size: 12.5px;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background-color 180ms ease, border-color 180ms ease, color 180ms ease, transform 200ms cubic-bezier(.22,.8,.28,1);
+}
+.nv-genre:hover, .nv-genre:focus-visible { background: color-mix(in srgb, var(--text, #f3f3f5) 8%, transparent); }
+.nv-genre:active { transform: scale(.96); }
+.nv-genre[aria-pressed="true"] {
+  border-color: color-mix(in srgb, var(--g-gold, #edb56e) 78%, transparent);
+  background: color-mix(in srgb, var(--g-gold, #edb56e) 14%, transparent);
+  color: var(--g-gold, #edb56e);
+}
+@media (max-width: 720px) {
+  .nv-categories { flex-direction: column; align-items: stretch; gap: 8px; }
+  .nv-kinds { align-self: center; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .nv-genre { transition: none; }
+  .nv-genre:active { transform: none; }
+}
+/* 详情页的分类：下拉框沿用语言版本那一个的样子 */
+.nv-category { display: flex; flex-wrap: wrap; align-items: end; gap: 6px 12px; }
+.nv-category .nv-edition-picker { margin: 6px 0; }
+.nv-category-note { margin: 0 0 15px; font-size: 12px; color: var(--t-label-color, rgba(243, 243, 245, .55)); }
+.nv-category-note:empty { display: none; }
+.nv-category-genres { display: flex; flex-wrap: wrap; gap: 6px; flex-basis: 100%; margin: 0; }
+.nv-category-genres span {
+  padding: 3px 11px;
+  border: 1px solid color-mix(in srgb, var(--g-gold, #edb56e) 26%, transparent);
+  border-radius: 14px;
+  font-size: 12px;
+  color: var(--g-gold, #edb56e);
 }
 
 /* ---------- 封面书架 ---------- */

@@ -721,7 +721,7 @@ export function bindShelfFlow(rail, { title, main, openBook, alignToolbar, getBo
   }
 
   return {
-    reset, destroy, artFor: feature.artFor, id: () => selected?.dataset.nvBook,
+    reset, destroy, measure: measureBounds, artFor: feature.artFor, id: () => selected?.dataset.nvBook,
     beginReorder() {
       reordering = true;
       stopSlide();
