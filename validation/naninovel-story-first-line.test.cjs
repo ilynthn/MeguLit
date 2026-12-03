@@ -116,6 +116,9 @@ test('the status line of a Seed-given story stream reads in the interface langua
   __megulitChinese.galStatus({type:'hookCheck',hookProfile:'embed',hookCheckState:'switching',hookEmbedUnsupported:false,hookCheckMessage:${JSON.stringify(SEED_STATUS)}});
   await new Promise(r=>setTimeout(r,150));const n=document.querySelector('[data-hook-message]');return n?n.textContent:null;})()`);
  for(const [lang,text] of Object.entries(WORDING))assert.equal(await read(lang),text,lang);
- /* a status line with no wording of its own is shown as the core sent it, in every language (as before) */
- assert.equal(await cdp.evaluate(`(async()=>{document.documentElement.lang='en';__megulitChinese.galStatus({type:'hookCheck',hookCheckMessage:'上次内嵌成功的设置已恢复，从第一句开始替换'});await new Promise(r=>setTimeout(r,150));return document.querySelector('[data-hook-message]').textContent;})()`),'上次内嵌成功的设置已恢复，从第一句开始替换');
+ /* a status line that carries an outside reason has no fixed wording and is shown as the core sent it (as before); the fixed lines
+    get their three languages in the reader's dictionary, checked by validation/hook-status-three-languages.test.cjs */
+ const OUTSIDE='画面未确认：窗口太小，无法读取';
+ assert.equal(await cdp.evaluate(`(async()=>{document.documentElement.lang='en';__megulitChinese.galStatus({type:'hookCheck',hookCheckMessage:${JSON.stringify(OUTSIDE)}});await new Promise(r=>setTimeout(r,150));return document.querySelector('[data-hook-message]').textContent;})()`),OUTSIDE);
+
 });
