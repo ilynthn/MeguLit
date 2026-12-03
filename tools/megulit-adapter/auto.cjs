@@ -23,6 +23,7 @@
    Exit codes: 0 a card is waiting, 3 stuck (a person decides), 2 bad arguments. */
 const fs=require('node:fs'),path=require('node:path'),{spawnSync}=require('node:child_process');
 const Install=require('./auto-install.cjs');
+const {exeStamp}=require('../../services/hot-update.cjs');
 
 const REPO=path.join(__dirname,'..','..');
 const ADAPTER=path.join(REPO,'tools','megulit-adapter.cjs');
@@ -93,7 +94,7 @@ function readyBuild(card,{root,app,exe,title,pr,label='',refresh=null,games=null
  fs.writeFileSync(path.join(data,'megulit-relocation.json'),JSON.stringify({schema:1,root,migratedAt:new Date().toISOString()}));
  /* the page files are built into MeguLit.exe; web\ next to it is read only while data\hot-update.json names this exe
     (desktop/src/hot_assets.rs, services/hot-update.cjs exeStamp): without it the test build shows the exe's own pages, not the PR's */
- const st=fs.statSync(path.join(root,'MeguLit.exe'));fs.writeFileSync(path.join(data,'hot-update.json'),JSON.stringify({exe:st.size+'-'+Math.floor(st.mtimeMs),testBuild:true}));
+ fs.writeFileSync(path.join(data,'hot-update.json'),JSON.stringify({exe:exeStamp(root),testBuild:true}));
  fs.mkdirSync(card,{recursive:true});fs.copyFileSync(path.join(__dirname,'test-start.cjs'),path.join(card,'test-start.cjs'));
  /* games: {<PR>: {exe, title}} (the integration build, 开始测试.cmd <PR>); one game: exe/title of that PR */
  const list=games||(exe?{[String(pr||'game')]:{exe,title}}:{});

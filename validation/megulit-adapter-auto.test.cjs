@@ -171,7 +171,8 @@ test('combined test build: the tester settings and keys but not the installed li
  assert.equal(fs.existsSync(path.join(cfg,'library.json')),false);assert.equal(fs.existsSync(path.join(root,'data','megulit.sqlite')),false);
  assert.equal(JSON.parse(fs.readFileSync(path.join(root,'data','megulit-relocation.json'),'utf8')).root,root,'the marker names the test root, not the installed one');
  /* the shell reads this build's web\ only while hot-update.json names its exe */
- assert.match(JSON.parse(fs.readFileSync(path.join(root,'data','hot-update.json'),'utf8')).exe,/^\d+-\d+$/);
+ const exeStat=fs.statSync(path.join(root,'MeguLit.exe'));
+ assert.deepEqual(JSON.parse(fs.readFileSync(path.join(root,'data','hot-update.json'),'utf8')),{exe:exeStat.size+'-'+Math.floor(exeStat.mtimeMs),testBuild:true});
  /* one entry: 开始测试.cmd passes its arguments (a PR number) to test-start.cjs with the card folder's own node */
  assert.equal(path.basename(r.cmd),'开始测试.cmd');const cmd=fs.readFileSync(r.cmd,'utf8');assert.match(cmd,/test-start\.cjs/);assert.match(cmd,/%\*/);assert.match(cmd,/node\.exe/);assert.doesNotMatch(cmd,/[^\x00-\x7f]/,'the cmd stays ASCII');
  const j=JSON.parse(fs.readFileSync(path.join(card,'test-start.json'),'utf8'));assert.equal(j.root,root);assert.equal(j.label,'测试版 · main＠abc1234 + #1312 #1326');assert.deepEqual(Object.keys(j.games),['1312','1326']);assert.equal(j.games[1326].preAdd,false);
