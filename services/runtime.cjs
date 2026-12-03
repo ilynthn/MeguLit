@@ -11,6 +11,7 @@ class Runtime {
  forgetTextPath(session){this.textPaths?.delete(session);}
  stopReading(){
   if(this.readingStopPending)return this.readingStopPending;
+  if(this.macWine)require('./macos/wine-session.cjs').stop(this);
   this.macTextSession?.close();
   this.bindGeneration=(this.bindGeneration||0)+1;this.pendingGame='';this.pendingExecutable='';this.readerReady=false;this.readerPhase='not-started';const reader=this.reader,paths=[...(this.textPaths||[])];
   let resolve,reject;const result=new Promise((yes,no)=>{resolve=yes;reject=no;});this.readingStopPending=result;result.catch(()=>{});
@@ -147,7 +148,7 @@ case 'library_scan':{this.libraryScans??=new(require('./library-scan.cjs').Libra
    case 'reader_bootstrap':return {readerLayout:require('../core/profiles/defaults.cjs').layout,native:{...require('./settings.cjs').nativeDefaults,...readJSON(path.join(this.folder,'native-preferences.json'))},engines:Object.fromEntries(Object.entries(require('../core/engines.cjs').ENGINES).map(([name,engine])=>[name,{label:engine.label,hidden:!!engine.hidden,group:engine.group,kind:engine.kind,keyless:!!engine.keyless,editable:!!engine.editable,pair:!!engine.pair,baseUrl:engine.baseUrl,model:engine.model||'',models:require('../core/engines.cjs').modelsFor(name),hint:engine.hint||''}])),models:{gpt:require('../core/engines.cjs').modelsFor('gpt'),deepseek:require('../core/engines.cjs').modelsFor('deepseek')}};
    case 'reader_detach':await this.stopReading();return {stopped:true};
    case 'reader_attach':{if(this.readingStopPending)await this.readingStopPending;if(this.reader?.stopping)await this.reader.stopping;if(this.readingStopFailed||this.reader?.stopFailed)await this.stopReading();if(this.libraryOnly())return {libraryOnly:true,attached:false};if(!this.reader||this.reader.closed)this.reader=new(require('./reader.cjs').Reader)(this);
-    if(process.platform==='darwin')return require('./macos/reader-events.cjs').bind(this, request.macTarget, process.env.MEGULIT_READER_SOURCE);
+    if(process.platform==='darwin')return require('./macos/wine-session.cjs').attach(this, request.macTarget, request.wineGame);
     return this.reader.attach(request);}
    case 'reader_message':return (this.reader??=new(require('./reader.cjs').Reader)(this)).message(request.message);
    case 'reader_invoke':return (this.reader??=new(require('./reader.cjs').Reader)(this)).invoke(request.command,request.args);

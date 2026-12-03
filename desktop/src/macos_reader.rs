@@ -9,6 +9,7 @@ extern "C" {
     fn megulit_panel_close();
     fn megulit_panel_regions(regions: *const c_char);
     fn megulit_panel_target() -> u64;
+    fn megulit_panel_title(out: *mut c_char, length: usize) -> bool;
 }
 
 async fn target(window: &tauri::WebviewWindow) -> Result<u64, String> {
@@ -22,7 +23,6 @@ async fn target(window: &tauri::WebviewWindow) -> Result<u64, String> {
 // A producer supplies one known window tuple for this invocation of the app.
 // Start only after the WebView subscribed, and never infer a Wine PID from it.
 pub fn watch_source(reader: &tauri::WebviewWindow, root: std::path::PathBuf) {
-    if std::env::var_os("MEGULIT_READER_SOURCE").is_none() { return; }
     let epoch = SOURCE_WATCH.fetch_add(1, Ordering::SeqCst) + 1;
     let app = reader.app_handle().clone();
     std::thread::spawn(move || {
@@ -106,6 +106,10 @@ pub async fn open(app: &tauri::AppHandle, choose_window: bool) -> Result<(), Str
         }
     };
     if !choose_window { return Ok(()); }
+    pick(app, &reader).await.map(|_| ())
+}
+
+async fn pick(app: &tauri::AppHandle, reader: &tauri::WebviewWindow) -> Result<Option<(u64,String)>, String> {
     let language = app.try_state::<crate::TrayItems>()
         .and_then(|items| items.language.lock().ok().map(|lang| lang.clone()));
     let language: &'static [u8] = match language.as_deref() {
@@ -116,13 +120,44 @@ pub async fn open(app: &tauri::AppHandle, choose_window: bool) -> Result<(), Str
         // Tauri dispatches this closure onto the AppKit main thread.
         let before = unsafe { megulit_panel_target() };
         let selected = unsafe { megulit_panel_pick(view.inner().cast(), language.as_ptr().cast()) };
-        let changed = selected && before != unsafe { megulit_panel_target() };
-        let _ = send.send(changed);
+        let bound = unsafe { megulit_panel_target() };
+        let mut title = [0 as c_char; 16384];
+        if selected { unsafe { megulit_panel_title(title.as_mut_ptr(), title.len()); } }
+        let title = unsafe { std::ffi::CStr::from_ptr(title.as_ptr()) }.to_string_lossy().into_owned();
+        let _ = send.send((selected && before != bound, selected.then_some((bound,title))));
     }).map_err(|e| e.to_string())?;
-    let changed = tauri::async_runtime::spawn_blocking(move || recv.recv()).await
+    let (changed, choice) = tauri::async_runtime::spawn_blocking(move || recv.recv()).await
         .map_err(|e| e.to_string())?.map_err(|e| e.to_string())?;
     if changed {
         let _ = reader.emit_to("reader", "reader-event", serde_json::json!({"hookSource":null,"hookActive":false,"receivedText":false}));
     }
+    Ok(choice)
+}
+
+pub async fn pair_game(app: &tauri::AppHandle) -> Result<(), String> {
+    use tauri_plugin_dialog::DialogExt;
+    if crate::reader_library_only(app).await? { return Ok(()); }
+    let lang = app.state::<crate::TrayItems>().language.lock().map_err(|e| e.to_string())?.clone();
+    let (game_label, runner_label) = match lang.as_str() {
+        "ja" => ("起動中のゲームの .exe を選択", "このボトルの wine または wine64 を選択"),
+        "en" => ("Select the running game's .exe", "Select wine or wine64 for this bottle"),
+        _ => ("选择正在运行的游戏 .exe", "选择此 bottle 使用的 wine 或 wine64"),
+    };
+    let dialogs = app.clone();
+    let selection = tauri::async_runtime::spawn_blocking(move || {
+        let game = dialogs.dialog().file().set_title(game_label).add_filter("EXE", &["exe"]).blocking_pick_file()?.into_path().ok()?;
+        let runner = dialogs.dialog().file().set_title(runner_label).blocking_pick_file()?.into_path().ok()?;
+        Some((game, runner))
+    }).await.map_err(|e| e.to_string())?;
+    let Some((game, runner)) = selection else { return Ok(()); };
+    open(app, false).await?;
+    let reader = app.get_webview_window("reader").ok_or("READER_WINDOW_CLOSED")?;
+    let Some((bound, title)) = pick(app, &reader).await? else { return Ok(()); };
+    if title.is_empty() { return Err("WINE_WINDOW_TITLE_REQUIRED".into()); }
+    let root = app.state::<crate::DesktopState>().root.clone();
+    tauri::async_runtime::spawn_blocking(move || crate::run_service(root, serde_json::json!({
+        "action":"reader_attach", "macTarget":{"owner":bound >> 32, "windowID":bound as u32},
+        "wineGame":{"game":game, "runner":runner, "title":title}
+    }))).await.map_err(|e| e.to_string())??;
     Ok(())
 }

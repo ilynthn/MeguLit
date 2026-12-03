@@ -37,10 +37,11 @@ function ownDirectory(dir) {
   if (!fs.lstatSync(dir).isDirectory()) throw Error('WINE_BRIDGE_DESTINATION_INVALID');
 }
 
-function deploy(root, prefix) {
+function deploy(root, prefix, withWindowQuery = false) {
   const drive = path.join(prefix, 'drive_c');
   if (!fs.lstatSync(drive).isDirectory()) throw Error('WINE_BRIDGE_DESTINATION_INVALID');
-  const files = payload.map(name => {
+  const names = withWindowQuery ? [...payload, 'native/WineWindow.exe'] : payload;
+  const files = names.map(name => {
     const src = path.join(root, name);
     if (!fs.statSync(src, {throwIfNoEntry:false})?.isFile()) throw Error('WINE_BRIDGE_MISSING');
     return {name, data:fs.readFileSync(src)};
