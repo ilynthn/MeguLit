@@ -1,0 +1,2 @@
+MeguLitUnityText.dll: MeguLit, GPL-3.0-or-later (https://github.com/ilynthn/MeguLit), built from native/unitytext.
+x86/, x64/: BepInEx 5.4.23.6 (https://github.com/BepInEx/BepInEx), LGPL-2.1; includes UnityDoorstop (LGPL-2.1), HarmonyX and MonoMod (MIT), Mono.Cecil (MIT). Unmodified files of the official release archives BepInEx_win_x86_5.4.23.6.zip and BepInEx_win_x64_5.4.23.6.zip (the XML documentation files and changelog.txt are left out). Source code: https://github.com/BepInEx/BepInEx/tree/v5.4.23.6

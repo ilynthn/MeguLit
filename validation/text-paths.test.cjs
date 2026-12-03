@@ -154,6 +154,41 @@ test('Unity shadow: the game folder is mirrored (junctions + links), never writt
  unjunction(path.join(base,'shadow'));fs.rmSync(base,{recursive:true,force:true});
 });
 
+/* 2026-12-04 (player, v1.4.27, ひぐらしのなく頃に奉 綿流し編: 「もしもし！　俺。どちら様〜？」 drawn twice, the game's line under the
+   reader's): the release had no plugin pack at all, only test builds staged one. */
+test('a released install hides the legacy TextArea with the plugin pack that ships in setup/unity-text',async()=>{
+ const repo=path.join(__dirname,'..'),shipped=path.join(repo,'setup','unity-text');
+ const pack=JSON.parse(fs.readFileSync(path.join(shipped,'pack.json'),'utf8'));
+ const sha=file=>require('node:crypto').createHash('sha256').update(fs.readFileSync(file)).digest('hex');
+ const tracked=new Set(spawnSync('git',['ls-files','-z','--','setup/unity-text'],{cwd:repo,encoding:'utf8'}).stdout.split('\0').filter(Boolean));
+ for(const f of pack.files){
+  assert.equal(sha(path.join(shipped,f.path)),f.sha256,f.path);
+  assert.ok(tracked.has('setup/unity-text/'+f.path),f.path+' is committed: Release.ps1 packages the tracked files of setup/');
+ }
+ assert.deepEqual([...tracked].filter(f=>!f.endsWith('/pack.json')).sort(),pack.files.map(f=>'setup/unity-text/'+f.path).sort());
+ assert.equal(U.bits(path.join(shipped,'x86','winhttp.dll')),32);assert.equal(U.bits(path.join(shipped,'x64','winhttp.dll')),64);
+ for(const arch of ['x86','x64'])for(const name of ['doorstop_config.ini','BepInEx/core/BepInEx.Preloader.dll','BepInEx/core/BepInEx.dll','BepInEx/core/0Harmony.dll'])
+  assert.ok(pack.files.some(f=>f.path===arch+'/'+name),arch+'/'+name);
+ const plugin=sha(path.join(shipped,'MeguLitUnityText.dll'));
+ for(const [version,loaded] of [['5.2.2f1',['MeguLit','MeguLitUnityText.dll']],['5.4.0f1',['BepInEx','plugins','MeguLit','MeguLitUnityText.dll']]]){
+  const root=tmp(),game=path.join(root,'game'),shadowRoot=path.join(root,'shadow');
+  fs.mkdirSync(game);const exe=fakeUnity(game);
+  fs.writeFileSync(path.join(game,'Game_Data','Managed','Assembly-CSharp.dll'),LEGACY_DIALOGUE_MARKERS);
+  writeUnityMainData(game,version);
+  /* the install as released: the pack next to the other setup files, nothing under runtime/ */
+  fs.cpSync(shipped,path.join(root,'setup','unity-text'),{recursive:true});
+  let prepared;
+  try{
+   prepared=await require('../core/text-paths-launch.cjs').prepare({root,exe,profile:{engine:'unity'},shadowRoot});
+   assert.equal(prepared?.path,'unity','Unity '+version+': the game starts with the hide plugin');
+   assert.equal(prepared.session.legacyDialogue,true);
+   assert.equal(sha(path.join(prepared.cwd,...loaded)),plugin,'Unity '+version+': the shipped plugin is the one the game loads');
+   if(version.startsWith('5.2'))assert.equal(prepared.env.MEGULIT_UNITY_TEXT_DIR,path.join(prepared.cwd,'MeguLit'));
+   else assert.equal(sha(path.join(prepared.cwd,'winhttp.dll')),sha(path.join(shipped,'x86','winhttp.dll')),'the 32-bit loader for a 32-bit game');
+  }finally{await prepared?.session.stop();unjunction(shadowRoot);fs.rmSync(root,{force:true,recursive:true});}
+ }
+});
+
 test('the legacy TextArea gets its read-only renderer path when launched from the library',async()=>{
  const root=tmp(),game=path.join(root,'game'),shadowRoot=path.join(root,'shadow');
  fs.mkdirSync(game);const exe=fakeUnity(game),assembly=path.join(game,'Game_Data','Managed','Assembly-CSharp.dll');

@@ -223,6 +223,8 @@ foreach ($f in $signable) {
 $thirdParty = @('WebView2Loader.dll', 'setup/vc_redist.x64.exe',
   'setup/webview2/Microsoft.Web.WebView2.Core.dll', 'setup/webview2/Microsoft.Web.WebView2.WinForms.dll',
   'setup/webview2/x64/WebView2Loader.dll', 'setup/webview2/x86/WebView2Loader.dll')
+# setup/unity-text: committed prebuilt files (BepInEx 5 as released, and the Unity text plugin until it is built and signed here)
+$thirdParty += @((Get-Content -LiteralPath (Join-Path $Root 'setup/unity-text/pack.json') -Raw | ConvertFrom-Json).files | ForEach-Object { 'setup/unity-text/' + $_.path } | Where-Object { $_ -match '\.dll$' })
 foreach ($f in $names) {
   if ($f -match '\.(exe|dll)$' -and $f -notin $signable -and $f -notin $thirdParty) { throw "Release binary has no signing classification: $f" }
 }

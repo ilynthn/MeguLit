@@ -4,3 +4,4 @@
 docs/** linguist-documentation
 tools/sponsor-card/** linguist-documentation
 preserved/** linguist-vendored
+setup/unity-text/** -text
