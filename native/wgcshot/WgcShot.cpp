@@ -138,7 +138,7 @@ struct Wgc {
   struct Frames {
     std::mutex lock; // also serialises the device context between the FrameArrived thread and the requesting thread
     com_ptr<ID3D11Device> dev; com_ptr<ID3D11DeviceContext> ctx;
-    com_ptr<ID3D11Texture2D> kept; D3D11_TEXTURE2D_DESC desc{};
+    com_ptr<ID3D11Texture2D> kept; D3D11_TEXTURE2D_DESC desc{}; com_ptr<ID3D11Query> copied;
     winrt::Windows::Graphics::SizeInt32 content{};
     uint64_t received = 0, notifications = 0;
     int64_t firstStamp = 0, stamp = 0;
@@ -152,7 +152,12 @@ struct Wgc {
         kept = nullptr; winrt::check_hresult(dev->CreateTexture2D(&own, nullptr, kept.put()));
       }
       ctx->CopySubresourceRegion(kept.get(), 0, 0, 0, 0, tex.get(), 0, nullptr);
-      ctx->Flush(); // the copy is issued before the pool may reuse the buffer
+      // The buffer goes back to the pool only when the copy has run, as the one-shot path's Map waited for it. Handed back
+      // with the copy still queued, the session sometimes got no frame after its first on a machine without a GPU.
+      if (!copied) { D3D11_QUERY_DESC q{ D3D11_QUERY_EVENT, 0 }; winrt::check_hresult(dev->CreateQuery(&q, copied.put())); }
+      ctx->End(copied.get());
+      BOOL ran = FALSE; const ULONGLONG lost = GetTickCount64() + 500; // a removed device never answers
+      while (ctx->GetData(copied.get(), &ran, sizeof ran, 0) == S_FALSE && GetTickCount64() < lost) SwitchToThread();
       desc = d; content = frame.ContentSize(); stamp = frame.SystemRelativeTime().count();
       if (++received == 1) firstStamp = stamp;
     }
