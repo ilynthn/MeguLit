@@ -35,7 +35,8 @@ class Reader{
    const id=require('./library-profile.cjs').remember(this.root,this.gameExe,message.gameProfile,hooks.profileInput.engine);
    if(id)this.emit('library-updated',{id});
   }
-  if (message.gameProfile && hooks?.semanticBinding?.exe && this.scriptExecutable(hooks.profileInput?.exe)===hooks.semanticBinding.exe) {
+  if (message.gameProfile && hooks?.semanticBinding?.exe && hooks.profileInput?.exe &&
+      this.scriptExecutable(hooks.profileInput.exe)===hooks.semanticBinding.exe) {
     require('./script-model.cjs').bind(hooks,this.root,hooks.semanticBinding.exe,message.gameProfile,false,true);
   }
   const visualBirth=String(message.gameStarted||this.gal?.state?.gameStarted||'');
@@ -309,7 +310,8 @@ class Reader{
     runs (a stale patch rebuilt in the background, the start-up script prewarm, a cold run) and on every settings save;
     an unchanged key keeps the provider and its reading position, a changed one rebuilds it. force rebuilds anyway. */
  refreshTextSource({force=true,exe=this.textExe||this.gameExe||'',pid=this.gamePid||0}={}){try{const hooks=this.gal?.hooks;if(!hooks)return;if(hooks.setScriptModel){
-   const profile=exe && (this.scriptExecutable(hooks.profileInput?.exe)===exe ? hooks.profile : require('./adapt-components.cjs').profileFor({exe}));
+   const profileExe=hooks.profileInput?.exe;
+   const profile=exe && (profileExe && this.scriptExecutable(profileExe)===exe ? hooks.profile : require('./adapt-components.cjs').profileFor({exe}));
    require('./script-model.cjs').bind(hooks,this.root,exe,profile,force);
   }/* E330 the 零延迟翻译 switch in the translation settings */
   hooks.scriptAllowed=()=>{const prefs=this.prefs(),archive=hooks.originalText?.archiveImport===true;return (archive?hooks.originalText.isCurrent():prefs.scriptTranslation!==false)&&prefs.learnerLanguage!=='en';};
