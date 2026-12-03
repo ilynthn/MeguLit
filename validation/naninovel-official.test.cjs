@@ -90,6 +90,18 @@ test('从同一 Steam 安装按条目、版本及本地化键取得图鉴与剧�
  assert.deepEqual(output.at(-1).rowTranslations,['魔女','']);
 });
 
+test('两行 OCR 菜单未命中官中时，逐行隐藏原样返回及拒绝回复',async()=>{
+ const {reader,output}=makeReader({});
+ const rows=['ゲームを保存','読み込み'].map((text,i)=>({text,x:20,y:20+i*40,w:80,h:15}));
+ const render=()=>reader.artText({source:'ocr',id:'menu',visible:true,text:rows.map(r=>r.text).join('\n'),rows,sh:600});
+ for(const response of [source=>source,()=>'抱歉，我无法翻译这段文字']){
+  reader.chainTranslate=async source=>({text:response(source),source:'machine'});
+  await render();
+  assert.deepEqual(output.at(-1).rowTranslations,['','']);
+  assert.equal(output.at(-1).translation,'');
+ }
+});
+
 test('首次打开菜单时等待本地文档，翻页后旧译文不会覆盖新页',async()=>{
  const hooks=new HookNative('.',()=>{});clearInterval(hooks.timer);
  let ready;hooks.semanticPending=true;hooks.semanticBinding={work:new Promise(resolve=>{ready=resolve;})};
