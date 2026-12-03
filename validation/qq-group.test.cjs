@@ -125,7 +125,9 @@ window.ready=true;</script>`;
    res.writeHead(200,{'content-type':u.endsWith('.js')?'text/javascript':u.endsWith('.css')?'text/css':u.endsWith('.svg')?'image/svg+xml':'application/octet-stream'});res.end(fs.readFileSync(f));});s.listen(0,'127.0.0.1',()=>r(s));});
   cdp=await startEdge(path.join(temp,'edge'));
   const sleep=ms=>new Promise(r=>setTimeout(r,ms)),size=(width,height)=>cdp.send('Emulation.setDeviceMetricsOverride',{width,height,deviceScaleFactor:1,mobile:false});
-  await size(1280,820);await cdp.send('Page.navigate',{url:`http://127.0.0.1:${server.address().port}/`});
+  /* the CI runner's Windows has animations turned off, so Edge there reports prefers-reduced-motion: reduce; the fade is tested with the setting named */
+  const motion=value=>cdp.send('Emulation.setEmulatedMedia',{features:[{name:'prefers-reduced-motion',value}]});
+  await motion('no-preference');await size(1280,820);await cdp.send('Page.navigate',{url:`http://127.0.0.1:${server.address().port}/`});
   let ready=false;for(let i=0;i<80&&!ready;i++){await sleep(100);ready=await cdp.evaluate('window.ready===true').catch(()=>false);}
   assert.ok(ready,'card page loaded');
   const move=(x,y)=>cdp.send('Input.dispatchMouseEvent',{type:'mouseMoved',x,y,button:'none'});
@@ -146,11 +148,11 @@ window.ready=true;</script>`;
   assert.ok(seen.every(([,,opacity],i)=>opacity>=from-.1&&(!i||opacity>=seen[i-1][2]-.02)),'no jump back to transparent, no flicker');
   assert.deepEqual(seen.at(-1),[false,'true',1],'and ends fully shown');
   /* prefers-reduced-motion: no fade either way, the card just goes */
-  await cdp.send('Emulation.setEmulatedMedia',{features:[{name:'prefers-reduced-motion',value:'reduce'}]});
+  await motion('reduce');
   watching=cdp.evaluate('watch(700)');await away();seen=await watching;
   assert.equal(seen.filter(([hidden,,opacity])=>!hidden&&opacity<1).length,0,'reduced motion: nothing fades');
   assert.deepEqual(seen.at(-1),[true,'false',0],'reduced motion: it still closes');
-  await cdp.send('Emulation.setEmulatedMedia',{features:[]});
+  await motion('no-preference');
   /* the smallest window, the default one and a full screen: the whole card is inside each, and it grows with the window */
   const widths=[];
   for(const [w,h] of [[620,560],[1280,820],[1920,1080]]){
