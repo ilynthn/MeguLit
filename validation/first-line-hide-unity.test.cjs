@@ -11,13 +11,15 @@ process.env.MEGULIT_RELAY_BASE??='off';
 const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),os=require('node:os'),path=require('node:path'),{EventEmitter}=require('node:events'),{PassThrough}=require('node:stream');
 const {HookNative}=require('../core/hook-native.cjs'),{HookControl}=require('../core/hook-control.cjs'),{GameStyleSync}=require('../core/game-style-sync.cjs'),Profiles=require('../core/profiles/index.cjs');
 const FIRST='桜羽エマは周囲の悪意に耳を塞ぎたかった。',SECOND='けれど囚人のように見えない鎖で繋がれ、それすらも許されない。';
-function rig(t,input){
+function rig(t,input,capture){
  t.mock.timers.enable({apis:['setTimeout']});
  const dir=fs.mkdtempSync(path.join(os.tmpdir(),'megulit-first-line-'));fs.writeFileSync(path.join(dir,'GameStyleProbe.exe'),'fixture');
  let now=1000;const events=[],bridge=[],hooks=new HookNative({native:dir,hook:dir,logs:path.join(dir,'logs')},m=>events.push(m),()=>{},()=>now);
  clearInterval(hooks.timer);hooks.trace=()=>{};hooks.send=v=>bridge.push(v);
  hooks.state={...hooks.state,hookActive:true,receivedText:true,hookThreads:[{id:'s:1',selected:true,embeddable:true,name:'TMP_Text',code:'EXHMXF2@Unity.TextMeshPro:TMPro:TMP_Text:set_text:1:JIT:UNITY'}]};
  hooks.profile=Profiles.profileFor(input);
+ // a layer that opts in to the automatic read (capture.automaticRead) on top of the engine's settings
+ if(capture)hooks.profile={...hooks.profile,capture:{...hooks.profile.capture,...capture}};
  const child=new EventEmitter();child.stdout=new PassThrough();child.stdin=new PassThrough();child.kill=()=>child.emit('exit',0);
  const requests=[];child.stdin.on('data',chunk=>requests.push(JSON.parse(chunk.toString())));
  const state={bound:true,gameProcessId:123,gameStarted:'1',gameHwnd:'456',coverEnabled:true},style=new GameStyleSync({native:dir,config:dir},m=>events.push(m),()=>child);
@@ -75,8 +77,9 @@ test('新作品自动校准 switched off by the user: no pause on any engine',t=
  r.control.start('embed',true);r.line(FIRST);
  assert.equal(r.hiding(),true);assert.equal(r.aside(),false);
 });
-test('a visible Unity original automatically supplies the current game font without revealing the reader',t=>{
- const r=rig(t,unityWorks[0][1]);r.control.host.preferences.hookHide=false;r.control.start('read',true);
+const AUTOMATIC={automaticRead:true};
+test('with the automatic read on, a visible Unity original supplies the current game font without revealing the reader',t=>{
+ const r=rig(t,unityWorks[0][1],AUTOMATIC);r.control.host.preferences.hookHide=false;r.control.start('read',true);
  r.style.lineDelay=0;
  const read=text=>{r.line(text);r.style.lineStyle(text,true,false);r.tick(1);return r.requests.filter(q=>q.source===text).at(-1);};
  const first=read(FIRST);
@@ -91,14 +94,21 @@ test('a visible Unity original automatically supplies the current game font with
  assert.equal(r.requests.at(-1).type,'endWindowCapture','a completed calibration releases its session');
  assert.equal(r.events.some(m=>m.gameStyleState==='revealing'||m.gameStylePreview===true),false);
 });
-test('the automatic read is enabled for the Unity engine and the games that inherit it',()=>{
+test('the profile key: on by default, off for the Unity engine layer and what inherits it',()=>{
  assert.equal(Profiles.profileFor({}).capture.automaticRead,true);
  assert.equal(Profiles.profileFor({engine:'kirikiri'}).capture.automaticRead,true);
- assert.equal(Profiles.profileFor({engine:'unity'}).capture.automaticRead,true);
- assert.equal(Profiles.profileFor({exeSha256:'8bccd5415151accc86f2f6e093b45fac29da2a7bfdf06df953e62edf5b17c5be'}).capture.automaticRead,true);
+ assert.equal(Profiles.profileFor({engine:'unity'}).capture.automaticRead,false);
+ assert.equal(Profiles.profileFor({exeSha256:'8bccd5415151accc86f2f6e093b45fac29da2a7bfdf06df953e62edf5b17c5be'}).capture.automaticRead,false);
+ assert.equal(Profiles.profileFor({engine:'unity'}).capture.automaticWindowPicture,'wgc');
+});
+test('a Unity game as shipped starts no automatic window capture, even for a visible original',t=>{
+ const r=rig(t,unityWorks[0][1]);r.control.host.preferences.hookHide=false;r.control.start('read',true);r.style.lineDelay=0;
+ for(const text of [FIRST,SECOND]){r.line(text);r.style.lineStyle(text,true,false);r.tick(1);}
+ assert.deepEqual(r.requests.filter(q=>q.windowPicture==='wgc'),[],'no capture session is opened');
+ assert.equal(r.events.some(m=>m.gameStyleAutomatic===true||m.gameStyleState==='revealing'),false);assert.equal(r.aside(),false);
 });
 test('a late read cannot size the next Unity sentence or overwrite a new window size',t=>{
- const r=rig(t,unityWorks[0][1]);r.style.lineDelay=0;r.style.resize(1600,900);
+ const r=rig(t,unityWorks[0][1],AUTOMATIC);r.style.lineDelay=0;r.style.resize(1600,900);
  const visible=text=>{r.style.observe(text);r.style.lineStyle(text,true,false);r.tick(1);};
  const matched=(q,size)=>r.reply({id:q.id,capture:'wgc',result:{valid:true,width:1600,height:900,style:{japaneseSize:size,x:20,y:70,width:50,height:8,textColor:'#fefefe'}}});
  visible(FIRST);const first=r.requests.at(-1);
@@ -112,7 +122,7 @@ test('a late read cannot size the next Unity sentence or overwrite a new window 
  assert.equal(r.requests.at(-1).type,'endWindowCapture');assert.equal(r.events.some(m=>m.gameStyleState==='measured'),false,'hidden line stays unmeasured');
 });
 test('unbinding, switching windows, and disabling the automatic read invalidate an outstanding Unity sample',t=>{
- const r=rig(t,unityWorks[0][1]);r.style.lineDelay=0;
+ const r=rig(t,unityWorks[0][1],AUTOMATIC);r.style.lineDelay=0;
  const prefs={...r.control.host.preferences,hookHide:false},state=r.control.host.state;
  for(const [newPrefs,newState] of [[prefs,{...state,bound:false}],[prefs,{...state,gameHwnd:'789'}],[prefs,{...state,gameStarted:'2'}],[{...prefs,autoGameStyle:false},state],[{...prefs,hookHide:true},state]]){
   r.style.configure(prefs,state);r.style.lineStyle(FIRST,true,false);r.tick(1);
@@ -123,7 +133,7 @@ test('unbinding, switching windows, and disabling the automatic read invalidate 
  assert.equal(r.events.some(m=>m.gameStyleState==='measured'),false,'no stale result applied to the reader');
 });
 test('cancelling in Alt+T discards a passive read that is still in flight',t=>{
- const r=rig(t,unityWorks[0][1]);r.style.lineDelay=0;
+ const r=rig(t,unityWorks[0][1],AUTOMATIC);r.style.lineDelay=0;
  r.style.lineStyle(FIRST,true,false);r.tick(1);const request=r.requests.at(-1);
  r.control.finishStyleSync(false,true);
  assert.equal(r.requests.at(-1).type,'endWindowCapture');

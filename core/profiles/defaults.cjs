@@ -204,7 +204,8 @@ module.exports={
   manualWindowPicture:'dc',
   // WGC samples the game surface while the original is visible. It never needs the reader or the hide to step aside.
   automaticWindowPicture:'dc',
-  // Allow a new work's automatic calibration through its selected window capture method.
+  /* the automatic calibration of a new work (新作品自动校准) through automaticWindowPicture. false = no automatic calibration for
+     this window; the first line is hidden like every other. A calibration the user starts is not affected */
   automaticRead:true,
  },
  /* engine-draw (docs/engine-draw-protocol.md): the engine layer reads what it draws from inside the engine */
