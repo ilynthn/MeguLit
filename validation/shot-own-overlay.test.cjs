@@ -37,7 +37,8 @@ test('the Anki picture asks for the game window alone and hides nothing of MeguL
  assert.doesNotMatch(read('core/gal-native.cjs'),/readerScreenshot/);
  assert.match(read('core/gal-native.cjs'),/gameFrame\(\)\{/);
  const reader=read('services/reader.cjs'),anki=reader.slice(reader.indexOf("if(action==='ankiScreenshot')"));
- assert.match(anki.slice(0,400),/const image=await this\.gal\?\.gameFrame\(\);/);
+ assert.match(anki.slice(0,400),/const image=await gameFrame\(\);/);
+ assert.match(reader,/\.gameFrame\(this\.root,macWindow\):this\.gal\?\.gameFrame\(\)/);
  const v4=read('web/reader/modules/v4.js');
  assert.match(v4,/async function captureReader\(\)\{[\s\S]{0,400}request\('ankiScreenshot',\{\},5000\)/);
  assert.doesNotMatch(v4,/megulit-capturing|megulit-mining-capture|readerX/);

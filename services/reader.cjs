@@ -761,7 +761,7 @@ class Reader{
     break;}
    case 'learningSettings':atomic(path.join(this.folder,'preferences.json'),{...readJSON(path.join(this.folder,'preferences.json')),...cleanPreferences(r.settings)});break;
    case 'nativeSettings':await this.invoke('save_settings',{settings:r.settings});break;
-   case 'v4':try{reply('v4Deliver',r.id,await this.v4(r.action,r.args||{}),'');}catch(e){reply('v4Deliver',r.id,null,e.message);}break;
+   case 'v4':try{reply('v4Deliver',r.id,await this.v4(r.action,r.args||{},r.macWindow),'');}catch(e){reply('v4Deliver',r.id,null,e.message);}break;
    case 'revealProgress':this.immersion?.reveal(r.text,r.typing);break;
    case 'lookupCancel':this.lookup++;this.lookupTranslation=(this.lookupTranslation||0)+1;/* the selection's translation is dropped with its card: queued attempts skip (Codex #1175) */break;
    case 'lookupExplain':{const serial=++this.lookup;try{const main=this.prefs(),models=require('../core/lookup-models.cjs'),context=['context','summary','explain','gloss'].includes(r.mode);this.loadKeys();const keyed=o=>this.translator().hasKey(o.baseUrl,o.provider),options=context?models.contextOptions(main,main,keyed):models.lookupOptions(main,main);if(!options)throw Error('LOOKUP_MODEL_REQUIRED');if(options.provider==='weblio'){const W=require('./weblio-dictionary.cjs'),selection=[...r.args.text].slice(r.args.start,r.args.end).join('').trim();let text;try{const rows=await W.lookupWeblio(selection,fetch,{root:this.root});text=rows.slice(0,4).map(e=>[[e.spelling,e.reading].filter(Boolean).join('  ')+'  · '+e.dictionary,e.definition].join('\n')).join('\n\n')||'Weblio 里没有找到「'+selection+'」';}catch(e){text=W.message(e);}if(this.lookup===serial)reply('lookupDeliver',r.id,{text,kind:'weblio',provider:'weblio'},'');break;}if(options.provider==='moji'){const selection=[...r.args.text].slice(r.args.start,r.args.end).join('').trim();const entries=await require('./moji-dictionary.cjs').lookupMoji(selection,fetch,{root:this.root});const text=entries.slice(0,4).map(e=>[[e.spelling,e.reading].filter(Boolean).join('  '),e.definition].filter(Boolean).join('\n')).join('\n\n')||'MOJi 辞書里没有找到「'+selection+'」';if(this.lookup===serial)reply('lookupDeliver',r.id,{text,kind:'moji',provider:'moji'},'');break;}this.loadKeys();const local=await this.invoke('lookup_exact',r.args);let result;try{const ask=o=>this.translator().lookup({selection:[...r.args.text].slice(r.args.start,r.args.end).join(''),sentence:r.args.text,entries:local.entries,morphology:local.morphology,mode:r.mode},o,()=>this.lookup===serial);try{result=await ask(options);}catch(first){/* #1117: the context source ran out of quota or hit a limit while the translation API the player bound is a different one: ask that one, the same API as the translations */const bound=context?models.boundModel(main,keyed):null;if(bound&&(bound.provider!==options.provider||bound.baseUrl!==options.baseUrl)&&/额度不足|请求过快/.test(String(first?.message)))result=await ask(bound);else throw first;}}catch(e){if(context&&/key|401|403|unauthori|密钥|未配置|missing/i.test(String(e.message)))throw Error('CONTEXT_KEY_REQUIRED');throw e;}if(this.lookup===serial)reply('lookupDeliver',r.id,result,'');}catch(e){reply('lookupDeliver',r.id,null,e.message);}break;}
@@ -783,7 +783,7 @@ class Reader{
   return {replies:this.active()?replies:[]};
  }
  sendDialogConfig(config=this.runtime.config()){this.gal?.send?.({type:'dialogConfig',scene:config.immersion===true,auto:config.immersion===true,active:config.immersion&&config.dialogDetection==='visual',marker:config.immersion&&config.dialogDetection==='marker'});}
- async v4(action,args){
+ async v4(action,args,macWindow){
   const config=this.runtime.config();
   if(action==='markSentence'){if(!this.sentenceMarks)throw Error('SENTENCE_EXPIRED');return this.sentenceMarks.mark(this.root,this.gameId,args);}
   if(action==='load')return config;
@@ -799,16 +799,18 @@ class Reader{
   if(action==='backgroundSet')return require('./assets.cjs').set(this.root,args.slot==='game'?'panels':'home',args.path);
   if(action==='backgroundPeek')return {image:require('./assets.cjs').preview(args.path)};
   if(action==='backgroundClear')return require('./assets.cjs').clear(this.root,args.slot==='game'?'panels':'home');
-  if(action==='gameFrame'){const image=await this.gal?.gameFrame();return {image:image?'data:image/jpeg;base64,'+image:''};}
+  const gameFrame=()=>process.platform==='darwin'?require('./macos/capture.cjs').gameFrame(this.root,macWindow):this.gal?.gameFrame();
+  if(action==='gameFrame'){const image=await gameFrame();return {image:image?'data:image/jpeg;base64,'+image:''};}
   if(action==='ankiScreenshot'){
    if(config.ankiGameMedia===false)return {};
    /* 2026-11-14: the card picture is the game window's own surface only, never MeguLit's text box or lookup card */
-   const image=await this.gal?.gameFrame();
+   const image=await gameFrame();
    if(!image)return {};
    const id=require('node:crypto').randomUUID();
    /* #115: a picture taken when the lookup card opens is used when + Anki is clicked later, so keep a few for 3 min */
    this.cardScreenshots??=new Map();for(const [k,v] of this.cardScreenshots)if(v.expires<=Date.now())this.cardScreenshots.delete(k);while(this.cardScreenshots.size>=4)this.cardScreenshots.delete(this.cardScreenshots.keys().next().value);
    this.cardScreenshots.set(id,{id,image,expires:Date.now()+180000});
+   if(process.platform==='darwin')this.cardScreenshots.get(id).macWindow=macWindow;
    return {id};
   }
   /* #1110 the lookup card's Weblio button (and Weblio as the chosen lookup source): rows from Weblio 国語辞典 / 日中中日辞典, errors as a readable message */
@@ -843,7 +845,8 @@ class Reader{
   }
   if(['word','speak','prefetch','anki'].includes(action)){
    const captured=action==='anki'&&typeof args.screenshotId==='string'&&this.cardScreenshots?.get(args.screenshotId);
-   const screenshot=captured&&captured.expires>Date.now()?captured.image:'';
+   const sameWindow=process.platform!=='darwin'||(macWindow&&macWindow.id===captured?.macWindow?.id&&macWindow.owner===captured?.macWindow?.owner);
+   const screenshot=captured&&sameWindow&&captured.expires>Date.now()?captured.image:'';
    if(captured)this.cardScreenshots.delete(args.screenshotId);
    // The dictionary page's Anki button comes here too (args.dictionary): it is no game text, so no game names.
    const word=await this.runtime.learning().word(args,args.entryId,{names:!args.dictionary}),reading=this.gal?.gameRuby?.dict(this.gal?.styleSync?.profileKey)?.[word.surface];if(reading){word.reading=reading;word.ambiguous=false;word.pitch=[];}
