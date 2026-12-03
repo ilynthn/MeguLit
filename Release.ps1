@@ -122,7 +122,11 @@ if ($TrustMainCi) {
     throw '-TrustMainCi cannot use CI for untracked build or test inputs'
   }
   function Get-CiPages($route) {
-    $json = & gh api --paginate --slurp "repos/$Repo/$route"
+    # gh writes UTF-8; Windows PowerShell 5.1 decodes native output with the console code page, which garbles commit
+    # messages in Chinese or Japanese and breaks the JSON (1.4.29 release, 2026-12-04).
+    $previousEncoding = [Console]::OutputEncoding
+    [Console]::OutputEncoding = New-Object System.Text.UTF8Encoding $false
+    try { $json = & gh api --paginate --slurp "repos/$Repo/$route" } finally { [Console]::OutputEncoding = $previousEncoding }
     if ($LASTEXITCODE -ne 0) { throw "Could not verify ci.yml: gh api $route failed" }
     return (ConvertFrom-Json -InputObject ($json -join "`n"))
   }

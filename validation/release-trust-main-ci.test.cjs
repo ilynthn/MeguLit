@@ -40,6 +40,7 @@ function gh {
   if ($env:CASE -eq 'empty') { return '[{"check_runs":[]}]' }
   ConvertTo-Json -InputObject @(@{check_runs=@(@{name='syntax';status='completed';conclusion='skipped'},@{name='tests';status=$state;conclusion=$result})}) -Depth 5 -Compress
 }
+if ($env:CASE -eq 'native') { Remove-Item Function:\\gh }
 if ($env:CASE -eq 'dry') { & ./Release.ps1 -Version 2.1.0 -DryRun -TrustMainCi }
 else { & ./Release.ps1 -Version 2.0.0 -Prepare -TrustMainCi }`);
   const git = (...args) => execFileSync('git', args, { cwd: dir, windowsHide: true });
@@ -55,6 +56,20 @@ else { & ./Release.ps1 -Version 2.0.0 -Prepare -TrustMainCi }`);
     assert.match(result.stderr, /ci\.yml/i);
     assert.equal(fs.existsSync(path.join(dir, 'build-args.txt')), false);
   }
+  /* 1.4.29: the real gh is a native program writing UTF-8, and the run JSON carries the commit message (Chinese here,
+     pretty-printed over several lines). Windows PowerShell 5.1 decoded it with the console code page and the JSON broke. */
+  put('api', `const route = process.argv[process.argv.length - 1];
+const body = route.includes('/runs?')
+  ? [{ workflow_runs: [{ event: 'push', status: 'completed', conclusion: 'success', check_suite_id: 42, head_commit: { message: 'v1.4.29 版本号与更新说明「書架」\\n\\n本棚・ひぐらしのなく頃に奉' } }] }]
+  : [{ check_runs: [{ name: 'tests', status: 'completed', conclusion: 'success' }] }];
+process.stdout.write(JSON.stringify(body, null, 2) + '\\n');`);
+  fs.mkdirSync(path.join(dir, 'bin'), { recursive: true });
+  fs.copyFileSync(process.execPath, path.join(dir, 'bin', 'gh.exe')); /* a real native gh: node running ./api */
+  const native = spawnSync('powershell.exe', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', 'mock.ps1'],
+    { cwd: dir, env: { ...env, CASE: 'native', PATH: path.join(dir, 'bin') + path.delimiter + env.PATH }, encoding: 'utf8', windowsHide: true });
+  assert.equal(native.status, 0, native.stderr);
+  assert.equal(fs.readFileSync(path.join(dir, 'build-args.txt'), 'utf8').trim(), 'build');
+  fs.rmSync(path.join(dir, 'build-args.txt'));
   const result = run('green');
   assert.equal(result.status, 0, result.stderr);
   assert.equal(fs.readFileSync(path.join(dir, 'build-args.txt'), 'utf8').trim(), 'build');
