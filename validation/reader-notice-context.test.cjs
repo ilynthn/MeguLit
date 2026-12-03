@@ -43,6 +43,14 @@ test('reader notice: not on 文库 / 首页 / 学习 / 日报, shown in the page
   assert.equal((await cdp.evaluate(SEEN)).shown,true,'still shown while the reader is still down');
   await cdp.evaluate(go('novel'));assert.equal((await cdp.evaluate(SEEN)).shown,false,'文库 again: hidden');
   await cdp.evaluate(go('library'));assert.equal((await cdp.evaluate(SEEN)).shown,true,'游戏库 again: back');
+  /* a language change rebuilds the window chrome: the open error is written again, in the new language */
+  await cdp.evaluate(go('settings'));
+  await cdp.evaluate(`(async()=>{document.querySelector('[data-section=general]').click();await new Promise(r=>setTimeout(r,1200));const field=document.querySelector('form [name=language]');field.value='en';field.dispatchEvent(new Event('change',{bubbles:true}));await new Promise(r=>setTimeout(r,1500));return 1;})()`);
+  await cdp.evaluate(go('library'));
+  const english=await cdp.evaluate(SEEN);
+  assert.equal(english.shown,true,'after a language change: still shown on the library page');
+  assert.equal(english.title,'In-game features are not ready','after a language change: the title is there, in the new language');
+  assert.match(english.detail,/quarantined by antivirus.*READER_NATIVE_MISSING/,'after a language change: the explanation is there, in the new language');
   await cdp.evaluate(`(async()=>{document.querySelector('[data-reader-dismiss]').click();await new Promise(r=>setTimeout(r,200));return 1;})()`);
   assert.equal((await cdp.evaluate(SEEN)).shown,false,'收起 hides it');
  });

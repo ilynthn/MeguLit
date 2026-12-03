@@ -282,6 +282,8 @@ function shell(){
   if(model.preferences.homeBackground)api('background').then(image=>{if(!backgroundPreview)applyBackground(image);}).catch(()=>{});
   document.querySelector('#reader-notice button').onclick=event=>retryReader(event.currentTarget);
   document.querySelector('[data-reader-dismiss]').onclick=()=>{readerDismissed=readerError;placeReaderNotice();};
+  /* shell() runs again on a language change and leaves an empty strip: an error that is still open is written again, in the new language */
+  if(readerError)readerNotice(readerError);
   /* E273 (user: the close button did nothing when maximized): the invisible top-right resize corner sat over the close
      button and swallowed the click, and resizing is a no-op while maximized. Hide the corners while maximized. */
   {const mark=()=>document.documentElement.classList.toggle('is-maximized',outerWidth>=screen.availWidth-2&&outerHeight>=screen.availHeight-2);mark();bindGlobalOnce('resize',()=>addEventListener('resize',
