@@ -43,6 +43,13 @@ function bridgeSettings(profile){
   settings.naninovelAssemblySha256=profile.draw.engineTable.assemblySha256;
  }
  const table=profile?.draw?.engineTable;
+ if(profile?.engine==='unity'&&table?.engine==='naninovel'&&/^[0-9a-f]{64}$/.test(table.assemblySha256)&&
+    /^[0-9a-f]{1,8}$/.test(table.printerStorySite||'')&&/^[0-9a-f]{1,8}$/.test(table.printerRedrawSite||'')&&
+    table.printerStorySite!==table.printerRedrawSite){
+  settings.naninovelAssemblySha256=table.assemblySha256;
+  settings.naninovelStorySite=table.printerStorySite;
+  settings.naninovelRedrawSite=table.printerRedrawSite;
+ }
  if(methods.size&&segment.test(table.catalogRoot||'')){
   const slots=Object.fromEntries([...methods,...loads].filter(([,slot])=>slot!=='dialogue'));
   for(const [ctx,slot] of callers)slots[tmp+'#'+ctx]=slot;
