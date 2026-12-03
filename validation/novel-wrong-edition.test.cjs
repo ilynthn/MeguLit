@@ -87,3 +87,73 @@ test('漫画 PDF 文件里没写作者：书架和详情页显示核对过的书
   const detail = library.detail(db, root, id).book;
   assert.deepEqual([detail.title, detail.author], ['ブラックジャックによろしく 第2巻', '佐藤 秀峰']);
 });
+
+/* ---- 审查意见（#1776） ---- */
+
+test('搜索摘要不带平台：排第一的完整条目是漫画改编版时，接着试剩下的候选，不整本放弃', async () => {
+  const book = { title: 'こころ', author: '夏目漱石' };
+  const manga = subject(31, 'こころ', '漫画', '夏目漱石'), novel = subject(32, 'こころ', '小说', '夏目漱石');
+  /* 搜索接口返回的是摘要：没有 platform 和作者；完整条目才有 */
+  const summary = ({ id, type, name, name_cn, date, images }) => ({ id, type, name, name_cn, date, images });
+  const partial = {
+    cached: (_key, _ttl, load) => load(),
+    request: async url => {
+      const id = /\/subjects\/(\d+)/.exec(String(url))?.[1];
+      return id ? [manga, novel].find(item => item.id === Number(id)) : { data: [summary(manga), summary(novel)] };
+    }
+  };
+  assert.equal((await online.matchCatalog(partial, 'bangumi', book, [], accept(book, true)))?.subjectId, 32);
+  /* 候选全都不对：没有可配的 */
+  const onlyWrong = { ...partial, request: async url => /\/subjects\//.test(String(url)) ? manga : { data: [summary(manga)] } };
+  assert.equal(await online.matchCatalog(onlyWrong, 'bangumi', book, [], accept(book, true)), null);
+});
+
+test('作者名字形不同不算另一个人：中文版写简体、书目写日文或繁体', () => {
+  const novel = author => ({ platform: '小说', author });
+  assert.equal(online.wrongEdition({ title: '白夜行', author: '东野圭吾' }, true, novel('東野圭吾')), false);
+  assert.equal(online.wrongEdition({ title: '白夜行', author: '東野圭吾' }, true, novel('东野圭吾')), false);
+  assert.equal(online.wrongEdition({ title: '挪威的森林', author: '村上春树' }, true, novel('村上春樹')), false);
+  /* 对照表里没收的字（澤）：名字大半重合，仍然是同一个人 */
+  assert.equal(online.wrongEdition({ title: 'x', author: '宫泽贤治' }, true, novel('宮澤賢治')), false);
+  /* 真正的另一个人照样拒掉 */
+  assert.equal(online.wrongEdition({ title: '吾輩は猫である', author: '夏目漱石' }, true, novel('ちょきんぎょ。')), true);
+  assert.equal(online.wrongEdition({ title: 'x', author: '太宰治' }, true, novel('芥川龍之介')), true);
+});
+
+test('早就补全完的旧书也排进重新校正：补全状态里没有当前校正版本号的书要再过一遍', t => {
+  const done = { status: 'matched', at: Date.now() };
+  /* 各来源都查完、封面也有了：以前到这里就不再处理 */
+  const finished = { sources: { bangumi: done, anilist: done, ndc: done }, cover: { status: 'matched', file: 'online-cover-000000000000.jpg', at: Date.now() }, pending: false };
+  assert.equal(online.lookupDue(finished), true, '旧状态没有版本号');
+  assert.equal(online.lookupDue({ ...finished, editionCheck: online.editionCheck }), false, '校正过的不再排队');
+  assert.equal(online.lookupDue(null), false, '没有状态的新书走原来的首次补全');
+  /* schedule 和 classify 都按它放行（原来两处都会在这之前跳过） */
+  const source = fs.readFileSync(path.join(__dirname, '..', 'services', 'novel', 'online.cjs'), 'utf8');
+  assert.match(source, /if \(last && !uncorrected\(last\) && !fetchMissingCover &&/);
+  assert.match(source, /return uncorrected\(state\) \|\| classificationSources\.some/);
+  assert.match(source, /const snapshot = \(\) => \(\{ sources: states, cover, editionCheck,/, '补全跑过以后把版本号写进状态');
+});
+
+test('手动重试 Bangumi：以图为主的 EPUB 漫画按漫画配，不被当成有正文的小说拒掉', async t => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'megulit-novel-retry-'));
+  const { openStore } = require('../services/store.cjs');
+  const id = 'novel-00000000000000c1';
+  const db = openStore(root);
+  t.after(() => { db.close(); fs.rmSync(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }); });
+  db.prepare("INSERT INTO novels(id,title,author,languages,local_path,word_count,added_at,original) VALUES(?,?,?,?,?,?,1,'{}')")
+    .run(id, 'よつばと!', 'あずまきよひこ', 'ja', 'comic.epub', 0);
+  /* 八张图、没有字：classification.fileKind 认它是漫画 */
+  const assets = path.join(root, 'data', 'novel-assets', id);
+  fs.mkdirSync(assets, { recursive: true });
+  for (let i = 0; i < 8; i++) fs.writeFileSync(path.join(assets, `img-${i}.png`), '');
+  const classification = require('../services/novel/classification.cjs');
+  assert.equal(classification.fileKind(root, db.prepare('SELECT * FROM novels WHERE id=?').get(id)), 'comic');
+  const manga = subject(41, 'よつばと!', '漫画', 'あずまきよひこ');
+  const runtime = { root, reviews: () => ({
+    fetcher: async () => { throw Error('no network in tests'); },
+    cached: (_key, _ttl, load) => load(),
+    request: async url => /\/subjects\//.test(String(url)) ? manga : { data: [manga] }
+  }) };
+  assert.deepEqual(await online.retryBangumi(db, root, runtime, id), { matched: true });
+  assert.equal(require('../services/novel/library.cjs').readOnlineInfo(root, id).subjectId, 41);
+});
