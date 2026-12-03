@@ -6,17 +6,23 @@ const messages = {
   zh: {
     bar: '分类筛选', all: '全部', novel: '小说', comic: '漫画', kind: '分类', sub: '细分', genres: '类型', themes: '题材', status: '状态',
     clear: '清除筛选', auto: name => `自动（${name}）`, unknown: '未判定', saved: '分类已更新',
-    sources: { anilist: '来自 AniList', bangumi: '来自 Bangumi', ndc: '来自国立国会图书馆分类', file: '按文件内容判断', manual: '手动设置' }
+    sources: { anilist: '来自 AniList', bangumi: '来自 Bangumi', ndc: '来自国立国会图书馆分类', file: '按文件内容判断', manual: '手动设置' },
+    facts: { artist: '作画', volumes: '卷数', serial: '连载', label: '书系', illustrator: '插画' },
+    volumes: (count, complete) => complete ? `全 ${count} 卷` : `${count} 卷`
   },
   en: {
     bar: 'Category filters', all: 'All', novel: 'Novels', comic: 'Manga', kind: 'Category', sub: 'Subcategory', genres: 'Genres', themes: 'Themes', status: 'Status',
     clear: 'Clear filters', auto: name => `Automatic (${name})`, unknown: 'Undetermined', saved: 'Category updated',
-    sources: { anilist: 'From AniList', bangumi: 'From Bangumi', ndc: 'From the National Diet Library classification', file: 'Judged from the file', manual: 'Set by you' }
+    sources: { anilist: 'From AniList', bangumi: 'From Bangumi', ndc: 'From the National Diet Library classification', file: 'Judged from the file', manual: 'Set by you' },
+    facts: { artist: 'Art', volumes: 'Volumes', serial: 'Serialized in', label: 'Imprint', illustrator: 'Illustration' },
+    volumes: (count, complete) => complete ? `${count}, complete` : String(count)
   },
   ja: {
     bar: '分類フィルター', all: 'すべて', novel: '小説', comic: '漫画', kind: '分類', sub: '細分', genres: 'ジャンル', themes: '題材', status: '連載状況',
     clear: '条件をクリア', auto: name => `自動（${name}）`, unknown: '未判定', saved: '分類を更新しました',
-    sources: { anilist: 'AniList より', bangumi: 'Bangumi より', ndc: '国立国会図書館の分類より', file: 'ファイルの内容から判定', manual: '手動で設定' }
+    sources: { anilist: 'AniList より', bangumi: 'Bangumi より', ndc: '国立国会図書館の分類より', file: 'ファイルの内容から判定', manual: '手動で設定' },
+    facts: { artist: '作画', volumes: '巻数', serial: '連載', label: 'レーベル', illustrator: 'イラスト' },
+    volumes: (count, complete) => complete ? `全${count}巻` : `${count}巻`
   }
 };
 const kinds = ['novel', 'comic'];
@@ -119,35 +125,50 @@ export function createCategoryBar({ esc, locale, onChange }) {
   };
 }
 
-/* 详情页：大类可以手动改；细分、类型、题材、状态以标签列出。 */
+/* 详情页的分类块：第一行是「漫画 › 青年 · 已完结」，下面按大类列书目事实（漫画：作画、卷数、连载；小说：书系、插画），
+   再是类型和题材标签，最后是手动改大类的下拉框。没有的资料不占位。 */
+const factKeys = { comic: ['artist', 'volumes', 'serial'], novel: ['label', 'illustrator', 'volumes'] };
+
 export function categoryPicker(book, locale, esc) {
   const text = categoryMessages(locale);
   return `<div class="nv-category" data-nv-category>
-    <label class="nv-edition-picker"><span>${esc(text.kind)}</span><select aria-label="${esc(text.kind)}" data-nv-category-kind></select></label>
-    <p class="nv-category-note" data-nv-category-note role="status"></p>
+    <p class="nv-category-lead" data-nv-category-lead></p>
+    <dl class="nv-category-facts" data-nv-category-facts></dl>
     <p class="nv-category-tags" data-nv-category-tags></p>
+    <p class="nv-category-edit"><label><span>${esc(text.kind)}</span><select aria-label="${esc(text.kind)}" data-nv-category-kind></select></label>
+      <span class="nv-category-note" data-nv-category-note role="status"></span></p>
   </div>`;
 }
 
 export function bindBookCategory(view, { book, api, locale, toast, onChange }) {
   const text = categoryMessages(locale);
-  const select = view.querySelector('[data-nv-category-kind]');
-  const note = view.querySelector('[data-nv-category-note]');
-  const tags = view.querySelector('[data-nv-category-tags]');
+  const part = name => view.querySelector(`[data-nv-category-${name}]`);
+  const select = part('kind');
   if (!select) return;
+  const node = (tag, textContent, className = '') => Object.assign(document.createElement(tag), { textContent, className });
   function draw(current) {
+    const labels = book.categoryLabels || {};
+    const catalog = book.catalog || {};
     /* 「自动」后面写的是不手动改时会归到哪一类。 */
     const automatic = current.manual ? '' : current.kind;
     select.replaceChildren(...[['', automatic ? text.auto(text[automatic]) : text.auto(text.unknown)], ...kinds.map(kind => [kind, text[kind]])]
       .map(([value, label]) => new Option(label, value, false, value === (current.manual || ''))));
-    note.textContent = text.sources[current.source] || '';
-    const labels = book.categoryLabels || {};
-    tags.replaceChildren(...[
-      ...(current.sub ? [['sub', categoryName(labels.sub?.[current.kind], current.sub, locale)]] : []),
-      ...(current.status ? [['status', categoryName(labels.status, current.status, locale)]] : []),
-      ...(current.genres || []).map(key => ['genre', categoryName(labels.genres, key, locale)]),
-      ...(current.themes || []).map(key => ['theme', categoryName(labels.themes, key, locale)])
-    ].map(([type, label]) => Object.assign(document.createElement('span'), { textContent: label, className: 'nv-category-tag-' + type })));
+    part('note').textContent = text.sources[current.source] || '';
+    part('lead').replaceChildren(...[
+      ...(current.kind ? [node('span', text[current.kind], 'nv-category-kind')] : []),
+      ...(current.sub ? [node('span', categoryName(labels.sub?.[current.kind], current.sub, locale), 'nv-category-sub')] : []),
+      ...(current.status ? [node('span', categoryName(labels.status, current.status, locale), 'nv-category-status')] : [])
+    ]);
+    const values = { ...catalog, volumes: catalog.volumes ? text.volumes(catalog.volumes, current.status === 'finished') : '' };
+    part('facts').replaceChildren(...(factKeys[current.kind] || []).filter(key => values[key]).map(key => {
+      const row = node('div', '');
+      row.dataset.nvFact = key;
+      row.append(node('dt', text.facts[key]), node('dd', values[key]));
+      return row;
+    }));
+    part('tags').replaceChildren(
+      ...(current.genres || []).map(key => node('span', categoryName(labels.genres, key, locale), 'nv-category-genre')),
+      ...(current.themes || []).map(key => node('span', categoryName(labels.themes, key, locale), 'nv-category-theme')));
   }
   draw(book.classification || {});
   select.addEventListener('change', async () => {

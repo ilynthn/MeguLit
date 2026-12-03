@@ -954,7 +954,7 @@ export async function mountNovel(main, ctx) {
               <div class="nv-detail-cover">${coverHtml(book.cover)}</div>
               <div class="nv-detail-meta">
                 <h2>${esc(book.title)}</h2>
-                <p class="nv-detail-author">${esc(book.author || w.noAuthor)}</p>
+                <p class="nv-detail-author">${esc(book.author || book.catalog?.author || w.noAuthor)}</p>
                 <p class="nv-detail-facts">${book.format === 'pdf' ? `PDF · ${esc(w.readingTime)} <span data-nv-time>${esc(readingDuration(detail.seconds, locale, w))}</span>` : `${esc(w.chapters(book.chapterCount))} · ${esc(w.chars(book.chars))} · ${esc((book.languages || '').toUpperCase() || '—')}`}</p>
                 ${detail.editions?.length > 1 ? editionOptions(detail.editions, id, locale, esc) : ''}
                 ${categoryPicker(book, locale, esc)}

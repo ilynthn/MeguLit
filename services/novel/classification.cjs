@@ -138,7 +138,8 @@ function fromRecords({ anilist, bangumi, ndc: shelfmark } = {}, textual = false)
 /* 详情页用的书目事实：漫画看卷数和作画，小说看レーベル和插画。 */
 function facts({ anilist, bangumi } = {}) {
   const volumes = anilist?.volumes || Number.parseInt(bangumi?.volumes, 10) || null;
-  return { volumes, artist: anilist?.artist || bangumi?.artist || '', illustrator: bangumi?.illustrator || anilist?.illustrator || '',
+  return { volumes, author: anilist?.author || bangumi?.author || '', artist: anilist?.artist || bangumi?.artist || '',
+    illustrator: bangumi?.illustrator || anilist?.illustrator || '',
     label: bangumi?.label || '', serial: bangumi?.serial || '' };
 }
 

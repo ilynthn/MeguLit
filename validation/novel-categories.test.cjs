@@ -105,7 +105,7 @@ test('文库分类：手动 > 权威资料 > 文件特征，离线仍按本地�
     '手动改的优先于 AniList；轻小说是小说下的细分，改成漫画后不再带着');
   assert.equal((await call('novel_detail', { id })).book.classification.source, 'manual', '详情页读到手动分类');
   assert.deepEqual((await call('novel_detail', { id: byTitle['医療まんが'].id })).book.catalog,
-    { volumes: 13, artist: '佐藤', illustrator: '', label: '', serial: '' }, '详情页拿到 AniList 的卷数和作画');
+    { volumes: 13, author: '佐藤', artist: '佐藤', illustrator: '', label: '', serial: '' }, '详情页拿到 AniList 的卷数和作画');
   await assert.rejects(call('novel_category_save', { id, kind: 'magazine' }), /NOVEL_CATEGORY_INVALID/);
 
   const requests = sent.filter(line => /anilist|ndlsearch/.test(line)).join('\n');
