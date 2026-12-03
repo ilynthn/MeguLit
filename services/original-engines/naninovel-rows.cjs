@@ -26,7 +26,7 @@ function rows(name,events){
   previousDepth=depth;
   const fields={};
   if(e.op)fields.command=e.op;
-  if(e.langs)fields.langs=e.langs;
+  if(e.langs){fields.langs=e.langs;fields.official=true;}
   if(e.speaker){
    add(scene,id+':name','speaker-name',e.speaker);
    fields.speaker=e.speaker;

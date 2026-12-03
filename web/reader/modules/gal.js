@@ -1369,10 +1369,13 @@
     if (records.every(record => (record.target.nodeType === 3 ? record.target.parentElement : record.target)?.closest?.('.megulit-cn-dialog,.megulit-cn-row'))) return;
     clearTimeout(refreshTimer); refreshTimer = setTimeout(() => { markReader(); alignText(); updateRuby(); }, 100);
   }).observe(document.documentElement, { subtree: true, childList: true, characterData: true });
-  window.addEventListener('resize', apply);document.fonts?.ready.then(()=>updateRuby());{let rubyFrame=0;const again=()=>{cancelAnimationFrame(rubyFrame);rubyFrame=requestAnimationFrame(()=>updateRuby());
+  // The first glyph's ink inset changes when the bundled font replaces its fallback.
+  // Apply the new metrics with the font, before a translation can trigger another alignment.
+  const fontsReady=()=>{alignText();updateRuby();};
+  window.addEventListener('resize', apply);document.fonts?.ready.then(fontsReady);{let rubyFrame=0;const again=()=>{cancelAnimationFrame(rubyFrame);rubyFrame=requestAnimationFrame(()=>updateRuby());
    };const seen=new WeakSet(),boxes=new ResizeObserver(again);const watch=()=>{for(const n of document.querySelectorAll('.sentence-text,.sentence-window'))if(!seen.has(n)){
    seen.add(n);boxes.observe(n);}};new MutationObserver(watch).observe(document.documentElement,{childList:true,subtree:true});watch();addEventListener('megulit-reveal-progress',
-   e=>{if(!e.detail?.typing)again();});}document.fonts?.addEventListener('loadingdone',()=>updateRuby());
+   e=>{if(!e.detail?.typing)again();});}document.fonts?.addEventListener('loadingdone',fontsReady);
   send({ type: 'loadGalPreferences' });
   apply();
 })();

@@ -41,7 +41,7 @@ async function reader(t,name,size={}){
 }
 const show=(text,translation)=>`(()=>{for(const old of document.querySelectorAll('.sentence-window.megulit-hook-reader'))old.remove();
  const text=${JSON.stringify(text)},win=document.createElement('div');win.className='sentence-window megulit-hook-reader';
- win.innerHTML='<div class="sentence-text">'+[...text].map((c,i)=>'<span class="char-token" data-index="'+i+'">'+c+'</span>').join('')+'</div><div class="megulit-cn-row"><span class="megulit-cn-output" data-state="ready">'+${JSON.stringify(translation)}+'</span></div>';
+ win.innerHTML='<div class="sentence-text">'+[...text].map((c,i)=>'<span class="char-token" data-index="'+i+'">'+c+'</span>').join('')+'</div><div class="megulit-cn-row"><span class="megulit-cn-output" data-state="${translation ? 'ready' : 'pending'}">'+${JSON.stringify(translation)}+'</span></div>';
  document.body.append(win);__megulitChinese.textPlaceFirstPaint?.(win,win.querySelector('.sentence-text'));})()`;
 const READ=`(()=>{const win=document.querySelector('.sentence-window.megulit-hook-reader'),toks=[...win.querySelectorAll('.char-token')],cn=win.querySelector('.megulit-cn-output');
  const cs=getComputedStyle(toks[0]),rows=new Set(toks.map(n=>Math.round(n.getBoundingClientRect().top))).size,first=toks[0].getBoundingClientRect(),last=toks.at(-1).getBoundingClientRect(),c=cn.getBoundingClientRect();
@@ -111,9 +111,14 @@ test('Unity TMP box: with 自动同步游戏原文样式 off the Japanese keeps 
 
 test('Unity TMP box: only a translation that would cross the game\'s bottom edge is made smaller, and the next line is full size again',{skip:!hasEdge&&'Edge not installed',timeout:120000},async t=>{
  const cdp=await reader(t,'megulit-tmp-box-fit-');
- await cdp.evaluate(show(LINES[2][0],LINES[2][1].repeat(4)));await settle(cdp);
+ await cdp.evaluate(show(LINES[2][0],''));await settle(cdp);
+ const pending=await cdp.evaluate(READ);
+ await cdp.evaluate(`(()=>{const cn=document.querySelector('.megulit-dialogue-band .megulit-cn-output');
+  cn.dataset.state='ready';cn.textContent=${JSON.stringify(LINES[2][1].repeat(4))};})()`);await settle(cdp);
  const crowded=await cdp.evaluate(READ);
- t.diagnostic(JSON.stringify(crowded));
+ const position=s=>[s.left,s.top].map(Math.round);
+ t.diagnostic(JSON.stringify({pending:position(pending),ready:position(crowded),size:crowded.size,cnSize:crowded.cnSize}));
+ assert.deepEqual(position(crowded),position(pending),'a late translation keeps the first Japanese glyph at its original position');
  assert.equal(crowded.size,26,'the Japanese is not what gives way');assert.equal(crowded.seen,true);
  assert.ok(crowded.cnSize<30&&crowded.cnSize>=30*.6-.01,'the translation is made smaller, not below 60 %: '+crowded.cnSize);
  assert.ok(crowded.cnTop<CLIENT.bottom,'the translation is still drawn inside the client');

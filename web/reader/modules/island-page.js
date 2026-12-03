@@ -130,6 +130,19 @@
     node.classList.toggle('megulit-island-past',dim&&r!==current);node.classList.toggle('megulit-island-original-visible',readOnly);
     const jp=node.querySelector('.sentence-text');jp.style.minHeight='0px';if(!r.revealed){r.revealed=true;revealWithRuby(jp);}const cn=node.querySelector('.megulit-cn-output');/* E323: the 原文与译文间距 slider is the gap under each Japanese line only; without a translation the row takes no room. */const row=node.querySelector('.megulit-cn-row');if(row)row.hidden=cn.hidden;if(!cn.hidden&&r.state==='ready'&&r.translation&&cn.dataset.revealValue!==r.translation){cn.dataset.revealValue=r.translation;w.MeguLitTypewriter?.text(cn,r.translation);}
     // The game writes its lines one under the other with no extra space; the slider gap sits inside each pair.
+    if(!cn.hidden){
+     // Keep the space an older translation had when the next Japanese line first appeared.
+     // One line is reserved for pending translations. Longer backfills scroll inside that space.
+     const rowHeight=parseFloat(w.getComputedStyle(cn).lineHeight)||24;
+     cn.style.minHeight=rowHeight+'px';
+     if(r!==current && !cn.style.height)cn.style.height=Math.max(rowHeight,cn.getBoundingClientRect().height)+'px';
+     if(r===current){
+      cn.style.height='';
+      const room=limit-cn.getBoundingClientRect().top;
+      cn.style.maxHeight=Math.max(rowHeight,Math.floor(room))+'px';
+     }else cn.style.maxHeight='';
+     cn.style.overflowY='auto';
+    }
     const h=node.getBoundingClientRect().height||0;last={r,bottom:y+h};y+=h;}
    if(last&&last.bottom>limit&&last.r===current&&model.turn()){synchronize();return;}
    w.__megulitHitRegionsRefresh?.();}

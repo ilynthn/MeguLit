@@ -41,18 +41,26 @@
      released the anchor and the reader stood on its own place, stayed on the next lines, which text-place.js places itself. The rules never
      apply to a line text-place.js places or anchors (it fits those against the work area itself) */
   const own=':not(.megulit-anchored):not(.megulit-placed)';
+  const band=' .sentence-window.megulit-hook-reader.megulit-dialogue-band .megulit-cn-output[data-state=ready]';
   css.textContent=
+   'html body.megulit-gal-bound'+band+'{min-height:0!important;font-size:calc(var(--megulit-gal-cn-size,24px) * var(--megulit-fit,1))!important}'+
+   'html body.megulit-gal-bound.megulit-fit-room'+band+'{max-height:var(--megulit-fit-room)!important;overflow-y:auto!important}'+
+   'html body.megulit-gal-bound.megulit-cn-above .sentence-window.megulit-hook-reader .megulit-cn-row{translate:0 var(--megulit-cn-offset)!important}'+
    'html body.megulit-gal-bound'+own+' .megulit-hook-reader:not(.megulit-island-page):not(.megulit-ocr-notice) .megulit-cn-output[data-state=ready]{min-height:0!important}'+
    'html body.megulit-gal-bound.megulit-fit-on'+own+' .sentence-window:not(.megulit-island-page) .megulit-cn-output{font-size:calc(var(--megulit-gal-cn-size,24px) * var(--megulit-fit,1))!important}'+
    'html body.megulit-gal-bound.megulit-fit-up'+own+' .sentence-window:not(.megulit-island-page){top:calc(var(--megulit-reader-y,0px) + var(--megulit-fit-shift,0px))!important}'+
    'html body.megulit-gal-bound.megulit-fit-room'+own+' .sentence-window:not(.megulit-island-page) .megulit-cn-output{min-height:0!important;max-height:var(--megulit-fit-room,4em)!important;overflow-y:auto!important;overscroll-behavior:contain}'+
    'html body.megulit-gal-bound'+own+' .sentence-window.megulit-ocr-notice{translate:0 var(--notice-shift,0px)!important;box-sizing:border-box!important;max-height:var(--notice-height)!important;overflow-y:auto!important;overscroll-behavior:contain}';
   (d.head||d.documentElement).append(css);
-  let fit=1,shift=0,room=0,line='',frame=0,clientGeometry='';
-  let notice=false,noticeWindow=null,noticeShift=0;
-  const main=()=>[...d.querySelectorAll('.sentence-window')].find(n=>!n.classList.contains('megulit-island-page'));
+  let fit=1,shift=0,room=0,cnOffset=0,line='',frame=0,clientGeometry='';
+  let notice=false,noticeWindow=null,noticeShift=0,blockRow=null;
+  const main=()=>{
+   const windows=[...d.querySelectorAll('.sentence-window:not(.megulit-island-page):not([hidden])')];
+   return windows.find(n=>n.classList.contains('megulit-hook-reader'))||windows[0];
+  };
   function set(){const r=d.documentElement.style,c=d.body.classList;
    r.setProperty('--megulit-fit',String(fit));r.setProperty('--megulit-fit-shift',shift+'px');r.setProperty('--megulit-fit-room',Math.max(0,room)+'px');
+   r.setProperty('--megulit-cn-offset',cnOffset+'px');c.toggle('megulit-cn-above',cnOffset<0);
    c.toggle('megulit-fit-on',fit<1);c.toggle('megulit-fit-up',shift<0);c.toggle('megulit-fit-room',room>0);w.__megulitHitRegionsRefresh?.();}
   function clearNotice(){
    if(!noticeWindow)return;
@@ -61,14 +69,18 @@
    noticeWindow.scrollTop=0;noticeWindow=null;noticeShift=0;
    w.__megulitHitRegionsRefresh?.();
   }
-  function reset(){clearNotice();if(fit===1&&shift===0&&room===0)return;fit=1;shift=0;room=0;set();}
+  function clearBlock(){if(blockRow){blockRow.classList.remove('megulit-fit-block');blockRow=null;}}
+  function reset(){clearNotice();clearBlock();if(fit===1&&shift===0&&room===0&&cnOffset===0)return;fit=1;shift=0;room=0;cnOffset=0;set();}
   // OCR joins the paragraphs of an opening notice into one screen. Place the whole clickable block inside the client.
   function fitNotice(win,client){
    if(noticeWindow!==win){clearNotice();noticeWindow=win;}
-   const height=Math.max(1,client.bottom-client.top-2*MARGIN);
-   win.style.setProperty('--notice-height',height+'px');win.classList.add('megulit-ocr-notice');
+   win.classList.add('megulit-ocr-notice');
    const box=win.getBoundingClientRect(),naturalTop=box.top-noticeShift;
-   const top=Math.max(client.top+MARGIN,Math.min(naturalTop,client.bottom-MARGIN-box.height));
+   const source=win.querySelector('.sentence-text');
+   const jpHeight=source.getBoundingClientRect().bottom-box.top+win.scrollTop+
+     (parseFloat(w.getComputedStyle(win).paddingBottom)||0);
+   const top=Math.max(client.top+MARGIN,Math.min(naturalTop,client.bottom-MARGIN-jpHeight));
+   win.style.setProperty('--notice-height',Math.max(1,client.bottom-MARGIN-top)+'px');
    if(Math.abs(top-box.top)>.1){
     noticeShift=top-naturalTop;win.style.setProperty('--notice-shift',noticeShift+'px');w.__megulitHitRegionsRefresh?.();
    }
@@ -79,14 +91,12 @@
    return Number.isFinite(top)?{top,bottom,jp:Number.isFinite(jt)?{top:jt,bottom:jb}:null}:null;}
   // The pending translation reserves space using earlier lines. It is not the height of this translation.
   // Measure the actual output at its live width, with the Japanese already pinned in normal flow.
-  /* 2026-12-01 星空鉄道とシロの旅（星空列车与白的旅行）, test pack combined-1201a: a two-row line in a box that ends at the client bottom left
-     22 px under its Japanese; its two-row translation, already at 60 %, ran 33 px past the game window, because less than one row was
-     left to cut it to. Then, and only then, the block moves up as far as that translation still needs (never above the client top), for
-     this sentence only: a new line starts again in its own place. */
   function fitTranslation(cn,limit,win,client){
-   let next=1,cap=0,up=0;
+   let next=1,cap=0,offset=0;
+   const cnRow=cn?.closest('.megulit-cn-row');
+   clearBlock();
    if(cn?.dataset.state==='ready'&&!cn.hidden&&cn.textContent.trim()&&cn.getClientRects().length){
-    if(fit===1&&shift===0&&room===0&&cn.getBoundingClientRect().bottom<=limit)return;
+    if(fit===1&&cnOffset===0&&shift===0&&room===0&&cn.getBoundingClientRect().bottom<=limit)return;
     const base=parseFloat(w.getComputedStyle(cn).getPropertyValue('--megulit-gal-cn-size'));
     if(!(base>0))return;
     const inline=cn.style;
@@ -97,20 +107,32 @@
       inline.setProperty('font-size',base*scale+'px','important');
       return cn.getBoundingClientRect();
      };
-     /* positions are taken where the block stands without the current move (a moved block must not decide that it fits) */
-     const at=limit+shift;
+     const min=b.galPreferences?.()?.translationAutoShrink===false?1:MIN;
+     // A non-replaced inline cannot be translated or scrolled. Keep inline wrapping
+     // while it fits, then measure only the overflowing translation as its own block.
+     const inlineFlow=cnRow&&w.getComputedStyle(cn).display==='inline';
+     if(inlineFlow&&measureAt(min).bottom>limit){blockRow=cnRow;blockRow.classList.add('megulit-fit-block');}
+     // A previously translated block still has the old offset while it is measured.
+     const at=limit+(inlineFlow&&!blockRow?0:cnOffset);
      const full=measureAt(1);
-     /* Alt+T 文字 → 「译文自动缩小」 off: the user's size stays; a translation past the client is cut there and scrolls */
-     if(full.bottom>at&&b.galPreferences?.()?.translationAutoShrink===false){
-      const available=Math.floor(at-full.top);
-      if(available>=(parseFloat(w.getComputedStyle(cn).lineHeight)||base))cap=available;
-     }else if(full.bottom>at){
-      const smallest=measureAt(MIN);
+     if(full.bottom>at){
+      const smallest=measureAt(min);
       if(smallest.bottom>at){
-       next=MIN;
-       const available=Math.floor(at-smallest.top);
-       if(available>=(parseFloat(w.getComputedStyle(cn).lineHeight)||base*MIN))cap=available;
-       else if(win&&client)up=Math.max(0,Math.min(Math.ceil(smallest.bottom-at),Math.floor(win.getBoundingClientRect().top-shift-(client.top+MARGIN))));
+       next=min;
+       const below=Math.max(0,Math.floor(at-smallest.top));
+       const row=parseFloat(w.getComputedStyle(cn).lineHeight)||base*min;
+       if(below>=row)cap=below;
+       else {
+        const upperEdge=Math.min(limit,win.querySelector('.sentence-text').getBoundingClientRect().top-MARGIN);
+        const above=Math.max(0,Math.floor(upperEdge-Math.max(0,client.top)-MARGIN));
+        if(above>below){
+         // At the top there can be room for the user's full font size.
+         const rect=full.height<=above?full:smallest;
+         if(rect===full)next=1;
+         cap=rect.height>above?above:0;
+         offset=Math.floor(upperEdge-(rect.top-cnOffset)-Math.min(above,rect.height));
+        }else cap=below;
+       }
       }else{
        // Line breaks are discrete. A ratio of box heights can skip a larger size that still fits.
        let low=Math.round(MIN*1000),high=1000;
@@ -123,14 +145,16 @@
      }
     }finally{for(const [k,v,p] of saved){if(v)inline.setProperty(k,v,p);else inline.removeProperty(k);}}
    }
-   if(next!==fit||shift!==-up||cap!==room){fit=next;shift=-up;room=cap;set();}
+   if(next!==fit||shift!==0||cap!==room||offset!==cnOffset){fit=next;shift=0;room=cap;cnOffset=offset;set();}
   }
   function check(){frame=0;
    if(!d.body?.classList.contains('megulit-gal-bound')){reset();return;}
    if(d.body.classList.contains('megulit-surface-pending'))return;
    /* 2026-11-15 in-place drawing (text-place.js): every character sits on the game's own place and the window fills the client, so there is nothing to fit; measuring it shrank the text and switched the translation's height limit on and off every frame (the translation's second line flashed) */
-   if(d.body.classList.contains('megulit-placed')||d.body.classList.contains('megulit-anchored')||b.textPlaceOwns?.()===true){reset();return;}/* 2026-11-20 (user, CHAOS;CHILD: 「译文为啥都这么小」): a line anchored on the game's own place is fitted by text-place.js against the monitor's work area (translation at most 15 % smaller); fitting it again to the game client shrank two-row sentences' translation to 60 % */
-   const info=b.galLayoutInfo?.(),win=main();if(!win||!info||!(info.clientHeight>0))return;
+   const win=main();
+   const placed=d.body.classList.contains('megulit-placed'), anchored=d.body.classList.contains('megulit-anchored')||b.textPlaceOwns?.()===true;
+   if(placed||(anchored&&!win?.classList.contains('megulit-dialogue-band'))){reset();return;}/* 2026-11-20 (user, CHAOS;CHILD: 「译文为啥都这么小」): a line anchored on the game's own place is fitted by text-place.js against the monitor's work area (translation at most 15 % smaller); fitting it again to the game client shrank two-row sentences' translation to 60 % */
+   const info=b.galLayoutInfo?.();if(!win||!info||!(info.clientHeight>0))return;
    const dpr=Math.max(.5,Number(w.devicePixelRatio)||1),client={top:info.clientY/dpr,bottom:(info.clientY+info.clientHeight)/dpr};
    const geometry=[info.clientX,info.clientY,info.clientWidth,info.clientHeight,dpr].join(':');
    if(geometry!==clientGeometry){clientGeometry=geometry;reset();}

@@ -41,6 +41,7 @@ public sealed class PageLocator : IDisposable {
  readonly string MenuSlot;
  int MenuEpoch;
  string MenuColumn;
+ string[] MenuParagraphs;
  PageLocator MenuOwner;
  readonly Dictionary<string,List<Row>> MenuRows = new Dictionary<string,List<Row>>();
  readonly Dictionary<string,PageLocator> MenuFields = new Dictionary<string,PageLocator>();
@@ -54,10 +55,10 @@ public sealed class PageLocator : IDisposable {
   if (!MenuFields.TryGetValue(slot, out field)) MenuFields[slot] = field = new PageLocator(Emit, slot) { MenuOwner = this };
   return field;
  }
- public void PlaceMenu(IntPtr target,string slot,string text,List<Row> rows,int sw,int sh){
+ public void PlaceMenu(IntPtr target,string slot,string text,List<Row> rows,int sw,int sh,string[] paragraphs=null){
   var field=Field(slot);if(field==null)return;
   lock(field.Gate){
-   field.Serial++;field.NativeMenu=true;field.Target=target;field.Text=text;
+   field.Serial++;field.NativeMenu=true;field.Target=target;field.Text=text;field.MenuParagraphs=paragraphs;
    if(slot=="paragraphs")field.ShowParagraphs(text,rows,sw,sh,true);
    else if(rows.Count==0)field.ClearArt();
    else{
@@ -68,11 +69,12 @@ public sealed class PageLocator : IDisposable {
    }
   }
  }
- public void RequestMenu(IntPtr target,string slot,string text,string column=null){
+ public void RequestMenu(IntPtr target,string slot,string text,string column=null,string[] paragraphs=null){
   var field=Field(slot);if(field==null)return;
   lock(field.Gate){
    if(field.NativeMenu){field.Serial++;field.Text=null;field.NativeMenu=false;}
    if(field.MenuColumn!=column){field.Text=null;field.MenuColumn=column;}
+   field.MenuParagraphs=paragraphs;
    field.Request(target,text,true);
   }
  }
@@ -171,9 +173,14 @@ public sealed class PageLocator : IDisposable {
   var visible=new HashSet<int>();
   var owned=new List<Row>();
   int index=0;
-  string separator=System.Text.RegularExpressions.Regex.IsMatch(text,@"【[^】\r\n]+】")?@"(?=【[^】\r\n]+】)":@"\r?\n[ \t　]*\r?\n";
   int previousEnd=0;
-  foreach(string block in System.Text.RegularExpressions.Regex.Split(text,separator)){
+  // Older clients send only the field text.
+  var blocks=MenuParagraphs;
+  if(blocks==null){
+   string separator=System.Text.RegularExpressions.Regex.IsMatch(text,@"【[^】\r\n]+】")?@"(?=【[^】\r\n]+】)":@"\r?\n[ \t　]*\r?\n";
+   blocks=Array.FindAll(System.Text.RegularExpressions.Regex.Split(text,separator),p=>p.Trim().Length>0);
+  }
+  foreach(string block in blocks){
    string source=block.Trim();
    if(source.Length==0)continue;
    // Only rows from this column belong to this paragraph. Preserve the hook's
@@ -183,6 +190,7 @@ public sealed class PageLocator : IDisposable {
    if(!nativeRows)matches=MatchOcrParagraph(source,rows,out plain);
    else{
     int start=text.IndexOf(block,previousEnd,StringComparison.Ordinal);
+    if(start<0){index++;continue;}
     previousEnd=start+block.Length;
     matches=rows.FindAll(row=>row.SourceIndex>=start&&row.SourceIndex<previousEnd);
     plain=Plain(source,null);
@@ -193,7 +201,7 @@ public sealed class PageLocator : IDisposable {
      var b=row.Box;parts.Add(new{text=row.Text,x=b.Left,y=b.Top,w=b.Width,h=b.Height});
     }
     bool ends=plain.EndsWith(Plain(matches[matches.Count-1].Text,null),StringComparison.Ordinal);
-    Emit(new {type="artText",source="engine",role="menu",paragraph=true,paragraphEnd=ends,
+    Emit(new {type="artText",source="engine",role="menu",paragraph=true,paragraphEnd=ends,entryText=text,paragraphIndex=index,paragraphCount=blocks.Length,
      id="menu:paragraph:"+index,visible=true,text=source,rows=parts,sw=w,sh=h});
     owned.AddRange(matches);visible.Add(index);
    }

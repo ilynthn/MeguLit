@@ -218,11 +218,12 @@ function scriptFiles(dir){
  }
  return out;
 }
-function semanticSources(dir){
+const localizedUI=require('./naninovel-localized-ui.cjs');
+function semanticSources(dir,root,table){
  const scripts=scriptFiles(dir);
- return scripts.length?scripts.concat(localizationBundles(dir)):scripts;
+ return scripts.concat(localizationBundles(dir),localizedUI.sources(bundleDir(dir),table));
 }
-function semanticScenes(dir){
+function semanticScenes(dir,root,table){
  const rows=require('./naninovel-rows.cjs'),ser=require('./unity-serialized.cjs'),scenes=new Map();
  const locales=new Map();
  for(const bundle of localizationBundles(dir)){
@@ -249,7 +250,7 @@ function semanticScenes(dir){
    }
   }
  }
- return [...scenes.values()];
+ return [...scenes.values(),...localizedUI.scenes(localizedUI.sources(bundleDir(dir),table),table)];
 }
 const naninovel={
  id:'naninovel',hint:'<游戏>_Data\\StreamingAssets\\aa 或 resources.assets（本地化剧本）',
@@ -257,6 +258,14 @@ const naninovel={
   return [...out.values()].sort((a,b)=>a.name.localeCompare(b.name));},
  archives:()=>[],
  sources:sourcesOf,semanticSources,semanticScenes,scriptFiles,
+ semanticVersion:'naninovel-official-ui-v1',
+ semanticOptions(profile){
+  const t=profile?.draw?.engineTable;
+  if(t?.engine==='naninovel'&&/^[\w-]+\.bundle$/i.test(t.localizedAssetBundle)&&
+    Number.isInteger(t.japaneseLocale)&&Number.isInteger(t.simplifiedChineseLocale)&&t.japaneseLocale!==t.simplifiedChineseLocale)
+   return {bundle:t.localizedAssetBundle,japanese:t.japaneseLocale,chinese:t.simplifiedChineseLocale};
+  return null;
+ },
  parse,test:()=>false,
  // E450 voices: auto-voice clips aligned to the printed lines (naninovel-voice.cjs)
  voiceLines:dir=>require('./naninovel-voice.cjs').voiceLines(dir),

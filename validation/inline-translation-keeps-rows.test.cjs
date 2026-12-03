@@ -90,6 +90,7 @@ test('Watanagashi places the Japanese and translation inside the window with a d
   const win=document.querySelector('.megulit-hook-reader');
   await Promise.all(win.getAnimations().filter(a=>a instanceof CSSTransition).map(a=>a.finished));
  })()`);
+ await cdp.evaluate('document.fonts.ready.then(()=>true)');
  await nextFrame(cdp);
  const boxes=await cdp.evaluate(`['.char-token','.megulit-cn-output'].map(sel=>{
   const {x,y,right,bottom,width,height}=document.querySelector('.megulit-hook-reader '+sel).getBoundingClientRect();
@@ -98,6 +99,12 @@ test('Watanagashi places the Japanese and translation inside the window with a d
  for(const r of boxes){
   assert.ok(r.width>0&&r.height>0&&r.x>=320&&r.right<=1600&&r.y>=180&&r.bottom<=900,JSON.stringify(boxes));
  }
- // The first word should sit on the game's NVL text column (232,68 in the 1280 x 720 client).
- assert.ok(Math.abs(boxes[0].x-552)<8&&Math.abs(boxes[0].y-248)<10,JSON.stringify(boxes));
+ // (232,68) is the game's visible ink. A 26 px TMP glyph's font box includes space above it.
+ const ink=await cdp.evaluate(`(()=>{const glyph=document.querySelector('.megulit-hook-reader .char-token');
+  const range=document.createRange();range.selectNodeContents(glyph);
+  const box=range.getBoundingClientRect(),style=getComputedStyle(glyph),ctx=document.createElement('canvas').getContext('2d');
+  ctx.font=style.fontWeight+' '+style.fontSize+' '+style.fontFamily;
+  const m=ctx.measureText(glyph.textContent);
+  return {x:box.left-m.actualBoundingBoxLeft,y:box.top+m.fontBoundingBoxAscent-m.actualBoundingBoxAscent};})()`);
+ assert.ok(Math.abs(ink.x-552)<8&&Math.abs(ink.y-248)<10,JSON.stringify(ink));
 });

@@ -22,19 +22,23 @@ function backend(exe, engine, scope = components.moduleScope(null)) {
   return require('../core/profiles/index.cjs').unityFramework(exe, id=>scope.requireAdapt('core/profiles/engines/'+id+'.cjs')) || null;
 }
 
-function load({root, exe, id, previous, force, snapshot, speakerNote = ''}) {
+function optionsFor(id,profile,session){
+  if(id==='nscripter')return profile?.source?.scriptSpeakerCommentPrefix || '';
+  if(id==='naninovel')return (session || components.moduleScope(null)).requireAdapt('services/original-engines/naninovel.cjs').semanticOptions?.(profile);
+}
+function load({root, exe, id, previous, force, snapshot, options}) {
   const dir = path.dirname(exe), reader = components.moduleScope(snapshot).requireAdapt('services/original-engines/'+id+'.cjs');
   const hash = crypto.createHash('sha256').update((reader.semanticVersion || 'semantic-v3')+'/'+id+'/'+dir);
   if (snapshot) hash.update('/adapt-component/'+snapshot.digest);
-  if (speakerNote) hash.update(JSON.stringify(speakerNote));
-  for (const file of reader.semanticSources(dir, root)) hash.update(JSON.stringify([path.relative(dir,file),stat(file)]));
+  if (options) hash.update(JSON.stringify(options));
+  for (const file of reader.semanticSources(dir, root, options)) hash.update(JSON.stringify([path.relative(dir,file),stat(file)]));
   const cache = path.join(root,'cache','script-model');
   const fingerprint = hash.digest('hex');
   if (!force && fingerprint === previous) return {fingerprint};
   const name = path.join(cache,fingerprint+'.json');
   if (!force && fs.existsSync(name)) return {fingerprint,model:JSON.parse(fs.readFileSync(name,'utf8'))};
-  const model = reader.semanticScenes(dir, root, speakerNote);
-  if (!model.some(scene=>scene.records.some(row=>row.kind==='dialogue'||row.kind==='narration'))) {
+  const model = reader.semanticScenes(dir, root, options);
+  if (!model.some(scene=>scene.records.some(row=>row.kind==='dialogue'||row.kind==='narration'||row.official&&row.kind==='ui'))) {
     if (force) fs.rmSync(name,{force:true});
     return {fingerprint,model:null};
   }
@@ -45,14 +49,15 @@ function load({root, exe, id, previous, force, snapshot, speakerNote = ''}) {
   return {fingerprint,model};
 }
 
-function bind(hooks,root,exe,profile,force=false) {
+function bind(hooks,root,exe,profile,force=false,onlyIfChanged=false) {
   const session = components.forGame(exe);
-  const id = exe && profile?.source?.scriptSemantics ? backend(exe, profile.engine, session) : null;
-  const speakerNote = id === 'nscripter' ? profile.source.scriptSpeakerCommentPrefix || '' : '';
+  const id = exe && profile?.source?.scriptSemantics
+    ? (profile.engine==='unity' && profile.source.uiTextRoute==='naninovel' ? 'naninovel' : backend(exe,profile.engine,session)) : null;
+  const options=optionsFor(id,profile,session), optionKey=JSON.stringify(options);
   let binding = hooks.semanticBinding;
-  if (!binding || binding.exe !== exe || binding.id !== id || binding.session !== session || binding.speakerNote !== speakerNote) {
+  if (!binding || binding.exe !== exe || binding.id !== id || binding.session !== session || binding.optionKey !== optionKey) {
     if (binding?.exe !== exe) hooks.semanticHeld = null;
-    binding = hooks.semanticBinding = {exe,id,session,speakerNote,fingerprint:null,work:Promise.resolve()};
+    binding = hooks.semanticBinding = {exe,id,session,optionKey,fingerprint:null,work:Promise.resolve()};
     hooks.setScriptModel(null);
     hooks.semanticPending = !!id;
     if (!id && hooks.semanticHeld) {
@@ -60,7 +65,7 @@ function bind(hooks,root,exe,profile,force=false) {
       hooks.semanticHeld = null;
       hooks.emitSource(...held);
     }
-  }
+  } else if(onlyIfChanged) return binding.work;
   if (!id) return;
   binding.work = binding.work.then(refresh);
   return binding.work;
@@ -70,7 +75,7 @@ function bind(hooks,root,exe,profile,force=false) {
     hooks.semanticPending = force || !binding.fingerprint;
     let result;
     try {
-      const worker = new Worker(__filename,{workerData:{root,exe,id,speakerNote,previous:binding.fingerprint,force,snapshot:session?.snapshot}});
+      const worker = new Worker(__filename,{workerData:{root,exe,id,options,previous:binding.fingerprint,force,snapshot:session?.snapshot}});
       result = await new Promise((resolve,reject) => {
         worker.once('message',resolve);
         worker.once('error',reject);
@@ -90,6 +95,9 @@ function bind(hooks,root,exe,profile,force=false) {
     if (held) hooks.emitSource(...held);
   }
 }
-function read(root, exe, id) { return load({root,exe,id,snapshot:components.forGame(exe)?.snapshot}).model; }
+function read(root, exe, id, profile) {
+  const session=components.forGame(exe);
+  return load({root,exe,id,snapshot:session?.snapshot,options:optionsFor(id,profile,session)}).model;
+}
 if (!isMainThread && workerData?.id && workerData.exe) parentPort.postMessage(load(workerData));
 module.exports = {bind,read,backend};

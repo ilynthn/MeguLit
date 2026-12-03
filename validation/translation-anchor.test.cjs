@@ -27,7 +27,8 @@ function anchored({ center = false, grows = false, y = 560, jpHeight = 40 } = {}
     const size = Number.parseFloat(row.style.getPropertyValue('font-size')) || 24;
     const full = height * size / 24;
     const cap = Number.parseFloat(row.style.getPropertyValue('max-height'));
-    return rect(top() + jpHeight, Number.isFinite(cap) ? Math.min(cap, full) : full);
+    const dy = Number.parseFloat(row.style.getPropertyValue('translate').split(' ')[1]) || 0;
+    return rect(top() + jpHeight + dy, Number.isFinite(cap) ? Math.min(cap, full) : full);
   } };
   const anchor = [100, y]; anchor.center = center; anchor.size = 30;
   const context = vm.createContext({
@@ -55,12 +56,12 @@ for (const center of [false, true]) for (const grows of [false, true]) {
   });
 }
 
-test('real anchored pin never turns less than one translation row into a tiny clipped strip', () => {
+test('real anchored pin puts the translation above the Japanese if less than one row fits below', () => {
   const r = anchored({ center: true, y: 670 });
   const pending = r.show(20), delivered = r.show(200);
   assert.equal(delivered.jp, pending.jp);
   assert.equal(delivered.cap, '');
-  assert.ok(delivered.cn.bottom > 720, 'this extreme viewport cannot show the entire translation');
+  assert.ok(delivered.cn.top >= 0 && delivered.cn.bottom < pending.jp, 'the translation is visible above the same Japanese glyph');
 });
 
 test('normal calibrated reader plan never shifts JP for a late or streaming translation', () => {

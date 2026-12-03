@@ -10,7 +10,8 @@ const {spawn} = require('node:child_process');
 const {once} = require('node:events');
 const {createInterface} = require('node:readline');
 const { deflateSync } = require('node:zlib');
-const { startEdge } = require('./library-views-perf.cjs');
+const { assertReaderDetailsCollapse, openReaderFixture, readerClock, waitForReader } = require('./helpers/novel-reader-test.cjs');
+const { listenWeb, startEdge } = require('./library-views-perf.cjs');
 const { openStore } = require('../services/store.cjs');
 const { dispatch } = require('../services/novel/index.cjs');
 const { pageText } = require('../services/novel/comic.cjs');
@@ -213,7 +214,9 @@ test('漫画多列校订一次保存，失败时保留原来的识别结果', as
   }
 });
 
-test('PDF 封面、漫画整句点读、跨列分词及连续翻页', {skip:!edge && 'Edge not installed',timeout:60000}, async () => {
+test('PDF 封面、漫画整句点读、跨列分词及连续翻页', {skip:!edge && 'Edge not installed',timeout:60000}, async t => {
+  const started = performance.now();
+  const phase = label => t.diagnostic(label + ' at ' + Math.round(performance.now() - started) + ' ms');
   const root = fs.mkdtempSync(path.join(process.env.MEGULIT_WORK || os.tmpdir(),'megulit-pdf-cover-'));
   const db = openStore(root);
   let browser;
@@ -257,8 +260,15 @@ test('PDF 封面、漫画整句点读、跨列分词及连续翻页', {skip:!edg
             "let focused=false;document.hasFocus=()=>focused;" +
             "window.focusReader=value=>{focused=value;dispatchEvent(new Event(value?'focus':'blur'));};" +
             "window.windowActions=[];window.reader=(startPage=0,bookId=id)=>openPdfReader(document.querySelector('#host'),{api,id:bookId,esc:String,startPage,cover:bookId===id?window.fixtureCover:undefined,windowAction:async action=>{windowActions.push(action);return window.pdfWindowAction?.(action);},beforeExit:()=>window.pdfBeforeExit?.(),onExit:()=>{}});" +
-            "window.pageColor=()=>{const c=document.querySelector('.nv-pdf-stage canvas:not([hidden])');" +
-            "return c ? [...c.getContext('2d').getImageData(20,20,1,1).data].slice(0,3).join(',') : '';};" +
+            `window.pageColor = () => {
+              const stage = document.querySelector('.nv-pdf-stage');
+              const page = document.querySelector('[data-pdf-page]')?.value;
+              const canvas = stage?.querySelector('[data-pdf-sheet="' + page + '"] canvas:not([hidden])');
+              if (!canvas) return '';
+              const box = canvas.getBoundingClientRect(), view = stage.getBoundingClientRect();
+              if (box.right <= view.left || box.left >= view.right || box.bottom <= view.top || box.top >= view.bottom) return '';
+              return [...canvas.getContext('2d').getImageData(20, 20, 1, 1).data].slice(0, 3).join(',');
+            };` +
             "window.turn=key=>dispatchEvent(new KeyboardEvent('keydown',{key,cancelable:true}));");
         }
         if (req.url === '/api') {
@@ -320,13 +330,12 @@ test('PDF 封面、漫画整句点读、跨列分词及连续翻页', {skip:!edg
         res.end(fs.readFileSync(local));
       } catch (error) { res.statusCode=500; res.end(error.message); }
     });
-    await new Promise(resolve => server.listen(0,'127.0.0.1',resolve));
+    await listenWeb(server);
     browser = await startEdge(path.join(root,'edge'));
     await browser.send('Emulation.setDeviceMetricsOverride',{width:1000,height:740,deviceScaleFactor:1,mobile:false});
-    await browser.send('Page.navigate',{url:'http://127.0.0.1:' + server.address().port});
-    for (const deadline = Date.now() + 15000; Date.now() < deadline && !await browser.evaluate('typeof window.cover==="function"');) {
-      await new Promise(resolve => setTimeout(resolve,100));
-    }
+    const url = 'http://127.0.0.1:' + server.address().port;
+    await openReaderFixture(browser, url, '/fixture.mjs');
+    phase('PDF fixture ready');
     const result = await browser.evaluate('(async()=>{const cover=await window.cover();if(!cover)return null;const image=new Image();image.src=cover;await image.decode();' +
       'const canvas=document.createElement("canvas");const ctx=canvas.getContext("2d");ctx.drawImage(image,0,0);return {cover,pixel:[...ctx.getImageData(30,30,1,1).data]}})()');
     assert(result,'PDF produced a cover');
@@ -335,13 +344,7 @@ test('PDF 封面、漫画整句点读、跨列分词及连续翻页', {skip:!edg
     assert.equal((await call('novel_detail',{id})).book.cover,result.cover);
     const existing=await call('novel_pdf_cover_save',{id,data:Buffer.from('replace').toString('base64')});
     assert.equal(existing.cover,result.cover);
-    const waitForColor = async color => {
-      for (let attempt = 0; attempt < 60; attempt++) {
-        if (await browser.evaluate('pageColor()') === color) return;
-        await new Promise(resolve => setTimeout(resolve, 30));
-      }
-      assert.equal(await browser.evaluate('pageColor()'),color);
-    };
+    const waitForColor = color => waitForReader(browser, `pageColor() === ${JSON.stringify(color)}`);
     await browser.send('Emulation.setEmulatedMedia',{features:[{name:'prefers-reduced-motion',value:'no-preference'}]});
     assert.deepEqual(await browser.evaluate(`(() => {
       window.fixtureCover = ${JSON.stringify(result.cover)};
@@ -353,6 +356,7 @@ test('PDF 封面、漫画整句点读、跨列分词及连续翻页', {skip:!edg
       const style = getComputedStyle(menu.querySelector('button'));
       return [style.color, style.textShadow, Boolean(menu.getAnimations().length)];
     })()`), ['rgb(245, 245, 245)', 'none', true], 'the PDF menu has readable ink on its first frame before the page loads');
+    await waitForReader(browser, `document.querySelector('.nr-entry-icon img')?.src === window.fixtureCover`);
     await waitForColor('255,0,0');
     await browser.evaluate(`document.querySelector('.nv-pdf-stage').style.removeProperty('background-color');
       document.querySelector('.nr-menu-trigger').click(); true`);
@@ -361,8 +365,11 @@ test('PDF 封面、漫画整句点读、跨列分词及连续翻页', {skip:!edg
     const burst = await browser.evaluate('(()=>{turn("ArrowLeft");const a=pageColor();turn("ArrowRight");const b=pageColor();turn("ArrowLeft");return [a,b,pageColor()]})()');
     assert.deepEqual(burst,['255,0,0','0,0,255','255,0,0'],'each turn displayed the previously rendered page immediately');
     const waitUntil = async predicate => {
-      for (let i = 0; i < 80 && !await predicate(); i++) await new Promise(resolve => setTimeout(resolve, 25));
-      if (!await predicate()) assert.fail(JSON.stringify(await browser.evaluate(`(()=>{
+      for (let i = 0; i < 80; i++) {
+        if (await predicate()) return;
+        await new Promise(resolve => setTimeout(resolve, 25));
+      }
+      assert.fail(JSON.stringify(await browser.evaluate(`(()=>{
         const c=document.querySelector('.nv-pdf-stage canvas');
         return {status:document.querySelector('[data-comic-status]').textContent,
           page:document.querySelector('[data-pdf-page]').value,size:[c?.width,c?.height],
@@ -373,8 +380,7 @@ test('PDF 封面、漫画整句点读、跨列分词及连续翻页', {skip:!edg
     const pdfGlass = `['.nr-exit-trigger','.nr-menu-trigger','[data-reader-menu]'].map(selector =>
       getComputedStyle(document.querySelector(selector)).backdropFilter)`;
     await browser.evaluate('document.querySelector(".nr-menu-trigger").click()');
-    await waitUntil(()=>browser.evaluate(`${pdfGlass}.every(filter => filter.includes('nr-refraction-'))`));
-    await waitUntil(() => browser.evaluate(`document.querySelector('.nr-entry-icon img')?.src === window.fixtureCover`));
+    await waitForReader(browser, `${pdfGlass}.every(filter => filter.includes('nr-refraction-'))`);
     assert.deepEqual((await browser.evaluate(pdfGlass)).map(value=>value.match(/blur\(([^)]+)\)/)?.[1]), [
       '3.85px', '3.85px', '11px'
     ]);
@@ -388,9 +394,9 @@ test('PDF 封面、漫画整句点读、跨列分词及连续翻页', {skip:!edg
         top: (page.top - ui.top + page.height * .1) + 'px', right: 'auto' });
       ${invertPDF};
     })()`);
-    await waitUntil(() => browser.evaluate(`${exitColor} === 'rgb(34, 34, 34)'`));
+    await waitForReader(browser, `${exitColor} === 'rgb(34, 34, 34)'`);
     await browser.evaluate(invertPDF);
-    await waitUntil(() => browser.evaluate(`${exitColor} === 'rgb(245, 245, 245)'`));
+    await waitForReader(browser, `${exitColor} === 'rgb(245, 245, 245)'`);
     await browser.evaluate(`['top', 'left', 'right'].forEach(key =>
       document.querySelector('.nr-exit-trigger').style.removeProperty(key))`);
     await browser.send('Emulation.setEmulatedMedia',{features:[{name:'prefers-reduced-motion',value:'reduce'}]});
@@ -408,27 +414,27 @@ test('PDF 封面、漫画整句点读、跨列分词及连续翻页', {skip:!edg
     })()`);
     assert.equal(await browser.evaluate('document.querySelector("[data-comic-mode=tap]").getAttribute("aria-pressed")'), 'true');
     assert.equal(await browser.evaluate('document.querySelector("[data-comic-mode=replace]")===null'),true);
-    await waitUntil(() => browser.evaluate('[...document.querySelectorAll(".nv-comic-line-hit")].some(button=>button.ariaLabel==="Read OpenAI PDF.")'));
+    await waitForReader(browser, '[...document.querySelectorAll(".nv-comic-line-hit")].some(button=>button.ariaLabel==="Read OpenAI PDF.")');
     assert(!queriedOcr.includes(1),'PDF 自带的英文文本无需光学识别');
     await waitUntil(() => submitted.includes(3) && releaseOcr);
     assert.equal(await browser.evaluate('pageColor()'),'255,0,0','提前识别还未翻到的第三页');
     releaseOcr();
     await browser.evaluate('turn("ArrowRight");turn("ArrowRight")');
     await waitForColor('0,0,0');
-    await waitUntil(() => browser.evaluate('document.querySelectorAll(".nv-comic-line-hit").length===5'));
+    await waitForReader(browser, 'document.querySelectorAll(".nv-comic-line-hit").length===5');
     const heatAreas=await browser.evaluate(`[...document.querySelectorAll('.nv-comic-line-hit')].map(button=>button.ariaLabel)`);
     assert.equal(heatAreas.filter(text=>text==='意外に知らない。').length,2,'先拼竖排两列，再提供共同的点读热区');
     assert(heatAreas.includes('引っ越す。')&&heatAreas.includes('休む。'),'同一气泡内句子独立命中');
     await browser.evaluate(`[...document.querySelectorAll('.nv-comic-line-hit')].filter(button=>button.ariaLabel==='意外に知らない。').at(-1).click()`);
-    await waitUntil(() => browser.evaluate('document.querySelector("[data-comic-translation]")?.textContent==="这是学校。"'));
+    await waitForReader(browser, 'document.querySelector("[data-comic-translation]")?.textContent==="这是学校。"');
     assert.deepEqual(seenTranslations,[['意外に知らない。']]);
     assert.equal(seenLookup,'','点第一层不会查单词');
     await browser.evaluate('document.querySelector("[data-excerpt]").click()');
-    await waitUntil(()=>browser.evaluate('document.querySelector("[data-excerpt]")?.textContent==="已摘录"'));
+    await waitForReader(browser, 'document.querySelector("[data-excerpt]")?.textContent==="已摘录"');
     const [excerpt]=await call('novel_excerpts',{id});
     assert.equal(excerpt.chapterTitle,'PDF · 3');
     assert.equal(excerpt.translation,'这是学校。');
-    await waitUntil(() => browser.evaluate('[...document.querySelectorAll(".nv-comic-word")].some(button=>button.textContent==="知らない")'));
+    await waitForReader(browser, '[...document.querySelectorAll(".nv-comic-word")].some(button=>button.textContent==="知らない")');
     const frames=await browser.evaluate(`(()=>{
       const word=[...document.querySelectorAll('.nv-comic-word')].find(button=>button.textContent==='知らない');
       word.dispatchEvent(new PointerEvent('pointerenter'));
@@ -439,8 +445,8 @@ test('PDF 封面、漫画整句点读、跨列分词及连续翻页', {skip:!edg
     assert.equal(frames.length,2,'跨列的词在画面上保留两列位置');
     await waitUntil(() => seenLookup==='知る' && releaseLookup);
     releaseLookup();
-    await waitUntil(() => browser.evaluate('document.querySelector(".nv-comic-dictionary:not([hidden])")?.textContent.includes("用于测试的词典释义")'));
-    await waitUntil(()=>browser.evaluate('document.querySelector("[data-rd-anki]")?.textContent.startsWith("✓")'));
+    await waitForReader(browser, 'document.querySelector(".nv-comic-dictionary:not([hidden])")?.textContent.includes("用于测试的词典释义")');
+    await waitForReader(browser, 'document.querySelector("[data-rd-anki]")?.textContent.startsWith("✓")');
     assert(await browser.evaluate('document.querySelector("[data-rd-anki]").disabled'));
     await browser.evaluate('turn("Escape")');
     assert(await browser.evaluate('document.querySelector(".nv-comic-study:not([hidden]) [data-comic-sentence]").textContent==="意外に知らない。"'));
@@ -454,7 +460,7 @@ test('PDF 封面、漫画整句点读、跨列分词及连续翻页', {skip:!edg
       const a=editor.getBoundingClientRect(), b=canvas.getBoundingClientRect();
       return a.x===b.x&&a.y===b.y&&a.width===b.width&&a.height===b.height;
     })()`));
-    await waitUntil(()=>browser.evaluate('document.querySelector(".nv-comic-correction textarea")?.value==="実は知"'));
+    await waitForReader(browser, 'document.querySelector(".nv-comic-correction textarea")?.value==="実は知"');
     await browser.evaluate(`(()=>{
       const form=document.querySelector('.nv-comic-correction');
       const fields=[...form.querySelectorAll('textarea')];
@@ -463,7 +469,7 @@ test('PDF 封面、漫画整句点读、跨列分词及连续翻页', {skip:!edg
       form.requestSubmit();
     })()`);
     assert.equal(await browser.evaluate('document.querySelector("[data-pdf-page]").value'),'3');
-    await waitUntil(() => browser.evaluate('document.querySelector("[data-comic-sentence]")?.textContent==="実は知っている。"'));
+    await waitForReader(browser, 'document.querySelector("[data-comic-sentence]")?.textContent==="実は知っている。"');
     assert.deepEqual(corrections[0].quad,retriedRegion);
     assert.equal(corrections[0].charBoxes.length,3);
     assert.equal(corrections[1].text,'っている。');
@@ -482,9 +488,9 @@ test('PDF 封面、漫画整句点读、跨列分词及连续翻页', {skip:!edg
     })()`);
     assert(await browser.evaluate('document.querySelector(".nv-comic-study:not([hidden]) [data-comic-sentence]").textContent==="実は知っている。"'));
     await browser.evaluate(`[...document.querySelectorAll('.nv-comic-line-hit')].find(button=>button.ariaLabel==='休む。').click()`);
-    await waitUntil(() => browser.evaluate('!!document.querySelector(".nv-comic-translation-retry")'));
+    await waitForReader(browser, '!!document.querySelector(".nv-comic-translation-retry")');
     await browser.evaluate('document.querySelector(".nv-comic-translation-retry").click()');
-    await waitUntil(() => browser.evaluate('document.querySelector("[data-comic-translation]")?.textContent==="这是学校。"'));
+    await waitForReader(browser, 'document.querySelector("[data-comic-translation]")?.textContent==="这是学校。"');
     await pickMode('original');
     assert.equal(await browser.evaluate('document.querySelectorAll(".nv-comic-line, .nv-comic-study:not([hidden])").length'),0);
     await browser.evaluate('document.querySelector(".nr-menu-trigger").click();document.querySelector(".nv-pdf-options summary").click()');
@@ -510,9 +516,8 @@ test('PDF 封面、漫画整句点读、跨列分词及连续翻页', {skip:!edg
     await browser.evaluate(`${pdfOptions}.querySelector('[data-glass-reset]').click();
       ${pdfOptions}.querySelector('.nr-glass-settings summary').click(); true`);
     assert(await browser.evaluate(`getComputedStyle(document.querySelector('[data-reader-menu]')).backdropFilter.includes('blur(11px)')`));
-    await new Promise(resolve => setTimeout(resolve, 320));
-    await browser.evaluate(`${pdfOptions}.querySelector('summary').click()`);
-    assert(await browser.evaluate(`!${pdfOptions}.open && getComputedStyle(${pdfOptions}, '::details-content').contentVisibility === 'visible'`));
+    await waitForReader(browser, `getComputedStyle(${pdfOptions}.querySelector('.nr-glass-settings'), '::details-content').contentVisibility === 'hidden'`);
+    await assertReaderDetailsCollapse(browser, pdfOptions);
     assert.deepEqual(await browser.evaluate(`(() => {
       const menu = document.querySelector('[data-reader-menu]');
       const trigger = document.querySelector('.nr-menu-trigger');
@@ -552,17 +557,17 @@ test('PDF 封面、漫画整句点读、跨列分词及连续翻页', {skip:!edg
     await setting('pageNumber',false);
     assert(await browser.evaluate('document.querySelector("[data-pdf-indicator]").hidden'));
     await setting('info',true);
-    await waitUntil(()=>browser.evaluate('!document.querySelector("[data-pdf-clock]").hidden&&document.querySelector("[data-pdf-clock]").textContent.endsWith("72%")'));
+    await waitForReader(browser, '!document.querySelector("[data-pdf-clock]").hidden&&document.querySelector("[data-pdf-clock]").textContent.endsWith("72%")');
     await setting('systemBars',false);
-    await waitUntil(()=>browser.evaluate('windowActions.includes("fullscreen_on")'));
+    await waitForReader(browser, 'windowActions.includes("fullscreen_on")');
     await browser.evaluate(`window.pdfWindowAction = action => action === 'fullscreen_off'
       ? new Promise(resolve => { window.restorePdfWindow = resolve; }) : undefined; true`);
     await setting('systemBars',true);
-    await waitUntil(()=>browser.evaluate('Boolean(window.restorePdfWindow)'));
+    await waitForReader(browser, 'Boolean(window.restorePdfWindow)');
     assert(await browser.evaluate('document.querySelector("#host").classList.contains("nr-fullscreen")'),
       'PDF pages still use fullscreen layout while the OS is restoring the window');
     await browser.evaluate('restorePdfWindow(); window.pdfWindowAction = null; true');
-    await waitUntil(()=>browser.evaluate('!document.querySelector("#host").classList.contains("nr-fullscreen")'));
+    await waitForReader(browser, '!document.querySelector("#host").classList.contains("nr-fullscreen")');
     await browser.evaluate('document.querySelector("[data-action=fullscreen]").click()');
     assert(await browser.evaluate('document.querySelector("[data-action=fullscreen]").textContent==="退出全屏"'));
     await browser.evaluate('document.querySelector("[data-action=fullscreen]").click()');
@@ -580,7 +585,7 @@ test('PDF 封面、漫画整句点读、跨列分词及连续翻页', {skip:!edg
     assert(await browser.evaluate('document.querySelector("[data-pdf-setting=brightness]").value==="100"'));
 
     const assertSeam = async mode => {
-      await waitUntil(()=>browser.evaluate(`[1,2].every(page=>document.querySelector('[data-pdf-sheet="'+page+'"] canvas'))`));
+      await waitForReader(browser, `[1,2].every(page=>document.querySelector('[data-pdf-sheet="'+page+'"] canvas'))`);
       const [gap, ...shadows] = await browser.evaluate(`(() => {
         const pages = [1,2].map(page=>document.querySelector('[data-pdf-sheet="'+page+'"] canvas'));
         const [a,b] = pages.map(canvas=>canvas.getBoundingClientRect());
@@ -594,6 +599,9 @@ test('PDF 封面、漫画整句点读、跨列分词及连续翻页', {skip:!edg
     // A fitted horizontal strip reaches both screen edges when the reader enters fullscreen.
     await browser.evaluate('document.querySelector("#host").classList.add("nr-host")');
     await setting('mode','flow-ltr');
+    // Leave page 2 mounted before going Home: DOM insertion order and page order can differ.
+    await browser.evaluate('turn("End")');
+    await waitForColor('0,0,0');
     await browser.evaluate('turn("Home")');
     await waitForColor('255,0,0');
     const viewportGaps = page => browser.evaluate(`(() => {
@@ -607,6 +615,7 @@ test('PDF 封面、漫画整句点读、跨列分词及连续翻页', {skip:!edg
     await waitUntil(async () => (await viewportGaps(1))?.slice(2).every(gap => gap === 16));
     assert.deepEqual((await viewportGaps(1)).slice(2),[16,16],'the windowed page keeps its reading margins');
     await toggleFullscreen();
+    await waitUntil(async () => (await viewportGaps(1))?.every(gap => gap === 0));
     await waitForColor('255,0,0');
     if (process.env.MEGULIT_PDF_FULLSCREEN_SCREENSHOT) {
       await browser.evaluate(`new Promise(resolve => {
@@ -648,15 +657,15 @@ test('PDF 封面、漫画整句点读、跨列分词及连续翻页', {skip:!edg
 
     await setting('mode','flow-ltr');
     await browser.evaluate('turn("Home")');
-    await waitUntil(()=>browser.evaluate('document.querySelectorAll("[data-pdf-sheet] canvas").length>=2'));
+    await waitForReader(browser, 'document.querySelectorAll("[data-pdf-sheet] canvas").length>=2');
     assert(await browser.evaluate('document.querySelector(".nv-pdf-stage").scrollLeft===0'));
     await assertSeam('flow-ltr');
     await pickMode('tap');
     await browser.evaluate('document.querySelector("[data-action=smaller]").click();document.querySelector("[data-action=smaller]").click()');
-    await waitUntil(()=>browser.evaluate(`
+    await waitForReader(browser, `
       document.querySelector('[data-pdf-sheet="1"] .nv-comic-line-hit')&&
       document.querySelector('[data-pdf-sheet="3"] .nv-comic-line-hit')
-    `));
+    `);
     await browser.evaluate(`[...document.querySelectorAll('[data-pdf-sheet="3"] .nv-comic-line-hit')]
       .find(button=>button.ariaLabel==='実は知っている。').click()`);
     assert(await browser.evaluate('document.querySelector("[data-comic-sentence]").textContent==="実は知っている。"'));
@@ -666,7 +675,7 @@ test('PDF 封面、漫画整句点读、跨列分词及连续翻页', {skip:!edg
     await browser.evaluate('document.querySelector("[data-action=fit]").click()');
     await setting('mode','flow-rtl');
     await browser.evaluate('turn("Home")');
-    await waitUntil(()=>browser.evaluate(`(()=>{const s=document.querySelector('.nv-pdf-stage');return s.scrollLeft>0&&Math.abs(s.scrollWidth-s.clientWidth-s.scrollLeft)<=2})()`));
+    await waitForReader(browser, `(()=>{const s=document.querySelector('.nv-pdf-stage');return s.scrollLeft>0&&Math.abs(s.scrollWidth-s.clientWidth-s.scrollLeft)<=2})()`);
     await assertSeam('flow-rtl');
     await browser.evaluate('turn("End")');
     await waitUntil(()=>pageIs(3));
@@ -686,26 +695,26 @@ test('PDF 封面、漫画整句点读、跨列分词及连续翻页', {skip:!edg
     await setting('animation',false);
     await setting('speed',2);
     await browser.evaluate('document.querySelector(".nv-pdf-stage").dispatchEvent(new WheelEvent("wheel",{deltaY:850,cancelable:true}))');
-    await waitUntil(()=>browser.evaluate('document.querySelector(".nv-pdf-stage").scrollTop>1000'));
+    await waitForReader(browser, 'document.querySelector(".nv-pdf-stage").scrollTop>1000');
     await browser.evaluate('turn("Home")');
     await setting('interval',2);
     await setting('auto',true);
-    await waitUntil(()=>browser.evaluate('Number(document.querySelector("[data-pdf-page]").value)>1'));
+    await waitForReader(browser, 'Number(document.querySelector("[data-pdf-page]").value)>1');
     await setting('auto',false);
     await setting('mode','page-ltr');
     await browser.evaluate('turn("Home")');
     await waitForColor('255,0,0');
     await browser.evaluate('document.querySelector("[data-pdf-favorites]").open=true;document.querySelector("[data-action=favorite]").click()');
-    await waitUntil(()=>browser.evaluate('document.querySelectorAll(".nv-pdf-saved-row img").length===1'));
+    await waitForReader(browser, 'document.querySelectorAll(".nv-pdf-saved-row img").length===1');
     assert(await browser.evaluate('document.querySelector(".nv-pdf-saved-row a").href.startsWith("blob:")'));
     await setting('favoriteGesture','right');
     await browser.evaluate('turn("ArrowRight")');
     await waitForColor('0,0,255');
     await browser.evaluate(`document.querySelector('[data-pdf-sheet="2"] canvas').dispatchEvent(new MouseEvent('contextmenu',{bubbles:true,cancelable:true}))`);
-    await waitUntil(()=>browser.evaluate('document.querySelectorAll(".nv-pdf-saved-row img").length===2'));
+    await waitForReader(browser, 'document.querySelectorAll(".nv-pdf-saved-row img").length===2');
     await setting('zoomAt','center');
     await browser.evaluate('document.querySelector(".nv-pdf-stage").dispatchEvent(new PointerEvent("pointerdown",{bubbles:true,button:0,pointerId:33,clientX:490,clientY:330}))');
-    await waitUntil(()=>browser.evaluate('document.querySelector("[data-action=fit]").textContent==="180%"'));
+    await waitForReader(browser, 'document.querySelector("[data-action=fit]").textContent==="180%"');
     await browser.evaluate('window.dispatchEvent(new PointerEvent("pointerup",{pointerId:33}))');
     assert(await browser.evaluate('document.querySelector("[data-action=fit]").textContent==="100%"'));
     await setting('doubleZoom',true);
@@ -714,29 +723,7 @@ test('PDF 封面、漫画整句点读、跨列分词及连续翻页', {skip:!edg
     await pickMode('original');
     await browser.evaluate('turn("Home")');
     await waitForColor('255,0,0');
-    const ocrBeforeHistory = queriedOcr.length;
-    await browser.evaluate('document.querySelector("[data-action=fit]").click();window.focusReader(true)');
-    await new Promise(resolve => setTimeout(resolve, 5200));
-    await browser.evaluate('turn("ArrowRight")');
-    await waitForColor('0,0,255');
-    await new Promise(resolve => setTimeout(resolve, 2200));
-    await browser.evaluate(`(() => {
-      const host = document.querySelector('#host');
-      host.inert = true;
-      host.dispatchEvent(new Event('reader-visibilitychange'));
-    })()`);
-    await waitUntil(async () => (await call('novel_detail',{id})).seconds >= 1);
-    const {seconds} = await call('novel_detail',{id});
-    await new Promise(resolve => setTimeout(resolve, 1100));
-    await browser.evaluate('window.pdfReader.exit()');
-    assert.equal((await call('novel_detail',{id})).seconds,seconds);
-    const bookHistory = require('../services/history-view.cjs');
-    const entries = bookHistory.sessions(db,root,true).filter(row => row.book_id === id);
-    assert(entries.some(row => row.page === 1 && row.active_seconds >= 3), 'the session counts both rendered PDF pages and keeps the resume page');
-    const textHistory = bookHistory.dialogue(db,root,true).filter(row => row.book_id === id);
-    assert(textHistory.some(row => row.page === 0 && row.text.includes('Read OpenAI PDF.')), 'native text went through the real PDF reader and service');
-    assert.equal(textHistory.some(row => row.page === 1), false, 'a scanned page does not fabricate passages');
-    assert.equal(queriedOcr.length, ocrBeforeHistory, 'history does not launch OCR on scanned pages');
+    await browser.evaluate('document.querySelector("[data-action=fit]").click(); window.pdfReader.exit()');
     const galleryFile = path.join(root, 'gallery.pdf');
     fs.writeFileSync(galleryFile, samplePdf(17), 'latin1');
     const { imported: [{ id: galleryId }] } = await call('novel_import', { paths: [galleryFile] });
@@ -751,7 +738,7 @@ test('PDF 封面、漫画整句点读、跨列分词及连续翻页', {skip:!edg
       const preview = ${center}.getBoundingClientRect();
       return Math.abs(stripBox.left + stripBox.width / 2 - preview.left - preview.width / 2) < 1;
     })()`);
-    await waitUntil(() => browser.evaluate(`!${film}.hidden && ${center}.dataset.filmPage === '7' && ${center}.querySelector('img[src]') !== null`));
+    await waitForReader(browser, `!${film}.hidden && ${center}.dataset.filmPage === '7' && ${center}.querySelector('img[src]') !== null`);
     assert.deepEqual(await tiles(), [5, 6, 7, 8, 9]);
     assert(await centered());
     assert.equal(await browser.evaluate(`${film}.querySelector('input')`), null);
@@ -762,7 +749,7 @@ test('PDF 封面、漫画整句点读、跨列分词及连续翻页', {skip:!edg
       const shot = await browser.send('Page.captureScreenshot', { format: 'png' });
       fs.writeFileSync(path.join(process.env.MEGULIT_READER_GLASS_SHOTS, name + '.png'), Buffer.from(shot.data, 'base64'));
     };
-    await waitUntil(() => browser.evaluate(`${film}.getAnimations().length === 0`));
+    await waitForReader(browser, `${film}.getAnimations().length === 0`);
     await snapshotFilmstrip('pdf-gallery-nearby');
     const start = await browser.evaluate(`(() => {
       const box = ${center}.getBoundingClientRect();
@@ -781,7 +768,7 @@ test('PDF 封面、漫画整句点读、跨列分词及连续翻页', {skip:!edg
       return Math.abs(transform.m41 % 38) === 16;
     })()`), 'a partial-page drag moves the ruler by pixels');
     await mouse('mouseMoved', -334, 1);
-    await waitUntil(() => browser.evaluate(`${center}.dataset.filmPage === '16'`));
+    await waitForReader(browser, `${center}.dataset.filmPage === '16'`);
     const dense = await tiles();
     assert(dense.length > 5);
     assert(dense.every((number, index) => number === dense[0] + index));
@@ -790,14 +777,12 @@ test('PDF 封面、漫画整句点读、跨列分词及连续翻页', {skip:!edg
       const canvas = document.querySelector('.nv-pdf-scrub-preview canvas');
       return canvas && [...canvas.getContext('2d').getImageData(0, 0, 1, 1).data].slice(0, 3).join(',');
     })()`;
-    for (let i = 0; i < 40 && await browser.evaluate(scrubColor) !== '255,0,0'; i++) {
-      await new Promise(resolve => setTimeout(resolve, 25));
-    }
+    await waitForReader(browser, `${scrubColor} === '255,0,0'`);
     assert.equal(await browser.evaluate(scrubColor), '255,0,0', 'the PDF viewport shows the red target page while dragging');
     await snapshotFilmstrip('pdf-gallery-scrubbing');
     assert(await pageIs(7), 'a drag previews the page while the committed position stays put');
     await mouse('mouseMoved', -215, 1);
-    await waitUntil(() => browser.evaluate(`${scrubColor} === '0,0,0'`));
+    await waitForReader(browser, `${scrubColor} === '0,0,0'`);
     await mouse('mouseMoved', -334, 1);
     await mouse('mouseReleased', -334, 0);
     await waitUntil(() => pageIs(16));
@@ -818,19 +803,19 @@ test('PDF 封面、漫画整句点读、跨列分词及连续翻页', {skip:!edg
     assert(await browser.evaluate(`parseFloat(getComputedStyle(${film}).borderRadius) >= ${film}.offsetHeight / 2`));
     await toggleFilm();
     assert(await browser.evaluate(`!${film}.hidden && ${film}.inert && ${film}.getAnimations().length > 0`));
-    await waitUntil(() => browser.evaluate(`${film}.hidden`));
+    await waitForReader(browser, `${film}.hidden`);
     assert(await browser.evaluate(`${film}.getBoundingClientRect().height === 0 && !document.querySelector('.nv-filmstrip-reveal')`));
     assert.equal(await indicators(), indicatorTop);
     await toggleFilm();
     assert(await browser.evaluate(`!${film}.hidden && ${film}.getBoundingClientRect().bottom > ${bottom}`));
     await toggleFilm();
     await toggleFilm();
-    await waitUntil(() => browser.evaluate(`${film}.getAnimations().length === 0`));
+    await waitForReader(browser, `${film}.getAnimations().length === 0`);
     assert(await browser.evaluate(`!${film}.hidden && !${film}.inert`), 'rapid toggles settle in the requested state');
     assert.equal(await indicators(), indicatorTop);
     await setting('mode','flow-down');
     assert(await browser.evaluate(`${film}.hidden`));
-    await waitUntil(() => browser.evaluate(`Boolean(document.querySelector('[data-pdf-sheet="16"] canvas'))`));
+    await waitForReader(browser, `Boolean(document.querySelector('[data-pdf-sheet="16"] canvas'))`);
     assert(await browser.evaluate(`(() => {
       window.pdfBeforeExit = () => new Promise(resolve => { window.finishClose = resolve; });
       window.pendingClose = window.pdfReader.exit();
@@ -849,36 +834,30 @@ test('PDF 封面、漫画整句点读、跨列分词及连续翻页', {skip:!edg
       localStorage.setItem('megulit-novel-view', 'list');
       await mountNovel(main, {api: (action,args) => window.testLibraryApi(action,args), invoke:async () => {}, esc:String, locale:'zh', toast:()=>{}});
     })()`);
-    await waitUntil(() => browser.evaluate(`Boolean(document.querySelector('[data-nv-book="${id}"]'))`));
+    await waitForReader(browser, `Boolean(document.querySelector('[data-nv-book="${id}"]'))`);
     await browser.evaluate(`document.querySelector('[data-nv-book="${id}"]').click()`);
-    await waitUntil(() => browser.evaluate(`document.querySelectorAll('[data-nv-saved-list] img').length === 2`));
+    await waitForReader(browser, `document.querySelectorAll('[data-nv-saved-list] img').length === 2`);
     await browser.evaluate(`window.savedDetail = document.querySelector('.nv-detail');
       window.savedDetail.style.minHeight = '120vh';
       window.originalThumbnail = savedDetail.querySelector('[data-nv-saved-list] img');
       window.originalThumbnailUrl = originalThumbnail.src;`);
     await browser.evaluate(`localStorage.removeItem('megulit-pdf-reader-settings:${id}')`);
     for (const fullscreen of [false, true]) {
-      await browser.evaluate(`localStorage.setItem('megulit-pdf-reader-settings', JSON.stringify({systemBars:${!fullscreen}}));
+      const openingPage = await waitForReader(browser, `(() => {
+        const preview = document.querySelector('.nr-book-page-preview');
+        const animation = preview?.getAnimations().find(item => item.id === 'nr-pdf-page-expand');
+        if (!animation) return false;
+        const front = document.querySelector('.nr-book-front');
+        const color = [...preview.getContext('2d').getImageData(20,20,1,1).data].slice(0,3);
+        const [first,,, last] = animation.effect.getKeyframes();
+        return [color, Boolean(front.querySelector('img')), first.transform !== last.transform];
+      })()`, `localStorage.setItem('megulit-pdf-reader-settings', JSON.stringify({systemBars:${!fullscreen}}));
         document.querySelector('#library').scrollTop = 28;
         window.detailScroll = document.querySelector('#library').scrollTop;
-        savedDetail.querySelector('[data-nv-read]').click()`);
-      const openingPage = await browser.evaluate(`new Promise(resolve => {
-        function sample() {
-          const preview = document.querySelector('.nr-book-page-preview');
-          if (preview) {
-            const animation = preview.getAnimations().find(item => item.id === 'nr-pdf-page-expand');
-            const front = document.querySelector('.nr-book-front');
-            const color = [...preview.getContext('2d').getImageData(20,20,1,1).data].slice(0,3);
-            const [first,,, last] = animation.effect.getKeyframes();
-            resolve([color, Boolean(front.querySelector('img')), first.transform !== last.transform]);
-          } else if (document.querySelector('.nr-host').hasAttribute('data-reader-opening')) requestAnimationFrame(sample);
-          else resolve(null);
-        }
-        sample();
-      })`);
+        savedDetail.querySelector('[data-nv-read]').click();`);
       assert.deepEqual(openingPage, [[0,0,255], true, true], 'the blue resume page expands from behind the PDF cover in either window mode');
-      await waitUntil(() => browser.evaluate(`!document.querySelector('.nr-book-opening') &&
-        Boolean(document.querySelector('.nr-host canvas'))`));
+      await waitForReader(browser, `!document.querySelector('.nr-book-opening') &&
+        Boolean(document.querySelector('.nr-host canvas'))`);
       assert.equal(await browser.evaluate(`document.querySelector('.nr-host').classList.contains('nr-fullscreen')`), fullscreen);
       if (fullscreen) {
         await browser.evaluate(`(async () => {
@@ -889,15 +868,64 @@ test('PDF 封面、漫画整句点读、跨列分词及连续翻页', {skip:!edg
         })()`);
       }
       await browser.evaluate(`document.querySelector('.nr-host .nr-exit-trigger').click()`);
-      await waitUntil(() => browser.evaluate(`!document.querySelector('.nr-host') && !savedDetail.closest('[inert]')`));
+      await waitForReader(browser, `!document.querySelector('.nr-host') && !savedDetail.closest('[inert]')`);
       assert(await browser.evaluate(`document.querySelector('.nv-detail') === savedDetail &&
         savedDetail.querySelector('[data-nv-saved-list] img') === originalThumbnail &&
         originalThumbnail.src === originalThumbnailUrl &&
         document.querySelector('#library').scrollTop === detailScroll`),
         'returning from either PDF window mode keeps the detail, decoded thumbnail, and scroll position');
-      if (fullscreen) await waitUntil(() => browser.evaluate(`savedDetail.querySelector('[data-nv-saved-list]').textContent.includes('3')`));
+      if (fullscreen) await waitForReader(browser, `savedDetail.querySelector('[data-nv-saved-list]').textContent.includes('3')`);
     }
+
+    // Keep virtual time on its own document, after the real pointer and animation checks.
+    await openReaderFixture(browser, url, '/fixture.mjs');
+    phase('PDF history fixture ready');
+    await browser.evaluate('window.pdfReader = reader(); true');
+    await setting('systemBars', true);
+    await waitForReader(browser, "!document.querySelector('#host').classList.contains('nr-fullscreen')");
+    await waitForColor('255,0,0');
+    await pickMode('original');
+    // PDF.js paints through animation frames. Render both pages before pausing Edge's clock.
+    await browser.evaluate('turn("ArrowRight")');
+    await waitForColor('0,0,255');
+    await browser.evaluate('turn("Home")');
+    await waitForColor('255,0,0');
+    const clock = readerClock(browser);
+    t.mock.timers.enable({apis: ['Date'], now: Date.now()});
+    const readFor = async ms => {
+      // SQLite caps measured seconds at the service's wall clock.
+      t.mock.timers.tick(ms);
+      await clock(ms);
+    };
+    const ocrBeforeHistory = queriedOcr.length;
+    const bookHistory = require('../services/history-view.cjs');
+    const hasFirstPassage = () => bookHistory.dialogue(db,root,true).some(row =>
+      row.book_id === id && row.page === 0 && row.text.includes('Read OpenAI PDF.'));
+    await browser.evaluate('window.focusReader(true)');
+    // PDF.js extracts the native text in a worker. Advance individual sampling
+    // ticks until the reader's periodic save actually publishes that passage.
+    for (let seconds = 0; seconds < 65 && !hasFirstPassage(); seconds++) await readFor(1000);
+    assert(hasFirstPassage(), 'native text went through the real PDF reader and service');
+    const firstPageSeconds = (await call('novel_detail',{id})).seconds;
+    assert.equal(await browser.evaluate('turn("ArrowRight"); pageColor()'), '0,0,255');
+    await readFor(2200);
+    await browser.evaluate(`(() => {
+      const host = document.querySelector('#host');
+      host.inert = true;
+      host.dispatchEvent(new Event('reader-visibilitychange'));
+    })()`);
+    await waitUntil(async () => (await call('novel_detail',{id})).seconds > firstPageSeconds);
+    const {seconds} = await call('novel_detail',{id});
+    await readFor(1100);
+    await browser.evaluate('window.pdfReader.exit()');
+    assert.equal((await call('novel_detail',{id})).seconds,seconds);
+    const entries = bookHistory.sessions(db,root,true).filter(row => row.book_id === id);
+    assert(entries.some(row => row.page === 1 && row.active_seconds >= 3), 'the session counts both rendered PDF pages and keeps the resume page');
+    const textHistory = bookHistory.dialogue(db,root,true).filter(row => row.book_id === id);
+    assert.equal(textHistory.some(row => row.page === 1), false, 'a scanned page does not fabricate passages');
+    assert.equal(queriedOcr.length, ocrBeforeHistory, 'history does not launch OCR on scanned pages');
   } finally {
+    phase('Stopping PDF fixture');
     releaseOcr?.();
     releaseLookup?.();
     await browser?.stop();

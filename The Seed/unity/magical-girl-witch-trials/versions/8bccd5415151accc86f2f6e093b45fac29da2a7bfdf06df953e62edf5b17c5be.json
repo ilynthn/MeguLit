@@ -10,6 +10,9 @@
    "embedTranslation": true,
    "engineTable": {
     "engine": "naninovel",
+    "localizedAssetBundle": "general-data_assets_all.bundle",
+    "japaneseLocale": 0,
+    "simplifiedChineseLocale": 2,
     "assembly": "Assembly-CSharp",
     "namespace": "WitchTrials.Views",
     "uiBody": [
@@ -52,5 +55,5 @@
   "head": "0d3559a0b67fb8674d9dc7a7ddc1c741b9238d5121480b3a0750bad8af3fa865",
   "pe": "6000.0.48.3365@68092769"
  },
- "rev": 5
+ "rev": 6
 }

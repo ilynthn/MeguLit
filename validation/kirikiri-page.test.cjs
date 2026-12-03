@@ -166,14 +166,14 @@ function fakeWindow(layout){
   before(x){x.remove();const p=this.parent;x.parent=p;p.children.splice(p.children.indexOf(this),0,x);}
   querySelectorAll(sel){const out=[];const walk=e=>{for(const c of e.children){if(c.matches(sel))out.push(c);walk(c);}};walk(this);return out;}
   querySelector(sel){return this.querySelectorAll(sel)[0]||null;}
-  getBoundingClientRect(){if(!this.classList.contains('megulit-island-pair'))return {height:0,top:0,bottom:0};const cn=this.querySelector('.megulit-cn-output'),h=40+(cn&&!cn.hidden&&cn.textContent?30:0),top=parseFloat(this.style.props.top)||0;return {height:h,top,bottom:top+h};}}
+  getBoundingClientRect(){if(!this.classList.contains('megulit-island-pair'))return {height:0,top:0,bottom:0};const cn=this.querySelector('.megulit-cn-output'),h=40+(cn&&!cn.hidden?(parseFloat(cn.style.height)||Math.max(parseFloat(cn.style.minHeight)||0,cn.textContent?30:0)):0),top=parseFloat(this.style.props.top)||0;return {height:h,top,bottom:top+h};}}
  const doc={createElement:t=>new El(t),addEventListener(){},querySelectorAll:sel=>doc.documentElement.querySelectorAll(sel)};
  doc.documentElement=new El('html');doc.head=new El('head');doc.body=new El('body');doc.documentElement.append(doc.head,doc.body);
  doc.body.classList.add('megulit-ui-translation','megulit-gal-bound');const native=new El('div');native.className='sentence-window';doc.body.append(native);
  const sent=[];
  const b={serial:0,isEnabled:()=>true,isTranslationVisible:()=>true,isGalBound:()=>true,galLayoutInfo:()=>layout,galPreferences:()=>({}),options:()=>({})};
  const w={document:doc,__megulitChinese:b,devicePixelRatio:1,requestAnimationFrame:f=>f(),addEventListener(){},__megulitTranslateRequest:m=>sent.push(JSON.parse(m)),
-  getComputedStyle:()=>({getPropertyValue:()=>'10'}),MeguLitGameStyle:{paintFor:()=>({color:'#fff',gradient:'none',fill:'currentColor'}),paintVariables:()=>({})}};
+  getComputedStyle:()=>({lineHeight:'30px',getPropertyValue:()=>'10'}),MeguLitGameStyle:{paintFor:()=>({color:'#fff',gradient:'none',fill:'currentColor'}),paintVariables:()=>({})}};
  return {w,b,doc,sent};}
 
 test('NVL without engine positions (魔法使いの夜): lines go down the page one by one, earlier ones dim, a full page turns',t=>{
@@ -189,9 +189,10 @@ test('NVL without engine positions (魔法使いの夜): lines go down the page 
  assert.deepEqual(pairs(),[['ただし、残りの一割は真実だ。',60,'bright']],'the first line starts at the top of the text box');
  assert.equal(sent.filter(m=>m.text).length,1,'a FLOW line is translated at once (no page report will come)');
  say('今日はその一割の話。');
- assert.deepEqual(pairs(),[['ただし、残りの一割は真実だ。',60,'dim'],['今日はその一割の話。',100,'bright']],'the next line sits right under the last (no extra gap: the slider gap lives inside each pair), the last one dims');
+ const beforeTranslation=pairs();
  const first=sent.find(m=>m.text==='ただし、残りの一割は真実だ。');b.deliverPageTranslation(first.id,'不过，剩下的一成是真的。');
- assert.deepEqual(pairs().map(p=>p[1]),[60,130],'a translation that comes in pushes the lines below it down');
+ assert.deepEqual(pairs(),beforeTranslation,'a late translation keeps the next Japanese line in its original place');
+ assert.deepEqual(pairs(),[['ただし、残りの一割は真実だ。',60,'dim'],['今日はその一割の話。',130,'bright']],'the earlier translation has one readable row');
  // E323: the game turned the page (wait marker moved up): the line that just arrived is the new page's first line, the rest go.
  say('新しいページの一文目。');assert.equal(pairs().length,3);
  b.islandPage.page({engine:'nvl',line:1,same:false,token:0});

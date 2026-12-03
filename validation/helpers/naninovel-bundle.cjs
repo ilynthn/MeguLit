@@ -45,4 +45,31 @@ function bundles(){
  const localization="; Japanese <ja> to Chinese <zh-Hans> localization document for 'Trial' Naninovel scenario script\n\n# Line1\n; "+text+'\n怀疑艾玛！';
  return [packBundle('CAB-script',cat(header,align(metadata),data),version),packBundle('CAB-locale',str(localization),version)];
 }
-module.exports={bundles};
+// A minimal serialized file with one type and several objects of that type.
+function assetBundle(type,fields,objects){
+ const desc=tree([type===49?'TextAsset':'MonoBehaviour','Base',fields]);
+ const before=align(cat(z(version),i32(19),Buffer.from([1]),i32(1),i32(type),Buffer.from([0,255,255]),
+  Buffer.alloc(type===114?32:16),desc,i32(0),i32(objects.length)));
+ let offset=0;
+ const entries=objects.map((object,i)=>{
+  const entry=cat(rid(i+1),rid(offset),i32(object.length),i32(0));
+  offset+=object.length;
+  return entry;
+ });
+ const meta=align(cat(before,...entries,i32(0),i32(0),i32(0),z('')));
+ const header=Buffer.alloc(48),start=header.length+meta.length;
+ header.writeUInt32BE(22,8);header.writeUInt32BE(meta.length,20);
+ header.writeBigUInt64BE(BigInt(start+offset),24);header.writeBigUInt64BE(BigInt(start),32);
+ return packBundle('CAB-table',cat(header,meta,...objects),version);
+}
+function textBundle(docs){
+ return assetBundle(49,[['string','m_Name'],['string','m_Script']],docs.map(([name,text])=>cat(str(name),str(text))));
+}
+function catalogBundle(tables){
+ const fields=[['string','m_Name'],vector('_items','Entry',[['string','_id'],['int','_version'],
+  ['Item','_item',[vector('_textField','Translation',[['int','_locale'],['string','_text']])]]])];
+ return assetBundle(114,fields,tables.map(([name,items])=>cat(str(name),i32(items.length),
+  ...items.map(([id,version,translations])=>cat(str(id),i32(version),i32(translations.length),
+   ...translations.map(([locale,value])=>cat(i32(locale),str(value))))))));
+}
+module.exports={bundles,textBundle,catalogBundle};
