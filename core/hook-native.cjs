@@ -854,7 +854,7 @@ class HookNative{
    if(!H.typed(m))return;
    if(m.bridgeSerial!==undefined&&m.bridgeSerial!==this.serial)return;
    if(!this.higurashiSourceActive())this.higurashiInput={serial:this.serial,source:new H.HigurashiSource()};
-   const line=this.higurashiInput.source.take(m);
+   const line=this.higurashiInput.source.take(m,this.scriptSync);
    if(!line)return;
    this.dialogueHook=H.SOURCE;this.sourceStream=H.SOURCE;
    this.deliverSource(this.originalTextFor(line.text,m),'live','',0,{...m,higurashiLine:line});return;

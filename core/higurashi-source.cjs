@@ -8,13 +8,14 @@ const typed=m=>m?.sourceName===SOURCE&&Number.isSafeInteger(m.higurashiGeneratio
   (m.higurashiLanguage===0||m.higurashiLanguage===1)&&typeof m.text==='string';
 
 class HigurashiSource {
-  take(message) {
+  take(message, script) {
     const generation=message.higurashiGeneration,mode=message.higurashiMode;
     const body=stripRichText(message.text.replace(/\\n|\r\n?/g,'\n'));
     const name=stripRichText(message.higurashiSpeaker||'').trim();
     if(this.generation!==generation||this.mode===0){
       this.text='';this.speaker='';this.samePage=false;this.generation=generation;
     }
+    const waited=this.mode===2; // Line_WaitForInput
     this.mode=mode;
     if(name&&name!==this.speaker){this.speaker=name;if(this.text)this.text='';}
     if(!body.trim()){
@@ -25,7 +26,14 @@ class HigurashiSource {
       }
       return null;
     }
-    const previous=this.text||'';
+    let previous=this.text||'';
+    // A wait can leave the preceding sentence on screen. Translate the next narration
+    // on its own when the script identifies consecutive rows and the first has ended.
+    if (waited && script && /^[^「『]*[。！？!?]\s*$/u.test(previous)) {
+      const before=script.find(previous), next=script.find(body);
+      if (before?.row.kind==='narration' && next?.row.kind==='narration' &&
+          next.position===before.position+1 && !next.row.continuesFrom) previous='';
+    }
     const text=previous+body.replace(/\n+$/,'');
     if(text.length>4000){this.text=body.trim();return {text:this.text,speaker:this.speaker,previous:'',samePage:false};}
     this.text=text;
