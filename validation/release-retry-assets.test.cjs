@@ -1,0 +1,60 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+const { test } = require('node:test');
+const assert = require('node:assert/strict');
+const { spawnSync, execFileSync } = require('node:child_process');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+
+test('retry completes the same unsigned draft with the original installer and ZIP', {
+  skip: process.platform !== 'win32' || spawnSync('git', ['--version']).status !== 0,
+}, t => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'release-retry-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const root = path.join(dir, 'repo');
+  const env = { ...process.env, TEMP: dir, GH_TOKEN: 'fixture', MEGULIT_ROOT: root, MEGULIT_WORK: dir };
+  delete env.PSModulePath;
+  const put = (name, data) => {
+    fs.mkdirSync(path.dirname(path.join(root, name)), { recursive: true });
+    fs.writeFileSync(path.join(root, name), data);
+  };
+  const fromRepo = name => fs.readFileSync(path.join(__dirname, '..', name), 'utf8');
+  put('Release.ps1', fromRepo('Release.ps1'));
+  put('tools/release-assets.ps1', fromRepo('tools/release-assets.ps1'));
+  put('tools/release-signing.ps1', fromRepo('tools/release-signing.ps1') + "\nfunction Get-ReleaseSignablePaths { 'MeguLit.exe' }\n");
+  put('tools/publish-signed-release.ps1', fromRepo('tools/publish-signed-release.ps1') + '\n' + fromRepo('validation/helpers/release-retry-api.ps1'));
+  put('tools/adapt-component-release-keys.cjs', '');
+  put('tools/native-stale.cjs', '');
+  put('tools/package-vc-runtime.ps1', 'function New-VcRuntimeReleaseFiles { @{} }');
+  put('tools/package-setup-exe.ps1', `param($ZipPath, $OutputPath)
+Copy-Item $ZipPath $OutputPath
+Add-Content $OutputPath ([guid]::NewGuid().ToString())
+Add-Content (Join-Path $env:TEMP packages.txt) (Get-FileHash $ZipPath).Hash`);
+  put('Build.ps1', 'Set-Content MeguLit.exe fixture');
+  put('.gitignore', '*.exe\n');
+  put('web/about.js', "export const VERSION='2.0.0';");
+  put('desktop/Cargo.toml', 'version = "2.0.0"');
+  put('desktop/Cargo.lock', 'name = "megulit"\nversion = "2.0.0"');
+  put('desktop/tauri.conf.json', '{"version": "2.0.0"}');
+  for (const name of ['README.md', 'Install MeguLit.cmd', 'setup/setup-vc-runtime.ps1', 'setup/setup-runtime.ps1',
+    'setup/vc-runtime.json', 'setup/uninstall.ps1', 'services/uninstall.cjs']) put(name, 'fixture');
+  put('notes.md', 'zh\n---\nen');
+  const git = (...args) => execFileSync('git', args, { cwd: root, windowsHide: true });
+  git('init', '-qb', 'main');
+  git('add', '.');
+  git('-c', 'user.name=Test', '-c', 'user.email=test@example.invalid', 'commit', '-qm', 'fixture');
+  git('remote', 'add', 'origin', '.');
+  const run = () => spawnSync('powershell.exe', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', 'Release.ps1',
+    '-Version', '2.0.0', '-Notes', 'notes.md', '-Unsigned'], { cwd: root, env, encoding: 'utf8', windowsHide: true });
+  const first = run();
+  assert.notEqual(first.status, 0);
+  assert.match(first.stderr, /simulated interrupted upload/);
+  const second = run();
+  assert.equal(second.status, 0, second.stderr);
+  const draft = JSON.parse(fs.readFileSync(path.join(dir, 'draft.json'), 'utf8'));
+  assert.equal(draft.draft, false);
+  assert.equal(draft.assets.length, 2);
+  const packages = fs.readFileSync(path.join(dir, 'packages.txt'), 'utf8').trim().split(/\r?\n/);
+  assert.equal(packages.length, 1, 'the retry packaged the release again');
+  assert.equal(draft.assets.find(a => a.name.endsWith('.zip')).digest, 'sha256:' + packages[0].toLowerCase());
+});

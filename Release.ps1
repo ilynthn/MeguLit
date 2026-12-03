@@ -105,6 +105,23 @@ if ($publish -and $Unsigned) {
 # ---------- resume state ----------
 $StateFile=Join-Path $env:TEMP "megulit-release-state-$Tag-dry.json";$State=@{head='';stages=@{}};$Resuming=$false
 $headNow=(G rev-parse HEAD)
+function Publish-SavedUnsignedRelease($directory) {
+  $saved = Get-Content -LiteralPath (Join-Path $directory 'unsigned-release.json') -Raw -Encoding UTF8 | ConvertFrom-Json
+  if ($saved.package.version -cne $Label -or $saved.package.tag -cne $Tag -or
+      $saved.package.sourceCommit -ne $headNow -or $saved.package.hotfix -ne [bool]$Hotfix -or
+      $saved.setup.name -cne $SetupAsset) { throw 'Saved unsigned files belong to a different release' }
+  Publish-ReleaseFiles $directory $saved.package $saved.setup $headNow
+  [IO.Directory]::Delete($directory, $true)
+}
+if ($publish -and $Unsigned) {
+  $mode = if ($Hotfix) { 'hotfix' } else { 'release' }
+  $savedDirectory = Join-Path $env:TEMP "megulit-unsigned-$Label-$mode-$headNow"
+  if ([IO.Directory]::Exists($savedDirectory)) {
+    Step "resume upload of the verified files for $Label at $headNow"
+    Publish-SavedUnsignedRelease $savedDirectory
+    return
+  }
+}
 if($DryRun -and $Restart -and (Test-Path $StateFile)){Remove-Item $StateFile -Force}
 if($DryRun -and (Test-Path $StateFile)){
  try{$s=Get-Content $StateFile -Raw|ConvertFrom-Json
@@ -330,8 +347,21 @@ if ($Unsigned) {
     version = $Label; tag = $Tag; sourceCommit = $headNow; hotfix = [bool]$Hotfix
     previousTag = $latest.tag_name; previousDigest = $want; files = $files
   }
-  Publish-ReleaseFiles $work $package (Get-ReleaseFile $setupPath) $headNow -DryRun:$DryRun
-  if ($publish) { Remove-Item -LiteralPath $work -Recurse -Force; return }
+  $setup = Get-ReleaseFile $setupPath
+  if ($publish) {
+    # Make all three assets and their original digests available together before the first upload.
+    $ready = [IO.Directory]::CreateDirectory((Join-Path $work 'upload')).FullName
+    foreach ($file in @($setup) + $files) {
+      [IO.File]::Move((Join-Path $work $file.name), (Join-Path $ready $file.name))
+    }
+    $saved = @{package=$package; setup=$setup} | ConvertTo-Json -Depth 5
+    [IO.File]::WriteAllText((Join-Path $ready 'unsigned-release.json'), $saved, (Utf8NoBom))
+    [IO.Directory]::Move($ready, $savedDirectory)
+    [IO.Directory]::Delete($work, $true)
+    Publish-SavedUnsignedRelease $savedDirectory
+    return
+  }
+  Publish-ReleaseFiles $work $package $setup $headNow -DryRun
 }
 G checkout -- web/about.js desktop/Cargo.toml desktop/tauri.conf.json desktop/Cargo.lock README.md
 Remove-Item -LiteralPath $StateFile -Force -ErrorAction SilentlyContinue
