@@ -86,6 +86,7 @@ const settingNames = {
  'draw.roles':'上报引擎绘制文字的角色',
  'draw.artRows':'图片文字、读音与翻译',
  'draw.artPages':'有预置文字与位置的图片',
+ 'draw.catalogFacingPages':'图鉴按左右两页排版',
  'draw.advhdInput':'采集 AdvHD 原始文字',
  'draw.cmvsInput':'采集 CMVS 原始文字',
  'draw.fvpInput':'采集 FVP 原始文字',

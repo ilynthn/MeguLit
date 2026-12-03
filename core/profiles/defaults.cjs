@@ -203,6 +203,8 @@ module.exports={
   /* Known rows of picture text, matched by the art reader. */
   artRows:[],
   artPages:[],
+  // Fit catalog readings and translations inside the left or right page of an open book.
+  catalogFacingPages:false,
   /* report each drawn run with its role (name / choice / button / menu / system); false = the kernel: names are not
      reported, link and choice text goes with the dialogue */
   roles:false,

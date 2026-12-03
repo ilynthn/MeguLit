@@ -120,7 +120,7 @@ static bool LayoutReplay(){
   static bool active=true;
   static int walks=0, reads=0, width=1280,height=720,btnType,lblType;
   struct Objects {int length;alignas(void*) void *item;};
-  static int catalog,rule,fieldToken;
+  static int catalog,rule,fieldToken,selectable;
   struct Rule {void *description;};
   static Rule rulePage{&label};
   static Objects buttons{1,&actor}, labels{1,&label},roots{1,&catalog},pages{1,&rulePage};
@@ -140,8 +140,10 @@ static bool LayoutReplay(){
     if(name=="get_gameObject"||name=="state")return self;
     if(name=="id")return (void*)L"a";
     if(name=="catalogRoots")return &roots;
+    if(name=="parent")return &catalog;
     if(name=="children"){
       if(*args==&rule)return &pages;
+      if(*args==&selectable)return &buttons;
       if(*args==&btnType){++walks;return &buttons;}
       return &labels;
     }
@@ -193,7 +195,17 @@ static bool LayoutReplay(){
   if(reads!=1)return false;
   Catalog::Tick(replayTime+160);
   printf("catalog stationary and scroll: glyph reads=%d reports=%zu\n",reads,records.size());
-  return reads==2&&records.size()==7&&records[5]==L"ToMe_NANICATALOG row 0 2 0 2 440 260 485 284";
+  if(reads!=2||records.size()!=7||records[5]!=L"ToMe_NANICATALOG row 0 2 0 2 440 260 485 284")return false;
+  // With UnityEngine.UI.Selectable known, the report carries each active control under the catalog root.
+  Catalog::getParent=(void*)"parent";Catalog::selectableType=&selectable;
+  records.clear();matrix.m[12]+=2;replayTime+=240;Catalog::Tick(replayTime);Catalog::Tick(replayTime+160);
+  printf("catalog controls: reports=%zu\n",records.size());
+  if(records.size()!=4||records[2]!=L"ToMe_NANICATALOG control 0 2 422 244 522 304"||records[3].rfind(L"ToMe_NANICATALOG end 0 2 ",0))return false;
+  // A click-catching backdrop over most of the screen is not reported.
+  rect={-400,-436,1280,720};
+  records.clear();matrix.m[12]-=2;replayTime+=480;Catalog::Tick(replayTime);Catalog::Tick(replayTime+160);
+  rect={-20,-20,100,60};
+  return records.size()==3&&!records[2].rfind(L"ToMe_NANICATALOG end 0 2 ",0);
 }
 int main() {
   using namespace NaninovelChoices;

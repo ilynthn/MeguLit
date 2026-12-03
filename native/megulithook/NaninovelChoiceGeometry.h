@@ -22,7 +22,8 @@ struct Classes {
        *gameObject=Class("UnityEngine.CoreModule","UnityEngine","GameObject"),
        *object=Class("UnityEngine.CoreModule","UnityEngine","Object"),
        *component=Class("UnityEngine.CoreModule","UnityEngine","Component"),
-       *scroll=Class("UnityEngine.UI","UnityEngine.UI","ScrollRect");
+       *scroll=Class("UnityEngine.UI","UnityEngine.UI","ScrollRect"),
+       *selectable=Class("UnityEngine.UI","UnityEngine.UI","Selectable");
   explicit Classes(const char *assembly):button(Class(assembly,"Naninovel.UI","ChoiceHandlerButton")) {}
 };
 static struct {
