@@ -4,7 +4,8 @@
    with no card, the full package still asks, a failed small package is put back and offered as the full one next time,
    and nothing is applied while the user is busy or a game is attached. Node modules only, MeguLit.exe is never started. */
 const test=require('node:test'),assert=require('node:assert/strict');
-const fs=require('fs'),os=require('os'),path=require('path'),crypto=require('crypto'),{spawnSync}=require('child_process');
+const fs=require('fs'),os=require('os'),path=require('path'),crypto=require('crypto');
+const makeZip=require('./helpers/hot-update-zip.cjs');
 const u=require('../services/update.cjs'),hot=require('../services/hot-update.cjs');
 const sha=b=>crypto.createHash('sha256').update(b).digest('hex');
 const D='ab12cd34ef56'+'0'.repeat(52);
@@ -21,16 +22,6 @@ function installRoot(){
  fs.writeFileSync(path.join(root,'data','icon-refresh.json'),JSON.stringify({version:'1.5.1'}));
  fs.writeFileSync(path.join(root,'MeguLit.exe'),'exe');fs.mkdirSync(path.join(root,'web'));fs.writeFileSync(path.join(root,'web','app.js'),'old');
  return root;
-}
-function makeZip(dir,files,manifest){
- const src=path.join(dir,'zsrc','MeguLit');
- for(const [p,body] of Object.entries(files)){const to=path.join(src,...p.split('/'));fs.mkdirSync(path.dirname(to),{recursive:true});fs.writeFileSync(to,body);}
- fs.writeFileSync(path.join(src,'hot.json'),JSON.stringify(manifest));
- const zip=path.join(dir,'hot-src.zip');
- /* 2026-11-19 (Signed build of v1.4.17 on the runner: HOT_MANIFEST_MISSING) .NET ZipFile with the MeguLit folder as base, not the Compress-Archive cmdlet, whose module comes from whatever PSModulePath the parent shell left */
- const env={...process.env,S:src,Z:zip};delete env.PSModulePath;
- const r=spawnSync('powershell.exe',['-NoProfile','-NonInteractive','-Command','Add-Type -AssemblyName System.IO.Compression.FileSystem; if(Test-Path -LiteralPath $env:Z){Remove-Item -LiteralPath $env:Z -Force}; [IO.Compression.ZipFile]::CreateFromDirectory($env:S,$env:Z,[IO.Compression.CompressionLevel]::Optimal,$true)'],{windowsHide:true,env});
- assert.equal(r.status,0,String(r.stderr));return zip;
 }
 /* a fake service: the bridge actions the page calls, with the update phases it goes through */
 function fakeService({phases=['downloading','ready'],install=async()=>({phase:'installed',hot:true}),readerGame=()=>false}={}){
