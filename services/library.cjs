@@ -3,7 +3,40 @@
 const fs=require('node:fs'),path=require('node:path'),crypto=require('node:crypto');
 const {openStore}=require('./store.cjs');
 const normalize=s=>String(s||'').normalize('NFKC').toLowerCase().replace(/[\s\p{P}\p{S}]+/gu,'');
-function signature(file,saved){try{const stat=fs.statSync(file);if(!stat.isFile())return null;if(saved?.size===stat.size&&saved?.mtime===stat.mtimeMs&&saved.ctime===stat.ctimeMs)return saved;const hash=crypto.createHash('sha256'),chunk=Buffer.alloc(1024*1024),fd=fs.openSync(file,'r');try{let length;while((length=fs.readSync(fd,chunk,0,chunk.length,null)))hash.update(chunk.subarray(0,length));}finally{fs.closeSync(fd);}return {size:stat.size,mtime:stat.mtimeMs,ctime:stat.ctimeMs,hash:hash.digest('hex')};}catch{return saved||null;}}
+const currentSignature=(stat,saved)=>saved?.size===stat.size&&saved.mtime===stat.mtimeMs&&saved.ctime===stat.ctimeMs;
+const signed=(stat,hash)=>({size:stat.size,mtime:stat.mtimeMs,ctime:stat.ctimeMs,hash:hash.digest('hex')});
+function signature(file,saved){
+ try{
+  const stat=fs.statSync(file);
+  if(!stat.isFile())return null;
+  if(currentSignature(stat,saved))return saved;
+  const prepared=memo?.get('s:'+file);
+  if(currentSignature(stat,prepared))return prepared;
+  const hash=crypto.createHash('sha256'),chunk=Buffer.alloc(1024*1024),fd=fs.openSync(file,'r');
+  try{let length;while((length=fs.readSync(fd,chunk,0,chunk.length,null)))hash.update(chunk.subarray(0,length));}
+  finally{fs.closeSync(fd);}
+  return signed(stat,hash);
+ }catch{return saved||null;}
+}
+async function prepareSignatures(db,items,cache,signal){
+ const saved=new Map();
+ for(const row of db.prepare("SELECT executable,original FROM games WHERE executable!='' AND json_valid(original)").all()){
+  const library=JSON.parse(row.original)?.library;
+  if(library?.executableSignature)saved.set(String(library.exe||row.executable).toLowerCase(),library.executableSignature);
+ }
+ for(const item of items){
+  signal?.throwIfAborted();
+  if(!item.exe||item.missing||item.steamRejected)continue;
+  try{
+   const stat=await fs.promises.stat(item.exe),prior=cache.get('s:'+item.exe)||saved.get(item.exe.toLowerCase());
+   if(!stat.isFile())continue;
+   if(currentSignature(stat,prior)){cache.set('s:'+item.exe,prior);continue;}
+   const hash=crypto.createHash('sha256');
+   for await(const chunk of fs.createReadStream(item.exe,{highWaterMark:1024*1024,signal}))hash.update(chunk);
+   cache.set('s:'+item.exe,signed(stat,hash));
+  }catch{signal?.throwIfAborted();/* signature handles missing or unreadable programs when applying the scan. */}
+ }
+}
 /* 2026-11-28 (owner: 1.4.26 游戏库刷新要等特别久) a reconcile resolves each path once: matchGame compares every scanned game with
    every row, and resolving a real path walks the disk (60 new games took 7 s, nearly all of it lstat). Outside a reconcile the
    disk is asked each time, as before. */
@@ -56,9 +89,14 @@ function activeGameForProgram(db,exe){
  const launchers=rows.filter(row=>canonical(launchTarget(row.executable)?.executable)===target);
  return launchers.length===1?launchers[0]:null;
 }
-function reconcile(root,items,{restoreRemoved=false,confirmedFolderMatches}={}){const db=openStore(root);let added=0,updated=0,committed=false;memo=new Map();db.exec('BEGIN IMMEDIATE');try{
- if(restoreRemoved){const revive=db.prepare('UPDATE games SET removed_at=NULL WHERE id=?');for(const row of db.prepare('SELECT id,executable,original FROM games WHERE removed_at IS NOT NULL').all())if(!JSON.parse(row.original||'{}').mergedInto&&row.executable&&fs.statSync(row.executable,{throwIfNoEntry:false})?.isFile())revive.run(row.id);}
+function* reconcileGames(db,root,items,{restoreRemoved=false,confirmedFolderMatches},importedLocales){
+ let added=0,updated=0;
+ if(restoreRemoved){const revive=db.prepare('UPDATE games SET removed_at=NULL WHERE id=?');for(const row of db.prepare('SELECT id,executable,original FROM games WHERE removed_at IS NOT NULL').all()){
+  yield;
+  if(!JSON.parse(row.original||'{}').mergedInto&&row.executable&&fs.statSync(row.executable,{throwIfNoEntry:false})?.isFile())revive.run(row.id);
+ }}
  for(const item of items){
+ yield;
  const existing=matchGame(db,item);
  if(item.steamRejected){
   if(existing&&existing.source!=='manual'){
@@ -80,6 +118,7 @@ function reconcile(root,items,{restoreRemoved=false,confirmedFolderMatches}={}){
  // The folder scanner's cache predates metadata fetched from the details page.
  // Keep that match for the same installation unless the scan identifies a different work.
  const next=original.library;
+ if(sameProgram&&saved.hook==='verified')next.hook='verified';
  if((item.source==='folder'||item.source==='manual')&&saved.source===item.source&&item.dir&&canonical(saved.dir)===canonical(item.dir)
     &&sameProgram&&saved.vndbId&&!item.appid&&(!item.vndbId||item.vndbId===saved.vndbId||confirmedFolderMatches?.has(item.dir)===false)
     &&(!saved.executableSignature||saved.executableSignature.hash===next.executableSignature?.hash)){
@@ -104,12 +143,78 @@ function reconcile(root,items,{restoreRemoved=false,confirmedFolderMatches}={}){
  if(existing){db.prepare("UPDATE games SET title=?,executable=?,cover=CASE WHEN ? THEN ? WHEN cover='' AND ?!='' THEN ? ELSE cover END,source=?,original=? WHERE id=?").run(title,executable,Number(coverChanged),cover,cover,cover,existing.source==='manual'?'manual':item.source||existing.source,JSON.stringify(original),existing.id);updated++;}
  else if(!item.missing){
   /* E370: a newly added game picks up a matching shared adaptation record (stream memory, locale mode; the layout waits for its first launch) */
-  if(executable&&fs.existsSync(executable))try{require('./shared-adaptation.cjs').importFor(root,{executable,engine:item.engine||'',library:original.library,cheap:true});}catch{}
+  if(importedLocales?.has(item)){if(!original.library.localeMode)original.library.localeMode=importedLocales.get(item);}
+  else if(executable&&fs.existsSync(executable))try{
+   const imported=require('./shared-adaptation.cjs').importFor(root,{executable,engine:item.engine||'',library:original.library,cheap:true});
+   if(imported.applied.includes('locale'))importedLocales?.set(item,original.library.localeMode);
+  }catch{}
   const legacy=Number.isSafeInteger(item.mediaId)?item.mediaId:null,preferred=legacy==null?'':'game-'+legacy;
   const id=preferred&&!db.prepare('SELECT 1 FROM games WHERE id=?').get(preferred)?preferred:'game-'+crypto.randomUUID();
   /* the title a scan found, or the program name; core/library-title.cjs tells a folder or program name from a work's */
   const title=item.title||path.win32.basename(item.exe||'');original.titleSource=require('../core/library-title.cjs').scanned(title,executable);
   db.prepare('INSERT INTO games(id,legacy_id,title,executable,cover,source,original) VALUES(?,?,?,?,?,?,?)').run(id,legacy,title,executable,cover,item.source||'scan',JSON.stringify(original));added++;
  }
- }db.exec('COMMIT');committed=true;if(added)try{require('./library-dedupe.cjs').dedupe(db,root);}catch(error){console.warn('library dedupe',error.message);}require('./series.cjs').autoGroup(db,root);return {added,updated};}catch(e){if(!committed)db.exec('ROLLBACK');throw e;}finally{memo=null;db.close();}}
+ }
+ return {added,updated};
+}
+function reconcile(root,items,options={}){
+ const db=openStore(root);
+ function batch(steps,budget,cache){
+  const deadline=performance.now()+budget;
+  memo=cache;
+  try{
+   let step;
+   do{step=steps.next();}while(!step.done&&performance.now()<deadline);
+   return step;
+  }finally{memo=null;}
+ }
+ function transaction(work){
+  db.exec('BEGIN IMMEDIATE');
+  try{const result=work();db.exec('COMMIT');return result;}
+  catch(error){db.exec('ROLLBACK');throw error;}
+ }
+ function finish(result){
+  if(result.added)try{require('./library-dedupe.cjs').dedupe(db,root);}catch(error){console.warn('library dedupe',error.message);}
+  require('./series.cjs').autoGroup(db,root);
+  return result;
+ }
+ async function scan(){
+  const {setImmediate:nextTurn}=require('node:timers/promises');
+  const signatures=new Map();
+  await prepareSignatures(db,items,signatures,options.signal);
+  // Match against a connection-local working copy. Later games see earlier matches, while
+  // the service can still read and write the live library until the single final commit.
+  const columns='id,legacy_id,title,executable,cover,source,original,removed_at';
+  const importedLocales=new Map();
+  for(;;){
+   db.exec(`CREATE TEMP TABLE scan_base AS SELECT ${columns} FROM main.games;
+    CREATE TEMP TABLE games AS SELECT * FROM scan_base;
+    CREATE UNIQUE INDEX temp.scan_ids ON games(id);
+    CREATE UNIQUE INDEX temp.scan_legacy ON games(legacy_id);`);
+   try{
+    const steps=reconcileGames(db,root,items,options,importedLocales),cache=new Map(signatures);
+    let step;
+    do{
+     options.signal?.throwIfAborted();
+     step=batch(steps,24,cache);
+     if(!step.done)await nextTurn();
+    }while(!step.done);
+    const applied=transaction(()=>{
+     // A game may have been edited or added during the scan. Re-match against the
+     // new rows in that case. Writes to vocabulary or reading history need no retry.
+     if(db.prepare(`SELECT EXISTS(SELECT ${columns} FROM main.games EXCEPT SELECT * FROM scan_base)
+       OR EXISTS(SELECT * FROM scan_base EXCEPT SELECT ${columns} FROM main.games) AS changed`).get().changed)return false;
+     db.exec(`INSERT INTO main.games(${columns})
+      SELECT * FROM (SELECT * FROM temp.games EXCEPT SELECT * FROM scan_base) WHERE true
+      ON CONFLICT(id) DO UPDATE SET title=excluded.title,executable=excluded.executable,cover=excluded.cover,
+        source=excluded.source,original=excluded.original,removed_at=excluded.removed_at`);
+     return true;
+    });
+    if(applied)return step.value;
+   }finally{db.exec('DROP TABLE temp.games; DROP TABLE temp.scan_base');}
+  }
+ }
+ if(options.responsive)return scan().then(finish).finally(()=>db.close());
+ try{return finish(transaction(()=>batch(reconcileGames(db,root,items,options),Infinity,new Map()).value));}finally{db.close();}
+}
 module.exports={reconcile,matchGame,activeGameForProgram,signature};

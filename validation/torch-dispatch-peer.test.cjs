@@ -60,7 +60,7 @@ function runtime(fail=''){
  }};
  const deps={'./story-analysis.cjs':{stop(){events.push('story-stop');return new Promise(resolve=>{releaseStory=()=>{events.push('story-ended');resolve();};});}},'./torch-receive.cjs':receiver,'./store.cjs':store,'./library-scan.cjs':require(path.join(sourceRoot,'services/library-scan.cjs')),'./library.cjs':{reconcile(){events.push('reconcile');if(fail==='reconcile')throw Error('DB_RECONCILE_FAILED');return {};}}};
  const {Runtime}=cjs('services/runtime.cjs',deps),r=new Runtime(fixtureRoot);
- r.config=()=>({});r.libraryOnly=()=>false;r.library=()=>({scan:async()=>events.push('scan'),load:()=>({games:[]}),read:()=>({folders:[]})});r.metadata=()=>({enqueue(){events.push('metadata');}});
+ r.config=()=>({});r.libraryOnly=()=>false;r.library=()=>({scan:async()=>events.push('scan'),scanGames:async()=>[],read:()=>({folders:[]})});r.metadata=()=>({enqueue(){events.push('metadata');}});
  return {r,events,queued,release:()=>release(),releaseStory:()=>releaseStory()};
 }
 test('actual library_scan reconciles/reads DB before bulk-default receiver queue',async()=>{

@@ -34,3 +34,29 @@ test('refresh preserves a user-edited game name, cover and Japanese locale overr
  const root=fs.mkdtempSync(path.join(os.tmpdir(),'megulit-scan-preserve-'));t.after(()=>fs.rmSync(root,{recursive:true,force:true}));let db=openStore(root);db.prepare('INSERT INTO games(id,title,executable,cover,original) VALUES(?,?,?,?,?)').run('custom','My title','E:\\Games\\game.exe','custom-cover.png',JSON.stringify({library:{localeMode:'off'},hook:{saved:true}}));db.close();
  reconcile(root,[{title:'Catalog title',exe:'E:\\Games\\game.exe',cover:'catalog-cover.jpg',localeMode:'auto'}]);db=openStore(root);try{const row=db.prepare('SELECT * FROM games WHERE id=?').get('custom');assert.equal(row.title,'My title');assert.equal(row.cover,'custom-cover.png');assert.equal(JSON.parse(row.original).library.localeMode,'off');assert.equal(JSON.parse(row.original).hook.saved,true);}finally{db.close();}
 });
+
+test('a responsive scan publishes all games together and keeps edits made during matching',async t=>{
+ const root=fs.mkdtempSync(path.join(os.tmpdir(),'megulit-scan-commit-'));
+ const db=openStore(root);
+ t.after(()=>{db.close();fs.rmSync(root,{recursive:true,force:true});});
+ const item=title=>({title,dir:path.join(root,title),exe:path.join(root,title,'game.exe'),source:'folder'});
+ const kept=item('Kept'),fresh=item('Fresh');
+ db.prepare('INSERT INTO games(id,title,executable) VALUES(?,?,?)').run('kept',kept.title,kept.exe);
+ const patch=require('../services/patch-swap.cjs'),inspect=patch.status;
+ let visible;
+ t.mock.method(patch,'status',(...args)=>{
+  if(args[1]==='kept'&&visible===undefined){
+   visible=db.prepare('SELECT COUNT(*) AS n FROM games').get().n;
+   db.prepare('UPDATE games SET title=?,cover=? WHERE id=?').run('My edit','my-cover.png','kept');
+  }
+  return inspect(...args);
+ });
+ assert.deepEqual(await reconcile(root,[fresh,kept],{responsive:true}),{added:1,updated:1});
+ assert.equal(visible,1,'another connection sees the previous complete library during matching');
+ const saved=db.prepare('SELECT title,cover FROM games WHERE id=?').get('kept');
+ assert.equal(saved.title,'My edit');assert.equal(saved.cover,'my-cover.png');
+
+ db.exec("CREATE TRIGGER reject_game BEFORE INSERT ON games WHEN NEW.title='Rejected' BEGIN SELECT RAISE(ABORT,'scan failed'); END");
+ await assert.rejects(reconcile(root,[item('Another'),item('Rejected')],{responsive:true}),/scan failed/);
+ assert.equal(db.prepare('SELECT COUNT(*) AS n FROM games').get().n,2,'a failed publish leaves the previous library intact');
+});
