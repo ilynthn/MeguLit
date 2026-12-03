@@ -114,9 +114,10 @@ test('the home card fades out when the pointer leaves, picks the fade up again w
 <script type="module">import {qqPillHTML,wireQQCard} from '/web/qq-group.js';
 const root=document.querySelector('.tv-home');root.querySelector('.tv-caps').insertAdjacentHTML('beforeend',qqPillHTML('zh',s=>String(s)));
 wireQQCard(root.querySelector('.qq-anchor'),{locale:'zh',api:async()=>({opened:true}),toast(){},copy:async()=>{}});
-/* one sample a frame for ms: [hidden, aria-expanded, opacity] */
-window.watch=ms=>new Promise(done=>{const c=document.querySelector('.qq-card'),p=document.querySelector('.qq-pill'),out=[],t0=performance.now();
- const f=()=>{out.push([c.hidden,p.getAttribute('aria-expanded'),c.hidden?0:Number(getComputedStyle(c).opacity)]);performance.now()-t0<ms?requestAnimationFrame(f):done(out);};f();});
+/* one sample a frame for ms: [hidden, aria-expanded, opacity, the pointer has come onto the capsule or the card since the watch began] */
+window.watch=ms=>new Promise(done=>{const a=document.querySelector('.qq-anchor'),c=a.querySelector('.qq-card'),p=a.querySelector('.qq-pill'),out=[],t0=performance.now();let entered=false;
+ a.addEventListener('pointerenter',()=>{entered=true;},{once:true});
+ const f=()=>{out.push([c.hidden,p.getAttribute('aria-expanded'),c.hidden?0:Number(getComputedStyle(c).opacity),entered]);performance.now()-t0<ms?requestAnimationFrame(f):done(out);};f();});
 window.fading=()=>new Promise(done=>{const c=document.querySelector('.qq-card'),t0=performance.now();const f=()=>{const o=Number(getComputedStyle(c).opacity);(!c.hidden&&o<.8&&o>.2)||performance.now()-t0>1500?done(c.hidden?-1:o):requestAnimationFrame(f);};f();});
 window.ready=true;</script>`;
  try{
@@ -135,23 +136,30 @@ window.ready=true;</script>`;
   const away=()=>move(20,400);
   let at=await pill();await move(at[0],at[1]);await sleep(500);
   assert.equal(await cdp.evaluate(`getComputedStyle(document.querySelector('.qq-card')).transitionProperty`),'opacity, transform','only opacity and transform move');
+  /* the fades are played at a tenth of their speed, so that a slow machine (the CI runner) still sees them frame by frame and the
+     pointer gets back while the card is part faded: at full speed the 0.14 s fade could be over before the next mouse event arrived */
+  await cdp.send('Animation.enable');await cdp.send('Animation.setPlaybackRate',{playbackRate:.1});
   /* leaving: the card is still on screen, part faded, after it has closed; then it is hidden */
-  let watching=cdp.evaluate('watch(900)');await away();let seen=await watching;
+  let watching=cdp.evaluate('watch(2600)');await away();let seen=await watching;
   const closing=seen.filter(([hidden,expanded,opacity])=>!hidden&&expanded==='false'&&opacity>.05&&opacity<.95);
   assert.ok(closing.length>=3,'the card fades out over several frames after it closes, saw '+closing.length);
-  assert.deepEqual(seen.at(-1),[true,'false',0],'and is hidden when the fade ends');
-  /* coming back while it fades: it is never hidden and only gets more opaque from where it was */
-  await move(at[0],at[1]);await sleep(500);await away();
-  const from=await cdp.evaluate('fading()');assert.ok(from>.2&&from<.8,'caught mid-fade at '+from);
-  watching=cdp.evaluate('watch(600)');await move(at[0],at[1]);seen=await watching;
-  assert.ok(seen.every(([hidden])=>!hidden),'the card stays while the pointer comes back');
-  assert.ok(seen.every(([,,opacity],i)=>opacity>=from-.1&&(!i||opacity>=seen[i-1][2]-.02)),'no jump back to transparent, no flicker');
-  assert.deepEqual(seen.at(-1),[false,'true',1],'and ends fully shown');
+  assert.deepEqual(seen.at(-1).slice(0,3),[true,'false',0],'and is hidden when the fade ends');
+  /* coming back while it fades: from the frame the pointer is back, the card is never hidden and only gets more opaque from where it was */
+  await cdp.send('Animation.setPlaybackRate',{playbackRate:1});await move(at[0],at[1]);await sleep(500);await cdp.send('Animation.setPlaybackRate',{playbackRate:.1});
+  await away();const from=await cdp.evaluate('fading()');assert.ok(from>.2&&from<.8,'caught mid-fade at '+from);
+  watching=cdp.evaluate('watch(3200)');await move(at[0],at[1]);seen=await watching;
+  const back=seen.findIndex(sample=>sample[3]);assert.ok(back>0,'the pointer came back during the watch');
+  const before=seen[back-1],after=seen.slice(back);
+  assert.ok(!before[0]&&before[2]>.05&&before[2]<.95,'the pointer came back while the card was part faded, at '+before[2]);
+  assert.ok(after.every(([hidden])=>!hidden),'the card stays while the pointer comes back');
+  assert.ok(after.every(([,,opacity],i)=>opacity>=(i?after[i-1][2]:before[2])-.02),'no jump back to transparent, no flicker: '+JSON.stringify([before[2],...after.slice(0,12).map(sample=>sample[2])]));
+  assert.deepEqual(seen.at(-1).slice(0,3),[false,'true',1],'and ends fully shown');
+  await cdp.send('Animation.setPlaybackRate',{playbackRate:1});
   /* prefers-reduced-motion: no fade either way, the card just goes */
   await motion('reduce');
   watching=cdp.evaluate('watch(700)');await away();seen=await watching;
   assert.equal(seen.filter(([hidden,,opacity])=>!hidden&&opacity<1).length,0,'reduced motion: nothing fades');
-  assert.deepEqual(seen.at(-1),[true,'false',0],'reduced motion: it still closes');
+  assert.deepEqual(seen.at(-1).slice(0,3),[true,'false',0],'reduced motion: it still closes');
   await motion('no-preference');
   /* the smallest window, the default one and a full screen: the whole card is inside each, and it grows with the window */
   const widths=[];
