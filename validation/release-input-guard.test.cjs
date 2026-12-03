@@ -35,6 +35,9 @@ test('unsigned release refuses changed and untracked package inputs before build
   put('WebView2Loader.dll', 'tracked test loader');
   put('.gitignore', '*.exe\n*.local\n');
   put('notes.md', 'zh\n---\nen');
+  // Release.ps1 reads the Unity text plugin pack list and refuses a package without its files
+  put('setup/unity-text/LICENSES.txt', 'fixture');
+  put('setup/unity-text/pack.json', JSON.stringify({ files: [{ path: 'LICENSES.txt', size: 7 }] }));
   put('run.ps1', `function Invoke-RestMethod {
   if (-not $env:PACKAGE_STAGE) { throw 'reached previous release lookup' }
   $asset = 'MeguLit-v1.0.0-win-x64.zip'
