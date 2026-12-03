@@ -129,3 +129,58 @@ test('switching the interface language with the menu open rewords the 内嵌 pan
  assert.equal(seen.ja[0][0],'文字が違う・反応しない？');assert.match(seen.ja[0][1],/[぀-ヿ]/);
  assert.deepEqual(seen.zh[0],seen.zh[1],'back in Chinese it reads as it did at first');assert.equal(seen.zh[0][0],'文字不对或没反应？');
 });
+
+/* 2026-12-03 (owner, test pack combined-1203c, 制服カノジョ３ connected, English and Japanese interface): the 文字来源 card at the top of
+   the 内嵌 panel stayed in Chinese: 「文字来源 · 读内存（Hook）」「文本流：… · 直接从游戏内存取字，最准确」「已连上游戏，读到了 40 个字」
+   「读内存没取到时，用图形识别兜底」 and its hint. The card (web/reader/modules/source-indicator.js) has the three wordings and chose
+   one when the page loaded, before the interface language is known. The page is loaded as the app loads it, the game is connected
+   with a text stream as the bridge reports it, and the card is read in each language, in every state of the text source. */
+test('the 文字来源 card of a connected game reads in the interface language, and follows a language change',{skip:!hasEdge&&'Edge not installed',timeout:180000},async t=>{
+ const temp=fs.mkdtempSync(path.join(process.env.MEGULIT_WORK||os.tmpdir(),'megulit-source-card-'));
+ t.after(()=>{try{fs.rmSync(temp,{recursive:true,force:true});}catch{}});
+ const server=await serve();
+ t.after(()=>new Promise(done=>{server.closeAllConnections?.();server.close(()=>done());}));
+ const cdp=await startEdge(path.join(temp,'edge'));
+ t.after(async()=>{await cdp.stop();await sleep(400);});
+ await openAppPage(cdp,'reader',`http://127.0.0.1:${server.address().port}/reader/index.html`);
+ const seen=await cdp.evaluate(`(async()=>{const w=ms=>new Promise(r=>setTimeout(r,ms)),b=__megulitChinese,out={};{const O=window.MeguLitOnboarding;if(O)localStorage.setItem(O.KEY,JSON.stringify(O.stop(O.clean(null))));}
+  __megulitMode.set('translation');b.galStatus({bound:true,interfaceMode:'translation'});b.toggleGalMenu();await w(600);
+  const stream={id:'1:2:0',name:'TMP_Text',code:'EXHMXF2@Unity.TextMeshPro:TMPro:TMP_Text:set_text:1:JIT:UNITY',sample:'',embeddable:true,selected:true};
+  const connected={type:'hook',hookActive:true,processAttached:true,streamSelected:true,receivedText:true,hookCaptureCharacters:40,hookVisualVerified:true,hookThreads:[stream]};
+  const states={
+   hook:{...connected,textSource:{kind:'hook',stream:'TMP_Text'}},
+   hookNoSource:{...connected,textSource:undefined},
+   notHidden:{...connected,hookVisualVerified:false,textSource:{kind:'hook',stream:'TMP_Text'}},
+   waiting:{...connected,receivedText:false,hookCaptureCharacters:0,textSource:{kind:'hook',stream:'TMP_Text'}},
+   script:{...connected,textSource:{kind:'script'}},
+   ocrNoStream:{...connected,textSource:{kind:'ocr',reason:'no-stream'}},
+   ocrStalled:{...connected,textSource:{kind:'ocr',reason:'stalled'}},
+   ocrGarbled:{...connected,textSource:{kind:'ocr',reason:'garbled'}},
+   ocrUser:{...connected,textSource:{kind:'ocr',reason:'user'}},
+   none:{type:'hook',hookActive:false,processAttached:false,receivedText:false,hookCaptureCharacters:0,hookThreads:[],textSource:{kind:'none'}},
+  };
+  const shown=el=>{for(let n=el;n&&n.nodeType===1;n=n.parentElement){const cs=getComputedStyle(n);if(cs.display==='none'||cs.visibility==='hidden'||n.hidden)return false;}return el.getClientRects().length>0;};
+  /* what the card shows: its visible texts, its label for screen readers, and the 图形识别中 chip on the reading window */
+  const read=()=>{const card=[...document.querySelectorAll('.megulit-cn-dialog[open] .megulit-src')].find(shown);if(!card)return null;const texts=[];
+   const walk=document.createTreeWalker(card,NodeFilter.SHOW_TEXT);let n;while((n=walk.nextNode())){const v=n.nodeValue.trim();if(v&&shown(n.parentElement))texts.push(v);}
+   texts.push('label: '+(card.getAttribute('aria-label')||''));const chip=document.querySelector('.megulit-src-chip');if(chip)texts.push('chip: '+chip.textContent.trim(),'chip tip: '+chip.title);return texts;};
+  for(const tab of [...document.querySelectorAll('.megulit-cn-dialog[open] [data-menu-key]')]){tab.click();await w(250);if([...document.querySelectorAll('.megulit-cn-dialog[open] .megulit-src')].some(shown))break;}
+  for(const lang of ['zh','en','ja','zh']){window.__megulitI18n.set(lang);await w(300);const pass={};
+   for(const [name,s] of Object.entries(states)){b.galStatus(s);await w(120);pass[name]=read();}(out[lang]||(out[lang]=[])).push(pass);}
+  return out;})()`);
+ const names=Object.keys(seen.zh[0]);assert.equal(names.length,10);
+ for(const name of names)assert.ok(Array.isArray(seen.zh[0][name])&&seen.zh[0][name].length>=4,'the card is on screen in state '+name+': '+JSON.stringify(seen.zh[0][name]));
+ /* the state the owner looked at */
+ assert.deepEqual(seen.zh[0].hook,['文字来源 · 读内存（Hook）','文本流：TMP_Text · 直接从游戏内存取字，最准确','已连上游戏，读到了 40 个字，原文已藏好','读内存没取到时，用图形识别兜底','关闭后只读内存，不会再出现识别错字；但图片里的字（标题卡等）读不到','label: 文字来源']);
+ assert.deepEqual(seen.en[0].hook,['Text source · Memory hook','Stream: TMP_Text · Read straight from the game\'s memory, the most accurate','Connected, read 40 characters, original hidden','Fall back to picture recognition when memory reading gets nothing','Off: memory only, no misrecognised characters, but text inside pictures (title cards) is not read','label: Text source']);
+ assert.deepEqual(seen.ja[0].hook,['テキストの取得元 · メモリ読み取り（フック）','ストリーム：TMP_Text · ゲームのメモリから直接取得。最も正確です','接続済み、40 文字を読み取りました、原文は非表示です','メモリから取れないとき画面認識で補う','オフ：メモリのみ。誤認識は出ませんが、画像内の文字（タイトルカード等）は読めません','label: テキストの取得元']);
+ /* every state: English has no Chinese or Japanese character or full-width punctuation left, Japanese is
+    not the Chinese text (the state the owner saw is compared word for word above), and back in Chinese the card reads as it did at first */
+ const left={en:[],ja:[]};
+ for(const name of names){
+  seen.en[0][name].forEach(v=>{if(/[　-ヿ㐀-鿿＀-￯]/.test(v))left.en.push(name+': '+v);});
+  seen.ja[0][name].forEach((v,i)=>{if(v===seen.zh[0][name][i])left.ja.push(name+': '+v);});
+ }
+ assert.deepEqual(left,{en:[],ja:[]},'texts of the card without wording in a language');
+ assert.deepEqual(seen.zh[1],seen.zh[0],'back in Chinese');
+});
