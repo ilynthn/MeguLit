@@ -103,7 +103,9 @@
   box.querySelector('[data-gf-apply]').hidden=!s.apply;box.querySelector('[data-gf-rescan]').disabled=busy;
  }
  b.gameFontsRefresh=paint;addEventListener('megulit-language-change',paint);
- document.addEventListener('change',e=>{if(e.target?.matches?.('select[name=galJapaneseFont],select[name=galChineseFont]'))setTimeout(paint,50);},true);
+ /* 游戏原字体（自动） picked in the list while a font chosen by hand is in use: the same as the 恢复为游戏原字体 button */
+ document.addEventListener('change',e=>{if(e.target?.matches?.('select[name=galJapaneseFont]')&&e.target.value==='@game'&&prefs().japaneseFontSource==='user')send({type:'gameFontFollow'});
+  if(e.target?.matches?.('select[name=galJapaneseFont],select[name=galChineseFont]'))setTimeout(paint,50);},true);
  let queued=false;new MutationObserver(()=>{if(queued)return;queued=true;requestAnimationFrame(()=>{queued=false;if(document.querySelector('.megulit-cn-dialog select[name=galJapaneseFont]')&&(!document.querySelector('.megulit-cn-dialog .megulit-gamefont')||document.querySelector('select[name=galJapaneseFont]:not([data-gf-done])'))){for(const s of document.querySelectorAll('select[name=galJapaneseFont]'))s.dataset.gfDone='1';paint();}});}).observe(document.documentElement,{childList:true,subtree:true});
  send({type:'gameFontsLoad'});
 })();
