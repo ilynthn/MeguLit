@@ -15,6 +15,7 @@
 #include "NaninovelChoices.h"
 extern ThreadParam MeguLitEmbedTp;
 #include "Il2cppUiHide.h"
+#include "UtageRead.h"
 namespace
 {
 
@@ -47,7 +48,10 @@ namespace
     if (ugui)
       Il2cppUiHide::Saw((void *)context->argof_thiscall());
     if (auto sw = commonsolvemonostring(value))
+    {
+      if (ugui) UtageRead::Observe((void *)context->argof_thiscall(), sw->data(), sw->size());
       buffer->from(sw.value());
+    }
   }
   void tmpfilter(TextBuffer *buffer, HookParam *)
   {
@@ -420,7 +424,10 @@ namespace
       std::unique_ptr<monoil2cpp> runtime(il2cpp ? create_il2cpp_runtime(module) : create_mono_runtime(module));
       g_monoil2cpp = runtime.get();
       if (il2cpp)
+      {
+        UtageRead::Bind(module);
         Il2cppDraw::Arm(module); /* engine-draw: only a watcher until the game's diff turns draw.roles on */
+      }
       if (il2cpp)
         Il2cppUiHide::Arm(module, []()
                           { functioninfo frame{"UnityEngine.UI", "UnityEngine.UI", "CanvasUpdateRegistry", "PerformUpdate", 0, 1, uguiframe, false, false};

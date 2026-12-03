@@ -1206,7 +1206,7 @@ static bool GdiProbeable(Candidate c){return c!=null&&!c.embed&&!ConversionHook(
    // Several streams (MAGES engines send each line twice): the first engine stream that carries a real Japanese line
    // is taken; name, mail, choice and plain GDI/API drawing streams are not.
    else if(Selected!=""&&c!=null&&c.embed&&tp.Key()!=Selected&&Candidates.ContainsKey(Selected)&&!Candidates[Selected].embed&&Candidates[Selected].sample==c.sample&&!String.IsNullOrWhiteSpace(c.sample)){Diagnostic("prefer embeddable "+c.name+" over "+Candidates[Selected].name);Select(tp.Key());}
-   else if((Selected==""||(StaleMemory()&&tp.Key()!=Selected)||(tp.Key()!=Selected&&SelectedUnreadableRun>=2&&SelectedReadableRun<2))&&c!=null&&c.role!=2&&c.role!=3&&!c.firstGlyphs&&!AutoSkipped(c.name)&&!AutoSelectSkipped(c.name)&&text.Length<=600&&System.Text.RegularExpressions.Regex.IsMatch(text,"[぀-ヿ]")&&(System.Text.RegularExpressions.Regex.Matches(text,"[぀-ヿ一-鿿]").Count>=4||ProfileFirstGlyphSiblings&&Selected==""&&QuotedLine(text))&&(!EmbedTextPolicy.Unreadable(text)||EmbedTextPolicy.EngineText(c.code))){bool leave=Selected!=""&&SelectedUnreadableRun>=2;FromMemory=false;if(leave){MemorySaved=false;Diagnostic("leave unreadable stream "+Selected+" ("+SelectedUnreadableRun+" lines in a row) for "+c.name);}SelectedUnreadableRun=0;SelectedReadableRun=0;Select(tp.Key());Diagnostic("auto-select "+c.name+" (first dialogue stream of "+Candidates.Count+")");}/* 2026-11-15 (沙耶の唄: the auto-select took Nitroplus3, whose every line is UTF-8 read as Shift-JIS, and the Japanese NitroPlus stream stayed aux): a stream is never auto-selected on an unreadable line, and a selected stream that gives two unreadable lines in a row is left for the next stream with a readable dialogue line */if(Enabled&&tp.Key()==Selected){if(EmbedTextPolicy.Unreadable(text)&&(c==null||!EmbedTextPolicy.EngineText(c.code)))SelectedUnreadableRun++;else{SelectedUnreadableRun=0;SelectedReadableRun++;}}if(Enabled&&tp.Key()==Selected){string latest=EmbedBatch.LastLine(text,DateTime.UtcNow);string final=ProfileArtemisQuoteSpans&&name=="Artemis64x"&&!SkipHeld?EmbedBatch.ArtemisQuoteLine(text,DateTime.UtcNow):latest;bool artemisJoined=final!=latest;if(final!=text){Diagnostic("coalesced source batch chars="+text.Length+" final="+final.Length);if(!artemisJoined)ChoiceBatch(name,EmbedBatch.Recent(DateTime.UtcNow));text=final;}if(text.Length>4000)text=text.Substring(0,4000);text=StripCodes(text);{bool wasZh=HookTarget.ChineseText;HookTarget.ObserveLanguage(text);if(HookTarget.ChineseText!=wasZh){MarkAllEmbedDirty();ScheduleEmbedSync();}}ReceivedText=true;LastSourceAt=DateTime.UtcNow;Diagnostic("source id="+tp.Key()+" chars="+text.Length);GlyphLine(text);List<string> pageParts=null;double pageAge=0;if(final==text&&!SkipHeld&&!artemisJoined)pageParts=EmbedBatch.Parts(text,DateTime.UtcNow,out pageAge);if(pageParts!=null){Diagnostic("source parts="+pageParts.Count+" age="+(int)pageAge);Emit(new{type="hookSource",text=text,sourceName=name,sourceCode=code,hookActive=true,streamProbe=probe,parts=pageParts.ToArray(),partsAgeMs=(int)pageAge});}else Emit(new{type="hookSource",text=text,sourceName=name,sourceCode=code,hookActive=true,streamProbe=probe});if(File.Exists(Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"enable-hook-probe.flag"))&&Interlocked.Exchange(ref ProbePending,1)==0)new Thread(delegate(){try{Thread.Sleep(250);CaptureProbe();}finally{ProbePending=0;}}){IsBackground=true,Priority=ThreadPriority.BelowNormal}.Start();}}}
+   else if((Selected==""||(StaleMemory()&&tp.Key()!=Selected)||(tp.Key()!=Selected&&SelectedUnreadableRun>=2&&SelectedReadableRun<2))&&c!=null&&c.role!=2&&c.role!=3&&!c.firstGlyphs&&!AutoSkipped(c.name)&&!AutoSelectSkipped(c.name)&&text.Length<=600&&System.Text.RegularExpressions.Regex.IsMatch(text,"[぀-ヿ]")&&(System.Text.RegularExpressions.Regex.Matches(text,"[぀-ヿ一-鿿]").Count>=4||ProfileFirstGlyphSiblings&&Selected==""&&QuotedLine(text))&&(!EmbedTextPolicy.Unreadable(text)||EmbedTextPolicy.EngineText(c.code))){bool leave=Selected!=""&&SelectedUnreadableRun>=2;FromMemory=false;if(leave){MemorySaved=false;Diagnostic("leave unreadable stream "+Selected+" ("+SelectedUnreadableRun+" lines in a row) for "+c.name);}SelectedUnreadableRun=0;SelectedReadableRun=0;Select(tp.Key());Diagnostic("auto-select "+c.name+" (first dialogue stream of "+Candidates.Count+")");}/* 2026-11-15 (沙耶の唄: the auto-select took Nitroplus3, whose every line is UTF-8 read as Shift-JIS, and the Japanese NitroPlus stream stayed aux): a stream is never auto-selected on an unreadable line, and a selected stream that gives two unreadable lines in a row is left for the next stream with a readable dialogue line */if(Enabled&&tp.Key()==Selected){if(EmbedTextPolicy.Unreadable(text)&&(c==null||!EmbedTextPolicy.EngineText(c.code)))SelectedUnreadableRun++;else{SelectedUnreadableRun=0;SelectedReadableRun++;}}if(Enabled&&tp.Key()==Selected){string latest=EmbedBatch.LastLine(text,DateTime.UtcNow);string final=ProfileArtemisQuoteSpans&&name=="Artemis64x"&&!SkipHeld?EmbedBatch.ArtemisQuoteLine(text,DateTime.UtcNow):latest;bool artemisJoined=final!=latest;if(final!=text){Diagnostic("coalesced source batch chars="+text.Length+" final="+final.Length);if(!artemisJoined)ChoiceBatch(name,EmbedBatch.Recent(DateTime.UtcNow));text=final;}var utage=TakeUtageRead(code,text);if(text.Length>4000)text=text.Substring(0,4000);text=StripCodes(text);{bool wasZh=HookTarget.ChineseText;HookTarget.ObserveLanguage(text);if(HookTarget.ChineseText!=wasZh){MarkAllEmbedDirty();ScheduleEmbedSync();}}ReceivedText=true;LastSourceAt=DateTime.UtcNow;Diagnostic("source id="+tp.Key()+" chars="+text.Length);GlyphLine(text);List<string> pageParts=null;double pageAge=0;if(utage==null&&final==text&&!SkipHeld&&!artemisJoined)pageParts=EmbedBatch.Parts(text,DateTime.UtcNow,out pageAge);EmitSelectedSource(code,name,text,probe,pageParts,pageAge,utage);if(File.Exists(Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"enable-hook-probe.flag"))&&Interlocked.Exchange(ref ProbePending,1)==0)new Thread(delegate(){try{Thread.Sleep(250);CaptureProbe();}finally{ProbePending=0;}}){IsBackground=true,Priority=ThreadPriority.BelowNormal}.Start();}}}
  /* 2026-11-13 (ファタモルガーナの館: the two options 「……おはよう……」「…………」 came on the dialogue stream itself, one right after
     the other, and the batch merge kept only the last as a line). A batch of 2-8 short pieces (at most 30 characters, no
     sentence end, labels left out) is also handed to the reader as choice candidates, read-only; OCR still decides. */
@@ -2098,6 +2098,51 @@ static void AfterLineText(string s){if(!s.StartsWith("afterline text ",StringCom
   var file=System.Text.RegularExpressions.Regex.Match(line??"",@"^ToMe_FONTFILE kind=(mem|file) path=(.{4,900})$");
   if(file.Success){Diagnostic("font probe "+file.Groups[1].Value+" font "+file.Groups[2].Value);return new{type="hookFontFile",kind=file.Groups[1].Value,path=file.Groups[2].Value};}
   return null;}
+ // The native uGUI setter runs before LunaHost flushes the selected line. Bind its
+ // page verdict to that text in the same bridge, before the script maps it to Japanese.
+ sealed class UtageReadSample {
+  public uint Token;
+  public bool Read;
+  public string Color;
+ }
+ static UtageReadSample pendingUtageRead;
+ static bool UtageReadInfo(string line){
+  const string prefix="ToMe_UTAGE_READ ";
+  if(line==null||!line.StartsWith(prefix,StringComparison.Ordinal))return false;
+  string[] fields=line.Substring(prefix.Length).Split(' ');
+  uint token;int read,ink;
+  lock(Gate){
+   pendingUtageRead=null;
+   if(fields.Length==3&&UInt32.TryParse(fields[0],out token)&&Int32.TryParse(fields[1],out read)&&
+      (read==0||read==1)&&Int32.TryParse(fields[2],out ink)&&ink>=-1&&ink<=0xffffff)
+    pendingUtageRead=new UtageReadSample{Token=token,Read=read==1,Color=read==1&&ink>=0?"#"+ink.ToString("x6"):null};
+  }
+  return true;
+ }
+ static UtageReadSample TakeUtageRead(string code,string text){
+  lock(Gate){
+   if(pendingUtageRead==null||!(code??"").EndsWith(":UnityEngine.UI:Text:set_text:1:JIT:UNITY",StringComparison.Ordinal))return null;
+   uint hash=2166136261;
+   int end=text.Length;
+   while(end>0&&(text[end-1]=='\r'||text[end-1]=='\n'))end--;
+   for(int i=0;i<end;i++)if(text[i]!='\r')hash=unchecked((hash^text[i])*16777619);
+   if(hash!=pendingUtageRead.Token)return null;
+   var sample=pendingUtageRead;pendingUtageRead=null;return sample;
+  }
+ }
+ static void EmitSelectedSource(string code,string name,string text,long probe,List<string> parts,double age,UtageReadSample utage){
+  var message=new Dictionary<string,object>{{"type","hookSource"},{"text",text},{"sourceName",name},
+   {"sourceCode",code},{"hookActive",true},{"streamProbe",probe}};
+  if(parts!=null){
+   Diagnostic("source parts="+parts.Count+" age="+(int)age);
+   message["parts"]=parts.ToArray();message["partsAgeMs"]=(int)age;
+  }
+  if(utage!=null){
+   message["hookSourceRead"]=utage.Read;
+   if(utage.Color!=null)message["hookReadColor"]=utage.Color;
+  }
+  Emit(message);
+ }
  static object EngineInfo(string s){
     const string catalogPrefix="ToMe_NANICATALOG ";
     if(s!=null&&s.StartsWith(catalogPrefix,StringComparison.Ordinal))return CatalogReply(s.Substring(catalogPrefix.Length));
@@ -2154,6 +2199,18 @@ static void AfterLineText(string s){if(!s.StartsWith("afterline text ",StringCom
   return rect;
  }
  static bool EngineInfoSelfTest(){
+  const string ui="UnityEngine.UI:UnityEngine.UI:Text:set_text:1:JIT:UNITY",line="駅に着いた。";
+  const uint token=994590436u;
+  UtageReadInfo("ToMe_UTAGE_READ "+token+" 1 9750252");
+  if(TakeUtageRead("another stream",line)!=null||TakeUtageRead(ui,"次の駅。")!=null)return false;
+  var seen=TakeUtageRead(ui,line+"\n");
+  if(seen==null||!seen.Read||seen.Color!="#94c6ec"||TakeUtageRead(ui,line)!=null)return false;
+  UtageReadInfo("ToMe_UTAGE_READ "+token+" 0 -1");
+  var fresh=TakeUtageRead(ui,line);
+  if(fresh==null||fresh.Read||fresh.Color!=null)return false;
+  UtageReadInfo("ToMe_UTAGE_READ "+token+" 1 9750252");
+  UtageReadInfo("ToMe_UTAGE_READ 2166136261 -1 -1");
+  if(TakeUtageRead(ui,line)!=null)return false;
   var box=Json.Deserialize<Dictionary<string,object>>(Json.Serialize(EngineInfo("ToMe_NANICHOICE box\t01AF\ta\t800\t600\t100,90,300,150\t24\t0\t2\t140,100,164,124;164,100,188,124")));
   if(box==null||Convert.ToString(box["event"])!="box"||Convert.ToInt32(box["count"])!=2||Convert.ToInt32(box["size"])!=24)return false;
   var choice=Json.Deserialize<Dictionary<string,object>>(Json.Serialize(EngineInfo("ToMe_NANICHOICE add\t01AF\ta\tレイアを庇った")));
@@ -2203,7 +2260,7 @@ static void AfterLineText(string s){if(!s.StartsWith("afterline text ",StringCom
    IntPtr process=OpenProcess(0x1000,false,Pid);if(process==IntPtr.Zero)throw new Win32Exception(Marshal.GetLastWin32Error(),"无法读取绑定游戏的位数");bool wow;try{if(!IsWow64Process(process,out wow))throw new Win32Exception(Marshal.GetLastWin32Error(),"无法识别游戏位数");}finally{CloseHandle(process);}string bit=Environment.Is64BitOperatingSystem&&!wow?"64":"32";
    string hook=File.Exists(Path.Combine(root,"MeguLitHook"+bit+".dll"))?Path.Combine(root,"MeguLitHook"+bit+".dll"):Path.Combine(root,"LunaHook"+bit+".dll"),loader=Path.Combine(folder,"HookInjector"+bit+".exe");if(!File.Exists(hook)||!File.Exists(loader))throw new Exception("缺少当前游戏所需的 LunaHook"+bit+".dll 或注入组件");
    FlushDiagnostics();try{string diagnostic=Under("logs","hook-diagnostics.log");if(File.Exists(diagnostic)){string archived=Under("logs","hook-diagnostics-"+DateTime.UtcNow.ToString("yyyyMMdd-HHmmss-fff")+".log");File.Move(diagnostic,archived);}}catch{}Diagnostic("runtime "+root);
-   ProcessEvent connected=OnConnect,disconnected=OnDisconnect;CreateEvent create=OnCreate;DestroyEvent destroy=OnDestroy;OutputEvent output=OnOutput;InfoEvent info=(t,s)=>{if(HigurashiSceneInfo(s)||NaninovelDrops.AcceptNative(s))return;Diagnostic("info "+t+" "+s);if(t==4&&(s??"").IndexOf("unity",StringComparison.OrdinalIgnoreCase)>=0)UseUnityFont();var match=System.Text.RegularExpressions.Regex.Match(s??"",@"(?:Euphoria474_DRAW skip|ToMeSG_EMBED cleared) #(\d+)");if(match.Success)Emit(new{type="hookRender",count=Int64.Parse(match.Groups[1].Value),at=DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()});
+   ProcessEvent connected=OnConnect,disconnected=OnDisconnect;CreateEvent create=OnCreate;DestroyEvent destroy=OnDestroy;OutputEvent output=OnOutput;InfoEvent info=(t,s)=>{if(UtageReadInfo(s)||HigurashiSceneInfo(s)||NaninovelDrops.AcceptNative(s))return;Diagnostic("info "+t+" "+s);if(t==4&&(s??"").IndexOf("unity",StringComparison.OrdinalIgnoreCase)>=0)UseUnityFont();var match=System.Text.RegularExpressions.Regex.Match(s??"",@"(?:Euphoria474_DRAW skip|ToMeSG_EMBED cleared) #(\d+)");if(match.Success)Emit(new{type="hookRender",count=Int64.Parse(match.Groups[1].Value),at=DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()});
     // Where the game draws the current line, in the engine's own units (ToMeTextPos.h); MeguLit maps it to the screen.
     var engineInfo=EngineInfo(s);if(engineInfo!=null)Emit(engineInfo);if((s??"").StartsWith("MeguLit_GDIHIDE hit",StringComparison.Ordinal))GdiHideHit(s.Substring(20));if((s??"").StartsWith("MeguLit_MARKS hit",StringComparison.Ordinal))MarksHit(s.Substring(18));if((s??"").StartsWith("MeguLit_DRAWSKIP ready",StringComparison.Ordinal))DrawSkipReady(s);if((s??"").StartsWith("MeguLit_DRAWSKIP hit",StringComparison.Ordinal))DrawSkipHit(s);};InsertEvent insert=OnInsert;EmbedEvent embed=OnEmbed;QueryEvent query=s=>IntPtr.Zero;GameEvent game=(i,t,v)=>{};Keep.AddRange(new Delegate[]{connected,disconnected,create,destroy,output,info,insert,embed,query,game});
    if(GenericHookStart())WaitStartupSettled(Pid);
