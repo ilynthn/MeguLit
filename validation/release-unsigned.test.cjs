@@ -7,6 +7,10 @@ const { execFileSync } = require('node:child_process');
 test('Release.ps1 -Unsigned publishes the local package through the signed path checks, and only when asked', {
   skip: process.platform !== 'win32',
 }, () => {
+  // Windows PowerShell 5.1 finds Get-FileHash through PSModulePath; the CI shell (pwsh) leaves its own module path there
+  // and 5.1 then cannot load Microsoft.PowerShell.Utility, the same cause as the hot-update ZIP helper.
+  const env = { ...process.env };
+  delete env.PSModulePath;
   const output = execFileSync('powershell.exe', [
     '-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File',
     path.join(__dirname, 'helpers', 'release-unsigned.ps1'),
