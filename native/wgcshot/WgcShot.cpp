@@ -471,10 +471,22 @@ static int SelfTest(bool onscreen) {
     if (w.ok) {
       Target[0]=0.72f; Target[1]=0.25f; Target[2]=0.85f;
       const ULONGLONG end=GetTickCount64()+3000; bool changed=false;
-      do {
-        if (!sequence.Shot(g_target, 900, w.pic, w.error, PumpAndPresent, std::max(first,second)+1, &second)) break;
-        Stats(w.pic,blank,mean);changed=Near(mean,184,64,217);
-      } while(!changed && GetTickCount64()<end);
+      auto newer = [&](DWORD ms) { // a frame later than the last one read, in the new colour
+        if (!sequence.Shot(g_target, ms, w.pic, w.error, PumpAndPresent, std::max(first,second)+1, &second)) return false;
+        Stats(w.pic,blank,mean); return Near(mean,184,64,217);
+      };
+      do changed=newer(900); while(!changed && GetTickCount64()<end);
+      if (!changed) { // what brings the next frame on this machine: more time, the cover gone, the window on the screen
+        const char *steps[] = { "more-time", "cover-hidden", "onscreen" };
+        for (int i = 0; i < 3; ++i) {
+          if (i == 1) ShowWindow(cover, SW_HIDE);
+          if (i == 2) SetWindowPos(g_target, nullptr, 60, 60, 0, 0, SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE);
+          const ULONGLONG from=GetTickCount64(); const bool got=newer(2000);
+          std::printf("{\"selftest\":\"diagnostic-next-frame\",\"step\":\"%s\",\"got\":%s,\"ms\":%llu,\"counts\":\"%s\"}\n",
+                      steps[i],got?"true":"false",(unsigned long long)(GetTickCount64()-from),sequence.Counts(g_target).c_str());
+          if (got) break;
+        }
+      }
       bool rejected=!sequence.Shot(g_target,40,w.pic,w.error,PumpAndPresent,second+100000000);
       std::printf("{\"selftest\":\"session\",\"starts\":%u,\"changed\":%s,\"staleRejected\":%s,\"counts\":\"%s\"}\n",
                   sequence.starts,changed?"true":"false",rejected?"true":"false",sequence.Counts(g_target).c_str());
