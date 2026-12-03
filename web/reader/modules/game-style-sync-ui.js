@@ -177,8 +177,13 @@
   else{rememberItem(part);if(part==='position')b.galAnchorOffsetReset?.();}
   /* The visible-client capture reads the screen: an overlay hint over the game was measured as its text and moved the box to the top (user, 2026-11-08). Close it before measuring. */document.querySelector('.megulit-first-run')?.remove();
   stopMeasurement(false);
+  /* 2026-12-03 ひぐらしのなく頃に奉 綿流し編: with the game's own text box reported (Unity TMP), 「校准当前句」 stopped here like 「仅校准位置」 and
+     measured nothing, so the button did nothing the user could see and the size, spacing and colours were never taken from the game. The
+     box gives the place only: 校准当前句 keeps following it and measures the text of the current line. */
   if(part!=='text'&&window.__megulitTextPosition?.dialogueArea?.()){
-   b.textPlaceLayoutChanged?.();message=t('following');last={...last,gameStyleState:'following'};paint();return;
+   b.textPlaceLayoutChanged?.();
+   if(part==='position'){message=t('following');last={...last,gameStyleState:'following'};paint();return;}
+   part='text';
   }
   measurementOwner=owner+':'+(++manualRequests);
   if(part!=='text')window.__megulitTextPosition?.startCalibration?.();

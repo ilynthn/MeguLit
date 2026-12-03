@@ -225,7 +225,7 @@
   m=cs2Canvas(m);
   if(!m||![m.x0,m.y0,m.x1,m.y1].every(unit)||m.x1<m.x0||m.y1<m.y0||!Number.isFinite(m.size)||m.size<=0||m.size>256)return;const firstSource=!last;last=m;lastAt=Date.now();
   if(m.engine==='unity_tmp_adv_v1'){
-   measuredBox={x:m.x0,y:m.y0,w:m.x1-m.x0,h:m.y1-m.y0,client:[m.sw,m.sh]};
+   measuredBox={x:m.x0,y:m.y0,w:m.x1-m.x0,h:m.y1-m.y0,client:[m.sw,m.sh],size:m.size};
    b.textPlaceLayoutChanged?.();if(firstSource)repaint();
   }
   if(!refresh)lineColor(m);
