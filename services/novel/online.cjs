@@ -147,6 +147,22 @@ function libraryImageUrl(value) {
   return '';
 }
 
+/* 近乎空白的封面（Open Library 上只有一页白纸的扫描件）：JPEG 压得极小，每个像素不到 0.05 字节而且整张不到 4 KB。
+   正常封面哪怕只有 144×204 也有近 10 KB。只认 JPEG：其他格式的空白图没见过。 */
+function blankCover(bytes) {
+  if (bytes.length >= 4096 || bytes[0] !== 0xff || bytes[1] !== 0xd8) return false;
+  for (let i = 2; i + 9 < bytes.length;) {
+    if (bytes[i] !== 0xff) { i++; continue; }
+    const marker = bytes[i + 1];
+    if (marker >= 0xc0 && marker <= 0xcf && ![0xc4, 0xc8, 0xcc].includes(marker)) {
+      const pixels = bytes.readUInt16BE(i + 5) * bytes.readUInt16BE(i + 7);
+      return pixels >= 120 * 120 && bytes.length / pixels < .05;
+    }
+    i += 2 + bytes.readUInt16BE(i + 2);
+  }
+  return false;
+}
+
 async function fetchCover(source, image, provider = 'bangumi') {
   const allowed = provider === 'openlibrary' ? libraryImageUrl : coverUrl;
   let url = allowed(image);
@@ -177,6 +193,8 @@ async function fetchCover(source, image, provider = 'bangumi') {
   }
   const bytes = Buffer.concat(chunks, count);
   if (!imageExt(bytes) || count < 512) throw Error('NOVEL_ONLINE_COVER');
+  /* 一张近乎空白的图不是封面：当作这个来源没有封面 */
+  if (blankCover(bytes)) return null;
   return bytes;
 }
 
@@ -322,7 +340,10 @@ async function communitySeries(source, title) {
 
 async function matchCatalog(source, provider, book, aliases = [], options) {
   const local = titleParts(book.title);
-  const get = query => provider === 'bangumi' ? searchBangumi(source, query, true) : catalogResults(source, provider, query, false, options);
+  /* options.accept（只有 Bangumi 用）：这本书不该配的条目，例如有正文的文件配到漫画改编版 */
+  const accept = provider === 'bangumi' && typeof options?.accept === 'function' ? options.accept : () => true;
+  const get = async query => provider === 'bangumi' ? (await searchBangumi(source, query, true)).filter(accept)
+    : catalogResults(source, provider, query, false, options);
   const titles = [local.title, ...aliases, ...(provider === 'bangumi' ? [] : [local.base])];
   const queries = [...new Set([book.isbn, ...titles].map(query => text(query, 180)).filter(Boolean))];
   let best;
@@ -342,6 +363,7 @@ async function matchCatalog(source, provider, book, aliases = [], options) {
   if (provider !== 'bangumi') return catalogs.get(provider).expand?.(source, best) || best;
   const complete = await getSubject(source, best.subjectId).catch(() => null);
   if (!complete) return best;
+  if (!accept(complete)) return null;
   const verified = bestMatch(book, [complete], aliases);
   return verified ? { ...verified, matchQuery: best.matchQuery } : null;
 }
@@ -351,7 +373,8 @@ async function retryBangumi(db, root, runtime, id) {
   const book = db.prepare('SELECT id,title,author,source,cover,local_path,original FROM novels WHERE id=?').get(id);
   try { book.isbn = isbnOf(JSON.parse(book.original || '{}').isbn); } catch { book.isbn = ''; }
   const source = bangumiSource(root, network(runtime), true);
-  const record = await matchCatalog(source, 'bangumi', book);
+  const textual = classification.textual(root, book);
+  const record = await matchCatalog(source, 'bangumi', book, [], { accept: candidate => !wrongEdition(book, textual, candidate) });
   if (!record) return { matched: false };
   const cover = canFetchCover(book) && record.coverUrl ? await fetchCover(source, record.coverUrl).catch(() => null) : null;
   requireBook(db, id);
@@ -366,6 +389,15 @@ async function retryBangumi(db, root, runtime, id) {
 }
 
 const titleKey = value => titleParts(value).title.toLowerCase().replace(/[^\p{L}\p{N}]/gu, '');
+/* 同名不同书：文件和条目都写了作者，而且都是日文 / 中文写法，却互不包含（《吾輩は猫である》配到别人写的同名小说）。
+   一边是罗马字时不比：译名对不上不等于不是同一个人。 */
+const cjk = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}]/u;
+function otherAuthor(book, record) {
+  const mine = titleKey(book?.author), theirs = titleKey(record?.author);
+  return Boolean(mine && theirs && cjk.test(mine) && cjk.test(theirs) && !mine.includes(theirs) && !theirs.includes(mine));
+}
+/* 自动配 Bangumi 时不采信的条目：有正文的文件配到漫画改编版，或者同名不同作者 */
+const wrongEdition = (book, textual, record) => classification.adaptation(textual, record) || otherAuthor(book, record);
 
 function coverMatches(book, record) {
   if (!record) return false;
@@ -395,7 +427,23 @@ async function enrich(root, runtime, id) {
   const states = {};
   const pending = [];
   const records = {};
-  const last = lookupState(root, id);
+  const textual = classification.textual(root, book);
+  const adaptation = record => wrongEdition(book, textual, record);
+  let last = lookupState(root, id);
+  /* 以前配上的漫画改编版 / 同名不同作者的条目、存下的空白封面作废，这一轮重新找（文件留着：别的记录可能还指着它） */
+  const stale = adaptation(readOnlineInfo(root, id));
+  const savedCover = last?.cover?.file && require('node:path').join(root, 'data', 'novel-assets', id, last.cover.file);
+  let blank = false;
+  try { blank = Boolean(savedCover) && blankCover(require('node:fs').readFileSync(savedCover)); } catch {}
+  if (stale || blank) {
+    activeBook(root, id, db => {
+      if (stale) setOnlineInfo(db, root, id, null, null, 'bangumi');
+      const sources = { ...last?.sources };
+      if (stale) delete sources.bangumi;
+      const dropCover = blank || (stale && last?.cover?.provider === 'bangumi');
+      last = lookupState(root, id, { ...last, sources, cover: dropCover ? undefined : last?.cover });
+    });
+  }
   const prior = last?.sources || {};
   let cover = last?.cover;
   const fetchMissingCover = canFetchCover(book) && eligible(cover) && !readOnlineInfo(root, id)?.coverFile;
@@ -444,10 +492,9 @@ async function enrich(root, runtime, id) {
       lookupState(root, id, snapshot());
     });
   }
-  const bangumi = fill('bangumi', () => matchCatalog(bangumiSourceForBook, 'bangumi', book));
+  const bangumi = fill('bangumi', () => matchCatalog(bangumiSourceForBook, 'bangumi', book, [], { accept: record => !adaptation(record) }));
   const ndl = fill('ndl', () => matchCatalog(source, 'ndl', book));
   const openLibrary = fill('openlibrary', () => matchCatalog(source, 'openlibrary', book));
-  const textual = classification.textual(root, book);
   // AniList lists whole series, so it is asked for the title without the volume. A file with body text can only be the novel.
   const anilist = fill('anilist', () => matchCatalog(source, 'anilist', { ...book, title: titleParts(book.title).base, isbn: '' }, [],
     textual ? { formats: ['NOVEL'] } : undefined));
@@ -457,7 +504,7 @@ async function enrich(root, runtime, id) {
     const options = [
       bangumi.then(() => {
         const record = records.bangumi;
-        return coverMatches(book, record) ? { provider: 'bangumi', url: record.coverUrl } : null;
+        return !adaptation(record) && coverMatches(book, record) ? { provider: 'bangumi', url: record.coverUrl } : null;
       }),
       book.isbn ? Promise.resolve({ provider: 'openlibrary', url: isbnCover(book.isbn) }) : openLibrary.then(() => {
         const record = records.openlibrary;
@@ -639,4 +686,4 @@ function resume(root, runtime, ids) {
   schedule(root, runtime, ids.filter(id => lookupState(root, id)?.pending));
 }
 
-module.exports = { normalizeSubject, fetchCover, search, searchBangumi, save, clear, reviews, retryBangumi, schedule, resume, classify, classifying };
+module.exports = { normalizeSubject, fetchCover, blankCover, matchCatalog, enrich, wrongEdition, search, searchBangumi, save, clear, reviews, retryBangumi, schedule, resume, classify, classifying };
