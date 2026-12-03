@@ -1,15 +1,8 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-name: macOS developer app
+name: macOS encrypted test build
 on:
-  pull_request:
-    paths:
-      - 'desktop/**'
-      - 'tools/macos/**'
-      - 'tools/wine-smoke/build-bridge.ps1'
-      - 'native/macos/**'
-      - 'core/macos-reading.cjs'
-      - 'preserved/app/reading-requirements.lock.txt'
-      - '.github/workflows/macos-dev-bundle.yml'
+  push:
+    branches: [build/macos-test-9d2c037bb]
 permissions:
   contents: read
 jobs:
@@ -17,6 +10,8 @@ jobs:
     runs-on: windows-2022
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: 9d2c037bbb7648c5cfa720aee94a614e3baa99a1
       - shell: pwsh
         run: ./tools/wine-smoke/build-bridge.ps1 -Destination "$env:RUNNER_TEMP/pe"
       - uses: actions/upload-artifact@v4
@@ -35,6 +30,8 @@ jobs:
     timeout-minutes: 55
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: 9d2c037bbb7648c5cfa720aee94a614e3baa99a1
       - uses: actions/download-artifact@v4
         with:
           name: dev-app-bridge
@@ -59,6 +56,7 @@ jobs:
           test -x "$app/Contents/MacOS/MeguLit"
           test -s "$app/Contents/Resources/MeguLit/runtime/NODE-LICENSE.txt"
           test "$(plutil -extract CFBundleExecutable raw "$app/Contents/Info.plist")" = MeguLit
+          install -m 644 "$RUNNER_TEMP/pe/WineWindow.exe" "$app/Contents/Resources/MeguLit/native/WineWindow.exe"
           ditto -c -k --keepParent "$app" "$RUNNER_TEMP/MeguLit-Dev.zip"
       - name: Launch the extracted app in an isolated profile
         run: |
@@ -72,6 +70,7 @@ jobs:
           "$app/Contents/MacOS/MeguLit" --service-self-test
           jq -e '.nativeBroker and .home and .settings and .models' "$MEGULIT_ROOT/validation/service-host-check.json"
           first_root=$(find "$MEGULIT_ROOT/bundles" -mindepth 1 -maxdepth 1 -type d)
+          cmp "$first_root/native/WineWindow.exe" "$RUNNER_TEMP/pe/WineWindow.exe"
           for file in native/KeyVault runtime/megulit-capture runtime/python/bin/python3; do
             test -x "$first_root/$file"
           done
@@ -120,9 +119,42 @@ jobs:
             require("node:assert/strict").equal(new Settings(root).get().values.text.japaneseSize, 40);
           ' "$moved_root"
           test ! -e "$relocated/Contents/Resources/MeguLit/logs"
+      - name: Encrypt the verified ZIP for the maintainer
+        working-directory: ${{ runner.temp }}
+        run: |
+          set -euo pipefail
+          cat > recipient.pem <<'CERT'
+          -----BEGIN CERTIFICATE-----
+          MIIEJzCCAo+gAwIBAgIUVSuTKJmo7u9mxaNeeZRNQwqkyXIwDQYJKoZIhvcNAQEL
+          BQAwIzEhMB8GA1UEAwwYTWVndUxpdCBtYWNPUyB0ZXN0IGJ1aWxkMB4XDTI2MTIw
+          MzE1MTM0OVoXDTI2MTIxMDE1MTM0OVowIzEhMB8GA1UEAwwYTWVndUxpdCBtYWNP
+          UyB0ZXN0IGJ1aWxkMIIBojANBgkqhkiG9w0BAQEFAAOCAY8AMIIBigKCAYEAutQ2
+          Z0EOmrjWDpO8nbarEKi3APYAAL4FT1XnxPitwAOEo7PNL33MO25B0QEfM6m7tAUN
+          VoF1owlMuOdfc8Le3jCZ3FEpw0PNpGPZTnbMkxj4aSZxdPT44JnL5vZ+vFlOzlJU
+          6X4pVEYYw+Kz6/bXGvDtbpkEQqNFNuIx+4/UKDwbUXrnw2jf5+AANl5xCBWn1IBC
+          cB4rpWv4wu4/MUm2bQw6OCymoJ+iCvpzFKshoqLo3hzbJO757gmKzkmbTYz4KnHC
+          RJVytMi1iUUsoOnZ/1s9sgu6U0ZuqyO14bKShy4tD2LKhldvqZAPEFMgJAgavhm9
+          2/ASBcQDZWKk4ar1086Z6A6sZvClyqIHpORs1F3OAeWSypPfQUH5WVfEp6lTxlfL
+          bc6lcfoWFoIU9g5CMlsUZFlBrxIyzuz9cq4J7C1daK28olHGpxs/Z+afa0+jOMXi
+          PN89aFXOd5OKgXRs8iI0NuOuTX5mVvlGLBSn1bDAfmcEHb/d7gfAwv5DkDwpAgMB
+          AAGjUzBRMB0GA1UdDgQWBBTfi0d8CIH/D1CQ8ni8ZOkQiOFlUDAfBgNVHSMEGDAW
+          gBTfi0d8CIH/D1CQ8ni8ZOkQiOFlUDAPBgNVHRMBAf8EBTADAQH/MA0GCSqGSIb3
+          DQEBCwUAA4IBgQA31BPi9n8YJExZ9/ToFMH5JB0dupkiI5LPzfh9sKEKNp7ilp+I
+          8s9BRk+Ef2nBtRr1fVx/ibjal8gvEyaBnOWezJNYB7Ekef68/ywuifHYmQ7eCqJ8
+          Tk7z33OTvIQRf7Y4799TZH9aLKSkme85rcPAKWKEyQvOjB16TsG7CpxkW/umWeq6
+          gdwyrtH4M/GFryf2a6rXEe8VAUyyMxrARLqDYWV34+SnRcYOVwxP8V8myxae/ho9
+          F9gN7y+dk9RifG+jQUQv1cOG2+Akis220UgYkhBnTs2DTbTJNhAr+PE/JZz9OfqA
+          NUfwNUzn8t/8YWVyLBWQKoaIcEPqeIi52CKrwZORh8falic50//Rs9+eyvbEnxXT
+          p7Ia2BkFA5HIsJpB0IZBQHU105WNseFu/xDdecHr3qQCjAhno/eART24CnH05mi9
+          46gy0mW8dCjABtr/4QmHXxdAY/fXMvKeYZ2HvglIiBNBUB78tjpcZbNlJQk60tNW
+          RjhZ/UNocV+NmJY=
+          -----END CERTIFICATE-----
+          CERT
+          shasum -a 256 MeguLit-Dev.zip > SHA256SUMS.txt
+          tar -cf - MeguLit-Dev.zip SHA256SUMS.txt | "$(brew --prefix openssl@3)/bin/openssl" cms -encrypt -binary -aes-256-cbc -stream -outform DER -out MeguLit-Dev.cms recipient.pem
       - uses: actions/upload-artifact@v4
         with:
-          name: MeguLit-Dev-${{ runner.arch }}
-          path: ${{ runner.temp }}/MeguLit-Dev.zip
-          retention-days: 5
+          name: MeguLit-encrypted-${{ runner.arch }}
+          path: ${{ runner.temp }}/MeguLit-Dev.cms
+          retention-days: 1
           if-no-files-found: error
