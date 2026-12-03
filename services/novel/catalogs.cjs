@@ -84,22 +84,27 @@ async function expandOpenLibrary(source, record) {
   }
 }
 
-/* AniList 只收书名：查它的漫画 / 轻小说条目，取体裁（format）和类型（genres、高票 tags）。 */
+/* AniList 只收书名：查它的漫画 / 轻小说条目，取体裁（format）、读者向、类型（genres、高票 tags）、连载状态、卷数和作画。 */
 const aniListQuery = `query($search:String,$formats:[MediaFormat]){Page(perPage:10){media(search:$search,type:MANGA,format_in:$formats,isAdult:false){
-id format title{native romaji english} synonyms genres tags{name rank isMediaSpoiler}
+id format status volumes chapters title{native romaji english} synonyms genres tags{name rank category isMediaSpoiler}
 staff(perPage:8,sort:RELEVANCE){edges{role node{name{native full}}}} siteUrl}}}`;
 
 function aniListRecords(response) {
   return list(response?.data?.Page?.media).flatMap(media => {
     const title = text(media?.title?.native) || text(media?.title?.romaji);
     if (!Number.isSafeInteger(media?.id) || !title) return [];
-    const authors = list(media.staff?.edges).filter(edge => /^(?:story|original)/i.test(edge?.role || ''))
-      .map(edge => text(edge.node?.name?.native) || text(edge.node?.name?.full)).filter(Boolean);
+    const staff = role => [...new Set(list(media.staff?.edges).filter(edge => role.test(edge?.role || ''))
+      .map(edge => text(edge.node?.name?.native) || text(edge.node?.name?.full)).filter(Boolean))].join('、');
+    const tags = list(media.tags).filter(tag => tag?.name && !tag.isMediaSpoiler);
+    const count = value => Number.isSafeInteger(value) && value > 0 ? value : null;
     return [{
       recordId: String(media.id), title, alternate: text(media.title.english) || text(media.title.romaji),
-      aliases: list(media.synonyms).map(name => text(name)).filter(Boolean).slice(0, 12), author: [...new Set(authors)].join('、'),
-      format: text(media.format, 20), genres: list(media.genres).map(name => text(name, 40)).filter(Boolean),
-      tags: list(media.tags).filter(tag => tag?.rank >= 60 && !tag.isMediaSpoiler).map(tag => text(tag.name, 40)).filter(Boolean).slice(0, 12),
+      aliases: list(media.synonyms).map(name => text(name)).filter(Boolean).slice(0, 12),
+      author: staff(/^(?:story|original)/i), artist: staff(/(?:^|\W)art(?:\W|$)/i), illustrator: staff(/illustrat/i),
+      format: text(media.format, 20), status: text(media.status, 20), volumes: count(media.volumes), chapters: count(media.chapters),
+      genres: list(media.genres).map(name => text(name, 40)).filter(Boolean),
+      demographics: tags.filter(tag => tag.category === 'Demographic' && tag.rank >= 50).map(tag => text(tag.name, 40)),
+      tags: tags.filter(tag => tag.category !== 'Demographic' && tag.rank >= 60).map(tag => text(tag.name, 40)).slice(0, 16),
       url: `https://anilist.co/manga/${media.id}`
     }];
   });

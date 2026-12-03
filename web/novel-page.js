@@ -753,7 +753,7 @@ export async function mountNovel(main, ctx) {
     const shelved = new Map(shelf.books.map(book => [book.id, book]));
     const classesOf = book => book.collection ? book.collection.books.map(id => shelved.get(id)?.classification) : [book.classification];
     categories.element.hidden = Boolean(collection) || !books.length;
-    if (!collection) categories.update(books.map(classesOf), shelf.genreLabels);
+    if (!collection) categories.update(books.map(classesOf), shelf.categoryLabels);
     if (!books.length) {
       orderedShelf = [];
       releaseShelfFlow();

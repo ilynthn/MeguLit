@@ -498,7 +498,7 @@ function shelf(db, root) {
   });
   const collections = editions.collections(books, new Map(records.map(record => [record.id, record])));
   const totals = books.reduce((sum, book) => ({ books: sum.books + 1, chapters: sum.chapters + book.chapterCount, chars: sum.chars + book.chars }), { books: 0, chapters: 0, chars: 0 });
-  return { books, collections, totals, genreLabels: classification.genreLabels };
+  return { books, collections, totals, categoryLabels: classification.labels };
 }
 
 function onlineDetails(root, id) {
@@ -536,7 +536,7 @@ function detail(db, root, id) {
       cover: versionCover(db, root, row, bookCover(root, row, online.online, online.onlineLookup), versions),
       hasLocalCover: Boolean(localCover),
       classification: classification.forBooks(db, root, [row]).get(row.id),
-      genreLabels: classification.genreLabels,
+      categoryLabels: classification.labels,
       ...online,
       addedAt: row.added_at
     },

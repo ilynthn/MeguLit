@@ -42,6 +42,8 @@ function normalizeSubject(raw) {
     author: fact(['作者', '原作', '著者']), illustrator: fact(['插图', '插画', 'イラスト', '挿絵']),
     publisher: fact(['出版社', '出版', '発行所', 'レーベル']), isbn: isbnOf(fact(['ISBN', 'ISBN-13', 'ISBN13'])),
     summary: text(raw.summary, 6500), platform: text(raw.platform, 45),
+    artist: fact(['作画', '漫画', '作画・漫画']), label: fact(['レーベル', '文库', '文庫', '书系']), serial: fact(['连载杂志', '連載誌', '掲載誌']),
+    volumes: fact(['册数', '卷数', '巻数']), ended: text(fact(['结束', '完结']), 25),
     tags: (Array.isArray(raw.tags) ? raw.tags : []).filter(tag => tag?.count >= 3).map(tag => text(tag.name, 30)).filter(Boolean).slice(0, 16),
     coverUrl: coverUrl(raw.images?.common) || coverUrl(raw.images?.medium) || coverUrl(raw.images?.large),
     score: votes && rating > 0 && rating <= 10 ? rating : null, votes

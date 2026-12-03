@@ -73,7 +73,7 @@ CREATE TABLE IF NOT EXISTS novel_sources (
 );
 CREATE TABLE IF NOT EXISTS novel_classification (
   novel_id TEXT PRIMARY KEY, manual_kind TEXT NOT NULL DEFAULT '', authority_kind TEXT NOT NULL DEFAULT '',
-  authority_source TEXT NOT NULL DEFAULT '', file_kind TEXT NOT NULL DEFAULT '', genres TEXT NOT NULL DEFAULT '[]',
+  authority_source TEXT NOT NULL DEFAULT '', file_kind TEXT NOT NULL DEFAULT '', facets TEXT NOT NULL DEFAULT '{}',
   updated_at INTEGER
 );
 CREATE INDEX IF NOT EXISTS novel_events_by_time ON novel_events(occurred_at);
