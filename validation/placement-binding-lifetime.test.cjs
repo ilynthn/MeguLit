@@ -12,7 +12,7 @@ function rig() {
     state: {}, preferences: { textRenderer: 'compositor', hookProfile: 'embed', hookHide: true },
     hooks: { configure: noop, enabled: true, preferences: { hookHide: true },
       state: { replacementState: 'callback-acknowledged' }, originalReplaced: HookNative.prototype.originalReplaced },
-    controller: { modeChanged: noop, apply: noop }, styleSync: { configure: noop },
+    controller: { modeChanged: noop, apply: noop, autoStyleNeedsReveal: () => false }, styleSync: { configure: noop },
     send: noop, rebindProcess: noop, onEvent: noop
   });
   gal.placement = new OverlayPlacement({ send: m => output.push(m), replaced: () => gal.hooks.originalReplaced() });
