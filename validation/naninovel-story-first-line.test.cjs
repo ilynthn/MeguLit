@@ -10,11 +10,12 @@
    on before the first line arrives. Only the bridge process is a stand-in. */
 process.env.MEGULIT_RELAY_BASE??='off';
 const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),os=require('node:os'),path=require('node:path');
-const {EventEmitter}=require('node:events'),{PassThrough}=require('node:stream');
+const {EventEmitter}=require('node:events'),{PassThrough}=require('node:stream'),http=require('node:http');
 const {HookNative}=require('../core/hook-native.cjs'),{GalNative}=require('../core/gal-native.cjs'),Profiles=require('../core/profiles/index.cjs');
 const SHA='8bccd5415151accc86f2f6e093b45fac29da2a7bfdf06df953e62edf5b17c5be';
 const CODE='EHMXF2@Elringus.Naninovel.Runtime:Naninovel.UI:RevealableText:SetTextValue:1:JIT:UNITY',NAME='Naninovel:RevealableText.SetTextValue',ID='7ffbbdea7510:49d036:0';
 const FIRST='――ここは牢獄だ。';
+const SEED_STATUS='作品配置已给出剧情台词流，从第一句开始替换';
 const stream=selected=>({id:ID,name:NAME,code:CODE,sample:'',embeddable:true,textTarget:false,hideTrying:false,hideOnly:false,selected,drawSkipped:0});
 
 async function rig(t){
@@ -51,7 +52,7 @@ test('魔法少女ノ魔女裁判, new game: the story stream announced at its h
  assert.equal(r.selected()?.id,ID,'the reader knows the selected story stream at the title screen');
  assert.equal(r.hiding(),true,'replacement is on at the title screen, before any line: '+JSON.stringify(r.told.map(m=>m.type)));
  assert.equal(r.events.some(m=>m.type==='hookCheck'&&/等待剧情台词流/.test(m.hookCheckMessage||'')&&r.events.indexOf(m)>r.events.findIndex(x=>x.hookRemembered===true)),false,'it no longer waits for the story stream');
- assert.match(r.status(),/作品配置已给出剧情台词流，从第一句开始替换/);
+ assert.equal(r.status(),SEED_STATUS);
  assert.equal(r.gal.hooks.preflight,false,'no line is shown in the original first');
  /* 49 s later the player starts the game: the first line */
  await r.send({type:'hookSource',text:FIRST,sourceName:NAME,sourceCode:CODE,hookActive:true});
@@ -80,4 +81,41 @@ test('HookBridge announces the story stream at its hook, checked by --self-test'
  const cs=fs.readFileSync(path.join(__dirname,'..','native','HookBridge.cs'),'utf8');
  assert.match(cs,/if\(Printer\(code\)\)\{lock\(Gate\)\{NaninovelPrinterAddress=address;NaninovelPrinterCode=code;\}AnnounceNaninovelStory\(\);\}/);
  assert.match(cs,/if\(!StoryAnnounceSelfTest\(\)\)return 3;/);
+});
+
+/* ---- the status line as the player reads it: the 内嵌 panel of the real reader page, in each interface language ---- */
+const {openAppPage}=require('./helpers/edge-page-ready.cjs');
+const {startEdge}=require('./library-views-perf.cjs');
+const WEB=path.join(__dirname,'..','web'),sleep=ms=>new Promise(r=>setTimeout(r,ms));
+const hasEdge=[process.env.MEGULIT_EDGE,'C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe','C:\\Program Files\\Microsoft\\Edge\\Application\\msedge.exe'].some(p=>p&&fs.existsSync(p));
+const STUB=`<script>window.__TAURI_INTERNALS__={transformCallback:()=>1,invoke:async(cmd,args)=>{const r=args&&args.request||{};
+ if(cmd==='service'){if(r.action==='home')return {preferences:{language:'zh',themeMode:'dark'},games:[]};if(r.action==='ui_state')return {};
+  if(r.action==='reader_bootstrap')return {engines:[],native:{}};if(r.action==='reader_message')return {replies:[]};return {};}return null;}};</script>`;
+const TYPES={'.js':'text/javascript','.css':'text/css','.html':'text/html; charset=utf-8','.svg':'image/svg+xml','.woff2':'font/woff2','.json':'application/json'};
+function serve(){const server=http.createServer((req,res)=>{const rel=decodeURIComponent(new URL(req.url,'http://x').pathname),file=path.join(WEB,rel);
+ if(!file.startsWith(WEB)||!fs.existsSync(file)||!fs.statSync(file).isFile()){if(/^\/reader\/modules\/[a-z0-9-]+\.js$/.test(rel)){res.writeHead(200,{'content-type':'text/javascript'});return res.end('');}res.writeHead(404);return res.end();}
+ let data=fs.readFileSync(file);if(rel==='/reader/index.html')data=Buffer.from(String(data).replace('<head>','<head>'+STUB));
+ res.writeHead(200,{'content-type':TYPES[path.extname(file)]||'application/octet-stream'});res.end(data);});
+ return new Promise(r=>server.listen(0,'127.0.0.1',()=>r(server)));}
+const WORDING={
+ zh:SEED_STATUS,
+ en:'This game’s adaptation data names the dialogue stream. Replacement starts from the first line',
+ ja:'作品の適応データで台詞ストリームが分かっています。最初の一文から置き換えます',
+};
+test('the status line of a Seed-given story stream reads in the interface language: Chinese, English, Japanese',{skip:!hasEdge&&'Edge not installed',timeout:120000},async t=>{
+ const temp=fs.mkdtempSync(path.join(process.env.MEGULIT_WORK||os.tmpdir(),'megulit-story-status-'));
+ t.after(()=>{try{fs.rmSync(temp,{recursive:true,force:true});}catch{}});
+ const server=await serve();
+ t.after(()=>new Promise(done=>{server.closeAllConnections?.();server.close(()=>done());}));
+ const cdp=await startEdge(path.join(temp,'edge'));
+ t.after(async()=>{await cdp.stop();await sleep(400);});
+ await openAppPage(cdp,'reader',`http://127.0.0.1:${server.address().port}/reader/index.html`);
+ await cdp.evaluate(`(async()=>{const b=__megulitChinese;{const O=window.MeguLitOnboarding;if(O)localStorage.setItem(O.KEY,JSON.stringify(O.stop(O.clean(null))));}
+  __megulitMode.set('translation');b.galStatus({bound:true,interfaceMode:'translation'});b.toggleGalMenu();await new Promise(r=>setTimeout(r,500));})()`);
+ const read=lang=>cdp.evaluate(`(async()=>{document.documentElement.lang=${JSON.stringify(lang)};
+  __megulitChinese.galStatus({type:'hookCheck',hookProfile:'embed',hookCheckState:'switching',hookEmbedUnsupported:false,hookCheckMessage:${JSON.stringify(SEED_STATUS)}});
+  await new Promise(r=>setTimeout(r,150));const n=document.querySelector('[data-hook-message]');return n?n.textContent:null;})()`);
+ for(const [lang,text] of Object.entries(WORDING))assert.equal(await read(lang),text,lang);
+ /* a status line with no wording of its own is shown as the core sent it, in every language (as before) */
+ assert.equal(await cdp.evaluate(`(async()=>{document.documentElement.lang='en';__megulitChinese.galStatus({type:'hookCheck',hookCheckMessage:'上次内嵌成功的设置已恢复，从第一句开始替换'});await new Promise(r=>setTimeout(r,150));return document.querySelector('[data-hook-message]').textContent;})()`),'上次内嵌成功的设置已恢复，从第一句开始替换');
 });

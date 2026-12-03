@@ -15,6 +15,9 @@
    return {en:'Original text hidden. Drawing was intercepted and no Japanese was found in this line’s scan area',ja:'原文の非表示を確認しました。描画を抑止し、この台詞の検出範囲に日本語は見つかりませんでした'}[lang]||message;
   if(message==='画面未确认：本句画面检查已暂缓')
    return {en:'Visual confirmation deferred for this line',ja:'この台詞の画面確認を見送りました'}[lang]||message;
+  /* core/hook-control.cjs remembered(): the dialogue stream is known from the game's Seed before its first line */
+  if(message==='作品配置已给出剧情台词流，从第一句开始替换')
+   return {en:'This game’s adaptation data names the dialogue stream. Replacement starts from the first line',ja:'作品の適応データで台詞ストリームが分かっています。最初の一文から置き換えます'}[lang]||message;
   return message;
  };
  const openFeedback=()=>{try{const inv=window.__TAURI_INTERNALS__?.invoke;if(inv){inv('plugin:opener|open_url',{url:FEEDBACK_URL}).catch(()=>navigator.clipboard?.writeText(FEEDBACK_URL));
