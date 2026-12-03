@@ -41,16 +41,17 @@
 
 | 谁 | 做什么 | issue | 分支 | 开始 | 状态 |
 |---|---|---|---|---|---|
-| 魚魚棟 · Claude | 新作品开场第一句原文没隐藏：Unity 游戏的自动校准读不到当前画面却暂停隐藏（魔法少女ノ魔女裁判、星空鉄道とシロの旅） | — | t3/first-line-hide-unity | 12-03 | 在做 |
-| 魚魚棟 · Claude | 隐藏原文时「校准当前句」要先推进一句、等待期间原文和阅读层重叠（ひぐらしのなく頃に奉 綿流し編） | — | t3/calibrate-current-line-hidden | 12-03 | 在做 |
-| 魚魚棟 · Claude | 魔法少女ノ魔女裁判（魔法少女的魔女审判）「校准当前句」后阅读层比游戏原文高约 37px | — | t3/calibration-hide-first-line | 12-03 | 在做 |
-| Codex | ひぐらしのなく頃に奉 綿流し編（寒蝉鸣泣之时 第二章 棉流篇）译文位置、分句与引号，魔法少女ノ魔女裁判（魔法少女的魔女审判）剧本读音回放 | — | fix/1203a-script-ruby、fix/1203a-dialogue-quotes、t3/fix-translation-and-reading-issues | 12-03 | 在做 |
+| Codex | CI 偶发失败：游戏库刷新、Anki 冷启动、卡片倾斜、下载冷却、服务超时、转区注册路径、详情释放、CDP 导航与反馈、语法与硬件探测 | — | t3/fix-flaky-ci-tests | 12-03 | 在做 |
+| 魚魚棟 · Claude | 新作品开场第一句原文没隐藏：Unity 游戏的自动校准读不到当前画面却暂停隐藏（魔法少女ノ魔女裁判、星空鉄道とシロの旅） | — | t3/first-line-hide-unity | 12-03 | 等 CI #1687 |
+| 魚魚棟 · Claude | 隐藏原文时「校准当前句」要先推进一句、等待期间原文和阅读层重叠（ひぐらしのなく頃に奉 綿流し編） | — | t3/calibrate-current-line-hidden | 12-03 | 等 CI #1688 |
+| 魚魚棟 · Claude | 魔法少女ノ魔女裁判（魔法少女的魔女审判）「校准当前句」后阅读层比游戏原文高约 37px | — | t3/calibration-hide-first-line | 12-03 | 等 CI #1692 |
+| Codex | ひぐらしのなく頃に奉 綿流し編（寒蝉鸣泣之时 第二章 棉流篇）译文位置、分句与引号，魔法少女ノ魔女裁判（魔法少女的魔女审判）剧本读音回放 | — | fix/1203a-script-ruby、fix/1203a-dialogue-quotes、t3/fix-translation-and-reading-issues | 12-03 | 等 CI #1685、#1689、#1691 |
 | Codex | 魔法少女ノ魔女裁判（魔法少女的魔女审判）切换语言后的原文隐藏 | — | t3/1203a-naninovel-language-hide | 12-03 | 在做 |
 | Codex | Alt+T 校准预览、已保存状态和字号回退 | — | t3/1203a-style-preview | 12-03 | 在做 |
 | Codex | 首次自动校准超时及窗口取样 | — | t3/1203a-first-calibration | 12-03 | 在做 |
 | Codex | 测试启动器按可执行文件去重入库 | — | t3/1203a-launcher-library | 12-03 | 在做 |
 | Codex | 测试启动器在已打开的测试版定位目标游戏的启动按钮 | — | t3/1203a-launcher-button | 12-03 | 在做 |
-| Codex | 制服カノジョ３（制服女友3）日文光盘版 1203a 姓名粘连、注音串流和旁白重叠回放 | — | t3/uniform-girlfriend3-regressions | 12-03 | 在做 |
+| Codex | 制服カノジョ３（制服女友3）日文光盘版 1203a 姓名粘连、注音串流和旁白重叠回放 | — | t3/uniform-girlfriend3-regressions | 12-03 | 等 CI #1694 |
 | Codex | 修复收藏例句的长句进场动画观测偶发失败 | — | t3/sentence-focus-animation | 12-03 | 等 CI #1683 |
 | 魚魚棟 · Claude | Alt+T 文字页新增「菜单」：菜单、图鉴、系统界面文字的字体和译文颜色、字号、位置可调；选项译文与选项注音加「恢复原版」 | — | t3/alt-t-custom-text-styles | 12-03 | 等 CI #1680 |
 | Codex | 修复文库 PDF 和点读交互的无头 Edge 测试偶发 60 秒超时 | — | t3/reader-test-timeouts | 12-03 | 等 CI #1682 |

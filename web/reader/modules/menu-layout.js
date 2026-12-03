@@ -121,7 +121,7 @@
   const text=panels.text,calibration=panels.calibrate;text.classList.add('megulit-text-panel');calibration.classList.add('megulit-calibration-panel');
   const section=(host,title,attr)=>{const d=document.createElement('details');d.dataset[attr]='';const summary=document.createElement('summary');summary.textContent=title;d.append(summary);host.append(d);return d;};
   const general=document.createElement('div');general.className='megulit-text-general';text.append(general);
-  const jp=section(text,'日文设置','textJapanese'),cn=section(text,'中文设置','textChinese'),ruby=section(text,'注音设置','textRuby'),palette=section(text,'颜色设置','textColours'),colours=section(palette,'已读 / 未读设置','textDialogueColours'),choiceColours=section(palette,'已选 / 未选设置','textChoiceColours'),spacing=section(text,'行距与间距','textSpacing'),gameFont=section(text,'游戏字体','textGameFont');
+  const jp=section(text,'日文设置','textJapanese'),cn=section(text,'中文设置','textChinese'),ruby=section(text,'注音设置','textRuby'),palette=section(text,'颜色设置','textColours'),colours=section(palette,'已读 / 未读设置','textDialogueColours'),choiceColours=section(palette,'已选 / 未选设置','textChoiceColours'),spacing=section(text,'行距与间距','textSpacing'),gameFont=section(text,'游戏字体','textGameFont'),menuText=section(text,'菜单与界面','textMenuText');
   // Position and live follow sit directly in the calibration page, not in a fold (user, 2026-11-02); only window binding folds.
   const position=document.createElement('div');position.dataset.calibrationPosition='';calibration.append(position);
   /* 绑定游戏窗口 (2026-11-15): after 拖动文本框 and its hint, before the imports; the old 「窗口绑定（高级）」 fold is gone, the

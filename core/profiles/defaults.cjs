@@ -156,6 +156,11 @@ module.exports={
   preflight:null,
   /* the game itself draws the current line invisible, calibration waits for the next line: null = kernel (KiriKiri page DLL) */
   drawsHidden:null,
+  /* the hide is a switch on the game's own text object, read every frame: pausing it puts the line that is on screen back in the
+     original at once, and switching it on again takes that line away (07th Unity TMP text target, 2026-12-03 ひぐらしのなく頃に奉
+     綿流し編). A calibration the user starts then measures the current line; false = the kernel: a hidden line was never drawn in
+     the original, so the calibration waits for the next line */
+  pauseShowsLine:false,
   /* the engine side hides the text itself (KiriKiri / Ren'Py page DLL) and HookBridge passes lines unchanged once one line was
      confirmed hidden (native/HookBridge.cs EngineAllOk, sent as MEGULIT_PROFILE / {type:'profile'}). null = kernel rule:
      enabled (trial on), unconfirmedLines 2 (lines in a row without a hidden confirmation end the proof), clickMs 400 (texts of

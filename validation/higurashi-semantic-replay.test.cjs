@@ -9,6 +9,30 @@ const {replay}=require('./helpers/hook-replay.cjs');
 const path=require('node:path');
 const fs=require('node:fs');
 
+test('07th 等待输入后的另一句完整旁白只显示和翻译当前剧本行', () => {
+ const ja=['　…何だってこんな健全な時間に起きちゃったんだ。','…寝直し寝直し…。','「圭一〜、起きてる〜？！','電話よー！」'];
+ const zh=['…为什么我会在这种健康时间起来啊。','…回笼觉回笼觉…','“圭一～，起来了没～？！','你有电话哦─！”'];
+ const modes=[2,0,2,0], generations=[1,1,2,2];
+ const output=(text,i)=>'OutputLine(NULL, '+JSON.stringify(text)+', NULL, '+JSON.stringify(zh[i])+', '+(modes[i]===2?'Line_WaitForInput':'Line_Normal')+');';
+ const model=engine.parse(Buffer.from(ja.map(output).join('\n')),'chapter').model;
+ const matcher=new (require('../services/original-text.cjs').Matcher)(ja,zh);
+ const events=[];let now=100000;
+ const hook=new HookNative({native:__dirname,hook:__dirname},e=>events.push(e),()=>{},()=>now);
+ clearInterval(hook.timer);hook.trace=()=>{};hook.setScriptModel([model]);
+ hook.originalText={kind:'patch',resolve(text){const r=matcher.match(text);return {...r,translation:r.japanese};}};
+ for(const [i,text] of ja.entries()){
+  now+=4300;
+  hook.sourcePage({type:'hookSource',sourceName:'MeguLitHigurashi',text,higurashiMode:modes[i],
+   higurashiGeneration:generations[i],higurashiLanguage:1});
+ }
+ const pairs=events.filter(e=>e.type==='hookPatchTranslation');
+ assert.deepEqual(pairs.slice(0,2).map(e=>e.chinese.trim()),zh.slice(0,2));
+ assert.deepEqual(events.filter(e=>e.hookSource).slice(0,2).map(e=>[e.hookSource.trim(),e.hookSourceContinues]),
+  [[ja[0].trim(),0],[ja[1],0]]);
+ // The same engine wait in an open speech quotation still extends that speech.
+ assert.equal(pairs.at(-1).japanese.trim(),ja[2]+ja[3]);
+});
+
 test('07th 的 Select 选项按原文回写内嵌译文',async()=>{
  const hooks=new HookNative('.',()=>{});
  clearInterval(hooks.timer);

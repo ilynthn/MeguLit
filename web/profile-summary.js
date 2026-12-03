@@ -83,6 +83,7 @@ const settingNames = {
  'calibrate.textBox':'校准文本框（像素）',
  'calibrate.hideMethod':'校准隐藏方式',
  'capture.automaticRead':'新作品自动读取游戏画面校准',
+ 'hide.pauseShowsLine':'校准时暂停隐藏即显示当前句',
  'capture.manualWindowPicture':'手动校准读取游戏画面的方式',
  'draw.roles':'上报引擎绘制文字的角色',
  'draw.artRows':'图片文字、读音与翻译',

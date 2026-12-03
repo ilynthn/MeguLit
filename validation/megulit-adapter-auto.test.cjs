@@ -261,6 +261,25 @@ globalThis.WebSocket = class {
 };
 `;
 
+test('test start prepares each executable once across PR cards and aliases',t=>{
+ const dir=tmp();
+ t.after(()=>fs.rmSync(dir,{recursive:true,force:true}));
+ const root=path.join(dir,'app'),exe=path.join(dir,'games','a.exe'),other=path.join(dir,'games','b.exe');
+ put(path.join(root,'MeguLit.exe'),'fixture');put(exe,'fixture');put(other,'fixture');
+ const card={exe,title:'Test A'};
+ put(path.join(dir,'test-start.json'),JSON.stringify({root,games:{
+  1:{...card,preAdd:false},2:card,3:{exe:other,title:'Test B'},alias:card
+ }}));
+ const preload=path.join(dir,'launch-fixture.cjs');
+ put(preload,launchFixture);
+ const start=path.resolve(__dirname,'../tools/megulit-adapter/test-start.cjs');
+ const run=spawnSync(process.execPath,['--require',preload,start,dir,'--prepare','--keep-others'],{encoding:'utf8',timeout:10000});
+ assert.ifError(run.error);assert.equal(run.status,0,run.stderr);
+ assert.deepEqual(run.stdout.split(/\r?\n/).filter(line=>line.includes('游戏库加上')),[
+  '# 游戏库加上「Test A」','# 游戏库加上「Test B」'
+ ]);
+});
+
 for(const {name,build,app,status} of [
  {name:'reports a failed refresh after the fallback app opens',build:"console.error('fixture build failure'); process.exitCode=7;",app:'old-build',status:1},
  {name:'returns zero after opening the successfully refreshed app',build:`require('node:fs').writeFileSync(config,JSON.stringify({root:path.join(dir,'new-build')}));`,app:'new-build',status:0},

@@ -15,7 +15,8 @@
 const fs=require('node:fs'),path=require('node:path'),{spawn,spawnSync}=require('node:child_process');
 const {once}=require('node:events');
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));
-const same=(a,b)=>path.resolve(a).toLowerCase()===path.resolve(b).toLowerCase();
+const pathKey=file=>path.resolve(file).toLowerCase();
+const same=(a,b)=>pathKey(a)===pathKey(b);
 
 function running(){const r=spawnSync('powershell.exe',['-NoProfile','-NonInteractive','-Command',"[Console]::OutputEncoding = [Text.Encoding]::UTF8; Get-CimInstance Win32_Process -Filter \"Name='MeguLit.exe'\" -ErrorAction Stop | ForEach-Object { \"$($_.ProcessId)|$($_.ExecutablePath)\" }"],{encoding:'utf8',windowsHide:true,timeout:60000});
  if(r.status!==0)throw Error('查不出正在运行的 MeguLit：'+commandFailure(r));
@@ -100,7 +101,13 @@ async function main(argv){const dir=path.resolve(argv[0]||__dirname);let cfg=JSO
   if(!home)throw Error('测试版的服务 60 秒内没起来');
   /* every card's game is in the library under the work's name (never the copy's folder name) */
   let changed=false;const find=g=>(home.games||[]).find(x=>x.executable&&same(x.executable,g.exe));
-  for(const g of Object.values(games)){if(!fs.existsSync(g.exe)||g.preAdd===false)continue;const have=find(g);
+  const prepared=new Set();
+  for(const g of Object.values(games)){
+   if(g.preAdd===false||!fs.existsSync(g.exe))continue;
+   const key=pathKey(g.exe);
+   if(prepared.has(key))continue;
+   prepared.add(key);
+   const have=find(g);
    if(!have){log('# 游戏库加上「'+g.title+'」');await service(c,'save_game',{title:g.title,executable:g.exe});changed=true;}
    else if(have.title!==g.title){await service(c,'save_game',{id:have.id,title:g.title,executable:g.exe});changed=true;}}
   if(changed){home=await service(c,'home');await evaluate(c,'location.reload(),true');await sleep(3000);}
