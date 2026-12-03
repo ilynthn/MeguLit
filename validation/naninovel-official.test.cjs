@@ -80,6 +80,7 @@ test('从同一 Steam 安装按条目、版本及本地化键取得图鉴与剧�
  await reader.artText({source:'engine',role:'menu',id:'missing',visible:true,text:'保留'});
  assert.equal(output.at(-1).translation,'机器译文');
  assert.deepEqual(requests,['保留']);
+ hooks.trackPairs=new Map([['？？？','一条台词的中文']]);
  await reader.artText({source:'engine',role:'menu',id:'unkeyed',visible:true,text:'？？？'});
  assert.equal(output.at(-1).translation,'机器译文');
  assert.deepEqual(requests,['保留','？？？']);

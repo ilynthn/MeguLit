@@ -426,9 +426,9 @@ class HookNative{
  officialTranslation(text,role,id){
   if(this.scriptAllowed?.()===false)return '';
   return (this.scriptSync||this.menuTranslations)?.officialTranslation?.(text,role,id) ||
-   (id==null && this.trackPairs?.get(String(text||'').replace(/\s+/g,''))) || '';
+   (id==null && role!=='ui' && this.trackPairs?.get(String(text||'').replace(/\s+/g,''))) || '';
  }
- scriptTranslation(text,returned={}){try{const official=this.officialTranslation?.(text,'line');if(official){returned.source='official';return official;}const provider=this.originalText;if(!provider||this.scriptAllowed?.()===false)return '';if(provider.resolveJapanese){const hit=provider.resolveJapanese(text);if(hit.status==='exact'){returned.source='official';return hit.translation;}}
+ scriptTranslation(text,returned={},role='line'){try{const official=this.officialTranslation?.(text,role);if(official){returned.source='official';return official;}const provider=this.originalText;if(!provider||this.scriptAllowed?.()===false)return '';if(provider.resolveJapanese){const hit=provider.resolveJapanese(text);if(hit.status==='exact'){returned.source='official';return hit.translation;}}
   const r=this.resolveSource(text);if(!r||r.status!=='exact'&&r.status!=='high')return '';const t=provider.kind==='patch'?r.translation:r.captured;returned.source=r.machine||r.source==='machine'?'machine':r.filled||r.source==='filled'?'filled':provider.kind==='original'?'official':provider.kind==='patch'?'patch':'script';return typeof t==='string'&&t.trim()&&!require('../services/original-text.cjs').japaneseLine(t)?t.trim():'';}catch{return '';}}
  /* 2026-11-19 a grown line (core/sentence-pieces.cjs) the script cannot cover as a whole (the engine lost a part between two
     pieces): each piece's own script translation, in order, when every piece has one */

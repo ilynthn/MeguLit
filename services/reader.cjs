@@ -453,7 +453,7 @@ class Reader{
   if(list&&message.visible===true){const rowTranslations=await this.artRows(list,rowPairs);if(turns.get(message.id)!==turn)return;this.emit('reader-event',{...message,text:list.join('\n'),translation:rowTranslations.some(Boolean)?rowTranslations.join('\n'):'',rowTranslations});return;}
   if(official){
    translation=require('../core/menu-paragraphs.cjs').translationPart(official,message);
-  }else if(message.visible===true&&text.trim()){try{/* the game's own drawn Chinese line is the translation of a foreign group */translation=(cacheLanguage==='zh'&&(message.presetZh||(message.controlLabel&&message.zh)))|| (shown&&cacheLanguage!=='en'&&/[\u4e00-\u9fff]/.test(shown)&&!/[\u3040-\u30ff]/.test(shown)?shown:'')||this.localTranslation(text,cacheLanguage);
+  }else if(message.visible===true&&text.trim()){try{/* the game's own drawn Chinese line is the translation of a foreign group */translation=(cacheLanguage==='zh'&&(message.presetZh||(message.controlLabel&&message.zh)))|| (shown&&cacheLanguage!=='en'&&/[\u4e00-\u9fff]/.test(shown)&&!/[\u3040-\u30ff]/.test(shown)?shown:'')||this.localTranslation(text,cacheLanguage,{},engineMenu?'ui':'line');
    /* E540 (WHITE ALBUM2 opening: every card read, almost none shown): a card lasts 3-4 s and the translator can take as long,
       so the hide came first and the show was dropped. The line goes out at once (its readable copy), the translation follows. */
    if(!translation&&turns.get(message.id)===turn)this.emit('reader-event',{...message,text,translation:'',...(shown&&{shown})});
@@ -498,14 +498,16 @@ class Reader{
   if(language==='en')return false;
   try{return this.prefs().scriptTranslation!==false;}catch{return false;}
  }
- localTranslation(text,language,returned={}){
+ localTranslation(text,language,returned={},role='line'){
   const strict=this.zeroLatencyEnabled?.(language);
   /* QQ #1116: a stored translation (script track, patch, an earlier machine answer) in another script (Hangul) is no translation of this line */
   const sane=(value,source)=>value&&!require('../core/text-sanity.cjs').foreignScript(value,text)&&
    !(machineTranslation(source)&&untranslatedJapanese(value,text,language))?value:'';
-  let script=language==='en'?'':this.gal?.hooks?.scriptTranslation?.(text,returned);
+  let script=language==='en'?'':this.gal?.hooks?.scriptTranslation?.(text,returned,role);
   if(script&&!sane(script,returned.source)){script='';delete returned.source;}
   if(script&&(!strict||returned.source==='official'||script.trim()!==text.trim()&&[undefined,'script','patch','group'].includes(returned.source))){returned.source??="script";this.embedCached(text,script,{language,source:returned.source});return script;}
+  // The text-only dialogue cache can contain a different sense of this menu label.
+  if(role==='ui'&&strict&&this.gal?.hooks?.officialTranslation)return '';
   if(strict){
    const parts=this.gal?.hooks?.piecedTranslation?.(text);
    if(sane(parts?.text)&&!parts.machine&&!parts.filled){returned.source='patch';return parts.text;}
