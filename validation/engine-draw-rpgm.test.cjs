@@ -4,7 +4,7 @@
    rpg_core.js / rpg_windows.js it touches (Bitmap, Window_Base, Window_Message's text loop, command windows, a scene). No
    game, no browser. */
 const test=require('node:test'),assert=require('node:assert/strict'),vm=require('node:vm');
-const defaultDraw={roles:false,advhdInput:false,cmvsInput:false,fvpInput:false,minoriInput:false,spikechunsoftInput:false,kemcoSprites:false,unityUiHide:false,embed:false,embedTranslation:true,engineTable:null,viaRoles:[],artRows:[],artPages:[]};
+const defaultDraw={roles:false,advhdInput:false,cmvsInput:false,fvpInput:false,minoriInput:false,spikechunsoftInput:false,kemcoSprites:false,unityUiHide:false,embed:false,embedTranslation:true,engineTable:null,viaRoles:[],artRows:[],artPages:[],catalogFacingPages:false};
 const {RPGM_SCRIPT}=require('../core/text-paths-rpgm.cjs'),W=require('../core/text-paths-web.cjs'),TP=require('../core/text-paths.cjs');
 
 const STANDIN=String.raw`
@@ -174,8 +174,12 @@ test('web path wiring: the RPG Maker reader rides along, asks go to onAsk, confi
  p.report(JSON.stringify({engine:'rpgm',ui:true,line:3,hidden:false,sw:816,sh:624,role:'choice',id:'W1:0',box:[1,2,3,4],rects:[],text:'はい',sel:true}));
  assert.equal(lines[0],'ToMe_CHARS engine=rpgm line=3 hidden=0 sw=816 sh=624 vx=0 vy=0 vw=816 vh=624 n=0 rects= role=choice id=W1:0 box=1,2,3,4 sel=1 text=はい');
  const evals=[];p.pages.set('a',{});p.evaluate=(c,js)=>{evals.push(js);return Promise.resolve();};
- await p.drawConfig({roles:true,embed:true,zh:true});await p.drawConfig({roles:true,embed:true,zh:true});
- assert.equal(evals.filter(j=>j.includes('__megulitRpgm.config({"roles":true,"embed":true,"zh":true})')).length,1,'sent once per change');
+ const cfg={roles:true,embed:true,zh:true};
+ await p.drawConfig({...cfg,catalogFacingPages:true});
+ await p.drawConfig({...cfg,catalogFacingPages:false});
+ const received=[],page={__megulitRpgm:{config(value){received.push({...value});},hide(){}}};
+ for(const js of evals)vm.runInNewContext(js,{window:page});
+ assert.deepEqual(received,[cfg],'only engine draw permissions reach the game page, once across reader layout changes');
  await p.drawEmbed('今日は',{ruby:[[0,2,'きょう']],zh:'今天'});assert.ok(evals.at(-1).includes('__megulitRpgm.embed("今日は",{"ruby":[[0,2,"きょう"]],"zh":"今天"})'));
  const prof=require('../core/profiles/index.cjs');assert.deepEqual(prof.profileFor({engine:'RPG Maker MV/MZ'}).draw,defaultDraw,'RPG Maker canvas detection does not grant wrapper or embed permission');
  assert.deepEqual(prof.profileFor({engine:'KiriKiri'}).draw,defaultDraw);
