@@ -7,6 +7,8 @@ on:
       - core/python-installer.cjs
       - core/reading-worker.py
       - validation/macos-learning.test.cjs
+      - tools/macos/stage-dictionaries.sh
+      - setup/runtime.json
       - .github/workflows/macos-learning.yml
 permissions:
   contents: read
@@ -27,4 +29,5 @@ jobs:
           export MEGULIT_PYTHON="$(command -v python3)"
           export MEGULIT_ROOT="$RUNNER_TEMP/learning" MEGULIT_WORK="$RUNNER_TEMP/work"
           export PIP_CACHE_DIR="$RUNNER_TEMP/pip-cache" MEGULIT_TEST_MAC_LEARNING=1
+          bash tools/macos/stage-dictionaries.sh "$MEGULIT_ROOT/runtime"
           node --test validation/macos-learning.test.cjs
