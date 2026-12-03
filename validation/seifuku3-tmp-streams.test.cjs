@@ -63,9 +63,9 @@ function bridgeReplay(tmp) {
   const vs = process.env.MEGULIT_VS || path.resolve(path.dirname(compiler),'../../../../Common7/Tools/VsDevCmd.bat');
   fs.writeFileSync(path.join(tmp,'build.cmd'), '@echo off\r\ncall "%MEGULIT_VS%" -arch=x64 -host_arch=x64 -no_logo >nul || exit /b 1\r\ncl /nologo /std:c++17 /EHsc /utf-8 setter.cpp /Fe:setter.exe\r\n');
   const opts = {cwd:tmp, env:{...process.env, MEGULIT_VS:vs, MEGULIT_ROOT:tmp, MEGULIT_WORK:tmp},
-    encoding:'utf8', windowsHide:true, timeout:120000};
-  execFileSync('cmd.exe',['/d','/c','.\\build.cmd'],opts);
-  const ruby = execFileSync(path.join(tmp,'setter.exe'),[],opts).replace(/\r/g,'');
+    encoding:'utf8', timeout:120000};
+  execFileSync('cmd.exe',['/d','/c','.\\build.cmd'],{...opts, windowsHide:true});
+  const ruby = execFileSync(path.join(tmp,'setter.exe'),[],{...opts, windowsHide:true}).replace(/\r/g,'');
   const bridge = path.join(tmp,'BridgeReplay.exe');
   const sources = ['HookBridge','CaptureSchedule','EmbedTextPolicy','HookSourceFrames','WaitRenderHook','HookTarget','HookSignature','TextPathCanary','GpuHideLayer'];
   compileRoslyn(['/nologo','/codepage:65001','/langversion:5','/main:UtageTmpBridgeReplay','/out:'+bridge,
@@ -73,7 +73,8 @@ function bridgeReplay(tmp) {
     path.join(fixture,'UtageTmpBridgeReplay.cs'), ...sources.map(n=>path.join(native,n+'.cs'))]);
   const hooks = new HookNative({},()=>{});
   hooks.profile = profile;
-  const events = execFileSync(bridge,[JSON.stringify(hooks.bridgeProfile()), ruby],opts).trim().split(/\r?\n/).map(JSON.parse);
+  const events = execFileSync(bridge,[JSON.stringify(hooks.bridgeProfile()), ruby],{...opts, windowsHide:true})
+    .trim().split(/\r?\n/).map(JSON.parse);
   return {lines:published(events.filter(e=>e.type==='hookSource').map((m,i)=>({t:1000+5000*i,m}))),
     draws:events.filter(e=>e.type==='draw')};
 }
