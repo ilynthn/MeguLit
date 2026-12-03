@@ -10,7 +10,7 @@ test('Release.ps1 -Unsigned publishes the local package through the signed path 
   const output = execFileSync('powershell.exe', [
     '-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File',
     path.join(__dirname, 'helpers', 'release-unsigned.ps1'),
-  ], { cwd: path.join(__dirname, '..'), encoding: 'utf8', windowsHide: true });
+  ], { cwd: path.join(__dirname, '..'), encoding: 'utf8', windowsHide: true, env });
   // The dry run prints the files it would upload before the helper's own verdict.
   assert.equal(output.trim().split(/\r?\n/).pop(), 'verified');
 });
