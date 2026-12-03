@@ -152,8 +152,7 @@ struct Wgc {
         kept = nullptr; winrt::check_hresult(dev->CreateTexture2D(&own, nullptr, kept.put()));
       }
       ctx->CopySubresourceRegion(kept.get(), 0, 0, 0, 0, tex.get(), 0, nullptr);
-      // The buffer goes back to the pool only when the copy has run, as the one-shot path's Map waited for it. Handed back
-      // with the copy still queued, the session sometimes got no frame after its first on a machine without a GPU.
+      // The buffer goes back to the pool only when the copy has run, as the one-shot path's Map waited for it.
       if (!copied) { D3D11_QUERY_DESC q{ D3D11_QUERY_EVENT, 0 }; winrt::check_hresult(dev->CreateQuery(&q, copied.put())); }
       ctx->End(copied.get());
       BOOL ran = FALSE; const ULONGLONG lost = GetTickCount64() + 500; // a removed device never answers
