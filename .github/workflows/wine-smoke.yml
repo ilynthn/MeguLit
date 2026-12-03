@@ -79,6 +79,7 @@ jobs:
             mkdir -p "$(dirname "$game")"
             cp "${{ matrix.bits }}/WineReaderFixture.exe" "$game"
             node "$GITHUB_WORKSPACE/tools/macos/prepare-bottle.cjs" "$PWD" "$game" "$(command -v wine)" > receipt.json
-            jq -e --arg prefix "$WINEPREFIX" ".prefix == \\$prefix and .exports > 0" receipt.json
+            test "$(jq -r .prefix receipt.json)" = "$WINEPREFIX"
+            jq -e ".exports > 0" receipt.json
             node "$GITHUB_WORKSPACE/tools/wine-smoke/verify.cjs" "$PWD" "${{ matrix.bits }}"
           '
