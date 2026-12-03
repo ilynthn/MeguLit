@@ -57,6 +57,9 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           cd "$RUNNER_TEMP"
+          curl -fLsS https://gstreamer.freedesktop.org/data/pkg/osx/1.28.1/gstreamer-1.0-1.28.1-universal.pkg -o gstreamer.pkg
+          echo '02803f73435daabe8fb12b79c38c6775d0efb83af001474558ba25c4f874d305  gstreamer.pkg' | shasum -a 256 -c -
+          sudo /usr/sbin/installer -pkg gstreamer.pkg -target /
           gh release download 11.0_1 -R Gcenx/macOS_Wine_builds -p 'wine-stable-11.0_1-macos-x64.tar.xz' -O wine.tar.xz
           echo 'b50dc50ec7f41d58b115a6b685d4d1315ba3c797bd3aa0f49213f2703cb82388  wine.tar.xz' | shasum -a 256 -c -
           tar -xf wine.tar.xz
@@ -65,8 +68,15 @@ jobs:
           unzip -qo base.zip 'runtime/megulithook/*' -d shell
           mkdir -p shell/native
           cp pe/*.exe shell/native/
-          curl -fLsS https://github.com/wine-mono/wine-mono/releases/download/wine-mono-9.0.0/wine-mono-9.0.0-x86.msi -o mono.msi
-          echo '79f6c43100675566c112f4199b9ea7b944d338164b34bd91fa11b0b0a414e1c4  mono.msi' | shasum -a 256 -c -
+      - name: Initialize the Wine prefix and run its command interpreter
+        env:
+          WINEPREFIX: ${{ runner.temp }}/prefix
+          WINEDEBUG: '-all,err+all,trace+wineboot'
+        run: |
+          bin="$RUNNER_TEMP/Wine Stable.app/Contents/Resources/wine/bin"
+          "$bin/wine" wineboot --init
+          "$bin/wineserver" -w
+          "$bin/wine" cmd.exe /d /c ver
       - name: Read two real game pages, hide and restore the painted original
         env:
           WINEPREFIX: ${{ runner.temp }}/prefix
@@ -75,9 +85,6 @@ jobs:
         run: |
           bin="$RUNNER_TEMP/Wine Stable.app/Contents/Resources/wine/bin"
           trap '"$bin/wineserver" -k' EXIT
-          WINEDLLOVERRIDES='mscoree,mshtml=' "$bin/wine" wineboot -u
-          "$bin/wineserver" -w
-          "$bin/wine" msiexec /i "$RUNNER_TEMP/mono.msi" /qn
           mkdir -p "$WINEPREFIX/drive_c/Reader Fixture"
           cp "$RUNNER_TEMP/pe/WineReaderFixture.exe" "$WINEPREFIX/drive_c/Reader Fixture/"
           node tools/macos/wine-e2e.cjs "$RUNNER_TEMP/shell" "$bin/wine" "$RUNNER_TEMP/window"
