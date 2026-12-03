@@ -265,6 +265,11 @@ class HookNative{
   const naninovelPanels=new Map(),naninovelMenus=new Set(),streamSelections=new Map();
   createInterface({input:child.stdout}).on('line',line=>{if(serial!==this.serial||line.length>30000)return;let m;try{m=JSON.parse(line);}catch{return;}this.lastHeartbeat=this.now();/* Cardinal's tape (core/cardinal/tape.cjs) */cardinalTape.record('hb',m);/* 2026-11-13 replay recording: MEGULIT_HOOK_RECORD=<file.jsonl> keeps every bridge message with its time (validation/hook-replay) */if(process.env.MEGULIT_HOOK_RECORD&&m.type!=='hookHeartbeat')try{fs.appendFileSync(process.env.MEGULIT_HOOK_RECORD,JSON.stringify({t:this.now(),m})+'\n');}catch{}
    if(this.textPath?.formActive&&['hookSource','hookAuxText','hookName','hookPageText','hookEmbedRequest'].includes(m.type))return;
+   // Stamp selected-thread output on arrival so queued copies share its withdrawal state.
+   if(m.sourceCode&&selectedHook(m)){
+    if(!streamSelections.has(m.sourceCode))streamSelections.set(m.sourceCode,{withdrawn:false,shownSequence:null});
+    m.streamSelection=streamSelections.get(m.sourceCode);
+   }
    /* 2026-11-14 Chinese builds draw GBK through ANSI calls: read them with the code page of the game's own script (core/hook-codepage.cjs) */
    if(m.type==='hookProcess'){const cp=require('./hook-codepage.cjs').hookCodepage(m.path);if(cp!==932){this.trace('hook code page '+cp+' for '+m.path);this.send({type:'codepage',value:cp});}return;}
    if(m.type==='hookEngineFeature'&&['naninovel','cs2','siglus'].includes(m.framework)){
@@ -331,10 +336,6 @@ class HookNative{
    }
    if(m.type==='hookSource'&&typeof m.text==='string'&&m.text.length<=4000){
     if(this.streamProbe&&(m.streamProbe!==this.streamProbe.id||m.origin==='history'))return;
-    if(m.sourceCode){
-     if(!streamSelections.has(m.sourceCode))streamSelections.set(m.sourceCode,{withdrawn:false,shownSequence:null});
-     m.streamSelection=streamSelections.get(m.sourceCode);
-    }
     if(!require('./danganronpa-pc-source.cjs').receive(this,m,name))this.sourcePage({...m,bridgeSerial:serial},name);return;}
    // v1.1.4: speaker names from a name-role stream, for every engine that reports one (user: the log showed every line as narration).
    if(m.type==='hookPageText'&&typeof m.text==='string'){this.auxPage(m);return;}if(m.type==='hookAuxText'&&typeof m.text==='string'&&m.text.length<=400){this.auxText(m);return;}
