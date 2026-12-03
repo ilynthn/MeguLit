@@ -389,12 +389,24 @@ namespace
     const size_t length = message ? message->size() : 0;
     if (length > 4000 || (speaker && speaker->size() > 200))
       return;
-    std::wstring frame = L"\x1e" + std::to_wstring(higurashiGeneration.load()) + L"\t" + std::to_wstring(mode) + L"\t" + std::to_wstring(language) + L"\t";
+    /* 2026-12-04 (ひぐらしのなく頃に奉 綿流し編, Ctrl skip): the shipped host keeps one copy of a line that comes twice in one
+       flush. A script line break is its own call ("\n"), so its frame was two lines, the second a lone terminator: the host
+       dropped the terminator of the first such call of a page and the later calls whole, and the bridge read the next frame as
+       text. Every call is now one line no other call repeats: a counter frame the bridge skips, and line breaks written \n. */
+    static std::atomic<unsigned> call{0};
+    std::wstring frame = L"\x1eseq " + std::to_wstring(++call) + L"\x1f\x1e" + std::to_wstring(higurashiGeneration.load()) + L"\t" + std::to_wstring(mode) + L"\t" + std::to_wstring(language) + L"\t";
+    auto add = [&frame](std::wstring_view text) {
+      for (size_t i = 0; i < text.size(); i++) {
+        if (text[i] == L'\r' && i + 1 < text.size() && text[i + 1] == L'\n') continue;
+        if (text[i] == L'\r' || text[i] == L'\n') frame += L"\\n";
+        else frame += text[i];
+      }
+    };
     if (speaker)
-      frame += *speaker;
+      add(*speaker);
     frame += L'\t';
     if (message)
-      frame += *message;
+      add(*message);
     frame += L'\x1f';
     if (length && message->find_first_not_of(L" \r\n\t　") != std::wstring_view::npos) frame += HigurashiLayout::frame(reinterpret_cast<MonoObject *>(context->argof(1, hp)));
     buffer->from(frame);
