@@ -27,6 +27,10 @@ test('automatic style sees the two displayed sentences in order and reuses one a
  const self=spawnSync(wgc,['--selftest'],{encoding:'utf8',windowsHide:true,timeout:20000}),availability=String(self.stdout||'');
  if(availability.includes('"selftest":"skip:')){t.skip('Windows Graphics Capture unavailable on this desktop');return;}
  if(self.status!==0)t.diagnostic('MeguLitWgcShot --selftest exit '+self.status+(self.error?' '+self.error.message:'')+' '+availability+String(self.stderr||''));
+ // The probe's built-in checks draw with Meiryo and the replay surface with Yu Gothic; a Windows without the Japanese fonts
+ // (the CI image) has neither, nor Japanese OCR.
+ const fonts=path.join(process.env.SystemRoot,'Fonts');
+ if(!['meiryo.ttc','YuGothR.ttc'].every(f=>fs.existsSync(path.join(fonts,f)))){t.skip('Japanese fonts (Meiryo, Yu Gothic) are not installed');return;}
  const dir=fs.mkdtempSync(path.join(os.tmpdir(),'megulit-wgc-style-'));
  let surface,probe;
  t.after(async()=>{try{await probe?.close();}finally{try{await surface?.close();}finally{fs.rmSync(dir,{recursive:true,force:true});}}});
