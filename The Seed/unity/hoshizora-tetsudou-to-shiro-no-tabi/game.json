@@ -26,6 +26,7 @@
    "orphanDraw": true
   },
   "page": {
+   "revealWholeLine": true,
    "probeDialogRecovery": false,
    "reportClear": false,
    "engineRows": false,
@@ -115,7 +116,7 @@
  "sourceLangs": [
   "ja"
  ],
- "rev": 2,
+ "rev": 3,
  "ext": {
   "framework": "utage",
   "adapter": {
