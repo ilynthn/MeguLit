@@ -67,7 +67,7 @@ test('measured book and PDF reading joins game totals in the v1 reading board',a
  assert.deepEqual([local.stats.week.streak,local.stats.month.streak,local.currentStreak],[2,3,3]);
  const view=await import('../web/leaderboard-view.js');
  view.setView({period:'month'});
- assert.match(view.leaderboardHTML({configured:false,local},'zh',String),/其中文库[^<]*14 字[^<]*4 分钟/);
+ assert.match(view.leaderboardHTML({configured:false,local},'zh',String),/其中书架[^<]*14 字[^<]*4 分钟/);
  const {handle,sha256}=await load('worker.js');
  const options={root,now,env:{MEGULIT_RELAY_BASE:'https://relay.test'},fetch:async(url,init)=>{
    assert.doesNotMatch(init.body,/Private|novel-|\.epub|本を読みます|bookReading/);

@@ -55,7 +55,7 @@ test('lines are picked at random, one per row, never twice; 换一句 keeps the 
  assert.equal(h.pickLines(mixed,{random:()=>0.9})[0].text,'ゲームの例文');
  const again=h.pickLines([L('b','c'),L('a')].map((l,j)=>j===0?l.filter(x=>x.text!=='b'):l),{keep:{1:'a'}});
  assert.equal(again[0].text,'c');assert.equal(again[1].text,'a');
- assert.match(h.gameNoneHTML({esc}),/在文库和游戏的阅读记录中还没找到这种接法/);
+ assert.match(h.gameNoneHTML({esc}),/在书架和游戏的阅读记录中还没找到这种接法/);
  const line=h.gameLineHTML({text:'雨だったら帰る',start:1,end:5,translation:'下雨就回去',label:'千恋＊万花（千恋万花）',ruby:[]},{esc,more:true});
  assert.match(line,/<mark class="gm-hl">だったら<\/mark>/);assert.match(line,/来自《千恋＊万花（千恋万花）》/);assert.match(line,/data-speak="雨だったら帰る">播放/);assert.match(line,/data-how-again/);
 });

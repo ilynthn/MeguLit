@@ -72,7 +72,7 @@ function startEditor({ port = 4179, settingsRoot = root } = {}) {
         }
         return send(200, { settings: flowSettings.save(settingsRoot, values) });
       }
-      return send(404, { error: '此操作仅在桌面文库中可用' });
+      return send(404, { error: '此操作仅在桌面书架中可用' });
     } catch (error) {
       console.error(error.message);
       return send(500, { error: '无法读取书库或保存参数，请查看编辑器的运行日志' });
