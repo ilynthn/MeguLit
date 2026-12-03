@@ -1,0 +1,77 @@
+name: Wine reader fixture
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/wine-smoke.yml'
+      - 'tools/wine-smoke/**'
+permissions:
+  contents: read
+jobs:
+  bridge:
+    runs-on: windows-2022
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build and self-test existing bridge
+        shell: pwsh
+        run: ./tools/wine-smoke/build-bridge.ps1 -Destination "$env:RUNNER_TEMP/native"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: smoke-bridge
+          path: ${{ runner.temp }}/native/*.exe
+          retention-days: 1
+  wine:
+    needs: bridge
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - bits: '32'
+            triplet: i686
+          - bits: '64'
+            triplet: x86_64
+    env:
+      WINEARCH: win64
+      WINEDEBUG: '-all'
+      WINEDLLOVERRIDES: 'mscoree,mshtml='
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: smoke-bridge
+          path: ${{ runner.temp }}/lab/native
+      - name: Install Wine with PE32 and PE32+ support
+        run: |
+          sudo dpkg --add-architecture i386
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends wine wine64 wine32:i386 gcc-mingw-w64-${{ matrix.triplet == 'i686' && 'i686' || 'x86-64' }} xvfb xauth
+          wine --version
+      - name: Prepare synthetic game and verified runtime
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cd "$RUNNER_TEMP/lab"
+          mkdir -p ${{ matrix.bits }}
+          ${{ matrix.triplet }}-w64-mingw32-gcc -std=c11 -Wall -Wextra -Werror "$GITHUB_WORKSPACE/tools/wine-smoke/Fixture.c" -o ${{ matrix.bits }}/WineReaderFixture.exe -lgdi32 -lws2_32
+          gh release download runtime-v1.0.0 -R "$GITHUB_REPOSITORY" -p '*runtime-base*.zip' -O runtime.zip
+          echo "$(jq -r .packs.base.sha256 "$GITHUB_WORKSPACE/setup/runtime.json")  runtime.zip" | sha256sum -c -
+          unzip -q runtime.zip 'runtime/megulithook/*'
+          curl --fail --retry 2 -LsS https://github.com/wine-mono/wine-mono/releases/download/wine-mono-9.0.0/wine-mono-9.0.0-x86.msi -o mono.msi
+          echo '79f6c43100675566c112f4199b9ea7b944d338164b34bd91fa11b0b0a414e1c4  mono.msi' | sha256sum -c -
+      - name: Bind the existing bridge to the fixture and read both pages
+        env:
+          WINEPREFIX: ${{ runner.temp }}/wine-prefix
+          MEGULIT_ROOT: 'C:\megulit-lab'
+        run: |
+          cd "$RUNNER_TEMP/lab"
+          xvfb-run -a bash -euc '
+            trap "wineserver -k" EXIT
+            wineboot -u
+            wineserver -w
+            unset WINEDLLOVERRIDES
+            wine msiexec /i mono.msi /qn
+            wine native/HookBridge.exe --source-frame-self-test
+            node "$GITHUB_WORKSPACE/tools/wine-smoke/verify.cjs" "$PWD" "${{ matrix.bits }}"
+          '
