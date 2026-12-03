@@ -75,6 +75,10 @@ test('native host uses its configured Anki, Aivis and llama HTTP services', asyn
   assert.equal(local.status().external, true);
   for (const route of ['/anki','/speakers','/synthesis','/v1/chat/completions']) assert.ok(calls.includes(route), route);
 
+  const settings = new (require('../services/settings.cjs').Settings)(root).get();
+  assert.equal(settings.macHost, true);
+  assert.ok(settings.fields.some(f => f.key === 'ankiAutoStart'));
+  assert.ok(!settings.fields.some(f => f.key === 'ankiAutoClose'));
   const app = path.join(root, 'Applications', 'Anki.app');
   fs.mkdirSync(path.join(app, 'Contents'), {recursive:true});
   fs.writeFileSync(path.join(app, 'Contents', 'Info.plist'), '');
@@ -90,4 +94,32 @@ test('native host uses its configured Anki, Aivis and llama HTTP services', asyn
   runtime.services().fetch = async () => ({ok:false});
   await assert.rejects(runtime.services().ensureSpeech(), {code:'SPEECH_REMOTE_UNREACHABLE'});
   assert.equal(fs.existsSync(path.join(root, 'runtime')), false);
+
+  const cp = require('node:child_process');
+  const envelopes = new Map();
+  const rawSecret = 'synthetic-provider-value';
+  const helper = path.join(root, 'native', 'KeyVault');
+  t.mock.method(cp, 'spawnSync', (file, args, options) => {
+    assert.equal(file, helper);
+    assert.equal(args.length, 3);
+    assert.match(args[2], /^[a-f0-9]{64}$/);
+    assert.ok(!args.includes(rawSecret));
+    if (args[1] === 'seal') {
+      envelopes.set(args[2], options.input);
+      return {status:0, stdout:'synthetic-envelope'};
+    }
+    return envelopes.has(args[2]) ? {status:0, stdout:envelopes.get(args[2])} : {status:1, stdout:''};
+  });
+  delete require.cache[require.resolve('../core/secrets.cjs')];
+  const {SecretStore} = require('../core/secrets.cjs');
+  const storeFor = dir => new SecretStore(dir, undefined, helper+'.exe');
+  const first = path.join(root, 'profile-one'), second = path.join(root, 'profile-two');
+  fs.mkdirSync(first); fs.mkdirSync(second);
+  storeFor(first).set('fixture', rawSecret);
+  const encrypted = fs.readFileSync(path.join(first, 'secrets.dpapi'), 'utf8');
+  assert.equal(encrypted, 'synthetic-envelope');
+  assert.deepEqual(storeFor(first).entries(), [['fixture', rawSecret]]);
+  fs.writeFileSync(path.join(second, 'secrets.dpapi'), encrypted);
+  assert.throws(() => storeFor(second), {code:'VAULT_UNAVAILABLE'});
+  assert.equal(fs.readFileSync(path.join(second, 'secrets.dpapi'), 'utf8'), encrypted);
 });
