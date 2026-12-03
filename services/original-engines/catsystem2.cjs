@@ -15,6 +15,7 @@ const {Blowfish}=require('./blowfish.cjs');
 const sjis=kit.SJIS;
 const os=require('node:os');
 const rustReader=require('./rust-reader.cjs');
+const writeFrame = require('./write-frame.cjs');
 const appRoot=path.resolve(__dirname,'../..');
 const memo=new Map();
 const {stat}=require('./file-key.cjs');
@@ -113,12 +114,6 @@ function readScenes(dir,root,physical) {
  if (patch) {try {translated=kif(patch);} catch {}}
  return rustReader.readScripts(root,(work,output)=>{
   const input=path.join(work,'records.bin'), fd=fs.openSync(input,'w');
-  function frame(data) {
-   const length=Buffer.alloc(4);
-   length.writeUInt32LE(data.length);
-   fs.writeFileSync(fd,length);
-   fs.writeFileSync(fd,data);
-  }
   try {
    for (const [i,entry] of kif(base).entries()) {
     let ja=null;
@@ -126,9 +121,9 @@ function readScenes(dir,root,physical) {
     if (!ja && !physical) continue;
     let zh=null;
     if (translated[i]) {try {zh=catScene(translated[i].read());} catch {}}
-    frame(Buffer.from('scene'+String(entry.index).padStart(4,'0')+'.cst'));
-    frame(ja||Buffer.alloc(0));
-    frame(zh||Buffer.alloc(0));
+    writeFrame(fd, Buffer.from('scene'+String(entry.index).padStart(4,'0')+'.cst'));
+    writeFrame(fd, ja||Buffer.alloc(0));
+    writeFrame(fd, zh||Buffer.alloc(0));
    }
   } finally {fs.closeSync(fd);}
   return ['parse',physical?'catsystem2-original':'catsystem2',input,output];

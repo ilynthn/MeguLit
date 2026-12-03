@@ -2,6 +2,7 @@
 'use strict';
 const fs = require('node:fs');
 const path = require('node:path');
+const writeFrame = require('./write-frame.cjs');
 const {spawnSync} = require('node:child_process');
 
 const executable = root => path.join(root,'native',process.platform === 'win32' ? 'megulit-engine.exe' : 'megulit-engine');
@@ -54,14 +55,8 @@ function extract(root, argumentsFor) {
 function framed(root, engine, scenes) {
   return extract(root,(work,out)=>{
     const input=path.join(work,'scenes.bin'), fd=fs.openSync(input,'w');
-    function field(data) {
-      const size=Buffer.alloc(4);
-      size.writeUInt32LE(data.length);
-      fs.writeFileSync(fd,size);
-      fs.writeFileSync(fd,data);
-    }
     try {
-      for (const scene of scenes) {field(Buffer.from(scene.name));field(scene.read());}
+      for (const scene of scenes) {writeFrame(fd, Buffer.from(scene.name));writeFrame(fd, scene.read());}
     } finally {fs.closeSync(fd);}
     return ['parse',engine,input,out];
   });

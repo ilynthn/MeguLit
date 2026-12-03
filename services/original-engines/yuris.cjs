@@ -361,6 +361,7 @@ const yuris={
 // E450 the voice clips of a YPF archive (vo.ypf), for game-voice.cjs.
 yuris.audio=file=>{if(!/\.ypf$/i.test(file))return null;const l=ypfList(file);return l?l.filter(e=>/\.(?:ogg|wav)$/i.test(e.name)).map(e=>({name:e.name,read:()=>ypfRead(file,e)})):null;};
 const rustReader = require('./rust-reader.cjs');
+const writeFrame = require('./write-frame.cjs');
 yuris.semanticSources = (dir,root) => [rustReader.executable(root),...yuris.sources(dir)];
 yuris.semanticScenes = (dir,root) => {
  const files = yuris.sources(dir);
@@ -372,19 +373,13 @@ yuris.semanticScenes = (dir,root) => {
  if (!commands.includes('WORD') || !commands.includes('RETURNCODE')) return [];
  return rustReader.extract(root,(work,output)=>{
   const input = path.join(work,'scenes.bin'), fd = fs.openSync(input,'w');
-  function frame(data) {
-   const size = Buffer.alloc(4);
-   size.writeUInt32LE(data.length);
-   fs.writeFileSync(fd,size);
-   fs.writeFileSync(fd,data);
-  }
   try {
-   frame(Buffer.from(JSON.stringify(commands)));
+   writeFrame(fd, Buffer.from(JSON.stringify(commands)));
    for (const scene of selectScenes(files,commands.indexOf('WORD'))) {
     const parts = ystbParts(scene.read());
     if (!parts || !parts[0].length) continue;
-    frame(Buffer.from(scene.name.toLowerCase()));
-    for (const part of parts) frame(part);
+    writeFrame(fd, Buffer.from(scene.name.toLowerCase()));
+    for (const part of parts) writeFrame(fd, part);
    }
   } finally {fs.closeSync(fd);}
   return ['parse','yuris',input,output];

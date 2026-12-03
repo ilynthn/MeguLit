@@ -162,6 +162,7 @@ const engine={
  gameexe(dir){const pck=siglusSource.scenePck(dir),f=siglusKey.gameexeFile(pck?path.dirname(pck):dir);if(!f)return '';try{const b=fs.readFileSync(f);if(b.readInt32LE(4)===0)return siglusKey.gameexeText(b,null);return siglusKey.gameexeText(b,loadPck(dir)?.key?.key||null);}catch{return '';}},
 };
 const rustReader=require('./rust-reader.cjs');
+const writeFrame = require('./write-frame.cjs');
 function semanticSources(dir,root){
  const pck=siglusSource.scenePck(dir);
  if(!pck)return [rustReader.executable(root)];
@@ -181,12 +182,11 @@ function semanticScenes(dir,root){
  if(!scenes.length||scenes.some(s=>!sources.has(s.name.replace(/\.dat$/i,'.ss').toLowerCase())||!isSiglusDat(s.read())))return [];
  return rustReader.extract(root,(work,output)=>{
   const input=path.join(work,'siglus.bin'),fd=fs.openSync(input,'w');
-  function frame(data){const size=Buffer.alloc(4);size.writeUInt32LE(data.length);fs.writeFileSync(fd,size);fs.writeFileSync(fd,data);}
   try{
-   frame(Buffer.from(JSON.stringify({names:Object.fromEntries(scenes[0].read().namae||[]),gameexe:engine.gameexe(dir)})));
+   writeFrame(fd, Buffer.from(JSON.stringify({names:Object.fromEntries(scenes[0].read().namae||[]),gameexe:engine.gameexe(dir)})));
    for(const scene of scenes){
-    frame(Buffer.from(scene.name));frame(scene.read());
-    frame(Buffer.from(siglusSource.decode(sources.get(scene.name.replace(/\.dat$/i,'.ss').toLowerCase()))));
+    writeFrame(fd, Buffer.from(scene.name));writeFrame(fd, scene.read());
+    writeFrame(fd, Buffer.from(siglusSource.decode(sources.get(scene.name.replace(/\.dat$/i,'.ss').toLowerCase()))));
    }
   }finally{fs.closeSync(fd);}
   return ['parse','siglus',input,output];

@@ -433,6 +433,7 @@ function pairedOriginal(dir,withDisplay){
 }
 const originalLines=dir=>pairedOriginal(dir,false).lines;
 const rustReader=require('./rust-reader.cjs');
+const writeFrame = require('./write-frame.cjs');
 const semanticSources=(dir,root)=>[rustReader.executable(root),...engine.sources(dir)];
 function readSemanticScript(scene){
  try {
@@ -444,10 +445,6 @@ function semanticScenes(dir,root){
  return rustReader.extract(root,(work,output)=>{
   const input=path.join(work,'scripts.bin'),fd=fs.openSync(input,'w');
   const empty=Buffer.alloc(0);
-  function frame(bytes){
-   const length=Buffer.alloc(4);length.writeUInt32LE(bytes.length);
-   fs.writeFileSync(fd,length);fs.writeFileSync(fd,bytes);
-  }
   try {
    for(const scene of cmvsScenes(dir)){
     const active=readSemanticScript(scene);
@@ -457,9 +454,9 @@ function semanticScenes(dir,root){
     const asciiOverlay=scene.fileHook && strings?.length && strings.every(s=>s.every(b=>b<0x80));
     const archive=(chinese || asciiOverlay || (scene.fileHook && !strings?.length)) && scene.archived && readSemanticScript(scene.archived);
     const original=archive||active;
-    frame(Buffer.from(scene.name.toLowerCase()));
-    frame(original || empty);
-    frame((archive&&(chinese||asciiOverlay)&&active)||empty);
+    writeFrame(fd, Buffer.from(scene.name.toLowerCase()));
+    writeFrame(fd, original || empty);
+    writeFrame(fd, (archive&&(chinese||asciiOverlay)&&active)||empty);
    }
   } finally {fs.closeSync(fd);}
   return ['parse','cmvs',input,output];
