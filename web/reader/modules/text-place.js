@@ -389,9 +389,14 @@
     // The Japanese wraps at the box width. game-fit positions the translation separately.
     const em = Number(region.size) * scale;
     if (em > 4 && prefs.sizeSource !== 'user' && prefs.autoGameStyle !== false) set(win,'--megulit-band-jp-size',em.toFixed(2)+'px'); else win.style.removeProperty('--megulit-band-jp-size');
-    const room = Math.max(height, maxY - t);
-    for (const [key,value] of Object.entries({left:l+'px',top:t+'px',width:width+'px','max-width':width+'px',height:'auto','max-height':room+'px',right:'auto',bottom:'auto',margin:'0'})) set(win,key,value);
-    appliedOffset = {x:(l-left)/client.width*100,y:(t-top)/client.height*100};
+    for (const [key,value] of Object.entries({left:l+'px',width:width+'px','max-width':width+'px',height:'auto',right:'auto',bottom:'auto',margin:'0'})) set(win,key,value);
+    // A large manual font may need extra rows before the translation arrives.
+    // Only the Japanese determines the initial anchor of this sentence.
+    const jpHeight = sentence.getBoundingClientRect().bottom - win.getBoundingClientRect().top;
+    const bandTop = clamp(t, minY, maxY - jpHeight);
+    set(win,'top',bandTop+'px');
+    set(win,'max-height',Math.max(height, maxY - bandTop)+'px');
+    appliedOffset = {x:(l-left)/client.width*100,y:(bandTop-top)/client.height*100};
     b.gameFit?.schedule();
     document.getElementById('megulit-page-ahead')?.replaceChildren();
     return true;

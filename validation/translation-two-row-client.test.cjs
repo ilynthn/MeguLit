@@ -82,7 +82,12 @@ test('星空鉄道とシロの旅: a two-row translation under two Japanese rows
   await t.test('calibrated overlay keeps the first glyph when the two-row translation arrives', () => {
     for (const measure of shown) assert.deepEqual(measure.ready, measure.pending);
   });
-  await t.test('inline translation at the bottom keeps the first glyph and every translated row inside the client', async () => {
+  await t.test('inline translation at the bottom keeps the first glyph and every translated row inside the client', async t => {
+    t.after(() => page.evaluate(() => {
+      const b=window.__megulitChinese;
+      b.applyGalPreferences({translationInline:false,translationAutoShrink:true}, {persist:false});
+      b.galLayout({readerX:576,readerY:738,readerWidth:768,readerHeight:173,clientX:320,clientY:191,clientWidth:1280,clientHeight:720,workBottom:1032});
+    }));
     const source = '次の駅で降りる。';
     const translation = '列车到了下一站以后就下车，一起去看清晨的海。'.repeat(4);
     await page.evaluate(source => {
@@ -106,45 +111,51 @@ test('星空鉄道とシロの旅: a two-row translation under two Japanese rows
     assert.equal(bounds.inline, true);
     assert.deepEqual(ready,pending);
     assert.ok(bounds.top >= CLIENT.y && bounds.bottom <= BOTTOM, 'translated ink inside the game client '+JSON.stringify(bounds));
-    await page.evaluate(() => {
-      const b=window.__megulitChinese;
-      b.applyGalPreferences({translationInline:false,translationAutoShrink:true}, {persist:false});
-      b.galLayout({readerX:576,readerY:738,readerWidth:768,readerHeight:173,clientX:320,clientY:191,clientWidth:1280,clientHeight:720,workBottom:1032});
-    });
   });
   const jp = '青い空を見上げる。', zh = '抬头看向天空。';
+  const tmpBox = {engine:'unity_tmp_adv_v1', x0:200, y0:640, x1:700, y1:700, sw:1280, sh:720, size:26};
   for (const [path, sequence] of [['Unity TMP band', 4], ['KiriKiri placed glyphs', 5]]) {
     await t.test(path + ' keeps the first glyph as the translation grows', async () => {
       const source = jp + (sequence === 5 ? '風だ。' : '');
-      await page.evaluate(([path, sequence, jp]) => {
+      await page.evaluate(([path, sequence, jp, tmpBox]) => {
         const b = window.__megulitChinese;
         b.textPlaceMode({on:true});
         b.textPlaceAnchor(path === 'Unity TMP band');
-        b.textPosition(path === 'Unity TMP band'
-          ? {engine:'unity_tmp_adv_v1', x0:200, y0:570, x1:700, y1:700, sw:1280, sh:720, size:26}
-          : {engine:'unity_tmp_adv_v1', clear:true});
+        if (path === 'Unity TMP band') b.applyGalPreferences({sizeSource:'',autoGameStyle:true}, {persist:false});
+        b.textPosition(path === 'Unity TMP band' ? tmpBox : {engine:tmpBox.engine, clear:true});
         b.galStatus({hookActive:true, dialogVisible:true, hookSource:jp, hookSequence:sequence});
         if (path === 'KiriKiri placed glyphs') b.textPlace({engine:'kirikiri', text:jp, client:[1280,720],
           rects:[...jp].map((_, i) => [200 + i * 30, 600, 30, 30])});
-      }, [path, sequence, source]);
+      }, [path, sequence, source, tmpBox]);
       await page.waitForFunction(([source, cls]) => window.__megulitChinese.current === source &&
         document.querySelector('.megulit-hook-reader.' + cls + ' .char-token'),
         [source, path === 'Unity TMP band' ? 'megulit-dialogue-band' : 'megulit-place-window']);
       const before = await firstGlyph();
+      const positions = [], layouts = [];
+      if (path === 'Unity TMP band') await shot('tmp-pending');
       for (const translation of [zh, zh.repeat(18)]) {
         await page.evaluate(([source, translation]) => window.__megulitChinese.deliverBackfill(source, translation, 'better',
           {source:'machine', target:'zh'}), [source, translation]);
         await page.waitForFunction(s => document.querySelector('.megulit-hook-reader .megulit-cn-output')?.textContent === s, translation);
-        const after = await firstGlyph();
-        assert.deepEqual(after, before, path + ' first glyph');
+        positions.push(await firstGlyph());
         if (path === 'Unity TMP band') {
-          const layout = await page.evaluate(() => {
+          layouts.push(await page.evaluate(() => {
             const win = document.querySelector('.megulit-dialogue-band'), cn = win.querySelector('.megulit-cn-output');
-            const box = cn.getBoundingClientRect(), clip = getComputedStyle(win).overflowY === 'hidden' ? win.getBoundingClientRect().bottom : Infinity;
-            return {top:box.top, bottom:box.bottom, limit:Math.min(911, clip), height:box.height, line:parseFloat(getComputedStyle(cn).lineHeight)};
-          });
-          assert.ok(layout.bottom <= layout.limit + 1 && layout.height >= layout.line - 1, 'translation fits a readable row ' + JSON.stringify(layout));
+            const box = cn.getBoundingClientRect(), clip = getComputedStyle(win).overflowY === 'hidden' ? win.getBoundingClientRect().bottom : innerHeight;
+            return {top:box.top, bottom:box.bottom, clip, height:box.height, line:parseFloat(getComputedStyle(cn).lineHeight),
+              jpSize:parseFloat(getComputedStyle(win.querySelector('.char-token')).fontSize)};
+          }));
         }
+      }
+      if (path === 'Unity TMP band') await shot('tmp-ready');
+      t.diagnostic(JSON.stringify({path, before, positions}));
+      for (const pos of positions) assert.deepEqual(pos, before, path + ' first glyph');
+      if (path === 'Unity TMP band') assert.ok(before.y >= CLIENT.y + tmpBox.y0 && before.y < CLIENT.y + tmpBox.y1,
+        'the pending source starts in the engine box even after a long translation ' + JSON.stringify(before));
+      for (const layout of layouts) {
+        assert.equal(layout.jpSize, tmpBox.size, 'the Japanese retains the engine-reported em');
+        assert.ok(layout.top >= CLIENT.y && layout.bottom <= Math.min(BOTTOM, layout.clip) + 1 &&
+          layout.height >= layout.line - 1, 'translation fits a readable row ' + JSON.stringify(layout));
       }
     });
   }

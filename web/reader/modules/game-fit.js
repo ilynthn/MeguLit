@@ -54,7 +54,10 @@
   (d.head||d.documentElement).append(css);
   let fit=1,shift=0,room=0,cnOffset=0,line='',frame=0,clientGeometry='';
   let notice=false,noticeWindow=null,noticeShift=0,blockRow=null;
-  const main=()=>[...d.querySelectorAll('.sentence-window')].find(n=>!n.classList.contains('megulit-island-page'));
+  const main=()=>{
+   const windows=[...d.querySelectorAll('.sentence-window:not(.megulit-island-page):not([hidden])')];
+   return windows.find(n=>n.classList.contains('megulit-hook-reader'))||windows[0];
+  };
   function set(){const r=d.documentElement.style,c=d.body.classList;
    r.setProperty('--megulit-fit',String(fit));r.setProperty('--megulit-fit-shift',shift+'px');r.setProperty('--megulit-fit-room',Math.max(0,room)+'px');
    r.setProperty('--megulit-cn-offset',cnOffset+'px');c.toggle('megulit-cn-above',cnOffset<0);
