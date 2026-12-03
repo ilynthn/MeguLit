@@ -135,13 +135,6 @@ const opaquePictures = {'megulit-menu-background':JSON.stringify({
  panels:Object.fromEntries(['menu','log','card'].map(panel => [panel,{alpha:100,dim:0,blur:0,saturate:100}]))
 })};
 
-function luminance(rgb) {
- return rgb.slice(0,3).map(value => {
-  const s = value / 255;
-  return s <= .04045 ? s / 12.92 : ((s + .055) / 1.055) ** 2.4;
- }).reduce((sum,value,i) => sum + value * [.2126,.7152,.0722][i], 0);
-}
-
 // Remove the glyphs to sample their composited background. The text scan pairs screenshots
 // so borders and clipped pixels beside the glyphs do not count as the text background.
 async function contrastDetails(cdp, selectors, directText = false) {
@@ -242,26 +235,19 @@ async function measureContrast(cdp,selectors,directText,scan = false) {
  }})(${JSON.stringify(selectors)},${directText},${scan},${textVisibilityDetails})`);
  if (!probes) return null;
  try {
-  const boxes = probes.flat().map(area => area.box);
   const before = directText ? await cdp.send('Page.captureScreenshot',{format:'png'}) : null;
   await cdp.evaluate('window.maskContrastProbe()');
   await frame(cdp);
-  const result = await screenshotPixels(cdp,boxes);
-  if (before && !await cdp.evaluate('window.contrastProbeIsStable()')) return null;
-  const withText = before ? await screenshotPixels(cdp,boxes,before.data) : [];
-  const readings = probes.map(areas => areas.map(({fg,alpha,color,text}) => {
-   const pixels = result.shift(), painted = withText.shift();
-   let min = Infinity, glyphMin = Infinity;
-   for (let i=0; i<pixels.length; i+=4) {
-    const rgb = pixels.slice(i,i+3);
-    const back = luminance(rgb);
-    const front = luminance(rgb.map((channel,k) => channel*(1-alpha)+fg[k]*alpha));
-    const ratio = (Math.max(front,back)+.05)/(Math.min(front,back)+.05);
-    min = Math.min(min,ratio);
-    if (painted && rgb.some((channel,k) => Math.abs(channel-painted[i+k]) >= 8)) glyphMin = Math.min(glyphMin,ratio);
-   }
-   return {ratio:Number.isFinite(glyphMin)?glyphMin:min,color,rgb:fg.slice(0,3),alpha,text};
-  }).reduce((worst,reading) => reading.ratio < worst.ratio ? reading : worst));
+  const after = await cdp.send('Page.captureScreenshot',{format:'png'});
+  // Decode the two painted frames once. Only the minimum per selector crosses CDP.
+  const readings = await cdp.evaluate(`(async () => {
+   const decode = ${screenshotCanvas};
+   const masked = await decode(${JSON.stringify(after.data)});
+   const painted = ${before ? `await decode(${JSON.stringify(before.data)})` : 'null'};
+   if (painted && !window.contrastProbeIsStable()) return null;
+   return (${contrastReadings})(${JSON.stringify(probes)},masked,painted);
+  })()`);
+  if (!readings) return null;
   return Object.fromEntries(selectors.map((selector,i) => [selector,readings[i]]));
  } finally {
   await cdp.evaluate('window.restoreContrastProbe(); delete window.restoreContrastProbe; delete window.maskContrastProbe; delete window.contrastProbeIsStable;');
@@ -297,17 +283,46 @@ async function lookupContrast(cdp, selectors) {
  return ratios;
 }
 
-async function screenshotPixels(cdp, boxes, data) {
- if (!data) ({data} = await cdp.send('Page.captureScreenshot',{format:'png'}));
- return cdp.evaluate(`(${async function (data, boxes) {
-  const image = new Image();
-  image.src = 'data:image/png;base64,' + data;
-  await image.decode();
-  const canvas = new OffscreenCanvas(image.width,image.height);
-  const ctx = canvas.getContext('2d',{willReadFrequently:true});
-  ctx.drawImage(image,0,0);
-  return boxes.map(box => Array.from(ctx.getImageData(...box).data));
- }})(${JSON.stringify(data)},${JSON.stringify(boxes)})`);
+
+async function screenshotCanvas(data) {
+ const image = new Image();
+ image.src = 'data:image/png;base64,' + data;
+ await image.decode();
+ const canvas = new OffscreenCanvas(image.width,image.height);
+ const ctx = canvas.getContext('2d',{willReadFrequently:true});
+ ctx.drawImage(image,0,0);
+ return ctx;
+}
+
+function contrastReadings(probes, masked, painted) {
+ function linear(value) {
+  const s = value / 255;
+  return s <= .04045 ? s / 12.92 : ((s + .055) / 1.055) ** 2.4;
+ }
+ function luminance(r,g,b) {
+  return .2126*linear(r) + .7152*linear(g) + .0722*linear(b);
+ }
+ function measure({box,fg,alpha,color,text}) {
+  const pixels = masked.getImageData(...box).data;
+  const ink = painted?.getImageData(...box).data;
+  let min = Infinity, glyphMin = Infinity, last = -1, ratio;
+  for (let i=0; i<pixels.length; i+=4) {
+   const r = pixels[i], g = pixels[i+1], b = pixels[i+2];
+   const rgb = (r<<16) | (g<<8) | b;
+   if (rgb !== last) {
+    const back = luminance(r,g,b);
+    const front = luminance(r*(1-alpha)+fg[0]*alpha,g*(1-alpha)+fg[1]*alpha,b*(1-alpha)+fg[2]*alpha);
+    ratio = (Math.max(front,back)+.05)/(Math.min(front,back)+.05);
+    min = Math.min(min,ratio);
+    last = rgb;
+   }
+   if (ink && (Math.abs(r-ink[i])>=8 || Math.abs(g-ink[i+1])>=8 || Math.abs(b-ink[i+2])>=8)) {
+    glyphMin = Math.min(glyphMin,ratio);
+   }
+  }
+  return {ratio:Number.isFinite(glyphMin)?glyphMin:min,color,rgb:fg.slice(0,3),alpha,text};
+ }
+ return probes.map(areas => areas.map(measure).reduce((worst,reading) => reading.ratio < worst.ratio ? reading : worst));
 }
 
 async function openLog(cdp) {
@@ -540,7 +555,11 @@ async function menuPixel(cdp) {
   const panel = document.querySelector('${menu}').getBoundingClientRect();
   return [Math.floor(panel.left + panel.width * .68), Math.floor(panel.top+14),1,1];
  })()`);
- return (await screenshotPixels(cdp,[point]))[0].slice(0,3);
+ const {data} = await cdp.send('Page.captureScreenshot',{format:'png'});
+ return cdp.evaluate(`(async () => {
+  const canvas = await (${screenshotCanvas})(${JSON.stringify(data)});
+  return Array.from(canvas.getImageData(...${JSON.stringify(point)}).data.slice(0,3));
+ })()`);
 }
 
 function assertAA(ratios) {
