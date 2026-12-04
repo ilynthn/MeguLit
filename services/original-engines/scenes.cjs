@@ -166,7 +166,10 @@ function pfsRead(file,entry,key){const b=kit.readAt(file,entry.offset,entry.size
 const AST=n=>/\.ast$/i.test(n);
 /* S5 Artemis keeps its scenario as Lua .ast, compiled .asb, or the plain-text form scenario/*.txt (恋生恋逝恋相随's pf8: 20 scenario\sNN.txt, no .ast) */
 const ARTEMIS_SCRIPT=(n,f)=>/\.(ast|asb)$/i.test(n)||/\.(txt|iet)$/i.test(n)&&/(^|[\\/])scenario[\\/]/i.test(String(f||n));
-function pfsScenes(file){let t;try{t=pfsList(file);}catch{return [];}if(!t)return [];return t.files.filter(e=>ARTEMIS_SCRIPT(e.name)).map(e=>({name:path.basename(e.name.replace(/\\/g,'/')),read:()=>pfsRead(file,e,t.key)}));}
+function artemisScene(name,read){
+ return /\.iet$/i.test(name)?{name,read,parse:()=>parseIet(decode(read()))}:{name,read};
+}
+function pfsScenes(file){let t;try{t=pfsList(file);}catch{return [];}if(!t)return [];return t.files.filter(e=>ARTEMIS_SCRIPT(e.name)).map(e=>artemisScene(path.basename(e.name.replace(/\\/g,'/')),()=>pfsRead(file,e,t.key)));}
 /* Artemis compiled .asb and plain-text .txt scenarios, after VNTranslationTools ArtemisAsbScript.cs / ArtemisTxtScript.cs (MIT, arcusmaximus).
    asb: "ASB\0\0", u32 count, items: u32 type (0 command: str name, u32 line, u32 n, n×(str key, str value); 1 label: str), str = u32 len + utf8 + NUL.
    Text = runs of print/ruby commands joined (ruby base kept), plus name / sel_text / RegisterTextToHistory attributes. */
@@ -207,7 +210,8 @@ function parseIet(text){
  flush();
  return {lines,anchors,roles:roles.join(''),who};
 }
-function parseArtemis(buf,name=''){if(/\.iet$/i.test(name))return parseIet(decode(buf));if(buf.length>=9&&buf.toString('latin1',0,5)==='ASB\0\0')return parseAsb(buf);const text=decode(buf);
+function parseArtemis(buf,name=''){if(buf.length>=9&&buf.toString('latin1',0,5)==='ASB\0\0')return parseAsb(buf);const text=decode(buf);
+ if(/\.iet$/i.test(name)||(!name&&/^[ \t]*\[(?:maintxt_print2?|menutxt_set(?:_flag)?)\s/m.test(text)))return parseIet(text);
  if(/=\s*\{/.test(text)||/^\s*astver\b/m.test(text))return parseAst(buf);return parseArtemisTxt(text);}
 // Quoted strings in file order: the ones with any non-ASCII character are text, the rest are anchors.
 /* E352 multilingual Artemis (Steam The Shell: every message is text = { ja = {...}, en = {...}, tw = {...}, cn = {...} }):
@@ -273,11 +277,11 @@ const artemisLoose=(dir,pfs)=>{/* loose scenario/*.txt only next to Artemis evid
 const artemis={
  id:'artemis',hint:'*.ast（或 .pfs）',
  scenes(dir){const out=new Map(),pfs=fs.readdirSync(dir).filter(isPfs).sort();for(const a of pfs)for(const s of pfsScenes(path.join(dir,a)))out.set(s.name.toLowerCase(),s);
-  for(const file of artemisLoose(dir,pfs))out.set(path.basename(file).toLowerCase(),{name:path.basename(file),read:()=>fs.readFileSync(file)});
+  for(const file of artemisLoose(dir,pfs))out.set(path.basename(file).toLowerCase(),artemisScene(path.basename(file),()=>fs.readFileSync(file)));
   return [...out.values()].sort((a,b)=>a.name.localeCompare(b.name));},
  archives:dir=>fs.readdirSync(dir).filter(isPfs).flatMap(a=>pfsScenes(path.join(dir,a))),
  sources(dir){const pfs=fs.readdirSync(dir).filter(isPfs);return [...pfs.map(f=>path.join(dir,f)),...artemisLoose(dir,pfs)];},
- parse:parseArtemis,parseFile:parseArtemis,test:AST,
+ parse:parseArtemis,test:AST,
  // E352: a multilingual release carries its own Chinese; other games fall back to the usual patch overlay.
  patchLines(base){let any=false;const list=base.map(scene=>{const zh=scene.zh||[];if(!zh.some(Boolean))return scene;any=true;return {...scene,patched:true,lines:scene.lines.map((t,k)=>zh[k]||t)};});return any?list:null;},
  /* S9 a Chinese root.pfs.010 (or loose script) over the Japanese root.pfs.000: the Japanese scene under each patched one */
@@ -957,7 +961,7 @@ function readable(id,dir){let scenes;try{scenes=ENGINES[id].scenes(dir);}catch{r
  // Compiled Ivory scenes have their own scan and leave the original GARbro sample limit intact.
  const sampled=id==='garbro'?scenes.filter(s=>!s.compiledIvory).slice(0,64).concat(scenes.filter(s=>s.compiledIvory)):scenes.slice(0,64);
  // SIA script order is by filename, with control-only PACs mixed among the dialogue scenes.
- for(const s of id==='sia'?scenes:sampled){try{const parsed=parseScene(ENGINES[id],s);if((parsed.identityProjection?.lines||parsed.lines).length)return true;}catch{}}return false;} /* 64: a game may open with many code-only scenes (女王蜂の王房 endings, first.ks) */
+ for(const s of id==='sia'?scenes:sampled){try{const parsed=s.parse?s.parse():ENGINES[id].parse(s.read());if((parsed.identityProjection?.lines||parsed.lines).length)return true;}catch{}}return false;} /* 64: a game may open with many code-only scenes (女王蜂の王房 endings, first.ks) */
 /* GARbro is the last resort: a folder MeguLit's own cx reader owns (encrypted KiriKiri Z xp3, cache still decrypting)
    stays unread until that cache is ready instead of going to GARbro (9-nine- Ep4 / ATRI read as garbro). */
 function ownCx(dir){return cxArchives(dir).some(f=>{try{return xp3.list(f)?.files.some(e=>e.encrypted);}catch{return false;}});}
@@ -967,14 +971,9 @@ function detect(dir,executable){if(readable('adapter-pack',dir))return 'adapter-
  let hint=[];try{hint=require('./registry.cjs').readersFor(dir).filter(id=>ENGINES[id]&&id!=='garbro'&&acceptsExecutable(id,executable));}catch{}
  for(const id of hint)if(readable(id,dir))return id;
  for(const id of Object.keys(ENGINES)){if(id==='adapter-pack'||hint.includes(id)||!acceptsExecutable(id,executable))continue;if(id==='garbro'&&ownCx(dir))continue;if(readable(id,dir))return id;}return null;}
-function parseScene(engine,scene,replaced){
- if(!replaced&&scene.parse)return scene.parse();
- const bytes=replaced||scene.read();
- return engine.parseFile?engine.parseFile(bytes,scene.name):engine.parse(bytes);
-}
 function read(id,dir,overlay){const engine=ENGINES[id];
  // E449 a release's Chinese column gets the filled translations of the lines it leaves empty (fill.cjs).
- const list=engine.scenes(dir).map(s=>{const replaced=overlay?.get(s.name.toLowerCase());let parsed={lines:[],anchors:[]};try{parsed=parseScene(engine,s,replaced);}catch{}return fill.scene({name:s.name,...parsed,patched:!!replaced});});
+ const list=engine.scenes(dir).map(s=>{const replaced=overlay?.get(s.name.toLowerCase());let parsed={lines:[],anchors:[]};try{parsed=replaced?engine.parse(replaced):(s.parse?s.parse():engine.parse(s.read()));}catch{}return fill.scene({name:s.name,...parsed,patched:!!replaced});});
  return engine.annotate?engine.annotate(dir,list):list;}
 function fingerprint(id,dir){
  // Rebuild multilingual KiriKiri indexes that omitted captions in tag arguments.

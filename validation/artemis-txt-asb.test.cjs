@@ -65,6 +65,8 @@ test('Artemis IET reads dialogue and choices from scenario files and pairs the J
  assert.deepEqual(scene.anchors,['intro']);
  assert.deepEqual(scenes.ENGINES.artemis.originalLines(dir),pages(JA_LINES));
  assert.deepEqual(scenes.ENGINES.artemis.scenes(dir).map(s=>s.name),['100.iet']);
+ const result=require('../services/adapter-probe-core.cjs').probeGame({dir,executable:path.join(dir,'game.exe'),title:'sample'});
+ assert.equal(result.engines.find(e=>e.id==='artemis')?.dialogueLines,6);
 });
 function txtScene(lines){return '*start\r\n[name 春香]\r\n'+lines.map(l=>l+'\r\n').join('\r\n');}
 function asbScene(lines){return asb([{label:'top'},...lines.flatMap(l=>[{cmd:'print',a:{data:l}},{cmd:'p'}])]);}
