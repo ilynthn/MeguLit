@@ -75,7 +75,7 @@ internal sealed partial class UnityTextCore {
      }
     }
    } catch (Exception) {
-    connected = false; hideAsked = false; KemcoControl(false);
+    connected = false; hideAsked = false; WheelHold.Mode = WheelHold.Off; KemcoControl(false);
     Thread.Sleep(1000);
    }
   }
@@ -87,6 +87,7 @@ internal sealed partial class UnityTextCore {
   else if (line.StartsWith("FORM ")) formRequest = line.Substring(5).Split('\t');
   else if (line.StartsWith("KEMCO ")) KemcoScope(line.Substring(6));
   else if (line.StartsWith("DRAW ") || line.StartsWith("EMB ")) DrawCommand(line);
+  else if (line.StartsWith("WHEEL ")) WheelHold.Mode = line.EndsWith("1") ? WheelHold.All : line.EndsWith("2") ? WheelHold.Up : WheelHold.Off; /* WheelHold.cs */
  }
 
  // ---- engine-draw (docs/engine-draw-protocol.md): roles and the in-game replacement ------------------------------------
@@ -364,6 +365,7 @@ internal sealed partial class UnityTextCore {
  }
 
  internal void LateUpdate() {
+  if (WheelHold.Mode != WheelHold.Off && !wheelHook) { wheelHook = true; if (!WheelHold.Install()) logWarning("wheel hold unavailable"); }
   if (Time.unscaledTime >= nextScan) { nextScan = Time.unscaledTime + 0.5f; try { Scan(); } catch (Exception e) { logWarning("scan " + e.Message); } }
   bool want = hideAsked && connected && !drawEmbed; /* the game draws the replacement: never hidden */
   HideLegacyDialogue(want);
@@ -491,7 +493,8 @@ internal sealed partial class UnityTextCore {
  static string Keep(string s, bool blanks) { var b = new StringBuilder(); foreach (char c in s) if (c != (char)10 && c != (char)13 && (blanks || !char.IsWhiteSpace(c))) b.Append(c); return b.ToString(); }
  static string F(float v) { return Math.Round(v, 1).ToString(System.Globalization.CultureInfo.InvariantCulture); }
 
- internal void OnDestroy() { stopping = true; kemcoPages.Reset(Screen.width,Screen.height,Send); ClearPublished(); Restore(); HideLegacyDialogue(false); }
+ bool wheelHook;
+ internal void OnDestroy() { stopping = true; WheelHold.Remove(); kemcoPages.Reset(Screen.width,Screen.height,Send); ClearPublished(); Restore(); HideLegacyDialogue(false); }
 
  // Exact original Raging Loop assembly only; this observer never writes renderers, text, roles or input
  volatile bool kemcoAsked, kemcoRoles;

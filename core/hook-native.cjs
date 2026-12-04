@@ -1816,6 +1816,8 @@ class HookNative{
     keeps the diagnostics); the probe and the offline diff maker read roles / boxes / emb from it. A record repeated within the last 64 is left out */
  drawLog(raw){try{const seen=this.drawSeen||(this.drawSeen=new Set());if(seen.has(raw))return;seen.add(raw);if(seen.size>64)seen.delete(seen.values().next().value);
   const file=path.join(this.layout.logs||path.join(this.folder,'..','logs'),'engine-draw.log');require('./log-sink.cjs').append(file,new Date().toISOString()+' '+String(raw).replace(/[\r\n]/g,' ')+'\n',{rotate:4194304});}catch{}}
+ /* the reader page says whose the wheel is while the pointer rests there; an engine that reads the wheel past the mouse hook drops it in the game */
+ wheelHold(mode){try{this.textPath?.wheelHold?.(mode);}catch{}}
  drawEmbedReply(key,o){this.engineDraw?.put(key,o);try{this.textPath?.drawEmbed?.(key,o);}catch{}}
  static gameProcessGone(pid){
   if(!Number.isSafeInteger(pid)||pid<=0)return false;

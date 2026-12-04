@@ -33,20 +33,34 @@
  /* 2026-11-26 (QQ #1130, p0: the wheel over the lookup popup advanced the game; wheel up over the line no longer opened the log):
     every lookup popup (the card and the word tooltip) owns the wheel over its box; over the line the log decides (backlog.js) */
  const LOOKUPS='.megulit-selection-card,.lookup-tooltip';
- window.__megulitResolveWheel=(id,x,y)=>{
+ function wheelOwner(x,y) {
   const inLookup=[...document.querySelectorAll(LOOKUPS)].some(node=>{const style=getComputedStyle(node);if(style.visibility!=='visible'||style.display==='none')return false;
    const box=node.getBoundingClientRect();return box.width&&box.height&&x>=box.left&&x<box.right&&y>=box.top&&y<box.bottom;});
   const at=document.elementFromPoint(x,y),scroll=movedTranslationScroll(at),log=inLookup?'':window.__megulitChinese?.backlogWheelTarget?.(at)||'';
   const panel=!!(inLookup||at?.closest(MENUS)||at?.closest(LOOKUPS)||scroll&&scroll.scrollHeight>scroll.clientHeight||log==='all');
-  window.__megulitTranslateRequest(JSON.stringify({type:'galWheelDecision',id,panel,panelUp:!panel&&log==='up'}));
- };
+  return {panel,panelUp:!panel&&log==='up'};
+ }
+ window.__megulitResolveWheel=(id,x,y)=>{const owner=wheelOwner(x,y);window.__megulitTranslateRequest(JSON.stringify({type:'galWheelDecision',id,panel:owner.panel,panelUp:owner.panelUp}));};
+ /* 2026-12-04 (QQ, v1.4.29, ひぐらしのなく頃に奉: scrolling a long Weblio entry in the lookup card also advanced the game). The
+    bridge swallows the real wheel and asks above whose it was, but Unity reads the wheel from Raw Input, which Windows still gives
+    the foreground game after the mouse hook swallowed it. So the answer is told ahead of the wheel, for the place the pointer rests
+    on (1: every wheel is MeguLit's, 2: only an upward one, 0: the game's), and the game side drops it there
+    (services/reader.cjs galWheelHold, native/unitytext/WheelHold.cs). */
+ let pointerAt=null,wheelHeld=0;
+ function wheelHoldMode(at) {
+  const owner=at?wheelOwner(at.x,at.y):null;
+  return owner?.panel?1:owner?.panelUp?2:0;
+ }
+ function wheelHold(){const mode=wheelHoldMode(pointerAt);if(mode===wheelHeld)return;wheelHeld=mode;try{window.__megulitTranslateRequest(JSON.stringify({type:'galWheelHold',mode}));}catch{}}
+ for(const type of ['pointermove','pointerdown','pointerup'])document.addEventListener(type,e=>{pointerAt={x:e.clientX,y:e.clientY};wheelHold();},true);
+ document.documentElement.addEventListener('pointerleave',()=>{pointerAt=null;wheelHold();});
  /* 2026-11-26 (オルフレール, Ctrl fast-forward: one hooked line of 3996 characters, 8000 char tokens on the page; Cardinal r1/r2: the
     reader stopped answering for good after 89 s). Every mutation ran a report in a microtask and a report reads every token's style and
     boxes (110 ms for 8000 tokens): a typing line mutates every frame, so the page did nothing else. A report that took long holds the
     next one back by three times its cost (at most a quarter of the time goes to regions, whatever the page holds); a page of normal size
     (a report under 12 ms) reports at once as before. */
  let nextReport=0,reportTimer=0;const clock=()=>typeof performance==='object'&&performance?performance.now():Date.now();
- function runReport(){reportTimer=0;const t=clock();report();const now=clock(),cost=now-t;nextReport=cost>12?now+cost*3:0;}
+ function runReport(){reportTimer=0;const t=clock();report();/* a panel that opened or closed under a resting pointer */wheelHold();const now=clock(),cost=now-t;nextReport=cost>12?now+cost*3:0;}
  function schedule(){if(queued)return;queued=true;const wait=nextReport-clock();if(wait>0){if(!reportTimer)reportTimer=setTimeout(runReport,wait);}else queueMicrotask(runReport);}
  /* 2026-11-19 (1.4.17 candidate, user: 「打字机效果…像运行了两遍…像被啃了一块走又恢复」, every game): a character the typewriter has
     just let in starts its 70 ms fade at opacity 0. Counted as invisible, it and its neighbour dropped out of the window region

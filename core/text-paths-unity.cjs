@@ -114,6 +114,7 @@ function makeShadow({exe,shadowRoot,pack,port,form=false,sourceScope=null,steamA
 
 /* The plugin's control socket: MeguLit listens on loopback, the plugin connects (Unity's Mono has no reliable named
    pipes on Windows). Lines in: ToMe_CHARS / ToMe_UNITY status. Lines out: HIDE 0|1, WANT <text>,
+   WHEEL 0|1|2 (native/unitytext/WheelHold.cs),
    and for engine-draw (docs/engine-draw-protocol.md): DRAW roles= embed= zh=, EMB <sentence> TAB <ruby> TAB <Chinese>; in: ToMe_UNITY ask <sentence>. */
 class UnityTextPath{
  constructor({onChars=()=>{},onStatus=()=>{},onAsk=()=>{},onSource=()=>{},onClear=()=>{},onForm=()=>{},form=null,sourceOnly=false,canary=null}={}){Object.assign(this,{onChars,onStatus,onAsk,onSource,onClear,onForm,form,sourceOnly,canary});this.sock=null;this.on=false;this.wanted='';this.armed=false;this.drawCfg=null;this.embeds=new Map();this.kemco=new(require('./unity-kemco-source.cjs').UnityKemcoSource)({onSource:m=>this.onSource(m)});if(sourceOnly)this.il2cpp=new(require('./unity-il2cpp-source.cjs').UnityIl2CppSource)({onSource:m=>this.onSource(m),onClear:m=>this.onClear(m),canUse:o=>this.canSource?.(o)===true});}
@@ -153,7 +154,7 @@ class UnityTextPath{
   if(r.hidden&&this.canary){if(!this.armed){this.canary.arm('unity');this.armed=true;}else this.canary.alive('unity');}
   this.onChars(l);}
  push(reset=false){if(this.stopped||!this.sock)return;if(this.form&&reset)this.sock.write('FORM '+[this.form.root,...this.form.nodes].join('\t')+'\n');
-  if(this.il2cpp){const cmd=this.il2cpp.refresh();if(reset||cmd!==this.sourceCommand){this.sourceCommand=cmd;this.sock.write(cmd);}return;}const controls=this.drawCfg&&(!this.drawCfg.kemcoSprites||reset)?this.drawLine()+(this.kemco?.command()||''):'';this.sock.write('WANT '+this.wanted.replace(/\r?\n/g,'\x1f')+'\nHIDE '+(this.on?1:0)+'\n'+controls+[...this.embeds.values()].join(''));}
+  if(this.il2cpp){const cmd=this.il2cpp.refresh();if(reset||cmd!==this.sourceCommand){this.sourceCommand=cmd;this.sock.write(cmd);}return;}const controls=this.drawCfg&&(!this.drawCfg.kemcoSprites||reset)?this.drawLine()+(this.kemco?.command()||''):'';this.sock.write('WANT '+this.wanted.replace(/\r?\n/g,'\x1f')+'\nHIDE '+(this.on?1:0)+'\n'+(reset?'WHEEL '+(this.wheel||0)+'\n':'')+controls+[...this.embeds.values()].join(''));}
  drawLine(){const c=this.drawCfg;return 'DRAW roles='+(c.roles?1:0)+' embed='+(c.embed?1:0)+' zh='+(c.zh?1:0)+(c.kemcoSprites?' kemcoSprites=1':'')+'\n';}
  /* engine-draw: the switches, and one sentence's replacement (kept for a reconnect, newest 64) */
  drawConfig(cfg){if(this.stopped)return;if(this.il2cpp){this.push();return;}const c={roles:cfg?.roles===true,embed:cfg?.embed===true,zh:cfg?.zh!==false,kemcoSprites:cfg?.kemcoSprites===true};if(JSON.stringify(c)===JSON.stringify(this.drawCfg))return;this.drawCfg=c;if(this.kemco)UnityTextPath.prototype.negotiateKemco.call(this);if(this.sock){this.sock.write(this.drawLine());const command=this.kemco?.command();if(command)this.sock.write(command);}}
@@ -164,6 +165,9 @@ class UnityTextPath{
   const l='EMB '+body+'\n';this.embeds.delete(key);this.embeds.set(key,l);while(this.embeds.size>64)this.embeds.delete(this.embeds.keys().next().value);if(this.sock)this.sock.write(l);}
  hide(on){if(this.stopped)return;this.on=!!on;if(this.on&&this.canary&&!this.canary.allowed('unity')){this.on=false;this.onStatus('unity invisible drawing off for this game (crash canary)');}this.push();}
  want(text){if(this.stopped)return;this.wanted=String(text||'');this.push();}
+ /* 0: the game reads the wheel; 1: every wheel is MeguLit's (the pointer is on a reader panel); 2: only an upward wheel is.
+    Unity reads the wheel from Raw Input, which MeguLit's mouse hook cannot keep from the game, so the plugin drops it in the game. */
+ wheelHold(mode){mode=mode===1||mode===2?mode:0;if(this.stopped||this.il2cpp||mode===(this.wheel||0))return;this.wheel=mode;if(this.sock)this.sock.write('WHEEL '+mode+'\n');}
  formStarted(child){
   if(!this.form||!this.canary)return;
   this.canary.arm('unity');this.armed=true;
@@ -180,7 +184,7 @@ class UnityTextPath{
   const s=this.sock,server=this.server;let done=false;const finish=error=>{if(done)return;done=true;clearTimeout(timer);if(error)reject(error);else resolve();};
   const timer=setTimeout(()=>{s?.destroy();finish(Error('READER_STOP_INCOMPLETE'));},2000);
   const close=()=>{if(!server?.listening){finish();return;}server.close(error=>finish(error));};
-  if(s&&!s.destroyed){s.once('close',close);s.end(this.il2cpp?this.il2cpp.command():'HIDE 0\nDRAW roles=0 embed=0 zh=0\n');}else close();return this.stopping;
+  if(s&&!s.destroyed){s.once('close',close);s.end(this.il2cpp?this.il2cpp.command():'HIDE 0\nWHEEL 0\nDRAW roles=0 embed=0 zh=0\n');}else close();return this.stopping;
  }
 }
 
