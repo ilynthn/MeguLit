@@ -38,7 +38,7 @@ test('a cached update list is drawn before the service answers', async () => {
   answer(rows(5)); await api();
   /* the fill path itself must draw the cache before awaiting the service */
   const src = fs.readFileSync(path.join(web, 'feedback-ui.js'), 'utf8'), fill = src.slice(src.indexOf('async function fillUpdates'));
-  assert.ok(fill.indexOf('drawUpdates(dialog, locale, cached)') < fill.indexOf("await api('site_updates'"));
+  assert.ok(fill.indexOf('drawUpdates(dialog, locale, cached)') < fill.indexOf("await api('site_updates', heads())"));
 });
 
 test('a long update list builds only the first rows at once, the rest when idle', async () => {
@@ -131,6 +131,24 @@ test('startup notice opens immediately on a cold cache and updates its log in th
   assert.strictEqual(dialog.open, true, 'offline notice opens with its basic content');
   await new Promise(resolve => setImmediate(resolve));
   assert.match(empty.textContent, /Could not load the updates/);
+  close.onclick();
+
+  const feed = JSON.parse(fs.readFileSync(path.join(web, '../site/public/assets/updates.json'), 'utf8'));
+  const shipped = feed.slice(feed.findIndex(row => row.text?.startsWith('1.4.29：')));
+  const previous = shipped.slice(shipped.findIndex(row => row.text?.startsWith('1.4.27：')));
+  store.set('megulit.siteUpdates', JSON.stringify(previous));
+  let releaseMirror;
+  mountDevNotice({ ...options, version: '1.4.29', force: true, api: (action, payload) => {
+    if (action !== 'site_updates') return Promise.resolve(null);
+    if (payload.localOnly) return Promise.resolve(shipped);
+    return new Promise(resolve => { releaseMirror = resolve; });
+  } });
+  await new Promise(resolve => setImmediate(resolve));
+  const versions = () => list.children.flatMap(row => row.children[1]?.textContent?.match(/^1\.4\.\d+/) || []);
+  assert.ok(versions().includes('1.4.29') && versions().includes('1.4.28'), 'both release entries appear before the mirror answers');
+  releaseMirror([]);
+  await new Promise(resolve => setImmediate(resolve));
+  assert.ok(versions().includes('1.4.29'), 'an offline mirror leaves the bundled history visible');
 });
 
 test('site_updates refreshes the current call and keeps the newest usable cache', async t => {
@@ -156,6 +174,18 @@ test('site_updates refreshes the current call and keeps the newest usable cache'
   assert.deepStrictEqual(await dispatch({ action: 'site_updates' }), fresh, 'stale responses cannot replace the disk cache');
   assert.strictEqual(writes, 1);
   assert.deepStrictEqual(await dispatch({ action: 'site_updates', cachedHead: { date: '2026-11-22', text: '1.4.23：newer' } }), []);
+});
+
+test('site_updates reads the packaged feed before contacting a mirror', async t => {
+  const { dispatch } = require('../services/bridge.cjs');
+  const shipped = fs.readFileSync(path.join(web, '../site/public/assets/updates.json'), 'utf8');
+  const expected = JSON.parse(shipped);
+  let requests = 0;
+  t.mock.method(globalThis, 'fetch', async () => { requests++; throw Error('offline'); });
+  t.mock.method(fs, 'readFileSync', file => String(file).endsWith(path.join('setup','site-updates.json')) ? shipped : '[]');
+  const rows = await dispatch({ action: 'site_updates', localOnly: true });
+  assert.deepStrictEqual(rows, expected);
+  assert.equal(requests, 0);
 });
 
 test('every web stylesheet has balanced braces', () => {

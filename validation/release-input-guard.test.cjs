@@ -32,6 +32,8 @@ test('unsigned release refuses changed and untracked package inputs before build
   put('desktop/Cargo.lock', 'name = "megulit"\nversion = "2.0.0"');
   put('desktop/tauri.conf.json', '{"version": "2.0.0"}');
   put('README.md', 'release');
+  const history = JSON.stringify([{ date: '2026-12-04', text: '2.0.0：更新内容' }]);
+  put('site/public/assets/updates.json', history);
   put('WebView2Loader.dll', 'tracked test loader');
   put('.gitignore', '*.exe\n*.local\nweb/reader/modules/local-font.js\n');
   put('notes.md', 'zh\n---\nen');
@@ -83,4 +85,7 @@ test('unsigned release refuses changed and untracked package inputs before build
   // local-font.js, which the build writes from tracked sources (1.4.29 was refused over it).
   put('web/reader/modules/local-font.js', '// No optional local font asset was found');
   assert.match(run('package'), /Package has no setup\/setup-vc-runtime.ps1/);
+  const archive = fs.readdirSync(dir, { recursive: true }).find(name => path.basename(name) === 'MeguLit-v2.0.0-win-x64.zip');
+  assert.equal(execFileSync('tar.exe', ['-xOf', path.join(dir, archive), 'MeguLit/setup/site-updates.json'],
+    { encoding: 'utf8', windowsHide: true }), history);
 });

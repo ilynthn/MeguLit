@@ -19,9 +19,17 @@ function compareSiteUpdates(a,b){
   const x=version(a),y=version(b);
   return x[0]-y[0]||x[1]-y[1]||x[2]-y[2]||String(a[0]?.date||'').localeCompare(String(b[0]?.date||''));
 }
+function readUpdateRows(file){
+  try { const rows=JSON.parse(fs.readFileSync(file,'utf8'));return Array.isArray(rows)?rows.slice(0,300):[]; } catch { return []; }
+}
+function localSiteUpdates(){
+  const shipped=readUpdateRows(path.join(root,'setup','site-updates.json'));
+  const cached=readUpdateRows(path.join(root,'data','cache','site-updates.json'));
+  return compareSiteUpdates(shipped,cached)>0?shipped:cached;
+}
 async function readSiteUpdates(){
   const file=path.join(root,'data','cache','site-updates.json');
-  let cached=[];try{const rows=JSON.parse(fs.readFileSync(file,'utf8'));if(Array.isArray(rows))cached=rows;}catch{}
+  const cached=localSiteUpdates();
   const responses=await Promise.allSettled(siteUpdatesUrls.map(async url=>{
     const response=await fetch(url,{cache:'no-store',signal:AbortSignal.timeout(10000)});
     if(!response.ok)return [];
@@ -441,8 +449,7 @@ function findAnki(runtime){
 async function dispatch(request,runtime=null) {
   if(request.action==='site_updates'){
     /* Return the freshest result this time, even when a faster mirror or the disk cache lags behind. */
-    siteUpdatesPending??=readSiteUpdates().finally(()=>{siteUpdatesPending=null;});
-    const rows=await siteUpdatesPending;
+    const rows=request.localOnly?localSiteUpdates():await (siteUpdatesPending??=readSiteUpdates().finally(()=>{siteUpdatesPending=null;}));
     return compareSiteUpdates(rows,[request.cachedHead,request.cachedRelease].filter(Boolean))<0?[]:rows;
   }
   if(String(request.action).startsWith('disc_'))return await require('./disc-install.cjs').handle(root,request,runtime,values=>dispatch({action:'save_game',...values},runtime));

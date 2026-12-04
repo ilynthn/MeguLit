@@ -229,11 +229,28 @@ export function drawUpdates(dialog, locale, items) {
   list.hidden = note.hidden = !rows.length;
   return rows.length;
 }
-async function fillUpdates(dialog, locale, api, cached = cachedUpdates()) {
+async function fillUpdates(dialog, locale, api, version) {
+  let cached = cachedUpdates();
+  const release = rows => rows?.find(row => /^\d+\.\d+\.\d+\s*[:：]/.test(row?.text));
+  const heads = () => ({ cachedHead: cached?.[0], cachedRelease: release(cached) });
+  if (version && !cached?.some(row => row.text?.split(/\s*[:：]/, 1)[0] === version)) {
+    try {
+      const local = await api('site_updates', { ...heads(), localOnly: true });
+      if (!dialog.isConnected) return;
+      if (local?.length) {
+        cached = local;
+        try { globalThis.localStorage?.setItem(UPDATES_KEY, JSON.stringify(local)); } catch {}
+      }
+    } catch { /* The online feed can still answer. */ }
+  }
   const first = cached ? JSON.stringify(cached.slice(0, 300)) : "";
-  if (cached) drawUpdates(dialog, locale, cached);
+  if (cached?.length) {
+    drawUpdates(dialog, locale, cached);
+    const empty = dialog.querySelector('.startup-updates-empty') || dialog.querySelector('.guide-empty');
+    if (empty) empty.hidden = true;
+  }
   try {
-    const items = await api('site_updates', { cachedHead: cached?.[0], cachedRelease: cached?.find(row => /^\d+\.\d+\.\d+\s*[:：]/.test(row?.text)) });
+    const items = await api('site_updates', heads());
     if (!Array.isArray(items) || !items.length || !dialog.isConnected) return;
     const fresh = JSON.stringify(items.slice(0, 300));
     try { globalThis.localStorage?.setItem(UPDATES_KEY, fresh); } catch { /* storage full or blocked: fine */ }
@@ -308,7 +325,7 @@ export function mountDevNotice({ api, locale = 'zh', esc, toast, version = '', f
   shownThisLaunch = true;
   try { globalThis.sessionStorage?.setItem(launchNoticeKey, '1'); } catch { /* in-memory guard still applies */ }
   const empty = dialog.querySelector('.startup-updates-empty'), list = dialog.querySelector('.dev-notice-updates');
-  fillUpdates(dialog, locale, api).then(() => {
+  fillUpdates(dialog, locale, api, version).then(() => {
     if (!dialog.open) return;
     empty.hidden = !list.hidden;
     empty.textContent = t.noUpdates;
@@ -341,7 +358,7 @@ export function openGuide({ api, locale = 'zh', esc, toast, version = '', tab = 
   };
   dialog.querySelectorAll('[data-tab]').forEach(b => { b.onclick = () => show(b.dataset.tab); });
   show(tabs.some(([k]) => k === tab) ? tab : 'guide');
-  fillUpdates(dialog, locale, api).then(() => { dialog.querySelector('.guide-empty').hidden = !dialog.querySelector('.dev-notice-updates').hidden; });
+  fillUpdates(dialog, locale, api, version).then(() => { dialog.querySelector('.guide-empty').hidden = !dialog.querySelector('.dev-notice-updates').hidden; });
   const form = dialog.querySelector('[data-pane="game"] form'), game = dialog.querySelector('.dev-notice-game'), status = dialog.querySelector('[data-pane="game"] .feedback-status');
   form.onsubmit = async event => {
     event.preventDefault();

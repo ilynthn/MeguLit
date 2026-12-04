@@ -291,6 +291,9 @@ $dropped=Get-DroppedPaths $prevNames
 . (Join-Path $Root 'tools/package-vc-runtime.ps1')
 $vcFiles = New-VcRuntimeReleaseFiles $work
 foreach($n in $prevNames){if($vcFiles.ContainsKey($n)){continue};if($dropped -contains $n){Write-Host "  dropped deleted $n"}else{[void]$names.Add($n)}}
+$noticeFeed = 'site/public/assets/updates.json'
+$noticeEntry = 'setup/site-updates.json'
+[void]$names.Remove($noticeEntry) # Always take the release commit's feed, including in a hot delta.
 [void]$names.Add('Install MeguLit.cmd')
 # --others: files added in this release are not tracked yet when the list is built (-IncludeWorkingChanges)
 <# 2026-11-21 The Seed/ (owner): the built-in game diffs ship with the code, one folder in MeguLit/ #>
@@ -318,7 +321,7 @@ if ($publish -and $Unsigned) {
   # shipped in every package: not a local input (1.4.29 release, 2026-12-04).
   $buildOutputs = @('web/reader/modules/local-font.js')
   $sources = @($names | Where-Object { $_ -notin $binaries -and $_ -notin $buildOutputs -and -not $vcFiles.ContainsKey($_) })
-  Assert-CleanReleaseInputs $sources -IncludeIgnored
+  Assert-CleanReleaseInputs ($sources + $noticeFeed) -IncludeIgnored
 }
 foreach ($f in $names) {
   if ($f -match '\.(exe|dll)$' -and $f -notin $signable -and $f -notin $thirdParty) { throw "Release binary has no signing classification: $f" }
@@ -360,6 +363,7 @@ try{
  foreach ($n in $vcFiles.Keys) {
   [void][IO.Compression.ZipFileExtensions]::CreateEntryFromFile($out,$vcFiles[$n],"MeguLit/$n",[IO.Compression.CompressionLevel]::Optimal)
  }
+ [void][IO.Compression.ZipFileExtensions]::CreateEntryFromFile($out,(Join-Path $Root $noticeFeed),"MeguLit/$noticeEntry",[IO.Compression.CompressionLevel]::Optimal)
  [void][IO.Compression.ZipFileExtensions]::CreateEntryFromFile($out,$shellFile,'MeguLit/build-shell.txt',[IO.Compression.CompressionLevel]::Optimal)
 }finally{$out.Dispose();$old.Dispose()}
 $check=[IO.Compression.ZipFile]::OpenRead($zipPath)
