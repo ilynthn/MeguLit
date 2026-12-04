@@ -232,6 +232,25 @@ test('a restricted continuation keeps the readable first page and marks the chap
   assert.deepEqual(result.zh.blocks.at(-1), { t: 'gap' });
 });
 
+test('a catalog entry with no id can open through the next link of an unavailable predecessor', async t => {
+  const root = tempRoot(t);
+  const previous = 'https://www.linovelib.com/novel/73/10685.html';
+  const pager = '<div class="mlfy_page"><a href="/novel/73/10686.html">下一章</a></div>';
+  let navigation = '';
+  const fetcher = prologueFetcher(root, url => {
+    if (url === previous) return read('linovelib-unavailable.html') + navigation;
+    assert.equal(url, 'https://www.linovelib.com/novel/73/10686.html');
+    return read('linovelib-chapter-10686.html');
+  });
+  const book = linovelib.create(fetcher);
+  const open = () => book.chapter('73', '', { chapters: [{ id: '10685' }, { id: '' }], index: 1 });
+  await assert.rejects(open, /WEBNOVEL_BAD_ID/);
+  navigation = pager;
+  const chapter = await open();
+  assert.equal(chapter.id, '10686');
+  assert.equal(chapter.blocks[0].text, '本须丽乃爱书。');
+});
+
 test('alignment: a faithful 1:1 translation stays 1:1, and unrelated text is never called aligned', () => {
   const ja = ['「おはよう」と彼女は言った。', '魔法の国へ行く。', '旅人は空を飛んで城門の前に降りた。', '「ようこそ、魔女様」'].map(text => ({ t: 'p', text }));
   const zh = ['「早安」她说。', '前往魔法之国。', '旅人飞过天空，降落在城门前。', '「欢迎，魔女大人」'].map(text => ({ t: 'p', text }));
