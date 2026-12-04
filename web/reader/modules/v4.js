@@ -80,7 +80,18 @@
    translation:currentTranslation(scope.text),screenshotId:(await(card.__megulitShot||Promise.resolve(null)).then(v=>v&&Date.now()-v.at<170000?v.id:null).catch(()=>null).finally(()=>{
    card.__megulitShot=null;}))||await captureReader()}:{})});if(!alive())return;if(action==='speak'){currentAudio?.pause();const bytes=Uint8Array.from(atob(value.data),
    c=>c.charCodeAt(0)),url=URL.createObjectURL(new Blob([bytes],{type:'audio/wav'})),player=currentAudio=new Audio(url);player.volume=Number.isFinite(config.aivisVolume)?config.aivisVolume:.9;
-   player.onended=()=>URL.revokeObjectURL(url);player.onerror=()=>URL.revokeObjectURL(url);await player.play();status.textContent=(value.cached?'已播放缓存读音':'正在播放');
+   clearInterval(ticker);
+   const playback=el('span');
+   status.replaceChildren(playback);
+   const finish=()=>{
+    player.onended=player.onerror=player.onpause=null;
+    if(currentAudio===player)currentAudio=null;
+    playback.remove();
+    URL.revokeObjectURL(url);
+   };
+   player.onended=player.onerror=player.onpause=finish;
+   try{await player.play();playback.textContent='播放中…';}
+   catch(error){if(player.onerror)finish();throw error;}
    }else{minedKeys.add(minedKey());status.textContent=value.updated?'已更新 Anki 词条':'已加入 Anki';/* the service keeps every Anki card's line in 学习 → 句子 (auto) */if(value.sentenceSaved&&keep){
    keep.markSaved(args.text);status.textContent+=' · '+keep.t().also;paintKeep();}if(value.mediaWarning==='SCREENSHOT_UNAVAILABLE')status.textContent+=' · '+(document.documentElement.lang.startsWith('ja')?'ゲーム画像を取得できませんでした':document.documentElement.lang.startsWith('en')?'Game screenshot unavailable':'未获取到游戏截图');
    if(value.sentenceAudioSource){const labels={game:['例句：游戏原声','Example: game voice','例文：ゲーム音声'],synthesized:['例句：合成语音','Example: synthesized voice','例文：合成音声']};
