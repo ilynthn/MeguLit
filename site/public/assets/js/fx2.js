@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Second motion layer. Original code; the ideas follow patterns seen on React Bits (scroll velocity, card stack,
 // scroll reveal) and Aceternity UI (sticky scroll reveal, tracing beam, lamp, glowing edges).
-import { reducedMotion, watchViewport } from './motion.js';
+import { atRest, onRest, reducedMotion, watchViewport } from './motion.js';
 import { animate, utils } from '../vendor/animejs-4.5.0/anime.esm.min.js';
 
 const $ = (s, el = document) => el.querySelector(s);
@@ -23,9 +23,10 @@ function featureSwitcher() {
   if (!root) return;
   const tabs = $$('.ft', root), items = $$('.feat-item', root);
   const MIN = 4800; // ms each feature stays up, short clips loop until then
-  let cur = 0, start = 0, visible = false, raf = 0, auto = true;
+  let cur = 0, visible = false, auto = true, parked = false, shown = 0;
+  // the auto-advance clock: time already spent on this feature, and when it last started running (0 while stopped)
+  let spent = 0, since = 0, clock = 0;
   const vids = i => $$('video', items[i]);
-  let elapsedBeforePause = 0;
   const playVisible = restart => {
     for (const v of vids(cur)) {
       if (!v.poster) v.poster = v.dataset.poster;
@@ -39,6 +40,21 @@ function featureSwitcher() {
       v.play().catch(() => {});
     }
   };
+  const span = () => { const v = vids(cur)[0]; return Math.max(MIN, v && v.duration ? v.duration * 1000 : MIN); };
+  // The bar steps 8 times a second on its own layer. A display-rate loop here (rAF, a running CSS or Web Animation, or
+  // requestVideoFrameCallback) kept the whole page producing frames at the screen's refresh rate.
+  const step = () => {
+    const p = Math.min(1, (spent + performance.now() - since) / span());
+    tabs[cur].style.setProperty('--p', p.toFixed(3));
+    if (p >= 1) { stopClock(); next(); }
+  };
+  const runClock = () => { if (since || !auto || parked) return; since = performance.now(); clock = setInterval(step, 125); };
+  const stopClock = () => { if (since) spent += performance.now() - since; since = 0; clearInterval(clock); };
+  // After a whole round with nobody moving, stay on this feature: its clip plays to its end and keeps that frame.
+  const next = () => {
+    if (atRest() && shown >= tabs.length) { parked = true; return; }
+    show((cur + 1) % tabs.length);
+  };
   const show = (i, focus) => {
     tabs.forEach((t, k) => { const on = k === i; t.setAttribute('aria-selected', String(on)); t.tabIndex = on ? 0 : -1; t.style.setProperty('--p', '0'); });
     items.forEach((it, k) => it.classList.toggle('on', k === i));
@@ -47,35 +63,40 @@ function featureSwitcher() {
       v.pause(); clearTimeout(v._rel);
       v._rel = setTimeout(() => { if (v.getAttribute('src')) { v.removeAttribute('src'); v.load(); } }, 900);
     }
-    cur = i; start = performance.now(); elapsedBeforePause = 0;
+    cur = i; parked = false; shown++;
+    stopClock(); spent = 0;
     if (focus) tabs[i].focus();
     if (visible) playVisible(true);
+    if (visible && !reducedMotion.matches) runClock();
   };
-  const tick = now => {
-    if (!visible || !auto || reducedMotion.matches) { raf = 0; return; }
-    raf = requestAnimationFrame(tick);
-    const v = vids(cur)[0];
-    const dur = Math.max(MIN, (v && v.duration ? v.duration * 1000 : MIN));
-    const p = Math.min(1, (now - start) / dur);
-    tabs[cur].style.setProperty('--p', p.toFixed(4));
-    if (p >= 1) show((cur + 1) % tabs.length);
-  };
-  for (const it of items) for (const v of $$('video', it)) v.addEventListener('ended', () => { if (visible && !reducedMotion.matches && items[cur] === it) { v.currentTime = 0; v.play().catch(() => {}); } });
+  for (const it of items) for (const v of $$('video', it)) v.addEventListener('ended', () => {
+    if (visible && !reducedMotion.matches && items[cur] === it && !parked && (auto || !atRest())) { v.currentTime = 0; v.play().catch(() => {}); }
+  });
+  const pick = (i, focus) => { auto = false; show(i, focus); tabs[cur].style.setProperty('--p', '1'); };
   tabs.forEach((t, i) => {
-    t.addEventListener('click', () => { auto = false; show(i); tabs[i].style.setProperty('--p', '1'); });
+    t.addEventListener('click', () => pick(i));
     t.addEventListener('keydown', e => {
       const step = { ArrowDown: 1, ArrowRight: 1, ArrowUp: -1, ArrowLeft: -1 }[e.key];
-      if (step) { e.preventDefault(); auto = false; show((i + step + tabs.length) % tabs.length, true); tabs[cur].style.setProperty('--p', '1'); }
+      if (step) { e.preventDefault(); pick((i + step + tabs.length) % tabs.length, true); }
     });
+  });
+  // Coming back: a parked round moves on, a picked clip that ran to its end plays again.
+  const resume = () => {
+    if (parked) show((cur + 1) % tabs.length);
+    else if (!auto) for (const v of vids(cur)) if (v.paused && v.getAttribute('src')) v.play().catch(() => {});
+  };
+  onRest(rest => {
+    if (rest) return;
+    shown = 0;
+    if (visible && !reducedMotion.matches) resume();
   });
   const sync = () => {
     if (visible) playVisible(false);
     if (visible && !reducedMotion.matches) {
-      start = performance.now() - elapsedBeforePause;
-      if (!raf && auto) raf = requestAnimationFrame(tick);
+      runClock();
+      if (!atRest()) resume();
     } else {
-      if (raf) elapsedBeforePause = performance.now() - start;
-      cancelAnimationFrame(raf); raf = 0;
+      stopClock();
       for (const v of vids(cur)) {
         v.pause();
         clearTimeout(v._rel);
