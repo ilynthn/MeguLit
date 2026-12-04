@@ -15,24 +15,24 @@ const U={
 const LEGACY={
  zh:{
   open:'继续使用旧版本',back:'返回更新',next:'继续确认',accept:'我选择本次继续使用旧版本',
-  risks:'旧版本有哪些限制？',blocked:'此版本无法提交反馈，也无法上传诊断和适配探针（HTTP 426）。',
-  threshold:'低于最低支持版本后，将无法提交反馈或上传诊断和适配探针（HTTP 426）。',
+  risks:'旧版本有哪些限制？',blocked:'此版本无法提交反馈，也无法上传诊断和适配探针。',
+  threshold:'低于最低支持版本后，将无法提交反馈或上传诊断和适配探针。',
   missing:'旧版缺少新游戏的适配和新版的错误修复。',fixes:'旧版的已知问题不会再修复。',packs:'新的适配包和 The Seed 可能与旧版不兼容。',
   advice:'建议优先使用最新版',recommend:'除非最新版出现严重问题，否则强烈不建议使用旧版。',feedback:'如果最新版出了问题，请先通过最新版的「反馈」告诉我们。',
   final:'这次启动继续用旧版？',once:'这个选择只对本次启动有效。下次打开 MeguLit 时，如果有新版，还会提示更新。'
  },
  ja:{
   open:'旧版を使い続ける',back:'更新に戻る',next:'次の確認へ',accept:'今回は旧版を使い続けます',
-  risks:'旧版にはどんな制限がある？',blocked:'このバージョンではフィードバック、診断データ、ゲーム対応用のプローブを送信できません（HTTP 426）。',
-  threshold:'サポート対象より古いバージョンでは、フィードバック、診断データ、ゲーム対応用のプローブを送信できません（HTTP 426）。',
+  risks:'旧版にはどんな制限がある？',blocked:'このバージョンではフィードバック、診断データ、ゲーム対応用のプローブを送信できません。',
+  threshold:'サポート対象より古いバージョンでは、フィードバック、診断データ、ゲーム対応用のプローブを送信できません。',
   missing:'新しいゲームへの対応や新版の不具合修正は含まれません。',fixes:'旧版の既知の不具合は今後修正されません。',packs:'新しいゲーム対応パックや The Seed は旧版で動作しない場合があります。',
   advice:'最新版の利用を推奨します',recommend:'最新版に重大な不具合がない限り、旧版は使わないでください。',feedback:'最新版に問題があれば、まず最新版の「フィードバック」からお知らせください。',
   final:'今回は旧版を使い続けますか？',once:'この選択は今回の起動中のみ有効です。次回起動時も新版があれば、更新を案内します。'
  },
  en:{
   open:'Keep using this version',back:'Back to update',next:'Continue anyway',accept:'I choose to use this version for this session',
-  risks:'What will I miss?',blocked:'This version cannot send feedback, diagnostics or adaptation probes (HTTP 426).',
-  threshold:'Versions below the minimum supported version cannot send feedback, diagnostics or adaptation probes (HTTP 426).',
+  risks:'What will I miss?',blocked:'This version cannot send feedback, diagnostics or adaptation probes.',
+  threshold:'Versions below the minimum supported version cannot send feedback, diagnostics or adaptation probes.',
   missing:'Older versions miss out on new game support and bug fixes.',fixes:'Known issues in older versions will no longer be fixed.',packs:'New adaptation packs and The Seed may be incompatible.',
   advice:'We recommend the latest version',recommend:'We strongly discourage using an older version unless the latest release has a serious problem.',feedback:'If the latest version has a problem, please report it through Feedback in that version first.',
   final:'Use this version for this session?',once:'This choice lasts until you exit MeguLit. If an update is available the next time you open the app, we’ll ask again.'
