@@ -80,4 +80,21 @@ const TABLE = [
 const standard = new Map(TABLE.split(' ').map(pair => [pair[0], pair[1]]));
 const simplify = value => [...String(value || '').normalize('NFKC')].map(char => standard.get(char) || char).join('');
 
-module.exports = { standard, simplify };
+let japaneseSearchForms;
+function japaneseSearchSpelling(query) {
+  if (!/\p{Script=Han}/u.test(query)) return query;
+  if (!japaneseSearchForms) {
+    const words = require('../dict-related.cjs').words();
+    const attested = new Set(words.map(word => word.t).join(''));
+    const forms = new Map();
+    for (const [variant, simplified] of standard) {
+      // 保留日文也用的「国」等字，只选本地日语词表中唯一的对应字形。
+      if (attested.has(simplified) || !attested.has(variant)) continue;
+      forms.set(simplified, forms.has(simplified) ? simplified : variant);
+    }
+    japaneseSearchForms = forms;
+  }
+  return [...query].map(char => japaneseSearchForms.get(char) || char).join('');
+}
+
+module.exports = { standard, simplify, japaneseSearchSpelling };

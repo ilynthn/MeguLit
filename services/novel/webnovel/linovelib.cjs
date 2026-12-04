@@ -115,7 +115,7 @@ function create(fetcher) {
       }
     },
     /* 浏览器里搜：站内搜索要验证码，交给用户自己完成 */
-    searchUrl: keyword => `https://www.bing.com/search?q=${encodeURIComponent('site:linovelib.com ' + String(keyword || '').slice(0, 80))}`,
+    searchUrl: keyword => `${ORIGIN}/S6/?${new URLSearchParams({ searchkey: String(keyword || '').trim().slice(0, 80) })}`,
     async toc(value) {
       const book = await api.book(value);
       const chapters = parseCatalog((await get(`${ORIGIN}/novel/${book.id}/catalog`, TTL.toc, book.url)).body, book.id);

@@ -274,6 +274,72 @@ test('fetch: rate limits and challenges stop at once, a working route is remembe
   assert.ok(fs.readdirSync(path.join(root, 'cache', 'novel-web')).length >= 1);
 });
 
+// 12-04 录制的成为小说家吧 API 响应：保留总数与首条作品的书名、作者和作品号。
+test('Chinese search spellings find the Japanese work while original titles and N-codes keep their results', async t => {
+  const root = tempRoot(t);
+  const recorded = JSON.parse(read('syosetu-search-spellings.json'));
+  const requests = [];
+  const fetcher = createFetcher({ sleep: async () => {}, transport: async url => {
+    const params = new URL(url).searchParams;
+    const term = params.get('word') ?? params.get('ncode');
+    requests.push(term);
+    const rows = params.has('ncode') ? recorded['無職転生'] : recorded[term] || [{ allcount: 0 }];
+    return { status: 200, body: JSON.stringify(rows) };
+  } });
+  for (const [query, expected, terms] of [
+    ['无职转生', 'n9669bk', ['无职转生', '無職転生']],
+    ['药屋', 'n9636x', ['药屋', '薬屋']],
+    ['無職転生', 'n9669bk', ['無職転生']],
+    ['Ｒｅ：ゼロ', 'n2267be', ['Ｒｅ：ゼロ']],
+    ['n9669bk', 'n9669bk', ['n9669bk']],
+    ['Re:0', undefined, ['Re:0']],
+    ['发', undefined, ['发']], // 髪、発都是日文字形
+    ['国', undefined, ['国']], // 日文也用「国」
+  ]) {
+    requests.length = 0;
+    const result = await webnovel.search(root, { keyword: query }, { fetcher });
+    assert.equal(result.error, undefined);
+    assert.equal(result.items[0]?.id, expected, query);
+    assert.deepEqual(requests, terms);
+  }
+  recorded['无职转生'] = recorded['無職転生'];
+  requests.length = 0;
+  assert.equal((await webnovel.search(root, { keyword: '无职转生' }, { fetcher })).items[0]?.id, 'n9669bk');
+  assert.deepEqual(requests, ['无职转生'], 'keep an existing hit for the user’s original spelling');
+});
+
+test('a Linovelib title search opens the source verification form with the typed keyword', async t => {
+  const root = tempRoot(t);
+  const log = [];
+  const options = offline(log);
+  webnovel.config(root, { operation: 'save', enabled: { syosetu: false } });
+  const search = keyword => webnovel.search(root, { source: 'linovelib', keyword }, options);
+  const keyword = /name="searchkey" value="([^"]+)"/.exec(read('linovelib-search-keyword.html'))[1];
+  for (const term of [keyword, 'A&B #1']) {
+    const result = await search(term);
+    assert.ok(result.searchUrl, 'a browser search is available independently of the Japanese source');
+    const url = new URL(result.searchUrl);
+    assert.equal(url.origin + url.pathname, 'https://www.linovelib.com/S6/');
+    assert.equal(url.searchParams.get('searchkey'), term);
+    assert.ok(webnovel.OPENABLE.test(url.href));
+  }
+  assert.deepEqual(await search('  '), { items: [] });
+  webnovel.config(root, { operation: 'save', enabled: { linovelib: false } });
+  assert.equal((await search(keyword)).error, 'WEBNOVEL_SOURCE_DISABLED');
+  assert.deepEqual(log, [], 'the reader initiates verification in the browser');
+});
+
+test('the pairing panel searches Linovelib with the main title in Chinese character forms', async t => {
+  const root = tempRoot(t);
+  const work = await webnovel.work(root, { id: 'n4830bu' }, offline([]));
+  const url = new URL(work.searchUrl);
+  assert.equal(url.origin + url.pathname, 'https://www.linovelib.com/S6/');
+  assert.equal(url.searchParams.get('searchkey'), '小书痴的下克上');
+  webnovel.pair(root, { id: 'n4830bu', zh: null });
+  const unpaired = await webnovel.work(root, { id: 'n4830bu' }, offline([]));
+  assert.equal(new URL(unpaired.searchUrl).searchParams.get('searchkey'), '本好きの下克上');
+});
+
 test('service actions: config, test connection and search report routes and failures instead of throwing', async t => {
   const root = tempRoot(t);
   const config = webnovel.config(root, { operation: 'get' });
