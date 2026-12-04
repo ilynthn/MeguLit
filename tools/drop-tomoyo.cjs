@@ -22,7 +22,7 @@ const ROOT=path.resolve(__dirname,'..');
 const ALLOWED=[
   /^AGENTS\.md$/,/^README\.md$/,/^THIRD-PARTY\.md$/,/^web\/credits\.json$/,/^web\/about\.js$/,/^The Seed\//,/^validation\/fixtures\/(?!.*\.case\.cjs$)/,
   /^services\/ui-state-keys\.cjs$/,/^validation\/ui-state-migration\.test\.cjs$/,
-  /^tools\/drop-tomoyo\.cjs$/,/^validation\/drop-tomoyo\.test\.cjs$/,
+  /^tools\/drop-tomoyo\.cjs$/,/^validation\/legacy-project-name\.test\.cjs$/,
   /^core\/library\.cjs$/,
   /^preserved\/app\/about\.js$/,/^web\/reader\/modules\/about\.js$/,/^notes\.md$/,/^HANDOFF(?:-done)?\.md$/,/^validation\/credits-roll\.test\.cjs$/,/^validation\/reader-storage-names\.test\.cjs$/,/^web\/reader\/storage-names\.js$/,
   /* the Anki names in these files are the old ones on purpose: cards already in the user's Anki carry them */
