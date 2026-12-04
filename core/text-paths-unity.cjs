@@ -184,7 +184,7 @@ class UnityTextPath{
   const s=this.sock,server=this.server;let done=false;const finish=error=>{if(done)return;done=true;clearTimeout(timer);if(error)reject(error);else resolve();};
   const timer=setTimeout(()=>{s?.destroy();finish(Error('READER_STOP_INCOMPLETE'));},2000);
   const close=()=>{if(!server?.listening){finish();return;}server.close(error=>finish(error));};
-  if(s&&!s.destroyed){s.once('close',close);s.end(this.il2cpp?this.il2cpp.command():'HIDE 0\nWHEEL 0\nDRAW roles=0 embed=0 zh=0\n');}else close();return this.stopping;
+  if(s&&!s.destroyed){s.once('close',close);s.end(this.il2cpp?this.il2cpp.command():'HIDE 0\nDRAW roles=0 embed=0 zh=0\nWHEEL 0\n');}else close();return this.stopping;
  }
 }
 
