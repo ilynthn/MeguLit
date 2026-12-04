@@ -179,6 +179,59 @@ test('alignment on the recorded chapter: real pairs found, rewritten paragraphs 
   assert.equal(rows.filter(row => row.t === 'br').length, result.ja.blocks.filter(block => block.t === 'br').length);
 });
 
+// 1.4.30 实测 n9669bk / 2013 的序章。两份 12-04 录制的响应只保留第一段日文与书源的不可读提示。
+const prologue = { id: 'n9669bk', chapter: '1', zh: '2013', zhChapter: '72034' };
+const prologueJa = 'https://ncode.syosetu.com/n9669bk/1/';
+const prologueZh = 'https://www.linovelib.com/novel/2013/72034.html';
+function prologueFetcher(root, chinesePage) {
+  return createFetcher({ root, sleep: async () => {}, transport: async url => ({
+    status: 200, body: url === prologueJa ? read('syosetu-prologue-excerpt.html') : chinesePage(url),
+  }) });
+}
+
+test('a source restriction is reported alongside readable Japanese and does not hide a later available translation', async t => {
+  const root = tempRoot(t);
+  let chinese = read('linovelib-unavailable.html');
+  const fetcher = prologueFetcher(root, () => chinese);
+  const chapter = () => webnovel.chapter(root, prologue, { fetcher });
+  const denied = await chapter();
+  assert.equal(denied.ja.title, 'プロローグ');
+  assert.match(denied.ja.blocks[0].text, /34歳/);
+  assert.equal(denied.zhError?.error, 'WEBNOVEL_CHAPTER_UNAVAILABLE');
+  assert.equal(denied.zh, null);
+
+  chinese = read('linovelib-chapter-10686.html');
+  assert.equal((await chapter()).zh.blocks[0].text, '本须丽乃爱书。');
+});
+
+test('a cached 1.4.30 restriction cannot mask the currently readable Chinese page', async t => {
+  const root = tempRoot(t);
+  let chinese = read('linovelib-unavailable.html');
+  const fetcher = prologueFetcher(root, () => chinese);
+  // The old fetcher cached the raw HTTP 200 response before reading the chapter.
+  await fetcher.get(prologueZh, { site: linovelib.SITE, ttl: 1 });
+  chinese = read('linovelib-chapter-10686.html');
+  const result = await webnovel.chapter(root, prologue, { fetcher });
+  assert.equal(result.zh?.blocks[0]?.text, '本须丽乃爱书。');
+  assert.equal(result.zh.complete, false);
+});
+
+test('a restricted continuation keeps the readable first page and marks the chapter incomplete', async t => {
+  const root = tempRoot(t);
+  const first = read('linovelib-chapter-10686.html')
+    .replace('（內容加載失敗！請刷新或更換瀏覽器）', '')
+    .replace('/novel/73/10687.html', '/novel/2013/72034_2.html');
+  const fetcher = prologueFetcher(root, url => {
+    if (url === prologueZh) return first;
+    assert.equal(url, 'https://www.linovelib.com/novel/2013/72034_2.html');
+    return read('linovelib-unavailable.html');
+  });
+  const result = await webnovel.chapter(root, prologue, { fetcher });
+  assert.equal(result.zh?.blocks[0]?.text, '本须丽乃爱书。');
+  assert.equal(result.zh.complete, false);
+  assert.deepEqual(result.zh.blocks.at(-1), { t: 'gap' });
+});
+
 test('alignment: a faithful 1:1 translation stays 1:1, and unrelated text is never called aligned', () => {
   const ja = ['「おはよう」と彼女は言った。', '魔法の国へ行く。', '旅人は空を飛んで城門の前に降りた。', '「ようこそ、魔女様」'].map(text => ({ t: 'p', text }));
   const zh = ['「早安」她说。', '前往魔法之国。', '旅人飞过天空，降落在城门前。', '「欢迎，魔女大人」'].map(text => ({ t: 'p', text }));

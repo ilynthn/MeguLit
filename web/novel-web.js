@@ -23,6 +23,7 @@ const messages = {
     reason: { unset: '未填写', 'not-deployed': '未开通', 'none-approved': '没有可用的', timeout: '超时', network: '连不上', blocked: '被拒绝',
       challenge: '要求人机验证', rate: '请求太频繁', server: '站点出错', missing: '不存在', http: '异常响应', redirect: '被重定向' },
     errors: {
+      WEBNOVEL_CHAPTER_UNAVAILABLE: '书源没有提供本话正文。站点提示内容可能未通过审核，或需要阅读权限。',
       WEBNOVEL_UNREACHABLE: '连不上书源。', WEBNOVEL_RATE_LIMIT: '书源说请求太频繁，等一会儿再试。', WEBNOVEL_CHALLENGE: '书源要求在浏览器里完成人机验证，MeguLit 不会替你过验证。',
       WEBNOVEL_NOT_FOUND: '书源上没有这部作品或这一话。', WEBNOVEL_BAD_ID: '没认出这个作品号或链接。', WEBNOVEL_SOURCE_DISABLED: '这个书源在书源设置里关掉了。',
       WEBNOVEL_RESPONSE: '书源返回的页面看不懂，站点可能改版了。', WEBNOVEL_INTERNAL: '出了点问题，请把日志发给我们。' },
@@ -54,6 +55,7 @@ const messages = {
     reason: { unset: '未設定', 'not-deployed': '未開通', 'none-approved': 'なし', timeout: 'タイムアウト', network: '接続不可', blocked: '拒否',
       challenge: '認証が必要', rate: 'リクエスト過多', server: 'サイトのエラー', missing: '見つからない', http: '異常な応答', redirect: 'リダイレクト' },
     errors: {
+      WEBNOVEL_CHAPTER_UNAVAILABLE: '配信元から本文が提供されていません。サイトによると、審査が通っていないか、閲覧権限が必要な可能性があります。',
       WEBNOVEL_UNREACHABLE: 'ソースに接続できません。', WEBNOVEL_RATE_LIMIT: 'リクエストが多すぎます。しばらくしてからお試しください。', WEBNOVEL_CHALLENGE: 'ブラウザーでの認証が求められています。MeguLit は認証を代行しません。',
       WEBNOVEL_NOT_FOUND: '作品または話が見つかりません。', WEBNOVEL_BAD_ID: '作品番号またはリンクを認識できません。', WEBNOVEL_SOURCE_DISABLED: 'このソースは設定でオフになっています。',
       WEBNOVEL_RESPONSE: 'ページを読み取れません。サイトが変更された可能性があります。', WEBNOVEL_INTERNAL: '問題が発生しました。ログを送ってください。' },
@@ -85,6 +87,7 @@ const messages = {
     reason: { unset: 'not set', 'not-deployed': 'not available yet', 'none-approved': 'none', timeout: 'timed out', network: 'unreachable', blocked: 'refused',
       challenge: 'needs a human check', rate: 'too many requests', server: 'site error', missing: 'not found', http: 'bad response', redirect: 'redirected' },
     errors: {
+      WEBNOVEL_CHAPTER_UNAVAILABLE: 'The source did not provide this chapter. The site says it may lack approval or require reading permission.',
       WEBNOVEL_UNREACHABLE: 'The source cannot be reached.', WEBNOVEL_RATE_LIMIT: 'The source says too many requests. Try again later.', WEBNOVEL_CHALLENGE: 'The source wants a human check in a browser. MeguLit will not solve it for you.',
       WEBNOVEL_NOT_FOUND: 'The work or episode does not exist on the source.', WEBNOVEL_BAD_ID: 'That work ID or link was not recognised.', WEBNOVEL_SOURCE_DISABLED: 'This source is turned off in source settings.',
       WEBNOVEL_RESPONSE: 'The page could not be read. The site may have changed.', WEBNOVEL_INTERNAL: 'Something went wrong. Please send us the log.' },
