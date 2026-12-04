@@ -465,7 +465,7 @@ function editionRecords(db, root, rows) {
 }
 
 function searchEditionRecords(db, root) {
-  const rows = db.prepare("SELECT id,title,author,languages,local_path,original,content_hash FROM novels WHERE status='active'").all();
+  const rows = db.prepare("SELECT id,source,title,author,languages,local_path,original,content_hash FROM novels WHERE status='active'").all();
   return editionRecords(db, root, rows);
 }
 

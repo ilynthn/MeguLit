@@ -38,7 +38,7 @@ function fixture(t) {
   const get = fetcher.get;
   fetcher.get = (url, options) => get(url, { ...options, ttl: 0 });
   const ctx = { db, root, runtime: null, web: { fetcher, proxy: '' } };
-  return { site, call: (action, request = {}) => dispatch({ action, ...request }, ctx) };
+  return { site, db, call: (action, request = {}) => dispatch({ action, ...request }, ctx) };
 }
 
 test('网文加入书架后出现在书架里，带来源、话数和小说分类', async t => {
@@ -102,6 +102,18 @@ test('网文连载不并进同名书籍版的版本里', () => {
   const epub = { id: 'a', title, author: '香月美夜', languages: 'ja', format: 'epub', aliases: [] };
   const web = { id: 'b', title, author: '香月美夜', languages: 'ja', format: 'web', aliases: [] };
   assert.equal(groups([epub, web]).length, 2);
+});
+
+/* 审查 #1813：按版本分组的查询没选 source，网文被当成本地书的格式，并进了同名书的版本里 */
+test('书架上有同名同作者的本地书时，网文的详情页不把它列成自己的版本', async t => {
+  const { call, db } = fixture(t);
+  const { bookId } = await call('novel_web_shelf', { id: 'n4830bu' });
+  const row = db.prepare('SELECT title,author FROM novels WHERE id=?').get(bookId);
+  db.prepare('INSERT INTO novels(id,title,author,local_path,languages,added_at) VALUES(?,?,?,?,?,?)')
+    .run('novel-00000000000000aa', row.title, row.author, 'honzuki.epub', 'ja', 1);
+  assert.deepEqual((await call('novel_detail', { id: bookId })).editions.map(edition => edition.id), [bookId]);
+  assert.deepEqual((await call('novel_detail', { id: 'novel-00000000000000aa' })).editions.map(edition => edition.id), ['novel-00000000000000aa']);
+  assert.equal((await call('novel_shelf')).books.length, 2, '书架上是两本书');
 });
 
 test('桌面端的动作白名单放行加入书架', () => {
