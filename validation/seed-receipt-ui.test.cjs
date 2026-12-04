@@ -129,6 +129,11 @@ test('the receipt names both settings from a verified opening notice',async t=>{
 });
 
 for(const [key,labels] of [
+ ['input.keepPhysicalWheelOutsideLookup',[
+  ['zh','点读框外的游戏区域接收原始滚轮输入：开启','点读框外的游戏区域接收原始滚轮输入：关闭'],
+  ['en','Pass original wheel input to the game outside the lookup card = On','Pass original wheel input to the game outside the lookup card = Off'],
+  ['ja','単語カード外のゲーム領域に元のホイール入力を渡す = オン','単語カード外のゲーム領域に元のホイール入力を渡す = オフ'],
+ ]],
  ['draw.catalogFacingPages',[
   ['zh','图鉴按左右两页排版：开启','图鉴按左右两页排版：关闭'],
   ['en','Use a two-page catalog layout = true','Use a two-page catalog layout = false'],
