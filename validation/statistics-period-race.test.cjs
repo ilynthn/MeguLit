@@ -15,7 +15,8 @@ async function dashboard(t){
  const view=source('statistics-view.js').replace('./statistics-i18n.js',moduleURL(source('statistics-i18n.js')));
  const covers=source('history-view.js').replace('./history-i18n.js',moduleURL(source('history-i18n.js')));
  const module=moduleURL(source('statistics-grimoire.js').replace('./statistics-view.js',moduleURL(view))
-  .replace('./history-view.js',moduleURL(covers)));
+  .replace('./novel-shelf.js',moduleURL(source('novel-shelf.js').replace('./novel-flow-liquid.js',moduleURL(source('novel-flow-liquid.js')))))
+ .replace('./history-view.js',moduleURL(covers)));
  return {browser,module};
 }
 
