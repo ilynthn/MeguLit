@@ -273,6 +273,11 @@ jobs:
           # Set here, not on the job: actions/checkout also runs node, before the file exists.
           $guard = (Resolve-Path tools/no-live-relay.cjs).Path.Replace([char]92, [char]47)  # NODE_OPTIONS reads backslashes inside quotes as escapes
           $env:NODE_OPTIONS = "--require `"$guard`""
+          if ($env:GITHUB_EVENT_NAME -eq 'workflow_dispatch') {
+            $memoryMiB = [math]::Round((Get-CimInstance Win32_ComputerSystem).TotalPhysicalMemory / 1MB)
+            Write-Host "Test runner: $([Environment]::ProcessorCount) logical CPUs, $memoryMiB MiB RAM"
+            $sampler = Start-Job -FilePath ./tools/sample-test-processes.ps1
+          }
           # Every runner needs the same parallelism to compute the same shard plan.
           $parallelism = 3
           $plan = node tools/test-shards.cjs --plan ${{ matrix.shard }} 3 $parallelism | ConvertFrom-Json
@@ -444,6 +449,12 @@ jobs:
 
           # Keep the same artifact format for tools/test-shards.cjs --update.
           ConvertTo-Json -InputObject $timings | Set-Content -LiteralPath test-file-times.json
+          if ($sampler) {
+            Stop-Job $sampler
+            Write-Host 'UTC,CPU%,freeMiB,node,edge,headlessRoots,services,rootPids,testWorkers'
+            Receive-Job $sampler
+            ./tools/sample-test-processes.ps1 -Once
+          }
           if ($batchErrors.Count) { throw ($batchErrors -join '; ') }
           if ($failed) { throw 'Tests failed' }
           "Ran $count tests"
