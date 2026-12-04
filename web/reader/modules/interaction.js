@@ -53,7 +53,8 @@
  }
  function wheelHold(){const mode=wheelHoldMode(pointerAt);if(mode===wheelHeld)return;wheelHeld=mode;try{window.__megulitTranslateRequest(JSON.stringify({type:'galWheelHold',mode}));}catch{}}
  for(const type of ['pointermove','pointerdown','pointerup'])document.addEventListener(type,e=>{pointerAt={x:e.clientX,y:e.clientY};wheelHold();},true);
- document.documentElement.addEventListener('pointerleave',()=>{pointerAt=null;wheelHold();});
+ /* the pointer left the reader window (onto the game, or off it) */
+ document.addEventListener('pointerout',e=>{if(!e.relatedTarget){pointerAt=null;wheelHold();}},true);
  /* 2026-11-26 (オルフレール, Ctrl fast-forward: one hooked line of 3996 characters, 8000 char tokens on the page; Cardinal r1/r2: the
     reader stopped answering for good after 89 s). Every mutation ran a report in a microtask and a report reads every token's style and
     boxes (110 ms for 8000 tokens): a typing line mutates every frame, so the page did nothing else. A report that took long holds the

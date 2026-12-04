@@ -10,8 +10,8 @@ const root=path.join(__dirname,'..'),settle=()=>new Promise(r=>setTimeout(r,150)
 
 /* the installed interaction module on a small stand-in page */
 function page(send){
- const listeners={},rootListeners={},state={cards:[],at:null,log:''};let scheduled=null,mutated=()=>{};
- const document={documentElement:{addEventListener:(type,fn)=>{(rootListeners[type]??=[]).push(fn);}},body:{classList:{contains:()=>false},append(){},appendChild(){}},
+ const listeners={},state={cards:[],at:null,log:''};let scheduled=null,mutated=()=>{};
+ const document={documentElement:{},body:{classList:{contains:()=>false},append(){},appendChild(){}},
   querySelector:()=>null,querySelectorAll:selector=>selector.includes('.megulit-selection-card')?state.cards:[],elementFromPoint:()=>state.at,
   createElement:()=>({setAttribute(){},style:{},remove(){}}),addEventListener:(type,fn)=>{(listeners[type]??=[]).push(fn);}};
  const window={__megulitTranslateRequest:payload=>send(JSON.parse(payload)),__megulitChinese:{backlogWheelTarget:()=>state.log}};
@@ -21,7 +21,7 @@ function page(send){
  const flush=()=>{const run=scheduled;scheduled=null;run?.();};flush();
  return {state,
   pointer:(x,y)=>{for(const fn of listeners.pointermove||[])fn({clientX:x,clientY:y,target:state.at});},
-  leave:()=>{for(const fn of rootListeners.pointerleave||[])fn({});},
+  leave:()=>{for(const fn of listeners.pointerout||[])fn({relatedTarget:null,target:state.at});},
   changed:()=>{mutated([]);flush();}};
 }
 const el=(cls,box,parents=[],more={})=>({cls,getBoundingClientRect:()=>box,closest:selector=>[cls,...parents].some(c=>selector.split(',').includes(c))?{}:null,...more});
