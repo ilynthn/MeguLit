@@ -27,6 +27,17 @@
  /* 2026-11-15 (user: 优化点读卡尺寸，滚动条隐藏，字太大): the card is about 400 px wide at 1920 px (scaled with the screen,
     360-440), never taller than half the game window, and placed above or below the whole sentence, not just the word,
     so it never covers the line being read. Inside it scrolls without a scrollbar; a fade at the bottom shows there is more. */
+ /* 2026-12-04 (v1.4.29, comics: the word card and the 选区翻译 card sat on the speech bubble being read, and 正在播放 at the bottom of
+    the card was cut off): a page of another host says which text has to stay readable (keep: the whole bubble, this window's px).
+    The game's rule above holds for it too, with two more things a bubble needs: a column of vertical text is tall, so when the card
+    fits neither above nor below it goes beside the bubble; and there is no game picture to keep clear, so the card may be as tall
+    as the page area, not half the window. */
+ const keepOf=list=>{const r=(Array.isArray(list)?list:[]).filter(x=>x&&(x.width||x.height));return r.length?{left:Math.min(...r.map(x=>x.left)),right:Math.max(...r.map(x=>x.right)),top:Math.min(...r.map(x=>x.top)),bottom:Math.max(...r.map(x=>x.bottom))}:null;};
+ /* where a card of w x h goes around the block u inside V: above, below, right or left when it fits whole there (in that order),
+    else whichever of above / below has more room. Pure, used by place() and by the tests. */
+ const sideFor=(u,V,w,h,gap,margin,held)=>{const room={above:u.top-gap-margin-V.top,below:V.bottom-u.bottom-gap-margin,right:V.right-u.right-gap-margin,left:u.left-gap-margin-V.left},tall=V.bottom-V.top-2*margin,
+  fits=s=>s==='above'||s==='below'?room[s]>=h:room[s]>=w&&tall>=Math.min(h,tall);if(held&&fits(held))return held;return ['above','below','right','left'].find(fits)||(room.above>=room.below?'above':'below');};
+ b.lookupCardSide=sideFor;
  const cardWidth=()=>Math.round(Math.min(innerWidth-24,Math.max(360,Math.min(440,.21*Math.max(screen.width||0,innerWidth)))));
  const cardCap=()=>{const area=b.gameArea?.();return Math.max(160,Math.round((area?area.height:innerHeight)/2));};
  const sentenceRect=()=>{const node=anchor&&typeof anchor.closest==='function'?anchor:anchor?.startContainer?.parentElement||null;const block=node?.closest?.('.sentence-text,.megulit-page-lines>div,.megulit-cn-output,.sentence-window');
@@ -55,8 +66,12 @@
   const rects=hitRects(),u=rects.length?{left:Math.min(...rects.map(r=>r.left)),right:Math.max(...rects.map(r=>r.right)),top:Math.min(...rects.map(r=>r.top)),bottom:Math.max(...rects.map(r=>r.bottom))}:{
    left:innerWidth/2,right:innerWidth/2,top:innerHeight/2,bottom:innerHeight/2};
   {const line=sentenceRect();if(line&&line.top<=u.bottom&&line.bottom>=u.top){u.top=Math.min(u.top,line.top);u.bottom=Math.max(u.bottom,line.bottom);}}
-  card.style.removeProperty('max-height');const cap=cardCap();
+  const keep=anchor?.__megulitKeep||null;if(keep){u.left=Math.min(u.left,keep.left);u.right=Math.max(u.right,keep.right);u.top=Math.min(u.top,keep.top);u.bottom=Math.max(u.bottom,keep.bottom);}
+  card.style.removeProperty('max-height');const cap=keep?Math.max(160,Math.round(V.bottom-V.top-24)):cardCap();
   const point=anchorPoint,size=card.getBoundingClientRect(),gap=10,margin=12;
+  if(keep){const side=card.__megulitSide=sideFor(u,V,size.width,Math.min(size.height,cap),gap,margin,card.__megulitSide);card.__megulitAbove=side==='above';
+   if(side==='left'||side==='right'){const tall=Math.min(size.height,cap);card.style.bottom='';card.style.left=Math.round(side==='right'?u.right+gap:u.left-gap-size.width)+'px';
+    card.style.top=Math.round(Math.max(V.top+margin,Math.min(V.bottom-margin-tall,u.top)))+'px';card.style.setProperty('max-height',cap+'px','important');keepInside(V,margin);more();window.__megulitHitRegionsRefresh?.();return;}}
   // Centred on the click when it lies on (or right next to) the hit text, else on the hit text; kept on screen.
   const cx=point&&point.x>=u.left-40&&point.x<=u.right+40?point.x:(u.left+u.right)/2;
   card.style.left=Math.round(Math.max(V.left+margin,Math.min(V.right-size.width-margin,cx-size.width/2)))+'px';
@@ -275,12 +290,12 @@
  /* 2026-12-04 (owner: 「文库和漫画还有日报的点读…功能和外观和 alt+t 的点读框完全一样」) a word of a text another page draws (a book,
     a comic page, the daily paper; web/lookup-host.js): the same lookup and the same card, anchored on the rectangles that page
     gives (this window's px). Resolves to the looked-up range so the page can mark the word; null when a later lookup took over. */
- b.lookupAt=async({text,position,rects,point})=>{text=String(text||'');if(!text||!Number.isInteger(position)||position<0)return null;const ticket=++pointSerial,
+ b.lookupAt=async({text,position,rects,point,keep})=>{text=String(text||'');if(!text||!Number.isInteger(position)||position<0)return null;const ticket=++pointSerial,
   result=await b.localLookup('lookup_at_position',{text,position});if(!result||ticket!==pointSerial)return null;/* rects may wait for the range that was found */const list=(typeof rects==='function'?rects(result.start,result.end):rects||[]).filter(r=>r&&(r.width||r.height)),
-  at={getClientRects:()=>list,getBoundingClientRect:()=>list[0]};if(point)at.__megulitPoint=point;show({text,start:result.start,end:result.end},at,result);return {start:result.start,end:result.end};};
+  at={getClientRects:()=>list,getBoundingClientRect:()=>list[0]};if(point)at.__megulitPoint=point;at.__megulitKeep=keepOf(keep);show({text,start:result.start,end:result.end},at,result);return {start:result.start,end:result.end};};
  /* a dragged phrase of such a text: the card with 选区翻译 and the phrase analysis, as after a drag on a game line */
- b.lookupRange=({text,start,end,rects,point})=>{text=String(text||'');if(!text||!(end>start))return;pointSerial++;const list=(rects||[]).filter(r=>r&&(r.width||r.height)),
-  at={getClientRects:()=>list,getBoundingClientRect:()=>list[0]};if(point)at.__megulitPoint=point;show({text,start,end},at);};
+ b.lookupRange=({text,start,end,rects,point,keep})=>{text=String(text||'');if(!text||!(end>start))return;pointSerial++;const list=(rects||[]).filter(r=>r&&(r.width||r.height)),
+  at={getClientRects:()=>list,getBoundingClientRect:()=>list[0]};if(point)at.__megulitPoint=point;at.__megulitKeep=keepOf(keep);show({text,start,end},at);};
  async function showPoint(token){const ticket=++pointSerial;const {chars,text}=paragraphText(token),index=chars.indexOf(token),sentenceMark=b.cardinalPair?.selection?.(token,text);if(index<0)return;const position=chars.slice(0,
   index).reduce((n,t)=>n+[...t.textContent].length,0);try{const result=await b.localLookup('lookup_at_position',{text,position});if(result&&ticket===pointSerial&&token.isConnected&&paragraphText(token).text===text){
   const range=document.createRange();let n=0,first=null,last=null;for(const c of chars){const len=[...c.textContent].length;if(n+len>result.start&&n<result.end){

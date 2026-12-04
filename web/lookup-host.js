@@ -100,19 +100,20 @@ function prepare(h, context) {
 }
 
 /* 点一个字：text 是这句话，position 是点到的字（按字符数）。rects 给出查到的词画在哪里：
-   数组，或 (start, end) => 数组，后者在查到词的范围后才调用。返回查到的范围 {start, end}；被后一次点读顶掉时是 null */
-async function word({ text, position, rects, point, context, actions }) {
+   数组，或 (start, end) => 数组，后者在查到词的范围后才调用。keep 是要留着看得见的那一块字（漫画里是整格对白）：
+   点读框放在它的上、下或左右，不盖在上面。返回查到的范围 {start, end}；被后一次点读顶掉时是 null */
+async function word({ text, position, rects, point, keep, context, actions }) {
   const h = await mount();
   prepare(h, context);
   const list = typeof rects === 'function' ? (start, end) => rects(start, end).map(plainRect) : (rects || []).map(plainRect);
-  return h.word({ text, position, rects: list, point, actions });
+  return h.word({ text, position, rects: list, point, keep: (keep || []).map(plainRect), actions });
 }
 
 /* 拖选一段：和游戏里拖选台词一样，出选区翻译和逐词分段 */
-async function range({ text, start, end, rects, point, context, actions }) {
+async function range({ text, start, end, rects, point, keep, context, actions }) {
   const h = await mount();
   prepare(h, context);
-  h.range({ text, start, end, rects: (rects || []).map(plainRect), point, actions });
+  h.range({ text, start, end, rects: (rects || []).map(plainRect), point, keep: (keep || []).map(plainRect), actions });
 }
 
 /* 这一句：position 所在、以 。！？ 结尾的那一句和它在 text 里的起点。整段太长时给 AI 解释和做卡都不合适 */

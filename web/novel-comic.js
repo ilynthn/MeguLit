@@ -308,7 +308,7 @@ export function bindComic({ api, host, layer, sheet, pop, locale, id, title, esc
     };
   }
 
-  /* 这一格对白在页上的位置（屏幕坐标），给点读框定位 */
+  /* 这一格对白在页上的位置（屏幕坐标），给点读框定位；点读框不盖在这一格上（keep） */
   const passageRects=card=>card.buttons.map(button=>button.getBoundingClientRect());
   /* 校订原文从点读框上进（识别出来的对白才有） */
   const actionsOf=card=>card.passage.fragments.some(({line})=>line.ref)?[{label:labels.edit,run:()=>openCorrection(card)}]:[];
@@ -322,13 +322,13 @@ export function bindComic({ api, host, layer, sheet, pop, locale, id, title, esc
     highlights.replaceChildren();
     for (const button of card.buttons) button.setAttribute('aria-current','true');
     const text=card.passage.text;
-    lookupHost.range({text,start:0,end:[...text].length,rects:passageRects(card),context:contextOf(card),actions:actionsOf(card)})
+    lookupHost.range({text,start:0,end:[...text].length,rects:passageRects(card),keep:passageRects(card),context:contextOf(card),actions:actionsOf(card)})
       .catch(error=>toast?.(String(error?.message||error)));
   }
   /* 对白已经选中时再点里面的字：查这个词 */
   function showWord(card,index,point) {
     const text=card.passage.text;
-    lookupHost.word({text,position:[...text.slice(0,index)].length,point,context:contextOf(card),actions:actionsOf(card),
+    lookupHost.word({text,position:[...text.slice(0,index)].length,point,keep:passageRects(card),context:contextOf(card),actions:actionsOf(card),
       rects:(start,end)=>{
         const units=n=>[...text].slice(0,n).join('').length;
         paintWord({start:units(start),end:units(end)});
@@ -367,7 +367,7 @@ export function bindComic({ api, host, layer, sheet, pop, locale, id, title, esc
   function showRange(card,start,end,point) {
     const text=card.passage.text, units=n=>[...text.slice(0,n)].length;
     paintWord({start,end});
-    lookupHost.range({text,start:units(start),end:units(end),point,context:contextOf(card),actions:actionsOf(card),
+    lookupHost.range({text,start:units(start),end:units(end),point,keep:passageRects(card),context:contextOf(card),actions:actionsOf(card),
       rects:[...highlights.children].map(node=>node.getBoundingClientRect())}).catch(error=>toast?.(String(error?.message||error)));
   }
   const offClosed=lookupHost.onClosed(()=>{
