@@ -145,9 +145,9 @@ const KANA_LINE=/[ぁ-ゖァ-ヺ]/,HAN_LINE=/[一-鿿]/;
 function sceneLanguage(lines){let ja=0,zh=0;for(const t of lines||[]){if(KANA_LINE.test(t))ja++;else if(HAN_LINE.test(t))zh++;}return zh>=5&&zh>ja*3?'zh':ja>0&&ja>=zh?'ja':'';}
 function layerOriginal(running,layers,parse){let swapped=0,at=0;const align=require('./bgi.cjs').alignLines,added=[],rewritten=[];
  const out=running.flatMap(s=>{const r=scene(s);at+=r.length;return r;});
- function scene(s){let own;try{own=parse(s.read());}catch{return [];}const lines=own.lines||[];if(sceneLanguage(lines)!=='zh')return lines;
+ function scene(s){let own;try{own=parse(s.read(),s.name);}catch{return [];}const lines=own.lines||[];if(sceneLanguage(lines)!=='zh')return lines;
   const under=(layers.get(s.name.toLowerCase())||[]).slice(0,-1).reverse();
-  for(const u of under){let ja;try{ja=parse(u.read());}catch{continue;}if(sceneLanguage(ja.lines)!=='ja')continue;swapped++;const r=align([{name:s.name,lines}],[{name:s.name,lines:ja.lines}]);for(const i of r.added||[])added.push(at+i);for(const i of r.rewritten||[])rewritten.push(at+i);return r;}
+  for(const u of under){let ja;try{ja=parse(u.read(),u.name);}catch{continue;}if(sceneLanguage(ja.lines)!=='ja')continue;swapped++;const r=align([{name:s.name,lines}],[{name:s.name,lines:ja.lines}]);for(const i of r.added||[])added.push(at+i);for(const i of r.rewritten||[])rewritten.push(at+i);return r;}
   return lines.map(()=>'');}
  if(swapped)Object.defineProperties(out,{added:{value:added},rewritten:{value:rewritten}});return swapped?out:null;}
 const addLayer=(layers,s)=>{const k=s.name.toLowerCase();if(!layers.has(k))layers.set(k,[]);layers.get(k).push(s);};
@@ -165,7 +165,7 @@ function pfsList(file){
 function pfsRead(file,entry,key){const b=kit.readAt(file,entry.offset,entry.size);return key?kit.xor(b,key):b;}
 const AST=n=>/\.ast$/i.test(n);
 /* S5 Artemis keeps its scenario as Lua .ast, compiled .asb, or the plain-text form scenario/*.txt (恋生恋逝恋相随's pf8: 20 scenario\sNN.txt, no .ast) */
-const ARTEMIS_SCRIPT=(n,f)=>/\.(ast|asb)$/i.test(n)||/\.txt$/i.test(n)&&/(^|[\\/])scenario[\\/]/i.test(String(f||n));
+const ARTEMIS_SCRIPT=(n,f)=>/\.(ast|asb)$/i.test(n)||/\.(txt|iet)$/i.test(n)&&/(^|[\\/])scenario[\\/]/i.test(String(f||n));
 function pfsScenes(file){let t;try{t=pfsList(file);}catch{return [];}if(!t)return [];return t.files.filter(e=>ARTEMIS_SCRIPT(e.name)).map(e=>({name:path.basename(e.name.replace(/\\/g,'/')),read:()=>pfsRead(file,e,t.key)}));}
 /* Artemis compiled .asb and plain-text .txt scenarios, after VNTranslationTools ArtemisAsbScript.cs / ArtemisTxtScript.cs (MIT, arcusmaximus).
    asb: "ASB\0\0", u32 count, items: u32 type (0 command: str name, u32 line, u32 n, n×(str key, str value); 1 label: str), str = u32 len + utf8 + NUL.
@@ -184,7 +184,30 @@ function parseArtemisTxt(text){const lines=[],anchors=[];let msg=[];const flush=
   if(cmd){const sel=cmd[1]==='sel_text'&&/\btext\s*=\s*("(?:\\"|[^"])*"|'(?:\\'|[^'])*'|[^\]"' ]*)/.exec(cmd[2]);if(sel){flush();lines.push(sel[1].replace(/^["']|["']$/g,''));}continue;}
   if(l.trim()){msg.push(l.trim().replace(/\[[^\]]*\]/g,''));continue;}flush();}
  flush();return {lines:lines.filter(t=>t.trim()),anchors};}
-function parseArtemis(buf){if(buf.length>=9&&buf.toString('latin1',0,5)==='ASB\0\0')return parseAsb(buf);const text=decode(buf);
+function parseIet(text){
+ const lines=[],anchors=[],roles=[],who=[];
+ let speaker='',page=[];
+ function flush(){if(page.length){lines.push(page.join('\n'));roles.push('b');who.push(speaker);page=[];}}
+ for(const raw of text.split(/\r?\n/)){
+  const line=raw.trimStart();
+  if(line.startsWith('*')){flush();speaker='';anchors.push(line.slice(1).trim());continue;}
+  const cmd=/^\[(\w+)\b/.exec(line)?.[1];
+  if(cmd==='batch'||cmd==='batch_pf'){flush();speaker='';continue;}
+  if(cmd==='speaker_change'||cmd==='speaker_change_pf'){
+   flush();speaker=/\bname="([^"]*)"/.exec(line)?.[1]||'';continue;
+  }
+  const choice=cmd==='menutxt_set'||cmd==='menutxt_set_flag';
+  if(!choice&&cmd!=='maintxt_print'&&cmd!=='maintxt_print2')continue;
+  const value=/(?:^|\s)text="((?:\\.|[^"\\])*)"/.exec(line)?.[1];
+  if(!value)continue;
+  const body=value.replace(/\\(["\\])/g,'$1');
+  if(choice){flush();lines.push(body);roles.push('c');who.push('');}
+  else page.push(body);
+ }
+ flush();
+ return {lines,anchors,roles:roles.join(''),who};
+}
+function parseArtemis(buf,name=''){if(/\.iet$/i.test(name))return parseIet(decode(buf));if(buf.length>=9&&buf.toString('latin1',0,5)==='ASB\0\0')return parseAsb(buf);const text=decode(buf);
  if(/=\s*\{/.test(text)||/^\s*astver\b/m.test(text))return parseAst(buf);return parseArtemisTxt(text);}
 // Quoted strings in file order: the ones with any non-ASCII character are text, the rest are anchors.
 /* E352 multilingual Artemis (Steam The Shell: every message is text = { ja = {...}, en = {...}, tw = {...}, cn = {...} }):
@@ -245,7 +268,8 @@ function parseAst(buf){const lines=[],anchors=[],text=decode(buf),re=/"((?:[^"\\
 const isPfs=f=>/\.pfs(?:\.\d+)?$/i.test(f);
 const artemisLoose=(dir,pfs)=>{/* loose scenario/*.txt only next to Artemis evidence (a .pfs or an .iet entry script): other engines keep scenario/*.txt too */
  const txtOk=pfs.length>0||walk(dir,3,n=>/\.iet$/i.test(n)).length>0;
- return walk(dir,3,(n,f)=>AST(n)||/\.asb$/i.test(n)||txtOk&&ARTEMIS_SCRIPT(n,f));};
+ const ietGame=pfs.length>0||fs.existsSync(path.join(dir,'main.iet'));
+ return walk(dir,3,(n,f)=>AST(n)||/\.asb$/i.test(n)||(/\.iet$/i.test(n)?ietGame:txtOk)&&ARTEMIS_SCRIPT(n,f));};
 const artemis={
  id:'artemis',hint:'*.ast（或 .pfs）',
  scenes(dir){const out=new Map(),pfs=fs.readdirSync(dir).filter(isPfs).sort();for(const a of pfs)for(const s of pfsScenes(path.join(dir,a)))out.set(s.name.toLowerCase(),s);
@@ -253,7 +277,7 @@ const artemis={
   return [...out.values()].sort((a,b)=>a.name.localeCompare(b.name));},
  archives:dir=>fs.readdirSync(dir).filter(isPfs).flatMap(a=>pfsScenes(path.join(dir,a))),
  sources(dir){const pfs=fs.readdirSync(dir).filter(isPfs);return [...pfs.map(f=>path.join(dir,f)),...artemisLoose(dir,pfs)];},
- parse:parseArtemis,test:AST,
+ parse:parseArtemis,parseFile:parseArtemis,test:AST,
  // E352: a multilingual release carries its own Chinese; other games fall back to the usual patch overlay.
  patchLines(base){let any=false;const list=base.map(scene=>{const zh=scene.zh||[];if(!zh.some(Boolean))return scene;any=true;return {...scene,patched:true,lines:scene.lines.map((t,k)=>zh[k]||t)};});return any?list:null;},
  /* S9 a Chinese root.pfs.010 (or loose script) over the Japanese root.pfs.000: the Japanese scene under each patched one */
@@ -933,7 +957,7 @@ function readable(id,dir){let scenes;try{scenes=ENGINES[id].scenes(dir);}catch{r
  // Compiled Ivory scenes have their own scan and leave the original GARbro sample limit intact.
  const sampled=id==='garbro'?scenes.filter(s=>!s.compiledIvory).slice(0,64).concat(scenes.filter(s=>s.compiledIvory)):scenes.slice(0,64);
  // SIA script order is by filename, with control-only PACs mixed among the dialogue scenes.
- for(const s of id==='sia'?scenes:sampled){try{const parsed=s.parse?s.parse():ENGINES[id].parse(s.read());if((parsed.identityProjection?.lines||parsed.lines).length)return true;}catch{}}return false;} /* 64: a game may open with many code-only scenes (女王蜂の王房 endings, first.ks) */
+ for(const s of id==='sia'?scenes:sampled){try{const parsed=parseScene(ENGINES[id],s);if((parsed.identityProjection?.lines||parsed.lines).length)return true;}catch{}}return false;} /* 64: a game may open with many code-only scenes (女王蜂の王房 endings, first.ks) */
 /* GARbro is the last resort: a folder MeguLit's own cx reader owns (encrypted KiriKiri Z xp3, cache still decrypting)
    stays unread until that cache is ready instead of going to GARbro (9-nine- Ep4 / ATRI read as garbro). */
 function ownCx(dir){return cxArchives(dir).some(f=>{try{return xp3.list(f)?.files.some(e=>e.encrypted);}catch{return false;}});}
@@ -943,9 +967,14 @@ function detect(dir,executable){if(readable('adapter-pack',dir))return 'adapter-
  let hint=[];try{hint=require('./registry.cjs').readersFor(dir).filter(id=>ENGINES[id]&&id!=='garbro'&&acceptsExecutable(id,executable));}catch{}
  for(const id of hint)if(readable(id,dir))return id;
  for(const id of Object.keys(ENGINES)){if(id==='adapter-pack'||hint.includes(id)||!acceptsExecutable(id,executable))continue;if(id==='garbro'&&ownCx(dir))continue;if(readable(id,dir))return id;}return null;}
+function parseScene(engine,scene,replaced){
+ if(!replaced&&scene.parse)return scene.parse();
+ const bytes=replaced||scene.read();
+ return engine.parseFile?engine.parseFile(bytes,scene.name):engine.parse(bytes);
+}
 function read(id,dir,overlay){const engine=ENGINES[id];
  // E449 a release's Chinese column gets the filled translations of the lines it leaves empty (fill.cjs).
- const list=engine.scenes(dir).map(s=>{const replaced=overlay?.get(s.name.toLowerCase());let parsed={lines:[],anchors:[]};try{parsed=replaced?engine.parse(replaced):(s.parse?s.parse():engine.parse(s.read()));}catch{}return fill.scene({name:s.name,...parsed,patched:!!replaced});});
+ const list=engine.scenes(dir).map(s=>{const replaced=overlay?.get(s.name.toLowerCase());let parsed={lines:[],anchors:[]};try{parsed=parseScene(engine,s,replaced);}catch{}return fill.scene({name:s.name,...parsed,patched:!!replaced});});
  return engine.annotate?engine.annotate(dir,list):list;}
 function fingerprint(id,dir){
  // Rebuild multilingual KiriKiri indexes that omitted captions in tag arguments.
