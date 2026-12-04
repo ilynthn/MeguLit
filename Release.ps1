@@ -314,7 +314,10 @@ if ($publish -and $Unsigned) {
   # may come from ignored build outputs. The VC runtime files come from the verified bundle.
   $binaries = @($signable) + $thirdParty
   Assert-CleanReleaseInputs $binaries
-  $sources = @($names | Where-Object { $_ -notin $binaries -and -not $vcFiles.ContainsKey($_) })
+  # Written by the build itself from tracked sources (tools/prepare-reader.cjs, run by Build.ps1), ignored by git and
+  # shipped in every package: not a local input (1.4.29 release, 2026-12-04).
+  $buildOutputs = @('web/reader/modules/local-font.js')
+  $sources = @($names | Where-Object { $_ -notin $binaries -and $_ -notin $buildOutputs -and -not $vcFiles.ContainsKey($_) })
   Assert-CleanReleaseInputs $sources -IncludeIgnored
 }
 foreach ($f in $names) {

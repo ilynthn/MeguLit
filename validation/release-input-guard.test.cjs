@@ -33,7 +33,7 @@ test('unsigned release refuses changed and untracked package inputs before build
   put('desktop/tauri.conf.json', '{"version": "2.0.0"}');
   put('README.md', 'release');
   put('WebView2Loader.dll', 'tracked test loader');
-  put('.gitignore', '*.exe\n*.local\n');
+  put('.gitignore', '*.exe\n*.local\nweb/reader/modules/local-font.js\n');
   put('notes.md', 'zh\n---\nen');
   // Release.ps1 reads the Unity text plugin pack list and refuses a package without its files
   put('setup/unity-text/LICENSES.txt', 'fixture');
@@ -46,7 +46,7 @@ test('unsigned release refuses changed and untracked package inputs before build
     [void][IO.Directory]::CreateDirectory((Split-Path $previous))
     $old = [IO.Compression.ZipFile]::Open($previous, 'Create')
     try {
-      foreach ($name in 'payload.txt','legacy.local','WebView2Loader.dll') { [void]$old.CreateEntry("MeguLit/$name") }
+      foreach ($name in 'payload.txt','legacy.local','WebView2Loader.dll','web/reader/modules/local-font.js') { [void]$old.CreateEntry("MeguLit/$name") }
     } finally { $old.Dispose() }
   }
   @{tag_name='v1.0.0'; name='v1.0.0'; assets=@(@{name=$asset;digest='sha256:'+(Get-FileHash $previous).Hash.ToLowerInvariant()})}
@@ -79,6 +79,8 @@ test('unsigned release refuses changed and untracked package inputs before build
     if (name.endsWith('.dll')) git('restore', '--', name);
     else fs.unlinkSync(path.join(dir, name));
   }
-  // The ignored build output and the unchanged loader get through both guards and into the ZIP.
+  // The ignored build output and the unchanged loader get through both guards and into the ZIP; so does the reader's
+  // local-font.js, which the build writes from tracked sources (1.4.29 was refused over it).
+  put('web/reader/modules/local-font.js', '// No optional local font asset was found');
   assert.match(run('package'), /Package has no setup\/setup-vc-runtime.ps1/);
 });
