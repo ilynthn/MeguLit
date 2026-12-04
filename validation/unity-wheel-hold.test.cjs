@@ -30,10 +30,11 @@ test('the page holds the wheel while the pointer rests on the lookup card, a lon
  assert.match(web,/report\(\);\/\*[^*]+\*\/wheelHold\(\);/,'a card that opens or closes under a resting pointer changes the state without a pointer event');
 });
 
-test('the hold reaches the Unity plugin over its control socket and is cleared when the reader stops',async()=>{
+test('the hold reaches the Unity plugin over its control socket and is cleared when the reader stops',async t=>{
  const {UnityTextPath}=require('../core/text-paths-unity.cjs'),{HookNative}=require('../core/hook-native.cjs');
- const session=new UnityTextPath({}),port=await session.listen();
- const plugin=()=>new Promise(resolve=>{const s=net.connect(port,'127.0.0.1'),got=[];s.setEncoding('utf8');s.on('data',d=>got.push(d));s.on('error',()=>{});s.on('connect',()=>resolve({s,lines:()=>got.join('').split('\n').filter(l=>l.startsWith('WHEEL '))}));});
+ const session=new UnityTextPath({}),port=await session.listen(),sockets=[];
+ t.after(()=>{for(const s of sockets)s.destroy();session.server?.close();});
+ const plugin=()=>new Promise(resolve=>{const s=net.connect(port,'127.0.0.1'),got=[];sockets.push(s);s.setEncoding('utf8');s.on('data',d=>got.push(d));s.on('error',()=>{});s.on('connect',()=>resolve({s,lines:()=>got.join('').split('\n').filter(l=>l.startsWith('WHEEL '))}));});
  const settle=()=>new Promise(r=>setTimeout(r,80));
  let game=await plugin();await settle();
  assert.deepEqual(game.lines(),['WHEEL 0'],'a plugin that connects starts with the game owning the wheel');
