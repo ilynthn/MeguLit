@@ -38,74 +38,67 @@ for (const entry of ['auto', 'start', 'repair', 'reconnect']) {
 }
 // Exercise the real watcher with a late, nonactivating offscreen HWND.
 test('a late native window in the launched process tree becomes hidden', {skip:process.platform !== 'win32', timeout:30000}, async t => {
- const {spawn} = require('node:child_process');
+ const {execFile, spawn} = require('node:child_process');
  const {once} = require('node:events');
+ const {createInterface} = require('node:readline');
  const fs = require('node:fs'), os = require('node:os'), path = require('node:path');
  const scratch = fs.mkdtempSync(path.join(os.tmpdir(), 'megulit-window-test-'));
- // The native helper records hidden HWNDs under TEMP. Keep its restore list isolated.
+ const runner = new AnkiProcess({});
  const temp = process.env.TEMP, tmp = process.env.TMP;
- process.env.TEMP = scratch;
- process.env.TMP = scratch;
- t.after(() => {
-  for (const [name, value] of [['TEMP',temp],['TMP',tmp]]) {
-   if (value === undefined) delete process.env[name]; else process.env[name] = value;
+ const closed = [];
+ const waitForClose = proc => new Promise(resolve => proc.once('close', resolve));
+ let launcher, verified = false;
+ t.after(async () => {
+  try {
+   // EOF also reaches a launcher that has not finished starting its probe yet.
+   if (!verified) launcher?.stdin.end();
+   // The watcher exits with the fixture tree. Killing it inside Add-Type can
+   // leave its compiler holding files in scratch after PowerShell has exited.
+   await Promise.all(closed);
+   if (verified) assert.equal(launcher.exitCode, 0, 'native window probe exited successfully');
+  } finally {
+   for (const [name, value] of [['TEMP',temp],['TMP',tmp]]) {
+    if (value === undefined) delete process.env[name]; else process.env[name] = value;
+   }
+   fs.rmSync(scratch, {recursive:true,force:true});
   }
  });
- const script = path.join(scratch, 'window.ps1');
- fs.writeFileSync(script, `
-$ErrorActionPreference='Stop'
-Add-Type -ReferencedAssemblies System.Windows.Forms @"
-using System;
-using System.Runtime.InteropServices;
-using System.Windows.Forms;
-public sealed class ProbeWindow : NativeWindow {
- [DllImport("user32.dll")] static extern bool SetWindowPos(IntPtr h,IntPtr after,int x,int y,int w,int height,uint flags);
- [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr h);
- [DllImport("user32.dll")] static extern void PostQuitMessage(int code);
- bool shown, hidden;
- protected override void WndProc(ref Message m) {
-  base.WndProc(ref m);
-  if(m.Msg!=0x47)return; // WM_WINDOWPOSCHANGED
-  if(IsWindowVisible(m.HWnd))shown=true;
-  else if(shown && !hidden){hidden=true;PostQuitMessage(0);}
- }
- public bool Observe() {
-  CreateHandle(new CreateParams { ClassName="STATIC", Caption="Profile loaded", Style=unchecked((int)0x80000000),
-    ExStyle=0x08000080, X=-32000, Y=-32000, Width=1, Height=1 });
-  try {
-   if(!SetWindowPos(Handle,IntPtr.Zero,0,0,0,0,0x57) || !shown)return false;
-   Application.Run(); // Dispatch the cross-thread hide and exit on the native visibility change.
-   return hidden && !IsWindowVisible(Handle);
-  } finally { DestroyHandle(); }
- }
-}
-"@
-if(!(New-Object ProbeWindow).Observe()){exit 4}
-# This second HWND only exists after the real watcher already found the first one.
-if(!(New-Object ProbeWindow).Observe()){exit 4}
-`);
- const runner = new AnkiProcess({});
+ // The real watcher records hidden HWNDs under TEMP.
+ process.env.TEMP = scratch;
+ process.env.TMP = scratch;
+ const exe = path.join(scratch, 'AnkiWindowProbe.exe');
  const born = Date.now()-1;
- // Disconnecting the intermediate launcher also closes its own fixture child if
- // the test's outer hang guard fires while the window is still waiting.
- const child = spawn(process.execPath, ['-e', `
-  const c=require('node:child_process').spawn('powershell.exe',['-NoProfile','-NonInteractive','-ExecutionPolicy','Bypass','-File',process.argv[1]],{windowsHide:true,stdio:'inherit'});
-  process.on('disconnect',()=>c.kill());
-  c.on('exit',code=>process.exit(code??1));
-  c.on('error',()=>process.exit(1));
- `, script], {windowsHide:true,stdio:['ignore','ignore','pipe','ipc']});
- let errors='';child.stderr.setEncoding('utf8').on('data',s=>{errors+=s;});
- const exited = once(child, 'close');
- const disconnect=()=>{if(child.connected)child.disconnect();};
- t.signal.addEventListener('abort',disconnect,{once:true});
- runner.watchOwned(child.pid,born);
- const watcherExited=new Promise(resolve=>runner.watcher.once('close',resolve));
- t.after(async () => {
-  t.signal.removeEventListener('abort',disconnect);
-  runner.stopWatch();disconnect();
-  try{await Promise.all([exited,watcherExited]);}finally{fs.rmSync(scratch,{recursive:true,force:true});}
+ launcher = spawn(process.execPath, ['-e', `
+  process.stdin.once('data', () => {
+   const probe = require('node:child_process').spawn(process.argv[1], [], {windowsHide:true,stdio:['ignore','inherit','inherit']});
+   process.stdin.once('end', () => probe.kill());
+   probe.once('error', error => {console.error(error); process.exit(1);});
+   probe.once('exit', code => process.exit(code ?? 1));
+  }).resume();
+ `, exe], {windowsHide:true,stdio:['pipe','pipe','inherit']});
+ closed.push(waitForClose(launcher));
+ await once(launcher, 'spawn');
+ t.signal.throwIfAborted();
+ runner.watchOwned(launcher.pid, born);
+ closed.push(waitForClose(runner.watcher));
+ // Prepare the fixture while the production watcher starts. Its descendant cannot
+ // show the first HWND until compilation succeeds and the launcher gets the byte.
+ const compiler = path.join(process.env.SystemRoot, 'Microsoft.NET', 'Framework64', 'v4.0.30319', 'csc.exe');
+ await new Promise((resolve, reject) => {
+  const build = execFile(compiler, ['/nologo', '/out:'+exe, path.join(__dirname,'helpers','AnkiWindowProbe.cs')],
+   {windowsHide:true, signal:t.signal}, error => error ? reject(error) : resolve());
+  closed.push(waitForClose(build));
  });
- assert.equal((await exited)[0], 0, 'real HWND became hidden: '+errors);
+ t.signal.throwIfAborted();
+ const reports = createInterface({input:launcher.stdout, crlfDelay:Infinity});
+ launcher.stdin.write('1');
+ const hidden = [];
+ for await (const line of reports) {
+  hidden.push(line);
+  if (hidden.length === 2) break;
+ }
+ assert.deepEqual(hidden, ['hidden 1', 'hidden 2'], 'both real HWNDs were shown and then hidden');
+ verified = true;
 });
 
 test('both reader launch handlers use the service launcher', () => {
