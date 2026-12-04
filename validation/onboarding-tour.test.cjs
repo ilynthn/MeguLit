@@ -68,6 +68,21 @@ test('the tour shows at the first five game launches, once per launch, and not a
  });
 });
 
+test('before any dialogue (title screen) the click-a-word and drag steps do not trap the tour',{skip:!hasEdge&&'Edge not installed',timeout:120000},async()=>{
+ await withReader(async({cdp,launch,tour})=>{
+  /* the two line steps come first here, and the line is empty as on a title screen */
+  await launch('pid1|a',{before:`line.innerHTML='';const S=window.MeguLitOnboarding.STEPS,i=S.findIndex(x=>x.id==='lookup');S.unshift(...S.splice(i,2));`});
+  const nextShown=()=>cdp.evaluate(`!document.querySelector('.mg-tour-next').hidden`);
+  for(const id of ['lookup','select']){
+   assert.equal((await tour())?.step,id);let shown=false;
+   for(let k=0;k<30&&!shown;k++){await sleep(150);shown=await nextShown();}
+   assert.equal(shown,true,id+': with no line to use, 下一步 appears instead of leaving 跳过教程 as the only way on');
+   await cdp.evaluate(`document.querySelector('.mg-tour-next').click()`);await sleep(700);
+  }
+  assert.notEqual((await tour())?.step,'select','下一步 moved past the line steps');
+ });
+});
+
 test('skip stops the tour at once and for good',{skip:!hasEdge&&'Edge not installed',timeout:120000},async()=>{
  await withReader(async({cdp,launch,tour,saved})=>{
   await launch('pid1|a');const t=await tour();assert.ok(t,'first launch shows the tour');assert.match(t.skip,/跳过教程/);

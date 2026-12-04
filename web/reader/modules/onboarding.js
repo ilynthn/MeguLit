@@ -212,8 +212,10 @@
   else if(s.act==='click'||s.act==='change')done=cur.did;
   else if(s.act==='lookup')done=!!document.querySelector('.megulit-selection-card');
   else if(s.act==='select')done=cur.dragged&&!!document.querySelector('.megulit-selection-card');
-  /* a lit control that is not there or cannot be used (校准当前句 while a save runs) asks for nothing: 下一步 goes on */
-  if(!done&&['click','change','sub','tab'].includes(s.act)){const t=findTarget(s.target),usable=t&&!t.el.matches(':disabled')&&!t.el.querySelector('input:disabled');
+  /* a lit control that is not there or cannot be used (校准当前句 while a save runs) asks for nothing: 下一步 goes on.
+     So does a line with no text to click or drag (the tour can start on the title screen, before any dialogue). */
+  if(!done&&['click','change','sub','tab','lookup','select'].includes(s.act)){const t=findTarget(s.target),
+   usable=t&&!t.el.matches(':disabled')&&!t.el.querySelector('input:disabled')&&(!['lookup','select'].includes(s.act)||!!t.el.textContent.trim());
    cur.missing=usable?0:(cur.missing||0)+1;if(cur.missing>12){cur.done=true;paint();return;}}
   if(!done)return;
   cur.done=true;cur.doneSteps.add(cur.index);if(s.act==='open')cur.opened=true;cur.settle=0;
