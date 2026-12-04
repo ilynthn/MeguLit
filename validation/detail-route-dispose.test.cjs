@@ -44,6 +44,8 @@ test('actual game-detail return cleans first-player and active collection mount'
  let styleLoads=0;const noop=()=>{},context={ensureStoryStyles:()=>{styleLoads++;return Promise.resolve();},loadGsap:()=>Promise.resolve(),embedStatus:()=>({kind:'safe',label:''}),attachEmbedPopover:noop,mountFirstPlayer:()=>({dispose:()=>events.push('firstPlayer.dispose')}),mountDetailDeveloper:()=>({}),mountCnGuide:noop,
   zeroLatencyLabel:()=>'',zeroActivityLabel:()=>'',originalLabel:()=>'',localeToggleHTML:()=>'',bindLocaleToggle:noop,durHTML:()=>'',launchReason:()=>'',receptionMessages:{zh:{}},requestAnimationFrame:noop,matchMedia:()=>({matches:true}),
   mountWords:()=>()=>events.push('words.unmount'),window:{addEventListener:noop,removeEventListener:event=>events.push(event+'.remove')},document:{},Promise};
+ /* the page calls workTags (web/library-filters.js) for the genre tags: the real one, like the page imports it. A target tree from before the library filters has no such module and never calls it */
+ const filters=path.join(root,'web/library-filters.js');if(fs.existsSync(filters))context.workTags=(await import(require('node:url').pathToFileURL(filters).href)).workTags;
  vm.createContext(context);
  // Preserve the actual function and its lexical labels; only module import/export syntax is removed
  vm.runInContext(detail.replace(/^import .*;\r?\n/gm,'').replace('export async function renderGamePage','async function renderGamePage')+'\nglobalThis.renderActual=renderGamePage;',context,{timeout:1000});

@@ -13,8 +13,10 @@ const {localeToggleHTML}=vm.runInNewContext(languageUI.slice(languageUI.indexOf(
 const durationSource=read('detail-sessions.js').split(/\r?\n/);
 const durationStart=durationSource.findIndex(line=>line.startsWith('export function durHTML'));
 const durHTML=vm.runInNewContext(durationSource.slice(durationStart,durationStart+2).join('\n').replace('export ','')+'\ndurHTML');
+/* the template calls the real workTags (web/library-filters.js); loaded once before the first hero() */
+let workTags;
 function hero(locale,title){
- const context={main:{},game:{title,available:true,engine:'KiriKiri',readingSeconds:137520,characters:412906,learnedWords:1284},data:{counts:{sessions:57}},locale,embed:{kind:'pending'},hook:'未测',esc:s=>String(s??''),cover:()=>'<div class="cover"></div>',icon:()=>'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 6 9 6-9 6Z"/></svg>',relativeTime:()=>'',originalLabel:()=>original[locale],zeroLatencyLabel:()=>zero[locale],zeroActivityLabel:()=>'',localeToggleHTML,launchReason:()=>'',durHTML,number:String,workTags:()=>[]};
+ const context={main:{},game:{title,available:true,engine:'KiriKiri',readingSeconds:137520,characters:412906,learnedWords:1284},data:{counts:{sessions:57}},locale,embed:{kind:'pending'},hook:'未测',esc:s=>String(s??''),cover:()=>'<div class="cover"></div>',icon:()=>'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 6 9 6-9 6Z"/></svg>',relativeTime:()=>'',originalLabel:()=>original[locale],zeroLatencyLabel:()=>zero[locale],zeroActivityLabel:()=>'',localeToggleHTML,launchReason:()=>'',durHTML,number:String,workTags};
  // The production template and its localized labels are used without starting the app or a game
  vm.runInNewContext(labels+'\nconst w=labels[locale];'+template,context);
  return context.main.innerHTML;
@@ -136,6 +138,7 @@ async function assertDetailTheme(page){
 
 
 test('detail hero layout, launch motion and memories scrollbar styles',async()=>{
+ ({workTags}=await import(require('node:url').pathToFileURL(path.join(__dirname,'../web/library-filters.js')).href));
  const browser=await launch({viewport:{width:1360,height:900}}),page=browser.page;
  try{
   page.route(url=>{const u=new URL(url);if(u.origin!=='https://detail.invalid')return 'abort';const file=path.resolve(web,'.'+decodeURIComponent(u.pathname));if(!file.startsWith(web+path.sep)||!fs.existsSync(file))return 'abort';return {body:fs.readFileSync(file),headers:{'content-type':file.endsWith('.css')?'text/css':file.endsWith('.js')?'text/javascript':'application/octet-stream','access-control-allow-origin':'*'}};});
