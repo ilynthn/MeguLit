@@ -1,9 +1,9 @@
 [
  {
   "date": "2026-12-04",
-  "text": "1.4.31：游戏库新增品牌、类型、题材、时长等筛选，卡片和详情页显示类型；游戏库和书架都能连接自己的 NAS、网站或自建书库（Alist、WebDAV、局域网共享、OPDS、Komga、LANraragi），搜索并下载回本地；书架「发现」成为统一入口，网文能加入书架；整个文件夹拖进来即可导入；隐藏游戏不再出现在学习页等修复。仅在开发者本地测试过，如还有问题请在「关于 → 一键上传问题反馈」告诉我们，会持续跟进修复",
-  "text_en": "1.4.31: game library filters by brand, genre, theme, length and more, with genres on cards and the detail page; the game library and bookshelf connect to your own NAS, website or self-hosted library (Alist, WebDAV, LAN shares, OPDS, Komga, LANraragi) to search and download back; Discover is the single bookshelf entry and web novels can be added to the shelf; drag a folder in to import; hidden games no longer show in learning and other fixes. Tested only on the developer's machine; if anything goes wrong, tell us via About → Report a problem",
-  "text_ja": "1.4.31：ゲームライブラリにブランド・ジャンル・テーマ・長さなどの絞り込みを追加し、カードと詳細にジャンルを表示、ゲームライブラリと本棚から自分の NAS・サイト・自前の書庫（Alist、WebDAV、LAN 共有、OPDS、Komga、LANraragi）を検索してダウンロード、本棚の「発見」を入口に統一しウェブ小説を本棚に追加、フォルダごとのドラッグで取り込み、非表示のゲームが学習画面などに出ないよう修正"
+  "text": "1.4.31：新手引导加到 16 步、主界面教程分章配图；有新版时每次打开都提示更新；游戏库新增品牌、类型、题材、时长等筛选，卡片和详情页显示类型；游戏库和书架都能连接自己的 NAS、网站或自建书库（Alist、WebDAV、局域网共享、OPDS、Komga、LANraragi），搜索并下载回本地；书架「发现」成为统一入口，网文能加入书架；整个文件夹拖进来即可导入；隐藏游戏不再出现在学习页等修复。仅在开发者本地测试过，如还有问题请在「关于 → 一键上传问题反馈」告诉我们，会持续跟进修复",
+  "text_en": "1.4.31: a 16-step in-game tour and a chaptered tutorial with screenshots; an update prompt at every start while a newer version exists; game library filters by brand, genre, theme, length and more, with genres on cards and the detail page; the game library and bookshelf connect to your own NAS, website or self-hosted library (Alist, WebDAV, LAN shares, OPDS, Komga, LANraragi) to search and download back; Discover is the single bookshelf entry and web novels can be added to the shelf; drag a folder in to import; hidden games no longer show in learning and other fixes. Tested only on the developer's machine; if anything goes wrong, tell us via About → Report a problem",
+  "text_ja": "1.4.31：ゲーム内ガイドを 16 ステップに拡充し、チュートリアルを章立てと実画面で刷新、新しい版があれば起動のたびに更新を案内、ゲームライブラリにブランド・ジャンル・テーマ・長さなどの絞り込みを追加し、カードと詳細にジャンルを表示、ゲームライブラリと本棚から自分の NAS・サイト・自前の書庫（Alist、WebDAV、LAN 共有、OPDS、Komga、LANraragi）を検索してダウンロード、本棚の「発見」を入口に統一しウェブ小説を本棚に追加、フォルダごとのドラッグで取り込み、非表示のゲームが学習画面などに出ないよう修正"
  },
  {
   "date": "2026-12-04",

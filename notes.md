@@ -4,6 +4,13 @@
 - 游戏卡片在游玩时长旁显示主要类型，详情页标题下显示类型、题材和时长
 - 可以连接自己的 NAS 或网站（Alist、WebDAV、局域网共享、普通目录页），在游戏库里搜索、下载回本地，下载完自动解压并加入游戏库；支持续传，账号密码加密保存
 
+教程和更新
+
+- 进游戏的新手引导从 6 步加到 16 步：校准当前句、拖动文本框、改字号和颜色、「译文放不下时自动缩小」、选项的字体注音和译文、点词查词和拖选，每步亲手点一次
+- 主界面「教程」分成游戏里、书架、书库与网盘三章，配真实截图
+- 有新版本时每次打开都会提示更新；确实要留在旧版，需要连续确认三次，且只管这一次运行
+- 「日文原版恢复」改名为「汉化版换回日文」，日文原版游戏不用点它
+
 书架
 
 - 可以连接自建书库（OPDS、Komga、LANraragi），搜索、在线阅读、漫画逐页点读，或加入书架
@@ -29,6 +36,13 @@ Game library
 - New filters: brand, genre, theme, length, era, play status, adaptation, engine and Chinese availability, multi-select with counts, also offline
 - Cards show the main genres next to the play time, and the detail page shows genres, themes and length under the title
 - Connect your own NAS or website (Alist, WebDAV, LAN shares, plain directory listings) to search the game library, download back, unpack and add to the library automatically; downloads resume and credentials are stored encrypted
+
+Tutorial and updates
+
+- The in-game tour grows from 6 to 16 steps: calibrate the current line, drag the text box, change size and colours, "Shrink translation to fit", choice furigana and translation, click and drag to look up, each done once by hand
+- The Tutorial in the main window has three chapters, in the game, bookshelf, and libraries and NAS, with real screenshots
+- When a newer version exists, MeguLit asks to update at every start; staying on the old version takes three confirmations and lasts for that run only
+- "Restore Japanese original" is now "Switch translated release to Japanese"; a Japanese release does not need it
 
 Bookshelf
 
