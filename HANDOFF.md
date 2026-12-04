@@ -1,6 +1,6 @@
 # HANDOFF：谁在做什么
 
-多人（RRF| 魚魚棟 · Claude | 个人主页 Discord 式资料卡：自定义背景、互看资料卡、设置分组、登录用户默认共享（1.4.32） | — | t3/profile-sharing-redesign-1 | 12-05 | 在做 |
+多人（RRF| 魚魚棟 · Claude | 个人主页 Discord 式资料卡：自定义背景、互看资料卡、设置分组、登录用户默认共享（1.4.32） | — | t3/profile-sharing-redesign-1 | 12-05 | 等 CI #1836 |
 Z、魚魚棟的 Claude 会话、其他 agent）同时在修 MeguLit，为了不撞车、不重复修，所有人共用这一份登记表。
 
 ## 规矩
@@ -42,6 +42,7 @@ Z、魚魚棟的 Claude 会话、其他 agent）同时在修 MeguLit，为了不
 
 | 谁 | 做什么 | issue | 分支 | 开始 | 状态 |
 |---|---|---|---|---|---|
+| Codex | 排查 Windows CI 测试分片的进程竞争，校准调度并连续实测 | — | t3/ci-shard-flakiness | 12-05 | 在做 |
 | 魚魚棟 · Claude | 详情页「作品简介」来源下拉首帧是大方框、「更新简介」掉到下一行，数据回来重绘后才变胶囊：详情页每次绘制都套共享下拉；合集详情排序下拉同理 | — | t3/synopsis-select-first-render | 12-05 | 进行中 |
 | Codex | 统一汉化版换回日文工具名称和适用范围说明 | — | fix/jp-restore-naming | 12-05 | 等 CI |
 | Codex | 排查 NeXAS 日文原版目录扫描与恢复提示 | — | t3/nexas-script-detection | 12-05 | 核对实机副本与面板判定 |
@@ -123,6 +124,7 @@ Z、魚魚棟的 Claude 会话、其他 agent）同时在修 MeguLit，为了不
 | 魚魚棟 · Claude | 阅读层日文默认字体从 MS Gothic 换成随包自带的 Noto Sans JP，旧默认值迁移一次，手选的不动 | — | t3/reader-default-noto-jp | 12-03 | 在做 |
 | 魚魚棟 · Claude | Unity TMP 文本框里日文逐句缩字（ひぐらしのなく頃に奉 綿流し編）、缩小后 MS Gothic 变点阵、「校准当前句」不测量 | — | t3/reader-font-calibration-fixes | 12-03 | 在做 |
 | Codex | 完整更新失败后重开旧版与恢复提示 | — | t3/update-failure-relaunch | 12-03 | 等 CI #1670 |
+| 魚魚棟 · Claude | 主界面悬浮提示：原生 title 白框统一换成深色金边共享提示，首页封面游戏名并入单击/双击提示框 | — | t3/shared-styled-tooltips | 12-05 | 等 CI #1835 |
 | Codex | 共用剧本字段的长度前缀写入 | — | cleanup/audit-frames | 12-03 | 等合并 #1666 |
 | Codex | 测试版复用热更新 EXE 标识 | — | cleanup/audit-exe-stamp | 12-03 | 等合并 #1667 |
 | Codex | 复用热更新 ZIP 测试夹具 | — | cleanup/audit-hot-zip | 12-03 | 等合并 #1668 |

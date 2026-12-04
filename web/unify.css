@@ -999,24 +999,7 @@ html:not(#u):not(#v):not(#w):not(#x) body .main .detail-actions>button:not(.prim
 /* ---- profile panel, rebuilt as a profile (user): the person first — a large initial medallion, name and signature,
    four lifetime figures on a ruled row, favourite games as a serif list — then the settings ---- */
 html:not(#u):not(#v):not(#w) body dialog.profile-panel{width:min(620px,calc(100vw - 24px))!important}
-html:not(#u):not(#v):not(#w) body .profile-hero{padding:28px 22px 8px}
-html:not(#u):not(#v):not(#w) body .profile-hero-id{display:flex;align-items:center;gap:20px}
-html:not(#u):not(#v):not(#w) body .profile-hero-avatar{flex:none;display:grid;place-items:center;width:84px;height:84px;border-radius:50%;font:600 38px/1 var(--g-serif-ja,serif);color:#f6ece0;background:radial-gradient(circle at 35% 30%,#7a2433,#2a1218);box-shadow:0 0 0 1px #1a1013,0 0 0 2px color-mix(in srgb,var(--g-gold) 55%,transparent)}
-html:not(#u):not(#v):not(#w) body .profile-hero-id h3{margin:0;font:600 clamp(28px,2.6vw,36px)/1.1 var(--g-serif,serif);color:var(--g-t1,#f1e0d2)}
-html:not(#u):not(#v):not(#w) body .profile-hero-id p{margin:8px 0 0;font-size:14px;color:var(--g-t2,#c3ab9c)}
-html:not(#u):not(#v):not(#w) body .profile-hero-figs{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));margin:26px 0 0;border-top:1px solid var(--u-line-2);border-bottom:1px solid var(--u-line)}
-html:not(#u):not(#v):not(#w) body .profile-hero-figs>div{padding:14px 0 14px 14px;border-left:1px solid var(--u-line)}
-html:not(#u):not(#v):not(#w) body .profile-hero-figs>div:first-child{border-left:0;padding-left:0}
-html:not(#u):not(#v):not(#w) body .profile-hero-figs dt{font-family:var(--u-mono);font-size:10.5px;letter-spacing:.16em;color:var(--g-gold)}
-html:not(#u):not(#v):not(#w) body .profile-hero-figs dd{margin:8px 0 0;font:400 26px/1 var(--g-serif,serif);color:var(--g-t1,#f1e0d2);white-space:nowrap}
-html:not(#u):not(#v):not(#w) body .profile-hero-figs dd small{font-size:13px;margin:0 3px 0 2px;color:var(--g-t2,#c3ab9c)}
-html:not(#u):not(#v):not(#w) body .profile-hero-fav{margin-top:22px}
-html:not(#u):not(#v):not(#w) body .profile-hero-fav h4{margin:0 0 10px;font-family:var(--u-mono);font-size:10.5px;font-weight:400;letter-spacing:.2em;color:var(--g-gold)}
-html:not(#u):not(#v):not(#w) body .profile-hero-fav ol{display:flex;flex-wrap:wrap;gap:8px 22px;margin:0;padding:0;list-style:none;counter-reset:fav}
-html:not(#u):not(#v):not(#w) body .profile-hero-fav li{counter-increment:fav;font:500 17px/1.4 var(--g-serif,serif);color:var(--g-t1,#f1e0d2)}
-html:not(#u):not(#v):not(#w) body .profile-hero-fav li::before{content:none}
 html:not(#u):not(#v):not(#w) body dialog.profile-panel .profile-panel-editor{margin-top:18px;border-top:1px solid var(--u-line-2)}
-html:not(#u):not(#v):not(#w):not(#x) body .profile-hero-id h3{margin:0!important;font:600 clamp(28px,2.6vw,36px)/1.1 var(--g-serif,serif)!important;letter-spacing:.01em!important;text-transform:none!important;color:var(--g-t1,#f1e0d2)!important;padding:0!important}
 /* JLPT level on each word */
 html:not(#u):not(#v):not(#w) body .main .record.word-row .word-jlpt{display:inline-block;margin-left:10px;padding:1px 7px;border-radius:2px;font-family:var(--u-mono);font-size:10.5px;letter-spacing:.08em;color:#120d0c;background:var(--g-gold);vertical-align:1px}
 html:not(#u):not(#v):not(#w) body .main .record.word-row .word-jlpt.is-off{color:var(--g-t2,#c3ab9c);background:none;box-shadow:inset 0 0 0 1px var(--u-line-2)}
@@ -1059,7 +1042,6 @@ html:not(#u):not(#v):not(#w) body .dev-notice-page[data-page="1"]>.u-rail.is-dra
 @media (max-width:900px){html:not(#u):not(#v):not(#w) body .dev-notice-page[data-page="1"]>.u-rail{grid-area:upd}}
 
 /* profile: rank and experience under the name — level numeral, rank title, a thin bar that fills on open */
-html:not(#u):not(#v):not(#w) body .profile-hero-who{flex:1;min-width:0}
 html:not(#u):not(#v):not(#w) body .profile-rank{display:grid;grid-template-columns:auto 1fr auto;align-items:baseline;column-gap:12px;row-gap:8px;margin-top:10px;max-width:520px}
 html:not(#u):not(#v):not(#w) body .profile-rank-lv{font-family:var(--u-mono);font-size:11px;letter-spacing:.12em;color:var(--g-gold,#edb56e)}
 html:not(#u):not(#v):not(#w) body .profile-rank-lv b{font:600 22px/1 var(--g-serif,serif);letter-spacing:0;margin-left:3px;color:var(--g-gold,#edb56e)}
@@ -1107,7 +1089,6 @@ html body .fx-bloom{width:140px;height:140px;border-radius:50%;background:radial
 
 /* profile header: the picture and the name are the controls — hover shows 更换头像 over the medallion and a pen
    by the name; the name edits in place */
-html:not(#u):not(#v):not(#w):not(#x) body button.profile-hero-avatar{position:relative;overflow:hidden;padding:0!important;border:0;cursor:pointer;font:600 38px/1 var(--g-serif-ja,serif)!important;color:#f6ece0!important;min-height:0!important;height:84px!important}
 html:not(#u):not(#v):not(#w):not(#x) body button.profile-hero-avatar img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;border-radius:50%}
 html:not(#u):not(#v):not(#w):not(#x) body .profile-hero-avatar-edit{position:absolute;inset:0;display:grid;place-items:center;border-radius:50%;background:rgba(10,6,8,.8);font:500 12px/1.2 var(--g-serif,serif);letter-spacing:.08em;color:#f6ece0;opacity:0;transition:opacity .18s}
 html:not(#u):not(#v):not(#w):not(#x) body button.profile-hero-avatar:is(:hover,:focus-visible) .profile-hero-avatar-edit{opacity:1}
@@ -1388,7 +1369,7 @@ html:not(#u):not(#v):not(#w):not(#x) body .workspace>.main:not(.home-page):not([
 
 
 /* numbers: lining and tabular everywhere numbers are shown; zero values step back */
-html:not(#u):not(#v):not(#w):not(#x) body :is(.profile-hero-figs dd,.ri-figure,.stat-value,.lb-score,.history-metrics dd,.grimoire-kpi b,.detail-figs dd){font-variant-numeric:lining-nums tabular-nums!important;font-feature-settings:"lnum" 1,"tnum" 1!important}
+html:not(#u):not(#v):not(#w):not(#x) body :is(.ri-figure,.stat-value,.lb-score,.history-metrics dd,.grimoire-kpi b,.detail-figs dd){font-variant-numeric:lining-nums tabular-nums!important;font-feature-settings:"lnum" 1,"tnum" 1!important}
 
 /* judge fx3: the dictionary hit lives in a 56px band under the bar, warm; Explosion flash warm via screen, soft core;
    the wrong answer ringed by scorch, not hidden; rite field tinted by the element; result tighter, motto in italic */

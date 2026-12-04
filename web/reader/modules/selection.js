@@ -314,7 +314,8 @@
   range,result);}}catch(e){if(ticket===pointSerial)b.learningStatus?.({learningMessage:e.message||'本地点词失败'});}}
  for(const type of ['mouseover','mousemove'])document.addEventListener(type,e=>{if(card&&e.target.closest?.('.sentence-text'))e.stopImmediatePropagation();},true);
  /* E427 The styled dropdown list (.mg-select-pop) sits on <body>, outside the card: picking another homograph there must not count as a click outside, which closed the card before the switch ran. */
- const inOwn=node=>node?.closest?.('.megulit-selection-card,.megulit-cn-dialog,.megulit-learning-panel,.mg-select-pop');
+ /* 2026-12-05 the 新手引导 dims the screen with its own blockers (.mg-tour): the word under a blocker was still found by geometry and looked up, so a click on the dimmed line opened the card behind the tour. */
+ const inOwn=node=>node?.closest?.('.megulit-selection-card,.megulit-cn-dialog,.megulit-learning-panel,.mg-select-pop,.mg-tour');
  // E213: resolve the clicked character from geometry, not the event target. Ruby, padding or a drawing layer above the
  // line made the target the first token ("(" at the line start). Line breaks are covered by per-line client rects.
  function tokenAt(e){const x=e.clientX,y=e.clientY;/* an earlier line of the page is its own block of characters */{const line=e.target?.closest?.('.megulit-page-lines>div');if(line){let best=null,dist=Infinity;for(const t of line.querySelectorAll('.megulit-page-char'))for(const r of t.getClientRects()){if(!r.width||!r.height)continue;const dx=x<r.left?r.left-x:x>r.right?x-r.right:0,dy=y<r.top?r.top-y:y>r.bottom?y-r.bottom:0,d=dx*dx+dy*dy*4;if(d<dist){dist=d;best=t;}}if(best&&dist<=576)return best;}}let root=e.target?.closest?.('.sentence-text');if(!root)for(const n of document.elementsFromPoint(x,y)){root=n.closest?.('.sentence-text');

@@ -11,6 +11,7 @@ import {mountCnGuide} from './cn-version-guide.js';
 import {mountFirstPlayer} from './first-player.js';
 import {mountDetailDeveloper} from './developer.js';
 import {synopsisHTML,synopsisContentHTML,bindSynopsis,missingSynopsis} from './synopsis-view.js';
+import {enhanceSelects} from './select-control.js';
 import {receptionHTML,receptionMessages,bindReception} from './game-reception.js';
 import {openDiagnostics,diagnosticsLabel} from './diagnostics-ui.js';
 import {cardify} from './home-tv.js';
@@ -111,6 +112,8 @@ export async function renderGamePage({main,id,tab:startTab='',api,locale,text,es
  function mountSynopsis(){
   const panel=target.querySelector('.synopsis-panel'),content=panel.querySelector('.synopsis-content');
   const select=panel.querySelector('[data-synopsis-source]');
+  /* the overview is redrawn here whenever its data arrives, after the route has styled the page once: style the source picker with every draw so it never shows up as a bare select */
+  enhanceSelects(select.parentElement);
   let disconnect=()=>{};
   const render=()=>{
    disconnect();
@@ -156,9 +159,9 @@ export async function renderGamePage({main,id,tab:startTab='',api,locale,text,es
   /* the work's genres arrive with this answer when they were not stored yet, and follow a corrected VNDB entry */
   const workTagsArea=main.querySelector('[data-work-tags]');if(workTagsArea&&result.game)workTagsArea.innerHTML=workTagsHTML(result.game.work,result.workLabels||data.workLabels,locale,esc);const coverArea=main.querySelector('.detail-cover');if(coverArea&&result.game?.cover){const face=coverArea.querySelector('.dtv-front')||coverArea.querySelector('.tv-face');
   if(face){face.querySelectorAll(':scope>:not(.tv-foil):not(.tv-glare)').forEach(n=>n.remove());face.insertAdjacentHTML('afterbegin',cover(result.game));}else coverArea.innerHTML=cover(result.game);
-  }const restoreSynopsisFocus=document.activeElement?.matches('[data-synopsis-source]')&&target.contains(document.activeElement);
+  }const restoreSynopsisFocus=!!document.activeElement?.closest('.synopsis-actions .select-control')&&target.contains(document.activeElement);
   if(activeTab!=='archive')show(activeTab);
-  if(restoreSynopsisFocus)target.querySelector('[data-synopsis-source]')?.focus({preventScroll:true});
+  if(restoreSynopsisFocus)target.querySelector('.synopsis-actions .select-trigger')?.focus({preventScroll:true});
  }
  main.querySelectorAll('[data-detail-tab]').forEach(button=>button.onclick=()=>show(button.dataset.detailTab));show(['sessions','words','sentences','archive','memories','flowchart'].includes(startTab)?startTab:'overview');enrich().catch(()=>{if(isCurrent()){
   loadingMetadata=false;data.reception??={at:Date.now(),reviews:[]};if(activeTab!=='archive')show(activeTab);}});

@@ -249,6 +249,7 @@ async function submit(stats,options={},c=config(options.root,options.env,options
    it locally so a refused submission keeps the previous name and membership on this PC. */
 async function saveProfileName(root,db,{name,joinBoard=false},options={}){
  const checked=cleanName(name);if(!checked.ok)throw Error('LEADERBOARD_'+checked.error);
+ await sharingChoice(root);
  const now=options.now||new Date(),c=config(root,options.env,options);
  if(c.joined||joinBoard){
   if(!c.account)throw Error('LEADERBOARD_ACCOUNT_REQUIRED');
@@ -316,6 +317,7 @@ async function featureCover(root,db,title,options={}){
 }
 /* Turning the switch off: delete the server entry (when reachable), then forget id and consent either way. */
 async function leave(root,options={}){
+ await sharingChoice(root);
  const c=config(root,options.env,options);let remote='skipped';
  if(c.installId&&c.configured){const res=await call(c.base+'/api/leaderboard?id='+encodeURIComponent(c.installId),{method:'DELETE'},options.fetch||fetch,identity(root,options));remote=res.state==='ok'?'deleted':res.error;}
  else if(!c.configured)remote='not-configured';
@@ -371,23 +373,57 @@ async function report(root,avatarId,options={}){
  const res=await call(c.base+'/api/avatar/'+avatarId+'/report'+(c.installId?'?id='+encodeURIComponent(c.installId):''),{method:'POST'},options.fetch||fetch,identity(root,options));
  return res.state==='ok'?{state:'ok',hidden:res.data.hidden===true}:res;
 }
+/* ---- 1.4.32 profile banners ------------------------------------------------------------------------------------
+   The page crops 3:1 and encodes a 960×320 WebP of at most 160 KB (web/avatar-crop.js encodeBanner); the relay checks it
+   again and runs the same picture check as avatars before keeping it (relay/src/community.js bannerUpload). */
+const BANNER_LIMIT=160*1024;
+function bannerBytes(data){
+ const b64=String(data||'').replace(/^data:image\/webp;base64,/,'');if(!/^[A-Za-z0-9+/=]+$/.test(b64)||b64.length>220000)throw Error('LEADERBOARD_BANNER_INVALID');
+ const bytes=Buffer.from(b64,'base64');if(bytes.length<30||bytes.length>BANNER_LIMIT||bytes.toString('latin1',0,4)!=='RIFF'||bytes.toString('latin1',8,12)!=='WEBP')throw Error('LEADERBOARD_BANNER_INVALID');
+ return bytes;
+}
+async function bannerCall(root,method,options={},body){
+ const c=config(root,options.env,options);if(!c.configured)return {state:'not-configured'};if(!c.joined)return {state:'disabled'};
+ return call(c.base+'/api/leaderboard/banner?id='+encodeURIComponent(c.installId),{method,body,type:body?'image/webp':''},options.fetch||fetch,identity(root,options));
+}
+/* → {state:'ok',status:'approved'|'rejected',image} (image: the new banner as a data URL when approved) */
+async function setBanner(root,data,options={}){
+ const bytes=bannerBytes(data);
+ const res=await bannerCall(root,'POST',options,bytes);if(res.state!=='ok')return res;
+ const id=res.data.status==='approved'&&AVATAR_ID.test(String(res.data.banner||''))?res.data.banner:'';
+ if(!id)return {state:'ok',status:'rejected',reason:String(res.data.reason||'').slice(0,40)};
+ const folder=path.join(root,'data','cache','banners');
+ try{fs.mkdirSync(folder,{recursive:true});fs.writeFileSync(path.join(folder,id+'.webp'),bytes);trimCache(folder,BANNER_CACHE);}catch{}
+ return {state:'ok',status:'approved',image:'data:image/webp;base64,'+bytes.toString('base64')};
+}
+async function removeBanner(root,options={}){const res=await bannerCall(root,'DELETE',options);return res.state==='ok'?{state:'ok'}:res;}
+async function bannerStatus(root,options={}){
+ const res=await bannerCall(root,'GET',options);if(res.state!=='ok')return res;
+ const id=AVATAR_ID.test(String(res.data.banner||''))?res.data.banner:null;
+ return {state:'ok',banner:id,image:id?(await bannerImages(root,[id],options))[id]||'':''};
+}
+
 /* Avatar pictures as data URLs (the page's CSP allows no remote images). Ids are immutable, so they are cached on
    disk; at most AVATAR_CACHE files are kept. */
-const AVATAR_CACHE=400;
-function trimAvatarCache(folder){
- try{const files=fs.readdirSync(folder).map(name=>({name,t:fs.statSync(path.join(folder,name)).mtimeMs})).sort((a,b)=>b.t-a.t);for(const f of files.slice(AVATAR_CACHE))fs.rmSync(path.join(folder,f.name),{force:true});}catch{}
+const AVATAR_CACHE=400,BANNER_CACHE=120;
+function trimCache(folder,keep){
+ try{const files=fs.readdirSync(folder).map(name=>({name,t:fs.statSync(path.join(folder,name)).mtimeMs})).sort((a,b)=>b.t-a.t);for(const f of files.slice(keep))fs.rmSync(path.join(folder,f.name),{force:true});}catch{}
 }
-async function avatarImages(root,ids,options={}){
- const c=config(root,options.env,options),out={},folder=path.join(root,'data','cache','avatars');if(!c.configured)return out;
+const trimAvatarCache=folder=>trimCache(folder,AVATAR_CACHE);
+/* avatars and (1.4.32) banners: public WebP pictures by id, cached under data/cache/<kind> */
+async function relayImages(root,ids,{kind,route,limit,keep},options={}){
+ const c=config(root,options.env,options),out={},folder=path.join(root,'data','cache',kind);if(!c.configured)return out;
  const wanted=[...new Set(ids.filter(id=>AVATAR_ID.test(String(id||''))))].slice(0,60),missing=[];
  for(const id of wanted){const file=path.join(folder,id+'.webp');try{out[id]='data:image/webp;base64,'+fs.readFileSync(file).toString('base64');}catch{missing.push(id);}}
  const fetcher=options.fetch||fetch;
- for(let i=0;i<missing.length;i+=8)await Promise.all(missing.slice(i,i+8).map(async id=>{const res=await call(c.base+'/api/avatar/'+id,{method:'GET'},fetcher,null,true);
-  if(res.state!=='ok'||res.bytes.length>64*1024||res.bytes.toString('latin1',8,12)!=='WEBP')return;out[id]='data:image/webp;base64,'+res.bytes.toString('base64');
+ for(let i=0;i<missing.length;i+=8)await Promise.all(missing.slice(i,i+8).map(async id=>{const res=await call(c.base+'/api/'+route+'/'+id,{method:'GET'},fetcher,null,true);
+  if(res.state!=='ok'||res.bytes.length>limit||res.bytes.toString('latin1',8,12)!=='WEBP')return;out[id]='data:image/webp;base64,'+res.bytes.toString('base64');
   try{fs.mkdirSync(folder,{recursive:true});fs.writeFileSync(path.join(folder,id+'.webp'),res.bytes);}catch{}}));
- if(missing.length)trimAvatarCache(folder);
+ if(missing.length)trimCache(folder,keep);
  return out;
 }
+const avatarImages=(root,ids,options={})=>relayImages(root,ids,{kind:'avatars',route:'avatar',limit:64*1024,keep:AVATAR_CACHE},options);
+const bannerImages=(root,ids,options={})=>relayImages(root,ids,{kind:'banners',route:'banner',limit:BANNER_LIMIT,keep:BANNER_CACHE},options);
 
 /* ---- E379 weekly hot words ------------------------------------------------------------------------------------ */
 const CATEGORIES=['word','phrase','sentence'];
@@ -501,8 +537,11 @@ async function profileGet(root,options={}){
 }
 async function profileSave(root,{bio,favorites,public:open}={},options={}){
  const checked=cleanBio(bio);if(!checked.ok)throw Error('LEADERBOARD_'+checked.error);
+ await sharingChoice(root);
  const res=await socialCall(root,'PUT','/api/profile',{bio:checked.bio,favorites:cleanFavorites(favorites),public:open===true},options);
  if(res.state==='error'&&/^(BIO_|INVALID_FAVORITES|NOT_JOINED)/.test(res.error))throw Error('LEADERBOARD_'+res.error);
+ /* the reader chose their own profile switch: the 1.4.32 default never retries it (see sharingDefaults) */
+ if(res.state==='ok'&&sharingMark(root)?.profile==='retry')saveSharingMark(root,{profile:'user'});
  return res.state==='ok'?profileGet(root,options):res;
 }
 /* someone's card; a private or unknown pid answers {state:'private'} */
@@ -510,8 +549,12 @@ async function profileCard(root,pid,options={}){
  if(!PID.test(String(pid||'')))return {state:'private'};
  const res=await socialCall(root,'GET','/api/profile/'+pid,undefined,options,false);
  if(res.state==='error'&&res.error==='NOT_FOUND')return {state:'private'};if(res.state!=='ok')return res;const d=res.data;
- const card={state:'ok',pid,name:str(d.name,32),avatar:avatarId(d.avatar),bio:str(d.bio,60),favorites:cleanFavorites(d.favorites),recent:cleanRecent(d.recent),followers:int(d.followers),following:d.following===true,me:d.me===true,canFollow:!!identity(root,options)};
- card.avatars=await avatarImages(root,[card.avatar],options);return card;
+ const card={state:'ok',pid,name:str(d.name,32),avatar:avatarId(d.avatar),banner:avatarId(d.banner),bio:str(d.bio,60),favorites:cleanFavorites(d.favorites),recent:cleanRecent(d.recent),followers:int(d.followers),following:d.following===true,me:d.me===true,canFollow:!!identity(root,options),
+  /* 1.4.32 what the board already shows of them, and their most-read games while they share titles */
+  level:int(d.level),element:typeof d.element==='string'&&/^[a-z]{0,16}$/.test(d.element)?d.element:'',stats:d.stats&&typeof d.stats==='object'?Object.fromEntries(['characters','seconds','words','streak'].map(k=>[k,int(d.stats[k])])):null,
+  games:(Array.isArray(d.games)?d.games:[]).slice(0,6).map(g=>({title:str(g?.title,120),characters:int(g?.characters),seconds:int(g?.seconds)})).filter(g=>g.title)};
+ const [avatars,banners]=await Promise.all([avatarImages(root,[card.avatar],options),bannerImages(root,[card.banner],options)]);
+ card.avatars=avatars;card.banners=banners;return card;
 }
 async function followSet(root,pid,on,options={}){
  if(!PID.test(String(pid||'')))return {state:'error',error:'NOT_FOUND'};
@@ -538,5 +581,77 @@ function libraryTitles(db){
  const rows=db.prepare('SELECT g.title,MAX(s.started_at) last FROM games g LEFT JOIN reading_sessions s ON s.game_id=g.id WHERE g.removed_at IS NULL AND g.hidden_at IS NULL GROUP BY g.id ORDER BY last IS NULL,last DESC,g.title').all();
  const seen=new Set();return rows.map(r=>String(r.title||'').trim().slice(0,120)).filter(t=>t&&!seen.has(t)&&seen.add(t)).slice(0,500);
 }
+/* ---- 1.4.32 sharing on by default ----------------------------------------------------------------------------
+   Maintainer's decision for 1.4.32: a signed-in reader shares by default (joined leaderboard, game titles shared,
+   public profile card). On this install it is applied ONCE, the first time the main window opens signed in on 1.4.32
+   or later (so a reader who signs in for the first time later gets it then), and the page shows one notice saying
+   what is now public and where to turn it off. After that nothing turns sharing on again: what the reader switches off
+   stays off.
+   State: data/config/leaderboard.json `sharingDefaults` {version,at,before,shared,notice:'pending'|'seen',profile}.
+   `before` keeps the previous switches (enabled, shareGames, name) for support.
+   Failure keeps the old values: the leaderboard row is published to the relay first and the local switches change only
+   after it was accepted (like saveProfileName); if that fails nothing is written and it is tried again next start. If
+   only the public-profile step fails, `profile:'retry'` retries just that step on a later start, unless the reader has
+   saved their profile switches in between (profileSave sets it to 'user'). */
+const SHARING_VERSION='1.4.32',DEFAULT_NAME={zh:'读者',ja:'読者',en:'Reader'};
+const sharingMark=root=>{const m=relay.readJSON(stateFile(root)).sharingDefaults;return m&&typeof m==='object'&&m.version?m:null;};
+function saveSharingMark(root,patch){const s=relay.readJSON(stateFile(root));atomic(stateFile(root),{...s,sharingDefaults:{...(s.sharingDefaults||{}),...patch}});}
+/* nickname candidates: the reader's own valid one first, then a neutral one made from the account (never the e-mail) */
+function nameCandidates(c,who,locale){
+ const own=cleanName(c.name),h=publicHash('name:'+who.accountId),prefix=DEFAULT_NAME[locale]||DEFAULT_NAME.zh,sep=prefix==='Reader'?' ':'';
+ return [...new Set([own.ok?own.name:'',prefix+sep+h.slice(0,4),prefix+sep+h.slice(4,10)].filter(n=>n&&cleanName(n).ok))];
+}
+async function makePublic(root,options){
+ const own=await profileGet(root,options);if(own.state!=='ok')return false;if(own.public)return true;
+ const res=await socialCall(root,'PUT','/api/profile',{bio:own.bio,favorites:own.favorites,public:true},options);return res.state==='ok';
+}
+/* The reader's own sharing choice beats the default. Applying it waits on the relay, and a choice made meanwhile (leave,
+   join, rename, the profile or online settings switches) waits for it to finish and then runs, so it lands last; the
+   default then shows no notice and is marked handled, so a later start does not apply it over the choice either.
+   Keyed by data root; a second call while one runs (startup and a sign-in at once) shares it. */
+const applying=new Map();
+function sharingDefaults(root,db,opts={},options={}){
+ const key=path.resolve(root);if(applying.has(key))return applying.get(key).run;
+ const pending={chosen:false};
+ pending.run=applyDefaults(root,db,opts,options,pending).finally(()=>applying.delete(key));
+ applying.set(key,pending);return pending.run;
+}
+async function sharingChoice(root){
+ const pending=applying.get(path.resolve(root));if(!pending)return;
+ pending.chosen=true;await pending.run.catch(()=>{});
+ if(!sharingMark(root))saveSharingMark(root,{version:SHARING_VERSION,at:new Date().toISOString(),notice:'seen',profile:'user'});
+}
+async function applyDefaults(root,db,{locale='zh'}={},options={},pending){
+ const result=await applyOnce(root,db,{locale},options,pending);
+ if(!pending.chosen||result.state!=='notice')return result;
+ saveSharingMark(root,{notice:'seen'});return {state:'done',shared:result.shared};
+}
+async function applyOnce(root,db,{locale='zh'}={},options={},pending){
+ const mark=sharingMark(root),shared=m=>({leaderboard:true,games:true,profile:m.profile==='done'});
+ if(mark){
+  if(mark.profile==='retry'&&!pending.chosen&&await makePublic(root,options))saveSharingMark(root,{profile:'done'});
+  const now=sharingMark(root);return {state:now.notice==='pending'?'notice':'done',shared:shared(now)};
+ }
+ const c=config(root,options.env,options),who=identity(root,options);
+ if(!c.configured)return {state:'not-configured'};if(!who)return {state:'login'};
+ const now=options.now||new Date(),installId=c.installId||crypto.randomUUID();
+ let name='',error='';
+ for(const candidate of nameCandidates(c,who,locale)){
+  const res=await submit(collectStats(db,now,root),{...options,root,now,force:true},{...c,joined:true,name:candidate,shareGames:true,installId});
+  if(res.state==='ok'){name=candidate;break;}
+  error=res.error||res.state;if(error!=='NAME_TAKEN'&&error!=='NAME_BLOCKED')break;
+ }
+ if(!name)return {state:'retry',error};
+ const before={enabled:c.enabled,shareGames:c.shareGames,name:c.name};
+ atomic(stateFile(root),{...relay.readJSON(stateFile(root)),installId,consentAt:c.joined&&c.consentAt?c.consentAt:now.toISOString()});
+ saveOnline(root,{leaderboardEnabled:true,leaderboardName:name,leaderboardShareGames:true});
+ /* a choice made while the row was being published: the local switches still record that row (so leaving deletes it),
+    but the card is left as the reader has it */
+ const profile=pending.chosen?'user':await makePublic(root,options)?'done':'retry';
+ saveSharingMark(root,{version:SHARING_VERSION,at:now.toISOString(),before,notice:'pending',profile});
+ return {state:'notice',shared:shared({profile})};
+}
+function sharingNoticeSeen(root){if(sharingMark(root))saveSharingMark(root,{notice:'seen'});return {state:'ok'};}
+
 /* forum pictures (forum.cjs) send raw WebP bytes */
-module.exports={chip,saveProfileName,relayCall:(...a)=>call(...a),socialCall,appealProfile,cleanBio,profileGet,profileSave,profileCard,followSet,reportProfile,social,libraryTitles,REPORT_KINDS,PERIODS,METRICS,CATEGORIES,BLOCKED,cleanName,cleanTerm,collectStats,journeyTotals,collectLookups,featuredWord,tokenizeTerms,contentIndex,hotWeekKey,periodKeys,windows,longestRun,currentRun,config,join,leave,submit,fetch:fetchBoard,view,publicHash,stateFile,identity,setAvatar,removeAvatar,avatarStatus,appealAvatar,avatarImages,report,hotWords};
+module.exports={featureCover,sharingDefaults,sharingChoice,sharingNoticeSeen,setBanner,removeBanner,bannerStatus,bannerImages,chip,saveProfileName,relayCall:(...a)=>call(...a),socialCall,appealProfile,cleanBio,profileGet,profileSave,profileCard,followSet,reportProfile,social,libraryTitles,REPORT_KINDS,PERIODS,METRICS,CATEGORIES,BLOCKED,cleanName,cleanTerm,collectStats,journeyTotals,collectLookups,featuredWord,tokenizeTerms,contentIndex,hotWeekKey,periodKeys,windows,longestRun,currentRun,config,join,leave,submit,fetch:fetchBoard,view,publicHash,stateFile,identity,setAvatar,removeAvatar,avatarStatus,appealAvatar,avatarImages,report,hotWords};

@@ -8,4 +8,4 @@ test('garbled Chinese text marks the source as a Chinese build',()=>{
  assert.equal(h.state.sourceChinese,true);assert.match(h.state.hookMessage,/从日文原版导入/);
 });
 test('Japanese text is not flagged',()=>{const h=probe();for(let i=0;i<5;i++)h.languageCheck('余計な不安を煽るかのように、鳥の鳴き声が響いていた。');assert.equal(h.sent.length,0);});
-test('the reader shows the notice under the caption',()=>{const src=fs.readFileSync(path.join(__dirname,'../web/reader/modules/hook-panel.js'),'utf8');assert.match(src,/m\.sourceChinese===true\)chineseNotice\(\)/);assert.match(src,/工具 → 日文原版恢复/);});
+test('the reader shows the notice under the caption',()=>{const src=fs.readFileSync(path.join(__dirname,'../web/reader/modules/hook-panel.js'),'utf8');assert.match(src,/m\.sourceChinese===true\)chineseNotice\(\)/);assert.match(src,/工具 → 汉化版换回日文/);});

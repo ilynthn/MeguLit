@@ -457,7 +457,7 @@ export function homeTVSignature(model){return JSON.stringify([model.games.map(g=
 export function renderHomeTV(main,ctx){
  stopHomeTV();
  const {model,api,locale,esc,icon,number,duration,relativeTime,navigate,onLaunch,onDetail,onAdd,greeting,savePreferences,toast}=ctx,w=copy[locale]||copy.zh;
- let shownLines=[],setting=cleanShowcase(model.preferences.homeShowcase),list=showcaseGames(model.games,setting),cur=0,token=0,shown=null;const pool=model.games.filter(g=>g.available!==false),
+ let shownLines=[],setting=cleanShowcase(model.preferences.homeShowcase),list=showcaseGames(model.games,setting),cur=0,token=0,shown=null;/* 2026-12-05 (user: 双击抽卡为什么只会出现手牌里有的 不是应该从游戏库抽吗) the draw takes from the whole library, moved or deleted games included; games hidden in the library or from the home showcase stay out */const drawPool=()=>model.games.filter(g=>!g.hidden&&!setting.hidden.includes(g.id));let pool=drawPool();const
   randomGame=()=>{const rest=pool.filter(g=>g!==shown);return rest[Math.floor(Math.random()*rest.length)]||pool[0];};
  const date=new Date().toLocaleDateString({zh:'zh-CN',ja:'ja-JP',en:'en-US'}[locale],{month:'long',day:'numeric',weekday:'long'});
  const mins=s=>{const m=Math.floor((s||0)/60);return m>=60?`${Math.floor(m/60)}h${String(m%60).padStart(2,'0')}`:`${m}m`;};
@@ -539,7 +539,7 @@ export function renderHomeTV(main,ctx){
    track.innerHTML=shownList.map(chip).join('');
    track.querySelectorAll('.tv-chip').forEach(b=>b.addEventListener('click',()=>{const i=+b.dataset.i;if(list[i]&&list[i]!==shown)paint(i,true,'fade');}));}
   track.querySelectorAll('.tv-chip').forEach((b,i)=>b.classList.toggle('on',list[i]===shown));}
- function commit(){model.preferences.homeShowcase=setting;savePreferences({homeShowcase:setting});const id=shown?.id;list=showcaseGames(model.games,setting);
+ function commit(){model.preferences.homeShowcase=setting;savePreferences({homeShowcase:setting});const id=shown?.id;list=showcaseGames(model.games,setting);pool=drawPool();
   paint(Math.max(0,list.findIndex(g=>g.id===id)),false);}
  /* 2026-11-13 (user: "不要全部作品 … 把＋卡移到最右边 不要是卡牌了 鼠标放上去再出来") the hand editor is a tab docked on the right edge that slides out
     on hover and tucks back; it opens a window where the library's games are ticked into or out of the hand (home-picker.js) */
