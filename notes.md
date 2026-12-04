@@ -1,51 +1,49 @@
-输入隔离
+游戏库
 
-- 指针停在点读框、胶囊、Alt+T 菜单、对话记录等阅读层界面上时，滚轮、点击和按键不再推进游戏：ひぐらしのなく頃に奉（寒蝉鸣泣之时 奉）等 Unity 游戏和 KiriKiri 2 游戏都已覆盖，长词条在卡片里滚到底也不会翻到下一句
+- 新增筛选：按品牌、类型、题材、时长、年代、游玩状态、是否已适配、引擎、有没有中文多选，每项显示数量，没网也能筛
+- 游戏卡片在游玩时长旁显示主要类型，详情页标题下显示类型、题材和时长
+- 可以连接自己的 NAS 或网站（Alist、WebDAV、局域网共享、普通目录页），在游戏库里搜索、下载回本地，下载完自动解压并加入游戏库；支持续传，账号密码加密保存
 
 书架
 
-- 没有封面的书改用程序绘制的布面精装封面；『吾輩は猫である』『銀河鉄道の夜』恢复了青空文库底本的出版社书影
-- 筛选计数和实际书目一致，小说也补上了类型标签
-- 漫画点读框不再盖住正在查的对白，从对白框外起拖也能选中整句，连续滚动时拖选不再带动页面
-- 胶囊会自动避开页面上的按钮；设置面板第一次打开就有内容
-- 选区翻译使用设置里选定的翻译引擎，失败时会写明改用了哪个引擎及原因
-- 第一次查词朗读不再需要等语音引擎冷启动
-- 漫画识字组件升级时复用已下载的文件，只补下新增部分并显示下载进度
-- 修复点读卡把名词标成动词变形（例如「神様」被标为使役形）
+- 可以连接自建书库（OPDS、Komga、LANraragi），搜索、在线阅读、漫画逐页点读，或加入书架
+- 「发现」成为统一入口：图书目录、成为小说家吧（搜日文原作）、哔哩轻小说（搜中文书名）、我的书库都从这里进
+- 网文可以加入书架，带封面、分类和阅读进度；用中文书名也能搜到日文原作
+- 整个文件夹拖进书架即可导入，散图按页码排好；可以监视文件夹，新书自动导入
+- 哔哩轻小说不提供正文时会说明原因，日文照常可读
 
-日报
+优化和修复
 
-- 正文不再被注音撑出空格，没有配图的新闻使用文字默认图
-
-其他
-
-- 首次启动的开发提示随版本附带最新更新说明，离线也能看到
+- 隐藏的游戏不再出现在学习页、首页和统计里
+- 打开书时的阅读进度收成上方一行，不再挡住正文
+- 发音播完后「正在播放」会消失；单词的掌握度筛选和标签一致
+- 统计页的书显示和书架一样的封面；日报正文不再混入网页杂项
+- 带注音的词不会断成两行；空的系列卡不再显示
 
 本版本仅在开发者本地运行测试过，实际使用中如果还有问题，欢迎在「关于 → 一键上传问题反馈」告诉我们，会持续跟进修复
 
 ---
 
-Input isolation
+Game library
 
-- With the pointer over the look-up card, capsule, Alt+T menu, backlog or other reader panels, the wheel, clicks and keys no longer advance the game: Unity games such as ひぐらしのなく頃に奉 (Higurashi When They Cry Hou) and KiriKiri 2 games are covered, and scrolling to the end of a long entry no longer turns the page
+- New filters: brand, genre, theme, length, era, play status, adaptation, engine and Chinese availability, multi-select with counts, also offline
+- Cards show the main genres next to the play time, and the detail page shows genres, themes and length under the title
+- Connect your own NAS or website (Alist, WebDAV, LAN shares, plain directory listings) to search the game library, download back, unpack and add to the library automatically; downloads resume and credentials are stored encrypted
 
 Bookshelf
 
-- Books without a cover get a drawn cloth-bound cover; 吾輩は猫である and 銀河鉄道の夜 get back the publisher covers of the Aozora Bunko source editions
-- Filter counts match the books shown, and novels now have genre tags
-- The manga look-up card no longer covers the bubble being looked up, dragging from outside a bubble selects the whole line, and dragging no longer pans the page in continuous mode
-- The capsule moves out of the way of page buttons; the settings panel has content the first time it opens
-- Selection translation uses the engine chosen in settings and says which engine it fell back to and why
-- The first spoken look-up no longer waits for the speech engine to start
-- Updating the manga text recognition component reuses downloaded files, fetches only what is new and shows the progress
-- Fixed nouns being labelled as verb forms in the look-up card (for example 神様 as causative)
+- Connect a self-hosted library (OPDS, Komga, LANraragi) to search, read online with page-by-page look-up for manga, or add to the shelf
+- Discover is now the single entry: book catalogue, Shousetsuka ni Narou (Japanese originals), Bilibili light novels (Chinese titles) and your libraries
+- Web novels can be added to the shelf with cover, categories and progress; Chinese titles now find the Japanese originals
+- Drag a whole folder onto the shelf to import it, loose images are ordered by page, and a watched folder imports new books automatically
+- When Bilibili light novels withhold the text, the reader says why and keeps the Japanese readable
 
-Daily news
+Improvements and fixes
 
-- Furigana no longer spreads the article text apart, and stories without a picture use a text cover
-
-Other
-
-- The first-run development notice carries the latest release notes with the build, so it is up to date offline
+- Hidden games no longer appear in learning, home and statistics
+- Reading progress when opening a book is a single line at the top instead of covering the text
+- "Playing" clears when audio ends; word mastery filters and labels agree
+- Statistics show the same covers as the shelf; daily news no longer includes page clutter
+- Words with furigana no longer break across lines; empty series cards are hidden
 
 Tested only on the developer's machine so far; if anything still goes wrong, tell us via About → Report a problem and we will keep fixing it

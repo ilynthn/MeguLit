@@ -1,6 +1,12 @@
 [
  {
   "date": "2026-12-04",
+  "text": "1.4.31：游戏库新增品牌、类型、题材、时长等筛选，卡片和详情页显示类型；游戏库和书架都能连接自己的 NAS、网站或自建书库（Alist、WebDAV、局域网共享、OPDS、Komga、LANraragi），搜索并下载回本地；书架「发现」成为统一入口，网文能加入书架；整个文件夹拖进来即可导入；隐藏游戏不再出现在学习页等修复。仅在开发者本地测试过，如还有问题请在「关于 → 一键上传问题反馈」告诉我们，会持续跟进修复",
+  "text_en": "1.4.31: game library filters by brand, genre, theme, length and more, with genres on cards and the detail page; the game library and bookshelf connect to your own NAS, website or self-hosted library (Alist, WebDAV, LAN shares, OPDS, Komga, LANraragi) to search and download back; Discover is the single bookshelf entry and web novels can be added to the shelf; drag a folder in to import; hidden games no longer show in learning and other fixes. Tested only on the developer's machine; if anything goes wrong, tell us via About → Report a problem",
+  "text_ja": "1.4.31：ゲームライブラリにブランド・ジャンル・テーマ・長さなどの絞り込みを追加し、カードと詳細にジャンルを表示、ゲームライブラリと本棚から自分の NAS・サイト・自前の書庫（Alist、WebDAV、LAN 共有、OPDS、Komga、LANraragi）を検索してダウンロード、本棚の「発見」を入口に統一しウェブ小説を本棚に追加、フォルダごとのドラッグで取り込み、非表示のゲームが学習画面などに出ないよう修正"
+ },
+ {
+  "date": "2026-12-04",
   "text": "1.4.30：指针停在点读框、胶囊、Alt+T 菜单、对话记录上时，滚轮、点击和按键不再推进游戏，ひぐらしのなく頃に奉（寒蝉鸣泣之时 奉）等 Unity 游戏和 KiriKiri 2 游戏都已覆盖；书架没有封面的书改用程序绘制的精装封面，筛选计数修正，漫画点读框不再盖住对白、框外起拖可选中整句；选区翻译按设置的引擎；第一次朗读不再等冷启动；日报排版修正。仅在开发者本地测试过，如还有问题请在「关于 → 一键上传问题反馈」告诉我们，会持续跟进修复",
   "text_en": "1.4.30: with the pointer over the look-up card, capsule, Alt+T menu or backlog, the wheel, clicks and keys no longer advance the game, covering Unity games such as ひぐらしのなく頃に奉 (Higurashi When They Cry Hou) and KiriKiri 2 games; drawn covers for books without one, correct filter counts, the manga look-up card no longer covers the bubble and dragging from outside selects the whole line; selection translation uses the engine in settings; no wait for the first spoken look-up; daily news layout fixes. Tested only on the developer's machine; if anything goes wrong, tell us via About → Report a problem",
   "text_ja": "1.4.30：タップ辞書・カプセル・Alt+T メニュー・バックログの上ではホイール・クリック・キーでゲームが進まないように（ひぐらしのなく頃に奉 などの Unity 作品と KiriKiri 2 作品に対応）、本棚の表紙なし本に描画した装丁を表示、絞り込みの件数を修正、漫画のタップ辞書が吹き出しを隠さないように・吹き出しの外からドラッグして一文を選択、選択翻訳は設定のエンジンを使用、初回の読み上げで待たないように、日報のレイアウトを修正"
