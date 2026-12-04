@@ -180,8 +180,11 @@ function start(root,current,fetcher=fetch,{forceLatest=false}={}){current=String
  if(job)return job;
  job=(async()=>{
   try{
-   let rel=!forceLatest&&found&&(newer(found.version,current)||found.hotfix)?found:await latest(fetcher,forceLatest);if(!newer(rel.version,current)&&!rel.hotfix)throw Error('ALREADY_LATEST');
-   if(forceLatest){const p=await policy(fetcher,root);if(p?.latest&&newer(p.latest,rel.version))throw Error('UPDATE_CHECK_FAILED');}
+   const checked=!forceLatest&&found&&(newer(found.version,current)||found.hotfix);let rel=checked?found:await latest(fetcher,forceLatest);
+   // Without a release from the last check (forced, or the check announced only the policy version while the mirror
+   // lagged) the package must be the announced version: a stale mirror would install an older one than the notice said.
+   if(!checked){const p=await policy(fetcher,root);if(p?.latest&&newer(p.latest,rel.version))throw Error('UPDATE_CHECK_FAILED');}
+   if(!newer(rel.version,current)&&!rel.hotfix)throw Error('ALREADY_LATEST');
    const dir=path.join(root,'cache','update');fs.mkdirSync(dir,{recursive:true});
    const full=rel.digest;if(rel.useHot&&rel.hot)rel={...rel.hot,version:rel.version,isHot:true};
    const zip=path.join(dir,rel.name);

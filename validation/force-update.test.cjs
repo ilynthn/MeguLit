@@ -81,6 +81,15 @@ test('client: startup can announce the stable policy version while the release m
   });
   assert.equal(result.latest,'1.4.32');assert.equal(result.newer,true);assert.equal(result.required,false);
  }
+ // the manual download after a policy-only notice never installs the lagging mirror's older package
+ for(const mirror of ['1.4.31','1.4.30']){
+  const root=fs.mkdtempSync(path.join(process.env.TEMP||require('os').tmpdir(),'force-update-mirror-'));const downloads=[];
+  const fetcher=async url=>{if(url.endsWith('/policy'))return Response.json(policy);if(url.endsWith('/latest')||url.includes('/releases'))return Response.json({tag_name:'v'+mirror,assets:[{name:`MeguLit-v${mirror}-win-x64.zip`,browser_download_url:`https://github.com/ilynthn/MeguLit/releases/download/v${mirror}/MeguLit-v${mirror}-win-x64.zip`}]});downloads.push(url);throw Error('no download expected');};
+  try{u.reset();assert.equal((await u.check('1.4.30',fetcher)).latest,'1.4.32');
+   await assert.rejects(u.start(root,'1.4.30',fetcher),/UPDATE_CHECK_FAILED/,'mirror '+mirror+': the notice said 1.4.32');
+   assert.deepEqual(downloads,[]);}
+  finally{u.reset();fs.rmSync(root,{recursive:true,force:true});}
+ }
  for(const release of [{tag_name:'v1.5.0',draft:true},{tag_name:'v1.5.0',prerelease:true},{tag_name:'v1.5.0-beta.1'}]){
   await assert.rejects(u.check('1.4.31',async url=>url.endsWith('/policy')?new Response('',{status:404}):
    Response.json({...release,assets:[{name:'MeguLit-v1.5.0-win-x64.zip',browser_download_url:'https://github.com/ilynthn/MeguLit/releases/download/v1.5.0/MeguLit-v1.5.0-win-x64.zip'}]})),/UPDATE_VERSION_REJECTED/);
@@ -100,7 +109,7 @@ test('forced download: a previous job cannot be installed by the forced dialog w
  const root=fs.mkdtempSync(path.join(process.env.TEMP||require('os').tmpdir(),'force-queue-')),bytes=Buffer.from('PK-full');let first,reads=0;
  const rel=v=>({tag_name:'v'+v,assets:[{name:`MeguLit-v${v}-win-x64.zip`,size:bytes.length,browser_download_url:`https://github.com/ilynthn/MeguLit/releases/download/v${v}/MeguLit-v${v}-win-x64.zip`}]});
  const fetcher=async url=>{if(url.endsWith('/policy'))return Response.json({latest:'1.4.23',minVersion:'1.4.21'});if(url.endsWith('/latest')){if(++reads===1)return new Promise(resolve=>{first=()=>resolve(Response.json(rel('1.4.22')));});return Response.json(rel('1.4.23'));}return {ok:true,url,headers:new Headers(),arrayBuffer:async()=>bytes};};
- try{u.reset();const previous=u.start(root,'1.4.16',fetcher);const forced=u.start(root,'1.4.16',fetcher,{forceLatest:true});assert.equal(u.status().phase,'downloading');assert.equal(u.status().hot,false);first();await previous;const done=await forced;assert.equal(done.version,'1.4.23');assert.equal(done.phase,'ready');assert.equal(u.status().version,'1.4.23');}
+ try{u.reset();const previous=u.start(root,'1.4.16',fetcher);const forced=u.start(root,'1.4.16',fetcher,{forceLatest:true});assert.equal(u.status().phase,'downloading');assert.equal(u.status().hot,false);first();await assert.rejects(previous,/UPDATE_CHECK_FAILED/,'the stale 1.4.22 package is not the announced 1.4.23');const done=await forced;assert.equal(done.version,'1.4.23');assert.equal(done.phase,'ready');assert.equal(u.status().version,'1.4.23');}
  finally{u.reset();fs.rmSync(root,{recursive:true,force:true});}
 });
 
