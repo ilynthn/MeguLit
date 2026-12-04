@@ -139,7 +139,8 @@ function groups(books) {
   const output = [];
   for (const book of books) {
     const identity = descriptor(book);
-    if (book.format === 'pdf' || book.extension === 'pdf') {
+    /* 网文连载和书籍版章节对不上，不并进同名书的版本里 */
+    if (book.format === 'pdf' || book.extension === 'pdf' || book.format === 'web') {
       output.push({ entries: [{ book, identity }] });
       continue;
     }

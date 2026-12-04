@@ -190,10 +190,21 @@ async function dispatch(request, ctx) {
       return webnovel.config(root, request);
     case 'novel_web_test':
       return webnovel.test(root, request);
-    case 'novel_web_search':
-      return webnovel.search(root, request);
-    case 'novel_web_work':
-      return webnovel.work(root, request);
+    case 'novel_web_search': {
+      const result = await webnovel.search(root, request, ctx.web);
+      for (const item of result.items) item.shelfId = library.remoteBook(db, item.source, item.id);
+      return result;
+    }
+    case 'novel_web_work': {
+      const result = await webnovel.work(root, request, ctx.web);
+      if (result.ja) result.shelfId = library.syncRemote(db, 'syosetu', result.ja);
+      return result;
+    }
+    case 'novel_web_shelf': {
+      const bookId = library.addRemote(db, await webnovel.shelfEntry(root, request, ctx.web));
+      online.schedule(root, runtime, [bookId]);
+      return { bookId };
+    }
     case 'novel_web_pair':
       return webnovel.pair(root, request);
     case 'novel_web_chapter':

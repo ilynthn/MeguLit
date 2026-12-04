@@ -56,6 +56,8 @@ function parsePage(body, id, cid) {
     .replace(/（\d+\/\d+）$/, '');
   const holder = /<div\b[^>]*id="TextContent"[^>]*>([\s\S]*?)<\/div>/i.exec(body);
   if (!holder) throw Error('WEBNOVEL_RESPONSE');
+  const note = /<center\b[^>]*class="center-note"[^>]*>([\s\S]*?)<\/center>/i.exec(holder[1]);
+  if (note && /沒有可閱讀的章節|没有可阅读的章节/.test(text(note[1]))) throw Error('WEBNOVEL_CHAPTER_UNAVAILABLE');
   let truncated = false;
   const blocks = [];
   /* 最后一段常常没有 </p>，按 <p> 切开 */
@@ -71,11 +73,21 @@ function parsePage(body, id, cid) {
     if (TRUNCATED.test(plain)) { truncated = true; plain = plain.replace(TRUNCATED, '').trim(); }
     if (plain) blocks.push({ t: 'p', text: plain });
   }
+  return { title, blocks, truncated, ...parseNavigation(body, id, cid) };
+}
+
+function parseNavigation(body, id, cid) {
   const pager = /<div class="mlfy_page">([\s\S]*?)<\/div>/i.exec(body)?.[1] || '';
   const nextHref = [...pager.matchAll(/<a\b[^>]*href="([^"]+)"[^>]*>\s*下一[页章]\s*<\/a>/g)].map(found => found[1])[0] || '';
   const samePage = new RegExp(`^/novel/${id}/${cid}_(\\d+)\\.html$`).exec(nextHref);
   const nextChapter = new RegExp(`^/novel/${id}/(\\d+)\\.html$`).exec(nextHref);
-  return { title, blocks, truncated, nextPage: samePage ? Number(samePage[1]) : 0, nextChapter: nextChapter ? nextChapter[1] : '' };
+  return { nextPage: samePage ? Number(samePage[1]) : 0, nextChapter: nextChapter ? nextChapter[1] : '' };
+}
+
+function requiredNextLink(body, id, cid) {
+  const nav = parseNavigation(body, id, cid);
+  if (!nav.nextPage && !nav.nextChapter) throw Error('WEBNOVEL_BAD_ID');
+  return nav;
 }
 
 function parseAuthor(body) {
@@ -91,6 +103,10 @@ function parseAuthor(body) {
 
 function create(fetcher) {
   const get = (url, ttl, referer) => fetcher.get(url, { site: SITE, ttl, headers: { Referer: referer || ORIGIN + '/' } });
+  const readPage = (id, cid, page, parse = parsePage) => fetcher.get(`${ORIGIN}/novel/${id}/${cid}${page > 1 ? '_' + page : ''}.html`, {
+    site: SITE, ttl: TTL.chapter, headers: { Referer: `${ORIGIN}/novel/${id}/catalog` },
+    parse: body => parse(body, id, cid),
+  });
   const api = {
     id: 'linovelib', lang: 'zh', origin: 'https://www.linovelib.com/',
     bookIdOf,
@@ -115,7 +131,7 @@ function create(fetcher) {
       }
     },
     /* 浏览器里搜：站内搜索要验证码，交给用户自己完成 */
-    searchUrl: keyword => `https://www.bing.com/search?q=${encodeURIComponent('site:linovelib.com ' + String(keyword || '').slice(0, 80))}`,
+    searchUrl: keyword => `${ORIGIN}/S6/?${new URLSearchParams({ searchkey: String(keyword || '').trim().slice(0, 80) })}`,
     async toc(value) {
       const book = await api.book(value);
       const chapters = parseCatalog((await get(`${ORIGIN}/novel/${book.id}/catalog`, TTL.toc, book.url)).body, book.id);
@@ -133,10 +149,16 @@ function create(fetcher) {
       let page = 1;
       let route = '';
       for (; page <= MAX_PAGES; page++) {
-        const url = `${ORIGIN}/novel/${id}/${cid}${page > 1 ? '_' + page : ''}.html`;
-        const fetched = await get(url, TTL.chapter, `${ORIGIN}/novel/${id}/catalog`);
+        let fetched;
+        try { fetched = await readPage(id, cid, page); }
+        catch (error) {
+          if (error.message !== 'WEBNOVEL_CHAPTER_UNAVAILABLE' || !blocks.length) throw error;
+          truncated = true;
+          blocks.push({ t: 'gap' });
+          break;
+        }
         route = fetched.route;
-        const parsed = parsePage(fetched.body, id, cid);
+        const parsed = fetched.body;
         title ||= parsed.title;
         truncated ||= parsed.truncated;
         /* 页尾被截断时补一个占位，对齐时知道这里缺了内容 */
@@ -151,8 +173,7 @@ function create(fetcher) {
       const previous = index > 0 ? chapters[index - 1] : null;
       if (!previous?.id) throw Error('WEBNOVEL_BAD_ID');
       for (let page = 1; page <= MAX_PAGES; page++) {
-        const url = `${ORIGIN}/novel/${id}/${previous.id}${page > 1 ? '_' + page : ''}.html`;
-        const parsed = parsePage((await get(url, TTL.chapter)).body, id, previous.id);
+        const { body: parsed } = await readPage(id, previous.id, page, requiredNextLink);
         if (!parsed.nextPage) return parsed.nextChapter;
       }
       throw Error('WEBNOVEL_BAD_ID');
