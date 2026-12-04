@@ -1,5 +1,7 @@
 # Third-party inventory (migration work in progress)
 
+- [sax-js 1.6.1](https://github.com/isaacs/sax-js), Isaac Z. Schlueter and contributors, BlueOak-1.0.0. The WebDAV and OPDS clients share its namespace-aware XML parser. `services/vendor/sax` contains the parser and license from the npm package without modifications.
+
 The Windows release build checks out the GPL-3.0 LunaTranslator tree at `f72381db9d8b63e9192221b01cbad1cb90c4048a` as the source for LunaHook and applies the MeguLit changes listed below before compiling. [Pinned source and license](https://github.com/HIllya51/LunaTranslator/tree/f72381db9d8b63e9192221b01cbad1cb90c4048a)
 
 - [PDF.js 6.5.438](https://github.com/mozilla/pdf.js) (Mozilla, Apache-2.0), from the published `pdfjs-dist` package. The novel PDF reader ships the browser build, worker, and support files under `web/vendor/pdfjs` with their upstream licenses.
