@@ -26,6 +26,11 @@ test('both libraries use one vault with grouped labels and no plaintext connecti
   }
   assert.throws(() => c.save(root, { ...options, protocol:'alist' }, () => { throw Error(); }), /HOSTED_VAULT/);
   assert.throws(() => c.remove(root, '../'), /HOSTED_LIBRARY/);
+  const http = c.save(root, { ...options, protocol:'webdav',address:'http://example.invalid/test' }, crypt);
+  assert.throws(() => c.allowHttp(root,http.id,'http://different.invalid',crypt), /HOSTED_ADDRESS/);
+  assert.equal(c.load(root,http.id,crypt).allowHttp,false);
+  c.allowHttp(root,http.id,'http://example.invalid',crypt);
+  assert.equal(c.load(root,http.id,crypt).allowHttp,true); c.remove(root,http.id);
   c.remove(root, game.id); assert.deepEqual(c.list(root), [book]);
 });
 

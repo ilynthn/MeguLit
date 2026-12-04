@@ -76,6 +76,12 @@ function load(root, id, crypt) {
 function remove(root, id) {
   fs.rmSync(folder(root, id), { recursive: true, force: true });
 }
+function allowHttp(root, id, origin, crypt) {
+  const config = load(root, id, crypt);
+  if (config.protocol === 'smb' || new URL(config.address).protocol !== 'http:' || new URL(config.address).origin !== origin) throw error('ADDRESS');
+  try { vault(folder(root, id), root, crypt).set('connection', JSON.stringify({ ...config, allowHttp:true })); }
+  catch { throw error('VAULT'); }
+}
 
 const local = new net.BlockList();
 for (const [ip, bits] of [['127.0.0.0', 8], ['10.0.0.0', 8], ['172.16.0.0', 12], ['192.168.0.0', 16], ['169.254.0.0', 16]]) {
@@ -164,5 +170,5 @@ function client(config) {
     try { return JSON.parse(bytes); } catch { throw error('RESPONSE'); }
   } };
 }
-module.exports = { client, settings, list, save, load, remove, sameOrigin, error, books, games };
+module.exports = { client, settings, list, save, load, remove, allowHttp, sameOrigin, error, books, games };
 
