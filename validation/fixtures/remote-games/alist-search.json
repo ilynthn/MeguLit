@@ -1,0 +1,16 @@
+{
+  "code": 200,
+  "message": "success",
+  "data": {
+    "content": [
+      {
+        "parent": "/Games",
+        "name": "Fixture.zip",
+        "is_dir": false,
+        "size": 758,
+        "type": 0
+      }
+    ],
+    "total": 1
+  }
+}

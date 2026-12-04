@@ -15,7 +15,7 @@ async function handle(line){
   if(line.length>512*1024&&(request?.action!=='novel_comic_ocr'||!Number.isSafeInteger(request.page)||typeof request.data!=='string'))throw Error('REQUEST_TOO_LARGE');
   if(!Number.isSafeInteger(id)||!request||typeof request.action!=='string')throw Error('INVALID_REQUEST');
   if(request.action==='__shutdown'){closing=true;await runtime.stop();reply({id,ok:true,data:{stopped:true}});input.close();return;}
-  if(closing)throw Error('RUNTIME_STOPPED');if(maintenance)throw Error('BACKUP_BUSY');if(request.action==='backup_apply'){if(active||require('./novel/source/downloads.cjs').busy(root))throw Error('BACKUP_BUSY');maintenance=true;exclusive=true;}active++;counted=true;const data=await dispatch(request,runtime);reply({id,ok:true,data});
+  if(closing)throw Error('RUNTIME_STOPPED');if(maintenance)throw Error('BACKUP_BUSY');if(request.action==='backup_apply'){if(active||runtime.remoteGames?.downloads.running||require('./novel/source/downloads.cjs').busy(root))throw Error('BACKUP_BUSY');maintenance=true;exclusive=true;}active++;counted=true;const data=await dispatch(request,runtime);reply({id,ok:true,data});
  }catch(error){/* a speech start failure carries its reason as error.code (core/services.cjs) so the page can name it */
   const code=/^[A-Z_]+$/.test(error?.message)?error.message:/^SPEECH_[A-Z_]+$/.test(error?.code||'')?error.code:'SERVICE_FAILED';
   /* E405 an unexpected exception used to vanish behind SERVICE_FAILED; its action, message and first stack lines go to
