@@ -25,6 +25,12 @@ test('placeClear：落点空着就不动；被占时去最近的空位；没有�
   assert.ok(moved.x >= 10 && moved.y >= 10 && moved.x + size.w <= screen.w - 10 && moved.y + size.h <= screen.h - 10, '还在窗口里');
   assert.ok(Math.hypot(moved.x - want.x, moved.y - want.y) <= 200, '没有跑远：' + JSON.stringify(moved));
   assert.deepEqual(core.placeClear(want, size, screen, [{ x: 0, y: 0, w: 1600, h: 1000 }]), want, '整个窗口都被占：留在原处');
+  /* #1792 审查：让位以后展开的那一排快捷按钮也要整个留在窗口里。800×600 的区域，把手 88×32，展开后 400 宽、把手在其中 200 处；
+     挡在 x=480–620 的控件原先把把手推到 x=622，展开后右边到 822，出了窗口 */
+  const small = { w: 800, h: 600 }, open = { w: 400, h: 32, ax: 200, ay: 0 }, start = core.placeOut({ x: 590, y: 500 }, size, small, open);
+  const moved2 = core.placeClear(start, size, small, [{ x: 480, y: 400, w: 140, h: 200 }], open);
+  assert.ok(!hits(moved2, { x: 480, y: 400, w: 140, h: 200 }), '让开了控件：' + JSON.stringify(moved2));
+  assert.ok(moved2.x - open.ax >= 10 && moved2.x - open.ax + open.w <= small.w - 10, '展开后的整排还在窗口里：' + JSON.stringify(moved2));
 });
 
 const STUB = `<script>window.__TAURI_INTERNALS__={transformCallback:()=>1,invoke:async(cmd,args)=>{const r=args&&args.request||{};
@@ -104,4 +110,16 @@ test('胶囊让开阅读页的菜单按钮，菜单收起后回到原位；翻�
   const back = await cdp.evaluate(COVERED);
   assert.equal(await cdp.evaluate(VISIBLE), true, '回到书里，胶囊回来');
   assert.deepEqual({ x: back.x, y: back.y }, { x: home.x, y: home.y }, '还在阅读器要的位置（右 12、下 96 的让位没丢）');
+
+  /* #1792 审查：胶囊被挤到靠窗口边的空位以后，展开的快捷按钮不能伸到窗口外面。一个高高的控件压住原位的左半边（上下都要挪很远），
+     最近的空位在右边，但那里展开后放不下：要选展开后整排都在可用范围里的空位 */
+  await cdp.evaluate(`(()=>{const edge=document.createElement('button');edge.id='edge';edge.textContent='边上的按钮';
+    edge.style.cssText='left:${home.x - 70}px;top:${home.y - 150}px;width:120px;height:240px';document.querySelector('#main').append(edge);})()`);
+  await sleep(1500);
+  const squeezed = await cdp.evaluate(`(()=>{const c=document.querySelector('iframe.mg-lookup-host').contentWindow.__megulitCapsule,rest=c.rect(),e=document.querySelector('#edge').getBoundingClientRect();
+    c.hold('open');const open=c.rect();c.hold('');
+    return {rest:[rest.x,rest.y,rest.w,rest.h].map(Math.round),open:[open.x,open.y,open.w,open.h].map(Math.round),covers:rest.x<e.right&&rest.x+rest.w>e.left&&rest.y<e.bottom&&rest.y+rest.h>e.top,limit:innerWidth-12};})()`);
+  assert.equal(squeezed.covers, false, '让开了边上的按钮：' + JSON.stringify(squeezed));
+  assert.ok(squeezed.open[2] > squeezed.rest[2] + 100, '量到的是展开后的整排：' + JSON.stringify(squeezed));
+  assert.ok(squeezed.open[0] >= 0 && squeezed.open[0] + squeezed.open[2] <= squeezed.limit, '展开后的快捷按钮整排在可用范围里，不伸到窗口外：' + JSON.stringify(squeezed));
 });

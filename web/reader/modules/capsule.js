@@ -40,14 +40,18 @@
  const overlaps=(r,obs)=>obs.some(o=>r.x<o.x+o.w&&r.x+r.w>o.x&&r.y<o.y+o.h&&r.y+r.h>o.y);
  /* floating on a page that has its own controls (books, comics, the daily paper; 2026-12-04: the pill sat on 全屏阅读 / 返回书籍 in the
     comic menu and on a row of 今日热词): the free spot nearest to the wanted one, searched outward in STEP px over the whole area.
-    The wanted spot itself is returned while it is free, and also when nothing is free. */
- function placeClear(want,size,screen,obs){
-  const lo=EDGE,hx=Math.max(lo,screen.w-EDGE-size.w),hy=Math.max(lo,screen.h-EDGE-size.h),free=(x,y)=>!overlaps({x,y,w:size.w,h:size.h},obs);
+    The wanted spot itself is returned while it is free, and also when nothing is free.
+    open {w,h,ax,ay} is the open shape around the handle, as in placeOut: the search stays where that whole shape is on the area
+    too, so the quick bar of a pill that moved aside is not cut off by the window edge when it opens. */
+ function placeClear(want,size,screen,obs,open){
+  const span=(total,own,full,at)=>{const lo=EDGE+(full?Math.max(0,at):0),hi=Math.min(total-EDGE-own,full?Math.max(EDGE,total-EDGE-full)+at:Infinity);return [lo,Math.max(lo,hi)];};
+  const [lx,hx]=span(screen.w,size.w,open?.w,open?.ax||0),[ly,hy]=span(screen.h,size.h,open?.h,open?.ay||0),free=(x,y)=>!overlaps({x,y,w:size.w,h:size.h},obs);
   if(!obs.length||free(want.x,want.y))return want;
   let best=null,dist=Infinity;
-  const xs=new Set([lo,hx]),ys=new Set([lo,hy]);
-  for(let x=want.x;x>=lo;x-=STEP)xs.add(x);for(let x=want.x;x<=hx;x+=STEP)xs.add(x);
-  for(let y=want.y;y>=lo;y-=STEP)ys.add(y);for(let y=want.y;y<=hy;y+=STEP)ys.add(y);
+  const xs=new Set([lx,hx]),ys=new Set([ly,hy]);
+  for(let x=want.x;x>=lx;x-=STEP)xs.add(x);for(let x=want.x;x<=hx;x+=STEP)if(x>=lx)xs.add(x);
+  for(let y=want.y;y>=ly;y-=STEP)ys.add(y);for(let y=want.y;y<=hy;y+=STEP)if(y>=ly)ys.add(y);
+  for(const x of [...xs])if(x>hx)xs.delete(x);for(const y of [...ys])if(y>hy)ys.delete(y);
   for(const y of ys){const dy=(y-want.y)*(y-want.y);if(dy>=dist)continue;for(const x of xs){const d=dy+(x-want.x)*(x-want.x);if(d<dist&&free(x,y)){dist=d;best={x,y};}}}
   return best||want;
  }
@@ -354,7 +358,7 @@
    if(prefs.out.on){
     const sc=screen(),r=g.anchor,p=placeOut({x:prefs.out.x,y:prefs.out.y},{w:r.w,h:r.h},sc,{w:g.w,h:g.h,ax:r.x,ay:r.y});
     /* a host's page has controls of its own under this layer: the host lists them, the pill keeps off them and off the lookup card */
-    const obs=host?.obstacles?[...host.obstacles(),...obstacles()]:[];if(obs.length)Object.assign(p,placeClear(p,{w:r.w,h:r.h},sc,obs));
+    const obs=host?.obstacles?[...host.obstacles(),...obstacles()]:[];if(obs.length)Object.assign(p,placeClear(p,{w:r.w,h:r.h},sc,obs,{w:g.w,h:g.h,ax:r.x,ay:r.y}));
     const cx=p.x+r.w/2,cy=p.y+r.h/2;
     return {...p,side:sideOf(cx,sc),corner:snapCorner(cx,cy,sc),obs};
    }
