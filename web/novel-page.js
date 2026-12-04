@@ -1114,7 +1114,7 @@ export async function mountNovel(main, ctx) {
       <label class="nv-file">
         <input type="checkbox" data-nv-pick="${index}" ${file.checked ? 'checked' : ''}>
         <span class="nv-file-name">${esc(file.name)}</span>
-        <span class="nv-file-kind">${esc(file.kind.toUpperCase())}</span>
+        <span class="nv-file-kind">${esc(file.kind === 'comic' ? hostedText.comic : /\.zip$/i.test(file.path) ? 'ZIP' : file.kind.toUpperCase())}</span>
         <span class="nv-file-size">${esc((file.size / 1024).toFixed(0))} KB</span>
       </label>`).join('');
     list.querySelectorAll('[data-nv-pick]').forEach(box => box.addEventListener('change', () => {

@@ -104,7 +104,7 @@ test('Komga native API searches books and series, follows catalog pages and open
     }
     if (url.pathname.endsWith('/books/list') && method === 'POST') {
       if (body.condition?.seriesId?.value === 'series-one') return recorded['series books'];
-      if (body.fullTextSearch === '星の旅') return recorded['POST books/list'];
+      if (body.fullTextSearch === '星の旅') return { ...recorded['POST books/list'], totalPages: 2 };
     }
     return picture(url);
   });
@@ -116,6 +116,8 @@ test('Komga native API searches books and series, follows catalog pages and open
   assert.ok(f.requests.some(req => req.url.searchParams.get('page') === '1'));
   const bySeries = await api('browse', { ref: series.items[0].ref });
   const byTitle = await api('browse', { query: '星の旅' });
+  await api('browse', { ref: byTitle.next });
+  assert.ok(f.requests.some(req => req.url.pathname.endsWith('/books/list') && req.url.searchParams.get('page') === '1' && req.body.fullTextSearch === '星の旅'));
   const book = byTitle.items.find(i => i.kind === 'book');
   assert.equal(book.title, bySeries.items[0].title);
   const { id } = await api('read', { ref: book.ref });

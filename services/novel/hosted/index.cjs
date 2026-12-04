@@ -35,13 +35,15 @@ function link(ctx, libraryId, ref) {
 }
 
 async function browse(ctx, libraryId, config, query, ref) {
-  const target = ref ? link(ctx, libraryId, ref).target : {};
+  const cursor = ref ? link(ctx, libraryId, ref) : { target: {} };
+  const target = cursor.target;
   if (!target) throw error('EXPIRED');
+  query = cursor.query ?? query;
   const result = await adapters[config.protocol](conn.client(config), target, query);
   const items = result.items.filter(item => item.title).map(item => ({
     kind: item.kind, title: item.title, author: item.author || '', ref: storeLink(ctx, libraryId, item)
   }));
-  return { items, next: result.next ? storeLink(ctx, libraryId, { target: result.next }) : null };
+  return { items, next: result.next ? storeLink(ctx, libraryId, { target: result.next, query }) : null };
 }
 function pageUrl(stream, number) {
   return stream.pages ? stream.pages[number - 1] : stream.template.replace('{pageNumber}', String(number - 1 + (stream.first || 0))).replace('{maxWidth}', '2400');
