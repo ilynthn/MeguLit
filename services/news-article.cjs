@@ -13,7 +13,31 @@ const SITES=[
 const MAX_PARAS=120,MAX_CHARS=20000;
 const ENT={amp:'&',lt:'<',gt:'>',quot:'"',apos:"'",nbsp:' ',mdash:'—',ndash:'–',hellip:'…',lsquo:'‘',rsquo:'’',ldquo:'“',rdquo:'”',middot:'·',times:'×',yen:'¥',copy:'©',reg:'®',trade:'™'};
 const decode=s=>s.replace(/&(#x[0-9a-f]+|#\d+|[a-z]+);/gi,(m,e)=>{if(e[0]==='#'){const n=e[1]==='x'||e[1]==='X'?parseInt(e.slice(2),16):Number(e.slice(1));return n>0&&n<0x110000?String.fromCodePoint(n):'';}return ENT[e.toLowerCase()]??m;});
+const isNatalie=host=>/(^|\.)natalie\.mu$/i.test(host);
+function natalieBody(html){
+ const divs=/<(\/?)div\b[^>]*>/gi;
+ let depth=0,skip=0,start=0,body='';
+ for(const tag of html.matchAll(divs)){
+  const classes=(/\bclass=["']([^"']*)["']/i.exec(tag[0])?.[1]||'').split(/\s+/);
+  if(!depth){
+   if(!tag[1]&&classes.includes('NA_article_body')){depth=1;start=tag.index+tag[0].length;}
+   continue;
+  }
+  if(tag[1]){
+   if(--depth===0)return body+html.slice(start,tag.index);
+   if(skip>depth){skip=0;start=tag.index+tag[0].length;}
+  }else{
+   if(/\bid=["']GAE_bodyEnd["']/i.test(tag[0]))return body+(skip?'':html.slice(start,tag.index));
+   depth++;
+   if(!skip&&classes.some(c=>['NA_article_fig','NA_thumblist','NA_share'].includes(c))){
+    body+=html.slice(start,tag.index);skip=depth;
+   }
+  }
+ }
+ return body;
+}
 function region(html,host){
+ if(isNatalie(host))return natalieBody(html);
  const site=SITES.find(s=>s.host.test(host));
  if(site){const m=site.start.exec(html);if(m){/* start after the tag (or comment) holding the marker, end before the tag holding the end marker */
   const close=html.indexOf('>',m.index+m[0].length),rest=html.slice(close>=0?close+1:m.index+m[0].length),b=rest.search(site.end);
@@ -40,4 +64,4 @@ function extract(html,url){
  const title=decode((String(html).match(/<meta[^>]+property=["']og:title["'][^>]+content=["']([^"']*)["']/i)||String(html).match(/<title>([^<]*)<\/title>/i)||[])[1]||'').trim().slice(0,200);
  return {title,paragraphs:paragraphs(region(String(html||''),host))};
 }
-module.exports={extract,paragraphs,region,SITES,MAX_PARAS,MAX_CHARS};
+module.exports={extract,paragraphs,region,isNatalie,SITES,MAX_PARAS,MAX_CHARS};
