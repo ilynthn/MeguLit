@@ -114,7 +114,8 @@ test('未装识别模型时扫描页不给出通用 OCR 拼的句子，装好后
   const root = fs.mkdtempSync(path.join(process.env.MEGULIT_WORK || os.tmpdir(), 'megulit-comic-order-'));
   const db = openStore(root);
   const call = (action, params) => dispatch({ action, ...params }, { root, db });
-  const pack = () => ({ packs:[{ id:'comic-ocr', installed, job:null }] });
+  let job = null;
+  const pack = () => ({ packs:[{ id:'comic-ocr', installed, job }] });
   let installed = false, generalRequests = 0, failProbe = false, browser, server;
   try {
     const file = path.join(root, 'balloons.pdf');
@@ -140,7 +141,10 @@ test('未装识别模型时扫描页不给出通用 OCR 拼的句子，装好后
           const { action, ...args } = JSON.parse(Buffer.concat(chunks));
           const answer = value => { res.setHeader('Content-Type', 'application/json'); res.end(JSON.stringify(value)); };
           if (action === 'pack_status') return answer(pack());
-          if (action === 'pack_download') { installed = failProbe = true; return answer(pack()); }
+          if (action === 'pack_download') {
+            job = { state:'downloading', stage:'download', received:23456, total:116595703 };
+            return answer(pack());
+          }
           if (action === 'novel_comic_ocr') {
             if (args.nativeOnly) return answer({ available:true, nativeCorrections:{} });
             if (args.page == null) {
@@ -178,7 +182,14 @@ test('未装识别模型时扫描页不给出通用 OCR 拼的句子，装好后
     assert.equal(generalRequests, 0, '扫描页不再交给通用 OCR');
     assert.equal(await browser.evaluate(`document.querySelector('[data-comic-model]').hidden`), false, '提供下载识别模型的按钮');
 
+    await browser.evaluate(`document.querySelector('[data-reader-action=menu]').click();true`);
+    await waitForReader(browser, `document.querySelector('[data-comic-model]').getBoundingClientRect().width > 0`);
     await browser.evaluate(`document.querySelector('[data-comic-model]').click();true`);
+    const modelLabel = `document.querySelector('[data-comic-model]').textContent`;
+    await waitForReader(browser, `${modelLabel} !== '下载识别模型'`);
+    assert.match(await browser.evaluate(modelLabel), /23,456 \/ 116,595,703 B/);
+    installed = failProbe = true;
+    job = { state:'done' };
     await waitForReader(browser, `${status} === '本页文字识别失败'`);
     assert.deepEqual(await browser.evaluate(sentences), [], '识别请求失败的页不当作没有文字');
     await browser.evaluate(`document.querySelector('[data-comic-mode=tap]').click();true`);

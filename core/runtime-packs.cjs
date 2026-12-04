@@ -65,7 +65,7 @@ class RuntimePacks{
  cancel(){for(const job of Object.values(this.jobs)){if(['queued','downloading'].includes(job.state)){job.state='cancelled';job.controller?.abort();}}return this.status();}
  async install(id,pack,job){
   if(id==='comic-ocr'){
-   job.state='downloading';job.stage='download';job.controller=new AbortController();
+   job.state='downloading';job.stage='check';job.total=0;job.controller=new AbortController();
    return require('./comic-ocr-pack.cjs').install(this.root,job);
   }
   const part=id==='disc-mount'?path.join(this.root,MARKERS[id]):path.join(this.root,'runtime-'+id+'.zip'),stage=path.join(this.root,'runtime-'+id+'.unpack');

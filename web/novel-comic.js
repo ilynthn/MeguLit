@@ -16,9 +16,9 @@ const correctionLabels={
   en:{adjust:'Drag the corners on the page to adjust the OCR region',corner:'Resize OCR region',recognize:'Recognize again',empty:'No text found in this region'}
 };
 const modelLabels={
-  zh:{download:'下载识别模型',working:'正在安装识别模型',error:'模型下载失败，点击重试'},
-  ja:{download:'認識モデルをダウンロード',working:'認識モデルをインストール中',error:'ダウンロードに失敗しました。再試行'},
-  en:{download:'Download OCR models',working:'Installing OCR models',error:'Download failed. Retry'}
+  zh:{download:'下载识别模型',working:'正在安装识别模型',check:'正在检查已有组件',transfer:'正在下载识别模型',dependency:'正在下载运行依赖',error:'模型下载失败，点击重试'},
+  ja:{download:'認識モデルをダウンロード',working:'認識モデルをインストール中',check:'既存のファイルを確認中',transfer:'認識モデルをダウンロード中',dependency:'依存パッケージをダウンロード中',error:'ダウンロードに失敗しました。再試行'},
+  en:{download:'Download OCR models',working:'Installing OCR models',check:'Checking installed files',transfer:'Downloading OCR models',dependency:'Downloading dependency',error:'Download failed. Retry'}
 };
 export const comicLabels = {
   zh: { label:'漫画文字', original:'原图', tap:'原图点读', working:'正在识别本页日文…', empty:'本页未识别到日文', failed:'本页文字识别失败', missing:'此设备需要本地日语识别组件' },
@@ -435,7 +435,13 @@ export function bindComic({ api, host, layer, sheet, pop, locale, id, title, esc
     installButton.hidden=mode==='original'||enhanced;
     const active=['queued','downloading'].includes(modelJob?.state);
     installButton.disabled=active;
-    installButton.textContent=active?modelLabelsForLocale.working:
+    const {stage,received,total}=modelJob||{};
+    let progress=stage==='check'?modelLabelsForLocale.check:modelLabelsForLocale.working;
+    if ((stage==='download'||stage==='dependency')&&total>0) {
+      const label=stage==='dependency'?modelLabelsForLocale.dependency:modelLabelsForLocale.transfer;
+      progress=`${label} ${received.toLocaleString(locale)} / ${total.toLocaleString(locale)} B`;
+    }
+    installButton.textContent=active?progress:
       modelJob?.state==='error'?modelLabelsForLocale.error:modelLabelsForLocale.download;
   }
 
