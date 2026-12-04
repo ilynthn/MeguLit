@@ -41,3 +41,13 @@ test('the replay-only prologue menu sends the group followed by two redraws per 
  assert.deepEqual(resolve('跳过不跳过跳过跳过不跳过不跳过'),{options:['スキップする','スキップしない'],display:['跳过','不跳过']});
  assert.equal(resolve('跳过不跳过不是这个意思。'),null);
 });
+
+test('a measured IET button keeps its label beside the button when the other choice is ellipses',()=>{
+ const h=Object.create(HookNative.prototype);
+ Object.assign(h,{profile,now:()=>1000,trace(){},emit(){},state:{hookChoices:{scriptGroup:true,geometryPending:true}},
+  choice:{active:true},choiceOptions:['公園へ行く','…………'],choiceDisplayOptions:['去公园','…………']});
+ h.choiceBoxes({status:'miss',items:[{text:'去公园',x0:640,x1:710,y0:290,y1:315}],missed:['…………'],sw:1280,sh:720});
+ assert.equal(h.state.hookChoices.items?.[0].text,'公園へ行く');
+ assert.equal(h.state.hookChoices.items[0].y0,290);
+ assert.equal(h.state.hookChoices.unboxed,1);
+});

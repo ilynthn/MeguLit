@@ -860,7 +860,9 @@ class HookNative{
     const i=remaining.findIndex(box=>box.text===displayed||box.text===text);
     return i<0?null:{...remaining.splice(i,1)[0],text};
    });
-   if(!(this.naninovelOptions?ordered.some(Boolean):ordered.every(Boolean))||!(m.sw>0&&m.sh>0)){
+   const missingSymbols=this.profile?.source?.artemisIetPages&&ordered.some(Boolean)&&ordered.every((box,i)=>
+    box||SYMBOL_OPTION.test(this.choiceOptions[i])&&m.missed?.includes(this.choiceDisplayOptions[i]));
+   if(!(this.naninovelOptions?ordered.some(Boolean):ordered.every(Boolean)||missingSymbols)||!(m.sw>0&&m.sh>0)){
     if(!this.state.hookChoices.geometryPending&&!items.length&&m.status==='miss'&&(this.choiceDisplayOptions||this.choiceOptions).every(text=>m.missed?.includes(text)))this.clearChoices('choices no longer on screen');
     return;
    }
