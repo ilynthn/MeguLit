@@ -443,7 +443,8 @@ test('daily reader and hot-word furigana keep okurigana and pure kana outside <r
  assert.equal(view.rubyHTML('目覚め','めざめ',esc),'<ruby>目覚<rt>めざ</rt></ruby>め');
  assert.equal(view.rubyHTML('お話し','おはなし',esc),'お<ruby>話<rt>はな</rt></ruby>し');
  assert.equal(view.rubyHTML('ゴミ箱','ごみばこ',esc),'ゴミ<ruby>箱<rt>ばこ</rt></ruby>');
- assert.equal(view.rubyHTML('10分','じゅっぷん',esc),'<ruby>10分<rt>じゅっぷん</rt></ruby>');
+ /* 带数字的词：读音放得下才注音（放不下的见 daily-layout.test.cjs） */
+ assert.equal(view.rubyHTML('3日','みっか',esc),'<ruby>3日<rt>みっか</rt></ruby>');
  assert.equal(view.rubyHTML('アニメ','あにめ',esc),'アニメ','pure katakana with hiragana reading gets no ruby');
  assert.equal(view.rubyHTML('食べる','タベル',esc),'<ruby>食<rt>た</rt></ruby>べる','katakana reading normalizes to hiragana');
  // paragraphHTML keeps okurigana outside <ruby>

@@ -48,17 +48,21 @@
 .dl-fig{position:relative;display:block;overflow:hidden;aspect-ratio:16/9;background:var(--g-raise-2,#2a1e1c);border:1px solid var(--dl-hair)}
 .dl-fig img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;transition:transform .6s var(--dl-ease),filter .4s;filter:saturate(.9)}
 .dl-fig-fail img{display:none}
-.dl-plate{position:absolute;inset:0;display:none;background:linear-gradient(var(--dl-hair) 1px,transparent 1px) 0 0/24px 24px,linear-gradient(90deg,var(--dl-hair) 1px,transparent 1px) 0 0/24px 24px}
+/* 没有配图时的默认图：标题开头两个字放大裁切，一行来源小字，暖色暗底加细金框。浅色主题下也保持深色（它是一张图） */
+.dl-fig{container-type:inline-size}
+.dl-plate{--plate:color-mix(in srgb,var(--dl-red) 46%,#1a1011);position:absolute;inset:0;display:none;overflow:hidden;background:radial-gradient(120% 90% at 100% 0,color-mix(in srgb,var(--dl-gold) 17%,transparent),transparent 62%),linear-gradient(155deg,var(--plate),#140d0e 74%)}
+.dl-plate[data-v="1"]{--plate:#1c2531}
+.dl-plate[data-v="2"]{--plate:#3a2434}
+.dl-plate[data-v="3"]{--plate:#3b2a1c}
 .dl-fig-fail .dl-plate{display:block}
-.dl-plate i{position:absolute;display:block;border:1px solid var(--dl-gold);transition:transform .6s var(--dl-ease)}
-.dl-plate i:nth-child(1){left:12%;top:18%;width:38%;aspect-ratio:1;background:color-mix(in srgb,var(--dl-red) 70%,transparent);border:0}
-.dl-plate i:nth-child(2){left:36%;top:30%;width:30%;aspect-ratio:1;border-radius:50%}
-.dl-plate i:nth-child(3){right:10%;bottom:14%;width:22%;height:2px;background:var(--dl-gold);border:0}
-.dl-plate[data-v="1"] i:nth-child(1){left:auto;right:14%;top:auto;bottom:16%;width:30%}
-.dl-plate[data-v="2"] i:nth-child(2){border-radius:0;transform:rotate(45deg)}
-.dl-plate[data-v="3"] i:nth-child(1){clip-path:polygon(0 100%,100% 100%,50% 0)}
+.dl-plate::before{content:"";position:absolute;inset:0;background:repeating-linear-gradient(115deg,rgba(255,236,214,.035) 0 1px,transparent 1px 7px)}
+.dl-plate::after{content:"";position:absolute;inset:8px;border:1px solid color-mix(in srgb,var(--dl-gold) 28%,transparent)}
+.dl-plate b{position:absolute;left:4%;bottom:-10%;font:600 47cqw/1 var(--g-serif-ja,var(--g-serif,"Yu Mincho",serif));letter-spacing:-.04em;white-space:nowrap;color:transparent;background:linear-gradient(180deg,color-mix(in srgb,var(--dl-gold) 70%,transparent),color-mix(in srgb,var(--dl-gold) 12%,transparent) 84%);-webkit-background-clip:text;background-clip:text;transition:transform .6s var(--dl-ease)}
+.dl-plate[data-v="1"] b,.dl-plate[data-v="3"] b{left:auto;right:4%}
+.dl-plate i{position:absolute;left:18px;right:18px;top:17px;overflow:hidden;font:500 10px/1.2 var(--g-serif,serif);font-style:normal;letter-spacing:.2em;text-transform:uppercase;white-space:nowrap;text-overflow:ellipsis;color:color-mix(in srgb,var(--dl-gold) 82%,transparent)}
+.dl-plate[data-v="1"] i,.dl-plate[data-v="3"] i{text-align:right}
 a:hover .dl-fig img{transform:scale(1.035);filter:saturate(1.05)}
-a:hover .dl-plate i:nth-child(2){transform:translate(8%,-6%) rotate(45deg)}
+a:hover .dl-plate b{transform:translateY(-3%)}
 
 .dl-meta{display:flex;align-items:center;gap:10px;font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:var(--g-t3)}
 .dl-meta b{color:var(--dl-red);font-weight:700;filter:brightness(1.35)}
@@ -205,6 +209,8 @@ a:hover .dl-plate i:nth-child(2){transform:translate(8%,-6%) rotate(45deg)}
 .rd-text[data-mode=tr] .rd-tr{font-size:16px;color:var(--g-t1)}
 .rd-t{cursor:pointer;transition:background .15s,color .15s;background:linear-gradient(var(--dl-gold),var(--dl-gold)) 0 100%/0 1px no-repeat}
 .rd-t:hover{background-size:100% 1px;color:var(--dl-gold)}
+/* 注音比底字宽时（「発表」上的「はっぴょう」），底字不被撑开成「発 表」：底字挨在一起、注音居中；假名之间再由 daily-view.js 的 fitRuby 收紧 */
+.rd-ja ruby,.rd-body h1 ruby{ruby-align:center}
 .rd-ja rt{font-size:.5em;color:var(--g-t3);letter-spacing:0;user-select:none;-webkit-user-select:none}
 .rd-ja ::selection{background:color-mix(in srgb,var(--dl-red) 55%,transparent);color:#fff}
 .rd-wait{color:var(--g-t3);font-size:13px}

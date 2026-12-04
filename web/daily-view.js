@@ -36,9 +36,16 @@ function ago(iso,locale){
  if(min<60)return {zh:`${min} 分钟前`,ja:`${min} 分前`,en:`${min} min ago`}[locale];const h=Math.round(min/60);
  if(h<48)return {zh:`${h} 小时前`,ja:`${h} 時間前`,en:`${h} h ago`}[locale];const d=new Date(t);return `${d.getMonth()+1}/${d.getDate()}`;
 }
-/* geometric placeholder when a story has no picture: deterministic per title */
-function plate(seed){let h=0;for(const c of seed)h=(h*31+c.charCodeAt(0))>>>0;return `<span class="dl-plate" data-v="${h%4}" aria-hidden="true"><i></i><i></i><i></i></span>`;}
-function figure(n,esc){return n.image?`<span class="dl-fig${n.sensitive?' is-sensitive':''}"><img src="${esc(n.image)}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.parentNode.classList.add('dl-fig-fail')">${plate(n.title)}</span>`:`<span class="dl-fig dl-fig-fail">${plate(n.title)}</span>`;}
+/* 没有配图的新闻（联网服务没取到，或者图片载入失败）用的默认图：像杂志封面一样把标题开头的两个字放大裁切，
+   上面一行小字是来源；底色按标题固定在四种里取一种。之前是红方块、黄圈、三角的几何占位图（v1.4.29 实测）。 */
+export function plateGlyphs(title){
+ const text=String(title||'').replace(/[\s　「」『』【】（）()〈〉《》［］\[\]“”"'’‘・･、。，．,.!！?？:：;；~〜～…‥\-–—―/／|｜*＊#＃&＆+＋=＝<>＜＞]/gu,'');
+ const han=text.match(/\p{sc=Han}{2,}/u);if(han)return [...han[0]].slice(0,2).join('');
+ const kana=text.match(/[\p{sc=Hiragana}\p{sc=Katakana}ー]{2,}/u);if(kana)return [...kana[0]].slice(0,2).join('');
+ return [...text].slice(0,2).join('').toUpperCase();
+}
+function plate(n,esc){let h=0;for(const c of String(n.title||''))h=(h*31+c.charCodeAt(0))>>>0;return `<span class="dl-plate" data-v="${h%4}" aria-hidden="true"><b>${esc(plateGlyphs(n.title))}</b><i>${esc(n.source||'')}</i></span>`;}
+function figure(n,esc){return n.image?`<span class="dl-fig${n.sensitive?' is-sensitive':''}"><img src="${esc(n.image)}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.parentNode.classList.add('dl-fig-fail')">${plate(n,esc)}</span>`:`<span class="dl-fig dl-fig-fail">${plate(n,esc)}</span>`;}
 function meta(n,locale,esc){return `<span class="dl-meta"><b>${esc(n.source)}</b>${n.date?`<time datetime="${esc(n.date)}">${esc(ago(n.date,locale))}</time>`:''}</span>`;}
 export function newsHTML(items,{locale,esc,w}){
  if(!items.length)return `<p class="dl-none">${w.noNews}</p>`;
@@ -52,6 +59,12 @@ export function newsHTML(items,{locale,esc,w}){
 export function rubyHTML(surface,reading,esc){
  const s=String(surface||''),r=String(reading||''),split=globalThis.MeguLitFurigana?.splitReading;
  if(!s||!r||r==='*')return esc(s);
+ /* 底字和注音各有多宽（以底字的字宽计）：半角字符约半个字宽，注音字号是底字的一半 */
+ const wide=text=>[...text].reduce((sum,ch)=>sum+(ch<=''?.55:1),0),over=(base,kana)=>[...kana].length*.5-wide(base);
+ /* 带数字的词，读音放不下就不注音：「2026年」的读音有十一个假名，压在三个字宽的底字上会把一行撑开、和旁边的注音
+    连成一长串（v1.4.29 实测：「本日（2026年12月3日）」被撑成「2026　年　12 月3日」）。「3日（みっか）」「1人（ひとり）」
+    这类放得下的照常注音；放不下的（年份、「12月」「10分」）读法点一下在点读框里看。 */
+ if(/[0-9０-９]/.test(s)&&over(s,r)>.25)return esc(s);
  const segs=split?split(s,r):(/\p{sc=Han}/u.test(s)&&r!==s?[{start:0,end:[...s].length,reading:r}]:[]);
  if(!segs.length)return esc(s);
  const chars=[...s];let html='',pos=0;
@@ -61,6 +74,20 @@ export function rubyHTML(surface,reading,esc){
   pos=g.end;
  }
  return html+esc(chars.slice(pos).join(''));
+}
+/* 排好以后量一遍：注音比底字宽的（「発表」上的「はっぴょう」），把假名之间收紧到正好和底字一样宽，每个假名最多收注音字号的 15%；
+   还放不下的由 daily.css 的 ruby-align:center 分到词的两侧。这样底字不被撑开成「発 表」，词的前后也没有多出来的空隙。
+   先量后改，不在循环里来回触发排版。 */
+let rubyRuler;
+export function fitRuby(root){
+ const list=[...root.querySelectorAll('ruby')].map(ruby=>{const rt=ruby.querySelector('rt'),base=ruby.firstChild?.nodeType===3?ruby.firstChild.data:'';return rt&&base?{ruby,rt,base}:null;}).filter(Boolean);
+ if(!list.length)return;
+ const ctx=(rubyRuler||=document.createElement('canvas').getContext('2d'));
+ for(const item of list){item.rt.style.letterSpacing=item.rt.style.marginRight='';}
+ for(const item of list){const cs=getComputedStyle(item.ruby);ctx.font=`${cs.fontStyle} ${cs.fontWeight} ${cs.fontSize} ${cs.fontFamily}`;
+  item.extra=item.rt.getBoundingClientRect().width-ctx.measureText(item.base).width-(parseFloat(cs.letterSpacing)||0)*[...item.base].length;
+  item.kana=[...item.rt.textContent].length;item.size=parseFloat(getComputedStyle(item.rt).fontSize)||0;}
+ for(const {rt,extra,kana,size} of list){if(extra<=.5||kana<2)continue;const tight=Math.min(size*.15,extra/kana).toFixed(2);rt.style.letterSpacing=rt.style.marginRight=`-${tight}px`;}
 }
 export function wordsHTML(words,{esc,w,locale='zh'}){
  if(!words.length)return `<p class="dl-none">${w.noWords}</p>`;
@@ -127,7 +154,7 @@ export function openReader(item,{api,locale,esc,toast,lookup,openSettings}){
  root.querySelector('[data-rd-orig]').onclick=()=>api('daily_open',{url:item.link}).catch(()=>toast?.('…'));
  const ink=()=>{const on=root.querySelector('[data-rd-mode][aria-selected=true]'),bar=root.querySelector('.rd-mode-ink');if(on&&bar){bar.style.width=on.offsetWidth+'px';bar.style.transform=`translateX(${on.offsetLeft}px)`;}};requestAnimationFrame(ink);
  const setMode=m=>{mode=m;root.querySelectorAll('[data-rd-mode]').forEach(x=>x.setAttribute('aria-selected',String(x.dataset.rdMode===m)));ink();};
- const paint=()=>{if(!data)return;text.dataset.mode=mode;text.innerHTML=(machine&&mode!=='ja'&&!mtHidden?`<aside class="rd-mt" role="note"><span>${w.mtNote}</span><button type="button" class="rd-link" data-rd-mt-go>${w.mtGo}</button><button type="button" class="rd-mt-x" data-rd-mt-x aria-label="${w.mtClose}" title="${w.mtClose}">×</button></aside>`:'')+data.paragraphs.map((p,i)=>`<div class="rd-p" data-i="${i}">${mode!=='tr'?`<p class="rd-ja" lang="ja">${paragraphHTML(p,esc)}</p>`:''}${mode!=='ja'?`<p class="rd-tr">${tr?esc(tr[i]||''):'<span class="rd-shimmer"></span>'}</p>`:''}</div>`).join('');};
+ const paint=()=>{if(!data)return;text.dataset.mode=mode;text.innerHTML=(machine&&mode!=='ja'&&!mtHidden?`<aside class="rd-mt" role="note"><span>${w.mtNote}</span><button type="button" class="rd-link" data-rd-mt-go>${w.mtGo}</button><button type="button" class="rd-mt-x" data-rd-mt-x aria-label="${w.mtClose}" title="${w.mtClose}">×</button></aside>`:'')+data.paragraphs.map((p,i)=>`<div class="rd-p" data-i="${i}">${mode!=='tr'?`<p class="rd-ja" lang="ja">${paragraphHTML(p,esc)}</p>`:''}${mode!=='ja'?`<p class="rd-tr">${tr?esc(tr[i]||''):'<span class="rd-shimmer"></span>'}</p>`:''}</div>`).join('');fitRuby(text);};
  let trBusy=false;const needTr=async()=>{
   if(trBusy||mode==='ja'||!data||tr&&data.paragraphs.every((p,i)=>!p.text.trim()||tr[i]))return;
   trBusy=true;
