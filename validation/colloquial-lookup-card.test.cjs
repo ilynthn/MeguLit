@@ -37,9 +37,13 @@ const JM=[
  {id:26,spellings:['寒い'],readings:['さむい'],pos:ADJ,freq_rank:1200},
  {id:27,spellings:['違う'],readings:['ちがう'],pos:V5('u'),freq_rank:90},
  {id:28,spellings:[],readings:['ええ'],pos:['interjection (kandoushi)'],freq_rank:1000},
+ {id:29,spellings:['神様'],readings:['かみさま'],pos:['noun (common) (futsuumeishi)']},
+ {id:30,spellings:['知る'],readings:['しる'],pos:V5('ru')},
 ];
 // The lookup card itself: SudachiDict leaves the word unknown (one token, not in JMdict); before core/colloquial.cjs the card was empty.
 const SUDACHI={
+ '神様に夜明を知らせる':[['神','カミ','名詞,普通名詞,一般,*,*,*'],['様','サマ','接尾辞,名詞的,一般,*,*,*'],['に','ニ','助詞,格助詞,*,*,*,*'],['夜明','ヨアケ','名詞,普通名詞,一般,*,*,*'],['を','ヲ','助詞,格助詞,*,*,*,*'],['知ら','シラ','動詞,一般,*,*,五段-ラ行,未然形-一般','知る'],['せる','セル','助動詞,*,*,*,下一段-サ行,終止形-一般']],
+ '神様が見た':[['神','カミ','名詞'],['様','サマ','接尾辞'],['が','ガ','助詞'],['見','ミ','動詞,一般,*,*,上一段-マ行,連用形-一般','見る'],['た','タ','助動詞,*,*,*,助動詞-タ,終止形-一般']],
  '舐めんなし！':[['舐めんなし','ナメンナシ','名詞,普通名詞,一般,*,*,*'],['！','！','補助記号,句点,*,*,*,*']],
  'ええやん':[['ええやん','エエヤン','名詞,普通名詞,一般,*,*,*']],
  '食べるぽよ':[['食べる','タベル','動詞,一般,*,*,下一段-バ行,終止形-一般'],['ぽよ','ポヨ','名詞,普通名詞,一般,*,*,*']],
@@ -84,4 +88,20 @@ test('AI gloss: one line from the context model, kind gloss, cached',async()=>{
  assert.deepEqual([r.kind,r.text],['gloss','别小看我（山梨方言，＝舐めるなよ）']);
  assert.match(JSON.parse(body.messages[1].content).instruction,/本地辞书查不到/);assert.equal(body.max_tokens,200);
  await ask();assert.equal(calls,1,'the second ask is served from the cache');
+});
+
+test('点读合成词只显示该词的读音和活用，后面的动词保留自己的活用', async t => {
+ const dir=fs.mkdtempSync(path.join(os.tmpdir(),'megulit-word-forms-'));
+ t.after(()=>fs.rmSync(dir,{recursive:true,force:true}));
+ const L=learning(dir);
+ for(const [text,verb,form] of [['神様に夜明を知らせる','知','使役形'],['神様が見た','見','た形／过去形']]){
+  for(const position of [0,1]){
+   const noun=await L.request('lookup_at_position',{text,position},'zh');
+   assert.equal(noun.surface,'神様');
+   assert.deepEqual(noun.morphology.forms,[]);
+   assert.equal(noun.morphology.reading,'かみさま');
+  }
+  const inflected=await L.request('lookup_at_position',{text,position:text.indexOf(verb)},'zh');
+  assert.ok(inflected.morphology.forms.includes(form));
+ }
 });
