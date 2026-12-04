@@ -144,7 +144,14 @@ export function openPdfReader(host, { api, esc, locale, id, title, toast, lookup
   const comic = bindComic({ api, host, layer: stage, sheet: shell,
     pop: host.querySelector('.nv-comic-study'), esc, locale, id, title, toast, lookup, signal: cancellation.signal, loadPage: studyPage,
     /* 连续滚动或放大以后，在页面上拖动是移动页面；这时从对白外面起拖不算选字 */
-    dragPans: () => !!strip || zoom > 1 });
+    dragPans: () => !!strip || zoom > 1,
+    /* 漫画层认定这次拖动是选字（按在字旁边起拖）：放弃已经开始的拖动页面 / 按住放大，松手时那一下点击也不翻页 */
+    claimDrag: () => {
+      const state = gesture;
+      gesture = null;
+      if (state) { clearTimeout(state.timer); if (state.held) resize(state.zoom, state.anchor); }
+      suppressClick = true;
+    } });
   const settings=pdfSettingsState(id), prefs=()=>settings.values;
   const mode=()=>pdfMode(prefs().mode);
   const motionPreference = matchMedia('(prefers-reduced-motion: reduce)');

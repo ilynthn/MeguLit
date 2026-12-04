@@ -167,7 +167,7 @@ function editableBox(overlay, initial, label) {
   return {box,get quad(){return quad;}};
 }
 
-export function bindComic({ api, host, layer, sheet, pop, locale, id, title, esc, toast, lookup, signal, loadPage, dragPans = () => false }) {
+export function bindComic({ api, host, layer, sheet, pop, locale, id, title, esc, toast, lookup, signal, loadPage, dragPans = () => false, claimDrag = () => {} }) {
   const w = comicLabels[locale] || comicLabels.zh;
   const labels = studyLabels[locale] || studyLabels.zh;
   const correction=correctionLabels[locale]||correctionLabels.zh;
@@ -540,12 +540,12 @@ export function bindComic({ api, host, layer, sheet, pop, locale, id, title, esc
     if (!hitByButton.has(direct)) closeAll();
     if (event.button!==0) return;
     if (passage) {
-      /* 紧挨着字按下的：这次拖动是选字，不让页面跟着拖动 */
-      if (button!==direct) event.stopPropagation();
-      drag={passage,button,id:event.pointerId,x:event.clientX,y:event.clientY,moved:false};
+      /* 紧挨着字按下的（没按在字上）：阅读器这时已经把这一下当成拖动页面的开始（它的监听在里层，先收到），
+         所以真拖起来的那一刻要它放手（claim，见下面的 pointermove） */
+      drag={passage,button,id:event.pointerId,x:event.clientX,y:event.clientY,moved:false,claim:button!==direct};
     }
     /* 按在对白外面：页面这时不会跟着拖动（单页、没放大）的话，拖进哪一格对白就从那一格选起 */
-    else if (!dragPans()) drag={passage:null,button:null,id:event.pointerId,x:event.clientX,y:event.clientY,moved:false};
+    else if (!dragPans()) drag={passage:null,button:null,id:event.pointerId,x:event.clientX,y:event.clientY,moved:false,claim:true};
   },{signal});
   window.addEventListener('pointermove',event=>{
     if (drag?.id!==event.pointerId) return;
@@ -560,6 +560,8 @@ export function bindComic({ api, host, layer, sheet, pop, locale, id, title, esc
     if (!hitByButton.has(drag.button)) {drag=null;return;}
     if (!drag.moved) {
       drag.moved=true;
+      /* 这次拖动是选字：让阅读器取消它已经开始的拖动页面（本监听先于它的 pointermove 注册，这一下它还没来得及移动页面） */
+      if (drag.claim) claimDrag();
       drag.card=pick(drag.passage,drag.button);
       drag.from=charIndex(drag.card,drag.button,drag.x,drag.y);
     }
