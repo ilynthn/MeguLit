@@ -87,7 +87,7 @@ async function installedSize(current,fetcher=fetch){
  try{let r=await releaseFetch(fetcher,'tags/v'+String(current).replace(/^v/,''),10000);if(!r.ok&&base(current)!==String(current).replace(/^v/,''))r=await releaseFetch(fetcher,'tags/v'+base(current),10000);if(!r.ok)return 0;return asset(await r.json()).size||0;}catch{return 0;}
 }
 
-let state={phase:'idle'},job=null,found=null,pendingForced=null,launching=null,hotInstall=null;
+let state={phase:'idle'},job=null,found=null,announced='',pendingForced=null,launching=null,hotInstall=null;
 const status=()=>pendingForced?{phase:'downloading',received:0,total:0,hot:false}:{...state};
 
 /* v1.1.8 hotfixes: a release can be replaced in place under the same version. The package this install came from is
@@ -127,11 +127,11 @@ async function check(current,fetcher=fetch,root=''){current=String(current||'').
  const required=!!(p?.minVersion&&newer(p.minVersion,current));
  // The live policy can already name the new stable release while the package mirror still has the previous one.
  if(p&&newer(p.latest,current)&&(!releaseResult.value||newer(p.latest,releaseResult.value.version))){
-  found=null;
+  found=null;announced=p.latest;
   return {current,latest:p.latest,newer:true,required,policy:p,hot:false,silent:false,notes:'',page:'https://github.com/ilynthn/MeguLit/releases/latest'};
  }
  if(releaseResult.error)throw releaseResult.error;
- const rel=releaseResult.value,hotfix=isHotfix(root,rel,current),isNewer=newer(rel.version,current)||hotfix;
+ announced='';const rel=releaseResult.value,hotfix=isHotfix(root,rel,current),isNewer=newer(rel.version,current)||hotfix;
  /* a small package of only the changed files, when this install is exactly the one it was made from (hot-update.cjs) */
  const failed=isNewer?hotFailed(root,rel.version):'';
  const hot=isNewer&&!required&&root&&!failed&&require('./hot-update.cjs').fits(rel.hot,current,readInstalled(root))?rel.hot:null;
@@ -183,7 +183,8 @@ function start(root,current,fetcher=fetch,{forceLatest=false}={}){current=String
    const checked=!forceLatest&&found&&(newer(found.version,current)||found.hotfix);let rel=checked?found:await latest(fetcher,forceLatest);
    // Without a release from the last check (forced, or the check announced only the policy version while the mirror
    // lagged) the package must be the announced version: a stale mirror would install an older one than the notice said.
-   if(!checked){const p=await policy(fetcher,root);if(p?.latest&&newer(p.latest,rel.version))throw Error('UPDATE_CHECK_FAILED');}
+   const expected=forceLatest?(await policy(fetcher,root))?.latest:checked?'':announced;
+   if(expected&&newer(expected,rel.version))throw Error('UPDATE_CHECK_FAILED');
    if(!newer(rel.version,current)&&!rel.hotfix)throw Error('ALREADY_LATEST');
    const dir=path.join(root,'cache','update');fs.mkdirSync(dir,{recursive:true});
    const full=rel.digest;if(rel.useHot&&rel.hot)rel={...rel.hot,version:rel.version,isHot:true};
@@ -476,5 +477,5 @@ try{
  $lock.Dispose()
 }
 `;}
-function reset(){state={phase:'idle'};job=null;found=null;pendingForced=null;launching=null;hotInstall=null;}
+function reset(){state={phase:'idle'};job=null;found=null;announced='';pendingForced=null;launching=null;hotInstall=null;}
 module.exports={takeFailure,hotFail,hotFailed,refreshIcons,tidyRollback,sources,check,start,status,install,apply,newer,latest,installedSize,reset,launchScript,policy,downloadGroups};

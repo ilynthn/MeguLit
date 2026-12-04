@@ -109,7 +109,7 @@ test('forced download: a previous job cannot be installed by the forced dialog w
  const root=fs.mkdtempSync(path.join(process.env.TEMP||require('os').tmpdir(),'force-queue-')),bytes=Buffer.from('PK-full');let first,reads=0;
  const rel=v=>({tag_name:'v'+v,assets:[{name:`MeguLit-v${v}-win-x64.zip`,size:bytes.length,browser_download_url:`https://github.com/ilynthn/MeguLit/releases/download/v${v}/MeguLit-v${v}-win-x64.zip`}]});
  const fetcher=async url=>{if(url.endsWith('/policy'))return Response.json({latest:'1.4.23',minVersion:'1.4.21'});if(url.endsWith('/latest')){if(++reads===1)return new Promise(resolve=>{first=()=>resolve(Response.json(rel('1.4.22')));});return Response.json(rel('1.4.23'));}return {ok:true,url,headers:new Headers(),arrayBuffer:async()=>bytes};};
- try{u.reset();const previous=u.start(root,'1.4.16',fetcher);const forced=u.start(root,'1.4.16',fetcher,{forceLatest:true});assert.equal(u.status().phase,'downloading');assert.equal(u.status().hot,false);first();await assert.rejects(previous,/UPDATE_CHECK_FAILED/,'the stale 1.4.22 package is not the announced 1.4.23');const done=await forced;assert.equal(done.version,'1.4.23');assert.equal(done.phase,'ready');assert.equal(u.status().version,'1.4.23');}
+ try{u.reset();const previous=u.start(root,'1.4.16',fetcher);const forced=u.start(root,'1.4.16',fetcher,{forceLatest:true});assert.equal(u.status().phase,'downloading');assert.equal(u.status().hot,false);first();await previous;const done=await forced;assert.equal(done.version,'1.4.23');assert.equal(done.phase,'ready');assert.equal(u.status().version,'1.4.23');}
  finally{u.reset();fs.rmSync(root,{recursive:true,force:true});}
 });
 
