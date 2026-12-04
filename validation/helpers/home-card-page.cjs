@@ -7,7 +7,8 @@ const {startService,startWeb,startEdge,png}=require('../library-views-perf.cjs')
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));
 
 /* covers: [[topRGB,bottomRGB],...]; returns null when Edge is missing */
-async function openHome(t,{covers}){
+/* setup(service,games,temp) runs once the games have covers, before the page opens; chips is how many hand cards to wait for */
+async function openHome(t,{covers,setup,chips=Math.min(covers.length,10)}){
  const temp=fs.mkdtempSync(path.join(os.tmpdir(),'megu-card-'));const root=path.join(temp,'root');fs.mkdirSync(root);
  const service=startService(root);let web,edge;
  t.after(async()=>{await edge?.stop();web?.close();await service.stop();await sleep(300);try{fs.rmSync(temp,{recursive:true,force:true,maxRetries:10,retryDelay:300});}catch{}});
@@ -16,6 +17,7 @@ async function openHome(t,{covers}){
  const home=await service.call({action:'home'});
  for(const [i,g] of (home.games||[]).entries()){const file=path.join(temp,'c'+i+'.png');fs.writeFileSync(file,png(240,320,...covers[i%covers.length]));
   await service.call({action:'game_cover',id:g.id,path:file});}
+ if(setup)await setup(service,home.games||[],temp);
  web=await startWeb(service);
  try{edge=await startEdge(path.join(temp,'edge'));}catch(error){if(error.message==='EDGE_NOT_FOUND'){t.skip('Edge unavailable');return null;}throw error;}
  const {send,evaluate}=edge;
@@ -23,7 +25,7 @@ async function openHome(t,{covers}){
  await send('Emulation.setEmulatedMedia',{features:[{name:'prefers-reduced-motion',value:'no-preference'}]});
  await openAppPage(edge, 'home', `http://127.0.0.1:${web.address().port}/#%7B%7D`);
  const deadline=Date.now()+60000;
- while(!await evaluate(`!!document.querySelector('.tv-cover .tv-face')&&document.querySelectorAll('.tv-chip').length>=${Math.min(covers.length,10)}`).catch(()=>false)){
+ while(!await evaluate(`!!document.querySelector('.tv-cover .tv-face')&&document.querySelectorAll('.tv-chip').length>=${chips}`).catch(()=>false)){
   if(Date.now()>deadline)throw Error('home page with its cover card did not load');await sleep(200);}
  await sleep(2500);
  await evaluate(`(()=>{document.querySelectorAll('dialog').forEach(d=>{try{d.close();}catch{}d.remove();});const st=document.createElement('style');
