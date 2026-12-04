@@ -11,10 +11,12 @@ const internal=window.__TAURI_INTERNALS__,native=internal.invoke.bind(internal),
 window.__megulitPickExecutable=()=>native('pick_executable');
 const status=document.querySelector('#reader-status');let uiState={},context={},capsule={shown:false,right:0,bottom:0};let area={};
 const listeners={closed:new Set(),menu:new Set()};
+/* 阅读页上可点的控件在哪里（主窗口的 lookup-host.js 给，窗口坐标）：胶囊不压在它们上面 */
+let pageControls=()=>[];
 /* 胶囊：文库有自己的位置（右下角起，可拖走），不动游戏里那一个；只在阅读页打开时出现 */
 /* 设置面板：这里只有和书页有关的几页（校准、内嵌、对话记录、热键是游戏画面上的事），停在哪一页单独记，不动游戏里那一份 */
 window.__megulitReaderHost={kind:'library',view:()=>area,menu:{key:'megulit-menu-tab-library',tabs:['translate','learn','voice','misc']},capsule:{key:'megulit-capsule-library',home:{out:{on:true,x:1e5,y:1e5}},visible:()=>capsule.shown,
- area:()=>({w:innerWidth-capsule.right,h:innerHeight-capsule.bottom})}};
+ area:()=>({w:innerWidth-capsule.right,h:innerHeight-capsule.bottom}),obstacles:()=>{try{return pageControls()||[];}catch{return [];}}}};
 function deliver(result){for(const reply of result?.replies||[]){const fn=window.__megulitChinese?.[reply.method];if(typeof fn==='function')fn(...reply.args);}}
 function snapshot(){const values={...uiState};for(let i=0;i<localStorage.length;i++){const key=localStorage.key(i);if(stateKey(key))values[key]=localStorage.getItem(key);}return withOldNames(values);}
 const preserve=()=>{uiState=snapshot();api('preserve_ui',{values:uiState,megulitKeys:2}).catch(()=>{});};
@@ -81,6 +83,8 @@ try{
   menuOpen:()=>!!document.querySelector('.megulit-cn-dialog[open]'),
   closeMenu:()=>{if(document.querySelector('.megulit-cn-dialog[open]'))b.toggleGalMenu?.();},
   capsule:(shown,inset={})=>{/* 阅读页刚打开：让服务把语音引擎备好，第一次查词朗读不用等冷启动 */if(shown===true&&!capsule.shown)api('reader_message',{scope:'library',message:{type:'readingOpened'}}).catch(()=>{});capsule={shown:shown===true,right:Math.max(0,Number(inset.right)||0),bottom:Math.max(0,Number(inset.bottom)||0)};window.__megulitCapsule?.refresh();},
+  /* 阅读页告诉胶囊它的控件在哪；avoid 是页面刚变过（开了菜单），马上重新找位置 */
+  controls:fn=>{pageControls=typeof fn==='function'?fn:()=>[];window.__megulitCapsule?.avoid();},avoid:()=>window.__megulitCapsule?.avoid(),
   onClosed:fn=>{listeners.closed.add(fn);return()=>listeners.closed.delete(fn);},
   /* 设置面板收起时通知一次 */
   onMenuClosed:fn=>{listeners.menu.add(fn);return()=>listeners.menu.delete(fn);}

@@ -38,6 +38,19 @@
   return {x,y,fits:true,out:true};
  }
  const overlaps=(r,obs)=>obs.some(o=>r.x<o.x+o.w&&r.x+r.w>o.x&&r.y<o.y+o.h&&r.y+r.h>o.y);
+ /* floating on a page that has its own controls (books, comics, the daily paper; 2026-12-04: the pill sat on 全屏阅读 / 返回书籍 in the
+    comic menu and on a row of 今日热词): the free spot nearest to the wanted one, searched outward in STEP px over the whole area.
+    The wanted spot itself is returned while it is free, and also when nothing is free. */
+ function placeClear(want,size,screen,obs){
+  const lo=EDGE,hx=Math.max(lo,screen.w-EDGE-size.w),hy=Math.max(lo,screen.h-EDGE-size.h),free=(x,y)=>!overlaps({x,y,w:size.w,h:size.h},obs);
+  if(!obs.length||free(want.x,want.y))return want;
+  let best=null,dist=Infinity;
+  const xs=new Set([lo,hx]),ys=new Set([lo,hy]);
+  for(let x=want.x;x>=lo;x-=STEP)xs.add(x);for(let x=want.x;x<=hx;x+=STEP)xs.add(x);
+  for(let y=want.y;y>=lo;y-=STEP)ys.add(y);for(let y=want.y;y<=hy;y+=STEP)ys.add(y);
+  for(const y of ys){const dy=(y-want.y)*(y-want.y);if(dy>=dist)continue;for(const x of xs){const d=dy+(x-want.x)*(x-want.x);if(d<dist&&free(x,y)){dist=d;best={x,y};}}}
+  return best||want;
+ }
  /* nearest free spot along one axis, scanning outward from the wanted one in STEP px */
  function scan(want,lo,hi,rectAt,obs){
   if(hi<lo)return null;const start=clamp(want,lo,hi);
@@ -86,7 +99,7 @@
   return {prefs,send:null};
  }
  const shownAs=(prefs,ctx={})=>prefs.on||ctx.menu||ctx.held?'capsule':'handle';
- const core={KEY,STYLES,CORNERS,TOP,EDGE,PAD,clean,press,shownAs,overlaps,placeA,placeB,placeC,placeOut,outside,dropAt,snapCorner,sideOf,clip};
+ const core={KEY,STYLES,CORNERS,TOP,EDGE,PAD,clean,press,shownAs,overlaps,placeA,placeB,placeC,placeOut,placeClear,outside,dropAt,snapCorner,sideOf,clip};
 
  function install(window){
   const document=window.document;
@@ -339,8 +352,11 @@
   const screen=()=>{const a=host?.area?.();return {x:0,y:0,w:Math.min(window.innerWidth,Number(a?.w)||window.innerWidth),h:Math.min(window.innerHeight,Number(a?.h)||window.innerHeight)};};
   function target(g){
    if(prefs.out.on){
-    const sc=screen(),r=g.anchor,p=placeOut({x:prefs.out.x,y:prefs.out.y},{w:r.w,h:r.h},sc,{w:g.w,h:g.h,ax:r.x,ay:r.y}),cx=p.x+r.w/2,cy=p.y+r.h/2;
-    return {...p,side:sideOf(cx,sc),corner:snapCorner(cx,cy,sc),obs:[]};
+    const sc=screen(),r=g.anchor,p=placeOut({x:prefs.out.x,y:prefs.out.y},{w:r.w,h:r.h},sc,{w:g.w,h:g.h,ax:r.x,ay:r.y});
+    /* a host's page has controls of its own under this layer: the host lists them, the pill keeps off them and off the lookup card */
+    const obs=host?.obstacles?[...host.obstacles(),...obstacles()]:[];if(obs.length)Object.assign(p,placeClear(p,{w:r.w,h:r.h},sc,obs));
+    const cx=p.x+r.w/2,cy=p.y+r.h/2;
+    return {...p,side:sideOf(cx,sc),corner:snapCorner(cx,cy,sc),obs};
    }
    const f=view(),v={w:f.w,h:f.h},obs=obstacles(),local=obs.map(o=>({...o,x:o.x-f.x,y:o.y-f.y})),r=g.anchor;
    const p=cur.style==='a'?placeA(prefs.a.x*v.w,{w:r.w,h:r.h,y:TOP+r.y},v,local):cur.style==='b'?placeB(prefs.b.side,prefs.b.y*v.h,{w:r.w,h:r.h},v,local):placeC(prefs.c.corner,{w:r.w,h:r.h},v,local);
@@ -569,7 +585,7 @@
   document.fonts?.ready.then(()=>{if(cur.visible){cur.g=null;layout(true);if(cur.state)go(cur.state,{force:true,instant:true});}});
   build();
   window.__megulitCapsule={prefs:()=>({...prefs}),set:(p,o)=>setPrefs(p,o||{}),state:()=>({state:cur.state,style:cur.style,visible:cur.visible,tucked:cur.tucked,out:prefs.out.on,folded:folded(),side:rootEl.dataset.side||'',corner:(rootEl.dataset.v||'')+(rootEl.dataset.h||'')}),
-   rect:()=>{const g=geom();return g&&cur.pos?vp(shape(g,cur.state||'rest')):null;},refresh:()=>{cur.g=null;layout(true);refresh();},hold:state=>{cur.held=['open','rest'].includes(state)?state:'';settle();},dock,core};
+   rect:()=>{const g=geom();return g&&cur.pos?vp(shape(g,cur.state||'rest')):null;},refresh:()=>{cur.g=null;layout(true);refresh();},/* the host's page changed (a menu opened): look for a free spot now, not at the next tick */avoid:()=>layout(false),hold:state=>{cur.held=['open','rest'].includes(state)?state:'';settle();},dock,core};
   schedule();
  }
  return {core,install};
