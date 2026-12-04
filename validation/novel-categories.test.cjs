@@ -147,7 +147,7 @@ test('文库分类：手动 > 权威资料 > 文件特征，离线仍按本地�
   assert.deepEqual(shown({ kind: 'comic', genres: ['medical', 'romance'] }), [], '同时具备不了的组合没有书');
   const options = categoryOptions(books.map(book => [book.classification]), { kind: 'comic', sub: '', genres: ['drama'], themes: [], status: '' });
   const counts = list => Object.fromEntries(list.map(item => [item.key, item.count]));
-  assert.deepEqual(options.kinds, { '': 4, novel: 1, comic: 3 }, '大类后面是各自的本数');
+  assert.deepEqual(options.kinds, { '': 1, novel: 1, comic: 1 }, '按切换大类后实际保留的条件计数');
   assert.deepEqual(counts(options.sub), { seinen: 1 }, '细分只列当前大类下有书的');
   assert.deepEqual(counts(options.genres), { drama: 1, medical: 1 }, '已选「剧情」后，只列加选以后还有书的类型，数字是加选后的本数');
   assert.deepEqual(counts(options.themes), { work: 1 });
@@ -205,4 +205,70 @@ test('Bangumi 的平台、标签和レーベル也能给出细分、题材和完
   assert.deepEqual([manga.kind, manga.facets.sub.comic, manga.facets.status], ['comic', 'shoujo', 'finished']);
   const adapted = classification.fromRecords({ bangumi: { platform: '漫画', tags: ['少年漫画'] }, ndc: { ndc: '913' } }, true);
   assert.deepEqual([adapted.kind, adapted.source, adapted.facets.sub], ['novel', 'ndc', { novel: 'literature', comic: '' }], '有正文的书配到漫画条目时不采信，按 NDC 归文学');
+});
+
+test('分类更新时标明计数待定，完成后同一类型的数字与筛出的书架格数一致', async t => {
+  const { createCategoryBar } = await import('../web/novel-categories.js');
+  let click;
+  const nav = { setAttribute() {}, contains:() => false, querySelector:() => null,
+    addEventListener(type, callback) { if (type === 'click') click = callback; } };
+  const oldDocument = globalThis.document;
+  globalThis.document = { createElement:() => nav };
+  t.after(() => { if (oldDocument === undefined) delete globalThis.document; else globalThis.document = oldDocument; });
+  let shown;
+  const select = (facet, key) => click({ target:{ closest:() => ({ dataset:{ nvFacet:facet, nvKey:key } }) } });
+  const bar = createCategoryBar({ esc:String, locale:'zh', onChange:() => { shown=entries.filter(bar.matches).length; } });
+  const row = (kind, sub, genres) => [{ kind, sub, genres, themes:[], status:'' }];
+  const entries = [row('novel','literature',['satire']),row('novel','literature',[]),
+    row('comic','seinen',['drama']),row('comic','seinen',[]),row('comic','seinen',[])];
+  const count = (facet,key) => new RegExp('data-nv-facet="'+facet+'" data-nv-key="'+key+'"[^>]*>[^<]*<small>([^<]*)').exec(nav.innerHTML)?.[1];
+  bar.update(entries, classification.labels, true);
+  assert.equal(count('genres','drama'),'…');
+  assert.match(nav.innerHTML,/分类资料更新中/);
+  entries[3][0].genres = ['drama'];
+  bar.update(entries, classification.labels, false);
+  assert.equal(count('genres','drama'),'2');
+  select('genres','drama');
+  assert.equal(Number(count('kind','comic')),2);
+  select('kind','comic'); assert.equal(shown,2);
+  select('kind','novel'); assert.equal(shown,2);
+  assert.equal(Number(count('sub','literature')),shown);
+  select('sub','literature'); assert.equal(shown,2);
+  bar.update([], classification.labels, false);
+  bar.update(entries, classification.labels, false);
+  assert.equal(entries.filter(bar.matches).length,2,'清空搜索后仍保留选中的文学分类');
+});
+
+test('旧书目按已绑定的小说条目补标签，小说类型随书架保存并可离线筛选', async t => {
+  const root=fs.mkdtempSync(path.join(os.tmpdir(),'novel-old-tags-'));
+  const db=openStore(root);
+  t.after(() => { db.close();fs.rmSync(root,{recursive:true,force:true}); });
+  const bookTitle='羅生門', file=path.join(root,'story.epub');
+  fs.writeFileSync(file,epub(bookTitle,'芥川龍之介'));
+  const library=require('../services/novel/library.cjs'), online=require('../services/novel/online.cjs');
+  const { imported:[{id}] }=await library.importFiles(root,db,[file]);
+  library.setOnlineInfo(db,root,id,{subjectId:148304,title:bookTitle,platform:'小说',author:'芥川龍之介',fetchedAt:12},null);
+  const previous={status:'missing',at:Date.now(),matchVersion:3};
+  const providers=['bangumi','anilist','openlibrary','ndl','ndc','moegirl','weread','douban','shlibrary','anobii','bookmeter'];
+  const sources=Object.fromEntries(providers.map(key=>[key,{...previous}]));
+  sources.bangumi={status:'matched',at:12};
+  lookupState(root,id,{editionCheck:online.editionCheck,sources,cover:previous});
+  const calls=[];
+  const source={
+    cached:(_key,_ttl,load)=>load(),
+    request:async href=>{
+      const url=new URL(href);
+      if(url.pathname==='/v0/subjects/148304'){
+        calls.push(url.pathname);
+        return {id:148304,type:1,platform:'小说',name:bookTitle,tags:[{name:'讽刺',count:6},{name:'推理',count:1}]};
+      }
+      throw Error('fixture missing');
+    }
+  };
+  await online.enrich(root,{reviews:()=>source},id);
+  assert.deepEqual(calls,['/v0/subjects/148304']);
+  assert.deepEqual(library.shelf(db,root).books[0].classification.genres,['satire']);
+  assert.equal(library.readOnlineInfo(root,id).subjectId,148304);
+  await online.enrich(root,{reviews:()=>source},id);
+  assert.equal(calls.length,1,'同一份资料只迁移一次');
 });

@@ -300,6 +300,14 @@ const eligible = status => !status || status.status === 'pending' ||
   (status.status === 'missing' && Date.now() - status.at >= emptyRetry) ||
   (status.status === 'disabled' && Boolean(process.env.MEGULIT_SHLIBRARY_API_KEY?.trim()));
 
+function needsGenreTags(record, status) {
+  return Boolean(asId(record?.subjectId)) && !Array.isArray(record.tags) && !(status?.tagsRetryAt > Date.now());
+}
+function oldGenresDue(root, id, state) {
+  const status = state?.sources?.bangumi;
+  return status?.status === 'matched' && needsGenreTags(readOnlineInfo(root, id), status);
+}
+
 const communityMatchVersion = 3;
 const sourceEligible = (provider, status) => eligible(status) ||
   (chineseReviews.has(provider) && (status.matchVersion !== communityMatchVersion ||
@@ -472,7 +480,10 @@ async function enrich(root, runtime, id) {
     if (record) {
       records[provider] = record;
       states[provider] = { ...prior[provider], status: 'matched', at: prior[provider]?.at || record.fetchedAt || Date.now() };
-      if (chineseReviews.has(provider) && sourceEligible(provider, prior[provider])) pending.push(provider);
+      if (provider === 'bangumi' && needsGenreTags(record, prior[provider])) {
+        pending.push(provider);
+        states[provider].status = 'pending';
+      } else if (chineseReviews.has(provider) && sourceEligible(provider, prior[provider])) pending.push(provider);
     } else if (provider === 'shlibrary' && !process.env.MEGULIT_SHLIBRARY_API_KEY?.trim()) {
       states[provider] = { status: 'disabled', at: Date.now() };
     } else if (sourceEligible(provider, prior[provider])) {
@@ -501,17 +512,25 @@ async function enrich(root, runtime, id) {
     activeBook(root, id, db => {
       const current = readOnlineInfo(root, id, provider);
       const refreshFailed = Boolean(current && status === 'failed');
-      const update = record && (!current || (chineseReviews.has(provider) &&
-        current.recordId === records[provider]?.recordId && current.fetchedAt === records[provider]?.fetchedAt));
+      const bound = records[provider];
+      const sameRecord = current && bound && current.fetchedAt === bound.fetchedAt &&
+        (provider === 'bangumi' ? current.subjectId === bound.subjectId : current.recordId === bound.recordId);
+      const update = record && (!current ? !bound : sameRecord && (provider === 'bangumi' || chineseReviews.has(provider)));
       if (update) setOnlineInfo(db, root, id, records[provider] = { ...current, ...record, fetchedAt: Date.now() }, null, provider);
       else if (current) records[provider] = current;
       if (records[provider]) status = 'matched';
-      states[provider] = { status, at: Date.now(), ...(chineseReviews.has(provider) ? { matchVersion: communityMatchVersion, refreshFailed } : {}) };
+      states[provider] = { status, at: Date.now(), ...(provider === 'bangumi' && refreshFailed ? { tagsRetryAt: Date.now() + errorRetry } : {}),
+        ...(chineseReviews.has(provider) ? { matchVersion: communityMatchVersion, refreshFailed } : {}) };
       pending.splice(pending.indexOf(provider), 1);
       lookupState(root, id, snapshot());
     });
   }
-  const bangumi = fill('bangumi', () => matchCatalog(bangumiSourceForBook, 'bangumi', book, [], { accept: record => !adaptation(record) }));
+  const bangumi = fill('bangumi', async () => {
+    if (!records.bangumi) return matchCatalog(bangumiSourceForBook, 'bangumi', book, [], { accept: record => !adaptation(record) });
+    const detail = await getSubject(bangumiSourceForBook, records.bangumi.subjectId, true);
+    if (detail.subjectId !== records.bangumi.subjectId || adaptation(detail)) throw Error('NOVEL_ONLINE_NOT_BOOK');
+    return { tags: detail.tags };
+  });
   const ndl = fill('ndl', () => matchCatalog(source, 'ndl', book));
   const openLibrary = fill('openlibrary', () => matchCatalog(source, 'openlibrary', book));
   // AniList lists whole series, so it is asked for the title without the volume. A file with body text can only be the novel.
@@ -648,7 +667,7 @@ function schedule(root, runtime, ids, prioritize = false) {
     const last = lookupState(root, id);
     const fetchMissingCover = eligible(last?.cover) && activeBook(root, id, (_db, book) =>
       canFetchCover(book) && !readOnlineInfo(root, id)?.coverFile);
-    if (last && !uncorrected(last) && !fetchMissingCover && !providerKeys.some(key => sourceEligible(key, last.sources?.[key]))) continue;
+    if (last && !uncorrected(last) && !fetchMissingCover && !oldGenresDue(root, id, last) && !providerKeys.some(key => sourceEligible(key, last.sources?.[key]))) continue;
     const cover = fetchMissingCover ? { status: 'pending', at: Date.now() } : last?.cover;
     lookupState(root, id, { ...last, cover, pending: true });
     if (prioritize) queue.pending = new Set([id, ...queue.pending]);
@@ -684,7 +703,7 @@ const classificationSources = ['anilist', 'ndc'];
 function classify(root, runtime, ids) {
   schedule(root, runtime, ids.filter(id => {
     const state = lookupState(root, id);
-    return uncorrected(state) || classificationSources.some(key => eligible(state?.sources?.[key]));
+    return uncorrected(state) || classificationSources.some(key => eligible(state?.sources?.[key])) || oldGenresDue(root, id, state);
   }));
 }
 
@@ -694,7 +713,7 @@ function classifying(root, runtime, id) {
   if (!queue) return false;
   if (queue.pending.has(id)) return true;
   const sources = lookupState(root, id)?.sources;
-  return queue.running === id && classificationSources.some(key => (sources?.[key]?.status || 'pending') === 'pending');
+  return queue.running === id && (sources?.bangumi?.status === 'pending' || classificationSources.some(key => (sources?.[key]?.status || 'pending') === 'pending'));
 }
 
 function resume(root, runtime, ids) {

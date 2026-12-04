@@ -5,21 +5,21 @@
 const messages = {
   zh: {
     bar: '分类筛选', all: '全部', novel: '小说', comic: '漫画', kind: '分类', sub: '细分', genres: '类型', themes: '题材', status: '状态',
-    clear: '清除筛选', auto: name => `自动（${name}）`, unknown: '未判定', saved: '分类已更新',
+    updating: '分类资料更新中', clear: '清除筛选', auto: name => `自动（${name}）`, unknown: '未判定', saved: '分类已更新',
     sources: { anilist: '来自 AniList', bangumi: '来自 Bangumi', ndc: '来自国立国会图书馆分类', file: '按文件内容判断', manual: '手动设置' },
     facts: { artist: '作画', volumes: '卷数', serial: '连载', label: '书系', illustrator: '插画' },
     volumes: (count, complete) => complete ? `全 ${count} 卷` : `${count} 卷`
   },
   en: {
     bar: 'Category filters', all: 'All', novel: 'Novels', comic: 'Manga', kind: 'Category', sub: 'Subcategory', genres: 'Genres', themes: 'Themes', status: 'Status',
-    clear: 'Clear filters', auto: name => `Automatic (${name})`, unknown: 'Undetermined', saved: 'Category updated',
+    updating: 'Updating categories', clear: 'Clear filters', auto: name => `Automatic (${name})`, unknown: 'Undetermined', saved: 'Category updated',
     sources: { anilist: 'From AniList', bangumi: 'From Bangumi', ndc: 'From the National Diet Library classification', file: 'Judged from the file', manual: 'Set by you' },
     facts: { artist: 'Art', volumes: 'Volumes', serial: 'Serialized in', label: 'Imprint', illustrator: 'Illustration' },
     volumes: (count, complete) => complete ? `${count}, complete` : String(count)
   },
   ja: {
     bar: '分類フィルター', all: 'すべて', novel: '小説', comic: '漫画', kind: '分類', sub: '細分', genres: 'ジャンル', themes: '題材', status: '連載状況',
-    clear: '条件をクリア', auto: name => `自動（${name}）`, unknown: '未判定', saved: '分類を更新しました',
+    updating: '分類情報を更新中', clear: '条件をクリア', auto: name => `自動（${name}）`, unknown: '未判定', saved: '分類を更新しました',
     sources: { anilist: 'AniList より', bangumi: 'Bangumi より', ndc: '国立国会図書館の分類より', file: 'ファイルの内容から判定', manual: '手動で設定' },
     facts: { artist: '作画', volumes: '巻数', serial: '連載', label: 'レーベル', illustrator: 'イラスト' },
     volumes: (count, complete) => complete ? `全${count}巻` : `${count}巻`
@@ -38,6 +38,12 @@ export function matchesCategory(classes, { kind = '', sub = '', genres = [], the
     genres.every(key => item?.genres?.includes(key)) && themes.every(key => item?.themes?.includes(key)));
 }
 
+function selectingKind(entries, state, kind) {
+  if (state.kind === kind) return state;
+  const next = { ...state, kind, sub: '' };
+  return entries.some(classes => matchesCategory(classes, next)) ? next : { kind, ...emptyFacets() };
+}
+
 /* 每一项后面的数字是点下去以后书架会剩几格；点了会变空的不列出来。 */
 export function categoryOptions(entries, state) {
   const count = next => entries.filter(classes => matchesCategory(classes, next)).length;
@@ -49,7 +55,7 @@ export function categoryOptions(entries, state) {
       count: count({ ...state, [field]: state[field].includes(key) ? state[field] : [...state[field], key] }) }));
   const shown = list => list.filter(item => item.count || item.selected).sort((a, b) => b.count - a.count);
   return {
-    kinds: Object.fromEntries(['', ...kinds].map(kind => [kind, count({ kind })])),
+    kinds: Object.fromEntries(['', ...kinds].map(kind => [kind, count(selectingKind(entries, state, kind))])),
     sub: state.kind ? shown(single('sub')) : [],
     genres: shown(multiple('genres')), themes: shown(multiple('themes')).slice(0, 14), status: shown(single('status')),
     active: Boolean(state.sub || state.status || state.genres.length || state.themes.length)
@@ -65,15 +71,14 @@ export function createCategoryBar({ esc, locale, onChange }) {
   const state = { kind: '', ...emptyFacets() };
   let entries = [];
   let labels = {};
+  let pending = false;
 
   const chip = (facet, table) => item => `<button type="button" class="nv-chip" data-nv-facet="${facet}" data-nv-key="${esc(item.key)}" aria-pressed="${item.selected}">${
-    esc(categoryName(table, item.key, locale))}<small>${item.count}</small></button>`;
+    esc(categoryName(table, item.key, locale))}<small>${pending ? '…' : item.count}</small></button>`;
   const group = (facet, table, list) => list.length ? `<div class="nv-facet" role="group" aria-label="${esc(text[facet])}">
     <span class="nv-facet-label" aria-hidden="true">${esc(text[facet])}</span>${list.map(chip(facet, table)).join('')}</div>` : '';
 
   function draw() {
-    if (state.kind && !entries.some(classes => matchesCategory(classes, { kind: state.kind }))) state.kind = '';
-    if (!entries.some(classes => matchesCategory(classes, state))) Object.assign(state, emptyFacets());
     const options = categoryOptions(entries, state);
     const focused = element.contains(document.activeElement) ? { ...document.activeElement.dataset } : null;
     const scroll = element.querySelector('.nv-facets')?.scrollLeft || 0;
@@ -82,8 +87,9 @@ export function createCategoryBar({ esc, locale, onChange }) {
     element.innerHTML = `<div class="nv-cat-main">
       <div class="nv-kinds" role="group" aria-label="${esc(text.kind)}">${['', ...kinds].map(kind =>
         `<button type="button" class="nv-tool" data-nv-facet="kind" data-nv-key="${kind}" aria-pressed="${state.kind === kind}"${options.kinds[kind] ? '' : ' disabled'}>${
-          esc(text[kind || 'all'])}<small>${options.kinds[kind]}</small></button>`).join('')}</div>
+          esc(text[kind || 'all'])}<small>${pending && (kind || options.active) ? '…' : options.kinds[kind]}</small></button>`).join('')}</div>
       ${options.sub.length ? `<div class="nv-subkinds" role="group" aria-label="${esc(text.sub)}">${options.sub.map(chip('sub', labels.sub?.[state.kind])).join('')}</div>` : ''}
+      ${pending ? `<span role="status">${esc(text.updating)}</span>` : ''}
       ${options.active ? `<button type="button" class="nv-cat-clear" data-nv-facet="clear" data-nv-key="">${esc(text.clear)}</button>` : ''}
     </div>${facets ? `<div class="nv-facets">${facets}</div>` : ''}`;
     const strip = element.querySelector('.nv-facets');
@@ -99,8 +105,7 @@ export function createCategoryBar({ esc, locale, onChange }) {
     if (facet === 'clear') Object.assign(state, emptyFacets());
     else if (facet === 'kind') {
       if (state.kind === key) return;
-      /* 换大类时细分跟着清掉；类型、题材、状态在新大类下还有书就留着（draw 里判断）。 */
-      Object.assign(state, { kind: key, sub: '' });
+      Object.assign(state, selectingKind(entries, state, key));
     } else if (facet === 'sub' || facet === 'status') state[facet] = state[facet] === key ? '' : key;
     else state[facet] = state[facet].includes(key) ? state[facet].filter(item => item !== key) : [...state[facet], key];
     draw();
@@ -116,8 +121,9 @@ export function createCategoryBar({ esc, locale, onChange }) {
 
   return {
     element,
-    update(next, categoryLabels) {
+    update(next, categoryLabels, updating = false) {
       entries = next;
+      pending = updating;
       labels = categoryLabels || {};
       draw();
     },

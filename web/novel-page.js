@@ -571,7 +571,7 @@ export async function mountNovel(main, ctx) {
       try {
         const next = await loadShelf();
         if (!aliveNow() || tab !== 'shelf' || bookId || reading) return;
-        const signature = book => [book.cover, JSON.stringify(book.classifications || book.classification), ...(book.editions || []).map(edition => edition.id)].join('|');
+        const signature = book => [book.cover, book.classificationPending, JSON.stringify(book.classifications || book.classification), ...(book.editions || []).map(edition => edition.id)].join('|');
         const previous = new Map(shelf?.books.map(book => [book.id, signature(book)]));
         shelf = next;
         if (previous.size !== next.books.length || next.books.some(book => previous.get(book.id) !== signature(book))) renderShelf();
@@ -758,7 +758,6 @@ export async function mountNovel(main, ctx) {
     const versionClasses = book => book?.classifications || [book?.classification];
     const classesOf = book => book.collection ? book.collection.books.flatMap(id => versionClasses(shelved.get(id))) : versionClasses(book);
     categories.element.hidden = Boolean(collection) || !books.length;
-    if (!collection) categories.update(books.map(classesOf), shelf.categoryLabels);
     if (!books.length) {
       orderedShelf = [];
       releaseShelfFlow();
@@ -767,10 +766,15 @@ export async function mountNovel(main, ctx) {
       return;
     }
     const terms = normalizeSearch(query).trim().split(/\s+/).filter(Boolean);
-    const filtered = book => {
+    const scope = new Map(books.filter(book => {
       const text = normalizeSearch([book.title, book.author, ...(book.aliases || []), ...(book.editions || []).map(edition => edition.title)].join(' '));
-      return terms.every(term => text.includes(term)) && (Boolean(collection) || categories.matches(classesOf(book)));
-    };
+      return terms.every(term => text.includes(term));
+    }).map(book => [book.id, classesOf(book)]));
+    if (!collection) {
+      const pending = books.some(book => scope.has(book.id) && (book.collection
+        ? book.collection.books.some(id => shelved.get(id)?.classificationPending) : book.classificationPending));
+      categories.update([...scope.values()], shelf.categoryLabels, pending);
+    }
     const byTitle = (a, b) => collator.compare(a.title, b.title);
     const comparators = {
       recent: (a, b) => (b.lastOpenedAt ?? b.addedAt ?? 0) - (a.lastOpenedAt ?? a.addedAt ?? 0),
@@ -786,7 +790,7 @@ export async function mountNovel(main, ctx) {
       if (left !== right) return left - right;
       return collection && sort === 'recent' ? 0 : comparators[sort](a, b) || byTitle(a, b) || collator.compare(a.id, b.id);
     });
-    const matches = orderedShelf.filter(filtered);
+    const matches = orderedShelf.filter(book => scope.has(book.id) && (collection || categories.matches(scope.get(book.id))));
     if (!matches.length) {
       releaseShelfFlow();
       bodyEl.innerHTML = emptyState(w.noMatches, w.noMatchesHint);

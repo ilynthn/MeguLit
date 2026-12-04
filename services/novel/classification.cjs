@@ -30,6 +30,8 @@ const SUBKINDS = {
   }
 };
 const GENRES = {
+  satire: name('讽刺', 'Satire', '風刺', [], ['風刺', '社会讽刺']),
+  autobiographical: name('私小说', 'I-novel', '私小説', [], ['私小説']),
   romance: name('恋爱', 'Romance', '恋愛', ['Romance'], ['爱情', '纯爱']),
   fantasy: name('奇幻', 'Fantasy', 'ファンタジー', ['Fantasy'], ['幻想']),
   mystery: name('悬疑', 'Mystery', 'ミステリー', ['Mystery', 'Thriller'], ['推理', '本格']),
