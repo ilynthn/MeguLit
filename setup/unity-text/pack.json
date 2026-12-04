@@ -4,7 +4,7 @@
  "plugin": {
   "file": "MeguLitUnityText.dll",
   "source": "native/unitytext",
-  "commit": "76e19fb07f61a6c0a0142cd3384b0e7f7f34a373",
+  "commit": "77ad21999fddc2ca049a96cea7fbf46ae93ef364",
   "build": "native/unitytext/Build-UnityText.ps1"
  },
  "bepinex": {
