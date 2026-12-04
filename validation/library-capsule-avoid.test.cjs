@@ -2,6 +2,7 @@
 /* 书架 / 漫画 / 日报里的胶囊不压住阅读页自己的控件（v1.4.29 实测：漫画菜单打开后胶囊压在「全屏阅读 / 返回书籍」上，
    日报页压在今日热词的一行上）。阅读页把看得见、点得到的控件位置交给胶囊（web/lookup-host.js 的 pageControls），
    胶囊落点被占就挪到最近的空位，控件收起后回到原位（web/reader/modules/capsule.js 的 placeClear）。
+   日报那一处另有原因：在书里点顶栏去日报，阅读器被停放而胶囊没有收起；现在跟着阅读器一起停放（lookupHost.suspend）。
    真实的 lookup-host.js、reader/library.html 和阅读层模块在无头 Edge 里运行，后端是替身。没装 Edge 时跳过浏览器那一项。 */
 'use strict';
 const test = require('node:test'), assert = require('node:assert/strict');
@@ -56,7 +57,7 @@ const COVERED = `(()=>{const c=document.querySelector('iframe.mg-lookup-host').c
  const out=[...document.querySelectorAll('#menu,#full,#back')].filter(b=>{const r=b.getBoundingClientRect();return r.width>0&&r.left<c.x+c.w&&r.right>c.x&&r.top<c.y+c.h&&r.bottom>c.y;}).map(b=>b.textContent);
  return {covered:out,x:Math.round(c.x),y:Math.round(c.y),w:Math.round(c.w),h:Math.round(c.h)};})()`;
 
-test('胶囊让开阅读页的菜单按钮，菜单收起后回到原位；翻页热区和被盖住的按钮不算', { skip: !hasEdge && 'Edge not installed', timeout: 120000 }, async t => {
+test('胶囊让开阅读页的菜单按钮，菜单收起后回到原位；翻页热区和被盖住的按钮不算；阅读器停放时胶囊不留在别的页面上', { skip: !hasEdge && 'Edge not installed', timeout: 120000 }, async t => {
   const temp = fs.mkdtempSync(path.join(process.env.MEGULIT_WORK || os.tmpdir(), 'megulit-capsule-avoid-'));
   const server = await serve(), cdp = await startEdge(path.join(temp, 'edge'));
   t.after(async () => { try { await cdp.stop(); } finally { server.close(); await sleep(300); fs.rmSync(temp, { recursive: true, force: true, maxRetries: 10, retryDelay: 150 }); } });
@@ -85,4 +86,22 @@ test('胶囊让开阅读页的菜单按钮，菜单收起后回到原位；翻�
   assert.deepEqual({ x: closed.x, y: closed.y }, { x: home.x, y: home.y }, '菜单收起：回到原位');
   const controls = await cdp.evaluate(`host.pageControls().length`);
   assert.equal(controls, 1, '只有看得见、点得到的小控件算数（菜单按钮）；翻页热区和被盖住的按钮不算');
+
+  /* 在书里直接点顶栏去别的页面：阅读器被停放，胶囊不留在那一页上（实测留在日报页，压住今日热词）。
+     停放期间日报文章开关自己的胶囊；回到书里恢复原样。base 上没有 suspend，这一步什么也不做，下面的断言失败。 */
+  const VISIBLE = `document.querySelector('iframe.mg-lookup-host').contentWindow.__megulitCapsule.state().visible`;
+  await cdp.evaluate(`host.lookupHost.suspend?.(true);1`);
+  await sleep(600);
+  assert.equal(await cdp.evaluate(VISIBLE), false, '阅读器停放后，胶囊不留在别的页面上');
+  await cdp.evaluate(`host.lookupHost.capsule(true);1`);
+  await sleep(600);
+  assert.equal(await cdp.evaluate(VISIBLE), true, '停放期间日报文章照常显示自己的胶囊');
+  await cdp.evaluate(`host.lookupHost.capsule(false);1`);
+  await sleep(600);
+  assert.equal(await cdp.evaluate(VISIBLE), false, '日报文章关掉，胶囊收起');
+  await cdp.evaluate(`host.lookupHost.suspend(false);1`);
+  await sleep(900);
+  const back = await cdp.evaluate(COVERED);
+  assert.equal(await cdp.evaluate(VISIBLE), true, '回到书里，胶囊回来');
+  assert.deepEqual({ x: back.x, y: back.y }, { x: home.x, y: home.y }, '还在阅读器要的位置（右 12、下 96 的让位没丢）');
 });

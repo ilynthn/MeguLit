@@ -12,6 +12,8 @@ const SKIP = 'rt,rp,[data-reader-ruby],[data-lookup-skip]';
 
 let frame = null, ready = null, host = null;
 let capsule = { shown: false, inset: {} };
+/* 阅读器被停放（在书里直接点顶栏去了别的页面，回来接着读）时它要的胶囊状态 */
+let parked = null;
 const closed = new Set();
 
 /* 阅读页上可点的东西：胶囊浮在书页上面，不能压住它们（漫画菜单的「全屏阅读 / 返回书籍」、日报的今日热词） */
@@ -275,15 +277,23 @@ export function useLookupHost(other) {
   other?.onClosed?.(() => { clearHighlight(); for (const fn of closed) { try { fn(); } catch { /* 页面已经关了 */ } } });
 }
 
+function showCapsule(shown, inset = {}) {
+  capsule = { shown: shown === true, inset };
+  if (capsule.shown) mount().catch(error => console.error('lookup host', error));
+  host?.capsule(capsule.shown, capsule.inset);
+  if (!capsule.shown) { host?.close(); host?.closeMenu(); }
+}
+
 export const lookupHost = {
   word, range,
   close() { host?.close(); },
   /* 阅读页打开时显示胶囊；inset 是右边、下边要让开的宽度（阅读页自己的按钮） */
-  capsule(shown, inset = {}) {
-    capsule = { shown: shown === true, inset };
-    if (capsule.shown) mount().catch(error => console.error('lookup host', error));
-    host?.capsule(capsule.shown, capsule.inset);
-    if (!capsule.shown) { host?.close(); host?.closeMenu(); }
+  capsule: showCapsule,
+  /* 阅读器停放 / 回来：停放期间胶囊、点读框、设置面板都收起，不留在别的页面上（v1.4.29：在书里点顶栏去日报，
+     胶囊留在日报页上压住今日热词）；回来时恢复阅读器要的样子。停放期间别的阅读页（日报文章）照常用自己的胶囊。 */
+  suspend(on) {
+    if (on) { parked = capsule; showCapsule(false); }
+    else if (parked) { const back = parked; parked = null; showCapsule(back.shown, back.inset); }
   },
   /* 卡片收起时通知一次（阅读页用来去掉自己画的选中标记） */
   onClosed(fn) { closed.add(fn); return () => closed.delete(fn); }

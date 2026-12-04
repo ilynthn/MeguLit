@@ -12,6 +12,7 @@ import { capsuleSpringFrames } from './capsule-spring.js';
 import { applyShelfFlowSettings, bindNovelCover, novelCoverSource, bindShelfFlow, createCoverPreview, liftCoverForDetail, reducedMotion, shelfMotionPreference, readingDuration } from './novel-shelf.js';
 import { bindShelfDrag } from './novel-shelf-drag.js';
 import { bindBookCategory, categoryPicker, createCategoryBar } from './novel-categories.js';
+import { lookupHost } from './lookup-host.js';
 
 const SORT_KEY = 'megulit-novel-sort';
 const VIEW_KEY = 'megulit-novel-view';
@@ -1362,6 +1363,8 @@ export async function mountNovel(main, ctx) {
     readerHost.inert = next;
     setReadingLayout(!next);
     readerHost.dispatchEvent(new Event('reader-visibilitychange'));
+    /* 点读的胶囊和卡片跟着阅读器一起停放，不留在别的页面上 */
+    lookupHost.suspend(next);
     if (next && readerHost.contains(document.fullscreenElement)) void document.exitFullscreen().catch(() => {});
   }
 
