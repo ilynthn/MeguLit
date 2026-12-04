@@ -10,6 +10,6 @@ public class MeguLitUnityText : BaseUnityPlugin {
   enabled = core.Start(Path.GetDirectoryName(Info.Location));
   if (enabled) StartCoroutine(core.EndOfFrame());
  }
- void LateUpdate() { core.LateUpdate(); }
- void OnDestroy() { core.OnDestroy(); }
+ void LateUpdate() { WheelHold.Tick(); core.LateUpdate(); }
+ void OnDestroy() { core.OnDestroy(); WheelHold.Remove(); }
 }

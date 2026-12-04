@@ -56,6 +56,10 @@ public static class WheelHold {
  /* The same for the key messages of the window (WM_KEYDOWN, WM_CHAR; never WM_KEYUP or the WM_SYS* of Alt combinations). */
  public static bool DropsMessage(int message) { return mode == All && (message == WmKeyDown || message == WmChar); }
 
+ /* Every frame on Unity's main thread, the thread of the game window: the hook goes on once a hold was asked for. */
+ static bool tried;
+ public static void Tick() { if (mode != Off && !tried) { tried = true; Install(); } }
+
  /* Call on the thread that owns the game window (Unity's main thread). */
  public static bool Install() {
   if (hook != IntPtr.Zero) return true;
@@ -63,7 +67,7 @@ public static class WheelHold {
   hook = SetWindowsHookEx(3 /* WH_GETMESSAGE */, keep, IntPtr.Zero, GetCurrentThreadId());
   return hook != IntPtr.Zero;
  }
- public static void Remove() { mode = Off; if (hook != IntPtr.Zero) { UnhookWindowsHookEx(hook); hook = IntPtr.Zero; } }
+ public static void Remove() { mode = Off; if (hook != IntPtr.Zero) { UnhookWindowsHookEx(hook); hook = IntPtr.Zero; } tried = false; }
 
  static IntPtr Filter(int code, IntPtr wParam, IntPtr lParam) {
   try {
