@@ -181,3 +181,21 @@ test('removed naming edition yields its automatic collection title to a survivin
  dedupe.dedupe(db,root);
  assert.equal(series.snapshot(db,root).series[0].name,'My own collection');
 });
+
+test('permanently removing the naming edition updates its collection before the membership disappears',async t=>{
+ const {root,write,open}=fixture(t);
+ let db=open();
+ insert(db,'lead','Retired edition',write('Old/title.exe'),{key:'old',vndbId:'v321'},{launched:10});
+ insert(db,'current','Library title',write('Current/title.exe'),{key:'current',vndbId:'v321'});
+ db.close();db=open();
+ const collection=series.snapshot(db,root).series[0];
+ assert.equal(collection.name,'Retired edition');
+ db.close();
+ process.env.MEGULIT_ROOT=root;
+ const {dispatch}=require('../services/bridge.cjs');
+ assert.deepEqual(await dispatch({action:'remove_game',id:'lead',permanent:true}),{removed:'lead'});
+ db=open();
+ assert.equal(db.prepare("SELECT id FROM games WHERE id='lead'").get(),undefined);
+ const remaining=series.snapshot(db,root).series[0];
+ assert.deepEqual([remaining.id,remaining.name,remaining.count],[collection.id,'Library title',1]);
+});

@@ -743,6 +743,7 @@ async function dispatch(request,runtime=null) {
             if(game.legacy_id!=null)db.prepare(`DELETE FROM preserved_records WHERE
               (collection='media' AND json_extract(payload,'$.id')=?) OR
               (collection IN ('sessions','sentence_read_events','lookup_events','sentences','word_sentences') AND json_extract(payload,'$.media_id')=?)`).run(game.legacy_id,game.legacy_id);
+            require('./library-dedupe.cjs').refreshEditionTitles(db,game.id);
             db.prepare('DELETE FROM games WHERE id=?').run(game.id);
             db.exec('COMMIT');
             require('./sentence-scenes.cjs').removeGame(root,game.id);

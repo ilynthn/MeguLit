@@ -97,16 +97,17 @@ function editionTitle(title){
 }
 /* Keep the collection id, cover, ordering and edition notes. Only replace a name
    that belongs to a retired member and is no longer supported by a live edition. */
-function refreshEditionTitles(db){
- const rows=db.prepare(`SELECT s.id,s.name,g.title,g.removed_at
+function refreshEditionTitles(db,retiringId=null){
+ const rows=db.prepare(`SELECT s.id,s.name,g.title,(g.removed_at IS NOT NULL OR g.id IS ?) AS retired
    FROM series s JOIN series_memberships m ON m.series_id=s.id JOIN games g ON g.id=m.game_id
    WHERE s.source='automatic' AND s.recognition_key LIKE 'work:%'
-   ORDER BY s.id,g.hidden_at IS NOT NULL,m.custom_order,g.id`).all();
+   AND (? IS NULL OR s.id=(SELECT series_id FROM series_memberships WHERE game_id=?))
+   ORDER BY s.id,g.hidden_at IS NOT NULL,m.custom_order,g.id`).all(retiringId,retiringId,retiringId);
  const update=db.prepare('UPDATE series SET name=?,updated_at=? WHERE id=?');
  for(const members of Map.groupBy(rows,row=>row.id).values()){
-  const {id,name}=members[0],active=members.filter(row=>row.removed_at==null);
+  const {id,name}=members[0],active=members.filter(row=>!row.retired);
   if(!active.length||active.some(row=>editionTitle(row.title)===name))continue;
-  if(members.some(row=>row.removed_at!=null&&editionTitle(row.title)===name)){
+  if(members.some(row=>row.retired&&editionTitle(row.title)===name)){
    const next=active.map(row=>editionTitle(row.title)).find(Boolean);
    if(next)update.run(next,Date.now(),id);
   }
@@ -171,4 +172,4 @@ function keepMergedEditions(saved,next){
  if(!merged.length)return next;
  return {...next,variants:[...(next.variants||[]),...merged]};
 }
-module.exports={dedupe,plan,edition,keepMergedEditions};
+module.exports={dedupe,plan,edition,keepMergedEditions,refreshEditionTitles};
