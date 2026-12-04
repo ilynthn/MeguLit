@@ -87,7 +87,7 @@ internal sealed partial class UnityTextCore {
   else if (line.StartsWith("FORM ")) formRequest = line.Substring(5).Split('\t');
   else if (line.StartsWith("KEMCO ")) KemcoScope(line.Substring(6));
   else if (line.StartsWith("DRAW ") || line.StartsWith("EMB ")) DrawCommand(line);
-  else if (line.StartsWith("WHEEL ")) WheelHold.Mode = line.EndsWith("1") ? WheelHold.All : line.EndsWith("2") ? WheelHold.Up : WheelHold.Off; /* WheelHold.cs */
+  else WheelHold.Command(line);
  }
 
  // ---- engine-draw (docs/engine-draw-protocol.md): roles and the in-game replacement ------------------------------------

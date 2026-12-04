@@ -27,9 +27,21 @@ public static class WheelHold {
  /* Off: the game reads every wheel. All: every wheel is MeguLit's. Up: only an upward wheel is (it opens MeguLit's log). */
  public static int Mode { get { return mode; } set { mode = value == All || value == Up ? value : Off; } }
 
- public static bool Drops(int mode, int buttonFlags, int wheelDelta) {
-  if (mode == All) return (buttonFlags & (WheelFlag | HorizontalWheelFlag)) != 0;
-  return mode == Up && (buttonFlags & WheelFlag) != 0 && wheelDelta > 0;
+ /* A line of the plugin's control socket: WHEEL 0|1|2 (core/text-paths-unity.cjs wheelHold). */
+ public static bool Command(string line) {
+  if (line == null || !line.StartsWith("WHEEL ")) return false;
+  Mode = line.EndsWith("1") ? All : line.EndsWith("2") ? Up : Off;
+  return true;
+ }
+
+ /* Whether the game must not read this Raw Input packet (a RAWINPUT as GetRawInputData returns it) in the current state. */
+ public static bool Drops(byte[] rawInput, int length) {
+  int held = mode, header = 8 + IntPtr.Size * 2;
+  // RAWINPUTHEADER.dwType 0 is the mouse; RAWMOUSE: usFlags, (pad), usButtonFlags, usButtonData
+  if (held == Off || rawInput == null || length < header + 8 || BitConverter.ToInt32(rawInput, 0) != 0) return false;
+  int buttonFlags = BitConverter.ToUInt16(rawInput, header + 4), wheelDelta = BitConverter.ToInt16(rawInput, header + 6);
+  if (held == All) return (buttonFlags & (WheelFlag | HorizontalWheelFlag)) != 0;
+  return (buttonFlags & WheelFlag) != 0 && wheelDelta > 0;
  }
 
  /* Call on the thread that owns the game window (Unity's main thread). */
@@ -43,15 +55,12 @@ public static class WheelHold {
 
  static IntPtr Filter(int code, IntPtr wParam, IntPtr lParam) {
   try {
-   int held = mode;
    // MSG: hwnd, message, wParam, lParam. Only a message being removed from the queue is the one the game will handle.
-   if (code == 0 && held != Off && (wParam.ToInt64() & 1) != 0 && Marshal.ReadInt32(lParam, IntPtr.Size) == WmInput) {
+   if (code == 0 && mode != Off && (wParam.ToInt64() & 1) != 0 && Marshal.ReadInt32(lParam, IntPtr.Size) == WmInput) {
     IntPtr window = Marshal.ReadIntPtr(lParam), w = Marshal.ReadIntPtr(lParam, IntPtr.Size * 2), input = Marshal.ReadIntPtr(lParam, IntPtr.Size * 3);
-    uint header = (uint)(8 + IntPtr.Size * 2), size = (uint)packet.Length;
-    uint read = GetRawInputData(input, 0x10000003 /* RID_INPUT */, packet, ref size, header);
-    // RAWINPUTHEADER.dwType 0 is the mouse; RAWMOUSE: usFlags, (pad), usButtonFlags, usButtonData
-    if (read != 0xFFFFFFFFu && read >= header + 8 && BitConverter.ToInt32(packet, 0) == 0 &&
-        Drops(held, BitConverter.ToUInt16(packet, (int)header + 4), BitConverter.ToInt16(packet, (int)header + 6))) {
+    uint size = (uint)packet.Length;
+    uint read = GetRawInputData(input, 0x10000003 /* RID_INPUT */, packet, ref size, (uint)(8 + IntPtr.Size * 2));
+    if (read != 0xFFFFFFFFu && Drops(packet, (int)read)) {
      DefWindowProc(window, WmInput, w, input); // Windows frees the raw input packet here, as it would after the game handled it
      Marshal.WriteInt32(lParam, IntPtr.Size, 0);
     }
