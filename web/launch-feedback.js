@@ -16,10 +16,10 @@ const reasons={
  CARDINAL_TREE_EXIT_UNCONFIRMED:['无法确认后台阅读回放已安全退出，已暂停本次游戏启动并保留诊断日志。请通过「关于 → 一键上传问题反馈」发送日志','The background reader replay could not confirm a safe shutdown. Game launch is paused and diagnostic logs are retained. Send them through About → Report a problem','バックグラウンドの読書リプレイが安全に終了したことを確認できないため、ゲームの起動を中止し、診断ログを保持しています。「About → 問題を報告」からログを送信してください'],
  READER_STOP_INCOMPLETE:['伴读组件还没有确认完全退出，已暂停本次启动。请关闭游戏后重启 MeguLit，再重试','The reader components have not confirmed a complete shutdown. Launch is paused. Close the game, restart MeguLit, then retry','読書コンポーネントの終了を確認できないため起動を中止しました。ゲームを閉じて MeguLit を再起動し、再試行してください'],
  LIBRARY_MODE_UNAVAILABLE:['无法读取游戏库模式设置，已暂停本次启动。请检查配置文件后重试','Library mode settings could not be read. Launch is paused. Check the configuration and retry','ライブラリモードの設定を読み取れないため起動を中止しました。設定ファイルを確認し、再試行してください'],
- JAPANESE_EXECUTABLE_REQUIRED:['没有找到可用的日文原版启动程序。这份可能是纯汉化包。请安装日文原版并选择启动程序，或到「工具 → 日文原版恢复」从日文原版导入剧本。MeguLit 需要日文原文才能使用','A usable Japanese original executable is required. This may be a Chinese-only package. Install the Japanese release and choose its program, or import its script under Tools → Restore Japanese original.','中国語だけのパッケージかもしれません。日本語版をインストールして実行ファイルを選ぶか、「ツール → 日本語原版に戻す」で日本語版からシナリオを取り込んでください'],
+ JAPANESE_EXECUTABLE_REQUIRED:['没有找到可用的日文原版启动程序。这份可能是纯汉化包。请安装日文原版并选择启动程序，或到「工具 → 汉化版换回日文」从日文原版导入剧本。MeguLit 需要日文原文才能使用','A usable Japanese original executable is required. This may be a Chinese-only package. Install the Japanese release and choose its program, or import its script under Tools → Switch translated release to Japanese.','中国語だけのパッケージかもしれません。日本語版をインストールして実行ファイルを選ぶか、「ツール → 翻訳版を日本語に戻す」で日本語版からシナリオを取り込んでください'],
  PATCH_STATE_INVALID:['无法读取语言切换记录，请查看启动诊断日志','Could not read the language switch record. See the launch log','言語切替の記録を読めません。起動ログを確認してください'],
  PATCH_UNSAFE_PATH:['补丁文件夹包含异常路径，请从完整安装中选择启动程序','The patch contains an unsupported path. Choose the executable from a complete installation','未対応のパスが含まれています。完全なインストールの実行ファイルを選んでください'],
- CHINESE_PATCH_ACTIVE:['游戏文件夹里还装着汉化补丁，用日文程序启动会显示乱码。请到「工具 → 日文原版恢复」选这个游戏，点「恢复日文」后再启动','A Chinese patch is still installed in the game folder, so the Japanese program would show garbled text. Open Tools → Restore Japanese original, pick this game and choose Restore Japanese, then start it again','ゲームフォルダに中国語パッチが入ったままのため、日本語版で起動すると文字化けします。「ツール → 日本語原版に戻す」でこのゲームを選び「日本語に戻す」を実行してから起動してください'],
+ CHINESE_PATCH_ACTIVE:['游戏文件夹里还装着汉化补丁，用日文程序启动会显示乱码。请到「工具 → 汉化版换回日文」选这个游戏，点「恢复日文」后再启动','A Chinese patch is still installed in the game folder, so the Japanese program would show garbled text. Open Tools → Switch translated release to Japanese, pick this game and choose Restore Japanese, then start it again','ゲームフォルダに中国語パッチが入ったままのため、日本語版で起動すると文字化けします。「ツール → 翻訳版を日本語に戻す」でこのゲームを選び「日本語に戻す」を実行してから起動してください'],
  GAME_RUNNING:['请先关闭游戏窗口，再切换语言','Close the game before switching languages','ゲームを閉じてから言語を切り替えてください'],
  GAME_ELEVATION_REQUIRED:['检测到启动程序旁有管理员权限声明。如果启动受阻，可通过 Windows 启动并处理系统确认','This program has an administrator manifest. If launching is blocked, use Windows to open it and respond to any system prompt','管理者権限を要求する設定があります。起動できない場合は Windows から開いてシステムの確認に従ってください'],
  GAME_ELEVATION_CANCELLED:['已取消 Windows 的管理员确认，游戏没有启动。再点一次启动，在 Windows 弹窗里选「是」','The Windows elevation prompt was cancelled, so the game did not start. Start it again and choose Yes in the Windows prompt','Windows の管理者確認が取り消されたため起動していません。もう一度起動し、Windows の確認で「はい」を選んでください'],
@@ -60,7 +60,7 @@ const short={
  JAPANESE_EXECUTABLE_REQUIRED:['没找到日文原版启动程序，可能是纯汉化包。','No Japanese program found; this may be a Chinese-only package.','日本語版の実行ファイルが見つかりません。中国語のみのパッケージかもしれません。'],
  CHINESE_PATCH_ACTIVE:['游戏文件夹里还装着汉化补丁。','A Chinese patch is still installed in the game folder.','ゲームフォルダーに中国語パッチが残っています。']
 };
-/* the issues the game page's 日文原版恢复 dialog solves */
+/* the issues the game page's 汉化版换回日文 dialog solves */
 export const launchRestorable=error=>['JAPANESE_EXECUTABLE_REQUIRED','CHINESE_PATCH_ACTIVE'].includes(typeof error==='string'?error:error?.message);
 export const launchShort=(error,locale)=>{const code=typeof error==='string'?error:error?.message,full=launchReason(error,locale);const s=short[code]?.[locale==='zh'?0:locale==='ja'?2:1];if(s)return s;const first=full.split(/(?<=[。.!！])s*/)[0]||full;return first;};
 export const launchCopy=locale=>labels[locale]||labels.en;
