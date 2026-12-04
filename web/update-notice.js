@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import {hasUnsavedSettings} from './settings-autosave.js';
-/* Startup updates precede onboarding in a centered dialog; manual checks keep the corner card. A required update
-   waits for one click, then downloads the latest full package and restarts through the existing installer */
+/* A newer release takes the startup dialog before onboarding. The user can install it or explicitly keep this
+   version for the current run. Manual checks are also available from About. */
 const M={
  zh:{title:v=>`MeguLit v${v} 来了`,current:v=>`当前 v${v}`,size:mb=>`安装包 ${mb}`,bigger:'比当前版本大',smaller:'比当前版本小',same:'和当前版本差不多大',notes:'更新内容',downloading:'正在下载',verifying:'正在校验…',ready:'下载完成，已校验',restart:'重启并更新',later:'稍后',retry:'重试',failed:'下载失败',keep:'只替换程序文件，游戏库、学习记录和设置都会保留',closing:'MeguLit 即将关闭，更新完会自动重新打开',latest:'已经是最新版',checking:'正在检查…',page:'在 GitHub 查看',hotSize:mb=>`更新包 ${mb}，只含改动的文件`,hotGo:'立即更新',hotKeep:'不用重启：替换改动的文件，界面会刷新一下',hotApplying:'正在更新…',hotReader:'游戏正在运行，先退出游戏再更新',hotLater:'文件已更新，下次打开 MeguLit 时生效',hotDone:v=>`已更新到 v${v}`,hotDoneMore:'点开看更新内容',hotDoneClose:'关闭',hotDoneNone:'这次没有写更新说明'},
  ja:{title:v=>`MeguLit v${v} が出ました`,current:v=>`現在 v${v}`,size:mb=>`パッケージ ${mb}`,bigger:'今より大きい',smaller:'今より小さい',same:'今とほぼ同じサイズ',notes:'更新内容',downloading:'ダウンロード中',verifying:'検証中…',ready:'ダウンロード完了・検証済み',restart:'再起動して更新',later:'あとで',retry:'再試行',failed:'ダウンロードに失敗しました',keep:'プログラムだけを置き換えます。ライブラリ・学習記録・設定はそのままです',closing:'MeguLit を閉じて更新し、自動で開き直します',latest:'最新版です',checking:'確認中…',page:'GitHub で見る',hotSize:mb=>`更新パッケージ ${mb}（変更分のみ）`,hotGo:'今すぐ更新',hotKeep:'再起動は不要です。変更されたファイルだけを置き換え、画面が一度読み込み直されます',hotApplying:'更新中…',hotReader:'ゲームの実行中です。ゲームを終了してから更新してください',hotLater:'ファイルは更新済みです。次回の起動から反映されます',hotDone:v=>`v${v} に更新しました`,hotDoneMore:'クリックで更新内容を表示',hotDoneClose:'閉じる',hotDoneNone:'今回の更新内容の説明はありません'},
@@ -11,6 +11,32 @@ const U={
  zh:{title:'让惠惠帮你更新一下吧',required:'这本魔导书需要更新啦～此版本已不再接收反馈和适配探针，请更新后再继续',quick:'稍等一下，更新通常很快就好～下载完成后会自动安装、重启 MeguLit，再回来陪你',go:'立即更新',manual:'手动下载',available:'新版魔导书准备好啦～更新后，惠惠会继续陪你读下去',failed:'更新暂时没成功，别着急～点「重试」，或手动下载最新版'},
  ja:{title:'めぐみんに更新を任せてね',required:'この魔導書は更新が必要です。このバージョンからのフィードバック・適応プローブは受け付けていません。更新してから続けてね',quick:'少しだけ待ってね。通常はすぐに終わります。ダウンロード後、自動でインストールして MeguLit を再起動します',go:'今すぐ更新',manual:'手動ダウンロード',available:'新しい魔導書ができました。更新したら、また一緒に読もうね',failed:'更新がうまくいきませんでした。「再試行」か手動ダウンロードで、もう一度試してね'},
  en:{title:'Let Megumin help you update',required:'This grimoire needs an update. This version no longer accepts feedback or adaptation probes. Please update to continue',quick:'Just a little moment—updates usually finish quickly. After downloading, MeguLit will install the update and restart automatically',go:'Update now',manual:'Manual download',available:'Your new grimoire is ready. Update and we can keep reading together',failed:'The update didn’t finish this time. Try again, or download the latest version manually'}
+};
+const LEGACY={
+ zh:{
+  open:'继续使用旧版本',back:'返回更新',next:'继续确认',accept:'我选择本次继续使用旧版本',
+  risks:'旧版本有哪些限制？',blocked:'此版本无法提交反馈，也无法上传诊断和适配探针（HTTP 426）。',
+  threshold:'低于最低支持版本后，将无法提交反馈或上传诊断和适配探针（HTTP 426）。',
+  missing:'旧版缺少新游戏的适配和新版的错误修复。',fixes:'旧版的已知问题不会再修复。',packs:'新的适配包和 The Seed 可能与旧版不兼容。',
+  advice:'建议优先使用最新版',recommend:'除非最新版出现严重问题，否则强烈不建议使用旧版。',feedback:'如果最新版出了问题，请先通过最新版的「反馈」告诉我们。',
+  final:'这次启动继续用旧版？',once:'这个选择只对本次启动有效。下次打开 MeguLit 时，如果有新版，还会提示更新。'
+ },
+ ja:{
+  open:'旧版を使い続ける',back:'更新に戻る',next:'次の確認へ',accept:'今回は旧版を使い続けます',
+  risks:'旧版にはどんな制限がある？',blocked:'このバージョンではフィードバック、診断データ、ゲーム対応用のプローブを送信できません（HTTP 426）。',
+  threshold:'サポート対象より古いバージョンでは、フィードバック、診断データ、ゲーム対応用のプローブを送信できません（HTTP 426）。',
+  missing:'新しいゲームへの対応や新版の不具合修正は含まれません。',fixes:'旧版の既知の不具合は今後修正されません。',packs:'新しいゲーム対応パックや The Seed は旧版で動作しない場合があります。',
+  advice:'最新版の利用を推奨します',recommend:'最新版に重大な不具合がない限り、旧版は使わないでください。',feedback:'最新版に問題があれば、まず最新版の「フィードバック」からお知らせください。',
+  final:'今回は旧版を使い続けますか？',once:'この選択は今回の起動中のみ有効です。次回起動時も新版があれば、更新を案内します。'
+ },
+ en:{
+  open:'Keep using this version',back:'Back to update',next:'Continue anyway',accept:'I choose to use this version for this session',
+  risks:'What will I miss?',blocked:'This version cannot send feedback, diagnostics or adaptation probes (HTTP 426).',
+  threshold:'Versions below the minimum supported version cannot send feedback, diagnostics or adaptation probes (HTTP 426).',
+  missing:'Older versions miss out on new game support and bug fixes.',fixes:'Known issues in older versions will no longer be fixed.',packs:'New adaptation packs and The Seed may be incompatible.',
+  advice:'We recommend the latest version',recommend:'We strongly discourage using an older version unless the latest release has a serious problem.',feedback:'If the latest version has a problem, please report it through Feedback in that version first.',
+  final:'Use this version for this session?',once:'This choice lasts until you exit MeguLit. If an update is available the next time you open the app, we’ll ask again.'
+ }
 };
 /* Signed size change in MB, precise enough that a few KB does not read as 0.00 */
 const deltaMb=n=>{const v=n/1048576,a=Math.abs(v);return (v>=0?'+':'−')+(a<0.01?a.toFixed(3):a.toFixed(2))+' MB';};
@@ -39,6 +65,7 @@ function notesFor(body,locale){
 }
 
 let card=null,poll=0,disposeCard=null,activeClosed=Promise.resolve();
+let usingOldVersion=false;
 export const updateIsBlocking=()=>!!card?.matches?.('dialog[open]');
 export const updateIsRequired=()=>!!card?.classList.contains('upd-required');
 export async function afterStartupUpdate(check,{notice,ready}){
@@ -50,9 +77,41 @@ export async function afterStartupUpdate(check,{notice,ready}){
 }
 export function updateLocale(){const l=typeof document!=='undefined'?document.documentElement?.lang||'':'';return l.startsWith('ja')?'ja':l.startsWith('en')?'en':'zh';}
 
-export function render(info,{api,invoke,locale,consent=null,center=false}){
- const t=M[locale]||M.zh,u=U[locale]||U.zh,required=!!info.required;center=center||required;
- const message=info.policy?.message,explanation=required?(typeof message==='string'&&locale==='zh'?message:message?.[locale])||u.required:u.available;
+function confirmOldVersion(dialog,overview,go,words,blocked,accept){
+ const steps=[
+  [words.risks,[blocked?words.blocked:words.threshold,words.missing,words.fixes,words.packs]],
+  [words.advice,[words.recommend,words.feedback]],
+  [words.final,[words.once]]
+ ];
+ const panel=document.createElement('section'),originalLabel=dialog.getAttribute('aria-label');
+ panel.className='upd-confirm';
+ overview.hidden=true;
+ dialog.append(panel);
+ const back=()=>{
+  dialog.removeEventListener('cancel',back);
+  panel.remove();overview.hidden=false;
+  dialog.setAttribute('aria-label',originalLabel);
+  go.focus();
+ };
+ const showStep=index=>{
+  const [question,lines]=steps[index],title=`${index+1}/${steps.length} · ${question}`,last=index===steps.length-1;
+  dialog.setAttribute('aria-label',title);
+  const details=index===0?`<ul>${lines.map(line=>`<li>${esc(line)}</li>`).join('')}</ul>`:lines.map(line=>`<p>${esc(line)}</p>`).join('');
+  panel.innerHTML=`<h3>${esc(title)}</h3><div class="upd-confirm-details" id="upd-confirm-details">${details}</div>
+   <div class="upd-acts"><button type="button" class="upd-go" data-upd-back aria-describedby="upd-confirm-details">${esc(words.back)}</button>
+   <button type="button" class="upd-later" data-upd-next>${esc(last?words.accept:words.next)}</button></div>`;
+  const cancel=panel.querySelector('[data-upd-back]');
+  cancel.addEventListener('click',back);
+  panel.querySelector('[data-upd-next]').addEventListener('click',()=>{if(last)accept();else showStep(index+1);});
+  cancel.focus();
+ };
+ dialog.addEventListener('cancel',back);
+ showStep(0);
+}
+
+export function render(info,{api,invoke,locale,consent=null,center=false,required=!!info.required}){
+ const t=M[locale]||M.zh,u=U[locale]||U.zh,legacy=LEGACY[locale]||LEGACY.zh;center=center||required;
+ const message=info.policy?.message,explanation=info.required?(typeof message==='string'&&locale==='zh'?message:message?.[locale])||u.required:u.available;
  disposeCard?.();card?.remove();clearInterval(poll);
  if(required)consent=null;
  card=document.createElement(center?'dialog':'aside');const own=card;
@@ -62,17 +121,21 @@ export function render(info,{api,invoke,locale,consent=null,center=false}){
  const delta=info.delta==null?'':(Math.abs(info.delta)<51200?t.same:info.delta>0?t.bigger:t.smaller)+(locale==='en'?' (':'（')+deltaMb(info.delta)+(locale==='en'?')':'）');
  const notes=notesFor(info.notes,locale);
  const same=info.hotfix?({zh:'（热修复）',ja:'（修正版）',en:' (hotfix)'})[locale]||'':'';
- card.innerHTML=`${required?'':`<button type="button" class="upd-x" data-upd-close aria-label="${esc(t.later)}">×</button>`}
+ const overview=required?document.createElement('div'):own;
+ if(required){overview.className='upd-overview';own.append(overview);}
+ overview.innerHTML=`${required?'':`<button type="button" class="upd-x" data-upd-close aria-label="${esc(t.later)}">×</button>`}
   <h3>${esc(required?u.title:t.title(info.latest))}${esc(same)}</h3>
   <p class="upd-version">${esc(t.current(info.current))} → v${esc(info.latest)}</p>
   ${center?`<p class="upd-message">${esc(explanation)}</p>`:''}
-  <p class="upd-size">${info.hot?esc(t.hotSize(mb(info.hotSize||0))):`${esc(t.size(mb(info.size||0)))}${delta?` · <b class="${info.delta>0?'up':'down'}">${esc(delta)}</b>`:''}`}</p>
+  <p class="upd-size" ${info.size||info.hot?'':'hidden'}>${info.hot?esc(t.hotSize(mb(info.hotSize||0))):`${esc(t.size(mb(info.size||0)))}${delta?` · <b class="${info.delta>0?'up':'down'}">${esc(delta)}</b>`:''}`}</p>
   ${notes.length?`<div class="upd-notes" tabindex="0"><span>${esc(t.notes)}</span>${notes.map(n=>n.head?`<h4>${esc(n.text)}</h4>`:`<p>${esc(n.text)}</p>`).join('')}</div>`:''}
   <div class="upd-bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><i></i></div>
   <div class="upd-state" data-upd-state role="status" aria-live="polite">${esc(required?u.quick:t.downloading)}</div>
   ${required?`<p class="upd-reassure">${esc(u.quick)}</p>`:''}
   <p class="upd-keep" data-upd-keep>${esc(info.hot?t.hotKeep:t.keep)}</p>
-  <div class="upd-acts"><button type="button" class="upd-go" data-upd-go ${required?'':'disabled'}>${esc(required?u.go:info.hot?t.hotGo:t.restart)}</button>${required?'':`<button type="button" class="upd-later" data-upd-close>${esc(t.later)}</button>`}<button type="button" class="upd-later" data-upd-manual hidden>${esc(u.manual)}</button></div>`;
+  <div class="upd-acts"><button type="button" class="upd-go" data-upd-go ${required?'':'disabled'}>${esc(required?u.go:info.hot?t.hotGo:t.restart)}</button>
+   ${required?`<button type="button" class="upd-later" data-upd-legacy>${esc(legacy.open)}</button>`:`<button type="button" class="upd-later" data-upd-close>${esc(t.later)}</button>`}
+   <button type="button" class="upd-later" data-upd-manual hidden>${esc(u.manual)}</button></div>`;
  document.body.append(card);requestAnimationFrame(()=>card?.classList.add('in'));
  const bar=card.querySelector('.upd-bar'),fill=bar.querySelector('i'),state=card.querySelector('[data-upd-state]'),go=card.querySelector('[data-upd-go]');
  /* while the consent question is open the main button is 同意并下一步; the download's own button state waits in want */
@@ -83,10 +146,24 @@ export function render(info,{api,invoke,locale,consent=null,center=false}){
  const decided=on=>{asking=false;go.classList.remove('upd-agree');if(block)block.innerHTML=`<p class="upd-consent-done">${esc(on?t.cOn:t.cOff)}</p>`;go.disabled=want.disabled;go.textContent=want.text;go.dataset.mode=want.mode;};
  if(asking){go.disabled=false;go.textContent=t.cAgree;go.classList.add('upd-agree');}
  block?.querySelector('[data-upd-decline]')?.addEventListener('click',async()=>{try{await api('contrib_consent_set',{on:false,source:consent?.ask?'card':'beta-card'});}catch{}decided(false);});
- const dispose=()=>{clearInterval(poll);if(own.open)own.close();own.remove();if(card===own)card=null;finished();};
+ const dispose=()=>{clearInterval(poll);if(own.open)own.close();own.remove();if(card===own){card=null;disposeCard=null;}finished();};
  disposeCard=dispose;
  const close=()=>{if(required)return;dispose();};
  own.addEventListener('cancel',e=>{e.preventDefault();close();});
+ if(required){
+  // At startup a native close request can be non-cancelable before the first user interaction.
+  own.setAttribute('closedby','none');
+  own.addEventListener('keydown',event=>{
+   if(event.key!=='Escape')return;
+   event.preventDefault();
+   own.querySelector('[data-upd-back]')?.click();
+  });
+ }
+ const legacyButton=own.querySelector('[data-upd-legacy]');
+ legacyButton?.addEventListener('click',()=>confirmOldVersion(own,overview,go,legacy,info.required,()=>{
+  usingOldVersion=true;
+  dispose();
+ }));
  if(center){own.setAttribute('aria-modal','true');own.showModal();}
  card.querySelectorAll('[data-upd-close]').forEach(b=>b.addEventListener('click',close));
  const manual=card.querySelector('[data-upd-manual]');manual.addEventListener('click',()=>invoke('open_url',{url:/^https:\/\/github\.com\/ilynthn\/MeguLit\/releases(?:\/|$)/.test(info.page||'')?info.page:'https://github.com/ilynthn/MeguLit/releases/latest'}).catch(()=>{}));
@@ -99,9 +176,9 @@ export function render(info,{api,invoke,locale,consent=null,center=false}){
   fill.style.width=pct+'%';bar.setAttribute('aria-valuenow',String(pct));
   if(s.phase==='downloading'){state.textContent=total&&got>=total?t.verifying:`${t.downloading} ${mb(got)} / ${mb(total)} · ${pct}%`;}
   else if(s.phase==='ready'){clearInterval(poll);fill.style.width='100%';bar.classList.add('done');state.textContent=t.ready;setGo(false,s.hot?t.hotGo:t.restart,s.hot?'hot':'install');if(required)void installNow();}
-  else if(s.phase==='error'){if(info.hot&&!s.hot){/* the hot package failed: the retry fetches the full one */info.hot=false;const keep=card?.querySelector('[data-upd-keep]');if(keep)keep.textContent=t.keep;}clearInterval(poll);bar.classList.add('fail');state.textContent=u.failed+(s.error?' · '+s.error:'');manual.hidden=false;setGo(false,t.retry,'retry');}
+  else if(s.phase==='error'){if(info.hot&&!s.hot){/* the hot package failed: the retry fetches the full one */info.hot=false;const keep=card?.querySelector('[data-upd-keep]');if(keep)keep.textContent=t.keep;}clearInterval(poll);bar.classList.add('fail');state.textContent=u.failed+(s.error?' · '+s.error:'');manual.hidden=false;if(legacyButton)legacyButton.disabled=false;setGo(false,t.retry,'retry');}
  };
- const begin=async()=>{bar.classList.remove('fail','done');manual.hidden=true;setGo(true,t.downloading,want.mode);try{show(await api('update_start',{current:info.current,forceLatest:required}));}catch(e){show({phase:'error',error:String(e?.message||e)});return;}
+ const begin=async()=>{bar.classList.remove('fail','done');manual.hidden=true;if(legacyButton)legacyButton.disabled=true;setGo(true,t.downloading,want.mode);try{show(await api('update_start',{current:info.current,forceLatest:required}));}catch(e){show({phase:'error',error:String(e?.message||e)});return;}
   if(card!==own||bar.classList.contains('done')||bar.classList.contains('fail'))return;
   clearInterval(poll);let inflight=false;poll=setInterval(async()=>{if(card!==own)return;if(inflight)return;inflight=true;let timer;
    try{show(await Promise.race([api('update_status'),new Promise((resolve,reject)=>{timer=setTimeout(()=>reject(Error('UPDATE_STATUS_TIMEOUT')),15000);})]));}
@@ -194,15 +271,23 @@ export async function showUpdateFailure(api,toast){
  if(message)toast(message);
 }
 
-/* Called once at start (silent unless there is something new) and by About → Check for updates (reports either way).
-   Startup offers every update in the center before onboarding; manual checks retain the corner card. */
+/* The service's required flag describes the upload minimum. At startup, every newer stable version needs
+   a decision. A same-version package reissue keeps its normal update path. */
 export async function checkForUpdates({api,invoke,version,toast,manual=false,show=render,requiredPolicy=null}){
  const locale=updateLocale(),t=M[locale]||M.zh;
- const checking=api('update_check',{current:version});
- try{let info;try{info=await checking;}catch(error){if(!requiredPolicy)throw error;info={current:version,latest:requiredPolicy.latest,newer:true,required:true,policy:requiredPolicy};}
-  if(requiredPolicy)info={...info,required:true,silent:false,hot:false};
-  if(!info.newer&&!info.required){if(manual)toast?.(t.latest);return info;}
-  const closed=show(info,{api,invoke,locale,center:!manual||info.required});if(!manual)await closed;return info;
+ if(!manual&&usingOldVersion)return null;
+ try{
+  let info=await api('update_check',{current:version});
+  if(!info?.latest)return null;
+  if(!info.newer){if(manual)toast?.(t.latest);return info;}
+  // A pending check (including the relay's 426 poll) may finish after the last confirmation.
+  if(!manual&&usingOldVersion)return info;
+  if(requiredPolicy)info={...info,required:true,policy:requiredPolicy};
+  const required=!usingOldVersion&&(!!info.required||(!manual&&!info.hotfix));
+  if(required)info={...info,hot:false,silent:false};
+  const closed=updateIsRequired()?activeClosed:show(info,{api,invoke,locale,required,center:!manual||required});
+  if(!manual)await closed;
+  return info;
  }catch(error){if(manual)toast?.(t.failed+' · '+String(error?.message||error));return null;}
 }
 export {notesFor};
