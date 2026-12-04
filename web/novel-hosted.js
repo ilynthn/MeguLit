@@ -1,0 +1,129 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+const labels = {
+  zh: { title: '我的书库', manage: '管理连接', query: '搜索这座书库', search: '搜索', back: '返回', next: '下一页', read: '在线阅读', add: '加入书架',
+    done: '已加入书架', empty: '没有找到书籍', loading: '正在读取书库…', connect: '添加书库连接', error: '无法读取书库，请检查连接', searchMissing: '书库未提供搜索接口',
+    expired: '请重新打开书库后再试', folderError: '无法更新监视目录，请检查文件夹是否可访问', watch: '监视文件夹', unwatch: '停止监视', comic: '漫画', lastFolder: '上次导入', unavailable: '无法打开这本书的格式' },
+  en: { title: 'My libraries', manage: 'Manage connections', query: 'Search this library', search: 'Search', back: 'Back', next: 'Next page', read: 'Read online', add: 'Add to shelf',
+    done: 'Added to shelf', empty: 'No books found', loading: 'Loading library…', connect: 'Connect a library', error: 'Could not read library. Check the connection', searchMissing: 'This library does not provide search',
+    expired: 'Reopen the library and try again', folderError: 'Could not update the watched folder. Check that the folder is accessible', watch: 'Watch folder', unwatch: 'Stop watching', comic: 'Comic', lastFolder: 'Last import', unavailable: 'Unsupported book format' },
+  ja: { title: 'マイライブラリ', manage: '接続を管理', query: 'このライブラリを検索', search: '検索', back: '戻る', next: '次のページ', read: 'オンラインで読む', add: '本棚に追加',
+    done: '本棚に追加しました', empty: '本が見つかりません', loading: 'ライブラリを読み込み中…', connect: 'ライブラリに接続', error: 'ライブラリを読み込めません。接続を確認してください', searchMissing: 'このライブラリは検索に対応していません',
+    expired: 'ライブラリを開き直してください', folderError: '監視フォルダーを更新できません。フォルダーにアクセスできるか確認してください', watch: 'フォルダーを監視', unwatch: '監視を停止', comic: '漫画', lastFolder: '前回の読み込み先', unavailable: 'この形式の本を開けません' }
+};
+export const hostedLabels = locale => labels[locale] || labels.zh;
+
+export function hostedShelf(host, { api, locale, esc, toast, onRead, onAdded, onBack }) {
+  const w = hostedLabels(locale);
+  const call = (operation, args) => api('novel_hosted_library', { ...args, operation });
+  let generation = 0, timer, screen, libraries = [], current;
+  const history = [];
+  const msg = error => ({ HOSTED_SEARCH: w.searchMissing, HOSTED_EXPIRED: w.expired, HOSTED_FORMAT: w.unavailable }[error?.message] || w.error);
+  function reset(next) {
+    clearTimeout(timer);
+    screen = next;
+    host.toggleAttribute('data-nv-search-results', next === 'search');
+    host.replaceChildren();
+    host.hidden = !next;
+    return ++generation;
+  }
+  async function manage() {
+    try {
+      const { openConnections } = await import('./remote-connections.js');
+      await openConnections('books', () => { if (screen === 'browse') void browse(); }, { api, locale });
+    } catch (e) { toast(msg(e)); }
+  }
+  function enter(target) {
+    if (current) history.push(current);
+    current = target;
+    void browse(current);
+  }
+  function back() {
+    if (!history.length) { if (current) void browse(); else onBack(); return; }
+    current = history.pop();
+    void browse(current);
+  }
+  async function rows(list, place, revision, library, query, ref) {
+    place.textContent = w.loading;
+    let result;
+    try { result = await call('browse', { libraryId: library.id, query, ref }); }
+    catch (e) { if (revision === generation) place.textContent = msg(e); return; }
+    if (revision !== generation) return;
+    const buttons = result.items.map((item, i) => '<article class="nv-hosted-item"><div><strong>' + esc(item.title) + '</strong>' +
+      (item.author ? '<small>' + esc(item.author) + '</small>' : '') + '</div>' +
+      (item.kind === 'folder' ? '<button class="nv-ghost" data-folder="' + i + '" aria-label="' + esc(item.title) + '">›</button>' :
+        '<button class="nv-ghost" data-read="' + i + '">' + esc(w.read) + '</button><button class="nv-ghost" data-download="' + i + '">' + esc(w.add) + '</button>') + '</article>');
+    place.innerHTML = (buttons.join('') || '<p class="nv-hint">' + esc(w.empty) + '</p>') +
+      (result.next ? '<button class="nv-ghost" data-next>' + esc(w.next) + '</button>' : '');
+    place.onclick = async event => {
+      const button = event.target.closest('button');
+      if (!button || button.disabled || revision !== generation) return;
+      if (button.hasAttribute('data-next')) {
+        button.remove();
+        const next = document.createElement('div');
+        list.append(next);
+        void rows(list, next, revision, library, query, result.next);
+        return;
+      }
+      if (button.hasAttribute('data-folder')) {
+        const folder = result.items[Number(button.dataset.folder)];
+        current = screen === 'browse' ? current : undefined;
+        if (screen === 'search') list.dispatchEvent(new CustomEvent('hosted-folder', { bubbles: true, detail: { library, ref: folder.ref } }));
+        else enter({ library, ref: folder.ref, title: folder.title, query: '' });
+        return;
+      }
+      const download = button.hasAttribute('data-download'), item = result.items[Number(download ? button.dataset.download : button.dataset.read)];
+      button.disabled = true;
+      try {
+        const book = await call(download ? 'download' : 'read', { libraryId: library.id, ref: item.ref });
+        if (download) { onAdded(); if (revision === generation) { button.textContent = w.done; toast(w.done); } }
+        else if (revision === generation) await onRead(book.id, () => revision === generation);
+      } catch (e) { if (revision === generation) toast(msg(e)); }
+      finally { if (!download || button.textContent !== w.done) button.disabled = false; }
+    };
+  }
+  async function browse(target) {
+    const revision = reset('browse');
+    current = target;
+    host.innerHTML = '<div class="nv-local nv-secondary"><header class="nv-hosted-head"><button class="nv-ghost" data-back>' +
+      esc(w.back) + '</button><h2>' + esc(target?.title || target?.library?.name || w.title) +
+      '</h2><button class="nv-ghost" data-manage>' + esc(w.manage) + '</button></header><div data-catalog></div></div>';
+    host.querySelector('[data-back]').onclick = back;
+    host.querySelector('[data-manage]').onclick = manage;
+    const catalog = host.querySelector('[data-catalog]');
+    if (!target) {
+      history.length = 0;
+      try { libraries = (await call('list')).libraries; }
+      catch (e) { if (revision === generation) catalog.textContent = msg(e); return; }
+      if (revision !== generation) return;
+      if (!libraries.length) { catalog.innerHTML = '<button class="nv-primary">' + esc(w.connect) + '</button>'; catalog.firstChild.onclick = manage; return; }
+      for (const library of libraries) {
+        const button = document.createElement('button');
+        button.className = 'nv-ghost nv-hosted-source'; button.textContent = library.name + ' · ' + library.protocol.toUpperCase();
+        button.onclick = () => enter({ library, query: '' }); catalog.append(button);
+      }
+      return;
+    }
+    catalog.innerHTML = '<form class="nv-manual"><input aria-label="' + esc(w.query) + '" placeholder="' + esc(w.query) +
+      '" value="' + esc(target.query || '') + '"><button class="nv-ghost">' + esc(w.search) + '</button></form><div data-list><div></div></div>';
+    catalog.querySelector('form').onsubmit = event => { event.preventDefault(); enter({ library: target.library, query: catalog.querySelector('input').value.trim() }); };
+    const list = catalog.querySelector('[data-list]');
+    await rows(list, list.firstChild, revision, target.library, target.query || '', target.ref);
+  }
+  function search(query) {
+    const revision = reset(query ? 'search' : null);
+    if (!query) return;
+    timer = setTimeout(async () => {
+      let sources;
+      try { sources = (await call('list')).libraries; }
+      catch { if (revision === generation) host.textContent = w.error; return; }
+      if (revision !== generation) return;
+      for (const library of sources || []) {
+        const section = document.createElement('section'), heading = document.createElement('h3'), place = document.createElement('div');
+        heading.textContent = library.name; section.append(heading, place); host.append(section);
+        void rows(section, place, revision, library, query, null);
+      }
+    }, 300);
+  }
+  return { browse, search, hide: () => reset(null), restore: () => browse(current) };
+}
