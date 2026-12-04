@@ -33,11 +33,13 @@
  /* 2026-11-26 (QQ #1130, p0: the wheel over the lookup popup advanced the game; wheel up over the line no longer opened the log):
     every lookup popup (the card and the word tooltip) owns the wheel over its box; over the line the log decides (backlog.js) */
  const LOOKUPS='.megulit-selection-card,.lookup-tooltip';
+ /* 2026-12-04 (owner: 「log、Alt+T 菜单、点读框这些地方，鼠标放上去了就不要影响游戏了」): the capsule is a MeguLit panel as well */
+ const CAPSULE='.mg-cap,.mg-cap-hit';
  function wheelOwner(x,y) {
   const inLookup=[...document.querySelectorAll(LOOKUPS)].some(node=>{const style=getComputedStyle(node);if(style.visibility!=='visible'||style.display==='none')return false;
    const box=node.getBoundingClientRect();return box.width&&box.height&&x>=box.left&&x<box.right&&y>=box.top&&y<box.bottom;});
   const at=document.elementFromPoint(x,y),scroll=movedTranslationScroll(at),log=inLookup?'':window.__megulitChinese?.backlogWheelTarget?.(at)||'';
-  const panel=!!(inLookup||at?.closest(MENUS)||at?.closest(LOOKUPS)||scroll&&scroll.scrollHeight>scroll.clientHeight||log==='all');
+  const panel=!!(inLookup||at?.closest(MENUS)||at?.closest(LOOKUPS)||at?.closest(CAPSULE)||scroll&&scroll.scrollHeight>scroll.clientHeight||log==='all');
   return {panel,panelUp:!panel&&log==='up'};
  }
  window.__megulitResolveWheel=(id,x,y)=>{const owner=wheelOwner(x,y);window.__megulitTranslateRequest(JSON.stringify({type:'galWheelDecision',id,panel:owner.panel,panelUp:owner.panelUp}));};

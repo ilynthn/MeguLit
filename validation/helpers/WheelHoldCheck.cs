@@ -3,6 +3,8 @@
 // MeguLit's control socket as the Unity text plugin does and hands every line to the plugin's own wheel code
 // (native/unitytext/WheelHold.cs, found by reflection: a build without that file is a game with no wheel protection).
 // stdin: "wheel <delta>" moves the wheel once; stdout answers "read <n>": how many wheels the game read. "quit" ends.
+//        "key" presses a key once: "read <n>" counts the ways it reached the game (2: its Raw Input packet and its WM_KEYDOWN).
+//        A key is never injected: it is always handed to the game's message filter, in both modes.
 //   WheelHoldCheck <port>        the wheel is a Raw Input packet handed to the game's message filter: nothing touches the desktop
 //   WheelHoldCheck <port> live   a real wheel is injected (1/120 of a notch, marked) and swallowed by a low-level mouse hook as
 //                                MeguLit's ReaderPointerGate does; the game reads Raw Input behind the real message hook.
@@ -60,6 +62,11 @@ public class WheelHoldCheck : NativeWindow {
   BitConverter.GetBytes((ushort)0x400).CopyTo(packet, header + 4); BitConverter.GetBytes((short)delta).CopyTo(packet, header + 6);
   return true.Equals(Call("Drops", packet, packet.Length)) ? 0 : 1;
  }
+ static int KeyPress() {
+  int header = 8 + 2 * IntPtr.Size; var packet = new byte[header + 16];
+  BitConverter.GetBytes(1).CopyTo(packet, 0); BitConverter.GetBytes((ushort)0x1C).CopyTo(packet, header); BitConverter.GetBytes((ushort)0x0D).CopyTo(packet, header + 6);
+  return (true.Equals(Call("Drops", packet, packet.Length)) ? 0 : 1) + (true.Equals(Call("DropsMessage", 0x100)) ? 0 : 1);
+ }
  static int Live(int delta) {
   read = swallowed = 0;
   var input = new[] { new Input { Type = 0, Mouse = new MouseInput { Data = unchecked((uint)delta), Flags = 0x800, Extra = new UIntPtr(Mark) } } };
@@ -89,7 +96,8 @@ public class WheelHoldCheck : NativeWindow {
   Console.WriteLine("ready " + (Plugin == null ? "unprotected" : "plugin"));
   string request;
   while ((request = Console.ReadLine()) != null && request != "quit")
-   if (request.StartsWith("wheel ")) { int delta = int.Parse(request.Substring(6)); Console.WriteLine("read " + (live ? Live(delta) : Simulated(delta))); }
+   if (request == "key") Console.WriteLine("read " + KeyPress());
+   else if (request.StartsWith("wheel ")) { int delta = int.Parse(request.Substring(6)); Console.WriteLine("read " + (live ? Live(delta) : Simulated(delta))); }
   return 0;
  }
 }

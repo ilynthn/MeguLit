@@ -44,6 +44,9 @@ async function scenario(t,live){
  /* the game's side of one wheel notch: 1 = the game read it (and would advance), 0 = it never saw it */
  const wheel=async delta=>{await settle();const line=answer();game.stdin.write('wheel '+delta+'\n');return Number((await line).replace('read ',''));};
 
+ /* one key press: 2 = the game got it (its Raw Input packet and its WM_KEYDOWN), 0 = it never saw it */
+ const key=async()=>{await settle();const line=answer();game.stdin.write('key\n');return Number((await line).replace('read ',''));};
+
  const hooks=Object.create(HookNative.prototype);hooks.textPath=session;
  const reader={active:()=>true,gal:{hooks}};
  const p=page(message=>{if(message.type!=='galHitRegions')Reader.prototype.message.call(reader,message).catch(()=>{});});
@@ -56,13 +59,19 @@ async function scenario(t,live){
  if(first===-1){t.diagnostic('not run: this desktop let no injected wheel through (a window of higher integrity has the focus, or an isolated test desktop)');return;}
  assert.equal(first,0,'the pointer is on the lookup card: a wheel down must not reach the game (it advanced the dialogue)');
  assert.equal(await wheel(1),0,'nor a wheel up');
+ assert.equal(await key(),0,'nor a key pressed while the pointer rests on the card (the game keeps the keyboard focus)');
  p.state.at=line;p.pointer(550,550);
  assert.equal(await wheel(-1),1,'beside the card the game reads its wheel');
+ assert.equal(await key(),2,'and its keys');
  p.state.cards=[];p.state.log='up';p.pointer(551,551);
  assert.equal(await wheel(1),0,'on the line a wheel up opens MeguLit\'s log, not the game\'s');
  assert.equal(await wheel(-1),1,'a wheel down there still advances the game');
+ assert.equal(await key(),2,'and keys are the game\'s there');
  p.state.log='all';p.pointer(552,552);
  assert.equal(await wheel(-1),0,'an open log takes every wheel');
+ p.state.log='';p.state.at=el('.mg-cap-brand',far,['.mg-cap']);p.pointer(553,553);
+ assert.equal(await wheel(-1),0,'the capsule is a MeguLit panel: no wheel reaches the game over it');
+ assert.equal(await key(),0,'nor a key');
  p.state.log='';p.state.cards=[card];p.state.at=card;p.pointer(100,100);
  assert.equal(await wheel(-1),0);
  p.leave();
