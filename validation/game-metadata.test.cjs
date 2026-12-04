@@ -115,3 +115,25 @@ test('详情页更新资料时取回的作品也存进同一张表', t => {
   assert.deepEqual(home().games.find(g => g.id === 'b').work.genres, ['horror']);
   assert.match(fs.readFileSync(path.join(__dirname, '../services/game-enrichment.cjs'), 'utf8'), /require\('\.\/game-metadata\.cjs'\)\.save\(db,vn\)/);
 });
+
+test('Steam 游戏里没和应用号对上过的旧作品号不算数：不去问，也不把那部作品的类型挂上来', async t => {
+  const { root, store, asked, fetcher, home } = library(t);
+  const meta = require('../services/game-metadata.cjs');
+  const db = store.openStore(root);
+  const add = db.prepare('INSERT INTO games(id,title,source,original) VALUES(?,?,?,?)');
+  add.run('stale', '旧作品号', 'steam', JSON.stringify({ library: { appid: '555', vndbId: 'v900002' } }));
+  add.run('linked', '对上了的', 'steam', JSON.stringify({ library: { appid: '777', vndbId: 'v900002', vndbSteamAppid: '777' } }));
+  add.run('other', '只有它用这个号', 'steam', JSON.stringify({ library: { appid: '888', vndbId: 'v900009' } }));
+  add.run('manual', '手动填的', 'steam', JSON.stringify({ vndbManual: 'v900001', library: { appid: '999', vndbId: 'v900009' } }));
+  db.close();
+  await meta.refresh(root, { fetcher });
+  assert.equal(asked[0].filters.slice(1).some(f => f[2] === 'v900009'), false, '没验证过的作品号不发出去');
+  const work = id => home().games.find(g => g.id === id).work;
+  assert.equal(work('stale'), null, '库里已经有 v900002 的资料，也不挂到没验证的游戏上');
+  assert.deepEqual(work('linked').genres, ['horror']);
+  assert.equal(work('other'), null);
+  assert.deepEqual(work('manual').genres, ['romance', 'mystery']);
+  const detail = id => { const next = store.openStore(root); try { return require('../services/game-detail.cjs').detail(next, root, id, 'zh'); } finally { next.close(); } };
+  assert.deepEqual([detail('stale').info.vndbId, detail('stale').game.work], ['', null], '和详情页认的作品是同一个');
+  assert.deepEqual([detail('linked').info.vndbId, detail('linked').game.work.genres], ['v900002', ['horror']]);
+});

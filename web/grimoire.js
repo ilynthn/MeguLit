@@ -199,8 +199,26 @@ function orbit(host,main,plane,items,pod){
   const node=source.cloneNode(true);node.draggable=false;node.querySelectorAll('img').forEach(img=>{img.draggable=false;});
   sources.set(node,source);plane.append(node);return node;});
  host.classList.add('field-orbit');
- let raf=0,angle=-Math.PI/2,last=0,held=null,born=window.__megulitOrbitWarm?-1e9:0,width=0,height=0,podW=360,podH=44;
- const measure=()=>{width=host.clientWidth;height=host.clientHeight;podW=pod?.offsetWidth||360;podH=pod?.offsetHeight||44;};
+ let raf=0,angle=-Math.PI/2,last=0,held=null,born=window.__megulitOrbitWarm?-1e9:0,width=0,height=0,podW=360,podH=44,keep=null;
+ /* the library filter panel hangs under the capsule (web/library-filters.js) and is wider and taller than it: while it is open,
+    keep is the box the capsule and the panel take up, measured from the host's centre, and covers pass around it */
+ const panel=pod?.querySelector('.lf-panel');
+ /* measured from layout offsets like capsuleY, never from getBoundingClientRect: the capsule glides and scales while a search
+    or a view switch settles, and nothing measures again afterwards. The panel is centred under the capsule. A cover's box is
+    its whole card (caption included), which is taller than the chh its place is computed from and turns around its own centre */
+ let cardW=168,cardH=250;
+ const measure=()=>{width=host.clientWidth;height=host.clientHeight;podW=pod?.offsetWidth||360;podH=pod?.offsetHeight||44;
+  cardW=nodes[0]?.offsetWidth||168;cardH=nodes[0]?.offsetHeight||250;
+  const open=!!panel&&!panel.hidden&&panel.offsetWidth>0;
+  /* the panel opening or closing moves the covers' places at once: they glide there (the same easing as a cover let go) */
+  if(open!==!!keep)for(const node of nodes)node._back=1;
+  keep=null;if(!open)return;
+  const top=capsuleY(pod,host)-height/2-podH/2,bottom=top+panel.offsetTop+panel.offsetHeight;
+  keep={x:0,y:(top+bottom)/2,a:Math.max(podW,panel.offsetWidth)/2+10,b:(bottom-top)/2+10};};
+ /* how far out along its own direction a cover must sit to clear keep: 1 when it already does. (x,y) is where the place
+    formula puts it; lift is how far below that the card's centre really is */
+ const clear=(x,y,hw,hh,lift)=>{if(!keep)return 1;const out=(v,c,half)=>Math.abs(v-c)>=half?1:v>0?(half+c)/v:v<0?(half-c)/-v:Infinity;
+  return Math.max(1,Math.min(out(x,keep.x,keep.a+hw),out(y,keep.y-lift,keep.b+hh)));};
  const place=()=>{
   const cw=168,chh=250,rx=Math.max(podW/2+cw*.75,Math.min(width*.36,podW/2+cw*2.2)),ry=Math.max(podH/2+chh*.62,Math.min(height*.36,chh*1.15));
   // E245.2: any number of matches orbits. Ring k holds 8+4k covers, each ring further out and turning the other way;
@@ -210,8 +228,9 @@ function orbit(host,main,plane,items,pod){
   const t0=still?1:Math.max(0,Math.min(1,(now-born)/1100)),t=1-(1-t0)*(1-t0);let index=0;
   slots.forEach((n,ring)=>{for(let k=0;k<n;k++,index++){const node=nodes[index];
    const spread=1+ring*.62*shrink,dir=ring%2?-1:1,a=dir*angle+k*2*Math.PI/n+ring*.37;
-   /* E272/E274 (user): covers fly in from outside the window and settle onto the orbit, one after another */const start=nodes.length>1?index/(nodes.length-1)*.45:0,p=still?1:Math.max(0,Math.min(1,(t0-start)/.55)),grow=p<=0?0:1+2.2*Math.pow(p-1,3)+1.2*Math.pow(p-1,2),fade=Math.min(1,p*1.6);const x=Math.cos(a)*rx*spread*(1+1.4*(1-grow)),y=Math.sin(a)*ry*spread*(1+1.4*(1-grow)),depth=(Math.sin(a)+1)/2;
+   /* E272/E274 (user): covers fly in from outside the window and settle onto the orbit, one after another */const start=nodes.length>1?index/(nodes.length-1)*.45:0,p=still?1:Math.max(0,Math.min(1,(t0-start)/.55)),grow=p<=0?0:1+2.2*Math.pow(p-1,3)+1.2*Math.pow(p-1,2),fade=Math.min(1,p*1.6);const depth=(Math.sin(a)+1)/2;
    const scale=(.78+.22*depth)*shrink*(1-ring*.05)*(.9+.1*fade);
+   const ox=Math.cos(a)*rx*spread*(1+1.4*(1-grow)),oy=Math.sin(a)*ry*spread*(1+1.4*(1-grow)),away=clear(ox,oy,cardW*scale/2,cardH*scale/2,(cardH-chh)/2),x=ox*away,y=oy*away;
    /* (user 2026-11-13: only the cover under the pointer stops) the hovered cover holds still; the ring turns on and it
       glides back into its slot when the pointer leaves */
    const tx=width/2+x-cw/2,ty=height/2+y-chh/2,cur=node._p||(node._p={x:tx,y:ty,s:scale});
@@ -225,7 +244,7 @@ function orbit(host,main,plane,items,pod){
  plane.addEventListener('pointerout',e=>{const to=e.relatedTarget&&plane.contains(e.relatedTarget)?e.relatedTarget.closest('.field-plane > *'):null;if(held&&to!==held){held._back=1;held=to||null;}},{signal});
  host.addEventListener('click',e=>{const hit=e.target.closest(fieldActions),source=hit&&sources.get(hit.closest('.field-plane > *'));if(!source)return;
   const action=[...hit.attributes].find(attr=>['data-game','data-edit','data-launch','data-series'].includes(attr.name));if(action){e.preventDefault();e.stopPropagation();source.querySelector('['+action.name+']')?.click();}},{capture:true,signal});
- const ro=new ResizeObserver(()=>{measure();place();});ro.observe(host);if(pod)ro.observe(pod);
+ const ro=new ResizeObserver(()=>{measure();place();});ro.observe(host);if(pod)ro.observe(pod);if(panel)ro.observe(panel);
  measure();place();if(!still)raf=requestUiFrame(tick);
  fieldStop=()=>{events.abort();ro.disconnect();cancelUiFrame(raf);host.classList.remove('field-orbit');fieldStop=()=>{};};
 }

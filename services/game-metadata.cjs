@@ -76,21 +76,27 @@ function views(db, root) {
   return out;
 }
 
+/* 一部游戏是哪部作品，只认详情页用的那一个判定（game-detail.cjs 的 workIdentity）：手动填的作品号、Steam 应用号对上的、
+   Seed 认出的、非 Steam 游戏按标题配到的。Steam 游戏里留着的旧作品号没有和它的应用号对上过，不算。 */
+function workId(root, row, original) {
+  return vid(require('./game-detail.cjs').workIdentity(root, row, original).vndbId);
+}
+
 /* 库里（没移除、没隐藏的）游戏的作品号。 */
-function libraryIds(db) {
+function libraryIds(db, root) {
   const ids = new Set();
-  for (const row of db.prepare('SELECT original FROM games WHERE removed_at IS NULL AND hidden_at IS NULL').all()) {
+  for (const row of db.prepare('SELECT * FROM games WHERE removed_at IS NULL AND hidden_at IS NULL').all()) {
     let original = {};
     try { original = JSON.parse(row.original || '{}'); } catch {}
-    const id = vid(original.vndbManual || original.library?.vndbId || '');
+    const id = workId(root, row, original);
     if (id) ids.add(id);
   }
   return [...ids];
 }
 
-function wanted(db, now = Date.now()) {
+function wanted(db, root, now = Date.now()) {
   const known = new Map(db.prepare('SELECT vndb_id,missing,fetched_at FROM vndb_works').all().map(row => [row.vndb_id, row]));
-  return libraryIds(db).filter(id => {
+  return libraryIds(db, root).filter(id => {
     const row = known.get(id);
     return !row || now - row.fetched_at > (row.missing ? MISS : FRESH);
   });
@@ -102,7 +108,7 @@ const busy = new Map();
 async function refresh(root, { fetcher = globalThis.fetch, now = Date.now(), openStore = require('./store.cjs').openStore } = {}) {
   let db = openStore(root);
   let ids;
-  try { ids = wanted(db, now); } finally { db.close(); }
+  try { ids = wanted(db, root, now); } finally { db.close(); }
   if (!ids.length || !fetcher || now - (failedAt.get(root) || 0) < RETRY) return false;
   try {
     const answers = [];
@@ -134,13 +140,13 @@ async function refresh(root, { fetcher = globalThis.fetch, now = Date.now(), ope
 
 /* 打开游戏库时调用：有要问的就在后台问一次，问到了叫 onChange（页面据此重新取列表）。 */
 function refreshInBackground(db, root, onChange, options = {}) {
-  if (busy.has(root) || !wanted(db, options.now).length) return null;
+  if (busy.has(root) || !wanted(db, root, options.now).length) return null;
   const job = refresh(root, options).then(changed => { if (changed) onChange?.(); }).finally(() => busy.delete(root));
   busy.set(root, job);
   return job;
 }
 
 /* 后台正在问、还有作品没问到：页面显示「作品资料更新中」。 */
-const pending = (db, root) => busy.has(root) && wanted(db).length > 0;
+const pending = (db, root) => busy.has(root) && wanted(db, root).length > 0;
 
-module.exports = { FIELDS, SCHEMA, labels, record, save, views, wanted, refresh, refreshInBackground, pending };
+module.exports = { FIELDS, SCHEMA, labels, record, save, views, workId, wanted, refresh, refreshInBackground, pending };

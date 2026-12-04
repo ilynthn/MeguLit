@@ -88,35 +88,43 @@ const WORKS = [
   ['game-h', '隠した一本', 'v900004', { released: '2015-01-30', length_minutes: 600, languages: ['ja'], developers: [{ id: 'p3', name: 'Kakushi', original: null }], tags: [tag(19, 2.9)] }, true]
 ];
 
-test('游戏库页面：点开筛选，数字和结果一致，隐藏的游戏不计入，卡片和详情页显示类型', { skip: !hasEdge && 'Edge not installed', timeout: 240000 }, async t => {
+/* 真实的服务和 web/ 在无头 Edge 里：works 是 [游戏 id, 标题, 作品号, VNDB 的作品（null = 还没有资料）, 是否隐藏]。
+   详情页打开时会去更新资料（game_enrich，要联网）；这里由 enrich 代答，默认直接回现有的详情。 */
+async function openLibrary(t, works, enrich = async (request, real) => real({ ...request, action: 'game_detail' })) {
   const temp = fs.mkdtempSync(path.join(os.tmpdir(), 'megulit-library-filters-')), root = path.join(temp, 'root');
   fs.mkdirSync(root);
   {
     const store = require('../services/store.cjs'), meta = require('../services/game-metadata.cjs');
     const db = store.openStore(root);
-    for (const [id, title, vndbId, vn, hidden] of WORKS) {
+    for (const [id, title, vndbId, vn, hidden] of works) {
       db.prepare('INSERT INTO games(id,title,original,hidden_at) VALUES(?,?,?,?)').run(id, title, JSON.stringify({ library: { vndbId, engine: 'KiriKiri' } }), hidden ? 1 : null);
-      meta.save(db, { id: vndbId, ...vn });
+      if (vn) meta.save(db, { id: vndbId, ...vn });
+      else db.prepare('INSERT INTO vndb_works(vndb_id,missing,fetched_at) VALUES(?,1,?)').run(vndbId, Date.now());
     }
     db.close();
   }
-  const service = startService(root);
+  const service = startService(root), real = service.call;
+  service.call = (request, ms) => request?.action === 'game_enrich' ? enrich(request, next => real(next, ms), root) : real(request, ms);
   let web, edge;
   t.after(async () => { await edge?.stop(); web?.close(); await service.stop().catch(() => {}); await sleep(300);
     try { fs.rmSync(temp, { recursive: true, force: true, maxRetries: 10, retryDelay: 300 }); } catch {} });
   web = await startWeb(service);
   edge = await startEdge(path.join(temp, 'edge'));
-  const url = `http://127.0.0.1:${web.address().port}/#%7B%7D`;
-  await openAppPage(edge, 'home', url);
+  await openAppPage(edge, 'home', `http://127.0.0.1:${web.address().port}/#%7B%7D`);
   const until = async (js, what) => {
     for (let i = 0; i < 80; i++) { if (await edge.evaluate(js).catch(() => false)) return; await sleep(250); }
     assert.fail('没有等到：' + what);
   };
+  await until('!!window.__megulitTest', '页面就绪');
+  return { edge, until };
+}
+
+test('游戏库页面：点开筛选，数字和结果一致，隐藏的游戏不计入，卡片和详情页显示类型', { skip: !hasEdge && 'Edge not installed', timeout: 240000 }, async t => {
+  const { edge, until } = await openLibrary(t, WORKS);
   const cards = "[...document.querySelectorAll('#library-results [data-member-id]')].map(card=>card.dataset.memberId).sort()";
   const chip = (facet, key) => `document.querySelector('[data-lf-facet="${facet}"][data-lf-key="${key}"]')`;
   const count = (facet, key) => edge.evaluate(`${chip(facet, key)}?.querySelector('small').textContent`);
 
-  await until("!!window.__megulitTest", '页面就绪');
   await edge.evaluate("localStorage.setItem('megulit-library-view','list');window.__megulitTest.navigate('library');1");
   await until(`${cards}.length===3`, '游戏库列出三部没隐藏的作品');
   assert.equal(await edge.evaluate("[...document.querySelectorAll('#library-results [data-member-id=\"game-a\"] .library-card-genres')].map(node=>node.textContent).join()"),
@@ -170,4 +178,43 @@ test('游戏库页面：点开筛选，数字和结果一致，隐藏的游戏�
   await until("!!document.querySelector('.detail-work-tags')", '详情页的类型标签');
   assert.deepEqual(await edge.evaluate("[...document.querySelectorAll('.detail-work-tags li')].map(node=>node.dataset.workTag+':'+node.textContent)"),
     ['genres:悬疑', 'genres:剧情', 'themes:校园', 'length:长（30–50 小时）']);
+});
+
+test('详情页：作品资料还没取到时没有类型标签，资料更新回来以后标签跟着出现', { skip: !hasEdge && 'Edge not installed', timeout: 240000 }, async t => {
+  const arrived = Promise.withResolvers();
+  const { edge, until } = await openLibrary(t, [['game-x', '後から届く話', 'v900005', null, false]], async (request, real, root) => {
+    await arrived.promise;
+    const store = require('../services/store.cjs'), db = store.openStore(root);
+    try { require('../services/game-metadata.cjs').save(db, { id: 'v900005', ...WORKS[0][3] }); } finally { db.close(); }
+    return real({ ...request, action: 'game_detail' });
+  });
+  await edge.evaluate("localStorage.setItem('megulit-library-view','list');window.__megulitTest.navigate('library');1");
+  await until("!!document.querySelector('#library-results [data-member-id=\"game-x\"] [data-game]')", '游戏库列出这部作品');
+  assert.equal(await edge.evaluate("document.querySelectorAll('#library-results .library-card-genres').length"), 0);
+  await edge.evaluate("document.querySelector('#library-results [data-member-id=\"game-x\"] [data-game]').click();1");
+  await until("!!document.querySelector('.detail-title h1')", '详情页');
+  assert.equal(await edge.evaluate("document.querySelectorAll('.detail-work-tags li').length"), 0, '资料没到时没有标签');
+  arrived.resolve();
+  await until("document.querySelectorAll('.detail-work-tags li').length>0", '资料到了以后标签出现');
+  assert.deepEqual(await edge.evaluate("[...document.querySelectorAll('.detail-work-tags li')].map(node=>node.dataset.workTag+':'+node.textContent)"),
+    ['genres:悬疑', 'genres:剧情', 'themes:校园', 'length:长（30–50 小时）']);
+});
+
+test('无限墙 1280×720：筛选面板开着时，轨道上的封面绕开面板，不从它上面擦过', { skip: !hasEdge && 'Edge not installed', timeout: 240000 }, async t => {
+  const minutes = [60, 300, 900, 2400, 3600];
+  const works = Array.from({ length: 10 }, (_, index) => ['orbit-' + index, '軌道の話 ' + (index + 1), 'v' + (900100 + index),
+    { released: '2015-01-30', length_minutes: minutes[index % 5], languages: ['ja'], developers: [{ id: 'p' + (90 + index), name: 'Kidou Koubou Seisakusho ' + (index + 1), original: null }], tags: index % 2 ? [tag(19, 2.8)] : [tag(19, 2.8), tag(147, 2.2)] }, false]);
+  const { edge, until } = await openLibrary(t, works);
+  await edge.send('Emulation.setDeviceMetricsOverride', { width: 1280, height: 720, deviceScaleFactor: 1, mobile: false });
+  await edge.evaluate("localStorage.setItem('megulit-library-view','wall');window.__megulitTest.navigate('library');1");
+  await until("!!document.querySelector('.field-search .lf-toggle')", '游戏库');
+  await edge.evaluate("document.querySelector('.field-search .lf-toggle').click();1");
+  await until("!!document.querySelector('[data-lf-facet=\"genres\"][data-lf-key=\"mystery\"]')", '筛选面板');
+  await edge.evaluate("document.querySelector('[data-lf-facet=\"genres\"][data-lf-key=\"mystery\"]').click();document.querySelector('[data-lf-tab=\"brand\"]').click();1");
+  await until("document.querySelectorAll('#library-results.field-orbit .field-plane > *').length===10&&document.querySelectorAll('[data-lf-facet=\"brand\"]').length===10", '十部作品排上轨道，面板在品牌页签（十个品牌，占满三行）');
+  await sleep(3000); /* 封面飞入并让开面板 */
+  const touching = "(()=>{const p=document.querySelector('.lf-panel').getBoundingClientRect();return [...document.querySelectorAll('#library-results.field-orbit .field-plane > *')].filter(node=>{const c=node.getBoundingClientRect();return c.right>p.left&&c.left<p.right&&c.bottom>p.top&&c.top<p.bottom;}).length;})()";
+  const seen = [];
+  for (let i = 0; i < 12; i++) { seen.push(await edge.evaluate(touching)); await sleep(250); }
+  assert.deepEqual(seen, Array(12).fill(0), '三秒里没有一张封面压到面板上');
 });
