@@ -1,0 +1,64 @@
+{
+ "schema": "megulit.game-diff",
+ "version": 1,
+ "key": "94259e5848b1d06f2db904162c48ad80ae7c83eea26edd37617893a171c3f844",
+ "layer": "game",
+ "source": "official",
+ "mode": "hide",
+ "settings": {
+  "lang": {
+   "ja": {
+    "annotation": "ruby",
+    "pairing": "script"
+   }
+  },
+  "source": {
+   "versionMatch": "prints"
+  }
+ },
+ "exe": "",
+ "engine": "artemis",
+ "app": "megulit-adapter",
+ "issuedAt": "",
+ "prints": {
+  "title": "64d6ac3aac6fcc4898c1e47745fe42f817b08cc9d252d3ba72b5ee1e50a09dc1",
+  "vndb": "v21782"
+ },
+ "seedFormat": 1,
+ "status": "skeleton",
+ "slug": "piofiore-no-banshou",
+ "builds": [
+  "7a33f61c0c102d4c1b934dd0867e5a61199032f29aa32cf8646e89d19c28fd51"
+ ],
+ "match": {
+  "exe": [
+   "Ricordo.exe"
+  ],
+  "titles": [
+   "ピオフィオーレの晩鐘",
+   "ピオフィオーレの晩鐘 -Ricordo-"
+  ]
+ },
+ "sourceLangs": [
+  "ja"
+ ],
+ "rev": 1,
+ "ext": {
+  "versionPrints": {
+   "7a33f61c0c102d4c1b934dd0867e5a61199032f29aa32cf8646e89d19c28fd51": {
+    "head": "d9354ecdbcd10a7378a343b72b98d18f97b3dd99ea85c81dfbd13d4a7b418e8d",
+    "pe": "0.0.0.0@5de2b753",
+    "data": "f06b090267310849f6183373df7df0580b213d787853c05ab271ed3f63167b77"
+   }
+  },
+  "adapter": {
+   "tool": "megulit-adapter",
+   "vndb": "v21782",
+   "release": "Windows 简体中文汉化版（日文剧本保留）",
+   "source": "script:artemis",
+   "hide": "engine:Artemis.cpp",
+   "pairing": "script",
+   "live": "tester"
+  }
+ }
+}
