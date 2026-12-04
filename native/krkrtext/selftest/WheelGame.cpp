@@ -47,6 +47,9 @@ int TestKrkrWheel(const wchar_t *pluginPath) {
  if (GetEnvironmentVariableW(L"MEGULIT_NATIVE_INPUT_TESTS", enabled, 2) != 1 || enabled[0] != L'1') return 2;
  HWND window = CreateWindowExW(WS_EX_TOOLWINDOW, L"STATIC", L"Wheel test", WS_POPUP, 0,0,32,32,NULL,NULL,GetModuleHandleW(NULL),NULL);
  IDirectInputA *di = NULL; IDirectInputDeviceA *base = NULL; IDirectInputDevice2A *mouse = NULL;
+ // The reader can be running before the game acquires its mouse. Installing this gate after
+ // Acquire masks the regression: on that path the baseline game already reads zero.
+ if (!SetWindowsHookExW(WH_MOUSE_LL, Gate, GetModuleHandleW(NULL), 0)) return 2;
  HMODULE library = LoadLibraryExW(L"dinput.dll", NULL, LOAD_LIBRARY_SEARCH_SYSTEM32);
  auto create = library ? (decltype(&DirectInputCreateA))GetProcAddress(library, "DirectInputCreateA") : NULL;
  if (!window || !create || FAILED(create(GetModuleHandleW(NULL), DIRECTINPUT_VERSION, &di, NULL)) ||
@@ -59,7 +62,7 @@ int TestKrkrWheel(const wchar_t *pluginPath) {
  wchar_t name[64]; swprintf_s(name, L"Local\\MeguLitKrkrWheel-%lu", GetCurrentProcessId());
  HANDLE map = CreateFileMappingW(INVALID_HANDLE_VALUE, NULL, PAGE_READWRITE, 0, sizeof(LONG), name);
  volatile LONG *mode = (volatile LONG*)MapViewOfFile(map, FILE_MAP_WRITE, 0,0,sizeof(LONG));
- if (!mode || !LoadLibraryW(pluginPath) || !SetWindowsHookExW(WH_MOUSE_LL, Gate, GetModuleHandleW(NULL), 0)) return 2;
+ if (!mode || !LoadLibraryW(pluginPath)) return 2;
  Pump(1000);
  if (!Wheel(mouse, -120, -120)) return 3;
  InterlockedExchange(mode, 1);
