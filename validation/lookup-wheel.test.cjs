@@ -21,6 +21,17 @@ function resolver(){
 const el=(cls,box,parents=[])=>({cls,getBoundingClientRect:()=>box,closest:sel=>[cls,...parents].some(c=>sel.split(',').includes(c))||null});
 const inside={left:50,top:50,right:200,bottom:200,width:150,height:150},away={left:500,top:500,right:600,bottom:600,width:100,height:100};
 
+test('the reader keeps a physical game wheel available beside an open KiriKiri lookup',async()=>{
+ const {Reader}=require('../services/reader.cjs'),{profileFor}=require('../core/profiles/index.cjs');
+ const regions=[{x:50,y:50,width:150,height:150,menu:true,lookup:true}];
+ for(const engine of ['kirikiri','bgi']){
+  let published;
+  const reader={active:()=>true,gal:{hooks:{profile:profileFor({engine})},send:m=>{published=m;}}};
+  await Reader.prototype.message.call(reader,{type:'galHitRegions',regions});
+  assert.equal(published.keepPhysicalWheelOutsideLookup===true,engine==='kirikiri');
+ }
+});
+
 test('the word tooltip and the lookup card own the wheel over their box',()=>{
  const decide=resolver();
  const tip=el('.lookup-tooltip',inside);

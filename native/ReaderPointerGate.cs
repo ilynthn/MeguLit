@@ -46,15 +46,22 @@ internal sealed class ReaderPointerGate {
     internal sealed class Context {
         internal readonly IntPtr Overlay,Game;
         internal readonly GalWindowBridge.Rect Client;
-        internal readonly bool Lookup;
+        internal readonly bool Lookup,KeepPhysicalWheelOutsideLookup;
         internal readonly GalWindowBridge.Rect[] Hits,Menus,LookupPanels,NativeSpots;
         internal readonly LookupGrip Grip;
-        internal Context(IntPtr overlay,IntPtr game,GalWindowBridge.Rect client,bool lookup,GalWindowBridge.Rect[] hits,GalWindowBridge.Rect[] menus=null,GalWindowBridge.Rect[] lookupPanels=null,LookupGrip grip=null,GalWindowBridge.Rect[] nativeSpots=null){
+        internal Context(IntPtr overlay,IntPtr game,GalWindowBridge.Rect client,bool lookup,GalWindowBridge.Rect[] hits,GalWindowBridge.Rect[] menus=null,GalWindowBridge.Rect[] lookupPanels=null,LookupGrip grip=null,GalWindowBridge.Rect[] nativeSpots=null,bool keepPhysicalWheelOutsideLookup=false){
             Overlay=overlay;Game=game;Client=client;Lookup=lookup;Hits=hits;Menus=menus??new GalWindowBridge.Rect[0];
             LookupPanels=lookupPanels??new GalWindowBridge.Rect[0];
-            Grip=grip;NativeSpots=nativeSpots??new GalWindowBridge.Rect[0];
+            Grip=grip;NativeSpots=nativeSpots??new GalWindowBridge.Rect[0];KeepPhysicalWheelOutsideLookup=keepPhysicalWheelOutsideLookup;
         }
         internal bool InMenu(int x,int y){foreach(var rect in Menus)if(Contains(rect,x,y))return true;return false;}
+        internal bool ResolveWheelAt(int x,int y,bool overOverlay,bool overGame,bool active){
+            // DirectInput cannot read the WM_MOUSEWHEEL we post after a DOM query. Once the card
+            // has a native rectangle, let the physical wheel pass over the exposed game.
+            bool lookup=Lookup||LookupPanels.Length>0;
+            bool uncertain=lookup&&(!KeepPhysicalWheelOutsideLookup||LookupPanels.Length==0);
+            return NeedsWheelHitTest(uncertain,InMenu(x,y),overOverlay,overGame,active);
+        }
         // Keep Alt+T's native slider and resize gestures. The lookup card also sits over polling games.
         internal bool NativeMenu(int x,int y){
             /* #1136: inside a relayed panel, the controls that need a native drag (the log's scrollbar, sliders, drop-downs) stay native */
@@ -192,8 +199,7 @@ internal sealed class ReaderPointerGate {
         var foreground=GetAncestor(GetForegroundWindow(),2);
         bool active=context.Game!=IntPtr.Zero&&(foreground==context.Game||foreground==context.Overlay);
         // The card can move before the native window region catches up. Resolve against the live card in that gap.
-        bool lookupOpen=context.Lookup||context.LookupPanels.Length>0;
-        if(!NeedsWheelHitTest(lookupOpen,context.InMenu(point.X,point.Y),under==context.Overlay,under==context.Game,active))return false;
+        if(!context.ResolveWheelAt(point.X,point.Y,under==context.Overlay,under==context.Game,active))return false;
         // Keep the real wheel out of the game until the WebView has resolved the current DOM target.
         if(pendingWheels.Count>=128)return true;
         int id=Interlocked.Increment(ref wheelSequence);
@@ -316,6 +322,10 @@ internal sealed class ReaderPointerGate {
         if(!NeedsWheelHitTest(false,false,true,false,true)||!NeedsWheelHitTest(false,true,false,true,true)||
            !NeedsWheelHitTest(true,false,false,true,true)||NeedsWheelHitTest(false,false,false,true,true)||
            NeedsWheelHitTest(true,true,false,false,true)||NeedsWheelHitTest(true,true,false,true,false))return false;
+        var cardRect=new GalWindowBridge.Rect(10,10,100,100);
+        var cardBoxes=new[]{cardRect};
+        var deviceWheel=new Context(IntPtr.Zero,IntPtr.Zero,cardRect,true,cardBoxes,cardBoxes,cardBoxes,null,null,true);
+        if(deviceWheel.ResolveWheelAt(120,120,false,true,true)||!deviceWheel.ResolveWheelAt(50,50,true,false,true))return false;
         var gesture=new Gesture();
         var grip=new LookupGrip(new GalWindowBridge.Rect(200,600,800,660),new[]{new GalWindowBridge.Rect(600,610,700,650)});
         if(!grip.Hit(300,620)||grip.Hit(650,620)||grip.Hit(800,620))return false;

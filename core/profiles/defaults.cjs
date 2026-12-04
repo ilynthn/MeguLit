@@ -7,6 +7,8 @@
    the kernel first adds its key here with the old behaviour as default, then the one engine or game that needs it sets it.
    Arrays replace, they never merge: a game that sets choice.filters owns the whole list. */
 module.exports={
+ // Engines that poll a mouse device need the physical wheel over the game beside a lookup card.
+ input:{keepPhysicalWheelOutsideLookup:false},
  diagnostics:{
   gpuDrawProbe:true,
  },
