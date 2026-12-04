@@ -43,6 +43,10 @@ test('credentials can only reach the configured origin, with public plaintext bl
   await assert.rejects(net.request('/away'), /HOSTED_ORIGIN/);
   await assert.rejects(net.request('https://example.invalid/'), /HOSTED_ORIGIN/);
   await assert.rejects(c.client({ ...config, address:'http://192.0.2.1' }).request('/'), /HOSTED_INSECURE/);
+  const publicCatalog = c.client({ ...config, auth:'none', address:'http://192.0.2.1' });
+  await assert.rejects(publicCatalog.request('/item?access_token=fixture'), /HOSTED_INSECURE/);
+  const noNetwork = AbortSignal.abort(Error('reached transport'));
+  await assert.rejects(publicCatalog.stream('/search?page=0&query=sample&size=30', { signal:noNetwork }), /reached transport/);
   assert.throws(() => c.settings({ protocol:'webdav', address:'https://u:p@example.invalid' }), /HOSTED_ADDRESS/);
   assert.throws(() => c.settings({ protocol:'smb', address:'\\\\.\\device' }), /HOSTED_ADDRESS/);
   assert.throws(() => c.settings({ protocol:'smb', address:'\\\\host\\share\\..' }), /HOSTED_ADDRESS/);

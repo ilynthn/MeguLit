@@ -107,8 +107,9 @@ function client(config) {
         else headers['X-API-Key'] = config.secret;
       }
     }
+    const signed = [...url.searchParams.keys()].some(key => /token|sign|auth|secret|pass|api.?key|credential|^key$|^sig$|^ticket$/i.test(key));
     const restricted = url.protocol === 'http:' && !config.allowHttp && (config.auth !== 'none' || origin.search ||
-      url.search || /\/(?:api\/opds|opds\/v\d+\/key)\//i.test(url.pathname));
+      signed || /\/(?:api\/opds|opds\/v\d+\/key)\//i.test(url.pathname));
     const host = url.hostname.replace(/^\[|\]$/g, '');
     if (restricted && net.isIP(host) && !localIp(host)) throw error('INSECURE');
     // Check the records actually handed to the socket. DNS must not be resolved a second time.
