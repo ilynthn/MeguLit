@@ -65,3 +65,28 @@ test('the selection translation is never rewritten by polish.js as AI explanatio
  assert.equal((block[0].match(/line\('/g)||[]).length,4,'pending, answer, fallback detail and error lines all marked');
  for(const m of polish.matchAll(/document\.querySelectorAll\('\.megulit-ai-result > div([^']*)'\)/g))assert.equal(m[1],':not([data-mg-lines])','polish skips marked boxes');
 });
+
+test('超过半分钟的原引擎结果和认证失败后的回退仍能显示在打开的选区卡里', async t => {
+ const edge=[process.env.MEGULIT_EDGE,'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe','C:/Program Files/Microsoft/Edge/Application/msedge.exe'].some(file=>file&&fs.existsSync(file));
+ if(!edge)return t.skip('Edge not installed');
+ const profile=fs.mkdtempSync(path.join(require('node:os').tmpdir(),'selection-wait-'));
+ const browser=await require('./library-views-perf.cjs').startEdge(profile);
+ t.after(async()=>{try{await browser.stop();}finally{fs.rmSync(profile,{recursive:true,force:true,maxRetries:5,retryDelay:100});}});
+ const {waitForReader}=require('./helpers/novel-reader-test.cjs');
+ for(const [elapsed,source] of [[31000,{provider:'claude'}],[70000,{provider:'microsoft',fallback:{from:'claude',reason:'auth'}}]]){
+  await browser.send('Page.navigate',{url:'about:blank'});
+  await browser.evaluate(`window.__megulitChinese={localLookup:async()=>({surface:'朝',entries:[],selection_analysis:{parts:[]}}),options:()=>({})};
+   const timers=new Map(),realSet=window.setTimeout.bind(window),realClear=window.clearTimeout.bind(window);
+   window.setTimeout=(fn,ms,...args)=>{if(ms<30000)return realSet(fn,ms,...args);const id={};timers.set(id,{fn,ms});return id;};
+   window.clearTimeout=id=>{if(!timers.delete(id))realClear(id);};
+   window.elapse=ms=>{for(const [id,item] of timers)if(item.ms<=ms){timers.delete(id);item.fn();}};
+   window.__megulitTranslateRequest=json=>{const m=JSON.parse(json);if(m.type==='lookupTranslate')window.phraseId=m.id;};`);
+  await browser.evaluate(read('web/reader/modules/selection.js'));
+  await browser.evaluate("window.__megulitChinese.lookupRange({text:'朝',start:0,end:1,rects:[{left:200,top:100,bottom:130,right:230,width:30,height:30}]});true");
+  await waitForReader(browser,'Boolean(window.phraseId)');
+  await browser.evaluate(`window.elapse(${elapsed});window.__megulitChinese.lookupDeliver(window.phraseId,${JSON.stringify({...source,kind:'translation',text:'清晨'})},'');true`);
+  const shown=await browser.evaluate("document.querySelector('.megulit-selection-translation').textContent");
+  assert.match(shown,/清晨/);
+  assert(shown.toLowerCase().includes(source.provider));
+ }
+});
