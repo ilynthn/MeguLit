@@ -8,6 +8,7 @@ test('retrying a failed album write awards the answer once', t => {
   const db = new DatabaseSync(':memory:');
   t.after(() => db.close());
   const answer = { kind: 'answer', line: { origin: 'history', text: '雨が降る。' } };
+  db.exec(require('../services/store.cjs').SCHEMA);
   rewards.ensure(db);
   db.exec("CREATE TEMP TRIGGER reject_line BEFORE INSERT ON learning_album BEGIN SELECT RAISE(ABORT, 'album write failed'); END");
   rewards.add(db, { kind: 'practice' });

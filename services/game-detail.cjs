@@ -73,8 +73,8 @@ function collected(db,id){
    word with its lookup count; looked-up surfaces that were never saved come back as lookup-only rows for that filter. */
 function studyWords(db,root){
  const words=db.prepare(`SELECT v.id,v.spelling,v.reading,v.definitions,v.status,v.created_at,COUNT(e.id) met,MIN(e.created_at) first_at,MAX(e.created_at) last_at
-  FROM vocabulary v LEFT JOIN examples e ON e.word_id=v.id GROUP BY v.id ORDER BY COALESCE(MAX(e.created_at),v.created_at) DESC,v.id DESC LIMIT 5000`).all();
- const groups=db.prepare('SELECT status,COUNT(*) n FROM vocabulary GROUP BY status').all();
+  FROM visible_vocabulary v LEFT JOIN visible_examples e ON e.word_id=v.id GROUP BY v.id ORDER BY COALESCE(MAX(e.created_at),v.created_at) DESC,v.id DESC LIMIT 5000`).all();
+ const groups=db.prepare('SELECT status,COUNT(*) n FROM visible_vocabulary GROUP BY status').all();
  const counts={total:groups.reduce((a,g)=>a+g.n,0),byStatus:Object.fromEntries(groups.map(g=>[g.status,g.n]))};
  const byWord=new Map(words.map(w=>[w.id,w])),titles=new Map(db.prepare('SELECT id,title FROM games').all().map(g=>[g.id,g.title]));
  const {bookIdOf,bookTitleOf}=require('./learning-books.cjs');
@@ -82,7 +82,7 @@ function studyWords(db,root){
   at:e.created_at,gameId:e.game_id||'',game:titles.get(e.game_id)||'',bookId:e.book_id,bookTitle:e.book_title,bookAvailable:!!e.book_available});
  for(const e of db.prepare(`SELECT e.word_id,e.text,e.translation,e.highlight_start,e.highlight_end,e.created_at,e.game_id,
   ${bookIdOf('e.')} book_id,COALESCE(n.title,${bookTitleOf('e.')}) book_title,n.status='active' book_available
-  FROM examples e LEFT JOIN novels n ON n.id=${bookIdOf('e.')} ORDER BY e.created_at,e.id`).iterate()){
+  FROM visible_examples e LEFT JOIN novels n ON n.id=${bookIdOf('e.')} ORDER BY e.created_at,e.id`).iterate()){
   const w=byWord.get(e.word_id);if(!w)continue;w.first??=line(e);w.latest=line(e);(w.times??=[]).push(e.created_at);if(w.times.length>200)w.times.shift();}
  translate(db,words.flatMap(w=>[w.first,w.latest]));
  let jlpt=null;try{jlpt=require('./learning-insights.cjs').loadJlpt();}catch{}

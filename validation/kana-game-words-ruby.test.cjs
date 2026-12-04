@@ -6,8 +6,9 @@ const {gameWords}=require('../services/kana.cjs');
 
 function makeDb(lines){
  const db=new DatabaseSync(':memory:');
- db.exec('CREATE TABLE games(id INTEGER PRIMARY KEY,title TEXT);CREATE TABLE reading_events(id INTEGER PRIMARY KEY,game_id INTEGER,text TEXT,read_at INTEGER);');
- db.prepare('INSERT INTO games VALUES(1,?)').run('SampleVN');
+ db.exec(require('../services/store.cjs').SCHEMA);
+ require('../services/visible-learning.cjs').install(db);
+ db.prepare('INSERT INTO games(id,title) VALUES(1,?)').run('SampleVN');
  const ins=db.prepare('INSERT INTO reading_events(id,game_id,text,read_at) VALUES(?,1,?,?)');
  lines.forEach((line,i)=>ins.run(i+1,line,1700000000+i));
  return db;

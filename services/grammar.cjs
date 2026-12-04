@@ -71,7 +71,7 @@ function candidates(db,opts={}){const it=candidateSteps(db,opts);for(;;){const s
 async function candidatesAsync(db,opts={}){const it=candidateSteps(db,opts),breathe=require('./cooperative.cjs').breather();for(;;){const s=it.next();if(s.done)return s.value;await breathe();}}
 function* candidateSteps(db,{root=null,scriptPairs=null,limitScript=4000}={}){
   const titles=new Map(db.prepare('SELECT id,title,executable FROM games').all().map(g=>[g.id,g]));const out=[],seen=new Set();
-  const rows=db.prepare('SELECT id,game_id,text,original,read_at FROM reading_events ORDER BY id DESC LIMIT 5000').all();
+  const rows=db.prepare('SELECT id,game_id,text,original,read_at FROM visible_reading_events ORDER BY id DESC LIMIT 5000').all();
   let n=0;for(const r of rows){if(++n%200===0)yield;const captured=plainWithRuby(r.text,true),text=insights.plainLine(captured.text);if(!fitLength(text)||!insights.readableLine(text)||seen.has(text))continue;seen.add(text);let o={};try{o=JSON.parse(r.original||'{}');}catch{}
     const human=insights.isHuman(o.translationSource),picked=insights.pickTranslation({human:human?{text:o.translation,source:o.translationSource}:null,machine:human?'':o.translation});
     out.push({text,origin:'history',gameId:r.game_id,title:titles.get(r.game_id)?.title||'',ruby:captured.ruby,readAt:r.read_at,readBy:false,...picked});}
@@ -107,10 +107,11 @@ function* candidateSteps(db,{root=null,scriptPairs=null,limitScript=4000}={}){
    every few seconds while lines are still being checked), and building it lets other requests run in between. */
 const candidateCache=new Map(),reportCache=new Map();
 function candidateStamp(db,root){
-  const r=db.prepare("SELECT COALESCE(MAX(id),0) m,COUNT(*) n,(SELECT value FROM meta WHERE key='grammar-reading-revision') rev FROM reading_events").get();let s=0;
+  const r=db.prepare("SELECT COALESCE(MAX(id),0) m,COUNT(*) n,(SELECT value FROM meta WHERE key='grammar-reading-revision') rev FROM visible_reading_events").get();let s=0;
   try{s=require('fs').statSync(require('path').join(String(root||''),'data','config','original-text.json')).mtimeMs;}catch{}
   const b=db.prepare("SELECT COALESCE(MAX(id),0) m,COUNT(*) n,(SELECT value FROM meta WHERE key='grammar-book-reading-revision') rev FROM novel_reading_dialogue").get();
-  return [r.m,r.n,r.rev||0,b.m,b.n,b.rev||0,s].join(':');
+  const hidden=db.prepare('SELECT id FROM games WHERE hidden_at IS NOT NULL ORDER BY id').all().map(g=>g.id);
+  return JSON.stringify([r.m,r.n,r.rev||0,b.m,b.n,b.rev||0,s,hidden]);
 }
 async function candidatesCached(db,{root=null,scriptPairs=null}={}){
   const key=String(root)+'|'+(scriptPairs?1:0),stamp=candidateStamp(db,root),hit=candidateCache.get(key);

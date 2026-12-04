@@ -20,6 +20,15 @@ class AnkiReviewer{
  // mining deck (MeguLit or the user's own) selected by default.
  async status(){try{const version=await this.call('version');let decks;try{decks=orderDecks(await this.call('deckNamesAndIds'));}catch{decks=await this.call('deckNames');}
   const defaultDeck=decks.includes(this.config.ankiDeck)?this.config.ankiDeck:decks[0]||'';return {connected:true,version,decks,defaultDeck};}catch(error){return {connected:false,reason:error.message};}}
+ sourceHidden(card){
+  const title=card.fields?.Game?.value;
+  if(title){
+   const {html}=require('../core/anki.cjs');
+   if(this.db.prepare('SELECT title FROM games WHERE hidden_at IS NOT NULL').all().some(g=>g.title===title||html(g.title)===title))return true;
+  }
+  if(!card.note||!this.db.prepare("SELECT 1 FROM sqlite_master WHERE name='anki_links'").get())return false;
+  return !!this.db.prepare('SELECT 1 FROM anki_links l JOIN vocabulary v ON v.id=l.word_id WHERE l.note_id=? AND NOT EXISTS (SELECT 1 FROM visible_vocabulary w WHERE w.id=v.id)').get(card.note);
+ }
  async snapshot(expectedId=null,{recover=false}={}){
   let card;try{card=await this.call('guiCurrentCard');}catch(error){if(error.message==='ANKI_REVIEW_INACTIVE')return {done:true};throw error;}if(!card)return {done:true};
   if(expectedId!=null&&Number(card.cardId)!==Number(expectedId))throw Error('ANKI_CARD_CHANGED');
@@ -31,6 +40,7 @@ class AnkiReviewer{
     if(action.card_id===Number(card.cardId))recovered=true;
    }
   }
+  if(this.sourceHidden(card)){this.saveSession(null);return {done:false,hiddenSource:true};}
   const previous=recovered?null:this.session(),shown=previous?.cardId===Number(card.cardId)&&previous.answerShown===true;
   this.saveSession({cardId:Number(card.cardId),answerShown:shown,buttons:Array.isArray(card.buttons)?card.buttons.filter(n=>[1,2,3,4].includes(n)):[1,2,3,4]});
   const html=(card.css?'<style>'+String(card.css)+'</style>':'')+String((shown?card.answer:card.question)||'');
@@ -135,7 +145,7 @@ AnkiReviewer.prototype.practice=async function(deck,advance=false,resume=false){
  const save=()=>this.db.prepare('INSERT OR REPLACE INTO meta VALUES (?,?)').run('anki-practice',JSON.stringify(state));
  while(state.index<state.ids.length){
   const [card]=await this.call('cardsInfo',{cards:[state.ids[state.index]]});
-  if(!card){state.index++;continue;}
+  if(!card||this.sourceHidden(card)){state.index++;continue;}
   const style=card.css?'<style>'+String(card.css)+'</style>':'';
   const out={done:false,practice:true,deck,cardId:Number(card.cardId),position:state.index+1,total:state.ids.length,question:await this.withMedia(style+String(card.question||''),card),answer:await this.withMedia(style+String(card.answer||''),card)};
   save();return out;

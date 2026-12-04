@@ -163,6 +163,7 @@ function openStore(root) {
   if(!db.prepare('PRAGMA table_info(games)').all().some(column=>column.name==='removed_at'))db.exec('ALTER TABLE games ADD COLUMN removed_at INTEGER');
   if(!db.prepare('PRAGMA table_info(games)').all().some(column=>column.name==='hidden_at'))db.exec('ALTER TABLE games ADD COLUMN hidden_at INTEGER');
   require('./saved-sentences.cjs').migrate(db);
+  require('./visible-learning.cjs').install(db);
   require('./series-migration.cjs').migrateSeries(db,root);
   try{require('./wait-marker-migration.cjs').migrateWaitMarker(db,root);}catch(error){console.warn('wait marker migration',error.message);}
   try{require('./font-follow-migration.cjs').migrateFontFollow(db,root);}catch(error){console.warn('font follow migration',error.message);}
@@ -312,8 +313,8 @@ function games(db,root,{includeRemoved=false}={}) {
 }
 function home(db,root,now = new Date()) {
   const {start,end}=dayBounds(now);
-  const sessions=db.prepare('SELECT * FROM reading_sessions WHERE started_at<? AND COALESCE(ended_at,started_at)>=?').all(end,start);
+  const sessions=db.prepare('SELECT * FROM visible_reading_sessions WHERE started_at<? AND COALESCE(ended_at,started_at)>=?').all(end,start);
   let background={};try{background=JSON.parse(require('./ui-state-keys.cjs').upgradeUiState(readJSON(path.join(root,'data','ui-state.json')))['megulit-background']||'{}');}catch{}
-  return {games:games(db,root).filter(game=>!game.hidden),collections:require('./series.cjs').snapshot(db,root),preferences:publicPreferences(root),background,historyAppearance:{...require('./native-defaults.cjs'),...readJSON(path.join(root,'data','config','native-preferences.json'))},stats:{readingSeconds:sessions.reduce((n,s)=>n+activeOnDay(s,start,end),0),words:db.prepare('SELECT COUNT(*) AS n FROM vocabulary').get().n,lookups:db.prepare('SELECT COUNT(*) AS n FROM lookup_events WHERE occurred_at>=? AND occurred_at<?').get(start,end).n,total:require('./leaderboard.cjs').journeyTotals(db,now)},capabilities:{launcher:true,library:true,history:true,vocabulary:true,overlay:false,advancedSettings:true},migration:readJSON(path.join(root,'migration','migration-report.json'))};
+  return {games:games(db,root).filter(game=>!game.hidden),collections:require('./series.cjs').snapshot(db,root),preferences:publicPreferences(root),background,historyAppearance:{...require('./native-defaults.cjs'),...readJSON(path.join(root,'data','config','native-preferences.json'))},stats:{readingSeconds:sessions.reduce((n,s)=>n+activeOnDay(s,start,end),0),words:db.prepare('SELECT COUNT(*) AS n FROM visible_vocabulary').get().n,lookups:db.prepare('SELECT COUNT(*) AS n FROM visible_lookup_events WHERE occurred_at>=? AND occurred_at<?').get(start,end).n,total:require('./leaderboard.cjs').journeyTotals(db,now)},capabilities:{launcher:true,library:true,history:true,vocabulary:true,overlay:false,advancedSettings:true},migration:readJSON(path.join(root,'migration','migration-report.json'))};
 }
 module.exports={SCHEMA,openStore,migrate,dayBounds,activeOnDay,publicPreferences,normalizeHomeFontScale,cleanHomeShowcase,imageData,games,home,readJSON,jsonify,gameId,reconcileRemovedGames};

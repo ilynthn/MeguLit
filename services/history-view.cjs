@@ -13,7 +13,7 @@ function bookReadingMode({had_translation, ...row}) {
 }
 
 function sessions(db,_root,includeBooks=false){
- const games=db.prepare('SELECT s.*,g.title FROM reading_sessions s LEFT JOIN games g ON s.game_id=g.id ORDER BY s.started_at DESC,s.id DESC LIMIT 500').all();
+ const games=db.prepare('SELECT s.*,g.title FROM visible_reading_sessions s LEFT JOIN games g ON s.game_id=g.id ORDER BY s.started_at DESC,s.id DESC LIMIT 500').all();
  if(!includeBooks)return games;
  const books=db.prepare(`SELECT 'book' kind,s.id,s.novel_id book_id,s.title,s.format,s.started_at,s.ended_at,s.active_seconds,
    s.characters,s.sentences,s.chapter_idx,s.char_offset,s.page,s.percent,n.languages,
@@ -32,7 +32,7 @@ function sessions(db,_root,includeBooks=false){
 }
 
 function dialogue(db,_root,includeBooks=false){
- const games=db.prepare('SELECT e.id,e.game_id,e.text,e.read_at,e.original,g.title FROM reading_events e LEFT JOIN games g ON e.game_id=g.id ORDER BY e.read_at DESC,e.id DESC LIMIT 1000').all();
+ const games=db.prepare('SELECT e.id,e.game_id,e.text,e.read_at,e.original,g.title FROM visible_reading_events e LEFT JOIN games g ON e.game_id=g.id ORDER BY e.read_at DESC,e.id DESC LIMIT 1000').all();
  const books=includeBooks?db.prepare(`SELECT 'book' kind,d.id,s.novel_id book_id,s.title,s.format,n.languages,
    d.text,d.translation,d.read_at,d.chapter_idx,d.char_offset,d.page,COALESCE(n.status='active',0) available, ${readingMode}
    FROM novel_reading_dialogue d JOIN novel_reading_sessions s ON s.id=d.session_id

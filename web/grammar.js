@@ -409,6 +409,12 @@ export function keepStep(id,n,max=n){if(!id)return;const prev=stepOf(id);lessonS
 const FRESH_MS=5*60*1000;
 export function grammarMemo(){return memo;}
 export async function mountGrammar(target,{api,locale,esc,toast,isCurrent=()=>true}){
+ const hidden = await api('hidden_games');
+ if (!isCurrent()) return;
+ const visibility = JSON.stringify(hidden.map(game => game.id).sort());
+ if (memo.visibility !== visibility) Object.assign(memo, {
+  visibility, data:null, at:0, anki:null, ankiAt:0, ankiJob:null, reportExamples:{}, rewards:undefined
+ });
  const w=grammarMessages[locale]||grammarMessages.zh;let data=memo.data,level=memo.level,view=memo.view,point=pointById(memo.point)||null,openNode=memo.openNode,
   scene=memo.scene,piece=memo.piece,step=memo.step,timer=0,audio=null;
  if(view==='lesson'&&!point)view='list';
@@ -642,7 +648,7 @@ export async function mountGrammar(target,{api,locale,esc,toast,isCurrent=()=>tr
    const pick=async ch=>{if(answered!=null)return;answered=ch;const right=ch===order[i].answer;if(right){score++;streak++;}else streak=0;draw();const blank=box.querySelector('.gm-blank');
     if(right){fx.invert(blank);fx.push(blank);fx.burst(blank);const q=order[i],head=box.querySelector('.gm-verdict.ok b');if(head&&streak>=2){const [line,src]=quote('praise');
     head.innerHTML=`${esc(line)} <small class="rw-src">めぐみん · ${esc(src)} · ${streak} 连对</small>`;}reward('answer',{ref:point.id,streak,line:q.origin==='history'||q.origin==='script'?{
-    text:q.text,title:q.title,translation:q.translation,origin:q.origin,readAt:q.readAt}:null,anchor:blank});}else fx.glitch(box.querySelector('.gm-q'));try{const r=await api('grammar_answer',
+    text:q.text,title:q.title,gameId:q.gameId,translation:q.translation,origin:q.origin,readAt:q.readAt}:null,anchor:blank});}else fx.glitch(box.querySelector('.gm-q'));try{const r=await api('grammar_answer',
     {point:point.id,correct:answered===order[i].answer});data={...(data||{}),progress:{...(data?.progress||{}),[point.id]:r}};data.completion=completion(data.progress);
     save();}catch{}};
    box.querySelectorAll('[data-choice]').forEach(b=>{b.onclick=()=>pick(b.dataset.choice);if(answered==null)pointerDrag(b,{over:'[data-drop]',onDrop:()=>pick(b.dataset.choice)});

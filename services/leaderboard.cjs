@@ -154,9 +154,9 @@ function collectStats(db,now=new Date(),root='',content=null){
    characters, every session, none of today-only), plus every lookup_events row; one function so the page, the board's
    local numbers and the upload cannot drift apart. Read-only; no migration needed because both tables already hold it all. */
 function journeyTotals(db,now=new Date()){
- const until=windows(now).all.until,r=db.prepare('SELECT COALESCE(SUM(active_seconds),0) s,COALESCE(SUM(characters),0) c FROM reading_sessions WHERE started_at<?').get(until);
+ const until=windows(now).all.until,r=db.prepare('SELECT COALESCE(SUM(active_seconds),0) s,COALESCE(SUM(characters),0) c FROM visible_reading_sessions WHERE started_at<?').get(until);
  const books=db.prepare('SELECT COALESCE(SUM(seconds),0) s,COALESCE(SUM(characters),0) c FROM novel_reading_days WHERE day<=?').get(dayKey(now));
- return {seconds:int(r.s+books.s),characters:int(r.c+books.c),lookups:int(db.prepare('SELECT COUNT(*) n FROM lookup_events WHERE occurred_at<?').get(until).n)};
+ return {seconds:int(r.s+books.s),characters:int(r.c+books.c),lookups:int(db.prepare('SELECT COUNT(*) n FROM visible_lookup_events WHERE occurred_at<?').get(until).n)};
 }
 
 /* ---- E379 this week's lookups for the hot-word awards (term + count only; no sentence, game or time) -------------- */
