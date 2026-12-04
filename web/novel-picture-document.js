@@ -1,12 +1,14 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+import { withLibraryConsent } from './novel-hosted.js';
 
 // The comic reader uses the same canvas for display, OCR, word lookup and saved pages.
-export async function openPictureDocument(api, id) {
-  const { count } = await api('novel_picture_page', { id });
+export async function openPictureDocument(api, id, locale) {
+  const { count, libraryId } = await api('novel_picture_page', { id });
   const cache = new Map();
   let closed = false;
   async function load(number) {
-    const { mime, data } = await api('novel_picture_page', { id, page: number });
+    const { mime, data } = await withLibraryConsent(api, locale, libraryId,
+      () => api('novel_picture_page', { id, page: number }), () => !closed);
     if (closed) throw new DOMException('Closed', 'AbortError');
     const image = new Image();
     image.src = 'data:' + mime + ';base64,' + data;

@@ -110,7 +110,7 @@ async function acquire(ctx, config, source, original, id, save) {
   if (!stream && !item.file) throw error('FORMAT');
   if (stream && !save) {
     const revision = hash(JSON.stringify([item.key, stream, item.modified || ''])).slice(0, 20);
-    const meta = JSON.stringify({ format: 'comic', stream: true, pageCount: stream.count, revision });
+    const meta = JSON.stringify({ format: 'comic', stream: true, libraryId: source, pageCount: stream.count, revision });
     // Catalog links may be signed. Seal the entry needed to reopen from history after restart.
     const dir = descriptorDirectory(root, id);
     await fs.mkdir(dir, { recursive: true });
@@ -153,13 +153,16 @@ async function dispatch(request, ctx) {
   }
   const source = request.libraryId;
   if (!conn.list(root, conn.books).some(entry => entry.id === source)) throw error('LIBRARY');
-  if (op === 'remove') {
-    conn.remove(root, source);
+  if (op === 'remove' || op === 'allowHttp') {
+    if (op === 'remove') conn.remove(root, source);
+    else conn.allowHttp(root, source, request.origin, crypt);
     for (const [id, session] of state(ctx).streams) if (session.source === source) state(ctx).streams.delete(id);
+    if (op === 'allowHttp') return { allowed: true };
     for (const [id, ref] of state(ctx).links) if (ref.libraryId === source) state(ctx).links.delete(id);
     return { removed: true };
   }
   const config = conn.load(root, source, crypt);
+  if (op === 'httpOrigin') return { origin: new URL(config.address).origin };
   if (op === 'browse') return browse(ctx, source, config, String(request.query || '').slice(0, 500), request.ref);
   if (!['read', 'download'].includes(op)) throw error('RESPONSE');
   const item = link(ctx, source, request.ref);

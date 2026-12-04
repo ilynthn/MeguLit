@@ -28,7 +28,8 @@ test('shelf accepts a dropped directory, offers a private library beside local m
   const root = path.join(dir, 'app'), folder = path.join(dir, 'books');
   fs.mkdirSync(folder); fs.writeFileSync(path.join(folder, 'Letters.txt'), '猫がいます。');
   const db = openStore(root), runtime = {};
-  let browser;
+  let browser, allowed = false, downloads = 0, finishDownload;
+  const downloaded = new Promise(resolve => { finishDownload = resolve; });
   const server = http.createServer(async (req, res) => {
     try {
       const url = new URL(req.url, 'http://localhost');
@@ -39,8 +40,14 @@ test('shelf accepts a dropped directory, offers a private library beside local m
         const request = JSON.parse(text);
         // The protocol responses and credential restrictions are exercised with recorded catalogs.
         if (request.action === 'novel_hosted_library') {
-          const data = request.operation === 'list' ? { libraries: [{ id: 'one', name: 'Test library', protocol: 'opds' }] } :
-            { items: [{ kind: 'book', ref: 'result', title: 'Letters from the library' }] };
+          let data;
+          if (request.operation === 'list') data = { libraries: [{ id: 'one', name: 'Test library', protocol: 'opds' }] };
+          else if (request.operation === 'httpOrigin') data = { origin: 'http://library.example' };
+          else if (request.operation === 'allowHttp') { allowed = request.origin === 'http://library.example'; data = { allowed }; }
+          else if (request.operation === 'download') {
+            if (!allowed) throw Error('HOSTED_INSECURE');
+            downloads++; finishDownload(); data = { saved: true, id: 'result' };
+          } else data = { items: [{ kind: 'book', ref: 'result', title: 'Letters from the library' }] };
           return res.end(JSON.stringify({ data }));
         }
         const data = await dispatch(request, { root, db, runtime });
@@ -67,6 +74,17 @@ test('shelf accepts a dropped directory, offers a private library beside local m
   await browser.evaluate('document.querySelector("[data-nv-search-toggle]").click();const q=document.querySelector("[data-nv-search]");q.value="Letters";q.dispatchEvent(new Event("input",{bubbles:true}));true');
   await waitForReader(browser, 'document.querySelector(".nv-hosted-item strong")?.textContent==="Letters from the library"');
   assert.ok(await browser.evaluate('!!document.querySelector("[data-nv-book]") && document.querySelector("[data-read]").getBoundingClientRect().bottom < innerHeight'));
+  await browser.evaluate('document.querySelector("[data-download]").click()');
+  await waitForReader(browser, 'document.querySelector("dialog[open]")?.textContent.includes("http://library.example")');
+  await browser.evaluate('document.querySelector("dialog button").click()');
+  await waitForReader(browser, '!document.querySelector("dialog[open]") && !document.querySelector("[data-download]").disabled');
+  assert.equal(downloads, 0);
+  await browser.evaluate('document.querySelector("[data-download]").click()');
+  await waitForReader(browser, '!!document.querySelector("dialog[open]")');
+  await browser.evaluate('document.querySelector("dialog button:last-child").click()');
+  await waitForReader(browser, '!document.querySelector("dialog[open]") && !!document.querySelector("[data-download]")');
+  await downloaded;
+  assert.equal(downloads, 1);
   await browser.evaluate('document.querySelector("[data-nv-hosted]").click()');
   await waitForReader(browser, '!!document.querySelector(".nv-hosted-source")');
   await browser.evaluate('document.querySelector("[data-manage]").click()');

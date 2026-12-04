@@ -1139,7 +1139,7 @@ export function openPdfReader(host, { api, esc, locale, id, title, format, toast
   },{signal});
   onSettings(pdfDefaults);
   (async () => {
-    loading = format === 'comic' ? await openPictureDocument(api, id) : await loadPdf(api, id, () => alive, fail);
+    loading = format === 'comic' ? await openPictureDocument(api, id, locale) : await loadPdf(api, id, () => alive, fail);
     if (!loading) return;
     loading.onPassword = updatePassword => {
       onOpeningPage?.show(null);

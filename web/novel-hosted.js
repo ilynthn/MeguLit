@@ -13,6 +13,41 @@ const labels = {
 };
 export const hostedLabels = locale => labels[locale] || labels.zh;
 
+const pendingConsent = new Map();
+async function confirmHttp(api, locale, libraryId, current) {
+  const { connectionWords, httpConsentButton } = await import('./remote-connections.js');
+  const { origin } = await api('novel_hosted_library', { operation: 'httpOrigin', libraryId });
+  if (!current()) return false;
+  const words = connectionWords(locale), dialog = document.createElement('dialog');
+  dialog.className = 'remote-connections-dialog';
+  dialog.setAttribute('aria-label', words.books);
+  const message = document.createElement('p'), actions = document.createElement('div'), close = document.createElement('button');
+  message.textContent = words.insecure;
+  actions.className = 'dialog-actions';
+  close.type = 'button'; close.className = 'secondary'; close.textContent = words.close;
+  close.onclick = () => dialog.close();
+  return new Promise((resolve, reject) => {
+    const approve = httpConsentButton(locale, origin, async confirmedOrigin => {
+      await api('novel_hosted_library', { operation: 'allowHttp', libraryId, origin: confirmedOrigin });
+      dialog.close('allowed');
+    }, err => { reject(err); dialog.close(); });
+    dialog.onclose = () => { dialog.remove(); resolve(dialog.returnValue === 'allowed'); };
+    actions.append(close, approve); dialog.append(message, actions); document.body.append(dialog); dialog.showModal();
+  });
+}
+
+export async function withLibraryConsent(api, locale, libraryId, run, current) {
+  try { return await run(); }
+  catch (e) {
+    if (!libraryId || !current() || !String(e?.message || e).includes('HOSTED_INSECURE')) throw e;
+    if (!pendingConsent.has(libraryId)) {
+      pendingConsent.set(libraryId, confirmHttp(api, locale, libraryId, current).finally(() => pendingConsent.delete(libraryId)));
+    }
+    if (!await pendingConsent.get(libraryId) || !current()) throw e;
+    return run();
+  }
+}
+
 export function hostedShelf(host, { api, locale, esc, toast, onRead, onAdded, onBack }) {
   const w = hostedLabels(locale);
   const call = (operation, args) => api('novel_hosted_library', { ...args, operation });
@@ -46,7 +81,8 @@ export function hostedShelf(host, { api, locale, esc, toast, onRead, onAdded, on
   async function rows(list, place, revision, library, query, ref) {
     place.textContent = w.loading;
     let result;
-    try { result = await call('browse', { libraryId: library.id, query, ref }); }
+    const approved = run => withLibraryConsent(api, locale, library.id, run, () => revision === generation);
+    try { result = await approved(() => call('browse', { libraryId: library.id, query, ref })); }
     catch (e) { if (revision === generation) place.textContent = msg(e); return; }
     if (revision !== generation) return;
     const buttons = result.items.map((item, i) => '<article class="nv-hosted-item"><div><strong>' + esc(item.title) + '</strong>' +
@@ -75,7 +111,7 @@ export function hostedShelf(host, { api, locale, esc, toast, onRead, onAdded, on
       const download = button.hasAttribute('data-download'), item = result.items[Number(download ? button.dataset.download : button.dataset.read)];
       button.disabled = true;
       try {
-        const book = await call(download ? 'download' : 'read', { libraryId: library.id, ref: item.ref });
+        const book = await approved(() => call(download ? 'download' : 'read', { libraryId: library.id, ref: item.ref }));
         if (download) { onAdded(); if (revision === generation) { button.textContent = w.done; toast(w.done); } }
         else if (revision === generation) await onRead(book.id, () => revision === generation);
       } catch (e) { if (revision === generation) toast(msg(e)); }

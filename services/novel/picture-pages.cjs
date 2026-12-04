@@ -62,7 +62,7 @@ function entryAt(root, id, meta, number) {
 }
 async function page(ctx, id, number) {
   const { row, meta, count } = info(ctx.db, id, number);
-  if (number === undefined) return { count };
+  if (number === undefined) return meta.stream ? { count, libraryId: meta.libraryId } : { count };
   let bytes;
   if (meta.stream) bytes = await require('./hosted/index.cjs').readPage(ctx, id, number);
   else {

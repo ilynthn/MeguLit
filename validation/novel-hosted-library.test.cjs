@@ -162,6 +162,33 @@ test('LANraragi bearer auth, grouped tankoubon results, server-sized pages and p
   assert.equal((await f.call('novel_picture_page', { id, page: 1 })).data, a.toString('base64'));
 });
 
+test('signed page links discovered later require consent for their saved origin and reuse it after reopening', async t => {
+  const f = await fixture(t, ({ url }) => {
+    if (url.pathname === '/page/0') return a;
+    return { metadata: { title: 'Catalog' }, publications: [{ metadata: { title: '絵本', identifier: 'picture' },
+      links: [{ rel: 'http://vaemendis.net/opds-pse/stream', href: '/page/{pageNumber}?token=sample', count: 1 }] }] };
+  });
+  const connections = require('../services/remote-connections.cjs'), client = connections.client;
+  t.mock.method(connections, 'client', config => {
+    const net = client(config);
+    return { ...net, request(href, options) {
+      if (href.includes('token=') && !config.allowHttp) throw connections.error('INSECURE');
+      return net.request(href, options);
+    } };
+  });
+  const api = await f.configure('opds');
+  const ref = (await api('browse')).items[0].ref, { id } = await api('read', { ref });
+  const { libraryId } = await f.call('novel_picture_page', { id });
+  assert.equal(libraryId, (await f.hosted({ operation: 'list' })).libraries[0].id);
+  await assert.rejects(f.call('novel_picture_page', { id, page: 1 }), /HOSTED_INSECURE/);
+  const { origin } = await api('httpOrigin');
+  assert.equal(origin, f.address);
+  await assert.rejects(api('allowHttp', { origin: 'http://other.invalid' }), /HOSTED_ADDRESS/);
+  await api('allowHttp', { origin });
+  assert.equal((await f.call('novel_picture_page', { id, page: 1 })).data, a.toString('base64'));
+  assert.equal((await f.reopenPage(id, 1)).data, a.toString('base64'));
+});
+
 test('OPDS PDF uses the range reader and retains progress after a failed download and retry', async t => {
   const pdf = Buffer.from('%PDF-1.4\n1 0 obj <</Type/Catalog>> endobj\n%%EOF');
   let unavailable = false;
