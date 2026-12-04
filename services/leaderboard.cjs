@@ -249,6 +249,7 @@ async function submit(stats,options={},c=config(options.root,options.env,options
    it locally so a refused submission keeps the previous name and membership on this PC. */
 async function saveProfileName(root,db,{name,joinBoard=false},options={}){
  const checked=cleanName(name);if(!checked.ok)throw Error('LEADERBOARD_'+checked.error);
+ await sharingChoice(root);
  const now=options.now||new Date(),c=config(root,options.env,options);
  if(c.joined||joinBoard){
   if(!c.account)throw Error('LEADERBOARD_ACCOUNT_REQUIRED');
@@ -316,6 +317,7 @@ async function featureCover(root,db,title,options={}){
 }
 /* Turning the switch off: delete the server entry (when reachable), then forget id and consent either way. */
 async function leave(root,options={}){
+ await sharingChoice(root);
  const c=config(root,options.env,options);let remote='skipped';
  if(c.installId&&c.configured){const res=await call(c.base+'/api/leaderboard?id='+encodeURIComponent(c.installId),{method:'DELETE'},options.fetch||fetch,identity(root,options));remote=res.state==='ok'?'deleted':res.error;}
  else if(!c.configured)remote='not-configured';
@@ -535,6 +537,7 @@ async function profileGet(root,options={}){
 }
 async function profileSave(root,{bio,favorites,public:open}={},options={}){
  const checked=cleanBio(bio);if(!checked.ok)throw Error('LEADERBOARD_'+checked.error);
+ await sharingChoice(root);
  const res=await socialCall(root,'PUT','/api/profile',{bio:checked.bio,favorites:cleanFavorites(favorites),public:open===true},options);
  if(res.state==='error'&&/^(BIO_|INVALID_FAVORITES|NOT_JOINED)/.test(res.error))throw Error('LEADERBOARD_'+res.error);
  /* the reader chose their own profile switch: the 1.4.32 default never retries it (see sharingDefaults) */
@@ -602,10 +605,31 @@ async function makePublic(root,options){
  const own=await profileGet(root,options);if(own.state!=='ok')return false;if(own.public)return true;
  const res=await socialCall(root,'PUT','/api/profile',{bio:own.bio,favorites:own.favorites,public:true},options);return res.state==='ok';
 }
-async function sharingDefaults(root,db,{locale='zh'}={},options={}){
+/* The reader's own sharing choice beats the default. Applying it waits on the relay, and a choice made meanwhile (leave,
+   join, rename, the profile or online settings switches) waits for it to finish and then runs, so it lands last; the
+   default then shows no notice and is marked handled, so a later start does not apply it over the choice either.
+   Keyed by data root; a second call while one runs (startup and a sign-in at once) shares it. */
+const applying=new Map();
+function sharingDefaults(root,db,opts={},options={}){
+ const key=path.resolve(root);if(applying.has(key))return applying.get(key).run;
+ const pending={chosen:false};
+ pending.run=applyDefaults(root,db,opts,options,pending).finally(()=>applying.delete(key));
+ applying.set(key,pending);return pending.run;
+}
+async function sharingChoice(root){
+ const pending=applying.get(path.resolve(root));if(!pending)return;
+ pending.chosen=true;await pending.run.catch(()=>{});
+ if(!sharingMark(root))saveSharingMark(root,{version:SHARING_VERSION,at:new Date().toISOString(),notice:'seen',profile:'user'});
+}
+async function applyDefaults(root,db,{locale='zh'}={},options={},pending){
+ const result=await applyOnce(root,db,{locale},options,pending);
+ if(!pending.chosen||result.state!=='notice')return result;
+ saveSharingMark(root,{notice:'seen'});return {state:'done',shared:result.shared};
+}
+async function applyOnce(root,db,{locale='zh'}={},options={},pending){
  const mark=sharingMark(root),shared=m=>({leaderboard:true,games:true,profile:m.profile==='done'});
  if(mark){
-  if(mark.profile==='retry'&&await makePublic(root,options))saveSharingMark(root,{profile:'done'});
+  if(mark.profile==='retry'&&!pending.chosen&&await makePublic(root,options))saveSharingMark(root,{profile:'done'});
   const now=sharingMark(root);return {state:now.notice==='pending'?'notice':'done',shared:shared(now)};
  }
  const c=config(root,options.env,options),who=identity(root,options);
@@ -621,11 +645,13 @@ async function sharingDefaults(root,db,{locale='zh'}={},options={}){
  const before={enabled:c.enabled,shareGames:c.shareGames,name:c.name};
  atomic(stateFile(root),{...relay.readJSON(stateFile(root)),installId,consentAt:c.joined&&c.consentAt?c.consentAt:now.toISOString()});
  saveOnline(root,{leaderboardEnabled:true,leaderboardName:name,leaderboardShareGames:true});
- const profile=await makePublic(root,options)?'done':'retry';
+ /* a choice made while the row was being published: the local switches still record that row (so leaving deletes it),
+    but the card is left as the reader has it */
+ const profile=pending.chosen?'user':await makePublic(root,options)?'done':'retry';
  saveSharingMark(root,{version:SHARING_VERSION,at:now.toISOString(),before,notice:'pending',profile});
  return {state:'notice',shared:shared({profile})};
 }
 function sharingNoticeSeen(root){if(sharingMark(root))saveSharingMark(root,{notice:'seen'});return {state:'ok'};}
 
 /* forum pictures (forum.cjs) send raw WebP bytes */
-module.exports={featureCover,sharingDefaults,sharingNoticeSeen,setBanner,removeBanner,bannerStatus,bannerImages,chip,saveProfileName,relayCall:(...a)=>call(...a),socialCall,appealProfile,cleanBio,profileGet,profileSave,profileCard,followSet,reportProfile,social,libraryTitles,REPORT_KINDS,PERIODS,METRICS,CATEGORIES,BLOCKED,cleanName,cleanTerm,collectStats,journeyTotals,collectLookups,featuredWord,tokenizeTerms,contentIndex,hotWeekKey,periodKeys,windows,longestRun,currentRun,config,join,leave,submit,fetch:fetchBoard,view,publicHash,stateFile,identity,setAvatar,removeAvatar,avatarStatus,appealAvatar,avatarImages,report,hotWords};
+module.exports={featureCover,sharingDefaults,sharingChoice,sharingNoticeSeen,setBanner,removeBanner,bannerStatus,bannerImages,chip,saveProfileName,relayCall:(...a)=>call(...a),socialCall,appealProfile,cleanBio,profileGet,profileSave,profileCard,followSet,reportProfile,social,libraryTitles,REPORT_KINDS,PERIODS,METRICS,CATEGORIES,BLOCKED,cleanName,cleanTerm,collectStats,journeyTotals,collectLookups,featuredWord,tokenizeTerms,contentIndex,hotWeekKey,periodKeys,windows,longestRun,currentRun,config,join,leave,submit,fetch:fetchBoard,view,publicHash,stateFile,identity,setAvatar,removeAvatar,avatarStatus,appealAvatar,avatarImages,report,hotWords};

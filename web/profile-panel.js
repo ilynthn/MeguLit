@@ -9,7 +9,6 @@ import {leaderboardWords} from './leaderboard-view.js';
 import {mountProfileSettings} from './profile-settings.js';
 import {avatarCropWords,cropAvatarFile,cropBannerFile,pickImageFile} from './avatar-crop.js';
 import {bannerHTML,figuresHTML,favoritesHTML,fillCovers,safePicture,cardWords} from './profile-card.js';
-import {showSharingNotice} from './sharing-notice.js';
 import {readerLevel,rankTitle,SCHOOLS,SCHOOL_LEVEL,classWords,openRite,elementName} from './reader-class.js';
 const T={
  zh:{title:'个人主页',close:'关闭',joinTitle:'注册 / 登录 MeguLit 账号',joinText:'用邮箱收一个 6 位验证码就能登录，第一次登录就是注册，不用密码',
@@ -66,8 +65,8 @@ export async function openProfilePanel({api,locale,esc,toast,onClose=()=>{},open
  const paintLogin=state=>{
   if(!state.configured){swap(`<div class="profile-panel-intro"><p class="settings-help">${t.notReady}</p></div>`);return;}
   swap(`<section class="profile-panel-intro"><h3>${t.joinTitle}</h3><p class="settings-help">${t.joinText}</p><ul class="profile-perks">${t.perks.map(p=>`<li>${p}</li>`).join('')}</ul><div class="profile-panel-login" data-login-box></div><p class="profile-privacy">${t.privacy}</p></section>`);
-  /* 1.4.32 signing in turns sharing on (once per install, services/leaderboard.cjs sharingDefaults) before the editor shows its switches */
-  mountEmailLogin(body.querySelector('[data-login-box]'),{api,locale,esc,toast,onDone:async()=>{toast(t.welcome);await showSharingNotice({api,locale,esc}).catch(()=>{});await paint();}});
+  /* 1.4.32 the sign-in form applies sharing on by default itself (account-ui.js), before this repaints */
+  mountEmailLogin(body.querySelector('[data-login-box]'),{api,locale,esc,toast,onDone:async()=>{toast(t.welcome);await paint();}});
  };
  const paintEditor=async()=>{
   /* 2026-11-12 (user: the profile was only a settings form): a real profile first — avatar, name and signature,

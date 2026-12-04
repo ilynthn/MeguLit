@@ -16,8 +16,10 @@ function d1(){
 /* one relay, any number of readers; down=true answers 503 like an unreachable relay */
 async function world(t){
  const {handle}=await import(pathToFileURL(path.join(relayDir,'src','worker.js')).href);
- const e={DB:d1(),BUCKET:{put:async()=>{},get:async()=>null,delete:async()=>{}},HASH_SALT:'s'},net={down:false,failProfile:false,requests:[]};let ip=0;
- const fetch=async(url,init={})=>{net.requests.push(init.method+' '+new URL(url).pathname);if(net.down||net.failProfile&&/\/api\/profile$/.test(url)&&init.method==='PUT')return Response.json({error:'NETWORK'},{status:503});
+ const e={DB:d1(),BUCKET:{put:async()=>{},get:async()=>null,delete:async()=>{}},HASH_SALT:'s'},net={down:false,failProfile:false,requests:[],hold:null};let ip=0;
+ const fetch=async(url,init={})=>{const request=init.method+' '+new URL(url).pathname;net.requests.push(request);
+  /* hold {request,wait,reached}: the relay handles that request at once but its answer arrives only when wait resolves */
+  if(net.hold?.request===request){const held=net.hold;net.hold=null;const answer=await handle(new Request(url,{method:init.method,headers:{...init.headers,'cf-connecting-ip':'10.9.0.'+(ip++%250)},body:init.body}),e,NOW);held.reached();await held.wait;return answer;}if(net.down||net.failProfile&&/\/api\/profile$/.test(url)&&init.method==='PUT')return Response.json({error:'NETWORK'},{status:503});
   return handle(new Request(url,{method:init.method,headers:{...init.headers,'cf-connecting-ip':'10.9.0.'+(ip++%250)},body:init.body}),e,NOW);};
  const reader=n=>{
   const root=fs.mkdtempSync(path.join(process.env.MEGULIT_WORK||os.tmpdir(),'megulit-share-'));t.after(()=>fs.rmSync(root,{recursive:true,force:true}));
@@ -105,4 +107,24 @@ test('only the card step failed: it is retried on a later start unless the reade
  /* B saves the profile as private before the retry: the retry is dropped */
  await lb.profileSave(B.root,{bio:'',favorites:[],public:false},B.options);
  assert.equal((await B.apply()).shared.profile,false);assert.equal(B.remote().public,false);
+});
+
+test('leaving the board while the default is still being applied wins, now and on later starts',async t=>{
+ const {reader,net}=await world(t),A=reader(1);
+ /* the relay has stored the row but its answer is slow; meanwhile the reader leaves the leaderboard */
+ let release,reached;const arrived=new Promise(r=>reached=r);
+ net.hold={request:'POST /api/leaderboard',wait:new Promise(r=>release=r),reached};
+ const applying=A.apply();
+ await arrived;
+ const leaving=lb.leave(A.root,A.options);
+ release();
+ const [applied,left]=await Promise.all([applying,leaving]);
+ assert.equal(left.state,'left');
+ assert.equal(applied.state,'done','no "sharing is on" notice for a reader who just left');
+ assert.equal(A.switches().joined,false,'the local switch stays off');
+ assert.equal(A.remote().joined,false,'the row the default published is deleted');
+ assert.equal(A.remote().public,false,'the card is not made public');
+ /* the next start does not apply the default again */
+ assert.equal((await A.apply()).state,'done');
+ assert.equal(A.switches().joined,false);assert.equal(A.remote().joined,false);
 });

@@ -103,3 +103,50 @@ test('profile card: banner upload and removal, another reader shows only public 
    shown:{shown:true,items:3,where:'不想公开的话，点右上角头像 › 共享与隐私，随时可以关掉。',calls:['sharing_defaults','sharing_notice_seen']},closed:true,again:[]});
  }finally{await browser?.stop();server?.close();try{fs.rmSync(temp,{recursive:true,force:true,maxRetries:10,retryDelay:150});}catch(error){if(!['EBUSY','EPERM','ENOTEMPTY'].includes(error?.code))throw error;}}
 });
+
+/* one page in headless Edge for the checks below */
+async function withPage(run){
+ const temp=fs.mkdtempSync(path.join(process.env.MEGULIT_WORK||os.tmpdir(),'megulit-profile-card-'));
+ let server,browser;
+ try{
+  server=await startWeb({call:async()=>null});
+  browser=await startEdge(path.join(temp,'edge'));
+  await browser.send('Page.navigate',{url:`http://127.0.0.1:${server.address().port}/profile-card.css`});
+  return await run(browser);
+ }finally{await browser?.stop();server?.close();try{fs.rmSync(temp,{recursive:true,force:true,maxRetries:10,retryDelay:150});}catch(error){if(!['EBUSY','EPERM','ENOTEMPTY'].includes(error?.code))throw error;}}
+}
+
+test('signing in from any entry (here the leaderboard\'s form, which only repaints) applies sharing and shows the notice',{skip:!hasEdge&&'Edge not installed',timeout:60000},async()=>{
+ const result=await withPage(browser=>browser.evaluate(`(async()=>{
+  const calls=[];let noticeBeforeRepaint=null;
+  const api=async action=>{calls.push(action);
+   if(action==='account_password_login')return {ok:true};
+   if(action==='sharing_defaults')return {state:'notice',shared:{leaderboard:true,games:true,profile:true}};
+   return {state:'ok'};};
+  const {mountEmailLogin}=await import('/account-ui.js');
+  const box=document.createElement('div');document.body.append(box);
+  await new Promise(done=>{
+   mountEmailLogin(box,{api,locale:'en',esc:String,toast:()=>{},onDone:()=>{noticeBeforeRepaint=!!document.querySelector('.sharing-notice');done();}});
+   box.querySelector('[data-mode="password"]').click();
+   box.querySelector('[data-login-id]').value='reader';box.querySelector('[data-login-password]').value='secret';
+   box.querySelector('[data-password-login]').click();
+  });
+  return {calls,noticeBeforeRepaint,items:document.querySelectorAll('.sharing-notice li').length};
+ })()`));
+ assert.deepEqual(result,{calls:['account_password_login','sharing_defaults','sharing_notice_seen'],noticeBeforeRepaint:true,items:3});
+});
+
+test('a favourite whose library cover is adult keeps the tag on a card and is veiled while adult content is off',{skip:!hasEdge&&'Edge not installed',timeout:60000},async()=>{
+ const result=await withPage(browser=>browser.evaluate(`(async()=>{${wait}
+  const png='data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8DwHwAFBQIAX8jx0gAAAABJRU5ErkJggg==';
+  const nsfw=await import('/nsfw.js');nsfw.initNsfw({api:async a=>a==='nsfw_state'?{on:false,setting:false}:null,locale:'en'});
+  const social=await import('/leaderboard-social.js'),view=await import('/leaderboard-view.js');
+  const card={state:'ok',pid:'0123456789abcdef',name:'Haibara',avatar:null,banner:null,banners:{},bio:'',favorites:[{title:'Adult'},{title:'Safe'}],recent:[],games:[],
+   stats:{characters:1,seconds:1,words:0,streak:0},level:1,element:'',followers:0,following:false,me:false,canFollow:false,avatars:{}};
+  social.openProfileCard({pid:'0123456789abcdef',name:'Haibara'},{api:async a=>a==='leaderboard_card'?card:a==='profile_covers'?{covers:{Adult:png+'#r18',Safe:png}}:null,locale:'en',esc:String,toast:()=>{},avatarHTML:view.avatarHTML});
+  await wait(()=>document.querySelectorAll('.pcard-dialog .pcard-cover img').length===2&&document.querySelector('.pcard-dialog .nsfw-veil'));
+  const cover=title=>{const img=document.querySelector('.pcard-dialog [data-cover-title="'+title+'"] img');return img?{tagged:img.getAttribute('src').endsWith('#r18'),veiled:img.classList.contains('nsfw-masked')&&!!img.nextElementSibling?.classList.contains('nsfw-veil')}:null;};
+  return {adult:cover('Adult'),safe:cover('Safe')};
+ })()`));
+ assert.deepEqual(result,{adult:{tagged:true,veiled:true},safe:{tagged:false,veiled:false}});
+});

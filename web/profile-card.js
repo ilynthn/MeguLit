@@ -15,7 +15,8 @@ const W={
 };
 export const cardWords=locale=>W[locale]||W.zh;
 const numbers=locale=>new Intl.NumberFormat({zh:'zh-CN',ja:'ja-JP',en:'en-US'}[locale]||'zh-CN');
-const PICTURE=/^data:image\/(?:webp|png|jpeg|gif);base64,[A-Za-z0-9+/=]+$/;
+/* a library cover VNDB rates adult keeps its #r18 tag (services/store.cjs imageData) so web/nsfw.js veils it on every card */
+const PICTURE=/^data:image\/(?:webp|png|jpeg|gif);base64,[A-Za-z0-9+/=]+(?:#r18)?$/;
 export const safePicture=src=>typeof src==='string'&&PICTURE.test(src)?src:'';
 
 /* the banner; editable adds the change / remove buttons (shown on hover and focus) */

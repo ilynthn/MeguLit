@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+import {showSharingNotice} from './sharing-notice.js';
 /* E378 Settings → 账号: email + code login and cloud sync (services/account.cjs). Not logged in = everything stays local. */
 const T={
  zh:{title:'账号',notReady:'联网服务还在准备中，账号和云同步暂时不能用；所有功能照常在本机使用',intro:'登录后可以在几台电脑之间同步单词、收藏的句子、阅读记录和按游戏设置。不登录也能照常使用全部功能',privacy:'只同步下面打开的内容；不上传游戏路径和日志；邮箱只用来登录',email:'邮箱',
@@ -104,6 +105,9 @@ export function mountEmailLogin(box,{api,locale,esc,toast,kinds=()=>null,onDone=
  const finish=async method=>{
   let suggestPassword=false;
   if(method==='code'&&suggest){try{const me=await api('account_me',{});suggestPassword=!me?.hasPassword;}catch{}}
+  /* 1.4.32 every sign-in (drawer, leaderboard, forum, Settings) applies sharing on by default here, once per install,
+     before the entry repaints its switches (sharing-notice.js, services/leaderboard.cjs sharingDefaults) */
+  await showSharingNotice({api,locale,esc}).catch(()=>{});
   await onDone({method,suggestPassword});
   if(suggestPassword&&suggest!=='inline')toast(t.suggestToast);
  };
