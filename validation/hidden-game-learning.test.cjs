@@ -53,6 +53,11 @@ test('隐藏、共享和独立来源在学习、历史、首页和统计中一�
   assert.equal(restored.words.find(w => w.id === 1).status, 4);
   assert.equal(restored.words.find(w => w.id === 2).met, 2);
   assert.equal((await api('sentences')).length, 2);
+  for (const id of [1,2,3]) await api('delete_word', {id});
+  await api('set_game_hidden', {id:'private', hidden:true});
+  assert.deepEqual((await api('word_trash')).map(w => w.spelling).sort(), ['海','雲']);
+  await api('set_game_hidden', {id:'private', hidden:false});
+  assert.deepEqual((await api('word_trash')).map(w => w.spelling).sort(), ['夜','海','雲']);
 });
 
 test('已保存的语法奖励和 Anki 当前卡随来源隐藏，不评分、不改牌组', async t => {
