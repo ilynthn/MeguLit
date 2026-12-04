@@ -172,6 +172,7 @@ function pdfIsImages(file) {
 }
 
 function fileKind(root, row) {
+  if (require('./picture-pages.cjs').localFormat(row) === 'comic' || /\.cbz$/i.test(row.local_path || '')) return 'comic';
   const ext = path.extname(row.local_path || '').toLowerCase();
   if (ext === '.pdf') return pdfIsImages(row.local_path) ? 'comic' : 'novel';
   let images = 0;
@@ -224,7 +225,7 @@ function saveAuthority(db, root, row, records) {
 }
 
 function saveManual(db, root, id, kind) {
-  const row = db.prepare("SELECT id,local_path,word_count FROM novels WHERE id=? AND status='active'").get(id);
+  const row = db.prepare("SELECT id,local_path,original,word_count FROM novels WHERE id=? AND status='active'").get(id);
   if (!row) throw Error('NOVEL_NOT_FOUND');
   if (kind !== '' && !KINDS.includes(kind)) throw Error('NOVEL_CATEGORY_INVALID');
   upsert(db, id, ['manual_kind'], [kind]);

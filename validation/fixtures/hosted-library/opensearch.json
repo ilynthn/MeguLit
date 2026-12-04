@@ -1,0 +1,6 @@
+{
+  "/catalog.xml": "<feed xmlns=\"http://www.w3.org/2005/Atom\"><id>catalog</id><title>Test Library</title><link rel=\"search\" type=\"application/opensearchdescription+xml\" href=\"/search.xml\"/><entry><id>stars</id><title>星の手紙</title><author><name>Test Library</name></author><link rel=\"http://opds-spec.org/acquisition/open-access\" type=\"application/epub+zip\" href=\"/stars.epub\"/></entry></feed>",
+  "/search.xml": "<OpenSearchDescription xmlns=\"http://a9.com/-/spec/opensearch/1.1/\"><Url type=\"application/atom+xml\" template=\"/catalog.xml?q={searchTerms}\"/></OpenSearchDescription>",
+  "/catalog.xml?q=該当なし": "<feed xmlns=\"http://www.w3.org/2005/Atom\"><id>catalog</id><title>Test Library</title><link rel=\"search\" type=\"application/opensearchdescription+xml\" href=\"/search.xml\"/></feed>",
+  "/catalog.xml?q=手紙": "<feed xmlns=\"http://www.w3.org/2005/Atom\"><id>catalog</id><title>Test Library</title><link rel=\"search\" type=\"application/opensearchdescription+xml\" href=\"/search.xml\"/><entry><id>stars</id><title>星の手紙</title><author><name>Test Library</name></author><link rel=\"http://opds-spec.org/acquisition/open-access\" type=\"application/epub+zip\" href=\"/stars.epub\"/></entry></feed>"
+}

@@ -1,0 +1,179 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+'use strict';
+const fs = require('node:fs/promises');
+const path = require('node:path');
+const { createHash } = require('node:crypto');
+const { SecretStore } = require('../../../core/secrets.cjs');
+const conn = require('../../remote-connections.cjs');
+const opds = require('./opds.cjs');
+const native = require('./native.cjs');
+const library = require('../library.cjs');
+const pictures = require('../picture-pages.cjs');
+const storage = require('../source/storage.cjs');
+const { error } = conn;
+
+const adapters = { opds: opds.browse, komga: native.komga, lanraragi: native.lanraragi };
+const hash = value => createHash('sha256').update(value).digest('hex');
+const stores = new WeakMap();
+function state(ctx) {
+  const owner = ctx.runtime || ctx.db;
+  if (!stores.has(owner)) stores.set(owner, { links: new Map(), streams: new Map(), busy: new Map() });
+  return stores.get(owner);
+}
+function storeLink(ctx, libraryId, value) {
+  const links = state(ctx).links;
+  const id = hash(libraryId + '\0' + JSON.stringify(value));
+  links.delete(id);
+  links.set(id, { libraryId, value });
+  if (links.size > 10000) links.delete(links.keys().next().value);
+  return id;
+}
+function link(ctx, libraryId, ref) {
+  const entry = state(ctx).links.get(ref);
+  if (entry?.libraryId !== libraryId) throw error('EXPIRED');
+  return entry.value;
+}
+
+async function browse(ctx, libraryId, config, query, ref) {
+  const target = ref ? link(ctx, libraryId, ref).target : {};
+  if (!target) throw error('EXPIRED');
+  const result = await adapters[config.protocol](conn.client(config), target, query);
+  const items = result.items.filter(item => item.title).map(item => ({
+    kind: item.kind, title: item.title, author: item.author || '', ref: storeLink(ctx, libraryId, item)
+  }));
+  return { items, next: result.next ? storeLink(ctx, libraryId, { target: result.next }) : null };
+}
+function pageUrl(stream, number) {
+  return stream.pages ? stream.pages[number - 1] : stream.template.replace('{pageNumber}', String(number - 1 + (stream.first || 0))).replace('{maxWidth}', '2400');
+}
+async function fetchPage(net, stream, number) {
+  const { bytes } = await net.request(pageUrl(stream, number), { max: pictures.MAX_PAGE, accept: 'image/jpeg,image/png,image/webp,image/gif' });
+  if (!library.imageExt(bytes)) throw error('FORMAT');
+  return bytes;
+}
+async function readPage(ctx, id, number) {
+  let active = state(ctx).streams.get(id);
+  if (!active) {
+    if (!/^novel-[0-9a-f]{16}$/.test(id)) throw error('EXPIRED');
+    const dir = descriptorDirectory(ctx.root, id);
+    let entry;
+    try { entry = JSON.parse(Object.fromEntries(descriptorVault(ctx, dir).entries()).entry); }
+    catch { throw error('EXPIRED'); }
+    const config = conn.load(ctx.root, entry.source, ctx.crypt);
+    if (!conn.books.includes(config.protocol)) throw error('LIBRARY');
+    const net = conn.client(config);
+    const item = await resolveItem(config.protocol, net, entry.original);
+    if (!item.stream || number > item.stream.count) throw error('EXPIRED');
+    active = { net, stream: item.stream, source: entry.source };
+    rememberStream(ctx, id, active);
+  }
+  return fetchPage(active.net, active.stream, number);
+}
+const descriptorDirectory = (root, id) => path.join(root, 'data', 'novel-cache', id, 'hosted');
+const descriptorVault = (ctx, dir) => new SecretStore(dir, ctx.crypt, path.join(ctx.root, 'native', 'KeyVault.exe'));
+function rememberStream(ctx, id, active) {
+  const streams = state(ctx).streams;
+  streams.delete(id);
+  streams.set(id, active);
+  if (streams.size > 8) streams.delete(streams.keys().next().value);
+}
+function resolveItem(protocol, net, item, save = false) {
+  if (protocol === 'opds') return opds.resolve(net, item);
+  if (protocol === 'lanraragi' && (!save || !item.file)) return native.resolveArchive(net, item);
+  return item;
+}
+
+async function offlineFile(net, item) {
+  if (item.file) {
+    const { bytes } = await net.request(item.file.href, { max: library.limitOf('.' + item.file.ext) });
+    return { ext: item.file.ext, bytes };
+  }
+  const files = [];
+  let size = 0;
+  for (let number = 1; number <= item.stream.count; number++) {
+    const data = await fetchPage(net, item.stream, number);
+    size += data.length;
+    if (size > library.limitOf('.cbz')) throw error('SIZE');
+    files.push({ name: String(number).padStart(5, '0') + library.imageExt(data), data });
+  }
+  return { ext: 'cbz', bytes: require('../../diagnostics.cjs').zip(files) };
+}
+
+async function acquire(ctx, config, source, original, id, save) {
+  const { root, db } = ctx;
+  const existing = db.prepare("SELECT id,source FROM novels WHERE id=? AND status='active'").get(id);
+  if (existing && existing.source !== 'hosted-preview') return { id, saved: true };
+  const net = conn.client(config);
+  const item = await resolveItem(config.protocol, net, original, save);
+  const stream = item.stream;
+  if (stream && (!Number.isSafeInteger(stream.count) || stream.count < 1 || stream.count > pictures.maxPages)) throw error('FORMAT');
+  if (!stream && !item.file) throw error('FORMAT');
+  if (stream && !save) {
+    const revision = hash(JSON.stringify([item.key, stream, item.modified || ''])).slice(0, 20);
+    const meta = JSON.stringify({ format: 'comic', stream: true, pageCount: stream.count, revision });
+    // Catalog links may be signed. Seal the entry needed to reopen from history after restart.
+    const dir = descriptorDirectory(root, id);
+    await fs.mkdir(dir, { recursive: true });
+    try { descriptorVault(ctx, dir).set('entry', JSON.stringify({ source, original })); }
+    catch { throw error('VAULT'); }
+    db.prepare("INSERT INTO novels(id,source,title,author,added_at,original) VALUES (?,'hosted-preview',?,?,?,?) " +
+      "ON CONFLICT(id) DO UPDATE SET original=excluded.original,title=excluded.title,author=excluded.author WHERE novels.source='hosted-preview'")
+      .run(id, item.title, item.author || '', Math.floor(Date.now() / 1000), meta);
+    rememberStream(ctx, id, { source, net, stream });
+    return { id, saved: false };
+  }
+  const data = await offlineFile(net, item);
+  const parent = path.join(root, 'cache', 'novel-acquisitions');
+  await fs.mkdir(parent, { recursive: true });
+  const temp = await fs.mkdtemp(path.join(parent, 'book-'));
+  try {
+    const file = storage.saveBook(temp, item.title + '.' + data.ext, data.bytes);
+    const result = await library.importFiles(root, db, [file], { hosted: { id, preview: !save },
+      downloadDirectory: save ? storage.directoryForDownload(root) : undefined,
+      catalogue: [item], boundCatalogue: true });
+    const book = result.imported[0] || result.skipped[0];
+    if (!book) throw Error(result.failed[0]?.error || 'HOSTED_FORMAT');
+    if (save && book.id === id) {
+      state(ctx).streams.delete(id);
+      await fs.rm(descriptorDirectory(root, id), { recursive: true, force: true });
+    }
+    return { id: book.id, saved: save || ['hosted', 'local'].includes(book.source) };
+  } finally { await fs.rm(temp, { force: true, recursive: true }); }
+}
+
+async function dispatch(request, ctx) {
+  const { root, crypt } = ctx;
+  const op = request.operation || 'list';
+  if (op === 'list') return { libraries: conn.list(root, conn.books) };
+  if (op === 'test' || op === 'save') {
+    if (!conn.books.includes(request.protocol)) throw error('LIBRARY');
+    const config = conn.settings(request);
+    await adapters[config.protocol](conn.client(config), {}, '');
+    return op === 'test' ? { connected: true } : conn.save(root, config, crypt);
+  }
+  const source = request.libraryId;
+  if (!conn.list(root, conn.books).some(entry => entry.id === source)) throw error('LIBRARY');
+  if (op === 'remove') {
+    conn.remove(root, source);
+    for (const [id, session] of state(ctx).streams) if (session.source === source) state(ctx).streams.delete(id);
+    for (const [id, ref] of state(ctx).links) if (ref.libraryId === source) state(ctx).links.delete(id);
+    return { removed: true };
+  }
+  const config = conn.load(root, source, crypt);
+  if (op === 'browse') return browse(ctx, source, config, String(request.query || '').slice(0, 500), request.ref);
+  if (!['read', 'download'].includes(op)) throw error('RESPONSE');
+  const item = link(ctx, source, request.ref);
+  if (item.kind !== 'book') throw error('FORMAT');
+  const id = 'novel-' + hash(source + '\0' + item.key).slice(0, 16);
+  const busy = state(ctx).busy;
+  const job = (busy.get(id) || Promise.resolve()).catch(() => {}).then(() => acquire(ctx, config, source, item, id, op === 'download'));
+  busy.set(id, job);
+  try { return await job; }
+  finally { if (busy.get(id) === job) busy.delete(id); }
+}
+// The service records stacks for unexpected errors. Never include an upstream URL, header or response there.
+const controlled = fn => async (...args) => {
+  try { return await fn(...args); }
+  catch (e) { throw /^(?:HOSTED|NOVEL)_[A-Z_]+$/.test(e?.message) ? e : error('RESPONSE'); }
+};
+module.exports = { dispatch: controlled(dispatch), readPage: controlled(readPage) };
