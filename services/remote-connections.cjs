@@ -1,0 +1,182 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+'use strict';
+const http = require('node:http');
+const https = require('node:https');
+const dns = require('node:dns/promises');
+const net = require('node:net');
+const fs = require('node:fs');
+const path = require('node:path');
+const { randomUUID } = require('node:crypto');
+const { SecretStore } = require('../core/secrets.cjs');
+
+const books = ['opds', 'komga', 'lanraragi'];
+const games = ['alist', 'webdav', 'smb', 'http-index'];
+const error = code => Error('HOSTED_' + code);
+const profiles = root => path.join(root, 'data', 'remote-connections');
+const validId = id => typeof id === 'string' && /^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/.test(id);
+
+function settings(value) {
+  const { protocol, auth = 'none', username = '', secret = '' } = value;
+  if (![...books, ...games].includes(protocol)) throw error('ADDRESS');
+  let address = String(value.address || '').trim();
+  if (protocol === 'smb') {
+    // A normal UNC share, using the user's Windows session. Exclude device namespaces and alternate streams.
+    if (!/^\\\\[a-z\d_\-\u0080-\uffff][a-z\d._\-\u0080-\uffff]*\\[^\\]+(?:\\[^\\]+)*\\?$/i.test(address) ||
+        address.slice(2).split('\\').some(segment => /[/:*?"<>|\x00-\x1f]|[. ]$/.test(segment))) throw error('ADDRESS');
+    if (auth !== 'none') throw error('AUTH');
+  } else {
+    let url;
+    try { url = new URL(address); } catch { throw error('ADDRESS'); }
+    if (!['https:', 'http:'].includes(url.protocol) || url.username || url.password || url.hash) throw error('ADDRESS');
+    address = url.href;
+  }
+  if (!['none', 'basic', 'key'].includes(auth) || [username, secret].some(s => typeof s !== 'string' || /[\r\n\0]/.test(s)) ||
+      (auth === 'basic' && (!username || username.includes(':'))) || (auth !== 'none' && !secret) ||
+      (auth === 'key' && ['webdav', 'http-index'].includes(protocol))) throw error('AUTH');
+  return { name: String(value.name || protocol).trim().slice(0, 100), protocol, address, auth,
+    username: auth === 'basic' ? username : '', secret: auth === 'none' ? '' : secret, allowHttp: value.allowHttp === true };
+}
+
+function folder(root, id) {
+  if (!validId(id)) throw error('LIBRARY');
+  return path.join(profiles(root), id);
+}
+function vault(dir, root, crypt) {
+  return new SecretStore(dir, crypt, path.join(root, 'native', 'KeyVault.exe'));
+}
+function list(root, protocols) {
+  let entries;
+  try { entries = fs.readdirSync(profiles(root), { withFileTypes: true }); }
+  catch (e) { if (e.code === 'ENOENT') return []; throw error('LIBRARY'); }
+  return entries.filter(item => item.isDirectory() && validId(item.name)).flatMap(item => {
+    try {
+      const { name, protocol } = JSON.parse(fs.readFileSync(path.join(folder(root, item.name), 'profile.json')));
+      return !protocols || protocols.includes(protocol) ? [{ id: item.name, name, protocol }] : [];
+    } catch { return []; }
+  });
+}
+function save(root, input, crypt) {
+  const config = settings(input), id = randomUUID(), dir = folder(root, id);
+  fs.mkdirSync(dir, { recursive: true });
+  try {
+    // Even the address may contain an access token. Only the user-chosen label and protocol are public locally.
+    vault(dir, root, crypt).set('connection', JSON.stringify(config));
+    fs.writeFileSync(path.join(dir, 'profile.json'), JSON.stringify({ name: config.name, protocol: config.protocol }));
+  } catch {
+    fs.rmSync(dir, { recursive: true, force: true }); throw error('VAULT');
+  }
+  return { id, name: config.name, protocol: config.protocol };
+}
+function load(root, id, crypt) {
+  const dir = folder(root, id);
+  if (!fs.existsSync(path.join(dir, 'profile.json'))) throw error('LIBRARY');
+  try { return settings(JSON.parse(Object.fromEntries(vault(dir, root, crypt).entries()).connection)); }
+  catch { throw error('VAULT'); }
+}
+function remove(root, id) {
+  fs.rmSync(folder(root, id), { recursive: true, force: true });
+}
+function allowHttp(root, id, origin, crypt) {
+  const config = load(root, id, crypt);
+  if (config.protocol === 'smb' || new URL(config.address).protocol !== 'http:' || new URL(config.address).origin !== origin) throw error('ADDRESS');
+  try { vault(folder(root, id), root, crypt).set('connection', JSON.stringify({ ...config, allowHttp:true })); }
+  catch { throw error('VAULT'); }
+}
+
+const local = new net.BlockList();
+for (const [ip, bits] of [['127.0.0.0', 8], ['10.0.0.0', 8], ['172.16.0.0', 12], ['192.168.0.0', 16], ['169.254.0.0', 16]]) {
+  local.addSubnet(ip, bits);
+}
+local.addAddress('::1', 'ipv6');
+local.addSubnet('fc00::', 7, 'ipv6');
+local.addSubnet('fe80::', 10, 'ipv6');
+const localIp = ip => local.check(ip, net.isIPv6(ip) ? 'ipv6' : 'ipv4');
+
+function sameOrigin(address, href, base = address) {
+  let url;
+  try { url = new URL(href, base); } catch { throw error('ADDRESS'); }
+  if (!['https:', 'http:'].includes(url.protocol) || url.origin !== new URL(address).origin ||
+      url.username || url.password || url.hash) throw error('ORIGIN');
+  return url;
+}
+
+function hasUrlCredential(url, protocol) {
+  if ([...url.searchParams.keys()].some(key => /token|sign|auth|secret|pass|api.?key|credential|^key$|^sig$|^ticket$/i.test(key))) return true;
+  if (protocol !== 'opds') return false;
+  let pathname;
+  try { pathname = decodeURIComponent(url.pathname); } catch { throw error('ADDRESS'); }
+  // Kavita embeds the API key directly after /api/opds/, including behind a reverse proxy.
+  return /\/(?:api\/opds|opds\/v\d+\/key)\/[^/]+/i.test(pathname);
+}
+
+function client(config) {
+  const origin = new URL(config.address);
+  async function stream(href, options = {}, redirects = 0) {
+    const url = sameOrigin(config.address, href);
+    const { method = 'GET', headers: extra, payload, credentials = true, signal } = options;
+    const headers = { ...extra };
+    if (credentials && config.protocol !== 'alist') {
+      if (config.auth === 'basic') headers.Authorization = 'Basic ' + Buffer.from(config.username + ':' + config.secret).toString('base64');
+      if (config.auth === 'key') {
+        if (config.protocol === 'lanraragi') headers.Authorization = 'Bearer ' + Buffer.from(config.secret).toString('base64');
+        else headers['X-API-Key'] = config.secret;
+      }
+    }
+    const restricted = url.protocol === 'http:' && !config.allowHttp &&
+      (config.auth !== 'none' || hasUrlCredential(origin, config.protocol) || hasUrlCredential(url, config.protocol));
+    const host = url.hostname.replace(/^\[|\]$/g, '');
+    if (restricted && net.isIP(host) && !localIp(host)) throw error('INSECURE');
+    // Check the records actually handed to the socket. DNS must not be resolved a second time.
+    const lookup = (hostname, options, callback) => {
+      dns.lookup(hostname, { all: true, family: options.family || 0 }).then(records => {
+        if (!records.length || (restricted && records.some(record => !localIp(record.address)))) {
+          callback(error(restricted ? 'INSECURE' : 'NETWORK')); return;
+        }
+        if (options.all) callback(null, records);
+        else callback(null, records[0].address, records[0].family);
+      }, () => callback(error('NETWORK')));
+    };
+    const res = await new Promise((resolve, reject) => {
+      const transport = url.protocol === 'https:' ? https : http;
+      const req = transport.request(url, { agent: false, method, headers, lookup, signal }, resolve);
+      req.setTimeout(30000, () => req.destroy(error('NETWORK')));
+      req.on('error', e => reject(signal?.aborted ? signal.reason : e.message === 'HOSTED_INSECURE' ? e : error('NETWORK')));
+      req.end(payload);
+    });
+    if ([301, 302, 303, 307, 308].includes(res.statusCode)) {
+      res.destroy();
+      if (redirects >= 4 || !res.headers.location) throw error('REDIRECT');
+      const next = sameOrigin(config.address, res.headers.location, url.href);
+      // Do not replay a password or an authenticated mutation at a redirect target.
+      if (payload != null && method !== 'PROPFIND') throw error('REDIRECT');
+      return stream(next.href, options, redirects + 1);
+    }
+    return { status: res.statusCode, ok: res.statusCode >= 200 && res.statusCode < 300, headers: new Headers(res.headers),
+      url: url.href, body: res };
+  }
+  async function request(href, { body, rawBody, method, headers, max = 4 * 1024 * 1024, accept = '*/*', signal } = {}) {
+    const payload = body === undefined ? rawBody : JSON.stringify(body);
+    const res = await stream(href, { payload, method: method || (payload == null ? 'GET' : 'POST'),
+      headers: { Accept: accept, ...(body === undefined ? {} : { 'Content-Type': 'application/json' }), ...headers },
+      signal: signal || AbortSignal.timeout(max > 4 * 1024 * 1024 ? 180000 : 20000) });
+    try {
+      if (!res.ok) throw error([401, 403].includes(res.status) ? 'AUTH' : 'RESPONSE');
+      if (Number(res.headers.get('content-length')) > max) throw error('SIZE');
+      const chunks = [];
+      let size = 0;
+      for await (const chunk of res.body) {
+        size += chunk.length;
+        if (size > max) throw error('SIZE');
+        chunks.push(chunk);
+      }
+      return { bytes: Buffer.concat(chunks, size), url: res.url, type: res.headers.get('content-type') || '' };
+    } catch (e) { throw /^HOSTED_[A-Z]+$/.test(e.message) ? e : error('NETWORK'); }
+    finally { res.body.destroy(); }
+  }
+  return { address: config.address, stream, request, async json(href, body, options) {
+    const { bytes } = await request(href, { ...options, body, accept: 'application/json' });
+    try { return JSON.parse(bytes); } catch { throw error('RESPONSE'); }
+  } };
+}
+module.exports = { client, settings, list, save, load, remove, allowHttp, sameOrigin, error, books, games };
+

@@ -5,7 +5,7 @@ const path = require('node:path');
 const { spawn } = require('node:child_process');
 const { createInterface } = require('node:readline');
 const { createHash, randomUUID } = require('node:crypto');
-const { sourceFile } = require('./library.cjs');
+const pictures = require('./picture-pages.cjs');
 
 const maxPageBytes = 1024 * 1024;
 const cacheVersion = 15;
@@ -357,9 +357,10 @@ async function nativeCorrections(file) {
 async function pageText(db, root, request) {
   const id = String(request.id || '');
   const page = Number(request.page);
+  const row = db.prepare("SELECT id,local_path,original FROM novels WHERE id=? AND status='active'").get(id);
   if (!/^[\w-]{1,96}$/.test(id) || !Number.isSafeInteger(page) || page < 1 || page > 100000 ||
-      !db.prepare("SELECT id FROM novels WHERE id=? AND status='active'").get(id)) throw Error('INVALID_COMIC_PAGE');
-  const pdf = await fs.promises.stat(sourceFile(db, root, id, true));
+      !row) throw Error('INVALID_COMIC_PAGE');
+  const revision = await pictures.revision(db, root, row, page);
   const directory = path.join(root, 'data', 'novel-cache', id);
   const cache = path.join(directory, `comic-${page}.json`);
   const correctionFile = path.join(directory, `comic-corrections-${page}.json`);
@@ -388,7 +389,7 @@ async function pageText(db, root, request) {
   }
   const positioned=request.positioned===true;
   const documentSuffix=files?.document?':vertical-4':'';
-  const key = `${cacheVersion}:${pdf.size}:${pdf.mtimeMs}:${files?.chars ? 'charspot-small' : 'line'}${files?.english ? ':english' : ''}${documentSuffix}`;
+  const key = `${cacheVersion}:${revision}:${files?.chars ? 'charspot-small' : 'line'}${files?.english ? ':english' : ''}${documentSuffix}`;
   let saved;
   try {
     const parsed = JSON.parse(await fs.promises.readFile(cache, 'utf8'));

@@ -1,0 +1,9 @@
+/* SPDX-License-Identifier: GPL-3.0-or-later */
+.remote-connections-dialog { max-height: 85vh; overflow: auto; }
+.remote-connections-dialog form > label:not([hidden]) {
+  display: grid;
+  gap: 4px;
+  margin-block: 10px;
+}
+.remote-connections-dialog input, .remote-connections-dialog select { width: 100%; }
+.remote-connections-dialog [data-connections] p { display: flex; align-items: center; justify-content: space-between; gap: 8px; overflow-wrap: anywhere; }
