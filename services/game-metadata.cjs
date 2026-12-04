@@ -140,4 +140,7 @@ function refreshInBackground(db, root, onChange, options = {}) {
   return job;
 }
 
-module.exports = { FIELDS, SCHEMA, labels, record, save, views, wanted, refresh, refreshInBackground };
+/* 后台正在问、还有作品没问到：页面显示「作品资料更新中」。 */
+const pending = (db, root) => busy.has(root) && wanted(db).length > 0;
+
+module.exports = { FIELDS, SCHEMA, labels, record, save, views, wanted, refresh, refreshInBackground, pending };

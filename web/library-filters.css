@@ -1,0 +1,83 @@
+/* SPDX-License-Identifier: GPL-3.0-or-later */
+/* 游戏库筛选：搜索胶囊里的筛选按钮，和展开在胶囊下方的面板。页签、选项的样子取自书架分类（novel.css 的 .nv-kinds / .nv-chip）。 */
+.field-search .lf-toggle { position: relative; }
+.field-search .lf-toggle.lf-on, .field-search .lf-toggle[aria-expanded="true"] { color: var(--g-gold, #edb56e); }
+.field-search .lf-toggle[aria-expanded="true"] { background: color-mix(in srgb, var(--g-gold, #edb56e) 14%, transparent); }
+.lf-toggle small {
+  position: absolute; top: 1px; right: 0; min-width: 14px; height: 14px; padding: 0 3px; box-sizing: border-box; border-radius: 7px;
+  background: var(--g-gold, #edb56e); color: #1a1114;
+  font: 700 9.5px/14px var(--ui-font, inherit); font-variant-numeric: tabular-nums; text-align: center;
+}
+.lf-panel {
+  --lf-surface: color-mix(in srgb, var(--g-raise, #201b20) 90%, transparent);
+  --lf-rule: var(--g-rule-strong, rgba(237, 181, 110, .28));
+  --lf-gold: var(--g-gold, #edb56e);
+  position: absolute; top: calc(100% + 10px); left: 50%; z-index: 1;
+  width: max-content; max-width: min(1120px, calc(100vw - 48px));
+  display: flex; flex-direction: column; align-items: center; gap: 8px;
+  transform: translateX(-50%);
+  cursor: default;
+  animation: lf-in 200ms cubic-bezier(.22, .8, .28, 1) both;
+}
+.lf-panel[hidden] { display: none; }
+.lf-main { display: flex; align-items: center; justify-content: center; gap: 8px 12px; max-width: 100%; }
+.lf-tabs {
+  display: flex; align-items: center; gap: 3px; min-width: 0; padding: 4px; overflow-x: auto; scrollbar-width: none;
+  border: 1px solid var(--lf-rule); border-radius: 24px; background: var(--lf-surface);
+  box-shadow: 0 14px 32px -18px rgba(0, 0, 0, .7); backdrop-filter: blur(14px) saturate(1.2);
+}
+.lf-tabs::-webkit-scrollbar { display: none; }
+.lf-tab {
+  appearance: none; flex: none; display: inline-flex; align-items: center; gap: 6px; min-height: 30px; padding: 0 14px;
+  border: 0; border-radius: 16px; background: transparent; color: color-mix(in srgb, var(--text, #f3f3f5) 78%, transparent);
+  font-family: var(--t-serif, serif); font-size: 13.5px; letter-spacing: .04em; white-space: nowrap; cursor: pointer;
+  transition: background-color 180ms ease, color 180ms ease, transform 200ms cubic-bezier(.22, .8, .28, 1);
+}
+.lf-tab:is(:hover, :focus-visible) { background: color-mix(in srgb, var(--lf-gold) 10%, transparent); }
+.lf-tab:active, .lf-chip:active, .lf-clear:active { transform: scale(.96); }
+.lf-tab[aria-selected="true"] { background: color-mix(in srgb, var(--lf-gold) 18%, transparent); color: var(--lf-gold); }
+.lf-tab[data-lf-selected]:not([aria-selected="true"]) { color: color-mix(in srgb, var(--lf-gold) 80%, var(--text, #f3f3f5)); }
+.lf-panel small { font-family: var(--ui-font, inherit); font-size: 10.5px; font-weight: 500; font-variant-numeric: tabular-nums; letter-spacing: 0; opacity: .55; }
+.lf-panel :is([aria-pressed="true"], [aria-selected="true"], [data-lf-selected]) small { opacity: .85; }
+.lf-total {
+  flex: none; padding: 0 4px; color: color-mix(in srgb, var(--text, #f3f3f5) 62%, transparent);
+  font: 500 12px/1 var(--ui-font, inherit); font-variant-numeric: tabular-nums; white-space: nowrap; text-shadow: 0 1px 6px rgba(0, 0, 0, .8);
+}
+.lf-options {
+  display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; box-sizing: border-box;
+  max-width: 100%; max-height: 118px; padding: 10px 14px; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin;
+  border: 1px solid color-mix(in srgb, var(--lf-gold) 16%, transparent); border-radius: 20px; background: var(--lf-surface);
+  box-shadow: 0 14px 32px -18px rgba(0, 0, 0, .7); backdrop-filter: blur(14px) saturate(1.2);
+}
+.lf-chip, .lf-clear {
+  appearance: none; flex: none; display: inline-flex; align-items: center; gap: 6px; min-height: 28px; padding: 0 11px;
+  border: 1px solid color-mix(in srgb, var(--lf-gold) 22%, transparent); border-radius: 15px; background: transparent;
+  color: color-mix(in srgb, var(--text, #f3f3f5) 82%, transparent);
+  font: inherit; font-size: 12.5px; white-space: nowrap; cursor: pointer;
+  transition: background-color 180ms ease, border-color 180ms ease, color 180ms ease, transform 200ms cubic-bezier(.22, .8, .28, 1);
+}
+.lf-chip:is(:hover, :focus-visible), .lf-clear:is(:hover, :focus-visible) { background: color-mix(in srgb, var(--lf-gold) 10%, transparent); }
+.lf-chip[aria-pressed="true"] {
+  border-color: color-mix(in srgb, var(--lf-gold) 78%, transparent);
+  background: color-mix(in srgb, var(--lf-gold) 16%, transparent); color: var(--lf-gold);
+}
+.lf-clear { border-color: transparent; background: var(--lf-surface); color: color-mix(in srgb, var(--text, #f3f3f5) 62%, transparent); }
+.lf-panel :is(.lf-tab, .lf-chip, .lf-clear):focus-visible { outline: 2px solid var(--lf-gold); outline-offset: 2px; }
+@keyframes lf-in { from { opacity: 0; transform: translateX(-50%) translateY(-6px); } }
+/* 列表视图里面板排在胶囊下面，把封面往下让开。 */
+.main.field-list.lf-open #library-results { padding-top: var(--lf-height, 0px); transition: padding-top 200ms cubic-bezier(.22, .8, .28, 1); }
+.library-card-genres { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; opacity: .86; }
+@media (prefers-reduced-motion: reduce) {
+  .lf-panel { animation: none; }
+  .lf-tab, .lf-chip, .lf-clear, .main.field-list.lf-open #library-results { transition: none; }
+  .lf-tab:active, .lf-chip:active, .lf-clear:active { transform: none; }
+}
+/* 详情页标题下面的类型、题材和时长：金色小标签，类型最亮，题材次之，时长最淡。 */
+.detail-work-tags { display: flex; flex-wrap: wrap; gap: 6px; margin: 12px 0 0; padding: 0; list-style: none; }
+.detail-work-tags li {
+  min-height: 24px; padding: 0 10px; box-sizing: border-box; display: inline-flex; align-items: center;
+  border: 1px solid color-mix(in srgb, var(--g-gold, #edb56e) 46%, transparent); border-radius: 12px;
+  color: var(--g-gold, #edb56e); font-size: 12px; letter-spacing: .04em; white-space: nowrap;
+}
+.detail-work-tags li[data-work-tag="themes"] { border-color: color-mix(in srgb, var(--g-gold, #edb56e) 22%, transparent); color: color-mix(in srgb, var(--g-gold, #edb56e) 62%, var(--text, #f3f3f5)); }
+.detail-work-tags li[data-work-tag="length"] { border-color: transparent; padding: 0 4px; color: color-mix(in srgb, var(--text, #f3f3f5) 58%, transparent); }

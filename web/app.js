@@ -19,6 +19,7 @@ import {historyHTML,mountBookCovers} from './history-view.js';
 import {historyEmpty,sentencesEmpty,trashEmpty,reviewRest} from './empty-states.js';
 import {readTime} from './read-time.js';
 import {createSeriesLibrary,libraryEntries} from './series-library.js';
+import {libraryFilter,mountLibraryFilters,workTags} from './library-filters.js';
 import {driftFilter} from './library-drift.js';
 import {createLibraryRefresh} from './library-refresh.js';
 import {mountSettingsAutosave,leaveSettings,flushSettings} from './settings-autosave.js';
@@ -61,6 +62,8 @@ const LIBRARY_WALL_KEY='megulit-library-wall',LIBRARY_VIEW_KEY='megulit-library-
 /* 2026-11-13 three library views: wall (infinite wall), list (simple grid), tracks (the search's multi-track orbit, always on) */
 const libraryView=()=>{const v=localStorage.getItem(LIBRARY_VIEW_KEY);return v==='wall'||v==='list'||v==='tracks'?v:localStorage.getItem(LIBRARY_WALL_KEY)==='off'?'list':'wall';};
 let libraryBusy=false,navigationTicket=0;
+/* the library shows a narrowed set (a search word or a filter): the wall gives way to the orbit, the tracks keep only what matches */
+const libraryNarrowed=()=>!!search.trim()||libraryFilter.active();let libraryFilters=null;
 const libraryCopy=()=>({zh:{refresh:'刷新游戏库',settings:'游戏库设置',done:'游戏库已刷新',added:n=>'已发现 '+n+' 个新游戏'},en:{refresh:'Refresh library',settings:'Library settings',
  done:'Library refreshed',added:n=>'Found '+n+' new games'},ja:{refresh:'ライブラリを更新',settings:'ライブラリ設定',done:'ライブラリを更新しました',added:n=>n+' 件の新しいゲームを追加'}}[locale]);
 function libraryBusyState(busy){libraryBusy=busy;const button=document.querySelector('#refresh-library');if(button){button.disabled=busy;button.setAttribute('aria-busy',
@@ -355,11 +358,13 @@ document.addEventListener('click',event=>{const b=event.target.closest?.('[data-
  else if(to.startsWith('game:')){gameOrigin='library';selectedGameId=to.slice(5);navigate('game');}else navigate('learning',['kana','dictionary'].includes(to)?to:'words');});
 function heading(title,tools=''){return `<div class="page-header"><h1>${esc(title)}</h1><div class="page-tools">${tools}</div></div>`;}
 function card(game,library=false){
- const copy={zh:{hook:'Hook 可用',pending:'Hook 待实测',unsupported:'Hook 未适配',hookHint:'依据已有作品适配记录；实时连接状态请在游戏内查看',reading:'累计阅读',words:'关联单词',engine:'游戏引擎',last:'上次游玩',
+ const copy={zh:{hook:'Hook 可用',pending:'Hook 待实测',unsupported:'Hook 未适配',hookHint:'依据已有作品适配记录；实时连接状态请在游戏内查看',reading:'累计阅读',words:'关联单词',engine:'游戏引擎',genres:'类型',last:'上次游玩',
   details:'点击查看详情'},en:{hook:'Hook supported',pending:'Hook unverified',unsupported:'Hook unsupported',hookHint:'From the saved compatibility record; check live status in game',
-  reading:'Total reading',words:'Linked words',engine:'Engine',last:'Last played',details:'Click for details'},ja:{hook:'Hook 対応',pending:'Hook 未検証',unsupported:'Hook 未対応',
-  hookHint:'保存済みの対応情報です。現在の接続はゲーム内で確認できます',reading:'累計読書',words:'関連単語',engine:'エンジン',last:'前回のプレイ',details:'クリックで詳細'}}[locale],embed=embedStatus(game,locale),hook=embed.label;
- return `<div class="${library?'library-card':''}"><button class="game-card" data-game="${esc(game.id)}" aria-label="${esc(game.title)}"><span class="cover-frame">${cover(game)}${library?`<span class="game-hover"><strong>${esc(game.title)}</strong>${game.engine?`<span>${copy.engine} · ${esc(game.engine)}</span>`:''}<span>${copy.last} · ${relativeTime(game.lastPlayedAt)}</span><span>${copy.reading} · ${duration(game.readingSeconds)}</span><span>${copy.words} · ${number(game.learnedWords||0)}</span><small>${copy.details} →</small></span>`:''}</span><span class="game-caption mq-box"><span class="mq">${esc(game.title)}</span></span>${library?`<span class="library-card-meta"><span class="hook-support ${embed.kind==='verified'||embed.kind==='supported'?'supported':embed.kind==='unsupported'?'unsupported':'pending'}" title="${esc(embed.tooltip)}">${game.available?hook:({zh:"游戏已删除或移动",ja:"削除または移動済み",en:"Game deleted or moved"})[locale]}</span><span class="library-card-numbers"><span title="${copy.reading}">${icon('clock')}${duration(game.readingSeconds)}</span><span title="${copy.words}">${icon('word')}${number(game.learnedWords||0)}</span></span></span>`:''}</button></div>`;
+  reading:'Total reading',words:'Linked words',engine:'Engine',genres:'Genre',last:'Last played',details:'Click for details'},ja:{hook:'Hook 対応',pending:'Hook 未検証',unsupported:'Hook 未対応',
+  hookHint:'保存済みの対応情報です。現在の接続はゲーム内で確認できます',reading:'累計読書',words:'関連単語',engine:'エンジン',genres:'ジャンル',last:'前回のプレイ',details:'クリックで詳細'}}[locale],embed=embedStatus(game,locale),hook=embed.label;
+ /* the one or two genres that fit the work best (services/game-classification.cjs orders them), beside the reading time */
+ const genres=library?workTags(game.work,model.workLabels,locale,2).map(tag=>tag.name).join(' · '):'';
+ return `<div class="${library?'library-card':''}"><button class="game-card" data-game="${esc(game.id)}" aria-label="${esc(game.title)}"><span class="cover-frame">${cover(game)}${library?`<span class="game-hover"><strong>${esc(game.title)}</strong>${game.engine?`<span>${copy.engine} · ${esc(game.engine)}</span>`:''}${genres?`<span>${copy.genres} · ${esc(genres)}</span>`:''}<span>${copy.last} · ${relativeTime(game.lastPlayedAt)}</span><span>${copy.reading} · ${duration(game.readingSeconds)}</span><span>${copy.words} · ${number(game.learnedWords||0)}</span><small>${copy.details} →</small></span>`:''}</span><span class="game-caption mq-box"><span class="mq">${esc(game.title)}</span></span>${library?`<span class="library-card-meta"><span class="hook-support ${embed.kind==='verified'||embed.kind==='supported'?'supported':embed.kind==='unsupported'?'unsupported':'pending'}" title="${esc(embed.tooltip)}">${game.available?hook:({zh:"游戏已删除或移动",ja:"削除または移動済み",en:"Game deleted or moved"})[locale]}</span><span class="library-card-numbers"><span title="${copy.reading}">${icon('clock')}${duration(game.readingSeconds)}</span>${genres?`<span class="library-card-genres" title="${copy.genres}">${esc(genres)}</span>`:''}<span title="${copy.words}">${icon('word')}${number(game.learnedWords||0)}</span></span></span>`:''}</button></div>`;
 }
 
 let stopShelf=()=>{},homeSignature='';
@@ -441,7 +446,7 @@ async function startGame(id,button){
  }finally{launchInFlight=false;tracker.stop();if(button)button.disabled=false;if(failed&&button)setTimeout(()=>markLaunching(button,false),2600);else{if(button)button.style.setProperty('--lp-progress','1');setTimeout(()=>markLaunching(button,false),button?260:0);}}
 }
 
-const seriesUI=createSeriesLibrary({model:()=>model,locale:()=>locale,text:()=>text,esc,icon,api,invoke,card,modal,duration,number,relativeTime,search:()=>search,
+const seriesUI=createSeriesLibrary({model:()=>model,locale:()=>locale,text:()=>text,esc,icon,api,invoke,card,modal,duration,number,relativeTime,search:()=>search,filter:()=>libraryFilter,
  toast,bindGames:attachGameActions,onLibraryRendered:showLibraryResults,refresh:async()=>{model=await api('home');},libraryView:()=>libraryView(),openSeries:id=>{selectedSeriesId=id;navigate('series');},back:()=>navigate('library'),reload:async()=>{
  model=await api('home');const main=document.querySelector('#main'),scroll=main.scrollTop;if(route==='library')renderGames();else if(route==='series')seriesUI.renderDetail(main,
  selectedSeriesId);main.scrollTop=scroll;}});
@@ -480,6 +485,7 @@ function library(){
   left.append(main.querySelector('#refresh-library'),main.querySelector('#library-settings'),main.querySelector('#adaptation-overview'),wallToggle);
   right.append(cardWallButton,main.querySelector('#select-games'),main.querySelector('#add-game'));
   pod.append(left,input,right);main.append(pod);main.classList.add('field-page');
+  libraryFilters=mountLibraryFilters({pod,side:right,locale,esc,games:()=>libraryEntries(model,search,true).games,labels:()=>model.workLabels,pending:()=>model.workPending===true,onChange:()=>renderGames()});
   const searchAppearance=()=>main.classList.toggle('searching',document.activeElement===input||!!input.value);
   input.addEventListener('focus',searchAppearance);
   input.addEventListener('blur',searchAppearance);
@@ -504,8 +510,8 @@ function library(){
      (libraryIn: the wall gathers, the list and the tracks arrive like the end of a view switch), and covers that are still
      loading fade in once decoded */
   /* hidden from the first paint (cards start at opacity 0) and revealed only once each card holds its start frame, so the laid-out view never flashes */
-  if(!search.trim()&&!matchMedia('(prefers-reduced-motion: reduce)').matches&&libraryMotion){const h=document.querySelector('#library-results');if(h)libraryMotion.libraryIn(h,libraryView());}
-  else if(!search.trim()&&!matchMedia('(prefers-reduced-motion: reduce)').matches){const h0=document.querySelector('#library-results'),view=libraryView();
+  if(!libraryNarrowed()&&!matchMedia('(prefers-reduced-motion: reduce)').matches&&libraryMotion){const h=document.querySelector('#library-results');if(h)libraryMotion.libraryIn(h,libraryView());}
+  else if(!libraryNarrowed()&&!matchMedia('(prefers-reduced-motion: reduce)').matches){const h0=document.querySelector('#library-results'),view=libraryView();
    h0?.classList.add('lib-entering');const reveal=()=>document.querySelector('#library-results')?.classList.remove('lib-entering');setTimeout(reveal,900);requestAnimationFrame(()=>requestAnimationFrame(async()=>{
    try{const m=await import('./library-switch-motion.js');const h=document.querySelector('#library-results');if(h&&route==='library'&&libraryView()===view)m.libraryIn(h,view);}catch{}finally{
    reveal();}}));}
@@ -515,19 +521,20 @@ function library(){
 let gameTransition=null;
 function renderGames(){
   const host=document.querySelector('#library-results');if(!host)return;
+  if(libraryFilters&&host.isConnected)libraryFilters.update();
   if(gameTransition){gameTransition.cancel();gameTransition=null;}
   /* multi-track view: library-drift.js carries every cover from where it is, so the render is a plain one */
   if(libraryView()==='tracks'&&host.classList.contains('field-drift')){
-    const q=search.trim();let ids=null;if(q){const e=libraryEntries(model,search,false);ids=[...e.series.map(s=>'s:'+s.id),...e.games.map(g=>g.id)];}
+    let ids=null;if(libraryNarrowed()){const e=libraryEntries(model,search,false,libraryFilter);ids=[...e.series.map(s=>'s:'+s.id),...e.games.map(g=>g.id)];}
     if(driftFilter(host,ids))return;return renderGamesNow('drift');}
   const animate=!matchMedia('(prefers-reduced-motion: reduce)').matches,plane=host.querySelector('.field-plane');
-  const orbit=host.classList.contains('field-orbit'),wall=!!plane&&!orbit&&!host.querySelector('.field-feature'),filtered=!!search.trim();
+  const orbit=host.classList.contains('field-orbit'),wall=!!plane&&!orbit&&!host.querySelector('.field-feature'),filtered=libraryNarrowed();
   const cells=plane?[...plane.children].filter(c=>!c.hasAttribute('data-parked')):[];
   if(!animate||!cells.length||!((wall&&filtered)||(orbit&&!filtered&&libraryView()!=='tracks')))return renderGamesNow();
   /* 2026-11-15 (user: 取消搜索后的过渡直接没了) clearing a search: no fly-out first; the orbit covers glide straight to their wall places while the rest of the wall fades in around them (renderGamesNow 'unorbit') */
   if(orbit&&!filtered)return renderGamesNow('unorbit');
   /* entering a search: the covers that match stay put and glide onto the orbit; only the others fade out where they are */
-  let keep=null;if(wall&&filtered){try{const e=libraryEntries(model,search,false);keep={games:new Set(e.games.map(g=>g.id)),series:new Set(e.series.map(x=>x.id))};}catch{keep=null;}}
+  let keep=null;if(wall&&filtered){try{const e=libraryEntries(model,search,false,libraryFilter);keep={games:new Set(e.games.map(g=>g.id)),series:new Set(e.series.map(x=>x.id))};}catch{keep=null;}}
   const isKept=c=>!!keep&&((c.querySelector('[data-member-id]')||c).dataset?.memberId&&keep.games.has((c.querySelector('[data-member-id]')||c).dataset.memberId)||(c.querySelector('[data-series-drop]')||c).dataset?.seriesDrop&&keep.series.has((c.querySelector('[data-series-drop]')||c).dataset.seriesDrop));
   const b=host.getBoundingClientRect(),cx=b.left+b.width/2,cy=b.top+b.height/2;
   const dist=cells.map(c=>{const r=c.getBoundingClientRect();return Math.hypot(r.left+r.width/2-cx,r.top+r.height/2-cy);}),max=Math.max(1,...dist);
@@ -595,7 +602,7 @@ function renderGamesNow(mode=''){
        fresh++*45),easing:'cubic-bezier(.16,.84,.3,1)',fill:'backwards'});}
     /* E276 (user): covers that drop out of a narrowing search fly outward off the window */
     if(wasOrbit)scatterGhosts(before.filter(x=>!kept.has(x.card)),bounds);
-  }else if(wasOrbit&&!search.trim()){
+  }else if(wasOrbit&&!libraryNarrowed()){
     // leaving the orbit: orbit covers fly out, then the wall returns from the edges inwards like dominoes
     dominoIn(host,bounds,wallCards);
   }else if(oldSingle){
@@ -654,7 +661,7 @@ function showLibraryResults(grid,selecting){
   host.classList.toggle('lib-selecting',selecting);
   main.classList.toggle('field-list',!wall);
   /* 2026-11-13 Blueprint multi-select: the bar floats over the grid, so picking no longer moves the capsule (no field-selecting) */
-  const single=wall&&view!=='tracks'&&!!search.trim()&&grid.childElementCount===1&&grid.firstElementChild.hasAttribute('data-member-id');
+  const single=wall&&view!=='tracks'&&libraryNarrowed()&&grid.childElementCount===1&&grid.firstElementChild.hasAttribute('data-member-id');
   main.classList.toggle('field-single',single);
   if(single){
     stopField();grid.classList.add('field-feature');
@@ -662,7 +669,7 @@ function showLibraryResults(grid,selecting){
     grid.querySelectorAll('img').forEach(img=>{img.draggable=false;});
     return;
   }
-  if(wall){fieldify(grid,!!search.trim(),view==='tracks');return;}
+  if(wall){fieldify(grid,libraryNarrowed(),view==='tracks');return;}
   stopField();
   /* cards stay draggable: series-library cancels dragstart while picking, so leaving the mode in place needs no attribute writes */
   if(selecting)grid.querySelectorAll('img').forEach(node=>{node.draggable=false;});
