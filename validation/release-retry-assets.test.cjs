@@ -36,6 +36,9 @@ Add-Content (Join-Path $env:TEMP packages.txt) (Get-FileHash $ZipPath).Hash`);
   put('desktop/Cargo.toml', 'version = "2.0.0"');
   put('desktop/Cargo.lock', 'name = "megulit"\nversion = "2.0.0"');
   put('desktop/tauri.conf.json', '{"version": "2.0.0"}');
+  put('site/public/assets/updates.json', JSON.stringify([{
+    date: '2026-12-04', text: '2.0.0：更新说明', text_en: '2.0.0: Release notes', text_ja: '2.0.0：更新内容',
+  }]));
   for (const name of ['README.md', 'Install MeguLit.cmd', 'setup/setup-vc-runtime.ps1', 'setup/setup-runtime.ps1',
     'setup/vc-runtime.json', 'setup/uninstall.ps1', 'services/uninstall.cjs']) put(name, 'fixture');
   put('notes.md', 'zh\n---\nen');
@@ -78,4 +81,6 @@ Add-Content (Join-Path $env:TEMP packages.txt) (Get-FileHash $ZipPath).Hash`);
   const packages = fs.readFileSync(path.join(dir, 'packages.txt'), 'utf8').trim().split(/\r?\n/);
   assert.equal(packages.length, 1, 'the retry packaged the release again');
   assert.equal(draft.assets.find(a => a.name.endsWith('.zip')).digest, 'sha256:' + packages[0].toLowerCase());
+  const { setup } = JSON.parse(original);
+  assert.equal(draft.assets.find(a => a.name === setup.name)?.digest, 'sha256:' + setup.sha256);
 });
