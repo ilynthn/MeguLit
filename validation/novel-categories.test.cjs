@@ -247,28 +247,42 @@ test('旧书目按已绑定的小说条目补标签，小说类型随书架保�
   fs.writeFileSync(file,epub(bookTitle,'芥川龍之介'));
   const library=require('../services/novel/library.cjs'), online=require('../services/novel/online.cjs');
   const { imported:[{id}] }=await library.importFiles(root,db,[file]);
-  library.setOnlineInfo(db,root,id,{subjectId:148304,title:bookTitle,platform:'小说',author:'芥川龍之介',fetchedAt:12},null);
+  const binding={subjectId:148304,title:bookTitle,platform:'小说',author:'芥川龍之介',fetchedAt:12};
+  library.setOnlineInfo(db,root,id,binding,null);
+  t.mock.timers.enable({apis:['Date'],now:Date.now()});
   const previous={status:'missing',at:Date.now(),matchVersion:3};
   const providers=['bangumi','anilist','openlibrary','ndl','ndc','moegirl','weread','douban','shlibrary','anobii','bookmeter'];
   const sources=Object.fromEntries(providers.map(key=>[key,{...previous}]));
   sources.bangumi={status:'matched',at:12};
   lookupState(root,id,{editionCheck:online.editionCheck,sources,cover:previous});
   const calls=[];
+  let unavailable=true;
   const source={
     cached:(_key,_ttl,load)=>load(),
     request:async href=>{
       const url=new URL(href);
       if(url.pathname==='/v0/subjects/148304'){
         calls.push(url.pathname);
+        if(unavailable)throw Error('HTTP_503');
         return {id:148304,type:1,platform:'小说',name:bookTitle,tags:[{name:'讽刺',count:6},{name:'推理',count:1}]};
       }
       throw Error('fixture missing');
     }
   };
-  await online.enrich(root,{reviews:()=>source},id);
+  const runtime={reviews:()=>source};
+  await online.enrich(root,runtime,id);
   assert.deepEqual(calls,['/v0/subjects/148304']);
+  assert.deepEqual(library.readOnlineInfo(root,id),binding,'失败后保留原绑定、原作者和资料时间');
+  unavailable=false;
+  t.mock.timers.tick(20*60_000-1);
+  await online.enrich(root,runtime,id);
+  assert.equal(calls.length,1,'单个来源的短暂停顿已经结束，标签仍应等满自己的重试间隔');
+  assert.deepEqual(library.readOnlineInfo(root,id),binding);
+  t.mock.timers.tick(1);
+  await online.enrich(root,runtime,id);
+  assert.deepEqual(calls,['/v0/subjects/148304','/v0/subjects/148304']);
   assert.deepEqual(library.shelf(db,root).books[0].classification.genres,['satire']);
   assert.equal(library.readOnlineInfo(root,id).subjectId,148304);
-  await online.enrich(root,{reviews:()=>source},id);
-  assert.equal(calls.length,1,'同一份资料只迁移一次');
+  await online.enrich(root,runtime,id);
+  assert.equal(calls.length,2,'同一份资料只迁移一次');
 });
