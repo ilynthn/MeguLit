@@ -6,7 +6,7 @@
 // files the Japanese release lacks that are known Chinese overrides (patch*.xp3, update*.ypf, archives named cn/chs/
 // 汉化) are moved aside, and files only the Japanese release has are added. preview() lists all of it before anything
 // is written; apply() moves the replaced files into the backup folder; restore() puts every one back.
-const fs=require('node:fs'),fsp=require('node:fs/promises'),path=require('node:path'),crypto=require('node:crypto'),{spawn}=require('node:child_process');
+const fs=require('node:fs'),fsp=require('node:fs/promises'),path=require('node:path'),crypto=require('node:crypto');
 const {languageHint,launcherLanguage,isLauncher,localLaunchers,preferJapaneseLauncher}=require('./launcher-language.cjs');
 
 const BACKUP_DIR='.megulit-japanese-import',STAGING_DIR='.megulit-japanese-staging',ADAPTER='original-files';
@@ -46,8 +46,6 @@ function matchRoot(source,gameDir){
 async function hashFile(file){const h=crypto.createHash('sha256');for await(const chunk of fs.createReadStream(file,{highWaterMark:1<<20}))h.update(chunk);return h.digest('hex');}
 async function same(a,b){const x=stat(a),y=stat(b);if(!x||!y||x.size!==y.size)return false;return (await hashFile(a))===(await hashFile(b));}
 
-function run(cmd,args){return new Promise((resolve,reject)=>{const p=spawn(cmd,args,{windowsHide:true});let err='';p.stderr.on('data',d=>{err+=d;if(err.length>4000)err=err.slice(-4000);});p.on('error',reject);p.on('close',code=>code===0?resolve():reject(Object.assign(Error('IMPORT_EXTRACT_FAILED'),{detail:err.trim().slice(-300)})));});}
-
 // Archives unpack into a staging folder next to the game (same drive, so apply only renames). A second preview or
 // the apply that follows reuses it while the archive is unchanged.
 async function unpack(gameDir,archive){
@@ -55,9 +53,8 @@ async function unpack(gameDir,archive){
  const staging=path.join(gameDir,STAGING_DIR),stamp=path.join(staging,'.source.json'),key=JSON.stringify({archive:path.resolve(archive).toLowerCase(),size:s.size,mtime:s.mtimeMs});
  try{if(fs.readFileSync(stamp,'utf8')===key)return path.join(staging,'files');}catch{}
  await fsp.rm(staging,{recursive:true,force:true});await fsp.mkdir(path.join(staging,'files'),{recursive:true});
- const tar=path.join(process.env.SystemRoot||'C:\\Windows','System32','tar.exe');
  try{if(/\.zip$/i.test(archive))await require('./zip-extract.cjs').extract(archive,path.join(staging,'files'));
-  else await run(fs.existsSync(tar)?tar:'tar',['-xf',archive,'-C',path.join(staging,'files')]);}
+  else await require('./system-archive.cjs').extract(archive,path.join(staging,'files'));}
  catch(error){await fsp.rm(staging,{recursive:true,force:true});throw /^IMPORT_/.test(error?.message)?error:Object.assign(Error('IMPORT_EXTRACT_FAILED'),{detail:String(error?.message||error).slice(0,300)});}
  await fsp.writeFile(stamp,key);return path.join(staging,'files');}
 

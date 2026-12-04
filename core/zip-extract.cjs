@@ -4,6 +4,7 @@
 // UTF-8 flag (most Japanese archives), so zips are read here: central directory (with Zip64), stored and deflate
 // entries, names decoded as UTF-8 when flagged and as Shift-JIS otherwise. Encrypted entries are refused.
 const fs=require('node:fs'),fsp=require('node:fs/promises'),path=require('node:path'),zlib=require('node:zlib'),{pipeline}=require('node:stream/promises');
+const {Transform}=require('node:stream');
 
 const sjis=new TextDecoder('shift_jis'),utf8=new TextDecoder('utf-8',{fatal:true});
 function decodeName(buf,flag){if(flag&0x800)return buf.toString('utf8');try{return utf8.decode(buf);}catch{return sjis.decode(buf);}}
@@ -63,19 +64,29 @@ async function readMember(source,e,max){
 }
 
 // Names are checked so an entry can never write outside the target folder.
-async function extract(file,dest){
- const list=await entries(file),root=path.resolve(dest);
+async function extract(file,dest,{list,verify=false,signal}={}){
+ list??=await entries(file);const root=path.resolve(dest);
  const fd=await fsp.open(file,'r');
  try{for(const e of list){
-  const rel=e.name.replace(/\\/g,'/');if(rel.endsWith('/'))continue;
+  signal?.throwIfAborted();
+  const rel=e.name.replace(/\\/g,'/');if(!verify&&rel.endsWith('/'))continue;
   const target=path.resolve(root,rel);if(!target.startsWith(root+path.sep))throw Error('IMPORT_EXTRACT_FAILED');
+  if(rel.endsWith('/')){await fsp.mkdir(target,{recursive:true});continue;}
   if(e.flag&1)throw Error('IMPORT_EXTRACT_FAILED');
   if(e.method!==0&&e.method!==8)throw Error('IMPORT_EXTRACT_FAILED');
   const head=await readAt(fd,e.local,30);if(head.readUInt32LE(0)!==0x04034b50)throw Error('IMPORT_EXTRACT_FAILED');
   const start=e.local+30+head.readUInt16LE(26)+head.readUInt16LE(28);
   await fsp.mkdir(path.dirname(target),{recursive:true});
   const input=e.csize?fs.createReadStream(file,{start,end:start+e.csize-1,highWaterMark:1<<20}):require('node:stream').Readable.from([]);
-  await pipeline(input,...(e.method===8?[zlib.createInflateRaw()]:[]),fs.createWriteStream(target));}}
+  const steps=[input];if(e.method===8)steps.push(zlib.createInflateRaw());
+  if(verify){
+   let size=0,crc=0;
+   steps.push(new Transform({
+    transform(chunk,encoding,next){size+=chunk.length;if(size>e.usize)return next(Error('IMPORT_EXTRACT_FAILED'));crc=zlib.crc32(chunk,crc);next(null,chunk);},
+    flush(next){next(size===e.usize&&crc===e.crc?null:Error('IMPORT_EXTRACT_FAILED'));}
+   }));
+  }
+  await pipeline(...steps,fs.createWriteStream(target,{flags:verify?'wx':'w'}),{signal});}}
  finally{await fd.close();}
  return list.length;
 }

@@ -75,6 +75,16 @@ async function drain(res,onChunk,{signal,stallMs=0,deadline=0}={}){
 /* sorted, merged list of finished [start,end) ranges */
 function addRange(list,s,e){if(e<=s)return list;const out=[];let placed=false;for(const [a,b] of list){if(b<s){out.push([a,b]);continue;}if(a>e){if(!placed){out.push([s,e]);placed=true;}out.push([a,b]);continue;}s=Math.min(s,a);e=Math.max(e,b);}if(!placed)out.push([s,e]);return out;}
 const covered=list=>list.reduce((n,[a,b])=>n+b-a,0);
+function completedRanges(part, size, sha256) {
+  try {
+    const state = JSON.parse(fs.readFileSync(part + '.json', 'utf8'));
+    if (state.v !== 1 || state.size !== size || fs.statSync(part).size !== size || !Array.isArray(state.done) ||
+        (sha256 !== undefined && String(state.sha256 || '') !== sha256)) return null;
+    return state.done.filter(pair => Array.isArray(pair) && pair.length === 2 && pair.every(Number.isSafeInteger) &&
+      pair[0] >= 0 && pair[1] > pair[0] && pair[1] <= size).reduce((ranges, [start,end]) => addRange(ranges,start,end), []);
+  } catch { return null; }
+}
+function savedBytes(part, size) { return covered(completedRanges(part, size) || []); }
 function missing(list,size){const out=[];let at=0;for(const [a,b] of list){if(a>at)out.push([at,a]);at=Math.max(at,b);}if(at<size)out.push([at,size]);return out;}
 const prefix=list=>list.length&&list[0][0]===0?list[0][1]:0;
 
@@ -100,11 +110,10 @@ async function download(options){
 
  /* resume: a part with its state file for exactly this file */
  let done=[];
- const loadState=sz=>{try{const s=JSON.parse(fs.readFileSync(stateFile,'utf8'));if(s.v===1&&s.size===sz&&String(s.sha256||'')===want&&fs.statSync(part).size===sz&&Array.isArray(s.done))return s.done.filter(r=>Array.isArray(r)&&r[1]>r[0]&&r[0]>=0&&r[1]<=sz).reduce((l,[a,b])=>addRange(l,a,b),[]);}catch{}return null;};
  /* no size from the caller (LLM models): the state file's size is taken and checked against the servers below */
  let sizeFromState=false;
  if(!size){try{const s=JSON.parse(fs.readFileSync(stateFile,'utf8'));if(s&&s.v===1&&Number(s.size)>0){size=Number(s.size);sizeFromState=true;}}catch{}}
- if(size){const r=loadState(size);if(r){done=r;ctx.log('resume '+covered(done)+'/'+size);}else if(sizeFromState){size=0;sizeFromState=false;}}
+ if(size){const r=completedRanges(part,size,want);if(r){done=r;ctx.log('resume '+covered(done)+'/'+size);}else if(sizeFromState){size=0;sizeFromState=false;}}
 
  const report=()=>{if(o.onProgress)try{o.onProgress({received:covered(done),total:size});}catch{}};
  let saved=0;
@@ -135,7 +144,7 @@ async function download(options){
  if(!usable.length){const last=sources.map(s=>s.error).filter(Boolean).pop();throw codeError('DOWNLOAD_FAILED','DOWNLOAD_FAILED '+(last?last.message:'no source answered'),{last});}
  ctx.log('sources '+usable.map(s=>hostOf(s.url)+'='+Math.round(s.speed)+'KB/s'+(s.ranged?'':'(no range)')).join(' '));
 
- if(size&&!done.length){const r=loadState(size);if(r)done=r;}
+ if(size&&!done.length){const r=completedRanges(part,size,want);if(r)done=r;}
  if(size&&!done.length)await fresh(size);
  /* the probe's own bytes are not thrown away: the fastest source's start of the file (or all of a small file) */
  const head=usable.find(s=>s.kept&&s.kept.length);
@@ -433,4 +442,4 @@ async function single(ctx,sources,st){
  throw last||codeError('DOWNLOAD_FAILED','every source failed');
 }
 
-module.exports={download,orderSources,inChina,DEFAULTS,_internal:{addRange,missing,covered,drain}};
+module.exports={download,savedBytes,orderSources,inChina,DEFAULTS,_internal:{addRange,missing,covered,drain}};

@@ -1,0 +1,34 @@
+{
+  "code": 200,
+  "message": "success",
+  "data": {
+    "content": [
+      {
+        "virtual_path": "/Games/Fixture",
+        "name": "Fixture",
+        "size": 0,
+        "is_dir": true,
+        "modified": "2026-12-04T19:38:06.2181644+09:00",
+        "type": 1,
+        "hash_info": null
+      },
+      {
+        "virtual_path": "/Games/Fixture.zip",
+        "name": "Fixture.zip",
+        "size": 758,
+        "is_dir": false,
+        "modified": "2026-12-04T19:38:06.2472147+09:00",
+        "type": 0,
+        "hash_info": null
+      }
+    ],
+    "total": 2,
+    "filtered_total": 2,
+    "page": 1,
+    "per_page": 100,
+    "has_more": false,
+    "pages_total": 1,
+    "write": true,
+    "provider": "Local"
+  }
+}
