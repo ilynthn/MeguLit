@@ -1,6 +1,12 @@
 [
  {
   "date": "2026-12-04",
+  "text": "1.4.30：指针停在点读框、胶囊、Alt+T 菜单、对话记录上时，滚轮、点击和按键不再推进游戏，ひぐらしのなく頃に奉（寒蝉鸣泣之时 奉）等 Unity 游戏和 KiriKiri 2 游戏都已覆盖；书架没有封面的书改用程序绘制的精装封面，筛选计数修正，漫画点读框不再盖住对白、框外起拖可选中整句；选区翻译按设置的引擎；第一次朗读不再等冷启动；日报排版修正。仅在开发者本地测试过，如还有问题请在「关于 → 一键上传问题反馈」告诉我们，会持续跟进修复",
+  "text_en": "1.4.30: with the pointer over the look-up card, capsule, Alt+T menu or backlog, the wheel, clicks and keys no longer advance the game, covering Unity games such as ひぐらしのなく頃に奉 (Higurashi When They Cry Hou) and KiriKiri 2 games; drawn covers for books without one, correct filter counts, the manga look-up card no longer covers the bubble and dragging from outside selects the whole line; selection translation uses the engine in settings; no wait for the first spoken look-up; daily news layout fixes. Tested only on the developer's machine; if anything goes wrong, tell us via About → Report a problem",
+  "text_ja": "1.4.30：タップ辞書・カプセル・Alt+T メニュー・バックログの上ではホイール・クリック・キーでゲームが進まないように（ひぐらしのなく頃に奉 などの Unity 作品と KiriKiri 2 作品に対応）、本棚の表紙なし本に描画した装丁を表示、絞り込みの件数を修正、漫画のタップ辞書が吹き出しを隠さないように・吹き出しの外からドラッグして一文を選択、選択翻訳は設定のエンジンを使用、初回の読み上げで待たないように、日報のレイアウトを修正"
+ },
+ {
+  "date": "2026-12-04",
   "text": "1.4.29：「文库」改名「书架」，新增小说 / 漫画分类和类型、题材筛选；书架、漫画、日报的点读框和 Alt+T 完全一致，并加了同款胶囊；漫画识字改用开源漫画模型，竖排多列也按顺序成句，可以点字查词、跨列拖选；详情页和封面优化；ひぐらしのなく頃に奉（寒蝉鸣泣之时 奉）快进后不再显示脚本数据；自定义翻译提示词可再次修改；启动扫描不再卡顿。仅在开发者本地测试过，如还有问题请在「关于 → 一键上传问题反馈」告诉我们，会持续跟进修复",
   "text_en": "1.4.29: \"Library\" is now \"Bookshelf\" with novel / manga categories and genre and theme filters; the look-up card in the bookshelf, manga reader and daily news matches Alt+T, with the same capsule; manga text recognition uses open-source manga models, reads vertical multi-column bubbles in order, and supports tapping and dragging across columns; better detail pages and covers; ひぐらしのなく頃に奉 (Higurashi When They Cry Hou) no longer shows script data after skipping; custom translation prompts can be edited again; no more freeze while scanning at start-up. Tested only on the developer's machine; if anything goes wrong, tell us via About → Report a problem",
   "text_ja": "1.4.29：「文庫」を「本棚」に改名し、小説 / 漫画の分類とジャンル・テーマ絞り込みを追加、本棚・漫画・日報のタップ辞書を Alt+T と同じカードに統一し同じカプセルを追加、漫画の文字認識をオープンソースの漫画モデルに変更し縦書き複数行も正しい順に、文字タップと列をまたぐドラッグ選択に対応、詳細ページと表紙を改善、ひぐらしのなく頃に奉のスキップ後にスクリプトデータが出ないように、翻訳プロンプトを再編集できるように、起動時スキャンの固まりを解消"
