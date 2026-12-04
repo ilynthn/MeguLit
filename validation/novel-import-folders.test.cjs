@@ -59,6 +59,9 @@ test('recursive shelf import finds every supported kind, distinguishes EPUB ZIPs
   assert.equal((await call('novel_import', { paths: [volume] })).imported[0].id, id);
   assert.equal((await call('novel_picture_page', { id })).count, 3);
   assert.equal((await call('novel_progress', { id })).page, 1);
+  const groups = require('../services/novel/editions.cjs').groups;
+  const sameTitle = { title: '星の本', author: '作家', languages: 'ja', aliases: [] };
+  assert.equal(groups([{ ...sameTitle, id: 'a', format: 'comic' }, { ...sameTitle, id: 'b', format: 'epub' }]).length, 2);
   const damaged = file('broken.cbz', 'this is not a zip');
   assert.equal((await call('novel_import', { paths: [damaged] })).failed.length, 1);
   await assert.rejects(call('novel_scan', { paths: [file('skip.csv', 'a,b')] }), /NOVEL_SCAN_EMPTY/);

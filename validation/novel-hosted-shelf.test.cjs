@@ -30,6 +30,7 @@ test('shelf accepts a dropped directory, offers a private library beside local m
   const db = openStore(root), runtime = {};
   let browser, allowed = false, downloads = 0, finishDownload;
   const downloaded = new Promise(resolve => { finishDownload = resolve; });
+  const publicCatalog = [];
   const server = http.createServer(async (req, res) => {
     try {
       const url = new URL(req.url, 'http://localhost');
@@ -38,6 +39,10 @@ test('shelf accepts a dropped directory, offers a private library beside local m
       if (url.pathname === '/api') {
         let text = ''; for await (const c of req) text += c;
         const request = JSON.parse(text);
+        if (['novel_discover', 'novel_search'].includes(request.action)) {
+          publicCatalog.push(request.query || '');
+          return res.end(JSON.stringify({ data: { provider: 'bangumi', catalog: true, books: [] } }));
+        }
         // The protocol responses and credential restrictions are exercised with recorded catalogs.
         if (request.action === 'novel_hosted_library') {
           let data;
@@ -85,8 +90,18 @@ test('shelf accepts a dropped directory, offers a private library beside local m
   await waitForReader(browser, '!document.querySelector("dialog[open]") && !!document.querySelector("[data-download]")');
   await downloaded;
   assert.equal(downloads, 1);
-  await browser.evaluate('document.querySelector("[data-nv-hosted]").click()');
-  await waitForReader(browser, '!!document.querySelector(".nv-hosted-source")');
+  assert.equal(await browser.evaluate('!!document.querySelector("[data-nv-hosted]")'), false);
+  await browser.evaluate('document.querySelector("[data-nv-discover]").click()');
+  await waitForReader(browser, '!!document.querySelector(".nv-hub-sources input[value=hosted]")');
+  await browser.evaluate('document.querySelector(".nv-hub-sources input[value=hosted]").click()');
+  await waitForReader(browser, '!!document.querySelector("[data-hub-body] .nv-hosted-source")');
+  await browser.evaluate('const f=document.querySelector("[data-hub-search]");f.elements.q.value="private letters";f.requestSubmit()');
+  await waitForReader(browser, '!!document.querySelector("[data-hub-body] [data-read]")');
+  await browser.evaluate('document.querySelector(".nv-hub-sources input[value=catalog]").click()');
+  assert.equal(await browser.evaluate('document.querySelector("[data-hub-search] input").value'), '');
+  assert.ok(!publicCatalog.includes('private letters'));
+  await browser.evaluate('document.querySelector(".nv-hub-sources input[value=hosted]").click()');
+  await waitForReader(browser, '!!document.querySelector("[data-hub-body] [data-manage]")');
   await browser.evaluate('document.querySelector("[data-manage]").click()');
   await waitForReader(browser, 'document.querySelector(".remote-connections-dialog")?.open === true');
   assert.deepEqual(await browser.evaluate('Array.from(document.querySelector("dialog [name=protocol]").options,o=>o.value)'), ['opds', 'komga', 'lanraragi']);

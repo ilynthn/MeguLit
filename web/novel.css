@@ -2,14 +2,14 @@
 @import url('./novel-plain-cover.css');
 /* 文库页样式：沿用主题令牌（--t-red / --t-line / --t-panel / --t-serif），
    圆角与描边跟主界面一致（2px），只在书架卡片上做一点纸张感。 */
-.nv-actions .nv-tool.nv-hosted-button { width: auto; padding-inline: .9em; white-space: nowrap; }
-.nv-hosted[hidden], [data-nv-body][hidden] { display: none; }
+.nv-hosted[hidden] { display: none; }
 .nv-hosted { margin: 1rem auto; width: min(100%, 64rem); }
+.nv-hub .nv-hosted { width: 100%; margin: 0; }
 .nv-hosted:empty { display: none; }
 .nv-hosted[data-nv-search-results] { max-height: 42vh; overflow-y: auto; padding-inline-end: 1rem; }
 :is(#main, #preview).nv-flow-active:has(.nv-hosted[data-nv-search-results] > section) { overflow-y: auto; }
 .nv-hosted-head, .nv-hosted-item, .nv-folder-controls { display: flex; align-items: center; flex-wrap: wrap; gap: .65rem; }
-.nv-hosted-head h2, .nv-hosted-item > div { flex: 1; min-width: 8rem; overflow-wrap: anywhere; }
+.nv-hosted-head h3, .nv-hosted-item > div { flex: 1; min-width: 8rem; overflow-wrap: anywhere; }
 .nv-hosted-item { padding: .65rem 0; border-bottom: 1px solid color-mix(in srgb, currentColor 12%, transparent); }
 .nv-hosted-item small { display: block; opacity: .75; }
 .nv-hosted-source, .nv-hosted [data-next] { margin: .45rem .6rem .45rem 0; }
