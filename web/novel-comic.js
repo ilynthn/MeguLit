@@ -167,7 +167,7 @@ function editableBox(overlay, initial, label) {
   return {box,get quad(){return quad;}};
 }
 
-export function bindComic({ api, host, layer, sheet, pop, locale, id, title, esc, toast, lookup, signal, loadPage }) {
+export function bindComic({ api, host, layer, sheet, pop, locale, id, title, esc, toast, lookup, signal, loadPage, dragPans = () => false, claimDrag = () => {} }) {
   const w = comicLabels[locale] || comicLabels.zh;
   const labels = studyLabels[locale] || studyLabels.zh;
   const correction=correctionLabels[locale]||correctionLabels.zh;
@@ -392,6 +392,28 @@ export function bindComic({ api, host, layer, sheet, pop, locale, id, title, esc
     return boxes.sort((a,b)=>a.distance-b.distance)[0]?.button;
   }
 
+  /* 这一格对白里离指针最近的一列，和它到指针的距离（px）。识别出来的列很细（约一个字宽的一半），
+     拖选的起点很难正好按在上面：按在列与列之间、对白框的空白里，或者从框外拖进来，都按最近的一列算 */
+  function nearestLine(passage,x,y) {
+    let best=null;
+    for (const [button,value] of hitByButton) {
+      if (value!==passage) continue;
+      const rect=button.getBoundingClientRect();
+      const distance=Math.hypot(Math.max(rect.left-x,0,x-rect.right),Math.max(rect.top-y,0,y-rect.bottom));
+      if (!best||distance<best.distance) best={button,distance,thick:Math.min(rect.width,rect.height)};
+    }
+    return best;
+  }
+  /* 指针没按在字上，但紧挨着某一格对白的字：那一格里最近的一列 */
+  function nearHit(x,y) {
+    let best=null;
+    for (const passage of new Set(hitByButton.values())) {
+      const line=nearestLine(passage,x,y);
+      if (line&&line.distance<=Math.max(14,line.thick*1.5)&&(!best||line.distance<best.distance)) best=line;
+    }
+    return best?.button;
+  }
+
   function makeResult(regions,aspect,native,corrections) {
     const scanned=regions.map(line=>line.native?line:scanLine(line));
     const lines=native?adjustedNativeLines(repairNativeColumns(native,scanned,aspect),corrections):scanned;
@@ -511,19 +533,35 @@ export function bindComic({ api, host, layer, sheet, pop, locale, id, title, esc
   let dragged=false;
   sheet.addEventListener('pointerdown',event=>{
     if (pop.contains(event.target)||event.target.closest('.nv-comic-adjust')) return;
-    const button=pageHit(event.clientX,event.clientY)||event.target.closest('.nv-comic-line-hit');
+    const direct=pageHit(event.clientX,event.clientY)||event.target.closest('.nv-comic-line-hit');
+    const button=hitByButton.has(direct)?direct:nearHit(event.clientX,event.clientY);
     const passage=hitByButton.get(button);
     dragged=false;
-    if (!passage) {closeAll();return;}
-    if (event.button===0) drag={passage,button,id:event.pointerId,x:event.clientX,y:event.clientY,moved:false};
+    if (!hitByButton.has(direct)) closeAll();
+    if (event.button!==0) return;
+    if (passage) {
+      /* 紧挨着字按下的（没按在字上）：阅读器这时已经把这一下当成拖动页面的开始（它的监听在里层，先收到），
+         所以真拖起来的那一刻要它放手（claim，见下面的 pointermove） */
+      drag={passage,button,id:event.pointerId,x:event.clientX,y:event.clientY,moved:false,claim:button!==direct};
+    }
+    /* 按在对白外面：页面这时不会跟着拖动（单页、没放大）的话，拖进哪一格对白就从那一格选起 */
+    else if (!dragPans()) drag={passage:null,button:null,id:event.pointerId,x:event.clientX,y:event.clientY,moved:false,claim:true};
   },{signal});
   window.addEventListener('pointermove',event=>{
     if (drag?.id!==event.pointerId) return;
     if (!drag.moved&&Math.hypot(event.clientX-drag.x,event.clientY-drag.y)<=5) return;
     const hit=pageHit(event.clientX,event.clientY);
+    if (!drag.passage) {
+      if (!hit) return;
+      /* 从外面拖进这一格：起点算在离按下位置最近的那一列、最近的那个字上 */
+      drag.passage=hitByButton.get(hit);
+      drag.button=nearestLine(drag.passage,drag.x,drag.y).button;
+    }
     if (!hitByButton.has(drag.button)) {drag=null;return;}
     if (!drag.moved) {
       drag.moved=true;
+      /* 这次拖动是选字：让阅读器取消它已经开始的拖动页面（本监听先于它的 pointermove 注册，这一下它还没来得及移动页面） */
+      if (drag.claim) claimDrag();
       drag.card=pick(drag.passage,drag.button);
       drag.from=charIndex(drag.card,drag.button,drag.x,drag.y);
     }

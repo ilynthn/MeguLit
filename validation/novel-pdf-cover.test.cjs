@@ -505,6 +505,50 @@ test('PDF 封面、漫画整句点读、跨列分词及连续翻页', {skip:!edg
     const dragged=await browser.evaluate('(()=>{const {text,start,end,rects}=comicLookup();return {text,picked:[...text].slice(start,end).join(""),rects,marks:document.querySelectorAll(".nv-comic-highlight").length};})()');
     assert.deepEqual({text:dragged.text,picked:dragged.picked},{text:'実は知っている。',picked:'実は知っている。'},'在对白上拖选（跨列）：选中的那一段交给点读框，整格对白作上下文');
     assert.ok(dragged.marks>=2&&dragged.rects===dragged.marks,'选中的两列都标出来');
+    /* v1.4.29 实测：起点没按在字上就选不中（识别出来的列只有半个字宽）。从对白框外面拖进来、紧挨着字起拖，都要选中拖过的全部列 */
+    const dragFrom=async where=>{
+      await browser.evaluate(`(()=>{
+        closeComicLookup();
+        const hits=[...document.querySelectorAll('.nv-comic-line-hit')].filter(button=>button.ariaLabel==='実は知っている。');
+        const [a,b]=hits.map(button=>button.getBoundingClientRect());
+        const from=${JSON.stringify(where)}==='outside'?{x:Math.max(a.right,b.right)+40,y:Math.min(a.top,b.top)-30}:{x:a.right+5,y:a.top+1};
+        const at=(x,y)=>document.elementFromPoint(x,y);
+        window.dragStartOnText=!!at(from.x,from.y)?.closest('.nv-comic-line-hit');
+        at(from.x,from.y).dispatchEvent(new PointerEvent('pointerdown',{bubbles:true,button:0,pointerId:11,clientX:from.x,clientY:from.y}));
+        /* 先经过第一列，再到第二列的最后一个字 */
+        for (const [x,y] of [[a.left+a.width/2,a.top+4],[b.left+b.width/2,b.bottom-1]]) at(x,y).dispatchEvent(new PointerEvent('pointermove',{bubbles:true,pointerId:11,clientX:x,clientY:y}));
+        at(b.left+b.width/2,b.bottom-1).dispatchEvent(new PointerEvent('pointerup',{bubbles:true,pointerId:11,clientX:b.left+b.width/2,clientY:b.bottom-1}));
+      })()`);
+      await new Promise(resolve=>setTimeout(resolve,300));
+      return browser.evaluate('(()=>{const open=comicLookup();return {onText:window.dragStartOnText,kind:open?.kind||null,picked:open?[...open.text].slice(open.start,open.end).join(""):"",marks:document.querySelectorAll(".nv-comic-highlight").length};})()');
+    };
+    for (const where of ['outside','beside']) {
+      const picked=await dragFrom(where);
+      assert.equal(picked.onText,false,where+'：起点不在字上');
+      assert.deepEqual({kind:picked.kind,picked:picked.picked},{kind:'range',picked:'実は知っている。'},where==='outside'?'从对白框外面拖进来：选中拖过的全部列，出选区翻译':'紧挨着字起拖：选中拖过的全部列，出选区翻译');
+      assert.ok(picked.marks>=2,where+'：两列都标出来');
+    }
+    /* #1795 审查：连续滚动时在页面上拖动是移动页面。按在字旁边起拖是选字，页面不能跟着动（阅读器的按下监听在里层、先收到，
+       已经把这一下当成拖动页面的开始；漫画层认定是选字时要它放手） */
+    const modeInput="document.querySelector('[data-pdf-setting=mode]')";
+    const setMode=value=>browser.evaluate(`(()=>{const input=${modeInput};input.value=${JSON.stringify(value)};input.dispatchEvent(new Event('change',{bubbles:true}));})()`);
+    const modeBefore=await browser.evaluate(modeInput+'.value');
+    await setMode('flow-down');
+    await waitForReader(browser, '[...document.querySelectorAll(".nv-comic-line-hit")].some(button=>button.ariaLabel==="実は知っている。")');
+    await browser.evaluate(`[...document.querySelectorAll('.nv-comic-line-hit')].find(button=>button.ariaLabel==='実は知っている。').scrollIntoView({block:'center'})`);
+    await new Promise(resolve=>setTimeout(resolve,600));
+    const scroll=()=>browser.evaluate('(()=>{const stage=document.querySelector(".nv-pdf-stage");return [Math.round(stage.scrollLeft),Math.round(stage.scrollTop)];})()');
+    const scrollBefore=await scroll();
+    const flowPicked=await dragFrom('beside');
+    assert.equal(flowPicked.onText,false,'连续滚动：起点在字旁边');
+    assert.deepEqual(await scroll(),scrollBefore,'连续滚动时按在字旁边起拖：页面不跟着移动');
+    assert.deepEqual({kind:flowPicked.kind,picked:flowPicked.picked},{kind:'range',picked:'実は知っている。'},'连续滚动时按在字旁边起拖：选中拖过的全部列，选区没有被页面滚动收掉');
+    await browser.evaluate('closeComicLookup()');
+    await setMode(modeBefore);
+    await waitForReader(browser, '[...document.querySelectorAll(".nv-comic-line-hit")].some(button=>button.ariaLabel==="実は知っている。")');
+    /* 从页面空白处起拖过，阅读器把这一下当成拖动（松手不翻页）；真实操作里下一次按下会清掉这个状态，这里补上那一下按下 */
+    await browser.evaluate(`(()=>{const stage=document.querySelector('.nv-pdf-stage'),r=stage.getBoundingClientRect(),point={clientX:r.left+3,clientY:r.top+3,pointerId:12,button:0,bubbles:true};
+      stage.dispatchEvent(new PointerEvent('pointerdown',point));stage.dispatchEvent(new PointerEvent('pointerup',point));})()`);
     await browser.evaluate(`[...document.querySelectorAll('.nv-comic-line-hit')].find(button=>button.ariaLabel==='休む。').click()`);
     assert.deepEqual(await browser.evaluate('[comicLookup()?.kind,comicLookup()?.text]'),['range','休む。']);
     await pickMode('original');
