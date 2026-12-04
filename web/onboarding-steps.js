@@ -45,6 +45,17 @@
  const TEXT={
   zh:{kicker:'新手引导',finish:'完成',skip:'跳过教程',prev:'上一步',next:'下一步',done:'开始玩',never:'不再显示',close:'关闭',replay:'进游戏后再带我走一遍',replayDone:'好的，下次进游戏会再带你走一遍',
    replayNow:'已在游戏里打开引导',count:'前 {limit} 次进游戏会自动出现，点「跳过教程」就不再出现',again:'教程',againTip:'重看新手引导',more:'详细说明',ok:'就是这样',
+   chapters:{game:'游戏里',shelf:'书架',cloud:'书库与网盘'},visit:{shelf:'第一次用书架？顶栏「教程」里有加书、搜网文、点读的图文说明',cloud:'游戏放在网盘或 NAS 上？「＋」里的「我的网盘 / NAS」能直接下载，顶栏「教程」里有图文说明'},
+   pages:{
+    shelfAdd:['往书架里加书','书架右下角那排按钮最上面的「＋」是新增书籍。把 EPUB、PDF、CBZ、ZIP、TXT 文件或整个文件夹拖进虚线框，直接拖到书架上也行；点「选择文件夹」会连子文件夹一起找出书和散图漫画。列表出来后点「导入」。'],
+    shelfWatch:['监视文件夹','同一页点「监视文件夹」，选你平时放书的文件夹。以后往里面放新书，书架会自己加上，不用再导入。不想要了，点那一行后面的「停止监视」。'],
+    shelfDiscover:['「发现」里找书','右下角那排按钮最下面的纸飞机是「发现」。上面一排是来源：「图书目录」按书名、作者或 ISBN 找书；「成为小说家吧」搜日文网络小说原作；「哔哩轻小说」用中文书名搜；「我的书库」是你自己的服务器。先选来源，再在下面的框里搜。'],
+    shelfWeb:['网文加入书架','选「成为小说家吧」搜日文书名，或选「哔哩轻小说」搜中文书名。结果右边点「加入书架」，这本书就留在书架上，读到哪记到哪；两边都有的作品会配成日中对照。小说家吧连不上时，点右上角「书源设置」填代理。'],
+    shelfRead:['读书时点读','打开一本书，和游戏里一样：点一个词弹出读音和释义，按住拖过一句看整句翻译和拆解，卡片上面一排可以收藏句子、加进 Anki。漫画打开后把「漫画文字」切到「原图点读」，翻到哪页就直接点那页对白里的字；第一次会让你下载识别模型。'],
+    cloudConnect:['连上自己的书库','「发现」里选「我的书库」，点「管理连接」。协议选 OPDS、Komga 或 LANraragi，地址填服务器网址，认证选「用户名和密码」或「API 密钥」后填账号。先点「测试连接」，通了再点「添加连接」。'],
+    cloudBooks:['在书库里找书、读书','点连接名进入书库，或在上面的框里搜索。每本书右边有两个按钮：「在线阅读」不下载直接读，「加入书架」把书下载到本机书架，以后离线也能读。'],
+    cloudNas:['连上网盘或 NAS','游戏库里点「＋」添加游戏，再点「我的网盘 / NAS」，然后点「管理连接」。协议选 AList / OpenList、WebDAV、SMB 或 HTTP 目录列表，填地址和账号，「测试连接」通过后点「添加连接」。'],
+    cloudDownload:['把游戏下载回来','点文件夹进入，或搜索当前目录及子目录。找到游戏的压缩包或文件夹，点右边的「下载」；下面的「下载到」可以改保存位置。下载、解压完会自动加入游戏库，中途可以暂停和继续。']},
    act:{open:'点亮着的胶囊继续',hotkey:'按 {menu} 两次继续',tab:'点亮着的页签继续',sub:'点亮着的小页签继续',click:'点亮着的按钮继续',change:'动一下亮着的这一项继续',lookup:'点台词里的一个词继续',select:'按住拖过几个字继续'},
    steps:{
     capsule:['这是小胶囊','MeguLit 在游戏里的入口，指上去展开快捷键，按住能拖走。现在点一下中间的 MeguLit，打开菜单。'],
@@ -65,6 +76,17 @@
     help:['出问题看这里','字没对上，回「校准」点「校准当前句」。别的问题点主界面顶栏「反馈」。想再看这套引导，点菜单右上角或主界面顶栏的「教程」。']}},
   en:{kicker:'Quick tour',finish:'Done',skip:'Skip tutorial',prev:'Back',next:'Next',done:'Start playing',never:'Don’t show again',close:'Close',replay:'Walk me through it in the game again',replayDone:'Got it — the tour runs again next time you start a game',
    replayNow:'The tour is open in the game',count:'Shows up for your first {limit} games. Skip tutorial turns it off for good',again:'Tutorial',againTip:'Replay the quick tour',more:'More details',ok:'That’s it',
+   chapters:{game:'In the game',shelf:'Bookshelf',cloud:'Libraries & storage'},visit:{shelf:'New to the bookshelf? Tutorial in the top bar shows how to add books, search web novels and look words up',cloud:'Games on a drive or NAS? My storage / NAS under + downloads them; Tutorial in the top bar shows how'},
+   pages:{
+    shelfAdd:['Add books to the shelf','The + at the top of the buttons in the bottom right corner of the shelf adds books. Drag EPUB, PDF, CBZ, ZIP or TXT files, or a whole folder, into the dashed box, or straight onto the shelf. Choose folder also searches its subfolders for books and loose-image comics. When the list is there, click Import.'],
+    shelfWatch:['Watch a folder','On the same page click Watch folder and pick the folder you keep your books in. New books put there later appear on the shelf by themselves. Stop watching at the end of its row turns it off.'],
+    shelfDiscover:['Find books in Discover','The paper plane at the bottom of those buttons is Discover. The row at the top is the sources: Book catalog finds books by title, author or ISBN; Syosetu searches Japanese web novels; Linovelib searches by Chinese title; My libraries is your own server. Pick a source, then search in the box below.'],
+    shelfWeb:['Put a web novel on the shelf','Pick Syosetu and search a Japanese title, or Linovelib and search a Chinese one. Add to shelf beside a result keeps the book on your shelf and remembers where you stopped; a work found on both is paired into Japanese and Chinese side by side. If Syosetu cannot be reached, set a proxy under Source settings at the top right.'],
+    shelfRead:['Look words up while reading','Open a book and it works as in the game: click a word for its reading and meaning, drag across a sentence for its translation and breakdown, and use the row at the top of the card to save the sentence or send it to Anki. In a comic, switch Comic text to Look up on image and click the text in the balloons of the page you are on; the first time it asks to download the OCR models.'],
+    cloudConnect:['Connect your own library','In Discover pick My libraries and click Manage connections. Choose OPDS, Komga or LANraragi as the protocol, enter the server address, pick Username and password or API key and fill in the account. Click Test connection first, then Add connection.'],
+    cloudBooks:['Find and read books in your library','Click a connection to enter the library, or search in the box above. Each book has two buttons: Read online reads it without downloading, Add to shelf downloads it to the shelf on this computer so it can be read offline.'],
+    cloudNas:['Connect a drive or NAS','In the game library click + to add a game, then My storage / NAS, then Manage connections. Choose AList / OpenList, WebDAV, SMB or HTTP directory listing as the protocol, enter the address and account, and click Add connection once Test connection passes.'],
+    cloudDownload:['Download a game','Click a folder to enter it, or search the current folder and its subfolders. Find the game’s archive or folder and click Download beside it; Download to below changes where it is saved. Once downloaded and unpacked it is added to the game library; a download can be paused and resumed.']},
    act:{open:'Click the lit capsule to go on',hotkey:'Press {menu} twice to go on',tab:'Click the lit tab to go on',sub:'Click the lit sub-tab to go on',click:'Click the lit button to go on',change:'Move the lit control to go on',lookup:'Click a word in the line to go on',select:'Drag across a few characters to go on'},
    steps:{
     capsule:['This is the capsule','MeguLit’s handle in the game: point at it for the shortcuts, hold and drag to move it. Now click MeguLit in the middle to open the menu.'],
@@ -85,6 +107,17 @@
     help:['When something is off','Text out of place: back to Calibration and click Calibrate current line. For anything else, click Report in the main window’s top bar. To see this tour again, click Tutorial at the top right of the menu or in the main window’s top bar.']}},
   ja:{kicker:'はじめてガイド',finish:'完了',skip:'チュートリアルをスキップ',prev:'戻る',next:'次へ',done:'プレイを始める',never:'今後表示しない',close:'閉じる',replay:'次のゲームでもう一度案内する',replayDone:'次にゲームを起動したとき、もう一度案内します',
    replayNow:'ゲーム内でガイドを開きました',count:'最初の {limit} 回の起動で表示されます。スキップすると以後は出ません',again:'チュートリアル',againTip:'はじめてガイドをもう一度',more:'詳しい説明',ok:'その調子',
+   chapters:{game:'ゲーム内',shelf:'本棚',cloud:'書庫とストレージ'},visit:{shelf:'本棚は初めてですか？上部の「チュートリアル」に、本の追加・Web 小説の検索・辞書引きの図解があります',cloud:'ゲームがストレージや NAS にありますか？「＋」の「自分のストレージ / NAS」から直接ダウンロードできます。上部の「チュートリアル」に図解があります'},
+   pages:{
+    shelfAdd:['本棚に本を追加','本棚の右下に並ぶボタンのいちばん上の「＋」が本の追加です。EPUB・PDF・CBZ・ZIP・TXT のファイルやフォルダごと、点線の枠にドラッグします。本棚に直接ドロップしてもかまいません。「フォルダを選択」はサブフォルダまで探して、本と画像だけの漫画を見つけます。一覧が出たら「取り込む」をクリック。'],
+    shelfWatch:['フォルダを監視','同じページの「フォルダを監視」で、いつも本を置くフォルダを選びます。以後そこに入れた本は自動で本棚に並びます。やめるときは、その行の「監視をやめる」を。'],
+    shelfDiscover:['「発見」で本を探す','右下のボタンのいちばん下、紙飛行機が「発見」です。上の一列が検索先で、「書籍カタログ」は書名・著者・ISBN、「小説家になろう」は日本語の Web 小説、「哔哩軽小説」は中国語の書名、「マイライブラリ」は自分のサーバーです。検索先を選んでから、下の欄で検索します。'],
+    shelfWeb:['Web 小説を本棚に追加','「小説家になろう」で日本語の書名を、または「哔哩軽小説」で中国語の書名を検索します。結果の右の「本棚に追加」で本棚に残り、読んだ位置も記録されます。両方にある作品は日中対訳になります。なろうに接続できないときは、右上の「書源設定」でプロキシを設定してください。'],
+    shelfRead:['読みながら辞書を引く','本を開けばゲーム内と同じです。単語をクリックすると読みと意味、一文をドラッグするとその訳と分解が出て、カード上部の列から文の保存や Anki 追加ができます。漫画では「漫画の文字」を「原画で辞書引き」に切り替え、開いているページの吹き出しの文字を直接クリックします。初回は認識モデルのダウンロードを求められます。'],
+    cloudConnect:['自分の書庫に接続','「発見」で「マイライブラリ」を選び、「接続を管理」をクリック。プロトコルは OPDS・Komga・LANraragi から選び、サーバーのアドレスを入力、認証は「ユーザー名とパスワード」か「API キー」を選んで入力します。まず「接続テスト」、通ったら「接続を追加」。'],
+    cloudBooks:['書庫で本を探して読む','接続名をクリックして書庫に入るか、上の欄で検索します。本ごとにボタンが 2 つあり、「オンラインで読む」はダウンロードせずに読み、「本棚に追加」はこの PC の本棚にダウンロードしてオフラインでも読めるようにします。'],
+    cloudNas:['ストレージや NAS に接続','ゲームライブラリの「＋」でゲームを追加し、「自分のストレージ / NAS」、続けて「接続を管理」をクリック。プロトコルは AList / OpenList・WebDAV・SMB・HTTP ディレクトリ一覧から選び、アドレスとアカウントを入力、「接続テスト」が通ったら「接続を追加」。'],
+    cloudDownload:['ゲームをダウンロード','フォルダをクリックして中に入るか、現在のフォルダ以下を検索します。ゲームの圧縮ファイルかフォルダを見つけて右の「ダウンロード」をクリック。下の「保存先」で保存場所を変えられます。ダウンロードと展開が終わると自動でゲームライブラリに入り、途中で一時停止・再開もできます。']},
    act:{open:'光っているカプセルをクリック',hotkey:'{menu} を 2 回押して次へ',tab:'光っているタブをクリック',sub:'光っている小タブをクリック',click:'光っているボタンをクリック',change:'光っている項目を動かして次へ',lookup:'台詞の単語をクリック',select:'数文字ぶんドラッグして次へ'},
    steps:{
     capsule:['これがカプセル','ゲーム内の MeguLit の入口。ポインタでショートカット、ドラッグで移動できます。中央の MeguLit をクリックしてメニューを開いてみましょう。'],
@@ -103,6 +136,11 @@
     lookup:['クリックで辞書','光っている台詞の単語をクリック。','これが辞書カードです。読みと意味が出て、上の列から文の保存や Anki 追加ができます。'],
     select:['ドラッグで選ぶ','光っている台詞の上で押したまま、数文字または一文ぶんドラッグして離します。','選んだ部分がまとめて翻訳され、単語ごとに分けて表示されます。単語をクリックすると詳しい項目が開きます。'],
     help:['困ったときは','文字がずれたら「調整」に戻って「現在の文を調整」。ほかに困ったことがあれば、メイン画面上部の「不具合報告」へ。このガイドをもう一度見るには、メニュー右上かメイン画面上部の「チュートリアル」を。']}}};
+ /* 2026-12-05 the illustrated tutorial has chapters (owner: 「把怎么导入网站啥的 使用书架相关也加进教程里 做详细点」): the in-game steps above, then the
+    bookshelf and the user's own libraries and storage, which live in the main window and are pictures and words only. */
+ const PAGES={shelf:[['shelfAdd','shelf-add'],['shelfWatch','shelf-watch'],['shelfDiscover','shelf-discover'],['shelfWeb','shelf-web'],['shelfRead','shelf-read']],
+  cloud:[['cloudConnect','cloud-connect'],['cloudBooks','cloud-books'],['cloudNas','cloud-nas'],['cloudDownload','cloud-download']]};
+ const CHAPTERS=['game','shelf','cloud'];
  const words=locale=>TEXT[locale]||TEXT.zh;
  /* pictures are taken in each interface language (tools/onboarding-shots.cjs): capsule.webp, capsule-en.webp, capsule-ja.webp */
  const image=(name,locale)=>name+(locale==='en'||locale==='ja'?'-'+locale:'')+'.webp';
@@ -111,6 +149,9 @@
  const fill=(text,vars={})=>String(text).replace(/\{(\w+)\}/g,(m,k)=>k in vars?String(vars[k]):['menu','cover','bind','log'].includes(k)?hotkey(k):m);
  /* a step's words: title, what to do, and (when it has one) what is on screen once that is done; the illustrated page shows both */
  const step=(locale,i,done)=>{const s=STEPS[i];if(!s)return null;const [title,body,then]=words(locale).steps[s.id];return {...s,index:i,title:fill(title),body:fill(done&&then?then:body),then:then?fill(then):''};};
+ /* the pages of a chapter as the illustrated tutorial shows them: an in-game step with what to do and what comes of it in one text */
+ const chapter=(locale,id)=>id==='game'?STEPS.map((s,i)=>{const p=step(locale,i);return {id:s.id,image:s.image,title:p.title,body:p.then?p.body+' '+p.then:p.body};})
+  :(PAGES[id]||[]).map(([key,image])=>{const [title,body]=words(locale).pages[key];return {id:key,image,title:fill(title),body:fill(body)};});
  function clean(value){
   let o=value;if(typeof o==='string'){try{o=JSON.parse(o);}catch{o=null;}}if(!o||typeof o!=='object'||Array.isArray(o))o={};
   const shown=Number.isFinite(Number(o.shown))?Math.min(LIMIT,Math.max(0,Math.floor(Number(o.shown)))):0;
@@ -131,5 +172,5 @@
  /* the red dot on the 教程 buttons goes once the tour has been on screen */
  const seen=value=>({...clean(value),seen:true});
  const replay=value=>({...clean(value),replay:true});
- return {KEY,LIMIT,STEPS,TEXT,words,image,fill,step,clean,launch,stop,replay,seen,hotkey};
+ return {KEY,LIMIT,STEPS,CHAPTERS,PAGES,TEXT,words,image,fill,step,chapter,clean,launch,stop,replay,seen,hotkey};
 });

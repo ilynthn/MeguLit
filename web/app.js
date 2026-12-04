@@ -168,6 +168,12 @@ function duration(seconds){seconds=Math.max(0,Math.round(seconds||0));/* short s
 const hk=t=>window.MeguHotkeys?window.MeguHotkeys.localize(t):t;
 function toast(message){clearTimeout(toastTimer);const element=document.querySelector('#toast');element.textContent=hk(message);element.classList.add('visible');toastTimer=setTimeout(()=>element.classList.remove('visible'),
  4600);}
+/* 2026-12-05 the first time the bookshelf or the game library is opened: one line that says the tutorial has a chapter for it, and the gold dot
+   on 教程 in the top bar; 教程 then opens on that chapter (owner: 「把怎么导入网站啥的 使用书架相关也加进教程里」). Once per chapter. */
+const guideChapter=()=>route==='novel'?'shelf':route==='library'?'cloud':'game';
+function guideVisit(chapter){const key='megulit-guide-visits',line=globalThis.MeguLitOnboarding?.words(locale).visit?.[chapter];if(!line)return;
+ try{const seen=JSON.parse(localStorage.getItem(key)||'{}');if(seen[chapter])return;seen[chapter]=1;localStorage.setItem(key,JSON.stringify(seen));}catch{return;}
+ document.querySelector('[data-top-guide]')?.setAttribute('data-new','');toast(line);}
 function errorMessage(error){const code=typeof error==='string'?error:error?.message;return ({LOCALE_EMULATOR_REQUIRED:({zh:'日文转区组件（Locale Emulator）没能装好：再点一次启动会自动重新安装；仍不行请把 logs\\locale-emulator.log 发给作者',
  en:'Locale Emulator could not be set up: press Start again to retry the automatic install; if it still fails, send logs\\locale-emulator.log',ja:'Locale Emulator を準備できませんでした。もう一度起動すると自動で再インストールします'}[locale]),
  LOCALE_EMULATOR_DOWNLOAD_FAILED:({zh:'日文转区组件（Locale Emulator）下载失败：检查网络后再点一次启动，会自动重试（含国内镜像）',en:'Locale Emulator could not be downloaded: check your connection and press Start again',
@@ -277,7 +283,7 @@ function shell(){
   document.querySelectorAll('[data-route]').forEach(button=>button.addEventListener('click',()=>{navigate(button.dataset.route);}));
   /* 2026-11-27 a small red dot on 教程 until the 新手引导 has been seen once (the reader marks it in ui-state.json) */
   api('ui_state').then(v=>{try{if(JSON.parse(v?.['megulit-onboarding']||v?.['tomoyo-onboarding']/* @legacy-tomoyo */||'{}').seen!==true)document.querySelector('[data-top-guide]')?.setAttribute('data-new','');}catch{document.querySelector('[data-top-guide]')?.setAttribute('data-new','');}}).catch(()=>{});
-  document.querySelector('[data-top-guide]')?.addEventListener('click',()=>{document.querySelector('[data-top-guide]')?.removeAttribute('data-new');api('onboarding_seen').catch(()=>{});openGuide({api,locale,esc,toast,version:VERSION});});
+  document.querySelector('[data-top-guide]')?.addEventListener('click',()=>{document.querySelector('[data-top-guide]')?.removeAttribute('data-new');api('onboarding_seen').catch(()=>{});openGuide({api,locale,esc,toast,version:VERSION,chapter:guideChapter()});});
   import('./nsfw.js').then(m=>m.initNsfw({api,locale})).catch(()=>{});
   import('./developer.js').then(m=>m.initLibraryDevelopers({api,locale,esc})).catch(()=>{});
   addEventListener('megulit-covers-changed',async()=>{try{model=await api('home');if(['home','library','series'].includes(route)&&!document.querySelector('dialog[open]'))renderRoute();}catch{}});
@@ -1481,7 +1487,8 @@ async function renderRouteNow(){
      stopDetailPage=torchMonument.leaveTorchMonument;
      const hall=await torchMonument.openTorchMonument({api,locale,esc,toast,mount:main,onContextLost:()=>showFailure(Error('Torch WebGL context lost'))});
      if(!hall||token!==pageToken)return;
-    }else if(route==='home')home();else if(route==='library')library();else if(route==='novel'){
+    }else if(route==='home')home();else if(route==='library'){library();guideVisit('cloud');}else if(route==='novel'){
+     guideVisit('shelf');
      const retained=parkedNovel,initialBookId=/^book:(novel-[a-f0-9]{16})$/.exec(subtab)?.[1];
      parkedNovel=null;
      if(!initialBookId&&retained?.resumeReader(main)) stopDetailPage=retained;
