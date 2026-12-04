@@ -9,6 +9,7 @@ const { searchKey } = require('./search-titles.cjs');
 const { openStore } = require('../store.cjs');
 const { api: endpoint, routedFetch, searchOptions } = require('./bangumi-network.cjs');
 const classification = require('./classification.cjs');
+const aozoraEditions = require('./aozora-editions.cjs');
 const { simplify } = require('./forms.cjs');
 
 const coverLimit = 600 * 1024;
@@ -165,7 +166,7 @@ function blankCover(bytes) {
 }
 
 async function fetchCover(source, image, provider = 'bangumi') {
-  const allowed = provider === 'openlibrary' ? libraryImageUrl : coverUrl;
+  const allowed = provider === 'chikuma' ? aozoraEditions.imageUrl : provider === 'openlibrary' ? libraryImageUrl : coverUrl;
   let url = allowed(image);
   let res;
   const signal = AbortSignal.timeout(provider === 'bangumi' ? 15000 : 7000);
@@ -291,7 +292,7 @@ const errorRetry = 20 * 60_000;
 const emptyRetry = 7 * 24 * 60 * 60_000;
 /* 配错版本、空白封面的校正版本号：记在每本书的补全状态里。状态里没有这个号（或号旧）的书——包括早就补全完、
    各来源都不再重查的旧书——要再排一次队，让 enrich 把以前存下的错条目和空白封面作废。 */
-const editionCheck = 1;
+const editionCheck = 2;
 const uncorrected = state => Boolean(state) && state.editionCheck !== editionCheck;
 /* 这本书要不要排进补全队列里重新校正（schedule、classify 共用）：有补全状态，但还没按当前版本校正过 */
 const lookupDue = state => uncorrected(state);
@@ -465,7 +466,8 @@ async function enrich(root, runtime, id) {
   }
   const prior = last?.sources || {};
   let cover = last?.cover;
-  const fetchMissingCover = canFetchCover(book) && eligible(cover) && !readOnlineInfo(root, id)?.coverFile;
+  const checkSource = uncorrected(last) && !cover?.file && aozoraEditions.candidate(book);
+  const fetchMissingCover = canFetchCover(book) && (eligible(cover) || checkSource) && !readOnlineInfo(root, id)?.coverFile;
   if (fetchMissingCover) cover = { status: 'pending', at: Date.now() };
   for (const provider of providerKeys) {
     const record = readOnlineInfo(root, id, provider);
@@ -519,8 +521,9 @@ async function enrich(root, runtime, id) {
     textual ? { formats: ['NOVEL'] } : undefined));
   const ndc = fill('ndc', () => workNdc(source, book, textual));
   const coverJob = fetchMissingCover && (async () => {
-    // Both routes use the existing catalog identities. A network timeout on one route must not block the other.
-    const options = [
+    const edition = await aozoraEditions.sourceEdition(book);
+    // Only an identified print source takes precedence over the ordinary catalogue matches.
+    const options = edition ? [{ provider: 'chikuma', url: edition.image }] : [
       bangumi.then(() => {
         const record = records.bangumi;
         return !adaptation(record) && coverMatches(book, record) ? { provider: 'bangumi', url: record.coverUrl } : null;
@@ -550,7 +553,8 @@ async function enrich(root, runtime, id) {
         if (!canFetchCover(current) || readOnlineInfo(root, id)?.coverFile) return '';
         return cacheOnlineCover(root, id, bytes);
       });
-      cover = file ? { file, provider, status: 'matched', at: Date.now() } : { status: 'missing', at: Date.now() };
+      cover = file ? { file, provider, status: 'matched', at: Date.now(),
+        ...(edition ? { edition: { isbn: edition.isbn, credit: edition.credit } } : {}) } : { status: 'missing', at: Date.now() };
     } catch {
       cover = { status: failed || states.bangumi?.status === 'failed' || states.openlibrary?.status === 'failed' ? 'failed' : 'missing', at: Date.now() };
     }

@@ -473,6 +473,7 @@ function shelf(db, root) {
       addedAt: row.added_at,
       lastOpenedAt: row.last_opened_at,
       cover: bookCover(root, row, online, state),
+      ...(!row.cover && !online?.coverFile && state?.cover?.edition ? { coverCredit: state.cover.edition.credit } : {}),
       coverPending: state?.cover?.status === 'pending',
       editionPending: state?.sources?.bangumi?.status === 'pending',
       progress: progress ? {
@@ -493,9 +494,9 @@ function shelf(db, root) {
     if (!others.length) return { ...book, author, title: displayTitle, aliases: [...new Set(bookNames)] };
     const versions = others.map(item => byId.get(item.id));
     const pairedCover = editions.languageOf(first) === 'ja'
-      ? versions.find(version => editions.languageOf(version) === 'zh' && version.cover)?.cover : '';
+      ? versions.find(version => editions.languageOf(version) === 'zh' && version.cover) : null;
     /* 一张书卡合并了几个语言版本时，各版本的分类都带上：在哪个版本上手动改了分类，书架都能按它筛到。 */
-    return { ...book, author, cover: book.cover || pairedCover || '', title: displayTitle, aliases: [...new Set(bookNames)], editions: [first, ...others].map(editionSummary),
+    return { ...book, author, cover: book.cover || pairedCover?.cover || '', ...(!book.cover && pairedCover?.coverCredit ? { coverCredit: pairedCover.coverCredit } : {}), title: displayTitle, aliases: [...new Set(bookNames)], editions: [first, ...others].map(editionSummary),
       classifications: [first, ...others].map(item => classes.get(item.id)),
       editionPending: book.editionPending || versions.some(version => version.editionPending) };
   });

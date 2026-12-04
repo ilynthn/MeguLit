@@ -425,7 +425,7 @@ export async function mountNovel(main, ctx) {
 
   function bookCard(book) {
     const cover = book.cover
-      ? `<img src="${esc(book.cover)}" alt="" loading="lazy" draggable="false">`
+      ? `<img src="${esc(book.cover)}" alt="" loading="lazy" draggable="false"${book.coverCredit ? ` title="${esc(book.coverCredit)}"` : ''}>`
       /* 没有封面时竖排书名当书脊，和参考图的立体书架一个意思 */
       : `<span class="nv-spine${view === 'flow' ? ' nv-flow-blank' : ''}">${book.collection ? '' : `<span>${esc(book.title)}</span>`}</span>`;
     const percent = Math.round((book.progress?.percent || 0) * 100);
