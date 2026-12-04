@@ -25,8 +25,9 @@ const tail=(file,n)=>{const s=size(file);if(s<0)return Buffer.alloc(0);try{retur
 const names=dir=>{try{return fs.readdirSync(dir);}catch{return [];}};
 const isFile=f=>{try{return fs.statSync(f).isFile();}catch{return false;}};
 /* files under dir (depth levels of sub folders) whose name passes test; save folders are never entered */
-/* skip: sub folders not entered (default: save folders and MeguLit's own); null enters every folder */
-const SKIP=/^(save|savedata|\.megulit)/i;
+/* A live script walk skips saved games and restore backups. Passing a backup as the root still reads it. */
+const backupDirectory=name=>/(?:^|[._ -])(?:backups?|bak|beifen)(?:$|[._ -])|备份|備份|バックアップ|退避/i.test(name);
+const SKIP={test:name=>/^(save|savedata|\.megulit)/i.test(name)||backupDirectory(name)};
 function walk(dir,depth,test,out=[],skip=SKIP){let es;try{es=fs.readdirSync(dir,{withFileTypes:true});}catch{return out;}
  for(const e of es){const f=path.join(dir,e.name);if(e.isDirectory()){if(depth>0&&!(skip&&skip.test(e.name)))walk(f,depth-1,test,out,skip);}else if(e.isFile()&&test(e.name,f))out.push(f);}return out;}
 /* files in dir and the given sub folders matching name (RegExp) and, if given, starting with magic (string, latin1) */
@@ -323,7 +324,7 @@ function engine(def){const A=def.archives;
  const archiveEntries=file=>{if(!A)return null;let l;try{l=A.list(file);}catch{return null;}if(!l)return null;return l.filter(e=>!A.entry||A.entry.test(e.name)).map(e=>{const n=A.keepPath?e.name:path.posix.basename(String(e.name).replace(/\\/g,'/'));return {name:n,read:typeof e.read==='function'?e.read:()=>A.read?A.read(file,e):entryRead(file,e)};});};
  return {id:def.id,hint:def.hint,scenes,archiveEntries,archives:def.overlay===false?()=>[]:scenes,sources:dir=>[...arcFiles(dir),...looseFiles(dir)],parse:buf=>{try{return def.parse(Buffer.isBuffer(buf)?buf:Buffer.from(buf));}catch{return {lines:[],anchors:[]};}},test:def.test||(n=>!!def.loose&&def.loose.name.test(n)),...(def.extra||{})};}
 
-module.exports={cleanSpeaker,SJIS,cname,asarList,zipList,zipRead,peInfo,readAt,size,head,tail,names,isFile,walk,files,KANA,KANA_G,hasKana,codepage,codepageOf,decodeText,krkrScrambled,decoder,cstr,trimBoth,ascii,decodeRuns,encodeSjis,
+module.exports={cleanSpeaker,SJIS,cname,asarList,zipList,zipRead,peInfo,readAt,size,head,tail,names,isFile,walk,backupDirectory,files,KANA,KANA_G,hasKana,codepage,codepageOf,decodeText,krkrScrambled,decoder,cstr,trimBoth,ascii,decodeRuns,encodeSjis,
  xor,xorDword,rol,ror,not,msvcRand,xorStream,nibbleSwap,rolBytes,rorBytes,records,lzss,lzDistance,SIGLUS_TOKEN,inflate,inflateRaw,zstd,unpackAny,huffman,table,entryRead,peResource,rdInt,stringTable,pointerTable,opcodeWalk,lineGrammar,engine,
  sjisWeights,gbkWeights,textScore,xorKeyByColumns};
 
