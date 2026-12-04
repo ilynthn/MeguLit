@@ -46,6 +46,7 @@ let startupDialogsReady=false;
 let gameTab='';
 import {renderSettings,stopSettings} from './settings.js';
 import {openProfilePanel} from './profile-panel.js';
+import {showSharingNotice} from './sharing-notice.js';
 import {avatarHTML} from './leaderboard-view.js';
 import {openBackgroundCrop,backgroundGeometry} from './background-crop.js';
 import {mountNovel} from './novel-page.js';
@@ -1548,7 +1549,9 @@ async function start(){
      showUpdateFailure(api,toast).catch(()=>{});
      const updates=checkForUpdates({api,invoke,version:VERSION,toast});
      afterStartupUpdate(updates,{notice:()=>{showHotDone();return route==='home'?mountDevNotice({api,locale,esc,toast,version:VERSION,canShow:()=>route==='home'&&!document.querySelector('dialog[open]')}):null;},
-      ready:()=>{startupDialogsReady=true;if(route==='home')maybeFirstRun({gamesCount:model.games.length,api,invoke,locale,esc,toast,onDone:()=>renderRoute()});}
+      ready:()=>{startupDialogsReady=true;if(route==='home')maybeFirstRun({gamesCount:model.games.length,api,invoke,locale,esc,toast,onDone:()=>renderRoute()});
+       /* 1.4.32 sharing on by default, applied once when signed in; a corner card says what is public (web/sharing-notice.js) */
+       showSharingNotice({api,locale,esc,openProfile:()=>document.querySelector('[data-top-me]')?.click()}).catch(()=>{});}
      }).catch(()=>{startupDialogsReady=true;});
      let showingRequired=false;
      const timer=setInterval(async()=>{if(showingRequired||updateIsRequired())return;try{const policy=await api('update_required_status');if(!policy)return;showingRequired=true;

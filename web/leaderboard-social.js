@@ -40,6 +40,8 @@ export function personButton(e,inner,esc){return `<button type="button" class="l
 const recentLine=(list,w,locale,esc)=>list.length?list.map(g=>`<span>${esc(g.title)}${g.last?` <small>· ${esc(ago(g.last,locale))}</small>`:''}</span>`).join(''):`<span class="is-muted">${w.nothingRecent}</span>`;
 /* the 关注 tab body */
 import {emptyState} from './leaderboard-view.js';
+import {bannerHTML,figuresHTML,favoritesHTML,gamesHTML,fillCovers} from './profile-card.js';
+import {rankTitle,SCHOOLS,elementName} from './reader-class.js';
 export function socialHTML(state,locale,esc,avatarHTML){
  const w=socialWords(locale);
  if(!state||state.state==='login')return `<section class="lb-card">${emptyState('people',w.loginFirst)}<div class="lb-empty-action"><button type="button" class="primary" data-lb-profile>${w.toProfile}</button></div></section>`;
@@ -50,17 +52,25 @@ export function socialHTML(state,locale,esc,avatarHTML){
  return `<section class="lb-card"><div class="lb-card-head"><h2 class="lb-h2">${w.followingTitle} <span>· ${state.following.length}</span></h2></div>${following}</section><section class="lb-card"><div class="lb-card-head"><h2 class="lb-h2">${w.kindred}</h2></div><p class="lb-card-sub">${w.kindredHint}</p>${kindred}</section>`;
 }
 let openDialog=null;
-/* opens a reader's card; person = {pid,name,avatar,me} from the clicked row, images = data URLs already on the page */
+/* opens a reader's card; person = {pid,name,avatar,me} from the clicked row, images = data URLs already on the page.
+   1.4.32 drawn as the same Discord-style card as your own profile (profile-card.js): banner, avatar on its edge, level,
+   signature, figures, favourite games as covers, most-read games. The relay sends only what that reader made public. */
 export async function openProfileCard(person,{api,locale,esc,toast,images={},avatarHTML,openSettings=()=>{},onChange=()=>{}}){
  openDialog?.close();const w=socialWords(locale);
- const dialog=document.createElement('dialog');dialog.className='lb-profile-card';dialog.setAttribute('aria-label',person.name||'');document.body.append(dialog);openDialog=dialog;
+ const dialog=document.createElement('dialog');dialog.className='lb-profile-card pcard-dialog';dialog.setAttribute('aria-label',person.name||'');document.body.append(dialog);openDialog=dialog;
  dialog.addEventListener('close',()=>{dialog.remove();if(openDialog===dialog)openDialog=null;},{once:true});
  dialog.addEventListener('click',e=>{if(e.target===dialog)dialog.close();});
- const head=(p,img)=>`<header><span class="lb-profile-avatar">${avatarHTML(p,img,esc)}</span><div><h2>${esc(p.name)}</h2>${p.followers!==undefined?`<small>${esc(fill(w.followers,{n:p.followers}))}</small>`:''}</div><button type="button" class="lb-profile-close" data-close aria-label="${w.close}">×</button></header>`;
+ const close=`<button type="button" class="lb-profile-close pcard-close" data-close aria-label="${w.close}">×</button>`;
+ const rank=p=>{if(!p.level)return '';const school=SCHOOLS[p.element]?p.element:'';
+  return `<p class="pcard-rank"><span class="profile-rank-lv">Lv.<b>${Number(p.level)||0}</b></span><span class="profile-rank-name">${school?`<i class="profile-school" style="--c:${SCHOOLS[school].color}">${esc(elementName(school,locale))}</i>`:''}${esc(rankTitle(p.level,locale,school))}</span></p>`;};
+ /* banner, avatar, name, level; actions sit to the right of the avatar like Discord's */
+ const top=(p,img,actions='')=>`${bannerHTML(p.banners?.[p.banner]||'',{locale})}${close}<div class="pcard-head"><span class="pcard-avatar lb-profile-avatar">${avatarHTML(p,img,esc)}</span><div class="pcard-actions">${actions}</div></div>
+  <div class="pcard-who"><h3 class="pcard-name">${esc(p.name)}</h3>${rank(p)}${p.followers!==undefined?`<small class="pcard-followers">${esc(fill(w.followers,{n:p.followers}))}</small>`:''}${p.bio?`<p class="pcard-bio">${esc(p.bio)}</p>`:''}</div>`;
  const base={name:person.name,avatar:person.avatar||null};
- const paintPrivate=()=>{dialog.innerHTML=`${head(base,images)}<p class="lb-note">${person.me?w.privateMine:w.privateCard}</p>${person.me?`<footer><button type="button" class="primary" data-edit>${w.editProfile}</button></footer>`:''}`;bindCommon();};
+ const shell=html=>{dialog.innerHTML=`<article class="pcard is-other">${html}</article>`;bindCommon();};
+ const paintPrivate=()=>shell(`${top(base,images)}<div class="pcard-body"><p class="lb-note">${person.me?w.privateMine:w.privateCard}</p></div>${person.me?`<footer class="pcard-foot"><button type="button" class="primary" data-edit>${w.editProfile}</button></footer>`:''}`);
  const bindCommon=()=>{dialog.querySelector('[data-close]')?.addEventListener('click',()=>dialog.close());dialog.querySelector('[data-edit]')?.addEventListener('click',()=>{dialog.close();openSettings('personal');});};
- dialog.innerHTML=`${head(base,images)}<p class="lb-note">…</p>`;bindCommon();dialog.showModal();
+ shell(`${top(base,images)}<div class="pcard-body"><p class="lb-note">…</p></div>`);dialog.showModal();
  if(!person.pid){paintPrivate();return;}
  let card;try{card=await api('leaderboard_card',{pid:person.pid});}catch{card={state:'error'};}
  if(!dialog.isConnected)return;
@@ -68,23 +78,22 @@ export async function openProfileCard(person,{api,locale,esc,toast,images={},ava
  if(card.state!=='ok'){dialog.querySelector('.lb-note').textContent=w.offline;return;}
  const img={...images,...(card.avatars||{})};
  const paint=()=>{
-  dialog.innerHTML=`${head(card,img)}
-   ${card.bio?`<p class="lb-profile-bio">${esc(card.bio)}</p>`:''}
-   ${card.favorites.length?`<h3>${w.favorites}</h3><ul class="lb-profile-games">${card.favorites.map(g=>`<li>${esc(g.title)}</li>`).join('')}</ul>`:''}
-   <h3>${w.recent}</h3><div class="lb-profile-recent">${recentLine(card.recent,w,locale,esc)}</div>
-   <footer>${card.me?`<span class="lb-chip">${w.you}</span><button type="button" class="primary" data-edit>${w.editProfile}</button>`:`<button type="button" class="leaderboard-leave" data-report>${w.report}</button>${card.canFollow?`<button type="button" class="${card.following?'secondary':'primary'}" data-follow>${card.following?w.following:w.follow}</button>`:`<small>${w.loginToFollow}</small>`}`}</footer>`;
-  bindCommon();
+  const actions=card.me?`<span class="lb-chip">${w.you}</span><button type="button" class="primary" data-edit>${w.editProfile}</button>`:card.canFollow?`<button type="button" class="${card.following?'secondary':'primary'}" data-follow>${card.following?w.following:w.follow}</button>`:'';
+  const recent=card.recent.length?`<section class="pcard-section"><h4>${w.recent}</h4><div class="lb-profile-recent">${recentLine(card.recent,w,locale,esc)}</div></section>`:'';
+  shell(`${top(card,img,actions)}<div class="pcard-body">${card.stats?figuresHTML(card.stats,locale):''}${favoritesHTML(card.favorites,{locale,esc})}${gamesHTML(card.games,{locale,esc})}${recent}</div>
+   ${card.me?'':`<footer class="pcard-foot">${card.canFollow?'':`<small>${w.loginToFollow}</small>`}<button type="button" class="leaderboard-leave pcard-report" data-report>${w.report}</button></footer>`}`);
+  fillCovers(dialog,api);
   dialog.querySelector('[data-follow]')?.addEventListener('click',async event=>{const b=event.currentTarget;b.disabled=true;
    try{const r=await api('leaderboard_follow',{pid:card.pid,on:!card.following});if(r.state!=='ok'){toast(r.state==='login'?w.loginToFollow:w.offline);b.disabled=false;return;}card.following=r.following;card.followers=Math.max(0,card.followers+(r.following?1:-1));paint();onChange();}
    catch{toast(w.offline);b.disabled=false;}});
   dialog.querySelector('[data-report]')?.addEventListener('click',paintReport);
  };
  const paintReport=()=>{
-  dialog.innerHTML=`${head(card,img)}<h3>${w.reportTitle}</h3><p class="lb-note">${w.reportHint}</p>
+  shell(`${top(card,img)}<div class="pcard-body"><h4 class="pcard-report-title">${w.reportTitle}</h4><p class="lb-note">${w.reportHint}</p>
    <fieldset class="lb-report-kinds"><legend>${w.reportKind}</legend>${Object.entries(w.kinds).map(([k,label])=>`<label><input type="radio" name="kind" value="${k}"><span>${label}</span></label>`).join('')}</fieldset>
    <label class="lb-report-reason"><span>${w.reportReason}</span><textarea rows="3" maxlength="500"></textarea></label>
-   <p class="leaderboard-error" data-error hidden></p><footer><button type="button" class="secondary" data-back>${w.back}</button><button type="button" class="primary" data-send>${w.reportSend}</button></footer>`;
-  bindCommon();dialog.querySelector('[data-back]').onclick=paint;
+   <p class="leaderboard-error" data-error hidden></p></div><footer class="pcard-foot"><button type="button" class="secondary" data-back>${w.back}</button><button type="button" class="primary" data-send>${w.reportSend}</button></footer>`);
+  dialog.querySelector('[data-back]').onclick=paint;
   dialog.querySelector('[data-send]').onclick=async event=>{const kind=dialog.querySelector('[name=kind]:checked')?.value,error=dialog.querySelector('[data-error]');
    if(!kind){error.textContent=w.reportPick;error.hidden=false;return;}const b=event.currentTarget;b.disabled=true;
    try{const r=await api('leaderboard_report_profile',{pid:card.pid,kind,reason:dialog.querySelector('textarea').value});
