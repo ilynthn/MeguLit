@@ -196,3 +196,65 @@ test('焦点在点读层里时，阅读页的翻页键转给阅读页', () => {
   assert.match(boot, /page\.dispatchEvent\(new page\.KeyboardEvent\('keydown'/);
   assert.match(boot, /onMenuClosed:/);
 });
+
+test('书架选区翻译使用设置中的引擎，并区分认证失败后的替代译文', async t => {
+  const { host } = fixture(t);
+  delete host.reader.message;
+  const { reader } = host;
+  const sentence = 'まだお月様がゆっくりと空を遊びまはつてゐるのに、時を作つて啼きました。';
+  fs.writeFileSync(path.join(reader.folder, 'preferences.json'), JSON.stringify({ provider: 'claude', scriptTranslation: false }));
+  reader.runtime.local = () => ({ status: () => ({ installed: true }) });
+  reader.runtime.models = () => ({ status: () => ({ models: [{ installed: true }] }) });
+  reader.localReady = async () => {};
+  let authenticated = true;
+  const calls = [];
+  reader.translation = {
+    hasKey: base => base.includes('anthropic.com'),
+    async translate(text, { provider }) {
+      assert.equal(text, sentence);
+      calls.push(provider);
+      if (provider === 'claude') {
+        if (authenticated) return '月亮还在天上悠游，公鸡就打起鸣来。';
+        throw Error('API 密钥无效或没有此模型的权限');
+      }
+      return '替代译文';
+    }
+  };
+  const select = async () => (await host.message({ type: 'lookupTranslate', id: 1,
+    args: { text: sentence, start: 0, end: [...sentence].length } })).replies[0].args[1];
+  const selected = await select();
+  assert.deepEqual(calls, ['claude']);
+  assert.equal(selected.provider, 'claude');
+  assert.equal(selected.text, '月亮还在天上悠游，公鸡就打起鸣来。');
+  assert.equal(selected.fallback, undefined);
+  authenticated = false;
+  reader.runtime.local = () => ({ status: () => ({ installed: false }) });
+  calls.length = 0;
+  const replacement = await select();
+  assert.deepEqual(calls, ['claude','microsoft']);
+  assert.deepEqual(replacement.fallback, { from: 'claude', reason: 'auth' });
+  assert.deepEqual([replacement.provider,replacement.text], ['microsoft','替代译文']);
+});
+
+test('手动选区等候已选 API，不让台词的 2.5 秒并行机翻抢先返回', async t => {
+  const { host } = fixture(t);
+  delete host.reader.message;
+  const reader = host.reader;
+  fs.writeFileSync(path.join(reader.folder, 'preferences.json'), JSON.stringify({ provider: 'claude', scriptTranslation: false }));
+  let finish;
+  const calls = [];
+  reader.translation = {
+    hasKey: url => url.includes('anthropic.com'),
+    translate(text, { provider }) {
+      calls.push(provider);
+      return provider === 'claude' ? new Promise(resolve => { finish = resolve; }) : Promise.resolve('机翻');
+    }
+  };
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const reply = host.message({ type: 'lookupTranslate', id: 3, args: { text: '月が出た', start: 0, end: 4 } });
+  t.mock.timers.tick(3000);
+  finish('月亮出来了');
+  const result = (await reply).replies[0].args[1];
+  assert.deepEqual(calls, ['claude']);
+  assert.equal(result.text, '月亮出来了');
+});

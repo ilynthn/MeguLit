@@ -258,7 +258,16 @@
   /* drag: a drag selection (no point-lookup result handed in) */const drag=!result;
   if(drag&&[...String(args.text||'')].slice(args.start,args.end).join('').trim()){const label='选区翻译';/* RRFZ #1175: marked as laid out, so polish.js never splits a phrase like 「注意：…」 into AI explanation rows */const line=(cls,text)=>{const n=el('div',cls,text);n.dataset.mgLines='1';return n;};translated.hidden=false;translated.replaceChildren(el('strong','',label),line('megulit-muted','翻译中…'));
    translateSelection(mine).then(value=>{if(current!==mine||!card)return;const text=String(value?.text||'').trim();
-    if(text)translated.replaceChildren(el('strong','',value.provider?label+' · '+value.provider:label),line('',text));else translated.hidden=true;place();},
+    if(text){
+     const header=el('strong','',value.provider?label+' · '+value.provider:label);
+     translated.replaceChildren(header,line('',text));
+     if(value.fallback){
+      const from=value.fallback.from, auth=value.fallback.reason==='auth';
+      translated.append(line('megulit-muted',auth
+       ?say(from+' 认证失败，已回退到 '+value.provider,from+' authentication failed. Fell back to '+value.provider,from+' の認証に失敗したため '+value.provider+' を使用')
+       :say(from+' 未能提供译文，已回退到 '+value.provider,from+' unavailable. Fell back to '+value.provider,from+' を利用できないため '+value.provider+' を使用')));
+     }
+    }else translated.hidden=true;place();},
     e=>{if(current!==mine||!card)return;translated.replaceChildren(el('strong','',label),line('megulit-muted',e.message||'选区翻译失败'));place();});}
   try{result=result||await b.localLookup('lookup_exact',args);if(current!==mine||!card)return;
    looked=result;renderLocal(result,body);/* nothing found even colloquially: an AI gloss on request (the player's own AI key, the context-explanation source) */

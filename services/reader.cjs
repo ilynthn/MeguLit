@@ -581,6 +581,11 @@ class Reader{
   const strict=this.zeroLatencyEnabled(requestLanguage);
   const profiles=strict&&this.folder?readJSON(path.join(this.folder,'translation-profiles.json')):{};
   const list=chain.candidates(options,{hasKey:base=>this.translator().hasKey(base,''),localInstalled,apiFirst:strict,profiles});
+  // A manually selected phrase has no live dialogue deadline. Try its chosen engine first.
+  if(quiet){
+    const selected=list.findIndex(candidate=>candidate.provider===options.provider);
+    if(selected>0)list.unshift(...list.splice(selected,1));
+  }
   // Keep the owner's configured APIs and models ahead of the reviewed fallback.
   // Only use it for the exact Japanese line in the original 2003 Saya script.
   const hooks=this.gal?.hooks;
@@ -607,7 +612,7 @@ class Reader{
     if(this.strictMtCache.size>800)this.strictMtCache.delete(this.strictMtCache.keys().next().value);
    }
    return value;
-  },{isCurrent:current,budgetMs:strict?0:2500,trace:t=>{try{this.gal?.hooks?.trace?.(t);}catch{}},onLate:r=>{if(quiet||!this.active()||this.visualGeneration!==generation)return;this.embedCached(text,r.text,{language:cacheLanguage,source:r.source,provider:r.provider});this.compositorText(text,r.text,cacheLanguage);try{this.emit('reader-event',{type:'call',method:'deliverBackfill',args:[text,r.text,'better',{target:cacheLanguage,source:r.source,provider:r.provider}]});}catch{}}}).then(r=>{if(r.provider==='filled')return {...r,source:'filled',provider:''};if(cachedProvider===r.provider)r.cached=true;/* E415 (user: 提示用户是微软机翻): said once per reader session when machine translation stood in for the chosen engine */if(!quiet&&r.source==='mt'&&!chain.isMt(options.provider)&&!this.mtNoticed){this.mtNoticed=true;this.emit('reader-event',{type:'call',method:'mtNotice',args:[]});}return r;});}
+  },{isCurrent:current,budgetMs:strict||quiet?0:2500,trace:t=>{try{this.gal?.hooks?.trace?.(t);}catch{}},onLate:r=>{if(quiet||!this.active()||this.visualGeneration!==generation)return;this.embedCached(text,r.text,{language:cacheLanguage,source:r.source,provider:r.provider});this.compositorText(text,r.text,cacheLanguage);try{this.emit('reader-event',{type:'call',method:'deliverBackfill',args:[text,r.text,'better',{target:cacheLanguage,source:r.source,provider:r.provider}]});}catch{}}}).then(r=>{if(r.provider==='filled')return {...r,source:'filled',provider:''};if(cachedProvider===r.provider)r.cached=true;/* E415 (user: 提示用户是微软机翻): said once per reader session when machine translation stood in for the chosen engine */if(!quiet&&r.source==='mt'&&!chain.isMt(options.provider)&&!this.mtNoticed){this.mtNoticed=true;this.emit('reader-event',{type:'call',method:'mtNotice',args:[]});}return r;});}
  /* The reader's own options (preferences, display language, work prompt) */
  baseOptions(language){const options=this.requestOptions();return language?{...options,learnerLanguage:language}:options;}
  translationRetries(){return this.retryQueue??=new(require('./translation-chain.cjs').Retries)((text,c)=>{
@@ -770,7 +775,16 @@ class Reader{
    /* 2026-11-26 (QQ #1139: a phrase selected by dragging or a long press was looked up but never translated) the selection goes
       through the same translation chain as the lines (the user's engine, then the fallbacks), quietly: no line cache, no late
       backfill, no context entry */
-   case 'lookupTranslate':{const serial=this.lookupTranslation=(this.lookupTranslation||0)+1;try{const selection=[...String(r.args?.text||'')].slice(Number(r.args?.start)||0,Number(r.args?.end)||0).join('').trim();if(!selection||[...selection].length>400)throw Error('选区为空或过长');const result=await this.chainTranslate(selection,this.requestOptions(),{current:()=>this.lookupTranslation===serial,quiet:true});if(this.lookupTranslation===serial)reply('lookupDeliver',r.id,{text:String(result?.text||''),kind:'translation',source:result?.source||'',provider:result?.provider||''},'');}catch(e){reply('lookupDeliver',r.id,null,e.message);}break;}
+   case 'lookupTranslate':{const serial=this.lookupTranslation=(this.lookupTranslation||0)+1;try{const selection=[...String(r.args?.text||'')].slice(Number(r.args?.start)||0,Number(r.args?.end)||0).join('').trim();if(!selection||[...selection].length>400)throw Error('选区为空或过长');const options=this.requestOptions();
+    const result=await this.chainTranslate(selection,options,{current:()=>this.lookupTranslation===serial,quiet:true});
+    if(this.lookupTranslation===serial){
+     const answer={text:String(result.text||''),kind:'translation',source:result.source||'',provider:result.provider||''};
+     if(answer.provider&&answer.provider!==options.provider){
+      const failure=result.errors?.find(error=>error.startsWith(options.provider+': '));
+      answer.fallback={from:options.provider,reason:/密钥无效|API Key .*不正确|\b40[13]\b/i.test(failure||'')?'auth':'unavailable'};
+     }
+     reply('lookupDeliver',r.id,answer,'');
+    }}catch(e){reply('lookupDeliver',r.id,null,e.message);}break;}
    case 'lookupConfigure':try{const clean=require('../core/lookup-models.cjs').cleanLookup(r.settings);for(const[name,key]of Object.entries(r.keys||{}))if(key)new Settings(this.root).saveKey({provider:name==='deepseek'?'deepseek':'gpt',baseUrl:clean.lookupProfiles[name]?.baseUrl,apiKey:key});atomic(path.join(this.folder,'preferences.json'),{...readJSON(path.join(this.folder,'preferences.json')),...clean});reply('lookupConfigured','');}catch(e){reply('lookupConfigured',e.message);}break;
    case 'keyStatus':{const result={};for(const[name,options]of Object.entries(r.targets||{}).slice(0,20)){try{this.loadKeys();const resolved=require('../core/providers.cjs').resolveOptions(options);result[name]=resolved.provider==='google'||this.translator().hasKey(resolved.baseUrl,resolved.provider);}catch{result[name]=false;}}reply('keyStatus',result);break;}
    case 'dictStatus':reply('dictStatus',{databases:require('../core/dict-check.cjs').quickStatus(require('../core/layout.cjs').reading),installing:!!this.runtime.learning().installing});break;
