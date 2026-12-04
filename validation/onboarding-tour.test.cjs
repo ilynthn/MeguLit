@@ -3,7 +3,11 @@
 const {openAppPage} = require('./helpers/edge-page-ready.cjs');
 /* 2026-11-27 新手引导: the in-game tour shows at the first five game launches and never again, stops at once when skipped or finished,
    lights a real element of the reader at every step, names hotkeys through MeguLitHotkeys.label, and can be opened again
-   from the main window's top bar (教程) and from the Alt+T menu. The real reader page and the real main window (with the
+   from the main window's top bar (教程) and from the Alt+T menu.
+   2026-12-05 (QQ: MeguLit's text sat on the game's own lines in WHITE ALBUM2 and the user did not know 校准当前句; owner: 「好多人不知道怎么调
+   文本样式和那个译文根据窗口边缘自适应大小的开关」, 「每个关键操作单独一步并让用户亲手点一下」): the tour has a step for 校准当前句, 拖动文本框, the size
+   slider, 译文放不下时自动缩小, the colour / spacing sub-tabs, the option font, furigana and translation, word lookup and drag selection, each done
+   by hand on the real control; the illustrated tutorial has chapters for the bookshelf and for the user's own libraries and storage. The real reader page and the real main window (with the
    real local service on a temporary root) run in headless Edge; ui-state.json is the only memory between launches, as in
    the app, because every reader page starts with an empty localStorage here. Skipped without Edge. */
 const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),os=require('node:os'),path=require('node:path'),http=require('node:http');
@@ -38,6 +42,7 @@ async function withReader(fn){
    await cdp.evaluate(`(()=>{window.__megulitMode.set('translation');document.body.classList.add('megulit-gal-bound');/* no real game here: keep the page bound */setInterval(()=>document.body.classList.add('megulit-gal-bound'),50);
     const line=document.querySelector('.sentence-window .sentence-text');line.innerHTML='<span class="char-token">今日は</span><span class="char-token">、いい</span><span class="char-token">天気ですね。</span>';
     setTimeout(()=>dispatchEvent(new CustomEvent('megulit-region-applied',{detail:{surfaceWidth:innerWidth*devicePixelRatio,surfaceHeight:innerHeight*devicePixelRatio}})),0);${before}
+    window.__megulitChinese.localLookup=async(kind,args)=>kind==='lookup_at_position'?{start:args.position,end:args.position+2,entries:[]}:{entries:[]};
     const s={gameStyleState:'profile',gameStyleKey:'a'.repeat(64),gameStyleIdentity:${JSON.stringify(identity)},gameStyleGameName:'Test'};
     window.__megulitChinese.gameStyleStatus(s);setTimeout(()=>window.__megulitChinese.gameStyleStatus(s),300);return 1;})()`);
    await sleep(2200);};
@@ -74,7 +79,7 @@ test('skip stops the tour at once and for good',{skip:!hasEdge&&'Edge not instal
  });
 });
 
-test('the spotlight: the hole sits on each step’s element, click steps go on only from the lit place or the real hotkey, nothing reaches the game',{skip:!hasEdge&&'Edge not installed',timeout:240000},async()=>{
+test('the spotlight: every step lights its real control and waits until the user has used it; what a step turned on is put back; nothing reaches the game',{skip:!hasEdge&&'Edge not installed',timeout:240000},async()=>{
  await withReader(async({cdp,launch,tour,saved})=>{
   await launch('pid1|a');
   const step=async()=>(await tour())?.step;
@@ -93,6 +98,7 @@ test('the spotlight: the hole sits on each step’s element, click steps go on o
   const menuOpen=()=>cdp.evaluate(`!!document.querySelector('.megulit-cn-dialog[open]')`);
   const altT=async()=>{for(const type of ['keyDown','keyUp'])await cdp.send('Input.dispatchKeyEvent',{type,modifiers:1,key:'t',code:'KeyT',windowsVirtualKeyCode:84});await sleep(500);};
   const lookupOpen=()=>cdp.evaluate(`!!document.querySelector('.megulit-selection-card')`);
+  const next=async()=>{await cdp.evaluate(`document.querySelector('.mg-tour-next').click()`);await sleep(700);};
 
   /* 1 capsule: a click step */
   assert.equal(await step(),'capsule');let h=await settled('capsule');
@@ -116,26 +122,98 @@ test('the spotlight: the hole sits on each step’s element, click steps go on o
   /* 3 pages: an explaining step, 下一步 moves on; 上一步 goes back to a done step without asking again */
   h=await settled('pages');assert.equal(h.next,true);
   await cdp.evaluate(`document.querySelector('.mg-tour-prev').click()`);await sleep(400);assert.equal(await step(),'hotkey');assert.equal((await hole()).next,true,'a step already done keeps 下一步');
-  await cdp.evaluate(`document.querySelector('.mg-tour-next').click()`);await sleep(400);assert.equal(await step(),'pages');
-  await cdp.evaluate(`document.querySelector('.mg-tour-next').click()`);await sleep(600);
+  await next();assert.equal(await step(),'pages');
+  await next();
+  const menuTab=()=>cdp.evaluate(`document.querySelector('.megulit-cn-dialog[open]').dataset.menuTab`);
+  const has=sel=>cdp.evaluate(`!!document.querySelector(${JSON.stringify(sel)})`);
 
-  /* 4 text: click the lit 文字 tab; the hole then moves to the text settings */
-  assert.equal(await step(),'text');h=await settled('text tab');assert.match(h.sel,/data-menu-key="text"/);assert.equal(h.next,false);
+  /* 4 calibrate: 字没对上 → the 校准 page; only the lit tab takes the click */
+  assert.equal(await step(),'calibrate');h=await settled('校准 tab');assert.match(h.sel,/data-menu-key="calibrate"/);assert.equal(h.next,false);
+  assert.match((await tour()).title,/字没对上/,'the step says what the page is for');
   const other=await cdp.evaluate(`(()=>{const r=document.querySelector('.megulit-cn-dialog[open] [data-menu-key="voice"]').getBoundingClientRect();return [r.left+r.width/2,r.top+r.height/2];})()`);
-  await click(...other);assert.notEqual(await cdp.evaluate(`document.querySelector('.megulit-cn-dialog[open]').dataset.menuTab`),'voice','a dimmed tab does not take the click');
-  await click(...centre(h));
-  assert.equal(await cdp.evaluate(`document.querySelector('.megulit-cn-dialog[open]').dataset.menuTab`),'text','the lit tab took the click');
-  h=await settled('text settings');assert.match(h.sel,/mg-subtabs|menu-content/,'the hole moved to the text settings');assert.equal(h.next,true);
-  await cdp.evaluate(`document.querySelector('.mg-tour-next').click()`);await sleep(600);
+  await click(...other);assert.notEqual(await menuTab(),'voice','a dimmed tab does not take the click');
+  await click(...centre(h));assert.equal(await menuTab(),'calibrate','the lit tab took the click');await sleep(500);
 
-  /* 5 lookup, 6 help: explaining steps */
-  assert.equal(await step(),'lookup');h=await settled('lookup');assert.match(h.sel,/sentence-text/);
-  await cdp.evaluate(`document.querySelector('.mg-tour-next').click()`);await sleep(700);
+  /* 5 校准当前句: the real button, clicked by the user; during a calibration capture the tour is not drawn and comes back after it */
+  assert.equal(await step(),'sync','clicking 校准 moves on by itself');h=await settled('校准当前句');assert.match(h.sel,/data-game-style-sync/);assert.equal(h.next,false,'no 下一步 before 校准当前句 is clicked');
+  assert.equal(await cdp.evaluate(`document.querySelector(${JSON.stringify(h.sel)}).textContent`),'校准当前句','the lit control is the real 校准当前句 button');
+  await cdp.evaluate(`(()=>{window.__syncClicks=0;document.querySelector('.megulit-cn-dialog[open] [data-game-style-sync]').addEventListener('click',()=>window.__syncClicks++);return 1;})()`);
+  await click(...centre(h));await sleep(300);assert.equal(await cdp.evaluate('window.__syncClicks'),1,'the click reached the button');
+  h=await hole();assert.equal(h.next,true,'下一步 once it was clicked');
+  await cdp.evaluate(`document.body.classList.add('megulit-style-probing')`);await sleep(400);
+  assert.equal(await tour(),null,'the tour is not drawn while the calibration reads the screen');
+  await cdp.evaluate(`document.body.classList.remove('megulit-style-probing')`);await sleep(400);
+  assert.equal(await step(),'sync','and is back on the same step after it');
+  await next();
+
+  /* 6 拖动文本框: the button starts the drag frame, the light moves onto it and lets the pointer through; leaving the step confirms the position */
+  assert.equal(await step(),'drag');h=await settled('拖动文本框');assert.match(h.sel,/data-gal-drag/);assert.equal(h.next,false);
+  const dragging=()=>cdp.evaluate(`document.body.classList.contains('megulit-box-dragging')`);
+  await click(...centre(h));await sleep(600);assert.equal(await dragging(),true,'clicking the lit button starts dragging the text box');
+  h=await settled('drag frame');assert.match(h.sel,/megulit-subtitle-drag-guide/,'the light moved onto the frame over the line');assert.equal(h.next,true);
+  assert.ok(await cdp.evaluate(`document.elementFromPoint(${line[0]},${line[1]})?.classList.contains('megulit-subtitle-drag-guide')`),'the frame under the light takes the pointer where the line is');
+  await next();assert.equal(await dragging(),false,'下一步 confirms the position: the drag frame is gone');
+
+  /* 7 文字 tab, 8 字号: the slider is moved with the mouse */
+  assert.equal(await step(),'text');h=await settled('文字 tab');assert.match(h.sel,/data-menu-key="text"/);await click(...centre(h));assert.equal(await menuTab(),'text');await sleep(500);
+  assert.equal(await step(),'size');h=await settled('字号');assert.match(h.sel,/galJapaneseSize/);assert.equal(h.next,false,'no 下一步 before the slider is moved');
+  const size=()=>cdp.evaluate(`Number(document.querySelector('.megulit-cn-dialog[open] [name="galJapaneseSize"]').value)`);
+  const slider=await cdp.evaluate(`(()=>{const r=document.querySelector('.megulit-cn-dialog[open] [name="galJapaneseSize"]').getBoundingClientRect();return [r.left,r.top+r.height/2,r.width];})()`),before=await size();
+  await cdp.send('Input.dispatchMouseEvent',{type:'mouseMoved',x:slider[0]+slider[2]*.5,y:slider[1]});
+  await cdp.send('Input.dispatchMouseEvent',{type:'mousePressed',x:slider[0]+slider[2]*.5,y:slider[1],button:'left',buttons:1,clickCount:1});
+  for(let i=1;i<=5;i++){await cdp.send('Input.dispatchMouseEvent',{type:'mouseMoved',x:slider[0]+slider[2]*(.5+.06*i),y:slider[1],button:'left',buttons:1});await sleep(40);}
+  await cdp.send('Input.dispatchMouseEvent',{type:'mouseReleased',x:slider[0]+slider[2]*.8,y:slider[1],button:'left',clickCount:1});await sleep(500);
+  assert.notEqual(await size(),before,'dragging in the light moved the real 日文字号 slider');assert.equal((await hole()).next,true);
+  await next();
+
+  /* 9 译文放不下时自动缩小: the switch is flipped by the user and put back when the step is left */
+  assert.equal(await step(),'shrink');h=await settled('自动缩小');assert.match(h.sel,/galTranslationAutoShrink/);assert.equal(h.next,false);
+  assert.match(await cdp.evaluate(`document.querySelector(${JSON.stringify(h.sel)}).textContent`),/译文放不下时自动缩小/,'the lit row is the real switch');
+  const shrink=()=>cdp.evaluate(`document.querySelector('.megulit-cn-dialog[open] [name="galTranslationAutoShrink"]').checked`),was=await shrink();
+  const sw=await cdp.evaluate(`(()=>{const r=document.querySelector('.megulit-cn-dialog[open] [name="galTranslationAutoShrink"]').getBoundingClientRect();return [r.left+r.width/2,r.top+r.height/2];})()`);
+  await click(...sw);assert.equal(await shrink(),!was,'the click in the light flipped the switch');assert.equal((await hole()).next,true);
+  await next();assert.equal(await shrink(),was,'leaving the step puts the switch back');
+
+  /* 10 the sub-tabs: 颜色 is clicked, its pane shows and is lit */
+  assert.equal(await step(),'styles');h=await settled('颜色 sub-tab');assert.match(h.sel,/data-ac-key="colours"/);assert.equal(h.next,false);
+  await click(...centre(h));await sleep(500);
+  assert.ok(await cdp.evaluate(`(()=>{const p=document.querySelector('.megulit-cn-dialog[open] [data-text-colours]');return !!p&&!p.classList.contains('megulit-ac-off')&&p.getBoundingClientRect().height>40;})()`),'the colour settings show');
+  h=await settled('colour settings');assert.match(h.sel,/megulit-cm|mg-subtabs/);assert.equal(h.next,true);
+  await next();
+
+  /* 11 选项字体和配色, 12 选项注音, 13 选项译文: each is lit where it really is */
+  assert.equal(await step(),'choice');h=await settled('选项字体');assert.match(h.sel,/data-megulit-choice-fields/);
+  assert.ok(await has('.megulit-cn-dialog[open] [data-megulit-choice-fields] [name="galChoiceFont"]'),'选项字体 is inside the lit block');
+  await next();
+  assert.equal(await step(),'choiceRuby');h=await settled('注音 sub-tab');assert.match(h.sel,/data-ac-key="ruby"/);await click(...centre(h));await sleep(600);
+  h=await settled('选项注音');assert.match(h.sel,/choice-ruby/,'the light moved onto 选项注音');
+  assert.equal(await cdp.evaluate(`document.querySelector('.megulit-cn-dialog[open] [data-look-group="choice-ruby"] .megulit-look-title').textContent`),'选项注音');
+  await next();
+  assert.equal(await step(),'choiceCn');h=await settled('翻译 tab');assert.match(h.sel,/data-menu-key="translate"/);await click(...centre(h));assert.equal(await menuTab(),'translate');await sleep(600);
+  h=await settled('选项译文');assert.match(h.sel,/choice-cn/,'the light moved onto 选项译文');
+  assert.equal(await cdp.evaluate(`document.querySelector('.megulit-cn-dialog[open] [data-look-group="choice-cn"] .megulit-look-title').textContent`),'选项译文');
+  await next();
+
+  /* 14 lookup: a real click on a word of the lit line opens the card; 15 select: dragging across the line */
+  assert.equal(await step(),'lookup');assert.equal(await menuOpen(),false,'the menu the tour opened is out of the way');h=await settled('line');assert.match(h.sel,/sentence-text/);assert.equal(h.next,false);
+  await click(...line);await sleep(500);assert.equal(await lookupOpen(),true,'a click on a word in the light looks it up');
+  h=await hole();assert.match(h.sel,/megulit-selection-card/,'the light moved onto the lookup card');assert.equal(h.next,true);
+  await next();assert.equal(await lookupOpen(),false,'leaving the step closes the card');
+  assert.equal(await step(),'select');h=await settled('line');assert.equal(h.next,false);
+  /* headless Edge turns a mouse drag over text into a file-style drag (pointercancel), so the drag is given as pointer events on the characters
+     that are under the light */
+  assert.ok(await cdp.evaluate(`(()=>{const r=document.querySelector('.sentence-text .char-token').getBoundingClientRect();return document.elementFromPoint(r.left+r.width/2,r.top+r.height/2)?.classList.contains('char-token');})()`),'the line under the light takes the pointer');
+  await cdp.evaluate(`(()=>{const ts=[...document.querySelectorAll('.sentence-text .char-token')],p=(type,t,buttons)=>{const r=t.getBoundingClientRect();t.dispatchEvent(new PointerEvent(type,{bubbles:true,cancelable:true,composed:true,pointerId:1,pointerType:'mouse',button:0,buttons,clientX:r.left+r.width/2,clientY:r.top+r.height/2}));};
+   p('pointerdown',ts[0],1);p('pointermove',ts[2],1);p('pointerup',ts[2],0);return 1;})()`);await sleep(700);
+  assert.equal(await lookupOpen(),true,'dragging across the line opens the card for the selection');assert.equal((await hole()).next,true);
+  await next();await sleep(300);
+
+  /* 16 help */
   assert.equal(await step(),'help');h=await settled('help');assert.match(h.sel,/data-menu-key="calibrate"/);
-  const t=await tour();assert.equal(t.dots,6);assert.match(t.img,/assets\/onboarding\/help\.webp$/);
+  const t=await tour();assert.equal(t.dots,16,'a dot for each of the sixteen steps');assert.match(t.img,/assets\/onboarding\/help\.webp$/);
   assert.ok(await cdp.evaluate(`(async()=>{const i=document.querySelector('.mg-tour-shot img');if(!i.complete)await new Promise(r=>{i.onload=i.onerror=r;});return i.naturalWidth>300;})()`),'the picture loads');
   assert.ok(await cdp.evaluate(`(()=>{const c=document.querySelector('.mg-tour-card').getBoundingClientRect(),d=document.querySelector('.megulit-cn-dialog[open]').getBoundingClientRect();return c.left>=0&&c.top>=0&&c.right<=innerWidth&&c.bottom<=innerHeight&&(c.right<=d.left||c.left>=d.right);})()`),'the card is on screen and beside the menu');
-  await cdp.evaluate(`document.querySelector('.mg-tour-next').click()`);await sleep(700);
+  await next();
   assert.equal(await tour(),null,'开始玩 closes the tour');assert.equal(await menuOpen(),false,'and the menu opened during the tour');
   await sleep(600);assert.equal(saved()?.stopped,true,'a finished tour is stopped like a skipped one');
   await launch('pid2|b');assert.equal(await tour(),null,'second launch after finishing: no tour');
@@ -185,11 +263,15 @@ test('two monitors (#1649): the tour, 跳过教程 at every step, the menu it op
   await click(SCREEN,'the lit capsule',capsule);assert.equal(await step(),'hotkey','clicking the capsule moves the tour on');
   r=await skipOk(SCREEN,'hotkey');onScreen(SCREEN,'the Alt+T menu the tour opened',r.menu);onScreen(SCREEN,'the card beside the menu',r.card);
   await altT();await altT();await sleep(500);assert.equal(await step(),'pages');
-  r=await skipOk(SCREEN,'pages');onScreen(SCREEN,'the card',r.card);await click(SCREEN,'下一步',r.next);assert.equal(await step(),'text','下一步 is clickable');
-  r=await skipOk(SCREEN,'text');await click(SCREEN,'上一步',r.prev);assert.equal(await step(),'pages','上一步 is clickable');
-  r=await rects();await click(SCREEN,'下一步',r.next);r=await skipOk(SCREEN,'text');await click(SCREEN,'the lit 文字 tab',r.hole);
-  r=await skipOk(SCREEN,'text settings');await click(SCREEN,'下一步',r.next);assert.equal(await step(),'lookup');
-  r=await skipOk(SCREEN,'lookup',{centre:true});await click(SCREEN,'下一步',r.next);assert.equal(await step(),'help');
+  r=await skipOk(SCREEN,'pages');onScreen(SCREEN,'the card',r.card);await click(SCREEN,'下一步',r.next);assert.equal(await step(),'calibrate','下一步 is clickable');
+  r=await skipOk(SCREEN,'calibrate');await click(SCREEN,'上一步',r.prev);assert.equal(await step(),'pages','上一步 is clickable');
+  r=await rects();await click(SCREEN,'下一步',r.next);r=await skipOk(SCREEN,'calibrate');await click(SCREEN,'the lit 校准 tab',r.hole);assert.equal(await step(),'sync');
+  r=await skipOk(SCREEN,'sync');await click(SCREEN,'the lit 校准当前句',r.hole);r=await skipOk(SCREEN,'sync done');await click(SCREEN,'下一步',r.next);assert.equal(await step(),'drag');
+  /* the other steps: the light, the card and 跳过教程 stay on the game's monitor wherever the control is (the menu's scrolling page, the line) */
+  const ids=require('../web/onboarding-steps.js').STEPS.map(s=>s.id);
+  for(const id of ['drag','size','shrink','choice','choiceRuby','choiceCn','lookup','select']){await cdp.evaluate(`(()=>{window.__megulitTour.show(${ids.indexOf(id)},false);return 1;})()`);await sleep(1300);
+   assert.equal(await step(),id);r=await skipOk(SCREEN,id);onScreen(SCREEN,id+': the card',r.card);onScreen(SCREEN,id+': the lit place',r.hole);}
+  await cdp.evaluate(`(()=>{window.__megulitTour.show(${ids.indexOf('help')},false);return 1;})()`);await sleep(1300);
   r=await skipOk(SCREEN,'help');await click(SCREEN,'不再显示',r.skip);assert.equal(await tour(),null,'the corner button of the last step ends the tour');
 
   /* the per-work first-run tip (game-style-sync-ui.js), which the tour waits for, sits on the game’s monitor too */
@@ -227,7 +309,7 @@ test('the 教程 button in the Alt+T menu carries a red dot until the tour has b
  });
 });
 
-test('the top bar 教程 opens the illustrated tour, and asking for it in the game brings it back after skipping',{skip:!hasEdge&&'Edge not installed',timeout:240000},async()=>{
+test('the top bar 教程 opens the illustrated tour with its chapters, the bookshelf opens it on 书架, and asking for it in the game brings it back after skipping',{skip:!hasEdge&&'Edge not installed',timeout:240000},async()=>{
  const root=fs.mkdtempSync(path.join(process.env.MEGULIT_WORK||os.tmpdir(),'megulit-tour-main-'));fs.mkdirSync(path.join(root,'data'),{recursive:true});
  const uiFile=path.join(root,'data','ui-state.json');fs.writeFileSync(uiFile,JSON.stringify({'megulit-onboarding':JSON.stringify({shown:2,stopped:true,last:'pid0|x'})}));
  let service,web,cdp;
@@ -240,13 +322,43 @@ test('the top bar 教程 opens the illustrated tour, and asking for it in the ga
   const gallery=()=>cdp.evaluate(`(()=>{const g=document.querySelector('dialog[open] .tour-gallery');if(!g||!g.getClientRects().length)return null;
    const img=g.querySelector('.tour-gallery-shot img');return {step:g.dataset.step,title:g.querySelector('.tour-gallery-title')?.textContent||'',body:g.querySelector('.tour-gallery-body')?.textContent||'',
     img:img?.getAttribute('src')||'',loaded:!!img&&img.complete&&img.naturalWidth>300,dots:g.querySelectorAll('.tour-gallery-dots button').length};})()`);
-  let g=await gallery();assert.ok(g,'教程 in the top bar shows the illustrated tour');assert.equal(g.step,'capsule');assert.equal(g.dots,6);
+  let g=await gallery();assert.ok(g,'教程 in the top bar shows the illustrated tour');assert.equal(g.step,'capsule');assert.equal(g.dots,16);
   for(let i=0;i<20&&!g.loaded;i++){await sleep(150);g=await gallery();}assert.ok(g.loaded,'its picture loads');
   assert.match(g.body,/MeguLit/);
   await cdp.evaluate(`document.querySelector('dialog[open] .tour-gallery [data-tour-next]').click()`);await sleep(200);
   g=await gallery();assert.equal(g.step,'hotkey','next turns the page');assert.match(g.body,/Alt\+T/,'default hotkey name from MeguLitHotkeys');
   await cdp.evaluate(`document.querySelector('dialog[open] .tour-gallery-dots button:nth-child(5)').click()`);await sleep(200);
-  assert.equal((await gallery()).step,'lookup','a dot jumps to its step');
+  g=await gallery();assert.equal(g.step,'sync','a dot jumps to its step');assert.match(g.title,/校准当前句/);
+  /* chapters: 书架 and 书库与网盘 have their own pages and pictures; 再带我走一遍 belongs to the in-game chapter */
+  const chapter=async id=>{await cdp.evaluate(`document.querySelector('dialog[open] .tour-gallery [data-tour-chapter="${id}"]').click()`);await sleep(200);let x=await gallery();for(let i=0;i<20&&!x.loaded;i++){await sleep(150);x=await gallery();}return x;};
+  const replayShown=()=>cdp.evaluate(`(e=>!!e&&!e.hidden&&getComputedStyle(e).visibility!=='hidden')(document.querySelector('dialog[open] [data-tour-replay]'))`);
+  assert.deepEqual(await cdp.evaluate(`[...document.querySelectorAll('dialog[open] .tour-gallery [data-tour-chapter]')].map(b=>b.textContent)`),['游戏里','书架','书库与网盘']);
+  g=await chapter('shelf');assert.equal(g.step,'shelfAdd');assert.equal(g.dots,5);assert.ok(g.loaded,'the bookshelf picture loads');assert.match(g.img,/shelf-add\.webp$/);
+  assert.match(g.body,/拖进虚线框[\s\S]*选择文件夹[\s\S]*导入/,'how to add books');assert.equal(await replayShown(),false,'no 再带我走一遍 outside the in-game chapter');
+  for(const [title,body] of [[/监视文件夹/,/自己加上/],[/发现/,/图书目录[\s\S]*成为小说家吧[\s\S]*哔哩轻小说[\s\S]*我的书库/],[/网文/,/加入书架/],[/点读/,/收藏句子[\s\S]*Anki[\s\S]*原图点读/]]){
+   await cdp.evaluate(`document.querySelector('dialog[open] .tour-gallery [data-tour-next]').click()`);await sleep(200);g=await gallery();assert.match(g.title,title);assert.match(g.body,body);}
+  await cdp.evaluate(`document.querySelector('dialog[open] .tour-gallery [data-tour-next]').click()`);await sleep(200);
+  g=await gallery();assert.equal(g.step,'cloudConnect','the last page of a chapter leads into the next chapter');assert.match(g.body,/OPDS、Komga 或 LANraragi[\s\S]*测试连接[\s\S]*添加连接/);
+  g=await chapter('cloud');assert.equal(g.dots,4);assert.ok(g.loaded,'the library picture loads');
+  for(const body of [/在线阅读[\s\S]*加入书架/,/我的网盘 \/ NAS[\s\S]*AList \/ OpenList、WebDAV、SMB 或 HTTP 目录列表/,/下载到[\s\S]*自动加入游戏库/]){
+   await cdp.evaluate(`document.querySelector('dialog[open] .tour-gallery [data-tour-next]').click()`);await sleep(200);g=await gallery();assert.match(g.body,body);}
+  assert.equal(await cdp.evaluate(`document.querySelector('dialog[open] .tour-gallery [data-tour-next]').textContent`),'完成','the very last page closes');
+  /* the first time the bookshelf is opened: one line that points at the tutorial, once, and 教程 opens on 书架 */
+  await cdp.evaluate(`document.querySelector('dialog[open]').close()`);await sleep(200);
+  const toastText=()=>cdp.evaluate(`(e=>e.classList.contains('visible')?e.textContent:'')(document.querySelector('#toast'))`);
+  await cdp.evaluate(`document.querySelector('.top-tab[data-route="novel"]').click()`);
+  let line='';for(let i=0;i<40&&!line;i++){await sleep(150);line=await toastText();}
+  assert.match(line,/书架[\s\S]*教程/,'the first visit to the bookshelf says the tutorial covers it');
+  assert.equal(await cdp.evaluate(`document.querySelector('[data-top-guide]').hasAttribute('data-new')`),true,'and marks 教程 in the top bar');
+  await cdp.evaluate(`document.querySelector('[data-top-guide]').click()`);await sleep(900);
+  g=await gallery();assert.equal(g.step,'shelfAdd','教程 opens on the bookshelf chapter from the bookshelf');
+  await cdp.evaluate(`(()=>{document.querySelector('dialog[open]').close();document.querySelector('#toast').classList.remove('visible');document.querySelector('.top-tab[data-route="home"]').click();return 1;})()`);await sleep(600);
+  await cdp.evaluate(`document.querySelector('.top-tab[data-route="novel"]').click()`);await sleep(1200);
+  assert.equal(await toastText(),'','the second visit says nothing');
+  await cdp.evaluate(`document.querySelector('.top-tab[data-route="home"]').click()`);await sleep(600);
+  await cdp.evaluate(`document.querySelector('[data-top-guide]').click()`);await sleep(900);
+  await cdp.evaluate(`document.querySelector('dialog[open] .tour-gallery-dots button:nth-child(14)').click()`);await sleep(200);
+  assert.equal((await gallery()).step,'lookup','from elsewhere 教程 opens on the in-game chapter');assert.equal(await replayShown(),true);
   await cdp.evaluate(`document.querySelector('dialog[open] [data-tour-replay]').click()`);
   let state=null;for(let i=0;i<40&&!state?.replay;i++){await sleep(150);try{state=JSON.parse(JSON.parse(fs.readFileSync(uiFile,'utf8'))['megulit-onboarding']);}catch{}}
   assert.equal(state?.replay,true,'再带我走一遍 is saved in ui-state.json for the next game');
@@ -262,7 +374,7 @@ test('the top bar 教程 opens the illustrated tour, and asking for it in the ga
  });
 });
 
-test('the launch count and the pictures: five launches, a repeated status counts once, skip and replay, a picture per step and language',()=>{
+test('the launch count and the pictures: five launches, a repeated status counts once, skip and replay, a picture and words per step, page and language',()=>{
  const O=require('../web/onboarding-steps.js');
  let s={};const shown=[];for(const id of ['a','a','b','c','d','e','f']){const r=O.launch(s,id);shown.push(r.show);s=r.state;}
  assert.deepEqual(shown,[true,false,true,true,true,true,false]);assert.equal(s.shown,5);
@@ -271,6 +383,17 @@ test('the launch count and the pictures: five launches, a repeated status counts
  assert.deepEqual(O.clean('{"shown":99,"stopped":"yes"}'),{shown:5,stopped:false,last:'',replay:false,seen:false},'bad stored values are cleaned');
  for(const s of O.STEPS)for(const l of ['zh','en','ja']){const f=path.join(WEB,'assets','onboarding',O.image(s.image,l));assert.ok(fs.existsSync(f)&&fs.statSync(f).size>1500,s.id+' '+l+' picture');
   assert.ok(O.TEXT[l].steps[s.id][0]&&O.TEXT[l].steps[s.id][1],s.id+' '+l+' words');}
+ /* the steps the users asked for exist, in an order that puts 校准当前句 before the styling */
+ const ids=O.STEPS.map(s=>s.id);assert.deepEqual(ids,['capsule','hotkey','pages','calibrate','sync','drag','text','size','shrink','styles','choice','choiceRuby','choiceCn','lookup','select','help']);
+ for(const l of ['zh','en','ja']){const w=O.TEXT[l];
+  for(const act of new Set(O.STEPS.map(s=>s.act).filter(Boolean)))assert.ok(w.act[act],l+': what to do for '+act);
+  for(const s of O.STEPS.filter(s=>s.after&&!['tab'].includes(s.act)||['drag','choiceCn'].includes(s.id)))assert.ok(w.steps[s.id][2],l+' '+s.id+': words for what shows once the act is done');
+  assert.equal(O.CHAPTERS.length,3);
+  for(const c of O.CHAPTERS){assert.ok(w.chapters[c],l+' chapter '+c);const pages=O.chapter(l,c);assert.ok(pages.length>=4,l+' '+c+' has pages');
+   for(const p of pages){assert.ok(p.title&&p.body.length>20,l+' '+c+' '+p.id+' words');const f=path.join(WEB,'assets','onboarding',O.image(p.image,l));assert.ok(fs.existsSync(f)&&fs.statSync(f).size>1500,l+' '+c+' '+p.id+' picture');}}
+  assert.ok(w.visit.shelf&&w.visit.cloud,l+' first-visit lines');
+  /* hotkeys are named through MeguLitHotkeys.label, never written into the words */
+  assert.doesNotMatch(JSON.stringify(w),/Alt\s*\+\s*[A-Z]\b/,l+': no hotkey written into the words');}
 });
 
 /* The reader's remembered settings are stored under megulit-… names. A key the file only has under an older name is still picked up, and every save

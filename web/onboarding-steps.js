@@ -16,7 +16,7 @@
      'lookup' click a word of the lit line (the lookup card opens); 'select' drag across the lit line.
      Without act, 下一步 moves on. open / hotkey / tab / sub without after move on by themselves; the others show 下一步 so the
      result can be looked at. A lit control that is missing or disabled asks for nothing.
-    after: where the hole moves once the act is done (the step then waits for 下一步); pass: that place takes the pointer too.
+    after: where the hole moves once the act is done (the step then waits for 下一步); pass: the one of those places that takes the pointer too.
     menu: open / close the Alt+T menu on entering; tab: the page to show; sub: [bar, key] the sub-tab to show;
     capsule: hold the capsule open meanwhile.
     leave: what the tour puts back when the step is left: 'drag' confirms the text box position, 'restore' flips the switch back
@@ -29,7 +29,7 @@
   {id:'calibrate',image:'calibrate',target:[[TAB('calibrate')]],menu:'open',act:'tab',actTab:'calibrate'},
   {id:'sync',image:'sync',target:[[D+'[data-game-style-sync]']],menu:'open',tab:'calibrate',sub:['cal','sync'],act:'click'},
   {id:'drag',image:'drag',target:[[D+'[data-gal-drag]']],menu:'open',tab:'calibrate',sub:['cal','sync'],act:'click',
-   after:[['.megulit-subtitle-drag-guide','.sentence-window .sentence-text']],pass:true,leave:'drag'},
+   after:[['.megulit-subtitle-drag-guide','.sentence-window .sentence-text']],pass:'.megulit-subtitle-drag-guide',leave:'drag'},
   {id:'text',image:'text',target:[[TAB('text')]],menu:'open',act:'tab',actTab:'text'},
   {id:'size',image:'size',target:[[D+'label:has([name="galJapaneseSize"])']],menu:'open',tab:'text',sub:['text','japanese'],act:'change'},
   {id:'shrink',image:'shrink',target:[[D+'label:has([name="galTranslationAutoShrink"])']],menu:'open',tab:'text',act:'change',leave:'restore'},
