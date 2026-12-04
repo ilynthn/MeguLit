@@ -356,6 +356,7 @@ test('PDF 封面、漫画整句点读、跨列分词及连续翻页', {skip:!edg
     })()`), ['rgb(245, 245, 245)', 'none', true], 'the PDF menu has readable ink on its first frame before the page loads');
     await waitForReader(browser, `document.querySelector('.nr-entry-icon img')?.src === window.fixtureCover`);
     await waitForColor('255,0,0');
+    assert.equal(await browser.evaluate('document.querySelector("[data-action=next]").disabled'), false, 'next page is available on first open');
     await browser.evaluate(`document.querySelector('.nv-pdf-stage').style.removeProperty('background-color');
       document.querySelector('.nr-menu-trigger').click(); true`);
     await browser.evaluate('turn("ArrowRight")');

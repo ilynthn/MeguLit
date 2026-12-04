@@ -5,7 +5,8 @@ const {readJSON}=require('./store.cjs');
 // Text sizes changed on the home settings page also apply to the work that is running: its saved settings would hide them (issue 119).
 const SIZE_KEYS=['japaneseSize','translationSize','englishSize'];
 class Runtime {
- constructor(root,emit=()=>{}){require('./torch-receive.cjs').resume(root);this.root=root;this.folder=path.join(root,'data','config');/* 2026-11-29 the old default of 4 context lines becomes 40, once */try{require('../core/context-budget.cjs').migrate(this.folder);}catch{}this.emit=(event,data)=>{if(event==='reader-event'&&data?.type!=='libraryOnly'&&this.libraryOnly())return;emit(event,data);};this.stopped=false;}
+ constructor(root,emit=()=>{}){require('./torch-receive.cjs').resume(root);this.root=root;this.folder=path.join(root,'data','config');/* 2026-11-29 the old default of 4 context lines becomes 40, once */try{require('../core/context-budget.cjs').migrate(this.folder);}catch{}this.emit=(event,data)=>{if(event==='reader-event'&&data?.type!=='libraryOnly'&&this.libraryOnly())return;emit(event,data);};this.stopped=false;
+   require('./novel/import-folders.cjs').resume(root,this); }
  libraryOnly(){return this.libraryOnlyState??=require('../core/library-mode.cjs').libraryOnly(this.root);}
  trackTextPath(prepared){if(!prepared?.session)return;this.textPaths??=new Set();this.textPaths.add(prepared.session);}
  forgetTextPath(session){this.textPaths?.delete(session);}
@@ -259,7 +260,7 @@ case 'library_scan':{this.libraryScans??=new(require('./library-scan.cjs').Libra
    let first,failed=false;
    const settle=async tasks=>{const results=await Promise.allSettled(tasks.map(run=>Promise.resolve().then(run)));for(const r of results)if(r.status==='rejected'&&!failed){failed=true;first=r.reason;}};
    await settle([()=>this.remoteGames?.downloads.stop()]);
-   await settle([()=>this.libraryScans?.pending?.catch(()=>{}),()=>this.libraryNetwork,()=>this.stopSeedLive?.(),()=>require('./torch-receive.cjs').stop(this.root),()=>require('./story-analysis.cjs').stop(),()=>this.stopReading(),()=>this.ankiRunner?.stop(),()=>this.gameEnrichment?.stop(),()=>this.gameReviews?.stop()]);
+   await settle([()=>require('./novel/import-folders.cjs').stop(this),()=>this.libraryScans?.pending?.catch(()=>{}),()=>this.libraryNetwork,()=>this.stopSeedLive?.(),()=>require('./torch-receive.cjs').stop(this.root),()=>require('./story-analysis.cjs').stop(),()=>this.stopReading(),()=>this.ankiRunner?.stop(),()=>this.gameEnrichment?.stop(),()=>this.gameReviews?.stop()]);
    await settle([()=>this.localLearning?.stop(),...Object.keys(this.modelStore?.jobs||{}).map(id=>()=>this.modelStore.cancel(id)),()=>this.localEngine?.cancel()]);
    await settle([()=>this.serviceManager?.stop(),()=>this.localEngine?.stop()]);
    if(failed)throw first;

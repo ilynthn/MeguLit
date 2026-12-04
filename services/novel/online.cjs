@@ -84,7 +84,7 @@ function catalogResults(source, provider, query, refresh = false, options) {
 
 /* 分类只读已经配好的书目，结果写进 megulit.sqlite，书架离线也能筛。 */
 function reclassify(db, root, id) {
-  const row = db.prepare("SELECT id,local_path,word_count FROM novels WHERE id=? AND status='active'").get(id);
+  const row = db.prepare("SELECT id,local_path,original,word_count FROM novels WHERE id=? AND status='active'").get(id);
   if (row) classification.saveAuthority(db, root, row, { anilist: readOnlineInfo(root, id, 'anilist'),
     bangumi: readOnlineInfo(root, id), ndc: readOnlineInfo(root, id, 'ndc') });
 }

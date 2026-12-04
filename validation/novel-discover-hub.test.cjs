@@ -102,13 +102,13 @@ test('发现页列出各来源；网文能加入书架并记进度', { skip: !ed
     await openDiscover(locale);
     names[locale] = (await sources()).map(([, name, hint]) => [name, hint]);
   }
-  assert.deepEqual(names.zh, [['图书目录', '搜书名、作者或 ISBN'], ['成为小说家吧', '搜日文原作'], ['哔哩轻小说', '搜中文书名']]);
-  assert.deepEqual(names.ja, [['書籍カタログ', '書名・著者・ISBN で検索'], ['小説家になろう', '日本語の原作を検索'], ['哔哩軽小説', '中国語の書名で検索']]);
-  assert.deepEqual(names.en, [['Book catalog', 'Search title, author or ISBN'], ['Syosetu', 'Search Japanese originals'], ['Linovelib', 'Search Chinese titles']]);
+  assert.deepEqual(names.zh, [['图书目录', '搜书名、作者或 ISBN'], ['成为小说家吧', '搜日文原作'], ['哔哩轻小说', '搜中文书名'], ['我的书库', '浏览和搜索自建书库']]);
+  assert.deepEqual(names.ja, [['書籍カタログ', '書名・著者・ISBN で検索'], ['小説家になろう', '日本語の原作を検索'], ['哔哩軽小説', '中国語の書名で検索'], ['マイライブラリ', '自分の書庫を閲覧・検索']]);
+  assert.deepEqual(names.en, [['Book catalog', 'Search title, author or ISBN'], ['Syosetu', 'Search Japanese originals'], ['Linovelib', 'Search Chinese titles'], ['My libraries', 'Browse your own libraries']]);
 
   await run('localStorage.clear(); return true;');
   await openDiscover('zh');
-  assert.deepEqual((await sources()).map(([id, , , checked]) => [id, checked]), [['catalog', true], ['syosetu', false], ['linovelib', false]]);
+  assert.deepEqual((await sources()).map(([id, , , checked]) => [id, checked]), [['catalog', true], ['syosetu', false], ['linovelib', false], ['hosted', false]]);
   await until('Boolean(document.querySelector(".nv-discover-book"))');
 
   /* 窗口缩放：来源栏、搜索框不超出页面，不出现横向滚动 */
