@@ -11,6 +11,14 @@
 - 有新版本时每次打开都会提示更新；确实要留在旧版，需要连续确认三次，且只管这一次运行
 - 「日文原版恢复」改名为「汉化版换回日文」，日文原版游戏不用点它
 
+个人主页
+
+- 个人主页改成资料卡：顶部可以放自己的背景图，头像、等级、统计和最喜欢的游戏重新排版
+- 在排行榜、交流区点别人的头像，能看到对方公开的资料卡
+- 登录用户默认参加排行榜并公开读过的游戏和资料卡，升级后会提示一次；不想公开可以在个人主页「共享与隐私」里关掉
+- 首页双击「抽一张」从整个游戏库抽，不再只抽最近玩过的
+- 鼠标停留时的提示换成和界面一致的样式
+
 书架
 
 - 可以连接自建书库（OPDS、Komga、LANraragi），搜索、在线阅读、漫画逐页点读，或加入书架
@@ -43,6 +51,14 @@ Tutorial and updates
 - The Tutorial in the main window has three chapters, in the game, bookshelf, and libraries and NAS, with real screenshots
 - When a newer version exists, MeguLit asks to update at every start; staying on the old version takes three confirmations and lasts for that run only
 - "Restore Japanese original" is now "Switch translated release to Japanese"; a Japanese release does not need it
+
+Profile
+
+- The profile is now a card with your own banner, and avatar, level, stats and favourite game laid out anew
+- Click someone in the leaderboard or discussion area to see the card they made public
+- Signed-in users join the leaderboard and share their games read and profile card by default, with a one-time notice; turn it off under Sharing & privacy in the profile
+- Double-click "Draw one" on the home page draws from the whole library, not only recent games
+- Hover hints now match the rest of the window
 
 Bookshelf
 
