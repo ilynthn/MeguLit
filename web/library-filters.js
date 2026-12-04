@@ -67,21 +67,22 @@ export function matchesFilters(values, state) {
 
 /* games：当前搜索词下的全部游戏（和结果用的是同一组）。
    -> {total: 符合条件的部数, facets: [{key, selected: 选了几项, options: [{key, count, selected}]}]}。
-   count 是点下去以后剩几部：要同时具备的分面是「再加上这一项」，其余分面是「这个分面只看这一项」。点了会变空的不列。 */
+   count 是点下去以后剩几部：要同时具备的分面是「再加上这一项」，其余分面是「这个分面只看这一项」。点了会变空的选项不列。 */
 export function filterOptions(games, state, now = Date.now() / 1000) {
   const rows = games.map(game => gameFacets(game, now));
   const count = next => rows.filter(values => matchesFilters(values, next)).length;
   const facets = FACETS.map(({ key, all, ordered }) => {
-    const seen = [...new Set([...rows.flatMap(values => values[key]), ...state[key]])];
-    const options = seen.map(item => ({ key: item, selected: state[key].includes(item),
+    const values = [...new Set(rows.flatMap(row => row[key]))];
+    /* 页签列不列只看这一组游戏本身：所有游戏在这个分面上都一样（比如全都有中文版）才不列；
+       选了别的条件以后页签不会跟着消失。 */
+    const useful = values.some(item => rows.some(row => !row[key].includes(item)));
+    if (!useful && !state[key].length) return null;
+    const options = [...new Set([...values, ...state[key]])].map(item => ({ key: item, selected: state[key].includes(item),
       count: count({ ...state, [key]: all ? [...new Set([...state[key], item])] : [item] }) }))
       .filter(item => item.count || item.selected);
-    options.sort(ordered ? (a, b) => ordered.indexOf(a.key) - ordered.indexOf(b.key) : (a, b) => b.count - a.count || a.key.localeCompare(b.key));
-    /* 剩下的游戏在这个分面上都一样（比如全都有中文版）就筛不出东西，不列。 */
-    const others = count({ ...state, [key]: [] });
-    const narrows = options.some(item => item.selected || item.count < others);
-    return { key, selected: state[key].length, options: narrows ? options : [] };
-  }).filter(facet => facet.options.length);
+    options.sort(ordered ? (x, y) => ordered.indexOf(x.key) - ordered.indexOf(y.key) : (x, y) => y.count - x.count || x.key.localeCompare(y.key));
+    return { key, selected: state[key].length, options };
+  }).filter(Boolean);
   return { total: count(state), facets };
 }
 

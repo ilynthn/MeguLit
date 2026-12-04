@@ -51,7 +51,8 @@ test('多选的计数和结果是同一组游戏：类型、题材要同时具�
     assert.equal(option(result, 'genres', key), shown({ ...state, genres: ['drama', key] }).length, key + ' 的数字是再选它以后剩几部');
   }
   assert.equal(option(result, 'brand', 'p1'), 1);
-  assert.equal(result.facets.some(item => item.key === 'themes'), false, '剩下的都是校园，题材筛不出东西，不列');
+  assert.deepEqual(result.facets.find(item => item.key === 'themes').options.map(item => [item.key, item.count]), [['school', 2]], '点了会变空的选项（犯罪）不列，页签还在');
+  assert.equal(filterOptions(GAMES.slice(0, 2), emptyFilters(), NOW).facets.some(item => item.key === 'chinese'), false, '两部都有中文版，这个分面筛不出东西，不列');
 
   state.brand = ['p1', 'p2'];
   assert.deepEqual(shown(state), ['a', 'c'], '品牌多选是其中之一');
@@ -146,7 +147,7 @@ test('游戏库页面：点开筛选，数字和结果一致，隐藏的游戏�
   assert.deepEqual([await count('brand', 'p1'), await count('brand', 'p2')], ['2', '1']);
   await edge.evaluate(`${chip('brand', 'p2')}.click();1`);
   await until(`${cards}.join()==='game-c'`, '按品牌筛');
-  assert.equal(await edge.evaluate("!!document.querySelector('[data-lf-tab=\"length\"]')"), false, '只剩一部时，时长筛不出东西，页签不列');
+  assert.equal(await edge.evaluate("!!document.querySelector('[data-lf-tab=\"length\"]')"), true, '选了条件以后别的页签还在');
 
   const type = word => edge.evaluate(`(()=>{const input=document.querySelector('#game-search');input.value=${JSON.stringify(word)};input.dispatchEvent(new Event('input'));return 1;})()`);
   await type('探偵');
