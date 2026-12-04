@@ -10,7 +10,7 @@ import {loadGsap} from './gsap-loader.js';
 import {exAttr,setExample} from './example-ruby.js';
 
 const L={
- zh:{words:'关联单词',sentences:'收录句子',total:'本作单词',all:'全部',groups:['新词','学习中','已掌握'],levels:['新收录','学习中','熟悉','掌握','熟练'],
+ zh:{words:'关联单词',sentences:'收录句子',total:'本作单词',all:'全部',levels:['新收录','学习中','熟悉','已掌握','熟练'],
   order:'按最近遇见排列 · 点击或 ↑ ↓ 选中，滚轮浏览',search:'搜索单词、读音或释义',filter:'按掌握度筛选',list:'单词列表',shown:'已显示',more:n=>`再加载 ${n} 个`,
   recent:n=>`最近遇见的 ${n} 个`,current:'当前单词',inAnki:'已在 Anki',notAnki:'未加入 Anki',met:'本作遇见',metTitle:n=>`本作中遇见 ${n} 次`,otherMeans:n=>`另 ${n} 义`,
   less:'收起',dict:'查词典',first:'首见',latest:'最近',mastery:'掌握度',byDay:'遇见日期',byDayAria:'按日期的遇见次数',created:'收录',
@@ -22,7 +22,7 @@ const L={
   emptyLede:'这一作还空着',emptyBig:['还没有收下','任何一句','台词。'],emptyTeach:'读到喜欢的台词，随手收下。整句原文和译文会一起存进来，之后能朗读、复习、做成 Anki 卡片',
   how:[['在游戏里','点一个词','或在台词上拖选一段文字，弹出查词卡'],['查词卡底部 · 最常用','☆ 收藏句子','这一整句和它的译文一起存进来'],['加卡时顺手留下','加入 Anki','把词加入 Anki 时，它所在的那一句会自动收进来']],
   emptyEnd:'收下第一句后，这里会换成',emptyWall:'你的台词墙'},
- ja:{words:'関連単語',sentences:'保存した例文',total:'この作品の単語',all:'すべて',groups:['新語','学習中','習得済み'],levels:['新規','学習中','見覚えあり','習得','熟知'],
+ ja:{words:'関連単語',sentences:'保存した例文',total:'この作品の単語',all:'すべて',levels:['新規','学習中','見覚えあり','習得済み','熟知'],
   order:'最近出会った順 · クリックか ↑ ↓ で選択、ホイールでスクロール',search:'単語・読み・意味で検索',filter:'習得度で絞り込む',list:'単語リスト',shown:'表示中',more:n=>`さらに ${n} 語`,
   recent:n=>`最近の ${n} 語`,current:'選択中の単語',inAnki:'Anki に追加済み',notAnki:'Anki 未追加',met:'この作品で',metTitle:n=>`この作品で ${n} 回`,otherMeans:n=>`ほか ${n} 件`,
   less:'閉じる',dict:'辞書で調べる',first:'初出',latest:'最近',mastery:'習得度',byDay:'出会った日',byDayAria:'日ごとの回数',created:'登録',
@@ -34,7 +34,7 @@ const L={
   emptyLede:'まだ空です',emptyBig:['まだ一文も','保存して','いません。'],emptyTeach:'気に入った台詞をそのまま保存。原文と訳文が一緒に残り、読み上げ・復習・Anki カードに使えます',
   how:[['ゲーム中に','単語をクリック','または台詞をドラッグすると辞書カードが開きます'],['辞書カードの下 · いちばん手軽','☆ 文を保存','その一文と訳文を保存します'],['カード追加のついでに','Anki に追加','単語を Anki に追加すると、その文も自動で保存されます']],
   emptyEnd:'最初の一文を保存すると、ここが',emptyWall:'あなたの台詞の壁に'},
- en:{words:'Linked words',sentences:'Saved sentences',total:'Words in this game',all:'All',groups:['New','Learning','Mastered'],levels:['New','Learning','Familiar','Known','Mastered'],
+ en:{words:'Linked words',sentences:'Saved sentences',total:'Words in this game',all:'All',levels:['New','Learning','Familiar','Known','Mastered'],
   order:'Most recently met first · click or ↑ ↓ to select, scroll to browse',search:'Search words, readings or meanings',filter:'Filter by mastery',list:'Word list',shown:'Showing',more:n=>`Load ${n} more`,
   recent:n=>`the ${n} most recent`,current:'Current word',inAnki:'In Anki',notAnki:'Not in Anki',met:'Met here',metTitle:n=>`Met ${n} times in this game`,otherMeans:n=>`${n} more`,
   less:'Collapse',dict:'Dictionary',first:'First met',latest:'Latest',mastery:'Mastery',byDay:'Days met',byDayAria:'Times met per day',created:'Saved',
@@ -103,7 +103,6 @@ function lifecycle(root){const gsap=window.gsap,ctx=gsap?gsap.context(()=>{},roo
 
 /* ===================================================================== words ===================================================================== */
 const level=s=>Math.max(0,Math.min(4,Number(s)||0));
-const group=s=>{const v=level(s);return v>=3?'2':v>=1?'1':'0';};
 const ticks=s=>[0,1,2,3,3][level(s)];
 const meter=(s,t,esc,lg=false)=>`<span class="esr-mt${lg?' lg':''}" data-s="${ticks(s)}" role="img" aria-label="${esc(t.mastery+'：'+t.levels[level(s)])}"><span class="esr-mt-b" aria-hidden="true"><i></i><i></i><i></i></span>${esc(t.levels[level(s)])}</span>`;
 function meansFit(list,k,max){const out=[];let n=0;for(const m of list.slice(0,k)){if(out.length&&n+m.length>max)break;out.push(m);n+=m.length+2;}return out;}
@@ -115,12 +114,13 @@ export function mountWords(target,{words=[],lookupOnly=[],counts,locale='zh',esc
  const t=tx(locale,scope),life=lifecycle(target);
  const all=words.map(w=>({...w,means:meanings(w.definitions),met:Number(w.met)||0})),extra=lookupOnly.map(w=>({...w,means:meanings(w.definitions),met:0}));
  let oftenCount=scope==='all'?all.filter(w=>w.lookups).length+extra.length:0;
- const byStatus=counts?.byStatus||null,groupCount=k=>byStatus?Object.entries(byStatus).filter(([s])=>group(s)===k).reduce((a,[,n])=>a+Number(n||0),0):all.filter(w=>group(w.status)===k).length;
+ const byStatus=counts?.byStatus||null;
+ const statusCount=i=>byStatus?Number(byStatus[i]||0):all.filter(w=>level(w.status)===i).length;
  let total=Number(counts?.total)||all.length;
  state.filter??='all';state.q??='';state.shown??=STEP;state.open=false;
  if(state.filter==='often'&&!oftenCount)state.filter='all';
  const pool=()=>state.filter==='often'?[...all.filter(w=>w.lookups),...extra].sort((a,b)=>(b.lookups||0)-(a.lookups||0)):all;
- const matches=w=>{if(state.filter==='often'?!w.lookups:state.filter!=='all'&&group(w.status)!==state.filter)return false;const q=state.q.trim().toLowerCase();if(!q)return true;
+ const matches=w=>{if(state.filter==='often'?!w.lookups:state.filter!=='all'&&String(level(w.status))!==state.filter)return false;const q=state.q.trim().toLowerCase();if(!q)return true;
   return String(w.spelling||'').toLowerCase().includes(q)||String(w.reading||'').toLowerCase().includes(q)||hira(w.reading).includes(hira(q))||w.means.some(m=>m.toLowerCase().includes(q));};
  let list=[];const curWord=()=>list.find(w=>w.id===state.cur)||null;
  function renderEmpty(intro){
@@ -131,7 +131,7 @@ export function mountWords(target,{words=[],lookupOnly=[],counts,locale='zh',esc
  }
  if(!all.length&&!extra.length){renderEmpty(true);return life.stop;}
 
- const chips=()=>[['all',t.all,total],...t.groups.map((name,i)=>[String(i),name,groupCount(String(i))]),...(oftenCount?[['often',t.often,oftenCount]]:[])].map(([key,name,n])=>
+ const chips=()=>[['all',t.all,total],...t.levels.map((name,i)=>[String(i),name,statusCount(i)]),...(oftenCount?[['often',t.often,oftenCount]]:[])].map(([key,name,n])=>
   `<button type="button" role="tab" class="esr-fb${state.filter===key?' on':''}" data-f="${key}" aria-selected="${state.filter===key}" tabindex="${state.filter===key?0:-1}">${esc(name)}<b>${n}</b></button>`).join('');
  target.innerHTML=`<section class="esr" aria-label="${esc(t.words)}">
   <header class="esr-h"><div class="esr-hl"><span class="esr-tot"><span class="esr-k">${esc(t.total)}</span><b>${total}</b></span><div class="esr-f" role="tablist" aria-label="${esc(t.filter)}">${chips()}</div></div>
@@ -251,8 +251,10 @@ export function mountWords(target,{words=[],lookupOnly=[],counts,locale='zh',esc
  /* status picker in the detail column: saved at once, the row's meter and the filter counts follow */
  side.addEventListener('change',async e=>{const sel=e.target.closest('select[data-status]'),w=curWord();if(!sel||!w||!onStatus)return;const before=level(w.status),next=Number(sel.value);if(next===before)return;
   sel.disabled=true;try{await onStatus(w,next);w.status=next;if(byStatus){byStatus[before]=Math.max(0,Number(byStatus[before]||0)-1);byStatus[next]=Number(byStatus[next]||0)+1;}
+   paintChips();
+   if(!matches(w)){renderList();return;}
    const r=listEl()?.querySelector(`.esr-row[data-id="${CSS.escape(String(w.id))}"] .esr-mt`);if(r)r.outerHTML=meter(w.status,t,esc);
-   const big=side.querySelector('.esr-stats .esr-mt');if(big)big.outerHTML=meter(w.status,t,esc,true);paintChips();}
+   const big=side.querySelector('.esr-stats .esr-mt');if(big)big.outerHTML=meter(w.status,t,esc,true);}
   catch{sel.value=String(before);}finally{sel.disabled=false;}});
  function paintChips(){const f=root.querySelector('.esr-f');f.innerHTML=chips();root.querySelector('.esr-tot b').textContent=total;}
  /* after a delete: the word leaves the list, the next one (or the previous at the end) becomes current */
