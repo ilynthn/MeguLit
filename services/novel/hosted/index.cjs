@@ -15,10 +15,46 @@ const { error } = conn;
 const adapters = { opds: opds.browse, komga: native.komga, lanraragi: native.lanraragi };
 const hash = value => createHash('sha256').update(value).digest('hex');
 const stores = new WeakMap();
+const transfers = new Set();
 function state(ctx) {
   const owner = ctx.runtime || ctx.db;
   if (!stores.has(owner)) stores.set(owner, { links: new Map(), streams: new Map(), busy: new Map() });
   return stores.get(owner);
+}
+function requireLibrary(root, source) {
+  if (!conn.list(root, conn.books).some(entry => entry.id === source)) throw error('LIBRARY');
+}
+function cancelTransfers(root, source, reason) {
+  for (const transfer of transfers) {
+    if (transfer.root === root && (source === null || transfer.source === source)) transfer.controller.abort(error(reason));
+  }
+}
+function bookClient(ctx, source) {
+  const { root } = ctx, owner = ctx.runtime || ctx.db, session = state(ctx);
+  function checkConnection() {
+    if (stores.get(owner) !== session) throw error('EXPIRED');
+    requireLibrary(root, source);
+  }
+  checkConnection();
+  const config = conn.load(root, source, ctx.crypt);
+  if (!conn.books.includes(config.protocol)) throw error('LIBRARY');
+  const net = conn.client(config);
+  async function transfer(options, send) {
+    checkConnection();
+    const controller = new AbortController(), entry = { root, source, controller };
+    // The shared transport uses the supplied signal for the entire request, including redirects.
+    const deadline = options.signal || AbortSignal.timeout(options.max > 4 * 1024 * 1024 ? 180000 : 20000);
+    const signal = AbortSignal.any([controller.signal, deadline]);
+    transfers.add(entry);
+    try { return await send(signal); }
+    finally {
+      transfers.delete(entry);
+      controller.signal.throwIfAborted();
+    }
+  }
+  return { address: net.address, protocol: config.protocol, checkConnection,
+    request: (href, options = {}) => transfer(options, signal => net.request(href, { ...options, signal })),
+    json: (href, body, options = {}) => transfer(options, signal => net.json(href, body, { ...options, signal })) };
 }
 function storeLink(ctx, libraryId, value) {
   const links = state(ctx).links;
@@ -34,12 +70,13 @@ function link(ctx, libraryId, ref) {
   return entry.value;
 }
 
-async function browse(ctx, libraryId, config, query, ref) {
+async function browse(ctx, libraryId, net, query, ref) {
   const cursor = ref ? link(ctx, libraryId, ref) : { target: {} };
   const target = cursor.target;
   if (!target) throw error('EXPIRED');
   query = cursor.query ?? query;
-  const result = await adapters[config.protocol](conn.client(config, { root: ctx.root, id: libraryId }), target, query);
+  const result = await adapters[net.protocol](net, target, query);
+  net.checkConnection();
   const items = result.items.filter(item => item.title).map(item => ({
     kind: item.kind, title: item.title, author: item.author || '', ref: storeLink(ctx, libraryId, item)
   }));
@@ -61,10 +98,8 @@ async function readPage(ctx, id, number) {
     let entry;
     try { entry = JSON.parse(Object.fromEntries(descriptorVault(ctx, dir).entries()).entry); }
     catch { throw error('EXPIRED'); }
-    const config = conn.load(ctx.root, entry.source, ctx.crypt);
-    if (!conn.books.includes(config.protocol)) throw error('LIBRARY');
-    const net = conn.client(config, { root: ctx.root, id: entry.source });
-    const item = await resolveItem(config.protocol, net, entry.original);
+    const net = bookClient(ctx, entry.source);
+    const item = await resolveItem(net.protocol, net, entry.original);
     net.checkConnection();
     if (!item.stream || number > item.stream.count) throw error('EXPIRED');
     active = { net, stream: item.stream, source: entry.source };
@@ -102,13 +137,15 @@ async function offlineFile(net, item) {
   return { ext: 'cbz', bytes: require('../../diagnostics.cjs').zip(files) };
 }
 
-async function acquire(ctx, config, source, original, id, save) {
+async function acquire(ctx, net, source, original, id, save) {
   const { root, db } = ctx;
   const existing = db.prepare("SELECT source,local_path FROM novels WHERE id=? AND status='active'").get(id);
   const shelved = ['hosted', 'local'].includes(existing?.source);
-  if (shelved && library.existingFile(existing.local_path)) return { id, saved: true };
-  const net = conn.client(config, { root, id: source });
-  const item = await resolveItem(config.protocol, net, original, save);
+  if (shelved && library.existingFile(existing.local_path)) {
+    net.checkConnection();
+    return { id, saved: true };
+  }
+  const item = await resolveItem(net.protocol, net, original, save);
   const stream = item.stream;
   if (stream && (!Number.isSafeInteger(stream.count) || stream.count < 1 || stream.count > pictures.maxPages)) throw error('FORMAT');
   if (!stream && !item.file) throw error('FORMAT');
@@ -159,24 +196,26 @@ async function dispatch(request, ctx) {
     return op === 'test' ? { connected: true } : conn.save(root, config, crypt);
   }
   const source = request.libraryId;
-  if (!conn.list(root, conn.books).some(entry => entry.id === source)) throw error('LIBRARY');
   if (op === 'remove' || op === 'allowHttp') {
-    if (op === 'remove') conn.remove(root, source);
-    else conn.allowHttp(root, source, request.origin, crypt);
+    requireLibrary(root, source);
+    if (op === 'remove') {
+      conn.remove(root, source);
+      cancelTransfers(root, source, 'LIBRARY');
+    } else conn.allowHttp(root, source, request.origin, crypt);
     for (const [id, session] of state(ctx).streams) if (session.source === source) state(ctx).streams.delete(id);
     if (op === 'allowHttp') return { allowed: true };
     for (const [id, ref] of state(ctx).links) if (ref.libraryId === source) state(ctx).links.delete(id);
     return { removed: true };
   }
-  const config = conn.load(root, source, crypt);
-  if (op === 'httpOrigin') return { origin: new URL(config.address).origin };
-  if (op === 'browse') return browse(ctx, source, config, String(request.query || '').slice(0, 500), request.ref);
+  const net = bookClient(ctx, source);
+  if (op === 'httpOrigin') return { origin: new URL(net.address).origin };
+  if (op === 'browse') return browse(ctx, source, net, String(request.query || '').slice(0, 500), request.ref);
   if (!['read', 'download'].includes(op)) throw error('RESPONSE');
   const item = link(ctx, source, request.ref);
   if (item.kind !== 'book') throw error('FORMAT');
   const id = 'novel-' + hash(source + '\0' + item.key).slice(0, 16);
   const busy = state(ctx).busy;
-  const job = (busy.get(id) || Promise.resolve()).catch(() => {}).then(() => acquire(ctx, config, source, item, id, op === 'download'));
+  const job = (busy.get(id) || Promise.resolve()).catch(() => {}).then(() => acquire(ctx, net, source, item, id, op === 'download'));
   busy.set(id, job);
   try { return await job; }
   finally { if (busy.get(id) === job) busy.delete(id); }
@@ -186,4 +225,8 @@ const controlled = fn => async (...args) => {
   try { return await fn(...args); }
   catch (e) { throw /^(?:HOSTED|NOVEL)_[A-Z_]+$/.test(e?.message) ? e : error('RESPONSE'); }
 };
-module.exports = { dispatch: controlled(dispatch), readPage: controlled(readPage), invalidate: runtime => stores.delete(runtime) };
+function invalidate(runtime, root) {
+  stores.delete(runtime);
+  cancelTransfers(root, null, 'EXPIRED');
+}
+module.exports = { dispatch: controlled(dispatch), readPage: controlled(readPage), invalidate };

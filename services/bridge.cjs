@@ -463,7 +463,7 @@ async function dispatch(request,runtime=null) {
     await imports.stop(runtime);
     try{
       const restored=require('./backup.cjs').applyBackup(root,request.id);
-      require('./novel/hosted/index.cjs').invalidate(runtime);
+      require('./novel/hosted/index.cjs').invalidate(runtime,root);
       return restored;
     }finally{imports.resume(root,runtime);}
   }

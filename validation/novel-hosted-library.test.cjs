@@ -173,8 +173,8 @@ test('signed page links discovered later require consent for their saved origin 
       links: [{ rel: 'http://vaemendis.net/opds-pse/stream', href: '/page/{pageNumber}?token=sample', count: 1 }] }] };
   });
   const connections = require('../services/remote-connections.cjs'), client = connections.client;
-  t.mock.method(connections, 'client', (config, profile) => {
-    const net = client(config, profile);
+  t.mock.method(connections, 'client', config => {
+    const net = client(config);
     return { ...net, request(href, options) {
       if (href.includes('token=') && !config.allowHttp) throw connections.error('INSECURE');
       return net.request(href, options);
@@ -287,9 +287,11 @@ for (const redirect of [false, true]) test('removing a connection during preview
   const { libraryId } = await f.call('novel_picture_page', { id });
   const reopened = { root: f.root, db: f.db, crypt: f.crypt, runtime: {} };
   const page = number => dispatch({ action: 'novel_picture_page', id, page: number }, reopened);
-  removeDuringManifest = () => dispatch({ action: 'novel_hosted_library', operation: 'remove', libraryId }, reopened);
+  removeDuringManifest = redirect ? () => api('remove') :
+    () => dispatch({ action: 'novel_hosted_library', operation: 'remove', libraryId }, reopened);
   await assert.rejects(page(1), /HOSTED_LIBRARY/);
   await assert.rejects(page(2), /HOSTED_LIBRARY/);
+  await assert.rejects(f.call('novel_picture_page', { id, page: 1 }), /HOSTED_LIBRARY/);
   const paths = f.requests.map(r => r.url.pathname);
   assert.ok(!paths.some(p => /\/pages\/\d+$/.test(p) || p === '/revoked-manifest'));
 });
