@@ -126,7 +126,7 @@ function cacheOnlineCover(root, id, bytes) {
 }
 
 function canFetchCover(book) {
-  return book.source === 'local' && !book.cover && path.extname(book.local_path || '').toLowerCase() === '.epub';
+  return !book.cover && (book.source !== 'local' || path.extname(book.local_path || '').toLowerCase() === '.epub');
 }
 
 function bookCover(root, row, online = readOnlineInfo(root, row.id), state = lookupState(root, row.id)) {
@@ -286,6 +286,49 @@ function insertBook(db, root, file, book, hash, bytes, downloadDirectory) {
   return { id, title: book.title, chapters: book.chapters.length, chars, cover: coverName, language, localPath: sourcePath };
 }
 
+/* ---------------- 网文进书架 ----------------
+   书源上的连载没有本机文件：一行 novels（source 记书源、remote_id 记作品号）加目录，正文在阅读时向书源取。
+   书号沿用 novel-<16 位十六进制>，封面、书目资料、分类、进度、移出书架都走本地书同一套。 */
+const formatOf = row => row.source && row.source !== 'local' ? 'web' : kindOf(path.extname(row.local_path || '').toLowerCase());
+const remoteBookId = (source, remoteId) => 'novel-' + sha1(source + ':' + remoteId).slice(0, 16);
+
+function remoteBook(db, source, remoteId) {
+  return db.prepare("SELECT id FROM novels WHERE source=? AND remote_id=? AND status='active'").get(String(source), String(remoteId))?.id || '';
+}
+
+function writeRemoteChapters(db, id, chapters) {
+  const at = now();
+  db.prepare('DELETE FROM novel_chapters WHERE novel_id=?').run(id);
+  const insert = db.prepare('INSERT INTO novel_chapters (novel_id,idx,title,chars,cached_at) VALUES (?,?,?,0,?)');
+  chapters.forEach((chapter, index) => insert.run(id, index, chapter.title, at));
+  db.prepare('UPDATE novels SET chapter_count=? WHERE id=?').run(chapters.length, id);
+}
+
+function addRemote(db, work) {
+  const existing = remoteBook(db, work.source, work.id);
+  if (existing) return existing;
+  const id = remoteBookId(work.source, work.id);
+  db.exec('SAVEPOINT novel_remote');
+  try {
+    db.prepare(`INSERT INTO novels (id,source,remote_id,title,author,intro,languages,chapter_count,status,added_at,original)
+      VALUES (?,?,?,?,?,?,?,?,?,?,?)`).run(id, work.source, work.id, work.title, work.author || '', work.intro || '', work.language,
+      work.chapters.length, 'active', now(), JSON.stringify({ url: work.url }));
+    writeRemoteChapters(db, id, work.chapters);
+    db.exec('RELEASE novel_remote');
+  } catch (error) {
+    db.exec('ROLLBACK TO novel_remote; RELEASE novel_remote');
+    throw error;
+  }
+  return id;
+}
+
+/* 连载会更新：已在书架的作品，每次读到书源的目录就把话数和章名跟上。 */
+function syncRemote(db, source, work) {
+  const id = remoteBook(db, source, work.id);
+  if (id) writeRemoteChapters(db, id, work.chapters);
+  return id;
+}
+
 function applyDownloadMetadata(book, candidates, ext, bound) {
   if (!candidates?.length) return;
   const declared = editions.languageOf(book);
@@ -416,7 +459,7 @@ function editionRecords(db, root, rows) {
     const inferred = editions.titleFromChapters(row.title, () => headings.all(row.id));
     return { id: row.id, title: inferred?.title || row.title, author, languages: row.languages,
       declaredTitle: inferred ? row.title : undefined, seriesName: inferred?.seriesName, seriesVolume: inferred?.seriesVolume,
-      format: kindOf(path.extname(row.local_path || '').toLowerCase()), aliases, originalTitle, alternate: originalTitle, series: meta?.series,
+      format: formatOf(row), aliases, originalTitle, alternate: originalTitle, series: meta?.series,
       isbn: meta?.isbn, sourceIsbn: meta?.sourceIsbn, hash: row.content_hash };
   });
 }
@@ -471,7 +514,8 @@ function shelf(db, root) {
       category: row.category,
       classification: classes.get(row.id),
       languages: row.languages,
-      format: kindOf(path.extname(row.local_path || '').toLowerCase()),
+      format: formatOf(row),
+      ...(row.remote_id ? { remoteId: row.remote_id } : {}),
       chapterCount: row.chapters,
       chars: row.word_count,
       source: row.source,
@@ -538,7 +582,8 @@ function detail(db, root, id) {
       intro: row.intro,
       localInfo,
       languages: row.languages,
-      format: kindOf(path.extname(row.local_path || '').toLowerCase()),
+      format: formatOf(row),
+      ...(row.remote_id ? { remoteId: row.remote_id } : {}),
       chars: row.word_count,
       chapterCount: row.chapter_count,
       localPath: row.local_path,
@@ -852,7 +897,7 @@ function removeExcerpt(db, id, excerptId) {
 }
 module.exports = {
   editionsFor, editionGroups, searchEditionRecords, historyCover,
-  importFiles, scanFolder, shelf, detail, preview, chapter, findInBook, remove, getProgress, saveProgress, readOnlineInfo, setOnlineInfo, onlineDetails, lookupState,
+  importFiles, scanFolder, addRemote, syncRemote, remoteBook, shelf, detail, preview, chapter, findInBook, remove, getProgress, saveProgress, readOnlineInfo, setOnlineInfo, onlineDetails, lookupState,
   bookmarks, addBookmark, removeBookmark, recordEvent, excerpts, addExcerpt, translateExcerpt, removeExcerpt,
   coverDataUrl, bookCover, cacheOnlineCover, canFetchCover, imageExt, image, sourceFile, pdfRange, savePdfCover, kindOf, limitOf, MAX_FILE
 };

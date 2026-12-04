@@ -207,4 +207,13 @@ async function search(root, request, options) {
   catch (error) { return { items: [], ...failure(error) }; }
 }
 
-module.exports = { config, work, pair, chapter, test, search, open, readSettings, sources, OPENABLE };
+/* 加入书架要存的一份：目录取书源的作品页，简介取搜索接口（作品页上没有） */
+async function shelfEntry(root, request, options) {
+  const src = sources(root, options);
+  const toc = await src.syosetu.toc(request.id);
+  const listed = await src.syosetu.search(toc.id).catch(() => []);
+  return { source: 'syosetu', language: 'ja', id: toc.id, title: toc.title, author: toc.author, url: toc.url,
+    intro: listed.find(item => item.id === toc.id)?.intro || '', chapters: toc.chapters };
+}
+
+module.exports = { shelfEntry, config, work, pair, chapter, test, search, open, readSettings, sources, OPENABLE };

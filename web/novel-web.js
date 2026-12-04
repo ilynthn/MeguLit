@@ -27,7 +27,14 @@ const messages = {
       WEBNOVEL_NOT_FOUND: '书源上没有这部作品或这一话。', WEBNOVEL_BAD_ID: '没认出这个作品号或链接。', WEBNOVEL_SOURCE_DISABLED: '这个书源在书源设置里关掉了。',
       WEBNOVEL_RESPONSE: '书源返回的页面看不懂，站点可能改版了。', WEBNOVEL_INTERNAL: '出了点问题，请把日志发给我们。' },
     unreachableHint: '所有线路都不通：可在 设置 → 书源设置 填 HTTP 代理，或开启系统全局代理后重试。',
-    title: '网文对照', go: '搜索', back: '返回', search: '搜索成为小说家吧：书名、作者或作品号（n0000aa）', searching: '正在搜索…', empty: '没有找到作品',
+    title: '网文对照', go: '搜索', back: '返回', searching: '正在搜索…', empty: '没有找到作品',
+    hub: { label: '来源', catalog: ['图书目录', '搜书名、作者或 ISBN'], syosetu: ['成为小说家吧', '搜日文原作'], linovelib: ['哔哩轻小说', '搜中文书名'] },
+    ask: { syosetu: '日文书名、作者或作品号（n0000aa）', linovelib: '中文书名' },
+    start: '输入日文书名，在成为小说家吧找原作。只知道中文名时，先到「哔哩轻小说」查它的日文原名。',
+    zhStart: '输入中文书名，MeguLit 会在浏览器里打开哔哩轻小说的站内搜索。', zhSearch: q => `在浏览器里搜「${q}」`,
+    zhWhy: '哔哩轻小说的站内搜索要先过验证码，MeguLit 不替你过，所以交给浏览器。',
+    zhNext: '找到书以后，回到「成为小说家吧」搜它的日文原作；打开作品，在配对栏贴上哔哩的书页链接，就能日中对照。',
+    addShelf: '加入书架', onShelf: '已在书架', adding: '正在加入…', added: '已加入书架',
     recent: '最近读过', episodes: n => `${n} 话`, finished: '完结', ongoing: '连载中', short: '短篇',
     loadingWork: '正在读取目录并寻找中文版…', zhFound: '中文版', zhNone: '还没有配上中文版', zhOff: '哔哩轻小说已关闭，只读日文',
     change: '更换', pick: '选这个', candidates: '可能是这些，选一个：', paste: '粘贴哔哩轻小说的书页链接或书号', confirm: '配对', browser: '在浏览器里搜',
@@ -58,7 +65,14 @@ const messages = {
       WEBNOVEL_NOT_FOUND: '作品または話が見つかりません。', WEBNOVEL_BAD_ID: '作品番号またはリンクを認識できません。', WEBNOVEL_SOURCE_DISABLED: 'このソースは設定でオフになっています。',
       WEBNOVEL_RESPONSE: 'ページを読み取れません。サイトが変更された可能性があります。', WEBNOVEL_INTERNAL: '問題が発生しました。ログを送ってください。' },
     unreachableHint: 'どの経路もつながりません。設定 → 書籍ソース設定で HTTP プロキシを入れるか、システムのプロキシを有効にしてください。',
-    title: '日中対訳', go: '検索', back: '戻る', search: '小説家になろうを検索：書名・作者・N コード', searching: '検索中…', empty: '作品が見つかりません',
+    title: '日中対訳', go: '検索', back: '戻る', searching: '検索中…', empty: '作品が見つかりません',
+    hub: { label: 'ソース', catalog: ['書籍カタログ', '書名・著者・ISBN で検索'], syosetu: ['小説家になろう', '日本語の原作を検索'], linovelib: ['哔哩軽小説', '中国語の書名で検索'] },
+    ask: { syosetu: '日本語の書名・作者・N コード（n0000aa）', linovelib: '中国語の書名' },
+    start: '日本語の書名を入力して、小説家になろうで原作を探します。中国語の書名しか分からないときは、先に「哔哩軽小説」で原題を確認してください。',
+    zhStart: '中国語の書名を入力すると、哔哩軽小説のサイト内検索をブラウザーで開きます。', zhSearch: q => `ブラウザーで「${q}」を検索`,
+    zhWhy: '哔哩軽小説のサイト内検索には認証が必要です。MeguLit は認証を代行しないため、ブラウザーで開きます。',
+    zhNext: '見つかったら「小説家になろう」で日本語の原作を検索し、作品を開いて、対応付けの欄に哔哩軽小説の作品ページのリンクを貼り付けると、日中対訳で読めます。',
+    addShelf: '本棚に追加', onShelf: '本棚にあります', adding: '追加中…', added: '本棚に追加しました',
     recent: '最近読んだ作品', episodes: n => `${n} 話`, finished: '完結', ongoing: '連載中', short: '短編',
     loadingWork: '目次を読み込み、中国語版を探しています…', zhFound: '中国語版', zhNone: '中国語版はまだ対応付けられていません', zhOff: '哔哩軽小説はオフです（日本語のみ）',
     change: '変更', pick: 'これにする', candidates: '候補から選んでください：', paste: '哔哩軽小説の作品ページのリンクか番号を貼り付け', confirm: '対応付け', browser: 'ブラウザーで検索',
@@ -89,7 +103,14 @@ const messages = {
       WEBNOVEL_NOT_FOUND: 'The work or episode does not exist on the source.', WEBNOVEL_BAD_ID: 'That work ID or link was not recognised.', WEBNOVEL_SOURCE_DISABLED: 'This source is turned off in source settings.',
       WEBNOVEL_RESPONSE: 'The page could not be read. The site may have changed.', WEBNOVEL_INTERNAL: 'Something went wrong. Please send us the log.' },
     unreachableHint: 'No route worked. Set an HTTP proxy in Settings → Book sources, or turn on a system-wide proxy, then try again.',
-    title: 'Bilingual reading', go: 'Search', back: 'Back', search: 'Search Syosetu: title, author or N-code', searching: 'Searching…', empty: 'No works found',
+    title: 'Bilingual reading', go: 'Search', back: 'Back', searching: 'Searching…', empty: 'No works found',
+    hub: { label: 'Sources', catalog: ['Book catalog', 'Search title, author or ISBN'], syosetu: ['Syosetu', 'Search Japanese originals'], linovelib: ['Linovelib', 'Search Chinese titles'] },
+    ask: { syosetu: 'Japanese title, author or N-code (n0000aa)', linovelib: 'Chinese title' },
+    start: 'Enter a Japanese title to find the original on Syosetu. If you only know the Chinese title, look up its original name under Linovelib first.',
+    zhStart: 'Enter a Chinese title and MeguLit opens Linovelib’s site search in your browser.', zhSearch: q => `Search “${q}” in browser`,
+    zhWhy: 'Linovelib’s site search asks for a human check first. MeguLit will not solve it for you, so the search opens in your browser.',
+    zhNext: 'Once you find the book, search for its Japanese original under Syosetu, open the work, and paste the Linovelib book link into the pairing box to read both side by side.',
+    addShelf: 'Add to shelf', onShelf: 'On your shelf', adding: 'Adding…', added: 'Added to your shelf',
     recent: 'Recently read', episodes: n => `${n} episodes`, finished: 'Finished', ongoing: 'Ongoing', short: 'Short story',
     loadingWork: 'Reading the contents and looking for the Chinese edition…', zhFound: 'Chinese edition', zhNone: 'No Chinese edition paired yet', zhOff: 'Linovelib is off; Japanese only',
     change: 'Change', pick: 'Use this', candidates: 'It may be one of these:', paste: 'Paste a Linovelib book link or number', confirm: 'Pair', browser: 'Search in browser',
@@ -114,11 +135,13 @@ const STYLE = `
 .nw-status{margin:6px 0 0;font-size:12px;line-height:1.7;color:var(--muted);white-space:pre-line}
 .nw-field{display:flex;flex-direction:column;align-items:flex-start;text-align:left;gap:4px;min-width:0;flex:1}.nw-field .ns-help{color:var(--muted)}.nw-status[data-state=ok]{color:#8fd1b4}.nw-status[data-state=fail]{color:var(--accent-light)}
 .nw-hint{margin:-6px 0 14px;font-size:12px;line-height:1.7;color:var(--muted)}
-.nw-page{max-width:880px;margin:0 auto;padding:4px 4px 48px}.nw-head{display:flex;align-items:center;gap:12px;margin:0 0 18px}.nw-head h1{font-size:22px;margin:0;font-weight:600;min-width:0;overflow-wrap:anywhere}
+.nw-page{max-width:880px;margin:0 auto;padding:4px 4px 48px}.nw-head{display:flex;flex-wrap:wrap;align-items:center;gap:12px;margin:0 0 18px}.nw-head h1{flex:1 1 240px;font-size:22px;margin:0;font-weight:600;min-width:0;overflow-wrap:anywhere}
 .nw-back{display:inline-flex;align-items:center;gap:6px;color:var(--muted);padding:6px 10px;border-radius:10px;background:var(--surface);flex-shrink:0}.nw-back:hover{color:var(--text)}
-.nw-search{display:flex;gap:8px;margin:0 0 16px}.nw-search input{flex:1;min-width:0}
-.nw-list{display:grid;gap:8px;margin:0 0 20px;padding:0;list-style:none}.nw-item{display:block;width:100%;text-align:left;background:var(--surface);border-radius:14px;padding:14px 16px;color:var(--text)}
-.nw-item:hover{background:var(--surface-hover)}.nw-item b{display:block;font-weight:600;font-family:var(--t-serif,serif);font-size:15px}.nw-item small{display:block;color:var(--muted);margin-top:4px;line-height:1.6}
+.nw-list{display:grid;gap:8px;margin:0 0 20px;padding:0;list-style:none}.nw-item{display:flex;flex-wrap:wrap;align-items:center;justify-content:flex-end;gap:4px 12px;background:var(--surface);border-radius:14px;padding:0 16px 0 0;color:var(--text)}
+.nw-item:hover{background:var(--surface-hover)}.nw-item-open{flex:1 1 280px;min-width:0;text-align:left;padding:14px 16px;border-radius:14px;color:inherit}
+.nw-item b{display:block;font-weight:600;font-family:var(--t-serif,serif);font-size:15px;overflow-wrap:anywhere}.nw-item small{display:block;color:var(--muted);margin-top:4px;line-height:1.6;overflow-wrap:anywhere}
+.nw-shelf{flex-shrink:0;white-space:nowrap}.nw-item .nw-shelf{margin:10px 0}.nw-shelf[data-on]{border-color:#c9a24a66;color:#d8bd78}
+.nw-handoff{background:var(--surface);border-radius:16px;padding:18px 20px;display:grid;gap:12px;justify-items:start}.nw-handoff p{margin:0}
 .nw-muted{color:var(--muted);font-size:12px;line-height:1.8}.nw-error{color:var(--accent-light);font-size:13px;line-height:1.8;white-space:pre-line}
 .nw-pair{background:var(--surface);border-radius:16px;padding:16px 18px;margin:0 0 16px;display:grid;gap:10px}.nw-pair-row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
 .nw-pair-row input{flex:1;min-width:200px}.nw-tag{display:inline-block;font-size:11px;padding:1px 8px;border-radius:99px;border:1px solid #c9a24a66;color:#d8bd78}
@@ -229,7 +252,9 @@ export async function mountWebSourceSettings(host, { api, locale, esc, toast }) 
 
 /* ---------------- 网文页 ---------------- */
 
-export function mountWebNovel(host, { api, locale = 'zh', esc, toast, onBack, lookup }) {
+/* 挂在书架「发现」里：来源和搜索框由发现页给（web/novel-page.js），这里画搜索结果、作品页和对照阅读。
+   source：syosetu 搜日文原作；linovelib 的站内搜索要验证码，只把读者送到浏览器里的搜索页。 */
+export function mountWebNovel(host, { api, locale = 'zh', esc, toast, source = 'syosetu', onView, onShelfChange, onOpenBook, lookup }) {
   ensureStyle();
   const w = webMessages(locale);
   const prefs = loadPrefs();
@@ -238,37 +263,84 @@ export function mountWebNovel(host, { api, locale = 'zh', esc, toast, onBack, lo
   let work = null;
   let reading = null;
   let request = 0;
+  /* 搜索结果留着：从作品页返回还在。{ note } | { error } | { items } | { keyword, url } */
+  let results = null;
+  /* 从书架上的书直接进来时，作品页的「返回」回到那本书 */
+  let leaveWork = null;
+  /* 已在书架的作品：书源作品号 → 书架书号 */
+  const shelved = new Map();
   const translations = new Map();
   const back = label => `<button type="button" class="nw-back" data-nw-back>‹ ${esc(label || w.back)}</button>`;
+  const show = next => { view = next; onView?.(next); };
+  const shelfButton = id => `<button type="button" class="nv-ghost nw-shelf" data-nw-shelf="${esc(id)}" ${shelved.has(id) ? 'data-on' : ''}>${esc(shelved.has(id) ? w.onShelf : w.addShelf)}</button>`;
 
-  function home(results, note = '') {
-    view = 'home';
+  function home() {
+    show('home');
     lookupHost.capsule(false);
-    const recent = readRecent();
+    const recent = source === 'syosetu' && !results ? readRecent() : [];
     host.innerHTML = `<div class="nw-page">
-      <div class="nw-head">${back()}<h1>${esc(w.title)}</h1></div>
-      <form class="nw-search" data-nw-search><input name="q" type="search" autocomplete="off" spellcheck="false" placeholder="${esc(w.search)}" aria-label="${esc(w.search)}"><button class="secondary">${esc(w.go)}</button></form>
-      <div data-nw-results>${note ? `<p class="nw-muted">${esc(note)}</p>` : results ? resultList(results) : ''}</div>
-      ${recent.length && !results ? `<p class="nw-muted">${esc(w.recent)}</p><ul class="nw-list">${recent.map(item => `<li><button type="button" class="nw-item" data-nw-work="${esc(item.id)}"><b>${esc(item.title)}</b><small>${esc(item.author || '')}</small></button></li>`).join('')}</ul>` : ''}
-      <p class="nw-muted">${esc(w.edition)}</p>
+      <div data-nw-results>${resultsHtml()}</div>
+      ${recent.length ? `<p class="nw-muted">${esc(w.recent)}</p><ul class="nw-list">${recent.map(item => `<li class="nw-item"><button type="button" class="nw-item-open" data-nw-work="${esc(item.id)}"><b>${esc(item.title)}</b><small>${esc(item.author || '')}</small></button></li>`).join('')}</ul>` : ''}
+      ${source === 'syosetu' ? `<p class="nw-muted">${esc(w.edition)}</p>` : ''}
     </div>`;
-    host.querySelector('[data-nw-search] input').focus({ preventScroll: true });
   }
-  const resultList = items => items.length ? `<ul class="nw-list">${items.map(item => `<li><button type="button" class="nw-item" data-nw-work="${esc(item.id)}">
+  const resultsHtml = () => !results ? `<p class="nw-muted">${esc(source === 'syosetu' ? w.start : w.zhStart)}</p>`
+    : results.note ? `<p class="nw-muted">${esc(results.note)}</p>` : results.error ? `<p class="nw-error">${esc(results.error)}</p>`
+    : results.url ? handoff(results.keyword, results.url) : resultList(results.items);
+  const resultList = items => items.length ? `<ul class="nw-list">${items.map(item => `<li class="nw-item"><button type="button" class="nw-item-open" data-nw-work="${esc(item.id)}">
       <b>${esc(item.title)}</b><small>${esc([item.author, item.short ? w.short : w.episodes(item.episodes), item.finished === true ? w.finished : item.finished === false ? w.ongoing : ''].filter(Boolean).join(' · '))}</small>
-      ${item.intro ? `<small>${esc(item.intro.slice(0, 120))}</small>` : ''}</button></li>`).join('')}</ul>` : `<p class="nw-muted">${esc(w.empty)}</p>`;
+      ${item.intro ? `<small>${esc(item.intro.slice(0, 120))}</small>` : ''}</button>${shelfButton(item.id)}</li>`).join('')}</ul>` : `<p class="nw-muted">${esc(w.empty)}</p>`;
+  const handoff = (keyword, url) => `<div class="nw-handoff"><p class="nw-muted">${esc(w.zhWhy)}</p>
+      <button type="button" class="nv-primary" data-nw-url="${esc(url)}">${esc(w.zhSearch(keyword))}</button><p class="nw-muted">${esc(w.zhNext)}</p></div>`;
+  const browse = url => api('novel_web_open', { url }).catch(() => toast(w.errors.WEBNOVEL_INTERNAL));
 
-  async function searchFor(keyword) {
+  /* byReader：读者自己按了搜索。哔哩轻小说这时直接打开浏览器；切换来源带过来的关键词只列出按钮 */
+  async function searchFor(keyword, byReader) {
     const ticket = ++request;
-    host.querySelector('[data-nw-results]').innerHTML = `<p class="nw-muted">${esc(w.searching)}</p>`;
-    const result = await api('novel_web_search', { keyword }).catch(() => ({ error: 'WEBNOVEL_INTERNAL', items: [] }));
-    if (!alive || ticket !== request || view !== 'home') return;
-    host.querySelector('[data-nw-results]').innerHTML = result.error ? `<p class="nw-error">${esc(explain(w, result))}</p>` : resultList(result.items);
+    leaveWork = null;
+    results = { note: w.searching };
+    home();
+    const result = await api('novel_web_search', { keyword, source }).catch(() => ({ error: 'WEBNOVEL_INTERNAL', items: [] }));
+    if (!alive || ticket !== request) return;
+    for (const item of result.items) if (item.shelfId) shelved.set(item.id, item.shelfId);
+    results = result.error ? { error: explain(w, result) } : result.searchUrl ? { keyword, url: result.searchUrl } : { items: result.items };
+    if (view === 'home') home();
+    if (byReader && result.searchUrl) browse(result.searchUrl);
   }
 
-  async function openWork(id) {
+  async function addToShelf(id, button) {
+    button.disabled = true;
+    button.textContent = w.adding;
+    try {
+      const { bookId } = await api('novel_web_shelf', { id });
+      if (!alive) return;
+      shelved.set(id, bookId);
+      toast(w.added);
+      onShelfChange?.();
+      if (view === 'read' && work?.ja.id === id) saveProgress(reading.index);
+    } catch (error) {
+      if (alive) toast(w.errors[error.message] || w.errors.WEBNOVEL_INTERNAL);
+    }
+    if (!alive) return;
+    /* 阅读页加完就收起按钮，别处换成「已在书架」（点了去书架上的这本书） */
+    for (const shown of host.querySelectorAll('[data-nw-shelf]')) {
+      if (view === 'read' && shelved.has(id)) shown.remove();
+      else shown.outerHTML = shelfButton(shown.dataset.nwShelf);
+    }
+  }
+
+  /* 书架上的进度按话记：读到第几话 / 共几话 */
+  function saveProgress(index) {
+    const bookId = shelved.get(work.ja.id);
+    if (!bookId) return;
+    api('novel_progress_save', { id: bookId, chapterIdx: index, percent: (index + 1) / work.ja.chapters.length })
+      .then(() => onShelfChange?.(), () => {});
+  }
+
+  async function openWork(id, { chapter, leave = null } = {}) {
     const ticket = ++request;
-    view = 'work';
+    leaveWork = leave;
+    show('work');
     lookupHost.capsule(false);
     host.innerHTML = `<div class="nw-page"><div class="nw-head">${back()}<h1>…</h1></div><p class="nw-muted">${esc(w.loadingWork)}</p></div>`;
     const result = await api('novel_web_work', { id }).catch(() => ({ error: 'WEBNOVEL_INTERNAL' }));
@@ -278,8 +350,10 @@ export function mountWebNovel(host, { api, locale = 'zh', esc, toast, onBack, lo
       return;
     }
     work = result;
+    if (result.shelfId) shelved.set(result.ja.id, result.shelfId);
     remember({ id: result.ja.id, title: result.ja.title, author: result.ja.author });
-    paintWork();
+    if (Number.isInteger(chapter) && work.ja.chapters[chapter]) openChapter(chapter);
+    else paintWork();
   }
 
   function pairPanel() {
@@ -302,7 +376,7 @@ export function mountWebNovel(host, { api, locale = 'zh', esc, toast, onBack, lo
   }
 
   function paintWork() {
-    view = 'work';
+    show('work');
     lookupHost.capsule(false);
     let volume = null;
     const rows = work.ja.chapters.map((chapter, index) => {
@@ -314,7 +388,7 @@ export function mountWebNovel(host, { api, locale = 'zh', esc, toast, onBack, lo
       return `${head}<li><button type="button" data-nw-read="${index}"><span>${esc(chapter.title)}</span><em>${esc(note)}</em></button></li>`;
     }).join('');
     host.innerHTML = `<div class="nw-page">
-      <div class="nw-head">${back()}<h1>${esc(work.ja.title)}</h1></div>
+      <div class="nw-head">${back()}<h1>${esc(work.ja.title)}</h1>${shelfButton(work.ja.id)}</div>
       <p class="nw-muted">${esc(work.ja.author)}</p>
       ${pairPanel()}
       <p class="nw-muted">${esc(w.chapters)} · ${esc(w.episodes(work.ja.chapters.length))}</p>
@@ -338,7 +412,7 @@ export function mountWebNovel(host, { api, locale = 'zh', esc, toast, onBack, lo
     const match = work.chapters?.[index];
     const zhChapter = work.zh && match && match.zh !== null ? work.zh.chapters[match.zh] : null;
     if (!append) {
-      view = 'read';
+      show('read');
       reading = { index, parts: [] };
       host.innerHTML = readerShell(chapter);
       bindPrefs();
@@ -367,6 +441,7 @@ export function mountWebNovel(host, { api, locale = 'zh', esc, toast, onBack, lo
     body.insertAdjacentHTML('beforeend', chapterHtml(index, result));
     if (!keepScroll && !append) host.scrollIntoView?.({ block: 'start' });
     syncBar();
+    saveProgress(index);
     fillMissing();
   }
 
@@ -376,6 +451,7 @@ export function mountWebNovel(host, { api, locale = 'zh', esc, toast, onBack, lo
     return `<div class="nw-page nw-reader" data-lang="${prefs.lang}" data-indent="${prefs.indent ? 'on' : 'off'}">
       <div class="nw-bar">${back(w.chapters)}<h1 data-nw-title>${esc(chapter.title)}</h1>
         ${work.zh ? `<select data-nw-zhpick aria-label="${esc(w.zhChapter)}"></select>` : ''}
+        ${shelved.has(work.ja.id) ? '' : shelfButton(work.ja.id)}
         <button type="button" class="secondary" data-nw-prefs aria-expanded="false">${esc(w.settings)}</button>
       <form class="nw-prefs" data-nw-prefform hidden>
         <fieldset><legend>${esc(w.prefs.lang)}</legend>${['ja', 'zh', 'jazh', 'zhja'].map(value => option('lang', value)).join('')}</fieldset>
@@ -578,20 +654,26 @@ export function mountWebNovel(host, { api, locale = 'zh', esc, toast, onBack, lo
     const target = event.target.closest('button, [data-nw-work]');
     if (!target) return;
     if (target.matches('[data-nw-back]')) {
-      if (view === 'read') { ++request; endObserver?.disconnect(); paintWork(); }
-      else if (view === 'work') { ++request; home(); }
-      else onBack?.();
+      ++request;
+      if (view === 'read') { endObserver?.disconnect(); paintWork(); }
+      else if (leaveWork) leaveWork();
+      else home();
     } else if (target.dataset.nwWork) openWork(target.dataset.nwWork);
+    else if (target.dataset.nwShelf) {
+      if (shelved.has(target.dataset.nwShelf)) onOpenBook?.(shelved.get(target.dataset.nwShelf));
+      else addToShelf(target.dataset.nwShelf, target);
+    }
+    else if (target.dataset.nwUrl) browse(target.dataset.nwUrl);
     else if (target.dataset.nwRead) openChapter(Number(target.dataset.nwRead));
     else if (target.dataset.nwPick) savePair({ zh: target.dataset.nwPick });
     else if (target.matches('[data-nw-change]')) { work = { ...work, zh: null, manual: true }; paintWork(); }
     else if (target.matches('[data-nw-jaonly]')) savePair({ zh: null });
     else if (target.matches('[data-nw-auto]')) savePair({ zh: '' });
-    else if (target.matches('[data-nw-browser]')) api('novel_web_open', { url: work.searchUrl }).catch(() => toast(w.errors.WEBNOVEL_INTERNAL));
+    else if (target.matches('[data-nw-browser]')) browse(work.searchUrl);
     else if (target.dataset.nwOpen) {
       const part = reading?.parts.at(-1)?.result;
       const url = target.dataset.nwOpen === 'ja' ? part?.ja?.url : part?.zh?.url || work.zh?.url;
-      if (url) api('novel_web_open', { url }).catch(() => toast(w.errors.WEBNOVEL_INTERNAL));
+      if (url) browse(url);
     }
     else if (target.matches('[data-nw-prev]')) step(-1);
     else if (target.matches('[data-nw-next]')) step(1);
@@ -599,8 +681,7 @@ export function mountWebNovel(host, { api, locale = 'zh', esc, toast, onBack, lo
   host.onsubmit = event => {
     event.preventDefault();
     const form = event.target;
-    if (form.matches('[data-nw-search]')) { const q = form.elements.q.value.trim(); if (q) searchFor(q); }
-    else if (form.matches('[data-nw-paste]')) { const zh = form.elements.zh.value.trim(); if (zh) savePair({ zh }); }
+    if (form.matches('[data-nw-paste]')) { const zh = form.elements.zh.value.trim(); if (zh) savePair({ zh }); }
   };
   host.onchange = async event => {
     if (!event.target.matches('[data-nw-zhpick]')) return;
@@ -616,6 +697,9 @@ export function mountWebNovel(host, { api, locale = 'zh', esc, toast, onBack, lo
 
   home();
   return {
+    search: searchFor,
+    openWork,
+    setSource(next) { source = next; results = null; leaveWork = null; ++request; home(); },
     destroy() { alive = false; ++request; endObserver?.disconnect(); removeEventListener('keydown', onKey); lookups.abort(); lookupHost.capsule(false); },
     _state: () => ({ view, work, reading, prefs }),
   };

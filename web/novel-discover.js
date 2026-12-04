@@ -13,7 +13,7 @@ const messages = {
     alternate:'备用图书源网站', connection:'连接方式', connections:{auto:'自动（直连优先）',direct:'仅直连',proxy:'仅代理'},
     providers:{auto:'自动选择', 'book-site':'自定义图书源', bangumi:'Bangumi', openlibrary:'Open Library'}, provider:'图书来源', catalogOnly:'可到原站查看阅读或借阅选项。', accountSite:'登录网站',
     siteBrowser:'此网站要求浏览器验证，或当前地址未提供应用可用的书目接口。', fallback:'自定义书源暂不可用，已切换到备用目录。',
-    heading: '发现', order: { match: '相关度', popular: '热门', date: '最新收录', year: '出版年份' },
+    order: { match: '相关度', popular: '热门', date: '最新收录', year: '出版年份' },
     search: '搜索书名、作者或 ISBN', loading: '正在读取书源…', empty: '没有找到图书', retry: '重试',
     alias: title => '日文原名 · ' + title, original: '日文', open: '打开书页', source: '打开网站',
     local: '导入已下载文件', import: '下载并导入', added: '已加入书架', viewBook: '在书架中查看',
@@ -51,7 +51,7 @@ const messages = {
     alternate:'予備の書籍サイト', connection:'接続方法', connections:{auto:'自動（直接接続を優先）',direct:'直接接続のみ',proxy:'プロキシのみ'},
     providers:{auto:'自動選択', 'book-site':'カスタム書籍サイト', bangumi:'Bangumi', openlibrary:'Open Library'}, provider:'書籍ソース', catalogOnly:'閲覧や貸出については元のサイトをご確認ください。', accountSite:'ログイン先',
     siteBrowser:'ブラウザーでの認証が必要か、このサイトに対応する検索 API がありません。', fallback:'カスタム書籍ソースに接続できないため、予備のカタログを表示しています。',
-    heading: '発見', order: { match: '関連度', popular: '人気順', date: '新着順', year: '出版年順' },
+    order: { match: '関連度', popular: '人気順', date: '新着順', year: '出版年順' },
     search: '書名・著者・ISBN を検索', loading: '書籍ソースを読み込んでいます…', empty: '本が見つかりません', retry: '再試行',
     alias: title => '日本語原題 · ' + title, original: '日本語', open: '書籍ページ', source: 'サイトを開く',
     local: 'ダウンロード済みファイルを追加', import: 'ダウンロードして追加', added: '本棚に追加しました', viewBook: '本棚で開く',
@@ -88,7 +88,7 @@ const messages = {
     alternate:'Backup book source website', connection:'Connection', connections:{auto:'Auto (direct first)',direct:'Direct only',proxy:'Proxy only'},
     providers:{auto:'Automatic', 'book-site':'Custom book source', bangumi:'Bangumi', openlibrary:'Open Library'}, provider:'Book provider', catalogOnly:'Open the original site for reading or borrowing options.', accountSite:'Sign-in website',
     siteBrowser:'This site requires browser verification or does not provide a compatible catalog API.', fallback:'The custom source is unavailable. Showing a backup catalog.',
-    heading: 'Discover', order: { match: 'Relevance', popular: 'Popular', date: 'Recently added', year: 'Publication year' },
+    order: { match: 'Relevance', popular: 'Popular', date: 'Recently added', year: 'Publication year' },
     search: 'Search title, author or ISBN', loading: 'Loading the book source…', empty: 'No books found', retry: 'Retry',
     alias: title => 'Japanese title · ' + title, original: 'Japanese', open: 'Book page', source: 'Open website',
     local: 'Import a downloaded file', import: 'Download and import', added: 'Added to your shelf', viewBook: 'View on shelf',
@@ -132,18 +132,17 @@ function errorText(w, code, fallback) {
   })[code] || fallback;
 }
 
-export function paintDiscovery(host, { state, result, api, esc, w, toast, onPage, onLocal, onSettings, onBook, onProvider, onImported, onRead, onRefresh, signal }) {
+/* 「发现」里图书目录这一个来源的内容；标题、来源栏和搜索框在发现页（web/novel-page.js） */
+export function paintDiscovery(host, { state, result, api, esc, w, toast, onPage, onBook, onProvider, onImported, onRead, onRefresh, signal }) {
   const books = result?.books || [];
   const website = result?.website;
   const providers = [...Object.entries(w.providers), ...(state.websites || []).map(site => ['website-' + site.id, site.name])];
   host.innerHTML = `<header class="nv-discover-head">
-    <div><h2>${esc(w.heading)}</h2>${website ? '<p>' + esc(website.name) + '</p>' : result?.alias ? '<p>' + esc(w.alias(result.alias)) + '</p>' : result?.provider ? '<p>' + esc(w.providers[result.provider]) + '</p>' : ''}</div>
+    <div>${website ? '<p>' + esc(website.name) + '</p>' : result?.alias ? '<p>' + esc(w.alias(result.alias)) + '</p>' : result?.provider ? '<p>' + esc(w.providers[result.provider]) + '</p>' : ''}</div>
     <div class="nv-discover-links">
       <select data-source-provider aria-label="${esc(w.provider)}">${providers.map(([key, label]) => `<option value="${key}" ${state.source === key ? 'selected' : ''}>${esc(label)}</option>`).join('')}</select>
       ${website ? `<button type="button" class="nv-primary" data-website-open>${esc(w.websiteOpen)}</button>` : ''}
       ${result?.url ? `<button type="button" class="nv-ghost" data-source-site>${esc(w.source)}</button>` : ''}
-      <button type="button" class="nv-ghost" data-source-local>${esc(w.local)}</button>
-      ${onSettings ? `<button type="button" class="nv-ghost" data-source-settings>${esc(w.settings)}</button>` : ''}
     </div>
   </header>
   ${result?.fallbackError ? `<p class="nv-discover-status" role="status">${esc(w.fallback)}</p>` : ''}
@@ -171,8 +170,6 @@ export function paintDiscovery(host, { state, result, api, esc, w, toast, onPage
   if (website) bindWebsiteDiscovery(host, { website, api, w, toast, onImported, onRead, onRefresh, signal, reason: result.auth, authUrl: result.authUrl, state });
   const site = url => api(result?.catalog ? 'open_source' : 'novel_source_open', { url }).catch(() => toast(w.unavailable));
   host.querySelector('[data-source-site]')?.addEventListener('click', () => site(result.url));
-  host.querySelector('[data-source-local]').onclick = onLocal;
-  host.querySelector('[data-source-settings]')?.addEventListener('click', onSettings);
   host.querySelectorAll('[data-source-page]').forEach(button => {
     button.onclick = () => onPage(Number(button.dataset.sourcePage));
   });

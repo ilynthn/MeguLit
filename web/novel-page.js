@@ -18,6 +18,9 @@ const SORT_KEY = 'megulit-novel-sort';
 const VIEW_KEY = 'megulit-novel-view';
 const SHELF_LAYOUT_KEY = 'megulit-novel-shelf-layout';
 const DISCOVER_SOURCE_KEY = 'megulit-novel-discover-source';
+const HUB_KEY = 'megulit-novel-hub';
+/* 「发现」里列出来的来源。新来源（如自建书库）在这里加一项、在 syncHub 里接上内容，不另开入口 */
+const hubSources = ['catalog', 'syosetu', 'linovelib'];
 const BOOK_EXT = /\.(txt|md|epub|zip|pdf)$/i;
 const fileKind = file => /\.pdf$/i.test(file) ? 'pdf' : /\.(epub|zip)$/i.test(file) ? 'epub' : 'txt';
 const sortKeys = ['recent', 'added', 'title', 'author', 'progress'];
@@ -40,7 +43,6 @@ const icons = {
   flow: '<path d="M4 5h4v14H4zm6 0h4v14h-4zm6 1 3-1 4 13-3 1z"/>',
   search: '<circle cx="10.5" cy="10.5" r="5.5"/><path d="m15 15 4 4"/>',
   discover: '<path d="m18.5 5.5-4 13-3-6-6-3z"/><path d="m11.5 12.5 7-7"/>',
-  bilingual: '<path d="M4 6h8M8 4v2c0 4-2 7-4 8m2-5c1 2 3 4 6 5"/><path d="m13 20 4-9 4 9m-6.5-3h5"/>',
   back: '<path d="m14 6-6 6 6 6"/>',
   clear: '<path d="m7 7 10 10M17 7 7 17"/>'
 };
@@ -174,7 +176,6 @@ export async function mountNovel(main, ctx) {
           </div>
         </div>
         <button type="button" class="nv-tool nv-discover" data-nv-discover aria-label="${esc(w.discover)}" title="${esc(w.discover)}">${icon('discover')}</button>
-        <button type="button" class="nv-tool" data-nv-web aria-label="${esc(webText.title)}" title="${esc(webText.title)}">${icon('bilingual')}</button>
       </div>
       <fieldset id="nv-sort-options" class="nv-sort-options" popover aria-label="${esc(w.sortBooks)}">
         ${options('sort', sortKeys, w.sort, sort)}
@@ -248,16 +249,11 @@ export async function mountNovel(main, ctx) {
     if (next === 'local') localBack = tab;
     tab = next;
     bookId = targetId;
-    search.value = tab === 'discover' ? discoverState.query : query;
+    search.value = query;
     clear.hidden = !search.value;
     searchField.hidden = true;
     searchToggle.setAttribute('aria-expanded', 'false');
     sortButton.hidden = false;
-    searchToggle.hidden = false;
-    const searchLabel = tab === 'discover' ? sourceText.search : w.searchBooks;
-    search.setAttribute('aria-label', searchLabel);
-    searchToggle.setAttribute('aria-label', searchLabel);
-    searchToggle.title = searchLabel;
     toolbar.dataset.tab = tab;
     toolbar.dataset.view = tab === 'discover' ? 'discover' : view;
     discoverButton.setAttribute('aria-pressed', String(tab === 'discover'));
@@ -269,7 +265,6 @@ export async function mountNovel(main, ctx) {
 
   addButton.onclick = () => navigateShelf('local');
   discoverButton.onclick = () => navigateShelf(tab === 'discover' ? 'shelf' : 'discover');
-  toolbar.querySelector('[data-nv-web]').onclick = () => navigateShelf('web');
   function filterShelf() {
     if (tab !== 'shelf') return;
     cancelCollectionMotion();
@@ -281,7 +276,6 @@ export async function mountNovel(main, ctx) {
     searchField.hidden = !open;
     searchToggle.setAttribute('aria-expanded', String(open));
     if (open) search.focus();
-    else if (tab === 'discover') searchToggle.focus();
     else {
       search.value = '';
       filterShelf();
@@ -289,36 +283,22 @@ export async function mountNovel(main, ctx) {
     }
   }
   searchToggle.onclick = () => toggleSearch(searchField.hidden);
-  function searchDiscovery() {
-    const next = search.value.trim();
-    clear.hidden = !next;
-    if (next === discoverState.query) return;
+  /* 「发现」的关键词各来源共用：换来源不用重输 */
+  function setDiscoverQuery(next) {
+    if (next === discoverState.query) return false;
     if (discoverState.order === 'popular' && !discoverState.query && next) discoverState.order = 'match';
     if (discoverState.order === 'match' && !next) discoverState.order = 'popular';
     discoverState.query = next;
     updateSortOptions();
-    fetchDiscovery(1);
+    return true;
   }
-  search.addEventListener('input', event => {
-    if (tab === 'shelf') { filterShelf(); return; }
-    if (event.isComposing) return;
-    clear.hidden = !search.value;
-    clearTimeout(discoverTimer);
-    discoverTimer = setTimeout(searchDiscovery, 400);
-  });
+  search.addEventListener('input', filterShelf);
   clear.onclick = () => {
     search.value = '';
-    clearTimeout(discoverTimer);
-    if (tab === 'discover') searchDiscovery();
-    else filterShelf();
+    filterShelf();
     search.focus();
   };
   search.addEventListener('keydown', event => {
-    if (tab === 'discover' && event.key === 'Enter' && !event.isComposing) {
-      event.preventDefault();
-      clearTimeout(discoverTimer);
-      searchDiscovery();
-    }
     if (event.key === 'Escape' && !event.isComposing && !sortOptions.matches(':popover-open')) {
       event.preventDefault();
       event.stopPropagation();
@@ -456,7 +436,7 @@ export async function mountNovel(main, ctx) {
       <span class="nv-cover">${cover}</span><span class="nv-list-copy">
       <span class="nv-card-title">${esc(book.title)}</span>
       <span class="nv-card-author">${esc(book.author || w.noAuthor)}</span>
-      <span class="nv-card-meta">${book.format === 'pdf' ? 'PDF' : `${esc(w.chapters(book.chapterCount))} · ${esc(w.chars(book.chars))}`}</span>
+      <span class="nv-card-meta">${book.format === 'pdf' ? 'PDF' : book.format === 'web' ? esc(w.webExtent(book.chapterCount)) : `${esc(w.chapters(book.chapterCount))} · ${esc(w.chars(book.chars))}`}</span>
       </span>${percent ? `<span class="nv-card-progress">${esc(w.progress(percent / 100))}</span>` : ''}
     </button>`;
   }
@@ -966,7 +946,7 @@ export async function mountNovel(main, ctx) {
               <div class="nv-detail-meta">
                 <h2>${esc(book.title)}</h2>
                 <p class="nv-detail-author">${esc(book.author || book.catalog?.author || w.noAuthor)}</p>
-                <p class="nv-detail-facts">${book.format === 'pdf' ? `PDF · ${esc(w.readingTime)} <span data-nv-time>${esc(readingDuration(detail.seconds, locale, w))}</span>` : `${esc(w.chapters(book.chapterCount))} · ${esc(w.chars(book.chars))} · ${esc((book.languages || '').toUpperCase() || '—')}`}</p>
+                <p class="nv-detail-facts">${book.format === 'pdf' ? `PDF · ${esc(w.readingTime)} <span data-nv-time>${esc(readingDuration(detail.seconds, locale, w))}</span>` : book.format === 'web' ? `${esc(w.webExtent(book.chapterCount))} · ${esc((book.languages || '').toUpperCase())}` : `${esc(w.chapters(book.chapterCount))} · ${esc(w.chars(book.chars))} · ${esc((book.languages || '').toUpperCase() || '—')}`}</p>
                 ${detail.editions?.length > 1 ? editionOptions(detail.editions, id, locale, esc) : ''}
                 ${categoryPicker(book, locale, esc)}
                 <div class="nv-detail-actions">
@@ -1053,7 +1033,8 @@ export async function mountNovel(main, ctx) {
       paint();
     };
     const readButton = detailView.querySelector('[data-nv-read]');
-    readButton.onclick = () => open(startAt?.chapterIdx || 0, startAt?.charOffset || 0, startAt?.page || 0);
+    readButton.onclick = () => book.format === 'web' ? openWebBook(book, startAt?.chapterIdx)
+      : open(startAt?.chapterIdx || 0, startAt?.charOffset || 0, startAt?.page || 0);
     const savedPages = detailView.querySelector('[data-nv-saved-pages]');
     const savedPageList = savedPages && bindPdfSavedPages(savedPages, { id: book.id, locale, openPage: page => open(0, 0, page - 1) });
     disposeSavedPages = savedPageList || undefined;
@@ -1250,8 +1231,103 @@ export async function mountNovel(main, ctx) {
 
   const discoverSettings = openSettings && (() => openSettings('novel-sources'));
 
+  /* ---------------- 发现：统一入口 ----------------
+     标题、来源栏、搜索框常驻；下面的内容按来源换：图书目录（paintDiscovery）或网文（mountWebNovel）。 */
+  let hubSource = readChoice(HUB_KEY, hubSources);
+  let pendingWork = null;
+
+  function hubBody() {
+    if (!bodyEl.querySelector('[data-hub-body]')) mountHub();
+    return bodyEl.querySelector('[data-hub-body]');
+  }
+
+  function mountHub() {
+    const name = id => webText.hub[id];
+    bodyEl.innerHTML = `<div class="nv-hub">
+      <div class="nv-hub-chrome">
+        <header class="nv-hub-head"><h2>${esc(w.discover)}</h2>
+          <div class="nv-discover-links"><button type="button" class="nv-ghost" data-source-local>${esc(sourceText.local)}</button>
+            ${discoverSettings ? `<button type="button" class="nv-ghost" data-source-settings>${esc(sourceText.settings)}</button>` : ''}</div></header>
+        <fieldset class="nv-hub-sources" aria-label="${esc(webText.hub.label)}">${hubSources.map(id => `<label class="nv-hub-source">
+          <input type="radio" name="nv-hub-source" value="${id}" ${id === hubSource ? 'checked' : ''}><strong>${esc(name(id)[0])}</strong><span>${esc(name(id)[1])}</span></label>`).join('')}</fieldset>
+        <form class="nv-hub-search" role="search" data-hub-search><input type="search" name="q" autocomplete="off" spellcheck="false">
+          <button class="nv-primary">${esc(webText.go)}</button></form>
+      </div>
+      <div data-hub-body></div></div>`;
+    const form = bodyEl.querySelector('[data-hub-search]');
+    form.elements.q.value = discoverState.query;
+    bodyEl.querySelector('[data-source-local]').onclick = () => navigateShelf('local');
+    bodyEl.querySelector('[data-source-settings]')?.addEventListener('click', discoverSettings);
+    bodyEl.querySelector('.nv-hub-sources').onchange = event => {
+      hubSource = event.target.value;
+      persistChoice(HUB_KEY, hubSource);
+      clearTimeout(discoverTimer);
+      setDiscoverQuery(form.elements.q.value.trim());
+      syncHub(1);
+    };
+    form.oninput = event => {
+      if (hubSource !== 'catalog' || event.isComposing) return;
+      clearTimeout(discoverTimer);
+      discoverTimer = setTimeout(() => { if (setDiscoverQuery(form.elements.q.value.trim())) fetchDiscovery(1); }, 400);
+    };
+    form.onsubmit = event => {
+      event.preventDefault();
+      clearTimeout(discoverTimer);
+      const changed = setDiscoverQuery(form.elements.q.value.trim());
+      if (hubSource === 'catalog') { if (changed) fetchDiscovery(1); }
+      else if (discoverState.query) webView.search(discoverState.query, true);
+      else webView.setSource(hubSource);
+    };
+  }
+
+  function labelHub() {
+    const input = bodyEl.querySelector('[data-hub-search] input');
+    const ask = hubSource === 'catalog' ? sourceText.search : webText.ask[hubSource];
+    input.placeholder = ask;
+    input.setAttribute('aria-label', ask);
+    for (const option of bodyEl.querySelectorAll('.nv-hub-sources input')) option.checked = option.value === hubSource;
+    sortButton.hidden = hubSource !== 'catalog';
+  }
+
+  function syncHub(pageNumber) {
+    const body = hubBody();
+    labelHub();
+    if (hubSource === 'catalog') {
+      webView?.destroy();
+      webView = null;
+      fetchDiscovery(pageNumber);
+      return;
+    }
+    discoverView?.abort();
+    ++discoverState.request;
+    if (webView) webView.setSource(hubSource);
+    else {
+      const holder = document.createElement('div');
+      body.replaceChildren(holder);
+      const hub = bodyEl.querySelector('.nv-hub');
+      webView = mountWebNovel(holder, { api, locale, esc, toast, source: hubSource,
+        onView: shown => {
+          /* 作品页和对照阅读占满页面：来源栏和工具栏先收起 */
+          hub.toggleAttribute('data-hub-focus', shown !== 'home');
+          toolbar.hidden = shown !== 'home';
+        },
+        onShelfChange: () => { shelf = null; }, onOpenBook: id => navigateShelf('shelf', id),
+        lookup: word => { try { window.__megulitOpenLookup?.(word); } catch { /* 没挂上就算了 */ } } });
+    }
+    if (pendingWork) webView.openWork(pendingWork.id, pendingWork);
+    else if (discoverState.query) webView.search(discoverState.query, false);
+    pendingWork = null;
+  }
+
+  /* 书架上的网文：正文在书源上，从这本书直接进作品页（有进度就接着那一话读），返回时回到这本书 */
+  function openWebBook(book, chapter) {
+    hubSource = 'syosetu';
+    pendingWork = { id: book.remoteId, chapter, leave: () => navigateShelf('shelf', book.id) };
+    navigateShelf('discover');
+  }
+
   function renderDiscovery(result, signal) {
-    paintDiscovery(bodyEl, {
+    paintDiscovery(hubBody(), {
       state: discoverState, result, api, esc, w: sourceText, toast, signal,
       onImported: () => { shelf = null; }, onRead: id => navigateShelf('shelf', id),
       onProvider: source => {
@@ -1259,7 +1335,7 @@ export async function mountNovel(main, ctx) {
         persistChoice(DISCOVER_SOURCE_KEY, source);
         fetchDiscovery(1);
       },
-      onRefresh: () => { void invoke?.('window_action', { action: 'show_home' }).catch(() => {}); fetchDiscovery(discoverState.page); }, onPage: fetchDiscovery, onLocal: () => navigateShelf('local'), onSettings: discoverSettings,
+      onRefresh: () => { void invoke?.('window_action', { action: 'show_home' }).catch(() => {}); fetchDiscovery(discoverState.page); }, onPage: fetchDiscovery,
       onBook: (book, preview, index) => {
         clearTimeout(discoverTimer);
         discoveredBook = { origin: result.host, provider: result.provider, catalog: result.catalog, website: result.website, book, preview, index, scroll: main.scrollTop, proxiedCovers: result.proxiedCovers };
@@ -1278,6 +1354,8 @@ export async function mountNovel(main, ctx) {
       onBack: () => {
         discoveredBook = null;
         toolbar.hidden = false;
+        mountHub();
+        labelHub();
         renderDiscovery(discoverResult, newDiscoveryView());
         main.scrollTop = selection.scroll;
         bodyEl.querySelector(`[data-source-open="${selection.index}"]`)?.focus({ preventScroll: true });
@@ -1306,8 +1384,6 @@ export async function mountNovel(main, ctx) {
       }) } : await api(query ? 'novel_search' : 'novel_discover', { source, query, order, page: pageNumber, preferred });
       if (aliveNow() && !signal.aborted && tab === 'discover' && request === discoverState.request) {
         discoverResult = result;
-        sortButton.hidden = false;
-        searchToggle.hidden = false;
         updateSortOptions();
         renderDiscovery(result, signal);
       }
@@ -1331,20 +1407,18 @@ export async function mountNovel(main, ctx) {
     preview.close();
     if (entry && bookId) { paintDetail(bookId, entry); return; }
     if (reading || bookId || tab !== 'shelf') releaseShelfFlow();
-    if (tab !== 'web') { webView?.destroy(); webView = null; }
-    toolbar.hidden = Boolean(reading || bookId || tab === 'local' || tab === 'web' || discoveredBook);
+    const onHub = tab === 'discover' && !reading && !bookId && !discoveredBook;
+    /* 网文的作品页或阅读页开着时重画不打断它 */
+    if (onHub && webView && bodyEl.querySelector('[data-hub-body]')) return;
+    webView?.destroy();
+    webView = null;
+    toolbar.hidden = Boolean(reading || bookId || tab === 'local' || discoveredBook);
     categories.element.hidden = true;
     if (reading) { openReading(); return; }
     if (bookId) { paintDetail(bookId); return; }
     if (discoveredBook) { showDiscoveryDetail(); return; }
     if (tab === 'local') { paintLocal(); return; }
-    if (tab === 'discover') { fetchDiscovery(discoverState.page); return; }
-    if (tab === 'web') {
-      /* 网文对照：内置 syosetu + linovelib（web/novel-web.js） */
-      if (!webView) webView = mountWebNovel(bodyEl, { api, locale, esc, toast, onBack: () => navigateShelf('shelf'),
-        lookup: word => { try { window.__megulitOpenLookup?.(word); } catch { /* 没挂上就算了 */ } } });
-      return;
-    }
+    if (tab === 'discover') { syncHub(discoverState.page); return; }
     paintShelf();
   }
 
