@@ -116,10 +116,10 @@ export function hostedShelf(host, { api, locale, esc, toast, onRead, onAdded }) 
       button.disabled = true;
       try {
         const book = await approved(() => call(download ? 'download' : 'read', { libraryId: library.id, ref: item.ref }));
-        if (download) { onAdded(); if (revision === generation) { button.textContent = w.done; toast(w.done); } }
+        if (download) { onAdded(); if (revision === generation) toast(w.done); }
         else if (revision === generation) await onRead(book.id, () => revision === generation);
       } catch (e) { if (revision === generation) toast(msg(e)); }
-      finally { if (!download || button.textContent !== w.done) button.disabled = false; }
+      finally { button.disabled = false; }
     };
   }
   function header(target) {

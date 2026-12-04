@@ -208,7 +208,7 @@ async function parseFile(file, bytes) {
   };
 }
 
-function insertBook(db, root, file, book, hash, bytes, downloadDirectory, { id = 'novel-' + hash.slice(0, 16), preview = false, acquired = false } = {}) {
+function insertBook(db, root, file, book, hash, bytes, downloadDirectory, { id = 'novel-' + hash.slice(0, 16), preview = false, acquired = false, restore = false } = {}) {
   const ext = path.extname(file).toLowerCase();
   const createdAt = now();
   let chars = 0;
@@ -283,11 +283,13 @@ function insertBook(db, root, file, book, hash, bytes, downloadDirectory, { id =
       VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
       ON CONFLICT(id) DO UPDATE SET source=excluded.source,title=excluded.title,author=excluded.author,cover=excluded.cover,intro=excluded.intro,
         languages=excluded.languages,word_count=excluded.word_count,chapter_count=excluded.chapter_count,local_path=excluded.local_path,
-        content_hash=excluded.content_hash,original=excluded.original WHERE novels.source='hosted-preview'`).run(
+        content_hash=excluded.content_hash,original=excluded.original WHERE novels.source='hosted-preview' OR novels.id=?`).run(
       id, preview ? 'hosted-preview' : acquired ? 'hosted' : 'local', '', book.title, authorValue, coverName, book.intro || '', '',
       language, chars, book.chapters.length, 'active', sourcePath, hash, createdAt, null,
-      JSON.stringify({ ext, ...pictureMeta, encoding: book.encoding || '', isbn: book.isbn || '', sourceIsbn: book.sourceIsbn || '', aliases: book.aliases || [], series: book.series || null, originalTitle: book.originalTitle || '' })
+      JSON.stringify({ ext, ...pictureMeta, encoding: book.encoding || '', isbn: book.isbn || '', sourceIsbn: book.sourceIsbn || '', aliases: book.aliases || [], series: book.series || null, originalTitle: book.originalTitle || '' }),
+      restore ? id : null
     );
+    if (restore) db.prepare('DELETE FROM novel_chapters WHERE novel_id=? AND idx>=?').run(id, book.chapters.length);
     const insertChapter = db.prepare('INSERT OR REPLACE INTO novel_chapters (novel_id,idx,title,chars,cached_at) VALUES (?,?,?,?,?)');
     book.chapters.forEach((chapter, index) => insertChapter.run(id, index, chapter.title, chapter.chars, createdAt));
     db.exec('RELEASE novel_insert');
@@ -412,10 +414,13 @@ async function importFiles(root, db, paths, { downloadDirectory, onProgress, cat
       const bytes = await fs.promises.readFile(target);
       if (bytes.length > limitOf(ext)) throw Error('NOVEL_FILE_TOO_LARGE');
       const hash = sha1(bytes);
+      // A replacement belongs to the original shelf entry, even if another book now has the same bytes.
+      const restoreId = hosted?.restore ? hosted.id : null;
       const existing = () => {
-        const row = db.prepare("SELECT id,title,source,local_path AS localPath FROM novels WHERE content_hash=? ORDER BY source='local' DESC").get(hash);
+        const row = db.prepare("SELECT id,title,source,local_path AS localPath FROM novels WHERE content_hash=? AND (? IS NULL OR id=?) ORDER BY source='local' DESC").get(hash, restoreId, restoreId);
         if (row?.source === 'hosted-preview' && !hosted?.preview) return null;
-        if (!row || !downloadDirectory || existingFile(row.localPath)) return row;
+        if (!row || (!downloadDirectory && !hosted) || existingFile(row.localPath)) return row;
+        if (!downloadDirectory) return null;
         const sourcePath = storage.saveBook(downloadDirectory, target, bytes);
         try { db.prepare('UPDATE novels SET local_path=? WHERE id=?').run(sourcePath, row.id); }
         catch (error) { storage.discard(sourcePath); throw error; }
@@ -431,7 +436,7 @@ async function importFiles(root, db, paths, { downloadDirectory, onProgress, cat
       if (concurrent) { result.skipped.push({ path: target, ...concurrent, reason: 'DUPLICATE' }); continue; }
       onProgress?.('save');
       const prior = db.prepare("SELECT id FROM novels WHERE content_hash=? AND source='hosted-preview'").get(hash);
-      const summary = insertBook(db, root, target, book, hash, bytes, downloadDirectory, { ...hosted, acquired: Boolean(hosted), id: prior?.id || hosted?.id });
+      const summary = insertBook(db, root, target, book, hash, bytes, downloadDirectory, { ...hosted, acquired: Boolean(hosted), id: restoreId || prior?.id || hosted?.id });
       result.imported.push({ ...summary, path: target });
     } catch (error) {
       result.failed.push({ path: target, error: /^[A-Z_]+$/.test(error?.message || '') ? error.message : 'NOVEL_PARSE_FAILED' });
@@ -914,5 +919,5 @@ module.exports = {
   editionsFor, editionGroups, searchEditionRecords, historyCover,
   importFiles, addRemote, syncRemote, remoteBook, shelf, detail, preview, chapter, findInBook, remove, getProgress, saveProgress, readOnlineInfo, setOnlineInfo, onlineDetails, lookupState,
   bookmarks, addBookmark, removeBookmark, recordEvent, excerpts, addExcerpt, translateExcerpt, removeExcerpt,
-  coverDataUrl, bookCover, cacheOnlineCover, canFetchCover, imageExt, image, sourceFile, pdfRange, savePdfCover, kindOf, limitOf, MAX_FILE
+  coverDataUrl, bookCover, cacheOnlineCover, canFetchCover, imageExt, image, existingFile, sourceFile, pdfRange, savePdfCover, kindOf, limitOf, MAX_FILE
 };

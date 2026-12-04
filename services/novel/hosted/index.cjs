@@ -39,7 +39,7 @@ async function browse(ctx, libraryId, config, query, ref) {
   const target = cursor.target;
   if (!target) throw error('EXPIRED');
   query = cursor.query ?? query;
-  const result = await adapters[config.protocol](conn.client(config), target, query);
+  const result = await adapters[config.protocol](conn.client(config, { root: ctx.root, id: libraryId }), target, query);
   const items = result.items.filter(item => item.title).map(item => ({
     kind: item.kind, title: item.title, author: item.author || '', ref: storeLink(ctx, libraryId, item)
   }));
@@ -63,8 +63,9 @@ async function readPage(ctx, id, number) {
     catch { throw error('EXPIRED'); }
     const config = conn.load(ctx.root, entry.source, ctx.crypt);
     if (!conn.books.includes(config.protocol)) throw error('LIBRARY');
-    const net = conn.client(config);
+    const net = conn.client(config, { root: ctx.root, id: entry.source });
     const item = await resolveItem(config.protocol, net, entry.original);
+    net.checkConnection();
     if (!item.stream || number > item.stream.count) throw error('EXPIRED');
     active = { net, stream: item.stream, source: entry.source };
     rememberStream(ctx, id, active);
@@ -103,9 +104,10 @@ async function offlineFile(net, item) {
 
 async function acquire(ctx, config, source, original, id, save) {
   const { root, db } = ctx;
-  const existing = db.prepare("SELECT id,source FROM novels WHERE id=? AND status='active'").get(id);
-  if (existing && existing.source !== 'hosted-preview') return { id, saved: true };
-  const net = conn.client(config);
+  const existing = db.prepare("SELECT source,local_path FROM novels WHERE id=? AND status='active'").get(id);
+  const shelved = ['hosted', 'local'].includes(existing?.source);
+  if (shelved && library.existingFile(existing.local_path)) return { id, saved: true };
+  const net = conn.client(config, { root, id: source });
   const item = await resolveItem(config.protocol, net, original, save);
   const stream = item.stream;
   if (stream && (!Number.isSafeInteger(stream.count) || stream.count < 1 || stream.count > pictures.maxPages)) throw error('FORMAT');
@@ -116,30 +118,33 @@ async function acquire(ctx, config, source, original, id, save) {
     // Catalog links may be signed. Seal the entry needed to reopen from history after restart.
     const dir = descriptorDirectory(root, id);
     await fs.mkdir(dir, { recursive: true });
+    net.checkConnection();
     try { descriptorVault(ctx, dir).set('entry', JSON.stringify({ source, original })); }
     catch { throw error('VAULT'); }
-    db.prepare("INSERT INTO novels(id,source,title,author,added_at,original) VALUES (?,'hosted-preview',?,?,?,?) " +
-      "ON CONFLICT(id) DO UPDATE SET original=excluded.original,title=excluded.title,author=excluded.author WHERE novels.source='hosted-preview'")
-      .run(id, item.title, item.author || '', Math.floor(Date.now() / 1000), meta);
+    db.prepare("INSERT INTO novels(id,source,title,author,added_at,original) VALUES (?,?,?,?,?,?) " +
+      "ON CONFLICT(id) DO UPDATE SET source=excluded.source,original=excluded.original,title=excluded.title,author=excluded.author,local_path='',content_hash='' " +
+      "WHERE novels.source='hosted-preview' OR ?")
+      .run(id, shelved ? 'hosted' : 'hosted-preview', item.title, item.author || '', Math.floor(Date.now() / 1000), meta, Number(shelved));
     rememberStream(ctx, id, { source, net, stream });
     return { id, saved: false };
   }
+  const keepFile = save || shelved;
   const data = await offlineFile(net, item);
   const parent = path.join(root, 'cache', 'novel-acquisitions');
   await fs.mkdir(parent, { recursive: true });
   const temp = await fs.mkdtemp(path.join(parent, 'book-'));
   try {
     const file = storage.saveBook(temp, item.title + '.' + data.ext, data.bytes);
-    const result = await library.importFiles(root, db, [file], { hosted: { id, preview: !save },
-      downloadDirectory: save ? storage.directoryForDownload(root) : undefined,
+    const result = await library.importFiles(root, db, [file], { hosted: { id, preview: !keepFile, restore: shelved },
+      downloadDirectory: keepFile ? storage.directoryForDownload(root) : undefined,
       catalogue: [item], boundCatalogue: true });
     const book = result.imported[0] || result.skipped[0];
     if (!book) throw Error(result.failed[0]?.error || 'HOSTED_FORMAT');
-    if (save && book.id === id) {
+    if (keepFile && book.id === id) {
       state(ctx).streams.delete(id);
       await fs.rm(descriptorDirectory(root, id), { recursive: true, force: true });
     }
-    return { id: book.id, saved: save || ['hosted', 'local'].includes(book.source) };
+    return { id: book.id, saved: keepFile || ['hosted', 'local'].includes(book.source) };
   } finally { await fs.rm(temp, { force: true, recursive: true }); }
 }
 

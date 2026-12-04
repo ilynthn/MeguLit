@@ -97,6 +97,11 @@ test('shelf accepts a dropped directory, offers a private library beside local m
   await waitForReader(browser, '!!document.querySelector("[data-hub-body] .nv-hosted-source")');
   await browser.evaluate('const f=document.querySelector("[data-hub-search]");f.elements.q.value="private letters";f.requestSubmit()');
   await waitForReader(browser, '!!document.querySelector("[data-hub-body] [data-read]")');
+  for (const count of [2, 3]) {
+    await browser.evaluate('document.querySelector("[data-hub-body] [data-download]").click()');
+    await waitForReader(browser, '!!document.querySelector("[data-hub-body] [data-download]:enabled")');
+    assert.equal(downloads, count, 'the same result can check its offline copy again');
+  }
   await browser.evaluate('document.querySelector(".nv-hub-sources input[value=catalog]").click()');
   assert.equal(await browser.evaluate('document.querySelector("[data-hub-search] input").value'), '');
   assert.ok(!publicCatalog.includes('private letters'));

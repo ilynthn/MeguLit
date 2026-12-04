@@ -109,9 +109,14 @@ function hasUrlCredential(url, protocol) {
   return /\/(?:api\/opds|opds\/v\d+\/key)\/[^/]+/i.test(pathname);
 }
 
-function client(config) {
+function client(config, { root, id } = {}) {
   const origin = new URL(config.address);
+  const profile = id && path.join(folder(root, id), 'profile.json');
+  function checkConnection() {
+    if (profile && !fs.existsSync(profile)) throw error('LIBRARY');
+  }
   async function stream(href, options = {}, redirects = 0) {
+    checkConnection();
     const url = sameOrigin(config.address, href);
     const { method = 'GET', headers: extra, payload, credentials = true, signal } = options;
     const headers = { ...extra };
@@ -173,7 +178,7 @@ function client(config) {
     } catch (e) { throw /^HOSTED_[A-Z]+$/.test(e.message) ? e : error('NETWORK'); }
     finally { res.body.destroy(); }
   }
-  return { address: config.address, stream, request, async json(href, body, options) {
+  return { address: config.address, checkConnection, stream, request, async json(href, body, options) {
     const { bytes } = await request(href, { ...options, body, accept: 'application/json' });
     try { return JSON.parse(bytes); } catch { throw error('RESPONSE'); }
   } };

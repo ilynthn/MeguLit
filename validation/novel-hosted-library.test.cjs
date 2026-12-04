@@ -173,8 +173,8 @@ test('signed page links discovered later require consent for their saved origin 
       links: [{ rel: 'http://vaemendis.net/opds-pse/stream', href: '/page/{pageNumber}?token=sample', count: 1 }] }] };
   });
   const connections = require('../services/remote-connections.cjs'), client = connections.client;
-  t.mock.method(connections, 'client', config => {
-    const net = client(config);
+  t.mock.method(connections, 'client', (config, profile) => {
+    const net = client(config, profile);
     return { ...net, request(href, options) {
       if (href.includes('token=') && !config.allowHttp) throw connections.error('INSECURE');
       return net.request(href, options);
@@ -220,6 +220,78 @@ test('OPDS PDF uses the range reader and retains progress after a failed downloa
   assert.ok(enrich.mock.calls.every(c => !c.arguments[2].includes(id)));
   assert.ok(classify.mock.calls.every(c => !c.arguments[2].includes(id)));
   assert.equal((await f.call('novel_detail', { id })).progress.page, 1);
+});
+
+test('missing downloaded PDF can be acquired and read again under the same shelf and learning records', async t => {
+  let bytes = Buffer.from('%PDF-1.4\n1 0 obj <</Type/Catalog>> endobj\n%%EOF');
+  const f = await fixture(t, ({ url }) => url.pathname === '/volume.pdf' ? bytes : {
+    metadata: { title: 'Library' }, publications: [{ metadata: { title: '文集', identifier: 'volume' },
+      links: [{ rel: 'http://opds-spec.org/acquisition', type: 'application/pdf', href: '/volume.pdf' }] }]
+  });
+  const api = await f.configure('opds');
+  const { ref } = (await api('browse')).items[0];
+  const { id } = await api('download', { ref });
+  const detail = () => f.call('novel_detail', { id });
+  const fileRequests = () => f.requests.filter(r => r.url.pathname === '/volume.pdf').length;
+  const first = (await detail()).book.localPath;
+  await f.call('novel_progress_save', { id, page: 1, percent: 1 });
+  const excerpt = await f.call('novel_excerpt_add', { id, page: 1, text: '猫がいます。' });
+  assert.deepEqual(await api('download', { ref }), { id, saved: true });
+  assert.equal(fileRequests(), 1, 'an available offline copy is reused');
+  fs.renameSync(first, path.join(f.root, 'moved.pdf'));
+  assert.deepEqual(await api('download', { ref }), { id, saved: true });
+  assert.equal(fileRequests(), 2, 'adding the moved book again must fetch its file');
+  const recovered = (await detail()).book.localPath;
+  assert.deepEqual(fs.readFileSync(recovered), bytes);
+  fs.unlinkSync(recovered);
+  bytes = Buffer.from('%PDF-1.7\n1 0 obj <</Type/Catalog/Version/1.7>> endobj\n%%EOF');
+  assert.equal((await api('read', { ref })).id, id);
+  assert.equal(fileRequests(), 3, 'opening the missing PDF must recover the current file');
+  const read = await f.call('novel_pdf', { id, begin: 0, end: bytes.length });
+  assert.equal(read.data, bytes.toString('base64'));
+  assert.equal((await detail()).progress.page, 1);
+  assert.equal((await f.call('novel_excerpts', { id }))[0].id, excerpt.id);
+  assert.deepEqual((await f.call('novel_shelf')).books.map(book => book.id), [id]);
+});
+
+test('missing downloaded comic still opens by page and can be saved offline again', async t => {
+  const f = await fixture(t, ({ url }) => recorded[decodeURIComponent(url.pathname + url.search)] || picture(url));
+  const api = await f.configure('opds', '/opds/v2/catalog');
+  const ref = (await api('browse', { query: '星の旅' })).items.find(item => item.kind === 'book').ref;
+  const { id } = await api('download', { ref });
+  fs.unlinkSync((await f.call('novel_detail', { id })).book.localPath);
+  const requests = f.requests.length;
+  assert.deepEqual(await api('read', { ref }), { id, saved: false });
+  assert.deepEqual((await f.call('novel_shelf')).books.map(book => book.id), [id]);
+  assert.equal((await f.call('novel_picture_page', { id, page: 2 })).data, b.toString('base64'));
+  assert.ok(f.requests.slice(requests).every(r => !r.url.pathname.endsWith('/file')), 'online reading only fetches pages');
+  assert.deepEqual(await api('download', { ref }), { id, saved: true });
+  const offline = f.requests.length;
+  assert.equal((await f.call('novel_picture_page', { id, page: 1 })).data, a.toString('base64'));
+  assert.equal(f.requests.length, offline);
+});
+
+for (const redirect of [false, true]) test('removing a connection during preview resolution rejects ' +
+    (redirect ? 'a manifest redirect' : 'the resolved page stream'), async t => {
+  let removeDuringManifest;
+  const f = await fixture(t, async ({ url }, res) => {
+    if (url.pathname.endsWith('/manifest') && removeDuringManifest) {
+      await removeDuringManifest();
+      if (redirect) return res.writeHead(302, { Location: '/revoked-manifest' }).end();
+    }
+    return recorded[decodeURIComponent(url.pathname + url.search)] || picture(url);
+  });
+  const api = await f.configure('opds', '/opds/v2/catalog', { auth: 'key', secret: randomBytes(16).toString('hex') });
+  const ref = (await api('browse', { query: '星の旅' })).items.find(item => item.kind === 'book').ref;
+  const { id } = await api('read', { ref });
+  const { libraryId } = await f.call('novel_picture_page', { id });
+  const reopened = { root: f.root, db: f.db, crypt: f.crypt, runtime: {} };
+  const page = number => dispatch({ action: 'novel_picture_page', id, page: number }, reopened);
+  removeDuringManifest = () => dispatch({ action: 'novel_hosted_library', operation: 'remove', libraryId }, reopened);
+  await assert.rejects(page(1), /HOSTED_LIBRARY/);
+  await assert.rejects(page(2), /HOSTED_LIBRARY/);
+  const paths = f.requests.map(r => r.url.pathname);
+  assert.ok(!paths.some(p => /\/pages\/\d+$/.test(p) || p === '/revoked-manifest'));
 });
 
 test('OPDS full entry, relative links, repeated downloads, foreign origins and invalid feeds', async t => {
