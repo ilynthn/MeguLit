@@ -100,6 +100,15 @@ function sameOrigin(address, href, base = address) {
   return url;
 }
 
+function hasUrlCredential(url, protocol) {
+  if ([...url.searchParams.keys()].some(key => /token|sign|auth|secret|pass|api.?key|credential|^key$|^sig$|^ticket$/i.test(key))) return true;
+  if (protocol !== 'opds') return false;
+  let pathname;
+  try { pathname = decodeURIComponent(url.pathname); } catch { throw error('ADDRESS'); }
+  // Kavita embeds the API key directly after /api/opds/, including behind a reverse proxy.
+  return /\/(?:api\/opds|opds\/v\d+\/key)\/[^/]+/i.test(pathname);
+}
+
 function client(config) {
   const origin = new URL(config.address);
   async function stream(href, options = {}, redirects = 0) {
@@ -113,9 +122,8 @@ function client(config) {
         else headers['X-API-Key'] = config.secret;
       }
     }
-    const signed = [...url.searchParams.keys()].some(key => /token|sign|auth|secret|pass|api.?key|credential|^key$|^sig$|^ticket$/i.test(key));
-    const restricted = url.protocol === 'http:' && !config.allowHttp && (config.auth !== 'none' || origin.search ||
-      signed || /\/(?:api\/opds|opds\/v\d+\/key)\//i.test(url.pathname));
+    const restricted = url.protocol === 'http:' && !config.allowHttp &&
+      (config.auth !== 'none' || hasUrlCredential(origin, config.protocol) || hasUrlCredential(url, config.protocol));
     const host = url.hostname.replace(/^\[|\]$/g, '');
     if (restricted && net.isIP(host) && !localIp(host)) throw error('INSECURE');
     // Check the records actually handed to the socket. DNS must not be resolved a second time.

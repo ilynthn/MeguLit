@@ -13,6 +13,17 @@ export function connectionError(reason, t) {
   const code = String(reason?.message || reason).match(/HOSTED_([A-Z]+)/)?.[1];
   return ({ INSECURE:t.insecure, AUTH:t.invalid, ADDRESS:t.invalid, VAULT:t.vault, ORIGIN:t.forbidden })[code] || t.failed;
 }
+export function httpConsentButton(locale, origin, onApprove, onError) {
+  const button = document.createElement('button');
+  button.type = 'button'; button.className = 'secondary';
+  button.textContent = connectionWords(locale).confirm + ' · ' + origin;
+  button.onclick = async () => {
+    button.disabled = true;
+    try { await onApprove(origin); } catch (e) { onError(e); }
+    finally { button.disabled = false; }
+  };
+  return button;
+}
 function desktopCall(action, params) {
   const invoke = window.__MEGULIT_TEST_TRANSPORT__ || window.__TAURI_INTERNALS__?.invoke;
   return invoke('service', { request:{ action, ...params } });

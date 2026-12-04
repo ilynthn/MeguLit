@@ -58,3 +58,21 @@ test('credentials can only reach the configured origin, with public plaintext bl
   assert.equal(c.settings({ protocol:'smb', address:'\\\\nas\\Games' }).address,'\\\\nas\\Games');
 });
 
+test('anonymous OPDS recognizes a Kavita key in its path and permits ordinary HTTP paging', async t => {
+  const server = http.createServer((req, res) => res.end('catalog'));
+  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+  t.after(() => server.close());
+  const local = 'http://127.0.0.1:' + server.address().port;
+  const route = '/reader/api/opds/fixture-key';
+  const client = (address, allowHttp = false) => c.client(c.settings({ address, protocol:'opds', auth:'none', allowHttp }));
+  assert.equal((await client(local + route).request(route + '/libraries')).bytes.toString(), 'catalog');
+  const publicOrigin = 'http://192.0.2.1';
+  const options = { signal:AbortSignal.abort(Error('reached transport')) };
+  await assert.rejects(client(publicOrigin + route).stream(route, options), /HOSTED_INSECURE/);
+  await assert.rejects(client(publicOrigin).stream(route + '/series?query=test', options), /HOSTED_INSECURE/);
+  await assert.rejects(client(publicOrigin).stream('/reader/%61pi/opds/fixture-key', options), /HOSTED_INSECURE/);
+  await assert.rejects(client(publicOrigin + route, true).stream(route, options), /reached transport/);
+  const paging = '/opds?page=0&size=30&query=example';
+  await assert.rejects(client(publicOrigin + paging).stream(paging, options), /reached transport/);
+});
+
