@@ -28,6 +28,7 @@
    "items": [
     {"name": "Tauri · Wry", "note": {"zh": "桌面外壳", "en": "Desktop shell", "ja": "デスクトップシェル"}, "match": ["Tauri"], "url": "https://github.com/tauri-apps/tauri"},
     {"name": "Serde", "match": ["Serde"], "url": "https://github.com/serde-rs/serde"},
+    {"name": "sax-js", "by": "Isaac Z. Schlueter & contributors", "note": {"zh": "解析 WebDAV 文件列表和 OPDS 书目的 XML 响应 · BlueOak-1.0.0", "en": "XML parser for WebDAV file listings and OPDS catalogs · BlueOak-1.0.0", "ja": "WebDAV のファイル一覧と OPDS カタログに使う XML パーサー · BlueOak-1.0.0"}, "match": ["sax-js"], "url": "https://github.com/isaacs/sax-js"},
     {"name": "PDF.js", "by": "Mozilla", "note": {"zh": "书架里的 PDF 阅读器", "en": "The PDF reader in the bookshelf", "ja": "本棚の PDF リーダー"}, "match": ["PDF.js"], "url": "https://github.com/mozilla/pdf.js"},
     {"name": "Tesseract.js", "by": "Naptha", "note": {"zh": "扫描 PDF 的文字识别", "en": "Text recognition for scanned PDFs", "ja": "スキャン PDF の文字認識"}, "match": ["Tesseract.js 6.0.1"], "url": "https://github.com/naptha/tesseract.js"},
     {"name": "Comic Text Detector", "by": "dmMaze", "note": {"zh": "定位漫画文字区域", "en": "Detects text regions in manga", "ja": "漫画の文字領域を検出"}, "match": ["Comic Text Detector"], "url": "https://github.com/dmMaze/comic-text-detector"},
