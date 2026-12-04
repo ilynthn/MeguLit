@@ -27,8 +27,8 @@ async function withApp(call,run){
 test('reader notice: not on 文库 / 首页 / 学习 / 日报, shown in the page flow on 游戏库 with a working 重新连接',{skip:!hasEdge&&'Edge not installed',timeout:CI?400000:180000},async()=>{
  await withApp((request,service)=>request.action==='reader_status'?{error:'READER_NATIVE_MISSING'}:service.call(request),async cdp=>{
   /* the reader status arrives after the home window is ready */
-  await cdp.evaluate(`new Promise(resolve=>{const panel=document.querySelector('#reader-notice');if(panel.title)return resolve(1);
-   const changed=new MutationObserver(()=>{changed.disconnect();resolve(1);});changed.observe(panel,{attributes:true,attributeFilter:['title']});})`);
+  await cdp.evaluate(`new Promise(resolve=>{const panel=document.querySelector('#reader-notice');if(panel.dataset.tooltip)return resolve(1);
+   const changed=new MutationObserver(()=>{changed.disconnect();resolve(1);});changed.observe(panel,{attributes:true,attributeFilter:['data-tooltip']});})`);
   await cdp.evaluate(`(()=>{document.querySelectorAll('dialog').forEach(d=>{try{d.close();}catch{}d.remove();});const t=window.__MEGULIT_TEST_TRANSPORT__;window.__commands=[];
    window.__MEGULIT_TEST_TRANSPORT__=(command,args)=>{window.__commands.push(command);return t(command,args);};return 1;})()`);
   assert.equal((await cdp.evaluate(SEEN)).shown,false,'首页: no notice over the totals');
