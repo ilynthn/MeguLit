@@ -67,7 +67,7 @@ test('Alt+T 关于: QQ group number with 复制, and 二维码 opens the home ca
   await click(s.copy);s=await cdp.evaluate(STATE);assert.deepEqual(s.copied,['1131267542'],'复制 copies the number');assert.equal(s.state,'已复制');
   await sleep(2000);assert.equal((await cdp.evaluate(STATE)).state,'','已复制 goes away');
   await cdp.send('Input.dispatchMouseEvent',{type:'mouseMoved',x:s.qr[0],y:s.qr[1]});await sleep(500);assert.ok(!(await cdp.evaluate(STATE)).open,'hover alone does not open it');
-  await click(s.qr);await sleep(400);s=await cdp.evaluate(STATE);
+  await click(s.qr);await cdp.evaluate("document.querySelector('.megulit-qq-pop .qq-qr').decode()");s=await cdp.evaluate(STATE);
   assert.ok(s.open&&s.expanded==='true','二维码 opens the card');
   assert.ok(s.sameCard,'the home capsule\'s card (qqCardHTML), not another one');assert.ok(s.qrLoaded,'the QR picture loads');
   assert.ok(s.outsidePanel,'the card is not inside the scrolling panel');

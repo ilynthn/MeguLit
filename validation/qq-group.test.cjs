@@ -85,7 +85,8 @@ window.ready=true;</script>`;
   const box=await cdp.evaluate(`(()=>{const r=document.querySelector('.qq-pill').getBoundingClientRect();return [r.left+r.width/2,r.top+r.height/2]})()`);
   const mouse=(type,x,y)=>cdp.send('Input.dispatchMouseEvent',{type,x,y,button:type==='mouseMoved'?'none':'left',buttons:type==='mousePressed'?1:0,clickCount:1});
   {const first=await state();assert.deepEqual([first.open,first.expanded],[false,'false'],'closed at first');}
-  await mouse('mouseMoved',box[0],box[1]);await new Promise(r=>setTimeout(r,300));
+  await mouse('mouseMoved',box[0],box[1]);
+  await cdp.evaluate("document.querySelector('.qq-card .qq-qr').decode()");
   let s=await state();assert.equal(s.open,true,'pointing opens it');assert.equal(s.expanded,'true');assert.equal(s.qr,true,'the QR code loads');
   await mouse('mouseMoved',5,590);await new Promise(r=>setTimeout(r,800));
   assert.equal((await state()).open,false,'leaving closes it');
