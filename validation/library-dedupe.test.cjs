@@ -161,3 +161,23 @@ test('a scene copy failure leaves game and sentence identities unchanged', t => 
  assert.equal(active(db).length,2);
  assert.equal(db.prepare('SELECT game_id FROM saved_sentences').get().game_id,'duplicate');
 });
+
+test('removed naming edition yields its automatic collection title to a surviving install',t=>{
+ const {root,write,open}=fixture(t);
+ let db=open();
+ insert(db,'a','Temporary edition',write('Old/a.exe'),{key:'old',vndbId:'v123'},{launched:10});
+ insert(db,'b','Current title',write('New/b.exe'),{key:'new',vndbId:'v123'});
+ db.close();db=open();
+ const collection=series.snapshot(db,root).series[0];
+ assert.equal(collection.name,'Temporary edition');
+ db.prepare('UPDATE games SET hidden_at=1 WHERE id=?').run('a');
+ db.close();db=open();
+ assert.equal(series.snapshot(db,root).series[0].name,'Temporary edition','hiding is reversible');
+ db.prepare('UPDATE games SET removed_at=1 WHERE id=?').run('a');
+ db.close();db=open();
+ assert.equal(series.snapshot(db,root).series[0].name,'Current title');
+ assert.equal(series.snapshot(db,root).series[0].id,collection.id);
+ series.handle(db,root,{action:'series_update',id:collection.id,values:{name:'My own collection'}});
+ dedupe.dedupe(db,root);
+ assert.equal(series.snapshot(db,root).series[0].name,'My own collection');
+});

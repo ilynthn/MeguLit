@@ -91,6 +91,27 @@ function edition(entry,all,isTranslated){
  else if(lib.release_date&&!all.every(e=>(e.o.library||{}).release_date===lib.release_date))parts.push(String(lib.release_date).slice(0,4));
  return (parts.length?parts.join(' · '):path.basename(dir)||row.title||'').slice(0,100);
 }
+function editionTitle(title){
+ const full=String(title||'').trim();
+ return (full.replace(/\s*\(?v(?:er)?\.?\s?\d+(?:\.\d+)+\)?$/i,'').trim()||full).slice(0,200);
+}
+/* Keep the collection id, cover, ordering and edition notes. Only replace a name
+   that belongs to a retired member and is no longer supported by a live edition. */
+function refreshEditionTitles(db){
+ const rows=db.prepare(`SELECT s.id,s.name,g.title,g.removed_at
+   FROM series s JOIN series_memberships m ON m.series_id=s.id JOIN games g ON g.id=m.game_id
+   WHERE s.source='automatic' AND s.recognition_key LIKE 'work:%'
+   ORDER BY s.id,g.hidden_at IS NOT NULL,m.custom_order,g.id`).all();
+ const update=db.prepare('UPDATE series SET name=?,updated_at=? WHERE id=?');
+ for(const members of Map.groupBy(rows,row=>row.id).values()){
+  const {id,name}=members[0],active=members.filter(row=>row.removed_at==null);
+  if(!active.length||active.some(row=>editionTitle(row.title)===name))continue;
+  if(members.some(row=>row.removed_at!=null&&editionTitle(row.title)===name)){
+   const next=active.map(row=>editionTitle(row.title)).find(Boolean);
+   if(next)update.run(next,Date.now(),id);
+  }
+ }
+}
 /* installs of one work: one automatic 合集, each card noting its edition */
 function collect(db,root,group){
  const enabled=require('./store.cjs').readJSON(path.join(root||'','data/config/library.json')).autoSeries!==false;if(!enabled)return null;
@@ -107,7 +128,7 @@ function collect(db,root,group){
  if(!series){
   const lib=lead.o.library||{},id='series-'+crypto.randomUUID();
   db.prepare('INSERT INTO series(id,name,original_name,aliases,developer,recognition_key,source,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?)')
-   .run(id,String(lead.row.title||'').replace(/\s*\(?v(?:er)?\.?\s?\d+(?:\.\d+)+\)?$/i,'').trim().slice(0,200)||String(lead.row.title||'').slice(0,200)||id,'','[]',String(lib.developer||'').slice(0,200),key,'automatic',t,t);
+   .run(id,editionTitle(lead.row.title)||id,'','[]',String(lib.developer||'').slice(0,200),key,'automatic',t,t);
   series=db.prepare('SELECT * FROM series WHERE id=?').get(id);
  }
  const isTranslated=translatedTest(),notes=new Map(scored.map(e=>[e.row.id,edition(e,scored,isTranslated)]));
@@ -137,7 +158,11 @@ function dedupe(db,root,{now=Math.floor(Date.now()/1000),makeBackup=true}={}){
   if(installs.length){db.exec('BEGIN IMMEDIATE');try{for(const g of installs)out.merged.push(mergeInstall(db,root,g,now));db.exec('COMMIT');}catch(error){try{db.exec('ROLLBACK');}catch{}throw error;}}
  }
  const {works}=plan(db);
- if(works.length){db.exec('BEGIN IMMEDIATE');try{for(const g of works){const r=collect(db,root,g);if(r)out.collections.push(r);}db.exec('COMMIT');}catch(error){try{db.exec('ROLLBACK');}catch{}throw error;}}
+ db.exec('BEGIN IMMEDIATE');try{
+  refreshEditionTitles(db);
+  for(const g of works){const r=collect(db,root,g);if(r)out.collections.push(r);}
+  db.exec('COMMIT');
+ }catch(error){try{db.exec('ROLLBACK');}catch{}throw error;}
  return out;
 }
 /* a rescan rebuilds library.variants from one folder; programs merged in from a duplicate row stay known */
