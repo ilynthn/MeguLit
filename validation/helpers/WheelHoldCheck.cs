@@ -3,6 +3,7 @@
 // MeguLit's control socket as the Unity text plugin does and hands every line to the plugin's own wheel code
 // (native/unitytext/WheelHold.cs, found by reflection: a build without that file is a game with no wheel protection).
 // stdin: "wheel <delta>" moves the wheel once; stdout answers "read <n>": how many wheels the game read. "quit" ends.
+//        "wait-mode <n>" waits for the plugin's wheel mode and replies with the actual mode, also on timeout.
 //        "key" presses a key once: "read <n>" counts the ways it reached the game (2: its Raw Input packet and its WM_KEYDOWN).
 //        A key is never injected: it is always handed to the game's message filter, in both modes.
 //   WheelHoldCheck <port>        the wheel is a Raw Input packet handed to the game's message filter: nothing touches the desktop
@@ -42,6 +43,8 @@ public class WheelHoldCheck : NativeWindow {
   var method = Plugin.GetMethod(name, types);
   return method == null ? null : method.Invoke(null, args);
  }
+
+ static int? CurrentMode() { return (int?)Call("get_Mode"); }
 
  // the game: every wheel that reaches its window procedure in a Raw Input packet is read
  protected override void WndProc(ref Message m) {
@@ -117,7 +120,11 @@ public class WheelHoldCheck : NativeWindow {
   Console.WriteLine("ready " + (Plugin == null ? "unprotected" : "plugin"));
   string request;
   while ((request = Console.ReadLine()) != null && request != "quit")
-   if (request == "key") Console.WriteLine("read " + KeyPress());
+   if (request.StartsWith("wait-mode ")) {
+    int expected = int.Parse(request.Substring("wait-mode ".Length));
+    SpinWait.SpinUntil(() => CurrentMode() == expected, 10000);
+    Console.WriteLine("mode " + CurrentMode());
+   } else if (request == "key") Console.WriteLine("read " + KeyPress());
    else if (request.StartsWith("wheel ")) { int delta = int.Parse(request.Substring(6)); Console.WriteLine("read " + (live ? Live(delta) : Simulated(delta))); }
   return 0;
  }

@@ -6,7 +6,7 @@
    messages go through the reader service to the Unity plugin's control socket, and a stand-in game on that socket, running
    the plugin's own wheel code, says whether it read the wheel. */
 const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),os=require('node:os'),path=require('node:path'),vm=require('node:vm'),{spawn,spawnSync}=require('node:child_process');
-const root=path.join(__dirname,'..'),settle=()=>new Promise(r=>setTimeout(r,150));
+const root=path.join(__dirname,'..');
 
 /* the installed interaction module on a small stand-in page */
 function page(send){
@@ -42,15 +42,27 @@ async function scenario(t,live,sourceOnly=false){
  game.stdout.on('data',d=>{text+=d;let i;while((i=text.indexOf('\n'))>=0){const line=text.slice(0,i).trim();text=text.slice(i+1);waiting.shift()?.(line);}});
  const answer=()=>new Promise((resolve,reject)=>{const timer=setTimeout(()=>reject(Error('the game stand-in did not answer')),20000);waiting.push(line=>{clearTimeout(timer);resolve(line);});});
  assert.match(await answer(),/^ready /);
+ const request=command=>{const reply=answer();game.stdin.write(command+'\n');return reply;};
+ const waitForMode=async mode=>{
+  assert.equal(await request('wait-mode '+mode),'mode '+mode,'the plugin must apply the wheel owner before input');
+ };
+ // Pointer moves publish their mode synchronously. For a deferred DOM update or a session release, wait for its target mode explicitly.
+ let pointerMode=0;
+ const input=async(command,mode=pointerMode)=>{
+  await waitForMode(mode);
+  return Number((await request(command)).replace('read ',''));
+ };
  /* the game's side of one wheel notch: 1 = the game read it (and would advance), 0 = it never saw it */
- const wheel=async delta=>{await settle();const line=answer();game.stdin.write('wheel '+delta+'\n');return Number((await line).replace('read ',''));};
-
+ const wheel=(delta,mode)=>input('wheel '+delta,mode);
  /* one key press: 2 = the game got it (its Raw Input packet and its WM_KEYDOWN), 0 = it never saw it */
- const key=async()=>{await settle();const line=answer();game.stdin.write('key\n');return Number((await line).replace('read ',''));};
+ const key=()=>input('key');
 
  const hooks=Object.create(HookNative.prototype);hooks.textPath=session;
  const reader={active:()=>true,gal:{hooks}};
- const p=page(message=>{if(message.type!=='galHitRegions')Reader.prototype.message.call(reader,message).catch(()=>{});});
+ const p=page(message=>{
+  if(message.type==='galWheelHold')pointerMode=message.mode;
+  if(message.type!=='galHitRegions')Reader.prototype.message.call(reader,message).catch(()=>{});
+ });
  // the card of the report: its Weblio entry is taller than the card and already scrolled to the bottom
  const box={left:50,top:50,right:200,bottom:200,width:150,height:150},far={left:500,top:500,right:600,bottom:600,width:100,height:100};
  const card=el('.megulit-selection-card',box,[],{scrollHeight:900,clientHeight:150,scrollTop:750}),line=el('.char-token',far,['.sentence-window']);
@@ -80,9 +92,9 @@ async function scenario(t,live,sourceOnly=false){
  p.pointer(100,100);
  assert.equal(await wheel(-1),0);
  p.state.cards=[];p.state.at=line;p.changed();
- assert.equal(await wheel(-1),1,'the card closed under a resting pointer: the game reads the wheel again');
+ assert.equal(await wheel(-1,0),1,'the card closed under a resting pointer: the game reads the wheel again');
  p.state.cards=[card];p.state.at=card;p.changed();
- assert.equal(await wheel(-1),0,'a card that opens under a resting pointer holds the wheel');
+ assert.equal(await wheel(-1,1),0,'a card that opens under a resting pointer holds the wheel');
  for(const [label,selector] of [['backlog','.megulit-backlog'],['Alt+T menu','.megulit-cn-dialog'],['settings dropdown','.mg-select-pop'],['capsule button','.mg-cap'],['onboarding card','.mg-tour']]){
   p.state.cards=[];p.state.at=el('button',box,[selector]);p.pointer(100,100);
   assert.equal(await wheel(-1),0,label+': the game must not receive the wheel');
@@ -93,14 +105,15 @@ async function scenario(t,live,sourceOnly=false){
   p.pointer(550,550);assert.equal(await wheel(1),1,selector+': the game owns the wheel beside the notice');
  }
  p.state.cards=[card];p.state.at=card;p.pointer(100,100);
+ await waitForMode(1);
  if(sourceOnly){
   session.canSource=()=>false;session.push();
-  assert.equal(await wheel(-1),1,'revoking the bound IL2CPP session releases the wheel');
+  assert.equal(await wheel(-1,0),1,'revoking the bound IL2CPP session releases the wheel');
   session.canSource=owner=>owner.pid===game.pid;session.push();
   assert.equal(await wheel(-1),0,'the same authorized game resumes with the current pointer owner');
  }
  await session.stop();
- assert.equal(await wheel(-1),1,'the reader stopped: the wheel is the game\'s');
+ assert.equal(await wheel(-1,0),1,'the reader stopped: the wheel is the game\'s');
 }
 
 test('a wheel over the lookup card does not reach a Unity game that reads Raw Input',{skip:process.platform!=='win32'},t=>scenario(t,false));
