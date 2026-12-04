@@ -181,4 +181,4 @@ const controlled = fn => async (...args) => {
   try { return await fn(...args); }
   catch (e) { throw /^(?:HOSTED|NOVEL)_[A-Z_]+$/.test(e?.message) ? e : error('RESPONSE'); }
 };
-module.exports = { dispatch: controlled(dispatch), readPage: controlled(readPage) };
+module.exports = { dispatch: controlled(dispatch), readPage: controlled(readPage), invalidate: runtime => stores.delete(runtime) };

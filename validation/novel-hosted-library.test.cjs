@@ -18,7 +18,8 @@ const comic = zip([{ name: '10.gif', data: b }, { name: '2.png', data: a }]);
 
 async function fixture(t, serve) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'novel-hosted-'));
-  const db = openStore(root), runtime = {}, values = new Map(), requests = [];
+  let db = openStore(root);
+  const runtime = {}, values = new Map(), requests = [];
   const crypt = (action, value) => {
     if (action === 'open') return values.get(value);
     const id = randomBytes(16).toString('hex'); values.set(id, value); return id;
@@ -37,11 +38,12 @@ async function fixture(t, serve) {
     } catch { res.writeHead(500).end(); }
   }).listen(0, '127.0.0.1');
   await once(server, 'listening');
-  t.after(async () => { await new Promise(resolve => server.close(resolve)); db.close(); fs.rmSync(root, { recursive: true, force: true }); });
+  t.after(async () => { await new Promise(resolve => server.close(resolve)); db?.close(); fs.rmSync(root, { recursive: true, force: true }); });
   const address = 'http://127.0.0.1:' + server.address().port;
   const call = (action, request = {}) => dispatch({ action, ...request }, { root, db, runtime, crypt });
   const hosted = request => call('novel_hosted_library', request);
-  return { root, db, runtime, crypt, address, requests, call, hosted,
+  return { root, get db() { return db; }, runtime, crypt, address, requests, call, hosted,
+    closeStore() { db.close(); db = null; }, reopenStore() { db = openStore(root); },
     reopenPage: (id, page) => dispatch({ action: 'novel_picture_page', id, page }, { root, db, runtime: {}, crypt }),
     async configure(protocol, location = '', auth = {}) {
     const entry = await hosted({ operation: 'save', protocol, address: address + location, ...auth });
@@ -253,4 +255,37 @@ test('OPDS full entry, relative links, repeated downloads, foreign origins and i
   await assert.rejects(f.hosted({ operation: 'remove', libraryId: game.id }), /HOSTED_LIBRARY/);
   assert.equal(shared.list(f.root, shared.games)[0].id, game.id);
   await assert.rejects(f.hosted({ operation: 'save', protocol: 'webdav', address: f.address }), /HOSTED_LIBRARY/);
+});
+
+test('applying a backup drops live page credentials and catalog links while a failed restore preserves the session', async t => {
+  const f = await fixture(t, ({ url }) => recorded[decodeURIComponent(url.pathname + url.search)] || picture(url));
+  const previous = process.env.MEGULIT_ROOT;
+  process.env.MEGULIT_ROOT = f.root;
+  let bridge;
+  try { bridge = require('../services/bridge.cjs').dispatch; }
+  finally {
+    if (previous === undefined) delete process.env.MEGULIT_ROOT;
+    else process.env.MEGULIT_ROOT = previous;
+  }
+  const api = await f.configure('opds', '/opds/v2/catalog');
+  const ref = (await api('browse', { query: '星の旅' })).items.find(i => i.kind === 'book').ref;
+  const { id } = await api('read', { ref });
+  const firstPage = () => f.call('novel_picture_page', { id, page: 1 });
+  assert.equal((await firstPage()).data, a.toString('base64'));
+  const archive = path.join(f.root, 'shelf.megulitbak');
+  await bridge({ action: 'backup_export', path: archive }, f.runtime);
+  const preview = await bridge({ action: 'backup_preview', path: archive }, f.runtime);
+  await assert.rejects(bridge({ action: 'backup_apply', id: 'missing' }, f.runtime), /INVALID_BACKUP/);
+  assert.equal((await firstPage()).data, a.toString('base64'));
+  f.closeStore();
+  const restored = await bridge({ action: 'backup_apply', id: preview.id }, f.runtime);
+  f.reopenStore();
+  assert.equal((await f.call('novel_picture_page', { id })).count, 2);
+  const requests = f.requests.length;
+  await assert.rejects(firstPage(), /HOSTED_EXPIRED/);
+  assert.equal(f.requests.length, requests, 'a stale stream never contacts the previous server');
+  // Reinstall the same test profile to distinguish an expired catalog ref from a missing connection.
+  fs.cpSync(path.join(restored.rollback, 'remote-connections'), path.join(f.root, 'data', 'remote-connections'), { recursive: true });
+  await assert.rejects(api('read', { ref }), /HOSTED_EXPIRED/);
+  assert.ok((await api('browse')).items.length);
 });
