@@ -107,7 +107,7 @@
 | **语法课** | 从 N5 一路到 N0（含 2025–2026 流行语），例句来自你读过的台词 |
 | **The Seed** | 每个游戏、每个版本一份几 KB 的差分，认出游戏就用调好的设置，大家的校准自动共享、热更新送到手上 |
 | **零延迟翻译** | 你装过的汉化补丁直接当译文，KiriKiri、BGI、Siglus、YU-RIS、Artemis、Ren'Py 等引擎都能对上；没汉化的句子提前机翻 |
-| **日文原版恢复** | Steam 中文 / 英文版一键换回日文，也能用日文原版的压缩包、文件夹或光盘镜像对照替换，全部备份、一键还原 |
+| **汉化版换回日文** | Steam 中文 / 英文版一键换回日文，也能用日文原版的压缩包、文件夹或光盘镜像对照替换，全部备份、一键还原 |
 
 更早的更新见 [Releases](https://github.com/ilynthn/MeguLit/releases)
 
@@ -258,7 +258,7 @@ Anki 需要自己安装 Anki 和 AnkiConnect，MeguLit 可以一键装好 AnkiCo
 ## 安装
 
 > [!IMPORTANT]
-> **游戏剧情必须是日文原文**。MeguLit 读的是游戏正在显示的台词，剧情被汉化后读到的就不是日文。只汉化了菜单、剧情仍是日文的游戏不受影响；汉化版可以先试试「工具 → 日文原版恢复」
+> **游戏剧情必须是日文原文**。MeguLit 读的是游戏正在显示的台词，剧情被汉化后读到的就不是日文。只汉化了菜单、剧情仍是日文的游戏不受影响；汉化版可以先试试「工具 → 汉化版换回日文」
 
 1. 去 [Releases](https://github.com/ilynthn/MeguLit/releases/latest) 下载 Windows 安装程序并双击。已经装过的话，直接在 MeguLit 内更新
 2. 选择安装位置和快捷方式，点「安装」下载运行组件（约 565 MB，含注音词典和 AivisSpeech 语音引擎，需要约 1.8 GB 空间）。安装程序会按需安装微软 Visual C++ x64 运行库
@@ -300,7 +300,7 @@ QQ 群：**1131267542** &nbsp;·&nbsp; 手机 QQ 扫码，或者[点这里用网
 
 <br>
 
-剧情必须是日文原文。汉化版先试试「工具 → 日文原版恢复」；乱码的话在 <kbd>Alt</kbd> + <kbd>T</kbd> 里重选文本流
+剧情必须是日文原文。汉化版先试试「工具 → 汉化版换回日文」；乱码的话在 <kbd>Alt</kbd> + <kbd>T</kbd> 里重选文本流
 
 </details>
 
@@ -462,7 +462,7 @@ GPL-3.0-or-later，见 [LICENSE](LICENSE)；第三方组件按各自许可证，
 | **The game's own voice** | Voiced lines always play the original cast (CLANNAD, Senren＊Banka, WHITE ALBUM2…); Anki recordings drop the music |
 | **Grammar lessons** | N5 to N0 (with 2025–2026 slang), examples taken from lines you have read |
 | **Translation patches as translation** | A patch you already have becomes the translation, no waiting; untranslated lines are machine-translated ahead of time |
-| **Restore Japanese** | Switch Steam Chinese / English releases back to Japanese, with backups and one-click undo |
+| **Switch translated release to Japanese** | Switch Steam Chinese / English releases back to Japanese, with backups and one-click undo |
 
 Supported engines and what works for each: [engine coverage](docs/engine-coverage.md)
 
@@ -536,7 +536,7 @@ GPL-3.0-or-later · [LICENSE](LICENSE) · [THIRD-PARTY.md](THIRD-PARTY.md)
 | **ゲームのボイス** | ボイス付きの文は必ず原作のキャストで再生（CLANNAD、千恋＊万花、WHITE ALBUM2 など）。Anki の録音は BGM を除去 |
 | **文法講座** | N5 から N0 まで（2025–2026 年の流行語も）。例文はあなたが読んだ台詞から |
 | **翻訳パッチをそのまま訳文に** | 手元の翻訳パッチの訳を待ち時間なしで表示。訳のない文は先に機械翻訳 |
-| **日本語原版に戻す** | Steam の中国語 / 英語版を日本語に戻せます。すべてバックアップし、ワンクリックで元に戻せます |
+| **翻訳版を日本語に戻す** | Steam の中国語 / 英語版を日本語に戻せます。すべてバックアップし、ワンクリックで元に戻せます |
 
 対応エンジンと機能ごとの対応状況：[エンジン対応表](docs/engine-coverage.md)
 

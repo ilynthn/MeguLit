@@ -94,7 +94,7 @@ test('source worker validates a script pick and reads ISO data without a mount o
 });
 
 /* 2026-11-14 same game, launch with 以日文系统环境启动: the first lines arrived as Shift-JIS read with the Chinese code page
-   (僙乕僽丄…), the notice called the script Chinese, and 日文原版恢复 said no Japanese script was found. */
+   (僙乕僽丄…), the notice called the script Chinese, and 汉化版换回日文 said no Japanese script was found. */
 const MISREAD=['偙偺儊僢僙乕僕偼弶夞婲摦帪偺傒昞帵偝傟傑偡丅','墦偔偱彫偝偔丄儌乕僞乕壒偑偟偰偄傞偙偲偵婥偑偮偄偨丅','娐嫬愝掕偺乽僇乕僜儖堏摦惂尷乿傪乽偡傞乿偵愝掕偟偰偍偔偲','僙乕僽丄儘乕僪丄娐嫬愝掕側偳偺僔僗僥儉儊僯儏乕偼'];
 const SIMPLIFIED=['这是一个中文句子的测试内容。','我们今天要去学校上课了。','他说这个问题很难解决。','请把门关上，外面风很大。'];
 test('Shift-JIS read as GBK is decoded back; real Chinese is left alone',()=>{
