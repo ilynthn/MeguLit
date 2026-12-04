@@ -221,3 +221,47 @@ test('unpacking checks disk space, Windows filename collisions, traversal and co
   const bad=gameZip(), central=bad.indexOf(Buffer.from('504b0102','hex')); bad.writeUInt32LE(0,central+16);
   fs.writeFileSync(archive,bad); await assert.rejects(unpack(archive,'game.zip',output),/IMPORT_EXTRACT_FAILED/);
 });
+
+test('restoring a backup reloads remote storage, expires old pages and allows a new destination in the same runtime', async t => {
+  const root = temp(t), previousRoot = process.env.MEGULIT_ROOT;
+  process.env.MEGULIT_ROOT = root;
+  t.after(() => {
+    if (previousRoot === undefined) delete process.env.MEGULIT_ROOT;
+    else process.env.MEGULIT_ROOT = previousRoot;
+  });
+  const { dispatch } = require('../services/bridge.cjs');
+  const runtime = new (require('../services/runtime.cjs').Runtime)(root);
+  const call = (action, params) => dispatch({ action, ...params }, runtime);
+  const storage = (operation, params) => call('remote_game_library', { operation, ...params });
+  const settings = new (require('../services/settings.cjs').Settings)(root);
+  const { destination } = await storage('state');
+  runtime.remoteGames.crypt = crypt; // Isolate the fixture connection from the system key vault.
+  settings.save({ scope:'library', values:{ libraryOnly:true } });
+  const backup = path.join(root,'fixture.megulitbak');
+  await call('backup_export',{ path:backup });
+  const preview = await call('backup_preview',{ path:backup });
+
+  settings.save({ scope:'library', values:{ libraryOnly:false } });
+  assert.equal(!!(await call('reader_status')).libraryOnly,false);
+  const listing = Array.from({ length:201 }, (_,i) => ({ name:'Folder '+i, type:'directory' }));
+  const address = await serve(t,(req,res) => res.writeHead(200,{ 'Content-Type':'application/json' }).end(JSON.stringify(req.url === '/' ? listing : [])));
+  const { id:libraryId } = await storage('save',{ protocol:'http-index',address });
+  const { cursor } = await storage('browse',{ libraryId });
+  await storage('destination',{ directory:path.join(root,'previous') });
+  const job = await storage('download',{ libraryId,path:'/Folder 0' });
+  assert.equal((await storage('pause',{ id:job.id })).jobs[0].status,'paused');
+  await assert.rejects(call('backup_apply',{ id:'invalid' }),/INVALID_BACKUP_ID/);
+  const next = await storage('browse',{ libraryId,cursor });
+  assert.equal(next.items[0].name,'Folder 100');
+  assert.ok(next.cursor);
+
+  await call('backup_apply',{ id:preview.id });
+  const restored = await storage('state');
+  const newDirectory = path.join(root,'new');
+  assert.equal((await storage('destination',{ directory:newDirectory })).destination,newDirectory);
+  assert.deepEqual(restored,{ destination,jobs:[] });
+  assert.deepEqual(await storage('list'),{ libraries:[] });
+  await assert.rejects(storage('browse',{ libraryId,cursor:next.cursor }),/HOSTED_EXPIRED/);
+  assert.equal((await call('reader_status')).libraryOnly,true);
+  await runtime.stop();
+});
