@@ -662,6 +662,14 @@ async function dispatch(request,runtime=null) {
       case 'leaderboard_avatar_status':return await require('./leaderboard.cjs').avatarStatus(root);
       case 'leaderboard_avatar_appeal':return await require('./leaderboard.cjs').appealAvatar(root,{version:String(request.version||'').slice(0,20)});
       case 'leaderboard_report':return await require('./leaderboard.cjs').report(root,String(request.avatar||''));
+      /* 1.4.32 profile banners, covers for the games on a profile card, and sharing on by default */
+      case 'leaderboard_banner_set':return await require('./leaderboard.cjs').setBanner(root,String(request.data||''));
+      case 'leaderboard_banner_remove':return await require('./leaderboard.cjs').removeBanner(root);
+      case 'leaderboard_banner_status':return await require('./leaderboard.cjs').bannerStatus(root);
+      case 'profile_covers':{const lb=require('./leaderboard.cjs'),titles=[...new Set((Array.isArray(request.titles)?request.titles:[]).map(t=>String(t||'').trim().slice(0,120)).filter(Boolean))].slice(0,8),covers={};
+       await Promise.all(titles.map(async t=>{const img=await lb.featureCover(root,db,t).catch(()=>null);if(img)covers[t]=img;}));return {covers};}
+      case 'sharing_defaults':return await require('./leaderboard.cjs').sharingDefaults(root,db,{locale:['zh','ja','en'].includes(request.locale)?request.locale:'zh'});
+      case 'sharing_notice_seen':return require('./leaderboard.cjs').sharingNoticeSeen(root);
       case 'leaderboard_join':{const lb=require('./leaderboard.cjs');lb.join(root,{name:request.name,shareGames:request.shareGames===true,consent:request.consent===true,requireAccount:true});return await lb.view(root,db,{period:String(request.period||''),metric:String(request.metric||''),submit:true});}
       /* E394 Settings → 个人主页 reads the switch, nickname and sharing without fetching the board */
       /* 2026-11-12 转职: the reader's element (data/config/reader-class.json, services/reader-class.cjs) */
