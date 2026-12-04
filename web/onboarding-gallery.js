@@ -19,7 +19,7 @@ export function galleryHTML(locale, esc) {
   const o = O(), w = o.words(locale), pages = o.chapter(locale, 'game'), p = pages[0];
   return `<section class="tour-gallery" data-chapter="game" data-step="${p.id}" data-index="0" data-locale="${esc(locale)}" aria-roledescription="carousel">
 <nav class="tour-gallery-chapters" role="tablist">${o.CHAPTERS.map(id => `<button type="button" role="tab" data-tour-chapter="${id}" aria-selected="${id === 'game'}">${esc(w.chapters[id])}</button>`).join('')}</nav>
-<figure class="tour-gallery-shot"><img src="${IMG(p.image, locale)}" alt="" decoding="async"></figure>
+<figure class="tour-gallery-shot"><button type="button" data-tour-zoom aria-label="${esc(w.zoom)}" title="${esc(w.zoom)}"><img src="${IMG(p.image, locale)}" alt="" decoding="async"></button></figure>
 <div class="tour-gallery-text"><span class="tour-gallery-kicker">✦ ${esc(w.kicker)}</span><h3 class="tour-gallery-title">${esc(p.title)}</h3><p class="tour-gallery-body">${withKeys(p.body, esc)}</p></div>
 <div class="tour-gallery-bar"><button type="button" class="secondary" data-tour-prev hidden>${esc(w.prev)}</button>
 <div class="tour-gallery-dots">${dots(pages, esc)}</div>
@@ -54,9 +54,11 @@ export function showChapter(root, chapter) { if (root && O()) show(root, 0, chap
 
 /* one delegated listener for every gallery the panels draw */
 globalThis.document?.addEventListener('click', e => {
-  const t = e.target.closest?.('.tour-gallery [data-tour-prev],.tour-gallery [data-tour-next],.tour-gallery [data-tour-dot],.tour-gallery [data-tour-replay],.tour-gallery [data-tour-chapter]');
+  const t = e.target.closest?.('.tour-gallery [data-tour-zoom],.tour-gallery [data-tour-prev],.tour-gallery [data-tour-next],.tour-gallery [data-tour-dot],.tour-gallery [data-tour-replay],.tour-gallery [data-tour-chapter]');
   if (!t) return;
   const root = t.closest('.tour-gallery'), i = Number(root.dataset.index) || 0, o = O();
+  /* the pictures are whole screens: a click shows the picture large over the panel, another click puts it back */
+  if (t.hasAttribute('data-tour-zoom')) { const w = o.words(root.dataset.locale || 'zh'), on = !t.hasAttribute('data-zoomed'); t.toggleAttribute('data-zoomed', on); t.title = on ? w.zoomOut : w.zoom; t.setAttribute('aria-label', t.title); return; }
   if (t.hasAttribute('data-tour-replay')) {
     const w = o.words(root.dataset.locale || 'zh');
     t.disabled = true;
@@ -72,6 +74,9 @@ globalThis.document?.addEventListener('click', e => {
 });
 globalThis.document?.addEventListener('keydown', e => {
   const root = e.target.closest?.('.tour-gallery');
+  /* Escape closes a large picture first, not the whole panel */
+  const zoomed = root?.querySelector('[data-tour-zoom][data-zoomed]');
+  if (zoomed && e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); zoomed.click(); return; }
   if (!root || !['ArrowLeft', 'ArrowRight'].includes(e.key)) return;
   show(root, (Number(root.dataset.index) || 0) + (e.key === 'ArrowRight' ? 1 : -1));
 });

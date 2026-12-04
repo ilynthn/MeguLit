@@ -44,7 +44,7 @@
   {id:'help',image:'help',target:[[TAB('calibrate')]],menu:'open',tab:'calibrate'}];
  const TEXT={
   zh:{kicker:'新手引导',finish:'完成',skip:'跳过教程',prev:'上一步',next:'下一步',done:'开始玩',never:'不再显示',close:'关闭',replay:'进游戏后再带我走一遍',replayDone:'好的，下次进游戏会再带你走一遍',
-   replayNow:'已在游戏里打开引导',count:'前 {limit} 次进游戏会自动出现，点「跳过教程」就不再出现',again:'教程',againTip:'重看新手引导',more:'详细说明',ok:'就是这样',
+   replayNow:'已在游戏里打开引导',count:'前 {limit} 次进游戏会自动出现，点「跳过教程」就不再出现',again:'教程',againTip:'重看新手引导',more:'详细说明',ok:'就是这样',zoom:'点图放大',zoomOut:'点一下收起',
    chapters:{game:'游戏里',shelf:'书架',cloud:'书库与网盘'},visit:{shelf:'第一次用书架？顶栏「教程」里有加书、搜网文、点读的图文说明',cloud:'游戏放在网盘或 NAS 上？「＋」里的「我的网盘 / NAS」能直接下载，顶栏「教程」里有图文说明'},
    pages:{
     shelfAdd:['往书架里加书','书架右下角那排按钮最上面的「＋」是新增书籍。把 EPUB、PDF、CBZ、ZIP、TXT 文件或整个文件夹拖进虚线框，直接拖到书架上也行；点「选择文件夹」会连子文件夹一起找出书和散图漫画。列表出来后点「导入」。'],
@@ -75,7 +75,7 @@
     select:['拖选一句','在亮着的台词上按住，拖过几个字或一整句再松开。','拖选的这段会整段翻译，并拆成一个个词；点其中一个词看完整释义。'],
     help:['出问题看这里','字没对上，回「校准」点「校准当前句」。别的问题点主界面顶栏「反馈」。想再看这套引导，点菜单右上角或主界面顶栏的「教程」。']}},
   en:{kicker:'Quick tour',finish:'Done',skip:'Skip tutorial',prev:'Back',next:'Next',done:'Start playing',never:'Don’t show again',close:'Close',replay:'Walk me through it in the game again',replayDone:'Got it — the tour runs again next time you start a game',
-   replayNow:'The tour is open in the game',count:'Shows up for your first {limit} games. Skip tutorial turns it off for good',again:'Tutorial',againTip:'Replay the quick tour',more:'More details',ok:'That’s it',
+   replayNow:'The tour is open in the game',count:'Shows up for your first {limit} games. Skip tutorial turns it off for good',again:'Tutorial',againTip:'Replay the quick tour',more:'More details',ok:'That’s it',zoom:'Click the picture to enlarge it',zoomOut:'Click to close',
    chapters:{game:'In the game',shelf:'Bookshelf',cloud:'Libraries & storage'},visit:{shelf:'New to the bookshelf? Tutorial in the top bar shows how to add books, search web novels and look words up',cloud:'Games on a drive or NAS? My storage / NAS under + downloads them; Tutorial in the top bar shows how'},
    pages:{
     shelfAdd:['Add books to the shelf','The + at the top of the buttons in the bottom right corner of the shelf adds books. Drag EPUB, PDF, CBZ, ZIP or TXT files, or a whole folder, into the dashed box, or straight onto the shelf. Choose folder also searches its subfolders for books and loose-image comics. When the list is there, click Import.'],
@@ -106,7 +106,7 @@
     select:['Drag to select','Press on the lit line, drag across a few characters or the whole sentence, and let go.','The part you dragged is translated as a whole and split into words; click one of them for its full entry.'],
     help:['When something is off','Text out of place: back to Calibration and click Calibrate current line. For anything else, click Report in the main window’s top bar. To see this tour again, click Tutorial at the top right of the menu or in the main window’s top bar.']}},
   ja:{kicker:'はじめてガイド',finish:'完了',skip:'チュートリアルをスキップ',prev:'戻る',next:'次へ',done:'プレイを始める',never:'今後表示しない',close:'閉じる',replay:'次のゲームでもう一度案内する',replayDone:'次にゲームを起動したとき、もう一度案内します',
-   replayNow:'ゲーム内でガイドを開きました',count:'最初の {limit} 回の起動で表示されます。スキップすると以後は出ません',again:'チュートリアル',againTip:'はじめてガイドをもう一度',more:'詳しい説明',ok:'その調子',
+   replayNow:'ゲーム内でガイドを開きました',count:'最初の {limit} 回の起動で表示されます。スキップすると以後は出ません',again:'チュートリアル',againTip:'はじめてガイドをもう一度',more:'詳しい説明',ok:'その調子',zoom:'画像をクリックで拡大',zoomOut:'クリックで閉じる',
    chapters:{game:'ゲーム内',shelf:'本棚',cloud:'書庫とストレージ'},visit:{shelf:'本棚は初めてですか？上部の「チュートリアル」に、本の追加・Web 小説の検索・辞書引きの図解があります',cloud:'ゲームがストレージや NAS にありますか？「＋」の「自分のストレージ / NAS」から直接ダウンロードできます。上部の「チュートリアル」に図解があります'},
    pages:{
     shelfAdd:['本棚に本を追加','本棚の右下に並ぶボタンのいちばん上の「＋」が本の追加です。EPUB・PDF・CBZ・ZIP・TXT のファイルやフォルダーごと、点線の枠にドラッグします。本棚に直接ドロップしてもかまいません。「フォルダーを選ぶ」はサブフォルダーまで探して、本と画像だけの漫画を見つけます。一覧が出たら「読み込む」をクリック。'],

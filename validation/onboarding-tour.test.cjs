@@ -335,6 +335,12 @@ test('the top bar 教程 opens the illustrated tour with its chapters, the books
   assert.deepEqual(await cdp.evaluate(`[...document.querySelectorAll('dialog[open] .tour-gallery [data-tour-chapter]')].map(b=>b.textContent)`),['游戏里','书架','书库与网盘']);
   g=await chapter('shelf');assert.equal(g.step,'shelfAdd');assert.equal(g.dots,5);assert.ok(g.loaded,'the bookshelf picture loads');assert.match(g.img,/shelf-add\.webp$/);
   assert.match(g.body,/拖进虚线框[\s\S]*选择文件夹[\s\S]*导入/,'how to add books');assert.equal(await replayShown(),false,'no 再带我走一遍 outside the in-game chapter');
+  /* the pictures are whole screens: a click shows the picture large and on top, another click puts it back */
+  const picture=()=>cdp.evaluate(`(()=>{const i=document.querySelector('dialog[open] .tour-gallery-shot img'),r=i.getBoundingClientRect();return {w:r.width,top:document.elementFromPoint(r.left+r.width/2,r.top+r.height/2)===i};})()`);
+  const small=await picture();await cdp.evaluate(`document.querySelector('dialog[open] [data-tour-zoom]').click()`);await sleep(200);
+  let big=await picture();assert.ok(big.w>=small.w*2&&big.w>=700&&big.top,'a click shows the picture large over the panel: '+JSON.stringify([small,big]));
+  assert.equal(await cdp.evaluate(`document.querySelector('dialog[open] [data-tour-zoom]').title`),'点一下收起');
+  await cdp.evaluate(`document.querySelector('dialog[open] [data-tour-zoom]').click()`);await sleep(200);assert.equal((await picture()).w,small.w,'another click puts it back');
   for(const [title,body] of [[/监视文件夹/,/自己加上/],[/发现/,/图书目录[\s\S]*成为小说家吧[\s\S]*哔哩轻小说[\s\S]*我的书库/],[/网文/,/加入书架/],[/点读/,/收藏句子[\s\S]*Anki[\s\S]*原图点读/]]){
    await cdp.evaluate(`document.querySelector('dialog[open] .tour-gallery [data-tour-next]').click()`);await sleep(200);g=await gallery();assert.match(g.title,title);assert.match(g.body,body);}
   await cdp.evaluate(`document.querySelector('dialog[open] .tour-gallery [data-tour-next]').click()`);await sleep(200);
