@@ -10,7 +10,7 @@ const { readJSON, openStore } = require('./store.cjs');
 /* 放行的消息：只读或只写学习数据与用户自己的设置 */
 const MESSAGES = new Set(['learningRequest', 'learningSettings', 'learningInstall', 'lookupExplain', 'lookupTranslate', 'lookupCancel',
   'lookupConfigure', 'lookupViewed', 'loadPreferences', 'loadGalPreferences', 'galConfigure', 'galPreview', 'configure', 'keyStatus',
-  'dictStatus', 'dictCheck', 'dictRepair', 'galReadings', 'nativeSettings', 'sentenceSave', 'sentenceDelete', 'sentenceState', 'v4']);
+  'dictStatus', 'dictCheck', 'dictRepair', 'galReadings', 'nativeSettings', 'sentenceSave', 'sentenceDelete', 'sentenceState', 'v4', 'readingOpened']);
 /* v4 里要游戏画面、游戏窗口或引擎组件的动作 */
 /* 查词、分词：按位置查、按选区查、整句扫描 */
 const LOOKUPS = new Set(['tokenize_text', 'lookup_exact', 'lookup_at_position', 'scan_sentence']);
@@ -73,6 +73,11 @@ class LibraryReader {
         if (delivered?.kind === 'translation' && delivered.text && source) this.translated = { source, text: String(delivered.text) };
         return result;
       }
+      case 'readingOpened':
+        /* 打开了一本书、一话漫画或一篇日报：和绑定游戏时一样，先把语音引擎和话者模型备好。
+           不等它（冷启动要二三十秒），也不向页面报错：没装语音组件时这里什么都不会发生，要读的时候再说原因 */
+        this.runtime.services().warmSpeech(this.runtime.config(), 'reading').catch(() => {});
+        return { replies: [] };
       case 'loadGalPreferences':
         return { replies: [{ method: 'restoreGalSettings', args: [{ ...this.preferences(), translationPrompt: '' }] },
           { method: 'learningStatus', args: [this.runtime.learning().status()] }] };

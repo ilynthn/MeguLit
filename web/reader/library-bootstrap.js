@@ -79,7 +79,7 @@ try{
   isOpen:()=>!!document.querySelector('.megulit-selection-card'),
   menuOpen:()=>!!document.querySelector('.megulit-cn-dialog[open]'),
   closeMenu:()=>{if(document.querySelector('.megulit-cn-dialog[open]'))b.toggleGalMenu?.();},
-  capsule:(shown,inset={})=>{capsule={shown:shown===true,right:Math.max(0,Number(inset.right)||0),bottom:Math.max(0,Number(inset.bottom)||0)};window.__megulitCapsule?.refresh();},
+  capsule:(shown,inset={})=>{/* 阅读页刚打开：让服务把语音引擎备好，第一次查词朗读不用等冷启动 */if(shown===true&&!capsule.shown)api('reader_message',{scope:'library',message:{type:'readingOpened'}}).catch(()=>{});capsule={shown:shown===true,right:Math.max(0,Number(inset.right)||0),bottom:Math.max(0,Number(inset.bottom)||0)};window.__megulitCapsule?.refresh();},
   onClosed:fn=>{listeners.closed.add(fn);return()=>listeners.closed.delete(fn);},
   /* 设置面板收起时通知一次 */
   onMenuClosed:fn=>{listeners.menu.add(fn);return()=>listeners.menu.delete(fn);}
