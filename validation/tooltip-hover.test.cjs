@@ -44,6 +44,13 @@ test('hover hints in the main window are the styled MeguLit hint, never the syst
   for(let k=0;k<=6;k++){await mouse('mouseMoved',x-30+k*5,y-30+k*5);await sleep(30);}return {x,y};};
 
  assert.deepEqual(await evaluate(NATIVE),[],'no element keeps a title attribute that opens the system tooltip');
+ /* clearing a hint the way the pages do (title='') drops the hint and the text screen readers got from it */
+ await evaluate(`(()=>{const b=document.createElement('button');b.id='tip-clear';b.textContent='x';b.title='old source file';document.body.append(b);return 1;})()`);
+ await wait(`document.getElementById('tip-clear').dataset.tooltip==='old source file'`);
+ await evaluate(`(()=>{document.getElementById('tip-clear').title='';return 1;})()`);
+ await wait(`!('tooltip' in document.getElementById('tip-clear').dataset)`);
+ assert.equal(await evaluate(`document.getElementById('tip-clear').getAttribute('aria-description')`),null,'the cleared hint leaves no screen-reader text');
+ await evaluate(`(()=>{document.getElementById('tip-clear').remove();return 1;})()`);
 
  /* the big cover: name and last-played date head the existing 单击/双击 hint */
  await mouse('mouseMoved',20,20);await sleep(800);

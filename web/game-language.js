@@ -165,7 +165,7 @@ export function openGameLanguage({id,title,api,invoke,locale,esc,onActivity,onOr
  function paint(s){
   if(!dialog.open)return;
   last=s;clearTimeout(timer);
-  status.removeAttribute('title');
+  status.title='';
   searchBtn.hidden=originalBtn.hidden=clearBtn.hidden=true;
   example.hidden=!s?.patchHint;
   example.textContent=s?.patchHint?u.example(s.patchHint):'';

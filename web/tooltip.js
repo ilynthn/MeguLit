@@ -10,6 +10,8 @@ const SHOW_DELAY=380,SWITCH_GRACE=320,GAP=10,EDGE=8,FADE_MS=160;
 
 function accessibleText(el){return (el.getAttribute('aria-label')||el.textContent||'').replace(/\s+/g,' ').trim();}
 
+/* A caller clears a hint with el.title='' (the empty title is adopted and drops the hint and its aria text). removeAttribute('title')
+   cannot: the attribute is already gone once adopted, so nothing would change. */
 function adopt(el){
  if(!(el instanceof HTMLElement)||SKIP.has(el.tagName)||!el.hasAttribute('title'))return;
  const text=el.getAttribute('title')||'';el.removeAttribute('title');
