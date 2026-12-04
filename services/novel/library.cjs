@@ -73,7 +73,12 @@ function coverDataUrl(root, id, name) {
     if (!stat.isFile() || stat.size > COVER_MAX) return '';
     const mime = IMAGE_MIME[path.extname(file).toLowerCase()];
     if (!mime) return '';
-    return 'data:' + mime + ';base64,' + fs.readFileSync(file).toString('base64');
+    const bytes = fs.readFileSync(file);
+    /* 近乎空白的图不是封面（online.cjs 的 blankCover，#1776）。那条规则原先只在下一轮联网补全时把存下的空白图作废，
+       补全没再跑的书一直显示一张白封面（v1.4.29 实测的「走れメロス」）；在读封面的地方也认它，书架立刻用程序封面。
+       这里才 require：online.cjs 自己依赖本文件。 */
+    if (require('./online.cjs').blankCover(bytes)) return '';
+    return 'data:' + mime + ';base64,' + bytes.toString('base64');
   } catch {
     return '';
   }
