@@ -91,7 +91,7 @@ test('Win32 5 before the first line leaves a clickable capsule and a dismissible
   const covered=(node,pass)=>{const r=node.getBoundingClientRect();return inside((r.left+r.width/2)*devicePixelRatio,(r.top+r.height/2)*devicePixelRatio,pass);};
   const r=card.getBoundingClientRect(),area=window.__megulitChinese.gameArea();
   return Math.abs(r.left+r.width/2-area.left-area.width/2)<2&&r.top>=area.top&&r.bottom<area.top+area.height/2&&
-    covered(card.querySelector('p'),true)&&!covered(card.querySelector('p'),false)&&covered(card.querySelector('button[data-elevation-go]'),false)&&covered(document.querySelector('.mg-cap-hit'),false);
+    covered(card.querySelector('p'),false)&&covered(card.querySelector('button[data-elevation-go]'),false)&&covered(document.querySelector('.mg-cap-hit'),false);
  });
  const screenshot=process.env.MEGULIT_PERMISSION_CARD_SHOT;
  if(screenshot)fs.writeFileSync(path.resolve(screenshot),Buffer.from((await page.c.send('Page.captureScreenshot',{format:'png'})).data,'base64'));

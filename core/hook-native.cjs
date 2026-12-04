@@ -257,6 +257,7 @@ class HookNative{
   HookNative.fetchRuntimeDump(this.folder);
   const root=this.layout.hook,required=['LunaHost64.dll','LunaHook32.dll','LunaHook64.dll'],missing=required.filter(n=>!fs.existsSync(path.join(root,n)));if(missing.length||!fs.existsSync(path.join(this.folder,'HookBridge.exe'))){require('./yui-journal.cjs').mark('hook-components-missing');this.retryAt=this.now()+30000;this.notify({hookMessage:'Hook 组件缺失：'+missing.join('、'),hookAvailable:false});return;}
   this.flowPage=FLOW_PAGE_EXES.test(name);this.flowGridName=(FLOW_GRIDS.find(([re])=>re.test(name))||[])[1]||'';  const identity=pid+"|"+started;if(identity!==this.identity){/* 2026-11-16 (沙耶の唄 restarted: its first line was taken for a LOG replay of the previous run and dropped) the LOG detector's seen lines belong to one game process */if(this.nativeLog){clearTimeout(this.nativeLog.timer);this.nativeLog=null;}this.pageText=null;this.doubles=null;this.glyphColors=null;this.textPathActive=false;this.marksOn=false;this.noDotLines=0;this.lastSource="";this.lastSourceAt=0;this.preferredThread=null;this.remembered=null;this.identity=identity;this.state.hookFramework=null;this.state.hookEmbedPending=false;}this.pid=pid;this.started=started;this.enabled=this.preferences?.hookProfile!=='read'&&!this.preflight&&this.windowState?.bound===true&&(this.windowState?.coverEnabled!==false||wantsEmbeddedTranslation(this.preferences));this.route=this.renderRoute(this.preferences,this.enabled);this.markerKey='';this.state={...this.state,processAttached:false};/* a new bridge has the attach grace until it reports the process attached */this.lastHeartbeat=this.now();const serial=++this.serial,child=this.process=this.spawn(path.join(this.folder,'HookBridge.exe'),[String(pid),hwnd,name,started,...(!this.enabled||this.route==='read'?['--read-only']:this.route==='embed'?['--official-embed']:[])],{cwd:this.folder,windowsHide:true,stdio:['pipe','pipe','ignore'],/* dot mode from the start: the bridge pre-selects the dialogue stream when its hook goes in */env:{...process.env,MEGULIT_PROFILE:JSON.stringify(this.bridgeProfile()),...(this.sourceLanguage?{MEGULIT_SOURCE_LANGUAGE:this.sourceLanguage}:{}),...require('./glyph-dots.cjs').bridgeEnv(path.join(this.folder,'..')),...(this.compositedFn?.()===true?{MEGULIT_GLYPH_MODE:'dot',MEGULIT_GLYPH_ALL:'1'}:{})}});child.stdin.on('error',()=>{});if(this.enabled)this.send({type:'enable'});
+  if(this.readerWheelMode)this.send({type:'wheelHold',mode:this.readerWheelMode});
   let bridgeError='',bridgeErrorCode=null;
   const failed=()=>{if(serial!==this.serial)return;if(this.naninovelMenuOpen){this.naninovelMenuOpen=false;this.menuVisibility(false);}if(this.naninovelOptions)this.clearChoices('choice bridge closed');this.process=null;++this.serial;/* Yui: the bridge stopped on its own while the game still runs (a stop asked by core changes the serial first; a game that exited takes its bridge with it) */try{process.kill(pid,0);require('./yui-journal.cjs').mark('game-hook-stopped');}catch{}this.retry(bridgeError||'Hook 连接停止',bridgeErrorCode);};
   child.on('error',failed);
@@ -1801,7 +1802,7 @@ class HookNative{
  probeHide(on){on=on===true;if(!this.process||this.probing===on)return;this.probing=on;this.trace('hide probe '+(on?'on':'off'));this.send({type:'probe',on});}
  suspendReplacement(on){if(!this.process||!this.enabled)return;if(on&&!this.suspended){this.suspended=true;this.trace('replacement paused for style sampling');this.send({type:'disable',reason:'style-sampling'});}else if(!on&&this.suspended){this.suspended=false;this.trace('replacement resumed after style sampling');this.send({type:'enable'});}}
  /* Text architecture ③ (core/text-paths-launch.cjs): a web / Unity engine path follows the same replacement switch and gets each source line to find the dialogue */
- attachTextPath(p){this.textPath=p;try{p.hide(this.enabled===true);}catch{}this.drawSync();}
+ attachTextPath(p){this.textPath=p;try{p.hide(this.enabled===true);p.wheelHold?.(this.readerWheelMode||0);}catch{}this.drawSync();}
  /* engine-draw: the profile's draw.* switches go to the engine paths that read them (web / RPG Maker now, KiriKiri with its next line) */
  drawSync(){if(this.disposed||this.stopPending||this.stopError)return;this.profile=require('./owner-tests.cjs').apply(this.profile,this.ownerTestGrant,{exe:this.profileInput?.exe,engine:this.profile?.engine});const ED=require('./engine-draw.cjs'),drawProfile=this.engineDrawProfile(),cfg=ED.settings(drawProfile);try{this.textPath?.drawConfig?.({...cfg,embed:!this.textPath.legacyDialogue&&cfg.embed,kemcoSprites:Profiles.get(this.profile,'draw.kemcoSprites',false)===true});}catch{}
   /* a game whose diff turns draw.* on gets its control file at once (YU-RIS arms its glyph loop hook from it before any line) */
@@ -1817,7 +1818,11 @@ class HookNative{
  drawLog(raw){try{const seen=this.drawSeen||(this.drawSeen=new Set());if(seen.has(raw))return;seen.add(raw);if(seen.size>64)seen.delete(seen.values().next().value);
   const file=path.join(this.layout.logs||path.join(this.folder,'..','logs'),'engine-draw.log');require('./log-sink.cjs').append(file,new Date().toISOString()+' '+String(raw).replace(/[\r\n]/g,' ')+'\n',{rotate:4194304});}catch{}}
  /* the reader page says whose the wheel is while the pointer rests there; an engine that reads the wheel past the mouse hook drops it in the game */
- wheelHold(mode){try{this.textPath?.wheelHold?.(mode);}catch{}}
+ wheelHold(mode){
+  this.readerWheelMode=mode===1||mode===2?mode:0;
+  try{this.textPath?.wheelHold?.(this.readerWheelMode);}catch{}
+  try{this.send({type:'wheelHold',mode:this.readerWheelMode});}catch{}
+ }
  drawEmbedReply(key,o){this.engineDraw?.put(key,o);try{this.textPath?.drawEmbed?.(key,o);}catch{}}
  static gameProcessGone(pid){
   if(!Number.isSafeInteger(pid)||pid<=0)return false;
@@ -1839,6 +1844,7 @@ class HookNative{
   return true;
  }
  stop(dispose=true){
+  if(this.readerWheelMode)this.wheelHold(0);
   if(this.naninovelMenuOpen){this.naninovelMenuOpen=false;this.menuVisibility(false);}
   if(this.state?.hookChoices?.scriptGroup)this.clearChoices('hook stopped');
   this.sayaOcr?.stop();this.sayaOcr=null;

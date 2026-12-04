@@ -12,7 +12,7 @@ const root=path.join(__dirname,'..'),settle=()=>new Promise(r=>setTimeout(r,150)
 function page(send){
  const listeners={},state={cards:[],at:null,log:''};let scheduled=null,mutated=()=>{};
  const document={documentElement:{},body:{classList:{contains:()=>false},append(){},appendChild(){}},
-  querySelector:()=>null,querySelectorAll:selector=>selector.includes('.megulit-selection-card')?state.cards:[],elementFromPoint:()=>state.at,
+  querySelector:()=>null,querySelectorAll:selector=>state.cards.filter(node=>selector.split(',').includes(node.cls)),elementFromPoint:()=>state.at,
   createElement:()=>({setAttribute(){},style:{},remove(){}}),addEventListener:(type,fn)=>{(listeners[type]??=[]).push(fn);}};
  const window={__megulitTranslateRequest:payload=>send(JSON.parse(payload)),__megulitChinese:{backlogWheelTarget:()=>state.log}};
  vm.runInNewContext(fs.readFileSync(path.join(root,'web/reader/modules/interaction.js'),'utf8'),{window,document,devicePixelRatio:1,innerWidth:1000,innerHeight:700,
@@ -26,16 +26,17 @@ function page(send){
 }
 const el=(cls,box,parents=[],more={})=>({cls,getBoundingClientRect:()=>box,closest:selector=>[cls,...parents].some(c=>selector.split(',').includes(c))?{}:null,...more});
 
-async function scenario(t,live){
+async function scenario(t,live,sourceOnly=false){
  const {UnityTextPath}=require('../core/text-paths-unity.cjs'),{HookNative}=require('../core/hook-native.cjs'),{Reader}=require('../services/reader.cjs');
- const session=new UnityTextPath({}),port=await session.listen();
+ const session=new UnityTextPath({sourceOnly}),port=await session.listen();
+ session.canSource=owner=>owner.pid===game.pid;
  // C# 5 is enough: the Windows .NET Framework compiler, as validation/unity-kemco-snapshot.test.cjs
  const compiler=path.join(process.env.SystemRoot||'C:/Windows','Microsoft.NET/Framework64/v4.0.30319/csc.exe');
  const dir=fs.mkdtempSync(path.join(os.tmpdir(),'megulit-wheel-hold-')),exe=path.join(dir,'game.exe');
  const plugin=path.join(root,'native/unitytext/WheelHold.cs');
- const built=spawnSync(compiler,['/nologo','/codepage:65001','/out:'+exe,path.join(__dirname,'helpers/WheelHoldCheck.cs'),...(fs.existsSync(plugin)?[plugin]:[])],{windowsHide:true,encoding:'utf8',timeout:240000});
+ const built=spawnSync(compiler,['/nologo','/codepage:65001','/out:'+exe,path.join(__dirname,'helpers/WheelHoldCheck.cs'),path.join(root,'native/unitytext/UnityIl2CppWire.cs'),...(fs.existsSync(plugin)?[plugin]:[])],{windowsHide:true,encoding:'utf8',timeout:240000});
  assert.ifError(built.error);assert.equal(built.status,0,built.stdout+built.stderr);
- const game=spawn(exe,[String(port),...(live?['live']:[])],{windowsHide:true,stdio:['pipe','pipe','inherit']});
+ const game=spawn(exe,[String(port),live?'live':'replay',...(sourceOnly?[session.il2cpp.scope]:[])],{windowsHide:true,stdio:['pipe','pipe','inherit']});
  t.after(async()=>{game.stdin.end('quit\n');await new Promise(r=>game.exitCode===null?game.once('exit',r):r());await session.stop().catch(()=>{});session.server?.close();fs.rmSync(dir,{recursive:true,force:true});});
  let text='';const waiting=[];game.stdout.setEncoding('utf8');
  game.stdout.on('data',d=>{text+=d;let i;while((i=text.indexOf('\n'))>=0){const line=text.slice(0,i).trim();text=text.slice(i+1);waiting.shift()?.(line);}});
@@ -82,11 +83,28 @@ async function scenario(t,live){
  assert.equal(await wheel(-1),1,'the card closed under a resting pointer: the game reads the wheel again');
  p.state.cards=[card];p.state.at=card;p.changed();
  assert.equal(await wheel(-1),0,'a card that opens under a resting pointer holds the wheel');
+ for(const [label,selector] of [['backlog','.megulit-backlog'],['Alt+T menu','.megulit-cn-dialog'],['settings dropdown','.mg-select-pop'],['capsule button','.mg-cap'],['onboarding card','.mg-tour']]){
+  p.state.cards=[];p.state.at=el('button',box,[selector]);p.pointer(100,100);
+  assert.equal(await wheel(-1),0,label+': the game must not receive the wheel');
+ }
+ for(const selector of ['.lookup-tooltip','.mg-tip','.megulit-learning-notice','.megulit-hook-permission-notice']){
+  p.state.cards=[el(selector,box)];p.state.at=line;p.pointer(100,100);
+  assert.equal(await wheel(1),0,selector+': the visible pointer-transparent notice owns its box');
+  p.pointer(550,550);assert.equal(await wheel(1),1,selector+': the game owns the wheel beside the notice');
+ }
+ p.state.cards=[card];p.state.at=card;p.pointer(100,100);
+ if(sourceOnly){
+  session.canSource=()=>false;session.push();
+  assert.equal(await wheel(-1),1,'revoking the bound IL2CPP session releases the wheel');
+  session.canSource=owner=>owner.pid===game.pid;session.push();
+  assert.equal(await wheel(-1),0,'the same authorized game resumes with the current pointer owner');
+ }
  await session.stop();
  assert.equal(await wheel(-1),1,'the reader stopped: the wheel is the game\'s');
 }
 
 test('a wheel over the lookup card does not reach a Unity game that reads Raw Input',{skip:process.platform!=='win32'},t=>scenario(t,false));
+test('a private IL2CPP game reads only wheels that belong to the game',{skip:process.platform!=='win32'},t=>scenario(t,false,true));
 
 /* The same with a real wheel: injected, swallowed by a low-level mouse hook as MeguLit's ReaderPointerGate does, and read by the
    stand-in game from Raw Input behind the plugin's real message hook. A foreground program that reads Raw Input would see the

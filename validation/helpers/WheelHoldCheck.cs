@@ -10,6 +10,7 @@
 //                                MeguLit's ReaderPointerGate does; the game reads Raw Input behind the real message hook.
 //                                A foreground program that reads Raw Input sees these wheels: CI or an explicit switch only.
 using System;
+using System.Diagnostics;
 using System.IO;
 using System.Net.Sockets;
 using System.Reflection;
@@ -78,7 +79,27 @@ public class WheelHoldCheck : NativeWindow {
  static int Main(string[] args) {
   bool live = args.Length > 1 && args[1] == "live";
   var client = new TcpClient(); client.Connect("127.0.0.1", int.Parse(args[0]));
-  var socket = new Thread(() => { try { using (var lines = new StreamReader(client.GetStream(), Encoding.UTF8)) { string line; while ((line = lines.ReadLine()) != null) Call("Command", line); } } catch { } }) { IsBackground = true };
+  string scope = args.Length > 2 ? args[2] : null;
+  if (scope != null) using (var process = Process.GetCurrentProcess()) {
+   string hello = UnityIl2CppWire.Packet(scope, 1, process.Id, process.StartTime.ToUniversalTime().Ticks.ToString(), "0", "hello", "");
+   byte[] bytes = Encoding.UTF8.GetBytes(hello + "\n"); client.GetStream().Write(bytes, 0, bytes.Length);
+  }
+  var socket = new Thread(() => {
+   try { using (var lines = new StreamReader(client.GetStream(), Encoding.UTF8)) {
+    string line; bool capture = false;
+    var scopedWheel = typeof(UnityIl2CppWire).GetMethod("TryWheel");
+    while ((line = lines.ReadLine()) != null) {
+     bool on;
+     if (scope == null) Call("Command", line);
+     else if (UnityIl2CppWire.TryControl(line, scope, out on)) { capture = on; if (!on) Call("Command", "WHEEL 0"); }
+     else if (capture && scopedWheel != null) {
+      object[] argsForWheel = {line, scope, 0};
+      if ((bool)scopedWheel.Invoke(null, argsForWheel)) Plugin.GetProperty("Mode").SetValue(null, argsForWheel[2], null);
+     }
+    }
+   } } catch (IOException) {}
+   finally { Call("Command", "WHEEL 0"); }
+  }) { IsBackground = true };
   socket.Start();
   if (live) {
    var ready = new ManualResetEvent(false); bool ok = false;

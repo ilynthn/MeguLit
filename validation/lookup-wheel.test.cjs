@@ -7,14 +7,14 @@ const web=read('web/reader/modules/interaction.js'),log=read('web/reader/modules
 
 /* the page decision, run on a small stand-in DOM */
 function resolver(){
- const menus=web.match(/const MENUS='([^']+)'/)[1],lookups=web.match(/const LOOKUPS='([^']+)'/)[1],capsule=web.match(/const CAPSULE='([^']+)'/)[1];
+ const menus=web.match(/const MENUS='([^']+)'/)[1],boxes=web.match(/const WHEEL_BOXES='([^']+)'/)[1],capsule=web.match(/const CAPSULE='([^']+)'/)[1];
  const body=web.match(/function wheelOwner\(x,y\) \{([\s\S]+?)\r?\n \}/)[1],send=web.match(/window\.__megulitResolveWheel=\(id,x,y\)=>\{(.+?)\};\r?\n/)[1];
  const scroll=web.match(/function movedTranslationScroll\(node\) \{([\s\S]+?)\n \}/)[1];
  return ({nodes,at,backlog})=>{const sent=[];
   const document={querySelectorAll:sel=>nodes.filter(n=>sel.split(',').includes(n.cls)),elementFromPoint:()=>at};
   const window={__megulitChinese:{backlogWheelTarget:backlog},__megulitTranslateRequest:s=>sent.push(JSON.parse(s))};
   const getComputedStyle=n=>n.style||{visibility:'visible',display:'block'};
-  const wheelOwner=(x,y)=>new Function('document','window','getComputedStyle','MENUS','LOOKUPS','CAPSULE','movedTranslationScroll','x','y',body)(document,window,getComputedStyle,menus,lookups,capsule,new Function('node',scroll),x,y);
+  const wheelOwner=(x,y)=>new Function('document','window','getComputedStyle','MENUS','WHEEL_BOXES','CAPSULE','movedTranslationScroll','x','y',body)(document,window,getComputedStyle,menus,boxes,capsule,new Function('node',scroll),x,y);
   new Function('wheelOwner','window','id','x','y',send)(wheelOwner,window,7,100,100);
   return sent[0];};
 }

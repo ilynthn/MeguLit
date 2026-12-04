@@ -10,7 +10,8 @@ if not exist "%MEGULIT_VS_X86%" set "MEGULIT_VS_X86=%~dp0..\vsx86.cmd"
 set FLAGS=/nologo /O2 /MT /EHsc /LD /W3 /wd4828 /utf-8 /DUNICODE /D_UNICODE /DWIN32_LEAN_AND_MEAN /FIwindows.h /FIobjidl.h
 if not exist obj32 mkdir obj32
 if not exist obj64 mkdir obj64
-cmd /c "call "%MEGULIT_VS_X86%" >nul && cl %FLAGS% /Foobj32\ KrkrText.cpp sdk\tp_stub.cpp /Fe:..\MeguLitKrkr32.dll /link user32.lib" || exit /b 1
-cmd /c "call "%MEGULIT_VS%" -arch=x64 -host_arch=x64 -no_logo >nul && cl %FLAGS% /Foobj64\ KrkrText.cpp sdk\tp_stub.cpp /Fe:..\MeguLitKrkr64.dll /link user32.lib" || exit /b 1
+set SOURCES=KrkrText.cpp sdk\tp_stub.cpp KrkrWheel.cpp ..\shared\minhook\src\hook.c ..\shared\minhook\src\buffer.c ..\shared\minhook\src\trampoline.c ..\shared\minhook\src\hde\hde32.c ..\shared\minhook\src\hde\hde64.c
+cmd /c "call "%MEGULIT_VS_X86%" >nul && cl %FLAGS% /Foobj32\ %SOURCES% /Fe:..\MeguLitKrkr32.dll /link user32.lib dxguid.lib" || exit /b 1
+cmd /c "call "%MEGULIT_VS%" -arch=x64 -host_arch=x64 -no_logo >nul && cl %FLAGS% /Foobj64\ %SOURCES% /Fe:..\MeguLitKrkr64.dll /link user32.lib dxguid.lib" || exit /b 1
 del /q ..\MeguLitKrkr32.exp ..\MeguLitKrkr32.lib ..\MeguLitKrkr64.exp ..\MeguLitKrkr64.lib 2>nul
 endlocal

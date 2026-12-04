@@ -41,6 +41,7 @@ public class MeguLitUnityTextIl2Cpp : BasePlugin {
   int count = Install("Unity.TextMeshPro", "TMPro.TMP_Text", true) + Install("UnityEngine.UI", "UnityEngine.UI.Text", false);
   Log.LogInfo("IL2CPP source setters installed: " + count + "; original rendering retained");
   if (count == 0) { Stop(); return; }
+  if (!WheelHold.Install()) Log.LogWarning("wheel hold unavailable on the Unity thread");
   network = new Thread(() => Net(port)) { IsBackground = true, Name = "MeguLitUnityText" };
   network.Start();
  }
@@ -81,8 +82,13 @@ public class MeguLitUnityTextIl2Cpp : BasePlugin {
   }
  }
  void Command(string line) {
-  if (!UnityIl2CppWire.TryControl(line, scope, out bool on)) return;
-  lock (gate) { capture = on && !stopped; seen.Clear(); outbox.Clear(); }
+  lock (gate) {
+   if (stopped) return;
+   if (UnityIl2CppWire.TryControl(line, scope, out bool on)) {
+    capture = on; seen.Clear(); outbox.Clear();
+    if (!on) WheelHold.Mode = WheelHold.Off;
+   } else if (capture && UnityIl2CppWire.TryWheel(line, scope, out int mode)) WheelHold.Mode = mode;
+  }
  }
  void Net(int port) {
   try {
@@ -113,6 +119,7 @@ public class MeguLitUnityTextIl2Cpp : BasePlugin {
  }
  void Stop() {
   lock (gate) { if (stopped) return; stopped = true; capture = false; outbox.Clear(); seen.Clear(); }
+  WheelHold.Remove();
   try { harmony?.UnpatchSelf(); } catch (Exception e) { Log.LogWarning("unpatch: " + e.GetType().Name); }
   try { client?.Close(); } catch { }
   if (Instance == this) Instance = null;

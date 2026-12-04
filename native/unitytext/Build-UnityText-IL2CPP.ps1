@@ -12,5 +12,5 @@ foreach($f in Get-ChildItem $net -Filter 'System*.dll'){ if($f.Name -notmatch 'N
 $refs+='/reference:'+(Join-Path $net 'netstandard.dll')
 foreach($n in 'BepInEx.Core','BepInEx.Unity.IL2CPP','Il2CppInterop.Runtime','Il2CppInterop.Common','0Harmony'){ $refs+='/reference:'+(Join-Path $core "$n.dll") }
 if(-not $csc){throw 'Roslyn csc.exe not found'}
-& $csc /nologo /noconfig /nostdlib+ /langversion:10 /optimize+ /deterministic+ /target:library /platform:anycpu /nowarn:CS1701,CS1702 "/out:$OutputPath" @refs (Join-Path $PSScriptRoot 'MeguLitUnityText.IL2CPP.cs') (Join-Path $PSScriptRoot 'UnityIl2CppWire.cs')
+& $csc /nologo /noconfig /nostdlib+ /langversion:10 /optimize+ /deterministic+ /target:library /platform:anycpu /nowarn:CS1701,CS1702 "/out:$OutputPath" @refs (Join-Path $PSScriptRoot 'MeguLitUnityText.IL2CPP.cs') (Join-Path $PSScriptRoot 'UnityIl2CppWire.cs') (Join-Path $PSScriptRoot 'WheelHold.cs')
 if($LASTEXITCODE -ne 0){throw 'MeguLitUnityText.IL2CPP compilation failed'}

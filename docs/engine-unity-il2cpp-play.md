@@ -52,7 +52,9 @@ An old shared hard-link shadow is refused without unlinking it and invalidating 
 ## Source protocol and lifecycle
 
 Wire lines use `ToMe_UNITY il2cpp1` followed by a private 128-bit scope, monotonic sequence, PID, UTC birth ticks, component pointer stream, `hello` / `full` / `clear`, and strict UTF-8 base64
-Only `SOURCE <scope> 0|1` is sent to this plugin; it receives no HIDE, DRAW, WANT or embed commands
+After `SOURCE <scope> 1`, the bound plugin also accepts `WHEEL <scope> 0|1|2` for the current reader surface
+Disabling capture, losing the socket or unloading releases the wheel
+This filters queued mouse-wheel `WM_INPUT` on the Unity thread. Buffered input on another thread or via `GetRawInputBuffer` needs separate evidence
 Input is limited to 4000 UTF-16 code units per setter, 256 queued records and 256 tracked component streams
 Neither game tags nor a serialized `origin` value can manufacture the private in-process source authority
 

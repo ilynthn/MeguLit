@@ -154,7 +154,15 @@ class UnityTextPath{
   if(r.hidden&&this.canary){if(!this.armed){this.canary.arm('unity');this.armed=true;}else this.canary.alive('unity');}
   this.onChars(l);}
  push(reset=false){if(this.stopped||!this.sock)return;if(this.form&&reset)this.sock.write('FORM '+[this.form.root,...this.form.nodes].join('\t')+'\n');
-  if(this.il2cpp){const cmd=this.il2cpp.refresh();if(reset||cmd!==this.sourceCommand){this.sourceCommand=cmd;this.sock.write(cmd);}return;}const controls=this.drawCfg&&(!this.drawCfg.kemcoSprites||reset)?this.drawLine()+(this.kemco?.command()||''):'';this.sock.write('WANT '+this.wanted.replace(/\r?\n/g,'\x1f')+'\nHIDE '+(this.on?1:0)+'\n'+(reset?'WHEEL '+(this.wheel||0)+'\n':'')+controls+[...this.embeds.values()].join(''));}
+  if(this.il2cpp){
+   const cmd=this.il2cpp.refresh();
+   if(reset||cmd!==this.sourceCommand){this.sourceCommand=cmd;this.sock.write(cmd);}
+   const wheel=this.il2cpp.enabled?(this.wheel||0):null;
+   if(wheel!==null&&(reset||wheel!==this.sentWheel))this.sock.write('WHEEL '+this.il2cpp.scope+' '+wheel+'\n');
+   this.sentWheel=wheel;
+   return;
+  }
+  const controls=this.drawCfg&&(!this.drawCfg.kemcoSprites||reset)?this.drawLine()+(this.kemco?.command()||''):'';this.sock.write('WANT '+this.wanted.replace(/\r?\n/g,'\x1f')+'\nHIDE '+(this.on?1:0)+'\n'+(reset?'WHEEL '+(this.wheel||0)+'\n':'')+controls+[...this.embeds.values()].join(''));}
  drawLine(){const c=this.drawCfg;return 'DRAW roles='+(c.roles?1:0)+' embed='+(c.embed?1:0)+' zh='+(c.zh?1:0)+(c.kemcoSprites?' kemcoSprites=1':'')+'\n';}
  /* engine-draw: the switches, and one sentence's replacement (kept for a reconnect, newest 64) */
  drawConfig(cfg){if(this.stopped)return;if(this.il2cpp){this.push();return;}const c={roles:cfg?.roles===true,embed:cfg?.embed===true,zh:cfg?.zh!==false,kemcoSprites:cfg?.kemcoSprites===true};if(JSON.stringify(c)===JSON.stringify(this.drawCfg))return;this.drawCfg=c;if(this.kemco)UnityTextPath.prototype.negotiateKemco.call(this);if(this.sock){this.sock.write(this.drawLine());const command=this.kemco?.command();if(command)this.sock.write(command);}}
@@ -167,7 +175,13 @@ class UnityTextPath{
  want(text){if(this.stopped)return;this.wanted=String(text||'');this.push();}
  /* 0: the game reads the wheel; 1: every wheel is MeguLit's (the pointer is on a reader panel); 2: only an upward wheel is.
     Unity reads the wheel from Raw Input, which MeguLit's mouse hook cannot keep from the game, so the plugin drops it in the game. */
- wheelHold(mode){mode=mode===1||mode===2?mode:0;if(this.stopped||this.il2cpp||mode===(this.wheel||0))return;this.wheel=mode;if(this.sock)this.sock.write('WHEEL '+mode+'\n');}
+ wheelHold(mode){
+  mode=mode===1||mode===2?mode:0;
+  if(this.stopped||mode===(this.wheel||0))return;
+  this.wheel=mode;
+  if(this.il2cpp)this.push();
+  else if(this.sock)this.sock.write('WHEEL '+mode+'\n');
+ }
  formStarted(child){
   if(!this.form||!this.canary)return;
   this.canary.arm('unity');this.armed=true;
