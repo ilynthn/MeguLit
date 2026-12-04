@@ -83,9 +83,11 @@ test('the synopsis selector preserves the active source during async updates, na
     window.dispose=await renderGamePage({main:document.querySelector('main'),locale,id:'g',api,esc:String,icon:empty,cover:()=>'',number:String,datetime:String,relativeTime:()=>'',isCurrent:()=>true,
      onBack:empty,onRemove:empty,onEdit:empty,onLaunch:empty,toast:empty});
    };
+   /* the picker is the shared select control: open it and choose the entry, as a user does */
    window.selectSource=value=>{
-    const select=document.querySelector('[data-synopsis-source]');
-    select.focus();select.value=value;select.dispatchEvent(new Event('change',{bubbles:true}));
+    const select=document.querySelector('[data-synopsis-source]'),index=[...select.options].findIndex(option=>option.value===value);
+    document.querySelector('.synopsis-actions .select-trigger').click();
+    document.querySelectorAll('.select-popup [role=option]')[index].click();
    };
    window.snapshot=()=>{
     const select=document.querySelector('[data-synopsis-source]');
@@ -119,7 +121,7 @@ test('the synopsis selector preserves the active source during async updates, na
   await page.evaluate(data=>window.complete(data),fixture('zh',2));
   await page.waitForFunction(()=>window.snapshot()[1]==='VNDB 2');
   assert.deepEqual(await snapshot(),['vndb','VNDB 2','VNDB']);
-  assert.equal(await page.evaluate(()=>document.activeElement.matches('[data-synopsis-source]')),true);
+  assert.equal(await page.evaluate(()=>document.activeElement.matches('.synopsis-actions .select-trigger')),true);
 
   await page.evaluate(()=>{
    document.querySelector('[data-detail-tab="sessions"]').click();
@@ -140,7 +142,7 @@ test('the synopsis selector preserves the active source during async updates, na
    await page.c.send('Emulation.setDeviceMetricsOverride',{width,height:850,deviceScaleFactor:1,mobile:false});
    assert.equal(await page.evaluate(()=>{
     const panel=document.querySelector('.synopsis-panel').getBoundingClientRect();
-    return [...document.querySelectorAll('.synopsis-panel select,.synopsis-panel [data-refresh]')].every(node=>{
+    return [...document.querySelectorAll('.synopsis-panel .select-control,.synopsis-panel [data-refresh]')].every(node=>{
      const r=node.getBoundingClientRect();return r.width>0&&r.left>=panel.left&&r.right<=panel.right;
     });
    }),true);
