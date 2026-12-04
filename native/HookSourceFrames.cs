@@ -12,6 +12,42 @@ public sealed class HookSourceFrames{
  public static bool SelfTest(){var p=new HookSourceFrames();if(p.Feed("a","\x1e前").Count!=0)return false;var a=p.Feed("a","半\x1f\x1e同じ。\x1f\x1e同じ。\x1f");if(a.Count!=3||a[0]!="前半"||a[1]!="同じ。"||a[2]!="同じ。")return false;var c=p.Feed("c","\x1e切れた\x1e次。\x1f\x1e後。\x1f");if(c.Count!=2||c[0]!="次。"||c[1]!="後。")return false;return p.Feed("b","\x1e繰り返す。繰り返す。\x1f")[0]=="繰り返す。繰り返す。";}
 }
 
+// Artemis IET's print commands for one page can arrive as several layout calls.
+public sealed class ArtemisIetPages{
+ public sealed class Index{public string[] lines{get;set;} public string roles{get;set;} public string[] who{get;set;}}
+ readonly string[] pages;
+ readonly HashSet<string> labels=new HashSet<string>(StringComparer.Ordinal);
+ string prefix="";
+ public ArtemisIetPages(Index index,string[] original){
+  var body=new List<string>();
+  for(int i=0;i<index.lines.Length;i++){
+   string text=index.lines[i].Replace("\n","").Replace("\r","");
+   if(index.roles[i]=='b'&&!String.IsNullOrWhiteSpace(original[i]))body.Add(text);
+   if(index.roles[i]=='c')labels.Add(text);
+   if(index.who!=null&&index.who[i]!="")labels.Add(index.who[i]);
+  }
+  body.Sort(StringComparer.Ordinal);pages=body.ToArray();
+ }
+ public static bool SelfTest(){
+  var index=new Index{lines=new[]{"話がある。\n駅（Station）で待つ。","次の頁だ。","駅へ行く","……"},roles="bbcc",who=new[]{"語り手","","",""}};
+  var pages=new ArtemisIetPages(index,index.lines);
+  return !pages.BodyPiece("語り手")&&pages.BodyPiece("話がある。")&&pages.BodyPiece("駅（")&&pages.BodyPiece("Station")&&
+   pages.BodyPiece("）")&&pages.BodyPiece("で待つ。")&&pages.BodyPiece("次の頁だ。")&&!pages.BodyPiece("駅へ行く")&&!pages.BodyPiece("……");
+ }
+ bool Page(string value){return Array.BinarySearch(pages,value,StringComparer.Ordinal)>=0;}
+ bool Starts(string value){
+  int i=Array.BinarySearch(pages,value,StringComparer.Ordinal);
+  return i>=0||~i<pages.Length&&pages[~i].StartsWith(value,StringComparison.Ordinal);
+ }
+ public bool BodyPiece(string text){
+  if(text.Length==0||labels.Contains(text)){prefix="";return false;}
+  string next=prefix+text;
+  if(prefix.Length==0||!Starts(next))next=text;
+  if(!Starts(next)){prefix="";return false;}
+  prefix=Page(next)?"":next;return true;
+ }
+}
+
 // LunaHost may flush multiple successive embed callbacks as one unmarked string.
 // Only collapse a batch that exactly reconstructs from individual callbacks.
 public sealed class EmbedSourceBatch{

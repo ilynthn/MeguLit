@@ -1121,11 +1121,17 @@ function staticProvider(root,executable,opts={}){
    const og=readIndex(state.original.index),[rt,ja]=displayPair(rtIndex,og),aliases=identityAliases(og,ja);
    const m=new Matcher(rt,ja,prepare,identityAliases(rtIndex,rt));
    // The original's own ruby (BGI <R よみ>漢字</R>) for the restored lines: game readings before dictionary ones.
-   const roles=displayMetadata(rtIndex,og.roles,'?');
+   const roles=displayMetadata(rtIndex,og.roles||rtIndex.roles,'?');
    const readings=Array.isArray(og.ruby)?displayMetadata(rtIndex,og.ruby,null):null,withRuby=r=>{if(!r||!readings||!Array.isArray(r.indices))return r;const pairs=r.indices.flatMap(i=>Array.isArray(readings[i])?readings[i]:[]);return pairs.length?{...r,ruby:pairs}:r;};
    const who=displaySpeakers(rtIndex,og),colors=displayColors(rtIndex,og);
    // A patched game shown in Japanese: the patched line itself is the group's translation of the restored line.
-   return {kind:'original',...sourceColorLookup(og),resolveJapanese:choice(ja,m.rt,undefined,undefined,aliases),resolveChoice:choice(ja,m.rt,roles,og.roles,aliases),hasLocalPairs:()=>ja.some((line,i)=>japaneseLine(line)&&localTranslation(m.rt[i])),position:()=>m.last,save:()=>m.save(),load:v=>m.load(v),resolve:text=>withColor(withSpeaker(withRuby(m.match(text)),who),colors)};}
+   const panels=rtIndex.engine==='artemis'&&rtIndex.roles?scenes.ENGINES.artemis.choicePanels(rt,ja,rtIndex.roles):null;
+   const artemis=panels?{
+    artemisIndex:state.runtime.index,
+    artemisOriginalIndex:state.original.index,
+    artemisChoices:packet=>panels(packet,m.last)
+   }:{};
+   return {kind:'original',...artemis,...sourceColorLookup(og),resolveJapanese:choice(ja,m.rt,undefined,undefined,aliases),resolveChoice:choice(ja,m.rt,roles,og.roles,aliases),hasLocalPairs:()=>ja.some((line,i)=>japaneseLine(line)&&localTranslation(m.rt[i])),position:()=>m.last,save:()=>m.save(),load:v=>m.load(v),resolve:text=>withColor(withSpeaker(withRuby(m.match(text)),who),colors)};}
   const patched=state.patchStatus==='ready'&&state.patch?.index&&patchCurrent(state);
   if(!patched&&state.status!=='native-japanese')return null;
   // The Japanese game, with an imported patch or with none: the line stays Japanese; the patch's line at the same place is

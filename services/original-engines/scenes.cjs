@@ -275,6 +275,26 @@ const artemisLoose=(dir,pfs)=>{/* loose scenario/*.txt only next to Artemis evid
  const ietGame=pfs.length>0||fs.existsSync(path.join(dir,'main.iet'));
  return walk(dir,3,(n,f)=>AST(n)||/\.asb$/i.test(n)||(/\.iet$/i.test(n)?ietGame:txtOk)&&ARTEMIS_SCRIPT(n,f));};
 const artemis={
+ choicePanels(runtime,original,roles){
+  // The menu suffix gives all button captions. The prologue omits the suffix but redraws each button twice.
+  const captions=new Map(),redraws=new Map();
+  function add(table,key,group){const list=table.get(key)||[];list.push(group);table.set(key,list);}
+  for(let i=roles.indexOf('c');i>=0;){
+   let end=i+1;while(roles[end]==='c')end++;
+   const display=runtime.slice(i,end),options=original.slice(i,end);
+   if(display.length>=2&&options.every(Boolean)){
+    const group={i,panel:{display,options}};
+    add(captions,display.join('　'),group);
+    add(redraws,display.join('')+display.map(text=>text+text).join(''),group);
+   }
+   i=roles.indexOf('c',end);
+  }
+  return (packet,position)=>{
+   const menu=/『[^『』]+』([^『』]+)$/u.exec(packet);
+   const groups=menu?captions.get(menu[1].trim()):redraws.get(packet);
+   return groups?.reduce((a,b)=>Math.abs(a.i-position)<=Math.abs(b.i-position)?a:b).panel||null;
+  };
+ },
  id:'artemis',hint:'*.ast（或 .pfs）',
  scenes(dir){const out=new Map(),pfs=fs.readdirSync(dir).filter(isPfs).sort();for(const a of pfs)for(const s of pfsScenes(path.join(dir,a)))out.set(s.name.toLowerCase(),s);
   for(const file of artemisLoose(dir,pfs))out.set(path.basename(file).toLowerCase(),artemisScene(path.basename(file),()=>fs.readFileSync(file)));

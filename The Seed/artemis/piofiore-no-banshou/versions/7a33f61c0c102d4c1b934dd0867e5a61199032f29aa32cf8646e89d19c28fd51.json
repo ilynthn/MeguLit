@@ -4,7 +4,11 @@
  "key": "7a33f61c0c102d4c1b934dd0867e5a61199032f29aa32cf8646e89d19c28fd51",
  "layer": "version",
  "source": "official",
- "settings": {},
+ "settings": {
+  "source": {
+   "artemisIetPages": true
+  }
+ },
  "exe": "Ricordo.exe",
  "engine": "artemis",
  "app": "megulit-adapter",
