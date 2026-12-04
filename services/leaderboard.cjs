@@ -548,7 +548,7 @@ async function profileCard(root,pid,options={}){
  if(res.state==='error'&&res.error==='NOT_FOUND')return {state:'private'};if(res.state!=='ok')return res;const d=res.data;
  const card={state:'ok',pid,name:str(d.name,32),avatar:avatarId(d.avatar),banner:avatarId(d.banner),bio:str(d.bio,60),favorites:cleanFavorites(d.favorites),recent:cleanRecent(d.recent),followers:int(d.followers),following:d.following===true,me:d.me===true,canFollow:!!identity(root,options),
   /* 1.4.32 what the board already shows of them, and their most-read games while they share titles */
-  level:int(d.level),element:typeof d.element==='string'&&/^[a-z]{0,16}$/.test(d.element)?d.element:'',stats:Object.fromEntries(['characters','seconds','words','streak'].map(k=>[k,int(d.stats?.[k])])),
+  level:int(d.level),element:typeof d.element==='string'&&/^[a-z]{0,16}$/.test(d.element)?d.element:'',stats:d.stats&&typeof d.stats==='object'?Object.fromEntries(['characters','seconds','words','streak'].map(k=>[k,int(d.stats[k])])):null,
   games:(Array.isArray(d.games)?d.games:[]).slice(0,6).map(g=>({title:str(g?.title,120),characters:int(g?.characters),seconds:int(g?.seconds)})).filter(g=>g.title)};
  const [avatars,banners]=await Promise.all([avatarImages(root,[card.avatar],options),bannerImages(root,[card.banner],options)]);
  card.avatars=avatars;card.banners=banners;return card;
