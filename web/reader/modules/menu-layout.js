@@ -4,6 +4,9 @@
  const bridge=window.__megulitChinese;if(bridge.menuLayoutInstalled)return;bridge.menuLayoutInstalled=true;
  const ABOUT_HTML='';
  const categories=[['translate','翻译'],['text','文字'],['calibrate','校准'],['mask','内嵌'],['learn','学习'],['voice','语音'],['log','记录'],['misc','外观'],['hotkeys','热键'],['about','关于']];
+ /* 没有游戏的宿主（书架、漫画、日报）只有其中几页，并且记住自己上次停在哪一页：游戏里默认的「校准」在那里不存在，
+    拿它当默认页面板就是空的（2026-12-04）。有哪几页由宿主说（web/reader/library-bootstrap.js），这里只照办。 */
+ const hostMenu=window.__megulitReaderHost?.menu||null,TAB_KEY=hostMenu?.key||'megulit-menu-tab',offered=key=>!hostMenu?.tabs||hostMenu.tabs.includes(key);
  const style=document.createElement('style');style.textContent=`
  .megulit-cn-dialog { --menu-bg:var(--theme-surface,#18181b);--menu-border:var(--theme-border,#34343a);--menu-accent:var(--theme-primary,#e0495a); background:var(--menu-bg)!important;color:var(--theme-text,#e8e9ec)!important;border:1px solid var(--menu-border)!important;border-radius:16px!important;box-shadow:0 16px 60px #0005!important;padding:0!important;width:520px!important;max-width:calc(100vw - 24px)!important;max-height:calc(var(--megulit-screen-height,100vh) - 24px)!important;overflow:hidden!important;font:14px/1.55 'Microsoft YaHei',sans-serif!important; }
  .megulit-cn-dialog form { display:flex;flex-direction:column;height:min(730px,calc(var(--megulit-screen-height,100vh) - 26px));margin:0; }
@@ -115,7 +118,7 @@
   const nav=document.createElement('nav');nav.className='megulit-menu-tabs';nav.setAttribute('role','tablist');
   const content=document.createElement('div');content.className='megulit-menu-content';
   const footer=form.querySelector('footer');
-  const panels={};for(const [key,label] of categories){const p=document.createElement('section');p.dataset.menuCategory=key;panels[key]=p;const b=document.createElement('button');b.type='button';b.textContent=label;b.setAttribute('role','tab');b.dataset.menuKey=key;nav.appendChild(b);b.onclick=()=>{activate(key);try{localStorage.setItem('megulit-menu-tab',key);content.scrollTop=0;}catch{}};}
+  const panels={};for(const [key,label] of categories){const p=document.createElement('section');p.dataset.menuCategory=key;panels[key]=p;const b=document.createElement('button');b.type='button';b.textContent=label;b.setAttribute('role','tab');b.dataset.menuKey=key;b.hidden=!offered(key);nav.appendChild(b);b.onclick=()=>{activate(key);try{localStorage.setItem(TAB_KEY,key);content.scrollTop=0;}catch{}};}
   // 文字: font/size/outline per language, colours and spacing, each its own collapsed group (user, 2026-11-02).
   // 校准: calibration, position, live following, window binding, imports and history only.
   const text=panels.text,calibration=panels.calibrate;text.classList.add('megulit-text-panel');calibration.classList.add('megulit-calibration-panel');
@@ -276,7 +279,7 @@
   installMenuDrag(dialog);
   function activate(key){dialog.dataset.menuTab=key;for(const [name,panel] of Object.entries(panels))panel.hidden=name!==key;group.hidden=!['text','calibrate','mask'].includes(key);for(const b of nav.querySelectorAll('button'))b.setAttribute('aria-selected',String(b.dataset.menuKey===key));}
   // Reopen on the tab (and scroll position) used last time instead of always starting at 文字.
-  let saved='calibrate';try{let t=localStorage.getItem('megulit-menu-tab');if(t==='layout')t='calibrate';if(categories.some(([k])=>k===t))saved=t;}catch{}activate(saved);
+  let saved=hostMenu?.tabs?.[0]||'calibrate';try{let t=localStorage.getItem(TAB_KEY);if(t==='layout')t='calibrate';if(categories.some(([k])=>k===t)&&offered(t))saved=t;}catch{}activate(saved);
   content.scrollTop=0;
   // Expanded sections are remembered too.
   let openSections={};try{openSections=JSON.parse(localStorage.getItem('megulit-menu-sections')||'{}')||{};}catch{}

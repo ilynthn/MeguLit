@@ -434,7 +434,7 @@
    if(name==='card'){if(cur.state==='open'){go('rest');settle();}else{timer('idle',null);go('open');}return;}
    if(name.startsWith('tab:')){const key=name.slice(4),d=openDialog();
     if(d){if(d.dataset.menuTab===key){toggleMenu();return;}const tab=d.querySelector('.megulit-menu-tabs [data-menu-key="'+key+'"]');if(tab){tab.click();return;}}
-    try{localStorage.setItem('megulit-menu-tab',key);}catch{}toggleMenu();}
+    try{localStorage.setItem(window.__megulitReaderHost?.menu?.key||'megulit-menu-tab',key);}catch{}toggleMenu();}
   }
   surface.addEventListener('click',e=>{
    if(suppressClick){suppressClick=false;e.preventDefault();e.stopPropagation();return;}

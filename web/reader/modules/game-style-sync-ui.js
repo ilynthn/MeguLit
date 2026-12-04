@@ -299,7 +299,7 @@
     status.dataset.calibrationCurrent='';status.dataset.noI18n='';h.append(status);}
    if(status){const label=dirty()?t('preview'):session.key?session.savedAt?t('saved',{time:date(session.savedAt)}):t('unsaved'):t('unbound');if(status.textContent!==label)status.textContent=label;
     status.dataset.preview=String(dirty());}
-   const cancel=dialog.querySelector('[data-cancel]');if(cancel){cancel.dataset.noI18n='';if(cancel.textContent!==t('cancel'))cancel.textContent=t('cancel');cancel.disabled=!!saving;
+   const cancel=dialog.querySelector('[data-cancel]');if(cancel){cancel.dataset.noI18n='';if(cancel.textContent!==t('cancel'))cancel.textContent=t('cancel');cancel.disabled=!!saving;/* 只在有还没保存的改动时出现：没改过就没有可取消的东西 */cancel.hidden=!dirty()&&!saving;
     }
    const submit=dialog.querySelector('footer button[type=submit]');if(submit){submit.disabled=!!saving||aligning;submit.dataset.noI18n='';const label=saving?t('saving'):t('save');
     if(submit.textContent!==label)submit.textContent=label;}

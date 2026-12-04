@@ -12,7 +12,8 @@ window.__megulitPickExecutable=()=>native('pick_executable');
 const status=document.querySelector('#reader-status');let uiState={},context={},capsule={shown:false,right:0,bottom:0};let area={};
 const listeners={closed:new Set(),menu:new Set()};
 /* 胶囊：文库有自己的位置（右下角起，可拖走），不动游戏里那一个；只在阅读页打开时出现 */
-window.__megulitReaderHost={kind:'library',view:()=>area,capsule:{key:'megulit-capsule-library',home:{out:{on:true,x:1e5,y:1e5}},visible:()=>capsule.shown,
+/* 设置面板：这里只有和书页有关的几页（校准、内嵌、对话记录、热键是游戏画面上的事），停在哪一页单独记，不动游戏里那一份 */
+window.__megulitReaderHost={kind:'library',view:()=>area,menu:{key:'megulit-menu-tab-library',tabs:['translate','learn','voice','misc']},capsule:{key:'megulit-capsule-library',home:{out:{on:true,x:1e5,y:1e5}},visible:()=>capsule.shown,
  area:()=>({w:innerWidth-capsule.right,h:innerHeight-capsule.bottom})}};
 function deliver(result){for(const reply of result?.replies||[]){const fn=window.__megulitChinese?.[reply.method];if(typeof fn==='function')fn(...reply.args);}}
 function snapshot(){const values={...uiState};for(let i=0;i<localStorage.length;i++){const key=localStorage.key(i);if(stateKey(key))values[key]=localStorage.getItem(key);}return withOldNames(values);}

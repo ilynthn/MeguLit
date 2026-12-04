@@ -1,8 +1,8 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
 /* 文库、漫画、日报里的点读宿主（library.html）：阅读层模块原样运行，面板、点读框、胶囊的样子都是游戏里那一套。
    这里只把离了游戏就没有意义的部分收起来：校准、内嵌、对话记录、热键、台词译文的显示方式。 */
-html:root:root:root:root body.megulit-library-host .megulit-menu-tabs :is([data-menu-key=text],[data-menu-key=calibrate],[data-menu-key=mask],[data-menu-key=log],[data-menu-key=hotkeys],[data-menu-key=about]),
-html:root:root:root:root body.megulit-library-host .megulit-cn-dialog :is([data-menu-category=text],[data-menu-category=calibrate],[data-menu-category=mask],[data-menu-category=log],[data-menu-category=hotkeys],[data-menu-category=about]){display:none!important}
+/* 设置面板有哪几页由宿主声明（library-bootstrap.js 的 menu.tabs），menu-layout.js 按它收起别的页签；这里只让收起的页签真的不占位 */
+html:root:root:root:root body.megulit-library-host .megulit-menu-tabs [data-menu-key][hidden]{display:none!important}
 /* 标题栏：「绑定游戏后…」、游戏新手引导（按键提示那一排由 polish.js 按宿主不画） */
 html:root:root:root:root body.megulit-library-host .megulit-cn-dialog :is([data-calibration-current],#mg-menu-tour){display:none!important}
 /* 翻译：留翻译引擎和它的设置；台词译文怎么显示、汉化脚本、选项译文是游戏画面上的事 */
