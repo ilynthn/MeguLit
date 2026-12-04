@@ -4,7 +4,7 @@ import * as selectMotion from './library-select-motion.js';
 export function libraryEntries(model,query='',selecting=false){
  const state=model.collections||{series:[],memberships:[],suggestions:[]},term=query.normalize('NFKC').toLocaleLowerCase().trim(),matches=values=>values.some(v=>String(v||'').normalize('NFKC').toLocaleLowerCase().includes(term));
  const memberIds=new Set(state.memberships.map(m=>m.gameId));
- return {series:selecting?[]:state.series.filter(s=>!term||matches([s.name,s.originalName,...s.aliases])),games:model.games.filter(g=>term?matches([g.title,...(g.aliases||[])]):selecting||!memberIds.has(g.id)),
+ return {series:selecting?[]:state.series.filter(s=>s.count>0&&(!term||matches([s.name,s.originalName,...s.aliases]))),games:model.games.filter(g=>term?matches([g.title,...(g.aliases||[])]):selecting||!memberIds.has(g.id)),
   suggestions:state.suggestions};
 }
 export function sortMembers(games,members,mode,locale){
