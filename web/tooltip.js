@@ -24,6 +24,13 @@ function adopt(el){
  refresh(el);
 }
 
+/* Pages and other modules read el.title back (sentence-voice saves and restores a button's hint, the home picker builds aria-label
+   from it). Once adopted the attribute is gone, so el.title keeps answering with the hint it became; writing it still goes through
+   the attribute and is adopted again. getAttribute('title') is untouched. */
+const TITLE=Object.getOwnPropertyDescriptor(HTMLElement.prototype,'title');
+Object.defineProperty(HTMLElement.prototype,'title',{configurable:true,enumerable:TITLE.enumerable,
+ get(){return this.hasAttribute('title')?TITLE.get.call(this):(this.dataset.tooltip||'');},set(value){TITLE.set.call(this,value);}});
+
 function adoptTree(node){if(!(node instanceof Element))return;if(node.hasAttribute('title'))adopt(node);for(const el of node.querySelectorAll('[title]'))adopt(el);}
 
 let tip=null,current=null,showTimer=0,hideTimer=0,lastHidden=0,pointerX=null,suppressed=null;

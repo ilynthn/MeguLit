@@ -47,8 +47,11 @@ test('hover hints in the main window are the styled MeguLit hint, never the syst
  /* clearing a hint the way the pages do (title='') drops the hint and the text screen readers got from it */
  await evaluate(`(()=>{const b=document.createElement('button');b.id='tip-clear';b.textContent='x';b.title='old source file';document.body.append(b);return 1;})()`);
  await wait(`document.getElementById('tip-clear').dataset.tooltip==='old source file'`);
+ /* pages read a hint back through el.title (sentence-voice restores it, the home picker builds aria-label from it): it still answers */
+ assert.equal(await evaluate(`document.getElementById('tip-clear').title`),'old source file','el.title still reads the adopted hint');
  await evaluate(`(()=>{document.getElementById('tip-clear').title='';return 1;})()`);
  await wait(`!('tooltip' in document.getElementById('tip-clear').dataset)`);
+ assert.equal(await evaluate(`document.getElementById('tip-clear').title`),'','a cleared hint reads back empty');
  assert.equal(await evaluate(`document.getElementById('tip-clear').getAttribute('aria-description')`),null,'the cleared hint leaves no screen-reader text');
  await evaluate(`(()=>{document.getElementById('tip-clear').remove();return 1;})()`);
 
