@@ -1,4 +1,4 @@
-import {requestUiFrame,cancelUiFrame} from './idle-gate.js';
+import {requestUiFrame,cancelUiFrame,uiActive} from './idle-gate.js';
 import {driftMount} from './library-drift.js';
 import {fxPref} from './fx-prefs.js';
 // SPDX-License-Identifier: GPL-3.0-or-later
@@ -234,6 +234,9 @@ function orbit(host,main,plane,items,pod){
    /* (user 2026-11-13: only the cover under the pointer stops) the hovered cover holds still; the ring turns on and it
       glides back into its slot when the pointer leaves */
    const tx=width/2+x-cw/2,ty=height/2+y-chh/2,cur=node._p||(node._p={x:tx,y:ty,s:scale});
+   /* a glide takes frames. With reduced motion, or while the window has no focus (idle-gate.js pauses every frame), none
+      come: the cover goes straight to its place instead of stopping part of the way, on top of the filter panel */
+   if(still||!uiActive())node._back=0;
    if(node!==held){const f=node._back?Math.min(1,.12+(node._back++)*.012):1;cur.x+=(tx-cur.x)*f;cur.y+=(ty-cur.y)*f;cur.s+=(scale-cur.s)*f;if(f>=1)node._back=0;}
    node.style.transform='translate('+cur.x.toFixed(1)+'px,'+cur.y.toFixed(1)+'px) scale('+cur.s.toFixed(3)+')';
    node.style.opacity=((.62+.38*depth)*fade).toFixed(2);node.style.zIndex=String(Math.round(depth*100)-ring*10+100);}});

@@ -200,20 +200,31 @@ test('详情页：作品资料还没取到时没有类型标签，资料更新�
     ['genres:悬疑', 'genres:剧情', 'themes:校园', 'length:长（30–50 小时）']);
 });
 
-test('无限墙 1280×720：筛选面板开着时，轨道上的封面绕开面板，不从它上面擦过', { skip: !hasEdge && 'Edge not installed', timeout: 240000 }, async t => {
+/* 三种都要过：轨道转着；系统关了动画（prefers-reduced-motion）、轨道不动；窗口没有焦点、界面动画整体暂停（web/idle-gate.js，
+   无头浏览器默认如此，CI 上就是这样）。后两种没有帧，封面不能滑到一半停在面板上。 */
+for (const [motion, focused, name] of [['no-preference', true, '轨道转着'], ['reduce', true, '关了动画、轨道不动'], ['no-preference', false, '窗口没有焦点、动画暂停'], ['reduce', false, '关了动画、窗口也没有焦点']]) test(`无限墙 1280×720（${name}）：筛选面板开着时，轨道上的封面绕开面板，不从它上面擦过`, { skip: !hasEdge && 'Edge not installed', timeout: 240000 }, async t => {
   const minutes = [60, 300, 900, 2400, 3600];
   const works = Array.from({ length: 10 }, (_, index) => ['orbit-' + index, '軌道の話 ' + (index + 1), 'v' + (900100 + index),
     { released: '2015-01-30', length_minutes: minutes[index % 5], languages: ['ja'], developers: [{ id: 'p' + (90 + index), name: 'Kidou Koubou Seisakusho ' + (index + 1), original: null }], tags: index % 2 ? [tag(19, 2.8)] : [tag(19, 2.8), tag(147, 2.2)] }, false]);
   const { edge, until } = await openLibrary(t, works);
   await edge.send('Emulation.setDeviceMetricsOverride', { width: 1280, height: 720, deviceScaleFactor: 1, mobile: false });
+  await edge.send('Emulation.setFocusEmulationEnabled', { enabled: focused });
+  await edge.evaluate(`document.hasFocus=()=>${focused};window.dispatchEvent(new Event('${focused ? 'focus' : 'blur'}'));1`);
+  assert.equal(await edge.evaluate('document.documentElement.dataset.ui'), focused ? 'active' : 'idle');
+  await edge.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: motion }] });
+  assert.equal(await edge.evaluate("matchMedia('(prefers-reduced-motion: reduce)').matches"), motion === 'reduce');
   await edge.evaluate("localStorage.setItem('megulit-library-view','wall');window.__megulitTest.navigate('library');1");
   await until("!!document.querySelector('.field-search .lf-toggle')", '游戏库');
   await edge.evaluate("document.querySelector('.field-search .lf-toggle').click();1");
   await until("!!document.querySelector('[data-lf-facet=\"genres\"][data-lf-key=\"mystery\"]')", '筛选面板');
-  await edge.evaluate("document.querySelector('[data-lf-facet=\"genres\"][data-lf-key=\"mystery\"]').click();document.querySelector('[data-lf-tab=\"brand\"]').click();1");
-  await until("document.querySelectorAll('#library-results.field-orbit .field-plane > *').length===10&&document.querySelectorAll('[data-lf-facet=\"brand\"]').length===10", '十部作品排上轨道，面板在品牌页签（十个品牌，占满三行）');
-  await sleep(3000); /* 封面飞入并让开面板 */
+  /* 先选类型，等十部作品排上轨道，再换到品牌页签：面板这时才变宽变高（十个品牌，占满三行），封面要跟着让开 */
+  await edge.evaluate("document.querySelector('[data-lf-facet=\"genres\"][data-lf-key=\"mystery\"]').click();1");
+  await until("document.querySelectorAll('#library-results.field-orbit .field-plane > *').length===10", '十部作品排上轨道');
+  await edge.evaluate("document.querySelector('[data-lf-tab=\"brand\"]').click();1");
+  await until("document.querySelectorAll('[data-lf-facet=\"brand\"]').length===10", '面板换到品牌页签');
   const touching = "(()=>{const p=document.querySelector('.lf-panel').getBoundingClientRect();return [...document.querySelectorAll('#library-results.field-orbit .field-plane > *')].filter(node=>{const c=node.getBoundingClientRect();return c.right>p.left&&c.left<p.right&&c.bottom>p.top&&c.top<p.bottom;}).length;})()";
+  /* 轨道转着时封面是滑过去让开的，等到都让开了再开始看；之后三秒里一张都不能再压上去 */
+  await until(touching + '===0', '封面都让开面板');
   const seen = [];
   for (let i = 0; i < 12; i++) { seen.push(await edge.evaluate(touching)); await sleep(250); }
   assert.deepEqual(seen, Array(12).fill(0), '三秒里没有一张封面压到面板上');
