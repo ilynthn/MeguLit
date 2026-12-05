@@ -3,6 +3,30 @@ use super::ks::Tag;
 use crate::model::LineLayout;
 use std::collections::HashMap;
 
+// Plain scalar assignments in KAG's variable dictionaries do not operate on a
+// message layer. Calls, computed property writes and other TJS remain opaque.
+fn independent_expression(expr:&str)->bool {
+    fn atom(s:&str)->bool {
+        let s=s.trim();
+        if matches!(s,"true"|"false"|"void"|"null") || s.parse::<f64>().is_ok() {return true;}
+        for q in ['"', '\''] {
+            if let Some(inner)=s.strip_prefix(q).and_then(|v|v.strip_suffix(q)) {
+                return !inner.contains([q,'\\']);
+            }
+        }
+        let Some((scope,key))=s.split_once('.') else {return false};
+        matches!(scope,"f"|"sf"|"tf"|"mp") && !key.is_empty() && key.chars().all(|c|c.is_alphanumeric()||c=='_')
+    }
+    let expr=expr.trim().trim_end_matches(';').trim();
+    if let Some(arg)=expr.strip_prefix("kag.historyLayer.store(").and_then(|s|s.strip_suffix(')')) {
+        return atom(arg)
+    }
+    if let Some((lhs,rhs))=expr.split_once('=') {
+        return lhs.trim().contains('.') && atom(lhs) && atom(rhs)
+    }
+    false
+}
+
 pub(super) fn canvas(text: &str) -> [u32; 2] {
     let mut size = [0; 2];
     for line in text.lines() {
@@ -13,7 +37,7 @@ pub(super) fn canvas(text: &str) -> [u32; 2] {
     size
 }
 
-#[derive(Default, Clone)]
+#[derive(Default, Clone, PartialEq, Debug)]
 struct Area {
     bounds: [Option<u32>; 8],
     hidden: bool,
@@ -25,12 +49,11 @@ struct Area {
     cursor: Option<[Option<u32>; 2]>,
 }
 
-#[derive(Default)]
+#[derive(Default, Clone, PartialEq, Debug)]
 pub(super) struct Windows {
     canvas: [u32; 2],
     pages: [HashMap<String, Area>; 2],
     current: Option<(usize, String)>,
-    conditional: usize,
 }
 
 impl Area {
@@ -51,6 +74,24 @@ impl Windows {
         self.pages = Default::default();
         self.current = None;
     }
+    /// Intersection at a control-flow join. Keep each fact only if both paths prove it.
+    pub fn intersect(&mut self, other: &Self) {
+        if self.current != other.current {self.current=None;}
+        for (page,rhs) in self.pages.iter_mut().zip(&other.pages) {
+            page.retain(|layer,a| {
+                let Some(b)=rhs.get(layer) else {return false};
+                for (v,other) in a.bounds.iter_mut().zip(b.bounds) {if *v!=other {*v=None;}}
+                a.hidden |= b.hidden;
+                a.vertical |= b.vertical;
+                if a.size!=b.size {a.size=None;}
+                if a.line_size!=b.line_size {a.line_size=None;}
+                if a.spacing!=b.spacing {a.spacing=None;}
+                if a.align!=b.align {a.align=None;}
+                if a.cursor!=b.cursor {a.cursor=Some([None,None]);}
+                true
+            });
+        }
+    }
     pub fn text_consumed(&mut self) {
         if let Some((page, key)) = &self.current {
             if let Some(area) = self.pages[*page].get_mut(key) {area.cursor = None;}
@@ -63,18 +104,40 @@ impl Windows {
         let page = match get("page") {None | Some("fore") => Some(0), Some("back") => Some(1), _ => None};
         let layer = get("layer");
         match name.as_str() {
-            "if" | "ignore" => {self.conditional += 1; self.forget();}
-            "endif" | "endignore" => {self.conditional = self.conditional.saturating_sub(1); self.forget();}
-            _ if self.conditional > 0 => {}
-            _ if get("cond").is_some() && matches!(name.as_str(), "position"|"current"|"layopt"|"locate"|
-                "font"|"style"|"resetfont"|"resetstyle"|"cm"|"er"|"ct"|"trans"|"backlay") => self.forget(),
+            "eval" if get("exp").is_some_and(independent_expression) => {}
             "eval" | "iscript" | "jump" | "call" | "return" | "load" => self.forget(),
-            "current" => self.current = page.zip(layer.filter(|l| l.starts_with("message")).map(str::to_owned)),
-            "backlay" | "trans" if layer.is_none() && get("children") != Some("false") => {
-                if name == "backlay" {self.pages[1] = self.pages[0].clone();}
-                else {self.pages.swap(0,1);}
+            "current" => {
+                let number = match layer {
+                    None | Some("message") => self.current.as_ref().map(|(_, key)| key.clone()),
+                    Some(key) if message_layer(key) => Some(key.to_owned()),
+                    _ => None,
+                };
+                self.current = page.zip(number);
             }
-            "trans" | "backlay" => self.forget(),
+            "backlay" | "forelay" if layer.is_none() => {
+                let dest=usize::from(name=="backlay");
+                self.pages[dest]=self.pages[1-dest].clone();
+            }
+            "trans" if matches!(layer,None|Some("base")) => {
+                match (get("children"),get("exchange")) {
+                    (Some("false"|"0"),_) => {}
+                    (None|Some("true"|"1"),None|Some("false"|"0")) => self.pages[0]=self.pages[1].clone(),
+                    (None|Some("true"|"1"),Some("true"|"1")) => self.pages.swap(0,1),
+                    _ => {self.pages=Default::default();}
+                }
+            }
+            "trans"|"backlay"|"forelay" if layer.is_some_and(|l|l.parse::<u32>().is_ok()||l=="base") => {}
+            "trans"|"backlay"|"forelay" => {
+                if let Some(l)=layer.filter(|s|s.starts_with("message") && s[7..].parse::<u32>().is_ok()) {
+                    let dest=usize::from(name=="backlay");
+                    let old=self.pages[dest].remove(l);
+                    if let Some(src)=self.pages[1-dest].get(l).cloned(){self.pages[dest].insert(l.into(),src);}
+                    if name=="trans" && get("exchange").is_some_and(|s|s!="false"&&s!="0") {
+                        self.pages[1-dest].remove(l);
+                        if matches!(get("exchange"),Some("true"|"1")) {if let Some(old)=old {self.pages[1-dest].insert(l.into(),old);}}
+                    }
+                } else {self.pages=Default::default();}
+            }
             "ct" => {
                 for page in &mut self.pages {
                     for area in page.values_mut() {area.clear_text();}
@@ -88,8 +151,9 @@ impl Windows {
             }
             "position" | "layopt" => {
                 let target = match layer {
-                    None | Some("message") => self.current.clone(),
-                    Some(l) if l.starts_with("message") => page.map(|p|(p,l.to_owned())),
+                    None if get("page").is_none() => self.current.clone(),
+                    None | Some("message") => page.zip(self.current.as_ref().map(|(_, key)| key.clone())),
+                    Some(l) if message_layer(l) => page.map(|p|(p,l.to_owned())),
                     Some(l) if l.starts_with(['&','%']) => {self.forget(); return}
                     _ => return
                 };
@@ -135,4 +199,8 @@ impl Windows {
         Some(LineLayout {client:self.canvas,x:x.checked_add(left)?.try_into().ok()?,y:y.checked_add(top)?.try_into().ok()?,
                          w,h,size:a.size,step,align:a.align.clone()})
     }
+}
+
+fn message_layer(name: &str) -> bool {
+    name.strip_prefix("message").is_some_and(|n| n.parse::<u32>().is_ok())
 }
