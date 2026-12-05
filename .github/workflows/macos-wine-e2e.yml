@@ -33,7 +33,11 @@ jobs:
           retention-days: 1
   reader:
     needs: fixture
-    runs-on: macos-15-intel
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [macos-15, macos-15-intel]
+    runs-on: ${{ matrix.runner }}
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
@@ -63,6 +67,11 @@ jobs:
           gh release download 11.0_1 -R Gcenx/macOS_Wine_builds -p 'wine-stable-11.0_1-macos-x64.tar.xz' -O wine.tar.xz
           echo 'b50dc50ec7f41d58b115a6b685d4d1315ba3c797bd3aa0f49213f2703cb82388  wine.tar.xz' | shasum -a 256 -c -
           tar -xf wine.tar.xz
+          if [[ $(uname -m) == x86_64 ]]; then
+            # With the virtual Intel runner GPU, bundled MoltenVK stalls Wine's
+            # display initialization. This GDI fixture needs only the Mac driver.
+            mv "$(find 'Wine Stable.app' -type f -iname '*moltenvk*.dylib')" "$RUNNER_TEMP/fixture-unused-moltenvk.dylib"
+          fi
           gh release download runtime-v1.0.0 -R "$GITHUB_REPOSITORY" -p '*runtime-base*.zip' -O base.zip
           echo "$(jq -r .packs.base.sha256 "$GITHUB_WORKSPACE/setup/runtime.json")  base.zip" | shasum -a 256 -c -
           unzip -qo base.zip 'runtime/megulithook/*' -d shell
