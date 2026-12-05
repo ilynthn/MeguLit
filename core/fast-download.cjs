@@ -222,7 +222,15 @@ async function probe(ctx,urls,from=0){
    const keep=[];let kept=0;
    try{
     if(window>0){
-     const end=await drain(h.res,c=>{s.bytes+=c.length;if(kept+c.length<=ctx.keepProbe){keep.push(c);kept+=c.length;if(ctx.onProbe&&(s.ranged||s.bytes===kept))ctx.onProbe(kept,s.total);}},{signal:ac.signal,deadline});
+     const end=await drain(h.res,chunk=>{
+      s.bytes+=chunk.length;
+      const take=Math.min(chunk.length,ctx.keepProbe-kept);
+      if(take<=0)return;
+      // The saved bytes are a single range starting at keptAt, even if a chunk crosses the limit.
+      keep.push(chunk.subarray(0,take));
+      kept+=take;
+      if(ctx.onProbe&&(s.ranged||s.bytes===kept))ctx.onProbe(kept,s.total);
+     },{signal:ac.signal,deadline});
      if(end==='end'){s.complete=kept===s.bytes&&s.keptAt===0;if(!s.total||s.total<s.keptAt+s.bytes)s.total=s.keptAt+s.bytes;}
     }
    }catch(e){

@@ -42,6 +42,44 @@ function source(data,opt={}){
 const tmp=t=>{const d=fs.mkdtempSync(path.join(os.tmpdir(),'fastdl-'));t.after(()=>fs.rmSync(d,{recursive:true,force:true}));return d;};
 const quick={probeMs:400,probeCapMs:800,segment:256*KB,connections:6,stallMs:1500,slowAfterMs:700,minSteal:64*KB,china:false};
 
+// Both mirrors serve the same file. Control the response chunks because TCP may
+// coalesce writes, hiding the case where a large chunk is followed by a small one.
+for (const scenario of [
+ {name:'verified update', chunks:[5,6,3], verify:true},
+ {name:'download without a digest', chunks:[5,6,3]},
+ {name:'resumed update', chunks:[10,3], resume:4, verify:true},
+ {name:'chunk ending exactly at the limit', chunks:[5,3,2], verify:true},
+]) {
+ test('fast-download: reuse a contiguous probe prefix for a '+scenario.name, async t=>{
+  const data=Buffer.from('abcdefghijklmnopqrstuvwxyz'), dest=path.join(tmp(t),'file');
+  const keepProbe=8, resume=scenario.resume||0, digest=scenario.verify?sha(data):'';
+  if(resume){
+   const part=Buffer.alloc(data.length);
+   data.copy(part,0,0,resume);
+   fs.writeFileSync(dest+'.part',part);
+   fs.writeFileSync(dest+'.part.json',JSON.stringify({v:1,size:data.length,sha256:digest,done:[[0,resume]]}));
+  }
+  let segmentBytes=0;
+  const fetch=async (_url,{headers})=>{
+   const [,from,to]=/^bytes=(\d+)-(\d*)$/.exec(headers.Range);
+   const start=Number(from), end=to?Number(to)+1:data.length;
+   let pos=start;
+   const body=[];
+   if(to){segmentBytes+=end-start;}
+   else for(const length of scenario.chunks){
+    body.push(data.subarray(pos,pos+length));
+    pos+=length;
+   }
+   body.push(data.subarray(pos,end));
+   return {status:206,headers:{'content-range':`bytes ${start}-${end-1}/${data.length}`},body};
+  };
+  await fd.download({...quick,urls:['https://one.example/file','https://two.example/file'],
+   fetch,dest,size:data.length,sha256:digest,keepProbe,maxConnections:1});
+  assert.deepEqual(fs.readFileSync(dest),data,'the assembled bytes match the original file');
+  assert.equal(segmentBytes,data.length-resume-keepProbe,'only bytes after the saved prefix need downloading');
+ });
+}
+
 test('fast-download: mainland China puts cn-dl before dl, elsewhere the order stays',()=>{
  const gh='https://github.com/a/b/releases/download/v1/x.zip',dl='https://dl.megulit.com/gh/x.zip',cn='https://cn-dl.megulit.com/gh/x.zip',px='https://gh-proxy.com/'+gh;
  assert.deepEqual(fd.orderSources([dl,cn,px,gh],true),[cn,dl,px,gh]);
