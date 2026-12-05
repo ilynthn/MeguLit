@@ -79,6 +79,11 @@ module.exports=async ({assert,root,fixture})=>{
    o=await replay(r.scenario,{data,work,name:r.name,keep:!!process.env.MEGULIT_REPLAY_KEEP});
    const driven=o&&Array.isArray(o.errors)&&!o.errors.length;
    const proof=driven?Timing.check({steps:r.steps,o,rules,readerFrames:true}):null;
+   if(process.env.MEGULIT_REPLAY_DIAG&&driven){const t=o.timing||{},p=t.probes||[],strict=Timing.check({steps:r.steps,o,rules});let raw=0;const big=[];
+    for(let i=1;i<p.length;i++){const g=p[i].at-p[i-1].at;raw=Math.max(raw,g);if(g>140)big.push(Math.round(p[i-1].at)+'->'+Math.round(p[i].at)+' ('+Math.round(g)+', asked '+Math.round(p[i].asked)+', in frame '+Math.round(Timing.readerFrameTime(t.readerFrames||[],p[i].asked,p[i].at))+')');}
+    console.log('# DIAG '+r.name+' run '+attempt+': first probe '+Math.round(p[0]?.at)+', raw gap max '+Math.round(raw)+'; stored proof '+strict.reliable+' '+strict.why+'; harness proof '+proof.reliable+' gap max '+Math.round(proof.sampleGapMax||0)+' step p95 '+Math.round(proof.stepP95||0)+' '+proof.why);
+    console.log('# DIAG   frames '+(t.readerFrames||[]).map(f=>Math.round(f.start)+'+'+Math.round(f.end-f.start)).join(' '));
+    console.log('# DIAG   waits>140: '+big.join('; '));}
    why=!o||!Array.isArray(o.errors)?'no output':o.errors.length?'driver: '+String(o.errors[0]).slice(0,120):!proof.reliable?'timing: '+proof.why+' (step p95 '+Math.round(proof.stepP95||0)+' ms, sample p95 '+Math.round(proof.sampleP95||0)+' ms, gap max '+Math.round(proof.sampleGapMax||0)+' ms)':'';
    // The longest wait between two samples, and how much of it the probe spent behind one frame of the reader.
    let longest='';
@@ -97,6 +102,7 @@ module.exports=async ({assert,root,fixture})=>{
     longest='longest wait '+Math.round(largest)+' ms ending at '+Math.round(end)+' ms, '+Math.round(behind)+' ms of it behind a frame of the reader, step '+(step?.step??'-')+' '+(input?.gwb?.type||input?.hb?.type||input?.mark||'timer');
     if(!why&&largest>rules.sampleMs+rules.maxLagMs)console.log('# fata acceptance: '+r.name+' run '+attempt+'/3 was sampled on time ('+longest+')');
    }
+   if(process.env.MEGULIT_REPLAY_DIAG&&r.name==='dialogue'&&!why&&attempt<3)continue;
    if(!why)break;
    if(longest)why+='; '+longest;
    console.log('# fata acceptance FLAKY-RETRY: '+r.name+' run '+attempt+'/3 was not a fair measurement ('+why+')'+(attempt<3?'; playing it again':'; judged as it is'));
