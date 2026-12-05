@@ -11,6 +11,7 @@ pub mod psb;
 pub mod scn;
 pub mod xp3;
 mod window;
+mod flow;
 
 use crate::model::{ArchiveStats, Extraction, Script, Stats};
 use crate::text::decode;
@@ -253,6 +254,53 @@ impl KiriKiri {
             }
         }
         let parser = ks::KsParser { macros: &macros };
+        // Only the winning copy of a scenario can establish another scenario's
+        // entry state. Inactive records still use their own local instructions.
+        let mut active: std::collections::BTreeMap<String,usize> = Default::default();
+        let priority=|i:usize| archives.get(texts[i].0).map_or(u32::MAX,|a|rank(&a.name));
+        for (i,(_,name,_)) in texts.iter().enumerate().filter(|(_,v)|is_primary(v.0)) {
+            let slot=active.entry(name.to_lowercase()).or_insert(i);
+            if priority(i)>priority(*slot) {*slot=i;}
+        }
+        let mut aliases:HashMap<&str,Option<usize>>=HashMap::new();
+        for (name,&i) in &active {
+            let basename=name.rsplit('/').next().unwrap();
+            aliases.entry(basename).and_modify(|v|*v=None).or_insert(Some(i));
+        }
+        let mut entries=vec![flow::Entries::default();texts.len()];
+        let mut pending=std::collections::BTreeSet::new();
+        let mut visited=std::collections::HashSet::new();
+        let mut parsed=HashMap::new();
+        if let Some(Some(first))=aliases.get("first.ks") {
+            entries[*first].insert(String::new(),window::Windows::new(canvas));
+            pending.insert(*first);
+        }
+        // Newly discovered edges widen the destination's facts. Back edges are
+        // replayed until they leave every incoming layout unchanged.
+        loop {
+            if pending.is_empty() {
+                let orphan=active.values().copied().find(|i|!visited.contains(i));
+                let Some(i)=orphan else {break};
+                let mut state=window::Windows::new(canvas);
+                if aliases.contains_key("first.ks") {state.forget();}
+                entries[i].insert(String::new(),state);
+                pending.insert(i);
+            }
+            let i=pending.pop_first().unwrap();
+            visited.insert(i);
+            let (_,name,source)=&texts[i];
+            let (result,path)=parser.walk(name,source,canvas,&entries[i]);
+            parsed.insert(i,result);
+            for (dest,points) in path.edges {
+                let indices:Vec<_>=if dest.starts_with(['%','&']) {active.values().copied().collect()}
+                    else {active.get(&dest).copied().or_else(||aliases.get(dest.as_str()).copied().flatten()).into_iter().collect()};
+                for target in indices {
+                    for (label,state) in &points {
+                        if flow::insert(&mut entries[target],label,state) {pending.insert(target);}
+                    }
+                }
+            }
+        }
         // translations: per language, by lower-case script name
         let mut others: HashMap<(&str, String), (Script, Vec<ks::Block>)> = HashMap::new();
         if has_ja_archive {
@@ -263,11 +311,11 @@ impl KiriKiri {
             }
         }
         let mut out = Vec::new();
-        for (ai, n, t) in &texts {
+        for (i,(ai, n, t)) in texts.iter().enumerate() {
             if !is_primary(*ai) {
                 continue;
             }
-            let (mut s, blocks) = parser.parse_windows(n, t, canvas);
+            let (mut s, blocks) = parsed.remove(&i).unwrap_or_else(||parser.parse_windows(n,t,canvas));
             for l in ["zh-Hans", "zh-Hant", "en"] {
                 if let Some((o, ob)) = others.get(&(l, n.to_lowercase())) {
                     ks::pair(&mut s, &blocks, o, ob, l);
@@ -431,6 +479,41 @@ mod extract_tests {
         let x = KiriKiri::default().extract(&dir).unwrap();
         std::fs::remove_dir_all(&dir).unwrap();
         x
+    }
+
+    #[test]
+    fn carries_conditional_macro_state_from_boot_to_the_target_label() {
+        let boot = r#"@macro name=frame
+@position layer=message1 left=10 top=%top width=400 height=80 marginl=4 margint=5 marginr=4 marginb=5 visible=true
+@endmacro
+@macro name=setup
+@if exp=f.route
+@frame top=%top
+@else
+@frame top=%top
+@endif
+@endmacro
+@setup top=230
+@current layer=message1
+@font size=30
+@jump storage=story.ks target=*start"#;
+        let story = r#"@position layer=message1 top=1
+*start|入口
+初めの行[p]
+@position layer=message1 top=125
+次の行[p]
+@position layer=message1 top=160 cond=f.choice
+どちらかの行[p]"#;
+        let result = extract_dir(&[("data.xp3", xp3(&[
+            ("first.ks", utf16(boot), 1, false),
+            ("scenario/story.ks", utf16(story), 2, false),
+            ("Config.tjs", utf16(";scWidth=800;\n;scHeight=600;"), 3, false),
+        ]))]);
+        let script = result.scripts.iter().find(|s| s.name.ends_with("story.ks")).unwrap();
+        let boxes: Vec<_> = script.lines.iter().map(|line| {
+            line.layout.as_ref().map(|area| (area.x, area.y, area.w, area.h, area.size))
+        }).collect();
+        assert_eq!(boxes, vec![Some((14, 235, 392, 70, Some(30))), Some((14, 130, 392, 70, Some(30))), None]);
     }
 
     #[test]
