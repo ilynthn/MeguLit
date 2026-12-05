@@ -20,8 +20,8 @@ test('书架流上下居中', { skip: !hasEdge && 'Edge not installed', timeout:
     style.textContent = ${JSON.stringify(css)};
     document.head.append(style);
     document.body.style.margin = '0';
-    /* 留给书流 800 px 高；书流自己（书列 + 标题）不到 500 px */
-    document.body.innerHTML = '<section class="nv-body nv-flow-active" style="--nv-flow-room:800px;width:1200px">' +
+    /* 留给书流 1100 px 高；书最高 400 px，书流自己（书列 + 标题）比这矮 */
+    document.body.innerHTML = '<section class="nv-body nv-flow-active" style="--nv-flow-room:1100px;width:1200px">' +
       '<div class="nv-flow"><div class="nv-flow-rail"><button class="nv-flow-book"></button></div><p style="height:60px;margin:0"></p></div></section>';
     await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
     const body = document.querySelector('.nv-body'), flow = document.querySelector('.nv-flow');
@@ -29,8 +29,8 @@ test('书架流上下居中', { skip: !hasEdge && 'Edge not installed', timeout:
     return { centred: { body: box(body), flow: box(flow) } };
   })()`);
   const { body, flow } = measured.centred;
-  assert.equal(body.bottom - body.top, 800);
-  assert.ok(flow.bottom - flow.top < 600, '书流比留给它的高度矮：' + JSON.stringify(flow));
+  assert.equal(body.bottom - body.top, 1100);
+  assert.ok(flow.bottom - flow.top < 900, '书流比留给它的高度矮：' + JSON.stringify(flow));
   const above = flow.top - body.top, below = body.bottom - flow.bottom;
   assert.ok(Math.abs(above - below) <= 2, '书流上下的空白一样多，不是全挤在上面：上 ' + above + '，下 ' + below);
 });

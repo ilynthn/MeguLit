@@ -209,6 +209,11 @@ export function applyShelfFlowSettings(flow, settings) {
     if (Number.isFinite(value)) flow.style.setProperty(property, value + unit);
     else flow.style.removeProperty(property);
   }
+  for (const key of ['spacing', 'depth']) {
+    const ratio = settings?.[key] / settings?.height;
+    if (Number.isFinite(ratio)) flow.style.setProperty(`--nv-flow-${key}-ratio`, String(ratio));
+    else flow.style.removeProperty(`--nv-flow-${key}-ratio`);
+  }
   flow.dispatchEvent(new flow.ownerDocument.defaultView.Event('nv-flow-layout'));
 }
 
@@ -294,13 +299,19 @@ function createFlowFeature(flow, rail, { getBook, api, esc, w, locale, openBook 
     const volume = card.querySelector('.nv-flow-volume').cloneNode(true);
 
     const face = volume.querySelector('.nv-flow-cover');
-    const art = face.querySelector('img');
+    let art = face.querySelector('img');
     if (art) {
       art.className = 'nv-flow-art';
       art.removeAttribute('loading');
       bindNovelCover(art, volume, book.cover);
-      node.dataset.hasArt = '';
+    } else {
+      /* 没有封面图的书：抽出来时也把布面封面立在旁边，和有封面的书一样「点封面放回」 */
+      art = document.createElement('div');
+      art.className = 'nv-flow-art nv-flow-art-plain';
+      art.append(...face.cloneNode(true).childNodes);
     }
+    art.title = w.flowPutBack;
+    node.dataset.hasArt = '';
 
     const progress = Math.max(0, Math.min(1, book.progress?.percent ?? 0));
     face.classList.add('nv-flow-face-info');
@@ -309,6 +320,7 @@ function createFlowFeature(flow, rail, { getBook, api, esc, w, locale, openBook 
       <p>${esc(bookExtent(book, w))}</p>
       <div class="nv-flow-progress"><p>${esc(w.progress(progress))}</p><span aria-hidden="true" style="--nv-read:${progress}"></span></div>
       <p>${esc(w.readingTime)} <span data-nv-time>…</span></p>
+      <p class="nv-flow-open">${esc(w.flowOpen)}</p>
     </div>`;
 
     pose.append(volume);
@@ -325,7 +337,12 @@ function createFlowFeature(flow, rail, { getBook, api, esc, w, locale, openBook 
     flow.dataset.detail = '';
     node.getBoundingClientRect();
     node.dataset.open = '';
-    node.onclick = () => { if (current === feature) openBook(card); };
+    /* 点信息卡打开这本书，点封面把书放回书列 */
+    node.onclick = event => {
+      if (current !== feature) return;
+      if (event.target.closest('.nv-flow-art')) close(true);
+      else openBook(card);
+    };
     const time = face.querySelector('[data-nv-time]');
     if (time) api('novel_detail', { id: book.id, preview: true }).then(data => {
       if (current !== feature || !node.isConnected) return;
@@ -449,7 +466,8 @@ function createFlowFeature(flow, rail, { getBook, api, esc, w, locale, openBook 
     }
   }
 
-  return { open, close, update, track, untrack, reset, artFor: card => current?.card === card ? current.art : null };
+  return { open, close, update, track, untrack, reset, isOpen: card => Boolean(current) && (!card || current.card === card),
+    artFor: card => current?.card === card ? current.art : null };
 }
 
 export function bindShelfFlow(rail, { title, main, openBook, getBook, api, esc, w, locale }) {
@@ -461,7 +479,8 @@ export function bindShelfFlow(rail, { title, main, openBook, getBook, api, esc, 
   let selected;
   let pending;
   let scrollTimer;
-  let dwellTimer;
+  /* 点了一本还没转到中间的书：转到中间后再抽出来。滚轮、拖动、方向键只换选中的书，不抽书 */
+  let wantOpen = null;
   let titleAnimation;
   let titleTarget = '';
   let wheelDelta = 0;
@@ -495,7 +514,7 @@ export function bindShelfFlow(rail, { title, main, openBook, getBook, api, esc, 
 
   function select(card) {
     if (!card || card === selected) return;
-    clearTimeout(dwellTimer);
+    if (wantOpen !== card) wantOpen = null;
     feature.close(true);
     if (selected) {
       selected.removeAttribute('data-active');
@@ -526,12 +545,9 @@ export function bindShelfFlow(rail, { title, main, openBook, getBook, api, esc, 
 
   function showCurrent() {
     showTitle();
-    clearTimeout(dwellTimer);
-    const card = selected;
-    if (!card || card.hasAttribute('data-nv-collection-card')) return;
-    dwellTimer = setTimeout(() => {
-      if (card === selected && card?.isConnected && !pending && !drag?.active && !reordering && !flow.inert) feature.open(card);
-    }, 720);
+    const card = wantOpen;
+    wantOpen = null;
+    if (card && card === selected && card.isConnected && !pending && !drag?.active && !reordering && !flow.inert) feature.open(card);
   }
 
   const cardCenter = card => card.offsetLeft + card.offsetWidth / 2 - rail.clientWidth / 2;
@@ -610,7 +626,6 @@ export function bindShelfFlow(rail, { title, main, openBook, getBook, api, esc, 
     }
     if (slideFrame) return;
     if (!pending) syncScroll();
-    clearTimeout(dwellTimer);
     clearTimeout(scrollTimer);
     scrollTimer = setTimeout(settle, 150);
   }, { passive: true });
@@ -677,8 +692,7 @@ export function bindShelfFlow(rail, { title, main, openBook, getBook, api, esc, 
       if (Math.abs(dx) < 6 || Math.abs(dx) < Math.abs(event.clientY - drag.y)) return;
       rail.dataset.dragging = '';
       stopSlide();
-      clearTimeout(dwellTimer);
-      clearTimeout(scrollTimer);
+        clearTimeout(scrollTimer);
       feature.close(true);
       main.setPointerCapture(event.pointerId);
       drag.active = true;
@@ -700,12 +714,27 @@ export function bindShelfFlow(rail, { title, main, openBook, getBook, api, esc, 
     delete rail.dataset.dragging;
   }
   for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) document.addEventListener(type, endDrag, { signal });
+  /* 点书：转到中间并抽出来；抽出来后再按 Enter 打开。合集点了直接打开 */
   rail.onclick = event => {
     const card = event.target.closest('[data-nv-book]');
     if (!card) return;
-    if (card === selected || card.hasAttribute('data-nv-collection-card')) openBook(card);
-    else center(card);
+    if (card.hasAttribute('data-nv-collection-card') || (card === selected && feature.isOpen(card))) { openBook(card); return; }
+    if (card === selected) { feature.open(card); return; }
+    wantOpen = card;
+    center(card);
   };
+  /* 放回：点空白处、按 Esc */
+  main.addEventListener('click', event => {
+    if (!feature.isOpen() || flow.inert ||
+        event.target.closest('.nv-flow-feature, [data-nv-book], button, a, input, select, textarea, label, [popover]')) return;
+    feature.close(true);
+  }, { signal });
+  document.addEventListener('keydown', event => {
+    if (event.key !== 'Escape' || event.defaultPrevented || !feature.isOpen() || flow.inert || !rail.isConnected) return;
+    event.preventDefault();
+    feature.close(true);
+    selected?.focus({ preventScroll: true });
+  }, { signal });
   rail.onkeydown = event => {
     if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return;
     event.preventDefault();
@@ -720,7 +749,6 @@ export function bindShelfFlow(rail, { title, main, openBook, getBook, api, esc, 
     drag = null;
     delete main.dataset.nvFlowDragging;
     clearTimeout(scrollTimer);
-    clearTimeout(dwellTimer);
     titleAnimation?.cancel();
     resize.disconnect();
     region.disconnect();
@@ -734,8 +762,7 @@ export function bindShelfFlow(rail, { title, main, openBook, getBook, api, esc, 
     beginReorder() {
       reordering = true;
       stopSlide();
-      clearTimeout(dwellTimer);
-      clearTimeout(scrollTimer);
+        clearTimeout(scrollTimer);
       feature.untrack();
       feature.close(false, true);
     },

@@ -561,18 +561,19 @@
 .nv-flow {
   container-type: inline-size;
   --nv-flow-limit: var(--nv-flow-room, 70dvh);
-  --nv-top-space: min(var(--nv-flow-top, 28px), calc(var(--nv-flow-limit) * .24));
-  --nv-title-gap: min(var(--nv-flow-title-gap, 15px), calc(var(--nv-flow-limit) * .14));
+  --nv-top-space: min(var(--nv-flow-top, 12px), calc(var(--nv-flow-limit) * .24));
+  --nv-title-gap: min(var(--nv-flow-title-gap, 18px), calc(var(--nv-flow-limit) * .14));
   --nv-title-size: clamp(16px, 2.25vw, min(34px, calc(var(--nv-flow-limit) * .065)));
   --nv-rail-room: max(0px, calc(var(--nv-flow-limit) - var(--nv-top-space) - var(--nv-title-gap) - var(--nv-title-size) * 2.7 - 4px));
   --nv-rail-pad: min(58px, calc(var(--nv-rail-room) * .23));
   --nv-stack-headroom: 0px;
-  --nv-book-height: min(var(--nv-flow-height, 225px), 51vw, max(24px, calc((var(--nv-rail-room) - var(--nv-rail-pad) - var(--nv-stack-headroom)) / var(--nv-book-scale))));
+  --nv-book-height: min(var(--nv-flow-height, 400px), 51vw, max(24px, calc((var(--nv-rail-room) - var(--nv-rail-pad) - var(--nv-stack-headroom)) / var(--nv-book-scale))));
   --nv-book-width: calc(var(--nv-book-height) * .67);
-  --nv-book-depth: var(--nv-flow-depth, 22px);
-  --nv-book-spacing: var(--nv-flow-spacing, 49px);
+  /* 间距和厚度跟着书的实际高度走（novel-shelf.js 按设置算比例），书被窗口高度压小时一架书的样子不变 */
+  --nv-book-depth: calc(var(--nv-book-height) * var(--nv-flow-depth-ratio, .098));
+  --nv-book-spacing: calc(var(--nv-book-height) * var(--nv-flow-spacing-ratio, .218));
   --nv-book-scale: var(--nv-flow-scale, 1.14);
-  --nv-book-lift: min(var(--nv-flow-lift, 58px), max(0px, calc(var(--nv-rail-room) - var(--nv-rail-pad) - var(--nv-stack-headroom)
+  --nv-book-lift: min(var(--nv-flow-lift, 40px), max(0px, calc(var(--nv-rail-room) - var(--nv-rail-pad) - var(--nv-stack-headroom)
     - var(--nv-book-height) * var(--nv-book-scale))));
   --nv-rail-top: calc(var(--nv-book-lift) + var(--nv-book-height) * (var(--nv-book-scale) - 1) + var(--nv-rail-pad) * .55 + var(--nv-stack-headroom));
   --nv-book-binding: color-mix(in srgb, var(--t-panel-base, #d5c5b6) 82%, var(--text, #30272a));
@@ -802,9 +803,10 @@
   transform: perspective(1050px) rotateX(-12deg) rotateY(var(--nv-flow-selected-angle, 27deg));
   transition: transform 410ms cubic-bezier(.2,.75,.25,1);
 }
+/* 抽出来的书：左边封面，右边信息卡，都基本正对读者，不再斜着叠在一起 */
 .nv-flow-feature[data-open] .nv-flow-volume {
-  transform: translateX(var(--nv-follow-shift, 0px)) perspective(1050px)
-    rotateX(calc(-18deg + var(--nv-follow-x, 0deg))) rotateY(calc(22deg + var(--nv-follow-y, 0deg))) rotateZ(-3deg);
+  transform: translateX(calc(100% + var(--nv-feature-gap) + var(--nv-follow-shift, 0px))) perspective(1050px)
+    rotateX(calc(-4deg + var(--nv-follow-x, 0deg))) rotateY(calc(-9deg + var(--nv-follow-y, 0deg)));
 }
 .nv-flow-art {
   position: absolute;
@@ -817,10 +819,16 @@
   transition: transform 440ms cubic-bezier(.21,.76,.25,1), filter 350ms ease;
 }
 .nv-flow-feature[data-open] .nv-flow-art {
-  transform: translate(calc(100% + var(--nv-feature-gap) + var(--nv-follow-shift, 0px)), 4px) perspective(1050px)
-    rotateX(calc(-6deg + var(--nv-follow-x, 0deg))) rotateY(calc(-10deg + var(--nv-follow-y, 0deg))) rotateZ(4deg);
-  filter: drop-shadow(3px 10px 11px #20160e38);
+  transform: translateX(var(--nv-follow-shift, 0px)) perspective(1050px)
+    rotateX(calc(-4deg + var(--nv-follow-x, 0deg))) rotateY(calc(9deg + var(--nv-follow-y, 0deg)));
+  filter: drop-shadow(0 16px 22px #0000006b);
 }
+.nv-flow-art-plain { display: flex; }
+.nv-flow-art-plain > .nv-spine { flex: 1; width: 100%; height: 100%; }
+.nv-flow-open { margin-top: .3em !important; color: var(--g-gold, #edb56e) !important; font-size: .92em; letter-spacing: .04em; }
+/* 抽出一本时，书列退后，让封面和信息卡看得清 */
+.nv-flow-rail { transition: opacity 260ms ease, filter 260ms ease; }
+.nv-flow[data-detail] .nv-flow-rail { opacity: .38; filter: saturate(.7); }
 .nv-flow-feature[data-open]:not([data-returning]) :is(.nv-flow-face-info, .nv-flow-art) {
   pointer-events: auto;
   cursor: pointer;

@@ -983,6 +983,8 @@ test('文库点读、选句、Escape 和三种翻页模式', { skip: !edgeInstal
   await waitForReader(browser, `!document.getAnimations().some(animation => animation.id === 'nv-collection-fan')`);
   assert.equal(await browser.evaluate('document.getAnimations().some(animation=>animation.id==="nv-collection-fan")'),false);
   assert.equal(await browser.evaluate('getComputedStyle(document.querySelector(".nv-flow-volume")).transitionDuration'),'0s');
+  /* 书只在点它时抽出来（novel-flow-select.test.cjs） */
+  await browser.evaluate('document.querySelector(".nv-flow-book[data-active] .nv-flow-cover").click()');
   await waitForReader(browser, 'Boolean(document.querySelector(".nv-flow-feature[data-open]"))');
   const insideFace = await browser.evaluate(`(()=>{
     const bounds=document.querySelector('.nv-flow-feature[data-open] .nv-flow-face-info').getBoundingClientRect();
@@ -1071,6 +1073,7 @@ test('文库点读、选句、Escape 和三种翻页模式', { skip: !edgeInstal
   const wrap = '.nv-flow-volume[data-nv-wrap-cover]';
   assert.equal(await browser.evaluate(`getComputedStyle(document.querySelector("${wrap} .nv-flow-spine")).color`),'rgb(255, 255, 255)');
   assert(await browser.evaluate(`getComputedStyle(document.querySelector("${wrap} .nv-flow-back")).backgroundImage.startsWith('url')`));
+  await browser.evaluate('document.querySelector(".nv-flow-book[data-active] .nv-flow-cover").click()');
   await waitForReader(browser, 'Boolean(document.querySelector(".nv-flow-art"))');
   assert.equal(await browser.evaluate('document.querySelector(".nv-flow-art").getAttribute("src")'),listed);
   await coverFor('flow',true);
@@ -1109,6 +1112,8 @@ test('文库点读、选句、Escape 和三种翻页模式', { skip: !edgeInstal
   await browser.evaluate("document.getElementById('test-wrap-back').remove(); window.transparentWrapBack = false");
 
   await browser.evaluate('wrapFixture("flow", false, 140, 200)');
+  await waitForReader(browser, "Boolean(document.querySelector('.nv-flow-book[data-active] .nv-flow-cover'))");
+  await browser.evaluate('document.querySelector(".nv-flow-book[data-active] .nv-flow-cover").click()');
   await waitForReader(browser, "Boolean(document.querySelector('.nv-flow-feature[data-open]'))");
   const topSamples = await browser.evaluate(`(() => {
     const feature = document.querySelector('.nv-flow-feature[data-open]');
