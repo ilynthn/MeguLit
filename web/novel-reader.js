@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import { applyType, bindType, cleanType, typePanel, typeStyle, typeDefaults } from './novel-reader-type.js';
-import { pageTurns, readerIcon, readerLabels, readerMenu, readerSettings, readerCustomSettings, translationModes, showReadingProgress, syncReaderRange, requestReaderFullscreen, settleReaderViewport, createNovelHistory, historySentences, createPassageSampler, createReadingClock } from './novel-reader-controls.js';
+import { pageTurns, readerIcon, readerLabels, readerMenu, lookupTools, bindReaderLookupSettings, readerSettings, readerCustomSettings, translationModes, showReadingProgress, syncReaderRange, requestReaderFullscreen, settleReaderViewport, createNovelHistory, historySentences, createPassageSampler, createReadingClock } from './novel-reader-controls.js';
 import { stopReaderTurn, turnReaderPage } from './novel-reader-turn.js';
 import { bindReaderGlass } from './novel-reader-glass.js';
 import { baseNodes, baseRanges, baseTextHit, passageBetween, selectionBoxes } from './novel-reader-selection.js';
@@ -141,7 +141,7 @@ export async function openReader(host, ctx) {
       <div class="nr-selection-layer" aria-hidden="true"></div>
       <div class="nr-reader-ui">
         <aside class="nr-panel" data-nr-panel hidden></aside>
-        ${readerMenu(labels, w, esc)}
+        ${readerMenu(labels, w, esc, undefined, lookupTools(locale, esc))}
       </div>
     </div>`;
 
@@ -153,6 +153,7 @@ export async function openReader(host, ctx) {
   const menu = host.querySelector('[data-reader-menu]');
   const readerUI = host.querySelector('.nr-reader-ui');
   const glass = bindReaderGlass(readerUI, locale);
+  bindReaderLookupSettings(readerUI, { open: key => lookupHost.settings(key).catch(error => toast(String(error?.message || error))), closeMenu: () => closeMenu() });
   const selectionLayer = host.querySelector('.nr-selection-layer');
   const rubyLayer = host.querySelector('.nr-auto-ruby');
 
@@ -1108,8 +1109,9 @@ export async function openReader(host, ctx) {
     if (!alive || exiting) return;
     bookLang = detail.book.languages || '';
     syncBookLanguage();
-    /* 点读设置的胶囊：让开右下角的阅读菜单按钮；中文书没有点读 */
-    lookupHost.capsule(!isChineseBook(), { right: 72, bottom: 12 });
+    /* 点读层挂上；点读设置的入口在阅读菜单里，书页上不另浮胶囊。中文书没有点读，菜单里也不放这一组 */
+    lookupHost.capsule(!isChineseBook(), { right: 72, bottom: 12, dock: true });
+    for (const tools of root.querySelectorAll('.nr-lookup-tools')) tools.hidden = isChineseBook();
     booted = true;
     await loadChapter(chapterIdx, charOffset, startPage, { windowReady });
     if (!alive || exiting) return;

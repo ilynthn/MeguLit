@@ -15,7 +15,9 @@ const glyphs = {
   curl: '<path d="M6 4h12v10l-5 6H6a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1Zm7 16v-5a1 1 0 0 1 1-1h4"/>',
   fade: '<rect x="5" y="4" width="14" height="16" rx="2"/><path d="m13 7-4 6h4l-2 4"/>',
   scroll: '<rect x="4" y="4" width="16" height="16" rx="2"/><path d="M8 8h8m-8 4h8m-8 4h5"/>',
-  custom: '<path d="M4 7h16M4 12h16M4 17h16M8 5v4m8 1v4m-5 1v4"/>'
+  custom: '<path d="M4 7h16M4 12h16M4 17h16M8 5v4m8 1v4m-5 1v4"/>',
+  voice: '<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/>',
+  look: '<circle cx="12" cy="12" r="3.5"/><path d="M12 3v2m0 14v2M3 12h2m14 0h2M5.6 5.6 7 7m10 10 1.4 1.4M5.6 18.4 7 17M17 7l1.4-1.4"/>'
 };
 
 export const readerIcon = name => '<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round">' + glyphs[name] + '</svg>';
@@ -371,7 +373,34 @@ export function trackPdfReadingTime(api, id, signal, host, historyOptions) {
 export const themes = ['white', 'quiet', 'cream', 'bold', 'green', 'night'];
 export const pageTurns = ['slide', 'curl', 'fade', 'scroll'];
 
-export function readerMenu(labels, w, esc, content) {
+/* 点读设置（2026-12-06，店主：底部胶囊和右下角控件「太乱了完全不知道该干啥」）：书页上原来有两套控件，
+   点读层的胶囊（翻译 / 学习 / 语音 / MeguLit / 外观 / 收起）浮在书页上，阅读菜单在右下角。现在胶囊的四个入口并进阅读菜单，
+   作为「点读设置」一组，点哪个就在那一页打开点读的设置面板（和游戏里的 Alt+T 同一个面板）；阅读页上不再另外浮一个胶囊。 */
+const lookupText = {
+  zh: { title: '点读设置', translate: '翻译', learn: '学习', voice: '语音', misc: '外观' },
+  ja: { title: '辞書カードの設定', translate: '翻訳', learn: '学習', voice: '音声', misc: '外観' },
+  en: { title: 'Lookup settings', translate: 'Translate', learn: 'Study', voice: 'Voice', misc: 'Appearance' }
+};
+const lookupIcons = { translate: 'language', learn: 'book', voice: 'voice', misc: 'look' };
+
+export function lookupTools(locale, esc) {
+  const text = Object.hasOwn(lookupText, locale) ? lookupText[locale] : lookupText.zh;
+  return `<section class="nr-lookup-tools" aria-label="${esc(text.title)}"><h3 class="nr-menu-caption">${esc(text.title)}</h3>
+    <div class="nr-lookup-grid">${Object.keys(lookupIcons).map(key =>
+      `<button type="button" class="nr-lookup-tab" data-lookup-tab="${key}">${readerIcon(lookupIcons[key])}<span>${esc(text[key])}</span></button>`).join('')}</div></section>`;
+}
+
+/* 阅读菜单里点了「点读设置」的某一项：先收起阅读菜单，再打开点读设置面板的那一页 */
+export function bindReaderLookupSettings(root, { open, closeMenu, signal }) {
+  root.addEventListener('click', event => {
+    const key = event.target.closest('[data-lookup-tab]')?.dataset.lookupTab;
+    if (!key) return;
+    closeMenu();
+    open(key);
+  }, { signal });
+}
+
+export function readerMenu(labels, w, esc, content, extra = '') {
   const row = (action, name, icon = action) =>
     `<button type="button" class="nr-menu-row" data-reader-action="${action}"><span${action === 'toc' ? ' data-reader-progress' : ''}>${esc(name)}</span>${readerIcon(icon)}</button>`;
   const tool = (action, name) =>
@@ -380,7 +409,7 @@ export function readerMenu(labels, w, esc, content) {
   <div class="nr-menu">
     <nav class="nr-menu-list" data-reader-menu hidden inert aria-label="${esc(labels.menu)}">
       ${content ?? `${row('toc', w.toc)}${row('search', labels.search)}${row('type', labels.themes)}${row('notes', labels.notes)}
-      <div class="nr-menu-trio">${tool('full', labels.full)}${tool('language', labels.dualLang)}${tool('marks', w.marks)}</div>`}
+      <div class="nr-menu-trio">${tool('full', labels.full)}${tool('language', labels.dualLang)}${tool('marks', w.marks)}</div>`}${extra}
     </nav>
     <button type="button" class="nr-menu-trigger" data-reader-action="menu" aria-expanded="false" aria-label="${esc(labels.menu)}" title="${esc(labels.menu)}">${readerIcon('menu')}</button>
   </div>`;

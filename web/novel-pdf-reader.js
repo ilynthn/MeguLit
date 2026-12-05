@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-import { readerLabels, readerMenu, showReadingProgress, trackPdfReadingTime, requestReaderFullscreen, settleReaderViewport, historySentences, createPassageSampler } from './novel-reader-controls.js';
+import { readerLabels, readerMenu, lookupTools, bindReaderLookupSettings, showReadingProgress, trackPdfReadingTime, requestReaderFullscreen, settleReaderViewport, historySentences, createPassageSampler } from './novel-reader-controls.js';
 import { bindComic, comicLabels, comicModeControls } from './novel-comic.js';
+import { lookupHost } from './lookup-host.js';
 import { comicPassages, repairNativeColumns } from './novel-comic-layout.js';
 import { bindReaderGlass } from './novel-reader-glass.js';
 import { bindPdfFilmstrip } from './novel-pdf-filmstrip.js';
@@ -100,7 +101,10 @@ export function openPdfReader(host, { api, esc, locale, id, title, format, toast
   const w = format === 'comic' ? { ...base, loading: comicText[0], error: comicText[1] } : base;
   const settingsLabels=pdfSettingsLabels(locale);
   const reader=readerLabels[locale]||readerLabels.zh;
+  /* 阅读菜单（2026-12-06 重排）：页码和缩放一行；漫画文字；点读设置（原来浮在书页上的胶囊）；阅读设置、图片收藏；
+     最后全屏和返回并排 */
   const menuContent = `<div class="nv-pdf-tools">
+      <div class="nv-pdf-navs">
       <div class="nv-pdf-nav">
         <button type="button" data-action="previous" title="${esc(w.previous)}" aria-label="${esc(w.previous)}">‹</button>
         <input data-pdf-page type="number" min="1" value="1" aria-label="${esc(w.page)}">
@@ -112,10 +116,14 @@ export function openPdfReader(host, { api, esc, locale, id, title, format, toast
         <button type="button" data-action="fit" title="${esc(w.fit)}" aria-label="${esc(w.fit)}">100%</button>
         <button type="button" data-action="larger" title="${esc(w.larger)}" aria-label="${esc(w.larger)}">+</button>
       </div>
+      </div>
       ${comicModeControls(comicLabels[locale] || comicLabels.zh, esc)}
+      ${lookupTools(locale, esc)}
       ${pdfSettingsMenu(settingsLabels,esc,reader)}
-      <button type="button" class="nv-ghost" data-action="fullscreen">${esc(reader.full)}</button>
-      <button type="button" class="nv-ghost" data-action="exit">${esc(w.back)}</button>
+      <div class="nv-pdf-end">
+        <button type="button" class="nv-ghost" data-action="fullscreen">${esc(reader.full)}</button>
+        <button type="button" class="nv-ghost" data-action="exit">${esc(w.back)}</button>
+      </div>
     </div>`;
   host.innerHTML = `<section class="nv-pdf" aria-label="${format === 'comic' ? esc(title) : 'PDF'}">
     <div class="nv-pdf-stage">
@@ -1038,6 +1046,7 @@ export function openPdfReader(host, { api, esc, locale, id, title, format, toast
     autoAdvance();
   }
   trigger.onclick=()=>setMenu(!glass.menuOpen);
+  bindReaderLookupSettings(readerUI,{open:key=>lookupHost.settings(key).catch(error=>toast?.(String(error?.message||error))),closeMenu:()=>setMenu(false),signal});
 
   stage.addEventListener('wheel',onWheel,{passive:false,signal});
   stage.addEventListener('scroll',()=>{

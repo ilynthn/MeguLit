@@ -376,8 +376,8 @@ export function bindComic({ api, host, layer, sheet, pop, locale, id, title, esc
     highlights.replaceChildren();
     selected=null;
   });
-  /* 点读设置的胶囊：放右下角，让开底部的缩略图条 */
-  lookupHost.capsule(true,{right:12,bottom:96});
+  /* 点读层挂上；点读设置的入口在阅读菜单里（novel-reader-controls.js 的 lookupTools），书页上不另浮胶囊 */
+  lookupHost.capsule(true,{right:12,bottom:96,dock:true});
   signal.addEventListener('abort',()=>{offClosed();lookupHost.capsule(false);},{once:true});
 
   function pageHit(x,y) {

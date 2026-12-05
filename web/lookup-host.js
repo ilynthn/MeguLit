@@ -287,8 +287,11 @@ function showCapsule(shown, inset = {}) {
 export const lookupHost = {
   word, range,
   close() { host?.close(); },
-  /* 阅读页打开时显示胶囊；inset 是右边、下边要让开的宽度（阅读页自己的按钮） */
+  /* 阅读页打开时显示胶囊；inset 是右边、下边要让开的宽度（阅读页自己的按钮）。inset.dock：点读层照常挂上，但不浮胶囊，
+     入口在阅读页自己的菜单里（lookupTools / settings） */
   capsule: showCapsule,
+  /* 打开点读设置面板的某一页（translate / learn / voice / misc）。书页把胶囊并进自己的阅读菜单时（capsule 的 inset.dock），从这里进 */
+  async settings(tab) { (await mount()).openMenu?.(tab); },
   /* 阅读器停放 / 回来：停放期间胶囊、点读框、设置面板都收起，不留在别的页面上（v1.4.29：在书里点顶栏去日报，
      胶囊留在日报页上压住今日热词）；回来时恢复阅读器要的样子。停放期间别的阅读页（日报文章）照常用自己的胶囊。 */
   suspend(on) {
