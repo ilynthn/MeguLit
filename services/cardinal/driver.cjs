@@ -24,6 +24,8 @@ const REPO=path.join(__dirname,'..','..');
 const [scenarioFile,outFile]=process.argv.slice(2);
 const scenario=JSON.parse(fs.readFileSync(scenarioFile,'utf8'));
 const models=scenario.models!==false;
+const DIAG=process.env.MEGULIT_REPLAY_DIAG||'';const epoch=()=>performance.timeOrigin+performance.now();const diag={fetch:[],calls:[],events:[],stalls:[],marks:[]};
+if(DIAG){let last=epoch();setInterval(()=>{const now=epoch();if(now-last>30)diag.stalls.push([last,now-last]);last=now;},5).unref();}
 async function drive(){
 fs.mkdirSync(process.env.MEGULIT_REPLAY_WORK||path.join(os.tmpdir(),'megulit-replay'),{recursive:true});
 const work=fs.mkdtempSync(path.join(process.env.MEGULIT_REPLAY_WORK||path.join(os.tmpdir(),'megulit-replay'),'run-'));
@@ -74,7 +76,7 @@ const hb={line:o=>{const p=hbs.at(-1);if(!p||p.exitCode!==null)return;
 const events=[];const offers=[];let lastOffer='';
 const {Runtime}=require(path.join(REPO,'services','runtime.cjs'));
 let page=null;const early=[];
-const runtime=new Runtime(root,(channel,payload)=>{if(channel!=='reader-event')return;events.push({at:stamp(),m:payload});
+const runtime=new Runtime(root,(channel,payload)=>{if(channel!=='reader-event')return;events.push({at:stamp(),m:payload});if(DIAG)diag.events.push([epoch(),Object.keys(payload||{}).slice(0,6).join(','),JSON.stringify(payload||null).length]);
  /* the options core offered the reader (hookChoices), once per new set */
  /* core/hook-native.cjs notify({hookChoices:{items:[{text,x0,y0,x1,y1}],sw,sh,at,unboxed}}) or {hookChoices:null} */
  if(payload&&Object.prototype.hasOwnProperty.call(payload,'hookChoices')){const c=payload.hookChoices,items=Array.isArray(c)?c:Array.isArray(c?.items)?c.items:[];const k=JSON.stringify(items.map(x=>x?.text??x));if(k!==lastOffer&&offers.length&&offers.at(-1).until==null)offers.at(-1).until=stamp();if(items.length&&k!==lastOffer)offers.push({at:stamp(),n:items.length,texts:items.map(x=>String(x?.text??x).slice(0,4000)),until:null});lastOffer=items.length?k:'';}
@@ -87,7 +89,8 @@ runtime.learning=()=>replayLearning;
 const bridge=require(path.join(REPO,'services','bridge.cjs'));
 const readerReady=Promise.withResolvers();
 let startupPhase='before document creation';
-async function service(request){
+async function service(request){if(!DIAG)return service0(request);const a=epoch();try{return await service0(request);}finally{diag.calls.push([a,epoch()-a,String(request.action)]);}}
+async function service0(request){
  if(request.action==='reader_health'){
   startupPhase=request.phase;
   if(startupPhase==='ready'&&!request.error)readerReady.resolve();
@@ -130,7 +133,7 @@ return (async()=>{
   browser=await require('./cdp.cjs').launch({viewport:scenario.viewport||{width:1920,height:1080}});
   if(stopRequested)throw Error('replay interrupted before reader setup');
   page=browser.page;
-  page.route(url=>{const r=serve(url);if(r&&r!=='abort'&&r.status>=400&&out.console.length<200)out.console.push('http '+r.status+' '+url.slice(0,160));return r;});
+  page.route(url=>{const a=epoch();const r=serve(url);if(DIAG)diag.fetch.push([a,epoch()-a,url.slice(-70),r&&r!=='abort'?(r.body?.length||0):-1]);if(r&&r!=='abort'&&r.status>=400&&out.console.length<200)out.console.push('http '+r.status+' '+url.slice(0,160));return r;});
   page.on('console',m=>{if(['error','warning'].includes(m.type())&&out.console.length<200)out.console.push(m.type()+': '+m.text().slice(0,300));});
   page.on('pageerror',e=>out.errors.push(String(e.stack||e).slice(0,600)));
   await page.exposeFunction('__replayInvoke',async json=>{const {cmd,args}=JSON.parse(json);try{
@@ -142,6 +145,8 @@ return (async()=>{
     invoke:async(cmd,args={})=>{if(cmd==='plugin:event|listen'){window.__replayHandler=args.handler;return 1;}const r=JSON.parse(await window.__replayInvoke(JSON.stringify({cmd,args})));if(r.error)throw Error(r.error);return r.ok;}};
    Object.defineProperty(window,'__TAURI_INTERNALS__',{value:internal,configurable:true});
    window.__replayEvent=m=>{const id=window.__replayHandler;if(id)cbs.get(id)?.({payload:m});};});
+  if(DIAG)await page.addInitScript(()=>{const d=window.__replayDiag={tasks:[],frames:[]};try{new PerformanceObserver(l=>{for(const e of l.getEntries())d.tasks.push([e.startTime,e.duration]);}).observe({type:'longtask',buffered:true});}catch{}
+   try{new PerformanceObserver(l=>{for(const e of l.getEntries())d.frames.push({s:e.startTime,d:e.duration,render:e.renderStart,layout:e.styleAndLayoutStart,block:e.blockingDuration,scripts:e.scripts.map(x=>({i:String(x.invoker).slice(0,90),t:x.invokerType,f:x.sourceFunctionName,u:String(x.sourceURL).slice(-50),c:x.sourceCharPosition,s:x.startTime,d:x.duration,fl:x.forcedStyleAndLayoutDuration}))});}).observe({type:'long-animation-frame',buffered:true});}catch{}});
   // Bootstrap reports ready after installing the modules and applying the saved preferences.
   // An unrelated pending resource can hold Page.loadEventFired past that point.
   try{await page.goto('http://tauri.localhost/reader/index.html',30000,readerReady.promise);}
@@ -161,9 +166,11 @@ return (async()=>{
     // surface before the first recorded bridge event changes it to a bound game.
     await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
    });
-   observer=await DomSampler.connect(page.c.ws.url,scenario.sampleEvery);
+   observer=await DomSampler.connect(page.c.ws.url,scenario.sampleEvery,DIAG?diag:null);
   }
+  if(/profile/.test(DIAG)){await page.c.send('Profiler.enable');await page.c.send('Profiler.setSamplingInterval',{interval:500});await page.c.send('Profiler.start');diag.profileAt=await page.evaluate(()=>performance.timeOrigin+performance.now());}
   const Timing=require('../../core/cardinal/timing.cjs'),timing=Timing.recorder({sampleMs:scenario.sampleEvery}),elapsed=timing.elapsed,t0=timing.origin;out.t0=timing.wallOrigin;measureTime=()=>t0+elapsed();let clock=0;const maxGap=scenario.maxGap||2500;
+  if(DIAG){diag.origin=performance.timeOrigin+t0;diag.cpu0=process.cpuUsage();}
   observer?.start(t0,out.samples,gwb.sent);
   let prevT=null;
   const hits=()=>(gwb.sent.filter(x=>x.m.type==='hitRegions').at(-1)?.m.regions)||[];
@@ -172,7 +179,7 @@ return (async()=>{
   let settled=!scenario.attachSettleMs,identityChecked=false;
   for(const [stepIndex,step] of scenario.steps.entries()){
    if(!settled&&step.hb?.type==='hookSource'){settled=true;clock+=scenario.attachSettleMs;}
-   if(step.t!=null){if(prevT!=null){const gap=Math.min(maxGap,Math.max(0,step.t-prevT));clock+=gap;}prevT=step.t;let wait=clock-elapsed();while(wait>0){await sleep(wait);wait=clock-elapsed();}timing.step(stepIndex,clock);}
+   if(step.t!=null){if(prevT!=null){const gap=Math.min(maxGap,Math.max(0,step.t-prevT));clock+=gap;}prevT=step.t;let wait=clock-elapsed();while(wait>0){await sleep(wait);wait=clock-elapsed();}timing.step(stepIndex,clock);if(DIAG)diag.marks.push([epoch(),stepIndex,step.gwb?.type||step.hb?.type||step.mark||'timer']);}
    if(scenario.sessionIdentity&&!identityChecked&&step.hb?.type==='hookSource'){identityChecked=true;if(!require('./identity.cjs').profileMatches(scenario.sessionIdentity,runtime.reader?.gal?.profile)){out.deferred=true;out.errors.push('CARDINAL_IDENTITY_PROFILE');return;}}
    /* 2026-11-26 the game-side model by engine: KiriKiri's script (models on: a timeline from logs), YU-RIS, BGI, or the generic one
       that models nothing (a tape of any other engine; a KiriKiri tape, whose bridge records are the game side already) */
@@ -196,6 +203,9 @@ return (async()=>{
   /* the last line stays on screen a moment, so it is measured like the others */
   if(scenario.tailMs)await sleep(scenario.tailMs);
   await observer?.stop();
+  if(DIAG){try{if(/profile/.test(DIAG))diag.profile=(await page.c.send('Profiler.stop',{},60000)).profile;}catch(e){diag.profileError=String(e.message);}
+   try{diag.page=await page.evaluate(()=>({origin:performance.timeOrigin,...window.__replayDiag}));}catch(e){diag.pageError=String(e.message);}
+   diag.cpu=process.cpuUsage(diag.cpu0);try{out.diagReport=require('./diag-report.cjs').report(diag);}catch(e){out.diagReport=['diag report failed: '+String(e.stack||e).slice(0,400)];}if(process.env.MEGULIT_REPLAY_DIAG_OUT)fs.writeFileSync(process.env.MEGULIT_REPLAY_DIAG_OUT,JSON.stringify(diag));}
   out.timing=timing.finish();measureTime=null;
   observer?.addEvidence(out.timing);
   out.lag=Timing.statistics(out.timing.steps,out.timing.probes,scenario.sampleEvery).lag;

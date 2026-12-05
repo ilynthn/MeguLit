@@ -72,8 +72,10 @@ module.exports=async ({assert,root,fixture})=>{
   for(let attempt=1;attempt<=3;attempt++){
    o=await replay(r.scenario,{data,work,name:r.name,keep:!!process.env.MEGULIT_REPLAY_KEEP});
    const driven=o&&Array.isArray(o.errors)&&!o.errors.length;
+   if(o?.diagReport){const probes=o.timing?.probes||[];let previous=0,largest=0;for(const probe of probes){largest=Math.max(largest,probe.at-previous);previous=probe.at;}console.log('# DIAG '+r.name+' run '+attempt+': largest gap '+Math.round(largest)+' ms, errors '+JSON.stringify(o.errors||null).slice(0,200));for(const line of o.diagReport)console.log('# DIAG   '+line);}
    const proof=driven?Timing.check({steps:r.steps,o,rules}):null;
    why=!o||!Array.isArray(o.errors)?'no output':o.errors.length?'driver: '+String(o.errors[0]).slice(0,120):!proof.reliable?'timing: '+proof.why+' (step p95 '+Math.round(proof.stepP95||0)+' ms, sample p95 '+Math.round(proof.sampleP95||0)+' ms, gap max '+Math.round(proof.sampleGapMax||0)+' ms)':'';
+   if(process.env.MEGULIT_REPLAY_DIAG&&r.name==='dialogue'&&!why&&attempt<3)continue;
    if(!why)break;
    if(driven && o.timing?.probes?.length){
     const probes=o.timing.probes;

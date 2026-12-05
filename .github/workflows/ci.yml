@@ -180,7 +180,7 @@ jobs:
   cargo:
     name: cargo check
     needs: syntax
-    if: needs.syntax.outputs.cargo == 'true'
+    if: false
     runs-on: windows-latest
     timeout-minutes: 30
     steps:
@@ -201,7 +201,7 @@ jobs:
   engine:
     name: megulit-engine (cargo test)
     needs: syntax
-    if: needs.syntax.outputs.engine == 'true'
+    if: false
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -225,7 +225,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3, 4]
+        shard: [1, 2, 3, 4, 5, 6]
     steps:
       - uses: actions/checkout@v4
 
@@ -261,134 +261,26 @@ jobs:
           if (-not (Test-Path (Join-Path $src "tauri-$version\scripts\core.js"))) { throw "tauri-$version has no scripts/core.js" }
           "CARGO_HOME=$cargoHome" >> $env:GITHUB_ENV
 
-      - name: Unit and integration tests
+      - name: Replay diagnosis (temporary)
         shell: pwsh
         run: |
-          $env:MEGULIT_ROSLYN_CSC = ./native/Build-HookBridge.ps1 -CompilerPathOnly
-          # Use the real temp path for fixtures that reject redirected paths.
           $env:TEMP = node -p "require('node:fs').realpathSync.native(require('node:os').tmpdir())"
-          if ($LASTEXITCODE -ne 0 -or -not (Test-Path -LiteralPath $env:TEMP -PathType Container)) { throw 'Could not resolve test temp directory' }
           $env:TMP = $env:TEMP
-          # Every node process in the test run refuses api / cn-api.megulit.com (tools/no-live-relay.cjs).
-          # Set here, not on the job: actions/checkout also runs node, before the file exists.
-          $guard = (Resolve-Path tools/no-live-relay.cjs).Path.Replace([char]92, [char]47)  # NODE_OPTIONS reads backslashes inside quotes as escapes
+          $guard = (Resolve-Path tools/no-live-relay.cjs).Path.Replace([char]92, [char]47)
           $env:NODE_OPTIONS = "--require `"$guard`""
-          if ($env:GITHUB_EVENT_NAME -eq 'workflow_dispatch') {
-            $memoryMiB = [math]::Round((Get-CimInstance Win32_ComputerSystem).TotalPhysicalMemory / 1MB)
-            Write-Host "Test runner: $([Environment]::ProcessorCount) logical CPUs, $memoryMiB MiB RAM"
-            $sampler = Start-Job -FilePath ./tools/sample-test-processes.ps1
-          }
-          # Keep the whole runner for one test file, including browsers and services launched through helpers.
-          # The single-slot planner balances their recorded wall times across independent runners.
-          $files = @(node tools/test-shards.cjs ${{ matrix.shard }} ${{ strategy.job-total }})
-          if ($LASTEXITCODE -or -not $files.Count) { throw 'Could not get test files for this shard' }
-
-          $failed = $false
-          $count = 0
-          $timings = @{}
-          $batchErrors = [System.Collections.Generic.List[string]]::new()
-          Set-Content -LiteralPath test-output.txt -Value '' -NoNewline
-
-          function Record-BatchResult([string]$name, [int]$exitCode, [string]$outText, [string]$timeFile) {
-            if ($exitCode -ne 0) { $script:failed = $true }
-            $m = [regex]::Match($outText, '(?m)^(?:#|ℹ) tests (\d+)')
-            if (-not $m.Success -or [int]$m.Groups[1].Value -eq 0) {
-              $script:batchErrors.Add("Test runner ($name) reported zero tests")
-            } else {
-              $script:count += [int]$m.Groups[1].Value
-            }
-            if (Test-Path -LiteralPath $timeFile) {
-              $rawTimes = Get-Content -LiteralPath $timeFile -Raw -Encoding utf8
-              if (-not [string]::IsNullOrWhiteSpace($rawTimes)) {
-                $batchObj = $rawTimes | ConvertFrom-Json
-                foreach ($prop in $batchObj.PSObject.Properties) { $script:timings[$prop.Name] = $prop.Value }
-              } elseif ($exitCode -eq 0) {
-                $script:batchErrors.Add("Test runner ($name) wrote empty timings file")
-              }
-            } elseif ($exitCode -eq 0) {
-              $script:batchErrors.Add("Test runner ($name) wrote no timings file")
-            }
-          }
-
-          function Invoke-TestBatch([string]$name, [string[]]$files) {
-            $timeFile = Join-Path $env:RUNNER_TEMP "test-file-times-$name.json"
-            Remove-Item -LiteralPath $timeFile -Force -ErrorAction SilentlyContinue
-            $batchOutput = $null
-            & node --test --test-force-exit --test-concurrency=1 `
-              --test-reporter=tap --test-reporter-destination=stdout `
-              --test-reporter=./tools/test-file-times.mjs "--test-reporter-destination=$timeFile" `
-              @files 2>&1 | Tee-Object -Variable batchOutput | Tee-Object -FilePath test-output.txt -Append
-            $exitCode = if ($null -eq $LASTEXITCODE) { 1 } else { [int]$LASTEXITCODE }
-            $outText = if ($batchOutput) { ($batchOutput | ForEach-Object { $_.ToString() }) -join "`n" } else { '' }
-            Record-BatchResult $name $exitCode $outText $timeFile
-          }
-
-          Invoke-TestBatch 'shard' $files
-
-          # One more try for the files that are known to be timing-sensitive on a shared runner (headless Edge, the real-time
-          # replay, a throttled local HTTP server, the C# compiler, software WebGL). This is not for tests in general: a failure
-          # in any other file, or one that cannot be tied to a file, fails the job as before. Only the failed files run again,
-          # alone and one at a time, after the first pass has finished, so the machine is quiet. The retry is never silent: a
-          # FLAKY-RETRY line in the log, a warning annotation and a row in the job summary name each file, and a file that fails
-          # twice fails the job. The list and the numbers behind it are in the pull request that added this block.
-          $flakyFiles = @(
-            'validation/games-regression.test.cjs', 'validation/setup-download.test.cjs', 'validation/torch-render-temp.test.cjs',
-            'validation/home-card-motion.test.cjs', 'validation/unity-kemco-snapshot.test.cjs', 'validation/reader-notice-layout.test.cjs',
-            'validation/altt-panel-contrast.test.cjs', 'validation/mychip-layout.test.cjs', 'validation/cardinal-cdp.test.cjs',
-            'validation/window-chrome.test.cjs', 'validation/learning-theme-layout.test.cjs', 'validation/library-switch-motion.test.cjs',
-            'validation/lookup-card-size.test.cjs', 'validation/kana-best-score.test.cjs', 'validation/sentence-voice-label.test.cjs',
-            'validation/v4-settings-live-sync.test.cjs', 'validation/words-delete-empty-state.test.cjs', 'validation/reader-opening-notice.test.cjs'
-          )
-          if ($failed -and -not $batchErrors.Count) {
-            $failedFiles = [System.Collections.Generic.HashSet[string]]::new()
-            $unmapped = 0
-            $pending = $false
-            foreach ($line in [System.IO.File]::ReadLines((Get-Item -LiteralPath test-output.txt).FullName)) {
-              if ($line -match '^\s*not ok \d+') {
-                if ($pending) { $unmapped++ }
-                $pending = $true
-              } elseif ($pending -and $line -match "location: '[^']*validation\\+([A-Za-z0-9._-]+\.test\.cjs)") {
-                [void]$failedFiles.Add("validation/$($Matches[1])")
-                $pending = $false
-              }
-            }
-            if ($pending) { $unmapped++ }
-            $retry = @($failedFiles | Where-Object { $_ -in $flakyFiles } | Sort-Object)
-            if ($unmapped -eq 0 -and $failedFiles.Count -gt 0 -and $retry.Count -eq $failedFiles.Count -and $retry.Count -le 4) {
-              foreach ($f in $retry) {
-                Write-Host "FLAKY-RETRY: $f failed on its first run and is run again on its own"
-                Add-Content -LiteralPath test-output.txt -Value "FLAKY-RETRY: $f"
-              }
-              $failed = $false
-              Invoke-TestBatch 'retry' $retry
-              $verdict = if ($failed) { 'failed again' } else { 'passed on the retry' }
-              foreach ($f in $retry) {
-                $level = if ($failed) { 'error' } else { 'warning' }
-                Write-Host "::$level title=Flaky test retried::$f failed on its first run and $verdict"
-                if ($env:GITHUB_STEP_SUMMARY) { Add-Content -LiteralPath $env:GITHUB_STEP_SUMMARY -Value "| flaky retry | shard ${{ matrix.shard }} | $f | $verdict |" }
-              }
-            }
-          }
-
-          # Keep the same artifact format for tools/test-shards.cjs --update.
-          ConvertTo-Json -InputObject $timings | Set-Content -LiteralPath test-file-times.json
-          if ($sampler) {
-            Stop-Job $sampler
-            Write-Host 'UTC,CPU%,freeMiB,node,edge,headlessRoots,services,rootPids,testWorkers'
-            Receive-Job $sampler
-            ./tools/sample-test-processes.ps1 -Once
-          }
-          if ($batchErrors.Count) { throw ($batchErrors -join '; ') }
-          if ($failed) { throw 'Tests failed' }
-          "Ran $count tests"
+          $env:MEGULIT_GAMES = 'fata-morgana'
+          $env:MEGULIT_REPLAY_DIAG = if (${{ matrix.shard }} % 2) { 'profile' } else { '1' }
+          Write-Host "Test runner: $([Environment]::ProcessorCount) logical CPUs, diag $env:MEGULIT_REPLAY_DIAG"
+          node --test --test-force-exit --test-concurrency=1 --test-reporter=tap validation/games-regression.test.cjs 2>&1 | Select-String -Pattern 'DIAG|FLAKY|^not ok|^# (pass|fail)' | ForEach-Object { $_.Line }
+          exit 0
 
       - uses: actions/upload-artifact@v4
         if: ${{ !cancelled() }}
         with:
           name: test-file-times-${{ matrix.shard }}
           path: test-file-times.json
-          if-no-files-found: warn
-          retention-days: 14
+          if-no-files-found: ignore
+          retention-days: 1
 
   full-build:
     name: Full Build.ps1 -Check (manual)

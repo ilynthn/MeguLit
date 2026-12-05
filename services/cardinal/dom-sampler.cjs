@@ -16,12 +16,12 @@ async function observe() {
   let value;
   try {
    const result = await c.send('Runtime.evaluate', {
-    expression:'window.__replayProbe()', returnByValue:true
+    expression:workerData.diag?'(()=>{const a=performance.now(),v=window.__replayProbe();v.__d=[performance.timeOrigin+a,performance.now()-a];return v;})()':'window.__replayProbe()', returnByValue:true
    });
    if (!result.exceptionDetails) value = result.result?.value;
   } catch { /* a failed attempt still counts against the timing proof */ }
   const end = performance.now();
-  parentPort.postMessage({at:end-origin, wallAt:Date.now(), value});
+  parentPort.postMessage({at:end-origin, wallAt:Date.now(), value, askedAt:performance.timeOrigin+start, gotAt:performance.timeOrigin+end});
   running = false;
   if (stopped) close();
   else timer = setTimeout(probe, Math.max(0, start + workerData.interval - end));
@@ -39,8 +39,8 @@ async function observe() {
  parentPort.postMessage('ready');
 }
 
-async function connect(url, interval) {
- const worker = new Worker(__filename, {workerData:{url, interval}});
+async function connect(url, interval, diag) {
+ const worker = new Worker(__filename, {workerData:{url, interval, diag:!!diag}});
  const ready = Promise.withResolvers(), done = Promise.withResolvers(), probes = [], checks = [];
  let receive, truncated = false;
  done.promise.catch(() => {}); // also observed by stop() if the worker fails mid-tape
@@ -59,7 +59,8 @@ async function connect(url, interval) {
  return {
   start(origin, samples, sent) {
    let next = 0, hits = [];
-   receive = ({at, wallAt, value}) => {
+   receive = ({at, wallAt, value, askedAt, gotAt}) => {
+    if (diag) { (diag.probes ||= []).push([askedAt, gotAt, value?.__d?.[0], value?.__d?.[1], performance.timeOrigin+performance.now(), value ? JSON.stringify(value).length : 0]); if (value) delete value.__d; }
     // Match the native hit regions at observation time, even if the runtime
     // advanced before this worker message could be delivered to the driver.
     while (next < sent.length && sent[next].at <= origin + at) {
