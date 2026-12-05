@@ -11,6 +11,7 @@ mod webview_recovery;
 mod runtime_setup;
 mod single_instance;
 mod clipboard;
+mod linovelib_verify;
 #[tauri::command]
 /* Off the UI thread: GetClipboardData waits on the owner when it renders lazily, and a stalled owner froze every window. */
 async fn read_clipboard()->Result<String,String>{tauri::async_runtime::spawn_blocking(clipboard::read).await.map_err(|e|e.to_string())?}
@@ -596,7 +597,7 @@ fn browser_profile(cache: &std::path::Path, name: &str, elevated: bool) -> PathB
 fn administrator_webview_does_not_open_an_existing_standard_profile() {
     let cache = std::env::temp_dir().join(format!("megulit-profiles-{}", std::process::id()));
     std::fs::create_dir_all(&cache).unwrap();
-    for name in ["webview-profile", "smoke-profile", "moji-web-profile", "kanji-go-profile"] {
+    for name in ["webview-profile", "smoke-profile", "moji-web-profile", "kanji-go-profile", "linovelib-profile"] {
         let ordinary = cache.join(name);
         assert_eq!(browser_profile(&cache, name, false), ordinary);
         // An unavailable profile must not stop the other integrity level from creating its data.
@@ -785,7 +786,7 @@ fn main() {
     let window_memory=window_memory::WindowMemory::new(&root);
     let state = DesktopState { root, exiting: AtomicBool::new(false), headless, main_ready: AtomicBool::new(false), splash,window_memory,reader_background:AtomicBool::new(true),home_transition:home_transition::HomeTransition::default(), main_ui_zoom_bits: AtomicU64::new(1.0_f64.to_bits()) };
     let app = tauri::Builder::default().manage(state).plugin(tauri_plugin_dialog::init())
-        .invoke_handler(tauri::generate_handler![yui::yui_stage, yui::yui_detail, service, tray_menu::tray_menu_action, window_action, set_ui_zoom, pick_executable, pick_patch_file, pick_image, pick_directories, pick_backup, set_tray_language, reader_open, reader_connect, reader_restart, read_clipboard, moji_login, kanji_go_open, kanji_go_embed, kanji_go_hide, app_exit_for_update, hot_reload])
+        .invoke_handler(tauri::generate_handler![yui::yui_stage, yui::yui_detail, service, tray_menu::tray_menu_action, window_action, set_ui_zoom, pick_executable, pick_patch_file, pick_image, pick_directories, pick_backup, set_tray_language, reader_open, reader_connect, reader_restart, read_clipboard, moji_login, kanji_go_open, kanji_go_embed, kanji_go_hide, linovelib_verify::linovelib_verify, app_exit_for_update, hot_reload])
         .setup(move |app| {
             broker::attach(app.handle().clone());
             #[cfg(all(target_os = "macos", feature = "macos-reader-test"))]

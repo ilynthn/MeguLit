@@ -3070,3 +3070,12 @@ dialog.nv-import-dialog { width: min(520px, calc(100vw - 32px)); }
   .nw-spinner { animation-duration: 2.4s; } .nw-skeleton { animation: none; } .nw-hero [data-nw-shelf][data-just] { animation: none; }
   .nw-card, .nw-candidate, .nw-toc li > button { transition: none; }
 }
+
+/* 哔哩轻小说验证码小窗（web/novel-captcha.js）：只有图片、输入框、换一张 */
+.nv-captcha { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
+.nv-captcha-image { height: 48px; min-width: 120px; border-radius: 8px; background: #fff; box-shadow: 0 0 0 1px var(--mgc-glass-line, rgba(255, 240, 230, .14)); }
+.nv-import-dialog .nv-captcha-input { width: 9em; height: 44px; padding: 0 14px; border: 1px solid var(--mgc-glass-line, rgba(255, 240, 230, .14)); border-radius: 12px;
+  background: rgba(255, 255, 255, .05); color: inherit; font: 600 20px/1 var(--mgc-mono, ui-monospace, monospace); letter-spacing: .25em; }
+.nv-import-dialog .nv-captcha-input:focus-visible { outline: 0; border-color: var(--g-gold, #edb56e); }
+.nv-captcha .nw-link { padding: 2px 0; border: 0; background: none; color: var(--muted, #a59ba1); font-size: 12.5px; cursor: pointer; }
+.nv-captcha .nw-link:hover { color: var(--text, #f3f3f5); text-decoration: underline; text-underline-offset: 3px; }

@@ -1472,7 +1472,7 @@ export async function mountNovel(main, ctx) {
       const holder = document.createElement('div');
       body.replaceChildren(holder);
       const hub = bodyEl.querySelector('.nv-hub');
-      webView = mountWebNovel(holder, { api, locale, esc, toast, source: hubSource, plainCover,
+      webView = mountWebNovel(holder, { api, invoke, locale, esc, toast, source: hubSource, plainCover,
         onView: shown => {
           /* 作品页和对照阅读占满页面：来源栏和工具栏先收起 */
           hub.toggleAttribute('data-hub-focus', shown !== 'home');

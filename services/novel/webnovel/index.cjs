@@ -14,6 +14,12 @@ const { simplify } = require('../forms.cjs');
 const BUILTIN = ['syosetu', 'linovelib'];
 const settingsFile = root => path.join(root, 'data', 'config', 'novel-web.json');
 const pairsFile = root => path.join(root, 'data', 'config', 'novel-web-pairs.json');
+/* 哔哩轻小说验证码通过后的会话 cookie（desktop/src/linovelib_verify.rs 交回）：放 cache，不进设置、日志和诊断 */
+const sessionFile = root => path.join(root, 'cache', 'novel-web-session.json');
+const sessionCookie = root => {
+  const saved = readJson(sessionFile(root), {})?.linovelib;
+  return typeof saved?.cookie === 'string' ? saved.cookie : '';
+};
 
 function readJson(file, fallback) {
   try { return JSON.parse(fs.readFileSync(file, 'utf8')); } catch { return fallback; }
@@ -45,7 +51,7 @@ function sources(root, options = {}) {
     fetcher = createFetcher({ root, proxy });
     fetchers.set(cacheKey, fetcher);
   }
-  return { syosetu: syosetu.create(fetcher), linovelib: linovelib.create(fetcher), fetcher, proxy };
+  return { syosetu: syosetu.create(fetcher), linovelib: linovelib.create(fetcher, { cookie: () => sessionCookie(root) }), fetcher, proxy };
 }
 
 const failure = error => ({ error: /^WEBNOVEL_[A-Z_]+$/.test(error?.message) ? error.message : 'WEBNOVEL_INTERNAL',
@@ -64,6 +70,12 @@ function routeList(root, proxy) {
 }
 
 function config(root, request) {
+  if (request.operation === 'session') {
+    const cookie = String(request.cookie ?? '');
+    if (request.source !== 'linovelib' || cookie.length > 8192 || /[\r\n]/.test(cookie)) throw Error('WEBNOVEL_BAD_ID');
+    writeJson(sessionFile(root), { linovelib: { cookie, at: Date.now() } });
+    return { saved: true };
+  }
   const current = readSettings(root);
   if (request.operation === 'save' && request.enabled && typeof request.enabled === 'object') {
     for (const id of BUILTIN) if (typeof request.enabled[id] === 'boolean') current.enabled[id] = request.enabled[id];

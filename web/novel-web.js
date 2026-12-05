@@ -7,6 +7,7 @@
 import { paragraphHTML } from './daily-view.js';
 import { lookupHost } from './lookup-host.js';
 import { cleanBookPrefs, createBookReader } from './novel-web-book.js';
+import { isLinovelibChallenge, solveLinovelibChallenge } from './novel-captcha.js';
 
 const PREFS_KEY = 'megulit-novel-web';
 const RECENT_KEY = 'megulit-novel-web-recent';
@@ -44,6 +45,9 @@ const messages = {
     change: '更换', pick: '选这个', candidates: '可能是这些，点一个配对：', paste: '粘贴哔哩轻小说的书页链接或书号', confirm: '配对', browser: '在浏览器里搜',
     jaOnly: '只读日文', unpair: '解除配对', auto: '自动匹配', chapters: '目录', zhChapter: '中文章节', noZhChapter: '没有对应章节', unsure: '不确定',
     edition: '提示：中文多为书籍版译文，和网络连载版的章节、段落不一定一一对应，对不上的地方会标出来。',
+    captcha: { kicker: '哔哩轻小说 · 验证', title: '输入图片里的验证码', hint: '哔哩轻小说要先验证一下才给中文版。验证码由你自己看图填写，MeguLit 只替你提交。',
+      image: '验证码图片', input: '验证码', refresh: '换一张', confirm: '确定', cancel: '取消', close: '关闭', loading: '正在打开验证…', checking: '正在提交…', saving: '验证通过，接着找中文版…',
+      wrong: '验证码不对，再看一次', invalid: '验证码只有字母和数字', blocked: '站点这次要的不是图片验证码，没法在这里填。可以稍后再试。', failed: '验证没有完成：' },
     loadingChapter: '正在读取这一话…', prev: '上一话', next: '下一话', settings: '阅读设置', openJa: '打开原网页', openZh: '打开汉化网页',
     stats: s => `已对齐 ${s.ok} 段 · 可能 ${s.weak} · 无汉化 ${s.missing} · 原文无对应 ${s.extra}`,
     mark: { weak: '可能不对应', missing: '无对应汉化', truncated: '哔哩未提供这一段', extra: '原文无对应', merged: '与上一段合并' },
@@ -82,6 +86,9 @@ const messages = {
     change: '変更', pick: 'これにする', candidates: '候補をクリックして対応付け：', paste: '哔哩軽小説の作品ページのリンクか番号を貼り付け', confirm: '対応付け', browser: 'ブラウザーで検索',
     jaOnly: '日本語だけ読む', unpair: '対応を解除', auto: '自動で探す', chapters: '目次', zhChapter: '中国語の章', noZhChapter: '対応する章なし', unsure: '不確か',
     edition: '注意：中国語訳の多くは書籍版で、Web 版と章や段落が一致しないことがあります。一致しない箇所は表示で区別します。',
+    captcha: { kicker: '哔哩軽小説 · 認証', title: '画像の認証コードを入力', hint: '哔哩軽小説が中国語版を表示する前に認証を求めています。コードはご自身で入力してください。MeguLit は送信だけを行います。',
+      image: '認証コード画像', input: '認証コード', refresh: '別の画像', confirm: '送信', cancel: 'キャンセル', close: '閉じる', loading: '認証ページを開いています…', checking: '送信しています…', saving: '認証できました。中国語版の検索を続けます…',
+      wrong: 'コードが違います。もう一度確認してください', invalid: 'コードは英数字だけです', blocked: '今回は画像認証ではないため、ここでは入力できません。しばらくしてからお試しください。', failed: '認証が完了しませんでした：' },
     loadingChapter: 'この話を読み込んでいます…', prev: '前の話', next: '次の話', settings: '表示設定', openJa: '原文ページ', openZh: '訳文ページ',
     stats: s => `対応 ${s.ok} · 不確か ${s.weak} · 訳なし ${s.missing} · 原文なし ${s.extra}`,
     mark: { weak: '対応が不確か', missing: '対応する訳なし', truncated: '哔哩が返さなかった段落', extra: '対応する原文なし', merged: '前の段落とまとめて訳出' },
@@ -120,6 +127,9 @@ const messages = {
     change: 'Change', pick: 'Use this', candidates: 'It may be one of these. Click to pair:', paste: 'Paste a Linovelib book link or number', confirm: 'Pair', browser: 'Search in browser',
     jaOnly: 'Japanese only', unpair: 'Unpair', auto: 'Find automatically', chapters: 'Contents', zhChapter: 'Chinese chapter', noZhChapter: 'No matching chapter', unsure: 'unsure',
     edition: 'Note: the Chinese text is usually the published edition, so chapters and paragraphs may not line up with the web version. Places that do not line up are marked.',
+    captcha: { kicker: 'Linovelib · Verification', title: 'Enter the code in the picture', hint: 'Linovelib asks for a check before it shows the Chinese edition. You type the code yourself; MeguLit only submits it.',
+      image: 'Verification code image', input: 'Code', refresh: 'New picture', confirm: 'Submit', cancel: 'Cancel', close: 'Close', loading: 'Opening the check…', checking: 'Submitting…', saving: 'Verified. Continuing to look for the Chinese edition…',
+      wrong: 'That code was wrong. Look again', invalid: 'The code has only letters and digits', blocked: 'The site wants a different kind of check this time, which cannot be done here. Try again later.', failed: 'The check did not finish: ' },
     loadingChapter: 'Loading this episode…', prev: 'Previous', next: 'Next', settings: 'Reading settings', openJa: 'Original page', openZh: 'Translation page',
     stats: s => `${s.ok} aligned · ${s.weak} unsure · ${s.missing} untranslated · ${s.extra} without original`,
     mark: { weak: 'May not match', missing: 'No matching translation', truncated: 'Linovelib did not send this paragraph', extra: 'No matching original', merged: 'Translated together with the previous paragraph' },
@@ -241,7 +251,8 @@ export async function mountWebSourceSettings(host, { api, locale, esc, toast }) 
 /* 挂在书架「发现」里：来源和搜索框由发现页给（web/novel-page.js），这里画成为小说家吧的搜索结果、作品页和对照阅读。
    中文版不单独搜：打开作品时自动到哔哩轻小说找（services/novel/webnovel 的 counterpart），找不到再手动配对。 */
 /* plainCover：书架的无封面书脊（web/novel-shelf.js），由书架页传进来；这里不直接引那个模块，服务端测试也要能加载本文件 */
-export function mountWebNovel(host, { api, locale = 'zh', esc, toast, onView, onShelfChange, onOpenBook, lookup, plainCover }) {
+/* invoke：桌面端命令，哔哩轻小说要验证码时用（linovelib_verify） */
+export function mountWebNovel(host, { api, invoke, locale = 'zh', esc, toast, onView, onShelfChange, onOpenBook, lookup, plainCover }) {
   ensureStyle();
   const w = webMessages(locale);
   const prefs = loadPrefs();
@@ -290,6 +301,8 @@ export function mountWebNovel(host, { api, locale = 'zh', esc, toast, onView, on
       ${item.intro ? `<small>${esc(item.intro.slice(0, 120))}</small>` : ''}</button>${shelfButton(item.id)}</li>`).join('')}</ul>` : `<p class="nw-muted">${esc(w.empty)}</p>`;
 
   const browse = url => api('novel_web_open', { url }).catch(() => toast(w.errors.WEBNOVEL_INTERNAL));
+  /* 哔哩轻小说回了验证页：弹验证码小窗，用户填完返回 true，调用方重试一次 */
+  const verified = failure => Boolean(invoke && isLinovelibChallenge(failure)) && solveLinovelibChallenge({ api, invoke, esc, w, url: failure.url });
 
   async function searchFor(keyword) {
     const ticket = ++request;
@@ -377,8 +390,13 @@ export function mountWebNovel(host, { api, locale = 'zh', esc, toast, onView, on
     if (Number.isInteger(chapter) && work.ja.chapters[chapter] && !first.pairing) { openChapter(chapter); return; }
     if (!first.pairing) { paintWork(); return; }
     if (!Number.isInteger(chapter)) paintWork();
-    const full = await api('novel_web_work', { id }).catch(() => ({ error: 'WEBNOVEL_INTERNAL' }));
+    let full = await api('novel_web_work', { id }).catch(() => ({ error: 'WEBNOVEL_INTERNAL' }));
     if (!current()) return;
+    if (await verified(full.zhError)) {
+      if (!current()) return;
+      full = await api('novel_web_work', { id }).catch(() => ({ error: 'WEBNOVEL_INTERNAL' }));
+      if (!current()) return;
+    }
     work = full.error ? { ...first, pairing: false, zhError: full } : full;
     /* 等中文版时用户可能已经点进某一话读了：那一话重新读一次带上中文，之后的话也都带上 */
     if (view === 'read' && reading) openChapter(reading.index, { keepScroll: true });
@@ -469,11 +487,17 @@ export function mountWebNovel(host, { api, locale = 'zh', esc, toast, onView, on
       book.loading(true);
       book.chrome();
     } else reading.loading = true;
-    const result = await api('novel_web_chapter', {
+    const load = () => api('novel_web_chapter', {
       id: work.ja.id, chapter: chapter.id, zh: zhChapter ? work.zh.id : undefined,
       zhChapter: zhChapter?.id || undefined, zhIndex: zhChapter && !zhChapter.id ? match.zh : undefined,
     }).catch(() => ({ error: 'WEBNOVEL_INTERNAL' }));
+    let result = await load();
     if (!alive || ticket !== request || view !== 'read' || !book) return;
+    if (await verified(result.zhError)) {
+      if (!alive || ticket !== request || view !== 'read' || !book) return;
+      result = await load();
+      if (!alive || ticket !== request || view !== 'read' || !book) return;
+    }
     reading.loading = false;
     book.loading(false);
     if (result.error) {

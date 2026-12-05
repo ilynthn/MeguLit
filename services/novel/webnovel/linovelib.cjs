@@ -105,10 +105,15 @@ function parseAuthor(body) {
   return out;
 }
 
-function create(fetcher) {
-  const get = (url, ttl, referer) => fetcher.get(url, { site: SITE, ttl, headers: { Referer: referer || ORIGIN + '/', 'Accept-Language': LANGUAGE } });
+/* cookie：用户在验证码小窗里通过后，桌面端交回的这个站点的会话（index.cjs 存在 cache/novel-web-session.json） */
+function create(fetcher, { cookie = () => '' } = {}) {
+  const headers = referer => {
+    const session = cookie();
+    return { Referer: referer, 'Accept-Language': LANGUAGE, ...(session ? { Cookie: session } : {}) };
+  };
+  const get = (url, ttl, referer) => fetcher.get(url, { site: SITE, ttl, headers: headers(referer || ORIGIN + '/') });
   const readPage = (id, cid, page, parse = parsePage) => fetcher.get(`${ORIGIN}/novel/${id}/${cid}${page > 1 ? '_' + page : ''}.html`, {
-    site: SITE, ttl: TTL.chapter, headers: { Referer: `${ORIGIN}/novel/${id}/catalog`, 'Accept-Language': LANGUAGE },
+    site: SITE, ttl: TTL.chapter, headers: headers(`${ORIGIN}/novel/${id}/catalog`),
     parse: body => parse(body, id, cid),
   });
   const api = {

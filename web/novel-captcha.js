@@ -1,0 +1,62 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+/* 哔哩轻小说的验证码后备：书源回了验证页（WEBNOVEL_CHALLENGE）时，桌面端在隐藏 WebView 里打开那一页
+   （desktop/src/linovelib_verify.rs），这里只弹一个毛玻璃小窗：验证码图片 + 输入框 + 换一张 + 确定。
+   验证码由用户本人看图填写，MeguLit 只替他提交，不做识别。通过后把站点会话交给书源服务（novel_web_config session），
+   调用方接着原来的配对或下载。外框和按钮同「导入书架」弹窗（web/novel-import-dialog.js）。 */
+import { importDialog } from './novel-import-dialog.js';
+
+export const isLinovelibChallenge = result => result?.error === 'WEBNOVEL_CHALLENGE' && /^https:\/\/(?:[\w-]+\.)?linovelib\.com\//.test(result.url || '');
+
+/* 返回 true：验证过了，可以重试；false：用户取消或站点要的不是图片验证码 */
+export async function solveLinovelibChallenge({ api, invoke, esc, w, url }) {
+  const t = w.captcha;
+  const dialog = importDialog({ esc, kicker: t.kicker, title: t.title });
+  const verify = (operation, extra) => invoke('linovelib_verify', { operation, ...extra });
+  let settled;
+  const done = new Promise(resolve => { settled = resolve; });
+  dialog.closed.then(() => { settled(false); void verify('close').catch(() => {}); });
+
+  function show(state) {
+    if (state.state === 'passed') {
+      dialog.busy(t.saving);
+      api('novel_web_config', { operation: 'session', source: 'linovelib', cookie: state.cookie || '' })
+        .then(() => { settled(true); dialog.close(); }, error => fail(error));
+      return;
+    }
+    if (state.state !== 'captcha' && state.state !== 'captcha-invalid') { fail(null, t.blocked); return; }
+    const note = state.state === 'captcha-invalid' ? t.invalid : state.message || (state.retry ? t.wrong : '');
+    const body = dialog.body(`<p class="rc-hint">${esc(t.hint)}</p>
+      <form class="nv-captcha" data-captcha-form>
+        ${state.image ? `<img class="nv-captcha-image" src="${esc(state.image)}" alt="${esc(t.image)}" data-captcha-image>` : ''}
+        <input class="nv-captcha-input" name="code" maxlength="8" autocomplete="off" autocapitalize="off" spellcheck="false" inputmode="latin" aria-label="${esc(t.input)}" placeholder="${esc(t.input)}" required>
+        <button type="button" class="nw-link" data-captcha-refresh>${esc(t.refresh)}</button>
+      </form>
+      ${note ? `<p class="rc-result" data-state="bad">${esc(note)}</p>` : ''}`);
+    const form = body.querySelector('[data-captcha-form]');
+    const submit = async () => {
+      const code = form.elements.code.value.trim();
+      if (!code) { form.elements.code.focus(); return; }
+      dialog.busy(t.checking);
+      next(verify('submit', { code }), true);
+    };
+    form.onsubmit = event => { event.preventDefault(); void submit(); };
+    body.querySelector('[data-captcha-refresh]').onclick = () => { dialog.busy(t.loading); next(verify('refresh'), false); };
+    dialog.actions([{ label: t.cancel, dismiss: true }, { id: 'confirm', label: t.confirm, primary: true, run: submit }]);
+    form.elements.code.focus();
+  }
+
+  function fail(error, message) {
+    dialog.body(`<p class="rc-result" data-state="bad">${esc(message || t.failed + String(error?.message || error || ''))}</p>`);
+    dialog.actions([{ label: t.close, dismiss: true }]);
+  }
+
+  function next(request, submitted) {
+    request.then(state => { if (dialog.open) show({ ...state, retry: submitted && state.state === 'captcha' }); },
+      error => { if (dialog.open) fail(error); });
+  }
+
+  dialog.actions([{ label: t.cancel, dismiss: true }]);
+  dialog.busy(t.loading);
+  next(verify('open', { url }), false);
+  return done;
+}

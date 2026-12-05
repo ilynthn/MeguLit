@@ -1,0 +1,186 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//! 哔哩轻小说的验证码后备（2026-12-06 店主：万一遇到需要验证码的情况）。
+//! 书源服务（services/novel/webnovel）向哔哩轻小说取数据时站点回了验证页，主界面就调这里：
+//! 在一个隐藏的、独立 profile 的 WebView 里打开那一页，只把验证码图片取出来交给主界面的毛玻璃小窗；
+//! 用户本人看图填写，这里替他填进表单提交，不做任何识别。通过后把这个站点的 cookie 交回，
+//! 服务后台抓取时带上（同一个 User-Agent），接着配对和下载。整页网页不弹出来，也不离开 linovelib.com。
+use serde_json::{json, Value};
+use std::{sync::{mpsc, Mutex}, time::{Duration, Instant}};
+use tauri::{Manager, WebviewWindow};
+
+const LABEL: &str = "linovelib-verify";
+const ORIGIN: &str = "https://www.linovelib.com/";
+/// 和 services/novel/webnovel/fetch.cjs 的 USER_AGENT 一字不差（validation/novel-linovelib-verify.test.cjs 核对）：
+/// 站点把验证结果记在会话 cookie 上，后台抓取要用同一个 UA 才认。
+pub const USER_AGENT: &str = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36 MeguLit";
+
+/// 页面现在是什么：还在加载 / 验证码（带图片）/ Cloudflare 一类的浏览器检查 / 已经过了
+const INSPECT: &str = r#"(() => {
+  try {
+    if (window.__megulitSubmitted || document.readyState !== 'complete') return { state: 'loading' };
+    const image = document.querySelector('#search-captcha, img[src*="checkcode"]');
+    const input = document.querySelector('#search_code, input[name$="code"]');
+    if (image && input) {
+      if (!image.complete || !image.naturalWidth) return { state: 'loading' };
+      const canvas = document.createElement('canvas');
+      canvas.width = image.naturalWidth;
+      canvas.height = image.naturalHeight;
+      canvas.getContext('2d').drawImage(image, 0, 0);
+      const note = document.querySelector('.error');
+      return { state: 'captcha', image: canvas.toDataURL('image/png'), message: note ? note.textContent.trim().slice(0, 120) : '' };
+    }
+    if (/Just a moment|Attention Required/i.test(document.title) || document.querySelector('#challenge-form, .cf-turnstile, #cf-wrapper')) return { state: 'challenge' };
+    return { state: 'passed' };
+  } catch (error) { return { state: 'error', message: String(error).slice(0, 120) }; }
+})()"#;
+
+/// 换一张：给验证码图片换个地址，等新图加载完再取
+const REFRESH: &str = r#"(() => {
+  const image = document.querySelector('#search-captcha, img[src*="checkcode"]');
+  if (!image) return false;
+  image.src = image.src.split('#')[0].replace(/([?&])r=\d+/, '$1').replace(/[?&]$/, '') + (image.src.includes('?') ? '&' : '?') + 'r=' + Date.now();
+  return true;
+})()"#;
+
+fn submit_script(code: &str) -> String {
+    format!(r#"(() => {{
+  const input = document.querySelector('#search_code, input[name$="code"]');
+  if (!input || !input.form) return false;
+  input.value = {};
+  window.__megulitSubmitted = 1;
+  input.form.submit();
+  return true;
+}})()"#, json!(code))
+}
+
+fn allowed(url: &tauri::Url) -> bool {
+    url.scheme() == "https" && url.host_str().is_some_and(|host| host == "linovelib.com" || host.ends_with(".linovelib.com"))
+}
+
+/// 验证码只收字母数字（站点是 4 位）；别的字符不往页面里填
+fn valid_code(code: &str) -> bool {
+    (1..=8).contains(&code.len()) && code.chars().all(|ch| ch.is_ascii_alphanumeric())
+}
+
+/// cookie 拼成一个 Cookie 头；名字或值里有换行、分号的丢掉
+fn cookie_header<'a>(pairs: impl IntoIterator<Item = (&'a str, &'a str)>) -> String {
+    pairs.into_iter()
+        .filter(|(name, value)| !name.is_empty() && ![*name, *value].iter().any(|part| part.contains([';', '\r', '\n'])))
+        .map(|(name, value)| format!("{name}={value}"))
+        .collect::<Vec<_>>().join("; ")
+}
+
+async fn pause(ms: u64) {
+    let _ = tauri::async_runtime::spawn_blocking(move || std::thread::sleep(Duration::from_millis(ms))).await;
+}
+
+async fn evaluate(view: &WebviewWindow, script: &str) -> Result<Value, String> {
+    let (sender, receiver) = mpsc::channel::<String>();
+    let sender = Mutex::new(Some(sender));
+    view.eval_with_callback(script, move |result| {
+        if let Some(sender) = sender.lock().ok().and_then(|mut slot| slot.take()) { let _ = sender.send(result); }
+    }).map_err(|error| error.to_string())?;
+    let text = tauri::async_runtime::spawn_blocking(move || receiver.recv_timeout(Duration::from_secs(8)))
+        .await.map_err(|error| error.to_string())?.map_err(|_| "WEBNOVEL_VERIFY_TIMEOUT".to_string())?;
+    Ok(serde_json::from_str(&text).unwrap_or(Value::Null))
+}
+
+/// 等页面停在一个能判断的状态；浏览器检查（challenge）会自己跳走，也一起等
+async fn settle(view: &WebviewWindow) -> Result<Value, String> {
+    let deadline = Instant::now() + Duration::from_secs(25);
+    let mut last = json!({ "state": "loading" });
+    while Instant::now() < deadline {
+        last = evaluate(view, INSPECT).await?;
+        if !matches!(last["state"].as_str(), Some("loading" | "challenge") | None) { return Ok(last); }
+        pause(400).await;
+    }
+    Ok(json!({ "state": if last["state"] == "challenge" { "blocked" } else { "timeout" } }))
+}
+
+/// 过了：取 cookie 交回，关掉隐藏窗口
+async fn finish(view: WebviewWindow, state: Value) -> Result<Value, String> {
+    if state["state"] != "passed" { return Ok(state); }
+    let origin: tauri::Url = ORIGIN.parse().map_err(|_| "WEBNOVEL_BAD_ID".to_string())?;
+    let cookies = view.cookies_for_url(origin).map_err(|error| error.to_string())?;
+    let cookie = cookie_header(cookies.iter().map(|cookie| (cookie.name(), cookie.value())));
+    let _ = view.close();
+    Ok(json!({ "state": "passed", "cookie": cookie }))
+}
+
+fn hidden_view(app: &tauri::AppHandle, url: tauri::Url) -> Result<WebviewWindow, String> {
+    let root = app.state::<crate::DesktopState>().root.clone();
+    tauri::WebviewWindowBuilder::new(app, LABEL, tauri::WebviewUrl::External(url))
+        .title("哔哩轻小说 · 验证")
+        .inner_size(480.0, 640.0).visible(false).focused(false).skip_taskbar(true)
+        .user_agent(USER_AGENT)
+        .data_directory(crate::browser_profile(&root.join("cache"), "linovelib-profile", crate::single_instance::elevated()))
+        .on_navigation(allowed)
+        .on_new_window(|_, _| tauri::webview::NewWindowResponse::Deny)
+        .build().map_err(|error| error.to_string())
+}
+
+/// operation：open（带 url）/ refresh / submit（带 code）/ close。返回 { state, image?, message?, cookie? }
+#[tauri::command]
+pub async fn linovelib_verify(window: WebviewWindow, operation: String, url: Option<String>, code: Option<String>) -> Result<Value, String> {
+    if window.label() != "main" { return Err("INVALID_HOME_WINDOW".into()); }
+    let app = window.app_handle().clone();
+    let existing = || app.get_webview_window(LABEL).ok_or_else(|| "WEBNOVEL_VERIFY_CLOSED".to_string());
+    match operation.as_str() {
+        "open" => {
+            let url: tauri::Url = url.as_deref().unwrap_or_default().parse().map_err(|_| "WEBNOVEL_BAD_ID".to_string())?;
+            if !allowed(&url) { return Err("WEBNOVEL_BAD_ID".into()); }
+            let view = match app.get_webview_window(LABEL) {
+                Some(view) => { view.navigate(url).map_err(|error| error.to_string())?; pause(300).await; view }
+                None => hidden_view(&app, url)?,
+            };
+            let state = settle(&view).await?;
+            finish(view, state).await
+        }
+        "refresh" => {
+            let view = existing()?;
+            evaluate(&view, REFRESH).await?;
+            pause(150).await;
+            let state = settle(&view).await?;
+            finish(view, state).await
+        }
+        "submit" => {
+            let code = code.unwrap_or_default();
+            if !valid_code(&code) { return Ok(json!({ "state": "captcha-invalid" })); }
+            let view = existing()?;
+            evaluate(&view, &submit_script(&code)).await?;
+            pause(300).await;
+            let state = settle(&view).await?;
+            finish(view, state).await
+        }
+        "close" => {
+            if let Some(view) = app.get_webview_window(LABEL) { let _ = view.close(); }
+            Ok(json!({ "state": "closed" }))
+        }
+        _ => Err("UNKNOWN_ACTION".into()),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_linovelib_pages_open_in_the_hidden_view() {
+        for (url, ok) in [("https://www.linovelib.com/S6/", true), ("https://linovelib.com/novel/2013.html", true),
+            ("http://www.linovelib.com/", false), ("https://evil-linovelib.com/", false), ("https://bgm.tv/", false)] {
+            assert_eq!(allowed(&url.parse().unwrap()), ok, "{url}");
+        }
+    }
+
+    #[test]
+    fn only_letters_and_digits_are_typed_into_the_page() {
+        assert!(valid_code("a9Z3"));
+        for code in ["", "abc'd", "12 34", "123456789", "验证"] { assert!(!valid_code(code), "{code}"); }
+        assert_eq!(submit_script("ab12").matches("\"ab12\"").count(), 1);
+    }
+
+    #[test]
+    fn cookies_become_one_header_without_line_breaks() {
+        assert_eq!(cookie_header([("PHPSESSID", "abc"), ("bad", "x;y"), ("cf_clearance", "zz"), ("", "v"), ("x", "a\r\nb")]), "PHPSESSID=abc; cf_clearance=zz");
+    }
+}
