@@ -261,6 +261,17 @@ jobs:
           if (-not (Test-Path (Join-Path $src "tauri-$version\scripts\core.js"))) { throw "tauri-$version has no scripts/core.js" }
           "CARGO_HOME=$cargoHome" >> $env:GITHUB_ENV
 
+      # A new runner reads each block of its disk image the first time it is touched (390 MiB of fonts: about 7 s).
+      # The reader's UI faces (Yu Gothic UI, Microsoft YaHei UI) were first read inside the replay's first bound frame:
+      # 0.6-2 s on the renderer main thread, 81 ms once these files had been read (2026-12-06, #1843 CI A/B). On a
+      # player's PC they are the Windows UI fonts and already in memory. Read them once before any test.
+      - name: Read the system fonts into the file cache
+        shell: pwsh
+        run: |
+          $sw = [Diagnostics.Stopwatch]::StartNew(); $bytes = 0
+          foreach ($f in Get-ChildItem C:\Windows\Fonts -File) { $bytes += [IO.File]::ReadAllBytes($f.FullName).Length }
+          Write-Host "Read $([math]::Round($bytes / 1MB)) MiB of fonts in $($sw.ElapsedMilliseconds) ms"
+
       - name: Unit and integration tests
         shell: pwsh
         run: |
