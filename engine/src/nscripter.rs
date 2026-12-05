@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! Classic NScripter text-mode instructions. A click or page break completes a
 //! displayed part; a trailing slash continues the same part on the next line.
-use crate::model::{Choice, ChoiceOption, ColorSpan, Kind, Line, RubySpan, Script};
+use crate::model::{Choice, ChoiceOption, ColorSpan, Kind, Line, LineLayout, RubySpan, Script};
 use serde::Deserialize;
 use std::io::Read;
 
@@ -13,6 +13,7 @@ struct Program { files: Vec<File>, speaker_note: String }
 
 #[derive(Default)]
 struct State {
+    window: Option<LineLayout>,
     script: Script,
     row: Line,
     offset: usize,
@@ -70,6 +71,7 @@ impl State {
                 backtick_text = true;
             } else {
                 if self.row.id.is_empty() {
+                    self.row.layout = self.window.clone();
                     self.row.id = format!("{pos}/{part}");
                     let dialogue = self.quoted > 0 || matches!(ch,'「'|'『');
                     self.row.kind = Some(if dialogue { Kind::Dialogue } else { Kind::Narration });
@@ -159,12 +161,42 @@ fn has_pretext_callback(line: &str) -> bool {
     is_callback(&line[start..])
 }
 
+// Classic horizontal NScripter grids count full-width characters. UTF files can
+// select pixel-width modes, and vertical mode changes the axes.
+fn canvas(files: &[File]) -> Option<[u32; 2]> {
+    let first = files.first()?;
+    if files.iter().any(|f| f.name.to_ascii_lowercase().ends_with(".utf") ||
+        f.source.lines().any(|line| line.to_ascii_lowercase().contains("tateyoko"))) { return None }
+    let header = first.source.lines().next()?.trim().to_ascii_lowercase();
+    let mode = header.strip_prefix(';').unwrap_or("").split(',').map(str::trim).find(|v| v.starts_with("mode"));
+    match mode {
+        None | Some("mode640") => Some([640,480]),
+        Some("mode800") => Some([800,600]),
+        Some("mode400") => Some([400,300]),
+        Some("mode320") => Some([320,240]),
+        _ => None,
+    }
+}
+
+fn window(args: &str, canvas: [u32;2]) -> Option<LineLayout> {
+    let mut values = args.split(',').map(|v| v.trim().parse::<i32>().ok());
+    let [x,y,cols,rows,fw,fh,gap,leading] = std::array::from_fn(|_| values.next().flatten());
+    let (x,y,cols,rows,fw,fh) = (x?,y?,cols?,rows?,fw?,fh?);
+    let (pitch,step) = (fw.checked_add(gap?)?,fh.checked_add(leading?)?);
+    if x<0 || y<0 || cols<1 || rows<1 || fw<1 || fh<1 || pitch<1 || step<1 { return None }
+    let w = fw.checked_add((cols-1).checked_mul(pitch)?)?.min(canvas[0] as i32-x);
+    let h = fh.checked_add((rows-1).checked_mul(step)?)?.min(canvas[1] as i32-y);
+    (w>0 && h>0).then(|| LineLayout {client:canvas,x,y,w:w as u32,h:h as u32,
+        size:Some(fh as u32),step:Some(step as u32),align:Some("left".into())})
+}
+
 pub fn parse(input: impl Read) -> Result<Vec<Script>, Box<dyn std::error::Error>> {
     let program: Program = serde_json::from_reader(input)?;
     let mut scripts = Vec::new();
     let mut st = State::default();
     let mut has_define = false;
     let mut has_start = false;
+    let canvas = canvas(&program.files);
     for file in program.files {
         let mut assigned = None;
         for (n,raw) in file.source.lines().enumerate() {
@@ -185,6 +217,7 @@ pub fn parse(input: impl Read) -> Result<Vec<Script>, Box<dyn std::error::Error>
             if has_pretext_callback(s) { return Ok(Vec::new()); }
             if s.starts_with('*') {
                 st.finish();
+                st.window = None;
                 if !st.script.lines.is_empty() || !st.script.choices.is_empty() { scripts.push(std::mem::take(&mut st.script)); }
                 let label = s.split([';',' ','\t',':']).next().unwrap();
                 has_define |= label.eq_ignore_ascii_case("*define");
@@ -198,6 +231,28 @@ pub fn parse(input: impl Read) -> Result<Vec<Script>, Box<dyn std::error::Error>
             }
             let pos = format!("{}:{}",st.script.name,n+1);
             let (op,args) = s.split_once(char::is_whitespace).unwrap_or((s,""));
+            if s.as_bytes()[0].is_ascii_alphabetic() || s.starts_with(['~',':']) {
+                // Never infer an outgoing window from a subroutine or conditional
+                // whose body might reconfigure it. A later literal setter re-establishes it.
+                let mut quoted = false;
+                let code = s.split(|c| {
+                    if c == '"' { quoted = !quoted; }
+                    !quoted && c == ';'
+                }).next().unwrap_or("");
+                quoted = false;
+                for command in code.split(|c| {
+                    if c == '"' { quoted = !quoted; }
+                    !quoted && c == ':'
+                }) {
+                    let (name,args) = command.trim().split_once(char::is_whitespace).unwrap_or((command.trim(),""));
+                    match name.to_ascii_lowercase().as_str() {
+                        "setwindow" | "setwindow3" => st.window = canvas.and_then(|c| window(args,c)),
+                        "br" | "texton" | "textoff" | "textclear" | "setwindow2" | "wait" | "delay" |
+                        "dwave" | "bg" | "print" | "rubyoff" | "rubyon" | "rubyon2" => {}
+                        _ => { st.window = None; break; }
+                    }
+                }
+            }
             match op.to_ascii_lowercase().as_str() {
                 "mov" => assigned = string_literal(args),
                 "rubyon" | "rubyon2" => st.ruby = true,

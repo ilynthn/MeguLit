@@ -51,6 +51,27 @@ async function replay() {
     assert.deepEqual({staticRows,expanded:hooks.semanticTranslation('「こんにちは、圭一さん。」')},{
       staticRows:['「前半後半」',undefined,'「`」だよ。','English!'],expanded:true,
     });
+    // Replay the EP1 release's normal window (nscript.dat:1407) and sound-room
+    // window (34659), using two spoken fragments from the opening as probes.
+    const words=['「…………また。','…お酒を嗜まれましたな？」'];
+    fs.unlinkSync(path.join(dir,'0.utf'));
+    fs.copyFileSync(path.join(__dirname,'nscripter-ep1-windows.dat'),path.join(dir,'nscript.dat'));
+    await bind(hooks,root,exe,profile,true);
+    hooks.setProfile(profile);
+    const events=[...words,'時を進める魔法が使用できます。'].map((s,i)=>{
+      hooks.emitSource(s,'live','NScripter',10+i);
+      return {hookSource:hooks.state.hookSource,hookSourceLayout:hooks.state.hookSourceLayout,
+        hookSequence:10+i,hookActive:true,hookSourceOrigin:'live'};
+    });
+    const windows=events.map(e=>e.hookSourceLayout);
+    assert.deepEqual(windows,[
+      {client:[640,480],x:31,y:16,w:572,h:446,size:26,step:28,align:'left'},
+      {client:[640,480],x:40,y:385,w:600,h:70,size:22,step:24,align:'left'},null]);
+    if(require('../../services/cardinal/cdp.cjs').findBrowser()){
+      const [normal,music]=await require('../../validation/helpers/script-layout-reader.cjs')(events);
+      assert.deepEqual([normal.x,normal.y,normal.w,normal.size,normal.step],[207,24,858,39,42]);
+      assert.deepEqual([music.x,music.y,music.w,music.size,music.step],[220,578,900,33,36]);
+    }
   } finally {fs.rmSync(root,{recursive:true,force:true});}
 }
 replay().catch(e=>{console.error(e);process.exitCode=1;});
