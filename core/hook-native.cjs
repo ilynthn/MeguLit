@@ -173,6 +173,7 @@ class HookNative{
      is shown again so the next game does not start under it */
   const P=this.pastScreen;this.pastScreen=null;clearTimeout(P?.timer);clearTimeout(this.artRecheck);this.artRecheck=null;this.artDates=0;
   if(P?.hidden)this.emit({type:'hookDialog',engine:'pastlines',visible:true});
+  require('./artemis-dialog-layer.cjs').reset(this);
  }
  configure(preferences,state,{restartGiveWay=false}={}){if(this.disposed)return;this.preferences=preferences;this.windowState=state;this.capGiveWay(restartGiveWay);const pid=Number(state.gameProcessId),hwnd=String(state.gameHwnd||'');this.wanted=(preferences.hookAutoStart||['hook','local'].includes(preferences.maskMode))&&preferences.bindEnabled===true&&preferences.hookProfile!=='off';if(this.nativeRuby&&(this.nativeRuby.pid!==pid||this.nativeRuby.started!==String(state.gameStarted||'')))this.clearNativeRuby();
   const previous=this.target;
@@ -310,6 +311,8 @@ class HookNative{
    if(m.type==='hookGpuPage'){const page=require('./overlay-placement.cjs').parsePage(m.line);/* #299/#307/#311 (Strawberry Nauts, FSN REMASTERED, ライムライト・レモネードジャム): a page the layer never located (gh=0, nothing awake, no places: the game draws its text another way) says nothing about the text window; taking it for 'window gone' hid the reader's line 0.1 s after each line came, so the box and the game's text were both gone */if(page&&!page.awake&&!(page.glyphHeight>0)&&!page.lines.some(l=>l.rects.length)){if(!this.unseenPageNoted){this.unseenPageNoted=true;this.trace?.('gpu page not located (gh=0): window state ignored');}return;}if(page){this.emit(page);/* the page on screen is the engine's own word on whether its text is shown (a wait marker leaving must not hide the reader's page; no page = text window gone, title) */if(page.armed&&(page.lines.some(l=>l.rects.length)||!page.awake)){/* only the reader's layer follows it: engineDialog stays untouched, or the first line of a page, handed over while the old page fades out, was taken for art text (2026-11-15: every page lost its first line) */this.emit({type:'hookDialog',visible:page.awake,engine:'gpupage'});}}return;}
    if(m.type==='hookTextPos'&&m.engine==='pal_sprite_v1'){this.palPosition(m);return;}
    /* 2026-11-12 the engine's own text window state (KiriKiri ToMe_DIALOG): a line arriving while it is hidden is art text */
+   /* 2026-12-06 Artemis: what the game's script tags did to a layer; the declared text window's state becomes hookDialog (core/artemis-dialog-layer.cjs) */
+   if(m.type==='hookArtemisLayer'){require('./artemis-dialog-layer.cjs').receive(this,m);return;}
    if(m.type==='hookArtScene'){this.emit(m);return;}
    if(m.type==='hookDialog'&&typeof m.visible==='boolean')this.dialogState(m.visible);
    if(m.type==='hookTextPos'||m.type==='hookPage'||m.type==='hookDialog'||m.type==='hookGameUi'||m.type==='hookFont'||m.type==='hookTextMarks'){this.emit(m);if(m.type==='hookPage')this.islandPage(m);return;}

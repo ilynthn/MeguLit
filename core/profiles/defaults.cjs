@@ -38,6 +38,11 @@ module.exports={
   /* Artemis64x: retain a quoted message split across one callback batch; only a measured version opts in. */
   artemisQuoteSpans:false,
   artemisIetPages:false,
+  /* 2026-12-06 (ピオフィオーレの晩鐘 -Ricordo-, IET: the last line stayed over the title after a soft reset, under the full-screen menu
+     and over the logos) the id of the top-level layer the game's own scripts keep the text window in (this game: POSZ_MAIN_WIN = 900).
+     The hook reports what the script tags did to a layer (native/megulithook/ArtemisTags.h); with the id declared, the reader's line
+     leaves and comes back with that layer (core/artemis-dialog-layer.cjs). null = the kernel: the layer facts are ignored */
+  artemisDialogLayer:null,
   /* #1143 HookBridge streams (RegExp sources on the stream name, e.g. '^YU-RIS2?$') never auto-selected as the dialogue stream; their
      text stays auxiliary (choice candidates) even before a dialogue stream is chosen. [] = the kernel: any stream may be taken */
   autoSelectSkip:[],

@@ -2406,7 +2406,11 @@ static void AfterLineText(string s){if(!s.StartsWith("afterline text ",StringCom
     var page=System.Text.RegularExpressions.Regex.Match(s??"",@"^ToMe_PAGE engine=(\w+) line=(-?\d+) same=([01])(?: token=(\d+))?");
     if(page.Success)return new{type="hookPage",engine=page.Groups[1].Value,line=Int64.Parse(page.Groups[2].Value),same=page.Groups[3].Value=="1",token=page.Groups[4].Success?Int64.Parse(page.Groups[4].Value):-1,at=DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()};
     var dialog=System.Text.RegularExpressions.Regex.Match(s??"",@"^ToMe_DIALOG engine=(\w+) visible=([01])$");
-    if(dialog.Success)return new{type="hookDialog",engine=dialog.Groups[1].Value,visible=dialog.Groups[2].Value=="1"};return null;
+    if(dialog.Success)return new{type="hookDialog",engine=dialog.Groups[1].Value,visible=dialog.Groups[2].Value=="1"};
+    // Artemis: what the game's own tags did to a layer (native/megulithook/ArtemisTags.h). Which layer is the text window is the profile's to say (core/artemis-dialog-layer.cjs).
+    var layer=System.Text.RegularExpressions.Regex.Match(s??"",@"^ToMe_ARTEMIS_LAYER ev=(?:(visible) id=([0-9A-Za-z._-]{1,23}) value=([01])|(del|msg) id=([0-9A-Za-z._-]{1,23})|(boot))$");
+    if(layer.Success)return layer.Groups[1].Success?(object)new{type="hookArtemisLayer",ev="visible",id=layer.Groups[2].Value,visible=layer.Groups[3].Value=="1"}:layer.Groups[4].Success?(object)new{type="hookArtemisLayer",ev=layer.Groups[4].Value,id=layer.Groups[5].Value}:new{type="hookArtemisLayer",ev="boot"};
+    return null;
  }
  static int[] ChoiceRect(string field){
   var values=field.Split(',');if(values.Length!=4)return null;
@@ -2440,6 +2444,12 @@ static void AfterLineText(string s){if(!s.StartsWith("afterline text ",StringCom
   var page=Json.Deserialize<Dictionary<string,object>>(Json.Serialize(EngineInfo("ToMe_PAGE engine=cs2 line=2 same=1 token=4294967295")));
   var hide=Json.Deserialize<Dictionary<string,object>>(Json.Serialize(EngineInfo("ToMe_DIALOG engine=cs2 visible=0")));
   var show=Json.Deserialize<Dictionary<string,object>>(Json.Serialize(EngineInfo("ToMe_DIALOG engine=cs2 visible=1")));
+  var layerHidden=Json.Deserialize<Dictionary<string,object>>(Json.Serialize(EngineInfo("ToMe_ARTEMIS_LAYER ev=visible id=900 value=0")));
+  var layerGone=Json.Deserialize<Dictionary<string,object>>(Json.Serialize(EngineInfo("ToMe_ARTEMIS_LAYER ev=del id=900")));
+  var layerBoot=Json.Deserialize<Dictionary<string,object>>(Json.Serialize(EngineInfo("ToMe_ARTEMIS_LAYER ev=boot")));
+  if(Convert.ToString(layerHidden["type"])!="hookArtemisLayer"||Convert.ToString(layerHidden["ev"])!="visible"||Convert.ToString(layerHidden["id"])!="900"||Convert.ToBoolean(layerHidden["visible"])||
+     Convert.ToString(layerGone["ev"])!="del"||Convert.ToString(layerGone["id"])!="900"||layerGone.ContainsKey("visible")||Convert.ToString(layerBoot["ev"])!="boot"||layerBoot.ContainsKey("id")||
+     EngineInfo("ToMe_ARTEMIS_LAYER hooks installed")!=null||EngineInfo("ToMe_ARTEMIS_LAYER ev=visible id=900 value=2")!=null||EngineInfo("ToMe_ARTEMIS_LAYER ev=del id=9 00")!=null)return false;
   return Convert.ToString(layout["engine"])=="cs2_screen_v2"&&Convert.ToString(layout["color"])=="#b0e2ff"&&Convert.ToBoolean(layout["replacementRequested"])&&Convert.ToInt64(layout["y1"])==190&&Convert.ToString(p["type"])=="hookTextPos"&&Convert.ToInt64(p["token"])==4294967295L&&Convert.ToInt64(p["x1"])==306&&Convert.ToString(page["type"])=="hookPage"&&Convert.ToBoolean(page["same"])&&!Convert.ToBoolean(hide["visible"])&&Convert.ToBoolean(show["visible"])&&EngineInfo("ToMe_TEXTPOS_DUMP engine=cs2 line=1 record=1234")==null;
  }
  static Exception InjectorFailure(string stderr){

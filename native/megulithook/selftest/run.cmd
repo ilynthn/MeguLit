@@ -39,6 +39,10 @@ call "%~dp0run-uihide.cmd" || exit /b 1
 rem exact adapter match (MeguLitMatch.h): no other MAGES or CatSystem2 program reaches an adapter
 cmd /c "call "%MEGULIT_VS%" -arch=x86 -host_arch=x64 -no_logo >nul && cl /nologo /O2 /EHsc /std:c++17 /utf-8 match.cpp /Fe:"%TEMP%\megulit-gdihide32\match.exe" /Fo"%TEMP%\megulit-gdihide32\\" >nul" || exit /b 1
 "%TEMP%\megulit-gdihide32\match.exe"
+if errorlevel 1 exit /b 1
+rem Artemis layer facts (ArtemisTags.h): tag attributes out of a real std::map, the filter, the handler signature; 32-bit as the engine
+cmd /c "call "%MEGULIT_VS%" -arch=x86 -host_arch=x64 -no_logo >nul && cl /nologo /O2 /EHsc /std:c++17 /utf-8 artemistags.cpp /Fe:"%TEMP%\megulit-gdihide32\artemistags.exe" /Fo"%TEMP%\megulit-gdihide32\\" >nul" || exit /b 1
+"%TEMP%\megulit-gdihide32\artemistags.exe"
  if errorlevel 1 exit /b 1
 rem engine-draw YU-RIS signature (YurisDrawSig.h) on bytes of the four known builds
 cmd /c "call "%MEGULIT_VS%" -arch=x86 -host_arch=x64 -no_logo >nul && cl /nologo /O2 /EHsc /std:c++17 /utf-8 yurisdraw.cpp /Fe:"%TEMP%\megulit-gdihide32\yurisdraw.exe" /Fo"%TEMP%\megulit-gdihide32\\" >nul" || exit /b 1

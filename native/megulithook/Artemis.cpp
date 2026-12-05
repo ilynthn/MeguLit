@@ -1,4 +1,5 @@
 #include "Artemis.h"
+#include "ArtemisTags.h"
 
 /**
  *  jichi 10/1/2013: Artemis Engine
@@ -474,7 +475,88 @@ float *__fastcall sub_5FEDD0(_DWORD *a1, int a2, int *a3, void *a4, void *a5, in
     return NewHook(hp, "artemis::CTextLayer::COneLine::COneBlock");
   }
 }
+namespace
+{
+  /* MeguLit 2026-12-06 (ピオフィオーレの晩鐘 -Ricordo-, IET): the text hooks above say what is printed, not whether the text
+     window is on screen. The engine's own handlers of [lyprop], [lydel] and [chgmsg] and its boot routine are observed
+     (ArtemisTags.h) and reported as layer facts; nothing is written and no text comes from these hooks. An engine build
+     whose tag table is compiled another way is left without them. */
+  ArtemisTags::Filter TagFilter;
+  ULONG TagHandler(const char *name)
+  {
+    char text[16] = {};
+    size_t size = strlen(name) + 2; // NUL name NUL: the whole literal
+    memcpy(text + 1, name, size - 2);
+    ULONG literal = MemDbg::findBytes(text, size, processStartAddress, processStopAddress);
+    if (!literal)
+      return 0;
+    BYTE push[5] = {0x68};
+    memcpy(push + 1, &++literal, 4);
+    for (ULONG at = processStartAddress; (at = MemDbg::findBytes(push, sizeof(push), at, processStopAddress)); at++)
+      if (ULONG handler = ArtemisTags::Handler((const BYTE *)at, processStopAddress - at, processStartAddress, processStopAddress))
+        return handler;
+    return 0;
+  }
+  void TagSeen(const char *tag, hook_context *context)
+  {
+    char line[80];
+    if (ArtemisTags::Layer(TagFilter, tag, context->stack[1], line, sizeof(line)))
+      Msg::Log("%s", line);
+  }
+  bool TagHook(ULONG address, decltype(HookParam::text_fun) seen, LPCSTR name)
+  {
+    if (!address)
+      return false;
+    HookParam hp;
+    hp.address = address;
+    hp.type = USING_STRING | NO_CONTEXT;
+    hp.text_fun = seen;
+    return NewHook(hp, name);
+  }
+  // The boot routine: the callee of the [reset] handler that reads ini.Boot. A reset from the engine's own key reaches it without the tag.
+  ULONG BootRoutine(ULONG reset)
+  {
+    const char key[] = "\0ini.Boot";
+    ULONG literal = MemDbg::findBytes(key, sizeof(key), processStartAddress, processStopAddress);
+    if (!reset || !literal)
+      return 0;
+    BYTE push[5] = {0x68};
+    memcpy(push + 1, &++literal, 4);
+    for (ULONG at = reset; at < reset + 0x60; at++)
+    {
+      if (*(BYTE *)at != 0xE8)
+        continue;
+      ULONG callee = at + 5 + *(LONG *)(at + 1);
+      if (callee >= processStartAddress && callee + 0x100 <= processStopAddress && MemDbg::findBytes(push, sizeof(push), callee, callee + 0x100))
+        return callee;
+    }
+    return 0;
+  }
+  bool InsertArtemisTagHooks()
+  {
+    ULONG lyprop = TagHandler("lyprop"), lydel = TagHandler("lydel"), chgmsg = TagHandler("chgmsg"), boot = BootRoutine(TagHandler("reset"));
+    if (!lyprop || !lydel || !chgmsg || !boot)
+      return false;
+    bool ok = TagHook(lyprop, [](hook_context *context, HookParam *, TextBuffer *, uintptr_t *)
+                      { TagSeen("lyprop", context); }, "ArtemisTagLyprop");
+    ok &= TagHook(lydel, [](hook_context *context, HookParam *, TextBuffer *, uintptr_t *)
+                  { TagSeen("lydel", context); }, "ArtemisTagLydel");
+    ok &= TagHook(chgmsg, [](hook_context *context, HookParam *, TextBuffer *, uintptr_t *)
+                  { TagSeen("chgmsg", context); }, "ArtemisTagChgmsg");
+    ok &= TagHook(boot, [](hook_context *, HookParam *, TextBuffer *, uintptr_t *)
+                  {
+                    char line[80];
+                    TagFilter.Boot(line, sizeof(line));
+                    Msg::Log("%s", line);
+                  }, "ArtemisBoot");
+    Msg::Log("ToMe_ARTEMIS_LAYER hooks %s", ok ? "installed" : "incomplete");
+    return ok;
+  }
+}
 bool Artemis::attach_function()
 {
-  return (charx() || artemis()) | (InsertArtemis1Hook() || InsertArtemis2Hook() || InsertArtemis3Hook() || a4());
+  bool text = (charx() || artemis()) | (InsertArtemis1Hook() || InsertArtemis2Hook() || InsertArtemis3Hook() || a4());
+  if (text)
+    InsertArtemisTagHooks();
+  return text;
 }

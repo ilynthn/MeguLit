@@ -6,7 +6,8 @@
  "source": "official",
  "settings": {
   "source": {
-   "artemisIetPages": true
+   "artemisIetPages": true,
+   "artemisDialogLayer": 900
   },
   "placement": {
    "speakerArea": {

@@ -22,6 +22,7 @@ const settingNames = {
  'source.utageMarkup':'按宴的规则读文字标签（破折号、显示控制）',
  'source.artemisIetPages':'按 Artemis IET 剧本读取整页台词和选项',
  'source.artemisQuoteSpans':'Artemis 跨片段引号台词合并',
+ 'source.artemisDialogLayer':'Artemis 对话框所在图层编号（对话框不在时收起台词）',
  'source.autoSelectSkip':'不自动选为台词的文本流',
  'source.keepStream':'选中后不再换走的台词文本流',
  'source.stripCodes':'先从台词里去掉的引擎控制码',

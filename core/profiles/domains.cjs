@@ -22,6 +22,7 @@ const DOMAINS={
  'source.scriptWholeBox':{bool:true,layer:'game'},
  'source.utageMarkup':{bool:true},
  'source.artemisIetPages':{bool:true,layer:'version'},
+ 'source.artemisDialogLayer':{number:[0,2147483647],nullable:true,int:true,layer:'version'},
  'source.artemisQuoteSpans':{bool:true,layer:'version'},
  'source.autoSelectSkip':{regexList:{max:16,chars:100},layer:'version'},
  'source.uiTextRoute':{enum:[null,'naninovel'],layer:'game'},

@@ -35,6 +35,10 @@ public static partial class HookBridge {
    } else if (step.TryGetValue("packet", out text)) {
     OnOutput(code, "EmbedArtemis", printer, (string)text);
     DrainOutput();
+   } else if (step.TryGetValue("info", out text)) {
+    // A line the hook logged (Msg::Log), as the bridge's info callback reads it: the message it becomes, or null.
+    DrainOutput();
+    messages.WriteLine(Json.Serialize(new {type = "info", message = EngineInfo((string)text)}));
    }
   }
   DrainOutput();
