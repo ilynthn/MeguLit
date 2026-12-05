@@ -12,6 +12,8 @@ pub mod scn;
 pub mod xp3;
 mod window;
 mod flow;
+mod prog;
+mod tjs;
 
 use crate::model::{ArchiveStats, Extraction, Script, Stats};
 use crate::text::decode;
@@ -53,6 +55,11 @@ fn is_ks(name: &str) -> bool {
 
 fn is_config(name: &str) -> bool {
     name.rsplit(['/', '\\']).next().is_some_and(|n| n.eq_ignore_ascii_case("Config.tjs"))
+}
+
+/// TJS the game runs: KAG's system scripts, plugins, its own classes.
+fn is_tjs(name: &str) -> bool {
+    ext(name) == "tjs"
 }
 
 /// Patch archives load after the base ones: patch.xp3 = 1, patch2.xp3 = 2 ...
@@ -218,7 +225,7 @@ impl KiriKiri {
             if o.stats.cipher.starts_with("unknown") {
                 continue;
             }
-            let cands: Vec<&Entry> = o.xp3.entries().iter().filter(|e| (is_ks(&e.name) || is_config(&e.name)) && e.size > 0).collect();
+            let cands: Vec<&Entry> = o.xp3.entries().iter().filter(|e| (is_ks(&e.name) || is_tjs(&e.name)) && e.size > 0).collect();
             let got = par_map(&cands, |e| read(o, e).ok().map(|b| (e.name.replace('\\', "/"), decode(&b))));
             for (n, t) in got.into_iter().flatten() {
                 texts.push((ai, n, t));
@@ -233,7 +240,7 @@ impl KiriKiri {
                 let p = e.path();
                 if p.is_dir() && depth < 2 {
                     stack.push((p, depth + 1));
-                } else if p.is_file() && (is_ks(&file_name(&p)) || is_config(&file_name(&p))) {
+                } else if p.is_file() && (is_ks(&file_name(&p)) || is_tjs(&file_name(&p))) {
                     if let Ok(b) = std::fs::read(&p) {
                         texts.push((loose_idx, file_name(&p), decode(&b)));
                     }
@@ -247,13 +254,13 @@ impl KiriKiri {
         let canvas = texts.iter().filter(|(ai,n,_)| is_primary(*ai) && is_config(n))
             .max_by_key(|(ai,_,_)| archives.get(*ai).map_or(u32::MAX, |o|rank(&o.name)))
             .map(|(_,_,t)|window::canvas(t)).unwrap_or_default();
-        texts.retain(|(_,n,_)| !is_config(n));
+        let code: Vec<String> = texts.iter().filter(|(ai,n,_)| is_primary(*ai) && is_tjs(n)).map(|(_,_,t)|t.clone()).collect();
+        texts.retain(|(_,n,_)| !is_tjs(n));
         for (ai, _, t) in &texts {
             if is_primary(*ai) {
                 ks::collect_macros(t, &mut macros);
             }
         }
-        let parser = ks::KsParser { macros: &macros };
         // Only the winning copy of a scenario can establish another scenario's
         // entry state. Inactive records still use their own local instructions.
         let mut active: std::collections::BTreeMap<String,usize> = Default::default();
@@ -267,6 +274,49 @@ impl KiriKiri {
             let basename=name.rsplit('/').next().unwrap();
             aliases.entry(basename).and_modify(|v|*v=None).or_insert(Some(i));
         }
+        // What the conductor runs: every primary script's TJS blocks join the game's TJS files.
+        let mut programs = HashMap::new();
+        let mut blocks: Vec<String> = Vec::new();
+        for (i,(ai,_,t)) in texts.iter().enumerate() {
+            if !is_primary(*ai) {continue}
+            let program = std::rc::Rc::new(prog::parse(t));
+            collect_scripts(&program, &mut blocks);
+            if let Some((name,_))=active.iter().find(|(_,&k)|k==i) {
+                let basename=name.rsplit('/').next().unwrap();
+                if let Some(Some(_))=aliases.get(basename) {
+                    programs.insert(basename.to_string(), program.clone());
+                }
+                programs.insert(name.clone(), program);
+            }
+        }
+        let tjs = tjs::Tjs::build(code.iter().chain(&blocks).map(String::as_str));
+        let game = flow::Game::new(canvas, &macros, &tjs, programs);
+        if std::env::var_os("MEGULIT_KAG_TRACE").is_some() {
+            eprintln!("{}", tjs.summary());
+            if let Ok(codes) = std::env::var("MEGULIT_KAG_WHY") {
+                for code in codes.split(";;") {
+                    eprintln!("why {code}: {:?}", tjs.why(code));
+                }
+            }
+            if let Ok(names) = std::env::var("MEGULIT_KAG_EXPLAIN") {
+                for name in names.split(',') {
+                    eprintln!("explain {name}: {:?}", tjs.explain(name));
+                }
+            }
+            if let Ok(keys) = std::env::var("MEGULIT_KAG_ORIGIN") {
+                for key in keys.split(',') {
+                    let mut k = key.to_string();
+                    for _ in 0..12 {
+                        let Some(o) = tjs.origin(&k) else { break };
+                        eprintln!("  {k} <- {o}");
+                        // follow the first parameter or name the origin mentions
+                        let next = o.split_whitespace().find_map(|w| tjs.origin(&format!("0:{w}")).map(|_| format!("0:{w}")).filter(|n| *n != k));
+                        match next { Some(n) => k = n, None => break }
+                    }
+                }
+            }
+        }
+        let parser = ks::KsParser { macros: &macros, game: Some(&game) };
         let mut entries=vec![flow::Entries::default();texts.len()];
         let mut pending=std::collections::BTreeSet::new();
         let mut visited=std::collections::HashSet::new();
@@ -289,7 +339,7 @@ impl KiriKiri {
             let i=pending.pop_first().unwrap();
             visited.insert(i);
             let (_,name,source)=&texts[i];
-            let (result,path)=parser.walk(name,source,canvas,&entries[i]);
+            let (result,path)=parser.walk(name,source,&entries[i],true);
             parsed.insert(i,result);
             for (dest,points) in path.edges {
                 let indices:Vec<_>=if dest.starts_with(['%','&']) {active.values().copied().collect()}
@@ -300,6 +350,9 @@ impl KiriKiri {
                     }
                 }
             }
+        }
+        for (n, why) in game.report().into_iter().take(80) {
+            eprintln!("{n:>7}  {why}");
         }
         // translations: per language, by lower-case script name
         let mut others: HashMap<(&str, String), (Script, Vec<ks::Block>)> = HashMap::new();
@@ -326,6 +379,27 @@ impl KiriKiri {
             }
         }
         out
+    }
+}
+
+/// TJS the scripts run: [iscript] blocks, and the expressions of [eval], conditions and `&`
+/// attributes.
+fn collect_scripts(program: &prog::Program, into: &mut Vec<String>) {
+    for op in &program.ops {
+        match op {
+            prog::Op::Script(code) => into.push(code.clone()),
+            prog::Op::Def(_, body) => collect_scripts(body, into),
+            prog::Op::Tag(tag) => {
+                for (k, v) in &tag.attrs {
+                    if k == "exp" || k == "cond" {
+                        into.push(v.clone());
+                    } else if let Some(expr) = v.strip_prefix('&') {
+                        into.push(expr.to_string());
+                    }
+                }
+            }
+            _ => {}
+        }
     }
 }
 
@@ -513,7 +587,8 @@ mod extract_tests {
         let boxes: Vec<_> = script.lines.iter().map(|line| {
             line.layout.as_ref().map(|area| (area.x, area.y, area.w, area.h, area.size))
         }).collect();
-        assert_eq!(boxes, vec![Some((14, 235, 392, 70, Some(30))), Some((14, 130, 392, 70, Some(30))), None]);
+        // [position] clears the layer as MessageLayer.setPosition does, so [font] no longer applies
+        assert_eq!(boxes, vec![Some((14, 235, 392, 70, Some(30))), Some((14, 130, 392, 70, None)), None]);
     }
 
     #[test]

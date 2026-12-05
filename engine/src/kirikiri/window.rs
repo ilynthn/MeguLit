@@ -3,30 +3,6 @@ use super::ks::Tag;
 use crate::model::LineLayout;
 use std::collections::HashMap;
 
-// Plain scalar assignments in KAG's variable dictionaries do not operate on a
-// message layer. Calls, computed property writes and other TJS remain opaque.
-fn independent_expression(expr:&str)->bool {
-    fn atom(s:&str)->bool {
-        let s=s.trim();
-        if matches!(s,"true"|"false"|"void"|"null") || s.parse::<f64>().is_ok() {return true;}
-        for q in ['"', '\''] {
-            if let Some(inner)=s.strip_prefix(q).and_then(|v|v.strip_suffix(q)) {
-                return !inner.contains([q,'\\']);
-            }
-        }
-        let Some((scope,key))=s.split_once('.') else {return false};
-        matches!(scope,"f"|"sf"|"tf"|"mp") && !key.is_empty() && key.chars().all(|c|c.is_alphanumeric()||c=='_')
-    }
-    let expr=expr.trim().trim_end_matches(';').trim();
-    if let Some(arg)=expr.strip_prefix("kag.historyLayer.store(").and_then(|s|s.strip_suffix(')')) {
-        return atom(arg)
-    }
-    if let Some((lhs,rhs))=expr.split_once('=') {
-        return lhs.trim().contains('.') && atom(lhs) && atom(rhs)
-    }
-    false
-}
-
 pub(super) fn canvas(text: &str) -> [u32; 2] {
     let mut size = [0; 2];
     for line in text.lines() {
@@ -104,8 +80,6 @@ impl Windows {
         let page = match get("page") {None | Some("fore") => Some(0), Some("back") => Some(1), _ => None};
         let layer = get("layer");
         match name.as_str() {
-            "eval" if get("exp").is_some_and(independent_expression) => {}
-            "eval" | "iscript" | "jump" | "call" | "return" | "load" => self.forget(),
             "current" => {
                 let number = match layer {
                     None | Some("message") => self.current.as_ref().map(|(_, key)| key.clone()),
@@ -127,6 +101,19 @@ impl Windows {
                 }
             }
             "trans"|"backlay"|"forelay" if layer.is_some_and(|l|l.parse::<u32>().is_ok()||l=="base") => {}
+            // A moving message layer has no fixed origin; copylay and laycount replace layers.
+            "move" | "copylay" | "laycount" => {
+                let target = match name.as_str() {"move" => layer, "copylay" => get("destlayer"), _ => get("messages").map(|_|"message")};
+                match target {
+                    None => {}
+                    Some(l) if l=="base" || l.parse::<u32>().is_ok() => {}
+                    Some(l) if message_layer(l) => {
+                        let dest=match get(if name=="copylay" {"destpage"} else {"page"}) {None|Some("fore")=>Some(0),Some("back")=>Some(1),_=>None};
+                        match dest {Some(p)=>{self.pages[p].remove(l);} None=>{for p in &mut self.pages {p.remove(l);}}}
+                    }
+                    Some(_) => self.pages=Default::default(),
+                }
+            }
             "trans"|"backlay"|"forelay" => {
                 if let Some(l)=layer.filter(|s|s.starts_with("message") && s[7..].parse::<u32>().is_ok()) {
                     let dest=usize::from(name=="backlay");
@@ -150,6 +137,8 @@ impl Windows {
                 }
             }
             "position" | "layopt" => {
+                // [layopt] changes a window only through these; other options leave it alone
+                if name == "layopt" && !["left","top","visible"].iter().any(|k|get(k).is_some()) {return}
                 let target = match layer {
                     None if get("page").is_none() => self.current.clone(),
                     None | Some("message") => page.zip(self.current.as_ref().map(|(_, key)| key.clone())),
@@ -159,6 +148,8 @@ impl Windows {
                 };
                 let Some((p,l)) = target else {self.forget(); return};
                 let area = self.pages[p].entry(l).or_default();
+                // MessageLayer.setPosition ends with clear(): cursor, font and style reset.
+                if name == "position" {area.clear_text();}
                 for (i,k) in ["left","top","width","height","marginl","margint","marginr","marginb"].iter().enumerate() {
                     if let Some(v) = get(k) {area.bounds[i] = v.parse().ok();}
                 }

@@ -16,12 +16,14 @@ use crate::text::decode;
 use crate::{Result, ScriptParser};
 use std::collections::HashMap;
 use super::window::Windows;
-use super::flow::{Entries, PathState};
+use super::flow::{Entries, Game, PathState};
+use super::prog::{self, Op, Program};
+use std::rc::Rc;
 
 #[derive(Debug, Clone, Default)]
 pub struct MacroInfo {
-    // Retain tag order so nested macro calls share the same window state.
-    pub(super) window_tags: Vec<Tag>,
+    /// The body as the conductor runs it.
+    pub(super) body: Rc<Program>,
     pub speaker: Option<String>,
     pub color: Option<String>,
     pub sets_color: bool,
@@ -102,7 +104,7 @@ fn is_japanese(c: char) -> bool {
 }
 
 /// Tags of a script text in order: (byte start, byte end, body). `[[` is a literal bracket, not a tag.
-fn tags_in(s: &str) -> Vec<(usize, usize, &str)> {
+pub(super) fn tags_in(s: &str) -> Vec<(usize, usize, &str)> {
     let b = s.as_bytes();
     let mut out = Vec::new();
     let mut i = 0;
@@ -139,59 +141,41 @@ fn tags_in(s: &str) -> Vec<(usize, usize, &str)> {
 }
 
 /// Macro definitions of a script: `[macro name=x] … [endmacro]`, possibly over several lines.
+/// A name given by a parameter (`[macro name=%name]`) is only known when the game runs it.
 pub fn collect_macros(text: &str, into: &mut HashMap<String, MacroInfo>) {
-    let mut cur: Option<(String, MacroInfo)> = None;
-    let mut script = false;
-    for line in text.lines() {
-      let line=line.trim();
-      if line.starts_with(';') {continue;}
-      let tags=if let Some(cmd)=line.strip_prefix('@') {vec![(0,line.len(),cmd)]} else {tags_in(line)};
-      for (_, _, body) in tags {
-        let t = parse_tag(body);
-        let n = t.name.to_ascii_lowercase();
-        if n=="endscript" {script=false;continue;}
-        if script {continue;}
-        if n=="iscript" {script=true;}
-        if n == "macro" {
-            if let Some(name) = t.attrs.get("name") {
-                cur = Some((name.to_ascii_lowercase(), MacroInfo::default()));
-            }
-            continue;
-        }
-        if n == "endmacro" {
-            if let Some((name, info)) = cur.take() {
-                into.insert(name, info);
-            }
-            continue;
-        }
-        let Some((_, info)) = cur.as_mut() else { continue };
-        info.window_tags.push(t.clone());
-        match n.as_str() {
-            "hisout" => {
-                if let Some(txt) = t.attrs.get("txt").or_else(|| t.attrs.get("text")) {
-                    let name = txt.trim().trim_matches(|c: char| c == '-' || c == '－' || c.is_whitespace() || c == '\u{3000}');
-                    if !name.is_empty() {
-                        info.speaker = Some(name.to_string());
+    for op in prog::parse(text).ops {
+        let Op::Def(tag, body) = op else { continue };
+        let Some(name) = tag.attrs.get("name").filter(|n| !n.starts_with(['%', '&'])) else { continue };
+        let mut info = MacroInfo { body: body.clone(), ..MacroInfo::default() };
+        for op in &body.ops {
+            let Op::Tag(t) = op else { continue };
+            match t.name.to_ascii_lowercase().as_str() {
+                "hisout" => {
+                    if let Some(txt) = t.attrs.get("txt").or_else(|| t.attrs.get("text")) {
+                        let name = txt.trim().trim_matches(|c: char| c == '-' || c == '－' || c.is_whitespace() || c == '\u{3000}');
+                        if !name.is_empty() {
+                            info.speaker = Some(name.to_string());
+                        }
                     }
                 }
-            }
-            "name" | "nm" | "chara_ptext" => {
-                if let Some(v) = t.attrs.get("text").or_else(|| t.attrs.get("t")).or_else(|| t.attrs.get("name")) {
-                    if !v.is_empty() && !v.starts_with('%') && !v.starts_with('&') {
-                        info.speaker = Some(v.clone());
+                "name" | "nm" | "chara_ptext" => {
+                    if let Some(v) = t.attrs.get("text").or_else(|| t.attrs.get("t")).or_else(|| t.attrs.get("name")) {
+                        if !v.is_empty() && !v.starts_with('%') && !v.starts_with('&') {
+                            info.speaker = Some(v.clone());
+                        }
                     }
                 }
-            }
-            "font" => {
-                if let Some(value) = t.attrs.get("color") {
-                    info.sets_color = true;
-                    info.color = color_of(value);
+                "font" => {
+                    if let Some(value) = t.attrs.get("color") {
+                        info.sets_color = true;
+                        info.color = color_of(value);
+                    }
                 }
+                "ctrlspeakingperson" => info.narration = true,
+                _ => {}
             }
-            "ctrlspeakingperson" => info.narration = true,
-            _ => {}
         }
-      }
+        into.insert(name.to_ascii_lowercase(), info);
     }
 }
 
@@ -222,6 +206,8 @@ fn branch(tags: &[(usize, usize, &str)], line: &str, at: usize) -> Option<(usize
 
 pub struct KsParser<'a> {
     pub macros: &'a HashMap<String, MacroInfo>,
+    /// Follows the message windows when set.
+    pub(super) game: Option<&'a Game<'a>>,
 }
 
 /// A parsed block (text between two window clears) for pairing translations by label.
@@ -232,7 +218,7 @@ pub struct Block {
 }
 
 struct State<'m> {
-    windows: PathState,
+    windows: PathState<'m>,
     row_layout: Option<crate::model::LineLayout>,
     branches: Vec<crate::model::Branch>,
     colors: Vec<crate::model::ColorSpan>,
@@ -383,7 +369,7 @@ impl<'m> State<'m> {
             }
             at = e;
             let tag = parse_tag(body);
-            self.windows.tag(&tag,self.macros,&mut Vec::new());
+            self.windows.tag(&tag);
             let n = tag.name.to_ascii_lowercase();
             match n.as_str() {
                 "l" => {
@@ -480,17 +466,17 @@ impl<'m> State<'m> {
 impl<'a> KsParser<'a> {
     /// Lines, choices and blocks (for pairing a translation of the same script).
     pub fn parse_text(&self, name: &str, text: &str) -> (Script, Vec<Block>) {
-        self.parse_windows(name, text, [0,0])
+        self.walk(name, text, &Entries::new(), false).0
     }
 
     pub(super) fn parse_windows(&self, name: &str, text: &str, canvas: [u32;2]) -> (Script, Vec<Block>) {
         let entries=Entries::from([(String::new(),Windows::new(canvas))]);
-        self.walk(name,text,canvas,&entries).0
+        self.walk(name,text,&entries,true).0
     }
 
-    pub(super) fn walk(&self,name:&str,text:&str,canvas:[u32;2],entries:&Entries) -> ((Script, Vec<Block>),PathState) {
+    pub(super) fn walk(&self,name:&str,text:&str,entries:&Entries,windows:bool) -> ((Script, Vec<Block>),PathState<'a>) {
         let mut st = State {
-            windows: PathState::new(name,canvas,entries), row_layout: None,
+            windows: PathState::new(name,self.game.filter(|_|windows),entries), row_layout: None,
             branches: Vec::new(), colors: Vec::new(), readings: Vec::new(),
             macros: self.macros,
             name: name.to_string(),
@@ -506,12 +492,23 @@ impl<'a> KsParser<'a> {
             ns: None,
         };
         let (mut script, mut in_macro, mut cont) = (false, false, false);
+        let mut code = String::new();
         for raw in text.split('\n') {
             let t = raw.trim_matches(|c: char| c == '\r' || c == ' ' || c == '\t');
+            let lower = t.to_ascii_lowercase();
+            if script {
+                if lower.starts_with("@endscript") || lower.starts_with("[endscript") {
+                    script = false;
+                    st.windows.script(&code);
+                } else {
+                    code.push_str(raw);
+                    code.push('\n');
+                }
+                continue;
+            }
             if t.is_empty() || t.starts_with(';') {
                 continue;
             }
-            let lower = t.to_ascii_lowercase();
             // A definition is inert until the macro is invoked. In particular,
             // TJS in an uncalled macro must not invalidate the caller's window.
             if in_macro {
@@ -520,19 +517,13 @@ impl<'a> KsParser<'a> {
                 }
                 continue;
             }
-            if !script && (lower.starts_with("[macro") || lower.starts_with("@macro")) {
+            if lower.starts_with("[macro") || lower.starts_with("@macro") {
                 in_macro = !(lower.contains("[endmacro]") || lower.contains("@endmacro"));
                 continue;
             }
             if lower.starts_with("@iscript") || lower.starts_with("[iscript") {
-                st.windows.opaque();
                 script = true;
-                continue;
-            }
-            if script {
-                if lower.starts_with("@endscript") || lower.starts_with("[endscript") {
-                    script = false;
-                }
+                code.clear();
                 continue;
             }
             if cont {
@@ -555,7 +546,7 @@ impl<'a> KsParser<'a> {
             if let Some(cmd) = t.strip_prefix('@') {
                 let tag = parse_tag(cmd);
                 match tag.name.to_ascii_lowercase().as_str() {
-                    "cm" | "er" | "ct" => {st.windows.tag(&tag,self.macros,&mut Vec::new());st.clear(None);}
+                    "cm" | "er" | "ct" => {st.windows.tag(&tag);st.clear(None);}
                     _ => {
                         // a command line behaves like the same tag inline
                         st.row(&format!("[{}]", cmd));
@@ -606,7 +597,7 @@ mod tests {
     use super::*;
 
     fn parse(text: &str, macros: &HashMap<String, MacroInfo>) -> Script {
-        KsParser { macros }.parse_text("t.ks", text).0
+        KsParser { macros, game: None }.parse_text("t.ks", text).0
     }
 
     #[test]
@@ -655,7 +646,7 @@ mod tests {
     #[test]
     fn translation_pairs_by_label() {
         let m = HashMap::new();
-        let p = KsParser { macros: &m };
+        let p = KsParser { macros: &m, game: None };
         let (mut ja, jb) = p.parse_text("a.ks", "一つ目。[l]二つ目。[p]\n*s_1|\n[cm]\n三つ目。[p]\n*s_2|\n[cm]\n");
         let (zh, zb) = p.parse_text("a.ks", "第三句。[p]\n*s_2|\n[cm]\n第一句。[l]第二句。[p]\n*s_1|\n[cm]\n");
         pair(&mut ja, &jb, &zh, &zb, "zh-Hans");
