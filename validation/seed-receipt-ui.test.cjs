@@ -129,6 +129,11 @@ test('the receipt names both settings from a verified opening notice',async t=>{
 });
 
 for(const [key,labels] of [
+ ['placement.scriptLayout',[
+  ['zh','使用剧本指定的逐句排版：开启','使用剧本指定的逐句排版：关闭'],
+  ['en','Use the layout specified by the script for each line = On','Use the layout specified by the script for each line = Off'],
+  ['ja','台詞ごとにスクリプト指定のレイアウトを使う = オン','台詞ごとにスクリプト指定のレイアウトを使う = オフ'],
+ ]],
  ['input.keepPhysicalWheelOutsideLookup',[
   ['zh','点读框外的游戏区域接收原始滚轮输入：开启','点读框外的游戏区域接收原始滚轮输入：关闭'],
   ['en','Pass original wheel input to the game outside the lookup card = On','Pass original wheel input to the game outside the lookup card = Off'],
