@@ -1210,6 +1210,9 @@ html body .main .nv-book-detail .nv-detail-side .panel-title { font-size: 17px !
 .nv-book-detail .book-reception .review-platform .review-book-count { color: var(--g-t2, var(--muted)); }
 /* 评分卡右上角的「…」：只放手动关联哔哩哔哩漫画 */
 .nv-reception-more { position: absolute; top: 14px; right: 16px; z-index: 3; }
+/* 评分全空时同一个「…」放在资料栏底部右侧，手动关联仍然找得到 */
+.nv-aside-more { position: relative; display: flex; justify-content: flex-end; margin-top: 10px; }
+.nv-aside-more .nv-reception-more { position: relative; top: auto; right: auto; }
 .nv-reception-more > summary {
   display: grid;
   place-items: center;

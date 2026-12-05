@@ -35,9 +35,14 @@ ${sheets.map(file => `<link rel="stylesheet" href="/${file}">`).join('')}
 <script type="module" src="/test.mjs"></script>`;
 const js = `import { mountNovel } from '/novel-page.js';
 const book = ${JSON.stringify(book)};
-const api = async action => action === 'novel_shelf' ? { books: [book], categoryLabels: book.categoryLabels }
-  : action === 'novel_detail' ? { book, progress: { chapterIdx: 41, charOffset: 0 } } : {};
-window.mountDetail = async locale => {
+// 四个评分来源都没匹配上的书
+const bare = { ...book, online: null, onlineSources: {},
+  onlineLookup: { sources: { bangumi: { status: 'missing' }, douban: { status: 'missing' }, 'bilibili-manga': { status: 'missing' }, openlibrary: { status: 'failed' } } } };
+let current = book;
+const api = async action => action === 'novel_shelf' ? { books: [current], categoryLabels: current.categoryLabels }
+  : action === 'novel_detail' ? { book: current, progress: { chapterIdx: 41, charOffset: 0 } } : {};
+window.mountDetail = async (locale, noRatings = false) => {
+  current = noRatings ? bare : book;
   window.disposeNovel?.();
   window.disposeNovel = await mountNovel(document.querySelector('#main'),
     { api, invoke: async () => {}, esc: value => String(value ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]),
@@ -65,9 +70,10 @@ test('书籍详情页：封面是跟随鼠标的镭射卡，评分不摆没收�
   browser = await startEdge(path.join(temp, 'edge'));
   await browser.send('Emulation.setDeviceMetricsOverride', { width: 1600, height: 1000, deviceScaleFactor: 1, mobile: false });
   await openReaderFixture(browser, 'http://127.0.0.1:' + server.address().port + '/', '/test.mjs');
-  const mount = async locale => {
-    await browser.evaluate(`(async () => { await mountDetail(${JSON.stringify(locale)}); return true; })()`);
-    await waitForReader(browser, 'Boolean(document.querySelector("#main .nv-detail .book-reception"))');
+  const mount = async (locale, noRatings = false) => {
+    await browser.evaluate(`(async () => { await mountDetail(${JSON.stringify(locale)}, ${noRatings}); return true; })()`);
+    await waitForReader(browser, noRatings ? 'Boolean(document.querySelector("#main .nv-detail .synopsis-panel"))'
+      : 'Boolean(document.querySelector("#main .nv-detail .book-reception"))');
   };
   await mount('zh');
 
@@ -121,4 +127,18 @@ test('书籍详情页：封面是跟随鼠标的镭射卡，评分不摆没收�
     assert.deepEqual(await browser.evaluate('[document.querySelector("[data-nv-read]").dataset.nvAt, document.querySelector("[data-nv-manga-link] label").textContent]'),
       [at, label], locale + ' 文案');
   }
+
+  // 评分全空时评分卡整块不显示，但手动关联哔哩哔哩漫画的「…」仍在资料栏里，能打开、能提交
+  await mount('zh', true);
+  const bareEntry = await browser.evaluate(`(async () => {
+    const summary = document.querySelector('.nv-detail-side [data-nv-manga-link]')?.closest('details')?.querySelector('summary');
+    const shown = Boolean(summary?.checkVisibility());
+    summary?.click();
+    await new Promise(resolve => requestAnimationFrame(resolve));
+    const input = document.querySelector('[data-nv-manga-link] input');
+    return { reception: Boolean(document.querySelector('.book-reception')), shown,
+      inputVisible: Boolean(input?.checkVisibility()), label: document.querySelector('[data-nv-manga-link] label')?.textContent };
+  })()`);
+  assert.deepEqual(bareEntry, { reception: false, shown: true, inputVisible: true, label: '手动关联哔哩哔哩漫画（显示漫画版评分）' },
+    '没有任何评分时仍能手动关联哔哩哔哩漫画');
 });

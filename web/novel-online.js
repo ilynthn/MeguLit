@@ -106,23 +106,6 @@ export function bindNovelOnline(detail, { book, api, esc, locale, isCurrent, onC
       esc(sourceName(record)) + ' ↗</button>').join('');
     const retry = !records.bangumi && state.sources?.bangumi?.status === 'failed'
       ? `<div class="nv-online-sources"><button type="button" class="text-button" data-nv-bangumi-retry>${esc(t.retryBangumi)}</button><span role="status"></span></div>` : '';
-    const aside = facts.map(row).join('') +
-      (extraFacts.length ? `<details class="nv-more-facts"${moreFacts ? ' open' : ''}><summary>${esc(t.moreFacts)}</summary>${extraFacts.map(row).join('')}</details>` : '') +
-      (links ? '<div class="nv-online-sources" aria-label="' + esc(t.sources) + '">' + links + '</div>' : '') +
-      (available.length && state.pending ? '<p class="settings-help" role="status">' + esc(t.pending) + '</p>' : '') + retry;
-    disconnectSynopsis?.();
-    /* 和游戏详情页的「作品资料」页同一套版面：左边简介和评分，右边资料栏 */
-    sidebar.innerHTML = `<div class="detail-overview nv-detail-overview${aside ? '' : ' is-single'}"><div class="detail-main" data-nv-overview>${
-      synopsisHTML({ locale, esc, title: esc(t.synopsis), actions: false })}</div>${
-      aside ? `<aside class="detail-aside"><details class="panel detail-technical" open><summary>${esc(t.info)}</summary>${aside}</details></aside>` : ''}</div>`;
-    const overview = sidebar.querySelector('[data-nv-overview]');
-    const synopsis = overview.querySelector('.synopsis-panel');
-    synopsis.classList.add(expanded ? 'is-expanded' : 'is-collapsed');
-    synopsis.querySelector('.synopsis-content').innerHTML =
-      synopsisContentHTML({ text: summary?.summary, source: summary ? sourceName(summary) : undefined }, { locale, esc, placeholder: status, expanded });
-    disconnectSynopsis = bindSynopsis(synopsis, locale, value => { expanded = value; });
-    sidebar.querySelector('.nv-more-facts')?.addEventListener('toggle', event => { moreFacts = event.target.open; });
-
     /* 按中文、日本、英文分栏；没收录、没取到的来源不占位 */
     const platforms = [['bangumi', 'zh'], ['douban', 'zh'], ['bilibili-manga', 'zh'], ['openlibrary', 'en']].map(([key, region]) => {
       const record = records[key];
@@ -141,8 +124,7 @@ export function bindNovelOnline(detail, { book, api, esc, locale, isCurrent, onC
         votes: record?.votes, url: record ? matchedUrl(key, record) : undefined
       };
     }).filter(platform => platform.available || platform.pending);
-    if (!platforms.length) return;
-    /* 手动关联哔哩哔哩漫画只在评分卡右上角的「…」里，写清楚是做什么的 */
+    /* 手动关联哔哩哔哩漫画收在「…」里，写清楚是做什么的：有评分卡时在卡片右上角，评分全空时在资料栏底部 */
     const menu = records['bilibili-manga'] ? '' : `<details class="nv-reception-more">
         <summary aria-label="${esc(t.moreActions)}" title="${esc(t.moreActions)}">…</summary>
         <form class="nv-reception-menu" data-nv-manga-link>
@@ -152,6 +134,25 @@ export function bindNovelOnline(detail, { book, api, esc, locale, isCurrent, onC
           <span role="status"></span>
         </form>
       </details>`;
+    const aside = facts.map(row).join('') +
+      (extraFacts.length ? `<details class="nv-more-facts"${moreFacts ? ' open' : ''}><summary>${esc(t.moreFacts)}</summary>${extraFacts.map(row).join('')}</details>` : '') +
+      (links ? '<div class="nv-online-sources" aria-label="' + esc(t.sources) + '">' + links + '</div>' : '') +
+      (available.length && state.pending ? '<p class="settings-help" role="status">' + esc(t.pending) + '</p>' : '') + retry +
+      (platforms.length || !menu ? '' : `<div class="nv-aside-more">${menu}</div>`);
+    disconnectSynopsis?.();
+    /* 和游戏详情页的「作品资料」页同一套版面：左边简介和评分，右边资料栏 */
+    sidebar.innerHTML = `<div class="detail-overview nv-detail-overview${aside ? '' : ' is-single'}"><div class="detail-main" data-nv-overview>${
+      synopsisHTML({ locale, esc, title: esc(t.synopsis), actions: false })}</div>${
+      aside ? `<aside class="detail-aside"><details class="panel detail-technical" open><summary>${esc(t.info)}</summary>${aside}</details></aside>` : ''}</div>`;
+    const overview = sidebar.querySelector('[data-nv-overview]');
+    const synopsis = overview.querySelector('.synopsis-panel');
+    synopsis.classList.add(expanded ? 'is-expanded' : 'is-collapsed');
+    synopsis.querySelector('.synopsis-content').innerHTML =
+      synopsisContentHTML({ text: summary?.summary, source: summary ? sourceName(summary) : undefined }, { locale, esc, placeholder: status, expanded });
+    disconnectSynopsis = bindSynopsis(synopsis, locale, value => { expanded = value; });
+    sidebar.querySelector('.nv-more-facts')?.addEventListener('toggle', event => { moreFacts = event.target.open; });
+
+    if (!platforms.length) return;
     const value = { platforms, book: { options: t.options, shortReviews: t.shortReviews, menu }, at: Math.max(0, ...Object.values(records).map(record => record?.fetchedAt || 0)) };
     overview.insertAdjacentHTML('beforeend', receptionHTML(value, locale, esc, reviewId));
     bindReception(overview, { api: reviewApi, id: reviewId, locale, esc, value });
