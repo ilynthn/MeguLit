@@ -188,12 +188,18 @@ function parseArtemisTxt(text){const lines=[],anchors=[];let msg=[];const flush=
   if(cmd){const sel=cmd[1]==='sel_text'&&/\btext\s*=\s*("(?:\\"|[^"])*"|'(?:\\'|[^'])*'|[^\]"' ]*)/.exec(cmd[2]);if(sel){flush();lines.push(sel[1].replace(/^["']|["']$/g,''));}continue;}
   if(l.trim()){msg.push(l.trim().replace(/\[[^\]]*\]/g,''));continue;}flush();}
  flush();return {lines:lines.filter(t=>t.trim()),anchors};}
-function parseIet(text){
- const lines=[],anchors=[],roles=[],who=[],glossary={};
- let speaker='',page=[],words=[];
+/* window: the game's core/artemis-window.cjs model (optional). 2026-12-06 (owner, ピオフィオーレの晩鐘 -Ricordo-（晚钟物语）: 「对话框都换位置了还在原地」):
+   the message window stands where the game's macros put it for the speaking character's place on stage. The places are replayed
+   here (chara_app_pf / chara_app_pf_tc / ezchara_move_pf set them, speaker_change_pf takes the speaker's) and each spoken page gets
+   that window's text area (#1918 Line.layout). A place not seen in this scene (set in an earlier one) and narration: no layout */
+function parseIet(text,window=null){
+ const lines=[],anchors=[],roles=[],who=[],glossary={},layouts=[];
+ let speaker='',page=[],words=[],at=null;const places=new Map(),W=window?require('../../core/artemis-window.cjs'):null;
+ const attr=(line,key)=>(line.match(new RegExp('\\b'+key+'="([^"]*)"'))||[])[1]||'';
  function flush(){
   if(!page.length)return;const text=page.join('\n'),shown=words.filter(w=>text.includes(w));
   if(shown.length){glossary[lines.length]=shown;words=words.filter(w=>!shown.includes(w));}
+  if(W)layouts[lines.length]=speaker&&at?W.layoutAt(window,at):null;
   lines.push(text);roles.push('b');who.push(speaker);page=[];
  }
  for(const raw of text.split(/\r?\n/)){
@@ -203,8 +209,11 @@ function parseIet(text){
   // A glossary word ([dictionary_on_pf txt="教国"]) is drawn as a separate piece of the row of the next page that shows it.
   if(/^dictionary_on/.test(cmd||'')){const word=/\btxt="([^"]+)"/.exec(line)?.[1];if(word)words.push(word);continue;}
   if(cmd==='batch'||cmd==='batch_pf'){flush();speaker='';continue;}
+  if(W&&(cmd==='chara_app_pf'||cmd==='chara_app_pf_tc'||cmd==='ezchara_move_pf')){const place=W.placeOf(attr(line,'place')),id=attr(line,'chrdef');
+   if(place){if(id)places.set(id,place);if(cmd!=='ezchara_move_pf')at=window.app[place];}continue;}
   if(cmd==='speaker_change'||cmd==='speaker_change_pf'){
-   flush();speaker=/\bname="([^"]*)"/.exec(line)?.[1]||'';continue;
+   flush();speaker=/\bname="([^"]*)"/.exec(line)?.[1]||'';
+   if(W){const place=places.get(attr(line,'chrdef'));if(place)at=window.speaker[place];}continue;
   }
   const choice=cmd==='menutxt_set'||cmd==='menutxt_set_flag';
   if(!choice&&cmd!=='maintxt_print'&&cmd!=='maintxt_print2')continue;
@@ -215,7 +224,7 @@ function parseIet(text){
   else page.push(body);
  }
  flush();
- return {lines,anchors,roles:roles.join(''),who,...(Object.keys(glossary).length?{glossary}:{})};
+ return {lines,anchors,roles:roles.join(''),who,...(Object.keys(glossary).length?{glossary}:{}),...(layouts.some(Boolean)?{layouts}:{})};
 }
 function parseArtemis(buf,name=''){if(buf.length>=9&&buf.toString('latin1',0,5)==='ASB\0\0')return parseAsb(buf);const text=decode(buf);
  if(/\.iet$/i.test(name)||(!name&&/^[ \t]*\[(?:maintxt_print2?|menutxt_set(?:_flag)?)\s/m.test(text)))return parseIet(text);
@@ -1032,4 +1041,4 @@ function preparing(dir){
 }
 /* E375 why a recognised game cannot be read (an engine's own check, e.g. encrypted WOLF archives), or null. */
 function unsupportedReason(dir){for(const e of Object.values(ENGINES)){if(typeof e.unsupported!=='function')continue;let code='';try{code=e.unsupported(dir);}catch{}if(code)return {engine:e.id,code,detail:e.REASONS?.[code]||''};}return null;}
-module.exports={layerOriginal,sceneLanguage,cxChineseOnly,cxPrepareSync,withCxProbe,ownCx,unquoteSlot,unsupportedReason,preparing,cxBuilds,chineseColumn,ENGINES,acceptsExecutable,detect,readable,read,fingerprint,parseKs,parseAst,artemisPlaceholderOnly,parseRpy,pfsList,pfsRead,tlPairs,decode};
+module.exports={layerOriginal,sceneLanguage,cxChineseOnly,cxPrepareSync,withCxProbe,ownCx,unquoteSlot,unsupportedReason,preparing,cxBuilds,chineseColumn,ENGINES,acceptsExecutable,detect,readable,read,fingerprint,parseKs,parseIet,parseAst,artemisPlaceholderOnly,parseRpy,pfsList,pfsRead,tlPairs,decode};
