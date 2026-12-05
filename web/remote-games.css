@@ -89,9 +89,22 @@ li[data-kind=file] { opacity: .72; }
 .rg-kind > span:last-child { display: grid; gap: 2px; }
 .rg-kind strong { font-size: 14px; }
 .rg-kind small { font-size: 12px; line-height: 1.5; color: var(--mgc-ink-3); }
-.rg-cta { min-width: 200px; min-height: 44px; }
+.rg-cta { display: inline-flex !important; align-items: center; justify-content: center; gap: 8px; min-width: 200px; min-height: 44px; margin: 0 !important; padding: 0 28px !important;
+  border: 1px solid color-mix(in srgb, var(--mgc-ink) 18%, transparent) !important; border-radius: 999px !important;
+  background: linear-gradient(180deg, color-mix(in srgb, var(--mgc-ink) 12%, transparent), color-mix(in srgb, var(--mgc-ink) 4%, transparent)) !important;
+  -webkit-backdrop-filter: blur(18px) saturate(1.5); backdrop-filter: blur(18px) saturate(1.5);
+  color: var(--mgc-ink) !important; font: 600 14px/1 inherit !important; letter-spacing: .04em; cursor: pointer;
+  box-shadow: inset 0 1px 0 color-mix(in srgb, #fff 16%, transparent), 0 10px 28px rgb(0 0 0 / .22) !important;
+  transition: border-color var(--mgc-t), background-color var(--mgc-t), box-shadow var(--mgc-t), transform var(--mgc-t); }
+.rg-cta:hover { border-color: color-mix(in srgb, var(--mgc-red) 55%, transparent) !important;
+  background: linear-gradient(180deg, color-mix(in srgb, var(--mgc-red) 22%, transparent), color-mix(in srgb, var(--mgc-red) 8%, transparent)) !important;
+  box-shadow: inset 0 1px 0 color-mix(in srgb, #fff 20%, transparent), 0 12px 32px color-mix(in srgb, var(--mgc-red) 22%, transparent) !important; }
+.rg-cta:active { transform: scale(.97); }
+.rg-cta:focus-visible { outline: 2px solid var(--mgc-red-ink); outline-offset: 3px; }
+.rc-actions .rg-cta { min-width: 132px; }
 .rg-adding h3 { margin: 0 0 14px; font-size: 17px; }
-.rg-adding .rc-actions { margin-top: 4px; }
+.rg-adding .rc-actions { position: sticky; bottom: -18px; z-index: 2; margin: 4px -24px -18px !important; padding: 14px 24px 18px !important;
+  background: color-mix(in srgb, var(--mgc-plate) 78%, transparent) !important; -webkit-backdrop-filter: blur(16px); backdrop-filter: blur(16px); }
 
 .rg-jobs { max-height: 24vh; overflow: auto; padding: 12px 24px; border-top: 1px solid var(--mgc-line-soft); background: color-mix(in srgb, var(--mgc-ink) 2%, transparent); }
 .rg-jobs header { display: flex; align-items: baseline; gap: 12px; margin-bottom: 6px; }

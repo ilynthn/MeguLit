@@ -44,7 +44,7 @@ export async function openRemoteGames({ api, invoke, locale }) {
       <button type="button" class="rg-add" data-add>${glyph(shapes.plus,16)}<span>${t.add}</span></button><button type="button" class="rg-manage" data-manage>${t.manage}</button></aside>
     <section class="rg-main">
       <div class="rg-pane rg-empty" data-pane="empty"><span class="rg-empty-mark">${protocolIcon('alist')}</span><h3>${t.emptyTitle}</h3><p>${t.emptyText}</p>
-        <span class="rg-label">${t.supports}</span><ul class="rg-kinds">${kinds}</ul><button type="button" class="primary rg-cta" data-start>${t.add}</button></div>
+        <span class="rg-label">${t.supports}</span><ul class="rg-kinds">${kinds}</ul><button type="button" class="rg-cta" data-start>${t.add}</button></div>
       <div class="rg-pane rg-adding" data-pane="add"><h3>${t.add}</h3></div>
       <div class="rg-pane rg-browse" data-pane="browse"><div class="rg-bar"><nav class="rg-crumbs" data-path aria-label="${t.crumbs}"></nav>
         <form class="rg-search" role="search"><input class="form-input" type="search" placeholder="${t.query}" aria-label="${t.query}"><button class="secondary">${t.search}</button></form></div>
@@ -73,6 +73,7 @@ export async function openRemoteGames({ api, invoke, locale }) {
     if (next === 'add') {
       pane.append(connectionForm('games', { api, locale, protocol, cancelLabel:t.cancel,
         onCancel:() => setMode(libraries.length ? 'browse' : 'empty'), onSaved:saved => sources(saved?.id) }));
+      pane.querySelector('.rc-actions [type=submit]')?.classList.replace('primary', 'rg-cta');
       pane.querySelector('[name=address]').focus();
     }
     renderSources();
