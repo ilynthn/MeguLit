@@ -108,6 +108,13 @@ public sealed class EmbedSourceBatch{
   PageLines.Add(text.Trim());PageTimes.Add(now);if(PageLines.Count>64){PageLines.RemoveAt(0);PageTimes.RemoveAt(0);}
   if(Lines.Count>128){Lines.RemoveAt(0);Times.RemoveAt(0);}
  }
+ /* 2026-12-06 (#1929 review, a line written back in several callbacks): the recent callbacks whose texts, in order and with only
+    whitespace between them, make up the line LastLine / ArtemisQuoteLine gave, newest last; null when the line is not made of them */
+ public List<string> PartsOf(string line,DateTime now){string value=(line??"").Trim();if(value.Length==0||Lines.Count==0||(now-LastAt).TotalMilliseconds>1500)return null;
+  for(int end=Lines.Count-1;end>=0;end--){int at=value.Length;
+   for(int i=end;i>=0;i--){string part=Lines[i];if(part.Length==0||part.Length>at||String.CompareOrdinal(value,at-part.Length,part,0,part.Length)!=0)break;
+    at-=part.Length;while(at>0&&Char.IsWhiteSpace(value[at-1]))at--;if(at==0)return Lines.GetRange(i,end-i+1);}}
+  return null;}
  public string LastLine(string output,DateTime now){
   if(Lines.Count<2||(now-LastAt).TotalMilliseconds>1500)return output;
   string value=output.Trim();

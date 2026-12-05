@@ -1415,8 +1415,10 @@ class HookNative{
  originalReplaced(text=this.lastSource){
   if(!this.enabled||this.preferences?.hookHide===false)return false;
   const reply=this.writeback;
-  if(reply&&reply.serial===this.serial&&(!this.selectedId||this.selectedId===reply.stream))
-   return reply.replaced&&reply.text===cleanSource(text).replace(/\s+/g,'');
+  /* a reply about another text (one piece of a line written back in several callbacks) says nothing about this line: the bridge
+     reports the joined line's own verdict (native/HookBridge.cs ReportLineWriteback); without one the state below decides */
+  if(reply&&reply.serial===this.serial&&(!this.selectedId||this.selectedId===reply.stream)&&reply.text===cleanSource(text).replace(/\s+/g,''))
+   return reply.replaced;
   return ['clear-requested','callback-acknowledged','user-verified'].includes(this.state?.replacementState);}
  // "A。A。" (also with the game's leading ideographic spaces) -> "A。"; anything else unchanged.
  static undouble(text){const n=text.replace(/[\s\u3000]/g,'');if(n.length<12||n.length%2||n.slice(0,n.length/2)!==n.slice(n.length/2)||!/[。！？!?」』…―）)]$/.test(n))return text;
