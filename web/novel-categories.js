@@ -5,26 +5,28 @@
 const messages = {
   zh: {
     bar: '分类筛选', all: '全部', novel: '小说', comic: '漫画', kind: '分类', sub: '细分', genres: '类型', themes: '题材', status: '状态',
-    updating: '分类资料更新中', clear: '清除筛选', auto: name => `自动 · ${name}`, unknown: '未判定', saved: '分类已更新',
+    updating: '分类资料更新中', clear: '清除筛选', filter: '筛选', done: '完成', picked: '已选条件', remove: name => `移除「${name}」`, auto: name => `自动 · ${name}`, unknown: '未判定', saved: '分类已更新',
     sources: { anilist: '来自 AniList', bangumi: '来自 Bangumi', ndc: '来自国立国会图书馆分类', file: '按文件内容判断', manual: '手动设置' },
     facts: { artist: '作画', volumes: '卷数', serial: '连载', label: '书系', illustrator: '插画' },
     volumes: (count, complete) => complete ? `全 ${count} 卷` : `${count} 卷`
   },
   en: {
     bar: 'Category filters', all: 'All', novel: 'Novels', comic: 'Manga', kind: 'Category', sub: 'Subcategory', genres: 'Genres', themes: 'Themes', status: 'Status',
-    updating: 'Updating categories', clear: 'Clear filters', auto: name => `Automatic · ${name}`, unknown: 'Undetermined', saved: 'Category updated',
+    updating: 'Updating categories', clear: 'Clear filters', filter: 'Filter', done: 'Done', picked: 'Selected filters', remove: name => `Remove ${name}`, auto: name => `Automatic · ${name}`, unknown: 'Undetermined', saved: 'Category updated',
     sources: { anilist: 'From AniList', bangumi: 'From Bangumi', ndc: 'From the National Diet Library classification', file: 'Judged from the file', manual: 'Set by you' },
     facts: { artist: 'Art', volumes: 'Volumes', serial: 'Serialized in', label: 'Imprint', illustrator: 'Illustration' },
     volumes: (count, complete) => complete ? `${count}, complete` : String(count)
   },
   ja: {
     bar: '分類フィルター', all: 'すべて', novel: '小説', comic: '漫画', kind: '分類', sub: '細分', genres: 'ジャンル', themes: '題材', status: '連載状況',
-    updating: '分類情報を更新中', clear: '条件をクリア', auto: name => `自動 · ${name}`, unknown: '未判定', saved: '分類を更新しました',
+    updating: '分類情報を更新中', clear: '条件をクリア', filter: '絞り込み', done: '閉じる', picked: '選択中の条件', remove: name => `「${name}」を外す`, auto: name => `自動 · ${name}`, unknown: '未判定', saved: '分類を更新しました',
     sources: { anilist: 'AniList より', bangumi: 'Bangumi より', ndc: '国立国会図書館の分類より', file: 'ファイルの内容から判定', manual: '手動で設定' },
     facts: { artist: '作画', volumes: '巻数', serial: '連載', label: 'レーベル', illustrator: 'イラスト' },
     volumes: (count, complete) => complete ? `全${count}巻` : `${count}巻`
   }
 };
+import { createFilterBar } from './novel-filter.js';
+
 const kinds = ['novel', 'comic'];
 const emptyFacets = () => ({ sub: '', genres: [], themes: [], status: '' });
 
@@ -57,51 +59,20 @@ export function categoryOptions(entries, state) {
   return {
     kinds: Object.fromEntries(['', ...kinds].map(kind => [kind, count(selectingKind(entries, state, kind))])),
     sub: state.kind ? shown(single('sub')) : [],
-    genres: shown(multiple('genres')), themes: shown(multiple('themes')).slice(0, 14), status: shown(single('status')),
+    genres: shown(multiple('genres')), themes: shown(multiple('themes')), status: shown(single('status')),
     active: Boolean(state.sub || state.status || state.genres.length || state.themes.length)
   };
 }
 
+/* 书架的分类筛选：全部 / 小说 / 漫画 是轻量分段；细分、类型、题材、状态在筛选面板里，平时不常驻。界面交给 novel-filter.js，
+   返回的 toggle / segment / picked / panel 由书架页放进工具栏。 */
 export function createCategoryBar({ esc, locale, onChange }) {
   const text = categoryMessages(locale);
-  const element = document.createElement('nav');
-  element.className = 'nv-categories';
-  element.setAttribute('aria-label', text.bar);
-  element.hidden = true;
   const state = { kind: '', ...emptyFacets() };
   let entries = [];
   let labels = {};
   let pending = false;
-
-  const chip = (facet, table) => item => `<button type="button" class="nv-chip" data-nv-facet="${facet}" data-nv-key="${esc(item.key)}" aria-pressed="${item.selected}">${
-    esc(categoryName(table, item.key, locale))}<small>${pending ? '…' : item.count}</small></button>`;
-  const group = (facet, table, list) => list.length ? `<div class="nv-facet" role="group" aria-label="${esc(text[facet])}">
-    <span class="nv-facet-label" aria-hidden="true">${esc(text[facet])}</span>${list.map(chip(facet, table)).join('')}</div>` : '';
-
-  function draw() {
-    const options = categoryOptions(entries, state);
-    const focused = element.contains(document.activeElement) ? { ...document.activeElement.dataset } : null;
-    const scroll = element.querySelector('.nv-facets')?.scrollLeft || 0;
-    const facets = group('genres', labels.genres, options.genres) + group('themes', labels.themes, options.themes) +
-      group('status', labels.status, options.status);
-    element.innerHTML = `<div class="nv-cat-main">
-      <div class="nv-kinds" role="group" aria-label="${esc(text.kind)}">${['', ...kinds].map(kind =>
-        `<button type="button" class="nv-tool" data-nv-facet="kind" data-nv-key="${kind}" aria-pressed="${state.kind === kind}"${options.kinds[kind] ? '' : ' disabled'}>${
-          esc(text[kind || 'all'])}<small>${pending && (kind || options.active) ? '…' : options.kinds[kind]}</small></button>`).join('')}</div>
-      ${options.sub.length ? `<div class="nv-subkinds" role="group" aria-label="${esc(text.sub)}">${options.sub.map(chip('sub', labels.sub?.[state.kind])).join('')}</div>` : ''}
-      ${pending ? `<span role="status">${esc(text.updating)}</span>` : ''}
-      ${options.active ? `<button type="button" class="nv-cat-clear" data-nv-facet="clear" data-nv-key="">${esc(text.clear)}</button>` : ''}
-    </div>${facets ? `<div class="nv-facets">${facets}</div>` : ''}`;
-    const strip = element.querySelector('.nv-facets');
-    if (strip) strip.scrollLeft = scroll;
-    if (focused?.nvFacet) (element.querySelector(`[data-nv-facet="${focused.nvFacet}"][data-nv-key="${CSS.escape(focused.nvKey || '')}"]`) ||
-      element.querySelector('[data-nv-facet="kind"][aria-pressed="true"]'))?.focus({ preventScroll: true });
-  }
-
-  element.addEventListener('click', event => {
-    const button = event.target.closest('button[data-nv-facet]');
-    if (!button) return;
-    const { nvFacet: facet, nvKey: key } = button.dataset;
+  const bar = createFilterBar({ esc, text, onSelect(facet, key) {
     if (facet === 'clear') Object.assign(state, emptyFacets());
     else if (facet === 'kind') {
       if (state.kind === key) return;
@@ -110,17 +81,26 @@ export function createCategoryBar({ esc, locale, onChange }) {
     else state[facet] = state[facet].includes(key) ? state[facet].filter(item => item !== key) : [...state[facet], key];
     draw();
     onChange();
-  });
-  /* 类型、题材、状态排成一行横向滚动；鼠标滚轮在这一行上改成横向，书架流的翻书滚轮不受影响。 */
-  element.addEventListener('wheel', event => {
-    const strip = event.target.closest('.nv-facets');
-    if (!strip || strip.scrollWidth <= strip.clientWidth || event.ctrlKey) return;
-    event.preventDefault();
-    strip.scrollLeft += Math.abs(event.deltaX) > Math.abs(event.deltaY) ? event.deltaX : event.deltaY;
-  }, { passive: false });
+  } });
+
+  function draw() {
+    const options = categoryOptions(entries, state);
+    const tables = { sub: labels.sub?.[state.kind], genres: labels.genres, themes: labels.themes, status: labels.status };
+    const named = facet => item => ({ ...item, label: categoryName(tables[facet], item.key, locale) });
+    bar.update({
+      segment: { facet: 'kind', label: text.kind, options: ['', ...kinds].map(kind => ({ key: kind, label: text[kind || 'all'],
+        count: options.kinds[kind], selected: state.kind === kind, disabled: !options.kinds[kind] })) },
+      facets: ['sub', 'genres', 'themes', 'status'].map(facet => ({ facet, label: text[facet], options: options[facet].map(named(facet)) })),
+      pending, active: options.active
+    });
+    /* 没有别的条件时「全部」的数字是确定的，更新中也照常显示 */
+    if (pending && !options.active) bar.segment.querySelector('[data-nv-key=""] small')?.replaceChildren(String(options.kinds['']));
+  }
 
   return {
-    element,
+    toggle: bar.toggle, segment: bar.segment, picked: bar.picked, panel: bar.panel, close: bar.close,
+    get hidden() { return bar.hidden; },
+    set hidden(value) { bar.hidden = value; },
     update(next, categoryLabels, updating = false) {
       entries = next;
       pending = updating;

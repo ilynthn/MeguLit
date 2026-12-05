@@ -55,7 +55,7 @@ test('书架首页：加书、发现是页顶带字的入口，搜索框常驻�
     await waitForReader(browser, `document.querySelectorAll('[data-nv-book]').length === 3 && ${styled}`);
     const bar = await run(`const box = node => { const r = node.getBoundingClientRect(); return { top: r.top, bottom: r.bottom, width: r.width }; };
       const toolbar = document.querySelector('[data-nv-toolbar]'), search = document.querySelector('[data-nv-search]');
-      return { toolbar: box(toolbar), position: getComputedStyle(toolbar).position, categories: box(document.querySelector('.nv-categories')),
+      return { toolbar: box(toolbar), position: getComputedStyle(toolbar).position,
         first: box(document.querySelector('[data-nv-book]')), search: box(search), placeholder: search.placeholder,
         find: label(document.querySelector('[data-nv-discover]')), files: label(document.querySelector('[data-nv-add]')) };`);
     assert.equal(bar.find, text.find, locale + '：发现入口写明能搜小说漫画');
@@ -63,8 +63,7 @@ test('书架首页：加书、发现是页顶带字的入口，搜索框常驻�
     assert.ok(bar.search.width > 150, locale + '：不用先点放大镜，搜书架的框就在：' + JSON.stringify(bar.search));
     assert.equal(bar.placeholder, text.search);
     assert.notEqual(bar.position, 'fixed', locale + '：工具栏不再悬在右下角');
-    assert.ok(bar.toolbar.bottom <= bar.categories.top && bar.categories.bottom <= bar.first.top,
-      locale + '：工具栏在页顶，分类条和书都在它下面：' + JSON.stringify(bar));
+    assert.ok(bar.toolbar.bottom <= bar.first.top, locale + '：工具栏在页顶，书在它下面：' + JSON.stringify(bar));
 
     /* 发现页上同一个按钮就是「返回书架」 */
     await run(`document.querySelector('[data-nv-discover]').click(); return true;`);

@@ -210,10 +210,16 @@ test('Bangumi 的平台、标签和レーベル也能给出细分、题材和完
 test('分类更新时标明计数待定，完成后同一类型的数字与筛出的书架格数一致', async t => {
   const { createCategoryBar } = await import('../web/novel-categories.js');
   let click;
-  const nav = { setAttribute() {}, contains:() => false, querySelector:() => null,
-    addEventListener(type, callback) { if (type === 'click') click = callback; } };
+  /* 筛选控件分成筛选按钮、大类分段、已选条件、筛选面板几块（novel-filter.js），HTML 合起来看 */
+  const made = [];
+  const nav = { get innerHTML() { return made.map(node => node.innerHTML || '').join(''); } };
   const oldDocument = globalThis.document;
-  globalThis.document = { createElement:() => nav };
+  globalThis.document = { createElement:() => {
+    const node = { style:{}, dataset:{}, setAttribute() {}, toggleAttribute() {}, contains:() => false, querySelector:() => null, matches:() => false, hidePopover() {},
+      addEventListener(type, callback) { if (type === 'click') click = callback; } };
+    made.push(node);
+    return node;
+  } };
   t.after(() => { if (oldDocument === undefined) delete globalThis.document; else globalThis.document = oldDocument; });
   let shown;
   const select = (facet, key) => click({ target:{ closest:() => ({ dataset:{ nvFacet:facet, nvKey:key } }) } });

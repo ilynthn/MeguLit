@@ -215,11 +215,14 @@ export async function mountNovel(main, ctx) {
     cancelCollectionMotion();
     renderShelf(true);
   } });
-  page.insertBefore(categories.element, bodyEl);
   const toolbar = page.querySelector('[data-nv-toolbar]');
-  /* 工具栏、分类条的高度变了，书架流要重新量它能用的高度 */
+  /* 筛选收进工具栏：全部 / 小说 / 漫画 在搜索框里，筛选按钮紧跟搜索框，已选条件排在工具栏下面 */
+  const searchBox = toolbar.querySelector('.nv-search');
+  searchBox.append(categories.segment);
+  searchBox.after(categories.toggle);
+  toolbar.append(categories.picked, categories.panel);
+  /* 工具栏（连同已选条件）的高度变了，书架流要重新量它能用的高度 */
   const categoryResize = new ResizeObserver(() => shelfFlow?.measure());
-  categoryResize.observe(categories.element);
   categoryResize.observe(toolbar);
   const search = page.querySelector('[data-nv-search]');
   const clear = page.querySelector('[data-nv-clear]');
@@ -742,7 +745,7 @@ export async function mountNovel(main, ctx) {
     const shelved = new Map(shelf.books.map(book => [book.id, book]));
     const versionClasses = book => book?.classifications || [book?.classification];
     const classesOf = book => book.collection ? book.collection.books.flatMap(id => versionClasses(shelved.get(id))) : versionClasses(book);
-    categories.element.hidden = Boolean(collection) || !books.length;
+    categories.hidden = Boolean(collection) || !books.length;
     if (!books.length) {
       orderedShelf = [];
       releaseShelfFlow();
@@ -916,7 +919,7 @@ export async function mountNovel(main, ctx) {
         stop();
         releaseShelfFlow();
         toolbar.hidden = true;
-        categories.element.hidden = true;
+        categories.hidden = true;
       }
       bodyEl.innerHTML = emptyState(w.notFound, String(error?.message || error));
       return;
@@ -925,7 +928,7 @@ export async function mountNovel(main, ctx) {
     if (entry) {
       if (!reducedMotion()) {
         flight = liftCoverForDetail(entry.art);
-        for (const surface of [entry.flow, toolbar, categories.element]) {
+        for (const surface of [entry.flow, toolbar]) {
           animations.push(surface.animate([{ opacity: 1 }, { opacity: 0 }],
             { id: 'nv-detail-enter', duration: 135, easing: 'ease-in', fill: 'forwards' }));
         }
@@ -934,7 +937,7 @@ export async function mountNovel(main, ctx) {
       if (stale()) return;
       releaseShelfFlow();
       toolbar.hidden = true;
-      categories.element.hidden = true;
+      categories.hidden = true;
       toolbar.inert = false;
     }
     const book = detail.book;
@@ -1492,7 +1495,7 @@ export async function mountNovel(main, ctx) {
     webView?.destroy();
     webView = null;
     toolbar.hidden = Boolean(reading || bookId || tab === 'local' || discoveredBook);
-    categories.element.hidden = true;
+    categories.hidden = true;
     if (reading) { openReading(); return; }
     if (bookId) { paintDetail(bookId); return; }
     if (discoveredBook) { showDiscoveryDetail(); return; }
