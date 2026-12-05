@@ -72,14 +72,25 @@ const api = async (action, args) => {
   if (action === 'novel_web_chapter') {
     if (window.holdChapter) await window.holdChapter;
     const rows = rowsFor(Number(args.chapter) - 1);
+    /* 第二话：一张时有时无的图（第一次取失败） */
+    if (args.chapter === '2') rows.splice(3, 0, { t: 'img', src: 'https://img3.readpai.com/test/flaky.png', side: 'zh' });
+    /* 第三话：HTTP 只拿到前几段，要隐藏 WebView 取整章；取回来以后服务给完整的 */
+    let browser;
+    if (args.chapter === '3') {
+      if (window.savedPages) rows.push(...window.savedPages.pages.map((_, i) => ({ t: 'p', ja: null, zh: ['完整的第' + (i + 1) + '页。'], state: 'extra', conf: 0 })));
+      else browser = [{ zh: '77', chapter: '102', url: 'https://www.linovelib.com/novel/77/102.html', viaProxy: false }];
+    }
     const n = rows.filter(row => row.t === 'p').length;
-    return { ja: { url: 'https://example.invalid/ja' }, zh: { complete: true, url: 'https://example.invalid/zh' },
+    return { ja: { url: 'https://example.invalid/ja' }, zh: { complete: !browser, url: 'https://example.invalid/zh' }, ...(browser ? { browser } : {}),
       align: { rows, stats: { ja: n, zh: n, ok: n, weak: 0, missing: 0, extra: 0, merged: 0, truncated: 0 } } };
   }
+  if (action === 'novel_web_zh_pages') { window.savedPages = args; return { saved: true }; }
   if (action === 'novel_web_image') {
     const name = args.url.split('/').pop();
     if (name === 'missing.png') return { error: 'WEBNOVEL_NOT_FOUND' };
-    const bytes = new Uint8Array(await (await fetch('/img/' + name)).arrayBuffer());
+    if (name === 'flaky.png') window.flakyCalls = (window.flakyCalls || 0) + 1;
+    if (name === 'flaky.png' && window.flakyCalls === 1) return { error: 'WEBNOVEL_UNREACHABLE' };
+    const bytes = new Uint8Array(await (await fetch('/img/' + (name === 'flaky.png' ? 'plate.png' : name))).arrayBuffer());
     let binary = '';
     for (const byte of bytes) binary += String.fromCharCode(byte);
     return { mime: 'image/png', data: btoa(binary), cached: false };
@@ -91,11 +102,20 @@ const api = async (action, args) => {
   }
   return {};
 };
+/* 桌面端隐藏窗口（linovelib_verify）的替身：page 按地址回一页完整正文，第 1 页带「下一页」到 _2，第 2 页的下一页是下一章 */
+window.invokes = [];
+const fakePage = n => '<div id="mlfy_main_text"><h1>第二话</h1><div id="TextContent" class="TextContent"><p>完整的第' + n + '页。</p></div></div><div class="mlfy_page">'
+  + (n === '1' ? '<a href="/novel/77/102_2.html">下一页</a>' : '<a href="/novel/77/103.html">下一页</a>') + '</div>';
+const invoke = async (command, args) => {
+  window.invokes.push([command, args]);
+  if (command === 'linovelib_verify' && args.operation === 'page') return { state: 'page', html: fakePage((/_(\d+)\.html$/.exec(args.url) || [])[1] || '1') };
+  return { state: 'closed' };
+};
 const esc = value => String(value ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 window.mount = async (chapter = 0) => {
   window.nv?.destroy();
   document.getElementById('host').replaceChildren();
-  window.nv = mountWebNovel(document.getElementById('host'), { api, locale: 'zh', esc, toast: () => {}, source: 'syosetu', plainCover: (book, escape, className) => '<span class="' + className + '"></span>' });
+  window.nv = mountWebNovel(document.getElementById('host'), { api, invoke, locale: 'zh', esc, toast: () => {}, source: 'syosetu', plainCover: (book, escape, className) => '<span class="' + className + '"></span>' });
   await window.nv.openWork('n9999zz', { chapter });
   return window.settle();
 };
@@ -458,6 +478,29 @@ test('网文对照阅读页：三种读法、翻页方向、竖横排、分页�
     state = await ev('settle()');
     assert.equal(await ev(`document.querySelector('[data-nw-title]').textContent`), 'プロローグ', '翻回上一话');
     assert.ok(state.cursor >= state.pages - 2, '回到上一话的最后一页');
+
+    /* 插图一时取不到：不记住失败，重新打开这一话再取，图就出来了 */
+    await ev('mount(0)');
+    await ev('window.flakyCalls = 0; 1');
+    const openChapter = async index => { await ev(`(() => { const b = nv._book(); b.openDrawer('toc'); document.querySelector('[data-nwb-go="${index}"]').click(); return 1; })()`); return ev('settle()'); };
+    await openChapter(1);
+    assert.equal(await ev('window.flakyCalls'), 1);
+    assert.equal(await ev(`[...document.querySelectorAll('.nwb .nw-img img')].length + nv._book().pagesText().filter(text => text.startsWith('[img')).length`), 0, '第一次取失败：不显示');
+    await openChapter(1);
+    assert.equal(await ev('window.flakyCalls'), 2, '失败的图没被记住，再打开这一话重新取');
+    assert.equal(await ev(`nv._book().pagesText().filter(text => text.startsWith('[img')).length`), 1, '第二次取到：插图整页出现');
+
+    /* HTTP 截断 → 转隐藏 WebView：一页一页取（跟着「下一页」，不跨到下一章），交给服务存整章，再读就是完整的 */
+    await ev('window.invokes.length = 0; window.savedPages = null; 1');
+    await openChapter(2);
+    assert.deepEqual(await ev(`invokes.filter(([, args]) => args.operation === 'page').map(([, args]) => args.url)`),
+      ['https://www.linovelib.com/novel/77/102.html', 'https://www.linovelib.com/novel/77/102_2.html'], '取了这一章的两页，没跨到下一章');
+    assert.equal(await ev(`invokes.at(-1)[1].operation`), 'close', '取完关掉隐藏窗口');
+    assert.equal(await ev('savedPages.pages.length'), 2, '两页交给服务');
+    assert.deepEqual([await ev('savedPages.zh'), await ev('savedPages.chapter')], ['77', '102']);
+    const whole = (await ev('nv._book().pagesText().join("")'));
+    assert.ok(whole.includes('完整的第1页。') && whole.includes('完整的第2页。'), '再读一次就是完整的');
+    await ev('mount(0)');
 
     /* 读到哪记住：重新打开这一话回到原来那页 */
     await ev(`book().jumpTo(10)`);

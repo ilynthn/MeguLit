@@ -175,11 +175,16 @@ async function chapter(root, request, options) {
   try { ja = await src.syosetu.chapter(request.id, request.chapter); } catch (error) { return { ...failure(error), side: 'ja' }; }
   const result = { ja, zh: null };
   if (request.zh && (request.zhChapter || Number.isInteger(request.zhIndex))) {
+    const browser = [];
     try {
       const toc = Number.isInteger(request.zhIndex) && !request.zhChapter ? (await src.linovelib.toc(request.zh)).chapters : [];
-      result.zh = await src.linovelib.chapter(request.zh, request.zhChapter || '', { chapters: toc, index: request.zhIndex });
+      result.zh = await zhChapter(root, src, request.zh, request.zhChapter || '', { chapters: toc, index: request.zhIndex });
+      needsBrowser(result.zh, request.zh, browser);
     } catch (error) { result.zhError = failure(error); }
-    if (result.zh) result.plates = await volumePlates(src, request.zh, result.zh.id);
+    if (result.zh) result.plates = await volumePlates(root, src, request.zh, result.zh.id, browser);
+    /* 纯 HTTP 拿不全的章（正文被截断、插图块没给）：交给阅读页用隐藏 WebView 取整章（desktop/src/linovelib_verify.rs 的 page），
+       取回来经 novel_web_zh_pages 存进按章缓存，下次直接读缓存 */
+    if (browser.length) result.browser = browser;
   }
   /* 日文段落的分词和注音走日报同一套（services/daily.cjs paragraphTokens），点读卡片也复用日报的 */
   const runtime = options?.runtime;
@@ -197,8 +202,43 @@ async function chapter(root, request, options) {
   return result;
 }
 
+/* 隐藏 WebView 取回的整章：按章存在 cache 里，30 天 */
+const BROWSER_TTL = 30 * 24 * 60 * 60e3;
+const browserFile = (root, book, cid) => path.join(root, 'cache', 'novel-web-browser', `linovelib-${book}-${cid}.json`);
+function browserChapter(root, book, cid) {
+  const id = linovelib.bookIdOf(book);
+  if (!id || !/^\d{1,9}$/.test(String(cid))) return null;
+  const saved = readJson(browserFile(root, id, cid), null);
+  if (!saved || !Array.isArray(saved.blocks) || Date.now() - saved.at > BROWSER_TTL) return null;
+  return { title: saved.title || '', blocks: saved.blocks, url: `https://www.linovelib.com/novel/${id}/${cid}.html`, route: 'browser',
+    complete: saved.complete !== false, imagesHidden: false, id: String(cid), browser: true };
+}
+/* 汉化的一章：有整章缓存就用缓存，没有走 HTTP */
+async function zhChapter(root, src, book, cid, options) {
+  return (cid && browserChapter(root, book, cid)) || src.linovelib.chapter(book, cid, options);
+}
+function needsBrowser(zh, book, list) {
+  if (zh.browser || (zh.complete && !zh.imagesHidden)) return;
+  list.push({ zh: linovelib.bookIdOf(book), chapter: zh.id, url: zh.url, viaProxy: zh.route === 'proxy' });
+}
+
+/* 隐藏 WebView 取回的各页 HTML：用同一个解析器解析，整章存进缓存。只收哔哩轻小说的章节页结构 */
+function savePages(root, request) {
+  const book = linovelib.bookIdOf(request.zh);
+  const cid = String(request.chapter || '');
+  const pages = Array.isArray(request.pages) ? request.pages.slice(0, 12).map(String) : [];
+  if (!book || !/^\d{1,9}$/.test(cid) || !pages.length || pages.some(html => html.length > 2e6)) throw Error('WEBNOVEL_BAD_ID');
+  let parsed;
+  try { parsed = pages.map(html => linovelib.parsePage(html, book, cid)); } catch { throw Error('WEBNOVEL_RESPONSE'); }
+  const blocks = parsed.flatMap(page => page.blocks);
+  if (!blocks.length) throw Error('WEBNOVEL_RESPONSE');
+  const complete = parsed.every(page => !page.truncated);
+  writeJson(browserFile(root, book, cid), { at: Date.now(), title: parsed[0].title, blocks, complete });
+  return { saved: true, complete, paragraphs: blocks.filter(block => block.t === 'p').length, images: blocks.filter(block => block.t === 'img').length };
+}
+
 /* 哔哩轻小说每卷开头常有一章「插图」，只有图。读到这一卷的第一话时把那几张图取来；读别的话、取不到都不影响正文 */
-async function volumePlates(src, book, chapterId) {
+async function volumePlates(root, src, book, chapterId, browser = []) {
   try {
     const { chapters } = await src.linovelib.toc(book);
     const at = chapters.findIndex(chapter => chapter.id === chapterId);
@@ -210,7 +250,8 @@ async function volumePlates(src, book, chapterId) {
     const plates = [];
     for (const extra of extras) {
       if (!extra.id) continue;
-      const page = await src.linovelib.chapter(book, extra.id);
+      const page = await zhChapter(root, src, book, extra.id);
+      needsBrowser(page, book, browser);
       for (const block of page.blocks) if (block.t === 'img') plates.push(block.src);
     }
     return plates;
@@ -280,4 +321,4 @@ async function shelfEntry(root, request, options) {
     intro: listed.find(item => item.id === toc.id)?.intro || '', chapters: toc.chapters };
 }
 
-module.exports = { shelfEntry, config, work, pair, chapter, image, test, search, open, readSettings, sources, OPENABLE, IMAGE_HOSTS };
+module.exports = { shelfEntry, config, work, pair, chapter, image, savePages, test, search, open, readSettings, sources, OPENABLE, IMAGE_HOSTS };

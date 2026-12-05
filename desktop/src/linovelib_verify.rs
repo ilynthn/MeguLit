@@ -37,6 +37,24 @@ const INSPECT: &str = r#"(() => {
   } catch (error) { return { state: 'error', message: String(error).slice(0, 120) }; }
 })()"#;
 
+/// 取一页章节的正文（2026-12-06 店主：「后台用内置的内嵌浏览器 然后抓取」）：站点对非浏览器请求只给前几段，
+/// 插图块也不给；在这个隐藏窗口里像浏览器一样打开，等正文铺满再把正文块和页码栏交回书源服务解析（同一个解析器）。
+/// 正文还在「加载失败」占位、或者还在变长，就算还在加载
+const READ_PAGE: &str = r#"(() => {
+  try {
+    if (location.protocol !== 'https:' || !/(^|\.)linovelib\.com$/.test(location.hostname) || window.__megulitStale || document.readyState !== 'complete') return { state: 'loading' };
+    const box = document.querySelector('#TextContent');
+    if (!box) return { state: 'loading' };
+    const text = box.innerText || '';
+    if (/內容加載失敗|内容加载失败/.test(text)) return { state: 'loading', length: text.length };
+    const title = (document.querySelector('#mlfy_main_text h1') || {}).textContent || '';
+    const pager = document.querySelector('.mlfy_page');
+    const escape = value => value.replace(/[&<>]/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' })[ch]);
+    return { state: 'page', length: text.length, url: location.href,
+      html: '<div id="mlfy_main_text"><h1>' + escape(title) + '</h1>' + box.outerHTML + '</div>' + (pager ? pager.outerHTML : '') };
+  } catch (error) { return { state: 'error', message: String(error).slice(0, 120) }; }
+})()"#;
+
 /// 换一张：给验证码图片换个地址，等新图加载完再取
 const REFRESH: &str = r#"(() => {
   const image = document.querySelector('#search-captcha, img[src*="checkcode"]');
@@ -153,7 +171,43 @@ async fn close_view(app: &tauri::AppHandle) {
     }
 }
 
-/// operation：open（带 url）/ refresh / submit（带 code）/ close。返回 { state, image?, message?, cookie? }
+/// 等正文铺满：先等页面能判断（验证码、浏览器检查照常交回去），再等正文块不再是占位、长度两次一样
+async fn read_page(view: &WebviewWindow) -> Result<Value, String> {
+    let state = settle(view).await?;
+    if state["state"] != "passed" { return Ok(state); }
+    let deadline = Instant::now() + Duration::from_secs(15);
+    let mut last = json!({ "state": "loading" });
+    let mut length = -1_i64;
+    while Instant::now() < deadline {
+        last = evaluate(view, READ_PAGE).await?;
+        if last["state"] == "page" {
+            let now = last["length"].as_i64().unwrap_or(0);
+            if now == length { return Ok(last); }
+            length = now;
+        } else if last["state"] == "error" { return Ok(last); }
+        pause(500).await;
+    }
+    Ok(if last["state"] == "page" { last } else { json!({ "state": "timeout" }) })
+}
+
+/// 打开（或在同一个隐藏窗口里换到）一页；代理变了就换窗口（profile 不同）
+async fn show(app: &tauri::AppHandle, url: Option<String>, proxy: Option<String>) -> Result<WebviewWindow, String> {
+    let url: tauri::Url = url.as_deref().unwrap_or_default().parse().map_err(|_| "WEBNOVEL_BAD_ID".to_string())?;
+    if !allowed(&url) { return Err("WEBNOVEL_BAD_ID".into()); }
+    let proxy = proxy_for(proxy.as_deref())?;
+    let same_proxy = VIEW_PROXY.lock().map(|current| *current == proxy.as_ref().map(|url| url.to_string())).unwrap_or(false);
+    Ok(match app.get_webview_window(LABEL) {
+        Some(view) if same_proxy => {
+            evaluate(&view, MARK_STALE).await?;
+            view.navigate(url).map_err(|error| error.to_string())?;
+            view
+        }
+        _ => { close_view(app).await; hidden_view(app, url, proxy)? }
+    })
+}
+
+/// operation：open（带 url）/ refresh / submit（带 code）/ page（带 url，取一页正文）/ close。
+/// 返回 { state, image?, message?, cookie?, html? }
 #[tauri::command]
 pub async fn linovelib_verify(window: WebviewWindow, operation: String, url: Option<String>, code: Option<String>, proxy: Option<String>) -> Result<Value, String> {
     if window.label() != "main" { return Err("INVALID_HOME_WINDOW".into()); }
@@ -161,20 +215,14 @@ pub async fn linovelib_verify(window: WebviewWindow, operation: String, url: Opt
     let existing = || app.get_webview_window(LABEL).ok_or_else(|| "WEBNOVEL_VERIFY_CLOSED".to_string());
     match operation.as_str() {
         "open" => {
-            let url: tauri::Url = url.as_deref().unwrap_or_default().parse().map_err(|_| "WEBNOVEL_BAD_ID".to_string())?;
-            if !allowed(&url) { return Err("WEBNOVEL_BAD_ID".into()); }
-            let proxy = proxy_for(proxy.as_deref())?;
-            let same_proxy = VIEW_PROXY.lock().map(|current| *current == proxy.as_ref().map(|url| url.to_string())).unwrap_or(false);
-            let view = match app.get_webview_window(LABEL) {
-                Some(view) if same_proxy => {
-                    evaluate(&view, MARK_STALE).await?;
-                    view.navigate(url).map_err(|error| error.to_string())?;
-                    view
-                }
-                _ => { close_view(&app).await; hidden_view(&app, url, proxy)? }
-            };
+            let view = show(&app, url, proxy).await?;
             let state = settle(&view).await?;
             finish(view, state).await
+        }
+        /* 取一页正文：窗口留着给下一页用，读完由主界面 close。要验证码时交回 captcha，主界面走验证小窗 */
+        "page" => {
+            let view = show(&app, url, proxy).await?;
+            read_page(&view).await
         }
         "refresh" => {
             let view = existing()?;
@@ -235,6 +283,14 @@ mod tests {
         assert!(INSPECT.contains("location.protocol !== 'https:'"));
         assert!(INSPECT.contains("window.__megulitStale"));
         assert!(submit_script("ab12").contains("window.__megulitStale = 1"));
+    }
+
+    #[test]
+    fn reading_a_chapter_page_waits_for_the_full_text_on_a_linovelib_page() {
+        assert!(READ_PAGE.contains("location.protocol !== 'https:'"));
+        assert!(READ_PAGE.contains("window.__megulitStale"));
+        assert!(READ_PAGE.contains("內容加載失敗|内容加载失败"));
+        assert!(READ_PAGE.contains("#TextContent") && READ_PAGE.contains(".mlfy_page"));
     }
 
     #[test]

@@ -119,3 +119,47 @@ test('novel_web_image：带书源页面作 Referer，落盘缓存，第二次不
   await assert.rejects(webnovel.image(root, { url: 'https://example.com/a.jpg' }, options), /URL_NOT_ALLOWED/);
   await assert.rejects(webnovel.image(root, { url: 'http://img3.readpai.com/a.jpg' }, options), /URL_NOT_ALLOWED/);
 });
+
+test('同一句汉化出现两次时，插图跟着它真正前面那一段（按段落序号，不按文字）', () => {
+  const ja = [{ t: 'p', text: 'うん。' }, { t: 'p', text: '図書館に行こう。' }, { t: 'p', text: 'うん。' }, { t: 'p', text: '扉を開けた。' }];
+  const zh = [{ t: 'p', text: '嗯。' }, { t: 'p', text: '去图书馆吧。' }, { t: 'p', text: '嗯。' }, { t: 'img', src: 'https://img3.readpai.com/x.jpg' }, { t: 'p', text: '推开了门。' }];
+  const { rows } = alignChapter(ja, zh);
+  const at = rows.findIndex(row => row.t === 'img');
+  assert.equal(rows[at - 1].ja?.text, 'うん。', '图前面是第二个「嗯。」那一行');
+  assert.equal(rows.slice(0, at).filter(row => row.zh?.includes('嗯。')).length, 2, '两个「嗯。」都在图前面');
+  assert.equal(rows[at + 1].zh?.[0], '推开了门。');
+});
+
+test('HTTP 只拿到前几段 / 插图块没给：标出要用隐藏 WebView 取整章；取回的各页存进按章缓存，再读就是完整的', async t => {
+  const truncated = `<html><body><div id="mlfy_main_text"><h1>序章</h1><div id="TextContent" class="TextContent"><p>第一段。</p><p>第二段……（內容加載失敗！請刷新或更換瀏覽器）</p></div></div>
+    <div class="mlfy_page"><a href="/novel/73/10687.html">下一页</a></div></body></html>`;
+  const catalog = `<div class="volume"><h2>第一卷</h2><ul><li class="col-4"><a href="/novel/73/122736.html">插图</a></li><li class="col-4"><a href="/novel/73/10686.html">序章</a></li></ul></div>`;
+  const { root, options } = fixture(t, {
+    'https://ncode.syosetu.com/n4830bu/1/': `<h1 class="p-novel__title">プロローグ</h1><div class="p-novel__body"><div class="js-novel-text p-novel__text"><p>一。</p><p>二。</p><p>三。</p></div></div>`,
+    'https://www.linovelib.com/novel/73.html': '<meta property="og:novel:book_name" content="小书痴的下克上">',
+    'https://www.linovelib.com/novel/73/catalog': catalog,
+    'https://www.linovelib.com/novel/73/122736.html': page('<p>插图页说明</p>', '/novel/73/10686.html'),
+    'https://www.linovelib.com/novel/73/10686.html': truncated,
+  });
+  const request = { id: 'n4830bu', chapter: '1', zh: '73', zhChapter: '10686' };
+  const first = await webnovel.chapter(root, request, options);
+  assert.equal(first.zh.complete, false);
+  assert.deepEqual(first.browser.map(job => [job.chapter, job.url]), [
+    ['10686', 'https://www.linovelib.com/novel/73/10686.html'], ['122736', 'https://www.linovelib.com/novel/73/122736.html']],
+  '正文被截断的这一话、插图块没给的「插图」章都要用隐藏 WebView 取');
+
+  /* 隐藏 WebView 取回的整页（浏览器里的结构：正文完整，插图块在） */
+  const full = (n, more) => `<div id="mlfy_main_text"><h1>序章</h1><div id="TextContent" class="TextContent"><p>第一段。</p><p>第二段。</p>${more}</div></div><div class="mlfy_page"><a href="/novel/73/10686_${n + 1}.html">下一页</a></div>`;
+  const saved = webnovel.savePages(root, { zh: '73', chapter: '10686', pages: [full(1, '<p>第三段。</p>'), full(2, '<p>第四段。</p>')] });
+  assert.deepEqual([saved.saved, saved.complete, saved.paragraphs], [true, true, 6]);
+  webnovel.savePages(root, { zh: '73', chapter: '122736', pages: [`<div id="mlfy_main_text"><h1>插图</h1><div id="TextContent" class="TextContent"><p>插图页说明</p>
+    <img src="https://img3.readpai.com/0/73/122736/263442.jpg"><div id="hidden-images"><img data-src="https://img3.readpai.com/0/73/122736/263443.jpg"></div></div></div>`] });
+
+  const again = await webnovel.chapter(root, request, options);
+  assert.equal(again.zh.complete, true, '缓存里的整章是完整的');
+  assert.equal(again.browser, undefined, '有了整章缓存不再要 WebView');
+  assert.equal(again.align.stats.truncated, 0, '不再有「哔哩未提供这一段」');
+  assert.deepEqual(again.align.rows.filter(row => row.t === 'img').map(row => row.src.slice(-10)), ['263442.jpg', '263443.jpg'], '卷首彩页是 WebView 取回的插图');
+  assert.throws(() => webnovel.savePages(root, { zh: '73', chapter: '10686', pages: ['<html>no content</html>'] }), /WEBNOVEL_RESPONSE/, '不是章节页的 HTML 不收');
+  assert.throws(() => webnovel.savePages(root, { zh: '73', chapter: '../x', pages: [full(1, '')] }), /WEBNOVEL_BAD_ID/);
+});

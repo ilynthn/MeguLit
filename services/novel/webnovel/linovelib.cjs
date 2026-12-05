@@ -83,7 +83,9 @@ function parsePage(body, id, cid) {
     if (TRUNCATED.test(plain)) { truncated = true; plain = plain.replace(TRUNCATED, '').trim(); }
     if (plain) blocks.push({ t: 'p', text: plain });
   }
-  return { title, blocks, truncated, ...parseNavigation(body, id, cid) };
+  /* 「点击查看完整插图」按钮在、插图块却没给：非浏览器请求拿不到这一页的插图 */
+  const imagesHidden = /id="show-more-images"/i.test(body) && !/id="hidden-images"/i.test(body);
+  return { title, blocks, truncated, imagesHidden, ...parseNavigation(body, id, cid) };
 }
 
 /* 正文里图片换成的占位段落的开头（不会出现在真正的正文里） */
@@ -175,6 +177,7 @@ function create(fetcher, { cookie = () => '' } = {}) {
       const blocks = [];
       let title = '';
       let truncated = false;
+      let imagesHidden = false;
       let page = 1;
       let route = '';
       for (; page <= MAX_PAGES; page++) {
@@ -190,12 +193,13 @@ function create(fetcher, { cookie = () => '' } = {}) {
         const parsed = fetched.body;
         title ||= parsed.title;
         truncated ||= parsed.truncated;
+        imagesHidden ||= parsed.imagesHidden;
         /* 页尾被截断时补一个占位，对齐时知道这里缺了内容 */
         blocks.push(...parsed.blocks);
         if (parsed.truncated) blocks.push({ t: 'gap' });
         if (!parsed.nextPage) break;
       }
-      return { title, blocks, url: `${ORIGIN}/novel/${id}/${cid}.html`, route, complete: !truncated, id: cid };
+      return { title, blocks, url: `${ORIGIN}/novel/${id}/${cid}.html`, route, complete: !truncated, imagesHidden, id: cid };
     },
     /* 目录里 javascript:cid(0) 的章：读前一章最后一页的「下一页」 */
     async resolve(id, chapters, index) {

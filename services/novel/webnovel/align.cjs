@@ -87,18 +87,18 @@ function alignChapter(jaBlocks = [], zhBlocks = []) {
     const kind = B[i][j];
     if (kind === 1) {
       const { conf, d } = pairScore(J(i - 1), Z(j - 1));
-      byJa[i - 1] = { zh: [Z(j - 1)], conf, single: Math.abs(d) < 0.5 };
+      byJa[i - 1] = { zh: [Z(j - 1)], zi: [j - 1], conf, single: Math.abs(d) < 0.5 };
       i--; j--;
     } else if (kind === 2) { byJa[i - 1] = { zh: [], conf: 0, state: 'missing' }; i--; }
-    else if (kind === 3) { extras.push({ after: i - 1, text: Z(j - 1) }); j--; }
+    else if (kind === 3) { extras.push({ after: i - 1, text: Z(j - 1), zi: [j - 1] }); j--; }
     else if (kind === 4) {
       const { conf } = pairScore(J(i - 2) + J(i - 1), Z(j - 1));
-      byJa[i - 2] = { zh: [Z(j - 1)], conf, span: 2 };
+      byJa[i - 2] = { zh: [Z(j - 1)], zi: [j - 1], conf, span: 2 };
       byJa[i - 1] = { zh: [], conf, state: 'merged' };
       i -= 2; j--;
     } else if (kind === 5) {
       const { conf } = pairScore(J(i - 1), Z(j - 2) + Z(j - 1));
-      byJa[i - 1] = { zh: [Z(j - 2), Z(j - 1)], conf };
+      byJa[i - 1] = { zh: [Z(j - 2), Z(j - 1)], zi: [j - 2, j - 1], conf };
       i--; j -= 2;
     } else if (kind === 6) j--;
     else if (kind === 7) { byJa[i - 1] = { zh: [], conf: 0, state: 'missing', reason: 'truncated' }; i--; }
@@ -106,13 +106,16 @@ function alignChapter(jaBlocks = [], zhBlocks = []) {
   }
   /* 组装成行，保持日文原有的空行和插图 */
   const rows = [];
+  /* 每段汉化（按它在汉化里的序号）落在哪一行：插图按序号找位置，同样的字出现两次也不会找错 */
+  const rowOfZh = new Map();
+  const place = (row, indices = []) => { for (const index of indices) rowOfZh.set(index, row); rows.push(row); };
   const pendingExtras = new Map();
   for (const extra of extras.reverse()) {
     if (!pendingExtras.has(extra.after)) pendingExtras.set(extra.after, []);
-    pendingExtras.get(extra.after).push(extra.text);
+    pendingExtras.get(extra.after).push(extra);
   }
   const flushExtras = after => {
-    for (const text of pendingExtras.get(after) || []) rows.push({ t: 'p', ja: null, zh: [text], state: 'extra', conf: 0 });
+    for (const extra of pendingExtras.get(after) || []) place({ t: 'p', ja: null, zh: [extra.text], state: 'extra', conf: 0 }, extra.zi);
   };
   flushExtras(-1);
   let k = 0;
@@ -128,14 +131,14 @@ function alignChapter(jaBlocks = [], zhBlocks = []) {
     if (state === 'unpaired') {
       /* 对不上：原文一行、汉化另起一行 */
       rows.push({ t: 'p', ja: block, zh: [], state: 'missing', conf: event.conf });
-      rows.push({ t: 'p', ja: null, zh: event.zh, state: 'extra', conf: event.conf });
+      place({ t: 'p', ja: null, zh: event.zh, state: 'extra', conf: event.conf }, event.zi);
     } else {
-      rows.push({ t: 'p', ja: block, zh: event.zh, state, conf: event.conf, ...(event.reason ? { reason: event.reason } : {}) });
+      place({ t: 'p', ja: block, zh: event.zh, state, conf: event.conf, ...(event.reason ? { reason: event.reason } : {}) }, event.zi);
     }
     flushExtras(k);
     k++;
   }
-  placeZhImages(rows, zhBlocks);
+  placeZhImages(rows, zhBlocks, rowOfZh);
   const count = state => rows.filter(row => row.state === state).length;
   return {
     rows,
@@ -146,23 +149,25 @@ function alignChapter(jaBlocks = [], zhBlocks = []) {
 }
 
 /* 汉化里的插图按原位置插回：跟在它前面那段汉化所在的行后面（汉化开头的图放在最前）。
+   按那段汉化的序号找行（rowOfZh），不按文字找：「嗯。」这种短句在一话里常出现好几次。
    日文原文自己的挿絵已经在行里；同一张图两边都有时不重复 */
-function placeZhImages(rows, zhBlocks) {
+function placeZhImages(rows, zhBlocks, rowOfZh) {
   const seen = new Set(rows.filter(row => row.t === 'img').map(row => row.src));
   let after = -1;
-  let lastText = null;
-  let searchFrom = 0;
+  let position = -1;
+  let lastText = -1;
   for (const block of zhBlocks) {
-    if (block.t === 'p') { lastText = block.text; continue; }
+    if (block.t === 'p' || block.t === 'gap') {
+      position++;
+      if (block.t === 'p') lastText = position;
+      continue;
+    }
     if (block.t !== 'img' || !block.src || seen.has(block.src)) continue;
     seen.add(block.src);
-    if (lastText !== null) {
-      const found = rows.findIndex((row, i) => i >= searchFrom && row.zh?.includes(lastText));
-      if (found >= 0) after = found;
-    }
+    const anchor = lastText >= 0 ? rowOfZh.get(lastText) : null;
+    if (anchor) after = Math.max(after, rows.indexOf(anchor));
     rows.splice(after + 1, 0, { t: 'img', src: block.src, side: 'zh' });
     after += 1;
-    searchFrom = after + 1;
   }
 }
 
