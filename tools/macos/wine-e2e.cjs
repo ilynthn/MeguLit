@@ -33,11 +33,13 @@ async function main([root, runner, finder]) {
     [socket] = await Promise.race([accepted, exited.then(() => { throw Error('Fixture exited before handshake'); })]);
     const replies = readline.createInterface({input:socket})[Symbol.asyncIterator]();
     assert.equal((await replies.next()).value, 'PE32+');
+    console.log('Wine game fixture connected');
     const owners = (await run('/usr/sbin/lsof', ['-t', game])).stdout.trim().split(/\s+/);
     assert.equal(owners.length, 1, 'unique host process mapping the fixture');
     const owner = Number(owners[0]);
     const windowID = Number((await run(finder,[String(owner)])).stdout.trim());
     const spec = await prepare(root, {owner,windowID}, {game,runner,title:'Wine reader fixture'});
+    console.log('Game window paired');
     const input = new PassThrough();
     feed = await source(input, {owner,windowID});
     shell = spawn(path.join(root,'megulit'), ['--headless-check','--reader-source-test'], {
@@ -48,6 +50,7 @@ async function main([root, runner, finder]) {
     for await (const line of readline.createInterface({input:shell.stdout})) {
       if (!line.startsWith('WK_RESULT ')) continue;
       assert.equal(line, 'WK_RESULT ' + step);
+      console.log(line);
       if (step === 0) {
         bridge = spawn(spec.runner, spec.args, {cwd:spec.cwd,env:spec.env,stdio:['pipe','pipe','inherit']});
         bridge.stdin.on('error', () => {});
@@ -55,7 +58,11 @@ async function main([root, runner, finder]) {
         socket.write('P');
         assert.match((await replies.next()).value, /^P [1-9]\d*$/);
       } else if (step === 1) {
-        await run(finder,[String(owner),String(shell.pid)]);
+        const placement = [String(owner), String(shell.pid)];
+        const before = (await run(finder, placement)).stdout.trim();
+        socket.write('M');
+        assert.equal((await replies.next()).value, 'M');
+        await run(finder, [...placement, before]);
         socket.write('2');
       } else if (step === 2) {
         for (const [action, pattern] of [['P',/^P [1-9]\d*$/],['H',/^H 0$/],['R',/^R [1-9]\d*$/]]) {

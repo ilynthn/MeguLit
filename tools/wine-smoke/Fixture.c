@@ -125,6 +125,13 @@ int main(int argc, char **argv) {
         if (n == 1 && action == 'Q') { result = 0; break; }
 #ifdef MEGULIT_WINDOW_TEST
         if (n == 1 && action == 'P') SetForegroundWindow(window);
+        if (n == 1 && action == 'M') {
+            RECT bounds;
+            if (!GetWindowRect(window, &bounds) ||
+                !SetWindowPos(window, NULL, bounds.left + 72, bounds.top + 48, 0, 0,
+                    SWP_NOSIZE | SWP_NOACTIVATE | SWP_NOZORDER) ||
+                send(peer, "M\n", 2, 0) != 2) break;
+        }
         if (n == 1 && (action == 'H' || action == 'R')) fixture_hide(action == 'H', pages[page]);
 #else
         if (WaitForSingleObject(reader.hProcess, 0) == WAIT_OBJECT_0) break;
