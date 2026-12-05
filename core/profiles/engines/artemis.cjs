@@ -9,5 +9,8 @@ module.exports={
  dialogueMetrics:dir=>require('../../artemis-dialogue-metrics.cjs')(dir),
  settings:{
   source:{scriptSemantics:true,embedGlyphPieces:['^Artemis2$']},
+  /* 2026-12-06 (owner, ピオフィオーレの晩鐘 -Ricordo-（晚钟物语）: 「译文怎么飞上面去了」): the Artemis message box sits at the bottom with the
+     characters above it; a translation moved above its Japanese lands on the portraits and the name plate */
+  placement:{translationAbove:false},
  },
 };

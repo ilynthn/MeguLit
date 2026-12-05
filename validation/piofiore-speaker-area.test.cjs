@@ -4,7 +4,7 @@
    at the bottom of a 1280×720 canvas (text rows from y 549, 38 px apart; the name plate at 60..370 × 445..505). A three-row line
    leaves no room under its Japanese, so its translation goes above the Japanese (game-fit.js) and landed on the name plate and the
    box's top edge. The version diff now names the plate (placement.speakerArea, measured on the game at 1280×720): a translation
-   that has to go above stays clear of it. Replayed with the game's resolved profile through the whole reader page; one- and
+   that has to go above stays clear of it. 2026-12-06 (owner, live): Artemis no longer moves it above at all (placement.translationAbove). Replayed with the game's resolved profile through the whole reader page; one- and
    two-row lines keep their translation under the Japanese. */
 const {openAppPage} = require('./helpers/edge-page-ready.cjs');
 const test = require('node:test'), assert = require('node:assert/strict');
@@ -94,7 +94,7 @@ async function translationBounds(paddingY) {
 
 for (const withMetrics of [false, true]) test(withMetrics
   ? 'Artemis body type uses the game font size and baseline pitch, with the three-row translation below'
-  : 'a translation that has to go above its Japanese stays off the name plate', {skip: !findBrowser()}, async t => {
+  : 'a three-row line keeps its translation under the Japanese, off the name plate', {skip: !findBrowser()}, async t => {
   const event = profileEvent(t, withMetrics);
   const web = await startWeb({call() {}});
   t.after(() => new Promise(resolve => web.close(resolve)));
@@ -154,7 +154,9 @@ for (const withMetrics of [false, true]) test(withMetrics
       continue;
     }
     if (rows < 3) { assert.ok(m.cn.top >= m.jpBottom - 1, 'under its Japanese ' + JSON.stringify({i, m})); continue; }
-    assert.ok(m.cn.bottom <= m.jpTop + 1, 'a three-row line\'s translation goes above ' + JSON.stringify({i, m}));
+    /* 2026-12-06 owner, live (「译文怎么飞上面去了」): Artemis never moves the translation above its Japanese (engine diff
+       placement.translationAbove false, validation/artemis-translation-below.test.cjs); a three-row line keeps it below too */
+    assert.ok(m.cn.top >= m.jpBottom - 1, 'a three-row line\'s translation stays under its Japanese ' + JSON.stringify({i, m}));
     const overlaps = m.cn.left < PLATE.right && m.cn.right > PLATE.left && m.cn.top < PLATE.bottom && m.cn.bottom > PLATE.top;
     assert.equal(overlaps, false, 'off the name plate ' + JSON.stringify({i, m}));
     assert.ok(m.cn.top >= 0, 'inside the client ' + JSON.stringify({i, m}));

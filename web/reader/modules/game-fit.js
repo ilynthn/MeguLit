@@ -58,6 +58,10 @@
    'html body.megulit-gal-bound'+own+' .megulit-hook-reader:not(.megulit-island-page):not(.megulit-ocr-notice) .megulit-cn-output[data-state=ready]{min-height:0!important}'+
    'html body.megulit-gal-bound.megulit-fit-on'+own+' .sentence-window:not(.megulit-island-page) .megulit-cn-output{font-size:calc(var(--megulit-gal-cn-size,24px) * var(--megulit-fit,1))!important}'+
    'html body.megulit-gal-bound.megulit-fit-up'+own+' .sentence-window:not(.megulit-island-page){top:calc(var(--megulit-reader-y,0px) + var(--megulit-fit-shift,0px))!important}'+
+   /* placement.translationAbove false: what the translation gives up, in order, before it runs over the box's lower edge */
+   'html body.megulit-gal-bound.megulit-fit-tight'+own+' .sentence-window.megulit-hook-reader:not(.megulit-island-page) .megulit-cn-row{line-height:1.2!important}'+
+   'html body.megulit-gal-bound.megulit-fit-tight'+own+' .sentence-window.megulit-hook-reader:not(.megulit-island-page) .megulit-cn-output{line-height:1.2!important;padding-block:calc((.45 + var(--megulit-translation-line-offset,0)) * .5em)!important}'+
+   'html body.megulit-gal-bound.megulit-fit-wide'+own+' .sentence-window.megulit-hook-reader:not(.megulit-island-page) .megulit-cn-row{width:var(--megulit-fit-wide-width)!important;max-width:none!important}'+
    'html body.megulit-gal-bound.megulit-fit-room'+own+' .sentence-window:not(.megulit-island-page) .megulit-cn-output{min-height:0!important;max-height:var(--megulit-fit-room,4em)!important;overflow-y:auto!important;overscroll-behavior:contain}'+
    /* 2026-12-06 (QQ, ピオフィオーレの晩鐘 -Ricordo-: 「中文字幕的范围好小，不像日文可以一整行」, 「译文换行宽度」 had no effect): the reader's own box
       took 译文换行宽度 nowhere, so the translation always wrapped at the Japanese box's width (60 % of the client there). A width the user
@@ -66,7 +70,7 @@
    'html body.megulit-gal-bound.megulit-cn-user-width'+own+' .sentence-window.megulit-hook-reader:not(.megulit-island-page) .megulit-cn-row{width:var(--megulit-cn-user-width)!important;max-width:none!important}'+
    'html body.megulit-gal-bound'+own+' .sentence-window.megulit-ocr-notice{translate:0 var(--notice-shift,0px)!important;box-sizing:border-box!important;max-height:var(--notice-height)!important;overflow-y:auto!important;overscroll-behavior:contain}';
   (d.head||d.documentElement).append(css);
-  let fit=1,shift=0,room=0,cnOffset=0,line='',frame=0,clientGeometry='';
+  let fit=1,shift=0,room=0,cnOffset=0,line='',frame=0,clientGeometry='',tight=false,wide=false;
   let notice=false,noticeWindow=null,noticeShift=0,blockRow=null;
   const main=()=>{
    const windows=[...d.querySelectorAll('.sentence-window:not(.megulit-island-page):not([hidden])')];
@@ -84,7 +88,8 @@
    w.__megulitHitRegionsRefresh?.();
   }
   function clearBlock(){if(blockRow){blockRow.classList.remove('megulit-fit-block');blockRow=null;}}
-  function reset(){clearNotice();clearBlock();if(fit===1&&shift===0&&room===0&&cnOffset===0)return;fit=1;shift=0;room=0;cnOffset=0;set();}
+  function reset(){clearNotice();clearBlock();relax(false,false);if(fit===1&&shift===0&&room===0&&cnOffset===0)return;fit=1;shift=0;room=0;cnOffset=0;set();}
+  function relax(t,wd){tight=t;wide=wd;d.body.classList.toggle('megulit-fit-tight',t);d.body.classList.toggle('megulit-fit-wide',wd);}
   // OCR joins the paragraphs of an opening notice into one screen. Place the whole clickable block inside the client.
   function fitNotice(win,client){
    if(noticeWindow!==win){clearNotice();noticeWindow=win;}
@@ -108,7 +113,7 @@
   function fitTranslation(cn,limit,win,client,engineBox){
    let next=1,cap=0,offset=0;
    const cnRow=cn?.closest('.megulit-cn-row');
-   clearBlock();
+   clearBlock();relax(false,false);
    if(cn?.dataset.state==='ready'&&!cn.hidden&&cn.textContent.trim()&&cn.getClientRects().length){
     if(fit===1&&cnOffset===0&&shift===0&&room===0&&cn.getBoundingClientRect().bottom<=limit)return;
     const base=parseFloat(w.getComputedStyle(cn).getPropertyValue('--megulit-gal-cn-size'));
@@ -173,6 +178,31 @@
        next=low/1000;
       }
      }
+     /* 2026-12-06 (owner, ピオフィオーレの晩鐘 -Ricordo-（晚钟物语）: 「译文怎么飞上面去了」; 「这都是开启自适应才会这样的」): with
+        placement.translationAbove false the translation never goes above its Japanese. When the rule above would move it there (or,
+        with 译文超出窗口边缘自动缩小 on, make it smaller than 55 % of the Japanese size), it stays under it: with that switch on it is
+        made smaller down to that floor, then its rows closer, then its rows as wide as the client allows; what is still left runs over
+        the box's lower edge. With it off it keeps the user's size, spacing and width */
+     if(w.MeguLitProfile?.get?.('placement.translationAbove',true)===false){
+      const jp=parseFloat(w.getComputedStyle(win.querySelector('.sentence-text')).fontSize)||base;
+      const floor=Math.min(1,Math.max(.05,.55*jp/base));
+      if(offset!==0||prefs.translationAutoShrink!==false&&next<floor-.001){
+       offset=0;cap=0;next=1;
+       if(prefs.translationAutoShrink!==false){
+        const largest=(floor)=>{if(measureAt(1).bottom<=at)return 1;if(measureAt(floor).bottom>at)return 0;
+         let low=Math.round(floor*1000),high=1000;while(high-low>1){const mid=Math.floor((low+high)/2);if(measureAt(mid/1000).bottom<=at)low=mid;else high=mid;}return low/1000;};
+        const left=(cnRow||cn).getBoundingClientRect().left;
+        d.documentElement.style.setProperty('--megulit-fit-wide-width',Math.max(80,Math.floor(client.right-left-MARGIN*2))+'px');
+        let found=0;
+        for(const [t,wd] of [[false,false],[true,false],[true,true]]){relax(t,wd);found=largest(floor);if(found)break;}
+        /* the floor itself runs out of the game picture: the reader's smallest readable size (12 px), and what is still left scrolls
+           under the Japanese; never above it and never out of sight */
+        if(!found){const least=Math.min(floor,12/(prefs.translationSize||base));found=largest(least);
+         if(!found){const at0=measureAt(least);const below=Math.max(0,Math.floor(at-at0.top));found=least;cap=below>=(parseFloat(w.getComputedStyle(cn).lineHeight)||base*least)?below:0;}}
+        next=found;
+       }
+      }
+     }
     }finally{for(const [k,v,p] of saved){if(v)inline.setProperty(k,v,p);else inline.removeProperty(k);}}
    }
    if(next!==fit||shift!==0||cap!==room||offset!==cnOffset){fit=next;shift=0;room=cap;cnOffset=offset;set();}
@@ -206,7 +236,7 @@
    const placed=d.body.classList.contains('megulit-placed'), anchored=d.body.classList.contains('megulit-anchored')||b.textPlaceOwns?.()===true;
    if(placed||(anchored&&!win?.classList.contains('megulit-dialogue-band'))){reset();return;}/* 2026-11-20 (user, CHAOS;CHILD: 「译文为啥都这么小」): a line anchored on the game's own place is fitted by text-place.js against the monitor's work area (translation at most 15 % smaller); fitting it again to the game client shrank two-row sentences' translation to 60 % */
    const info=b.galLayoutInfo?.();if(!win||!info||!(info.clientHeight>0))return;
-   const dpr=Math.max(.5,Number(w.devicePixelRatio)||1),client={top:info.clientY/dpr,bottom:(info.clientY+info.clientHeight)/dpr};
+   const dpr=Math.max(.5,Number(w.devicePixelRatio)||1),client={top:info.clientY/dpr,bottom:(info.clientY+info.clientHeight)/dpr,left:info.clientX/dpr,right:(info.clientX+info.clientWidth)/dpr};
    const geometry=[info.clientX,info.clientY,info.clientWidth,info.clientHeight,dpr].join(':');
    if(geometry!==clientGeometry){clientGeometry=geometry;reset();}
    if(win.classList.contains('megulit-hook-reader'))applyDialogueMetrics(win,info,dpr);

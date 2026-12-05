@@ -36,6 +36,7 @@ const DOMAINS={
  'placement.firstLineAnchor':{enum:[null,'glyph','box','page']},
  'placement.dialogueArea':{rect:true,nullable:true},
  'placement.speakerArea':{rect:true,nullable:true,layer:'version'},
+ 'placement.translationAbove':{bool:true},
  'placement.lineOffsetY':{number:[-400,400]},
  'placement.drawWhileBlanking':{bool:true},
  'placement.translationGrowsDown':{bool:true},'placement.orphanDraw':{bool:true},'placement.bottomReserveLines':{number:[0,6]},

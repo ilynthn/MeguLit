@@ -90,6 +90,11 @@ module.exports={
   /* a hidden line the reader cannot pair is drawn from its placement (text-place.js orphan path; drawn in the reader's colour, never a
      line the engine-placed path drew); false = never drawn there (ファタモルガーナの館: its options are drawn by the game, #choiceframe) */
   orphanDraw:true,
+  /* a translation that does not fit under its Japanese in the reader's own box may go above the Japanese (game-fit.js); false = it
+     never leaves its place under the Japanese: with 译文超出窗口边缘自动缩小 on it is made smaller (down to 55 % of the Japanese size),
+     then set tighter, then given wider rows, and what is still left runs over the box's lower edge; with it off it keeps the user's
+     size, spacing and width */
+  translationAbove:true,
  },
  page:{
   // Paint a complete source box in one frame when the game already delivered the whole sentence.
