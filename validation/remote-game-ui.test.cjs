@@ -248,6 +248,17 @@ test('library toolbar and the add game dialog open the storage browser, which gu
   await until("document.querySelector('.remote-games-dialog')?.open && document.querySelector('.remote-games-dialog').dataset.mode==='empty'",'browser opens on the guide');
   await browser.evaluate("document.querySelector('.remote-games-dialog [data-start]').click();1");
   await until("!!document.querySelector('.remote-games-dialog [data-pane=add]:not([hidden]) form [name=address]')",'add form');
+  /* 表单变长（错误提示、认证字段）时，取消 / 测试 / 添加三个按钮仍在可见区域内，不被底部「下载到」栏压住；提交按钮是毛玻璃样式 */
+  const actions = JSON.parse(await browser.evaluate(`(() => {
+    const d = document.querySelector('.remote-games-dialog'), pane = d.querySelector('[data-pane=add]'), bar = pane.querySelector('.rc-actions');
+    bar.before(Object.assign(document.createElement('div'), { style:'height:900px' }));
+    pane.scrollTop = 0;
+    const view = pane.getBoundingClientRect(), foot = d.querySelector('.rg-foot').getBoundingClientRect();
+    const buttons = [...bar.querySelectorAll('button')].map(b => b.getBoundingClientRect());
+    return JSON.stringify({ visible: buttons.every(r => r.top >= view.top && r.bottom <= Math.min(view.bottom, foot.top) + 0.5),
+      glass: bar.querySelector('[type=submit]').classList.contains('rg-cta') });
+  })()`));
+  assert.deepEqual(actions, { visible:true, glass:true }, 'long add form keeps its action buttons visible above the footer');
   await browser.evaluate("document.querySelector('.remote-games-dialog [data-close]').click();1");
   await until("!document.querySelector('.remote-games-dialog')",'closed');
   await browser.evaluate("document.querySelector('#add-game').click();1");
