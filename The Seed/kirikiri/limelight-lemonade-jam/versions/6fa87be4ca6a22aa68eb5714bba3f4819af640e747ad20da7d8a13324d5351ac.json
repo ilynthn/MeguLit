@@ -1,0 +1,18 @@
+{
+ "schema": "megulit.game-diff",
+ "version": 1,
+ "key": "6fa87be4ca6a22aa68eb5714bba3f4819af640e747ad20da7d8a13324d5351ac",
+ "layer": "version",
+ "source": "official",
+ "settings": {},
+ "exe": "limelight_lj.exe",
+ "engine": "kirikiri",
+ "app": "diff-maker/5",
+ "issuedAt": "",
+ "prints": {
+  "exe": "6fa87be4ca6a22aa68eb5714bba3f4819af640e747ad20da7d8a13324d5351ac",
+  "head": "bc81b2f0e83765fb2357bcf6077c54ded579ab08e19e97f41a74a34d8b31f8e3",
+  "pe": "1.2.0.3@67514bbd"
+ },
+ "rev": 1
+}

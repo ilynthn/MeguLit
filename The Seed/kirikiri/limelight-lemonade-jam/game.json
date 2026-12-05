@@ -36,11 +36,13 @@
  "status": "verified",
  "slug": "limelight-lemonade-jam",
  "builds": [
-  "01f4d2af1a7d65aa9c52edc2448b5f0b95075085e730dc2599d1d3c8cf540952"
+  "01f4d2af1a7d65aa9c52edc2448b5f0b95075085e730dc2599d1d3c8cf540952",
+  "6fa87be4ca6a22aa68eb5714bba3f4819af640e747ad20da7d8a13324d5351ac"
  ],
  "match": {
   "exe": [
-   "limelight_lj_Crack.exe"
+   "limelight_lj_Crack.exe",
+   "limelight_lj.exe"
   ],
   "titles": [
    "ライムライト・レモネードジャム"
@@ -53,6 +55,12 @@
  "ext": {
   "versionPrints": {
    "01f4d2af1a7d65aa9c52edc2448b5f0b95075085e730dc2599d1d3c8cf540952": {
+    "head": "bc81b2f0e83765fb2357bcf6077c54ded579ab08e19e97f41a74a34d8b31f8e3",
+    "pe": "1.2.0.3@67514bbd",
+    "data": "5acf50bbbed57f50852d5e46d47581977f3a1f0b9719c9006f7db56fd48aee7c",
+    "pack": "3a74d9898d7e4a460e64ac11a3cae55cb11bc1cf1457aba5624c988004e70b75"
+   },
+   "6fa87be4ca6a22aa68eb5714bba3f4819af640e747ad20da7d8a13324d5351ac": {
     "head": "bc81b2f0e83765fb2357bcf6077c54ded579ab08e19e97f41a74a34d8b31f8e3",
     "pe": "1.2.0.3@67514bbd",
     "data": "5acf50bbbed57f50852d5e46d47581977f3a1f0b9719c9006f7db56fd48aee7c",
