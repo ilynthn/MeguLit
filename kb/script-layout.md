@@ -45,7 +45,7 @@ Rust 记录由 `engine/src/model.rs` 定义，经 `rust-reader.cjs` 转为语义
 
 其余已注册的离线读取器见 `services/original-engines/registry.cjs` 的 READERS。这里区分“注册了文本读取”和“有逐句窗口状态”。这些后端均待接逐句语义，窗口绑定、字形度量、画布三项都需从同一发行版核实。下列清单包含共享同一后端的引擎和按指纹选择的兼容读取器
 
-| ???? | ????? |
+| 离线入口 | 读取器标识 |
 |---|---|
 | Kogado (HyPack) | kogado |
 | SIA-Soft | sia |
@@ -54,10 +54,10 @@ Rust 记录由 `engine/src/model.rs` 定义，经 `rust-reader.cjs` 转为语义
 | Entis / Cotopha | entis |
 | Spike Chunsoft (WAD) | spike-wad |
 | Spike Chunsoft (DRV3) | drv3 |
-| CRIware (CPK / AFS) | mages-cpk?cpk |
+| CRIware (CPK / AFS) | mages-cpk、cpk |
 | minori (PAZ) | paz |
 | Nitroplus (NPK) | nitroplus-n4?nitro-npk |
-| Nitroplus (NPA) | nitro-pak?nitro-npa |
+| Nitroplus (NPA) | nitro-pak、nitro-npa |
 | Innocent Grey (IGA) | iga |
 | Musica (PAZ) | paz |
 | Bruns | bruns |
@@ -102,10 +102,10 @@ Rust 记录由 `engine/src/model.rs` 定义，经 `rust-reader.cjs` 转为语义
 | Leaf PAK | leaf-pak |
 | LC-ScriptEngine | lcse |
 | Wolf RPG | wolf |
-| Unity (Utage) | utage?unity-text?unity-assets |
+| Unity (Utage) | utage、unity-text、unity-assets |
 | Unity (Naninovel) | naninovel |
-| Unity (Yarn Spinner) | yarnspinner?unity-text?unity-assets |
-| Unity (Adventure Creator) | unity-text?unity-assets |
+| Unity (Yarn Spinner) | yarnspinner、unity-text、unity-assets |
+| Unity (Adventure Creator) | unity-text、unity-assets |
 | Visual Novel Maker | vnmaker |
 | Twine / SugarCube | twine |
 | WebGAL | webgal |
@@ -132,7 +132,7 @@ Rust 记录由 `engine/src/model.rs` 定义，经 `rust-reader.cjs` 转为语义
 | DDSystem | ddsystem |
 | SystemAoi | aoi |
 | KID Engine | kid |
-| Unity (Game Creator) | unity-text?unity-assets |
+| Unity (Game Creator) | unity-text、unity-assets |
 | Unity (Aokana) | aokana |
 | GameMaker | gamemaker |
 | SRPG Studio | srpg |
@@ -146,7 +146,7 @@ Rust 记录由 `engine/src/model.rs` 定义，经 `rust-reader.cjs` 转为语义
 | Java | java |
 | OHRRPGCE | ohrrpgce |
 | RE Engine (Capcom) | re-pak |
-| Unity | unity-text?naninovel?utage?yarnspinner?higurashi?capcom-msg?vgprompter?pwaat?unity-assets |
+| Unity | unity-text、naninovel、utage、yarnspinner、higurashi、capcom-msg、vgprompter、pwaat、unity-assets |
 | Suika 2 | plaintext |
 | NVList | plaintext |
 | VNDS | plaintext |
