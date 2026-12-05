@@ -11,8 +11,26 @@
  const rgb=c=>{const m=/rgba?\(([\d.]+),\s*([\d.]+),\s*([\d.]+)/.exec(c||'');return m?[+m[1],+m[2],+m[3]]:null;};
  const R=r=>({x:Math.round(r.left*10)/10,y:Math.round(r.top*10)/10,w:Math.round(r.width*10)/10,h:Math.round(r.height*10)/10});
  /* leaf text holders: a node whose own text nodes carry Japanese */
- function glyphHolders(){const out=[];const walker=document.createTreeWalker(document.body,NodeFilter.SHOW_TEXT);let t;
-  while((t=walker.nextNode())){const s=t.nodeValue;if(!s||!JP.test(s))continue;const el=t.parentElement;if(!el||el.closest('rt,script,style,#reader-status,[hidden]'))continue;let holder=out.find(x=>x.el===el);if(!holder){holder={el,text:''};out.push(holder);}holder.text+=s;}return out;}
+ function glyphHolders(){
+  const holders=new Map();
+  const walker=document.createTreeWalker(document.body,NodeFilter.SHOW_ELEMENT|NodeFilter.SHOW_TEXT,{
+   acceptNode(node){
+    if(node.nodeType===3)return NodeFilter.FILTER_ACCEPT;
+    if(node.matches('rt,script,style,#reader-status,[hidden]'))return NodeFilter.FILTER_REJECT;
+    // Reading a child's box in a transparent dialog can force Edge to lay out
+    // the entire form. None of its descendants reaches shown()'s opacity limit.
+    if(node.tagName==='DIALOG'&&opacity(node)<.05)return NodeFilter.FILTER_REJECT;
+    return NodeFilter.FILTER_SKIP;
+   }
+  });
+  let node;
+  while((node=walker.nextNode())){
+   if(!JP.test(node.nodeValue))continue;
+   const el=node.parentElement;
+   holders.set(el,(holders.get(el)||'')+node.nodeValue);
+  }
+  return [...holders].map(([el,text])=>({el,text}));
+ }
  function kindOf(el){/* an option's Chinese line sits inside the option: Chinese, not the option's Japanese */if(el.closest('.megulit-choice-cn'))return 'zh';/* an option itself (web/reader/modules/choice-overlay.js), not a container that only says options are up (megulit-choices-up, -covers-line) */if(el.closest('.megulit-choice,.megulit-choice-jp,.megulit-choice-layer'))return 'choice';if(el.closest('.megulit-cn-row,.megulit-cn-output,.megulit-zh,.megulit-choice-cn,.megulit-learning-notice'))return 'zh';if(el.closest('.megulit-first-run,.megulit-menu,[role="dialog"]'))return 'ui';if(el.closest('#megulit-place-extras'))return 'extra';if(el.closest('.megulit-art-text,[class*="art-text"]'))return 'art';if(el.closest('.sentence-text'))return 'line';if(el.closest('.megulit-page-lines'))return 'page';return 'other';}
  window.__replayProbe=function(){
   const b=window.__megulitChinese||{};const glyphs=[];
