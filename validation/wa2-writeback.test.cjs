@@ -55,3 +55,14 @@ test('the reader keeps one Japanese line when the selected Leaf callback returns
   hook.locatePage('空を 見た','live');
   assert.deepEqual(located, [text,'次の台詞'], 'ruby and layout whitespace still refer to the same line');
 });
+
+test('on a PC with no remembered stream, the line that makes the bridge choose its stream counts as drawn by the game', () => {
+  /* #1872 live 2026-12-06 22:11:52, stream memory removed: "auto-select EmbedLeaf (first dialogue stream of 3)" on the line
+     「空港に着いたときから、…」. Its write-back had been answered unchanged before the choice and no reply was reported, so the reader
+     logged "the write-back replaced the original (the reader draws it)" and drew a second Japanese line over the game's. */
+  const bridge = fs.readFileSync(path.join(__dirname, '..', 'native', 'HookBridge.cs'), 'utf8');
+  const select = bridge.indexOf('Diagnostic("auto-select "+c.name+" (first dialogue stream of "+Candidates.Count+")");');
+  assert.ok(select > 0);
+  const report = bridge.indexOf('ReportWriteback(tp,text,false);}', select);
+  assert.ok(report > select && report - select < 600, 'the selecting line is reported as not written back right where the stream is chosen');
+});
