@@ -109,6 +109,19 @@ test('发现书页：导入书架 → 确认 → 进书架在 MeguLit 里读；�
     await until('Boolean(document.querySelector(".nv-source-detail [data-source-download]"))');
   };
 
+  /* 弹窗一关就移出页面（以前等 close 事件排队派发才移，下一个弹窗先开时旧弹窗还留在页面里，测试和读屏都会读到它） */
+  assert.deepEqual(await run(`const { importDialog } = await import('/novel-import-dialog.js');
+    const esc = value => String(value);
+    const byCode = importDialog({ esc, kicker: 'a', title: 'b' });
+    byCode.close();
+    const afterCode = document.querySelectorAll('.nv-import-dialog').length;
+    const byButton = importDialog({ esc, kicker: 'a', title: 'b' });
+    byButton.actions([{ label: '取消', dismiss: true }]);
+    byButton.element.querySelector('[data-import-dismiss]').click();
+    const afterButton = document.querySelectorAll('.nv-import-dialog').length;
+    await byButton.closed;
+    return [afterCode, afterButton, byCode.open, byButton.open];`), [0, 0, false, false]);
+
   /* 书页：主按钮是「导入书架」，原站降为小链接，不再有「打开书页」大按钮 */
   await openCatalogBook(0);
   assert.deepEqual(await run(`const actions = document.querySelector('.nv-source-detail .nv-detail-actions');

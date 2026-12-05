@@ -13,7 +13,17 @@ export function importDialog({ esc, kicker, title, author }) {
   const body = dialog.querySelector('[data-import-body]');
   const actions = dialog.querySelector('[data-import-actions]');
   let open = true;
-  const closed = new Promise(resolve => dialog.addEventListener('close', () => { open = false; dialog.remove(); resolve(); }, { once: true }));
+  let settle;
+  const closed = new Promise(resolve => { settle = resolve; });
+  /* 关掉就当场移出页面：close 事件是排队派发的，等它的话下一个弹窗可能已经开了，旧弹窗还留在页面里。Esc 关的走事件 */
+  const finish = () => {
+    if (!open) return;
+    open = false;
+    if (dialog.open) dialog.close();
+    dialog.remove();
+    settle();
+  };
+  dialog.addEventListener('close', finish, { once: true });
   document.body.append(dialog);
   dialog.showModal();
 
@@ -38,13 +48,13 @@ export function importDialog({ esc, kicker, title, author }) {
         if (item.dismiss) button.dataset.importDismiss = '';
         if (item.id) button.dataset.importAction = item.id;
         button.onclick = async () => {
-          if (item.dismiss) { dialog.close(); return; }
+          if (item.dismiss) { finish(); return; }
           await item.run?.();
         };
         return button;
       }));
       actions.querySelector('.nv-glass-cta:not(.nv-glass-quiet)')?.focus({ preventScroll: true });
     },
-    close() { if (open) dialog.close(); },
+    close: finish,
   };
 }
