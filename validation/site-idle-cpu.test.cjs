@@ -56,9 +56,14 @@ test('a still visitor gets a still page: the hero video stops and the features s
   try {
     page.route(url => url.startsWith(origin) || url.startsWith('data:') ? null : 'abort');
     await page.c.send('Performance.enable');
+    /* CI 2026-12-05: the Windows runner has animations off, so headless Edge reports prefers-reduced-motion: reduce, and the
+       site keeps every video stopped for such a visitor (the hero never got a src and the wait below timed out). This test
+       is about a visitor with motion on, so it says so instead of inheriting the machine's setting. */
+    await page.c.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'no-preference' }] });
     await page.addInitScript(countFrames);
     await page.goto(`${origin}/?nointro`);
     await page.evaluate(() => document.querySelectorAll('dialog[open]').forEach(d => d.close()));
+    assert.equal(await page.evaluate(() => matchMedia('(prefers-reduced-motion: reduce)').matches), false, 'the page sees a visitor with motion on');
     const heroPlaying = () => page.evaluate(() => { const v = document.querySelector('.hero-video'); return !!v.getAttribute('src') && !v.paused; });
     await page.waitForFunction(() => { const v = document.querySelector('.hero-video'); return !!v.getAttribute('src') && !v.paused && v.currentTime > 0; }, undefined, { timeout: 30000 });
 
