@@ -1,5 +1,6 @@
 'use strict';
-// 2026-11-13 launch plate (user pick F1 切角·实心): every big primary / launch button shares one folded-corner plate.
+// 2026-11-13 launch plate (user pick F1 切角·实心): 启动游戏 is a folded-corner plate. Since 2026-12-06 every other primary is the
+// glass pill in controls-b.css (glass-dialogs.test.cjs checks the computed styles).
 const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path');
 const web=f=>fs.readFileSync(path.join(__dirname,'../web',f),'utf8');
 
@@ -8,9 +9,12 @@ test('launch-plate.css loads after controls-b.css and before settings-dict.css',
  assert.ok(b>0&&l>b&&d>l);
 });
 
-test('one plate covers launch, wizard, goal, Anki and dialog primaries; the big launch keeps its own size',()=>{
- const css=web('launch-plate.css');
- for(const s of ['button.primary','.dev-notice-actions button[data-ok]','[data-lg-ok]','.main .detail-actions>button.primary'])assert.ok(css.includes(s),s);
+test('the plate draws only 启动游戏; wizard, goal, Anki and dialog primaries are the glass pill',()=>{
+ const css=web('launch-plate.css'),glass=web('controls-b.css');
+ assert.ok(css.includes('.main .detail-actions>button.primary'));
+ assert.doesNotMatch(css,/:is\(button\.primary,\.g-btn\.primary/,'no other primary gets the plate');
+ for(const s of ['button.primary','.dev-notice-actions button[data-ok]:not(.notice-go)','[data-lg-ok]'])assert.ok(glass.includes(s),s);
+ assert.match(glass,/border-radius:999px!important;background:var\(--mgc-glass\)!important/);
  assert.match(css,/clip-path:polygon\(0 0,calc\(100% - var\(--fold\)\) 0,100% var\(--fold\)/);
  assert.match(css,/detail-actions>button\.primary:not\(\.icon-button\):not\(\.titlebar \*\):not\(\.mgl-x\)\{height:52px/);
  assert.match(css,/\[aria-busy=true\]::before\{inset:0 auto 0 0!important;height:100%!important;max-height:none!important;width:calc\(var\(--lp-progress,0\)\*100%\)/);

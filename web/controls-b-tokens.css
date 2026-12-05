@@ -20,6 +20,16 @@
  --mgc-serif:"Noto Serif SC","Noto Serif JP","Microsoft YaHei UI",serif;
  --mgc-ease:cubic-bezier(.19,1,.22,1);--mgc-t:.24s;
  --mgc-focus:2px solid var(--mgc-gold);--mgc-focus-halo:0 0 0 3px color-mix(in srgb,var(--mgc-gold) 11%,transparent),0 0 20px -2px color-mix(in srgb,var(--mgc-gold) 50%,transparent);
+ /* 2026-12-06 (user: 所有这种窗口 比如教程或者开屏公告 全部都用这种设计 红色的翻页按钮也是): every window is the 我的网盘 / NAS sheet —
+    18px plate with a hairline, a red glow from the top-left of its head — and every primary is a frosted glass pill that warms to red */
+ --mgc-dlg-r:18px;--mgc-dlg-line:var(--mgc-line-soft);--mgc-dlg-shadow:0 28px 70px rgba(0,0,0,.55);
+ --mgc-dlg-fill:linear-gradient(180deg,var(--mgc-plate-2),var(--mgc-plate));
+ --mgc-dlg-glow:radial-gradient(120% 160% at 0% 0%,color-mix(in srgb,var(--mgc-red) 20%,transparent),transparent 60%);
+ --mgc-glass:linear-gradient(180deg,color-mix(in srgb,var(--mgc-ink) 12%,transparent),color-mix(in srgb,var(--mgc-ink) 4%,transparent));
+ --mgc-glass-hot:linear-gradient(180deg,color-mix(in srgb,var(--mgc-red) 22%,transparent),color-mix(in srgb,var(--mgc-red) 8%,transparent));
+ --mgc-glass-line:color-mix(in srgb,var(--mgc-ink) 18%,transparent);--mgc-glass-line-hot:color-mix(in srgb,var(--mgc-red) 55%,transparent);
+ --mgc-glass-shadow:inset 0 1px 0 color-mix(in srgb,#fff 16%,transparent),0 10px 28px rgb(0 0 0 / .22);
+ --mgc-glass-shadow-hot:inset 0 1px 0 color-mix(in srgb,#fff 20%,transparent),0 12px 32px color-mix(in srgb,var(--mgc-red) 22%,transparent);
 }
 :root[data-theme=light]{
  --mgc-ground:#f4ede6;--mgc-plate:#fffaf5;--mgc-plate-2:#fbf4ee;--mgc-plate-hi:#f0e5dc;--mgc-well:#fffdfa;
@@ -27,5 +37,12 @@
  --mgc-line:rgba(60,30,30,.24);--mgc-line-soft:rgba(60,30,30,.08);
  --mgc-red:#a8232f;--mgc-red-hi:#bd2b38;--mgc-red-lo:#7d1820;--mgc-red-ink:#a8232f;--mgc-red-deep:#5e1219;
  --mgc-gold:#7a5800;--mgc-green:#2b7a52;--mgc-shadow:0 14px 34px rgba(60,30,20,.18);
+ --mgc-dlg-line:rgba(60,30,30,.12);--mgc-dlg-shadow:0 30px 80px rgba(60,30,20,.22);
+ --mgc-dlg-glow:radial-gradient(120% 160% at 0% 0%,color-mix(in srgb,var(--mgc-red) 11%,transparent),transparent 60%);
+ --mgc-glass:linear-gradient(180deg,rgba(255,255,255,.78),rgba(255,255,255,.46));
+ --mgc-glass-hot:linear-gradient(180deg,color-mix(in srgb,var(--mgc-red) 14%,#fff),color-mix(in srgb,var(--mgc-red) 6%,#fff));
+ --mgc-glass-line:rgba(60,30,30,.2);
+ --mgc-glass-shadow:inset 0 1px 0 #fff,0 8px 22px rgba(60,30,20,.12);
+ --mgc-glass-shadow-hot:inset 0 1px 0 #fff,0 10px 26px color-mix(in srgb,var(--mgc-red) 18%,transparent);
 }
 @media (prefers-reduced-motion:reduce){:root{--mgc-t:0s}}

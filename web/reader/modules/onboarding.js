@@ -37,8 +37,8 @@
 .mg-tour-hole[data-act]::after{animation-duration:1.4s}
 .mg-tour-hole[hidden]{display:none}
 @keyframes mg-tour-breathe{0%,100%{opacity:.35;transform:scale(1)}50%{opacity:1;transform:scale(1.015)}}
-.mg-tour-card{position:absolute;pointer-events:auto;box-sizing:border-box;width:min(380px,calc(100vw - 32px));padding:16px 18px 14px;border-radius:16px;
- background:linear-gradient(160deg,rgba(46,28,30,.95),rgba(22,14,16,.96));border:1px solid rgba(255,225,205,.13);
+.mg-tour-card{position:absolute;pointer-events:auto;box-sizing:border-box;width:min(380px,calc(100vw - 32px));padding:16px 18px 14px;border-radius:var(--mgc-dlg-r,18px);
+ background:var(--mgc-dlg-glow,none) 0 0/100% 140px no-repeat,linear-gradient(160deg,rgba(46,28,30,.95),rgba(22,14,16,.96));border:1px solid rgba(255,225,205,.13);
  box-shadow:0 24px 60px rgba(0,0,0,.55),inset 0 1px 0 rgba(255,235,220,.06);backdrop-filter:blur(18px) saturate(1.15);
  transition:left .32s var(--mgc-ease,ease),top .32s var(--mgc-ease,ease)}
 .mg-tour-head{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:10px}
@@ -65,14 +65,14 @@
 .mg-tour-ok::before{content:"✓";font-weight:700}
 .mg-tour-ok[hidden]{display:none}
 .mg-tour-nav{display:flex;gap:8px;align-items:center}
-.mg-tour-nav button{appearance:none;font:inherit;font-size:13px;height:32px;padding:0 14px;border-radius:999px;cursor:pointer;transition:filter .16s ease,background-color .16s ease,transform .12s ease}
+.mg-tour-nav button{appearance:none;font:inherit;font-size:13px;height:32px;padding:0 14px;border-radius:999px;cursor:pointer;transition:border-color .16s ease,background-color .16s ease,box-shadow .16s ease,transform .12s ease}
 .mg-tour-nav button:active{transform:scale(.97)}
 .mg-tour-nav [hidden]{display:none}
 .mg-tour-prev{border:1px solid rgba(240,229,218,.16);background:transparent;color:var(--mgc-ink-2,#b8a69a)}
 .mg-tour-prev:hover{background:rgba(255,255,255,.05);color:var(--mgc-ink,#f0e5da)}
-.mg-tour-next{border:0;color:#fff;background:linear-gradient(180deg,var(--mgc-red-hi,#d94550),var(--mgc-red,#c8323c));box-shadow:0 0 18px rgba(200,50,60,.45),inset 0 1px 0 rgba(255,255,255,.18)}
-.mg-tour-next:hover{filter:brightness(1.08)}
-.mg-tour-next::after{content:" ✦";font-size:11px}
+/* 下一步 is the frosted glass pill every MeguLit primary uses (2026-12-06, tokens in controls-b-tokens.css), warming to red on hover */
+.mg-tour-next{border:1px solid var(--mgc-glass-line);color:var(--mgc-ink,#f0e5da);font-weight:600;padding:0 18px;background:var(--mgc-glass);box-shadow:var(--mgc-glass-shadow);-webkit-backdrop-filter:blur(18px) saturate(1.5);backdrop-filter:blur(18px) saturate(1.5)}
+.mg-tour-next:hover{border-color:var(--mgc-glass-line-hot);background:var(--mgc-glass-hot);box-shadow:var(--mgc-glass-shadow-hot)}
 .mg-tour-wait{font-size:12.5px;color:#f3b9b4;display:flex;align-items:center;gap:7px}
 .mg-tour-wait::before{content:"";width:7px;height:7px;border-radius:50%;background:var(--mgc-red,#c8323c);box-shadow:0 0 0 0 rgba(200,50,60,.6);animation:mg-tour-ping 1.4s ease-out infinite}
 @keyframes mg-tour-ping{0%{box-shadow:0 0 0 0 rgba(200,50,60,.6)}100%{box-shadow:0 0 0 8px rgba(200,50,60,0)}}

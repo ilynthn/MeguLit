@@ -16,7 +16,7 @@ test('the box sits bottom left, level with the button row, in every page-1 layou
  const css=web('unify.css');
  assert.match(css,/"succ upd" "more upd" "\. note" "off act";align-items:start\}/);
  assert.equal((css.match(/"more" "off" "act"\}\}/g)||[]).length,2,'both one-column layouts keep the box above the buttons');
- assert.match(css,/>\.dev-notice-offbar\{grid-area:off;align-self:end;justify-self:stretch;[^}]*padding:16px 0 18px;position:sticky;bottom:0;z-index:2;background:linear-gradient\(to bottom,transparent,var\(--t-panel-base\) 16px\)\}/,'a band like the button row: text scrolls away under a fade, not under the box');
+ assert.match(css,/>\.dev-notice-offbar\{grid-area:off;align-self:end;justify-self:stretch;[^}]*padding:16px 0 18px;position:sticky;bottom:0;z-index:2;background:linear-gradient\(to bottom,transparent,var\(--mgc-plate\) 16px\)\}/,'a band like the button row: text scrolls away under a fade, not under the box');
  assert.match(css,/@media \(max-width:1000px\)\{[^{]*>\.dev-notice-offbar\{position:static;/,'one column: only the button row stays pinned');
  assert.match(css,/body \.dev-notice-off\{display:inline-flex;[^}]*color:var\(--g-gold,#edb56e\)/,'lit in the theme gold');
 });

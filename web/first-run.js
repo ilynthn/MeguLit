@@ -13,14 +13,14 @@ export function maybeFirstRun({gamesCount,api,invoke,locale,esc,toast,onDone}){
  if(gamesCount>0||seen()||document.querySelector('.first-run'))return;
  mark();
  const t=w[locale]||w.zh,folders=[];
- const dialog=document.createElement('dialog');dialog.className='first-run';
+ const dialog=document.createElement('dialog');dialog.className='game-dialog first-run';
  dialog.innerHTML=`<form method="dialog" class="first-run-card">
-  <h2>${esc(t.title)}</h2><p class="first-run-sub">${esc(t.sub)}</p>
-  <ul class="first-run-list" hidden></ul>
+  <div class="game-dialog-head"><h2>${esc(t.title)}</h2><p class="first-run-sub">${esc(t.sub)}</p></div>
+  <div class="first-run-body"><ul class="first-run-list" hidden></ul>
   <button type="button" class="g-btn first-run-pick" data-pick>${esc(t.pick)}</button>
   <p class="first-run-status" role="status"></p>
-  <div class="first-run-actions"><button type="button" class="secondary" data-later>${esc(t.later)}</button><button type="button" class="g-btn primary" data-scan disabled>${esc(t.scan)}</button></div>
-  <p class="first-run-hint">${esc(t.hint)}</p></form>`;
+  <p class="first-run-hint">${esc(t.hint)}</p></div>
+  <div class="dialog-actions first-run-actions"><button type="button" class="secondary text-button" data-later>${esc(t.later)}</button><button type="button" class="g-btn primary" data-scan disabled>${esc(t.scan)}</button></div></form>`;
  document.body.append(dialog);
  const list=dialog.querySelector('.first-run-list'),pick=dialog.querySelector('[data-pick]'),scan=dialog.querySelector('[data-scan]'),status=dialog.querySelector('.first-run-status');
  const draw=()=>{list.hidden=!folders.length;list.innerHTML=folders.map(f=>`<li title="${esc(f)}">${esc(f)}</li>`).join('');pick.textContent=folders.length?t.more:t.pick;scan.disabled=!folders.length;};

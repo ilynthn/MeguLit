@@ -58,7 +58,8 @@ html:not(#u):not(#v):not(#w):not(#x):not(#y) body .dev-notice-actions{display:fl
 html:not(#u):not(#v):not(#w):not(#x):not(#y) body .dev-notice-actions>button:last-child{margin-left:auto!important}
 @media (prefers-reduced-motion:no-preference){html body :is(.dev-notice-form>button.secondary,.dev-notice-actions>button.text-button){transition:background-color .15s,box-shadow .15s}}
 /* dialogs (goal picker, notice, feedback, profile): the same square sheet */
-html:not(#u):not(#v):not(#w):not(#x):not(#y) body :is(dialog.game-dialog,.lv-dialog,dialog.profile-panel,.lv-opt){border-radius:var(--t-radius)!important}
+html:not(#u):not(#v):not(#w):not(#x):not(#y) body .lv-opt{border-radius:var(--t-radius)!important}
+html:not(#u):not(#v):not(#w):not(#x):not(#y) body :is(dialog.game-dialog,.lv-dialog,dialog.profile-panel){border-radius:var(--mgc-dlg-r)!important}
 
 /* round 2: one N-level tag, square filters and chips, gold progress, red focus, mono kickers */
 html:not(#u):not(#v):not(#w):not(#x):not(#y) body .main :is(.word-jlpt,.ri-badge,.dh-w em){border-radius:0!important;background:transparent!important;border:0!important;font:600 10px/1.7 var(--t-mono)!important;letter-spacing:.1em!important;padding:0 6px!important;font-style:normal!important}
@@ -157,7 +158,7 @@ html[data-theme=light]:not(#u):not(#v):not(#w):not(#x):not(#y) body .about-page 
 /* light theme, every page: the grey / gold ink tokens are dark enough for small text on the light paper, and the surfaces that were drawn dark
    (dialogs, the news card, stat tiles, page tabs) take the light panel; light ink that was written for dark glass reads the text token */
 :root[data-theme=light]{--g-t3:#76604f;--g-gold:#8a5a24;--gold-accent:#8a5a24;--lb-ink-3:#76604f;--lb-gold:#8a5a24}
-html[data-theme=light]:not(#u):not(#v):not(#w):not(#x):not(#y) body :is(dialog.game-dialog,.lv-dialog){background:var(--t-panel-solid)!important;color:var(--t-text)!important}
+html[data-theme=light]:not(#u):not(#v):not(#w):not(#x):not(#y) body :is(dialog.game-dialog,.lv-dialog){color:var(--t-text)!important}
 html[data-theme=light]:not(#u):not(#v):not(#w):not(#x):not(#y) body :is(dialog.game-dialog,.lv-dialog) :is(h2,h3,li,p,kbd,nav button){color:var(--t-text)!important}
 html[data-theme=light]:not(#u):not(#v):not(#w):not(#x):not(#y) body :is(dialog.game-dialog,.lv-dialog) kbd{background:rgba(60,30,30,.06)!important}
 html[data-theme=light]:not(#u):not(#v):not(#w):not(#x):not(#y) body .main :is(.lb-tile,.tv-hot-news){background:var(--t-panel)!important}

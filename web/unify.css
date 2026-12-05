@@ -38,12 +38,13 @@ html:not(#u):not(#v) body .main :is(.gm-overview,.gm-stg,.ri-level,.about-qcard,
 
 html:not(#u):not(#v) body .main[data-kids~="tabs"]>.page-header{right:clamp(48px,4vw,64px)!important;z-index:7!important}
 
-/* ---- dialogs and panels: one glass sheet below the top bar, hairline frame, gold corner tick, the app's own buttons
+/* ---- dialogs and panels: one sheet below the top bar — since 2026-12-06 the 我的网盘 / NAS sheet: 18px corners, a hairline,
+   the plate gradient (tokens in controls-b-tokens.css), the app's own buttons
    (E446 / E450 sizes kept: the 54px request row, the tall notice with room for the update list) ---- */
 html:not(#u):not(#v) body :is(dialog.game-dialog,dialog.game-dialog.feedback-dialog,dialog.game-dialog.dev-notice,.lv-dialog,dialog.profile-panel){
- border:0!important;border-radius:2px!important;color:var(--g-t1,#f1e0d2);
- background:linear-gradient(var(--t-red),var(--t-red)) 0 0/14px 2px no-repeat,linear-gradient(var(--t-red),var(--t-red)) 0 0/2px 14px no-repeat,var(--u-glass-solid)!important;
- box-shadow:inset 0 1px 0 rgba(255,255,255,.07),inset 0 0 0 1px var(--u-line-2),0 40px 90px -30px #000!important;
+ border:0!important;border-radius:var(--mgc-dlg-r)!important;color:var(--mgc-ink);
+ background:var(--mgc-dlg-fill)!important;
+ box-shadow:inset 0 0 0 1px var(--mgc-dlg-line),var(--mgc-dlg-shadow)!important;
  -webkit-backdrop-filter:blur(24px) saturate(1.2);backdrop-filter:blur(24px) saturate(1.2)}
 html:not(#u):not(#v) body dialog.game-dialog[open]{inset:var(--titlebar-height,56px) 0 0 0;margin:auto;max-height:calc(100vh - var(--titlebar-height,56px) - 40px)!important}
 html:not(#u):not(#v) body dialog.game-dialog.dev-notice[open]{height:min(940px,calc(100vh - var(--titlebar-height,56px) - 40px))!important}
@@ -771,7 +772,7 @@ html:not(#u):not(#v) body .main .settings-content>div>.panel:first-child>h2:firs
    leaderboard grids become ruled lists ---- */
 html:not(#u):not(#v) body .workspace>.stage-cover .dtv-glyph{display:none!important}
 html:not(#u):not(#v) body :is(.leaderboard-page .lb-card,.main[data-kids~="dtv-bg"] .game-detail-content .panel,.about-qcard)::before{display:none!important}
-html:not(#u):not(#v) body :is(dialog.game-dialog,.lv-dialog,dialog.profile-panel){background:var(--u-glass-solid)!important}
+html:not(#u):not(#v) body :is(dialog.game-dialog,.lv-dialog,dialog.profile-panel){background:var(--mgc-dlg-fill)!important}
 html:not(#u):not(#v) body :is(button.primary,.g-btn.primary,.hero-play):not(.icon-button)::before{display:none!important}
 html:not(#u):not(#v) body :is(button.primary,.g-btn.primary,.hero-play):not(.icon-button){padding:0 26px!important;gap:0!important}
 html:not(#u):not(#v) body .leaderboard-page .leaderboard-ai{background:none!important;box-shadow:none!important;padding:0!important;font-size:11px;color:var(--g-t3,#a08a80)!important}
@@ -936,7 +937,7 @@ html:not(#u):not(#v):not(#w) body .dev-notice-page[data-page="1"]>.dev-notice-mo
 html:not(#u):not(#v):not(#w) body .dev-notice-page[data-page="1"]>.dev-notice-actions{grid-area:act;margin-top:22px!important}
 /* 以后不再提示: a band across the bottom left, level with the button row and sticky like it, so on a small window the text scrolls
    away under a fade instead of under the box; the box itself is lit in the accent so it is found */
-html:not(#u):not(#v):not(#w) body .dev-notice-page[data-page="1"]>.dev-notice-offbar{grid-area:off;align-self:end;justify-self:stretch;display:flex;align-items:center;min-height:auto;margin:0;padding:16px 0 18px;position:sticky;bottom:0;z-index:2;background:linear-gradient(to bottom,transparent,var(--t-panel-base) 16px)}
+html:not(#u):not(#v):not(#w) body .dev-notice-page[data-page="1"]>.dev-notice-offbar{grid-area:off;align-self:end;justify-self:stretch;display:flex;align-items:center;min-height:auto;margin:0;padding:16px 0 18px;position:sticky;bottom:0;z-index:2;background:linear-gradient(to bottom,transparent,var(--mgc-plate) 16px)}
 html:not(#u):not(#v):not(#w) body .dev-notice-off{display:inline-flex;align-items:center;gap:10px;min-height:44px;padding:0 18px;border:1px solid color-mix(in srgb,var(--g-gold,#edb56e) 60%,transparent);background:color-mix(in srgb,var(--g-gold,#edb56e) 12%,var(--t-panel-base,#1b1416));color:var(--g-gold,#edb56e);font-size:14px;letter-spacing:.04em;cursor:pointer;user-select:none;transition:background .2s,border-color .2s}
 html:not(#u):not(#v):not(#w) body .dev-notice-off:hover{background:color-mix(in srgb,var(--g-gold,#edb56e) 20%,var(--t-panel-base,#1b1416));border-color:var(--g-gold,#edb56e)}
 html:not(#u):not(#v):not(#w) body .dev-notice-off:has(input:checked){background:color-mix(in srgb,var(--g-gold,#edb56e) 24%,var(--t-panel-base,#1b1416));border-color:var(--g-gold,#edb56e)}
@@ -945,7 +946,7 @@ html:not(#u):not(#v):not(#w) body .dev-notice-off input{width:16px;height:16px;m
 /* 11-27 (user: 文字位置错了): the CJK fallback glyphs of the Sitka Text stack sit about 2px above the line box centre, so the label text looked higher than the tick box; nudge the text down to the box centre */
 html:not(#u):not(#v):not(#w) body .dev-notice-off span{display:block;line-height:1;transform:translateY(1.5px)}
 /* the request line as a single underlined field */
-html:not(#u):not(#v):not(#w) body dialog.game-dialog.dev-notice{background:linear-gradient(160deg,rgba(26,20,24,.97),rgba(13,11,14,.97))!important}
+html:not(#u):not(#v):not(#w) body dialog.game-dialog.dev-notice{background:var(--mgc-dlg-glow) 0 0/100% 180px no-repeat,var(--mgc-dlg-fill)!important}
 @media (max-width:900px){html:not(#u):not(#v):not(#w) body .dev-notice-page[data-page="1"]:not([hidden]){grid-template-columns:1fr;grid-template-areas:"top" "title" "sub" "text" "form" "rule" "status" "succ" "upd" "note" "more" "off" "act"}}
 html:not(#u):not(#v):not(#w) body .dev-notice-page[data-page="1"]>.guide-success li{display:block!important;position:relative;padding-left:44px!important}
 html:not(#u):not(#v):not(#w) body .dev-notice-page[data-page="1"]>.guide-success li::before{position:absolute;left:0;top:12px}
@@ -958,7 +959,8 @@ html:not(#u):not(#v):not(#w) body .dev-notice-page[data-page="1"]>.dev-notice-up
 /* ---- tutorial (notice page 2 and the Guide panel), editorial: the sections as a two-column spread, each opening
    with a large gold numeral and a serif heading, steps on ruled lines; updates as the same dated ledger ---- */
 html:not(#u):not(#v):not(#w) body dialog.game-dialog.guide-panel[open]{width:min(1040px,94vw)!important;padding:40px 48px 30px!important}
-html:not(#u):not(#v):not(#w) body :is(.guide-panel,.dev-notice-page[data-page="2"])>h2{font-size:clamp(34px,3.2vw,48px)!important;margin:6px 0 18px!important}
+/* 2026-12-06: the head of the 我的网盘 / NAS sheet — a 22px serif title, not a poster headline */
+html:not(#u):not(#v):not(#w) body :is(.guide-panel,.dev-notice-page[data-page="2"])>h2{font-size:22px!important;line-height:1.35!important;letter-spacing:.03em!important;margin:0 0 10px!important}
 html:not(#u):not(#v):not(#w) body .guide-steps{display:grid!important;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px 48px}
 html:not(#u):not(#v):not(#w) body .guide-steps .guide-section{margin:0!important;padding:18px 0 14px!important;border:0!important;border-top:1px solid var(--u-line-2)!important;background:none!important}
 html:not(#u):not(#v):not(#w) body .guide-steps .guide-section h3{display:flex;align-items:baseline;gap:14px;margin:0 0 10px!important;font-family:var(--g-serif,serif)!important;font-size:19px!important;font-weight:600!important}
@@ -1856,9 +1858,9 @@ html body .fx-flash{position:fixed;left:var(--x);top:var(--y);width:240px;height
 /* ---- start-up notice follows the window (user 2026-11-19: small windows cut the buttons off): the dialog is as large as the
    viewport allows, its page scrolls inside, the actions stay pinned to the bottom edge, two columns become one on a
    narrow window, and the three steps carry a small marker instead of 01 / 02 / 03 ---- */
-html:not(#u):not(#v):not(#w):not(#x) body dialog.game-dialog.dev-notice[open]{display:flex!important;flex-direction:column;width:min(1040px,calc(100vw - 32px))!important;height:auto!important;max-height:calc(100vh - var(--titlebar-height,56px) - 24px)!important;overflow:hidden!important;padding:36px 44px 0!important}
+html:not(#u):not(#v):not(#w):not(#x) body dialog.game-dialog.dev-notice[open]{display:flex!important;flex-direction:column;width:min(1040px,calc(100vw - 32px))!important;height:auto!important;max-height:calc(100vh - var(--titlebar-height,56px) - 24px)!important;overflow:hidden!important;padding:28px 36px 0!important}
 html:not(#u):not(#v):not(#w):not(#x) body dialog.game-dialog.dev-notice[open]>.dev-notice-page:not([hidden]){flex:1 1 auto!important;min-height:0!important;overflow-y:auto!important;overscroll-behavior:contain;padding-right:6px}
-html:not(#u):not(#v):not(#w):not(#x) body dialog.game-dialog.dev-notice .dev-notice-page[data-page="1"]>.dev-notice-actions{position:sticky;bottom:0;z-index:2;margin:0!important;padding:16px 0 18px;background:linear-gradient(to bottom,transparent,var(--t-panel-base) 16px)}
+html:not(#u):not(#v):not(#w):not(#x) body dialog.game-dialog.dev-notice .dev-notice-page[data-page="1"]>.dev-notice-actions{position:sticky;bottom:0;z-index:2;margin:0!important;padding:16px 0 18px;background:linear-gradient(to bottom,transparent,var(--mgc-plate) 16px)}
 html:not(#u):not(#v):not(#w):not(#x) body dialog.game-dialog.dev-notice .dev-notice-page:not([data-page="1"])>.dev-notice-actions{margin-top:0!important;padding:16px 0 18px}
 html:not(#u):not(#v):not(#w):not(#x) body .dev-notice-page[data-page="1"]>.guide-success li::before{content:"";width:7px;height:7px;top:calc(12px + .7em);left:15px;background:var(--g-gold);transform:rotate(45deg);font:0 serif}
 html:not(#u):not(#v):not(#w):not(#x) body .dev-notice-page[data-page="1"]>.guide-success li{padding-left:44px!important}

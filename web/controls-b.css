@@ -33,16 +33,23 @@ html:not(#mgc1):not(#mgc2):not(#mgc3):not(#mgc4):not(#mgc5):not(#mgc6):not(#mgc7
  &:disabled{border-style:dashed!important;color:var(--mgc-ink-3)!important}
  &::before,&::after{content:none!important}
 }
-/* primary: crimson plate; hover lifts 1px with a deep-red spine, press settles */
-& body :is(button.primary,.g-btn.primary,.hero-play):not(.icon-button):not(.titlebar *){
- position:relative;display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:var(--mgc-h);padding:0 18px;
- border:1px solid var(--mgc-red)!important;border-radius:var(--mgc-r)!important;background:var(--mgc-red)!important;color:#fff!important;
- font:600 14px/1 var(--mgc-ui)!important;letter-spacing:.04em!important;text-transform:none!important;box-shadow:none!important;
- transition:background-color var(--mgc-t) var(--mgc-ease),transform var(--mgc-t) var(--mgc-ease),box-shadow var(--mgc-t) var(--mgc-ease)!important;
- &:hover:not(:disabled){background:var(--mgc-red-hi)!important;border-color:var(--mgc-red-hi)!important;transform:translateY(-1px);box-shadow:inset 0 -2px 0 var(--mgc-red-lo)!important}
- &:active:not(:disabled){background:var(--mgc-red-lo)!important;border-color:var(--mgc-red-lo)!important;transform:scale(.98);box-shadow:none!important}
- &:disabled,&[aria-disabled=true]{background:transparent!important;border:1px dashed color-mix(in srgb,var(--mgc-ink) 25%,transparent)!important;color:var(--mgc-ink-3)!important;transform:none;opacity:1!important}
- &::before,&::after{content:none!important}
+/* primary: the frosted glass pill of the 我的网盘 / NAS sheet (2026-12-06 user: 红色的翻页按钮也是 就直接全用这种), in windows and on
+   pages alike; hover warms it to red. Only 启动游戏 keeps its crimson folded plate (launch-plate.css). Tokens: controls-b-tokens.css */
+& body :is(button.primary,.g-btn.primary,.hero-play,.g-blank .acts button.go,.v-index .mg-cta,.dialog-actions button.primary,.dev-notice-form>button.primary,.dev-notice-actions button[data-ok]:not(.notice-go),[data-lg-ok]):not(.icon-button):not(.titlebar *){
+ position:relative;isolation:isolate;display:inline-flex!important;align-items:center!important;justify-content:center!important;gap:8px!important;height:44px!important;min-height:44px!important;padding:0 28px!important;
+ border:1px solid var(--mgc-glass-line)!important;border-radius:999px!important;background:var(--mgc-glass)!important;color:var(--mgc-ink)!important;
+ -webkit-backdrop-filter:blur(18px) saturate(1.5)!important;backdrop-filter:blur(18px) saturate(1.5)!important;
+ font:600 15px/1 var(--g-serif,var(--mgc-serif))!important;letter-spacing:.06em!important;text-transform:none!important;text-shadow:none!important;
+ box-shadow:var(--mgc-glass-shadow)!important;clip-path:none!important;overflow:visible!important;filter:none!important;opacity:1!important;translate:none!important;scale:none!important;transform:none;cursor:pointer!important;
+ transition:border-color var(--mgc-t) var(--mgc-ease),background-color var(--mgc-t) var(--mgc-ease),box-shadow var(--mgc-t) var(--mgc-ease),transform var(--mgc-t) var(--mgc-ease)!important;
+ &:hover:not(:disabled){border-color:var(--mgc-glass-line-hot)!important;background:var(--mgc-glass-hot)!important;box-shadow:var(--mgc-glass-shadow-hot)!important}
+ &:active:not(:disabled){transform:scale(.97)}
+ &:disabled,&[aria-disabled=true]{background:transparent!important;border:1px dashed color-mix(in srgb,var(--mgc-ink) 25%,transparent)!important;color:var(--mgc-ink-3)!important;box-shadow:none!important;cursor:default!important}
+ &[aria-busy=true]{cursor:progress!important;color:var(--mgc-ink-2)!important}
+ &:focus-visible{outline:var(--mgc-focus)!important;outline-offset:3px!important}
+ & :not(svg):not(path){font-family:inherit!important;font-weight:inherit!important;letter-spacing:inherit!important}
+ & svg{width:14px;height:14px;flex:none}
+ &::before,&::after,& .primary-label::before,& .primary-label::after{content:none!important;display:none!important}
 }
 /* launch (game detail) and every other big primary plate: see launch-plate.css */
 /* danger: crimson text on a hairline; press is the deep blood plate with a left rule */

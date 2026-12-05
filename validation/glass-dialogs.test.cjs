@@ -1,0 +1,50 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+'use strict';
+/* 2026-12-06 (user: 所有这种窗口 比如教程或者开屏公告 全部都用这种设计 红色的翻页按钮也是): every window is the 我的网盘 / NAS
+   sheet (18px corners, hairline) and every primary is the frosted glass pill; only 启动游戏 keeps the crimson folded plate.
+   Real page, real stylesheets, real dialogs, computed styles in headless Edge. */
+const test=require('node:test'),assert=require('node:assert/strict');
+const fs=require('node:fs'),os=require('node:os'),path=require('node:path');
+const {startEdge,startWeb}=require('./library-views-perf.cjs');
+const hasEdge=[process.env.MEGULIT_EDGE,'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe',
+ 'C:/Program Files/Microsoft/Edge/Application/msedge.exe'].some(p=>p&&fs.existsSync(p));
+
+test('tutorial, confirm and first-run windows are rounded sheets with glass pill primaries; 启动游戏 keeps its plate',{skip:!hasEdge&&'Edge not installed'},async t=>{
+ const root=fs.mkdtempSync(path.join(os.tmpdir(),'megulit-glass-dialogs-'));let server,browser;
+ t.after(async()=>{await browser?.stop();server?.close();await fs.promises.rm(root,{recursive:true,force:true,maxRetries:10,retryDelay:150});});
+ server=await startWeb({call:async()=>{throw Error('OFFLINE');}});
+ browser=await startEdge(path.join(root,'edge'));
+ await browser.send('Page.navigate',{url:'http://127.0.0.1:'+server.address().port+'/'});
+ for(let i=0;i<80;i++){if(await browser.evaluate('document.readyState==="complete"&&[...document.styleSheets].length>40').catch(()=>false))break;await new Promise(r=>setTimeout(r,250));}
+ const read=theme=>browser.evaluate(`(async()=>{
+  document.querySelectorAll('dialog').forEach(d=>{try{d.close();}catch{}d.remove();});
+  document.documentElement.dataset.theme=${JSON.stringify(theme)};
+  const esc=s=>String(s),api=async()=>({});
+  const style=el=>{const s=getComputedStyle(el);return {radius:s.borderTopLeftRadius,clip:s.clipPath,image:s.backgroundImage,color:s.color,blur:s.backdropFilter,fontSize:s.fontSize};};
+  (await import('/nsfw.js')).confirmAdult({locale:'zh',esc});
+  const confirm=document.querySelector('dialog.nsfw-ask');
+  const out={confirm:style(confirm),confirmGo:style(confirm.querySelector('[data-yes]'))};confirm.close();confirm.remove();
+  (await import('/feedback-ui.js')).openGuide({api,locale:'zh',esc,toast:()=>{}});
+  const guide=document.querySelector('dialog.guide-panel');
+  Object.assign(out,{guide:style(guide),guideTitle:style(guide.querySelector(':scope>h2')),guideNext:style(guide.querySelector('[data-tour-next]'))});guide.close();guide.remove();
+  localStorage.clear();(await import('/first-run.js')).maybeFirstRun({gamesCount:0,api,invoke:async()=>null,locale:'zh',esc,toast:()=>{}});
+  const first=document.querySelector('dialog.first-run');first.querySelector('[data-scan]').disabled=false;
+  Object.assign(out,{first:style(first),firstGo:style(first.querySelector('[data-scan]'))});first.close();first.remove();
+  const main=document.createElement('div');main.className='main';main.innerHTML='<div class="detail-actions"><button type="button" class="primary">启动游戏</button></div>';
+  document.body.append(main);out.launch=style(main.querySelector('button'));main.remove();
+  out.ink=getComputedStyle(document.documentElement).getPropertyValue('--mgc-ink').trim();
+  return out;})()`);
+ for(const theme of ['dark','light']){
+  const s=await read(theme);
+  for(const k of ['confirm','guide','first'])assert.equal(s[k].radius,'18px',theme+' '+k+' window corners');
+  for(const k of ['confirmGo','guideNext','firstGo']){
+   assert.equal(s[k].radius,'999px',theme+' '+k+' is a pill');
+   assert.equal(s[k].clip,'none',theme+' '+k+' has no folded corner');
+   assert.match(s[k].image,/linear-gradient/,theme+' '+k+' glass fill');
+   assert.match(s[k].blur,/blur\(18px\)/,theme+' '+k+' frosted');
+  }
+  assert.match(s.confirmGo.color,theme==='light'?/rgb\(42, 26, 26\)/:/rgb\(240, 229, 218\)/,theme+' primary label is ink, not white on red');
+  assert.equal(s.guideTitle.fontSize,'22px',theme+' tutorial title is the sheet head, not a poster');
+  assert.match(s.launch.clip,/polygon/,theme+' 启动游戏 keeps its folded plate');
+ }
+});

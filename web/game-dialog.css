@@ -1,8 +1,9 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
 /* E281 (user: polish the add game dialog). Program first as one card, name below, same palette as the other dialogs. */
-dialog.game-dialog{width:min(560px,calc(100vw - 32px));max-width:none;padding:0;border-radius:18px;overflow:hidden;background:linear-gradient(180deg,#25191c 0%,#1b1517 100%);border:1px solid rgba(255,236,214,.1);color:#f1e4d8;box-shadow:0 28px 70px rgba(0,0,0,.55)}
-dialog.game-dialog .game-dialog-head{position:relative;padding:26px 28px 18px;background:radial-gradient(120% 140% at 0% 0%,rgba(200,48,60,.22),transparent 60%);border-bottom:1px solid rgba(255,236,214,.07)}
-dialog.game-dialog .game-dialog-kicker{display:block;margin-bottom:6px;font-size:11px;letter-spacing:.24em;text-transform:uppercase;color:#d98b84}
+/* 2026-12-06 the shell is the shared window (tokens in controls-b-tokens.css): the 我的网盘 / NAS sheet, its head glow and hairlines */
+dialog.game-dialog{width:min(560px,calc(100vw - 32px));max-width:none;padding:0;border-radius:var(--mgc-dlg-r);overflow:hidden;background:var(--mgc-dlg-fill);border:1px solid var(--mgc-dlg-line);color:var(--mgc-ink);box-shadow:var(--mgc-dlg-shadow)}
+dialog.game-dialog .game-dialog-head{position:relative;padding:22px 28px 16px;background:var(--mgc-dlg-glow);border-bottom:1px solid var(--mgc-dlg-line)}
+dialog.game-dialog .game-dialog-kicker{display:block;margin-bottom:6px;font-size:11px;letter-spacing:.2em;text-transform:uppercase;color:var(--mgc-red-ink)}
 dialog.game-dialog .game-dialog-head h2{margin:0;font-size:22px;letter-spacing:.03em}
 dialog.game-dialog .game-dialog-head p{margin:6px 0 0;font-size:13px;line-height:1.6;color:#bfae9f}
 dialog.game-dialog .game-form{display:flex;flex-direction:column;padding:20px 28px 0}
@@ -26,13 +27,18 @@ dialog.game-dialog input.game-name{height:46px;font-size:16px}
 dialog.game-dialog input::placeholder{color:#7d6f66}
 dialog.game-dialog .image-picker{display:flex;align-items:center;gap:12px}
 dialog.game-dialog .image-picker img{width:54px;height:76px;object-fit:cover;border-radius:8px;box-shadow:0 0 0 1px rgba(255,236,214,.1)}
-dialog.game-dialog .dialog-actions{display:flex;justify-content:flex-end;gap:10px;margin:24px -28px 0;padding:16px 28px;border-top:1px solid rgba(255,236,214,.07);background:rgba(0,0,0,.18)}
+dialog.game-dialog .dialog-actions{display:flex;justify-content:flex-end;gap:10px;margin:24px -28px 0;padding:16px 28px;border-top:1px solid var(--mgc-dlg-line);background:color-mix(in srgb,var(--mgc-ground) 30%,transparent)}
 @media (prefers-reduced-motion:reduce){dialog.game-dialog .exe-card{transition:none}}
+/* first run (把游戏放上书架): the same sheet, the folder list and picker in the body, 以后再说 / 开始扫描 in the foot */
+dialog.game-dialog.first-run .first-run-body{display:grid;justify-items:start;gap:10px;padding:20px 28px 0}
+dialog.game-dialog.first-run .first-run-list{justify-self:stretch;margin:0;padding:8px 12px;max-height:160px;overflow:auto;border:1px solid var(--mgc-dlg-line);border-radius:12px;list-style:none;font-size:12.5px;color:var(--mgc-ink-2)}
+dialog.game-dialog.first-run .first-run-list li{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;padding:3px 0}
+dialog.game-dialog.first-run :is(.first-run-status,.first-run-hint){margin:0;font-size:12.5px;line-height:1.6;color:var(--mgc-ink-3)}
+dialog.game-dialog.first-run .first-run-status:empty{display:none}
+dialog.game-dialog.first-run .first-run-actions{margin:22px 0 0}
 
 /* The startup card and its shade first paint together in their final state. */
 dialog.game-dialog.startup-notice:modal,dialog.game-dialog.startup-notice:modal::backdrop{animation:none}
-:root[data-theme=light] dialog.game-dialog{background:linear-gradient(180deg,#fbf6f1,#f3ebe3);border-color:rgba(168,50,63,.18);color:#2a1e1a;box-shadow:0 30px 80px rgba(60,30,20,.25)}
-:root[data-theme=light] dialog.game-dialog .game-dialog-head{background:radial-gradient(120% 140% at 0% 0%,rgba(200,48,60,.12),transparent 60%);border-color:rgba(60,30,20,.08)}
 :root[data-theme=light] dialog.game-dialog :is(.game-dialog-head p,.form-label){color:#6e4f47}
 :root[data-theme=light] dialog.game-dialog .exe-card{background:rgba(255,255,255,.6);border-color:rgba(120,60,50,.25)}
 :root[data-theme=light] dialog.game-dialog .exe-card-text small{color:#8a6e64}
