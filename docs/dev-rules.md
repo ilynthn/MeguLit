@@ -42,7 +42,7 @@
 
 ## 持续集成
 
-`.github/workflows/ci.yml` 包含 JavaScript 语法检查、原生组件构建（Windows）、`cargo check` 和三个测试分片。
+`.github/workflows/ci.yml` 包含 JavaScript 语法检查、原生组件构建（Windows）、`cargo check` 和四个 Windows 测试分片。分片按文件实测耗时分配，每台 runner 一次只运行一个测试文件。
 
 - 仓库未设置必需检查。合并前须确认全部检查已完成且通过，不得使用自动合并。
 - PR 的 CI 运行在与 `main` 合并后的代码上。处理失败时，先查看 TAP 输出中的 `not ok` 及用例名，再在同一 `main` 提交上复现，以区分本次改动与 `main` 上已有的失败。
