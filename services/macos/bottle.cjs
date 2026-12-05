@@ -8,12 +8,13 @@ const {promisify} = require('node:util');
 const execute = promisify(execFile);
 
 // The same distribution layout used by HookBridge to select its unified PE runtime.
-const payload = [
+const bridgePayload = [
   'native/HookBridge.exe', 'native/HookInjector32.exe', 'native/HookInjector64.exe', 'native/D3D9Probe.exe',
   'runtime/megulithook/MeguLitHost64.dll', 'runtime/megulithook/MeguLitHook32.dll',
   'runtime/megulithook/MeguLitHook64.dll', 'runtime/megulithook/LunaTmpFontLoader.dll',
   'runtime/megulithook/components.json'
 ];
+const payload = [...bridgePayload, 'native/WineWindow.exe'];
 
 function prefixForGame(executable, explicitPrefix) {
   if (!path.isAbsolute(executable) || path.extname(executable).toLowerCase() !== '.exe' ||
@@ -40,7 +41,7 @@ function ownDirectory(dir) {
 function deploy(root, prefix, withWindowQuery = false) {
   const drive = path.join(prefix, 'drive_c');
   if (!fs.lstatSync(drive).isDirectory()) throw Error('WINE_BRIDGE_DESTINATION_INVALID');
-  const names = withWindowQuery ? [...payload, 'native/WineWindow.exe'] : payload;
+  const names = withWindowQuery ? payload : bridgePayload;
   const files = names.map(name => {
     const src = path.join(root, name);
     if (!fs.statSync(src, {throwIfNoEntry:false})?.isFile()) throw Error('WINE_BRIDGE_MISSING');
