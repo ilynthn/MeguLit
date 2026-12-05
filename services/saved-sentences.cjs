@@ -72,7 +72,7 @@ function save(db,{gameId,bookId,bookTitle,text,translation,source}={},now=Date.n
  return {id,game_id:gameId,text,translation,created_at,source,saved:true,created:true};
 }
 /* root given: the sentence's scene picture (sentence-scenes.cjs) goes too once no other sentence uses it */
-function remove(db,{id,gameId,text}={},{root}={}){
+function remove(db,{id,gameId,bookId,text}={},{root}={}){
  const drop=n=>{
   const row=db.prepare(`SELECT game_id,original,${bookIdOf('')} book_id FROM saved_sentences WHERE id=?`).get(n);
   if(!row)return false;
@@ -87,19 +87,19 @@ function remove(db,{id,gameId,text}={},{root}={}){
   return true;
  };
  if(id!==undefined&&id!==null&&id!==''){const n=Number(id);if(!Number.isSafeInteger(n))throw Error('INVALID_SENTENCE');return {deleted:drop(n),saved:false};}
- const found=find(db,gameId?String(gameId):null,text);if(!found)return {deleted:false,saved:false};
+ const found=find(db,gameId?String(gameId):null,text,bookId);if(!found)return {deleted:false,saved:false};
  drop(found.id);return {deleted:true,saved:false,id:found.id};
 }
-function state(db,{gameId,text}={}){const found=find(db,gameId?String(gameId):null,text);return {saved:!!found,id:found?.id??null,source:found?.source||''};}
+function state(db,{gameId,bookId,text}={}){const found=find(db,gameId?String(gameId):null,text,bookId);return {saved:!!found,id:found?.id??null,source:found?.source||''};}
 /* 学习 → 句子: newest first, each with the words sent to Anki / the word list from that line (examples.text) */
 function list(db,{source}={}){
  const filter=SOURCES.includes(source)?' WHERE s.source=?':'';
  const rows=db.prepare(`SELECT s.id,s.game_id,s.text,s.translation,s.created_at,s.source,s.original,
    ${bookIdOf('s.')} book_id,COALESCE(n.title,${bookTitleOf('s.')},g.title) title,COALESCE(n.status='active',0) book_available,n.languages
-   FROM saved_sentences s LEFT JOIN games g ON s.game_id=g.id LEFT JOIN novels n ON n.id=${bookIdOf('s.')}`+filter+' ORDER BY s.created_at DESC,s.id DESC LIMIT 1000').all(...(filter?[source]:[]));
+   FROM visible_saved_sentences s LEFT JOIN games g ON s.game_id=g.id LEFT JOIN novels n ON n.id=${bookIdOf('s.')}`+filter+' ORDER BY s.created_at DESC,s.id DESC LIMIT 1000').all(...(filter?[source]:[]));
  const words=db.prepare(`SELECT v.id,v.spelling,v.reading,e.title FROM
-  (SELECT id,word_id,${pendingTitle} title FROM examples WHERE text=? AND game_id IS ? AND ${bookIdOf('')} IS ?) e
-  JOIN vocabulary v ON v.id=e.word_id ORDER BY e.id`);
+  (SELECT id,word_id,${pendingTitle} title FROM visible_examples WHERE text=? AND game_id IS ? AND ${bookIdOf('')} IS ?) e
+  JOIN visible_vocabulary v ON v.id=e.word_id ORDER BY e.id`);
  /* 2026-11-13 scene {file,hash,at}|null and source, the same fields as game_detail's sentences (the 学习 › 句子 hero and strip show the frame) */
  const {sceneOf}=require('./sentence-scenes.cjs');
  return rows.map(({original,...r})=>{

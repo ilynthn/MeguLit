@@ -131,7 +131,7 @@
  function chips(host,before,id,items,state){
   let bar=host.querySelector(':scope>.mg-subtabs[data-ac-id='+id+']');
   if(!bar){bar=mk('div','mg-subtabs',{role:'tablist','data-ac-id':id,'data-ac-added':''});before.before(bar);bar.style.setProperty('--mg-seg-cols',String(items.length<=4?items.length:Math.ceil(items.length/2)));
-   items.forEach((it,i)=>{const b=mk('button','',{type:'button',role:'tab','data-ac-added':''});b.onclick=()=>{state.i=i;paint();save();};bar.append(b);});
+   items.forEach((it,i)=>{const b=mk('button','',{type:'button',role:'tab','data-ac-added':''});/* a name that does not change with the language: the 新手引导 lights a sub-tab by it (onboarding-steps.js) */if(it.key)b.dataset.acKey=it.key;b.onclick=()=>{state.i=i;paint();save();};bar.append(b);});
    const sk='megulit-altt-subtab-'+id,save=()=>{try{localStorage.setItem(sk,String(state.i));}catch{}};
    try{const v=Number(localStorage.getItem(sk));if(Number.isInteger(v)&&v>=0&&v<items.length)state.i=v;}catch{}
    bar.addEventListener('keydown',e=>{const k=e.key;if(!['ArrowRight','ArrowLeft','Home','End'].includes(k))return;const n=k==='Home'?0:k==='End'?items.length-1:(state.i+(k==='ArrowRight'?1:items.length-1))%items.length;state.i=n;paint();save();bar.children[n].focus();bar.children[n].scrollIntoView({block:'nearest',inline:'nearest'});e.preventDefault();});}
@@ -169,10 +169,10 @@
   const groups=[jp,cn,en,modeBox2,ruby,pal,spc,gf,mt].filter(Boolean);
   const calNodes={sync:cal.querySelector(':scope>.megulit-game-style-sync'),pos:cal.querySelector(':scope>[data-calibration-position]'),bind:cal.querySelector('[data-calibration-window-bind]'),imp:cal.querySelector('.megulit-calibration-imports'),hist:cal.querySelector('.megulit-calibration-history')};
   if(V==='b'){
-   chips(text,groups[0],'text',groups.map(g=>({pane:true,label:()=>g.classList.contains('megulit-ac-mode')?I('显示方式'):strip(g.querySelector('summary')?.textContent),nodes:()=>[g]})),st.text);
+   chips(text,groups[0],'text',groups.map(g=>({pane:true,key:g===jp?'japanese':g===cn?'chinese':g===en?'english':g===modeBox2?'mode':g===ruby?'ruby':g===pal?'colours':g===spc?'spacing':g===gf?'font':'menu',label:()=>g.classList.contains('megulit-ac-mode')?I('显示方式'):strip(g.querySelector('summary')?.textContent),nodes:()=>[g]})),st.text);
       chips(cal,calNodes.sync||cal.firstElementChild,'cal',[
-    {label:()=>I('校准与位置'),nodes:()=>[calNodes.sync,calNodes.pos].filter(Boolean)},
-    {label:()=>I('导入与历史'),nodes:()=>[calNodes.imp,calNodes.hist].filter(Boolean)}],st.cal);
+    {key:'sync',label:()=>I('校准与位置'),nodes:()=>[calNodes.sync,calNodes.pos].filter(Boolean)},
+    {key:'imports',label:()=>I('导入与历史'),nodes:()=>[calNodes.imp,calNodes.hist].filter(Boolean)}],st.cal);
   }
   if(V==='b'&&calNodes.bind){
    let bar=cal.querySelector(':scope>.megulit-ac-bindbar');

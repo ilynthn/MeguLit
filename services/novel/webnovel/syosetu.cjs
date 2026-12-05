@@ -6,6 +6,7 @@
    目录 .p-eplist 下有链接的是话、没链接的是章名，按 .c-pager__item--last 翻页，没有目录的是短篇；
    正文取 .p-novel__body 里的 .js-novel-text 段落，空段保留为空行。这里按 MeguLit 的需要重写，并保留注音。 */
 const { attr, text, rubySegments, inner } = require('./html.cjs');
+const { japaneseSearchSpelling } = require('../forms.cjs');
 
 const ORIGIN = 'https://ncode.syosetu.com';
 const API = 'https://api.syosetu.com/novelapi/api/';
@@ -98,8 +99,13 @@ function create(fetcher) {
       const direct = ncodeOf(query);
       const params = new URLSearchParams({ out: 'json', lim: '20', of: 't-n-w-s-ga-nt-e', order: 'hyoka' });
       if (direct) params.set('ncode', direct); else params.set('word', query);
-      const { body } = await get(`${API}?${params}`, TTL.search);
-      return parseSearch(body);
+      const find = async () => parseSearch((await get(`${API}?${params}`, TTL.search)).body);
+      const items = await find();
+      if (direct || items.length) return items;
+      const japanese = japaneseSearchSpelling(query);
+      if (japanese === query) return items;
+      params.set('word', japanese);
+      return find();
     },
     async toc(id) {
       const ncode = ncodeOf(id);

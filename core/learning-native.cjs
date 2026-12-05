@@ -24,7 +24,8 @@ class LocalLearning{
  constructor(folder,onStatus=()=>{}){this.folder=folder;this.onStatus=onStatus;this.pending=new Map();this.serial=0;this.cache=new Map();this.readings=defaultReadingResolver();this.names=new Map();this.progress={stage:this.installed()?'ready':'idle',percent:this.installed()?100:null};}
  python(){const layout=require('./layout.cjs');if(process.platform==='darwin')return require('./macos-reading.cjs').python(layout.root);return fs.existsSync(layout.python)?layout.python:'python.exe';}
  runtimeFolder(){return require('./layout.cjs').reading;}
- installed(){return fs.existsSync(path.join(this.runtimeFolder(),'sudachidict_full/resources/system.dic'));}
+ installedFolder(){return process.platform==='darwin'?require('./macos-reading.cjs').installedFolder(require('./layout.cjs').root,this.runtimeFolder()):this.runtimeFolder();}
+ installed(){return fs.existsSync(path.join(this.installedFolder(),'sudachidict_full/resources/system.dic'));}
  status(){
   const installed=this.installed();
   const progress=installed?{stage:'ready',percent:100}:{stage:'idle',percent:null};
@@ -55,7 +56,7 @@ class LocalLearning{
   this.installing=job;return job;
  }
  async runInstall(force,packages,reporter){
-  const ready=!force&&await require('./python-installer.cjs').dictionariesReady(this.python(),this.runtimeFolder());
+  const ready=!force&&await require('./python-installer.cjs').dictionariesReady(this.python(),this.installedFolder());
   if(this.closed)throw Error('本地辞书已关闭');
   if(ready){this.progress={stage:'ready',percent:100};this.onStatus({learningProgress:this.progress,learningInstalled:true,learningMessage:'SudachiDict Full 已安装，离线词典可用'});return;}
   await require('./python-installer.cjs').ensurePip(this.python(),require('./layout.cjs').root);
@@ -421,7 +422,7 @@ class LocalLearning{
   const lemmaOf=(run)=>{const last=run[run.length-1],base=last.base_form||last.surface;return run.slice(0,-1).map(t=>t.surface).join('')+base;};
   if(command==='lookup_at_position'&&group){const index=groups.indexOf(group);let best=group;for(let a=Math.max(0,index-5);a<=index;a++){if(blankGroup(groups[a]))continue;let surface='',parts=[],run=[];for(let z=a;z<Math.min(groups.length,a+8);z++){const t=groups[z];if(z>a&&groups[z-1].end!==t.start&&[...text].slice(groups[z-1].end,t.start).join('').trim()||t.pos==='補助記号')break;if(blankGroup(t))continue;surface+=t.surface;run.push(t);parts.push(...(t.parts||[t]));if(surface.length>60)break;
     if(z<index||surface.length<=best.surface.length)continue;const key=this.index.has(surface)?surface:run.length>1&&this.index.has(lemmaOf(run))?lemmaOf(run):'';if(!key)continue;
-    const readings=[...new Set(this.index.get(key).flatMap(id=>this.byId.get(id).readings))];best={...groups[a],start:groups[a].start,end:t.end,surface,base_form:key,normalized:key,reading:readings.length===1?readings[0]:parts.map(p=>p.reading||'').join(''),parts,aux:[]};}}group=best;}
+    const readings=[...new Set(this.index.get(key).flatMap(id=>this.byId.get(id).readings))];best={...groups[a],start:groups[a].start,end:t.end,surface,base_form:key,normalized:key,reading:readings.length===1?readings[0]:parts.map(p=>p.reading||'').join(''),parts:parts.slice(),aux:[]};}}group=best;}
   if(command==='lookup_at_position'&&Number(args.skip)>0)return null;
   if(command==='lookup_at_position'&&group){const found=make(group);if(found.entries.length)return found;
    /* the clicked word and what follows it up to punctuation or a blank (舐め｜ん｜な｜し): the longest reading that covers the click */

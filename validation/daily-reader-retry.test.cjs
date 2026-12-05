@@ -7,7 +7,9 @@ test('switching back to translation retries an incomplete article without reopen
  const profile=fs.mkdtempSync(path.join(os.tmpdir(),'megulit-daily-reader-'));
  let browser;t.after(async()=>{try{await browser?.stop();}finally{await fs.promises.rm(profile,{recursive:true,force:true,maxRetries:10,retryDelay:150});}});
  browser=await startEdge(profile);
- const source=fs.readFileSync(path.join(__dirname,'../web/daily-view.js'),'base64');
+ /* the page has no server here: the module and the one it imports go in as data: URLs */
+ const lookupHost=fs.readFileSync(path.join(__dirname,'../web/lookup-host.js'),'base64');
+ const source=Buffer.from(fs.readFileSync(path.join(__dirname,'../web/daily-view.js'),'utf8').replace("from './lookup-host.js'","from 'data:text/javascript;base64,"+lookupHost+"'")).toString('base64');
  const result=await browser.evaluate(`(async()=>{
   const {openReader}=await import('data:text/javascript;base64,${source}'),notices=[];
   let calls=0,loaded;
@@ -52,14 +54,14 @@ test('daily reader in Edge reuses reader/modules/furigana.js splitReading and dr
  await browser.send('Page.navigate',{url:`http://127.0.0.1:${srv.address().port}/probe.html`});
  await new Promise(r=>setTimeout(r,200));
  const res=await browser.evaluate(`(async()=>{
-  const {paragraphHTML,selectionText}=await import('/daily-view.js');
+  const {paragraphHTML}=await import('/daily-view.js');const {textOf}=await import('/lookup-host.js');
   const esc=s=>String(s);
   const html=paragraphHTML({text:'新しい発表',tokens:[{s:'新しい',b:'新しい',r:'あたらしい'},{s:'発表',b:'発表',r:'はっぴょう'}]},esc);
   const out=document.getElementById('out');
   out.innerHTML='<p class="rd-ja">'+html+'</p>';
   const range=document.createRange();range.selectNodeContents(out.firstChild);
   const sel=getSelection();sel.removeAllRanges();sel.addRange(range);
-  return {hasSplit:typeof window.MeguLitFurigana?.splitReading,html,picked:selectionText(sel),raw:String(sel).trim()};
+  return {hasSplit:typeof window.MeguLitFurigana?.splitReading,html,picked:textOf(out.firstChild).text,raw:String(sel).trim()};
  })()`);
  assert.equal(res.hasSplit,'function');
  assert.match(res.html,/<ruby>新<rt>あたら<\/rt><\/ruby>しい/);

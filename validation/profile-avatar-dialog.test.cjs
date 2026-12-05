@@ -11,6 +11,7 @@ test('the profile avatar crop accepts clicks above the profile and displays the 
   browser=await startEdge(path.join(temp,'edge'));
   const base=`http://127.0.0.1:${server.address().port}`;
   await browser.send('Page.navigate',{url:base+'/background-crop.css'});
+  for(let i=0;i<100&&!(await browser.evaluate(`document.readyState==='complete'&&!!document.head&&location.pathname.endsWith('.css')`).catch(()=>false));i++)await new Promise(r=>setTimeout(r,50));
   const crop=await browser.evaluate(`(async()=>{
    for(const name of ['background-crop.css','controls.css','leaderboard.css']){
     const link=Object.assign(document.createElement('link'),{rel:'stylesheet',href:'/'+name});
@@ -38,6 +39,7 @@ test('the profile avatar crop accepts clicks above the profile and displays the 
    };
    window.profileToasts=[];
    const panel=await profile.openProfilePanel({api,locale:'en',esc:String,toast:message=>window.profileToasts.push(message)});
+   for(let i=0;i<100&&!panel.querySelector('[data-hero-avatar]');i++)await new Promise(r=>setTimeout(r,20));
    const button=panel.querySelector('[data-hero-avatar]');button.click();
    for(let i=0;i<100&&!document.querySelector('.avatar-crop');i++)await new Promise(r=>setTimeout(r,20));
    const box=document.querySelector('.avatar-crop');
@@ -89,24 +91,18 @@ test('the profile avatar crop accepts clicks above the profile and displays the 
     pictured:!!document.querySelector('[data-hero-avatar] img')};
   })()`);
   assert.deepEqual(rejection,{status:'rejected',noteVisible:true,message:'Picture not approved',pictured:false});
-  const unified=await browser.evaluate(`(async()=>{
-   document.querySelector('[data-edit-profile]').click();
-   const form=document.querySelector('.profile-identity-form');
-   form.elements.nickname.value='Third name';
-   form.querySelector('[data-picture]').click();
+  /* a refused name stays in its box with the reason, and Enter again saves it once it is accepted */
+  const refused=await browser.evaluate(`(async()=>{
    const wait=async predicate=>{for(let i=0;i<100&&!predicate();i++)await new Promise(r=>setTimeout(r,20));};
-   await wait(()=>document.querySelector('.avatar-crop [data-ok]'));
-   document.querySelector('.avatar-crop [data-ok]').click();
-   await wait(()=>!form.querySelector('img').hidden);
-   const before=window.uploads;
-   window.rejectRename=true;form.requestSubmit();
-   await wait(()=>!form.inert);
-   const retained=form.isConnected&&!form.querySelector('img').hidden&&form.elements.nickname.value==='Third name';
-   const previous=document.querySelector('[data-hero-name-text]').textContent;
-   window.rejectRename=false;window.uploadStatus='approved';form.requestSubmit();
-   await wait(()=>window.uploads===before+1&&!form.isConnected);
-   return {previous,retained,uploadsBeforeSubmit:before,uploadsAfterRetry:window.uploads,savedName:window.savedName};
+   document.querySelector('[data-hero-name]').click();
+   const input=document.querySelector('.profile-hero-name-input');input.value='Third name';
+   window.rejectRename=true;input.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',bubbles:true}));
+   await wait(()=>!document.querySelector('[data-card-error]').hidden);
+   const kept=input.isConnected&&input.value==='Third name'&&document.querySelector('[data-card-error]').textContent.length>0;
+   window.rejectRename=false;input.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',bubbles:true}));
+   await wait(()=>window.savedName==='Third name'&&!input.isConnected);
+   return {kept,savedName:window.savedName,shown:document.querySelector('[data-hero-name-text]')?.textContent,errorHidden:document.querySelector('[data-card-error]').hidden};
   })()`);
-  assert.deepEqual(unified,{previous:'New reader',retained:true,uploadsBeforeSubmit:2,uploadsAfterRetry:3,savedName:'Third name'});
+  assert.deepEqual(refused,{kept:true,savedName:'Third name',shown:'Third name',errorHidden:true});
  }finally{await browser?.stop();server?.close();try{fs.rmSync(temp,{recursive:true,force:true,maxRetries:10,retryDelay:150});}catch(error){if(!['EBUSY','EPERM','ENOTEMPTY'].includes(error?.code))throw error;}}
 });

@@ -8,8 +8,9 @@ const {DatabaseSync}=require('node:sqlite');
 function historyWords(rows,words){
  const db=new DatabaseSync(':memory:');
  try{
-  db.exec('CREATE TABLE games(id INTEGER PRIMARY KEY,title TEXT); CREATE TABLE reading_events(id INTEGER PRIMARY KEY,game_id INTEGER,text TEXT,read_at INTEGER)');
-  const game=db.prepare('INSERT INTO games VALUES(?,?)'),line=db.prepare('INSERT INTO reading_events VALUES(?,?,?,?)');
+  db.exec(require('../services/store.cjs').SCHEMA);
+ require('../services/visible-learning.cjs').install(db);
+  const game=db.prepare('INSERT INTO games(id,title) VALUES(?,?)'),line=db.prepare('INSERT INTO reading_events(id,game_id,text,read_at) VALUES(?,?,?,?)');
   rows.forEach((row,index)=>{
    const id=rows.length-index;
    game.run(id,row.title||'Fixture');

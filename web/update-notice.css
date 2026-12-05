@@ -20,6 +20,11 @@
 .upd-center .upd-x{width:36px;height:36px}
 .upd-card button:focus-visible,.upd-notes:focus-visible{outline:2px solid var(--u-gold);outline-offset:3px}
 .upd-card [hidden]{display:none}
+.upd-overview:not([hidden]){display:contents}
+.upd-confirm-details{margin-top:16px;color:var(--u-t2);font-size:14px;line-height:1.65}
+.upd-confirm-details ul{margin:0;padding-inline-start:1.4em}
+.upd-confirm-details li+li,.upd-confirm-details p+p{margin-top:8px}
+.upd-confirm-details p{margin:0}
 .upd-center .upd-keep{color:var(--u-t2)}
 @media(max-width:480px){.upd-card.upd-center{padding:22px}.upd-center .upd-notes{max-height:140px}}
 @media(prefers-reduced-motion:reduce){.upd-card button{transition:none}}

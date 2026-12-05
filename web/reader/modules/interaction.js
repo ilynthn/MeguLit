@@ -21,7 +21,7 @@
   window.__megulitHitRegionsRefresh?.(true);
  };
  let queued=false,last='';const watched=new WeakSet(),resize=new ResizeObserver(schedule);
- const NODES='.sentence-text:not(.megulit-art-row) .char-token,.megulit-page-lines>div,.megulit-inline-wait,.megulit-cn-output,.megulit-translation-char,.megulit-learning-notice,.megulit-first-run,.lookup-tooltip,.megulit-selection-card,.megulit-cn-dialog[open],.megulit-cn-dialog[data-leaving],.megulit-backlog[data-open],.megulit-backlog[data-leaving],.megulit-box-deco,.megulit-subtitle-drag-guide,.sentence-placeholder,.mg-select-pop,.megulit-qq-pop,.megulit-color-panel,.mg-cap-hit,.megulit-hook-permission-notice button,.megulit-hook-permission-notice label,.mg-tip,.mg-tour,body.megulit-ui-translation:not(.megulit-gal-bound) .sentence-window';/* 2026-11-13 the choice overlay (E407.2) paints only inside the window region: without its boxes here it was drawn but never seen */
+ const NODES='.sentence-text:not(.megulit-art-row) .char-token,.megulit-page-lines>div,.megulit-inline-wait,.megulit-cn-output,.megulit-translation-char,.megulit-learning-notice,.megulit-hook-notice,.megulit-shared-notice,.megulit-chinese-notice,.megulit-first-run,.lookup-tooltip,.megulit-selection-card,.megulit-cn-dialog[open],.megulit-cn-dialog[data-leaving],.megulit-backlog[data-open],.megulit-backlog[data-leaving],.megulit-box-deco,.megulit-subtitle-drag-guide,.sentence-placeholder,.mg-select-pop,.megulit-qq-pop,.megulit-color-panel,.mg-cap-hit,.megulit-hook-permission-notice,.mg-tip,.mg-tour,body.megulit-ui-translation:not(.megulit-gal-bound) .sentence-window';/* 2026-11-13 the choice overlay (E407.2) paints only inside the window region: without its boxes here it was drawn but never seen */
  // The lookup card and its dropdowns need the native pointer gate even when the game polls mouse buttons.
  const MENUS='.megulit-cn-dialog,.megulit-backlog,.mg-select-pop,.megulit-qq-pop,.megulit-color-panel,.megulit-subtitle-drag-guide,.megulit-selection-card';
  function movedTranslationScroll(node) {
@@ -32,22 +32,64 @@
  }
  /* 2026-11-26 (QQ #1130, p0: the wheel over the lookup popup advanced the game; wheel up over the line no longer opened the log):
     every lookup popup (the card and the word tooltip) owns the wheel over its box; over the line the log decides (backlog.js) */
- const LOOKUPS='.megulit-selection-card,.lookup-tooltip';
- window.__megulitResolveWheel=(id,x,y)=>{
-  const inLookup=[...document.querySelectorAll(LOOKUPS)].some(node=>{const style=getComputedStyle(node);if(style.visibility!=='visible'||style.display==='none')return false;
-   const box=node.getBoundingClientRect();return box.width&&box.height&&x>=box.left&&x<box.right&&y>=box.top&&y<box.bottom;});
-  const at=document.elementFromPoint(x,y),scroll=movedTranslationScroll(at),log=inLookup?'':window.__megulitChinese?.backlogWheelTarget?.(at)||'';
-  const panel=!!(inLookup||at?.closest(MENUS)||at?.closest(LOOKUPS)||scroll&&scroll.scrollHeight>scroll.clientHeight||log==='all');
-  window.__megulitTranslateRequest(JSON.stringify({type:'galWheelDecision',id,panel,panelUp:!panel&&log==='up'}));
- };
+ /* 2026-12-04 (owner: 「log、Alt+T 菜单、点读框这些地方，鼠标放上去了就不要影响游戏了」): the capsule is a MeguLit panel as well */
+ const CAPSULE='.mg-cap,.mg-cap-hit';
+ // Some visible reader surfaces deliberately let DOM pointer events through. Their painted box still owns the wheel.
+ const WHEEL_BOXES='.megulit-selection-card,.lookup-tooltip,.mg-tip,.megulit-learning-notice,.megulit-hook-notice,.megulit-chinese-notice,.megulit-shared-notice,.megulit-hook-permission-notice';
+ function wheelOwner(x,y) {
+  const at=document.elementFromPoint(x,y);
+  if(at?.closest(MENUS+','+CAPSULE+',.megulit-first-run,.mg-tour'))return {panel:true,panelUp:false};
+  for(const node of document.querySelectorAll(WHEEL_BOXES)){
+   const box=node.getBoundingClientRect();
+   if(x<box.left||x>=box.right||y<box.top||y>=box.bottom)continue;
+   const style=getComputedStyle(node);
+   if(style.visibility==='visible'&&style.display!=='none'&&style.opacity!=='0')return {panel:true,panelUp:false};
+  }
+  const scroll=movedTranslationScroll(at),log=window.__megulitChinese?.backlogWheelTarget?.(at)||'';
+  const panel=!!(scroll&&scroll.scrollHeight>scroll.clientHeight||log==='all');
+  return {panel,panelUp:!panel&&log==='up'};
+ }
+ window.__megulitResolveWheel=(id,x,y)=>{const owner=wheelOwner(x,y);window.__megulitTranslateRequest(JSON.stringify({type:'galWheelDecision',id,panel:owner.panel,panelUp:owner.panelUp}));};
+ /* 2026-12-04 (QQ, v1.4.29, ひぐらしのなく頃に奉: scrolling a long Weblio entry in the lookup card also advanced the game). The
+    bridge swallows the real wheel and asks above whose it was, but Unity reads the wheel from Raw Input, which Windows still gives
+    the foreground game after the mouse hook swallowed it. So the answer is told ahead of the wheel, for the place the pointer rests
+    on (1: every wheel is MeguLit's, 2: only an upward one, 0: the game's), and the game side drops it there
+    (services/reader.cjs galWheelHold, native/unitytext/WheelHold.cs). */
+ let pointerAt=null,wheelHeld=0;
+ function wheelHoldMode(at) {
+  const owner=at?wheelOwner(at.x,at.y):null;
+  return owner?.panel?1:owner?.panelUp?2:0;
+ }
+ function wheelHold(){const mode=wheelHoldMode(pointerAt);if(mode===wheelHeld)return;wheelHeld=mode;try{window.__megulitTranslateRequest(JSON.stringify({type:'galWheelHold',mode}));}catch{}}
+ for(const type of ['pointermove','pointerdown','pointerup'])document.addEventListener(type,e=>{pointerAt={x:e.clientX,y:e.clientY};wheelHold();},true);
+ /* the pointer left the reader window (onto the game, or off it) */
+ document.addEventListener('pointerout',e=>{if(!e.relatedTarget){pointerAt=null;wheelHold();}},true);
  /* 2026-11-26 (オルフレール, Ctrl fast-forward: one hooked line of 3996 characters, 8000 char tokens on the page; Cardinal r1/r2: the
     reader stopped answering for good after 89 s). Every mutation ran a report in a microtask and a report reads every token's style and
     boxes (110 ms for 8000 tokens): a typing line mutates every frame, so the page did nothing else. A report that took long holds the
     next one back by three times its cost (at most a quarter of the time goes to regions, whatever the page holds); a page of normal size
     (a report under 12 ms) reports at once as before. */
- let nextReport=0,reportTimer=0;const clock=()=>typeof performance==='object'&&performance?performance.now():Date.now();
- function runReport(){reportTimer=0;const t=clock();report();const now=clock(),cost=now-t;nextReport=cost>12?now+cost*3:0;}
- function schedule(){if(queued)return;queued=true;const wait=nextReport-clock();if(wait>0){if(!reportTimer)reportTimer=setTimeout(runReport,wait);}else queueMicrotask(runReport);}
+ let nextReport=0,reportTimer=0,reportFrame=0;const clock=()=>typeof performance==='object'&&performance?performance.now():Date.now();
+ function cancelScheduled(){if(reportTimer)clearTimeout(reportTimer);if(reportFrame)cancelAnimationFrame(reportFrame);reportTimer=reportFrame=0;}
+ function runReport(){cancelScheduled();if(!queued)return;const t=clock();report();/* a panel that opened or closed under a resting pointer */wheelHold();const now=clock(),cost=now-t;nextReport=cost>12?now+cost*3:0;}
+ function schedule(){
+  if(reportFrame){cancelScheduled();queued=false;}
+  if(queued)return;queued=true;
+  const wait=nextReport-clock();
+  if(wait>0)reportTimer=setTimeout(runReport,wait);
+  else queueMicrotask(runReport);
+ }
+ function onMutations(records){
+  // Only changes inside the open form can share its next frame. Window, drag
+  // and overlay changes need to reach the native pointer gate immediately.
+  const menuOnly=records?.length&&!document.hidden&&records.every(({target})=>
+   (target.nodeType===3?target.parentElement:target)?.closest?.('.megulit-cn-dialog[open] > form'));
+  if(!menuOnly){schedule();return;}
+  if(queued)return;
+  if(nextReport>clock()){schedule();return;}
+  queued=true;reportFrame=requestAnimationFrame(runReport);
+  reportTimer=setTimeout(runReport,32); // a WebView can stop producing frames
+ }
  /* 2026-11-19 (1.4.17 candidate, user: 「打字机效果…像运行了两遍…像被啃了一块走又恢复」, every game): a character the typewriter has
     just let in starts its 70 ms fade at opacity 0. Counted as invisible, it and its neighbour dropped out of the window region
     for one report; the bridge applies regions a few frames late, so the hole showed on letters already painted and swept
@@ -61,7 +103,10 @@
   if(!damage.isConnected)document.body.append(damage);const serial=++damageFrames;damage.style.opacity=damage.style.opacity==='1'?'.99':'1';
   requestAnimationFrame(()=>requestAnimationFrame(()=>{if(serial===damageFrames)damage.remove();}));}
  // force: send even if nothing changed (the native side dropped its regions, e.g. after binding a game).
- window.__megulitHitRegionsRefresh=force=>{if(force===true)last='';schedule();};
+ window.__megulitHitRegionsRefresh=force=>{
+  if(force===true){last='';nextReport=0;if(reportTimer||reportFrame){cancelScheduled();queued=false;}}
+  schedule();
+ };
  function menuBox(node){
   // offsetLeft/Top of a fixed element are viewport coordinates and ignore CSS transforms.
   if(node.offsetParent===null&&getComputedStyle(node).position==='fixed')return {left:node.offsetLeft,top:node.offsetTop,right:node.offsetLeft+node.offsetWidth,bottom:node.offsetTop+node.offsetHeight,width:node.offsetWidth,height:node.offsetHeight};
@@ -115,8 +160,8 @@
    const relay=!lookup&&node.matches('.megulit-backlog');
    if(right>x&&bottom>y){const leftPx=Math.floor(x*scale),topPx=Math.floor(y*scale);regions.push({x:leftPx,y:topPx,width:Math.ceil(right*scale)-leftPx,height:Math.ceil(bottom*scale)-topPx,menu:isMenu,...(lookup?{lookup:true}:{}),...(relay?{relay:true}:{})});}}}
   regions.sort((a,b)=>Number(a.menu)-Number(b.menu)||a.y-b.y||a.x-b.x);
-  const merged=[];for(const r of regions){const p=merged.at(-1);if(p&&!p.menu&&!r.menu&&Math.abs(p.y-r.y)<=2&&Math.abs(p.height-r.height)<=2&&r.x<=p.x+p.width+2&&r.x+r.width>=p.x-2){/* Union on both sides: a region sorted first only by a 1px higher top (the moved wait marker) used to keep its left edge and drop the whole Japanese line left of it. */const top=Math.min(p.y,r.y),bottom=Math.max(p.y+p.height,r.y+r.height),left=Math.min(p.x,r.x);p.width=Math.max(p.x+p.width,r.x+r.width)-left;p.x=left;p.y=top;p.height=bottom-top;}else merged.push({...r});}regions.splice(0,regions.length,...compact(merged));/* #1136: the relayed 对话记录 keeps a native press where a drag is native-only (its scrollbar, sliders, drop-downs) */if(bound)for(const log of document.querySelectorAll('.megulit-backlog[data-open]')){const spots=[],list=log.querySelector('.megulit-log-list');if(list&&list.scrollHeight>list.clientHeight){const r=list.getBoundingClientRect(),cs=getComputedStyle(list),br=parseFloat(cs.borderRightWidth)||0,w=Math.max(12,list.offsetWidth-list.clientWidth-(parseFloat(cs.borderLeftWidth)||0)-br)/* an overlay scrollbar takes no layout width but is still dragged at the edge */;if(w>0)spots.push({left:r.right-br-w,top:r.top,right:r.right-br,bottom:r.bottom});}for(const c of log.querySelectorAll('input[type=range],select'))spots.push(c.getBoundingClientRect());for(const r of spots){const x=Math.floor(Math.max(0,r.left)*scale),y=Math.floor(Math.max(0,r.top)*scale),right=Math.ceil(Math.min(innerWidth,r.right)*scale),bottom=Math.ceil(Math.min(innerHeight,r.bottom)*scale);if(right>x&&bottom>y)regions.push({x,y,width:right-x,height:bottom-y,menu:true,nativeSpot:true});}}/* E533: art-text translations are painted (window region) but pass the pointer to the game (pass): a title card or button under them stays clickable *//* 2026-11-15 choices (ruby + translation over the game's options) and the placed name plate / options (text-place.js) are painted the same way: the click reaches the game's own button */if(bound)for(const node of document.querySelectorAll('.megulit-hook-permission-notice,.megulit-art-item .megulit-art-cn,.megulit-form-label span,.megulit-art-reading,.megulit-choice,.megulit-choice-cn,.megulit-choice-buttons rt,#megulit-place-extras span,#megulit-page-ahead>i')){const r=node.getBoundingClientRect();if(!r.width||!r.height||regions.length>=250)continue;const x=Math.max(0,r.left-8),y=Math.max(0,r.top-6),right=Math.min(innerWidth,r.right+8),bottom=Math.min(innerHeight,r.bottom+6);if(right>x&&bottom>y)regions.push({x:Math.floor(x*scale),y:Math.floor(y*scale),width:Math.ceil((right-x)*scale),height:Math.ceil((bottom-y)*scale),menu:false,pass:true});}const lookupGrip=lookupGripBox(scale),message={type:'galHitRegions',regions,menuOpen,lookupDrag,lookupGrip};
+  const merged=[];for(const r of regions){const p=merged.at(-1);if(p&&!p.menu&&!r.menu&&Math.abs(p.y-r.y)<=2&&Math.abs(p.height-r.height)<=2&&r.x<=p.x+p.width+2&&r.x+r.width>=p.x-2){/* Union on both sides: a region sorted first only by a 1px higher top (the moved wait marker) used to keep its left edge and drop the whole Japanese line left of it. */const top=Math.min(p.y,r.y),bottom=Math.max(p.y+p.height,r.y+r.height),left=Math.min(p.x,r.x);p.width=Math.max(p.x+p.width,r.x+r.width)-left;p.x=left;p.y=top;p.height=bottom-top;}else merged.push({...r});}regions.splice(0,regions.length,...compact(merged));/* #1136: the relayed 对话记录 keeps a native press where a drag is native-only (its scrollbar, sliders, drop-downs) */if(bound)for(const log of document.querySelectorAll('.megulit-backlog[data-open]')){const spots=[],list=log.querySelector('.megulit-log-list');if(list&&list.scrollHeight>list.clientHeight){const r=list.getBoundingClientRect(),cs=getComputedStyle(list),br=parseFloat(cs.borderRightWidth)||0,w=Math.max(12,list.offsetWidth-list.clientWidth-(parseFloat(cs.borderLeftWidth)||0)-br)/* an overlay scrollbar takes no layout width but is still dragged at the edge */;if(w>0)spots.push({left:r.right-br-w,top:r.top,right:r.right-br,bottom:r.bottom});}for(const c of log.querySelectorAll('input[type=range],select'))spots.push(c.getBoundingClientRect());for(const r of spots){const x=Math.floor(Math.max(0,r.left)*scale),y=Math.floor(Math.max(0,r.top)*scale),right=Math.ceil(Math.min(innerWidth,r.right)*scale),bottom=Math.ceil(Math.min(innerHeight,r.bottom)*scale);if(right>x&&bottom>y)regions.push({x,y,width:right-x,height:bottom-y,menu:true,nativeSpot:true});}}/* E533: art-text translations are painted (window region) but pass the pointer to the game (pass): a title card or button under them stays clickable *//* 2026-11-15 choices (ruby + translation over the game's options; 2026-12-05 only what is painted: the invisible copy over the game's caption is no region, or a click on the caption never reached the game) and the placed name plate / options (text-place.js) are painted the same way: the click reaches the game's own button */if(bound)for(const node of document.querySelectorAll('.megulit-art-item .megulit-art-cn,.megulit-form-label span,.megulit-art-reading,.megulit-choice rt,.megulit-choice-cn,.megulit-choice-original .megulit-choice-jp,.megulit-choice-buttons rt,#megulit-place-extras span,#megulit-page-ahead>i')){const r=node.getBoundingClientRect();if(!r.width||!r.height||regions.length>=250)continue;const x=Math.max(0,r.left-8),y=Math.max(0,r.top-6),right=Math.min(innerWidth,r.right+8),bottom=Math.min(innerHeight,r.bottom+6);if(right>x&&bottom>y)regions.push({x:Math.floor(x*scale),y:Math.floor(y*scale),width:Math.ceil((right-x)*scale),height:Math.ceil((bottom-y)*scale),menu:false,pass:true});}const lookupGrip=lookupGripBox(scale),message={type:'galHitRegions',regions,menuOpen,lookupDrag,lookupGrip};
   const key=dragKey||JSON.stringify(message);if(key!==last){last=key;repaint();try{window.__megulitTranslateRequest(JSON.stringify(message));}catch{}try{missDiag(regions.filter(r=>!r.pass));}catch{}}
  }
- new MutationObserver(schedule).observe(document.documentElement,{subtree:true,childList:true,characterData:true,attributes:true,attributeFilter:['style','class','hidden','open','data-open','data-leaving','data-lookup-drag']});addEventListener('resize',schedule);document.addEventListener('scroll',schedule,true);document.addEventListener('transitionend',schedule,true);document.addEventListener('animationend',schedule,true);schedule();
+ new MutationObserver(onMutations).observe(document.documentElement,{subtree:true,childList:true,characterData:true,attributes:true,attributeFilter:['style','class','hidden','open','data-open','data-leaving','data-lookup-drag']});addEventListener('resize',schedule);document.addEventListener('scroll',schedule,true);document.addEventListener('transitionend',schedule,true);document.addEventListener('animationend',schedule,true);schedule();
 })();

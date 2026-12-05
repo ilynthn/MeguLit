@@ -1,0 +1,209 @@
+{
+ "schema": "megulit.unity-text-pack",
+ "version": 1,
+ "plugin": {
+  "file": "MeguLitUnityText.dll",
+  "source": "native/unitytext",
+  "commit": "94d04ad4d3acc5a58c03e5d394507128d81cb4a9",
+  "build": "native/unitytext/Build-UnityText.ps1"
+ },
+ "bepinex": {
+  "version": "5.4.23.6",
+  "archives": {
+   "x86": "a4024dafaca5d3784097e34b3c2921415030c0b461e52f30053ed8914be9622d",
+   "x64": "6c57a714a892efb4e9e1fef63d608a3391f30ec984031c465404e4ee381a0755"
+  }
+ },
+ "files": [
+  {
+   "path": "LICENSES.txt",
+   "size": 1144,
+   "sha256": "80bd83a2c3bd57158148c635bf6aa0c26e88e889ceca486cbf3a26e394cceca6"
+  },
+  {
+   "path": "MeguLitUnityText.dll",
+   "size": 44544,
+   "sha256": "b273167a1b2a828f0d0882f91fbf630b3f4f7752adf8771a8227d823c44a5415"
+  },
+  {
+   "path": "licenses/BepInEx-MIT.txt",
+   "size": 1062,
+   "sha256": "e6e534ef6f4347b6449407ee046a3d09cb0174c6f688c996ad0bed94b74b3933"
+  },
+  {
+   "path": "licenses/HarmonyX-MIT.txt",
+   "size": 1063,
+   "sha256": "7e54ab4766ef78637a05fb3454663a66de6bb960dbd4c7088890ed76b0844f36"
+  },
+  {
+   "path": "licenses/MeguLit-GPL-3.0.txt",
+   "size": 35825,
+   "sha256": "bfde1fd94c3b17b89fbbfa6321660c8284f631bf126db1e0a32c897944a842db"
+  },
+  {
+   "path": "licenses/Mono.Cecil-MIT.txt",
+   "size": 1098,
+   "sha256": "13d58ecbed676511c0c4c4009bff107025e50007ff5e7901dc562700ec62509e"
+  },
+  {
+   "path": "licenses/MonoMod-MIT.txt",
+   "size": 1080,
+   "sha256": "0b64833222e3c6a426ad29362d26334619fe02eaf2b89ea9c37805521896c920"
+  },
+  {
+   "path": "licenses/UnityDoorstop-LGPL-2.1.txt",
+   "size": 26526,
+   "sha256": "20c17d8b8c48a600800dfd14f95d5cb9ff47066a9641ddeab48dc54aec96e331"
+  },
+  {
+   "path": "x64/.doorstop_version",
+   "size": 5,
+   "sha256": "aab86e1db7618ee7d82b374862d73b7494e0267fa201410012a775de66f5eaba"
+  },
+  {
+   "path": "x64/BepInEx/core/0Harmony.dll",
+   "size": 204800,
+   "sha256": "1a21cc03424fc82c3dd1346905d16494536b9595ae4162228d99fb7c285c1031"
+  },
+  {
+   "path": "x64/BepInEx/core/0Harmony20.dll",
+   "size": 112640,
+   "sha256": "ee65b412b40ead89b1f27f8165e914af6783f5db49d2ef7ca0e6de4aca8f283f"
+  },
+  {
+   "path": "x64/BepInEx/core/BepInEx.Harmony.dll",
+   "size": 6656,
+   "sha256": "b937e529616bb27a0fa05162a710fea79c82da126e15fec34811040c0416c4fe"
+  },
+  {
+   "path": "x64/BepInEx/core/BepInEx.Preloader.dll",
+   "size": 46592,
+   "sha256": "80abc22c8d77622f1af422686749f572a8ee6606b922b8346fe110c0f628817c"
+  },
+  {
+   "path": "x64/BepInEx/core/BepInEx.dll",
+   "size": 129024,
+   "sha256": "780f175821781c14fdc349bf214603b7bab594ac556aecb1f6679b80248133f0"
+  },
+  {
+   "path": "x64/BepInEx/core/HarmonyXInterop.dll",
+   "size": 23552,
+   "sha256": "eafc025f3acf7ecd9fdc18c2309885f3feb452415d75a4f0fa058d993049b688"
+  },
+  {
+   "path": "x64/BepInEx/core/Mono.Cecil.Mdb.dll",
+   "size": 43008,
+   "sha256": "5896d1898f616701fff18f3b2c71e6b844d2390ef9f41e1c5fccce8cb27c698e"
+  },
+  {
+   "path": "x64/BepInEx/core/Mono.Cecil.Pdb.dll",
+   "size": 86528,
+   "sha256": "174db44a067f58561510af746f3caeb032037762c57a31c8d9ee32db25174984"
+  },
+  {
+   "path": "x64/BepInEx/core/Mono.Cecil.Rocks.dll",
+   "size": 27648,
+   "sha256": "54ac539fb5ddc8b44c0e9acd0fcb7324f89d1a072edf8ebc1b06dd691e3d3927"
+  },
+  {
+   "path": "x64/BepInEx/core/Mono.Cecil.dll",
+   "size": 339456,
+   "sha256": "7ae470288fff4a402899c254d0a76cefef55877f5c54f96e83c797cc5bb6e2f6"
+  },
+  {
+   "path": "x64/BepInEx/core/MonoMod.RuntimeDetour.dll",
+   "size": 105984,
+   "sha256": "40e49bb314391cd7bddc2644f8553eeba92c194b940836b103df16955c464e0c"
+  },
+  {
+   "path": "x64/BepInEx/core/MonoMod.Utils.dll",
+   "size": 187904,
+   "sha256": "9d1495f147ac93c4f81f84538c1a326e8f8a6aefc78d6289d798f3ce1162c5e9"
+  },
+  {
+   "path": "x64/doorstop_config.ini",
+   "size": 1460,
+   "sha256": "4d5c6dfa0f771c6a5b1b0c559aca0bd0ece7d08b08fff894708dc3b73ce73cfc"
+  },
+  {
+   "path": "x64/winhttp.dll",
+   "size": 26624,
+   "sha256": "0f39399eba05dea9419781187ae2a6b0555afcdf1859f1319b6213be7729013b"
+  },
+  {
+   "path": "x86/.doorstop_version",
+   "size": 5,
+   "sha256": "aab86e1db7618ee7d82b374862d73b7494e0267fa201410012a775de66f5eaba"
+  },
+  {
+   "path": "x86/BepInEx/core/0Harmony.dll",
+   "size": 204800,
+   "sha256": "1a21cc03424fc82c3dd1346905d16494536b9595ae4162228d99fb7c285c1031"
+  },
+  {
+   "path": "x86/BepInEx/core/0Harmony20.dll",
+   "size": 112640,
+   "sha256": "ee65b412b40ead89b1f27f8165e914af6783f5db49d2ef7ca0e6de4aca8f283f"
+  },
+  {
+   "path": "x86/BepInEx/core/BepInEx.Harmony.dll",
+   "size": 6656,
+   "sha256": "b937e529616bb27a0fa05162a710fea79c82da126e15fec34811040c0416c4fe"
+  },
+  {
+   "path": "x86/BepInEx/core/BepInEx.Preloader.dll",
+   "size": 46592,
+   "sha256": "80abc22c8d77622f1af422686749f572a8ee6606b922b8346fe110c0f628817c"
+  },
+  {
+   "path": "x86/BepInEx/core/BepInEx.dll",
+   "size": 129024,
+   "sha256": "780f175821781c14fdc349bf214603b7bab594ac556aecb1f6679b80248133f0"
+  },
+  {
+   "path": "x86/BepInEx/core/HarmonyXInterop.dll",
+   "size": 23552,
+   "sha256": "eafc025f3acf7ecd9fdc18c2309885f3feb452415d75a4f0fa058d993049b688"
+  },
+  {
+   "path": "x86/BepInEx/core/Mono.Cecil.Mdb.dll",
+   "size": 43008,
+   "sha256": "5896d1898f616701fff18f3b2c71e6b844d2390ef9f41e1c5fccce8cb27c698e"
+  },
+  {
+   "path": "x86/BepInEx/core/Mono.Cecil.Pdb.dll",
+   "size": 86528,
+   "sha256": "174db44a067f58561510af746f3caeb032037762c57a31c8d9ee32db25174984"
+  },
+  {
+   "path": "x86/BepInEx/core/Mono.Cecil.Rocks.dll",
+   "size": 27648,
+   "sha256": "54ac539fb5ddc8b44c0e9acd0fcb7324f89d1a072edf8ebc1b06dd691e3d3927"
+  },
+  {
+   "path": "x86/BepInEx/core/Mono.Cecil.dll",
+   "size": 339456,
+   "sha256": "7ae470288fff4a402899c254d0a76cefef55877f5c54f96e83c797cc5bb6e2f6"
+  },
+  {
+   "path": "x86/BepInEx/core/MonoMod.RuntimeDetour.dll",
+   "size": 105984,
+   "sha256": "40e49bb314391cd7bddc2644f8553eeba92c194b940836b103df16955c464e0c"
+  },
+  {
+   "path": "x86/BepInEx/core/MonoMod.Utils.dll",
+   "size": 187904,
+   "sha256": "9d1495f147ac93c4f81f84538c1a326e8f8a6aefc78d6289d798f3ce1162c5e9"
+  },
+  {
+   "path": "x86/doorstop_config.ini",
+   "size": 1460,
+   "sha256": "4d5c6dfa0f771c6a5b1b0c559aca0bd0ece7d08b08fff894708dc3b73ce73cfc"
+  },
+  {
+   "path": "x86/winhttp.dll",
+   "size": 22528,
+   "sha256": "a7dbf78f320144421fd964ef8d06c18b5b85ae419e7bda563360498f508185bd"
+  }
+ ]
+}

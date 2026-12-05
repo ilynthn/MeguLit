@@ -1,5 +1,6 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later
    学习统计（v1.0.5）：魔导书 × 毛玻璃。只作用于 .stg 内部。 */
+@import url('./novel-plain-cover.css');
 .stg{--stg-line:color-mix(in srgb,var(--gold-accent,#edb56e) 16%,transparent);--stg-rule:color-mix(in srgb,var(--gold-accent,#edb56e) 11%,transparent);--stg-t1:var(--g-t1,#f1e0d2);--stg-t2:var(--g-t2,#c3ab9c);--stg-t3:var(--g-t3,#8a746b);--stg-gold:var(--g-gold,var(--gold-accent,#edb56e));--stg-pink:#e0647e;
  max-width:1180px;margin:0 auto;padding:4px 0 48px;color:var(--stg-t1);font-size:14px}
 .stg .num{font-variant-numeric:tabular-nums}

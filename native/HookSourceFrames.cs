@@ -6,10 +6,80 @@ public sealed class HookSourceFrames{
  public void Clear(){Pending.Clear();}
  public List<string> Feed(string key,string input){
   string tail;Pending.TryGetValue(key,out tail);string data=(tail??"")+(input??"");var frames=new List<string>();int at=0;
-  while(true){int start=data.IndexOf('\x1e',at);if(start<0){Pending.Remove(key);break;}int end=data.IndexOf('\x1f',start+1);if(end<0){if(data.Length-start<=16000){if(Pending.Count>100)Pending.Clear();Pending[key]=data.Substring(start);}else Pending.Remove(key);break;}frames.Add(data.Substring(start+1,end-start-1));at=end+1;}
+  while(true){int start=data.IndexOf('\x1e',at);if(start<0){Pending.Remove(key);break;}int end=data.IndexOf('\x1f',start+1);if(end<0){if(data.Length-start<=16000){if(Pending.Count>100)Pending.Clear();Pending[key]=data.Substring(start);}else Pending.Remove(key);break;}/* a frame mark inside a frame: the frame before it lost its end on the way, and the text starts at the last mark */int inner=data.LastIndexOf('\x1e',end-1,end-start-1);if(inner>start)start=inner;frames.Add(data.Substring(start+1,end-start-1));at=end+1;}
   return frames;
  }
- public static bool SelfTest(){var p=new HookSourceFrames();if(p.Feed("a","\x1e前").Count!=0)return false;var a=p.Feed("a","半\x1f\x1e同じ。\x1f\x1e同じ。\x1f");if(a.Count!=3||a[0]!="前半"||a[1]!="同じ。"||a[2]!="同じ。")return false;return p.Feed("b","\x1e繰り返す。繰り返す。\x1f")[0]=="繰り返す。繰り返す。";}
+ public static bool SelfTest(){var p=new HookSourceFrames();if(p.Feed("a","\x1e前").Count!=0)return false;var a=p.Feed("a","半\x1f\x1e同じ。\x1f\x1e同じ。\x1f");if(a.Count!=3||a[0]!="前半"||a[1]!="同じ。"||a[2]!="同じ。")return false;var c=p.Feed("c","\x1e切れた\x1e次。\x1f\x1e後。\x1f");if(c.Count!=2||c[0]!="次。"||c[1]!="後。")return false;return p.Feed("b","\x1e繰り返す。繰り返す。\x1f")[0]=="繰り返す。繰り返す。";}
+}
+
+// Artemis IET's print commands for one page arrive as several draw calls: one per printed row, and inside a row a
+// glossary word or a run of Latin letters is a piece of its own. A piece is part of a page only where that page can be
+// cut: a one-character dialog button (「是」) that merely starts some page is the game's UI, not the page.
+public sealed class ArtemisIetPages{
+ public sealed class Index{public string[] lines{get;set;} public string roles{get;set;} public string[] who{get;set;} public Dictionary<string,string[]> glossary{get;set;}}
+ readonly HashSet<string> pages=new HashSet<string>(StringComparer.Ordinal);
+ // Page prefixes ending a row (whole pages included); prefixes ending inside a row, before or after a glossary word or Latin
+ // run, with the pages the script shows just before them; the prefixes a longer page goes on from.
+ readonly HashSet<string> rows=new HashSet<string>(StringComparer.Ordinal),continued=new HashSet<string>(StringComparer.Ordinal);
+ readonly Dictionary<string,HashSet<string>> inRow=new Dictionary<string,HashSet<string>>(StringComparer.Ordinal);
+ readonly HashSet<string> speakers=new HashSet<string>(StringComparer.Ordinal);
+ // Option label -> the pages its choice follows, and the labels drawn with it. 「…………」 is an option and also thousands of pages:
+ // it is a button right after its question, or next to another label of its choice (a panel, or a save slot's summary).
+ readonly Dictionary<string,HashSet<string>> buttonsAfter=new Dictionary<string,HashSet<string>>(StringComparer.Ordinal),mates=new Dictionary<string,HashSet<string>>(StringComparer.Ordinal);
+ string prefix="",lastPage="",lastPiece="";
+ public ArtemisIetPages(Index index,string[] original){
+  string before="";
+  for(int i=0;i<index.lines.Length;i++){
+   string[] words;if(index.glossary==null||!index.glossary.TryGetValue(i.ToString(),out words))words=new string[0];
+   if(index.roles[i]=='b'&&!String.IsNullOrWhiteSpace(original[i]))before=AddPage(index.lines[i],words,before);
+   if(index.roles[i]=='c'){
+    int q=i-1;while(q>=0&&index.roles[q]=='c')q--;
+    Add(buttonsAfter,Flat(index.lines[i]),q>=0?Flat(index.lines[q]):"");
+    for(int m=q+1;m<index.lines.Length&&index.roles[m]=='c';m++)Add(mates,Flat(index.lines[i]),Flat(index.lines[m]));
+   }
+   if(index.who!=null&&index.who[i]!="")speakers.Add(index.who[i]);
+  }
+ }
+ static string Flat(string line){return line.Replace("\n","").Replace("\r","");}
+ static bool Latin(char c){return c<='ɏ';}
+ static void Add(Dictionary<string,HashSet<string>> table,string key,string value){HashSet<string> set;if(!table.TryGetValue(key,out set))table[key]=set=new HashSet<string>(StringComparer.Ordinal);set.Add(value);}
+ string AddPage(string line,string[] words,string before){
+  var text=new System.Text.StringBuilder();var ends=new SortedSet<int>();var inside=new SortedSet<int>();
+  foreach(char c in line){if(c=='\r')continue;if(c=='\n'){ends.Add(text.Length);continue;}if(text.Length>0&&Latin(c)!=Latin(text[text.Length-1]))inside.Add(text.Length);text.Append(c);}
+  string page=text.ToString();ends.Add(page.Length);
+  foreach(string w in words)if(!String.IsNullOrEmpty(w))for(int at=page.IndexOf(w,StringComparison.Ordinal);at>=0;at=page.IndexOf(w,at+1,StringComparison.Ordinal)){inside.Add(at);inside.Add(at+w.Length);}
+  pages.Add(page);
+  foreach(int s in ends)if(s>0){string cut=page.Substring(0,s);rows.Add(cut);if(s<page.Length)continued.Add(cut);}
+  foreach(int s in inside)if(s>0&&!ends.Contains(s)){string cut=page.Substring(0,s);Add(inRow,cut,before);continued.Add(cut);}
+  return page;
+ }
+ bool Cut(string value){return rows.Contains(value)||inRow.ContainsKey(value);}
+ // A page starts with a whole row anywhere; with a piece cut inside its first row only right after the page the script shows before it.
+ bool Starts(string text){HashSet<string> before;return rows.Contains(text)||inRow.TryGetValue(text,out before)&&before.Contains(lastPage);}
+ bool Button(string text){HashSet<string> after,with;return buttonsAfter.TryGetValue(text,out after)&&(!pages.Contains(text)||after.Contains(lastPage)||mates.TryGetValue(text,out with)&&with.Contains(lastPiece));}
+ public static bool SelfTest(){
+  var index=new Index{lines=new[]{"話がある。\n駅（Station）で待つ。","次の頁だ。","その【教国】の話だ。","是教国の話か。","駅へ行く？","駅へ行く","……","……"},
+   roles="bbbbbccb",who=new[]{"語り手","","","","","","",""},glossary=new Dictionary<string,string[]>{{"2",new[]{"教国"}},{"3",new[]{"教国"}}}};
+  var pages=new ArtemisIetPages(index,index.lines);
+  return !pages.BodyPiece("語り手")&&pages.BodyPiece("話がある。")&&pages.BodyPiece("駅（")&&pages.BodyPiece("Station")&&
+   pages.BodyPiece("）で待つ。")&&!pages.BodyPiece("是")&&!pages.BodyPiece("否")&&pages.BodyPiece("次の頁だ。")&&
+   pages.BodyPiece("その【")&&pages.BodyPiece("教国")&&pages.BodyPiece("】の話だ。")&&pages.BodyPiece("是")&&pages.BodyPiece("教国")&&pages.BodyPiece("の話か。")&&
+   pages.BodyPiece("駅へ行く？")&&!pages.BodyPiece("駅へ行く")&&!pages.BodyPiece("……")&&!pages.BodyPiece("……")&&
+   !pages.BodyPiece("語り手")&&pages.BodyPiece("次の頁だ。")&&pages.BodyPiece("……")&&
+   !pages.BodyPiece("『選択肢』")&&!pages.BodyPiece("駅へ行く")&&!pages.BodyPiece("……");
+ }
+ public bool BodyPiece(string text){bool body=Piece(text);lastPiece=text;return body;}
+ bool Piece(string text){
+  if(text.Length==0){prefix="";return false;}
+  string next=prefix+text;
+  if(prefix.Length==0||!Cut(next)){
+   if(speakers.Contains(text)||Button(text)||!Starts(text)){prefix="";return false;}
+   next=text;
+  }
+  if(pages.Contains(next))lastPage=next;
+  prefix=continued.Contains(next)?next:"";
+  return true;
+ }
 }
 
 // LunaHost may flush multiple successive embed callbacks as one unmarked string.

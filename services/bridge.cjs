@@ -19,9 +19,17 @@ function compareSiteUpdates(a,b){
   const x=version(a),y=version(b);
   return x[0]-y[0]||x[1]-y[1]||x[2]-y[2]||String(a[0]?.date||'').localeCompare(String(b[0]?.date||''));
 }
+function readUpdateRows(file){
+  try { const rows=JSON.parse(fs.readFileSync(file,'utf8'));return Array.isArray(rows)?rows.slice(0,300):[]; } catch { return []; }
+}
+function localSiteUpdates(){
+  const shipped=readUpdateRows(path.join(root,'setup','site-updates.json'));
+  const cached=readUpdateRows(path.join(root,'data','cache','site-updates.json'));
+  return compareSiteUpdates(shipped,cached)>0?shipped:cached;
+}
 async function readSiteUpdates(){
   const file=path.join(root,'data','cache','site-updates.json');
-  let cached=[];try{const rows=JSON.parse(fs.readFileSync(file,'utf8'));if(Array.isArray(rows))cached=rows;}catch{}
+  const cached=localSiteUpdates();
   const responses=await Promise.allSettled(siteUpdatesUrls.map(async url=>{
     const response=await fetch(url,{cache:'no-store',signal:AbortSignal.timeout(10000)});
     if(!response.ok)return [];
@@ -190,7 +198,9 @@ async function launch(db,id,runtime=null,windowsLaunch=false,{retried=false,redi
   }
   /* owner test entries (private Steam / publisher) keep the installed engine code */
   if (!processQueryFailed && focused === 'absent' && runtime && !privateLaunchPolicy && !require('../core/library-mode.cjs').libraryOnly(root)) {
-    componentGame = require('./adapt-components.cjs').start(root, gameProcessExe, profile.engine || game.engine);
+    componentGame = require('./adapt-components.cjs').start(root, gameProcessExe, profile.engine || game.engine, {
+      resolveWork:() => require('./game-detail.cjs').workIdentity(root, game, original).vndbId
+    });
   }
   trace('launch-request',{windowsLaunch});markLaunch(id,'request');
   /* a Windows feature install window the game still opens is closed at once (the game goes on as if it was cancelled);
@@ -439,15 +449,39 @@ function findAnki(runtime){
 async function dispatch(request,runtime=null) {
   if(request.action==='site_updates'){
     /* Return the freshest result this time, even when a faster mirror or the disk cache lags behind. */
-    siteUpdatesPending??=readSiteUpdates().finally(()=>{siteUpdatesPending=null;});
-    const rows=await siteUpdatesPending;
+    const rows=request.localOnly?localSiteUpdates():await (siteUpdatesPending??=readSiteUpdates().finally(()=>{siteUpdatesPending=null;}));
     return compareSiteUpdates(rows,[request.cachedHead,request.cachedRelease].filter(Boolean))<0?[]:rows;
   }
   if(String(request.action).startsWith('disc_'))return await require('./disc-install.cjs').handle(root,request,runtime,values=>dispatch({action:'save_game',...values},runtime));
+  if(request.action==='remote_game_library'){
+    if(!runtime)throw Error('PERSISTENT_RUNTIME_REQUIRED');
+    runtime.remoteGames??=new(require('./remote-games/index.cjs').RemoteGames)(root,{onAdded:id=>{
+      runtime.emit('library-updated',{id});runtime.metadata().enqueue([id]);
+      require('./torch-receive.cjs').enqueue(root,[id],{force:true,priority:'user'});
+    }});
+    return runtime.remoteGames.handle(request);
+  }
   if(request.action==='backup_export')return require('./backup.cjs').exportBackup(root,request.path);
   if(request.action==='backup_preview')return require('./backup.cjs').previewBackup(root,request.path);
   if(request.action==='backup_discard')return require('./backup.cjs').discardBackup(root,request.id);
-  if(request.action==='backup_apply'){runtime?.reader?.stop();if(runtime){runtime.reader=null;runtime.libraryManager=null;}return require('./backup.cjs').applyBackup(root,request.id);}
+  if(request.action==='backup_apply'){
+    if(runtime?.reader){
+      await runtime.reader.stop();
+      runtime.reader=null;
+    }
+    const imports=require('./novel/import-folders.cjs');
+    await imports.stop(runtime);
+    try{
+      const restored=require('./backup.cjs').applyBackup(root,request.id);
+      if(runtime){
+        runtime.libraryManager=null;
+        runtime.libraryOnlyState=undefined;
+        runtime.remoteGames=null;
+      }
+      require('./novel/hosted/index.cjs').invalidate(runtime,root);
+      return restored;
+    }finally{imports.resume(root,runtime);}
+  }
   if(request.action==='history_translate'){if(!runtime)throw Error('RUNTIME_REQUIRED');return runtime.history().ensure(Number(request.id));}
   /* E378 account + cloud sync (services/account.cjs); opens the store itself */
   if(String(request.action).startsWith('account_'))return await require('./account.cjs').handle(root,request);
@@ -469,8 +503,9 @@ async function dispatch(request,runtime=null) {
       case 'library_scan':case 'library_find_steam':case 'reader_bootstrap':if(!runtime)throw Error('PERSISTENT_RUNTIME_REQUIRED');return runtime.call(request);
       case 'reader_status':case 'reader_health':case 'reader_detach':case 'reader_attach':case 'reader_message':case 'reader_invoke':case 'model_status':case 'game_memory_get':case 'game_memory_edit':case 'model_advice':case 'local_models':case 'model_download':case 'model_cancel':case 'pack_status':case 'pack_download':case 'pack_cancel':case 'local_start':case 'local_stop':case 'runtime_download':case 'runtime_cancel':case 'speakers':case 'speakers_cached':case 'speech_status':case 'speech_preview':case 'sentence_voice':case 'sentence_voice_has':case 'kana_speak':case 'tokenize':case 'translate_preview':
         if(!runtime)throw Error('PERSISTENT_RUNTIME_REQUIRED');return await runtime.call(request);
-      case 'home': try{require('./import-source.cjs').backfill(db);}catch{}return store.home(db,root);
-      case 'novel_reveal_file':case 'novel_download_settings':case 'novel_shelf':case 'novel_scan':case 'novel_import':case 'novel_detail':case 'novel_chapter':case 'novel_find':case 'novel_online_search':case 'novel_online_bangumi_retry':case 'novel_online_save':case 'novel_online_clear':case 'novel_online_reviews':case 'novel_image':case 'novel_remove':case 'novel_progress':case 'novel_progress_save':case 'novel_bookmarks':case 'novel_bookmark_add':case 'novel_bookmark_remove':case 'novel_event':case 'novel_history_status':case 'novel_history_cover':case 'novel_excerpts':case 'novel_excerpt_add':case 'novel_excerpt_remove':case 'novel_excerpt_translate':case 'novel_annotate':case 'novel_lookup':case 'novel_save_word':case 'novel_pdf':case 'novel_pdf_battery':case 'novel_pdf_cover_save':case 'novel_comic_ocr':case 'novel_website_sources':case 'novel_source_config':case 'novel_source_cover':case 'novel_source_open':case 'novel_source_detail':case 'novel_bilingual':case 'novel_web_config':case 'novel_web_test':case 'novel_web_search':case 'novel_web_work':case 'novel_web_pair':case 'novel_web_chapter':case 'novel_web_open':case 'novel_source_download_start':case 'novel_source_download_status':case 'novel_source_import':case 'novel_source_test':case 'novel_discover':case 'novel_search':return await require('./novel/index.cjs').dispatch(request,{db,root,runtime});
+      case 'home': try{require('./import-source.cjs').backfill(db);}catch{}try{require('./game-metadata.cjs').refreshInBackground(db,root,()=>runtime?.emit('library-updated',{}));}catch{}return store.home(db,root);
+      case 'novel_hosted_library':case 'novel_import_folders':case 'novel_picture_page':
+      case 'novel_reveal_file':case 'novel_download_settings':case 'novel_shelf':case 'novel_scan':case 'novel_import':case 'novel_detail':case 'novel_chapter':case 'novel_find':case 'novel_online_search':case 'novel_online_bangumi_retry':case 'novel_online_save':case 'novel_online_clear':case 'novel_online_reviews':case 'novel_category_save':case 'novel_image':case 'novel_remove':case 'novel_progress':case 'novel_progress_save':case 'novel_bookmarks':case 'novel_bookmark_add':case 'novel_bookmark_remove':case 'novel_event':case 'novel_history_status':case 'novel_history_cover':case 'novel_excerpts':case 'novel_excerpt_add':case 'novel_excerpt_remove':case 'novel_excerpt_translate':case 'novel_annotate':case 'novel_lookup':case 'novel_save_word':case 'novel_pdf':case 'novel_pdf_battery':case 'novel_pdf_cover_save':case 'novel_comic_ocr':case 'novel_website_sources':case 'novel_source_config':case 'novel_source_cover':case 'novel_source_open':case 'novel_source_detail':case 'novel_bilingual':case 'novel_web_config':case 'novel_web_test':case 'novel_web_search':case 'novel_web_work':case 'novel_web_pair':case 'novel_web_shelf':case 'novel_web_chapter':case 'novel_web_open':case 'novel_source_download_start':case 'novel_source_download_status':case 'novel_source_import':case 'novel_source_test':case 'novel_discover':case 'novel_search':return await require('./novel/index.cjs').dispatch(request,{db,root,runtime});
       case 'game_shots':case 'game_shot':{const game=db.prepare('SELECT executable FROM games WHERE id=? AND removed_at IS NULL').get(String(request.id));if(!game)throw Error('GAME_NOT_FOUND');const shots=require('./scene-shots.cjs');
         return request.action==='game_shots'?{items:shots.list(root,game.executable)}:shots.read(root,game.executable,String(request.file||''));}
       case 'game_cgs':case 'game_cg':{const game=db.prepare('SELECT executable FROM games WHERE id=? AND removed_at IS NULL').get(String(request.id));if(!game)throw Error('GAME_NOT_FOUND');const cg=require('./game-cg.cjs');
@@ -602,7 +637,7 @@ async function dispatch(request,runtime=null) {
         return game?{...pending,title:game.title}:null;
       }
       case 'settings_get':return new(require('./settings.cjs').Settings)(root).get(String(request.profile||''));
-      case 'settings_save':{const libraryOnlyBefore=request.scope==='library'?runtime?.libraryOnly?.():undefined;const leaving=request.scope==='online'&&request.values?.leaderboardEnabled===false&&require('./leaderboard.cjs').config(root).enabled;const settings=new(require('./settings.cjs').Settings)(root),/* issue 800: the page sends every field; the running work drops its sizes only when the global ones changed */sizesBefore=request.scope==='text'&&!request.profile?settings.read('text'):undefined;const result=settings.save({scope:request.scope,values:request.values,appendFolders:request.appendFolders===true,profile:String(request.profile||'')});await runtime?.settingsSaved({...request,sizesBefore,libraryOnlyBefore});if(leaving)await require('./leaderboard.cjs').leave(root).catch(()=>{});return leaving?new(require('./settings.cjs').Settings)(root).get(String(request.profile||'')):result;}
+      case 'settings_save':{/* 1.4.32 the online switches are a sharing choice: it lands after a default still being applied (leaderboard.cjs sharingChoice) */if(request.scope==='online')await require('./leaderboard.cjs').sharingChoice(root);const libraryOnlyBefore=request.scope==='library'?runtime?.libraryOnly?.():undefined;const leaving=request.scope==='online'&&request.values?.leaderboardEnabled===false&&require('./leaderboard.cjs').config(root).enabled;const settings=new(require('./settings.cjs').Settings)(root),/* issue 800: the page sends every field; the running work drops its sizes only when the global ones changed */sizesBefore=request.scope==='text'&&!request.profile?settings.read('text'):undefined;const result=settings.save({scope:request.scope,values:request.values,appendFolders:request.appendFolders===true,profile:String(request.profile||'')});await runtime?.settingsSaved({...request,sizesBefore,libraryOnlyBefore});if(leaving)await require('./leaderboard.cjs').leave(root).catch(()=>{});return leaving?new(require('./settings.cjs').Settings)(root).get(String(request.profile||'')):result;}
       /* E415 每日 page: Galgame news and hot words from the relay (services/daily.cjs) */
       /* 2026-11-28 排行榜 · 作品榜: Galgame / light novel / otome rankings from the relay (services/charts.cjs) */
       case 'charts_view':return await require('./charts.cjs').view(root,db,{board:String(request.board||''),source:String(request.source||'')});
@@ -627,7 +662,15 @@ async function dispatch(request,runtime=null) {
       case 'leaderboard_avatar_status':return await require('./leaderboard.cjs').avatarStatus(root);
       case 'leaderboard_avatar_appeal':return await require('./leaderboard.cjs').appealAvatar(root,{version:String(request.version||'').slice(0,20)});
       case 'leaderboard_report':return await require('./leaderboard.cjs').report(root,String(request.avatar||''));
-      case 'leaderboard_join':{const lb=require('./leaderboard.cjs');lb.join(root,{name:request.name,shareGames:request.shareGames===true,consent:request.consent===true,requireAccount:true});return await lb.view(root,db,{period:String(request.period||''),metric:String(request.metric||''),submit:true});}
+      /* 1.4.32 profile banners, covers for the games on a profile card, and sharing on by default */
+      case 'leaderboard_banner_set':return await require('./leaderboard.cjs').setBanner(root,String(request.data||''));
+      case 'leaderboard_banner_remove':return await require('./leaderboard.cjs').removeBanner(root);
+      case 'leaderboard_banner_status':return await require('./leaderboard.cjs').bannerStatus(root);
+      case 'profile_covers':{const lb=require('./leaderboard.cjs'),titles=[...new Set((Array.isArray(request.titles)?request.titles:[]).map(t=>String(t||'').trim().slice(0,120)).filter(Boolean))].slice(0,8),covers={};
+       await Promise.all(titles.map(async t=>{const img=await lb.featureCover(root,db,t).catch(()=>null);if(img)covers[t]=img;}));return {covers};}
+      case 'sharing_defaults':return await require('./leaderboard.cjs').sharingDefaults(root,db,{locale:['zh','ja','en'].includes(request.locale)?request.locale:'zh'});
+      case 'sharing_notice_seen':return require('./leaderboard.cjs').sharingNoticeSeen(root);
+      case 'leaderboard_join':{const lb=require('./leaderboard.cjs');await lb.sharingChoice(root);lb.join(root,{name:request.name,shareGames:request.shareGames===true,consent:request.consent===true,requireAccount:true});return await lb.view(root,db,{period:String(request.period||''),metric:String(request.metric||''),submit:true});}
       /* E394 Settings → 个人主页 reads the switch, nickname and sharing without fetching the board */
       /* 2026-11-12 转职: the reader's element (data/config/reader-class.json, services/reader-class.cjs) */
       case 'reader_class_get':return require('./reader-class.cjs').read(root);
@@ -734,6 +777,7 @@ async function dispatch(request,runtime=null) {
             if(game.legacy_id!=null)db.prepare(`DELETE FROM preserved_records WHERE
               (collection='media' AND json_extract(payload,'$.id')=?) OR
               (collection IN ('sessions','sentence_read_events','lookup_events','sentences','word_sentences') AND json_extract(payload,'$.media_id')=?)`).run(game.legacy_id,game.legacy_id);
+            require('./library-dedupe.cjs').refreshEditionTitles(db,game.id);
             db.prepare('DELETE FROM games WHERE id=?').run(game.id);
             db.exec('COMMIT');
             require('./sentence-scenes.cjs').removeGame(root,game.id);
@@ -759,7 +803,7 @@ async function dispatch(request,runtime=null) {
         }
         return entries;
       }
-      case 'dictionary_related':{/* 2026-11-13 related words for the dictionary field (services/dict-related.cjs) */const vocab=db.prepare('SELECT spelling,reading,status,definitions FROM vocabulary ORDER BY created_at DESC LIMIT 2000').all();return require('./dict-related.cjs').related({query:String(request.query||'').slice(0,40),reading:String(request.reading||'').slice(0,40),definition:String(request.definition||'').slice(0,400)},{vocab});}
+      case 'dictionary_related':{/* 2026-11-13 related words for the dictionary field (services/dict-related.cjs) */const vocab=db.prepare('SELECT spelling,reading,status,definitions FROM visible_vocabulary ORDER BY created_at DESC LIMIT 2000').all();return require('./dict-related.cjs').related({query:String(request.query||'').slice(0,40),reading:String(request.reading||'').slice(0,40),definition:String(request.definition||'').slice(0,400)},{vocab});}
       case 'user_dict_list':return require('./user-dictionaries.cjs').list(root);
       case 'user_dict_import':return await require('./user-dictionaries.cjs').importDictionary(root,String(request.path||''),{name:request.name});
       case 'user_dict_toggle':return require('./user-dictionaries.cjs').setEnabled(root,String(request.id||''),request.enabled!==false);
@@ -802,14 +846,14 @@ async function dispatch(request,runtime=null) {
       case 'learning_level':return require('./learning-level.cjs').get(root);
       case 'learning_level_set':return require('./learning-level.cjs').set(db,root,{level:String(request.level||''),kana:request.kana});
       case 'kana_game_words':return require('./kana.cjs').gameWords(db,request.words);
-      case 'vocabulary':{/* 2026-11-12 each saved word carries its JLPT level (N5–N1) when the open JLPT list has it */const rows=db.prepare('SELECT v.id,v.spelling,v.reading,v.definitions,v.status,v.created_at,e.text AS example_text,e.game_id AS example_game_id,g.title AS example_title FROM vocabulary v LEFT JOIN examples e ON e.id=(SELECT id FROM examples WHERE word_id=v.id ORDER BY id DESC LIMIT 1) LEFT JOIN games g ON g.id=e.game_id ORDER BY v.created_at DESC,v.id DESC LIMIT 1000').all();let jlpt=null;try{jlpt=require('./learning-insights.cjs').loadJlpt();}catch{}return jlpt?rows.map(r=>({...r,jlpt:(jlpt.byForm.get(r.spelling)||jlpt.byForm.get(r.reading)||null)?.level||null})):rows;}
+      case 'vocabulary':{/* 2026-11-12 each saved word carries its JLPT level (N5–N1) when the open JLPT list has it */const rows=db.prepare('SELECT v.id,v.spelling,v.reading,v.definitions,v.status,v.created_at,e.text AS example_text,e.game_id AS example_game_id,g.title AS example_title FROM visible_vocabulary v LEFT JOIN visible_examples e ON e.id=(SELECT id FROM visible_examples WHERE word_id=v.id ORDER BY id DESC LIMIT 1) LEFT JOIN games g ON g.id=e.game_id ORDER BY v.created_at DESC,v.id DESC LIMIT 1000').all();let jlpt=null;try{jlpt=require('./learning-insights.cjs').loadJlpt();}catch{}return jlpt?rows.map(r=>({...r,jlpt:(jlpt.byForm.get(r.spelling)||jlpt.byForm.get(r.reading)||null)?.level||null})):rows;}
       case 'sentences':return require('./saved-sentences.cjs').list(db,{source:request.source});
       case 'sentence_save':{const r=require('./saved-sentences.cjs').save(db,{gameId:request.gameId,text:request.text,translation:request.translation,source:request.source});/* a new sentence of the game being read: its clean picture when one matches (async) */if(r.created&&r.game_id&&runtime?.reader?.gameId===r.game_id)require('./sentence-scenes.cjs').attach(runtime.reader,r.id);/* 2026-11-15 its game voice (async) */if(r.id)require('./saved-line-voice.cjs').attach({root,reader:runtime?.reader?.gameId===r.game_id?runtime.reader:null},r.id,r.text);runtime?.emit?.('reader-event',{type:'sentence-saved'});return r;}
       case 'sentence_delete':{const r=require('./saved-sentences.cjs').remove(db,{id:request.id,gameId:request.gameId,text:request.text},{root});runtime?.emit?.('reader-event',{type:'sentence-saved'});return r;}
       case 'sentence_state':return require('./saved-sentences.cjs').state(db,{gameId:request.gameId,text:request.text});
       /* 2026-11-13 the clean game picture kept with a collected sentence (sentence-scenes.cjs); file names are checked strictly */
       case 'sentence_scene':return require('./sentence-scenes.cjs').read(root,String(request.id||''),request.file);
-      case 'word_trash':return db.prepare('SELECT id,word_id,deleted_at,snapshot FROM word_trash ORDER BY deleted_at DESC,id DESC LIMIT 30').all().map(row=>{const s=JSON.parse(row.snapshot);return {id:row.id,deleted_at:row.deleted_at,spelling:s.word?.spelling || s.spelling || '',reading:s.word?.reading || s.reading || ''};});
+      case 'word_trash':return db.prepare('SELECT id,word_id,deleted_at,snapshot FROM visible_word_trash ORDER BY deleted_at DESC,id DESC LIMIT 30').all().map(row=>{const s=JSON.parse(row.snapshot);return {id:row.id,deleted_at:row.deleted_at,spelling:s.word?.spelling || s.spelling || '',reading:s.word?.reading || s.reading || ''};});
       case 'delete_word':return deleteWord(db,Number(request.id));
       case 'restore_word':return restoreWord(db,Number(request.id));
       case 'learning_activity':return require('./learning-activity.cjs').activity(db,request);

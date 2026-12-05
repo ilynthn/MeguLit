@@ -137,7 +137,7 @@ ${R}:not(#mgq1):not(#mgq2) body .megulit-selection-card::after{content:""!import
  background:linear-gradient(to bottom,transparent,rgba(10,9,10,.92))!important;border-radius:0 0 13px 13px!important;opacity:0!important;transition:opacity .15s!important}
 ${R}:not(#mgq1):not(#mgq2) body .megulit-selection-card[data-more]::after{opacity:1!important}
 ${R}:not(#mgq1):not(#mgq2) body .megulit-selection-card>header{padding:8px 10px 8px 12px!important;gap:6px!important}
-${R}:not(#mgq1):not(#mgq2) body .megulit-selection-card .megulit-card-bar{display:flex!important;flex-wrap:nowrap!important;align-items:center!important;gap:6px!important;min-width:0!important}
+${R}:not(#mgq1):not(#mgq2) body .megulit-selection-card .megulit-card-bar{display:flex!important;/* 2026-12-04 five tools do not fit one row of a 360-440 px card (the Anki button was cut off at the card's edge): the row wraps */flex-wrap:wrap!important;align-items:center!important;gap:6px!important;min-width:0!important}
 ${R}:not(#mgq1):not(#mgq2) body .megulit-selection-card :is(.mg-ai-btn,.megulit-save-sentence-button,.megulit-anki-button){height:26px!important;min-height:26px!important;font-size:12px!important;gap:4px!important;white-space:nowrap!important;flex:none!important}
 ${R}:not(#mgq1):not(#mgq2) body .megulit-selection-card :is(.mg-ai-btn,.megulit-save-sentence-button){padding:0 8px!important}
 ${R}:not(#mgq1):not(#mgq2) body .megulit-selection-card .megulit-anki-button{padding:0 14px 0 9px!important}

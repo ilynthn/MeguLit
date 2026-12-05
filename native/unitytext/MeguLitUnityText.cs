@@ -75,7 +75,7 @@ internal sealed partial class UnityTextCore {
      }
     }
    } catch (Exception) {
-    connected = false; hideAsked = false; KemcoControl(false);
+    connected = false; hideAsked = false; WheelHold.Mode = WheelHold.Off; KemcoControl(false);
     Thread.Sleep(1000);
    }
   }
@@ -87,6 +87,7 @@ internal sealed partial class UnityTextCore {
   else if (line.StartsWith("FORM ")) formRequest = line.Substring(5).Split('\t');
   else if (line.StartsWith("KEMCO ")) KemcoScope(line.Substring(6));
   else if (line.StartsWith("DRAW ") || line.StartsWith("EMB ")) DrawCommand(line);
+  else WheelHold.Command(line);
  }
 
  // ---- engine-draw (docs/engine-draw-protocol.md): roles and the in-game replacement ------------------------------------

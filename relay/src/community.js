@@ -15,7 +15,7 @@
    only (core/content-word.cjs, the rule the app uses: never は, です, する, 。 or a single kana). The top 10 of each get a
    one-line AI guess at why.
    Results are frozen in hot_awards and the raw per-user rows of settled weeks are deleted. */
-import {validateAvatar,HOT,CATEGORIES,classifyTerm,blockedTerm,hotWeekKey,BLOCKED} from './validate.js';
+import {validateAvatar,validateBanner,BANNER,HOT,CATEGORIES,classifyTerm,blockedTerm,hotWeekKey,BLOCKED} from './validate.js';
 import Content from '../../core/content-word.cjs';
 
 export const AVATAR_MODEL='@cf/meta/llama-3.2-11b-vision-instruct';
@@ -69,6 +69,37 @@ export async function avatarGet(env,avatarId){
  const object=await env.BUCKET.get(`avatars/${avatarId}.webp`);if(!object)return fail('NOT_FOUND',404);
  return new Response(object.body,{headers:{'content-type':'image/webp','cache-control':'public, max-age=86400, immutable','x-content-type-options':'nosniff'}});
 }
+/* ---- 1.4.32 profile banners ------------------------------------------------------------------------------------
+   The picture across the top of a profile card. Same sign-in, id and hourly limit as avatars; the bytes are checked
+   (validate.js validateBanner: still WebP, 3:1, at most 960 px wide and 160 KB) and asked of the same vision model
+   BEFORE anything is stored. A refused picture is not kept and the old banner stays; there is no appeal for banners. */
+export async function bannerUpload(request,env,subject,now=new Date()){
+ if(!subject)return fail('INVALID_ID');
+ if(!await env.DB.prepare('SELECT 1 FROM leaderboard_users WHERE id_hash=?').bind(subject).first())return fail('NOT_JOINED',403);
+ if(Number(request.headers.get('content-length')||0)>BANNER.bytes+8*1024)return fail('PAYLOAD_TOO_LARGE',413);
+ const bytes=new Uint8Array(await request.arrayBuffer());const checked=validateBanner(bytes);if(!checked.ok)return fail(checked.error,checked.error==='PAYLOAD_TOO_LARGE'?413:400);
+ const verdict=await moderateImage(env,bytes);
+ if(!verdict.approved)return json({ok:true,status:'rejected',reason:verdict.reason,banner:null});
+ const bannerId=crypto.randomUUID().replace(/-/g,''),old=await env.DB.prepare('SELECT banner_id FROM banners WHERE id_hash=?').bind(subject).first();
+ await env.BUCKET.put(`banners/${bannerId}.webp`,bytes,{httpMetadata:{contentType:'image/webp'}});
+ await env.DB.prepare('INSERT INTO banners(id_hash,banner_id,created_at) VALUES(?,?,?) ON CONFLICT(id_hash) DO UPDATE SET banner_id=excluded.banner_id,created_at=excluded.created_at').bind(subject,bannerId,sec(now)).run();
+ if(old?.banner_id)await env.BUCKET.delete?.(`banners/${old.banner_id}.webp`);
+ return json({ok:true,status:'approved',reason:'',banner:bannerId});
+}
+export async function bannerDelete(env,subjects){
+ for(const subject of subjects.filter(Boolean)){const row=await env.DB.prepare('SELECT banner_id FROM banners WHERE id_hash=?').bind(subject).first();if(!row)continue;
+  await env.DB.prepare('DELETE FROM banners WHERE id_hash=?').bind(subject).run();await env.BUCKET.delete?.(`banners/${row.banner_id}.webp`);}
+ return json({ok:true});
+}
+export async function bannerStatus(env,subject){const row=subject?await env.DB.prepare('SELECT banner_id FROM banners WHERE id_hash=?').bind(subject).first():null;return json({banner:row?.banner_id||null});}
+/* public bytes, only while the row exists */
+export async function bannerGet(env,bannerId){
+ if(!/^[0-9a-f]{32}$/.test(bannerId))return fail('NOT_FOUND',404);
+ if(!await env.DB.prepare('SELECT 1 FROM banners WHERE banner_id=?').bind(bannerId).first())return fail('NOT_FOUND',404);
+ const object=await env.BUCKET.get(`banners/${bannerId}.webp`);if(!object)return fail('NOT_FOUND',404);
+ return new Response(object.body,{headers:{'content-type':'image/webp','cache-control':'public, max-age=86400, immutable','x-content-type-options':'nosniff'}});
+}
+export async function bannerFor(env,idHash){return (await env.DB.prepare('SELECT banner_id FROM banners WHERE id_hash=?').bind(idHash).first())?.banner_id||null;}
 /* One report per reporter per avatar; at the threshold the avatar is hidden and queued for a human. */
 export async function avatarReport(env,avatarId,reporter,now=new Date()){
  if(!/^[0-9a-f]{32}$/.test(avatarId))return fail('NOT_FOUND',404);

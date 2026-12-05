@@ -6,6 +6,7 @@
 // plug-in read every scene file into the capture folder (kirikiri-dump reads it) and the game is closed at once.
 // One game at a time, once per game (a failure is recorded, not retried by itself), only while the setting is on.
 const fs=require('node:fs'),path=require('node:path'),{execFile}=require('node:child_process');
+const {setImmediate:nextTurn}=require('node:timers/promises');
 const xp3=require('./original-engines/xp3.cjs');
 // Same rule as the DLL (ScnCapture.cpp MediaArchive / DumpHx): media archives are skipped, and when scn*.xp3 exist only
 // they are read (the scene files live there).
@@ -52,6 +53,15 @@ let runner=(job,report,done)=>require('./background-games.cjs').capture(job,[job
 let isRunning=running;
 function log(root,line){try{fs.mkdirSync(path.join(root,'logs'),{recursive:true});fs.appendFileSync(path.join(root,'logs','kirikiri-cold.log'),new Date().toISOString()+' '+line+'\n');}catch{}}
 // After a library scan: every game that needs it, one after another.
-function considerLibrary(root,games,options){let n=0;for(const g of games||[])if(consider(root,g,options))n++;return n;}
+async function considerLibrary(root,games,options={}){
+ if(options.enabled===false)return 0;
+ let count=0;
+ for(const game of games||[]){
+  await nextTurn();
+  if(options.signal?.aborted)break;
+  if(consider(root,game,options))count++;
+ }
+ return count;
+}
 const onDone=f=>{listeners.add(f);return ()=>listeners.delete(f);};
 module.exports={_setRunner:(f,r)=>{runner=f;next.allowed=true;if(r)isRunning=r;},consider,considerLibrary,status,prepared,hxArchives,bitness,onDone,_queue:queue};

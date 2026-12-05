@@ -56,6 +56,7 @@
 ## 不得提交的文件
 
 - 构建产物：`*.exe`、`*.dll`、`*.pdb`、`desktop/target/`、`runtime/`、模型文件。
+  - 例外（维护者 2026-12-04 决定）：`setup/unity-text/` 下的预编译 Unity 文本插件包可以入库，因为它要随主包发布并能走热更新。`setup/unity-text/pack.json` 须记录包内每个文件的大小和 SHA-256，第三方文件须保持官方发布的原样并附原许可证全文。替换其中任何文件都要同步更新 `pack.json` 并在 PR 里写明来源。插件的可复现构建是后续工作，做好后这条例外应收窄到第三方文件。
 - 用户数据与日志：`data/`、`cache/`、`logs/`、`*.sqlite`、`*.log`。
 - `validation/` 下的测试输出。新增测试夹具须以 `git add -f` 添加，且不得包含游戏剧本全文或用户数据。
 - 本机笔记，如 `HANDOFF-*.md`、`notes-*.md`。

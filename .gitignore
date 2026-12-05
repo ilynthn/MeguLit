@@ -90,3 +90,6 @@ site/public/dict/
 
 # megulit-engine (Rust crate) build output
 engine/target/
+
+# The Unity Mono text plugin and the BepInEx 5 loader it starts with ship with the program (setup/unity-text/pack.json)
+!setup/unity-text/**/*.dll

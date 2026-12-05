@@ -1,6 +1,7 @@
 # HANDOFF：谁在做什么
 
-多人（RRFZ、魚魚棟的 Claude 会话、其他 agent）同时在修 MeguLit，为了不撞车、不重复修，所有人共用这一份登记表。
+多人（RRF| 魚魚棟 · Claude | 个人主页 Discord 式资料卡：自定义背景、互看资料卡、设置分组、登录用户默认共享（1.4.32） | — | t3/profile-sharing-redesign-1 | 12-05 | 等 CI #1836 |
+Z、魚魚棟的 Claude 会话、其他 agent）同时在修 MeguLit，为了不撞车、不重复修，所有人共用这一份登记表。
 
 ## 规矩
 1. **开工前先跑查重**：`node tools/claim-check.cjs <关键词> <要改的文件>`。它只列出撞车的行（改同文件的 open PR、进行中、已完成、已合并），不用通读本文件和 HANDOFF-done。列出来的事有人在做、状态不是「完成」，就别做，换一条
@@ -34,6 +35,7 @@
 | オルフレール | v15563 | 待补 | KiriKiri | 进行中（冷测试连续 5 局通过） | 魚魚棟 · Claude | PR #1291 |
 | Monochrome Empire | v26413 | 待补 | YU-RIS2 | 进行中（选项被隐藏，卡在原生 hook） | 魚魚棟 · Claude | PR #1291 |
 | ハミダシクリエイティブ | v27449 | パッケージ版 | Artemis | 进行中 | 魚魚棟 · Claude | artemis/hamidashi-creative（MeguLit-Adapter） PR #1303 |
+| ピオフィオーレの晩鐘 -Ricordo-（晚钟物语 -Ricordo-） | v21782 | Windows 简体中文汉化版（日文剧本保留） | Artemis (IET) | verified | 魚魚棟 · Claude | artemis/piofiore-no-banshou PR #1847（已合并，Claude 代理实机自测四条通过；Ctrl 快进进选项、读档停在选项、含玩家名的 189 句待修） |
 | アイキス3 sexy | v32132 | 豪華版 DVD（r84077）+ Ver.1.03 | NeXAS | 进行中（skeleton，待测试员实测：选项修了未见中文选项上屏） | 魚魚棟 · Claude | nexas/ai-kiss-3-sexy（MeguLit-Adapter） PR #1304 |
 | OZMAFIA!! | v7833 | OZMAFIA!!（r15697） + 汉化外挂整包 | YU-RIS | 进行中 | 魚魚棟 · Claude | yuris/ozmafia（MeguLit-Adapter） PR #1312 |
 
@@ -41,6 +43,56 @@
 
 | 谁 | 做什么 | issue | 分支 | 开始 | 状态 |
 |---|---|---|---|---|---|
+| 魚魚棟 · Claude | 个人主页资料卡原地编辑（点签名 / 背景 / 头像 / 昵称直接改，游戏区＋添加），空背景引导，统计和最喜欢的游戏按内容铺满 | — | t3/profile-card-editor-layout | 12-05 | 等 CI #1853 |
+| 魚魚棟 · Claude | 游戏库「我的网盘 / NAS」入口放到工具栏，外部连接界面重做（引导页、面包屑、下载队列、失败原因） | #1814 #1852 | t3/remote-library-ui | 12-05 | 等 CI |
+| Codex | 发布时沿用纯版本号、更新说明和登记提交之前的主线 CI | — | t3/release-trust-main-ci | 12-05 | 等 CI #1851 |
+| Codex | 日文还原后的本地译文缓存、备份查找与配对状态 | — | t3/restore-translation-pairing | 12-05 | 在做 |
+| Codex | 排查 Windows CI 测试分片的进程竞争，校准调度并连续实测 | — | t3/ci-shard-flakiness | 12-05 | 在做：#1843 阅读层文本对齐、首次绑定与四分片验收 |
+| 魚魚棟 · Claude | 详情页「作品简介」来源下拉首帧是大方框、「更新简介」掉到下一行，数据回来重绘后才变胶囊：详情页每次绘制都套共享下拉；合集详情排序下拉同理 | — | t3/synopsis-select-first-render | 12-05 | 进行中 |
+| Codex | 统一汉化版换回日文工具名称和适用范围说明 | — | fix/jp-restore-naming | 12-05 | 等 CI |
+| Codex | 排查 NeXAS 日文原版目录扫描与恢复提示 | — | t3/nexas-script-detection | 12-05 | 核对实机副本与面板判定 |
+| 魚魚棟 · Claude | 新手引导重排：游戏内 16 步逐项亲手操作（校准当前句、拖动文本框、字号、译文自动缩小、选项样式、点读），图文教程加书架、书库与网盘两章 | — | t3/onboarding-text-options-calibration | 12-05 | 等 CI |
+| Codex | 启动时提示新版，三次确认后本次继续使用旧版 | — | t3/force-update-legacy-confirm | 12-05 | 等 CI #1828 |
+| Codex | Unity 滚轮归属测试等待插件收到指针状态（unity-wheel-hold） | — | t3/unity-wheel-hold-race (#1822) | 12-04 | 等 CI |
+| Codex | 首页 QQ 卡片二维码加载验收 | — | t3/stabilize-flaky-ui-tests (#1819) | 12-04 | 等合并 |
+| Codex | ファタモルガーナの館（海市蜃楼之馆）对白第 14 行坐标验收 | — | t3/fata-replay-line-position (#1820) | 12-04 | 等合并 |
+| Codex | 排查 Anki 冷启动迟到窗口用例超时与后续用例取消 | — | t3/anki-window-test-timeout | 12-04 | 等 CI #1816 |
+| 魚魚棟 · Claude | 游戏库筛选：按品牌、类型、题材、时长、年代等多选，卡片和详情页显示类型（VNDB 资料存 megulit.sqlite） | — | t3/library-metadata-filters | 12-04 | 在做 |
+| 魚魚棟 · Claude | 书架「发现」做成统一入口：书目、成为小说家吧、哔哩轻小说的来源直接列出；网文能加入书架并带分类和阅读进度 | — | t3/webnovel-discovery-shelf (#1813) | 12-04 | 等 CI |
+| 遠端存储 · Codex | 游戏库接自建 AList/OpenList、WebDAV、SMB 与 HTTP 目录，与书架共用连接管理 | — | t3/remote-library-download (#1814)、t3/remote-connections (#1810) | 12-04 | 等 CI |
+| 魚魚棟 · Codex | 文库内置网文书源的搜索、目录和阅读实测及后端修复 | — | t3/novel-source-search (#1809), t3/novel-source-title-search (#1811) | 12-04 | 等 CI |
+| 魚魚棟 · Codex | 自建书库 OPDS、Komga、LANraragi 接入和书架目录导入 | — | t3/library-source-integration | 12-04 | 等 CI #1817 |
+| Codex | v1.4.30 隐藏游戏来源 | — | t3/hidden-game-visibility (#1800) | 12-04 | 等 CI |
+| Codex | v1.4.30 空系列卡 | — | fix/library-empty-series (#1801) | 12-04 | 等 CI |
+| Codex | v1.4.30 自动版本合集 | — | fix/retired-edition-collection (#1802) | 12-04 | 等 CI |
+| Codex | v1.4.30 统计布面封面 | — | fix/statistics-cloth-cover (#1803) | 12-04 | 等 CI |
+| Codex | v1.4.30 日报正文分享栏 | — | fix/daily-natalie-body (#1804) | 12-04 | 等 CI |
+| Codex | v1.4.30 点读发音结束 | — | fix/lookup-playback-state (#1805) | 12-04 | 等 CI |
+| Codex | v1.4.30 语法词块换行 | — | fix/grammar-token-wrap (#1806) | 12-04 | 等 CI |
+| Codex | v1.4.30 掌握度筛选 | — | fix/study-mastery-filters (#1807) | 12-04 | 等 CI |
+| Codex | v1.4.30 阅读进度提示 | — | fix/reader-progress-placement (#1808) | 12-04 | 等 CI |
+| 魚魚棟 · Claude | 1.4.29 书架实测的界面与布局：设置面板首开空白、胶囊避让控件、漫画点读卡不盖对白、漫画框外拖选、点读卡读音预热、日报配图和正文排版、没封面的书的程序封面 | — | t3/shelf-ui-panel (#1785)、t3/shelf-ui-capsule (#1792)、t3/shelf-ui-comic-card (#1794)、t3/shelf-ui-comic-drag (#1795)、t3/shelf-ui-speak (#1796)、t3/shelf-ui-daily (#1797)、t3/shelf-ui-cover (#1798) | 12-04 | 等 CI |
+| Codex | 1.4.29 书架实测：漫画识字升级、筛选计数及小说类型、点读词形、选区引擎、首启更新说明、小说原版书影数据 | — | fix/bookshelf-1429-ocr (#1789)、fix/bookshelf-1429-facets (#1791)、fix/bookshelf-1429-word (#1784)、fix/bookshelf-1429-translation (#1787)、fix/bookshelf-1429-notice (#1786)、fix/bookshelf-1429-covers (#1793) | 12-04 | 等 CI |
+| Codex | 阅读层各面板滚轮隔离：KiriKiri 2、Unity IL2CPP 与指针命中 | — | t3/wheel-input-isolation | 12-04 | 等 CI #1790 |
+| 魚魚棟 · Claude | Unity 游戏在点读卡上滚滚轮也推进游戏（ひぐらしのなく頃に奉（寒蝉鸣泣之时 奉））：插件在游戏内丢弃归阅读层的滚轮（web/reader/modules/interaction.js、core/text-paths-unity.cjs、native/unitytext、setup/unity-text） | — | t3/reader-wheel-input-isolation | 12-04 | 等 CI #1783 |
+| Codex | 排查文库详情页首次显示时开始阅读按钮只有 24px（web/novel-page.js、validation/novel-detail-layout.test.cjs） | — | t3/novel-detail-layout-flake | 12-04 | PR #1779 等 CI |
+| Codex | 排查 Alt+T 作品翻译提示词编辑回归用例偶发读到空值（validation/altt-prompt-input.test.cjs） | — | t3/altt-prompt-flake | 12-04 | 等 CI（#1778） |
+| Codex | 修复安装下载器 503 冷却后重新使用源的 Windows 测试偶发失败 | — | t3/setup-download-flake | 12-04 | 等 CI #1777 |
+| 魚魚棟 · Claude | 漫画点读识字：没装识别模型时不再用通用 OCR 跨列拼句；Manga OCR 和 Comic Text Detector 改用 ONNX Runtime 运行（不再装 PyTorch），数据层给出每个字的位置 | — | t3/manga-ocr-runtime | 12-04 | 等 CI #1774 |
+| 魚魚棟 · Claude | ひぐらしのなく頃に奉 綿流し編（寒蝉鸣泣之时 奉 棉流篇）原版 NVL：按住 Ctrl 跳过后阅读层显示帧数据和整页后文，首次启动整页被当成 3 个选项 | — | t3/higurashi-nvl-script-filter | 12-04 | 等 CI（#1773） |
+| Codex | 修复 Windows 适配器测试启动器清理临时 MeguLit.exe 时的 EBUSY | — | t3/adapter-test-ebusy-cleanup | 12-04 | 等 CI（PR #1771） |
+| 魚魚棟 · Claude | 书架顶部加分类筛选：全部 / 小说 / 漫画，再按细分、类型、题材、连载状态多选；分类取 AniList、Bangumi、国立国会图书馆 NDC，存进本地库；详情页可手动改 | — | t3/library-category-filters | 12-04 | 等 CI #1770 |
+| 魚魚棟 · Claude | 顶部导航和各页文字的「文库」改名「书架」（Bookshelf / 本棚），三语同步 | — | t3/rename-library-to-bookshelf | 12-04 | 等 CI #1769 |
+| Codex | 修复启动扫描大游戏库时阅读层状态等服务请求超时 | — | t3/library-scan-responsiveness | 12-04 | 等 CI #1772 |
+| 魚魚棟 · Claude | 「游戏内功能未就绪」提示盖住首页、文库：启动时先开阅读层再扫游戏库（根因），提示只在游戏库 / 游戏页显示并改成不挡内容的可收起小条 | — | t3/reader-notice-context | 12-04 | 在做 |
+| 魚魚棟 · Claude | 文库书籍详情页排版和按钮：封面与操作在上、作品资料和评分并排，主按钮与游戏详情页同一套，本机路径降为小号灰字并可复制 | — | t3/book-detail-layout-polish | 12-04 | 等 CI（#1765） |
+| Codex | 修复已保存的作品翻译提示词无法再次修改 | #1758 | fix/1758-prompt-edit | 12-04 | 等 CI #1762 |
+| 魚魚棟 · Claude | 文库、漫画、日报的点读框换成游戏阅读层（Alt+T）同一套点读框、胶囊和设置面板，删掉独立的黑金点读框；顺带修仰付匹配、漫画多列对白、封面、PDF 作者书名、书架流、缩略图条 | — | t3/unify-reader-lookup-ui | 12-04 | PR #1766（点读框）、PR #1776（封面 / PDF 作者书名 / 书架流）等合并 |
+| 魚魚棟 · Claude | 正式包漏带 Unity 文本插件包，ひぐらしのなく頃に奉（寒蝉鸣泣之时 奉）原文没隐藏、和阅读层叠在一起：插件包随程序放进 setup/unity-text，发布前断言包里有它 | — | t3/higurashi-text-overlap | 12-04 | 等 CI（#1759） |
+| 魚魚棟 · Claude | 提取日志的问题说明永远写「没有启动游戏」：查了 games 表不存在的列 | — | t3/log-export-current-game | 12-04 | 等 CI（#1760） |
+| Codex | 追踪并修复 Windows 布局测试停止 Edge 后配置目录删除 EBUSY | — | t3/fix-edge-profile-lock | 12-04 | 等 CI（#1756） |
+| Codex | Release.ps1 的主线 CI 复用、未签名打包输入检查、失败重试 | — | t3/release-trust-ci-guard-retry、t3/release-input-guard、t3/release-retry-assets | 12-04 | 等 CI（#1752、#1753、#1754） |
+| Codex | 适配组件包签名下发、撤回和设置停用 | — | t3/component-pack-hot-update | 12-03 | PR #1751 等评审 |
 | 魚魚棟 · Claude | 魔法少女ノ魔女裁判（魔法少女的魔女审判）新游戏手动校准前原文一直不藏：页面保存设置把隐藏路线改回读取 | — | t3/unity-no-read-wait | 12-03 | PR #1739 |
 | 魚魚棟 · Claude | 新用户第一次开游戏时新手引导和新游戏提示同时出现、提示被压暗点不到（没有游戏时也报出了游戏标识） | — | t3/tour-waits-for-tip | 12-03 | PR #1732 |
 | 魚魚棟 · Claude | 同一会话先开一部再开另一部，新游戏提示写成上一部作品（游戏关闭被当成新启动） | — | t3/new-game-tip-title | 12-03 | PR #1727 |
@@ -77,6 +129,7 @@
 | 魚魚棟 · Claude | 阅读层日文默认字体从 MS Gothic 换成随包自带的 Noto Sans JP，旧默认值迁移一次，手选的不动 | — | t3/reader-default-noto-jp | 12-03 | 在做 |
 | 魚魚棟 · Claude | Unity TMP 文本框里日文逐句缩字（ひぐらしのなく頃に奉 綿流し編）、缩小后 MS Gothic 变点阵、「校准当前句」不测量 | — | t3/reader-font-calibration-fixes | 12-03 | 在做 |
 | Codex | 完整更新失败后重开旧版与恢复提示 | — | t3/update-failure-relaunch | 12-03 | 等 CI #1670 |
+| 魚魚棟 · Claude | 主界面悬浮提示：原生 title 白框统一换成深色金边共享提示，首页封面游戏名并入单击/双击提示框 | — | t3/shared-styled-tooltips | 12-05 | 等 CI #1835 |
 | Codex | 共用剧本字段的长度前缀写入 | — | cleanup/audit-frames | 12-03 | 等合并 #1666 |
 | Codex | 测试版复用热更新 EXE 标识 | — | cleanup/audit-exe-stamp | 12-03 | 等合并 #1667 |
 | Codex | 复用热更新 ZIP 测试夹具 | — | cleanup/audit-hot-zip | 12-03 | 等合并 #1668 |

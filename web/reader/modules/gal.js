@@ -39,10 +39,10 @@
     if(han>=6||latin>=20)nonJapaneseRun++;
     if(nonJapaneseRun<4||nonJapaneseDismissed||document.querySelector('.megulit-language-warning'))return;
     const lang=(document.documentElement.lang||'zh').slice(0,2),copy={
-      zh:['游戏剧情不是日文','MeguLit 只能读取日文原文。检测到最近几句台词都不是日文，可能装了汉化或翻译补丁，注音、点读和翻译都会出错。只汉化菜单界面不受影响。可以试试「工具 → 恢复日文（实验性）」，或改用日文原版启动','知道了'],
-      ja:['シナリオが日本語ではありません','MeguLit は日本語原文のみ読み取れます。直近の台詞が日本語ではないため、翻訳パッチが入っている可能性があります。ふりがな・辞書・翻訳が正しく動きません。UI だけの翻訳なら問題ありません。「ツール → 日本語に戻す（実験的）」か日本語版での起動をお試しください',
+      zh:['游戏剧情不是日文','MeguLit 只能读取日文原文。检测到最近几句台词都不是日文，可能装了汉化或翻译补丁，注音、点读和翻译都会出错。只汉化菜单界面不受影响。可以试试「工具 → 汉化版换回日文（实验性）」，或改用日文原版启动','知道了'],
+      ja:['シナリオが日本語ではありません','MeguLit は日本語原文のみ読み取れます。直近の台詞が日本語ではないため、翻訳パッチが入っている可能性があります。ふりがな・辞書・翻訳が正しく動きません。UI だけの翻訳なら問題ありません。「ツール → 翻訳版を日本語に戻す（実験的）」か日本語版での起動をお試しください',
        '閉じる'],
-      en:['The story text is not Japanese','MeguLit only reads original Japanese text. The last few lines were not Japanese, so a translation patch is probably installed; furigana, lookups and translation will break. A translated interface alone is fine. Try Tools → Restore Japanese (experimental), or launch the Japanese edition.',
+      en:['The story text is not Japanese','MeguLit only reads original Japanese text. The last few lines were not Japanese, so a translation patch is probably installed; furigana, lookups and translation will break. A translated interface alone is fine. Try Tools → Switch translated release to Japanese (experimental), or launch the Japanese edition.',
        'Got it']}[lang]||null;
     const [title,body,ok]=copy||['游戏剧情不是日文','MeguLit 只能读取日文原文，汉化或翻译后的剧情无法使用','知道了'];
     const box=document.createElement('div');box.className='megulit-language-warning';box.setAttribute('role','alert');
@@ -1264,6 +1264,7 @@
          was only previewed (the page keeps source 'game' through such a preview, so the previewed font must not be taken for it). */
       ...followedFont(f('galJapaneseFont').value) });
     const save = event => { if(bridge.gameStyleCommitReady?.()===false){event?.preventDefault();event?.stopImmediatePropagation();return;}preferences = current();
+     if(event?.type==='submit' && bridge.workPromptKey) send({ type:'saveWorkPrompt', key:bridge.workPromptKey, prompt:preferences.translationPrompt });
      if(event?.type==='submit'&&dialog.dataset.menuTab==='calibrate'&&bridge.saveGameProfileFromMenu){event.preventDefault();event.stopImmediatePropagation();bridge.saveGameProfileFromMenu(preferences);
      return;} if(preferences.textColor.toLowerCase()!==committed.textColor.toLowerCase()){previousColor=committed.textColor;localStorage.setItem(colorHistoryKey,
      previousColor);colorUndo.disabled=false;} committed = { ...preferences }; localStorage.setItem('megulit-gal-settings', JSON.stringify({...preferences,translationPrompt:undefined,anchorDX:undefined,anchorDY:undefined}));

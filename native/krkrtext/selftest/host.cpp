@@ -138,8 +138,10 @@ static DWORD WINAPI Listen(void *) {
  printf("FAIL pipe closed\n"); ExitProcess(2);
 }
 
+int TestKrkrWheel(const wchar_t *pluginPath);
 int wmain(int argc, wchar_t **argv) {
- if (argc != 2) { printf("usage: host <MeguLitKrkr32.dll>\n"); return 1; }
+ bool wheel = argc == 3 && wcscmp(argv[2], L"--wheel") == 0;
+ if (argc != 2 && !wheel) { printf("usage: host <MeguLitKrkr.dll> [--wheel]\n"); return 1; }
  Table["iTJSDispatch2 * ::TVPGetScriptDispatch()"] = (void *)&F_Global;
  Table["void ::TVPDoTryBlock(tTVPTryBlockFunction,tTVPCatchBlockFunction,tTVPFinallyBlockFunction,void *)"] = (void *)&F_Try;
  Table["tTJSVariantString * ::TJSAllocVariantString(const tjs_char *)"] = (void *)&F_Alloc;
@@ -170,6 +172,7 @@ int wmain(int argc, wchar_t **argv) {
  Table["const tjs_char * tTJSString::c_str() const"] = (void *)&S_Chars;
  TVPInitImportStub(&TheExporter);
  ScriptsObj = new Scripts(); GlobalObj = new Global();
+ if (wheel) return TestKrkrWheel(argv[1]);
  CreateThread(NULL, 0, Listen, NULL, 0, NULL);
  WNDCLASSW wc = {}; wc.lpfnWndProc = DefWindowProcW; wc.hInstance = GetModuleHandleW(NULL); wc.lpszClassName = L"MeguLitKrkrHost";
  RegisterClassW(&wc);

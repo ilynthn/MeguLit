@@ -449,6 +449,13 @@ export async function renderAnkiReview({target,api,text,esc,isCurrent,toast,quie
  function mountFrame(s,card){stopReplay();currentFrame=frame(card);s.querySelector('.anki-hud-frame-slot').replaceChildren(currentFrame);}
  function drawCard(card){
   if(!isCurrent())return;currentCard=card;currentFrame=null;
+  if(card.hiddenSource){
+   stopReplay();leaveHud();
+   const hint={zh:'当前 Anki 卡片来自已隐藏的游戏',ja:'現在の Anki カードは非表示のゲームに由来します',en:'The current Anki card comes from a hidden game'}[locale];
+   target.innerHTML='<div class="panel"><p>'+esc(hint)+'</p><button class="secondary" data-stop>'+esc(copy.stop)+'</button></div>';
+   target.querySelector('[data-stop]').onclick=stopStudy;
+   return;
+  }
   if(card.done){drawDone(card);return;}
   const s=shell();
   toolbar(s,(card.hasAudio?'<button class="text-button" data-replay>'+copy.play+'</button>':'')+'<button class="text-button" data-fit aria-pressed="'+fit+'">'+(fit?copy.fit:copy.original)+'</button><button class="text-button" data-reload>'+text.ankiRefresh+'</button><button class="text-button" data-stop>'+copy.stop+'</button>');

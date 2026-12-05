@@ -5,7 +5,8 @@ const {readJSON}=require('./store.cjs');
 // Text sizes changed on the home settings page also apply to the work that is running: its saved settings would hide them (issue 119).
 const SIZE_KEYS=['japaneseSize','translationSize','englishSize'];
 class Runtime {
- constructor(root,emit=()=>{}){require('./torch-receive.cjs').resume(root);this.root=root;this.folder=path.join(root,'data','config');/* 2026-11-29 the old default of 4 context lines becomes 40, once */try{require('../core/context-budget.cjs').migrate(this.folder);}catch{}this.emit=(event,data)=>{if(event==='reader-event'&&data?.type!=='libraryOnly'&&this.libraryOnly())return;emit(event,data);};this.stopped=false;}
+ constructor(root,emit=()=>{}){require('./torch-receive.cjs').resume(root);this.root=root;this.folder=path.join(root,'data','config');/* 2026-11-29 the old default of 4 context lines becomes 40, once */try{require('../core/context-budget.cjs').migrate(this.folder);}catch{}this.emit=(event,data)=>{if(event==='reader-event'&&data?.type!=='libraryOnly'&&this.libraryOnly())return;emit(event,data);};this.stopped=false;
+   require('./novel/import-folders.cjs').resume(root,this); }
  libraryOnly(){return this.libraryOnlyState??=require('../core/library-mode.cjs').libraryOnly(this.root);}
  trackTextPath(prepared){if(!prepared?.session)return;this.textPaths??=new Set();this.textPaths.add(prepared.session);}
  forgetTextPath(session){this.textPaths?.delete(session);}
@@ -44,12 +45,25 @@ class Runtime {
    const library=new(require('../core/library.cjs').Library)(require('../core/layout.cjs'));
    await library.scan(()=>{},{incremental:options?.incremental===true,network:true,signal});
    if(this.stopped)return;
-   const result=require('./library.cjs').reconcile(this.root,library.load().games,{confirmedFolderMatches:library.confirmedFolderMatches});
+   const result=await this.reconcileLibrary(library,{signal,confirmedFolderMatches:library.confirmedFolderMatches});
+   if(this.stopped)return;
    if(this.libraryManager)this.libraryManager.state=this.libraryManager.read();
    if(!result.added&&!result.updated)return;
    const db=require('./store.cjs').openStore(this.root);try{this.metadata().enqueue(db.prepare('SELECT id FROM games WHERE removed_at IS NULL').all().map(g=>g.id),false);}finally{db.close();}
    this.emit('library-updated',{scan:true,added:result.added,updated:result.updated});};
-  return this.libraryNetwork=(this.libraryNetwork||Promise.resolve()).then(run).catch(error=>console.warn('library network pass',error?.message||error));
+  return this.libraryNetwork=(this.libraryNetwork||Promise.resolve()).then(run).catch(error=>{if(!signal.aborted)console.warn('library network pass',error?.message||error);});
+ }
+ reconcileLibrary(library,options){
+  // Foreground and network passes can discover games concurrently. Apply their results in order.
+  const items=library.state.games;
+  const apply=async()=>{
+   const games=await library.scanGames(items,options.signal);
+   const result=await require('./library.cjs').reconcile(this.root,games,{...options,responsive:true});
+   return {...result,games};
+  };
+  const job=(this.libraryReconciliation||Promise.resolve()).then(apply);
+  this.libraryReconciliation=job.then(()=>{},()=>{});
+  return job;
  }
  library(){return this.libraryManager??=new(require('../core/library.cjs').Library)(require('../core/layout.cjs'));}
  history(){return this.historyTranslations??=new(require('./history-view.cjs').HistoryTranslations)(this.root,async (text,game)=>{
@@ -131,16 +145,33 @@ class Runtime {
   return {ready:!!this.readerReady&&alive&&hotkey===true,hotkey,game,...(game&&gameId&&native?.hooks?.pid===pid&&native.hooks.state.processAttached?{attachedGameId:gameId}:{}),hookPermission,permissionInReader:!!hookPermission&&this.readerReady===true&&alive&&native?.state?.bound===true&&native.state.coverEnabled!==false,error:this.readerError||(this.readerReady&&alive&&hotkey===false?'READER_HOTKEY_IN_USE':''),phase:this.readerPhase||'not-started'};}
  async call(request){
   if(this.stopped)throw Error('RUNTIME_STOPPED');const config=this.config();
+  /* 文库、漫画、日报里的点读宿主：和游戏阅读层同一套查词处理，没有游戏，「仅文库」时照常可用（services/library-reader.cjs） */
+  if(request.scope==='library'&&['reader_message','reader_invoke'].includes(request.action)){const host=this.libraryReader??=new(require('./library-reader.cjs').LibraryReader)(this);return request.action==='reader_message'?host.message(request.message,request.context):host.reader.invoke(request.command,request.args);}
   if(this.libraryOnly()&&['reader_attach','reader_message','reader_invoke'].includes(request.action))return {libraryOnly:true,attached:false,replies:[]};
   switch(request.action){
-case 'library_scan':{this.libraryScans??=new(require('./library-scan.cjs').LibraryScans)(async(options,state)=>{const library=this.library();library.state=state;await library.scan(progress=>this.emit('library-progress',progress),{...options,network:false});const result=require('./library.cjs').reconcile(this.root,library.load().games,{restoreRemoved:!options.incremental,confirmedFolderMatches:library.confirmedFolderMatches});this.libraryNetworkPass(options,library.lookups>0||!options.incremental);const db=require('./store.cjs').openStore(this.root);try{this.metadata().enqueue(db.prepare('SELECT id FROM games WHERE removed_at IS NULL').all().map(g=>g.id),options?.incremental!==true);require('./torch-receive.cjs').enqueue(this.root,db.prepare("SELECT id FROM games WHERE removed_at IS NULL AND executable!=''").all().map(g=>g.id));
+case 'library_scan':{this.libraryScans??=new(require('./library-scan.cjs').LibraryScans)(async(options,state)=>{
+    if(this.stopped)throw Error('RUNTIME_STOPPED');
+    const library=this.library(),{signal}=this.libraryNetworkAbort??=new AbortController();
+    library.state=state;
+    await library.scan(progress=>this.emit('library-progress',progress),{...options,network:false,signal});
+    if(this.stopped)throw Error('RUNTIME_STOPPED');
+    const result=await this.reconcileLibrary(library,{signal,restoreRemoved:!options.incremental,confirmedFolderMatches:library.confirmedFolderMatches});
+    if(this.stopped)throw Error('RUNTIME_STOPPED');
+    const db=require('./store.cjs').openStore(this.root);try{this.metadata().enqueue(db.prepare('SELECT id FROM games WHERE removed_at IS NULL').all().map(g=>g.id),options?.incremental!==true);require('./torch-receive.cjs').enqueue(this.root,db.prepare("SELECT id FROM games WHERE removed_at IS NULL AND executable!=''").all().map(g=>g.id));
      /* E297 Hxv4 KiriKiri games found: read their scripts once in the background (setting 后台准备加密剧本) */
-     try{const cold=require('./kirikiri-cold.cjs');this.coldWatch??=cold.onDone(()=>this.reader?.refreshTextSource?.());cold.considerLibrary(this.root,db.prepare('SELECT id,executable FROM games WHERE removed_at IS NULL').all(),{enabled:require('../core/preferences.cjs').cleanPreferences(readJSON(path.join(this.folder,'preferences.json'))).scriptColdRun!==false});}catch{}
+     try{
+      const cold=require('./kirikiri-cold.cjs');this.coldWatch??=cold.onDone(()=>this.reader?.refreshTextSource?.());
+      const enabled=require('../core/preferences.cjs').cleanPreferences(readJSON(path.join(this.folder,'preferences.json'))).scriptColdRun!==false;
+      await cold.considerLibrary(this.root,db.prepare('SELECT id,executable FROM games WHERE removed_at IS NULL').all(),{enabled,signal});
+     }catch{}
+     if(this.stopped)throw Error('RUNTIME_STOPPED');
      /* E590 localized builds with Japanese data in the folder switch to Japanese by themselves, one game at a time */
      try{require('./japanese-auto-run.cjs').considerLibrary(this.root,db.prepare('SELECT id,executable FROM games WHERE removed_at IS NULL').all(),{onDone:(id,r)=>this.emit('japanese-auto',{id,mode:r.mode})});}catch{}
      /* E450 the game's own voices for every game in the library, a game every 20 s, off the start-up path */
      try{const coldOn=require('../core/preferences.cjs').cleanPreferences(readJSON(path.join(this.folder,'preferences.json'))).scriptColdRun!==false,gv=require('./game-voice.cjs');db.prepare('SELECT executable FROM games WHERE removed_at IS NULL').all().forEach((g,i)=>gv.scanLater(this.root,g.executable,30000+i*20000,{cold:coldOn}));}catch{}
-    }finally{db.close();}return {...result,games:library.load().games,unconfirmed:(library.unconfirmed||[]).slice(0,50)};});
+    }finally{db.close();}
+    this.libraryNetworkPass(options,library.lookups>0||!options.incremental);
+    return {...result,unconfirmed:(library.unconfirmed||[]).slice(0,50)};});
     return this.libraryScans.run({startup:request.startup===true,readState:()=>this.library().read()});}
    case 'library_find_steam':return this.library().findSteam();
    case 'reader_status':return this.readerStatus();
@@ -228,7 +259,8 @@ case 'library_scan':{this.libraryScans??=new(require('./library-scan.cjs').Libra
   this.stopping=(async()=>{
    let first,failed=false;
    const settle=async tasks=>{const results=await Promise.allSettled(tasks.map(run=>Promise.resolve().then(run)));for(const r of results)if(r.status==='rejected'&&!failed){failed=true;first=r.reason;}};
-   await settle([()=>this.libraryNetwork,()=>this.stopSeedLive?.(),()=>require('./torch-receive.cjs').stop(this.root),()=>require('./story-analysis.cjs').stop(),()=>this.stopReading(),()=>this.ankiRunner?.stop(),()=>this.gameEnrichment?.stop(),()=>this.gameReviews?.stop()]);
+   await settle([()=>this.remoteGames?.downloads.stop()]);
+   await settle([()=>require('./novel/import-folders.cjs').stop(this),()=>this.libraryScans?.pending?.catch(()=>{}),()=>this.libraryNetwork,()=>this.stopSeedLive?.(),()=>require('./torch-receive.cjs').stop(this.root),()=>require('./story-analysis.cjs').stop(),()=>this.stopReading(),()=>this.ankiRunner?.stop(),()=>this.gameEnrichment?.stop(),()=>this.gameReviews?.stop()]);
    await settle([()=>this.localLearning?.stop(),...Object.keys(this.modelStore?.jobs||{}).map(id=>()=>this.modelStore.cancel(id)),()=>this.localEngine?.cancel()]);
    await settle([()=>this.serviceManager?.stop(),()=>this.localEngine?.stop()]);
    if(failed)throw first;

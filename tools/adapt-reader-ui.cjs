@@ -11,9 +11,6 @@ if(name==='menu-layout'){/* E265 (user: the text page opened scrolled into an ex
  const replace=(from,to)=>{if(!text.includes(from))throw Error('Reader UI adapter anchor missing: '+name+' '+from.slice(0,70));text=text.replace(from,()=>to);};
  if(['game-style','game-profile'].includes(name))return fs.readFileSync(path.join(root,'core',name+'.js'),'utf8');
  if(name==='game-style-sync-ui'){
-  replace("function save(prefs=b.galPreferences()){","function save(prefs=b.galPreferences(),savePrompt=false){");
-  replace("prefs:snapshot,map,saveId:id});paint();","prefs:snapshot,map,saveId:id,...(savePrompt?{workKey:b.workPromptKey,translationPrompt:prefs.translationPrompt}:{})});paint();");
-  replace("b.saveGameProfileFromMenu=save;","b.saveGameProfileFromMenu=prefs=>save(prefs,true);");
   // E215 new-game tip: each of a work's first five launches, with an off switch in the home settings.
   // The window region clips a soft shadow into a hard dark band around the tip (user, E215.2): border only.
   replace("border:1px solid color-mix(in srgb,var(--theme-primary,#e0495a) 45%,transparent);box-shadow:0 14px 36px rgba(0,0,0,.45);","border:1px solid color-mix(in srgb,var(--theme-primary,#e0495a) 45%,transparent);box-shadow:none;");
@@ -84,6 +81,7 @@ if(name==='menu-layout'){/* E265 (user: the text page opened scrolled into an ex
   replace("    const additional = {",fields+"\n    const additional = { translationPrompt:'galTranslationPrompt',choiceFont:'galChoiceFont',choiceSelectedColor:'galChoiceSelectedColor',choiceUnselectedColor:'galChoiceUnselectedColor',");
   replace("  bridge.galPreferences = () => ({ ...preferences });","  bridge.galPreferences = () => ({ ...preferences });\n  bridge.workTranslationPrompt=(key,prompt)=>{bridge.workPromptKey=key;bridge.applyGalPreferences({translationPrompt:prompt},{persist:false});};\n  bridge.workPromptSaveFailed=()=>{const hint=document.querySelector('[name=galTranslationPrompt]')?.parentElement.querySelector('small');if(hint)hint.textContent=({zh:'提示词保存失败，请重试',ja:'追加指示を保存できませんでした',en:'Could not save the prompt. Try again'})[document.documentElement.lang.slice(0,2)];};");
   replace("    group.addEventListener('input', preview);","    extra.addEventListener('input',preview);\n    group.addEventListener('input', preview);");
+  replace("if(event?.type==='submit'&&dialog.dataset.menuTab==='calibrate'", "if(event?.type==='submit' && bridge.workPromptKey) send({ type:'saveWorkPrompt', key:bridge.workPromptKey, prompt:preferences.translationPrompt });\n     if(event?.type==='submit'&&dialog.dataset.menuTab==='calibrate'");
   replace("localStorage.setItem('megulit-gal-settings', JSON.stringify(preferences));","localStorage.setItem('megulit-gal-settings', JSON.stringify({...preferences,translationPrompt:undefined}));");
   text=text.replaceAll("localStorage.setItem('megulit-gal-settings', JSON.stringify(preferences));","localStorage.setItem('megulit-gal-settings', JSON.stringify({...preferences,translationPrompt:undefined}));");
  }

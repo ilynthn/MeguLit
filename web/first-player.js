@@ -39,6 +39,10 @@ export function mountFirstPlayer({host,id,api,locale,esc,isCurrent=()=>true,plac
   const labels=({en:['Applied this session','Retained local settings','None'],ja:['今回適用','保持したローカル設定','なし']})[locale]||['本次应用','保留的本机设置','无'];
   const settings=keys=>keys.map(key=>{let value=application.values?.[key];
    if(chinese)return chineseProfileSetting(key,value);
+   if(key==='input.keepPhysicalWheelOutsideLookup'){
+    key=locale==='ja'?'単語カード外のゲーム領域に元のホイール入力を渡す':'Pass original wheel input to the game outside the lookup card';
+    if(typeof value==='boolean')value=locale==='ja'?(value?'オン':'オフ'):(value?'On':'Off');
+   }
    if(key==='diagnostics.gpuDrawProbe')key=locale==='ja'?'GPU 描画プローブ':'GPU draw probe';
    if(key==='source.ocrDialogue')key=locale==='ja'?'OCRで認識した文字を台詞として使用':'Use OCR text as dialogue';
    if(key==='source.scriptSemantics')return locale==='ja'?'スクリプト意味解析 = '+(value?'オン':'オフ'):'Script semantics = '+(value?'On':'Off');
@@ -53,6 +57,7 @@ export function mountFirstPlayer({host,id,api,locale,esc,isCurrent=()=>true,plac
    if(key==='page.ocrNotice')key=locale==='ja'?'確認済みの起動時の注意事項':'Verified opening notice';
    if(key==='page.ocrNotice.anchors')key=locale==='ja'?'起動時の注意事項の OCR 照合語句':'Opening notice OCR anchors';
    if(key==='page.ocrNotice.text')key=locale==='ja'?'起動時の注意事項の校正済み本文':'Opening notice verified text';
+   if(key==='source.artemisIetPages'){key=locale==='ja'?'Artemis IET 台本のページと選択肢を読む':'Read dialogue pages and choices from Artemis IET scripts';if(typeof value==='boolean')value=locale==='ja'?(value?'オン':'オフ'):(value?'On':'Off');}
    if(key==='source.utageMarkup'){key=locale==='ja'?'宴のテキストタグを宴の規則で読む（ダッシュ・表示制御）':'Read Utage text tags as Utage does (dashes, display control)';if(typeof value==='boolean')value=locale==='ja'?(value?'オン':'オフ'):(value?'On':'Off');}
    if(key==='source.speakerColors'||key==='source.formLabels'||key==='source.scriptNameLines'||key==='source.scriptWholeBox'){
     key=key==='source.scriptWholeBox'?(locale==='ja'?'台本どおり複数行のセリフを一枠で読む':'Read multi-line lines as one box by script'):key==='source.scriptNameLines'?(locale==='ja'?'台本で名前欄の文字を分ける':'Separate name-box text by script'):key==='source.formLabels'?(locale==='ja'?'フォームの表示ラベルを読み取る':'Read visible form labels'):(locale==='ja'?'話者の色':'Speaker colors');

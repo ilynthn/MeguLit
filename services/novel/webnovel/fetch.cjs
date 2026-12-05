@@ -120,10 +120,13 @@ function createFetcher({ root, transport = httpsTransport, now = Date.now, sleep
     return transport(target, { proxy: route.proxy || '', headers: options.headers, timeout });
   }
 
-  /* site: { id, routes, gap }。返回 { body, route, cached } */
-  async function get(url, { site, ttl = 0, headers = {} } = {}) {
+  /* 指定 parse 时，返回解析后的 body，只缓存已成功解析的原始响应。 */
+  async function get(url, { site, ttl = 0, headers = {}, parse = body => body } = {}) {
     const hit = readCache(url, ttl);
-    if (hit) return { body: hit.body, route: hit.route, cached: true };
+    if (hit) {
+      try { return { body: parse(hit.body), route: hit.route, cached: true }; }
+      catch { /* 旧版也缓存过没有正文的 200 响应，按本次请求重新取。 */ }
+    }
     const host = new URL(url).hostname;
     return polite(host, site.gap || 1000, async () => {
       const attempts = [];
@@ -137,9 +140,10 @@ function createFetcher({ root, transport = httpsTransport, now = Date.now, sleep
         }
         const reason = judge(response);
         if (!reason) {
+          const body = parse(response.body);
           preferred.set(site.id, route.name);
           writeCache(url, response.body, route.name);
-          return { body: response.body, route: route.name, cached: false };
+          return { body, route: route.name, cached: false };
         }
         attempts.push({ route: route.name, state: 'failed', reason, status: response.status });
         /* 站点明确拒绝时不换线路硬闯：限流、验证页、作品不存在都直接告诉用户 */

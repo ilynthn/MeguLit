@@ -16,7 +16,7 @@ const syllables={bie:'别',a:'阿',an:'按暗安',ba:'把',bao:'保包',bei:'背
  zhuan:'转专',zhuang:'状装',zi:'字自子',zong:'纵总',zu:'组',zuo:'左作最',bi:'闭',cang:'藏',chuang:'窗'};
 const pinyinMap=new Map(Object.entries(syllables).flatMap(([syllable,characters])=>[...characters].map(character=>[character,syllable])));
 for(const [syllable,characters]of Object.entries({qing:'擎',zhi:'址',hu:'户糊',yan:'言',lai:'来来',wu:'务',miao:'描',xi:'戏悉',chuang:'窗',fang:'放方',jian:'渐',pian:'偏',bang:'绑',
- cang:'藏',ji:'击',chen:'沉',jin:'浸',kuang:'框',pai:'牌',bi:'笔',jing:'径',xian:'先',jie:'截',bao:'饱',mao:'毛',bo:'玻',li:'璃',mian:'面',ban:'伴板',cai:'菜',jiao:'角脚',chu:'触',hui:'汇',
+ cang:'藏',ji:'击',chen:'沉',jin:'浸',kuang:'框',pai:'牌',bi:'笔',jing:'径',xian:'先',jie:'截',bao:'饱',mao:'毛',bo:'玻',li:'璃',mian:'面',ban:'伴板',cai:'菜材',jiao:'角脚',chu:'触',hui:'汇',
  wo:'握',shi:'视',shao:'少',xun:'询',shu:'熟',qian:'嵌',bai:'百',wan:'万',tian:'填',gu:'估',suan:'算',hua:'花',dang:'档',an:'案',shan:'善',ling:'另'}))for(const character of characters)pinyinMap.set(character,syllable);
 const normalize=value=>String(value||'').normalize('NFKD').replace(/[\u0300-\u036f\s_-]/g,'').toLowerCase();
 pinyinMap.set('引','yin');pinyinMap.set('紧','jin');
@@ -41,7 +41,7 @@ export function globalSearchEntries(data,text){return [
   scope:'personal'}:field),
  {scope:'personal',key:'avatar',label:{zh:'个人主页 头像 换头像 排行榜头像 账号 邮箱 登录 退出登录 昵称 退出排行榜',en:'Profile picture avatar account email sign in sign out nickname leave leaderboard',
   ja:'プロフィール アイコン アカウント メール ログイン ログアウト ニックネーム ランキング 退出'}},
- {scope:'personal',key:'profilePublic',label:{zh:'公开主页 签名 最喜欢的游戏 关注 同好',en:'Public profile signature favourite games follow kindred',ja:'公開プロフィール ひとこと 好きなゲーム フォロー 同好'}},
+ {scope:'personal',key:'profilePublic',label:{zh:'公开主页 公开资料卡 共享与隐私 背景图 签名 最喜欢的游戏 关注 同好',en:'Public profile card sharing and privacy banner signature favourite games follow kindred',ja:'公開プロフィール プロフィールカード 共有とプライバシー 背景画像 ひとこと 好きなゲーム フォロー 同好'}},
  ...['language','username','closeToTray','accent','fontFamily','themeMode','homeFontScale'].map(key=>({scope:'general',key,label:{zh:({fontFamily:'界面字体',homeFontScale:'界面尺寸',
   themeMode:'明暗模式',avatar:'头像'})[key]||text[key]||key,en:key}})),
  {scope:'background',key:'homeBackground',label:{zh:'主页背景图片 选择图片 调整显示区域 使用已有背景图',en:'Home background image crop',ja:'ホーム背景画像'}},

@@ -323,7 +323,11 @@ class Reader{
    this.strictMtCache?.clear();this.embedCache?.clear();this.embedOrigins?.clear();this.humanLines?.clear();hooks.textSourceAllowed=allowed;
   }
   if(!exe){hooks.originalText=null;hooks.textSourceKey='';return;}
-  if(!force&&hooks.originalText&&hooks.textSourceKey===key)return;hooks.originalText=ot.provider(this.root,exe,{id:game?.id});hooks.textSourceKey=key;hooks.textSourcePid=pid;
+  if(!force&&hooks.originalText&&hooks.textSourceKey===key)return;
+  const previous=hooks.originalText;
+  hooks.originalText=ot.provider(this.root,exe,{id:game?.id});
+  if(hooks.profile?.source?.artemisIetPages&&hooks.process&&(previous?.artemisIndex!==hooks.originalText?.artemisIndex||previous?.artemisOriginalIndex!==hooks.originalText?.artemisOriginalIndex))hooks.send({type:'profile',...hooks.bridgeProfile()});
+  hooks.textSourceKey=key;hooks.textSourcePid=pid;
   if(sourceChanged&&exe===this.gameExe){
    const session=require('./self-check-live.cjs').current();
    if(session?.reader===this&&session.exe===exe&&session.script!==ot.contributionScript(this.root,exe,game?.id))this.applyGameProfile(exe,game);
@@ -581,6 +585,11 @@ class Reader{
   const strict=this.zeroLatencyEnabled(requestLanguage);
   const profiles=strict&&this.folder?readJSON(path.join(this.folder,'translation-profiles.json')):{};
   const list=chain.candidates(options,{hasKey:base=>this.translator().hasKey(base,''),localInstalled,apiFirst:strict,profiles});
+  // A manually selected phrase has no live dialogue deadline. Try its chosen engine first.
+  if(quiet){
+    const selected=list.findIndex(candidate=>candidate.provider===options.provider);
+    if(selected>0)list.unshift(...list.splice(selected,1));
+  }
   // Keep the owner's configured APIs and models ahead of the reviewed fallback.
   // Only use it for the exact Japanese line in the original 2003 Saya script.
   const hooks=this.gal?.hooks;
@@ -607,7 +616,7 @@ class Reader{
     if(this.strictMtCache.size>800)this.strictMtCache.delete(this.strictMtCache.keys().next().value);
    }
    return value;
-  },{isCurrent:current,budgetMs:strict?0:2500,trace:t=>{try{this.gal?.hooks?.trace?.(t);}catch{}},onLate:r=>{if(quiet||!this.active()||this.visualGeneration!==generation)return;this.embedCached(text,r.text,{language:cacheLanguage,source:r.source,provider:r.provider});this.compositorText(text,r.text,cacheLanguage);try{this.emit('reader-event',{type:'call',method:'deliverBackfill',args:[text,r.text,'better',{target:cacheLanguage,source:r.source,provider:r.provider}]});}catch{}}}).then(r=>{if(r.provider==='filled')return {...r,source:'filled',provider:''};if(cachedProvider===r.provider)r.cached=true;/* E415 (user: 提示用户是微软机翻): said once per reader session when machine translation stood in for the chosen engine */if(!quiet&&r.source==='mt'&&!chain.isMt(options.provider)&&!this.mtNoticed){this.mtNoticed=true;this.emit('reader-event',{type:'call',method:'mtNotice',args:[]});}return r;});}
+  },{isCurrent:current,budgetMs:strict||quiet?0:2500,trace:t=>{try{this.gal?.hooks?.trace?.(t);}catch{}},onLate:r=>{if(quiet||!this.active()||this.visualGeneration!==generation)return;this.embedCached(text,r.text,{language:cacheLanguage,source:r.source,provider:r.provider});this.compositorText(text,r.text,cacheLanguage);try{this.emit('reader-event',{type:'call',method:'deliverBackfill',args:[text,r.text,'better',{target:cacheLanguage,source:r.source,provider:r.provider}]});}catch{}}}).then(r=>{if(r.provider==='filled')return {...r,source:'filled',provider:''};if(cachedProvider===r.provider)r.cached=true;/* E415 (user: 提示用户是微软机翻): said once per reader session when machine translation stood in for the chosen engine */if(!quiet&&r.source==='mt'&&!chain.isMt(options.provider)&&!this.mtNoticed){this.mtNoticed=true;this.emit('reader-event',{type:'call',method:'mtNotice',args:[]});}return r;});}
  /* The reader's own options (preferences, display language, work prompt) */
  baseOptions(language){const options=this.requestOptions();return language?{...options,learnerLanguage:language}:options;}
  translationRetries(){return this.retryQueue??=new(require('./translation-chain.cjs').Retries)((text,c)=>{
@@ -632,6 +641,9 @@ class Reader{
   switch(r.type){
    case 'lookupViewed':{const surface=typeof r.surface==='string'?r.surface.trim():'';if(!surface||surface.length>100||typeof r.operationId!=='string'||!/^[a-z0-9-]{8,100}$/i.test(r.operationId))throw Error('INVALID_LOOKUP');require('./torch-local-trial.cjs').feedback(this,r);const now=Date.now();if(this.lastLookup?.surface!==surface||now-this.lastLookup.time>2000){this.lastLookup={surface,time:now};const line=typeof this.lastLine==='string'&&this.lastLine.replace(/\s+/g,'').includes(surface)?this.lastLine.replace(/\s+/g,''):'';const t=line?this.sentenceTranslation(line,this.embedCached(line)||''):{};require('./unknown-words.cjs').recordLookup(this.root,{surface,gameId:this.gameId,operationId:r.operationId,sentence:line,translation:t.translation||'',translationSource:t.translationSource||''});}break;}
    case 'loadPreferences':reply('restoreSettings',this.prefs());break;
+   case 'saveWorkPrompt':
+    try { this.saveWorkPrompt(r.key, r.prompt); } catch { reply('workPromptSaveFailed'); }
+    break;
    case 'workPromptSuggestionAnswer':this.answerPromptSuggestion(String(r.key||''),r.accept===true,r.lines);break;
    case 'loadGalPreferences':reply('restoreGalSettings',{...(g?.preferences||require('../core/game-style.js').clean()),translationPrompt:this.workPrompt||''});reply('workTranslationPrompt',this.workKey||'',this.workPrompt||'');reply('galStatus',{...g?.state,type:'restore'});reply('learningStatus',this.runtime.learning().status());
     /* a pending offer from the game profile (core/game-prompt.cjs), after the prompt itself */
@@ -657,7 +669,7 @@ class Reader{
    case 'layoutDiagnostic':/* E407: where the line was drawn against the game's text (ruby rows, offsets, hide state) */{const v={};for(const [k,x]of Object.entries(r))if(k!=='type'&&Object.keys(v).length<40&&(typeof x==='number'&&Number.isFinite(x)||typeof x==='boolean'||typeof x==='string'&&x.length<=200))v[k]=x;this.logVisibility({type:'layoutDiagnostic',...v});}break;
    case 'perfDiagnostic':try{const file=path.join(this.root,'logs','reader-perf.log');logSink.append(file,JSON.stringify({at:new Date().toISOString(),...r})+'\n',{rotate:1<<20,rotateSuffix:'.1'});}catch{}break;
    case 'pointerDiagnostic':try{const file=path.join(this.root,'logs','reader-pointer.log');if(fs.existsSync(file)&&fs.statSync(file).size>1<<20)fs.renameSync(file,file+'.1');fs.appendFileSync(file,JSON.stringify({at:new Date().toISOString(),...r})+'\n');}catch{}break;
-   case 'galConfigure':case 'galPreview':if(!g||r.gameStyleKey&&r.gameStyleKey!==g.styleSync.profileKey)break;{const settings={...r.settings,gameProcess:g.preferences.gameProcess,gameExecutable:g.preferences.gameExecutable,bindEnabled:g.preferences.bindEnabled};settings.maskModeSource=settings.maskMode==='local'?(g.preferences.maskMode==='local'?g.preferences.maskModeSource:'user'):'';/* a Japanese font changed in the settings = the user's own choice from now on */if(settings.japaneseFont==='@game'){settings.japaneseFont=g.preferences.japaneseFont;settings.japaneseFontSource='game';}else settings.japaneseFontSource=settings.japaneseFont!==undefined&&settings.japaneseFont!==g.preferences.japaneseFont?'user':(settings.japaneseFontSource||g.preferences.japaneseFontSource);r.type==='galConfigure'?g.save(settings):g.preview(settings);if(r.type==='galConfigure'&&r.settings?.japaneseFont==='@game'){const values=this.followGameFont();if(values)this.emit('reader-event',{type:'enginePreferences',values});}}break;
+   case 'galConfigure':case 'galPreview':if(!g||r.gameStyleKey&&r.gameStyleKey!==g.styleSync.profileKey)break;{/* 2026-12-03 (owner, test pack combined-1203d, 魔法少女ノ魔女裁判: no line was hidden until a manual calibration; hook-events: `render mode switched in place embed -> read`, `replacement disabled; reason=reader-profile` 1.4 s after the hide was switched on at the title screen, no line of the controller in between): the route (hookProfile) belongs to HookControl. The page's settings carry its copy of the route; saved from a page that had not yet heard of the switch to embed, the copy put 'read' back behind the controller. GalNative.preview and GalNative.bind keep the route already; a save from the page keeps it too */const settings={...r.settings,gameProcess:g.preferences.gameProcess,gameExecutable:g.preferences.gameExecutable,bindEnabled:g.preferences.bindEnabled,hookProfile:g.preferences.hookProfile};settings.maskModeSource=settings.maskMode==='local'?(g.preferences.maskMode==='local'?g.preferences.maskModeSource:'user'):'';/* a Japanese font changed in the settings = the user's own choice from now on */if(settings.japaneseFont==='@game'){settings.japaneseFont=g.preferences.japaneseFont;settings.japaneseFontSource='game';}else settings.japaneseFontSource=settings.japaneseFont!==undefined&&settings.japaneseFont!==g.preferences.japaneseFont?'user':(settings.japaneseFontSource||g.preferences.japaneseFontSource);r.type==='galConfigure'?g.save(settings):g.preview(settings);if(r.type==='galConfigure'&&r.settings?.japaneseFont==='@game'){const values=this.followGameFont();if(values)this.emit('reader-event',{type:'enginePreferences',values});}}break;
    case 'galPreviewEnd':g?.endPreview?.();if(g)reply('restoreGalSettings',{...g.preferences,translationPrompt:this.workPrompt||''},{appearanceOnly:true});break;
    case 'galWindows':g?.send({type:'windows'});break;
    case 'galBind':if(!/^\d{1,19}$/.test(r.hwnd||''))throw Error('INVALID_GAME_WINDOW');require('./bind-hotkey.cjs').bindWindow(this,{hwnd:r.hwnd,title:r.title,processName:r.processName},r.settings,e=>this.emit('reader-event',e));break;
@@ -666,12 +678,14 @@ class Reader{
    case 'galMenu':/* opening and closing the menu both freeze every inferred hide/show (core/immersion.cjs), whatever the bridge reports */if(r.open===true)this.immersion?.context(false);this.immersion?.menu?.(r.open===true);g?.send({type:'menu',open:r.open===true});break;
    case 'galLookup':g?.send({type:'lookup',open:r.open===true});break;
    case 'galWheelDecision':if(Number.isSafeInteger(r.id))g?.send({type:'wheelDecision',id:r.id,panel:r.panel===true,panelUp:r.panelUp===true});break;
+   case 'galWheelHold':g?.hooks?.wheelHold?.(r.mode===1||r.mode===2?r.mode:0);break;
    case 'galFloatDrag':if([r.x,r.y].every(Number.isFinite))g?.send({type:'floatDrag',x:r.x,y:r.y});break;
    case 'galHitRegions':{
     const validRect=x=>x&&[x.x,x.y,x.width,x.height].every(Number.isFinite);
     if(!Array.isArray(r.regions)||r.regions.length>256||!r.regions.every(validRect))break;
     const grip=r.lookupGrip,lookupGrip=validRect(grip?.area)&&Array.isArray(grip.controls)&&grip.controls.length<=64&&grip.controls.every(validRect)?grip:null;
-    g?.send({type:'hitRegions',regions:r.regions,menuOpen:r.menuOpen===true,lookupDrag:Number.isSafeInteger(r.lookupDrag)?r.lookupDrag:0,lookupGrip});break;
+    const keepPhysicalWheelOutsideLookup=g?.hooks?.profile?.input?.keepPhysicalWheelOutsideLookup===true;
+    g?.send({type:'hitRegions',regions:r.regions,menuOpen:r.menuOpen===true,lookupDrag:Number.isSafeInteger(r.lookupDrag)?r.lookupDrag:0,lookupGrip,...(keepPhysicalWheelOutsideLookup?{keepPhysicalWheelOutsideLookup}: {})});break;
    }
    case 'galGlass':if(Array.isArray(r.rects)&&r.rects.length<=16&&r.rects.every(x=>[x.x,x.y,x.width,x.height].every(Number.isFinite)))g?.send({type:'glass',rects:r.rects,radius:Number(r.radius)||18});break;
    case 'galToggleCover':g?.send({type:'toggleCover'});break;
@@ -718,9 +732,8 @@ class Reader{
     if(!r.key||r.key!==g?.styleSync?.profileKey||!r.prefs||typeof r.prefs!=='object'){
      reply('gameStyleStatus',{gameStyleState:'saveFailed',gameStyleKey:r.key,gameStyleSaveId:r.saveId});break;
     }
-    if(g.styleSync.saveProfile(r.prefs,['text','position'].includes(r.part)?r.part:'all',r.key,r.map,r.saveId)){
-     try{this.saveWorkPrompt(r.workKey,r.translationPrompt);}catch{reply('workPromptSaveFailed');}
-    }break;
+    g.styleSync.saveProfile(r.prefs,['text','position'].includes(r.part)?r.part:'all',r.key,r.map,r.saveId);
+    break;
    case 'gameStyleUpdate':g?.styleSync.updateProfile(r.prefs||{});break;
    case 'speakerColorsSave':if(r.key&&r.key===g?.styleSync.profileKey)g.styleSync.saveSpeakers(r.table,r.key);break; /* 2026-11-28 per-speaker colours (分角色) */
    case 'textPosMapSave':if(r.key)g?.styleSync.savePositionMap(r.map,r.key);break;
@@ -768,7 +781,16 @@ class Reader{
    /* 2026-11-26 (QQ #1139: a phrase selected by dragging or a long press was looked up but never translated) the selection goes
       through the same translation chain as the lines (the user's engine, then the fallbacks), quietly: no line cache, no late
       backfill, no context entry */
-   case 'lookupTranslate':{const serial=this.lookupTranslation=(this.lookupTranslation||0)+1;try{const selection=[...String(r.args?.text||'')].slice(Number(r.args?.start)||0,Number(r.args?.end)||0).join('').trim();if(!selection||[...selection].length>400)throw Error('选区为空或过长');const result=await this.chainTranslate(selection,this.requestOptions(),{current:()=>this.lookupTranslation===serial,quiet:true});if(this.lookupTranslation===serial)reply('lookupDeliver',r.id,{text:String(result?.text||''),kind:'translation',source:result?.source||'',provider:result?.provider||''},'');}catch(e){reply('lookupDeliver',r.id,null,e.message);}break;}
+   case 'lookupTranslate':{const serial=this.lookupTranslation=(this.lookupTranslation||0)+1;try{const selection=[...String(r.args?.text||'')].slice(Number(r.args?.start)||0,Number(r.args?.end)||0).join('').trim();if(!selection||[...selection].length>400)throw Error('选区为空或过长');const options=this.requestOptions();
+    const result=await this.chainTranslate(selection,options,{current:()=>this.lookupTranslation===serial,quiet:true});
+    if(this.lookupTranslation===serial){
+     const answer={text:String(result.text||''),kind:'translation',source:result.source||'',provider:result.provider||''};
+     if(answer.provider&&answer.provider!==options.provider){
+      const failure=result.errors?.find(error=>error.startsWith(options.provider+': '));
+      answer.fallback={from:options.provider,reason:/密钥无效|API Key .*不正确|\b40[13]\b/i.test(failure||'')?'auth':'unavailable'};
+     }
+     reply('lookupDeliver',r.id,answer,'');
+    }}catch(e){reply('lookupDeliver',r.id,null,e.message);}break;}
    case 'lookupConfigure':try{const clean=require('../core/lookup-models.cjs').cleanLookup(r.settings);for(const[name,key]of Object.entries(r.keys||{}))if(key)new Settings(this.root).saveKey({provider:name==='deepseek'?'deepseek':'gpt',baseUrl:clean.lookupProfiles[name]?.baseUrl,apiKey:key});atomic(path.join(this.folder,'preferences.json'),{...readJSON(path.join(this.folder,'preferences.json')),...clean});reply('lookupConfigured','');}catch(e){reply('lookupConfigured',e.message);}break;
    case 'keyStatus':{const result={};for(const[name,options]of Object.entries(r.targets||{}).slice(0,20)){try{this.loadKeys();const resolved=require('../core/providers.cjs').resolveOptions(options);result[name]=resolved.provider==='google'||this.translator().hasKey(resolved.baseUrl,resolved.provider);}catch{result[name]=false;}}reply('keyStatus',result);break;}
    case 'dictStatus':reply('dictStatus',{databases:require('../core/dict-check.cjs').quickStatus(require('../core/layout.cjs').reading),installing:!!this.runtime.learning().installing});break;

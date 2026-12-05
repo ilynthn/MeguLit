@@ -8,6 +8,7 @@
    Kinds: enum (the listed values), bool, number [min,max] (nullable when listed), rect {x,y,w,h[,client]}, regexList (RegExp
    sources with flags 'u': no backreferences, no nested quantifiers, bounded size). */
 const DOMAINS={
+ 'input.keepPhysicalWheelOutsideLookup':{bool:true},
  'diagnostics.gpuDrawProbe':{enum:[true]}, // Only the local session may disable the draw probe.
  'page.probeDialogRecovery':{bool:true},
  'source.ocrDialogue':{bool:true},
@@ -19,6 +20,7 @@ const DOMAINS={
  'source.scriptNameLines':{bool:true,layer:'game'},
  'source.scriptWholeBox':{bool:true,layer:'game'},
  'source.utageMarkup':{bool:true},
+ 'source.artemisIetPages':{bool:true,layer:'version'},
  'source.artemisQuoteSpans':{bool:true,layer:'version'},
  'source.autoSelectSkip':{regexList:{max:16,chars:100},layer:'version'},
  'source.uiTextRoute':{enum:[null,'naninovel'],layer:'game'},
@@ -82,6 +84,7 @@ const DOMAINS={
  'calibrate.textBox':{rect:true,nullable:true},
  'calibrate.hideMethod':{enum:[null,'hide','engine','glyph','gpu','read']},
  'capture.manualWindowPicture':{enum:['dc','wgc']},
+ 'capture.automaticWindowPicture':{enum:['dc','wgc']},
  'capture.automaticRead':{bool:true},
  'draw.roles':{bool:true},
  'draw.artRows':{artRows:true},

@@ -33,12 +33,18 @@ class Services{
   if(message.type==='gameClosed'){this.game='';await this.stopSpeech();this.log('[MeguLit] game closed; owned speech process tree released');return;}
   if(!['bound','snapshot'].includes(message.type)||!message.gameProcessId)return;
   const identity=message.gameProcessId+'|'+(message.gameStarted||'');if(identity===this.game)return;this.game=identity;
+  await this.warmSpeech(config,'game',identity);
+ }
+ /* The engine started and the configured voice loaded, so the first clip of a session does not wait for a cold start (BERT and the
+    voice model take 20-40 s). A game does this when it is bound; a book, a comic or a daily article when it is opened
+    (services/library-reader.cjs; v1.4.29: the first word looked up in a comic showed 合成读音中… 22 秒). Failures are only logged. */
+ async warmSpeech(config,who,identity=''){
   const epoch=this.epoch,signal=this.controller.signal;
-  try{this.log('[MeguLit] game speech warmup '+identity);await this.ensureSpeech(config.aivisUrl,config.aivisGpu);if(epoch!==this.epoch)return;
+  try{this.log('[MeguLit] '+who+' speech warmup '+identity);await this.ensureSpeech(config.aivisUrl,config.aivisGpu);if(epoch!==this.epoch)return;
    const url=config.aivisUrl;const sr=await this.fetch(url+'/speakers',{signal:AbortSignal.any([signal,AbortSignal.timeout(5000)])});if(sr.ok===false)throw Error('Speakers HTTP '+sr.status);const list=await sr.json();if(epoch!==this.epoch)return;this.rememberSpeakers(list);
    const styles=list.flatMap(s=>s.styles||[]),speaker=styles.find(s=>s.id===config.aivisSpeaker)||styles[0];if(!speaker)throw Error('No installed speech style');
-   const r=await this.fetch(url+'/initialize_speaker?'+new URLSearchParams({speaker:String(speaker.id),skip_reinit:'true'}),{method:'POST',signal:AbortSignal.any([signal,AbortSignal.timeout(120000)])});if(!r.ok)throw Error('Speaker warmup HTTP '+r.status);if(epoch===this.epoch)this.log('[MeguLit] game speech model ready '+identity);
-  }catch(e){if(epoch===this.epoch&&!this.stopping)this.log('[MeguLit] game speech warmup failed: '+e.message);}
+   const r=await this.fetch(url+'/initialize_speaker?'+new URLSearchParams({speaker:String(speaker.id),skip_reinit:'true'}),{method:'POST',signal:AbortSignal.any([signal,AbortSignal.timeout(120000)])});if(!r.ok)throw Error('Speaker warmup HTTP '+r.status);if(epoch===this.epoch)this.log('[MeguLit] '+who+' speech model ready '+identity);
+  }catch(e){if(epoch===this.epoch&&!this.stopping)this.log('[MeguLit] '+who+' speech warmup failed: '+e.message);}
  }
  rememberSpeakers(list){if(!Array.isArray(list))return;try{const file=path.join(this.root,'cache','speakers.json');fs.mkdirSync(path.dirname(file),{recursive:true});fs.writeFileSync(file+'.tmp',JSON.stringify(list));fs.renameSync(file+'.tmp',file);}catch{}}
  /* What the settings page shows next to the installed voice pack: 已就绪 only when the engine answers now, never from files alone. Never starts it. */

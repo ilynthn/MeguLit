@@ -25,20 +25,22 @@ function ndlRecords(xml) {
     if (!recordId || !title) continue;
     const volume = values('dcndl:volume')[0];
     const displayTitle = volume && !title.endsWith(` ${volume}`) ? `${title} ${volume}` : title;
+    const ndc = /<dc:subject\s[^>]*\w+:NDC\d*["'][^>]*>\s*(\d{3}(?:\.\d+)?)/i.exec(item)?.[1] || '';
     const isbnFields = [...item.matchAll(/<dc:identifier\s[^>]*\w+:ISBN["'][^>]*>([^<]+)<\/dc:identifier>/gi)];
     records.set(recordId, {
       recordId, title: displayTitle, author: [...new Set(values('dc:creator'))].join('、'),
       publisher: values('dc:publisher').join('、'), date: values('dc:date')[0] || values('dcterms:issued')[0],
       isbn: isbnFields.map(([, value]) => isbn(decodeEntities(value))).find(Boolean) || '', volume,
-      url: `${ndl}/books/${recordId}`
+      ndc, url: `${ndl}/books/${recordId}`
     });
   }
   return [...records.values()];
 }
 
-async function searchNdl(source, query) {
+async function searchNdl(source, query, { creator } = {}) {
   const number = isbn(query);
-  const params = new URLSearchParams({ dpid: 'iss-ndl-opac', cnt: '12', [number ? 'isbn' : 'title']: number || query });
+  const params = new URLSearchParams({ dpid: 'iss-ndl-opac', cnt: creator ? '20' : '12', [number ? 'isbn' : 'title']: number || query,
+    ...(creator ? { creator } : {}) });
   const xml = await source.request(`${ndl}/api/opensearch?${params}`, { headers: { Accept: 'application/rss+xml' } });
   return ndlRecords(xml);
 }
@@ -82,6 +84,39 @@ async function expandOpenLibrary(source, record) {
   }
 }
 
+/* AniList 只收书名：查它的漫画 / 轻小说条目，取体裁（format）、读者向、类型（genres、高票 tags）、连载状态、卷数和作画。 */
+const aniListQuery = `query($search:String,$formats:[MediaFormat]){Page(perPage:10){media(search:$search,type:MANGA,format_in:$formats,isAdult:false){
+id format status volumes chapters title{native romaji english} synonyms genres tags{name rank category isMediaSpoiler}
+staff(perPage:8,sort:RELEVANCE){edges{role node{name{native full}}}} siteUrl}}}`;
+
+function aniListRecords(response) {
+  return list(response?.data?.Page?.media).flatMap(media => {
+    const title = text(media?.title?.native) || text(media?.title?.romaji);
+    if (!Number.isSafeInteger(media?.id) || !title) return [];
+    const staff = role => [...new Set(list(media.staff?.edges).filter(edge => role.test(edge?.role || ''))
+      .map(edge => text(edge.node?.name?.native) || text(edge.node?.name?.full)).filter(Boolean))].join('、');
+    const tags = list(media.tags).filter(tag => tag?.name && !tag.isMediaSpoiler);
+    const count = value => Number.isSafeInteger(value) && value > 0 ? value : null;
+    return [{
+      recordId: String(media.id), title, alternate: text(media.title.english) || text(media.title.romaji),
+      aliases: list(media.synonyms).map(name => text(name)).filter(Boolean).slice(0, 12),
+      author: staff(/^(?:story|original)/i), artist: staff(/(?:^|\W)art(?:\W|$)/i), illustrator: staff(/illustrat/i),
+      format: text(media.format, 20), status: text(media.status, 20), volumes: count(media.volumes), chapters: count(media.chapters),
+      genres: list(media.genres).map(name => text(name, 40)).filter(Boolean),
+      demographics: tags.filter(tag => tag.category === 'Demographic' && tag.rank >= 50).map(tag => text(tag.name, 40)),
+      tags: tags.filter(tag => tag.category !== 'Demographic' && tag.rank >= 60).map(tag => text(tag.name, 40)).slice(0, 16),
+      url: `https://anilist.co/manga/${media.id}`
+    }];
+  });
+}
+
+async function searchAniList(source, query, { formats = ['MANGA', 'NOVEL', 'ONE_SHOT'] } = {}) {
+  return aniListRecords(await source.request('https://graphql.anilist.co', {
+    method: 'POST', redirect: 'error', headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+    body: JSON.stringify({ query: aniListQuery, variables: { search: query, formats } })
+  }, 'json'));
+}
+
 async function searchShanghai(source, query) {
   const key = process.env.MEGULIT_SHLIBRARY_API_KEY?.trim();
   if (!key) return [];
@@ -120,7 +155,8 @@ async function searchMoegirl(source, titles) {
 const catalogs = new Map([
   ['ndl', { search: searchNdl }],
   ['openlibrary', { search: searchOpenLibrary, expand: expandOpenLibrary }],
-  ['shlibrary', { search: searchShanghai }]
+  ['shlibrary', { search: searchShanghai }],
+  ['anilist', { search: searchAniList }]
 ]);
 
 module.exports = { catalogs, searchMoegirl };

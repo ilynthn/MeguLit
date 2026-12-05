@@ -24,4 +24,13 @@ function python(root, env = process.env, executable = file => {
   if (!found) throw Error('MACOS_PYTHON_UNAVAILABLE');
   return found;
 }
-module.exports = {python};
+// A dictionary repaired by the player takes precedence. The untouched app
+// can read its interpreter's site-packages without copying dictionaries into
+// the profile, or asking pip to write into the bundle.
+function installedFolder(root, writable, env = process.env) {
+  const dictionary = 'sudachidict_full/resources/system.dic';
+  if (env.MEGULIT_PYTHON || fs.existsSync(path.join(writable, dictionary))) return writable;
+  const bundled = path.join(root, 'runtime/python/lib/python3.13/site-packages');
+  return fs.existsSync(path.join(bundled, dictionary)) ? bundled : writable;
+}
+module.exports = {python, installedFolder};

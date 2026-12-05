@@ -55,36 +55,23 @@ const js = [
      beforeExit:()=>window.holdRubyExit?new Promise(resolve=>{window.finishRubyExit=resolve;}):undefined,
      onExit:()=>h.replaceChildren()});
  };`,
- `window.mountLongSpeech=async()=>{
-   window.reader?.exit();
-   localStorage.removeItem('megulit-novel-reader');
-   const longLine=window.longSpeechText='山道を歩く'.repeat(24)+'。'+'川の音を聞く'.repeat(21)+'、'+'雲の流れを眺める'.repeat(26)+'終';
-   const originalAudio=window.Audio;
-   let current;
-   window.speechRequests=[];window.speechPlayed=[];window.speechPaused=0;
-   window.finishClip=()=>current.dispatchEvent(new Event('ended'));
-   window.Audio=class extends EventTarget{
-     constructor(src){super();this.index=Number(atob(src.split(',')[1]));}
-     play(){current=this;window.speechPlayed.push(this.index);return Promise.resolve();}
-     pause(){window.speechPaused++;}
-   };
-   const api=async(action,args)=>{
-     if(action==='novel_detail')return {book:{languages:'ja',chapterCount:1}};
-     if(action==='novel_bookmarks')return [];
-     if(action==='novel_chapter')return {idx:0,paragraphs:[longLine]};
-     if(action==='speech_preview'){
-       if(args.text.length>200)throw Error('INVALID_PREVIEW_TEXT');
-       return {data:btoa(String(window.speechRequests.push(args.text)-1))};
-     }
-     return {};
-   };
-   window.reader=await openReader(h,{api,esc,w,id:'speech',toast:message=>{window.err=message},
-     onExit:()=>{window.Audio=originalAudio;h.replaceChildren();}});
- };`,
  "window.wheel=(dy)=>h.querySelector('[data-nr-stage]').dispatchEvent(new WheelEvent('wheel',{deltaY:dy,bubbles:true,cancelable:true}));",
  "window.key=(key,repeat=false)=>window.dispatchEvent(new KeyboardEvent('keydown',{key,repeat,cancelable:true}));",
  "window.glyph=(i)=>{const word=h.querySelectorAll('p:first-of-type .nr-word')[i],r=word.getBoundingClientRect();return {x:r.x+r.width*.44,y:r.y+r.height/2};};",
- "window.panelTitle=()=>h.querySelector('.nr-pop strong')?.textContent||'';",
+ /* 点读框是游戏阅读层那一张（web/lookup-host.js）；这里用假的宿主接住请求：英文按整词、汉字按连续汉字算一个词 */
+ `const {useLookupHost}=await import('/lookup-host.js');
+  let openLookup=null;const closedFns=new Set();window.lookups=[];
+  const wordAround=(text,position)=>{const chars=[...text],kind=c=>{const n=(c||'').codePointAt(0)||0;return n>=65&&n<=90||n>=97&&n<=122?1:n>=0x4e00&&n<=0x9fff?2:0;},k=kind(chars[position]);
+    let start=position,end=position+1;if(k){while(start>0&&kind(chars[start-1])===k)start--;while(end<chars.length&&kind(chars[end])===k)end++;}return {start,end};};
+  let lookupContext={};
+  useLookupHost({setContext:value=>{lookupContext=value;},setArea(){},capsule:(shown,inset)=>{window.capsuleState={shown,inset};},solid:()=>false,menuOpen:()=>false,closeMenu(){},
+   word:async request=>{const found=wordAround(request.text,request.position);openLookup={kind:'word',text:request.text,...found,context:lookupContext};window.lookups.push(openLookup);
+    openLookup.rects=typeof request.rects==='function'?request.rects(found.start,found.end).length:request.rects.length;return found;},
+   range:request=>{openLookup={kind:'range',text:request.text,start:request.start,end:request.end,rects:request.rects.length,context:lookupContext};window.lookups.push(openLookup);},
+   close:()=>{if(!openLookup)return;openLookup=null;for(const fn of closedFns)fn();},isOpen:()=>!!openLookup,onClosed:fn=>{closedFns.add(fn);}});
+  window.openLookup=()=>openLookup;
+  window.selectedText=()=>openLookup?[...openLookup.text].slice(openLookup.start,openLookup.end).join(''):null;
+  window.panelTitle=()=>!openLookup?'':openLookup.kind==='range'?'sentence':window.selectedText();`,
  "window.hasReader=()=>Boolean(h.querySelector('.novel-reader'));",
  "window.hasHighlight=()=>Boolean(h.querySelector('.nr-selection-layer span')); window.picture=()=>h.querySelector('.nr-viewport figure :is(img,canvas)'); window.picturePending=()=>typeof acceptImage==='function'; window.adjacentRequests=()=>[...waitingImages.keys()];",
  "window.unhandled=[];window.addEventListener('unhandledrejection',event=>window.unhandled.push(event.reason?.message));window.addEventListener('error',event=>window.unhandled.push(event.error?.stack));",
@@ -94,7 +81,7 @@ const js = [
  "window.dragFixture=async (view,newVolume=false,readLast=null)=>{window.disposeShelf?.();h.replaceChildren();h.hidden=true;const main=document.querySelector('#main');main.style.cssText='height:100vh;overflow:auto';localStorage.setItem('megulit-novel-view',view);const titles=['Alpha','Bravo','Charlie','Delta','Series 1','Series 2'];if(newVolume)titles.push('Series 3','Echo');const rows=titles.map((title,index)=>({id:'drag-'+index,title,author:'Writer',format:'epub',chapterCount:2,chars:500}));if(readLast!==null){const cover=color=>{const canvas=document.createElement('canvas');const ctx=canvas.getContext('2d');ctx.fillStyle=color;ctx.fillRect(0,0,canvas.width,canvas.height);return canvas.toDataURL()};rows[4].cover=cover('#f00');rows[5].cover=cover('#00f');rows[4].addedAt=400;rows[5].addedAt=300;if(readLast){rows[4].lastOpenedAt=100;rows[5].lastOpenedAt=200;}window.expectedCollectionCover=rows[readLast?5:4].cover;}const series=['drag-4','drag-5'];if(newVolume)series.push('drag-6');const api=async action=>action==='novel_shelf'?{books:rows,collections:[{id:'drag-series',title:'Series',books:series}]}:{};window.disposeShelf=await mountNovel(main,{api,invoke:async()=>{},esc,locale:'zh',toast:()=>{}});};",
  "window.wrapFixture=async (view,light=false,width=300,height=200)=>{window.disposeShelf?.();const main=document.querySelector('#main');localStorage.setItem('megulit-novel-view',view);const canvas=document.createElement('canvas');canvas.width=width;canvas.height=height;const ctx=canvas.getContext('2d');ctx.fillStyle='#9d2125';ctx.fillRect(0,0,140,200);if(window.transparentWrapBack)ctx.clearRect(50,50,60,100);ctx.fillStyle=light?'#eee':'#151515';ctx.fillRect(140,0,20,200);ctx.fillStyle='#23853c';ctx.fillRect(160,0,140,200);const book={id:'wrap',title:'Wrap',cover:canvas.toDataURL(),format:'epub',chapterCount:1,chars:90};window.bookActions=[];const api=async (action,args)=>{window.bookActions.push(action);if(action==='novel_shelf')return {books:[book]};if(action==='novel_bookmarks')return window.bookBookmarks?.() ?? [];if(action==='novel_progress_save')return args;if(action==='novel_chapter')return window.bookChapter?.() ?? {idx:0,paragraphs:['The book is open.']};return {book,seconds:0,images:[],chapters:[]};};window.wrapSource=book.cover;window.disposeShelf=await mountNovel(main,{api,invoke:async(cmd,args)=>window.bookWindowAction?.(cmd,args),esc,locale:'zh',toast:()=>{}});};",
 ].join('\n');
-const files=new Set(['history-view.js','history-i18n.js','novel.css','novel-reader.js','novel-reader-controls.js','novel-reader-glass.js','gsap-loader.js','vendor/gsap.min.js','vendor/liquid-glass-web/refraction.js','novel-reader-turn.js','novel-reader-image-worker.js','novel-reader-selection.js','novel-discover.js','novel-i18n.js','novel-page.js','novel-online.js','novel-shelf.js','novel-shelf-drag.js','novel-flow-liquid.js','novel-pdf-reader.js','novel-pdf-filmstrip.js','novel-pdf-settings.js','novel-pdf-favorites.js','novel-comic.js','novel-comic-layout.js','capsule-spring.js','game-reception.js','synopsis-view.js','novel-web.js','daily-view.js','novel-source-look.js','novel-reader-type.js']);
+const files=new Set(['lookup-host.js','history-view.js','history-i18n.js','novel.css','novel-reader.js','novel-reader-controls.js','novel-reader-glass.js','gsap-loader.js','vendor/gsap.min.js','vendor/liquid-glass-web/refraction.js','novel-reader-turn.js','novel-reader-image-worker.js','novel-reader-selection.js','novel-discover.js','novel-i18n.js','novel-page.js','novel-hosted.js','novel-folder-import.js','novel-picture-document.js','novel-categories.js','novel-online.js','novel-shelf.js','novel-shelf-drag.js','novel-flow-liquid.js','novel-pdf-reader.js','novel-pdf-filmstrip.js','novel-pdf-settings.js','novel-pdf-favorites.js','novel-comic.js','novel-comic-layout.js','capsule-spring.js','game-reception.js','synopsis-view.js','novel-web.js','daily-view.js','novel-source-look.js','novel-reader-type.js']);
 const server = http.createServer((req,res) => {
  if(req.url==='/'){res.writeHead(200,{'Content-Type':'text/html; charset=utf-8'}).end(html);return;}
  if(req.url==='/test.mjs'){res.writeHead(200,{'Content-Type':'text/javascript; charset=utf-8'}).end(js);return;}
@@ -567,18 +554,15 @@ test('文库点读、选句、Escape 和三种翻页模式', { skip: !edgeInstal
     await mouse('mouseReleased',last,'left');
   };
   await dragSentence(await browser.evaluate('glyph(0)'), await browser.evaluate('glyph(2)'));
-  const selectionTranslation = await browser.evaluate('calls.find(item=>item[0]==="daily_translate")?.[1] || null');
-  assert.equal(selectionTranslation?.texts[0], await browser.evaluate('document.querySelector(".nr-card-text")?.textContent'),
-    '学习面板只翻译实际选中的文字');
-  assert.equal(selectionTranslation.mode, undefined, '学习面板使用软件默认翻译');
-  assert.equal(await browser.evaluate('document.querySelector(".nr-card-trans")?.textContent'), '默认译文：'+selectionTranslation.texts[0]);
-  assert.deepEqual(await browser.evaluate(`(()=>{
-    const card=document.querySelector('.nr-pop'), mark=document.querySelector('.nr-selection-layer span');
-    const a=card.getBoundingClientRect(),b=mark.getBoundingClientRect();
-    return [Number(getComputedStyle(card).zIndex)>Number(getComputedStyle(mark.parentNode).zIndex),
-      a.right<=b.left || a.left>=b.right || a.bottom<=b.top || a.top>=b.bottom,
-      a.left>=0 && a.top>=0 && a.right<=innerWidth && a.bottom<=innerHeight];
-  })()`), [true,true,true], '学习面板压在高亮之上，能避开选区时不遮挡选区');
+  await waitForReader(browser, "openLookup()?.kind === 'range'");
+  const picked = await browser.evaluate('({text:selectedText(),sentence:openLookup().text,context:openLookup().context,rects:openLookup().rects,marks:document.querySelectorAll(".nr-selection-layer span").length})');
+  assert.ok(picked.text && jpParagraphs[0].includes(picked.text), '点读框只拿到实际选中的文字：' + picked.text);
+  assert.ok(picked.sentence.includes(picked.text) && /[。！？]$/.test(picked.sentence), '连同整句作上下文');
+  assert.equal(picked.context.sentence, picked.sentence);
+  assert.equal(typeof picked.context.bookId, 'string');
+  assert.equal(picked.context.excerpt.paragraph, 0, '收藏句子时记得住它在书里的位置');
+  assert.ok(picked.marks > 0 && picked.rects === picked.marks, '选区留在页上，点读框按选区的位置摆');
+  assert.equal(await browser.evaluate('calls.filter(item=>item[0]==="daily_translate").length'), 0, '选区翻译由点读框做，阅读页不另外调翻译');
   await browser.evaluate('key("Escape")');
   await browser.evaluate('key("a");document.querySelector("[data-setting=custom]").click()');
   assert.deepEqual(await browser.evaluate('Array.from(document.querySelectorAll("[data-setting=translationSource]"),button=>button.dataset.value)'),
@@ -772,10 +756,9 @@ test('文库点读、选句、Escape 和三种翻页模式', { skip: !edgeInstal
     const rect=word.getBoundingClientRect();
     return {x:Math.floor(rect.left+rect.width/2),y:Math.floor(rect.top+rect.height/2)};
   })()`));
-  assert.equal(await browser.evaluate('document.querySelector(".nr-card-text")?.textContent.includes("としょかん")'), false);
-  await browser.evaluate('document.querySelector("[data-nr-speak]").click()');
-  await waitForReader(browser, 'Boolean(window.voicePhrase)');
-  assert.match(await browser.evaluate('window.voicePhrase'), /^図書館（ここ）へ/u, '朗读忽略注音并保留正文括号');
+  await waitForReader(browser, "openLookup()?.kind === 'range'");
+  assert.equal((await browser.evaluate('openLookup().text')).includes('としょかん'), false);
+  assert.match(await browser.evaluate('selectedText()'), /^図書館（ここ）へ/u, '交给点读框的文字忽略注音并保留正文括号');
   await browser.evaluate('key("Escape")');
   const rubyWord = await browser.evaluate(`(() => {
     const node = document.querySelector('.nr-body ruby').firstChild;
@@ -787,13 +770,10 @@ test('文库点读、选句、Escape 和三种翻页模式', { skip: !edgeInstal
   })()`);
   await mouse('mousePressed',rubyWord,'left',1);
   await mouse('mouseReleased',rubyWord,'left');
-  assert.equal(await browser.evaluate(`document.querySelector('.nr-pop .rd-pop-head strong')?.textContent`),
-    '図書館','the lookup card uses the base word without the printed ruby');
-  await waitForReader(browser, 'window.lookupCalls.length >= 3');
-  const lookups = await browser.evaluate('window.lookupCalls');
-  assert.deepEqual(lookups.map(([action])=>action),['novel_lookup','dictionary','dictionary']);
-  assert.ok(lookups[0][1]);
-  assert.ok(lookups.every(([,id])=>id===lookups[0][1]), 'both dictionary fallbacks share the click operation ID');
+  await waitForReader(browser, "openLookup()?.kind === 'word'");
+  assert.equal(await browser.evaluate('panelTitle()'), '図書館', 'the lookup card uses the base word without the printed ruby');
+  assert.equal(await browser.evaluate('openLookup().text'), '図書館（ここ）へ行く。', '整句不带注音读音');
+  assert.ok(await browser.evaluate('openLookup().rects') > 0, '查到的词在页上有位置');
   await browser.evaluate(`(async()=>{
     const prefs=JSON.parse(localStorage.getItem('megulit-novel-reader'));
     prefs.bilingual=true;
@@ -825,7 +805,7 @@ test('文库点读、选句、Escape 和三种翻页模式', { skip: !edgeInstal
     const nativeSelection = text.dispatchEvent(new PointerEvent('pointerdown', gesture));
     text.dispatchEvent(new PointerEvent('pointerup', gesture));
     text.dispatchEvent(new PointerEvent('click', { ...gesture, pointerType: 'touch' }));
-    return [nativeSelection, text.querySelectorAll('.nr-word').length, document.querySelectorAll('.nr-card').length, studyCalls];
+    return [nativeSelection, text.querySelectorAll('.nr-word').length, window.openLookup()?1:0, studyCalls];
   })()`;
   await browser.evaluate('key("Escape")');
   assert.deepEqual(await browser.evaluate(plainReading), [true, 0, 0, []],
@@ -849,39 +829,6 @@ test('文库点读、选句、Escape 和三种翻页模式', { skip: !edgeInstal
   const coverWidth = await waitForReader(browser, "document.querySelector('#history-cover-fixture img.history-cover')?.naturalWidth");
   assert(coverWidth > 0, 'the visible history placeholder is replaced by the decoded cover');
   await browser.evaluate("stopCoverFixture(); document.querySelector('#history-cover-fixture').remove()");
-  await browser.evaluate('(async()=>{await mountLongSpeech();return true})()');
-  const textEnds = await browser.evaluate(`(()=>{
-    const walker=document.createTreeWalker(document.querySelector('.nr-body p'),NodeFilter.SHOW_TEXT);
-    const nodes=[];
-    while(walker.nextNode())nodes.push(walker.currentNode);
-    return [[nodes[0],0],[nodes.at(-1),nodes.at(-1).length-1]].map(([node,index])=>{
-      const range=document.createRange();
-      range.setStart(node,index);range.setEnd(node,index+1);
-      const rect=range.getBoundingClientRect();
-      return {x:rect.left+rect.width/2,y:rect.top+rect.height/2};
-    });
-  })()`);
-  await dragSentence(...textEnds);
-  assert.equal(await browser.evaluate('document.querySelector(".nr-card-text")?.textContent'), await browser.evaluate('longSpeechText'));
-  await browser.evaluate('document.querySelector("[data-nr-speak]").click()');
-  assert.deepEqual(await browser.evaluate('speechPlayed'), [0], '第一段开始后等它播完才播下一段');
-  assert.equal(await browser.evaluate('document.querySelector("[data-nr-speak]").disabled'), true);
-  for (const index of [1,2,3]) {
-    await browser.evaluate('finishClip()');
-    await waitForReader(browser, `speechPlayed.length > ${index}`);
-    assert.deepEqual(await browser.evaluate('speechPlayed'), Array.from({length:index+1},(_,i)=>i));
-  }
-  assert.equal(await browser.evaluate('speechRequests.join("")'), await browser.evaluate('longSpeechText'), '分段之后仍读完整段落');
-  await browser.evaluate('finishClip()');
-  assert.equal(await browser.evaluate('document.querySelector("[data-nr-speak]").disabled'), false, '读完才恢复发音按钮');
-  await browser.evaluate('document.querySelector("[data-nr-speak]").click()');
-  assert.deepEqual(await browser.evaluate('speechPlayed'), [0,1,2,3,0]);
-  await browser.evaluate('key("Escape")');
-  assert.equal(await browser.evaluate('speechPaused'), 1, '关闭学习面板时停止当前朗读');
-  await browser.evaluate('finishClip()');
-  assert.deepEqual(await browser.evaluate('speechPlayed'), [0,1,2,3,0], '关闭后不再播放后续音频');
-  await browser.evaluate('key("Escape")');
-
   const download = await browser.evaluate(`(async()=>{
     versionFixture();
     document.querySelector('[data-source-download]').click();

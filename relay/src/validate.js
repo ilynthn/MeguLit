@@ -159,8 +159,18 @@ export function validateAvatar(bytes){
  return {ok:true,value:info};
 }
 
+/* 1.4.32 profile banners: a still WebP at 3:1, 480–960 px wide (the app sends 960×320), at most 160 KB */
+export const BANNER={bytes:160*1024,maxWidth:960,minWidth:480};
+export function validateBanner(bytes){
+ if(!(bytes instanceof Uint8Array)||!bytes.length)return {ok:false,error:'BANNER_REQUIRED'};
+ if(bytes.length>BANNER.bytes)return {ok:false,error:'PAYLOAD_TOO_LARGE'};
+ const info=webpInfo(bytes);if(!info)return {ok:false,error:'BANNER_NOT_WEBP'};
+ if(info.width>BANNER.maxWidth||info.width<BANNER.minWidth||Math.abs(info.width-info.height*3)>3)return {ok:false,error:'BANNER_SIZE'};
+ return {ok:true,value:info};
+}
+
 /* ---- E397 public profiles ------------------------------------------------------------------------------------- */
-export const PROFILE={bio:60,favorites:5,follows:500,recent:5,kindred:20};
+export const PROFILE={bio:60,favorites:5,follows:500,recent:5,kindred:20,games:6};
 /* A one-line signature: same filter as nicknames (R18, abuse, links), up to 60 characters; empty is fine. Keep in step
    with services/leaderboard.cjs cleanBio. */
 export function cleanBio(value){

@@ -52,6 +52,7 @@ async function releaseFetch(fetcher,which,timeout,china=inChina(),fresh=false){
    numeric (v1.2.8, MeguLit-v1.2.8-win-x64.zip) so every installed updater keeps working; a lettered hotfix is found by the
    package digest like any hotfix. The letter is dropped before comparing. */
 const {base,newer,valid}=require('../core/app-version.cjs');
+const stableVersion=v=>valid(v)&&!/-beta\./i.test(v);
 /* E350 (user 2026-11-10: "修改以后的自动更新识别规则"): versions compare as major.minor.patch plus the hotfix letter
    (1.2.8 < 1.2.8a < 1.2.8b < 1.2.9), and a package named MeguLit-v1.2.8b-win-x64.zip is accepted, so later releases
    may carry the letter in the tag itself. */
@@ -62,7 +63,7 @@ const {base,newer,valid}=require('../core/app-version.cjs');
 async function policy(fetcher=fetch,root=''){
  for(const url of require('./relay-config.cjs').endpoints(root,'/api/update/policy')){
   try{const r=await fetcher(url,{signal:AbortSignal.timeout(5000)});if(!r.ok)continue;const p=await r.json();
-   if(p&&(!p.minVersion||valid(p.minVersion))&&valid(p.latest))return {latest:p.latest,minVersion:p.minVersion||null,message:p.message||''};
+   if(p&&(!p.minVersion||valid(p.minVersion))&&stableVersion(p.latest))return {latest:p.latest,minVersion:p.minVersion||null,message:p.message||''};
   }catch{}
  }
  return null;
@@ -77,7 +78,7 @@ async function latest(fetcher=fetch,fresh=false){
  const r=await releaseFetch(fetcher,'latest',15000,inChina(),fresh);
  if(!r.ok)throw Error('UPDATE_CHECK_FAILED');
  const rel=await r.json(),tag=rel.tag_name;
- if(typeof tag!=='string'||tag!==tag.trim()||!valid(tag))throw Error('UPDATE_VERSION_REJECTED');
+ if(rel.draft||rel.prerelease||typeof tag!=='string'||tag!==tag.trim()||!stableVersion(tag))throw Error('UPDATE_VERSION_REJECTED');
  const a=asset(rel);
  return {version:tag.replace(/^v/i,''),name:a.name,size:a.size,url:a.browser_download_url,digest:/^sha256:[a-f0-9]{64}$/i.test(a.digest||'')?a.digest.slice(7).toLowerCase():'',hot:require('./hot-update.cjs').asset(rel),notes:String(rel.body||'').replace(/^> \*\*\[⬇[^\n]*\n*/m,'').slice(0,60000),page:rel.html_url,published:rel.published_at||''};
 }
@@ -86,7 +87,7 @@ async function installedSize(current,fetcher=fetch){
  try{let r=await releaseFetch(fetcher,'tags/v'+String(current).replace(/^v/,''),10000);if(!r.ok&&base(current)!==String(current).replace(/^v/,''))r=await releaseFetch(fetcher,'tags/v'+base(current),10000);if(!r.ok)return 0;return asset(await r.json()).size||0;}catch{return 0;}
 }
 
-let state={phase:'idle'},job=null,found=null,pendingForced=null,launching=null,hotInstall=null;
+let state={phase:'idle'},job=null,found=null,announced='',pendingForced=null,launching=null,hotInstall=null;
 const status=()=>pendingForced?{phase:'downloading',received:0,total:0,hot:false}:{...state};
 
 /* v1.1.8 hotfixes: a release can be replaced in place under the same version. The package this install came from is
@@ -124,8 +125,13 @@ async function check(current,fetcher=fetch,root=''){current=String(current||'').
  tidyRollback(root);refreshIcons(root,current);try{require('./uninstall.cjs').registerSoon(root,current);}catch{}
  const [releaseResult,p]=await Promise.all([latest(fetcher).then(value=>({value}),error=>({error})),policy(fetcher,root)]);
  const required=!!(p?.minVersion&&newer(p.minVersion,current));
- if(releaseResult.error){if(required)return {current,latest:p.latest,newer:true,required:true,policy:p,hot:false,silent:false,notes:'',page:'https://github.com/ilynthn/MeguLit/releases/latest'};throw releaseResult.error;}
- const rel=releaseResult.value,hotfix=isHotfix(root,rel,current),isNewer=newer(rel.version,current)||hotfix;
+ // The live policy can already name the new stable release while the package mirror still has the previous one.
+ if(p&&newer(p.latest,current)&&(!releaseResult.value||newer(p.latest,releaseResult.value.version))){
+  found=null;announced=p.latest;
+  return {current,latest:p.latest,newer:true,required,policy:p,hot:false,silent:false,notes:'',page:'https://github.com/ilynthn/MeguLit/releases/latest'};
+ }
+ if(releaseResult.error)throw releaseResult.error;
+ announced='';const rel=releaseResult.value,hotfix=isHotfix(root,rel,current),isNewer=newer(rel.version,current)||hotfix;
  /* a small package of only the changed files, when this install is exactly the one it was made from (hot-update.cjs) */
  const failed=isNewer?hotFailed(root,rel.version):'';
  const hot=isNewer&&!required&&root&&!failed&&require('./hot-update.cjs').fits(rel.hot,current,readInstalled(root))?rel.hot:null;
@@ -174,8 +180,12 @@ function start(root,current,fetcher=fetch,{forceLatest=false}={}){current=String
  if(job)return job;
  job=(async()=>{
   try{
-   let rel=!forceLatest&&found&&(newer(found.version,current)||found.hotfix)?found:await latest(fetcher,forceLatest);if(!newer(rel.version,current)&&!rel.hotfix)throw Error('ALREADY_LATEST');
-   if(forceLatest){const p=await policy(fetcher,root);if(p?.latest&&newer(p.latest,rel.version))throw Error('UPDATE_CHECK_FAILED');}
+   const checked=!forceLatest&&found&&(newer(found.version,current)||found.hotfix);let rel=checked?found:await latest(fetcher,forceLatest);
+   // Without a release from the last check (forced, or the check announced only the policy version while the mirror
+   // lagged) the package must be the announced version: a stale mirror would install an older one than the notice said.
+   const expected=forceLatest?(await policy(fetcher,root))?.latest:checked?'':announced;
+   if(expected&&newer(expected,rel.version))throw Error('UPDATE_CHECK_FAILED');
+   if(!newer(rel.version,current)&&!rel.hotfix)throw Error('ALREADY_LATEST');
    const dir=path.join(root,'cache','update');fs.mkdirSync(dir,{recursive:true});
    const full=rel.digest;if(rel.useHot&&rel.hot)rel={...rel.hot,version:rel.version,isHot:true};
    const zip=path.join(dir,rel.name);
@@ -467,5 +477,5 @@ try{
  $lock.Dispose()
 }
 `;}
-function reset(){state={phase:'idle'};job=null;found=null;pendingForced=null;launching=null;hotInstall=null;}
+function reset(){state={phase:'idle'};job=null;found=null;announced='';pendingForced=null;launching=null;hotInstall=null;}
 module.exports={takeFailure,hotFail,hotFailed,refreshIcons,tidyRollback,sources,check,start,status,install,apply,newer,latest,installedSize,reset,launchScript,policy,downloadGroups};

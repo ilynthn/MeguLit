@@ -7,6 +7,18 @@ export const reducedMotion = () => shelfMotionPreference.matches;
 const coverSources = new WeakMap();
 const coverParts = new Map();
 
+/* 没有封面的书用的封面：布面精装的样子，烫金的竖排书名和作者、一圈细金框，底色按书名固定在六种里取一种
+   （同一本书每次都是同一个颜色）。合集的书脊不写书名（书名在卡片下面）。样式在 novel.css 的 .nv-spine。 */
+export function plainCover(book, esc, classes = '') {
+  /* FNV-1a：短书名之间也散得开，一架书不至于大半同色 */
+  let hash = 2166136261;
+  for (const ch of String(book.title || '')) hash = Math.imul(hash ^ ch.codePointAt(0), 16777619) >>> 0;
+  const title = book.collection ? '' : `<span>${esc(book.title)}</span>`;
+  const author = !book.collection && book.author ? `<small>${esc(book.author)}</small>` : '';
+  const length = [...String(book.title || '')].length, long = length > 11 ? 2 : length > 7 ? 1 : 0;
+  return `<span class="nv-spine${classes ? ' ' + classes : ''}" data-tone="${(hash >>> 7) % 6}"${long ? ` data-long="${long}"` : ''}>${title}${author}</span>`;
+}
+
 export function novelCoverSource(image) {
   return image ? coverSources.get(image) || image.getAttribute('src') || '' : '';
 }
@@ -79,6 +91,7 @@ export function readingDuration(seconds, locale, w) {
 
 function bookExtent(book, w) {
   if (book.format === 'pdf') return 'PDF';
+  if (book.format === 'web') return [w.webExtent(book.chapterCount), book.languages?.toUpperCase()].filter(Boolean).join(' · ');
   return [w.chapters(book.chapterCount), w.chars(book.chars), book.languages?.toUpperCase()].filter(Boolean).join(' · ');
 }
 
@@ -123,7 +136,7 @@ export function createCoverPreview(page, { api, esc, w, locale, isCurrent }) {
     panel.innerHTML = `
       ${cover ? `<img class="nv-preview-backdrop" src="${esc(cover)}" alt="">` : ''}
       <div class="nv-preview-copy"><h2>${esc(book.title)}</h2><p>${esc(book.author || w.noAuthor)}</p></div>
-      <div class="nv-preview-art">${cover ? `<img src="${esc(cover)}" alt="">` : `<span class="nv-spine"><span>${esc(book.title)}</span></span>`}</div>
+      <div class="nv-preview-art">${cover ? `<img src="${esc(cover)}" alt="">` : plainCover(book, esc)}</div>
       <div class="nv-preview-copy nv-preview-facts">
         <p>${esc(bookExtent(book, w))}</p>
         <p>${esc(w.progress(book.progress?.percent ?? 0))}</p><p>${esc(w.readingTime)} <span data-nv-time>…</span></p>
@@ -721,7 +734,7 @@ export function bindShelfFlow(rail, { title, main, openBook, alignToolbar, getBo
   }
 
   return {
-    reset, destroy, artFor: feature.artFor, id: () => selected?.dataset.nvBook,
+    reset, destroy, measure: measureBounds, artFor: feature.artFor, id: () => selected?.dataset.nvBook,
     beginReorder() {
       reordering = true;
       stopSlide();

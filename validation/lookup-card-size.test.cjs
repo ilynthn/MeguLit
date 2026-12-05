@@ -31,6 +31,9 @@ const OPEN=data=>`(async()=>{const w=ms=>new Promise(r=>setTimeout(r,ms));const 
  return {top:r.top,bottom:r.bottom,width:r.width,height:r.height,lineTop:line.top,lineBottom:line.bottom,head:f('.megulit-word-heading strong'),sense:f('.megulit-sense'),
   bar:c.offsetWidth-c.clientWidth-parseFloat(getComputedStyle(c).borderLeftWidth)-parseFloat(getComputedStyle(c).borderRightWidth),more:c.hasAttribute('data-more'),scrolls:c.scrollHeight>c.clientHeight};})()`;
 
+const TOOLS=`(()=>{const c=document.querySelector('.megulit-selection-card'),r=c.getBoundingClientRect();
+ return [...c.querySelectorAll('.megulit-card-bar button')].map(b=>{const q=b.getBoundingClientRect();
+  return {text:b.textContent.trim(),left:Math.round(q.left-r.left),right:Math.round(r.right-q.right),inside:q.width>0&&q.left>=r.left&&q.right<=r.right&&q.top>=r.top&&q.bottom<=r.bottom};});})()`;
 test('lookup card: smaller type, width 360-440, at most half the game window, no scrollbar, never over the sentence',{skip:!hasEdge&&'Edge not installed',timeout:120000},async()=>{
  const temp=fs.mkdtempSync(path.join(process.env.MEGULIT_WORK||os.tmpdir(),'megulit-lookup-card-'));let server,cdp;
  try{server=await serve();cdp=await startEdge(path.join(temp,'edge'));
@@ -47,6 +50,10 @@ test('lookup card: smaller type, width 360-440, at most half the game window, no
    assert.equal(c.bar,0,name+': no scrollbar');
    if(name==='long'){assert.ok(c.scrolls,'long entry scrolls inside the card');assert.ok(c.more,'bottom fade while more is below');}
    else assert.equal(c.more,false,'no fade on a card that fits');
+   /* 2026-12-04（店主：顶上一排按钮最右边的「+ Anki」被卡片边缘裁掉一半）：这一排放不下就换行，每个按钮都完整地在卡片里 */
+   const tools=await cdp.evaluate(TOOLS);
+   assert.ok(tools.length>=5,name+': 上下文解释、归纳义项、Weblio、收藏句子、Anki 都在：'+JSON.stringify(tools.map(t=>t.text)));
+   for(const tool of tools)assert.ok(tool.inside,name+': 「'+tool.text+'」完整地在卡片里：'+JSON.stringify(tool));
   }
  }finally{await cdp?.stop();server?.close();await sleep(400);try{fs.rmSync(temp,{recursive:true,force:true});}catch{}}
 });

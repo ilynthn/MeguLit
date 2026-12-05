@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: GPL-3.0-or-later
+﻿# SPDX-License-Identifier: GPL-3.0-or-later
 # Frameless window host for the setup trial: a borderless WinForms form that carries a WebView2 control. No system title bar, no
 # system buttons. The page draws its own frame; this host only supplies: drag (page asks), minimize, close, rounded corners + shadow
 # (Windows 11 DWM), taskbar icon, Alt+F4 (goes through the page's "still downloading" confirm).

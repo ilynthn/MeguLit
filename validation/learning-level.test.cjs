@@ -233,8 +233,10 @@ test('revisiting grammar refreshes imported examples without replacing built-in 
  }
  const B=require('../services/bluebook.cjs'),fields={Word:'試験句',Level:'N5',Explain1:'说明'},card=B.cardOf(k=>fields[k]||'',25,'Fixture');
  const {pageNav}=await import('../web/page-nav.js');
+ let hidden=[];
  const api=async action=>{
-  if(action==='grammar_bluebook'){blue++;if(locked)return {available:false,incomplete:true,errors:['EBUSY'],points:[]};return {available,points:[card],examples:{'bb-25':[{text:'今の試験句です。',translation:'entry-'+blue,origin:'history',start:2,end:5}],shared:[]}};}
+  if(action==='hidden_games')return hidden;
+  if(action==='grammar_bluebook'){blue++;if(locked)return {available:false,incomplete:true,errors:['EBUSY'],points:[]};return {available,points:[card],examples:{'bb-25':hidden.length?[]:[{text:'今の試験句です。',translation:'entry-'+blue,origin:'history',start:2,end:5}],shared:[]}};}
   if(action==='grammar_report'){reports++;return {progress:{},examples:{shared:[{text:'built-in'}]}};}
   return action==='learning_level'?{level:'none'}:{};
  };
@@ -248,6 +250,9 @@ test('revisiting grammar refreshes imported examples without replacing built-in 
  locked=true;now+=6*60000;assert.equal((await visit())['bb-25'][0].translation,'entry-2');
  locked=false;assert.equal((await visit())['bb-25'][0].translation,'entry-4');
  available=false;now+=6*60000;assert.equal((await visit())['bb-25'],undefined);
+ available=true;now+=6*60000;assert.equal((await visit())['bb-25'].length,1);
+ hidden=[{id:'private'}];assert.deepEqual((await visit())['bb-25'],[],'hide before the cache expires');
+ hidden=[];assert.equal((await visit())['bb-25'].length,1,'unhide immediately');
 });
 
 test('an offline AnkiConnect distinguishes an empty local collection from an unreadable profile',async t=>{

@@ -2,6 +2,7 @@
    学习 → 学习统计（v1.0.5 重设计）：魔导书 × 毛玻璃。
    每块面板可以单独切换 年 / 月 / 周 / 日；顶部的总开关一次切换全部。数据按「范围 + 日期」缓存，一次请求供多块面板共用。 */
 import {shiftPeriod,periodLabel} from './statistics-view.js';
+import {plainCover} from './novel-shelf.js';
 import {mountBookCovers} from './history-view.js';
 
 const LANG={zh:'zh-CN',ja:'ja-JP',en:'en-US'};
@@ -82,7 +83,7 @@ export async function mountStatistics(root,{api,env,selection,onSelection}){
    el('calendar').querySelector('.stg-cal')?.addEventListener('mouseleave',()=>{cap.textContent=w.hover;});},
   books(d,range){stopCovers();const games=works(d).sort((a,b)=>b.readingSeconds-a.readingSeconds||b.characters-a.characters),max=Math.max(1,...games.map(g=>g.readingSeconds||0)),shown=state.openBooks?games:games.slice(0,5);
    el('books').innerHTML=head('books',w.books[range])+(games.length?`<div class="stg-books">${shown.map((g,i)=>{const game=env.gameById?.(g.id),t=duration(g.readingSeconds);
-    return `<div class="stg-book"><span class="no">${i+1}</span>${game?env.cover(game,'stg-cv'):`<span class="stg-cv"${g.book?` data-book-cover="${esc(g.id)}"`:''}></span>`}<span class="t"><b title="${esc(g.title)}">${esc(g.title)}</b><small>${num(g.characters)} ${w.unit}</small><span class="share" style="width:${(g.readingSeconds||0)/max*100}%"></span></span><span class="n">${t.h?t.h+'<small>'+w.hourU+'</small>':''}${t.m}<small>${w.min}</small></span></div>`;}).join('')}${games.length>5?`<button type="button" class="stg-more">${state.openBooks?esc(w.fold):esc(w.more3(games.length-5))}</button>`:''}</div>`:empty());
+    return `<div class="stg-book"><span class="no">${i+1}</span>${game?env.cover(game,'stg-cv'):`<span class="stg-cv"${g.book?` data-book-cover="${esc(g.id)}"`:''}>${g.book?plainCover(g,esc):''}</span>`}<span class="t"><b title="${esc(g.title)}">${esc(g.title)}</b><small>${num(g.characters)} ${w.unit}</small><span class="share" style="width:${(g.readingSeconds||0)/max*100}%"></span></span><span class="n">${t.h?t.h+'<small>'+w.hourU+'</small>':''}${t.m}<small>${w.min}</small></span></div>`;}).join('')}${games.length>5?`<button type="button" class="stg-more">${state.openBooks?esc(w.fold):esc(w.more3(games.length-5))}</button>`:''}</div>`:empty());
    stopCovers=mountBookCovers(el('books'),getCover);
    el('books').querySelector('.stg-more')?.addEventListener('click',()=>{state.openBooks=!state.openBooks;draw('books');});},
   trend(d,range){const rows=d.buckets,W=1000,H=230,pad={l:8,r:8,t:38,b:12},n=rows.length,vals=rows.map(r=>r.characters||0),top=Math.max(1,...vals),mx=top*1.15;

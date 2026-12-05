@@ -6,13 +6,11 @@ const crypto = require('node:crypto');
 const Module = require('node:module');
 const {AsyncLocalStorage} = require('node:async_hooks');
 const packs = require('./adapter-packs.cjs');
-const keyList = require('./adapt-component-keys.json').keys;
+const format = require('./adapt-component-format.cjs');
+const {keys:keyList, hash, validId, releaseNumber, jsPath} = format;
 
 const sourceRoot = path.resolve(__dirname, '..');
-const engineId = /^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$/;
-const appNumber = /^\d{1,8}\.\d{1,8}\.\d{1,8}(?:-[0-9A-Za-z]+(?:\.[0-9A-Za-z]+)*)?$/;
-const releaseNumber = v => typeof v === 'string' && (/^[1-9]\d{0,7}$/.test(v) || appNumber.test(v));
-const capabilities = Object.freeze(['engine-js']);
+const capabilities = Object.freeze(['engine-js', 'signed-catalog']);
 const nativePath = /^(?:native\/(?:megulit-engine\.exe|(?:HookBridge|GalWindowBridge)\.exe|(?:megulithook\/MeguLitHook|MeguLitGpu)(?:32|64)\.dll)|runtime\/unity-text\/MeguLitUnityText(?:\.IL2CPP)?\.dll)$/;
 // A failed stage counts against a package only when the package ships files that run in that stage.
 // Other failures come from the game or its environment and leave the launch without an outcome.
@@ -22,18 +20,7 @@ const stageFiles = {
   'reader-crash': rel => !nativePath.test(rel),
 };
 const sameRelease = (a, b) => a != null && b != null && packs.semverCompare(a, b) === 0;
-const hash = bytes => crypto.createHash('sha256').update(bytes).digest('hex');
 function reject(reason) { throw Error(reason); }
-function validId(id) {
-  return typeof id === 'string' && id.length <= 64 && engineId.test(id) &&
-    !Object.hasOwn(Object.prototype, id) && !/^(con|prn|aux|nul|com[1-9]|lpt[1-9])$/.test(id);
-}
-
-function jsPath(engine, rel) {
-  const reader = 'services/original-engines/' + engine;
-  return rel === 'core/profiles/engines/' + engine + '.cjs' || rel === reader + '.cjs' ||
-    (rel.startsWith(reader + '-') && /^[a-z0-9]+(?:-[a-z0-9]+)*\.cjs$/.test(rel.slice(reader.length + 1)));
-}
 
 function regularFile(base, rel, limit) {
   const filename = path.join(base, rel);
@@ -54,7 +41,7 @@ function regularFile(base, rel, limit) {
   } finally { fs.closeSync(fd); }
 }
 
-function verify(dir, engine, version, app, keys) {
+function readManifest(dir, engine, version, app, keys) {
   if (!fs.existsSync(path.join(sourceRoot,'core','profiles','engines',engine+'.cjs')) &&
       !Object.values(require('./original-engines/registry.cjs').READERS).some(ids => ids.includes(engine))) reject('ENGINE');
   const prefix = path.join(engine, version);
@@ -62,13 +49,16 @@ function verify(dir, engine, version, app, keys) {
   const manifest = json('manifest.json');
   if (manifest?.schema !== 'megulit.adapt-component' || manifest.engine !== engine ||
       String(manifest.version) !== version || Object.hasOwn(manifest, 'signature')) reject('MANIFEST');
-  const sig = packs.verifySignature({...manifest, signature:json('manifest.sig')},
-    keys.filter(k => k.alg === 'ed25519' && !k.revoked));
-  if (!sig.ok) reject(sig.error);
-  if (![app, manifest.minApp, manifest.maxApp].every(v => typeof v === 'string' && appNumber.test(v)) ||
-      !Array.isArray(manifest.requires) || !Array.isArray(manifest.files) || !manifest.files.length) reject('MANIFEST');
-  const compatible = packs.compatible(manifest, {app, capabilities});
+  format.checkSignature({...manifest, signature:json('manifest.sig')}, keys);
+  format.checkTarget(manifest);
+  format.checkApp(manifest, app);
+  if (!Array.isArray(manifest.requires) || !Array.isArray(manifest.files) || !manifest.files.length) reject('MANIFEST');
+  const compatible = packs.compatible(manifest, {capabilities});
   if (!compatible.ok) reject(compatible.reason);
+  return manifest;
+}
+function verify(dir, engine, version, app, keys, manifest = readManifest(dir, engine, version, app, keys)) {
+  const prefix = path.join(engine, version);
   const sources = new Map();
   let total = 0, native = false;
   if (manifest.files.length > 256) reject('SIZE');
@@ -84,7 +74,7 @@ function verify(dir, engine, version, app, keys) {
   }
   // A mixed package becomes usable only when its native consumers can verify and pin their files too.
   if (native) reject('NATIVE_NOT_ACTIVE');
-  return {engine, version, digest:hash(packs.canonical(manifest)), sources};
+  return {engine, version, digest:hash(packs.canonical(manifest)), sources, work:manifest.work};
 }
 
 function report(root, event) {
@@ -95,8 +85,28 @@ function report(root, event) {
   } catch { /* A log write cannot prevent a game from starting. */ }
 }
 
+// Check every existing parent before creating a child. A junction must never redirect installation or withdrawal.
+function directory(parent, name, create = false) {
+  const dir = path.join(parent, name);
+  if (create) {
+    try { fs.mkdirSync(dir); } catch (error) { if (error.code !== 'EEXIST') throw error; }
+  }
+  const st = fs.lstatSync(dir, {throwIfNoEntry:false});
+  if (!st) return null;
+  if (!st.isDirectory() || path.relative(fs.realpathSync(parent),fs.realpathSync(dir)) !== name) reject('PATH');
+  return dir;
+}
+function storeDir(root, create = false) {
+  const data = directory(root, 'data', create);
+  return data && directory(data, 'adapt-components', create);
+}
+
 // SQLite supplies a process-owned file lock, released by the OS on crash. state.json is the only state record.
 function updateState(dir, edit) {
+  for (const name of ['.state-lock', 'state.json']) {
+    const stat = fs.lstatSync(path.join(dir, name), {throwIfNoEntry:false});
+    if (stat && !stat.isFile()) reject('PATH');
+  }
   const {DatabaseSync} = require('node:sqlite');
   const guard = new DatabaseSync(path.join(dir, '.state-lock'));
   try {
@@ -151,34 +161,59 @@ function moduleScope(snapshot, install = sourceRoot) {
   return {requireAdapt:load};
 }
 
+function versionsIn(dir) {
+  return fs.readdirSync(dir).filter(releaseNumber).sort((a,b) =>
+    packs.semverCompare(b,a) || b.length-a.length || b.localeCompare(a,'en'));
+}
+function withdrawn(state, engine, version) {
+  return state.$feed?.revoked?.[engine]?.some(v => sameRelease(v, version));
+}
+function blocked(row, version) {
+  return row.blocked && packs.semverCompare(version, row.blocked) <= 0 && !row.working?.some(v => sameRelease(v, version));
+}
+function admitted(state, manifest) {
+  // The directory rename precedes the state commit. An interrupted install stays invisible until a verified retry.
+  return !manifest.requires.includes('signed-catalog') ||
+    state.$feed?.files?.[format.tag(manifest)]?.digest === hash(packs.canonical(manifest));
+}
+function launchCandidates(dir, engine, state, app, keys, workId, log) {
+  const specific = [], common = [];
+  for (const version of versionsIn(path.join(dir, engine))) {
+    if (withdrawn(state, engine, version)) continue;
+    try {
+      const manifest = readManifest(dir, engine, version, app, keys);
+      if (!admitted(state, manifest)) continue;
+      if (!manifest.work) common.push(manifest);
+      else if (manifest.work.vndb === workId()) specific.push(manifest);
+    } catch (error) { log(version, error); }
+  }
+  return [...specific, ...common];
+}
 function beginGame(root, engine, options = {}) {
   const fallback = {snapshot:null, ...moduleScope(null, options.install), finish() {}};
   if (!validId(engine)) return fallback;
-  const dir = path.join(root, 'data', 'adapt-components');
   const log = options.log || (event => report(root, event));
-  let versions;
-  try { versions = fs.readdirSync(path.join(dir, engine)).filter(releaseNumber).sort((a,b) => packs.semverCompare(b,a) || b.length-a.length || b.localeCompare(a,'en')); }
-  catch (error) { if (error.code !== 'ENOENT') log({event:'skip',engine,reason:error.code}); return fallback; }
-  if (!versions.length) return fallback;
-  const app = options.app ?? packs.appVersion(root), keys = options.keys ?? keyList;
   try {
-    if (path.relative(fs.realpathSync(root), fs.realpathSync(dir)) !== path.join('data','adapt-components')) reject('PATH');
-    for (const name of ['.state-lock', 'state.json']) {
-      const stat = fs.lstatSync(path.join(dir, name), {throwIfNoEntry:false});
-      if (stat && !stat.isFile()) reject('PATH');
-    }
+    const dir = storeDir(root), engineDir = dir && directory(dir, engine);
+    if (!engineDir) return fallback;
+    const app = options.app ?? format.appVersion(root), keys = options.keys ?? keyList;
+    let workId = options.vndb;
+    const resolveWork = () => workId ??= options.resolveWork?.() || '';
+    const skip = (version, error) => log({event:'skip',engine,version,
+      reason:error instanceof SyntaxError ? 'JSON' : error.code || error.message});
     const token = crypto.randomUUID();
     const snapshot = updateState(dir, state => {
-      const row = state[engine] || {};
-      if (!Array.isArray(row.working)) row.working = [];
-      for (const version of versions) {
-        if (row.blocked && packs.semverCompare(version, row.blocked) <= 0 && !row.working.some(v => sameRelease(v, version))) continue;
-        let pack;
-        try { pack = verify(dir, engine, version, app, keys); }
-        catch (error) {
-          const reason = error instanceof SyntaxError ? 'JSON' : error.code || error.message;
-          log({event:'skip',engine,version,reason}); continue;
+      for (const manifest of launchCandidates(dir, engine, state, app, keys, resolveWork, skip)) {
+        const version = String(manifest.version), scope = format.scope(manifest), row = state[scope] || {};
+        if (row.disabled) {
+          if (manifest.work) return null; // A work-specific opt-out also skips the generic reader for that work.
+          continue;
         }
+        if (blocked(row, version)) continue;
+        let pack;
+        try { pack = verify(dir, engine, version, app, keys, manifest); }
+        catch (error) { skip(version, error); continue; }
+        if (!Array.isArray(row.working)) row.working = [];
         if (row.attempt) row.failure = null; // The preceding launch never reported an outcome.
         if (!sameRelease(row.current, version)) {
           row.previous = row.working.find(v => !sameRelease(v, version)) || null;
@@ -186,10 +221,13 @@ function beginGame(root, engine, options = {}) {
         }
         row.current = version;
         row.attempt = token;
-        state[engine] = row;
+        state[scope] = row;
         return pack;
       }
-      if (state[engine]) { row.current = null; row.attempt = null; row.failure = null; }
+      for (const scope of [engine, engine + ':' + workId]) {
+        const row = state[scope];
+        if (row) { row.current = null; row.attempt = null; row.failure = null; }
+      }
       return null;
     });
     if (!snapshot) return fallback;
@@ -198,7 +236,7 @@ function beginGame(root, engine, options = {}) {
       if (finished || (stage !== 'ok' && ![...snapshot.sources.keys()].some(rel => stageFiles[stage]?.(rel)))) return;
       try {
         updateState(dir, state => {
-          const row = state[engine];
+          const row = state[format.scope(snapshot)];
           if (row?.attempt !== token) return;
           row.attempt = null;
           if (stage === 'ok') {
@@ -224,6 +262,48 @@ function beginGame(root, engine, options = {}) {
     log({event:'state-error',engine,reason:error.code || 'STATE'});
     return fallback;
   }
+}
+
+// Settings also lists verified packages awaiting their first launch. Reading this view never creates a launch attempt.
+function status(root, {app = format.appVersion(root), keys = keyList} = {}) {
+  const dir = storeDir(root);
+  if (!dir) return [];
+  return updateState(dir, state => {
+    const visible = new Map();
+    for (const engine of fs.readdirSync(dir).filter(validId)) {
+      const engineDir = directory(dir, engine);
+      for (const version of versionsIn(engineDir)) {
+        if (withdrawn(state, engine, version)) continue;
+        let manifest;
+        try { manifest = readManifest(dir, engine, version, app, keys); } catch { continue; }
+        if (!admitted(state, manifest)) continue;
+        const scope = format.scope(manifest), row = state[scope] || {};
+        const current = row.current === version, retired = !!blocked(row, version);
+        const rank = current ? 3 : retired ? 1 : 2;
+        if ((visible.get(scope)?.rank || 0) >= rank) continue;
+        const receipt = state.$feed?.files?.[format.tag({engine,version})];
+        visible.set(scope, {rank, item:{engine, version, work:manifest.work,
+          source:receipt?.digest === hash(packs.canonical(manifest)) ? 'official' : 'local',
+          state:row.disabled ? 'disabled' : retired ? 'rolled-back' : current ? 'applied' : 'ready'}});
+      }
+    }
+    return Array.from(visible.values(), x => x.item);
+  });
+}
+function setEnabled(root, {engine, vndb, enabled}) {
+  if (!validId(engine) || (vndb && (typeof vndb !== 'string' || !/^v[1-9]\d{0,7}$/.test(vndb))) ||
+      typeof enabled !== 'boolean') reject('COMPONENT_SCOPE');
+  const dir = storeDir(root);
+  if (!dir) reject('COMPONENT_MISSING');
+  const scope = format.scope({engine, work:vndb && {vndb}});
+  return updateState(dir, state => {
+    const row = state[scope] ||= {};
+    row.disabled = !enabled;
+    row.current = null;
+    row.attempt = null;
+    row.failure = null;
+    return {enabled};
+  });
 }
 
 const games = new Map();
@@ -280,4 +360,5 @@ function engineProfile(id) {
   return session.requireAdapt(rel);
 }
 
-module.exports = {beginGame, moduleScope, start, end, forGame, bindAlias, originalTextFor, profileFor, engineProfile};
+module.exports = {beginGame, moduleScope, start, end, forGame, bindAlias, originalTextFor, profileFor, engineProfile,
+  readManifest, verify, regularFile, directory, storeDir, updateState, withdrawn, status, setEnabled, report};

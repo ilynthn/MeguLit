@@ -2,7 +2,7 @@
 // megulit.com page script: language and theme, the release data behind the download buttons, engine list, changelog.
 import { I18N } from './i18n.js';
 import { MIRROR, downloadSources, formatSize, formatDate, installerDownload, mergeGithub, pickLang, renderMarkdown } from './core.mjs';
-import { onVisibleScroll, prepareDecorations, reducedMotion, watchViewport } from './motion.js';
+import { atRest, onRest, onVisibleScroll, prepareDecorations, reducedMotion, watchViewport } from './motion.js';
 import { kana } from './spell.js';
 import { playIntro, introShown } from './intro.js';
 import { nowPlaying, bgmCredit } from './nowplaying.js';
@@ -367,19 +367,37 @@ function startVideo() {
 const releaseVideo = v => { if (!v.getAttribute('src')) return; v.dataset.at = String(v.currentTime || 0); v.pause(); v.removeAttribute('src'); v.load(); };
 const releaseLater = (v, ms = 4000) => { clearTimeout(v._rel); v._rel = setTimeout(() => releaseVideo(v), ms); };
 if (video) {
-  let introDone = false;
+  let introDone = false, settle = 0, slow = 0;
+  // A visitor who stops moving gets a still hero: 5 s into the rest the video slows to a stop on its current frame,
+  // and it plays on at the next pointer, key or scroll input.
+  const ease = () => {
+    settle = 0;
+    clearInterval(slow);
+    slow = setInterval(() => {
+      const rate = video.playbackRate * .7;
+      if (rate > .1) { video.playbackRate = rate; return; }
+      clearInterval(slow); slow = 0; video.pause(); video.playbackRate = 1;
+    }, 120);
+  };
+  const stopEasing = () => { clearTimeout(settle); clearInterval(slow); settle = slow = 0; video.playbackRate = 1; };
   const syncVideo = () => {
     clearTimeout(video._rel);
     if (reducedMotion.matches || navigator.connection?.saveData) {
+      stopEasing();
       releaseVideo(video);
     } else if (heroSeen && introDone && !document.hidden) {
-      if (video.getAttribute('src')) video.play().catch(() => {});
-      else startVideo();
+      const resting = atRest();
+      if (!resting) stopEasing();
+      if (!video.getAttribute('src')) startVideo();
+      else if (!resting) video.play().catch(() => {});
+      if (resting && !video.paused && !settle && !slow) settle = setTimeout(ease, 5000);
     } else {
+      stopEasing();
       video.pause();
       releaseLater(video, 6000);
     }
   };
+  onRest(syncVideo);
   introShown.then(() => { introDone = true; syncVideo(); });
   watchViewport(video, visible => { heroSeen = visible; syncVideo(); floatSound(); });
   reducedMotion.addEventListener('change', syncVideo);

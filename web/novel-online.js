@@ -5,7 +5,7 @@ import { bindReception, receptionHTML } from './game-reception.js';
 const labels = {
   zh: {
     chapters: '目录', info: '作品资料', pending: '正在自动匹配作品资料…', offline: '部分来源暂时无法访问，稍后打开时会自动重试。',
-    empty: '暂未找到可信的作品资料。', authors: '作者', illustrator: '插画', publisher: '出版社',
+    coverEdition: '封面底本', empty: '暂未找到可信的作品资料。', authors: '作者', illustrator: '插画', publisher: '出版社',
     date: '出版日期', volume: '卷次', related: '系列资料', alt: '关联书名', sources: '来源',
     ndl: '国立国会图书馆', moegirl: '萌娘百科', shlibrary: '上海图书馆', weread: '微信读书', local: '本地文件', workScore: '作品级',
     douban: '豆瓣读书', manga: '哔哩哔哩漫画', otherEdition: '其他版本', publicReviews: '公开点评 {n} 条', noScore: '暂无评分', noAggregate: '暂无总评', shortReviews: '{n} 条短评', options: '评论设置',
@@ -13,6 +13,7 @@ const labels = {
     retryBangumi: '重试 Bangumi（可用中转）', bangumiUnavailable: '暂时无法访问 Bangumi。', bangumiMissing: 'Bangumi 未找到匹配的版本。'
   },
   ja: {
+    coverEdition: '書影の底本',
     chapters: '目次', info: '作品情報', pending: '作品情報を自動で検索しています…', offline: '一部の出典に接続できません。後で開くと再試行します。',
     empty: '一致する作品情報がまだ見つかりません。', authors: '著者', illustrator: 'イラスト', publisher: '出版社',
     date: '刊行日', volume: '巻次', related: 'シリーズ情報', alt: '関連する書名', sources: '出典',
@@ -22,6 +23,7 @@ const labels = {
     retryBangumi: 'Bangumi を再試行（中継可）', bangumiUnavailable: '現在 Bangumi に接続できません。', bangumiMissing: 'Bangumi に一致する版が見つかりません。'
   },
   en: {
+    coverEdition: 'Cover edition',
     chapters: 'Contents', info: 'Book information', pending: 'Matching online book information…', offline: 'Some sources could not be reached. They will retry on a later visit.',
     empty: 'No reliable book information found yet.', authors: 'Author', illustrator: 'Illustrator', publisher: 'Publisher',
     date: 'Published', volume: 'Volume', related: 'Series information', alt: 'Matched title', sources: 'Sources',
@@ -82,7 +84,8 @@ export function bindNovelOnline(detail, { book, api, esc, locale, isCurrent, onC
     const alternate = (locale === 'zh' && titles.find(title => !containsKana(title))) || titles[0];
     const facts = [
       [t.alt, alternate], [t.authors, fact('author')], [t.illustrator, fact('illustrator')],
-      [t.publisher, fact('publisher')], [t.date, fact('date')], [t.volume, fact('volume')], ['ISBN', primaryIsbn]
+      [t.publisher, fact('publisher')], [t.date, fact('date')], [t.volume, fact('volume')], ['ISBN', primaryIsbn],
+      [t.coverEdition, current.cover && !book.hasLocalCover && !current.online?.coverFile ? state.cover?.edition?.credit : '']
     ].filter(([,value]) => value != null && value !== '');
     const links = entries.filter(record => matchedUrl(record.key, record)).map(record =>
       '<button type="button" class="text-button" data-nv-source="' + esc(matchedUrl(record.key, record)) + '">' +

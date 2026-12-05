@@ -7,7 +7,7 @@ const path = require('node:path');
 const { createFetcher, RELAY, MIRRORS } = require('./fetch.cjs');
 const syosetu = require('./syosetu.cjs');
 const linovelib = require('./linovelib.cjs');
-const { rankWorks, matchChapters } = require('./match.cjs');
+const { coreTitle, rankWorks, matchChapters } = require('./match.cjs');
 const { alignChapter } = require('./align.cjs');
 const { simplify } = require('../forms.cjs');
 
@@ -108,9 +108,9 @@ async function work(root, request, options) {
   try {
     Object.assign(result, await counterpart(root, src, ja));
   } catch (error) {
-    return { ...result, zhError: failure(error), searchUrl: src.linovelib.searchUrl(ja.title) };
+    result.zhError = failure(error);
   }
-  result.searchUrl = src.linovelib.searchUrl(ja.title);
+  result.searchUrl = src.linovelib.searchUrl(simplify(coreTitle(result.zh?.title || ja.title)));
   if (result.zh) {
     const overrides = readPairs(root)[pairKey(ja.id)]?.chapters || {};
     result.chapters = matchChapters(ja.chapters, result.zh.chapters).map((entry, index) => {
@@ -196,10 +196,24 @@ async function test(root, request, options) {
 }
 
 async function search(root, request, options) {
+  const source = request.source === 'linovelib' ? 'linovelib' : 'syosetu';
+  if (!readSettings(root).enabled[source]) return { error: 'WEBNOVEL_SOURCE_DISABLED', items: [] };
   const src = sources(root, options);
-  if (!readSettings(root).enabled.syosetu) return { error: 'WEBNOVEL_SOURCE_DISABLED', items: [] };
+  if (source === 'linovelib') {
+    const keyword = String(request.keyword || '').trim();
+    return keyword ? { items: [], searchUrl: src.linovelib.searchUrl(keyword) } : { items: [] };
+  }
   try { return { items: await src.syosetu.search(request.keyword) }; }
   catch (error) { return { items: [], ...failure(error) }; }
 }
 
-module.exports = { config, work, pair, chapter, test, search, open, readSettings, sources, OPENABLE };
+/* 加入书架要存的一份：目录取书源的作品页，简介取搜索接口（作品页上没有） */
+async function shelfEntry(root, request, options) {
+  const src = sources(root, options);
+  const toc = await src.syosetu.toc(request.id);
+  const listed = await src.syosetu.search(toc.id).catch(() => []);
+  return { source: 'syosetu', language: 'ja', id: toc.id, title: toc.title, author: toc.author, url: toc.url,
+    intro: listed.find(item => item.id === toc.id)?.intro || '', chapters: toc.chapters };
+}
+
+module.exports = { shelfEntry, config, work, pair, chapter, test, search, open, readSettings, sources, OPENABLE };

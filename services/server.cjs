@@ -5,7 +5,9 @@ const {dispatch}=require('./bridge.cjs'),{Runtime}=require('./runtime.cjs');
 const root=(process.env.MEGULIT_ROOT||process.env.TOME_FINAL_ROOT)?path.resolve(process.env.MEGULIT_ROOT||process.env.TOME_FINAL_ROOT):path.resolve(__dirname,'..');
 const reply=value=>process.stdout.write(JSON.stringify(value)+'\n');
 const runtime=new Runtime(root,(event,data)=>reply({event,data}));let closing=false,active=0,maintenance=false;
-runtime.stopSeedLive=require('./seed-live.cjs').subscribe(root);
+runtime.stopSeedLive=require('./seed-live.cjs').subscribe(root,{
+ onRenew:signal=>require('./adapt-component-feed.cjs').refresh(root,signal)
+});
 const input=readline.createInterface({input:process.stdin,crlfDelay:Infinity});
 async function handle(line){
  let id=null,counted=false,exclusive=false;
@@ -13,7 +15,7 @@ async function handle(line){
   if(line.length>512*1024&&(request?.action!=='novel_comic_ocr'||!Number.isSafeInteger(request.page)||typeof request.data!=='string'))throw Error('REQUEST_TOO_LARGE');
   if(!Number.isSafeInteger(id)||!request||typeof request.action!=='string')throw Error('INVALID_REQUEST');
   if(request.action==='__shutdown'){closing=true;await runtime.stop();reply({id,ok:true,data:{stopped:true}});input.close();return;}
-  if(closing)throw Error('RUNTIME_STOPPED');if(maintenance)throw Error('BACKUP_BUSY');if(request.action==='backup_apply'){if(active||require('./novel/source/downloads.cjs').busy(root))throw Error('BACKUP_BUSY');maintenance=true;exclusive=true;}active++;counted=true;const data=await dispatch(request,runtime);reply({id,ok:true,data});
+  if(closing)throw Error('RUNTIME_STOPPED');if(maintenance)throw Error('BACKUP_BUSY');if(request.action==='backup_apply'){if(active||runtime.remoteGames?.downloads.running||require('./novel/source/downloads.cjs').busy(root))throw Error('BACKUP_BUSY');maintenance=true;exclusive=true;}active++;counted=true;const data=await dispatch(request,runtime);reply({id,ok:true,data});
  }catch(error){/* a speech start failure carries its reason as error.code (core/services.cjs) so the page can name it */
   const code=/^[A-Z_]+$/.test(error?.message)?error.message:/^SPEECH_[A-Z_]+$/.test(error?.code||'')?error.code:'SERVICE_FAILED';
   /* E405 an unexpected exception used to vanish behind SERVICE_FAILED; its action, message and first stack lines go to

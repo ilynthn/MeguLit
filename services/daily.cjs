@@ -6,7 +6,7 @@
    exactly the term (never a tokenizer guess). No relay / no data → {state:'not-configured'|'error'|'empty'}. */
 const fs=require('node:fs'),path=require('node:path');
 const relay=require('./relay-config.cjs');
-const {MAX_PARAS,MAX_CHARS}=require('./news-article.cjs');
+const {MAX_PARAS,MAX_CHARS,isNatalie}=require('./news-article.cjs');
 const TRANSLATION_CHARS=2000;
 const TIMEOUT=8000,GLOSS_BUDGET=4000;
 const str=(v,n)=>typeof v==='string'?v.slice(0,n):'';
@@ -196,7 +196,7 @@ async function paragraphTokens(runtime,texts){
 async function article(root,link,options={}){
  if(!canOpen(link))throw Error('URL_NOT_ALLOWED');
  const headingText=shown.get(link);
- const dir=artDir(root),file=dir&&path.join(dir,hash(link)+'.json');
+ const dir=artDir(root),file=dir&&path.join(dir,hash(link)+(isNatalie(new URL(link).hostname)?'-body':'')+'.json');
  let body=null;
  if(file)try{const st=fs.statSync(file);if(Date.now()-st.mtimeMs<KEEP_DAYS*864e5)body=JSON.parse(fs.readFileSync(file,'utf8'));}catch{}
  if(!body){

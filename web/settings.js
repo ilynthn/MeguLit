@@ -1,6 +1,7 @@
 import {mountSettingsAutosave,leaveSettings,flushSettings} from './settings-autosave.js';
 // SPDX-License-Identifier: GPL-3.0-or-later
 import {mountPathPickers} from './path-picker.js';
+import {mountRemoteSettings,remoteSettingsTitle} from './remote-games.js';
 import {renderBackup} from './backup-ui.js';
 import {mountSettingsReset} from './settings-reset.js';
 import {renderAccount,accountLabel} from './account-ui.js';
@@ -10,6 +11,7 @@ import {openProfilePanel} from './profile-panel.js';
 import {enhanceSelects} from './select-control.js';
 import {configureSpeech} from './speech-settings.js';
 import {mountRuntimePacks} from './runtime-packs.js';
+import {mountAdaptComponents} from './adapt-component-settings.js';
 import {discoverMessages, mountNovelSourceSettings} from './novel-discover.js';
 let stopPacks=()=>{};
 const categoryStateKey='megulit-settings-open-categories';
@@ -49,9 +51,9 @@ export async function renderSettings({main,api,invoke,text,locale,esc,toast,head
  if(section==='personal'){openProfilePanel({api,locale,esc,toast,onClose:onProfileClose,openSettings:next=>{setSection(next);renderSettings({main,api,invoke,text,locale,esc,toast,heading,
   basicSettings,isCurrent,onSaved,onProfileClose,section:next,setSection,profile,setProfile}).catch(()=>toast(text.serviceFailed));}}).catch(()=>toast(text.serviceFailed));section='online';
   setSection(section);}
- if(section&&!data.groups.some(group=>group.id===section)&&!['data','account','novel-sources','hotkeys'].includes(section))section='general';
+ if(section&&!data.groups.some(group=>group.id===section)&&!['data','account','novel-sources','remote-connections','hotkeys'].includes(section))section='general';
  const sectionName=id=>id==='hotkeys'?{zh:'热键',en:'Hotkeys',ja:'ホットキー'}[locale]:id==='general'?labels.general:id==='personal'?profileLabel[locale]||profileLabel.zh:id==='account'?accountLabel[locale]||accountLabel.zh:id==='data'?{
-  zh:'数据与备份',en:'Data and backup',ja:'データ・バックアップ'}[locale]:id==='novel-sources'?discoverMessages(locale).settings:data.groups.find(g=>g.id===id)?.label[locale];
+  zh:'数据与备份',en:'Data and backup',ja:'データ・バックアップ'}[locale]:id==='remote-connections'?remoteSettingsTitle(locale):id==='novel-sources'?discoverMessages(locale).settings:data.groups.find(g=>g.id===id)?.label[locale];
  if(savedCategories===null){for(const category of navigation)if(category.ids.includes(section))openCategories.add(category.ids[0]);}
  const navScroll=main.querySelector('.settings-nav')?.scrollTop??main.__settingsNavScroll??0;main.__settingsNavScroll=navScroll;
  {const shell=heading(text.settings)+`<div class="settings-layout"><nav class="settings-nav" aria-label="${text.settings}">${navigation.map(category=>`<details class="settings-category" data-category="${category.ids[0]}" ${openCategories.has(category.ids[0])?'open':''}><summary>${category.label[locale]}</summary><div class="settings-category-items">${category.ids.map(id=>`<button data-section="${id}" class="${section===id?'active':''}" ${section===id?'aria-current="page"':''}>${esc(sectionName(id))}</button>`).join('')}</div></details>`).join('')}</nav><div class="settings-content"></div></div>`;
@@ -95,6 +97,7 @@ export async function renderSettings({main,api,invoke,text,locale,esc,toast,head
  if(section==='account'){const body=document.createElement('div');content.append(body);renderAccount({target:body,api,locale,esc,toast}).catch(()=>toast(text.serviceFailed));
   return;}
  if(section==='novel-sources'){const body=document.createElement('div');content.append(body);await mountNovelSourceSettings(body,{api,invoke,locale,esc,toast});return;}
+ if(section==='remote-connections'){await mountRemoteSettings(content,{api,locale});return;}
  const group=data.groups.find(g=>g.id===section),fields=visibleFields(section,data.fields),values=data.values[section];
  const scoped=['text','embedding','position'].includes(section);
  const pages=fieldPages(section,fields);let activePage=selectedPages.get(section)||pages[0].id;if(!pages.some(p=>p.id===activePage))activePage=pages[0].id;
@@ -110,6 +113,7 @@ export async function renderSettings({main,api,invoke,text,locale,esc,toast,head
  };
  content.insertAdjacentHTML('beforeend',`${scoped?`<section class="profile-selector"><span>${labels.profile}</span><select id="settings-profile"><option value="">${labels.global}</option>${data.profiles.map(p=>`<option value="${p.id}" ${p.id===profile?'selected':''}>${esc(p.name)}</option>`).join('')}</select></section>`:''}<form id="advanced-settings-form"><h2 class="settings-section-title">${esc(group.label[locale])}</h2>${pages.length>1?`<div class="settings-page-tabs" role="tablist">${pages.map(page=>`<button type="button" role="tab" aria-selected="${page.id===activePage}" aria-controls="settings-page-${page.id}" data-page="${page.id}">${esc(page.label[locale])}</button>`).join('')}</div>`:''}${pages.map(page=>`<section class="panel settings-page" id="settings-page-${page.id}" data-page-panel="${page.id}" ${page.id!==activePage?'hidden':''}>${page.fields.map(field=>`<label class="settings-row"><span class="setting-description"><span class="settings-label">${esc(pageLabel(field.label[locale],page.label?.[locale]))}</span>${fieldHelp(field.scope||section,field.key,locale)?`<small class="settings-help">${esc(fieldHelp(field.scope||section,field.key,locale))}</small>`:''}</span>${input(field)}</label>`).join('')}</section>`).join('')}</form>${section==='translation'?`<section class="panel key-panel"><h2 class="panel-title">${labels.apiKey}</h2><p class="settings-help">${labels.keyHint}</p><div class="input-group"><input id="translation-key" type="password" autocomplete="new-password" placeholder="${data.hasSavedKeys?'••••••••':''}" aria-label="${labels.apiKey}"><button class="secondary" id="save-translation-key">${labels.saveKey}</button></div></section>`:''}`);
  const form=content.querySelector('#advanced-settings-form');mountSettingsPreview({content,section,values,locale,readerLayout:data.readerLayout});
+ if(section==='online')mountAdaptComponents({form,api,locale,toast,failed:text.serviceFailed});
  mountPathPickers({form,fields,invoke,locale,toast,macHost:data.macHost});
  const showPage=()=>{form.querySelectorAll('[data-page-panel]').forEach(panel=>panel.hidden=panel.dataset.pagePanel!==activePage);form.querySelectorAll('[data-page]').forEach(button=>button.setAttribute('aria-selected',
   String(button.dataset.page===activePage)));};

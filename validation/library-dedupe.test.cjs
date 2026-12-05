@@ -161,3 +161,41 @@ test('a scene copy failure leaves game and sentence identities unchanged', t => 
  assert.equal(active(db).length,2);
  assert.equal(db.prepare('SELECT game_id FROM saved_sentences').get().game_id,'duplicate');
 });
+
+test('removed naming edition yields its automatic collection title to a surviving install',t=>{
+ const {root,write,open}=fixture(t);
+ let db=open();
+ insert(db,'a','Temporary edition',write('Old/a.exe'),{key:'old',vndbId:'v123'},{launched:10});
+ insert(db,'b','Current title',write('New/b.exe'),{key:'new',vndbId:'v123'});
+ db.close();db=open();
+ const collection=series.snapshot(db,root).series[0];
+ assert.equal(collection.name,'Temporary edition');
+ db.prepare('UPDATE games SET hidden_at=1 WHERE id=?').run('a');
+ db.close();db=open();
+ assert.equal(series.snapshot(db,root).series[0].name,'Temporary edition','hiding is reversible');
+ db.prepare('UPDATE games SET removed_at=1 WHERE id=?').run('a');
+ db.close();db=open();
+ assert.equal(series.snapshot(db,root).series[0].name,'Current title');
+ assert.equal(series.snapshot(db,root).series[0].id,collection.id);
+ series.handle(db,root,{action:'series_update',id:collection.id,values:{name:'My own collection'}});
+ dedupe.dedupe(db,root);
+ assert.equal(series.snapshot(db,root).series[0].name,'My own collection');
+});
+
+test('permanently removing the naming edition updates its collection before the membership disappears',async t=>{
+ const {root,write,open}=fixture(t);
+ let db=open();
+ insert(db,'lead','Retired edition',write('Old/title.exe'),{key:'old',vndbId:'v321'},{launched:10});
+ insert(db,'current','Library title',write('Current/title.exe'),{key:'current',vndbId:'v321'});
+ db.close();db=open();
+ const collection=series.snapshot(db,root).series[0];
+ assert.equal(collection.name,'Retired edition');
+ db.close();
+ process.env.MEGULIT_ROOT=root;
+ const {dispatch}=require('../services/bridge.cjs');
+ assert.deepEqual(await dispatch({action:'remove_game',id:'lead',permanent:true}),{removed:'lead'});
+ db=open();
+ assert.equal(db.prepare("SELECT id FROM games WHERE id='lead'").get(),undefined);
+ const remaining=series.snapshot(db,root).series[0];
+ assert.deepEqual([remaining.id,remaining.name,remaining.count],[collection.id,'Library title',1]);
+});

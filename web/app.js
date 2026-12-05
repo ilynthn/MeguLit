@@ -19,6 +19,7 @@ import {historyHTML,mountBookCovers} from './history-view.js';
 import {historyEmpty,sentencesEmpty,trashEmpty,reviewRest} from './empty-states.js';
 import {readTime} from './read-time.js';
 import {createSeriesLibrary,libraryEntries} from './series-library.js';
+import {libraryFilter,mountLibraryFilters,workTags} from './library-filters.js';
 import {driftFilter} from './library-drift.js';
 import {createLibraryRefresh} from './library-refresh.js';
 import {mountSettingsAutosave,leaveSettings,flushSettings} from './settings-autosave.js';
@@ -45,6 +46,7 @@ let startupDialogsReady=false;
 let gameTab='';
 import {renderSettings,stopSettings} from './settings.js';
 import {openProfilePanel} from './profile-panel.js';
+import {showSharingNotice} from './sharing-notice.js';
 import {avatarHTML} from './leaderboard-view.js';
 import {openBackgroundCrop,backgroundGeometry} from './background-crop.js';
 import {mountNovel} from './novel-page.js';
@@ -61,6 +63,8 @@ const LIBRARY_WALL_KEY='megulit-library-wall',LIBRARY_VIEW_KEY='megulit-library-
 /* 2026-11-13 three library views: wall (infinite wall), list (simple grid), tracks (the search's multi-track orbit, always on) */
 const libraryView=()=>{const v=localStorage.getItem(LIBRARY_VIEW_KEY);return v==='wall'||v==='list'||v==='tracks'?v:localStorage.getItem(LIBRARY_WALL_KEY)==='off'?'list':'wall';};
 let libraryBusy=false,navigationTicket=0;
+/* the library shows a narrowed set (a search word or a filter): the wall gives way to the orbit, the tracks keep only what matches */
+const libraryNarrowed=()=>!!search.trim()||libraryFilter.active();let libraryFilters=null;
 const libraryCopy=()=>({zh:{refresh:'刷新游戏库',settings:'游戏库设置',done:'游戏库已刷新',added:n=>'已发现 '+n+' 个新游戏'},en:{refresh:'Refresh library',settings:'Library settings',
  done:'Library refreshed',added:n=>'Found '+n+' new games'},ja:{refresh:'ライブラリを更新',settings:'ライブラリ設定',done:'ライブラリを更新しました',added:n=>n+' 件の新しいゲームを追加'}}[locale]);
 function libraryBusyState(busy){libraryBusy=busy;const button=document.querySelector('#refresh-library');if(button){button.disabled=busy;button.setAttribute('aria-busy',
@@ -165,6 +169,12 @@ function duration(seconds){seconds=Math.max(0,Math.round(seconds||0));/* short s
 const hk=t=>window.MeguHotkeys?window.MeguHotkeys.localize(t):t;
 function toast(message){clearTimeout(toastTimer);const element=document.querySelector('#toast');element.textContent=hk(message);element.classList.add('visible');toastTimer=setTimeout(()=>element.classList.remove('visible'),
  4600);}
+/* 2026-12-05 the first time the bookshelf or the game library is opened: one line that says the tutorial has a chapter for it, and the gold dot
+   on 教程 in the top bar; 教程 then opens on that chapter (owner: 「把怎么导入网站啥的 使用书架相关也加进教程里」). Once per chapter. */
+const guideChapter=()=>route==='novel'?'shelf':route==='library'?'cloud':'game';
+function guideVisit(chapter){const key='megulit-guide-visits',line=globalThis.MeguLitOnboarding?.words(locale).visit?.[chapter];if(!line)return;
+ try{const seen=JSON.parse(localStorage.getItem(key)||'{}');if(seen[chapter])return;seen[chapter]=1;localStorage.setItem(key,JSON.stringify(seen));}catch{return;}
+ document.querySelector('[data-top-guide]')?.setAttribute('data-new','');toast(line);}
 function errorMessage(error){const code=typeof error==='string'?error:error?.message;return ({LOCALE_EMULATOR_REQUIRED:({zh:'日文转区组件（Locale Emulator）没能装好：再点一次启动会自动重新安装；仍不行请把 logs\\locale-emulator.log 发给作者',
  en:'Locale Emulator could not be set up: press Start again to retry the automatic install; if it still fails, send logs\\locale-emulator.log',ja:'Locale Emulator を準備できませんでした。もう一度起動すると自動で再インストールします'}[locale]),
  LOCALE_EMULATOR_DOWNLOAD_FAILED:({zh:'日文转区组件（Locale Emulator）下载失败：检查网络后再点一次启动，会自动重试（含国内镜像）',en:'Locale Emulator could not be downloaded: check your connection and press Start again',
@@ -235,8 +245,13 @@ const READER_HINTS={
  OTHER:{zh:'游戏组件没有连上，点「重新连接」重试',en:'The game component did not connect. Press Reconnect to retry',ja:'ゲーム用コンポーネントに接続できませんでした。「再接続」を押してください'},
  READER_START_TIMEOUT:{zh:'游戏组件启动太慢（第一次启动或电脑较忙时常见）：稍等后点「重新连接」',en:'The game component is slow to start (common on first launch): wait a moment and press Reconnect',
   ja:'ゲーム用コンポーネントの起動が遅れています。少し待ってから「再接続」を押してください'}};
-let readerFailures=0;
-function readerNotice(error){const panel=document.querySelector('#reader-notice');if(!panel)return;panel.hidden=!error;if(!error){readerFailures=0;return;}
+let readerFailures=0,readerError='',readerDismissed='';
+/* 2026-12-04 (user: the notice covered the home totals, the bookshelf book page and the bookshelf): the state is kept for every
+   page, the strip itself shows only where in-game features are used (游戏库, a game's page, a series), sits in the page flow
+   under the title bar instead of over the content, and can be dismissed until the state changes */
+const READER_NOTICE_ROUTES=new Set(['library','game','series']);
+function placeReaderNotice(){const panel=document.querySelector('#reader-notice');if(panel)panel.hidden=!readerError||readerError===readerDismissed||!READER_NOTICE_ROUTES.has(route);}
+function readerNotice(error){const panel=document.querySelector('#reader-notice');if(!panel)return;readerError=error?String(error):'';if(!error){readerFailures=0;readerDismissed='';placeReaderNotice();return;}placeReaderNotice();
  const text=String(error),code=(text.match(/READER_[A-Z_]+/)||[''])[0],label={zh:'游戏内功能未就绪',en:'In-game features are not ready',ja:'ゲーム内機能が準備できていません'}[locale];
  panel.querySelector('span').textContent=label;panel.title=text;panel.querySelector('button').disabled=false;
  let detail=panel.querySelector('small');if(!detail){detail=document.createElement('small');detail.className='reader-notice-detail';panel.append(detail);}
@@ -260,7 +275,7 @@ function shell(){
     <header class="titlebar"><div class="grimoire-glow" aria-hidden="true"></div>
     <img class="brand-logo" src="assets/megulit-logo.svg" alt="MeguLit" width="3424" height="1452" draggable="false">
     <nav class="nav-history" aria-label="${({zh:'页面历史',ja:'ページ履歴',en:'Page history'})[locale]}"><button type="button" class="nav-step" data-nav-step="-1" disabled aria-label="${({zh:'返回上一页',ja:'前のページへ',en:'Back'})[locale]}" title="${({zh:'返回上一页',ja:'前のページへ',en:'Back'})[locale]} (Alt+←)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14.5 6.5 9 12l5.5 5.5"/></svg></button><button type="button" class="nav-step" data-nav-step="1" disabled aria-label="${({zh:'前往下一页',ja:'次のページへ',en:'Forward'})[locale]}" title="${({zh:'前往下一页',ja:'次のページへ',en:'Forward'})[locale]} (Alt+→)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9.5 6.5 15 12l-5.5 5.5"/></svg></button></nav>
-    <span class="tab-ink" aria-hidden="true"></span>${(tabButton=>`<nav class="top-tabs top-tabs-main" aria-label="MeguLit">${['home','library','novel','history','learning'].map(tabButton).join('')}<span class="top-sep" aria-hidden="true"></span>${['leaderboard','daily','torch'].map(tabButton).join('')}</nav>`)(item=>`<button class="top-tab" data-route="${item}" ${route===item?'aria-current="page"':''}>${item==='torch'?({zh:'传火碑',ja:'継火の碑',en:'Monument'})[locale]:item==='daily'?(dailyLabel[locale]||dailyLabel.zh)/* E415 */:item==='tools'?(grimoireWords[locale]||grimoireWords.zh).tools/* E377 */:item==='leaderboard'?(leaderboardLabel[locale]||leaderboardLabel.zh):item==='about'?(aboutLabel[locale]||aboutLabel.zh):text[item]}</button>`)}<div class="bar-tools" id="bar-tools"></div><div class="titlebar-end"><nav class="top-tabs top-tabs-util" aria-label="MeguLit"><button type="button" class="top-tab" data-top-feedback>${({zh:'反馈',ja:'不具合報告',en:'Report'})[locale]||'反馈'}</button><button type="button" class="top-tab top-tab-tour" data-top-guide><span>${({zh:'教程',ja:'チュートリアル',en:'Tutorial'})[locale]||'教程'}</span></button>${['tools','settings','about'].map(item=>`<button class="top-tab" data-route="${item}" ${route===item?'aria-current="page"':''}>${item==='daily'?(dailyLabel[locale]||dailyLabel.zh)/* E415 */:item==='tools'?(grimoireWords[locale]||grimoireWords.zh).tools/* E377 */:item==='leaderboard'?(leaderboardLabel[locale]||leaderboardLabel.zh):item==='about'?(aboutLabel[locale]||aboutLabel.zh):text[item]}</button>`).join('')}</nav><button type="button" class="top-me" data-top-me aria-label="${({zh:'个人主页',ja:'プロフィール',en:'Profile'})[locale]}" title="${({zh:'个人主页',ja:'プロフィール',en:'Profile'})[locale]}"><span class="leaderboard-avatar is-default" aria-hidden="true"></span><span class="top-me-name">${({zh:'个人主页',ja:'プロフィール',en:'Profile'})[locale]}</span></button><div class="window-actions">${[['minimize','minus'],['maximize','maximize'],['close','close']].map(([action,symbol])=>`<button class="window-action" data-window="${action}" aria-label="${text[action]}" title="${text[action]}">${icon(symbol)}</button>`).join('')}</div></div></header><aside class="reader-notice" id="reader-notice" hidden role="status"><span class="reader-notice-title"></span><div class="reader-notice-actions"><button type="button">${{zh:'重新连接',en:'Reconnect',ja:'再接続'}[locale]}</button></div></aside>
+    <span class="tab-ink" aria-hidden="true"></span>${(tabButton=>`<nav class="top-tabs top-tabs-main" aria-label="MeguLit">${['home','library','novel','history','learning'].map(tabButton).join('')}<span class="top-sep" aria-hidden="true"></span>${['leaderboard','daily','torch'].map(tabButton).join('')}</nav>`)(item=>`<button class="top-tab" data-route="${item}" ${route===item?'aria-current="page"':''}>${item==='torch'?({zh:'传火碑',ja:'継火の碑',en:'Monument'})[locale]:item==='daily'?(dailyLabel[locale]||dailyLabel.zh)/* E415 */:item==='tools'?(grimoireWords[locale]||grimoireWords.zh).tools/* E377 */:item==='leaderboard'?(leaderboardLabel[locale]||leaderboardLabel.zh):item==='about'?(aboutLabel[locale]||aboutLabel.zh):text[item]}</button>`)}<div class="bar-tools" id="bar-tools"></div><div class="titlebar-end"><nav class="top-tabs top-tabs-util" aria-label="MeguLit"><button type="button" class="top-tab" data-top-feedback>${({zh:'反馈',ja:'不具合報告',en:'Report'})[locale]||'反馈'}</button><button type="button" class="top-tab top-tab-tour" data-top-guide><span>${({zh:'教程',ja:'チュートリアル',en:'Tutorial'})[locale]||'教程'}</span></button>${['tools','settings','about'].map(item=>`<button class="top-tab" data-route="${item}" ${route===item?'aria-current="page"':''}>${item==='daily'?(dailyLabel[locale]||dailyLabel.zh)/* E415 */:item==='tools'?(grimoireWords[locale]||grimoireWords.zh).tools/* E377 */:item==='leaderboard'?(leaderboardLabel[locale]||leaderboardLabel.zh):item==='about'?(aboutLabel[locale]||aboutLabel.zh):text[item]}</button>`).join('')}</nav><button type="button" class="top-me" data-top-me aria-label="${({zh:'个人主页',ja:'プロフィール',en:'Profile'})[locale]}" title="${({zh:'个人主页',ja:'プロフィール',en:'Profile'})[locale]}"><span class="leaderboard-avatar is-default" aria-hidden="true"></span><span class="top-me-name">${({zh:'个人主页',ja:'プロフィール',en:'Profile'})[locale]}</span></button><div class="window-actions">${[['minimize','minus'],['maximize','maximize'],['close','close']].map(([action,symbol])=>`<button class="window-action" data-window="${action}" aria-label="${text[action]}" title="${text[action]}">${icon(symbol)}</button>`).join('')}</div></div></header><aside class="reader-notice" id="reader-notice" hidden role="status"><span class="reader-notice-title"></span><div class="reader-notice-actions"><button type="button">${{zh:'重新连接',en:'Reconnect',ja:'再接続'}[locale]}</button></div><button type="button" class="reader-notice-close" data-reader-dismiss aria-label="${{zh:'收起',en:'Dismiss',ja:'閉じる'}[locale]}" title="${{zh:'收起',en:'Dismiss',ja:'閉じる'}[locale]}">${icon('close')}</button></aside>
     <div class="workspace"><div class="stage-cover" aria-hidden="true" hidden><i class="dtv-glyph"></i><span class="stage-marks"><i></i><i></i><i></i><i></i></span></div><main class="main" id="main" tabindex="-1"></main></div></div>`;
   document.querySelectorAll('[data-window]').forEach(button=>button.addEventListener('click',async()=>{try{if(route==='settings')await flushSettings().catch(()=>{
    });if(button.dataset.window==='close'&&model.preferences.closeAsk!==false){const choice=await closeDialog(locale);if(!choice)return;const values={closeToTray:choice.tray};
@@ -269,13 +284,16 @@ function shell(){
   document.querySelectorAll('[data-route]').forEach(button=>button.addEventListener('click',()=>{navigate(button.dataset.route);}));
   /* 2026-11-27 a small red dot on 教程 until the 新手引导 has been seen once (the reader marks it in ui-state.json) */
   api('ui_state').then(v=>{try{if(JSON.parse(v?.['megulit-onboarding']||v?.['tomoyo-onboarding']/* @legacy-tomoyo */||'{}').seen!==true)document.querySelector('[data-top-guide]')?.setAttribute('data-new','');}catch{document.querySelector('[data-top-guide]')?.setAttribute('data-new','');}}).catch(()=>{});
-  document.querySelector('[data-top-guide]')?.addEventListener('click',()=>{document.querySelector('[data-top-guide]')?.removeAttribute('data-new');api('onboarding_seen').catch(()=>{});openGuide({api,locale,esc,toast,version:VERSION});});
+  document.querySelector('[data-top-guide]')?.addEventListener('click',()=>{document.querySelector('[data-top-guide]')?.removeAttribute('data-new');api('onboarding_seen').catch(()=>{});openGuide({api,locale,esc,toast,version:VERSION,chapter:guideChapter()});});
   import('./nsfw.js').then(m=>m.initNsfw({api,locale})).catch(()=>{});
   import('./developer.js').then(m=>m.initLibraryDevelopers({api,locale,esc})).catch(()=>{});
   addEventListener('megulit-covers-changed',async()=>{try{model=await api('home');if(['home','library','series'].includes(route)&&!document.querySelector('dialog[open]'))renderRoute();}catch{}});
   document.querySelector('[data-top-feedback]')?.addEventListener('click',()=>openFeedback({api,locale,esc,toast,version:VERSION}));
   if(model.preferences.homeBackground)api('background').then(image=>{if(!backgroundPreview)applyBackground(image);}).catch(()=>{});
   document.querySelector('#reader-notice button').onclick=event=>retryReader(event.currentTarget);
+  document.querySelector('[data-reader-dismiss]').onclick=()=>{readerDismissed=readerError;placeReaderNotice();};
+  /* shell() runs again on a language change and leaves an empty strip: an error that is still open is written again, in the new language */
+  if(readerError)readerNotice(readerError);
   /* E273 (user: the close button did nothing when maximized): the invisible top-right resize corner sat over the close
      button and swallowed the click, and resizing is a no-op while maximized. Hide the corners while maximized. */
   {const mark=()=>document.documentElement.classList.toggle('is-maximized',outerWidth>=screen.availWidth-2&&outerHeight>=screen.availHeight-2);mark();bindGlobalOnce('resize',()=>addEventListener('resize',
@@ -320,13 +338,13 @@ const BLANK={
   words:['詞','单词','生词本还是空的','在游戏里点一下不认识的词，在查词卡片上收录，它就会带着读音、释义和出处例句来到这里',[['点一下生词','阅读层里直接点'],['拖一段短语','可以查整句里的搭配'],['收录','之后可以同步到 Anki']],[['library','去游戏库'],['kana',
    '先学五十音']]],
   trash:['屑','回收站','回收站是空的','从生词本删掉的词会先放在这里，不会马上消失。点「恢复」就能放回去，连同例句和掌握程度',[],[['words','← 回到单词本',1]]],
-  history:['頁','历史','还没有阅读记录','从游戏库或文库开始阅读，阅读时长和可用的原文、译文会自动记在这里',[['选一部作品','游戏库里点封面'],['启动游戏','阅读层会自动接上'],['开始读','记录自动生成']],[['library','去游戏库']]]},
+  history:['頁','历史','还没有阅读记录','从游戏库或书架开始阅读，阅读时长和可用的原文、译文会自动记在这里',[['选一部作品','游戏库里点封面'],['启动游戏','阅读层会自动接上'],['开始读','记录自动生成']],[['library','去游戏库']]]},
  ja:{sentences:['句','文','保存した文はまだありません','気に入った台詞を保存すると、作品名・日時・訳文と一緒にここに残り、Anki カードにもできます',[['ゲームを起動','ライブラリから作品を開く'],['ゲーム内で文字をドラッグして選択','台詞の一部をマウスでなぞる'],['ポップアップの「文を保存」を押す',
   '文全体と訳文がここに入り、もう一度押すと解除。Anki に追加した語の文も自動で残ります']],[['library','ライブラリへ']]],
   words:['詞','単語','単語帳はまだ空です','ゲーム中にわからない語をクリックし、辞書カードで登録すると、読み・意味・出典の例文と一緒にここに入ります',[['語をクリック','読書レイヤーで直接'],['フレーズをドラッグ','組み合わせも調べられます'],['登録','Anki にも同期できます']],
    [['library','ライブラリへ'],['kana','五十音から始める']]],
   trash:['屑','ごみ箱','ごみ箱は空です','単語帳から削除した語はいったんここに入ります。「復元」で例文や習熟度ごと戻せます',[],[['words','← 単語帳へ',1]]],
-  history:['頁','履歴','読書の記録はまだありません','ゲームライブラリや文庫で読書を始めると、読書時間と利用できる原文や訳文が自動で記録されます',[['作品を選ぶ','ライブラリでカバーをクリック'],['ゲームを起動','読書レイヤーが自動で接続'],['読み始める','記録は自動で作られます']],
+  history:['頁','履歴','読書の記録はまだありません','ゲームライブラリや本棚で読書を始めると、読書時間と利用できる原文や訳文が自動で記録されます',[['作品を選ぶ','ライブラリでカバーをクリック'],['ゲームを起動','読書レイヤーが自動で接続'],['読み始める','記録は自動で作られます']],
    [['library','ライブラリへ']]]},
  en:{sentences:['句','Sentences','No saved sentences yet','Save a line you like while reading. It stays here with the game, time and translation, and can become an Anki card',
   [['Launch a game','Open one from the library'],['Drag to select some text in the game','Sweep the mouse over part of a line'],['Click “Save sentence” in the popup',
@@ -336,7 +354,7 @@ const BLANK={
    'Start with kana']]],
   trash:['屑','Recycle bin','The recycle bin is empty','Words you delete wait here first. Restore brings them back with their examples and progress',[],[['words',
    '← Back to words',1]]],
-  history:['頁','History','No reading yet','Start reading a game or a book to record reading time and available text and translations automatically',
+  history:['頁','History','No reading yet','Start reading a game or a book from the bookshelf to record reading time and available text and translations automatically',
    [['Pick a game','Click a cover in the library'],['Launch it','The overlay attaches by itself'],['Start reading','Records appear automatically']],[['library',
    'Go to library']]]}
 };
@@ -347,11 +365,13 @@ document.addEventListener('click',event=>{const b=event.target.closest?.('[data-
  else if(to.startsWith('game:')){gameOrigin='library';selectedGameId=to.slice(5);navigate('game');}else navigate('learning',['kana','dictionary'].includes(to)?to:'words');});
 function heading(title,tools=''){return `<div class="page-header"><h1>${esc(title)}</h1><div class="page-tools">${tools}</div></div>`;}
 function card(game,library=false){
- const copy={zh:{hook:'Hook 可用',pending:'Hook 待实测',unsupported:'Hook 未适配',hookHint:'依据已有作品适配记录；实时连接状态请在游戏内查看',reading:'累计阅读',words:'关联单词',engine:'游戏引擎',last:'上次游玩',
+ const copy={zh:{hook:'Hook 可用',pending:'Hook 待实测',unsupported:'Hook 未适配',hookHint:'依据已有作品适配记录；实时连接状态请在游戏内查看',reading:'累计阅读',words:'关联单词',engine:'游戏引擎',genres:'类型',last:'上次游玩',
   details:'点击查看详情'},en:{hook:'Hook supported',pending:'Hook unverified',unsupported:'Hook unsupported',hookHint:'From the saved compatibility record; check live status in game',
-  reading:'Total reading',words:'Linked words',engine:'Engine',last:'Last played',details:'Click for details'},ja:{hook:'Hook 対応',pending:'Hook 未検証',unsupported:'Hook 未対応',
-  hookHint:'保存済みの対応情報です。現在の接続はゲーム内で確認できます',reading:'累計読書',words:'関連単語',engine:'エンジン',last:'前回のプレイ',details:'クリックで詳細'}}[locale],embed=embedStatus(game,locale),hook=embed.label;
- return `<div class="${library?'library-card':''}"><button class="game-card" data-game="${esc(game.id)}" aria-label="${esc(game.title)}"><span class="cover-frame">${cover(game)}${library?`<span class="game-hover"><strong>${esc(game.title)}</strong>${game.engine?`<span>${copy.engine} · ${esc(game.engine)}</span>`:''}<span>${copy.last} · ${relativeTime(game.lastPlayedAt)}</span><span>${copy.reading} · ${duration(game.readingSeconds)}</span><span>${copy.words} · ${number(game.learnedWords||0)}</span><small>${copy.details} →</small></span>`:''}</span><span class="game-caption mq-box"><span class="mq">${esc(game.title)}</span></span>${library?`<span class="library-card-meta"><span class="hook-support ${embed.kind==='verified'||embed.kind==='supported'?'supported':embed.kind==='unsupported'?'unsupported':'pending'}" title="${esc(embed.tooltip)}">${game.available?hook:({zh:"游戏已删除或移动",ja:"削除または移動済み",en:"Game deleted or moved"})[locale]}</span><span class="library-card-numbers"><span title="${copy.reading}">${icon('clock')}${duration(game.readingSeconds)}</span><span title="${copy.words}">${icon('word')}${number(game.learnedWords||0)}</span></span></span>`:''}</button></div>`;
+  reading:'Total reading',words:'Linked words',engine:'Engine',genres:'Genre',last:'Last played',details:'Click for details'},ja:{hook:'Hook 対応',pending:'Hook 未検証',unsupported:'Hook 未対応',
+  hookHint:'保存済みの対応情報です。現在の接続はゲーム内で確認できます',reading:'累計読書',words:'関連単語',engine:'エンジン',genres:'ジャンル',last:'前回のプレイ',details:'クリックで詳細'}}[locale],embed=embedStatus(game,locale),hook=embed.label;
+ /* the one or two genres that fit the work best (services/game-classification.cjs orders them), beside the reading time */
+ const genres=library?workTags(game.work,model.workLabels,locale,2).map(tag=>tag.name).join(' · '):'';
+ return `<div class="${library?'library-card':''}"><button class="game-card" data-game="${esc(game.id)}" aria-label="${esc(game.title)}"><span class="cover-frame">${cover(game)}${library?`<span class="game-hover"><strong>${esc(game.title)}</strong>${game.engine?`<span>${copy.engine} · ${esc(game.engine)}</span>`:''}${genres?`<span>${copy.genres} · ${esc(genres)}</span>`:''}<span>${copy.last} · ${relativeTime(game.lastPlayedAt)}</span><span>${copy.reading} · ${duration(game.readingSeconds)}</span><span>${copy.words} · ${number(game.learnedWords||0)}</span><small>${copy.details} →</small></span>`:''}</span><span class="game-caption mq-box"><span class="mq">${esc(game.title)}</span></span>${library?`<span class="library-card-meta"><span class="hook-support ${embed.kind==='verified'||embed.kind==='supported'?'supported':embed.kind==='unsupported'?'unsupported':'pending'}" title="${esc(embed.tooltip)}">${game.available?hook:({zh:"游戏已删除或移动",ja:"削除または移動済み",en:"Game deleted or moved"})[locale]}</span><span class="library-card-numbers"><span title="${copy.reading}">${icon('clock')}${duration(game.readingSeconds)}</span>${genres?`<span class="library-card-genres" title="${copy.genres}">${esc(genres)}</span>`:''}<span title="${copy.words}">${icon('word')}${number(game.learnedWords||0)}</span></span></span>`:''}</button></div>`;
 }
 
 let stopShelf=()=>{},homeSignature='';
@@ -392,7 +412,7 @@ function trackLaunch(button,id){
 }
 function launchFailed(button,reason){if(!button)return;button.dataset.launchState='failed';button.title=reason||'';const node=[...button.childNodes].filter(n=>(n.nodeType===3||(n.nodeType===1&&n.tagName!=='svg'))&&n.textContent.trim()).pop();if(node)node.textContent=LAUNCH_FAILED[locale]||LAUNCH_FAILED.zh;}
 function markLaunching(button,on){
- if(!button)return;if(!on){delete button.dataset.launchState;button.style.removeProperty('--lp-progress');button.removeAttribute('title');}const node=[...button.childNodes].filter(n=>(n.nodeType===3||(n.nodeType===1&&n.tagName!=='svg'))&&n.textContent.trim()).pop();
+ if(!button)return;if(!on){delete button.dataset.launchState;button.style.removeProperty('--lp-progress');button.title='';}const node=[...button.childNodes].filter(n=>(n.nodeType===3||(n.nodeType===1&&n.tagName!=='svg'))&&n.textContent.trim()).pop();
  if(on){button.setAttribute('aria-busy','true');if(node){button.dataset.idleLabel=node.textContent;node.textContent=LAUNCHING[locale]||LAUNCHING.zh;}return;}
  button.removeAttribute('aria-busy');if(node&&button.dataset.idleLabel!==undefined){node.textContent=button.dataset.idleLabel;delete button.dataset.idleLabel;}
 }
@@ -433,7 +453,7 @@ async function startGame(id,button){
  }finally{launchInFlight=false;tracker.stop();if(button)button.disabled=false;if(failed&&button)setTimeout(()=>markLaunching(button,false),2600);else{if(button)button.style.setProperty('--lp-progress','1');setTimeout(()=>markLaunching(button,false),button?260:0);}}
 }
 
-const seriesUI=createSeriesLibrary({model:()=>model,locale:()=>locale,text:()=>text,esc,icon,api,invoke,card,modal,duration,number,relativeTime,search:()=>search,
+const seriesUI=createSeriesLibrary({enhance:enhanceSelects,model:()=>model,locale:()=>locale,text:()=>text,esc,icon,api,invoke,card,modal,duration,number,relativeTime,search:()=>search,filter:()=>libraryFilter,
  toast,bindGames:attachGameActions,onLibraryRendered:showLibraryResults,refresh:async()=>{model=await api('home');},libraryView:()=>libraryView(),openSeries:id=>{selectedSeriesId=id;navigate('series');},back:()=>navigate('library'),reload:async()=>{
  model=await api('home');const main=document.querySelector('#main'),scroll=main.scrollTop;if(route==='library')renderGames();else if(route==='series')seriesUI.renderDetail(main,
  selectedSeriesId);main.scrollTop=scroll;}});
@@ -443,7 +463,7 @@ let libraryMotion=null;
 const loadLibraryMotion=()=>import('./library-switch-motion.js').then(m=>libraryMotion=m).catch(()=>null);
 function library(){
   const main=document.querySelector('#main');
-  main.innerHTML=heading(text.library,`<span class="lib-left"></span><input id="game-search" type="search" placeholder="${text.searchGames}" aria-label="${text.searchGames}" value="${esc(search)}"><button class="icon-button" id="refresh-library" aria-label="${libraryCopy().refresh}" title="${libraryCopy().refresh}" aria-busy="${libraryBusy}" ${libraryBusy?'disabled':''}>${icon('refresh')}</button><button class="icon-button" id="library-settings" aria-label="${libraryCopy().settings}" title="${libraryCopy().settings}">${icon('settings')}</button><button class="icon-button" id="adaptation-overview" aria-label="${esc(overviewLabel(locale))}" title="${esc(overviewLabel(locale))}">${icon('stats')}</button><button class="icon-button" id="select-games" aria-label="${text.series.select}" title="${text.series.select}">${icon('multiselect')}</button><button class="icon-button" id="add-game" aria-label="${text.addGame}">${icon('plus')}</button>`)+`<div id="library-results"></div>`;
+  main.innerHTML=heading(text.library,`<span class="lib-left"></span><input id="game-search" type="search" placeholder="${text.searchGames}" aria-label="${text.searchGames}" value="${esc(search)}"><button class="icon-button" id="refresh-library" aria-label="${libraryCopy().refresh}" title="${libraryCopy().refresh}" aria-busy="${libraryBusy}" ${libraryBusy?'disabled':''}>${icon('refresh')}</button><button class="icon-button" id="library-settings" aria-label="${libraryCopy().settings}" title="${libraryCopy().settings}">${icon('settings')}</button><button class="icon-button" id="adaptation-overview" aria-label="${esc(overviewLabel(locale))}" title="${esc(overviewLabel(locale))}">${icon('stats')}</button><button class="icon-button" id="select-games" aria-label="${text.series.select}" title="${text.series.select}">${icon('multiselect')}</button><button class="icon-button" id="remote-storage" aria-label="${remoteStorageCopy().label}" title="${remoteStorageCopy().tip}"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7.5 18.5H7a4.5 4.5 0 0 1-.7-8.95A6 6 0 0 1 17.8 8.6a4.5 4.5 0 0 1-.3 9.9h-1M12 11.5v8M9.2 16.8 12 19.6l2.8-2.8"/></svg></button><button class="icon-button" id="add-game" aria-label="${text.addGame}">${icon('plus')}</button>`)+`<div id="library-results"></div>`;
   const input=main.querySelector('#game-search');
   const wallToggle=document.createElement('button');
   const viewLabels={wall:{zh:'无限墙',en:'Infinite wall',ja:'無限ウォール'},list:{zh:'列表',en:'Grid',ja:'一覧'},tracks:{zh:'多轨道',en:'Tracks',ja:'マルチトラック'}};
@@ -470,8 +490,9 @@ function library(){
    cardWallButton.innerHTML='<svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 1.8v2.4"/><rect x="5.5" y="4.2" width="13" height="17.6" rx="2.2"/><rect x="8" y="7.4" width="8" height="11.4" rx="1"/></svg>';
    cardWallButton.onclick=()=>import('./card-wall.js').then(m=>m.openCardWall(main)).catch(error=>console.warn('card wall',error));}
   left.append(main.querySelector('#refresh-library'),main.querySelector('#library-settings'),main.querySelector('#adaptation-overview'),wallToggle);
-  right.append(cardWallButton,main.querySelector('#select-games'),main.querySelector('#add-game'));
+  right.append(cardWallButton,main.querySelector('#select-games'),main.querySelector('#remote-storage'),main.querySelector('#add-game'));
   pod.append(left,input,right);main.append(pod);main.classList.add('field-page');
+  libraryFilters=mountLibraryFilters({pod,side:right,locale,esc,games:()=>libraryEntries(model,search,true).games,labels:()=>model.workLabels,pending:()=>model.workPending===true,onChange:()=>renderGames()});
   const searchAppearance=()=>main.classList.toggle('searching',document.activeElement===input||!!input.value);
   input.addEventListener('focus',searchAppearance);
   input.addEventListener('blur',searchAppearance);
@@ -485,7 +506,7 @@ function library(){
     input.blur();
   });
   searchAppearance();
-  main.querySelector('#select-games').onclick=()=>seriesUI.toggleSelection(main.querySelector('#library-results'));main.querySelector('#add-game').addEventListener('click',
+  main.querySelector('#select-games').onclick=()=>seriesUI.toggleSelection(main.querySelector('#library-results'));main.querySelector('#remote-storage').onclick=()=>openRemoteStorage();main.querySelector('#add-game').addEventListener('click',
    ()=>editGame());main.querySelector('#refresh-library').onclick=()=>refreshLibrary().then(result=>toast(result.added?libraryCopy().added(result.added):libraryCopy().done)).catch(error=>toast(errorMessage(error)));
    main.querySelector('#library-settings').onclick=()=>{settingsSection='library';settingsProfile='';navigate('settings');};
   /* E362 adaptation overview: a hidden game is not in model.games, so open its page directly */
@@ -496,8 +517,8 @@ function library(){
      (libraryIn: the wall gathers, the list and the tracks arrive like the end of a view switch), and covers that are still
      loading fade in once decoded */
   /* hidden from the first paint (cards start at opacity 0) and revealed only once each card holds its start frame, so the laid-out view never flashes */
-  if(!search.trim()&&!matchMedia('(prefers-reduced-motion: reduce)').matches&&libraryMotion){const h=document.querySelector('#library-results');if(h)libraryMotion.libraryIn(h,libraryView());}
-  else if(!search.trim()&&!matchMedia('(prefers-reduced-motion: reduce)').matches){const h0=document.querySelector('#library-results'),view=libraryView();
+  if(!libraryNarrowed()&&!matchMedia('(prefers-reduced-motion: reduce)').matches&&libraryMotion){const h=document.querySelector('#library-results');if(h)libraryMotion.libraryIn(h,libraryView());}
+  else if(!libraryNarrowed()&&!matchMedia('(prefers-reduced-motion: reduce)').matches){const h0=document.querySelector('#library-results'),view=libraryView();
    h0?.classList.add('lib-entering');const reveal=()=>document.querySelector('#library-results')?.classList.remove('lib-entering');setTimeout(reveal,900);requestAnimationFrame(()=>requestAnimationFrame(async()=>{
    try{const m=await import('./library-switch-motion.js');const h=document.querySelector('#library-results');if(h&&route==='library'&&libraryView()===view)m.libraryIn(h,view);}catch{}finally{
    reveal();}}));}
@@ -507,19 +528,20 @@ function library(){
 let gameTransition=null;
 function renderGames(){
   const host=document.querySelector('#library-results');if(!host)return;
+  if(libraryFilters&&host.isConnected)libraryFilters.update();
   if(gameTransition){gameTransition.cancel();gameTransition=null;}
   /* multi-track view: library-drift.js carries every cover from where it is, so the render is a plain one */
   if(libraryView()==='tracks'&&host.classList.contains('field-drift')){
-    const q=search.trim();let ids=null;if(q){const e=libraryEntries(model,search,false);ids=[...e.series.map(s=>'s:'+s.id),...e.games.map(g=>g.id)];}
+    let ids=null;if(libraryNarrowed()){const e=libraryEntries(model,search,false,libraryFilter);ids=[...e.series.map(s=>'s:'+s.id),...e.games.map(g=>g.id)];}
     if(driftFilter(host,ids))return;return renderGamesNow('drift');}
   const animate=!matchMedia('(prefers-reduced-motion: reduce)').matches,plane=host.querySelector('.field-plane');
-  const orbit=host.classList.contains('field-orbit'),wall=!!plane&&!orbit&&!host.querySelector('.field-feature'),filtered=!!search.trim();
+  const orbit=host.classList.contains('field-orbit'),wall=!!plane&&!orbit&&!host.querySelector('.field-feature'),filtered=libraryNarrowed();
   const cells=plane?[...plane.children].filter(c=>!c.hasAttribute('data-parked')):[];
   if(!animate||!cells.length||!((wall&&filtered)||(orbit&&!filtered&&libraryView()!=='tracks')))return renderGamesNow();
   /* 2026-11-15 (user: 取消搜索后的过渡直接没了) clearing a search: no fly-out first; the orbit covers glide straight to their wall places while the rest of the wall fades in around them (renderGamesNow 'unorbit') */
   if(orbit&&!filtered)return renderGamesNow('unorbit');
   /* entering a search: the covers that match stay put and glide onto the orbit; only the others fade out where they are */
-  let keep=null;if(wall&&filtered){try{const e=libraryEntries(model,search,false);keep={games:new Set(e.games.map(g=>g.id)),series:new Set(e.series.map(x=>x.id))};}catch{keep=null;}}
+  let keep=null;if(wall&&filtered){try{const e=libraryEntries(model,search,false,libraryFilter);keep={games:new Set(e.games.map(g=>g.id)),series:new Set(e.series.map(x=>x.id))};}catch{keep=null;}}
   const isKept=c=>!!keep&&((c.querySelector('[data-member-id]')||c).dataset?.memberId&&keep.games.has((c.querySelector('[data-member-id]')||c).dataset.memberId)||(c.querySelector('[data-series-drop]')||c).dataset?.seriesDrop&&keep.series.has((c.querySelector('[data-series-drop]')||c).dataset.seriesDrop));
   const b=host.getBoundingClientRect(),cx=b.left+b.width/2,cy=b.top+b.height/2;
   const dist=cells.map(c=>{const r=c.getBoundingClientRect();return Math.hypot(r.left+r.width/2-cx,r.top+r.height/2-cy);}),max=Math.max(1,...dist);
@@ -587,7 +609,7 @@ function renderGamesNow(mode=''){
        fresh++*45),easing:'cubic-bezier(.16,.84,.3,1)',fill:'backwards'});}
     /* E276 (user): covers that drop out of a narrowing search fly outward off the window */
     if(wasOrbit)scatterGhosts(before.filter(x=>!kept.has(x.card)),bounds);
-  }else if(wasOrbit&&!search.trim()){
+  }else if(wasOrbit&&!libraryNarrowed()){
     // leaving the orbit: orbit covers fly out, then the wall returns from the edges inwards like dominoes
     dominoIn(host,bounds,wallCards);
   }else if(oldSingle){
@@ -646,7 +668,7 @@ function showLibraryResults(grid,selecting){
   host.classList.toggle('lib-selecting',selecting);
   main.classList.toggle('field-list',!wall);
   /* 2026-11-13 Blueprint multi-select: the bar floats over the grid, so picking no longer moves the capsule (no field-selecting) */
-  const single=wall&&view!=='tracks'&&!!search.trim()&&grid.childElementCount===1&&grid.firstElementChild.hasAttribute('data-member-id');
+  const single=wall&&view!=='tracks'&&libraryNarrowed()&&grid.childElementCount===1&&grid.firstElementChild.hasAttribute('data-member-id');
   main.classList.toggle('field-single',single);
   if(single){
     stopField();grid.classList.add('field-feature');
@@ -654,7 +676,7 @@ function showLibraryResults(grid,selecting){
     grid.querySelectorAll('img').forEach(img=>{img.draggable=false;});
     return;
   }
-  if(wall){fieldify(grid,!!search.trim(),view==='tracks');return;}
+  if(wall){fieldify(grid,libraryNarrowed(),view==='tracks');return;}
   stopField();
   /* cards stay draggable: series-library cancels dragstart while picking, so leaving the mode in place needs no attribute writes */
   if(selecting)grid.querySelectorAll('img').forEach(node=>{node.draggable=false;});
@@ -682,7 +704,7 @@ const lsWords={zh:{eng:{kirikiri:'KiriKiri',unity:'Unity'},
 const lsEng=(n,l)=>(lsWords[l]||lsWords.zh).eng[n.engine]||n.engine||'';
 const lsVal=n=>{const c=(n.changes||[])[0];return c?String(c.key)+' = '+String(c.from):'';};
 function japaneseRestore(only){
- const w={zh:{title:'日文原版恢复',search:'搜索游戏',nomatch:'没有匹配的游戏',sub:'游戏自带日文数据时，把显示的文字换回日文。会先备份，可以随时还原。请先关闭游戏',pick:'选择游戏',none:'游戏库里没有找到带日文数据的游戏',check:'检测中…',apply:'恢复日文',
+ const w={zh:{title:'汉化版换回日文',search:'搜索游戏',nomatch:'没有匹配的游戏',sub:'只给汉化版、英文版这类非日文版本用，日文原版不用点。游戏里还留着日文数据时，把显示的文字换回日文。会先备份，可以随时还原。请先关闭游戏',pick:'选择游戏',none:'游戏库里没有找到带日文数据的游戏',check:'检测中…',apply:'恢复日文',
   undo:'还原',close:'关闭',working:'处理中…',
   st:{'steam-guide':n=>(lsWords[locale]||lsWords.zh).steam(n),'first-run':n=>(lsWords[locale]||lsWords.zh).firstRun(n),restorable:n=>n.adapter==='overlay-patch'?'这是汉化版（汉化补丁 '+(n.overlays||[]).join('、')+' 覆盖在原版上）。点「恢复日文」会先把汉化补丁移到 MeguLit 的备份文件夹，原版日文就会生效，随时可以还原':n.adapter==='language-switch'?(lsWords[locale]||lsWords.zh).restorable(n):n.adapter==='yuris-update'?'可以恢复：找到汉化补丁 '+n.files+' 个，会移到备份里，游戏改读自带的日文剧本':'可以恢复：'+n.files+' 个文件，'+n.cells.toLocaleString()+' 处文字',applied:n=>n?.adapter==='language-switch'?(lsWords[locale]||lsWords.zh).applied(n):'已经恢复为日文',
    translated:r=>'这是汉化版启动程序 '+String(r?.executable||'').split(/[/\\]/).pop()+(r?.original?'，日文原版就在同目录：直接启动 '+String(r.original||'').split(/[/\\]/).pop()+' 即可（游戏页的语言里可以切换）':'，同目录没找到日文原版程序；手上有日文原版的话，点「从日文原版导入」选它'),unsupported:()=>'这个游戏按语言分文件存放，暂不支持',none:r=>r?.reason==='NO_JAPANESE_TEXT'?'这份游戏文件里没有日文文本，没有可恢复的内容（Steam 版 CLANNAD 就是这样）。需要自己准备这部作品的日文原版或日文化补丁，然后点「从日文原版导入」选它（压缩包、程序或文件夹都行）'+jpSourceNote():'快速检测暂未确认日文剧本，可以先点「扫描游戏文件夹」进一步检查；也可以从已有的日文原版导入（压缩包、程序或文件夹都行）'+jpSourceNote(),
@@ -691,7 +713,7 @@ function japaneseRestore(only){
   done:n=>'已恢复 '+n.applied+' 个文件',undone:n=>n.skipped.length?'已还原 '+n.restored+' 个，'+n.skipped.length+' 个文件被游戏更新改过，保留未动':'已还原 '+n.restored+' 个文件',import:'从日文原版导入',
    imported:n=>'已导入 '+n.imported+' 个剧本文件，之后会用日文原版启动',errs:{IMPORT_SOURCE_NOT_JAPANESE:'请选择日文原版的启动程序，不要选汉化版',IMPORT_SOURCE_SAME_FOLDER:'请选择另一个文件夹里的日文原版',IMPORT_SOURCE_NO_SCRIPT:'这个文件夹里没有剧本文件（nss.npa），请选择完整的日文原版',
    IMPORT_EXE_CONFLICT:'游戏目录里已有同名但内容不同的程序，没有导入',IMPORT_FILE_TOO_LARGE:'剧本文件太大，没有导入',GAME_RUNNING:'游戏正在运行，请先关闭游戏',NOTHING_TO_RESTORE:'没有需要恢复的内容',NOT_APPLIED:'这个游戏还没有恢复过'}},
-  en:{title:'Restore Japanese original',search:'Search games',nomatch:'No matching game',sub:'When a game ships its Japanese text, switch the displayed text back to Japanese. Backed up first; undo any time. Close the game first',
+  en:{title:'Switch translated release to Japanese',search:'Search games',nomatch:'No matching game',sub:'Only for Chinese, English and other translated releases; a Japanese release does not need it. When the game still has its Japanese text, switch the displayed text back to Japanese. Backed up first; undo any time. Close the game first',
    pick:'Game',none:'No game in the library ships Japanese data',check:'Checking…',apply:'Restore Japanese',undo:'Undo',close:'Close',working:'Working…',
   st:{'steam-guide':n=>(lsWords[locale]||lsWords.zh).steam(n),'first-run':n=>(lsWords[locale]||lsWords.zh).firstRun(n),restorable:n=>n.adapter==='overlay-patch'?'This is a Chinese build (the patch '+(n.overlays||[]).join(', ')+' lies over the Japanese release). Restore Japanese moves the patch into the MeguLit backup folder so the Japanese release shows again; undo any time':n.adapter==='language-switch'?(lsWords[locale]||lsWords.zh).restorable(n):n.adapter==='yuris-update'?'Restorable: '+n.files+' Chinese patch archive(s) will be moved to the backup so the game reads its own Japanese scripts':'Restorable: '+n.files+' files, '+n.cells.toLocaleString()+' strings',
    applied:n=>n?.adapter==='language-switch'?(lsWords[locale]||lsWords.zh).applied(n):'Restored to Japanese',translated:r=>'This is a Chinese translation launcher ('+String(r?.executable||'').split(/[/\\]/).pop()+(r?.original?'). The Japanese original is in the same folder: start '+String(r.original||'').split(/[/\\]/).pop()+' (switch it under the game page language)':'). No Japanese launcher in its folder; if you have the Japanese original, use Import from Japanese original'),unsupported:()=>'This game stores each language in separate files; not supported yet',none:r=>r?.reason==='NO_JAPANESE_TEXT'?'These game files contain no Japanese text, so there is nothing to restore (the Steam CLANNAD is like this). Get the Japanese release or Japanese patch of this game yourself, then choose Import from Japanese release and pick it (archive, program or folder)'+jpSourceNote():'The quick check could not confirm a Japanese script. Try Scan game folder for a deeper check, or import an existing Japanese release (archive, program or folder)'+jpSourceNote(),
@@ -702,7 +724,7 @@ function japaneseRestore(only){
    IMPORT_SOURCE_SAME_FOLDER:'Pick the Japanese release in another folder',IMPORT_SOURCE_NO_SCRIPT:'That folder has no script file (nss.npa); pick a complete Japanese release',
    IMPORT_EXE_CONFLICT:'A different program with the same name is already in the game folder; nothing imported',IMPORT_FILE_TOO_LARGE:'Script file too large; nothing imported',
    GAME_RUNNING:'The game is running; close it first',NOTHING_TO_RESTORE:'Nothing to restore',NOT_APPLIED:'This game has not been restored'}},
-  ja:{title:'日本語原版に戻す',search:'ゲームを検索',nomatch:'一致するゲームがありません',sub:'ゲームに日本語データが入っている場合、表示テキストを日本語に戻します。先にバックアップし、いつでも元に戻せます。先にゲームを閉じてください',pick:'ゲーム',none:'日本語データを含むゲームが見つかりません',
+  ja:{title:'翻訳版を日本語に戻す',search:'ゲームを検索',nomatch:'一致するゲームがありません',sub:'中国語版・英語版など翻訳版のためのツールで、日本語版では不要です。ゲームに日本語データが残っていれば、表示テキストを日本語に戻します。先にバックアップし、いつでも元に戻せます。先にゲームを閉じてください',pick:'ゲーム',none:'日本語データを含むゲームが見つかりません',
    check:'確認中…',apply:'日本語に戻す',undo:'元に戻す',close:'閉じる',working:'処理中…',
   st:{'steam-guide':n=>(lsWords[locale]||lsWords.zh).steam(n),'first-run':n=>(lsWords[locale]||lsWords.zh).firstRun(n),restorable:n=>n.adapter==='overlay-patch'?'中国語版です（中国語パッチ '+(n.overlays||[]).join('、')+' が日本語版に上書きされています）。「日本語に戻す」でパッチを MeguLit のバックアップへ移し、日本語版が表示されます。いつでも元に戻せます':n.adapter==='language-switch'?(lsWords[locale]||lsWords.zh).restorable(n):n.adapter==='yuris-update'?'復元できます：中国語パッチ '+n.files+' 個をバックアップへ移し、ゲーム本来の日本語スクリプトを読ませます':'復元できます：'+n.files+' ファイル、'+n.cells.toLocaleString()+' 箇所',
    applied:n=>n?.adapter==='language-switch'?(lsWords[locale]||lsWords.zh).applied(n):'日本語に戻してあります',translated:r=>'中国語訳の起動プログラムです（'+String(r?.executable||'').split(/[/\\]/).pop()+(r?.original?'）。日本語版は同じフォルダにあります：'+String(r.original||'').split(/[/\\]/).pop()+' を起動してください':'）。同じフォルダに日本語版が見つかりません。日本語版をお持ちなら「日本語版から取り込む」で選んでください'),unsupported:()=>'言語ごとにファイルが分かれているため、まだ対応していません',none:r=>r?.reason==='NO_JAPANESE_TEXT'?'このゲームファイルには日本語テキストが入っていないため、復元できる内容がありません（Steam 版 CLANNAD など）。この作品の日本語版か日本語化パッチを用意し、「日本語版から取り込む」で選んでください（圧縮ファイル・実行ファイル・フォルダのいずれも可）'+jpSourceNote():'簡易確認では日本語スクリプトを確認できませんでした。「ゲームフォルダをスキャン」で詳しく調べるか、お持ちの日本語版を取り込んでください（圧縮ファイル・実行ファイル・フォルダのいずれも可）'+jpSourceNote(),
@@ -976,6 +998,11 @@ addEventListener('blur',closeContextMenu);addEventListener('resize',closeContext
 async function installDisc(paths=[],context='library'){
  return openDiscInstall({paths,api,invoke,locale,esc,context,onLibraryChanged:async()=>{model=await api('home');await renderRoute();}});
 }
+/* the remote storage browser (web/remote-games.js): the library toolbar and the add game dialog both open it */
+const remoteStorageCopy=()=>{const all={zh:{label:'我的网盘 / NAS',tip:'我的网盘 / NAS：从自己的 NAS、网盘或共享文件夹下载游戏',sub:'AList / OpenList、WebDAV、Windows 共享、网页目录',open:'打开'},
+ en:{label:'My storage / NAS',tip:'My storage / NAS: download games from your own NAS, drive or shared folder',sub:'AList / OpenList, WebDAV, Windows share, web directory',open:'Open'},
+ ja:{label:'自分のストレージ / NAS',tip:'自分のストレージ / NAS：自分の NAS やストレージ、共有フォルダーからゲームをダウンロード',sub:'AList / OpenList、WebDAV、Windows 共有、Web ディレクトリ',open:'開く'}};return all[locale]||all.zh;};
+async function openRemoteStorage(){const {openRemoteGames}=await import('./remote-games.js');return openRemoteGames({api,invoke,locale});}
 function editGame(id){
   const game=model.games.find(g=>g.id===id);
   /* E281 (user: polish the add game dialog): the program comes first as one large card that shows the file name and its
@@ -987,6 +1014,15 @@ function editGame(id){
     };
   const dialog=modal(`<header class="game-dialog-head"><span class="game-dialog-kicker">${words.kicker}</span><h2>${game?text.editGame:text.addGame}</h2><p>${words.sub}</p></header><form id="game-form" class="game-form"><button type="button" class="exe-card" id="pick-exe" aria-label="${text.selectFile}"><span class="exe-card-icon" aria-hidden="true"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7.5A1.5 1.5 0 0 1 4.5 6H9l2 2h8.5A1.5 1.5 0 0 1 21 9.5v8a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 17.5z"/><path d="M12 11v5M9.5 13.5h5"/></svg></span><span class="exe-card-text"><strong data-exe-name>${words.pick}</strong><small data-exe-dir>${words.pickSub}</small></span><span class="exe-card-action" data-exe-action>${({zh:'浏览…',en:'Browse…',ja:'参照…'})[locale]}</span></button><label class="form-label game-path-label" for="game-exe">${text.executable} · ${words.path}</label><input id="game-exe" class="form-input game-path" required spellcheck="false" autocomplete="off" value="${esc(game?.executable||'')}"><label class="form-label" for="game-title">${words.name||text.gameTitle}</label><input id="game-title" class="form-input game-name" required maxlength="240" placeholder="${esc(words.namePh||'')}" value="${esc(game?.title||'')}">${game?`<label class="form-label" for="game-vndb">VNDB</label><input id="game-vndb" class="form-input" spellcheck="false" autocomplete="off" value="${esc(game.vndbId||'')}" placeholder="${({zh:'v12345 或 https://vndb.org/v12345，留空则自动匹配',en:'v12345 or https://vndb.org/v12345; leave empty to match automatically',ja:'v12345 または https://vndb.org/v12345（空欄で自動）'})[locale]}"><span class="form-label">${({zh:'封面',en:'Cover',ja:'カバー画像'})[locale]}</span><div class="image-picker"><img id="game-cover-preview" alt="" src="${esc(game.cover||'')}" ${game.cover?'':'hidden'}><button type="button" class="secondary" id="pick-cover">${({zh:'更换封面…',en:'Change cover…',ja:'画像を変更…'})[locale]}</button></div>`:''}<div class="dialog-actions"><button type="button" class="secondary" id="cancel-game">${text.cancel}</button><button class="primary" type="submit">${text.save}</button></div></form>`);
   dialog.classList.add('game-dialog');
+  if(!game){
+    /* 2026-12-05 (user: 太隐蔽了): a second card under the program card, same shape, so downloading from the NAS reads as the other way in */
+    const storage=document.createElement('button');
+    storage.type='button';storage.className='exe-card remote-card';storage.id='remote-game-storage';
+    storage.innerHTML=`<span class="exe-card-icon" aria-hidden="true">${'<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7.5 18.5H7a4.5 4.5 0 0 1-.7-8.95A6 6 0 0 1 17.8 8.6a4.5 4.5 0 0 1-.3 9.9h-1M12 11.5v8M9.2 16.8 12 19.6l2.8-2.8"/></svg>'}</span><span class="exe-card-text"><strong>${remoteStorageCopy().label}</strong><small></small></span><span class="exe-card-action">${remoteStorageCopy().open}</span>`;
+    storage.querySelector('small').textContent=remoteStorageCopy().sub;
+    dialog.querySelector('#pick-exe').after(storage);
+    storage.onclick=()=>{dialog.close();openRemoteStorage();};
+  }
   const exeInput=dialog.querySelector('#game-exe'),titleInput=dialog.querySelector('#game-title');
   const showExe=()=>{const value=exeInput.value.trim(),parts=value.split(/[\\/]+/).filter(Boolean),card=dialog.querySelector('#pick-exe');card.classList.toggle('picked',
    !!value);
@@ -1310,7 +1346,7 @@ function basicSettings(main=document.querySelector('#main')){
   <label class="settings-row"><div><div class="settings-label">${({zh:'光效速度',en:'Glow speed',ja:'光の速さ'})[locale]}</div><div class="settings-help">${({zh:'数值越大变化越快',en:'Higher is faster',ja:'大きいほど速く変化'})[locale]}</div></div><span class="setting-slider"><input type="range" name="glowSpeed" min="0.25" max="3" step="any" value="${Number(prefs.glowSpeed)||1}"><input type="number" data-basic-slider="glowSpeed" min="0.25" max="3" step="any" value="${Number(prefs.glowSpeed)||1}" aria-label="${({zh:'光效速度',en:'Glow speed',ja:'光の速さ'})[locale]}"></span></label>
   <label class="settings-row"><div><div class="settings-label">${({zh:'界面尺寸',en:'Interface size',ja:'画面の表示サイズ'})[locale]}</div><div class="settings-help">${({zh:'整个界面一起放大或缩小：0.85 小 · 1 标准 · 1.15 大 · 1.3 特大。游戏里的阅读层不受影响',en:'Scales the whole interface: 0.85 small · 1 standard · 1.15 large · 1.3 extra large. The in-game reader is not affected',ja:'画面全体を拡大・縮小します：0.85 小 · 1 標準 · 1.15 大 · 1.3 特大。ゲーム内の読み取り層には影響しません'})[locale]}</div></div><span class="setting-slider"><input type="range" name="homeFontScale" min="0.85" max="1.3" step="0.15" value="${Number(prefs.homeFontScale)||1}"><input type="number" data-basic-slider="homeFontScale" min="0.85" max="1.3" step="0.15" value="${Number(prefs.homeFontScale)||1}" aria-label="${({zh:'界面尺寸',en:'Interface size',ja:'画面の表示サイズ'})[locale]}"></span></label>
   ${veilSettingsHTML(prefs,locale)}
-  <label class="settings-row"><div><div class="settings-label">${({zh:'自动切换为日文',en:'Switch to Japanese automatically',ja:'日本語へ自動で切り替え'})[locale]}</div><div class="settings-help">${({zh:'中文或英文版的游戏文件夹里有日文数据时，自动换成日文；可在通知或 日文原版恢复 里撤销',en:'When a Chinese or English build still has the Japanese data in its folder, switch it to Japanese; undo from the notice or Japanese original restore',ja:'中国語版・英語版のフォルダーに日本語データがあれば日本語に切り替えます。通知か「日本語原版に戻す」で元に戻せます'})[locale]}</div></div><input type="checkbox" class="switch" data-jp-auto-global checked></label>
+  <label class="settings-row"><div><div class="settings-label">${({zh:'自动切换为日文',en:'Switch to Japanese automatically',ja:'日本語へ自動で切り替え'})[locale]}</div><div class="settings-help">${({zh:'中文或英文版的游戏文件夹里有日文数据时，自动换成日文；可在通知或 汉化版换回日文 里撤销',en:'When a Chinese or English build still has the Japanese data in its folder, switch it to Japanese; undo from the notice or Japanese original restore',ja:'中国語版・英語版のフォルダーに日本語データがあれば日本語に切り替えます。通知か「翻訳版を日本語に戻す」で元に戻せます'})[locale]}</div></div><input type="checkbox" class="switch" data-jp-auto-global checked></label>
   <label class="settings-row"><div><div class="settings-label">${text.closeToTray}</div><div class="settings-help">${text.closeHint}</div></div><input type="checkbox" class="switch" name="closeToTray" ${prefs.closeToTray?'checked':''}></label><label class="settings-row"><div><div class="settings-label">${({zh:'关闭窗口时询问',en:'Ask when closing the window',ja:'閉じるときに確認する'})[locale]}</div><div class="settings-help">${({zh:'点右上角关闭时，先问是收进托盘还是退出',en:'Ask whether to go to the tray or quit when you click close',ja:'閉じるボタンでトレイ格納か終了かを確認します'})[locale]}</div></div><input type="checkbox" class="switch" name="closeAsk" ${prefs.closeAsk!==false?'checked':''}></label><label class="settings-row" data-elevation-row hidden><div><div class="settings-label">${({zh:'以管理员身份运行，不再询问',en:'Run as administrator without asking',ja:'管理者として実行し、確認しない'})[locale]}</div><div class="settings-help">${({zh:'能读取以管理员权限运行的游戏（比如 Steam 设成了以管理员身份运行）。开启时 Windows 确认一次，之后打开不再询问；MeguLit 的安装目录会改为只有管理员能修改。注意：MeguLit 启动的游戏和补丁工具也会以管理员身份运行',en:'Reads games that run with administrator rights (for example when Steam runs as administrator). Windows confirms once when you turn this on, then MeguLit opens without asking; its install folder becomes changeable by administrators only. Note: games and patch tools MeguLit starts also run as administrator',ja:'管理者権限で動くゲーム（Steam を管理者として実行している場合など）も読み取れます。オンにするとき Windows で一度確認し、以後は確認なしで開きます。MeguLit のインストールフォルダーは管理者だけが変更できるようになります。注意：MeguLit から起動するゲームやパッチツールも管理者として動きます'})[locale]}</div></div><input type="checkbox" class="switch" data-elevation-setting></label></section>
   <section class="panel"><h2 class="panel-title">${text.appearance}</h2><div class="settings-row"><div class="settings-label">${text.accent}</div><div class="color-swatches"><span class="accent-chips" data-accent-chips>${accentChipsHTML(prefs)}</span><label class="accent-custom">${({zh:'自定义…',ja:'カスタム…',en:'Custom…'})[locale]}<input type="color" name="accent" data-color-action="saveAccent" aria-label="${text.accent}" value="${esc(prefs.accent)}"></label></div></div>
   <div class="settings-row"><div><div class="settings-label">${({zh:'玻璃面板颜色',en:'Glass panel colour',ja:'すりガラスの色'})[locale]}</div><div class="settings-help">${({zh:'毛玻璃面板的底色，与强调色分开；透明度在“主页背景”里调',en:'Tint of the frosted panels, separate from the accent; opacity is under Home background',ja:'すりガラスパネルの地色（強調色とは別）。不透明度は「ホーム背景」で調整'})[locale]}</div></div><span class="glass-color-control"><button type="button" class="setting-link" data-glass-reset ${prefs.glassColor?'':'hidden'}>${({zh:'恢复默认',en:'Reset',ja:'既定に戻す'})[locale]}</button><input type="color" name="glassColor" data-empty="${prefs.glassColor?'false':'true'}" value="${esc(prefs.glassColor||(prefs.themeMode==='light'?'#fff7f2':'#2a1c1b'))}"></span></div>
@@ -1423,6 +1459,7 @@ let stopDetailPage=()=>{},torchMonument=null,parkedNovel=null;
    the leaving page's stop, the fade) that threw became an unhandled rejection. Every failure is now a route failure, logged as one */
 function renderRoute(){return renderRouteNow().catch(error=>{window.megulitYuiStage?.('route-failed');console.error('renderRoute',route,error);});}
 async function renderRouteNow(){
+  placeReaderNotice();
   if(route==='novel'&&document.querySelector('#main.nv-reading'))return;
   watchStage();
   if(route!=='novel'&&stopDetailPage.suspendReader?.()) parkedNovel=stopDetailPage;
@@ -1458,7 +1495,8 @@ async function renderRouteNow(){
      stopDetailPage=torchMonument.leaveTorchMonument;
      const hall=await torchMonument.openTorchMonument({api,locale,esc,toast,mount:main,onContextLost:()=>showFailure(Error('Torch WebGL context lost'))});
      if(!hall||token!==pageToken)return;
-    }else if(route==='home')home();else if(route==='library')library();else if(route==='novel'){
+    }else if(route==='home')home();else if(route==='library'){library();guideVisit('cloud');}else if(route==='novel'){
+     guideVisit('shelf');
      const retained=parkedNovel,initialBookId=/^book:(novel-[a-f0-9]{16})$/.exec(subtab)?.[1];
      parkedNovel=null;
      if(!initialBookId&&retained?.resumeReader(main)) stopDetailPage=retained;
@@ -1525,7 +1563,9 @@ async function start(){
      showUpdateFailure(api,toast).catch(()=>{});
      const updates=checkForUpdates({api,invoke,version:VERSION,toast});
      afterStartupUpdate(updates,{notice:()=>{showHotDone();return route==='home'?mountDevNotice({api,locale,esc,toast,version:VERSION,canShow:()=>route==='home'&&!document.querySelector('dialog[open]')}):null;},
-      ready:()=>{startupDialogsReady=true;if(route==='home')maybeFirstRun({gamesCount:model.games.length,api,invoke,locale,esc,toast,onDone:()=>renderRoute()});}
+      ready:()=>{startupDialogsReady=true;if(route==='home')maybeFirstRun({gamesCount:model.games.length,api,invoke,locale,esc,toast,onDone:()=>renderRoute()});
+       /* 1.4.32 sharing on by default, applied once when signed in; a corner card says what is public (web/sharing-notice.js) */
+       showSharingNotice({api,locale,esc,openProfile:()=>document.querySelector('[data-top-me]')?.click()}).catch(()=>{});}
      }).catch(()=>{startupDialogsReady=true;});
      let showingRequired=false;
      const timer=setInterval(async()=>{if(showingRequired||updateIsRequired())return;try{const policy=await api('update_required_status');if(!policy)return;showingRequired=true;
@@ -1549,10 +1589,13 @@ async function start(){
      ja:'ゲームウィンドウを待機中です。Alt+T で手動選択できます'})[locale]);});if(pendingCallback)await invoke('plugin:event|listen',{event:'reader-event',target:{kind:'Any'},handler:pendingCallback});
      await invoke('window_action',{action:'ready'});const metadataCallback=window.__TAURI_INTERNALS__?.transformCallback(async()=>{try{model=await api('home');if(route==='library')renderGames();
      else if(route==='home')home();else if(route==='series')seriesUI.renderDetail(document.querySelector('#main'),selectedSeriesId);}catch{}});if(metadataCallback)await invoke('plugin:event|listen',
-     {event:'library-updated',target:{kind:'Any'},handler:metadataCallback});window.__MEGULIT_READY__=true;requestAnimationFrame(()=>requestAnimationFrame(()=>{if(document.querySelector('#main')?.childElementCount)window.megulitYuiStage?.('content-painted');}));refreshLibrary({startup:true}).catch(()=>{});
+     {event:'library-updated',target:{kind:'Any'},handler:metadataCallback});window.__MEGULIT_READY__=true;requestAnimationFrame(()=>requestAnimationFrame(()=>{if(document.querySelector('#main')?.childElementCount)window.megulitYuiStage?.('content-painted');}));
      const openReader=()=>openPlayReader({api,invoke,wait:waitReader});
      const opening=openReader();
-     opening.catch(error=>readerNotice(error.message||error));
+     /* 2026-12-04: the startup library scan used to start one line before the reader. On a large library the scan keeps
+        the service busy for longer than a status read waits (22 s measured, the read gives up after 12 s), so the reader
+        was never opened and 「游戏内功能未就绪」 stayed up with no game running. The scan now starts once the reader is up */
+     opening.catch(error=>readerNotice(error.message||error)).finally(()=>refreshLibrary({startup:true}).catch(()=>{}));
      api('elevation_resume').then(async pending=>{
       if(!pending?.gameId)return;
       // Retry the normal reader startup once if takeover interrupted its first attempt.

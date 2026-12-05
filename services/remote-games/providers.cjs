@@ -1,0 +1,153 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+'use strict';
+const fs = require('node:fs'), path = require('node:path');
+const { client, sameOrigin, error } = require('../remote-connections.cjs');
+const { remotePath, relativeURL, entry } = require('./paths.cjs');
+const { directoryIndex, webdav } = require('./catalogs.cjs');
+const davProps = '<D:propfind xmlns:D="DAV:"><D:prop><D:resourcetype/><D:getcontentlength/><D:getlastmodified/><D:getetag/></D:prop></D:propfind>';
+
+function smb(config) {
+  async function resolve(key) {
+    const base = await fs.promises.realpath(config.address);
+    const file = await fs.promises.realpath(path.join(base, ...remotePath(key).split('/')));
+    const relative = path.relative(base, file);
+    if (relative === '..' || relative.startsWith('..' + path.sep) || path.isAbsolute(relative)) throw error('PATH');
+    return file;
+  }
+  return {
+    async *list(key) {
+      const dir = await resolve(key);
+      for (const file of await fs.promises.readdir(dir, { withFileTypes:true })) {
+        if (!file.isFile() && !file.isDirectory()) continue;
+        const item = entry(key, file.name, file.isDirectory());
+        if (item) yield item;
+      }
+    },
+    async file(item) {
+      const file = await resolve(item.path), stat = await fs.promises.stat(file);
+      if (!stat.isFile()) throw error('PATH');
+      return { url:'smb://selected/file', size:stat.size, version:String(stat.mtimeMs), async fetch(_, { headers, signal }) {
+        const fh = await fs.promises.open(await resolve(item.path), 'r');
+        try {
+          const current = await fh.stat();
+          if (current.size !== stat.size || current.mtimeMs !== stat.mtimeMs) throw error('CHANGED');
+          const range = headers.Range && /^bytes=(\d+)-(\d*)$/.exec(headers.Range);
+          const start = range ? Number(range[1]) : 0;
+          const end = range?.[2] ? Math.min(Number(range[2]), stat.size - 1) : stat.size - 1;
+          const body = fh.createReadStream({ start, end, signal, autoClose:true });
+          return { ok:true, status:range ? 206 : 200, headers:{ 'content-range':'bytes '+start+'-'+end+'/'+stat.size, 'content-length':end-start+1 }, body };
+        } catch (e) { await fh.close(); throw e; }
+      } };
+    }
+  };
+}
+
+// Learn the actual byte length and validator before reserving storage or reopening any .part file.
+async function httpFile(net, url, info, signal) {
+  const get = options => net.stream(url, { credentials:info.credentials, ...options });
+  let res = await get({ method:'HEAD', signal });
+  let size = res.headers.get('content-length');
+  if (res.status === 405 || res.status === 501 || (res.ok && size == null)) {
+    res.body.destroy();
+    res = await get({ headers:{ Range:'bytes=0-0' }, signal });
+    size = res.status === 206 ? /\/(\d+)$/.exec(res.headers.get('content-range') || '')?.[1] : res.headers.get('content-length');
+  }
+  res.body.destroy();
+  if (!res.ok) throw error([401,403].includes(res.status) ? 'AUTH' : 'RESPONSE');
+  if (size == null) size = info.size;
+  if (size == null || !Number.isSafeInteger(Number(size)) || Number(size) < 0) throw error('SIZE');
+  if (info.size != null && Number(size) !== info.size) throw error('CHANGED');
+  const etag = res.headers.get('etag'), stamp = res.headers.get('last-modified');
+  const condition = etag && !etag.startsWith('W/') ? { 'If-Match':etag } : stamp ? { 'If-Unmodified-Since':stamp } : {};
+  return { size:Number(size), version:etag || stamp || info.modified || '', sha256:info.sha256 || '', url,
+    async fetch(_, opts) {
+      const response = await get({ signal:opts.signal, headers:{ ...opts.headers, ...condition } });
+      if (response.status === 412 || etag && response.headers.has('etag') && response.headers.get('etag') !== etag) {
+        response.body.destroy(); throw Object.assign(error('CHANGED'), { fatal:true });
+      }
+      if (response.status === 206) {
+        const asked = /^bytes=(\d+)-(\d*)$/.exec(opts.headers.Range || '');
+        const range = /^bytes (\d+)-(\d+)\/(\d+)$/i.exec(response.headers.get('content-range') || '');
+        if (!asked || !range || Number(range[1]) !== Number(asked[1]) || Number(range[3]) !== Number(size) ||
+            Number(range[2]) < Number(range[1]) || Number(range[2]) > (asked[2] ? Number(asked[2]) : Number(size) - 1)) {
+          response.body.destroy(); throw Object.assign(error('CHANGED'), { fatal:true });
+        }
+      }
+      return response;
+    } };
+}
+
+async function provider(config, signal) {
+  if (config.protocol === 'smb') return smb(config);
+  const net = client(config);
+  if (config.protocol === 'alist') {
+    const post = async (route, body, token) => {
+      const res = await net.json(relativeURL(config.address, route), body, { headers:token ? { Authorization:token } : {}, signal });
+      if (route === '/api/fs/search' && res.code !== 200 && /^search not available$/i.test(res.message)) throw error('NOINDEX');
+      if (res.code !== 200) throw error([401,403].includes(res.code) || route.endsWith('/login') ? 'AUTH' : 'RESPONSE');
+      return res.data;
+    };
+    let token = config.auth === 'key' ? config.secret : '';
+    if (config.auth === 'basic') {
+      token = (await post('/api/auth/login', { username:config.username, password:config.secret })).token;
+      if (!token) throw error('AUTH');
+    }
+    async function* pages(parent, query) {
+      const perPage = 100;
+      for (let page = 1; ; page++) {
+        const params = query ? { parent, keywords:query, scope:0 } : { path:parent, refresh:false };
+        const data = await post(query ? '/api/fs/search' : '/api/fs/list', { ...params, page, per_page:perPage }, token);
+        const rows = data?.content || [];
+        if (!Array.isArray(rows)) throw error('FORMAT');
+        for (const row of rows) {
+          const folder = query ? remotePath(row.parent || '/') : parent;
+          if (query && parent !== '/' && folder !== parent && !folder.startsWith(parent + '/')) continue;
+          const result = entry(folder, row.name, row.is_dir, row.size, row.modified, row.modified);
+          if (result) yield result;
+        }
+        if (!rows.length || (data.has_more ?? (rows.length >= perPage && page * perPage < Number(data.total))) === false) return;
+      }
+    }
+    return { list:key => pages(key), search:pages, async file(item) {
+      const data = await post('/api/fs/get', { path:item.path }, token);
+      if (data.is_dir || data.name !== item.name) throw error('CHANGED');
+      let url;
+      try { url = sameOrigin(config.address, data.raw_url || relativeURL(config.address, '/p' + item.path)); }
+      catch {
+        // Cloud drivers often advertise a third-party direct link. Ask the user's own AList proxy instead.
+        url = relativeURL(config.address, '/p' + item.path);
+      }
+      if (data.sign && !url.searchParams.has('sign')) url.searchParams.set('sign', data.sign);
+      const hash = data.hash_info?.sha256 || data.hash_info?.sha256sum || '';
+      return httpFile(net, url.href, { size:data.size, modified:data.modified, credentials:false, sha256:/^[a-f\d]{64}$/i.test(hash) ? hash : '' }, signal);
+    } };
+  }
+  const dav = config.protocol === 'webdav';
+  return { async *list(key) {
+    const url = relativeURL(config.address, key, true);
+    const res = await net.request(url, dav ? { method:'PROPFIND', headers:{ Depth:'1', 'Content-Type':'application/xml; charset=utf-8' }, rawBody:davProps, signal }
+      : { accept:'application/json, text/html;q=0.9', signal });
+    const items = dav ? webdav(res.bytes, url, key) : directoryIndex(res.bytes, res.type, url, key);
+    yield* items;
+  }, file:item => httpFile(net, relativeURL(config.address, item.path).href, item, signal) };
+}
+
+// An index-less WebDAV/SMB/HTTP server is searched one directory at a time. Yield between directories so callers can page even sparse matches.
+async function* browse(source, parent, query) {
+  if (query && source.search) {
+    try { yield* source.search(parent, query); return; }
+    catch (e) { if (e.message !== 'HOSTED_NOINDEX') throw e; }
+  }
+  const pending = [parent], needle = query.toLowerCase(), seen = new Set(pending);
+  for (let i = 0; i < pending.length; i++) {
+    for await (const item of source.list(pending[i])) {
+      if (needle && item.dir && !seen.has(item.path)) {
+        if (seen.size >= 20000) throw error('LIMIT');
+        pending.push(item.path); seen.add(item.path);
+      }
+      if (!needle || item.name.toLowerCase().includes(needle)) yield item;
+    }
+    yield null;
+  }
+}
+module.exports = { provider, browse, smb };

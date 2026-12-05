@@ -15,6 +15,6 @@ public sealed class UnityTextBootstrap : MonoBehaviour {
   current.enabled = current.core.Start(dir);
   if (current.enabled) current.StartCoroutine(current.core.EndOfFrame());
  }
- void LateUpdate() { core.LateUpdate(); }
- void OnDestroy() { core.OnDestroy(); current = null; }
+ void LateUpdate() { WheelHold.Tick(); core.LateUpdate(); }
+ void OnDestroy() { core.OnDestroy(); WheelHold.Remove(); current = null; }
 }

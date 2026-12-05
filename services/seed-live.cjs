@@ -30,13 +30,13 @@ async function reconcile(root,rows,signal){
  }
 }
 
-function subscribe(root,{base,Socket=globalThis.WebSocket,fetcher=fetch,apply=reconcile,onReplay}={}){
+function subscribe(root,{base,Socket=globalThis.WebSocket,fetcher=fetch,apply=reconcile,onReplay,onRenew}={}){
  if(!Socket||process.env.MEGULIT_OFFLINE==='1'||process.env.MEGULIT_CARDINAL_REPLAY==='1')return;
  const bases=base?[base]:relay.seedBases(root,'receive');
  if(!bases.length)return;
  const owner=new AbortController();
  const fallbackAfter=new Map();
- let cursor=loadCursor(root);
+ let cursor=loadCursor(root),nextRenew=0,maintenance;
  async function replay(base,signal){
   let more;
   do{
@@ -57,6 +57,12 @@ function subscribe(root,{base,Socket=globalThis.WebSocket,fetcher=fetch,apply=re
  async function run(){
   let delay=1000,attempt=0;
   while(!owner.signal.aborted){
+   // Component releases share startup and idle socket renewal. A change broadcast or a flapping socket
+   // cannot start extra downloads, and an unavailable mirror cannot hold up the Seed subscription.
+   if(onRenew&&!maintenance&&Date.now()>=nextRenew){
+    nextRenew=Date.now()+RENEW_MIN*60000;
+    maintenance=Promise.resolve().then(()=>onRenew(owner.signal)).catch(()=>{}).finally(()=>{maintenance=null;});
+   }
    if(quotaSpent()){await wait(10*60000,null,{signal:owner.signal,ref:false}).catch(()=>{});continue;}
    const base=bases[attempt++%bases.length];
    const connection=new AbortController(),signal=AbortSignal.any([owner.signal,connection.signal]);
@@ -97,6 +103,6 @@ function subscribe(root,{base,Socket=globalThis.WebSocket,fetcher=fetch,apply=re
   }
  }
  const done=run().catch(e=>{if(!owner.signal.aborted)console.error('Seed subscription stopped',e.message);});
- return ()=>{owner.abort();return done;};
+ return ()=>{owner.abort();return Promise.all([done,maintenance]);};
 }
 module.exports={subscribe};

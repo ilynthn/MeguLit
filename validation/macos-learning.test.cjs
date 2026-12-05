@@ -4,6 +4,27 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const path = require('node:path');
 const {python} = require('../core/macos-reading.cjs');
+const fs = require('node:fs');
+const os = require('node:os');
+
+test('the portable app reads built-in dictionaries and keeps repairs in the profile', t => {
+  const {installedFolder} = require('../core/macos-reading.cjs');
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'reading-bundle-'));
+  t.after(() => fs.rmSync(root,{recursive:true,force:true}));
+  const profile = path.join(root,'runtime/reading');
+  const bundled = path.join(root,'runtime/python/lib/python3.13/site-packages');
+  const seed = folder => {
+    const file = path.join(folder,'sudachidict_full/resources/system.dic');
+    fs.mkdirSync(path.dirname(file), {recursive:true});
+    fs.writeFileSync(file, 'fixture');
+  };
+  assert.equal(installedFolder(root,profile,{}),profile);
+  seed(bundled);
+  assert.equal(installedFolder(root,profile,{}),bundled);
+  assert.equal(installedFolder(root,profile,{MEGULIT_PYTHON:'custom'}),profile);
+  seed(profile);
+  assert.equal(installedFolder(root,profile,{}),profile);
+});
 
 test('macOS learning uses the selected interpreter, including paths with spaces', () => {
   const selected = path.resolve('Python Fixture', 'python3');

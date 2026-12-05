@@ -1,5 +1,5 @@
 'use strict';
-/* Offline Node contracts. No game, app, installer, real relay or release is started */
+/* Update contracts use fixtures and an isolated headless browser. */
 const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path');
 const u=require('../services/update.cjs');
 const load=()=>import('../relay/src/update-policy.js');
@@ -70,6 +70,32 @@ test('client: check combines policy and release; disabled, offline, equal, above
  await assert.rejects(u.check('1.4.20',async()=>{throw Error('offline');}),/offline/);u.reset();
 });
 
+test('client: startup can announce the stable policy version while the release mirror catches up',async t=>{
+ t.after(()=>u.reset());
+ const policy={latest:'1.4.32',minVersion:'1.4.30'};
+ for(const stale of [false,true]){
+  const result=await u.check('1.4.31',async url=>{
+   if(url.endsWith('/policy'))return Response.json(policy);
+   if(!stale)throw Error('mirror offline');
+   return Response.json({tag_name:'v1.4.31',assets:[{name:'MeguLit-v1.4.31-win-x64.zip',browser_download_url:'https://github.com/ilynthn/MeguLit/releases/download/v1.4.31/MeguLit-v1.4.31-win-x64.zip'}]});
+  });
+  assert.equal(result.latest,'1.4.32');assert.equal(result.newer,true);assert.equal(result.required,false);
+ }
+ // the manual download after a policy-only notice never installs the lagging mirror's older package
+ for(const mirror of ['1.4.31','1.4.30']){
+  const root=fs.mkdtempSync(path.join(process.env.TEMP||require('os').tmpdir(),'force-update-mirror-'));const downloads=[];
+  const fetcher=async url=>{if(url.endsWith('/policy'))return Response.json(policy);if(url.endsWith('/latest')||url.includes('/releases'))return Response.json({tag_name:'v'+mirror,assets:[{name:`MeguLit-v${mirror}-win-x64.zip`,browser_download_url:`https://github.com/ilynthn/MeguLit/releases/download/v${mirror}/MeguLit-v${mirror}-win-x64.zip`}]});downloads.push(url);throw Error('no download expected');};
+  try{u.reset();assert.equal((await u.check('1.4.30',fetcher)).latest,'1.4.32');
+   await assert.rejects(u.start(root,'1.4.30',fetcher),/UPDATE_CHECK_FAILED/,'mirror '+mirror+': the notice said 1.4.32');
+   assert.deepEqual(downloads,[]);}
+  finally{u.reset();fs.rmSync(root,{recursive:true,force:true});}
+ }
+ for(const release of [{tag_name:'v1.5.0',draft:true},{tag_name:'v1.5.0',prerelease:true},{tag_name:'v1.5.0-beta.1'}]){
+  await assert.rejects(u.check('1.4.31',async url=>url.endsWith('/policy')?new Response('',{status:404}):
+   Response.json({...release,assets:[{name:'MeguLit-v1.5.0-win-x64.zip',browser_download_url:'https://github.com/ilynthn/MeguLit/releases/download/v1.5.0/MeguLit-v1.5.0-win-x64.zip'}]})),/UPDATE_VERSION_REJECTED/);
+ }
+});
+
 test('forced download: re-reads latest at click, ignores previous release/hot-package and jumps straight to latest',async()=>{
  const root=fs.mkdtempSync(path.join(process.env.TEMP||require('os').tmpdir(),'force-update-'));
  const crypto=require('node:crypto');const bytes=Buffer.from('PK-full-package'),digest='sha256:'+crypto.createHash('sha256').update(bytes).digest('hex');let version='1.4.22',downloads=[];
@@ -126,7 +152,7 @@ test('relay gate: 426 stops repeat writes locally, leaves policy readable and ex
  await gate('https://api.megulit.com/api/update/policy');assert.equal(sent,2);
 });
 
-test('forced dialog: one initial action, Esc/backdrop do not release it, failure retries then installs and exits',async t=>{
+test('forced dialog: update is the default, Esc/backdrop do not release it, failure retries then installs and exits',async t=>{
  const old=global.document,raf=global.requestAnimationFrame,doc=require('./helpers/update-dom.cjs').document();global.document=doc;global.requestAnimationFrame=fn=>fn();
  const {render}=await import('../web/update-notice.js');let tries=0,installed=0,exited=0,finished=false;const calls=[];
  const api=async(action,args)=>{calls.push([action,args]);if(action==='update_start'){tries++;return tries===1?{phase:'error',error:'UPDATE_DOWNLOAD_FAILED'}:{phase:'ready',received:20,total:20};}if(action==='update_install'){installed++;return {};}};
@@ -135,11 +161,124 @@ test('forced dialog: one initial action, Esc/backdrop do not release it, failure
   const closed=render({required:true,current:'1.4.16',latest:'1.4.23',size:20},{api,invoke,locale:'zh',center:true});closed.then(()=>{finished=true;});
   const modal=doc.querySelector('.upd-card'),go=modal.querySelector('[data-upd-go]');
   assert.equal(modal.open,true);assert.equal(modal.getAttribute('aria-modal'),'true');assert.equal(modal.querySelectorAll('[data-upd-close]').length,0);assert.equal(go.textContent,'立即更新');assert.equal(tries,0);
+  const legacy=modal.querySelector('[data-upd-legacy]');
+  assert.equal(legacy.textContent,'继续使用旧版本');
+  legacy.click();assert.match(modal.querySelector('.upd-confirm').textContent,/此版本无法提交反馈，也无法上传诊断和适配探针/);doc.activeElement.click();
   const cancel=new Event('cancel',{cancelable:true});modal.dispatchEvent(cancel);modal.click();await Promise.resolve();assert.equal(cancel.defaultPrevented,true);assert.equal(modal.open,true);assert.equal(finished,false);
-  go.click();await new Promise(r=>setImmediate(r));assert.equal(modal.querySelector('[data-upd-manual]').hidden,false);assert.equal(go.textContent,'重试');assert.equal(modal.open,true);assert.equal(finished,false);
+  go.click();assert.equal(legacy.disabled,true);await new Promise(r=>setImmediate(r));assert.equal(legacy.disabled,false);assert.equal(modal.querySelector('[data-upd-manual]').hidden,false);assert.equal(go.textContent,'重试');assert.equal(modal.open,true);assert.equal(finished,false);
   go.click();await new Promise(r=>setImmediate(r));assert.equal(tries,2);assert.equal(installed,1);assert.equal(exited,1);assert.ok(calls.filter(([a])=>a==='update_start').every(([,a])=>a.forceLatest===true));
   render({consentOnly:true,current:'1.4.23',latest:'1.4.23'},{api,invoke,locale:'zh',center:true});doc.querySelector('[data-upd-close]').click();await closed;
  }finally{global.document=old;global.requestAnimationFrame=raf;}
+});
+
+test('startup: one patch behind prompts every launch; three confirmations allow only this run',async t=>{
+ const doc=require('./helpers/update-dom.cjs').document();
+ t.mock.method(global,'setInterval',()=>0);
+ const oldDocument=global.document,oldFrame=global.requestAnimationFrame;
+ global.document=doc;global.requestAnimationFrame=fn=>fn();
+ t.after(()=>{global.document=oldDocument;global.requestAnimationFrame=oldFrame;});
+ const current='1.4.31',latest='1.4.32',policy={latest,minVersion:'1.4.30'};
+ const calls=[];
+ const api=async action=>{
+  calls.push(action);
+  if(action==='update_check')return {current,latest,newer:true,required:false,policy,hot:true,silent:true};
+  if(action==='update_start')return {phase:'downloading'};
+ };
+ const flush=()=>new Promise(resolve=>setImmediate(resolve));
+ const button=selector=>doc.querySelector('['+selector+']');
+ const modal=()=>doc.querySelector('dialog[open]');
+ const escape=()=>{const event=new Event('cancel',{cancelable:true});modal().dispatchEvent(event);assert.ok(event.defaultPrevented);};
+ const start=async run=>{
+  // A fresh main window loads the module again, just as it does after exiting and reopening the app.
+  const {checkForUpdates}=await import('../web/update-notice.js?launch='+run);
+  const check=options=>checkForUpdates({api,version:current,...options});
+  const done=check();
+  await flush();
+  assert.ok(modal()?.classList.contains('upd-required'),'even one patch behind gets the required update dialog');
+  assert.equal(doc.activeElement.textContent,'立即更新');
+  return {check,done};
+ };
+ const {check,done}=await start(1);
+ escape();modal().click();assert.equal(doc.activeElement,button('data-upd-go'));
+ const titles=['旧版本有哪些限制？','建议优先使用最新版','这次启动继续用旧版？'];
+ const enter=()=>button('data-upd-legacy').click();
+ const advance=()=>button('data-upd-next').click();
+ for(let cancelAt=0;cancelAt<3;cancelAt++){
+  enter();
+  for(let step=0;step<=cancelAt;step++){
+   const panel=modal().querySelector('.upd-confirm');
+   assert.ok(panel.querySelector('h3').textContent.includes(titles[step]));
+   assert.equal(doc.activeElement.textContent,'返回更新');
+   if(step===0){
+    for(const term of ['最低支持版本','反馈','诊断','适配探针','新游戏','修复','已知问题','The Seed'])assert.ok(panel.textContent.includes(term),term);
+   }
+   if(step===1){assert.match(panel.textContent,/严重问题/);assert.match(panel.textContent,/反馈/);}
+   if(step===2)assert.equal(button('data-upd-next').textContent,'我选择本次继续使用旧版本');
+   modal().click();assert.ok(panel.isConnected,'backdrop does not dismiss the confirmation');
+   if(step<cancelAt)advance();
+  }
+  doc.activeElement.click();
+  assert.ok(modal());assert.equal(doc.activeElement,button('data-upd-go'));assert.equal(modal().querySelector('.upd-confirm'),null);
+ }
+ enter();advance();escape();
+ assert.equal(doc.activeElement,button('data-upd-go'),'Esc in a confirmation returns to the update');
+ enter();advance();
+ const overlapping=check({requiredPolicy:policy});
+ await flush();assert.ok(modal().querySelector('.upd-confirm')?.textContent.includes(titles[1]),'a second check preserves the current confirmation');
+ advance();
+ // The periodic 426 check can already be in flight when the user makes the final choice.
+ let reply;
+ const lateCheck=check({requiredPolicy:policy,api:()=>new Promise(resolve=>{reply=resolve;})});
+ advance();await Promise.all([done,overlapping]);
+ assert.equal(modal(),null);
+ reply({current,latest,newer:true,required:true,policy});await lateCheck;
+ await check({requiredPolicy:policy});await check({});
+ assert.equal(modal(),null,'a repeated startup or upload warning must not block this run');
+ assert.ok(!calls.includes('update_start'),'choosing the old version never starts the download');
+ await check({manual:true});
+ assert.ok(doc.querySelector('aside.upd-card'),'About can still update voluntarily');
+ button('data-upd-close').click();
+ const restarted=await start(2);
+ enter();advance();advance();advance();await restarted.done;
+});
+
+test('startup: no cached upload warning can block an offline, current or test build',async()=>{
+ const {checkForUpdates}=await import('../web/update-notice.js');
+ const seen=[],requiredPolicy={latest:'1.4.32',minVersion:'1.4.30'};
+ for(const reply of [null,{newer:true,latest:''},{newer:false,latest:'1.4.32'},{newer:false,testBuild:'local'}]){
+  await checkForUpdates({api:async()=>{if(!reply)throw Error('offline');return reply;},
+   version:'1.4.32',requiredPolicy,show:info=>seen.push(info)});
+ }
+ assert.deepEqual(seen,[]);
+});
+
+test('Edge: pressing Escape as the first input and clicking the backdrop keep the startup update open',{skip:process.platform!=='win32'},async t=>{
+ const {startWeb,startEdge}=require('./library-views-perf.cjs');
+ const root=fs.mkdtempSync(path.join(require('node:os').tmpdir(),'megulit-update-dialog-'));
+ const server=await startWeb();
+ let edge;
+ t.after(async()=>{try{await edge?.stop();}finally{server.close();fs.rmSync(root,{recursive:true,force:true,maxRetries:10,retryDelay:200});}});
+ edge=await startEdge(path.join(root,'edge'));
+ const origin='http://127.0.0.1:'+server.address().port;
+ await edge.send('Page.navigate',{url:origin+'/update-notice.js'});
+ await edge.evaluate(`(async()=>{
+  if(document.readyState==='loading')await new Promise(resolve=>document.addEventListener('DOMContentLoaded',resolve,{once:true}));
+  document.body.replaceChildren();
+  document.documentElement.lang='ja';
+  const {checkForUpdates}=await import('/update-notice.js');
+  void checkForUpdates({version:'1.4.28',api:async()=>({current:'1.4.28',latest:'1.4.31',newer:true,required:true})});
+ })()`);
+ const focused=()=>edge.evaluate('document.activeElement.textContent');
+ const escape=async()=>{for(const type of ['keyDown','keyUp'])await edge.send('Input.dispatchKeyEvent',{type,key:'Escape',code:'Escape',windowsVirtualKeyCode:27});};
+ assert.equal(await focused(),'今すぐ更新');
+ await escape();
+ assert.ok(await edge.evaluate('!!document.querySelector("dialog[open]")'),'Escape before any click must not dismiss the dialog');
+ for(const type of ['mousePressed','mouseReleased'])await edge.send('Input.dispatchMouseEvent',{type,x:2,y:2,button:'left',clickCount:1});
+ assert.ok(await edge.evaluate('!!document.querySelector("dialog[open]")'),'backdrop click must not dismiss the dialog');
+ await edge.evaluate('document.querySelector("[data-upd-legacy]").click()');
+ assert.equal(await focused(),'更新に戻る');
+ await escape();
+ assert.equal(await focused(),'今すぐ更新');
 });
 
 test('forced dialog: lost progress connection becomes retry/manual download without releasing the modal',async t=>{

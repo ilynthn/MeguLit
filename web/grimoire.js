@@ -1,4 +1,4 @@
-import {requestUiFrame,cancelUiFrame} from './idle-gate.js';
+import {requestUiFrame,cancelUiFrame,uiActive} from './idle-gate.js';
 import {driftMount} from './library-drift.js';
 import {fxPref} from './fx-prefs.js';
 // SPDX-License-Identifier: GPL-3.0-or-later
@@ -9,15 +9,15 @@ export const words={
  zh:{kicker:'上次读到',recent:'最近游玩',all:'全部游戏',today:'今天',full:'完整统计',read:'今日阅读',words:'已收录单词',lookups:'今日查词',total:'累计阅读',chars:'已读字数',linked:'关联单词',min:'分钟',hour:'小时',unitWord:'个',unitTimes:'次',tools:'工具',settings:'设置',empty:'书架还是空的',emptySub:'添加游戏后，这里会接着你上次读到的地方',
   closeTitle:'关闭 MeguLit',closeSub:'关闭窗口后，要让 MeguLit 留在托盘里吗',tray:'最小化到托盘',trayHint:'继续在后台运行，游戏内的阅读和查词不受影响',quit:'彻底退出',quitHint:'关闭 MeguLit 和阅读窗口',remember:'不再提醒',rememberHint:'之后可以在 设置 → 常规 里重新打开提醒',cancel:'取消',ok:'确定',
   toolsCount:n=>n+' 项',researching:'研究中',toolPending:'这个工具还在研究，确认方案后实现',
-  toolList:[['日文原版恢复','游戏自带日文数据时，把显示语言恢复为日文原文，供 Hook 与内嵌双语使用。自动备份，可一键还原','检测游戏内是否含日文数据 · 只改选中的游戏'],['修复内嵌替换','选择游戏 EXE，自动诊断内嵌为什么变成只读，能修就修，修不了说明原因','预检 → 备份 → 修复 → 重启游戏验证 · 失败自动回滚']]},
+  toolList:[['汉化版换回日文','只给汉化版、英文版这类非日文版本用：游戏里还留着日文数据时，把文字换回日文。日文原版不用这个，直接玩。自动备份，可一键还原','检测游戏内是否含日文数据 · 只改选中的游戏'],['修复内嵌替换','选择游戏 EXE，自动诊断内嵌为什么变成只读，能修就修，修不了说明原因','预检 → 备份 → 修复 → 重启游戏验证 · 失败自动回滚']]},
  en:{kicker:'Last read',recent:'Recently played',all:'All games',today:'Today',full:'Full statistics',read:'Read today',words:'Saved words',lookups:'Lookups today',total:'Total reading',chars:'Characters read',linked:'Linked words',min:'min',hour:'h',unitWord:'',unitTimes:'',tools:'Tools',settings:'Settings',empty:'The shelf is empty',emptySub:'Add a game and this is where you pick up where you left off',
   closeTitle:'Close MeguLit',closeSub:'Keep MeguLit in the tray after closing the window?',tray:'Minimize to tray',trayHint:'Keeps running; in-game reading and lookups keep working',quit:'Quit',quitHint:'Close MeguLit and the reading window',remember:'Don\'t ask again',rememberHint:'You can turn this back on in Settings → General',cancel:'Cancel',ok:'OK',
   toolsCount:n=>n+' tools',researching:'In research',toolPending:'This tool is still being researched',
-  toolList:[['Restore Japanese original','When a game ships its Japanese data, switch the displayed language back to the Japanese original for Hook and bilingual embedding. Backed up, one-click restore','Checks for Japanese data in the game · only changes the selected game'],['Repair embedded replacement','Pick the game EXE; MeguLit finds why embedding became read-only and repairs it, or explains why it cannot','Check → back up → repair → relaunch and verify · rolls back on failure']]},
+  toolList:[['Switch translated release to Japanese','Only for Chinese, English and other translated releases: when the game still has its Japanese data, switch the text back to Japanese. A Japanese release does not need this. Backed up, one-click restore','Checks for Japanese data in the game · only changes the selected game'],['Repair embedded replacement','Pick the game EXE; MeguLit finds why embedding became read-only and repairs it, or explains why it cannot','Check → back up → repair → relaunch and verify · rolls back on failure']]},
  ja:{kicker:'前回の続き',recent:'最近プレイ',all:'すべてのゲーム',today:'今日',full:'詳しい統計',read:'今日の読書',words:'収録した単語',lookups:'今日の辞書引き',total:'累計読書',chars:'読んだ文字数',linked:'関連単語',min:'分',hour:'時間',unitWord:'語',unitTimes:'回',tools:'ツール',settings:'設定',empty:'本棚はまだ空です',emptySub:'ゲームを追加すると、ここから続きを読めます',
   closeTitle:'MeguLit を閉じる',closeSub:'ウィンドウを閉じたあと、MeguLit をトレイに残しますか',tray:'トレイに格納',trayHint:'バックグラウンドで動き続け、ゲーム内の読書と辞書は使えます',quit:'終了',quitHint:'MeguLit と読書ウィンドウを閉じます',remember:'次回から確認しない',rememberHint:'設定 → 一般 でもう一度オンにできます',cancel:'キャンセル',ok:'OK',
   toolsCount:n=>n+' 件',researching:'調査中',toolPending:'このツールはまだ調査中です',
-  toolList:[['日本語原版に戻す','ゲームに日本語データが入っている場合、表示言語を日本語原文に戻して Hook と埋め込み二言語表示に使います。自動バックアップ、ワンクリックで復元','ゲーム内の日本語データを確認 · 選んだゲームだけを変更'],['埋め込み置換の修復','ゲームの EXE を選ぶと、埋め込みが読み取り専用になった原因を調べ、直せるものは直し、直せないものは理由を示します','事前確認 → バックアップ → 修復 → 再起動して確認 · 失敗時は自動で戻す']]}
+  toolList:[['翻訳版を日本語に戻す','中国語版・英語版など翻訳版のためのツールです。ゲームに日本語データが残っていれば、表示を日本語に戻します。日本語版にはこの操作は不要です。自動バックアップ、ワンクリックで復元','ゲーム内の日本語データを確認 · 選んだゲームだけを変更'],['埋め込み置換の修復','ゲームの EXE を選ぶと、埋め込みが読み取り専用になった原因を調べ、直せるものは直し、直せないものは理由を示します','事前確認 → バックアップ → 修復 → 再起動して確認 · 失敗時は自動で戻す']]}
 };
 
 /* ---------- explosion glow: three main colours of the last-played cover ---------- */
@@ -199,8 +199,26 @@ function orbit(host,main,plane,items,pod){
   const node=source.cloneNode(true);node.draggable=false;node.querySelectorAll('img').forEach(img=>{img.draggable=false;});
   sources.set(node,source);plane.append(node);return node;});
  host.classList.add('field-orbit');
- let raf=0,angle=-Math.PI/2,last=0,held=null,born=window.__megulitOrbitWarm?-1e9:0,width=0,height=0,podW=360,podH=44;
- const measure=()=>{width=host.clientWidth;height=host.clientHeight;podW=pod?.offsetWidth||360;podH=pod?.offsetHeight||44;};
+ let raf=0,angle=-Math.PI/2,last=0,held=null,born=window.__megulitOrbitWarm?-1e9:0,width=0,height=0,podW=360,podH=44,keep=null;
+ /* the library filter panel hangs under the capsule (web/library-filters.js) and is wider and taller than it: while it is open,
+    keep is the box the capsule and the panel take up, measured from the host's centre, and covers pass around it */
+ const panel=pod?.querySelector('.lf-panel');
+ /* measured from layout offsets like capsuleY, never from getBoundingClientRect: the capsule glides and scales while a search
+    or a view switch settles, and nothing measures again afterwards. The panel is centred under the capsule. A cover's box is
+    its whole card (caption included), which is taller than the chh its place is computed from and turns around its own centre */
+ let cardW=168,cardH=250;
+ const measure=()=>{width=host.clientWidth;height=host.clientHeight;podW=pod?.offsetWidth||360;podH=pod?.offsetHeight||44;
+  cardW=nodes[0]?.offsetWidth||168;cardH=nodes[0]?.offsetHeight||250;
+  const open=!!panel&&!panel.hidden&&panel.offsetWidth>0;
+  /* the panel opening or closing moves the covers' places at once: they glide there (the same easing as a cover let go) */
+  if(open!==!!keep)for(const node of nodes)node._back=1;
+  keep=null;if(!open)return;
+  const top=capsuleY(pod,host)-height/2-podH/2,bottom=top+panel.offsetTop+panel.offsetHeight;
+  keep={x:0,y:(top+bottom)/2,a:Math.max(podW,panel.offsetWidth)/2+10,b:(bottom-top)/2+10};};
+ /* how far out along its own direction a cover must sit to clear keep: 1 when it already does. (x,y) is where the place
+    formula puts it; lift is how far below that the card's centre really is */
+ const clear=(x,y,hw,hh,lift)=>{if(!keep)return 1;const out=(v,c,half)=>Math.abs(v-c)>=half?1:v>0?(half+c)/v:v<0?(half-c)/-v:Infinity;
+  return Math.max(1,Math.min(out(x,keep.x,keep.a+hw),out(y,keep.y-lift,keep.b+hh)));};
  const place=()=>{
   const cw=168,chh=250,rx=Math.max(podW/2+cw*.75,Math.min(width*.36,podW/2+cw*2.2)),ry=Math.max(podH/2+chh*.62,Math.min(height*.36,chh*1.15));
   // E245.2: any number of matches orbits. Ring k holds 8+4k covers, each ring further out and turning the other way;
@@ -210,11 +228,15 @@ function orbit(host,main,plane,items,pod){
   const t0=still?1:Math.max(0,Math.min(1,(now-born)/1100)),t=1-(1-t0)*(1-t0);let index=0;
   slots.forEach((n,ring)=>{for(let k=0;k<n;k++,index++){const node=nodes[index];
    const spread=1+ring*.62*shrink,dir=ring%2?-1:1,a=dir*angle+k*2*Math.PI/n+ring*.37;
-   /* E272/E274 (user): covers fly in from outside the window and settle onto the orbit, one after another */const start=nodes.length>1?index/(nodes.length-1)*.45:0,p=still?1:Math.max(0,Math.min(1,(t0-start)/.55)),grow=p<=0?0:1+2.2*Math.pow(p-1,3)+1.2*Math.pow(p-1,2),fade=Math.min(1,p*1.6);const x=Math.cos(a)*rx*spread*(1+1.4*(1-grow)),y=Math.sin(a)*ry*spread*(1+1.4*(1-grow)),depth=(Math.sin(a)+1)/2;
+   /* E272/E274 (user): covers fly in from outside the window and settle onto the orbit, one after another */const start=nodes.length>1?index/(nodes.length-1)*.45:0,p=still?1:Math.max(0,Math.min(1,(t0-start)/.55)),grow=p<=0?0:1+2.2*Math.pow(p-1,3)+1.2*Math.pow(p-1,2),fade=Math.min(1,p*1.6);const depth=(Math.sin(a)+1)/2;
    const scale=(.78+.22*depth)*shrink*(1-ring*.05)*(.9+.1*fade);
+   const ox=Math.cos(a)*rx*spread*(1+1.4*(1-grow)),oy=Math.sin(a)*ry*spread*(1+1.4*(1-grow)),away=clear(ox,oy,cardW*scale/2,cardH*scale/2,(cardH-chh)/2),x=ox*away,y=oy*away;
    /* (user 2026-11-13: only the cover under the pointer stops) the hovered cover holds still; the ring turns on and it
       glides back into its slot when the pointer leaves */
    const tx=width/2+x-cw/2,ty=height/2+y-chh/2,cur=node._p||(node._p={x:tx,y:ty,s:scale});
+   /* a glide takes frames. With reduced motion, or while the window has no focus (idle-gate.js pauses every frame), none
+      come: the cover goes straight to its place instead of stopping part of the way, on top of the filter panel */
+   if(still||!uiActive())node._back=0;
    if(node!==held){const f=node._back?Math.min(1,.12+(node._back++)*.012):1;cur.x+=(tx-cur.x)*f;cur.y+=(ty-cur.y)*f;cur.s+=(scale-cur.s)*f;if(f>=1)node._back=0;}
    node.style.transform='translate('+cur.x.toFixed(1)+'px,'+cur.y.toFixed(1)+'px) scale('+cur.s.toFixed(3)+')';
    node.style.opacity=((.62+.38*depth)*fade).toFixed(2);node.style.zIndex=String(Math.round(depth*100)-ring*10+100);}});
@@ -225,7 +247,7 @@ function orbit(host,main,plane,items,pod){
  plane.addEventListener('pointerout',e=>{const to=e.relatedTarget&&plane.contains(e.relatedTarget)?e.relatedTarget.closest('.field-plane > *'):null;if(held&&to!==held){held._back=1;held=to||null;}},{signal});
  host.addEventListener('click',e=>{const hit=e.target.closest(fieldActions),source=hit&&sources.get(hit.closest('.field-plane > *'));if(!source)return;
   const action=[...hit.attributes].find(attr=>['data-game','data-edit','data-launch','data-series'].includes(attr.name));if(action){e.preventDefault();e.stopPropagation();source.querySelector('['+action.name+']')?.click();}},{capture:true,signal});
- const ro=new ResizeObserver(()=>{measure();place();});ro.observe(host);if(pod)ro.observe(pod);
+ const ro=new ResizeObserver(()=>{measure();place();});ro.observe(host);if(pod)ro.observe(pod);if(panel)ro.observe(panel);
  measure();place();if(!still)raf=requestUiFrame(tick);
  fieldStop=()=>{events.abort();ro.disconnect();cancelUiFrame(raf);host.classList.remove('field-orbit');fieldStop=()=>{};};
 }

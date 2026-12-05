@@ -179,10 +179,10 @@ test('漫画多列校订一次保存，失败时保留原来的识别结果', as
   const db={prepare:()=>({get:()=>({id:'test',local_path:document})})};
   const request={id:'test',page:1};
   try {
-    fs.mkdirSync(path.join(cfg,'manga-ocr-base'),{recursive:true});
+    fs.mkdirSync(path.join(cfg,'manga-ocr-onnx'),{recursive:true});
     fs.mkdirSync(assets,{recursive:true});
     fs.mkdirSync(cache,{recursive:true});
-    fs.writeFileSync(path.join(cfg,'manga-ocr-base','model.safetensors'),'');
+    for (const name of ['encoder_model_int8.onnx','decoder_model_int8.onnx','vocab.txt']) fs.writeFileSync(path.join(cfg,'manga-ocr-onnx',name),'');
     fs.writeFileSync(path.join(cfg,'ctd.onnx'),'');
     fs.writeFileSync(document,'%PDF-1.4');
     const {size,mtimeMs}=fs.statSync(document);
@@ -356,6 +356,7 @@ test('PDF 封面、漫画整句点读、跨列分词及连续翻页', {skip:!edg
     })()`), ['rgb(245, 245, 245)', 'none', true], 'the PDF menu has readable ink on its first frame before the page loads');
     await waitForReader(browser, `document.querySelector('.nr-entry-icon img')?.src === window.fixtureCover`);
     await waitForColor('255,0,0');
+    assert.equal(await browser.evaluate('document.querySelector("[data-action=next]").disabled'), false, 'next page is available on first open');
     await browser.evaluate(`document.querySelector('.nv-pdf-stage').style.removeProperty('background-color');
       document.querySelector('.nr-menu-trigger').click(); true`);
     await browser.evaluate('turn("ArrowRight")');
@@ -423,36 +424,52 @@ test('PDF 封面、漫画整句点读、跨列分词及连续翻页', {skip:!edg
     const heatAreas=await browser.evaluate(`[...document.querySelectorAll('.nv-comic-line-hit')].map(button=>button.ariaLabel)`);
     assert.equal(heatAreas.filter(text=>text==='意外に知らない。').length,2,'先拼竖排两列，再提供共同的点读热区');
     assert(heatAreas.includes('引っ越す。')&&heatAreas.includes('休む。'),'同一气泡内句子独立命中');
-    await browser.evaluate(`[...document.querySelectorAll('.nv-comic-line-hit')].filter(button=>button.ariaLabel==='意外に知らない。').at(-1).click()`);
-    await waitForReader(browser, 'document.querySelector("[data-comic-translation]")?.textContent==="这是学校。"');
-    assert.deepEqual(seenTranslations,[['意外に知らない。']]);
-    assert.equal(seenLookup,'','点第一层不会查单词');
-    await browser.evaluate('document.querySelector("[data-excerpt]").click()');
-    await waitForReader(browser, 'document.querySelector("[data-excerpt]")?.textContent==="已摘录"');
-    const [excerpt]=await call('novel_excerpts',{id});
-    assert.equal(excerpt.chapterTitle,'PDF · 3');
-    assert.equal(excerpt.translation,'这是学校。');
-    await waitForReader(browser, '[...document.querySelectorAll(".nv-comic-word")].some(button=>button.textContent==="知らない")');
-    const frames=await browser.evaluate(`(()=>{
-      const word=[...document.querySelectorAll('.nv-comic-word')].find(button=>button.textContent==='知らない');
-      word.dispatchEvent(new PointerEvent('pointerenter'));
-      const frames=[...document.querySelectorAll('.nv-comic-highlight')].map(n=>n.style.left);
-      word.click();
-      return [...new Set(frames)];
+    /* 点读框是游戏阅读层那一张（web/lookup-host.js）；这里用假的宿主接住漫画页交过去的请求 */
+    await browser.evaluate(`(async()=>{
+      const {useLookupHost}=await import('/lookup-host.js');
+      let open=null,context={};const closed=new Set();window.comicLookups=[];
+      useLookupHost({setContext:value=>{context=value;},setArea(){},capsule:shown=>{window.comicCapsule=shown;},solid:()=>false,menuOpen:()=>false,closeMenu(){},
+        word:async request=>{const at=request.text.indexOf('知らない'),found=at>=0?{start:at,end:at+4}:{start:request.position,end:request.position+1};
+          open={kind:'word',text:request.text,position:request.position,context,marks:request.rects(found.start,found.end).length};window.comicLookups.push(open);return found;},
+        range:request=>{open={kind:'range',text:request.text,start:request.start,end:request.end,context,rects:request.rects.length,actions:request.actions||[]};window.comicLookups.push(open);},
+        close:()=>{if(!open)return;open=null;for(const fn of closed)fn();},isOpen:()=>!!open,onClosed:fn=>{closed.add(fn);}});
+      window.comicLookup=()=>open;
+      window.closeComicLookup=()=>{if(open){open=null;for(const fn of closed)fn();}};
+      /* 真实界面里按下鼠标时卡片先收起，再处理这次点击 */
+      window.clickGlyph=(label,along)=>{const hit=[...document.querySelectorAll('.nv-comic-line-hit')].filter(button=>button.ariaLabel===label).at(-1),r=hit.getBoundingClientRect();
+        window.closeComicLookup();hit.dispatchEvent(new MouseEvent('click',{bubbles:true,cancelable:true,detail:1,clientX:r.left+r.width/2,clientY:r.top+r.height*along}));};
+      return true;
     })()`);
-    assert.equal(frames.length,2,'跨列的词在画面上保留两列位置');
-    await waitUntil(() => seenLookup==='知る' && releaseLookup);
-    releaseLookup();
-    await waitForReader(browser, 'document.querySelector(".nv-comic-dictionary:not([hidden])")?.textContent.includes("用于测试的词典释义")');
-    await waitForReader(browser, 'document.querySelector("[data-rd-anki]")?.textContent.startsWith("✓")');
-    assert(await browser.evaluate('document.querySelector("[data-rd-anki]").disabled'));
+    await browser.evaluate(`[...document.querySelectorAll('.nv-comic-line-hit')].filter(button=>button.ariaLabel==='意外に知らない。').at(-1).click()`);
+    await waitForReader(browser, 'comicLookup()?.kind==="range"');
+    const sentence=await browser.evaluate('(()=>{const {kind,text,start,end,context,rects,actions}=comicLookup();return {kind,text,start,end,context,rects,actions:actions.map(action=>action.label)};})()');
+    assert.deepEqual({text:sentence.text,start:sentence.start,end:sentence.end},{text:'意外に知らない。',start:0,end:8},'键盘上按这一格对白：整格对白交给点读框，出整句翻译和逐词分段');
+    assert.deepEqual({bookId:sentence.context.bookId,sentence:sentence.context.sentence,excerpt:sentence.context.excerpt},{bookId:id,sentence:'意外に知らない。',excerpt:{page:3,chapterIdx:2}},'收藏句子时记进这本书第 3 页的摘录');
+    assert.ok(sentence.rects>=2,'跨列的对白每一列都有位置');
+    assert.deepEqual(sentence.actions,['校订原文']);
+    assert.deepEqual(seenTranslations,[],'整句翻译由点读框做，漫画页不另外调翻译');
+    assert.equal(seenLookup,'','漫画页不再自己查词典');
+    assert.equal(await browser.evaluate('window.comicCapsule'),true,'漫画阅读页有点读设置的胶囊');
+    /* 和游戏里一样，点哪个字查那个字所在的词，页上标出这个词 */
+    await browser.evaluate('clickGlyph("意外に知らない。",.5)');
+    await waitForReader(browser, 'comicLookup()?.kind==="word"');
+    const word=await browser.evaluate('(()=>{const {text,position,marks}=comicLookup();return {text,position,marks,frames:[...new Set([...document.querySelectorAll(".nv-comic-highlight")].map(node=>node.style.left))]};})()');
+    assert.equal(word.text,'意外に知らない。');
+    assert.ok(word.position>=0&&word.position<8);
+    assert.equal(word.frames.length,2,'跨列的词在画面上保留两列位置');
+    assert.ok(word.marks>0);
     await browser.evaluate('turn("Escape")');
-    assert(await browser.evaluate('document.querySelector(".nv-comic-study:not([hidden]) [data-comic-sentence]").textContent==="意外に知らない。"'));
+    assert.equal(await browser.evaluate('comicLookup()'),null);
+    assert.equal(await browser.evaluate('document.querySelectorAll(".nv-comic-highlight").length'),0);
+    /* 校订原文从点读框上进 */
+    await browser.evaluate(`[...document.querySelectorAll('.nv-comic-line-hit')].filter(button=>button.ariaLabel==='意外に知らない。').at(-1).click()`);
+    await waitForReader(browser, 'comicLookup()?.kind==="range"');
     await browser.evaluate(`(()=>{
-      document.querySelector('[data-edit]').click();
+      comicLookup().actions[0].run();
       document.querySelector('.nv-comic-adjust [data-corner=nw]').dispatchEvent(new KeyboardEvent('keydown',{key:'ArrowLeft',bubbles:true,cancelable:true}));
       document.querySelector('.nv-comic-redetect').click();
     })()`);
+    assert.equal(await browser.evaluate('comicLookup()'),null,'校订时点读框收起');
     assert(await browser.evaluate(`(()=>{
       const editor=document.querySelector('.nv-comic-adjust'), canvas=editor.querySelector('svg');
       const a=editor.getBoundingClientRect(), b=canvas.getBoundingClientRect();
@@ -467,28 +484,74 @@ test('PDF 封面、漫画整句点读、跨列分词及连续翻页', {skip:!edg
       form.requestSubmit();
     })()`);
     assert.equal(await browser.evaluate('document.querySelector("[data-pdf-page]").value'),'3');
-    await waitForReader(browser, 'document.querySelector("[data-comic-sentence]")?.textContent==="実は知っている。"');
+    await waitForReader(browser, 'comicLookup()?.text==="実は知っている。"');
+    assert.equal(await browser.evaluate('document.querySelector(".nv-comic-study:not([hidden])")'),null,'保存校订后表单收起，回到这格对白的点读框');
     assert.deepEqual(corrections[0].quad,retriedRegion);
     assert.equal(corrections[0].charBoxes.length,3);
     assert.equal(corrections[1].text,'っている。');
-    const position=await browser.evaluate(`(()=>{
-      const token=document.querySelector('.nv-comic-word');
-      token.dispatchEvent(new PointerEvent('pointerenter'));
-      return [...document.querySelectorAll('.nv-comic-highlight')].map(node=>({width:node.style.width,clip:node.style.clipPath}));
-    })()`);
+    await browser.evaluate('clickGlyph("実は知っている。",.5)');
+    await waitForReader(browser, 'comicLookup()?.kind==="word"');
+    const position=await browser.evaluate(`[...document.querySelectorAll('.nv-comic-highlight')].map(node=>({width:node.style.width,clip:node.style.clipPath}))`);
     assert(position.length>0&&position.every(frame=>frame.clip.startsWith('polygon(')));
     await browser.evaluate(`(()=>{
-      document.querySelector('[data-close]').click();
+      closeComicLookup();
       const hits=[...document.querySelectorAll('.nv-comic-line-hit')].filter(button=>button.ariaLabel==='実は知っている。');
       const [a,b]=hits.map(button=>button.getBoundingClientRect());
-      hits[0].dispatchEvent(new PointerEvent('pointerdown',{bubbles:true,button:0,pointerId:9,clientX:a.left,clientY:a.top}));
-      hits[1].dispatchEvent(new PointerEvent('pointerup',{bubbles:true,pointerId:9,clientX:b.left,clientY:b.bottom}));
+      /* 从第一列的第一个字拖到第二列的最后一个字：跨列选中整句 */
+      hits[0].dispatchEvent(new PointerEvent('pointerdown',{bubbles:true,button:0,pointerId:9,clientX:a.left+a.width/2,clientY:a.top+1}));
+      hits[1].dispatchEvent(new PointerEvent('pointermove',{bubbles:true,pointerId:9,clientX:b.left+b.width/2,clientY:b.bottom-1}));
+      hits[1].dispatchEvent(new PointerEvent('pointerup',{bubbles:true,pointerId:9,clientX:b.left+b.width/2,clientY:b.bottom-1}));
     })()`);
-    assert(await browser.evaluate('document.querySelector(".nv-comic-study:not([hidden]) [data-comic-sentence]").textContent==="実は知っている。"'));
+    await waitForReader(browser, 'comicLookup()?.kind==="range"');
+    const dragged=await browser.evaluate('(()=>{const {text,start,end,rects}=comicLookup();return {text,picked:[...text].slice(start,end).join(""),rects,marks:document.querySelectorAll(".nv-comic-highlight").length};})()');
+    assert.deepEqual({text:dragged.text,picked:dragged.picked},{text:'実は知っている。',picked:'実は知っている。'},'在对白上拖选（跨列）：选中的那一段交给点读框，整格对白作上下文');
+    assert.ok(dragged.marks>=2&&dragged.rects===dragged.marks,'选中的两列都标出来');
+    /* v1.4.29 实测：起点没按在字上就选不中（识别出来的列只有半个字宽）。从对白框外面拖进来、紧挨着字起拖，都要选中拖过的全部列 */
+    const dragFrom=async where=>{
+      await browser.evaluate(`(()=>{
+        closeComicLookup();
+        const hits=[...document.querySelectorAll('.nv-comic-line-hit')].filter(button=>button.ariaLabel==='実は知っている。');
+        const [a,b]=hits.map(button=>button.getBoundingClientRect());
+        const from=${JSON.stringify(where)}==='outside'?{x:Math.max(a.right,b.right)+40,y:Math.min(a.top,b.top)-30}:{x:a.right+5,y:a.top+1};
+        const at=(x,y)=>document.elementFromPoint(x,y);
+        window.dragStartOnText=!!at(from.x,from.y)?.closest('.nv-comic-line-hit');
+        at(from.x,from.y).dispatchEvent(new PointerEvent('pointerdown',{bubbles:true,button:0,pointerId:11,clientX:from.x,clientY:from.y}));
+        /* 先经过第一列，再到第二列的最后一个字 */
+        for (const [x,y] of [[a.left+a.width/2,a.top+4],[b.left+b.width/2,b.bottom-1]]) at(x,y).dispatchEvent(new PointerEvent('pointermove',{bubbles:true,pointerId:11,clientX:x,clientY:y}));
+        at(b.left+b.width/2,b.bottom-1).dispatchEvent(new PointerEvent('pointerup',{bubbles:true,pointerId:11,clientX:b.left+b.width/2,clientY:b.bottom-1}));
+      })()`);
+      await new Promise(resolve=>setTimeout(resolve,300));
+      return browser.evaluate('(()=>{const open=comicLookup();return {onText:window.dragStartOnText,kind:open?.kind||null,picked:open?[...open.text].slice(open.start,open.end).join(""):"",marks:document.querySelectorAll(".nv-comic-highlight").length};})()');
+    };
+    for (const where of ['outside','beside']) {
+      const picked=await dragFrom(where);
+      assert.equal(picked.onText,false,where+'：起点不在字上');
+      assert.deepEqual({kind:picked.kind,picked:picked.picked},{kind:'range',picked:'実は知っている。'},where==='outside'?'从对白框外面拖进来：选中拖过的全部列，出选区翻译':'紧挨着字起拖：选中拖过的全部列，出选区翻译');
+      assert.ok(picked.marks>=2,where+'：两列都标出来');
+    }
+    /* #1795 审查：连续滚动时在页面上拖动是移动页面。按在字旁边起拖是选字，页面不能跟着动（阅读器的按下监听在里层、先收到，
+       已经把这一下当成拖动页面的开始；漫画层认定是选字时要它放手） */
+    const modeInput="document.querySelector('[data-pdf-setting=mode]')";
+    const setMode=value=>browser.evaluate(`(()=>{const input=${modeInput};input.value=${JSON.stringify(value)};input.dispatchEvent(new Event('change',{bubbles:true}));})()`);
+    const modeBefore=await browser.evaluate(modeInput+'.value');
+    await setMode('flow-down');
+    await waitForReader(browser, '[...document.querySelectorAll(".nv-comic-line-hit")].some(button=>button.ariaLabel==="実は知っている。")');
+    await browser.evaluate(`[...document.querySelectorAll('.nv-comic-line-hit')].find(button=>button.ariaLabel==='実は知っている。').scrollIntoView({block:'center'})`);
+    await new Promise(resolve=>setTimeout(resolve,600));
+    const scroll=()=>browser.evaluate('(()=>{const stage=document.querySelector(".nv-pdf-stage");return [Math.round(stage.scrollLeft),Math.round(stage.scrollTop)];})()');
+    const scrollBefore=await scroll();
+    const flowPicked=await dragFrom('beside');
+    assert.equal(flowPicked.onText,false,'连续滚动：起点在字旁边');
+    assert.deepEqual(await scroll(),scrollBefore,'连续滚动时按在字旁边起拖：页面不跟着移动');
+    assert.deepEqual({kind:flowPicked.kind,picked:flowPicked.picked},{kind:'range',picked:'実は知っている。'},'连续滚动时按在字旁边起拖：选中拖过的全部列，选区没有被页面滚动收掉');
+    await browser.evaluate('closeComicLookup()');
+    await setMode(modeBefore);
+    await waitForReader(browser, '[...document.querySelectorAll(".nv-comic-line-hit")].some(button=>button.ariaLabel==="実は知っている。")');
+    /* 从页面空白处起拖过，阅读器把这一下当成拖动（松手不翻页）；真实操作里下一次按下会清掉这个状态，这里补上那一下按下 */
+    await browser.evaluate(`(()=>{const stage=document.querySelector('.nv-pdf-stage'),r=stage.getBoundingClientRect(),point={clientX:r.left+3,clientY:r.top+3,pointerId:12,button:0,bubbles:true};
+      stage.dispatchEvent(new PointerEvent('pointerdown',point));stage.dispatchEvent(new PointerEvent('pointerup',point));})()`);
     await browser.evaluate(`[...document.querySelectorAll('.nv-comic-line-hit')].find(button=>button.ariaLabel==='休む。').click()`);
-    await waitForReader(browser, '!!document.querySelector(".nv-comic-translation-retry")');
-    await browser.evaluate('document.querySelector(".nv-comic-translation-retry").click()');
-    await waitForReader(browser, 'document.querySelector("[data-comic-translation]")?.textContent==="这是学校。"');
+    assert.deepEqual(await browser.evaluate('[comicLookup()?.kind,comicLookup()?.text]'),['range','休む。']);
     await pickMode('original');
     assert.equal(await browser.evaluate('document.querySelectorAll(".nv-comic-line, .nv-comic-study:not([hidden])").length'),0);
     await browser.evaluate('document.querySelector(".nr-menu-trigger").click();document.querySelector(".nv-pdf-options summary").click()');
@@ -569,7 +632,6 @@ test('PDF 封面、漫画整句点读、跨列分词及连续翻页', {skip:!edg
     await browser.evaluate('document.querySelector("[data-action=fullscreen]").click()');
     assert(await browser.evaluate('document.querySelector("[data-action=fullscreen]").textContent==="退出全屏"'));
     await browser.evaluate('document.querySelector("[data-action=fullscreen]").click()');
-    await setting('translation','model');
     await waitForColor('0,0,255');
 
     await setting('personal',true);
@@ -666,8 +728,7 @@ test('PDF 封面、漫画整句点读、跨列分词及连续翻页', {skip:!edg
     `);
     await browser.evaluate(`[...document.querySelectorAll('[data-pdf-sheet="3"] .nv-comic-line-hit')]
       .find(button=>button.ariaLabel==='実は知っている。').click()`);
-    assert(await browser.evaluate('document.querySelector("[data-comic-sentence]").textContent==="実は知っている。"'));
-    await waitUntil(()=>seenModes.includes('model'));
+    assert.deepEqual(await browser.evaluate('[comicLookup()?.kind,comicLookup()?.text,comicLookup()?.context.excerpt.page]'),['range','実は知っている。',3]);
     assert(await pageIs(1),'连续模式下可以点读另一张可见页');
     await pickMode('original');
     await browser.evaluate('document.querySelector("[data-action=fit]").click()');
@@ -736,7 +797,16 @@ test('PDF 封面、漫画整句点读、跨列分词及连续翻页', {skip:!edg
       const preview = ${center}.getBoundingClientRect();
       return Math.abs(stripBox.left + stripBox.width / 2 - preview.left - preview.width / 2) < 1;
     })()`);
+    /* 缩略图条不常驻：打开时露一会儿，指针不在底部就收到页面外，不再盖住页面最下面一截；指针移到底部再出来 */
+    await waitForReader(browser, `!${film}.hidden`);
+    await waitForReader(browser, `${film}.hidden && ${film}.inert`);
+    await browser.evaluate(`window.dispatchEvent(new PointerEvent('pointermove',{pointerType:'mouse',clientX:innerWidth/2,clientY:${film}.parentElement.getBoundingClientRect().bottom-10}));true`);
     await waitForReader(browser, `!${film}.hidden && ${center}.dataset.filmPage === '7' && ${center}.querySelector('img[src]') !== null`);
+    /* 指针从窗口底边直接移出窗口：没有后续 pointermove，条也要收起，不一直盖住页面 */
+    await browser.evaluate(`document.documentElement.dispatchEvent(new PointerEvent('pointerout',{bubbles:true,pointerType:'mouse',relatedTarget:null}));true`);
+    await waitForReader(browser, `${film}.hidden`);
+    await browser.evaluate(`window.dispatchEvent(new PointerEvent('pointermove',{pointerType:'mouse',clientX:innerWidth/2,clientY:${film}.parentElement.getBoundingClientRect().bottom-10}));true`);
+    await waitForReader(browser, `!${film}.hidden`);
     assert.deepEqual(await tiles(), [5, 6, 7, 8, 9]);
     assert(await centered());
     assert.equal(await browser.evaluate(`${film}.querySelector('input')`), null);

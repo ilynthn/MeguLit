@@ -1110,7 +1110,7 @@ html { overflow-x: clip; }
 .ft-d > span { overflow: hidden; font-size: .9375rem; line-height: 1.7; color: var(--muted); }
 .ft[aria-selected="true"] .ft-d { grid-template-rows: 1fr; }
 .ft-bar { position: absolute; left: 1.1rem; right: 1.1rem; bottom: .45rem; height: 2px; border-radius: 2px; background: var(--line-2); opacity: 0; transition: opacity .3s; }
-.ft-bar i { position: absolute; inset: 0; transform-origin: left; transform: scaleX(var(--p, 0)); background: linear-gradient(90deg, var(--crimson-ink), var(--gold)); border-radius: inherit; }
+.ft-bar i { position: absolute; inset: 0; transform-origin: left; transform: scaleX(var(--p, 0)); will-change: transform; background: linear-gradient(90deg, var(--crimson-ink), var(--gold)); border-radius: inherit; }
 .ft[aria-selected="true"] .ft-bar { opacity: 1; }
 .feat-stage {
   position: sticky; top: calc(var(--top-h) + 2rem); aspect-ratio: 16 / 9.4; border-radius: 22px; padding: 10px; isolation: isolate;

@@ -162,18 +162,18 @@ async function refresh(db,tokenize,{limit=1500,deadline=Date.now()+8000}={}){
   return pending(db);
 }
 const bookPassages=require('./learning-books.cjs').passages;
-const uncounted=`SELECT e.id,e.game_id,e.text,e.read_at FROM reading_events e WHERE NOT EXISTS (SELECT 1 FROM line_words l WHERE l.event_id=e.id)
+const uncounted=`SELECT e.id,e.game_id,e.text,e.read_at FROM visible_reading_events e WHERE NOT EXISTS (SELECT 1 FROM line_words l WHERE l.event_id=e.id)
  UNION ALL SELECT b.id,b.book_id,b.text,b.read_at FROM (${bookPassages}) b WHERE NOT EXISTS (SELECT 1 FROM line_words l WHERE l.event_id=b.id)`;
 const pending=db=>db.prepare(`SELECT
- (SELECT COUNT(*) FROM reading_events e WHERE NOT EXISTS (SELECT 1 FROM line_words l WHERE l.event_id=e.id)) +
+ (SELECT COUNT(*) FROM visible_reading_events e WHERE NOT EXISTS (SELECT 1 FROM line_words l WHERE l.event_id=e.id)) +
  (SELECT COUNT(*) FROM (${bookPassages}) b WHERE NOT EXISTS (SELECT 1 FROM line_words l WHERE l.event_id=b.id)) n`).get().n;
 function lineRows(db){
  ensure(db);
- return db.prepare(`SELECT l.event_id,l.game_id,l.read_at,l.words FROM line_words l JOIN reading_events e ON e.id=l.event_id
+ return db.prepare(`SELECT l.event_id,l.game_id,l.read_at,l.words FROM line_words l JOIN visible_reading_events e ON e.id=l.event_id
   UNION ALL SELECT l.event_id,b.book_id,l.read_at,l.words FROM (${bookPassages}) b JOIN line_words l ON l.event_id=b.id`).all()
   .map(r=>{let words=[];try{words=JSON.parse(r.words);}catch{}return {eventId:r.event_id,gameId:r.game_id,readAt:r.read_at,words};});
 }
-const sourceTitles=db=>new Map(db.prepare('SELECT id,title FROM games UNION ALL SELECT id,title FROM novels').all().map(row=>[row.id,row.title]));
+const sourceTitles=db=>new Map(db.prepare('SELECT id,title FROM games WHERE hidden_at IS NULL UNION ALL SELECT id,title FROM novels').all().map(row=>[row.id,row.title]));
 /* A dictionary entry is this word only when it lists the spelling (or, for a kana word, the reading): the lookup's
    nearest entry for an unknown compound (砂撒き → 砂) must not lend it its reading. */
 function entryMatches(entry,base,key){if(!entry)return false;const forms=[base,key].filter(Boolean);return forms.some(f=>entry.spellings?.includes(f))||forms.some(f=>!/[㐀-鿿]/.test(f)&&(entry.readings||[]).some(r=>hira(r)===hira(f)));}
@@ -186,7 +186,7 @@ async function describe(db,words,lookup,{deadline=Date.now()+4000}={}){
     if(info){w.entryId=info.entry_id;w.reading=info.reading;w.meaning=info.meaning;}}
   return words;
 }
-function vocabularyRows(db){return db.prepare('SELECT spelling,reading FROM vocabulary').all();}
+function vocabularyRows(db){return db.prepare('SELECT spelling,reading FROM visible_vocabulary').all();}
 /* The whole learning-from-reading report. */
 function report(db,{now=new Date(),gameId=null,limit=40,jlpt=loadJlpt()}={}){
   const rows=lineRows(db),saved=savedForms(vocabularyRows(db)),since=weekStart(now);
@@ -220,7 +220,7 @@ function jlptWords(db,{level,gameId=null,jlpt=loadJlpt()}={}){
   for(const row of rows){if(gameId&&row.gameId!==gameId)continue;const inLine=new Set();
     for(const [key,base] of row.words||[]){const w=jlptWordOf(jlpt,key,base);if(!w||w.level!==level||inLine.has(w))continue;inLine.add(w);
       let m=met.get(w);if(!m){m={key,count:0,games:new Map(),lastAt:0};met.set(w,m);}m.count++;m.games.set(row.gameId,(m.games.get(row.gameId)||0)+1);if(row.readAt>m.lastAt)m.lastAt=row.readAt;}}
-  const vocab=new Map();for(const v of db.prepare('SELECT id,spelling,reading,status FROM vocabulary').all()){const put=f=>{const o=vocab.get(f);if(!o||(v.status||0)>(o.status||0))vocab.set(f,{id:v.id,status:v.status||0});};
+  const vocab=new Map();for(const v of db.prepare('SELECT id,spelling,reading,status FROM visible_vocabulary').all()){const put=f=>{const o=vocab.get(f);if(!o||(v.status||0)>(o.status||0))vocab.set(f,{id:v.id,status:v.status||0});};
     if(v.spelling)put(String(v.spelling));if(v.reading&&(!v.spelling||!/[㐀-鿿]/.test(v.spelling)))put(hira(v.reading));}
   const info=db.prepare('SELECT reading,meaning FROM word_info WHERE key=?');
   const words=jlpt.levels[level].map(w=>{const m=met.get(w),kanaOnly=!w.forms.some(f=>/[㐀-鿿]/.test(f)),v=w.forms.map(f=>vocab.get(f)).find(Boolean)||(kanaOnly?vocab.get(w.reading):null)||null;
@@ -238,7 +238,7 @@ async function jlptDescribe(db,items,lookup,{deadline=Date.now()+3000}={}){
 /* The line a word was read in, newest first (the given game first), with the translation recorded for it. */
 function exampleLine(db,key,gameId=null){
   /* the given game first, then a line of sentence length (a long capture of several lines makes a poor card), newest */
-  const gameLine=db.prepare('SELECT text,original,game_id,read_at FROM reading_events WHERE id=?');
+  const gameLine=db.prepare('SELECT text,original,game_id,read_at FROM visible_reading_events WHERE id=?');
   const bookLine=db.prepare(`SELECT d.text,d.translation,d.read_at,s.novel_id book_id,s.title FROM novel_reading_dialogue d
     JOIN novel_reading_sessions s ON s.id=d.session_id WHERE d.id=?`);
   const read=id=>id<0?bookLine.get(-id):gameLine.get(id);

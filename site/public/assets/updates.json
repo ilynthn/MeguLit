@@ -1,5 +1,47 @@
 [
  {
+  "date": "2026-12-05",
+  "text": "1.4.33：个人主页资料卡改成在卡片上直接改；游戏库工具栏加「我的网盘 / NAS」入口并重做连接界面；悬停提示换成统一样式；Alt+T 菜单首次打开更快；新适配晚钟物语 -Ricordo-；汉化版换回日文后零延迟不再丢失已配好的译文；游戏的「是 / 否」确认框不再被藏。仅在开发者本地测试过，如还有问题请在「关于 → 一键上传问题反馈」告诉我们，会持续跟进修复",
+  "text_en": "1.4.33: the profile card is edited in place; a \"My NAS / cloud\" entry on the game library toolbar with a rebuilt connection window; unified hover hints; a faster first Alt+T menu; Piofiore no Banshou -Ricordo- adapted; zero-latency keeps paired translations after switching back to Japanese; in-game Yes / No boxes are no longer hidden. Tested only on the developer's machine; if anything goes wrong, tell us via About → Report a problem",
+  "text_ja": "1.4.33：プロフィールカードをその場で編集できるように、ゲームライブラリのツールバーに「マイ NAS / クラウド」を追加し接続画面を刷新、ホバーのヒントを統一、Alt+T メニューの初回表示を高速化、ピオフィオーレの晩鐘 -Ricordo- に対応、日本語に戻した後もゼロ遅延の訳文を保持、ゲーム内の「はい / いいえ」が隠れないよう修正"
+ },
+ {
+  "date": "2026-12-05",
+  "text": "1.4.32：个人主页改成可放背景图的资料卡，能看别人公开的资料卡，登录用户默认参加排行榜和公开资料卡（升级时提示一次，可在「共享与隐私」里关掉）；首页双击抽卡从整个游戏库抽。仅在开发者本地测试过，如还有问题请在「关于 → 一键上传问题反馈」告诉我们，会持续跟进修复",
+  "text_en": "1.4.32: the profile is a card with your own banner, others' public cards can be viewed, and signed-in users share on the leaderboard and their card by default (a one-time notice; turn it off under Sharing & privacy); the home draw picks from the whole library. Tested only on the developer's machine; if anything goes wrong, tell us via About → Report a problem",
+  "text_ja": "1.4.32：プロフィールを背景画像付きのカードに刷新し、他の人の公開カードを見られるように、ログイン中は既定でランキングとカードを公開（初回に案内、「共有とプライバシー」でオフ可）、ホームの抽選はライブラリ全体から"
+ },
+ {
+  "date": "2026-12-04",
+  "text": "1.4.31：新手引导加到 16 步、主界面教程分章配图；有新版时每次打开都提示更新；游戏库新增品牌、类型、题材、时长等筛选，卡片和详情页显示类型；游戏库和书架都能连接自己的 NAS、网站或自建书库（Alist、WebDAV、局域网共享、OPDS、Komga、LANraragi），搜索并下载回本地；书架「发现」成为统一入口，网文能加入书架；整个文件夹拖进来即可导入；隐藏游戏不再出现在学习页等修复。仅在开发者本地测试过，如还有问题请在「关于 → 一键上传问题反馈」告诉我们，会持续跟进修复",
+  "text_en": "1.4.31: a 16-step in-game tour and a chaptered tutorial with screenshots; an update prompt at every start while a newer version exists; game library filters by brand, genre, theme, length and more, with genres on cards and the detail page; the game library and bookshelf connect to your own NAS, website or self-hosted library (Alist, WebDAV, LAN shares, OPDS, Komga, LANraragi) to search and download back; Discover is the single bookshelf entry and web novels can be added to the shelf; drag a folder in to import; hidden games no longer show in learning and other fixes. Tested only on the developer's machine; if anything goes wrong, tell us via About → Report a problem",
+  "text_ja": "1.4.31：ゲーム内ガイドを 16 ステップに拡充し、チュートリアルを章立てと実画面で刷新、新しい版があれば起動のたびに更新を案内、ゲームライブラリにブランド・ジャンル・テーマ・長さなどの絞り込みを追加し、カードと詳細にジャンルを表示、ゲームライブラリと本棚から自分の NAS・サイト・自前の書庫（Alist、WebDAV、LAN 共有、OPDS、Komga、LANraragi）を検索してダウンロード、本棚の「発見」を入口に統一しウェブ小説を本棚に追加、フォルダごとのドラッグで取り込み、非表示のゲームが学習画面などに出ないよう修正"
+ },
+ {
+  "date": "2026-12-04",
+  "text": "1.4.30：指针停在点读框、胶囊、Alt+T 菜单、对话记录上时，滚轮、点击和按键不再推进游戏，ひぐらしのなく頃に奉（寒蝉鸣泣之时 奉）等 Unity 游戏和 KiriKiri 2 游戏都已覆盖；书架没有封面的书改用程序绘制的精装封面，筛选计数修正，漫画点读框不再盖住对白、框外起拖可选中整句；选区翻译按设置的引擎；第一次朗读不再等冷启动；日报排版修正。仅在开发者本地测试过，如还有问题请在「关于 → 一键上传问题反馈」告诉我们，会持续跟进修复",
+  "text_en": "1.4.30: with the pointer over the look-up card, capsule, Alt+T menu or backlog, the wheel, clicks and keys no longer advance the game, covering Unity games such as ひぐらしのなく頃に奉 (Higurashi When They Cry Hou) and KiriKiri 2 games; drawn covers for books without one, correct filter counts, the manga look-up card no longer covers the bubble and dragging from outside selects the whole line; selection translation uses the engine in settings; no wait for the first spoken look-up; daily news layout fixes. Tested only on the developer's machine; if anything goes wrong, tell us via About → Report a problem",
+  "text_ja": "1.4.30：タップ辞書・カプセル・Alt+T メニュー・バックログの上ではホイール・クリック・キーでゲームが進まないように（ひぐらしのなく頃に奉 などの Unity 作品と KiriKiri 2 作品に対応）、本棚の表紙なし本に描画した装丁を表示、絞り込みの件数を修正、漫画のタップ辞書が吹き出しを隠さないように・吹き出しの外からドラッグして一文を選択、選択翻訳は設定のエンジンを使用、初回の読み上げで待たないように、日報のレイアウトを修正"
+ },
+ {
+  "date": "2026-12-04",
+  "text": "1.4.29：「文库」改名「书架」，新增小说 / 漫画分类和类型、题材筛选；书架、漫画、日报的点读框和 Alt+T 完全一致，并加了同款胶囊；漫画识字改用开源漫画模型，竖排多列也按顺序成句，可以点字查词、跨列拖选；详情页和封面优化；ひぐらしのなく頃に奉（寒蝉鸣泣之时 奉）快进后不再显示脚本数据；自定义翻译提示词可再次修改；启动扫描不再卡顿。仅在开发者本地测试过，如还有问题请在「关于 → 一键上传问题反馈」告诉我们，会持续跟进修复",
+  "text_en": "1.4.29: \"Library\" is now \"Bookshelf\" with novel / manga categories and genre and theme filters; the look-up card in the bookshelf, manga reader and daily news matches Alt+T, with the same capsule; manga text recognition uses open-source manga models, reads vertical multi-column bubbles in order, and supports tapping and dragging across columns; better detail pages and covers; ひぐらしのなく頃に奉 (Higurashi When They Cry Hou) no longer shows script data after skipping; custom translation prompts can be edited again; no more freeze while scanning at start-up. Tested only on the developer's machine; if anything goes wrong, tell us via About → Report a problem",
+  "text_ja": "1.4.29：「文庫」を「本棚」に改名し、小説 / 漫画の分類とジャンル・テーマ絞り込みを追加、本棚・漫画・日報のタップ辞書を Alt+T と同じカードに統一し同じカプセルを追加、漫画の文字認識をオープンソースの漫画モデルに変更し縦書き複数行も正しい順に、文字タップと列をまたぐドラッグ選択に対応、詳細ページと表紙を改善、ひぐらしのなく頃に奉のスキップ後にスクリプトデータが出ないように、翻訳プロンプトを再編集できるように、起動時スキャンの固まりを解消"
+ },
+ {
+  "date": "2026-12-04",
+  "text": "1.4.28：修复 ひぐらしのなく頃に奉（寒蝉鸣泣之时 奉）正式版没有隐藏游戏原文、阅读层与原文重叠（1.4.27 漏带 Unity 文本插件）。热更新，重开 MeguLit 即可。仅在开发者本地测试过，如还有问题请在「关于 → 一键上传问题反馈」告诉我们，会持续跟进修复",
+  "text_en": "1.4.28: Higurashi When They Cry Hou hides the game's own text again (1.4.27 shipped without the Unity text plugin, so the reader overlapped it). Hot update: just restart MeguLit. Tested only on the developer's machine; if anything goes wrong, tell us via About → Report a problem",
+  "text_ja": "1.4.28：ひぐらしのなく頃に奉で原文が隠れず読書レイヤーと重なる問題を修正（1.4.27 に Unity テキストプラグインが含まれていなかったため）。ホットアップデートなので MeguLit を再起動するだけで適用されます"
+ },
+ {
+  "date": "2026-12-03",
+  "text": "1.4.27：ひぐらしのなく頃に奉（寒蝉鸣泣之时 奉）全章节、魔法少女ノ魔女裁判（魔法少女的魔女审判）、星空鉄道とシロの旅（星空列车与白的旅行）、制服カノジョ3（制服女友3）、陰キャラブコメ インシツマシマシ（孤僻爱情喜剧）等适配和修复；二十多个引擎改为按剧本指令读台词、说话人、注音和选项；阅读层日文字号固定，默认字体 Noto Sans JP / Noto Sans SC 随包自带，译文不再推走日文，支持游戏自带官中；Alt+T 菜单和图鉴文字可自定义；游戏档案让角色译名和术语前后一致；文库阅读器、PDF 和漫画点读；默认以管理员运行；双屏下教程不再卡住；新增 Windows 安装程序和国内下载镜像，更新失败会重开旧版。仅在开发者本地测试过，如还有问题请在「关于 → 一键上传问题反馈」告诉我们，会持续跟进修复",
+  "text_en": "1.4.27: support and fixes for Higurashi When They Cry Hou (every chapter), Magical Girl Witch Trials, Hoshizora Tetsudou to Shiro no Tabi, Seifuku Kanojo 3, Inkya Love Comedy Inshitsu Mashimashi and more; over twenty engines read lines, speakers, furigana and choices from script instructions; fixed-size Japanese in the reader, bundled Noto Sans JP / Noto Sans SC, translations no longer push the Japanese away, official in-game Chinese is used; customisable menu and encyclopedia text in Alt+T; game profiles keep names and terms consistent; library reader and tap-to-read for PDFs and manga; runs as administrator by default; the tour no longer gets stuck on dual monitors; new Windows installer and China download mirror, and a failed update reopens the old version. Tested only on the developer's machine; if anything goes wrong, tell us via About → Report a problem",
+  "text_ja": "1.4.27：ひぐらしのなく頃に奉（全章）・魔法少女ノ魔女裁判・星空鉄道とシロの旅・制服カノジョ3・陰キャラブコメ インシツマシマシ などの対応と修正、20 以上のエンジンでスクリプト命令から台詞・話者・ルビ・選択肢を取得、日本語の文字サイズを固定、Noto Sans JP / Noto Sans SC を同梱、訳文が日本語を押し出さないように、ゲーム内の公式中国語に対応、Alt+T でメニューと図鑑の文字をカスタマイズ、ゲームプロファイルで人名と用語を統一、ライブラリリーダーと PDF・漫画のタップ読み、既定で管理者として実行、デュアルモニターでチュートリアルが止まらないように、Windows インストーラーと中国向けミラーを追加、更新に失敗した場合は旧版を再起動"
+ },
+ {
   "date": "2026-11-28",
   "text": "1.4.26：新程序图标；游戏内新手引导；热键可自定义；胶囊可拖出游戏窗口；点读查词支持口语缩约和方言；台词按说话人上色、可分角色改色；选项译文和注音可调；新增文库和电子书阅读器；收藏和进度可同步到网页个人中心；零延迟翻译自动认出游戏目录里的汉化和官方多语言版；The Seed 新增 OZMAFIA!!、制服カノジョ3（制服女友3）、アイキス3 sexy、うみねこのなく頃に（海猫鸣泣之时）等；ISLAND 等台词折行和选项修复。仅在开发者本地测试过，如还有问题请在「关于 → 一键上传问题反馈」告诉我们，会持续跟进修复",
   "text_en": "1.4.26: new app icon; in-game first-run tour; custom hotkeys; the capsule can leave the game window; look-up understands colloquial contractions and dialect; lines coloured by speaker with per-character colours; adjustable option translations and furigana; new library and e-book reader; favourites and progress sync to the web profile; zero-latency translation finds Chinese patches and official multi-language folders; The Seed adds OZMAFIA!!, Seifuku Kanojo 3, Aikiss 3 sexy, Umineko and more; line-wrap and option fixes for ISLAND and others. Tested only on the developer's machine; if anything goes wrong, tell us via About → Report a problem",

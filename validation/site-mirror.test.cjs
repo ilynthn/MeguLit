@@ -1,5 +1,5 @@
-// Website download mirror (site/mirror): change detection, latest.json / releases.json shaping, and the site's
-// download source order. Pure functions only; the Worker I/O around them is not exercised here.
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Website download mirror, Worker routes and the site's download source order.
 const test=require('node:test'),assert=require('node:assert/strict'),path=require('node:path'),{pathToFileURL}=require('node:url');
 const { createHash } = require('node:crypto');
 const load=p=>import(pathToFileURL(path.join(__dirname,'..',p)).href);
@@ -149,7 +149,8 @@ test('the mirror leaves latest.json alone when the EXE bytes do not match GitHub
  const name = 'MeguLit-v1.2.8-win-x64-setup.exe';
  const url = 'https://github.com/ilynthn/MeguLit/releases/download/v1.2.8/' + name;
  r.assets.push({ name, size: setupBytes.length, digest: 'sha256:' + sha(setupBytes), browser_download_url: url });
- const objects = new Map();
+ const privateFile = `files/${SHA_B}/MeguLit-macOS-Intel.zip`;
+ const objects = new Map([[privateFile, 'private ZIP']]);
  const bucket = {
   get: async (key, options) => {
    const value = objects.get(key);
@@ -199,12 +200,76 @@ test('the mirror leaves latest.json alone when the EXE bytes do not match GitHub
  assert.equal(latest.setup.sha256, sha(setupBytes));
  assert.equal(objects.get(latest.setup.key), setupBytes);
  assert.equal(objects.get(latest.key), zipBytes);
+ assert.equal(objects.get(privateFile), 'private ZIP');
+ for (const manifest of ['latest.json', 'releases.json']) {
+  assert.doesNotMatch(objects.get(manifest), /MeguLit-macOS|SHA256SUMS/);
+ }
  const file = 'https://dl.megulit.com/' + latest.setup.key;
  const head = await worker.fetch(new Request(file, { method: 'HEAD' }), env, {});
  assert.equal(head.status, 200);
  assert.equal(head.headers.get('content-disposition'), 'attachment; filename="' + name + '"');
+ assert.equal(head.headers.get('cache-control'), 'public, max-age=31536000, immutable');
  assert.equal(head.headers.get('content-length'), String(setupBytes.length));
  const partial = await worker.fetch(new Request(file, { headers: { range: 'bytes=0-4' } }), env, {});
  assert.equal(partial.status, 206);
  assert.equal(await partial.text(), 'setup');
+});
+
+test('Mac testers can read the four named files and resume downloads until the objects are removed', async () => {
+ const worker = (await load('site/mirror/src/index.mjs')).default;
+ const names = ['MeguLit-macOS-ARM64.zip', 'MeguLit-macOS-Intel.zip', 'MeguLit-macOS-Install.md', 'SHA256SUMS.txt'];
+ const prefix = 'files/' + SHA_B + '/';
+ const files = new Map(names.map(name => [prefix + name, 'fixture-' + name]));
+ const env = { BUCKET: { async get(key, { range, onlyIf }) {
+  const bytes = files.get(key);
+  if (!bytes) return null;
+  const obj = { size: bytes.length, httpEtag: '"test"', writeHttpMetadata(headers) {
+   headers.set('cache-control', 'public, max-age=31536000, immutable');
+  } };
+  if (onlyIf.get('if-none-match') === obj.httpEtag) return obj;
+  if (range.get('range') === 'bytes=2-4') return { ...obj, range: { offset: 2, length: 3 }, body: bytes.slice(2, 5) };
+  return { ...obj, body: bytes };
+ } } };
+ const read = (name, init) => {
+  const request = new Request('https://dl.megulit.com/' + prefix + name, init);
+  return worker.fetch(request, env, {});
+ };
+ for (const name of names) {
+  const response = await read(name);
+  assert.equal(response.status, 200, name);
+  assert.equal(await response.text(), files.get(prefix + name));
+  assert.equal(response.headers.get('content-disposition'), 'attachment; filename="' + name + '"');
+  assert.equal(response.headers.get('cache-control'), 'private, no-store');
+  assert.match(response.headers.get('x-robots-tag'), /noindex/);
+ }
+ const name = names[0];
+ const head = await read(name, { method: 'HEAD' });
+ assert.equal(head.status, 200);
+ assert.equal(head.headers.get('content-length'), String(files.get(prefix + name).length));
+ assert.equal(await head.text(), '');
+ const partial = await read(name, { headers: { range: 'bytes=2-4' } });
+ assert.equal(partial.status, 206);
+ assert.equal(await partial.text(), 'xtu');
+ assert.equal(partial.headers.get('content-range'), 'bytes 2-4/' + files.get(prefix + name).length);
+ const unchanged = await read(name, { headers: { 'if-none-match': '"test"' } });
+ assert.equal(unchanged.status, 304);
+ assert.equal(unchanged.headers.get('cache-control'), 'private, no-store');
+ files.delete(prefix + name);
+ const removed = await read(name);
+ assert.equal(removed.status, 404);
+ assert.equal(removed.headers.get('cache-control'), 'private, no-store');
+});
+
+test('Mac test downloads reject other names, directory listings and write methods before reading storage', async () => {
+ const worker = (await load('site/mirror/src/index.mjs')).default;
+ const origin = 'https://dl.megulit.com/files/';
+ const name = 'MeguLit-macOS-ARM64.zip';
+ const fetchFile = (path, method = 'GET') => worker.fetch(new Request(origin + path, { method }), {}, {});
+ for (const path of [SHA_B + '/', SHA_B + '/other.zip', SHA_B + '/nested/' + name,
+  SHA_B + '/' + name + '/', SHA_B.slice(1) + '/' + name, SHA_B.toUpperCase() + '/' + name]) {
+  assert.equal((await fetchFile(path)).status, 404, path);
+ }
+ for (const method of ['POST', 'PUT', 'PATCH', 'DELETE']) {
+  assert.equal((await fetchFile(SHA_B + '/' + name, method)).status, 405, method);
+ }
 });

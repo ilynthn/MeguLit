@@ -13,7 +13,7 @@ const readiness=require('../services/game-readiness.cjs'),processes=require('../
 function setup(t,{steam=false}={}){
   const dir=fs.mkdtempSync(path.join(root,'game-')),exe=path.join(dir,'Novel.exe');
   fs.writeFileSync(exe,'MZ');
-  const game={id:'novel',title:'Novel',executable:exe,original:JSON.stringify({library:{engine:'Unity (Higurashi)',localeMode:'off'}})};
+  const game={id:'novel',title:'Novel',executable:exe,original:JSON.stringify({vndbManual:'v123',library:{engine:'Unity (Higurashi)',localeMode:'off'}})};
   const db={prepare(sql){
     if(sql.startsWith('SELECT * FROM games'))return {get:()=>({...game})};
     return {get:()=>undefined,run(){},all:()=>[]};
@@ -56,7 +56,7 @@ test('a Unity shadow start binds the session to the shadow program and reports a
   t.mock.method(readiness,'startProcess',async exe=>{bound.push([exe,components.forGame(exe)===s.component]);return {pid:41,exit:{code:1,signal:null}};});
   t.mock.method(readiness,'waitForVisibleGame',async()=>{throw Object.assign(Error('GAME_PROCESS_EXITED'),{exitedAt:Date.now()});});
   await assert.rejects(launch(s.db,s.game.id,s.runtime),/GAME_PROCESS_EXITED/);
-  assert.deepEqual(s.started.map(a=>a.slice(1)),[[s.exe,'Unity (Higurashi)']]);
+  assert.deepEqual(s.started.map(([,exe,engine,options])=>[exe,engine,options.resolveWork()]),[[s.exe,'Unity (Higurashi)','v123']]);
   assert.deepEqual(bound,[[shadow,true]]);
   assert.deepEqual(s.stages,['plugin-start']);
   assert.equal(components.forGame(shadow),undefined);

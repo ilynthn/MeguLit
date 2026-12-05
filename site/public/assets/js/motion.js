@@ -40,6 +40,14 @@ export function onVisibleScroll(element, paint) {
   });
 }
 
+// The visitor is at rest after 3 s without pointer, key or scroll input, and whenever the page is hidden.
+export const atRest = () => document.documentElement.classList.contains('decor-rest');
+export function onRest(update) {
+  const notify = () => update(atRest());
+  document.addEventListener('megulit:decor', notify);
+  return () => document.removeEventListener('megulit:decor', notify);
+}
+
 export function prepareDecorations() {
   const root = document.documentElement;
   let timer = 0, until = 0;

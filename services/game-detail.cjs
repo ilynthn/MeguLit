@@ -73,8 +73,8 @@ function collected(db,id){
    word with its lookup count; looked-up surfaces that were never saved come back as lookup-only rows for that filter. */
 function studyWords(db,root){
  const words=db.prepare(`SELECT v.id,v.spelling,v.reading,v.definitions,v.status,v.created_at,COUNT(e.id) met,MIN(e.created_at) first_at,MAX(e.created_at) last_at
-  FROM vocabulary v LEFT JOIN examples e ON e.word_id=v.id GROUP BY v.id ORDER BY COALESCE(MAX(e.created_at),v.created_at) DESC,v.id DESC LIMIT 5000`).all();
- const groups=db.prepare('SELECT status,COUNT(*) n FROM vocabulary GROUP BY status').all();
+  FROM visible_vocabulary v LEFT JOIN visible_examples e ON e.word_id=v.id GROUP BY v.id ORDER BY COALESCE(MAX(e.created_at),v.created_at) DESC,v.id DESC LIMIT 5000`).all();
+ const groups=db.prepare('SELECT status,COUNT(*) n FROM visible_vocabulary GROUP BY status').all();
  const counts={total:groups.reduce((a,g)=>a+g.n,0),byStatus:Object.fromEntries(groups.map(g=>[g.status,g.n]))};
  const byWord=new Map(words.map(w=>[w.id,w])),titles=new Map(db.prepare('SELECT id,title FROM games').all().map(g=>[g.id,g.title]));
  const {bookIdOf,bookTitleOf}=require('./learning-books.cjs');
@@ -82,7 +82,7 @@ function studyWords(db,root){
   at:e.created_at,gameId:e.game_id||'',game:titles.get(e.game_id)||'',bookId:e.book_id,bookTitle:e.book_title,bookAvailable:!!e.book_available});
  for(const e of db.prepare(`SELECT e.word_id,e.text,e.translation,e.highlight_start,e.highlight_end,e.created_at,e.game_id,
   ${bookIdOf('e.')} book_id,COALESCE(n.title,${bookTitleOf('e.')}) book_title,n.status='active' book_available
-  FROM examples e LEFT JOIN novels n ON n.id=${bookIdOf('e.')} ORDER BY e.created_at,e.id`).iterate()){
+  FROM visible_examples e LEFT JOIN novels n ON n.id=${bookIdOf('e.')} ORDER BY e.created_at,e.id`).iterate()){
   const w=byWord.get(e.word_id);if(!w)continue;w.first??=line(e);w.latest=line(e);(w.times??=[]).push(e.created_at);if(w.times.length>200)w.times.shift();}
  translate(db,words.flatMap(w=>[w.first,w.latest]));
  let jlpt=null;try{jlpt=require('./learning-insights.cjs').loadJlpt();}catch{}
@@ -100,7 +100,7 @@ function detail(db,root,id,locale){const {row,original}=record(db,id),game=store
  const recentLines=db.prepare("SELECT text,read_at FROM reading_events WHERE game_id=? AND length(trim(text))>=6 ORDER BY read_at DESC,id DESC LIMIT 12").all(id).reverse();
  const count=db.prepare('SELECT COUNT(*) sessions FROM reading_sessions WHERE game_id=?').get(id);
  const launchIssue=require('./game-language.cjs').originalExecutable(db,id,root).blocked?'JAPANESE_EXECUTABLE_REQUIRED':require('./locale-launch.cjs').requiresAdministrator(row.executable)?'GAME_ELEVATION_REQUIRED':'';
- const identity=workIdentity(root,row,original);game.vndbId=identity.vndbId;let reception=store.readJSON(path.join(root,'data/config/game-reception.json'))[id];if(reception&&identity.appid&&reception.vndb?.url!=='https://vndb.org/'+identity.vndbId)reception={...reception,vndb:null};return {game,launchIssue,reception:reception?{...reception,reviews:reception.reviews?.[locale]||[]}:null,...synopsisViews(root,row,original,locale,identity),info:{runtimeProfile:require('./library-profile.cjs').forGame(row,original),zeroLatency:(()=>{try{return require('./original-text.cjs').brief(root,id);}catch{return 'unknown';}})(),names:Array.isArray(library.names)?library.names:[],source:row.source,executable:row.executable,status:row.status,appid:library.appid||'',vndbId:identity.vndbId,developer:media.developer||library.developer||'',released:media.release_date||library.release_date||''},sessions,words,sentences,recentLines,homeLines:(()=>{try{return require('./home-lines.cjs').chosen(root,id);}catch{return [];}})(),homeAuto:(()=>{try{return require('./home-lines.cjs').auto(db,id);}catch{return null;}})(),counts:{sessions:count.sessions,sentences:db.prepare('SELECT COUNT(*) n FROM saved_sentences WHERE game_id=?').get(id).n,words:wordCounts}};
+ const identity=workIdentity(root,row,original);game.vndbId=identity.vndbId;let reception=store.readJSON(path.join(root,'data/config/game-reception.json'))[id];if(reception&&identity.appid&&reception.vndb?.url!=='https://vndb.org/'+identity.vndbId)reception={...reception,vndb:null};return {game,workLabels:require('./game-metadata.cjs').labels,launchIssue,reception:reception?{...reception,reviews:reception.reviews?.[locale]||[]}:null,...synopsisViews(root,row,original,locale,identity),info:{runtimeProfile:require('./library-profile.cjs').forGame(row,original),zeroLatency:(()=>{try{return require('./original-text.cjs').brief(root,id);}catch{return 'unknown';}})(),names:Array.isArray(library.names)?library.names:[],source:row.source,executable:row.executable,status:row.status,appid:library.appid||'',vndbId:identity.vndbId,developer:media.developer||library.developer||'',released:media.release_date||library.release_date||''},sessions,words,sentences,recentLines,homeLines:(()=>{try{return require('./home-lines.cjs').chosen(root,id);}catch{return [];}})(),homeAuto:(()=>{try{return require('./home-lines.cjs').auto(db,id);}catch{return null;}})(),counts:{sessions:count.sessions,sentences:db.prepare('SELECT COUNT(*) n FROM saved_sentences WHERE game_id=?').get(id).n,words:wordCounts}};
 }
 async function refreshSynopsis(db,root,id,locale,synopses){
  const {row,original}=record(db,id),identity=workIdentity(root,row,original);
@@ -110,4 +110,4 @@ async function refreshSynopsis(db,root,id,locale,synopses){
  const current=record(db,id);
  return synopsisViews(root,current.row,current.original,locale).synopsis;
 }
-module.exports={detail,refreshSynopsis,studyWords};
+module.exports={detail,refreshSynopsis,studyWords,workIdentity};

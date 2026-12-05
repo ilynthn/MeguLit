@@ -25,7 +25,7 @@ html:not(#dc1):not(#dc2):not(#dc3):not(#dc4):not(#dc5):not(#dc6):not(#dc7):not(#
 & .esr-k{position:relative;margin:0;padding-left:14px;font:500 12px/1.45 var(--dc-mono)!important;letter-spacing:.12em;color:var(--dc-mute)}
 & .esr-k::before{content:"";position:absolute;left:0;top:.35em;width:7px;height:.8em;border-left:1px solid currentColor;border-bottom:1px solid currentColor}
 & .esr-tot b{font:800 44px/.9 var(--dc-mono)!important;letter-spacing:-.02em;color:var(--g-gold);font-variant-numeric:tabular-nums}
-& .esr-f{display:flex;gap:26px;padding-bottom:2px}
+& .esr-f{display:flex;flex-wrap:wrap;gap:0 22px;padding-bottom:2px}
 & .esr-fb{appearance:none;display:inline-flex;align-items:baseline;gap:6px;margin:0;padding:10px 0 11px;border:0;border-radius:0;background:none;box-shadow:none;cursor:pointer;
  font:700 15px/1 var(--dc-sans)!important;letter-spacing:.04em;color:var(--dc-mute);transition:color .2s var(--g-ease)}
 & .esr-fb b{font:500 13px/1 var(--dc-mono)!important;color:var(--dc-mute);font-variant-numeric:tabular-nums}

@@ -8,6 +8,9 @@ const { label, titleFromChapters } = require('./editions.cjs');
 const { searchKey } = require('./search-titles.cjs');
 const { openStore } = require('../store.cjs');
 const { api: endpoint, routedFetch, searchOptions } = require('./bangumi-network.cjs');
+const classification = require('./classification.cjs');
+const aozoraEditions = require('./aozora-editions.cjs');
+const { simplify } = require('./forms.cjs');
 
 const coverLimit = 600 * 1024;
 const text = (value, max = 250) => typeof value === 'string' ? value.trim().slice(0, max) : '';
@@ -41,6 +44,9 @@ function normalizeSubject(raw) {
     author: fact(['作者', '原作', '著者']), illustrator: fact(['插图', '插画', 'イラスト', '挿絵']),
     publisher: fact(['出版社', '出版', '発行所', 'レーベル']), isbn: isbnOf(fact(['ISBN', 'ISBN-13', 'ISBN13'])),
     summary: text(raw.summary, 6500), platform: text(raw.platform, 45),
+    artist: fact(['作画', '漫画', '作画・漫画']), label: fact(['レーベル', '文库', '文庫', '书系']), serial: fact(['连载杂志', '連載誌', '掲載誌']),
+    volumes: fact(['册数', '卷数', '巻数']), ended: text(fact(['结束', '完结']), 25),
+    tags: (Array.isArray(raw.tags) ? raw.tags : []).filter(tag => tag?.count >= 3).map(tag => text(tag.name, 30)).filter(Boolean).slice(0, 16),
     coverUrl: coverUrl(raw.images?.common) || coverUrl(raw.images?.medium) || coverUrl(raw.images?.large),
     score: votes && rating > 0 && rating <= 10 ? rating : null, votes
   };
@@ -71,9 +77,32 @@ function providerOf(request) {
   return provider;
 }
 
-function catalogResults(source, provider, query, refresh = false) {
-  const lookup = () => catalogs.get(provider).search(source, query);
-  return refresh ? lookup() : source.cached(`novel:${provider}:search:${query}`, 5 * 60_000, lookup);
+function catalogResults(source, provider, query, refresh = false, options) {
+  const lookup = () => catalogs.get(provider).search(source, query, options);
+  return refresh ? lookup() : source.cached(`novel:${provider}:search:${options ? JSON.stringify(options) : ''}${query}`, 5 * 60_000, lookup);
+}
+
+/* 分类只读已经配好的书目，结果写进 megulit.sqlite，书架离线也能筛。 */
+function reclassify(db, root, id) {
+  const row = db.prepare("SELECT id,local_path,original,word_count FROM novels WHERE id=? AND status='active'").get(id);
+  if (row) classification.saveAuthority(db, root, row, { anilist: readOnlineInfo(root, id, 'anilist'),
+    bangumi: readOnlineInfo(root, id), ndc: readOnlineInfo(root, id, 'ndc') });
+}
+
+/* 作品的 NDC：国会图书馆按书名（有作者时加作者）检索到的各版本里占多数的分类。
+   有正文的书不采信漫画改编的分类；没有作者可限定时只算书名对得上的条目。 */
+async function workNdc(source, book, textual) {
+  const title = titleParts(book.title).base;
+  const candidates = await catalogResults(source, 'ndl', title, false, book.author ? { creator: book.author } : undefined);
+  const votes = new Map();
+  for (const item of candidates) {
+    const kind = classification.ndcClass(item.ndc).kind;
+    if (!kind || (textual && kind === 'comic') || (!book.author && !bestMatch({ title }, [item]))) continue;
+    const code = kind === 'comic' ? '726.1' : item.ndc.slice(0, 3);
+    votes.set(code, (votes.get(code) || 0) + 1);
+  }
+  const code = [...votes].sort((a, b) => b[1] - a[1])[0]?.[0];
+  return code ? { recordId: code, ndc: code, title, url: 'https://ndlsearch.ndl.go.jp/' } : null;
 }
 
 function getSubject(source, id, refresh = false) {
@@ -120,8 +149,24 @@ function libraryImageUrl(value) {
   return '';
 }
 
+/* 近乎空白的封面（Open Library 上只有一页白纸的扫描件）：JPEG 压得极小，每个像素不到 0.05 字节而且整张不到 4 KB。
+   正常封面哪怕只有 144×204 也有近 10 KB。只认 JPEG：其他格式的空白图没见过。 */
+function blankCover(bytes) {
+  if (bytes.length >= 4096 || bytes[0] !== 0xff || bytes[1] !== 0xd8) return false;
+  for (let i = 2; i + 9 < bytes.length;) {
+    if (bytes[i] !== 0xff) { i++; continue; }
+    const marker = bytes[i + 1];
+    if (marker >= 0xc0 && marker <= 0xcf && ![0xc4, 0xc8, 0xcc].includes(marker)) {
+      const pixels = bytes.readUInt16BE(i + 5) * bytes.readUInt16BE(i + 7);
+      return pixels >= 120 * 120 && bytes.length / pixels < .05;
+    }
+    i += 2 + bytes.readUInt16BE(i + 2);
+  }
+  return false;
+}
+
 async function fetchCover(source, image, provider = 'bangumi') {
-  const allowed = provider === 'openlibrary' ? libraryImageUrl : coverUrl;
+  const allowed = provider === 'chikuma' ? aozoraEditions.imageUrl : provider === 'openlibrary' ? libraryImageUrl : coverUrl;
   let url = allowed(image);
   let res;
   const signal = AbortSignal.timeout(provider === 'bangumi' ? 15000 : 7000);
@@ -150,6 +195,8 @@ async function fetchCover(source, image, provider = 'bangumi') {
   }
   const bytes = Buffer.concat(chunks, count);
   if (!imageExt(bytes) || count < 512) throw Error('NOVEL_ONLINE_COVER');
+  /* 一张近乎空白的图不是封面：当作这个来源没有封面 */
+  if (blankCover(bytes)) return null;
   return bytes;
 }
 
@@ -173,7 +220,9 @@ async function save(db, root, runtime, id, request) {
     if (!match) throw Error('NOVEL_ONLINE_NOT_BOOK');
     const record = await (catalogs.get(provider).expand?.(source, match) || match);
     if (refresh && readOnlineInfo(root, id, provider)?.recordId !== recordId) throw Error('NOVEL_ONLINE_SELECT_BOOK');
-    return setOnlineInfo(db, root, id, { ...record, matchQuery: query, fetchedAt: Date.now() }, null, provider);
+    const saved = setOnlineInfo(db, root, id, { ...record, matchQuery: query, fetchedAt: Date.now() }, null, provider);
+    reclassify(db, root, id);
+    return saved;
   }
   const subjectId = refresh ? current?.subjectId : asId(request.subjectId);
   if (!subjectId) throw Error('NOVEL_ONLINE_SELECT_BOOK');
@@ -186,15 +235,19 @@ async function save(db, root, runtime, id, request) {
     })
     : null;
   if (refresh && readOnlineInfo(root, id)?.subjectId !== subjectId) throw Error('NOVEL_ONLINE_SELECT_BOOK');
-  return setOnlineInfo(db, root, id, {
+  const saved = setOnlineInfo(db, root, id, {
     ...record,
     coverFile: refresh ? current?.coverFile || '' : '',
     fetchedAt: Date.now()
   }, bytes);
+  reclassify(db, root, id);
+  return saved;
 }
 
 function clear(db, root, id, request) {
-  return setOnlineInfo(db, root, id, null, null, providerOf(request));
+  const cleared = setOnlineInfo(db, root, id, null, null, providerOf(request));
+  reclassify(db, root, id);
+  return cleared;
 }
 
 async function reviews(db, root, runtime, id, request) {
@@ -237,10 +290,24 @@ async function reviews(db, root, runtime, id, request) {
 const queues = new WeakMap();
 const errorRetry = 20 * 60_000;
 const emptyRetry = 7 * 24 * 60 * 60_000;
+/* 配错版本、空白封面的校正版本号：记在每本书的补全状态里。状态里没有这个号（或号旧）的书——包括早就补全完、
+   各来源都不再重查的旧书——要再排一次队，让 enrich 把以前存下的错条目和空白封面作废。 */
+const editionCheck = 2;
+const uncorrected = state => Boolean(state) && state.editionCheck !== editionCheck;
+/* 这本书要不要排进补全队列里重新校正（schedule、classify 共用）：有补全状态，但还没按当前版本校正过 */
+const lookupDue = state => uncorrected(state);
 const eligible = status => !status || status.status === 'pending' ||
   (status.status === 'failed' && Date.now() - status.at >= errorRetry) ||
   (status.status === 'missing' && Date.now() - status.at >= emptyRetry) ||
   (status.status === 'disabled' && Boolean(process.env.MEGULIT_SHLIBRARY_API_KEY?.trim()));
+
+function needsGenreTags(record, status) {
+  return Boolean(asId(record?.subjectId)) && !Array.isArray(record.tags) && !(status?.tagsRetryAt > Date.now());
+}
+function oldGenresDue(root, id, state) {
+  const status = state?.sources?.bangumi;
+  return status?.status === 'matched' && needsGenreTags(readOnlineInfo(root, id), status);
+}
 
 const communityMatchVersion = 3;
 const sourceEligible = (provider, status) => eligible(status) ||
@@ -255,12 +322,12 @@ function queueFor(runtime) {
 function activeBook(root, id, run) {
   const db = openStore(root);
   try {
-    const book = db.prepare("SELECT id,title,author,original,source,cover,local_path FROM novels WHERE id=? AND status='active'").get(id);
+    const book = db.prepare("SELECT id,title,author,original,source,cover,local_path,word_count FROM novels WHERE id=? AND status='active'").get(id);
     return book ? run(db, book) : null;
   } finally { db.close(); }
 }
 
-const providerKeys = ['bangumi', ...catalogs.keys(), 'moegirl', 'weread', ...chineseReviews.keys()];
+const providerKeys = ['bangumi', ...catalogs.keys(), 'ndc', 'moegirl', 'weread', ...chineseReviews.keys()];
 
 async function communitySeries(source, title) {
   const local = label(title);
@@ -287,38 +354,50 @@ async function communitySeries(source, title) {
   });
 }
 
-async function matchCatalog(source, provider, book, aliases = []) {
+async function matchCatalog(source, provider, book, aliases = [], options) {
   const local = titleParts(book.title);
-  const get = query => provider === 'bangumi' ? searchBangumi(source, query, true) : catalogResults(source, provider, query);
+  /* options.accept（只有 Bangumi 用）：这本书不该配的条目，例如有正文的文件配到漫画改编版 */
+  const accept = provider === 'bangumi' && typeof options?.accept === 'function' ? options.accept : () => true;
+  const get = async query => provider === 'bangumi' ? (await searchBangumi(source, query, true)).filter(accept)
+    : catalogResults(source, provider, query, false, options);
   const titles = [local.title, ...aliases, ...(provider === 'bangumi' ? [] : [local.base])];
   const queries = [...new Set([book.isbn, ...titles].map(query => text(query, 180)).filter(Boolean))];
-  let best;
-  for (const query of queries.slice(0, 4)) {
-    let candidates;
-    try { candidates = await get(query); }
-    catch (error) {
-      if (!best) throw error;
-      break;
+  /* 搜索结果的摘要常常不带平台和作者，要看完整条目才知道是改编版或别人的同名书。被拒的那一条记下来，
+     在剩下的候选里接着找（搜索结果有缓存，不会重复请求），不因为排第一的不对就整本放弃。 */
+  const refused = new Set();
+  for (let attempt = 0; attempt < 5; attempt++) {
+    let best;
+    for (const query of queries.slice(0, 4)) {
+      let candidates;
+      try { candidates = await get(query); }
+      catch (error) {
+        if (!best) throw error;
+        break;
+      }
+      const match = bestMatch(book, candidates.filter(candidate => !refused.has(candidate.subjectId)), aliases);
+      if (!match) continue;
+      if (!best || match.matchScore > best.matchScore) best = { ...match, matchQuery: query };
+      if (best.matchScore >= 2 || (!book.isbn && best.matchScore >= 1.199)) break;
     }
-    const match = bestMatch(book, candidates, aliases);
-    if (!match) continue;
-    if (!best || match.matchScore > best.matchScore) best = { ...match, matchQuery: query };
-    if (best.matchScore >= 2 || (!book.isbn && best.matchScore >= 1.199)) break;
+    if (!best) return null;
+    if (provider !== 'bangumi') return catalogs.get(provider).expand?.(source, best) || best;
+    const complete = await getSubject(source, best.subjectId).catch(() => null);
+    if (!complete) return best;
+    const verified = accept(complete) && bestMatch(book, [complete], aliases);
+    if (verified) return { ...verified, matchQuery: best.matchQuery };
+    refused.add(best.subjectId);
   }
-  if (!best) return null;
-  if (provider !== 'bangumi') return catalogs.get(provider).expand?.(source, best) || best;
-  const complete = await getSubject(source, best.subjectId).catch(() => null);
-  if (!complete) return best;
-  const verified = bestMatch(book, [complete], aliases);
-  return verified ? { ...verified, matchQuery: best.matchQuery } : null;
+  return null;
 }
 
 async function retryBangumi(db, root, runtime, id) {
   requireBook(db, id);
-  const book = db.prepare('SELECT id,title,author,source,cover,local_path,original FROM novels WHERE id=?').get(id);
+  /* word_count：以图为主的 EPUB / 压缩包漫画靠「字数 ÷ 图片数」认出来（classification.fileKind），和后台补全用同一行数据 */
+  const book = db.prepare('SELECT id,title,author,source,cover,local_path,original,word_count FROM novels WHERE id=?').get(id);
   try { book.isbn = isbnOf(JSON.parse(book.original || '{}').isbn); } catch { book.isbn = ''; }
   const source = bangumiSource(root, network(runtime), true);
-  const record = await matchCatalog(source, 'bangumi', book);
+  const textual = classification.textual(root, book);
+  const record = await matchCatalog(source, 'bangumi', book, [], { accept: candidate => !wrongEdition(book, textual, candidate) });
   if (!record) return { matched: false };
   const cover = canFetchCover(book) && record.coverUrl ? await fetchCover(source, record.coverUrl).catch(() => null) : null;
   requireBook(db, id);
@@ -333,6 +412,20 @@ async function retryBangumi(db, root, runtime, id) {
 }
 
 const titleKey = value => titleParts(value).title.toLowerCase().replace(/[^\p{L}\p{N}]/gu, '');
+/* 同名不同书：文件和条目都写了作者，而且都是日文 / 中文写法，却互不包含（《吾輩は猫である》配到别人写的同名小说）。
+   一边是罗马字时不比：译名对不上不等于不是同一个人。 */
+const cjk = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}]/u;
+function otherAuthor(book, record) {
+  /* 同一个人的名字，中文版写简体、书目写日文新字体或繁体（东野圭吾 / 東野圭吾）：先按 forms.cjs 的对照表统一字形。
+     表里没收的字仍可能不同，所以只有两个名字大半不重合才算另一个人。 */
+  const mine = simplify(titleKey(book?.author)), theirs = simplify(titleKey(record?.author));
+  if (!mine || !theirs || !cjk.test(mine) || !cjk.test(theirs) || mine.includes(theirs) || theirs.includes(mine)) return false;
+  const [short, long] = [...mine].length <= [...theirs].length ? [mine, theirs] : [theirs, mine];
+  const shared = [...short].filter(char => long.includes(char)).length;
+  return shared * 2 < [...short].length;
+}
+/* 自动配 Bangumi 时不采信的条目：有正文的文件配到漫画改编版，或者同名不同作者 */
+const wrongEdition = (book, textual, record) => classification.adaptation(textual, record) || otherAuthor(book, record);
 
 function coverMatches(book, record) {
   if (!record) return false;
@@ -362,17 +455,37 @@ async function enrich(root, runtime, id) {
   const states = {};
   const pending = [];
   const records = {};
-  const last = lookupState(root, id);
+  const textual = classification.textual(root, book);
+  const adaptation = record => wrongEdition(book, textual, record);
+  let last = lookupState(root, id);
+  /* 以前配上的漫画改编版 / 同名不同作者的条目、存下的空白封面作废，这一轮重新找（文件留着：别的记录可能还指着它） */
+  const stale = adaptation(readOnlineInfo(root, id));
+  const savedCover = last?.cover?.file && require('node:path').join(root, 'data', 'novel-assets', id, last.cover.file);
+  let blank = false;
+  try { blank = Boolean(savedCover) && blankCover(require('node:fs').readFileSync(savedCover)); } catch {}
+  if (stale || blank) {
+    activeBook(root, id, db => {
+      if (stale) setOnlineInfo(db, root, id, null, null, 'bangumi');
+      const sources = { ...last?.sources };
+      if (stale) delete sources.bangumi;
+      const dropCover = blank || (stale && last?.cover?.provider === 'bangumi');
+      last = lookupState(root, id, { ...last, sources, cover: dropCover ? undefined : last?.cover });
+    });
+  }
   const prior = last?.sources || {};
   let cover = last?.cover;
-  const fetchMissingCover = canFetchCover(book) && eligible(cover) && !readOnlineInfo(root, id)?.coverFile;
+  const checkSource = uncorrected(last) && !cover?.file && aozoraEditions.candidate(book);
+  const fetchMissingCover = canFetchCover(book) && (eligible(cover) || checkSource) && !readOnlineInfo(root, id)?.coverFile;
   if (fetchMissingCover) cover = { status: 'pending', at: Date.now() };
   for (const provider of providerKeys) {
     const record = readOnlineInfo(root, id, provider);
     if (record) {
       records[provider] = record;
       states[provider] = { ...prior[provider], status: 'matched', at: prior[provider]?.at || record.fetchedAt || Date.now() };
-      if (chineseReviews.has(provider) && sourceEligible(provider, prior[provider])) pending.push(provider);
+      if (provider === 'bangumi' && needsGenreTags(record, prior[provider])) {
+        pending.push(provider);
+        states[provider].status = 'pending';
+      } else if (chineseReviews.has(provider) && sourceEligible(provider, prior[provider])) pending.push(provider);
     } else if (provider === 'shlibrary' && !process.env.MEGULIT_SHLIBRARY_API_KEY?.trim()) {
       states[provider] = { status: 'disabled', at: Date.now() };
     } else if (sourceEligible(provider, prior[provider])) {
@@ -382,7 +495,7 @@ async function enrich(root, runtime, id) {
       states[provider] = prior[provider];
     }
   }
-  const snapshot = () => ({ sources: states, cover,
+  const snapshot = () => ({ sources: states, cover, editionCheck,
     pending: cover?.status === 'pending' || pending.length > 0 });
   lookupState(root, id, snapshot());
 
@@ -401,25 +514,38 @@ async function enrich(root, runtime, id) {
     activeBook(root, id, db => {
       const current = readOnlineInfo(root, id, provider);
       const refreshFailed = Boolean(current && status === 'failed');
-      const update = record && (!current || (chineseReviews.has(provider) &&
-        current.recordId === records[provider]?.recordId && current.fetchedAt === records[provider]?.fetchedAt));
+      const bound = records[provider];
+      const sameRecord = current && bound && current.fetchedAt === bound.fetchedAt &&
+        (provider === 'bangumi' ? current.subjectId === bound.subjectId : current.recordId === bound.recordId);
+      const update = record && (!current ? !bound : sameRecord && (provider === 'bangumi' || chineseReviews.has(provider)));
       if (update) setOnlineInfo(db, root, id, records[provider] = { ...current, ...record, fetchedAt: Date.now() }, null, provider);
       else if (current) records[provider] = current;
       if (records[provider]) status = 'matched';
-      states[provider] = { status, at: Date.now(), ...(chineseReviews.has(provider) ? { matchVersion: communityMatchVersion, refreshFailed } : {}) };
+      states[provider] = { status, at: Date.now(), ...(provider === 'bangumi' && refreshFailed ? { tagsRetryAt: Date.now() + errorRetry } : {}),
+        ...(chineseReviews.has(provider) ? { matchVersion: communityMatchVersion, refreshFailed } : {}) };
       pending.splice(pending.indexOf(provider), 1);
       lookupState(root, id, snapshot());
     });
   }
-  const bangumi = fill('bangumi', () => matchCatalog(bangumiSourceForBook, 'bangumi', book));
+  const bangumi = fill('bangumi', async () => {
+    if (!records.bangumi) return matchCatalog(bangumiSourceForBook, 'bangumi', book, [], { accept: record => !adaptation(record) });
+    const detail = await getSubject(bangumiSourceForBook, records.bangumi.subjectId, true);
+    if (detail.subjectId !== records.bangumi.subjectId || adaptation(detail)) throw Error('NOVEL_ONLINE_NOT_BOOK');
+    return { tags: detail.tags };
+  });
   const ndl = fill('ndl', () => matchCatalog(source, 'ndl', book));
   const openLibrary = fill('openlibrary', () => matchCatalog(source, 'openlibrary', book));
+  // AniList lists whole series, so it is asked for the title without the volume. A file with body text can only be the novel.
+  const anilist = fill('anilist', () => matchCatalog(source, 'anilist', { ...book, title: titleParts(book.title).base, isbn: '' }, [],
+    textual ? { formats: ['NOVEL'] } : undefined));
+  const ndc = fill('ndc', () => workNdc(source, book, textual));
   const coverJob = fetchMissingCover && (async () => {
-    // Both routes use the existing catalog identities. A network timeout on one route must not block the other.
-    const options = [
+    const edition = await aozoraEditions.sourceEdition(book);
+    // Only an identified print source takes precedence over the ordinary catalogue matches.
+    const options = edition ? [{ provider: 'chikuma', url: edition.image }] : [
       bangumi.then(() => {
         const record = records.bangumi;
-        return coverMatches(book, record) ? { provider: 'bangumi', url: record.coverUrl } : null;
+        return !adaptation(record) && coverMatches(book, record) ? { provider: 'bangumi', url: record.coverUrl } : null;
       }),
       book.isbn ? Promise.resolve({ provider: 'openlibrary', url: isbnCover(book.isbn) }) : openLibrary.then(() => {
         const record = records.openlibrary;
@@ -446,7 +572,8 @@ async function enrich(root, runtime, id) {
         if (!canFetchCover(current) || readOnlineInfo(root, id)?.coverFile) return '';
         return cacheOnlineCover(root, id, bytes);
       });
-      cover = file ? { file, provider, status: 'matched', at: Date.now() } : { status: 'missing', at: Date.now() };
+      cover = file ? { file, provider, status: 'matched', at: Date.now(),
+        ...(edition ? { edition: { isbn: edition.isbn, credit: edition.credit } } : {}) } : { status: 'missing', at: Date.now() };
     } catch {
       cover = { status: failed || states.bangumi?.status === 'failed' || states.openlibrary?.status === 'failed' ? 'failed' : 'missing', at: Date.now() };
     }
@@ -511,7 +638,9 @@ async function enrich(root, runtime, id) {
     }
     return local;
   }));
-  await Promise.all([bangumi, ndl, openLibrary, coverJob, ...communityReviews,
+  await Promise.all([bangumi, ndc, anilist]);
+  if (!runtime.stopped) activeBook(root, id, db => reclassify(db, root, id));
+  await Promise.all([ndl, openLibrary, coverJob, ...communityReviews,
     fill('weread', async () => {
       const hints = await getAliasBook();
       return findWeRead(source, hints);
@@ -542,7 +671,7 @@ function schedule(root, runtime, ids, prioritize = false) {
     const last = lookupState(root, id);
     const fetchMissingCover = eligible(last?.cover) && activeBook(root, id, (_db, book) =>
       canFetchCover(book) && !readOnlineInfo(root, id)?.coverFile);
-    if (last && !fetchMissingCover && !providerKeys.some(key => sourceEligible(key, last.sources?.[key]))) continue;
+    if (last && !uncorrected(last) && !fetchMissingCover && !oldGenresDue(root, id, last) && !providerKeys.some(key => sourceEligible(key, last.sources?.[key]))) continue;
     const cover = fetchMissingCover ? { status: 'pending', at: Date.now() } : last?.cover;
     lookupState(root, id, { ...last, cover, pending: true });
     if (prioritize) queue.pending = new Set([id, ...queue.pending]);
@@ -572,6 +701,25 @@ function schedule(root, runtime, ids, prioritize = false) {
   })().catch(() => {});
 }
 
+const classificationSources = ['anilist', 'ndc'];
+
+/* 书架打开时，给还没查过分类的旧书补一次；上次失败或没查到的，过了重试期限也在这里重新排队。 */
+function classify(root, runtime, ids) {
+  schedule(root, runtime, ids.filter(id => {
+    const state = lookupState(root, id);
+    return uncorrected(state) || classificationSources.some(key => eligible(state?.sources?.[key])) || oldGenresDue(root, id, state);
+  }));
+}
+
+/* 这本书的分类还在排队或正在查：书架据此轮询，查到后不用重新进页面。 */
+function classifying(root, runtime, id) {
+  const queue = queues.get(runtime);
+  if (!queue) return false;
+  if (queue.pending.has(id)) return true;
+  const sources = lookupState(root, id)?.sources;
+  return queue.running === id && (sources?.bangumi?.status === 'pending' || classificationSources.some(key => (sources?.[key]?.status || 'pending') === 'pending'));
+}
+
 function resume(root, runtime, ids) {
   if (!runtime?.reviews || runtime.stopped) return;
   const queue = queueFor(runtime);
@@ -580,4 +728,4 @@ function resume(root, runtime, ids) {
   schedule(root, runtime, ids.filter(id => lookupState(root, id)?.pending));
 }
 
-module.exports = { normalizeSubject, fetchCover, search, searchBangumi, save, clear, reviews, retryBangumi, schedule, resume };
+module.exports = { normalizeSubject, fetchCover, blankCover, matchCatalog, enrich, wrongEdition, editionCheck, lookupDue, search, searchBangumi, save, clear, reviews, retryBangumi, schedule, resume, classify, classifying };

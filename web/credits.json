@@ -28,19 +28,22 @@
    "items": [
     {"name": "Tauri · Wry", "note": {"zh": "桌面外壳", "en": "Desktop shell", "ja": "デスクトップシェル"}, "match": ["Tauri"], "url": "https://github.com/tauri-apps/tauri"},
     {"name": "Serde", "match": ["Serde"], "url": "https://github.com/serde-rs/serde"},
-    {"name": "PDF.js", "by": "Mozilla", "note": {"zh": "文库里的 PDF 阅读器", "en": "The PDF reader in the library", "ja": "ライブラリの PDF リーダー"}, "match": ["PDF.js"], "url": "https://github.com/mozilla/pdf.js"},
+    {"name": "sax-js", "by": "Isaac Z. Schlueter & contributors", "note": {"zh": "解析 WebDAV 文件列表和 OPDS 书目的 XML 响应 · BlueOak-1.0.0", "en": "XML parser for WebDAV file listings and OPDS catalogs · BlueOak-1.0.0", "ja": "WebDAV のファイル一覧と OPDS カタログに使う XML パーサー · BlueOak-1.0.0"}, "match": ["sax-js"], "url": "https://github.com/isaacs/sax-js"},
+    {"name": "OPDS · Anansi Project · Komga · LANraragi", "note": {"zh": "自建书库使用这些项目公开的目录、搜索和分页阅读规范", "en": "Public catalog, search, and page streaming specifications for self-hosted libraries", "ja": "自宅の書庫との連携に使うカタログ・検索・ページ配信の公開仕様"}, "match": ["[OPDS catalogs]", "[page streaming extension 1.2]", "[Komga REST API]", "[LANraragi API]"]},
+    {"name": "PDF.js", "by": "Mozilla", "note": {"zh": "书架里的 PDF 阅读器", "en": "The PDF reader in the bookshelf", "ja": "本棚の PDF リーダー"}, "match": ["PDF.js"], "url": "https://github.com/mozilla/pdf.js"},
     {"name": "Tesseract.js", "by": "Naptha", "note": {"zh": "扫描 PDF 的文字识别", "en": "Text recognition for scanned PDFs", "ja": "スキャン PDF の文字認識"}, "match": ["Tesseract.js 6.0.1"], "url": "https://github.com/naptha/tesseract.js"},
     {"name": "Comic Text Detector", "by": "dmMaze", "note": {"zh": "定位漫画文字区域", "en": "Detects text regions in manga", "ja": "漫画の文字領域を検出"}, "match": ["Comic Text Detector"], "url": "https://github.com/dmMaze/comic-text-detector"},
-    {"name": "Manga OCR", "by": "Kasumi White", "note": {"zh": "识别漫画中的日文", "en": "Recognises Japanese text in manga", "ja": "漫画の日本語を認識"}, "match": ["Manga OCR 0.1.16"]},
+    {"name": "Manga OCR", "by": "Kasumi White", "note": {"zh": "识别漫画中的日文", "en": "Recognises Japanese text in manga", "ja": "漫画の日本語を認識"}, "match": ["Manga OCR model"], "url": "https://github.com/kha-white/manga-ocr"},
     {"name": "manga-ocr-charspot-small", "by": "muscgab", "note": {"zh": "定位漫画中的单字", "en": "Locates individual manga characters", "ja": "漫画の文字を一文字ずつ検出"}, "match": ["manga-ocr-charspot-small"]},
     {"name": "webview2-com", "note": {"zh": "WebView2 的 Rust 绑定", "en": "Rust bindings for WebView2", "ja": "WebView2 の Rust バインディング"}, "match": ["WebView2 bindings"], "url": "https://github.com/wravery/webview2-rs"},
     {"name": "Microsoft WebView2", "by": "Microsoft", "match": ["WebView2"]},
     {"name": "Node.js", "note": {"zh": "随附的运行时", "en": "Bundled runtime", "ja": "同梱ランタイム"}, "match": ["Node.js"], "url": "https://github.com/nodejs/node"},
     {"name": "three.js", "note": {"zh": "传火碑与安装界面", "en": "传火碑 and the setup window", "ja": "传火碑とセットアップ画面"}, "match": ["three.js"], "url": "https://github.com/mrdoob/three.js"},
     {"name": "GSAP", "by": "GreenSock", "match": ["GSAP"], "url": "https://github.com/greensock/GSAP"},
-    {"name": "Python · pip", "match": ["pip 26.3"]},
-    {"name": "SudachiPy · SudachiDict", "by": "Works Applications", "note": {"zh": "日语分词", "en": "Japanese tokenizer", "ja": "日本語形態素解析"}, "url": "https://github.com/WorksApplications/SudachiDict"},
-    {"name": "fugashi · MeCab · UniDic", "note": {"zh": "读音与音调", "en": "Readings and pitch accent", "ja": "読みとアクセント"}, "url": "https://github.com/polm/fugashi"},
+    {"name": "Python · pip", "match": ["pip 26.3", "CPython"]},
+    {"name": "python-build-standalone", "by": "Astral", "note": {"zh": "macOS 开发版随附的 CPython 运行时", "en": "CPython runtime bundled with the macOS developer app", "ja": "macOS 開発版に同梱する CPython ランタイム"}, "match": ["python-build-standalone"], "url": "https://github.com/astral-sh/python-build-standalone"},
+    {"name": "SudachiPy · SudachiDict", "by": "Works Applications", "note": {"zh": "日语分词", "en": "Japanese tokenizer", "ja": "日本語形態素解析"}, "match": ["SudachiDict-full"], "url": "https://github.com/WorksApplications/SudachiDict"},
+    {"name": "fugashi · MeCab · UniDic", "note": {"zh": "读音与音调", "en": "Readings and pitch accent", "ja": "読みとアクセント"}, "match": ["Fugashi"], "url": "https://github.com/polm/fugashi"},
     {"name": "numpy", "match": ["numpy"], "url": "https://github.com/numpy/numpy"},
     {"name": "ONNX Runtime", "by": "Microsoft", "match": ["ONNX Runtime"], "url": "https://github.com/microsoft/onnxruntime"},
     {"name": "llama.cpp", "by": "ggml-org", "note": {"zh": "本地翻译模型", "en": "Local translation models", "ja": "ローカル翻訳モデル"}, "url": "https://github.com/ggml-org/llama.cpp"},
@@ -59,12 +62,13 @@
    "title": {"zh": "词典与数据", "en": "Dictionaries and data", "ja": "辞書・データ"},
    "items": [
     {"name": "JMdict", "by": "Jim Breen · EDRDG", "note": {"zh": "点读查词的日英词典", "en": "The dictionary behind every lookup", "ja": "すべてのクリック辞書を支える辞書"}, "match": ["JMdict"]},
+    {"name": "UniDic-lite", "by": "polm · UniDic Consortium", "note": {"zh": "离线日语读音词典", "en": "Dictionary for offline Japanese readings", "ja": "オフラインで日本語の読みを調べる辞書"}, "match": ["UniDic-lite"], "url": "https://github.com/polm/unidic-lite"},
     {"name": "tessdata_fast", "by": "Tesseract OCR contributors", "note": {"zh": "日文、竖排日文和英文识别模型", "en": "Japanese, vertical Japanese and English recognition models", "ja": "日本語・縦書き日本語・英語の認識モデル"}, "match": ["tessdata_fast 4.1.0"], "url": "https://github.com/tesseract-ocr/tessdata_fast"},
     {"name": "KanjiVG", "by": "Ulrich Apel", "note": {"zh": "五十音笔顺", "en": "Kana stroke order", "ja": "かなの筆順"}, "match": ["KanjiVG"], "url": "https://github.com/KanjiVG/kanjivg"},
     {"name": "open-anki-jlpt-decks", "by": "Jamie Sinclair", "note": {"zh": "JLPT 词表", "en": "JLPT word lists", "ja": "JLPT 単語リスト"}, "match": ["open-anki-jlpt-decks"], "url": "https://github.com/jamsinclair/open-anki-jlpt-decks"},
     {"name": "JLPT Resources", "by": "Jonathan Waller", "match": ["JLPT Resources"]},
     {"name": "Weblio · Jisho", "note": {"zh": "在线词典", "en": "Online dictionaries", "ja": "オンライン辞書"}},
-    {"name": {"zh": "成为小说家吧 · 哔哩轻小说", "en": "Syosetu · Linovelib", "ja": "小説家になろう · 哔哩軽小説"}, "note": {"zh": "文库内置书源：日文原文与中文汉化", "en": "Built-in library sources: Japanese originals and Chinese translations", "ja": "ライブラリの内蔵ソース：日本語原文と中国語訳"}, "match": ["Built-in web novel sources"]}
+    {"name": {"zh": "成为小说家吧 · 哔哩轻小说", "en": "Syosetu · Linovelib", "ja": "小説家になろう · 哔哩軽小説"}, "note": {"zh": "书架内置书源：日文原文与中文汉化", "en": "Built-in bookshelf sources: Japanese originals and Chinese translations", "ja": "本棚の内蔵ソース：日本語原文と中国語訳"}, "match": ["Built-in web novel sources"]}
    ]
   },
   {
@@ -101,7 +105,7 @@
     {"name": "GalTransl-GalGameReverse-Skill", "by": "GalTransl", "note": {"zh": "适配时的第二意见与引擎笔记", "en": "Second opinion and engine notes while adapting", "ja": "対応作業でのセカンドオピニオンとエンジンメモ"}, "match": ["GalTransl-GalGameReverse-Skill"], "url": "https://github.com/GalTransl/GalTransl-GalGameReverse-Skill"},
     {"name": "Craft Anything", "by": "storytold", "note": {"zh": "适配前对游戏程序做静态分析：认引擎和画字方式", "en": "Static analysis of the game program before adapting: engine and text drawing", "ja": "対応前のゲーム本体の静的解析：エンジンと文字描画の特定"}, "match": ["Craft Anything", "storytold/craft-anything"], "url": "https://github.com/storytold/craft-anything"},
     {"name": "漢字でGO!", "by": "Micelle", "note": {"zh": "学习 → 五十音里打开的官方页面", "en": "Opened from 学习 → 五十音", "ja": "学習 → 五十音から開く公式ページ"}, "match": ["漢字でGO!"], "url": "https://plicy.net/GamePlay/155561"},
-    {"name": "Novelia (auto-novel)", "by": "FishHawk", "note": {"zh": "文库网文对照：syosetu 抓取方式与阅读设置的参照", "en": "Library bilingual web novels: how syosetu is read and the reading settings", "ja": "ライブラリの日中対訳：なろうの読み取り方と表示設定の手本"}, "match": ["Novelia", "auto-novel"], "url": "https://github.com/auto-novel/auto-novel"},
+    {"name": "Novelia (auto-novel)", "by": "FishHawk", "note": {"zh": "书架网文对照：syosetu 抓取方式与阅读设置的参照", "en": "Bookshelf bilingual web novels: how syosetu is read and the reading settings", "ja": "本棚の日中対訳：なろうの読み取り方と表示設定の手本"}, "match": ["Novelia", "auto-novel"], "url": "https://github.com/auto-novel/auto-novel"},
     {"name": "Light-Novel-Yuedu-Source", "by": "ZWolken", "note": {"zh": "核对哔哩轻小说页面结构的阅读书源", "en": "Legado book source used to check Linovelib's page layout", "ja": "哔哩軽小説のページ構造を確かめた Legado ソース"}, "match": ["Light-Novel-Yuedu-Source"]},
     {"name": "linovelib2epub", "by": "lightnovel-center", "note": {"zh": "哔哩轻小说的分页与限速经验", "en": "What Linovelib does with paging and rate limits", "ja": "哔哩軽小説のページ分割と速度制限の知見"}, "match": ["linovelib2epub"], "url": "https://github.com/lightnovel-center/linovelib2epub"},
     {"name": "tomoyo", "by": "46dai", "note": {"zh": "日语阅读与学习工具，MeguLit 最早的参考与灵感来源", "en": "Japanese reading and study tool, where MeguLit started", "ja": "日本語の読書・学習ツール。MeguLit の最初の参考と着想元"}, "match": ["Tomoyo"], "url": "https://github.com/46daishi/tomoyo"}

@@ -8,6 +8,7 @@ const layerNames = {
 };
 
 const settingNames = {
+ 'input.keepPhysicalWheelOutsideLookup':'点读框外的游戏区域接收原始滚轮输入',
  'diagnostics.gpuDrawProbe':'GPU 绘制探针',
  'source.ocrDialogue':'将 OCR 识别的文字用作台词',
  'source.scriptSemantics':'剧本语义判断',
@@ -18,6 +19,7 @@ const settingNames = {
  'source.scriptNameLines':'按剧本分出姓名框文字',
  'source.scriptWholeBox':'按剧本整框读取多行台词',
  'source.utageMarkup':'按宴的规则读文字标签（破折号、显示控制）',
+ 'source.artemisIetPages':'按 Artemis IET 剧本读取整页台词和选项',
  'source.artemisQuoteSpans':'Artemis 跨片段引号台词合并',
  'source.autoSelectSkip':'不自动选为台词的文本流',
  'source.keepStream':'选中后不再换走的台词文本流',
@@ -86,6 +88,7 @@ const settingNames = {
  'capture.automaticRead':'新作品自动读取游戏画面校准',
  'hide.pauseShowsLine':'校准时暂停隐藏即显示当前句',
  'capture.manualWindowPicture':'手动校准读取游戏画面的方式',
+ 'capture.automaticWindowPicture':'自动校准读取游戏画面的方式',
  'draw.roles':'上报引擎绘制文字的角色',
  'draw.artRows':'图片文字、读音与翻译',
  'draw.artPages':'有预置文字与位置的图片',
@@ -142,6 +145,7 @@ const enums = {
  'calibrate.positionSource':{engine:'引擎坐标',glyph:'字形位置',ocr:'屏幕文字识别（OCR）'},
  'source.versionMatch':{exe:'只认程序哈希',prints:'程序哈希认不出时按封包 / 剧本指纹认（候选）'},
  'capture.manualWindowPicture':{dc:'读取窗口画面',wgc:'系统窗口捕获'},
+ 'capture.automaticWindowPicture':{dc:'读取窗口画面',wgc:'系统窗口捕获'},
  'calibrate.hideMethod':{hide:'隐藏原文并重绘',engine:'引擎隐藏',glyph:'字形隐藏',gpu:'GPU 隐藏',read:'保留原文的阅读模式'},
  annotation:{ruby:'假名注音',ipa:'国际音标',pinyin:'拼音',none:'无注音'},
  pairing:{script:'原始脚本配对',patch:'补丁文本配对',machine:'机器翻译',none:'无配对'},

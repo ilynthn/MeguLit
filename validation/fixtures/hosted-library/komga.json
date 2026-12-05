@@ -1,0 +1,698 @@
+{
+  "POST series/list": {
+    "content": [
+      {
+        "id": "series-one",
+        "libraryId": "library-one",
+        "name": "星の本",
+        "created": "2026-12-04T10:19:51Z",
+        "lastModified": "2026-12-04T10:19:51Z",
+        "fileLastModified": "2026-12-04T19:19:51Z",
+        "booksCount": 1,
+        "booksReadCount": 0,
+        "booksUnreadCount": 1,
+        "booksInProgressCount": 0,
+        "metadata": {
+          "status": "ONGOING",
+          "statusLock": false,
+          "title": "星の本",
+          "titleLock": false,
+          "titleSort": "星の本",
+          "titleSortLock": false,
+          "summary": "",
+          "summaryLock": false,
+          "readingDirection": "",
+          "readingDirectionLock": false,
+          "publisher": "",
+          "publisherLock": false,
+          "ageRating": null,
+          "ageRatingLock": false,
+          "language": "",
+          "languageLock": false,
+          "genres": [],
+          "genresLock": false,
+          "tags": [],
+          "tagsLock": false,
+          "totalBookCount": null,
+          "totalBookCountLock": false,
+          "sharingLabels": [],
+          "sharingLabelsLock": false,
+          "links": [],
+          "linksLock": false,
+          "alternateTitles": [],
+          "alternateTitlesLock": false,
+          "created": "2026-12-04T10:19:51Z",
+          "lastModified": "2026-12-04T10:19:52Z"
+        },
+        "booksMetadata": {
+          "authors": [],
+          "notableEntities": [],
+          "tags": [],
+          "releaseDate": null,
+          "summary": "",
+          "summaryNumber": "",
+          "created": "2026-12-04T10:19:51Z",
+          "lastModified": "2026-12-04T10:19:52Z"
+        },
+        "deleted": false,
+        "oneshot": false
+      }
+    ],
+    "pageable": {
+      "pageNumber": 0,
+      "pageSize": 20,
+      "sort": {
+        "empty": true,
+        "sorted": false,
+        "unsorted": true
+      },
+      "offset": 0,
+      "unpaged": false,
+      "paged": true
+    },
+    "totalElements": 1,
+    "totalPages": 1,
+    "last": true,
+    "size": 20,
+    "number": 0,
+    "sort": {
+      "empty": true,
+      "sorted": false,
+      "unsorted": true
+    },
+    "numberOfElements": 1,
+    "first": true,
+    "empty": false
+  },
+  "POST books/list": {
+    "content": [
+      {
+        "id": "book-one",
+        "seriesId": "series-one",
+        "seriesTitle": "星の本",
+        "libraryId": "library-one",
+        "name": "星の旅",
+        "number": 1,
+        "created": "2026-12-04T10:19:51Z",
+        "lastModified": "2026-12-04T10:19:52Z",
+        "fileLastModified": "2026-12-04T10:19:51Z",
+        "sizeBytes": 35564,
+        "size": "34.7 KiB",
+        "media": {
+          "status": "READY",
+          "mediaType": "application/zip",
+          "pagesCount": 2,
+          "comment": "",
+          "epubDivinaCompatible": false,
+          "epubIsKepub": false,
+          "mediaProfile": "DIVINA"
+        },
+        "metadata": {
+          "title": "星の旅",
+          "titleLock": false,
+          "summary": "",
+          "summaryLock": false,
+          "number": "1",
+          "numberLock": false,
+          "numberSort": 1.0,
+          "numberSortLock": false,
+          "releaseDate": null,
+          "releaseDateLock": false,
+          "authors": [],
+          "authorsLock": false,
+          "notableEntities": [],
+          "notableEntitiesLock": false,
+          "tags": [],
+          "tagsLock": false,
+          "isbn": "",
+          "isbnLock": false,
+          "links": [],
+          "linksLock": false,
+          "created": "2026-12-04T10:19:51Z",
+          "lastModified": "2026-12-04T10:19:51Z"
+        },
+        "readProgress": null,
+        "deleted": false,
+        "oneshot": false
+      }
+    ],
+    "pageable": {
+      "pageNumber": 0,
+      "pageSize": 20,
+      "sort": {
+        "empty": false,
+        "sorted": true,
+        "unsorted": false
+      },
+      "offset": 0,
+      "unpaged": false,
+      "paged": true
+    },
+    "totalElements": 1,
+    "totalPages": 1,
+    "last": true,
+    "size": 20,
+    "number": 0,
+    "sort": {
+      "empty": false,
+      "sorted": true,
+      "unsorted": false
+    },
+    "numberOfElements": 1,
+    "first": true,
+    "empty": false
+  },
+  "search series": {
+    "content": [
+      {
+        "id": "series-one",
+        "libraryId": "library-one",
+        "name": "星の本",
+        "created": "2026-12-04T10:19:51Z",
+        "lastModified": "2026-12-04T10:19:51Z",
+        "fileLastModified": "2026-12-04T19:19:51Z",
+        "booksCount": 1,
+        "booksReadCount": 0,
+        "booksUnreadCount": 1,
+        "booksInProgressCount": 0,
+        "metadata": {
+          "status": "ONGOING",
+          "statusLock": false,
+          "title": "星の本",
+          "titleLock": false,
+          "titleSort": "星の本",
+          "titleSortLock": false,
+          "summary": "",
+          "summaryLock": false,
+          "readingDirection": "",
+          "readingDirectionLock": false,
+          "publisher": "",
+          "publisherLock": false,
+          "ageRating": null,
+          "ageRatingLock": false,
+          "language": "",
+          "languageLock": false,
+          "genres": [],
+          "genresLock": false,
+          "tags": [],
+          "tagsLock": false,
+          "totalBookCount": null,
+          "totalBookCountLock": false,
+          "sharingLabels": [],
+          "sharingLabelsLock": false,
+          "links": [],
+          "linksLock": false,
+          "alternateTitles": [],
+          "alternateTitlesLock": false,
+          "created": "2026-12-04T10:19:51Z",
+          "lastModified": "2026-12-04T10:19:52Z"
+        },
+        "booksMetadata": {
+          "authors": [],
+          "notableEntities": [],
+          "tags": [],
+          "releaseDate": null,
+          "summary": "",
+          "summaryNumber": "",
+          "created": "2026-12-04T10:19:51Z",
+          "lastModified": "2026-12-04T10:19:52Z"
+        },
+        "deleted": false,
+        "oneshot": false
+      }
+    ],
+    "pageable": {
+      "pageNumber": 0,
+      "pageSize": 20,
+      "sort": {
+        "empty": false,
+        "sorted": true,
+        "unsorted": false
+      },
+      "offset": 0,
+      "unpaged": false,
+      "paged": true
+    },
+    "totalElements": 1,
+    "totalPages": 1,
+    "last": true,
+    "size": 20,
+    "number": 0,
+    "sort": {
+      "empty": false,
+      "sorted": true,
+      "unsorted": false
+    },
+    "numberOfElements": 1,
+    "first": true,
+    "empty": false
+  },
+  "series books": {
+    "content": [
+      {
+        "id": "book-one",
+        "seriesId": "series-one",
+        "seriesTitle": "星の本",
+        "libraryId": "library-one",
+        "name": "星の旅",
+        "number": 1,
+        "created": "2026-12-04T10:19:51Z",
+        "lastModified": "2026-12-04T10:19:52Z",
+        "fileLastModified": "2026-12-04T10:19:51Z",
+        "sizeBytes": 35564,
+        "size": "34.7 KiB",
+        "media": {
+          "status": "READY",
+          "mediaType": "application/zip",
+          "pagesCount": 2,
+          "comment": "",
+          "epubDivinaCompatible": false,
+          "epubIsKepub": false,
+          "mediaProfile": "DIVINA"
+        },
+        "metadata": {
+          "title": "星の旅",
+          "titleLock": false,
+          "summary": "",
+          "summaryLock": false,
+          "number": "1",
+          "numberLock": false,
+          "numberSort": 1.0,
+          "numberSortLock": false,
+          "releaseDate": null,
+          "releaseDateLock": false,
+          "authors": [],
+          "authorsLock": false,
+          "notableEntities": [],
+          "notableEntitiesLock": false,
+          "tags": [],
+          "tagsLock": false,
+          "isbn": "",
+          "isbnLock": false,
+          "links": [],
+          "linksLock": false,
+          "created": "2026-12-04T10:19:51Z",
+          "lastModified": "2026-12-04T10:19:51Z"
+        },
+        "readProgress": null,
+        "deleted": false,
+        "oneshot": false
+      }
+    ],
+    "pageable": {
+      "pageNumber": 0,
+      "pageSize": 20,
+      "sort": {
+        "empty": false,
+        "sorted": true,
+        "unsorted": false
+      },
+      "offset": 0,
+      "unpaged": false,
+      "paged": true
+    },
+    "totalElements": 1,
+    "totalPages": 1,
+    "last": true,
+    "size": 20,
+    "number": 0,
+    "sort": {
+      "empty": false,
+      "sorted": true,
+      "unsorted": false
+    },
+    "numberOfElements": 1,
+    "first": true,
+    "empty": false
+  },
+  "/opds/v1.2/catalog": "<feed xmlns=\"http://www.w3.org/2005/Atom\"><id>root</id><title>Komga OPDS catalog</title><updated>2026-12-04T19:33:25.3982679+09:00</updated><author><name>Komga</name><uri>https://github.com/gotson/komga</uri></author><link type=\"application/atom+xml;profile=opds-catalog;kind=navigation\" rel=\"self\" href=\"/opds/v1.2/catalog\"/><link type=\"application/atom+xml;profile=opds-catalog;kind=navigation\" rel=\"start\" href=\"/opds/v1.2/catalog\"/><link type=\"application/opensearchdescription+xml\" rel=\"search\" href=\"/opds/v1.2/search\"/><link type=\"application/opds+json\" rel=\"alternate\" href=\"/opds/v2/catalog\"/><entry><title>Keep Reading</title><updated>2026-12-04T19:33:25.3982679+09:00</updated><id>keepReading</id><content>Continue reading your in progress books</content><link type=\"application/atom+xml;profile=opds-catalog;kind=navigation\" rel=\"subsection\" href=\"/opds/v1.2/keep-reading\"/></entry><entry><title>On Deck</title><updated>2026-12-04T19:33:25.3982679+09:00</updated><id>ondeck</id><content>Browse what to read next</content><link type=\"application/atom+xml;profile=opds-catalog;kind=navigation\" rel=\"subsection\" href=\"/opds/v1.2/ondeck\"/></entry><entry><title>All series</title><updated>2026-12-04T19:33:25.3982679+09:00</updated><id>allSeries</id><content>Browse by series</content><link type=\"application/atom+xml;profile=opds-catalog;kind=navigation\" rel=\"subsection\" href=\"/opds/v1.2/series\"/></entry><entry><title>Latest series</title><updated>2026-12-04T19:33:25.3982679+09:00</updated><id>latestSeries</id><content>Browse latest series</content><link type=\"application/atom+xml;profile=opds-catalog;kind=navigation\" rel=\"subsection\" href=\"/opds/v1.2/series/latest\"/></entry><entry><title>Latest books</title><updated>2026-12-04T19:33:25.3982679+09:00</updated><id>latestBooks</id><content>Browse latest books</content><link type=\"application/atom+xml;profile=opds-catalog;kind=navigation\" rel=\"subsection\" href=\"/opds/v1.2/books/latest\"/></entry><entry><title>All libraries</title><updated>2026-12-04T19:33:25.3982679+09:00</updated><id>allLibraries</id><content>Browse by library</content><link type=\"application/atom+xml;profile=opds-catalog;kind=navigation\" rel=\"subsection\" href=\"/opds/v1.2/libraries\"/></entry><entry><title>All collections</title><updated>2026-12-04T19:33:25.3982679+09:00</updated><id>allCollections</id><content>Browse by collection</content><link type=\"application/atom+xml;profile=opds-catalog;kind=navigation\" rel=\"subsection\" href=\"/opds/v1.2/collections\"/></entry><entry><title>All read lists</title><updated>2026-12-04T19:33:25.3982679+09:00</updated><id>allReadLists</id><content>Browse by read lists</content><link type=\"application/atom+xml;profile=opds-catalog;kind=navigation\" rel=\"subsection\" href=\"/opds/v1.2/readlists\"/></entry><entry><title>All publishers</title><updated>2026-12-04T19:33:25.3992889+09:00</updated><id>allPublishers</id><content>Browse by publishers</content><link type=\"application/atom+xml;profile=opds-catalog;kind=navigation\" rel=\"subsection\" href=\"/opds/v1.2/publishers\"/></entry></feed>",
+  "/opds/v1.2/search": "<OpenSearchDescription xmlns=\"http://a9.com/-/spec/opensearch/1.1/\"><ShortName>Search</ShortName><Description>Search for series</Description><InputEncoding>UTF-8</InputEncoding><OutputEncoding>UTF-8</OutputEncoding><Url template=\"/opds/v1.2/series?search={searchTerms}\" type=\"application/atom+xml;profile=opds-catalog;kind=acquisition\"/></OpenSearchDescription>",
+  "/opds/v1.2/series?search=星の本": "<feed xmlns=\"http://www.w3.org/2005/Atom\"><id>allSeries</id><title>Series search for: 星の本</title><updated>2026-12-04T19:33:25.4131758+09:00</updated><author><name>Komga</name><uri>https://github.com/gotson/komga</uri></author><link type=\"application/atom+xml;profile=opds-catalog;kind=navigation\" rel=\"self\" href=\"/opds/v1.2/series?search=%E6%98%9F%E3%81%AE%E6%9C%AC\"/><link type=\"application/atom+xml;profile=opds-catalog;kind=navigation\" rel=\"start\" href=\"/opds/v1.2/catalog\"/><entry><title>星の本</title><updated>2026-12-04T10:19:51Z</updated><id>series-one</id><content></content><link type=\"application/atom+xml;profile=opds-catalog;kind=navigation\" rel=\"subsection\" href=\"/opds/v1.2/series/series-one\"/></entry></feed>",
+  "/opds/v1.2/series/series-one": "<feed xmlns=\"http://www.w3.org/2005/Atom\"><id>series-one</id><title>星の本</title><updated>2026-12-04T19:19:51+09:00</updated><author><name>Komga</name><uri>https://github.com/gotson/komga</uri></author><link type=\"application/atom+xml;profile=opds-catalog;kind=navigation\" rel=\"self\" href=\"/opds/v1.2/series/series-one\"/><link type=\"application/atom+xml;profile=opds-catalog;kind=navigation\" rel=\"start\" href=\"/opds/v1.2/catalog\"/><entry><title>星の旅</title><updated>2026-12-04T19:19:52.372+09:00</updated><id>book-one</id><content>cbz - 34.7 KiB</content><link type=\"image/jpeg\" rel=\"http://opds-spec.org/image/thumbnail\" href=\"/opds/v1.2/books/book-one/thumbnail/small\"/><link type=\"image/jpeg\" rel=\"http://opds-spec.org/image\" href=\"/opds/v1.2/books/book-one/thumbnail\"/><link type=\"application/zip\" rel=\"http://opds-spec.org/acquisition\" href=\"/opds/v1.2/books/book-one/file/%E6%98%9F%E3%81%AE%E6%97%85.cbz\"/><link href=\"/opds/v1.2/books/book-one/pages/{pageNumber}\" xmlns:pse=\"http://vaemendis.net/opds-pse/ns\" pse:count=\"2\" type=\"image/jpeg\" rel=\"http://vaemendis.net/opds-pse/stream\"/></entry></feed>",
+  "/opds/v2/catalog": {
+    "metadata": {
+      "title": "All libraries - Recommended",
+      "modified": "2026-12-04T19:33:25.440934+09:00"
+    },
+    "links": [
+      {
+        "rel": "self",
+        "href": "/opds/v2/libraries"
+      },
+      {
+        "title": "Home",
+        "rel": "start",
+        "href": "/opds/v2/catalog",
+        "type": "application/opds+json"
+      },
+      {
+        "title": "Search",
+        "rel": "search",
+        "href": "/opds/v2/search{?query}",
+        "type": "application/opds+json",
+        "templated": true
+      }
+    ],
+    "navigation": [
+      {
+        "title": "Recommended",
+        "rel": "subsection",
+        "href": "/opds/v2/libraries",
+        "type": "application/opds+json"
+      },
+      {
+        "title": "Browse",
+        "rel": "subsection",
+        "href": "/opds/v2/libraries/browse",
+        "type": "application/opds+json"
+      }
+    ],
+    "groups": [
+      {
+        "metadata": {
+          "title": "Libraries"
+        },
+        "links": [
+          {
+            "rel": "self",
+            "href": "/opds/v2/libraries"
+          }
+        ],
+        "navigation": [
+          {
+            "title": "Test Library",
+            "href": "/opds/v2/libraries/library-one",
+            "type": "application/opds+json"
+          }
+        ]
+      },
+      {
+        "metadata": {
+          "title": "Latest Books",
+          "itemsPerPage": 5,
+          "currentPage": 1,
+          "numberOfItems": 1
+        },
+        "links": [
+          {
+            "title": "Latest Books",
+            "rel": "self",
+            "href": "/opds/v2/libraries/books/latest",
+            "type": "application/opds+json"
+          }
+        ],
+        "publications": [
+          {
+            "context": "https://readium.org/webpub-manifest/context.jsonld",
+            "metadata": {
+              "title": "星の旅",
+              "modified": "2026-12-04T19:19:52.372+09:00",
+              "numberOfPages": 2,
+              "belongsTo": {
+                "series": [
+                  {
+                    "name": "星の本",
+                    "position": 1.0,
+                    "links": [
+                      {
+                        "href": "/opds/v2/series/series-one",
+                        "type": "application/opds+json"
+                      }
+                    ]
+                  }
+                ]
+              }
+            },
+            "links": [
+              {
+                "rel": "self",
+                "href": "/opds/v2/books/book-one/manifest",
+                "type": "application/divina+json",
+                "properties": {
+                  "authenticate": {
+                    "href": "/opds/v2/auth",
+                    "type": "application/opds-authentication+json"
+                  }
+                }
+              },
+              {
+                "rel": "http://opds-spec.org/acquisition",
+                "href": "/opds/v2/books/book-one/file",
+                "type": "application/vnd.comicbook+zip",
+                "properties": {
+                  "authenticate": {
+                    "href": "/opds/v2/auth",
+                    "type": "application/opds-authentication+json"
+                  }
+                }
+              },
+              {
+                "rel": "http://www.cantook.com/api/progression",
+                "href": "/opds/v2/books/book-one/progression",
+                "type": "application/vnd.readium.progression+json",
+                "properties": {
+                  "authenticate": {
+                    "href": "/opds/v2/auth",
+                    "type": "application/opds-authentication+json"
+                  }
+                }
+              }
+            ],
+            "images": [
+              {
+                "href": "/opds/v2/books/book-one/thumbnail",
+                "type": "image/jpeg",
+                "properties": {
+                  "authenticate": {
+                    "href": "/opds/v2/auth",
+                    "type": "application/opds-authentication+json"
+                  }
+                }
+              }
+            ],
+            "readingOrder": [],
+            "resources": [],
+            "toc": [],
+            "landmarks": [],
+            "pageList": []
+          }
+        ]
+      },
+      {
+        "metadata": {
+          "title": "Latest Series",
+          "itemsPerPage": 5,
+          "currentPage": 1,
+          "numberOfItems": 1
+        },
+        "links": [
+          {
+            "title": "Latest Series",
+            "rel": "self",
+            "href": "/opds/v2/libraries/series/latest",
+            "type": "application/opds+json"
+          }
+        ],
+        "navigation": [
+          {
+            "title": "星の本",
+            "href": "/opds/v2/series/series-one",
+            "type": "application/opds+json"
+          }
+        ]
+      }
+    ]
+  },
+  "/opds/v2/search?query=星の旅": {
+    "metadata": {
+      "title": "Search results",
+      "modified": "2026-12-04T19:33:25.4545605+09:00"
+    },
+    "links": [
+      {
+        "title": "Home",
+        "rel": "start",
+        "href": "/opds/v2/catalog",
+        "type": "application/opds+json"
+      },
+      {
+        "title": "Search",
+        "rel": "search",
+        "href": "/opds/v2/search{?query}",
+        "type": "application/opds+json",
+        "templated": true
+      }
+    ],
+    "groups": [
+      {
+        "metadata": {
+          "title": "Books"
+        },
+        "publications": [
+          {
+            "context": "https://readium.org/webpub-manifest/context.jsonld",
+            "metadata": {
+              "title": "星の旅",
+              "modified": "2026-12-04T19:19:52.372+09:00",
+              "numberOfPages": 2,
+              "belongsTo": {
+                "series": [
+                  {
+                    "name": "星の本",
+                    "position": 1.0,
+                    "links": [
+                      {
+                        "href": "/opds/v2/series/series-one",
+                        "type": "application/opds+json"
+                      }
+                    ]
+                  }
+                ]
+              }
+            },
+            "links": [
+              {
+                "rel": "self",
+                "href": "/opds/v2/books/book-one/manifest",
+                "type": "application/divina+json",
+                "properties": {
+                  "authenticate": {
+                    "href": "/opds/v2/auth",
+                    "type": "application/opds-authentication+json"
+                  }
+                }
+              },
+              {
+                "rel": "http://opds-spec.org/acquisition",
+                "href": "/opds/v2/books/book-one/file",
+                "type": "application/vnd.comicbook+zip",
+                "properties": {
+                  "authenticate": {
+                    "href": "/opds/v2/auth",
+                    "type": "application/opds-authentication+json"
+                  }
+                }
+              },
+              {
+                "rel": "http://www.cantook.com/api/progression",
+                "href": "/opds/v2/books/book-one/progression",
+                "type": "application/vnd.readium.progression+json",
+                "properties": {
+                  "authenticate": {
+                    "href": "/opds/v2/auth",
+                    "type": "application/opds-authentication+json"
+                  }
+                }
+              }
+            ],
+            "images": [
+              {
+                "href": "/opds/v2/books/book-one/thumbnail",
+                "type": "image/jpeg",
+                "properties": {
+                  "authenticate": {
+                    "href": "/opds/v2/auth",
+                    "type": "application/opds-authentication+json"
+                  }
+                }
+              }
+            ],
+            "readingOrder": [],
+            "resources": [],
+            "toc": [],
+            "landmarks": [],
+            "pageList": []
+          }
+        ]
+      }
+    ]
+  },
+  "/opds/v2/books/book-one/manifest": {
+    "context": "https://readium.org/webpub-manifest/context.jsonld",
+    "metadata": {
+      "title": "星の旅",
+      "conformsTo": "https://readium.org/webpub-manifest/profiles/divina",
+      "modified": "2026-12-04T19:19:52.372+09:00",
+      "numberOfPages": 2,
+      "belongsTo": {
+        "series": [
+          {
+            "name": "星の本",
+            "position": 1.0,
+            "links": [
+              {
+                "href": "/opds/v2/series/series-one",
+                "type": "application/opds+json"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    "links": [
+      {
+        "rel": "self",
+        "href": "/opds/v2/books/book-one/manifest",
+        "type": "application/divina+json",
+        "properties": {
+          "authenticate": {
+            "href": "/opds/v2/auth",
+            "type": "application/opds-authentication+json"
+          }
+        }
+      },
+      {
+        "rel": "http://opds-spec.org/acquisition",
+        "href": "/opds/v2/books/book-one/file",
+        "type": "application/vnd.comicbook+zip",
+        "properties": {
+          "authenticate": {
+            "href": "/opds/v2/auth",
+            "type": "application/opds-authentication+json"
+          }
+        }
+      },
+      {
+        "rel": "http://www.cantook.com/api/progression",
+        "href": "/opds/v2/books/book-one/progression",
+        "type": "application/vnd.readium.progression+json",
+        "properties": {
+          "authenticate": {
+            "href": "/opds/v2/auth",
+            "type": "application/opds-authentication+json"
+          }
+        }
+      }
+    ],
+    "images": [],
+    "readingOrder": [
+      {
+        "href": "/opds/v2/books/book-one/pages/1?contentNegotiation=false",
+        "type": "image/jpeg",
+        "width": 720,
+        "height": 640
+      },
+      {
+        "href": "/opds/v2/books/book-one/pages/2?contentNegotiation=false",
+        "type": "image/jpeg",
+        "width": 720,
+        "height": 640
+      }
+    ],
+    "resources": [
+      {
+        "href": "/opds/v2/books/book-one/thumbnail",
+        "type": "image/jpeg",
+        "properties": {
+          "authenticate": {
+            "href": "/opds/v2/auth",
+            "type": "application/opds-authentication+json"
+          }
+        }
+      }
+    ],
+    "toc": [],
+    "landmarks": [],
+    "pageList": []
+  }
+}

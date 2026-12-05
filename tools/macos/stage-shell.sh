@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Stage the unsigned developer shell in a new directory with its own empty data root.
 set -euo pipefail
-if [[ $(uname -s) != Darwin || $# != 2 ]]; then
+if [[ $(uname -s) != Darwin || $# -lt 2 || $# -gt 3 || ($# == 3 && $3 != --wine) ]]; then
   echo "Usage on macOS: stage-shell.sh <compiled megulit> <new directory>" >&2
   exit 2
 fi
@@ -17,7 +17,7 @@ mkdir "$dest/runtime" "$dest/validation"
 xcrun swiftc -parse-as-library -O "$repo/desktop/macos/Capture.swift" -o "$dest/runtime/megulit-capture"
 cp "$node_bin" "$dest/runtime/node"
 cp "$1" "$dest/megulit"
-bash "$repo/tools/macos/stage-dictionaries.sh" "$dest/runtime"
+bash "$repo/tools/macos/stage-dictionaries.sh" "$dest/runtime" "${3:-}"
 for tree in core services web "The Seed"; do
   ditto "$repo/$tree" "$dest/$tree"
 done

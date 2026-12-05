@@ -18,8 +18,8 @@ function recordLookupInStore(db,root,{surface,gameId=null,bookId,bookTitle,opera
    ...(sentence?{sentence:String(sentence).slice(0,1000),translation:String(translation||'').slice(0,1000),translationSource}:{})}));
 }
 function unknownWords(root){const prefs=preferences(root);if(prefs.track_unknown_words===false)return[];const db=openStore(root);try{return db.prepare(`
- WITH lookups AS(SELECT surface,COUNT(*) lookups,MAX(occurred_at) lastLookup FROM lookup_events WHERE COALESCE(json_extract(original,'$.trackUnknown'),1)=1 GROUP BY surface),
- words AS(SELECT spelling,MAX(status) status FROM vocabulary GROUP BY spelling)
+ WITH lookups AS(SELECT surface,COUNT(*) lookups,MAX(occurred_at) lastLookup FROM visible_lookup_events WHERE COALESCE(json_extract(original,'$.trackUnknown'),1)=1 GROUP BY surface),
+ words AS(SELECT spelling,MAX(status) status FROM visible_vocabulary GROUP BY spelling)
  SELECT l.surface,l.lookups,l.lastLookup,w.status FROM lookups l LEFT JOIN words w ON w.spelling=l.surface
  WHERE l.lookups>=? AND (w.status IS NULL OR w.status<3) AND (?=1 OR w.status IN(1,2))
  AND NOT EXISTS(SELECT 1 FROM word_trash t WHERE json_extract(t.snapshot,'$.word.spelling')=l.surface)

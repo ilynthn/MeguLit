@@ -185,24 +185,28 @@ test('the reader draws the Japanese line with the bundled Noto Sans JP by defaul
   await openAppPage(cdp, 'reader', url);
 
   /* a bound game that names no font of its own: the Japanese line is drawn with the default */
-  await cdp.evaluate(`(() => {
+  const firstGlyphHeight = await cdp.evaluate(`(() => {
    const b = window.__megulitChinese; window.__megulitMode.set('translation'); b.galStatus({bound:true, interfaceMode:'translation'});
    b.galLayout({clientX:0, clientY:0, clientWidth:1280, clientHeight:720, readerX:100, readerY:500, readerWidth:1080, readerHeight:160, surfaceWidth:1280, surfaceHeight:720});
    b.restoreGalSettings(${JSON.stringify(require('../core/game-style.js').clean({japaneseSize:20}))});
    const win = document.createElement('div'); win.className = 'sentence-window megulit-hook-reader';
    win.innerHTML = '<div class="sentence-text">' + [...'土曜の晩はたっぷり夜更かしをして、日曜は'].map(c => '<span class="char-token">' + c + '</span>').join('') + '</div><div class="megulit-cn-row"><span class="megulit-cn-output" data-state="ready">星期六晚上悠闲地熬了整晚，星期日</span></div>';
    document.body.append(win);
+   // The token's layout height is independent of the window's entrance transform.
+   return win.querySelector('.char-token').offsetHeight;
   })()`);
   const font = await cdp.evaluate(`(async () => {
    const family = getComputedStyle(document.documentElement).getPropertyValue('--megulit-gal-jp-font').trim();
    const token = document.querySelector('.sentence-window.megulit-hook-reader .char-token');
    const faces = await document.fonts.load('20px ' + family, '土曜の晩はたっぷり夜更かし、。');
-   return {family, drawn: getComputedStyle(token).fontFamily, loaded: faces.map(f => f.family + ':' + f.status), check: document.fonts.check('20px ' + family, '土曜の晩はたっぷり夜更かし、。')};
+   return {family, drawn: getComputedStyle(token).fontFamily, loaded: faces.map(f => f.family + ':' + f.status), check: document.fonts.check('20px ' + family, '土曜の晩はたっぷり夜更かし、。'), glyphHeight:token.offsetHeight};
   })()`);
   assert.match(font.family, /^"Noto Sans JP"/, 'the default family of the Japanese line: ' + font.family);
   assert.match(font.drawn, /^"Noto Sans JP"/, 'the family a Japanese character on the page is drawn with: ' + font.drawn);
   assert.doesNotMatch(font.drawn, /MS Gothic/);
   assert.ok(font.loaded.includes('Noto Sans JP:loaded'), JSON.stringify(font));
+  assert.ok(firstGlyphHeight > 0, 'the first Japanese glyph is laid out');
+  assert.equal(firstGlyphHeight, font.glyphHeight, 'the first Japanese glyph has its final font metrics as soon as it is drawn');
   assert.equal(font.check, true);
   assert.ok(served.includes('/fonts/NotoSansJP.woff2'), 'the face came from the bundled web/fonts/NotoSansJP.woff2, not a system install');
 

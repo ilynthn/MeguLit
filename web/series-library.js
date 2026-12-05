@@ -1,10 +1,12 @@
 import {cardify} from './home-tv.js';
 import {messages} from './i18n.js';
 import * as selectMotion from './library-select-motion.js';
-export function libraryEntries(model,query='',selecting=false){
+/* filter (web/library-filters.js libraryFilter): while a filter is on, collections open up and every game that passes is listed on its own */
+export function libraryEntries(model,query='',selecting=false,filter=null){
  const state=model.collections||{series:[],memberships:[],suggestions:[]},term=query.normalize('NFKC').toLocaleLowerCase().trim(),matches=values=>values.some(v=>String(v||'').normalize('NFKC').toLocaleLowerCase().includes(term));
  const memberIds=new Set(state.memberships.map(m=>m.gameId));
- return {series:selecting?[]:state.series.filter(s=>!term||matches([s.name,s.originalName,...s.aliases])),games:model.games.filter(g=>term?matches([g.title,...(g.aliases||[])]):selecting||!memberIds.has(g.id)),
+ if(filter?.active())return {series:[],games:model.games.filter(g=>filter.passes(g)&&(!term||matches([g.title,...(g.aliases||[])]))),suggestions:[]};
+ return {series:selecting?[]:state.series.filter(s=>s.count>0&&(!term||matches([s.name,s.originalName,...s.aliases]))),games:model.games.filter(g=>term?matches([g.title,...(g.aliases||[])]):selecting||!memberIds.has(g.id)),
   suggestions:state.suggestions};
 }
 export function sortMembers(games,members,mode,locale){
@@ -98,11 +100,11 @@ export function createSeriesLibrary(env){
    card.replaceChildren(...t.content.firstElementChild.childNodes);bindCollection(card);settle(grid,card);}
   catch{env.toast(w().failed);card?.remove();nodes.forEach(n=>n.classList.remove('bp-sel-only'));}}
  function settle(grid,card){setTimeout(()=>(window.requestIdleCallback||setTimeout)(()=>{if(!card.isConnected||selectMotion.isBusy())return;const first=[...grid.children].find(n=>!n.classList.contains('series-collection'));if(first&&card.compareDocumentPosition(first)&Node.DOCUMENT_POSITION_PRECEDING)grid.insertBefore(card,first);}),1600);}
- function renderLibrary(target){if(!target)return;const model=env.model(),query=env.search(),entries=libraryEntries(model,query,selecting);for(const id of selected)if(!model.games.some(g=>g.id===id))selected.delete(id);
+ function renderLibrary(target){if(!target)return;const model=env.model(),query=env.search(),entries=libraryEntries(model,query,selecting,env.filter?.());for(const id of selected)if(!model.games.some(g=>g.id===id))selected.delete(id);
   const scroll=target.querySelector('.library-grid')?.scrollTop||0;
   const suggestions=!selecting&&entries.suggestions.length?`<details class="series-suggestions"><summary>${w().suggest} · ${entries.suggestions.length}</summary>${entries.suggestions.map((s,i)=>`<div><span>${esc(model.games.find(g=>g.id===s.gameId)?.title||'')} → ${esc(s.name)}</span><button class="text-button" data-suggest="${i}" data-accept="true">${w().accept}</button><button class="text-button" data-suggest="${i}" data-accept="false">${w().dismiss}</button></div>`).join('')}</details>`:'';
   let cards;
-  if(selecting||env.libraryView?.()==='list'){const normal=libraryEntries(model,query,false),picking=libraryEntries(model,query,true),inNormal=new Set(normal.games.map(g=>g.id)),inPicking=new Set(picking.games.map(g=>g.id));
+  if(selecting||env.libraryView?.()==='list'){const normal=libraryEntries(model,query,false,env.filter?.()),picking=libraryEntries(model,query,true,env.filter?.()),inNormal=new Set(normal.games.map(g=>g.id)),inPicking=new Set(picking.games.map(g=>g.id));
    cards=normal.series.map(s=>collectionCard(s,'bp-norm-only')).join('')+model.games.filter(g=>inNormal.has(g.id)||inPicking.has(g.id)).map(g=>gameCard(g,null,false,!inNormal.has(g.id)?'bp-sel-only':!inPicking.has(g.id)?'bp-norm-only':'')).join('');}
   else cards=entries.series.map(s=>collectionCard(s)).join('')+entries.games.map(g=>gameCard(g)).join('');
   /* the bar goes last: inserting it before the grid would restyle every card (sibling invalidation) */
@@ -128,7 +130,7 @@ export function createSeriesLibrary(env){
   main.innerHTML=`<button class="text-button detail-back" data-series-back>← ${sw.back}</button><div class="dtv-bg" aria-hidden="true" style="--dtv-cover:${src?`url(&quot;${esc(src)}&quot;)`:'none'}"></div><section class="panel game-detail-hero series-hero"><div class="detail-cover tv-card tv-holo series-cover"><div class="tv-face">${src?`<img class="cover" src="${esc(src)}" alt="">`:`<div class="series-cover-blank">${icon('library')}</div>`}<i class="tv-foil"></i><i class="tv-glare"></i></div></div><div class="detail-title"><div class="eyebrow">${sw.collection}</div><h1>${esc(s.name)}</h1>${s.originalName?`<p class="settings-help">${esc(s.originalName)}</p>`:''}${s.developer?`<p class="settings-help">${esc(s.developer)}</p>`:''}<p>${sw.count(games.length)}</p></div></section><details class="series-management panel" ${managementOpen.has(id)?'open':''}><summary>${sw.manage}</summary><div class="series-management-fields">${[['name',sw.name],['originalName',sw.original],['developer',sw.developer]].map(([key,label])=>`<label>${label}<input data-series-field="${key}" value="${esc(s[key])}" maxlength="200"></label>`).join('')}<label>${sw.aliases}<textarea data-series-field="aliases" rows="2">${esc(s.aliases.join('\n'))}</textarea></label></div><div class="review-controls series-cover-row"><button class="secondary" data-series-cover>${sw.cover}</button><button class="secondary" data-series-add>${sw.add}</button><button class="text-button detail-remove" data-series-dissolve>${sw.dissolve}</button></div></details><div class="section-header"><h2>${sw.count(games.length)}</h2><select data-series-sort aria-label="${sw.sort}">${['story','release','name','recent','custom'].map(k=>`<option value="${k}" ${k===s.sortMode?'selected':''}>${sw[k==='name'?'nameSort':k]}</option>`).join('')}</select></div>${s.sortMode==='story'&&members.some(m=>m.storyOrder==null)?`<p class="settings-help">${sw.noStory}</p>`:''}${s.sortMode==='release'&&members.some(m=>!m.releasedOn&&m.releaseOrder==null)?`<p class="settings-help">${sw.noRelease}</p>`:''}${s.sortMode==='custom'?`<p class="settings-help">${sw.drag}</p>`:''}<div class="games-grid library-grid series-members">${ordered.map(g=>gameCard(g,members.find(m=>m.gameId===g.id),true)).join('')}</div>${!games.length?`<p class="settings-help">${sw.empty}</p>`:''}`;
   {const holo=main.querySelector('.series-cover');if(holo)cardify(holo);}
   main.querySelector('.series-management').ontoggle=e=>{if(e.currentTarget.open)managementOpen.add(id);else managementOpen.delete(id);};main.querySelector('[data-series-back]').onclick=env.back;
-   main.querySelector('[data-series-sort]').onchange=e=>commit('series_update',{id,values:{sortMode:e.target.value}}).catch(()=>{});
+   {const sort=main.querySelector('[data-series-sort]');sort.onchange=e=>commit('series_update',{id,values:{sortMode:e.target.value}}).catch(()=>{});/* redrawn on every refresh, after the route styled the page once: style the sort picker with every draw */env.enhance(sort.parentElement);}
   main.querySelectorAll('[data-series-field]').forEach(input=>input.onchange=()=>commit('series_update',{id,values:{[input.dataset.seriesField]:input.dataset.seriesField==='aliases'?input.value.split(/\r?\n/).map(s=>s.trim()).filter(Boolean):input.value}}).catch(()=>{
    }));
   main.querySelector('[data-series-cover]').onclick=async()=>{try{const p=await env.invoke('pick_image');if(p)await commit('series_cover',{id,path:p});}catch{}};

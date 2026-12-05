@@ -1,0 +1,18 @@
+/* SPDX-License-Identifier: GPL-3.0-or-later */
+/* 文库、漫画、日报里的点读宿主（library.html）：阅读层模块原样运行，面板、点读框、胶囊的样子都是游戏里那一套。
+   这里只把离了游戏就没有意义的部分收起来：校准、内嵌、对话记录、热键、台词译文的显示方式。 */
+/* 设置面板有哪几页由宿主声明（library-bootstrap.js 的 menu.tabs），menu-layout.js 按它收起别的页签；这里只让收起的页签真的不占位 */
+html:root:root:root:root body.megulit-library-host .megulit-menu-tabs [data-menu-key][hidden]{display:none!important}
+/* 标题栏：「绑定游戏后…」、游戏新手引导（按键提示那一排由 polish.js 按宿主不画） */
+html:root:root:root:root body.megulit-library-host .megulit-cn-dialog :is([data-calibration-current],#mg-menu-tour){display:none!important}
+/* 翻译：留翻译引擎和它的设置；台词译文怎么显示、汉化脚本、选项译文是游戏画面上的事 */
+html:root:root:root:root body.megulit-library-host [data-menu-category=translate]>label:has(input:is([name=galTranslationBlur],[name=enabled],[name=transparent],[name=scriptTranslation])),
+html:root:root:root:root body.megulit-library-host [data-menu-category=translate]>:is(.megulit-script-hint,.megulit-look-choice){display:none!important}
+/* 给「这部作品」写的翻译提示词：书和文章没有作品这一层 */
+html:root:root:root:root body.megulit-library-host [data-menu-category=translate] :is([data-megulit-prompt],[data-prompt-suggestion],[data-prompt-help]){display:none!important}
+/* 外观：对话记录没有；重置所有设置会连游戏的一起重置，留在游戏里的面板做 */
+html:root:root:root:root body.megulit-library-host :is([data-look-tile=log],[data-look-group=log],.megulit-reset-zone){display:none!important}
+/* 游戏里这一行写的是台词译文的来源（剧本、汉化补丁…），书页上没有这回事 */
+html:root:root:root:root body.megulit-library-host .megulit-translation-origin{display:none!important}
+/* 阅读页加进卡片的动作（漫画的「校订原文」） */
+.megulit-selection-card>.megulit-host-actions{display:flex;flex-wrap:wrap;gap:8px;padding:10px 18px;border-bottom:1px solid color-mix(in srgb,var(--theme-border,#444) 70%,transparent)}

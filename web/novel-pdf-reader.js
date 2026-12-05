@@ -8,6 +8,8 @@ import { bookStorageError } from './novel-i18n.js';
 import { defaults as pdfDefaults, pdfSettingsLabels, pdfSettingsState, pdfSettingsMenu, bindPdfSettings,
   pdfMode, pdfStrip, pdfStripPage, pdfImageFilter, pdfFavorites } from './novel-pdf-settings.js';
 
+import { openPictureDocument } from './novel-picture-document.js';
+
 const asset = name => new URL('./vendor/pdfjs/' + name, import.meta.url).href;
 const chunkSize = 512 * 1024;
 const decode = data => typeof Uint8Array.fromBase64 === 'function'
@@ -92,8 +94,10 @@ const labels = {
     fit: 'Fit page', loading: 'Opening PDF…', error: 'Could not open PDF', password: 'PDF password', unlock: 'Open' },
 };
 
-export function openPdfReader(host, { api, esc, locale, id, title, toast, lookup, windowAction, startPage = 0, cover, hasCover, beginExit, beforeExit, onExit, onOpeningPage }) {
-  const w = labels[locale] || labels.zh;
+export function openPdfReader(host, { api, esc, locale, id, title, format, toast, lookup, windowAction, startPage = 0, cover, hasCover, beginExit, beforeExit, onExit, onOpeningPage }) {
+  const base = labels[locale] || labels.zh;
+  const comicText = { zh: ['正在打开漫画…', '无法打开漫画'], ja: ['漫画を開いています…', '漫画を開けません'], en: ['Opening comic…', 'Could not open comic'] }[locale] || [];
+  const w = format === 'comic' ? { ...base, loading: comicText[0], error: comicText[1] } : base;
   const settingsLabels=pdfSettingsLabels(locale);
   const reader=readerLabels[locale]||readerLabels.zh;
   const menuContent = `<div class="nv-pdf-tools">
@@ -113,7 +117,7 @@ export function openPdfReader(host, { api, esc, locale, id, title, toast, lookup
       <button type="button" class="nv-ghost" data-action="fullscreen">${esc(reader.full)}</button>
       <button type="button" class="nv-ghost" data-action="exit">${esc(w.back)}</button>
     </div>`;
-  host.innerHTML = `<section class="nv-pdf" aria-label="PDF">
+  host.innerHTML = `<section class="nv-pdf" aria-label="${format === 'comic' ? esc(title) : 'PDF'}">
     <div class="nv-pdf-stage">
       <p role="status" data-pdf-status>${esc(w.loading)}</p>
       <form data-pdf-unlock hidden>
@@ -142,7 +146,16 @@ export function openPdfReader(host, { api, esc, locale, id, title, toast, lookup
   const glass = bindReaderGlass(readerUI, locale, stage);
   glass.mountSettings(readerUI.querySelector('.nv-pdf-settings'));
   const comic = bindComic({ api, host, layer: stage, sheet: shell,
-    pop: host.querySelector('.nv-comic-study'), esc, locale, id, title, toast, lookup, signal: cancellation.signal, loadPage: studyPage });
+    pop: host.querySelector('.nv-comic-study'), esc, locale, id, title, toast, lookup, signal: cancellation.signal, loadPage: studyPage,
+    /* 连续滚动或放大以后，在页面上拖动是移动页面；这时从对白外面起拖不算选字 */
+    dragPans: () => !!strip || zoom > 1,
+    /* 漫画层认定这次拖动是选字（按在字旁边起拖）：放弃已经开始的拖动页面 / 按住放大，松手时那一下点击也不翻页 */
+    claimDrag: () => {
+      const state = gesture;
+      gesture = null;
+      if (state) { clearTimeout(state.timer); if (state.held) resize(state.zoom, state.anchor); }
+      suppressClick = true;
+    } });
   const settings=pdfSettingsState(id), prefs=()=>settings.values;
   const mode=()=>pdfMode(prefs().mode);
   const motionPreference = matchMedia('(prefers-reduced-motion: reduce)');
@@ -929,7 +942,6 @@ export function openPdfReader(host, { api, esc, locale, id, title, toast, lookup
     shell.style.setProperty('--nv-pdf-filter',pdfImageFilter(next));
     glass.refreshBackdrop();
     comic.setPreload(next.preload);
-    if (before.translation!==next.translation) comic.setTranslationMode(next.translation);
     if (before.mode!==next.mode||(strip&&before.widthLimit!==next.widthLimit)) {
       stopWheel();
       clearCache();
@@ -1127,7 +1139,7 @@ export function openPdfReader(host, { api, esc, locale, id, title, toast, lookup
   },{signal});
   onSettings(pdfDefaults);
   (async () => {
-    loading = await loadPdf(api, id, () => alive, fail);
+    loading = format === 'comic' ? await openPictureDocument(api, id, locale) : await loadPdf(api, id, () => alive, fail);
     if (!loading) return;
     loading.onPassword = updatePassword => {
       onOpeningPage?.show(null);
@@ -1147,6 +1159,7 @@ export function openPdfReader(host, { api, esc, locale, id, title, toast, lookup
     if (!alive) return;
     host.querySelector('[data-pdf-count]').textContent = ' / ' + doc.numPages;
     pageField.max = doc.numPages;
+    updateControls();
     comic.count(doc.numPages);
     const initial=Math.max(1,Math.min(doc.numPages,startPage+1));
     const first=await doc.getPage(initial);

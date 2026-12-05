@@ -2,14 +2,12 @@
 export const defaults = Object.freeze({
   mode:'page-ltr', click:false, reverse:false, animation:true, auto:false, interval:5, speed:1,
   doubleZoom:true, holdZoom:true, zoomAt:'pointer', widthLimit:true, info:false, systemBars:true,
-  favoriteGesture:'off', preload:4, pageNumber:true, brightness:100, contrast:100, saturation:100, invert:false,
-  translation:'follow'
+  favoriteGesture:'off', preload:4, pageNumber:true, brightness:100, contrast:100, saturation:100, invert:false
 });
 const modes=['page-ltr','page-rtl','page-down','flow-ltr','flow-rtl','flow-down'];
-const choices={mode:modes,zoomAt:['pointer','center'],favoriteGesture:['off','right','middle'],translation:['follow','google','model','api']};
+const choices={mode:modes,zoomAt:['pointer','center'],favoriteGesture:['off','right','middle']};
 const ranges={interval:[2,30,1],speed:[.25,3,.25],preload:[0,12,1],brightness:[60,150,5],contrast:[60,180,5],saturation:[0,160,5]};
 const storageKey='megulit-pdf-reader-settings';
-const translationLabel={zh:'翻译方式',ja:'翻訳方式',en:'Translation method'};
 
 const strings={
   zh:{settings:'阅读设置',personal:'仅对此书使用自定义设置',mode:'阅读模式',modes:['画廊 · 从左到右','画廊 · 从右到左','画廊 · 从上到下','连续 · 从左到右','连续 · 从右到左','连续 · 从上到下'],click:'点击页边翻页',reverse:'反转点击翻页',animation:'翻页动效',auto:'自动翻页',interval:'自动翻页间隔',speed:'鼠标滚动速度',doubleZoom:'双击缩放',holdZoom:'长按缩放',zoomAt:'长按缩放位置',pointer:'按压位置',center:'画面中心',widthLimit:'限制纵向连续阅读的图片宽度',info:'显示时间和电量',systemBars:'显示系统栏',favoriteGesture:'快速收藏图片',off:'不启用',right:'右键',middle:'鼠标中键',preload:'预加载页数',pageNumber:'显示页码',image:'图片处理',brightness:'亮度',contrast:'对比度',saturation:'饱和度',invert:'反色',resetImage:'恢复原图',favorites:'图片收藏',favorite:'收藏当前页',saved:'已收藏',empty:'还没有收藏图片',remove:'移除',download:'下载',failed:'无法保存图片',seconds:'秒',pages:'页'},
@@ -18,7 +16,7 @@ const strings={
 };
 
 export function pdfSettingsLabels(locale) {
-  return {...(strings[locale]||strings.zh),translation:translationLabel[locale]||translationLabel.zh};
+  return strings[locale]||strings.zh;
 }
 
 function valueOf(name,value) {
@@ -78,10 +76,7 @@ export function pdfSettingsMenu(w,esc,reader) {
     <details class="nv-pdf-options"><summary>${esc(w.settings)}</summary><div class="nv-pdf-settings">
       ${check('personal')}
       <div>${select('mode')}${check('click')}${check('reverse')}${check('animation')}
-      ${check('auto')}${range('interval')}${range('speed')}${range('preload')}
-      <label class="nv-pdf-setting"><span>${esc(w.translation)}</span><select data-pdf-setting="translation">
-        ${choices.translation.map((value,i)=>`<option value="${value}">${esc(reader[['auto','trGoogle','trModel','trApi'][i]])}</option>`).join('')}
-      </select></label></div>
+      ${check('auto')}${range('interval')}${range('speed')}${range('preload')}</div>
       <div>${check('doubleZoom')}${check('holdZoom')}${select('zoomAt')}${check('widthLimit')}</div>
       <div>${check('pageNumber')}${check('info')}${check('systemBars')}${select('favoriteGesture')}</div>
       <details class="nv-pdf-options"><summary>${esc(w.image)}</summary>

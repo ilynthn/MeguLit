@@ -139,7 +139,8 @@ function groups(books) {
   const output = [];
   for (const book of books) {
     const identity = descriptor(book);
-    if (book.format === 'pdf' || book.extension === 'pdf') {
+    /* 网文连载和书籍版章节对不上，不并进同名书的版本里 */
+    if (book.format === 'pdf' || book.extension === 'pdf' || book.format === 'web' || book.format === 'comic') {
       output.push({ entries: [{ book, identity }] });
       continue;
     }
@@ -172,6 +173,8 @@ function canonicalTitle(book) {
   if (source.compound) return String(book.title || '').normalize('NFKC').trim();
   if (!original.name || original.compound || (original.volume != null && original.volume !== (source.volume ?? book.seriesVolume)) ||
       (original.part && original.part !== source.part)) return source.title;
+  /* 同一部书，只是卷号写法不同（书目写「(01)」，自己的书名是「第1巻」）：用自己的书名，不拿书目的写法顶替 */
+  if (original.key === source.key && original.volume === source.volume && original.part === source.part) return source.title;
   const numbered = source.volume == null || source.seriesVolume != null || original.volume === source.volume ? '' : ' ' + source.volume;
   const part = source.part && !original.part ? ' ' + source.part + '巻' : '';
   return original.title + numbered + part;

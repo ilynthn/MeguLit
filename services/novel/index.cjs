@@ -40,26 +40,24 @@ async function dispatch(request, ctx) {
   switch (String(request.action || '')) {
     case 'novel_shelf': {
       const shelf = library.shelf(db, root);
-      online.resume(root, runtime, shelf.books.map(book => book.id));
+      // Metadata for private libraries comes from their own catalog. Local imports retain normal enrichment.
+      const versions = book => (book.editions || [book]).filter(edition => edition.source !== 'hosted').map(edition => edition.id);
+      online.resume(root, runtime, shelf.books.filter(book => book.source !== 'hosted').map(book => book.id));
+      online.classify(root, runtime, shelf.books.flatMap(versions));
+      for (const book of shelf.books) book.classificationPending = versions(book).some(id => online.classifying(root, runtime, id));
       websites.resume(root, runtime);
       return { ...shelf, flowSettings: flowSettings.read(root) };
     }
-    case 'novel_scan': {
-      const files = library.scanFolder(String(request.folder || ''));
-      if (!files.length) throw Error('NOVEL_SCAN_EMPTY');
-      return { folder: String(request.folder || ''), files };
-    }
-    case 'novel_import': {
-      const result = await library.importFiles(root, db, request.paths);
-      online.schedule(root, runtime, result.imported.map(book => book.id));
-      const incoming = new Set(result.imported.map(book => book.id));
-      if (incoming.size) for (const group of library.editionGroups(db, root)) {
-        if (group.length < 2 || !group.some(book => incoming.has(book.id))) continue;
-        const original = group.find(book => /^(?:ja|jpn)/i.test(book.languages));
-        if (original) void bilingual.prepare(db, root, original.id, group);
-      }
-      return result;
-    }
+    case 'novel_scan':
+      return require('./import-folders.cjs').scanSelection(root, request);
+    case 'novel_import':
+      return require('./import-folders.cjs').importBooks(ctx, request.paths);
+    case 'novel_import_folders':
+      return require('./import-folders.cjs').manage(request, ctx);
+    case 'novel_hosted_library':
+      return require('./hosted/index.cjs').dispatch(request, ctx);
+    case 'novel_picture_page':
+      return require('./picture-pages.cjs').page(ctx, String(request.id || ''), request.page);
     case 'novel_detail': {
       const id = String(request.id || '');
       if (request.preview === true) return library.preview(db, root, id);
@@ -70,7 +68,7 @@ async function dispatch(request, ctx) {
         return { book: { ...book, cover: library.bookCover(root, row, book.online, book.onlineLookup) } };
       }
       const detail = library.detail(db, root, id);
-      online.schedule(root, runtime, [id], true);
+      if (!['hosted-preview', 'hosted'].includes(detail.book.source)) online.schedule(root, runtime, [id], true);
       detail.book.onlineLookup = library.lookupState(root, id);
       if (detail.editions.length > 1) void bilingual.prepare(db, root, id, detail.editions);
       return detail;
@@ -100,9 +98,7 @@ async function dispatch(request, ctx) {
     case 'novel_pdf_battery':
       return pdfBattery();
     case 'novel_comic_ocr':
-      return request.page == null
-        ? require('./comic.cjs').recognize(root, request.data)
-        : require('./comic.cjs').pageText(db, root, request);
+      return require('./comic.cjs').pageText(db, root, request);
     case 'novel_website_sources':
       return websites.dispatch(request, ctx);
     case 'novel_source_config':
@@ -147,6 +143,8 @@ async function dispatch(request, ctx) {
       return online.clear(db, root, String(request.id || ''), request);
     case 'novel_online_reviews':
       return online.reviews(db, root, runtime, String(request.id || ''), request);
+    case 'novel_category_save':
+      return { classification: require('./classification.cjs').saveManual(db, root, String(request.id || ''), String(request.kind || '')) };
     case 'novel_remove':
       return library.remove(db, root, String(request.id || ''));
     case 'novel_progress':
@@ -187,10 +185,21 @@ async function dispatch(request, ctx) {
       return webnovel.config(root, request);
     case 'novel_web_test':
       return webnovel.test(root, request);
-    case 'novel_web_search':
-      return webnovel.search(root, request);
-    case 'novel_web_work':
-      return webnovel.work(root, request);
+    case 'novel_web_search': {
+      const result = await webnovel.search(root, request, ctx.web);
+      for (const item of result.items) item.shelfId = library.remoteBook(db, item.source, item.id);
+      return result;
+    }
+    case 'novel_web_work': {
+      const result = await webnovel.work(root, request, ctx.web);
+      if (result.ja) result.shelfId = library.syncRemote(db, 'syosetu', result.ja);
+      return result;
+    }
+    case 'novel_web_shelf': {
+      const bookId = library.addRemote(db, await webnovel.shelfEntry(root, request, ctx.web));
+      online.schedule(root, runtime, [bookId]);
+      return { bookId };
+    }
     case 'novel_web_pair':
       return webnovel.pair(root, request);
     case 'novel_web_chapter':

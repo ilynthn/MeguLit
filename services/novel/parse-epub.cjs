@@ -233,7 +233,7 @@ function seriesInfo(opf) {
   return name ? { title: name.trim().slice(0, 160), position: position?.trim() && Number.isFinite(Number(position)) ? Number(position) : null } : null;
 }
 
-async function readEpub(file, { textOnly = false } = {}) {
+async function readEpub(file, { textOnly = false, sourcesOnly = false } = {}) {
   const list = await zip.entries(file, { maxIndex: MAX_BYTES, maxEntries: 20000 }).catch(() => { throw Error('NOVEL_EPUB_DAMAGED'); });
   if (!list.length) throw Error('NOVEL_EPUB_DAMAGED');
   const normalize = name => resolveHref('', name).normalize('NFC');
@@ -259,6 +259,7 @@ async function readEpub(file, { textOnly = false } = {}) {
   const metadata = /<metadata\b[^>]*>([\s\S]*?)<\/metadata>/i.exec(opf)?.[1] || '';
   const fields = name => [...metadata.matchAll(new RegExp('<(?:[\\w.-]+:)?' + name + '\\b[^>]*>([\\s\\S]*?)<\\/(?:[\\w.-]+:)?' + name + '>', 'gi'))]
     .map(([, value]) => value);
+  if (sourcesOnly) return { sources: fields('source').map(stripTags), language: stripTags(fields('language')[0]) };
   const title = stripTags(fields('title')[0]);
   const { isbnOf } = require('./identity.cjs');
   const isbn = fields('identifier').map(value => isbnOf(stripTags(value))).find(Boolean) || '';

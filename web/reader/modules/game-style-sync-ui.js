@@ -45,6 +45,8 @@
    notSaved:'プレビューは保存済みの設定を上書きしません。確認後に保存してください',importText:'文字の外観をインポート',importPosition:'位置と折り返しをインポート',importPick:'この PC に保存済みの作品を選択…',importSave:'保存',importNone:'ほかに保存済みの作品はまだありません',
    importPreview:'「{source}」の{part}をプレビュー中です。保存は現在の作品だけに書き込み、取り消しで元に戻します',partText:'文字の外観',partPosition:'位置と折り返し',importMissing:'その作品の設定が見つかりません',saveUnconfirmed:'保存結果を受信できませんでした。プレビューは保持しています。再試行できます'}
  };
+ /* 2026-12-04 the same panel on a host without a game (books, comics, the daily paper: web/reader/library-bootstrap.js): there is no work to save for */
+ if(window.__megulitReaderHost){lex.zh.save='保存设置';lex.en.save='Save settings';lex.ja.save='設定を保存';}
  const lang=()=>{const l=window.__megulitI18n?.get?.()||'zh';return l.startsWith('ja')?'ja':l.startsWith('en')?'en':'zh';};
  const t=(key,extra={})=>{let s=lex[lang()][key]||lex.zh[key]||key;for(const [k,v]of Object.entries({game:session.name||lex[lang()].unknown,...extra}))s=s.replaceAll('{'+k+'}',
   v);return s;};
@@ -143,13 +145,12 @@
    if(saving?.id===id)b.gameStyleStatus({gameStyleState:'saveFailed',gameStyleKey:key,gameStyleSaveId:id,gameStyleSaveUnconfirmed:true});
   },10000);
  }
- function save(prefs=b.galPreferences(),savePrompt=false){
+ function save(prefs=b.galPreferences()){
   if(!session.key||saving||aligning){message=!session.key?t(bound()?'saveNoProfile':'unbound'):t('aligning');paint();return false;}
   const id=owner+':'+(++saveSerial),snapshot=pick(prefs),map=getMap();saving={id,prefs:snapshot,map,key:session.key};
-  send({type:'gameStyleConfirm',key:session.key,part:'all',prefs:snapshot,map,saveId:id,...(savePrompt?{workKey:b.workPromptKey,translationPrompt:prefs.translationPrompt}:{
-   })});paint();return true;
+  send({type:'gameStyleConfirm',key:session.key,part:'all',prefs:snapshot,map,saveId:id});paint();return true;
  }
- b.saveGameProfileFromMenu=prefs=>save(prefs,true);
+ b.saveGameProfileFromMenu=save;
  // First launch of a work (no saved settings yet): tell the user to start a new save and advance a few lines once.
  // Shown once per work key; dismissed with the button or after 30 s (user, 2026-11-02).
  function firstRunTip(m){const key=m.gameStyleKey||'';if(!key||window.__megulitNativePreferences?.new_game_tip===false)return;
@@ -298,7 +299,7 @@
     status.dataset.calibrationCurrent='';status.dataset.noI18n='';h.append(status);}
    if(status){const label=dirty()?t('preview'):session.key?session.savedAt?t('saved',{time:date(session.savedAt)}):t('unsaved'):t('unbound');if(status.textContent!==label)status.textContent=label;
     status.dataset.preview=String(dirty());}
-   const cancel=dialog.querySelector('[data-cancel]');if(cancel){cancel.dataset.noI18n='';if(cancel.textContent!==t('cancel'))cancel.textContent=t('cancel');cancel.disabled=!!saving;
+   const cancel=dialog.querySelector('[data-cancel]');if(cancel){cancel.dataset.noI18n='';if(cancel.textContent!==t('cancel'))cancel.textContent=t('cancel');cancel.disabled=!!saving;/* 只在有还没保存的改动时出现：没改过就没有可取消的东西 */cancel.hidden=!dirty()&&!saving;
     }
    const submit=dialog.querySelector('footer button[type=submit]');if(submit){submit.disabled=!!saving||aligning;submit.dataset.noI18n='';const label=saving?t('saving'):t('save');
     if(submit.textContent!==label)submit.textContent=label;}

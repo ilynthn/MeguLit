@@ -256,10 +256,10 @@ async function lookup(root, db, runtime, request) {
 /* 收进生词本：复用 reading_save_word 那条路径（learning-insights.saveWord），例句取当前段落 */
 async function save(root, db, runtime, request) {
   const id = String(request.id || '');
-  const book = db.prepare("SELECT id,title,local_path FROM novels WHERE id=? AND status='active'").get(id);
+  const book = db.prepare("SELECT id,title,local_path,original FROM novels WHERE id=? AND status='active'").get(id);
   if (!book) throw Error('NOVEL_NOT_FOUND');
   let target;
-  if (/\.pdf$/i.test(book.local_path)) {
+  if (/\.pdf$/i.test(book.local_path) || require('./picture-pages.cjs').localFormat(book) === 'comic') {
     const text = [...String(request.sentence || '')].slice(0, 1200).join('');
     const query = String(request.word || '').slice(0, 40).trim();
     const index = !query ? -1 : Number.isInteger(request.offset) && request.offset >= 0 && text.startsWith(query, request.offset)

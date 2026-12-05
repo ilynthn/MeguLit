@@ -25,7 +25,7 @@ export default {
     }
     if (request.method !== 'GET' && request.method !== 'HEAD') return new Response('method not allowed', { status: 405 });
 
-    if (path === '/latest.json' || path === '/releases.json') {
+    if (path === '/latest.json' || path === '/releases.json' || path === '/adapt-components.json') {
       const obj = await env.BUCKET.get(path.slice(1));
       if (!obj) return json({ error: 'not synced yet' }, 0, 503);
       return new Response(request.method === 'HEAD' ? null : obj.body, {
@@ -64,7 +64,12 @@ export default {
        Only the allow-listed repositories; the app still checks every byte against its own SHA-256. */
     if (path.startsWith('/gh/')) return serveGh(request, env, ctx, path.slice(4));
     if (path.startsWith('/hf/')) return serveModel(request, env, ctx, path.slice(4));
-    if (path.startsWith('/files/')) return serveFile(request, env, ctx, path.slice(1));
+    if (path.startsWith('/files/')) {
+      const key = path.slice(1);
+      const privateFile = url.pathname === path && MACOS_TEST_FILE.test(key);
+      if (privateFile || INSTALLER.test(key) || SETUP_EXE.test(key) || RUNTIME_FILE.test(key) || COMPONENT_FILE.test(key))
+        return serveFile(request, env, ctx, key, privateFile);
+    }
     if (path === '/') return Response.redirect(`${SITE}/#download`, 302);
     return new Response('not found', { status: 404 });
   },
@@ -73,23 +78,29 @@ export default {
 // Content-addressed files never change, so they cache forever at the edge. Range requests resume broken downloads.
 // E383 runtime packs and the llama.cpp build are mirrored by hand (Release / docs); prune never touches them.
 const INSTALLER = /^files\/[0-9a-f]{64}\/MeguLit-v[\d.]+-win-x64\.zip$/;
+const COMPONENT_FILE = /^files\/[0-9a-f]{64}\/megulit-adapt\.zip$/;
 const SETUP_EXE = /^files\/[0-9a-f]{64}\/MeguLit-v\d+\.\d+\.\d+-win-x64-setup\.exe$/;
 const RUNTIME_FILE = /^files\/(runtime-v[\d.]+\/MeguLit-runtime-(base|reading|voice)-v[\d.]+\.zip|runtime-dump-v[\d.]+\/MeguLit-runtime-dump-v[\d.]+\.zip|b\d+\/llama-b\d+-bin-win-vulkan-x64\.zip|anki\/anki-[\d.]+-win-x64\.msi)$/; // anki: the official installer (ankitects/anki, GitHub release digest checked), for one-click install
-async function serveFile(request, env, ctx, key) {
-  if (!INSTALLER.test(key) && !SETUP_EXE.test(key) && !RUNTIME_FILE.test(key)) return new Response('not found', { status: 404 });
-  const cache = caches.default;
+const MACOS_TEST_FILE = /^files\/[0-9a-f]{64}\/(?:MeguLit-macOS-(?:ARM64|Intel)\.zip|MeguLit-macOS-Install\.md|SHA256SUMS\.txt)$/;
+
+async function serveFile(request, env, ctx, key, privateFile) {
+  const cache = privateFile ? null : caches.default;
   const ranged = request.headers.has('range');
-  if (!ranged && request.method === 'GET') {
+  if (cache && !ranged && request.method === 'GET') {
     const hit = await cache.match(request);
     if (hit) return hit;
   }
   const obj = await env.BUCKET.get(key, { range: request.headers, onlyIf: request.headers });
-  if (!obj) return new Response('not found', { status: 404 });
-  const headers = new Headers(cors());
-  obj.writeHttpMetadata(headers);
+  const headers = new Headers(obj ? cors() : undefined);
+  obj?.writeHttpMetadata(headers);
+  if (privateFile) {
+    headers.set('cache-control', 'private, no-store');
+    headers.set('x-robots-tag', 'noindex, nofollow');
+  }
+  if (!obj) return new Response('not found', { status: 404, headers });
+  if (!privateFile) headers.set('cache-control', 'public, max-age=31536000, immutable');
   headers.set('etag', obj.httpEtag);
   headers.set('accept-ranges', 'bytes');
-  headers.set('cache-control', 'public, max-age=31536000, immutable');
   headers.set('content-disposition', `attachment; filename="${key.split('/').pop()}"`);
   if (!('body' in obj)) return new Response(null, { status: 304, headers });
   let status = 200;
@@ -100,7 +111,7 @@ async function serveFile(request, env, ctx, key) {
     status = 206;
   } else headers.set('content-length', String(obj.size));
   const res = new Response(request.method === 'HEAD' ? null : obj.body, { status, headers });
-  if (status === 200 && request.method === 'GET') ctx.waitUntil(cache.put(request, res.clone()));
+  if (cache && status === 200 && request.method === 'GET') ctx.waitUntil(cache.put(request, res.clone()));
   return res;
 }
 

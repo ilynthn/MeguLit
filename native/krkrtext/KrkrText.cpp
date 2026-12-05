@@ -19,6 +19,8 @@
 #include <algorithm>
 #include "sdk/tp_stub.h"
 
+bool InstallKrkrWheel();
+
 namespace {
 HMODULE Self;
 CRITICAL_SECTION Gate;
@@ -372,12 +374,14 @@ DWORD WINAPI Run(void *) {
  }
  if (!exporter) { SetStatus("off: " + why); return 0; }
  if (!TVPInitImportStub((iTVPFunctionExporter *)exporter)) { SetStatus("off: stub"); return 0; }
+ bool wheelChecked = InstallKrkrWheel();
  ReportFn = new ReportFunction();
  HideFn = new HideFunction();
  MakeCtlPath();
  TickMessage = RegisterWindowMessageW(L"MeguLitKrkrTick-v1");
  for (;;) {
   Sleep(Installed ? 3000 : 1000);
+  if (!wheelChecked) wheelChecked = InstallKrkrWheel();
   if (!TickMessage) return 0;
   HWND window[1] = {NULL};
   EnumWindows(OwnWindow, (LPARAM)window);

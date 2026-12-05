@@ -276,9 +276,11 @@ async fn pick_image(app:tauri::AppHandle) -> Result<Option<String>,String> {
 }
 
 #[tauri::command]
-async fn pick_directories(app:tauri::AppHandle,multiple:Option<bool>)->Result<Vec<String>,String>{
+async fn pick_directories(app:tauri::AppHandle,multiple:Option<bool>,initial:Option<String>)->Result<Vec<String>,String>{
     tauri::async_runtime::spawn_blocking(move||{
-        let picker=app.dialog().file();let selected=if multiple==Some(true){picker.blocking_pick_folders()}else{picker.blocking_pick_folder().map(|p|vec![p])};
+        let mut picker=app.dialog().file();
+        if let Some(folder)=initial.as_deref().map(std::path::Path::new).filter(|p|p.is_dir()){picker=picker.set_directory(folder);}
+        let selected=if multiple==Some(true){picker.blocking_pick_folders()}else{picker.blocking_pick_folder().map(|p|vec![p])};
         selected.unwrap_or_default().into_iter().map(|p|p.into_path().map(|p|p.to_string_lossy().to_string()).map_err(|e|e.to_string())).collect::<Result<Vec<_>,_>>()
     }).await.map_err(|e|e.to_string())?
 }

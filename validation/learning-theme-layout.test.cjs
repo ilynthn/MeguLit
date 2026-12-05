@@ -25,7 +25,7 @@ test('learning map keeps the selected words in place and learning pages follow t
   await new Promise(resolve=>setTimeout(resolve,20));
  const map=await evaluate(`(async()=>{
   const q=s=>document.querySelector(s),target=q('#learning-content'),frame=q('#main');
-  const opts={locale:'zh',esc:String,number:String,api:async action=>action==='grammar_report'?{progress:{}}:{}};
+  const opts={locale:'zh',esc:String,number:String,api:async action=>action==='hidden_games'?[]:action==='grammar_report'?{progress:{}}:{}};
   await (await import('/grammar.js')).mountGrammar(target,opts);
   await new Promise(resolve=>setTimeout(resolve,300));
   q('.gm-overview').click();

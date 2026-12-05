@@ -33,7 +33,10 @@
 .detail-main>.panel:first-child{border-top:0!important}
 .synopsis-panel .section-header{flex-wrap:wrap}
 .synopsis-actions{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;margin-inline-start:auto}
-.synopsis-actions select{height:30px;padding:0 8px;border-radius:8px;background:var(--surface);font-size:12px}
+/* the source picker is always the shared select control (game-detail.js styles it with every draw), sized like the review pickers beside it (reception.css .rv-controls) */
+.synopsis-actions .select-control{width:auto;flex:none}
+.synopsis-actions .select-trigger{height:30px;min-height:30px;padding:0 28px 0 10px;border-radius:8px;font-size:12px;line-height:28px}
+.main .synopsis-actions .select-trigger{padding-left:10px!important}
 .synopsis-actions [data-refresh]{white-space:nowrap}
 .detail-main .game-synopsis,.detail-main .synopsis-panel p{max-width:72ch;font-size:14px}
 .detail-aside{position:sticky;top:16px;display:flex;flex-direction:column;gap:14px;padding-top:22px}

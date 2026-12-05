@@ -23,6 +23,7 @@ ${R} ${P} :is(.hint,small,.megulit-muted,.megulit-imm-hint,.megulit-bg-hint,.meg
 
 /* ---------- Alt+T: one-line header, hotkeys live in the footer's left column ---------- */
 ${R} .megulit-cn-dialog form{position:relative!important}
+${R} .megulit-cn-dialog form>.mgp-line{grid-area:1 / 1 / 2 / -1}
 ${R} .megulit-cn-dialog .megulit-menu-header{position:static!important;display:flex!important;align-items:baseline!important;gap:12px!important;padding:16px 22px 14px!important;min-height:0!important;border-bottom:1px solid var(--line)!important;background:transparent!important}
 ${R} .megulit-cn-dialog .megulit-menu-header h3{display:flex!important;align-items:baseline!important;gap:12px!important;margin:0!important;font:700 17px/1.2 "Microsoft YaHei UI",sans-serif!important;color:var(--ink)!important;letter-spacing:.01em!important}
 ${R} .megulit-cn-dialog .megulit-menu-header h3 span{font:400 12px/1.4 "Microsoft YaHei UI",sans-serif!important;color:var(--ink3)!important;letter-spacing:0!important}
@@ -181,15 +182,19 @@ ${R} .megulit-selection-card>header button:not(.megulit-anki-button):hover,${R} 
  (window.requestIdleCallback||setTimeout)(load,{timeout:4000});
  const once=(parent,cls)=>{let n=parent.querySelector(':scope>.'+cls);if(!n){n=document.createElement('i');n.className=cls;n.setAttribute('aria-hidden','true');parent.appendChild(n);}return n;};
  const E='expo.out',LINE=.22;
- const play=(el,head,lineHost,extra)=>{
+ const play=(el,lineHost,extra)=>{
   if(!gsap||reduce.matches||!el.isConnected)return;
   const line=lineHost?once(lineHost,'mgp-line'):null;
-  if(line&&head&&lineHost!==head){line.style.top=(head.offsetTop+head.offsetHeight-1)+'px';line.style.bottom='auto';}
   const tl=gsap.timeline({defaults:{ease:E},onComplete:()=>tl.kill()});
   /* The panel's own push (97% to 100%) is its CSS open animation (backlog.js / menu-layout.js keyframes). GSAP never
      tweens the panel itself: it read the running keyframe scale, baked it into an inline transform, and the log stayed
      a squashed 70 px strip (user, 2026-11-14). Only the red line and the headword move here. */
-  if(line)tl.fromTo(line,{scaleX:0},{scaleX:1,duration:LINE,clearProps:'transform'},0);
+  if(line&&el.matches('.megulit-cn-dialog')){
+   // The header is the first grid row. Its accent can animate while the form
+   // awaits the native surface without asking Edge to measure hidden controls.
+   const accent={scale:0};line.style.transform='scaleX(0)';
+   tl.to(accent,{scale:1,duration:LINE,onUpdate:()=>{line.style.transform='scaleX('+accent.scale+')';},onComplete:()=>line.style.removeProperty('transform')},0);
+  }else if(line)tl.fromTo(line,{scaleX:0},{scaleX:1,duration:LINE,clearProps:'transform'},0);
   if(extra)extra(tl);
  };
  const seen=new WeakSet();
@@ -197,16 +202,16 @@ ${R} .megulit-selection-card>header button:not(.megulit-anki-button):hover,${R} 
   if(n.nodeType!==1)return;
   const card=n.matches('.megulit-selection-card')?n:n.querySelector?.('.megulit-selection-card');
   if(card&&!seen.has(card)){seen.add(card);const w=card.querySelector('.megulit-word-heading strong'),h=card.querySelector(':scope>header');
-   requestAnimationFrame(()=>play(card,h,h,tl=>{if(w)tl.fromTo(w,{x:-10},{x:0,duration:.24,clearProps:'transform'},.02);}));}
+   requestAnimationFrame(()=>play(card,h,tl=>{if(w)tl.fromTo(w,{x:-10},{x:0,duration:.24,clearProps:'transform'},.02);}));}
   const log=n.matches('.megulit-backlog')?n:n.querySelector?.('.megulit-backlog');
-  if(log&&!seen.has(log)){seen.add(log);const h=log.querySelector(':scope>header');requestAnimationFrame(()=>play(log,h,h));}
+  if(log&&!seen.has(log)){seen.add(log);const h=log.querySelector(':scope>header');requestAnimationFrame(()=>play(log,h));}
  };
  new MutationObserver(list=>{for(const m of list){
   if(m.type==='childList'){for(const n of m.addedNodes)open(n);continue;}
   const d=m.target;if(!d.matches?.('dialog.megulit-cn-dialog')||!d.open)continue;
   const form=d.querySelector('form'),head=d.querySelector('.megulit-menu-header');
   const sm=head?.querySelector('small');if(sm&&!sm.title)sm.title=[...sm.querySelectorAll(':scope>span')].filter(x=>!x.querySelector('kbd')).map(x=>x.textContent.trim()).join(' · ');
-  requestAnimationFrame(()=>play(d,head,form));
+  requestAnimationFrame(()=>play(d,form));
  }}).observe(document.body,{childList:true,subtree:true,attributes:true,attributeFilter:['open']});
  document.addEventListener('click',e=>{if(!gsap||reduce.matches||!e.target.closest?.('.megulit-cn-dialog .megulit-menu-tabs button'))return;
   requestAnimationFrame(()=>{const c=document.querySelector('.megulit-cn-dialog .megulit-menu-content');if(!c)return;

@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: GPL-3.0-or-later
+﻿# SPDX-License-Identifier: GPL-3.0-or-later
 # Prepare and package locally, or publish artifacts from an approved Signed build workflow.
 #
 #   .\Release.ps1 -Version 1.1.3 -Notes notes.md -SignedRunId 123
@@ -6,6 +6,7 @@
 #   .\Release.ps1 -Version 1.1.6 -Prepare                 # bump, build and test before submitting the version commit
 #   -SkipBuild                                            # reuse an unchanged local build with -DryRun
 #   -PackageOnly -PackageOutput <path>                     # build the ZIP, hot delta and unsigned installer in sign.yml
+#   .\Release.ps1 -Version 1.4.27 -Notes notes.md -Unsigned [-SkipBuild]  # publish a local unsigned build (version merged first)
 #
 # Dry runs remember the version bump and can retry a timing-sensitive self-test once.
 #
@@ -19,12 +20,14 @@ param(
  [switch]$DryRun,
  [switch]$Prepare,
  [switch]$SkipBuild,
+ [switch]$TrustMainCi, # build locally using main CI, allowing intervening release metadata
  [switch]$Hotfix,    # replace the package of the latest release (same version); installs from v1.1.8 on pick it up
  [switch]$Restart,
  [switch]$Beta,      # The maintainer keeps beta releases drafted.
  [ValidatePattern('^[1-9]\d*$')][string]$SignedRunId,
  [switch]$PackageOnly,
- [string]$PackageOutput
+ [string]$PackageOutput,
+ [switch]$Unsigned   # maintainer 2026-12-03: until SignPath is set up, publish the local build of HEAD without signing
 )
 $ErrorActionPreference='Stop'
 Set-StrictMode -Version 2
@@ -49,14 +52,16 @@ elseif($Version -notmatch '^\d+\.\d+\.\d+[a-z]?$'){throw 'Version must look like
 $Label=$Version;$Version=$Version -replace '-beta\.\d+$','' -replace '[a-z]$',''
 $publish = -not ($Prepare -or $DryRun -or $PackageOnly)
 if (@($Prepare, $DryRun, $PackageOnly).Where({ $_ }).Count -gt 1) { throw 'Choose one of -Prepare, -DryRun and -PackageOnly' }
-if ($publish -and -not $SignedRunId) { throw 'Pass -SignedRunId from the approved Signed build workflow' }
+if ($Unsigned -and ($Prepare -or $PackageOnly -or $SignedRunId)) { throw '-Unsigned is for publishing or -DryRun, without -SignedRunId' }
+if ($publish -and -not $SignedRunId -and -not $Unsigned) { throw 'Pass -SignedRunId from the approved Signed build workflow (or -Unsigned)' }
 if (-not $publish -and $SignedRunId) { throw '-SignedRunId applies only when publishing' }
 if ($PackageOnly -and -not $PackageOutput) { throw '-PackageOnly requires -PackageOutput' }
-if ($SkipBuild -and -not ($Prepare -or $DryRun)) { throw '-SkipBuild is for local preparation and dry runs' }
+if ($SkipBuild -and -not ($Prepare -or $DryRun -or $Unsigned)) { throw '-SkipBuild is for local preparation and dry runs' }
+if ($TrustMainCi -and ($SignedRunId -or $PackageOnly)) { throw '-TrustMainCi requires a local build stage' }
 # The adapt component loader runs signed engine JS; a release must not trust the development key (tools/adapt-component-release-keys.cjs)
 if(-not $DryRun -and -not $Prepare){$ea=$ErrorActionPreference;$ErrorActionPreference='Continue';& node (Join-Path $Root 'tools/adapt-component-release-keys.cjs');$ErrorActionPreference=$ea;if($LASTEXITCODE -ne 0){throw 'services/adapt-component-keys.json still trusts the development key; the maintainer replaces c1 with the release public key first'}}
 $Body=''
-if($publish){
+if($publish -or $Unsigned){
  if(-not $Notes){throw 'Pass -Notes notes.md (or -Prepare to only build)'}
  $NotesPath=(Resolve-Path $Notes).Path
  $Body=[IO.File]::ReadAllText($NotesPath,[Text.Encoding]::UTF8)
@@ -81,23 +86,120 @@ function Api($method,$path,$body=$null){
  Invoke-RestMethod @p -TimeoutSec 60
 }
 . (Join-Path $Root 'tools/release-signing.ps1')
-if ($publish) {
-  if (-not $Token) { throw 'Set GH_TOKEN or GITHUB_TOKEN in the environment' }
+if ($publish -or $Unsigned) {
+  if ($publish -and -not $Token) { throw 'Set GH_TOKEN or GITHUB_TOKEN in the environment' }
   . (Join-Path $Root 'tools/release-assets.ps1')
   . (Join-Path $Root 'tools/publish-signed-release.ps1')
+}
+if ($publish -and -not $Unsigned) {
   Publish-SignedRelease
   return
 }
+# An unsigned release publishes exactly origin/<branch>: its version commit went through a PR, nothing local is shipped.
+function Assert-CleanReleaseInputs([string[]]$Paths, [switch]$IncludeIgnored) {
+  $options = @('--porcelain', '--untracked-files=all')
+  if ($IncludeIgnored) { $options += '--ignored' }
+  # Keep literal ZIP paths (including spaces and brackets) under the Windows command-line limit.
+  for ($i = 0; $i -lt $Paths.Count; $i += 32) {
+    $batch = $Paths[$i..([Math]::Min($i + 31, $Paths.Count - 1))]
+    $dirty = G --literal-pathspecs status @options -- @batch
+    if ($dirty) { throw "Uncommitted program files would ship in the unsigned release:`n$($dirty -join [Environment]::NewLine)" }
+  }
+}
+if ($publish -and $Unsigned) {
+  if ((Get-ReleaseVersionLabel $Root) -cne $Label) { throw "Merge the version $Label into $Branch through a PR before an unsigned release" }
+  G fetch -q origin $Branch
+  if ((G rev-parse HEAD) -ne (G rev-parse "origin/$Branch")) { throw "An unsigned release publishes origin/$Branch; check it out first" }
+  Assert-CleanReleaseInputs @('web', 'services', 'core', 'setup', 'The Seed', 'desktop', 'engine', 'native', 'Install MeguLit.cmd')
+}
 
 # ---------- resume state ----------
+if ($TrustMainCi) {
+  G fetch -q origin '+refs/heads/main:refs/remotes/origin/main'
+  $commit = G rev-parse origin/main
+  if ((G rev-parse HEAD) -ne $commit) { throw '-TrustMainCi requires HEAD at the current origin/main' }
+  if (G ls-files --others --exclude-standard -- core services web setup 'The Seed' desktop engine native tools validation) {
+    throw '-TrustMainCi cannot use CI for untracked build or test inputs'
+  }
+  function Get-CiPages($route) {
+    # gh writes UTF-8; Windows PowerShell 5.1 decodes native output with the console code page, which garbles commit
+    # messages in Chinese or Japanese and breaks the JSON (1.4.29 release, 2026-12-04).
+    $previousEncoding = [Console]::OutputEncoding
+    [Console]::OutputEncoding = New-Object System.Text.UTF8Encoding $false
+    try { $json = & gh api --paginate --slurp "repos/$Repo/$route" } finally { [Console]::OutputEncoding = $previousEncoding }
+    if ($LASTEXITCODE -ne 0) { throw "Could not verify ci.yml: gh api $route failed" }
+    return (ConvertFrom-Json -InputObject ($json -join "`n"))
+  }
+  function Get-CiProblem($sha) {
+    $runs = @(Get-CiPages "actions/workflows/ci.yml/runs?branch=main&head_sha=$sha&per_page=100" |
+      ForEach-Object { $_.workflow_runs } | Where-Object { $_.event -in 'push', 'workflow_dispatch' })
+    if (-not $runs.Count) { return "No ci.yml run on origin/main at $sha" }
+    foreach ($run in $runs) {
+      $checks = @(Get-CiPages "check-suites/$($run.check_suite_id)/check-runs?filter=latest&per_page=100" | ForEach-Object { $_.check_runs })
+      if (-not $checks.Count) { return "No ci.yml checks for suite $($run.check_suite_id) at $sha" }
+      foreach ($check in $checks) {
+        if ($check.status -ne 'completed' -or $check.conclusion -notin 'success', 'skipped') {
+          return "ci.yml check '$($check.name)' at $sha is $($check.status) / $($check.conclusion)"
+        }
+      }
+      if ($run.status -ne 'completed' -or $run.conclusion -notin 'success', 'skipped') {
+        return "ci.yml at $sha is $($run.status) / $($run.conclusion)"
+      }
+    }
+  }
+  $ciCommit = $commit
+  $headProblem = Get-CiProblem $commit
+  $problem = $headProblem
+  while ($problem) {
+    $parent = & node (Join-Path $Root 'tools/release-ci-parent.cjs') $ciCommit
+    if ($LASTEXITCODE -ne 0) { throw "Could not verify release metadata at $ciCommit" }
+    if (-not $parent) { throw $headProblem }
+    $ciCommit = $parent
+    $problem = Get-CiProblem $ciCommit
+  }
+  if ($ciCommit -ne $commit) {
+    Step "reuse ci.yml at $ciCommit for origin/main at $commit"
+    G log --reverse --format=%H "$ciCommit..$commit"
+  }
+}
 $StateFile=Join-Path $env:TEMP "megulit-release-state-$Tag-dry.json";$State=@{head='';stages=@{}};$Resuming=$false
 $headNow=(G rev-parse HEAD)
-if($DryRun -and $Restart -and (Test-Path $StateFile)){Remove-Item $StateFile -Force}
+function Publish-SavedUnsignedRelease($directory) {
+  $saved = Get-Content -LiteralPath (Join-Path $directory 'unsigned-release.json') -Raw -Encoding UTF8 | ConvertFrom-Json
+  if ($saved.package.version -cne $Label -or $saved.package.tag -cne $Tag -or
+      $saved.package.sourceCommit -ne $headNow -or $saved.package.hotfix -ne [bool]$Hotfix -or
+      $saved.setup.name -cne $SetupAsset) { throw 'Saved unsigned files belong to a different release' }
+  Publish-ReleaseFiles $directory $saved.package $saved.setup $headNow
+  [IO.Directory]::Delete($directory, $true)
+}
+if ($publish -and $Unsigned) {
+  $mode = if ($Hotfix) { 'hotfix' } else { 'release' }
+  $savedDirectory = Join-Path $env:TEMP "megulit-unsigned-$Label-$mode-$headNow"
+  if ([IO.Directory]::Exists($savedDirectory)) {
+    Step "resume upload of the verified files for $Label at $headNow"
+    Publish-SavedUnsignedRelease $savedDirectory
+    return
+  }
+}
 if($DryRun -and (Test-Path $StateFile)){
  try{$s=Get-Content $StateFile -Raw|ConvertFrom-Json
   if($s.head -eq $headNow){foreach($p in $s.stages.PSObject.Properties){$State.stages[$p.Name]=$p.Value};$State.head=$s.head;$Resuming=$State.stages.Count -gt 0}
   else{Write-Host '  recorded progress is for a different commit; starting from the first stage'}}catch{Write-Host "  progress file unreadable ($($_.Exception.Message)); starting over"}
 }
+$versionFiles = @('web/about.js','desktop/Cargo.toml','desktop/tauri.conf.json','desktop/Cargo.lock','README.md')
+function Get-BumpFingerprint {
+  $hashes = foreach ($file in $versionFiles) { (Get-FileHash -LiteralPath (Join-Path $Root $file)).Hash }
+  "$Label/$($hashes -join '/')"
+}
+if ($TrustMainCi) {
+  $dirty = @(G diff --name-only)
+  $sameBump = $DryRun -and $State.stages['ciBump'] -and $State.stages['ciBump'] -ceq (Get-BumpFingerprint)
+  if ((G diff --cached --name-only) -or ($dirty -and (-not $sameBump -or @($dirty | Where-Object { $_ -notin $versionFiles }).Count))) {
+    throw '-TrustMainCi requires clean tracked files or the exact version bump saved by this dry run'
+  }
+  if ($Resuming -and -not $sameBump) { $State.stages.Clear(); $Resuming=$false }
+}
+if ($DryRun -and $Restart) { $State.stages.Clear(); $Resuming=$false }
 if(-not $State.head){$State.head=$headNow}
 if($Resuming){Write-Host ("  RESUMING $Tag after: "+(($State.stages.Keys|Sort-Object) -join ', '));$SkipBuild=[switch]$true}
 function SaveState{if($DryRun){($State|ConvertTo-Json -Depth 4)|Set-Content $StateFile -Encoding ascii}}
@@ -135,6 +237,7 @@ $readme=[regex]::Replace($readme,'MeguLit-v\d+\.\d+\.\d+-win-x64-setup\.exe',$Se
 $readme=[regex]::Replace($readme,'\u4e0b\u8f7d v\d+\.\d+\.\d+',"$([char]0x4e0b)$([char]0x8f7d) $Tag")
 if($readme -ne (ReadText 'README.md')){WriteText 'README.md' $readme}
 }
+if ($TrustMainCi -and $DryRun) { $State.stages['ciBump'] = Get-BumpFingerprint }
 Mark 'bump'}
 
 # ---------- build ----------
@@ -148,13 +251,22 @@ function NewestSource{
  $newest
 }
 $reuse=$false
-if($SkipBuild -and (Test-Path $stampFile) -and (Test-Path $exePath)){
+if($SkipBuild -and -not $TrustMainCi -and (Test-Path $stampFile) -and (Test-Path $exePath)){
  $stamp=Get-Content $stampFile -Raw | ConvertFrom-Json;$exeTime=(Get-Item $exePath).LastWriteTimeUtc;$src=NewestSource
  if($stamp.version -eq $Version -and $stamp.exe -eq (Get-FileHash $exePath -Algorithm SHA256).Hash -and $src.Time -le $exeTime){$reuse=$true}
  elseif($src.Time -gt $exeTime){Write-Host "  $($src.File) changed after the last build"}
 }
 if($reuse){Write-Host "  nothing changed since the last build of $Tag; reusing MeguLit.exe"}
 else{
+ if ($TrustMainCi) {
+   Step "build using ci.yml results for $ciCommit"
+   $ea=$ErrorActionPreference
+   try {
+     $ErrorActionPreference='Continue'
+     & powershell.exe -NoProfile -ExecutionPolicy Bypass -File (Join-Path $Root 'Build.ps1')
+     if ($LASTEXITCODE -ne 0) { throw 'Build.ps1 failed' }
+   } finally { $ErrorActionPreference=$ea }
+ } else {
  if($SkipBuild){Write-Host '  building (no reusable build for this version)'}
  # stderr from the child (vswhere...) is not a failure; only its exit code is. One automatic retry: the timing-sensitive
  # self-tests (D2D and friends) flake now and then, and a second run is cheap (cargo is incremental).
@@ -164,6 +276,7 @@ else{
  $env:MEGULIT_TEST_STATE=Join-Path $env:TEMP "megulit-release-tests-$Tag.json"
  try{$args1=@('-Check');for($try=1;$try -le 2;$try++){& powershell.exe -NoProfile -ExecutionPolicy Bypass -File (Join-Path $Root 'Build.ps1') @args1;if($LASTEXITCODE -eq 0){break};if($try -eq 1){if($LASTEXITCODE -eq 3){$args1=@('-TestsOnly');Write-Host '  tests failed; rerunning only the failed test files (no rebuild)' -ForegroundColor Yellow}else{Write-Host '  build failed; retrying once (unstable self-test?)' -ForegroundColor Yellow}}}}finally{$ErrorActionPreference=$ea}
  if($LASTEXITCODE -ne 0){throw 'Build or tests failed (twice)'}
+ }
  @{version=$Version;exe=(Get-FileHash $exePath -Algorithm SHA256).Hash} | ConvertTo-Json | Set-Content $stampFile
 }
 if(-not $Prepare){Mark 'build'}
@@ -194,6 +307,9 @@ $dropped=Get-DroppedPaths $prevNames
 . (Join-Path $Root 'tools/package-vc-runtime.ps1')
 $vcFiles = New-VcRuntimeReleaseFiles $work
 foreach($n in $prevNames){if($vcFiles.ContainsKey($n)){continue};if($dropped -contains $n){Write-Host "  dropped deleted $n"}else{[void]$names.Add($n)}}
+$noticeFeed = 'site/public/assets/updates.json'
+$noticeEntry = 'setup/site-updates.json'
+[void]$names.Remove($noticeEntry) # Always take the release commit's feed, including in a hot delta.
 [void]$names.Add('Install MeguLit.cmd')
 # --others: files added in this release are not tracked yet when the list is built (-IncludeWorkingChanges)
 <# 2026-11-21 The Seed/ (owner): the built-in game diffs ship with the code, one folder in MeguLit/ #>
@@ -210,6 +326,19 @@ foreach ($f in $signable) {
 $thirdParty = @('WebView2Loader.dll', 'setup/vc_redist.x64.exe',
   'setup/webview2/Microsoft.Web.WebView2.Core.dll', 'setup/webview2/Microsoft.Web.WebView2.WinForms.dll',
   'setup/webview2/x64/WebView2Loader.dll', 'setup/webview2/x86/WebView2Loader.dll')
+# setup/unity-text: committed prebuilt files (BepInEx 5 as released, and the Unity text plugin until it is built and signed here)
+$thirdParty += @((Get-Content -LiteralPath (Join-Path $Root 'setup/unity-text/pack.json') -Raw | ConvertFrom-Json).files | ForEach-Object { 'setup/unity-text/' + $_.path } | Where-Object { $_ -match '\.dll$' })
+if ($publish -and $Unsigned) {
+  # A previous ZIP can also name local inputs outside the source trees. Only classified binaries
+  # may come from ignored build outputs. The VC runtime files come from the verified bundle.
+  $binaries = @($signable) + $thirdParty
+  Assert-CleanReleaseInputs $binaries
+  # Written by the build itself from tracked sources (tools/prepare-reader.cjs, run by Build.ps1), ignored by git and
+  # shipped in every package: not a local input (1.4.29 release, 2026-12-04).
+  $buildOutputs = @('web/reader/modules/local-font.js')
+  $sources = @($names | Where-Object { $_ -notin $binaries -and $_ -notin $buildOutputs -and -not $vcFiles.ContainsKey($_) })
+  Assert-CleanReleaseInputs ($sources + $noticeFeed) -IncludeIgnored
+}
 foreach ($f in $names) {
   if ($f -match '\.(exe|dll)$' -and $f -notin $signable -and $f -notin $thirdParty) { throw "Release binary has no signing classification: $f" }
 }
@@ -250,6 +379,7 @@ try{
  foreach ($n in $vcFiles.Keys) {
   [void][IO.Compression.ZipFileExtensions]::CreateEntryFromFile($out,$vcFiles[$n],"MeguLit/$n",[IO.Compression.CompressionLevel]::Optimal)
  }
+ [void][IO.Compression.ZipFileExtensions]::CreateEntryFromFile($out,(Join-Path $Root $noticeFeed),"MeguLit/$noticeEntry",[IO.Compression.CompressionLevel]::Optimal)
  [void][IO.Compression.ZipFileExtensions]::CreateEntryFromFile($out,$shellFile,'MeguLit/build-shell.txt',[IO.Compression.CompressionLevel]::Optimal)
 }finally{$out.Dispose();$old.Dispose()}
 $check=[IO.Compression.ZipFile]::OpenRead($zipPath)
@@ -259,6 +389,7 @@ try {
  }
 } catch { $check.Dispose(); throw }
 try{if(-not $check.GetEntry('MeguLit/MeguLit.exe')){throw 'Package has no MeguLit.exe'};foreach($u in 'MeguLit/setup/uninstall.ps1','MeguLit/services/uninstall.cjs'){if(-not $check.GetEntry($u)){throw "Package has no $u (uninstaller)"}};if($check.Entries | Where-Object {$_.FullName -like 'MeguLit/data/*'}){throw 'Package contains data/'};$count=$check.Entries.Count}finally{$check.Dispose()}
+Assert-ReleaseUnityTextPack $Root $zipPath
 $hash=(Get-FileHash $zipPath -Algorithm SHA256).Hash.ToLower();$size=(Get-Item $zipPath).Length
 Write-Host "$Asset  $count files  $size bytes  sha256 $hash"
 
@@ -309,6 +440,29 @@ if ($PackageOnly) {
   [IO.File]::WriteAllText((Join-Path $output 'release-package.json'), ($manifest | ConvertTo-Json -Depth 4), (Utf8NoBom))
   Step "built update and installer packages in $output"
   return
+}
+if ($Unsigned) {
+  $files = @(Get-ReleaseFile $zipPath)
+  if ($HotPath) { $files += Get-ReleaseFile $HotPath }
+  $package = @{
+    version = $Label; tag = $Tag; sourceCommit = $headNow; hotfix = [bool]$Hotfix
+    previousTag = $latest.tag_name; previousDigest = $want; files = $files
+  }
+  $setup = Get-ReleaseFile $setupPath
+  if ($publish) {
+    # Make all three assets and their original digests available together before the first upload.
+    $ready = [IO.Directory]::CreateDirectory((Join-Path $work 'upload')).FullName
+    foreach ($file in @($setup) + $files) {
+      [IO.File]::Move((Join-Path $work $file.name), (Join-Path $ready $file.name))
+    }
+    $saved = @{package=$package; setup=$setup} | ConvertTo-Json -Depth 5
+    [IO.File]::WriteAllText((Join-Path $ready 'unsigned-release.json'), $saved, (Utf8NoBom))
+    [IO.Directory]::Move($ready, $savedDirectory)
+    [IO.Directory]::Delete($work, $true)
+    Publish-SavedUnsignedRelease $savedDirectory
+    return
+  }
+  Publish-ReleaseFiles $work $package $setup $headNow -DryRun
 }
 G checkout -- web/about.js desktop/Cargo.toml desktop/tauri.conf.json desktop/Cargo.lock README.md
 Remove-Item -LiteralPath $StateFile -Force -ErrorAction SilentlyContinue

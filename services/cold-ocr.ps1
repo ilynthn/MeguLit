@@ -1,11 +1,10 @@
-# 2026-11-26 cold test: Japanese lines of one picture with their boxes (Windows.Media.Ocr), one JSON array on stdout.
+﻿# 2026-11-26 cold test: Japanese lines of one picture with their boxes (Windows.Media.Ocr), one JSON array on stdout.
 # Usage: powershell -File cold-ocr.ps1 <picture>  ->  [{"text":"...","x":0,"y":0,"w":0,"h":0,"pass":"plain|ink"}, ...] (picture px)
 # Two passes: the picture as it is, and "ink" tiles (640x120 every 60 px, 3x, dark where a pixel is colourful: outlined pastel
 # button labels such as オルフレール's 「デフォルト / タイトルへ」 that the plain pass cannot read), boxes back in picture px.
-param([string]$Picture,[switch]$ComicAtlas)
+param([string]$Picture)
 $ErrorActionPreference='Stop'
 Add-Type -AssemblyName System.Runtime.WindowsRuntime
-if(!$ComicAtlas){
 Add-Type -AssemblyName System.Drawing
 Add-Type -ReferencedAssemblies System.Drawing -TypeDefinition @'
 using System;using System.Drawing;using System.Drawing.Imaging;using System.Runtime.InteropServices;
@@ -21,7 +20,6 @@ public static class ColdInk{
    list.Add(f+"|"+x+"|"+y);}}
   return list.ToArray();}}
 '@
-}
 $asTask=([System.WindowsRuntimeSystemExtensions].GetMethods()|Where-Object{$_.Name -eq 'AsTask' -and $_.GetParameters().Count -eq 1 -and $_.GetParameters()[0].ParameterType.Name -eq 'IAsyncOperation`1'})[0]
 function Wait-Op($op,[Type]$t){$task=$asTask.MakeGenericMethod($t).Invoke($null,@($op));$task.Wait(-1)|Out-Null;$task.Result}
 [Windows.Storage.StorageFile,Windows.Storage,ContentType=WindowsRuntime]|Out-Null
@@ -29,7 +27,7 @@ function Wait-Op($op,[Type]$t){$task=$asTask.MakeGenericMethod($t).Invoke($null,
 [Windows.Graphics.Imaging.BitmapDecoder,Windows.Graphics,ContentType=WindowsRuntime]|Out-Null
 [Windows.Globalization.Language,Windows.Globalization,ContentType=WindowsRuntime]|Out-Null
 $engine=[Windows.Media.Ocr.OcrEngine]::TryCreateFromLanguage([Windows.Globalization.Language]::new('ja'))
-if($engine -eq $null){if($ComicAtlas){exit 3};[Console]::Out.Write('[]');exit 0}
+if($engine -eq $null){[Console]::Out.Write('[]');exit 0}
 function Read-Lines([string]$file,[double]$scale,[string]$pass,[int]$ox=0,[int]$oy=0){
  $f=Wait-Op ([Windows.Storage.StorageFile]::GetFileFromPathAsync($file)) ([Windows.Storage.StorageFile])
  $stream=Wait-Op ($f.OpenAsync([Windows.Storage.FileAccessMode]::Read)) ([Windows.Storage.Streams.IRandomAccessStream])
@@ -47,9 +45,7 @@ function Read-Lines([string]$file,[double]$scale,[string]$pass,[int]$ox=0,[int]$
   [pscustomobject]@{text=$line.Text;x=[int]($x/$scale)+$ox;y=[int]($y/$scale)+$oy;w=[int](($r-$x)/$scale);h=[int](($b-$y)/$scale);pass=$pass}}}
 $src=(Resolve-Path -LiteralPath $Picture).Path
 $out=@(Read-Lines $src 1 'plain')
-if(!$ComicAtlas){
 $dir=[IO.Path]::Combine([IO.Path]::GetTempPath(),'megulit-cold-ink-'+[Guid]::NewGuid().ToString('N'));New-Item -ItemType Directory -Path $dir|Out-Null
 try{foreach($t in [ColdInk]::Tiles($src,$dir,640,120,60,3)){$p=$t.Split('|');$out+=@(Read-Lines $p[0] 3 'ink' ([int]$p[1]) ([int]$p[2]))}}catch{}finally{Remove-Item -LiteralPath $dir -Recurse -Force -ErrorAction SilentlyContinue}
-}
 $json=ConvertTo-Json -InputObject @($out) -Compress
 [Console]::OutputEncoding=[Text.Encoding]::UTF8;[Console]::Out.Write($json)

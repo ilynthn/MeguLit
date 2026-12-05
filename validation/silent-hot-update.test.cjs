@@ -189,8 +189,8 @@ test('1.4.23 startup checks updates without reading or recording adaptation cons
  };
  assert.deepEqual(await run(()=>({newer:false})),[]);
  assert.deepEqual(await run(()=>{throw Error('offline');}),[]);
- assert.deepEqual(await run(()=>({newer:true,silent:true})),['full']);
- assert.deepEqual(await run(()=>({newer:true,silent:false})),['full']);
+ assert.deepEqual(await run(()=>({latest:'1.4.24',newer:true,silent:true})),['full']);
+ assert.deepEqual(await run(()=>({latest:'1.4.24',newer:true,silent:false})),['full']);
 });
 
 test('a hot package the page refused is not handed out again: the next start downloads the full package',async t=>{

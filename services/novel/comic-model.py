@@ -12,8 +12,6 @@ import unicodedata
 from itertools import product
 from difflib import SequenceMatcher
 
-os.environ["HF_HUB_OFFLINE"] = "1"
-os.environ["TRANSFORMERS_OFFLINE"] = "1"
 if __name__ == "__main__" and len(sys.argv)>1:
     sys.path.insert(0,str(Path(sys.argv[1]) / "pylib"))
 if os.name == "nt":
@@ -28,18 +26,24 @@ import numpy as np
 from PIL import Image, ImageOps
 
 
+def onnx_session(path, threads):
+    import onnxruntime as ort
+    options = ort.SessionOptions()
+    options.intra_op_num_threads = threads
+    options.inter_op_num_threads = 1
+    # The detector's weights hold denormal numbers. Computing with them takes several times as long.
+    options.add_session_config_entry("session.set_denormal_as_zero", "1")
+    return ort.InferenceSession(str(path), options, providers=["CPUExecutionProvider"])
+
+
 class CharacterReader:
     """Local ONNX character detection using the model's documented input and output."""
     def __init__(self, folder):
-        import onnxruntime as ort
         config = json.loads((folder / "config.json").read_text(encoding="utf8"))
         letters = json.loads((folder / "vocab.json").read_text(encoding="utf8"))["characters"]
         self.vocab = letters + [""] * (config["n_cls"] - len(letters))
         self.vocab += ["".join(chars) for n in (2, 3) for chars in product("!?", repeat=n)]
-        options = ort.SessionOptions()
-        options.intra_op_num_threads = 2
-        options.inter_op_num_threads = 1
-        self.session = ort.InferenceSession(str(folder / "model.onnx"), options, providers=["CPUExecutionProvider"])
+        self.session = onnx_session(folder / "model.onnx", 2)
 
     def read(self, image):
         h, w = image.shape
@@ -61,6 +65,53 @@ class CharacterReader:
         boxes, scores, ids, order = self.session.run(["boxes", "scores", "ids", "order"], {"img": pixels})
         ratios = np.array([w/rw, h/rh, w/rw, h/rh])
         return [(self.vocab[int(ids[i])], boxes[i]*ratios, float(scores[i])) for i in order]
+
+
+class LineReader:
+    """Manga OCR through ONNX Runtime: ViT encoder, then greedy decoding with the model's own generation rules."""
+    START, END, MAX_LENGTH, NO_REPEAT = 2, 3, 92, 3
+
+    def __init__(self, folder, threads):
+        self.vocab = (folder / "vocab.txt").read_text(encoding="utf8").split("\n")
+        self.encoder = onnx_session(folder / "encoder_model_int8.onnx", threads)
+        self.decoder = onnx_session(folder / "decoder_model_int8.onnx", threads)
+
+    def text(self, tokens):
+        text = "".join(self.vocab[token].removeprefix("##") for token in tokens if token > 4)
+        text = "".join(text.split()).replace("…", "...")
+        text = re.sub("[・.]{2,}", lambda run: "." * len(run[0]), text)
+        # Manga OCR prints ASCII and half-width kana at full width.
+        return "".join(chr(ord(c) + 0xFEE0) if "!" <= c <= "~" else unicodedata.normalize("NFKC", c)
+                       if "｡" <= c <= "ﾟ" else c for c in text)
+
+    def read(self, images):
+        """Return (text, confidence) for each image."""
+        pixels = np.stack([np.asarray(image.convert("L").resize((224, 224), Image.Resampling.BILINEAR), np.float32)
+                           for image in images])
+        pixels = np.repeat(pixels[:, None] / 127.5 - 1, 3, axis=1)
+        states = self.encoder.run(None, {"pixel_values": pixels})[0]
+        ids = np.full((len(images), 1), self.START, np.int64)
+        scores = np.zeros((len(images), 0), np.float32)
+        active = np.ones(len(images), bool)
+        while active.any() and ids.shape[1] < self.MAX_LENGTH:
+            logits = self.decoder.run(None, {"input_ids": ids, "encoder_hidden_states": states})[0][:, -1]
+            logits = logits - logits.max(axis=1, keepdims=True)
+            logits -= np.log(np.exp(logits).sum(axis=1, keepdims=True))
+            size = self.NO_REPEAT
+            for row in np.flatnonzero(active):
+                prior = ids[row].tolist()
+                for start in range(len(prior) - size + 1):
+                    if prior[start:start + size - 1] == prior[len(prior) - size + 1:]:
+                        logits[row, prior[start + size - 1]] = -np.inf
+            chosen = np.where(active, logits.argmax(axis=1), 0)
+            scores = np.c_[scores, np.where(active, logits[np.arange(len(images)), chosen], 0)]
+            ids = np.c_[ids, chosen]
+            active &= chosen != self.END
+        results = []
+        for row, row_scores in zip(ids, scores):
+            text = self.text(row[1:].tolist())
+            results.append((text, float(np.exp(row_scores[:len(text)].mean())) if text else 0.0))
+        return results
 
 
 def lexical(value):
@@ -383,8 +434,7 @@ def detect(detector, gray):
     image = np.full((1024, 1024), 114, np.uint8)
     image[:h, :w] = cv2.resize(gray, (w, h), interpolation=cv2.INTER_AREA)
     pixels = np.repeat(image[None, None], 3, axis=1).astype(np.float32) / 255
-    detector.setInput(pixels)
-    _, ink, lines = detector.forward(["blk", "seg", "det"])
+    ink, lines = detector.run(["seg", "det"], {"images": pixels})
     ink = cv2.resize(ink[0, 0, :h, :w], (width, height))
     probability = lines[0, 0, :h, :w]
     def boxes(threshold):
@@ -830,20 +880,10 @@ def line_layout(line, text):
 
 
 def read_lines(reader, crops):
-    import torch
-    from manga_ocr.ocr import post_process
-
     for start in range(0, len(crops), 8):
         batch = crops[start:start + 8]
-        pixels = reader.processor([image.convert("RGB") for image, _ in batch], return_tensors="pt").pixel_values
-        with torch.inference_mode():
-            result = reader.model.generate(pixels.to(reader.model.device), max_length=92, num_beams=1,
-                                           output_scores=True, return_dict_in_generate=True)
-            scores = reader.model.compute_transition_scores(result.sequences, result.scores, normalize_logits=True)
-        texts = reader.tokenizer.batch_decode(result.sequences, skip_special_tokens=True)
-        for text, (_, line), sequence_scores in zip(texts, batch, scores):
-            text = post_process(text)
-            yield line, text, sequence_scores[:len(text)].mean().exp().item() if text else 0.0
+        for (_, line), (text, confidence) in zip(batch, reader.read([image for image, _ in batch])):
+            yield line, text, confidence
 
 
 def recognize_crops(reader, crops):
@@ -1265,7 +1305,8 @@ def recognize(detector, reader, gray, character_reader=None):
 
 def main():
     runtime = Path(sys.argv[1])
-    threads = min(4, os.cpu_count() or 1)
+    cores = os.cpu_count() or 1
+    threads = max(min(4, cores), min(8, cores // 2))
     cv2.setNumThreads(threads)
     detector = reader = character_reader = None
     for row in sys.stdin:
@@ -1285,12 +1326,8 @@ def main():
                 output = layout
             else:
                 if reader is None:
-                    import torch
-                    from manga_ocr import MangaOcr
-
-                    torch.set_num_threads(threads)
-                    detector = cv2.dnn.readNetFromONNX(str(runtime / "ctd.onnx"))
-                    reader = MangaOcr(str(runtime / "manga-ocr-base"))
+                    detector = onnx_session(runtime / "ctd.onnx", threads)
+                    reader = LineReader(runtime / "manga-ocr-onnx", threads)
                     if len(sys.argv) > 2:
                         try:
                             character_reader = CharacterReader(Path(sys.argv[2]))

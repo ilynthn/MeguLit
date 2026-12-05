@@ -3,7 +3,7 @@
    panel is placed under the title (never over it) and points back up to the badge. Hover or keyboard focus opens it;
    leaving, blur, Esc or scrolling closes it. */
 export function attachEmbedPopover(badge,embed,esc){if(!badge||!embed?.parts)return;const p=embed.parts;
- badge.removeAttribute('title');document.getElementById('embed-pop')?.remove();
+ badge.title='';document.getElementById('embed-pop')?.remove();
  const pop=document.createElement('div');pop.id='embed-pop';pop.className='embed-pop';pop.setAttribute('role','tooltip');pop.dataset.kind=embed.kind;pop.hidden=true;
  pop.innerHTML=`<p class="embed-pop-title"><i aria-hidden="true"></i>${esc(embed.label)}</p><p class="embed-pop-status">${esc(p.status)}</p>`+
   `<dl><dt>${esc(p.engineLabel)}</dt><dd>${esc(p.engine)}</dd><dt>${esc(p.howLabel)}</dt><dd>${esc(p.how)}</dd><dt>${esc(p.checkLabel)}</dt><dd>${esc(p.check)}</dd></dl>`;

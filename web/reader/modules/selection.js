@@ -13,9 +13,11 @@
  const explain=(args,mode)=>new Promise((resolve,reject)=>{const id=++serial,timer=setTimeout(()=>{pending.delete(id);reject(Error('学习 API 等待超时，请稍后重试'));},45000);
   pending.set(id,{resolve,reject,timer});send({type:'lookupExplain',id,args,mode,options:b.options()});});
  /* 2026-11-26 (QQ #1139) a dragged or long-pressed phrase is translated by the line translation chain (reader.cjs lookupTranslate) */
- const translateSelection=args=>new Promise((resolve,reject)=>{const id=++serial,timer=setTimeout(()=>{pending.delete(id);reject(Error('选区翻译超时，请稍后重试'));},30000);
+ // The desktop broker allows reader_message 240 seconds, including sequential provider attempts.
+ // Leave time for its reply to reach the card even when the first provider uses its full timeout.
+ const translateSelection=args=>new Promise((resolve,reject)=>{const id=++serial,timer=setTimeout(()=>{pending.delete(id);reject(Error('选区翻译超时，请稍后重试'));},241_000);
   pending.set(id,{resolve,reject,timer});send({type:'lookupTranslate',id,args:{text:args.text,start:args.start,end:args.end}});});
- function close(keepSurface=false){stopDrag?.();if(!keepSurface)try{getSelection()?.removeAllRanges();}catch{}b.refreshTranslationOrigin=null;pointSerial++;serial++;card?.remove();card=null;current=null;b.selectionActive=false;
+ function close(keepSurface=false){stopDrag?.();if(card&&!keepSurface)try{b.lookupClosed?.();}catch{}if(!keepSurface)try{getSelection()?.removeAllRanges();}catch{}b.refreshTranslationOrigin=null;pointSerial++;serial++;card?.remove();card=null;current=null;b.selectionActive=false;
   for(const p of pending.values()){clearTimeout(p.timer);p.reject(Error('选区已关闭'));}pending.clear();document.body.classList.remove('megulit-selection-open');try{send({
   type:'lookupCancel'});if(!keepSurface)send({type:'galLookup',open:false});}catch{}}
  function textBlock(word){const root=anchor?.closest?.('.sentence-text,.megulit-log-src');if(!root)return word;const own=root.getBoundingClientRect(),parent=root.parentElement?.getBoundingClientRect?.();
@@ -27,6 +29,17 @@
  /* 2026-11-15 (user: 优化点读卡尺寸，滚动条隐藏，字太大): the card is about 400 px wide at 1920 px (scaled with the screen,
     360-440), never taller than half the game window, and placed above or below the whole sentence, not just the word,
     so it never covers the line being read. Inside it scrolls without a scrollbar; a fade at the bottom shows there is more. */
+ /* 2026-12-04 (v1.4.29, comics: the word card and the 选区翻译 card sat on the speech bubble being read, and 正在播放 at the bottom of
+    the card was cut off): a page of another host says which text has to stay readable (keep: the whole bubble, this window's px).
+    The game's rule above holds for it too, with two more things a bubble needs: a column of vertical text is tall, so when the card
+    fits neither above nor below it goes beside the bubble; and there is no game picture to keep clear, so the card may be as tall
+    as the page area, not half the window. */
+ const keepOf=list=>{const r=(Array.isArray(list)?list:[]).filter(x=>x&&(x.width||x.height));return r.length?{left:Math.min(...r.map(x=>x.left)),right:Math.max(...r.map(x=>x.right)),top:Math.min(...r.map(x=>x.top)),bottom:Math.max(...r.map(x=>x.bottom))}:null;};
+ /* where a card of w x h goes around the block u inside V: above, below, right or left when it fits whole there (in that order),
+    else whichever of above / below has more room. Pure, used by place() and by the tests. */
+ const sideFor=(u,V,w,h,gap,margin,held)=>{const room={above:u.top-gap-margin-V.top,below:V.bottom-u.bottom-gap-margin,right:V.right-u.right-gap-margin,left:u.left-gap-margin-V.left},tall=V.bottom-V.top-2*margin,
+  fits=s=>s==='above'||s==='below'?room[s]>=h:room[s]>=w&&tall>=Math.min(h,tall);if(held&&fits(held))return held;return ['above','below','right','left'].find(fits)||(room.above>=room.below?'above':'below');};
+ b.lookupCardSide=sideFor;
  const cardWidth=()=>Math.round(Math.min(innerWidth-24,Math.max(360,Math.min(440,.21*Math.max(screen.width||0,innerWidth)))));
  const cardCap=()=>{const area=b.gameArea?.();return Math.max(160,Math.round((area?area.height:innerHeight)/2));};
  const sentenceRect=()=>{const node=anchor&&typeof anchor.closest==='function'?anchor:anchor?.startContainer?.parentElement||null;const block=node?.closest?.('.sentence-text,.megulit-page-lines>div,.megulit-cn-output,.sentence-window');
@@ -40,7 +53,7 @@
  /* the part of the reader window on the monitor's work area (window coordinates): the reader window can be larger than the monitor
     or hang over its edge (game window partly off screen, overlay spanning monitors, taskbar), and a card clamped to the window alone
     then lands off screen. Falls back to the window when the screen numbers are missing or nonsense. */
- function view(){const w={left:0,top:0,right:innerWidth,bottom:innerHeight};try{const sx=Number(window.screenX)||0,sy=Number(window.screenY)||0,al=Number(screen.availLeft),at=Number(screen.availTop),
+ function view(){const w={left:0,top:0,right:innerWidth,bottom:innerHeight};/* another host (books, comics, the daily paper) says which part of its window the card may use: below its title bar */{const own=window.__megulitReaderHost?.view?.();if(own)return {left:Math.max(0,Number(own.left)||0),top:Math.max(0,Number(own.top)||0),right:Math.min(innerWidth,Number(own.right)||innerWidth),bottom:Math.min(innerHeight,Number(own.bottom)||innerHeight)};}try{const sx=Number(window.screenX)||0,sy=Number(window.screenY)||0,al=Number(screen.availLeft),at=Number(screen.availTop),
   aw=Number(screen.availWidth),ah=Number(screen.availHeight);if(![al,at,aw,ah].every(Number.isFinite)||aw<200||ah<200)return w;const v={left:Math.max(0,al-sx),top:Math.max(0,at-sy),
   right:Math.min(innerWidth,al+aw-sx),bottom:Math.min(innerHeight,at+ah-sy)};return v.right-v.left>=240&&v.bottom-v.top>=160?v:w;}catch{return w;}}
  /* last word on placement: whatever the rules above chose, the whole card stays inside the visible area */
@@ -55,8 +68,12 @@
   const rects=hitRects(),u=rects.length?{left:Math.min(...rects.map(r=>r.left)),right:Math.max(...rects.map(r=>r.right)),top:Math.min(...rects.map(r=>r.top)),bottom:Math.max(...rects.map(r=>r.bottom))}:{
    left:innerWidth/2,right:innerWidth/2,top:innerHeight/2,bottom:innerHeight/2};
   {const line=sentenceRect();if(line&&line.top<=u.bottom&&line.bottom>=u.top){u.top=Math.min(u.top,line.top);u.bottom=Math.max(u.bottom,line.bottom);}}
-  card.style.removeProperty('max-height');const cap=cardCap();
+  const keep=anchor?.__megulitKeep||null;if(keep){u.left=Math.min(u.left,keep.left);u.right=Math.max(u.right,keep.right);u.top=Math.min(u.top,keep.top);u.bottom=Math.max(u.bottom,keep.bottom);}
+  card.style.removeProperty('max-height');const cap=keep?Math.max(160,Math.round(V.bottom-V.top-24)):cardCap();
   const point=anchorPoint,size=card.getBoundingClientRect(),gap=10,margin=12;
+  if(keep){const side=card.__megulitSide=sideFor(u,V,size.width,Math.min(size.height,cap),gap,margin,card.__megulitSide);card.__megulitAbove=side==='above';
+   if(side==='left'||side==='right'){const tall=Math.min(size.height,cap);card.style.bottom='';card.style.left=Math.round(side==='right'?u.right+gap:u.left-gap-size.width)+'px';
+    card.style.top=Math.round(Math.max(V.top+margin,Math.min(V.bottom-margin-tall,u.top)))+'px';card.style.setProperty('max-height',cap+'px','important');keepInside(V,margin);more();window.__megulitHitRegionsRefresh?.();return;}}
   // Centred on the click when it lies on (or right next to) the hit text, else on the hit text; kept on screen.
   const cx=point&&point.x>=u.left-40&&point.x<=u.right+40?point.x:(u.left+u.right)/2;
   card.style.left=Math.round(Math.max(V.left+margin,Math.min(V.right-size.width-margin,cx-size.width/2)))+'px';
@@ -258,7 +275,16 @@
   /* drag: a drag selection (no point-lookup result handed in) */const drag=!result;
   if(drag&&[...String(args.text||'')].slice(args.start,args.end).join('').trim()){const label='选区翻译';/* RRFZ #1175: marked as laid out, so polish.js never splits a phrase like 「注意：…」 into AI explanation rows */const line=(cls,text)=>{const n=el('div',cls,text);n.dataset.mgLines='1';return n;};translated.hidden=false;translated.replaceChildren(el('strong','',label),line('megulit-muted','翻译中…'));
    translateSelection(mine).then(value=>{if(current!==mine||!card)return;const text=String(value?.text||'').trim();
-    if(text)translated.replaceChildren(el('strong','',value.provider?label+' · '+value.provider:label),line('',text));else translated.hidden=true;place();},
+    if(text){
+     const header=el('strong','',value.provider?label+' · '+value.provider:label);
+     translated.replaceChildren(header,line('',text));
+     if(value.fallback){
+      const from=value.fallback.from, auth=value.fallback.reason==='auth';
+      translated.append(line('megulit-muted',auth
+       ?say(from+' 认证失败，已回退到 '+value.provider,from+' authentication failed. Fell back to '+value.provider,from+' の認証に失敗したため '+value.provider+' を使用')
+       :say(from+' 未能提供译文，已回退到 '+value.provider,from+' unavailable. Fell back to '+value.provider,from+' を利用できないため '+value.provider+' を使用')));
+     }
+    }else translated.hidden=true;place();},
     e=>{if(current!==mine||!card)return;translated.replaceChildren(el('strong','',label),line('megulit-muted',e.message||'选区翻译失败'));place();});}
   try{result=result||await b.localLookup('lookup_exact',args);if(current!==mine||!card)return;
    looked=result;renderLocal(result,body);/* nothing found even colloquially: an AI gloss on request (the player's own AI key, the context-explanation source) */
@@ -272,6 +298,15 @@
   try{const result=await b.localLookup('lookup_at_position',{text,position:index});if(!result||ticket!==pointSerial)return;const dpr=devicePixelRatio||1,x=Number(m.x)/dpr-screenX,
    y=Number(m.y)/dpr-screenY,r={left:x-10,right:x+10,top:y-14,bottom:y+14,width:20,height:28};r.__megulitPoint={x,y};show({text,sentenceMark,start:result.start,end:result.end},r,result);}
   catch(e){if(ticket===pointSerial)b.learningStatus?.({learningMessage:e.message||'本地点词失败'});}};
+ /* 2026-12-04 (owner: 「文库和漫画还有日报的点读…功能和外观和 alt+t 的点读框完全一样」) a word of a text another page draws (a book,
+    a comic page, the daily paper; web/lookup-host.js): the same lookup and the same card, anchored on the rectangles that page
+    gives (this window's px). Resolves to the looked-up range so the page can mark the word; null when a later lookup took over. */
+ b.lookupAt=async({text,position,rects,point,keep})=>{text=String(text||'');if(!text||!Number.isInteger(position)||position<0)return null;const ticket=++pointSerial,
+  result=await b.localLookup('lookup_at_position',{text,position});if(!result||ticket!==pointSerial)return null;/* rects may wait for the range that was found */const list=(typeof rects==='function'?rects(result.start,result.end):rects||[]).filter(r=>r&&(r.width||r.height)),
+  at={getClientRects:()=>list,getBoundingClientRect:()=>list[0]};if(point)at.__megulitPoint=point;at.__megulitKeep=keepOf(keep);show({text,start:result.start,end:result.end},at,result);return {start:result.start,end:result.end};};
+ /* a dragged phrase of such a text: the card with 选区翻译 and the phrase analysis, as after a drag on a game line */
+ b.lookupRange=({text,start,end,rects,point,keep})=>{text=String(text||'');if(!text||!(end>start))return;pointSerial++;const list=(rects||[]).filter(r=>r&&(r.width||r.height)),
+  at={getClientRects:()=>list,getBoundingClientRect:()=>list[0]};if(point)at.__megulitPoint=point;at.__megulitKeep=keepOf(keep);show({text,start,end},at);};
  async function showPoint(token){const ticket=++pointSerial;const {chars,text}=paragraphText(token),index=chars.indexOf(token),sentenceMark=b.cardinalPair?.selection?.(token,text);if(index<0)return;const position=chars.slice(0,
   index).reduce((n,t)=>n+[...t.textContent].length,0);try{const result=await b.localLookup('lookup_at_position',{text,position});if(result&&ticket===pointSerial&&token.isConnected&&paragraphText(token).text===text){
   const range=document.createRange();let n=0,first=null,last=null;for(const c of chars){const len=[...c.textContent].length;if(n+len>result.start&&n<result.end){
@@ -279,7 +314,8 @@
   range,result);}}catch(e){if(ticket===pointSerial)b.learningStatus?.({learningMessage:e.message||'本地点词失败'});}}
  for(const type of ['mouseover','mousemove'])document.addEventListener(type,e=>{if(card&&e.target.closest?.('.sentence-text'))e.stopImmediatePropagation();},true);
  /* E427 The styled dropdown list (.mg-select-pop) sits on <body>, outside the card: picking another homograph there must not count as a click outside, which closed the card before the switch ran. */
- const inOwn=node=>node?.closest?.('.megulit-selection-card,.megulit-cn-dialog,.megulit-learning-panel,.mg-select-pop');
+ /* 2026-12-05 the 新手引导 dims the screen with its own blockers (.mg-tour): the word under a blocker was still found by geometry and looked up, so a click on the dimmed line opened the card behind the tour. */
+ const inOwn=node=>node?.closest?.('.megulit-selection-card,.megulit-cn-dialog,.megulit-learning-panel,.mg-select-pop,.mg-tour');
  // E213: resolve the clicked character from geometry, not the event target. Ruby, padding or a drawing layer above the
  // line made the target the first token ("(" at the line start). Line breaks are covered by per-line client rects.
  function tokenAt(e){const x=e.clientX,y=e.clientY;/* an earlier line of the page is its own block of characters */{const line=e.target?.closest?.('.megulit-page-lines>div');if(line){let best=null,dist=Infinity;for(const t of line.querySelectorAll('.megulit-page-char'))for(const r of t.getClientRects()){if(!r.width||!r.height)continue;const dx=x<r.left?r.left-x:x>r.right?x-r.right:0,dy=y<r.top?r.top-y:y>r.bottom?y-r.bottom:0,d=dx*dx+dy*dy*4;if(d<dist){dist=d;best=t;}}if(best&&dist<=576)return best;}}let root=e.target?.closest?.('.sentence-text');if(!root)for(const n of document.elementsFromPoint(x,y)){root=n.closest?.('.sentence-text');

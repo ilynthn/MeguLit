@@ -443,7 +443,8 @@ test('daily reader and hot-word furigana keep okurigana and pure kana outside <r
  assert.equal(view.rubyHTML('目覚め','めざめ',esc),'<ruby>目覚<rt>めざ</rt></ruby>め');
  assert.equal(view.rubyHTML('お話し','おはなし',esc),'お<ruby>話<rt>はな</rt></ruby>し');
  assert.equal(view.rubyHTML('ゴミ箱','ごみばこ',esc),'ゴミ<ruby>箱<rt>ばこ</rt></ruby>');
- assert.equal(view.rubyHTML('10分','じゅっぷん',esc),'<ruby>10分<rt>じゅっぷん</rt></ruby>');
+ /* 带数字的词：读音放得下才注音（放不下的见 daily-layout.test.cjs） */
+ assert.equal(view.rubyHTML('3日','みっか',esc),'<ruby>3日<rt>みっか</rt></ruby>');
  assert.equal(view.rubyHTML('アニメ','あにめ',esc),'アニメ','pure katakana with hiragana reading gets no ruby');
  assert.equal(view.rubyHTML('食べる','タベル',esc),'<ruby>食<rt>た</rt></ruby>べる','katakana reading normalizes to hiragana');
  // paragraphHTML keeps okurigana outside <ruby>
@@ -464,15 +465,8 @@ test('daily reader and hot-word furigana keep okurigana and pure kana outside <r
  const css=fs.readFileSync(path.join(__dirname,'..','web','daily.css'),'utf8');
  assert.match(css,/\.rd-ja rt\{[^}]*user-select:none/);
  assert.match(css,/\.dl-term rt\{[^}]*user-select:none/);
- // selectionText strips <rt>/<rp> nodes from dragged ranges
- const mkFrag=nodes=>({
-  nodes:[...nodes],
-  querySelectorAll(sel){const tags=sel.split(',');return this.nodes.filter(n=>tags.includes(n.tag)).map(n=>({remove:()=>{const idx=this.nodes.indexOf(n);if(idx>=0)this.nodes.splice(idx,1);}}));},
-  get textContent(){return this.nodes.map(n=>n.text).join('');},
- });
- const dragged={rangeCount:1,isCollapsed:false,getRangeAt:()=>({cloneContents:()=>mkFrag([
-  {tag:'text',text:'新作'},{tag:'rt',text:'しんさく'},{tag:'text',text:'を'},{tag:'text',text:'発表'},{tag:'rp',text:'('},{tag:'rt',text:'はっぴょう'},{tag:'rp',text:')'},
- ])})};
- assert.equal(view.selectionText(dragged),'新作を発表');
- assert.equal(view.selectionText({rangeCount:1,isCollapsed:true}),'');
+ // 点词、拖选交给点读框的是这句话（web/lookup-host.js 按 。！？ 切），注音在浏览器测试里验证（daily-reader-retry.test.cjs）
+ const lookups=await import(pathToFileURL(path.join(__dirname,'..','web','lookup-host.js')).href);
+ assert.deepEqual(lookups.sentenceAt('新作を発表した。次の話は来週。',9),{text:'次の話は来週。',start:8,end:15});
+ assert.deepEqual(lookups.sentenceAt('「行くの？」と聞いた。',2),{text:'「行くの？」',start:0,end:6});
 });

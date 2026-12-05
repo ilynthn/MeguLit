@@ -7,18 +7,30 @@ const web=read('web/reader/modules/interaction.js'),log=read('web/reader/modules
 
 /* the page decision, run on a small stand-in DOM */
 function resolver(){
- const menus=web.match(/const MENUS='([^']+)'/)[1],lookups=web.match(/const LOOKUPS='([^']+)'/)[1];
- const body=web.match(/window\.__megulitResolveWheel=\(id,x,y\)=>\{([\s\S]+?)\n \};/)[1];
+ const menus=web.match(/const MENUS='([^']+)'/)[1],boxes=web.match(/const WHEEL_BOXES='([^']+)'/)[1],capsule=web.match(/const CAPSULE='([^']+)'/)[1];
+ const body=web.match(/function wheelOwner\(x,y\) \{([\s\S]+?)\r?\n \}/)[1],send=web.match(/window\.__megulitResolveWheel=\(id,x,y\)=>\{(.+?)\};\r?\n/)[1];
  const scroll=web.match(/function movedTranslationScroll\(node\) \{([\s\S]+?)\n \}/)[1];
  return ({nodes,at,backlog})=>{const sent=[];
   const document={querySelectorAll:sel=>nodes.filter(n=>sel.split(',').includes(n.cls)),elementFromPoint:()=>at};
   const window={__megulitChinese:{backlogWheelTarget:backlog},__megulitTranslateRequest:s=>sent.push(JSON.parse(s))};
   const getComputedStyle=n=>n.style||{visibility:'visible',display:'block'};
-  new Function('document','window','getComputedStyle','MENUS','LOOKUPS','movedTranslationScroll','id','x','y',body)(document,window,getComputedStyle,menus,lookups,new Function('node',scroll),7,100,100);
+  const wheelOwner=(x,y)=>new Function('document','window','getComputedStyle','MENUS','WHEEL_BOXES','CAPSULE','movedTranslationScroll','x','y',body)(document,window,getComputedStyle,menus,boxes,capsule,new Function('node',scroll),x,y);
+  new Function('wheelOwner','window','id','x','y',send)(wheelOwner,window,7,100,100);
   return sent[0];};
 }
 const el=(cls,box,parents=[])=>({cls,getBoundingClientRect:()=>box,closest:sel=>[cls,...parents].some(c=>sel.split(',').includes(c))||null});
 const inside={left:50,top:50,right:200,bottom:200,width:150,height:150},away={left:500,top:500,right:600,bottom:600,width:100,height:100};
+
+test('the reader keeps a physical game wheel available beside an open KiriKiri lookup',async()=>{
+ const {Reader}=require('../services/reader.cjs'),{profileFor}=require('../core/profiles/index.cjs');
+ const regions=[{x:50,y:50,width:150,height:150,menu:true,lookup:true}];
+ for(const engine of ['kirikiri','bgi']){
+  let published;
+  const reader={active:()=>true,gal:{hooks:{profile:profileFor({engine})},send:m=>{published=m;}}};
+  await Reader.prototype.message.call(reader,{type:'galHitRegions',regions});
+  assert.equal(published.keepPhysicalWheelOutsideLookup===true,engine==='kirikiri');
+ }
+});
 
 test('the word tooltip and the lookup card own the wheel over their box',()=>{
  const decide=resolver();
