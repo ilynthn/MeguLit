@@ -7,7 +7,9 @@
 module.exports={
  engine:'artemis',
  settings:{
-  placement:{scriptLayout:true},
   source:{scriptSemantics:true,embedGlyphPieces:['^Artemis2$']},
+  /* the IET ADV library moves its text window with the speaker's place: each script page carries its window (core/artemis-window.cjs);
+     a game whose window cannot be read from its own files gets no layout and keeps the fixed box */
+  placement:{scriptLayout:true},
  },
 };
