@@ -13,15 +13,16 @@ async function observe() {
  async function probe() {
   running = true;
   const start = performance.now();
-  let value;
+  let value, pageAt;
   try {
+   // pageAt: the page's own clock when the probe ran (see pairHitRegions)
    const result = await c.send('Runtime.evaluate', {
-    expression:'window.__replayProbe()', returnByValue:true
+    expression:'({value:window.__replayProbe(),pageAt:performance.timeOrigin+performance.now()})', returnByValue:true
    });
-   if (!result.exceptionDetails) value = result.result?.value;
+   if (!result.exceptionDetails) ({value, pageAt} = result.result?.value || {});
   } catch { /* a failed attempt still counts against the timing proof */ }
   const end = performance.now();
-  parentPort.postMessage({at:end-origin, wallAt:Date.now(), value});
+  parentPort.postMessage({at:end-origin, wallAt:Date.now(), value, pageAt});
   running = false;
   if (stopped) close();
   else timer = setTimeout(probe, Math.max(0, start + workerData.interval - end));
@@ -41,7 +42,7 @@ async function observe() {
 
 async function connect(url, interval) {
  const worker = new Worker(__filename, {workerData:{url, interval}});
- const ready = Promise.withResolvers(), done = Promise.withResolvers(), probes = [], checks = [];
+ const ready = Promise.withResolvers(), done = Promise.withResolvers(), probes = [], checks = [], ticks = [];
  let receive, truncated = false;
  done.promise.catch(() => {}); // also observed by stop() if the worker fails mid-tape
  worker.on('message', message => {
@@ -59,7 +60,7 @@ async function connect(url, interval) {
  return {
   start(origin, samples, sent) {
    let next = 0, hits = [];
-   receive = ({at, wallAt, value}) => {
+   receive = ({at, wallAt, value, pageAt}) => {
     // Match the native hit regions at observation time, even if the runtime
     // advanced before this worker message could be delivered to the driver.
     while (next < sent.length && sent[next].at <= origin + at) {
@@ -70,11 +71,16 @@ async function connect(url, interval) {
      probes.push({at, ok:!!value && typeof value === 'object' && !Array.isArray(value) && !value.error});
      checks.push({at, wallAt});
     } else truncated = true;
-    if (value) samples.push({...value, mark:'tick', watch:true, at, hitRegions:hits, src:value.hookSource});
+    if (value) {
+     const sample = {...value, mark:'tick', watch:true, at, hitRegions:hits, src:value.hookSource};
+     samples.push(sample);ticks.push({sample, pageAt});
+    }
    };
    worker.postMessage({origin});
   },
   stop() { worker.postMessage('stop'); return done.promise; },
+  // After the last probe, once the driver thread has read every message the page sent.
+  pairHitRegions(sent) { return pairHitRegions(ticks, sent); },
   addEvidence(timing) {
    // Worker threads share process performance.timeOrigin. These wall/monotonic
    // pairs were captured when the DOM replies arrived, alongside the samples.
@@ -87,5 +93,21 @@ async function connect(url, interval) {
  };
 }
 
+// The driver thread stamps a hit-region message when it reads it. Busy with the service work of the tape it reads it late,
+// and a sample taken meanwhile on the sampler thread was paired with the regions before it (check 10 then saw drawn
+// Japanese outside every region). On the page's own clock the order is known: a sample gets the last regions the page had
+// asked for (sent[].pageAt) when its probe ran (ticks[].pageAt). Without the page clock on every one of them the pairing by
+// arrival stays. -> whether the page order was used
+function pairHitRegions(ticks, sent) {
+ const regions = sent.filter(x => x.m?.type === 'hitRegions');
+ if (!regions.every(x => Number.isFinite(x.pageAt)) || !ticks.every(tick => Number.isFinite(tick.pageAt))) return false;
+ let next = 0, hits = null;
+ for (const tick of ticks) {
+  while (next < regions.length && regions[next].pageAt <= tick.pageAt) hits = regions[next++].m.regions || [];
+  tick.sample.hitRegions = hits || [];
+ }
+ return true;
+}
+
 if (require.main === module && parentPort) observe().catch(error => { throw error; });
-module.exports = {connect};
+module.exports = {connect, pairHitRegions};

@@ -56,9 +56,12 @@ const providers=require(path.join(REPO,'core','providers.cjs'));
 providers.createTranslationService=()=>({setKey(){},hasKey(){return true;},observeSource(){},clearContext(){},lookup:async()=>null,translate:async text=>(scenario.translations||{})[text]||('中文：'+text)});
 let measureTime=null;const stamp=()=>measureTime?measureTime():performance.now();
 function fakeProc(name){const p=new EventEmitter();p.stdout=new PassThrough();p.stdin=new PassThrough();p.exitCode=null;p.pid=90000+Math.floor(Math.random()*999);p.kill=()=>{p.exitCode=0;p.emit('exit',0);};p.sent=[];let buf='';
- p.stdin.on('data',d=>{buf+=String(d);let i;while((i=buf.indexOf('\n'))>=0){const line=buf.slice(0,i);buf=buf.slice(i+1);try{p.sent.push({at:stamp(),m:JSON.parse(line)});}catch{}}});
+ p.stdin.on('data',d=>{buf+=String(d);let i;while((i=buf.indexOf('\n'))>=0){const line=buf.slice(0,i);buf=buf.slice(i+1);try{const x={at:stamp(),m:JSON.parse(line)};p.sent.push(x);p.onSent?.(x);}catch{}}});
  p.line=o=>p.stdout.write(JSON.stringify(o)+'\n');p.name=name;return p;}
 const gwb=fakeProc('GalWindowBridge');let hookSpawned=0;
+/* When the page asked for its hit regions (its own clock): services/cardinal/dom-sampler.cjs pairHitRegions */
+const regionSends=[];
+gwb.onSent=x=>{if(x.m.type!=='hitRegions')return;const key=JSON.stringify(x.m.regions),i=regionSends.findIndex(s=>s.key===key);if(i<0)return;x.pageAt=regionSends[i].at;regionSends.splice(0,i+1);};
 /* HookBridge: a new process per start (core/hook-native.cjs start), the newest one gets the timeline's lines. Like the real bridge it
    says it is alive every second (hookHeartbeat). With models on it also follows core's hide switch (see the MODEL above) */
 const hbs=[];let hideOn=false;const hbAll={sent:[]};const hidden=require('../../core/cardinal/native-hide.cjs').collector({modeled:models});
@@ -133,13 +136,15 @@ return (async()=>{
   page.route(url=>{const r=serve(url);/* files the page asked for once the timeline ran */if(measureTime&&r&&r!=='abort'&&out.lateFiles.length<200)out.lateFiles.push({url:url.slice(0,160),bytes:r.body?.length||0});if(r&&r!=='abort'&&r.status>=400&&out.console.length<200)out.console.push('http '+r.status+' '+url.slice(0,160));return r;});
   page.on('console',m=>{if(['error','warning'].includes(m.type())&&out.console.length<200)out.console.push(m.type()+': '+m.text().slice(0,300));});
   page.on('pageerror',e=>out.errors.push(String(e.stack||e).slice(0,600)));
-  await page.exposeFunction('__replayInvoke',async json=>{const {cmd,args}=JSON.parse(json);try{
+  await page.exposeFunction('__replayInvoke',async json=>{const {cmd,args,at}=JSON.parse(json);
+   {const m=cmd==='service'&&args?.request?.action==='reader_message'?args.request.message:null;if(m?.type==='galHitRegions'&&Number.isFinite(at)&&regionSends.length<4096)regionSends.push({at,key:JSON.stringify(m.regions)});}
+   try{
     if(cmd==='service')return JSON.stringify({ok:await service(args.request)});
     if(cmd==='reader_connect')return JSON.stringify({ok:await service({action:'reader_attach',pid:process.pid,hwnd:'1234'})});
     return JSON.stringify({ok:null});}catch(e){return JSON.stringify({error:String(e&&e.message||e)});}});
   await page.addInitScript(()=>{const cbs=new Map();let n=1;
    const internal={transformCallback(fn){const id=n++;cbs.set(id,fn);return id;},unregisterCallback(id){cbs.delete(id);},runCallback(id,v){cbs.get(id)?.(v);},callbacks:cbs,
-    invoke:async(cmd,args={})=>{if(cmd==='plugin:event|listen'){window.__replayHandler=args.handler;return 1;}const r=JSON.parse(await window.__replayInvoke(JSON.stringify({cmd,args})));if(r.error)throw Error(r.error);return r.ok;}};
+    invoke:async(cmd,args={})=>{if(cmd==='plugin:event|listen'){window.__replayHandler=args.handler;return 1;}const r=JSON.parse(await window.__replayInvoke(JSON.stringify({cmd,args,at:performance.timeOrigin+performance.now()})));if(r.error)throw Error(r.error);return r.ok;}};
    Object.defineProperty(window,'__TAURI_INTERNALS__',{value:internal,configurable:true});
    window.__replayEvent=m=>{const id=window.__replayHandler;if(id)cbs.get(id)?.({payload:m});};});
   // Bootstrap reports ready after installing the modules and applying the saved preferences.
@@ -150,6 +155,9 @@ return (async()=>{
   await page.addScriptTag({path:path.join(REPO,'web','reader','replay-probe.js')});
   /* ---- the timeline: bridge lines at their recorded times (gaps over maxGap shortened) ---- */
   const DomSampler=require('./dom-sampler.cjs');
+  /* scenario.before: page scripts run to completion before the timeline, for the state the recording started in that its
+     steps do not carry (fata-morgana: the owner's reader had already opened Alt+T in that binding) */
+  for(const script of scenario.before||[])await page.evaluate('('+script+')()',undefined,30000);
   if(scenario.sampleEvery){
    // The recording starts mid-session. Load every bundled face the page declares before the timeline: here a
    // font file is a Fetch.fulfillRequest of its whole body in base64 (NotoSerifJP 6 MB, first used after the
@@ -204,6 +212,7 @@ return (async()=>{
   /* the last line stays on screen a moment, so it is measured like the others */
   if(scenario.tailMs)await sleep(scenario.tailMs);
   await observer?.stop();
+  if(observer)out.hitRegionOrder=observer.pairHitRegions(gwb.sent)?'page':'arrival';
   if(fontTrace){await page.c.send('Tracing.end');await fontTrace.complete;out.fontLoads=fontTrace.loads.length;}
   out.timing=timing.finish();measureTime=null;
   observer?.addEvidence(out.timing);
