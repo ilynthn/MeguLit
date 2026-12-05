@@ -1,0 +1,18 @@
+{
+ "schema": "megulit.game-diff",
+ "version": 1,
+ "key": "01f4d2af1a7d65aa9c52edc2448b5f0b95075085e730dc2599d1d3c8cf540952",
+ "layer": "version",
+ "source": "official",
+ "settings": {},
+ "exe": "limelight_lj_Crack.exe",
+ "engine": "kirikiri",
+ "app": "diff-maker/5",
+ "issuedAt": "",
+ "prints": {
+  "exe": "01f4d2af1a7d65aa9c52edc2448b5f0b95075085e730dc2599d1d3c8cf540952",
+  "head": "bc81b2f0e83765fb2357bcf6077c54ded579ab08e19e97f41a74a34d8b31f8e3",
+  "pe": "1.2.0.3@67514bbd"
+ },
+ "rev": 1
+}

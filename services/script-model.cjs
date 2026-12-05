@@ -73,6 +73,10 @@ function bind(hooks,root,exe,profile,force=false,onlyIfChanged=false) {
   async function refresh() {
     if (hooks.semanticBinding !== binding) return;
     hooks.semanticPending = force || !binding.fingerprint;
+    /* ライムライト・レモネードジャム（聚光灯下的青柠恋曲）first launch: every line waited for the script model for minutes and the log said
+       nothing about it; how long the reader waits for the model is traced */
+    const started = Date.now();
+    if (hooks.semanticPending) hooks.trace?.('script model loading '+id+(force?' (rebuild)':''));
     let result;
     try {
       const worker = new Worker(__filename,{workerData:{root,exe,id,options,previous:binding.fingerprint,force,snapshot:session?.snapshot}});
@@ -87,6 +91,7 @@ function bind(hooks,root,exe,profile,force=false,onlyIfChanged=false) {
       result = {fingerprint:null,model:null};
     }
     if (hooks.semanticBinding !== binding) return;
+    if (hooks.semanticPending) hooks.trace?.('script model '+('model' in result ? (result.model ? 'ready rows='+result.model.reduce((n,s)=>n+s.records.length,0) : 'none') : 'unchanged')+' ms='+(Date.now()-started)+(hooks.semanticHeld ? ' (a held line goes on)' : ''));
     hooks.semanticPending = false;
     binding.fingerprint = result.fingerprint;
     if ('model' in result) hooks.setScriptModel(result.model);

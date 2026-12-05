@@ -72,7 +72,9 @@ function foreignRows(text){const rows=String(text).split(/\r?\n/);if(rows.length
 /* E296 (user, 2026-11-10, ライムライト・レモネードジャム: "%n;あの瞬間の…ない。あの瞬間の…ない。V" on screen): KiriKiri inline commands
    (%n; %p; %f0; …, colour #rrggbb; / #;) leak as text, and the engine hands a line over twice. Commands go; a line that is
    then two equal halves (a stray end marker letter allowed) keeps one. %l groups are left to inlineAlternatives. */
-function inlineCommands(text){return text.replace(/%(?!l)[a-z][^;%\r\n]{0,40};/gi,'').replace(/#(?:[0-9a-f]{6,8})?;/gi,'');}
+/* ライムライト・レモネードジャム（聚光灯下的青柠恋曲）: TextRender also writes a size as digits (%144;「――ベーシストっ」), resets with %; and
+   ends a style with a bare %r (……%f$ハート$;#00ffadd6;♥%r」). The same forms the script reader drops (engine/src/kirikiri/scn.rs inline_len). */
+function inlineCommands(text){return text.replace(/%(?!l)[a-z][^;%\r\n]{0,40};/gi,'').replace(/%\d{0,4};/g,'').replace(/%r(?![A-Za-z0-9;])/g,'').replace(/#(?:[0-9a-f]{6,8})?;/gi,'');}
 /* 2026-11-16 (死に逝く君、館に芽吹く憎悪: 「然后%p-1;%fMS 哥特;——%p;%fuser;杀人」 reached the reader, MS ゴシック translated as 哥特):
    engine markup any script, patch or stream may carry, stripped before text is shown or translated: KiriKiri %x…; with arguments
    (%p-1; %fMS ゴシック; %fuser;) and #rrggbb; / #;, RPG Maker / Wolf escapes (\C[2] \V[1] \n \.), Unity / TMP rich tags
@@ -111,7 +113,8 @@ function chineseTrack(raw,ja){
 /* E312 (live test 2026-11-13, Summer Pockets: 10_プロローグ0725___for_summerpockets_language___for_summerpockets and a half-scrolled
    ト80_幻想パー were read and drawn as story lines): script/scene identifiers that pass through the text call. A line with no
    whitespace and no sentence punctuation that carries a number_ prefix or a double underscore is a name, not dialogue. */
-function scriptIdentifier(text){const t=String(text||'').trim();if(!t||/\s/.test(t)||/[。、！？!?「」『』（）…―]/.test(t))return false;return t.includes('_');}
+/* ライムライト・レモネードジャム（聚光灯下的青柠恋曲）: the dialogue stream names the scene file at its start (バンド001_03月_プロローグ上（現状）.ks), brackets and all */
+function scriptIdentifier(text){const t=String(text||'').trim();if(!t||/\s/.test(t))return false;if(/\.(?:ks|tjs|scn)(?![A-Za-z])/i.test(t))return true;if(/[。、！？!?「」『』（）…―]/.test(t))return false;return t.includes('_');}
 /* E500 (live test 2026-11-13, 千恋＊万花: a per-glyph draw stream sent 「『『『『『『『『おお『お『『おお客客…」 and the art path read it as a
    line; the sound-effect caption 「■自動車（車内／走行）」 came through the scenario stream as the first line). A typewriter frame where many
    characters repeat in place is never text to read, and a short line that opens with a block/marker symbol and has no

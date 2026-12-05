@@ -18,25 +18,56 @@ fn is_slots(v: &Value) -> bool {
     v.as_array().map_or(false, |a| a.iter().any(|s| s.as_array().map_or(false, |s| s.get(1).map_or(false, Value::is_string))))
 }
 
-/// Ruby markup removed, `\n` as a real line break.
+/// Length in chars of a TextRender inline command at `i`, 0 when there is none. The game draws none of them: `%n;` `%n2;`
+/// (ライムライト・レモネードジャム, 20 513 narration lines open with one), `%144;`, `%fＭＳ ゴシック;` / `%f$ハート$;`, `%p-1;`, `%D$vl1;`,
+/// `%;`, colour `#00ffadd6;` / `#;`, and `%r` (style reset, no semicolon: `♥%r」`). A `%` or `#` that opens none of these is text.
+fn inline_len(chars: &[char], i: usize) -> usize {
+    match chars[i] {
+        '%' => {
+            let mut j = i + 1;
+            while j < chars.len() && j - i <= 40 && !matches!(chars[j], ';' | '%' | '\n' | '「' | '」' | '。') {
+                j += 1;
+            }
+            if chars.get(j) == Some(&';') {
+                return j - i + 1;
+            }
+            let reset = chars.get(i + 1) == Some(&'r') && !chars.get(i + 2).map_or(false, |c| c.is_ascii_alphanumeric());
+            if reset { 2 } else { 0 }
+        }
+        '#' => {
+            let hex = chars[i + 1..].iter().take_while(|c| c.is_ascii_hexdigit()).count();
+            if (hex == 0 || hex == 6 || hex == 8) && chars.get(i + 1 + hex) == Some(&';') { hex + 2 } else { 0 }
+        }
+        _ => 0,
+    }
+}
+
+/// Ruby markup and inline commands removed, `\n` as a real line break.
 pub fn clean(s: &str) -> String {
+    let chars: Vec<char> = s.chars().collect();
     let mut out = String::with_capacity(s.len());
-    let mut chars = s.chars().peekable();
-    while let Some(c) = chars.next() {
-        match c {
+    let mut i = 0;
+    while i < chars.len() {
+        match chars[i] {
             '[' => {
-                for d in chars.by_ref() {
-                    if d == ']' {
-                        break;
-                    }
+                while i < chars.len() && chars[i] != ']' {
+                    i += 1;
                 }
             }
-            '\\' if chars.peek() == Some(&'n') => {
-                chars.next();
+            '\\' if chars.get(i + 1) == Some(&'n') => {
+                i += 1;
                 out.push('\n');
             }
-            _ => out.push(c),
+            c => {
+                let n = inline_len(&chars, i);
+                if n > 0 {
+                    i += n;
+                    continue;
+                }
+                out.push(c);
+            }
         }
+        i += 1;
     }
     out
 }
@@ -75,6 +106,11 @@ fn ruby_ranges(s: &str) -> (Vec<[String; 2]>, Vec<crate::model::RubySpan>) {
                     continue;
                 }
             }
+        }
+        let skip = inline_len(&chars, i);
+        if skip > 0 {
+            i += skip;
+            continue;
         }
         if chars[i] == '\\' && chars.get(i+1) == Some(&'n') { i += 1; }
         offset += chars[i].len_utf16();
@@ -252,6 +288,22 @@ mod tests {
         assert_eq!(ruby_of("[し]志[な]那[つ]都荘"), vec![["志那都".to_string(), "しなつ".to_string()]]);
         assert_eq!(ruby_of("[　げんじ　]玄[　ゅう]十"), vec![["玄十".to_string(), "げんじゅう".to_string()]]);
         assert_eq!(clean("[し]志那\\nです"), "志那\nです");
+    }
+
+    /// ライムライト・レモネードジャム（聚光灯下的青柠恋曲）FANZA 1.10: the scene text keeps TextRender's inline commands, which the
+    /// game never draws. Left in, the reader showed 「%n;ダイナミックなドラムと…」 and no hooked line found its script line.
+    #[test]
+    fn inline_commands_are_not_text() {
+        assert_eq!(clean("%n;そこは熱気に満たされていた。"), "そこは熱気に満たされていた。");
+        assert_eq!(clean("%n2;渦巻く熱がさらに高まっていく。"), "渦巻く熱がさらに高まっていく。");
+        assert_eq!(clean("%144;「――ベーシストっ」"), "「――ベーシストっ」");
+        assert_eq!(clean("「うっふ～ん……%f$ハート$;#00ffadd6;♥%r」"), "「うっふ～ん……♥」");
+        assert_eq!(clean("%p-1;%fＭＳ ゴシック;――%p;%fuser;あなた#;"), "――あなた");
+        assert_eq!(clean("%n;ダイナミックなドラムと、\\nそして力強い歌声。"), "ダイナミックなドラムと、\nそして力強い歌声。");
+        assert_eq!(clean("50%の確率で#1位。"), "50%の確率で#1位。", "a plain percent or hash sign is text");
+        let (ruby, spans) = ruby_ranges("%n;%144;「[か]火[じ]事だ！」");
+        assert_eq!(ruby, vec![["火事".to_string(), "かじ".to_string()]]);
+        assert_eq!(spans, vec![crate::model::RubySpan { start: 1, end: 3, reading: "かじ".into() }], "offsets in the text as shown");
     }
 
     #[test]

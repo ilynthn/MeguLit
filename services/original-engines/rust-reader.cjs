@@ -37,7 +37,10 @@ function readScripts(root, argumentsFor, cache = path.join(root,'cache','script-
   const work = fs.mkdtempSync(path.join(cache,'extract-'));
   try {
     const output = path.join(work,'scripts.json');
-    const result = spawnSync(executable(root),argumentsFor(work,output),{windowsHide:true,encoding:'utf8'});
+    /* ライムライト・レモネードジャム（聚光灯下的青柠恋曲）first launch: the game launcher (MeguLit.exe --spawn-outside-job, alive as long as the
+       game) was created while this dump ran and inherited the dump's stdout/stderr pipes, so spawnSync waited for the game to close and
+       every line waited for the script model meanwhile. The result is the file; the reader gets no pipe anyone could hold open. */
+    const result = spawnSync(executable(root),argumentsFor(work,output),{windowsHide:true,stdio:'ignore'});
     if (result.error) throw result.error;
     if ([2,3].includes(result.status)) return [];
     if (result.status !== 0) throw new Error('Script reader exited with '+result.status);
