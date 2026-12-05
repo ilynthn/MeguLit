@@ -129,6 +129,70 @@ $null = Complete-DraftRelease (Api GET '/releases/7') $files`);
   assert.match(stdout, /bytes.*\/s/);
 });
 
+// 1.4.33: the release console used code page 65001. Windows PowerShell 5.1 then prefixes whatever it pipes to a native
+// command with a UTF-8 BOM, and the uploader stopped with "Unexpected token ... is not valid JSON" before any upload.
+test('Windows PowerShell on a UTF-8 console hands Chinese labels and paths to the uploader intact', {
+  skip: process.platform !== 'win32',
+}, async t => {
+  const dir = temp(t);
+  const release = { id: 7, draft: true, assets: [] };
+  const received = [];
+  const url = await listen(t, async (req, res) => {
+    const route = new URL(req.url, 'http://localhost');
+    const send = (status, data) => { res.writeHead(status, { 'content-type': 'application/json' }); res.end(JSON.stringify(data)); };
+    if (req.method === 'POST' && route.pathname === '/repos/example/release/releases/7/assets') {
+      const chunks = [];
+      for await (const chunk of req) chunks.push(chunk);
+      const bytes = Buffer.concat(chunks);
+      const name = route.searchParams.get('name'), label = route.searchParams.get('label');
+      received.push({ name, label, size: bytes.length, digest: digest(bytes) });
+      const asset = { id: 20 + received.length, name, label, size: bytes.length, state: 'uploaded', digest: digest(bytes) };
+      release.assets.push(asset);
+      return send(201, asset);
+    }
+    if (req.method === 'GET' && route.pathname.startsWith('/repos/example/release/releases/7')) return send(200, githubView(req, release));
+    send(404, {});
+  });
+  for (const name of ['tools/release-assets.ps1', 'tools/release-upload.mjs', 'tools/release-r2.mjs', 'tools/release-http.mjs',
+    'site/mirror/src/release-transfer.mjs']) {
+    if (!fs.existsSync(path.join(root, name))) continue;
+    fs.mkdirSync(path.dirname(path.join(dir, name)), { recursive: true });
+    fs.writeFileSync(path.join(dir, name), fs.readFileSync(path.join(root, name), 'utf8')
+      .replaceAll('https://uploads.github.com', url).replaceAll('https://api.github.com', url));
+  }
+  const assets = path.join(dir, '发版 资源 v2.0.0');
+  fs.mkdirSync(assets);
+  const expected = [
+    ['MeguLit-v2.0.0-win-x64-setup.exe', 'Windows 安装程序 / Windows installer', Buffer.from('installer 安装 bytes')],
+    ['MeguLit-v2.0.0-win-x64.zip', '应用内自动更新用，不用下载 / In-app updates only', Buffer.alloc(70000, 0x5a)],
+  ].map(([name, label, bytes]) => {
+    fs.writeFileSync(path.join(assets, name), bytes);
+    return { name, label, size: bytes.length, digest: digest(bytes) };
+  });
+  // The labels are literals in a UTF-8 (BOM) script, as in tools/publish-signed-release.ps1.
+  fs.writeFileSync(path.join(dir, 'run.ps1'), '﻿' + `$ErrorActionPreference='Stop'
+[Console]::InputEncoding = [Text.Encoding]::UTF8
+. ./tools/release-assets.ps1
+$Repo='example/release'
+$dir = Join-Path $PWD '发版 资源 v2.0.0'
+$labels = @{'MeguLit-v2.0.0-win-x64-setup.exe'='Windows 安装程序 / Windows installer'; 'MeguLit-v2.0.0-win-x64.zip'='应用内自动更新用，不用下载 / In-app updates only'}
+$files = foreach ($name in 'MeguLit-v2.0.0-win-x64-setup.exe','MeguLit-v2.0.0-win-x64.zip') {
+  $p = Join-Path $dir $name
+  @{name=$name;path=$p;sha256=(Get-FileHash -LiteralPath $p).Hash.ToLowerInvariant();size=(Get-Item -LiteralPath $p).Length;label=$labels[$name]}
+}
+Upload-ReleaseAssets @{id=7; assets=@()} $files
+'uploaded'`);
+  const env = { ...process.env, TEMP: dir, TMP: dir, GH_TOKEN: 'fixture', MEGULIT_ROOT: dir, MEGULIT_WORK: dir,
+    MEGULIT_RELEASE_UPLOAD_TOKEN: '', NO_PROXY: '127.0.0.1,localhost' };
+  delete env.PSModulePath;
+  const run = await new Promise(resolve => execFile('powershell.exe', ['-NoProfile', '-NonInteractive', '-ExecutionPolicy',
+    'Bypass', '-File', 'run.ps1'], { cwd: dir, env, windowsHide: true, timeout: 20000 },
+  (error, stdout, stderr) => resolve({ code: error ? error.code : 0, output: stdout + stderr })));
+  assert.equal(run.code, 0, run.output);
+  assert.match(run.output, /uploaded\s*$/);
+  assert.deepEqual(received.sort((a, b) => a.name.localeCompare(b.name)), expected);
+});
+
 test('a connection that never completes TLS exits after two bounded attempts', { timeout: 12000 }, async t => {
   const { uploadReleaseAssets } = await import('../tools/release-upload.mjs');
   const file = fixtureFile(temp(t), 1024);

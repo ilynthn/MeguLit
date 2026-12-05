@@ -32,8 +32,8 @@ function Upload-ReleaseAssets($release, [object[]]$files, [switch]$StagedHotfix)
       if ($proxy -and -not $proxy.IsBypassed($uri)) { $request.systemProxies[$server] = $proxy.GetProxy($uri).AbsoluteUri }
     }
   }
-  # The request goes through a UTF-8 file, not native stdin: Windows PowerShell 5.1 re-encodes piped text (1.4.33
-  # release: node received bytes that were no longer the base64 it was sent and the upload stopped before starting).
+  # The request goes through a UTF-8 file, not native stdin: on a code page 65001 console Windows PowerShell 5.1 puts a
+  # UTF-8 BOM before anything it pipes to a native command (1.4.33: the base64 no longer decoded and no upload started).
   $json = $request | ConvertTo-Json -Compress -Depth 4
   $requestFile = Join-Path ([IO.Path]::GetTempPath()) ('megulit-upload-' + [guid]::NewGuid().ToString('N') + '.json')
   [IO.File]::WriteAllText($requestFile, $json, (New-Object System.Text.UTF8Encoding $false))
