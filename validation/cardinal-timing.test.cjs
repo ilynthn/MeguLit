@@ -154,6 +154,44 @@ test('a real replay reports the frame of the reader that kept a probe waiting', 
  } finally { fs.rmSync(work, {recursive:true, force:true}); }
 });
 
+test('a sample is paired with the hit regions the page had asked for when its probe ran', () => {
+ const {pairHitRegions} = require('../services/cardinal/dom-sampler.cjs');
+ const region = x => [{x, y:0, width:10, height:10}];
+ const ticksAt = times => times.map(pageAt => ({pageAt, sample:{hitRegions:region(9)}}));
+ // The page asked for the first regions at 100 and for the second at 300 (its clock). The driver thread was busy and read
+ // the second ones at 5900 (replay clock), after the sample whose probe ran at 320 had arrived from the sampler thread.
+ const sent = [
+  {at:5000, pageAt:100, m:{type:'hitRegions', regions:region(1)}},
+  {at:5900, pageAt:300, m:{type:'hitRegions', regions:region(2)}},
+  {at:5950, m:{type:'layout'}}
+ ];
+ const ticks = ticksAt([50, 150, 320, 400]);
+ assert.equal(pairHitRegions(ticks, sent), true);
+ assert.deepEqual(ticks.map(tick => tick.sample.hitRegions), [[], region(1), region(2), region(2)]);
+
+ // Without the page clock on every message and every sample, the pairing by arrival is left as it is.
+ const unstamped = ticksAt([50, 150]);
+ assert.equal(pairHitRegions(unstamped, [{at:5000, m:{type:'hitRegions', regions:region(1)}}]), false);
+ assert.deepEqual(unstamped.map(tick => tick.sample.hitRegions), [region(9), region(9)]);
+ const noClock = [{sample:{hitRegions:region(9)}}];
+ assert.equal(pairHitRegions(noClock, sent), false);
+ assert.deepEqual(noClock[0].sample.hitRegions, region(9));
+});
+
+test('a real replay stamps the hit regions of a bound game with the time the page asked for them', async t => {
+ const os = require('node:os'), path = require('node:path');
+ const {replay} = require('../services/cardinal/run.cjs');
+ const {attachSteps} = require('../core/cardinal/timeline.cjs');
+ const work = fs.mkdtempSync(path.join(os.tmpdir(), 'cardinal-hit-order-'));
+ t.after(() => fs.rmSync(work, {recursive:true, force:true}));
+ const game = {pid:42452, exe:path.join(work, 'fixture.exe'), title:'Fixture'};
+ const o = await replay({game, steps:[...attachSteps(game, 0), {t:1500}], models:false, sampleEvery:90, tailMs:250}, {work});
+ assert.deepEqual(o.errors, []);
+ const withRegions = o.samples.filter(sample => sample.mark === 'tick' && sample.hitRegions.length);
+ assert.ok(withRegions.length, 'the bound reader asked for hit regions and samples carry them');
+ assert.equal(o.hitRegionOrder, 'page', 'every region message carried the page time, so samples are paired in the page order');
+});
+
 test('wall-clock jumps cannot mix native log offsets with monotonic DOM or survive pending retry',()=>{
  const normal=output(),good=Timing.check({steps,o:normal,rules});assert.equal(good.reliable,true);
  for(const mutate of [o=>delete o.timing.wallChecks,o=>delete o.timing.wallOrigin,o=>o.t0++,o=>o.timing.wallChecks[1].wallAt+=5000,o=>o.timing.wallChecks[1].wallAt-=5000,o=>o.timing.wallChecks[1].wallAt='1',o=>o.timing.wallChecks.pop(),o=>o.timing.wallChecks=o.timing.wallChecks.filter(c=>c.at!==90)]){const bad=structuredClone(normal);mutate(bad);assert.equal(Timing.check({steps,o:bad,rules}).reliable,false);}
