@@ -2,8 +2,8 @@
 /* 2026-12-06 (#1843, the dialogue replay on CI) The reader page shows no text until a game binds, and its renderer loads a
    system font family the first time a line is laid out in it. So the capsule, the menu chrome and the game's line loaded
    theirs (Microsoft YaHei UI, Yu Gothic UI, Cascadia Mono, the configured Japanese / translation / reading faces) inside the
-   first bound frame: one synchronous layout of about 90 ms on a fast PC and 0.3-2 s where the font files were not in the
-   disk cache yet, while the first line waited for it.
+   first bound frame: a synchronous layout of about 105 ms on a fast PC (60 ms of it loading families), while the first line
+   waited for it; 32 ms once the families were loaded.
    warmFonts lays out a hidden sample of every face the page already names, before the reader reports ready: the elements
    that carry text (with that text, so the faces a character falls back to are loaded too) and the game-text faces of the
    saved preferences. A loaded family stays loaded for the life of the renderer; nothing is drawn. -> the number of faces */
