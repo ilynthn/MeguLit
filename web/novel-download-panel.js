@@ -88,9 +88,9 @@ export function createDownloadManager({ api, esc, locale, downloads, onOpenBook 
     if (['failed', 'canceled'].includes(task.phase)) buttons.push(['retry', d.retry]);
     if (task.phase === 'done' && task.bookId) buttons.push(['open', d.open]);
     if (!taskActive(task)) buttons.push(['remove', d.remove]);
-    return buttons.map(([action, text]) => `<button type="button" class="nv-dl-text" data-nv-dl-action="${action}">${esc(text)}</button>`).join('');
+    return buttons;
   }
-  function cover(task) {
+  function coverHtml(task) {
     const image = task.cover || covers.get(task.id);
     if (image) return `<img src="${esc(image)}" alt="">`;
     if (task.coverFrom?.url && !covers.has(task.id)) {
@@ -99,19 +99,40 @@ export function createDownloadManager({ api, esc, locale, downloads, onOpenBook 
       api('novel_source_cover', { url, ...from }).then(({ data }) => {
         if (!/^data:image\/(?:jpeg|png|webp|gif);base64,/.test(data)) return;
         covers.set(task.id, data);
-        if (panel.matches(':popover-open')) paintList(downloads.state);
+        const slot = list.querySelector(`[data-nv-dl-task="${CSS.escape(task.id)}"] .nv-dl-cover`);
+        if (slot) slot.innerHTML = coverHtml(task);
       }).catch(() => {});
     }
     return plainCover({ title: task.title, author: task.author }, esc);
   }
-  function row(task) {
-    const fraction = taskFraction(task);
-    return `<li class="nv-dl-row" data-nv-dl-task="${esc(task.id)}" data-phase="${task.phase}">
-      <span class="nv-dl-cover nv-cover">${cover(task)}</span>
+  /* 一行的骨架只建一次；之后轮询只改进度、文字，按钮只在这一行能做的事变了（换阶段）时重建，
+     这样正在点或已聚焦的「暂停」「取消」不会在下一次刷新里被换掉 */
+  function createRow(task) {
+    const row = document.createElement('li');
+    row.className = 'nv-dl-row';
+    row.dataset.nvDlTask = task.id;
+    row.innerHTML = `<span class="nv-dl-cover nv-cover">${coverHtml(task)}</span>
       <span class="nv-dl-copy"><strong>${esc(task.title)}</strong><small>${esc(task.edition || task.sourceName || '')}</small>
-        ${taskActive(task) || task.phase === 'paused' ? `<span class="nv-dl-bar"${fraction === null ? ' data-indeterminate' : ''}><i style="width:${Math.round((fraction ?? 0.3) * 100)}%"></i></span>` : ''}
-        <span class="nv-dl-detail">${esc(detail(task))}</span></span>
-      <span class="nv-dl-actions">${actions(task)}</span></li>`;
+        <span class="nv-dl-bar" hidden><i></i></span><span class="nv-dl-detail"></span></span>
+      <span class="nv-dl-actions"></span>`;
+    return row;
+  }
+  function updateRow(row, task) {
+    row.dataset.phase = task.phase;
+    const fraction = taskFraction(task);
+    const bar = row.querySelector('.nv-dl-bar');
+    bar.hidden = !(taskActive(task) || task.phase === 'paused');
+    bar.toggleAttribute('data-indeterminate', fraction === null);
+    bar.firstElementChild.style.width = `${Math.round((fraction ?? 0.3) * 100)}%`;
+    const text = detail(task);
+    const detailEl = row.querySelector('.nv-dl-detail');
+    if (detailEl.textContent !== text) detailEl.textContent = text;
+    const buttons = actions(task);
+    const signature = buttons.map(([action]) => action).join();
+    if (row.dataset.actions === signature) return;
+    row.dataset.actions = signature;
+    row.querySelector('.nv-dl-actions').innerHTML = buttons.map(([action, label]) =>
+      `<button type="button" class="nv-dl-text" data-nv-dl-action="${action}">${esc(label)}</button>`).join('');
   }
   function paintList(state) {
     /* 美化下拉看 option 的 selected 属性变化来更新显示（不发 change，免得又存一次设置） */
@@ -119,7 +140,17 @@ export function createDownloadManager({ api, esc, locale, downloads, onOpenBook 
       for (const option of parallel.options) option.toggleAttribute('selected', option.value === String(state.concurrency));
       parallel.value = String(state.concurrency);
     }
-    list.innerHTML = state.tasks.map(row).join('');
+    const rows = new Map([...list.children].map(row => [row.dataset.nvDlTask, row]));
+    const ids = new Set(state.tasks.map(task => task.id));
+    for (const [id, row] of rows) if (!ids.has(id)) row.remove();
+    /* 按任务顺序就位：已在位置上的行不挪动（挪动 DOM 会丢焦点），新任务插到前面 */
+    let cursor = list.firstElementChild;
+    for (const task of state.tasks) {
+      const row = rows.get(task.id) || createRow(task);
+      updateRow(row, task);
+      if (row === cursor) cursor = cursor.nextElementSibling;
+      else list.insertBefore(row, cursor);
+    }
     panel.querySelector('[data-nv-dl-empty]').hidden = state.tasks.length > 0;
     panel.querySelector('[data-nv-dl-clear]').hidden = !state.tasks.some(task => ['done', 'failed', 'canceled'].includes(task.phase));
   }

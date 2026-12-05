@@ -59,7 +59,7 @@ const listQueue = () => {
   if (window.tick > 0) {
     window.tick--;
     for (const task of queue) {
-      if (task.phase !== 'downloading') continue;
+      if (task.phase !== 'downloading' || (window.onlyKind && task.request.kind !== window.onlyKind)) continue;
       task.received = Math.min(task.total, task.received + task.total / 2);
       if (task.received < task.total) continue;
       Object.assign(task, { phase: 'done', bookId: 'novel-new-' + task.id });
@@ -170,7 +170,8 @@ test('书架统一搜索：多来源合并分组、筛选、本地直接打开�
     ['本好きの下剋上 ふぁんぶっく', [['', ['图书目录 Bangumi · 书目']]]],
   ], '同一卷的不同来源放一起，第二部单独一档；封面下写来源和版本');
   assert.match(await run('return document.querySelector(".nv-us-notes").textContent;'), /「我的书站」登录后可搜索/, '要登录的网站在结果上方说明');
-  assert.equal(await run('return getComputedStyle(document.querySelector(".nv-us-work")).borderRadius;'), '12px', '小圆角毛玻璃');
+  /* novel-search.css 是第一次搜索时才挂上的：等它生效再量 */
+  await until('getComputedStyle(document.querySelector(".nv-us-work")).borderRadius === "12px"');
   await shot('after-search-results');
 
   /* 筛选：书架共用的筛选控件，来源在面板里带计数；书架自己的筛选按钮在搜索时让位 */
@@ -218,8 +219,18 @@ test('书架统一搜索：多来源合并分组、筛选、本地直接打开�
   assert.equal(await run('return getComputedStyle(document.querySelector(".nv-dl-row [data-nv-dl-action]")).borderRadius;'), '999px', '任务行按钮是毛玻璃小胶囊');
   assert.deepEqual(await run(`return [...document.querySelectorAll('.nv-dl-row .nv-dl-detail')].map(detail => detail.textContent);`),
     ['0 B / 3.2 MB', '正在下载 · 共 677 话'], '大小用合适的单位；不知道大小的网文写共几话');
+  /* Codex 评审 P2：轮询刷新进度时不重建任务行的按钮，聚焦在「取消」上的焦点不丢、按钮还是同一个 */
+  await run(`window.focusedCancel = document.querySelector('.nv-dl-row[data-nv-dl-task="t2"] [data-nv-dl-action=cancel]'); focusedCancel.focus(); onlyKind = 'hosted'; tick = 1; return true;`);
+  await until(`document.querySelector('.nv-dl-row[data-nv-dl-task="t2"] .nv-dl-detail').textContent.startsWith('1.6 MB / 3.2 MB')`);
+  assert.equal(await run('return document.activeElement === focusedCancel && focusedCancel.isConnected;'), true, '刷新进度后焦点还在同一个「取消」按钮上');
+  await run('onlyKind = ""; return true;');
+  /* 「同时下载」下拉的触发按钮：控件系统 B 的圆角令牌在面板里改成胶囊（全局 --mgc-r 是 2px） */
+  assert.equal(await run('return getComputedStyle(document.querySelector(".nv-dl-parallel .select-trigger")).borderRadius;'), '999px');
+  /* Codex 评审 P2：下拉菜单要画在下载面板之上，点得到 */
   await run('document.querySelector(".nv-dl-parallel .select-trigger").click(); return true;');
   await until('document.querySelector(".select-popup [role=option][aria-label=\\"2\\"]")');
+  assert.equal(await run(`const option = document.querySelector('.select-popup [role=option][aria-label="2"]'); const box = option.getBoundingClientRect();
+    return document.elementFromPoint(box.left + 8, box.top + box.height / 2)?.closest('[role=option]') === option;`), true, '下拉选项在面板之上、点得到（量和面板重叠的那一段）');
   await run('document.querySelector(".select-popup [role=option][aria-label=\\"2\\"]").click(); return true;');
   await until('calls.some(call => call[0] === "novel_downloads" && call[1].operation === "settings" && call[1].concurrency === 2)');
   await run('document.querySelector(".nv-dl-panel").hidePopover(); return true;');
