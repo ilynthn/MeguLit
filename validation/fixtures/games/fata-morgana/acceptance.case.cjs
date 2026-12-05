@@ -164,5 +164,6 @@ module.exports=async ({assert,root,fixture})=>{
  if(process.env.MEGULIT_FATA_ACCEPT_OUT)fs.writeFileSync(process.env.MEGULIT_FATA_ACCEPT_OUT,JSON.stringify({res,cardinal:{runs:scored.map(x=>({name:x.name,lines:x.lines,scores:x.scores,total:x.total,detail:x.detail})),all},work},null,1));
  if(!process.env.MEGULIT_REPLAY_KEEP)try{fs.rmSync(work,{recursive:true,force:true});}catch{}
  const failed=Object.entries(res).filter(([,v])=>!v.ok);
+ if(process.env.MEGULIT_REPLAY_DIAG)console.log('# DIAG checks: hit region order '+outs.map(r=>r.name+'='+r.o.hitRegionOrder).join(' ')+'; failed '+JSON.stringify(failed.map(([k,v])=>k+': '+v.why)).slice(0,1500));
  assert.deepEqual(failed.map(([k,v])=>k+': '+v.why),[],'ファタ acceptance');
 };
