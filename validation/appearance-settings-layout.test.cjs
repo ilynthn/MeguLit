@@ -121,3 +121,12 @@ test('settings search finds the page glass by pinyin and opens it',{skip:!hasEdg
  assert.equal(found.hit.length,1);assert.match(found.hit[0],/^页面玻璃/);
  assert.equal(found.goldLabel,'点缀色');assert.equal(found.opened,true);assert.equal(found.shown,true);
 });
+
+test('a custom value typed into its pill also moves every page that follows the global look',{skip:!hasEdge,timeout:120000},async t=>{
+ const {browser}=await openSettings(t,{language:'zh',pageVeils:{history:{a:.3,s:.4,b:10}}});
+ const pages=await browser.evaluate(`(async()=>{document.querySelector('[data-veil-preset=custom]').click();
+  const pill=document.querySelector('[data-veil-custom] [data-part=b] .value-pill');pill.focus();pill.value='22';pill.dispatchEvent(new Event('change',{bubbles:true}));
+  const read=key=>{const el=document.querySelector('[data-veil-page-panel='+key+'] [data-part=b]');return [el.querySelector('.value-pill').value,el.querySelector('input[type=number]').value];};
+  return {home:read('home'),detail:read('detail'),history:read('history')};})()`);
+ assert.deepEqual(pages,{home:['22 px','22'],detail:['22 px','22'],history:['10 px','10']},'followers take the typed value, the page set on its own keeps its own');
+});

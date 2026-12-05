@@ -86,12 +86,13 @@ export function bindVeilSettings(form,prefs,locale,onPreview=()=>{}){const root=
  root.querySelectorAll('[data-veil-preset]').forEach(button=>button.addEventListener('click',()=>{presetField.value=button.dataset.veilPreset;
   root.querySelectorAll('[data-veil-preset]').forEach(b=>{const on=b===button;b.classList.toggle('active',on);b.setAttribute('aria-pressed',String(on));});
   custom.hidden=presetField.value!=='custom';followers();onPreview('page');presetField.dispatchEvent(new Event('change',{bubbles:true}));}));
- custom.addEventListener('input',()=>{paintCustom();followers();onPreview('page');});
+ /* dragging fires input, a value typed into a pill fires change: both refresh the sample and every page that follows */
+ const customChanged=()=>{paintCustom();followers();onPreview('page');};custom.addEventListener('input',customChanged);custom.addEventListener('change',customChanged);
  const show=key=>{root.querySelectorAll('[data-veil-page]').forEach(b=>b.setAttribute('aria-selected',String(b.dataset.veilPage===key)));root.querySelectorAll('[data-veil-page-panel]').forEach(p=>p.hidden=p.dataset.veilPagePanel!==key);};
  root.querySelectorAll('[data-veil-page]').forEach(b=>b.addEventListener('click',()=>{show(b.dataset.veilPage);onPreview(b.dataset.veilPage);}));
  const count=root.querySelector('[data-veil-own-count]');
  for(const p of PAGE_VEILS){const panel=root.querySelector(`[data-veil-page-panel="${p.key}"]`),box=form.elements[`veilFollow_${p.key}`];
   box.addEventListener('change',()=>{panel.querySelectorAll('[data-pill-slider]').forEach(el=>setPillSlider(el,null,box.checked));if(box.checked)followers();
    root.querySelector(`[data-veil-page="${p.key}"]`).classList.toggle('is-own',!box.checked);const n=veilPrefsFromForm(form,prefs).pageVeilOwn.length;count.textContent=n?t.own(n):t.perPageHint;onPreview(p.key);});
-  panel.addEventListener('input',e=>{if(e.target!==box)onPreview(p.key);});}
+  for(const type of ['input','change'])panel.addEventListener(type,e=>{if(e.target!==box)onPreview(p.key);});}
 }
