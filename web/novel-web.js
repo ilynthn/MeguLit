@@ -259,6 +259,8 @@ export function mountWebNovel(host, { api, locale = 'zh', esc, toast, onView, on
   let work = null;
   let reading = null;
   let request = 0;
+  /* 作品这一层的请求（读目录、找中文版）：只在换作品、回到搜索、换来源时作废；读章节、翻话不影响它 */
+  let workRequest = 0;
   /* 搜索结果留着：从作品页返回还在。{ note } | { error } | { items } */
   let results = null;
   /* 从书架上的书直接进来时，作品页的「返回」回到那本书 */
@@ -294,6 +296,7 @@ export function mountWebNovel(host, { api, locale = 'zh', esc, toast, onView, on
 
   async function searchFor(keyword) {
     const ticket = ++request;
+    ++workRequest;
     leaveWork = null;
     results = { note: w.searching };
     home();
@@ -354,7 +357,9 @@ export function mountWebNovel(host, { api, locale = 'zh', esc, toast, onView, on
   }
 
   async function openWork(id, { chapter, leave = null, known } = {}) {
-    const ticket = ++request;
+    ++request;
+    const ticket = ++workRequest;
+    const current = () => alive && ticket === workRequest;
     leaveWork = leave;
     show('work');
     lookupHost.capsule(false);
@@ -365,7 +370,7 @@ export function mountWebNovel(host, { api, locale = 'zh', esc, toast, onView, on
       host.querySelector('[data-nw-retry]').onclick = () => openWork(id, { chapter, leave, known });
     };
     const first = await api('novel_web_work', { id, pair: false }).catch(() => ({ error: 'WEBNOVEL_INTERNAL' }));
-    if (!alive || ticket !== request) return;
+    if (!current()) return;
     if (first.error) { failed(first, 0); return; }
     work = first;
     if (first.shelfId) shelved.set(first.ja.id, first.shelfId);
@@ -374,10 +379,12 @@ export function mountWebNovel(host, { api, locale = 'zh', esc, toast, onView, on
     if (!first.pairing) { paintWork(); return; }
     if (!Number.isInteger(chapter)) paintWork();
     const full = await api('novel_web_work', { id }).catch(() => ({ error: 'WEBNOVEL_INTERNAL' }));
-    if (!alive || ticket !== request) return;
+    if (!current()) return;
     work = full.error ? { ...first, pairing: false, zhError: full } : full;
-    if (Number.isInteger(chapter) && work.ja.chapters[chapter]) openChapter(chapter);
-    else paintWork();
+    /* 等中文版时用户可能已经点进某一话读了：那一话重新读一次带上中文，之后的话也都带上 */
+    if (view === 'read' && reading) openChapter(reading.index, { keepScroll: true });
+    else if (view === 'work' && Number.isInteger(chapter) && work.ja.chapters[chapter]) openChapter(chapter);
+    else if (view === 'work') paintWork();
   }
 
   /* 配对卡：配上了写中文版书名和「更换」；没配上时候选做成可点的小卡（书名、作者、相似度，最像的在前，书名和作者都对不上的不列）；
@@ -696,8 +703,9 @@ export function mountWebNovel(host, { api, locale = 'zh', esc, toast, onView, on
     if (!target) return;
     if (target.matches('[data-nw-back]')) {
       ++request;
-      if (view === 'read') { endObserver?.disconnect(); paintWork(); }
-      else if (leaveWork) leaveWork();
+      if (view === 'read') { endObserver?.disconnect(); paintWork(); return; }
+      ++workRequest;
+      if (leaveWork) leaveWork();
       else home();
     } else if (target.dataset.nwWork) openWork(target.dataset.nwWork);
     else if (target.dataset.nwShelf) {
@@ -740,8 +748,8 @@ export function mountWebNovel(host, { api, locale = 'zh', esc, toast, onView, on
     search: searchFor,
     openWork,
     /* 来源只剩成为小说家吧：参数不用了，名字留着（发现页和以后的统一搜索都按这个调） */
-    setSource() { results = null; leaveWork = null; ++request; home(); },
-    destroy() { alive = false; ++request; endObserver?.disconnect(); removeEventListener('keydown', onKey); lookups.abort(); lookupHost.capsule(false); },
+    setSource() { results = null; leaveWork = null; ++request; ++workRequest; home(); },
+    destroy() { alive = false; ++request; ++workRequest; endObserver?.disconnect(); removeEventListener('keydown', onKey); lookups.abort(); lookupHost.capsule(false); },
     _state: () => ({ view, work, reading, prefs }),
   };
 }

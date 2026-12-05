@@ -48,6 +48,8 @@ const api = async (action, params = {}) => {
   if (action === 'novel_discover' || action === 'novel_search') return { provider: 'bangumi', catalog: true, books: [] };
   if (action === 'novel_web_search') return { items: works.map(item => ({ ...item, shelfId: '' })) };
   if (action === 'novel_web_shelf') return { bookId: 'novel-00000000000000b1' };
+  if (action === 'novel_web_chapter') return { ja: { title: 'プロローグ', url: '' }, zh: params.zh ? { complete: true, url: '' } : null,
+    align: { stats: { ok: 1, weak: 0, missing: 0, extra: 0 }, rows: [{ t: 'p', state: 'ok', ja: { text: '本文。' }, zh: params.zh ? ['正文。'] : [] }] } };
   if (action === 'novel_web_work') {
     const gate = gates[params.pair === false ? 'toc' : 'zh'];
     if (gate) await gate.promise;
@@ -152,5 +154,20 @@ test('成为小说家吧作品：等待页有书名和两步进度、能取消�
   assert.match(await run('return document.querySelector(".nw-hero").textContent;'), /连不上书源[\s\S]*测试连接/);
   await shot('after-failed');
   await run('window.failToc = false; document.querySelector("[data-nw-retry]").click(); return true;');
+  await until('Boolean(document.querySelector(".nw-pair[data-paired]"))');
+
+  /* 审查 #1900：目录出来、中文版还在找时就点进一话读，配对结果不能被丢掉；回来后这一话带上中文，目录的配对卡也配上 */
+  await run('document.querySelector("[data-nw-back]").click(); return true;');
+  await until('document.querySelectorAll(".nw-item").length === 2');
+  await run('hold("zh"); calls.length = 0; document.querySelector(".nw-item [data-nw-work]").click(); return true;');
+  await until('Boolean(document.querySelector(".nw-pair[aria-busy=true]"))');
+  await run('document.querySelector(".nw-toc [data-nw-read=\\"0\\"]").click(); return true;');
+  await until('Boolean(document.querySelector(".nw-reader .nw-ja"))');
+  assert.deepEqual(await calls('novel_web_chapter'), [{ id: 'n9669bk', chapter: '1' }], '先只读日文');
+  await run('release("zh"); return true;');
+  await until('calls.filter(call => call[0] === "novel_web_chapter").length === 2 && Boolean(document.querySelector(".nw-reader .nw-zh"))');
+  assert.deepEqual((await calls('novel_web_chapter'))[1], { id: 'n9669bk', chapter: '1', zh: '2013', zhChapter: '72034' }, '中文版配上后这一话带上中文重读');
+  assert.match(await run('return document.querySelector(".nw-reader .nw-zh").textContent;'), /正文。/);
+  await run('document.querySelector("[data-nw-back]").click(); return true;');
   await until('Boolean(document.querySelector(".nw-pair[data-paired]"))');
 });
