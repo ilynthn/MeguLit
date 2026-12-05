@@ -50,8 +50,10 @@ async function quiet(page, ms) {
   return { frames: await page.evaluate('window.__frames') - f0, by: await page.evaluate('JSON.stringify(window.__frameBy)'), taskMs: Math.round((await metric() - t0) * 1000) };
 }
 
-test('a still visitor gets a still page: the hero video stops and the features section draws no frames', { timeout: 120000 }, async () => {
+test('a still visitor gets a still page: the hero video stops and the features section draws no frames', { timeout: 120000 }, async t => {
   const server = await serve(), origin = `http://127.0.0.1:${server.address().port}`;
+  // a browser that fails to start must not leave the server listening (the runner would hang)
+  t.after(() => server.close());
   const browser = await launch({ viewport: { width: 1366, height: 768 } }), page = browser.page;
   try {
     page.route(url => url.startsWith(origin) || url.startsWith('data:') ? null : 'abort');
@@ -97,6 +99,5 @@ test('a still visitor gets a still page: the hero video stops and the features s
     await page.waitForFunction(id => document.querySelector('.ft[aria-selected="true"]').id !== id, first, { timeout: 15000 });
   } finally {
     await browser.close();
-    server.close();
   }
 });
