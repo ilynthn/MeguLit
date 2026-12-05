@@ -19,7 +19,8 @@ test('only the selected mapped game in its own bottle can supply dialogue', asyn
   fs.writeFileSync(path.join(prefix, 'system.reg'), '');
   fs.writeFileSync(path.join(prefix, 'cxbottle.conf'), '');
   const root = path.join(tmp, 'MeguLit');
-  for (const name of [...payload, 'native/WineWindow.exe']) {
+  // Populate exactly the files packaged by stage-dev-runtime.sh.
+  for (const name of payload) {
     const file = path.join(root, name);
     fs.mkdirSync(path.dirname(file), {recursive:true});
     fs.writeFileSync(file, name);
