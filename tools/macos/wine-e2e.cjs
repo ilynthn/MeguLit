@@ -35,9 +35,11 @@ async function main([root, runner, finder]) {
     assert.equal((await replies.next()).value, 'PE32+');
     console.log('Wine game fixture connected');
     const owners = (await run('/usr/sbin/lsof', ['-t', game])).stdout.trim().split(/\s+/);
-    assert.equal(owners.length, 1, 'unique host process mapping the fixture');
-    const owner = Number(owners[0]);
-    const windowID = Number((await run(finder,[String(owner)])).stdout.trim());
+    // Wine can keep the executable open in its server as well as the game.
+    // Select the sole on-screen window among holders of this fixture file.
+    const selected = (await run(finder, [owners.join(',')])).stdout.trim();
+    assert.match(selected, /^[1-9]\d* [1-9]\d*$/);
+    const [owner, windowID] = selected.split(' ').map(Number);
     const spec = await prepare(root, {owner,windowID}, {game,runner,title:'Wine reader fixture'});
     console.log('Game window paired');
     const input = new PassThrough();
