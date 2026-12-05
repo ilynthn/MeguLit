@@ -7,6 +7,7 @@
 module.exports={
  engine:'artemis',
  settings:{
+  placement:{scriptLayout:true},
   source:{scriptSemantics:true,embedGlyphPieces:['^Artemis2$']},
  },
 };

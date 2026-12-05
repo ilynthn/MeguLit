@@ -5,7 +5,7 @@ const {startWeb} = require('../library-views-perf.cjs');
 const {openAppPage} = require('./edge-page-ready.cjs');
 
 // Replay the same host status that the game sends. Return the visible Japanese box in CSS pixels.
-module.exports = async function boxes(events, screenshot) {
+module.exports = async function boxes(events, screenshot, translations) {
   const web = await startWeb({call() {}});
   let browser;
   try {
@@ -30,14 +30,28 @@ module.exports = async function boxes(events, screenshot) {
     for (const event of events) {
       await page.evaluate(m=>window.__megulitChinese.galStatus(m),event);
       await page.waitForFunction(text=>document.querySelector('.megulit-hook-reader .sentence-text')?.textContent.includes(window.__megulitChinese.splitDialogue(text).text),event.hookSource);
-      boxes.push(await page.evaluate(async () => {
+      const translated = translations?.[boxes.length];
+      if (translated) {
+        await page.evaluate(([ja,zh]) => window.__megulitChinese.deliverBackfill(ja,zh,'better',{source:'patch',target:'zh'}),[event.hookSource,translated]);
+        await page.waitForFunction(zh => document.querySelector('.megulit-hook-reader .megulit-cn-output')?.textContent===zh,translated);
+      }
+      boxes.push(await page.evaluate(async translated => {
         await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));
         const win = document.querySelector('.megulit-hook-reader');
         await Promise.all(win.getAnimations().map(a=>a.finished.catch(()=>{})));
         const rect = win.getBoundingClientRect();
         const css = getComputedStyle(win.querySelector('.sentence-text'));
+        if (translated) {
+          function ink(selector) {
+            const range = document.createRange();
+            range.selectNodeContents(win.querySelector(selector));
+            const {left,right,top,bottom} = range.getBoundingClientRect();
+            return {left,right,top,bottom};
+          }
+          return {x:Math.round(rect.left),ja:ink('.sentence-text'),zh:ink('.megulit-cn-output')};
+        }
         return {x:Math.round(rect.left),y:Math.round(rect.top),w:Math.round(rect.width),size:parseFloat(css.fontSize),step:parseFloat(css.lineHeight),align:css.textAlign};
-      }));
+      }, translated));
       if (screenshot && boxes.length===2) {
         const {data}=await page.c.send('Page.captureScreenshot',{format:'png'});
         require('node:fs').writeFileSync(screenshot,Buffer.from(data,'base64'));

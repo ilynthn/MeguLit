@@ -63,18 +63,21 @@ function layoutAt(m, at) {
 }
 
 /* the window model of an installed game: its system files from loose files or its PFS archives (later archives win) */
+const sources = {'system.ini': 'ini', 'system/adv_macro_pf.iet': 'macros', 'system/adv_talk_msg.lua': 'talkLua'};
+function looseSources(dir) {
+  return Object.keys(sources).map(name => path.join(dir, name)).filter(file => fs.existsSync(file));
+}
 function forGame(dir) {
   const {pfsList, pfsRead, decode} = require('../services/original-engines/scenes.cjs');
   const {archives} = require('./artemis-language.cjs')._internal;
-  const want = {'system.ini': 'ini', 'system/adv_macro_pf.iet': 'macros', 'system/adv_talk_msg.lua': 'talkLua'};
   const got = {};
   try {
-    for (const [name, key] of Object.entries(want)) { const f = path.join(dir, name); if (fs.existsSync(f)) got[key] = decode(fs.readFileSync(f)); }
+    for (const [name, key] of Object.entries(sources)) { const f = path.join(dir, name); if (fs.existsSync(f)) got[key] = decode(fs.readFileSync(f)); }
     for (const bundle of archives(dir).flatMap(g => g.files).reverse()) {
       if (Object.keys(got).length === 3) break;
       const file = path.join(dir, bundle), index = pfsList(file); if (!index) continue;
       for (const e of index.files) {
-        const key = want[e.name.split('\\').join('/').toLowerCase()];
+        const key = sources[e.name.split('\\').join('/').toLowerCase()];
         if (key && !got[key]) got[key] = decode(pfsRead(file, e, index.key));
       }
     }
@@ -82,4 +85,4 @@ function forGame(dir) {
   return model(got);
 }
 
-module.exports = {model, layoutAt, placeOf, forGame, _internal: {placeTable, frame}};
+module.exports = {model, layoutAt, placeOf, forGame, looseSources, _internal: {placeTable, frame}};

@@ -167,10 +167,10 @@ function pfsRead(file,entry,key){const b=kit.readAt(file,entry.offset,entry.size
 const AST=n=>/\.ast$/i.test(n);
 /* S5 Artemis keeps its scenario as Lua .ast, compiled .asb, or the plain-text form scenario/*.txt (恋生恋逝恋相随's pf8: 20 scenario\sNN.txt, no .ast) */
 const ARTEMIS_SCRIPT=(n,f)=>/\.(ast|asb)$/i.test(n)||/\.(txt|iet)$/i.test(n)&&/(^|[\\/])scenario[\\/]/i.test(String(f||n));
-function artemisScene(name,read){
- return /\.iet$/i.test(name)?{name,read,parse:()=>parseIet(decode(read()))}:{name,read};
+function artemisScene(name,read,windowModel){
+ return /\.iet$/i.test(name)?{name,read,parse:()=>parseIet(decode(read()),windowModel?.())}:{name,read};
 }
-function pfsScenes(file){let t;try{t=pfsList(file);}catch{return [];}if(!t)return [];return t.files.filter(e=>ARTEMIS_SCRIPT(e.name)).map(e=>artemisScene(path.basename(e.name.replace(/\\/g,'/')),()=>pfsRead(file,e,t.key)));}
+function pfsScenes(file,windowModel){let t;try{t=pfsList(file);}catch{return [];}if(!t)return [];return t.files.filter(e=>ARTEMIS_SCRIPT(e.name)).map(e=>artemisScene(path.basename(e.name.replace(/\\/g,'/')),()=>pfsRead(file,e,t.key),windowModel));}
 /* Artemis compiled .asb and plain-text .txt scenarios, after VNTranslationTools ArtemisAsbScript.cs / ArtemisTxtScript.cs (MIT, arcusmaximus).
    asb: "ASB\0\0", u32 count, items: u32 type (0 command: str name, u32 line, u32 n, n×(str key, str value); 1 label: str), str = u32 len + utf8 + NUL.
    Text = runs of print/ruby commands joined (ruby base kept), plus name / sel_text / RegisterTextToHistory attributes. */
@@ -220,7 +220,7 @@ function parseIet(text,window=null){
   const value=/(?:^|\s)text="((?:\\.|[^"\\])*)"/.exec(line)?.[1];
   if(!value)continue;
   const body=value.replace(/\\(["\\])/g,'$1');
-  if(choice){flush();lines.push(body);roles.push('c');who.push('');}
+  if(choice){flush();if(W)layouts.push(null);lines.push(body);roles.push('c');who.push('');}
   else page.push(body);
  }
  flush();
@@ -312,12 +312,15 @@ const artemis={
   };
  },
  id:'artemis',hint:'*.ast（或 .pfs）',
- scenes(dir){const out=new Map(),pfs=fs.readdirSync(dir).filter(isPfs).sort();for(const a of pfs)for(const s of pfsScenes(path.join(dir,a)))out.set(s.name.toLowerCase(),s);
-  for(const file of artemisLoose(dir,pfs))out.set(path.basename(file).toLowerCase(),artemisScene(path.basename(file),()=>fs.readFileSync(file)));
+ scenes(dir){const out=new Map(),pfs=fs.readdirSync(dir).filter(isPfs).sort();
+  let window;
+  const windowModel=()=>window===undefined?(window=require('../../core/artemis-window.cjs').forGame(dir)):window;
+  for(const a of pfs)for(const s of pfsScenes(path.join(dir,a),windowModel))out.set(s.name.toLowerCase(),s);
+  for(const file of artemisLoose(dir,pfs))out.set(path.basename(file).toLowerCase(),artemisScene(path.basename(file),()=>fs.readFileSync(file),windowModel));
   return [...out.values()].sort((a,b)=>a.name.localeCompare(b.name));},
  archives:dir=>fs.readdirSync(dir).filter(isPfs).flatMap(a=>pfsScenes(path.join(dir,a))),
  archiveEntries:pfsScenes,archiveName:isPfs,
- sources(dir){const pfs=fs.readdirSync(dir).filter(isPfs);return [...pfs.map(f=>path.join(dir,f)),...artemisLoose(dir,pfs)];},
+ sources(dir){const pfs=fs.readdirSync(dir).filter(isPfs);return [...pfs.map(f=>path.join(dir,f)),...artemisLoose(dir,pfs),...require('../../core/artemis-window.cjs').looseSources(dir)];},
  parse:parseArtemis,test:AST,
  // E352: a multilingual release carries its own Chinese; other games fall back to the usual patch overlay.
  patchLines(base){let any=false;const list=base.map(scene=>{const zh=scene.zh||[];if(!zh.some(Boolean))return scene;any=true;return {...scene,patched:true,lines:scene.lines.map((t,k)=>zh[k]||t)};});return any?list:null;},
