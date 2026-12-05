@@ -67,7 +67,7 @@ export async function openRemoteGames({ api, invoke, locale }) {
   function setMode(next, protocol) {
     mode = next; d.dataset.mode = next;
     for (const pane of d.querySelectorAll('[data-pane]')) pane.hidden = pane.dataset.pane !== next;
-    $('.rg-side').hidden = !libraries.length;
+    $('.rg-side').hidden = !libraries.length; $('.rg-body').toggleAttribute('data-no-side', !libraries.length);
     const pane = $('[data-pane=add]');
     pane.querySelector('form')?.remove();
     if (next === 'add') {

@@ -12,7 +12,8 @@ dialog.remote-games-dialog[open] { display: grid; grid-template-rows: auto minma
 .rg-label { display: block; margin-bottom: 8px; font-size: 11.5px; letter-spacing: .08em; color: var(--mgc-ink-3); }
 
 .rg-body { display: grid; grid-template-columns: 236px minmax(0, 1fr); min-height: 0; }
-.rg-body:has(> .rg-side[hidden]) { grid-template-columns: minmax(0, 1fr); }
+/* no :has() on page-level containers (main-kids-no-ancestor-has.test.cjs): remote-games.js sets the attribute */
+.rg-body[data-no-side] { grid-template-columns: minmax(0, 1fr); }
 .rg-side { display: flex; flex-direction: column; gap: 4px; min-height: 0; overflow: auto; padding: 18px 14px; border-right: 1px solid var(--mgc-line-soft); background: color-mix(in srgb, var(--mgc-ink) 2%, transparent); }
 .rg-sources { display: grid; gap: 4px; }
 .rg-source, .rg-add, .rg-manage { display: flex !important; align-items: center; gap: 10px; width: 100%; min-height: 52px; margin: 0 !important; padding: 8px 10px !important; border: 1px solid transparent !important;
