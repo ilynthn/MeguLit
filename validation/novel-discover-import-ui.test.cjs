@@ -102,8 +102,8 @@ test('发现书页：导入书架 → 确认 → 进书架在 MeguLit 里读；�
   const calls = action => run(`return calls.filter(call => call[0] === ${JSON.stringify(action)}).map(call => call[1]);`);
   const openCatalogBook = async index => {
     await run('localStorage.clear(); await mountShelf("zh"); return true;');
-    await until('Boolean(document.querySelector("body > .nv-toolbar [data-nv-discover]"))');
-    await run('document.querySelector("body > .nv-toolbar [data-nv-discover]").click(); return true;');
+    await until('Boolean(document.querySelector(".nv-toolbar [data-nv-discover]"))');
+    await run('document.querySelector(".nv-toolbar [data-nv-discover]").click(); return true;');
     await until(`Boolean(document.querySelector('[data-source-open="${index}"]'))`);
     await run(`document.querySelector('[data-source-open="${index}"]').click(); return true;`);
     await until('Boolean(document.querySelector(".nv-source-detail [data-source-download]"))');
