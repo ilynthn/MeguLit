@@ -323,3 +323,12 @@ html.nwb-lock, html.nwb-lock body { overflow: hidden !important; }
   background: #f0e5da; box-shadow: 0 0 0 3px rgba(200, 50, 60, .55), 0 0 12px rgba(200, 50, 60, .6);
 }
 .nwb input[type="range"]:hover::-webkit-slider-thumb { box-shadow: 0 0 0 4px rgba(217, 69, 80, .7), 0 0 16px rgba(217, 69, 80, .75); }
+
+/* 补译还没回来：一条极淡的细线占着译文的位置，不写字 */
+@keyframes nwb-pending { from { opacity: .35; } to { opacity: .8; } }
+.nwb .nwb-pending { block-size: 1em; position: relative; }
+.nwb .nwb-pending::before {
+  content: ""; position: absolute; inset-block: 35%; inset-inline: 1em 30%; border-radius: 3px;
+  background: color-mix(in srgb, var(--ink-2) 16%, transparent); animation: nwb-pending 1.2s ease-in-out infinite alternate;
+}
+@media (prefers-reduced-motion: reduce) { .nwb .nwb-pending::before { animation: none; } }

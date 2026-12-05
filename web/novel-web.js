@@ -620,7 +620,10 @@ export function mountWebNovel(host, { api, locale = 'zh', esc, toast, onView, on
       const filled = row.state === 'missing' && zhLines(row, key).some(line => line.id === 'megulit' && !line.pending && line.text);
       const mark = state => prefs.showSource && result.zh && state !== 'ok' && !filled ? `<span class="nw-mark" data-lookup-skip>${esc(row.reason === 'truncated' ? w.mark.truncated : w.mark[state] || '')}</span>` : '';
       const ja = row.ja && prefs.lang !== 'zh' ? `<p class="nw-ja" lang="ja">${jaHtml(row.ja)}${prefs.lang === 'ja' ? '' : mark(row.state)}</p>` : '';
-      const zh = prefs.lang === 'ja' ? '' : zhLines(row, key).map(line => `<p class="nw-zh" lang="zh-CN" data-from="${line.id}">${esc(line.pending ? w.translating : line.text)}${!row.ja ? mark(row.state) : ''}</p>`).join('');
+      const zh = prefs.lang === 'ja' ? '' : zhLines(row, key).map(line => line.pending
+        /* 补译还没回来：只留一条极淡的占位，不写字、不放原文；补译失败时 zhLines 不再给这一行 */
+        ? `<p class="nw-zh nwb-pending" lang="zh-CN" data-from="${line.id}" aria-busy="true" data-lookup-skip></p>`
+        : `<p class="nw-zh" lang="zh-CN" data-from="${line.id}">${esc(line.text)}${!row.ja ? mark(row.state) : ''}</p>`).join('');
       if (!ja && !zh) return;
       const ordered = prefs.lang === 'zhja' || prefs.lang === 'zh' ? zh + ja : ja + zh;
       parts.push(`<div class="nw-row" data-state="${row.state}" data-key="${key}">${ordered}</div>`);

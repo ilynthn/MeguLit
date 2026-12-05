@@ -74,7 +74,11 @@ const api = async (action, args) => {
     return { ja: { url: 'https://example.invalid/ja' }, zh: { complete: true, url: 'https://example.invalid/zh' },
       align: { rows, stats: { ja: n, zh: n, ok: n, weak: 0, missing: 0, extra: 0, merged: 0, truncated: 0 } } };
   }
-  if (action === 'daily_translate') return args.texts.map(text => '译：' + text);
+  if (action === 'daily_translate') {
+    if (window.holdTranslate) await window.holdTranslate;
+    if (window.failTranslate) throw Error('offline');
+    return args.texts.map(() => '推开门后，旧纸的气味淡淡散开。');
+  }
   return {};
 };
 const esc = value => String(value ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
@@ -163,6 +167,21 @@ test('网文对照阅读页：三种读法、翻页方向、竖横排、分页�
     for (let i = 0; i < 200 && !(await ev('window.done === true')); i++) await new Promise(resolve => setTimeout(resolve, 25));
     await ev(`localStorage.clear()`);
 
+    /* 补译还没回来：译文位置只有极淡的占位，不写「正在翻译」、不放日文原文；补译失败：这一行不显示 */
+    await ev(`window.holdTranslate = new Promise(resolve => { window.releaseTranslate = resolve; }); window.failTranslate = true; 1`);
+    await ev('mount(0)');
+    await ev('book().goToOrd(13)');
+    const pending = await ev(`[...document.querySelectorAll('.nwb-book .nw-zh[data-from="megulit"]')].map(p => ({ text: p.textContent, busy: p.classList.contains('nwb-pending') }))`);
+    assert.deepEqual(pending, [{ text: '', busy: true }], '补译中只有一条不带字的占位');
+    assert.ok(!(await ev('book().pagesText().join("")')).includes('正在翻译'), '正文里没有「正在翻译」字样');
+    await ev('releaseTranslate()');
+    await new Promise(resolve => setTimeout(resolve, 300));
+    await ev('settle()');
+    await ev('book().goToOrd(13)');
+    assert.equal(await ev(`document.querySelectorAll('.nwb .nw-zh[data-from="megulit"]').length`), 0, '补译失败时不显示这一行');
+    assert.ok((await ev('book().pagesText().join("")')).includes('図書館の扉を開けると'), '日文原文照常在');
+    await ev(`window.holdTranslate = null; window.failTranslate = false; 1`);
+
     /* 默认：真实书本、横排、从左往右、宽窗双页 */
     let state = await ev('mount(0)');
     assert.equal(state.view, 'book');
@@ -175,14 +194,14 @@ test('网文对照阅读页：三种读法、翻页方向、竖横排、分页�
     await shot('01-book-horizontal');
 
     /* 译文前不带来源标签（出戏），悬停也不出；来源只在目录 / 阅读设置里，补译的句子只稍淡 */
-    for (let i = 0; i < 100 && !(await ev(`!!document.querySelector('.nwb .nw-zh[data-from="megulit"]') || book().pagesText().join('').includes('译：')`)); i++) await new Promise(resolve => setTimeout(resolve, 30));
+    for (let i = 0; i < 100 && !(await ev(`!!document.querySelector('.nwb .nw-zh[data-from="megulit"]') || book().pagesText().join('').includes('推开门后，旧纸的气味淡淡散开。')`)); i++) await new Promise(resolve => setTimeout(resolve, 30));
     const noLabels = async where => {
       assert.equal(await ev(`[...document.querySelectorAll('.nwb .nw-zh')].filter(p => p.querySelector('.nw-from') || /^(哔哩汉化|MeguLit 翻译)/.test(p.textContent)).length`), 0, where + '：译文前没有来源标签');
       assert.ok(await ev(`[...document.querySelectorAll('.nwb .nw-zh')].length > 0 && [...document.querySelectorAll('.nwb .nw-zh, .nwb .nw-zh *')].every(p => !p.title)`), where + '：悬停译文也不出来源');
     };
     await noLabels('书本');
     assert.ok(!(await ev('book().pagesText().join("")')).includes('哔哩汉化'), '分页后的正文里没有来源字样');
-    const pageOfFill = await ev(`book().pagesText().findIndex(text => text.includes('译：'))`);
+    const pageOfFill = await ev(`book().pagesText().findIndex(text => text.includes('推开门后，旧纸的气味淡淡散开。'))`);
     assert.ok(pageOfFill >= 0, '没有汉化的段落用 MeguLit 补译了');
     await ev(`book().jumpTo(${pageOfFill})`);
     const opacity = await ev(`['linovelib', 'megulit'].map(id => Number(getComputedStyle(document.querySelector('.nwb-book .nw-zh[data-from="' + id + '"]')).opacity))`);
