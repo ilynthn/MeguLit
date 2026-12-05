@@ -9,7 +9,7 @@ const {startEdge,startWeb}=require('./library-views-perf.cjs');
 const hasEdge=[process.env.MEGULIT_EDGE,'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe',
  'C:/Program Files/Microsoft/Edge/Application/msedge.exe'].some(p=>p&&fs.existsSync(p));
 
-test('tutorial, confirm and first-run windows are rounded sheets with glass pill primaries; 启动游戏 keeps its plate',{skip:!hasEdge&&'Edge not installed'},async t=>{
+test('tutorial, confirm, first-run and close windows are rounded sheets with glass pill primaries; 启动游戏 keeps its plate',{skip:!hasEdge&&'Edge not installed'},async t=>{
  const root=fs.mkdtempSync(path.join(os.tmpdir(),'megulit-glass-dialogs-'));let server,browser;
  t.after(async()=>{await browser?.stop();server?.close();await fs.promises.rm(root,{recursive:true,force:true,maxRetries:10,retryDelay:150});});
  server=await startWeb({call:async()=>{throw Error('OFFLINE');}});
@@ -20,24 +20,31 @@ test('tutorial, confirm and first-run windows are rounded sheets with glass pill
   document.querySelectorAll('dialog').forEach(d=>{try{d.close();}catch{}d.remove();});
   document.documentElement.dataset.theme=${JSON.stringify(theme)};
   const esc=s=>String(s),api=async()=>({});
-  const style=el=>{const s=getComputedStyle(el);return {radius:s.borderTopLeftRadius,clip:s.clipPath,image:s.backgroundImage,color:s.color,blur:s.backdropFilter,fontSize:s.fontSize};};
+  const style=el=>{const s=getComputedStyle(el),r=el.getBoundingClientRect();return {radius:s.borderTopLeftRadius,clip:s.clipPath,image:s.backgroundImage,color:s.color,blur:s.backdropFilter,fontSize:s.fontSize,height:Math.round(r.height)};};
   (await import('/nsfw.js')).confirmAdult({locale:'zh',esc});
   const confirm=document.querySelector('dialog.nsfw-ask');
-  const out={confirm:style(confirm),confirmGo:style(confirm.querySelector('[data-yes]'))};confirm.close();confirm.remove();
+  const out={confirm:style(confirm),confirmGo:style(confirm.querySelector('[data-yes]')),confirmNo:style(confirm.querySelector('[data-no]'))};confirm.close();confirm.remove();
   (await import('/feedback-ui.js')).openGuide({api,locale:'zh',esc,toast:()=>{}});
   const guide=document.querySelector('dialog.guide-panel');
   Object.assign(out,{guide:style(guide),guideTitle:style(guide.querySelector(':scope>h2')),guideNext:style(guide.querySelector('[data-tour-next]'))});guide.close();guide.remove();
   localStorage.clear();(await import('/first-run.js')).maybeFirstRun({gamesCount:0,api,invoke:async()=>null,locale:'zh',esc,toast:()=>{}});
   const first=document.querySelector('dialog.first-run');first.querySelector('[data-scan]').disabled=false;
-  Object.assign(out,{first:style(first),firstGo:style(first.querySelector('[data-scan]'))});first.close();first.remove();
+  Object.assign(out,{first:style(first),firstGo:style(first.querySelector('[data-scan]')),firstNo:style(first.querySelector('[data-later]'))});first.close();first.remove();
+  (await import('/grimoire.js')).closeDialog('zh');
+  const close=document.querySelector('.grimoire-modal');
+  Object.assign(out,{close:style(close),closeGo:style(close.querySelector('[data-x=ok]')),closeNo:style(close.querySelector('[data-x=cancel]'))});close.parentElement.remove();
   const main=document.createElement('div');main.className='main';main.innerHTML='<div class="detail-actions"><button type="button" class="primary">启动游戏</button></div>';
   document.body.append(main);out.launch=style(main.querySelector('button'));main.remove();
   out.ink=getComputedStyle(document.documentElement).getPropertyValue('--mgc-ink').trim();
   return out;})()`);
  for(const theme of ['dark','light']){
   const s=await read(theme);
-  for(const k of ['confirm','guide','first'])assert.equal(s[k].radius,'18px',theme+' '+k+' window corners');
-  for(const k of ['confirmGo','guideNext','firstGo']){
+  for(const k of ['confirm','guide','first','close'])assert.equal(s[k].radius,'18px',theme+' '+k+' window corners');
+  for(const k of ['confirm','first','close']){
+   assert.equal(s[k+'No'].height,s[k+'Go'].height,theme+' '+k+': cancel and confirm are one height');
+   assert.equal(s[k+'No'].radius,'999px',theme+' '+k+': cancel is a pill too');
+  }
+  for(const k of ['confirmGo','guideNext','firstGo','closeGo']){
    assert.equal(s[k].radius,'999px',theme+' '+k+' is a pill');
    assert.equal(s[k].clip,'none',theme+' '+k+' has no folded corner');
    assert.match(s[k].image,/linear-gradient/,theme+' '+k+' glass fill');

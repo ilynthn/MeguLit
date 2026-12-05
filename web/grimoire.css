@@ -167,29 +167,30 @@ img{-webkit-user-drag:none}
 .tool-meta{font-size:12px;color:var(--g-t3)}
 
 /* ---------- close dialog ---------- */
-.grimoire-scrim{position:fixed;inset:0;z-index:1000;display:grid;place-items:center;background:rgba(10,6,6,.55);opacity:0;transition:opacity 180ms var(--g-ease)}
+.grimoire-scrim{position:fixed;inset:0;z-index:1000;display:grid;place-items:center;background:rgba(6,5,7,.62);-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px);opacity:0;transition:opacity 180ms var(--g-ease)}
 .grimoire-scrim.on{opacity:1}
-.grimoire-modal{width:min(420px,calc(100vw - 48px));padding:24px 24px 20px;border-radius:12px;background:linear-gradient(150deg,#251a17,#1b1413 55%);color:#f1e0d2;border:1px solid color-mix(in srgb,var(--gold-accent,#edb56e) 26%,transparent);box-shadow:0 25px 68px #0008,inset 0 1px #fff1;transform:translateY(8px) scale(.985);transition:transform 220ms var(--g-ease)}
+/* 2026-12-06 the close dialog is the shared window (tokens in controls-b-tokens.css): 18px sheet, hairline, red head glow, a hairline
+   above the foot row, choices and ticks in the sheet's red instead of the old gold-on-dark plate; light theme follows the tokens */
+.grimoire-modal{width:min(440px,calc(100vw - 48px));padding:22px 24px 20px;border-radius:var(--mgc-dlg-r);background:var(--mgc-dlg-glow) 0 0/100% 150px no-repeat,var(--mgc-dlg-fill);color:var(--mgc-ink);border:1px solid var(--mgc-dlg-line);box-shadow:var(--mgc-dlg-shadow);transform:translateY(8px) scale(.985);transition:transform 220ms var(--g-ease)}
 .grimoire-scrim.on .grimoire-modal{transform:none}
-.grimoire-modal h2{margin:0;font-family:var(--g-serif);font-weight:400;font-size:22px;display:flex;align-items:center;gap:12px}
-.grimoire-modal h2::before{content:"";width:6px;height:6px;background:var(--gold-accent,#edb56e);transform:rotate(45deg);box-shadow:0 0 10px color-mix(in srgb,var(--gold-accent,#edb56e) 33.3%,transparent)}
-.grimoire-modal .modal-sub{margin:8px 0 20px;color:#b39b8d;font-size:13px}
+.grimoire-modal h2{margin:0;font-family:var(--g-serif);font-weight:600;font-size:21px;letter-spacing:.03em}
+.grimoire-modal .modal-sub{margin:6px 0 18px;color:var(--mgc-ink-2);font-size:13px;line-height:1.6}
 .grimoire-modal .choice{display:flex;flex-direction:column;gap:8px}
-.grimoire-modal .opt{display:flex;gap:14px;align-items:center;justify-content:space-between;padding:12px 14px;border-radius:7px;border:1px solid color-mix(in srgb,var(--gold-accent,#edb56e) 13%,transparent);cursor:pointer;transition:border-color 140ms,background-color 140ms}
-.grimoire-modal .opt:hover{background:#281c18}
-.grimoire-modal .opt:has(input:checked){border-color:color-mix(in srgb,var(--gold-accent,#edb56e) 45%,transparent);background:linear-gradient(100deg,color-mix(in srgb,var(--gold-accent,#edb56e) 7.5%,transparent),color-mix(in srgb,var(--gold-accent,#edb56e) 2.4%,transparent));box-shadow:inset 2px 0 var(--gold-accent,#edb56e)}
-.grimoire-modal .opt input{appearance:none;order:1;width:20px;height:20px;min-width:20px;padding:0;margin:0;border-radius:50%;border:1px solid #8a746b;flex:none;background:#1d1513}
-.grimoire-modal .opt input:checked{border-color:var(--gold-accent,#edb56e);background:radial-gradient(circle,var(--gold-accent,#edb56e) 0 3px,transparent 3.5px),#1d1513}
-.grimoire-modal .opt-body{display:flex;flex-direction:column;gap:2px}
-.grimoire-modal .opt-body b{font-weight:500;font-size:14px}
-.grimoire-modal .opt-body small{font-size:12px;color:#9c857a}
+.grimoire-modal .opt{display:flex;gap:14px;align-items:center;justify-content:space-between;padding:12px 16px;border-radius:12px;border:1px solid var(--mgc-dlg-line);background:color-mix(in srgb,var(--mgc-ink) 3%,transparent);cursor:pointer;transition:border-color 140ms,background-color 140ms}
+.grimoire-modal .opt:hover{background:var(--mgc-tint)}
+.grimoire-modal .opt:has(input:checked){border-color:var(--mgc-glass-line-hot);background:color-mix(in srgb,var(--mgc-red) 9%,transparent)}
+.grimoire-modal .opt input{appearance:none;order:1;width:20px;height:20px;min-width:20px;padding:0;margin:0;border-radius:50%;border:1px solid var(--mgc-line);flex:none;background:transparent}
+.grimoire-modal .opt input:checked{border-color:var(--mgc-red-ink);background:radial-gradient(circle,var(--mgc-red-ink) 0 4px,transparent 4.5px)}
+.grimoire-modal .opt-body{display:flex;flex-direction:column;gap:3px}
+.grimoire-modal .opt-body b{font-weight:600;font-size:14px}
+.grimoire-modal .opt-body small{font-size:12px;color:var(--mgc-ink-3)}
 .grimoire-modal .remember{display:flex;align-items:center;gap:8px;margin-top:18px;font-size:13px;cursor:pointer}
-.grimoire-modal .remember input{appearance:none;width:18px;height:18px;min-width:18px;padding:0;margin:0;border-radius:4px;border:1px solid #8a746b;background:#1d1513;display:grid;place-items:center}
-.grimoire-modal .remember input:checked{background:var(--gold-accent,#edb56e);border-color:var(--gold-accent,#edb56e)}
-.grimoire-modal .remember input:checked::after{content:"";width:8px;height:4px;border-left:2px solid #301919;border-bottom:2px solid #301919;transform:rotate(-45deg) translate(1px,-1px)}
-.grimoire-modal .modal-hint{margin:5px 0 0 26px;font-size:11px;color:#9c857a}
-.grimoire-modal .modal-actions{display:flex;justify-content:flex-end;gap:8px;margin-top:18px;padding-top:14px;border-top:1px solid color-mix(in srgb,var(--gold-accent,#edb56e) 13%,transparent)}
-.grimoire-modal .modal-actions button{min-width:74px}
+.grimoire-modal .remember input{appearance:none;width:18px;height:18px;min-width:18px;padding:0;margin:0;border-radius:5px;border:1px solid var(--mgc-line);background:transparent;display:grid;place-items:center}
+.grimoire-modal .remember input:checked{background:var(--mgc-red);border-color:var(--mgc-red)}
+.grimoire-modal .remember input:checked::after{content:"";width:8px;height:4px;border-left:2px solid #fff;border-bottom:2px solid #fff;transform:rotate(-45deg) translate(1px,-1px)}
+.grimoire-modal .modal-hint{margin:5px 0 0 26px;font-size:11.5px;color:var(--mgc-ink-3)}
+.grimoire-modal .modal-actions{display:flex;justify-content:flex-end;gap:10px;margin:20px -24px 0;padding:16px 24px 0;border-top:1px solid var(--mgc-dlg-line)}
+.grimoire-modal .modal-actions button{min-width:104px}
 @media(prefers-reduced-motion:reduce){.grimoire-scrim,.grimoire-modal{transition:none}}
 
 /* ---------- narrow window ---------- */

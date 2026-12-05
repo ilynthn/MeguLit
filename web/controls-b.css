@@ -51,6 +51,16 @@ html:not(#mgc1):not(#mgc2):not(#mgc3):not(#mgc4):not(#mgc5):not(#mgc6):not(#mgc7
  & svg{width:14px;height:14px;flex:none}
  &::before,&::after,& .primary-label::before,& .primary-label::after{content:none!important;display:none!important}
 }
+/* the second button of a window's foot row (取消 / 上一步 / 关闭 / 以后再说): an outline pill the primary's height, so the pair reads as
+   one row (2026-12-06 user: 确定和取消的高宽不一致 建议用公告那种胶囊) */
+& body :is(dialog,.grimoire-modal) :is(.dialog-actions,.modal-actions,.dev-notice-actions,.first-run-actions)>:is(button.secondary,button.text-button,.g-btn.quiet):not(.primary):not(.icon-button):not(.danger):not(.danger-outline):not(.switch){
+ display:inline-flex!important;align-items:center!important;justify-content:center!important;height:44px!important;min-height:44px!important;padding:0 24px!important;
+ border:1px solid var(--mgc-glass-line)!important;border-radius:999px!important;background:transparent!important;color:var(--mgc-ink)!important;clip-path:none!important;
+ font:600 15px/1 var(--g-serif,var(--mgc-serif))!important;letter-spacing:.06em!important;text-decoration:none!important;box-shadow:none!important;
+ &:hover:not(:disabled){background:var(--mgc-tint)!important;border-color:color-mix(in srgb,var(--mgc-ink) 45%,transparent)!important}
+ &:active:not(:disabled){transform:scale(.97)}
+ &::before,&::after{content:none!important;display:none!important}
+}
 /* launch (game detail) and every other big primary plate: see launch-plate.css */
 /* danger: crimson text on a hairline; press is the deep blood plate with a left rule */
 & body :is(.danger-outline,button.danger,.btn-danger):not(.titlebar *){
