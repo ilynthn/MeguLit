@@ -7,6 +7,18 @@
  "settings": {
   "source": {
    "artemisIetPages": true
+  },
+  "placement": {
+   "speakerArea": {
+    "x": 60,
+    "y": 445,
+    "w": 310,
+    "h": 60,
+    "client": [
+     1280,
+     720
+    ]
+   }
   }
  },
  "exe": "Ricordo.exe",
