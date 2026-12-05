@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-import { STEPS, LABEL, pick, guideCards } from './guide.js';
+import { STEPS, OK, LABEL, pick, guideCards } from './guide.js';
 // The welcome notice: opens on every visit once the entrance is over. MeguLit is in development; updates and problems go
-// through the QQ group (its .js-qq-open button opens the page's QQ card, app.js), and a second pane walks through the usage guide.
+// through the QQ group (its .js-qq-open button opens the page's QQ card, app.js). Under that: how to tell a game works, the
+// two newest entries of assets/updates.json (one or two lines each, the rest on the changelog page), and a second pane
+// that walks through the usage guide.
 
 export function notice({ lang, after }) {
   const box = document.querySelector('.notice');
@@ -34,9 +36,27 @@ export function notice({ lang, after }) {
   q('.js-gd-prev')?.addEventListener('click', () => step(at - 1));
   q('.js-gd-next')?.addEventListener('click', () => { if (at === STEPS.length - 1) box.close(); else step(at + 1); });
   q('.js-open-guide')?.addEventListener('click', () => pane('guide'));
-  // the words that change with the language: the guide button, the Get started cards
+  // the two newest updates (assets/updates.json, newest first); each row is clamped to two lines by the stylesheet
+  let updates = [];
+  const news = welcome.querySelector('.nt-news'), list = welcome.querySelector('.nt-updates');
+  const paintNews = l => {
+    if (!list) return;
+    list.replaceChildren(...updates.slice(0, 2).map(it => {
+      const [y, m, d] = String(it.date || '').split('-').map(Number), li = document.createElement('li'), time = document.createElement('time'), text = document.createElement('span');
+      const title = (l !== 'zh' && it['title_' + l]) || it.title || '';
+      time.dateTime = it.date || ''; time.textContent = `${m}.${String(d).padStart(2, '0')}`;
+      text.textContent = (l !== 'zh' && it['text_' + l]) || it.text || (l === 'en' ? `Embedded mode for ${title} improved` : l === 'ja' ? `「${title}」の埋め込み表示を改善しました` : `完善了《${title}》的内嵌使用`);
+      li.append(time, text);
+      return li;
+    }));
+    news.hidden = !updates.length;
+  };
+  if (list) fetch('/assets/updates.json', { cache: 'no-cache' }).then(r => r.ok ? r.json() : []).then(items => { updates = Array.isArray(items) ? items : []; paintNews(lang()); }).catch(() => {});
+  // the words that change with the language: the "how to tell it works" box, the updates, the guide button, the Get started cards
   const paintGuide = () => {
     const l = lang();
+    const ok = q('.js-guide-ok'); if (ok) ok.innerHTML = pick(OK, l);
+    paintNews(l);
     const gb = q('.js-open-guide'); if (gb) gb.textContent = pick(LABEL.more, l);
     const cards = document.querySelector('.js-guide-cards'); if (cards) guideCards(cards, l);
     const after = document.querySelector('.js-gd-after'); if (after) after.textContent = pick(LABEL.adv, l);

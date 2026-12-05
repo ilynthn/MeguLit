@@ -7,6 +7,13 @@
 const T = (zh, ja, en) => ({ zh, ja, en });
 const k = s => `<kbd>${s}</kbd>`;
 
+// the "how to tell it works" line in the welcome notice: what a working game looks like, in one sentence
+export const OK = T(
+  '<b>怎样才算适配成功</b>游戏里的原文不见了，显示出来的字都是对的，点一下能查词，就是适配好了',
+  '<b>うまく動いているかの目安</b>ゲームの原文が消えて、表示される文字が正しく、クリックで単語を調べられれば成功です',
+  '<b>How to tell it works</b> the game’s own text is gone, the words shown in its place are right, and clicking one looks it up',
+);
+
 export const STEPS = [
   {
     t: T('第一次玩', 'はじめて遊ぶ', 'First run'),

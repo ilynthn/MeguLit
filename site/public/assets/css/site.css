@@ -2054,6 +2054,19 @@ html.spec-on::-webkit-scrollbar { width: 0; height: 0; }
   .nt-welcome-acts .nt-qq { grid-column: 1 / -1; order: -1; }
   .nt-welcome-acts .nt-guide-btn, .nt-welcome-acts .nt-close { min-height: 2.9rem; margin: 0; }
 }
+/* under the lede, small: how to tell a game works (one sentence), then the two newest updates, one or two lines each */
+.nt-ok { margin: 0; padding: .6rem .85rem; border-left: 3px solid #f0c36a; background: rgba(240, 195, 106, .07); font-size: .8125rem; line-height: 1.7; color: #ece7dc; }
+.nt-ok b { margin-right: .5em; color: #f0c36a; font-weight: 600; }
+.nt-news { display: grid; gap: .45rem; padding-top: .7rem; border-top: 1px solid rgba(244, 244, 242, .1); }
+.nt-news[hidden] { display: none; }
+.nt-news-head { margin: 0; display: flex; justify-content: space-between; align-items: baseline; gap: 1rem; font-size: .75rem; letter-spacing: .12em; color: #8a8a8a; }
+.nt-news-head a { color: #c8c8c6; text-decoration: underline; text-decoration-color: rgba(244, 244, 242, .3); text-underline-offset: 3px; letter-spacing: .05em; }
+.nt-news-head a:hover, .nt-news-head a:focus-visible { color: #fff; text-decoration-color: #c8323c; outline: none; }
+.nt-updates { margin: 0; padding: 0; list-style: none; display: grid; gap: .4rem; font-size: .8125rem; line-height: 1.6; color: #c8c8c6; }
+.nt-updates li { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: .7rem; align-items: baseline; }
+.nt-updates time { font: 300 .75rem/1.6 "MeguLit Mono", var(--mono); color: #e35a63; font-variant-numeric: tabular-nums; }
+.nt-updates span { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; }
+@media (min-width: 64em) { .nt-ok, .nt-updates { font-size: 1.05rem; } .nt-updates time { font-size: .9375rem; } .nt-news-head { font-size: .9375rem; } }
 
 /* ---- account button in the top bar (assets/js/me-entry.js, 2026-11-27) ---------------------------------------------------- */
 .me-chip { display: inline-grid; place-items: center; height: 2.25rem; padding: 0 .9rem; margin-left: .15rem; border: 1px solid #c8323c; color: var(--text); background: rgba(200, 50, 60, .08); font: 300 .75rem/1 "MeguLit Mono", var(--mono); letter-spacing: .3em; text-decoration: none; text-transform: lowercase; white-space: nowrap; transition: background-color .15s, transform .12s; }

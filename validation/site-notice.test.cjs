@@ -28,11 +28,12 @@ async function visit(page, origin, { width, height, mobile, lang }) {
   await page.goto(`${origin}/?nointro`);
   await page.waitForFunction(() => document.querySelector('.notice')?.open, undefined, { timeout: 20000 });
   await page.evaluate(l => document.querySelector(`.lang [data-lang="${l}"]`).click(), lang);
+  await page.waitForFunction(() => !document.querySelector('.nt-news').hidden, undefined, { timeout: 5000 });
   // the dialog's entrance animation (lb-in) is over
   await page.waitForFunction(() => document.querySelector('.notice').getAnimations().every(a => a.playState !== 'running'), undefined, { timeout: 5000 });
 }
 
-test('the welcome notice: in development, follow and report through the QQ group, no form, one phone screen', { timeout: 120000 }, async t => {
+test('the welcome notice: in development, follow and report through the QQ group, how to tell it works, two updates, no form, one phone screen', { timeout: 120000 }, async t => {
   const server = await serve(), origin = `http://127.0.0.1:${server.address().port}`;
   t.after(() => server.close());
   const browser = await launch({ viewport: { width: 1366, height: 768 } }), page = browser.page;
@@ -47,6 +48,10 @@ test('the welcome notice: in development, follow and report through the QQ group
           fields: box.querySelectorAll('input, textarea, select, form:not([method="dialog"])').length,
           title: welcome.querySelector('.nt-title').textContent, lede: welcome.querySelector('.nt-lede').textContent,
           buttons: [...welcome.querySelectorAll('.nt-actions > *')].map(b => b.textContent.trim()),
+          buttonsShown: [...welcome.querySelectorAll('.nt-actions > *')].every(b => { const q = b.getBoundingClientRect(); return q.height > 0 && q.top >= 0 && q.bottom <= innerHeight; }),
+          ok: welcome.querySelector('.nt-ok')?.textContent || '', okKeys: welcome.querySelectorAll('.nt-ok kbd').length,
+          updates: [...welcome.querySelectorAll('.nt-updates li span')].map(x => ({ text: x.textContent, lines: Math.round(x.getBoundingClientRect().height / parseFloat(getComputedStyle(x).lineHeight)) })),
+          all: welcome.querySelector('.nt-news a')?.getAttribute('href'),
           top: r.top, bottom: r.bottom, viewport: innerHeight, scrolls: box.scrollHeight > box.clientHeight,
         };
       });
@@ -54,6 +59,13 @@ test('the welcome notice: in development, follow and report through the QQ group
       assert.match(seen.title, { zh: /还在开发中/, ja: /開発中/, en: /in development/ }[lang], `${lang}: title`);
       assert.match(seen.lede, /QQ/, `${lang}: the lede points to the QQ group`);
       assert.equal(seen.buttons.length, 3, `${lang}: three buttons ${JSON.stringify(seen.buttons)}`);
+      assert.match(seen.ok, { zh: /适配成功/, ja: /目安/, en: /tell it works/ }[lang], `${lang}: how to tell a game works`);
+      assert.equal(seen.okKeys, 0, `${lang}: one sentence, no shortcut steps`);
+      assert.equal(seen.updates.length, 2, `${lang}: the two newest updates ${JSON.stringify(seen.updates)}`);
+      assert.match(seen.updates[0].text, { zh: /1\.4\.33：个人主页/, ja: /1\.4\.33：プロフィール/, en: /1\.4\.33: the profile/ }[lang], `${lang}: newest first, in this language`);
+      assert.ok(seen.updates.every(u => u.lines >= 1 && u.lines <= 2), `${lang}: each update takes one or two lines ${JSON.stringify(seen.updates.map(u => u.lines))}`);
+      assert.equal(seen.all, '/changelog.html', `${lang}: the rest is on the changelog page`);
+      assert.ok(seen.buttonsShown, `${lang}: all three buttons are on screen`);
       assert.ok(seen.top >= 0 && seen.bottom <= seen.viewport, `${lang}: the notice fits a 390×844 phone (${Math.round(seen.top)}–${Math.round(seen.bottom)} of ${seen.viewport})`);
       assert.equal(seen.scrolls, false, `${lang}: nothing scrolls inside the notice`);
     }
@@ -66,11 +78,11 @@ test('the welcome notice: in development, follow and report through the QQ group
 
     // The site keeps no way to post a game name or feedback: the header and footer feedback links open the QQ card too.
     const links = await page.evaluate(() => ({
-      forms: document.querySelectorAll('.js-open-feedback, .nt-feedback, .nt-updates').length,
+      forms: document.querySelectorAll('.js-open-feedback, .nt-feedback').length,
       feedback: [...document.querySelectorAll('[data-i="nav.feedback"], [data-i="foot.issues"]')].map(a => a.classList.contains('js-qq-open')),
     }));
     assert.deepEqual(links, { forms: 0, feedback: [true, true] });
-    assert.doesNotMatch(fs.readFileSync(path.join(root, 'assets', 'js', 'notice.js'), 'utf8'), /api\/feedback|fetch\(/, 'the notice posts nothing');
+    assert.doesNotMatch(fs.readFileSync(path.join(root, 'assets', 'js', 'notice.js'), 'utf8'), /api\/feedback|POST/, 'the notice posts nothing');
   } finally {
     await browser.close();
   }
