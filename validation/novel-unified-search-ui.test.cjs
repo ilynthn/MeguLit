@@ -51,6 +51,7 @@ const results = {
     format: 'hosted', protocol: 'opds', kind: '', language: '', finished: null, workKey: honzuki, volumeKey: 'p1v1', workTitle: '本好きの下剋上', task: { kind: 'hosted', libraryId: 'nas', ref: 'ref-1', title: '本好きの下剋上 第一部 1' } }] }),
 };
 const queue = [];
+let concurrency = 3;
 window.release = {};
 window.tick = 0;
 const same = (task, ref) => task.request.kind === ref.kind && (task.request.id === ref.id || task.request.ref === ref.ref && ref.ref);
@@ -59,13 +60,13 @@ const listQueue = () => {
     window.tick--;
     for (const task of queue) {
       if (task.phase !== 'downloading') continue;
-      task.received = Math.min(100, task.received + 50);
-      if (task.received < 100) continue;
+      task.received = Math.min(task.total, task.received + task.total / 2);
+      if (task.received < task.total) continue;
       Object.assign(task, { phase: 'done', bookId: 'novel-new-' + task.id });
       shelfBooks.unshift({ id: task.bookId, title: task.title, author: '香月美夜', format: 'web', languages: 'ja', chapterCount: 677, chars: 0, cover: '', addedAt: 9, classification: kind, progress: null });
     }
   }
-  return { tasks: queue.map(task => ({ ...task })), concurrency: 3, active: queue.filter(task => task.phase === 'downloading').length };
+  return { tasks: queue.map(task => ({ ...task })), concurrency, active: queue.filter(task => task.phase === 'downloading').length };
 };
 window.calls = [];
 const api = async (action, params = {}) => {
@@ -84,11 +85,12 @@ const api = async (action, params = {}) => {
   }
   if (action === 'novel_downloads') {
     if (params.operation === 'start') {
-      const task = { id: 't' + (queue.length + 1), request: params.task, phase: 'downloading', received: 0, total: 100, title: params.task.display.title,
-        sourceName: params.task.display.sourceName, pausable: params.task.kind === 'book-site', createdAt: queue.length };
+      const task = { id: 't' + (queue.length + 1), request: params.task, phase: 'downloading', received: 0, total: params.task.kind === 'hosted' ? 3355443 : 0, title: params.task.display.title, episodes: params.task.display.episodes || 0,
+        sourceName: params.task.display.sourceName, edition: params.task.display.edition, pausable: params.task.kind === 'book-site', createdAt: queue.length };
       queue.unshift(task);
       return { task, ...listQueue() };
     }
+    if (params.operation === 'settings') { concurrency = params.concurrency; return listQueue(); }
     const task = queue.find(entry => entry.id === params.id);
     if (params.operation === 'cancel') Object.assign(task, { phase: 'canceled' });
     if (params.operation === 'retry') Object.assign(task, { phase: 'downloading', received: 0 });
@@ -201,6 +203,27 @@ test('书架统一搜索：多来源合并分组、筛选、本地直接打开�
   assert.match(await run(`return getComputedStyle(${card('成为小说家吧')}.querySelector('.nv-spine')).filter;`), /brightness\(0\.42\)/, '封面变暗');
   await shot('after-search-downloading');
 
+  /* 下载管理器：工具栏按钮写进行中的数量，面板列出两本的进度，能设同时下载几个 */
+  assert.equal(await run('return document.querySelector("[data-nv-downloads] [data-nv-dl-count]").textContent;'), '2');
+  await run('document.querySelector("[data-nv-downloads]").click(); return true;');
+  await until('document.querySelector(".nv-dl-panel:popover-open") && document.querySelectorAll(".nv-dl-row").length === 2');
+  assert.deepEqual(await run(`return [...document.querySelectorAll('.nv-dl-row')].map(row => [row.querySelector('strong').textContent, row.querySelector('small').textContent,
+    !!row.querySelector('.nv-dl-bar'), [...row.querySelectorAll('[data-nv-dl-action]')].map(button => button.textContent)]);`), [
+    ['本好きの下剋上 第一部 1', '家里的 NAS · 书库', true, ['取消']],
+    ['本好きの下剋上　～司書になるためには手段を選んでいられません～', '成为小说家吧 · Web 版 677 话', true, ['取消']],
+  ]);
+  assert.equal(await run('return getComputedStyle(document.querySelector(".nv-dl-panel")).borderRadius;'), '14px');
+  await shot('after-download-manager');
+  assert.equal(await run('return getComputedStyle(document.querySelector("[data-nv-dl-parallel]")).opacity;'), '0', '同时下载用应用的美化下拉，原生下拉藏起来');
+  assert.equal(await run('return getComputedStyle(document.querySelector(".nv-dl-row [data-nv-dl-action]")).borderRadius;'), '999px', '任务行按钮是毛玻璃小胶囊');
+  assert.deepEqual(await run(`return [...document.querySelectorAll('.nv-dl-row .nv-dl-detail')].map(detail => detail.textContent);`),
+    ['0 B / 3.2 MB', '正在下载 · 共 677 话'], '大小用合适的单位；不知道大小的网文写共几话');
+  await run('document.querySelector(".nv-dl-parallel .select-trigger").click(); return true;');
+  await until('document.querySelector(".select-popup [role=option][aria-label=\\"2\\"]")');
+  await run('document.querySelector(".select-popup [role=option][aria-label=\\"2\\"]").click(); return true;');
+  await until('calls.some(call => call[0] === "novel_downloads" && call[1].operation === "settings" && call[1].concurrency === 2)');
+  await run('document.querySelector(".nv-dl-panel").hidePopover(); return true;');
+
   /* 取消再重试 */
   await run(`${card('家里的 NAS')}.querySelector('[data-nv-us-cancel]').click(); return true;`);
   await until(`${card('家里的 NAS')}.dataset.phase === 'canceled'`);
@@ -220,6 +243,15 @@ test('书架统一搜索：多来源合并分组、筛选、本地直接打开�
   await run('tick = 2; return true;');
   await until('!document.querySelector("[data-nv-pending]") && document.querySelector(\'[data-nv-book="novel-new-t1"]\')');
   await run('document.querySelector("[data-nv-view]").click(); document.querySelector("input[name=nv-view][value=cover]").click(); return true;');
+  /* 下载管理器里做完的任务能直接打开 */
+  await run('document.querySelector("[data-nv-downloads]").click(); return true;');
+  await until('document.querySelector(".nv-dl-panel:popover-open [data-nv-dl-action=open]")');
+  assert.equal(await run('return document.querySelector("[data-nv-downloads] [data-nv-dl-count]").hidden;'), true, '没有进行中的任务时不写数量');
+  await shot('after-download-manager-done');
+  await run('document.querySelector(".nv-dl-panel [data-nv-dl-action=open]").click(); return true;');
+  await until('calls.some(call => call[0] === "novel_detail" && call[1].id.startsWith("novel-new-"))');
+  await run('await mountShelf("zh"); return true;');
+  await until('Boolean(document.querySelector("[data-nv-layout] [data-nv-book]"))');
 
   /* 本地的点了直接打开 */
   await run('type("本好き"); return true;');
@@ -227,4 +259,5 @@ test('书架统一搜索：多来源合并分组、筛选、本地直接打开�
   await run('release.syosetu?.(); return true;');
   await run(`${card('本地')}.querySelector('.nv-us-pick').click(); return true;`);
   await until('calls.some(call => call[0] === "novel_detail" && call[1].id === "novel-local-honzuki")');
+
 });

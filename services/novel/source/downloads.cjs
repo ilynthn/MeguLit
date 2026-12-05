@@ -109,6 +109,7 @@ function start(request, ctx) {
     cover: /^(?:https:\/\/|data:image\/)/.test(String(request.display?.cover || '')) ? clip(request.display.cover, 400000) : '',
     coverFrom: request.display?.coverFrom || null, source: clip(request.display?.source || request.kind, 40),
     sourceName: clip(request.display?.sourceName, 80), edition: clip(request.display?.edition, 80),
+    episodes: Math.max(0, Math.trunc(Number(request.display?.episodes) || 0)),
     createdAt: Date.now(), finishedAt: 0, bookId: '', error: '',
   };
   queue.tasks.set(id, task);

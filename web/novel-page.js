@@ -18,6 +18,7 @@ import { enhanceSelects } from './select-control.js';
 import { lookupHost } from './lookup-host.js';
 import { createUnifiedSearch } from './novel-search.js';
 import { createDownloadStore, downloadLabels, ringHtml, taskActive, updateRing } from './novel-downloads.js';
+import { createDownloadManager } from './novel-download-panel.js';
 
 const SORT_KEY = 'megulit-novel-sort';
 const VIEW_KEY = 'megulit-novel-view';
@@ -223,8 +224,8 @@ export async function mountNovel(main, ctx) {
   const downloadText = downloadLabels(locale);
   const searchHost = document.createElement('section');
   page.insertBefore(searchHost, bodyEl);
-  const unifiedSearch = createUnifiedSearch(searchHost, { api, esc, locale, downloads,
-    onOpenBook: (id, wish) => { readOnOpen = wish ? '' : id; navigateShelf('shelf', id); } });
+  const openShelfBook = (id, wish) => { readOnOpen = wish ? '' : id; navigateShelf('shelf', id); };
+  const unifiedSearch = createUnifiedSearch(searchHost, { api, esc, locale, downloads, onOpenBook: openShelfBook });
   const stopDownloads = downloads.subscribe((state, finished) => {
     syncPending();
     if (!finished.length) return;
@@ -253,6 +254,10 @@ export async function mountNovel(main, ctx) {
   const viewOptions = page.querySelector('#nv-view-options');
   const addButton = toolbar.querySelector('[data-nv-add]');
   const discoverButton = toolbar.querySelector('[data-nv-discover]');
+  /* 下载管理器：有任务时出现在「导入本地文件」左边（novel-download-panel.js） */
+  const downloadManager = createDownloadManager({ api, esc, locale, downloads, onOpenBook: openShelfBook });
+  addButton.before(downloadManager.button);
+  toolbar.append(downloadManager.panel);
   toolbar.dataset.view = view;
   const shelfDrag = bindShelfDrag(bodyEl, main, {
     gridFor: () => tab === 'shelf' && !bookId && !reading ? bodyEl.querySelector('[data-nv-layout]') : null,
@@ -1910,6 +1915,7 @@ export async function mountNovel(main, ctx) {
     stopShelfEvents();
     stopDownloads();
     unifiedSearch.stop();
+    downloadManager.destroy();
     hosted.hide();
     disposeSavedPages?.();
     webView?.destroy();
