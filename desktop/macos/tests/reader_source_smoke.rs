@@ -2,7 +2,10 @@
 use std::{ffi::c_void, sync::mpsc, time::{Duration, Instant}};
 use tauri::Manager;
 
-extern "C" { fn megulit_panel_bind(view: *mut c_void, owner: i32, window: u32) -> bool; }
+extern "C" {
+    fn megulit_panel_bind(view: *mut c_void, owner: i32, window: u32) -> bool;
+    fn megulit_panel_target() -> u64;
+}
 
 fn check(app: &tauri::AppHandle) -> Result<(), String> {
     let identity = std::env::var("MEGULIT_TEST_WINDOW").map_err(|e| e.to_string())?;
@@ -21,7 +24,8 @@ fn check(app: &tauri::AppHandle) -> Result<(), String> {
     let js = r#"(() => {
       const line = document.querySelector('.megulit-hook-reader .sentence-text');
       return {ready:window.__MEGULIT_READER_READY__ === true, line:line?.textContent ?? null,
-        width:line?.getBoundingClientRect().width ?? 0, error:document.querySelector('#reader-status')?.textContent || ''};
+        width:line?.getBoundingClientRect().width ?? 0, visibility:document.visibilityState,
+        host:!!document.querySelector('.megulit-hook-reader'), error:document.querySelector('#reader-status')?.textContent || ''};
     })()"#;
     for (index, expected) in [None, Some("今日は図書館へ行きます。"), Some("明日は海に出かけます。"), None].into_iter().enumerate() {
         let start = Instant::now();
@@ -38,8 +42,11 @@ fn check(app: &tauri::AppHandle) -> Result<(), String> {
             if state["ready"] == true && state["line"].as_str() == expected &&
                 (expected.is_none() || state["width"].as_f64().unwrap_or(0.0) > 0.0) { break; }
             if start.elapsed() > Duration::from_secs(45) {
-                return Err(format!("WKWebView stage {index} timed out; ready={}, width={}, status={}",
-                    state["ready"], state["width"], state["error"]));
+                // Name the stage that stopped: the bound game window, the page and the line it holds.
+                let bound = unsafe { megulit_panel_target() };
+                return Err(format!("WKWebView stage {index} timed out; ready={}, line={}, width={}, host={}, visibility={}, bound={}:{}, status={}",
+                    state["ready"], state["line"], state["width"], state["host"], state["visibility"],
+                    bound >> 32, bound as u32, state["error"]));
             }
             std::thread::sleep(Duration::from_millis(150));
         }
