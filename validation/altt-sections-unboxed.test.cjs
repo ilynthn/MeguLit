@@ -25,3 +25,38 @@ test('Alt+T sections sit on the panel: no section frames or glass boxes in any t
   for(const [tab,list] of Object.entries(tabs))for(const key of Object.keys(list))assert.match(key,/megulit-reset-zone|megulit-log-preview|megulit-log-item|megulit-look-tile|megulit-look-choice-sample|mg-subtabs/,tab+': boxed section left: '+key);
  }finally{await cdp?.stop();server?.close();await sleep(400);try{fs.rmSync(temp,{recursive:true,force:true});}catch{}}
 });
+test('Alt+T draws the full header accent without measuring its hidden header', {skip:!hasEdge&&'Edge not installed'}, async()=>{
+ const temp=fs.mkdtempSync(path.join(process.env.MEGULIT_WORK||os.tmpdir(),'megulit-header-line-'));
+ let server,cdp;
+ try{
+  server=await serve();cdp=await startEdge(path.join(temp,'edge'));
+  await cdp.send('Emulation.setEmulatedMedia',{features:[{name:'prefers-reduced-motion',value:'no-preference'}]});
+  await openAppPage(cdp,'reader',`http://127.0.0.1:${server.address().port}/reader/index.html`);
+  const result=await cdp.evaluate(`(async()=>{
+   const wait=()=>new Promise(requestAnimationFrame),until=performance.now()+5000;
+   while(!window.gsap&&performance.now()<until)await wait();
+   if(!window.gsap)throw Error('menu animation library did not load');
+   let reads=0;
+   for(const name of ['offsetTop','offsetHeight']){
+    const prop=Object.getOwnPropertyDescriptor(HTMLElement.prototype,name);
+    Object.defineProperty(HTMLElement.prototype,name,{...prop,get(){
+     if(this.matches('.megulit-menu-header')&&this.closest('dialog[data-surface-pending]'))reads++;
+     return prop.get.call(this);
+    }});
+   }
+   window.__megulitMode.set('translation');document.body.classList.add('megulit-gal-bound');
+   window.__megulitChinese.toggleGalMenu();
+   const dialog=document.querySelector('.megulit-cn-dialog');
+   const end=performance.now()+5000;
+   while(!dialog.querySelector('form>.mgp-line')&&performance.now()<end)await wait();
+   const line=dialog.querySelector('form>.mgp-line');if(!line)throw Error('missing header accent');
+   dispatchEvent(new CustomEvent('megulit-region-applied',{detail:{surfaceWidth:innerWidth*devicePixelRatio,surfaceHeight:innerHeight*devicePixelRatio}}));
+   while(performance.now()<end&&(dialog.hasAttribute('data-surface-pending')||dialog.classList.contains('megulit-menu-enter')||line.style.transform))await wait();
+   const head=dialog.querySelector('.megulit-menu-header').getBoundingClientRect(),r=line.getBoundingClientRect();
+   return {reads,left:r.left-head.left,top:r.top-head.bottom,width:r.width-head.width,height:r.height};
+  })()`);
+  assert.equal(result.reads,0,'opening must not measure a header inside the transparent form');
+  assert.ok(Math.abs(result.left)<1&&Math.abs(result.width)<1,'the accent spans the header');
+  assert.ok(Math.abs(result.top+1)<1&&Math.abs(result.height-2)<1,'two-pixel accent on the bottom border');
+ }finally{await cdp?.stop();server?.close();server?.closeAllConnections();fs.rmSync(temp,{recursive:true,force:true});}
+});
