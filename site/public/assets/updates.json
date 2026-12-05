@@ -1,6 +1,12 @@
 [
  {
   "date": "2026-12-05",
+  "text": "1.4.33：个人主页资料卡改成在卡片上直接改；游戏库工具栏加「我的网盘 / NAS」入口并重做连接界面；悬停提示换成统一样式；Alt+T 菜单首次打开更快；新适配晚钟物语 -Ricordo-；汉化版换回日文后零延迟不再丢失已配好的译文；游戏的「是 / 否」确认框不再被藏。仅在开发者本地测试过，如还有问题请在「关于 → 一键上传问题反馈」告诉我们，会持续跟进修复",
+  "text_en": "1.4.33: the profile card is edited in place; a \"My NAS / cloud\" entry on the game library toolbar with a rebuilt connection window; unified hover hints; a faster first Alt+T menu; Piofiore no Banshou -Ricordo- adapted; zero-latency keeps paired translations after switching back to Japanese; in-game Yes / No boxes are no longer hidden. Tested only on the developer's machine; if anything goes wrong, tell us via About → Report a problem",
+  "text_ja": "1.4.33：プロフィールカードをその場で編集できるように、ゲームライブラリのツールバーに「マイ NAS / クラウド」を追加し接続画面を刷新、ホバーのヒントを統一、Alt+T メニューの初回表示を高速化、ピオフィオーレの晩鐘 -Ricordo- に対応、日本語に戻した後もゼロ遅延の訳文を保持、ゲーム内の「はい / いいえ」が隠れないよう修正"
+ },
+ {
+  "date": "2026-12-05",
   "text": "1.4.32：个人主页改成可放背景图的资料卡，能看别人公开的资料卡，登录用户默认参加排行榜和公开资料卡（升级时提示一次，可在「共享与隐私」里关掉）；首页双击抽卡从整个游戏库抽。仅在开发者本地测试过，如还有问题请在「关于 → 一键上传问题反馈」告诉我们，会持续跟进修复",
   "text_en": "1.4.32: the profile is a card with your own banner, others' public cards can be viewed, and signed-in users share on the leaderboard and their card by default (a one-time notice; turn it off under Sharing & privacy); the home draw picks from the whole library. Tested only on the developer's machine; if anything goes wrong, tell us via About → Report a problem",
   "text_ja": "1.4.32：プロフィールを背景画像付きのカードに刷新し、他の人の公開カードを見られるように、ログイン中は既定でランキングとカードを公開（初回に案内、「共有とプライバシー」でオフ可）、ホームの抽選はライブラリ全体から"
