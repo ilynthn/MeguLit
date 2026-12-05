@@ -12,7 +12,7 @@ import {openProfilePanel} from './profile-panel.js';
 import {rankTitle,SCHOOLS,elementName} from './reader-class.js';
 /* 2026-11-12 转职: each reader's level, element and rank under the name, as the relay reports them */
 const rankTag=(e,esc)=>{if(!(e?.level>0))return '';const l=String(document.documentElement.lang||'zh'),loc=l.startsWith('ja')?'ja':l.startsWith('en')?'en':'zh',el=SCHOOLS[e.element]?e.element:'';return `<small class="lb-rank-tag"${el?` style="--c:${SCHOOLS[el].color}"`:''}>Lv.${e.level} · ${el?esc(elementName(el,loc))+' · ':''}${esc(rankTitle(e.level,loc,el))}</small>`;};
-import {cardify} from './home-tv.js';
+import {cardify} from './holo-card.js';
 /* #117 交流 tab */
 import {mountForum,forumWords,forumSubRow} from './forum-view.js';
 /* 2026-11-28 作品榜: Galgame / 轻小说 / 乙游 rankings from VNDB, Bangumi and AniList */

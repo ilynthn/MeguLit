@@ -13,7 +13,9 @@ import { applyShelfFlowSettings, bindNovelCover, novelCoverSource, plainCover, b
 import { hostedLabels, hostedShelf } from './novel-hosted.js';
 import { folderControls, shelfEvents } from './novel-folder-import.js';
 import { bindShelfDrag } from './novel-shelf-drag.js';
-import { bindBookCategory, categoryPicker, createCategoryBar } from './novel-categories.js';
+import { bindBookCategory, categoryMessages, createCategoryBar } from './novel-categories.js';
+import { cardify } from './holo-card.js';
+import { enhanceSelects } from './select-control.js';
 import { lookupHost } from './lookup-host.js';
 
 const SORT_KEY = 'megulit-novel-sort';
@@ -955,6 +957,7 @@ export async function mountNovel(main, ctx) {
     let startAt = detail.progress || null;
     let detailRefresh = 0;
     const savedText = pdfSavedMessages[locale] || pdfSavedMessages.zh;
+    const categoryText = categoryMessages(locale);
     const coverHtml = source => source
       ? `<img src="${esc(source)}" alt="" draggable="false">`
       : plainCover(book, esc, 'nv-spine-lg');
@@ -965,17 +968,22 @@ export async function mountNovel(main, ctx) {
         <div class="nv-detail-layout">
           <div class="nv-detail-main">
             <div class="nv-detail-top">
-              <div class="nv-detail-cover">${coverHtml(book.cover)}</div>
+              <div class="nv-detail-cover tv-card tv-holo"><div class="tv-face">${coverHtml(book.cover)}<i class="tv-foil"></i><i class="tv-glare"></i></div></div>
               <div class="nv-detail-meta">
+                <p class="nv-detail-eyebrow"><span class="nv-category-lead" data-nv-category-lead></span><span class="nv-detail-facts">${paged(book) ? `${book.format === 'pdf' ? 'PDF' : esc(hostedText.comic)} · ${esc(w.readingTime)} <span data-nv-time>${esc(readingDuration(detail.seconds, locale, w))}</span>` : book.format === 'web' ? `${esc(w.webExtent(book.chapterCount))} · ${esc((book.languages || '').toUpperCase())}` : `${esc(w.chapters(book.chapterCount))} · ${esc(w.chars(book.chars))} · ${esc((book.languages || '').toUpperCase() || '—')}`}</span></p>
                 <h2>${esc(book.title)}</h2>
                 <p class="nv-detail-author">${esc(book.author || book.catalog?.author || w.noAuthor)}</p>
-                <p class="nv-detail-facts">${paged(book) ? `${book.format === 'pdf' ? 'PDF' : esc(hostedText.comic)} · ${esc(w.readingTime)} <span data-nv-time>${esc(readingDuration(detail.seconds, locale, w))}</span>` : book.format === 'web' ? `${esc(w.webExtent(book.chapterCount))} · ${esc((book.languages || '').toUpperCase())}` : `${esc(w.chapters(book.chapterCount))} · ${esc(w.chars(book.chars))} · ${esc((book.languages || '').toUpperCase() || '—')}`}</p>
+                <div class="nv-category" data-nv-category>
+                  <dl class="nv-category-facts" data-nv-category-facts></dl>
+                  <p class="nv-category-tags" data-nv-category-tags></p>
+                </div>
                 ${detail.editions?.length > 1 ? editionOptions(detail.editions, id, locale, esc) : ''}
-                ${categoryPicker(book, locale, esc)}
                 <div class="nv-detail-actions">
                   <button type="button" class="nv-primary" data-nv-read>${esc(startAt ? w.continueReading : w.start)}</button>
                   <button type="button" class="nv-ghost" data-nv-remove>${esc(w.remove)}</button>
                 </div>
+                <p class="nv-category-edit"><label><span>${esc(categoryText.kind)}</span><select aria-label="${esc(categoryText.kind)}" data-nv-category-kind></select></label>
+                  <span class="nv-category-note" data-nv-category-note role="status"></span></p>
                 ${book.localPath ? `<p class="nv-file-row"><span class="nv-file-label">${esc(storageText.location)}</span><span class="nv-file-path" title="${esc(book.localPath)}"><bdi>${esc(book.localPath)}</bdi></span><button type="button" class="nv-file-copy" data-nv-copy-path>${esc(storageText.copy)}</button></p>` : ''}
               </div>
             </div>
@@ -984,7 +992,7 @@ export async function mountNovel(main, ctx) {
               <ul data-nv-saved-list></ul><p class="settings-help" data-nv-saved-note role="status"></p>
             </section>` : ''}
           </div>
-          <aside class="nv-detail-side detail-main" aria-label="${esc(onlineLabels.info)}"></aside>
+          <section class="nv-detail-side" aria-label="${esc(onlineLabels.info)}"></section>
         </div>
       </div>`;
     const detailView = next.firstElementChild;
@@ -1019,34 +1027,43 @@ export async function mountNovel(main, ctx) {
       }
       paintDetail(nextId, null, { id: book.id, view: detailView, picker: editionPicker });
     });
+    /* 封面是和游戏详情页同一张镭射卡（holo-card.js 的 cardify）：换图只换卡面里的图，光泽层留着 */
+    const setCover = cover => {
+      const face = detailView.querySelector('.nv-detail-cover .tv-face');
+      face.querySelector('img, .nv-spine')?.remove();
+      face.insertAdjacentHTML('afterbegin', coverHtml(cover));
+      bindNovelCover(face.querySelector('img'));
+    };
     if (book.format === 'pdf' && !book.cover) createPdfCover(api, book.id).then(cover => {
       if (!cover || !detailView.isConnected || !aliveNow()) return;
       book.cover = cover;
-      const target = detailView.querySelector('.nv-detail-cover');
-      target.innerHTML = coverHtml(cover);
-      bindNovelCover(target.querySelector('img'));
+      setCover(cover);
       shelf = null;
     });
     bindBookCategory(detailView, { book, api, locale, toast, onChange: () => { shelf = null; } });
+    enhanceSelects(detailView.querySelector('.nv-category-edit'));
+    cardify(detailView.querySelector('.nv-detail-cover'));
     bindNovelOnline(detailView, { book, api, esc, locale, isCurrent: aliveNow, onCover: cover => {
-      const target = detailView.querySelector('.nv-detail-cover');
-      if (target && cover) {
-        target.innerHTML = coverHtml(cover);
-        bindNovelCover(target.querySelector('img'));
-      }
+      if (cover) setCover(cover);
       // Returning to the shelf should pick up the new image even if polling paused here.
       shelf = null;
     } });
     if (entry && reducedMotion()) stop();
     else if (entry) {
       const target = bodyEl.querySelector('.nv-detail-cover img');
+      /* 飞过来的封面是正的：落地时卡片先摆正，落稳后再转回镭射卡的小倾角 */
+      const card = bodyEl.querySelector('.nv-detail-cover');
+      if (flight) card.classList.add('nv-cover-landing');
       const incoming = bodyEl.querySelectorAll(flight ? '.nv-detail > .nv-back, .nv-detail-meta, .nv-detail-contents, .nv-detail-side' : '.nv-detail');
       const landing = flight?.land(target);
       for (const surface of incoming) {
         animations.push(surface.animate([{ opacity: 0, translate: '0 6px' }, { opacity: 1, translate: '0 0' }],
           { id: 'nv-detail-enter', duration: 310, easing: 'cubic-bezier(.16,1,.3,1)' }));
       }
-      Promise.all([landing, ...animations.map(animation => animation.finished.catch(() => {}))]).then(stop);
+      Promise.all([landing, ...animations.map(animation => animation.finished.catch(() => {}))]).then(() => {
+        card.classList.remove('nv-cover-landing');
+        stop();
+      });
     }
     bodyEl.querySelector('[data-nv-back]').onclick = () => { bookId = ''; paint(); };
     const open = (chapterIdx, charOffset, startPage) => {
@@ -1056,6 +1073,15 @@ export async function mountNovel(main, ctx) {
       paint();
     };
     const readButton = detailView.querySelector('[data-nv-read]');
+    /* 继续阅读后面用小字标出读到哪一话 / 章 / 页（CSS 用 data-nv-at 画出来，按钮文字不变） */
+    function paintReadButton() {
+      readButton.textContent = startAt ? w.continueReading : w.start;
+      const at = startAt && (paged(book) ? onlineLabels.atPage((startAt.page || 0) + 1)
+        : book.format === 'web' ? onlineLabels.atEpisode((startAt.chapterIdx || 0) + 1) : onlineLabels.atChapter((startAt.chapterIdx || 0) + 1));
+      if (at) readButton.dataset.nvAt = at;
+      else delete readButton.dataset.nvAt;
+    }
+    paintReadButton();
     readButton.onclick = () => book.format === 'web' ? openWebBook(book, startAt?.chapterIdx)
       : open(startAt?.chapterIdx || 0, startAt?.charOffset || 0, startAt?.page || 0);
     const savedPages = detailView.querySelector('[data-nv-saved-pages]');
@@ -1070,7 +1096,7 @@ export async function mountNovel(main, ctx) {
         if (!current) return;
         if (refresh !== detailRefresh || !aliveNow() || reading || bookId !== book.id || !detailView.isConnected) return;
         startAt = current.progress || null;
-        readButton.textContent = startAt ? w.continueReading : w.start;
+        paintReadButton();
         const time = detailView.querySelector('[data-nv-time]');
         if (time) time.textContent = readingDuration(current.seconds, locale, w);
       }).catch(() => { /* Keep the current detail if refreshing its progress fails. */ });
@@ -1498,7 +1524,7 @@ export async function mountNovel(main, ctx) {
     const detailScroll = main.scrollTop;
     let detailRestored = false;
     let bookOpening;
-    const cover = detailView?.querySelector('.nv-detail-cover > :first-child');
+    const cover = detailView?.querySelector('.nv-detail-cover :is(img, .nv-spine)');
     const box = cover?.getBoundingClientRect();
     const animateOpening = !reducedMotion() && box?.width > 0 && box.height > 0 &&
       box.right > 0 && box.bottom > 0 && box.left < innerWidth && box.top < innerHeight;

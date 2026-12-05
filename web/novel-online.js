@@ -10,7 +10,9 @@ const labels = {
     ndl: '国立国会图书馆', moegirl: '萌娘百科', shlibrary: '上海图书馆', weread: '微信读书', local: '本地文件', workScore: '作品级',
     douban: '豆瓣读书', manga: '哔哩哔哩漫画', otherEdition: '其他版本', publicReviews: '公开点评 {n} 条', noScore: '暂无评分', noAggregate: '暂无总评', shortReviews: '{n} 条短评', options: '评论设置',
     linkManga: '关联哔哩哔哩漫画', mangaUrl: '漫画详情页链接', link: '关联', linkFailed: '关联失败，请检查漫画详情页链接后重试。',
-    retryBangumi: '重试 Bangumi（可用中转）', bangumiUnavailable: '暂时无法访问 Bangumi。', bangumiMissing: 'Bangumi 未找到匹配的版本。'
+    retryBangumi: '重试 Bangumi（可用中转）', bangumiUnavailable: '暂时无法访问 Bangumi。', bangumiMissing: 'Bangumi 未找到匹配的版本。',
+    synopsis: '作品简介', moreFacts: '更多资料', moreActions: '更多操作', mangaManual: '手动关联哔哩哔哩漫画（显示漫画版评分）',
+    atEpisode: n => `第 ${n} 话`, atChapter: n => `第 ${n} 章`, atPage: n => `第 ${n} 页`
   },
   ja: {
     coverEdition: '書影の底本',
@@ -20,7 +22,9 @@ const labels = {
     ndl: '国立国会図書館', moegirl: '萌娘百科', shlibrary: '上海図書館', weread: '微信読書', local: 'ローカルファイル', workScore: '作品全体',
     douban: '豆瓣読書', manga: 'ビリビリ漫画', otherEdition: '別の版', publicReviews: '公開レビュー {n} 件', noScore: '評価なし', noAggregate: '総合評価なし', shortReviews: '短評 {n} 件', options: 'レビュー設定',
     linkManga: 'ビリビリ漫画を関連付ける', mangaUrl: '漫画の詳細ページ URL', link: '関連付ける', linkFailed: '関連付けできません。漫画の詳細ページ URL を確認してください。',
-    retryBangumi: 'Bangumi を再試行（中継可）', bangumiUnavailable: '現在 Bangumi に接続できません。', bangumiMissing: 'Bangumi に一致する版が見つかりません。'
+    retryBangumi: 'Bangumi を再試行（中継可）', bangumiUnavailable: '現在 Bangumi に接続できません。', bangumiMissing: 'Bangumi に一致する版が見つかりません。',
+    synopsis: 'あらすじ', moreFacts: 'その他の情報', moreActions: 'その他の操作', mangaManual: 'ビリビリ漫画を手動で関連付ける（漫画版の評価を表示）',
+    atEpisode: n => `第${n}話`, atChapter: n => `第${n}章`, atPage: n => `${n}ページ`
   },
   en: {
     coverEdition: 'Cover edition',
@@ -30,7 +34,9 @@ const labels = {
     ndl: 'National Diet Library', moegirl: 'Moegirlpedia', shlibrary: 'Shanghai Library', weread: 'WeRead', local: 'Local file', workScore: 'Work rating',
     douban: 'Douban Books', manga: 'Bilibili Comics', otherEdition: 'Other edition', publicReviews: '{n} public reviews', noScore: 'No ratings yet', noAggregate: 'No overall rating', shortReviews: '{n} short reviews', options: 'Review settings',
     linkManga: 'Link a Bilibili comic', mangaUrl: 'Comic detail page URL', link: 'Link', linkFailed: 'Could not link this comic. Check the detail page URL and try again.',
-    retryBangumi: 'Retry Bangumi (relay available)', bangumiUnavailable: 'Bangumi is temporarily unavailable.', bangumiMissing: 'No matching edition was found on Bangumi.'
+    retryBangumi: 'Retry Bangumi (relay available)', bangumiUnavailable: 'Bangumi is temporarily unavailable.', bangumiMissing: 'No matching edition was found on Bangumi.',
+    synopsis: 'Synopsis', moreFacts: 'More details', moreActions: 'More actions', mangaManual: 'Link a Bilibili Comics title by hand (shows the manga rating)',
+    atEpisode: n => `Episode ${n}`, atChapter: n => `Chapter ${n}`, atPage: n => `Page ${n}`
   }
 };
 
@@ -49,6 +55,7 @@ export function bindNovelOnline(detail, { book, api, esc, locale, isCurrent, onC
   let fingerprint;
   let disconnectSynopsis;
   let expanded = false;
+  let moreFacts = false;
 
   function render(current) {
     const records = { ...current.onlineSources, bangumi: current.online };
@@ -82,29 +89,42 @@ export function bindNovelOnline(detail, { book, api, esc, locale, isCurrent, onC
     const titles = [...new Set([local.alternate, ...related].filter(title => title && titleKey(title) !== titleKey(book.title) &&
       titleKey(title) !== titleKey(local.title)))];
     const alternate = (locale === 'zh' && titles.find(title => !containsKana(title))) || titles[0];
-    const facts = [
-      [t.alt, alternate], [t.authors, fact('author')], [t.illustrator, fact('illustrator')],
-      [t.publisher, fact('publisher')], [t.date, fact('date')], [t.volume, fact('volume')], ['ISBN', primaryIsbn],
+    /* 作者和插画已在标题下方显示时不再重复；卷次、ISBN、封面底本这类次要资料收进「更多资料」 */
+    const shownAuthor = book.author || book.catalog?.author;
+    const present = rows => rows.filter(([,value]) => value != null && value !== '');
+    const facts = present([
+      [t.alt, alternate], [t.authors, shownAuthor ? '' : fact('author')], [t.illustrator, book.catalog?.illustrator ? '' : fact('illustrator')],
+      [t.publisher, fact('publisher')], [t.date, fact('date')]
+    ]);
+    const extraFacts = present([
+      [t.volume, fact('volume')], ['ISBN', primaryIsbn],
       [t.coverEdition, current.cover && !book.hasLocalCover && !current.online?.coverFile ? state.cover?.edition?.credit : '']
-    ].filter(([,value]) => value != null && value !== '');
+    ]);
+    const row = ([key, value]) => '<div class="detail-info-row"><span>' + esc(key) + '</span><span>' + esc(value) + '</span></div>';
     const links = entries.filter(record => matchedUrl(record.key, record)).map(record =>
       '<button type="button" class="text-button" data-nv-source="' + esc(matchedUrl(record.key, record)) + '">' +
       esc(sourceName(record)) + ' ↗</button>').join('');
+    const retry = !records.bangumi && state.sources?.bangumi?.status === 'failed'
+      ? `<div class="nv-online-sources"><button type="button" class="text-button" data-nv-bangumi-retry>${esc(t.retryBangumi)}</button><span role="status"></span></div>` : '';
+    const aside = facts.map(row).join('') +
+      (extraFacts.length ? `<details class="nv-more-facts"${moreFacts ? ' open' : ''}><summary>${esc(t.moreFacts)}</summary>${extraFacts.map(row).join('')}</details>` : '') +
+      (links ? '<div class="nv-online-sources" aria-label="' + esc(t.sources) + '">' + links + '</div>' : '') +
+      (available.length && state.pending ? '<p class="settings-help" role="status">' + esc(t.pending) + '</p>' : '') + retry;
     disconnectSynopsis?.();
-    sidebar.innerHTML = synopsisHTML({ locale, esc, title: esc(t.info), actions: false });
-    const synopsis = sidebar.querySelector('.synopsis-panel');
+    /* 和游戏详情页的「作品资料」页同一套版面：左边简介和评分，右边资料栏 */
+    sidebar.innerHTML = `<div class="detail-overview nv-detail-overview${aside ? '' : ' is-single'}"><div class="detail-main" data-nv-overview>${
+      synopsisHTML({ locale, esc, title: esc(t.synopsis), actions: false })}</div>${
+      aside ? `<aside class="detail-aside"><details class="panel detail-technical" open><summary>${esc(t.info)}</summary>${aside}</details></aside>` : ''}</div>`;
+    const overview = sidebar.querySelector('[data-nv-overview]');
+    const synopsis = overview.querySelector('.synopsis-panel');
     synopsis.classList.add(expanded ? 'is-expanded' : 'is-collapsed');
     synopsis.querySelector('.synopsis-content').innerHTML =
-      (summary || !available.length ? synopsisContentHTML({ text: summary?.summary, source: summary ? sourceName(summary) : undefined },
-        { locale, esc, placeholder: status, expanded }) : '') +
-      facts.map(([key,value]) => '<div class="detail-info-row"><span>' + esc(key) + '</span><span>' + esc(value) + '</span></div>').join('') +
-      (links ? '<div class="nv-online-sources" aria-label="' + esc(t.sources) + '">' + links + '</div>' : '') +
-      (available.length && state.pending ? '<p class="settings-help" role="status">' + esc(t.pending) + '</p>' : '') +
-      (!records.bangumi && state.sources?.bangumi?.status === 'failed'
-        ? `<div class="nv-online-sources"><button type="button" class="text-button" data-nv-bangumi-retry>${esc(t.retryBangumi)}</button><span role="status"></span></div>` : '');
+      synopsisContentHTML({ text: summary?.summary, source: summary ? sourceName(summary) : undefined }, { locale, esc, placeholder: status, expanded });
     disconnectSynopsis = bindSynopsis(synopsis, locale, value => { expanded = value; });
+    sidebar.querySelector('.nv-more-facts')?.addEventListener('toggle', event => { moreFacts = event.target.open; });
 
-    const platforms = ['bangumi', 'douban', 'bilibili-manga', 'openlibrary'].map(key => {
+    /* 按中文、日本、英文分栏；没收录、没取到的来源不占位 */
+    const platforms = [['bangumi', 'zh'], ['douban', 'zh'], ['bilibili-manga', 'zh'], ['openlibrary', 'en']].map(([key, region]) => {
       const record = records[key];
       const hasReviews = key !== 'openlibrary';
       const providerState = state.sources?.[key]?.status;
@@ -112,7 +132,7 @@ export function bindNovelOnline(detail, { book, api, esc, locale, isCurrent, onC
         record?.scope === 'work' || (!hasReviews && record?.score != null) ? t.workScore : '';
       return {
         key, name: scope ? names[key] + ' · ' + scope : names[key],
-        region: key === 'openlibrary' ? 'en' : 'zh', hasReviews,
+        region, hasReviews,
         available: Boolean(record),
         pending: !record && (providerState === 'pending' || (!providerState && state.pending)),
         error: providerState === 'failed', value: record?.score, scale: record?.scale || 10,
@@ -120,20 +140,21 @@ export function bindNovelOnline(detail, { book, api, esc, locale, isCurrent, onC
           record && record.score == null ? key === 'douban' ? t.noAggregate : t.noScore : '',
         votes: record?.votes, url: record ? matchedUrl(key, record) : undefined
       };
-    });
-    const value = { platforms, book: { options: t.options, shortReviews: t.shortReviews }, at: Math.max(0, ...Object.values(records).map(record => record?.fetchedAt || 0)) };
-    sidebar.insertAdjacentHTML('beforeend', receptionHTML(value, locale, esc, reviewId));
-    bindReception(sidebar, { api: reviewApi, id: reviewId, locale, esc, value });
-    if (!records['bilibili-manga']) {
-      sidebar.insertAdjacentHTML('beforeend', `<details class="nv-manga-link">
-        <summary>${esc(t.linkManga)}</summary>
-        <form class="nv-online-sources" data-nv-manga-link>
-          <input type="url" required maxlength="300" aria-label="${esc(t.mangaUrl)}" placeholder="${esc(t.mangaUrl)}">
-          <button type="submit" class="text-button">${esc(t.link)}</button>
+    }).filter(platform => platform.available || platform.pending);
+    if (!platforms.length) return;
+    /* 手动关联哔哩哔哩漫画只在评分卡右上角的「…」里，写清楚是做什么的 */
+    const menu = records['bilibili-manga'] ? '' : `<details class="nv-reception-more">
+        <summary aria-label="${esc(t.moreActions)}" title="${esc(t.moreActions)}">…</summary>
+        <form class="nv-reception-menu" data-nv-manga-link>
+          <label for="nv-manga-url-${esc(book.id)}">${esc(t.mangaManual)}</label>
+          <span class="nv-manga-row"><input id="nv-manga-url-${esc(book.id)}" type="url" required maxlength="300" placeholder="${esc(t.mangaUrl)}">
+          <button type="submit" class="text-button">${esc(t.link)}</button></span>
           <span role="status"></span>
         </form>
-      </details>`);
-    }
+      </details>`;
+    const value = { platforms, book: { options: t.options, shortReviews: t.shortReviews, menu }, at: Math.max(0, ...Object.values(records).map(record => record?.fetchedAt || 0)) };
+    overview.insertAdjacentHTML('beforeend', receptionHTML(value, locale, esc, reviewId));
+    bindReception(overview, { api: reviewApi, id: reviewId, locale, esc, value });
   }
 
   sidebar.addEventListener('click', event => {

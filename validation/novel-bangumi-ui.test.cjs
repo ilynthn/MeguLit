@@ -95,8 +95,8 @@ test('书架可主动重试 Bangumi，短评按需加载且失败后能重试', 
   const douban = 'document.querySelector("[data-review-platform=douban]")';
   await visible(douban + '?.textContent.includes("暂无总评")');
   assert.equal(await browser.evaluate('document.querySelector(".synopsis-content").textContent.includes("在海边图书馆发生的故事")'), true);
-  assert.equal(await browser.evaluate('document.querySelector(".synopsis-content").textContent.includes("9784094531640")'), true);
-  assert.equal(await browser.evaluate('document.querySelector(".synopsis-content").textContent.includes("中文译本出版社")'), false);
+  assert.equal(await browser.evaluate('document.querySelector(".detail-aside").textContent.includes("9784094531640")'), true, 'ISBN 收在右侧资料栏的「更多资料」里');
+  assert.equal(await browser.evaluate('document.querySelector(".nv-detail-side").textContent.includes("中文译本出版社")'), false);
   await browser.evaluate(douban + '.click()');
   await visible('document.querySelector(".review-list")?.textContent.includes("豆瓣书评")');
   assert.equal(await browser.evaluate('bangumiCalls.at(-1)[1].provider'), 'douban');
@@ -149,7 +149,7 @@ test('书架可主动重试 Bangumi，短评按需加载且失败后能重试', 
   await browser.evaluate('document.querySelector("[data-expand]").click()');
   await visible('!document.querySelector(".review-body .is-clamped")');
   const manga = 'document.querySelector("[data-review-platform=bilibili-manga]")';
-  await visible(manga + '?.getAttribute("aria-disabled") === "true"');
+  assert.equal(await browser.evaluate(`Boolean(${manga})`), false, '没收录的哔哩哔哩漫画不在评分条里占位');
   await browser.evaluate(`(() => {
     const form = document.querySelector('[data-nv-manga-link]');
     form.parentElement.open = true;

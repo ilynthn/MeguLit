@@ -5,21 +5,21 @@
 const messages = {
   zh: {
     bar: '分类筛选', all: '全部', novel: '小说', comic: '漫画', kind: '分类', sub: '细分', genres: '类型', themes: '题材', status: '状态',
-    updating: '分类资料更新中', clear: '清除筛选', auto: name => `自动（${name}）`, unknown: '未判定', saved: '分类已更新',
+    updating: '分类资料更新中', clear: '清除筛选', auto: name => `自动 · ${name}`, unknown: '未判定', saved: '分类已更新',
     sources: { anilist: '来自 AniList', bangumi: '来自 Bangumi', ndc: '来自国立国会图书馆分类', file: '按文件内容判断', manual: '手动设置' },
     facts: { artist: '作画', volumes: '卷数', serial: '连载', label: '书系', illustrator: '插画' },
     volumes: (count, complete) => complete ? `全 ${count} 卷` : `${count} 卷`
   },
   en: {
     bar: 'Category filters', all: 'All', novel: 'Novels', comic: 'Manga', kind: 'Category', sub: 'Subcategory', genres: 'Genres', themes: 'Themes', status: 'Status',
-    updating: 'Updating categories', clear: 'Clear filters', auto: name => `Automatic (${name})`, unknown: 'Undetermined', saved: 'Category updated',
+    updating: 'Updating categories', clear: 'Clear filters', auto: name => `Automatic · ${name}`, unknown: 'Undetermined', saved: 'Category updated',
     sources: { anilist: 'From AniList', bangumi: 'From Bangumi', ndc: 'From the National Diet Library classification', file: 'Judged from the file', manual: 'Set by you' },
     facts: { artist: 'Art', volumes: 'Volumes', serial: 'Serialized in', label: 'Imprint', illustrator: 'Illustration' },
     volumes: (count, complete) => complete ? `${count}, complete` : String(count)
   },
   ja: {
     bar: '分類フィルター', all: 'すべて', novel: '小説', comic: '漫画', kind: '分類', sub: '細分', genres: 'ジャンル', themes: '題材', status: '連載状況',
-    updating: '分類情報を更新中', clear: '条件をクリア', auto: name => `自動（${name}）`, unknown: '未判定', saved: '分類を更新しました',
+    updating: '分類情報を更新中', clear: '条件をクリア', auto: name => `自動 · ${name}`, unknown: '未判定', saved: '分類を更新しました',
     sources: { anilist: 'AniList より', bangumi: 'Bangumi より', ndc: '国立国会図書館の分類より', file: 'ファイルの内容から判定', manual: '手動で設定' },
     facts: { artist: '作画', volumes: '巻数', serial: '連載', label: 'レーベル', illustrator: 'イラスト' },
     volumes: (count, complete) => complete ? `全${count}巻` : `${count}巻`
@@ -131,20 +131,9 @@ export function createCategoryBar({ esc, locale, onChange }) {
   };
 }
 
-/* 详情页的分类块：第一行是「漫画 › 青年 · 已完结」，下面按大类列书目事实（漫画：作画、卷数、连载；小说：书系、插画），
-   再是类型和题材标签，最后是手动改大类的下拉框。没有的资料不占位。 */
+/* 详情页的分类信息：标题上方一行「漫画 › 青年 · 已完结」，标题下按大类列书目事实（漫画：作画、卷数、连载；小说：书系、插画），
+   再是类型和题材标签，按钮下面是手动改大类的下拉框。版面在 novel-page.js，这里按 data-nv-category-* 填内容；没有的资料不占位。 */
 const factKeys = { comic: ['artist', 'volumes', 'serial'], novel: ['label', 'illustrator', 'volumes'] };
-
-export function categoryPicker(book, locale, esc) {
-  const text = categoryMessages(locale);
-  return `<div class="nv-category" data-nv-category>
-    <p class="nv-category-lead" data-nv-category-lead></p>
-    <dl class="nv-category-facts" data-nv-category-facts></dl>
-    <p class="nv-category-tags" data-nv-category-tags></p>
-    <p class="nv-category-edit"><label><span>${esc(text.kind)}</span><select aria-label="${esc(text.kind)}" data-nv-category-kind></select></label>
-      <span class="nv-category-note" data-nv-category-note role="status"></span></p>
-  </div>`;
-}
 
 export function bindBookCategory(view, { book, api, locale, toast, onChange }) {
   const text = categoryMessages(locale);

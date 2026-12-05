@@ -14,7 +14,7 @@ import {synopsisHTML,synopsisContentHTML,bindSynopsis,missingSynopsis} from './s
 import {enhanceSelects} from './select-control.js';
 import {receptionHTML,receptionMessages,bindReception} from './game-reception.js';
 import {openDiagnostics,diagnosticsLabel} from './diagnostics-ui.js';
-import {cardify} from './home-tv.js';
+import {cardify} from './holo-card.js';
 import {flipCard} from './detail-flip.js';
 import {workTags} from './library-filters.js';
 const labels={zh:{back:'返回',launch:'启动游戏',edit:'编辑作品',japanese:'日文原版',overview:'作品资料',sessions:'阅读记录',words:'关联单词',sentences:'收录句子',reading:'累计阅读',characters:'已读字数',source:'收录来源',

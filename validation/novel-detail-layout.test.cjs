@@ -118,8 +118,9 @@ test('书籍详情页：主按钮、本机路径和三档窗口宽度', { skip: 
         readSize: parseFloat(readStyle.fontSize), removeSize: parseFloat(removeStyle.fontSize),
         fileSize: parseFloat(fileStyle.fontSize), authorSize: parseFloat(getComputedStyle(author).fontSize),
         fileHeight: Math.round(file.getBoundingClientRect().height),
-        sideLeft: Math.round(box('.synopsis-panel').left - content.left), sideRight: Math.round(content.right - box('.book-reception').right),
-        columns: box('.book-reception').left >= box('.synopsis-panel').right
+        sideLeft: Math.round(box('.synopsis-panel').left - content.left), sideRight: Math.round(content.right - box('.detail-aside').right),
+        columns: box('.detail-aside').left >= Math.max(box('.synopsis-panel').right, box('.book-reception').right),
+        stacked: box('.book-reception').top >= box('.synopsis-panel').bottom
       };
     })()`));
   }
@@ -135,7 +136,8 @@ test('书籍详情页：主按钮、本机路径和三档窗口宽度', { skip: 
     assert(layout.readRadius >= 8 && layout.removeRadius >= 8, at + ' 按钮与游戏详情页一样用圆角');
     assert(layout.fileSize <= 12 && layout.fileSize < layout.authorSize, `${at} 本机路径字号 ${layout.fileSize}px，应小于作者行`);
     assert(layout.fileHeight <= 28, `${at} 本机路径只占一行，实际高 ${layout.fileHeight}px`);
-    assert.equal(layout.columns, true, at + ' 作品资料与评分并排');
+    assert.equal(layout.columns, true, at + ' 右侧资料栏在简介和评分的右边，和游戏详情页一样');
+    assert.equal(layout.stacked, true, at + ' 评分排在简介下面');
     assert(Math.abs(layout.sideLeft - layout.sideRight) <= 2, `${at} 资料区左右留白相等（左 ${layout.sideLeft}px，右 ${layout.sideRight}px）`);
   }
 

@@ -109,7 +109,7 @@ test('书籍详情页：漫画显示卷数和作画，小说显示书系和插�
   assert.deepEqual(comic.facts, { 作画: '佐藤', 卷数: '全 13 卷', 连载: 'モーニング' }, '漫画显示作画、卷数和连载杂志，不显示书系和插画');
   assert.deepEqual(comic.tags, ['剧情', '医疗', '职场', '哲学'], '类型和题材标签');
   assert.equal(comic.author, '佐藤', '本地文件没有作者时用书目里的作者');
-  assert.deepEqual([comic.options, comic.note], [['自动（漫画）', '小说', '漫画'], '来自 AniList']);
+  assert.deepEqual([comic.options, comic.note], [['自动 · 漫画', '小说', '漫画'], '来自 AniList']);
 
   const novel = await mount('novel');
   await shoot('detail-novel-1920x1080');

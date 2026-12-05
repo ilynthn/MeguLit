@@ -298,7 +298,7 @@ export async function mountSentences(target,{api,locale,esc,toast,errorMessage,e
   const bookId=button.dataset.spBook;
   const open=()=>bookId?openBook(bookId):openGame(button.dataset.spGame,{tab:'sentences'});
   const destSelector=bookId
-   ? `[data-nv-detail-id="${CSS.escape(bookId)}"] .nv-detail-cover > :first-child`
+   ? `[data-nv-detail-id="${CSS.escape(bookId)}"] .nv-detail-cover :is(img, .nv-spine)`
    : '.game-detail-hero .detail-cover';
   const g=motion(),from=button.querySelector('.sp-cover'),r=from?.getBoundingClientRect();
   if(!g||!r?.width||!r.height){open();return;}

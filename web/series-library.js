@@ -1,4 +1,4 @@
-import {cardify} from './home-tv.js';
+import {cardify} from './holo-card.js';
 import {messages} from './i18n.js';
 import * as selectMotion from './library-select-motion.js';
 /* filter (web/library-filters.js libraryFilter): while a filter is on, collections open up and every game that passes is listed on its own */

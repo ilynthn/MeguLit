@@ -239,7 +239,7 @@ test('focusSentence clears previous search query so focused sentence is visible 
         });
         const tile = mount.querySelector('[data-sp-'+kind+']');
         const destination = kind === 'book'
-          ? '[data-nv-detail-id="work"] .nv-detail-cover > :first-child' : '.game-detail-hero .detail-cover';
+          ? '[data-nv-detail-id="work"] .nv-detail-cover :is(img, .nv-spine)' : '.game-detail-hero .detail-cover';
         return new Promise(resolve => {
           let ghost, landed = false;
           const observer = new MutationObserver(records => {

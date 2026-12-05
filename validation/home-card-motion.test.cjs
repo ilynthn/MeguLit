@@ -68,7 +68,7 @@ test('a change that interrupts a running one picks up from the screen, and quick
   if((PerformanceObserver.supportedEntryTypes||[]).includes('long-animation-frame')&&
      'scripts' in (window.PerformanceLongAnimationFrameTiming?.prototype||{})){
     window.__loaf=[];window.__cardFrameObserver=new PerformanceObserver(l=>{for(const e of l.getEntries()){
-      const scripts=e.scripts.filter(s=>['/home-dissolve.js','/home-tv.js','/home-hand.js'].some(file=>s.sourceURL?.endsWith(file)));
+      const scripts=e.scripts.filter(s=>['/home-dissolve.js','/home-tv.js','/home-hand.js','/holo-card.js'].some(file=>s.sourceURL?.endsWith(file)));
       __loaf.push({duration:e.duration,cardScriptMs:scripts.reduce((sum,s)=>sum+s.duration,0)});
     }});__cardFrameObserver.observe({type:'long-animation-frame'});
   }return 1;})()`);
