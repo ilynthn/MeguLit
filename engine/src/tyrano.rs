@@ -194,6 +194,7 @@ impl Reader<'_>{
             "chara_ptext"=>self.name(value("name")),
             "r"=>{if !self.line.text.is_empty(){self.text(pos,"\n");self.continued=true;}}
             "p"|"l"|"cm"|"ct"=>self.finish(),
+            "er"=>{self.finish();self.color=None;}
             "font"=>{if t.attrs.contains_key("color"){let v=value("color");self.color=v.is_ascii().then(||color_of(v)).flatten();}}
             "resetfont"=>self.color=None,
             "ruby"=>{let r=value("text");if literal(r){
@@ -220,8 +221,11 @@ impl Reader<'_>{
             "s"=>{self.group();self.auto.clear();}
             _=>{if let Some(ops)=self.macros.as_ref().and_then(|m|m.get(&t.name)){
                 if !stack.insert(t.name.clone()){return;}
+                // The dispatcher can skip the entire expansion. Keep its window writes local.
+                let guarded=t.attrs.contains_key("cond").then(||std::mem::take(&mut self.windows));
                 let params=t.attrs.iter().map(|(k,_)|(k.clone(),value(k).to_owned())).collect();
                 for op in ops{match op{Op::Tag(inner)=>self.tag(pos,inner,&params,stack),Op::Name(n)=>self.name(n),_=>{}}}
+                if let Some(unknown)=guarded { self.windows=unknown; }
                 stack.remove(&t.name);
             }}
         }
@@ -315,6 +319,39 @@ mod tests {
             for s in [name,source]{input.extend_from_slice(&(s.len() as u32).to_le_bytes());input.extend_from_slice(s.as_bytes());}
         }
         parse(std::io::Cursor::new(input)).unwrap()
+    }
+
+    #[test]
+    fn tyrano_window_conditional_macro() {
+        let rows = window_rows("[macro name=switch][current layer=message1][position layer=message1 left=4 top=5 width=500 height=100 margin=0][endmacro]\n[switch cond=f.flag]あと");
+        assert!(rows.last().unwrap().layout.is_none());
+    }
+
+    fn window_rows(body: &str) -> Vec<Line> {
+        let source = format!("[current layer=message1][position layer=message1 left=8 top=80 width=500 height=100 margin=0]\nまえ\n{body}");
+        scripts([("@config", ";scWidth=640\n;scHeight=480\n;defaultFontSize=28\n;defaultLineSpacing=8"), ("scene.ks", &source)]).remove(0).lines
+    }
+
+    #[test]
+    fn tyrano_window_visibility_alias() {
+        let rows = window_rows("[layopt layer=message visible=false]かくす\n[layopt layer=message visible=true]みせる");
+        assert!(rows[1].layout.is_none());
+        assert_eq!(rows[2].layout,rows[0].layout);
+    }
+
+    #[test]
+    fn tyrano_window_fixed_pitch() {
+        let rows = window_rows("[font size=20]ちいさい");
+        let layout = rows[1].layout.as_ref().unwrap();
+        assert_eq!((layout.size, layout.step), (Some(20), Some(36)));
+    }
+
+    #[test]
+    fn tyrano_window_er_resets_font() {
+        let rows = window_rows("[font size=20]ちいさい[er]もどる");
+        assert_eq!(rows.len(),3);
+        assert_eq!(rows[1].layout.as_ref().unwrap().size,Some(20));
+        assert_eq!(rows[2].layout,rows[0].layout);
     }
 
     #[test]

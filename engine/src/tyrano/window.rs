@@ -69,7 +69,7 @@ impl Windows {
                     if attrs.contains_key("layer") { self.current=value("layer"); }
                 } else { self.current.clear(); }
             }
-            "resetfont" | "cm" | "ct" => {
+            "resetfont" | "cm" | "ct" | "er" => {
                 self.size=self.default_size;
                 if name=="ct" { self.current="message0".into(); }
             }
@@ -77,9 +77,12 @@ impl Windows {
             "deffont" if attrs.contains_key("size") => self.default_size=value("size").parse().ok(),
             "message_config" if attrs.contains_key("line_spacing") => self.gap=value("line_spacing").parse().ok(),
             "position" | "layopt" => {
-                let page=value("page");
+                let alias=name=="layopt" && value("layer")=="message";
+                // current is empty while the back page or an unknown page is active.
+                if alias && self.current.is_empty() { return }
+                let page=if alias { "fore".into() } else {value("page")};
                 if page=="back" { return }
-                let layer=if attrs.contains_key("layer") {value("layer")} else {"message0".into()};
+                let layer=if alias {self.current.clone()} else if attrs.contains_key("layer") {value("layer")} else {"message0".into()};
                 if !matches!(page.as_str(),""|"fore") || layer.starts_with(['&','%']) {
                     self.forget(); return
                 }
@@ -114,7 +117,7 @@ impl Windows {
         let (w,h)=(u32::try_from(w-10-l-r).ok()?,u32::try_from(h-10-t-b).ok()?);
         if w==0 || h==0 {return None}
         let size=self.size.filter(|&s|s>0 && s<=20000);
-        let step=size.zip(self.gap).and_then(|(s,g)|s.checked_add_signed(g)).filter(|&s|s>0);
+        let step=self.config.size.zip(self.gap).and_then(|(s,g)|s.checked_add_signed(g)).filter(|&s|s>0);
         Some(LineLayout {client:self.config.canvas,x:x+10+l,y:y+10+t,w,h,size,step,align:None})
     }
 }
