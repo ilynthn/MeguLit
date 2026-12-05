@@ -1083,24 +1083,21 @@ function componentScan(root,id,program){
    machine translator). The reader asks for a game's pairing by the running program's path. Windows reports that path with
    directory junctions and links resolved, the library keeps the path the player added (a game folder reached through a junction
    or a linked drive). The two were compared as strings, so such a game had no text source at all while its pairing sat in the
-   state file. Two paths are the same folder when they are equal or when they resolve to the same real folder. */
+   state file. The folder is still looked up by the running program's path as before; when the two strings differ, they are the same
+   folder if they resolve to the same real folder. */
 const realFolders=new Map();
 function realFolder(dir){
  const key=path.resolve(String(dir)).toLowerCase();let real=realFolders.get(key);
  if(real===undefined){try{real=fs.realpathSync.native(key).toLowerCase();}catch{real=key;}realFolders.set(key,real);if(realFolders.size>256)realFolders.delete(realFolders.keys().next().value);}
  return real;
 }
-function sameFolder(a,b){
- if(!a||!b)return false;
- const x=path.resolve(String(a)).toLowerCase(),y=path.resolve(String(b)).toLowerCase();
- return x===y||realFolder(x)===realFolder(y);
-}
+function sameRealFolder(a,b){return !!a&&!!b&&realFolder(a)===realFolder(b);}
 function providerEntry(root,executable,id,{runtimeOnly=false}={}){
- const program=String(executable||''),dir=path.dirname(program);
+ const program=String(executable||''),dir=path.dirname(program).toLowerCase();
  if(module.adaptDigest&&id)componentScan(root,id,program);
  const state=readState(root);
  return Object.entries(state).find(([key,s])=>(id===undefined||id===key)&&
-  (s?.runtime?.file?sameFolder(runningDirOf(s.runtime),dir)&&runtimeMatchesExecutable(s.runtime,program):!runtimeOnly&&sameFolder(s?.gameDir,dir)));
+  (s?.runtime?.file?(runningDirOf(s.runtime).toLowerCase()===dir||sameRealFolder(runningDirOf(s.runtime),dir))&&runtimeMatchesExecutable(s.runtime,program):!runtimeOnly&&(String(s?.gameDir||'').toLowerCase()===dir||sameRealFolder(s?.gameDir,dir))));
 }
 const indexDigests=new Map();
 /* index.lines is the identity projection. Classified display rows have their own field. */
