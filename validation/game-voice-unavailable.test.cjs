@@ -72,7 +72,10 @@ test('the button marks a gone game voice before the click, and greys out with th
  server=await startWeb();browser=await startEdge(path.join(temp,'edge'));
  await browser.send('Page.navigate',{url:'http://127.0.0.1:'+server.address().port+'/index.html'});
  const out=await browser.evaluate(`(async()=>{
-  if(document.readyState==='loading')await new Promise(resolve=>document.addEventListener('DOMContentLoaded',resolve,{once:true}));
+  // An interactive document can still be waiting for its deferred tooltip module.
+  const navigation=performance.getEntriesByType('navigation')[0];
+  if(document.readyState!=='complete'&&!navigation?.domContentLoadedEventEnd)
+   await new Promise(resolve=>document.addEventListener('DOMContentLoaded',resolve,{once:true}));
   document.documentElement.lang='zh-CN';
   const fixture=document.createElement('section');
   fixture.innerHTML='<button id="a">朗读</button><button id="b">朗读</button><button id="c">朗读</button><button id="d" title="朗读这句">朗读</button>';
