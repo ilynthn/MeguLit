@@ -41,7 +41,7 @@ async function observe() {
 
 async function connect(url, interval) {
  const worker = new Worker(__filename, {workerData:{url, interval}});
- const ready = Promise.withResolvers(), done = Promise.withResolvers(), probes = [], checks = [], frames = [];
+ const ready = Promise.withResolvers(), done = Promise.withResolvers(), probes = [], checks = [], frames = [], ticks = [];
  // The page's clock against the replay clock: a probe ran after it was asked for and before its reply arrived.
  let early = -Infinity, late = Infinity;
  let receive, truncated = false;
@@ -77,11 +77,17 @@ async function connect(url, interval) {
      probes.push({asked, at, ok:!!value && typeof value === 'object' && !Array.isArray(value) && !value.error});
      checks.push({at, wallAt});
     } else truncated = true;
-    if (value) samples.push({...value, mark:'tick', watch:true, at, hitRegions:hits, src:value.hookSource});
+    if (value) {
+     const sample = {...value, mark:'tick', watch:true, at, hitRegions:hits, src:value.hookSource};
+     samples.push(sample);
+     ticks.push({sample, pageAt:clock?.at});
+    }
    };
    worker.postMessage({origin});
   },
   stop() { worker.postMessage('stop'); return done.promise; },
+  // After the last probe, when the driver thread has read every message the page sent.
+  pairHitRegions(sent) { return pairHitRegions(ticks, sent); },
   addEvidence(timing) {
    // Worker threads share process performance.timeOrigin. These wall/monotonic
    // pairs were captured when the DOM replies arrived, alongside the samples.
@@ -93,6 +99,21 @@ async function connect(url, interval) {
   },
   close() { return worker.terminate(); }
  };
+}
+
+// The driver thread stamps a hit-region message when it reads it. Busy with the service work of the tape it reads it late,
+// and a sample taken meanwhile on the sampler thread was paired with the regions before it. On the page's own clock the order
+// is known: a sample gets the last regions the page had asked for (sent[].pageAt) when its probe ran (ticks[].pageAt).
+// Without the page clock on every one of them the pairing by arrival stays.
+function pairHitRegions(ticks, sent) {
+ const regions = sent.filter(x => x.m?.type === 'hitRegions');
+ if (!regions.every(x => Number.isFinite(x.pageAt)) || !ticks.every(tick => Number.isFinite(tick.pageAt))) return false;
+ let next = 0, hits = null;
+ for (const tick of ticks) {
+  while (next < regions.length && regions[next].pageAt <= tick.pageAt) hits = regions[next++].m.regions || [];
+  tick.sample.hitRegions = hits || [];
+ }
+ return true;
 }
 
 // -> [{start, end}] on the replay clock, each shortened by what is not known about the offset between the two clocks
@@ -108,4 +129,4 @@ function onReplayClock(frames, early, late) {
 }
 
 if (require.main === module && parentPort) observe().catch(error => { throw error; });
-module.exports = {connect, onReplayClock};
+module.exports = {connect, onReplayClock, pairHitRegions};
