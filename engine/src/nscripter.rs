@@ -111,6 +111,17 @@ fn control(s: &str) -> Option<usize> {
     (digits > 0).then_some(2+digits)
 }
 
+// Only substitute an immediately preceding, unconditional literal assignment.
+// An intervening instruction may change either the value or the execution path.
+fn string_literal(args: &str) -> Option<(&str, &str)> {
+    let (name, value) = args.split_once(',')?;
+    let name = name.trim().strip_prefix('$')?;
+    let value = value.trim().strip_prefix('"')?.strip_suffix('"')?;
+    if name.is_empty() || !name.bytes().all(|c| c.is_ascii_alphanumeric() || c == b'_')
+        || value.contains(['"', '$', '%', '@', '\\', '/', '#', '!', '(', '`']) { return None }
+    Some((name, value))
+}
+
 fn menu(mut s: &str) -> Option<Vec<ChoiceOption>> {
     let mut options = Vec::new();
     loop {
@@ -155,6 +166,7 @@ pub fn parse(input: impl Read) -> Result<Vec<Script>, Box<dyn std::error::Error>
     let mut has_define = false;
     let mut has_start = false;
     for file in program.files {
+        let mut assigned = None;
         for (n,raw) in file.source.lines().enumerate() {
             let s = raw.trim();
             if s.is_empty() { continue }
@@ -169,6 +181,7 @@ pub fn parse(input: impl Read) -> Result<Vec<Script>, Box<dyn std::error::Error>
                 continue;
             }
             // A callback can rewrite text and tags, even when defined after another command.
+            let previous = assigned.take();
             if has_pretext_callback(s) { return Ok(Vec::new()); }
             if s.starts_with('*') {
                 st.finish();
@@ -186,6 +199,7 @@ pub fn parse(input: impl Read) -> Result<Vec<Script>, Box<dyn std::error::Error>
             let pos = format!("{}:{}",st.script.name,n+1);
             let (op,args) = s.split_once(char::is_whitespace).unwrap_or((s,""));
             match op.to_ascii_lowercase().as_str() {
+                "mov" => assigned = string_literal(args),
                 "rubyon" | "rubyon2" => st.ruby = true,
                 "rubyoff" => st.ruby = false,
                 "select" | "selgosub" => {
@@ -202,6 +216,22 @@ pub fn parse(input: impl Read) -> Result<Vec<Script>, Box<dyn std::error::Error>
                     }
                 }
                 _ => {
+                    if let Some(variable) = s.strip_prefix('$') {
+                        let end = variable.find(|c: char| !c.is_ascii_alphanumeric() && c != '_').unwrap_or(variable.len());
+                        let (name, rest) = variable.split_at(end);
+                        if !name.is_empty() && (rest.is_empty() || rest.starts_with(['@', '\\'])) {
+                            if let Some((_, value)) = previous.filter(|(key, _)| name.eq_ignore_ascii_case(key)) {
+                                if !st.text(&format!("{value}{rest}"), &pos) { return Ok(Vec::new()) }
+                                continue;
+                            }
+                            if rest.is_empty() && st.row.text.is_empty() {
+                                st.voice = None;
+                                st.turn_start = None;
+                                st.quoted = 0;
+                                continue;
+                            }
+                        }
+                    }
                     let first = s.chars().next().unwrap();
                     if !first.is_ascii() || matches!(first,'\x60'|'#') || control(s).is_some() ||
                         matches!(first,'$'|'%') || (first=='(' && st.ruby && s.contains('/')) {
