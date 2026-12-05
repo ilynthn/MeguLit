@@ -72,6 +72,7 @@ const DOMAINS={
  'hide.engineTrial.unconfirmedLines':{number:[1,10],nullable:true,int:true,layer:'version'},
  'hide.engineTrial.clickMs':{number:[100,10000],nullable:true,int:true,layer:'version'},
  'hide.engineTrial.skipAside':{enum:[null,true,false],layer:'version'},
+ 'hide.glyphTrial':{enum:[null,false]},
  'hide.glyphAfterLine':{bool:true},
  'hide.gpuBodyRecheck':{bool:true},
  'hide.nameChannel':{enum:[null,'stream','script','font','inline']},

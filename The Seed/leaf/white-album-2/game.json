@@ -23,7 +23,8 @@
    "dropEffectFrames": false
   },
   "hide": {
-   "textEffectsRead": false
+   "textEffectsRead": false,
+   "glyphTrial": false
   },
   "draw": {
    "roles": false
@@ -64,5 +65,5 @@
  "sourceLangs": [
   "ja"
  ],
- "rev": 2
+ "rev": 3
 }
