@@ -6,6 +6,7 @@
    is blanked while the line is hidden (source.embedGlyphPieces). */
 module.exports={
  engine:'artemis',
+ dialogueMetrics:dir=>require('../../artemis-dialogue-metrics.cjs')(dir),
  settings:{
   source:{scriptSemantics:true,embedGlyphPieces:['^Artemis2$']},
  },

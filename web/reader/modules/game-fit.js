@@ -41,8 +41,12 @@
      released the anchor and the reader stood on its own place, stayed on the next lines, which text-place.js places itself. The rules never
      apply to a line text-place.js places or anchors (it fits those against the work area itself) */
   const own=':not(.megulit-anchored):not(.megulit-placed)';
+  const measured='html body.megulit-gal-bound'+own+' .sentence-window.megulit-hook-reader.megulit-engine-font:not(.megulit-ocr-notice):not(.megulit-dialogue-band):not(.megulit-island-page)';
   const band=' .sentence-window.megulit-hook-reader.megulit-dialogue-band .megulit-cn-output[data-state=ready]';
   css.textContent=
+   // The measured pitch already includes the game's leading. The reader otherwise adds half its default leading as margins.
+   measured+'{--megulit-gal-jp-size:var(--megulit-engine-font-size)}'+
+   measured+'.megulit-engine-pitch .sentence-text{line-height:var(--megulit-engine-row-height)!important;margin-block:0!important}'+
    'html body.megulit-gal-bound'+band+'{min-height:0!important;font-size:calc(var(--megulit-gal-cn-size,24px) * var(--megulit-fit,1))!important}'+
    'html body.megulit-gal-bound.megulit-fit-room'+band+'{max-height:var(--megulit-fit-room)!important;overflow-y:auto!important}'+
    'html body.megulit-gal-bound.megulit-cn-above .sentence-window.megulit-hook-reader .megulit-cn-row{translate:0 var(--megulit-cn-offset)!important}'+
@@ -156,6 +160,18 @@
    }
    if(next!==fit||shift!==0||cap!==room||offset!==cnOffset){fit=next;shift=0;room=cap;cnOffset=offset;set();}
   }
+  let dialogueMetrics=null;
+  // Apply the engine's em only to ordinary dialogue in the reader box. Real glyph placement owns its own metrics.
+  function applyDialogueMetrics(win,info,dpr) {
+   const prefs=b.galPreferences?.()||{}, m=dialogueMetrics;
+   const follow=m && prefs.sizeSource!=='user' && prefs.autoGameStyle!==false;
+   win.classList.toggle('megulit-engine-font',!!follow);
+   win.classList.toggle('megulit-engine-pitch',!!follow && prefs.lineHeight==null);
+   if(!follow)return;
+   const size=m.size*(prefs.autoScale===false?1280:info.clientWidth/dpr)/m.width;
+   win.style.setProperty('--megulit-engine-font-size',size+'px');
+   win.style.setProperty('--megulit-engine-row-height',String(m.step/m.size));
+  }
   let userWidth=0;
   function wrapWidth(win,info,dpr){
    const share=b.textPlaceUserRowLayout?.(b.galPreferences?.()||{})?.width||0,row=win?.querySelector('.megulit-cn-row');let next=0;
@@ -176,6 +192,7 @@
    const dpr=Math.max(.5,Number(w.devicePixelRatio)||1),client={top:info.clientY/dpr,bottom:(info.clientY+info.clientHeight)/dpr};
    const geometry=[info.clientX,info.clientY,info.clientWidth,info.clientHeight,dpr].join(':');
    if(geometry!==clientGeometry){clientGeometry=geometry;reset();}
+   if(win.classList.contains('megulit-hook-reader'))applyDialogueMetrics(win,info,dpr);
    if(notice){fitNotice(win,client);return;}
    if(win.classList.contains('megulit-hook-reader')&&win.querySelector('.sentence-text')){
     wrapWidth(win,info,dpr);
@@ -202,6 +219,8 @@
   }};
   const before=b.galStatus;
   b.galStatus=m=>{before?.(m);if(!m||typeof m!=='object')return;
+   if(m.type==='gameClosed'||m.bound===false)dialogueMetrics=null;
+   else if(Object.hasOwn(m,'hookDialogueMetrics'))dialogueMetrics=m.hookDialogueMetrics;
    if(m.type==='gameClosed'||m.hookSource===null){notice=false;line='';reset();}
    if(typeof m.hookSource==='string'&&m.hookSource!==line){line=m.hookSource;reset();notice=false;}
    if(typeof m.hookSource==='string'&&typeof m.hookSourceOrigin==='string'){
