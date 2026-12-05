@@ -1,5 +1,7 @@
 # Third-party inventory (migration work in progress)
 
+- The Ren'Py window replay uses short screen, GUI and localized dialogue excerpts from the playable Ren'Py Tutorial, Tom Rothamel and contributors, MIT. The reader implementation is independent. [Tutorial source](https://github.com/renpy/renpy/tree/aa8c93c0eec85ac4277e6a5438043eab0c301ce3/tutorial/game) · [License](https://github.com/renpy/renpy/blob/aa8c93c0eec85ac4277e6a5438043eab0c301ce3/sphinx/source/license.rst)
+
 - [sax-js 1.6.1](https://github.com/isaacs/sax-js), Isaac Z. Schlueter and contributors, BlueOak-1.0.0. The WebDAV and OPDS clients share its namespace-aware XML parser. `services/vendor/sax` contains the parser and license from the npm package without modifications.
 
 The Windows release build checks out the GPL-3.0 LunaTranslator tree at `f72381db9d8b63e9192221b01cbad1cb90c4048a` as the source for LunaHook and applies the MeguLit changes listed below before compiling. [Pinned source and license](https://github.com/HIllya51/LunaTranslator/tree/f72381db9d8b63e9192221b01cbad1cb90c4048a)

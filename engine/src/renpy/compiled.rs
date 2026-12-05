@@ -30,8 +30,9 @@ fn walk(nodes: &[Node], doc: &mut Document, lang: &str, id: &str) {
                 if lang.is_empty() { doc.events.push(Event::Say(line)); }
                 else { doc.translations.push((lang.into(),line)); }
             }
-            "Define" => if let Some(name) = source::character(&n.source) { doc.cast.insert(n.varname.clone(),name); },
+            "Define" => doc.character(&n.varname,&n.source),
             "TranslateString" => doc.strings.push((n.language.clone(), n.old.clone(), n.new.clone())),
+            "UserStatement" if n.line.trim()=="nvl clear" => doc.events.push(Event::NvlClear),
             "UserStatement" => if let Some(v) = source::voice(&n.line) { doc.events.push(Event::Voice(v)); },
             "Menu" => {
                 let mut options = Vec::new();

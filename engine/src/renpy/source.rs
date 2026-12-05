@@ -71,7 +71,7 @@ fn walk(rows: &[Row], doc: &mut Document, inside: bool) {
         i = end;
         if let Some(tail) = s.strip_prefix("define ") {
             if let Some((key, expr)) = tail.split_once('=') {
-                if let Some(name) = character(expr) { doc.cast.insert(key.trim().into(), name); }
+                doc.character(key.trim(),expr);
             }
         } else if let Some(tail) = s.strip_prefix("translate ") {
             if let Some((lang, id)) = tail.trim_end_matches(':').split_once(' ') {
@@ -132,7 +132,8 @@ fn walk(rows: &[Row], doc: &mut Document, inside: bool) {
                 doc.events.push(Event::Boundary);
                 walk(children, doc, true);
                 doc.events.push(Event::Boundary);
-            } else if let Some(v) = voice(s) { doc.events.push(Event::Voice(v)); }
+            } else if s=="nvl clear" {doc.events.push(Event::NvlClear);}
+            else if let Some(v) = voice(s) { doc.events.push(Event::Voice(v)); }
             else if let Some(line) = say(s, row.at) { doc.events.push(Event::Say(line)); }
             else if s.starts_with("jump ") || s.starts_with("call ") || s=="return" || s.starts_with("voice ") {
                 doc.events.push(Event::Boundary);

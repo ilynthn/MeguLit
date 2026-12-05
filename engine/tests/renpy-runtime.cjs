@@ -20,6 +20,20 @@ function verifyJapaneseTrack(hook) {
 
 require('./semantic-replay.cjs')('renpy',async({game,hook,refresh})=>{
   const scripts = path.join(game,'game');
+  // GUI, screens, character definitions and localized messages from Ren'Py's
+  // playable Tutorial (aa8c93c), reduced to a first NVL entry and an ADV entry.
+  writeTree(scripts,require('./renpy-window-excerpt.json'));
+  await refresh();
+  const shown=['NVLスタイルゲームは、テキストが画面下部に位置するのではなく、このように画面全体を覆うゲームです。',
+    'NVLモードからADVモードに移行するときは、トランジション効果を指定できます。'];
+  const events=shown.map((text,i)=>({hookActive:true,hookSequence:i+1,hookSourceOrigin:'live',hookSource:text,
+    hookSourceLayout:hook.scriptSync.observe(text).layout}));
+  assert.deepEqual(events.map(({hookSourceLayout:v})=>v&&[v.x,v.y,v.w,v.h]),[[450,18,590,107],[268,585,744,135]]);
+  if(require('../../services/cardinal/cdp.cjs').findBrowser()){
+    const boxes=await require('../../validation/helpers/script-layout-reader.cjs')(events);
+    assert.deepEqual(boxes.map(b=>[b.x,b.y,b.w]),[[450,18,590],[268,585,744]]);
+  }
+  fs.renameSync(scripts,path.join(game,'tutorial-probe'));
   for(const [file,{rows}] of Object.entries(require('./renpy-excerpts.json'))) {
     const lines=[];
     for(const [n,text] of rows) lines[n-1]=text;

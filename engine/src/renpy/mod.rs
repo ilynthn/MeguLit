@@ -2,6 +2,7 @@
 //! Source statements and compiled AST nodes feed the same track and display model.
 mod compiled;
 mod source;
+mod window;
 
 use crate::model::{Choice, ChoiceOption, ColorSpan, Kind, Line, RubySpan, Script};
 use std::collections::{BTreeMap, HashMap};
@@ -22,6 +23,7 @@ enum Event {
     Comment(usize, String),
     Voice(String),
     Boundary,
+    NvlClear,
 }
 
 fn menu_visibility(condition: &str) -> Option<bool> {
@@ -34,10 +36,32 @@ fn menu_visibility(condition: &str) -> Option<bool> {
 
 #[derive(Default)]
 struct Document {
+    windows: HashMap<String, Option<bool>>,
     events: Vec<Event>,
     cast: HashMap<String, Option<String>>,
     translations: Vec<(String, Say)>,
     strings: Vec<(String, String, String)>,
+}
+
+impl Document {
+    fn character(&mut self,key:&str,expr:&str) {
+        if let Some(name)=source::character(expr) {
+            self.cast.insert(key.into(),name);
+            let mut mode=Some(false);
+            for field in expr.split(',').skip(1) {
+                if let Some((k,v))=field.trim().split_once('=') {
+                    let key=k.trim();
+                    if key=="kind" {
+                        mode=match v.trim().trim_end_matches(')') {"nvl"=>Some(true),"adv"=>Some(false),_=>None};
+                        if mode.is_none(){break}
+                    } else if key=="screen" || key.starts_with("window_") || key.starts_with("what_") || key.starts_with("show_") {
+                        mode=None;break;
+                    }
+                }
+            }
+            self.windows.insert(key.into(),mode);
+        }
+    }
 }
 
 fn locale(name: &str) -> Option<&'static str> {
@@ -159,7 +183,7 @@ type Strings = BTreeMap<String, HashMap<String, String>>;
 type Tracks = BTreeMap<String, Track>;
 
 fn scene(name: String, events: Vec<Event>, tracks: &Tracks, renamed_ja: &Track, strings: &Strings,
-         cast: &HashMap<String, Option<String>>) -> Option<Script> {
+         cast: &HashMap<String, Option<String>>,gui:&window::Gui,windows:&HashMap<String,Option<bool>>) -> Option<Script> {
     let ja = tracks.get("ja");
     let mut total = 0;
     let mut kana = 0;
@@ -174,10 +198,12 @@ fn scene(name: String, events: Vec<Event>, tracks: &Tracks, renamed_ja: &Track, 
     let mut script = Script { name: name.clone(), active: true, ..Default::default() };
     let mut voice = None;
     let mut after = -1;
+    let mut nvl_empty=false;
     for event in events {
         match event {
             Event::Voice(s) => voice = Some(s),
-            Event::Boundary => voice = None,
+            Event::Boundary => {voice = None;nvl_empty=false;}
+            Event::NvlClear => nvl_empty=true,
             Event::Comment(at, text) => {
                 script.lines.push(Line {
                     id: format!("{name}#{at}:comment"), index: script.lines.len() as u32,
@@ -185,11 +211,17 @@ fn scene(name: String, events: Vec<Event>, tracks: &Tracks, renamed_ja: &Track, 
                 });
             }
             Event::Say(s) => {
+                let key=if s.who.is_empty() {"narrator"} else {&s.who};
+                let mode=windows.get(key).copied().unwrap_or_else(|| (key=="narrator" || key.starts_with('=')).then_some(false));
+                let layout=mode.filter(|&nvl| !nvl || nvl_empty)
+                    .and_then(|nvl|gui.layout(nvl,cast.get(key)==Some(&None)));
+                if mode!=Some(false) {nvl_empty=false;}
                 let audio = voice.take();
                 let jp = if base_jp { Some(s.text.as_str()) } else {
                     ja.and_then(|t| t.get(&s)).or_else(|| renamed_ja.renamed(&s))
                 };
                 let Some(mut line) = jp.and_then(txt) else { continue; };
+                line.layout=layout;
                 if jp != Some(&s.text) {
                     if let Some(raw) = txt(&s.text) { line.aliases.push(raw.text); }
                 }
@@ -237,13 +269,19 @@ pub fn parse(mut input: impl BufRead) -> Result<Vec<Script>, Box<dyn std::error:
     let mut tracks: HashMap<String, Tracks> = HashMap::new();
     let mut renamed_ja = Track::default();
     let mut strings = Strings::new();
+    let mut gui=window::Gui::default();
+    let mut windows=HashMap::new();
     while !input.fill_buf()?.is_empty() {
         let path = String::from_utf8(crate::frame::read(&mut input)?)?;
         let data = crate::frame::read(&mut input)?;
         let (name, doc) = if path.ends_with(".rpyc") {
             let Ok(doc) = compiled::document(&data) else { continue };
             (path.trim_end_matches('c'), doc)
-        } else { (path.as_str(), source::document(&crate::text::decode(&data))) };
+        } else {
+            let text=crate::text::decode(&data);
+            if !path.starts_with("tl/") {gui.read(&text);}
+            (path.as_str(), source::document(&text))
+        };
         let mirror = name.strip_prefix("tl/").and_then(|p| p.split_once('/'));
         let base = mirror.map(|(_, p)| p).unwrap_or(name);
         for (lang, say) in doc.translations {
@@ -257,12 +295,12 @@ pub fn parse(mut input: impl BufRead) -> Result<Vec<Script>, Box<dyn std::error:
                 if !new.is_empty() { strings.entry(tag.into()).or_default().insert(old, new); }
             }
         }
-        if mirror.is_none() { cast.extend(doc.cast); files.insert(name.to_owned(), doc.events); }
+        if mirror.is_none() { cast.extend(doc.cast);windows.extend(doc.windows); files.insert(name.to_owned(), doc.events); }
     }
     let empty = Tracks::new();
     Ok(files.into_iter().filter_map(|(name, events)| {
         let local = tracks.get(&name).unwrap_or(&empty);
-        scene(name, events, local, &renamed_ja, &strings, &cast)
+        scene(name, events, local, &renamed_ja, &strings, &cast,&gui,&windows)
     }).collect())
 }
 
