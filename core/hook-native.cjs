@@ -328,6 +328,10 @@ class HookNative{
    /* 2026-11-14 glyph dots (docs/text-architecture.md): MODE dot serves one small square per dialogue character; the
       bridge forwards the line and every served dot. They are passed on as hookGlyphDots for the capture compositor and the
       current line's dot table is kept in state (hookGlyphDots: seq, text, dots by index, cached). */
+   if(m.type==='hookWriteback'){
+    this.writeback={serial,stream:m.stream,text:cleanSource(m.text).replace(/\s+/g,''),replaced:m.replaced===true};
+    return;
+   }
    if(m.type==='hookGlyphDots'){this.glyphDots(m);this.glyphColorFlush();return;}
    if(m.type==='hookGlyphColor'){this.glyphColor(m);return;}
    /* the engine's own read flag for the sentence at its click wait: passed on as the read state of the current source */
@@ -1391,7 +1395,7 @@ class HookNative{
     line is sent there (gal-native sets this.locate) unless a native page engine (krkr / renpy) reported in the last
     10 minutes; ISLAND lines never get here. The OCR answer takes up to ~3.5 s, so on an OCR page a held hook line waits
     5 s, and one the picture never showed is delivered as an ordinary line instead of dropped (OCR may simply miss it). */
- locatePage(text,origin){if(this.flowPage||typeof this.locate!=='function'||(origin&&origin!=='live'))return;const P=this.pageState;if(P&&P.engine!=='ocr'&&this.now()-(this.pageMode?.at||0)<600000)return;if(this.originalReplaced()){if(!this.locateSkipLogged){this.locateSkipLogged=true;this.trace('ocr page skipped: the game draws the replaced line, not the original');}return;}this.locateSkipLogged=false;try{this.locate(text);}catch{}}
+ locatePage(text,origin){if(this.flowPage||typeof this.locate!=='function'||(origin&&origin!=='live'))return;const P=this.pageState;if(P&&P.engine!=='ocr'&&this.now()-(this.pageMode?.at||0)<600000)return;if(this.originalReplaced(text)){if(!this.locateSkipLogged){this.locateSkipLogged=true;this.trace('ocr page skipped: the game draws the replaced line, not the original');}return;}this.locateSkipLogged=false;try{this.locate(text);}catch{}}
  /* Issue 120/121 (Pal, no engine coordinates): while the selected stream's text is replaced the game never draws the original, so reading the screen for it only misses (34 of 34 lines) and spends four OCR passes a line. The fallback runs on lines where the original is on screen: read-only, the baseline line, a calibration line, or an unhidden profile. */
  /* Pal (issues 120/121): MeguLitHook32 reports each text-sprite transaction (ToMe_TEXTPOS engine=pal_sprite_v1) with an FNV-1a
     token of its drawn text without whitespace, 0 when every glyph is blank (MeguLit hid the line). A transaction is passed on
@@ -1400,7 +1404,7 @@ class HookNative{
     sent on is the hook line's own (the one position calibration pairs samples by). */
  static palKey(text){let h=2166136261;for(const c of String(text||'').replace(/\s+/g,''))for(let i=0;i<c.length;i++)h=Math.imul(h^c.charCodeAt(i),16777619);return h>>>0;}
  static sourceToken(text){let h=2166136261;const t=String(text||'');for(let i=0;i<t.length;i++)h=Math.imul(h^t.charCodeAt(i),16777619);return h>>>0;}
- palMatches(m,text){if(!text)return false;if(m.token===HookNative.palKey(text))return true;const n=String(text).replace(/\s+/g,'').length;return m.token===0&&this.originalReplaced()&&n>0&&m.count>=Math.ceil(n*.5)&&m.count<=n*2+2;}
+ palMatches(m,text){if(!text)return false;if(m.token===HookNative.palKey(text))return true;const n=String(text).replace(/\s+/g,'').length;return m.token===0&&this.originalReplaced(text)&&n>0&&m.count>=Math.ceil(n*.5)&&m.count<=n*2+2;}
  palPosition(m){const q=this.palQueue||(this.palQueue=[]),now=this.now();if(this.palMatches(m,this.lastSource)){this.emit({...m,token:HookNative.sourceToken(this.lastSource)});return;}q.push({m,at:now});while(q.length>12||q.length&&now-q[0].at>3000)q.shift();}
  palFlush(){const q=this.palQueue;if(!q?.length)return;const now=this.now(),text=this.lastSource;this.palQueue=[];for(const e of q)if(now-e.at<=3000&&this.palMatches(e.m,text))this.emit({...e.m,token:HookNative.sourceToken(text)});}
  /* incr9 2026-11-21 (owner, 千恋＊万花: short lines showed the translation alone; the game drew nothing and neither did MeguLit): the bridge
@@ -1408,7 +1412,12 @@ class HookNative{
  glyphBlanking(){return this.enabled===true&&this.preferences?.hookHide!==false&&this.glyphBlankWritable===true;}
  /* 2026-11-26 (オルフレール, KiriKiri without KAG): the bridge skips the game's own DrawText of the dialogue at the source (MeguLit_DRAWSKIP, drawSkipped on the selected stream), so a line the glyph layer never saw hidden is not drawn by the game either */
  drawSkipping(){return this.enabled===true&&this.preferences?.hookHide!==false&&(this.state?.hookThreads||[]).some(t=>t&&t.selected===true&&Number(t.drawSkipped)>0);}
- originalReplaced(){return this.enabled===true&&this.preferences?.hookHide!==false&&['clear-requested','callback-acknowledged','user-verified'].includes(this.state?.replacementState);}
+ originalReplaced(text=this.lastSource){
+  if(!this.enabled||this.preferences?.hookHide===false)return false;
+  const reply=this.writeback;
+  if(reply&&reply.serial===this.serial&&(!this.selectedId||this.selectedId===reply.stream))
+   return reply.replaced&&reply.text===cleanSource(text).replace(/\s+/g,'');
+  return ['clear-requested','callback-acknowledged','user-verified'].includes(this.state?.replacementState);}
  // "A。A。" (also with the game's leading ideographic spaces) -> "A。"; anything else unchanged.
  static undouble(text){const n=text.replace(/[\s\u3000]/g,'');if(n.length<12||n.length%2||n.slice(0,n.length/2)!==n.slice(n.length/2)||!/[。！？!?」』…―）)]$/.test(n))return text;
   let seen=0;for(let i=0;i<text.length;i++){if(!/[\s\u3000]/.test(text[i])&&++seen===n.length/2)return text.slice(0,i+1);}return text;}
