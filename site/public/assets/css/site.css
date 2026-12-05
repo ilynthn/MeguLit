@@ -1521,7 +1521,7 @@ html { scrollbar-color: color-mix(in srgb, var(--crimson) 55%, var(--line)) tran
 .bgm-credit { margin: 0; }
 .bgm-credit a { color: inherit; }
 
-/* ---- welcome notice + feedback form: one dialog, megu-edit poles (black card, paper type, one red accent) ---------- */
+/* ---- welcome notice + usage guide: one dialog, megu-edit poles (black card, paper type, one red accent) ---------- */
 .notice { width: min(36rem, calc(100vw - 2rem)); max-height: calc(100vh - 2rem); padding: 0; border: 1px solid rgba(244, 244, 242, .2); background: #0b0b0b; color: #f4f4f2;
   box-shadow: 0 0 0 1px rgba(200, 50, 60, .25), 0 50px 120px -40px #000; overflow: auto; }
 .notice::backdrop { background: rgba(0, 0, 0, .7); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); }
@@ -1531,49 +1531,28 @@ html { scrollbar-color: color-mix(in srgb, var(--crimson) 55%, var(--line)) tran
 .nt-hud { margin: 0; display: flex; justify-content: space-between; gap: 1rem; font: 300 .6875rem/1 "MeguLit Mono", var(--mono); letter-spacing: .3em; text-transform: lowercase; color: #8a8a8a; }
 .nt-hud span:first-child { color: #c8323c; }
 .nt-title { margin: 0; font: 600 clamp(1.5rem, 2.6vw, 2rem)/1.2 var(--serif); letter-spacing: .01em; }
-.nt-lede, .nt-more { margin: 0; color: #c8c8c6; line-height: 1.75; }
-.nt-more { font-size: .875rem; color: #9a9a9a; }
-.nt-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; }
-.nt-input { width: 100%; min-width: 0; padding: .85rem 1rem; font: inherit; color: #f4f4f2; background: #141414; border: 1px solid rgba(244, 244, 242, .22); border-radius: 0; outline: none; transition: border-color .2s; }
-.nt-input::placeholder { color: #6b6b6b; }
-.nt-input:focus { border-color: #c8323c; }
-.nt-area { resize: vertical; min-height: 7.5rem; line-height: 1.6; }
-.nt-submit { padding: 0 1.4rem; min-height: 2.9rem; font: 600 1rem/1 var(--serif); color: #0b0b0b; background: #f4f4f2; border: 1px solid #f4f4f2; border-radius: 0; cursor: pointer; transition: background-color .25s, color .25s; }
-.nt-submit:hover, .nt-submit:focus-visible { background: #c8323c; border-color: #c8323c; color: #fff; outline: none; }
-.nt-submit:disabled { opacity: .55; cursor: progress; }
-.nt-status { margin: 0; min-height: 1.4em; font-size: .875rem; color: #9a9a9a; }
-.nt-status.ok { color: #e8e8e6; }
-.nt-status.err { color: #e35a63; }
-.nt-status a { color: inherit; text-underline-offset: 3px; }
-.nt-updates { margin: 0; padding: .75rem 0 0; list-style: none; display: grid; gap: .35rem; border-top: 1px solid rgba(255,255,255,.08); font-size: .875rem; line-height: 1.6; color: #c8c8c6; }
-.nt-updates[hidden] { display: none; }
-.nt-updates li::before { content: ""; display: inline-block; width: .4em; height: .4em; margin: 0 .6em .15em 0; border-radius: 50%; background: #c8323c; }
+.nt-lede { margin: 0; color: #c8c8c6; line-height: 1.75; }
+.nt-primary { display: inline-flex; align-items: center; justify-content: center; padding: 0 1.4rem; min-height: 2.9rem; font: 600 1rem/1 var(--serif); color: #0b0b0b; text-decoration: none; background: #f4f4f2; border: 1px solid #f4f4f2; border-radius: 0; cursor: pointer; transition: background-color .25s, color .25s; }
+.nt-primary:hover, .nt-primary:focus-visible { background: #c8323c; border-color: #c8323c; color: #fff; outline: none; }
 .nt-actions { display: flex; justify-content: space-between; align-items: center; gap: 1rem; }
 .nt-link, .nt-close { font: 300 .75rem/1 "MeguLit Mono", var(--mono); letter-spacing: .25em; text-transform: lowercase; color: #c8c8c6; background: none; border: 0; padding: .6rem 0; cursor: pointer; }
 .nt-link { text-decoration: underline; text-decoration-color: rgba(244, 244, 242, .3); text-underline-offset: 4px; }
 .nt-close { padding: .7rem 1.2rem; border: 1px solid rgba(244, 244, 242, .3); }
 .nt-link:hover, .nt-close:hover, .nt-link:focus-visible, .nt-close:focus-visible { color: #fff; border-color: #c8323c; text-decoration-color: #c8323c; outline: none; }
-.nt-feedback .nt-actions .nt-submit { min-width: 7rem; }
-.nt-hp { position: absolute; left: -9999px; width: 1px; height: 1px; opacity: 0; }
 :lang(ja) .nt-title { font-family: var(--serif-ja); }
-@media (max-width: 30rem) { .nt-row { grid-template-columns: 1fr; gap: .6rem; } .nt-row .nt-submit { min-height: 2.9rem; } }
 /* a big notice, not a toast: larger on desktop, where the root size is scaled down */
 @media (min-width: 64em) {
   .notice { width: min(50rem, calc(100vw - 4rem)); }
   .nt-pane { gap: 1.3rem; padding: 2.8rem 3rem; }
   .nt-title { font-size: clamp(2.2rem, 2.6vw, 3rem); }
   .nt-lede { font-size: 1.2rem; }
-  .nt-more { font-size: 1rem; }
-  .nt-input, .nt-submit { font-size: 1.1rem; }
-  .nt-input { padding: 1.05rem 1.2rem; }
-  .nt-submit { min-height: 3.6rem; padding: 0 2rem; }
+  .nt-primary { min-height: 3.6rem; padding: 0 2rem; font-size: 1.1rem; }
   .nt-hud, .nt-link, .nt-close { font-size: .8125rem; }
 }
 
 /* contrast: small red text on black uses the lighter red (#e35a63, 5:1 on #0b0b0b); #c8323c stays for marks, bars and
-   large type. Placeholders and the title's furigana get readable floors */
+   large type. The title's furigana gets a readable floor */
 .nt-hud span:first-child, .tk-no, .dc-back .dc-pos, .dc-kana, .dc-means li::before, .intro .gl-line { color: #e35a63; }
-.nt-input::placeholder { color: #8a8a8a; }
 .ht-big rt { font-size: max(11px, .09em) !important; }
 
 /* bottom layer: z-index -1 puts it just above the page background (body, propagated to the canvas) and under every section, card and line of text */
@@ -1912,7 +1891,6 @@ html.spec-on::-webkit-scrollbar { width: 0; height: 0; }
 /* the line after each version's notes: small and grey */
 .notes-caveat { margin: 1.1rem 0 0; padding-top: .7rem; border-top: 1px dashed color-mix(in srgb, currentColor 18%, transparent); font-size: .75rem; line-height: 1.6; color: var(--muted, #8a8a8a); }
 
-.nt-updates-note { margin: .55rem 0 0; font-size: .8125rem; line-height: 1.6; color: #8a8a8a; }
 
 /* SoundCloud strip, trimmed: only its waveform and logo show (its play button is cut off at the left: our own
    controls do that job); a strong contrast turns its grey grounds black, which the screen blend makes clear glass */
@@ -2040,26 +2018,14 @@ html.spec-on::-webkit-scrollbar { width: 0; height: 0; }
 :lang(ja) .ht-box .ht-big { font-size: min(10.5vw, 11rem); }
 :lang(en) .ht-box .ht-big { font-size: min(8vw, 9rem); }
 
-/* E425 the update list keeps every entry and scrolls inside a fixed-size notice */
-.nt-welcome .nt-updates { height: min(34vh, 300px); overflow-y: auto; overscroll-behavior: contain; align-content: start; padding-right: .6rem; scrollbar-width: thin; scrollbar-color: rgba(200,50,60,.6) transparent; }
-.nt-welcome .nt-updates::-webkit-scrollbar { width: 6px; }
-.nt-welcome .nt-updates::-webkit-scrollbar-thumb { background: rgba(200,50,60,.55); border-radius: 3px; }
-.nt-welcome .nt-updates::-webkit-scrollbar-thumb:hover { background: #c8323c; }
 
-.nt-title-2 { margin-top: .35rem; color: #e8b4b8; }
 
-.nt-title-2 { font-size: clamp(1rem, 1.4vw, 1.2rem); font-weight: 500; line-height: 1.5; }
 /* the name tag sits inside the box so a resized window never cuts it in half; the box is a little smaller */
 .ht-box { padding-top: calc(clamp(1.4rem, 2.2vw, 2.6rem) + 1.6rem); zoom: .88; }
 .ht-name { translate: 0 0; }
 
-/* ---- usage guide: the "how to tell it works" box in the notice, the guide pane, and the cards under Get started -- */
-.nt-ok { margin: .2rem 0 0; padding: .85rem 1rem; border: 1px solid rgba(240, 195, 106, .45); border-left: 3px solid #f0c36a; background: rgba(240, 195, 106, .07);
-  font-size: .9375rem; line-height: 1.7; color: #ece7dc; }
-.nt-ok b { color: #f0c36a; font-weight: 600; }
-.nt-ok b:first-child { display: block; margin-bottom: .2rem; }
-.nt-ok kbd, .gd-body kbd, .gd-card kbd { padding: .05em .4em; border: 1px solid rgba(244, 244, 242, .35); border-bottom-width: 2px; font: 500 .85em/1.4 "MeguLit Mono", var(--mono); color: #fff; background: rgba(255, 255, 255, .06); }
-.nt-act-r { display: inline-flex; gap: .6rem; align-items: center; }
+/* ---- usage guide: the guide button in the notice, the guide pane, and the cards under Get started -- */
+.gd-body kbd, .gd-card kbd { padding: .05em .4em; border: 1px solid rgba(244, 244, 242, .35); border-bottom-width: 2px; font: 500 .85em/1.4 "MeguLit Mono", var(--mono); color: #fff; background: rgba(255, 255, 255, .06); }
 .nt-guide-btn { padding: .55rem 1rem; border: 1px solid #f0c36a; background: rgba(240, 195, 106, .12); color: #f0c36a; font: 600 .8125rem/1 "MeguLit Han", var(--sans); letter-spacing: .08em; cursor: pointer; transition: background-color .2s, color .2s; }
 .nt-guide-btn:hover, .nt-guide-btn:focus-visible { background: #f0c36a; color: #120d09; outline: none; }
 .gd-dots { display: flex; flex-wrap: wrap; gap: .35rem; margin: 0; padding: 0; list-style: none; }
@@ -2079,8 +2045,15 @@ html.spec-on::-webkit-scrollbar { width: 0; height: 0; }
 .gd-card b { color: var(--text, #f4f4f2); }
 .gd-card kbd { color: inherit; border-color: currentColor; }
 @media (max-width: 30rem) { .nt-actions { flex-wrap: wrap; } }
-/* E456 game-request rule under the field: full exact title, no abbreviations */
-.nt-req { margin: .8rem 0 0; padding: .7rem .95rem; border-left: 3px solid #c8323c; background: rgba(200, 50, 60, .1); color: #f4f4f2; font-size: 1.02rem; font-weight: 600; line-height: 1.7; }
+/* the welcome notice fits one phone screen: title, two lines, then the QQ button (the way to follow updates and report
+   problems) with the guide and Got it under it; on wider screens the three sit on one row, the QQ button last */
+.nt-welcome-acts { align-items: stretch; }
+.nt-welcome-acts .nt-guide-btn { margin-right: auto; }
+@media (max-width: 30rem) {
+  .nt-welcome-acts { display: grid; grid-template-columns: 1fr 1fr; gap: .6rem; }
+  .nt-welcome-acts .nt-qq { grid-column: 1 / -1; order: -1; }
+  .nt-welcome-acts .nt-guide-btn, .nt-welcome-acts .nt-close { min-height: 2.9rem; margin: 0; }
+}
 
 /* ---- account button in the top bar (assets/js/me-entry.js, 2026-11-27) ---------------------------------------------------- */
 .me-chip { display: inline-grid; place-items: center; height: 2.25rem; padding: 0 .9rem; margin-left: .15rem; border: 1px solid #c8323c; color: var(--text); background: rgba(200, 50, 60, .08); font: 300 .75rem/1 "MeguLit Mono", var(--mono); letter-spacing: .3em; text-decoration: none; text-transform: lowercase; white-space: nowrap; transition: background-color .15s, transform .12s; }

@@ -334,7 +334,7 @@ spectrumScrollbar(spec);
 // the headline plays like a galgame text box (heroplay.js)
 heroPlay($('#hero-title'), { reduce });
 bgmCredit();
-notice({ t: k => d(k), lang: () => lang, after: playIntro() });
+notice({ lang: () => lang, after: playIntro() });
 tryIt({ lang: () => lang, reduce });
 let soundOn = false;
 // while the sound is on and the hero is off screen, the sound control floats in the corner so it can be turned off
