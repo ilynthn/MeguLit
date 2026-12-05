@@ -20,6 +20,9 @@
     10 no white Japanese that cannot be clicked (every Japanese glyph drawn is inside a hit region)
     11 the control file end to end: profile -> hook-native with the game's real pid -> %TEMP%\MeguLit\draw\<pid>.txt -> the
        script's own reader (native/krkrtext/script.inc st.ctl, through tools/reader-replay/krkr-model.cjs)
+    13 the replay is the owner's session, not a first launch: the tutorial tour (web/reader/modules/onboarding.js, added after
+       the recording) never comes up over it. owner-20261121/data/ui-state.json holds the tour as finished; without it every
+       replay began as a new user and the tour sat over the lines from about 11 s (dialogue) or 30 s (art, advance) to the end
    Models used where the logs cannot carry what a newer build would make the game do (each named in driver.cjs): the script
    reports hidden=1 while core keeps the hide on; the game clears its layer at the click ([cm]) and the script reports it
    (st.clearSent, only with #clearline). MEGULIT_FATA_ACCEPT_OUT=<file> writes the per-check table and the Cardinal scores. */
@@ -129,6 +132,10 @@ module.exports=async ({assert,root,fixture})=>{
   const after=o.samples.filter(s=>during.length&&s.at>during.at(-1).at+600&&s.hookSource&&norm(s.hookSource)!==norm(B)).slice(0,20);
   for(const s of after){if(rowOf(s,A)||rowOf(s,B)){bad.push('@'+s.at+' the cleared page still drawn under 「'+String(s.hookSource).slice(0,10)+'」');break;}}
   put('12',!bad.length,[...new Set(bad)].slice(0,6).join(' | '));}
+ /* 13: no tutorial tour over the owner's session (its words are drawn in elements named mg-tour-*) */
+ {const bad=[];
+  for(const r of outs){const s=r.o.samples.find(s=>(s.glyphs||[]).some(g=>/(^|\s)mg-tour/.test(g.cls+' '+g.parentCls)));if(s)bad.push(r.name+' @'+Math.round(s.at)+' the tour is on screen');}
+  put('13',!bad.length,bad.join(' | '));}
  /* 11: profile -> hook-native (real pid) -> control file -> the script's reader */
  {const r=by.dialogue,o=r.o,f=(o.control.at(-1)?.files||[]).find(x=>x.name==='42452.txt'),cfg=o.krkr.cfg||{};
   const ok=!!f&&/#clearline/.test(f.text)&&/#choiceframe \^選択肢\$/.test(f.text)&&cfg.clear===1&&Array.isArray(cfg.choiceFrames)&&cfg.choiceFrames.length===1&&o.krkr.clears>0;
