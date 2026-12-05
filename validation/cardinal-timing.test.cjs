@@ -57,6 +57,18 @@ test('binding a game and showing its first line loads no system font family in t
  assert.ok(out.samples.some(s=>s.hookSource===text&&(s.glyphs||[]).some(g=>g.text&&text.includes(g.text))),'the bound reader drew the first line');
  assert.equal(out.fontLoads,0,'font families loaded after the reader reported ready');
 });
+test('a bundled face first used during the replay is not sent over the debugger transport while the timeline runs', async t => {
+ // The replay serves the page's files with Fetch.fulfillRequest; a 6 MB font held the driver and the sampler's reply.
+ const os=require('node:os'),path=require('node:path');
+ const {replay}=require('../services/cardinal/run.cjs');
+ const work=fs.mkdtempSync(path.join(os.tmpdir(),'cardinal-late-font-'));
+ t.after(()=>fs.rmSync(work,{recursive:true,force:true}));
+ const steps=[{t:0,page:String(()=>{const p=document.createElement('p');p.style.fontFamily="'Noto Serif JP'";p.textContent='明朝の台詞';document.body.append(p);})},{t:900}];
+ const out=await replay({game:{exe:'fixture.exe'},steps,sampleEvery:90,tailMs:200},{work});
+ assert.deepEqual(out.errors,[]);
+ assert.ok(out.samples.length>3,'the replay sampled the page');
+ assert.deepEqual(out.lateFiles.filter(f=>/\/fonts\//.test(f.url)),[],'font files served after the timeline started');
+});
 test('a real replay observes interim dialogue and failed DOM probes while its service thread is busy', async () => {
  const path=require('node:path'), os=require('node:os');
  const {replay}=require('../services/cardinal/run.cjs');

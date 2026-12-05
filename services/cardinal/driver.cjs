@@ -112,7 +112,7 @@ function serve(url){let u;try{u=new URL(url);}catch{return 'abort';}if(/^(data|b
  if(u.host==='ipc.localhost')return {status:200,body:'null',headers:{'content-type':'application/json','Tauri-Response':'ok'}};
  return 'abort';}
 return (async()=>{
- const out={work,models,errors:[],console:[],samples:[],sourceEpisodes:[],marks:[],hookSpawned:0,gwbSent:[],hbSent:[],events:[],control:[],choiceOffers:[],screenChoices:[],hidden:{lines:0,visible:0},krkr:{clears:0,choice:[],cfg:null}};let krkr=null,lastLine=null,browser=null;
+ const out={work,models,errors:[],console:[],lateFiles:[],samples:[],sourceEpisodes:[],marks:[],hookSpawned:0,gwbSent:[],hbSent:[],events:[],control:[],choiceOffers:[],screenChoices:[],hidden:{lines:0,visible:0},krkr:{clears:0,choice:[],cfg:null}};let krkr=null,lastLine=null,browser=null;
  const modelCall=fn=>{try{fn();}catch(e){out.krkr.error=String(e?.message||e).slice(0,300);krkr=false;}};
  let disposal=null,stopRequested=false,observer=null;
  const finish=()=>{if(disposal)return disposal;disposal=(async()=>{
@@ -130,7 +130,7 @@ return (async()=>{
   browser=await require('./cdp.cjs').launch({viewport:scenario.viewport||{width:1920,height:1080}});
   if(stopRequested)throw Error('replay interrupted before reader setup');
   page=browser.page;
-  page.route(url=>{const r=serve(url);if(r&&r!=='abort'&&r.status>=400&&out.console.length<200)out.console.push('http '+r.status+' '+url.slice(0,160));return r;});
+  page.route(url=>{const r=serve(url);/* files the page asked for once the timeline ran */if(measureTime&&r&&r!=='abort'&&out.lateFiles.length<200)out.lateFiles.push({url:url.slice(0,160),bytes:r.body?.length||0});if(r&&r!=='abort'&&r.status>=400&&out.console.length<200)out.console.push('http '+r.status+' '+url.slice(0,160));return r;});
   page.on('console',m=>{if(['error','warning'].includes(m.type())&&out.console.length<200)out.console.push(m.type()+': '+m.text().slice(0,300));});
   page.on('pageerror',e=>out.errors.push(String(e.stack||e).slice(0,600)));
   await page.exposeFunction('__replayInvoke',async json=>{const {cmd,args}=JSON.parse(json);try{
@@ -151,12 +151,12 @@ return (async()=>{
   /* ---- the timeline: bridge lines at their recorded times (gaps over maxGap shortened) ---- */
   const DomSampler=require('./dom-sampler.cjs');
   if(scenario.sampleEvery){
-   // The recording starts mid-session. Bootstrap has loaded the Japanese face;
-   // load the configured translation face before its first row would transfer
-   // the bundled font over the same debugger transport as the replay.
+   // The recording starts mid-session. Load every bundled face the page declares before the timeline: here a
+   // font file is a Fetch.fulfillRequest of its whole body in base64 (NotoSerifJP 6 MB, first used after the
+   // dialogue's calibration), which held this thread 50-63 ms and the browser's answer to the DOM sampler while
+   // the page itself was idle (CI, 2026-12-06). The app serves these files from disk, not over DevTools.
    await page.evaluate(async()=>{
-    const family=getComputedStyle(document.documentElement).getPropertyValue('--megulit-gal-cn-font').trim();
-    if(family)await document.fonts.load('16px '+family,'中文').catch(()=>{});
+    await Promise.all([...document.fonts].filter(face=>face.status==='unloaded').map(face=>face.load().catch(()=>{})));
     // Bootstrap sets ready after applying preferences. Let Edge paint that initial
     // surface before the first recorded bridge event changes it to a bound game.
     await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
