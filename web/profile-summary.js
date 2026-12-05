@@ -12,6 +12,7 @@ const settingNames = {
  'diagnostics.gpuDrawProbe':'GPU 绘制探针',
  'source.ocrDialogue':'将 OCR 识别的文字用作台词',
  'source.scriptSemantics':'剧本语义判断',
+ 'source.arrowSoundCaptions':'双箭头开头的音效字幕不当台词',
  'source.uiTextRoute':'只读界面文本来源',
  'source.inlineColors':'同步正文中的局部字色',
  'source.speakerColors':'角色颜色',

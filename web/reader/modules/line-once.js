@@ -62,11 +62,12 @@
   return {text:parts.join(''),ruby,collapsed:true,doubled};}
  /* ■ stage notes of the script (scene / sound cues): ■label（detail） or ■label before a quote, another note or the end; a
     note cut at the frame start (車／ドア開ける（車内）) goes when the frame also held a whole one */
- /* ライムライト・レモネードジャム（聚光灯下的青柠恋曲）: sound captions →→走る／道／靴（男）【遅い】 glued to the line they play under
-    (「お？　おかえり」→→走る／道／靴（男）【遅い】); the script's own arrows (「バンド→ロック→タトゥー」) are single and have no 【】 */
+ /* {arrowCaptions:true} (source.arrowSoundCaptions, ライムライト・レモネードジャム（聚光灯下的青柠恋曲）): sound captions →→走る／道／靴（男）【遅い】
+    glued to the line they play under (「お？　おかえり」→→走る／道／靴（男）【遅い】) go too; the script's own arrows (「バンド→ロック→タトゥー」)
+    are single and have no 【】 */
  const SOUND=/(?:→→|⇒⇒)[^「『」』。、！？!?…\n【】]{1,30}【[^【】\n]{1,12}】/gu;
- function stripStageNotes(input){let text=String(input||'');
-  if(/→→|⇒⇒/.test(text)){const bare=text.replace(SOUND,'');if(bare!==text)text=bare.replace(/^[\s　]+/,'');}
+ function stripStageNotes(input,options){let text=String(input||'');
+  if(options?.arrowCaptions===true&&/→→|⇒⇒/.test(text)){const bare=text.replace(SOUND,'');if(bare!==text)text=bare.replace(/^[\s　]+/,'');}
   if(!/[■□◆]/.test(text))return text;
   let found=false;let out=text.replace(/[■□◆][^「『」』。、！？!?…■□◆\n（）()]{1,24}(?:（[^（）\n]{0,30}(?:）|$)|(?=[■□◆「『]|$))/gu,()=>{found=true;return '';});
   if(found)out=out.replace(/^[^「『」』。、！？!?…\s（）]{1,24}（[^（）\n]{0,30}）/u,'');

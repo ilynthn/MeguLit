@@ -23,6 +23,8 @@ fn is_slots(v: &Value) -> bool {
 /// `%;`, colour `#00ffadd6;` / `#;`, and `%r` (style reset, no semicolon: `♥%r」`). A `%` or `#` that opens none of these is text.
 fn inline_len(chars: &[char], i: usize) -> usize {
     match chars[i] {
+        // %l…;…%l groups hold alternatives, not styling: left as written (core/language-tracks.cjs inlineAlternatives)
+        '%' if chars.get(i + 1) == Some(&'l') => 0,
         '%' => {
             let mut j = i + 1;
             while j < chars.len() && j - i <= 40 && !matches!(chars[j], ';' | '%' | '\n' | '「' | '」' | '。') {
@@ -301,6 +303,7 @@ mod tests {
         assert_eq!(clean("%p-1;%fＭＳ ゴシック;――%p;%fuser;あなた#;"), "――あなた");
         assert_eq!(clean("%n;ダイナミックなドラムと、\\nそして力強い歌声。"), "ダイナミックなドラムと、\nそして力強い歌声。");
         assert_eq!(clean("50%の確率で#1位。"), "50%の確率で#1位。", "a plain percent or hash sign is text");
+        assert_eq!(clean("%n;%lあの;that%lね"), "%lあの;that%lね", "alternative groups stay for inlineAlternatives");
         let (ruby, spans) = ruby_ranges("%n;%144;「[か]火[じ]事だ！」");
         assert_eq!(ruby, vec![["火事".to_string(), "かじ".to_string()]]);
         assert_eq!(spans, vec![crate::model::RubySpan { start: 1, end: 3, reading: "かじ".into() }], "offsets in the text as shown");

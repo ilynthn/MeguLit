@@ -36,7 +36,7 @@ test('dialogue lines with a size or colour command read as their script line',()
 /* the first choice (live 2026-12-05, バンド007_04月（ゲリラライブ）.ks after line 349): the option buttons reach no hook; TextRender's copy of
    the page gets their labels glued after the last line. Script lines and group as the script reader gives them. */
 const CHOICE_SCENE=[{name:'バンド007_04月（ゲリラライブ）.ks',active:true,lines:[
- 'なんとか教室に戻ってこれたが、\nゆっくりしてる暇はない。早く体育館に行こう。','とりあえず戻ったことだけ伝えるとして――','陽見さんに伝えるか、莉々子に伝えるか、どうしよう？','どちらとも、余裕はなさそうだけど……。']
+ 'なんとか教室に戻ってこれたが、\nゆっくりしてる暇はない。早く体育館に行こう。','とりあえず戻ったことだけ伝えるとして――','陽見さんに伝えるか、莉々子に伝えるか、どうしよう？','どちらとも、余裕はなさそうだけど……。','「お？　おかえり」']
  .map((text,index)=>({index,id:'バンド007_04月（ゲリラライブ）.ks#'+(346+index),kind:'narration',text,page:true})),
  choices:[{id:'バンド007_04月（ゲリラライブ）.ks@0',after:3,options:[{text:'陽見さん',target:'s007*part_007_sel1:1'},{text:'莉々子',target:'s007*part_007_sel1:2'}]}]}];
 const choiceModel=()=>CHOICE_SCENE.map(require('../services/original-engines/rust-reader.cjs').sceneRecords);
@@ -58,11 +58,17 @@ test('a save loaded at the choice: the options alone, drawn twice, are that choi
  const r=replay([line(T,'→→走る／道／靴（男）【遅い】'),side(T+800,'陽見さん莉々子陽見さん莉々子')],{name:'limelight_lj_Crack.exe',profile:profile(),model:choiceModel()});
  assert.deepEqual(r.locates.map(l=>l.options),[['陽見さん','莉々子']]);
  assert.deepEqual(shown(r).map(l=>l.text),[],'the caption of a sound effect is not read as a line');
+ /* picked within a second: the line after the choice does not bring the choice back */
+ const picked=replay([side(T,'陽見さん莉々子陽見さん莉々子'),line(T+900,'「お？　おかえり」')],{name:'limelight_lj_Crack.exe',profile:profile(),model:choiceModel()});
+ assert.equal(picked.locates.length,1,JSON.stringify(picked.locates));
  /* the next line came with the caption glued to it (live 07:43:25) */
  const next=replay([line(T,'「お？　おかえり」→→走る／道／靴（男）【遅い】')],{name:'limelight_lj_Crack.exe',profile:profile()});
  assert.deepEqual(shown(next).map(l=>l.text),['「お？　おかえり」']);
  const own=replay([line(T,'「色々考えてみたんですが、\nバンド→ロック→タトゥー、かなっと」')],{name:'limelight_lj_Crack.exe',profile:profile()});
- assert.deepEqual(shown(own).map(l=>l.text),['「色々考えてみたんですが、\nバンド→ロック→タトゥー、かなっと」'],'the script\'s own arrows stay');});
+ assert.deepEqual(shown(own).map(l=>l.text),['「色々考えてみたんですが、\nバンド→ロック→タトゥー、かなっと」'],'the script\'s own arrows stay');
+ /* without source.arrowSoundCaptions (every other game) arrow text stays as it is */
+ const kernel=replay([line(T,'「お？　おかえり」→→走る／道／靴（男）【遅い】')],{name:'game.exe',profile:Profiles.profileFor({engine:'kirikiri',exe:'H:/g/game.exe'})});
+ assert.deepEqual(shown(kernel).map(l=>l.text),['「お？　おかえり」→→走る／道／靴（男）【遅い】']);});
 
 test('the line that names both options is no choice',()=>{
  const r=replay([line(T,CHOICE_SCENE[0].lines[1].text),line(T+3000,CHOICE_SCENE[0].lines[2].text),side(T+3040,PAGE.slice(0,PAGE.indexOf('どちらとも')))],{name:'limelight_lj_Crack.exe',profile:profile(),model:choiceModel()});

@@ -20,6 +20,10 @@ module.exports={
  source:{
   ocrDialogue:true,
   scriptSemantics:false,
+  /* 2026-12-05 (ライムライト・レモネードジャム（聚光灯下的青柠恋曲）: 「お？　おかえり」→→走る／道／靴（男）【遅い】) sound captions that open with two
+     arrows and end in 【…】 are no line, alone or glued to one (core/line-once.js stripStageNotes, core/language-tracks.cjs
+     soundCaption); false = the kernel: only ■-style stage notes */
+  arrowSoundCaptions:false,
   scriptSpeakerCommentPrefix:'',
   // Carry authored keyword colours from a dialogue printer that supplies Unity rich text.
   inlineColors:false,

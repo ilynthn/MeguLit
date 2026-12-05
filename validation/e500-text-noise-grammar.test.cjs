@@ -13,8 +13,8 @@ test('typewriter frames and captions are dropped, real lines kept',()=>{
  assert.equal(lt.soundCaption('「■は四角だ」'),false);
  assert.equal(lt.soundCaption('※注意：この作品はフィクションです。'),false);
  const hook=read('core/hook-native.cjs');
- assert.match(hook,/lt\.soundCaption\(text\)\|\|lt\.stuttered\(text\)/);
- assert.match(hook,/if\(lt\.stuttered\(t\)\|\|lt\.soundCaption\(t\)\)return;/);
+ assert.match(hook,/lt\.soundCaption\(text(?:,this\.captionOptions\(\))?\)\|\|lt\.stuttered\(text\)/);
+ assert.match(hook,/if\(lt\.stuttered\(t\)\|\|lt\.soundCaption\(t(?:,this\.captionOptions\(\))?\)\)return;/);
 });
 
 test('native policy: ASCII ellipsis lines are dialogue, captions and window titles are labels/noise',()=>{

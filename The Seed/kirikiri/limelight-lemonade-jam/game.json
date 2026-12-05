@@ -16,7 +16,8 @@
    }
   },
   "source": {
-   "versionMatch": "prints"
+   "versionMatch": "prints",
+   "arrowSoundCaptions": true
   },
   "choice": {
    "scriptOptionsAfterLine": true
