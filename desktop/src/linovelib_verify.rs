@@ -14,10 +14,13 @@ const ORIGIN: &str = "https://www.linovelib.com/";
 /// 站点把验证结果记在会话 cookie 上，后台抓取要用同一个 UA 才认。
 pub const USER_AGENT: &str = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36 MeguLit";
 
-/// 页面现在是什么：还在加载 / 验证码（带图片）/ Cloudflare 一类的浏览器检查 / 已经过了
+/// 页面现在是什么：还在加载 / 验证码（带图片）/ Cloudflare 一类的浏览器检查 / 已经过了。
+/// 只认 https 的 linovelib.com 页面：隐藏窗口刚建好时还是 about:blank（readyState 也是 complete），
+/// 换地址前的上一页、提交前的验证页都带 __megulitStale，这些都算还在加载，不能当成「通过」
 const INSPECT: &str = r#"(() => {
   try {
-    if (window.__megulitSubmitted || document.readyState !== 'complete') return { state: 'loading' };
+    if (location.protocol !== 'https:' || !/(^|\.)linovelib\.com$/.test(location.hostname)) return { state: 'loading' };
+    if (window.__megulitStale || document.readyState !== 'complete') return { state: 'loading' };
     const image = document.querySelector('#search-captcha, img[src*="checkcode"]');
     const input = document.querySelector('#search_code, input[name$="code"]');
     if (image && input) {
@@ -47,11 +50,30 @@ fn submit_script(code: &str) -> String {
   const input = document.querySelector('#search_code, input[name$="code"]');
   if (!input || !input.form) return false;
   input.value = {};
-  window.__megulitSubmitted = 1;
+  window.__megulitStale = 1;
   input.form.submit();
   return true;
 }})()"#, json!(code))
 }
+
+/// 换地址前给当前页做个记号，新页面加载好之前 INSPECT 都当它在加载
+const MARK_STALE: &str = r#"(() => { window.__megulitStale = 1; return true; })()"#;
+
+/// 书源设置里的 HTTP 代理（只有后台在代理线路上碰到验证页时才传进来）：隐藏窗口走同一个代理。
+/// WebView2 的代理按 profile 生效，走代理和直连各用一个 profile
+fn proxy_for(proxy: Option<&str>) -> Result<Option<tauri::Url>, String> {
+    let Some(text) = proxy.map(str::trim).filter(|text| !text.is_empty()) else { return Ok(None) };
+    let url: tauri::Url = text.parse().map_err(|_| "WEBNOVEL_BAD_PROXY".to_string())?;
+    if url.scheme() != "http" || url.host_str().is_none() { return Err("WEBNOVEL_BAD_PROXY".into()); }
+    Ok(Some(url))
+}
+
+fn profile_name(proxy: Option<&tauri::Url>) -> &'static str {
+    if proxy.is_some() { "linovelib-proxy-profile" } else { "linovelib-profile" }
+}
+
+/// 现在这个隐藏窗口用的代理；换了代理就要换窗口（profile 不同）
+static VIEW_PROXY: Mutex<Option<String>> = Mutex::new(None);
 
 fn allowed(url: &tauri::Url) -> bool {
     url.scheme() == "https" && url.host_str().is_some_and(|host| host == "linovelib.com" || host.ends_with(".linovelib.com"))
@@ -107,21 +129,33 @@ async fn finish(view: WebviewWindow, state: Value) -> Result<Value, String> {
     Ok(json!({ "state": "passed", "cookie": cookie }))
 }
 
-fn hidden_view(app: &tauri::AppHandle, url: tauri::Url) -> Result<WebviewWindow, String> {
+fn hidden_view(app: &tauri::AppHandle, url: tauri::Url, proxy: Option<tauri::Url>) -> Result<WebviewWindow, String> {
     let root = app.state::<crate::DesktopState>().root.clone();
-    tauri::WebviewWindowBuilder::new(app, LABEL, tauri::WebviewUrl::External(url))
+    let mut builder = tauri::WebviewWindowBuilder::new(app, LABEL, tauri::WebviewUrl::External(url))
         .title("哔哩轻小说 · 验证")
         .inner_size(480.0, 640.0).visible(false).focused(false).skip_taskbar(true)
         .user_agent(USER_AGENT)
-        .data_directory(crate::browser_profile(&root.join("cache"), "linovelib-profile", crate::single_instance::elevated()))
+        .data_directory(crate::browser_profile(&root.join("cache"), profile_name(proxy.as_ref()), crate::single_instance::elevated()))
         .on_navigation(allowed)
-        .on_new_window(|_, _| tauri::webview::NewWindowResponse::Deny)
-        .build().map_err(|error| error.to_string())
+        .on_new_window(|_, _| tauri::webview::NewWindowResponse::Deny);
+    if let Some(proxy) = proxy.clone() { builder = builder.proxy_url(proxy); }
+    let view = builder.build().map_err(|error| error.to_string())?;
+    if let Ok(mut current) = VIEW_PROXY.lock() { *current = proxy.map(|url| url.to_string()); }
+    Ok(view)
+}
+
+/// 关掉旧的隐藏窗口，等它真的没了（同一个标签才能重建）
+async fn close_view(app: &tauri::AppHandle) {
+    if let Some(view) = app.get_webview_window(LABEL) { let _ = view.close(); }
+    for _ in 0..40 {
+        if app.get_webview_window(LABEL).is_none() { return; }
+        pause(50).await;
+    }
 }
 
 /// operation：open（带 url）/ refresh / submit（带 code）/ close。返回 { state, image?, message?, cookie? }
 #[tauri::command]
-pub async fn linovelib_verify(window: WebviewWindow, operation: String, url: Option<String>, code: Option<String>) -> Result<Value, String> {
+pub async fn linovelib_verify(window: WebviewWindow, operation: String, url: Option<String>, code: Option<String>, proxy: Option<String>) -> Result<Value, String> {
     if window.label() != "main" { return Err("INVALID_HOME_WINDOW".into()); }
     let app = window.app_handle().clone();
     let existing = || app.get_webview_window(LABEL).ok_or_else(|| "WEBNOVEL_VERIFY_CLOSED".to_string());
@@ -129,9 +163,15 @@ pub async fn linovelib_verify(window: WebviewWindow, operation: String, url: Opt
         "open" => {
             let url: tauri::Url = url.as_deref().unwrap_or_default().parse().map_err(|_| "WEBNOVEL_BAD_ID".to_string())?;
             if !allowed(&url) { return Err("WEBNOVEL_BAD_ID".into()); }
+            let proxy = proxy_for(proxy.as_deref())?;
+            let same_proxy = VIEW_PROXY.lock().map(|current| *current == proxy.as_ref().map(|url| url.to_string())).unwrap_or(false);
             let view = match app.get_webview_window(LABEL) {
-                Some(view) => { view.navigate(url).map_err(|error| error.to_string())?; pause(300).await; view }
-                None => hidden_view(&app, url)?,
+                Some(view) if same_proxy => {
+                    evaluate(&view, MARK_STALE).await?;
+                    view.navigate(url).map_err(|error| error.to_string())?;
+                    view
+                }
+                _ => { close_view(&app).await; hidden_view(&app, url, proxy)? }
             };
             let state = settle(&view).await?;
             finish(view, state).await
@@ -177,6 +217,24 @@ mod tests {
         assert!(valid_code("a9Z3"));
         for code in ["", "abc'd", "12 34", "123456789", "验证"] { assert!(!valid_code(code), "{code}"); }
         assert_eq!(submit_script("ab12").matches("\"ab12\"").count(), 1);
+    }
+
+    #[test]
+    fn the_hidden_view_uses_the_book_source_http_proxy_in_its_own_profile() {
+        assert_eq!(proxy_for(None), Ok(None));
+        assert_eq!(proxy_for(Some("  ")), Ok(None));
+        let proxy = proxy_for(Some("http://127.0.0.1:7890")).unwrap().unwrap();
+        assert_eq!((proxy.host_str(), proxy.port()), (Some("127.0.0.1"), Some(7890)));
+        assert_eq!(profile_name(Some(&proxy)), "linovelib-proxy-profile");
+        assert_eq!(profile_name(None), "linovelib-profile");
+        for bad in ["ftp://127.0.0.1:21", "127.0.0.1:7890", "http://"] { assert!(proxy_for(Some(bad)).is_err(), "{bad}"); }
+    }
+
+    #[test]
+    fn the_page_check_only_trusts_a_loaded_linovelib_page() {
+        assert!(INSPECT.contains("location.protocol !== 'https:'"));
+        assert!(INSPECT.contains("window.__megulitStale"));
+        assert!(submit_script("ab12").contains("window.__megulitStale = 1"));
     }
 
     #[test]

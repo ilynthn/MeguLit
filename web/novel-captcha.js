@@ -7,14 +7,25 @@ import { importDialog } from './novel-import-dialog.js';
 
 export const isLinovelibChallenge = result => result?.error === 'WEBNOVEL_CHALLENGE' && /^https:\/\/(?:[\w-]+\.)?linovelib\.com\//.test(result.url || '');
 
-/* 返回 true：验证过了，可以重试；false：用户取消或站点要的不是图片验证码 */
-export async function solveLinovelibChallenge({ api, invoke, esc, w, url }) {
+/* 后台是走书源代理碰到验证页的，隐藏窗口也走同一个代理（代理地址读书源设置，和设置页同一个接口） */
+async function proxyFor(api, failure) {
+  if (!(failure.attempts || []).some(attempt => attempt.route === 'proxy' && attempt.reason === 'challenge')) return '';
+  return (await api('novel_source_config', { operation: 'get' })).proxy || '';
+}
+
+const CODE = /^[A-Za-z0-9]{1,8}$/;
+
+/* failure：书源服务给的 WEBNOVEL_CHALLENGE（带验证页地址和每条线路的结果）。
+   返回 true：验证过了，可以重试；false：用户取消或站点要的不是图片验证码 */
+export async function solveLinovelibChallenge({ api, invoke, esc, w, failure }) {
   const t = w.captcha;
   const dialog = importDialog({ esc, kicker: t.kicker, title: t.title });
   const verify = (operation, extra) => invoke('linovelib_verify', { operation, ...extra });
   let settled;
   const done = new Promise(resolve => { settled = resolve; });
   dialog.closed.then(() => { settled(false); void verify('close').catch(() => {}); });
+  /* 最近一张验证码图片：输入格式不对时只提示，图片留着 */
+  let image = '';
 
   function show(state) {
     if (state.state === 'passed') {
@@ -24,10 +35,11 @@ export async function solveLinovelibChallenge({ api, invoke, esc, w, url }) {
       return;
     }
     if (state.state !== 'captcha' && state.state !== 'captcha-invalid') { fail(null, t.blocked); return; }
+    image = state.image || image;
     const note = state.state === 'captcha-invalid' ? t.invalid : state.message || (state.retry ? t.wrong : '');
     const body = dialog.body(`<p class="rc-hint">${esc(t.hint)}</p>
       <form class="nv-captcha" data-captcha-form>
-        ${state.image ? `<img class="nv-captcha-image" src="${esc(state.image)}" alt="${esc(t.image)}" data-captcha-image>` : ''}
+        ${image ? `<img class="nv-captcha-image" src="${esc(image)}" alt="${esc(t.image)}" data-captcha-image>` : ''}
         <input class="nv-captcha-input" name="code" maxlength="8" autocomplete="off" autocapitalize="off" spellcheck="false" inputmode="latin" aria-label="${esc(t.input)}" placeholder="${esc(t.input)}" required>
         <button type="button" class="nw-link" data-captcha-refresh>${esc(t.refresh)}</button>
       </form>
@@ -36,6 +48,7 @@ export async function solveLinovelibChallenge({ api, invoke, esc, w, url }) {
     const submit = async () => {
       const code = form.elements.code.value.trim();
       if (!code) { form.elements.code.focus(); return; }
+      if (!CODE.test(code)) { show({ state: 'captcha-invalid' }); return; }
       dialog.busy(t.checking);
       next(verify('submit', { code }), true);
     };
@@ -57,6 +70,6 @@ export async function solveLinovelibChallenge({ api, invoke, esc, w, url }) {
 
   dialog.actions([{ label: t.cancel, dismiss: true }]);
   dialog.busy(t.loading);
-  next(verify('open', { url }), false);
+  next(proxyFor(api, failure).then(proxy => verify('open', { url: failure.url, proxy })), false);
   return done;
 }

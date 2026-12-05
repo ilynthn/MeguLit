@@ -302,7 +302,7 @@ export function mountWebNovel(host, { api, invoke, locale = 'zh', esc, toast, on
 
   const browse = url => api('novel_web_open', { url }).catch(() => toast(w.errors.WEBNOVEL_INTERNAL));
   /* 哔哩轻小说回了验证页：弹验证码小窗，用户填完返回 true，调用方重试一次 */
-  const verified = failure => Boolean(invoke && isLinovelibChallenge(failure)) && solveLinovelibChallenge({ api, invoke, esc, w, url: failure.url });
+  const verified = failure => Boolean(invoke && isLinovelibChallenge(failure)) && solveLinovelibChallenge({ api, invoke, esc, w, failure });
 
   async function searchFor(keyword) {
     const ticket = ++request;

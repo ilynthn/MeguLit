@@ -597,7 +597,7 @@ fn browser_profile(cache: &std::path::Path, name: &str, elevated: bool) -> PathB
 fn administrator_webview_does_not_open_an_existing_standard_profile() {
     let cache = std::env::temp_dir().join(format!("megulit-profiles-{}", std::process::id()));
     std::fs::create_dir_all(&cache).unwrap();
-    for name in ["webview-profile", "smoke-profile", "moji-web-profile", "kanji-go-profile", "linovelib-profile"] {
+    for name in ["webview-profile", "smoke-profile", "moji-web-profile", "kanji-go-profile", "linovelib-profile", "linovelib-proxy-profile"] {
         let ordinary = cache.join(name);
         assert_eq!(browser_profile(&cache, name, false), ordinary);
         // An unavailable profile must not stop the other integrity level from creating its data.

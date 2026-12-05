@@ -46,6 +46,8 @@ const captchaImage = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYA
 window.invokeMock = async (command, args) => {
   if (command !== 'linovelib_verify') return null;
   window.verifyCalls.push(args);
+  /* 和 linovelib_verify.rs 一样：字母数字以外的验证码不填，只回 captcha-invalid（不带图片） */
+  if (args.operation === 'submit' && !/^[A-Za-z0-9]{1,8}$/.test(args.code)) return { state: 'captcha-invalid' };
   if (args.operation === 'submit') return args.code === 'ab12' ? { state: 'passed', cookie: 'PHPSESSID=verified' } : { state: 'captcha', image: captchaImage };
   return args.operation === 'close' ? { state: 'closed' } : { state: 'captcha', image: captchaImage };
 };
@@ -62,7 +64,8 @@ const api = async (action, params = {}) => {
   if (action === 'novel_web_config' && params.operation === 'session') { window.challenge = false; return { saved: true }; }
   if (action === 'novel_web_work' && params.pair !== false && window.challenge) { const item = work(params.id);
     return { ja: { source: 'syosetu', id: item.id, title: item.title, author: item.author, chapters, url: '' }, zh: null, candidates: [], chapters: [], manual: false, shelfId: '',
-      zhError: { error: 'WEBNOVEL_CHALLENGE', attempts: [], url: 'https://www.linovelib.com/authorarticle/x.html' } }; }
+      zhError: { error: 'WEBNOVEL_CHALLENGE', attempts: [{ route: 'direct', state: 'failed', reason: 'timeout' }, { route: 'proxy', state: 'failed', reason: 'challenge' }], url: 'https://www.linovelib.com/authorarticle/x.html' } }; }
+  if (action === 'novel_source_config') return { proxy: 'http://127.0.0.1:7890', origin: '' };
   if (action === 'novel_web_work') {
     const gate = gates[params.pair === false ? 'toc' : 'zh'];
     if (gate) await gate.promise;
@@ -194,10 +197,15 @@ test('成为小说家吧作品：等待页有书名和两步进度、能取消�
       input: Boolean(dialog.querySelector('.nv-captcha-input')), refresh: dialog.querySelector('[data-captcha-refresh]').textContent,
       buttons: [...dialog.querySelectorAll('.nv-import-actions button')].map(button => button.textContent), iframes: dialog.querySelectorAll('iframe, webview').length };`),
   { kicker: '哔哩轻小说 · 验证', image: true, input: true, refresh: '换一张', buttons: ['取消', '确定'], iframes: 0 });
-  assert.deepEqual(await run('return verifyCalls;'), [{ operation: 'open', url: 'https://www.linovelib.com/authorarticle/x.html' }]);
+  assert.deepEqual(await run('return verifyCalls;'), [{ operation: 'open', url: 'https://www.linovelib.com/authorarticle/x.html', proxy: 'http://127.0.0.1:7890' }],
+    '后台走书源代理碰到的验证页，隐藏窗口也走同一个代理');
   await shot('after-captcha');
   await run('document.querySelector("[data-captcha-refresh]").click(); return true;');
   await until('verifyCalls.length === 2 && Boolean(document.querySelector(".nv-captcha-input"))');
+  /* 审查 #1904：输入里有字母数字以外的字，只提示格式，验证码图片留着，也不往页面里填 */
+  await run(`document.querySelector('.nv-captcha-input').value = '验证'; document.querySelector('.nv-import-dialog [data-import-action=confirm]').click(); return true;`);
+  await until('document.querySelector(".nv-import-dialog .rc-result")?.textContent === "验证码只有字母和数字"');
+  assert.deepEqual(await run(`return [Boolean(document.querySelector('.nv-import-dialog .nv-captcha-image')), verifyCalls.length];`), [true, 2], '图片还在，没提交');
   await run(`document.querySelector('.nv-captcha-input').value = 'zz99'; document.querySelector('.nv-import-dialog [data-import-action=confirm]').click(); return true;`);
   await until('document.querySelector(".nv-import-dialog .rc-result")?.textContent === "验证码不对，再看一次"');
   await run(`document.querySelector('.nv-captcha-input').value = 'ab12'; document.querySelector('.nv-import-dialog [data-import-action=confirm]').click(); return true;`);
