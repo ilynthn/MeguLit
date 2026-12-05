@@ -127,6 +127,7 @@ const kirikiri={
   for(const file of walk(dir,2,KS))out.set(path.basename(file).toLowerCase(),{name:path.basename(file),read:()=>fs.readFileSync(file)});
   return [...out.values()].sort((a,b)=>a.name.localeCompare(b.name));},
  archives:dir=>ksArchives(dir).flatMap(a=>xp3Scenes(a,KS)),
+ archiveEntries:file=>xp3Scenes(file,KS),archiveName:name=>/\.xp3$/i.test(name),
  sources:dir=>[...ksArchives(dir),...walk(dir,2,KS)],
  parse:parseKs,test:KS,
  /* S9 a Chinese patch.xp3 over the Japanese data.xp3: the Japanese scene under each patched one (layerOriginal) */
@@ -252,6 +253,7 @@ const artemis={
   for(const file of artemisLoose(dir,pfs))out.set(path.basename(file).toLowerCase(),{name:path.basename(file),read:()=>fs.readFileSync(file)});
   return [...out.values()].sort((a,b)=>a.name.localeCompare(b.name));},
  archives:dir=>fs.readdirSync(dir).filter(isPfs).flatMap(a=>pfsScenes(path.join(dir,a))),
+ archiveEntries:pfsScenes,archiveName:isPfs,
  sources(dir){const pfs=fs.readdirSync(dir).filter(isPfs);return [...pfs.map(f=>path.join(dir,f)),...artemisLoose(dir,pfs)];},
  parse:parseArtemis,test:AST,
  // E352: a multilingual release carries its own Chinese; other games fall back to the usual patch overlay.
@@ -453,7 +455,7 @@ function serialTranslations(scene,table,layout){
  });
 }
 const siglus={
- id:'siglus',hint:'dat\*.dbs',
+ id:'siglus',hint:'dat/*.dbs',
  scenes(dir){const d=siglusDat(dir);if(!d)return [];return fs.readdirSync(d).filter(DBS).sort().map(f=>({name:f,read:()=>fs.readFileSync(path.join(d,f))}));},
  archives:()=>[],sources:dir=>{const d=siglusDat(dir);if(!d)return [];const pck=dbsSceneFile(dir);return [...fs.readdirSync(d).filter(DBS).map(f=>path.join(d,f)),...(pck?[pck]:[])];},
  annotate(dir,list){
@@ -512,12 +514,18 @@ const siglus={
   return out;},
  patchLines(base,found){
   const dirs=[...new Set(found.dirs.flatMap(d=>[d,path.join(d,'dat'),path.join(d,'.megulit-japanese','dat')]))];let any=false;
+  const tables=dirs.flatMap(dir=>{
+   try{return [new Map(fs.readdirSync(dir,{withFileTypes:true}).filter(e=>e.isFile()&&/\.dbs(?:\.bak)?$/i.test(e.name)).map(e=>[e.name.toLowerCase(),path.join(dir,e.name)]))];}
+   catch{return [];}
+  });
   const list=base.map(item=>{
    const scene=interfaceDbsName(item.name)?{...item,scope:'interface'}:item,stem=scene.name.replace(/\.dbs$/i,'');
    let keyedLines;
    const patchFiles=[];
-   for(const d of dirs)for(const name of [scene.name,...CHINESE_DBS_TWINS.map(suffix=>stem+'_'+suffix+'.dbs')]){
-    const patchFile=path.join(d,name);let table;try{table=dbsTable(fs.readFileSync(patchFile));}catch{continue;}
+   const names=[scene.name,...CHINESE_DBS_TWINS.map(suffix=>stem+'_'+suffix+'.dbs')];
+   for(const files of tables)for(const name of names)for(const filename of [name,name+'.bak']){
+    const patchFile=files.get(filename.toLowerCase());if(!patchFile)continue;
+    let table;try{table=dbsTable(fs.readFileSync(patchFile));}catch{continue;}
     const verified=serialTranslations(scene,table,scene.layout);
     if(verified){
      // A partially restored table and its backup can contain different surviving slots.

@@ -66,6 +66,16 @@ test('KiriKiri: a patched file with other commands is not used',async()=>{
  const r=await ot.autoPatch(data,db,'1',{drives:false,force:true});assert.ok(r.notFound,JSON.stringify(r));
 });
 
+test('a KiriKiri translation archive left beside the game as .xp3.bak supplies its matching scene',async t=>{
+ const {db,data,exe}=setup(game=>{
+  fs.writeFileSync(path.join(game,'first.ks'),ksJa);
+  writeXp3(path.join(game,'patch.xp3.bak'),[['scenario/first.ks',Buffer.from('\ufeff'+ksZh,'utf16le')]]);
+ });
+ t.after(()=>{db.close();fs.rmSync(path.dirname(data),{recursive:true,force:true});});
+ await ot.autoPatch(data,db,'1',{drives:false});
+ assert.equal(ot.provider(data,exe)?.resolve('そうだね、散歩に行こうか。').translation,'是啊，去散步吧。');
+});
+
 test('Artemis: pf8 archive (SHA-1 keyed) with .ast scripts',async()=>{
  const ast=t=>`astver = 2.0\nast = {\n block_00000 = {\n  {"bg", file="room"},\n  text = {\n   vo = {{"vo", file="haru_001"}},\n   ja = {{"${t[0]}"}},\n  },\n  {"se", file="door"},\n  text = { ja = {{"${t[1]}"}} },\n  linknext = "block_00001",\n },\n}\n`;
  const {db,data,exe}=setup((game,patch)=>{writePf8(path.join(game,'script.pfs'),[['script\\001.ast',ast(['おはよう、今日はいい天気だね。','そうだね、散歩に行こうか。'])]]);
