@@ -76,7 +76,7 @@ export async function renderSettings({main,api,invoke,text,locale,esc,toast,head
   toast,heading,basicSettings,isCurrent,onSaved,onProfileClose,section:button.dataset.section,setSection,profile,setProfile}).catch(()=>toast(text.serviceFailed));});
  const search=mountSettingsSearch({content,data,text,locale,esc,navigate:async item=>{setSection(item.scope);await renderSettings({main,api,invoke,text,locale,esc,
   toast,heading,basicSettings,isCurrent,onSaved,onProfileClose,section:item.scope,setSection,profile,setProfile});const area=main.querySelector('.settings-content');const field=area.querySelector('form')?.elements.namedItem(item.key);
-  if(field){const row=field.closest('.settings-row'),page=row?.closest('[data-page-panel]');if(page)area.querySelector(`[data-page="${page.dataset.pagePanel}"]`)?.click();
+  if(field){const row=field.closest('.settings-row'),page=row?.closest('[data-page-panel]');row?.closest('details')?.setAttribute('open','');if(page)area.querySelector(`[data-page="${page.dataset.pagePanel}"]`)?.click();
   if(item.scope==='dictionary'&&item.key.startsWith('lookupProfiles.')){const provider=area.querySelector('[name=lookupProvider]');provider.value=item.key.split('.')[1];
   provider.dispatchEvent(new Event('change',{bubbles:true}));}if(row?.dataset.unavailable==='true')area.querySelector('[data-kind=api]')?.click();row?.scrollIntoView({
   block:'center'});}else area.querySelector('.background-tools,.panel')?.scrollIntoView({block:'start'});}});
@@ -217,7 +217,7 @@ function mountHiddenGames({content,api,locale,esc,toast,onSaved,text}){
 
 // E261: frosted-glass options live in General → Appearance; they are still stored in the background scope
 function mountGlassSettings({body,data,locale,esc,api,toast,text,main,onSaved}){
- const panel=body.querySelectorAll('.panel')[1];if(!panel)return;const values={...data.values.background};
+ const panel=body.querySelector('[data-more-appearance]');if(!panel)return;const values={...data.values.background};
  const fields=data.fields.filter(f=>f.scope==='background'&&f.key.startsWith('glass'));
  for(const field of fields){const value=values[field.key];const row=document.createElement('label');row.className='settings-row';
   const control=field.type==='boolean'?`<input class="switch" type="checkbox" form="megulit-glass-detached" name="bg-${field.key}" ${value?'checked':''}>`:`<span class="setting-slider"><input type="range" form="megulit-glass-detached" name="bg-${field.key}" min="${field.min}" max="${field.max}" step="1" value="${esc(value)}" aria-label="${esc(field.label[locale])}"><input type="number" data-glass-number form="megulit-glass-detached" min="${field.min}" max="${field.max}" step="1" value="${esc(value)}" aria-label="${esc(field.label[locale])}"></span>`;

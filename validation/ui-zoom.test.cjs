@@ -61,10 +61,12 @@ test('legacy homeFontScale keeps the settings number input valid',{skip:!hasEdge
     return value;
    };
    await window.__megulitTest.navigate('settings');
-   const input=await wait(()=>document.querySelector('[data-basic-slider="homeFontScale"]'),'the scale input');
-   return {value:input.valueAsNumber,stepMismatch:input.validity.stepMismatch};
+   const input=await wait(()=>document.querySelector('#settings-form [name="homeFontScale"]'),'the scale input');
+   /* 2026-12-06 the size is a segmented switch over the same stored value */
+   const chosen=document.querySelector('[data-ui-scale][aria-checked="true"]');
+   return {value:input.valueAsNumber,stepMismatch:input.validity.stepMismatch,chosen:Number(chosen?.dataset.uiScale)};
   })()`);
   results.push({legacy,...result});
  }
- assert.deepEqual(results,cases.map(([legacy,value])=>({legacy,value,stepMismatch:false})));
+ assert.deepEqual(results,cases.map(([legacy,value])=>({legacy,value,stepMismatch:false,chosen:value})));
 });

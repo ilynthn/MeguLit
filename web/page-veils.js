@@ -1,20 +1,96 @@
-/* Pages drawn with the striped glass layer over the user's own wallpaper. Each page keeps its own glass opacity,
-   stripe strength and blur, adjustable in Settings → Appearance and home. A new page in the same style only needs
-   a row here and in services/store.cjs PAGE_VEILS. */
+/* Pages drawn with the striped glass layer over the user's own wallpaper. One global look (a preset or the user's own
+   values) covers every page; a page can leave it and keep its own opacity, stripe strength and blur. Settings →
+   Appearance and home draws both. A new page in the same style only needs a row here and in services/store.cjs PAGE_VEILS. */
 export const PAGE_VEILS=[
  {key:'home',route:'home',a:.35,s:0,b:14,label:{zh:'首页',en:'Home',ja:'ホーム'}},
  {key:'detail',route:'game',a:.25,s:0,b:8,label:{zh:'作品详情',en:'Game detail',ja:'作品詳細'}},
  {key:'leaderboard',route:'leaderboard',a:.3,s:0,b:10,label:{zh:'社区',en:'Community',ja:'コミュニティ'}},
  {key:'history',route:'history',a:.3,s:0,b:10,label:{zh:'历史',en:'History',ja:'履歴'}}
 ];
+/* 标准 is each page's own default above; the others give every page the same values */
+export const VEIL_PRESETS={clear:{a:.15,s:0,b:6},standard:null,rich:{a:.5,s:.12,b:18}};
+export const VEIL_PRESET_IDS=['clear','standard','rich','custom'];
+export const VEIL_CUSTOM_DEFAULT={a:.3,s:0,b:10};
 const PARTS=[['a',1],['s',1],['b',40]];
 /* 2026-11-11 every other page (library, learning, daily, tools, settings, about) stands on the same glass at its default strength */
+const PAGE_DEFAULT={a:.3,s:0,b:10};
 export const stageFor=route=>PAGE_VEILS.find(p=>p.route===route)?.key||'page';
-export function veilOf(prefs,key){const d=PAGE_VEILS.find(p=>p.key===key);if(!d)return null;const v=(prefs?.pageVeils||{})[key]||{};const n=(x,f)=>Number.isFinite(Number(x))&&x!==''&&x!=null?Number(x):f;return {a:n(v.a,d.a),s:n(v.s,d.s),b:n(v.b,d.b)};}
+const num=(x,f)=>Number.isFinite(Number(x))&&x!==''&&x!=null?Number(x):f;
+const triple=(v,d)=>({a:num(v?.a,d.a),s:num(v?.s,d.s),b:num(v?.b,d.b)});
+export const veilPreset=prefs=>VEIL_PRESET_IDS.includes(prefs?.pageVeilPreset)?prefs.pageVeilPreset:'standard';
+export const veilOwnPages=prefs=>Array.isArray(prefs?.pageVeilOwn)?prefs.pageVeilOwn.filter(k=>PAGE_VEILS.some(p=>p.key===k)):[];
+/* what the global look gives one page (or the other pages, key 'page'); null leaves the stylesheet default */
+export function globalVeil(prefs,key){const preset=veilPreset(prefs),d=PAGE_VEILS.find(p=>p.key===key);
+ if(preset==='custom')return triple(prefs?.pageVeilCustom,VEIL_CUSTOM_DEFAULT);if(VEIL_PRESETS[preset])return {...VEIL_PRESETS[preset]};return d?{a:d.a,s:d.s,b:d.b}:null;}
+export function veilOf(prefs,key){const d=PAGE_VEILS.find(p=>p.key===key);if(d&&veilOwnPages(prefs).includes(key))return triple((prefs?.pageVeils||{})[key],d);return globalVeil(prefs,key);}
 export function applyVeil(prefs,key=document.documentElement.dataset.stage){const v=veilOf(prefs,key),r=document.documentElement.style;if(!v){for(const k of ['--glass-a','--glass-s','--glass-b'])r.removeProperty(k);return;}r.setProperty('--glass-a',v.a);r.setProperty('--glass-s',v.s);r.setProperty('--glass-b',v.b+'px');}
+
+const WORDS={
+ zh:{title:'页面玻璃',help:'压在页面背景上的半透明玻璃：不透明度、扫描条纹、玻璃后面的模糊。所有页面默认跟随这里',clear:'清透',standard:'标准',rich:'浓郁',custom:'自定义',
+  clearHint:'背景更透',standardHint:'各页默认',richHint:'更沉、带条纹',customHint:'自己调',a:'不透明度',s:'条纹',b:'模糊',perPage:'按页面单独调整',perPageHint:'某一页想和别的页不一样时再开',
+  own:n=>`${n} 个页面单独调整`,follow:'跟随全局',followHint:'关掉后这一页用下面自己的数值',sample:'あ'},
+ en:{title:'Page glass',help:'The translucent glass over each page’s background: opacity, scan lines and the blur behind it. Every page follows this unless set on its own',clear:'Clear',standard:'Standard',rich:'Rich',custom:'Custom',
+  clearHint:'More background',standardHint:'Each page’s default',richHint:'Deeper, with lines',customHint:'Your own',a:'Opacity',s:'Lines',b:'Blur',perPage:'Adjust pages separately',perPageHint:'Only when one page should look different',
+  own:n=>n===1?'1 page set on its own':`${n} pages set on their own`,follow:'Follow global',followHint:'Off: this page uses its own values below',sample:'あ'},
+ ja:{title:'ページのガラス',help:'各ページの背景に重ねる半透明のガラス：濃さ、走査線、奥のぼかし。どのページも基本はここに従います',clear:'クリア',standard:'標準',rich:'濃いめ',custom:'カスタム',
+  clearHint:'背景を透かす',standardHint:'各ページの既定',richHint:'深め・走査線あり',customHint:'自分で調整',a:'濃さ',s:'走査線',b:'ぼかし',perPage:'ページごとに調整',perPageHint:'特定のページだけ変えたいときに',
+  own:n=>`${n} ページを個別に調整中`,follow:'全体に従う',followHint:'オフにするとこのページは下の値を使います',sample:'あ'}};
+export const veilWords=locale=>WORDS[locale]||WORDS.zh;
+const fmt=(part,v)=>part==='b'?`${Math.round(v)} px`:`${Math.round(v*100)}%`;
+const pos=(part,v)=>part==='b'?v/40*100:v*100;
+/* A compact slider: the range carries no name, the hidden number field holds the stored value, and the value sits in a
+   small pill beside the track that takes typed input. */
+export function pillSliderHTML({name,part,value,label,disabled=false}){const max=part==='b'?40:1;
+ return `<span class="setting-slider pill-slider" data-pill-slider data-part="${part}"><input type="range" min="0" max="100" step="1" value="${Math.round(pos(part,value))}" aria-label="${label}" style="--fill:${pos(part,value)}%" ${disabled?'disabled':''}><input class="value-pill" inputmode="decimal" value="${fmt(part,value)}" aria-label="${label}" ${disabled?'disabled':''}><input type="number" hidden name="${name}" min="0" max="${max}" step="any" value="${value}" ${disabled?'disabled':''}></span>`;}
+export function setPillSlider(el,value,disabled){const part=el.dataset.part,[range,pill,field]=el.querySelectorAll('input');if(value!=null){field.value=String(value);range.value=String(Math.round(pos(part,value)));pill.value=fmt(part,value);range.style.setProperty('--fill',pos(part,value)+'%');}
+ if(disabled!=null){for(const i of [range,pill,field])i.disabled=disabled;el.classList.toggle('is-off',disabled);}}
+export function bindPillSlider(el){const part=el.dataset.part,[range,pill,field]=el.querySelectorAll('input');
+ const commit=(v,type)=>{const max=part==='b'?40:1,next=Math.max(0,Math.min(max,Number(v.toFixed(part==='b'?0:2))));setPillSlider(el,next);field.dispatchEvent(new Event(type,{bubbles:true}));};
+ range.addEventListener('input',e=>{e.stopPropagation();commit(part==='b'?Number(range.value)/100*40:Number(range.value)/100,'input');});
+ range.addEventListener('change',e=>{e.stopPropagation();field.dispatchEvent(new Event('change',{bubbles:true}));});
+ pill.addEventListener('focus',()=>pill.select());pill.addEventListener('input',e=>e.stopPropagation());
+ pill.addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();pill.blur();}if(e.key==='Escape'){setPillSlider(el,Number(field.value));pill.blur();}});
+ pill.addEventListener('change',e=>{e.stopPropagation();const raw=parseFloat(String(pill.value).replace(',','.'));if(!Number.isFinite(raw)){setPillSlider(el,Number(field.value));return;}
+  commit(part==='b'?raw:(raw>1||/%/.test(pill.value)?raw/100:raw),'change');});}
+const previewHTML=(v,label,hint,id,active)=>`<button type="button" class="veil-preset${active?' active':''}" data-veil-preset="${id}" aria-pressed="${active}"><span class="veil-sample" style="--va:${v.a};--vs:${v.s};--vb:${v.b}px"><i></i><b>${WORDS.zh.sample}</b></span><span class="veil-preset-name">${label}</span><small>${hint}</small></button>`;
 export function veilSettingsHTML(prefs,locale){
- const t={zh:{title:'页面玻璃条纹层',help:'压在每个页面背景上的半透明玻璃层：不透明度、扫描条纹的强度、玻璃后面的模糊',a:'玻璃层不透明度',s:'条纹强度',b:'模糊（像素）'},en:{title:'Page glass layer',help:'The translucent striped glass over each page’s background: its opacity, how strong the scan lines are, and the blur behind it',a:'Glass opacity',s:'Stripe strength',b:'Blur (px)'},ja:{title:'ページのガラス層',help:'各ページの背景に重ねる半透明のガラス層：濃さ、走査線の強さ、奥のぼかし',a:'ガラスの濃さ',s:'走査線の強さ',b:'ぼかし（px）'}}[locale]||{};
- const row=(p,part,max)=>{const v=veilOf(prefs,p.key)[part],name=`veil_${p.key}_${part}`,label=`${p.label[locale]||p.label.zh} · ${t[part]}`;return `<label class="settings-row veil-row"><div><div class="settings-label">${label}</div></div><span class="setting-slider"><input type="range" name="${name}" min="0" max="${max}" step="any" value="${v}"><input type="number" data-basic-slider="${name}" min="0" max="${max}" step="any" value="${v}" aria-label="${label}"></span></label>`;};
- return `<div class="settings-row veil-head"><div><div class="settings-label">${t.title}</div><div class="settings-help">${t.help}</div></div></div>${PAGE_VEILS.map(p=>PARTS.map(([part,max])=>row(p,part,max)).join('')).join('')}`;
+ const t=veilWords(locale),preset=veilPreset(prefs),own=veilOwnPages(prefs),custom=triple(prefs?.pageVeilCustom,VEIL_CUSTOM_DEFAULT),home=PAGE_VEILS[0];
+ const cards=VEIL_PRESET_IDS.map(id=>{const v=id==='custom'?custom:id==='standard'?home:VEIL_PRESETS[id];return previewHTML(v,t[id],t[id+'Hint'],id,id===preset);}).join('');
+ const globalRows=PARTS.map(([part])=>`<label class="veil-field"><span>${t[part]}</span>${pillSliderHTML({name:`pageVeilCustom_${part}`,part,value:custom[part],label:`${t.custom} · ${t[part]}`})}</label>`).join('');
+ const tabs=PAGE_VEILS.map((p,i)=>`<button type="button" role="tab" data-veil-page="${p.key}" aria-selected="${i===0}" class="${own.includes(p.key)?'is-own':''}">${p.label[locale]||p.label.zh}</button>`).join('');
+ const pages=PAGE_VEILS.map((p,i)=>{const mine=own.includes(p.key),v=veilOf(prefs,p.key),name=p.label[locale]||p.label.zh;
+  return `<div class="veil-page" data-veil-page-panel="${p.key}" ${i?'hidden':''}><label class="veil-follow"><span><b class="veil-follow-name">${t.follow}</b><small class="settings-help">${t.followHint}</small></span><input type="checkbox" class="switch" name="veilFollow_${p.key}" ${mine?'':'checked'} aria-label="${name} · ${t.follow}"></label>
+   <div class="veil-fields">${PARTS.map(([part])=>`<label class="veil-field"><span>${t[part]}</span>${pillSliderHTML({name:`veil_${p.key}_${part}`,part,value:v[part],label:`${name} · ${t[part]}`,disabled:!mine})}</label>`).join('')}</div></div>`;}).join('');
+ return `<div class="settings-row veil-block" data-veil-settings><div class="veil-head"><div class="settings-label">${t.title}</div><div class="settings-help">${t.help}</div></div>
+  <input type="hidden" name="pageVeilPreset" value="${preset}"><div class="veil-presets" role="radiogroup" aria-label="${t.title}">${cards}</div>
+  <div class="veil-custom" data-veil-custom ${preset==='custom'?'':'hidden'}>${globalRows}</div>
+  <details class="veil-pages" ${own.length?'open':''}><summary><span>${t.perPage}</span><small class="settings-help" data-veil-own-count>${own.length?t.own(own.length):t.perPageHint}</small></summary>
+   <div class="veil-tabs" role="tablist">${tabs}</div>${pages}</details></div>`;
 }
-export function veilsFromForm(form,prefs){const out={};for(const p of PAGE_VEILS){const cur=veilOf(prefs,p.key),v={};for(const [part] of PARTS){const el=form.elements[`veil_${p.key}_${part}`];v[part]=el?Number(el.value):cur[part];}out[p.key]=v;}return out;}
+/* the glass settings as the form now has them, for the live preview */
+export function veilPrefsFromForm(form,prefs){const read=name=>{const el=form.elements[name];return el?Number(el.value):undefined;};
+ const pageVeilPreset=VEIL_PRESET_IDS.includes(form.elements.pageVeilPreset?.value)?form.elements.pageVeilPreset.value:veilPreset(prefs);
+ const pageVeilCustom=triple({a:read('pageVeilCustom_a'),s:read('pageVeilCustom_s'),b:read('pageVeilCustom_b')},triple(prefs?.pageVeilCustom,VEIL_CUSTOM_DEFAULT));
+ const pageVeilOwn=PAGE_VEILS.filter(p=>{const el=form.elements[`veilFollow_${p.key}`];return el?!el.checked:veilOwnPages(prefs).includes(p.key);}).map(p=>p.key);
+ const pageVeils={};for(const p of PAGE_VEILS){const cur=triple((prefs?.pageVeils||{})[p.key],p),v={};for(const [part] of PARTS){const r=read(`veil_${p.key}_${part}`);v[part]=Number.isFinite(r)?r:cur[part];}pageVeils[p.key]=v;}
+ return {pageVeilPreset,pageVeilCustom,pageVeilOwn,pageVeils};}
+/* wires the block: preset cards, the custom row, page tabs and each page's follow switch. onPreview(key) shows one page's
+   glass behind the settings while it is being adjusted. */
+export function bindVeilSettings(form,prefs,locale,onPreview=()=>{}){const root=form.querySelector('[data-veil-settings]');if(!root)return;const t=veilWords(locale);
+ root.querySelectorAll('[data-pill-slider]').forEach(bindPillSlider);
+ const presetField=form.elements.pageVeilPreset,custom=root.querySelector('[data-veil-custom]');
+ const paintCustom=()=>{const v=veilPrefsFromForm(form,prefs).pageVeilCustom,s=root.querySelector('[data-veil-preset=custom] .veil-sample');s.style.setProperty('--va',v.a);s.style.setProperty('--vs',v.s);s.style.setProperty('--vb',v.b+'px');};
+ const followers=()=>{const now=veilPrefsFromForm(form,prefs);for(const p of PAGE_VEILS){if(now.pageVeilOwn.includes(p.key))continue;const g=globalVeil(now,p.key);
+  root.querySelectorAll(`[data-veil-page-panel="${p.key}"] [data-pill-slider]`).forEach(el=>setPillSlider(el,g[el.dataset.part]));}};
+ root.querySelectorAll('[data-veil-preset]').forEach(button=>button.addEventListener('click',()=>{presetField.value=button.dataset.veilPreset;
+  root.querySelectorAll('[data-veil-preset]').forEach(b=>{const on=b===button;b.classList.toggle('active',on);b.setAttribute('aria-pressed',String(on));});
+  custom.hidden=presetField.value!=='custom';followers();onPreview('page');presetField.dispatchEvent(new Event('change',{bubbles:true}));}));
+ custom.addEventListener('input',()=>{paintCustom();followers();onPreview('page');});
+ const show=key=>{root.querySelectorAll('[data-veil-page]').forEach(b=>b.setAttribute('aria-selected',String(b.dataset.veilPage===key)));root.querySelectorAll('[data-veil-page-panel]').forEach(p=>p.hidden=p.dataset.veilPagePanel!==key);};
+ root.querySelectorAll('[data-veil-page]').forEach(b=>b.addEventListener('click',()=>{show(b.dataset.veilPage);onPreview(b.dataset.veilPage);}));
+ const count=root.querySelector('[data-veil-own-count]');
+ for(const p of PAGE_VEILS){const panel=root.querySelector(`[data-veil-page-panel="${p.key}"]`),box=form.elements[`veilFollow_${p.key}`];
+  box.addEventListener('change',()=>{panel.querySelectorAll('[data-pill-slider]').forEach(el=>setPillSlider(el,null,box.checked));if(box.checked)followers();
+   root.querySelector(`[data-veil-page="${p.key}"]`).classList.toggle('is-own',!box.checked);const n=veilPrefsFromForm(form,prefs).pageVeilOwn.length;count.textContent=n?t.own(n):t.perPageHint;onPreview(p.key);});
+  panel.addEventListener('input',e=>{if(e.target!==box)onPreview(p.key);});}
+}

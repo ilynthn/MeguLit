@@ -284,6 +284,16 @@ function activeOnDay(session, start, end) {
 function cleanHomeShowcase(value){const v=value&&typeof value==='object'?value:{},ids=list=>Array.isArray(list)?[...new Set(list.filter(x=>typeof x==='string'&&x.length<200))].slice(0,500):[];return {mode:v.mode==='pick'?'pick':'auto',order:ids(v.order),pinned:ids(v.pinned),hidden:ids(v.hidden)};}
 /* defaults for each page's veil (web/page-veils.js lists the same pages) */
 const PAGE_VEILS={home:{a:.35,s:0,b:14},detail:{a:.25,s:0,b:8},leaderboard:{a:.3,s:0,b:10},history:{a:.3,s:0,b:10}};
+/* 2026-12-06 one global look for the page glass (a preset or the user's own values); a page listed in pageVeilOwn keeps its own
+   pageVeils values. Preferences from before this have no pageVeilOwn: every page whose stored values differ from its
+   default was set by hand, so it keeps them as its own and the rest follow the global look (标准 = the old defaults). */
+const VEIL_PRESETS=['clear','standard','rich','custom'],VEIL_CUSTOM={a:.3,s:0,b:10};
+function cleanVeil(v,d){const n=(x,f,max)=>Number.isFinite(x)?Math.max(0,Math.min(max,x)):f;const o=v&&typeof v==='object'?v:{};return {a:n(o.a,d.a,1),s:n(o.s,d.s,1),b:n(o.b,d.b,40)};}
+function cleanVeilOwn(p){
+  if(Array.isArray(p.pageVeilOwn))return Object.keys(PAGE_VEILS).filter(k=>p.pageVeilOwn.includes(k));
+  const stored=p.pageVeils&&typeof p.pageVeils==='object'?p.pageVeils:{};
+  return Object.entries(PAGE_VEILS).filter(([k,d])=>{if(!stored[k]||typeof stored[k]!=='object')return false;const v=cleanVeil(stored[k],d);return v.a!==d.a||v.s!==d.s||v.b!==d.b;}).map(([k])=>k);
+}
 function normalizeHomeFontScale(value) {
   if (!Number.isFinite(value)) return 1;
   const clamped = Math.max(0.85, Math.min(1.3, value));
@@ -294,7 +304,7 @@ function normalizeHomeFontScale(value) {
 function publicPreferences(root) {
   const p=readJSON(path.join(root,'data','preferences.json'));
   const veil=(v,d,max)=>Number.isFinite(v)?Math.max(0,Math.min(max,v)):d;
-  return { homeShowcase:cleanHomeShowcase(p.homeShowcase), pageVeils:Object.fromEntries(Object.entries(PAGE_VEILS).map(([k,d])=>{const v=p.pageVeils&&typeof p.pageVeils==='object'&&p.pageVeils[k]||{};return [k,{a:veil(v.a,d.a,1),s:veil(v.s,d.s,1),b:veil(v.b,d.b,40)}];})), language:['zh','ja','en'].includes(p.language)?p.language:'zh', accent:/^#[0-9a-f]{6}$/i.test(p.accent)?p.accent:'#ad1539',closeToTray:p.closeToTray!==false,closeAsk:p.closeAsk!==false,glow:p.glow!==false,homeFontScale:normalizeHomeFontScale(p.homeFontScale),glowSpeed:Number.isFinite(p.glowSpeed)?Math.max(.25,Math.min(3,p.glowSpeed)):1,goldColor:/^#[0-9a-f]{6}$/i.test(p.goldColor)?p.goldColor:'',barColor:/^#[0-9a-f]{6}$/i.test(p.barColor)?p.barColor:'#1a1110',glassColor:/^#[0-9a-f]{6}$/i.test(p.glassColor)?p.glassColor:'',username:typeof p.username==='string'?p.username.slice(0,80):'',themeMode:['dark','black','light'].includes(p.themeMode)?p.themeMode:'dark',fontFamily:typeof p.fontFamily==='string'?p.fontFamily.slice(0,120):'',homeBackground:typeof p.homeBackground==='string'&&(p.homeBackground||p.defaultBackground110)?p.homeBackground:'background.jpg',backgroundDim:Math.max(0,Math.min(1,Number(p.backgroundDim ?? .78))),defaultBackground110:p.defaultBackground110===true,accentPresets:cleanAccentPresets(p.accentPresets) };
+  return { homeShowcase:cleanHomeShowcase(p.homeShowcase), pageVeils:Object.fromEntries(Object.entries(PAGE_VEILS).map(([k,d])=>{const v=p.pageVeils&&typeof p.pageVeils==='object'&&p.pageVeils[k]||{};return [k,{a:veil(v.a,d.a,1),s:veil(v.s,d.s,1),b:veil(v.b,d.b,40)}];})), pageVeilPreset:VEIL_PRESETS.includes(p.pageVeilPreset)?p.pageVeilPreset:'standard', pageVeilCustom:cleanVeil(p.pageVeilCustom,VEIL_CUSTOM), pageVeilOwn:cleanVeilOwn(p), language:['zh','ja','en'].includes(p.language)?p.language:'zh', accent:/^#[0-9a-f]{6}$/i.test(p.accent)?p.accent:'#ad1539',closeToTray:p.closeToTray!==false,closeAsk:p.closeAsk!==false,glow:p.glow!==false,homeFontScale:normalizeHomeFontScale(p.homeFontScale),glowSpeed:Number.isFinite(p.glowSpeed)?Math.max(.25,Math.min(3,p.glowSpeed)):1,goldColor:/^#[0-9a-f]{6}$/i.test(p.goldColor)?p.goldColor:'',barColor:/^#[0-9a-f]{6}$/i.test(p.barColor)?p.barColor:'#1a1110',glassColor:/^#[0-9a-f]{6}$/i.test(p.glassColor)?p.glassColor:'',username:typeof p.username==='string'?p.username.slice(0,80):'',themeMode:['dark','black','light'].includes(p.themeMode)?p.themeMode:'dark',fontFamily:typeof p.fontFamily==='string'?p.fontFamily.slice(0,120):'',homeBackground:typeof p.homeBackground==='string'&&(p.homeBackground||p.defaultBackground110)?p.homeBackground:'background.jpg',backgroundDim:Math.max(0,Math.min(1,Number(p.backgroundDim ?? .78))),defaultBackground110:p.defaultBackground110===true,accentPresets:cleanAccentPresets(p.accentPresets) };
 }
 // User-saved accent colours, newest first; the oldest drops off past eight.
 function cleanAccentPresets(list){return [...new Set((Array.isArray(list)?list:[]).filter(v=>/^#[0-9a-f]{6}$/i.test(v)).map(v=>v.toLowerCase()))].slice(0,8);

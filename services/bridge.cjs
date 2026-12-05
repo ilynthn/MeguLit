@@ -98,6 +98,14 @@ function savePreferences(request) {
    if(patch.pageVeils&&typeof patch.pageVeils==='object')for(const [page,v] of Object.entries(patch.pageVeils))if(v&&typeof v==='object'){take(page,'a',v.a);take(page,'s',v.s);take(page,'b',v.b);}
    for(const [key,value] of Object.entries(patch)){const m=/^veil_([a-z]{1,24})_(a|s|b)$/.exec(key);if(m)take(m[1],m[2],value);}
    if(touched)next.pageVeils=veils;}
+  /* the global page glass: a preset, the custom values, and which pages leave it (veilFollow_<page> false = its own values) */
+  if(['clear','standard','rich','custom'].includes(patch.pageVeilPreset))next.pageVeilPreset=patch.pageVeilPreset;
+  {const custom={...(current.pageVeilCustom||{})},src=patch.pageVeilCustom&&typeof patch.pageVeilCustom==='object'?patch.pageVeilCustom:{};let touched=false;
+   for(const part of ['a','s','b']){const value=Number.isFinite(patch['pageVeilCustom_'+part])?patch['pageVeilCustom_'+part]:src[part];if(Number.isFinite(value)){custom[part]=Math.max(0,Math.min(part==='b'?40:1,value));touched=true;}}
+   if(touched)next.pageVeilCustom=custom;}
+  {const own=new Set(Array.isArray(patch.pageVeilOwn)?patch.pageVeilOwn:current.pageVeilOwn||[]);let touched=Array.isArray(patch.pageVeilOwn);
+   for(const [key,value] of Object.entries(patch)){const m=/^veilFollow_([a-z]{1,24})$/.exec(key);if(m&&typeof value==='boolean'){value?own.delete(m[1]):own.add(m[1]);touched=true;}}
+   if(touched)next.pageVeilOwn=Object.keys(next.pageVeils||current.pageVeils||{}).filter(k=>own.has(k));}
   if(patch.homeShowcase&&typeof patch.homeShowcase==='object')next.homeShowcase=store.cleanHomeShowcase(patch.homeShowcase);
   const file=path.join(root,'data','preferences.json'),temporary=file+'.'+process.pid+'.tmp';
   fs.writeFileSync(temporary,JSON.stringify(next,null,2));fs.renameSync(temporary,file);
