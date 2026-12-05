@@ -85,6 +85,22 @@ test('cards over a game on the left monitor (negative coordinates, 150 %) stay o
   for (const [card, r] of Object.entries(found)) assert.ok(Math.abs((r.left + r.right) / 2 - centre) < 2, card + ' centred on DISPLAY2 (' + centre + '): ' + JSON.stringify(r));
 });
 
+test('while the layer is being resized (layout and surface do not match yet) the cards keep the last work area', {skip: !findBrowser()}, async t => {
+  const {page, desk} = await readerPage(t);
+  await desk();
+  await page.evaluate(l => { const b = window.__megulitChinese; b.galStatus({bound: true, interfaceMode: 'translation'}); b.galLayout(l); }, layout());
+  assert.ok(await page.evaluate(() => !!window.__megulitChinese.gameScreen()), 'the work area of the game\'s monitor is known');
+  /* a new layout for a larger surface (the layer about to be resized, WebView2 still at the old size): past the 600 ms hold the
+     layer is laid out again while the sizes still differ */
+  await page.evaluate(l => window.__megulitChinese.galLayout(l), {...layout(), surfaceWidth: layout().surfaceWidth + 600});
+  await new Promise(r => setTimeout(r, 900));
+  assert.equal(await page.evaluate(() => window.__megulitChinese.gameScreen()), null, 'the surface does not match its layout yet');
+  assert.ok(Math.abs(parseFloat(await page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--megulit-screen-cx'))) - (work.left + work.right) / 2) < 1,
+    'the last work area stays');
+  await showCards(page);
+  onSecond(await rects(page, ['.megulit-first-run', '.megulit-language-warning', '.megulit-cover-hint']));
+});
+
 test('the layer reaching the desktop size only after the 600 ms hold still puts the cards on the game\'s monitor', {skip: !findBrowser()}, async t => {
   const {page, desk} = await readerPage(t);
   /* bound: the layout for the desktop-wide layer arrives while the WebView still has its old size */
