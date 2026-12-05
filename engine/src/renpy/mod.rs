@@ -60,6 +60,9 @@ impl Document {
                 }
             }
             self.windows.insert(key.into(),mode);
+        } else if key=="narrator" || self.windows.contains_key(key) {
+            self.windows.insert(key.into(),None);
+            self.cast.remove(key);
         }
     }
 }
@@ -307,6 +310,39 @@ pub fn parse(mut input: impl BufRead) -> Result<Vec<Script>, Box<dyn std::error:
 #[cfg(test)]
 mod tests {
     use super::*;
+    fn tutorial_layout(screens: impl FnOnce(String)->String, story: &str) -> Option<LineLayout> {
+        let mut files: BTreeMap<String,String> = serde_json::from_str(include_str!("../../tests/renpy-window-excerpt.json")).unwrap();
+        let original = files.remove("screens.rpy").unwrap();
+        files.insert("screens.rpy".into(),screens(original));
+        files.insert("story.rpy".into(),story.into());
+        let mut frames=Vec::new();
+        for (name,body) in files {for s in [name,body] {
+            frames.extend_from_slice(&(s.len() as u32).to_le_bytes());
+            frames.extend_from_slice(s.as_bytes());
+        }}
+        let records=parse(std::io::Cursor::new(frames)).unwrap();
+        records.iter().flat_map(|s|&s.lines).find(|l|l.text=="次の台詞").unwrap().layout.clone()
+    }
+    use crate::model::LineLayout;
+
+    #[test]
+    fn nvl_container_overrides_require_measured_placement() {
+        let story="define n = Character('N', kind=nvl)\nlabel start:\n    nvl clear\n    n \"次の台詞\"";
+        for (from,to) in [("style nvl_window:", "style nvl_window:\n    xoffset 200"),
+            ("        style \"nvl_window\"", "        style \"nvl_window\"\n        at slide"),
+            ("        style \"nvl_window\"", "        style \"nvl_window\"\n        xoffset 200")] {
+            assert!(tutorial_layout(|s|s.replace(from,to),story).is_none(),"{to}");
+        }
+    }
+
+    #[test]
+    fn explicit_dynamic_narrator_uses_no_default_adv_window() {
+        for definition in ["Character(narrator_name, kind=nvl)", "Character(name=narrator_name)"] {
+            let story=format!("define narrator = {definition}\nlabel start:\n    \"次の台詞\"");
+            assert!(tutorial_layout(|s|s,&story).is_none(),"{definition}");
+        }
+        assert_eq!(tutorial_layout(|s|s,"label start:\n    \"次の台詞\"").unwrap().y,585);
+    }
     #[test]
     fn inline_markup_counts_displayed_utf16_units() {
         let line = txt("🌙{color=#f0a}{rb}月{/rb}{rt}つき{/rt}{/color}です").unwrap();

@@ -49,7 +49,11 @@ impl Gui {
                         children.contains(&"id \"window\"") && children.contains(&"text what id \"what\"")
                             && children.iter().all(|s|matches!(*s,"id \"window\""|"if who is not None:"|"text what id \"what\""))
                     }),
-                    "nvl" => has("        style \"nvl_window\"") && has("        has vbox:")
+                    "nvl" => body.iter().position(|s|*s=="    window:").is_some_and(|i| {
+                        let mut children=body[i+1..].iter().copied().take_while(|s|s.starts_with("        "))
+                            .filter(|s|!s.starts_with("         ")).map(str::trim);
+                        children.all(|s|matches!(s,"style \"nvl_window\""|"has vbox:"|"if gui.nvl_height:"|"else:"|"for i in items:"))
+                    }) && has("        style \"nvl_window\"") && has("        has vbox:")
                         && has("            use nvl_dialogue(dialogue)") && has("                cols 1"),
                     "nvl_dialogue" => has("    for d in dialogue:") && has("        window:")
                         && has("            fixed:") && has("                text d.what:") && has("                    id d.what_id"),
@@ -72,6 +76,7 @@ impl Gui {
         let (left,top,max_h,style) = if nvl {
             if !self.screens.contains("nvl") || !self.screens.contains("nvl_dialogue")
                 || self.prop("nvl_window","xfill")!=Some("True") || self.prop("nvl_window","yfill")!=Some("True") {return None}
+            if self.styles.get("nvl_window")?.keys().any(|key| !matches!(key.as_str(),"xfill"|"yfill"|"background"|"padding")) {return None}
             let var=self.styles.get("nvl_window")?.get("padding")?.strip_suffix(".padding")?;
             let borders=self.resolve(var)?.strip_prefix("Borders(")?.strip_suffix(')')?;
             let [l,t,_,_]:[i32;4]=borders.split(',').map(|v|v.trim().parse()).collect::<Result<Vec<_>,_>>().ok()?.try_into().ok()?;
