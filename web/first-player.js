@@ -51,6 +51,7 @@ export function mountFirstPlayer({host,id,api,locale,esc,isCurrent=()=>true,plac
    if(key==='hide.glyphTrial')key=locale==='ja'?'原文を一行残して Windows のグリフ非表示を試す':'Try Windows glyph hiding on one original line first';
    if(key==='source.historyAfterLive')key=locale==='ja'?'同じクリックで台詞を受け取った後もテキストストリームの履歴行を送る':'Send a text stream\'s history line after a live line of the same click';
    if(key==='source.autoSelectSkip')key=locale==='ja'?'台詞として自動選択しないテキストストリーム':'Text streams never auto-selected as dialogue';
+   if(key==='draw.movieTracks')key=locale==='ja'?'動画内の文字を字幕タイムラインどおりに表示':'Show text inside videos on its subtitle timeline';
    if(key==='source.ocrDialogue')key=locale==='ja'?'OCRで認識した文字を台詞として使用':'Use OCR text as dialogue';
    if(key==='source.scriptSemantics')return locale==='ja'?'スクリプト意味解析 = '+(value?'オン':'オフ'):'Script semantics = '+(value?'On':'Off');
    if(key==='draw.catalogFacingPages')key=locale==='ja'?'図鑑を見開きで表示':'Use a two-page catalog layout';

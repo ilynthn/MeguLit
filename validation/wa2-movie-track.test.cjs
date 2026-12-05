@@ -209,3 +209,29 @@ test("the opening monologue takes the Chinese patch's own wording where the scri
   assert.equal(translations[7], '可是，为什么，却会变成这个样子啊…');
   assert.deepEqual(translations.slice(1, 7), ['', '', '', '', '', ''], "no translation of its own: the reader's translator translates the Japanese");
 });
+
+test('a picture line still waiting for its translation when the video starts is not drawn over the track', async t => {
+  /* #1931 review: an OCR item read just before the cue waits on the translator; the movie starts; the translation comes back and the
+     reader used to emit the picture's misreading, visible, over the seed's subtitle. */
+  const { gal, emit, at } = await bound(t);
+  const drawn = [];
+  const reader = new Reader({ root: os.tmpdir(), folder: os.tmpdir(), config: () => ({}), services: () => ({}), emit: (event, payload) => { if (event === 'reader-event') drawn.push(payload); } });
+  reader.gal = gal;
+  let release;
+  reader.chainTranslate = () => new Promise(resolve => { release = () => resolve({ text: '为什么会变成这样呢' }); });
+  reader.zeroLatencyEnabled = () => false;
+  const misread = { type: 'artText', id: 9, source: 'ocr', visible: true, text: 'ビうしてこうなるんだろう・', sw: 1920, sh: 1080,
+    rows: [{ text: 'ビうしてこうなるんだろう・', x: 590, y: 340, w: 740, h: 60 }] };
+  const pending = reader.artText(misread);
+  await tick();
+  assert.equal(typeof release, 'function', 'the picture line is waiting for the translator');
+  const before = drawn.length;
+  await emit({ type: 'hookCue', cue: 'mv01', stream: '451554:0:0' });
+  await at(3000);
+  release();
+  await pending;
+  assert.deepEqual(drawn.slice(before).filter(m => m.source === 'ocr' && m.visible === true), [], 'nothing read off the picture is drawn while the track runs');
+  /* a later picture line for the same slot, during the video, is not drawn either */
+  await reader.artText({ ...misread, text: '初めて、好きな人ができた' });
+  assert.deepEqual(drawn.slice(before).filter(m => m.source === 'ocr' && m.visible === true), []);
+});
