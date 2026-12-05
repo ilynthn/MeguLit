@@ -14,23 +14,32 @@ const {source} = require('../../services/macos/start-with-source.cjs');
 
 // Every bridge event except the heartbeat, so a run that stops short names the stage it reached.
 function report(bridge) {
-  let shown = 0;
+  let shown = 0, last;
   readline.createInterface({input:bridge.stdout}).on('line', line => {
     let event;
     try { event = JSON.parse(line); } catch { event = {type:'unparsed', text:line.slice(0, 200)}; }
-    if (event.type === 'hookHeartbeat' || ++shown > 60) return;
     const {type, hookActive, hookMessage, text, sourceName, origin, code} = event;
+    if (type === 'hookHeartbeat' || type === 'hookThreads' || type === 'hookSource' && text === last || ++shown > 60) return;
+    if (type === 'hookSource') last = text;
     console.log('bridge ' + JSON.stringify({type, hookActive, hookMessage, text, sourceName, origin, code}));
   });
   bridge.on('close', (code, signal) => console.log('bridge exited ' + (signal ?? code)));
 }
 
-function diagnostics(prefix, root) {
+async function frontmost() {
+  try {
+    const front = (await run('/usr/bin/lsappinfo', ['front'])).stdout.trim();
+    return (await run('/usr/bin/lsappinfo', ['info', '-only', 'pid', '-only', 'name', front])).stdout.trim().replace(/\s+/g, ' ');
+  } catch (error) { return 'unknown: ' + error.message; }
+}
+
+async function diagnostics(prefix, root) {
+  console.log('frontmost application: ' + await frontmost());
   const shellLogs = path.join(root, 'logs');
   for (const name of fs.existsSync(shellLogs) ? fs.readdirSync(shellLogs) : []) {
-    if (!fs.statSync(path.join(shellLogs, name)).isFile()) continue;
+    if (!['hook-events.log', 'reader-host.log'].includes(name)) continue;
     console.log('--- shell ' + name);
-    console.log(fs.readFileSync(path.join(shellLogs, name), 'utf8').split('\n').slice(-60).join('\n'));
+    console.log(fs.readFileSync(path.join(shellLogs, name), 'utf8').split('\n').slice(-30).join('\n'));
   }
   const base = path.join(prefix, 'drive_c', 'MeguLit-Bridge');
   for (const dir of fs.existsSync(base) ? fs.readdirSync(base) : []) {
@@ -71,7 +80,7 @@ async function main([root, runner, finder]) {
     assert.match(selected, /^[1-9]\d* [1-9]\d*$/);
     const [owner, windowID] = selected.split(' ').map(Number);
     const spec = await prepare(root, {owner,windowID}, {game,runner,title:'Wine reader fixture'});
-    console.log('Game window paired');
+    console.log('Game window paired; frontmost application: ' + await frontmost() + ', game ' + owner);
     const input = new PassThrough();
     feed = await source(input, {owner,windowID});
     shell = spawn(path.join(root,'megulit'), ['--headless-check','--reader-source-test'], {
@@ -114,7 +123,7 @@ async function main([root, runner, finder]) {
     assert.equal((await exited)[0], 0);
     console.log('PASS live Wine dialogue, native overlay, two WKWebView pages, GDI hide and restore');
   } catch (error) {
-    diagnostics(process.env.WINEPREFIX, root);
+    await diagnostics(process.env.WINEPREFIX, root);
     throw error;
   } finally {clearTimeout(deadline); close();}
 }
