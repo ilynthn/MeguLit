@@ -50,12 +50,20 @@ module.exports=async ({assert,root,fixture})=>{
    },200);
   },0);
  })});
- function scenario(name,from,to,g,{actions=[],choice=[]}={}){
+ /* 2026-12-06 The calibration at 03:35:49 was not the session's first Alt+T: reader-host.log has the menu open at 03:32:44-03:33:32
+    in the same binding (pid 42452, bound 03:31:30) and again at 03:35:36 and 03:35:46. A page that never opened the menu paid its
+    first-open cost there instead (code compiled on first use: one frame of 130 ms against 92 ms for a later open, local). */
+ const menuOpenedBefore=String(async()=>{
+  const menu=window.__megulitChinese,wait=ms=>new Promise(resolve=>setTimeout(resolve,ms)),open=()=>document.querySelector('.megulit-cn-dialog[open]:not([data-leaving])');
+  menu.toggleGalMenu();await wait(300);if(!open())throw Error('Alt+T did not open');
+  menu.toggleGalMenu();await wait(600);if(document.querySelector('.megulit-cn-dialog'))throw Error('Alt+T did not close');
+ });
+ function scenario(name,from,to,g,{actions=[],choice=[],before}={}){
   const ex=L.extract(logs,from,to);const t0=Date.parse(from);
   const steps=[...L.attachSteps(g,t0),...L.timeline(ex,g,{actions:[...actions,...choice.map(t=>({t:Date.parse(t),choicePage:t}))]}),{t:Date.parse(to),mark:'end'}];
-  return {name,ex,steps,scenario:{game:g,steps,maxGap:1500,sampleEvery:90}};}
+  return {name,ex,steps,scenario:{game:g,steps,maxGap:1500,sampleEvery:90,before}};}
  const runs=[
-  scenario('dialogue',  '2026-11-21T03:35:30.000Z','2026-11-21T03:36:45.000Z',game(42452,'638994198000000000'),{actions:[calib('2026-11-21T03:35:49.300Z')],choice:['2026-11-21T03:36:30.000Z']}),
+  scenario('dialogue',  '2026-11-21T03:35:30.000Z','2026-11-21T03:36:45.000Z',game(42452,'638994198000000000'),{actions:[calib('2026-11-21T03:35:49.300Z')],choice:['2026-11-21T03:36:30.000Z'],before:[menuOpenedBefore]}),
   scenario('art',       '2026-11-21T03:31:50.000Z','2026-11-21T03:32:32.000Z',game(42452,'638994198000000000')),
   scenario('advance',   '2026-11-21T02:56:30.000Z','2026-11-21T02:58:20.000Z',game(39016,'638994190000000000'))];
  const {replay}=require(path.join(root,'services','cardinal','run.cjs'));
