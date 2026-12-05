@@ -5,7 +5,7 @@ const {walk,files} = require('./kit.cjs');
 
 function semanticSources(dir, root) {
   const archives = files(dir,{name:/\.xp3$/i,subs:['','arc'],max:Infinity});
-  return [executable(root), ...archives.sort(), ...walk(dir,2,n=>/\.ks$/i.test(n)).sort()];
+  return [executable(root), ...archives.sort(), ...walk(dir,2,n=>/\.ks$|^config\.tjs$/i.test(n)).sort()];
 }
 
 function semanticScenes(dir, root) {
