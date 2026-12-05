@@ -50,6 +50,11 @@
    'html body.megulit-gal-bound.megulit-fit-on'+own+' .sentence-window:not(.megulit-island-page) .megulit-cn-output{font-size:calc(var(--megulit-gal-cn-size,24px) * var(--megulit-fit,1))!important}'+
    'html body.megulit-gal-bound.megulit-fit-up'+own+' .sentence-window:not(.megulit-island-page){top:calc(var(--megulit-reader-y,0px) + var(--megulit-fit-shift,0px))!important}'+
    'html body.megulit-gal-bound.megulit-fit-room'+own+' .sentence-window:not(.megulit-island-page) .megulit-cn-output{min-height:0!important;max-height:var(--megulit-fit-room,4em)!important;overflow-y:auto!important;overscroll-behavior:contain}'+
+   /* 2026-12-06 (QQ, ピオフィオーレの晩鐘 -Ricordo-: 「中文字幕的范围好小，不像日文可以一整行」, 「译文换行宽度」 had no effect): the reader's own box
+      took 译文换行宽度 nowhere, so the translation always wrapped at the Japanese box's width (60 % of the client there). A width the user
+      set (text-place.js userRowLayout, the default 75 is not set) is the translation's width here too: % of the game client, from the
+      Japanese's left edge, inside the client */
+   'html body.megulit-gal-bound.megulit-cn-user-width'+own+' .sentence-window.megulit-hook-reader:not(.megulit-island-page) .megulit-cn-row{width:var(--megulit-cn-user-width)!important;max-width:none!important}'+
    'html body.megulit-gal-bound'+own+' .sentence-window.megulit-ocr-notice{translate:0 var(--notice-shift,0px)!important;box-sizing:border-box!important;max-height:var(--notice-height)!important;overflow-y:auto!important;overscroll-behavior:contain}';
   (d.head||d.documentElement).append(css);
   let fit=1,shift=0,room=0,cnOffset=0,line='',frame=0,clientGeometry='';
@@ -151,6 +156,15 @@
    }
    if(next!==fit||shift!==0||cap!==room||offset!==cnOffset){fit=next;shift=0;room=cap;cnOffset=offset;set();}
   }
+  let userWidth=0;
+  function wrapWidth(win,info,dpr){
+   const share=b.textPlaceUserRowLayout?.(b.galPreferences?.()||{})?.width||0,row=win?.querySelector('.megulit-cn-row');let next=0;
+   if(share>0&&row&&info?.clientWidth>0){const left=(info.clientX||0)/dpr,width=info.clientWidth/dpr,x=row.getBoundingClientRect().left;
+    next=Math.round(Math.max(80,Math.min(left+width-x-8,width*share/100)));}
+   if(next===userWidth)return;userWidth=next;
+   if(next>0)d.documentElement.style.setProperty('--megulit-cn-user-width',next+'px');else d.documentElement.style.removeProperty('--megulit-cn-user-width');
+   d.body.classList.toggle('megulit-cn-user-width',next>0);
+  }
   function check(){frame=0;
    if(!d.body?.classList.contains('megulit-gal-bound')){reset();return;}
    if(d.body.classList.contains('megulit-surface-pending'))return;
@@ -164,6 +178,7 @@
    if(geometry!==clientGeometry){clientGeometry=geometry;reset();}
    if(notice){fitNotice(win,client);return;}
    if(win.classList.contains('megulit-hook-reader')&&win.querySelector('.sentence-text')){
+    wrapWidth(win,info,dpr);
     fitTranslation(win.querySelector('.megulit-cn-output'),Math.min(client.bottom,w.innerHeight)-MARGIN,win,client);return;
    }
    /* measured with the current shift taken out, so moving up is decided again from the real place */

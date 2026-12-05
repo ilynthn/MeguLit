@@ -131,6 +131,7 @@
     const width = Number(prefs?.translationWidth), spacing = Number(prefs?.translationLineHeight);
     return { width: Number.isFinite(width) && width > 0 && width <= 100 && width !== 75 ? width : 0, lineHeight: Number.isFinite(spacing) ? Math.max(-.8, Math.min(3, spacing)) : 0 };
   };
+  b.textPlaceUserRowLayout = userRowLayout; /* the one reading of these two settings: game-fit.js uses it for the reader's own box */
   /* the user width on a placed row (RRFZ #1177: one rule for the line rows and the page rows): the width asked for, narrower than the
      automatic one too (Codex #1177), inside the room right of the row, never under four characters */
   const userRowWidth = (own, x0, L, R, size) => Math.max(1, Math.min(R - x0, Math.max(size * 4, (R - L) * own.width / 100)));

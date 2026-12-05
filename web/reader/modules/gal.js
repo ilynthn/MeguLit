@@ -628,6 +628,7 @@
       document.body.classList.toggle('megulit-no-translation-shrink', !autoShrink);
       bridge.textPlaceLayoutChanged?.(); bridge.gameFit?.schedule();
     }
+    bridge.gameFit?.schedule(); /* 译文换行宽度 changes no text the fit observers see: the reader's own box takes it at once */
     const insets=appearance.insets(preferences);
     root.setProperty('--megulit-gal-pad-x', scaled(insets.padX));
     root.setProperty('--megulit-gal-pad-y', scaled(insets.padY));
