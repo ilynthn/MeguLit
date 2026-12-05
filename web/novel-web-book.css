@@ -96,7 +96,7 @@ html.nwb-lock, html.nwb-lock body { overflow: hidden !important; }
 .nwb p[data-cut="head"] { text-align-last: start; }
 .nwb .nw-br { block-size: calc(var(--nwb-size) * var(--nwb-lh) * .5); }
 .nwb .nw-from { display: none; }
-/* MeguLit 补译的句子：不加文字，只稍淡一点（悬停能看到来源） */
+/* MeguLit 补译的句子：不加文字，只稍淡一点；来源写在目录和阅读设置里 */
 .nwb .nw-zh[data-from="megulit"] { opacity: .78; }
 .nwb .nw-mark { font: 500 .55em/1 var(--mgc-ui, sans-serif); color: var(--accent); margin-inline-start: .6em; text-indent: 0; white-space: nowrap; }
 .nwb .nw-row[data-state="weak"] .nw-zh { text-decoration: underline dotted rgba(168, 120, 40, .5); text-underline-offset: .3em; }

@@ -616,11 +616,11 @@ export function mountWebNovel(host, { api, locale = 'zh', esc, toast, onView, on
         return;
       }
       const key = `${index}:${i}`;
-      /* 「无对应汉化」已经用 MeguLit 补译补上时不再标（补译的句子本身稍淡，悬停能看到来源） */
+      /* 「无对应汉化」已经用 MeguLit 补译补上时不再标（补译的句子本身稍淡） */
       const filled = row.state === 'missing' && zhLines(row, key).some(line => line.id === 'megulit' && !line.pending && line.text);
       const mark = state => prefs.showSource && result.zh && state !== 'ok' && !filled ? `<span class="nw-mark" data-lookup-skip>${esc(row.reason === 'truncated' ? w.mark.truncated : w.mark[state] || '')}</span>` : '';
       const ja = row.ja && prefs.lang !== 'zh' ? `<p class="nw-ja" lang="ja">${jaHtml(row.ja)}${prefs.lang === 'ja' ? '' : mark(row.state)}</p>` : '';
-      const zh = prefs.lang === 'ja' ? '' : zhLines(row, key).map(line => `<p class="nw-zh" lang="zh-CN" data-from="${line.id}" title="${esc(w.from[line.id])}">${esc(line.pending ? w.translating : line.text)}${!row.ja ? mark(row.state) : ''}</p>`).join('');
+      const zh = prefs.lang === 'ja' ? '' : zhLines(row, key).map(line => `<p class="nw-zh" lang="zh-CN" data-from="${line.id}">${esc(line.pending ? w.translating : line.text)}${!row.ja ? mark(row.state) : ''}</p>`).join('');
       if (!ja && !zh) return;
       const ordered = prefs.lang === 'zhja' || prefs.lang === 'zh' ? zh + ja : ja + zh;
       parts.push(`<div class="nw-row" data-state="${row.state}" data-key="${key}">${ordered}</div>`);
