@@ -58,7 +58,7 @@ test('the requests wait for each other, a gap apart',async()=>{
 });
 
 test('the setting: Bangumi first, Bangumi only, and auto asks Bangumi first in the Chinese UI',()=>{
- assert.deepEqual(src.order('auto','zh'),['bangumi-zh','moegirl','vndb']);assert.deepEqual(src.order('auto','ja'),['vndb']);assert.deepEqual(src.order('auto','en'),['vndb']);
+ assert.deepEqual(src.order('auto','zh'),['bangumi-zh','moegirl','bangumi','vndb']);assert.deepEqual(src.order('auto','ja'),['vndb']);assert.deepEqual(src.order('auto','en'),['vndb']);
  assert.deepEqual(src.order('bangumi','en'),['bangumi','vndb']);assert.deepEqual(src.order('bangumi-only','zh'),['bangumi']);
  assert.deepEqual(src.order('moegirl','en'),['moegirl','vndb']);assert.deepEqual(src.order('vndb','zh'),['vndb']);
  const field=require('../services/settings-schema.cjs').fields.find(f=>f.key==='infoSource');
@@ -113,8 +113,8 @@ test('a developer: Bangumi\'s introduction of the company with the same name, it
  assert.equal(info.source,'bangumi');assert.match(info.intro,/^ゆずソフト（Yuzu-Soft）は/);assert.ok(info.links.some(l=>l.kind==='bangumi'&&l.url==='https://bgm.tv/person/7175'));
  const opened=[];assert.deepEqual(P.open(root,'p98','bangumi',{spawnFn:(e,a)=>{opened.push(a[0]);return {on(){},unref(){}};}}),{opened:true});assert.deepEqual(opened,['"https://bgm.tv/person/7175"']);
  info=await P.producer(root,'p98',{fetch:producerFetch(),order:src.order('vndb','zh')});assert.equal(info.source,'VNDB');assert.match(info.intro,/^Yuzusoft is/);
- // auto in the Chinese UI: Bangumi's introduction is Japanese, Moegirlpedia has no page, so VNDB
- info=await P.producer(root,'p98',{fetch:producerFetch(),order:src.order('auto','zh')});assert.equal(info.source,'VNDB');
+ // auto in the Chinese UI: Bangumi's introduction is Japanese and Moegirlpedia has no page, so Bangumi's still comes before VNDB (2026-12-06)
+ info=await P.producer(root,'p98',{fetch:producerFetch(),order:src.order('auto','zh')});assert.equal(info.source,'bangumi');
  const off=tmp();info=await P.producer(off,'p98',{fetch:producerFetch({fail:true}),order:src.order('bangumi','zh')});assert.equal(info.source,'VNDB');assert.ok(!info.links.some(l=>l.kind==='bangumi'));
  const only=tmp();info=await P.producer(only,'p98',{fetch:producerFetch({fail:true}),order:src.order('bangumi-only','zh')});assert.equal(info.intro,'');assert.ok(info.links.length>0,'the links stay');
 });

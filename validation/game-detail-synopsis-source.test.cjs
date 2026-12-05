@@ -131,12 +131,14 @@ test('the synopsis selector preserves the active source during async updates, na
   await page.evaluate(data=>window.complete(data),fixture('zh',3,false));
   await page.waitForFunction(()=>window.snapshot()[1]==='VNDB 3');
   assert.deepEqual(await snapshot(),['vndb','VNDB 3','VNDB']);
+  /* 2026-12-06 a source without this work is greyed out and cannot be picked (owner: 没有的百科是灰色的不让点) */
+  assert.equal(await page.evaluate(()=>document.querySelector('[data-synopsis-source] option[value=moegirl]').disabled),true);
   await page.evaluate(()=>window.selectSource('moegirl'));
-  assert.deepEqual(await snapshot(),['moegirl','这个来源暂无作品简介','']);
+  assert.deepEqual(await snapshot(),['vndb','VNDB 3','VNDB']);
   await page.evaluate(data=>window.mount('zh',data),fixture('zh',4,false));
-  assert.equal((await snapshot())[0],'moegirl');
+  assert.equal((await snapshot())[0],'vndb');
   await page.evaluate(data=>window.complete(data),fixture('zh',4,false));
-  await page.waitForFunction(()=>window.snapshot()[1]==='这个来源暂无作品简介');
+  await page.waitForFunction(()=>window.snapshot()[1]==='VNDB 4');
 
   for(const width of [540,1080]){
    await page.c.send('Emulation.setDeviceMetricsOverride',{width,height:850,deviceScaleFactor:1,mobile:false});

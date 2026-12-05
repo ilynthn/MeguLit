@@ -108,7 +108,11 @@ export async function renderGamePage({main,id,tab:startTab='',api,locale,text,es
  const sourceKey='megulit-synopsis-source:'+locale+':'+id;
  let sourceOverride='';
  try{const saved=localStorage.getItem(sourceKey);if(saved==='bangumi'||saved==='moegirl'||saved==='vndb')sourceOverride=saved;}catch{}
- const preferredSource=()=>sourceOverride||data.synopsisChoices?.preferred||(locale==='zh'?'moegirl':'vndb');
+ /* a source without this work cannot be picked (synopsis-view.js), and a saved pick of such a source falls back to the first source that has it */
+ const hasSynopsis=source=>!!data.synopsisChoices?.[source]?.text;
+ const synopsisAvailable=()=>loadingMetadata?null:{bangumi:hasSynopsis('bangumi'),moegirl:hasSynopsis('moegirl'),vndb:hasSynopsis('vndb')};
+ const pickedSource=()=>sourceOverride&&(loadingMetadata||hasSynopsis(sourceOverride))?sourceOverride:'';
+ const preferredSource=()=>pickedSource()||data.synopsisChoices?.preferred||(locale==='zh'?'moegirl':'vndb');
  function mountSynopsis(){
   const panel=target.querySelector('.synopsis-panel'),content=panel.querySelector('.synopsis-content');
   const select=panel.querySelector('[data-synopsis-source]');
@@ -117,8 +121,8 @@ export async function renderGamePage({main,id,tab:startTab='',api,locale,text,es
   let disconnect=()=>{};
   const render=()=>{
    disconnect();
-   const synopsis=sourceOverride?(data.synopsisChoices?.[sourceOverride]||{}):data.synopsis;
-   const placeholder=loadingMetadata?rw.loading:sourceOverride?missingSynopsis(locale):rw.noSynopsis;
+   const picked=pickedSource(),synopsis=picked?(data.synopsisChoices?.[picked]||{}):data.synopsis;
+   const placeholder=loadingMetadata?rw.loading:picked?missingSynopsis(locale):rw.noSynopsis;
    panel.classList.toggle('is-expanded',synopsisExpanded);
    panel.classList.toggle('is-collapsed',!synopsisExpanded);
    content.innerHTML=synopsisContentHTML(synopsis,{locale,esc,placeholder,expanded:synopsisExpanded});
@@ -140,7 +144,7 @@ export async function renderGamePage({main,id,tab:startTab='',api,locale,text,es
   bar.style.transition='';});});if(changed&&!matchMedia('(prefers-reduced-motion: reduce)').matches)queueMicrotask(()=>{target.animate([{opacity:0,transform:'translateX('+(dir*18)+'px)'},
   {opacity:1,transform:'none'}],{duration:260,easing:'cubic-bezier(.2,.8,.2,1)'});});main.querySelectorAll('[data-detail-tab]').forEach(button=>button.setAttribute('aria-selected',
   String(button.dataset.detailTab===tab)));
-  if(tab==='overview'){const layers=matchedLayers(info.runtimeProfile,rw);target.innerHTML=`<div class="detail-overview"><div class="detail-main">${synopsisHTML({locale,esc,icon,title:w.synopsis,refresh:w.refresh,source:preferredSource()})}${receptionHTML(data.reception,locale,esc,id)}</div><aside class="detail-aside"><details class="panel detail-technical" open><summary>${rw.technical}</summary>${row(w.aliases,info.names)}${row(w.engine,game.engine)}${layers?row(rw.profileLayers,layers):''}${row(w.hook,hook)}<div class="detail-info-row" data-detail-zero-status><span>${zeroLatencyLabel(locale)}</span><span>${esc(zeroActivityLabel(locale,activity))}</span></div>${row(w.source,info.source)}${info.appid?row('Steam App ID',info.appid):''}${info.vndbId?row('VNDB',info.vndbId):''}${info.developer?row(w.developer,info.developer):''}${info.released?row(w.released,info.released):''}${row(w.executable,info.executable)}</details><button class="text-button detail-forum" data-forum>${icon('lookup')}${esc(({zh:'这部作品的讨论',ja:'この作品の話題',en:'Discussions of this game'})[locale]||'这部作品的讨论')}</button><button class="text-button" data-story-entry>${esc(w.flowchart)}</button><button class="text-button detail-diag" data-diag>${icon('copy')}${esc(diagnosticsLabel(locale))}</button><button class="text-button detail-remove" data-remove>${icon('trash')}${w.remove}</button></aside></div>`;
+  if(tab==='overview'){const layers=matchedLayers(info.runtimeProfile,rw);target.innerHTML=`<div class="detail-overview"><div class="detail-main">${synopsisHTML({locale,esc,icon,title:w.synopsis,refresh:w.refresh,source:preferredSource(),available:synopsisAvailable()})}${receptionHTML(data.reception,locale,esc,id)}</div><aside class="detail-aside"><details class="panel detail-technical" open><summary>${rw.technical}</summary>${row(w.aliases,info.names)}${row(w.engine,game.engine)}${layers?row(rw.profileLayers,layers):''}${row(w.hook,hook)}<div class="detail-info-row" data-detail-zero-status><span>${zeroLatencyLabel(locale)}</span><span>${esc(zeroActivityLabel(locale,activity))}</span></div>${row(w.source,info.source)}${info.appid?row('Steam App ID',info.appid):''}${info.vndbId?row('VNDB',info.vndbId):''}${info.developer?row(w.developer,info.developer):''}${info.released?row(w.released,info.released):''}${row(w.executable,info.executable)}</details><button class="text-button detail-forum" data-forum>${icon('lookup')}${esc(({zh:'这部作品的讨论',ja:'この作品の話題',en:'Discussions of this game'})[locale]||'这部作品的讨论')}</button><button class="text-button" data-story-entry>${esc(w.flowchart)}</button><button class="text-button detail-diag" data-diag>${icon('copy')}${esc(diagnosticsLabel(locale))}</button><button class="text-button detail-remove" data-remove>${icon('trash')}${w.remove}</button></aside></div>`;
    target.querySelector('[data-story-entry]').onclick=()=>show('flowchart');unmount=mountSynopsis();bindReception(target,{api,id,locale,esc,value:data.reception,openFirst:['egs','vndb','steam','twodfan','bangumi']});target.querySelector('[data-remove]').onclick=()=>onRemove(id);
    target.querySelector('[data-forum]').onclick=()=>onForum?.(game);target.querySelector('[data-diag]').onclick=()=>openDiagnostics({api,id,locale,esc,toast}).catch(()=>{
    });target.querySelector('[data-refresh]').onclick=()=>enrich(true).catch(()=>toast(w.failed));target.querySelectorAll('[data-source-url]').forEach(button=>button.onclick=()=>api('open_source',

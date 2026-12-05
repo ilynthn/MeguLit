@@ -3,7 +3,8 @@
 /* 2026-11-21 developer panel of the Seed catalog (web/seed-catalog.js): a short introduction and links for one developer.
    The introduction is VNDB's own description of the producer (public API), cut to 2-3 sentences, VNDB markup removed, with the
    source named by the page. The links: the VNDB producer page, the official website and the Japanese Wikipedia page when VNDB lists
-   them, and Moegirlpedia (a search link, or the page itself when it has one) (zh.moegirl.org.cn, CC BY-NC-SA) by the developer's name. Links are opened by the service from
+   them, and the developer's Moegirlpedia page (zh.moegirl.org.cn, CC BY-NC-SA) when core/moegirl.cjs finds one (2026-12-06: no search link
+   when there is no page, owner: 没有的不让点). Links are opened by the service from
    this cached answer, never from an address the page hands over (open(root,pid,kind)). Only the producer id goes to VNDB.
    Kept in data/config/seed-producers.json: found 30 days, a miss 7 days, a failed ask not repeated for 10 minutes. */
 const fs=require('node:fs'),path=require('node:path'),{spawn}=require('node:child_process');
@@ -21,22 +22,18 @@ function intro(raw){let t=String(raw||'');
  const sentences=(paras[0]+' '+(paras[1]||'')).match(/[^.!?。！？]+[.!?。！？]+["'”’)」』]*|[^.!?。！？]+$/g)||[paras[0]];
  let out='';for(const s of sentences){const next=(out?out+' ':'')+s.trim();if(out&&(next.length>MAX_INTRO||out.split(/(?<=[.!?。！？])/).length>=3))break;out=next;}
  return out.length>MAX_INTRO?out.slice(0,MAX_INTRO).replace(/\s+\S*$/,'')+'…':out;}
-const moegirl=name=>'https://zh.moegirl.org.cn/index.php?search='+encodeURIComponent(name);
 function build(pid,x){
  const links=[{kind:'vndb',url:'https://vndb.org/'+pid}];
  const ext=(Array.isArray(x.extlinks)?x.extlinks:[]).filter(l=>plain(l)&&typeof l.url==='string');
  const site=ext.find(l=>l.name==='website'),ja=ext.find(l=>l.name==='jawiki');
  if(site&&publicUrl(site.url))links.push({kind:'site',url:publicUrl(site.url).href});
- const name=String(x.original||x.name||'').trim();if(name)links.push({kind:'moegirl',url:moegirl(name)});
  const jw=ja&&publicUrl(ja.url);if(jw&&/^ja\.wikipedia\.org$/i.test(jw.hostname)&&jw.protocol==='https:')links.push({kind:'jawiki',url:jw.href});
  return {pid,name:String(x.name||'').slice(0,120),original:String(x.original||'').slice(0,120),aliases:(Array.isArray(x.aliases)?x.aliases:[]).filter(a=>typeof a==='string'&&a.length<=80).slice(0,3),intro:intro(x.description),source:'VNDB',links};}
 /* the Chinese UI takes the introduction from Moegirlpedia (CC BY-NC-SA 3.0, the page's own first lines through the MediaWiki "extracts"
    API, 2-3 sentences, the page linked); the other languages, and a developer with no page there, keep VNDB's */
-async function moegirlIntro(fetcher,info,timeout){const names=[...new Set([info.name,info.original,...(info.aliases||[])].map(x=>String(x||'').trim()).filter(Boolean))].slice(0,4);if(!names.length)return null;
- try{const r=await fetcher('https://zh.moegirl.org.cn/api.php?action=query&format=json&prop=extracts&exintro=1&explaintext=1&redirects=1&titles='+names.map(encodeURIComponent).join('%7C'),{headers:{'user-agent':'MeguLit',accept:'application/json'},signal:AbortSignal.timeout(timeout)});
-  if(!r.ok)return null;const j=await r.json();const pages=Object.values(j?.query?.pages||{}).filter(p=>plain(p)&&p.ns===0&&typeof p.extract==='string'&&p.extract.trim().length>=20&&!/消歧义|可以指|可能指/.test(p.extract.slice(0,200)));
-  const order=t=>{const k=names.findIndex(n=>n.toLowerCase()===String(t).toLowerCase());return k<0?99:k;};pages.sort((a,b)=>order(a.title)-order(b.title));
-  const page=pages[0];if(!page)return null;const text=intro(page.extract);return text?{title:String(page.title).slice(0,120),intro:text,url:'https://zh.moegirl.org.cn/'+encodeURIComponent(String(page.title).replace(/ /g,'_'))}:null;}catch{return null;}}
+async function moegirlIntro(fetcher,info,timeout){const names=[info.name,info.original,...(info.aliases||[])];
+ const page=await require('../core/moegirl.cjs').page(names,{kind:'company',fetcher,timeout,min:20,max:4});const text=page&&intro(page.extract);
+ return text?{title:page.title.slice(0,120),intro:text,url:page.url,kind:'company'}:null;}
 /* 2026-11-28 Bangumi's own introduction of the developer (a Bangumi company entry whose name equals the VNDB name or original name,
    core/bangumi.cjs), 2-3 sentences, its page linked. {id,url,intro}, null when Bangumi has no such entry, undefined when it could not be asked (asked again next time) */
 async function bangumiIntro(fetcher,info,timeout){let hit;try{hit=await require('../core/bangumi.cjs').company([info.original,info.name,...(info.aliases||[])],{fetcher,timeout,raise:true});}catch{return undefined;}
@@ -45,15 +42,20 @@ const ORDER=o=>Array.isArray(o)?o:o?['moegirl','vndb']:['vndb'];
 const wantsBangumi=list=>list.some(s=>s==='bangumi'||s==='bangumi-zh');
 /* the introductions the order needs and the cache lacks (undefined = never asked; null = asked, none) */
 async function fill(fetcher,info,list,timeout){let changed=false;
+ /* a page found before 2026-12-06 was taken under any name, whatever it was about: asked again */
+ if(info.zh&&info.zh.kind!=='company')info.zh=undefined;
  if(list.includes('moegirl')&&info.zh===undefined&&fetcher){info.zh=await moegirlIntro(fetcher,info,timeout);changed=true;}
  if(wantsBangumi(list)&&info.bgm===undefined&&fetcher){const bgm=await bangumiIntro(fetcher,info,timeout);if(bgm!==undefined){info.bgm=bgm;changed=true;}}
  return changed;}
 /* what the page gets: the first introduction of the order (services/info-source.cjs order); Moegirlpedia's comes with its page link,
    Bangumi's adds a link to its page. An order without VNDB and no other introduction gives no introduction, the links stay. */
 function view(info,order){if(!info)return null;const list=ORDER(order),chinese=t=>require('../core/bangumi.cjs').language(t)==='zh';
- const links=info.bgm?[...info.links.filter(l=>l.kind!=='bangumi'),{kind:'bangumi',url:info.bgm.url}]:info.links;
+ const page=info.zh?.kind==='company'?info.zh:null,own=info.links.filter(l=>l.kind!=='moegirl'&&l.kind!=='bangumi'),wiki=own.findIndex(l=>l.kind==='jawiki');
+ /* Moegirlpedia is linked only when it has the developer's page (cached answers from before kept a search link) */
+ if(page)own.splice(wiki<0?own.length:wiki,0,{kind:'moegirl',url:page.url});
+ const links=info.bgm?[...own,{kind:'bangumi',url:info.bgm.url}]:own;
  for(const s of list){
-  if(s==='moegirl'&&info.zh)return {...info,intro:info.zh.intro,source:'moegirl',links:links.map(l=>l.kind==='moegirl'?{kind:'moegirl',url:info.zh.url}:l)};
+  if(s==='moegirl'&&page)return {...info,intro:page.intro,source:'moegirl',links};
   if((s==='bangumi'||s==='bangumi-zh'&&chinese(info.bgm?.intro))&&info.bgm)return {...info,links,intro:info.bgm.intro,source:'bangumi'};
   if(s==='vndb'&&info.intro)return {...info,links};
  }
@@ -68,7 +70,7 @@ async function producer(root,pid,{fetch:fetcher=globalThis.fetch,now=Date.now(),
   const x=j.results[0];c.failedAt=0;c.p[pid]=plain(x)?{at:now,info:build(pid,x)}:{at:now,miss:true};if(!c.p[pid].miss)await fill(fetcher,c.p[pid].info,order,timeout);writeCache(root,c);return c.p[pid].miss?null:view(c.p[pid].info,order);}
  catch{c.failedAt=now;try{writeCache(root,c);}catch{}return e&&!e.miss?view(e.info,order):null;}}
 /* open one link of the cached answer in the system browser (never in the app) */
-function open(root,pid,kind,{spawnFn=spawn}={}){const e=PID.test(String(pid||''))&&readCache(root).p[pid];const link=e&&!e.miss&&(kind==='bangumi'&&e.info.bgm?{url:e.info.bgm.url}:e.info.links.find(l=>l.kind===kind));if(!link)throw Error('INVALID_LINK');
+function open(root,pid,kind,{spawnFn=spawn}={}){const e=PID.test(String(pid||''))&&readCache(root).p[pid];const link=e&&!e.miss&&(kind==='bangumi'&&e.info.bgm?{url:e.info.bgm.url}:kind==='moegirl'?(e.info.zh?.kind==='company'?{url:e.info.zh.url}:null):e.info.links.find(l=>l.kind===kind));if(!link)throw Error('INVALID_LINK');
  const u=new URL(link.url);if(!/^https?:$/.test(u.protocol)||u.username||u.password)throw Error('INVALID_LINK');
  require('../core/explorer.cjs').browse(u,spawnFn);return {opened:true};}
-module.exports={producer,open,intro,build,moegirl,view};
+module.exports={producer,open,intro,build,view};

@@ -413,13 +413,10 @@ async function machine(text,lang,source='auto',network={}){
  }catch{return '';}
 }
 const MOEGIRL_SOURCE='萌娘百科 · CC BY-NC-SA 3.0';
-/* the opening of a Moegirlpedia page for one of the titles (the MediaWiki "extracts" API; redirects followed, a disambiguation page or a stub is no synopsis) */
-async function moegirlText(titles,{fetcher=globalThis.fetch,timeout=8000}={}){
- const names=[...new Set((titles||[]).map(t=>String(t||'').replace(/^(\s*\[[^\]]*\])+\s*/,'').trim()).filter(t=>t&&t.length<=120))].slice(0,6);if(!names.length||!fetcher)return null;
- try{const r=await fetcher('https://zh.moegirl.org.cn/api.php?action=query&format=json&prop=extracts&exintro=1&explaintext=1&redirects=1&titles='+names.map(encodeURIComponent).join('%7C'),{headers:{'user-agent':'MeguLit',accept:'application/json'},signal:AbortSignal.timeout(timeout)});
-  if(!r.ok)return null;const j=await r.json();const pages=Object.values(j?.query?.pages||{}).filter(p=>p&&p.ns===0&&typeof p.extract==='string'&&p.extract.trim().length>=40&&!/消歧义|可以指|可能指|可能是指/.test(p.extract.slice(0,200)));
-  const rank=p=>{const k=names.findIndex(n=>n.toLowerCase()===String(p.title).toLowerCase());return k<0?99:k;};pages.sort((x,y)=>rank(x)-rank(y));const page=pages[0];if(!page)return null;
-  const text=page.extract.split(String.fromCharCode(10)).map(x=>x.split(String.fromCharCode(9)).join(' ').trim()).filter(Boolean).slice(0,3).join(String.fromCharCode(10,10)).slice(0,1500).trim();return text.length>=40?{text,title:String(page.title)}:null;}catch{return null;}
+/* the opening of the Moegirlpedia page for one of the titles (core/moegirl.cjs decides which page, if any, is that work), three paragraphs at most */
+async function moegirlText(titles,{fetcher=globalThis.fetch,timeout=8000,kind=''}={}){
+ const page=await require('./moegirl.cjs').page(titles,{kind,fetcher,timeout});if(!page)return null;
+ const text=page.extract.split(String.fromCharCode(10)).map(x=>x.split(String.fromCharCode(9)).join(' ').trim()).filter(Boolean).slice(0,3).join(String.fromCharCode(10,10)).slice(0,1500).trim();return text.length>=40?{text,title:page.title}:null;
 }
 class Synopses{
  constructor(layout,options={}){
@@ -443,7 +440,7 @@ class Synopses{
   let entry=policy.forWork(this.read()[id],a);
   // Retry a missing translation after ten minutes. A choice between providers never invalidates the shared entry.
   const age=Date.now()-(entry?.at||0);
-  if(a.refresh||!entry||(!entry[lang]&&age>600000)||entry.policy!==policy.POLICY||entry.mg!==1||entry.bg!==1||age>86400000){
+  if(a.refresh||!entry||(!entry[lang]&&age>600000)||entry.policy!==policy.POLICY||entry.mg!==2||entry.bg!==1||age>86400000){
    const job=this.fetch(a,entry).finally(()=>this.running.delete(id));this.running.set(id,job);
    entry=await job;
   }
@@ -452,7 +449,7 @@ class Synopses{
  async fetch(a,previous){
   const {approved,POLICY}=require('./synopsis-policy.cjs'),old=previous||{};
   const titles=[...new Set((a.titles||[]).map(String).filter(Boolean))];
-  const out={at:Date.now(),policy:POLICY,mg:1,bg:1,src:{},vndbId:String(a.vndbId||'')};
+  const out={at:Date.now(),policy:POLICY,mg:2,bg:1,src:{},vndbId:String(a.vndbId||'')};
   if(a.appid)out.steamIdentity=a.appid+':'+out.vndbId;
   const put=(lang,text,source)=>{if(text&&!out[lang]){out[lang]=text;out.src[lang]=source;}};
   this.network.signal?.throwIfAborted();
@@ -462,7 +459,7 @@ class Synopses{
   if(vn?.alttitle)titles.push(vn.alttitle);
   if(vn?.names)titles.push(...vn.names);
   /* Bangumi is matched by the names VNDB gives first (its original name), then the library's; see core/bangumi.cjs */
-  const [mg,bg]=await Promise.all([this.moegirl(titles,this.network),this.bangumi([vn?.alttitle,...(vn?.names||[]),...titles].filter(Boolean))]);
+  const [mg,bg]=await Promise.all([this.moegirl(titles,{...this.network,kind:'game'}),this.bangumi([vn?.alttitle,...(vn?.names||[]),...titles].filter(Boolean))]);
   this.network.signal?.throwIfAborted();
   if(bg?.text)out.bangumi={text:bg.text,src:bg.source,lang:bg.lang,id:bg.id,url:bg.url,name:bg.name,nameCn:bg.nameCn,cover:bg.cover,score:bg.score,votes:bg.votes,developer:bg.developer};
   else if(old.bangumi?.text)out.bangumi=old.bangumi;

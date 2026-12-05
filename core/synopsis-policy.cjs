@@ -13,6 +13,8 @@ function forWork(entry,{appid='',vndbId='',rejectLegacy=false}){
  if(appid&&entry.steamIdentity!==appid+':'+vndbId)return null;
  if(entry.vndbId===undefined&&rejectLegacy&&!appid)return null;
  if(entry.vndbId!==undefined&&entry.vndbId!==String(vndbId||''))return null;
+ /* a Moegirlpedia page cached before 2026-12-06 was taken under any name, whatever it was about (core/moegirl.cjs): never shown */
+ if(entry.mg!==undefined&&entry.mg<2&&entry.moegirl){const {moegirl,...rest}=entry;return rest;}
  return entry;
 }
 
