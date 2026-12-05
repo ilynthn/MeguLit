@@ -105,6 +105,8 @@ async function work(root, request, options) {
   try { ja = await src.syosetu.toc(request.id); } catch (error) { return { ...failure(error), side: 'ja' }; }
   const result = { ja, zh: null, candidates: [], chapters: [], manual: false };
   if (!settings.enabled.linovelib) return { ...result, zhDisabled: true };
+  /* 作品页先画目录，再找中文版：pair:false 只读目录 */
+  if (request.pair === false) return { ...result, pairing: true };
   try {
     Object.assign(result, await counterpart(root, src, ja));
   } catch (error) {

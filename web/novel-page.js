@@ -23,7 +23,8 @@ const SHELF_LAYOUT_KEY = 'megulit-novel-shelf-layout';
 const DISCOVER_SOURCE_KEY = 'megulit-novel-discover-source';
 const HUB_KEY = 'megulit-novel-hub';
 /* 「发现」里列出来的来源。新来源（如自建书库）在这里加一项、在 syncHub 里接上内容，不另开入口 */
-const hubSources = ['catalog', 'syosetu', 'linovelib', 'hosted'];
+/* 哔哩轻小说不单独列：它是给成为小说家吧的作品配中文版用的（web/novel-web.js 打开作品时自动找） */
+const hubSources = ['catalog', 'syosetu', 'hosted'];
 const paged = book => book.format === 'pdf' || book.format === 'comic';
 const sortKeys = ['recent', 'added', 'title', 'author', 'progress'];
 const viewKeys = ['cover', 'list', 'flow'];
@@ -1366,7 +1367,7 @@ export async function mountNovel(main, ctx) {
       const holder = document.createElement('div');
       body.replaceChildren(holder);
       const hub = bodyEl.querySelector('.nv-hub');
-      webView = mountWebNovel(holder, { api, locale, esc, toast, source: hubSource,
+      webView = mountWebNovel(holder, { api, locale, esc, toast, source: hubSource, plainCover,
         onView: shown => {
           /* 作品页和对照阅读占满页面：来源栏和工具栏先收起 */
           hub.toggleAttribute('data-hub-focus', shown !== 'home');

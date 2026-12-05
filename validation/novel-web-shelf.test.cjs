@@ -120,3 +120,15 @@ test('桌面端的动作白名单放行加入书架', () => {
   const bridge = fs.readFileSync(path.join(__dirname, '..', 'services', 'bridge.cjs'), 'utf8');
   assert.ok(bridge.includes("case 'novel_web_shelf':"));
 });
+
+/* 2026-12-06 作品页先画目录再找中文版：pair:false 只读成为小说家吧的目录，不去哔哩轻小说 */
+test('novel_web_work with pair:false returns the contents first and leaves the Chinese edition for the second call', async t => {
+  const { call } = fixture(t);
+  const first = await call('novel_web_work', { id: 'n4830bu', pair: false });
+  assert.equal(first.pairing, true);
+  assert.equal(first.zh, null);
+  assert.ok(first.ja.chapters.length > 0);
+  const full = await call('novel_web_work', { id: 'n4830bu' });
+  assert.equal(full.pairing, undefined);
+  assert.equal(full.zh?.id, '73', '第二次照常配上中文版');
+});

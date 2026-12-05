@@ -40,7 +40,7 @@ const api = async (action, params = {}) => {
     ? { items: [], searchUrl: 'https://www.linovelib.com/S6/?searchkey=' + encodeURIComponent(params.keyword) }
     : { items: works.map(item => ({ ...item, shelfId: onShelf.get(item.id) || '' })) };
   if (action === 'novel_web_work') { const item = works.find(entry => entry.id === params.id);
-    return { ja: { source: 'syosetu', id: item.id, title: item.title, author: item.author, chapters, url: '' }, zh: null, candidates: [], chapters: [], manual: false, shelfId: onShelf.get(item.id) || '' }; }
+    return { ja: { source: 'syosetu', id: item.id, title: item.title, author: item.author, chapters, url: '' }, zh: null, candidates: [], chapters: [], manual: false, shelfId: onShelf.get(item.id) || '', ...(params.pair === false ? { pairing: true } : {}) }; }
   if (action === 'novel_web_shelf') { const item = works.find(entry => entry.id === params.id), id = 'novel-00000000000000' + (params.id === 'n2267be' ? 'b1' : 'b2');
     onShelf.set(item.id, id);
     shelfBooks.unshift({ id, title: item.title, author: item.author, format: 'web', languages: 'ja', chapterCount: 8, chars: 0, cover: '', source: 'syosetu', remoteId: item.id, addedAt: 9, classification: kind, progress: null });
@@ -102,13 +102,14 @@ test('发现页列出各来源；网文能加入书架并记进度', { skip: !ed
     await openDiscover(locale);
     names[locale] = (await sources()).map(([, name, hint]) => [name, hint]);
   }
-  assert.deepEqual(names.zh, [['图书目录', '搜书名、作者或 ISBN'], ['成为小说家吧', '搜日文原作'], ['哔哩轻小说', '搜中文书名'], ['我的书库', '浏览和搜索自建书库']]);
-  assert.deepEqual(names.ja, [['書籍カタログ', '書名・著者・ISBN で検索'], ['小説家になろう', '日本語の原作を検索'], ['哔哩軽小説', '中国語の書名で検索'], ['マイライブラリ', '自分の書庫を閲覧・検索']]);
-  assert.deepEqual(names.en, [['Book catalog', 'Search title, author or ISBN'], ['Syosetu', 'Search Japanese originals'], ['Linovelib', 'Search Chinese titles'], ['My libraries', 'Browse your own libraries']]);
+  /* 2026-12-06 店主：哔哩轻小说是用来配对的，不是给用户搜的，不单独列来源 */
+  assert.deepEqual(names.zh, [['图书目录', '搜书名、作者或 ISBN'], ['成为小说家吧', '搜日文原作，自动配中文版'], ['我的书库', '浏览和搜索自建书库']]);
+  assert.deepEqual(names.ja, [['書籍カタログ', '書名・著者・ISBN で検索'], ['小説家になろう', '原作を検索、中国語版を自動で対応付け'], ['マイライブラリ', '自分の書庫を閲覧・検索']]);
+  assert.deepEqual(names.en, [['Book catalog', 'Search title, author or ISBN'], ['Syosetu', 'Japanese originals, Chinese paired for you'], ['My libraries', 'Browse your own libraries']]);
 
   await run('localStorage.clear(); return true;');
   await openDiscover('zh');
-  assert.deepEqual((await sources()).map(([id, , , checked]) => [id, checked]), [['catalog', true], ['syosetu', false], ['linovelib', false], ['hosted', false]]);
+  assert.deepEqual((await sources()).map(([id, , , checked]) => [id, checked]), [['catalog', true], ['syosetu', false], ['hosted', false]]);
   await until('Boolean(document.querySelector(".nv-discover-book"))');
 
   /* 窗口缩放：来源栏、搜索框不超出页面，不出现横向滚动 */
@@ -137,10 +138,10 @@ test('发现页列出各来源；网文能加入书架并记进度', { skip: !ed
 
   /* 作品页也有加入书架；读一话，已在书架的作品记下进度 */
   await run('document.querySelectorAll("[data-nw-work]")[1].click(); return true;');
-  await until('Boolean(document.querySelector(".nw-head [data-nw-shelf]"))');
-  assert.equal(await run('return document.querySelector(".nw-head [data-nw-shelf]").textContent;'), '加入书架');
+  await until('Boolean(document.querySelector(".nw-hero [data-nw-shelf]"))');
+  assert.equal(await run('return document.querySelector(".nw-hero [data-nw-shelf]").textContent;'), '加入书架');
   assert.equal(await run('return getComputedStyle(document.querySelector(".nv-hub-chrome")).display;'), 'none', '作品页占满页面，来源栏收起');
-  await run('document.querySelector("[data-nw-read=\\"1\\"]").click(); return true;');
+  await run('document.querySelector(".nw-toc [data-nw-read=\\"1\\"]").click(); return true;');
   await until('Boolean(document.querySelector(".nw-bar [data-nw-shelf]"))');
   assert.deepEqual(await run('return calls.filter(call => call[0] === "novel_progress_save");'), [], '没加入书架的作品不记进度');
   await run('document.querySelector(".nw-bar [data-nw-shelf]").click(); return true;');
@@ -153,7 +154,7 @@ test('发现页列出各来源；网文能加入书架并记进度', { skip: !ed
 
   /* 回到搜索结果，再回书架：两本网文都在，带话数和来源 */
   await run('document.querySelector("[data-nw-back]").click(); return true;');
-  await until('Boolean(document.querySelector(".nw-head [data-nw-shelf]"))');
+  await until('Boolean(document.querySelector(".nw-hero [data-nw-shelf]"))');
   await run('document.querySelector("[data-nw-back]").click(); return true;');
   await until('document.querySelectorAll(".nw-item [data-nw-shelf][data-on]").length === 2');
   assert.equal(await run('return document.querySelector(".nv-toolbar").hidden;'), false);
@@ -172,14 +173,12 @@ test('发现页列出各来源；网文能加入书架并记进度', { skip: !ed
   await run('document.querySelector("[data-nv-read]").click(); return true;');
   await until('document.querySelector("[data-nw-title]")?.textContent === "第3話"');
 
-  /* 哔哩轻小说：搜中文书名，交给浏览器里的站内搜索 */
   await openDiscover('zh');
   assert.deepEqual((await sources()).filter(([, , , checked]) => checked).map(([id]) => id), ['syosetu'], '上次选的来源还在');
-  await pick('linovelib');
-  await until('document.querySelector("[data-hub-search] input").placeholder === "中文书名"');
-  await search('无职转生');
-  await until('Boolean(document.querySelector(".nw-handoff [data-nw-url]"))');
-  assert.equal(await run('return document.querySelector(".nw-handoff [data-nw-url]").textContent;'), '在浏览器里搜「无职转生」');
-  assert.deepEqual(await run('return calls.filter(call => call[0] === "novel_web_open").map(call => call[1]);'),
-    [{ url: 'https://www.linovelib.com/S6/?searchkey=' + encodeURIComponent('无职转生') }]);
+
+  /* 以前选过「哔哩轻小说」来源的人：回到第一个来源，不再出现哔哩搜索 */
+  await run('localStorage.setItem("megulit-novel-hub", "linovelib"); return true;');
+  await openDiscover('zh');
+  assert.deepEqual((await sources()).filter(([, , , checked]) => checked).map(([id]) => id), ['catalog']);
+  assert.equal(await run('return document.querySelector(".nv-hub-sources input[value=linovelib]");'), null);
 });

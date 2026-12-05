@@ -145,7 +145,7 @@ test('发现书页：导入书架 → 确认 → 进书架在 MeguLit 里读；�
   await shot('after-confirm-added');
   await run('document.querySelector(".nv-import-dialog [data-import-action=open]").click(); return true;');
   await until('calls.some(call => call[0] === "novel_web_work")');
-  assert.deepEqual(await calls('novel_web_work'), [{ id: 'n4830bu' }], '书架上的这本书直接打开读');
+  assert.deepEqual(await calls('novel_web_work'), [{ id: 'n4830bu', pair: false }], '书架上的这本书直接打开读（先读目录；假书源没在找中文版，不再请求第二次）');
 
   /* 现有书源找不到：作为待读书进书架，书页写明没有正文，能挂上已下载的文件 */
   await openCatalogBook(1);
