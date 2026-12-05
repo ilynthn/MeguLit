@@ -45,26 +45,44 @@ const STUB=`(()=>{window.__sent=[];window.__local={};localStorage.clear();
   if(r.action==='reader_bootstrap')return {engines:${JSON.stringify(ENGINE_LIST)},native:{}};
   if(r.action==='reader_message'){const m=r.message||{};window.__sent.push(m);if(m.type==='v4'&&m.action==='localModels')return {replies:[{method:'v4Deliver',args:[m.id,window.__local[m.args.provider]||null,'']}]};return {replies:[]};}return {};}};})();`;
 test('Alt+T: locked with the running file for Sakura, the Ollama models to pick from, a hint when nothing answers',{skip:!hasEdge&&'Edge unavailable',timeout:120000},async t=>{
- const {startService,startWeb,startEdge}=require('./library-views-perf.cjs'),sleep=ms=>new Promise(r=>setTimeout(r,ms));
- const temp=fs.mkdtempSync(path.join(process.env.MEGULIT_TEST_TMP||os.tmpdir(),'megulit-picker-edge-')),root=path.join(temp,'root');fs.mkdirSync(root);
- const service=startService(root);let web,edge;
- t.after(async()=>{await edge?.stop();web?.close();await service.stop();await sleep(300);try{fs.rmSync(temp,{recursive:true,force:true,maxRetries:8,retryDelay:300});}catch{}});
- web=await startWeb(service);edge=await startEdge(path.join(temp,'edge'));const {send,evaluate}=edge;
+ const {startWeb,startEdge}=require('./library-views-perf.cjs'),sleep=ms=>new Promise(r=>setTimeout(r,ms));
+ const temp=fs.mkdtempSync(path.join(process.env.MEGULIT_TEST_TMP||os.tmpdir(),'megulit-picker-edge-'));
+ const started=performance.now(),phase=name=>t.diagnostic(name+' at '+Math.round(performance.now()-started)+' ms');
+ let web,edge;
+ t.after(async()=>{
+  try{await edge?.stop();}finally{
+   web?.close();fs.rmSync(temp,{recursive:true,force:true,maxRetries:8,retryDelay:300});
+  }
+ });
+ // STUB answers every reader IPC, including localModels. Only the static web files are needed here.
+ web=await startWeb();phase('static server listening');
+ edge=await startEdge(path.join(temp,'edge'));phase('Edge connected');const {send,evaluate}=edge;
  const until=async(js,ms=60000)=>{const end=Date.now()+ms;while(Date.now()<end){if(await evaluate(js).catch(()=>false))return;await sleep(200);}throw new Error('timed out waiting for '+js);};
  await send('Page.addScriptToEvaluateOnNewDocument',{source:STUB});
  await openAppPage(edge, 'reader', `http://127.0.0.1:${web.address().port}/reader/index.html`);
+ phase('reader ready');
  await evaluate(`window.__local={sakura:{managed:true,running:true,loaded:'Galtransl-v4-4B-2601-Q5_K_S.gguf',models:[],reachable:true},ollama:{managed:false,reachable:true,models:['llama3:8b','gemma2:9b'],loaded:'llama3:8b'},lmstudio:{managed:false,reachable:false,models:[],loaded:''}}`);
  await evaluate('window.__megulitChinese.galStatus({bound:true,interfaceMode:"translation"})');
  await evaluate('window.__megulitChinese.toggleGalMenu()');
  await until("!!document.querySelector('.megulit-cn-dialog[open] [data-menu-key=translate]')");
  await evaluate('document.querySelector(".megulit-cn-dialog[open] [data-menu-key=translate]").click()');
  await until("!!document.querySelector('.megulit-cn-dialog[open] [name=provider]')");
- const pick=async p=>{await evaluate(`(()=>{const s=document.querySelector('.megulit-cn-dialog[open] [name=provider]');s.value=${JSON.stringify(p)};s.dispatchEvent(new Event('change',{bubbles:true}));s.dispatchEvent(new Event('input',{bubbles:true}));})()`);await sleep(700);};
+ // Each selection below has a distinct status (including the final empty one).
+ // Observe the note changing before asserting its contents and the corresponding model field.
+ const note="(document.querySelector('.megulit-cn-dialog[open] .model-note')?.textContent || '')";
+ const pick=async p=>{
+  const previous=await evaluate(note);
+  await evaluate(`(()=>{const s=document.querySelector('.megulit-cn-dialog[open] [name=provider]');s.value=${JSON.stringify(p)};s.dispatchEvent(new Event('change',{bubbles:true}));s.dispatchEvent(new Event('input',{bubbles:true}));})()`);
+  await until(note+' !== '+JSON.stringify(previous));
+  phase(p+' status displayed');
+ };
  const state=()=>evaluate("(()=>{const f=document.querySelector('.megulit-cn-dialog[open] [name=model]'),n=f.closest('label').querySelector('small.model-note');return {readOnly:f.readOnly,value:f.value,note:n?.textContent||'',options:[...document.querySelectorAll('#megulit-reader-model-list option')].map(o=>o.value),hidden:f.closest('label').hidden}})()");
  await pick('sakura');let s=await state();
  assert.equal(s.readOnly,true);assert.match(s.note,/由 MeguLit 管理，无需填写/);assert.match(s.note,/Galtransl-v4-4B-2601-Q5_K_S\.gguf/);
- await evaluate("document.querySelector('.megulit-cn-dialog[open] [name=model]').scrollIntoView({block:'center'})");await sleep(300);
- if(process.env.MEGULIT_SHOT_DIR){const shot=await send('Page.captureScreenshot',{format:'png'});fs.writeFileSync(path.join(process.env.MEGULIT_SHOT_DIR,'altt-sakura.png'),Buffer.from(shot.data,'base64'));}
+ if(process.env.MEGULIT_SHOT_DIR){
+  await evaluate("document.querySelector('.megulit-cn-dialog[open] [name=model]').scrollIntoView({block:'center'})");await sleep(300);
+  const shot=await send('Page.captureScreenshot',{format:'png'});fs.writeFileSync(path.join(process.env.MEGULIT_SHOT_DIR,'altt-sakura.png'),Buffer.from(shot.data,'base64'));
+ }
  await pick('ollama');s=await state();
  assert.equal(s.readOnly,false);assert.deepEqual(s.options,['llama3:8b','gemma2:9b']);assert.equal(s.value,'llama3:8b','the engine default qwen2.5:7b is not on this server: the loaded model replaces it');assert.match(s.note,/当前加载：llama3:8b/);
  if(process.env.MEGULIT_SHOT_DIR){const shot=await send('Page.captureScreenshot',{format:'png'});fs.writeFileSync(path.join(process.env.MEGULIT_SHOT_DIR,'altt-ollama.png'),Buffer.from(shot.data,'base64'));}
