@@ -858,7 +858,8 @@ class HookNative{
    const ordered=this.choiceOptions.map((text,index)=>{
     const displayed=this.choiceDisplayOptions?.[index]||text;
     const i=remaining.findIndex(box=>box.text===displayed||box.text===text);
-    return i<0?null:{...remaining.splice(i,1)[0],text};
+    /* the game's caption is not the option itself (a Chinese build restored to Japanese): the overlay shows the option beside it */
+    return i<0?null:{...remaining.splice(i,1)[0],text,...(displayed!==text&&{displayText:displayed})};
    });
    const missingSymbols=this.profile?.source?.artemisIetPages&&ordered.some(Boolean)&&ordered.every((box,i)=>
     box||SYMBOL_OPTION.test(this.choiceOptions[i])&&m.missed?.includes(this.choiceDisplayOptions[i]));
@@ -895,6 +896,10 @@ class HookNative{
    this.pageQueue=null;
    const panel=this.originalText?.artemisChoices?.(m.text);
    if(panel){this.requestChoices(0,false,null,panel);return;}
+   /* 2026-12-05 (ピオフィオーレの晩鐘 -Ricordo- name check: the reader showed the names, the question and 「是否是否」 as one line
+      over the dialog's buttons): a packet in which the printer drew no script page piece, and which is no script line, is the
+      game's own UI. The game keeps showing it; the reader shows no line for it. */
+   if(m.ietPages===0&&!['exact','high'].includes(this.resolveSource(m.text)?.status)){this.trace('IET UI text kept by the game chars='+String(m.text).length);return;}
    this.source(m,name);return;
   }
   const parts=Array.isArray(m.parts)?m.parts.map(p=>String(p||'').trim()).filter(Boolean):[];

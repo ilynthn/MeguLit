@@ -860,6 +860,7 @@ static volatile bool SkipHeld;static int BurstRun;const int BurstSkipLines=8;sta
    Candidate ietSource;
    if(tp.Key()==Selected&&Candidates.TryGetValue(Selected,out ietSource)&&ietSource.name=="EmbedArtemis"&&ietSource.embed&&!ietSource.hideOnly){
     bool body=ArtemisPages.BodyPiece(text);
+    if(body)Interlocked.Increment(ref IetPagePieces);
     bool hide=body&&ReplacementRequested&&Enabled&&Connected&&!SkipHeld&&!EngineDialogHidden;
     string reply=hide?SafeReply(ietSource.code,text,EmbedTextPolicy.HideSpoken(text),ietSource.name):"";
     Luna_EmbedCallback(tp,text,reply);EmbedBatch.Add(text,DateTime.UtcNow);
@@ -1345,6 +1346,7 @@ static bool GdiProbeable(Candidate c){return c!=null&&!c.embed&&!ConversionHook(
      List<string> pageParts=null;double pageAge=0;
      if(final==text&&!SkipHeld&&!artemisJoined)pageParts=EmbedBatch.Parts(text,DateTime.UtcNow,out pageAge);
      if(pageParts!=null){Diagnostic("source parts="+pageParts.Count+" age="+(int)pageAge);Emit(new{type="hookSource",text=text,sourceName=name,sourceCode=code,hookActive=true,streamProbe=probe,parts=pageParts.ToArray(),partsAgeMs=(int)pageAge});}
+     else if(ietPacket)Emit(new{type="hookSource",text=text,sourceName=name,sourceCode=code,hookActive=true,streamProbe=probe,ietPages=Interlocked.Exchange(ref IetPagePieces,0)});
      else Emit(new{type="hookSource",text=text,sourceName=name,sourceCode=code,hookActive=true,streamProbe=probe});
     }
     if(File.Exists(Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"enable-hook-probe.flag"))&&Interlocked.Exchange(ref ProbePending,1)==0)new Thread(delegate(){try{Thread.Sleep(250);CaptureProbe();}finally{ProbePending=0;}}){IsBackground=true,Priority=ThreadPriority.BelowNormal}.Start();}}}
@@ -1959,6 +1961,8 @@ static bool GdiProbeable(Candidate c){return c!=null&&!c.embed&&!ConversionHook(
  static volatile int ProfileTrial=-1,ProfileUnconfirmed=2,ProfileClickMs=EngineBatchMs;static volatile bool ProfileSkipAside=true;
  static volatile bool ProfileArtemisQuoteSpans,ProfileArtemisIet;
  static volatile ArtemisIetPages ArtemisPages;
+ /* page pieces the IET printer drew since its last source packet: 0 means the packet is the game's own UI (a dialog's question and buttons) */
+ static int IetPagePieces;
  static string ArtemisIndexPath="",ArtemisOriginalPath="";
  /* #1143 (euphoria HD: its first screen is a choice, drawn on YU-RIS2 / YU-RIS before any dialogue; auto-select took YU-RIS2 as the
     dialogue stream, the options went out as one dialogue line and the reader dropped them as part of it). The version layer's

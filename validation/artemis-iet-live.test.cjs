@@ -48,6 +48,7 @@ test('a measured IET button keeps its label beside the button when the other cho
   choice:{active:true},choiceOptions:['公園へ行く','…………'],choiceDisplayOptions:['去公园','…………']});
  h.choiceBoxes({status:'miss',items:[{text:'去公园',x0:640,x1:710,y0:290,y1:315}],missed:['…………'],sw:1280,sh:720});
  assert.equal(h.state.hookChoices.items?.[0].text,'公園へ行く');
+ assert.equal(h.state.hookChoices.items[0].displayText,'去公园','the game shows the translation: the overlay draws the option beside it');
  assert.equal(h.state.hookChoices.items[0].y0,290);
  assert.equal(h.state.hookChoices.unboxed,1);
 });

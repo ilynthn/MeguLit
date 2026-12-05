@@ -188,13 +188,19 @@ function parseArtemisTxt(text){const lines=[],anchors=[];let msg=[];const flush=
   if(l.trim()){msg.push(l.trim().replace(/\[[^\]]*\]/g,''));continue;}flush();}
  flush();return {lines:lines.filter(t=>t.trim()),anchors};}
 function parseIet(text){
- const lines=[],anchors=[],roles=[],who=[];
- let speaker='',page=[];
- function flush(){if(page.length){lines.push(page.join('\n'));roles.push('b');who.push(speaker);page=[];}}
+ const lines=[],anchors=[],roles=[],who=[],glossary={};
+ let speaker='',page=[],words=[];
+ function flush(){
+  if(!page.length)return;const text=page.join('\n'),shown=words.filter(w=>text.includes(w));
+  if(shown.length){glossary[lines.length]=shown;words=words.filter(w=>!shown.includes(w));}
+  lines.push(text);roles.push('b');who.push(speaker);page=[];
+ }
  for(const raw of text.split(/\r?\n/)){
   const line=raw.trimStart();
   if(line.startsWith('*')){flush();speaker='';anchors.push(line.slice(1).trim());continue;}
   const cmd=/^\[(\w+)\b/.exec(line)?.[1];
+  // A glossary word ([dictionary_on_pf txt="教国"]) is drawn as a separate piece of the row of the next page that shows it.
+  if(/^dictionary_on/.test(cmd||'')){const word=/\btxt="([^"]+)"/.exec(line)?.[1];if(word)words.push(word);continue;}
   if(cmd==='batch'||cmd==='batch_pf'){flush();speaker='';continue;}
   if(cmd==='speaker_change'||cmd==='speaker_change_pf'){
    flush();speaker=/\bname="([^"]*)"/.exec(line)?.[1]||'';continue;
@@ -208,7 +214,7 @@ function parseIet(text){
   else page.push(body);
  }
  flush();
- return {lines,anchors,roles:roles.join(''),who};
+ return {lines,anchors,roles:roles.join(''),who,...(Object.keys(glossary).length?{glossary}:{})};
 }
 function parseArtemis(buf,name=''){if(buf.length>=9&&buf.toString('latin1',0,5)==='ASB\0\0')return parseAsb(buf);const text=decode(buf);
  if(/\.iet$/i.test(name)||(!name&&/^[ \t]*\[(?:maintxt_print2?|menutxt_set(?:_flag)?)\s/m.test(text)))return parseIet(text);
