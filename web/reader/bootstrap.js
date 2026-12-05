@@ -8,6 +8,7 @@ import {installHostTransport} from './host-transport.js';
 import {installLearningNotice} from './learning-notice.js';
 import {installLookupDismiss} from './lookup-dismiss.js';
 import {installGameUiScan} from './game-ui.js';
+import {warmFonts} from './font-warmup.js';
 const internal=window.__TAURI_INTERNALS__,native=internal.invoke.bind(internal),api=(action,params={})=>native('service',{request:{action,...params}});
 window.__megulitPickExecutable=()=>native('pick_executable');
 const status=document.querySelector('#reader-status');let phase='bootstrap',loaded=false,uiState={};const queued=[];
@@ -99,6 +100,8 @@ try{
  loaded=true;for(const message of queued.splice(0))event(message);
  installHostRegions(message=>api('reader_message',{message}).catch(error=>{status.textContent=String(error);}));
  installGameUiScan(window.__megulitChinese);
- deliver(await api('reader_message',{message:{type:'loadGalPreferences'}}));window.__MEGULIT_READER_READY__=true;document.documentElement?.classList?.add?.('megulit-ready');await health('ready');
+ deliver(await api('reader_message',{message:{type:'loadGalPreferences'}}));
+ // The faces a bound game shows are loaded now, not inside its first frame (font-warmup.js).
+ warmFonts(document);window.__MEGULIT_READER_READY__=true;document.documentElement?.classList?.add?.('megulit-ready');await health('ready');
  const set=Storage.prototype.setItem;let timer;Storage.prototype.setItem=function(key,value){set.call(this,key,value);if(this===localStorage&&stateKey(key)){clearTimeout(timer);timer=setTimeout(()=>{uiState=snapshot();api('preserve_ui',{values:uiState,megulitKeys:2}).catch(()=>{});},400);}}; // @legacy-tomoyo
 }catch(error){status.textContent=String(error);await health(phase,error);}
