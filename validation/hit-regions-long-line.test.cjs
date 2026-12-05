@@ -6,26 +6,39 @@
    with a fake DOM whose box reads cost time on a fake clock. */
 const test = require('node:test'), assert = require('node:assert/strict'), fs = require('node:fs'), path = require('node:path'), vm = require('node:vm');
 const SOURCE = fs.readFileSync(path.join(__dirname, '../web/reader/modules/interaction.js'), 'utf8');
-function page(tokens, costPerToken) {
-  let now = 0, reports = 0, mutated = null;
-  const micro = [], timers = [], sent = [];
+function page(tokens, costPerToken, menu = false) {
+  let now = 0, reports = 0, mutated = null, nextId = 0;
+  const micro = [], timers = [], frames = new Map(), sent = [];
   const node = i => ({ closest: () => null, matches: () => false, classList: { contains: () => false }, parentElement: null,
     getClientRects: () => { now += costPerToken; const x = (i % 40) * 20, y = Math.floor(i / 40) * 24; return [{ left: x, top: y, right: x + 20, bottom: y + 20, width: 20, height: 20 }]; } });
   const nodes = Array.from({ length: tokens }, (_, i) => node(i));
   const document = { documentElement: {}, body: { classList: { contains: c => c === 'megulit-gal-bound' }, append() {}, appendChild() {} },
-    querySelector: () => null,
+    querySelector: sel => menu && sel === '.megulit-cn-dialog[open]' ? {} : null,
     querySelectorAll: sel => { if (sel.includes('.char-token') && sel.includes('.sentence-placeholder')) { reports++; return nodes; } return []; },
     createElement: () => ({ setAttribute() {}, style: {}, remove() {}, isConnected: false }), addEventListener() {} };
   const window = { __megulitTranslateRequest: p => sent.push(p) };
   vm.runInNewContext(SOURCE, { window, document, devicePixelRatio: 1, innerWidth: 1920, innerHeight: 1080, Date, JSON, Math, Number, Map, WeakSet,
-    performance: { now: () => now }, queueMicrotask: fn => micro.push(fn), setTimeout: (fn, ms) => { timers.push({ at: now + ms, fn }); return timers.length; },
-    requestAnimationFrame: () => 0, getComputedStyle: () => ({ display: 'inline', visibility: 'visible', opacity: '1', fontSize: '24px', getPropertyValue: () => '' }),
+    performance: { now: () => now }, queueMicrotask: fn => micro.push(fn),
+    setTimeout: (fn, ms) => { const id=++nextId; timers.push({ id, at: now + ms, fn }); return id; },
+    clearTimeout: id => { const i=timers.findIndex(t=>t.id===id); if(i!==-1)timers.splice(i,1); },
+    requestAnimationFrame: fn => { const id=++nextId; frames.set(id,fn); return id; }, cancelAnimationFrame: id => frames.delete(id),
+    getComputedStyle: () => ({ display: 'inline', visibility: 'visible', opacity: '1', fontSize: '24px', getPropertyValue: () => '' }),
     ResizeObserver: class { observe() {} }, MutationObserver: class { constructor(fn) { mutated = fn; } observe() {} }, addEventListener() {} });
   const flush = () => { while (micro.length) micro.shift()(); };
   const advance = ms => { const end = now + ms; for (;;) { flush(); timers.sort((a, b) => a.at - b.at); const t = timers[0]; if (!t || t.at > end) break; timers.shift(); now = Math.max(now, t.at); t.fn(); } now = Math.max(now, end); flush(); };
   flush();
-  return { get reports() { return reports; }, get now() { return now; }, mutate: () => mutated(), advance, sent };
+  const frame = () => { const pending=[...frames.values()]; frames.clear(); for(const fn of pending)fn(now); flush(); };
+  return { get reports() { return reports; }, get now() { return now; }, mutate: () => mutated(), advance, frame, sent };
 }
+test('an open menu reports once per frame and still reports when frames stop', () => {
+  const p=page(40,0,true);
+  p.mutate();p.mutate();p.advance(0);
+  assert.equal(p.reports,0,'mutations wait for the same frame');
+  p.frame();p.advance(32);
+  assert.equal(p.reports,1,'the frame cancels its fallback');
+  p.mutate();p.advance(32);p.frame();
+  assert.equal(p.reports,2,'the fallback cancels the stalled frame');
+});
 test('a 4000-character line (8000 tokens) typing for a second: hit-region reports take at most about a quarter of the time', () => {
   const p = page(8000, 0.014);
   const start = p.now, before = p.reports;
