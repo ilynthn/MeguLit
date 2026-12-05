@@ -18,6 +18,10 @@ const SITE = { id: 'linovelib', routes: ['direct', 'proxy'], gap: 3000 };
 const TTL = { book: 6 * 60 * 60e3, toc: 60 * 60e3, chapter: 30 * 24 * 60 * 60e3, author: 6 * 60 * 60e3 };
 const TRUNCATED = /(?:……)?\s*（內容加載失敗！請刷新或更換瀏覽器）\s*$/;
 const MAX_PAGES = 12;
+/* 2026-12-06 实测（無職転生 /novel/2013/72034.html）：请求头 Accept-Language 里带 zh-CN（抓取层默认的
+   「ja,zh-CN;q=0.8,en;q=0.5」也算）时，一部分作品的正文页只回「沒有可閱讀的章節 / 內容可能審核未通過」；
+   不带 zh-CN（zh-TW、ja、en 或不带这个头）时正常给正文。哔哩轻小说的请求一律用下面这个，不带 zh-CN。 */
+const LANGUAGE = 'zh-TW,zh;q=0.9,ja;q=0.8,en;q=0.5';
 
 const bookIdOf = value => {
   const input = String(value || '').trim();
@@ -102,9 +106,9 @@ function parseAuthor(body) {
 }
 
 function create(fetcher) {
-  const get = (url, ttl, referer) => fetcher.get(url, { site: SITE, ttl, headers: { Referer: referer || ORIGIN + '/' } });
+  const get = (url, ttl, referer) => fetcher.get(url, { site: SITE, ttl, headers: { Referer: referer || ORIGIN + '/', 'Accept-Language': LANGUAGE } });
   const readPage = (id, cid, page, parse = parsePage) => fetcher.get(`${ORIGIN}/novel/${id}/${cid}${page > 1 ? '_' + page : ''}.html`, {
-    site: SITE, ttl: TTL.chapter, headers: { Referer: `${ORIGIN}/novel/${id}/catalog` },
+    site: SITE, ttl: TTL.chapter, headers: { Referer: `${ORIGIN}/novel/${id}/catalog`, 'Accept-Language': LANGUAGE },
     parse: body => parse(body, id, cid),
   });
   const api = {
@@ -182,4 +186,4 @@ function create(fetcher) {
   return api;
 }
 
-module.exports = { create, parseBook, parseCatalog, parsePage, parseAuthor, bookIdOf, SITE };
+module.exports = { create, parseBook, parseCatalog, parsePage, parseAuthor, bookIdOf, SITE, LANGUAGE };

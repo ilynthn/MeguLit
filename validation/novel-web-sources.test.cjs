@@ -204,6 +204,25 @@ test('a source restriction is reported alongside readable Japanese and does not 
   assert.equal((await chapter()).zh.blocks[0].text, '本须丽乃爱书。');
 });
 
+/* 2026-12-06 店主：「都配对上哔哩轻小说了 你告诉我没读到中文版？」实测根因：请求头 Accept-Language 带 zh-CN
+   （抓取层默认值里就有）时，这一话只回「沒有可閱讀的章節」；不带 zh-CN 时正常给正文。假站点照这个规则回。 */
+test('linovelib chapters are requested without zh-CN in Accept-Language, so the paired prologue reads in Chinese', async t => {
+  const root = tempRoot(t);
+  /* base 的抓取层没导出默认头，那时的默认 Accept-Language 就是这个 */
+  const defaults = require('../services/novel/webnovel/fetch.cjs').DEFAULT_HEADERS || { 'Accept-Language': 'ja,zh-CN;q=0.8,en;q=0.5' };
+  const sent = [];
+  const fetcher = createFetcher({ root, sleep: async () => {}, transport: async (url, options) => {
+    if (url === prologueJa) return { status: 200, body: read('syosetu-prologue-excerpt.html') };
+    const language = { ...defaults, ...options.headers }['Accept-Language'] || '';
+    sent.push(language);
+    return { status: 200, body: /zh-CN/i.test(language) ? read('linovelib-unavailable.html') : read('linovelib-chapter-10686.html') };
+  } });
+  const result = await webnovel.chapter(root, prologue, { fetcher });
+  assert.equal(result.zhError, undefined, 'no "中文版没读到"');
+  assert.equal(result.zh?.blocks[0]?.text, '本须丽乃爱书。');
+  assert.ok(sent.length && sent.every(language => !/zh-CN/i.test(language)), JSON.stringify(sent));
+});
+
 test('a cached 1.4.30 restriction cannot mask the currently readable Chinese page', async t => {
   const root = tempRoot(t);
   let chinese = read('linovelib-unavailable.html');

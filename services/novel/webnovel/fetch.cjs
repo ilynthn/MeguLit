@@ -13,6 +13,8 @@ const crypto = require('node:crypto');
 
 const USER_AGENT = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36 MeguLit';
 const MAX_BODY = 6 * 1024 * 1024;
+/* 每个请求默认带的头；书源模块可以按站点覆盖（哔哩轻小说的 Accept-Language 见 linovelib.cjs） */
+const DEFAULT_HEADERS = { 'User-Agent': USER_AGENT, 'Accept-Encoding': 'identity', 'Accept-Language': 'ja,zh-CN;q=0.8,en;q=0.5' };
 
 /* 店主同意部署前保持 enabled:false；同意后只改这里 */
 const RELAY = { enabled: false, url: 'https://api.megulit.com/novel/fetch' };
@@ -31,7 +33,7 @@ function httpsTransport(url, { proxy, headers = {}, timeout = 12000 } = {}) {
   return new Promise((resolve, reject) => {
     const req = https.request(url, {
       method: 'GET', agent, signal: AbortSignal.timeout(timeout),
-      headers: { 'User-Agent': USER_AGENT, 'Accept-Encoding': 'identity', 'Accept-Language': 'ja,zh-CN;q=0.8,en;q=0.5', ...headers },
+      headers: { ...DEFAULT_HEADERS, ...headers },
     }, res => {
       const parts = [];
       let size = 0;
@@ -158,4 +160,4 @@ function createFetcher({ root, transport = httpsTransport, now = Date.now, sleep
   return { get, routesFor, preferred };
 }
 
-module.exports = { createFetcher, httpsTransport, judge, RouteError, RELAY, MIRRORS, USER_AGENT };
+module.exports = { createFetcher, httpsTransport, judge, RouteError, RELAY, MIRRORS, USER_AGENT, DEFAULT_HEADERS };
