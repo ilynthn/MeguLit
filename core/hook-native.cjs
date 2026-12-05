@@ -747,6 +747,7 @@ class HookNative{
      page, not options. */
   if(this.higurashiSourceActive()&&this.scriptPageRedraw(m.text)){this.trace('choice aux skipped: the text box redrew the script page');return;}
   if(this.recoverPageAside(m))return;
+  this.lastAuxText={text:String(m.text),at:this.now()};if(this.scriptOptionsAfterLine(m.text))return;
   /* 2026-11-15 (死に逝く君、館に芽吹く憎悪: the side stream's 「X　X　」 frame came 4-25 ms before the dialogue stream's line, was located
      as art text and drawn translated next to the subtitle): a side-stream text waits until the dialogue line of that moment
      has arrived, then the usual "part of the current line" check drops it */
@@ -801,6 +802,11 @@ class HookNative{
     only content characters count, punctuation and symbols repeat in any line */
  static interleaved(t,content=true){const a=[...(content?HookNative.content(t):HookNative.flat(t))];if(a.length<8)return false;if(new Set(a).size/a.length<.55)return true;const m=new Map();for(let i=0;i+1<a.length;i++){const g=a[i]+a[i+1];m.set(g,(m.get(g)||0)+1);if(m.get(g)>=3)return true;}return false;}
  choiceFilter(options){if(!Array.isArray(options))return options;const said=[this.lastSource,...(this.recentSources||[])].map(x=>HookNative.flat(x)).filter(Boolean);const drop=Profiles.choiceFilters(this.profile);const fx=Profiles.get(this.profile,'choice.dropEffectFrames',false)===true;const kept=options.filter(o=>{const f=HookNative.flat(o);if(!f)return false;if(drop.some(r=>r.test(String(o))))return false;/* 9b3ff9b1's effect-frame and dialogue-piece checks only where the game diff asks for them (choice.dropEffectFrames): in the kernel they kept ATRI's glued options from OCR */if(!fx)return true;if(HookNative.interleaved(f,Profiles.get(this.profile,'choice.contentInterleave',false)===true))return false;return !said.some(x=>x!==f&&x.includes(f));});if(kept.length!==options.length)this.trace('choice options filtered '+options.length+' -> '+kept.length);/* 2026-11-21 (ATRI choice replay red since 9b3ff9b1): options() hands over one candidate on purpose when the frame came twice in one string (「AB AB」, OCR cuts it at the rows); the filter keeps that single candidate */return kept.length>=2||options.length===1&&kept.length===1?kept:null;}
+ /* choice.scriptOptionsAfterLine (core/profiles/defaults.cjs): the options of the script's choice group after the current line, read
+    from a side copy of the page, go to the choice layer as that group */
+ scriptOptionsAfterLine(text){if(!this.scriptSync||Profiles.get(this.profile,'choice.scriptOptionsAfterLine',false)!==true)return false;
+  const group=this.scriptSync.optionsAfter(text);if(!group)return false;const options=group.options.map(o=>o.text);
+  this.trace('choice options after the script line '+JSON.stringify(options));this.requestChoices(0,false,null,{options,display:options});return true;}
  requestChoices(round,resetButtons=false,buttons=null,scriptPanel=null){if(this.state.hookChoices?.buttonGeometry&&!resetButtons)return;
   const options=scriptPanel?.display||this.naninovelOptions||this.choiceFilter(round>0&&this.choiceOptions?this.choiceOptions:this.choice?.options());
   if(!options){this.trace('choice candidates too few n='+(this.choice?.items.length||0));return;}
@@ -1605,6 +1611,8 @@ class HookNative{
     this.notify({hookObservationKind:row?.kind||(observedOption?'choice':'unknown')});return;
    }
    if(row)text=row.text;
+   /* the side copy that holds the options can come before the line itself (a skip burst): looked at again once this line is shown */
+   const aux=this.lastAuxText;if(isBody(row)&&aux&&this.now()-aux.at<3000){const t=setTimeout(()=>this.scriptOptionsAfterLine(aux.text),0);t.unref?.();}
   }
   {const f=HookNative.flat(text);if(f){(this.recentSources||(this.recentSources=[])).push(f);if(this.recentSources.length>24)this.recentSources.shift();}}this.positionsCheck?.();
   const sideBody=origin==='naninovel-ui';

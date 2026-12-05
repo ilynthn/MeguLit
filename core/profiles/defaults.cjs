@@ -149,6 +149,12 @@ module.exports={
      match) the choice locate also takes a row that is plainly one option's (45 % of it, 70 % of the row, twice what the row shares
      with any other option; native/PageLocator.cs LooseChoices); false = the kernel: the 60 % match and the neighbour row only */
   ocrLoose:false,
+  /* 2026-12-05 (ライムライト・レモネードジャム（聚光灯下的青柠恋曲）, KiriKiri Z + TextRender: the option buttons reach no hook of their own;
+     TextRender's side copy of the page gets their labels glued after the last line, 「…どちらとも、余裕はなさそうだけど……。陽見さん莉々子
+     陽見さん莉々子」). With the script model, a side text that holds, after the current script line, every label of the choice group the
+     script puts right after that line is that choice screen: its options go to the choice layer (core/script-line-sync.cjs
+     optionsAfter). false = the kernel: options are only what the choice detector splits out of side texts */
+  scriptOptionsAfterLine:false,
  },
  hide:{
   // A dedicated script reader can leave dialogue rendering to the existing Unity TMP setter.

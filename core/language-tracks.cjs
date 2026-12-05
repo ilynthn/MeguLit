@@ -134,5 +134,6 @@ function typedOut(text){let s=[...String(text||'').replace(/\s+/g,'')];if(s.leng
    while(end>0){let found=0;for(let l=Math.min(end,lens[lens.length-1]);l>=1;l--){let eq=true;for(let k=0;k<l;k++)if(t[end-l+k]!==F[k]){eq=false;break;}if(eq){found=l;break;}}if(!found){ok=false;break;}lens.push(found);end-=found;}
    if(!ok||lens.length<3)continue;const d=[...new Set(lens)].sort((a,b)=>a-b);if(d.length>=3&&d.every((v,i)=>!i||v-d[i-1]===1))return true;}return false;};
  return steps(s)||!!halved&&steps(halved);}
-function soundCaption(text){const t=String(text||'').trim();return /^[■□◆◇▼▽★☆※◎●○]/u.test(t)&&[...t].length<=30&&!/[、。「」『』！？!?\r\n]/u.test(t);}
+/* ライムライト・レモネードジャム（聚光灯下的青柠恋曲）: its sound captions open with arrows (→→走る／道／靴（男）【遅い】) */
+function soundCaption(text){const t=String(text||'').trim();return /^(?:[■□◆◇▼▽★☆※◎●○]|→→|⇒⇒)/u.test(t)&&[...t].length<=30&&!/[、。「」『』！？!?\r\n]/u.test(t);}
 module.exports={engineMarkup,chineseTrack,stuttered,typedOut,soundCaption,scriptIdentifier,inlineCommands,halveLoose,borrowedCode,foreignLine,foreignRows,japaneseTrack,inlineAlternatives,tracks,semicolonTracks};

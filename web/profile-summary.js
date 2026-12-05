@@ -61,6 +61,7 @@ const settingNames = {
  'choice.filters':'选项过滤规则',
  'choice.pageFrames':'选项页面边框图匹配规则',
  'choice.selectRecords':'识别引擎选项记录',
+ 'choice.scriptOptionsAfterLine':'按剧本认出接在本句后的选项',
  'hide.textEffectsRead':'文字特效默认使用阅读模式',
  'hide.legacyUnityDialogue':'隐藏旧版 Unity 对话框正文',
  'hide.textTarget':'隐藏原文所用的文本通道',

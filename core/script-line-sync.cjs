@@ -60,12 +60,14 @@ class ScriptLineSync {
     this.conditionals = [];
     this.comments = new Map();
     this.groups = [];
+    this.rows = [];
     this.position = -1;
     this.partialAnchor = null;
     let start = 0;
     for (const scene of scripts) {
       const rows = scene.records || scene.lines;
       for (const row of rows) {
+        this.rows[start+row.index] = row;
         if(isBody(row)||row.kind==='choice')this.hasScriptLines=true;
         if(row.official && simplified(row.langs)) this.officialById.set(row.id,row);
         if (row.kind !== 'comment' && row.branches?.length) this.conditionals.push({match:conditional(row),position:start+row.index});
@@ -132,6 +134,26 @@ class ScriptLineSync {
     const hit = this.find(text, preferBody);
     if (isBody(hit?.row)) this.partialAnchor = this.position = hit.position;
     return hit?.row;
+  }
+  /* the choice group the script puts right after the current line, when `text` (a side copy of the page) holds every one of its
+     option labels after that line's own text (ライムライト・レモネードジャム: 「…どちらとも、余裕はなさそうだけど……。陽見さん莉々子陽見さん莉々子」);
+     the line's own words never count (「陽見さんに伝えるか、莉々子に伝えるか」 names both options one line earlier) */
+  optionsAfter(text) {
+    const page = key(text), shown = g => g.options.filter(o=>!o.conditional);
+    const groups = this.groups.filter(g=>!g.partial && shown(g).length>=2);
+    /* a choice screen with no line before it (a save loaded at the choice): the text is nothing but one group's labels, drawn once
+       or more (「陽見さん莉々子陽見さん莉々子」); groups with the same labels are the same screen to the reader */
+    const unit = g => shown(g).map(o=>key(o.text)).join('');
+    const only = groups.filter(g=>{const u=unit(g);return !!u && page.length%u.length===0 && page===u.repeat(page.length/u.length);});
+    if (only.length && only.every(g=>unit(g)===unit(only[0]))) {const g=only.find(x=>x.after===this.position)||only[0];return {...g,options:shown(g)};}
+    const row = this.rows[this.position];
+    if (!isBody(row)) return null;
+    const after = groups.filter(g=>g.after===this.position);
+    if (after.length !== 1) return null;
+    const line = key(row.text), at = page.lastIndexOf(line);
+    if (!line || at < 0) return null;
+    const tail = page.slice(at+line.length), options = shown(after[0]);
+    return options.every(o=>labels(o).some(l=>key(l) && tail.includes(key(l)))) ? {...after[0],options} : null;
   }
   displayOptions(group,observed) {
     const keys=observed.map(key);

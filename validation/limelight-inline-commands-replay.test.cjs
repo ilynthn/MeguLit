@@ -33,6 +33,41 @@ test('dialogue lines with a size or colour command read as their script line',()
  assert.deepEqual(got.map(l=>l.text),['「――ベーシストっ」','「こんな、感じとか、ですか……？　うっふ～ん……♥」']);
  assert.deepEqual(got.map(l=>l.kind),['dialogue','dialogue']);});
 
+/* the first choice (live 2026-12-05, バンド007_04月（ゲリラライブ）.ks after line 349): the option buttons reach no hook; TextRender's copy of
+   the page gets their labels glued after the last line. Script lines and group as the script reader gives them. */
+const CHOICE_SCENE=[{name:'バンド007_04月（ゲリラライブ）.ks',active:true,lines:[
+ 'なんとか教室に戻ってこれたが、\nゆっくりしてる暇はない。早く体育館に行こう。','とりあえず戻ったことだけ伝えるとして――','陽見さんに伝えるか、莉々子に伝えるか、どうしよう？','どちらとも、余裕はなさそうだけど……。']
+ .map((text,index)=>({index,id:'バンド007_04月（ゲリラライブ）.ks#'+(346+index),kind:'narration',text,page:true})),
+ choices:[{id:'バンド007_04月（ゲリラライブ）.ks@0',after:3,options:[{text:'陽見さん',target:'s007*part_007_sel1:1'},{text:'莉々子',target:'s007*part_007_sel1:2'}]}]}];
+const choiceModel=()=>CHOICE_SCENE.map(require('../services/original-engines/rust-reader.cjs').sceneRecords);
+const PAGE='なんとか教室に戻ってこれたが、\nゆっくりしてる暇はない。早く体育館に行こう。とりあえず戻ったことだけ伝えるとして――陽見さんに伝えるか、莉々子に伝えるか、どうしよう？どちらとも、余裕はなさそうだけど……。';
+const line=(t,text)=>({t,m:{type:'hookSource',text,sourceName:'EmbedKrkrZ',sourceCode:'ENHVXN-8@2188:limelight_lj_Crack.exe'}});
+const side=(t,text)=>({t,m:{type:'hookAuxText',text,sourceName:'TextRender',role:0}});
+const T=Date.UTC(2026,11,5,7,24);
+
+test('first choice: the options glued after the line before it go to the choice layer as the script\'s group',()=>{
+ /* played: the line, then the options appear */
+ let r=replay([line(T,CHOICE_SCENE[0].lines[2].text),side(T+40,PAGE.slice(0,PAGE.indexOf('どちらとも'))),line(T+3000,CHOICE_SCENE[0].lines[3].text),side(T+5000,PAGE+'陽見さん莉々子陽見さん莉々子')],{name:'limelight_lj_Crack.exe',profile:profile(),model:choiceModel()});
+ assert.deepEqual(r.locates.map(l=>l.options),[['陽見さん','莉々子']]);
+ /* skipping: the copy with the options comes 350 ms before the line it follows */
+ r=replay([line(T,CHOICE_SCENE[0].lines[2].text),side(T+3000,PAGE+'陽見さん莉々子陽見さん莉々子'),line(T+3350,CHOICE_SCENE[0].lines[3].text)],{name:'limelight_lj_Crack.exe',profile:profile(),model:choiceModel()});
+ assert.deepEqual(r.locates.map(l=>l.options),[['陽見さん','莉々子']]);});
+
+test('a save loaded at the choice: the options alone, drawn twice, are that choice; the sound caption is no line',()=>{
+ /* live 2026-12-05 07:40 after Q.LOAD: the dialogue stream gave the sound caption, TextRender only the two labels twice */
+ const r=replay([line(T,'→→走る／道／靴（男）【遅い】'),side(T+800,'陽見さん莉々子陽見さん莉々子')],{name:'limelight_lj_Crack.exe',profile:profile(),model:choiceModel()});
+ assert.deepEqual(r.locates.map(l=>l.options),[['陽見さん','莉々子']]);
+ assert.deepEqual(shown(r).map(l=>l.text),[],'the caption of a sound effect is not read as a line');
+ /* the next line came with the caption glued to it (live 07:43:25) */
+ const next=replay([line(T,'「お？　おかえり」→→走る／道／靴（男）【遅い】')],{name:'limelight_lj_Crack.exe',profile:profile()});
+ assert.deepEqual(shown(next).map(l=>l.text),['「お？　おかえり」']);
+ const own=replay([line(T,'「色々考えてみたんですが、\nバンド→ロック→タトゥー、かなっと」')],{name:'limelight_lj_Crack.exe',profile:profile()});
+ assert.deepEqual(shown(own).map(l=>l.text),['「色々考えてみたんですが、\nバンド→ロック→タトゥー、かなっと」'],'the script\'s own arrows stay');});
+
+test('the line that names both options is no choice',()=>{
+ const r=replay([line(T,CHOICE_SCENE[0].lines[1].text),line(T+3000,CHOICE_SCENE[0].lines[2].text),side(T+3040,PAGE.slice(0,PAGE.indexOf('どちらとも')))],{name:'limelight_lj_Crack.exe',profile:profile(),model:choiceModel()});
+ assert.deepEqual(r.locates,[]);});
+
 test('TextRender\'s side copy of the narration just said is no choice candidate',()=>{
  const r=replay(rows(),{name:'limelight_lj_Crack.exe',profile:profile()});
  const added=r.traces.map(s=>/^choice aux \S+ role=\S* added=(\[.*\]) text=/.exec(s)).filter(Boolean).flatMap(m=>JSON.parse(m[1]));

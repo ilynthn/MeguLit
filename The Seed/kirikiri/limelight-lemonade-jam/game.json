@@ -17,6 +17,9 @@
   },
   "source": {
    "versionMatch": "prints"
+  },
+  "choice": {
+   "scriptOptionsAfterLine": true
   }
  },
  "exe": "",
