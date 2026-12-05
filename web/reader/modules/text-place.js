@@ -390,7 +390,7 @@
     const ruby = prefs.furigana && prefs.display !== 'chinese' ? (Number(prefs.rubyScale) || .55) : 0;
     const automaticPitch = prefs.lineHeight == null ? b.galLineHeight?.(ruby > 0) : undefined;
     const pitch = Math.max(1.18 + ruby, automaticPitch ?? ((ruby ? 1.85 : 1.4) + (Number(prefs.lineHeight) || 0)));
-    const authoredStep = prefs.lineHeight == null && prefs.autoGameStyle !== false && Number.isFinite(region.step) && region.step > 0;
+    const authoredStep = prefs.lineHeight == null && prefs.sizeSource !== 'user' && prefs.autoGameStyle !== false && Number.isFinite(region.step) && region.step > 0;
     set(win,'--megulit-dialogue-pitch',authoredStep ? region.step * rect.scale + 'px' : String(pitch));
     if (['left','center','right'].includes(region.align)) set(win,'--megulit-band-align',region.align);
     else win.style.removeProperty('--megulit-band-align');
