@@ -47,6 +47,11 @@
    // The measured pitch already includes the game's leading. The reader otherwise adds half its default leading as margins.
    measured+'{--megulit-gal-jp-size:var(--megulit-engine-font-size)}'+
    measured+'.megulit-engine-pitch .sentence-text{line-height:var(--megulit-engine-row-height)!important;margin-block:0!important}'+
+   // Ruby layout measures its minimum pitch before it paints the readings on these bases.
+   measured+'.megulit-engine-pitch .sentence-text.megulit-furigana:has(.megulit-ruby-base){line-height:max(calc(var(--megulit-engine-row-height) * 1em),var(--megulit-ruby-floor,0px))!important}'+
+   'html body.megulit-gal-bound'+band+',html body.megulit-gal-bound'+own+' .sentence-window.megulit-hook-reader:not(.megulit-island-page):not(.megulit-ocr-notice) .megulit-cn-output[data-state=ready]{'+
+    '-webkit-text-stroke-width:calc(var(--megulit-gal-cn-stroke,var(--megulit-cn-stroke,0px)) * var(--megulit-fit,1))!important;'+
+    'letter-spacing:calc(var(--megulit-gal-cn-spacing,0px) * var(--megulit-fit,1))!important}'+
    'html body.megulit-gal-bound'+band+'{min-height:0!important;font-size:calc(var(--megulit-gal-cn-size,24px) * var(--megulit-fit,1))!important}'+
    'html body.megulit-gal-bound.megulit-fit-room'+band+'{max-height:var(--megulit-fit-room)!important;overflow-y:auto!important}'+
    'html body.megulit-gal-bound.megulit-cn-above .sentence-window.megulit-hook-reader .megulit-cn-row{translate:0 var(--megulit-cn-offset)!important}'+
@@ -100,7 +105,7 @@
    return Number.isFinite(top)?{top,bottom,jp:Number.isFinite(jt)?{top:jt,bottom:jb}:null}:null;}
   // The pending translation reserves space using earlier lines. It is not the height of this translation.
   // Measure the actual output at its live width, with the Japanese already pinned in normal flow.
-  function fitTranslation(cn,limit,win,client){
+  function fitTranslation(cn,limit,win,client,engineBox){
    let next=1,cap=0,offset=0;
    const cnRow=cn?.closest('.megulit-cn-row');
    clearBlock();
@@ -109,14 +114,16 @@
     const base=parseFloat(w.getComputedStyle(cn).getPropertyValue('--megulit-gal-cn-size'));
     if(!(base>0))return;
     const inline=cn.style;
-    const saved=['font-size','min-height','max-height'].map(k=>[k,inline.getPropertyValue(k),inline.getPropertyPriority(k)]);
+    const saved=['font-size','--megulit-fit','min-height','max-height'].map(k=>[k,inline.getPropertyValue(k),inline.getPropertyPriority(k)]);
     try{
      inline.setProperty('min-height','0','important');inline.setProperty('max-height','none','important');
      const measureAt=scale=>{
+      inline.setProperty('--megulit-fit',String(scale));
       inline.setProperty('font-size',base*scale+'px','important');
       return cn.getBoundingClientRect();
      };
-     const min=b.galPreferences?.()?.translationAutoShrink===false?1:MIN;
+     const prefs=b.galPreferences?.()||{};
+     let min=prefs.translationAutoShrink===false?1:MIN;
      // A non-replaced inline cannot be translated or scrolled. Keep inline wrapping
      // while it fits, then measure only the overflowing translation as its own block.
      const inlineFlow=cnRow&&w.getComputedStyle(cn).display==='inline';
@@ -125,7 +132,17 @@
      const at=limit+(inlineFlow&&!blockRow?0:cnOffset);
      const full=measureAt(1);
      if(full.bottom>at){
-      const smallest=measureAt(min);
+      let smallest=measureAt(min);
+      // In the game's own dialogue box, prefer a complete translation below the original
+      // when a size supported by the reader can fit it. Otherwise keep the usual scrolling size.
+      if(engineBox&&min===MIN&&smallest.bottom>at){
+       const floor=12/prefs.translationSize;
+       if(floor<min){
+        const compact=measureAt(floor);
+        if(compact.bottom<=at){min=floor;smallest=compact;}
+        else measureAt(min);
+       }
+      }
       if(smallest.bottom>at){
        next=min;
        const below=Math.max(0,Math.floor(at-smallest.top));
@@ -148,7 +165,7 @@
        }
       }else{
        // Line breaks are discrete. A ratio of box heights can skip a larger size that still fits.
-       let low=Math.round(MIN*1000),high=1000;
+       let low=min*1000,high=1000;
        while(high-low>1){
         const mid=Math.floor((low+high)/2);
         if(measureAt(mid/1000).bottom<=at)low=mid;else high=mid;
@@ -196,7 +213,9 @@
    if(notice){fitNotice(win,client);return;}
    if(win.classList.contains('megulit-hook-reader')&&win.querySelector('.sentence-text')){
     wrapWidth(win,info,dpr);
-    fitTranslation(win.querySelector('.megulit-cn-output'),Math.min(client.bottom,w.innerHeight)-MARGIN,win,client);return;
+    const engineBox=win.matches(measured);
+    const inset=engineBox?Math.max(MARGIN,parseFloat(w.getComputedStyle(win).paddingInlineStart)||0):MARGIN;
+    fitTranslation(win.querySelector('.megulit-cn-output'),Math.min(client.bottom,w.innerHeight)-inset,win,client,engineBox);return;
    }
    /* measured with the current shift taken out, so moving up is decided again from the real place */
    const m=measure(win);if(!m)return;const box={top:m.top-shift,bottom:m.bottom-shift};

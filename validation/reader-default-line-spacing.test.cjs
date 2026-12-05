@@ -110,6 +110,22 @@ test('the reader compacts both default line heights and keeps ruby clear of the 
   const layers=Profiles.profileFor({official:{layout:{defaultLineOffset:-.2,defaultRubyLineOffset:-.1}}});
   assert.equal(layers.layout.defaultLineOffset,-.2);
   assert.equal(layers.layout.defaultRubyLineOffset,-.1);
+
+  // The same readings must also clear the preceding row when the game supplies a tighter pitch.
+  await page.addScriptTag({path:path.join(modules,'game-fit.js')});
+  await page.evaluate(()=>{
+   const b=window.__megulitChinese;
+   document.querySelector('.sentence-window').classList.add('megulit-hook-reader');
+   b.galLayout({clientX:0,clientY:0,clientWidth:720,clientHeight:295,readerX:0,readerY:0,readerWidth:720,readerHeight:295});
+   b.galStatus({bound:true,hookDialogueMetrics:{width:1280,size:34,step:38}});
+   b.gameFit.check();
+  });
+  const enginePlain=await snapshot(page,{lineHeight:null,furigana:false});
+  near(enginePlain.pitch,38/34);
+  const engineRuby=await snapshot(page,{furigana:true});
+  assert.ok(engineRuby.readings.some(r=>r.row>0&&r.height>0));
+  assert.deepEqual(engineRuby.readings.filter(r=>r.overlap),[],'engine pitch must leave room for visible ruby');
+  assert.ok(engineRuby.pitch>enginePlain.pitch);
  }finally{await browser.close();}
 });
 

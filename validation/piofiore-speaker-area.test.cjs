@@ -65,6 +65,33 @@ test('the active Artemis dialogue style follows archive overlays and loose files
   assert.equal(profileEvent(t, true, {otherEngine:true}).hookDialogueMetrics, null);
 });
 
+async function translationBounds(paddingY) {
+  const b = window.__megulitChinese;
+  b.applyGalPreferences({paddingY}, {persist:false});
+  await document.fonts.ready;
+  await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
+  const w = document.querySelector('.megulit-hook-reader'), cn = w.querySelector('.megulit-cn-output');
+  const bounds = node => {const r = document.createRange(); r.selectNodeContents(node); return r.getBoundingClientRect();};
+  const ink = bounds(cn), jp = w.querySelector('.sentence-text').getBoundingClientRect();
+  const reference = document.createElement('span');
+  reference.style.cssText = 'position:fixed;visibility:hidden;letter-spacing:normal';
+  document.body.append(reference);
+  const aspects = [cn.firstElementChild, cn.querySelector('.megulit-latin')].map(glyph => {
+    const style = getComputedStyle(glyph);
+    reference.style.font = [style.fontWeight, style.fontSize, style.fontFamily].join(' ');
+    reference.textContent = glyph.textContent;
+    const normal = bounds(reference), actual = bounds(glyph);
+    return (actual.width/actual.height)/(normal.width/normal.height);
+  });
+  reference.remove();
+  const style = getComputedStyle(cn.firstElementChild);
+  return {jpBottom:jp.bottom, top:ink.top, bottom:ink.bottom, limit:Math.min(innerHeight,cn.getBoundingClientRect().bottom),
+    bottomInset:innerHeight-ink.bottom, jpInset:jp.left-w.getBoundingClientRect().left,
+    aspects, size:parseFloat(style.fontSize),
+    stroke:parseFloat(style.webkitTextStrokeWidth), spacing:parseFloat(style.letterSpacing)||0,
+    outputs:[...document.querySelectorAll('.megulit-cn-output')].filter(n => n.checkVisibility() && n.getClientRects().length).map(n => n.innerText)};
+}
+
 for (const withMetrics of [false, true]) test(withMetrics
   ? 'Artemis body type uses the game font size and baseline pitch, with the three-row translation below'
   : 'a translation that has to go above its Japanese stays off the name plate', {skip: !findBrowser()}, async t => {
@@ -83,7 +110,7 @@ for (const withMetrics of [false, true]) test(withMetrics
     }};
   });
   await openAppPage(page, 'reader', 'http://127.0.0.1:' + web.address().port + '/reader/index.html');
-  await page.evaluate(event => {
+  await page.evaluate(({event, textDefaults}) => {
     const b = window.__megulitChinese, data = event.gameProfile;
     window.MeguLitProfile = {data, get: (key, fallback) => { let v = data; for (const k of key.split('.')) { if (v == null || typeof v !== 'object') return fallback; v = v[k]; } return v ?? fallback; }};
     window.__megulitMode.set('translation');
@@ -91,8 +118,8 @@ for (const withMetrics of [false, true]) test(withMetrics
     b.galStatus(event);
     b.galLayout({readerX: 256, readerY: 547, readerWidth: 768, readerHeight: 171, clientX: 0, clientY: 0, clientWidth: 1280, clientHeight: 720, workBottom: 720});
     b.galStatus({bound: true, hookActive: true, dialogVisible: true, interfaceMode: 'translation'});
-    b.applyGalPreferences({japaneseSize: 34, translationSize: 30, autoScale: false, x: 20, y: 76, width: 60, typewriter: false, furigana: true}, {persist: false});
-  }, event);
+    b.applyGalPreferences({...textDefaults, japaneseSize: 34, translationSize: 30, autoScale: false, x: 20, y: 76, width: 60, typewriter: false, furigana: true}, {persist: false});
+  }, {event, textDefaults:require('../core/text-defaults.cjs').BUILTIN});
   for (const [i, [jp, zh]] of lines.entries()) {
     await page.evaluate(([s, i]) => window.__megulitChinese.galStatus({hookActive: true, dialogVisible: true, hookSequence: 10 + i, hookSourceOrigin: 'live', hookSource: s}), [jp, i]);
     await page.waitForFunction(text => window.__megulitChinese.current === text && document.querySelector('.megulit-hook-reader .char-token'), jp);
@@ -113,18 +140,16 @@ for (const withMetrics of [false, true]) test(withMetrics
       assert.equal(m.rowTops.length, 3);
       assert.equal(m.font, 34);
       for (let row=1; row<3; row++) assert.ok(Math.abs(m.rowTops[row] - m.rowTops[row-1] - 38) < .5);
-      // The reported layout in reader-box-translation-width also has zero vertical padding.
-      const visible = await page.evaluate(async () => {
-        const b = window.__megulitChinese;
-        b.applyGalPreferences({paddingY:0}, {persist:false});
-        await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
-        const w = document.querySelector('.megulit-hook-reader'), cn = w.querySelector('.megulit-cn-output');
-        const range = document.createRange(); range.selectNodeContents(cn);
-        const ink = range.getBoundingClientRect();
-        return {jpBottom:w.querySelector('.sentence-text').getBoundingClientRect().bottom,
-          top:ink.top, bottom:ink.bottom, limit:Math.min(innerHeight,cn.getBoundingClientRect().bottom)};
-      });
-      assert.ok(visible.top >= visible.jpBottom - 1 && visible.bottom <= visible.limit + 1, JSON.stringify(visible));
+      // A translation backfill can arrive twice for the same Japanese source.
+      await page.evaluate(([jp, zh]) => window.__megulitChinese.deliverBackfill(jp, zh, 'better', {source:'machine', target:'zh'}), [jp, zh]);
+      for (const paddingY of [10, 0]) {
+        const visible = await page.evaluate(translationBounds, paddingY);
+        assert.deepEqual(visible.outputs, [zh]);
+        assert.ok(visible.aspects.every(a => Math.abs(a-1)<.01) && visible.spacing===0, JSON.stringify(visible));
+        assert.ok(Math.abs(visible.stroke-2*visible.size/30)<.02, 'outline follows the fitted glyph ' + JSON.stringify(visible));
+        assert.ok(visible.jpInset>0 && visible.bottomInset>=visible.jpInset-1, 'same safe inset as the Japanese ' + JSON.stringify(visible));
+        assert.ok(visible.top >= visible.jpBottom - 1 && visible.bottom <= visible.limit + 1, JSON.stringify(visible));
+      }
       await page.evaluate(() => window.__megulitChinese.applyGalPreferences({paddingY:10}, {persist:false}));
       continue;
     }
