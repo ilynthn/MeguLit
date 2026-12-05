@@ -176,6 +176,22 @@ test('网文对照阅读页：三种读法、翻页方向、竖横排、分页�
       await ev(`book().jumpTo(${i})`);
       assert.equal(await ev('overflowing()'), 0, `第 ${i + 1} 页没有溢出 ` + await ev(`JSON.stringify([...document.querySelectorAll('.nwb-book .nwb-body')].map(b => [b.scrollHeight, b.clientHeight, b.lastElementChild?.outerHTML.slice(0, 300), b.lastElementChild?.getBoundingClientRect().bottom, b.getBoundingClientRect().bottom]))`));
     }
+    /* 切到下一页的段落：本页那半截的最后一行不被两端撑开（字距和普通字一样） */
+    let cutLines = 0;
+    for (let i = 0; i < state.pages; i += 2) {
+      await ev(`book().jumpTo(${i})`);
+      const gaps = await ev(`[...document.querySelectorAll('.nwb-book p[data-cut="head"]')].map(p => {
+        const walker = document.createTreeWalker(p, NodeFilter.SHOW_TEXT, { acceptNode: n => n.parentElement.closest('ruby') ? 2 : 1 });
+        const chars = [];
+        for (let n = walker.nextNode(); n; n = walker.nextNode()) for (let k = 0; k < n.data.length; k++) { const r = document.createRange(); r.setStart(n, k); r.setEnd(n, k + 1); const b = r.getBoundingClientRect(); if (b.width) chars.push(b); }
+        /* 注音比字宽时字会被注音撑开，只量没有注音的相邻两字 */
+        const last = chars.filter(b => Math.abs(b.top - chars.at(-1).top) < 4);
+        const style = getComputedStyle(p), advance = parseFloat(style.fontSize) + (parseFloat(style.letterSpacing) || 0);
+        return { advance, widest: Math.min(...last.slice(1).map((b, k) => b.left - last[k].left).filter(gap => gap > 0)), count: last.length };
+      }).filter(line => line.count > 4)`);
+      for (const line of gaps) { cutLines++; assert.ok(line.widest <= line.advance + 1.5, `切开处的最后一行没被撑开（字距 ${line.widest.toFixed(1)}，正常 ${line.advance.toFixed(1)}）`); }
+    }
+    assert.ok(cutLines > 0, '样文里确实有跨页切开的段落');
     await ev(`book().jumpTo(0)`);
     await ev(`pick('view','flow')`);
     const flowText = await ev('flowText()');
@@ -353,6 +369,8 @@ test('网文对照阅读页：三种读法、翻页方向、竖横排、分页�
     await ev(`localStorage.removeItem('megulit-novel-web-hint')`);
     state = await ev('mount(0)');
     assert.equal(await ev(`!document.querySelector('[data-nwb-hint]').hidden`), true, '第一次打开告诉入口在哪');
+    assert.equal(await ev(`getComputedStyle(document.querySelector('[data-nwb-hint-ok]')).borderRadius`), '999px', '「知道了」是毛玻璃小胶囊，不是实色按钮');
+    assert.notEqual(await ev(`getComputedStyle(document.querySelector('[data-nwb-hint-ok]')).backdropFilter`), 'none');
     await ev(`press('s')`);
     assert.equal(await ev(`document.querySelector('[data-nwb-hint]').hidden`), true, '打开抽屉后提示收起');
     await ev(`press('Escape')`);

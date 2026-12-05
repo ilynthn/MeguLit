@@ -92,7 +92,8 @@ html.nwb-lock, html.nwb-lock body { overflow: hidden !important; }
 .nwb .nw-zh { color: var(--ink-2); font-family: var(--nwb-font-zh); font-size: .84em; line-height: calc(var(--nwb-lh) * .96); margin-block-start: .25em; letter-spacing: .02em; }
 .nwb[data-indent="on"] .nw-row p { text-indent: 1em; }
 .nwb[data-indent="on"] .nw-row p[data-cut="tail"], .nwb .nw-row[data-cut="tail"] > p:first-child[data-cut="tail"] { text-indent: 0; }
-.nwb p[data-cut="head"] { text-align-last: justify; }
+/* 段落被切到下一页：本页这半截的最后一行照常靠起始边，不两端撑开 */
+.nwb p[data-cut="head"] { text-align-last: start; }
 .nwb .nw-br { block-size: calc(var(--nwb-size) * var(--nwb-lh) * .5); }
 .nwb .nw-from { font: 500 .52em/1 var(--mgc-ui, sans-serif); color: var(--ink-2); opacity: .7; margin-inline-end: .6em; letter-spacing: .04em; text-indent: 0; }
 .nwb .nw-mark { font: 500 .55em/1 var(--mgc-ui, sans-serif); color: var(--accent); margin-inline-start: .6em; text-indent: 0; white-space: nowrap; }
@@ -169,7 +170,19 @@ html.nwb-lock, html.nwb-lock body { overflow: hidden !important; }
 }
 .nwb-btn:hover:not(:disabled) { background: rgba(240, 229, 218, .08); border-color: rgba(217, 69, 80, .38); box-shadow: 0 0 18px -6px rgba(200, 50, 60, .65); }
 .nwb-btn:disabled { opacity: .32; cursor: default; }
-.nwb-primary { background: linear-gradient(180deg, rgba(200, 50, 60, .5), rgba(143, 31, 40, .45)); border-color: rgba(255, 138, 144, .32); }
+/* 主按钮：全局的毛玻璃小胶囊（变量来自 controls-b-tokens.css，没有时用同值兜底） */
+.nwb-primary {
+  min-height: 30px; padding: 0 16px; border-radius: 999px; font-weight: 600;
+  border-color: var(--mgc-glass-line, rgba(240, 229, 218, .18));
+  background: var(--mgc-glass, linear-gradient(180deg, rgba(240, 229, 218, .12), rgba(240, 229, 218, .04)));
+  box-shadow: var(--mgc-glass-shadow, inset 0 1px 0 rgba(255, 255, 255, .16), 0 10px 28px rgba(0, 0, 0, .22));
+  -webkit-backdrop-filter: blur(18px) saturate(1.3); backdrop-filter: blur(18px) saturate(1.3);
+}
+.nwb-primary:hover:not(:disabled) {
+  border-color: var(--mgc-glass-line-hot, rgba(200, 50, 60, .55));
+  background: var(--mgc-glass-hot, linear-gradient(180deg, rgba(200, 50, 60, .22), rgba(200, 50, 60, .08)));
+  box-shadow: var(--mgc-glass-shadow-hot, inset 0 1px 0 rgba(255, 255, 255, .2), 0 12px 32px rgba(200, 50, 60, .22));
+}
 .nwb-icon {
   display: grid; place-items: center; width: 34px; height: 34px; padding: 0; border: 0; border-radius: 9px; background: transparent; color: inherit; cursor: pointer;
   transition: background .18s ease, box-shadow .18s ease;
