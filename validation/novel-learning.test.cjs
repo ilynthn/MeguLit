@@ -96,12 +96,32 @@ test('词频、语法、假名和学习统计从阅读历史采集书籍正文',
   assert(grammar.some(entry=>entry.title==='図書館 PDF'));
   const kana=require('../services/kana.cjs').gameWords(db,['ありがとう']);
   assert.equal(kana.words['ありがとう'].example.title,'図書館の本');
+  /* 同一次查词报了两遍：时间固定在同一刻，不受机器快慢影响（CI 上整个测试跑了 14 秒，两次调用之间隔了 2 秒以上就记成了两次） */
+  const clock=t.mock.method(Date,'now',()=>now*1000+500);
   require('../services/unknown-words.cjs').recordLookupInStore(db,root,{bookId:novel,bookTitle:'図書館の本',surface:'図書館'});
   require('../services/unknown-words.cjs').recordLookupInStore(db,root,{bookId:novel,bookTitle:'図書館の本',surface:'図書館'});
+  clock.mock.restore();
   const timed=require('../services/statistics.cjs').statistics(db,{range:'day'});
   assert.deepEqual(timed.totals,{seconds:46,characters:45,sentences:3,lookups:1});
   assert.equal(timed.topLookups[0].title,'図書館の本');
   assert.equal(require('../services/learning-activity.cjs').activity(db).at(-1).seconds,46);
+});
+
+test('同一本书同一个词的重复查词：间隔不到 2 秒只记一次（跨过整秒也是），超过 2 秒再记', async t => {
+  const { db, root } = fixture(t);
+  const { recordLookupInStore } = require('../services/unknown-words.cjs');
+  const rows = () => db.prepare("SELECT COUNT(*) n FROM lookup_events WHERE surface='図書館'").get().n;
+  let clock = 1000999;
+  t.mock.method(Date, 'now', () => clock);
+  const look = () => recordLookupInStore(db, root, { bookId: novel, bookTitle: '図書館の本', surface: '図書館' });
+  look();
+  assert.equal(rows(), 1);
+  clock = 1002400;
+  look();
+  assert.equal(rows(), 1, '1.4 秒后同一次查词再报一遍（跨过两个整秒），仍只算一次');
+  clock = 1003100;
+  look();
+  assert.equal(rows(), 2, '过了 2 秒再查是新的一次');
 });
 
 test('怎么接从已读长句找出「まじき」的对应接法，并保留书名和译文', async t => {

@@ -10,7 +10,8 @@ function recordLookupInStore(db,root,{surface,gameId=null,bookId,bookTitle,opera
  const at=Math.floor(Date.now()/1000);
  if(bookId&&!operationId){
   const {bookIdOf}=require('./learning-books.cjs');
-  if(db.prepare(`SELECT 1 FROM lookup_events WHERE occurred_at>? AND surface=? AND ${bookIdOf('')}=? LIMIT 1`).get(at-2,surface,bookId))return;
+  /* 同一本书同一个词 2 秒内只记一次。occurred_at 按整秒向下取整，用 >= 才保证窗口至少有整整 2 秒（用 > 时 1.5 秒也会漏记成两次） */
+  if(db.prepare(`SELECT 1 FROM lookup_events WHERE occurred_at>=? AND surface=? AND ${bookIdOf('')}=? LIMIT 1`).get(at-2,surface,bookId))return;
  }
  const prefs=preferences(root);
  db.prepare('INSERT OR IGNORE INTO lookup_events(game_id,surface,occurred_at,operation_id,original) VALUES(?,?,?,?,?)').run(gameId,surface,at,operationId||null,
