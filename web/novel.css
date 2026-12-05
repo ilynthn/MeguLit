@@ -2613,6 +2613,54 @@ body > .nr-host.nr-fullscreen {
 }
 .nv-source-progress-row small, .nv-source-detail [data-source-details-note] { color: var(--muted, #a59ba1); }
 .nv-source-progress [data-source-status] { margin-bottom: 0; }
+/* 毛玻璃按钮（同网盘 / NAS 弹窗的主按钮）：发现书页的「导入书架」和导入确认弹窗用 */
+.nv-glass-cta {
+  display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+  min-height: 42px; margin: 0; padding: 0 22px;
+  border: 1px solid color-mix(in srgb, var(--mgc-ink, #f3e9e4) 18%, transparent); border-radius: 12px;
+  background: linear-gradient(180deg, color-mix(in srgb, var(--mgc-ink, #f3e9e4) 12%, transparent), color-mix(in srgb, var(--mgc-ink, #f3e9e4) 4%, transparent));
+  -webkit-backdrop-filter: blur(18px) saturate(1.5); backdrop-filter: blur(18px) saturate(1.5);
+  color: var(--mgc-ink, #f3e9e4); font: 600 14px/1 var(--ui-font, inherit); letter-spacing: .04em; cursor: pointer;
+  box-shadow: inset 0 1px 0 color-mix(in srgb, #fff 16%, transparent), 0 10px 28px rgb(0 0 0 / .22);
+  transition: border-color .2s, background-color .2s, box-shadow .2s, transform .15s;
+}
+.nv-glass-cta:not(.nv-glass-quiet)::before { content: "✦"; font-size: 11px; color: #ffd7a0; text-shadow: 0 0 6px #ffd7a080; }
+.nv-glass-cta:hover:not(:disabled) {
+  border-color: color-mix(in srgb, var(--mgc-red, #b95360) 55%, transparent);
+  background: linear-gradient(180deg, color-mix(in srgb, var(--mgc-red, #b95360) 22%, transparent), color-mix(in srgb, var(--mgc-red, #b95360) 8%, transparent));
+  box-shadow: inset 0 1px 0 color-mix(in srgb, #fff 20%, transparent), 0 12px 32px color-mix(in srgb, var(--mgc-red, #b95360) 22%, transparent);
+}
+.nv-glass-cta:active:not(:disabled) { transform: scale(.97); }
+.nv-glass-cta:focus-visible { outline: 2px solid var(--mgc-red-ink, #e8a0a8); outline-offset: 3px; }
+.nv-glass-cta:disabled { opacity: .55; cursor: default; }
+.nv-glass-cta.nv-glass-quiet { min-height: 38px; padding: 0 16px; font-weight: 500; box-shadow: inset 0 1px 0 color-mix(in srgb, #fff 10%, transparent); background: color-mix(in srgb, var(--mgc-ink, #f3e9e4) 5%, transparent); }
+.nv-source-detail .nv-detail-actions .nv-glass-cta { min-width: 168px; min-height: 46px; font-size: 15px; }
+.nv-source-links { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 18px; margin: 12px 0 0; }
+.nv-source-detail .nv-source-links > button { min-height: 0 !important; padding: 2px 0 !important; border: 0 !important; border-radius: 0 !important; background: none !important; box-shadow: none !important;
+  color: var(--muted, #a59ba1) !important; font: 500 12.5px/1.5 var(--ui-font, inherit) !important; cursor: pointer; }
+.nv-source-detail .nv-source-links > button:hover { color: var(--text, #f3f3f5) !important; text-decoration: underline; text-underline-offset: 3px; }
+.nv-source-detail .nv-source-links > button:focus-visible { outline: 2px solid var(--g-gold, #edb56e); outline-offset: 3px; }
+
+/* 导入书架确认弹窗：外框是 .remote-connections-dialog */
+dialog.nv-import-dialog { width: min(520px, calc(100vw - 32px)); }
+.nv-import-dialog .rc-head h2 { font: 600 19px/1.45 var(--t-serif, serif); overflow-wrap: anywhere; }
+.nv-import-author { margin: 6px 0 0; color: var(--mgc-ink-3, #a59ba1); font-size: 12.5px; }
+.nv-import-body { display: grid; gap: 12px; padding-bottom: 18px !important; line-height: 1.7; font-size: 13.5px; }
+.nv-import-body p { margin: 0; }
+.nv-import-busy { display: flex; align-items: center; gap: 10px; color: var(--mgc-ink-2, #d9ccc6); }
+.nv-import-spinner { width: 14px; height: 14px; border-radius: 50%; border: 2px solid color-mix(in srgb, var(--mgc-ink, #f3e9e4) 22%, transparent); border-top-color: var(--g-gold, #edb56e); animation: nv-import-spin .8s linear infinite; }
+@keyframes nv-import-spin { to { transform: rotate(1turn); } }
+.nv-import-options { display: grid; gap: 8px; }
+.nv-import-option { position: relative; display: grid; grid-template-columns: 16px minmax(0, 1fr); align-items: start; gap: 10px; padding: 11px 13px; border: 1px solid var(--mgc-line-soft, rgba(255,255,255,.1)); border-radius: 12px;
+  background: color-mix(in srgb, var(--mgc-ink, #f3e9e4) 3%, transparent); cursor: pointer; transition: border-color .2s, background-color .2s; }
+.nv-import-option:hover { background: color-mix(in srgb, var(--mgc-ink, #f3e9e4) 6%, transparent); }
+.nv-import-option:has(input:checked) { border-color: color-mix(in srgb, var(--g-gold, #edb56e) 60%, transparent); background: color-mix(in srgb, var(--g-gold, #edb56e) 9%, transparent); }
+.nv-import-option input { margin: 3px 0 0; accent-color: var(--g-gold, #edb56e); }
+.nv-import-option strong { display: block; font-weight: 600; overflow-wrap: anywhere; }
+.nv-import-option small { display: block; margin-top: 2px; color: var(--mgc-ink-3, #a59ba1); font-size: 12px; }
+.nv-import-dialog .nv-import-actions { display: flex; justify-content: flex-end; gap: 10px; margin: 0 !important; padding: 16px 28px 20px !important; }
+.nv-wish-note { max-width: 46ch; margin: 12px 0 0; color: var(--muted, #a59ba1); font-size: 12.5px; line-height: 1.7; }
+@media (prefers-reduced-motion: reduce) { .nv-glass-cta, .nv-import-option { transition: none; } .nv-import-spinner { animation-duration: 2.4s; } }
 @media (max-width: 560px) {
   .nv-source-detail-hero { grid-template-columns: minmax(0, 1fr); }
   .nv-source-detail-hero .nv-discover-cover { width: 112px; }

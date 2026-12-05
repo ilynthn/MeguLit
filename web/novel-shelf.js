@@ -91,6 +91,7 @@ export function readingDuration(seconds, locale, w) {
 
 function bookExtent(book, w) {
   if (book.format === 'pdf') return 'PDF';
+  if (book.format === 'wish') return w.wishExtent;
   if (book.format === 'web') return [w.webExtent(book.chapterCount), book.languages?.toUpperCase()].filter(Boolean).join(' · ');
   return [w.chapters(book.chapterCount), w.chars(book.chars), book.languages?.toUpperCase()].filter(Boolean).join(' · ');
 }

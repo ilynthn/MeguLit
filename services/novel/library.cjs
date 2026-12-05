@@ -305,6 +305,7 @@ function insertBook(db, root, file, book, hash, bytes, downloadDirectory, { id =
    书源上的连载没有本机文件：一行 novels（source 记书源、remote_id 记作品号）加目录，正文在阅读时向书源取。
    书号沿用 novel-<16 位十六进制>，封面、书目资料、分类、进度、移出书架都走本地书同一套。 */
 function formatOf(row) {
+  if (row.source === WISH) return 'wish';
   if (row.source && !['local', 'hosted', 'hosted-preview'].includes(row.source)) return 'web';
   return pictures.localFormat(row) || kindOf(path.extname(row.local_path || '').toLowerCase());
 }
@@ -337,6 +338,29 @@ function addRemote(db, work) {
     db.exec('ROLLBACK TO novel_remote; RELEASE novel_remote');
     throw error;
   }
+  return id;
+}
+
+/* ---------------- 待读书 ----------------
+   「发现」里只有书目、现有书源都找不到正文的书：先作为待读书进书架（书名、作者、简介、封面），没有章节。
+   之后导入已下载的文件（importFiles 的 attach）就接在同一个书号上，分类和书架位置都不变。 */
+const WISH = 'wish';
+function addWish(db, root, entry) {
+  const remoteId = String(entry.provider || '') + ':' + String(entry.id || '');
+  const existing = remoteBook(db, WISH, remoteId);
+  if (existing) return existing;
+  const id = remoteBookId(WISH, remoteId);
+  const coverExt = entry.cover?.length && entry.cover.length <= 12 * 1024 * 1024 ? imageExt(entry.cover) : '';
+  if (coverExt) {
+    fs.mkdirSync(assetRoot(root, id), { recursive: true });
+    fs.writeFileSync(path.join(assetRoot(root, id), 'cover' + coverExt), entry.cover);
+  }
+  const language = /[\p{Script=Hiragana}\p{Script=Katakana}]/u.test(entry.title) ? 'ja' : '';
+  db.prepare(`INSERT INTO novels (id,source,remote_id,title,author,cover,intro,languages,chapter_count,status,added_at,original)
+    VALUES (?,?,?,?,?,?,?,?,0,'active',?,?)
+    ON CONFLICT(id) DO UPDATE SET status='active',title=excluded.title,author=excluded.author,cover=excluded.cover,intro=excluded.intro WHERE novels.source='wish'`).run(
+    id, WISH, remoteId, entry.title, entry.author || '', coverExt ? 'cover' + coverExt : '', entry.intro || '', language, now(),
+    JSON.stringify({ url: entry.url || '', isbn: entry.isbn || '', year: entry.year || '', publisher: entry.publisher || '', provider: entry.provider || '' }));
   return id;
 }
 
@@ -379,7 +403,9 @@ function existingFile(file) {
   catch { return false; }
 }
 
-async function importFiles(root, db, paths, { downloadDirectory, onProgress, catalogue, boundCatalogue = false, hosted } = {}) {
+async function importFiles(root, db, paths, { downloadDirectory, onProgress, catalogue, boundCatalogue = false, hosted, attach } = {}) {
+  const wish = attach ? db.prepare("SELECT id,cover,intro FROM novels WHERE id=? AND source=? AND status='active'").get(String(attach), WISH) : null;
+  if (attach && !wish) throw Error('NOVEL_NOT_FOUND');
   const seen = new Set();
   const result = { imported: [], skipped: [], failed: [] };
   for (const file of (Array.isArray(paths) ? paths : [])) {
@@ -436,13 +462,23 @@ async function importFiles(root, db, paths, { downloadDirectory, onProgress, cat
       if (concurrent) { result.skipped.push({ path: target, ...concurrent, reason: 'DUPLICATE' }); continue; }
       onProgress?.('save');
       const prior = db.prepare("SELECT id FROM novels WHERE content_hash=? AND source='hosted-preview'").get(hash);
-      const summary = insertBook(db, root, target, book, hash, bytes, downloadDirectory, { ...hosted, acquired: Boolean(hosted), id: restoreId || prior?.id || hosted?.id });
+      const summary = wish && !result.imported.length
+        ? attachWish(db, root, wish, () => insertBook(db, root, target, book, hash, bytes, downloadDirectory, { id: wish.id, restore: true }))
+        : insertBook(db, root, target, book, hash, bytes, downloadDirectory, { ...hosted, acquired: Boolean(hosted), id: restoreId || prior?.id || hosted?.id });
       result.imported.push({ ...summary, path: target });
     } catch (error) {
       result.failed.push({ path: target, error: /^[A-Z_]+$/.test(error?.message || '') ? error.message : 'NOVEL_PARSE_FAILED' });
     }
   }
   return result;
+}
+
+/* 待读书挂上文件：书号不变，文件里没有的封面和简介沿用待读书的 */
+function attachWish(db, root, wish, insert) {
+  const summary = insert();
+  db.prepare("UPDATE novels SET remote_id='', cover=CASE WHEN cover='' THEN ? ELSE cover END, intro=CASE WHEN intro='' THEN ? ELSE intro END WHERE id=?")
+    .run(wish.cover || '', wish.intro || '', wish.id);
+  return { ...summary, cover: summary.cover || wish.cover || '', attached: true };
 }
 
 /* ---------------- 读取 ---------------- */
@@ -917,7 +953,7 @@ function removeExcerpt(db, id, excerptId) {
 }
 module.exports = {
   editionsFor, editionGroups, searchEditionRecords, historyCover,
-  importFiles, addRemote, syncRemote, remoteBook, shelf, detail, preview, chapter, findInBook, remove, getProgress, saveProgress, readOnlineInfo, setOnlineInfo, onlineDetails, lookupState,
+  importFiles, addRemote, addWish, syncRemote, remoteBook, shelf, detail, preview, chapter, findInBook, remove, getProgress, saveProgress, readOnlineInfo, setOnlineInfo, onlineDetails, lookupState,
   bookmarks, addBookmark, removeBookmark, recordEvent, excerpts, addExcerpt, translateExcerpt, removeExcerpt,
   coverDataUrl, bookCover, cacheOnlineCover, canFetchCover, imageExt, image, existingFile, sourceFile, pdfRange, savePdfCover, kindOf, limitOf, MAX_FILE
 };

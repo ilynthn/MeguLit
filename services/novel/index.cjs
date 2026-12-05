@@ -51,7 +51,7 @@ async function dispatch(request, ctx) {
     case 'novel_scan':
       return require('./import-folders.cjs').scanSelection(root, request);
     case 'novel_import':
-      return require('./import-folders.cjs').importBooks(ctx, request.paths);
+      return require('./import-folders.cjs').importBooks(ctx, request.paths, request.attach ? { attach: String(request.attach) } : undefined);
     case 'novel_import_folders':
       return require('./import-folders.cjs').manage(request, ctx);
     case 'novel_hosted_library':
@@ -200,6 +200,11 @@ async function dispatch(request, ctx) {
       online.schedule(root, runtime, [bookId]);
       return { bookId };
     }
+    /* 发现里只有书目的书：到现有书源找正文，找不到就作为待读书进书架（services/novel/discover-import.cjs） */
+    case 'novel_text_find':
+      return require('./discover-import.cjs').findText(request, ctx);
+    case 'novel_wish_add':
+      return require('./discover-import.cjs').addWish(request, ctx);
     case 'novel_web_pair':
       return webnovel.pair(root, request);
     case 'novel_web_chapter':

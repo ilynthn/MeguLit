@@ -71,10 +71,10 @@ async function scanSelection(root, { folder, paths }) {
   return { folder: directory, files };
 }
 
-async function importBooks(ctx, paths) {
+async function importBooks(ctx, paths, options) {
   const library = require('./library.cjs');
   const { root, db, runtime } = ctx;
-  const result = await library.importFiles(root, db, paths);
+  const result = await library.importFiles(root, db, paths, options);
   const ids = result.imported.map(book => book.id);
   require('./online.cjs').schedule(root, runtime, ids);
   const incoming = new Set(ids);

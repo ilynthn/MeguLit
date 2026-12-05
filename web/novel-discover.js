@@ -2,6 +2,8 @@
 import { mountWebSourceSettings, webMessages } from './novel-web.js';
 import { styleSourceSettings } from './novel-source-look.js';
 import { bookStorageError, bookStorageMessages } from './novel-i18n.js';
+import { importDialog } from './novel-import-dialog.js';
+import { withLibraryConsent } from './novel-hosted.js';
 
 const messages = {
   zh: {
@@ -41,6 +43,15 @@ const messages = {
     webRequired: '此书需要在浏览器完成站点验证或下载。可打开原书页后导入文件。',
     transferError: '下载连接中断或文件未传完，可以重试。',
     noLink: '书源没有返回可用的下载链接，可打开原书页查看。',
+    flow: { importShelf: '导入书架', read: '在 MeguLit 里阅读', original: '打开原站', kicker: '导入书架', cancel: '取消', close: '关闭', confirm: '确认导入',
+      download: (format, size) => `下载这本书的 ${format}${size ? '（' + size + '）' : ''}放进书架，下完就能在 MeguLit 里读。`, website: '从这个网页书源下载这本书放进书架，下完就能在 MeguLit 里读。',
+      finding: '正在现有书源里找这本书的正文…', found: '在这些书源里找到了正文，选一个导入：', none: '现有书源里没有找到这本书的正文。',
+      wishOption: '都不是：先作为待读书放进书架', wishText: '可以先作为待读书放进书架（封面、简介、作者都在）。以后导入已下载的文件，就接在这本书上。', addWish: '作为待读书加入',
+      adding: '正在加入书架…', readingToc: '正在读取目录…', added: '已加入书架', addedText: '已经放进书架，现在就能在 MeguLit 里读。',
+      wishAdded: '已作为待读书放进书架。这本书还没有正文，可以导入已下载的文件。', attach: '导入已下载文件', shelf: '去书架查看', onShelf: '已在书架',
+      syosetu: '成为小说家吧', hosted: name => '我的书库 · ' + name, episodes: n => `${n} 话`, finished: '完结', ongoing: '连载中', short: '短篇',
+      failed: { syosetu: '成为小说家吧没连上，这次没搜它（可在书源设置里填代理）。', hosted: name => `我的书库「${name}」没读到。` },
+      addFailed: '没能加入书架：', downloading: '正在下载，进度在书页上。' },
   },
   ja: {
     epubEncrypted:'暗号化された EPUB 本文は取り込めません。', epubPackage:'EPUB の書籍情報を読み込めません。', epubContent:'EPUB に読み込める章がありません。', epubDamaged:'有効な EPUB ファイルを取得できませんでした。',
@@ -78,6 +89,15 @@ const messages = {
     webRequired: 'この書籍はブラウザーで認証またはダウンロードしてください。保存後に追加できます。',
     transferError: '接続が切れたか、ファイルの転送が完了しませんでした。再試行できます。',
     noLink: 'ダウンロードリンクがありません。書籍ページを確認してください。',
+    flow: { importShelf: '本棚に追加', read: 'MeguLit で読む', original: '元のサイトを開く', kicker: '本棚に追加', cancel: 'キャンセル', close: '閉じる', confirm: '追加する',
+      download: (format, size) => `この本の ${format}${size ? '（' + size + '）' : ''}をダウンロードして本棚に追加します。終わればすぐ MeguLit で読めます。`, website: 'このウェブソースから本をダウンロードして本棚に追加します。終わればすぐ MeguLit で読めます。',
+      finding: '使えるソースでこの本の本文を探しています…', found: '次のソースで本文が見つかりました。追加するものを選んでください：', none: '使えるソースではこの本の本文が見つかりませんでした。',
+      wishOption: 'どれでもない：読みたい本として本棚に置く', wishText: '読みたい本として本棚に置けます（表紙・あらすじ・著者つき）。あとでダウンロード済みのファイルを追加すると、この本に紐づきます。', addWish: '読みたい本として追加',
+      adding: '本棚に追加しています…', readingToc: '目次を読み込んでいます…', added: '本棚に追加しました', addedText: '本棚に追加しました。すぐ MeguLit で読めます。',
+      wishAdded: '読みたい本として本棚に置きました。本文はまだないので、ダウンロード済みのファイルを追加できます。', attach: 'ダウンロード済みファイルを追加', shelf: '本棚で見る', onShelf: '本棚にあります',
+      syosetu: '小説家になろう', hosted: name => 'マイライブラリ · ' + name, episodes: n => `${n} 話`, finished: '完結', ongoing: '連載中', short: '短編',
+      failed: { syosetu: '小説家になろうに接続できなかったため、今回は検索していません（書籍ソース設定でプロキシを入力できます）。', hosted: name => `マイライブラリ「${name}」を読み込めませんでした。` },
+      addFailed: '本棚に追加できませんでした：', downloading: 'ダウンロード中です。進み具合は書籍ページに表示されます。' },
   },
   en: {
     epubEncrypted:'The EPUB has encrypted text.', epubPackage:'The EPUB is missing a readable package document.', epubContent:'No readable chapters were found in the EPUB.', epubDamaged:'The downloaded file is not a valid EPUB or is damaged.',
@@ -116,6 +136,15 @@ const messages = {
     webRequired: 'This book requires browser verification or download. Open the book page, then import the file.',
     transferError: 'The connection dropped or the transfer was incomplete. You can retry.',
     noLink: 'The source returned no usable download link. Open the book page to check.',
+    flow: { importShelf: 'Add to shelf', read: 'Read in MeguLit', original: 'Open original site', kicker: 'Add to shelf', cancel: 'Cancel', close: 'Close', confirm: 'Add',
+      download: (format, size) => `Download this book's ${format}${size ? ' (' + size + ')' : ''} to your shelf. You can read it in MeguLit as soon as it finishes.`, website: 'Download this book from the website source to your shelf. You can read it in MeguLit as soon as it finishes.',
+      finding: 'Looking for the text of this book in your sources…', found: 'Found the text in these sources. Pick one to add:', none: 'None of your sources has the text of this book.',
+      wishOption: 'None of these: put it on the shelf to read later', wishText: 'You can put it on your shelf to read later, with its cover, description and author. Import a downloaded file later and it joins this book.', addWish: 'Add to read later',
+      adding: 'Adding to your shelf…', readingToc: 'Reading the contents…', added: 'Added to your shelf', addedText: 'It is on your shelf and ready to read in MeguLit.',
+      wishAdded: 'Added to your shelf to read later. It has no text yet; you can import a downloaded file.', attach: 'Import a downloaded file', shelf: 'View on shelf', onShelf: 'On your shelf',
+      syosetu: 'Syosetu', hosted: name => 'My libraries · ' + name, episodes: n => `${n} episodes`, finished: 'Finished', ongoing: 'Ongoing', short: 'Short story',
+      failed: { syosetu: 'Syosetu could not be reached, so it was not searched this time (you can set a proxy in Book source settings).', hosted: name => `Could not read the library “${name}”.` },
+      addFailed: 'Could not add it to your shelf: ', downloading: 'Downloading. Progress is shown on the book page.' },
   },
 };
 
@@ -209,13 +238,18 @@ export function novelImportError(locale, code) {
 
 const activePhases = new Set(['resolving', 'downloading', 'importing']);
 
+/* 书页：主按钮「导入书架」→ 确认弹窗 → 进书架 → 在 MeguLit 里读。原站降为一行小链接。
+   能直接下载的（自定义书源的 PDF / EPUB、网页书源）确认后照旧下载导入，进度在书页上；
+   只有书目的（图书目录），确认弹窗里先到现有书源找正文（novel_text_find），选一个导入；都没有就作为待读书进书架。 */
 export function paintDiscoveryDetail(host, { selection, api, esc, w, locale, signal, backButton, onBack, onLocal, onSettings, onImported, onRead }) {
   const { origin, catalog, provider, website, book: initialBook, preview, proxiedCovers } = selection;
+  const f = w.flow;
   const ref = { origin, id: initialBook.id, hash: initialBook.hash };
   let book = initialBook;
   let currentTask = { phase: 'idle' };
   let pollVersion = 0;
   let notified = '';
+  let shelved = '';
   host.innerHTML = `<article class="nv-detail nv-source-detail">
     ${backButton(w.backToDiscover)}
     <div class="nv-source-detail-hero">
@@ -225,11 +259,13 @@ export function paintDiscoveryDetail(host, { selection, api, esc, w, locale, sig
         <p class="nv-detail-author" data-source-author></p>
         <p class="nv-detail-facts" data-source-facts></p>
         <div class="nv-detail-actions">
-          <button type="button" class="nv-primary" data-source-download>${esc(w.import)}</button>
-          <button type="button" class="nv-ghost" data-source-original>${esc(w.open)}</button>
-          <button type="button" class="nv-ghost" data-source-file>${esc(w.local)}</button>
-          ${onSettings ? `<button type="button" class="nv-ghost" data-source-account-settings>${esc(w.settings)}</button>` : ''}
+          <button type="button" class="nv-glass-cta" data-source-download>${esc(f.importShelf)}</button>
         </div>
+        <p class="nv-source-links">
+          <button type="button" class="nv-source-link" data-source-original>${esc(f.original)} ↗</button>
+          <button type="button" class="nv-source-link" data-source-file>${esc(w.local)}</button>
+          ${onSettings ? `<button type="button" class="nv-source-link" data-source-account-settings>${esc(w.settings)}</button>` : ''}
+        </p>
         <p data-source-details-note role="status"></p>
         <section class="nv-source-progress" data-source-progress hidden>
           <div class="nv-source-progress-row">
@@ -261,6 +297,8 @@ export function paintDiscoveryDetail(host, { selection, api, esc, w, locale, sig
   const size = bytes => bytes >= 1024 * 1024 ? number.format(bytes / (1024 * 1024)) + ' MB'
     : number.format(bytes / 1024) + ' KB';
   const supportsImport = () => book.downloadable && ['pdf', 'epub'].includes(book.extension);
+  /* 能直接下载正文的：网页书源、自定义书源的 PDF / EPUB；其余（图书目录、格式不支持）到现有书源找正文 */
+  const downloads = () => Boolean(website) || supportsImport();
 
   async function loadPicture(source) {
     if (!source) return;
@@ -298,8 +336,7 @@ export function paintDiscoveryDetail(host, { selection, api, esc, w, locale, sig
     const transferred = done || step >= 0;
     const fraction = transferred ? 1 : task.total > 0 ? Math.min(1, task.received / task.total) : 0;
     download.disabled = busy;
-    download.hidden = !supportsImport() && !done;
-    download.textContent = done ? w.viewBook : failed ? w.retry : w.import;
+    download.textContent = done || shelved ? f.read : failed ? w.retry : f.importShelf;
     select('[data-source-progress]').hidden = task.phase === 'idle';
     if (busy && !task.total && !transferred) transferBar.removeAttribute('value');
     else transferBar.value = fraction;
@@ -313,6 +350,7 @@ export function paintDiscoveryDetail(host, { selection, api, esc, w, locale, sig
     select('[data-source-status]').textContent = failed ? errorText(w, task.error, w.importError) : '';
     if (done && task.bookId !== notified) {
       notified = task.bookId;
+      shelved = task.bookId;
       onImported();
     }
   }
@@ -332,14 +370,7 @@ export function paintDiscoveryDetail(host, { selection, api, esc, w, locale, sig
     }
   }
 
-  select('[data-nv-back]').onclick = onBack;
-  select('[data-source-original]').onclick = () => (website ? websiteRequest(api, website, 'open', { bookId: book.id })
-    : api(catalog ? 'open_source' : 'novel_source_open', { url: book.url }))
-    .catch(() => { if (!signal.aborted) detailsNote.textContent = w.unavailable; });
-  select('[data-source-file]').onclick = onLocal;
-  select('[data-source-account-settings]')?.addEventListener('click', onSettings);
-  download.onclick = async () => {
-    if (currentTask.phase === 'done') { onRead(currentTask.bookId); return; }
+  async function startDownload() {
     const version = ++pollVersion;
     drawProgress({ phase: 'resolving', received: 0, total: 0 });
     try {
@@ -374,24 +405,115 @@ export function paintDiscoveryDetail(host, { selection, api, esc, w, locale, sig
     } catch (error) {
       if (!signal.aborted && version === pollVersion) drawProgress({ phase: 'failed', error: error.message });
     }
+  }
+
+  /* 确认弹窗：能下载的说清下什么、多大；只有书目的先找正文 */
+  function confirmImport() {
+    const dialog = importDialog({ esc, kicker: f.kicker, title: book.title, author: book.author });
+    signal.addEventListener('abort', () => dialog.close(), { once: true });
+    if (downloads()) {
+      dialog.body(`<p>${esc(website ? f.website : f.download(String(book.extension || '').toUpperCase(), book.size || ''))}</p>`);
+      dialog.actions([{ label: f.cancel, dismiss: true },
+        { id: 'confirm', label: f.confirm, primary: true, run: () => { dialog.close(); void startDownload(); } }]);
+      return;
+    }
+    void findText(dialog);
+  }
+
+  async function findText(dialog) {
+    dialog.actions([{ label: f.cancel, dismiss: true }]);
+    dialog.busy(f.finding);
+    let found;
+    try {
+      found = await api('novel_text_find', { title: book.title, author: book.author, alternate: book.alternate, aliases: book.aliases });
+    } catch (error) {
+      found = { items: [], failures: [{ source: 'syosetu', error: error.message }] };
+    }
+    if (!dialog.open || signal.aborted) return;
+    const items = found.items || [];
+    const notes = (found.failures || []).map(item => item.source === 'hosted' ? f.failed.hosted(item.library || '') : f.failed.syosetu);
+    const facts = item => item.source === 'syosetu'
+      ? [f.syosetu, item.author, item.short ? f.short : item.episodes ? f.episodes(item.episodes) : '', item.finished === true ? f.finished : item.finished === false ? f.ongoing : '', item.shelfId ? f.onShelf : '']
+      : [f.hosted(item.library), item.author];
+    const option = (value, title, detail, checked) => `<label class="nv-import-option"><input type="radio" name="nv-import-source" value="${value}" ${checked ? 'checked' : ''}>
+      <span><strong>${esc(title)}</strong>${detail ? `<small>${esc(detail)}</small>` : ''}</span></label>`;
+    const body = dialog.body(`${items.length ? `<p>${esc(f.found)}</p><div class="nv-import-options" role="radiogroup">
+        ${items.map((item, i) => option(i, item.title, facts(item).filter(Boolean).join(' · '), i === 0)).join('')}
+        ${option('wish', f.wishOption, '', false)}</div>`
+      : `<p>${esc(f.none)}</p><p class="rc-note">${esc(f.wishText)}</p>`}
+      ${notes.map(note => `<p class="rc-hint">${esc(note)}</p>`).join('')}`);
+    dialog.actions([{ label: f.cancel, dismiss: true }, {
+      id: 'confirm', label: items.length ? f.confirm : f.addWish, primary: true,
+      run: () => {
+        const value = body.querySelector('[name=nv-import-source]:checked')?.value ?? 'wish';
+        return value === 'wish' ? addWish(dialog) : addText(dialog, items[Number(value)]);
+      },
+    }]);
+  }
+
+  async function addText(dialog, item) {
+    dialog.busy(item.source === 'syosetu' ? f.readingToc : f.adding);
+    try {
+      const bookId = item.shelfId || (item.source === 'syosetu'
+        ? (await api('novel_web_shelf', { id: item.id })).bookId
+        : (await withLibraryConsent(api, locale, item.libraryId, () => api('novel_hosted_library', { operation: 'download', libraryId: item.libraryId, ref: item.ref }), () => dialog.open)).id);
+      if (!dialog.open || signal.aborted) return;
+      finished(dialog, bookId, false);
+    } catch (error) {
+      if (dialog.open) failed(dialog, error);
+    }
+  }
+
+  async function addWish(dialog) {
+    dialog.busy(f.adding);
+    try {
+      const { bookId } = await api('novel_wish_add', { provider, id: book.id, title: book.title, author: book.author, intro: book.description,
+        cover: book.cover, url: book.url, isbn: book.isbn, year: book.year, publisher: book.publisher });
+      if (!dialog.open || signal.aborted) return;
+      finished(dialog, bookId, true);
+    } catch (error) {
+      if (dialog.open) failed(dialog, error);
+    }
+  }
+
+  function finished(dialog, bookId, wish) {
+    shelved = wish ? '' : bookId;
+    onImported();
+    drawProgress(currentTask);
+    dialog.kicker(f.added);
+    dialog.body(`<p>${esc(wish ? f.wishAdded : f.addedText)}</p>`);
+    dialog.actions(wish
+      ? [{ label: f.close, dismiss: true }, { id: 'open', label: f.shelf, primary: true, run: () => { dialog.close(); onRead(bookId); } }]
+      : [{ label: f.close, dismiss: true }, { id: 'open', label: f.read, primary: true, run: () => { dialog.close(); onRead(bookId, { read: true }); } }]);
+  }
+
+  function failed(dialog, error) {
+    dialog.body(`<p class="rc-result" data-state="bad">${esc(f.addFailed + errorText(w, error?.message, error?.message || ''))}</p>`);
+    dialog.actions([{ label: f.close, dismiss: true }]);
+  }
+
+  select('[data-nv-back]').onclick = onBack;
+  select('[data-source-original]').onclick = () => (website ? websiteRequest(api, website, 'open', { bookId: book.id })
+    : api(catalog ? 'open_source' : 'novel_source_open', { url: book.url }))
+    .catch(() => { if (!signal.aborted) detailsNote.textContent = w.unavailable; });
+  select('[data-source-file]').onclick = onLocal;
+  select('[data-source-account-settings]')?.addEventListener('click', onSettings);
+  download.onclick = () => {
+    if (currentTask.phase === 'done' || shelved) { onRead(currentTask.bookId || shelved, { read: true }); return; }
+    if (currentTask.phase === 'failed') { void startDownload(); return; }
+    confirmImport();
   };
 
   showMetadata();
   select('[data-nv-back]').focus({ preventScroll: true });
   loadPicture(preview || book.cover);
-  if (!book.downloadable) {
-    download.hidden = true;
-    detailsNote.textContent = catalog ? w.catalogOnly : w.unsupported;
-    return;
-  }
-  if (website) return;
+  if (!book.downloadable || website) return;
   follow(pollVersion);
   api('novel_source_detail', ref).then(details => {
     if (signal.aborted) return;
     const changedCover = details.cover && details.cover !== book.cover;
     book = { ...book, ...details };
     showMetadata();
-    detailsNote.textContent = supportsImport() ? '' : w.unsupported;
     if (changedCover) loadPicture(book.cover);
   }).catch(() => { if (!signal.aborted) detailsNote.textContent = w.detailUnavailable; });
 }

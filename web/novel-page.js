@@ -124,6 +124,8 @@ export async function mountNovel(main, ctx) {
   let discoverView;
   let discoverResult;
   let discoveredBook;
+  /* 从「发现」导入完点「在 MeguLit 里阅读」：书架详情页画好就直接开读 */
+  let readOnOpen = '';
   let sort = readChoice(SORT_KEY, sortKeys);
   let view = readChoice(VIEW_KEY, viewKeys);
   let shelfFlow;
@@ -438,7 +440,7 @@ export async function mountNovel(main, ctx) {
       <span class="nv-cover">${cover}</span><span class="nv-list-copy">
       <span class="nv-card-title">${esc(book.title)}</span>
       <span class="nv-card-author">${esc(book.author || w.noAuthor)}</span>
-      <span class="nv-card-meta">${paged(book) ? (book.format === 'pdf' ? 'PDF' : esc(hostedText.comic)) : book.format === 'web' ? esc(w.webExtent(book.chapterCount)) : `${esc(w.chapters(book.chapterCount))} · ${esc(w.chars(book.chars))}`}</span>
+      <span class="nv-card-meta">${paged(book) ? (book.format === 'pdf' ? 'PDF' : esc(hostedText.comic)) : book.format === 'web' ? esc(w.webExtent(book.chapterCount)) : book.format === 'wish' ? esc(w.wishExtent) : `${esc(w.chapters(book.chapterCount))} · ${esc(w.chars(book.chars))}`}</span>
       </span>${percent ? `<span class="nv-card-progress">${esc(w.progress(percent / 100))}</span>` : ''}
     </button>`;
   }
@@ -952,7 +954,7 @@ export async function mountNovel(main, ctx) {
             <div class="nv-detail-top">
               <div class="nv-detail-cover tv-card tv-holo"><div class="tv-face">${coverHtml(book.cover)}<i class="tv-foil"></i><i class="tv-glare"></i></div></div>
               <div class="nv-detail-meta">
-                <p class="nv-detail-eyebrow"><span class="nv-category-lead" data-nv-category-lead></span><span class="nv-detail-facts">${paged(book) ? `${book.format === 'pdf' ? 'PDF' : esc(hostedText.comic)} · ${esc(w.readingTime)} <span data-nv-time>${esc(readingDuration(detail.seconds, locale, w))}</span>` : book.format === 'web' ? `${esc(w.webExtent(book.chapterCount))} · ${esc((book.languages || '').toUpperCase())}` : `${esc(w.chapters(book.chapterCount))} · ${esc(w.chars(book.chars))} · ${esc((book.languages || '').toUpperCase() || '—')}`}</span></p>
+                <p class="nv-detail-eyebrow"><span class="nv-category-lead" data-nv-category-lead></span><span class="nv-detail-facts">${paged(book) ? `${book.format === 'pdf' ? 'PDF' : esc(hostedText.comic)} · ${esc(w.readingTime)} <span data-nv-time>${esc(readingDuration(detail.seconds, locale, w))}</span>` : book.format === 'web' ? `${esc(w.webExtent(book.chapterCount))} · ${esc((book.languages || '').toUpperCase())}` : book.format === 'wish' ? esc(w.wishExtent) : `${esc(w.chapters(book.chapterCount))} · ${esc(w.chars(book.chars))} · ${esc((book.languages || '').toUpperCase() || '—')}`}</span></p>
                 <h2>${esc(book.title)}</h2>
                 <p class="nv-detail-author">${esc(book.author || book.catalog?.author || w.noAuthor)}</p>
                 <div class="nv-category" data-nv-category>
@@ -961,11 +963,12 @@ export async function mountNovel(main, ctx) {
                 </div>
                 ${detail.editions?.length > 1 ? editionOptions(detail.editions, id, locale, esc) : ''}
                 <div class="nv-detail-actions">
-                  <button type="button" class="nv-primary" data-nv-read>${esc(startAt ? w.continueReading : w.start)}</button>
+                  <button type="button" class="nv-primary" data-nv-read>${esc(book.format === 'wish' ? sourceText.local : startAt ? w.continueReading : w.start)}</button>
                   <button type="button" class="nv-ghost" data-nv-remove>${esc(w.remove)}</button>
                 </div>
                 <p class="nv-category-edit"><label><span>${esc(categoryText.kind)}</span><select aria-label="${esc(categoryText.kind)}" data-nv-category-kind></select></label>
                   <span class="nv-category-note" data-nv-category-note role="status"></span></p>
+                ${book.format === 'wish' ? `<p class="nv-wish-note" role="note">${esc(w.wishNote)}</p>` : ''}
                 ${book.localPath ? `<p class="nv-file-row"><span class="nv-file-label">${esc(storageText.location)}</span><span class="nv-file-path" title="${esc(book.localPath)}"><bdi>${esc(book.localPath)}</bdi></span><button type="button" class="nv-file-copy" data-nv-copy-path>${esc(storageText.copy)}</button></p>` : ''}
               </div>
             </div>
@@ -1057,15 +1060,20 @@ export async function mountNovel(main, ctx) {
     const readButton = detailView.querySelector('[data-nv-read]');
     /* 继续阅读后面用小字标出读到哪一话 / 章 / 页（CSS 用 data-nv-at 画出来，按钮文字不变） */
     function paintReadButton() {
-      readButton.textContent = startAt ? w.continueReading : w.start;
+      readButton.textContent = book.format === 'wish' ? sourceText.local : startAt ? w.continueReading : w.start;
       const at = startAt && (paged(book) ? onlineLabels.atPage((startAt.page || 0) + 1)
         : book.format === 'web' ? onlineLabels.atEpisode((startAt.chapterIdx || 0) + 1) : onlineLabels.atChapter((startAt.chapterIdx || 0) + 1));
       if (at) readButton.dataset.nvAt = at;
       else delete readButton.dataset.nvAt;
     }
     paintReadButton();
-    readButton.onclick = () => book.format === 'web' ? openWebBook(book, startAt?.chapterIdx)
+    readButton.onclick = () => book.format === 'wish' ? attachWishFile(book, readButton)
+      : book.format === 'web' ? openWebBook(book, startAt?.chapterIdx)
       : open(startAt?.chapterIdx || 0, startAt?.charOffset || 0, startAt?.page || 0);
+    if (readOnOpen === book.id) {
+      readOnOpen = '';
+      if (book.format !== 'wish') readButton.click();
+    }
     const savedPages = detailView.querySelector('[data-nv-saved-pages]');
     const savedPageList = savedPages && bindPdfSavedPages(savedPages, { id: book.id, locale, openPage: page => open(0, 0, page - 1) });
     disposeSavedPages = savedPageList || undefined;
@@ -1372,6 +1380,23 @@ export async function mountNovel(main, ctx) {
     pendingWork = null;
   }
 
+  /* 待读书（发现里只有书目的书）：选一个已下载的文件接在这本书上，书号不变 */
+  async function attachWishFile(book, button) {
+    const file = await invoke?.('pick_patch_file', { title: w.wishPick }).catch(() => null);
+    if (!file || !aliveNow()) return;
+    button.disabled = true;
+    try {
+      const result = await api('novel_import', { paths: [file], attach: book.id });
+      if (!aliveNow()) return;
+      shelf = null;
+      if (result.imported.length) { toast(w.wishAttached); paint(); return; }
+      if (result.skipped.length) { toast(w.wishDuplicate); navigateShelf('shelf', result.skipped[0].id); return; }
+      toast(novelImportError(locale, result.failed[0]?.error));
+    } catch (error) {
+      toast(novelImportError(locale, error?.message));
+    } finally { if (button.isConnected) button.disabled = false; }
+  }
+
   /* 书架上的网文：正文在书源上，从这本书直接进作品页（有进度就接着那一话读），返回时回到这本书 */
   function openWebBook(book, chapter) {
     hubSource = 'syosetu';
@@ -1403,7 +1428,7 @@ export async function mountNovel(main, ctx) {
     paintDiscoveryDetail(bodyEl, {
       selection, api, esc, locale, w: sourceText, signal: newDiscoveryView(), backButton,
       onLocal: () => navigateShelf('local'), onSettings: discoverSettings,
-      onImported: () => { shelf = null; }, onRead: id => navigateShelf('shelf', id),
+      onImported: () => { shelf = null; }, onRead: (id, options) => { readOnOpen = options?.read ? id : ''; navigateShelf('shelf', id); },
       onBack: () => {
         discoveredBook = null;
         toolbar.hidden = false;
