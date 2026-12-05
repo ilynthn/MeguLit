@@ -452,7 +452,7 @@ function createFlowFeature(flow, rail, { getBook, api, esc, w, locale, openBook 
   return { open, close, update, track, untrack, reset, artFor: card => current?.card === card ? current.art : null };
 }
 
-export function bindShelfFlow(rail, { title, main, openBook, alignToolbar, getBook, api, esc, w, locale }) {
+export function bindShelfFlow(rail, { title, main, openBook, getBook, api, esc, w, locale }) {
   const flow = rail.parentElement;
   const panel = flow.parentElement;
   const feature = createFlowFeature(flow, rail, { openBook, getBook, api, esc, w, locale });
@@ -586,7 +586,6 @@ export function bindShelfFlow(rail, { title, main, openBook, alignToolbar, getBo
       card.querySelector('[data-nv-number]').textContent = String(index + 1).padStart(2, '0');
     });
     center(cards.find(card => card.dataset.nvBook === id) ?? cards[0], false);
-    alignToolbar(rail.firstElementChild);
   }
 
   function measureBounds() {
@@ -622,7 +621,6 @@ export function bindShelfFlow(rail, { title, main, openBook, alignToolbar, getBo
   flow.addEventListener('nv-flow-layout', () => {
     center(selected, false);
     feature.update(true);
-    alignToolbar(rail.firstElementChild);
   });
   main.addEventListener('pointermove', event => {
     if (flow.inert || drag?.active || reordering) feature.untrack();
@@ -631,14 +629,12 @@ export function bindShelfFlow(rail, { title, main, openBook, alignToolbar, getBo
   main.addEventListener('pointerleave', feature.untrack, { signal });
   const resize = new ResizeObserver(() => {
     feature.update(true);
-    alignToolbar(rail.firstElementChild);
   });
   resize.observe(rail);
   const region = new ResizeObserver(measureBounds);
   region.observe(main);
   addEventListener('resize', () => {
     measureBounds();
-    alignToolbar(rail.firstElementChild);
   }, { signal });
   measureBounds();
   shelfMotionPreference.addEventListener('change', () => {

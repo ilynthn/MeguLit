@@ -86,8 +86,8 @@ test('发现页列出各来源；网文能加入书架并记进度', { skip: !ed
   const until = expression => waitForReader(browser, expression);
   const openDiscover = async locale => {
     await run(`await mountShelf(${JSON.stringify(locale)}); return true;`);
-    await until('Boolean(document.querySelector("body > .nv-toolbar [data-nv-discover]"))');
-    await run('document.querySelector("body > .nv-toolbar [data-nv-discover]").click(); return true;');
+    await until('Boolean(document.querySelector(".nv-toolbar [data-nv-discover]"))');
+    await run('document.querySelector(".nv-toolbar [data-nv-discover]").click(); return true;');
     await until('Boolean(document.querySelector(".nv-hub-sources"))');
   };
   const pick = source => run(`document.querySelector('.nv-hub-sources input[value="${source}"]').click(); return true;`);
@@ -156,8 +156,8 @@ test('发现页列出各来源；网文能加入书架并记进度', { skip: !ed
   await until('Boolean(document.querySelector(".nw-head [data-nw-shelf]"))');
   await run('document.querySelector("[data-nw-back]").click(); return true;');
   await until('document.querySelectorAll(".nw-item [data-nw-shelf][data-on]").length === 2');
-  assert.equal(await run('return document.querySelector("body > .nv-toolbar").hidden;'), false);
-  await run('document.querySelector("body > .nv-toolbar [data-nv-discover]").click(); return true;');
+  assert.equal(await run('return document.querySelector(".nv-toolbar").hidden;'), false);
+  await run('document.querySelector(".nv-toolbar [data-nv-discover]").click(); return true;');
   await until('Boolean(document.querySelector("[data-nv-layout], .nv-flow-rail"))');
   const titles = await run('return [...document.querySelectorAll("[data-nv-book]")].map(card => card.getAttribute("aria-label") || card.textContent.trim());');
   assert.equal(titles.filter(title => /転生したらスライムだった件|Ｒｅ：ゼロから始める異世界生活/.test(title)).length, 2, '书架上有加入的两本网文：' + JSON.stringify(titles));

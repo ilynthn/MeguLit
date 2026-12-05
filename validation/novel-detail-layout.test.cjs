@@ -87,7 +87,7 @@ test('书籍详情页：主按钮、本机路径和三档窗口宽度', { skip: 
       .finally(() => novelStyle.resolve())
   ]);
   assert.equal(heightBeforeStyle, 0, `1280x720 文库样式到达前已显示 ${heightBeforeStyle}px 的开始阅读按钮`);
-  assert.equal(await browser.evaluate('document.querySelectorAll("body > .nv-toolbar").length'), 1, '只挂载当前文库的工具栏');
+  assert.equal(await browser.evaluate('document.querySelectorAll(".nv-toolbar").length'), 1, '只挂载当前文库的工具栏');
 
   const layouts = [];
   for (const [width, height] of sizes) {

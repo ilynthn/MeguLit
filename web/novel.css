@@ -27,27 +27,26 @@
   color: var(--text, #f3f3f5);
 }
 
-/* ---------- 书架工具栏 ---------- */
+/* ---------- 书架工具栏：页顶一行，左边搜书架，右边排序、视图和两个带字的入口 ---------- */
 .nv-toolbar {
-  position: fixed;
-  right: clamp(16px, 2vw, 30px);
-  bottom: clamp(16px, 2.5vh, 28px);
-  z-index: 70;
+  --nv-bar-rule: var(--g-rule-strong, rgba(237, 181, 110, .28));
+  --nv-bar-gold: var(--g-gold, #edb56e);
+  width: 100%;
+  max-width: 1180px;
+  margin: 0 auto;
   color: var(--text, #f3f3f5);
 }
-.nv-toolbar[data-view="flow"] { bottom: var(--nv-flow-dock-bottom, clamp(16px, 2.5vh, 28px)); }
-.nv-toolbar[hidden], .nv-search[hidden], .nv-clear[hidden] { display: none; }
-.nv-actions, .nv-section-back, .nv-sort-options {
+.nv-toolbar[hidden], .nv-clear[hidden] { display: none; }
+.nv-section-back, .nv-sort-options {
   --nv-tool-surface: color-mix(in srgb, var(--text) 7%, var(--t-panel-base, #201b20));
   background: var(--nv-tool-surface);
 }
 .nv-actions {
+  --nv-tool-surface: color-mix(in srgb, var(--g-raise, #201b20) 82%, transparent);
   display: flex;
-  flex-direction: column;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 3px;
-  padding: 4px;
-  border-radius: 24px;
+  gap: 10px;
   min-width: 0;
 }
 .nv-tool {
@@ -65,54 +64,77 @@
   font-size: 13px;
   font-weight: 600;
   cursor: pointer;
-  transition: background-color 180ms ease, transform 200ms cubic-bezier(.22,.8,.28,1);
-}
-.nv-actions .nv-tool {
-  width: 38px;
-  min-height: clamp(28px, 9vh, 38px);
-  flex: none;
-  padding: 0;
-  background: transparent;
+  transition: background-color 180ms ease, border-color 180ms ease, box-shadow 180ms ease, transform 200ms cubic-bezier(.22,.8,.28,1);
 }
 .nv-tool svg, .nv-sort-options svg { width: 17px; height: 17px; flex: none; }
-.nv-tool:hover, .nv-tool:focus-visible,
-.nv-actions .nv-tool:is(:hover, :focus-visible, [aria-expanded=true]) {
-  background: color-mix(in srgb, var(--text) 12%, var(--nv-tool-surface));
+.nv-tool:hover, .nv-tool:focus-visible { background: color-mix(in srgb, var(--text) 12%, var(--nv-tool-surface, transparent)); }
+.nv-tool:active { transform: scale(.96); }
+/* 工具栏里的按钮：和分类条同一种描边胶囊 */
+.nv-actions > .nv-tool, .nv-search {
+  min-height: 40px;
+  border: 1px solid var(--nv-bar-rule);
+  border-radius: 999px;
+  background: var(--nv-tool-surface);
+  box-shadow: 0 14px 32px -18px rgba(0, 0, 0, .7);
 }
-.nv-tool:active { transform: scale(.95); }
-.nv-discover svg { transition: transform 240ms cubic-bezier(.22,.8,.28,1); }
-.nv-discover:hover svg { transform: rotate(-12deg); }
-.nv-search-anchor { position: relative; }
+.nv-actions > .nv-tool { padding: 0 16px; white-space: nowrap; }
+.nv-actions > .nv-tool:is(:hover, :focus-visible), .nv-actions > .nv-choice:popover-open {
+  background: color-mix(in srgb, var(--nv-bar-gold) 10%, var(--nv-tool-surface));
+}
+.nv-choice { font-weight: 500; color: color-mix(in srgb, var(--text, #f3f3f5) 82%, transparent); }
+.nv-choice svg { width: 15px; height: 15px; opacity: .8; }
+.nv-toolbar-gap { flex: 1 1 0; }
 .nv-search {
-  position: absolute;
-  right: calc(100% + 12px);
-  top: 0;
+  flex: 0 1 300px;
   display: flex;
   align-items: center;
-  min-width: 0;
-  width: min(190px, calc(100vw - 90px));
-  min-height: 100%;
-  padding: 0 6px 0 12px;
-  border-radius: 20px;
-  background: var(--nv-tool-surface);
+  gap: 8px;
+  min-width: 180px;
+  padding: 0 6px 0 15px;
+  transition: border-color 180ms ease;
 }
+.nv-search > svg { width: 16px; height: 16px; flex: none; opacity: .6; }
+.nv-search:focus-within { border-color: color-mix(in srgb, var(--nv-bar-gold) 70%, transparent); }
 .nv-toolbar .nv-search > input {
   flex: 1;
   min-width: 0;
   width: 0;
-  padding: 4px;
+  padding: 4px 0;
   border: 0;
   border-radius: 0;
   color: inherit;
   font: inherit;
   font-size: 13px;
 }
+.nv-toolbar .nv-search > input::placeholder { color: color-mix(in srgb, var(--text, #f3f3f5) 45%, transparent); }
+.nv-toolbar .nv-search > input::-webkit-search-cancel-button { display: none; }
 /* Important declarations in this layer take precedence over the launcher focus ring. */
 @layer novel-toolbar {
-  .nv-toolbar :is(.nv-tool, [data-nv-search]) { outline: none !important; box-shadow: none !important; }
-  .nv-toolbar [data-nv-search] { background: transparent !important; }
+  .nv-toolbar [data-nv-search] { outline: none !important; box-shadow: none !important; background: transparent !important; }
 }
-.nv-actions .nv-clear { width: 28px; min-height: 28px; }
+.nv-search .nv-clear { width: 28px; min-height: 28px; padding: 0; background: transparent; }
+.nv-search .nv-clear svg { width: 14px; height: 14px; }
+/* 主入口：酒红发光，前面一颗 ✦ */
+.nv-actions > .nv-primary-tool {
+  border-color: color-mix(in srgb, var(--t-red, #a8232f) 75%, #fff 10%);
+  background: color-mix(in srgb, var(--t-red, #a8232f) 86%, #000);
+  color: #fff;
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--t-red, #a8232f) 30%, transparent), 0 8px 26px -8px color-mix(in srgb, var(--t-red, #a8232f) 85%, transparent);
+}
+.nv-actions > .nv-primary-tool:is(:hover, :focus-visible) {
+  background: color-mix(in srgb, var(--t-red, #a8232f) 76%, #fff 8%);
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--t-red, #a8232f) 45%, transparent), 0 10px 30px -6px color-mix(in srgb, var(--t-red, #a8232f) 95%, transparent);
+}
+.nv-spark { color: #ffd9a3; font-size: 12px; line-height: 1; text-shadow: 0 0 8px #ffb36b; }
+/* 发现页上：只剩「返回书架」（左）和排序（右） */
+.nv-toolbar[data-tab="discover"] :is([data-nv-add], [data-nv-view], .nv-search) { display: none; }
+.nv-toolbar[data-tab="discover"] { max-width: none; }
+.nv-toolbar[data-tab="discover"] .nv-discover { order: -1; }
+.nv-toolbar[data-tab="discover"] [data-nv-sort] { order: 1; margin-inline-start: auto; }
+@media (max-width: 760px) {
+  .nv-search { flex-basis: 100%; }
+  .nv-toolbar-gap { display: none; }
+}
 .nv-sort-options {
   position: fixed;
   inset: auto;
@@ -156,8 +178,8 @@
 }
 @media (prefers-reduced-motion: reduce) {
   .nv-sort-options:popover-open, .nv-secondary { animation: none; }
-  .nv-tool, .nv-discover svg { transition: none; }
-  .nv-tool:active, .nv-discover:hover svg { transform: none; }
+  .nv-tool { transition: none; }
+  .nv-tool:active { transform: none; }
 }
 
 /* ---------- 分类条：底色、描边和游戏库的搜索胶囊同一套（--g-raise / --g-rule-strong / 金色） ---------- */
@@ -521,14 +543,12 @@
 .novel-page.nv-flow-active { padding-bottom: 0; }
 .nv-body.nv-flow-active {
   position: relative;
-  /* 书流在留给它的高度里上下居中：窗口高的时候不再全挤在上半屏，下面空出一大片。
-     两边让出工具栏压进来的宽度（--nv-flow-dock-inset，novel-page.js 量），右端的书不被工具栏盖住。 */
+  /* 书流在留给它的高度里上下居中：窗口高的时候不再全挤在上半屏，下面空出一大片。 */
   display: flex;
   flex-direction: column;
   justify-content: center;
   box-sizing: border-box;
   height: var(--nv-flow-room, 70dvh);
-  padding-inline: var(--nv-flow-dock-inset, 0px);
   overflow: clip;
 }
 .nv-body.nv-flow-active[data-nv-bounds]::after {
@@ -1317,7 +1337,9 @@ html body .main .nv-book-detail .nv-detail-side .panel-title { font-size: 17px !
 }
 .nv-empty h2 { margin: 0; font-family: var(--t-serif, serif); font-size: 20px; color: var(--text, #f3f3f5); font-weight: 600; }
 .nv-empty p { margin: 0; font-size: 13px; max-width: 46ch; line-height: 1.8; }
-.nv-empty .nv-primary { margin-top: 10px; }
+.nv-empty-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; margin-top: 12px; }
+.nv-empty-actions > * { display: inline-flex; align-items: center; gap: 8px; min-height: 40px; padding: 0 20px; border-radius: 999px; }
+.nv-empty-find { box-shadow: 0 8px 26px -8px color-mix(in srgb, var(--t-red, #a8232f) 85%, transparent); }
 .nv-empty-mark { width: 44px; height: 56px; border: 1px solid var(--t-line-2, rgba(255, 255, 255, .16)); border-radius: 1px; position: relative; margin-bottom: 8px; }
 .nv-empty-mark::after { content: ''; position: absolute; inset: 10px 8px auto 8px; height: 1px; background: var(--t-line-2, rgba(255, 255, 255, .16)); box-shadow: 0 8px 0 var(--t-line-2, rgba(255, 255, 255, .16)), 0 16px 0 var(--t-line-2, rgba(255, 255, 255, .16)); }
 .nv-loading { padding: 40px 0; text-align: center; font-size: 13px; color: var(--t-label-color, rgba(243, 243, 245, .55)); }
@@ -2323,7 +2345,6 @@ body > .nr-host.nr-fullscreen {
   }
 }
 
-.nv-toolbar[data-tab="discover"] :is([data-nv-add], [data-nv-view], .nv-search-anchor) { display: none; }
 
 /* 发现：统一入口。标题、来源栏、搜索框常驻，下面按来源换内容 */
 .nv-hub-head {
@@ -2392,7 +2413,6 @@ body > .nr-host.nr-fullscreen {
 .nv-hub[data-hub-focus] .nv-hub-chrome { display: none; }
 .nv-hub:not([data-hub-focus]) .nw-page { max-width: none; padding-inline: 0; }
 @media (prefers-reduced-motion: reduce) { .nv-hub-source { transition: none; } }
-.nv-toolbar .nv-discover[aria-pressed="true"] { background: color-mix(in srgb, var(--text) 10%, transparent); }
 
 .nv-discover-head {
   display: flex;

@@ -8,7 +8,6 @@ import { createPdfCover, openPdfReader } from './novel-pdf-reader.js';
 import { bindPdfSavedPages, pdfSavedMessages } from './novel-pdf-favorites.js';
 import { discoverMessages, novelImportError, paintDiscovery, paintDiscoveryDetail } from './novel-discover.js';
 import { mountWebNovel, webMessages } from './novel-web.js';
-import { capsuleSpringFrames } from './capsule-spring.js';
 import { applyShelfFlowSettings, bindNovelCover, novelCoverSource, plainCover, bindShelfFlow, createCoverPreview, liftCoverForDetail, reducedMotion, shelfMotionPreference, readingDuration } from './novel-shelf.js';
 import { hostedLabels, hostedShelf } from './novel-hosted.js';
 import { folderControls, shelfEvents } from './novel-folder-import.js';
@@ -166,17 +165,16 @@ export async function mountNovel(main, ctx) {
   page.innerHTML = `
     <div class="nv-toolbar" data-nv-toolbar>
       <div class="nv-actions">
-        <button type="button" class="nv-tool" data-nv-add aria-label="${esc(w.addBooks)}" title="${esc(w.addBooks)}">${icon('add')}</button>
-        <button type="button" class="nv-tool" data-nv-sort popovertarget="nv-sort-options" aria-label="${esc(w.sortBooks)}" title="${esc(w.sortBooks)}">${icon('sort')}</button>
-        <button type="button" class="nv-tool" data-nv-view popovertarget="nv-view-options">${icon(view)}</button>
-        <div class="nv-search-anchor">
-          <button type="button" class="nv-tool" data-nv-search-toggle aria-controls="nv-search-field" aria-expanded="false" aria-label="${esc(w.searchBooks)}" title="${esc(w.searchBooks)}">${icon('search')}</button>
-          <div class="nv-search" id="nv-search-field" hidden>
-            <input type="text" data-nv-search aria-label="${esc(w.searchBooks)}" autocomplete="off">
-            <button type="button" class="nv-tool nv-clear" data-nv-clear hidden aria-label="${esc(w.clearSearch)}" title="${esc(w.clearSearch)}">${icon('clear')}</button>
-          </div>
+        <div class="nv-search" role="search">
+          ${icon('search')}
+          <input type="search" data-nv-search placeholder="${esc(w.shelfSearch)}" aria-label="${esc(w.shelfSearch)}" autocomplete="off" spellcheck="false">
+          <button type="button" class="nv-tool nv-clear" data-nv-clear hidden aria-label="${esc(w.clearSearch)}" title="${esc(w.clearSearch)}">${icon('clear')}</button>
         </div>
-        <button type="button" class="nv-tool nv-discover" data-nv-discover aria-label="${esc(w.discover)}" title="${esc(w.discover)}">${icon('discover')}</button>
+        <button type="button" class="nv-tool nv-choice" data-nv-sort popovertarget="nv-sort-options"></button>
+        <button type="button" class="nv-tool nv-choice" data-nv-view popovertarget="nv-view-options"></button>
+        <span class="nv-toolbar-gap" aria-hidden="true"></span>
+        <button type="button" class="nv-tool nv-import" data-nv-add>${icon('add')}<span>${esc(w.importFiles)}</span></button>
+        <button type="button" class="nv-tool nv-discover" data-nv-discover></button>
       </div>
       <fieldset id="nv-sort-options" class="nv-sort-options" popover aria-label="${esc(w.sortBooks)}">
         ${options('sort', sortKeys, w.sort, sort)}
@@ -214,24 +212,20 @@ export async function mountNovel(main, ctx) {
     renderShelf(true);
   } });
   page.insertBefore(categories.element, bodyEl);
-  /* 分类条的高度变了，书架流要重新量它能用的高度 */
+  const toolbar = page.querySelector('[data-nv-toolbar]');
+  /* 工具栏、分类条的高度变了，书架流要重新量它能用的高度 */
   const categoryResize = new ResizeObserver(() => shelfFlow?.measure());
   categoryResize.observe(categories.element);
-  const toolbar = page.querySelector('[data-nv-toolbar]');
+  categoryResize.observe(toolbar);
   const search = page.querySelector('[data-nv-search]');
   const clear = page.querySelector('[data-nv-clear]');
   const sortButton = page.querySelector('[data-nv-sort]');
   const sortOptions = page.querySelector('#nv-sort-options');
   const viewButton = page.querySelector('[data-nv-view]');
   const viewOptions = page.querySelector('#nv-view-options');
-  const searchToggle = page.querySelector('[data-nv-search-toggle]');
-  const searchField = page.querySelector('#nv-search-field');
-  const capsule = toolbar.querySelector('.nv-actions');
   const addButton = toolbar.querySelector('[data-nv-add]');
   const discoverButton = toolbar.querySelector('[data-nv-discover]');
   toolbar.dataset.view = view;
-  document.body.append(toolbar);
-  let toolbarMotion;
   const shelfDrag = bindShelfDrag(bodyEl, main, {
     gridFor: () => tab === 'shelf' && !bookId && !reading ? bodyEl.querySelector('[data-nv-layout]') : null,
     flowCard: () => bodyEl.querySelector('.nv-flow-rail [data-active]'),
@@ -248,7 +242,6 @@ export async function mountNovel(main, ctx) {
   });
   shelfMotionPreference.addEventListener('change', () => {
     if (!reducedMotion()) return;
-    toolbarMotion?.cancel();
     stopReaderTransition?.();
     if (collectionMotion?.pending) collectionMotion.animations.forEach(animation => animation.finish());
     else cancelCollectionMotion();
@@ -273,12 +266,10 @@ export async function mountNovel(main, ctx) {
     bookId = targetId;
     search.value = query;
     clear.hidden = !search.value;
-    searchField.hidden = true;
-    searchToggle.setAttribute('aria-expanded', 'false');
     sortButton.hidden = false;
     toolbar.dataset.tab = tab;
     toolbar.dataset.view = tab === 'discover' ? 'discover' : view;
-    discoverButton.setAttribute('aria-pressed', String(tab === 'discover'));
+    updateDiscoverButton();
     updateSortOptions();
     paint();
     if (next === 'shelf' && !targetId) addButton.focus();
@@ -295,17 +286,14 @@ export async function mountNovel(main, ctx) {
     clear.hidden = !query;
     if (shelf) renderShelf();
   }
-  function toggleSearch(open) {
-    searchField.hidden = !open;
-    searchToggle.setAttribute('aria-expanded', String(open));
-    if (open) search.focus();
-    else {
-      search.value = '';
-      filterShelf();
-      searchToggle.focus();
-    }
+  /* 在发现页上这个按钮就是「返回书架」，位置不变 */
+  function updateDiscoverButton() {
+    const onDiscovery = tab === 'discover';
+    discoverButton.innerHTML = onDiscovery ? `${icon('back')}<span>${esc(w.back)}</span>` : `<span class="nv-spark" aria-hidden="true">✦</span><span>${esc(w.findBooks)}</span>`;
+    discoverButton.title = onDiscovery ? w.back : w.findBooksHint;
+    discoverButton.classList.toggle('nv-primary-tool', !onDiscovery);
   }
-  searchToggle.onclick = () => toggleSearch(searchField.hidden);
+  updateDiscoverButton();
   /* 「发现」的关键词各来源共用：换来源不用重输 */
   function setDiscoverQuery(next) {
     if (next === discoverState.query) return false;
@@ -322,10 +310,11 @@ export async function mountNovel(main, ctx) {
     search.focus();
   };
   search.addEventListener('keydown', event => {
-    if (event.key === 'Escape' && !event.isComposing && !sortOptions.matches(':popover-open')) {
+    if (event.key === 'Escape' && !event.isComposing && search.value) {
       event.preventDefault();
       event.stopPropagation();
-      toggleSearch(false);
+      search.value = '';
+      filterShelf();
     }
   });
 
@@ -336,8 +325,8 @@ export async function mountNovel(main, ctx) {
       const bounds = button.getBoundingClientRect();
       requestAnimationFrame(() => {
         if (!panel.matches(':popover-open')) return;
-        const left = Math.max(8, bounds.left - panel.offsetWidth - 12);
-        const top = Math.max(8, Math.min(bounds.top, innerHeight - panel.offsetHeight - 8));
+        const left = Math.max(8, Math.min(bounds.left, innerWidth - panel.offsetWidth - 8));
+        const top = Math.max(8, Math.min(bounds.bottom + 8, innerHeight - panel.offsetHeight - 8));
         Object.assign(panel.style, { left: `${left}px`, top: `${top}px` });
       });
     });
@@ -348,18 +337,24 @@ export async function mountNovel(main, ctx) {
       button.focus();
     });
   }
+  /* 排序、视图按钮写出当前选的是什么 */
   function updateViewButton() {
-    viewButton.innerHTML = icon(view);
+    viewButton.innerHTML = `${icon(view)}<span>${esc(w.views[view])}</span>`;
     viewButton.title = `${w.viewMode} · ${w.views[view]}`;
-    viewButton.setAttribute('aria-label', viewButton.title);
+  }
+  function updateSortButton(key, label) {
+    sortButton.innerHTML = `${icon(key)}<span>${esc(label)}</span>`;
+    sortButton.title = `${w.sortBooks} · ${label}`;
   }
   const persistChoice = (key, value) => { try { localStorage.setItem(key, value); } catch {} };
   function updateSortOptions() {
     const onDiscovery = tab === 'discover';
     const provider = discoverResult?.provider || discoverState.source;
     const orders = provider === 'bangumi' ? ['match', 'popular'] : provider === 'openlibrary' ? ['match', 'popular', 'year'] : Object.keys(sourceText.order);
+    const current = onDiscovery ? (orders.includes(discoverState.order) ? discoverState.order : 'match') : sort;
+    updateSortButton(current, onDiscovery ? sourceText.order[current] : w.sort[current]);
     sortOptions.innerHTML = onDiscovery
-      ? options('sort', orders, sourceText.order, orders.includes(discoverState.order) ? discoverState.order : 'match')
+      ? options('sort', orders, sourceText.order, current)
       : options('sort', sortKeys, w.sort, sort) + (shelfLayout.order.has(collectionId)
         ? `<button class="nv-reset-order" type="button" data-nv-reset-order>${esc(w.resetManualOrder)}</button>` : '');
   }
@@ -371,6 +366,7 @@ export async function mountNovel(main, ctx) {
     renderShelf(true);
   });
   updateViewButton();
+  updateSortOptions();
   bindChoices(sortButton, sortOptions, value => {
     if (tab === 'discover') {
       discoverState.order = value;
@@ -386,33 +382,14 @@ export async function mountNovel(main, ctx) {
     shelfDrag.cancel();
     cancelCollectionMotion();
     persistChoice(VIEW_KEY, value);
-    const before = capsule.getBoundingClientRect();
-    toolbarMotion?.cancel();
     view = value;
     toolbar.dataset.view = value;
     updateViewButton();
     if (shelf) renderShelf();
-    if (!reducedMotion()) {
-      const after = capsule.getBoundingClientRect();
-      toolbarMotion = capsule.animate(capsuleSpringFrames(before, after, { blur: 2.8 }), { duration: 290 });
-    }
   });
 
   function backButton(label = w.back) {
     return `<button type="button" class="nv-tool nv-section-back" data-nv-back>${icon('back')}${esc(label)}</button>`;
-  }
-
-  function alignFlowToolbar(book) {
-    if (!book || toolbar.hidden) return;
-    const bounds = book.getBoundingClientRect();
-    const center = bounds.top + bounds.height / 2;
-    const bottom = innerHeight - center - toolbar.offsetHeight / 2;
-    const maxBottom = innerHeight - Math.max(12, main.getBoundingClientRect().top + 8) - toolbar.offsetHeight;
-    toolbar.style.setProperty('--nv-flow-dock-bottom', `${Math.max(12, Math.min(bottom, maxBottom))}px`);
-    /* 窗口窄的时候工具栏会压到书列右端：两边各让出压进来的宽度，书列仍然居中 */
-    bodyEl.style.removeProperty('--nv-flow-dock-inset');
-    const overlap = Math.ceil(bodyEl.getBoundingClientRect().right - toolbar.getBoundingClientRect().left + 12);
-    if (overlap > 0) bodyEl.style.setProperty('--nv-flow-dock-inset', overlap + 'px');
   }
 
   function emptyState(title, sub, action = '') {
@@ -765,7 +742,12 @@ export async function mountNovel(main, ctx) {
     if (!books.length) {
       orderedShelf = [];
       releaseShelfFlow();
-      bodyEl.innerHTML = emptyState(w.shelfEmpty, w.shelfEmptySub, `<button type="button" class="nv-primary" data-nv-go-local>${esc(w.addBooks)}</button>`);
+      /* 空书架：工具栏收起，两条路摆在中间，搜书排在前面 */
+      toolbar.hidden = true;
+      bodyEl.innerHTML = emptyState(w.shelfEmpty, w.shelfEmptyGuide, `<div class="nv-empty-actions">
+        <button type="button" class="nv-primary nv-empty-find" data-nv-go-discover><span class="nv-spark" aria-hidden="true">✦</span>${esc(w.findBooks)}</button>
+        <button type="button" class="nv-ghost" data-nv-go-local>${esc(w.importFiles)}</button></div>`);
+      bodyEl.querySelector('[data-nv-go-discover]').onclick = () => navigateShelf('discover');
       bodyEl.querySelector('[data-nv-go-local]').onclick = () => navigateShelf('local');
       return;
     }
@@ -827,7 +809,7 @@ export async function mountNovel(main, ctx) {
         const flow = bodyEl.firstElementChild;
         applyShelfFlowSettings(flow, shelf.flowSettings);
         flow.prepend(grid);
-        shelfFlow = bindShelfFlow(grid, { title: flow.querySelector('[data-title]'), main, openBook, alignToolbar: alignFlowToolbar,
+        shelfFlow = bindShelfFlow(grid, { title: flow.querySelector('[data-title]'), main, openBook,
           getBook: id => renderedBooks.get(id), api, esc, w, locale });
       } else {
         grid.onclick = event => {
@@ -881,8 +863,6 @@ export async function mountNovel(main, ctx) {
 
   function releaseShelfFlow() {
     if (!shelfFlow) return;
-    toolbar.style.removeProperty('--nv-flow-dock-bottom');
-    bodyEl.style.removeProperty('--nv-flow-dock-inset');
     flowBook = shelfFlow.id() ?? flowBook;
     shelfFlow.destroy();
     shelfFlow = null;
@@ -1784,7 +1764,6 @@ export async function mountNovel(main, ctx) {
     clearTimeout(shelfCoverTimer);
     clearTimeout(discoverTimer);
     discoverView?.abort();
-    toolbarMotion?.cancel();
     stopDetailEntry?.();
     toolbar.remove();
     preview.close();

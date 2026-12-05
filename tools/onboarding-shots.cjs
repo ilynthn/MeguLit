@@ -126,13 +126,13 @@ async function main(lang){
   const until=async expr=>{for(let i=0;i<80;i++){if(await cdp.evaluate(`Boolean(${expr})`).catch(()=>false))return;await sleep(150);}throw Error('waited for '+expr);};
   const tall=async on=>{const [width,height]=on?[1600,900]:[1280,720];whole.width=width;whole.height=height;await cdp.send('Emulation.setDeviceMetricsOverride',{width,height,deviceScaleFactor:1,mobile:false});await sleep(300);};
   const shot=async(name,...ring)=>{await sleep(500);if(ring.length&&!(await cdp.evaluate(`window.ring(${ring.map(s=>JSON.stringify(s)).join(',')})`)))throw Error(name+': nothing to ring '+ring);await sleep(150);await save(cdp,name,lang,whole);await cdp.evaluate(`window.ring()`);};
-  const L=JSON.stringify(lang),shelfPage=async()=>{await run(`await shelfPage(${L})`);await until('document.querySelector("body > .nv-toolbar [data-nv-discover]")');};
-  const hub=async source=>{await shelfPage();await run('document.querySelector("body > .nv-toolbar [data-nv-discover]").click()');await until('document.querySelector(".nv-hub-sources")');
+  const L=JSON.stringify(lang),shelfPage=async()=>{await run(`await shelfPage(${L})`);await until('document.querySelector(".nv-toolbar [data-nv-discover]")');};
+  const hub=async source=>{await shelfPage();await run('document.querySelector(".nv-toolbar [data-nv-discover]").click()');await until('document.querySelector(".nv-hub-sources")');
    if(source){await run(`document.querySelector('.nv-hub-sources input[value="${source}"]').click()`);await sleep(600);}};
   /* 书架：加书、监视文件夹 */
-  await shelfPage();await run('document.querySelector("body > .nv-toolbar [data-nv-add]").click()');await until('document.querySelector("[data-nv-import]")');
+  await shelfPage();await run('document.querySelector(".nv-toolbar [data-nv-add]").click()');await until('document.querySelector("[data-nv-import]")');
   await shot('shelf-add','.nv-drop,[data-nv-drop]','[data-nv-pick-folder],[data-nv-folder]');
-  await run('window.watched=true');await shelfPage();await run('document.querySelector("body > .nv-toolbar [data-nv-add]").click()');await until('document.querySelector("[data-nv-import]")');
+  await run('window.watched=true');await shelfPage();await run('document.querySelector(".nv-toolbar [data-nv-add]").click()');await until('document.querySelector("[data-nv-import]")');
   await shot('shelf-watch','[data-nv-folders],.nv-folders');
   /* 发现、网文 */
   await hub('');await until('document.querySelector(".nv-discover-book")');await shot('shelf-discover','.nv-hub-sources');
@@ -146,7 +146,7 @@ async function main(lang){
   await tall(true);await shot('cloud-connect');await tall(false);await run('window.cd.close?.();document.querySelector("dialog.remote-connections-dialog")?.remove()');
   await run('document.querySelector(".nv-hosted-source").click()');await until('document.querySelector(".nv-hosted-item")');await shot('cloud-books','.nv-hosted-item [data-read],.nv-hosted-item [data-download]');
   /* 我的网盘 / NAS：连接、下载（这两个对话框开在游戏库上，不在书架上） */
-  await run('window.disposeNovel?.();window.disposeNovel=null;document.querySelector("#main").replaceChildren();document.querySelectorAll("body > .nv-toolbar").forEach(n=>n.remove())');
+  await run('window.disposeNovel?.();window.disposeNovel=null;document.querySelector("#main").replaceChildren();document.querySelectorAll(".nv-toolbar").forEach(n=>n.remove())');
   await run(`window.gd=await connections('games',${L})`);await until('document.querySelector("dialog.remote-connections-dialog form")');
   await run(`const f=document.querySelector('.remote-connections-dialog form').elements;f.protocol.value='webdav';f.protocol.dispatchEvent(new Event('change'));f.name.value='NAS';f.address.value='https://nas.example.net/dav';f.auth.value='basic';f.auth.dispatchEvent(new Event('change'));f.username.value='player'`);
   await tall(true);await shot('cloud-nas');await tall(false);await run('window.gd.close?.();document.querySelector("dialog.remote-connections-dialog")?.remove()');

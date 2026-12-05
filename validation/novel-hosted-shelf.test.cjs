@@ -76,7 +76,7 @@ test('shelf accepts a dropped directory, offers a private library beside local m
   await browser.evaluate('window.dropPaths(' + JSON.stringify([folder]) + ')');
   await waitForReader(browser, '!!document.querySelector("[data-nv-book]")');
   assert.equal(db.prepare('SELECT title FROM novels').get().title, 'Letters');
-  await browser.evaluate('document.querySelector("[data-nv-search-toggle]").click();const q=document.querySelector("[data-nv-search]");q.value="Letters";q.dispatchEvent(new Event("input",{bubbles:true}));true');
+  await browser.evaluate('const q=document.querySelector("[data-nv-search]");q.value="Letters";q.dispatchEvent(new Event("input",{bubbles:true}));true');
   await waitForReader(browser, 'document.querySelector(".nv-hosted-item strong")?.textContent==="Letters from the library"');
   assert.ok(await browser.evaluate('!!document.querySelector("[data-nv-book]") && document.querySelector("[data-read]").getBoundingClientRect().bottom < innerHeight'));
   await browser.evaluate('document.querySelector("[data-download]").click()');
