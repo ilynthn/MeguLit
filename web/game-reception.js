@@ -57,7 +57,9 @@ function bookScoreHTML(p,state,w,esc,book){
  const count=total>0 && p.key!=='bilibili-manga'
   ? `<small class="review-book-count">${esc((p.key==='douban'?book.shortReviews:w.total).replace('{n}',Number(total).toLocaleString()))}</small>`:'';
  if(p.pending||!p.available)return `<small>${p.pending?w.loading:p.error?w.failed:w.notFound}</small>`;
- return scoreHTML(p,w,esc)+count;
+ const details=p.details?`<small>${esc(p.details)}</small>`:'';
+ if(p.votes==null&&p.value!=null)return `<strong class="review-score">${esc(p.value)} <small>/${esc(p.scale)}</small></strong>${details}`;
+ return scoreHTML(p,w,esc)+details+count;
 }
 function ratingBadge(r){if(!r)return '';return `<span class="review-rating">${r.scale===100?r.value:Number(r.value)}<small>/${r.scale}</small></span>`;}
 function statsHTML(item,w){const parts=[];if(item.likes!=null&&(item.likes||item.platform!=='egs'))parts.push(`${item.likes} ${item.points?w.points:item.useful?w.useful:w.likes}`);
@@ -72,8 +74,9 @@ function itemHTML(item,state,w,esc,platform,book){
   fullOpen=state.fullOpen.has(item.id);
  const view={...item,platform,points:platform==='vndb',useful:platform==='steam'};
  if(book&&!view.likes)view.likes=null;
+ const sourceLang=book?(item.language||(/[ぁ-んァ-ヶ]/u.test(item.text)?'ja':state.summary?.find(p=>p.key===platform)?.language)):'';
  const footer=statsHTML(view,w)+(item.url&&(item.more||platform!=='bangumi')?`<button type="button" class="text-button" data-review-open="${esc(item.url)}">${w.source} ↗</button>`:'');
- return `<article class="review-item${hidden?' is-spoiler':''}" data-review-id="${esc(item.id)}"><header><strong>${esc(item.author||'—')}</strong>${ratingBadge(item.rating)}${item.recommended!=null?`<span class="review-verdict${item.recommended?'':' is-negative'}">${item.recommended?w.recommended:w.notRecommended}</span>`:''}${item.kind?`<span class="review-kind">${esc(item.kind)}</span>`:''}<time>${esc(item.date||'')}</time></header>
+ return `<article class="review-item${hidden?' is-spoiler':''}" data-review-id="${esc(item.id)}"><header><strong>${esc(item.author||'—')}</strong>${sourceLang?`<small lang="${esc(sourceLang)}">${esc(LANG_NAMES[sourceLang])}</small>`:''}${ratingBadge(item.rating)}${item.recommended!=null?`<span class="review-verdict${item.recommended?'':' is-negative'}">${item.recommended?w.recommended:w.notRecommended}</span>`:''}${item.kind?`<span class="review-kind">${esc(item.kind)}</span>`:''}<time>${esc(item.date||'')}</time></header>
  <div class="review-body">${hidden?`<button type="button" class="review-spoiler" data-reveal="${esc(item.id)}">${w.spoiler}</button>`:''}<p class="${long&&!open?'is-clamped':''}">${esc(translated||item.text)}</p>${long?`<button type="button" class="review-expand" data-expand="${esc(item.id)}">${open?w.collapse:w.expand}</button>`:''}${item.more&&!hidden?`<button type="button" class="review-expand review-full" data-full="${esc(item.id)}" ${fullState===null?'disabled':''}>${fullState===null?w.fullLoading:fullOpen&&fullState?w.fullLess:w.full}</button>${fullState===false?`<small class="review-full-error">${w.fullFailed}</small>`:''}`:''}${translated&&!hidden?`<details class="review-original"><summary>${w.translated} · ${w.showOriginal}</summary><p>${esc(body)}</p></details>`:''}</div>
  ${footer||!book?`<footer>${footer}</footer>`:''}</article>`;
 }
@@ -93,7 +96,7 @@ function drawerHTML(state,w,esc,book,id){
  <label class="review-engine" title="${esc(w.engineHelp)}"><select data-review-engine aria-label="${w.engine}">${['machine','follow','local'].map(k=>`<option value="${k}" ${k===(reviewEngine||'machine')?'selected':''}>${w.engineNames[k]}</option>`).join('')}</select></label>
  <label class="review-auto"><input type="checkbox" data-review-auto ${state.auto?'checked':''}><span class="review-switch" aria-hidden="true"></span>${w.autoTranslate}</label>
  <div class="review-translate"><select data-rv-source aria-label="${w.from}">${langOptions(state.source,true,w)}</select><span aria-hidden="true">→</span><select data-review-target aria-label="${w.to}">${langOptions(state.target,false,w)}</select>${book?'':translate}</div>
- <label class="review-size">${w.perPage}<select data-review-size>${SIZES.map(n=>`<option value="${n}" ${n===state.size?'selected':''}>${n} ${w.rows}</option>`).join('')}</select></label></div>`;
+ ${data?.sample?'':`<label class="review-size">${w.perPage}<select data-review-size>${SIZES.map(n=>`<option value="${n}" ${n===state.size?'selected':''}>${n} ${w.rows}</option>`).join('')}</select></label>`}</div>`;
  const metadata=book?`<span class="review-book-match">${esc(data?.matched||platform.name||'')}</span>`:`<strong>${esc(platform.name||'')}</strong>${data?.matched?`<span>${w.matched} ${esc(data.matched)}</span>`:''}${data?.available?`<span>${esc(w.total.replace('{n}',Number(data.total||0).toLocaleString()))}</span>`:''}`;
  const tools=book?(data?.items?.length?`<div class="review-book-actions">${translate}<button type="button" data-review-options aria-controls="${optionsId}" aria-expanded="${state.optionsOpen}">${esc(book.options)}</button></div>${controls}`:''):controls;
  const head=`<div class="review-toolbar"><div class="rv-source">${metadata}${site}</div>${tools}</div>${state.translateError?`<p class="review-status review-translate-error">${['REVIEW_HTTP_429','TRANSLATION_HTTP_429'].includes(state.translateError)?w.rateLimited:w.translateFailed+' · '+esc(state.translateError.slice(0,160))}</p>`:''}`;
@@ -109,7 +112,14 @@ export function receptionHTML(value,locale,esc,id=''){
  const shell=`<section class="panel game-reception${book?' book-reception':''}" data-reception="${esc(id)}"><h2 class="panel-title">${w.title}</h2>${book?.menu||''}`;
  if(!platforms)return `${shell}<p class="settings-help">${w.loading}</p></section>`;
  if(!state?.open&&platforms.length&&platforms.every(p=>!p.available&&!p.pending&&p.error))return `${shell}<p class="u-status" data-state="error">${w.failed}</p></section>`;
-  return `${shell}<div class="review-platforms" role="tablist">${platforms.map(p=>`<button type="button" role="tab" class="review-platform${p.pending?' is-pending':p.available?'':' is-unavailable'}" data-review-platform="${p.key}" aria-expanded="${state?.open===p.key}" aria-selected="${state?.open===p.key}" ${p.available||p.pending||state?.open===p.key?'':'aria-disabled="true"'}>${p.region?`<span class="review-region">${w.regions[p.region]}</span>`:''}<span class="review-name">${esc(p.name)}</span>${book?bookScoreHTML(p,state,w,esc,book):scoreHTML(p,w,esc)}</button>`).join('')}</div>${state?.open?drawerHTML(state,w,esc,book,id):''}${value?.at&&!book?`<small class="settings-help review-fetched">${w.fetched} · ${esc(new Date(value.at).toLocaleDateString({zh:'zh-CN',ja:'ja-JP',en:'en-US'}[locale]))}</small>`:''}</section>`;
+ const tab=p=>`<button type="button" role="tab" class="review-platform${p.pending?' is-pending':p.available?'':' is-unavailable'}" data-review-platform="${p.key}" aria-expanded="${state?.open===p.key}" aria-selected="${state?.open===p.key}" ${p.available||p.pending||state?.open===p.key?'':'aria-disabled="true"'}>${!book&&p.region?`<span class="review-region">${w.regions[p.region]}</span>`:''}<span class="review-name">${esc(p.name)}</span>${book?bookScoreHTML(p,state,w,esc,book):scoreHTML(p,w,esc)}</button>`;
+ const tabs=rows=>`<div class="review-platforms" role="tablist">${rows.map(tab).join('')}</div>`;
+ const drawer=state?.open?drawerHTML(state,w,esc,book,id):'';
+ if(book){const regions=['zh','ja','en'].map(region=>{
+   const rows=platforms.filter(p=>p.region===region);if(!rows.length)return '';
+   return `<section class="book-review-region" data-book-region="${region}"><h3 class="review-region">${w.regions[region]}</h3>${tabs(rows)}${rows.some(p=>p.key===state?.open)?drawer:''}</section>`;
+  });return shell+regions.join('')+'</section>';}
+ return `${shell}${tabs(platforms)}${drawer}${value?.at?`<small class="settings-help review-fetched">${w.fetched} · ${esc(new Date(value.at).toLocaleDateString({zh:'zh-CN',ja:'ja-JP',en:'en-US'}[locale]))}</small>`:''}</section>`;
 }
 export function bindReception(target,{api,id,locale,esc,value,openFirst=''}){
  const w=receptionMessages[locale],state=stateFor(id,locale);
@@ -141,7 +151,7 @@ export function bindReception(target,{api,id,locale,esc,value,openFirst=''}){
   /* an automatic pick whose list comes back empty (批評空間 can list a game with a score but no written reviews) moves on to the next platform */
   if(state.autoKey&&state.autoKey===state.open&&page===1&&!data?.items?.length){(state.autoEmpty||=new Set()).add(state.autoKey);state.autoKey='';state.autoOpened=false;state.open='';state.data=null;state.loading=false;if(!autoOpen())render();return;}
   state.autoKey='';state.data=data;state.page=data.page;
-  if(value?.book&&data.available)state.reviewTotals.set(state.open,data.total);
+  if(value?.book&&data.available&&!data.sample)state.reviewTotals.set(state.open,data.total);
   }catch(error){if(ticket!==state.ticket)return;state.page=page;state.error=String(error?.message||error);}state.loading=false;if(!section())return;render();if(scroll)section()?.querySelector('.review-toolbar')?.scrollIntoView({
   block:'nearest',behavior:'smooth'});translatePage();};
  const wire=root=>{

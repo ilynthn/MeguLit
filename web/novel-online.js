@@ -4,6 +4,7 @@ import { bindReception, receptionHTML } from './game-reception.js';
 
 const labels = {
   zh: {
+    registered: '{n} 人登记', bookmarks: '{n} 个书签', publishedReviews: '{n} 条感想',
     chapters: '目录', info: '作品资料', pending: '正在自动匹配作品资料…', offline: '部分来源暂时无法访问，稍后打开时会自动重试。',
     coverEdition: '封面底本', empty: '暂未找到可信的作品资料。', authors: '作者', illustrator: '插画', publisher: '出版社',
     date: '出版日期', volume: '卷次', related: '系列资料', alt: '关联书名', sources: '来源',
@@ -15,6 +16,7 @@ const labels = {
     atEpisode: n => `第 ${n} 话`, atChapter: n => `第 ${n} 章`, atPage: n => `第 ${n} 页`
   },
   ja: {
+    registered: '登録 {n} 件', bookmarks: 'ブックマーク {n} 件', publishedReviews: '感想 {n} 件',
     coverEdition: '書影の底本',
     chapters: '目次', info: '作品情報', pending: '作品情報を自動で検索しています…', offline: '一部の出典に接続できません。後で開くと再試行します。',
     empty: '一致する作品情報がまだ見つかりません。', authors: '著者', illustrator: 'イラスト', publisher: '出版社',
@@ -27,6 +29,7 @@ const labels = {
     atEpisode: n => `第${n}話`, atChapter: n => `第${n}章`, atPage: n => `${n}ページ`
   },
   en: {
+    registered: '{n} registrations', bookmarks: '{n} bookmarks', publishedReviews: '{n} reader comments',
     coverEdition: 'Cover edition',
     chapters: 'Contents', info: 'Book information', pending: 'Matching online book information…', offline: 'Some sources could not be reached. They will retry on a later visit.',
     empty: 'No reliable book information found yet.', authors: 'Author', illustrator: 'Illustrator', publisher: 'Publisher',
@@ -48,6 +51,9 @@ export function bindNovelOnline(detail, { book, api, esc, locale, isCurrent, onC
   const names = { bangumi: 'Bangumi', ndl: t.ndl, openlibrary: 'Open Library', shlibrary: t.shlibrary, moegirl: t.moegirl,
     douban: t.douban, 'bilibili-manga': t.manga, weread: t.weread, local: t.local };
   const reviewId = 'book-' + book.id;
+  const world = {};
+  const worldNames = { syosetu: '小説家になろう', bookmeter: '読書メーター', myanimelist: 'MyAnimeList', anilist: 'AniList' };
+  let currentBook = book;
   const reviewApi = (action, args) => action === 'game_reviews' ?
     api('novel_online_reviews', { id: book.id, page: args.page, size: args.size, ...(args.platform === 'bangumi' ? {} : { provider: args.platform }) }) : api(action, args);
   const matchedUrl = (key, record) => key === 'bangumi' ? 'https://bgm.tv/subject/' + Number(record.subjectId) : record.url;
@@ -58,7 +64,8 @@ export function bindNovelOnline(detail, { book, api, esc, locale, isCurrent, onC
   let moreFacts = false;
 
   function render(current) {
-    const records = { ...current.onlineSources, bangumi: current.online };
+    currentBook = current;
+    const records = { ...current.onlineSources, ...world, bangumi: current.online };
     const state = current.onlineLookup || {};
     const snapshot = JSON.stringify([records, state]);
     if (snapshot === fingerprint) return;
@@ -107,14 +114,18 @@ export function bindNovelOnline(detail, { book, api, esc, locale, isCurrent, onC
     const retry = !records.bangumi && state.sources?.bangumi?.status === 'failed'
       ? `<div class="nv-online-sources"><button type="button" class="text-button" data-nv-bangumi-retry>${esc(t.retryBangumi)}</button><span role="status"></span></div>` : '';
     /* 按中文、日本、英文分栏；没收录、没取到的来源不占位 */
-    const platforms = [['bangumi', 'zh'], ['douban', 'zh'], ['bilibili-manga', 'zh'], ['openlibrary', 'en']].map(([key, region]) => {
+    const platforms = [['bangumi', 'zh'], ['douban', 'zh'], ['bilibili-manga', 'zh'], ['syosetu', 'ja'], ['bookmeter', 'ja'],
+      ['myanimelist', 'en'], ['anilist', 'en'], ['openlibrary', 'en']].map(([key, region]) => {
       const record = records[key];
       const hasReviews = key !== 'openlibrary';
       const providerState = state.sources?.[key]?.status;
       const scope = record?.scope === 'otherEdition' ? t.otherEdition :
         record?.scope === 'work' || (!hasReviews && record?.score != null) ? t.workScore : '';
       return {
-        key, name: scope ? names[key] + ' · ' + scope : names[key],
+        key, name: (worldNames[key] || names[key]) + (scope ? ' · ' + scope : ''),
+        language: region === 'zh' ? 'zh-CN' : region,
+        details: [[record?.registrations, t.registered], [record?.bookmarks, t.bookmarks], [record?.reviewCount, t.publishedReviews]]
+          .filter(([n]) => worldNames[key] && n != null).map(([n, label]) => label.replace('{n}', Number(n).toLocaleString())).join(' · '),
         region, hasReviews,
         available: Boolean(record),
         pending: !record && (providerState === 'pending' || (!providerState && state.pending)),
@@ -123,7 +134,7 @@ export function bindNovelOnline(detail, { book, api, esc, locale, isCurrent, onC
           record && record.score == null ? key === 'douban' ? t.noAggregate : t.noScore : '',
         votes: record?.votes, url: record ? matchedUrl(key, record) : undefined
       };
-    }).filter(platform => platform.available || platform.pending);
+    }).filter(platform => platform.available || (!worldNames[platform.key] && platform.pending));
     /* 手动关联哔哩哔哩漫画收在「…」里，写清楚是做什么的：有评分卡时在卡片右上角，评分全空时在资料栏底部 */
     const menu = records['bilibili-manga'] ? '' : `<details class="nv-reception-more">
         <summary aria-label="${esc(t.moreActions)}" title="${esc(t.moreActions)}">…</summary>
@@ -155,7 +166,7 @@ export function bindNovelOnline(detail, { book, api, esc, locale, isCurrent, onC
     if (!platforms.length) return;
     const value = { platforms, book: { options: t.options, shortReviews: t.shortReviews, menu }, at: Math.max(0, ...Object.values(records).map(record => record?.fetchedAt || 0)) };
     overview.insertAdjacentHTML('beforeend', receptionHTML(value, locale, esc, reviewId));
-    bindReception(overview, { api: reviewApi, id: reviewId, locale, esc, value });
+    bindReception(sidebar, { api: reviewApi, id: reviewId, locale, esc, value });
   }
 
   sidebar.addEventListener('click', event => {
@@ -201,6 +212,15 @@ export function bindNovelOnline(detail, { book, api, esc, locale, isCurrent, onC
   observer.observe(page.parentNode, { childList: true });
   observer.observe(detail.parentNode, { childList: true });
   render(book);
+  if (!['hosted', 'hosted-preview'].includes(book.source)) {
+    for (const provider of Object.keys(worldNames)) {
+      api('novel_community_score', { id: book.id, provider }).then(record => {
+        if (!attached() || !record?.recordId) return;
+        world[provider] = record;
+        render(currentBook);
+      }).catch(() => {});
+    }
+  }
   async function refresh() {
     if (!attached()) return;
     try {

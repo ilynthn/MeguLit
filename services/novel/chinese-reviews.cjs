@@ -331,4 +331,4 @@ async function findWeRead(source, book) {
   return null;
 }
 
-module.exports = { chineseReviews, findWeRead };
+module.exports = { chineseReviews, findWeRead, sameAuthor };

@@ -86,7 +86,7 @@ async function expandOpenLibrary(source, record) {
 
 /* AniList 只收书名：查它的漫画 / 轻小说条目，取体裁（format）、读者向、类型（genres、高票 tags）、连载状态、卷数和作画。 */
 const aniListQuery = `query($search:String,$formats:[MediaFormat]){Page(perPage:10){media(search:$search,type:MANGA,format_in:$formats,isAdult:false){
-id format status volumes chapters title{native romaji english} synonyms genres tags{name rank category isMediaSpoiler}
+id idMal averageScore stats{scoreDistribution{amount}} format status volumes chapters title{native romaji english} synonyms genres tags{name rank category isMediaSpoiler}
 staff(perPage:8,sort:RELEVANCE){edges{role node{name{native full}}}} siteUrl}}}`;
 
 function aniListRecords(response) {
@@ -99,6 +99,8 @@ function aniListRecords(response) {
     const count = value => Number.isSafeInteger(value) && value > 0 ? value : null;
     return [{
       recordId: String(media.id), title, alternate: text(media.title.english) || text(media.title.romaji),
+      malId: count(media.idMal), score: media.averageScore <= 100 ? count(media.averageScore) : null, scale: 100,
+      votes: list(media.stats?.scoreDistribution).reduce((sum, bin) => sum + (count(bin.amount) || 0), 0),
       aliases: list(media.synonyms).map(name => text(name)).filter(Boolean).slice(0, 12),
       author: staff(/^(?:story|original)/i), artist: staff(/(?:^|\W)art(?:\W|$)/i), illustrator: staff(/illustrat/i),
       format: text(media.format, 20), status: text(media.status, 20), volumes: count(media.volumes), chapters: count(media.chapters),

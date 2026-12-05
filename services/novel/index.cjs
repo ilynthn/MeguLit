@@ -143,6 +143,8 @@ async function dispatch(request, ctx) {
       return online.clear(db, root, String(request.id || ''), request);
     case 'novel_online_reviews':
       return online.reviews(db, root, runtime, String(request.id || ''), request);
+    case 'novel_community_score':
+      return online.worldScore(db, root, runtime, String(request.id || ''), request.provider);
     case 'novel_category_save':
       return { classification: require('./classification.cjs').saveManual(db, root, String(request.id || ''), String(request.kind || '')) };
     case 'novel_remove':

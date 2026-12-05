@@ -1234,6 +1234,8 @@
 html body .main .nv-book-detail .nv-detail-side .panel-title { font-size: 17px !important; font-weight: 500; letter-spacing: .08em !important; }
 /* 评分条：照游戏详情页一样横排、按地区标注；有几家就分几栏 */
 .nv-book-detail .book-reception { position: relative; }
+.book-review-region { margin-top: 12px; }
+.book-review-region > .review-region { margin: 0 0 5px; font-size: .82rem; color: var(--g-t2, var(--muted)); }
 .nv-book-detail .book-reception .review-platforms { grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); }
 .nv-book-detail .book-reception .review-platform .review-book-count { color: var(--g-t2, var(--muted)); }
 /* 评分卡右上角的「…」：只放手动关联哔哩哔哩漫画 */

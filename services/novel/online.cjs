@@ -3,6 +3,7 @@
 const { readOnlineInfo, setOnlineInfo, lookupState, cacheOnlineCover, canFetchCover, imageExt, editionsFor } = require('./library.cjs');
 const { catalogs, searchMoegirl } = require('./catalogs.cjs');
 const { chineseReviews, findWeRead } = require('./chinese-reviews.cjs');
+const worldReviews = require('./world-reviews.cjs');
 const { isbnOf, titleParts, bestMatch } = require('./identity.cjs');
 const { label, titleFromChapters } = require('./editions.cjs');
 const { searchKey } = require('./search-titles.cjs');
@@ -250,9 +251,28 @@ function clear(db, root, id, request) {
   return cleared;
 }
 
+async function worldScore(db, root, runtime, id, provider) {
+  requireBook(db, id);
+  const row = db.prepare('SELECT id,source,remote_id,title,author,original,local_path,word_count FROM novels WHERE id=?').get(id);
+  if (['hosted', 'hosted-preview'].includes(row.source)) return null;
+  const meta = JSON.parse(row.original || '{}');
+  const titles = [...new Set([meta.originalTitle, row.title, ...(Array.isArray(meta.aliases) ? meta.aliases : [])]
+    .filter(value => typeof value === 'string' && value.length <= 180 && !/[\\/\r\n]/.test(value)))];
+  const source = network(runtime);
+  return worldReviews.lookup(source, provider, { titles, query: titleParts(titles[0]).base, author: row.author,
+    isbn: isbnOf(meta.isbn), comic: classification.fileKind(root, row) === 'comic',
+    ncode: row.source === 'syosetu' && /^n\d{4}[a-z]{1,3}$/i.test(row.remote_id) ? row.remote_id.toLowerCase() : '' },
+  (query, options) => catalogResults(source, 'anilist', query, false, options));
+}
+
 async function reviews(db, root, runtime, id, request) {
   requireBook(db, id);
   const provider = request.provider || 'bangumi';
+  if (worldReviews.providers.has(provider)) {
+    const record = await worldScore(db, root, runtime, id, provider);
+    if (!record) throw Error('NOVEL_ONLINE_SELECT_BOOK');
+    return worldReviews.reviews(network(runtime), provider, record);
+  }
   const community = chineseReviews.get(provider);
   if (provider !== 'bangumi' && !community) throw Error('NOVEL_ONLINE_PROVIDER');
   const online = readOnlineInfo(root, id, provider);
@@ -728,4 +748,4 @@ function resume(root, runtime, ids) {
   schedule(root, runtime, ids.filter(id => lookupState(root, id)?.pending));
 }
 
-module.exports = { normalizeSubject, fetchCover, blankCover, matchCatalog, enrich, wrongEdition, editionCheck, lookupDue, search, searchBangumi, save, clear, reviews, retryBangumi, schedule, resume, classify, classifying };
+module.exports = { normalizeSubject, fetchCover, blankCover, matchCatalog, enrich, wrongEdition, editionCheck, lookupDue, search, searchBangumi, save, clear, reviews, worldScore, retryBangumi, schedule, resume, classify, classifying };
