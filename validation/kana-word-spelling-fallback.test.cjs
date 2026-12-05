@@ -13,7 +13,7 @@ function makeRoot(prefix) {
   return fs.mkdtempSync(path.join(process.env.MEGULIT_WORK || os.tmpdir(), prefix));
 }
 
-test('kana-only JMdict entries fall back to readings[0] as spelling in saveWord, describe, mine and migration', async () => {
+test('kana-only JMdict entries fall back to readings[0] as spelling in saveWord, describe, mine and migration', async t => {
   const root = makeRoot('megulit-kana-spell-');
   try {
     const db = openStore(root);
@@ -42,11 +42,18 @@ test('kana-only JMdict entries fall back to readings[0] as spelling in saveWord,
       assert.equal(savedKanji.spelling, '食べる');
       assert.equal(db.prepare('SELECT spelling FROM vocabulary WHERE id=?').get(kanjiEntry.id).spelling, '食べる');
 
-      await insights.describe(
-        db,
-        [{ key: 'アニメ', base: 'アニメ' }],
-        async () => kanaEntry,
-      );
+      // This lookup has an immediate dictionary fixture. Keep its clock at
+      // the lookup instant even if Windows deschedules SQLite during setup.
+      const clock = t.mock.method(Date, 'now', () => 1700000000000);
+      try {
+        await insights.describe(
+          db,
+          [{ key: 'アニメ', base: 'アニメ' }],
+          async () => kanaEntry,
+        );
+      } finally {
+        clock.mock.restore();
+      }
       const info = db.prepare('SELECT spelling, reading FROM word_info WHERE key=?').get('アニメ');
       assert.equal(info.spelling, 'アニメ', 'word_info.spelling must fall back to readings[0]');
       assert.equal(info.reading, 'アニメ');
