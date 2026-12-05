@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
 /* Pages drawn with the striped glass layer over the user's own wallpaper. One global look (a preset or the user's own
    values) covers every page; a page can leave it and keep its own opacity, stripe strength and blur. Settings →
    Appearance and home draws both. A new page in the same style only needs a row here and in services/store.cjs PAGE_VEILS. */
