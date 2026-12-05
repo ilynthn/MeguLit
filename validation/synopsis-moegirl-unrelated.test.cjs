@@ -29,6 +29,26 @@ test('a Moegirlpedia page under one of the names that is not a game is not the s
  assert.equal(shown.synopsisChoices.preferred,'bangumi');
 });
 
+test('a song cached as the synopsis before the fix (mg:1) is not shown and is not kept: the work is asked again and lands on Bangumi',async()=>{
+ const config=tmp(),id='piofiore',identity={vndbId:'v21782'};
+ /* what synopsis.json held after the wrong match: a fresh entry of the current policy, the song as its Moegirlpedia text */
+ fs.writeFileSync(path.join(config,'synopsis.json'),JSON.stringify({[id]:{at:Date.now(),policy:policy.POLICY,mg:1,bg:1,vndbId:'v21782',src:{en:'VNDB'},en:'In 1925, a girl is drawn into a war between three families.',
+  moegirl:{text:SONG,src:'萌娘百科 · CC BY-NC-SA 3.0',title:'Ricordo'}}}));
+ /* the detail page draws from the cache before the sources answer (services/game-detail.cjs synopsisViews) */
+ const cached=policy.views(policy.forWork(JSON.parse(fs.readFileSync(path.join(config,'synopsis.json'),'utf8'))[id],identity),'zh',sources.order('auto','zh'));
+ assert.ok(!cached.synopsis.text.includes('リコルド'),'the cached song is not drawn');assert.equal(cached.synopsisChoices.moegirl.text,'');
+ let asked=0;
+ const s=new Synopses({config},{fetcher:async url=>{if(url.startsWith('https://zh.moegirl.org.cn/api.php')){asked++;return json(moegirlAnswer);}return {ok:false};},
+  lookup:async()=>({text:'In 1925, a girl is drawn into a war between three families.',alttitle:'ピオフィオーレの晩鐘',names:['Piofiore no Banshou']}),
+  bangumi:async()=>({text:BANGUMI,source:'Bangumi',lang:'ja',id:1,url:'https://bgm.tv/subject/1',name:'ピオフィオーレの晩鐘',nameCn:'虔诚之花的晚钟',score:6.4}),
+  translate:async(t,l)=>l==='zh'?'1925年，一个少女被卷入三个家族的争斗。':''});
+ await s.get({mediaId:id,titles:['ピオフィオーレの晩鐘','ricordo'],...identity,lang:'zh'});
+ assert.equal(asked,1,'Moegirlpedia is asked again');
+ const saved=s.read()[id];assert.equal(saved.moegirl,undefined,'the song is not carried into the new entry');
+ const shown=policy.views(policy.forWork(saved,identity),'zh',sources.order('auto','zh'));
+ assert.equal(shown.synopsis.text,BANGUMI);assert.equal(shown.synopsisChoices.preferred,'bangumi');
+});
+
 test('a game page reached by a name or a redirect still counts; a page reached by no name does not',async()=>{
  const {page}=require('../core/moegirl.cjs');
  const game={pageid:478806,ns:0,title:'虔诚之花的晚钟',extract:'《虔诚之花的晚钟》（日语：ピオフィオーレの晩鐘）是Idea Factory旗下乙女游戏品牌Otomate开发的一款乙女游戏，于2018年发售。',categories:[{ns:14,title:'Category:Nintendo Switch游戏'},{ns:14,title:'Category:乙女游戏'}]};
