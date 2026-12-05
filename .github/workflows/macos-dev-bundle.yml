@@ -1,15 +1,8 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-name: macOS developer app
+name: macOS encrypted test build
 on:
-  pull_request:
-    paths:
-      - 'desktop/**'
-      - 'tools/macos/**'
-      - 'tools/wine-smoke/build-bridge.ps1'
-      - 'native/macos/**'
-      - 'core/macos-reading.cjs'
-      - 'preserved/app/reading-requirements.lock.txt'
-      - '.github/workflows/macos-dev-bundle.yml'
+  push:
+    branches: [build/macos-test-1433]
 permissions:
   contents: read
 jobs:
@@ -17,6 +10,8 @@ jobs:
     runs-on: windows-2022
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: 8e86d36e2ef9237787d99a7d7b95c71575c11fa3
       - shell: pwsh
         run: ./tools/wine-smoke/build-bridge.ps1 -Destination "$env:RUNNER_TEMP/pe"
       - uses: actions/upload-artifact@v4
@@ -35,6 +30,8 @@ jobs:
     timeout-minutes: 55
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: 8e86d36e2ef9237787d99a7d7b95c71575c11fa3
       - uses: actions/download-artifact@v4
         with:
           name: dev-app-bridge
@@ -72,6 +69,7 @@ jobs:
           "$app/Contents/MacOS/MeguLit" --service-self-test
           jq -e '.nativeBroker and .home and .settings and .models' "$MEGULIT_ROOT/validation/service-host-check.json"
           first_root=$(find "$MEGULIT_ROOT/bundles" -mindepth 1 -maxdepth 1 -type d)
+          cmp "$first_root/native/WineWindow.exe" "$RUNNER_TEMP/pe/WineWindow.exe"
           for file in native/KeyVault runtime/megulit-capture runtime/python/bin/python3; do
             test -x "$first_root/$file"
           done
@@ -120,9 +118,42 @@ jobs:
             require("node:assert/strict").equal(new Settings(root).get().values.text.japaneseSize, 40);
           ' "$moved_root"
           test ! -e "$relocated/Contents/Resources/MeguLit/logs"
+      - name: Encrypt the verified ZIP for the maintainer
+        working-directory: ${{ runner.temp }}
+        run: |
+          set -euo pipefail
+          cat > recipient.pem <<'CERT'
+          -----BEGIN CERTIFICATE-----
+          MIIEJzCCAo+gAwIBAgIURwru+fUPaqlTnWFKzQ2LTMSU5AMwDQYJKoZIhvcNAQEL
+          BQAwIzEhMB8GA1UEAwwYTWVndUxpdCBtYWNPUyB0ZXN0IGJ1aWxkMB4XDTI2MTIw
+          NTA0NDQ0MloXDTI2MTIxMjA0NDQ0MlowIzEhMB8GA1UEAwwYTWVndUxpdCBtYWNP
+          UyB0ZXN0IGJ1aWxkMIIBojANBgkqhkiG9w0BAQEFAAOCAY8AMIIBigKCAYEAp0OG
+          lMIyzsPsTH6FszfzkqHoYI5glUtiv9XiBQvJ95ioZ6FTSu09Gy717meZZ4ez5bMV
+          Ib9Rvt1jY/yqzztDKxrpGs8Pbb9B7lXE2nYFe+M8GSP1fH5r/Z3jbaq07TKJz6uM
+          fdmGk3XJE55VhZpTbjWWdVJup7Gmt4qWhDiLh4TriaV49FiUTp4CFgTNsa9NswIw
+          cb8BCgeRDHpu19gP7IZxoSwZxYNqCYhtAdevEVYS08/+giox2rHpAEuy5o1vu3AD
+          bt+k99Cgxf+HtzXRMQl1yyGi7Vh7qSskOPfwabojdwu/IaVUs2sq3/3dJGKraOtO
+          cPjcXjDMzxwgGfVvs1w54YFnvSD1m6WM0sPEHPJKMQC80zMOs5BnBGDoRojfPOuE
+          FdiaQjJFwEaXB1rfgzN4GxhIouacvqcokO1RzgUpNNeq4Ze5c+0+BEfeJsZXrnhB
+          hg490/vsEytIqMIhqRQ7HYtAlSrGBdWng9QirFL3fG4HFriixPk/SVRZ+NQNAgMB
+          AAGjUzBRMB0GA1UdDgQWBBQPfQfibgpDAHYqwYlI+z+fIx9+FjAfBgNVHSMEGDAW
+          gBQPfQfibgpDAHYqwYlI+z+fIx9+FjAPBgNVHRMBAf8EBTADAQH/MA0GCSqGSIb3
+          DQEBCwUAA4IBgQCax1vhU9/xa8SEN3AqY0j2QJiHp18xPheJsh46DBffpDe1isRJ
+          vKt0QFEMrhn2ifdnn8thPgGR7QDJSNm3HkgS5/daFfcTnH//CG8L/jtEtail0TdD
+          QUOKQX4/6+Ak7kGUO6o3rSCQDpxM09Aff0WmC12Z3TUwJB9lNSmKvHyKvFAyybVr
+          jfL9QLi8Q6rE9fGnbNVDgkerxVHps2eohWDxLuOjCtvHHrHWi65Qr/tDPL0jp3/4
+          leCuzK0/zqDWBz4LBCtwnjZHoH36+lzZt9w2+4krd4xKC1Z0wxa514XWp0Q0j5zM
+          siXo3W1cOfAZLGxeEuiBxgZVi5nAQo9QoVskPWIHmXawHxeZQ/i4bNTcQ9asrp02
+          utVCnuXMBuAFg6sORgJVLx4TMxc5biwDG1pdTBrv4SGlvOdTQlCYWis52rZdFJsF
+          mxQ1I8BMZH+OEsBor3qp3nutw67/8mf1C6N8w8lolC7g0AxY0fUg8wWSOJCRr8+F
+          pVslLAxF6/Y5HOI=
+          -----END CERTIFICATE-----
+          CERT
+          shasum -a 256 MeguLit-Dev.zip > SHA256SUMS.txt
+          tar -cf - MeguLit-Dev.zip SHA256SUMS.txt | "$(brew --prefix openssl@3)/bin/openssl" cms -encrypt -binary -aes-256-cbc -stream -outform DER -out MeguLit-Dev.cms recipient.pem
       - uses: actions/upload-artifact@v4
         with:
-          name: MeguLit-Dev-${{ runner.arch }}
-          path: ${{ runner.temp }}/MeguLit-Dev.zip
-          retention-days: 5
+          name: MeguLit-encrypted-${{ runner.arch }}
+          path: ${{ runner.temp }}/MeguLit-Dev.cms
+          retention-days: 1
           if-no-files-found: error
