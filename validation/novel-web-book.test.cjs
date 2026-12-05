@@ -170,15 +170,15 @@ test('网文对照阅读页：三种读法、翻页方向、竖横排、分页�
     /* 补译还没回来：译文位置只有极淡的占位，不写「正在翻译」、不放日文原文；补译失败：这一行不显示 */
     await ev(`window.holdTranslate = new Promise(resolve => { window.releaseTranslate = resolve; }); window.failTranslate = true; 1`);
     await ev('mount(0)');
-    await ev('book().goToOrd(13)');
-    const pending = await ev(`[...document.querySelectorAll('.nwb-book .nw-zh[data-from="megulit"]')].map(p => ({ text: p.textContent, busy: p.classList.contains('nwb-pending') }))`);
+    /* 逐个跨页找补译那一行（它和日文可能被分在两页） */
+    await ev(`window.fillLines = () => { const found = []; const { pages } = book().state(); for (let i = 0; i < pages; i += 2) { book().jumpTo(i); for (const p of document.querySelectorAll('.nwb-book .nw-zh[data-from="megulit"]')) found.push({ text: p.textContent, busy: p.classList.contains('nwb-pending') }); } book().jumpTo(0); return found; }; 1`);
+    const pending = await ev('fillLines()');
     assert.deepEqual(pending, [{ text: '', busy: true }], '补译中只有一条不带字的占位');
     assert.ok(!(await ev('book().pagesText().join("")')).includes('正在翻译'), '正文里没有「正在翻译」字样');
     await ev('releaseTranslate()');
     await new Promise(resolve => setTimeout(resolve, 300));
     await ev('settle()');
-    await ev('book().goToOrd(13)');
-    assert.equal(await ev(`document.querySelectorAll('.nwb .nw-zh[data-from="megulit"]').length`), 0, '补译失败时不显示这一行');
+    assert.deepEqual(await ev('fillLines()'), [], '补译失败时不显示这一行');
     assert.ok((await ev('book().pagesText().join("")')).includes('図書館の扉を開けると'), '日文原文照常在');
     await ev(`window.holdTranslate = null; window.failTranslate = false; 1`);
 
