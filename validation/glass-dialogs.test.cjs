@@ -35,6 +35,14 @@ test('tutorial, confirm, first-run and close windows are rounded sheets with gla
   Object.assign(out,{close:style(close),closeGo:style(close.querySelector('[data-x=ok]')),closeNo:style(close.querySelector('[data-x=cancel]'))});close.parentElement.remove();
   const main=document.createElement('div');main.className='main';main.innerHTML='<div class="detail-actions"><button type="button" class="primary">启动游戏</button></div>';
   document.body.append(main);out.launch=style(main.querySelector('button'));main.remove();
+  /* a page primary with its own label span and icon (语法页 开始学习): the label and icon take the pill's ink, readable on its glass */
+  const page=document.createElement('div');page.className='main';page.innerHTML='<div class="gm-page"><button type="button" class="primary gm-hero-go"><span>开始</span><svg viewBox="0 0 10 10"><path d="M0 0h10v10H0z"/></svg></button></div>';
+  document.body.append(page);const go=page.querySelector('button'),gs=getComputedStyle(go);
+  const ctx=document.createElement('canvas').getContext('2d',{willReadFrequently:true});
+  const lum=c=>{ctx.clearRect(0,0,1,1);ctx.fillStyle=getComputedStyle(document.body).backgroundColor;ctx.fillRect(0,0,1,1);ctx.fillStyle=c;ctx.fillRect(0,0,1,1);return [...ctx.getImageData(0,0,1,1).data].slice(0,3).map(v=>v/255).map(v=>v<=.04045?v/12.92:((v+.055)/1.055)**2.4).reduce((a,v,i)=>a+v*[.2126,.7152,.0722][i],0);};
+  const stops=gs.backgroundImage.match(/(?:rgba?|color)\([^)]*\)/g)||[],face=lum(stops.at(-1)||gs.backgroundColor),ink=lum(gs.color);
+  if(!stops.length)throw Error('no glass stops in '+gs.backgroundImage);
+  out.page={face:stops.at(-1),color:gs.color,span:getComputedStyle(go.querySelector('span')).color,svg:getComputedStyle(go.querySelector('svg')).color,ratio:(Math.max(face,ink)+.05)/(Math.min(face,ink)+.05)};page.remove();
   out.ink=getComputedStyle(document.documentElement).getPropertyValue('--mgc-ink').trim();
   return out;})()`);
  for(const theme of ['dark','light']){
@@ -53,5 +61,8 @@ test('tutorial, confirm, first-run and close windows are rounded sheets with gla
   assert.match(s.confirmGo.color,theme==='light'?/rgb\(42, 26, 26\)/:/rgb\(240, 229, 218\)/,theme+' primary label is ink, not white on red');
   assert.equal(s.guideTitle.fontSize,'22px',theme+' tutorial title is the sheet head, not a poster');
   assert.match(s.launch.clip,/polygon/,theme+' 启动游戏 keeps its folded plate');
+  assert.equal(s.page.span,s.page.color,theme+' a primary label span takes the pill ink');
+  assert.equal(s.page.svg,s.page.color,theme+' a primary icon takes the pill ink');
+  assert.ok(s.page.ratio>=4.5,theme+' primary label on its glass: contrast '+s.page.ratio.toFixed(2));
  }
 });

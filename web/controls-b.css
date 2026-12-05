@@ -48,7 +48,7 @@ html:not(#mgc1):not(#mgc2):not(#mgc3):not(#mgc4):not(#mgc5):not(#mgc6):not(#mgc7
  &[aria-busy=true]{cursor:progress!important;color:var(--mgc-ink-2)!important}
  &:focus-visible{outline:var(--mgc-focus)!important;outline-offset:3px!important}
  & :not(svg):not(path){font-family:inherit!important;font-weight:inherit!important;letter-spacing:inherit!important}
- & svg{width:14px;height:14px;flex:none}
+ & svg{width:14px;height:14px;flex:none;color:inherit!important}
  &::before,&::after,& .primary-label::before,& .primary-label::after{content:none!important;display:none!important}
 }
 /* the second button of a window's foot row (取消 / 上一步 / 关闭 / 以后再说): an outline pill the primary's height, so the pair reads as

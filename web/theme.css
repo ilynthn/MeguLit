@@ -178,7 +178,7 @@ html[data-theme=light]:not(#u):not(#v):not(#w):not(#x):not(#y) body :is(dialog.g
 html[data-theme=light]:not(#u):not(#v):not(#w):not(#x):not(#y) body .main .gm-page :is(b,span,small,h2,.gm-kicker,.rw-title,.rw-album-btn,.gm-hero-prog,.gm-hero-level,.gm-stg-glyph,.gm-level){color:var(--t-text)!important}
 html[data-theme=light]:not(#u):not(#v):not(#w):not(#x):not(#y) body .main .gm-page :is(small,.gm-kicker,.lg-bar>span){color:var(--t-text-2)!important}
 html[data-theme=light]:not(#u):not(#v):not(#w):not(#x):not(#y) body .main .gm-page .gm-level.active{color:#fff!important}
-html[data-theme=light]:not(#u):not(#v):not(#w):not(#x):not(#y) body .main .gm-page :is(.gm-stg.has-next .gm-stg-flag,.gm-hero-go>span){color:#fff!important}
+html[data-theme=light]:not(#u):not(#v):not(#w):not(#x):not(#y) body .main .gm-page .gm-stg.has-next .gm-stg-flag{color:#fff!important}
 html[data-theme=light]:not(#u):not(#v):not(#w):not(#x):not(#y) body .main .gm-page .gm-link{color:var(--t-red)!important}
 /* Readable feedback on the light practice surface, with the existing underline and strike-through states. */
 html[data-theme=light]:not(#u):not(#v):not(#w):not(#x):not(#y) body .gm-lesson .gm-jd-opt:is(.hit,.miss){color:var(--t-text)!important;box-shadow:none!important;text-shadow:none}
