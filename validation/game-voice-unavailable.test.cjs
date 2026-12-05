@@ -72,10 +72,15 @@ test('the button marks a gone game voice before the click, and greys out with th
  server=await startWeb();browser=await startEdge(path.join(temp,'edge'));
  await browser.send('Page.navigate',{url:'http://127.0.0.1:'+server.address().port+'/index.html'});
  const out=await browser.evaluate(`(async()=>{
-  document.documentElement.lang='zh-CN';document.body.innerHTML='<button id="a">朗读</button><button id="b">朗读</button><button id="c">朗读</button><button id="d" title="朗读这句">朗读</button>';
+  if(document.readyState==='loading')await new Promise(resolve=>document.addEventListener('DOMContentLoaded',resolve,{once:true}));
+  document.documentElement.lang='zh-CN';
+  const fixture=document.createElement('section');
+  fixture.innerHTML='<button id="a">朗读</button><button id="b">朗读</button><button id="c">朗读</button><button id="d" title="朗读这句">朗读</button>';
+  document.body.append(fixture);
   window.Audio=class{constructor(){this.volume=1;}addEventListener(){}pause(){}play(){window.played=(window.played||0)+1;return Promise.resolve();}};
   const {labelVoices,playSentence}=await import('/sentence-voice.js'),a=document.getElementById('a'),b=document.getElementById('b'),c=document.getElementById('c'),d=document.getElementById('d');
-  await new Promise(r=>setTimeout(r));await labelVoices(async()=>({has:[false]}),[{button:d,text:'w'}]);await new Promise(r=>setTimeout(r));
+  const originalHint=d.dataset.tooltip;
+  await labelVoices(async()=>({has:[false]}),[{button:d,text:'w'}]);
   await labelVoices(async()=>({has:[false,true],why:['GAME_VOICE_GONE',null]}),[{button:a,text:'x'},{button:b,text:'y'}]);
   const before={a:a.textContent,aTitle:a.title,aLost:!!a.querySelector('.cv-lost'),b:b.textContent,bLost:!!b.querySelector('.cv-lost'),dHint:d.dataset.tooltip||'',dTitle:d.title};
   const wav=btoa(String.fromCharCode(...new Uint8Array(48)));
@@ -83,11 +88,11 @@ test('the button marks a gone game voice before the click, and greys out with th
   const afterSpoken={grey:a.classList.contains('is-voice-unavailable'),lost:!!a.querySelector('.cv-lost'),played:window.played};
   let message='';try{await playSentence(async()=>{throw 'GAME_VOICE_GONE';},'z',c);}catch(e){message=e.userMessage||'';}
   const failed={grey:c.classList.contains('is-voice-unavailable'),title:c.title,message};
-  return {before,spoken,afterSpoken,failed};
+  return {originalHint,before,spoken,afterSpoken,failed};
  })()`);
  assert.equal(out.before.a,'朗读原声');assert.equal(out.before.aLost,true);assert.match(out.before.aTitle,/游戏已被删除或移动/);
  /* a plain 朗读 button keeps its own hover hint after being checked (it used to be wiped once the shared hint took the title over) */
- assert.equal(out.before.dHint,'朗读这句');assert.equal(out.before.dTitle,'朗读这句');
+ assert.equal(out.originalHint,'朗读这句');assert.equal(out.before.dHint,'朗读这句');assert.equal(out.before.dTitle,'朗读这句');
  assert.equal(out.before.b,'原声');assert.equal(out.before.bLost,false);
  assert.equal(out.spoken,'synthesized');assert.equal(out.afterSpoken.played,1);assert.equal(out.afterSpoken.grey,false,'it still read the line aloud');
  assert.equal(out.failed.grey,true);assert.match(out.failed.title,/游戏已被删除或移动/);assert.match(out.failed.message,/游戏已被删除或移动.*合成朗读也没能播放/);
