@@ -146,6 +146,7 @@ test('a real replay reports the frame of the reader that kept a probe waiting', 
   const wait = probes[waited].at - probes[waited - 1].at;
   assert.ok(wait >= 320, 'the probe waited for the task: ' + wait + ' ms');
   assert.equal(Timing.check({steps, o, rules}).reliable, false, 'the stored proof counts the wait');
+  assert.ok(Array.isArray(o.timing.readerFrames) && o.timing.readerFrames.length, 'the replay recorded the frames of the reader');
   const behind = Timing.readerFrameTime(o.timing.readerFrames, probes[waited].asked, probes[waited].at);
   assert.ok(behind >= 230, 'the reader reported the frame the probe waited behind: ' + behind + ' of ' + wait + ' ms, frames ' + JSON.stringify(o.timing.readerFrames));
   assert.ok(wait - behind <= rules.sampleMs + rules.maxLagMs, 'outside that frame the harness was on time: ' + (wait - behind) + ' ms');
