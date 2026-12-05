@@ -57,7 +57,7 @@ test('the same dialogue keeps every glyph in place without measuring its first i
   const cases=[
    {jp:'',cn:''},
    {jp:'　「星を見上げた」\n　次の行',cn:' 第一行译文',hide:[0,10],first:'「',hang:true},
-   {jp:'〔名前〕',cn:'另一个名字',first:'〔',readOnlyHang:true},
+   {jp:'　〔名前〕',cn:'另一个名字',hide:[0],first:'〔',readOnlyHang:true},
    {jp:'　jと𠮷の長い地の文',cn:' 字体与换行',flow:true,first:'j'}
   ];
   for(const c of cases){

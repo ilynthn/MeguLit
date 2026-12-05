@@ -72,9 +72,9 @@ test("E323: the wait marker moving up the page is the game's page turn; moving d
  model.records[0].at=Date.now()-5000;model.clearFlow();assert.deepEqual(model.records,[],'a turn with no fresh line clears everything');
 });
 
-test("E323 wiring: per-sentence indent, marker on the current line, box probes off on a flow page",()=>{
- const gal=read('web/reader/modules/gal.js'),wait=read('web/reader/modules/wait-marker.js'),imm=read('core/immersion.cjs'),view=read('web/reader/modules/island-page.js');
- assert.match(gal,/for\(const sentence of document\.querySelectorAll\('\.sentence-text'\)\)\{\r?\n\s+let leading=!sentence\.closest\('\.megulit-island-flow'\);/);
+// Per-sentence indents and the flow page's visible leading blank are compared glyph by glyph in e416-bgi-dialogue.test.cjs.
+test("E323 wiring: marker on the current line, box probes off on a flow page",()=>{
+ const wait=read('web/reader/modules/wait-marker.js'),imm=read('core/immersion.cjs'),view=read('web/reader/modules/island-page.js');
  assert.match(wait,/\.megulit-island-pair\.megulit-island-current/);
  assert.match(imm,/source\(text,engine,origin\)\{const flow=engine==='nvl';/);assert.match(imm,/scene\(visible,why='scene'\)\{[^\n]*if\(this\.isFlow\(\)\)\{/);assert.match(imm,/autoBox\(visible\)\{[^}]*\|\|this\.isFlow\(\)\)return;/);
  assert.match(view,/\.megulit-island-flow \.sentence-text\[data-megulit-native-breaks\]\{white-space:pre-wrap!important/,"a paragraph with the game's own breaks still wraps at the box width");
