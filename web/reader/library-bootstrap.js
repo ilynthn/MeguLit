@@ -22,6 +22,9 @@ function snapshot(){const values={...uiState};for(let i=0;i<localStorage.length;
 const preserve=()=>{uiState=snapshot();api('preserve_ui',{values:uiState,megulitKeys:2}).catch(()=>{});};
 window.__megulitTranslateRequest=payload=>{let message;try{message=JSON.parse(payload);}catch{return;}
  if(message.type==='uiState'){preserve();return;}
+ /* 毛玻璃面板的位置（background.js）：游戏里交给桥去读游戏画面，这里面板背后就是主窗口的书页，交给 lookup-host.js 在这一层下面垫模糊 */
+ if(message.type==='galGlass'){window.parent.dispatchEvent(new window.parent.CustomEvent('megulit-lookup-glass',{detail:{rects:message.rects}}));return;
+}
  /* 没有 type 的是整句翻译请求，galHitRegions 是游戏窗口的点击区：这里都没有对应的东西 */
  if(!message.type||message.type==='galHitRegions')return;
  api('reader_message',{scope:'library',message,context}).then(deliver).catch(error=>{status.textContent=String(error);});

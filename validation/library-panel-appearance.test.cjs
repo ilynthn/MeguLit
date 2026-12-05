@@ -1,0 +1,98 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+/* 书架 / 漫画 / 日报里的点读框和 Alt+T 面板（店主 2026-12-06：「书架的时候选外观完全不起作用啊 点读框和alt+t啥的一直是实色」，
+   「音量这边滑条长度不对」）：
+   1. 外观里选了纯色 45%，书架里的面板仍是不透明的实色；选了毛玻璃，面板也不模糊背后的书页。
+   2. 语音页的音量、语速滑条只有三十来像素长（游戏里的 Alt+T 也一样）。
+   真实的 lookup-host.js、library.html、index.html 和阅读层模块在无头 Edge 里运行，后端换成替身。没装 Edge 时跳过。 */
+'use strict';
+const test = require('node:test'), assert = require('node:assert/strict');
+const fs = require('node:fs'), os = require('node:os'), path = require('node:path'), http = require('node:http');
+const { startEdge } = require('./library-views-perf.cjs');
+const WEB = path.join(__dirname, '..', 'web'), sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
+const hasEdge = [process.env.MEGULIT_EDGE, 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe',
+  'C:/Program Files/Microsoft/Edge/Application/msedge.exe'].some(file => file && fs.existsSync(file));
+/* v4 也要回话：外观设置（background.js）等 backgroundGet 回来才把面板的外观画上去 */
+const STUB = `<script>window.__TAURI_INTERNALS__={transformCallback:()=>1,invoke:async(cmd,args)=>{const r=args&&args.request||{};
+ if(cmd==='service'){if(r.action==='home')return {preferences:{language:'zh',themeMode:'dark'},games:[]};if(r.action==='ui_state')return {};
+  if(r.action==='reader_bootstrap')return {engines:[],native:{}};
+  if(r.action==='reader_message'){const m=r.message||{};if(m.type==='v4')return {replies:[{method:'v4Deliver',args:[m.id,m.action==='aivisSpeakers'?[]:{}]}]};return {replies:[]};}
+  return {};}return null;}};</script>`;
+/* 主窗口的阅读页：书页上铺满文字，点读层由 lookup-host.js 挂上来 */
+const SHELL = `<!doctype html><html><head><meta charset="utf-8"><style>:root{color-scheme:dark}body{margin:0;background:#c8102e;color:#fff;font:20px/1.5 serif}</style></head>
+<body><p>${'吾輩は猫である。名前はまだ無い。'.repeat(80)}</p><script type="module">import {lookupHost} from '/lookup-host.js';lookupHost.capsule(true);</script></body></html>`;
+const TYPES = { '.js': 'text/javascript', '.css': 'text/css', '.html': 'text/html; charset=utf-8', '.svg': 'image/svg+xml', '.woff2': 'font/woff2', '.json': 'application/json' };
+function serve() {
+  const server = http.createServer((req, res) => {
+    const rel = decodeURIComponent(new URL(req.url, 'http://x').pathname), file = path.join(WEB, rel);
+    if (rel === '/page.html') { res.writeHead(200, { 'content-type': TYPES['.html'] }); return res.end(SHELL); }
+    if (!file.startsWith(WEB) || !fs.existsSync(file) || !fs.statSync(file).isFile()) { res.writeHead(404); return res.end(); }
+    let data = fs.readFileSync(file);
+    if (/^\/reader\/(index|library)\.html$/.test(rel)) data = Buffer.from(String(data).replace('<head>', '<head>' + STUB));
+    res.writeHead(200, { 'content-type': TYPES[path.extname(file)] || 'application/octet-stream' }); res.end(data);
+  });
+  return new Promise(resolve => server.listen(0, '127.0.0.1', () => resolve(server)));
+}
+const LOOK = surface => `localStorage.setItem('megulit-menu-background',JSON.stringify({surfaces:{menu:'${surface}',log:'${surface}',card:'${surface}'},
+ panels:{menu:{alpha:45},log:{alpha:45},card:{alpha:45}}}))`;
+/* 在点读层里执行（书架时是 lookup-host.js 挂的 iframe，游戏时就是页面本身） */
+const inside = js => `(async()=>{const w=document.querySelector('iframe.mg-lookup-host')?.contentWindow||window;return await w.eval(${JSON.stringify('(async()=>{' + js + '})()')});})()`;
+async function open(t, url, surface) {
+  const temp = fs.mkdtempSync(path.join(process.env.MEGULIT_WORK || os.tmpdir(), 'megulit-library-look-'));
+  const server = await serve(), cdp = await startEdge(path.join(temp, 'edge'));
+  t.after(async () => { try { await cdp.stop(); } finally { server.close(); await sleep(300); fs.rmSync(temp, { recursive: true, force: true, maxRetries: 10, retryDelay: 150 }); } });
+  const base = `http://127.0.0.1:${server.address().port}`;
+  /* 先在同源下存好外观设置（面板的外观存在 localStorage，书架和游戏共用这一份），再打开页面 */
+  await cdp.send('Page.navigate', { url: base + '/reader/scrollbar.css' }); await sleep(300);
+  await cdp.evaluate(LOOK(surface) + `;localStorage.setItem('megulit-menu-tab-library','voice');localStorage.setItem('megulit-menu-tab','voice');1`);
+  await cdp.send('Page.navigate', { url: base + url });
+  const ready = inside('return window.__MEGULIT_READER_READY__===true');
+  for (let i = 0; i < 300 && !await cdp.evaluate(ready).catch(() => false); i++) await sleep(100);
+  assert.equal(await cdp.evaluate(ready), true, url + ' 没有启动');
+  await sleep(1500);
+  return cdp;
+}
+/* 面板现在的样子：自己的底色、背景层是否画出来以及它的不透明度、页面上垫在它下面的模糊 */
+const LOOKS = sel => inside(`const p=document.querySelector(${JSON.stringify(sel)});if(!p)return null;const layer=p.querySelector(':scope>.megulit-menu-bg'),c=getComputedStyle(p),r=p.getBoundingClientRect();
+ const alpha=s=>{const m=String(s).match(/rgba?\\(([^)]+)\\)/);if(!m)return 1;const v=m[1].split(/[ ,\\/]+/).filter(Boolean);return v.length>3?Number(v[3]):1;};
+ const plates=window.parent===window?[]:[...parent.document.querySelectorAll('.mg-lookup-glass')].map(n=>{const b=n.getBoundingClientRect();return {rect:[b.left,b.top,b.width,b.height].map(Math.round),filter:getComputedStyle(n).backdropFilter};});
+ return {own:alpha(c.backgroundColor),layer:layer?getComputedStyle(layer).display:'none',layerOpacity:layer?Number(getComputedStyle(layer).opacity):0,layerBase:layer?alpha(getComputedStyle(layer).backgroundColor):1,
+  rect:[r.left,r.top,r.width,r.height].map(Math.round),plates};`);
+
+test('书架里的 Alt+T 面板跟外观设置走：纯色 45% 时透出书页，不是不透明的实色', { skip: !hasEdge && 'Edge not installed', timeout: 120000 }, async t => {
+  const cdp = await open(t, '/page.html', 'plain');
+  await cdp.evaluate(inside(`window.__megulitChinese.toggleGalMenu();return 1`)); await sleep(1500);
+  const menu = await cdp.evaluate(LOOKS('.megulit-cn-dialog[open]'));
+  assert.ok(menu, '面板打开了');
+  assert.equal(menu.own, 0, '面板自己不铺底色，底色交给背景层');
+  assert.equal(menu.layer, 'block', '背景层画出来了');
+  assert.ok(Math.abs(menu.layerOpacity - 0.45) < 0.02, `背景层按设置的 45% 画（现在 ${menu.layerOpacity}）`);
+});
+
+test('书架里选了毛玻璃：Alt+T 面板背后的书页被模糊，面板不再是黑底', { skip: !hasEdge && 'Edge not installed', timeout: 120000 }, async t => {
+  const cdp = await open(t, '/page.html', 'glass');
+  await cdp.evaluate(inside(`window.__megulitChinese.toggleGalMenu();return 1`)); await sleep(1500);
+  const menu = await cdp.evaluate(LOOKS('.megulit-cn-dialog[open]'));
+  assert.ok(menu, '面板打开了');
+  assert.equal(menu.own, 0);
+  assert.equal(menu.layerBase, 0, '背景层不垫实色（游戏里那层实色是给游戏画面打底的）');
+  const plate = menu.plates.find(p => p.rect.every((v, i) => Math.abs(v - menu.rect[i]) <= 2));
+  assert.ok(plate, `书页上在面板正下方垫了一块模糊（面板 ${menu.rect}，垫片 ${JSON.stringify(menu.plates)}）`);
+  assert.match(plate.filter, /blur\(/);
+  /* 收起面板，垫片跟着撤掉 */
+  await cdp.evaluate(inside(`window.__megulitChinese.toggleGalMenu();return 1`)); await sleep(1200);
+  assert.equal(await cdp.evaluate(`document.querySelectorAll('.mg-lookup-glass').length`), 0, '面板收起后书页上不留模糊');
+});
+
+/* 音量、语速滑条的长度和它所在设置页内容区的宽度 */
+const SLIDERS = inside(`const pane=document.querySelector('.megulit-cn-dialog [data-menu-category=voice]');if(!pane)return null;
+ return {pane:Math.round(pane.getBoundingClientRect().width),sliders:['aivisVolume','aivisSpeed'].map(k=>Math.round(pane.querySelector('input[data-v4-key='+k+']')?.getBoundingClientRect().width||0))};`);
+for (const [where, url, prep] of [['书架', '/page.html', ''], ['游戏里', '/reader/index.html', `window.__megulitMode.set('translation');document.body.classList.add('megulit-gal-bound');window.__megulitChinese.galStatus({bound:true});`]]) {
+  test(`${where}的 Alt+T 语音页：音量、语速滑条有正常长度`, { skip: !hasEdge && 'Edge not installed', timeout: 120000 }, async t => {
+    const cdp = await open(t, url, 'image');
+    await cdp.evaluate(inside(prep + `window.__megulitChinese.toggleGalMenu();return 1`)); await sleep(1500);
+    await cdp.evaluate(inside(`document.querySelector('.megulit-cn-dialog [data-menu-key=voice]')?.click();return 1`)); await sleep(600);
+    const seen = await cdp.evaluate(SLIDERS);
+    assert.ok(seen && seen.pane > 200, '语音页打开了');
+    for (const width of seen.sliders) assert.ok(width >= seen.pane * 0.4, `滑条 ${width}px，设置页内容宽 ${seen.pane}px：滑条不能只有一小截`);
+  });
+}

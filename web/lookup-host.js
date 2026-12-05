@@ -25,6 +25,7 @@ const clearHighlight = () => { try { CSS.highlights?.delete(HIGHLIGHT); } catch 
 function route() {
   document.addEventListener('fullscreenchange', follow);
   /* 指针到了卡片 / 面板 / 胶囊上：让那一层接事件。移开由它自己还回来（library-bootstrap.js） */
+  addEventListener('megulit-lookup-glass', event => glass(event.detail?.rects));
   addEventListener('pointermove', event => {
     if (host && frame && frame.style.pointerEvents !== 'auto' && host.solid(event.clientX, event.clientY)) frame.style.pointerEvents = 'auto';
   }, { capture: true, passive: true });
@@ -49,6 +50,23 @@ function route() {
     if (host.isOpen()) { event.stopPropagation(); event.preventDefault(); host.close(); }
     else if (host.menuOpen()) { event.stopPropagation(); event.preventDefault(); host.closeMenu(); }
   }, true);
+}
+
+/* 毛玻璃：外观里给 Alt+T 菜单或点读框选了「毛玻璃」时，游戏里由 MeguLit 读出面板背后的游戏画面再模糊。
+   书页上面板背后就是这一页，所以在 iframe 正下方垫一块同样大小、同样圆角的 backdrop-filter，把书页模糊掉；
+   面板自己的底色（不透明度）照旧画在 iframe 里。rects 是 background.js 报的设备像素，和游戏里给桥的是同一份。 */
+const plates = [];
+function glass(rects) {
+  const list = frame && Array.isArray(rects) ? rects.slice(0, 16) : [], scale = devicePixelRatio || 1;
+  while (plates.length > list.length) plates.pop().remove();
+  list.forEach((r, i) => {
+    let plate = plates[i];
+    if (!plate) { plate = document.createElement('div'); plate.className = 'mg-lookup-glass'; plate.setAttribute('aria-hidden', 'true'); plates.push(plate); }
+    if (plate.nextElementSibling !== frame) frame.before(plate);
+    const px = n => (Number(n) || 0) / scale + 'px', filter = `blur(${px(r.blur)}) brightness(${1 - (Number(r.dim) || 0) / 100}) saturate(${(Number.isFinite(Number(r.saturate)) ? Number(r.saturate) : 100) / 100})`;
+    plate.style.cssText = `position:fixed;left:${px(r.x)};top:${px(r.y)};width:${px(r.width)};height:${px(r.height)};border-radius:${px(r.radius)};` +
+      `opacity:${Math.max(0, Math.min(100, Number(r.alpha) || 0)) / 100};-webkit-backdrop-filter:${filter};backdrop-filter:${filter};pointer-events:none;z-index:2147483600`;
+  });
 }
 
 /* 现在看得见、点得到的控件各占哪一块（窗口坐标，四周留 6px）。铺满大半个页面的可点区域（翻页热区、书页本身）不算：
@@ -107,8 +125,8 @@ const home = () => document.fullscreenElement || document.body;
 function follow() {
   if (!frame || frame.parentNode === home()) return;
   /* moveBefore 搬动时不重载 iframe；没有这个接口的环境里重新挂一次（iframe 换父节点必然重载） */
-  if (typeof home().moveBefore === 'function') { home().moveBefore(frame, null); return; }
-  frame.remove(); frame = null; ready = null; host = null;
+  if (typeof home().moveBefore === 'function') { home().moveBefore(frame, null); for (const plate of plates) frame.before(plate); return; }
+  glass([]); frame.remove(); frame = null; ready = null; host = null;
   if (capsule.shown) mount().catch(error => console.error('lookup host', error));
 }
 

@@ -6,7 +6,8 @@ html:root:root:root:root .megulit-cn-dialog::backdrop{background:transparent!imp
 html:root:root:root:root body.megulit-ui-normal #reader-base{display:none!important}
 /* Host artwork uses the same restrained surface and accent as the new home. */
 html:root:root:root:root .megulit-cn-dialog{font-family:"Microsoft YaHei UI","Yu Gothic UI","Segoe UI",sans-serif!important;border-color:color-mix(in srgb,var(--theme-text) 11%,transparent)!important;box-shadow:0 18px 54px #0005!important}
-html:root:root:root:root body.megulit-ui-normal .megulit-cn-dialog{background:var(--theme-surface,#24272e)!important}
+/* the bookshelf host (library.html) is not a MeguLit page: its menu takes the chosen panel surface (background.js) */
+html:root:root:root:root body.megulit-ui-normal:not(.megulit-library-host) .megulit-cn-dialog{background:var(--theme-surface,#24272e)!important}
 html:root:root:root:root .megulit-menu-header{padding:16px 22px 12px!important;gap:7px}
 html:root:root:root:root .megulit-cn-dialog button:focus:not(:focus-visible){outline:none!important}
 html:root:root:root:root .megulit-cn-dialog input[type=number]{text-align:center!important;max-width:80px}

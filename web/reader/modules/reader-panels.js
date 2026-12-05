@@ -11,13 +11,17 @@
  const P=':is(.megulit-cn-dialog,.megulit-selection-card,.megulit-backlog)';
  const G=R.replace('html','html:is([data-megulit-card-surface=glass],[data-megulit-card-surface=both])');
  const pictureSurfaces=':is([data-megulit-menu-surface=image][data-megulit-menu-picture] .megulit-cn-dialog,[data-megulit-log-surface=image][data-megulit-log-picture] .megulit-backlog,[data-megulit-card-surface=image][data-megulit-card-picture] .megulit-selection-card)';
- const picturePanels=`${R}.megulit-ui-translation ${pictureSurfaces}`;
+ /* the bookshelf host (library.html) floats the same panels over a page: its picture surfaces read the same as over a game */
+ const picturePanels=`${R}:is(.megulit-ui-translation,.megulit-library-host) ${pictureSurfaces}`;
  const pictureLayer=`${picturePanels}>.megulit-menu-bg`;
  const css=String.raw`
 ${R} ${P}{--ink:#f3efe8;--ink2:#cfc8bd;--ink3:#b0aaa0;--line:rgba(243,239,232,.13);--red:#d8343e;--redi:#ff7880;
  color:var(--ink)!important;border:1px solid rgba(243,239,232,var(--megulit-p-border,.08))!important;border-radius:var(--megulit-p-radius,18px)!important;
  box-shadow:0 24px 64px rgba(0,0,0,.5)!important}
 ${R} ${P} .megulit-menu-bg{background-color:#0a090a!important}
+/* 2026-12-06: on the bookshelf host the frosted glass is drawn under the iframe by the page itself (lookup-host.js), not as a
+   picture inside this layer: the layer has no dark base there, or the glass panel would show as solid black. */
+${R.replace('html','html:is([data-megulit-menu-surface=glass],[data-megulit-menu-surface=both])')}.megulit-library-host .megulit-cn-dialog>.megulit-menu-bg,${G}.megulit-library-host .megulit-selection-card>.megulit-menu-bg{background-color:transparent!important}
 ${R} .mgp-line{position:absolute;left:0;bottom:-1px;height:2px;width:100%;background:var(--red);transform-origin:0 50%;pointer-events:none}
 ${R} ${P} :is(.hint,small,.megulit-muted,.megulit-imm-hint,.megulit-bg-hint,.megulit-speaker-hint,.megulit-voice-note,.megulit-card-meta *,.megulit-log-tr){letter-spacing:0!important}
 

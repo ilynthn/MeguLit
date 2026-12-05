@@ -63,7 +63,7 @@
   body.megulit-ui-translation #megulit-bg{display:none!important}
   html.megulit-has-bg body:not(.megulit-ui-translation),html.megulit-has-bg body:not(.megulit-ui-translation) main.page{background:transparent!important}
   html.megulit-has-bg:has(body:not(.megulit-ui-translation)){background:var(--theme-background,#0d0d0f)}
-  html.megulit-glass body:not(.megulit-ui-translation) .side-nav,html.megulit-glass body:not(.megulit-ui-translation) .page .card,html.megulit-glass body:not(.megulit-ui-translation) .megulit-cn-dialog{background:color-mix(in srgb,var(--theme-surface,#121218) calc(var(--megulit-glass-alpha,.55)*100%),transparent)!important;-webkit-backdrop-filter:blur(var(--megulit-glass-blur,14px)) saturate(1.2);backdrop-filter:blur(var(--megulit-glass-blur,14px)) saturate(1.2);border-radius:14px}
+  html.megulit-glass body:not(.megulit-ui-translation) .side-nav,html.megulit-glass body:not(.megulit-ui-translation) .page .card,html.megulit-glass body:not(.megulit-ui-translation):not(.megulit-library-host) .megulit-cn-dialog{background:color-mix(in srgb,var(--theme-surface,#121218) calc(var(--megulit-glass-alpha,.55)*100%),transparent)!important;-webkit-backdrop-filter:blur(var(--megulit-glass-blur,14px)) saturate(1.2);backdrop-filter:blur(var(--megulit-glass-blur,14px)) saturate(1.2);border-radius:14px}
   html.megulit-glass body:not(.megulit-ui-translation) .page .card{padding:8px}
   .settings-content>.megulit-bg-panel{display:none}.settings-content.megulit-bg-selected>:not(.megulit-bg-panel){display:none!important}.settings-content.megulit-bg-selected>.megulit-bg-panel{display:block!important}
   /* Same rows as the app's own settings pages: label on the left, control on the right, thin divider between. */
@@ -80,7 +80,10 @@
   @media(max-width:650px){.megulit-bg-menu .setting-row{flex-wrap:wrap}.megulit-bg-menu .megulit-bg-range{flex-basis:100%}}
   /* In-game menu: the picture is blurred once in its own layer (no backdrop-filter, which re-blurs every frame over
      the whole transparent overlay and made other video stutter); a tint on top sets the panel opacity. */
-  html body.megulit-ui-translation .megulit-cn-dialog{background:transparent!important;isolation:isolate}
+  /* 2026-12-06 (owner: 书架里选外观完全不起作用，点读框和 Alt+T 一直是实色): the bookshelf / comic / daily lookup host (library.html)
+     floats the same panels over a page, like translation mode floats them over the game, but its body stays megulit-ui-normal;
+     every panel-surface rule below covers both. */
+  html body:is(.megulit-ui-translation,.megulit-library-host) .megulit-cn-dialog{background:transparent!important;isolation:isolate}
   .megulit-cn-dialog{--megulit-p-glass-blur:var(--megulit-menu-glass-blur,18px);--megulit-p-glass-bright:var(--megulit-menu-glass-bright,1);--megulit-p-glass-sat:var(--megulit-menu-glass-sat,1);--megulit-p-alpha:var(--megulit-menu-alpha,.62);--megulit-p-image:var(--megulit-menu-image,none);--megulit-p-radius:var(--megulit-menu-radius,18px);--megulit-p-border:var(--megulit-menu-border,.08)}
   .megulit-backlog{--megulit-p-glass-blur:var(--megulit-log-glass-blur,18px);--megulit-p-glass-bright:var(--megulit-log-glass-bright,1);--megulit-p-glass-sat:var(--megulit-log-glass-sat,1);--megulit-p-alpha:var(--megulit-log-alpha,.62);--megulit-p-image:var(--megulit-log-image,none);--megulit-p-radius:var(--megulit-log-radius,18px);--megulit-p-border:var(--megulit-log-border,.08)}
   .megulit-selection-card{--megulit-p-glass-blur:var(--megulit-card-glass-blur,18px);--megulit-p-glass-bright:var(--megulit-card-glass-bright,1);--megulit-p-glass-sat:var(--megulit-card-glass-sat,1);--megulit-p-alpha:var(--megulit-card-alpha,.62);--megulit-p-image:var(--megulit-card-image,none);--megulit-p-radius:var(--megulit-card-radius,18px);--megulit-p-border:var(--megulit-card-border,.08)}
@@ -88,9 +91,9 @@
   .megulit-menu-bg>i{position:absolute;inset:0;background-position:center;background-size:cover;background-image:var(--megulit-p-image,none);will-change:transform}
   ${[['menu','.megulit-cn-dialog'],['log','.megulit-backlog'],['card','.megulit-selection-card']].map(([p,selector])=>
    `${selector}{--megulit-p-readable-image:var(--megulit-${p}-readable-image);--megulit-p-picture-peak:var(--megulit-${p}-picture-peak);--megulit-p-picture-tint:var(--megulit-${p}-picture-tint)}`).join('\n')}
-  body:not(.megulit-ui-translation) .megulit-menu-bg{display:none}
+  body:not(.megulit-ui-translation):not(.megulit-library-host) .megulit-menu-bg{display:none}
   /* The backlog and the lookup card use the same layer as the Alt+T menu, each with its own values. */
-  body.megulit-ui-translation .megulit-backlog,body.megulit-ui-translation .megulit-selection-card{background:transparent!important;isolation:isolate}
+  body.megulit-ui-translation .megulit-backlog,body:is(.megulit-ui-translation,.megulit-library-host) .megulit-selection-card{background:transparent!important;isolation:isolate}
   /* Keep the lookup background in the scroll viewport on the compositor. A scroll listener
      that moves it after scrolling leaves frames where the background travels with the content. */
   .megulit-selection-card>.megulit-menu-bg{position:sticky;inset:0 auto auto 0;height:var(--megulit-card-viewport-height,0px);margin-bottom:calc(-1 * var(--megulit-card-viewport-height,0px))}
@@ -103,7 +106,7 @@
   /* Glass panels show an opaque live picture (below), which covers MeguLit's own text under them: no page blur needed,
      which also removes the backlog's backdrop-filter cost (E148). */
   html:is([data-megulit-log-surface=glass],[data-megulit-log-surface=both]) body.megulit-ui-translation .megulit-backlog{-webkit-backdrop-filter:none!important;backdrop-filter:none!important}
-  body.megulit-ui-translation :is(.megulit-cn-dialog,.megulit-backlog,.megulit-selection-card){border-radius:var(--megulit-p-radius,18px)!important;border-color:rgba(255,255,255,var(--megulit-p-border,.08))!important}
+  body:is(.megulit-ui-translation,.megulit-library-host) :is(.megulit-cn-dialog,.megulit-backlog,.megulit-selection-card){border-radius:var(--megulit-p-radius,18px)!important;border-color:rgba(255,255,255,var(--megulit-p-border,.08))!important}
   /* Per-surface background: picture (default), frosted glass (blurred game frame), both, or plain tint. */
   /* Frosted glass (E148): the bridge reads what is really behind the panels (game, desktop, other windows) and sends a
      small picture; this layer scales, blurs, darkens and positions it on the GPU, like the home page's glass. The tint
@@ -628,7 +631,7 @@
  const glassQuery=()=>[...document.querySelectorAll('.megulit-cn-dialog[open]>.megulit-menu-bg,.megulit-cn-dialog[data-leaving]>.megulit-menu-bg,.megulit-backlog[data-open]>.megulit-menu-bg,.megulit-backlog[data-leaving]>.megulit-menu-bg,body>.megulit-selection-card>.megulit-menu-bg')].filter(l=>{
   const k=l.parentElement.matches('.megulit-cn-dialog')?'menu':l.parentElement.matches('.megulit-backlog')?'log':'card';return ['glass','both'].includes(document.documentElement.dataset['megulit'+k[0].toUpperCase()+k.slice(1)+'Surface']);
   });
- const glassReport=()=>{const scale=Number(devicePixelRatio)||1,list=document.body.classList.contains('megulit-ui-translation')?glassPanels().map(l=>l.parentElement).filter(p=>(p.hasAttribute('data-glass-pending')||p.checkVisibility?.({
+ const glassReport=()=>{const scale=Number(devicePixelRatio)||1,list=document.body.matches('.megulit-ui-translation,.megulit-library-host')?glassPanels().map(l=>l.parentElement).filter(p=>(p.hasAttribute('data-glass-pending')||p.checkVisibility?.({
   visibilityProperty:true})!==false)&&getComputedStyle(p).display!=='none'):[];
   // Each panel has its own corner radius (separate settings since 2026-11-03), so every rectangle carries it.
   // ...and its own glass blur (scaled like CSS px), darkening and saturation (user, 2026-11-03).
