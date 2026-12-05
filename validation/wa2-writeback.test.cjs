@@ -112,7 +112,7 @@ test('a line written back in several pieces stays the reader\'s to draw', async 
   /* the joined line's verdict comes from the batch that joined it (HookBridge.exe --self-test: LineWritebackSelfTest) */
   const bridge = fs.readFileSync(path.join(__dirname, '..', 'native', 'HookBridge.cs'), 'utf8');
   assert.ok(bridge.includes('string joined=text;var utage=TakeUtageRead(code,text);'), 'the joined line is kept before codes are stripped');
-  assert.ok(bridge.includes('ReportLineWriteback(tp,joined,text);GlyphLine(text);'), 'reported with the line the reader gets');
+  assert.ok(bridge.includes('GlyphLine(text);ReportLineWriteback(tp,joined,text);'), 'reported with the line the reader gets, after the glyph push that has to come first');
   assert.ok(bridge.includes('if(!LineWritebackSelfTest()){Console.Error.WriteLine("FAIL a line written back in pieces");return 3;}'));
 });
 
