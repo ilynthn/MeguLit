@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+import fs from 'node:fs';
 import { pathToFileURL } from 'node:url';
 import { IDLE_MS, LIMIT_MS, httpError, readJson, matchesAsset, sendStream } from '../site/mirror/src/release-transfer.mjs';
 import { fileStream, uploadViaR2 } from './release-r2.mjs';
@@ -87,9 +88,7 @@ export async function uploadReleaseAssets({ repo, releaseId, stagedHotfix, files
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   try {
-    let encoded = '';
-    for await (const chunk of process.stdin.setEncoding('ascii')) encoded += chunk;
-    await uploadReleaseAssets(JSON.parse(Buffer.from(encoded, 'base64').toString('utf8')));
+    await uploadReleaseAssets(JSON.parse(fs.readFileSync(process.argv[2], 'utf8')));
   } catch (error) {
     console.log('Release upload failed: ' + error.message);
     process.exitCode = 1;
