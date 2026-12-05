@@ -172,6 +172,7 @@ html:not(#u):not(#v):not(#w):not(#x) body button.pcard-cover-remove:hover{backgr
 html:not(#u):not(#v):not(#w):not(#x) body button.pcard-cover-remove:focus-visible{outline:2px solid var(--g-gold,#edb56e);outline-offset:2px}
 html:not(#u):not(#v):not(#w):not(#x) body .pcard-covers li.pcard-cover-add{display:block;padding:0;background:none;box-shadow:none}
 html:not(#u):not(#v):not(#w):not(#x) body .pcard-cover-slot{display:grid;place-items:center;aspect-ratio:2/3;border-radius:8px;border:1px dashed rgba(237,181,110,.42);font:300 26px/1 var(--g-serif,serif);color:var(--g-gold,#edb56e);background:rgba(237,181,110,.04);transition:background .15s,border-color .15s}
+html:not(#u):not(#v):not(#w):not(#x) body .pcard-cover-add>select{position:absolute;opacity:0;pointer-events:none}
 html:not(#u):not(#v):not(#w):not(#x) body .pcard-cover-add .select-control{position:absolute!important;inset:0;width:auto!important;max-width:none!important}
 /* the add slot is MeguLit's own list (select-control.js); its trigger is laid over the dashed slot, the words under it
    (or beside it on a wide card) */

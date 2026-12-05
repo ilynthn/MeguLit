@@ -6,7 +6,6 @@
    it back. The drawer has a fixed size; only its body changes, with a short fade. */
 import {mountEmailLogin} from './account-ui.js';
 import {mountProfileSettings,createProfileStore,profileErrorText,profileLockText} from './profile-settings.js';
-import {enhanceSelects} from './select-control.js';
 import {avatarCropWords,cropAvatarFile,cropBannerFile,pickImageFile} from './avatar-crop.js';
 import {bannerHTML,figuresHTML,favoritesHTML,fillCovers,safePicture,cardWords} from './profile-card.js';
 import {readerLevel,rankTitle,SCHOOLS,SCHOOL_LEVEL,classWords,openRite,elementName} from './reader-class.js';
@@ -229,7 +228,9 @@ export async function openProfilePanel({api,locale,esc,toast,onClose=()=>{},open
     if(!section.isConnected)return;section.outerHTML=favoritesFor(d,h);bindFavorites();fillCovers(hero.querySelector('[data-pcard-favorites]'),coverApi);};
    section.querySelectorAll('[data-remove-favorite]').forEach(b=>b.onclick=()=>saveFavorites(d.favorites.filter((_,i)=>i!==Number(b.dataset.removeFavorite))));
    const add=section.querySelector('[data-add-favorite]');
-   if(add){add.onchange=()=>{const title=add.value;if(!title||d.favorites.some(f=>f.title===title)||d.favorites.length>=5)return;saveFavorites([...d.favorites,{title,vndb:''}]);};enhanceSelects(section);}
+   if(add){add.onchange=()=>{const title=add.value;if(!title||d.favorites.some(f=>f.title===title)||d.favorites.length>=5)return;saveFavorites([...d.favorites,{title,vndb:''}]);};
+    /* loaded on use: select-control.js listens on window as it loads, which the node-side imports of this file lack */
+    import('./select-control.js').then(m=>{if(section.isConnected)m.enhanceSelects(section);}).catch(()=>{});}
   }
  }
  async function paint(){
