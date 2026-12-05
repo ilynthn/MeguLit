@@ -340,6 +340,8 @@ async function handle(options, input) {
   const state = stateFor(options.key);
   const operation = input.operation;
   if (operation === 'authStatus') return { authStatus: state.auth };
+  /* 书架统一搜索只在会话已建立时搜这个网站，不为每次搜索拉起浏览器 */
+  if (operation === 'session') return { ready: state.auth === 'ready' || Boolean(state.browser && !state.browser.exited()) };
   if (operation === 'authenticate') return beginAuth(state, options, input.reason || 'manual', input);
   if (operation === 'logout') {
     state.auth = '';

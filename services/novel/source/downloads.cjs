@@ -1,63 +1,301 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 'use strict';
-
+/* 书架的下载 / 导入任务：发现页的「导入书架」、书架统一搜索点的联网书、下载管理器都用这一个队列。
+   每个任务一种来源：
+   - book-site  自定义书源的 PDF / EPUB 下载（有字节进度，可暂停：暂停即中断，继续时重新下载）
+   - syosetu    成为小说家吧加入书架（读目录，哔哩轻小说配对在阅读时做）
+   - hosted     我的书库下载（链接只在本次运行有效，重启后要重新搜索）
+   - catalog    只有书目的书：到现有书源找正文（discover-import.cjs），找到就导入，找不到作为待读书进书架
+   - website    自定义网站：在它的浏览器会话里下载，导入由 websites.cjs 的下载目录监视完成（书号只在本次运行有效）
+   同时跑的任务数由 settings.concurrency 限（1–6，默认 3）。任务列表存在 data/novel-download-queue.json，
+   应用重启后没做完的重新排队。 */
+const fs = require('node:fs');
+const path = require('node:path');
+const { createHash } = require('node:crypto');
 const { openStore } = require('../../store.cjs');
 const { schedule } = require('../online.cjs');
-const { sourceFile } = require('../library.cjs');
+const library = require('../library.cjs');
 const bookSite = require('./book-site.cjs');
 
-const tasks = new Map();
-const terminal = new Set(['done', 'failed']);
-const busy = root => [...tasks].some(([key, task]) => key.startsWith(root + '\0') && !terminal.has(task.phase));
-const keyFor = (request, root) => {
-  const config = bookSite.configForOrigin(root, request.origin);
-  const { id, hash } = bookSite.bookRef(request, config);
-  return [root, config.origin, id, hash].join('\0');
-};
+const ACTIVE = new Set(['resolving', 'matching', 'downloading', 'importing']);
+const TERMINAL = new Set(['done', 'failed', 'canceled']);
+const KINDS = new Set(['book-site', 'syosetu', 'hosted', 'catalog', 'website']);
+/* 链接只在上一次运行里有效的来源：重启后标失败，请重新搜索 */
+const SESSION_KINDS = new Set(['hosted', 'website']);
+const KEEP_FINISHED = 60;
+const queues = new Map();
 
-function status(request, { root, db }) {
-  const key = keyFor(request, root);
-  const task = tasks.get(key);
-  if (task?.phase === 'done') {
-    try { sourceFile(db, root, task.bookId); }
-    catch (error) {
-      if (!['NOVEL_NOT_FOUND', 'NOVEL_LOCAL_FILE_MISSING'].includes(error.message)) throw error;
-      tasks.delete(key);
-      return { phase: 'idle' };
-    }
+const fileOf = root => path.join(root, 'data', 'novel-download-queue.json');
+const clip = (value, size = 200) => String(value ?? '').slice(0, size);
+const errorCode = (error, fallback) => /^(?:BOOK_SITE|NOVEL|HOSTED|WEBNOVEL)_[A-Z_]+$/.test(error?.message) ? error.message : fallback;
+
+function keyOf(request, root) {
+  if (request.kind === 'book-site') {
+    const config = bookSite.configForOrigin(root, request.origin);
+    const { id, hash } = bookSite.bookRef(request, config);
+    return ['book-site', config.origin, id, hash].join('\0');
   }
-  return task ? { ...task } : { phase: 'idle' };
+  if (request.kind === 'syosetu') return 'syosetu\0' + clip(request.id, 40);
+  if (request.kind === 'hosted') return ['hosted', clip(request.libraryId, 80), clip(request.ref, 80)].join('\0');
+  if (request.kind === 'website') return ['website', clip(request.siteId, 40), clip(request.bookId, 120)].join('\0');
+  return ['catalog', clip(request.provider, 20), clip(request.id, 40)].join('\0');
+}
+const idOf = key => createHash('sha1').update(key).digest('hex').slice(0, 16);
+
+/* 任务里只留重启后能接着做的参数 */
+function payload(request) {
+  const pick = names => Object.fromEntries(names.filter(name => request[name] != null).map(name => [name, request[name]]));
+  if (request.kind === 'book-site') return pick(['kind', 'origin', 'id', 'hash', 'extension', 'title']);
+  if (request.kind === 'syosetu') return pick(['kind', 'id']);
+  if (request.kind === 'hosted') return pick(['kind', 'libraryId', 'ref', 'title']);
+  if (request.kind === 'website') return pick(['kind', 'siteId', 'bookId', 'title']);
+  return pick(['kind', 'provider', 'id', 'title', 'author', 'alternate', 'aliases', 'cover', 'url', 'isbn', 'year', 'publisher', 'intro']);
+}
+
+function queueFor(root) {
+  let queue = queues.get(root);
+  if (queue) return queue;
+  queue = { root, tasks: new Map(), concurrency: 3, running: new Map(), ctx: null };
+  queues.set(root, queue);
+  try {
+    const saved = JSON.parse(fs.readFileSync(fileOf(root), 'utf8'));
+    queue.concurrency = Math.min(6, Math.max(1, Math.trunc(Number(saved.concurrency) || 3)));
+    for (const task of Array.isArray(saved.tasks) ? saved.tasks : []) {
+      if (!task?.id || !KINDS.has(task.request?.kind)) continue;
+      if (ACTIVE.has(task.phase) || task.phase === 'queued') {
+        /* 书库链接只在上次运行里有效；其余来源重新排队 */
+        if (SESSION_KINDS.has(task.request.kind)) Object.assign(task, { phase: 'failed', error: 'NOVEL_DOWNLOAD_EXPIRED', finishedAt: Date.now() });
+        else Object.assign(task, { phase: 'queued', received: 0, speed: 0, restored: true });
+      }
+      queue.tasks.set(task.id, task);
+    }
+  } catch { /* 第一次用，或文件坏了：从空队列开始 */ }
+  return queue;
+}
+
+/* 只在任务状态变化时写（不是每个数据块），所以直接同步写 */
+function save(queue) {
+  const finished = [...queue.tasks.values()].filter(task => TERMINAL.has(task.phase)).sort((a, b) => b.finishedAt - a.finishedAt);
+  for (const task of finished.slice(KEEP_FINISHED)) queue.tasks.delete(task.id);
+  const file = fileOf(queue.root);
+  try {
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    fs.writeFileSync(file + '.tmp', JSON.stringify({ concurrency: queue.concurrency, tasks: [...queue.tasks.values()].map(view) }));
+    fs.renameSync(file + '.tmp', file);
+  } catch { /* 写不进去只影响重启后恢复，下载本身照常 */ }
+}
+
+const view = ({ sample, ...task }) => ({ ...task, pausable: task.request.kind === 'book-site' || task.phase === 'queued' });
+
+function list(ctx) {
+  const queue = queueFor(ctx.root);
+  queue.ctx = { root: ctx.root, runtime: ctx.runtime, web: ctx.web };
+  pump(queue);
+  const tasks = [...queue.tasks.values()].sort((a, b) => b.createdAt - a.createdAt).map(view);
+  return { tasks, concurrency: queue.concurrency, active: tasks.filter(task => !TERMINAL.has(task.phase) && task.phase !== 'paused').length };
 }
 
 function start(request, ctx) {
-  const { root, runtime } = ctx;
-  const key = keyFor(request, root);
-  const previous = status(request, ctx);
-  if (!['failed', 'idle'].includes(previous.phase)) return previous;
-  const cutoff = Date.now() - 60 * 60_000;
-  for (const [ref, entry] of tasks) {
-    if (terminal.has(entry.phase) && entry.finishedAt < cutoff) tasks.delete(ref);
-  }
-  const task = { phase: 'resolving', received: 0, total: 0 };
-  tasks.set(key, task);
-  setImmediate(async () => {
-    try {
-      const result = await bookSite.download(request, { root, openDb: () => openStore(root) }, progress => Object.assign(task, progress));
-      const book = result.imported[0] || result.skipped[0];
-      if (!book) throw Error(result.failed[0]?.error || 'NOVEL_PARSE_FAILED');
-      Object.assign(task, { phase: 'done', bookId: book.id, duplicate: Boolean(result.skipped.length) });
-      if (result.imported.length) {
-        try { schedule(root, runtime, [book.id]); }
-        catch { /* The shelf can schedule another metadata lookup when opened. */ }
-      }
-    } catch (error) {
-      Object.assign(task, { phase: 'failed', error: /^(?:BOOK_SITE|NOVEL)_[A-Z_]+$/.test(error.message)
-        ? error.message : task.phase === 'importing' ? 'NOVEL_PARSE_FAILED' : 'BOOK_SITE_FILE_NETWORK' });
-    } finally {
-      task.finishedAt = Date.now();
-    }
-  });
-  return { ...task };
+  if (!KINDS.has(request.kind)) throw Error('NOVEL_DOWNLOAD_KIND');
+  const queue = queueFor(ctx.root);
+  queue.ctx = { root: ctx.root, runtime: ctx.runtime, web: ctx.web };
+  const key = keyOf(request, ctx.root);
+  const id = idOf(key);
+  const previous = queue.tasks.get(id);
+  if (previous && !['failed', 'canceled'].includes(previous.phase) && !(previous.phase === 'done' && !alive(ctx, previous.bookId))) return view(previous);
+  const task = {
+    id, request: payload(request), phase: 'queued', received: 0, total: 0, speed: 0, step: '',
+    title: clip(request.title || request.display?.title), author: clip(request.display?.author),
+    cover: /^(?:https:\/\/|data:image\/)/.test(String(request.display?.cover || '')) ? clip(request.display.cover, 400000) : '',
+    coverFrom: request.display?.coverFrom || null, source: clip(request.display?.source || request.kind, 40),
+    sourceName: clip(request.display?.sourceName, 80), edition: clip(request.display?.edition, 80),
+    createdAt: Date.now(), finishedAt: 0, bookId: '', error: '',
+  };
+  queue.tasks.set(id, task);
+  save(queue);
+  pump(queue);
+  return view(task);
 }
 
-module.exports = { start, status, busy };
+function alive(ctx, bookId) {
+  if (!bookId) return false;
+  const db = openStore(ctx.root);
+  try { return Boolean(db.prepare("SELECT 1 FROM novels WHERE id=? AND status='active'").get(bookId)); }
+  finally { db.close(); }
+}
+
+function control(request, ctx) {
+  const queue = queueFor(ctx.root);
+  const operation = String(request.operation || '');
+  if (operation === 'settings') {
+    queue.concurrency = Math.min(6, Math.max(1, Math.trunc(Number(request.concurrency) || queue.concurrency)));
+    save(queue);
+    pump(queue);
+    return list(ctx);
+  }
+  if (operation === 'clear') {
+    for (const task of [...queue.tasks.values()]) if (TERMINAL.has(task.phase)) queue.tasks.delete(task.id);
+    save(queue);
+    return list(ctx);
+  }
+  const task = queue.tasks.get(String(request.id || ''));
+  if (!task) throw Error('NOVEL_DOWNLOAD_NOT_FOUND');
+  if (operation === 'pause' && (task.phase === 'queued' || (ACTIVE.has(task.phase) && task.request.kind === 'book-site'))) {
+    queue.running.get(task.id)?.abort(Error('NOVEL_DOWNLOAD_PAUSED'));
+    Object.assign(task, { phase: 'paused', speed: 0 });
+  } else if (operation === 'resume' && task.phase === 'paused') {
+    Object.assign(task, { phase: 'queued', received: 0, error: '' });
+  } else if (operation === 'cancel' && !TERMINAL.has(task.phase)) {
+    queue.running.get(task.id)?.abort(Error('NOVEL_DOWNLOAD_CANCELED'));
+    Object.assign(task, { phase: 'canceled', speed: 0, finishedAt: Date.now() });
+  } else if (operation === 'retry' && ['failed', 'canceled'].includes(task.phase)) {
+    Object.assign(task, { phase: 'queued', received: 0, total: 0, error: '', finishedAt: 0 });
+  } else if (operation === 'remove' && (TERMINAL.has(task.phase) || task.phase === 'paused')) {
+    queue.tasks.delete(task.id);
+  }
+  save(queue);
+  pump(queue);
+  return list(ctx);
+}
+
+function pump(queue) {
+  if (!queue.ctx) return;
+  for (const task of [...queue.tasks.values()].sort((a, b) => a.createdAt - b.createdAt)) {
+    if (queue.running.size >= queue.concurrency) return;
+    if (task.phase === 'queued' && !queue.running.has(task.id)) run(queue, task);
+  }
+}
+
+function progress(task, update) {
+  const now = Date.now();
+  if (update.phase === 'downloading' && Number.isFinite(update.received)) {
+    const last = task.sample;
+    if (last && now - last.at >= 400) {
+      const rate = (update.received - last.received) * 1000 / (now - last.at);
+      task.speed = Math.max(0, Math.round(task.speed ? task.speed * 0.6 + rate * 0.4 : rate));
+      task.sample = { at: now, received: update.received };
+    } else if (!last) task.sample = { at: now, received: update.received };
+  }
+  const { phase, received, total, step } = update;
+  Object.assign(task, Object.fromEntries(Object.entries({ phase, received, total, step }).filter(([, value]) => value !== undefined)));
+}
+
+function run(queue, task) {
+  const controller = new AbortController();
+  queue.running.set(task.id, controller);
+  Object.assign(task, { phase: task.request.kind === 'catalog' ? 'matching' : 'resolving', received: 0, total: 0, speed: 0, step: '', sample: null });
+  save(queue);
+  const ctx = queue.ctx;
+  setImmediate(async () => {
+    const db = openStore(ctx.root);
+    const own = { ...ctx, db, signal: controller.signal };
+    try {
+      const result = await perform(task, own, update => { if (!controller.signal.aborted) progress(task, update); });
+      if (controller.signal.aborted) return;
+      Object.assign(task, { phase: 'done', bookId: result.bookId, duplicate: Boolean(result.duplicate), wish: Boolean(result.wish),
+        matched: result.matched || null, speed: 0 });
+      if (result.fresh) {
+        try { schedule(ctx.root, ctx.runtime, [result.bookId]); }
+        catch { /* 书架打开时会再排一次书目查询 */ }
+      }
+    } catch (error) {
+      if (controller.signal.aborted) return;
+      Object.assign(task, { phase: 'failed', speed: 0, error: errorCode(error, task.phase === 'importing' ? 'NOVEL_PARSE_FAILED' : 'BOOK_SITE_FILE_NETWORK') });
+    } finally {
+      db.close();
+      delete task.sample;
+      if (queue.running.get(task.id) === controller) queue.running.delete(task.id);
+      if (TERMINAL.has(task.phase)) task.finishedAt ||= Date.now();
+      save(queue);
+      pump(queue);
+    }
+  });
+}
+
+async function perform(task, ctx, report) {
+  const request = task.request;
+  if (request.kind === 'book-site') {
+    const result = await bookSite.download(request, { root: ctx.root, db: ctx.db, signal: ctx.signal }, report);
+    const book = result.imported[0] || result.skipped[0];
+    if (!book) throw Error(result.failed[0]?.error || 'NOVEL_PARSE_FAILED');
+    return { bookId: book.id, duplicate: Boolean(result.skipped.length), fresh: Boolean(result.imported.length) };
+  }
+  if (request.kind === 'syosetu') {
+    const existing = library.remoteBook(ctx.db, 'syosetu', request.id);
+    if (existing) return { bookId: existing, duplicate: true };
+    report({ phase: 'importing', step: 'toc' });
+    const webnovel = require('../webnovel/index.cjs');
+    return { bookId: library.addRemote(ctx.db, await webnovel.shelfEntry(ctx.root, { id: request.id }, ctx.web)), fresh: true };
+  }
+  if (request.kind === 'hosted') {
+    report({ phase: 'downloading' });
+    const book = await require('../hosted/index.cjs').dispatch({ operation: 'download', libraryId: request.libraryId, ref: request.ref }, ctx);
+    return { bookId: book.id, fresh: true };
+  }
+  if (request.kind === 'website') return websiteDownload(request, ctx, report);
+  /* 只有书目：先找正文，找到第一个就导入它，找不到作为待读书 */
+  const discover = require('../discover-import.cjs');
+  const found = await discover.findText(request, ctx);
+  const best = found.items[0];
+  if (best?.shelfId) return { bookId: best.shelfId, duplicate: true, matched: { source: best.source, title: best.title } };
+  if (best) {
+    const inner = await perform({ request: best.source === 'syosetu' ? { kind: 'syosetu', id: best.id }
+      : { kind: 'hosted', libraryId: best.libraryId, ref: best.ref } }, ctx, report);
+    return { ...inner, matched: { source: best.source, title: best.title, library: best.library || '' } };
+  }
+  report({ phase: 'importing', step: 'wish' });
+  return { ...(await discover.addWish(request, ctx)), wish: true };
+}
+
+/* 自定义网站：和发现页书页同一套（下载 → 等下载目录监视导入完成）；要登录时失败成 BOOK_SITE_AUTH，页面去登录后重试 */
+async function websiteDownload(request, ctx, report) {
+  const websites = require('./websites.cjs');
+  const call = (operation, extra = {}) => websites.dispatch({ operation, id: request.siteId, ...extra }, ctx);
+  const before = await call('status');
+  const started = await call('download', { bookId: request.bookId });
+  if (started.auth) throw Error('BOOK_SITE_AUTH');
+  report({ phase: 'downloading' });
+  for (let i = 0; i < 400 && !ctx.signal.aborted; i++) {
+    await new Promise(resolve => setTimeout(resolve, 1300));
+    const now = await call('status');
+    if (now.last?.at && now.last.at !== before.last?.at) return { bookId: now.last.bookId, fresh: true };
+    if (now.failed > before.failed || (now.failed && now.error !== before.error)) throw Error(now.error || 'NOVEL_PARSE_FAILED');
+    if (now.importing) report({ phase: 'importing', step: 'read' });
+  }
+  throw Error('BOOK_SITE_FILE_NETWORK');
+}
+
+/* 发现页书页沿用的两个动作：按书号查自定义书源下载的任务 */
+function status(request, ctx) {
+  const queue = queueFor(ctx.root);
+  const task = queue.tasks.get(idOf(keyOf({ ...request, kind: 'book-site' }, ctx.root)));
+  if (!task || task.phase === 'canceled') return { phase: 'idle' };
+  if (task.phase === 'done' && !alive(ctx, task.bookId)) return { phase: 'idle' };
+  return view(task);
+}
+
+function legacyStart(request, ctx) {
+  return start({ ...request, kind: 'book-site', display: { title: request.title, source: 'book-site', ...(request.display || {}) } }, ctx);
+}
+
+function busy(root) {
+  const queue = queues.get(root);
+  return Boolean(queue && [...queue.tasks.values()].some(task => ACTIVE.has(task.phase) || task.phase === 'queued'));
+}
+
+function dispatch(request, ctx) {
+  const operation = String(request.operation || 'list');
+  if (operation === 'list') return list(ctx);
+  if (operation === 'start') return { task: start(request.task || {}, ctx), ...list(ctx) };
+  return control(request, ctx);
+}
+
+/* 测试用：清掉内存里的队列（不删文件），模拟应用重启 */
+function forget(root) {
+  const queue = queues.get(root);
+  if (!queue) return;
+  for (const controller of queue.running.values()) controller.abort(Error('NOVEL_DOWNLOAD_CANCELED'));
+  queues.delete(root);
+}
+
+module.exports = { start: legacyStart, status, busy, dispatch, list, forget };

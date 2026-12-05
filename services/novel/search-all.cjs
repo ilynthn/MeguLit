@@ -1,0 +1,176 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+'use strict';
+/* 书架统一搜索：书架顶部的搜索框同时搜本地书架、联网书源、读者自己设置的书源和书库。
+   页面按 sources() 列出的来源各发一次 search()，先到先显示；这里只负责把各来源已有的搜索结果
+   整理成同一个形状，不另写搜索：
+   - 本地：library.shelf()
+   - 成为小说家吧：webnovel.search()；哔哩轻小说只在导入时配对中文，不单独作为结果来源
+   - 图书目录（Bangumi）：source/catalogs.cjs，只有书目，点了以后到现有书源找正文（discover-import.cjs）
+   - 自定义书源：source/book-site.cjs
+   - 我的书库（OPDS / Komga / LANraragi）：hosted/index.cjs
+   - 自定义网站：source/websites.cjs。要浏览器会话，只在会话已建立（登录过、或这次运行里打开过）时搜，
+     否则返回 NOVEL_WEBSITE_LOGIN，页面写「登录后可搜索」并给去登录的按钮
+   同一部作品怎么算：workKey = 去掉卷号副题的书名（discover-import.cjs 的 searchTitle）再按网文配对的 key() 折叠；
+   同一部作品的不同部 / 卷不是同一本：volumeKey 记部号、卷号（没有编号时记副题），页面先按 workKey 分作品、
+   再按 volumeKey 分卷，只有同一卷的不同来源放在一起。页面不自己解析书名。 */
+const library = require('./library.cjs');
+const webnovel = require('./webnovel/index.cjs');
+const bookSite = require('./source/book-site.cjs');
+const publicCatalog = require('./source/catalogs.cjs');
+const websites = require('./source/websites.cjs');
+const { key } = require('./webnovel/match.cjs');
+const { searchTitle } = require('./discover-import.cjs');
+const { searchKey } = require('./search-titles.cjs');
+
+const LIMIT = 24;
+const clip = (value, size = 200) => String(value ?? '').normalize('NFKC').replace(/\s+/g, ' ').trim().slice(0, size);
+const workKey = title => key(searchTitle(title)) || key(title);
+const KANJI = { 〇: 0, 一: 1, 二: 2, 三: 3, 四: 4, 五: 5, 六: 6, 七: 7, 八: 8, 九: 9 };
+const ROMAN = { I: 1, II: 2, III: 3, IV: 4, V: 5, VI: 6, VII: 7, VIII: 8, IX: 9, X: 10, XI: 11, XII: 12 };
+const NUM = '([0-9]+|[〇一二三四五六七八九十]+|[IVX]+|[上中下])';
+const PART = new RegExp(String.raw`第\s*${NUM}\s*部`);
+const VOLUME = [new RegExp(String.raw`第\s*${NUM}\s*[巻卷冊册集]`), new RegExp(String.raw`${NUM}\s*[巻卷]`), new RegExp(String.raw`(?:^|[\s「『(（\p{L}])${NUM}\s*[」』)）]?\s*$`, 'u')];
+function numeral(text) {
+  if (/^\d+$/.test(text)) return Number(text);
+  const upper = text.toUpperCase();
+  if (ROMAN[upper]) return ROMAN[upper];
+  if ('上中下'.includes(text)) return '上中下'.indexOf(text) + 1;
+  if (!text.includes('十')) return KANJI[text] ?? 0;
+  const [tens, ones] = text.split('十');
+  return (tens ? KANJI[tens] : 1) * 10 + (ones ? KANJI[ones] : 0);
+}
+/* 同一部作品里的哪一卷：「第一部「兵士の娘I」」「第一部 1」→ p1v1，「第二部「神殿の巫女見習いI」」→ p2v1，「3巻」→ v3。
+   整部作品（网文、没有卷号的）→ ''；没有编号但带「」副题的用副题区分。～…～ 是作品的副标语，不算卷 */
+function volumeKey(title) {
+  const text = String(title || '').normalize('NFKC');
+  const rest = text.slice(searchTitle(text).length).replace(/^[\s~～〜―-].*?[~～〜―-]\s*/u, ' ');
+  const part = PART.exec(rest);
+  const tail = part ? rest.slice(part.index + part[0].length) : rest;
+  const volume = VOLUME.map(pattern => pattern.exec(tail)).find(Boolean);
+  const parts = [part && 'p' + numeral(part[1]), volume && 'v' + numeral(volume[1])].filter(Boolean);
+  if (parts.length) return parts.join('');
+  const subtitle = /[「『]\s*(.+?)\s*[」』]/u.exec(rest);
+  return subtitle ? 's' + key(subtitle[1]) : '';
+}
+const shape = (title, display = title) => ({ workKey: workKey(title), volumeKey: volumeKey(display), workTitle: searchTitle(title) || title });
+const language = value => {
+  const text = String(value || '').toLowerCase();
+  if (/^(?:ja|jpn|japanese|日本語|日语|日文)/.test(text)) return 'ja';
+  if (/^(?:zh|chi|zho|chinese|中文|汉语|漢語)/.test(text)) return 'zh';
+  if (/^(?:en|eng|english|英语|英文|英語)/.test(text)) return 'en';
+  return '';
+};
+const finished = status => status === 'finished' ? true : ['releasing', 'hiatus'].includes(status) ? false : null;
+
+async function hostedLibraries(ctx) {
+  try { return (await require('./hosted/index.cjs').dispatch({ operation: 'list' }, ctx)).libraries || []; }
+  catch { return []; }
+}
+
+/* 页面要搜的来源：没开、没配置的不列，免得每次都显示「失败」 */
+async function sources(ctx) {
+  const list = [{ id: 'local', group: 'local' }];
+  if (webnovel.readSettings(ctx.root).enabled.syosetu) list.push({ id: 'syosetu', group: 'online' });
+  list.push({ id: 'bangumi', group: 'online' });
+  const site = bookSite.readConfig(ctx.root);
+  const origin = site.origin || site.alternate;
+  if (origin) list.push({ id: 'book-site', group: 'custom', name: new URL(origin).hostname });
+  for (const shelf of await hostedLibraries(ctx)) {
+    list.push({ id: 'hosted:' + shelf.id, group: 'custom', name: shelf.name, protocol: shelf.protocol });
+  }
+  for (const entry of websites.resume(ctx.root, ctx.runtime)) list.push({ id: 'website:' + entry.id, group: 'custom', name: entry.name });
+  return { sources: list };
+}
+
+function local(query, ctx) {
+  const terms = String(query).split(/\s+/).map(searchKey).filter(Boolean);
+  const { books } = library.shelf(ctx.db, ctx.root);
+  return books.filter(book => {
+    const text = searchKey([book.title, book.author, ...(book.aliases || []), ...(book.editions || []).map(edition => edition.title)].join(' '));
+    return terms.every(term => text.includes(term));
+  }).slice(0, 60).map(book => ({
+    source: 'local', group: 'local', id: book.id, title: book.title, author: book.author || '', cover: book.cover || '',
+    format: book.format, kind: book.classification?.kind || '', language: language(String(book.languages || '').split(/[,\s]/)[0]),
+    finished: finished(book.classification?.status), chapters: book.chapterCount || 0, ...shape(book.title),
+  }));
+}
+
+async function syosetu(query, ctx) {
+  const result = await webnovel.search(ctx.root, { keyword: query, source: 'syosetu' }, ctx.web);
+  if (result.error) return { items: [], error: result.error };
+  return { items: result.items.slice(0, LIMIT).map(item => ({
+    source: 'syosetu', group: 'online', id: item.id, title: item.title, author: item.author || '', format: 'web', kind: 'novel',
+    language: 'ja', finished: typeof item.finished === 'boolean' ? item.finished : null, episodes: item.episodes || 0, short: Boolean(item.short),
+    shelfId: library.remoteBook(ctx.db, 'syosetu', item.id), ...shape(item.title),
+    task: { kind: 'syosetu', id: item.id },
+  })) };
+}
+
+async function catalog(query, ctx) {
+  const result = await publicCatalog.discover('bangumi', { query, page: 1, order: 'match' }, ctx);
+  if (result.error) return { items: [], error: result.error };
+  return { items: result.books.slice(0, LIMIT).map(book => ({
+    source: 'bangumi', group: 'online', id: book.id, title: book.title, author: book.author || '', cover: book.cover || '',
+    coverFrom: { source: 'bangumi' }, format: 'catalog', kind: 'novel', language: book.japanese ? 'ja' : '', finished: null, year: book.year || '',
+    ...shape(book.title),
+    task: { kind: 'catalog', provider: 'bangumi', id: book.id, title: book.title, author: book.author || '', alternate: book.alternate || '',
+      aliases: book.aliases || [], cover: book.cover || '', url: book.url || '', isbn: book.isbn || '', year: book.year || '',
+      publisher: book.publisher || '', intro: book.description || '' },
+  })) };
+}
+
+async function site(query, ctx) {
+  const result = await bookSite.discover({ query, page: 1, order: 'match' }, ctx);
+  if (result.error) return { items: [], error: result.error };
+  const origin = result.host;
+  return { items: result.books.filter(book => book.downloadable && ['pdf', 'epub'].includes(book.extension)).slice(0, LIMIT).map(book => ({
+    source: 'book-site', group: 'custom', name: new URL(origin).hostname, id: book.id, title: book.title, author: book.author || '',
+    cover: book.cover || '', coverFrom: { source: 'book-site', origin }, format: book.extension, kind: '', language: language(book.language),
+    finished: null, year: book.year || '', size: book.size || '', ...shape(book.originalTitle || book.title, book.title),
+    task: { kind: 'book-site', origin, id: book.id, hash: book.hash, extension: book.extension, title: book.title },
+  })) };
+}
+
+async function hosted(libraryId, query, ctx) {
+  const shelf = (await hostedLibraries(ctx)).find(entry => entry.id === libraryId);
+  if (!shelf) return { items: [], error: 'HOSTED_LIBRARY' };
+  try {
+    const { items } = await require('./hosted/index.cjs').dispatch({ operation: 'browse', libraryId, query }, ctx);
+    return { items: items.filter(item => item.kind === 'book').slice(0, LIMIT).map(item => ({
+      source: 'hosted', group: 'custom', name: shelf.name, libraryId, id: item.ref, title: item.title, author: item.author || '',
+      format: 'hosted', protocol: shelf.protocol, kind: shelf.protocol === 'lanraragi' ? 'comic' : '', language: '', finished: null,
+      ...shape(item.title), task: { kind: 'hosted', libraryId, ref: item.ref, title: item.title },
+    })) };
+  } catch (error) { return { items: [], error: error.message }; }
+}
+
+async function website(siteId, query, ctx) {
+  const call = (operation, extra = {}) => websites.dispatch({ operation, id: siteId, ...extra }, ctx);
+  if (!(await call('session')).ready) return { items: [], error: 'NOVEL_WEBSITE_LOGIN' };
+  const result = await call('browse', { query, page: 1, order: 'match' });
+  if (result.error) return { items: [], error: result.error };
+  const name = websites.resume(ctx.root, ctx.runtime).find(entry => entry.id === siteId)?.name || '';
+  return { items: result.books.filter(book => book.downloadable).slice(0, LIMIT).map(book => ({
+    source: 'website', group: 'custom', name, siteId, id: book.id, title: book.title, author: book.author || '',
+    cover: book.cover ? 'website:' + book.id : '', coverFrom: book.cover ? { website: siteId, bookId: book.id } : null,
+    format: book.extension || 'website', kind: '', language: language(book.language), finished: null, year: book.year || '', size: book.size || '',
+    ...shape(book.originalTitle || book.title, book.title),
+    task: { kind: 'website', siteId, bookId: book.id, title: book.title },
+  })) };
+}
+
+async function search(request, ctx) {
+  const query = clip(request.query, 160);
+  const id = String(request.source || '');
+  if (!query) return { source: id, items: [] };
+  const result = id === 'local' ? { items: local(query, ctx) }
+    : id === 'syosetu' ? await syosetu(query, ctx)
+      : id === 'bangumi' ? await catalog(query, ctx)
+        : id === 'book-site' ? await site(query, ctx)
+          : id.startsWith('hosted:') ? await hosted(id.slice(7), query, ctx)
+            : id.startsWith('website:') ? await website(id.slice(8), query, ctx)
+            : { items: [], error: 'NOVEL_SEARCH_SOURCE' };
+  return { source: id, ...result };
+}
+
+module.exports = { sources, search, workKey, volumeKey };

@@ -31,6 +31,7 @@ test('shelf accepts a dropped directory, offers a private library beside local m
   let browser, allowed = false, downloads = 0, finishDownload;
   const downloaded = new Promise(resolve => { finishDownload = resolve; });
   const publicCatalog = [];
+  const queue = [];
   const server = http.createServer(async (req, res) => {
     try {
       const url = new URL(req.url, 'http://localhost');
@@ -42,6 +43,25 @@ test('shelf accepts a dropped directory, offers a private library beside local m
         if (['novel_discover', 'novel_search'].includes(request.action)) {
           publicCatalog.push(request.query || '');
           return res.end(JSON.stringify({ data: { provider: 'bangumi', catalog: true, books: [] } }));
+        }
+        /* 书架统一搜索：本地走真实服务，书库这一项用下面的假书库；下载队列只模拟书库的 HTTP 确认 */
+        if (request.action === 'novel_search_sources') {
+          return res.end(JSON.stringify({ data: { sources: [{ id: 'local', group: 'local' }, { id: 'hosted:one', group: 'custom', name: 'Test library', protocol: 'opds' }] } }));
+        }
+        if (request.action === 'novel_search_all' && request.source === 'hosted:one') {
+          const task = { kind: 'hosted', libraryId: 'one', ref: 'result', title: 'Letters from the library' };
+          return res.end(JSON.stringify({ data: { source: 'hosted:one', items: [{ source: 'hosted', group: 'custom', name: 'Test library', libraryId: 'one', id: 'result',
+            title: task.title, author: '', format: 'hosted', kind: '', language: '', finished: null, workKey: 'letters', task }] } }));
+        }
+        if (request.action === 'novel_downloads') {
+          if (request.operation === 'start') queue.push({ id: 'hosted-task', request: request.task, title: request.task.display.title, createdAt: 1 });
+          if (request.operation === 'start' || request.operation === 'retry') {
+            if (allowed) downloads++;
+            Object.assign(queue[0], allowed ? { phase: 'done', bookId: 'result', error: '' } : { phase: 'failed', error: 'HOSTED_INSECURE' });
+            if (allowed) finishDownload();
+          }
+          const data = { tasks: queue.map(task => ({ ...task })), concurrency: 3, active: 0 };
+          return res.end(JSON.stringify({ data: request.operation === 'start' ? { task: data.tasks[0], ...data } : data }));
         }
         // The protocol responses and credential restrictions are exercised with recorded catalogs.
         if (request.action === 'novel_hosted_library') {
@@ -77,17 +97,21 @@ test('shelf accepts a dropped directory, offers a private library beside local m
   await waitForReader(browser, '!!document.querySelector("[data-nv-book]")');
   assert.equal(db.prepare('SELECT title FROM novels').get().title, 'Letters');
   await browser.evaluate('const q=document.querySelector("[data-nv-search]");q.value="Letters";q.dispatchEvent(new Event("input",{bubbles:true}));true');
-  await waitForReader(browser, 'document.querySelector(".nv-hosted-item strong")?.textContent==="Letters from the library"');
-  assert.ok(await browser.evaluate('!!document.querySelector("[data-nv-book]") && document.querySelector("[data-read]").getBoundingClientRect().bottom < innerHeight'));
-  await browser.evaluate('document.querySelector("[data-download]").click()');
+  /* 书架搜索同时列出本地的书和书库里的同名书；书库用 HTTP，点了先弹确认，不同意就不下载 */
+  const hostedCard = '[...document.querySelectorAll(".nv-us-version")].find(card => card.dataset.group === "custom")';
+  await waitForReader(browser, '[...document.querySelectorAll(".nv-us-version")].map(card => card.dataset.group).join() === "local,custom"');
+  assert.equal(await browser.evaluate(hostedCard + '.querySelector(".nv-us-edition").textContent'), 'Letters from the library');
+  await browser.evaluate(hostedCard + '.querySelector(".nv-us-pick").click()');
+  await waitForReader(browser, hostedCard + '.dataset.phase === "failed"');
+  await browser.evaluate(hostedCard + '.querySelector(".nv-us-pick").click()');
   await waitForReader(browser, 'document.querySelector("dialog[open]")?.textContent.includes("http://library.example")');
   await browser.evaluate('document.querySelector("dialog button").click()');
-  await waitForReader(browser, '!document.querySelector("dialog[open]") && !document.querySelector("[data-download]").disabled');
+  await waitForReader(browser, '!document.querySelector(".remote-connections-dialog")');
   assert.equal(downloads, 0);
-  await browser.evaluate('document.querySelector("[data-download]").click()');
+  await browser.evaluate(hostedCard + '.querySelector(".nv-us-pick").click()');
   await waitForReader(browser, '!!document.querySelector("dialog[open]")');
   await browser.evaluate('document.querySelector("dialog button:last-child").click()');
-  await waitForReader(browser, '!document.querySelector("dialog[open]") && !!document.querySelector("[data-download]")');
+  await waitForReader(browser, hostedCard + '.dataset.phase === "ready"');
   await downloaded;
   assert.equal(downloads, 1);
   assert.equal(await browser.evaluate('!!document.querySelector("[data-nv-hosted]")'), false);

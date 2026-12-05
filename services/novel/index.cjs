@@ -46,7 +46,8 @@ async function dispatch(request, ctx) {
       online.classify(root, runtime, shelf.books.flatMap(versions));
       for (const book of shelf.books) book.classificationPending = versions(book).some(id => online.classifying(root, runtime, id));
       websites.resume(root, runtime);
-      return { ...shelf, flowSettings: flowSettings.read(root) };
+      const queue = downloads.list(ctx);
+      return { ...shelf, downloads: queue.tasks.filter(task => !['done', 'failed', 'canceled'].includes(task.phase)), flowSettings: flowSettings.read(root) };
     }
     case 'novel_scan':
       return require('./import-folders.cjs').scanSelection(root, request);
@@ -113,6 +114,13 @@ async function dispatch(request, ctx) {
       return downloads.start(request, ctx);
     case 'novel_source_download_status':
       return downloads.status(request, ctx);
+    /* 书架统一搜索和下载管理器（services/novel/search-all.cjs、source/downloads.cjs） */
+    case 'novel_search_sources':
+      return require('./search-all.cjs').sources(ctx);
+    case 'novel_search_all':
+      return require('./search-all.cjs').search(request, ctx);
+    case 'novel_downloads':
+      return downloads.dispatch(request, ctx);
     case 'novel_source_import': {
       const result = await bookSite.download(request, ctx);
       online.schedule(root, runtime, result.imported.map(book => book.id));

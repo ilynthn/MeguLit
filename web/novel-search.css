@@ -1,0 +1,108 @@
+/* SPDX-License-Identifier: GPL-3.0-or-later */
+/* 书架统一搜索（novel-search.js）和下载进度（novel-downloads.js）：小圆角毛玻璃，跟网盘弹窗同一套 */
+.nv-usearch {
+  --nv-us-glass: color-mix(in srgb, var(--mgc-ink, #f3e9e4) 7%, transparent);
+  --nv-us-line: color-mix(in srgb, var(--mgc-ink, #f3e9e4) 14%, transparent);
+  display: grid;
+  gap: 14px;
+  box-sizing: border-box;
+  width: 100%;
+  max-width: 1180px;
+  margin-inline: auto;
+  padding-block: 4px 28px;
+}
+.nv-usearch[hidden] { display: none; }
+/* 慢的来源、要确认 / 登录的来源：结果上方一行小字，用完就消失 */
+.nv-us-notes { display: flex; flex-wrap: wrap; gap: 6px 16px; margin: 0; font-size: 12.5px; color: color-mix(in srgb, var(--text) 66%, transparent); }
+.nv-us-notes[hidden] { display: none; }
+.nv-us-note { display: inline-flex; align-items: center; gap: 8px; }
+.nv-us-note[data-state="failed"] { opacity: .7; }
+.nv-us-note-action {
+  appearance: none; min-height: 24px; padding: 0 10px; border: 1px solid color-mix(in srgb, var(--g-gold, #edb56e) 45%, transparent); border-radius: 999px;
+  background: color-mix(in srgb, var(--mgc-ink, #f3e9e4) 7%, transparent); -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px);
+  color: var(--g-gold, #edb56e); font: 600 12px/1 var(--ui-font, inherit); cursor: pointer;
+}
+.nv-us-spin {
+  width: 10px; height: 10px; border-radius: 50%;
+  border: 1.6px solid color-mix(in srgb, var(--text) 25%, transparent); border-top-color: var(--g-gold, #edb56e);
+  animation: nv-dl-spin .9s linear infinite;
+}
+.nv-us-groups { display: grid; gap: 12px; }
+.nv-us-work {
+  padding: 14px 16px 16px;
+  border: 1px solid var(--nv-us-line); border-radius: 12px;
+  background: linear-gradient(180deg, color-mix(in srgb, var(--mgc-ink, #f3e9e4) 8%, transparent), color-mix(in srgb, var(--mgc-ink, #f3e9e4) 3%, transparent));
+  -webkit-backdrop-filter: blur(18px) saturate(1.5); backdrop-filter: blur(18px) saturate(1.5);
+  box-shadow: inset 0 1px 0 color-mix(in srgb, #fff 10%, transparent);
+}
+.nv-us-work header { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; margin-bottom: 12px; }
+.nv-us-work h3 { margin: 0; font: 500 17px/1.35 var(--t-serif, serif); letter-spacing: .03em; text-wrap: balance; }
+.nv-us-work header span { font-size: 12.5px; color: color-mix(in srgb, var(--text) 60%, transparent); }
+.nv-us-versions { display: flex; flex-wrap: wrap; gap: 18px; }
+/* 同一部作品的不同部 / 卷：并排成几栏，每栏顶上一行小标题，栏之间一条细线 */
+.nv-us-work-volumes { display: flex; flex-wrap: wrap; gap: 16px 0; }
+.nv-us-volume { padding-inline: 0 22px; margin-right: 22px; border-right: 1px solid color-mix(in srgb, var(--mgc-ink, #f3e9e4) 9%, transparent); }
+.nv-us-volume:last-child { margin-right: 0; padding-right: 0; border-right: 0; }
+.nv-us-volume h4 { margin: 0 0 8px; font: 600 12px/1.3 var(--ui-font, inherit); letter-spacing: .06em; color: color-mix(in srgb, var(--text) 62%, transparent); }
+.nv-us-version { position: relative; width: 128px; }
+.nv-us-pick {
+  appearance: none; display: grid; gap: 4px; width: 100%; margin: 0; padding: 0;
+  border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer;
+}
+.nv-us-pick:focus-visible { outline: 2px solid var(--g-gold, #edb56e); outline-offset: 4px; border-radius: 6px; }
+.nv-us-cover { width: 128px; margin-bottom: 4px; transition: transform .2s cubic-bezier(.22,.8,.28,1); }
+.nv-us-pick:hover .nv-us-cover { transform: translateY(-2px); }
+.nv-us-pick:active .nv-us-cover { transform: scale(.97); }
+.nv-us-cover > img, .nv-us-cover > .nv-spine { transition: filter .45s ease; }
+.nv-us-source { font: 600 12px/1.35 var(--ui-font, inherit); color: var(--g-gold, #edb56e); }
+.nv-us-version[data-group="local"] .nv-us-source { color: color-mix(in srgb, var(--text) 85%, transparent); }
+.nv-us-edition { font-size: 11.5px; line-height: 1.4; color: color-mix(in srgb, var(--text) 62%, transparent);
+  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.nv-us-status { min-height: 1.3em; font-size: 11.5px; color: color-mix(in srgb, var(--text) 78%, transparent); font-variant-numeric: tabular-nums; }
+.nv-us-status:empty { display: none; }
+.nv-us-version[data-phase="failed"] .nv-us-status { color: var(--t-red, #e06a6a); }
+.nv-us-state { position: absolute; inset: 0; z-index: 2; display: grid; place-items: center; pointer-events: none; }
+/* iOS 装 App 那样：进行中封面变暗，环在中间走；做完亮起 */
+:is(.nv-us-version, .nv-card-pending):not([data-phase="idle"], [data-phase="ready"]) :is(.nv-cover > img, .nv-cover > .nv-spine),
+.nv-flow-book[data-nv-pending] .nv-flow-cover > :is(img, .nv-spine) {
+  filter: brightness(.42) saturate(.55);
+}
+.nv-us-cancel {
+  position: absolute; top: -8px; right: -8px; z-index: 3;
+  display: grid; place-items: center; width: 24px; height: 24px; padding: 0;
+  border: 1px solid var(--nv-us-line); border-radius: 50%;
+  background: color-mix(in srgb, var(--t-panel-base, #201b20) 80%, transparent);
+  -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px);
+  color: var(--text); cursor: pointer;
+}
+.nv-us-cancel[hidden] { display: none; }
+.nv-us-cancel svg { width: 13px; height: 13px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
+
+.nv-dl-ring { display: block; width: 46px; height: 46px; filter: drop-shadow(0 2px 6px rgb(0 0 0 / .45)); }
+.nv-dl-ring svg { display: block; width: 100%; height: 100%; overflow: visible; }
+.nv-dl-track { fill: rgb(0 0 0 / .32); stroke: rgb(255 255 255 / .3); stroke-width: 2.4; }
+.nv-dl-arc {
+  fill: none; stroke: #fff; stroke-width: 2.8; stroke-linecap: round;
+  stroke-dasharray: calc(var(--nv-dl, 0) * 100) 100;
+  transform: rotate(-90deg); transform-box: fill-box; transform-origin: center;
+  transition: stroke-dasharray .35s ease;
+}
+.nv-dl-ring[data-indeterminate] .nv-dl-arc { animation: nv-dl-spin 1.1s linear infinite; }
+.nv-dl-ring[data-phase="queued"] .nv-dl-arc { opacity: 0; }
+.nv-dl-glyph path { fill: none; stroke: #fff; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
+.nv-dl-ring[data-phase="paused"] .nv-dl-glyph path { fill: #fff; stroke-width: 1.4; }
+.nv-dl-ring[data-phase="failed"] .nv-dl-glyph path { stroke: #ffb3a8; }
+@keyframes nv-dl-spin { from { rotate: 0deg; } to { rotate: 360deg; } }
+
+/* 书架上下载中的占位封面 */
+.nv-card-pending { cursor: default; }
+.nv-card-pending .nv-cover { position: relative; }
+.nv-card-pending .nv-us-state { position: absolute; }
+.nv-grid .nv-card-pending .nv-dl-ring { width: 58px; height: 58px; }
+.nv-flow-book[data-nv-pending] .nv-dl-ring { width: 34%; height: auto; aspect-ratio: 1; }
+.nv-list-row.nv-card-pending .nv-dl-ring { width: 30px; height: 30px; }
+
+@media (prefers-reduced-motion: reduce) {
+  .nv-dl-ring[data-indeterminate] .nv-dl-arc, .nv-us-spin { animation-duration: 3s; }
+  .nv-us-cover, .nv-dl-arc { transition: none; }
+}

@@ -16,6 +16,8 @@ import { bindBookCategory, categoryMessages, createCategoryBar } from './novel-c
 import { cardify } from './holo-card.js';
 import { enhanceSelects } from './select-control.js';
 import { lookupHost } from './lookup-host.js';
+import { createUnifiedSearch } from './novel-search.js';
+import { createDownloadStore, downloadLabels, ringHtml, taskActive, updateRing } from './novel-downloads.js';
 
 const SORT_KEY = 'megulit-novel-sort';
 const VIEW_KEY = 'megulit-novel-view';
@@ -216,12 +218,30 @@ export async function mountNovel(main, ctx) {
     cancelCollectionMotion();
     renderShelf(true);
   } });
+  /* 书架统一搜索：搜索框有字时在书架位置显示本地、联网、自建来源一起的结果（novel-search.js） */
+  const downloads = createDownloadStore(api);
+  const downloadText = downloadLabels(locale);
+  const searchHost = document.createElement('section');
+  page.insertBefore(searchHost, bodyEl);
+  const unifiedSearch = createUnifiedSearch(searchHost, { api, esc, locale, downloads,
+    onOpenBook: (id, wish) => { readOnOpen = wish ? '' : id; navigateShelf('shelf', id); } });
+  const stopDownloads = downloads.subscribe((state, finished) => {
+    syncPending();
+    if (!finished.length) return;
+    shelf = null;
+    unifiedSearch.refreshLocal();
+    if (aliveNow() && tab === 'shelf' && !bookId && !reading && !unifiedSearch.active()) void paintShelf();
+  });
   const toolbar = page.querySelector('[data-nv-toolbar]');
   /* 筛选收进工具栏：全部 / 小说 / 漫画 在搜索框里，筛选按钮紧跟搜索框，已选条件排在工具栏下面 */
   const searchBox = toolbar.querySelector('.nv-search');
   searchBox.append(categories.segment);
   searchBox.after(categories.toggle);
   toolbar.append(categories.picked, categories.panel);
+  /* 统一搜索的筛选（同一个控件）：搜索时换到书架筛选的位置 */
+  searchBox.append(unifiedSearch.filterBar.segment);
+  categories.toggle.after(unifiedSearch.filterBar.toggle);
+  toolbar.append(unifiedSearch.filterBar.picked, unifiedSearch.filterBar.panel);
   /* 工具栏（连同已选条件）的高度变了，书架流要重新量它能用的高度 */
   const categoryResize = new ResizeObserver(() => shelfFlow?.measure());
   categoryResize.observe(toolbar);
@@ -290,9 +310,86 @@ export async function mountNovel(main, ctx) {
     if (tab !== 'shelf') return;
     cancelCollectionMotion();
     query = search.value;
-    hosted.search(collectionId ? '' : query.trim());
     clear.hidden = !query;
-    if (shelf) renderShelf();
+    const wasSearching = unifiedSearch.active();
+    syncUnified();
+    if (unifiedSearch.active()) return;
+    hosted.search(collectionId ? '' : query.trim());
+    if (wasSearching && !shelf) void paintShelf();
+    else if (shelf) renderShelf();
+  }
+  /* 书架根目录、搜索框有字：书架让位给统一搜索；合集里仍只筛这个合集 */
+  function syncUnified() {
+    const on = tab === 'shelf' && !bookId && !reading && !discoveredBook && !collectionId && Boolean(query.trim());
+    if (on && !unifiedSearch.active()) {
+      hosted.hide();
+      releaseShelfFlow();
+      bodyEl.replaceChildren();
+    }
+    if (on) {
+      categories.close();
+      categories.hidden = true;
+      unifiedSearch.run(query);
+    } else unifiedSearch.stop();
+    bodyEl.hidden = on;
+  }
+  /* 书架上正在下载 / 导入的书：先放一本占位封面，环走进度，做完换成真书 */
+  const pendingCovers = new Map();
+  function pendingCard(task) {
+    const cover = task.cover || pendingCovers.get(task.id);
+    const art = cover ? `<img src="${esc(cover)}" alt="" draggable="false">` : plainCover({ title: task.title, author: task.author }, esc);
+    const state = `<span class="nv-us-state">${ringHtml(task, downloadText)}</span>`;
+    const label = `data-nv-pending="${esc(task.id)}" data-phase="${task.phase}" aria-label="${esc(task.title + ' · ' + (downloadText[task.phase] || ''))}"`;
+    const html = view === 'list'
+      ? `<div class="nv-card nv-list-row nv-card-pending" ${label}><span class="nv-cover">${art}${state}</span><span class="nv-list-copy">
+        <span class="nv-card-title">${esc(task.title)}</span><span class="nv-card-author">${esc(task.sourceName || task.edition || '')}</span>
+        <span class="nv-card-meta" data-nv-pending-text>${esc(downloadText[task.phase] || '')}</span></span></div>`
+      : `<div class="nv-card nv-card-pending" ${label}><span class="nv-book-object"><span class="nv-book-block"><span class="nv-cover">${art}${state}</span></span></span></div>`;
+    const template = document.createElement('template');
+    template.innerHTML = html;
+    const card = template.content.firstElementChild;
+    if (!cover && task.coverFrom?.url && !pendingCovers.has(task.id)) {
+      pendingCovers.set(task.id, '');
+      const { url, ...from } = task.coverFrom;
+      api('novel_source_cover', { url, ...from }).then(({ data }) => {
+        if (!/^data:image\/(?:jpeg|png|webp|gif);base64,/.test(data)) return;
+        pendingCovers.set(task.id, data);
+        const slot = bodyEl.querySelector(`[data-nv-pending="${CSS.escape(task.id)}"] .nv-cover`);
+        if (!slot) return;
+        slot.querySelector('.nv-spine')?.remove();
+        const image = new Image();
+        image.alt = '';
+        image.src = data;
+        slot.prepend(image);
+      }).catch(() => {});
+    }
+    return card;
+  }
+  const pendingTasks = () => downloads.state.tasks.filter(task => taskActive(task) || task.phase === 'paused');
+  function syncPending() {
+    const grid = tab === 'shelf' && !bookId && !reading && !collectionId ? bodyEl.querySelector('[data-nv-layout]') : null;
+    if (!grid) return;
+    const tasks = pendingTasks();
+    if (view === 'flow') {
+      /* 书架流的书列由 renderShelf 排：有任务开始或做完就重排，其余只更新环 */
+      const shown = [...grid.querySelectorAll('[data-nv-pending]')].map(card => card.dataset.nvPending).join();
+      if (shown !== tasks.map(task => task.id).join()) { if (shelf && !unifiedSearch.active()) renderShelf(); return; }
+      for (const task of tasks) {
+        const card = grid.querySelector(`[data-nv-pending="${CSS.escape(task.id)}"]`);
+        card.dataset.phase = task.phase;
+        updateRing(card.querySelector('.nv-dl-ring'), task, downloadText);
+      }
+      return;
+    }
+    for (const card of grid.querySelectorAll('[data-nv-pending]')) if (!tasks.some(task => task.id === card.dataset.nvPending)) card.remove();
+    for (const task of [...tasks].reverse()) {
+      const card = grid.querySelector(`[data-nv-pending="${CSS.escape(task.id)}"]`);
+      if (!card) { grid.prepend(pendingCard(task)); continue; }
+      card.dataset.phase = task.phase;
+      updateRing(card.querySelector('.nv-dl-ring'), task, downloadText);
+      const text = card.querySelector('[data-nv-pending-text]');
+      if (text) text.textContent = downloadText[task.phase] || '';
+    }
   }
   /* 在发现页上这个按钮就是「返回书架」，位置不变 */
   function updateDiscoverButton() {
@@ -420,10 +517,11 @@ export async function mountNovel(main, ctx) {
     const percent = Math.round((book.progress?.percent || 0) * 100);
     const groupLabel = book.collection ? w.volumes(book.collection.books.length) : '';
     const label = `aria-label="${esc([book.title,groupLabel].filter(Boolean).join(' · '))}" data-nv-book="${esc(book.id)}"${book.collection ? ' data-nv-collection-card' : ''}`;
-    if (view === 'flow') return `<button type="button" class="nv-flow-book" tabindex="-1" ${label}>
+    const pending = book.pending ? ` data-nv-pending="${esc(book.pending.id)}" data-phase="${book.pending.phase}"` : '';
+    if (view === 'flow') return `<button type="button" class="nv-flow-book" tabindex="-1" ${label}${pending}>
       <span class="nv-flow-book-render" aria-hidden="true"><span class="nv-flow-volume">
         <span class="nv-flow-spine"><span data-nv-number></span></span>
-        <span class="nv-flow-cover">${cover}</span>
+        <span class="nv-flow-cover">${cover}${book.pending ? `<span class="nv-us-state">${ringHtml(book.pending, downloadText)}</span>` : ''}</span>
         <span class="nv-flow-boards nv-flow-boards-top"></span>
         <span class="nv-flow-boards nv-flow-boards-bottom"></span>
         <span class="nv-flow-boards nv-flow-boards-edge"></span>
@@ -504,7 +602,7 @@ export async function mountNovel(main, ctx) {
   }
 
   function openBook(card) {
-    if (bookId || collectionMotion?.pending) return;
+    if (bookId || collectionMotion?.pending || card.dataset.nvPending) return;
     preview.close();
     const target = renderedBooks.get(card.dataset.nvBook);
     if (target?.collection) {
@@ -738,7 +836,7 @@ export async function mountNovel(main, ctx) {
   }
 
   function renderShelf(animate = false, focusId) {
-    if (shelfDrag.active() || collectionMotion?.pending) return;
+    if (shelfDrag.active() || collectionMotion?.pending || unifiedSearch.active()) return;
     preview.close();
     const { books, collection } = shelfEntries();
     renderedBooks = new Map(books.map(book => [book.id, book]));
@@ -787,6 +885,9 @@ export async function mountNovel(main, ctx) {
       return collection && sort === 'recent' ? 0 : comparators[sort](a, b) || byTitle(a, b) || collator.compare(a.id, b.id);
     });
     const matches = orderedShelf.filter(book => scope.has(book.id) && (collection || categories.matches(scope.get(book.id))));
+    /* 书架流：下载中的书也排进书列（占位封面 + 进度环）；它不在 renderedBooks 里，所以不会被抽出来 */
+    if (view === 'flow' && !collection) matches.unshift(...pendingTasks().map(task => ({ id: 'pending-' + task.id, title: task.title, author: task.author,
+      cover: task.cover || pendingCovers.get(task.id) || '', pending: task })));
     if (!matches.length) {
       releaseShelfFlow();
       bodyEl.innerHTML = emptyState(w.noMatches, w.noMatchesHint);
@@ -851,6 +952,7 @@ export async function mountNovel(main, ctx) {
       return card;
     });
     grid.replaceChildren(...cards);
+    syncPending();
     drawCollectionHeader(collection);
     if (view === 'flow') {
       grid.parentElement.toggleAttribute('data-nv-has-collections', matches.some(book => book.collection));
@@ -1487,6 +1589,7 @@ export async function mountNovel(main, ctx) {
     stopDetailEntry?.();
     cancelCollectionMotion();
     preview.close();
+    syncUnified();
     if (reading || bookId || discoveredBook) hosted.hide();
     if (entry && bookId) { paintDetail(bookId, entry); return; }
     if (reading || bookId || tab !== 'shelf') releaseShelfFlow();
@@ -1502,7 +1605,8 @@ export async function mountNovel(main, ctx) {
     if (discoveredBook) { showDiscoveryDetail(); return; }
     if (tab === 'local') { paintLocal(); return; }
     if (tab === 'discover') { syncHub(discoverState.page); return; }
-    if (hostedPanel.parentNode !== page) page.insertBefore(hostedPanel, bodyEl);
+    if (hostedPanel.parentNode !== page) page.insertBefore(hostedPanel, searchHost);
+    if (unifiedSearch.active()) return;
     hosted.search(collectionId ? '' : query.trim());
     paintShelf();
   }
@@ -1804,6 +1908,8 @@ export async function mountNovel(main, ctx) {
     if (!alive) return;
     alive = false;
     stopShelfEvents();
+    stopDownloads();
+    unifiedSearch.stop();
     hosted.hide();
     disposeSavedPages?.();
     webView?.destroy();

@@ -236,7 +236,8 @@ export function novelImportError(locale, code) {
   return errorText(discoverMessages(locale), code, code);
 }
 
-const activePhases = new Set(['resolving', 'downloading', 'importing']);
+/* queued：下载管理器里排队等前面的任务（services/novel/source/downloads.cjs） */
+const activePhases = new Set(['queued', 'resolving', 'downloading', 'importing']);
 
 /* 书页：主按钮「导入书架」→ 确认弹窗 → 进书架 → 在 MeguLit 里读。原站降为一行小链接。
    能直接下载的（自定义书源的 PDF / EPUB、网页书源）确认后照旧下载导入，进度在书页上；
@@ -341,7 +342,7 @@ export function paintDiscoveryDetail(host, { selection, api, esc, w, locale, sig
     if (busy && !task.total && !transferred) transferBar.removeAttribute('value');
     else transferBar.value = fraction;
     importBar.value = done ? 3 : Math.max(0, step);
-    const transferText = task.phase === 'resolving' ? w.resolving
+    const transferText = ['queued', 'resolving'].includes(task.phase) ? w.resolving
       : task.total > 0 ? `${Math.round(fraction * 100)}% · ${size(task.received)} / ${size(task.total)}`
       : task.received > 0 ? size(task.received) : busy ? w.downloading : w.ready;
     select('[data-source-download-status]').textContent = transferred ? w.finished + ' · ' + size(task.received) : transferText;
@@ -521,7 +522,7 @@ export function paintDiscoveryDetail(host, { selection, api, esc, w, locale, sig
 
 const websiteRequest = (api, site, operation, extra) => api('novel_website_sources', { operation, id: site.id, ...extra });
 
-async function waitWebsiteAuth(api, site, reason, state, signal) {
+export async function waitWebsiteAuth(api, site, reason, state, signal) {
   await websiteRequest(api, site, 'authenticate', { reason, authUrl: state?.authUrl, bookId: state?.bookId, query: state?.query, order: state?.order, page: state?.page });
   while (!signal.aborted) {
     const { authStatus } = await websiteRequest(api, site, 'authStatus');

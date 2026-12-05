@@ -17,7 +17,8 @@ test('搜索、点击分类和后台查完资料都使用当前书卡', {skip:!e
   const fixture=`import {mountNovel} from '/novel-page.js';
     const books=${JSON.stringify(books)};window.done=false;
     window.openShelf=()=>mountNovel(document.querySelector('main'),{api:async action=>action==='novel_shelf'?
-      {books:books.map(b=>({...b,classificationPending:!window.done&&b.classificationPending})),categoryLabels:${JSON.stringify(labels)}}:{},
+      {books:books.map(b=>({...b,classificationPending:!window.done&&b.classificationPending})),categoryLabels:${JSON.stringify(labels)}}
+        :action==='novel_search_sources'?{sources:[{id:'local',group:'local'}]}:action==='novel_search_all'||action==='novel_downloads'?{items:[],tasks:[]}:{},
       invoke:async()=>{},esc:String,toast:()=>{},locale:'zh'});
     window.searchBooks=word=>{const s=document.querySelector('[data-nv-search]');s.value=word;s.dispatchEvent(new Event('input',{bubbles:true}));};`;
   const server=http.createServer((req,res)=>{
@@ -39,9 +40,18 @@ test('搜索、点击分类和后台查完资料都使用当前书卡', {skip:!e
   const count=`document.querySelector('${drama} small')?.textContent`;
   await waitForReader(browser,`${cards}===3`);
   assert.equal(await browser.evaluate(count),'…');
-  await browser.evaluate("searchBooks('猫');window.done=true");
-  await waitForReader(browser,`${cards}===2 && ${count}==='1'`);
+  /* 后台查完资料：计数按书架上的书卡更新 */
+  await browser.evaluate("window.done=true");
+  await waitForReader(browser,`${count}==='2'`);
   await browser.evaluate(`document.querySelector('${drama}').click()`);
-  await waitForReader(browser,`${cards}===1`);
-  assert.deepEqual(await browser.evaluate("[...document.querySelectorAll('[data-nv-book]')].map(card=>card.dataset.nvBook)"),['book-1']);
+  await waitForReader(browser,`${cards}===2`);
+  assert.deepEqual(await browser.evaluate("[...document.querySelectorAll('[data-nv-book]')].map(card=>card.dataset.nvBook)"),['book-1','book-2']);
+  /* 书架搜索框有字时换成统一搜索（本地、联网、自建来源一起出，见 novel-unified-search-ui.test.cjs）：
+     书架的分类筛选让位给搜索自己的筛选，清空后回到原来的筛选 */
+  await browser.evaluate("searchBooks('猫')");
+  await waitForReader(browser,"!document.querySelector('.nv-usearch').hidden && document.querySelector('.nv-body').hidden");
+  assert.equal(await browser.evaluate("document.querySelectorAll('.nv-filter-toggle:not([hidden])').length"),1,'只剩搜索的筛选按钮');
+  await browser.evaluate("searchBooks('')");
+  await waitForReader(browser,`${cards}===2 && document.querySelector('.nv-usearch').hidden`);
+  assert.equal(await browser.evaluate(`document.querySelector('${drama}').getAttribute('aria-pressed')`),'true','书架筛选保留');
 });

@@ -201,7 +201,7 @@ async function dispatch(request, { root, runtime, db }) {
     writeSites(root, readSites(root).filter(site => site.id !== id));
     return { sites: readSites(root) };
   }
-  if (operation === 'open' || ['browse', 'cover', 'download', 'authenticate', 'authStatus', 'logout'].includes(operation)) {
+  if (operation === 'open' || ['browse', 'cover', 'download', 'authenticate', 'authStatus', 'session', 'logout'].includes(operation)) {
     const options = browserOptions(root, id);
     const site = readSites(root).find(item => item.id === id);
     const proxy = site?.mode === 'proxy' ? bookSite.readConfig(root).proxy : '';

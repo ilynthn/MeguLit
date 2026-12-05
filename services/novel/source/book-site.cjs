@@ -466,7 +466,7 @@ async function openDownload(url, config, cookie, referer) {
   throw Error('BOOK_SITE_DOWNLOAD_LINK');
 }
 
-async function download(request, { root, db, openDb }, report = () => {}) {
+async function download(request, { root, db, openDb, signal }, report = () => {}) {
   const config = configForOrigin(root, request.origin);
   const { id, hash } = bookRef(request, config);
   const cookie = cookieOf(root, config.origin);
@@ -495,6 +495,9 @@ async function download(request, { root, db, openDb }, report = () => {}) {
     target = path.join(folder, name + ext);
     let received = 0;
     report({ phase: 'downloading', received, total });
+    /* 下载管理器的暂停 / 取消：中断这次传输 */
+    signal?.throwIfAborted();
+    signal?.addEventListener('abort', () => response.destroy(signal.reason), { once: true });
     await pipeline(response, new Transform({
       transform(chunk, _, callback) {
         received += chunk.length;
