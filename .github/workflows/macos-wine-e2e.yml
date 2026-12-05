@@ -1,0 +1,101 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+name: Wine game and native reader
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/macos-wine-e2e.yml'
+      - 'tools/wine-smoke/**'
+      - 'native/HookBridge.cs'
+      - 'native/HookSourceFrames.cs'
+      - 'tools/macos/wine-e2e.cjs'
+      - 'desktop/macos/**'
+      - 'desktop/src/macos_reader.rs'
+      - 'services/macos/**'
+      - 'web/reader/modules/hook-reader.js'
+permissions:
+  contents: read
+jobs:
+  fixture:
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@v4
+      - shell: pwsh
+        run: |
+          $out = Join-Path $env:RUNNER_TEMP 'pe'
+          ./tools/wine-smoke/build-bridge.ps1 -Destination $out
+          $csc = & ./native/Build-HookBridge.ps1 -CompilerPathOnly
+          & $csc /nologo /platform:x64 /codepage:65001 "/reference:$out/HookBridge.exe" /reference:System.Web.Extensions.dll "/out:$out/GdiRedrawReplay.exe" tools/wine-smoke/GdiRedrawReplay.cs
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          $where = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio/Installer/vswhere.exe'
+          $vs = & $where -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
+          $env:MEGULIT_VS = Join-Path $vs 'Common7/Tools/VsDevCmd.bat'
+          ./tools/wine-smoke/build-window-fixture.cmd $out
+          exit $LASTEXITCODE
+      - uses: actions/upload-artifact@v4
+        with:
+          name: wine-game-pe
+          path: ${{ runner.temp }}/pe/*.exe
+          retention-days: 1
+  reader:
+    needs: fixture
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [macos-15, macos-15-intel]
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/download-artifact@v4
+        with:
+          name: wine-game-pe
+          path: ${{ runner.temp }}/pe
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: desktop
+      - name: Build shell with the WKWebView observation fixture
+        run: |
+          (cd desktop && cargo build --locked --features custom-protocol,macos-reader-test --bin megulit)
+          bash tools/macos/stage-shell.sh desktop/target/debug/megulit "$RUNNER_TEMP/shell" --wine
+          xcrun swiftc desktop/macos/tests/WineFixtureWindow.swift -o "$RUNNER_TEMP/window"
+      - name: Prepare disposable Wine and verified runtime
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cd "$RUNNER_TEMP"
+          curl -fLsS https://gstreamer.freedesktop.org/data/pkg/osx/1.28.1/gstreamer-1.0-1.28.1-universal.pkg -o gstreamer.pkg
+          echo '02803f73435daabe8fb12b79c38c6775d0efb83af001474558ba25c4f874d305  gstreamer.pkg' | shasum -a 256 -c -
+          sudo /usr/sbin/installer -pkg gstreamer.pkg -target /
+          gh release download 11.0_1 -R Gcenx/macOS_Wine_builds -p 'wine-stable-11.0_1-macos-x64.tar.xz' -O wine.tar.xz
+          echo 'b50dc50ec7f41d58b115a6b685d4d1315ba3c797bd3aa0f49213f2703cb82388  wine.tar.xz' | shasum -a 256 -c -
+          tar -xf wine.tar.xz
+          if [[ $(uname -m) == x86_64 ]]; then
+            # With the virtual Intel runner GPU, bundled MoltenVK stalls Wine's
+            # display initialization. This GDI fixture needs only the Mac driver.
+            mv "$(find 'Wine Stable.app' -type f -iname '*moltenvk*.dylib')" "$RUNNER_TEMP/fixture-unused-moltenvk.dylib"
+          fi
+          cp pe/*.exe shell/native/
+      - name: Initialize the Wine prefix and run its command interpreter
+        env:
+          WINEPREFIX: ${{ runner.temp }}/prefix
+          WINEDEBUG: '-all,err+all,trace+wineboot'
+        run: |
+          bin="$RUNNER_TEMP/Wine Stable.app/Contents/Resources/wine/bin"
+          "$bin/wine" wineboot --init
+          "$bin/wineserver" -w
+          "$bin/wine" cmd.exe /d /c ver
+      - name: Read two real game pages, hide and restore the painted original
+        env:
+          WINEPREFIX: ${{ runner.temp }}/prefix
+          WINEDEBUG: '-all'
+          MEGULIT_WORK: ${{ runner.temp }}/work
+        run: |
+          bin="$RUNNER_TEMP/Wine Stable.app/Contents/Resources/wine/bin"
+          trap '"$bin/wineserver" -k' EXIT
+          mkdir -p "$WINEPREFIX/drive_c/Reader Fixture"
+          cp "$RUNNER_TEMP/pe/WineReaderFixture.exe" "$WINEPREFIX/drive_c/Reader Fixture/"
+          "$bin/wine" "$RUNNER_TEMP/pe/GdiRedrawReplay.exe"
+          node tools/macos/wine-e2e.cjs "$RUNNER_TEMP/shell" "$bin/wine" "$RUNNER_TEMP/window"
