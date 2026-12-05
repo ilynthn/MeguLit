@@ -53,10 +53,13 @@ export function onScrollY(use) {
 }
 
 // Phones decode one video at a time: a video that starts playing stops every other one and lets go of its file and
-// decoder (the poster stays, and the position is kept for when it plays again).
+// decoder (the poster stays, and the position is kept for when it plays again). A play event arrives a task after
+// play(): when two clips start together, the first event already stopped the second clip, whose own event is then
+// stale and must not stop the first one.
 export function oneVideoAtATime() {
   document.addEventListener('play', e => {
     if (!phone.matches || !(e.target instanceof HTMLVideoElement)) return;
+    if (e.target.paused || !e.target.getAttribute('src')) return;
     for (const v of document.querySelectorAll('video[src]')) {
       if (v === e.target) continue;
       clearTimeout(v._rel);
