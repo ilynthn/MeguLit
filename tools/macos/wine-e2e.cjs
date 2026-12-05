@@ -12,6 +12,30 @@ const run = require('node:util').promisify(execFile);
 const {prepare} = require('../../services/macos/wine-session.cjs');
 const {source} = require('../../services/macos/start-with-source.cjs');
 
+// Every bridge event except the heartbeat, so a run that stops short names the stage it reached.
+function report(bridge) {
+  let shown = 0;
+  readline.createInterface({input:bridge.stdout}).on('line', line => {
+    let event;
+    try { event = JSON.parse(line); } catch { event = {type:'unparsed', text:line.slice(0, 200)}; }
+    if (event.type === 'hookHeartbeat' || ++shown > 60) return;
+    const {type, hookActive, hookMessage, text, sourceName, origin, code} = event;
+    console.log('bridge ' + JSON.stringify({type, hookActive, hookMessage, text, sourceName, origin, code}));
+  });
+  bridge.on('close', (code, signal) => console.log('bridge exited ' + (signal ?? code)));
+}
+
+function diagnostics(prefix) {
+  const base = path.join(prefix, 'drive_c', 'MeguLit-Bridge');
+  for (const dir of fs.existsSync(base) ? fs.readdirSync(base) : []) {
+    const logs = path.join(base, dir, 'logs');
+    for (const name of fs.existsSync(logs) ? fs.readdirSync(logs) : []) {
+      console.log('--- ' + name);
+      console.log(fs.readFileSync(path.join(logs, name), 'utf8').split('\n').slice(-80).join('\n'));
+    }
+  }
+}
+
 async function main([root, runner, finder]) {
   if (process.platform !== 'darwin' || !process.env.RUNNER_TEMP || !process.env.WINEPREFIX)
     throw Error('Requires an isolated macOS Actions runner');
@@ -57,8 +81,11 @@ async function main([root, runner, finder]) {
         bridge = spawn(spec.runner, spec.args, {cwd:spec.cwd,env:spec.env,stdio:['pipe','pipe','inherit']});
         bridge.stdin.on('error', () => {});
         bridge.stdout.pipe(input);
+        report(bridge);
         socket.write('P');
-        assert.match((await replies.next()).value, /^P [1-9]\d*$/);
+        const painted = (await replies.next()).value;
+        console.log('game painted ' + painted);
+        assert.match(painted, /^P [1-9]\d*$/);
       } else if (step === 1) {
         const placement = [String(owner), String(shell.pid)];
         const before = (await run(finder, placement)).stdout.trim();
@@ -80,6 +107,9 @@ async function main([root, runner, finder]) {
     socket.write('Q');
     assert.equal((await exited)[0], 0);
     console.log('PASS live Wine dialogue, native overlay, two WKWebView pages, GDI hide and restore');
+  } catch (error) {
+    diagnostics(process.env.WINEPREFIX);
+    throw error;
   } finally {clearTimeout(deadline); close();}
 }
 main(process.argv.slice(2)).catch(error => { console.error(error.message); process.exitCode = 1; });
