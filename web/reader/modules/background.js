@@ -646,7 +646,9 @@
       its magnifier read each time (and read the whole screen while live): the drag fell to 20-40 ms frames. The drag
       keeps the read where it was and the picture rides along with the panel's transform; a resize reads, once, as far as
       the screen edge on the sides being dragged, so a growing panel never shows an empty band. One full update on release. */
-   const live=p.matches('.megulit-menu-resizing,.megulit-menu-dragging,[data-lookup-drag]');if(live&&glassHeld.has(p))return glassHeld.get(p);if(!live)glassHeld.delete(p);
+   /* the bookshelf host (library.html) has no picture to ride along: its glass is a blur under the iframe at the reported box
+      (lookup-host.js), so a dragged or resized panel reports its live box every frame (review on #1885) */
+   const live=!document.body.classList.contains('megulit-library-host')&&p.matches('.megulit-menu-resizing,.megulit-menu-dragging,[data-lookup-drag]');if(live&&glassHeld.has(p))return glassHeld.get(p);if(!live)glassHeld.delete(p);
    const r=p.getBoundingClientRect(),v=gcfg.panels[p.matches('.megulit-cn-dialog')?'menu':p.matches('.megulit-backlog')?'log':'card'],fw=Math.max(r.width,
    p.offsetWidth||0)+96,fh=Math.max(r.height,p.offsetHeight||0)+96,cx=(r.left+r.right)/2,cy=(r.top+r.bottom)/2,op=Math.max(0,Math.min(1,parseFloat(getComputedStyle(p).opacity)));
    const edge=live?String(p.dataset.megulitResizeEdge||''):'';let fl=cx-fw/2,ft=cy-fh/2,fr=cx+fw/2,fb=cy+fh/2;

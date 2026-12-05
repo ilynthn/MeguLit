@@ -83,6 +83,26 @@ test('书架里选了毛玻璃：Alt+T 面板背后的书页被模糊，面板�
   assert.equal(await cdp.evaluate(`document.querySelectorAll('.mg-lookup-glass').length`), 0, '面板收起后书页上不留模糊');
 });
 
+/* #1885 评审：拖动毛玻璃面板时，游戏里那份毛玻璃画面在面板里跟着走，所以拖动中固定不重读；书架的模糊垫片在书页上，
+   拖动中不跟着走就会留下一块错位的模糊，面板自己又没了玻璃。按住拖到一半时看垫片在不在面板正下方 */
+test('书架里拖动毛玻璃的 Alt+T 面板：拖动中模糊垫片跟着面板走', { skip: !hasEdge && 'Edge not installed', timeout: 120000 }, async t => {
+  const cdp = await open(t, '/page.html', 'glass');
+  await cdp.evaluate(inside(`window.__megulitChinese.toggleGalMenu();return 1`)); await sleep(1500);
+  const grip = await cdp.evaluate(inside(`const h=document.querySelector('.megulit-cn-dialog[open] .megulit-menu-header');if(!h)return null;const r=h.getBoundingClientRect();return [Math.round(r.left+r.width/2),Math.round(r.top+r.height/2)];`));
+  assert.ok(grip, '面板标题栏在');
+  const mouse = (type, x, y, buttons) => cdp.send('Input.dispatchMouseEvent', { type, x, y, button: 'left', buttons, clickCount: 1 });
+  const before = await cdp.evaluate(LOOKS('.megulit-cn-dialog[open]'));
+  await mouse('mouseMoved', grip[0], grip[1], 0); await sleep(100);
+  await mouse('mousePressed', grip[0], grip[1], 1);
+  for (let i = 1; i <= 12; i++) { await mouse('mouseMoved', grip[0] + i * 20, grip[1] + i * 12, 1); await sleep(30); }
+  await sleep(500);
+  const during = await cdp.evaluate(LOOKS('.megulit-cn-dialog[open]'));
+  await mouse('mouseReleased', grip[0] + 240, grip[1] + 144, 0);
+  assert.ok(during.rect[0] - before.rect[0] > 100, `面板被拖动了（${before.rect} → ${during.rect}）`);
+  const plate = during.plates.find(p => p.rect.every((v, i) => Math.abs(v - during.rect[i]) <= 3));
+  assert.ok(plate, `拖动中垫片在面板正下方（面板 ${during.rect}，垫片 ${JSON.stringify(during.plates.map(p => p.rect))}）`);
+});
+
 /* 音量、语速滑条的长度和它所在设置页内容区的宽度 */
 const SLIDERS = inside(`const pane=document.querySelector('.megulit-cn-dialog [data-menu-category=voice]');if(!pane)return null;
  return {pane:Math.round(pane.getBoundingClientRect().width),sliders:['aivisVolume','aivisSpeed'].map(k=>Math.round(pane.querySelector('input[data-v4-key='+k+']')?.getBoundingClientRect().width||0))};`);
