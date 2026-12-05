@@ -137,7 +137,15 @@ ${R}:not(#mgq1):not(#mgq2) body .megulit-selection-card::after{content:""!import
  background:linear-gradient(to bottom,transparent,rgba(10,9,10,.92))!important;border-radius:0 0 13px 13px!important;opacity:0!important;transition:opacity .15s!important}
 ${R}:not(#mgq1):not(#mgq2) body .megulit-selection-card[data-more]::after{opacity:1!important}
 ${R}:not(#mgq1):not(#mgq2) body .megulit-selection-card>header{padding:8px 10px 8px 12px!important;gap:6px!important}
-${R}:not(#mgq1):not(#mgq2) body .megulit-selection-card .megulit-card-bar{display:flex!important;/* 2026-12-04 five tools do not fit one row of a 360-440 px card (the Anki button was cut off at the card's edge): the row wraps */flex-wrap:wrap!important;align-items:center!important;gap:6px!important;min-width:0!important}
+${R}:not(#mgq1):not(#mgq2) body .megulit-selection-card .megulit-card-bar{display:flex!important;/* 2026-12-06 (owner: 点读框上面的功能太丑了, two rows of labelled pills plus 校订原文 on a row of its own): one row.
+   Left the ways to look further (上下文解释, 归纳义项, Weblio, and a reading page's own tools such as 校订原文), right what to keep
+   (收藏句子, + Anki); only 上下文解释 and Anki keep a label, the rest are icons named in their tooltip. Fits a 360 px card. */flex-wrap:nowrap!important;flex:1 1 auto!important;align-items:center!important;gap:6px!important;min-width:0!important}
+${R}:not(#mgq1):not(#mgq2) body .megulit-selection-card .megulit-card-bar .megulit-save-sentence-button{margin-left:auto!important}
+${R}:not(#mgq1):not(#mgq2) body .megulit-selection-card .mg-ai-btn[data-mg-ai=summary]>span{display:none!important}
+${R}:not(#mgq1):not(#mgq2) body .megulit-selection-card .mg-ai-btn[data-mg-ai=summary]{width:28px!important;padding:0!important;justify-content:center!important}
+${R}:not(#mgq1):not(#mgq2) body .megulit-selection-card .megulit-card-bar .megulit-host-action{display:inline-flex!important;align-items:center!important;justify-content:center!important;width:28px!important;height:26px!important;min-height:26px!important;padding:0!important;flex:none!important}
+${R}:not(#mgq1):not(#mgq2) body .megulit-selection-card .megulit-card-bar .megulit-host-action:not(:has(svg)){width:auto!important;padding:0 8px!important;font-size:12px!important;white-space:nowrap!important}
+${R}:not(#mgq1):not(#mgq2) body .megulit-selection-card .megulit-card-bar .megulit-host-action svg{width:14px!important;height:14px!important;stroke:currentColor;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
 ${R}:not(#mgq1):not(#mgq2) body .megulit-selection-card :is(.mg-ai-btn,.megulit-save-sentence-button,.megulit-anki-button){height:26px!important;min-height:26px!important;font-size:12px!important;gap:4px!important;white-space:nowrap!important;flex:none!important}
 ${R}:not(#mgq1):not(#mgq2) body .megulit-selection-card :is(.mg-ai-btn,.megulit-save-sentence-button){padding:0 8px!important}
 ${R}:not(#mgq1):not(#mgq2) body .megulit-selection-card .megulit-anki-button{padding:0 14px 0 9px!important}
@@ -145,8 +153,9 @@ ${R}:not(#mgq1):not(#mgq2) body .megulit-selection-card :is(.mg-ai-btn,.megulit-
 ${R}:not(#mgq1):not(#mgq2) body .megulit-selection-card>header>button:not(.megulit-anki-button){width:26px!important;height:26px!important;min-height:26px!important;padding:0!important;font-size:14px!important;flex:none!important}
 ${R}:not(#mgq1):not(#mgq2) body .megulit-selection-card.megulit-card-compact .mg-ai-btn>span{display:none!important}
 ${R}:not(#mgq1):not(#mgq2) body .megulit-selection-card.megulit-card-compact .mg-ai-btn{width:28px!important;padding:0!important}
-${R}:not(#mgq1):not(#mgq2) body .megulit-selection-card.megulit-card-compact .megulit-save-sentence-button{font-size:0!important;width:28px!important;padding:0!important}
-${R}:not(#mgq1):not(#mgq2) body .megulit-selection-card.megulit-card-compact .megulit-save-sentence-button::before{content:"☆";font-size:14px}
+${R}:not(#mgq1):not(#mgq2) body .megulit-selection-card .megulit-save-sentence-button{font-size:0!important;width:28px!important;padding:0!important}
+${R}:not(#mgq1):not(#mgq2) body .megulit-selection-card .megulit-save-sentence-button::before{content:"☆";font-size:14px}
+${R}:not(#mgq1):not(#mgq2) body .megulit-selection-card .megulit-save-sentence-button.megulit-sentence-saved::before{content:"★";color:var(--mgc-red,#d8343e)}
 ${R}:not(#mgq1):not(#mgq2) body .megulit-selection-card .megulit-selection-body{padding:12px 14px 14px!important}
 ${R}:not(#mgq1):not(#mgq2) body .megulit-selection-card .megulit-word-heading{gap:10px!important}
 ${R}:not(#mgq1):not(#mgq2) body .megulit-selection-card .megulit-word-heading strong{font-size:24px!important;line-height:1.15!important}

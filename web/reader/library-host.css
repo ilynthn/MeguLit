@@ -14,5 +14,3 @@ html:root:root:root:root body.megulit-library-host [data-menu-category=translate
 html:root:root:root:root body.megulit-library-host :is([data-look-tile=log],[data-look-group=log],.megulit-reset-zone){display:none!important}
 /* 游戏里这一行写的是台词译文的来源（剧本、汉化补丁…），书页上没有这回事 */
 html:root:root:root:root body.megulit-library-host .megulit-translation-origin{display:none!important}
-/* 阅读页加进卡片的动作（漫画的「校订原文」） */
-.megulit-selection-card>.megulit-host-actions{display:flex;flex-wrap:wrap;gap:8px;padding:10px 18px;border-bottom:1px solid color-mix(in srgb,var(--theme-border,#444) 70%,transparent)}

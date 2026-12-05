@@ -69,8 +69,14 @@ try{
  deliver(await api('reader_message',{scope:'library',message:{type:'loadGalPreferences'}}));
  const set=Storage.prototype.setItem;let timer;Storage.prototype.setItem=function(key,value){set.call(this,key,value);if(this===localStorage&&stateKey(key)){clearTimeout(timer);timer=setTimeout(preserve,400);}};
  /* 阅读页自己的动作（漫画的「校订原文」）放在卡片顶上那排按钮下面，样子跟卡片里的按钮一样 */
- const hostActions=actions=>{const card=document.querySelector('.megulit-selection-card');if(!card||!actions?.length)return;const bar=document.createElement('div');bar.className='megulit-host-actions';
-  for(const action of actions){const button=document.createElement('button');button.type='button';button.textContent=action.label;button.onclick=()=>action.run();bar.append(button);}(card.querySelector(':scope>header')||card.firstElementChild).after(bar);};
+ /* 阅读页加进卡片的动作（漫画的「校订原文」）：和上下文解释、Weblio 排在卡片顶上同一行工具里，不再单占一行（店主 2026-12-06）。
+    有图标的只画图标，名字放进提示；卡片顶栏还没搭好时先放进 footer，v4.js 搭顶栏时会把 footer 里的按钮按顺序搬进去 */
+ const HOST_ICONS={edit:'<svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 20h4L19 9l-4-4L4 16zM13.5 6.5l4 4"/></svg>'};
+ const hostActions=actions=>{const card=document.querySelector('.megulit-selection-card');if(!card||!actions?.length)return;
+  const bar=card.querySelector(':scope>header .megulit-card-bar'),before=bar?.querySelector('.megulit-save-sentence-button,.megulit-anki-button')||null,home=bar||card.querySelector(':scope>footer')||card.querySelector(':scope>header');
+  for(const action of actions){const button=document.createElement('button');button.type='button';button.className='megulit-host-action';button.onclick=()=>action.run();
+   if(HOST_ICONS[action.icon]){button.innerHTML=HOST_ICONS[action.icon];button.title=action.label;button.setAttribute('aria-label',action.label);}else button.textContent=action.label;
+   home.insertBefore(button,bar?before:null);}};
  window.__megulitLibraryHost={
   solid,
   setContext:value=>{context=value&&typeof value==='object'?value:{};},

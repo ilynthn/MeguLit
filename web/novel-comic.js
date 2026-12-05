@@ -311,7 +311,7 @@ export function bindComic({ api, host, layer, sheet, pop, locale, id, title, esc
   /* 这一格对白在页上的位置（屏幕坐标），给点读框定位；点读框不盖在这一格上（keep） */
   const passageRects=card=>card.buttons.map(button=>button.getBoundingClientRect());
   /* 校订原文从点读框上进（识别出来的对白才有） */
-  const actionsOf=card=>card.passage.fragments.some(({line})=>line.ref)?[{label:labels.edit,run:()=>openCorrection(card)}]:[];
+  const actionsOf=card=>card.passage.fragments.some(({line})=>line.ref)?[{label:labels.edit,icon:'edit',run:()=>openCorrection(card)}]:[];
   const contextOf=card=>({bookId:id,title,sentence:card.passage.text,excerpt:{page:card.page,chapterIdx:card.page-1}});
   /* 整格对白：和游戏里拖选一句一样，出整句翻译和逐词分段；校订原文从卡片上进 */
   function showSentence(card) {
