@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Second motion layer. Original code; the ideas follow patterns seen on React Bits (scroll velocity, card stack,
 // scroll reveal) and Aceternity UI (sticky scroll reveal, tracing beam, lamp, glowing edges).
-import { atRest, onRest, reducedMotion, watchViewport } from './motion.js';
+import { atRest, onRest, phone, reducedMotion, watchViewport } from './motion.js';
 import { animate, utils } from '../vendor/animejs-4.5.0/anime.esm.min.js';
 
 const $ = (s, el = document) => el.querySelector(s);
@@ -105,7 +105,7 @@ function featureSwitcher() {
           v.dataset.at = String(v.currentTime);
           v.removeAttribute('src'); v.load();
         };
-        if (reducedMotion.matches) release();
+        if (reducedMotion.matches || phone.matches) release();
         else v._rel = setTimeout(release, 4000);
       }
     }
@@ -248,8 +248,9 @@ function revealWords() {
   const visible = new Set();
   const paint = () => {
     raf = 0;
-    for (const el of visible) {
-      const r = el.getBoundingClientRect();
+    // every box is read before any piece is written, so the writes cannot force a layout per element
+    const boxes = [...visible].map(el => [el, el.getBoundingClientRect()]);
+    for (const [el, r] of boxes) {
       const p = clamp((innerHeight * .88 - r.top) / (r.height + innerHeight * .45));
       const pieces = el.children, n = pieces.length, k = 10;
       for (let i = 0; i < n; i++) {
@@ -274,8 +275,9 @@ function glowEdges() {
   let raf = 0, px = -1e4, py = -1e4;
   const paint = () => {
     raf = 0;
-    for (const el of els) {
-      const r = el.getBoundingClientRect();
+    const boxes = els.map(el => el.getBoundingClientRect());
+    for (const [k, el] of els.entries()) {
+      const r = boxes[k];
       const near = px > r.left - 80 && px < r.right + 80 && py > r.top - 80 && py < r.bottom + 80;
       el.style.setProperty('--glow-o', near ? '1' : '0');
       if (near) el.style.setProperty('--glow-a', `${(Math.atan2(py - (r.top + r.height / 2), px - (r.left + r.width / 2)) * 180 / Math.PI + 90).toFixed(1)}deg`);

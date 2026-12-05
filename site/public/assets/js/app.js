@@ -2,7 +2,7 @@
 // megulit.com page script: language and theme, the release data behind the download buttons, engine list, changelog.
 import { I18N } from './i18n.js';
 import { MIRROR, downloadSources, formatSize, formatDate, installerDownload, mergeGithub, pickLang, renderMarkdown } from './core.mjs';
-import { atRest, onRest, onVisibleScroll, prepareDecorations, reducedMotion, watchViewport } from './motion.js';
+import { atRest, onRest, oneVideoAtATime, onScrollY, onVisibleScroll, phone, prepareDecorations, reducedMotion, watchViewport } from './motion.js';
 import { kana } from './spell.js';
 import { playIntro, introShown } from './intro.js';
 import { nowPlaying, bgmCredit } from './nowplaying.js';
@@ -350,8 +350,9 @@ const floatSound = () => {
 };
 function videoSrc() {
   const w = Math.max(innerWidth, innerHeight) * Math.min(devicePixelRatio || 1, 2);
-  // a portrait screen (phones) gets the vertical cut of the promo
-  if (innerHeight > innerWidth && video.dataset.psm) return w <= 1400 ? video.dataset.psm : video.dataset.pmd;
+  // a portrait screen gets the vertical cut of the promo; a phone always its 540p file (dimmed behind the title, it
+  // looks the same as 720p and needs about half the decoder memory)
+  if (innerHeight > innerWidth && video.dataset.psm) return phone.matches || w <= 1400 ? video.dataset.psm : video.dataset.pmd;
   // the hero video sits dimmed and grey behind the title: 720p is enough up to 1920 wide (half the decoder memory of 1080p)
   return w <= 900 ? video.dataset.sm : w <= 2200 ? video.dataset.md : video.dataset.lg;
 }
@@ -363,9 +364,10 @@ function startVideo() {
   video.play().catch(() => {});
 }
 // Memory: a video that has been off screen for a few seconds drops its file and decoder (the poster stays, so it
-// looks the same); it loads again from the browser cache when it comes back
+// looks the same); it loads again from the browser cache when it comes back. A phone lets go at once.
 const releaseVideo = v => { if (!v.getAttribute('src')) return; v.dataset.at = String(v.currentTime || 0); v.pause(); v.removeAttribute('src'); v.load(); };
-const releaseLater = (v, ms = 4000) => { clearTimeout(v._rel); v._rel = setTimeout(() => releaseVideo(v), ms); };
+const releaseLater = (v, ms = 4000) => { clearTimeout(v._rel); if (phone.matches) releaseVideo(v); else v._rel = setTimeout(() => releaseVideo(v), ms); };
+oneVideoAtATime();
 if (video) {
   let introDone = false, settle = 0, slow = 0;
   // A visitor who stops moving gets a still hero: 5 s into the rest the video slows to a stop on its current frame,
@@ -588,18 +590,17 @@ if (lightbox && typeof lightbox.showModal === 'function') {
 // Back to top: shows once the first screen is behind you.
 const toTop = $('.to-top');
 if (toTop) {
-  const show = () => toTop.classList.toggle('on', scrollY > innerHeight * .9);
+  const show = (y = scrollY) => toTop.classList.toggle('on', y > innerHeight * .9);
   show();
-  addEventListener('scroll', show, { passive: true });
+  onScrollY(show);
   toTop.addEventListener('click', e => { e.preventDefault(); scrollTo({ top: 0, behavior: reduce ? 'auto' : 'smooth' }); });
 }
 
 // The top bar turns transparent over the hero.
 const topBar = $('.top'), hero = $('.hero');
 if (topBar && hero) {
-  const over = () => topBar.classList.toggle('over', hero.getBoundingClientRect().bottom > topBar.offsetHeight + 8);
-  over();
-  addEventListener('scroll', over, { passive: true });
+  // an observer, not a scroll handler: reading the hero's box on every scroll forced a layout after the other handlers' writes
+  new IntersectionObserver(([entry]) => topBar.classList.toggle('over', entry.isIntersecting), { rootMargin: `-${topBar.offsetHeight + 8}px 0px 0px 0px` }).observe(hero);
 }
 
 // 3D parallax: copy, specimen and the magic circle lean toward the pointer.

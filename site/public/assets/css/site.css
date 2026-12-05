@@ -2124,22 +2124,32 @@ html.spec-on::-webkit-scrollbar { width: 0; height: 0; }
 .qq-web:hover { color: var(--text); }
 @media (prefers-reduced-motion: reduce) { .qq-dialog[open] { animation: none; } }
 
-/* Keep the kana ink in the canvas backing stores. Only the compositor moves a silent layer. */
+/* Floating kana without the song (spell.js). A layer's glyphs ride two lanes, each a screen-sized canvas that the
+   compositor moves from below the screen to above it, half a period apart, so the screen always holds one lane's worth
+   and the glyphs keep rising while the visitor sits still (only a hidden page stops them). Six animations for the whole
+   page, not one per glyph: every running animation costs a style update on each frame the page draws for something
+   else. During a scroll the lanes hold
+   still (the glyphs move with the scroll's parallax then), so a fast swipe does not pay for them. Reduced motion holds the lanes where their delays put them. */
+.kana-float { overflow: hidden; contain: strict; }
+.kana-float[hidden] { display: none; }
+.kana-float .kl { position: absolute; inset: 0; width: 100%; height: 100%; animation: kana-lane 100s linear infinite; }
+.kana-float.kana-scroll .kl { animation-play-state: paused; }
+@keyframes kana-lane {
+  0% { transform: translate3d(0, 100%, 0); } 25% { transform: translate3d(14px, 50%, 0); } 50% { transform: translate3d(0, 0, 0); }
+  75% { transform: translate3d(-14px, -50%, 0); } 100% { transform: translate3d(0, -100%, 0); }
+}
+@media (prefers-reduced-motion: reduce) { .kana-float .kl { animation-play-state: paused; } }
 @media (prefers-reduced-motion: no-preference) {
-  .kana-drift { animation: kana-drift 12s ease-in-out infinite alternate; }
-  .kana-top.kana-drift { animation-duration: 9s; animation-direction: alternate-reverse; }
-  .kana-deep.kana-drift { animation-duration: 18s; }
   .ht-word.ready:not(.on):not(:hover)::before {
     content: ""; position: absolute; inset: 0; pointer-events: none;
     border: 1px solid currentColor; border-radius: inherit; animation: ht-outline 2.2s ease-out infinite;
   }
 }
-@keyframes kana-drift { to { transform: translate3d(.45vw, -.9vh, 0); } }
 @keyframes ht-outline { from { opacity: .55; } 70%, to { opacity: 0; transform: scale(1.07); } }
 
 /* Finite entrances finish normally. Stop decorative loops at their current frame. */
 .decor-rest, .decor-offscreen { --decor-play: paused; }
-.kana-drift, .hero-video, .grain, .c-outer, .c-inner, .c-core, .tk-track,
+.hero-video, .grain, .c-outer, .c-inner, .c-core, .tk-track,
 .orb-ring, .dl-orb::after, .caret, .btn-primary::before, .ht-word.ready::before,
 .ht-play .ht-big, .ht-next i, .ht-box .ht-next i, .ht-down, .ht-hint, .eq i, .np-eq i {
   animation-play-state: var(--decor-play, running) !important;

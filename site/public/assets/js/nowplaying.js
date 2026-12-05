@@ -115,7 +115,9 @@ export function nowPlaying(audio, host, { reduce = false, background = null } = 
     const changes = new MutationObserver(queue);
     changes.observe(box, { attributes: true, attributeFilter: ['hidden'] });
     changes.observe(host, { attributes: true, attributeFilter: ['class'] });
-    for (const name of ['scroll', 'resize']) addEventListener(name, queue, { passive: true });
+    // a floating label is fixed to the screen, so scrolling does not move its strip
+    addEventListener('scroll', () => { if (!host.classList.contains('floating')) queue(); }, { passive: true });
+    addEventListener('resize', queue, { passive: true });
     for (const name of ['animationend', 'transitionend', 'focusin', 'focusout']) host.addEventListener(name, queue);
     document.addEventListener('visibilitychange', queue);
     queue();

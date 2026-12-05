@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Each layer's canvas retains its kana bitmap between size and palette changes. Compositor
-// transforms move the bitmap. Only the playing song needs per-glyph physics and lyric frames.
-import { watchViewport, reducedMotion } from './motion.js';
+// Without the song a layer's glyphs are drawn once onto two lane canvases that a CSS animation carries up the screen on
+// the compositor: the glyphs keep moving while the visitor sits still, no script runs per frame, and the layer's main
+// canvas holds no pixels. The playing song brings that canvas back for per-glyph physics and lyric lines.
+import { onScrollY, watchViewport, reducedMotion, phone } from './motion.js';
 
 const KANA = 'あいうえおかきくけこさしすせそたちつてとなにぬねのはひふへほまみむめもやゆよらりるれろわをん読物語言葉魔導書続空気';
 const FONT = '"Noto Serif JP","Yu Mincho","MeguLit Serif",serif';
@@ -17,7 +18,7 @@ function isDark() {
 function sprite(ch, size, blur, color, { font = FONT, weight = 600, halo = '' } = {}) {
   const pad = Math.ceil(blur * 2.5 + (halo ? size * .25 : 2)), w = Math.ceil(size * 1.25) + pad * 2;
   const c = document.createElement('canvas');
-  const dpr = Math.min(devicePixelRatio || 1, 2);
+  const dpr = Math.min(devicePixelRatio || 1, phone.matches ? 1.5 : 2);
   c.width = c.height = Math.ceil(w * dpr);
   const g = c.getContext('2d');
   g.scale(dpr, dpr);
@@ -36,6 +37,7 @@ function sprite(ch, size, blur, color, { font = FONT, weight = 600, halo = '' } 
 // lyric lines, which the pointer can push around and which settle back into place
 export function kana(canvas, { audio, hero = null, until = null, near = false, deep = false } = {}) {
   const ctx = canvas.getContext('2d');
+  canvas.width = canvas.height = 0;
   const pointer = { x: -1e4, y: -1e4 };
   addEventListener('pointermove', e => { pointer.x = e.clientX; pointer.y = e.clientY; }, { passive: true });
   let dark = isDark(), parts = [], W = 0, H = 0, dpr = 1;
@@ -60,13 +62,54 @@ export function kana(canvas, { audio, hero = null, until = null, near = false, d
   };
   const fit = () => {
     // the near layer holds only large out-of-focus glyphs: half resolution looks the same and needs a quarter of the memory
-    dpr = Math.min(devicePixelRatio || 1, 2) * (near ? .5 : 1);
-    W = innerWidth; H = innerHeight;
-    canvas.width = Math.round(W * dpr); canvas.height = Math.round(H * dpr);
-    const want = near ? Math.max(5, Math.round(Math.min(16, W * H / 80000))) : deep ? Math.max(8, Math.round(Math.min(40, W * H / 32000))) : Math.round(Math.min(90, W * H / 15000));
+    const small = phone.matches;
+    dpr = Math.min(devicePixelRatio || 1, small ? 1.5 : 2) * (near ? .5 : 1);
+    // The canvas box is 100vw x 100vh. On a phone that box keeps its size while the address bar slides in and out
+    // (innerHeight changes on every such scroll), so the bitmap is not reallocated each time.
+    W = canvas.clientWidth || innerWidth; H = canvas.clientHeight || innerHeight;
+    if (canvas.width) { canvas.width = Math.round(W * dpr); canvas.height = Math.round(H * dpr); }
+    // phones: about 70% as many glyphs per screen
+    const area = W * H / (small ? 1.4 : 1);
+    const want = near ? Math.max(small ? 2 : 5, Math.round(Math.min(16, area / 80000))) : deep ? Math.max(small ? 4 : 8, Math.round(Math.min(40, area / 32000))) : Math.round(Math.min(90, area / 15000));
     while (parts.length < want) parts.push(make(parts.length, true));
     parts.length = near || deep ? want : Math.max(want, FOLLOWERS);
+    lay();
   };
+
+  // The floating glyphs: a box with the canvas's place and stacking holding two screen-sized lane canvases, each with
+  // every glyph drawn on it once (the second lane at places of its own), which rise across the screen half a period apart (site.css). Near glyphs rise
+  // faster than far ones. A lane is one leaf layer: glyphs as layers of their own inside a moving lane made every frame
+  // the page drew for something else (a scroll) twice as slow on a throttled phone. Lanes are kept at most 1.5x (the
+  // far, soft layer 1x) and exist only while they show.
+  const float = document.createElement('div');
+  float.className = `${canvas.className} kana-float`;
+  float.setAttribute('aria-hidden', 'true');
+  canvas.after(float);
+  const LANE = near ? 50 : deep ? 140 : 100;   // seconds from below the screen to above it, twice the screen's height
+  function lay() {
+    for (const old of float.children) old.width = old.height = 0;   // a canvas's pixels are only freed late by the GC
+    if (float.hidden) { float.replaceChildren(); return; }
+    const r = Math.min(devicePixelRatio || 1, deep ? 1 : 1.5) * (near ? .5 : 1);
+    float.replaceChildren(...[0, 1].map(k => {
+      const lane = document.createElement('canvas');
+      lane.className = 'kl';
+      lane.width = Math.round(W * r); lane.height = Math.round(H * r);
+      lane.style.animationDuration = `${LANE}s`;
+      lane.style.animationDelay = `${-k * LANE / 2}s`;
+      const g = lane.getContext('2d');
+      g.scale(r, r);
+      for (const p of parts) {
+        // whole glyphs only: one cut at a lane's edge would show where the two lanes meet
+        const m = p.spr.w, x = k ? Math.random() * W : p.x, y = Math.min(H - m / 2, Math.max(m / 2, k ? Math.random() * H : p.y));
+        g.save();
+        g.globalAlpha = p.alpha;
+        g.translate(x, y); g.rotate(k ? -p.rot : p.rot);
+        g.drawImage(p.spr.c, -m / 2, -m / 2, m, m);
+        g.restore();
+      }
+      return lane;
+    }));
+  }
 
   // a theme change re-inks the sprites, keeping each glyph where it is
   const reink = () => {
@@ -74,6 +117,7 @@ export function kana(canvas, { audio, hero = null, until = null, near = false, d
     if (d === dark) return;
     dark = d;
     parts = parts.map(p => { const n = make(p.i, false); n.x = p.x; n.y = p.y; return n; });
+    lay();
     words.forEach(w => { w.spr = tokenSprite(w); });
     refresh();
   };
@@ -107,7 +151,7 @@ export function kana(canvas, { audio, hero = null, until = null, near = false, d
     try { measurer.letterSpacing = track; } catch {}
     const tw = Math.max(t.size * .5, measurer.measureText(t.text).width), pad = Math.ceil(t.blur * 2.5 + t.size * .3);
     const w = Math.ceil(tw + pad * 2), h = Math.ceil(t.size * 1.5 + pad * 2);
-    const c = document.createElement('canvas'), dprS = Math.min(devicePixelRatio || 1, 2);
+    const c = document.createElement('canvas'), dprS = Math.min(devicePixelRatio || 1, phone.matches ? 1.5 : 2);
     c.width = Math.ceil(w * dprS); c.height = Math.ceil(h * dprS);
     const g = c.getContext('2d');
     g.scale(dprS, dprS);
@@ -287,22 +331,24 @@ export function kana(canvas, { audio, hero = null, until = null, near = false, d
 
   let lastY = scrollY, last = 0, raf = 0, visible = false;
   let still = reducedMotion.matches;
-  const live = () => visible && !audio.paused && !still;
+  // a phone keeps its near layer floating while the song plays: three full-screen canvases drawn every frame are too much
+  const live = () => visible && !audio.paused && !still && !(near && phone.matches);
   let heroHeight = 0, untilY = Infinity;
   const measure = () => {
     heroHeight = hero?.offsetHeight || H;
     untilY = until ? until.getBoundingClientRect().top + scrollY : Infinity;
   };
-  const position = () => {
+  const position = (y = scrollY) => {
     if (live()) return;
-    const y = scrollY;
     // On the middle layer most kana fade at the hero and a few remain until the gallery.
-    if (!deep && !near) canvas.style.opacity = String(Math.max(clamp(1 - y / (heroHeight * .85)), .12 * clamp((untilY - y) / (H * .6))));
-    if (!still) canvas.style.translate = `0 ${-Math.atan(y / H) * (near ? 34 : deep ? 9 : 20)}px`;
+    if (!deep && !near) float.style.opacity = String(Math.max(clamp(1 - y / (heroHeight * .85)), .12 * clamp((untilY - y) / (H * .6))));
+    if (!still) float.style.translate = `0 ${-Math.atan(y / H) * (near ? 34 : deep ? 9 : 20)}px`;
   };
   const frame = now => {
     raf = 0;
-    const playing = live();
+    if (!live()) return;
+    // phones draw the song's frames 30 times a second
+    if (last && now - last < 30 && phone.matches) { raf = requestAnimationFrame(frame); return; }
     const dt = Math.min(.05, last ? (now - last) / 1000 : .016); last = now;
     const dy = scrollY - lastY; lastY = scrollY;
     const heroVis = clamp(1 - scrollY / (heroHeight * .85));
@@ -312,19 +358,17 @@ export function kana(canvas, { audio, hero = null, until = null, near = false, d
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.clearRect(0, 0, W, H);
     for (const p of parts) {
-      const vis = !playing || deep ? 1 : near ? Math.max(heroVis, .85) : p.follower ? Math.max(heroVis, .75 * followVis) : heroVis;
+      const vis = deep ? 1 : near ? Math.max(heroVis, .85) : p.follower ? Math.max(heroVis, .75 * followVis) : heroVis;
       // the pointer pushes near glyphs more than far ones
       const dx = p.x - pointer.x, dyp = p.y - pointer.y, d2 = dx * dx + dyp * dyp;
-      if (playing && d2 < 150 * 150) { const d = Math.sqrt(d2) || 1, f = (1 - d / 150) * 700 * (.3 + p.z); p.vx += dx / d * f * dt; p.vy += dyp / d * f * dt; }
-      if (playing) {
-        p.vx *= .95; p.vy += (-(4 + p.z * 14) - p.vy) * .02;
-        p.sway += dt * (.4 + p.z * .5);
-        p.x += (p.vx + Math.sin(p.sway) * 6) * dt;
-        p.y += p.vy * dt - dy * (.25 + p.z * .9);              // parallax: near glyphs slide past faster
-        p.rot += p.vr * dt;
-        p.vr += dy * .0016 * (.3 + p.z) * (p.i % 2 ? 1 : -1);   // a quick scroll gives them a spin
-        p.vr *= .985;
-      }
+      if (d2 < 150 * 150) { const d = Math.sqrt(d2) || 1, f = (1 - d / 150) * 700 * (.3 + p.z); p.vx += dx / d * f * dt; p.vy += dyp / d * f * dt; }
+      p.vx *= .95; p.vy += (-(4 + p.z * 14) - p.vy) * .02;
+      p.sway += dt * (.4 + p.z * .5);
+      p.x += (p.vx + Math.sin(p.sway) * 6) * dt;
+      p.y += p.vy * dt - dy * (.25 + p.z * .9);              // parallax: near glyphs slide past faster
+      p.rot += p.vr * dt;
+      p.vr += dy * .0016 * (.3 + p.z) * (p.i % 2 ? 1 : -1);   // a quick scroll gives them a spin
+      p.vr *= .985;
       p.pop = p.pop ? p.pop + (1 - p.pop) * Math.min(1, dt * 6) : 1;
       const m = p.spr.w * p.pop;
       if (p.y < -m) { p.y = H + m * .5; p.x = Math.random() * W; }
@@ -340,25 +384,41 @@ export function kana(canvas, { audio, hero = null, until = null, near = false, d
       ctx.restore();
     }
     // lyric lines: on the hero they show on the sky layer (the hero covers the bottom one), below it on the bottom layer
-    if (playing && words.length) drawWords(now, dt, dy, deep ? 1 - heroVis : near ? 0 : heroVis);
-    if (playing) raf = requestAnimationFrame(frame);
+    if (words.length) drawWords(now, dt, dy, deep ? 1 - heroVis : near ? 0 : heroVis);
+    raf = requestAnimationFrame(frame);
   };
   const refresh = () => {
     cancelAnimationFrame(raf);
     raf = 0; last = 0; lastY = scrollY;
     still = reducedMotion.matches;
-    canvas.classList.toggle('kana-drift', !still && !live());
-    canvas.style.translate = '';
-    canvas.style.opacity = '';
+    const playing = live();
+    // the full-screen bitmap exists only while the song plays; the floating glyphs stand in for it otherwise
+    if (playing && !canvas.width) { canvas.width = Math.round(W * dpr); canvas.height = Math.round(H * dpr); }
+    else if (!playing && canvas.width) canvas.width = canvas.height = 0;
+    if (float.hidden !== playing || !playing && !float.childElementCount) { float.hidden = playing; lay(); }
+    float.style.translate = '';
+    float.style.opacity = '';
     position();
-    if (visible) frame(performance.now());
+    if (playing) frame(performance.now());
   };
-  const resize = () => { fit(); measure(); refresh(); };
-  resize();
+  const resize = () => {
+    const d = Math.min(devicePixelRatio || 1, phone.matches ? 1.5 : 2) * (near ? .5 : 1);
+    if (canvas.clientWidth !== W || canvas.clientHeight !== H || d !== dpr) fit();
+    measure(); refresh();
+  };
+  fit(); measure(); refresh();
   watchViewport(canvas, seen => { visible = seen; refresh(); });
   addEventListener('resize', resize);
   if (until) new ResizeObserver(() => { measure(); position(); }).observe(document.body);
-  addEventListener('scroll', position, { passive: true });
+  // the lanes hold still while the page scrolls and rise again a quarter second after it stops (site.css)
+  let settle = 0;
+  const settled = () => float.classList.remove('kana-scroll');
+  onScrollY(y => {
+    position(y);
+    float.classList.add('kana-scroll');
+    clearTimeout(settle);
+    settle = setTimeout(settled, 250);
+  });
   audio.addEventListener('play', refresh);
   audio.addEventListener('pause', () => { words = []; refresh(); });
   reducedMotion.addEventListener('change', refresh);

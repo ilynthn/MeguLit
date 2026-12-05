@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Visibility belongs to the page, even for media which the intersection observer last saw on screen.
 export const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
+// Phones and tablets: a touch screen without hover. They get fewer layers, smaller bitmaps and one video at a time.
+export const phone = matchMedia('(hover: none) and (pointer: coarse)');
 
 export function watchViewport(element, update, threshold = 0) {
   let seen = false, previous;
@@ -38,6 +40,30 @@ export function onVisibleScroll(element, paint) {
       raf = 0;
     }
   });
+}
+
+// Scroll position for handlers that need nothing else: read once per displayed frame, before any of them writes,
+// and handed to each. Reading scrollY in a scroll handler after another handler changed a style forces a layout.
+const scrollUsers = new Set();
+let scrollFrame = 0;
+const scrollTick = () => { scrollFrame = 0; const y = scrollY; for (const use of scrollUsers) use(y); };
+export function onScrollY(use) {
+  if (!scrollUsers.size) addEventListener('scroll', () => { if (!scrollFrame) scrollFrame = requestAnimationFrame(scrollTick); }, { passive: true });
+  scrollUsers.add(use);
+}
+
+// Phones decode one video at a time: a video that starts playing stops every other one and lets go of its file and
+// decoder (the poster stays, and the position is kept for when it plays again).
+export function oneVideoAtATime() {
+  document.addEventListener('play', e => {
+    if (!phone.matches || !(e.target instanceof HTMLVideoElement)) return;
+    for (const v of document.querySelectorAll('video[src]')) {
+      if (v === e.target) continue;
+      clearTimeout(v._rel);
+      v.dataset.at = String(v.currentTime || 0);
+      v.pause(); v.removeAttribute('src'); v.load();
+    }
+  }, true);
 }
 
 // The visitor is at rest after 3 s without pointer, key or scroll input, and whenever the page is hidden.
