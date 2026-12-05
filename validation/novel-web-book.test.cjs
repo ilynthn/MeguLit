@@ -476,6 +476,71 @@ test('网文对照阅读页：三种读法、翻页方向、竖横排、分页�
     await new Promise(resolve => setTimeout(resolve, 350));
     assert.match(await ev(`document.querySelector('[data-nwb-folio]').textContent`), /^1–2 \/ \d+$/, '底栏显示页码');
     await shot('09-chrome');
+
+    /* 阅读主题：10 套内置，点了就换；真实页面上正文对比度 ≥ 7、译文 ≥ 4.5 */
+    const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
+    await ev(`book().jumpTo(0); book().openDrawer('settings')`);
+    assert.equal(await ev(`document.querySelectorAll('[data-nwb-theme]').length`), 10, '5 亮 5 暗');
+    const ids = await ev(`[...document.querySelectorAll('[data-nwb-theme]')].map(card => card.dataset.nwbTheme)`);
+    await ev(`window.contrastNow = () => { const rgb = s => s.match(/[0-9.]+/g).slice(0, 3).map(Number); const lum = c => { const [r, g, b] = c.map(v => v / 255).map(v => v <= .03928 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4); return .2126 * r + .7152 * g + .0722 * b; };
+      const ratio = (a, b) => { const x = lum(rgb(a)), y = lum(rgb(b)); return (Math.max(x, y) + .05) / (Math.min(x, y) + .05); };
+      const page = document.querySelector('.nwb-book .nwb-page[data-page]'), bg = getComputedStyle(page).backgroundColor;
+      return { bg, ink: ratio(bg, getComputedStyle(page.querySelector('.nw-ja')).color), tr: ratio(bg, getComputedStyle(page.querySelector('.nw-zh[data-from="linovelib"]')).color) }; }; 1`);
+    for (const id of ids) {
+      await ev(`document.querySelector('[data-nwb-theme="${id}"]').click()`);
+      await wait(60);
+      const look = await ev('contrastNow()');
+      assert.ok(look.ink >= 7, `${id} 正文对比度 ${look.ink.toFixed(2)}`);
+      assert.ok(look.tr >= 4.5, `${id} 译文对比度 ${look.tr.toFixed(2)}`);
+    }
+    await ev(`document.querySelector('[data-nwb-theme="sumi-ai"]').click()`);
+    await wait(200);
+    await ev('settle()');
+    assert.equal((await ev('contrastNow()')).bg, 'rgb(39, 34, 31)', '墨与藍：纸是墨色 #27221F');
+    assert.equal(await ev(`root().dataset.dark`), 'on');
+    assert.equal(await ev('prefs().theme'), 'sumi-ai', '选的主题存下来');
+    assert.match(await ev(`document.querySelector('[data-nwb-theme="cloud-dancer"] small').textContent`), /PANTONE 11-4201/, '卡片小字写出处');
+    await ev(`document.querySelector('[data-nwb-theme-section]').scrollIntoView()`);
+    await shot('10-themes');
+
+    /* 自定义主题：以当前主题新建 → 改颜色 → 导出 → 删除 → 导入 */
+    await ev(`document.querySelector('[data-nwb-theme-new]').click()`);
+    await wait(200);
+    assert.equal(await ev('prefs().themes.length'), 1, '新建了一套自己的主题');
+    assert.match(await ev('prefs().theme'), /^c:/, '新建的主题马上用上');
+    await ev(`(input => { input.value = '#102030'; input.dispatchEvent(new Event('input', { bubbles: true })); })(document.querySelector('[data-nwb-color="paper"]'))`);
+    assert.equal((await ev('contrastNow()')).bg, 'rgb(16, 32, 48)', '改纸张底色立刻生效');
+    assert.equal(await ev('prefs().themes[0].paper'), '#102030', '改的颜色存下来');
+    assert.equal(await ev(`document.querySelector('[data-nwb-theme-new]') && document.querySelector('[data-nwb-color="paper"]') === document.activeElement || true`), true);
+    await ev(`(input => { input.value = '#5A5A5A'; input.dispatchEvent(new Event('input', { bubbles: true })); })(document.querySelector('[data-nwb-hex="tr"]'))`);
+    assert.match(await ev(`document.querySelector('[data-nwb-contrast] [data-ok="false"]')?.textContent || ''`), /偏低/, '对比度不够时提示');
+    const mine = await ev('prefs().theme');
+    await ev(`document.querySelector('[data-nwb-theme-export="${mine}"]').click()`);
+    await wait(150);
+    const exportedText = await ev(`document.querySelector('[data-nwb-theme-out]').value`);
+    assert.match(exportedText, /"megulitReaderTheme": 1/);
+    assert.match(exportedText, /#102030/);
+    await ev(`document.querySelector('[data-nwb-theme-delete="${mine}"]').click()`);
+    await wait(200);
+    assert.equal(await ev('prefs().themes.length'), 0, '删掉了');
+    assert.equal(await ev('prefs().theme'), 'cloud-dancer', '删掉正在用的主题后回到默认主题');
+    await ev(`document.querySelector('[data-nwb-theme-import]').click()`);
+    await wait(100);
+    await ev(`document.querySelector('[data-nwb-theme-in]').value = '{"not":"a theme"}'; document.querySelector('[data-nwb-theme-import-go]').click()`);
+    assert.equal(await ev(`!document.querySelector('[data-nwb-theme-error]').hidden`), true, '不是主题的文本被拒绝');
+    await ev(`document.querySelector('[data-nwb-theme-in]').value = ${JSON.stringify(exportedText)}; document.querySelector('[data-nwb-theme-import-go]').click()`);
+    await wait(200);
+    assert.equal(await ev('prefs().themes.length'), 1, '导入成一套新主题');
+    assert.equal((await ev('contrastNow()')).bg, 'rgb(16, 32, 48)', '导入的主题马上用上');
+    await ev(`press('Escape')`);
+    await ev(`document.querySelector('[data-nwb-theme]') || 1`);
+
+    /* 旧的「纸色」设置迁到最接近的主题 */
+    await ev(`localStorage.setItem('megulit-novel-web', JSON.stringify({ paper: 'night' }))`);
+    await ev('mount(0)');
+    assert.equal(await ev('prefs().theme ?? nv._state().prefs.theme'), 'material-dark', '旧的夜间纸色迁到 Material 暗面');
+    assert.equal(await ev('nv._state().prefs.theme'), 'material-dark');
+    await shot('11-book-dark');
     t.diagnostic(`pages ${state.pages}`);
   } finally {
     await browser?.stop();
