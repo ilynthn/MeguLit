@@ -44,6 +44,7 @@ class Reader{
   else if(message.gameProcessId){const identity=String(message.gameProcessId)+'|'+visualBirth;if(identity!==this.visualIdentity){Reader.prototype.clearGameVisuals.call(this);this.visualIdentity=identity;}}
   /* Alt+M binds the window in front (services/bind-hotkey.cjs); it no longer opens or closes the home window */
   if(typeof message.hookGaveUp==='boolean')this.syncDialogSurface();
+  if(message.type==='hotkeyTaken'){const keys=require('../core/hotkeys.cjs');if(keys.setTaken(message.taken))keys.publishPages(this.gal.folder,{emit:(e,d)=>this.emit(e,d)});return;}
   if(message.type==='bindHotkey'){require('./bind-hotkey.cjs').request(this,message,e=>this.emit('reader-event',e),this.uiLanguage());return;}
   if(this.hotkeyBind&&(message.type==='bound'||message.type==='error'))require('./bind-hotkey.cjs').follow(this,message,e=>this.emit('reader-event',e),this.uiLanguage());
   if(message.type==='ready'||Array.isArray(message.windows))require('./bind-hotkey.cjs').startupScan(this,message,e=>this.emit('reader-event',e),this.uiLanguage(),()=>{const db=openStore(this.root);try{return db.prepare("SELECT id,title,executable FROM games WHERE removed_at IS NULL AND executable<>''").all();}finally{db.close();}});

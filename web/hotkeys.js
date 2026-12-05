@@ -13,7 +13,11 @@
 })(typeof globalThis!=='undefined'?globalThis:this,function(root){
  'use strict';
  const ACTIONS=['bind','menu','cover','log','follow'];
- const DEFAULTS={bind:'Alt+M',menu:'Alt+T',cover:'Alt+H',log:'Alt+L',follow:'Alt+R'};
+ /* 2026-12-06 (owner's PC: Alt+R could not be registered, the NVIDIA overlay holds it): no default is a key the usual overlays,
+    recorders and chat apps take by default: NVIDIA App / GeForce Experience (Alt+Z overlay, Alt+R statistics, Alt+F1/F2/F3/F9/F10,
+    Alt+Shift+F10, Ctrl+Alt+M), AMD Adrenalin (Alt+R, Alt+Z), Xbox Game Bar (Win+G, Win+Alt+...), Steam (Shift+Tab, F12),
+    Discord (Shift+`, Ctrl+Shift+M/D), WeChat / QQ screenshots (Alt+A, Ctrl+Alt+A). 回到原文位置 was Alt+R; it is Alt+B (back). */
+ const DEFAULTS={bind:'Alt+M',menu:'Alt+T',cover:'Alt+H',log:'Alt+L',follow:'Alt+B'};
  const NAMES={
   bind:{zh:'绑定窗口',en:'Bind window',ja:'ウィンドウ割り当て'},
   menu:{zh:'开关菜单',en:'Toggle menu',ja:'メニュー開閉'},
@@ -134,13 +138,18 @@
  const off={zh:'未设置',en:'Not set',ja:'未設定'};
 
  /* the live set in a page (the Alt+T menu, the main window): set by the service, read by every hint */
- let current=clean(null);
+ let current=clean(null),taken=[];
  const listeners=new Set();
- function set(bindings){const next=clean(bindings);const changed=ACTIONS.some(a=>next[a]!==current[a]);current=next;if(!changed)return false;
+ /* takenNow: the actions whose key another program holds (GalWindowBridge could not register it; core/hotkeys.cjs passes the list
+    on). Left out, the last list stays. */
+ function set(bindings,takenNow){const next=clean(bindings),list=Array.isArray(takenNow)?ACTIONS.filter(a=>takenNow.includes(a)):taken;
+  const changed=ACTIONS.some(a=>next[a]!==current[a])||list.join()!==taken.join();current=next;taken=list;if(!changed)return false;
   for(const fn of [...listeners])try{fn(current);}catch(e){}
   try{if(root&&typeof root.dispatchEvent==='function'&&typeof root.CustomEvent==='function'){root.dispatchEvent(new root.CustomEvent('megu-hotkeys',{detail:{...current}}));root.dispatchEvent(new root.CustomEvent('megulit-hotkeys-changed',{detail:{...current}}));}}catch(e){}
   return true;}
  const get=action=>action?current[action]:{...current};
+ /* the action's key is held by another program, so pressing it does nothing in MeguLit */
+ const isTaken=action=>!!current[action]&&taken.includes(action);
  const pageLang=()=>{try{return root.__megulitI18n&&root.__megulitI18n.get?root.__megulitI18n.get():(root.document&&root.document.documentElement.lang)||'zh';}catch(e){return 'zh';}};
  /* THE function for hints: the current key of an action as people read it; '未设置' when it has none */
  function display(action,lang){const l=lang||pageLang();const v=current[action];return v?label(v,l):off[lang2(l)];}
@@ -151,5 +160,5 @@
  const onChange=fn=>{listeners.add(fn);return()=>listeners.delete(fn);};
 
  return {ACTIONS,DEFAULTS,SCOPE,parse,format,normalize,check,warning,clean,conflict,nativeSpec,fromKeyboard,fromMouse,label,actionName,
-  set,get,display,localize,localizeWith,onChange,keyOf};
+  set,get,isTaken,display,localize,localizeWith,onChange,keyOf};
 });

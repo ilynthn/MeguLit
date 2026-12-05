@@ -2,7 +2,7 @@
 'use strict';
 /* QQ 2026-12-05: 「这种情况能不能默认我上次放的位置呀，我好像没有找到修改位置，然后可以搞个快捷键恢复跟随原位置」. Dragging the subtitles
    (Alt+T 校准 → 拖动文本框) already keeps the place with the game; what was missing is a key back to the game's own text place. The
-   hotkey set gets 回到原文位置 (Alt+R by default, changeable in the 热键 panel, held only while the bound game is in front); the bridge
+   hotkey set gets 回到原文位置 (Alt+B by default since 2026-12-06, Alt+R before, changeable in the 热键 panel, held only while the bound game is in front); the bridge
    sends followHotkey and the reader does what the calibration buttons do. Replayed through the whole reader page in headless Edge. */
 const {openAppPage} = require('./helpers/edge-page-ready.cjs');
 const test = require('node:test'), assert = require('node:assert/strict'), fs = require('node:fs'), path = require('node:path');
@@ -11,12 +11,12 @@ const {startWeb} = require('./library-views-perf.cjs');
 const H = require('../web/hotkeys.js');
 
 test('回到原文位置 is a hotkey like the others, in three languages, held while the game is in front', () => {
-  assert.equal(H.clean({}).follow, 'Alt+R');
+  assert.equal(H.clean({}).follow, 'Alt+B');
   assert.equal(H.SCOPE.follow, 'game');
   assert.deepEqual(['zh', 'en', 'ja'].map(l => H.actionName('follow', l)), ['回到原文位置', 'Back to the game text position', '元の文字位置に戻す']);
   const spec = H.nativeSpec({});
-  assert.deepEqual([spec.followMods, spec.followKey, spec.followMouse], [1, 0x52, 0]);
-  assert.equal(H.clean({follow: 'Alt+T'}).follow, 'Alt+R', 'a key another action keeps is refused');
+  assert.deepEqual([spec.followMods, spec.followKey, spec.followMouse], [1, 0x42, 0]);
+  assert.equal(H.clean({follow: 'Alt+T'}).follow, 'Alt+B', 'a key another action keeps is refused');
   assert.match(fs.readFileSync(path.join(__dirname, '..', 'core', 'gal-native.cjs'), 'utf8'), /message\.type === 'followHotkey'/, 'the bridge event reaches the page');
 });
 

@@ -12,17 +12,20 @@
    record:'按下按键或鼠标键…（Esc 取消）',reset:'恢复默认',clear:'清除',off:'未设置',saved:'已保存，立即生效',
    conflict:'和「{a}」冲突了：先给「{a}」换一个键',reserved:'这是 Windows 自己的快捷键，不能用',modifier:'键盘键要加 Ctrl、Alt 或 Win；鼠标中键要加修饰键',invalid:'这个键不能用',failed:'没保存成功，稍后再试',
    system:'提醒：这也是 Windows 或常用软件的快捷键，按下时那边就不会响应了',game:'提醒：不少游戏自己用这个键（存档、全屏、跳过等），游戏里按下会先被 MeguLit 用掉',mouse:'提醒：游戏窗口在前面时，这个鼠标键只给 MeguLit 用，游戏收不到',
-   scopeGlobal:'任何时候',scopeGame:'游戏在前面时',defaultIs:'默认 {k}'},
+   scopeGlobal:'任何时候',scopeGame:'游戏在前面时',defaultIs:'默认 {k}',
+   taken:'这个键被其他程序占用了（常见的是显卡覆盖层、录屏或聊天软件），按下去 MeguLit 收不到，请换一个'},
   en:{title:'Hotkeys',note:'Click a key box, then press the keys or mouse button you want. Side buttons work alone; the middle button needs Ctrl / Alt / Shift. Mouse buttons only work while the game window is in front.',
    record:'Press keys or a mouse button… (Esc cancels)',reset:'Default',clear:'Clear',off:'Not set',saved:'Saved; works now',
    conflict:'Already used by “{a}”: give “{a}” another key first',reserved:'Windows keeps this shortcut for itself',modifier:'Keyboard keys need Ctrl, Alt or Win; the middle button needs a modifier',invalid:'This key cannot be used',failed:'Could not save; try again',
    system:'Note: Windows or common apps use this shortcut too; they will not see it while MeguLit has it',game:'Note: many games use this key themselves (save, full screen, skip…); in the game MeguLit takes it first',mouse:'Note: while the game is in front this button goes to MeguLit only, not to the game',
-   scopeGlobal:'Anywhere',scopeGame:'While the game is in front',defaultIs:'Default {k}'},
+   scopeGlobal:'Anywhere',scopeGame:'While the game is in front',defaultIs:'Default {k}',
+   taken:'Another program already uses this key (often a graphics overlay, recorder or chat app), so MeguLit never gets it: pick another'},
   ja:{title:'ホットキー',note:'キー欄をクリックしてから、使いたいキーの組み合わせかマウスボタンを押してください。サイドボタンは単独で、ホイールクリックは Ctrl / Alt / Shift と一緒に使えます。マウスボタンはゲームのウィンドウが前面のときだけ有効です。',
    record:'キーかマウスボタンを押してください…（Esc で取り消し）',reset:'既定に戻す',clear:'解除',off:'未設定',saved:'保存しました。すぐ有効になります',
    conflict:'「{a}」と重なっています。先に「{a}」を別のキーにしてください',reserved:'Windows 自身のショートカットなので使えません',modifier:'キーボードのキーは Ctrl・Alt・Win と組み合わせてください。ホイールクリックも修飾キーが必要です',invalid:'このキーは使えません',failed:'保存できませんでした。もう一度お試しください',
    system:'注意：Windows やよく使うアプリのショートカットでもあります。MeguLit が使っている間はそちらに届きません',game:'注意：多くのゲームが自分で使うキーです（セーブ・全画面・スキップなど）。ゲーム中は MeguLit が先に使います',mouse:'注意：ゲームが前面のとき、このボタンは MeguLit だけが使い、ゲームには届きません',
-   scopeGlobal:'いつでも',scopeGame:'ゲームが前面のとき',defaultIs:'既定 {k}'}};
+   scopeGlobal:'いつでも',scopeGame:'ゲームが前面のとき',defaultIs:'既定 {k}',
+   taken:'このキーは他のプログラム（グラフィックのオーバーレイ、録画・チャットソフトなど）に使われていて、MeguLit に届きません。別のキーにしてください'}};
  const L=lang=>{const l=String(lang||'zh').slice(0,2);return l==='en'||l==='ja'?l:'zh';};
  const w=(lang,k,v)=>{let s=(W[L(lang)]||W.zh)[k]||W.zh[k]||k;for(const [a,x] of Object.entries(v||{}))s=s.split('{'+a+'}').join(x);return s;};
  const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;','\'':'&#39;'})[c]);
@@ -56,13 +59,15 @@
      '<button type="button" class="megu-hotkeys-small" data-clear="'+a+'"'+(v?'':' disabled')+'>'+esc(w(l,'clear'))+'</button>'+
      '<button type="button" class="megu-hotkeys-small" data-reset="'+a+'"'+(v===H.DEFAULTS[a]?' disabled':'')+'>'+esc(w(l,'reset'))+'</button>'+
      '<p class="megu-hotkeys-msg" role="status" aria-live="polite"></p></div>';}).join('');
+   /* 2026-12-06 (owner's PC: Alt+R did nothing, the NVIDIA overlay holds it): a key another program holds says so on its row */
+   for(const a of H.ACTIONS)if(H.isTaken(a))say(a,'error',w(l,'taken'));
   }
   const row=a=>box.querySelector('.megu-hotkeys-row[data-action="'+a+'"]');
   function say(a,level,text){const p=row(a)&&row(a).querySelector('.megu-hotkeys-msg');if(!p)return;p.textContent=text||'';p.dataset.level=level||'';}
   async function commit(a,value){
    const l=lang();
    if(value!==null){const j=judge(bindings,a,value,l);if(!j.ok){paint();say(a,'error',j.text);return false;}}
-   try{const state=await o.save({[a]:value});bindings=H.clean(state&&state.bindings);H.set(bindings);paint();
+   try{const state=await o.save({[a]:value});bindings=H.clean(state&&state.bindings);H.set(bindings,state&&state.taken);paint();
     const note=value?H.warning(bindings[a]):'';say(a,note?'warn':'ok',note?w(l,note):w(l,'saved'));return true;}
    catch(error){paint();say(a,'error',errorText(error,l));return false;}
   }
@@ -99,7 +104,7 @@
   const offKeys=H.onChange(next=>{if(recording)return;bindings={...next};paint();}),offLang=onLangChange(()=>{if(!recording)paint();});
   const off=()=>{offKeys();offLang();};
   paint();
-  Promise.resolve(o.load&&o.load()).then(state=>{if(state&&state.bindings){H.set(state.bindings);bindings=H.get();paint();}}).catch(()=>{});
+  Promise.resolve(o.load&&o.load()).then(state=>{if(state&&state.bindings){H.set(state.bindings,state.taken);bindings=H.get();paint();}}).catch(()=>{});
   return {element:box,refresh:paint,destroy(){if(stopRecording)stopRecording();off();box.remove();},record};
  }
  /* the page language changed (the reader's i18n sets <html lang>): repaint what was written in the old one */

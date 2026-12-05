@@ -40,10 +40,10 @@ const invoke=(command,args={})=>{
 };
 window.__megulitInvoke=invoke;window.__megulitNativeInvoke=invoke;window.__megulitOverlayRoute=()=>{};
 function appearance(p){const light=p.themeMode==='light',values={'--theme-primary':p.accent||'#ad1539','--theme-background':light?'#f5f5f7':p.themeMode==='black'?'#08090c':'#14161b','--theme-surface':light?'#ffffff':'#24272e','--theme-border':light?'#d5d6de':'#393e49','--theme-text':light?'#252832':'#f3f3f5','--theme-textSecondary':light?'#626878':'#adb1bc'};for(const[key,value]of Object.entries(values))document.documentElement.style.setProperty(key,value);document.documentElement.style.colorScheme=light?'light':'dark';if(p.fontFamily)document.documentElement.style.fontFamily='"'+String(p.fontFamily).replace(/["\\;{}]/g,'')+'",sans-serif';}
-api('hotkeys_get').then(state=>window.MeguHotkeys?.set(state?.bindings)).catch(()=>{});
+api('hotkeys_get').then(state=>window.MeguHotkeys?.set(state?.bindings,state?.taken)).catch(()=>{});
 /* 主程序发给阅读层的事件里，和游戏无关的几种这里也要听：外观、语言、热键、生词状态、收藏句子 */
 function event(message){const b=window.__megulitChinese;if(!message||!b)return;
- if(message.type==='hotkeys'){window.MeguHotkeys?.set(message.bindings);return;}
+ if(message.type==='hotkeys'){window.MeguHotkeys?.set(message.bindings,message.taken);return;}
  if(message.type==='word-status-changed'){dispatchEvent(new Event('megulit-word-status-changed'));return;}
  if(message.type==='sentence-saved'){dispatchEvent(new Event('megulit-sentences-changed'));return;}
  if(message.type==='appearance'){appearance(message.preferences);return;}

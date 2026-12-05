@@ -20,19 +20,19 @@ test('the hotkeys are kept in data/config/hotkeys.json and read back',()=>{
  const store=load('core/hotkeys.cjs');assert.ok(!store.loadError,'core/hotkeys.cjs loads: '+(store.loadError&&store.loadError.message));
  const root=tempRoot();
  try{
-  assert.deepStrictEqual(store.read(cfg(root)),{bind:'Alt+M',menu:'Alt+T',cover:'Alt+H',log:'Alt+L',follow:'Alt+R'},'nothing saved: the keys MeguLit always had');
+  assert.deepStrictEqual(store.read(cfg(root)),{bind:'Alt+M',menu:'Alt+T',cover:'Alt+H',log:'Alt+L',follow:'Alt+B'},'nothing saved: the keys MeguLit always had');
   const saved=store.save(cfg(root),{menu:'ctrl + shift + k',cover:'MouseX1'});
   assert.strictEqual(saved.menu,'Ctrl+Shift+K','written the one way');
   assert.strictEqual(saved.cover,'MouseX1','a side button alone is a key');
   const disk=JSON.parse(fs.readFileSync(path.join(root,'data','config','hotkeys.json'),'utf8'));
   assert.strictEqual(disk.menu,'Ctrl+Shift+K');
-  assert.deepStrictEqual(store.read(cfg(root)),{bind:'Alt+M',menu:'Ctrl+Shift+K',cover:'MouseX1',log:'Alt+L',follow:'Alt+R'},'read back after a restart');
+  assert.deepStrictEqual(store.read(cfg(root)),{bind:'Alt+M',menu:'Ctrl+Shift+K',cover:'MouseX1',log:'Alt+L',follow:'Alt+B'},'read back after a restart');
   assert.strictEqual(store.save(cfg(root),{log:''}).log,'','a key can be switched off');
   assert.strictEqual(store.save(cfg(root),{menu:null}).menu,'Alt+T','恢复默认');
   assert.strictEqual(store.save(cfg(root),{bind:'Ctrl+MouseMiddle'}).bind,'Ctrl+MouseMiddle','the middle button with a modifier');
   /* a broken file is not the end: every action falls back to its default */
   fs.writeFileSync(path.join(root,'data','config','hotkeys.json'),'{"menu":"Nope+?","cover":42}');
-  assert.deepStrictEqual(store.read(cfg(root)),{bind:'Alt+M',menu:'Alt+T',cover:'Alt+H',log:'Alt+L',follow:'Alt+R'});
+  assert.deepStrictEqual(store.read(cfg(root)),{bind:'Alt+M',menu:'Alt+T',cover:'Alt+H',log:'Alt+L',follow:'Alt+B'});
  }finally{fs.rmSync(root,{recursive:true,force:true});}
 });
 
@@ -115,7 +115,7 @@ test('a save reaches the bridge and every page at once',()=>{
   store.save(cfg(root),{menu:'Alt+K'});
   store.publish(cfg(root),{reader:{gal:{send:m=>sent.push(m)}},emit:(channel,m)=>events.push([channel,m])});
   assert.strictEqual(sent.length,1);assert.strictEqual(sent[0].type,'hotkeys');assert.strictEqual(sent[0].menuKey,0x4B);
-  assert.deepStrictEqual(events,[['reader-event',{type:'hotkeys',bindings:{bind:'Alt+M',menu:'Alt+K',cover:'Alt+H',log:'Alt+L',follow:'Alt+R'}}]]);
+  assert.deepStrictEqual(events,[['reader-event',{type:'hotkeys',bindings:{bind:'Alt+M',menu:'Alt+K',cover:'Alt+H',log:'Alt+L',follow:'Alt+B'},taken:[]}]]);
  }finally{fs.rmSync(root,{recursive:true,force:true});}
 });
 

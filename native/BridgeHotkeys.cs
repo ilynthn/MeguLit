@@ -25,7 +25,7 @@ public static class BridgeHotkeys {
     [DllImport("user32.dll")] static extern bool UnregisterHotKey(IntPtr h,int id);
     [DllImport("user32.dll")] static extern short GetAsyncKeyState(int key);
     static BridgeHotkeys(){Defaults();}
-    public static void Defaults(){Set(Menu,1,0x54,0);Set(Cover,1,0x48,0);Set(Bind,1,0x4D,0);Set(Log,1,0x4C,0);Set(Follow,1,0x52,0);}
+    public static void Defaults(){Set(Menu,1,0x54,0);Set(Cover,1,0x48,0);Set(Bind,1,0x4D,0);Set(Log,1,0x4C,0);Set(Follow,1,0x42,0);}
     static void Set(int i,uint mods,uint key,uint mouse){Mods[i]=mods;Keys[i]=key;Mouse[i]=mouse;}
     /* a keyboard key: Alt (1), Ctrl (2) or Win (8), maybe Shift (4), plus one key that is not itself a modifier */
     internal static bool KeyValid(uint mods,uint key){return key>=0x08&&key<=0xFE&&key!=0x10&&key!=0x11&&key!=0x12&&key!=0x5B&&key!=0x5C&&key!=0xA0&&key!=0xA1&&key!=0xA2&&key!=0xA3&&key!=0xA4&&key!=0xA5&&(mods&~15u)==0&&(mods&11u)!=0;}
@@ -49,6 +49,11 @@ public static class BridgeHotkeys {
     public static bool SlotOk(int i){return Ok[i];}
     public static bool SlotHeld(int i){return i>=0&&i<3&&HeldKeys[i]!=0;}
     public static bool AllOk{get{return Ok[0]&&Ok[1]&&Ok[2];}}
+    /* 2026-12-06 (owner's PC: Alt+R did nothing, the NVIDIA overlay holds it): the actions whose key another program holds, by name
+       (web/hotkeys.js ACTIONS): menu / cover / bind that RegisterHotKey could not take, and the log / follow keys whose last try
+       failed (logTaken / followTaken from GalWindowBridge). The hotkeys panel says so on their rows. */
+    internal static string[] Taken(bool noHotkeys,bool logTaken,bool followTaken){var list=new List<string>();if(noHotkeys)return list.ToArray();
+        for(int i=0;i<3;i++)if(!Ok[i])list.Add(Names[i]);if(logTaken)list.Add(Names[Log]);if(followTaken)list.Add(Names[Follow]);return list.ToArray();}
     /* (un)registers menu / cover / bind to match the wanted keys; true when anything changed. Called on the bridge's main thread,
        which owns the WM_HOTKEY messages */
     public static bool ApplyGlobal(bool noHotkeys){
@@ -68,7 +73,7 @@ public static class BridgeHotkeys {
     /* the log key for BacklogHotkeyTick: its keyboard key, or none */
     public static uint LogMods{get{return Keys[Log]!=0?Mods[Log]:0;}}
     public static uint LogKey{get{return Keys[Log];}}
-    /* 2026-12-06 (QQ: 「搞个快捷键恢复跟随原位置」) the follow key (回到原文位置, Alt+R by default) is held like the log key: only while the
+    /* 2026-12-06 (QQ: 「搞个快捷键恢复跟随原位置」) the follow key (回到原文位置, Alt+B by default) is held like the log key: only while the
        bound game is in front (GalWindowBridge.FollowHotkeyTick) */
     public static uint FollowMods{get{return Keys[Follow]!=0?Mods[Follow]:0;}}
     public static uint FollowKey{get{return Keys[Follow];}}
@@ -194,8 +199,10 @@ public static class BridgeHotkeys {
         Configure(new Dictionary<string,object>{{"menuMods",0},{"menuKey",0},{"menuMouse",2},{"coverMods",2},{"coverKey",0},{"coverMouse",1},{"logMods",0},{"logKey",0},{"logMouse",0},{"bindMods",3},{"bindKey",0x71},{"bindMouse",0}});
         bool ok=MouseSlot(2,0)==Menu&&MouseSlot(2,1)==-1&&MouseSlot(1,2)==Cover&&MouseSlot(3,0)==-1&&Keys[Bind]==0x71&&Mods[Bind]==3&&LogKey==0&&Keys[Menu]==0;
         Configure(new Dictionary<string,object>{{"coverMods",0},{"coverKey",0},{"coverMouse",1}});ok=ok&&Mouse[Cover]==0&&Mouse[Menu]==2;
-        ok=ok&&FollowKey==0x52&&FollowMods==1;Configure(new Dictionary<string,object>{{"followMods",0},{"followKey",0},{"followMouse",3}});ok=ok&&MouseSlot(3,0)==Follow&&FollowKey==0;
-        Defaults();ok=ok&&Keys[Menu]==0x54&&LogKey==0x4C&&FollowKey==0x52;
+        ok=ok&&FollowKey==0x42&&FollowMods==1;Configure(new Dictionary<string,object>{{"followMods",0},{"followKey",0},{"followMouse",3}});ok=ok&&MouseSlot(3,0)==Follow&&FollowKey==0;
+        Defaults();ok=ok&&Keys[Menu]==0x54&&LogKey==0x4C&&FollowKey==0x42;
+        ok=ok&&String.Join(",",Taken(false,false,true))=="follow"&&Taken(true,true,true).Length==0&&Taken(false,false,false).Length==0;
+        Ok[0]=false;ok=ok&&String.Join(",",Taken(false,true,true))=="menu,log,follow";Ok[0]=true;
         /* the keyboard hook: Alt+T in front is taken with its repeats and release and fires menu once; T alone, Alt+T with another
            window in front, a key no slot holds now, and a paused panel are let through */
         var st=new byte[256];int slot;Func<int,bool> all=delegate(int i){return true;},none=delegate(int i){return false;};
@@ -206,7 +213,7 @@ public static class BridgeHotkeys {
            &&KeyDecision(0x104,0x54,1,st,none,true,false,out slot)==0&&KeyDecision(0x105,0x54,1,st,none,true,false,out slot)==0
            &&KeyDecision(0x104,0x54,1,st,all,true,true,out slot)==0&&KeyDecision(0x105,0x54,1,st,all,true,true,out slot)==0
            &&KeyDecision(0x104,0x4C,1,st,all,true,false,out slot)==2&&slot==Log&&KeyDecision(0x105,0x4C,1,st,all,true,false,out slot)==1
-           &&KeyDecision(0x104,0x52,1,st,all,true,false,out slot)==2&&slot==Follow&&KeyDecision(0x105,0x52,1,st,all,true,false,out slot)==1;
+           &&KeyDecision(0x104,0x42,1,st,all,true,false,out slot)==2&&slot==Follow&&KeyDecision(0x105,0x42,1,st,all,true,false,out slot)==1;
         /* Codex #1896: T held alone, then Alt while T repeats: the repeats and the release go on to the game like the first press */
         ok=ok&&KeyDecision(0x100,0x54,0,st,all,true,false,out slot)==0&&KeyDecision(0x104,0x54,1,st,all,true,false,out slot)==0&&slot==-1
            &&KeyDecision(0x105,0x54,1,st,all,true,false,out slot)==0&&st[0x54]==0&&KeyDecision(0x104,0x54,1,st,all,true,false,out slot)==2;st[0x54]=0;
