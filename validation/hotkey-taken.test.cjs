@@ -95,3 +95,35 @@ test('the 热键 panel says on the row that another program holds the key, in th
   m = await messages();
   assert.equal(m.log, '');
 });
+
+test('恢复默认 onto a key another program also holds keeps the warning instead of saying it was saved', {skip: !findBrowser()}, async t => {
+  /* Codex #1922: the bridge reports the taken list only when it changes, so a "saved" line over a key that is still held never
+     went away: the panel said the key works while it did nothing */
+  const web = await startWeb({call() {}});
+  t.after(() => new Promise(resolve => web.close(resolve)));
+  const browser = await launch({viewport: {width: 1200, height: 900}});
+  t.after(() => browser.close());
+  const {page} = browser;
+  await page.addInitScript(() => {
+    window.__TAURI_INTERNALS__ = {transformCallback: () => 1, invoke: async (cmd, args) => {
+      const r = args?.request || {};
+      if (cmd === 'service' && r.action === 'home') return {preferences: {language: 'zh', themeMode: 'dark'}, games: []};
+      if (cmd === 'service' && r.action === 'reader_bootstrap') return {engines: [], native: {}};
+      return {replies: []};
+    }};
+  });
+  await openAppPage(page, 'reader', 'http://127.0.0.1:' + web.address().port + '/reader/index.html');
+  const msg = () => page.evaluate(() => document.querySelector('#hotkeys-under-test .megu-hotkeys-row[data-action=follow] .megu-hotkeys-msg').textContent);
+  await page.evaluate(() => {
+    const host = document.createElement('div'); host.id = 'hotkeys-under-test'; document.body.append(host);
+    /* a chosen key another program holds; its default is held by another program too */
+    window.MeguHotkeys.mountPanel(host, {lang: () => 'zh', load: async () => ({bindings: {follow: 'Ctrl+Alt+F'}, taken: ['follow']}),
+      save: async () => ({bindings: {}, taken: ['follow']}), pause() {}});
+  });
+  await page.waitForFunction(() => /占用/.test(document.querySelector('#hotkeys-under-test .megu-hotkeys-row[data-action=follow] .megu-hotkeys-msg')?.textContent || ''));
+  await page.evaluate(() => document.querySelector('#hotkeys-under-test [data-reset=follow]').click());
+  await page.waitForFunction(() => document.querySelector('#hotkeys-under-test .megu-hotkeys-row[data-action=follow] [data-record]').textContent.trim() === 'Alt+B');
+  await new Promise(r => setTimeout(r, 300));
+  assert.match(await msg(), /被其他程序占用.*请换一个/, 'still held by another program after 恢复默认');
+  assert.doesNotMatch(await msg(), /已保存/);
+});

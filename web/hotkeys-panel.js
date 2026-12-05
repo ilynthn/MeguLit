@@ -68,6 +68,9 @@
    const l=lang();
    if(value!==null){const j=judge(bindings,a,value,l);if(!j.ok){paint();say(a,'error',j.text);return false;}}
    try{const state=await o.save({[a]:value});bindings=H.clean(state&&state.bindings);H.set(bindings,state&&state.taken);paint();
+    /* Codex #1922: a key another program still holds keeps the warning paint() put there; the bridge sends the list again only
+       when it changes, so "saved" over it would stay for good */
+    if(H.isTaken(a))return true;
     const note=value?H.warning(bindings[a]):'';say(a,note?'warn':'ok',note?w(l,note):w(l,'saved'));return true;}
    catch(error){paint();say(a,'error',errorText(error,l));return false;}
   }
