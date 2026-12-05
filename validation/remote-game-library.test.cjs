@@ -73,6 +73,8 @@ test('recorded AList login/list/search/get downloads only from the configured ho
     const matches = await call('browse',{ libraryId,query:'Fixture.zip' });
     assert.deepEqual(matches.items.map(x => [x.path,x.kind]),[['/Games/Fixture.zip','archive']]);
   }
+  const listed = await call('browse',{ libraryId,path:'/Games' });
+  assert.deepEqual(listed.items.map(x => [x.name,x.modified]),[['Fixture',Date.parse('2026-12-04T19:38:06.2181644+09:00')],['Fixture.zip',Date.parse('2026-12-04T19:38:06.2472147+09:00')]]);
   const dest = path.join(root,'custom');
   fs.mkdirSync(path.join(dest,'Fixture'),{ recursive:true }); fs.writeFileSync(path.join(dest,'Fixture','save.dat'),'keep');
   await call('destination',{ directory:dest });
@@ -103,11 +105,14 @@ test('recorded DAV multistatus and generic directory indexes only expose immedia
     directoryIndex(Buffer.from('<title>Index of /Games/</title><pre><a href="../">Up</a><a href="Fixture/">one</a><a href="Fixture.zip">two</a><a href="https://example.org/file">external</a><a href="%2E%2E%2Fother">up</a></pre>'),'text/html',base,parent),
     directoryIndex(Buffer.from('<h1>Index of /Games/</h1><table><tr><th><a href="?C=N;O=D">Name</a></th></tr><tr><td><a href="Fixture/">Fixture/</a></td><td><a href="Fixture.zip">Fixture.zip</a></td></tr></table>'),'text/html',base,parent),
     directoryIndex(Buffer.from('<div class="breadcrumbs">Folder Path</div><div id="summary"></div><div class="listing"><table><a href="./Fixture/">one</a><a href="./Fixture.zip">two</a></table></div>'),'text/html',base,parent),
-    directoryIndex(Buffer.from('[{"name":"Fixture","type":"directory"},{"name":"Fixture.zip","type":"file","size":758}]'),'application/json',base,parent),
+    directoryIndex(Buffer.from('[{"name":"Fixture","type":"directory"},{"name":"Fixture.zip","type":"file","size":758,"mtime":"2026-11-30T08:00:00Z"}]'),'application/json',base,parent),
     directoryIndex(Buffer.from('[{"name":"Fixture/","is_dir":true},{"name":"Fixture.zip","is_dir":false,"size":758}]'),'application/json',base,parent)
   ];
   for (const items of rows) assert.deepEqual(items.map(x => [x.name,x.dir]),expected);
   assert.equal(rows[0][1].size,758); assert.equal(rows[5][1].size,758);
+  // The listed modification time is shown in the browser; the download keeps comparing the ETag.
+  assert.equal(rows[0][1].time,Date.parse('Fri, 04 Dec 2026 10:38:06 GMT')); assert.equal(rows[0][1].modified,'fixture-revision');
+  assert.equal(rows[5][1].time,Date.parse('2026-11-30T08:00:00Z')); assert.equal(rows[2][1].time,null);
   assert.throws(() => directoryIndex(Buffer.from('<h1>Shop</h1><a href="Fixture.zip">Buy</a>'),'text/html',base,parent),/HOSTED_FORMAT/);
   assert.throws(() => directoryIndex(Buffer.from('<div class="listing"><a href="product">Buy</a></div>'),'text/html',base,parent),/HOSTED_FORMAT/);
   assert.throws(() => directoryIndex(Buffer.from('[{"name":"product"}]'),'application/json',base,parent),/HOSTED_FORMAT/);

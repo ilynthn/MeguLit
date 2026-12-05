@@ -12,11 +12,14 @@ function remotePath(value) {
   if (typeof value !== 'string' || value.length > 8192 || value[0] !== '/' || !value.slice(1).split('/').every(nameOK)) throw error('PATH');
   return value;
 }
-function entry(parent, name, dir, size, modified) {
+// modified is the version token a download compares; time is the listed modification time (ms), shown in the browser.
+function entry(parent, name, dir, size, modified, time) {
   if (!nameOK(name)) return null;
   const bytes = size === '' || size == null ? NaN : Number(size);
+  const stamp = typeof time === 'number' ? (time < 1e11 ? time * 1000 : time) : Date.parse(time || '');
   return { path:(parent === '/' ? '' : parent) + '/' + name, name, dir:!!dir,
-    size:!dir && Number.isSafeInteger(bytes) && bytes >= 0 ? bytes : null, modified:String(modified || '') };
+    size:!dir && Number.isSafeInteger(bytes) && bytes >= 0 ? bytes : null, modified:String(modified || ''),
+    time:Number.isFinite(stamp) && stamp > 0 ? stamp : null };
 }
 function relativeURL(base, key, dir = false) {
   const url = new URL(base);

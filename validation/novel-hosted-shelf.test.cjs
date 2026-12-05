@@ -109,5 +109,5 @@ test('shelf accepts a dropped directory, offers a private library beside local m
   await waitForReader(browser, '!!document.querySelector("[data-hub-body] [data-manage]")');
   await browser.evaluate('document.querySelector("[data-manage]").click()');
   await waitForReader(browser, 'document.querySelector(".remote-connections-dialog")?.open === true');
-  assert.deepEqual(await browser.evaluate('Array.from(document.querySelector("dialog [name=protocol]").options,o=>o.value)'), ['opds', 'komga', 'lanraragi']);
+  assert.deepEqual(await browser.evaluate('Array.from(document.querySelectorAll("dialog .rc-types [data-protocol]"),b=>b.dataset.protocol)'), ['opds', 'komga', 'lanraragi']);
 });

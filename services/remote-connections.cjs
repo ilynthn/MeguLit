@@ -140,7 +140,8 @@ function client(config) {
       const transport = url.protocol === 'https:' ? https : http;
       const req = transport.request(url, { agent: false, method, headers, lookup, signal }, resolve);
       req.setTimeout(30000, () => req.destroy(error('NETWORK')));
-      req.on('error', e => reject(signal?.aborted ? signal.reason : e.message === 'HOSTED_INSECURE' ? e : error('NETWORK')));
+      req.on('error', e => reject(signal?.aborted ? signal.reason : e.message === 'HOSTED_INSECURE' ? e :
+        error(/CERT|SELF_SIGNED|UNABLE_TO_VERIFY|UNABLE_TO_GET_ISSUER/.test(e.code || '') ? 'CERT' : 'NETWORK')));
       req.end(payload);
     });
     if ([301, 302, 303, 307, 308].includes(res.statusCode)) {
