@@ -1,0 +1,64 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+name: Diagnose Wine first startup on macOS
+on:
+  push:
+    branches: [build/wine-first-start-1433]
+permissions:
+  contents: read
+jobs:
+  prefix:
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [macos-15-intel, macos-15]
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 18
+    steps:
+      - name: Prepare Wine Stable
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cd "$RUNNER_TEMP"
+          curl -fLsS https://gstreamer.freedesktop.org/data/pkg/osx/1.28.1/gstreamer-1.0-1.28.1-universal.pkg -o gstreamer.pkg
+          echo '02803f73435daabe8fb12b79c38c6775d0efb83af001474558ba25c4f874d305  gstreamer.pkg' | shasum -a 256 -c -
+          sudo /usr/sbin/installer -pkg gstreamer.pkg -target /
+          gh release download 11.0_1 -R Gcenx/macOS_Wine_builds -p 'wine-stable-11.0_1-macos-x64.tar.xz' -O wine.tar.xz
+          echo 'b50dc50ec7f41d58b115a6b685d4d1315ba3c797bd3aa0f49213f2703cb82388  wine.tar.xz' | shasum -a 256 -c -
+          tar -xf wine.tar.xz
+      - name: Observe prefix initialization and verify cmd
+        env:
+          WINEPREFIX: ${{ runner.temp }}/prefix
+        run: |
+          cd "$RUNNER_TEMP"
+          bin="$RUNNER_TEMP/Wine Stable.app/Contents/Resources/wine/bin"
+          uname -m
+          arch -x86_64 /usr/bin/true
+          "$bin/wine" --version
+          cat > windows.swift <<'SWIFT'
+          import AppKit
+          for r in (CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[String:Any]] ?? []) {
+              print(r[kCGWindowOwnerName as String] ?? "?", r[kCGWindowOwnerPID as String] ?? 0, r[kCGWindowName as String] ?? "(no title)")
+          }
+          SWIFT
+          xcrun swiftc windows.swift -o windows
+          export WINEDEBUG='-all,err+all,trace+wineboot,trace+setupapi,trace+mountmgr,trace+process'
+          "$bin/wine" wineboot --init > boot.log 2>&1 &
+          boot=$!
+          sleep 35
+          if kill -0 "$boot" 2>/dev/null; then
+            ./windows
+            ps -axo pid,ppid,stat,comm | grep -Ei '(wine|rundll32|\.exe|usernotification|SecurityAgent|trustd)' || true
+            for proc in $(ps -axo pid,comm | awk 'tolower($0) ~ /(wineboot|rundll32|mountmgr|services\.exe|winedevice|wineloader)/ {print $1}' | head -15); do
+              sample "$proc" 1 10 -file "stack-$proc.log" >/dev/null 2>&1 || true
+              if [[ -s "stack-$proc.log" ]]; then head -100 "stack-$proc.log" | sed -E 's@/Users/[^/ ]+@~@g'; fi
+            done
+            tail -100 boot.log
+          fi
+          set +e
+          wait "$boot"
+          result=$?
+          set -e
+          tail -60 boot.log
+          [[ $result == 0 ]]
+          "$bin/wine" cmd.exe /d /c ver
+
