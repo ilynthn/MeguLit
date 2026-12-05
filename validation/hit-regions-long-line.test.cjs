@@ -28,16 +28,21 @@ function page(tokens, costPerToken, menu = false) {
   const advance = ms => { const end = now + ms; for (;;) { flush(); timers.sort((a, b) => a.at - b.at); const t = timers[0]; if (!t || t.at > end) break; timers.shift(); now = Math.max(now, t.at); t.fn(); } now = Math.max(now, end); flush(); };
   flush();
   const frame = () => { const pending=[...frames.values()]; frames.clear(); for(const fn of pending)fn(now); flush(); };
-  return { get reports() { return reports; }, get now() { return now; }, mutate: () => mutated(), advance, frame, sent };
+  const mutate=()=>mutated([{target:{nodeType:1,closest:()=>menu?{}:null}}]);
+  return { get reports() { return reports; }, get now() { return now; }, mutate, force:()=>window.__megulitHitRegionsRefresh(true), advance, frame, sent };
 }
 test('an open menu reports once per frame and still reports when frames stop', () => {
   const p=page(40,0,true);
+  const first=p.reports;
   p.mutate();p.mutate();p.advance(0);
-  assert.equal(p.reports,0,'mutations wait for the same frame');
+  assert.equal(p.reports,first,'mutations wait for the same frame');
   p.frame();p.advance(32);
-  assert.equal(p.reports,1,'the frame cancels its fallback');
+  assert.equal(p.reports,first+1,'the frame cancels its fallback');
   p.mutate();p.advance(32);p.frame();
-  assert.equal(p.reports,2,'the fallback cancels the stalled frame');
+  assert.equal(p.reports,first+2,'the fallback cancels the stalled frame');
+  p.mutate();p.force();p.advance(0);
+  assert.equal(p.reports,first+3,'a native drag request preempts the pending menu frame');
+  p.frame();p.advance(32);assert.equal(p.reports,first+3);
 });
 test('a 4000-character line (8000 tokens) typing for a second: hit-region reports take at most about a quarter of the time', () => {
   const p = page(8000, 0.014);
