@@ -27,3 +27,6 @@ Object.assign(seriesMessages.zh,{totalReading:"\u7d2f\u8ba1\u9605\u8bfb",totalWo
 Object.assign(seriesMessages.ja,{totalReading:"\u7d2f\u8a08\u8aad\u66f8",totalWords:"\u95a2\u9023\u5358\u8a9e",lastPlayed:"\u6700\u8fd1\u306e\u30d7\u30ec\u30a4",
  installedCount:"\u30a4\u30f3\u30b9\u30c8\u30fc\u30eb\u6e08\u307f"});
 Object.assign(seriesMessages.en,{totalReading:"Total reading",totalWords:"Linked words",lastPlayed:"Last played",installedCount:"Installed"});
+Object.assign(seriesMessages.zh,{works:"收录作品",manageDone:"完成管理"});
+Object.assign(seriesMessages.ja,{works:"収録作品",manageDone:"管理を終了"});
+Object.assign(seriesMessages.en,{works:"Games in this collection",manageDone:"Done"});
