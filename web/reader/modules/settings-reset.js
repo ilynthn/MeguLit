@@ -26,13 +26,13 @@
  .megulit-reset-zone button,.megulit-reset-dialog button,.megulit-reset-undo button{flex:none;padding:6px 12px;border-radius:8px;border:1px solid var(--theme-border,#44444a);background:transparent;color:inherit;font:inherit;cursor:pointer}
  .megulit-reset-zone [data-reset-open]{color:var(--megulit-picture-accent,#e06060);border-color:color-mix(in srgb,#d64545 50%,transparent)}
  .megulit-reset-zone [data-reset-open]:hover{background:color-mix(in srgb,#d64545 12%,transparent)}
- .megulit-reset-dialog{max-width:440px;padding:18px 20px;border-radius:14px;border:1px solid var(--theme-border,#34343a);background:var(--theme-surface,#18181b);color:var(--theme-text,#e8e9ec);font:13px/1.6 'Microsoft YaHei',sans-serif}
+ .megulit-reset-dialog{inset:var(--megulit-screen-top,0px) var(--megulit-screen-right,0px) var(--megulit-screen-bottom,0px) var(--megulit-screen-left,0px);max-width:440px;padding:18px 20px;border-radius:14px;border:1px solid var(--theme-border,#34343a);background:var(--theme-surface,#18181b);color:var(--theme-text,#e8e9ec);font:13px/1.6 'Microsoft YaHei',sans-serif}
  .megulit-reset-dialog::backdrop{background:#0006}
  .megulit-reset-dialog h3{margin:0 0 8px;font-size:16px}
  .megulit-reset-dialog .megulit-reset-actions{display:flex;justify-content:flex-end;gap:8px;margin-top:14px}
  .megulit-reset-dialog [data-reset-confirm]{background:#c43c3c;border-color:#c43c3c;color:#fff}
  .megulit-reset-dialog [data-reset-confirm]:hover{background:#a92f2f}
- .megulit-reset-undo{inset:auto auto 28px 50%;transform:translateX(-50%);margin:0;display:flex;gap:14px;align-items:center;padding:10px 12px 10px 18px;border:0;border-radius:12px;background:#22252e;color:#fff;box-shadow:0 8px 28px rgba(0,0,0,.35);font:13px 'Microsoft YaHei',sans-serif}
+ .megulit-reset-undo{inset:auto auto calc(var(--megulit-screen-bottom,0px) + 28px) var(--megulit-screen-cx,50%);transform:translateX(-50%);margin:0;display:flex;gap:14px;align-items:center;padding:10px 12px 10px 18px;border:0;border-radius:12px;background:#22252e;color:#fff;box-shadow:0 8px 28px rgba(0,0,0,.35);font:13px 'Microsoft YaHei',sans-serif}
  .megulit-reset-undo b{font-weight:600;opacity:.7;margin-left:4px;font-variant-numeric:tabular-nums}`;
  document.head.append(style);
  const el=(tag,cls,html)=>{const n=document.createElement(tag);if(cls)n.className=cls;if(html!=null)n.innerHTML=html;n.dataset.noI18n='';return n;};

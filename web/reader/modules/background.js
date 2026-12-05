@@ -261,9 +261,10 @@
    const move=ev=>{box.style.left=Math.max(8,Math.min(ev.clientX-dx,innerWidth-r.width-8))+'px';box.style.top=Math.max(8,Math.min(ev.clientY-dy,innerHeight-r.height-8))+'px';
     },up=()=>{head.removeEventListener('pointermove',move);head.removeEventListener('pointerup',up);};head.addEventListener('pointermove',move);head.addEventListener('pointerup',
     up);});
-  img.onload=()=>{size=[img.naturalWidth,img.naturalHeight];const maxW=Math.min(520,innerWidth-80),maxH=Math.min(320,innerHeight-260),k=Math.min(maxW/size[0],maxH/size[1]);
+  /* 2026-12-06: over a game, centred on the game's monitor (gal.js gameScreen), not on the desktop-wide layer */
+  img.onload=()=>{size=[img.naturalWidth,img.naturalHeight];const a=b.gameScreen?.()||{left:0,top:0,width:innerWidth,height:innerHeight},maxW=Math.min(520,a.width-80),maxH=Math.min(320,a.height-260),k=Math.min(maxW/size[0],maxH/size[1]);
    stage.style.width=Math.round(size[0]*k)+'px';stage.style.height=Math.round(size[1]*k)+'px';
-   box.style.left=Math.max(8,(innerWidth-box.offsetWidth)/2)+'px';box.style.top=Math.max(8,(innerHeight-box.offsetHeight)/2)+'px';draw();};
+   box.style.left=Math.max(a.left+8,a.left+(a.width-box.offsetWidth)/2)+'px';box.style.top=Math.max(a.top+8,a.top+(a.height-box.offsetHeight)/2)+'px';draw();};
   document.body.append(box);img.src=src;draw();
  }
  function paint(){

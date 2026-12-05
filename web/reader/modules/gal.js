@@ -48,7 +48,7 @@
     const box=document.createElement('div');box.className='megulit-language-warning';box.setAttribute('role','alert');
     box.innerHTML='<b></b><p></p><button type="button"></button>';box.querySelector('b').textContent='⚠ '+title;box.querySelector('p').textContent=body;
     const button=box.querySelector('button');button.textContent=ok;button.onclick=()=>{nonJapaneseDismissed=true;box.remove();};
-    if(!document.querySelector('#megulit-language-warning-style')){const st=document.createElement('style');st.id='megulit-language-warning-style';st.textContent='.megulit-language-warning{position:fixed;z-index:2147481500;left:50%;top:24px;transform:translateX(-50%);box-sizing:border-box;width:min(560px,calc(100vw - 32px));padding:16px 18px 14px;border-radius:14px;background:#2a1215f2;border:1px solid #e0495a;color:#fff;font:14px/1.6 system-ui,sans-serif;box-shadow:0 18px 40px -12px #000c;pointer-events:auto}.megulit-language-warning b{display:block;font-size:16px;margin-bottom:6px;color:#ff8a95}.megulit-language-warning p{margin:0 0 10px;color:#f1dcdc}.megulit-language-warning button{float:right;padding:6px 16px;border:0;border-radius:8px;background:#e0495a;color:#fff;font:inherit;font-weight:600;cursor:pointer}';
+    if(!document.querySelector('#megulit-language-warning-style')){const st=document.createElement('style');st.id='megulit-language-warning-style';st.textContent='.megulit-language-warning{position:fixed;z-index:2147481500;left:var(--megulit-screen-cx,50%);top:calc(var(--megulit-screen-top,0px) + 24px);transform:translateX(-50%);box-sizing:border-box;width:min(560px,calc(var(--megulit-screen-width,100vw) - 32px));padding:16px 18px 14px;border-radius:14px;background:#2a1215f2;border:1px solid #e0495a;color:#fff;font:14px/1.6 system-ui,sans-serif;box-shadow:0 18px 40px -12px #000c;pointer-events:auto}.megulit-language-warning b{display:block;font-size:16px;margin-bottom:6px;color:#ff8a95}.megulit-language-warning p{margin:0 0 10px;color:#f1dcdc}.megulit-language-warning button{float:right;padding:6px 16px;border:0;border-radius:8px;background:#e0495a;color:#fff;font:inherit;font-weight:600;cursor:pointer}';
      document.head.append(st);}
     document.body.append(box);
   }
@@ -62,9 +62,13 @@
     if (layoutInfo) {
       const root = document.documentElement.style;
       const screen = bridge.gameScreen();
-      for (const [name,value] of Object.entries(screen ? {left:screen.left,top:screen.top,right:innerWidth-screen.left-screen.width,bottom:innerHeight-screen.top-screen.height,width:screen.width,height:screen.height} : {}))
+      /* 2026-12-06 (owner, two monitors, game on the left one at negative coordinates and 150 %: the 新游戏提示 sat in the middle of
+         the other monitor): every card MeguLit shows over a game (cx = the horizontal centre) is placed on this work area. While the
+         layer is still being resized to the desktop (surfaceMismatch) the last place stays: dropping it sent the cards to the middle
+         of the whole desktop-wide layer until the next layout, which only comes when the game moves. */
+      for (const [name,value] of Object.entries(screen ? {left:screen.left,top:screen.top,right:innerWidth-screen.left-screen.width,bottom:innerHeight-screen.top-screen.height,width:screen.width,height:screen.height,cx:screen.left+screen.width/2} : {}))
         root.setProperty('--megulit-screen-'+name, value+'px');
-      if (!screen) for (const name of ['left','top','right','bottom','width','height']) root.removeProperty('--megulit-screen-'+name);
+      if (!screen && !surfaceMismatch(layoutInfo)) for (const name of ['left','top','right','bottom','width','height','cx']) root.removeProperty('--megulit-screen-'+name);
       const game = bridge.gameArea();
       if (game) bridge.textPlaceClientArea?.(game);
       if (game && document.body.classList.contains('megulit-saya-page')) {
@@ -168,8 +172,10 @@
       bridge.gameFit?.schedule();
     }
   };
+  /* the layer reached the size of its layout after the 600 ms hold ran out: the game's work area is known only now, so the cards move
+     there (2026-12-06) */
   addEventListener('resize', () => { if (!layoutInfo) return; if (surfaceMismatch(layoutInfo)) holdSurface(); else if (document.body?.classList.contains('megulit-surface-pending')) {
-   releaseSurface(); placeLayers(); apply(); } });
+   releaseSurface(); placeLayers(); apply(); } else placeLayers(); });
   const style = document.createElement('style');
   style.textContent = `
     .megulit-island-layout-hint { display:none; }
@@ -815,7 +821,7 @@
   /* Alt+M (services/bind-hotkey.cjs): 「已绑定：<窗口标题>」 or why the window in front was not bound, as a short hint on the reader layer */
   bridge.bindHotkeyResult = message => { bridge.galPickState?.(false); document.querySelector('.megulit-bind-hint')?.remove(); const text=String(message?.message||''); if(!text)return;
    const tip=document.createElement('div'); tip.className='megulit-bind-hint'; tip.dataset.noI18n=''; tip.dataset.ok=String(message.ok===true); tip.setAttribute('role','status'); tip.textContent=text;
-   tip.style.cssText='position:fixed;left:50%;top:9%;transform:translateX(-50%);z-index:2147483000;max-width:min(560px,86vw);padding:10px 18px;border-radius:12px;background:rgba(18,12,14,.92);color:#f3e6da;font:500 14px/1.6 "Microsoft YaHei",sans-serif;box-shadow:0 12px 32px rgba(0,0,0,.45);pointer-events:none;transition:opacity .3s;white-space:nowrap;overflow:hidden;text-overflow:ellipsis';
+   tip.style.cssText='position:fixed;left:var(--megulit-screen-cx,50%);top:calc(var(--megulit-screen-top,0px) + var(--megulit-screen-height,100vh) * .09);transform:translateX(-50%);z-index:2147483000;max-width:min(560px,calc(var(--megulit-screen-width,100vw) * .86));padding:10px 18px;border-radius:12px;background:rgba(18,12,14,.92);color:#f3e6da;font:500 14px/1.6 "Microsoft YaHei",sans-serif;box-shadow:0 12px 32px rgba(0,0,0,.45);pointer-events:none;transition:opacity .3s;white-space:nowrap;overflow:hidden;text-overflow:ellipsis';
    document.body.append(tip); setTimeout(()=>{tip.style.opacity='0';setTimeout(()=>tip.remove(),350);},message.ok===true?2600:4500); };
   /* #1128 (QQ essence 2026-11-24, 死に逝く君 汉化硬盘版: one sentence with two translations on screen). With translation written back
      (embedTranslation, or E352 auto embed from a patch table) the game draws its own translation of a line and the overlay must
@@ -903,7 +909,7 @@
      document.querySelector('.megulit-cover-hint')?.remove(); if (!message.coverEnabled && was!=='false') { const lang=(window.__megulitI18n?.get?.()||document.documentElement.lang||'zh').slice(0,
      2), words={zh:['已隐藏 MeguLit 字幕','这一句游戏已经画成空白，原文要从下一句起才由游戏显示。只想看原文或只看译文：按 Alt+T，在「显示内容」里切换。'],en:['MeguLit subtitles hidden','The game already drew this line blank: its original shows again from the next line. To see only the original or only the translation, press Alt+T and change “Show”.'],
      ja:['MeguLit の字幕を隠しました','この行はゲーム側で空白として描画済みのため、原文は次の行から表示されます。原文だけ・訳文だけにしたいときは Alt+T の「表示内容」で切り替えてください。']}[lang]||null; const w=words||['已隐藏 MeguLit 字幕','这一句游戏已经画成空白，原文要从下一句起才由游戏显示。只想看原文或只看译文：按 Alt+T，在「显示内容」里切换。'];
-     const tip=document.createElement('div'); tip.className='megulit-cover-hint'; tip.dataset.noI18n=''; tip.setAttribute('role','status'); tip.style.cssText='position:fixed;left:50%;bottom:9%;transform:translateX(-50%);z-index:2147483000;max-width:min(560px,86vw);padding:12px 18px;border-radius:12px;background:rgba(18,12,14,.92);color:#f3e6da;font:400 13.5px/1.65 "Microsoft YaHei",sans-serif;box-shadow:0 12px 32px rgba(0,0,0,.45);pointer-events:none;transition:opacity .3s';
+     const tip=document.createElement('div'); tip.className='megulit-cover-hint'; tip.dataset.noI18n=''; tip.setAttribute('role','status'); tip.style.cssText='position:fixed;left:var(--megulit-screen-cx,50%);bottom:calc(var(--megulit-screen-bottom,0px) + var(--megulit-screen-height,100vh) * .09);transform:translateX(-50%);z-index:2147483000;max-width:min(560px,calc(var(--megulit-screen-width,100vw) * .86));padding:12px 18px;border-radius:12px;background:rgba(18,12,14,.92);color:#f3e6da;font:400 13.5px/1.65 "Microsoft YaHei",sans-serif;box-shadow:0 12px 32px rgba(0,0,0,.45);pointer-events:none;transition:opacity .3s';
      const b=document.createElement('b'); b.textContent=w[0]; b.style.cssText='display:block;margin-bottom:4px;font-weight:600'; const t=document.createElement('span');
      t.textContent=w[1]; tip.append(b,t); document.body.append(tip); setTimeout(()=>{tip.style.opacity='0';setTimeout(()=>tip.remove(),350);},7000); } }
     if (typeof message.bound === 'boolean') { bound = message.bound; if(!bound){maskImage?.remove();maskImage=null;maskGeometry=null;} apply(); }

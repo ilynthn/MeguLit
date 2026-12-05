@@ -32,7 +32,7 @@
    2)]||'';
   const n=document.createElement('div');n.className='megulit-chinese-notice'+(kind==='foreign'?' is-foreign':'');n.setAttribute('role','alert');n.textContent=copy;
   n.style.cssText='font:13px/1.6 Meiryo,"Microsoft YaHei",sans-serif;color:#ffe2c2;background:rgba(70,16,16,.85);border:1px solid rgba(255,140,120,.45);border-radius:8px;padding:8px 12px;margin-top:8px;text-shadow:none;-webkit-text-stroke:0;cursor:pointer;transition:opacity .6s ease;';
-  const host=document.querySelector('.sentence-window');if(host)host.appendChild(n);else{n.style.cssText+='position:fixed;z-index:2147481500;left:50%;bottom:24px;transform:translateX(-50%);max-width:min(640px,calc(100vw - 32px));';
+  const host=document.querySelector('.sentence-window');if(host)host.appendChild(n);else{n.style.cssText+='position:fixed;z-index:2147481500;left:var(--megulit-screen-cx,50%);bottom:calc(var(--megulit-screen-bottom,0px) + 24px);transform:translateX(-50%);max-width:min(640px,calc(var(--megulit-screen-width,100vw) - 32px));';
    document.body.appendChild(n);}
   const close=()=>{n.style.opacity='0';setTimeout(()=>n.remove(),650);};n.onclick=close;setTimeout(close,20000);}
  /* E370: a game started from another user's shared adaptation record says so once under the caption */
@@ -41,7 +41,7 @@
   const copy=({zh:'已套用共享适配设置',ja:'共有された適応設定を適用しました',en:'Applied shared adaptation settings'})[(document.documentElement.lang||'zh').slice(0,2)]||'已套用共享适配设置';
   const n=document.createElement('div');n.className='megulit-shared-notice';n.setAttribute('role','status');n.textContent=copy;
   n.style.cssText='font:13px/1.6 Meiryo,"Microsoft YaHei",sans-serif;color:#d4f3e2;background:rgba(12,40,28,.78);border:1px solid rgba(110,210,160,.35);border-radius:8px;padding:6px 10px;margin-top:8px;text-shadow:none;-webkit-text-stroke:0;cursor:pointer;transition:opacity .6s ease;';
-  const host=document.querySelector('.sentence-window');if(host)host.appendChild(n);else{n.style.cssText+='position:fixed;z-index:2147481500;left:50%;bottom:24px;transform:translateX(-50%);max-width:min(640px,calc(100vw - 32px));';
+  const host=document.querySelector('.sentence-window');if(host)host.appendChild(n);else{n.style.cssText+='position:fixed;z-index:2147481500;left:var(--megulit-screen-cx,50%);bottom:calc(var(--megulit-screen-bottom,0px) + 24px);transform:translateX(-50%);max-width:min(640px,calc(var(--megulit-screen-width,100vw) - 32px));';
    document.body.appendChild(n);}
   const close=()=>{n.style.opacity='0';setTimeout(()=>n.remove(),650);};n.onclick=close;setTimeout(close,8000);}
  function captionFeedback(){const id=String(state.gameProcessId||'')+'|'+String(state.gameStarted||'');if(feedbackShown.has(id))return;feedbackShown.add(id);document.querySelector('.megulit-embed-feedback')?.remove();
@@ -49,7 +49,7 @@
   n.style.cssText='font:13px/1.6 Meiryo,"Microsoft YaHei",sans-serif;color:#ffd9a8;background:rgba(40,20,10,.78);border:1px solid rgba(255,190,120,.35);border-radius:8px;padding:6px 10px;margin-top:8px;text-shadow:none;-webkit-text-stroke:0;cursor:pointer;transition:opacity .6s ease;';
   /* 2026-11-21 (owner screenshot, ファタモルガーナの館: a narrow brown box over the line's last character and the translation): inside the sentence
      window an anchored line (text-place.js max-width, game row breaks) squeezed it into a strip at the line's end. It is its own box, fixed */
-  n.style.cssText+='position:fixed;z-index:2147481500;left:50%;bottom:24px;transform:translateX(-50%);width:max-content;max-width:min(620px,calc(100vw - 32px));margin:0;';
+  n.style.cssText+='position:fixed;z-index:2147481500;left:var(--megulit-screen-cx,50%);bottom:calc(var(--megulit-screen-bottom,0px) + 24px);transform:translateX(-50%);width:max-content;max-width:min(620px,calc(var(--megulit-screen-width,100vw) - 32px));margin:0;';
   document.body.appendChild(n);
   const close=()=>{n.style.opacity='0';setTimeout(()=>n.remove(),650);};n.addEventListener('click',e=>{e.stopPropagation();close();},{capture:true});setTimeout(close,
    8000);}
