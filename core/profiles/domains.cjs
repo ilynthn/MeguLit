@@ -96,6 +96,7 @@ const DOMAINS={
  'draw.roles':{bool:true},
  'draw.artRows':{artRows:true},
  'draw.artPages':{artPages:true},
+ 'draw.movieTracks':{movieTracks:true,layer:'version'},
  'draw.catalogFacingPages':{bool:true,layer:'game'},
  'draw.advhdInput':{bool:true,layer:'version'},
  'draw.cmvsInput':{bool:true,layer:'version'},
@@ -164,6 +165,16 @@ function okValue(d,v){
    p.samples.every(q=>quad(q)&&q[0]<w&&q[2]<w&&q[1]<h&&q[3]<h)&&okValue({artRows:true},p.rows)&&p.rows.length>0&&
    p.rows.every(r=>Array.isArray(r.boxes)&&r.boxes.length>0&&r.boxes.length<=8&&r.boxes.every(q=>quad(q)&&q[2]>0&&q[3]>0&&q[0]+q[2]<=w&&q[1]+q[3]<=h));
  });
+ /* draw.movieTracks (core/movie-track.cjs): text and times only; lines in time order, none over another */
+ if(d.movieTracks){
+  const label=s=>typeof s==='string'&&s.trim().length>0&&s.length<=240&&!/[\u0000-\u001f\u007f]/u.test(s);
+  const ms=n=>Number.isInteger(n)&&n>=0&&n<=7200000;
+  const keys=(o,allowed)=>plain(o)&&Object.keys(o).every(k=>allowed.includes(k));
+  return Array.isArray(v)&&v.length<=16&&new Set(v.map(t=>t?.cue)).size===v.length&&v.every(t=>keys(t,['cue','skip','lines'])&&
+   typeof t.cue==='string'&&/^[A-Za-z0-9_.-]{1,40}$/.test(t.cue)&&(t.skip===undefined||t.skip==='input')&&
+   Array.isArray(t.lines)&&t.lines.length>0&&t.lines.length<=128&&t.lines.every((line,i)=>keys(line,['start','end','ja','zh'])&&
+    ms(line.start)&&ms(line.end)&&line.start<line.end&&(i===0||line.start>=t.lines[i-1].end)&&label(line.ja)&&(line.zh===undefined||label(line.zh))));
+ }
  if(d.artRows){
   const label=s=>typeof s==='string'&&s.length>0&&s.length<=240;
   return Array.isArray(v)&&v.length<=128&&v.every(r=>plain(r)&&label(r.ja)&&label(r.zh)&&

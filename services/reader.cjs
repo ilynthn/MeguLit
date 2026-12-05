@@ -421,6 +421,8 @@ class Reader{
  /* 2026-11-12 art text (PageLocator art mode): the page gets the place and the translation; the game keeps drawing the line */
  async artText(message){
   if(typeof message?.menuOpen==='boolean'){this.emit('reader-event',message);return;}
+  /* 2026-12-06 (#1872) a video with a subtitle track is playing (core/movie-track.cjs): its lines come from the track; what the art scan reads on that picture is not drawn over it as well (a hide of an earlier item still goes through) */
+  if(message?.source==='ocr'&&message.visible===true&&this.gal?.hooks?.movies?.active)return;
   const imagePage=message.source==='image';
   message=require('../core/art-filter.cjs').presetArt(message,this.gal?.profile?.draw)||message;
   if(imagePage){

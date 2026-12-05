@@ -84,6 +84,7 @@ class GalNative {
       if(message.type==='error')this.pending=null;
       /* 2026-12-06: the keys another program holds (RegisterHotKey failed), for the hotkeys panels (services/reader.cjs -> core/hotkeys.cjs) */if(message.type==='hotkeyTaken'){this.onEvent(message);return;}if(message.type==='hotkeyState'){/* E476: Alt+T taken back once another program let go */this.notify({hotkey:message.hotkey,coverHotkey:message.coverHotkey,modeHotkey:message.modeHotkey});this.onEvent(message);return;}
       if ((message.type === 'hotkey'||message.type==='bindHotkey')) { this.onEvent(message); return; }
+      if (message.type === 'readerInput' && message.complete) this.hooks.movieInput?.();
       if (message.type === 'modeRequest' || message.type === 'backlogHotkey' || message.type === 'followHotkey' || message.type === 'regionApplied' || message.type === 'readerInput') { this.onEvent(message); return; }
       if(message.type==='waitMarkerFrame'){this.onEvent(message);return;}
       if(message.type==='glassFrame'){this.onEvent(message);return;}

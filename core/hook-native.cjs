@@ -142,6 +142,8 @@ class HookNative{
   if(this.profile?.hide?.glyphTrial===false)profile.glyphTrial=false;
   /* 2026-12-06 (WHITE ALBUM2) a stream's history is not the line on screen right after a live line of the same click (native/HookBridge.cs HistoryCurrent) */
   if(this.profile?.source?.historyAfterLive===false)profile.historyAfterLive=false;
+  /* 2026-12-06 the videos this game's seed has a subtitle track for: the bridge reports the script command that plays one (hookCue) */
+  {const cues=[...new Set((this.profile?.draw?.movieTracks||[]).map(t=>t?.cue).filter(c=>typeof c==='string'&&/^[A-Za-z0-9_.-]{1,40}$/.test(c)))].slice(0,16);if(cues.length)profile.movieCues=cues;}
   /* 2026-11-27 (アイキス3 sexy) the font DLL leaves glyphs after the whole line alone (options in the dialogue font) */if(this.profile?.hide?.glyphAfterLine===true)profile.glyphAfterLine=true;/* 2026-11-29 the engine's hook text starts with the speaker in these brackets: the GDI hide leaves the name to the game's plate (MeguLitGdiHide.h Brackets) */{const nb=this.profile?.hide?.nameBrackets;if(this.profile?.hide?.nameChannel==='inline'&&typeof nb==='string'&&nb.length===2)profile.nameBrackets=nb;}/* 2026-11-28 (アオイトリ, CMVS) the whole-line sibling of a first-glyph context */if(this.profile?.source?.firstGlyphSiblings===true)profile.firstGlyphSiblings=true;{const sc=this.profile?.source?.stripCodes;if(Array.isArray(sc)&&sc.length)profile.stripCodes=sc.filter(s=>typeof s==='string'&&s&&s.length<=100).slice(0,16);}if(this.sadisticPage)profile.sadisticTrialLayout=true;if(this.profile?.engine==='artemis'&&this.profile?.source?.artemisQuoteSpans===true)profile.artemisQuoteSpans=true;{const skip=this.profile?.source?.autoSelectSkip;if(Array.isArray(skip)&&skip.length)profile.autoSelectSkip=skip.filter(s=>typeof s==='string'&&s&&s.length<=100).slice(0,16);}{const keep=this.profile?.source?.keepStream;if(Array.isArray(keep)&&keep.length)profile.keepStream=keep.filter(s=>typeof s==='string'&&s&&s.length<=100).slice(0,8);}{const pieces=this.profile?.source?.embedGlyphPieces;if(Array.isArray(pieces)&&pieces.length)profile.embedGlyphPieces=pieces.filter(s=>typeof s==='string'&&s&&s.length<=100).slice(0,8);}
   if(this.profile?.engine==='artemis'&&this.profile.source?.artemisIetPages){profile.artemisIetPages=true;if(this.originalText?.artemisIndex){profile.artemisIndex=this.originalText.artemisIndex;profile.artemisOriginalIndex=this.originalText.artemisOriginalIndex;}}
   return profile;}
@@ -162,6 +164,7 @@ class HookNative{
  gamePid(){return Number(this.target?.pid||this.windowState?.gameProcessId||this.state?.gameProcessId)||0;}
  resetSourceSession(){
   // Page and OCR history belong to the bound process, even if no HookBridge could start for it.
+  this.movies?.stop('the game session ended');this.movies=null;
   clearTimeout(this.ocr?.timer);clearTimeout(this.ocr?.emptyTimer);
   this.ocr=null;this.artScan=null;
   this.pageText=null;
@@ -335,6 +338,8 @@ class HookNative{
    /* 2026-11-14 glyph dots (docs/text-architecture.md): MODE dot serves one small square per dialogue character; the
       bridge forwards the line and every served dot. They are passed on as hookGlyphDots for the capture compositor and the
       current line's dot table is kept in state (hookGlyphDots: seq, text, dots by index, cached). */
+   /* 2026-12-06 the script played a video the game's seed has a subtitle track for (core/movie-track.cjs) */
+   if(m.type==='hookCue'){this.movieCue(m);return;}
    if(m.type==='hookWriteback'){
     this.writeback={serial,stream:m.stream,text:cleanSource(m.text).replace(/\s+/g,''),replaced:m.replaced===true};
     return;
@@ -471,7 +476,8 @@ class HookNative{
  officialTranslation(text,role,id){
   if(this.scriptAllowed?.()===false)return '';
   const value=(this.scriptSync||this.menuTranslations)?.officialTranslation?.(text,role,id) ||
-   (id==null && role!=='ui' && this.trackPairs?.get(String(text||'').replace(/\s+/g,''))) || '';
+   (id==null && role!=='ui' && this.trackPairs?.get(String(text||'').replace(/\s+/g,''))) ||
+   (id==null && role!=='ui' && require('./movie-track.cjs').translation(this.profile?.draw?.movieTracks,text)) || '';
   return dialogueQuotes(value,text);
  }
  scriptTranslation(text,returned={},role='line'){try{const official=this.officialTranslation?.(text,role);if(official){returned.source='official';return official;}const provider=this.originalText;if(!provider||this.scriptAllowed?.()===false)return '';if(provider.resolveJapanese){const hit=provider.resolveJapanese(text);if(hit.status==='exact'){returned.source='official';return dialogueQuotes(hit.translation,text);}}
@@ -590,7 +596,7 @@ class HookNative{
     game. Refused: while the dialogue line is on the picture or a hook line is current, four or more groups at once (a menu, a
     settings page with its sample text), logos and OCR noise (art-filter), stacked short rows (a list), unreadable text, a part
     of the hook line, and the same text again within a minute. The line goes through source(), so line-once applies as to any line. */
- ocrLine(m){try{if(this.profile?.source?.ocrDialogue===false)return;if(!m||m.source!=='ocr'||m.foreign===true||m.id==null)return;if(process.env.MEGULIT_HOOK_RECORD)try{fs.appendFileSync(process.env.MEGULIT_HOOK_RECORD,JSON.stringify({t:this.now(),m:{...m,type:'artText'}})+String.fromCharCode(10));}catch{}const O=this.ocr||(this.ocr={shown:new Map(),said:new Map(),done:new Set(),timer:null,lastText:''});
+ ocrLine(m){try{if(this.profile?.source?.ocrDialogue===false)return;/* a video with a subtitle track is playing: its lines come from the track, the picture is not read */if(this.movies?.active)return;if(!m||m.source!=='ocr'||m.foreign===true||m.id==null)return;if(process.env.MEGULIT_HOOK_RECORD)try{fs.appendFileSync(process.env.MEGULIT_HOOK_RECORD,JSON.stringify({t:this.now(),m:{...m,type:'artText'}})+String.fromCharCode(10));}catch{}const O=this.ocr||(this.ocr={shown:new Map(),said:new Map(),done:new Set(),timer:null,lastText:''});
   if(m.visible!==true||typeof m.text!=='string'){O.shown.delete(m.id);this.ocrGroupGone(m.id);return;}
   /* a group is taken once, when its reading has stopped changing (a fade in or out reads as garble); later readings of the same group are ignored */
   const notice=this.profile?.page?.ocrNotice;
@@ -600,8 +606,19 @@ class HookNative{
   O.shown.set(m.id,{id:m.id,text:m.text,observed:m.text,reads:[...(was?.reads||[]),rowTexts].slice(-8),firstSeen:was?.firstSeen??now,rows:Array.isArray(m.rows)?m.rows:[],sw:+m.sw||0,sh:+m.sh||0,dialogSeen:m.dialogSeen===true,others:+m.others||0,once:m.once===true,seenAt:now,changedAt:m.once===true?now-OCR_LINE_SETTLE_MS:was&&was.observed===m.text?was.changedAt:now});/* once: read a single time and already gone (a card that faded within a second): taken at once, under the stricter once rule */
   if(O.current?.notice&&O.current.groups.has(m.id)&&(m.dialogSeen||!notice?.anchors.some(anchor=>HookNative.flat(m.text).includes(anchor))))this.ocrGroupGone(m.id);
   this.ocrSchedule(OCR_LINE_SETTLE_MS);}catch{}}
+ /* 2026-12-06 (#1872 WHITE ALBUM2 opening) a video whose lines the seed lists with their times (draw.movieTracks): the hook reports
+    the script command that plays it, core/movie-track.cjs keeps the clock, and each line is a read-only line of the reader like one
+    the art scan read, with the exact text and without reading the picture. */
+ movieCue(m){const name=String(m?.cue||'');if(!name)return;
+  this.movies??=new (require('./movie-track.cjs').MovieTrack)({tracks:()=>this.profile?.draw?.movieTracks,show:line=>this.movieLine(line),clear:why=>this.ocrClear(why),now:()=>this.now(),trace:t=>this.trace(t)});
+  if(!this.movies.cue(name))return;
+  /* what the art scan read before the video is not on the picture any more */
+  if(this.ocr){clearTimeout(this.ocr.timer);this.ocr.shown.clear();}}
+ movieLine(line){this.ocr??={shown:new Map(),said:new Map(),done:new Set(),timer:null,lastText:''};this.publishOcrLine(line.ja,[{id:'movie-track'}],null,false,true);}
+ /* the player's click, Space or Enter on the game (gal-native readerInput): a track whose video that skips ends */
+ movieInput(){this.movies?.input();}
  ocrSchedule(ms){const O=this.ocr;clearTimeout(O.timer);O.timer=setTimeout(()=>this.ocrFlush(),ms);O.timer.unref?.();}
- ocrFlush(){const O=this.ocr;if(!O)return;const now=this.now();
+ ocrFlush(){const O=this.ocr;if(!O)return;if(this.movies?.active){O.shown.clear();return;}const now=this.now();
   /* 2026-11-19 (素晴らしき日々, user build: the quotes were refused as 「19 text groups at once」 while the scan read one): a group read once
      is already gone and never gets a hide, so it is dropped once looked at, taken or not; any group not heard of for a minute is gone too */
   const notice=this.profile?.page?.ocrNotice;
@@ -650,12 +667,12 @@ class HookNative{
   else if(this.publishOcrLine(text,groups,null,true))O.said.set(text,now);
   return true;
  }
- publishOcrLine(text,items,ocrRect,notice=false){
+ publishOcrLine(text,items,ocrRect,notice=false,movie=false){
   const O=this.ocr,before=this.state?.hookSequence;
-  this.trace('ocr line '+JSON.stringify(text.slice(0,40)));O.lastText=text;
+  this.trace((movie?'movie track line ':'ocr line ')+JSON.stringify(text.slice(0,40)));O.lastText=text;
   this.source({type:'hookSource',text,origin:'ocr',hookActive:true,...(notice?{[OCR_NOTICE]:true}:{}),...(ocrRect?{ocrRect}:{})},'ocr');
   const groups=new Set(items.filter(it=>!it.once).map(it=>it.id));
-  O.current=this.state?.hookSequence!==before&&this.state?.hookSourceOrigin==='ocr'?{groups,sequence:this.state.hookSequence,shownAt:this.now(),notice}:null;
+  O.current=this.state?.hookSequence!==before&&this.state?.hookSourceOrigin==='ocr'?{groups,sequence:this.state.hookSequence,shownAt:this.now(),notice,movie}:null;
   if(O.current)this.ocrEmptyCheck();
   return !!O.current;
  }
@@ -675,7 +692,7 @@ class HookNative{
   const empty=n===0||n>=OCR_LINE_MAX_BLOCKS;
   this.artScan={empty,at:was?.empty===empty?was.at:now,zeroAt:n===0?(was?.zeroAt??now):null};this.ocrEmptyCheck();}
  ocrEmptyCheck(){const O=this.ocr,C=O?.current,S=this.artScan;clearTimeout(O?.emptyTimer);if(O)O.emptyTimer=null;
-  const emptyAt=C?.notice?S?.zeroAt:S?.empty?S.at:null;if(!C||emptyAt==null)return;
+  const emptyAt=C?.notice?S?.zeroAt:S?.empty?S.at:null;if(!C||C.movie||emptyAt==null)return;
   if(this.state?.hookSequence!==C.sequence||this.state?.hookSourceOrigin!=='ocr'){O.current=null;return;}
   const due=Math.max((C.shownAt||0)+OCR_LINE_HOLD_MS,emptyAt+OCR_LINE_EMPTY_MS),now=this.now();
   if(now>=due){this.ocrClear('ocr line gone: the art scan reads no line on the picture');return;}
@@ -949,7 +966,7 @@ class HookNative{
   const next=q.rest.shift();if(!q.rest.length)this.pageQueue=null;
   this.trace('page part advance '+JSON.stringify(next.slice(0,20)));this.source({...q.base,text:next},q.name);return true;
  }
- source(m,name){if(m?.bridgeSerial!==undefined&&m.bridgeSerial!==this.serial)return;if(require('./source-gates.cjs').blocks(this,m,undefined,require))return;m=this.utageMarkup(m);if(m&&/textrender/i.test(String(m.sourceName||'')))this.trSeen=this.gamePid();
+ source(m,name){if(m?.bridgeSerial!==undefined&&m.bridgeSerial!==this.serial)return;if(require('./source-gates.cjs').blocks(this,m,undefined,require))return;/* the script went on to a line of its own: the video is over */if(m?.origin!=='ocr')this.movies?.stop('the script went on');m=this.utageMarkup(m);if(m&&/textrender/i.test(String(m.sourceName||'')))this.trSeen=this.gamePid();
   const picture=m.origin==='ocr'&&m.ocrRect&&(this.textPath?.legacyDialogue||this.higurashiSourceActive());
   /* E560 Unity setter streams: typewriter steps and whole NVL pages become the one paragraph the game is on (core/unity-source.cjs) */
   const code=String(m.sourceCode||'');
@@ -1906,6 +1923,7 @@ class HookNative{
   if(this.naninovelMenuOpen){this.naninovelMenuOpen=false;this.menuVisibility(false);}
   if(this.state?.hookChoices?.scriptGroup)this.clearChoices('hook stopped');
   this.sayaOcr?.stop();this.sayaOcr=null;
+  this.movies?.stop('the hook stopped');
   require('./danganronpa-pc-source.cjs').clear(this);
   let sourceStop;try{sourceStop=this.textPath?.stopIl2CppSource?.();}catch(error){sourceStop=Promise.reject(error);}sourceStop?.catch(()=>{});
   if(this.ownerTestGrant)require('./owner-tests.cjs').revoke(this.ownerTestGrant);this.ownerTestCleanup?.();this.ownerTestCleanup=null;

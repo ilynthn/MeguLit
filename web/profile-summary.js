@@ -99,6 +99,7 @@ const settingNames = {
  'draw.roles':'上报引擎绘制文字的角色',
  'draw.artRows':'图片文字、读音与翻译',
  'draw.artPages':'有预置文字与位置的图片',
+ 'draw.movieTracks':'视频里的文字按时间轴显示',
  'draw.catalogFacingPages':'图鉴按左右两页排版',
  'draw.advhdInput':'采集 AdvHD 原始文字',
  'draw.cmvsInput':'采集 CMVS 原始文字',
