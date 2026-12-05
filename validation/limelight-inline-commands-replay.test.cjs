@@ -45,6 +45,30 @@ const line=(t,text)=>({t,m:{type:'hookSource',text,sourceName:'EmbedKrkrZ',sourc
 const side=(t,text)=>({t,m:{type:'hookAuxText',text,sourceName:'TextRender',role:0}});
 const T=Date.UTC(2026,11,5,7,24);
 
+test('the studio guitar cue leaves each new dialogue line available to the reader',()=>{
+ const name='limelight_lj.exe';
+ const game=Profiles.profileFor({engine:'kirikiri',exe:name,exeSha256:'6fa87be4ca6a22aa68eb5714bba3f4819af640e747ad20da7d8a13324d5351ac'});
+ const cue='♪ギター02(大学生？)';
+ const lines=['「いつやるの？」','「隠さん、いいか？」','「え？　いいか、って？」','「ここでギターを弾くよ♪」'];
+ const frames=[cue,lines[0]+lines[0]+cue,lines[1]+cue,lines[2]+lines[2]+cue,lines[3]];
+ const messages=frames.map((text,i)=>({t:T+i*4000,m:{type:'hookSource',sourceName:'KiriKiriZ',text}}));
+ const result=replay(messages,{name,profile:game});
+ assert.deepEqual(shown(result).map(row=>row.text),lines);
+
+ // The window probe hid the reader between advances. The next spoken line must show it again.
+ const {Immersion}=require('../core/immersion.cjs');
+ const visibility=[];
+ const reader=new Immersion(event=>visibility.push(event.dialogVisible));
+ reader.window(false);
+ for(const [i,event] of result.events.entries()){
+  if(result.times[i]>=T+8000 && result.times[i]<T+12000 && typeof event.hookSource==='string'){
+   reader.source(event.hookSource,event.hookSourceEngine,event.hookSourceOrigin);
+  }
+ }
+ assert.deepEqual(visibility,[false,true]);
+ assert.equal(reader.currentText,lines[1]);
+});
+
 test('first choice: the options glued after the line before it go to the choice layer as the script\'s group',()=>{
  /* played: the line, then the options appear */
  let r=replay([line(T,CHOICE_SCENE[0].lines[2].text),side(T+40,PAGE.slice(0,PAGE.indexOf('どちらとも'))),line(T+3000,CHOICE_SCENE[0].lines[3].text),side(T+5000,PAGE+'陽見さん莉々子陽見さん莉々子')],{name:'limelight_lj_Crack.exe',profile:profile(),model:choiceModel()});

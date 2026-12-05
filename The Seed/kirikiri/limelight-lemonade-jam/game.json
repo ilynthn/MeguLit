@@ -19,6 +19,11 @@
    "versionMatch": "prints",
    "arrowSoundCaptions": true
   },
+  "page": {
+   "hookAnnotationPatterns": [
+    "♪ギター02[(]大学生？[)]"
+   ]
+  },
   "choice": {
    "scriptOptionsAfterLine": true
   }
@@ -51,7 +56,7 @@
  "sourceLangs": [
   "ja"
  ],
- "rev": 1,
+ "rev": 2,
  "ext": {
   "versionPrints": {
    "01f4d2af1a7d65aa9c52edc2448b5f0b95075085e730dc2599d1d3c8cf540952": {
