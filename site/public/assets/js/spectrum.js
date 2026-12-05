@@ -110,8 +110,10 @@ export function spectrumScrollbar(spec) {
     return { top, h, doc, vh };
   };
   addEventListener('scroll', invalidate, { passive: true });
+  let drawnDocumentHeight;
   const draw = levels => {
     const { top, h, doc, vh } = thumb();
+    drawnDocumentHeight = doc;
     g.setTransform(dpr, 0, 0, dpr, 0, 0);
     g.clearRect(0, 0, W, H);
     if (doc <= vh + 1) return;
@@ -132,7 +134,11 @@ export function spectrumScrollbar(spec) {
   };
   spec.on(levels => { last = levels; invalidate(); });
   document.addEventListener('visibilitychange', invalidate);
-  new ResizeObserver(invalidate).observe(document.body);
+  // The feature crossfade can resize the body by a fraction of a CSS pixel
+  // while the integer scroll range used by thumb() stays exactly the same.
+  new ResizeObserver(() => {
+    if (document.documentElement.scrollHeight !== drawnDocumentHeight) invalidate();
+  }).observe(document.body);
   // scrolling with it
   const toScroll = y => { const { h, doc, vh } = thumb(); scrollTo({ top: (y / Math.max(1, H - h)) * (doc - vh), behavior: 'instant' }); };
   c.addEventListener('pointerdown', e => {
