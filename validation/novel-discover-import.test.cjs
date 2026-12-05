@@ -34,7 +34,7 @@ function fixture(t, { searchable = true } = {}) {
   };
   const fetcher = createFetcher({ transport, sleep: async () => {} });
   const ctx = { db, root, runtime: null, web: { fetcher, proxy: '' } };
-  return { root, searches, call: (action, request = {}) => dispatch({ action, ...request }, ctx) };
+  return { root, db, searches, call: (action, request = {}) => dispatch({ action, ...request }, ctx) };
 }
 
 const catalogBook = { title: '本好きの下剋上 第一部「兵士の娘I」', author: '香月美夜', alternate: '小书痴的下克上' };
@@ -81,4 +81,32 @@ test('现有书源找不到正文：作为待读书进书架，导入已下载�
 test('桌面端的动作白名单放行找正文和待读书', () => {
   const bridge = fs.readFileSync(path.join(__dirname, '..', 'services', 'bridge.cjs'), 'utf8');
   for (const action of ['novel_text_find', 'novel_wish_add']) assert.ok(bridge.includes(`case '${action}':`), action);
+});
+
+/* 审查 #1889：待读书挂上文件后再加同一条书目，算出的还是这个书号；以前先把目录封面写进资源目录再被 SQL 拦下，
+   同扩展名时静默盖掉已导入书的封面 */
+test('adding the same catalog entry again after a file was attached keeps that book and its cover', async t => {
+  const { call, root, db } = fixture(t, { searchable: false });
+  const png = colour => Buffer.concat([Buffer.from('89504e470d0a1a0a', 'hex'), Buffer.from(colour)]);
+  const library = require('../services/novel/library.cjs');
+  const entry = { provider: 'bangumi', id: '777', title: '本好きの下剋上', author: '香月美夜' };
+  const bookId = library.addWish(db, root, { ...entry, cover: png('first') });
+  const file = path.join(root, 'honzuki.txt');
+  fs.writeFileSync(file, '第一章\n\n本が読みたい。\n');
+  assert.deepEqual((await call('novel_import', { paths: [file], attach: bookId })).imported.map(book => book.id), [bookId]);
+  const cover = path.join(root, 'data', 'novel-assets', bookId, 'cover.png');
+  assert.equal(fs.readFileSync(cover).subarray(8).toString(), 'first');
+
+  assert.equal(library.addWish(db, root, { ...entry, cover: png('second') }), bookId, '还是书架上那本书');
+  assert.equal(fs.readFileSync(cover).subarray(8).toString(), 'first', '已导入书的封面没被目录封面盖掉');
+  assert.equal((await call('novel_shelf')).books.length, 1);
+});
+
+/* 审查 #1889：显式选「自定义书源」时结果不带 provider，书页加待读书时 provider 是 undefined，被 addWish 拒绝 */
+test('an explicitly chosen custom book source reports its provider, like the automatic choice does', async t => {
+  const { call } = fixture(t);
+  for (const action of ['novel_discover', 'novel_search']) {
+    assert.equal((await call(action, { source: 'book-site', query: 'x', page: 1 })).provider, 'book-site', action);
+  }
+  assert.match((await call('novel_wish_add', { provider: 'book-site', id: 'abc', title: '本' })).bookId, /^novel-[a-f\d]{16}$/);
 });

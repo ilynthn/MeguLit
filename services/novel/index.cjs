@@ -216,7 +216,8 @@ async function dispatch(request, ctx) {
     case 'novel_discover':
     case 'novel_search': {
       if (['bangumi', 'openlibrary'].includes(request.source)) return publicCatalog.discover(request.source, request, ctx);
-      if (request.source !== 'auto') return request.action === 'novel_search' ? pick().search(request, ctx) : pick().discover(request, ctx);
+      /* 显式选了自定义书源也带上 provider（自动选择那一支本来就带）：书页导入待读书时要用 */
+      if (request.source !== 'auto') return { ...await (request.action === 'novel_search' ? pick().search(request, ctx) : pick().discover(request, ctx)), ...(request.source ? { provider: String(request.source) } : {}) };
       const targets = ['book-site', 'bangumi', 'openlibrary'];
       const start = Math.max(0, targets.indexOf(request.preferred));
       let first;

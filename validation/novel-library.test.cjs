@@ -186,7 +186,7 @@ test('书源首次配置留空，保存后默认发现日文轻小说', async t 
   const proxy = 'http://127.0.0.1:8080';
   assert.equal((await call('novel_source_config', { operation: 'get' })).origin, '');
   assert.deepEqual(await call('novel_discover'), {
-    books: [], page: 1, more: false, error: 'BOOK_SITE_UNCONFIGURED'
+    books: [], page: 1, more: false, error: 'BOOK_SITE_UNCONFIGURED', provider: 'book-site'
   });
   assert.equal(requests.length, 0);
   await call('novel_source_config', { operation: 'save', origin, proxy });

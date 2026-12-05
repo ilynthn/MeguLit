@@ -350,6 +350,9 @@ function addWish(db, root, entry) {
   const existing = remoteBook(db, WISH, remoteId);
   if (existing) return existing;
   const id = remoteBookId(WISH, remoteId);
+  /* 这个书号已经在书架上（待读书挂上文件后 source 变成 local、remote_id 清空，再加同一条书目还是这个书号）：
+     直接用那本书，不碰它的资源目录，免得目录封面盖掉已导入书的封面 */
+  if (db.prepare('SELECT 1 FROM novels WHERE id=?').get(id)) return id;
   const coverExt = entry.cover?.length && entry.cover.length <= 12 * 1024 * 1024 ? imageExt(entry.cover) : '';
   if (coverExt) {
     fs.mkdirSync(assetRoot(root, id), { recursive: true });
@@ -357,8 +360,7 @@ function addWish(db, root, entry) {
   }
   const language = /[\p{Script=Hiragana}\p{Script=Katakana}]/u.test(entry.title) ? 'ja' : '';
   db.prepare(`INSERT INTO novels (id,source,remote_id,title,author,cover,intro,languages,chapter_count,status,added_at,original)
-    VALUES (?,?,?,?,?,?,?,?,0,'active',?,?)
-    ON CONFLICT(id) DO UPDATE SET status='active',title=excluded.title,author=excluded.author,cover=excluded.cover,intro=excluded.intro WHERE novels.source='wish'`).run(
+    VALUES (?,?,?,?,?,?,?,?,0,'active',?,?)`).run(
     id, WISH, remoteId, entry.title, entry.author || '', coverExt ? 'cover' + coverExt : '', entry.intro || '', language, now(),
     JSON.stringify({ url: entry.url || '', isbn: entry.isbn || '', year: entry.year || '', publisher: entry.publisher || '', provider: entry.provider || '' }));
   return id;
