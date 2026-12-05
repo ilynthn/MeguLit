@@ -85,7 +85,13 @@ const replayLearning={installed:()=>false,status:require(path.join(REPO,'core','
  request:async()=>{throw Error('LEARNING_NOT_INSTALLED');},readings:{resolve:t=>t},adaptResult:r=>r,progress:{stage:'idle'}};
 runtime.learning=()=>replayLearning;
 const bridge=require(path.join(REPO,'services','bridge.cjs'));
+const readerReady=Promise.withResolvers();
+let startupPhase='before document creation';
 async function service(request){
+ if(request.action==='reader_health'){
+  startupPhase=request.phase;
+  if(startupPhase==='ready'&&!request.error)readerReady.resolve();
+ }
  if(request.action==='reader_attach'){
   const r=await runtime.call(request),reader=runtime.reader;
   // The tape identifies the game, but owns no live process or installed font
@@ -108,9 +114,11 @@ function serve(url){let u;try{u=new URL(url);}catch{return 'abort';}if(/^(data|b
 return (async()=>{
  const out={work,models,errors:[],console:[],samples:[],sourceEpisodes:[],marks:[],hookSpawned:0,gwbSent:[],hbSent:[],events:[],control:[],choiceOffers:[],screenChoices:[],hidden:{lines:0,visible:0},krkr:{clears:0,choice:[],cfg:null}};let krkr=null,lastLine=null,browser=null;
  const modelCall=fn=>{try{fn();}catch(e){out.krkr.error=String(e?.message||e).slice(0,300);krkr=false;}};
- let disposal=null,stopRequested=false;
+ let disposal=null,stopRequested=false,observer=null;
  const finish=()=>{if(disposal)return disposal;disposal=(async()=>{
   try{runtime.reader?.gal?.stop?.();}catch{}try{runtime.reader?.stop?.();}catch{}
+  await observer?.close();
+  out.samples.sort((a,b)=>a.at-b.at);
   await browser?.close().catch(error=>{out.errors.push('browser cleanup: '+String(error?.message||error).slice(0,400));out.cleanupFailure=error.cleanupFailure||{browserPid:browser?.pid||null,processClosed:false,reason:String(error?.message||error)};});
   if(!process.env.MEGULIT_REPLAY_KEEP&&!out.cleanupFailure)try{fs.rmSync(work,{recursive:true,force:true});}catch(error){out.cleanupFailure={profile:work,processClosed:true,reason:'driver-work-cleanup: '+error.message};}
   out.cleanupComplete=!out.cleanupFailure;
@@ -134,25 +142,38 @@ return (async()=>{
     invoke:async(cmd,args={})=>{if(cmd==='plugin:event|listen'){window.__replayHandler=args.handler;return 1;}const r=JSON.parse(await window.__replayInvoke(JSON.stringify({cmd,args})));if(r.error)throw Error(r.error);return r.ok;}};
    Object.defineProperty(window,'__TAURI_INTERNALS__',{value:internal,configurable:true});
    window.__replayEvent=m=>{const id=window.__replayHandler;if(id)cbs.get(id)?.({payload:m});};});
-  await page.goto('http://tauri.localhost/reader/index.html');
-  try{await page.waitForFunction(()=>window.__MEGULIT_READER_READY__===true,null,{timeout:30000});}catch(e){out.errors.push('not ready: '+await page.evaluate(()=>document.querySelector('#reader-status')?.textContent).catch(()=>'?'));const f=path.join(root,'logs','reader-startup.log');if(fs.existsSync(f))out.errors.push(fs.readFileSync(f,'utf8').slice(-1500));throw e;}
+  // Bootstrap reports ready after installing the modules and applying the saved preferences.
+  // An unrelated pending resource can hold Page.loadEventFired past that point.
+  try{await page.goto('http://tauri.localhost/reader/index.html',30000,readerReady.promise);}
+  catch(e){out.errors.push('reader startup ('+startupPhase+'): '+e.message);const f=path.join(root,'logs','reader-startup.log');if(fs.existsSync(f))out.errors.push(fs.readFileSync(f,'utf8').slice(-1500));throw e;}
   for(const m of early.splice(0))await page.evaluate(m=>window.__replayEvent(m),m).catch(()=>{});
   await page.addScriptTag({path:path.join(REPO,'web','reader','replay-probe.js')});
   /* ---- the timeline: bridge lines at their recorded times (gaps over maxGap shortened) ---- */
+  const DomSampler=require('./dom-sampler.cjs');
+  if(scenario.sampleEvery){
+   // The recording starts mid-session. Bootstrap has loaded the Japanese face;
+   // load the configured translation face before its first row would transfer
+   // the bundled font over the same debugger transport as the replay.
+   await page.evaluate(async()=>{
+    const family=getComputedStyle(document.documentElement).getPropertyValue('--megulit-gal-cn-font').trim();
+    if(family)await document.fonts.load('16px '+family,'中文').catch(()=>{});
+    // Bootstrap sets ready after applying preferences. Let Edge paint that initial
+    // surface before the first recorded bridge event changes it to a bound game.
+    await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
+   });
+   observer=await DomSampler.connect(page.c.ws.url,scenario.sampleEvery);
+  }
   const Timing=require('../../core/cardinal/timing.cjs'),timing=Timing.recorder({sampleMs:scenario.sampleEvery}),elapsed=timing.elapsed,t0=timing.origin;out.t0=timing.wallOrigin;measureTime=()=>t0+elapsed();let clock=0;const maxGap=scenario.maxGap||2500;
-  let prevT=null,sampling=!!scenario.sampleEvery;
+  observer?.start(t0,out.samples,gwb.sent);
+  let prevT=null;
   const hits=()=>(gwb.sent.filter(x=>x.m.type==='hitRegions').at(-1)?.m.regions)||[];
-  /* a sampler beside the timeline: what the page shows every sampleEvery ms (flashes between two marks) */
-  /* how late the replay ran (a busy PC stretches it and the scores would blame the reader): each step's start past its time, each sample's gap past sampleEvery */
-
-  const sampler=(async()=>{while(sampling){const s=await page.evaluate(()=>window.__replayProbe()).catch(()=>null);const at=timing.sample(!!s&&typeof s==='object'&&!Array.isArray(s)&&!s.error);if(s){s.mark='tick';s.watch=true;s.at=at;s.hitRegions=hits();s.src=s.hookSource;out.samples.push(s);}await sleep(scenario.sampleEvery);}})();
   /* scenario.attachSettleMs: the reader settles (its profile, the hide route) after the attach before the first line, as on the player's
      PC where the reader is up long before the game says anything */
   let settled=!scenario.attachSettleMs,identityChecked=false;
   for(const [stepIndex,step] of scenario.steps.entries()){
    if(!settled&&step.hb?.type==='hookSource'){settled=true;clock+=scenario.attachSettleMs;}
    if(step.t!=null){if(prevT!=null){const gap=Math.min(maxGap,Math.max(0,step.t-prevT));clock+=gap;}prevT=step.t;let wait=clock-elapsed();while(wait>0){await sleep(wait);wait=clock-elapsed();}timing.step(stepIndex,clock);}
-   if(scenario.sessionIdentity&&!identityChecked&&step.hb?.type==='hookSource'){identityChecked=true;if(!require('./identity.cjs').profileMatches(scenario.sessionIdentity,runtime.reader?.gal?.profile)){sampling=false;await sampler;out.deferred=true;out.errors.push('CARDINAL_IDENTITY_PROFILE');return;}}
+   if(scenario.sessionIdentity&&!identityChecked&&step.hb?.type==='hookSource'){identityChecked=true;if(!require('./identity.cjs').profileMatches(scenario.sessionIdentity,runtime.reader?.gal?.profile)){out.deferred=true;out.errors.push('CARDINAL_IDENTITY_PROFILE');return;}}
    /* 2026-11-26 the game-side model by engine: KiriKiri's script (models on: a timeline from logs), YU-RIS, BGI, or the generic one
       that models nothing (a tape of any other engine; a KiriKiri tape, whose bridge records are the game side already) */
    if(step.gwb?.type==='bound'&&!engineModel&&!krkr){const E=require(path.join(REPO,'tools','reader-replay','engine-models.cjs'));let kind=E.pick({engine:scenario.game?.engine,threads:scenario.steps.find(x=>x.hb?.type==='hookThreads')?.hb.hookThreads});if(kind==='generic'&&models)kind='krkr';
@@ -174,7 +195,10 @@ return (async()=>{
   }
   /* the last line stays on screen a moment, so it is measured like the others */
   if(scenario.tailMs)await sleep(scenario.tailMs);
-  sampling=false;await sampler;out.timing=timing.finish();measureTime=null;out.lag=Timing.statistics(out.timing.steps,out.timing.probes,scenario.sampleEvery).lag;
+  await observer?.stop();
+  out.timing=timing.finish();measureTime=null;
+  observer?.addEvidence(out.timing);
+  out.lag=Timing.statistics(out.timing.steps,out.timing.probes,scenario.sampleEvery).lag;
   if(scenario.sessionIdentity&&!require('./identity.cjs').profileMatches(scenario.sessionIdentity,runtime.reader?.gal?.profile)){out.deferred=true;out.errors.push('CARDINAL_IDENTITY_PROFILE');return;}
   {const dir=path.join(process.env.TEMP,'MeguLit','draw');const files=fs.existsSync(dir)?fs.readdirSync(dir).filter(f=>/^\d+\.txt$/.test(f)):[];out.control.push({mark:'end',files:files.map(f=>({name:f,text:fs.readFileSync(path.join(dir,f)).slice(2).toString('utf16le')}))});}
   out.model=engineModel?engineModel.summary():krkr?{name:'krkr',label:'KiriKiri 模型',cfg:{...krkr.st.cfg},bad:out.krkr.error?[out.krkr.error]:[]}:krkr===false?{name:'krkr',label:'KiriKiri 模型（出错已关）',bad:[String(out.krkr.error||'')]}:{name:'generic',label:'通用模型',bad:[]};if(out.modelError)out.model.bad=[...(out.model.bad||[]),'model error: '+out.modelError];
