@@ -86,7 +86,14 @@ const replayLearning={installed:()=>false,status:require(path.join(REPO,'core','
 runtime.learning=()=>replayLearning;
 const bridge=require(path.join(REPO,'services','bridge.cjs'));
 async function service(request){
- if(request.action==='reader_attach'){const r=await runtime.call(request);const h=runtime.reader?.gal?.hooks;if(h){h.spawn=()=>{hookSpawned++;return newHook();};}return r;}
+ if(request.action==='reader_attach'){
+  const r=await runtime.call(request),reader=runtime.reader;
+  // The tape identifies the game, but owns no live process or installed font
+  // directory on the replay host. Keep the normal missing-font fallback.
+  if(reader?.fonts)reader.fonts.findExe=async()=>'';
+  const h=reader?.gal?.hooks;if(h){h.spawn=()=>{hookSpawned++;return newHook();};}
+  return r;
+ }
  try{return await bridge.dispatch(request,runtime);}catch(e){if(/reader_|ui_state|home|preserve_ui/.test(request.action))throw e;return null;}
 }
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));

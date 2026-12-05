@@ -18,6 +18,30 @@ test('pending timing proof validation does not accept legacy or incomplete boole
  const p=Timing.check({steps,o:output(),rules});for(const change of [p=>delete p.sampleAttempts,p=>p.sampleCount=3,p=>p.sampleIntervals=1,p=>p.stepCount=0,p=>p.expectedStepCount=4,p=>p.stepP95=5000,p=>p.sampleP95='0',p=>p.sampleGapMax=1000,p=>p.durationMs=NaN]){const bad=structuredClone(p);change(bad);assert.equal(Timing.validProof(bad),false);}
  assert.equal(Timing.validProof({reliable:true}),false);
 });
+test('binding a recorded game updates the reader fonts without looking up its old PID on the host', async t => {
+ const os=require('node:os'),path=require('node:path');
+ const {replay}=require('../services/cardinal/run.cjs');
+ const {attachSteps}=require('../core/cardinal/timeline.cjs');
+ const work=fs.mkdtempSync(path.join(os.tmpdir(),'cardinal-font-process-'));
+ t.after(()=>fs.rmSync(work,{recursive:true,force:true}));
+ const preload=path.join(work,'process-lookup.cjs'),marker=path.join(work,'unexpected-lookup');
+ const game={pid:42452,exe:path.join(work,'fixture.exe'),title:'Fixture'};
+ fs.writeFileSync(preload,`const cp=require('node:child_process'),execFile=cp.execFile;
+ cp.execFile=function(file,args,...rest){
+  if(file==='powershell.exe' && args.some(a=>a.includes('Get-Process -Id ${game.pid} '))){
+   require('node:fs').writeFileSync(${JSON.stringify(marker)},'lookup');
+   queueMicrotask(()=>rest.at(-1)(null,''));
+   return;
+  }
+  return execFile.call(this,file,args,...rest);
+ };`);
+ const out=await replay({game,steps:attachSteps(game,0),models:false},{
+  work,env:{NODE_OPTIONS:'--require '+JSON.stringify(preload.replaceAll('\\','/'))}
+ });
+ assert.deepEqual(out.errors,[]);
+ assert.ok(out.events.some(e=>e.type==='fonts'),'the reader reported its font selection at bind');
+ assert.equal(fs.existsSync(marker),false,'recorded PIDs must not resolve to processes on this host');
+});
 test('the actual driver sampler records successful and failed probe timings through the shared recorder',async()=>{
  const source=fs.readFileSync(require.resolve('../services/cardinal/driver.cjs'),'utf8'),start=source.indexOf('const sampler=(async()=>'),end=source.indexOf('/* scenario.attachSettleMs',start),sampler=source.slice(start,end);
  assert.ok(start>0&&end>start);const execute=new Function('Timing','probes',`return (async()=>{let clock=0,sampling=true,n=0;const out={samples:[],sourceEpisodes:[]},timing=Timing.recorder({sampleMs:90,now:()=>clock,wallNow:()=>100000+clock}),page={evaluate:async()=>structuredClone(probes[n])},hits=()=>[],scenario={sampleEvery:90},sleep=async ms=>{clock+=ms;if(++n>=probes.length)sampling=false;};timing.step(0,0);${sampler}await sampler;out.t0=timing.wallOrigin;out.timing=timing.finish();out.lag=Timing.statistics(out.timing.steps,out.timing.probes,90).lag;return out;})()`);

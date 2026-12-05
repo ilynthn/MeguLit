@@ -7,6 +7,53 @@ class Socket extends EventTarget{
  send(){}
  close(){this.dispatchEvent(new Event('close'));}
 }
+test('the replay observes painted menu text without forcing layout of transparent controls',async()=>{
+ const browser=await launch();
+ try{
+  const {page}=browser;
+  page.route(()=>({headers:{'content-type':'text/html; charset=utf-8'},body:
+   '<p>台詞</p><dialog open style="opacity:0"><form style="content-visibility:hidden"><span>設定</span></form></dialog>'}));
+  await page.goto('https://replay.invalid/');
+  await page.addScriptTag({path:require.resolve('../web/reader/replay-probe.js')});
+  const observations=await page.evaluate(()=>{
+   const field=document.querySelector('dialog span'),rect=field.getBoundingClientRect.bind(field);
+   let reads=0;
+   field.getBoundingClientRect=()=>{reads++;return rect();};
+   const labels=()=>window.__replayProbe().glyphs.map(g=>g.text);
+   const hidden=labels(),hiddenReads=reads;
+   field.closest('form').style.contentVisibility='visible';
+   field.closest('dialog').style.opacity='1';
+   return {hidden,hiddenReads,painted:labels()};
+  });
+  assert.deepEqual(observations.hidden,['台詞']);
+  assert.equal(observations.hiddenReads,0,'transparent controls must not request geometry');
+  assert.deepEqual(observations.painted,['台詞','設定']);
+ }finally{await browser.close();}
+});
+test('a replay samples visible siblings across an opacity change without laying out invisible text',async()=>{
+ const browser=await launch();
+ try{
+  const {page}=browser;
+  page.route(()=>({headers:{'content-type':'text/html; charset=utf-8'},body:
+   '<main><p>一</p><section style="opacity:0"><span>二</span><span>三</span></section></main>'}));
+  await page.goto('https://replay.invalid/');
+  await page.addScriptTag({path:require.resolve('../web/reader/replay-probe.js')});
+  const result=await page.evaluate(()=>{
+   let reads=0;
+   for(const text of document.querySelectorAll('span')){
+    const rect=text.getBoundingClientRect.bind(text);
+    text.getBoundingClientRect=()=>{reads++;return rect();};
+   }
+   const probe=()=>window.__replayProbe().glyphs.map(g=>[g.text,g.opacity,g.rect.h>0]);
+   const initial=probe(),hiddenReads=reads;
+   document.querySelector('section').style.opacity='0.6';
+   return {initial,hiddenReads,visible:probe()};
+  });
+  assert.deepEqual(result.initial,[['一',1,true]]);
+  assert.equal(result.hiddenReads,0);
+  assert.deepEqual(result.visible,[['一',1,true],['二',0.6,true],['三',0.6,true]]);
+ }finally{await browser.close();}
+});
 test('a routed navigation can load within its own timeout after the ordinary command deadline',async()=>{
  const browser=await launch();
  try{
